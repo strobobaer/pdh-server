@@ -10,6 +10,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"pdh/pkg/middleware"
 )
 
 // Korrekturrunde nach der Schlussprüfung (Bildschirmschoner Weg 1): Integrationstests.
@@ -118,4 +122,47 @@ func TestSaverStartNeverDropsLock(t *testing.T) {
 	w3 := start(`{"gesperrt":false}`)
 	w4 := start(`{"gesperrt":true}`, cookieOf(w3, "pdh_saver"))
 	locked("abmelden, dann sperren", w4, nil)
+}
+
+// F10 (N6): Nach dem Start des Schoners gilt das alte Token auch an der Schnittstelle nicht mehr (Bearer und Cookie)
+// – an diesem Server und am anderen des Verbunds (eigener Speicher, Rückzug aus der Datenbank). Verdrahtet wie im
+// Betrieb und wie die Abmelde-Tests (TestLogoutRevokesTokenForAPI).
+func TestSaverStartRevokesTokenForAPI(t *testing.T) {
+	e := newATEnv(t)
+	h := e.saverH()
+	h.terminalRoutes(chi.NewRouter()) // meldet die Prüfung bei middleware.Auth an
+	e.setting("screensaver.on", "true")
+	uid := e.user("ssApi", "viewer", false)
+	tok := e.saverLogin(h, uid)
+	call := func(srv *Handler, bearer bool) int {
+		middleware.SetSessionRevokedCheck(func(r *http.Request, raw string) bool { return srv.sessionTokenRevoked(r.Context(), raw) })
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/tickets/", nil)
+		if bearer {
+			req.Header.Set("Authorization", "Bearer "+tok)
+		} else {
+			req.AddCookie(&http.Cookie{Name: "pdh_token", Value: tok})
+		}
+		rec := httptest.NewRecorder()
+		middleware.Auth(h.jwtSecret)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })).ServeHTTP(rec, req)
+		return rec.Code
+	}
+	other := e.saverH() // zweiter Server: eigener Speicher der Rückzüge
+	t.Cleanup(func() { h.terminalRoutes(chi.NewRouter()) })
+	for _, bearer := range []bool{true, false} {
+		if c := call(h, bearer); c != http.StatusNoContent {
+			t.Fatalf("Gegenprobe vor dem Start (bearer=%v): %d", bearer, c)
+		}
+	}
+	w := httptest.NewRecorder()
+	h.SaverStart(w, saverHTTP("POST", "/schoner/start", `{"gesperrt":false}`, &http.Cookie{Name: "pdh_token", Value: tok}))
+	if w.Code != http.StatusOK {
+		t.Fatalf("start: %d %s", w.Code, w.Body)
+	}
+	for name, srv := range map[string]*Handler{"dieser Server": h, "anderer Server": other} {
+		for _, bearer := range []bool{true, false} {
+			if c := call(srv, bearer); c != http.StatusUnauthorized {
+				t.Errorf("%s, altes Token (bearer=%v) nach dem Start: %d, want 401", name, bearer, c)
+			}
+		}
+	}
 }
