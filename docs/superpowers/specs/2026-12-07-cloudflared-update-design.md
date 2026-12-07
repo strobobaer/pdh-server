@@ -12,6 +12,20 @@ Anwender, 07.12.2026: „baue noch eine claudflared update funktion mit ein“. 
 
 Ebenfalls dem Anwender genannt und nicht widersprochen (unten als „Festlegung von Claude“ geführt): Karte im Reiter „Cloudflare-Tunnel“, vorhandenes Recht `system.cloudflare`, Einzelserver **und** Verbund, Weg über das `.deb` von GitHub mit Rückfall.
 
+## Befund an den Servern (07.12.2026, nur gelesen)
+
+| Server | Installiert | Art | Dienst |
+|---|---|---|---|
+| 10.10.0.14 (Testverbund, passiv) | 2026.10.6 | Paket (`.deb`), **keine** Paketquelle | gestoppt, Autostart aus |
+| 10.10.0.17 (Testverbund, aktiv) | 2026.10.6 | Paket (`.deb`), **keine** Paketquelle | läuft, Autostart aus |
+| 10.10.0.202 (Einzelserver) | 2026.12.0 | Paket (`.deb`) **mit Paketquelle von Cloudflare** (`/etc/apt/sources.list.d/cloudflared.list`) | läuft, Autostart an, 4 Verbindungen |
+
+- Überall liegt das Programm unter `/usr/bin/cloudflared` mit dem Verweis `/usr/local/bin/cloudflared`; Architektur `amd64`.
+- `cloudflared --version` gibt `cloudflared version 2026.12.0 (built 2026-12-03-14:52 UTC)` aus – die Annahme unten stimmt.
+- Die **laufende** Version steht unabhängig davon in `http://127.0.0.1:2024x/metrics` (`build_info{…,version="2026.12.0"}`).
+- Auf 202 hat das Betriebssystem-Update cloudflared am 04.12.2026 von 2026.11.2 auf 2026.12.0 gehoben. Das Paket startet den Dienst dabei **nicht** neu: Der Tunnel läuft mit dem alten Programm weiter, bis er neu gestartet wird (dort zufällig durch einen Neustart am 07.12.).
+- Folge: Mit der Regel „Paketquelle = nur Anzeige“ täte die neue Funktion auf 202, dem einzigen Server mit echtem Tunnel nach außen, nichts. Deshalb Frage 4.
+
 ## Ziele
 
 - Im Reiter „Cloudflare-Tunnel“ steht je Server: installierte Version, neueste Version mit Erscheinungsdatum, Art der Installation, Stand des Tunnels, letzter Lauf.
@@ -64,10 +78,12 @@ Nachgelesen am 07.12.2026 (Quellen am Ende):
 |---|---|---|
 | **Paket von GitHub** (Normalfall, Skript des PDH, `pdh-ha-join.sh --voll`) | `dpkg-query -W cloudflared` liefert eine Version, keine Paketquelle für cloudflared in apt | `.deb`, wie unten beschrieben |
 | **Programmdatei unter `/usr/local/bin`** (Rückfallweg des Skripts ohne dpkg/rpm) | kein Paket, `/usr/local/bin/cloudflared` ist eine echte Datei | **Festlegung von Claude: unterstützt.** Gleicher Ablauf mit der Datei `cloudflared-linux-<arch>` (eigene Prüfsumme). Der Agent darf `/usr/local/bin` beschreiben (`ReadWritePaths`): neue Datei daneben ablegen, `chmod 0755`, umbenennen (ein Schritt); die alte wird zur Rückfalldatei. Kostet wenig Code, dieselben Prüfungen. |
-| **Paketquelle von Cloudflare** (`pkg.cloudflare.com` von Hand eingetragen) | `apt-cache policy cloudflared` nennt eine Quelle | nur Anzeige: „kommt aus der Paketquelle von Cloudflare und wird mit dem Betriebssystem-Update aktuell gehalten“. Kein Knopf – zwei Wege für dasselbe Programm wären ein Wettlauf. |
+| **Paketquelle von Cloudflare** (`pkg.cloudflare.com` eingetragen – so auf 10.10.0.202) | `apt-cache policy cloudflared` nennt eine Quelle | **Siehe Frage 4.** Empfehlung (Weg B): derselbe Ablauf mit dem `.deb` von GitHub wie im Normalfall. Die Paketquelle bleibt; spielt das Betriebssystem-Update dieselbe oder eine neuere Version ein, ist das kein Schaden. Nach einem **Rückfall** hält der Agent das Paket fest (`apt-mark hold cloudflared`), damit das Betriebssystem-Update die gescheiterte Version nicht wieder einspielt (das Skript `pdh-os-update` zählt festgehaltene Pakete seit 0.82.60 getrennt und lässt sie aus); mit dem nächsten erfolgreichen Update gibt er es wieder frei (`apt-mark unhold`). Weg A wäre: nur Anzeige und „Tunnel neu starten“. |
 | `.rpm`, nicht gefunden | – | „nicht unterstützt“ bzw. „cloudflared ist nicht installiert – Einrichtung siehe Anleitung unten“ |
 
-Die installierte Version liest der Agent mit `cloudflared --version` (Programm aus der Dienstdatei bzw. `/usr/bin/cloudflared`). Das prüft zugleich, dass das Programm läuft. **Offene Annahme:** Die Ausgabe lautet `cloudflared version 2026.12.0 (built …)`; der Agent sucht die erste Zeichenfolge im Versionsmuster.
+Die installierte Version liest der Agent mit `cloudflared --version` (Programm aus der Dienstdatei bzw. `/usr/bin/cloudflared`). Das prüft zugleich, dass das Programm startet. Die Ausgabe lautet `cloudflared version 2026.12.0 (built …)` (an den Servern gelesen); der Agent sucht die erste Zeichenfolge im Versionsmuster.
+
+**Laufende Version (Festlegung von Claude):** Der Agent liest zusätzlich `build_info` aus `/metrics` des laufenden Tunnels (dieselben Ports wie `/ready`). Weicht sie von der installierten ab – etwa weil das Betriebssystem-Update das Paket getauscht, den Tunnel aber nicht neu gestartet hat –, zeigt die Karte „läuft noch mit 2026.11.2 – Tunnel neu starten, damit 2026.12.0 läuft“ und bietet den Knopf **„Tunnel neu starten“** (Rückfrage wie beim Update, `try-restart`, dieselbe Prüfung auf Verbindungen, gleiches Recht). Im Verbund nur am aktiven Server.
 
 Einen Wechsel der Art (z. B. von `/usr/local/bin` auf das `.deb`) nimmt der Agent nie von selbst vor: Im Verbund steht der Pfad des Programms in der Dienst-Ergänzung von pdh-ha (`cmd/pdh-ha/tunnel_setup.go:120-125`), ein anderer Pfad würde sie ungültig machen.
 
@@ -215,7 +231,7 @@ PDH: `POST /admin/server-config/cloudflared/{check,install,rollback,auto}` und `
 
 ## Schnitt in Teilpakete
 
-1. **Teil 1 – Einzelserver:** Agent (Version lesen, GitHub prüfen, Auftrag mit Herunterladen, Prüfen, Einspielen, Neustart, Prüfung, Rückfall, Zurück, Wiederaufnahme), Karte mit Knopf und Rückfrage, Rechte, Handbuch. Im Verbund nur Anzeige und Hinweis. Nützt sofort auf 10.10.0.202.
+1. **Teil 1 – Einzelserver:** Agent (installierte und laufende Version lesen, GitHub prüfen, Auftrag mit Herunterladen, Prüfen, Einspielen, Neustart, Prüfung, Rückfall, Zurück, Wiederaufnahme), Karte mit Knopf und Rückfrage, „Tunnel neu starten“, Rechte, Handbuch. Im Verbund nur Anzeige und Hinweis. Nützt auf 10.10.0.202 nur mit Weg B aus Frage 4 (sonst dort nur Anzeige und „Tunnel neu starten“).
 2. **Teil 2 – Automatik:** Schalter, tägliche Prüfung, Karenz, Wartungsfenster, gescheiterte Versionen, Meldungen, Altershinweis.
 3. **Teil 3 – Verbund:** aktiv zuerst, Freigabe über die Datenbank, Spiegel zieht nach, Sperren gegen Rollentausch/Verbund-Update/Wartung, Anzeige des anderen Servers über pdh-ha.
 
@@ -227,7 +243,8 @@ PDH: `POST /admin/server-config/cloudflared/{check,install,rollback,auto}` und `
 - Weg 2 (`.deb` von GitHub, Rückfall, Prüfung); kein neues Hilfsskript, feste Befehle über `systemd-run`.
 - Prüfsummen von GitHub (`digest`) und aus dem Text der Veröffentlichung; ohne beide kein Einspielen.
 - `systemctl try-restart` statt `restart`/`start` – startet nie einen gestoppten Tunnel.
-- Programmdatei unter `/usr/local/bin` wird unterstützt; Paketquelle von Cloudflare und `.rpm` nur Anzeige.
+- Programmdatei unter `/usr/local/bin` wird unterstützt; `.rpm` nur Anzeige; Paketquelle von Cloudflare siehe Frage 4.
+- Die Karte zeigt auch die laufende Version und bietet „Tunnel neu starten“, wenn sie von der installierten abweicht.
 - Knopf „Zurück zur vorigen Version“; zurückgenommene Version gilt als gescheitert.
 - Knopf ohne Karenz (mit Hinweis); Automatik mit 72 h.
 - Im Verbund aktiver Server zuerst (Frage 3), Spiegel nimmt nur freigegebene Versionen.
@@ -238,13 +255,13 @@ PDH: `POST /admin/server-config/cloudflared/{check,install,rollback,auto}` und `
 1. **Vorgabe des Schalters „automatisch aktuell halten“: aus oder an?** Empfehlung: **aus**. Mit „an“ würde nach dem Update auf jedem Server mit eingestelltem Wartungsfenster nachts der Zugang von außen kurz unterbrochen, ohne dass es jemand eingeschaltet hat. Die Karte warnt, wenn die Version alt wird.
 2. **Was soll die Automatik tun, wenn kein Wartungsfenster eingestellt ist (ab Werk „aus“)?** Empfehlung: **nichts einspielen, nur in der Karte darauf hinweisen**. Eine eigene Uhrzeit nur für cloudflared wäre ein zweites Fenster neben dem vorhandenen.
 3. **Reihenfolge im Verbund: erst der aktive Server, dann der Spiegel?** Empfehlung: **ja, aktiv zuerst** (Begründung oben: nur dort lässt sich die neue Version echt prüfen; der Spiegel bekommt nur eine geprüfte Version). Vorgeschlagen war ursprünglich „Spiegel zuerst“.
+4. **Auf 10.10.0.202 kommt cloudflared aus der Paketquelle von Cloudflare und wird heute schon mit dem Betriebssystem-Update gehoben (ohne Neustart des Tunnels, ohne Prüfung, ohne Rückfall). Was soll die neue Funktion dort tun?** Weg A: nur anzeigen und „Tunnel neu starten“ anbieten. Weg B: Knopf und Automatik arbeiten dort genauso wie überall (Datei von GitHub, Prüfung, Rückfall); nach einem Rückfall hält das PDH das Paket fest, bis eine neuere Version klappt. Empfehlung: **B** – sonst täte die Funktion auf dem einzigen Server mit echtem Tunnel nichts, und ein Update über das Betriebssystem bliebe ungeprüft.
 
 ## Nicht geklärt / Annahmen
 
-- Genaue Ausgabe von `cloudflared --version` (angenommen: `cloudflared version JJJJ.M.P (built …)`) – beim Bau an einem echten Programm prüfen.
 - Ob alle Dienstdateien `--no-autoupdate` tragen. Bei der Programmdatei unter `/usr/local/bin` ohne diesen Schalter könnte sich cloudflared selbst aktualisieren; die Karte soll das erkennen und darauf hinweisen (beim Bau klären).
 - Verhalten von pdh-ha, wenn der Agent bei einem Verbund-Update nach 20 s mit 423 antwortet (Teil 3, am Code prüfen).
-- Ob auf dem Testverbund und auf 10.10.0.202 cloudflared installiert ist und auf welchem Weg.
+- Am Testverbund läuft ein Tunnel am aktiven Server (Dienst `active`); ob er Verbindungen hat, ist nicht gelesen – vor der Abnahme `/ready` dort ansehen.
 - Es gibt keine Signatur für die Dateien auf GitHub; die Restgefahr steht oben.
 
 ## Quellen (nachgelesen 07.12.2026)
