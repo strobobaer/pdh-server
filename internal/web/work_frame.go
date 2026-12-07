@@ -183,6 +183,7 @@ func (h *Handler) workTreeFor(r *http.Request, b *BaseData, k workKind, sel, ope
 		NodeURL: a.infraURL,
 		LeafURL: leafURL,
 		Lang:    b.Lang,
+		Kind:    k.Module,
 	})
 	if sel.ID == "" {
 		v.Selected = "" // aufgeklappte Zeile ist keine Detailseite (Menüband: workSelID)

@@ -40,7 +40,7 @@ func wtCard(id, infra string) workCard {
 func wtBuild(cards []workCard, mut func(*workTreeInput)) workTreeView {
 	in := workTreeInput{Cards: cards, Nodes: workTreeTestNodes(),
 		NodeURL: func(id string) string { return "/faults?tab=items&infra=" + id },
-		LeafURL: func(id string) string { return "/faults/" + id }}
+		LeafURL: func(id string) string { return "/faults/" + id }, Kind: "fault"}
 	if mut != nil {
 		mut(&in)
 	}
@@ -391,7 +391,7 @@ func TestWorkTreeSetupNoPrio(t *testing.T) {
 		{ID: "s1", Title: "RZ-0001 · Formatwechsel", InfraID: "P3", Status: "running", StatusLabel: k.statusText("running")},
 		{ID: "s2", Title: "RZ-0002 · Werkzeug", InfraID: "P3", Status: "running", StatusLabel: k.statusText("running")},
 	}
-	v := wtBuild(cards, nil)
+	v := wtBuild(cards, func(in *workTreeInput) { in.Kind = "setup" })
 	n := wtFind(v.Nodes, "P3")
 	if n == nil {
 		t.Fatal("Knoten fehlt")
@@ -399,10 +399,10 @@ func TestWorkTreeSetupNoPrio(t *testing.T) {
 	var ids []string
 	for _, l := range n.Leaves {
 		ids = append(ids, l.ID)
-		if l.IconTone == "err" || l.IconTone == "warn" {
-			t.Errorf("Rüstzeit mit Priorität: %+v", l)
+		if l.IconTone != "muted" || l.IconLabel != "Rüstzeit" || l.Icon != recordIcon("setup") {
+			t.Errorf("Rüstzeit ohne gedämpftes Art-Symbol: %+v", l)
 		}
-		if l.StatusLabel != "Rüsten" || !strings.HasPrefix(l.Title, "RZ-") {
+		if l.StatusLabel != "Rüsten" || !strings.HasPrefix(l.Note, "RZ-") || strings.HasPrefix(l.Title, "RZ-") {
 			t.Errorf("Blatt: %+v", l)
 		}
 	}
@@ -454,5 +454,106 @@ func TestWorkDetailTabsMatchTemplates(t *testing.T) {
 		if kind == "setup" && !strings.Contains(block, `{{if .CanEdit}}<a class="rec-tab" data-tab="edit"`) {
 			t.Error("setup_detail: Reiter „Bearbeiten“ nicht mehr an .CanEdit gebunden – workDetailTabs prüfen")
 		}
+	}
+}
+
+// Aufgabe 1.5: Symbole, zweite Zeile, Rüstzeit-Nummer, Status-Ton, Ebene der Knoten.
+
+func wtLeaf(t *testing.T, kind string, c workCard) treeLeaf {
+	t.Helper()
+	c.InfraID = "P3"
+	v := wtBuild([]workCard{c}, func(in *workTreeInput) { in.Kind = kind })
+	n := wtFind(v.Nodes, "P3")
+	if n == nil || len(n.Leaves) != 1 {
+		t.Fatalf("Blatt fehlt: %v", wtDump(v.Nodes))
+	}
+	return n.Leaves[0]
+}
+
+func TestWorkLeafSymbols(t *testing.T) {
+	l := wtLeaf(t, "fault", workCard{ID: "f", Title: "A", Priority: "critical"})
+	if l.Icon != "ti-alert-octagon" || l.IconTone != "err" || l.IconLabel != "Priorität: Kritisch" {
+		t.Errorf("Störung kritisch: %+v", l)
+	}
+	l = wtLeaf(t, "ticket", workCard{ID: "t", Title: "B", Priority: "low"})
+	if l.Icon != "ti-arrow-down" || l.IconTone != "muted" || l.IconLabel != "Priorität: Niedrig" {
+		t.Errorf("Ticket niedrig: %+v", l)
+	}
+	l = wtLeaf(t, "setup", workCard{ID: "s", Title: "C"})
+	if l.Icon != recordIcon("setup") || l.IconTone != "muted" || l.IconLabel != "Rüstzeit" {
+		t.Errorf("Rüstzeit: %+v", l)
+	}
+}
+
+func TestWorkLeafLine2(t *testing.T) {
+	cases := []struct {
+		name string
+		c    workCard
+		want string
+		late bool
+	}{
+		{"zugewiesen, fällig", workCard{Who: "Anna Berg", Due: "12.12.2026"}, "Anna Berg · fällig 12.12.", false},
+		{"ohne Zuweisung", workCard{Unassigned: true, Due: "12.12.2026"}, "Ohne Zuweisung · fällig 12.12.", false},
+		{"überfällig", workCard{Who: "Anna Berg", Due: "03.12.2026", Overdue: true}, "Anna Berg · überfällig seit 03.12.", true},
+		{"ohne Fälligkeit", workCard{Who: "Anna Berg", CreatedAgo: "vor 3d"}, "Anna Berg · vor 3d", false},
+	}
+	for _, c := range cases {
+		cc := c.c
+		cc.ID, cc.Title = "x", "T"
+		l := wtLeaf(t, "task", cc)
+		if l.Note != c.want || l.Overdue != c.late {
+			t.Errorf("%s: Note %q (erwartet %q), Overdue %v", c.name, l.Note, c.want, l.Overdue)
+		}
+	}
+	// Überfällig ist auch ohne Farbe lesbar: der Text steht im gerenderten Blatt.
+	l := wtLeaf(t, "task", workCard{ID: "x", Title: "T", Who: "Anna Berg", Due: "03.12.2026", Overdue: true})
+	v := &workTreeView{Kind: "task", Nodes: []workTreeNode{{ID: "P3", Name: "P", Open: true, Level: 1, Leaves: []workTreeLeaf{l}}}}
+	if out := renderWorkTreeOnly(t, v); !strings.Contains(out, "überfällig seit 03.12.") {
+		t.Error("überfälliges Blatt ohne Text")
+	}
+}
+
+func TestWorkLeafSetupNumber(t *testing.T) {
+	l := wtLeaf(t, "setup", workCard{ID: "s", Title: "RZ-0012 · Werkzeugwechsel", Who: "Tim Technik", Due: "12.12.2026"})
+	if l.Title != "Werkzeugwechsel" || !strings.HasPrefix(l.Note, "RZ-0012") || !strings.Contains(l.Note, "Tim Technik") {
+		t.Errorf("Rüstzeit-Nummer: %+v", l)
+	}
+	l = wtLeaf(t, "setup", workCard{ID: "s", Title: "Werkzeugwechsel ohne Nummer", Who: "Tim Technik"})
+	if l.Title != "Werkzeugwechsel ohne Nummer" || strings.Contains(l.Note, "RZ-") {
+		t.Errorf("Titel ohne Muster: %+v", l)
+	}
+}
+
+func TestWorkLeafStatusTone(t *testing.T) {
+	for st, want := range map[string]string{"in_progress": "accent", "pending": "warn", "open": ""} {
+		if l := wtLeaf(t, "fault", workCard{ID: "x", Title: "T", Status: st}); l.StatusTone != want {
+			t.Errorf("Status %s: Ton %q, erwartet %q", st, l.StatusTone, want)
+		}
+	}
+}
+
+func TestWorkTreeNodeTier(t *testing.T) {
+	v := wtBuild([]workCard{wtCard("1", "P3"), wtCard("2", "P4"), wtCard("3", "P5")}, func(in *workTreeInput) { in.Mode = workTreeModeFull })
+	var tiers = map[string]int{}
+	var walk func([]workTreeNode)
+	walk = func(ns []workTreeNode) {
+		for _, n := range ns {
+			tiers[n.ID] = n.Tier
+			walk(n.Children)
+		}
+	}
+	walk(v.Nodes)
+	want := map[string]int{"P3": 2, "P4": 2, "P5": 2}
+	for id, w := range want {
+		if got, ok := tiers[id]; !ok || got != w {
+			t.Errorf("%s: Tier %d (da: %v), erwartet %d", id, got, ok, w)
+		}
+	}
+	// Gebäude und Linie (nicht zusammengezogene Knoten) sind fett: hier steht Halle 1 über zwei Linien
+	v = wtBuild([]workCard{wtCard("1", "P3"), wtCard("2", "P4")}, nil)
+	tiers = map[string]int{}
+	walk(v.Nodes)
+	if tiers["H1"] != 1 {
+		t.Errorf("Gebäude H1: Tier %d, erwartet 1 (%v)", tiers["H1"], wtDump(v.Nodes))
 	}
 }
