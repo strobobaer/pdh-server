@@ -533,6 +533,7 @@ func (a *updateAgent) cfdCheckStep(ctx context.Context, j *cfdJob, persist func(
 			if tn.Running == "" && !needVer {
 				detail += "; laufende Version nicht lesbar"
 			}
+			j.TunnelVerified = true // Dienst aktiv, Tunnel bereit, Verbindungen da: erst das beendet eine Störung
 			a.cfdCheckOK(j, rollback, cfdOKMsg(j, false, detail))
 			return
 		}

@@ -71,41 +71,44 @@ var (
 func cfdLockedStep(step string) bool { return step != cfdStepFetch }
 
 type cfdJob struct {
-	ID          string    `json:"id"`
-	Kind        string    `json:"kind"`
-	Source      string    `json:"source"`
-	By          string    `json:"by"`
-	Art         string    `json:"art"`
-	Arch        string    `json:"arch"`
-	From        string    `json:"from"`
-	To          string    `json:"to"`
-	File        cfdFile   `json:"file"`
-	Fallback    cfdFile   `json:"fallback"`
-	WasRunning  bool      `json:"was_running"`
-	ServiceOnly bool      `json:"service_only"`
-	ManualHold  bool      `json:"manual_hold"` // von Hand festgehalten, die Rückfrage wurde bestätigt
-	NoFallback  bool      `json:"no_fallback"` // Neustart ohne Rückweg, nach Rückfrage bestätigt
-	ConnsBefore int       `json:"conns_before"`
-	NRestarts   int       `json:"n_restarts"`
-	BootID      string    `json:"boot_id"`
-	Step        string    `json:"step"`
-	StepAt      time.Time `json:"step_at"`
-	PollAt      time.Time `json:"poll_at"`
-	LockSince   time.Time `json:"lock_since"`
-	Unit        string    `json:"unit"`
-	UnitAt      time.Time `json:"unit_at"`
-	RbNote      string    `json:"rb_note"`
-	Tries       int       `json:"tries"`
-	RbTries     int       `json:"rb_tries"`
-	Reason      string    `json:"reason"`
-	AbortedBy   string    `json:"aborted_by"`
-	Outcome     string    `json:"outcome"`
-	Result      string    `json:"result"`
-	Journal     string    `json:"journal"`
-	ConsoleCmd  string    `json:"console_cmd"`
-	StartedAt   time.Time `json:"started_at"`
-	EndedAt     time.Time `json:"ended_at"`
-	Seq         int64     `json:"seq"`
+	ID          string  `json:"id"`
+	Kind        string  `json:"kind"`
+	Source      string  `json:"source"`
+	By          string  `json:"by"`
+	Art         string  `json:"art"`
+	Arch        string  `json:"arch"`
+	From        string  `json:"from"`
+	To          string  `json:"to"`
+	File        cfdFile `json:"file"`
+	Fallback    cfdFile `json:"fallback"`
+	WasRunning  bool    `json:"was_running"`
+	ServiceOnly bool    `json:"service_only"`
+	ManualHold  bool    `json:"manual_hold"` // von Hand festgehalten, die Rückfrage wurde bestätigt
+	NoFallback  bool    `json:"no_fallback"` // Neustart ohne Rückweg, nach Rückfrage bestätigt
+	// TunnelVerified: cfdProbeTunnel hat Dienst aktiv, Tunnel bereit und mindestens eine Verbindung belegt.
+	// Nur dann beendet ein Ergebnis „ok“ oder „zurück“ eine gemerkte Störung.
+	TunnelVerified bool      `json:"tunnel_verified"`
+	ConnsBefore    int       `json:"conns_before"`
+	NRestarts      int       `json:"n_restarts"`
+	BootID         string    `json:"boot_id"`
+	Step           string    `json:"step"`
+	StepAt         time.Time `json:"step_at"`
+	PollAt         time.Time `json:"poll_at"`
+	LockSince      time.Time `json:"lock_since"`
+	Unit           string    `json:"unit"`
+	UnitAt         time.Time `json:"unit_at"`
+	RbNote         string    `json:"rb_note"`
+	Tries          int       `json:"tries"`
+	RbTries        int       `json:"rb_tries"`
+	Reason         string    `json:"reason"`
+	AbortedBy      string    `json:"aborted_by"`
+	Outcome        string    `json:"outcome"`
+	Result         string    `json:"result"`
+	Journal        string    `json:"journal"`
+	ConsoleCmd     string    `json:"console_cmd"`
+	StartedAt      time.Time `json:"started_at"`
+	EndedAt        time.Time `json:"ended_at"`
+	Seq            int64     `json:"seq"`
 }
 
 // open: der Auftrag läuft noch.
@@ -151,6 +154,15 @@ func (s cfdState) brokenRecord() *cfdLastRun {
 		return lr
 	}
 	return s.BrokenRun
+}
+
+// cfdCarryBroken: eine Zustandsdatei aus der Zeit vor BrokenRun kennt die Störung nur als letzten Lauf; sie wird
+// übernommen, damit ein späterer Lauf sie nicht überschreibt.
+func cfdCarryBroken(s *cfdState) {
+	if lr := s.LastRun; s.BrokenRun == nil && lr != nil && (lr.Outcome == cfdOutBroken || lr.Outcome == cfdOutUnclear) {
+		br := *lr
+		s.BrokenRun = &br
+	}
 }
 
 // cfdRuntime: Laufzeit des cloudflared-Updates im Agenten. startMu serialisiert startCfdJob, mu wird nur
@@ -276,6 +288,7 @@ func (a *updateAgent) cfdLoad() {
 		if err := json.Unmarshal(b, &st); err != nil {
 			log.Printf("cloudflared: cloudflared-state.json nicht lesbar: %v", err)
 		} else {
+			cfdCarryBroken(&st)
 			a.cfd.mu.Lock()
 			a.cfd.state = st
 			a.cfd.mu.Unlock()
@@ -704,13 +717,16 @@ func (a *updateAgent) cfdFinish(j *cfdJob, outcome, msg string) {
 	lr := cfdLastRun{ID: j.ID, Kind: j.Kind, From: j.From, To: j.To, Outcome: outcome, Message: msg, Journal: j.Journal,
 		ConsoleCmd: j.ConsoleCmd, At: now, OK: outcome == cfdOutOK}
 	a.cfdStateUpdate(func(s *cfdState) {
+		cfdCarryBroken(s) // alte Zustandsdatei: die Störung aus dem bisherigen letzten Lauf übernehmen
 		s.LastRun = &lr
 		switch outcome {
 		case cfdOutBroken, cfdOutUnclear:
 			br := lr
 			s.BrokenRun = &br
-		case cfdOutOK, cfdOutBack: // der Tunnel wurde geprüft: die Störung ist vorbei
-			s.BrokenRun = nil
+		case cfdOutOK, cfdOutBack: // nur wenn der Tunnel geprüft wurde, ist die Störung vorbei
+			if j.TunnelVerified {
+				s.BrokenRun = nil
+			}
 		}
 	})
 	a.cfd.mu.Lock()

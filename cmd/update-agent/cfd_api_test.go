@@ -727,7 +727,7 @@ func TestCfdAPIBrokenSurvivesLaterFailedRun(t *testing.T) {
 		}
 	}
 	// ein Lauf, der den Tunnel geprüft hat, beendet die Störung
-	j3 := cfdJob{ID: "cfd-c", Kind: cfdKindUpdate, From: "2026.11.2", To: "2026.12.0"}
+	j3 := cfdJob{ID: "cfd-c", Kind: cfdKindUpdate, From: "2026.11.2", To: "2026.12.0", TunnelVerified: true}
 	c.tunnel("2026.11.2", "4", 200)
 	c.a.cfdFinish(&j3, cfdOutOK, "ok")
 	c.tunnel("2026.11.2", "0", 503)
