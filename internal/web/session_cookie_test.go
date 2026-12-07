@@ -32,6 +32,7 @@ var sessionCookieKeepSaver = map[string]string{
 	"internal/web/session_cookie.go:endSessionCookies": "löscht den Ausweis gleich danach",
 	"internal/web/screensaver_unlock.go:SaverUnlock":   "setzt selbst den neuen Ausweis ohne Sperre",
 	"internal/web/screensaver.go:SaverStart":           "setzt selbst den Ausweis (Start des Schoners)",
+	"internal/web/screensaver.go:saverStartRepeat":     "setzt selbst den Ausweis (zweiter, wartender Start derselben Sitzung)",
 	"internal/web/handler.go:authMiddleware": "räumt eine ungültige Sitzung auf – kein Abmelden, keine Anmeldung; " +
 		"Hintergrundabfragen anderer Fenster während der Sperre dürfen sie nicht aufheben",
 	"internal/web/maint_lock.go:MaintLockMiddleware": "Wartung räumt Sitzungen auf – keine Anmeldung; die Sperre bleibt, " +
