@@ -1267,3 +1267,32 @@ func TestCfdResumeLogsEndedUnitOutput(t *testing.T) {
 		t.Errorf("Protokoll: %s", buf.String())
 	}
 }
+
+// Prüfung Aufgabe 5: die Frist „Sperre fehlt“ endet mit dem Auftrag und beginnt mit einem neuen nicht von vorn.
+func TestCfdNoLockClockClearedAtEndAndStart(t *testing.T) {
+	s := newCfdSc(t)
+	s.start("2026.12.0", false)
+	s.a.cfd.mu.Lock()
+	s.a.cfd.noLockAt = s.a.now().Add(-time.Hour)
+	s.a.cfd.mu.Unlock()
+	j, _ := s.a.cfdSnapshot()
+	s.a.cfdFinish(&j, cfdOutFailed, "Test")
+	s.a.cfd.mu.Lock()
+	z := s.a.cfd.noLockAt
+	s.a.cfd.mu.Unlock()
+	if !z.IsZero() {
+		t.Errorf("nach cfdFinish: %v", z)
+	}
+	s.a.cfd.mu.Lock()
+	s.a.cfd.noLockAt = s.a.now().Add(-time.Hour)
+	s.a.cfd.mu.Unlock()
+	if _, err := s.a.startCfdJob(t.Context(), cfdUpdateReq("2026.12.0")); err != nil {
+		t.Fatal(err)
+	}
+	s.a.cfd.mu.Lock()
+	z = s.a.cfd.noLockAt
+	s.a.cfd.mu.Unlock()
+	if !z.IsZero() {
+		t.Errorf("nach neuem Auftrag: %v", z)
+	}
+}
