@@ -598,8 +598,12 @@ func (h *Handler) checklistReadDenied(r *http.Request, path string) string {
 // dort klingt ein fremder Vorgang wie ein unbekannter. Wer einen Vorgang am Leitstand oder
 // Terminal fertig meldet (Token), liest dessen Materialliste wie den Assistenten ohne
 // Abteilungspruefung.
-func (h *Handler) APIDepartmentScope(next http.Handler) http.Handler {
+func (h *Handler) APIDepartmentScope(inner http.Handler) http.Handler {
+	// Hülle für die Namen von Stationen im Bau: einmal gebaut, je Anfrage gewählt (K1 der Prüfung von
+	// Aufgabe 7 – nie den eingefangenen Handler überschreiben, sonst wächst die Kette mit jeder Anfrage).
+	named := h.constructionNamesAPI(inner)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next := inner // je Anfrage
 		path := strings.TrimPrefix(r.URL.Path, "/api/v1")
 		// Anlage im Bau selbst und ihre Anhänge (construction_guard.go): vor allem anderen
 		if h.constructionAPIDenied(r, path) {
@@ -608,7 +612,7 @@ func (h *Handler) APIDepartmentScope(next http.Handler) http.Handler {
 		}
 		// Stationen im Bau in Antworten des Wartungsmoduls: Name neutral (construction_guard.go)
 		if constructionNamesAPIRe.MatchString(path) {
-			next = h.constructionNamesAPI(next)
+			next = named
 		}
 		if isWriteMethod(r.Method) && pendingPartsPathRe.MatchString(path) {
 			next.ServeHTTP(w, r)
