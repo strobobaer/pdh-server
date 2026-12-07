@@ -27,8 +27,10 @@ const saverRole = "bildschirmschoner"
 
 // saverViewer: der Betrachter eines Schoners. inside = das Gerät kommt aus dem Firmennetz; nur dann gibt es
 // eine Abteilungsgrenze, sonst bleiben DeptLimit leer und nur Folien ohne Daten übrig. Die Abteilung kommt aus
-// dem Profil, nie aus einer Person. Eine deaktivierte Abteilung (oder ein deaktivierter Vorfahr) schneidet
-// ihre Unterabteilungen ab: im Zweifel weniger.
+// dem Profil, nie aus einer Person. Grenze ist die Profil-Abteilung samt Unterabteilungen. Ist die
+// Profil-Abteilung selbst deaktiviert, gibt es keine Abteilung (nur Folien ohne Daten); eine deaktivierte
+// Abteilung innerhalb dieses Teilbaums schneidet ihre eigenen Unterabteilungen ab: im Zweifel weniger.
+// Abteilungen oberhalb der Profil-Abteilung zählen nicht – auch ein deaktivierter Vorfahr dort nicht.
 func (h *Handler) saverViewer(ctx context.Context, p saverProfile, inside bool) (slideViewer, error) {
 	v := slideViewer{UserID: p.SystemUserID, Role: saverRole, Saver: true}
 	if !inside || p.DepartmentID == "" || p.SystemUserID == "" {
