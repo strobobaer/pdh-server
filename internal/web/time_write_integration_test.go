@@ -530,7 +530,9 @@ func TestTimeEditWebHtmxErrorStays500(t *testing.T) {
 	form := url.Values{"started_at": {local(b)}, "ended_at": {local(b.Add(30 * time.Minute))}}
 	rec := w.reqH(u, "POST", "/time/"+a+"/edit-web", form, map[string]string{"HX-Request": "true"})
 	head, _ := url.PathUnescape(rec.Header().Get("X-PDH-Error"))
-	if rec.Code != http.StatusInternalServerError || strings.Contains(rec.Body.String()+head, "SQLSTATE") {
+	// F15 (C5.w5): weder der Datenbanktext noch der Text des inneren Fehlers erscheint (Körper und Kopfzeile)
+	if all := strings.ToLower(rec.Body.String() + head); rec.Code != http.StatusInternalServerError ||
+		strings.Contains(all, "sqlstate") || strings.Contains(all, "kaputt intern") {
 		t.Errorf("htmx, echter Fehler: %d %q %s", rec.Code, head, rec.Body.String())
 	}
 	if r := w.row(a); !r.start.Equal(b) || r.end == nil || !r.end.Equal(b.Add(time.Hour)) {

@@ -645,7 +645,7 @@ func TestTerminalWeiterUebernehmenTwiceConcurrent(t *testing.T) {
 	a := z.gehtVomVorgang(z.anna, attGehen)
 	f := url.Values{"jti": {a.Jti}, "antwort": {"uebernehmen"}, "sel": {"fault:" + z.fault}, "who": {z.berta}}
 	codes := z.weiterParallel(f, f)
-	if codes[0]+codes[1] != http.StatusSeeOther+http.StatusConflict {
+	if !oneSeeOtherOneConflict(codes) {
 		t.Errorf("Antworten %v, erwartet einmal 303 und einmal 409", codes)
 	}
 	if n := z.count(`work_sessions WHERE user_id = $1::uuid`, z.berta); n != "1" {
@@ -669,7 +669,7 @@ func TestTerminalWeiterTwoTakersConcurrent(t *testing.T) {
 		url.Values{"jti": {a.Jti}, "antwort": {"uebernehmen"}, "sel": {sel}, "who": {z.berta}},
 		url.Values{"jti": {a.Jti}, "antwort": {"uebernehmen"}, "sel": {sel}, "who": {z.vgEnv.card}},
 	)
-	if codes[0]+codes[1] != http.StatusSeeOther+http.StatusConflict {
+	if !oneSeeOtherOneConflict(codes) {
 		t.Errorf("Antworten %v, erwartet einmal 303 und einmal 409", codes)
 	}
 	if n := z.count(`work_sessions WHERE ref_id = $1::uuid AND ended_at IS NULL`, z.fault); n != "1" {
@@ -898,4 +898,10 @@ func TestTerminalWeiterTakeAfterDeadline(t *testing.T) {
 	if len(z.asks()) != 1 {
 		t.Error("Nachfrage verschwunden")
 	}
+}
+
+// oneSeeOtherOneConflict: genau eine 303 und eine 409 – einzeln verglichen, nicht als Summe (F15, C6.kl2).
+func oneSeeOtherOneConflict(codes []int) bool {
+	return len(codes) == 2 && ((codes[0] == http.StatusSeeOther && codes[1] == http.StatusConflict) ||
+		(codes[0] == http.StatusConflict && codes[1] == http.StatusSeeOther))
 }

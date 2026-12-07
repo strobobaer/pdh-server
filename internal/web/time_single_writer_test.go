@@ -12,9 +12,14 @@ import (
 // sqlTableRe: Tabellenname mit optionalem Schema und optionalen Anführungszeichen.
 const sqlTableRe = `("?public"?\.)?"?`
 
-// sqlWriteRe erkennt Schreiben auf die Tabelle: INSERT INTO, UPDATE [ONLY], DELETE FROM, MERGE INTO, COPY.
+// sqlSepRe: Zwischenraum in SQL – Leerzeichen, Zeilenumbrüche, /* … */- und -- …-Kommentare.
+const sqlSepRe = `(?:\s|/\*.*?\*/|--[^\n]*\n)+`
+
+// sqlWriteRe erkennt Schreiben auf die Tabelle: INSERT INTO, UPDATE [ONLY], DELETE FROM, MERGE INTO, COPY – auch mit
+// Kommentaren und Zeilenumbrüchen zwischen den Wörtern.
 func sqlWriteRe(table string) *regexp.Regexp {
-	return regexp.MustCompile(`(?is)\b(INSERT\s+INTO|UPDATE(\s+ONLY)?|DELETE\s+FROM|MERGE\s+INTO|COPY)\s+` + sqlTableRe + table + `\b`)
+	return regexp.MustCompile(`(?is)\b(INSERT` + sqlSepRe + `INTO|UPDATE(` + sqlSepRe + `ONLY)?|DELETE` + sqlSepRe + `FROM|MERGE` + sqlSepRe + `INTO|COPY)` +
+		sqlSepRe + sqlTableRe + table + `\b`)
 }
 
 // scanGoSources liefert je Go-Datei (ohne Tests) unter internal, cmd und pkg den Pfad relativ zur Projektwurzel
@@ -71,7 +76,7 @@ func TestTimeEntriesSingleWriter(t *testing.T) {
 
 // Arbeitssitzungen (work_sessions) beginnen nur am Terminal (terminal_zeit.go, zeitWorkStart).
 func TestWorkSessionsStartOnlyAtTerminal(t *testing.T) {
-	re := regexp.MustCompile(`(?is)\b(INSERT\s+INTO|MERGE\s+INTO|COPY)\s+` + sqlTableRe + `work_sessions\b`)
+	re := regexp.MustCompile(`(?is)\b(INSERT` + sqlSepRe + `INTO|MERGE` + sqlSepRe + `INTO|COPY)` + sqlSepRe + sqlTableRe + `work_sessions\b`)
 	const allowed = "internal/web/terminal_zeit.go"
 	seen := 0
 	scanGoSources(t, func(rel string, src []byte) {
@@ -145,5 +150,35 @@ func recmoveLocksPeople(t *testing.T) {
 	}
 	if !regexp.MustCompile(`(?s)\nfunc lockPeople\(.*?timecheck\.Lock\(ctx, tx, `).MatchString(src) {
 		t.Error("internal/core/recmove: lockPeople sperrt nicht über timecheck.Lock")
+	}
+}
+
+// F15 (C5.w4): Das Suchmuster der Wächter erkennt Schreiben auch mit Kommentaren und Zeilenumbrüchen zwischen
+// Schlüsselwort und Tabellenname – sonst ließe sich die eine Schreibstelle unbemerkt umgehen.
+func TestSQLWriteRePatterns(t *testing.T) {
+	re := sqlWriteRe("time_entries")
+	for _, q := range []string{
+		"UPDATE time_entries SET x = 1",
+		"update\n\t\ttime_entries set",
+		"UPDATE /* still */ time_entries SET",
+		"UPDATE -- Kommentar\n  time_entries SET",
+		"UPDATE ONLY /* a */ public.time_entries SET",
+		"DELETE /* b */ FROM\n-- c\ntime_entries WHERE",
+		"INSERT -- x\nINTO \"time_entries\" (id)",
+		"MERGE INTO /**/time_entries t",
+		"COPY\n/* y */ time_entries FROM STDIN",
+	} {
+		if !re.MatchString(q) {
+			t.Errorf("nicht erkannt: %q", q)
+		}
+	}
+	for _, q := range []string{
+		"SELECT * FROM time_entries",
+		"UPDATE time_entries_archive SET",
+		"UPDATE work_sessions SET -- time_entries",
+	} {
+		if re.MatchString(q) {
+			t.Errorf("fälschlich erkannt: %q", q)
+		}
 	}
 }

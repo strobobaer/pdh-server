@@ -76,7 +76,14 @@ func (h *Handler) timeFail(r *http.Request, err error) (int, string) {
 	if errors.Is(err, archive.ErrArchived) {
 		return http.StatusLocked, h.archiveBlockMsg(r)
 	}
-	return timeWriteStatus(err), h.errText(r, err)
+	code := timeWriteStatus(err)
+	if code == http.StatusInternalServerError {
+		// F15 (C5.w5): ein Fehler ohne Satz für Anwender (z. B. aus dem Nachlauf der Schreibstelle) – nur der
+		// allgemeine Satz, die Ursache steht im Protokoll; database.UserError ließe einen Go-Fehlertext durch.
+		componentLog("zeit").Error().Err(err).Msg("zeitbuchung fehlgeschlagen, allgemein gemeldet")
+		return code, upperFirst(tr(h.requestLang(r), database.GeneralText))
+	}
+	return code, h.errText(r, err)
 }
 
 // htmxRefusalStatus: Unter htmx (HX-Request) kommt eine Ablehnung mit 200 – htmx setzt den Baustein mit dem

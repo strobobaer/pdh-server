@@ -248,24 +248,44 @@ func TestTriggerSerializesPerPerson(t *testing.T) {
 
 	var wg sync.WaitGroup
 	var err2 error
-	started := make(chan struct{})
+	pid := make(chan int, 1)
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
 		tx2, err := e.pool.Begin(e.ctx)
 		if err != nil {
 			err2 = err
+			pid <- 0
 			return
 		}
 		defer tx2.Rollback(e.ctx)
-		close(started)
+		var p int
+		if err2 = tx2.QueryRow(e.ctx, `SELECT pg_backend_pid()`).Scan(&p); err2 != nil {
+			pid <- 0
+			return
+		}
+		pid <- p
 		if err2 = ins(tx2, e.day(1, 10, 30), e.day(1, 11, 30)); err2 != nil {
 			return
 		}
 		err2 = tx2.Commit(e.ctx)
 	}()
-	<-started
-	time.Sleep(400 * time.Millisecond) // tx2 wartet auf die Sperre der Person
+	// F15 (C4.w2): warten, bis tx2 wirklich an einer Sperre steht (nicht nur gestartet ist)
+	p := <-pid
+	if p == 0 {
+		wg.Wait()
+		t.Fatalf("zweite Transaktion: %v", err2)
+	}
+	waiting := false
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		e.must(e.pool.QueryRow(e.ctx, `SELECT COALESCE(wait_event_type = 'Lock', false) FROM pg_stat_activity WHERE pid = $1`, p).Scan(&waiting))
+		if waiting {
+			break
+		}
+	}
+	if !waiting {
+		t.Fatal("die zweite Transaktion wartet nicht auf die Sperre der Person")
+	}
 	e.must(tx1.Commit(e.ctx))
 	wg.Wait()
 	refusal(t, err2)

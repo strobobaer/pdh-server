@@ -32,7 +32,10 @@ func newTimeAPIFx(t *testing.T) *timeAPIFx {
 	// Prüfungen anderer Tests gelten für den ganzen Prozess (ihr Pool ist zu): hier ohne sie
 	middleware.SetAccountCheck(nil)
 	middleware.SetSessionRevokedCheck(func(*http.Request, string) bool { return false })
-	t.Cleanup(func() { middleware.SetAccountCheck(nil) })
+	t.Cleanup(func() { // F15 (C5.kl1): beide Prüfungen zurück, nicht nur die des Kontos
+		middleware.SetAccountCheck(nil)
+		middleware.SetSessionRevokedCheck(nil)
+	})
 	api := timetracking.NewHandler(timetracking.NewService(timetracking.NewRepository(e.pool)))
 	return &timeAPIFx{e: e, router: api.Routes(timeAPISecret)}
 }

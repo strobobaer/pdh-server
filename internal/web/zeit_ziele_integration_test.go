@@ -585,12 +585,15 @@ func TestZeitZieleRESTStartUndCSV(t *testing.T) {
 	}
 	// CSV: Typ und Beschreibung mit dem Ziel; alte Einträge unverändert
 	// alle beenden, je eine eigene Minute in der Vergangenheit: Zeiten derselben Person dürfen sich
-	// nicht überschneiden und nicht in der Zukunft liegen (Zeit 1)
+	// nicht überschneiden und nicht in der Zukunft liegen (Zeit 1). F15 (C7.w3): alle in der Mitte des
+	// Vormonats – so liegen sie im selben Monat wie der Export, auch kurz nach einem Monatswechsel.
+	var base time.Time
+	z.e.must(z.e.pool.QueryRow(z.e.ctx, `SELECT date_trunc('month', now()) - interval '15 days'`).Scan(&base))
 	z.e.exec(`UPDATE time_entries t SET started_at = x.s, ended_at = x.s + interval '1 minute', duration_min = 1
-		FROM (SELECT id, now() - (2 * row_number() OVER (ORDER BY started_at DESC, id DESC)) * interval '1 minute' AS s
-		      FROM time_entries WHERE user_id = $1::uuid) x WHERE t.id = x.id`, admin)
-	now := time.Now()
-	rec = call(api.ExportCSV, "GET", "/export.csv?year="+now.Format("2006")+"&month="+now.Format("1"), "", admin, "admin")
+		FROM (SELECT id, $2::timestamptz + (2 * row_number() OVER (ORDER BY started_at DESC, id DESC)) * interval '1 minute' AS s
+		      FROM time_entries WHERE user_id = $1::uuid) x WHERE t.id = x.id`, admin, base)
+	month := base.In(time.Local)
+	rec = call(api.ExportCSV, "GET", "/export.csv?year="+month.Format("2006")+"&month="+month.Format("1"), "", admin, "admin")
 	body := rec.Body.String()
 	for _, want := range []string{";Anlage;", ";IT-Asset;", ";Sonstiges;", "Anlage: ", "IT-Asset: REST-Gerät", "Sonstiges: Schulung"} {
 		if !strings.Contains(strings.ReplaceAll(body, ",", ";"), want) {

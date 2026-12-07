@@ -305,6 +305,10 @@ func (z *zeitEnv) lockOrderRound(t *testing.T, i int, ref string, a func() *http
 	if n := z.count(`time_entries WHERE id = $1::uuid AND ended_at IS NOT NULL`, runID); n != "1" {
 		t.Fatalf("%d: Uhr nicht beendet", i)
 	}
+	// F15 (C7.w2): der Start am Terminal hat wirklich eine Arbeit an der Störung begonnen (nicht nur 303)
+	if n := z.count(`work_sessions WHERE user_id = $1::uuid AND ref_type = 'fault' AND ref_id = $2::uuid AND ended_at IS NULL`, z.anna, z.fault); n != "1" {
+		t.Fatalf("%d: keine laufende Arbeit am Terminal an der gestarteten Störung (%s)", i, n)
+	}
 	// nächste Runde: Arbeit am Terminal weg, gebuchte Zeit einen Tag je Runde zurück (keine Überschneidung)
 	z.e.exec(`DELETE FROM work_sessions WHERE user_id = $1::uuid`, z.anna)
 	z.e.exec(`UPDATE time_entries SET started_at = started_at - make_interval(days => $2), ended_at = ended_at - make_interval(days => $2)

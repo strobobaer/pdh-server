@@ -722,8 +722,33 @@ func TestSetAttrs(t *testing.T) {
 	e.must(e.add(u, e.day(1, 10, 0), tp(e.day(1, 11, 0))))
 	var id string
 	e.must(e.pool.QueryRow(e.ctx, `SELECT id::text FROM time_entries WHERE user_id = $1::uuid`, u).Scan(&id))
+	// erst setzen (Tätigkeit, eine vorhandene Anlage), dann leeren – und die Spalten danach lesen (F15, C4.kl2)
+	var act string
+	e.must(e.pool.QueryRow(e.ctx, `INSERT INTO cost_activities (number, name, created_by) VALUES ('ATTR', 'Attrs', $1::uuid) RETURNING id::text`, u).Scan(&act))
+	e.t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `DELETE FROM time_entries WHERE user_id = $1::uuid`, u)
+		_, _ = e.pool.Exec(bg, `DELETE FROM cost_activities WHERE id = $1::uuid`, act)
+	})
+	var infra string
+	_ = e.pool.QueryRow(e.ctx, `SELECT id::text FROM infrastructure ORDER BY created_at LIMIT 1`).Scan(&infra)
+	read := func() (a, i, cc string) {
+		e.must(e.pool.QueryRow(e.ctx, `SELECT COALESCE(activity_id::text, ''), COALESCE(infrastructure_id::text, ''), COALESCE(cost_center_id::text, '')
+			FROM time_entries WHERE id = $1::uuid`, id).Scan(&a, &i, &cc))
+		return
+	}
+	e.must(SetActivity(e.ctx, e.pool, id, act))
+	if infra != "" {
+		e.must(SetInfra(e.ctx, e.pool, id, infra))
+	}
+	if a, i, _ := read(); a != act || i != infra {
+		t.Fatalf("gesetzt: Tätigkeit %q Anlage %q, erwartet %q %q", a, i, act, infra)
+	}
 	e.must(SetActivity(e.ctx, e.pool, id, ""))
 	e.must(SetInfra(e.ctx, e.pool, id, ""))
+	if a, i, cc := read(); a != "" || i != "" || cc != "" {
+		t.Errorf("nach dem Leeren: Tätigkeit %q Anlage %q Kostenstelle %q, erwartet leer", a, i, cc)
+	}
 }
 
 func TestReopen(t *testing.T) {
