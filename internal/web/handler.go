@@ -398,6 +398,13 @@ type Handler struct {
 		mu sync.Mutex
 		m  map[string]string
 	}
+	// Wächter für cloudflared (cloudflared_watch.go): Warnung und Nähte für Tests (nil = echt)
+	cfdWarn       atomic.Value                                         // string: Warnung „Tunnel gestört“ für die Statusleiste, "" = keine
+	cfdAdminIDs   func(ctx context.Context) []string                   // nur Tests: statt adminIDs
+	cfdCandidates func(ctx context.Context) []string                   // nur Tests: statt usersWithPerm(system.cloudflare)
+	cfdScopeAll   func(ctx context.Context, userID string) bool        // nur Tests: Recht überall?
+	cfdNotify     func(ctx context.Context, ids []string, body string) // nur Tests: statt systemNotify
+	cfdSetSetting func(ctx context.Context, key, value string) error  // nur Tests: statt setUpdateSetting
 	// Karte „Dieser Server“ (network_server.go)
 	netAgentHook func(ctx context.Context, method, path string, body, out any) error // nur Tests; nil = agentJSON
 	netHAHook    func(ctx context.Context) (haStatus, error)                         // nur Tests; nil = haStatusFetch (ohne Socket errNetNoHA)

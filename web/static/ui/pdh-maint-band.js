@@ -13,7 +13,7 @@
     stop: pdhT("Abbrechen"), stopQ: pdhT("Update abbrechen und zurücksetzen?"),
     err: pdhT("Aktion nicht möglich")
   };
-  let until = 0, skew = 0, tick = null, timer = null, mode = '', ver = '', note = '', acts = '';
+  let cfdShown = '', until = 0, skew = 0, tick = null, timer = null, mode = '', ver = '', note = '', acts = '';
   const fmt = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
   function hide(){ until = 0; mode = ''; acts = ''; act.textContent = ''; band.classList.remove('soon'); if(tick){ clearInterval(tick); tick = null; }
     if(note){ band.hidden = false; txt.textContent = note; return; } // Rückmeldung einer Aktion bleibt sichtbar
@@ -58,6 +58,7 @@
       const v = await r.json();
       // neuer Rahmen: Statusleiste zeigt den Stand mit (pdh-frame.js); klassisch hört niemand zu
       try { document.dispatchEvent(new CustomEvent('pdh:maint', {detail: v})); } catch(e) {}
+      cfdWarnFooter(v);
       if(v.locked){ location.href='/wartung'; return; }
       const d = Date.parse(r.headers.get('Date') || '');
       skew = isNaN(d) ? 0 : d - Date.now();
@@ -78,6 +79,22 @@
       else buttons([]);
     } catch(e) { /* Server startet vielleicht neu – weiter fragen */ }
     schedule(until ? 2000 : 15000);
+  }
+  // Klassischer Rahmen: „Tunnel gestört“ (cloudflared) in der Statusleiste unten. Der neue Rahmen hat #frame-warn und
+  // zeigt den Text selbst (pdh-frame.js). Fertiger Text vom Server, nur als textContent.
+  function cfdWarnFooter(v){
+    if(document.getElementById('frame-warn')) return;
+    const f = document.getElementById('global-status-footer'), t = document.getElementById('footer-status-text');
+    if(!f || !t || typeof setGlobalStatus !== 'function') return;
+    const w = v && v.cfd_warn ? String(v.cfd_warn) : '';
+    if(w){
+      if(f.classList.contains('busy') || f.classList.contains('error')) return;
+      setGlobalStatus('warn', w, 0, w);
+      cfdShown = w;
+    } else if(cfdShown){
+      if(t.textContent === cfdShown) setGlobalStatus('ok', 'Bereit', 100, 'Keine Fehler');
+      cfdShown = '';
+    }
   }
   document.addEventListener('visibilitychange', () => { if(!document.hidden) poll(); });
   schedule(3000);

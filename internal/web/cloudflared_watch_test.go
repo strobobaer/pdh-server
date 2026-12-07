@@ -1,0 +1,418 @@
+package web
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"pdh/internal/ha"
+)
+
+// Wächter für cloudflared (cloudflared_watch.go): Attrappe des Update-Agenten, Rechte über mwHandler,
+// Einstellungen im Speicher (h.memSettings), keine Datenbank.
+
+type cfdNote struct {
+	mu   sync.Mutex
+	ids  [][]string
+	body []string
+}
+
+func (n *cfdNote) fn(_ context.Context, ids []string, body string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.ids = append(n.ids, ids)
+	n.body = append(n.body, body)
+}
+
+func (n *cfdNote) count() int {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return len(n.body)
+}
+
+func cfdWatchHandler(t *testing.T, over map[string]any) (*Handler, *mwAgent, *cfdNote) {
+	t.Helper()
+	h, a := cfdTestHandler(t, cfdStatus(over))
+	n := &cfdNote{}
+	h.cfdNotify = n.fn
+	h.cfdAdminIDs = func(context.Context) []string { return []string{"A"} }
+	h.cfdCandidates = func(context.Context) []string { return nil }
+	h.cfdScopeAll = func(context.Context, string) bool { return false }
+	return h, a, n
+}
+
+func cfdLastRunMap(outcome string) map[string]any {
+	return map[string]any{"id": "cfd-1", "kind": "aktualisieren", "from": "2026.11.2", "to": "2026.12.0",
+		"outcome": outcome, "message": "", "journal": "", "console_cmd": "sudo dpkg -i /opt/pdh/cloudflared_2026.11.2.deb",
+		"at": time.Now().Format(time.RFC3339), "ok": outcome == "ok"}
+}
+
+func TestCloudflaredWatchLogsOnce(t *testing.T) {
+	h, _, n := cfdWatchHandler(t, map[string]any{"last_run": cfdLastRunMap("ok")})
+	lr := &cfdAgentLastRun{ID: "cfd-1", Kind: "aktualisieren", From: "2026.11.2", To: "2026.12.0", Outcome: "ok"}
+	ctx := context.Background()
+	if !h.cfdLogLastRun(ctx, lr) {
+		t.Fatal("erster Lauf nicht gemeldet")
+	}
+	if got := h.getUpdateSetting(ctx, keyCfdLastLogged, ""); got != "cfd-1" {
+		t.Errorf("Setting %q, erwartet cfd-1", got)
+	}
+	if h.cfdLogLastRun(ctx, lr) {
+		t.Error("gleicher Lauf zweimal gemeldet")
+	}
+	if n.count() != 0 {
+		t.Errorf("ok benachrichtigt niemanden: %d", n.count())
+	}
+	// über den Wächter: kein zweites Mal
+	h.cfdWatchOnce(ctx)
+	if got := h.getUpdateSetting(ctx, keyCfdLastLogged, ""); got != "cfd-1" {
+		t.Errorf("Setting nach Watch %q", got)
+	}
+}
+
+func TestCloudflaredWatchSettingFailsNoMessage(t *testing.T) {
+	// Das Setting wird vor der Meldung geschrieben; scheitert das, gibt es weder Zeile noch Nachricht.
+	h, _, n := cfdWatchHandler(t, nil)
+	ctx := context.Background()
+	lr := &cfdAgentLastRun{ID: "cfd-9", From: "a", To: "b", Outcome: "gestoert", ConsoleCmd: "x"}
+	h.cfdSetSetting = func(context.Context, string, string) error { return errors.New("Datenbank weg") }
+	if h.cfdLogLastRun(ctx, lr) || n.count() != 0 {
+		t.Fatalf("trotz Fehler gemeldet: %d", n.count())
+	}
+	h.cfdSetSetting = nil
+	// Das Setting steht vor der Nachricht
+	h.cfdNotify = func(c context.Context, ids []string, body string) {
+		if h.getUpdateSetting(c, keyCfdLastLogged, "") != "cfd-9" {
+			t.Error("Nachricht vor dem Setting")
+		}
+		n.fn(c, ids, body)
+	}
+	if !h.cfdLogLastRun(ctx, lr) || n.count() != 1 {
+		t.Fatalf("nicht gemeldet: %d", n.count())
+	}
+	if h.cfdLogLastRun(ctx, &cfdAgentLastRun{ID: "cfd-10"}) {
+		t.Error("Lauf ohne Ausgang gemeldet")
+	}
+}
+
+func TestCloudflaredWatchNotifiesOnFailure(t *testing.T) {
+	ctx := context.Background()
+	h, _, n := cfdWatchHandler(t, nil)
+	cmd := "sudo dpkg -i /opt/pdh/cloudflared_2026.11.2.deb && sudo systemctl restart cloudflared"
+	if !h.cfdLogLastRun(ctx, &cfdAgentLastRun{ID: "g1", From: "2026.11.2", To: "2026.12.0", Outcome: "gestoert", ConsoleCmd: cmd}) {
+		t.Fatal("gestoert nicht gemeldet")
+	}
+	if n.count() != 1 {
+		t.Fatalf("Nachrichten: %d", n.count())
+	}
+	want := "Tunnel gestört: cloudflared 2026.12.0 ist gescheitert, und der Rückfall auf 2026.11.2 hat nicht geklappt. Das PDH ist von außen vermutlich nicht erreichbar. Befehl für die Konsole im Haus: " + cmd
+	if n.body[0] != want {
+		t.Errorf("Text:\n%q\nerwartet:\n%q", n.body[0], want)
+	}
+	if len(n.ids[0]) != 1 || n.ids[0][0] != "A" {
+		t.Errorf("Empfänger %v", n.ids[0])
+	}
+	// unklar: ebenso
+	h.cfdLogLastRun(ctx, &cfdAgentLastRun{ID: "u1", From: "a", To: "b", Outcome: "unklar", ConsoleCmd: "c"})
+	if n.count() != 2 || !strings.HasPrefix(n.body[1], "Tunnel gestört: cloudflared b") {
+		t.Errorf("unklar: %v", n.body)
+	}
+	// zurück: mit Grund aus Failed (Version == To)
+	failed := []cfdAgentFailed{{Version: "x", Reason: "falsch"}, {Version: "2026.12.0", Reason: "Tunnel kam nicht hoch"}}
+	if !h.cfdLogRun(ctx, &cfdAgentLastRun{ID: "z1", From: "2026.11.2", To: "2026.12.0", Outcome: "zurueck"}, failed) {
+		t.Fatal("zurueck nicht gemeldet")
+	}
+	wantZ := "cloudflared 2026.12.0 ist gescheitert (Tunnel kam nicht hoch). Das PDH hat 2026.11.2 wieder eingespielt. Details: Server-Einstellungen → Cloudflare-Tunnel."
+	if n.count() != 3 || n.body[2] != wantZ {
+		t.Errorf("zurueck: %q", n.body[len(n.body)-1])
+	}
+	// ok, fehlgeschlagen, abgebrochen: niemand benachrichtigt
+	for i, o := range []string{"ok", "fehlgeschlagen", "abgebrochen"} {
+		h.cfdLogLastRun(ctx, &cfdAgentLastRun{ID: "n" + o, From: "a", To: "b", Outcome: o})
+		if n.count() != 3 {
+			t.Errorf("%d %s: benachrichtigt (%d)", i, o, n.count())
+		}
+	}
+}
+
+func TestCloudflaredWatchRecipientsEverywhere(t *testing.T) {
+	ctx := context.Background()
+	h := mwHandler()
+	h.cfdAdminIDs = func(context.Context) []string { return []string{"A"} }
+	h.cfdCandidates = func(context.Context) []string { return []string{"A", "B", "C"} }
+	h.cfdScopeAll = func(_ context.Context, id string) bool { return id != "C" } // C nur in einer Abteilung
+	got := h.cfdRecipients(ctx)
+	if len(got) != 2 || got[0] != "A" || got[1] != "B" {
+		t.Errorf("Empfänger %v, erwartet [A B]", got)
+	}
+	// ohne Datenbank und ohne Nähte: keine Panik, niemand
+	h2 := mwHandler()
+	if got := h2.cfdRecipients(ctx); len(got) != 0 {
+		t.Errorf("ohne Datenbank: %v", got)
+	}
+	if got := h2.cfdFilterEverywhere(ctx, []string{"X"}); len(got) != 0 {
+		t.Errorf("Filter ohne rbac nahm auf: %v", got)
+	}
+}
+
+func TestCloudflaredWatchSkipsMirror(t *testing.T) {
+	h, a, _ := cfdWatchHandler(t, map[string]any{"broken": true})
+	h.cfdWarn.Store("alt")
+	h.mirror = MirrorInfo{On: true}
+	h.cfdWatchOnce(context.Background())
+	if a.callsTo("GET /v1/cloudflared/status") != 0 {
+		t.Error("Agent am Spiegel gefragt")
+	}
+	if h.cfdWarnGet() != "" {
+		t.Errorf("Warnung am Spiegel: %q", h.cfdWarnGet())
+	}
+}
+
+func TestCloudflaredWarnState(t *testing.T) {
+	ctx := context.Background()
+	h, a, _ := cfdWatchHandler(t, map[string]any{"broken": true, "last_run": cfdLastRunMap("gestoert")})
+	h.cfdWatchOnce(ctx)
+	if !strings.HasPrefix(h.cfdWarnGet(), "Tunnel gestört: cloudflared läuft nicht richtig – Server-Einstellungen › Cloudflare-Tunnel") {
+		t.Fatalf("Warnung %q", h.cfdWarnGet())
+	}
+	// der Lauf ist schon gemeldet, die Warnung wird trotzdem gesetzt
+	h.cfdWarn.Store("")
+	h.cfdWatchOnce(ctx)
+	if h.cfdWarnGet() == "" {
+		t.Error("Warnung hängt an last_logged")
+	}
+	if a.callsTo("GET /v1/cloudflared/status") != 2 {
+		t.Errorf("Aufrufe: %v", a.callList())
+	}
+	// kurzer Weg ?kurz=1
+	var hit bool
+	for _, c := range a.callList() {
+		_ = c
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hit = r.URL.Query().Get("kurz") == "1"
+		_, _ = w.Write([]byte(cfdStatus(map[string]any{"broken": false})))
+	}))
+	defer srv.Close()
+	h.updateAgentURL = srv.URL
+	// Broken false im nächsten Lauf: leer
+	h.cfdWatchOnce(ctx)
+	if !hit || h.cfdWarnGet() != "" {
+		t.Errorf("kurz=%v, Warnung %q", hit, h.cfdWarnGet())
+	}
+	// Agent weg: bisherige Warnung bleibt; 404: leer; ohne Agent: leer
+	h.cfdWarn.Store("x")
+	h.updateAgentURL = "http://127.0.0.1:1"
+	h.cfdWatchOnce(ctx)
+	if h.cfdWarnGet() != "x" {
+		t.Errorf("Warnung bei Fehler verändert: %q", h.cfdWarnGet())
+	}
+	a.mu.Lock()
+	a.replies["GET /v1/cloudflared/status"] = fakeReply{404, `{}`}
+	a.mu.Unlock()
+	startMWAgent(t, h, a)
+	h.cfdWatchOnce(ctx)
+	if h.cfdWarnGet() != "" {
+		t.Errorf("Warnung bei 404: %q", h.cfdWarnGet())
+	}
+	h.cfdWarn.Store("x")
+	h.updateAgentURL = ""
+	h.cfdWatchOnce(ctx)
+	if h.cfdWarnGet() != "" {
+		t.Errorf("Warnung ohne Agent: %q", h.cfdWarnGet())
+	}
+}
+
+func TestCloudflaredWarnTextRule(t *testing.T) {
+	if cfdWarnText(&cfdAgentStatus{Broken: false}) != "" || cfdWarnText(nil) != "" {
+		t.Error("Warnung ohne Broken")
+	}
+}
+
+func cfdMaintGet(h *Handler, tok string) map[string]any {
+	hd, _ := maintPlain(h)
+	rec := maintDo(hd, maintReq{method: "GET", path: "/wartung/status", tok: tok})
+	var m map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &m)
+	return m
+}
+
+func TestMaintStatusCfdWarn(t *testing.T) {
+	h, _ := maintTestHandler(t, ha.UpdateView{})
+	h.hasPermHook = func(r *http.Request, perm string) bool { return getUser(r).ID == "admin" }
+	h.cfdWarn.Store("Tunnel gestört: Text")
+	if m := cfdMaintGet(h, maintToken(t, "admin", time.Now())); m["cfd_warn"] != "Tunnel gestört: Text" {
+		t.Errorf("mit Zugang: %v", m)
+	}
+	if m := cfdMaintGet(h, maintToken(t, "erika", time.Now())); m["cfd_warn"] != nil {
+		t.Errorf("ohne Zugang: %v", m)
+	}
+	if m := cfdMaintGet(h, ""); m["cfd_warn"] != nil || m["locked"] != false {
+		t.Errorf("ohne Anmeldung: %v", m)
+	}
+	h.cfdWarn.Store("")
+	if m := cfdMaintGet(h, maintToken(t, "admin", time.Now())); m["cfd_warn"] != nil {
+		t.Errorf("ohne Warnung: %v", m)
+	}
+}
+
+func TestMaintStatusCfdWarnLocked(t *testing.T) {
+	h, _ := maintTestHandler(t, lockedView())
+	h.hasPermHook = func(r *http.Request, perm string) bool { return getUser(r).ID == "admin" }
+	h.cfdWarn.Store("Tunnel gestört: Text")
+	m := cfdMaintGet(h, maintToken(t, "admin", time.Now()))
+	if m["locked"] != true || m["cfd_warn"] != "Tunnel gestört: Text" {
+		t.Errorf("gesperrt mit Zugang: %v", m)
+	}
+	m = cfdMaintGet(h, maintToken(t, "erika", time.Now()))
+	if m["locked"] != true || m["cfd_warn"] != nil {
+		t.Errorf("gesperrt ohne Zugang: %v", m)
+	}
+}
+
+func TestFrameScriptShowsCfdWarn(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "web", "static", "ui", "pdh-frame.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(b)
+	i := strings.Index(s, "addEventListener('pdh:maint'")
+	if i < 0 {
+		t.Fatal("kein pdh:maint-Hörer")
+	}
+	j := strings.Index(s[i:], "});")
+	body := s[i : i+j]
+	if !strings.Contains(body, "if (v.cfd_warn) parts.push(String(v.cfd_warn))") || strings.Contains(body, "innerHTML") {
+		t.Errorf("Hörer wertet cfd_warn nicht als Text aus:\n%s", body)
+	}
+}
+
+const cfdFooterHarness = `
+const fs = require('fs'), vm = require('vm');
+const src = fs.readFileSync(process.argv[2], 'utf8');
+function run(opts) {
+  const timers = [];
+  const footer = { _c: new Set(opts.footer || []), classList: null };
+  footer.classList = { contains: c => footer._c.has(c), add() {}, remove() {}, toggle() {} };
+  const text = { textContent: opts.text || '' };
+  const act = { textContent: '' };
+  const band = { hidden: true, classList: { add() {}, remove() {}, toggle() {} }, querySelector: () => act };
+  const calls = [];
+  const doc = {
+    hidden: false, documentElement: { classList: { contains: () => false, toggle() {} } },
+    getElementById(id) {
+      if (id === 'maint-band') return band;
+      if (id === 'maint-band-text') return { textContent: '' };
+      if (id === 'global-status-footer') return footer;
+      if (id === 'footer-status-text') return text;
+      if (id === 'frame-warn') return opts.frameWarn ? {} : null;
+      return null;
+    },
+    addEventListener() {}, dispatchEvent() {},
+  };
+  const ctx = { document: doc, pdhT: s => s, confirm: () => true, console, Date,
+    CustomEvent: function () {}, location: {},
+    setTimeout: (f, ms) => { timers.push(f); return timers.length; }, clearTimeout() {}, setInterval: () => 1, clearInterval() {},
+    setGlobalStatus: (...a) => { calls.push(a); text.textContent = a[1]; },
+    fetch: async () => ({ json: async () => opts.v, headers: { get: () => '' } }) };
+  vm.createContext(ctx);
+  vm.runInContext(src, ctx);
+  return { timers, calls, text, opts, async step(v) { opts.v = v; await timers[timers.length - 1](); } };
+}
+(async () => {
+  const out = {};
+  async function poll(name, opts) {
+    const r = run(opts);
+    await r.step(opts.v); // erster Abruf
+    out[name] = { calls: r.calls, text: r.text.textContent };
+    return r;
+  }
+  await poll('warn', { v: { locked: false, active: false, cfd_warn: 'Tunnel gestört: X' } });
+  await poll('busy', { v: { locked: false, cfd_warn: 'Tunnel gestört: X' }, footer: ['busy'] });
+  await poll('error', { v: { locked: false, cfd_warn: 'Tunnel gestört: X' }, footer: ['error'] });
+  await poll('frame', { v: { locked: false, cfd_warn: 'Tunnel gestört: X' }, frameWarn: true });
+  await poll('leer-fremd', { v: { locked: false }, text: 'anderer Text' });
+  // Warnung gesetzt, danach leer: der eigene Text wird zurückgenommen
+  const r = run({ v: {} });
+  await r.step({ locked: false, cfd_warn: 'Tunnel gestört: X' });
+  await r.step({ locked: false });
+  out.zurueck = { calls: r.calls };
+  // ein fremder Text in der Fußleiste bleibt
+  const r2 = run({ v: {} });
+  await r2.step({ locked: false, cfd_warn: 'Tunnel gestört: X' });
+  r2.text.textContent = 'Speichern …';
+  await r2.step({ locked: false });
+  out.fremd = { calls: r2.calls };
+  console.log(JSON.stringify(out));
+})();
+`
+
+func TestClassicFooterShowsCfdWarn(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "web", "static", "ui", "pdh-maint-band.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(b)
+	i := strings.Index(s, "function cfdWarnFooter")
+	if i < 0 {
+		t.Fatal("cfdWarnFooter fehlt")
+	}
+	fn := s[i : i+strings.Index(s[i:], "\n  document.addEventListener")]
+	for _, want := range []string{"setGlobalStatus('warn'", "getElementById('frame-warn')", "'busy'", "'error'", "setGlobalStatus('ok', 'Bereit', 100, 'Keine Fehler')"} {
+		if !strings.Contains(fn, want) {
+			t.Errorf("cfdWarnFooter ohne %s", want)
+		}
+	}
+	if strings.Contains(fn, "innerHTML") {
+		t.Error("cfdWarnFooter schreibt HTML")
+	}
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node nicht gefunden")
+	}
+	dir := t.TempDir()
+	harness := filepath.Join(dir, "h.js")
+	if err := os.WriteFile(harness, []byte(cfdFooterHarness), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	outB, err := exec.Command(node, harness, filepath.Join("..", "..", "web", "static", "ui", "pdh-maint-band.js")).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, outB)
+	}
+	var out map[string]json.RawMessage
+	if err := json.Unmarshal(outB, &out); err != nil {
+		t.Fatalf("Ausgabe: %v\n%s", err, outB)
+	}
+	type res struct {
+		Calls [][]any `json:"calls"`
+		Text  string  `json:"text"`
+	}
+	get := func(k string) res {
+		var r res
+		_ = json.Unmarshal(out[k], &r)
+		return r
+	}
+	if r := get("warn"); len(r.Calls) != 1 || r.Calls[0][0] != "warn" || r.Calls[0][1] != "Tunnel gestört: X" {
+		t.Errorf("warn: %+v", r)
+	}
+	if r := get("zurueck"); len(r.Calls) != 2 || r.Calls[1][0] != "ok" || r.Calls[1][1] != "Bereit" {
+		t.Errorf("zurueck: %+v", r.Calls)
+	}
+	if r := get("fremd"); len(r.Calls) != 1 {
+		t.Errorf("fremder Text überschrieben: %+v", r.Calls)
+	}
+	for _, k := range []string{"busy", "error", "frame", "leer-fremd"} {
+		if r := get(k); len(r.Calls) != 0 {
+			t.Errorf("%s: Fußleiste verändert: %+v", k, r.Calls)
+		}
+	}
+}

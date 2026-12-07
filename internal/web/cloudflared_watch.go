@@ -1,0 +1,221 @@
+package web
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Wächter für cloudflared (Teil 1): fragt den Update-Agenten jede Minute kurz nach dem Stand, hält die
+// dauerhafte Warnung „Tunnel gestört“ aktuell (Statusleiste beider Rahmen über /wartung/status) und
+// meldet den letzten Lauf einmal im Server-Protokoll; bei Rückfall oder gestörtem Tunnel zusätzlich als
+// Nachricht an die Verantwortlichen.
+
+const keyCfdLastLogged = "cloudflared.last_logged"
+
+const (
+	cfdWatchFirst    = time.Minute
+	cfdWatchInterval = 60 * time.Second
+	cfdWatchTimeout  = 4 * time.Second // der Agent antwortet nach höchstens 90 s – der Wächter wartet nicht darauf
+)
+
+// cfdWarnText: die Warnung für die Statusleiste, leer wenn nichts zu melden ist. Die Regel (Broken) berechnet
+// der Agent: letzter Lauf „gestört“/„unklar“ und der Tunnel ist jetzt nicht wieder in Ordnung.
+func cfdWarnText(st *cfdAgentStatus) string {
+	if st != nil && st.Broken {
+		return "Tunnel gestört: cloudflared läuft nicht richtig – Server-Einstellungen › Cloudflare-Tunnel"
+	}
+	return ""
+}
+
+func (h *Handler) cfdWarnGet() string {
+	s, _ := h.cfdWarn.Load().(string)
+	return s
+}
+
+// cfdWarnFor: der Warntext nur für Sitzungen, die die Server-Einstellungen sehen dürfen.
+// /wartung/status läuft vor der Anmeldung (MaintLockMiddleware), deshalb wird der Benutzer aus dem Token geladen.
+func (h *Handler) cfdWarnFor(r *http.Request) string {
+	w := h.cfdWarnGet()
+	if w == "" {
+		return ""
+	}
+	u := h.sessionUser(r)
+	if u == nil {
+		return ""
+	}
+	r = r.WithContext(context.WithValue(r.Context(), "user", u))
+	if !h.canServerConfig(r) {
+		return ""
+	}
+	return w
+}
+
+// StartCloudflaredWatch: erster Lauf nach 1 min, dann alle 60 s.
+func (h *Handler) StartCloudflaredWatch(ctx context.Context) {
+	go func() {
+		timer := time.NewTimer(cfdWatchFirst)
+		defer timer.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-timer.C:
+				h.cfdWatchOnce(ctx)
+				timer.Reset(cfdWatchInterval)
+			}
+		}
+	}()
+}
+
+// cfdWatchOnce: ein Lauf. Setzt die Warnung bei jedem Lauf neu (unabhängig davon, ob der Lauf schon gemeldet
+// ist) und meldet danach den letzten Lauf einmal. Schlägt die Abfrage fehl (Agent startet neu), bleibt die
+// bisherige Warnung stehen.
+func (h *Handler) cfdWatchOnce(ctx context.Context) {
+	if h.Mirror().On || !h.driveAgentConfigured() {
+		h.cfdWarn.Store("")
+		return
+	}
+	cctx, cancel := context.WithTimeout(ctx, cfdWatchTimeout)
+	defer cancel()
+	code, body, err := h.agentRaw(cctx, http.MethodGet, "/v1/cloudflared/status?kurz=1", nil)
+	if err != nil {
+		return
+	}
+	if code == http.StatusNotFound {
+		h.cfdWarn.Store("")
+		return
+	}
+	var st cfdAgentStatus
+	if code != http.StatusOK || json.Unmarshal(body, &st) != nil {
+		return
+	}
+	h.cfdWarn.Store(cfdWarnText(&st))
+	if st.LastRun != nil {
+		h.cfdLogRun(ctx, st.LastRun, st.Failed)
+	}
+}
+
+// cfdRunID: Kennung eines Laufs (die des Agenten, sonst aus Art, Versionen, Zeit und Ausgang).
+func cfdRunID(lr *cfdAgentLastRun) string {
+	if lr.ID != "" {
+		return lr.ID
+	}
+	return lr.Kind + "|" + lr.From + "|" + lr.To + "|" + strconv.FormatInt(lr.At.Unix(), 10) + "|" + lr.Outcome
+}
+
+// cfdFailReason: Grund der gescheiterten Version aus der Liste des Agenten.
+func cfdFailReason(st []cfdAgentFailed, version, fallback string) string {
+	for _, f := range st {
+		if f.Version == version && strings.TrimSpace(f.Reason) != "" {
+			return strings.TrimSpace(f.Reason)
+		}
+	}
+	return fallback
+}
+
+// cfdLogLastRun meldet den Lauf einmal. Das Setting wird vor der Meldung geschrieben; scheitert das, gibt es
+// weder Zeile noch Nachricht (sonst käme sie jede Minute).
+func (h *Handler) cfdLogLastRun(ctx context.Context, lr *cfdAgentLastRun) bool {
+	return h.cfdLogRun(ctx, lr, nil)
+}
+
+func (h *Handler) cfdLogRun(ctx context.Context, lr *cfdAgentLastRun, failed []cfdAgentFailed) bool {
+	if lr == nil || lr.Outcome == "" {
+		return false
+	}
+	id := cfdRunID(lr)
+	if h.getUpdateSetting(ctx, keyCfdLastLogged, "") == id {
+		return false
+	}
+	set := h.setUpdateSetting
+	if h.cfdSetSetting != nil {
+		set = h.cfdSetSetting
+	}
+	if err := set(ctx, keyCfdLastLogged, id); err != nil {
+		return false
+	}
+	l := componentLog("cloudflared")
+	ev := l.Info()
+	switch lr.Outcome {
+	case cfdOutBack, cfdOutFailed:
+		ev = l.Warn()
+	case cfdOutBroken, cfdOutUnclear:
+		ev = l.Error()
+	}
+	ev.Str("art", lr.Kind).Str("von", lr.From).Str("nach", lr.To).Str("ausgang", lr.Outcome).Str("meldung", lr.Message).Msg("cloudflared: Lauf beendet")
+
+	switch lr.Outcome {
+	case cfdOutBack:
+		reason := cfdFailReason(failed, lr.To, firstNonEmpty(strings.TrimSpace(lr.Message), "Grund unbekannt"))
+		h.cfdSend(ctx, "cloudflared "+lr.To+" ist gescheitert ("+reason+"). Das PDH hat "+lr.From+" wieder eingespielt. Details: Server-Einstellungen → Cloudflare-Tunnel.")
+	case cfdOutBroken, cfdOutUnclear:
+		h.cfdSend(ctx, "Tunnel gestört: cloudflared "+lr.To+" ist gescheitert, und der Rückfall auf "+lr.From+" hat nicht geklappt. Das PDH ist von außen vermutlich nicht erreichbar. Befehl für die Konsole im Haus: "+lr.ConsoleCmd)
+	}
+	return true
+}
+
+const (
+	cfdOutBack    = "zurueck"
+	cfdOutBroken  = "gestoert"
+	cfdOutUnclear = "unklar"
+	cfdOutFailed  = "fehlgeschlagen"
+)
+
+func (h *Handler) cfdSend(ctx context.Context, body string) {
+	ids := h.cfdRecipients(ctx)
+	if h.cfdNotify != nil {
+		h.cfdNotify(ctx, ids, body)
+		return
+	}
+	h.systemNotify(ctx, ids, body)
+}
+
+// cfdRecipients: alle Administratoren und alle mit dem Recht „Cloudflare verwalten“ überall.
+func (h *Handler) cfdRecipients(ctx context.Context) []string {
+	var ids []string
+	if h.cfdAdminIDs != nil {
+		ids = append(ids, h.cfdAdminIDs(ctx)...)
+	} else if h.db != nil {
+		ids = append(ids, h.adminIDs(ctx)...)
+	}
+	cand := h.cfdCandidates
+	if cand == nil {
+		cand = func(ctx context.Context) []string {
+			if h.db == nil {
+				return nil
+			}
+			return h.usersWithPerm(ctx, permCloudflare, "") // höchstens 200
+		}
+	}
+	ids = append(ids, h.cfdFilterEverywhere(ctx, cand(ctx))...)
+	return uniqueStrings(ids)
+}
+
+// cfdFilterEverywhere: nur wer das Recht überall hat, nicht nur in einer Abteilung.
+func (h *Handler) cfdFilterEverywhere(ctx context.Context, ids []string) []string {
+	scope := h.cfdScopeAll
+	if scope == nil {
+		scope = func(ctx context.Context, id string) bool {
+			if h.rbac == nil || h.db == nil {
+				return false
+			}
+			u, err := h.userByID(ctx, id)
+			if err != nil || u == nil {
+				return false // im Zweifel nicht aufnehmen
+			}
+			all, _ := h.rbac.Scope(u.ID, string(u.Role), permCloudflare)
+			return all
+		}
+	}
+	var out []string
+	for _, id := range ids {
+		if scope(ctx, id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}

@@ -102,6 +102,7 @@ type cfdAgentJob struct {
 }
 
 type cfdAgentLastRun struct {
+	ID         string    `json:"id"`
 	Kind       string    `json:"kind"`
 	From       string    `json:"from"`
 	To         string    `json:"to"`

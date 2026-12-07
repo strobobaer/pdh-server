@@ -675,6 +675,7 @@
       parts.push(T('Automatische Wartung in %s min').replace('%s', String(min)) + (v.to_version ? ' (' + v.to_version + ')' : ''));
     }
     if (mirrorText) parts.push(mirrorText);
+    if (v.cfd_warn) parts.push(String(v.cfd_warn)); // fertiger Text vom Server (Tunnel gestört), nur als Text
     warn.textContent = parts.join(' · ');
     warn.title = warn.textContent; // gekürzt am schmalen Bildschirm – ganz im Tooltip
     warn.hidden = !parts.length;
