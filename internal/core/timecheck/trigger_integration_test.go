@@ -279,15 +279,17 @@ func TestTriggerSerializesPerPerson(t *testing.T) {
 		wg.Wait()
 		t.Fatalf("zweite Transaktion: %v", err2)
 	}
+	// G7: tx2 muss genau an tx1 hängen (pg_blocking_pids), nicht nur irgendwo auf eine Sperre warten
+	pid1 := int32(tx1.Conn().PgConn().PID())
 	waiting := false
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-		e.must(e.pool.QueryRow(e.ctx, `SELECT COALESCE(wait_event_type = 'Lock', false) FROM pg_stat_activity WHERE pid = $1`, p).Scan(&waiting))
+		e.must(e.pool.QueryRow(e.ctx, `SELECT $1::int = ANY(pg_blocking_pids($2::int))`, pid1, p).Scan(&waiting))
 		if waiting {
 			break
 		}
 	}
 	if !waiting {
-		t.Fatal("die zweite Transaktion wartet nicht auf die Sperre der Person")
+		t.Fatal("die zweite Transaktion wartet nicht auf die Sperre der ersten (gleiche Person)")
 	}
 	e.must(tx1.Commit(e.ctx))
 	wg.Wait()

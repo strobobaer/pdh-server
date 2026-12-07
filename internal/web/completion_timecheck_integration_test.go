@@ -390,6 +390,17 @@ func TestCompletionColleagueCheckUsesShortenedClock(t *testing.T) {
 func TestCompletionColleagueOverlapRunningClockReopens(t *testing.T) {
 	e := rcWebSetup(t)
 	e.h.time = timetracking.NewService(timetracking.NewRepository(e.pool))
+	// G7: Zähl-Haken an der Schreibstelle – jedes Schreiben für die eigene Person (Stopp, Wiederöffnen) zählt
+	var mu sync.Mutex
+	var own []string
+	e.h.time.Writer().SetAfterWrite(func(_ context.Context, _ pgx.Tx, uid string, _, to time.Time) error {
+		if uid == e.uid {
+			mu.Lock()
+			own = append(own, to.Format(time.RFC3339Nano))
+			mu.Unlock()
+		}
+		return nil
+	})
 	tk := e.tcTicket()
 	mate := e.tcMate("Lea", "Belegt")
 	now := time.Now()
@@ -407,6 +418,13 @@ func TestCompletionColleagueOverlapRunningClockReopens(t *testing.T) {
 	var end *time.Time
 	if err := e.pool.QueryRow(e.ctx, `SELECT ended_at FROM time_entries WHERE id = $1::uuid`, runID).Scan(&end); err != nil || end != nil {
 		t.Errorf("Uhr nicht wieder laufend: Ende %v (%v)", end, err)
+	}
+	// die Uhr wurde wirklich gestoppt und wieder geöffnet: genau zwei Schreibvorgänge der eigenen Person
+	mu.Lock()
+	writes := append([]string(nil), own...)
+	mu.Unlock()
+	if len(writes) != 2 {
+		t.Errorf("%d Schreibvorgänge der eigenen Person an der Schreibstelle, erwartet 2 (Stopp, Wiederöffnen): %v", len(writes), writes)
 	}
 	if n := e.count(`SELECT COUNT(*)::int FROM time_entries WHERE ref_id = $1::uuid AND user_id = '`+mate+`'::uuid`, tk); n != 0 {
 		t.Errorf("%d Buchungen der Kollegin trotz Ablehnung", n)
