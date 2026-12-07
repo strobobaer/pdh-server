@@ -361,6 +361,8 @@ func (a *updateAgent) cfdStart(w http.ResponseWriter, r *http.Request, kind stri
 		writeUpdateJSON(w, http.StatusConflict, map[string]any{"ok": false, "confirm": true, "error": nc.Reason})
 	case errors.As(err, &lb):
 		cfdRefuse(w, http.StatusLocked, lb.Msg)
+	case errors.Is(err, errCfdRbTarget):
+		cfdRefuse(w, http.StatusConflict, err.Error())
 	case err != nil:
 		cfdRefuse(w, http.StatusBadRequest, err.Error())
 	default:

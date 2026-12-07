@@ -64,6 +64,7 @@ const (
 var (
 	errCfdNoJob     = errors.New("Kein cloudflared-Auftrag aktiv")
 	errCfdAbortLate = errors.New(cfdAbortLate)
+	errCfdRbTarget  = errors.New("Rückfallziel hat sich geändert – Karte neu laden")
 )
 
 // cfdLockedStep: hält der Auftrag in diesem Schritt die gemeinsame Sperre?
@@ -431,6 +432,9 @@ func (a *updateAgent) startCfdJob(ctx context.Context, req cfdStartReq) (cfdJob,
 		if !prev.ok() || !cfdValidVersion(prev.Version) || prev.Version == inst.Version || st.Current.Version != inst.Version ||
 			!(prev.Emergency || prev.Kind == fkind) {
 			return cfdJob{}, errors.New(cfdNoPrevMsg)
+		}
+		if req.Version != "" && req.Version != prev.Version { // die Karte hat ein anderes Ziel gezeigt
+			return cfdJob{}, errCfdRbTarget
 		}
 		toVersion, file = prev.Version, prev
 	}

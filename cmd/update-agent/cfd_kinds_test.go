@@ -69,6 +69,9 @@ func TestCfdBinaryTimerRefused(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			s := setup(t)
 			req := cfdStartReq{Kind: kind, Version: "2026.12.0", By: "admin", Source: srcButton, Force: true}
+			if kind == cfdKindRollback {
+				req.Version = "2026.10.0" // das Ziel, das die Karte zeigt
+			}
 			_, err := s.a.startCfdJob(t.Context(), req)
 			if err == nil || err.Error() != cfdTimerMsg || !strings.Contains(err.Error(), "systemctl disable --now cloudflared-update.timer") {
 				t.Fatalf("%v", err)
@@ -807,5 +810,22 @@ func TestCfdBinaryRollbackFailsIsBroken(t *testing.T) {
 		if j.Outcome != cfdOutBroken || j.ConsoleCmd == "" {
 			t.Errorf("%s: %+v", name, j)
 		}
+	}
+}
+
+// K3: „Zurück zu …“ gilt nur für die Version, die die Karte gezeigt hat.
+func TestCfdRollbackBoundToVersion(t *testing.T) {
+	s := newCfdSc(t)
+	s.afterUpdate()
+	s.tunnel("2026.12.0", "4", 200)
+	_, err := s.a.startCfdJob(t.Context(), cfdStartReq{Kind: cfdKindRollback, Version: "2026.9.9", By: "admin", Source: srcButton})
+	if !errors.Is(err, errCfdRbTarget) || err.Error() != "Rückfallziel hat sich geändert – Karte neu laden" {
+		t.Fatalf("andere Version: %v", err)
+	}
+	if j, _ := s.a.cfdSnapshot(); j.open() {
+		t.Errorf("Auftrag trotz falscher Version: %+v", j)
+	}
+	if _, err := s.a.startCfdJob(t.Context(), cfdStartReq{Kind: cfdKindRollback, Version: "2026.11.2", By: "admin", Source: srcButton}); err != nil {
+		t.Fatalf("passende Version: %v", err)
 	}
 }

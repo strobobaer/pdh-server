@@ -496,7 +496,7 @@ func (h *Handler) cfdAct(w http.ResponseWriter, r *http.Request, action, path, s
 	}
 	_ = r.ParseForm()
 	version := ""
-	if action == cfdActInstall {
+	if action == cfdActInstall || action == cfdActRollback { // beim Zurücksetzen: die Vorgängerversion, die die Karte zeigte
 		version = strings.TrimSpace(r.FormValue("version"))
 		if !cfdVersionRe.MatchString(version) {
 			h.cfdRender(w, r, "Die Version fehlt oder ist ungültig – bitte die Karte neu laden.", "error")
@@ -507,7 +507,7 @@ func (h *Handler) cfdAct(w http.ResponseWriter, r *http.Request, action, path, s
 	force := r.FormValue("force") == "1" && cfdAskConsume(uid, action, version, r.FormValue("token"))
 	componentLog("cloudflared").Info().Str("user", uid).Str("aktion", action).Str("version", version).Bool("force", force).Msg("cloudflared-knopf")
 	body := map[string]any{"force": force, "by": cfdByName(r)}
-	if action == cfdActInstall {
+	if action == cfdActInstall || action == cfdActRollback {
 		body["version"] = version
 	}
 	code, rep, _, ok := h.cfdCall(w, r, path, body)

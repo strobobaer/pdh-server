@@ -725,3 +725,38 @@ func TestCloudflaredCardRedactsTokens(t *testing.T) {
 	out := cfdRender(t, h)
 	cfdHasNot(t, "Karte", out, "geheim", "eyJhIjoi", "123")
 }
+
+// K3: „Zurück zu …“ schickt die gezeigte Vorgängerversion mit; die Rückfrage hängt an ihr.
+func TestCloudflaredRollbackBoundToShownVersion(t *testing.T) {
+	status := cfdStatus(nil) // previous: 2026.11.1
+	h, a := cfdTestHandler(t, status)
+	out := cfdRender(t, h)
+	m := regexp.MustCompile(`(?s)cloudflared/rollback".*?</form>`).FindString(out)
+	if !strings.Contains(m, `name="version" value="2026.11.1"`) {
+		t.Fatalf("Formular ohne die gezeigte Version: %q", m)
+	}
+	// ohne und mit ungültiger Version wird der Agent nicht gerufen
+	for _, v := range []string{"", "latest", "2026.11.1; rm", "2026.13.0"} {
+		_, _ = cfdPost(h.CloudflaredRollbackWeb, "/admin/server-config/cloudflared/rollback", url.Values{"version": {v}})
+		if a.callsTo("POST") != 0 {
+			t.Errorf("Version %q: Agent gerufen %v", v, a.callList())
+		}
+	}
+	a.replies["POST /v1/cloudflared/rollback"] = fakeReply{200, `{"ok":true,"job":{"id":"j"}}`}
+	_, _ = cfdPost(h.CloudflaredRollbackWeb, "/admin/server-config/cloudflared/rollback", url.Values{"version": {"2026.11.1"}})
+	if body, ok := a.called("POST /v1/cloudflared/rollback"); !ok || !strings.Contains(body, `"version":"2026.11.1"`) {
+		t.Fatalf("Version nicht an den Agenten gesendet: %v %q", ok, body)
+	}
+	// Rückfrage: Token und Formular tragen die Version, ein Token für eine andere Version gilt nicht
+	a.replies["POST /v1/cloudflared/rollback"] = fakeReply{409, `{"ok":false,"confirm":true,"error":"Festgehalten. Trotzdem?"}`}
+	_, out = cfdPost(h.CloudflaredRollbackWeb, "/admin/server-config/cloudflared/rollback", url.Values{"version": {"2026.11.1"}})
+	cfdHas(t, "Rückfrage", out, `value="2026.11.1"`)
+	tok := cfdToken(out)
+	if tok == "" || cfdAskConsume("a1", "rollback", "2026.11.0", tok) {
+		t.Errorf("Token ohne Bindung an die Version (%q)", tok)
+	}
+	// der Agent lehnt ein verändertes Ziel ab: die Karte zeigt die Meldung
+	a.replies["POST /v1/cloudflared/rollback"] = fakeReply{409, `{"ok":false,"error":"Rückfallziel hat sich geändert – Karte neu laden"}`}
+	_, out = cfdPost(h.CloudflaredRollbackWeb, "/admin/server-config/cloudflared/rollback", url.Values{"version": {"2026.11.1"}})
+	cfdHas(t, "Ziel geändert", out, "Rückfallziel hat sich geändert")
+}

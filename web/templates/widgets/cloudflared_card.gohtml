@@ -118,6 +118,7 @@
       <div class="cfd-ask-body">
         <p>cloudflared auf {{.Previous}} zurücksetzen? Der Tunnel ist dabei einige Sekunden unterbrochen. Wer das PDH gerade über das Internet nutzt, verliert kurz die Verbindung – auch du, wenn du über den Tunnel angemeldet bist. Die zurückgenommene Version spielt das PDH nicht von selbst wieder ein.</p>
         <form class="cfd-ask-btns" hx-post="/admin/server-config/cloudflared/rollback" hx-target="closest .cfd-card" hx-swap="outerHTML" hx-disabled-elt="find button">
+          <input type="hidden" name="version" value="{{.Previous}}">
           <button class="btn btn-primary btn-small" type="submit" data-cfd-id="rollback">Zurücksetzen</button>
           <button class="btn btn-small" type="button" onclick="this.closest('details').removeAttribute('open')">Abbrechen</button>
         </form>
