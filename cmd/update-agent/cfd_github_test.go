@@ -8,11 +8,14 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func cfdSHA(b []byte) string { h := sha256.Sum256(b); return hex.EncodeToString(h[:]) }
@@ -334,5 +337,97 @@ func TestCfdNoEnvOverride(t *testing.T) {
 	}
 	if !a.cfdHostAllowed("github.com") || !a.cfdHostAllowed("objects.githubusercontent.com") || !a.cfdHostAllowed("release-assets.githubusercontent.com") || a.cfdHostAllowed("evil.example") {
 		t.Error("Hostliste")
+	}
+}
+
+func TestCfdPartNamesUnique(t *testing.T) {
+	data := []byte("inhalt")
+	name := "cloudflared-linux-amd64.deb"
+	a, _ := cfdTestAgent(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(200 * time.Millisecond)
+		_, _ = w.Write(data)
+	}))
+	rel := cfdRelease{Version: "2026.12.0", Assets: []cfdAsset{{Name: name, Size: int64(len(data)), Digest: cfdSHA(data)}}}
+	dir, _ := a.cfdCache()
+	stale := filepath.Join(dir, "cloudflared-2026.12.0-amd64.deb.part")
+	_ = os.WriteFile(stale, []byte("alt"), 0o600)
+	// Zwei Ladevorgänge derselben Version; der zweite läuft, während der erste noch auf die Antwort wartet.
+	var wg sync.WaitGroup
+	errs := make([]error, 2)
+	for i := range errs {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			time.Sleep(time.Duration(i) * 120 * time.Millisecond)
+			_, errs[i] = a.cfdDownload(t.Context(), rel, name, "amd64", "deb")
+		}(i)
+	}
+	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			t.Errorf("Ladevorgang %d: %v", i, err)
+		}
+	}
+	if b, _ := os.ReadFile(stale); string(b) != "alt" {
+		t.Error("fremde .part-Datei darf nicht angefasst werden")
+	}
+	a.cfdCacheKeep()
+	cfdCacheEmpty(t, a)
+}
+
+func TestCfdAPIMessages(t *testing.T) {
+	for _, c := range []struct {
+		status int
+		hdr    map[string]string
+		want   error
+	}{
+		{403, map[string]string{"X-RateLimit-Remaining": "0"}, errCfdRateLimit},
+		{429, nil, errCfdRateLimit},
+		{403, nil, errCfdGitHub},
+		{404, nil, errCfdNotFound},
+		{500, nil, errCfdGitHub},
+	} {
+		a, _ := cfdTestAgent(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			for k, v := range c.hdr {
+				w.Header().Set(k, v)
+			}
+			http.Error(w, "Wortlaut", c.status)
+		}))
+		if _, err := a.cfdFetchRelease(t.Context(), "2026.12.0"); !errors.Is(err, c.want) {
+			t.Errorf("%d %v: %v", c.status, c.hdr, err)
+		}
+	}
+}
+
+func TestCfdHostAndPort(t *testing.T) {
+	a := &updateAgent{}
+	for u, want := range map[string]bool{
+		"https://github.com/x": true, "https://github.com:443/x": true, "https://github.com:8443/x": false,
+		"https://objects.githubusercontent.com/x": true, "https://evil.example/x": false, "https://github.com.evil.example/x": false,
+	} {
+		pu, _ := url.Parse(u)
+		if got := a.cfdURLAllowed(pu); got != want {
+			t.Errorf("%s: %v", u, got)
+		}
+	}
+}
+
+func TestCfdInvalidDigestIsError(t *testing.T) {
+	good := strings.Repeat("ab", 32)
+	body, _ := json.Marshal(cfdRel("2026.12.0", false, false, "2026-12-03T10:00:00Z", "x.deb: "+good,
+		cfdJA{"x.deb", 5, "sha256:xyz"}, cfdJA{"y.deb", 5, "md5:abc"}, cfdJA{"z.deb", 5, "sha256:" + good}))
+	r := cfdParseReleases(body)[0]
+	var hits atomic.Int32
+	a, _ := cfdTestAgent(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(1) }))
+	for _, n := range []string{"x.deb", "y.deb"} {
+		if _, err := a.cfdDownload(t.Context(), r, n, "amd64", "deb"); !errors.Is(err, errCfdChecksum) {
+			t.Errorf("%s: %v", n, err)
+		}
+	}
+	if hits.Load() != 0 {
+		t.Error("nichts laden")
+	}
+	if z, _ := r.asset("z.deb"); z.Digest != good || z.DigestBad {
+		t.Errorf("%+v", z)
 	}
 }

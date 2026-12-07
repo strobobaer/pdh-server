@@ -32,6 +32,8 @@ var (
 	errCfdPackage    = errors.New("Die Datei ist nicht das erwartete cloudflared-Paket – nichts eingespielt")
 	errCfdSpace      = errors.New("Zu wenig freier Platz in /var/cache/pdh-updater – nichts eingespielt")
 	errCfdNoAsset    = errors.New("Für diese Version gibt es keine Datei für diesen Server")
+	errCfdRateLimit  = errors.New("GitHub begrenzt gerade die Abfragen – später erneut")
+	errCfdNotFound   = errors.New("Version bei GitHub nicht gefunden")
 	errCfdDownload   = errors.New("Herunterladen fehlgeschlagen – bitte später erneut")
 )
 
@@ -51,10 +53,12 @@ const (
 // ── Veröffentlichungen ────────────────────────────────────────────────────
 
 type cfdAsset struct {
-	Name    string
-	Size    int64
-	Digest  string // aus dem Feld „digest“ (sha256), klein geschrieben, sonst ""
-	BodySum string // aus dem Text der Veröffentlichung, sonst ""
+	Name   string
+	Size   int64
+	Digest string // aus dem Feld „digest“ (sha256), klein geschrieben, sonst ""
+	// DigestBad: das Feld „digest“ ist vorhanden, aber kein gültiger sha256-Wert (gilt als Fehler, nicht als „fehlt“)
+	DigestBad bool
+	BodySum   string // aus dem Text der Veröffentlichung, sonst ""
 }
 
 type cfdRelease struct {
@@ -125,11 +129,15 @@ func cfdParseReleases(body []byte) []cfdRelease {
 		r.Published, _ = time.Parse(time.RFC3339, j.Published)
 		sums := cfdParseChecksums(j.Body)
 		for _, x := range j.Assets {
-			d := strings.ToLower(strings.TrimPrefix(strings.ToLower(x.Digest), "sha256:"))
-			if !strings.HasPrefix(strings.ToLower(x.Digest), "sha256:") || !cfdHexRe.MatchString(d) {
-				d = ""
+			d, bad := "", false
+			if x.Digest != "" {
+				low := strings.ToLower(x.Digest)
+				d = strings.TrimPrefix(low, "sha256:")
+				if !strings.HasPrefix(low, "sha256:") || !cfdHexRe.MatchString(d) {
+					d, bad = "", true
+				}
 			}
-			r.Assets = append(r.Assets, cfdAsset{Name: x.Name, Size: x.Size, Digest: d, BodySum: sums[x.Name]})
+			r.Assets = append(r.Assets, cfdAsset{Name: x.Name, Size: x.Size, Digest: d, DigestBad: bad, BodySum: sums[x.Name]})
 		}
 		out = append(out, r)
 	}
@@ -174,6 +182,20 @@ func (a *updateAgent) cfdMax() int64 {
 	return cfdMaxBytesDefault
 }
 
+// cfdURLAllowed: https, erlaubter Host und (bei der festen Liste) nur Port 443 oder keiner.
+// Eine gesetzte Naht cfdAllowHost entscheidet allein über den Host (Tests mit eigenem Port).
+func (a *updateAgent) cfdURLAllowed(u *url.URL) bool {
+	if u == nil || u.Scheme != "https" || !a.cfdHostAllowed(u.Hostname()) {
+		return false
+	}
+	if a.cfdAllowHost == nil {
+		if p := u.Port(); p != "" && p != "443" {
+			return false
+		}
+	}
+	return true
+}
+
 func (a *updateAgent) cfdHostAllowed(host string) bool {
 	if a.cfdAllowHost != nil {
 		return a.cfdAllowHost(host)
@@ -213,6 +235,13 @@ func (a *updateAgent) cfdAPIGet(ctx context.Context, path string) ([]byte, error
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		log.Printf("cloudflared: GitHub-Abfrage: HTTP %d", resp.StatusCode)
+		switch {
+		case resp.StatusCode == http.StatusTooManyRequests,
+			resp.StatusCode == http.StatusForbidden && resp.Header.Get("X-RateLimit-Remaining") == "0":
+			return nil, errCfdRateLimit
+		case resp.StatusCode == http.StatusNotFound:
+			return nil, errCfdNotFound
+		}
 		return nil, errCfdGitHub
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, cfdAPIMax+1))
@@ -364,6 +393,9 @@ func (a *updateAgent) cfdDownload(ctx context.Context, rel cfdRelease, asset, ar
 	if !ok {
 		return cfdFile{}, errCfdNoAsset
 	}
+	if as.DigestBad {
+		return cfdFile{}, errCfdChecksum
+	}
 	if as.Digest == "" && as.BodySum == "" {
 		return cfdFile{}, errCfdNoChecksum
 	}
@@ -397,14 +429,14 @@ func (a *updateAgent) cfdDownload(ctx context.Context, rel cfdRelease, asset, ar
 
 	dlURL := a.cfdDLBaseURL() + "/" + rel.Version + "/" + asset
 	u, err := url.Parse(dlURL)
-	if err != nil || u.Scheme != "https" || !a.cfdHostAllowed(u.Hostname()) {
+	if err != nil || !a.cfdURLAllowed(u) {
 		return cfdFile{}, errCfdDownload
 	}
 	redirect := func(req *http.Request, via []*http.Request) error {
 		if len(via) > cfdMaxRedirects {
 			return errors.New("zu viele Weiterleitungen")
 		}
-		if req.URL.Scheme != "https" || !a.cfdHostAllowed(req.URL.Hostname()) {
+		if !a.cfdURLAllowed(req.URL) {
 			return errors.New("Weiterleitung an nicht erlaubte Adresse")
 		}
 		return nil
@@ -425,13 +457,13 @@ func (a *updateAgent) cfdDownload(ctx context.Context, rel cfdRelease, asset, ar
 		return cfdFile{}, errCfdDownload
 	}
 
-	part := path + ".part"
-	_ = os.Remove(part)
-	f, err := os.OpenFile(part, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	// eindeutiger Name (zufälliger Teil, 0600, O_EXCL): zwei Ladevorgänge derselben Version stören sich nicht
+	f, err := os.CreateTemp(dir, name+".*.part")
 	if err != nil {
 		log.Printf("cloudflared: Datei anlegen: %v", err)
 		return cfdFile{}, errCfdDownload
 	}
+	part := f.Name()
 	fail := func(e error) (cfdFile, error) {
 		_ = f.Close()
 		_ = os.Remove(part)
