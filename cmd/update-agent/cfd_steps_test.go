@@ -1332,3 +1332,63 @@ func TestCfdManualHoldStaysManualAfterRollback(t *testing.T) {
 		t.Fatalf("nächstes Update fragt nicht nach dem Festhalten: %v", err)
 	}
 }
+
+// K2: Lief der Dienst vor dem Auftrag und ist nach einem Fehlschlag aus, startet der Agent ihn wieder – nie einen
+// vorher gestoppten.
+func TestCfdServiceRestartedAfterFailure(t *testing.T) {
+	failUnit := func(s *cfdSc) {
+		key := s.key("2026.12.0", false, false)
+		s.onUnit(key, "", "x", errors.New("exit status 1"))
+		s.f.on[key] = func() { cfdSetSvc(s.f, "inactive") } // das Paket hat den Dienst gestoppt, die Version blieb
+	}
+	t.Run("nichts geändert, lief vorher", func(t *testing.T) {
+		s := newCfdSc(t)
+		failUnit(s)
+		s.f.out["systemctl start cloudflared"] = ""
+		s.f.on["systemctl start cloudflared"] = func() { cfdSetSvc(s.f, "active") }
+		s.start("2026.12.0", false)
+		j := s.run(30, 6*time.Second)
+		if j.Outcome != cfdOutFailed || !strings.Contains(j.Result, "nichts geändert") {
+			t.Fatalf("%+v", j)
+		}
+		if n := s.called("systemctl start cloudflared"); n != 1 {
+			t.Errorf("Dienst %d-mal gestartet", n)
+		}
+	})
+	t.Run("war vorher aus", func(t *testing.T) {
+		s := newCfdSc(t)
+		cfdSetSvc(s.f, "inactive")
+		failUnit(s)
+		s.f.out["systemctl start cloudflared"] = ""
+		s.start("2026.12.0", false)
+		j := s.run(30, 6*time.Second)
+		if j.Outcome != cfdOutFailed {
+			t.Fatalf("%+v", j)
+		}
+		if n := s.called("systemctl start"); n != 0 {
+			t.Errorf("gestoppter Dienst gestartet (%d)", n)
+		}
+	})
+	t.Run("nach dem Rückfall", func(t *testing.T) {
+		s := newCfdSc(t)
+		s.onUnit(s.key("2026.12.0", false, false), "2026.12.0", "", nil)
+		rb := s.key("2026.11.2", false, false)
+		s.onUnit(rb, "2026.11.2", "", nil)
+		s.f.on[rb] = func() { // der Rückweg lässt den Dienst gestoppt zurück
+			s.setVersion("2026.11.2")
+			cfdSetSvc(s.f, "inactive")
+			s.tunnel("2026.11.2", "4", 200)
+		}
+		s.f.out["systemctl start cloudflared"] = ""
+		s.f.on["systemctl start cloudflared"] = func() { cfdSetSvc(s.f, "active") }
+		s.late = func() { s.tunnel("2026.12.0", "0", 503) }
+		s.start("2026.12.0", false)
+		j := s.run(80, 6*time.Second)
+		if j.Outcome != cfdOutBack {
+			t.Fatalf("%+v", j)
+		}
+		if n := s.called("systemctl start cloudflared"); n != 1 {
+			t.Errorf("Dienst %d-mal gestartet", n)
+		}
+	})
+}

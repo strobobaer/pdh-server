@@ -389,10 +389,28 @@ func (a *updateAgent) cfdInstallFailed(ctx context.Context, j *cfdJob, out []byt
 	cfdLogOut(out)
 	inst := a.cfdDetect(ctx)
 	if inst.Err == "" && inst.Art == j.Art && inst.Version == j.From {
+		a.cfdEnsureRunning(ctx, j)
 		a.cfdFinish(j, cfdOutFailed, "Einspielen fehlgeschlagen – nichts geändert")
 		return
 	}
 	a.cfdEnterRollback(ctx, j, "Einspielen fehlgeschlagen", persist)
+}
+
+// cfdEnsureRunning: lief der Dienst vor dem Auftrag und ist er jetzt aus (das Paket hat ihn gestoppt, try-restart
+// startet keinen gestoppten Dienst), startet der Agent ihn wieder. Einen vorher gestoppten Dienst nie.
+func (a *updateAgent) cfdEnsureRunning(ctx context.Context, j *cfdJob) {
+	if !j.WasRunning {
+		return
+	}
+	svc, err := a.cfdServiceState(ctx)
+	if err != nil || svc.Active || svc.Activating {
+		return
+	}
+	rctx, cancel := context.WithTimeout(ctx, cfdRestartWait)
+	defer cancel()
+	if _, err := a.cfdExecT(rctx, cfdRestartWait, "systemctl", "start", "cloudflared"); err != nil {
+		log.Printf("cloudflared: systemctl start: %s", cfdRedact(err.Error()))
+	}
 }
 
 // cfdInstalled: das Einspielen ist durch; die Version muss stimmen.
@@ -444,6 +462,9 @@ func (a *updateAgent) cfdRestartStep(ctx context.Context, j *cfdJob, persist fun
 	cancel()
 	if err != nil {
 		log.Printf("cloudflared: systemctl try-restart: %s", cfdRedact(err.Error()))
+	}
+	if rollback {
+		a.cfdEnsureRunning(ctx, j)
 	}
 	if svc, serr := a.cfdServiceState(ctx); serr == nil {
 		j.NRestarts = svc.NRestarts
