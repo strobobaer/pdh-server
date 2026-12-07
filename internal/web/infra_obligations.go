@@ -723,6 +723,7 @@ func (h *Handler) runObligationReminders(ctx context.Context) (int, error) {
 		if o.ResponsibleID == "" {
 			to = h.adminIDs(ctx)
 		}
+		to = h.constructionRecipients(ctx, "infrastructure", o.InfraID, to) // Anlage im Bau: nur Projektmitglieder
 		h.systemNotify(ctx, to, obligationReminderText(o, base))
 		sent++
 	}

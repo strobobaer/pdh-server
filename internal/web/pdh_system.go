@@ -472,7 +472,7 @@ func (h *Handler) changeRecipients(ctx context.Context, module, rec string) []st
 			ids = append(ids, id)
 		}
 	}
-	return ids
+	return h.constructionRecipients(ctx, module, rec, ids)
 }
 
 func changeValue(v interface{}) string {

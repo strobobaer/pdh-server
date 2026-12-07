@@ -56,7 +56,14 @@ func (h *Handler) planTaskRecipients(ctx context.Context, taskID, actorID string
 			out = append(out, id)
 		}
 	}
-	return out
+	// Anlage im Bau: nur Projektmitglieder (sonst die Projektleitung, nie der Auslöser selbst)
+	var to []string
+	for _, id := range h.constructionRecipients(ctx, "maintenance_task", taskID, out) {
+		if id != actorID {
+			to = append(to, id)
+		}
+	}
+	return to
 }
 
 // notifyPlanTaskCreated: Hinweis an die Zuständigen, wenn der Auftrag mit dem

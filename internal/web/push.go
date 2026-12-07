@@ -411,14 +411,14 @@ func (h *Handler) pushNewRecords(ctx context.Context, s pushSettings) {
 	}
 	rows, err := h.db.Query(ctx, `
 		SELECT 'fault', f.id::text, f.title, COALESCE(f.description, ''), COALESCE(f.severity::text, ''), f.plant_stopped,
-		       COALESCE(f.created_by::text, ''), COALESCE(f.assigned_to::text, ''), COALESCE(i.name, '')
+		       COALESCE(f.created_by::text, ''), COALESCE(f.assigned_to::text, ''), COALESCE(i.name, ''), COALESCE(f.infrastructure_id::text, '')
 		FROM faults f LEFT JOIN infrastructure i ON i.id = f.infrastructure_id
 		WHERE f.created_at > GREATEST(NOW() - INTERVAL '10 minutes', $1::timestamptz) AND f.created_at < NOW() - $2::interval
 		  AND f.status IN `+pushOpenFault+` AND f.archived_at IS NULL
 		  AND NOT EXISTS (SELECT 1 FROM push_alerts a WHERE a.ref_type = 'fault' AND a.ref_id = f.id)
 		UNION ALL
 		SELECT 'ticket', t.id::text, t.title, COALESCE(t.description, ''), COALESCE(t.priority::text, ''), t.plant_stopped,
-		       COALESCE(t.created_by::text, ''), COALESCE(t.assigned_to::text, ''), COALESCE(i.name, '')
+		       COALESCE(t.created_by::text, ''), COALESCE(t.assigned_to::text, ''), COALESCE(i.name, ''), COALESCE(t.infrastructure_id::text, '')
 		FROM tickets t LEFT JOIN infrastructure i ON i.id = t.infrastructure_id
 		WHERE t.created_at > GREATEST(NOW() - INTERVAL '10 minutes', $1::timestamptz) AND t.created_at < NOW() - $2::interval
 		  AND t.status IN `+pushOpenTicket+` AND t.archived_at IS NULL
@@ -429,13 +429,13 @@ func (h *Handler) pushNewRecords(ctx context.Context, s pushSettings) {
 		return
 	}
 	type rec struct {
-		typ, id, title, desc, prio, creator, assignee, infra string
+		typ, id, title, desc, prio, creator, assignee, infra, infraID string
 		urgent                                               bool
 	}
 	var recs []rec
 	for rows.Next() {
 		var x rec
-		if rows.Scan(&x.typ, &x.id, &x.title, &x.desc, &x.prio, &x.urgent, &x.creator, &x.assignee, &x.infra) == nil {
+		if rows.Scan(&x.typ, &x.id, &x.title, &x.desc, &x.prio, &x.urgent, &x.creator, &x.assignee, &x.infra, &x.infraID) == nil {
 			recs = append(recs, x)
 		}
 	}
@@ -446,6 +446,16 @@ func (h *Handler) pushNewRecords(ctx context.Context, s pushSettings) {
 			groups = s.GroupsTicket
 		}
 		recipients := h.pushRecipients(ctx, groups, x.creator)
+		if x.infraID != "" && len(recipients) > 0 {
+			// Anlage im Bau: nur Projektmitglieder (sonst die Projektleitung); der Ersteller bleibt ausgenommen
+			var rest []string
+			for _, u := range h.constructionRecipients(ctx, "infrastructure", x.infraID, recipients) {
+				if u != x.creator {
+					rest = append(rest, u)
+				}
+			}
+			recipients = rest
+		}
 		title, body := pushAlertText(x.typ, x.title, x.desc, x.prio, x.infra, x.urgent)
 		var id string
 		// auch ohne Empfaenger eintragen – sonst wuerde der Vorgang jede Runde neu geprueft
