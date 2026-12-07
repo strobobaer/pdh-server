@@ -5,7 +5,7 @@
 // auch Seiten-Skripte mitten im Inhalt öffnen Ströme –, damit beim Anspringen alle Live-Verbindungen zugehen.
 // Beim Laden gibt es noch kein <body>: document.body erst beim Anspringen.
 // Nachrichten im Kanal: {t:'aktiv', id, at} | {t:'frage', id, q} | {t:'antwort', q, id, dirty} | {t:'start', gesperrt} |
-// {t:'ende', grund} | {t:'weg', id} (Fenster geschlossen). Nie ein Cookie, nie Anmeldedaten: Entsperren geschieht
+// {t:'ende', grund} | {t:'weg', id} (Fenster geschlossen) | {t:'lokal', gesperrt} (PDH nicht erreichbar, lokal gesperrt). Nie ein Cookie, nie Anmeldedaten: Entsperren geschieht
 // allein in der Ebene (/schoner?ebene=1); von ihr kommen nur die drei Werte entsperrt, andere, verwerfen.
 (function () {
   'use strict';
@@ -211,6 +211,10 @@
   var peers = {};
   var PEER_MS = 70000; // Fenster im Hintergrund melden sich gedrosselt höchstens einmal je Minute
   var deciding = false, myQ = '', answers = [];
+  // Start gescheitert (Netz, 5xx, Frist): Zahl in Folge und Zeit des ersten Fehlers. Drei in Folge oder 60 s → die
+  // Ebene lokal (ohne Server), weiter versuchen. localLock: lokale Ebene liegt; localGesperrt: Entscheidung dazu.
+  var failN = 0, failFirst = 0, localLock = false, localGesperrt = true;
+  var FETCH_MS = 15000;
   var active = false, pendingShow = false, layer = null, frame = null, inerted = [], hidden = [], reopen = [], focusBack = null, liveLost = false, titleBack = '';
   var dragging = false, printing = false, leaving = false, swallow = false, stopped = false;
 
@@ -397,19 +401,23 @@
     }
   }, true);
 
-  function show(gesperrt) {
+  // local: Ebene ohne Server (PDH nicht erreichbar) – kein Rahmen, nur der Hinweis; lösen nur über einen
+  // gelungenen Start (dann die Ebene des Servers) bzw. 401, nie durch Tasten. Liegt sie schon, wechselt ein
+  // Start ohne local auf die Ebene des Servers.
+  function show(gesperrt, local) {
     if (active) {
+      if (localLock && !local) { serverLayer(gesperrt); }
       return;
     }
     if (!document.body) {
       // Seite lädt noch (start kam beim Neuladen): verwerfen geht sofort, die Ebene erst mit dem <body>.
-      if (!gesperrt) {
+      if (!gesperrt && !local) {
         discard('/schoner');
       } else if (!pendingShow) {
         pendingShow = true;
         document.addEventListener('DOMContentLoaded', function () {
           pendingShow = false;
-          show(true);
+          show(true, local);
         });
       }
       return;
@@ -456,6 +464,24 @@
         el.style.visibility = 'hidden';
       }
     }
+    if (local) {
+      localLock = true;
+      localGesperrt = gesperrt;
+      layer = document.createElement('div');
+      layer.className = 'pdh-saver-layer pdh-saver-local';
+      layer.tabIndex = -1;
+      if (layer.setAttribute) { layer.setAttribute('role', 'alert'); }
+      var msg = document.createElement('p');
+      msg.textContent = T('PDH nicht erreichbar – gesperrt');
+      layer.appendChild(msg);
+      document.body.appendChild(layer);
+      try { layer.focus(); } catch (e) { /* ohne Fokus */ }
+      return;
+    }
+    frameLayer(gesperrt);
+  }
+
+  function frameLayer(gesperrt) {
     layer = document.createElement('div');
     layer.className = 'pdh-saver-layer';
     frame = document.createElement('iframe');
@@ -469,6 +495,15 @@
     }
   }
 
+  // Lokale Ebene → Ebene des Servers (Start gelungen bzw. 401): Seite bleibt inert, Titel und Druck wie gehabt.
+  function serverLayer(gesperrt) {
+    localLock = false;
+    failN = 0;
+    failFirst = 0;
+    if (layer && layer.parentNode) { layer.parentNode.removeChild(layer); }
+    frameLayer(gesperrt);
+  }
+
   function unlock(tellOthers) {
     if (!active) {
       return;
@@ -476,6 +511,7 @@
     if (layer && layer.parentNode) { layer.parentNode.removeChild(layer); }
     layer = null;
     frame = null;
+    localLock = false;
     for (var i = 0; i < inerted.length; i++) { inerted[i].inert = false; }
     inerted = [];
     for (var h = 0; h < hidden.length; h++) { hidden[h][0].style.visibility = hidden[h][1]; }
@@ -521,36 +557,91 @@
     }
   });
 
-  // Gescheitert (Netz nach dem Aufwachen noch weg, 503): erneut nach 5 s, dann steigend bis 60 s.
-  function fail() {
+  // Anfrage mit Frist (15 s): Bleibt die Antwort aus, wird sie abgebrochen und gilt als gescheitert – ein hängender
+  // Server hält den Schoner nicht auf.
+  function timedFetch(url, opts) {
+    var ctl = null;
+    try { ctl = typeof AbortController === 'function' ? new AbortController() : null; } catch (e) { ctl = null; }
+    if (ctl) { opts.signal = ctl.signal; }
+    return new Promise(function (resolve, reject) {
+      var done = false;
+      var t = window.setTimeout(function () {
+        if (done) {
+          return;
+        }
+        done = true;
+        if (ctl) {
+          try { ctl.abort(); } catch (e) { /* schon zu */ }
+        }
+        reject(new Error('Frist'));
+      }, FETCH_MS);
+      var end = function (ok, v) {
+        if (done) {
+          return;
+        }
+        done = true;
+        window.clearTimeout(t);
+        if (ok) { resolve(v); } else { reject(v); }
+      };
+      try {
+        fetch(url, opts).then(function (r) { end(true, r); }, function (e) { end(false, e); });
+      } catch (e) { end(false, e); }
+    });
+  }
+
+  // Gescheitert (Netz weg, 5xx, Frist): erneut nach 5 s, dann steigend bis 60 s. Drei Fehler in Folge oder 60 s
+  // seit dem ersten → im Zweifel sperren: die Ebene lokal auflegen (alle Fenster), weiter versuchen. Hat die Person
+  // seit dem Beginn der Entscheidung etwas getan (since), sperrt nichts – die Eingabe bricht ab.
+  function fail(gesperrt, since) {
+    var now = Date.now();
     deciding = false;
     myQ = '';
     failDelay = failDelay ? Math.min(failDelay * 2, 60000) : 5000;
-    retryAt = Date.now() + failDelay;
+    retryAt = now + failDelay;
+    if (localLock || active) {
+      return;
+    }
+    if (since === undefined || lastActive !== since) {
+      failN = 0;
+      failFirst = 0;
+      return;
+    }
+    failN++;
+    if (!failFirst) { failFirst = now; }
+    if (failN >= 3 || now - failFirst >= 60000) {
+      send({ t: 'lokal', gesperrt: gesperrt });
+      show(gesperrt, true);
+    }
   }
 
-  function start(gesperrt) {
-    fetch('/schoner/start', {
+  function start(gesperrt, since) {
+    var failed = function () { fail(gesperrt, since); };
+    timedFetch('/schoner/start', {
       method: 'POST', credentials: 'same-origin', cache: 'no-store', pdhQuiet: true,
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gesperrt: gesperrt })
     }).then(function (r) {
+      deciding = false; // in jedem Ausgang: auch wenn show() nichts mehr tut (schon aktiv)
+      myQ = '';
       if (r.status === 200) {
         failDelay = 0;
+        failN = 0;
+        failFirst = 0;
         send({ t: 'start', gesperrt: gesperrt });
         show(gesperrt);
       } else if (r.status === 401) {
         failDelay = 0;
+        failN = 0;
+        failFirst = 0;
         show(true); // schon abgemeldet (anderes Fenster oder Ablauf): nur die Ebene, nichts verwerfen
       } else if (r.status === 403 || r.status === 409) {
         // Kein Schoner für diese Anmeldung (403) oder inzwischen ausgeschaltet (409): Der Auto-Logout von
         // pdh-app.js ist auf dieser Seite aus – deshalb hier wie er nach seiner Wartezeit abmelden.
         stopped = true;
-        deciding = false;
         legacyLogout();
       } else {
-        fail();
+        failed();
       }
-    }, fail);
+    }, failed);
   }
 
   // Ersatz für den Auto-Logout (pdh-boot idleMinutes), wenn der Schoner nicht starten darf: abmelden nach der
@@ -582,7 +673,7 @@
 
   // Leise Probe der Sitzung: ohne Anmeldung leitet authMiddleware zur Anmeldeseite um (fetch folgt).
   function sessionOK() {
-    return fetch('/api/admin-tools/active', { cache: 'no-store', credentials: 'same-origin', pdhQuiet: true })
+    return timedFetch('/api/admin-tools/active', { cache: 'no-store', credentials: 'same-origin', pdhQuiet: true })
       .then(function (r) { return r.status === 200 && !r.redirected; }, function () { return false; });
   }
 
@@ -590,7 +681,7 @@
     if (!boot.isAdmin) {
       return Promise.resolve(false);
     }
-    return fetch('/api/admin-tools/active', { cache: 'no-store', credentials: 'same-origin', pdhQuiet: true })
+    return timedFetch('/api/admin-tools/active', { cache: 'no-store', credentials: 'same-origin', pdhQuiet: true })
       .then(function (r) { return r.ok ? r.json() : {}; })
       .then(function (d) { return !!(d && d.active); }, function () { return false; });
   }
@@ -631,7 +722,7 @@
           window.setTimeout(wait, 100);
           return;
         }
-        start(d === 'sperren');
+        start(d === 'sperren', since);
       };
       wait();
     });
@@ -639,12 +730,26 @@
 
   function tick() {
     var now = Date.now();
+    if (localLock) {
+      // Lokale Ebene: weiter melden (Anführer bleibt bekannt) und im Abstand 5–60 s erneut starten – nur das
+      // Fenster mit der kleinsten Kennung; fällt es aus, nach einer Minute das nächste.
+      if (now - lastSent >= 5000) { beat(now); }
+      if (!deciding && now >= retryAt && saverLeader(livePeers(now), myId)) {
+        deciding = true;
+        start(localGesperrt);
+      }
+      return;
+    }
     if (active || stopped || pendingShow) {
       return;
     }
     if (busyHere()) { markActive(); }
     if (now - lastSent >= 5000) { beat(now); }
     if (now - dirtyCheckedAt >= 5000) { checkDirty(now); }
+    if (now - lastActive < idleMs) {
+      failN = 0; // Bedienung: die Fehler in Folge zählen neu
+      failFirst = 0;
+    }
     if (deciding || now < retryAt || now - lastActive < idleMs || now - frageSeen < 10000) {
       return;
     }
@@ -678,6 +783,8 @@
         }
       } else if (m.t === 'start') {
         show(m.gesperrt !== false);
+      } else if (m.t === 'lokal') {
+        show(m.gesperrt !== false, true); // ein anderes Fenster erreicht das PDH nicht: auch hier lokal sperren
       } else if (m.t === 'ende') {
         if (active && m.grund === 'entsperrt') {
           // Nur mit gültiger Sitzung (die Sperre hat sie zurückgezogen, erst das Entsperren gibt eine neue).

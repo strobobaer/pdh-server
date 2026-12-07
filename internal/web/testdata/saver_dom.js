@@ -26,6 +26,7 @@ function el(tag, w) {
     tagName: tag.toUpperCase(), children: [], style: {}, inert: false, title: '', src: '', className: '', contentWindow: {},
     appendChild(c) { this.children.push(c); c.parentNode = this; return c; },
     removeChild(c) { this.children.splice(this.children.indexOf(c), 1); c.parentNode = null; return c; },
+    setAttribute(k, v) { this['attr:' + k] = v; }, textContent: '',
     focus() { w.doc.activeElement = this; },
   };
 }
@@ -85,11 +86,17 @@ function open(name, o) {
     }
     close() {}
   }
+  // Status 'hang': Antwort bleibt aus, bis die Anfrage abgebrochen wird; 'netz': Netzfehler.
   const fetch = (url, opt) => {
     const body = opt && opt.body ? JSON.parse(opt.body) : null;
     w.calls.push({ url, at: clock, body });
     let status = 200, json = {}, redirected = false;
     if (url === '/schoner/start') status = typeof o.start === 'function' ? o.start() : o.start;
+    if (url === '/api/admin-tools/active' && o.adminHang) status = 'hang';
+    if (status === 'hang') {
+      return new Promise((res, rej) => { if (opt && opt.signal) opt.signal.addEventListener('abort', () => rej(new Error('abgebrochen'))); });
+    }
+    if (status === 'netz') return Promise.reject(new TypeError('Failed to fetch'));
     if (url === '/api/admin-tools/active') {
       json = { active: o.adminBusy ? !!o.adminBusy() : false };
       const ok = o.session === undefined ? true : (typeof o.session === 'function' ? o.session() : o.session);
@@ -106,7 +113,8 @@ function open(name, o) {
     preventDefault() { this.prevented = true; }, stopImmediatePropagation() { this.stopped = true; }, stopPropagation() {} }, extra);
   w.fire = (type, extra) => { const e = mk(type, extra); (w.winL[type] || []).forEach(f => f(e)); return e; };
   w.fireDoc = (type, extra) => { const e = mk(type, extra); (w.docL[type] || []).forEach(f => f(e)); return e; };
-  w.layer = () => body.children.find(c => c.className === 'pdh-saver-layer') || null;
+  w.layer = () => body.children.find(c => /(^| )pdh-saver-layer( |$)/.test(c.className)) || null;
+  w.local = () => { const l = w.layer(); return !!l && / pdh-saver-local/.test(l.className); };
   w.starts = () => w.calls.filter(c => c.url === '/schoner/start');
   w.type = (f, v) => { if (!w.fields.includes(f)) w.fields.push(f); f.value = v; w.fire('input', { target: f }); };
   w.dirtyKeys = () => [...local.keys()].filter(k => k.startsWith('pdh-saver-dirty:'));
@@ -307,13 +315,114 @@ const cases = {
     const t1 = a.starts()[0].at;
     await until(a, 30000, () => a.starts().length >= 2);
     eq('zweiter Versuch nach höchstens 8 s', a.starts()[1].at - t1 <= 8000, true);
+    eq('nach zwei Fehlern keine Ebene', !!a.layer(), false);
     await until(a, 60000, () => a.starts().length >= 3);
     eq('dritter später', a.starts()[2].at - a.starts()[1].at > a.starts()[1].at - t1, true);
-    eq('keine Ebene', !!a.layer(), false);
+    eq('nach drei Fehlern lokal gesperrt (F3)', a.local(), true);
     status = 200;
-    await until(a, 60000, () => !!a.layer());
+    await until(a, 90000, () => a.replaced !== null);
     await step(200);
     eq('klappt dann', a.replaced, '/schoner');
+  },
+  // F3: Frist 15 s – eine hängende Anfrage hält den Schoner nicht auf
+  'start hängt: nach 15 s abgebrochen, neuer Versuch': async () => {
+    const a = open('A', { start: 'hang' });
+    await until(a, 70000);
+    const t1 = a.starts()[0].at;
+    await until(a, 60000, () => a.starts().length >= 2);
+    const gap = a.starts()[1] ? a.starts()[1].at - t1 : NaN;
+    eq('zweiter Versuch nach Frist + 5 s Abstand + 2 s Frage', gap >= 15000 + 5000 && gap <= 15000 + 5000 + 3000, true);
+    await until(a, 120000, () => a.starts().length >= 3);
+    eq('dritter Versuch', a.starts().length >= 3, true);
+  },
+  'Probe der Werkzeuge hängt: Entscheidung geht nach 15 s weiter': async () => {
+    const a = open('A', { isAdmin: true, adminHang: true });
+    await until(a, 90000);
+    eq('Start nach der Frist', a.starts().length, 1);
+  },
+  // F3: drei Fehler (Netz, 5xx, Frist) → Ebene lokal in allen Fenstern, Seite inert, keine Taste löst sie
+  'drei Fehler: lokale Ebene in allen Fenstern, Tasten lösen nichts': async () => {
+    const a = open('A', { start: 'netz' }), b = open('B');
+    b.type(field(), 'halb getippt');
+    await until(a, 130000, () => a.starts().length >= 3);
+    await step(300);
+    eq('A lokal', a.local(), true);
+    eq('A ohne Rahmen', a.layer() && a.layer().children[0].tagName, 'P');
+    eq('A Text', a.layer() && a.layer().children[0].textContent, 'PDH nicht erreichbar – gesperrt');
+    eq('A inert', a.main.inert, true);
+    eq('A Titel', a.doc.title, 'Bildschirmschoner');
+    eq('A Druck', a.doc.documentElement.classList.contains('pdh-saver-on'), true);
+    eq('B lokal', b.local(), true);
+    eq('B inert', b.main.inert, true);
+    eq('nichts verworfen', a.replaced + '/' + b.replaced, 'null/null');
+    a.fire('keydown', { key: 'Escape' });
+    b.fire('keydown', { key: 'Enter' });
+    b.fire('pointerdown');
+    await step(1000);
+    eq('Tasten lösen nichts', a.local() + '/' + b.local(), 'true/true');
+  },
+  // F3: Versuche in der lokalen Ebene im Abstand 5–60 s, nur ein Fenster fragt
+  'lokale Ebene: Versuche 5–60 s, nur der Anführer': async () => {
+    const a = open('A', { start: 503 }), b = open('B', { start: 503 });
+    await until(a, 130000, () => a.local());
+    const from = clock;
+    await step(10 * 60000);
+    const at = a.starts().filter(c => c.at >= from).map(c => c.at);
+    eq('B fragt nicht', b.starts().length, 0);
+    eq('Versuche in 10 min', at.length >= 9 && at.length <= 16, true);
+    let ok = true;
+    for (let i = 1; i < at.length; i++) { const d = at[i] - at[i - 1]; if (d < 5000 || d > 60000 + 1000) ok = false; }
+    eq('Abstand 5–60 s', ok, true);
+    eq('weiter lokal', a.local() + '/' + b.local(), 'true/true');
+  },
+  // F3: später Erfolg → normaler Ablauf (Ebene des Servers, Eingaben bleiben), in allen Fenstern
+  'lokale Ebene, dann Start gelingt: Ebene des Servers': async () => {
+    let status = 'hang';
+    const a = open('A', { start: () => status }), b = open('B');
+    a.type(field(), 'x');
+    await until(a, 200000, () => a.local());
+    await step(300);
+    eq('lokal', a.local() + '/' + b.local(), 'true/true');
+    status = 200;
+    await until(a, 90000, () => !a.local());
+    await step(300);
+    eq('A Rahmen', a.layer() && a.layer().children[0].src, '/schoner?ebene=1');
+    eq('B Rahmen', b.layer() && b.layer().children[0].src, '/schoner?ebene=1');
+    eq('gesperrt gestartet', a.starts().pop().body.gesperrt, true);
+    eq('nichts verworfen', a.replaced + '/' + b.replaced, 'null/null');
+    eq('A inert', a.main.inert, true);
+  },
+  // F3: 401 aus der lokalen Ebene → Ebene des Servers (Anmeldung), nichts verworfen
+  'lokale Ebene, dann 401: Anmeldung': async () => {
+    let status = 502;
+    const a = open('A', { start: () => status });
+    a.type(field(), 'x');
+    await until(a, 130000, () => a.local());
+    status = 401;
+    await until(a, 90000, () => !a.local());
+    await step(300);
+    eq('Rahmen', a.layer() && a.layer().children[0].src, '/schoner?ebene=1');
+    eq('nichts verworfen', a.replaced, null);
+  },
+  // F3: Wer tippt, wird nicht gesperrt – eine Eingabe bricht ab, die Fehler zählen neu
+  'Eingabe zwischen den Fehlern: keine lokale Ebene': async () => {
+    const a = open('A', { start: 503 });
+    await until(a, 70000, () => a.starts().length >= 2);
+    a.type(field(), 'x');
+    await step(50000);
+    eq('keine Ebene', !!a.layer(), false);
+    const n = a.starts().length;
+    await until(a, 80000, () => a.starts().length >= n + 2);
+    eq('nach neuem Leerlauf zwei Fehler: noch keine Ebene', !!a.layer(), false);
+  },
+  'Eingabe während der hängenden Anfrage: keine lokale Ebene': async () => {
+    const a = open('A', { start: 'hang' });
+    await until(a, 70000, () => a.starts().length >= 2);
+    await until(a, 30000, () => a.starts().length >= 3);
+    await step(5000);
+    a.type(field(), 'x');
+    await step(15000);
+    eq('keine Ebene', !!a.layer(), false);
   },
   // Kanal: Entsperren, neue Anmeldung, K2, K3
   'ende/entsperrt: Ebene weg, Klick verschluckt, Skript-Klick nicht': async () => {
