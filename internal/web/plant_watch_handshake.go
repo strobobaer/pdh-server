@@ -130,8 +130,9 @@ func (h *Handler) PlantWatchHandshakesWeb(w http.ResponseWriter, r *http.Request
 		}
 		h.loadWatchContent(ctx, &b)
 		var roots []string
+		cs := h.constructionSight(r)
 		walkInfra(h.infraTreeRaw(ctx), "", func(n InfraNodeView, _ string) {
-			if b.Items[n.ID] || b.Types[n.Type] {
+			if !cs.Locked(n.ID) && (b.Items[n.ID] || b.Types[n.Type]) {
 				roots = append(roots, n.ID)
 			}
 		})

@@ -252,16 +252,24 @@ func (h *Handler) watchEnergyFor(ctx context.Context, ids []string) map[string][
 }
 
 // watchBody: Karten einer Übersicht (Baumreihenfolge; only = nur rot/gelb).
-func (h *Handler) watchBody(ctx context.Context, b *watchBoard, only bool, lang string) watchCards {
+// cs: Bau-Sicht der Person – Anlagen im Bau, die sie nicht sehen darf, fehlen samt Unteranlagen.
+func (h *Handler) watchBody(ctx context.Context, b *watchBoard, only bool, lang string, cs constructionSight) watchCards {
 	body := watchCards{BoardID: b.ID, Only: only, Lang: lang}
 	var cards []watchCard
 	var ids []string
 	walkInfra(h.infraTreeRaw(ctx), "", func(n InfraNodeView, path string) {
-		if !b.Items[n.ID] && !b.Types[n.Type] {
+		if cs.Locked(n.ID) || (!b.Items[n.ID] && !b.Types[n.Type]) {
 			return
 		}
 		c := watchCard{ID: n.ID, Name: n.Name, Path: path, Type: n.Type, TypeLabel: n.TypeLabel, TypeIcon: n.TypeIcon, Location: n.Location}
 		ids = append(ids, n.ID)
+		kids := make([]InfraNodeView, 0, len(n.Children))
+		for _, ch := range n.Children {
+			if !cs.Locked(ch.ID) {
+				kids = append(kids, ch)
+			}
+		}
+		n.Children = kids
 		for i, ch := range n.Children {
 			if i >= watchMaxChildren {
 				c.MoreChildren = len(n.Children) - watchMaxChildren
@@ -359,7 +367,11 @@ func (h *Handler) PlantWatchWeb(w http.ResponseWriter, r *http.Request) {
 			data.Edit = data.Board
 		}
 		if data.Edit != nil {
+			cs := h.constructionSight(r)
 			walkInfra(h.infraTreeRaw(ctx), "", func(n InfraNodeView, path string) {
+				if cs.Locked(n.ID) {
+					return
+				}
 				n.Path, n.Children = path, nil
 				data.Nodes = append(data.Nodes, n)
 			})
@@ -375,7 +387,7 @@ func (h *Handler) PlantWatchWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if data.Board != nil && data.Edit == nil {
 		h.loadWatchContent(ctx, data.Board)
-		data.Body = h.watchBody(ctx, data.Board, q.Get("only") == "1", data.Lang)
+		data.Body = h.watchBody(ctx, data.Board, q.Get("only") == "1", data.Lang, h.constructionSight(r))
 		data.Body.CanToggle = data.CanEditInfra
 		h.watchUnmask(r, &data.Body)
 	}
@@ -396,7 +408,7 @@ func (h *Handler) PlantWatchCardsWeb(w http.ResponseWriter, r *http.Request) {
 	for _, b := range h.watchBoards(ctx, getUser(r).ID, h.canManageWatch(r)) {
 		if b.ID == id {
 			h.loadWatchContent(ctx, &b)
-			body := h.watchBody(ctx, &b, r.URL.Query().Get("only") == "1", lang)
+			body := h.watchBody(ctx, &b, r.URL.Query().Get("only") == "1", lang, h.constructionSight(r))
 			body.CanToggle = h.canEditInfra(r)
 			h.watchUnmask(r, &body)
 			h.renderFragment(w, "pw-cards", body)
@@ -546,7 +558,18 @@ func loadPlantWatch(h *Handler, ctx context.Context, uid string, inst WidgetInst
 		}
 	}
 	h.loadWatchContent(ctx, &b)
-	return watchWidget{Board: b, watchCards: h.watchBody(ctx, &b, inst.Config["only"] == "1", ctxLang(ctx))}, nil
+	return watchWidget{Board: b, watchCards: h.watchBody(ctx, &b, inst.Config["only"] == "1", ctxLang(ctx), h.constructionSightForUID(ctx, uid))}, nil
+}
+
+// constructionSightForUID: Bau-Sicht einer Person nach Benutzerkennung (Rolle aus der Datenbank,
+// z. B. für Startseiten-Widgets). Ist die Rolle nicht lesbar, gilt die leere Person (alles im
+// Bau gesperrt).
+func (h *Handler) constructionSightForUID(ctx context.Context, uid string) constructionSight {
+	var role string
+	if uid != "" && h.db != nil && h.db.QueryRow(ctx, `SELECT role FROM users WHERE id = $1::uuid`, uid).Scan(&role) != nil {
+		return h.constructionSightFor(ctx, "", "")
+	}
+	return h.constructionSightFor(ctx, uid, role)
 }
 
 // PlantWatchToggleWeb: POST /plant-watch/{id}/toggle (infra, kind, pos, only) –
@@ -592,7 +615,7 @@ func (h *Handler) PlantWatchToggleWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	h.addHistory(ctx, "infrastructure", infraID, "update", k.Label, "", note, note+" (Schnellübersicht)", getUser(r).ID)
 	h.loadWatchContent(ctx, b)
-	body := h.watchBody(ctx, b, r.FormValue("only") == "1", lang)
+	body := h.watchBody(ctx, b, r.FormValue("only") == "1", lang, h.constructionSight(r))
 	body.CanToggle = true
 	h.watchUnmask(r, &body)
 	h.renderFragment(w, "pw-cards", body)

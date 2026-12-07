@@ -510,6 +510,40 @@ func TestConstructionFinalEasy(t *testing.T) {
 	}
 }
 
+func TestConstructionFinalWatch(t *testing.T) {
+	e, h, out := newFinalEnv(t)
+	mem := e.user("fnmem11", "viewer", false)
+	e.member(mem)
+	e.warm()
+	h.forgetConstruction()
+	ctx := context.Background()
+	board := e.id(`INSERT INTO plant_watch_boards (name, created_by) VALUES ($1, $2::uuid) RETURNING id::text`, "FinalW11 "+e.sfx, e.creator)
+	e.exec(`INSERT INTO plant_watch_items (board_id, infrastructure_id) VALUES ($1::uuid, $2::uuid)`, board, e.presse)
+	e.exec(`INSERT INTO plant_watch_items (board_id, infrastructure_id) VALUES ($1::uuid, $2::uuid)`, board, e.halle)
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM plant_watch_boards WHERE id = $1::uuid`, board)
+	})
+	b := watchBoard{ID: board}
+	h.loadWatchContent(ctx, &b)
+	has := func(uid, infra string) bool {
+		for _, c := range h.watchBody(ctx, &b, false, "de", h.constructionSightForUID(ctx, uid)).Cards {
+			if c.ID == infra {
+				return true
+			}
+		}
+		return false
+	}
+	if has(out, e.presse) {
+		t.Errorf("Nicht-Mitglied: Anlage im Bau in der Schnellübersicht")
+	}
+	if !has(out, e.halle) {
+		t.Errorf("Nicht-Mitglied: sichtbare Halle fehlt")
+	}
+	if !has(mem, e.presse) {
+		t.Errorf("Mitglied: Anlage im Bau fehlt")
+	}
+}
+
 // C2: die öffentliche Tafel (ohne Anmeldung) zeigt keinen Vorgang an einer Anlage im Bau – weder in
 // der Liste noch im Zeitstrahl.
 func TestConstructionFinalPublicBoard(t *testing.T) {
