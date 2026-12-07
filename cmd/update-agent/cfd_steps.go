@@ -483,16 +483,27 @@ func (a *updateAgent) cfdCheckStep(ctx context.Context, j *cfdJob, persist func(
 	// ohne Verbindungsprüfung: war der Tunnel vorher nicht verbunden (ConnsBefore -1), gilt nur der Dienst
 	serviceOnly := j.ServiceOnly || j.ConnsBefore < 0
 	var tn cfdTunnel
+	// beim Neustart ist die Version der Zweck: sie muss belegt sein (Tunnel-Stand, sonst das Programm des Dienstes)
+	needVer := j.Kind == cfdKindRestart && !rollback
+	verOK := func(running string) bool {
+		if !needVer {
+			return true
+		}
+		if running == "" && svcErr == nil && svc.MainPID > 0 {
+			running = a.cfdRunningVersion(ctx, svc.MainPID)
+		}
+		return running == want
+	}
 	if serviceOnly {
-		if svcErr == nil && svc.Active && now.Sub(j.StepAt) >= cfdServiceOnlyWait {
+		if svcErr == nil && svc.Active && now.Sub(j.StepAt) >= cfdServiceOnlyWait && verOK("") {
 			a.cfdCheckOK(j, rollback, cfdOKMsg(j, true, ""))
 			return
 		}
 	} else if svcErr == nil {
 		tn = a.cfdProbeTunnel(ctx, svc)
-		if tn.Known && !tn.Ambiguous && tn.Ready && tn.Connections >= 1 && (tn.Running == want || tn.Running == "") {
+		if tn.Known && !tn.Ambiguous && tn.Ready && tn.Connections >= 1 && (tn.Running == want || (tn.Running == "" && (!needVer || verOK("")))) {
 			detail := fmt.Sprintf("%d Verbindungen", tn.Connections)
-			if tn.Running == "" {
+			if tn.Running == "" && !needVer {
 				detail += "; laufende Version nicht lesbar"
 			}
 			a.cfdCheckOK(j, rollback, cfdOKMsg(j, false, detail))
@@ -506,6 +517,8 @@ func (a *updateAgent) cfdCheckStep(ctx context.Context, j *cfdJob, persist func(
 	switch {
 	case !serviceOnly && tn.Known && tn.Running != "" && tn.Running != want:
 		reason = fmt.Sprintf("Der Dienst läuft noch mit %s statt %s", tn.Running, want)
+	case needVer && svcErr == nil && svc.Active && tn.Running == "" && !verOK(""):
+		reason = "Die laufende Version lässt sich nach 2 min nicht lesen"
 	case serviceOnly:
 		reason = "Der Dienst läuft nach 2 min nicht"
 	default:

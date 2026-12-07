@@ -623,3 +623,41 @@ func TestCfdRestartInstalledVersionChanged(t *testing.T) {
 		t.Error("Sperre gehalten")
 	}
 }
+
+// Prüfung Aufgabe 6, K2: nach dem Neustart zählt eine nicht belegte Version nicht als Erfolg (sicherer: wie Misserfolg,
+// weil „läuft jetzt mit X“ sonst unbelegt wäre).
+func TestCfdRestartUnreadableVersionIsNotSuccess(t *testing.T) {
+	exe := func(s *cfdSc) string { return filepath.Join(s.a.cfdProcRootPath(), "812", "exe") }
+	t.Run("Tunnel nennt keine Version, Programm auch nicht: Rückfall", func(t *testing.T) {
+		s := restartSc(t)
+		rb := s.key("2026.11.2", false, false)
+		s.onUnit(rb, "2026.11.2", "", nil)
+		s.f.on[rb] = func() { s.setVersion("2026.11.2"); s.tunnel("2026.11.2", "4", 200) }
+		s.f.out["journalctl -u cloudflared -n 15 --no-pager -o cat"] = ""
+		s.onRestart("2026.12.0", "4", 200)
+		s.f.on["systemctl try-restart cloudflared"] = func() { s.tunnel("", "4", 200) }
+		if _, err := s.startKind(cfdKindRestart, true); err != nil {
+			t.Fatal(err)
+		}
+		j := s.run(80, 6*time.Second)
+		if j.Outcome != cfdOutBack || strings.Contains(j.Result, "läuft jetzt mit") {
+			t.Fatalf("%+v", j)
+		}
+	})
+	t.Run("Tunnel nennt keine Version, das Programm belegt sie: Erfolg", func(t *testing.T) {
+		s := restartSc(t)
+		s.f.on["systemctl try-restart cloudflared"] = func() {
+			s.tunnel("", "4", 200)
+			s.f.mu.Lock()
+			s.f.out[exe(s)+" --version"] = cfdVer("2026.12.0")
+			s.f.mu.Unlock()
+		}
+		if _, err := s.startKind(cfdKindRestart, true); err != nil {
+			t.Fatal(err)
+		}
+		j := s.run(30, 6*time.Second)
+		if j.Outcome != cfdOutOK || j.Result != "Tunnel neu gestartet: läuft jetzt mit 2026.12.0 (4 Verbindungen)" {
+			t.Fatalf("%+v", j)
+		}
+	})
+}
