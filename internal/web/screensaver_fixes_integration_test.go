@@ -6,6 +6,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"regexp"
 	"strings"
 	"testing"
@@ -164,5 +165,25 @@ func TestSaverStartRevokesTokenForAPI(t *testing.T) {
 				t.Errorf("%s, altes Token (bearer=%v) nach dem Start: %d, want 401", name, bearer, c)
 			}
 		}
+	}
+}
+
+// F11 (N8, C-B2): Nach dem Speichern zählt der Stand der Datenbank, nicht der dieses Aufrufs. Speichern zwei Personen
+// fast gleichzeitig, setzte der langsamere Aufruf sonst seinen älteren Stand in den Zwischenspeicher. Hier steht in
+// der Datenbank – wie nach einem späteren zweiten Speichern – schon ein anderer Wert (saverReadFn).
+func TestSaverSettingsSaveRereadsAfterCommit(t *testing.T) {
+	e := newATEnv(t)
+	h := e.saverH()
+	saverSettingsCleanup(e)
+	admin, _, _ := saverAdmins(e)
+	later := parseSaverSettings(func(string) string { return "" })
+	later.On, later.IdleMin = true, 33
+	reads := 0
+	h.saverReadFn = func(context.Context) (saverSettings, error) { reads++; return later, nil }
+	if c, body := saverAdminPost(e, h, admin, h.SaverSettingsSave, "/admin/gestaltung/schoner", "", url.Values{"on": {"1"}, "idle_minutes": {"15"}}); c != http.StatusSeeOther && c != http.StatusOK {
+		t.Fatalf("Speichern: HTTP %d %s", c, body)
+	}
+	if got := h.currentSaverSettings(e.ctx); got.IdleMin != 33 || reads != 1 {
+		t.Fatalf("nach dem Speichern: Wartezeit %d (gelesen %d×), want 33 aus der Datenbank", got.IdleMin, reads)
 	}
 }

@@ -424,7 +424,9 @@ func (h *Handler) SaverSettingsSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.saverChanged()
-	h.saverCache.set(next)
+	// Nur leeren: Ein gleichzeitiges zweites Speichern kann schon danach festgeschrieben sein – der nächste Aufruf
+	// liest den Stand der Datenbank statt den dieses Aufrufs.
+	h.saverCache.clear()
 	if next != cur {
 		h.addHistory(ctx, "screensaver", saverSettingsRef, "updated", "", cur.summary(), next.summary(),
 			"Einstellung des Bildschirmschoners geändert", getUser(r).ID)
