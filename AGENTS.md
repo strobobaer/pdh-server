@@ -2464,6 +2464,15 @@ und 3 drückt bis auf Weiteres der Anwender.
     Firma geänderten Symbole; `TestStaticScriptsParse` und `TestOpenedKindsFromBoot` überspringen
     ohne `node`; die Ausnahmenliste ist je Symbolbedeutung begründet (Warnung, Taste, Zustand), nicht
     je Zeile einzeln formuliert.
+    Korrekturrunde nach der Schlussprüfung (`final-fix-report.md` im Ledger): Tonfarbe der Blattsymbole
+    (`.wt-row > .ti:not(.wt-ic)`), Status-Pille mit Rahmen im Kontrastmodus, Symbol-Wächter mit Grenze
+    vor `-` und Test über `buildWorkAreaFrame`. **Grenzen, bewusst:** „Geöffnet“ (seit 0.82.88) merkt
+    Titel im Browser der Person (Schlüssel `openedUserKey`, beim Abmelden geleert) und prüft die
+    Sicht nicht neu – nach einem Rechte- oder Abteilungswechsel bleibt der Titel bis zum Schließen
+    stehen, die Seite selbst prüft den Zugriff; K1 `node` fehlt → Skripttests (`TestTreeJSExpandAll`,
+    `TestStaticScriptsParse`, `TestOpenedKindsFromBoot`) überspringen; K2 „Alle aufklappen“ setzt den
+    Fokus in den Baum. Die Status-Marke am Lagerblatt folgt dem Gesamtbestand des Teils wie Liste,
+    Statusfilter und Startseiten-Widgets (Teil-Eigenschaft, kein Bestand je Ort).
     Offen: Merge, Testverbund, Browserprüfung (Aufgabe 1.11: Baum, Reiter „Vorgänge“, Geöffnet,
     Zeitbuchungen bei 390/1366 px in beiden Rahmen, Fiori/Fluent, hell/dunkel; Symbolwechsel unter
     /admin/icons), 10.10.0.202 (Anwender, mit Sicherung).

@@ -23,7 +23,7 @@ im Kapitel „Versionen & Updates“ an.
 - Menüeinträge der Vorgangsarten folgen dem Symbol der Art, solange der Eintrag selbst nicht geändert wurde.
 
 ### Behoben
-- Das Dropdown „Geöffnet“ im Menüband blieb leer, wenn ein gemerkter Eintrag zu keiner bekannten Art passte; er erscheint jetzt mit einem neutralen Symbol.
+- Das Dropdown „Geöffnet“ im Menüband blieb leer, wenn das Register zu einer Art kein Symbol oder keine Bezeichnung kannte; der Eintrag erscheint jetzt mit einem neutralen Symbol. Gemerkte Adressen, die keinem Vorgang entsprechen, werden nicht angezeigt.
 
 ## [0.82.117] – 2026-12-07
 
