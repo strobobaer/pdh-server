@@ -193,9 +193,9 @@ func TestTriggerLegacyRowUntouched(t *testing.T) {
 	e.t.Cleanup(func() {
 		_, _ = e.pool.Exec(context.Background(), `ALTER TABLE time_entries ENABLE TRIGGER trg_time_hard_rules`)
 	})
-	e.must(e.add(u, e.day(1, 10, 0), tp(e.day(1, 11, 0))))  // A
+	e.must(e.add(u, e.day(1, 10, 0), tp(e.day(1, 11, 0))))   // A
 	e.must(e.add(u, e.day(1, 10, 30), tp(e.day(1, 11, 30)))) // B überschneidet A
-	e.must(e.add(u, e.day(1, 15, 0), tp(e.day(1, 14, 0))))  // C Ende vor Beginn
+	e.must(e.add(u, e.day(1, 15, 0), tp(e.day(1, 14, 0))))   // C Ende vor Beginn
 	_, err = e.pool.Exec(e.ctx, `ALTER TABLE time_entries ENABLE TRIGGER trg_time_hard_rules`)
 	e.must(err)
 
