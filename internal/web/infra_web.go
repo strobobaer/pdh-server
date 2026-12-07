@@ -12,6 +12,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"pdh/internal/core/infrastructure"
+	"pdh/pkg/database"
 )
 
 // Infrastruktur-Stammdaten: Topologie-Baum (/infrastructure) und Detailseite
@@ -221,11 +222,21 @@ func infraRedirect(w http.ResponseWriter, r *http.Request, target, msg string, e
 		sep = "&"
 	}
 	if err != nil {
-		target += sep + "err=" + url.QueryEscape(friendlyDBError(err))
+		target += sep + "err=" + url.QueryEscape(infraErrText(err))
 	} else if msg != "" {
 		target += sep + "msg=" + url.QueryEscape(msg)
 	}
 	http.Redirect(w, r, target, http.StatusSeeOther)
+}
+
+// infraErrText: Fehler für die Anzeige – bekannte Fälle mit eigenem Satz (friendlyDBError), die
+// Ablehnung eines Auslösers mit dessen Satz, jeder andere technische Fehler allgemein (nie der
+// Wortlaut der Datenbank; database.UserError protokolliert ihn).
+func infraErrText(err error) string {
+	if s := friendlyDBError(err); s != err.Error() {
+		return s
+	}
+	return database.UserError(err).Error()
 }
 
 // infraParentAllowed: darf die Person unter diesem Element anlegen bzw. ein Element

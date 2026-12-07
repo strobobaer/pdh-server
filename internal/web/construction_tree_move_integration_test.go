@@ -71,6 +71,10 @@ func TestConstructionInfraCopyBulk(t *testing.T) {
 	m := e.user("b6cm", role, false) // dasselbe, Mitglied
 	e.grant(m, "infrastructure.view", "", true)
 	e.grant(m, "infrastructure.edit", "", true)
+	s := e.user("b6cs", role, false) // Sonderrecht, kein Mitglied
+	e.grant(s, "infrastructure.view", "", true)
+	e.grant(s, "infrastructure.edit", "", true)
+	e.grant(s, permConstruction, "", true)
 	e.member(m)
 	e.build()
 	e.warm()
@@ -89,16 +93,20 @@ func TestConstructionInfraCopyBulk(t *testing.T) {
 		}
 		return b6Post(t, router, uid, role, "/infrastructure/"+src+"/copy", f)
 	}
-	// Halle samt Unteranlagen (darin Linie im Bau): Nichtmitglied abgelehnt, nichts angelegt
-	if rec := cp(x, e.halle, ziel, "B6KopieX ", true); rec.Code != http.StatusForbidden || copies("B6KopieX ") != 0 || pressCopies() != 0 {
-		t.Errorf("Nichtmitglied kopiert Teilbaum mit Anlage im Bau: %d %s, %d Kopien", rec.Code, rec.Header().Get("Location"), copies("B6KopieX "))
-	} else if !strings.Contains(rec.Body.String(), "im Bau") {
-		t.Errorf("Meldung: %s", rec.Body.String())
+	// abgelehnt: Weiterleitung mit Meldung (wie die übrigen Fehler der Seite), nichts angelegt
+	denied := func(rec *httptest.ResponseRecorder, text string) bool {
+		loc, _ := url.QueryUnescape(rec.Header().Get("Location"))
+		return rec.Code == http.StatusSeeOther && strings.Contains(loc, "err=") && strings.Contains(loc, text)
 	}
-	// die Anlage im Bau selbst bzw. ihre Unteranlage als Quelle
+	// Halle samt Unteranlagen (darin Linie im Bau): Nichtmitglied abgelehnt, nichts angelegt
+	if rec := cp(x, e.halle, ziel, "B6KopieX ", true); !denied(rec, "im Bau") || copies("B6KopieX ") != 0 || pressCopies() != 0 {
+		t.Errorf("Nichtmitglied kopiert Teilbaum mit Anlage im Bau: %d %s %s, %d Kopien", rec.Code, rec.Header().Get("Location"), rec.Body.String(), copies("B6KopieX "))
+	}
+	// die Anlage im Bau selbst bzw. ihre Unteranlage als Quelle (schon „Anlage ansehen“ fehlt: 403;
+	// im Betrieb fängt ConstructionInfraMiddleware den Weg vorher mit der Hinweisseite ab)
 	for _, src := range []string{e.linie, e.presse} {
-		if rec := cp(x, src, ziel, "B6KopieL ", false); rec.Code != http.StatusForbidden || copies("B6KopieL ") != 0 {
-			t.Errorf("Nichtmitglied kopiert %s: %d", src, rec.Code)
+		if rec := cp(x, src, ziel, "B6KopieL ", false); (rec.Code != http.StatusForbidden && !denied(rec, "im Bau")) || copies("B6KopieL ") != 0 {
+			t.Errorf("Nichtmitglied kopiert %s: %d %s", src, rec.Code, rec.Header().Get("Location"))
 		}
 	}
 	// Ziel im Bau (target_id)
@@ -111,9 +119,23 @@ func TestConstructionInfraCopyBulk(t *testing.T) {
 	if rec := cp(x, e.halle, ziel, "B6KopieO ", false); !redirectOK(rec) || copies("B6KopieO ") != 1 {
 		t.Errorf("Halle ohne Unteranlagen: %d %s", rec.Code, rec.Header().Get("Location"))
 	}
-	// Mitglied: Teilbaum samt Unteranlagen
-	if rec := cp(m, e.halle, ziel, "B6KopieM ", true); !redirectOK(rec) || copies("B6KopieM ") != 1 || pressCopies() != 1 {
-		t.Errorf("Mitglied: %d %s, Presse-Kopien %d", rec.Code, rec.Header().Get("Location"), pressCopies())
+	// Mitglied ohne Sonderrecht: den Bau nicht als Kopie nach außen holen (wie Verschieben heraus) –
+	// weder die Halle samt Bau noch die Linie bzw. Presse an ein Ziel außerhalb des Baus
+	if rec := cp(m, e.halle, ziel, "B6KopieM ", true); !denied(rec, "Sonderrecht") || copies("B6KopieM ") != 0 || pressCopies() != 0 {
+		t.Errorf("Mitglied kopiert den Bau nach außen: %d %s, Presse-Kopien %d", rec.Code, rec.Header().Get("Location"), pressCopies())
+	}
+	for _, src := range []string{e.linie, e.presse} {
+		if rec := cp(m, src, ziel, "B6KopieA ", false); !denied(rec, "Sonderrecht") || copies("B6KopieA ") != 0 {
+			t.Errorf("Mitglied kopiert %s nach außen: %d %s", src, rec.Code, rec.Header().Get("Location"))
+		}
+	}
+	// im selben Bau: Mitglied kopiert die Presse unter die Linie
+	if rec := cp(m, e.presse, e.linie, "B6KopieI ", false); !redirectOK(rec) || copies("B6KopieI ") != 1 {
+		t.Errorf("Mitglied kopiert innerhalb des Baus: %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+	// Sonderrecht: auch nach außen
+	if rec := cp(s, e.halle, ziel, "B6KopieS ", true); !redirectOK(rec) || copies("B6KopieS ") != 1 || pressCopies() != 1 {
+		t.Errorf("Sonderrecht kopiert den Bau nach außen: %d %s, Presse-Kopien %d", rec.Code, rec.Header().Get("Location"), pressCopies())
 	}
 
 	// Sammelanlegen unter der Anlage im Bau (parent_id)
@@ -131,9 +153,10 @@ func TestConstructionInfraCopyBulk(t *testing.T) {
 }
 
 // Verschieben (Ziehen, tree_move.go) und Übergeordnet in den Stammdaten am echten Handler:
-// Nichtmitglieder hängen nichts unter eine Anlage im Bau und verschieben keine; aus dem Bau heraus
-// und in den Bau hinein (anderer oberster Knoten im Bau) nur mit dem Sonderrecht; die Ablehnung des
-// Auslösers (verschachtelt) kommt mit seinem Text.
+// Nichtmitglieder hängen nichts unter eine Anlage im Bau und verschieben keine; in den Bau hinein
+// dürfen Mitglieder des Ziel-Baus (Entscheidung des Anwenders 07.12.2026), aus dem Bau heraus und von
+// Bau zu Bau nur mit dem Sonderrecht; die Ablehnung des Auslösers (verschachtelt) kommt mit seinem
+// Text – beim Ziehen und in den Stammdaten.
 func TestConstructionInfraMove(t *testing.T) {
 	e := newB5Env(t)
 	role := "b6m" + e.sfx
@@ -146,18 +169,21 @@ func TestConstructionInfraMove(t *testing.T) {
 	e.grant(s, permConstruction, "", true)
 	e.member(m)
 	y := e.infra("B6 Y ", "", e.halle)            // außerhalb des Baus
+	y2 := e.infra("B6 Y2 ", "", e.halle)          // außerhalb des Baus (Stammdaten)
 	tool := e.infra("B6 Werkzeug ", "", e.presse) // im Bau unter Presse
 	// zweites Projekt mit eigener Anlage im Bau (für den Auslöser)
 	p2 := e.id(`INSERT INTO projects (name, created_by) VALUES ($1, $2::uuid) RETURNING id::text`, "B6 Projekt2 "+e.sfx, e.creator)
 	z := e.infra("B6 Z ", "", e.halle)
-	ids := []string{y, tool, z, e.presse, e.linie}
+	ids := []string{y, y2, tool, z, e.presse, e.linie}
 	t.Cleanup(func() {
 		bg := context.Background()
 		_, _ = e.pool.Exec(bg, `UPDATE infrastructure SET construction_project_id = NULL, construction_since = NULL WHERE id = $1::uuid`, z)
 		_, _ = e.pool.Exec(bg, `DELETE FROM record_history WHERE ref_type = 'infrastructure' AND ref_id = ANY($1::text[])`, ids)
+		_, _ = e.pool.Exec(bg, `DELETE FROM project_members WHERE project_id = $1::uuid`, p2)
 		_, _ = e.pool.Exec(bg, `DELETE FROM projects WHERE id = $1::uuid`, p2)
 	})
 	e.exec(`UPDATE infrastructure SET construction_project_id = $1::uuid, construction_since = NOW() WHERE id = $2::uuid`, p2, z)
+	e.exec(`INSERT INTO project_members (project_id, user_id) VALUES ($1::uuid, $2::uuid)`, p2, m) // m ist in beiden Bauten
 	e.build()
 	e.warm()
 	h := newB6Handler(e)
@@ -176,14 +202,23 @@ func TestConstructionInfraMove(t *testing.T) {
 		{"Nichtmitglied zieht die Unteranlage heraus", x, e.presse, e.halle, e.linie},
 		{"Nichtmitglied verschiebt die Anlage im Bau", x, e.linie, y, e.halle},
 		{"Mitglied ohne Sonderrecht zieht aus dem Bau heraus", m, tool, e.halle, e.presse},
-		{"Mitglied ohne Sonderrecht hängt in den Bau hinein", m, y, e.linie, e.halle},
-		{"Mitglied ohne Sonderrecht hängt in einen anderen Bau", m, tool, z, e.presse},
+		{"Mitglied beider Bauten ohne Sonderrecht hängt von Bau zu Bau", m, tool, z, e.presse},
 	}
 	for _, c := range cases {
 		before := parentOf(c.id)
 		if rec := move(c.uid, c.id, c.parent, c.from); rec.Code != http.StatusForbidden || parentOf(c.id) != before {
 			t.Errorf("%s: %d %s, Eltern %s", c.name, rec.Code, rec.Body.String(), parentOf(c.id))
 		}
+	}
+	// in den Bau hinein: Mitglied des Ziel-Baus darf; danach wieder heraus nicht
+	if rec := move(m, y, e.linie, e.halle); rec.Code != http.StatusOK || parentOf(y) != e.linie {
+		t.Errorf("Mitglied hängt in den Bau hinein: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := move(m, y, e.halle, e.linie); rec.Code != http.StatusForbidden || parentOf(y) != e.linie {
+		t.Errorf("Mitglied zieht die hineingehängte Anlage wieder heraus: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := move(s, y, e.halle, e.linie); rec.Code != http.StatusOK || parentOf(y) != e.halle {
+		t.Errorf("Sonderrecht holt sie heraus: %d %s", rec.Code, rec.Body.String())
 	}
 	// innerhalb desselben Baus: Mitglied darf
 	if rec := move(m, tool, e.linie, e.presse); rec.Code != http.StatusOK || parentOf(tool) != e.linie {
@@ -210,8 +245,21 @@ func TestConstructionInfraMove(t *testing.T) {
 	if rec := save(m, tool, e.halle, e.presse); redirectOK(rec) || parentOf(tool) != e.presse {
 		t.Errorf("Stammdaten: Mitglied zieht heraus: %d %s", rec.Code, rec.Header().Get("Location"))
 	}
-	if rec := save(m, y, e.linie, e.halle); redirectOK(rec) || parentOf(y) != e.halle {
+	if rec := save(m, y2, e.linie, e.halle); !redirectOK(rec) || parentOf(y2) != e.linie {
 		t.Errorf("Stammdaten: Mitglied hängt hinein: %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+	if rec := save(x, y, e.linie, e.halle); redirectOK(rec) || parentOf(y) != e.halle {
+		t.Errorf("Stammdaten: Nichtmitglied hängt hinein: %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+	if rec := save(m, tool, z, e.presse); redirectOK(rec) || parentOf(tool) != e.presse {
+		t.Errorf("Stammdaten: Mitglied hängt von Bau zu Bau: %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+	// verschachtelt über die Stammdaten: Satz des Auslösers, nie der Wortlaut der Datenbank (K-a)
+	if rec := save(s, z, e.presse, e.halle); redirectOK(rec) || parentOf(z) != e.halle {
+		t.Errorf("Stammdaten: verschachtelt gespeichert: %d %s", rec.Code, rec.Header().Get("Location"))
+	} else if loc, _ := url.QueryUnescape(rec.Header().Get("Location")); !strings.Contains(loc, "Darüber oder darunter ist schon eine Anlage im Bau") ||
+		strings.Contains(loc, "SQLSTATE") || strings.Contains(loc, "ERROR") {
+		t.Errorf("Stammdaten verschachtelt – Meldung: %s", loc)
 	}
 	if rec := save(x, y, e.presse, e.halle); redirectOK(rec) || parentOf(y) != e.halle {
 		t.Errorf("Stammdaten: Nichtmitglied hängt unter Presse: %d %s", rec.Code, rec.Header().Get("Location"))

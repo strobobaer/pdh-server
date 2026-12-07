@@ -2493,13 +2493,19 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html")
 
-	results, err := h.infra.Search(r.Context(), q)
-	if err != nil || len(results) == 0 {
+	// dieselbe Sicht wie Strg+K (palette.go): Recht am Datensatz, von einem gesperrten Teilbaum im
+	// Bau nur der oberste Knoten mit Schild; ist der Stand nicht ladbar, keine Anlagen
+	results := h.paletteAssetsFor(r, q)
+	if len(results) == 0 {
 		fmt.Fprintf(w, `<div style="color:var(--muted);padding:4px 0;font-size:11px">Keine Ergebnisse</div>`)
 		return
 	}
 	for _, item := range results {
-		fmt.Fprintf(w, `<div class="act-item"><div class="act-dot d-blue"></div><div class="act-text">%s</div><div class="act-time" style="font-size:10px">%s</div></div>`, esc(item.Name), esc(string(item.Type)))
+		info := esc(item.Type)
+		if item.Construction {
+			info = esc(tr(h.requestLang(r), "Im Bau"))
+		}
+		fmt.Fprintf(w, `<div class="act-item"><div class="act-dot d-blue"></div><div class="act-text">%s</div><div class="act-time" style="font-size:10px">%s</div></div>`, esc(item.Name), info)
 	}
 }
 

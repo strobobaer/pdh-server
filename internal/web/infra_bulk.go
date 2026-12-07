@@ -104,9 +104,10 @@ func (h *Handler) InfraCopyWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Anlage im Bau: nichts aus einem Teilbaum kopieren, der für die Person gesperrt ist – auch nicht
-	// die Unteranlagen einer sichtbaren Quelle (construction_tree.go)
-	if err := h.infraCopyConstructionAllowed(r, id, r.FormValue("children") == "1"); err != nil {
-		gateDeny(w, r, err.Error(), err.Error())
+	// die Unteranlagen einer sichtbaren Quelle – und keinen Bau ohne Sonderrecht nach außen
+	// (construction_tree.go); gemeldet wie die übrigen Fehler der Seite
+	if err := h.infraCopyConstructionAllowed(r, id, t, r.FormValue("children") == "1"); err != nil {
+		infraRedirect(w, r, "/infrastructure", "", err)
 		return
 	}
 	if err := h.infraParentAllowed(r, t); err != nil {

@@ -343,6 +343,7 @@ func constructionFieldsFor(path string) []string {
 // constructionInput: Anlagen-Kennungen aus den geprüften Feldern (Normalform, ohne Doppelte) und
 // die Kennung des Datensatzes aus dem Feld eines Keep-Wegs (recAmbiguous: mehrere Schlüssel dafür).
 type constructionInput struct {
+	tooDeep      bool // JSON tiefer verschachtelt als constructionJSONMaxDepth: nicht lesbar
 	ids          []string
 	recID        string
 	recAmbiguous bool
@@ -380,7 +381,25 @@ func (in *constructionInput) fromJSON(raw []byte, fields []string, idField strin
 	if json.NewDecoder(bytes.NewReader(raw)).Decode(&v) != nil {
 		return
 	}
-	object := func(o map[string]any, top bool) {
+	// Anlagenfelder werden in jeder Tiefe gelesen (A1, Prüfung von Aufgabe 6: Rundgang-Stationen in
+	// checklists[].infrastructure_id), die Kennung des Datensatzes nur auf oberster Ebene.
+	var object func(o map[string]any, top bool, depth int)
+	var nested func(val any, depth int)
+	nested = func(val any, depth int) {
+		if depth > constructionJSONMaxDepth {
+			in.tooDeep = true
+			return
+		}
+		switch x := val.(type) {
+		case map[string]any:
+			object(x, false, depth+1)
+		case []any:
+			for _, e := range x {
+				nested(e, depth+1)
+			}
+		}
+	}
+	object = func(o map[string]any, top bool, depth int) {
 		if top && idField != "" {
 			n := 0
 			for k, val := range o {
@@ -410,19 +429,21 @@ func (in *constructionInput) fromJSON(raw []byte, fields []string, idField strin
 					}
 				}
 			}
+			nested(val, depth)
 		}
 	}
 	switch x := v.(type) {
 	case map[string]any:
-		object(x, true)
+		object(x, true, 0)
 	case []any:
-		for _, e := range x {
-			if o, ok := e.(map[string]any); ok {
-				object(o, false)
-			}
-		}
+		nested(x, 0)
 	}
 }
+
+// constructionJSONMaxDepth: so tief liest das Schreibnetz verschachteltes JSON. Tiefer verschachtelte
+// Körper (kein Formular des PDH schickt so etwas) gelten als nicht lesbar und werden wie ein zu großer
+// Körper abgelehnt, sobald es für die Person etwas zu sperren gibt (constructionInput.tooDeep).
+const constructionJSONMaxDepth = 32
 
 // constructionRequestValues liest die geprüften Felder aus Abfrage-Teil und Körper (urlencoded,
 // JSON – auch ohne passenden Content-Type, wie die JSON-Handler – und multipart bis
@@ -452,7 +473,7 @@ func constructionRequestValues(r *http.Request, fields []string, idField string)
 		}
 		if looksJSON {
 			in.fromJSON(raw, fields, idField)
-			return in, true
+			return in, !in.tooDeep
 		}
 		if b := params["boundary"]; b != "" {
 			mr := multipart.NewReader(bytes.NewReader(raw), b)
@@ -481,7 +502,7 @@ func constructionRequestValues(r *http.Request, fields []string, idField string)
 		}
 	}
 	in.fromJSON(raw, fields, idField)
-	return in, true
+	return in, !in.tooDeep
 }
 
 // constructionBody: wiederhergestellter Körper; Close schließt den ursprünglichen.

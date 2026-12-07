@@ -348,7 +348,7 @@ func (h *Handler) maintArchiveRows(ctx context.Context, r *http.Request, data *M
 		data.Done = append(data.Done, row)
 	}
 	// Auswahllisten: Anlagen (mit Pfad) und Plaene
-	for _, o := range h.maintInfraList(ctx) {
+	for _, o := range h.maintInfraList(r) {
 		data.InfraOptions = append(data.InfraOptions, UserOption{ID: o.ID, Name: o.Path})
 	}
 	if plans, err := h.maint.Repo().ListPlans(ctx, "", true); err == nil {
@@ -539,7 +539,8 @@ func (h *Handler) MaintenancePlanPage(w http.ResponseWriter, r *http.Request) {
 		if plan.IsRound {
 			plan.Type, plan.Name, plan.IntervalUnit, plan.EstimatedMin = maintenance.PlanInspection, "", maintenance.UnitWeek, 30
 		}
-		if infra := r.URL.Query().Get("infra"); infra != "" {
+		// eine für die Person gesperrte Anlage im Bau wie eine unbekannte Kennung: kein Name
+		if infra := r.URL.Query().Get("infra"); infra != "" && !h.constructionSight(r).Locked(infra) {
 			plan.InfrastructureID = infra
 			_ = h.db.QueryRow(ctx, `SELECT name FROM infrastructure WHERE id=$1::uuid`, infra).Scan(&plan.InfraName)
 		}
@@ -549,7 +550,7 @@ func (h *Handler) MaintenancePlanPage(w http.ResponseWriter, r *http.Request) {
 		if !data.IsNew {
 			data.Title = plan.Name
 		}
-		data.Infras = h.maintInfraOptions(ctx)
+		data.Infras = h.maintInfraOptions(r)
 	}
 	if plan.Checklists == nil {
 		plan.Checklists = []*maintenance.PlanChecklist{}
@@ -574,15 +575,18 @@ type maintInfraOpt struct {
 }
 
 // maintInfraOptions: aktive Anlagen mit Pfad („Halle 2 › Linie 1 › Presse 3“) fuer die Stationen eines Rundgangs.
-func (h *Handler) maintInfraOptions(ctx context.Context) template.JS {
-	b, _ := json.Marshal(h.maintInfraList(ctx))
+func (h *Handler) maintInfraOptions(r *http.Request) template.JS {
+	b, _ := json.Marshal(h.maintInfraList(r))
 	return template.JS(b)
 }
 
-// maintInfraList: aktive Anlagen mit Pfad, nach Pfad sortiert.
-func (h *Handler) maintInfraList(ctx context.Context) []maintInfraOpt {
+// maintInfraList: aktive Anlagen mit Pfad, nach Pfad sortiert. Anlagen im Bau, die für die Person
+// gesperrt sind, fehlen ganz (samt oberstem Knoten – auswählbar wäre er ohnehin nicht); ist der Stand
+// nicht ladbar, sind alle gesperrt und die Liste bleibt leer (verschließend).
+func (h *Handler) maintInfraList(r *http.Request) []maintInfraOpt {
 	out := []maintInfraOpt{}
-	rows, err := h.db.Query(ctx, `WITH RECURSIVE t AS (
+	cs := h.constructionSight(r)
+	rows, err := h.db.Query(r.Context(), `WITH RECURSIVE t AS (
 			SELECT id, parent_id, name, name::text AS path, 0 AS depth FROM infrastructure WHERE parent_id IS NULL AND active
 			UNION ALL
 			SELECT i.id, i.parent_id, i.name, t.path || ' › ' || i.name, t.depth + 1
@@ -592,7 +596,7 @@ func (h *Handler) maintInfraList(ctx context.Context) []maintInfraOpt {
 		defer rows.Close()
 		for rows.Next() {
 			var o maintInfraOpt
-			if rows.Scan(&o.ID, &o.ParentID, &o.Name, &o.Path) == nil {
+			if rows.Scan(&o.ID, &o.ParentID, &o.Name, &o.Path) == nil && !cs.Locked(o.ID) {
 				out = append(out, o)
 			}
 		}

@@ -41,7 +41,7 @@ const paletteAssetMax = 10
 // paletteAsset: Anlagen-Treffer, schon nach Recht gefiltert, mit Pfad. Construction = im Bau
 // (Schild), Locked = für die Person gesperrt (nur der oberste Knoten im Bau, zur Hinweisseite).
 type paletteAsset struct {
-	ID, Name, Path       string
+	ID, Name, Path, Type string
 	Construction, Locked bool
 }
 
@@ -56,7 +56,7 @@ func paletteAssets(nodes []*infrastructure.Infrastructure, allow func(id string)
 		if n == nil || (allow != nil && !allow(n.ID)) {
 			continue
 		}
-		out = append(out, paletteAsset{ID: n.ID, Name: n.Name, Path: paths[n.ID]})
+		out = append(out, paletteAsset{ID: n.ID, Name: n.Name, Path: paths[n.ID], Type: string(n.Type)})
 	}
 	return out
 }

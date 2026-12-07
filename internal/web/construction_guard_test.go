@@ -443,6 +443,15 @@ func TestConstructionRequestValues(t *testing.T) {
 	want("JSON als Formular ausgegeben", read(jsonReq("/api/v1/faults", "application/x-www-form-urlencoded", `{"infrastructure_id":"`+a+`"}`)), a)
 	want("JSON-Liste von Objekten", read(jsonReq("/api/v1/x", "application/json", `[{"infrastructure_id":"`+a+`"},{"station_infra_id":"`+b+`"}]`)), a, b)
 	want("JSON-Liste von Kennungen", read(jsonReq("/api/v1/x", "application/json", `{"infra_ids":["`+a+`","`+b+`"]}`)), a, b)
+	// A1 (Prüfung von Aufgabe 6): Anlagenfelder in jeder Tiefe – Rundgang-Stationen
+	want("JSON verschachtelt (Rundgang-Stationen)", read(jsonReq("/api/v1/maintenance/plans", "application/json",
+		`{"name":"R","infrastructure_id":"`+a+`","checklists":[{"template_id":"t","infrastructure_id":"`+b+`"}]}`)), a, b)
+	want("JSON tief verschachtelt", read(jsonReq("/api/v1/x", "application/json", `{"a":{"b":[[{"c":{"infraId":"`+c+`"}}]]}}`)), c)
+	want("JSON-Liste mit verschachtelter Liste", read(jsonReq("/api/v1/x", "application/json", `[[{"infrastructure_id":"`+a+`"}]]`)), a)
+	deep := strings.Repeat(`{"x":`, constructionJSONMaxDepth+2) + `{"infrastructure_id":"` + a + `"}` + strings.Repeat("}", constructionJSONMaxDepth+2)
+	if _, ok := constructionRequestValues(jsonReq("/api/v1/x", "application/json", deep), constructionFieldsFor("/api/v1/x"), ""); ok {
+		t.Error("zu tief verschachteltes JSON gilt als lesbar")
+	}
 	want("parent_id nur unter /infrastructure", read(form("/storage", "parent_id="+a)))
 	want("parent_id unter /infrastructure", read(form("/infrastructure", "parent_id="+a)), a)
 	want("parent_id unter /api/v1/infrastructure", read(jsonReq("/api/v1/infrastructure", "application/json", `{"parent_id":"`+a+`"}`)), a)
