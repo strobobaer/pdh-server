@@ -800,7 +800,9 @@ function pdhErrText(status, type, text, head) {
   t = t.replace(/\s+/g, ' ').trim();
   if(/^<|^404 page not found|SQLSTATE|^(ERROR|FEHLER):/.test(t)) return '';
   if(t.length > 300) t = t.slice(0, 300) + '…';
-  return t.charAt(0).toUpperCase() + t.slice(1);
+  t = t.charAt(0).toUpperCase() + t.slice(1);
+  // Sätze, die pdh-boot (Teil "t") kennt, erscheinen in der Sprache der Oberfläche; alle anderen unverändert.
+  return typeof window.pdhT === 'function' ? window.pdhT(t) : t;
 }
 // pdhLoggedOut: Die Anfrage landete auf der Anmeldung, am Leitstand oder (am Terminal, terminal_pdh.go) auf
 // dessen Startseite – die Anmeldung ist abgelaufen. Auf den Terminalseiten selbst ist /terminal normal.

@@ -20,7 +20,7 @@ im Kapitel „Versionen & Updates“ an.
 ### Sicherheit
 - Springt der Bildschirmschoner an, ist die Person abgemeldet; mit nicht gespeicherten Eingaben wird das Fenster gesperrt und nur dieselbe Person kann es wieder öffnen.
 - Das gesperrte Fenster öffnet nur dieselbe Person mit ihrem Kennwort, mit Karte nur dort, wo Karten erlaubt sind; am Gerät steht nur ihr Name, und nach mehreren falschen Versuchen muss man warten.
-- Hat irgendein PDH-Fenster desselben Browsers nicht gespeicherte Eingaben – auch eines im Hintergrund oder ein schlafender Tab –, werden alle gesperrt statt abgemeldet; eine neue Anmeldung in einem anderen Fenster verwirft die Sperre in den anderen Fenstern – sofort nach einer Anmeldung über die Anmeldeseite, sonst spätestens beim nächsten Entsperren.
+- Hat irgendein PDH-Fenster desselben Browsers nicht gespeicherte Eingaben – auch eines im Hintergrund oder ein schlafender Tab –, werden alle gesperrt statt abgemeldet; eine neue Anmeldung in einem anderen Fenster verwirft die Sperre in den anderen Fenstern – sofort nach einer Anmeldung über die Anmeldeseite, sonst spätestens beim nächsten Entsperren, wenn die Sitzung dabei geprüft werden kann.
 - Während der Sperre zeigen Fenstertitel und Druck nichts von der Seite darunter.
 - Springt der Bildschirmschoner an, trennt der HMI-Viewer die Verbindung zur Anlage; nach dem Entsperren verbindet er neu.
 - Ist das PDH beim Anspringen des Bildschirmschoners nicht erreichbar, sperrt er die Fenster trotzdem („PDH nicht erreichbar – gesperrt“) und versucht es weiter, bis der Server wieder antwortet.

@@ -614,13 +614,14 @@ func (h *Handler) hasPermEverywhere(r *http.Request, perm string) bool {
 	return all || u.Role == users.RoleAdmin
 }
 
-// saverReleaseCount: Zahl der aktiven, für den Schoner freigegebenen Folien (bei einem Lesefehler 0).
+// saverReleaseCount: Zahl der aktiven, für den Schoner freigegebenen Folien (bei einem Lesefehler 0). Grafana-Folien
+// zählen nicht: der Schoner zeigt sie nie, auch eine alte Freigabe wirkt nicht.
 func (h *Handler) saverReleaseCount(ctx context.Context) int {
 	if h.db == nil {
 		return 0
 	}
 	var n int
-	if err := h.db.QueryRow(ctx, `SELECT count(*) FROM terminal_slides WHERE active AND screensaver_release`).Scan(&n); err != nil {
+	if err := h.db.QueryRow(ctx, `SELECT count(*) FROM terminal_slides WHERE active AND screensaver_release AND kind <> $1`, slideKindGrafana).Scan(&n); err != nil {
 		componentLog("terminal").Error().Err(err).Msg("freigegebene folien zählen")
 		return 0
 	}
