@@ -2371,6 +2371,7 @@
  "Die Zeit „%s“ lief seit %s und war vergessen – gebucht wurden nur %s bis zur Regelarbeitszeit. Bitte das Ende nachtragen.": "The time “%s” had been running since %s and was forgotten – only %s up to the regular working time were booked. Please enter the end.",
  "Die Zeit „%s“ lief seit %s und war vergessen – es wurde keine Zeit gebucht, die Zeit war schon anders gebucht. Bitte das Ende nachtragen.": "The time “%s” had been running since %s and was forgotten – no time was booked, the time was already booked otherwise. Please enter the end.",
  "Gebucht wurden nur %d Minuten – der Rest war schon gebucht.": "Only %d minutes were booked – the rest was already booked.",
+ "Gebucht wurde nur 1 Minute – der Rest war schon gebucht.": "Only 1 minute was booked – the rest was already booked.",
  "Keine Zeit gebucht – die Zeit war schon anders gebucht.": "No time booked – the time was already booked otherwise.",
  "Die Zeit läuft schon.": "The time is already running.",
  "Beginn und Ende dürfen höchstens 5 Minuten in der Zukunft liegen.": "Start and end may be at most 5 minutes in the future.",

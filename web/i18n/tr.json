@@ -2371,6 +2371,7 @@
  "Die Zeit „%s“ lief seit %s und war vergessen – gebucht wurden nur %s bis zur Regelarbeitszeit. Bitte das Ende nachtragen.": "“%s” süresi %s tarihinden beri çalışıyordu ve unutulmuştu – yalnızca normal çalışma süresine kadar %s kaydedildi. Lütfen bitişi sonradan girin.",
  "Die Zeit „%s“ lief seit %s und war vergessen – es wurde keine Zeit gebucht, die Zeit war schon anders gebucht. Bitte das Ende nachtragen.": "“%s” süresi %s tarihinden beri çalışıyordu ve unutulmuştu – süre kaydedilmedi, bu zaman zaten başka şekilde kaydedilmişti. Lütfen bitişi sonradan girin.",
  "Gebucht wurden nur %d Minuten – der Rest war schon gebucht.": "Yalnızca %d dakika kaydedildi – geri kalanı zaten kaydedilmişti.",
+ "Gebucht wurde nur 1 Minute – der Rest war schon gebucht.": "Yalnızca 1 dakika kaydedildi – geri kalanı zaten kaydedilmişti.",
  "Keine Zeit gebucht – die Zeit war schon anders gebucht.": "Süre kaydedilmedi – bu zaman zaten başka şekilde kaydedilmişti.",
  "Die Zeit läuft schon.": "Süre zaten çalışıyor.",
  "Beginn und Ende dürfen höchstens 5 Minuten in der Zukunft liegen.": "Başlangıç ve bitiş en fazla 5 dakika ileride olabilir.",
