@@ -72,7 +72,9 @@ func TestConstructionNotify(t *testing.T) {
 	// Wartungsauftrag mit Zuweisung an X: kein Hinweis an X, Hinweis an die Leitung
 	mt := e.id(`INSERT INTO maintenance_tasks (title, type, infrastructure_id, priority, status, due_date, created_by, assigned_to)
 		VALUES ('CN Wartung', 'inspection', $1::uuid, 'low', 'open', CURRENT_DATE + 7, $2::uuid, $3::uuid) RETURNING id::text`, e.presse, cr, x)
-	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM maintenance_tasks WHERE id = $1::uuid`, mt) })
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM maintenance_tasks WHERE id = $1::uuid`, mt)
+	})
 	if r := h.planTaskRecipients(ctx, mt, ""); len(r) != 1 || r[0] != lead {
 		t.Errorf("Wartungsauftrag: %v (erwartet die Leitung)", r)
 	}
@@ -81,7 +83,9 @@ func TestConstructionNotify(t *testing.T) {
 	omark := "CNP" + e.sfx
 	ob := e.id(`INSERT INTO infra_obligations (infrastructure_id, kind, title, status, next_due, remind_days, responsible_to)
 		VALUES ($1::uuid, 'inspection', $2, '', CURRENT_DATE, 30, $3::uuid) RETURNING id::text`, e.presse, omark, x)
-	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM infra_obligations WHERE id = $1::uuid`, ob) })
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM infra_obligations WHERE id = $1::uuid`, ob)
+	})
 	_, err := h.runObligationReminders(ctx)
 	e.must(err)
 	if got(lead, omark) != 1 || got(x, omark) != 0 {

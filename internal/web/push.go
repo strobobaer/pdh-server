@@ -430,7 +430,7 @@ func (h *Handler) pushNewRecords(ctx context.Context, s pushSettings) {
 	}
 	type rec struct {
 		typ, id, title, desc, prio, creator, assignee, infra, infraID string
-		urgent                                               bool
+		urgent                                                        bool
 	}
 	var recs []rec
 	for rows.Next() {
