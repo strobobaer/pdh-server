@@ -2411,6 +2411,7 @@
  "‚%s‘ wird gespeichert. Die Änderungen in ‚%s‘ gehen dabei verloren. Weiter?": "‘%s’ va fi salvat. Modificările din ‘%s’ se vor pierde. Continuați?",
  "‚%s‘ hat ungespeicherte Änderungen – bitte erst speichern oder verwerfen.": "‘%s’ are modificări nesalvate – salvați sau renunțați mai întâi.",
  "‚%s‘ hat einen eigenen Knopf.": "‘%s’ are propriul buton.",
+ "Speichern läuft …": "Se salvează …",
  "Eingabe geändert": "Intrare modificată",
  "Die Anzeige wird erst aktualisiert, wenn ‚%s‘ gespeichert oder verworfen ist.": "Afișarea se actualizează abia după ce ‘%s’ a fost salvat sau s-a renunțat la el.",
  "Die Einstellungsdatei ist für den PDH-Dienst nicht beschreibbar.": "Fișierul de setări nu poate fi scris de serviciul PDH.",

@@ -2411,6 +2411,7 @@
  "‚%s‘ wird gespeichert. Die Änderungen in ‚%s‘ gehen dabei verloren. Weiter?": "‘%s’ ќе се зачува. Промените во ‘%s’ ќе се изгубат. Продолжи?",
  "‚%s‘ hat ungespeicherte Änderungen – bitte erst speichern oder verwerfen.": "‘%s’ има незачувани промени – прво зачувајте или отфрлете.",
  "‚%s‘ hat einen eigenen Knopf.": "‘%s’ има сопствено копче.",
+ "Speichern läuft …": "Се зачувува …",
  "Eingabe geändert": "Внесот е променет",
  "Die Anzeige wird erst aktualisiert, wenn ‚%s‘ gespeichert oder verworfen ist.": "Прикажувањето се освежува дури откако ‘%s’ ќе се зачува или отфрли.",
  "Die Einstellungsdatei ist für den PDH-Dienst nicht beschreibbar.": "Датотеката со поставки не може да ја запишува услугата PDH.",

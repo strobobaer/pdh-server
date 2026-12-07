@@ -446,6 +446,42 @@ Object.assign(cases, {
     p = load(); p.edit('hm', 'x'); const r2 = p.window.pdhSettings.save(); ok(p, 'h1'); await r2; await tick(); await tick();
     eq('allein: sauber', p.window.pdhEdit.dirty(), false); p.click('lnk'); eq('allein: keine Nachfrage', !!p.dialog(), false);
   },
+  // F6: Solange eine Speicher-Anfrage läuft, sendet kein zweites überwachtes Formular; jede Antwort gehört
+  // genau ihrer Anfrage; jeder Ausgang gibt das Speichern wieder frei
+  'F6 kein zweites Senden während einer Anfrage': async () => {
+    const warns = p => p.log.filter(x => x.startsWith('warn: '));
+    const fire = (p, id, t, detail) => p.id(id).fire(t, { detail: Object.assign({ elt: p.id(id) }, detail || {}) });
+    // Band sendet h1; der eigene Knopf von w1 wird abgewiesen
+    let p = load(); p.edit('hm', 'x');
+    const r = p.window.pdhSettings.save(); eq('Band: gesendet', p.sent.join(), 'h1');
+    p.edit('u', 'b');
+    let e = p.submit('w1'); eq('eigener Knopf während des Speicherns: gestoppt', e.prevented, true);
+    eq('Hinweis', warns(p).pop(), 'warn: Speichern läuft …');
+    // die Antwort von h1 gehört h1 (ein Fehler bleibt ein Fehler von h1)
+    fire(p, 'h1', 'htmx:afterRequest', { successful: false });
+    eq('Antwort gehört h1', await r, false);
+    e = p.submit('w1'); eq('danach wieder frei', e.prevented, undefined);
+    // eigener Knopf läuft: Band und ein zweiter eigener Knopf warten
+    p = load(); p.edit('u', 'b'); p.submit('w1');
+    p.edit('hm', 'x');
+    eq('Band während eigenem Knopf: abgelehnt', p.window.pdhSettings.save(), false); eq('Band: nichts gesendet', p.sent.length, 0);
+    eq('Band: Hinweis', warns(p).pop(), 'warn: Speichern läuft …');
+    e = p.submit('h1'); eq('zweiter eigener Knopf: gestoppt', e.prevented, true);
+    fire(p, 'w1', 'htmx:afterRequest', { successful: true });
+    const r2 = p.window.pdhSettings.save(); eq('nach der Antwort: Band sendet', p.sent.join(), 'h1');
+    // jeder Ausgang gibt frei: Zeitlimit von htmx, Abbruch, Sendefehler
+    for (const t of ['htmx:timeout', 'htmx:sendAbort', 'htmx:sendError', 'htmx:responseError']) {
+      const q = load(); q.edit('hm', 'x');
+      const rq = q.window.pdhSettings.save(); fire(q, 'h1', t);
+      eq(t + ': Ergebnis', await rq, false);
+      q.window.pdhSettings.save(); eq(t + ': wieder frei', q.sent.join(), 'h1,h1');
+    }
+    fire(p, 'h1', 'htmx:afterRequest', { successful: true }); eq('h1 ok', await r2, true);
+    // Einstellformular ohne htmx: endet das Absenden ohne Seitenwechsel, ist Speichern wieder frei
+    p = load(); p.edit('a', '2'); p.window.pdhSettings.save(); eq('f1 gesendet', p.sent.join(), 'f1');
+    fire(p, 'f1', 'htmx:afterRequest', { successful: false });
+    p.edit('a', '3'); p.window.pdhSettings.save(); eq('f1 wieder frei', p.sent.join(), 'f1,f1');
+  },
 });
 
 (async () => {

@@ -2411,6 +2411,7 @@
  "‚%s‘ wird gespeichert. Die Änderungen in ‚%s‘ gehen dabei verloren. Weiter?": "‘%s’ kaydedilecek. ‘%s’ içindeki değişiklikler kaybolacak. Devam edilsin mi?",
  "‚%s‘ hat ungespeicherte Änderungen – bitte erst speichern oder verwerfen.": "‘%s’ kaydedilmemiş değişikliklere sahip – önce kaydedin veya vazgeçin.",
  "‚%s‘ hat einen eigenen Knopf.": "‘%s’ kendi düğmesine sahip.",
+ "Speichern läuft …": "Kaydediliyor …",
  "Eingabe geändert": "Giriş değiştirildi",
  "Die Anzeige wird erst aktualisiert, wenn ‚%s‘ gespeichert oder verworfen ist.": "Görünüm, ‘%s’ kaydedilene veya vazgeçilene kadar güncellenmez.",
  "Die Einstellungsdatei ist für den PDH-Dienst nicht beschreibbar.": "Ayar dosyası PDH hizmeti tarafından yazılamıyor.",

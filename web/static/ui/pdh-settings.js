@@ -62,7 +62,11 @@
   function snap(f) { if (f._pdhSig === undefined) f._pdhSig = sig(f); }
   function changed() { return forms().filter(function (f) { snap(f); return sig(f) !== f._pdhSig; }); }
 
-  var last = null, sending = null, sendRes = null, submitUnit = null, lastSent = null, confirmed = null;
+  // sending: Speichern über das Band läuft (Versprechen); lastSent: gesendetes htmx-Formular (Band oder eigener
+  // Knopf), bis seine Antwort kommt; sendFor: Einstellformular ohne htmx, das das Band gerade absendet.
+  // Solange eines davon läuft, sendet kein zweites überwachtes Formular (F6) – jede Antwort gehört genau
+  // ihrer Anfrage.
+  var last = null, sending = null, sendRes = null, submitUnit = null, lastSent = null, confirmed = null, sendFor = null;
   // Eingaben anderer Teile, die dieses Senden mitnimmt: bei htmx die im Ziel der Antwort, sonst (Seitenwechsel) alle
   function lost(f, list) {
     var others = list.filter(function (x) { return x !== f; });
@@ -119,6 +123,7 @@
   }
   function doSave() {
     if (sending) return sending;
+    if (lastSent) { status('warn', T('Speichern läuft …')); return false; } // eigener Knopf eines Formulars läuft noch
     var list = changed();
     if (!list.length) { status('ok', T('Keine Änderungen zu speichern.')); return true; }
     // Das Band sendet nur Einstellformulare (markiert). Aktionsformulare (Eintrag anlegen, Profil anlegen …)
@@ -135,18 +140,21 @@
     if (!askLost(f, lost(f, list))) return false;
     confirmed = f; // bestätigt: weder der Absende-Wächter noch die Abruf-Sperre fragen oder stoppen noch einmal
     if (window.pdhEdit) window.pdhEdit.commit();
-    var timer;
+    var timer, mine;
     if (isWatch(f)) {
       // htmx: die Seite bleibt stehen; die Antwort entscheidet (afterRequest)
       lastSent = f;
-      sending = new Promise(function (res) { sendRes = res; });
-      timer = setTimeout(function () { endSend(false); }, 60000);
+      mine = sending = new Promise(function (res) { sendRes = res; });
+      timer = setTimeout(function () { if (sending === mine) endSend(false); }, 60000); // nur diese Anfrage
     } else {
       // Die Seite wechselt mit der Antwort des Servers; das Versprechen wird nie erfüllt, damit die
       // Nachfrage von pdh-edit.js die gewünschte Navigation nicht vor dem Ergebnis ausführt.
-      submitUnit = f;
-      sending = new Promise(function () {});
-      timer = setTimeout(function () { sending = null; submitUnit = null; }, 20000); // ging nichts ab: wieder freigeben
+      submitUnit = sendFor = f;
+      mine = sending = new Promise(function () {});
+      timer = setTimeout(function () { // ging nichts ab: wieder freigeben
+        if (sending === mine) { sending = null; sendFor = null; }
+        if (submitUnit === f) submitUnit = null;
+      }, 20000);
     }
     if (timer && timer.unref) timer.unref();
     var p = sending;
@@ -266,6 +274,7 @@
   document.addEventListener('htmx:afterRequest', function (e) {
     var d = e.detail || {}, el = d.elt;
     if (submitUnit && same(el, submitUnit)) submitUnit = null; // Absenden endete ohne Seitenwechsel
+    if (sendFor && same(el, sendFor)) { sending = null; sendFor = null; } // … das Band ist wieder frei
     markFree();
     if (lastSent && same(el, lastSent)) {
       var head = d.xhr && typeof d.xhr.getResponseHeader === 'function' ? d.xhr.getResponseHeader('X-PDH-Error') : '';
@@ -276,6 +285,7 @@
     document.addEventListener(t, function (e) {
       var el = e.detail && e.detail.elt;
       if (submitUnit && same(el, submitUnit)) submitUnit = null;
+      if (sendFor && same(el, sendFor)) { sending = null; sendFor = null; }
       if (lastSent && same(el, lastSent)) endSend(false);
     });
   });  // Speichern-Knopf im Abschnitt und Enter im Feld: pdh-edit.js soll nicht noch einmal fragen
@@ -284,6 +294,14 @@
     window.addEventListener('submit', function (e) {
       var f = e.target;
       if (f && f.matches && f.matches('form') && isUnit(f)) {
+        // F6: läuft schon ein Speichern (Band oder eigener Knopf), sendet kein zweites Formular – sonst
+        // gehörte die erste Antwort nicht mehr zu ihrer Anfrage. Das Band selbst (confirmed) ist ausgenommen.
+        if (confirmed !== f && (sending || lastSent)) {
+          e.preventDefault();
+          if (typeof e.stopPropagation === 'function') e.stopPropagation();
+          status('warn', T('Speichern läuft …'));
+          return;
+        }
         // eigener Knopf eines Aktionsformulars (Eintragen, Prüfen …) per htmx: ersetzt die Antwort ein anderes,
         // geändertes Formular, fragt es vorher – außer das Band hat schon gefragt
         if (isWatch(f) && confirmed !== f && !askLost(f, lost(f, changed()))) {
@@ -316,7 +334,7 @@
       e.preventDefault();
       e.returnValue = '';
     });
-    window.addEventListener('pageshow', function (e) { if (e && e.persisted) { sending = null; sendRes = null; submitUnit = null; } });
+    window.addEventListener('pageshow', function (e) { if (e && e.persisted) { sending = null; sendRes = null; submitUnit = null; sendFor = null; lastSent = null; } });
   }
 
   markFree();

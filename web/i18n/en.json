@@ -2411,6 +2411,7 @@
  "‚%s‘ wird gespeichert. Die Änderungen in ‚%s‘ gehen dabei verloren. Weiter?": "‘%s’ will be saved. The changes in ‘%s’ will be lost. Continue?",
  "‚%s‘ hat ungespeicherte Änderungen – bitte erst speichern oder verwerfen.": "‘%s’ has unsaved changes – please save or discard first.",
  "‚%s‘ hat einen eigenen Knopf.": "‘%s’ has its own button.",
+ "Speichern läuft …": "Saving …",
  "Eingabe geändert": "Input changed",
  "Die Anzeige wird erst aktualisiert, wenn ‚%s‘ gespeichert oder verworfen ist.": "The display updates only after ‘%s’ has been saved or discarded.",
  "Die Einstellungsdatei ist für den PDH-Dienst nicht beschreibbar.": "The settings file is not writable for the PDH service.",
