@@ -13,7 +13,8 @@ import (
 // constructionRecipients filtert die vorgesehenen Empfänger (uids) für einen Datensatz.
 //   - Datensatz-Typen aus constructionExempt, Datensätze ohne Anlage und Anlagen außerhalb eines
 //     Baus: unverändert.
-//   - Anlage im Bau: nur Personen, die am Projekt beteiligt sind (Sicht project_people). Bleibt
+//   - Anlage im Bau: nur Personen, die den Bau sehen dürfen (constructionSees: Projektmitglied oder
+//     Sonderrecht in der Abteilung der Anlage). Bleibt
 //     niemand übrig, obwohl jemand vorgesehen war, geht der Hinweis an die Projektleitung.
 //   - Ist der Stand der Anlagen im Bau oder die Anlage des Datensatzes nicht lesbar, ist das
 //     Projekt unbekannt: niemand.
@@ -65,9 +66,42 @@ func (h *Handler) constructionRecipientsErr(ctx context.Context, refType, refID 
 	if !building {
 		return uids, nil
 	}
+	// Rollen der Nichtmitglieder mit einer Abfrage für alle zusammen (das Sonderrecht hängt an der Rolle)
+	var others []string
+	for _, u := range uids {
+		if !snap.People[in.ProjectID][u] {
+			others = append(others, u)
+		}
+	}
+	roles := map[string]string{}
+	if len(others) > 0 && h.rbac != nil {
+		if h.db == nil {
+			return nil, errRecordDeptNoDB
+		}
+		rows, err := h.db.Query(ctx, `SELECT id::text, role::text FROM users WHERE id::text = ANY($1::text[])`, others)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var id, role string
+			if err := rows.Scan(&id, &role); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			roles[id] = role
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+	}
 	var out []string
 	for _, u := range uids {
-		if snap.People[in.ProjectID][u] {
+		role := roles[u]
+		may := constructionMayFor(u, func(perm string, depts []string) bool {
+			return h.rbac != nil && h.rbac.HasPermissionInDepartment(u, role, perm, depts)
+		})
+		if constructionSees(snap, in, u, may) {
 			out = append(out, u)
 		}
 	}

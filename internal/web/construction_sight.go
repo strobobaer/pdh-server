@@ -265,6 +265,16 @@ func constructionSightFrom(snap *constructionSnapshot, uid string, may func(perm
 	return out
 }
 
+// constructionSees: darf die Person die Anlage im Bau sehen? Mitglied des Projekts oder Inhaber
+// des Sonderrechts in der Abteilung der Anlage. Eine Regel für die Sicht (constructionSightFrom)
+// und für die Empfänger von Hinweisen (constructionRecipientsErr).
+func constructionSees(snap *constructionSnapshot, in constructionInfo, uid string, may func(perm, dept string) bool) bool {
+	if uid != "" && snap.People[in.ProjectID][uid] {
+		return true
+	}
+	return may(permConstruction, in.DeptID)
+}
+
 // constructionMayFor: Rechteprüfung für constructionSightFrom. Ohne Person und ohne Prüfer
 // gibt es kein Recht; dept "" heißt „irgendwo“ (keine Abteilungsliste).
 func constructionMayFor(uid string, check func(perm string, depts []string) bool) func(perm, dept string) bool {
