@@ -12,11 +12,12 @@ import (
 // abgemeldet, welches Fenster entscheidet.
 func TestSaverDecideAndDirty(t *testing.T) {
 	src := []byte(readStatic(t, "../../web/static/ui/pdh-saver.js"))
-	harness := extractJSFuncs(t, src, "saverFieldDirty", "saverDecide", "saverLeader") + `
+	harness := extractJSFuncs(t, src, "saverFieldDirty", "saverValueChanged", "saverDecide", "saverLeader") + `
 const out = [];
 const eq = (got, want, what) => { if (got !== want) out.push(what + ': ' + got + ' statt ' + want); };
 // Formular wie im Browser: form.method meldet ohne Attribut „get“, getAttribute dagegen null.
-const form = (a) => ({method: String((a || {}).method || 'get').toLowerCase(), getAttribute: (n) => (a && n in a ? a[n] : null)});
+const form = (a, els) => ({method: String((a || {}).method || 'get').toLowerCase(), getAttribute: (n) => (a && n in a ? a[n] : null), elements: els || []});
+const btn = (tag, a) => ({tagName: tag, type: String((a || {}).type || (tag === 'BUTTON' ? 'submit' : 'text')), getAttribute: (n) => (a && n in a ? a[n] : null)});
 const f = (o) => Object.assign({type:'text', value:'', defaultValue:'', form:form({method:'post'}), dataset:{}, closest:()=>null}, o);
 eq(saverFieldDirty(f({value:'neu'})), true, 'geändertes Textfeld');
 eq(saverFieldDirty(f({value:'x', defaultValue:'x'})), false, 'unverändert');
@@ -26,6 +27,11 @@ eq(saverFieldDirty(f({value:'neu', form:form({method:'GET'})})), false, 'Filterf
 eq(saverFieldDirty(f({value:'neu', form:form({})})), true, 'Formular ohne method zählt als Arbeit');
 eq(saverFieldDirty(f({value:'neu', form:form({'hx-get':'/x'})})), false, 'Filterformular (hx-get)');
 eq(saverFieldDirty(f({value:'neu', form:form({method:'get', 'hx-post':'/x'})})), true, 'method="get" mit hx-post schreibt');
+// N3: Der Absendeknopf (im Formular oder per form=-Attribut, beides in form.elements) zählt mit.
+eq(saverFieldDirty(f({value:'neu', form:form({method:'get'}, [btn('BUTTON', {'hx-post':'/x'})])})), true, 'Absendeknopf mit hx-post schreibt');
+eq(saverFieldDirty(f({value:'neu', form:form({'hx-get':'/x'}, [btn('BUTTON', {'hx-delete':'/x'})])})), true, 'Knopf mit hx-delete schreibt');
+eq(saverFieldDirty(f({value:'neu', form:form({method:'get'}, [btn('INPUT', {type:'submit', formmethod:'POST'})])})), true, 'formmethod="post" schreibt');
+eq(saverFieldDirty(f({value:'neu', form:form({method:'get'}, [btn('BUTTON', {}), btn('INPUT', {type:'text', 'hx-post':'/x'})])})), false, 'gewöhnlicher Knopf: weiter Filter');
 eq(saverFieldDirty(f({value:'neu', form:form({role:'search'})})), false, 'Formular role="search"');
 eq(saverFieldDirty(f({value:'neu', form:null, closest:(s)=> s.indexOf('role="search"') >= 0 ? {} : null})), false, 'Bereich role="search"');
 eq(saverFieldDirty(f({value:'neu', dataset:{saverIgnore:''}})), false, 'data-saver-ignore');

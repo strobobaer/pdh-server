@@ -30,17 +30,37 @@
     if (attr(el, 'hx-get') !== null) {
       return false;
     }
+    // Erst den Wert vergleichen: die Prüfung der Knöpfe des Formulars nur für geänderte Felder.
+    if (!saverValueChanged(el, type)) {
+      return false;
+    }
     var form = el.form;
     if (form) {
       if (String(attr(form, 'role') || '').toLowerCase() === 'search') {
         return false;
       }
-      var writes = attr(form, 'hx-post') !== null || attr(form, 'hx-put') !== null || attr(form, 'hx-patch') !== null || attr(form, 'hx-delete') !== null;
+      var writeAttr = function (node) {
+        return attr(node, 'hx-post') !== null || attr(node, 'hx-put') !== null || attr(node, 'hx-patch') !== null || attr(node, 'hx-delete') !== null;
+      };
+      var writes = writeAttr(form);
+      // Absendeknöpfe (auch per form=-Attribut, beides in form.elements): schreibendes hx-Attribut oder formmethod="post"
+      var els = form.elements || [];
+      for (var b = 0; !writes && b < els.length; b++) {
+        var k = els[b], kt = String((k && k.type) || '').toLowerCase();
+        if (k && (k.tagName === 'BUTTON' || kt === 'submit' || kt === 'image') &&
+            (writeAttr(k) || String(attr(k, 'formmethod') || '').toLowerCase() === 'post')) {
+          writes = true;
+        }
+      }
       var method = String(attr(form, 'method') || '').toLowerCase();
       if (!writes && (method === 'get' || attr(form, 'hx-get') !== null)) {
         return false;
       }
     }
+    return true;
+  }
+
+  function saverValueChanged(el, type) {
     if (type === 'checkbox' || type === 'radio') {
       return !!el.checked !== !!el.defaultChecked;
     }
@@ -555,6 +575,11 @@
     });
   }
 
+  function mono() {
+    var p = window.performance;
+    return p && typeof p.now === 'function' ? p.now() : Date.now();
+  }
+
   // Leise Probe der Sitzung: ohne Anmeldung leitet authMiddleware zur Anmeldeseite um (fetch folgt).
   function sessionOK() {
     return fetch('/api/admin-tools/active', { cache: 'no-store', credentials: 'same-origin', pdhQuiet: true })
@@ -587,8 +612,9 @@
         return;
       }
       myQ = rnd();
-      var t0 = Date.now(), q = myQ;
-      answers = [{ id: myId, dirty: checkDirty(t0) }];
+      // Die 2 s Wartezeit mit gleichmäßiger Uhr (eine zurückgestellte Systemuhr verlängert sie sonst).
+      var t0 = mono(), q = myQ;
+      answers = [{ id: myId, dirty: checkDirty(Date.now()) }];
       send({ t: 'frage', id: myId, q: q });
       var wait = function () {
         if (!deciding || myQ !== q) {
@@ -600,7 +626,7 @@
           return;
         }
         var now = Date.now();
-        var d = saverDecide(answers, now - t0, livePeers(now).concat([myId]), dirtyIds(now));
+        var d = saverDecide(answers, mono() - t0, livePeers(now).concat([myId]), dirtyIds(now));
         if (!d) {
           window.setTimeout(wait, 100);
           return;

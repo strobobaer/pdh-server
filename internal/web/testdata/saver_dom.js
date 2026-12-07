@@ -6,11 +6,12 @@
 const fs = require('fs');
 const script = fs.readFileSync(process.argv[2], 'utf8');
 
-let clock, wins, local, seq, sent;
+let clock, skew, wins, local, seq, sent;
 function reset() {
-  clock = 1e12; wins = []; local = new Map(); seq = 0; sent = [];
+  clock = 1e12; skew = 0; wins = []; local = new Map(); seq = 0; sent = [];
 }
-const FakeDate = { now: () => clock };
+// Date.now() folgt der einstellbaren Uhr (skew: zurückgestellt), performance.now() läuft gleichmäßig weiter.
+const FakeDate = { now: () => clock + skew };
 const storage = map => ({
   get length() { return map.size; },
   key: i => [...map.keys()][i] === undefined ? null : [...map.keys()][i],
@@ -71,6 +72,7 @@ function open(name, o) {
     addEventListener: (t, f) => { (w.winL[t] = w.winL[t] || []).push(f); },
     removeEventListener: () => {},
     EventSource: function () {},
+    performance: { now: () => clock - 1e12 },
     onbeforeunload: null,
   };
   win.top = win;
@@ -328,6 +330,15 @@ const cases = {
     eq('Skript-Klick läuft durch', !!a.fire('click', { isTrusted: false }).stopped, false);
     a.fire('pointerdown');
     eq('neue Eingabe läuft durch', !!a.fire('click').stopped, false);
+  },
+  // N1: Uhr während der 2 s zurückgestellt – entschieden wird trotzdem nach 2 s (gemessen mit performance.now)
+  'Uhr zurückgestellt: Entscheidung nach 2 s': async () => {
+    const a = open('A');
+    await until(a, 70000, () => !isNaN(frageAt('A')));
+    const f = frageAt('A');
+    skew = -60000;
+    await until(a, 10000);
+    eq('start nach höchstens 3 s', a.starts().length > 0 && a.starts()[0].at - f <= 3000, true);
   },
   // K1: Entsperren über den Kanal nur mit gültiger Sitzung (geprüft wird leise am Server)
   'ende/entsperrt ohne Sitzung: bleibt gesperrt': async () => {
