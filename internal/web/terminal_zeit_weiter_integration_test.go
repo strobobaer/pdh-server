@@ -9,6 +9,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -17,6 +18,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/timecheck"
 )
@@ -83,6 +86,12 @@ func (z *zeitEnv) askOf(uid string) (zeitAsk, bool) {
 // expireAsk: die Nachfrage ist seit einer Minute abgelaufen.
 func (z *zeitEnv) expireAsk(a zeitAsk) {
 	z.e.t.Helper()
+	z.setAskUntil(a, time.Now().Add(-time.Minute))
+}
+
+// setAskUntil setzt die Frist der gemerkten Nachfrage (in der Datenbank) und liefert den neuen gespeicherten Wert.
+func (z *zeitEnv) setAskUntil(a zeitAsk, until time.Time) string {
+	z.e.t.Helper()
 	var key, raw string
 	rows, err := z.e.pool.Query(z.e.ctx, `SELECT key, value FROM app_settings WHERE key LIKE $1`, "zfrage:"+z.term+"%")
 	z.e.must(err)
@@ -100,10 +109,11 @@ func (z *zeitEnv) expireAsk(a zeitAsk) {
 	}
 	var m map[string]any
 	z.e.must(json.Unmarshal([]byte(raw), &m))
-	m["until"] = time.Now().Add(-time.Minute)
+	m["until"] = until
 	b, err := json.Marshal(m)
 	z.e.must(err)
 	z.e.exec(`UPDATE app_settings SET value = $2 WHERE key = $1`, key, string(b))
+	return string(b)
 }
 
 func (z *zeitEnv) weiter(f url.Values) *httptest.ResponseRecorder {
@@ -897,6 +907,66 @@ func TestTerminalWeiterTakeAfterDeadline(t *testing.T) {
 	z.e.must(tx.Commit(z.e.ctx))
 	if len(z.asks()) != 1 {
 		t.Error("Nachfrage verschwunden")
+	}
+}
+
+// G4 (F13): Die Frist läuft ab, während die Übernahme an der Personensperre der übernehmenden Person wartet. Nach
+// dem Sperren zählt die Frist noch einmal: keine Übernahme, die Nachfrage bleibt unverändert. (Die Frist steht im
+// gespeicherten Wert der Nachfrage; sie währenddessen in der Datenbank zu ändern, ließe schon das bedingte
+// Austragen scheitern – deshalb eine kurze, echte Frist, die verstreicht, während die Sperre gehalten wird.)
+func TestTerminalWeiterDeadlinePassesWhileLocked(t *testing.T) {
+	z := newWeiterEnv(t)
+	a := z.gehtVomVorgang(z.anna, attGehen)
+	until := time.Now().Add(1500 * time.Millisecond)
+	raw := z.setAskUntil(a, until) // beim Eingang der Übernahme noch gültig
+	hold, err := z.e.pool.Begin(z.e.ctx)
+	z.e.must(err)
+	defer hold.Rollback(context.Background()) //nolint:errcheck
+	z.e.must(timecheck.Lock(z.e.ctx, hold, z.berta))
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		done <- z.weiter(url.Values{"jti": {a.Jti}, "antwort": {"uebernehmen"}, "sel": {"fault:" + z.fault}, "who": {z.berta}})
+	}()
+	blocked := false
+	for end := time.Now().Add(5 * time.Second); !blocked && time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		var n int
+		z.e.must(z.e.pool.QueryRow(z.e.ctx, `SELECT count(*)::int FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid))`,
+			int32(hold.Conn().PgConn().PID())).Scan(&n))
+		blocked = n > 0
+	}
+	if !blocked {
+		t.Fatal("die Übernahme wartet nicht an der Personensperre")
+	}
+	if !time.Now().Before(until) {
+		t.Fatal("die Übernahme kam erst nach der Frist an die Sperre – der Test sagt so nichts aus")
+	}
+	time.Sleep(time.Until(until) + 50*time.Millisecond) // die Frist verstreicht, während die Übernahme wartet
+	z.e.must(hold.Rollback(z.e.ctx))
+	rec := <-done
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), zeitAskStale) {
+		t.Errorf("Übernahme nach der Frist: %d %s, erwartet 409 „%s“", rec.Code, rec.Body.String(), zeitAskStale)
+	}
+	if n := z.count(`work_sessions WHERE user_id = $1::uuid AND ended_at IS NULL`, z.berta); n != "0" {
+		t.Errorf("Übernahme gebucht: %s laufende Arbeit von Berta", n)
+	}
+	if n := z.histCount("Übernommen von%"); n != "0" {
+		t.Errorf("Verlauf nennt eine Übernahme: %s", n)
+	}
+	// Die Nachfrage ist unverändert – oder (die Meldeseite lässt abgelaufene Nachfragen ablaufen) genau einmal regulär
+	// abgelaufen, mit allen Vorgängen.
+	var now string
+	err = z.e.pool.QueryRow(z.e.ctx, `SELECT value FROM app_settings WHERE key = $1`, zeitAskKey(z.term, z.anna)).Scan(&now)
+	switch {
+	case err == nil:
+		if now != raw {
+			t.Errorf("Nachfrage verändert: %s, vorher: %s", now, raw)
+		}
+	case errors.Is(err, pgx.ErrNoRows):
+		if n := z.histCount("Niemand hat übernommen (Anna VGTest beim Gehen)%"); n != "1" {
+			t.Errorf("Nachfrage weg, aber nicht regulär abgelaufen: %s Verlaufseinträge „Niemand hat übernommen“", n)
+		}
+	default:
+		t.Fatal(err)
 	}
 }
 
