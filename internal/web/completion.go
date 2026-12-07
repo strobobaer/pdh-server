@@ -371,7 +371,7 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 	fail := func(code int, err error) {
 		// Speichern gescheitert: in dieser Anfrage gebuchte Zeit zurücknehmen, damit
 		// ein erneutes Absenden sie nur einmal bucht
-		kept := h.completionUndoBooking(ctx, &booking, k.Type, id) // eigener Kontext: die Anfrage kann abgebrochen sein
+		kept, undoFailed := h.completionUndoBooking(ctx, &booking, k.Type, id) // eigener Kontext: die Anfrage kann abgebrochen sein
 		if moved {
 			// Buchen gescheitert: Verschieben zurücknehmen (bedingt – nur wenn der
 			// Vorgang noch in der Ziel-Spalte steht)
@@ -383,6 +383,9 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 		msg := h.closeErrText(r, err)
 		if len(kept) > 0 {
 			msg += " " + tr(lang, "Nicht zurückgenommen (inzwischen bestätigt oder geändert): Zeit von %s.", strings.Join(kept, ", "))
+		}
+		if undoFailed {
+			msg += " " + tr(lang, "Die gebuchte Zeit konnte nicht zurückgenommen werden – bitte die Zeitbuchungen prüfen.")
 		}
 		completionJSON(w, code, map[string]any{"success": false, "error": msg})
 	}
@@ -572,7 +575,7 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 			fail(timeWriteStatus(err), err)
 			return
 		}
-		booking.add(u.ID, eid, false, bs, be) // gespeicherte Werte (Mikrosekunden), nicht die der Eingabe
+		booking.add(u.ID, eid, false, desc, bs, be) // gespeicherte Werte (Mikrosekunden), nicht die der Eingabe
 	}
 	sessionMin := 0
 	if !start.IsZero() {
@@ -588,12 +591,13 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 		shared = nil
 	}
 	for _, c := range shared {
-		eid, bs, be, err := h.insertTimeEntryID(ctx, c, k.RefType, id, desc+" (eingetragen von "+me+")", start, end, u.ID, u.ID)
+		cdesc := desc + " (eingetragen von " + me + ")"
+		eid, bs, be, err := h.insertTimeEntryID(ctx, c, k.RefType, id, cdesc, start, end, u.ID, u.ID)
 		if err != nil {
 			fail(timeWriteStatus(err), err)
 			return
 		}
-		booking.add(c, eid, true, bs, be)
+		booking.add(c, eid, true, cdesc, bs, be)
 	}
 	withNote := func(msg string) string {
 		if note == "" {
@@ -731,16 +735,18 @@ type completionBooking struct {
 }
 
 // completionEntry: eine gebuchte Zeile, wie sie geschrieben wurde (die Rücknahme nimmt nur unveränderte zurück).
+// Eine Tätigkeit setzt der Assistent nie – ist an der Zeile eine gesetzt, gilt sie als geändert.
 type completionEntry struct {
 	id, user   string
 	pending    bool
+	desc       string
 	start, end time.Time
 }
 
-// add merkt eine gebuchte Zeile samt Person.
-func (b *completionBooking) add(user, id string, pending bool, start, end time.Time) {
+// add merkt eine gebuchte Zeile samt Person, so wie die Schreibstelle sie gespeichert hat.
+func (b *completionBooking) add(user, id string, pending bool, desc string, start, end time.Time) {
 	b.people = append(b.people, user)
-	b.entries = append(b.entries, completionEntry{id: id, user: user, pending: pending, start: start, end: end})
+	b.entries = append(b.entries, completionEntry{id: id, user: user, pending: pending, desc: desc, start: start, end: end})
 }
 
 // completionUndoTimeout: Zeitlimit der Rücknahme (eigener Kontext – die Anfrage kann schon abgebrochen sein).
@@ -750,36 +756,39 @@ const completionUndoTimeout = 15 * time.Second
 // Einträge löschen (Delete), den gestoppten Timer wieder laufen lassen (Reopen – nur wenn sein Ende noch
 // das vom Assistenten gesetzte ist). Eine Transaktion: erst alle betroffenen Personen in fester
 // Reihenfolge sperren, dann die Zeilen. Zurückgenommen wird nur eine Zeile, die noch so ist wie gebucht
-// (Beginn, Ende, unbestätigt bzw. bestätigt) – hat ein Mitwirkender seine Buchung inzwischen bestätigt
-// oder wurde sie geändert, bleibt sie stehen; die Namen dieser Personen kommen zurück (für den Fehlertext).
-// Läuft mit eigenem, begrenztem Kontext. Fehler werden nur protokolliert. Danach ist booking leer.
-func (h *Handler) completionUndoBooking(ctx context.Context, b *completionBooking, typ, id string) []string {
+// (Beginn, Ende, Beschreibung, keine Tätigkeit, unbestätigt bzw. bestätigt) – hat ein Mitwirkender seine
+// Buchung inzwischen bestätigt oder wurde sie geändert, bleibt sie stehen; die Namen dieser Personen kommen
+// zurück (für den Fehlertext). Läuft mit eigenem, begrenztem Kontext. Fehler werden protokolliert; failed sagt,
+// dass die Rücknahme (ganz oder ein Schritt davon) gescheitert ist – die Antwort sagt es dann. Danach ist
+// booking leer.
+func (h *Handler) completionUndoBooking(ctx context.Context, b *completionBooking, typ, id string) (kept []string, failed bool) {
 	if b == nil || (len(b.entries) == 0 && b.stoppedRun == "") {
-		return nil
+		return nil, false
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), completionUndoTimeout)
 	defer cancel()
 	lg := componentLog("arbeitsbereich")
 	tw := h.timeWriter()
-	var kept []string
 	err := tw.InTx(ctx, func(tx pgx.Tx) error {
-		kept = nil
+		kept, failed = nil, false
 		if err := timeLockPeople(ctx, tx, b.people); err != nil {
 			return err
 		}
 		for _, en := range b.entries {
 			// unter der Sperre der Person: jede Änderung (auch Bestätigen) geht durch dieselbe Sperre
-			var pending bool
+			var pending, hasActivity bool
 			var st time.Time
 			var et *time.Time
-			err := tx.QueryRow(ctx, `SELECT pending, started_at, ended_at FROM time_entries WHERE id = $1::uuid`, en.id).Scan(&pending, &st, &et)
+			var desc string
+			err := tx.QueryRow(ctx, `SELECT pending, started_at, ended_at, COALESCE(description, ''), activity_id IS NOT NULL
+				FROM time_entries WHERE id = $1::uuid`, en.id).Scan(&pending, &st, &et, &desc, &hasActivity)
 			if errors.Is(err, pgx.ErrNoRows) {
 				continue
 			}
 			if err != nil {
 				return err
 			}
-			if pending != en.pending || !st.Equal(en.start) || et == nil || !et.Equal(en.end) {
+			if pending != en.pending || !st.Equal(en.start) || et == nil || !et.Equal(en.end) || desc != en.desc || hasActivity {
 				var name string
 				_ = tx.QueryRow(ctx, `SELECT TRIM(first_name || ' ' || last_name) FROM users WHERE id = $1::uuid`, en.user).Scan(&name)
 				if name == "" {
@@ -791,22 +800,26 @@ func (h *Handler) completionUndoBooking(ctx context.Context, b *completionBookin
 				continue
 			}
 			if _, err := tw.Delete(ctx, tx, en.id, ""); err != nil && !errors.Is(err, timecheck.ErrNotFound) {
+				failed = true
 				lg.Warn().Err(err).Str("art", typ).Str("id", id).Msg("assistent: gebuchte zeit zurücknehmen")
 			}
 		}
 		if b.stoppedRun != "" {
 			// Datenbank speichert Mikrosekunden: Reopen vergleicht das Ende mit 1 ms Spielraum
 			if err := tw.Reopen(ctx, tx, b.stoppedRun, b.stoppedEnd, b.stoppedDur); err != nil {
+				failed = true
 				lg.Warn().Err(err).Str("art", typ).Str("id", id).Msg("assistent: timer wieder starten")
 			}
 		}
 		return nil
 	})
 	if err != nil {
+		// nichts zurückgenommen (zurückgerollt): ob Zeilen inzwischen geändert waren, ist dann ohne Belang
+		kept, failed = nil, true
 		lg.Warn().Err(err).Str("art", typ).Str("id", id).Msg("assistent: gebuchte zeit zurücknehmen")
 	}
 	*b = completionBooking{}
-	return kept
+	return kept, failed
 }
 
 // TimeConfirmWeb: POST /time/{id}/confirm – eigenen unbestaetigten Eintrag bestaetigen.

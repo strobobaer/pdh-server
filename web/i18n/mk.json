@@ -2407,6 +2407,7 @@
  "Übernommen – die Arbeit läuft.": "Преземено – работата тече.",
  "Tätigkeit nicht gespeichert – die Zeit ist gebucht, bitte die Tätigkeit in der Buchung nachtragen.": "Активноста не е зачувана – времето е евидентирано, дополнете ја активноста во записот.",
  "Nicht zurückgenommen (inzwischen bestätigt oder geändert): Zeit von %s.": "Не е вратено (во меѓувреме потврдено или изменето): време на %s.",
+ "Die gebuchte Zeit konnte nicht zurückgenommen werden – bitte die Zeitbuchungen prüfen.": "Книженото време не можеше да се врати – проверете ги книжењата на време.",
  "%s hat übernommen – die Arbeit läuft.": "%s презеде – работата тече.",
  "Gehen gebucht – die laufende Zeit wurde beendet. Am Vorgang arbeitet noch %s – er läuft weiter.": "Заминување евидентирано – тековното време е завршено. %s уште работи на налогот – тој продолжува.",
  "Pause Beginn gebucht – die laufende Zeit wurde beendet. Am Vorgang arbeitet noch %s – er läuft weiter.": "Почеток на пауза евидентиран – тековното време е завршено. %s уште работи на налогот – тој продолжува.",

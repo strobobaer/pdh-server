@@ -2407,6 +2407,7 @@
  "Übernommen – die Arbeit läuft.": "Taken over – work is running.",
  "Tätigkeit nicht gespeichert – die Zeit ist gebucht, bitte die Tätigkeit in der Buchung nachtragen.": "Activity not saved – the time is booked, please add the activity to the entry.",
  "Nicht zurückgenommen (inzwischen bestätigt oder geändert): Zeit von %s.": "Not undone (confirmed or changed in the meantime): time of %s.",
+ "Die gebuchte Zeit konnte nicht zurückgenommen werden – bitte die Zeitbuchungen prüfen.": "The booked time could not be undone – please check the time entries.",
  "%s hat übernommen – die Arbeit läuft.": "%s has taken over – work is running.",
  "Gehen gebucht – die laufende Zeit wurde beendet. Am Vorgang arbeitet noch %s – er läuft weiter.": "Clock-out booked – the running time was stopped. %s is still working on the record – it keeps running.",
  "Pause Beginn gebucht – die laufende Zeit wurde beendet. Am Vorgang arbeitet noch %s – er läuft weiter.": "Break start booked – the running time was stopped. %s is still working on the record – it keeps running.",
