@@ -2449,7 +2449,10 @@ und 3 drückt bis auf Weiteres der Anwender.
     nicht geladen“); Handbuch: Board bucht die späteste freie Lücke ab 1 Minute. Prüfregel für das Server-Protokoll
     findet jetzt auch das JSON-Format (`"level":"error"`). Schlussprüfung Claude und Codex grün. Offen: Browserprüfung
     am Testverbund (Fenster bei 390 px, Laufzeit-Anzeige), 10.10.0.202 (Anwender, mit Sicherung). Bekannt: Ein Hinweis
-    steht nach dem Neuladen zweimal in „Letzte Meldungen“.
+    steht nach dem Neuladen zweimal in „Letzte Meldungen“. **Auf `main`** (07.12.2026, Merge `7861440e`, Dauerfreigabe)
+    und dem Testverbund (beide Server 0.82.118, aktiv jetzt `pdh` 10.10.0.14); im Browser abgenommen (Fenster bei 390 px
+    rollbar mit sichtbarem Speichern, Laufzeit ohne NaN, 409-Meldung, Einzahl, Diagramme, 32 Ansichten ohne Befund;
+    Testdaten entfernt, Prüfkonto gesperrt). Offen: 10.10.0.202 (Anwender, mit Sicherung).
 
 64. **Baum und Detail Paket 3a Verwaltung = 0.82.119** (Plan
     `docs/superpowers/plans/2026-12-05-baum-detail-paket3-verwaltung.md`, Ledger
@@ -2496,7 +2499,11 @@ und 3 drückt bis auf Weiteres der Anwender.
     prüfen (3b Aufgabe 17). Restliste für Paket 5: die übrigen Einstellseiten haben noch eine eigene
     `<h1>` und eigene Knöpfe (Seitenvorlagen); kleine Befunde aus den Prüfungen stehen in `progress.md`
     („minor“). Browserprüfung lokal mit echtem htmx: siehe `task-14-report.md` (vor der Korrekturrunde);
-    am Testverbund noch nicht geprüft. Offen: Merge, Testverbund, Browserprüfung von F1–F7 und der
+    am Testverbund noch nicht geprüft. Lokale Browserprüfung nach der Korrekturrunde (`browser-local.md`) fand W1:
+    „Speichern“ im Band schlug bei UniFi, Omada, Zertifikaten und SNMP-Profil fehl (Formular verwies mit
+    `hx-disabled-elt="find button"` auf den im neuen Rahmen fehlenden Knopf); behoben in den Vorlagen (Attribut nur
+    unter `{{if not .NewFrame}}`, Wächter `hx_relative_test.go`), ein zuerst gebauter globaler htmx-Wächter wurde auf
+    Einwand von Codex zurückgenommen. Offen: Merge, Testverbund, Browserprüfung von F1–F7 und der
     Karte Zeiterfassung im Einstellbaum, 10.10.0.202 (Anwender, mit Sicherung). Nächster Schritt: 3b
     (Benutzer, Rollen, Abteilungen, Rechte).
 
