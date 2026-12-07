@@ -112,7 +112,7 @@ func TestSaverStartNeverDropsLock(t *testing.T) {
 		if c == nil {
 			c = prev // Ausweis unverändert
 		}
-		if p, ok := h.parseSaverPass(c.Value); !ok || p.LockUser != uid || !p.Locked(time.Now()) {
+		if p, ok := h.saverPassFrom(saverHTTP("GET", "/schoner", "", c)); !ok || p.LockUser != uid || !p.Locked(time.Now()) {
 			t.Errorf("%s: Ausweis ohne Sperre: %+v", what, p)
 		}
 	}

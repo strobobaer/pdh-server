@@ -70,6 +70,17 @@ func (e *atEnv) saverLocked(h *Handler, uid string) (tok string, pass *http.Cook
 	return tok, pass
 }
 
+// saverLockedLost: ein am Spiegel (ohne Datenbank) gesperrter Ausweis – die Sperre steht im Ausweis, der Rückzug des
+// Tokens ist nirgends gespeichert (er kam nie in der Datenbank an).
+func (e *atEnv) saverLockedLost(h *Handler, uid string) (tok string, pass *http.Cookie) {
+	e.t.Helper()
+	tok = e.saverLogin(h, uid)
+	now := time.Now()
+	raw, err := h.issueSaverPass(saverPass{Exp: now.Add(12 * time.Hour), LockUser: uid, LockFP: tokenFingerprint(tok), LockUntil: now.Add(time.Hour)})
+	e.must(err)
+	return tok, &http.Cookie{Name: saverPassCookie, Value: raw}
+}
+
 // saverUnlockFrom: POST /schoner/entsperren von der Adresse addr (mit eckigen Klammern bei IPv6).
 func saverUnlockFrom(h *Handler, addr, body string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
 	r := saverHTTP("POST", "/schoner/entsperren", body, cookies...)
@@ -242,9 +253,8 @@ func TestSaverUnlockKeepsLockTokenRevoked(t *testing.T) {
 	h, a := e.saverUnlockH()
 	e.setting("screensaver.on", "true")
 	uid := e.saverPerson("suRev", "Richtig-123")
-	tok, pass := e.saverLocked(h, uid)
+	tok, pass := e.saverLockedLost(h, uid) // Rückzug „verloren“
 	fp := tokenFingerprint(tok)
-	e.exec(`DELETE FROM session_revocations WHERE token_hash = $1`, fp) // Rückzug „verloren“
 	if e.saverH().sessionUser(saverHTTP("GET", "/tickets", "", tokCookie(tok))) == nil {
 		t.Fatal("Ausgangslage: ohne den Eintrag gilt das alte Token am anderen Server")
 	}
@@ -432,9 +442,8 @@ func TestSaverUnlockMirror(t *testing.T) {
 	plain := e.saverPerson("suMiP", "Richtig-123")
 	admin := e.saverPerson("suMiA", "Richtig-123")
 	_, plainPass := e.saverLocked(h, plain)
-	adminTok, adminPass := e.saverLocked(h, admin)
+	adminTok, adminPass := e.saverLockedLost(h, admin)
 	fp := tokenFingerprint(adminTok)
-	e.exec(`DELETE FROM session_revocations WHERE token_hash = $1`, fp)
 
 	m := e.saverH() // Spiegel, der nur Administratoren anlässt
 	m.authNetsFn = h.authNetsFn

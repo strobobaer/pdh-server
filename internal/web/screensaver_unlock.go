@@ -170,5 +170,12 @@ func (h *Handler) saverRevokeLock(ctx context.Context, p saverPass) error {
 		h.sessRev.set(p.LockFP, true, exp, time.Now())
 		return nil
 	}
-	return h.revokeSessionFP(ctx, p.LockFP, p.LockUser, exp)
+	if err := h.revokeSessionFP(ctx, p.LockFP, p.LockUser, exp); err != nil {
+		return err
+	}
+	// die Sperre dieser Sitzung steht in der Datenbank (beide Server): mit dem Entsperren ist sie aufgehoben
+	cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	_, err := h.db.Exec(cctx, `UPDATE session_revocations SET saver_lock_until = NULL WHERE token_hash = $1`, p.LockFP)
+	return err
 }

@@ -341,93 +341,84 @@ func saverJSONRequest(r *http.Request) bool {
 // still (pdhQuiet), der Satz erscheint nie in der Oberfläche.
 const msgSaverStartFail = "Der Bildschirmschoner konnte nicht gestartet werden."
 
-// saverStartHold: nur für Tests – läuft in SaverStart nach der Sitzungsprüfung, innerhalb der Sperre der Sitzung.
-var saverStartHold func(fp string)
-
-// saverStartGate: Starts derselben Sitzung (Fingerabdruck des Tokens) laufen nacheinander. Der zweite, der auf den
-// ersten warten musste, findet die Sitzung zurückgezogen und bekommt dann dessen Ausweis (saverStartDone) – er
-// überschreibt ihn im Browser nie mit einem schwächeren. Tests fragen die Zahl der Wartenden ab.
-var saverStartGate = &startGate{m: map[string]*startGateEntry{}}
-
-// saverStartDone: der zuletzt ausgestellte Ausweis je Sitzung, kurz aufbewahrt (nur für wartende Starts).
-var saverStartDone = struct {
-	sync.Mutex
-	m map[string]saverStartResult
-}{m: map[string]saverStartResult{}}
-
-const saverStartDoneTTL = 2 * time.Minute
-
-type saverStartResult struct {
-	raw    string
-	pass   saverPass
+// saverStartState: Stand des Ausweises einer Sitzung in session_revocations (Fingerabdruck des Tokens).
+type saverStartState struct {
 	user   string
-	locked bool
-	until  time.Time
+	device string
+	iat    time.Time
+	exp    time.Time
+	lock   time.Time // zero = keine Sperre
 }
 
-func saverStartDonePut(fp string, res saverStartResult) {
-	now := time.Now()
-	res.until = now.Add(saverStartDoneTTL)
-	saverStartDone.Lock()
-	defer saverStartDone.Unlock()
-	for k, v := range saverStartDone.m {
-		if now.After(v.until) {
-			delete(saverStartDone.m, k)
-		}
+// saverStartStore schreibt den Rückzug des Tokens und den Stand des Ausweises in einer Anweisung (gemeinsam für beide
+// Server). Der Ausweis einer Sitzung ist immer derselbe: Gerät, Ausstellung und Ablauf stammen vom ersten Start, die
+// Sperre wird nur hochgestuft (später, nie früher) – gleich, in welcher Reihenfolge Starts ankommen.
+func (h *Handler) saverStartStore(ctx context.Context, fp, uid string, tokExp time.Time, dev string, now, passExp, lock time.Time) (saverStartState, error) {
+	var lockArg any
+	if !lock.IsZero() {
+		lockArg = lock
 	}
-	saverStartDone.m[fp] = res
-}
-
-func saverStartDoneGet(fp string) (saverStartResult, bool) {
-	saverStartDone.Lock()
-	defer saverStartDone.Unlock()
-	res, ok := saverStartDone.m[fp]
-	if !ok || time.Now().After(res.until) {
-		return saverStartResult{}, false
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	var st saverStartState
+	var user *string
+	var lk *time.Time
+	err := h.db.QueryRow(ctx, `INSERT INTO session_revocations
+			(token_hash, user_id, expires_at, saver_device, saver_issued_at, saver_exp, saver_lock_until)
+		VALUES ($1, NULLIF($2, '')::uuid, GREATEST($3::timestamptz, $6::timestamptz), $4, $5, $6, $7)
+		ON CONFLICT (token_hash) DO UPDATE SET
+			user_id = COALESCE(session_revocations.user_id, EXCLUDED.user_id),
+			saver_device = CASE WHEN session_revocations.saver_issued_at IS NULL THEN EXCLUDED.saver_device ELSE session_revocations.saver_device END,
+			saver_exp = CASE WHEN session_revocations.saver_issued_at IS NULL THEN EXCLUDED.saver_exp ELSE session_revocations.saver_exp END,
+			saver_lock_until = GREATEST(session_revocations.saver_lock_until, EXCLUDED.saver_lock_until),
+			expires_at = GREATEST(session_revocations.expires_at, EXCLUDED.expires_at),
+			saver_issued_at = COALESCE(session_revocations.saver_issued_at, EXCLUDED.saver_issued_at)
+		RETURNING user_id::text, saver_device, saver_issued_at, saver_exp, saver_lock_until`,
+		fp, uid, tokExp, dev, now, passExp, lockArg).Scan(&user, &st.device, &st.iat, &st.exp, &lk)
+	if err != nil {
+		return saverStartState{}, err
 	}
-	return res, true
-}
-
-type startGate struct {
-	mu sync.Mutex
-	m  map[string]*startGateEntry
-}
-
-type startGateEntry struct {
-	mu   sync.Mutex
-	refs int
-}
-
-func (g *startGate) refs(key string) int {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if e := g.m[key]; e != nil {
-		return e.refs
+	if user != nil {
+		st.user = *user
 	}
-	return 0
+	if lk != nil {
+		st.lock = *lk
+	}
+	_, _ = h.db.Exec(ctx, `DELETE FROM session_revocations WHERE expires_at < now()`)
+	return st, nil
 }
 
-// enter meldet einen Start an; release gibt ihn frei.
-func (g *startGate) enter(key string) (release func(), waited bool) {
-	g.mu.Lock()
-	e := g.m[key]
-	if e == nil {
-		e = &startGateEntry{}
-		g.m[key] = e
+// saverStartLoad liest den Stand eines früheren Starts dieser Sitzung (false = es gab keinen).
+func (h *Handler) saverStartLoad(ctx context.Context, fp string) (saverStartState, bool) {
+	var st saverStartState
+	var user *string
+	var iat, exp, lk *time.Time
+	err := h.db.QueryRow(ctx, `SELECT user_id::text, saver_device, saver_issued_at, saver_exp, saver_lock_until
+		FROM session_revocations WHERE token_hash = $1 AND saver_issued_at IS NOT NULL AND saver_exp > now()`, fp).Scan(&user, &st.device, &iat, &exp, &lk)
+	if err != nil || iat == nil || exp == nil {
+		return saverStartState{}, false
 	}
-	waited = e.refs > 0
-	e.refs++
-	g.mu.Unlock()
-	e.mu.Lock()
-	return func() {
-		e.mu.Unlock()
-		g.mu.Lock()
-		e.refs--
-		if e.refs == 0 {
-			delete(g.m, key)
-		}
-		g.mu.Unlock()
-	}, waited
+	st.iat, st.exp = *iat, *exp
+	if user != nil {
+		st.user = *user
+	}
+	if lk != nil {
+		st.lock = *lk
+	}
+	return st, true
+}
+
+// saverStartAnswer setzt den Ausweis der Sitzung (immer derselbe Wert) und antwortet. Nie ein Sitzungs-Cookie.
+func (h *Handler) saverStartAnswer(w http.ResponseWriter, r *http.Request, fp string, st saverStartState) bool {
+	raw, err := h.issueSaverSessionPass(fp, st.device, st.iat, st.exp)
+	if err != nil {
+		componentLog("schoner").Error().Err(err).Msg("ausweis ausstellen")
+		saverFail(w, http.StatusInternalServerError, "Der Bildschirmschoner konnte nicht gestartet werden.")
+		return false
+	}
+	setSaverPassCookie(w, r, raw, st.exp)
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true, "gesperrt": !st.lock.IsZero() && time.Now().Before(st.lock)})
+	return true
 }
 
 func (h *Handler) SaverStart(w http.ResponseWriter, r *http.Request) {
@@ -441,22 +432,35 @@ func (h *Handler) SaverStart(w http.ResponseWriter, r *http.Request) {
 		saverFail(w, http.StatusConflict, "Der Bildschirmschoner ist ausgeschaltet.")
 		return
 	}
-	var gateFP string
-	var waited bool
-	if ck, cerr := r.Cookie("pdh_token"); cerr == nil && ck.Value != "" {
-		gateFP = tokenFingerprint(ck.Value)
-		var release func()
-		release, waited = saverStartGate.enter(gateFP)
-		defer release()
-	}
+	dbPath := h.db != nil && !h.Mirror().On
 	u := h.sessionUser(r)
 	if u == nil {
-		// Hat dieser Start auf einen anderen derselben Sitzung gewartet, der sie gerade zurückgezogen hat, gilt dessen
-		// Ausweis (bei Bedarf mit Sperre) – kein Start ohne Ausweis und keine Antwort, die ihn im Browser ersetzt.
-		if waited {
-			if res, ok := saverStartDoneGet(gateFP); ok {
-				h.saverStartRepeat(w, r, gateFP, res)
-				return
+		// Ein Start, dessen Token ein früherer Start dieser Sitzung schon zurückgezogen hat (zweites Fenster, späte
+		// Wiederholung), bekommt denselben Ausweis – bei Bedarf mit Sperre – und nie ein Sitzungs-Cookie: eine
+		// inzwischen neu angemeldete Sitzung bleibt unberührt.
+		if ck, err := r.Cookie("pdh_token"); dbPath && err == nil && ck.Value != "" {
+			if tok := h.parseSessionToken(ck.Value); tok.problem == "" {
+				fp := tokenFingerprint(ck.Value)
+				if st, ok := h.saverStartLoad(ctx, fp); ok {
+					var body saverStartBody
+					if json.NewDecoder(io.LimitReader(r.Body, saverStartMaxLen)).Decode(&body) != nil {
+						saverFail(w, http.StatusBadRequest, "Die Anfrage konnte nicht gelesen werden.")
+						return
+					}
+					if body.Gesperrt && st.user != "" {
+						now := time.Now()
+						lock := time.Duration(min(max(s.LockMin, saverLockLimit.min), saverLockLimit.max)) * time.Minute
+						var err error
+						st, err = h.saverStartStore(ctx, fp, st.user, st.exp, st.device, now, st.exp, minTime(now.Add(min(lock, saverLockMaxLife)), st.exp))
+						if err != nil {
+							componentLog("schoner").Error().Err(err).Msg("start: sperre nicht gespeichert")
+							saverFail(w, http.StatusServiceUnavailable, msgSaverStartFail)
+							return
+						}
+					}
+					h.saverStartAnswer(w, r, fp, st)
+					return
+				}
 			}
 		}
 		saverFail(w, http.StatusUnauthorized, "Nicht angemeldet.")
@@ -466,9 +470,6 @@ func (h *Handler) SaverStart(w http.ResponseWriter, r *http.Request) {
 	if err != nil || c.Value == "" {
 		saverFail(w, http.StatusUnauthorized, "Nicht angemeldet.")
 		return
-	}
-	if saverStartHold != nil {
-		saverStartHold(tokenFingerprint(c.Value))
 	}
 	tok := h.parseSessionToken(c.Value)
 	// Kurzsitzung: am Rückkehr-Cookie (Terminal) und am Claim override des Tokens – das Cookie allein kann der
@@ -486,8 +487,44 @@ func (h *Handler) SaverStart(w http.ResponseWriter, r *http.Request) {
 	}
 	_, dev := h.saverProfileFor(r)
 	now := time.Now()
-	// Ein gültiger Sperr-Ausweis derselben Person bleibt (ein zweites Fenster war schneller): nie durch einen ohne
-	// Sperre ersetzen – die nicht gespeicherten Eingaben dort gingen sonst verloren. Die Antwort sagt „gesperrt“.
+	passLife := min(time.Duration(min(max(s.PassHours, saverPassLimit.min), saverPassLimit.max))*time.Hour, saverPassMaxLife)
+	lock := time.Duration(min(max(s.LockMin, saverLockLimit.min), saverLockLimit.max)) * time.Minute
+	if dbPath {
+		// Rückzug und Stand des Ausweises in einer Anweisung: scheitert sie, bleibt die Sitzung (503, nichts gesetzt).
+		fp := tokenFingerprint(c.Value)
+		tokExp := now.Add(24 * time.Hour)
+		if tok.exp > 0 {
+			tokExp = time.Unix(tok.exp, 0)
+		}
+		passExp := now.Add(passLife).Truncate(time.Second)
+		var lockAt time.Time
+		if body.Gesperrt {
+			lockAt = minTime(now.Add(min(lock, saverLockMaxLife)), passExp)
+		}
+		// Ein gültiger Sperr-Ausweis derselben Person (anderes Fenster, andere Sitzung) bleibt gesperrt: nie durch einen
+		// ohne Sperre ersetzen – die nicht gespeicherten Eingaben dort gingen sonst verloren.
+		if old, ok := h.saverPassFrom(r); ok && old.Locked(now) && old.LockUser == u.ID {
+			lockAt = minTime(maxTime(lockAt, old.LockUntil), passExp)
+		}
+		st, err := h.saverStartStore(ctx, fp, u.ID, tokExp, dev, now.Truncate(time.Second), passExp, lockAt)
+		if err != nil {
+			componentLog("schoner").Error().Err(err).Msg("start: rückzug der sitzung nicht gespeichert")
+			saverFail(w, http.StatusServiceUnavailable, msgSaverStartFail)
+			return
+		}
+		h.sessRev.set(fp, true, tokExp, now)
+		clearSessionCookies(w)
+		if !h.saverStartAnswer(w, r, fp, st) {
+			return
+		}
+		reason := "abgemeldet"
+		if !st.lock.IsZero() && now.Before(st.lock) {
+			reason = "gesperrt"
+		}
+		authLog(r, true, "schoner-start", "", u.ID, strings.TrimSpace(u.FirstName+" "+u.LastName), reason)
+		return
+	}
+	// Spiegel (nur lesen) und ohne Datenbank: Rückzug nur im Speicher, Ausweis mit eigener Kennung.
 	if old, ok := h.saverPassFrom(r); ok && old.Locked(now) && old.LockUser == u.ID {
 		if err := h.revokeRequestSessionStored(r); err != nil {
 			componentLog("schoner").Error().Err(err).Msg("start: rückzug der sitzung nicht gespeichert")
@@ -499,9 +536,8 @@ func (h *Handler) SaverStart(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true, "gesperrt": true})
 		return
 	}
-	pass := saverPass{Device: dev, Exp: now.Add(min(time.Duration(min(max(s.PassHours, saverPassLimit.min), saverPassLimit.max))*time.Hour, saverPassMaxLife))}
+	pass := saverPass{Device: dev, Exp: now.Add(passLife)}
 	if body.Gesperrt {
-		lock := time.Duration(min(max(s.LockMin, saverLockLimit.min), saverLockLimit.max)) * time.Minute
 		pass.LockUser, pass.LockFP, pass.LockUntil = u.ID, tokenFingerprint(c.Value), now.Add(min(lock, saverLockMaxLife))
 	}
 	raw, err := h.issueSaverPass(pass)
@@ -510,9 +546,6 @@ func (h *Handler) SaverStart(w http.ResponseWriter, r *http.Request) {
 		saverFail(w, http.StatusInternalServerError, "Der Bildschirmschoner konnte nicht gestartet werden.")
 		return
 	}
-	// erst jetzt abmelden: scheitert das Ausstellen, bleibt die Sitzung. Der Rückzug muss in der Datenbank
-	// stehen, sonst gälte das Token am anderen Server weiter – dann kein Start (503), das Fenster versucht es
-	// erneut bzw. sperrt lokal (pdh-saver.js).
 	if err := h.revokeRequestSessionStored(r); err != nil {
 		componentLog("schoner").Error().Err(err).Msg("start: rückzug der sitzung nicht gespeichert")
 		saverFail(w, http.StatusServiceUnavailable, msgSaverStartFail)
@@ -520,7 +553,6 @@ func (h *Handler) SaverStart(w http.ResponseWriter, r *http.Request) {
 	}
 	clearSessionCookies(w)
 	setSaverPassCookie(w, r, raw, pass.Exp)
-	saverStartDonePut(gateFP, saverStartResult{raw: raw, pass: pass, user: u.ID, locked: body.Gesperrt})
 	reason := "abgemeldet"
 	if body.Gesperrt {
 		reason = "gesperrt"
@@ -529,32 +561,11 @@ func (h *Handler) SaverStart(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true, "gesperrt": body.Gesperrt})
 }
 
-// saverStartRepeat beantwortet einen Start, der auf den vorigen Start derselben Sitzung gewartet hat: gleicher Ausweis
-// wie dort; will nur dieser sperren, bekommt er einen Ausweis mit Sperre (die Sperre geht nie verloren). Das Token
-// ist durch den ersten Start schon zurückgezogen, der Rückzug steht in der Datenbank.
-func (h *Handler) saverStartRepeat(w http.ResponseWriter, r *http.Request, fp string, res saverStartResult) {
-	var body saverStartBody
-	if err := json.NewDecoder(io.LimitReader(r.Body, saverStartMaxLen)).Decode(&body); err != nil {
-		saverFail(w, http.StatusBadRequest, "Die Anfrage konnte nicht gelesen werden.")
-		return
+func minTime(a, b time.Time) time.Time {
+	if b.Before(a) {
+		return b
 	}
-	if body.Gesperrt && !res.locked {
-		s := h.currentSaverSettings(r.Context())
-		lock := time.Duration(min(max(s.LockMin, saverLockLimit.min), saverLockLimit.max)) * time.Minute
-		pass := res.pass
-		pass.LockUser, pass.LockFP, pass.LockUntil = res.user, fp, time.Now().Add(min(lock, saverLockMaxLife))
-		raw, err := h.issueSaverPass(pass)
-		if err != nil {
-			componentLog("schoner").Error().Err(err).Msg("ausweis ausstellen")
-			saverFail(w, http.StatusInternalServerError, "Der Bildschirmschoner konnte nicht gestartet werden.")
-			return
-		}
-		res = saverStartResult{raw: raw, pass: pass, user: res.user, locked: true}
-		saverStartDonePut(fp, res)
-	}
-	clearSessionCookies(w)
-	setSaverPassCookie(w, r, res.raw, res.pass.Exp)
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true, "gesperrt": res.locked})
+	return a
 }
 
 // SaverSlidesJSON: GET /schoner/slides.json – freigegebene Folien des Profils aus dem Ausweis; ohne gültigen
@@ -635,4 +646,11 @@ func (h *Handler) SaverSlideImage(w http.ResponseWriter, r *http.Request) {
 	hd.Set("Content-Type", typ)
 	hd.Set("Content-Length", strconv.Itoa(len(data)))
 	_, _ = w.Write(data)
+}
+
+func maxTime(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
 }

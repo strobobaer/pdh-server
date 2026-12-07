@@ -159,9 +159,8 @@ func TestSaverUnlockMirrorCard(t *testing.T) {
 	e.exec(`UPDATE users SET rfid_uid = 'MC-P-`+e.sfx+`' WHERE id = $1::uuid`, plain)
 	e.exec(`UPDATE users SET rfid_uid = 'MC-A-`+e.sfx+`' WHERE id = $1::uuid`, admin)
 	_, plainPass := e.saverLocked(h, plain)
-	adminTok, adminPass := e.saverLocked(h, admin)
+	adminTok, adminPass := e.saverLockedLost(h, admin)
 	fp := tokenFingerprint(adminTok)
-	e.exec(`DELETE FROM session_revocations WHERE token_hash = $1`, fp)
 
 	m := e.saverH() // Spiegel, der nur Administratoren anlässt
 	m.authNetsFn = h.authNetsFn

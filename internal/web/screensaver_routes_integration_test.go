@@ -63,7 +63,7 @@ func TestSaverStartRevokesAndIssuesPass(t *testing.T) {
 	if pc == nil {
 		t.Fatal("kein Ausweis")
 	}
-	p, ok := h.parseSaverPass(pc.Value)
+	p, ok := h.saverPassFrom(saverHTTP("GET", "/schoner", "", pc))
 	if !ok || p.LockUser != uid || p.LockFP != tokenFingerprint(tok) || !p.Locked(time.Now()) {
 		t.Fatalf("Ausweis: %+v", p)
 	}
@@ -115,11 +115,14 @@ func TestSaverStartTwiceKeepsLock(t *testing.T) {
 	// Zweites Fenster schickt das (schon zurückgezogene) Token und den Ausweis, will „abmelden“
 	w2 := httptest.NewRecorder()
 	h.SaverStart(w2, saverHTTP("POST", "/schoner/start", `{"gesperrt":false}`, &http.Cookie{Name: "pdh_token", Value: tok}, pass))
-	if w2.Code != http.StatusUnauthorized {
-		t.Fatalf("zweiter Start: %d, want 401", w2.Code)
+	if w2.Code != http.StatusOK || !strings.Contains(w2.Body.String(), `"gesperrt":true`) {
+		t.Fatalf("zweiter Start: %d %s, want 200 gesperrt", w2.Code, w2.Body)
 	}
-	if cookieOf(w2, "pdh_saver") != nil {
-		t.Fatal("zweiter Start hat den Sperr-Ausweis überschrieben")
+	if c := cookieOf(w2, "pdh_saver"); c == nil || c.Value != pass.Value {
+		t.Fatal("zweiter Start liefert einen anderen Ausweis")
+	}
+	if cookieOf(w2, "pdh_token") != nil {
+		t.Fatal("zweiter Start hat das Sitzungs-Cookie berührt")
 	}
 }
 
