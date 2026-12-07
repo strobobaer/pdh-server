@@ -512,10 +512,15 @@
       if (timer) clearTimeout(timer);
       // Rückkehrzeit bei jeder Rücksetzung neu aus data-idle lesen (eine geänderte Einstellung gilt sofort; der Assistent liest sie ebenfalls)
       var sec = parseInt(body.dataset.idle, 10) || idle;
-      timer = setTimeout(function () { document.dispatchEvent(new CustomEvent('pdh-idle')); if (mode === 'vorgang') leaveVorgang(); else location.replace('/terminal'); }, sec * 1000);
+      timer = setTimeout(function () {
+        // der Assistent hält an, solange gesendet wird oder der Ausgang ungeklärt ist; „pdh-idle-reset“ startet neu
+        if (body.dataset.idleHold === '1') { timer = null; return; }
+        document.dispatchEvent(new CustomEvent('pdh-idle')); if (mode === 'vorgang') leaveVorgang(); else location.replace('/terminal');
+      }, sec * 1000);
     };
     document.addEventListener('pointerdown', reset, true);
     document.addEventListener('keydown', reset, true);
+    document.addEventListener('pdh-idle-reset', reset);
     reset();
   }
 

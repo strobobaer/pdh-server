@@ -474,6 +474,12 @@ func TestTerminalScriptWizardHooks(t *testing.T) {
 	}
 }
 
+// terminal.js, Leerlauf: Solange der Assistent sendet oder der Ausgang ungeklärt ist (body data-idle-hold="1"), kehrt das
+// Terminal nicht zurück; „pdh-idle-reset“ startet den Zähler neu. Ohne das Merkmal wie bisher (testdata/terminal_idle_dom.js).
+func TestTerminalScriptIdleHold(t *testing.T) {
+	wizNode(t, filepath.Join("testdata", "terminal_idle_dom.js"), filepath.Join("..", "..", "web", "static", "terminal.js"))
+}
+
 // Verhalten des Skripts (testdata/terminal_wizard_dom.js) mit der Seite aus der echten Vorlage.
 func TestTerminalWizardScriptBehaviour(t *testing.T) {
 	nodes, ids := wizTestNodes()

@@ -14,6 +14,8 @@
   var T_BIG = 'Die Fotos sind zu groß – bitte weniger oder kleinere Fotos senden.'; // wie terminalPhotosTooBig (Server)
   var T_OFFLINE = 'Keine Verbindung – die Eingaben stehen noch da. Bitte nochmal versuchen.';
   var T_PLANT_NOPERM = 'Keine Berechtigung für diese Anlage';
+  var T_PREP = 'Foto wird vorbereitet …';
+  var T_FIRST = 'Schon gemeldet – mit der ersten Fassung.'; // „Nochmal“ mit geänderten Eingaben: der Server hat die erste behalten
 
   // ---- reine Hilfsfunktionen ----
 
@@ -122,6 +124,14 @@
     return b.map(function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
   };
 
+  // Dateiname eines Fotos nach dem Format, das wirklich gesendet wird (verkleinert = JPEG, sonst das Original): foto<n>.<Endung>
+  TW.photoName = function (blob, n) {
+    var t = String((blob && blob.type) || '').toLowerCase().split(';')[0];
+    var m = /^image\/([a-z0-9.+-]+)$/.exec(t);
+    var ext = !m ? 'jpg' : m[1] === 'jpeg' || m[1] === 'pjpeg' ? 'jpg' : m[1] === 'svg+xml' ? 'svg' : m[1].replace(/[^a-z0-9]/g, '');
+    return 'foto' + n + '.' + (ext || 'jpg');
+  };
+
   // ---- Anmeldung der Funktionen ----
 
   // def = { steps(s, env) → [Schlüssel …], render: {<Schlüssel>: function (ui, s)}, check: {<Schlüssel>: function (s) → ''|Text},
@@ -157,7 +167,8 @@
     (data.nodes || []).forEach(function (n) { by[n.id] = n; });
     var s = {
       step: '', infra: '', infraName: '', nav: data.root, plant: {}, once: '', onceUrl: '', sending: false, touched: false,
-      person: data.person || '', loginOn: false, retry: false, pages: {}, done: false
+      person: data.person || '', loginOn: false, retry: false, pages: {}, done: false,
+      shrinking: 0, onceFp: '' // Fotos, die gerade verkleinert werden; was mit der jetzigen Kennung zuerst gesendet wurde
     };
     var plantP = {}; // laufende und fertige Abfragen der Leseroute je Anlage
     var pagerGo = null, relayout = null, nextOff = false, nextLabel = '', loadErr = false;
@@ -219,7 +230,7 @@
       var last = pos.i >= pos.list.length - 1;
       var fin = typeof def.finish === 'function' ? def.finish(s) : def.finish;
       el.next.textContent = nextLabel || (s.retry && last ? 'Nochmal' : last ? (fin || 'Senden') : 'Weiter');
-      el.next.disabled = !!(s.sending || loadingPlant || nextOff || blocked());
+      el.next.disabled = !!(s.sending || loadingPlant || nextOff || blocked() || s.shrinking);
       el.back.disabled = !!(s.sending || (pos.i === 0 && !(s.step === 'wo' && s.nav !== data.root)));
       el.cancel.disabled = !!s.sending;
     };
@@ -319,10 +330,19 @@
           file.value = '';
           if (!picked.length) return;
           s.touched = true;
-          Promise.all(picked.map(shrink)).then(function (list) {
-            s.photos = s.photos.concat(list).slice(0, max);
-            if (s.step === step && !s.sending && !s.done) render();
-          });
+          // bis die Bilder verkleinert sind: Weiter gesperrt, Hinweis – gesendet wird nur, was Vorschau und „Prüfen“ zeigen
+          s.shrinking++;
+          ui.note(T_PREP);
+          syncButtons();
+          var ready = function (list) {
+            s.shrinking--;
+            if (list) s.photos = s.photos.concat(list).slice(0, max);
+            if (s.done) return;
+            if (s.step === step && !s.sending) { render(); return; }
+            if (!s.shrinking && el.note.textContent === T_PREP) ui.note('');
+            syncButtons();
+          };
+          Promise.all(picked.map(shrink)).then(ready, function () { ready(null); });
         });
         el.body.appendChild(file);
         if (s.photos.length) {
@@ -352,6 +372,7 @@
           ui.grid([{ id: 'foto', label: s.photos.length ? 'Noch ein Foto' : 'Foto aufnehmen' }], function () { file.click(); }, step);
         }
         ui.nextLabel(s.photos.length ? '' : 'Ohne Foto weiter');
+        if (s.shrinking) ui.note(T_PREP);
       }
     };
     // Foto verkleinern wie im Easy-Modus (easy.gohtml, shrink): lange Seite höchstens 1600 px, JPEG; sonst unverändert
@@ -525,6 +546,7 @@
     // ----- Weiter, Zurück, Abbrechen -----
     function onNext() {
       if (busy()) return;
+      if (s.shrinking) { ui.note(T_PREP); return; } // ein Foto wird noch verkleinert
       if (loadErr) { init(); return; }
       var pos = position();
       var key = pos.list[pos.i];
@@ -566,17 +588,24 @@
       el.idle.hidden = true;
       el.doneMsg.textContent = rep.text || 'Danke';
       el.done.hidden = false;
-      win.setTimeout(function () { leave(data.home); }, rep.unclear ? 6000 : 3000);
+      win.setTimeout(function () { leave(data.home); }, rep.unclear || rep.first ? 6000 : 3000);
     };
-    var handle = function (rep) {
+    var handle = function (rep, fp) {
       s.sending = false;
+      // ungeklärt (keine Antwort, oder der erste Versuch läuft am Server noch): das Terminal kehrt nicht von selbst zurück
+      holdIdle(rep.offline || rep.busy === true);
       if (rep.offline) {
         s.retry = true;
         render();
         ui.note(T_OFFLINE);
         return;
       }
-      if (rep.ok) { finish(rep); return; }
+      if (rep.ok) {
+        // „Nochmal“ nach verlorener Antwort mit geänderten Eingaben: angelegt ist die erste Fassung (Schutz vor Doppelmeldung)
+        if (rep.again && fp !== s.onceFp) { rep.text = T_FIRST; rep.first = true; }
+        finish(rep);
+        return;
+      }
       s.retry = rep.busy === true;
       var pos = position();
       var key = rep.step && pos.list.indexOf(rep.step) >= 0 ? rep.step : s.step;
@@ -606,19 +635,22 @@
       show(key, text);
     };
     function send() {
-      if (s.sending) return;
+      if (s.sending || s.shrinking) return;
       var sub = def.submit(s);
       s.sending = true;
+      holdIdle(true);
       // eine Einmal-Kennung gilt für eine Adresse und eine Anlage (und, wenn die Funktion es angibt, eine Wahl, sub.sig – z. B. die
       // Rüsttaste): wechselt eines davon nach einem Netzfehler, entsteht eine neue Kennung, sonst meldet der Server „again“ für etwas,
       // das dort nie angelegt wurde
       var sig = sub.url + '|' + s.infra + '|' + (sub.sig || '');
-      if (!s.once || s.onceUrl !== sig) { s.once = TW.newOnce(win.crypto); s.onceUrl = sig; }
+      // Fingerabdruck der Eingaben (Felder, Fotos nach Größe und Art): zeigt bei „again“, ob inzwischen etwas geändert wurde
+      var fp = JSON.stringify(sub.fields || []) + '|' + (sub.files || []).map(function (b) { return (b && b.size || 0) + ':' + (b && b.type || ''); }).join(',');
+      if (!s.once || s.onceUrl !== sig) { s.once = TW.newOnce(win.crypto); s.onceUrl = sig; s.onceFp = fp; }
       syncButtons();
       ui.note('');
       var fd = new win.FormData();
       (sub.fields || []).forEach(function (f) { fd.append(f[0], f[1]); });
-      (sub.files || []).forEach(function (b, i) { fd.append('files', b, 'foto' + (i + 1) + '.jpg'); });
+      (sub.files || []).forEach(function (b, i) { fd.append('files', b, TW.photoName(b, i + 1)); });
       // die angezeigte Person: der Server lehnt ab, wenn die Kartensitzung inzwischen abgelaufen ist (terminalWizPersonOK)
       fd.append('tw_person', s.person || '');
       fd.append('once', s.once);
@@ -633,17 +665,33 @@
             return TW.reply(r.status, isJ, isJ ? j : t);
           });
         });
-      }).then(handle, function () { handle(TW.reply(0, false)); });
+      }).then(function (rep) { handle(rep, fp); }, function () { handle(TW.reply(0, false), fp); });
     }
 
     // ----- Leerlauf: 20 s vor der Rückkehr „Noch da?“ -----
-    var idleT = null;
+    var idleT = null, idleHeld = false;
     var idleArm = function () {
       if (idleT) win.clearTimeout(idleT);
       idleT = null;
+      if (idleHeld) return;
       var sec = TW.warnAt(parseInt(body.dataset.idle, 10) || 0);
       if (sec > 0 && !s.done) idleT = win.setTimeout(function () { idleT = null; el.idle.hidden = false; }, sec * 1000);
     };
+    // Anhalten, solange gesendet wird oder der Ausgang ungeklärt ist: data-idle-hold hält auch den Zeitgeber in terminal.js an;
+    // beim Freigeben starten beide Zähler neu („pdh-idle-reset“)
+    function holdIdle(on) {
+      on = !!on;
+      if (on === idleHeld) return;
+      idleHeld = on;
+      body.dataset.idleHold = on ? '1' : '';
+      if (on) {
+        if (idleT) { win.clearTimeout(idleT); idleT = null; }
+        el.idle.hidden = true;
+        return;
+      }
+      try { if (doc.dispatchEvent && win.CustomEvent) doc.dispatchEvent(new win.CustomEvent('pdh-idle-reset')); } catch (e) { /* ohne Ereignis startet die nächste Berührung neu */ }
+      idleArm();
+    }
     var onTouch = function () { if (el.idle.hidden) idleArm(); };
 
     // ----- Bildschirmtastatur: sichtbare Höhe folgt visualViewport -----
@@ -887,8 +935,9 @@
       }
     },
     submit: function (s) {
-      if (TW.downtimeRunning(s)) return { url: '/terminal/stillstand/finish', fields: [['infra', s.infra]], files: [] };
-      return { url: '/terminal/stillstand/start', fields: [['infra', s.infra], ['reason_id', s.reasonId || ''], ['name', s.person ? '' : (s.name || '')]], files: [] };
+      if (TW.downtimeRunning(s)) return { url: '/terminal/stillstand/finish', fields: [['infra', s.infra]], files: [], sig: 'finish' };
+      // anderer Grund nach einem Netzfehler = neue Kennung (wie die Rüsttaste)
+      return { url: '/terminal/stillstand/start', fields: [['infra', s.infra], ['reason_id', s.reasonId || ''], ['name', s.person ? '' : (s.name || '')]], files: [], sig: s.reasonId || '' };
     }
   });
 
@@ -963,7 +1012,9 @@
           // eine Zeile: der Platz am kleinen Bildschirm gehört den Tasten
           u.lines([['Läuft', String(run.text || '') + (run.overrun ? ' – Höchstdauer überschritten' : '')]], 'tw-run');
           items.push({ id: 'fertig', label: 'Fertig', cls: 'here' });
-          u.nextLabel('Fertig'); // „Fertig“ (Kachel oder Weiter) beendet
+          // „Fertig“ (Kachel oder Weiter) beendet; nach einem Netzfehler heißt die Fußtaste „Nochmal“ und wiederholt den
+          // ausstehenden Auftrag (auch einen Tastenwechsel) – „Fertig“ bleibt als Kachel
+          if (!s.retry) u.nextLabel('Fertig');
         } else {
           u.q(list.length ? 'Was wird gerüstet?' : 'Keine Rüsttasten an dieser Anlage');
           if (fault) u.sub(fault, true); // Störung durch Rüsten: auffällig und nicht gekürzt
@@ -991,6 +1042,7 @@
     check: {
       taste: function (s) {
         if (s.rMode === 'add') return ''; // „Nachtragen“ gewählt
+        if (s.retry && s.rAct) return ''; // „Nochmal“: derselbe Auftrag (Start oder Ende) mit derselben Kennung
         if (TW.setupRunning(s)) { s.rAct = 'finish'; return ''; } // Weiter heißt dann „Fertig“
         if (TW.setupStartable(s)) { s.rAct = 'start'; return ''; }
         return 'Bitte eine Rüsttaste antippen.';

@@ -35,7 +35,7 @@ function load(opts) {
     innerHeight: 480, innerWidth: 800, crypto: require('crypto').webcrypto,
     visualViewport: { height: 480, on: {}, addEventListener(t, f) { this.on[t] = f; } },
     addEventListener() {},
-    FormData: class { constructor() { this.parts = []; } append(k, v) { this.parts.push([k, v]); } },
+    FormData: class { constructor() { this.parts = []; } append(k, v, n) { this.parts.push(n === undefined ? [k, v] : [k, v, n]); } },
     setTimeout(f, ms) { const t = { f, at: p.now + ms, off: false }; p.timers.push(t); return t; },
     clearTimeout(t) { if (t) t.off = true; },
     fetch: async (url, o) => {
@@ -1327,6 +1327,163 @@ const cases = {
       eq(tag + ': beide an /add', p.posts().every(f => f.url === '/terminal/rusten/add'), true);
       eq(tag + ': dieselbe Kennung', !!p.onceOf(p.posts()[0]) && p.onceOf(p.posts()[0]) === p.onceOf(p.posts()[1]), true);
     }
+  },
+
+  // ---- Korrekturwelle nach der Schlussprüfung ----
+
+  'F1 Stillstand: Netzfehler, dann ein anderer Grund – neue Kennung; derselbe Grund – dieselbe': async () => {
+    const p = load({ fn: 'stillstand', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, reasons: REASONS.slice(0, 2), running: null } } });
+    await tick();
+    p.post = async () => { throw new Error('offline'); };
+    await p.advance(400);
+    await p.tap('Material fehlt'); await tick(); await tick();
+    eq('Offline-Hinweis', p.note().indexOf('Keine Verbindung') === 0, true);
+    await p.advance(400);
+    await p.tap('Wartung'); await tick(); await tick();
+    eq('zwei Versuche', p.posts().length, 2);
+    eq('anderer Grund: neue Kennung', !!p.onceOf(p.posts()[1]) && p.onceOf(p.posts()[1]) !== p.onceOf(p.posts()[0]), true);
+    await p.advance(400);
+    await p.tap('Wartung'); await tick(); await tick();
+    eq('derselbe Grund: dieselbe Kennung', p.onceOf(p.posts()[2]), p.onceOf(p.posts()[1]));
+  },
+
+  'F4 Foto: solange ein Foto vorbereitet wird, ist Weiter gesperrt; gesendet wird, was die Vorschau zeigt': async () => {
+    const p = load({ fault: 'pick', camera: true, canMap: { [fx.ids.Wurzel]: { can: true, texts: FAULT_TEXTS } } });
+    await tick();
+    await p.tap('Lager klemmt'); await p.advance(400);
+    p.next().fire('click'); await tick(); await p.advance(400);
+    await p.tap('Anlage steht');
+    eq('Foto', p.q(), 'Foto dazu?');
+    await p.advance(400);
+    let fail = null;
+    p.win.createImageBitmap = () => new Promise((ok, no) => { fail = no; }); // Verkleinern dauert
+    const file = p.one('input[type="file"]');
+    file.files = [{ type: 'image/jpeg', name: 'f1.jpg', size: 10 }]; file.fire('change'); await tick();
+    eq('Weiter gesperrt', p.next().disabled, true);
+    eq('Hinweis', p.note(), 'Foto wird vorbereitet …');
+    p.next().fire('click'); await tick();
+    eq('bleibt beim Foto', p.q(), 'Foto dazu?');
+    // zurück und über die Kachel wieder vor: auch das wartet
+    await p.click('[data-tw-back]');
+    await p.tap('Anlage steht');
+    eq('Kachel wartet ebenso', p.q(), 'Läuft die Anlage noch?');
+    eq('nichts gesendet', p.posts().length, 0);
+    fail(new Error('kein Bild')); await tick(); await tick();
+    eq('frei nach dem Vorbereiten', p.next().disabled, false);
+    await p.tap('Anlage steht'); await p.advance(400);
+    eq('Vorschau', p.all('.tw-photo').length, 1);
+    eq('Weiter', p.next().textContent, 'Weiter');
+    eq('Hinweis weg', p.note(), '');
+    p.next().fire('click'); await tick();
+    eq('Prüfen', p.q(), 'Alles richtig?');
+    eq('ein Foto in der Zusammenfassung', p.text('.tw-sum').indexOf('Fotos1') >= 0, true);
+    await p.advance(400);
+    p.next().fire('click'); await tick(); await tick();
+    eq('ein Foto gesendet', p.posts()[0].o.body.parts.filter(x => x[0] === 'files').length, 1);
+  },
+
+  'F5 Leerlauf: beim Senden und bei „Keine Verbindung“ kein Zurück; danach läuft der Zähler wieder': async () => {
+    const p = load();
+    p.dispatched = [];
+    p.win.CustomEvent = class { constructor(t) { this.type = t; } };
+    p.document.dispatchEvent = e => { p.dispatched.push(e.type); return true; };
+    await toPruefen(p);
+    p.post = () => new Promise(() => {}); // keine Antwort: nach 20 s „Keine Verbindung“
+    p.next().fire('click'); await tick();
+    eq('beim Senden angehalten', p.body.dataset.idleHold, '1');
+    await p.advance(20000); await tick();
+    eq('Keine Verbindung', p.note().indexOf('Keine Verbindung') === 0, true);
+    eq('weiter angehalten', p.body.dataset.idleHold, '1');
+    await p.advance(300000);
+    eq('kein „Noch da?“', p.idleShown(), false);
+    eq('nicht zurück', p.replaced.length, 0);
+    eq('Zähler noch nicht neu', p.dispatched.indexOf('pdh-idle-reset'), -1);
+    // Nochmal: Fehler am Schritt – der Ausgang ist klar, der Zähler läuft wieder
+    p.post = async () => resp(500, JSON.stringify({ ok: false, step: 'pruefen', error: 'Das hat nicht geklappt – bitte nochmal versuchen.' }));
+    p.next().fire('click'); await tick(); await tick();
+    eq('frei', p.body.dataset.idleHold || '', '');
+    eq('Zähler neu gestartet', p.dispatched.indexOf('pdh-idle-reset') >= 0, true);
+    await p.advance(99000);
+    eq('nach 99 s kein „Noch da?“', p.idleShown(), false);
+    await p.advance(1000);
+    eq('nach 100 s wieder „Noch da?“', p.idleShown(), true);
+  },
+
+  'F8 Foto: Dateiname nach dem gesendeten Format': async () => {
+    const p = load({ fault: 'pick', camera: true, canMap: { [fx.ids.Wurzel]: { can: true, texts: FAULT_TEXTS } } });
+    await tick();
+    await p.tap('Lager klemmt'); await p.advance(400);
+    p.next().fire('click'); await tick(); await p.advance(400);
+    await p.tap('Anlage steht');
+    const file = p.one('input[type="file"]');
+    file.files = [{ type: 'image/gif', name: 'a.gif' }, { type: 'image/png', name: 'b.png' }, { type: 'image/jpeg', name: 'c.jpeg' }];
+    file.fire('change'); await tick(); await tick();
+    await p.advance(400);
+    p.next().fire('click'); await tick();
+    await p.advance(400);
+    p.next().fire('click'); await tick(); await tick();
+    const names = p.posts()[0].o.body.parts.filter(x => x[0] === 'files').map(x => x[2]).join(',');
+    eq('Dateinamen', names, 'foto1.gif,foto2.png,foto3.jpg');
+  },
+
+  'P1 Rüsten: Netzfehler beim Tastenwechsel – die Fußtaste heißt „Nochmal“ und wiederholt den Wechsel': async () => {
+    const run = { text: 'Rüsten: Formatwechsel seit 14:02', overrun: false };
+    const btns = [{ id: 'b1', name: 'Formatwechsel', current: true }, { id: 'b2', name: 'Werkzeugwechsel', current: false }];
+    const p = load({ fn: 'rusten', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, buttons: btns, running: run, fault: '', nachtragen: false } } });
+    await tick();
+    p.post = async () => { throw new Error('offline'); };
+    await p.advance(400);
+    await p.tap('Werkzeugwechsel'); await tick(); await tick();
+    eq('Offline-Hinweis', p.note().indexOf('Keine Verbindung') === 0, true);
+    eq('Fußtaste', p.next().textContent, 'Nochmal');
+    p.post = async () => resp(200, JSON.stringify({ ok: true, message: 'Rüsten gestartet.' }));
+    await p.advance(400);
+    p.next().fire('click'); await tick(); await tick();
+    eq('zwei Versuche', p.posts().length, 2);
+    eq('Wiederholung: Start', p.posts()[1].url, '/terminal/rusten/start');
+    eq('Wiederholung: Taste', JSON.stringify(p.posts()[1].o.body.parts[1]), JSON.stringify(['button_id', 'b2']));
+    eq('Wiederholung: dieselbe Kennung', p.onceOf(p.posts()[1]), p.onceOf(p.posts()[0]));
+    // „Fertig“ als Kachel bleibt möglich und beendet
+    const q = load({ fn: 'rusten', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, buttons: btns, running: run, fault: '', nachtragen: false } } });
+    await tick();
+    q.post = async () => { throw new Error('offline'); };
+    await q.advance(400);
+    await q.tap('Werkzeugwechsel'); await tick(); await tick();
+    q.post = async () => resp(200, JSON.stringify({ ok: true, message: 'Rüsten beendet.' }));
+    await q.advance(400);
+    await q.tap('Fertig'); await tick();
+    eq('Kachel Fertig beendet', (q.posts()[1] || {}).url, '/terminal/rusten/finish');
+    // ohne Netzfehler heißt sie weiter „Fertig“
+    const r = load({ fn: 'rusten', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, buttons: btns, running: run, fault: '', nachtragen: false } } });
+    await tick();
+    eq('ohne Netzfehler', r.next().textContent, 'Fertig');
+  },
+
+  'P4 Melden: nach verlorener Antwort geändert – „Schon gemeldet – mit der ersten Fassung.“': async () => {
+    const p = load({ fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, texts: FAULT_TEXTS } } });
+    await faultToPruefen(p);
+    p.post = async () => { throw new Error('offline'); };
+    p.next().fire('click'); await tick(); await tick();
+    eq('Offline-Hinweis', p.note().indexOf('Keine Verbindung') === 0, true);
+    const inp = p.one('.tw-field input'); inp.value = 'XY'; inp.fire('input');
+    p.post = async () => resp(200, JSON.stringify({ ok: true, again: true, message: 'Störung gemeldet – danke.' }));
+    await p.advance(400);
+    p.next().fire('click'); await tick(); await tick();
+    eq('dieselbe Kennung', p.onceOf(p.posts()[1]), p.onceOf(p.posts()[0]));
+    eq('Hinweis', p.text('[data-tw-donemsg]'), 'Schon gemeldet – mit der ersten Fassung.');
+    await p.advance(3000);
+    eq('steht länger (6 s)', p.replaced.length, 0);
+    await p.advance(3000);
+    eq('dann zurück', p.replaced.length, 1);
+    // unverändert wiederholt: der Text des Servers
+    const q = load({ fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, texts: FAULT_TEXTS } } });
+    await faultToPruefen(q);
+    q.post = async () => { throw new Error('offline'); };
+    q.next().fire('click'); await tick(); await tick();
+    q.post = async () => resp(200, JSON.stringify({ ok: true, again: true, message: 'Störung gemeldet – danke.' }));
+    await q.advance(400);
+    q.next().fire('click'); await tick(); await tick();
+    eq('unverändert', q.text('[data-tw-donemsg]'), 'Störung gemeldet – danke.');
   },
 };
 const REASONS = [{ id: 'r1', name: 'Material fehlt' }, { id: 'r2', name: 'Wartung' }];
