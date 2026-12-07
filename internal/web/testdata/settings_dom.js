@@ -482,6 +482,26 @@ Object.assign(cases, {
     fire(p, 'f1', 'htmx:afterRequest', { successful: false });
     p.edit('a', '3'); p.window.pdhSettings.save(); eq('f1 wieder frei', p.sent.join(), 'f1,f1');
   },
+  // F7: Ein Abruf im Takt, der schon unterwegs war, als getippt wurde, ersetzt die Eingaben nicht;
+  // er tauscht wieder, sobald nichts mehr geändert ist
+  'F7 Abruf ersetzt keine getippten Eingaben': async () => {
+    const swap = (p, elt, target) => { const d = { elt, target, shouldSwap: true }; p.body.fire('htmx:beforeSwap', { detail: d }); return d.shouldSwap; };
+    let p = load();
+    const uni = p.id('uni');
+    p.id('lnk').setAttribute('hx-trigger', 'every 5s');
+    eq('nichts geändert: tauscht', swap(p, p.id('lnk'), uni), true);
+    p.edit('u', 'b'); // während der Anfrage getippt
+    eq('geändert: tauscht nicht', swap(p, p.id('lnk'), uni), false);
+    eq('anderes Ziel: tauscht', swap(p, p.id('lnk'), p.id('f1')), true);
+    p.id('lnk').setAttribute('hx-trigger', 'click');
+    eq('kein Abruf im Takt: unberührt', swap(p, p.id('lnk'), uni), true);
+    p.id('lnk').setAttribute('hx-trigger', 'every 5s');
+    p.window.pdhSettings.reset();
+    eq('nach Verwerfen: tauscht wieder', swap(p, p.id('lnk'), uni), true);
+    // die Antwort auf das eigene Speichern tauscht immer
+    p = load(); p.edit('hm', 'x'); p.id('h1').setAttribute('hx-trigger', 'every 5s'); p.window.pdhSettings.save();
+    eq('eigenes Speichern: tauscht', swap(p, p.id('h1'), p.id('uni')), true);
+  },
 });
 
 (async () => {

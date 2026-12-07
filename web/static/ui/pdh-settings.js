@@ -269,6 +269,16 @@
       status('warn', sub(T('Die Anzeige wird erst aktualisiert, wenn ‚%s‘ gespeichert oder verworfen ist.'), [title(hit[0])]));
     }
   });
+  // F7: Ein Abruf im Takt war schon unterwegs, als getippt wurde – die Antwort ersetzt die Eingaben dann nicht.
+  // Der Abruf läuft weiter und tauscht wieder, sobald nichts mehr geändert ist.
+  document.addEventListener('htmx:beforeSwap', function (e) {
+    var d = e.detail || {}, el = d.elt, tgt = d.target;
+    if (!el || !tgt || typeof tgt.contains !== 'function' || typeof el.getAttribute !== 'function') return;
+    if (!/every/.test(el.getAttribute('hx-trigger') || '')) return;
+    if ((lastSent && same(el, lastSent)) || (confirmed && same(el, confirmed))) return;
+    var own = unitOf(el);
+    if (changed().some(function (f) { return f !== own && tgt.contains(f); })) d.shouldSwap = false;
+  });
   // Nur die Antwort auf die eigene Anfrage zählt (andere htmx-Abrufe laufen nebenher). Ein Fehler zeigt sich
   // an Status oder an der Kopfzeile X-PDH-Error: die Handler antworten mit 200 und Fehlertext im Bereich.
   document.addEventListener('htmx:afterRequest', function (e) {
