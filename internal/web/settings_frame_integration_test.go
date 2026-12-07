@@ -15,6 +15,7 @@ func TestSettingsTreeRightsIntegration(t *testing.T) {
 	e := newSREnv(t)
 	uBackup := e.newFrameUser("stbk", "system.backup")
 	uRoles := e.newFrameUser("strl", "system.manage_roles")
+	uAdm := e.newFrameUser("sthn", "system.network", "system.network_admin")
 	e.warm()
 	e.inRepoRoot()
 
@@ -38,6 +39,24 @@ func TestSettingsTreeRightsIntegration(t *testing.T) {
 	for _, not := range []string{"abschnitt=faelligkeiten", `data-wt-leaf="core:`, `data-wt-leaf="srv:`, `data-wt-leaf="nav:cleanup"`} {
 		if strings.Contains(body, not) {
 			t.Errorf("Datensicherung zeigt %q ohne Recht", not)
+		}
+	}
+
+	// genau eine Überschrift: der Seitentitel steht in der Kopfzeile, die Seite bringt keine zweite
+	// <h1> mit (Datensicherung, Kategorien, Netzwerk im Einstellbaum)
+	if n := strings.Count(body, "<h1"); n != 1 {
+		t.Errorf("Datensicherung: %d <h1> statt 1", n)
+	}
+	for _, c := range []struct {
+		name, path string
+		fn         http.HandlerFunc
+	}{
+		{"Kategorien", "/categories", e.h.CategoriesPage},
+		{"Netzwerk", "/admin/network", e.h.NetworkPage},
+	} {
+		b := page(c.name, c.path, c.fn, c.path, uAdm)
+		if n := strings.Count(b, "<h1"); n != 1 {
+			t.Errorf("%s: %d <h1> statt 1", c.name, n)
 		}
 	}
 
