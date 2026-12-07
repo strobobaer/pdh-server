@@ -12,6 +12,9 @@ import (
 	"strings"
 	"testing"
 
+	"golang.org/x/net/html"
+
+	"pdh/internal/core/rbac"
 	"pdh/internal/core/users"
 )
 
@@ -182,4 +185,137 @@ e.fire('pointerup');
 eq(e.replaced, null, 'globales Terminal: Berührung bleibt');
 eq(e.timers.length, 1, 'globales Terminal: neu laden');
 if (out.length) console.log(out.join('\n'));`)
+}
+
+// F13 (N11, C-C6): Auf der Seite „Rollen & Rechte“ zählt ein getippter, noch nicht gespeicherter Rang als Arbeit;
+// nur die sofort speichernden Haken der Matrix nimmt der Schoner aus. Die gerenderte Seite wird ausgewertet (Attribute
+// am Feld und an seinen Vorfahren) und saverFieldDirty aus pdh-saver.js darauf angewandt.
+func TestRolesPageRankCountsAsWork(t *testing.T) {
+	out := renderPage(t, loadTestTemplates(t), "roles", RolesPageData{
+		Roles: []RoleColumn{
+			{Role: &rbac.Role{ID: "r1", Key: "elektriker", Label: "Elektriker", Level: 10}, CanManage: true},
+		},
+		Matrix:           map[string]map[string]bool{},
+		Departments:      []deptView{{ID: "d1", Name: "Elektro"}},
+		RoleDepartments:  map[string]string{"r1": "d1"},
+		PermissionGroups: []PermissionGroup{{Category: "Tickets", Permissions: []*rbac.Permission{{ID: "p1", Key: "tickets.view", Label: "Tickets ansehen"}}}},
+		CanGrant:         map[string]bool{"tickets.view": true},
+	})
+	doc, err := html.Parse(strings.NewReader(out))
+	if err != nil {
+		t.Fatal(err)
+	}
+	attr := func(n *html.Node, k string) (string, bool) {
+		for _, a := range n.Attr {
+			if a.Key == k {
+				return a.Val, true
+			}
+		}
+		return "", false
+	}
+	type fieldInfo struct {
+		Class, Type string
+		Self, Above bool // data-saver-ignore am Feld bzw. an einem Vorfahren (oder role="search")
+	}
+	found := map[string]fieldInfo{}
+	var walk func(*html.Node)
+	walk = func(n *html.Node) {
+		if n.Type == html.ElementNode && (n.Data == "input" || n.Data == "select") {
+			cls, _ := attr(n, "class")
+			for _, want := range []string{"rl-in", "rl-sel", "pm-cb", "pm-gcb"} {
+				if strings.Contains(" "+cls+" ", " "+want+" ") {
+					fi := fieldInfo{Class: want, Type: n.Data}
+					if v, ok := attr(n, "type"); ok {
+						fi.Type = v
+					}
+					_, fi.Self = attr(n, "data-saver-ignore")
+					for p := n.Parent; p != nil; p = p.Parent {
+						_, ig := attr(p, "data-saver-ignore")
+						if r, _ := attr(p, "role"); ig || r == "search" {
+							fi.Above = true
+						}
+					}
+					found[want] = fi
+				}
+			}
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	walk(doc)
+	if len(found) != 4 {
+		t.Fatalf("Felder der Seite: %+v", found)
+	}
+	js, _ := json.Marshal(found)
+	saver := readStatic(t, "../../web/static/ui/pdh-saver.js")
+	runNode(t, extractJSFuncs(t, []byte(saver), "saverFieldDirty", "saverValueChanged")+`
+const found = `+string(js)+`;
+const out = [];
+const eq = (got, want, what) => { if (String(got) !== String(want)) out.push(what + ': ' + got + ' statt ' + want); };
+function el(f, extra) {
+  return Object.assign({ type: f.Type === 'select' ? 'select-one' : f.Type, value: '', defaultValue: '', disabled: false, form: null,
+    dataset: f.Self ? { saverIgnore: '' } : {}, closest: () => (f.Above ? {} : null), getAttribute: () => null }, extra);
+}
+eq(saverFieldDirty(el(found['rl-in'], { value: '12', defaultValue: '10' })), true, 'getippter Rang zählt als Arbeit');
+eq(saverFieldDirty(el(found['rl-in'], { value: '10', defaultValue: '10' })), false, 'unveränderter Rang');
+eq(saverFieldDirty(el(found['pm-cb'], { checked: true, defaultChecked: false })), false, 'Haken der Matrix (speichert sofort)');
+eq(saverFieldDirty(el(found['pm-gcb'], { checked: true, defaultChecked: false })), false, 'Gruppenhaken der Matrix');
+const opts = [{ defaultSelected: true, selected: false }, { defaultSelected: false, selected: true }];
+eq(saverFieldDirty(el(found['rl-sel'], { options: opts })), true, 'Abteilung gewählt, Speichern läuft noch');
+if (out.length) console.log(out.join('\n'));`)
+}
+
+// F13: Nach dem Speichern der Abteilung einer Rolle gilt die neue Wahl als geladener Stand (defaultSelected) – sonst
+// zählte die längst gespeicherte Auswahl als offene Eingabe.
+func TestRolesSaveDepartmentMarksSaved(t *testing.T) {
+	tpl := readStatic(t, "../../web/templates/roles.gohtml")
+	fn := jsPart(t, tpl, "async function saveRoleDepartment(", "async function saveRoleLevel(")
+	saver := readStatic(t, "../../web/static/ui/pdh-saver.js")
+	runNode(t, extractJSFuncs(t, []byte(saver), "saverValueChanged")+fn+`
+const out = [];
+const eq = (got, want, what) => { if (String(got) !== String(want)) out.push(what + ': ' + got + ' statt ' + want); };
+let status = 200;
+global.fetch = async () => ({ ok: status < 400, status, text: async () => 'Fehler' });
+global.alert = () => {};
+global.location = { reload() {} };
+const sel = { disabled: false, value: 'd2', options: [{ value: '', defaultSelected: false, selected: false }, { value: 'd1', defaultSelected: true, selected: false }, { value: 'd2', defaultSelected: false, selected: true }] };
+(async () => {
+  await saveRoleDepartment(sel, 'r1');
+  eq(saverValueChanged(sel, 'select-one'), false, 'gespeichert: keine offene Eingabe');
+  eq(sel.options[2].defaultSelected + '/' + sel.options[1].defaultSelected, 'true/false', 'Vorgabe = gespeicherte Wahl');
+  if (out.length) console.log(out.join('\n'));
+})();`)
+}
+
+// F13 (C-C7): Ein überholtes Hochladen (das Feld hat inzwischen neue Dateien) setzt die Marke „hochgeladen“ nicht –
+// scheitert das neue, zählt das Feld weiter als offene Eingabe.
+func TestUploadGenerationKeepsWork(t *testing.T) {
+	src := readStatic(t, "../../web/static/ui/pdh-upload.js")
+	fn := jsPart(t, src, "async function uploadFiles(", "async function deleteAttachment(")
+	runNode(t, "let pdhUploadsRunning = 0;\n"+fn+`
+const out = [];
+const eq = (got, want, what) => { if (String(got) !== String(want)) out.push(what + ': ' + got + ' statt ' + want); };
+global.document = { cookie: '', getElementById: () => null };
+global.FormData = class { append() {} };
+const pending = [];
+global.fetch = () => new Promise(res => pending.push(res));
+const input = { files: ['a'], dataset: { saverIgnore: '' } };
+(async () => {
+  const first = uploadFiles(input, 'ticket', 't1');
+  input.files = ['b'];
+  const second = uploadFiles(input, 'ticket', 't1');
+  pending[0]({ json: async () => ({ data: [] }) }); // erstes (überholtes) gelingt
+  await first;
+  eq('saverIgnore' in input.dataset, false, 'überholtes Hochladen: Feld bleibt offene Eingabe');
+  pending[1]({ json: async () => ({ error: 'zu groß' }) }); // neues scheitert
+  await second;
+  eq('saverIgnore' in input.dataset, false, 'neues gescheitert: Feld bleibt offene Eingabe');
+  input.files = ['c'];
+  const third = uploadFiles(input, 'ticket', 't1');
+  pending[2]({ json: async () => ({ data: [] }) });
+  await third;
+  eq('saverIgnore' in input.dataset, true, 'jüngstes gelungen: keine offene Eingabe mehr');
+  if (out.length) console.log(out.join('\n'));
+})();`)
 }

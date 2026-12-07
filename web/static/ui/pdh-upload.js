@@ -9,6 +9,8 @@ async function uploadFiles(input, refType, refId) {
   for(const f of input.files) fd.append('files', f);
 
   delete input.dataset.saverIgnore; // neue Wahl: zählt bis zum Erfolg als offene Eingabe
+  // Generation je Feld: nur das jüngste Hochladen darf die Marke setzen – ein überholtes nicht.
+  const gen = input.pdhUploadGen = (input.pdhUploadGen || 0) + 1;
   pdhUploadsRunning++;
   let res;
   try {
@@ -20,7 +22,7 @@ async function uploadFiles(input, refType, refId) {
   }
   const data = await res.json();
   if(data.data) {
-    input.dataset.saverIgnore = ''; // hochgeladen: für den Bildschirmschoner keine offene Eingabe mehr
+    if(input.pdhUploadGen === gen) input.dataset.saverIgnore = ''; // hochgeladen: für den Bildschirmschoner keine offene Eingabe mehr
     const container = document.getElementById('attachments-'+refId);
     if(container) {
       data.data.forEach(a => {

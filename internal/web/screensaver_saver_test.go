@@ -244,9 +244,10 @@ func TestSlidesComposedTextsTranslated(t *testing.T) {
 func TestSaverViewSettingsIgnored(t *testing.T) {
 	for _, c := range []struct{ file, id string }{
 		{"../../web/templates/planner.gohtml", `id="pl-height"`},
-		// Rollen und Rechte-Matrix speichern jede Änderung sofort; die Gruppenhaken setzt das Skript beim Laden.
-		{"../../web/templates/roles.gohtml", `<table class="rl-table"`},
-		{"../../web/templates/roles.gohtml", `<table class="pm" id="pm"`},
+		// Die Haken der Rechte-Matrix speichern sofort; die Gruppenhaken setzt das Skript beim Laden. Rang und
+		// Abteilung der Rollen zählen bis zum Speichern als Arbeit (TestRolesPageRankCountsAsWork).
+		{"../../web/templates/roles.gohtml", `class="pm-gcb"`},
+		{"../../web/templates/roles.gohtml", `class="pm-cb"`},
 	} {
 		src := readStatic(t, c.file)
 		if !regexp.MustCompile(regexp.QuoteMeta(c.id) + `[^>]*data-saver-ignore`).MatchString(src) {
