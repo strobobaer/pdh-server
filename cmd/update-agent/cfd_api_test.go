@@ -616,7 +616,7 @@ func TestCfdAPIBrokenKeepsLastOnServiceError(t *testing.T) {
 func TestCfdStartCancelledContextCreatesNothing(t *testing.T) {
 	c := newCfdAPI(t)
 	c.tunnel("2026.11.2", "0", 503)
-c.setReleases() // keine GitHub-Abfrage nötig: nur die Fakes laufen
+	c.setReleases() // keine GitHub-Abfrage nötig: nur die Fakes laufen
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	_, err := c.a.startCfdJob(ctx, cfdStartReq{Kind: cfdKindUpdate, Version: "2026.12.0", By: "admin", Source: srcButton, Force: true})
