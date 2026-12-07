@@ -6,6 +6,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -106,5 +107,68 @@ func TestConstructionNotify(t *testing.T) {
 	e.must(e.pool.QueryRow(ctx, `SELECT recipients::text[] FROM push_alerts WHERE ref_type = 'fault' AND ref_id = $1::uuid`, pf).Scan(&rec))
 	if len(rec) != 1 || !strings.EqualFold(rec[0], m) {
 		t.Errorf("Push-Empfänger: %v (erwartet nur das Mitglied)", rec)
+	}
+}
+
+// TestConstructionNotifyLoadError: ist der Stand der Anlagen im Bau nicht ladbar, geht weder ein
+// Push-Alarm als „keine Empfänger“ verloren noch eine Prüfpflicht-Erinnerung als „erinnert“; beide
+// werden beim nächsten Lauf mit lesbarem Stand nachgeholt.
+func TestConstructionNotifyLoadError(t *testing.T) {
+	e := newB5Env(t)
+	m := e.user("cl-m", "viewer", false)
+	e.member(m)
+	e.build()
+	h := &Handler{db: e.pool, rbac: e.rb}
+	h.construction = &constructionCache{load: func(context.Context) (*constructionSnapshot, error) {
+		return nil, errors.New("Stand nicht ladbar")
+	}}
+	ctx := context.Background()
+	free := e.infra("CL Frei ", "", "") // Anlage ohne Bau
+
+	grp := e.id(`INSERT INTO user_groups (name) VALUES ($1) RETURNING id::text`, "CL"+e.sfx)
+	e.exec(`INSERT INTO user_group_members (group_id, user_id) VALUES ($1::uuid, $2::uuid)`, grp, m)
+	pf := e.id(`INSERT INTO faults (title, description, severity, status, infrastructure_id, created_by, created_at)
+		VALUES ($1, '', 'low', 'detected', $2::uuid, $3::uuid, NOW() - interval '1 minute') RETURNING id::text`, "CLPush"+e.sfx, free, e.creator)
+	omark := "CLP" + e.sfx
+	ob := e.id(`INSERT INTO infra_obligations (infrastructure_id, kind, title, status, next_due, remind_days, responsible_to)
+		VALUES ($1::uuid, 'inspection', $2, '', CURRENT_DATE, 30, $3::uuid) RETURNING id::text`, free, omark, m)
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `DELETE FROM push_alerts WHERE ref_id = $1::uuid`, pf)
+		_, _ = e.pool.Exec(bg, `DELETE FROM record_history WHERE ref_id = $1::uuid`, pf)
+		_, _ = e.pool.Exec(bg, `DELETE FROM faults WHERE id = $1::uuid`, pf)
+		_, _ = e.pool.Exec(bg, `DELETE FROM infra_obligations WHERE id = $1::uuid`, ob)
+		_, _ = e.pool.Exec(bg, `DELETE FROM user_group_members WHERE group_id = $1::uuid`, grp)
+		_, _ = e.pool.Exec(bg, `DELETE FROM user_groups WHERE id = $1::uuid`, grp)
+	})
+
+	ps := pushSettings{Enabled: true, EnabledAt: time.Now().Add(-time.Hour), GroupsFault: []string{grp}}
+	h.pushNewRecords(ctx, ps)
+	var n int
+	e.must(e.pool.QueryRow(ctx, `SELECT COUNT(*) FROM push_alerts WHERE ref_id = $1::uuid`, pf).Scan(&n))
+	if n != 0 {
+		t.Fatalf("Push-Alarm bei Ladefehler eingetragen (%d) – ginge verloren", n)
+	}
+	_, err := h.runObligationReminders(ctx)
+	e.must(err)
+	var marked bool
+	e.must(e.pool.QueryRow(ctx, `SELECT reminded_due IS NOT NULL FROM infra_obligations WHERE id = $1::uuid`, ob).Scan(&marked))
+	if marked {
+		t.Fatal("Prüfpflicht bei Ladefehler als erinnert markiert – ginge verloren")
+	}
+
+	// Stand wieder lesbar: beides wird nachgeholt
+	h.construction = &constructionCache{load: h.loadConstructionSnapshot}
+	h.pushNewRecords(ctx, ps)
+	e.must(e.pool.QueryRow(ctx, `SELECT COUNT(*) FROM push_alerts WHERE ref_id = $1::uuid AND cardinality(recipients) = 1`, pf).Scan(&n))
+	if n != 1 {
+		t.Fatalf("Push-Alarm nach dem Ladefehler nicht nachgeholt (%d)", n)
+	}
+	_, err = h.runObligationReminders(ctx)
+	e.must(err)
+	e.must(e.pool.QueryRow(ctx, `SELECT COUNT(*) FROM chat_messages m JOIN chat_members c ON c.conversation_id = m.conversation_id
+		WHERE c.user_id = $1::uuid AND m.body LIKE '%'||$2||'%'`, m, omark).Scan(&n))
+	if n != 1 {
+		t.Fatalf("Erinnerung nach dem Ladefehler nicht nachgeholt (%d)", n)
 	}
 }

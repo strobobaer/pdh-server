@@ -61,3 +61,8 @@ func (h *Handler) constructionRecipients(ctx context.Context, refType, refID str
 	}
 	return nil
 }
+
+// Platzhalter (Test zuerst)
+func (h *Handler) constructionRecipientsErr(ctx context.Context, refType, refID string, uids []string) ([]string, error) {
+	return h.constructionRecipients(ctx, refType, refID, uids), nil
+}
