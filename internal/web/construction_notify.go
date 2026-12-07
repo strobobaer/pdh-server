@@ -79,4 +79,3 @@ func (h *Handler) constructionRecipientsErr(ctx context.Context, refType, refID 
 	}
 	return nil, nil
 }
-

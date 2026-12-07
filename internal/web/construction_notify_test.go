@@ -5,7 +5,7 @@ import (
 	"errors"
 	"os"
 	"regexp"
-		"testing"
+	"testing"
 )
 
 // TestConstructionNotifyGuard: jede Stelle, die Hinweise, Erinnerungen oder Push-Alarme an
