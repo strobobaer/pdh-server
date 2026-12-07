@@ -85,6 +85,11 @@ p.active = { closest: () => null, getAttribute: () => null }; // Fokus außerhal
 neu = card({ 'data-cfd-state': 'aktuell' });
 p.settle(neu);
 eq('Fokus außerhalb bleibt', neu.focused, 0);
+// Nachprüfung: Fokus in der Karte auf einem Element ohne data-cfd-id (z. B. „Anleitung“ aufklappen) springt nicht
+p.active = { closest: () => old, getAttribute: () => null };
+neu = card({ 'data-cfd-state': 'aktuell' }, { install: btn('install', null) });
+p.settle(neu);
+eq('Fokus auf Element ohne Kennung bleibt', neu.focused + '/' + neu.kids.install.focused, '0/0');
 
 // K5: erstes Laden fehlgeschlagen → Grund im Platzhalter
 p = load(null);

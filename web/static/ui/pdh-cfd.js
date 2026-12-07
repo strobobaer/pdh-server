@@ -25,7 +25,7 @@
   function restoreFocus(el) {
     if (focusId === null || el._cfdFocused) return;
     el._cfdFocused = true;
-    var t = focusId ? el.querySelector('[data-cfd-id="' + focusId + '"]') : null;
+    var t = el.querySelector('[data-cfd-id="' + focusId + '"]');
     if (!t || t.offsetParent === null) t = el;
     focusId = null;
     if (t && typeof t.focus === 'function') t.focus();
@@ -61,7 +61,7 @@
   function remember() {
     var a = document.activeElement;
     var card = a && a.closest ? a.closest('[data-cfd-card]') : null;
-    focusId = card ? (a.getAttribute('data-cfd-id') || '') : null;
+    focusId = card ? (a.getAttribute('data-cfd-id') || null) : null; // nur eine Taste mit Kennung kommt zurück
   }
 
   // Erstes Laden fehlgeschlagen: der Grund steht im Platzhalter.
