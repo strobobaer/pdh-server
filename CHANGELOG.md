@@ -32,9 +32,11 @@ im Kapitel „Versionen & Updates“ an.
 - Über die Schnittstelle ließ sich eine Zeit mit Ende vor dem Beginn buchen.
 - Fehlermeldungen beim Starten einer Zeit zeigten Datenbanktext.
 - Der Hinweis beim Kürzen einer Buchung sagte „davor“, auch wenn die belegte Zeit danach lag.
+- „Zeit starten“ und „Manuell buchen“ meldeten einen Fehler, obwohl die Zeit gebucht war, wenn danach die Tätigkeit nicht gespeichert werden konnte; ein zweiter Start mit Tätigkeit setzt sie jetzt an der laufenden Zeit nach.
 
 ### Sicherheit
 - Neues Recht „Zeiterfassung verwalten“ (Regelarbeitszeit) für alle, die Rollen verwalten dürfen; es schließt „Zeiten aller sehen“ ein.
+- Das Fenster „Macht jemand weiter?“ am Terminal zeigt den Vorgang und den Namen der gehenden Person nur einer Karte, die den Vorgang sehen darf.
 
 ## [0.82.112] – 2026-12-05
 
