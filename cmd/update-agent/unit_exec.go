@@ -32,13 +32,14 @@ func unitArgv(c unitCall) []string {
 	return append(args, c.Argv...)
 }
 
-// unitPrefix: „pdh-os-“ aus „pdh-os-check-1-2“ (für das Aufräumen alter Ausgabedateien).
+// unitPrefix: „pdh-os-“ aus „pdh-os-check-1-2“ (für das Aufräumen alter Ausgabedateien);
+// bei zu kurzem Namen "" (dann wird nicht aufgeräumt, nie mit einem zu breiten Präfix).
 func unitPrefix(unit string) string {
 	p := strings.SplitN(unit, "-", 3)
 	if len(p) == 3 {
 		return p[0] + "-" + p[1] + "-"
 	}
-	return "pdh-"
+	return "" // kein sicherer Präfix: nichts aufräumen
 }
 
 // execUnit führt c aus. Kein „--pipe“: die Ausgabe der Einheit geht in eine Datei, nie über eine
@@ -89,6 +90,9 @@ func (a *updateAgent) execUnit(ctx context.Context, c unitCall) ([]byte, error) 
 // cleanOutDir entfernt alte Ausgabedateien mit dem Namensanfang prefix (Reste von Einheiten,
 // die ohne Aufräumen endeten); Dateien anderer Aufträge bleiben.
 func (a *updateAgent) cleanOutDir(dir, prefix string) {
+	if prefix == "" {
+		return
+	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return

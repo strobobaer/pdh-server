@@ -146,3 +146,24 @@ func TestWaitUnitReleasesAndRemoves(t *testing.T) {
 		t.Errorf("Abfragen %d", n)
 	}
 }
+
+func TestUnitPrefixNeverBroad(t *testing.T) {
+	for _, u := range []string{"", "pdh", "pdh-os", "x"} {
+		if p := unitPrefix(u); p != "" {
+			t.Errorf("%q: %q", u, p)
+		}
+	}
+	if unitPrefix("pdh-cfd-a-1-1") != "pdh-cfd-" {
+		t.Error("Präfix")
+	}
+	a := &updateAgent{}
+	dir := t.TempDir()
+	p := filepath.Join(dir, "pdh-os-a.out")
+	_ = os.WriteFile(p, []byte("x"), 0o600)
+	old := time.Now().Add(-48 * time.Hour)
+	_ = os.Chtimes(p, old, old)
+	a.cleanOutDir(dir, "")
+	if _, err := os.Stat(p); err != nil {
+		t.Error("leerer Präfix darf nichts löschen")
+	}
+}
