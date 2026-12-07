@@ -26,7 +26,9 @@
   }
   // Dashboard anpassen (Benutzermenue): auf dem Dashboard direkt, sonst dorthin wechseln
   function pdhDashboardEdit(){
-    if(typeof window.dwEdit === 'function' && document.getElementById('dw-root')){ window.dwEdit(true); document.getElementById('dw-root').scrollIntoView({block: 'start'}); }
+    const dwRoot = document.getElementById('dw-root');
+    // Nur das Raster der Startseite (ohne data-dw-base = dwBase) wird an Ort und Stelle bearbeitet.
+    if(typeof window.dwEdit === 'function' && dwRoot && !dwRoot.dataset.dwBase){ window.dwEdit(true); dwRoot.scrollIntoView({block: 'start'}); }
     else location.href = '/?dwedit=1';
   }
   function pdhNavNoClick(e){ if(document.documentElement.classList.contains('nav-editing')) e.preventDefault(); }

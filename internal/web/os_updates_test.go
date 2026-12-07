@@ -77,7 +77,7 @@ func TestOSRoutesNeedPermission(t *testing.T) {
 	}
 	// die Schreib-Routen stehen in gateRules (Recht überall)
 	for _, p := range routes {
-		if _, perm, ref, _, ok := matchGate("POST", p); !ok || perm != permOSUpdate || ref != "" {
+		if _, perm, ref, _, ok := matchGate("POST", p); !ok || perm != permOSUpdate || ref != gateEverywhere {
 			t.Errorf("POST %s: Recht %q (%q), erwartet %q", p, perm, ref, permOSUpdate)
 		}
 	}

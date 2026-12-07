@@ -179,7 +179,7 @@ func TestPushPagesRender(t *testing.T) {
 	// ausgeschaltet: Karte mit Hinweis statt Knöpfen, kein Alarm-Vollbild
 	me.PushEnabled, me.CanManageRoles = false, true
 	off := renderPage(t, tmpl, "user_detail", me)
-	if !strings.Contains(off, `id="push-card"`) || !strings.Contains(off, "noch ausgeschaltet") || !strings.Contains(off, `href="/core/settings#push"`) ||
+	if !strings.Contains(off, `id="push-card"`) || !strings.Contains(off, "noch ausgeschaltet") || !strings.Contains(off, `href="/core/settings?abschnitt=push#push"`) ||
 		strings.Contains(off, `id="push-on"`) || strings.Contains(off, `id="pdh-alarm"`) {
 		t.Error("Hinweis bei ausgeschaltetem Push falsch")
 	}

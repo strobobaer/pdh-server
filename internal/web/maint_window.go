@@ -379,14 +379,14 @@ func updateAskConsume(user, token string) bool {
 
 // installRedirect leitet auf die Core-Einstellungen zurück.
 func installRedirect(w http.ResponseWriter, r *http.Request, q url.Values) {
-	http.Redirect(w, r, "/core/settings?"+q.Encode(), http.StatusSeeOther)
+	http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=updates&"+q.Encode()), http.StatusSeeOther)
 }
 
 // InstallUpdateWeb: POST /core/settings/install-update (force=1: trotz „nicht grün“).
 // Verbund: pdh-ha legt den Auftrag an; Einzelserver (systemd): Auftrag des
 // Update-Agenten; Docker (Testsystem): wie bisher.
 func (h *Handler) InstallUpdateWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}

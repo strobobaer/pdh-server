@@ -54,7 +54,7 @@
 
 <div class="nw-head">
   <div style="flex:1;min-width:0">
-    <h1><i class="ti ti-network" aria-hidden="true"></i> Netzwerk</h1>
+    {{if not .Settings}}<h1><i class="ti ti-network" aria-hidden="true"></i> Netzwerk</h1>{{end}}
     {{template "origin_hint" .Origin}}
     <p style="font-size:12px;color:var(--muted);margin-top:3px">Die Netze (VLANs) und WLANs des Betriebs an einer Stelle. Andere Bereiche wählen daraus, statt Namen und Kennwörter selbst zu führen.</p>
   </div>

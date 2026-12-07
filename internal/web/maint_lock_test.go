@@ -836,6 +836,7 @@ func maintScreenBody(t *testing.T, v ha.UpdateView, tok string, path string) str
 }
 
 func TestMaintScreenRender(t *testing.T) {
+	i18nDir = filepath.Join("..", "..", "web", "i18n") // Sprachkatalog auch im Einzellauf
 	adm := maintScreenBody(t, lockedView(), maintToken(t, "admin", time.Now()), "/wartung")
 	for _, want := range []string{
 		"Automatische Wartung läuft", "0.77.7 → 0.77.8",
@@ -876,6 +877,7 @@ func TestMaintScreenRollingBack(t *testing.T) {
 }
 
 func TestMaintScreenMapsKnownTexts(t *testing.T) {
+	i18nDir = filepath.Join("..", "..", "web", "i18n") // Sprachkatalog auch im Einzellauf
 	v := lockedView()
 	v.Text = "Rollentausch läuft"
 	h, _ := maintTestHandler(t, v)

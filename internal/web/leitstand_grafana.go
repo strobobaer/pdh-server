@@ -106,7 +106,7 @@ func (h *Handler) adoptGrafana(r *http.Request, found []grafanaFound, uid string
 
 // GrafanaAdoptWeb: POST /core/settings/grafana/adopt (uid) – „Neu in Grafana“ übernehmen.
 func (h *Handler) GrafanaAdoptWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}

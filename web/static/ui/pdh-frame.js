@@ -135,6 +135,10 @@
     'service-reload': function () { var f = document.getElementById('svc-frame'); if (f) f.src = f.src; },
     'service-open': function () { var f = document.getElementById('svc-frame'); var u = f ? f.dataset.url : ''; if (u) window.open(u, '_blank', 'noopener'); },
     'dash-reset': function () { if (typeof window.dwReset === 'function') window.dwReset(); },
+    // Cockpit der Core-Einstellungen (cockpit.go): das Raster der Seite selbst bearbeiten
+    // (nie auf die Startseite wechseln wie „Startseite anpassen“), Firmenvorgabe mit Rückfrage
+    'grid-edit': function () { if (typeof window.dwEdit === 'function') window.dwEdit(true); },
+    'cockpit-standard': function () { confirmPost('/core/settings/cockpit/default', { action: 'set' }, T('Die jetzige Zusammenstellung des Cockpits wird die Vorgabe der Firma. Wer sein Cockpit schon angepasst hat, behält es, bis er „Auf Vorgabe zurücksetzen“ drückt.'), T('Als Standard für alle gesetzt.')); },
     // Baustein Liste (pdh-list.js): Spalten wählen, Liste drucken
     'list-cols': function () { if (window.pdhList) window.pdhList.cols(); },
     'list-print': function () { window.print(); },
@@ -149,6 +153,9 @@
     'st-book': function () { if (window.pdhStocktake) window.pdhStocktake.book(); },
     'st-cancel': function () { if (window.pdhStocktake) window.pdhStocktake.cancel(); },
     'st-scan': function () { if (window.pdhStocktake) window.pdhStocktake.scan(); },
+    // Einstellseiten (pdh-settings.js): Abschnitt speichern bzw. verwerfen
+    'settings-save': function () { if (window.pdhSettings) window.pdhSettings.save(); },
+    'settings-reset': function () { if (window.pdhSettings) window.pdhSettings.reset(); },
     'addw': function () { if (typeof window.dwOpenCatalog === 'function') window.dwOpenCatalog(); },
     // Zeit ohne Vorgang braucht einen kurzen Text (Zielart „Sonstiges“, zeit_ziele.go)
     'time-start': function () {
@@ -178,6 +185,11 @@
     'palette': function () { if (typeof window.toggleMenu === 'function') window.toggleMenu('user-menu'); },
     'density': function (arg) { if (typeof window.lookSet === 'function') { window.lookSet('row', parseInt(arg, 10)); window.lookSave(); } }
   };
+  // Formular-Eintrag im Band mit Rückfrage (z. B. „Server neu starten“): erst fragen, dann senden
+  window.addEventListener('submit', function (e) {
+    var f = e.target, q = f && f.dataset ? f.dataset.ribbonConfirm : '';
+    if (q && f.classList.contains('ribbon-form') && !window.confirm(q)) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
   window.pdhFrame.run = function (action, arg, el) { var f = ACTIONS[action]; if (f) f(arg, el); };
 
   // Formular-POST (Zeiterfassung, Firmenvorgaben): danach neu laden, Meldung über die Statusleiste
