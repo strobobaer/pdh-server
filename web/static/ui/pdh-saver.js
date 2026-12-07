@@ -557,9 +557,11 @@
     }
   });
 
-  // Anfrage mit Frist (15 s): Bleibt die Antwort aus, wird sie abgebrochen und gilt als gescheitert – ein hängender
-  // Server hält den Schoner nicht auf.
-  function timedFetch(url, opts) {
+  // Anfrage mit Frist (15 s) bis zum Ende des Körpers: Bleibt die Antwort aus – auch nach den Kopfzeilen –, wird sie
+  // abgebrochen und gilt als gescheitert; ein hängender Server hält den Schoner nicht auf. Liefert
+  // {status, ok, redirected, data}; data ist der gelesene JSON-Körper (nur mit body und Status 200, sonst null;
+  // unlesbar: null). Ohne body endet die Frist mit den Kopfzeilen.
+  function timedFetch(url, opts, body) {
     var ctl = null;
     try { ctl = typeof AbortController === 'function' ? new AbortController() : null; } catch (e) { ctl = null; }
     if (ctl) { opts.signal = ctl.signal; }
@@ -584,7 +586,15 @@
         if (ok) { resolve(v); } else { reject(v); }
       };
       try {
-        fetch(url, opts).then(function (r) { end(true, r); }, function (e) { end(false, e); });
+        fetch(url, opts).then(function (r) {
+          var res = { status: r.status, ok: r.ok, redirected: !!r.redirected, data: null };
+          if (!body || r.status !== 200) {
+            end(true, res);
+            return;
+          }
+          Promise.resolve().then(function () { return r.json(); })
+            .then(function (d) { res.data = d === undefined ? null : d; end(true, res); }, function () { end(true, res); });
+        }, function (e) { end(false, e); });
       } catch (e) { end(false, e); }
     });
   }
@@ -619,7 +629,7 @@
     timedFetch('/schoner/start', {
       method: 'POST', credentials: 'same-origin', cache: 'no-store', pdhQuiet: true,
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gesperrt: gesperrt })
-    }).then(function (r) {
+    }, true).then(function (r) {
       deciding = false; // in jedem Ausgang: auch wenn show() nichts mehr tut (schon aktiv)
       myQ = '';
       if (r.status === 200) {
@@ -628,12 +638,9 @@
         failFirst = 0;
         // Der Server behält eine schon bestehende Sperre (zweites Fenster war schneller) und sagt das: dann sperren,
         // auch wenn hier „abmelden“ entschieden war. Unlesbare Antwort: die eigene Entscheidung.
-        var go = function (g) {
-          send({ t: 'start', gesperrt: g });
-          show(g);
-        };
-        Promise.resolve().then(function () { return r.json(); })
-          .then(function (d) { go(gesperrt || !!(d && d.gesperrt === true)); }, function () { go(gesperrt); });
+        var g = gesperrt || !!(r.data && r.data.gesperrt === true);
+        send({ t: 'start', gesperrt: g });
+        show(g);
       } else if (r.status === 401) {
         failDelay = 0;
         failN = 0;
@@ -681,18 +688,17 @@
   // nennt den Schlüssel der angemeldeten Person (wie userKey in pdh-boot): 'ok' nur für dieselbe Person,
   // 'andere' für eine andere, sonst 'nein' (keine Sitzung, Fehler, Antwort ohne Person).
   function sessionCheck() {
-    return timedFetch('/api/admin-tools/active', { cache: 'no-store', credentials: 'same-origin', pdhQuiet: true })
+    return timedFetch('/api/admin-tools/active', { cache: 'no-store', credentials: 'same-origin', pdhQuiet: true }, true)
       .then(function (r) {
         if (r.status !== 200 || r.redirected) {
           return 'nein';
         }
-        return r.json().then(function (d) {
-          var who = d && typeof d.user === 'string' ? d.user : '';
-          if (!who || !boot.userKey) {
-            return 'nein';
-          }
-          return who === boot.userKey ? 'ok' : 'andere';
-        });
+        var d = r.data;
+        var who = d && typeof d.user === 'string' ? d.user : '';
+        if (!who || !boot.userKey) {
+          return 'nein';
+        }
+        return who === boot.userKey ? 'ok' : 'andere';
       }).then(null, function () { return 'nein'; });
   }
 
@@ -700,9 +706,8 @@
     if (!boot.isAdmin) {
       return Promise.resolve(false);
     }
-    return timedFetch('/api/admin-tools/active', { cache: 'no-store', credentials: 'same-origin', pdhQuiet: true })
-      .then(function (r) { return r.ok ? r.json() : {}; })
-      .then(function (d) { return !!(d && d.active); }, function () { return false; });
+    return timedFetch('/api/admin-tools/active', { cache: 'no-store', credentials: 'same-origin', pdhQuiet: true }, true)
+      .then(function (r) { return !!(r.data && r.data.active); }, function () { return false; });
   }
 
   function decide() {

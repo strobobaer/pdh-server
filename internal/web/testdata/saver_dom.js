@@ -96,6 +96,10 @@ function open(name, o) {
       json = o.startJson ? o.startJson(body) : { ok: true, gesperrt: !!(body && body.gesperrt) };
     }
     if (url === '/api/admin-tools/active' && o.adminHang) status = 'hang';
+    // Kopfzeilen kommen, der Körper hängt (G1)
+    if ((url === '/schoner/start' && status === 'bodyhang') || (url === '/api/admin-tools/active' && o.adminBodyHang)) {
+      return Promise.resolve({ status: 200, ok: true, redirected: false, json: () => new Promise(() => {}) });
+    }
     if (status === 'hang') {
       return new Promise((res, rej) => { if (opt && opt.signal) opt.signal.addEventListener('abort', () => rej(new Error('abgebrochen'))); });
     }
@@ -357,6 +361,21 @@ const cases = {
     eq('zweiter Versuch nach Frist + 5 s Abstand + 2 s Frage', gap >= 15000 + 5000 && gap <= 15000 + 5000 + 3000, true);
     await until(a, 120000, () => a.starts().length >= 3);
     eq('dritter Versuch', a.starts().length >= 3, true);
+  },
+  // G1: Die Frist gilt bis zum Ende des Körpers
+  'Körper der Start-Antwort hängt: Frist, dann lokale Ebene': async () => {
+    const a = open('A', { start: 'bodyhang' });
+    await until(a, 70000);
+    const t1 = a.starts()[0].at;
+    await until(a, 60000, () => a.starts().length >= 2);
+    eq('zweiter Versuch nach der Frist', a.starts().length >= 2 && a.starts()[1].at - t1 >= 15000, true);
+    await until(a, 200000, () => a.local());
+    eq('lokale Ebene', a.local(), true);
+  },
+  'Körper der Werkzeug-Probe hängt: Entscheidung geht nach 15 s weiter': async () => {
+    const a = open('A', { isAdmin: true, adminBodyHang: true });
+    await until(a, 90000);
+    eq('Start nach der Frist', a.starts().length, 1);
   },
   'Probe der Werkzeuge hängt: Entscheidung geht nach 15 s weiter': async () => {
     const a = open('A', { isAdmin: true, adminHang: true });
