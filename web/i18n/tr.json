@@ -2370,5 +2370,7 @@
  "Punkt nicht gefunden": "Madde bulunamadı",
  "Ohne Zuweisung": "Atanmamış",
  "fällig %s": "son tarih %s",
- "überfällig seit %s": "%s tarihinden beri gecikmiş"
+ "überfällig seit %s": "%s tarihinden beri gecikmiş",
+ "Alle aufklappen": "Tümünü aç",
+ "Alle zuklappen": "Tümünü kapat"
 }

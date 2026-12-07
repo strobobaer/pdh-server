@@ -78,6 +78,21 @@ type treeView struct {
 	FilterLocal bool
 }
 
+// Expandable: gibt es einen Knoten mit Kindern, Blättern oder „weitere N“? Nur dann zeigt der
+// Kopf „Alle aufklappen“ und „Alle zuklappen“ (widgets/work_tree.gohtml).
+func (v treeView) Expandable() bool {
+	var any func(ns []treeNode) bool
+	any = func(ns []treeNode) bool {
+		for _, n := range ns {
+			if n.Open || any(n.Children) {
+				return true
+			}
+		}
+		return false
+	}
+	return any(v.Nodes) || (v.NoInfra != nil && v.NoInfra.Open)
+}
+
 // treeFlat: ein Knoten der flachen Eingabe von assembleTree.
 type treeFlat struct {
 	ID, ParentID, Name, Path, Sub, Icon string

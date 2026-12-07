@@ -2,7 +2,11 @@ package web
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -274,3 +278,75 @@ func TestWorkTreeLeafNameSeparated(t *testing.T) {
 		t.Errorf("Name des Verweises: %q", text)
 	}
 }
+
+// Aufgabe 1.7: Kopf des Baums – „Alle aufklappen“ und „Alle zuklappen“ (nur Symbol).
+func TestTreeHeadExpandCollapse(t *testing.T) {
+	out := renderWorkTreeOnly(t, workTreeRenderView())
+	for _, want := range []string{
+		`data-wt-expand="all"`, `ti-chevrons-down`, `title="Alle aufklappen"`, `aria-label="Alle aufklappen"`,
+		`data-wt-expand="none"`, `ti-chevrons-up`, `title="Alle zuklappen"`, `aria-label="Alle zuklappen"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("Kopf ohne %q", want)
+		}
+	}
+	// vor dem Knopf zum Einklappen, beides in der Kopfzeile
+	head := out[strings.Index(out, `class="wt-headrow"`):strings.Index(out, `class="wt-sum"`)]
+	if i, j, k := strings.Index(head, `data-wt-expand="all"`), strings.Index(head, `data-wt-expand="none"`), strings.Index(head, `data-wt-collapse`); !(i > 0 && i < j && j < k) {
+		t.Errorf("Reihenfolge in der Kopfzeile: %d %d %d", i, j, k)
+	}
+	// Knöpfe nur mit Symbol: kein Text neben dem Symbol
+	if m := regexp.MustCompile(`(?s)<button[^>]*data-wt-expand[^>]*>(.*?)</button>`).FindAllStringSubmatch(out, -1); len(m) != 2 {
+		t.Errorf("zwei Knöpfe erwartet, %d", len(m))
+	} else {
+		for _, x := range m {
+			if strings.TrimSpace(regexp.MustCompile(`<[^>]*>`).ReplaceAllString(x[1], "")) != "" {
+				t.Errorf("Knopf mit Text: %q", x[1])
+			}
+		}
+	}
+	// ohne Knoten mit Kindern: keine Knöpfe
+	v := workTreeRenderView()
+	v.Nodes = []workTreeNode{{ID: "i2", Name: "Leere Linie", Path: "Leere Linie", Level: 1, URL: "/faults?tab=items&infra=i2"}}
+	v.NoInfra = nil
+	if strings.Contains(renderWorkTreeOnly(t, v), "data-wt-expand") {
+		t.Error("Knöpfe ohne aufklappbaren Knoten")
+	}
+	// auch „Ohne Anlage“ allein ist aufklappbar
+	v2 := workTreeRenderView()
+	v2.Nodes = nil
+	if !strings.Contains(renderWorkTreeOnly(t, v2), `data-wt-expand="all"`) {
+		t.Error("Knöpfe fehlen bei aufklappbarem „Ohne Anlage“")
+	}
+}
+
+// runTreeDom: pdh-tree.js gegen die Attrappe des DOM (testdata/tree_dom.js) mit dem HTML der
+// echten Baum-Vorlage; which = Fall des Skripts.
+func runTreeDom(t *testing.T, which string) {
+	t.Helper()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node nicht gefunden")
+	}
+	v := workTreeRenderView()
+	l := v.Nodes[0].Children[0].Leaves
+	l[0].Note, l[1].Note = "Anna Berg · fällig 12.12.", "Ohne Zuweisung · überfällig seit 03.12."
+	page := `<div class="wt" data-wt-kind="fault" data-wt-view="detail">` + renderWorkTreeOnly(t, v) + `<div class="wt-main"></div></div>`
+	b, err := json.Marshal(map[string]string{"page": page})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := filepath.Join(t.TempDir(), "fixtures.json")
+	if err := os.WriteFile(f, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	js := filepath.Join("..", "..", "web", "static", "ui", "pdh-tree.js")
+	if out, err := exec.Command(node, filepath.Join("testdata", "tree_dom.js"), js, f, which).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+}
+
+// Alles auf- und zuklappen merkt den Zustand (pdh_wt_<art>_closed) und lässt den Fokus im Baum.
+func TestTreeJSExpandAll(t *testing.T) { runTreeDom(t, "expand") }
+
+// F14: der Filter im Baum findet auch die zweite Zeile und den unsichtbaren Prioritätstext.
+func TestTreeFilterFindsLine2(t *testing.T) { runTreeDom(t, "filter") }

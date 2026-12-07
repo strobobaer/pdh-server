@@ -11,7 +11,9 @@
       {{if .Chips}}<select class="form-input wt-chip" data-wt-chip aria-label="{{t "Ansicht"}}">
         {{range .Chips}}<option value="{{.URL}}"{{if .Active}} selected{{end}}>{{.Label}}{{if ge .Count 0}} ({{.Count}}){{end}}</option>{{end}}
       </select>{{else}}<span class="wt-chip-none"></span>{{end}}
-      <button type="button" class="wt-ib wt-fold" data-wt-collapse aria-expanded="true" aria-label="{{t "Baum einklappen"}}" title="{{t "Baum einklappen"}}"><i class="ti ti-layout-sidebar" aria-hidden="true"></i></button>
+      {{if .Expandable}}<button type="button" class="wt-ib" data-wt-expand="all" aria-label="{{t "Alle aufklappen"}}" title="{{t "Alle aufklappen"}}"><i class="ti ti-chevrons-down" aria-hidden="true"></i></button>
+      <button type="button" class="wt-ib" data-wt-expand="none" aria-label="{{t "Alle zuklappen"}}" title="{{t "Alle zuklappen"}}"><i class="ti ti-chevrons-up" aria-hidden="true"></i></button>
+      {{end}}      <button type="button" class="wt-ib wt-fold" data-wt-collapse aria-expanded="true" aria-label="{{t "Baum einklappen"}}" title="{{t "Baum einklappen"}}"><i class="ti ti-layout-sidebar" aria-hidden="true"></i></button>
     </div>
     {{with .Summary}}<p class="wt-sum">{{.}}</p>{{end}}
     <form class="wt-search" method="get" action="{{.Base}}" role="search">

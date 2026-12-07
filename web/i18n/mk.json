@@ -2370,5 +2370,7 @@
  "Punkt nicht gefunden": "Точката не е пронајдена",
  "Ohne Zuweisung": "Недоделено",
  "fällig %s": "рок %s",
- "überfällig seit %s": "задоцнето од %s"
+ "überfällig seit %s": "задоцнето од %s",
+ "Alle aufklappen": "Рашири сè",
+ "Alle zuklappen": "Собери сè"
 }
