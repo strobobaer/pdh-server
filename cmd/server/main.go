@@ -321,6 +321,7 @@ func main() {
 	webHandler := web.NewHandler(db.Pool, tmpl, userSvc, shiftSvc, storageSvc, infraSvc, ticketSvc, faultSvc, maintSvc, invSvc, itSvc, timeSvc, checkSvc, taskSvc, projectSvc, rbacSvc, cfg.Auth.JWTSecret)
 	timeHandler.SetTargetResolver(webHandler.TimeTargetResolverFor())                     // Zeit ohne Vorgang über /api/v1/time (Anlage, IT-Asset, Sonstiges)
 	projectHandler.PeopleAllowed = webHandler.MayChangeProjectPeople                      // Leitung eines Projekts mit Anlagen im Bau nur mit Leitung oder Sonderrecht
+	projectHandler.LockPeople = webHandler.HoldConstruction                               // Prüfung und Schreiben der Leitung unter der Sperre der Anlagen im Bau
 	projectHandler.ClearAllowed = webHandler.MayClearProjectAsset                         // Anlage entfernen nur mit Recht überall (sonst ohne Abteilung)
 	projectHandler.AssetAllowed = webHandler.MayUseProjectAsset                           // Projekt nur an eine Anlage hängen, für deren Abteilung projects.edit gilt
 	invHandler.Sight, storageHandler.Sight = webHandler.StockSight, webHandler.StockSight // Lesewege /api/v1/inventory und /api/v1/storage: Lager-Recht und Abteilung wie auf den Seiten (0.82.106)

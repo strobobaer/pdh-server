@@ -87,6 +87,9 @@ type Handler struct {
 	// PeopleAllowed: darf die Person Leitung und Zuständige dieses Projekts ändern? Wird nur gefragt,
 	// wenn sich die Leitung ändert (nil = keine Prüfung).
 	PeopleAllowed func(r *http.Request, id string) bool
+	// LockPeople: hält die Sperre der Anlagen im Bau, solange Prüfung (PeopleAllowed) und Schreiben
+	// laufen, damit zwischen beiden niemand den Projektmodus einschaltet (nil = ohne Sperre).
+	LockPeople func(ctx context.Context) (release func(), err error)
 }
 
 // assetDenied: neue Anlage angegeben, aber nicht erlaubt?
@@ -181,6 +184,14 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		response.Error(w, 400, "ungültige eingabe")
 		return
+	}
+	if h.PeopleAllowed != nil && h.LockPeople != nil {
+		release, err := h.LockPeople(r.Context())
+		if err != nil {
+			response.Error(w, 503, "Der Stand der Anlagen im Bau ist gerade nicht erreichbar – bitte gleich noch einmal versuchen.")
+			return
+		}
+		defer release()
 	}
 	// Ändert sich die Leitung (auch durch ein fehlendes Feld – es setzt sie leer), fragt der
 	// Aufrufer nach: Bei Anlagen im Bau ändern sie nur Projektleitung und Sonderrecht.

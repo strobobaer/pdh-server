@@ -6,16 +6,21 @@ package web
 
 import (
 	"context"
+	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/golang-jwt/jwt/v5"
 
 	"pdh/internal/core/infrastructure"
 	"pdh/internal/core/users"
 	"pdh/internal/modules/faults"
 	"pdh/internal/modules/maintenance"
+	"pdh/internal/modules/projects"
 	"pdh/internal/modules/tasks"
 	"pdh/internal/modules/tickets"
 )
@@ -67,6 +72,96 @@ func TestConstructionFinalHistoryParens(t *testing.T) {
 	rt.ServeHTTP(rec, creq)
 	if strings.Contains(rec.Body.String(), title) {
 		t.Errorf("CSV zeigt Vorgang im Bau: %s", rec.Body.String())
+	}
+}
+
+// C3: Schaltet jemand den Projektmodus ein, während ein Bearbeiter die Leitung ändert, darf die Änderung
+// nicht mit der Prüfung „kein Bauprojekt“ von vorher durchgehen: Prüfung und Schreiben laufen unter der
+// Sperre der Anlagen im Bau (Schnittstelle und Web-Weg). Die Einschaltung hier hält die Sperre noch.
+func TestConstructionFinalLeadRace(t *testing.T) {
+	e := newB5Env(t)
+	editor := e.user("fnedit", "viewer", false) // Projekte bearbeiten überall, kein Sonderrecht, kein Mitglied
+	for _, p := range []string{"projects.view", "projects.edit"} {
+		e.grant(editor, p, "", true)
+	}
+	e.warm()
+	h := &Handler{db: e.pool, rbac: e.rb, users: users.NewService(users.NewRepository(e.pool), cpSecret, 1), jwtSecret: cpSecret,
+		projects: projects.NewService(projects.NewRepository(e.pool))}
+	h.construction = &constructionCache{load: h.loadConstructionSnapshot}
+	ph := projects.NewHandler(projects.NewService(projects.NewRepository(e.pool)))
+	ph.PeopleAllowed = h.MayChangeProjectPeople
+	ph.LockPeople = h.holdConstruction
+	api := chi.NewRouter()
+	api.Post("/api/v1/projects/{id}/edit", ph.Update)
+	gate := h.PermissionGateMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = e.pool.Exec(r.Context(), `UPDATE projects SET responsible_to = $1::uuid WHERE id = $2::uuid`, editor, e.project)
+		_, _ = w.Write([]byte("durch"))
+	}))
+	resp := func() string {
+		return e.id(`SELECT COALESCE(responsible_to::text, '') FROM projects WHERE id = $1::uuid`, e.project)
+	}
+	u, err := h.users.GetByID(e.ctx, editor)
+	e.must(err)
+	tok, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": editor, "exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte(cpSecret))
+	e.must(err)
+
+	// „Einschalten“: Transaktion mit der Sperre und dem Kennzeichen, noch nicht festgeschrieben
+	tx, err := e.pool.Begin(e.ctx)
+	e.must(err)
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	e.must(lockConstruction(e.ctx, tx))
+	_, err = tx.Exec(e.ctx, `UPDATE infrastructure SET construction_project_id = $1::uuid, construction_since = NOW() WHERE id = $2::uuid`, e.project, e.linie)
+	e.must(err)
+
+	apiDone, gateDone := make(chan *httptest.ResponseRecorder, 1), make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		body := `{"name":"` + e.projectName + `","description":"","status":"planning","responsible_to":"` + editor + `"}`
+		rec := httptest.NewRecorder()
+		api.ServeHTTP(rec, withUser(httptest.NewRequest(http.MethodPost, "/api/v1/projects/"+e.project+"/edit", strings.NewReader(body)), u))
+		apiDone <- rec
+	}()
+	go func() {
+		req := httptest.NewRequest(http.MethodPost, "/records/project/"+e.project+"/people", strings.NewReader(url.Values{"responsible_to": {editor}}.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Accept", "application/json")
+		req.AddCookie(&http.Cookie{Name: "pdh_token", Value: tok})
+		rec := httptest.NewRecorder()
+		gate.ServeHTTP(rec, req)
+		gateDone <- rec
+	}()
+	var early []string
+	var apiRec, gateRec *httptest.ResponseRecorder
+	timeout := time.After(500 * time.Millisecond)
+collect:
+	for {
+		select {
+		case apiRec = <-apiDone:
+			early = append(early, "Schnittstelle")
+		case gateRec = <-gateDone:
+			early = append(early, "Web-Weg")
+		case <-timeout:
+			break collect
+		}
+	}
+	for _, w := range early {
+		t.Errorf("%s schreibt, obwohl das Einschalten die Sperre hält", w)
+	}
+	e.must(tx.Commit(e.ctx))
+	h.forgetConstruction()
+	if apiRec == nil {
+		apiRec = <-apiDone
+	}
+	if gateRec == nil {
+		gateRec = <-gateDone
+	}
+	if apiRec.Code != http.StatusForbidden {
+		t.Errorf("Schnittstelle nach dem Einschalten: HTTP %d %s, erwartet 403", apiRec.Code, apiRec.Body.String())
+	}
+	if gateRec.Code != http.StatusForbidden {
+		t.Errorf("Web-Weg nach dem Einschalten: HTTP %d %s, erwartet 403", gateRec.Code, gateRec.Body.String())
+	}
+	if got := resp(); got == editor {
+		t.Errorf("Leitung wurde trotz Bau auf den Bearbeiter gesetzt")
 	}
 }
 

@@ -734,10 +734,21 @@ func (h *Handler) PermissionGateMiddleware(next http.Handler) http.Handler {
 		// Leitung, Zuständige und Gruppe eines Projekts mit Anlagen im Bau: zusätzlich nur Projekt-
 		// leitung und Sonderrecht (mayManageMembers) – Beteiligt-Sein allein genügt dort nicht
 		// (Projektmodus B1, Aufgabe 9 N1), sonst verteilte jede beteiligte Person den Zugang zum Bau.
-		if refType == "project" && id != "" && projectPeopleRoute(r.URL.Path) && h.projectPeopleLocked(r.WithContext(context.WithValue(r.Context(), "user", u)), id) {
-			componentLog("rechte").Info().Str("user", u.ID).Str("pfad", r.URL.Path).Msg("projektbeteiligte an projekt mit anlagen im bau abgelehnt")
-			gateDeny(w, r, msgProjectPeopleLocked, msgProjectPeopleLocked)
-			return
+		// Prüfung und Schreiben laufen unter der Sperre der Anlagen im Bau (Schlusskorrektur C3):
+		// schaltet jemand dazwischen den Projektmodus ein, sieht die Prüfung den Bau.
+		if refType == "project" && id != "" && projectPeopleRoute(r.URL.Path) {
+			release, err := h.holdConstruction(r.Context())
+			if err != nil {
+				componentLog("rechte").Error().Err(err).Msg("sperre der anlagen im bau nicht erhalten")
+				http.Error(w, "Der Stand der Anlagen im Bau ist gerade nicht erreichbar – bitte gleich noch einmal versuchen.", http.StatusServiceUnavailable)
+				return
+			}
+			defer release()
+			if h.projectPeopleLocked(r.WithContext(context.WithValue(r.Context(), "user", u)), id) {
+				componentLog("rechte").Info().Str("user", u.ID).Str("pfad", r.URL.Path).Msg("projektbeteiligte an projekt mit anlagen im bau abgelehnt")
+				gateDeny(w, r, msgProjectPeopleLocked, msgProjectPeopleLocked)
+				return
+			}
 		}
 		next.ServeHTTP(w, r)
 	})

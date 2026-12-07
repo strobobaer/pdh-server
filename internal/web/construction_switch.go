@@ -323,6 +323,36 @@ func lockConstruction(ctx context.Context, tx pgx.Tx) error {
 	return err
 }
 
+// holdConstruction nimmt dieselbe Sperre wie lockConstruction, aber für längere Abläufe ohne eigene
+// Transaktion (Prüfung und Schreiben der Leitung eines Projekts, Projektmodus B1 C3): als
+// Sitzungssperre auf einer eigenen Verbindung. release gibt sie frei; scheitert das, wird die
+// Verbindung geschlossen (die Sperre fällt mit der Sitzung). Ohne Datenbank: nichts zu halten.
+func (h *Handler) holdConstruction(ctx context.Context) (func(), error) {
+	if h.db == nil {
+		return func() {}, nil
+	}
+	conn, err := h.db.Acquire(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock(hashtext('pdh_infra_construction'))`); err != nil {
+		_ = conn.Conn().Close(context.Background()) // unklarer Stand: Sitzung beenden
+		conn.Release()
+		return nil, err
+	}
+	return func() {
+		uctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if _, err := conn.Exec(uctx, `SELECT pg_advisory_unlock(hashtext('pdh_infra_construction'))`); err != nil {
+			_ = conn.Conn().Close(uctx)
+		}
+		conn.Release()
+	}, nil
+}
+
+// HoldConstruction: holdConstruction für projects.Handler.LockPeople (cmd/server/main.go).
+func (h *Handler) HoldConstruction(ctx context.Context) (func(), error) { return h.holdConstruction(ctx) }
+
 // constructionUserErr: fachliche Ablehnungen mit ihrem Satz, Auslöser mit dessen Satz, sonst allgemein.
 func constructionUserErr(err error) error {
 	var ue *errConstructionUser
