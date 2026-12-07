@@ -37,9 +37,14 @@ var cfdPortsDefault = []int{20241, 20242, 20243, 20244, 20245}
 // ── Dienst ────────────────────────────────────────────────────────────────
 
 type cfdService struct {
-	Loaded, Active, Activating, Failed, Enabled bool
-	MainPID, NRestarts                          int
-	UpdateTimer                                 bool // cloudflared-update.timer geladen und aktiv oder aktiviert
+	Loaded      bool `json:"loaded"`
+	Active      bool `json:"active"`
+	Activating  bool `json:"activating"`
+	Failed      bool `json:"failed"`
+	Enabled     bool `json:"enabled"`
+	MainPID     int  `json:"main_pid"`
+	NRestarts   int  `json:"n_restarts"`
+	UpdateTimer bool `json:"update_timer"` // cloudflared-update.timer geladen und aktiv oder aktiviert
 }
 
 func cfdShowMap(out string) map[string]string {
@@ -88,10 +93,13 @@ func (a *updateAgent) cfdServiceState(ctx context.Context) (cfdService, error) {
 // ── Tunnel ────────────────────────────────────────────────────────────────
 
 type cfdTunnel struct {
-	Known, Ambiguous, Ready bool
-	Port, Connections       int
-	Running                 string
-	NoAutoupdate            *bool
+	Known        bool   `json:"known"`
+	Ambiguous    bool   `json:"ambiguous"`
+	Ready        bool   `json:"ready"`
+	Port         int    `json:"port"`
+	Connections  int    `json:"connections"`
+	Running      string `json:"running"`
+	NoAutoupdate *bool  `json:"no_autoupdate"`
 }
 
 func (a *updateAgent) cfdProcRootPath() string {

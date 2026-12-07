@@ -215,6 +215,7 @@ func main() {
 	mux.Handle("GET /v1/window", agent.authorized(http.HandlerFunc(agent.windowGetHandler)))
 	mux.Handle("POST /v1/window", agent.authorized(http.HandlerFunc(agent.windowPostHandler)))
 	mux.Handle("DELETE /v1/window/faulty/{commit}", agent.authorized(http.HandlerFunc(agent.windowFaultyDeleteHandler)))
+	agent.cfdRoutes(mux) // cloudflared aktuell halten (cfd_api.go)
 
 	server := &http.Server{
 		Addr:              listen,

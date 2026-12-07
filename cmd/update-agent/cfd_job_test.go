@@ -26,6 +26,8 @@ type cfdGH struct {
 	noSum   bool              // Veröffentlichungen ohne Prüfsumme
 	block   chan struct{}     // gesetzt: Herunterladen wartet, bis geschlossen oder abgebrochen
 	started chan struct{}     // wird beim ersten blockierten Herunterladen beschickt
+	listStatus int          // != 0: /releases antwortet mit diesem Status (Aufgabe 7)
+	listCalls  int          // Zahl der Abfragen von /releases
 }
 
 func (g *cfdGH) serve(w http.ResponseWriter, r *http.Request) {
@@ -33,6 +35,21 @@ func (g *cfdGH) serve(w http.ResponseWriter, r *http.Request) {
 	defer g.mu.Unlock()
 	p := r.URL.Path
 	switch {
+	case p == "/api/releases":
+		g.listCalls++
+		if g.listStatus != 0 {
+			w.WriteHeader(g.listStatus)
+			return
+		}
+		var list []map[string]any
+		for _, v := range []string{"2026.12.0", "2026.11.2"} {
+			if data, ok := g.debs[v]; ok {
+				list = append(list, cfdRel(v, false, false, "2026-12-03T10:00:00Z", "",
+					cfdJA{Name: "cloudflared-linux-amd64.deb", Size: int64(len(data)), Digest: "sha256:" + cfdSHA(data)}))
+			}
+		}
+		b, _ := json.Marshal(list)
+		_, _ = w.Write(b)
 	case strings.HasPrefix(p, "/api/releases/tags/"):
 		v := strings.TrimPrefix(p, "/api/releases/tags/")
 		data, ok := g.debs[v]

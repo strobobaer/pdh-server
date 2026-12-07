@@ -147,6 +147,9 @@ type cfdRuntime struct {
 	jobSeq              atomic.Int64
 	stepCancel          context.CancelFunc // bricht das laufende Laden ab; mu
 	noLockAt            time.Time          // seit wann dem Auftrag die Sperre fehlt; mu
+	statMu, checkMu     sync.Mutex         // statMu: Zwischenspeicher des Stands (cfd_api.go); checkMu: Abfrage bei GitHub
+	stat                cfdStat            // statMu
+	checkAt             time.Time          // letzte Abfrage bei GitHub; checkMu
 }
 
 func cfdJobFile() string   { return filepath.Join(drStateDir(), "cloudflared-job.json") }
