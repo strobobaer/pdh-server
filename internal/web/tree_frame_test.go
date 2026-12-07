@@ -444,3 +444,61 @@ func TestStockDetailTabsMatchTemplates(t *testing.T) {
 		t.Error("storageNodeTabs: „Bearbeiten“ nur im Baum-Modus")
 	}
 }
+
+func TestAssembleTreeNoCounts(t *testing.T) {
+	in := treeAssembleInput{Nodes: treeTestFlat(),
+		Leaves: map[string][]treeLeaf{"f1": treeLeaves("p1")},
+		None:   treeLeaves("p3"), NoneID: "none", NoneName: "Ohne Lagerort", NoCounts: true}
+	nodes, none, _ := assembleTree(in)
+	if none == nil || !none.NoCount {
+		t.Errorf("Knoten „ohne“ ohne NoCount: %+v", none)
+	}
+	for _, id := range []string{"l1", "r1", "f1"} {
+		if n := treeFind(nodes, id); n == nil || !n.NoCount {
+			t.Errorf("%s ohne NoCount: %+v", id, n)
+		}
+	}
+	in.NoCounts = false
+	nodes, none, _ = assembleTree(in)
+	if n := treeFind(nodes, "l1"); n == nil || n.NoCount || none == nil || none.NoCount {
+		t.Error("ohne NoCounts darf kein Knoten NoCount tragen")
+	}
+}
+
+func TestTreeTemplateNoCounts(t *testing.T) {
+	v := workTreeRenderView()
+	with := renderWorkTreeOnly(t, v)
+	if !strings.Contains(with, `class="wt-n"`) {
+		t.Fatal("Vorgabe zeigt keine Zahlen")
+	}
+	v.NoCounts = true
+	var mark func(ns []treeNode)
+	mark = func(ns []treeNode) {
+		for i := range ns {
+			ns[i].NoCount = true
+			mark(ns[i].Children)
+		}
+	}
+	mark(v.Nodes)
+	if v.NoInfra != nil {
+		v.NoInfra.NoCount = true
+	}
+	out := renderWorkTreeOnly(t, v)
+	if strings.Contains(out, `class="wt-n"`) {
+		t.Error("NoCounts: Zahl bleibt an Wurzel oder Knoten")
+	}
+}
+
+func TestTreeFilterLocal(t *testing.T) {
+	v := workTreeRenderView()
+	v.FilterLocal = true
+	if out := renderWorkTreeOnly(t, v); !strings.Contains(out, `data-wt-filter="local"`) {
+		t.Error("FilterLocal ohne data-wt-filter=\"local\"")
+	}
+	js := uiFile(t, "pdh-tree.js")
+	for _, want := range []string{"getAttribute('data-wt-filter') === 'local'", "var localOnly = ", "e.key === 'Enter' && localOnly) e.preventDefault()"} {
+		if !strings.Contains(js, want) {
+			t.Errorf("pdh-tree.js ohne %q", want)
+		}
+	}
+}

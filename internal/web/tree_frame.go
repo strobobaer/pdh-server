@@ -17,6 +17,7 @@ type treeLeaf struct {
 	// Note: zweite Angabe hinter dem Titel, z. B. „A-1002 · 3 Stk“ ("" = keine).
 	Note            string
 	Overdue, Active bool
+	Icon            string // Symbol vor dem Titel, z. B. "ti-mail" ("" = kein Symbol)
 }
 
 // treeNode: ein Knoten des Baums. Level 1 = oberste Ebene (aria-level),
@@ -32,6 +33,7 @@ type treeNode struct {
 	Leaves                []treeLeaf
 	More                  int    // Blätter über der Grenze
 	MoreURL               string // Liste des Knotens
+	NoCount               bool   // Zahl am Knoten nicht zeigen
 }
 
 // treeParam: ein verstecktes Feld des Suchformulars im Baumkopf.
@@ -63,6 +65,10 @@ type treeView struct {
 	MoveURL string
 	// TopDrop: Ziel „ganz oben“ beim Ziehen.
 	TopDrop bool
+	// NoCounts: keine Zahlen an der Wurzel (die Knoten tragen NoCount, assembleTree setzt es).
+	NoCounts bool
+	// FilterLocal: der Filter im Kopf sucht nur im Baum (Enter schickt nichts ab).
+	FilterLocal bool
 }
 
 // treeFlat: ein Knoten der flachen Eingabe von assembleTree.
@@ -89,7 +95,8 @@ type treeAssembleInput struct {
 	KeepEmpty, Compress, HideLeaves bool
 	Movable                         bool
 	LeafLimit                       int
-	NodeURL                         func(id string) string
+	NoCounts                        bool // setzt NoCount an allen Knoten
+	NodeURL                        func(id string) string
 }
 
 // assembleTree: der Kern des Baums. Zählt je Knoten die verschiedenen Blatt-Kennungen
@@ -231,7 +238,7 @@ func assembleTree(in treeAssembleInput) (nodes []treeNode, none *treeNode, total
 	build = func(id string) treeNode {
 		n := flat[pos[id]]
 		node := treeNode{ID: n.ID, Name: n.Name, Sub: n.Sub, Path: n.Path, Icon: n.Icon, URL: nodeURL(n.ID),
-			Count: sum[n.ID], Active: in.Mark[n.ID]}
+			Count: sum[n.ID], Active: in.Mark[n.ID], NoCount: in.NoCounts}
 		if in.Movable {
 			node.Movable, node.ParentID = true, parent[n.ID]
 		}
@@ -260,7 +267,7 @@ func assembleTree(in treeAssembleInput) (nodes []treeNode, none *treeNode, total
 	}
 	finishWorkNodes(nodes, 1)
 	if len(in.None) > 0 {
-		no := treeNode{ID: in.NoneID, Name: in.NoneName, Path: in.NoneName, Icon: in.NoneIcon, Count: len(noneIDs), Level: 1}
+		no := treeNode{ID: in.NoneID, Name: in.NoneName, Path: in.NoneName, Icon: in.NoneIcon, Count: len(noneIDs), Level: 1, NoCount: in.NoCounts}
 		no.Leaves, no.More = mkLeaves(in.None)
 		no.Open = len(no.Leaves) > 0 || no.More > 0
 		none = &no
