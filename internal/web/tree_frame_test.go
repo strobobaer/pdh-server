@@ -283,7 +283,7 @@ func stockTreeRenderView() *treeView {
 			Level: 1, Count: 2, Open: true,
 			Children: []treeNode{{ID: "r1", Name: "Regal A", Path: "Hauptlager › Regal A", Icon: "ti-layout-rows", URL: "/inventory?lagerort=r1",
 				Level: 2, Count: 2, Open: true, Active: true,
-				Leaves: []treeLeaf{{ID: "p1", Title: "Kugellager", Note: "A-1002 · 3 Stk", URL: "/inventory?lagerort=r1&open=p1"},
+				Leaves: []treeLeaf{{ID: "p1", Title: "Kugellager", Note: "A-1002", Qty: "3 Stk", URL: "/inventory?lagerort=r1&open=p1"},
 					{ID: "p2", Title: "Dichtung", URL: "/inventory?lagerort=r1&open=p2"}}}}}}}
 }
 
@@ -343,7 +343,7 @@ func TestWorkTreeTemplateDefaults(t *testing.T) {
 	for _, want := range []string{`<input type="hidden" name="status" value="low"><input type="hidden" name="lagerort" value="r1">`,
 		`<i class="ti ti-building-warehouse" aria-hidden="true"></i><span class="wt-name"><span>Alle Lagerorte</span>`,
 		`<ul class="wt-root" role="tree" aria-label="Lager" aria-multiselectable="true">`, `data-wt-filter="nodes"`,
-		`<span class="wt-lt">Kugellager</span><small class="wt-note">A-1002 · 3 Stk</small>`, `action="/inventory"`} {
+		`<span class="wt-lt">Kugellager</span><span class="wt-l2"><small class="wt-note">A-1002</small><small class="wt-qty">3 Stk</small>`, `action="/inventory"`} {
 		if !strings.Contains(s, want) {
 			t.Errorf("Lager-Baum ohne %q", want)
 		}
@@ -522,5 +522,49 @@ func TestAssembleTreeCopiesTier(t *testing.T) {
 	nodes, _, _ = assembleTree(treeAssembleInput{Nodes: chain, Leaves: map[string][]treeLeaf{"b": treeLeaves("p1")}, Compress: true})
 	if len(nodes) != 1 || nodes[0].ID != "b" || nodes[0].Tier != 2 || nodes[0].Name != "A › B" {
 		t.Errorf("Compress: %+v, erwartet Knoten b mit Tier 2", nodes)
+	}
+}
+
+// F9: ein Blatt ist nur mit zweiter Angabe zweizeilig.
+func TestTreeLeafOneLineWithoutSecond(t *testing.T) {
+	v := workTreeRenderView()
+	v.Nodes = []treeNode{{ID: "n1", Name: "Halle", Path: "Halle", Level: 1, Open: true,
+		Leaves: []treeLeaf{{ID: "x1", Title: "Nur Titel", URL: "/faults/x1", Icon: "ti-minus"}}}}
+	v.NoInfra = nil
+	out := renderWorkTreeOnly(t, v)
+	if !strings.Contains(out, `data-wt-leaf="x1"`) {
+		t.Fatal("Blatt fehlt")
+	}
+	for _, bad := range []string{"wt-two", "wt-l2"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("einzeiliges Blatt enthält %q", bad)
+		}
+	}
+	v.Nodes[0].Leaves[0].Qty = "3 Stk"
+	if out := renderWorkTreeOnly(t, v); !strings.Contains(out, "wt-two") || !strings.Contains(out, "wt-l2") {
+		t.Error("Blatt mit Menge ist nicht zweizeilig")
+	}
+}
+
+func TestTreeNodeTierClass(t *testing.T) {
+	v := workTreeRenderView()
+	v.NoInfra = nil
+	v.Nodes = []treeNode{{ID: "n1", Name: "Halle", Path: "Halle", Level: 1, Open: true, Tier: 1,
+		Children: []treeNode{{ID: "n2", Name: "Anlage", Path: "Halle › Anlage", Level: 2, Open: true, Tier: 2,
+			Children: []treeNode{{ID: "n3", Name: "Gerät", Path: "Halle › Anlage › Gerät", Level: 3}}}}}}
+	out := renderWorkTreeOnly(t, v)
+	for _, want := range []string{`class="wt-node wt-t1"`, `class="wt-node wt-t2"`, `class="wt-node" aria-level="3"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("Baum ohne %q", want)
+		}
+	}
+}
+
+// Farben im Baum nur über Variablen (ergänzt TestColorLiteralsRatchet).
+func TestTreeCSSOnlyTokens(t *testing.T) {
+	css := uiFile(t, "worktree.css")
+	lit := regexp.MustCompile(`#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(`)
+	if m := lit.FindString(css); m != "" {
+		t.Errorf("worktree.css enthält den festen Farbwert %q", m)
 	}
 }

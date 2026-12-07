@@ -111,7 +111,8 @@ func TestWorkTreeTemplateAria(t *testing.T) {
 		`data-wt-node="none"`, `data-wt-toggle`, `data-wt-chip`, `data-wt-filter`, `class="wt-more"`, "weitere 4 in der Liste",
 		`<option value="/faults?tab=items&amp;chip=open" selected>Alle offenen (3)</option>`, "Alle Anlagen", "3 offen",
 		`<input type="hidden" name="tab" value="items">`, `<input type="hidden" name="chip" value="open">`, `action="/faults"`,
-		`class="act-dot d-red"`, `class="wt-lt mt-red"`, `<span class="badge b-blue">In Bearbeitung</span>`} {
+		`<i class="ti ti-alert-triangle wt-ic tone-err" aria-hidden="true"></i><span class="sr-only">Priorität: Hoch</span>`,
+		`wt-lt wt-late`, `<span class="wt-pill tone-accent">In Bearbeitung</span>`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("Baum ohne %q", want)
 		}
@@ -170,11 +171,11 @@ func TestWorkTreeTemplateAria(t *testing.T) {
 	if !strings.Contains(renderWorkTreeOnly(t, h), `<p class="wt-hint" role="status">Abgeschlossener Vorgang`) {
 		t.Error("SelHint fehlt")
 	}
-	// Rüstzeiten: ohne Priorität kein Punkt
+	// Rüstzeiten: ohne Priorität kein Symbol vor dem Titel (hier: Blatt ohne Symbol)
 	s := workTreeRenderView()
 	s.Nodes[0].Children[0].Leaves = []workTreeLeaf{{ID: "s1", Title: "RZ-0001 · Formatwechsel", URL: "/setup/s1"}}
-	if strings.Contains(renderWorkTreeOnly(t, s), `act-dot`) {
-		t.Error("Blatt ohne Priorität zeigt einen Punkt")
+	if strings.Contains(renderWorkTreeOnly(t, s), `wt-ic`) {
+		t.Error("Blatt ohne Symbol zeigt ein Symbol")
 	}
 }
 
@@ -232,7 +233,7 @@ func TestWorktreeCSSTokensOnly(t *testing.T) {
 		".wt .wa-tree,.wt .wa-peek,.wt .kvp-chips{display:none}", `[data-wt-view="tree"] .wt-main`, `[data-wt-view="list"] .wt-tree`,
 		`[data-wt-view="detail"] .wt-tree`, ".wt.wt-collapsed", "@media print", "@media (pointer:coarse)", "var(--accent)",
 		// Lager (Paket 2 Material): Notiz am Blatt, Griff in der Zeile (44 px bei Berührung), Ziel „ganz oben“ im Baum
-		".wt-note{flex:0 1 auto;min-width:0;max-width:40%", "color:var(--muted)}", ".wt-row:has(> .wt-note) > .wt-lt{min-width:6ch}", ".wt-tree .tree-grip{", "@media (pointer:coarse){.wt-tree .tree-grip{width:44px;height:44px",
+		".wt-note{flex:0 1 auto;min-width:0;overflow:hidden", "color:var(--muted)", ".wt-l2{", ".wt-pill{", ".wt-pill.tone-ok{", ".wt-row.wt-two{min-height:40px", ".wt-lt.wt-late{color:var(--err)}", ".wt-tree .tree-grip{", "@media (pointer:coarse){.wt-tree .tree-grip{width:44px;height:44px",
 		".wt-tree .tree-top{position:sticky"} {
 		if !strings.Contains(css, want) {
 			t.Errorf("worktree.css ohne %q", want)
@@ -241,6 +242,11 @@ func TestWorktreeCSSTokensOnly(t *testing.T) {
 	// Titel vor Notiz: die Notiz darf nicht mehr starr breit sein, Vorgangsblätter (ohne Notiz) unverändert
 	if strings.Contains(css, ".wt-note{flex:none") || !strings.Contains(css, ".wt-lt{flex:1;min-width:0}") {
 		t.Error("worktree.css: Notiz am Blatt verdrängt den Titel oder Vorgangsblätter geändert")
+	}
+	for _, old := range []string{".wt-leaf .act-dot", ".wt-leaf .badge", ".wt-row:has(> .wt-note)", "max-width:40%"} {
+		if strings.Contains(css, old) {
+			t.Errorf("worktree.css enthält noch die alte Regel %q", old)
+		}
 	}
 	// Schriftgrößen und Ecken nur aus tokens.css
 	for _, re := range []*regexp.Regexp{regexp.MustCompile(`font-size:[^;}]*`), regexp.MustCompile(`border-radius:[^;}]*`)} {

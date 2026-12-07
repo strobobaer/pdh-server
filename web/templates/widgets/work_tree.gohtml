@@ -37,7 +37,7 @@
      als zweite Zeile), Anzahl; darunter Unterknoten, Blätter und „weitere N in der Liste“.
      Mit .Movable dazu das Markup zum Ziehen (data-tree-*, Griff vor dem Symbol). */}}
 {{define "work-tree-node"}}
-<li role="treeitem" class="wt-node{{if .Active}} on{{end}}" aria-level="{{.Level}}"{{if .Open}} aria-expanded="true"{{end}} aria-selected="{{if .Active}}true{{else}}false{{end}}" data-wt-node="{{.ID}}"{{if .Movable}} data-tree-node="{{.ID}}" data-tree-parent="{{.ParentID}}" data-tree-name="{{.Name}}"{{end}} tabindex="-1">
+<li role="treeitem" class="wt-node{{if .Active}} on{{end}}{{with .Tier}} wt-t{{.}}{{end}}" aria-level="{{.Level}}"{{if .Open}} aria-expanded="true"{{end}} aria-selected="{{if .Active}}true{{else}}false{{end}}" data-wt-node="{{.ID}}"{{if .Movable}} data-tree-node="{{.ID}}" data-tree-parent="{{.ParentID}}" data-tree-name="{{.Name}}"{{end}} tabindex="-1">
   <div class="wt-row"{{if .Movable}} data-tree-row{{end}} title="{{.Path}}">
     {{if .Open}}<span class="wt-tw" data-wt-toggle aria-hidden="true"><i class="ti ti-chevron-right"></i></span>{{else}}<span class="wt-tw" aria-hidden="true"></span>{{end}}
     {{if .Movable}}<button type="button" class="tree-grip" data-tree-grip tabindex="-1" title="{{t "Zum Verschieben ziehen"}}" aria-label="{{t "Zum Verschieben ziehen"}}"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
@@ -55,8 +55,8 @@
 
 {{/* Ein Blatt (Vorgang bzw. Ersatzteil): Punkt nur mit Priorität, Titel (rot bei überfällig),
      zweite Angabe (.Note, z. B. Nummer und Menge), Status. */}}
-{{define "work-tree-leaf"}}
+{{define "work-tree-leaf"}}{{$two := or .Note .Qty .StatusLabel}}
 <li role="treeitem" class="wt-leaf{{if .Active}} on{{end}}" aria-selected="{{if .Active}}true{{else}}false{{end}}" data-wt-leaf="{{.ID}}" tabindex="-1">
-  <a class="wt-row" href="{{.URL}}" tabindex="-1" title="{{.Title}}">{{with .Icon}}<i class="ti {{.}}" aria-hidden="true"></i>{{end}}{{if .Dot}}<span class="act-dot {{.Dot}}" title="{{t "Priorität"}}: {{.PrioLabel}}"></span>{{end}}<span class="wt-lt{{if .Overdue}} mt-red{{end}}">{{.Title}}</span>{{with .Note}}<small class="wt-note">{{.}}</small>{{end}}{{if .StatusLabel}}<span class="badge {{.StatusClass}}">{{.StatusLabel}}</span>{{end}}</a>
+  <a class="wt-row{{if $two}} wt-two{{end}}" href="{{.URL}}" tabindex="-1" title="{{.Title}}">{{with .Icon}}<i class="ti {{.}} wt-ic{{with $.IconTone}} tone-{{.}}{{end}}" aria-hidden="true"></i>{{end}}{{with .IconLabel}}<span class="sr-only">{{.}}</span>{{end}}<span class="wt-lc"><span class="wt-lt{{if .Overdue}} wt-late{{end}}">{{.Title}}</span>{{if $two}}<span class="wt-l2">{{with .Note}}<small class="wt-note">{{.}}</small>{{end}}{{with .Qty}}<small class="wt-qty{{if $.QtyLow}} low{{end}}">{{.}}</small>{{end}}{{if .StatusLabel}}<span class="wt-pill{{with .StatusTone}} tone-{{.}}{{end}}">{{.StatusLabel}}</span>{{end}}</span>{{end}}</span></a>
 </li>
 {{end}}
