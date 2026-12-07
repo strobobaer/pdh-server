@@ -83,6 +83,9 @@ type updateAgent struct {
 	osOutDir        string                                                   // Ausgabeordner der Einheiten; leer = /run/pdh-os; Test-Haken
 	stateWrite      func(path string, v any) error                           // nil = writeStateJSON; Test-Haken
 
+	cfd              cfdRuntime // cloudflared-Update: Auftrag, Zustand, Sperre (cfd_job.go)
+	cfdBeforeInstall func()     // Test-Haken: im Schritt „laden“ direkt vor dem Umschalten auf „einspielen“ (cfd_job.go)
+
 	// cloudflared-Update (cfd_*.go): Nähte und Pfade, alle leer = Betrieb
 	cfdCmd       func(ctx context.Context, name string, args ...string) ([]byte, error) // nil = exec.CommandContext (LC_ALL=C, 30 s)
 	cfdUnit      func(ctx context.Context, c unitCall) ([]byte, error)                  // nil = execUnit
@@ -150,6 +153,7 @@ func main() {
 		agent.loadOSState()                                // Haken „beim PDH-Update mit aktualisieren“ (os_update.go)
 		agent.loadSingleJob()                              // offener Auftrag (Einzelserver) läuft weiter
 		agent.loadOSJob()                                  // offener Auftrag „Betriebssystem“ läuft weiter (os_job.go)
+		agent.cfdLoad()                                    // offener cloudflared-Auftrag läuft weiter (cfd_job.go)
 		go agent.pruneVersionOrphans(context.Background()) // verwaiste ESPHome-Kandidaten (esppdh_versions.go)
 		go agent.netResume(context.Background())           // wartende Netzwerk-Änderung nach Neustart (net.go)
 	}

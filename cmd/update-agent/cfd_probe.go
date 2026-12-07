@@ -360,6 +360,11 @@ func (a *updateAgent) cfdServiceUsesKnownBinary(svc cfdService, inst cfdInstall)
 // cfdCopyRunning kopiert das laufende Programm (auch eine schon ersetzte Datei: /proc/<pid>/exe
 // wird selbst geöffnet) als Notfallkopie in den Zwischenspeicher und prüft sie mit „--version“.
 func (a *updateAgent) cfdCopyRunning(pid int, version, arch string) (cfdFile, error) {
+	return a.cfdCopyFrom(filepath.Join(a.cfdProcRootPath(), strconv.Itoa(pid), "exe"), version, arch)
+}
+
+// cfdCopyFrom kopiert die Datei src (Programm des Dienstes oder installierte Datei) als Notfallkopie.
+func (a *updateAgent) cfdCopyFrom(srcPath, version, arch string) (cfdFile, error) {
 	if !cfdValidVersion(version) {
 		return cfdFile{}, errCfdPackage
 	}
@@ -371,7 +376,7 @@ func (a *updateAgent) cfdCopyRunning(pid int, version, arch string) (cfdFile, er
 	if err != nil {
 		return cfdFile{}, err
 	}
-	src, err := os.Open(filepath.Join(a.cfdProcRootPath(), strconv.Itoa(pid), "exe"))
+	src, err := os.Open(srcPath)
 	if err != nil {
 		return cfdFile{}, err
 	}

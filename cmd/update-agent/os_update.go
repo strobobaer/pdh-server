@@ -31,11 +31,12 @@ import (
 
 // Besitzer der gemeinsamen Sperre; die Meldung an den Anwender nennt den Besitzer.
 const (
-	lockOS      = "Betriebssystem-Update"
-	lockOSCheck = "Betriebssystem-Prüfung"
-	lockPDH     = "PDH-Update"
-	lockESPHome = "ESPHome-Einrichtung"
-	lockNet     = "Netzwerk-Änderung"
+	lockOS          = "Betriebssystem-Update"
+	lockOSCheck     = "Betriebssystem-Prüfung"
+	lockPDH         = "PDH-Update"
+	lockESPHome     = "ESPHome-Einrichtung"
+	lockNet         = "Netzwerk-Änderung"
+	lockCloudflared = "cloudflared-Update"
 )
 
 // osActions: einzige Aktionen, die der Agent an das Skript weitergibt.
@@ -188,6 +189,8 @@ func lockBusyMsg(owner string) string {
 		return "Die ESPHome-Einrichtung läuft – bitte danach erneut versuchen"
 	case lockNet:
 		return "Eine Netzwerk-Änderung läuft – bitte danach erneut versuchen"
+	case lockCloudflared:
+		return "Ein cloudflared-Update läuft – bitte danach erneut versuchen"
 	}
 	return "Ein anderer Auftrag läuft – bitte danach erneut versuchen"
 }
@@ -202,10 +205,11 @@ func newLockBusy(owner string) *lockBusyError {
 	return &lockBusyError{Owner: owner, Msg: lockBusyMsg(owner)}
 }
 
-// lockShort: Besitzer, die die Sperre nur kurz halten (Prüfung, ESPHome-Einrichtung, Netz-Änderung) –
+// lockShort: Besitzer, die die Sperre nur kurz halten (Prüfung, ESPHome-Einrichtung, Netz-Änderung,
+// cloudflared-Update) –
 // das Wartungsfenster und das Verbund-Update warten darauf; ein laufender Auftrag dauert zu lange.
 func lockShort(owner string) bool {
-	return owner == "" || owner == lockOSCheck || owner == lockESPHome || owner == lockNet
+	return owner == "" || owner == lockOSCheck || owner == lockESPHome || owner == lockNet || owner == lockCloudflared
 }
 
 // ── Zustand ───────────────────────────────────────────────────────────────
@@ -477,7 +481,7 @@ type osStatusResp struct {
 	RebootRequired bool           `json:"reboot_required"`
 	RebootPkgs     []string       `json:"reboot_pkgs"`
 	HeldCount      int            `json:"held_count"`
-	CheckedAt     string         `json:"checked_at"`
+	CheckedAt      string         `json:"checked_at"`
 	WithPDHUpdate  bool           `json:"with_pdh_update"`
 	Job            *ha.UpdateView `json:"job"`
 	LastRun        *osLastRun     `json:"last_run"`
