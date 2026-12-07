@@ -204,7 +204,7 @@ func TestInfraHistoryProjectsHidesWithoutView(t *testing.T) {
 	// Auswahl der Bezüge für einen neuen Kommentar
 	labels := func(u *users.User) string {
 		var s []string
-		for _, o := range p.h.infraCommentRefOptions(p.reqFor(u, "/"), p.infraA) {
+		for _, o := range p.h.infraCommentRefOptions(p.reqFor(u, "/"), p.infraA, p.h.infraHistorySightOf(p.reqFor(u, "/"))) {
 			s = append(s, o.Label)
 		}
 		return strings.Join(s, "|")
@@ -366,8 +366,8 @@ func TestProjectLinkNeedsView(t *testing.T) {
 		t.Errorf("Partner mit Recht: %v", err)
 	}
 
-	// Bezug eines Anlagen-Kommentars
-	if _, _, err := p.h.parseInfraCommentRef(p.reqFor(p.none, "/"), p.infraA, "project:"+p.other); err == nil || !strings.Contains(err.Error(), "nicht ansehen") {
+	// Bezug eines Anlagen-Kommentars: jede Ablehnung lautet gleich (msgInfraRefRejected, seit 0.82.114)
+	if _, _, err := p.h.parseInfraCommentRef(p.reqFor(p.none, "/"), p.infraA, "project:"+p.other); err == nil || err.Error() != msgInfraRefRejected {
 		t.Errorf("Kommentar-Bezug auf fremdes Projekt: %v", err)
 	}
 	if _, _, err := p.h.parseInfraCommentRef(p.reqFor(p.none, "/"), p.infraA, "project:"+p.mine); err != nil {

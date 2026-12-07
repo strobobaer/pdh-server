@@ -330,23 +330,23 @@ type InfraDetailData struct {
 	Partners         []partnerOption      // Auswahl „Lieferant“ im Pflichtenheft (nur wenn eine Art bearbeitet werden darf)
 	ObligationCount  int                  // sichtbare, nicht ersetzte Einträge (Zähler am Reiter)
 	ObligationDue    int                  // davon überfällig oder im Vorlauf
-	HMIBar           SortBar             // Sortierung „Letzte Zugriffe“ am HMI (Vorlage, das Skript lädt neu)
-	ObligationBar    SortBar             // Sortierung der Nachweise
-	ObligationHasLog bool                // mindestens ein Nachweis vorhanden (Leiste zeigen)
-	Users            []UserOption        // Verantwortliche
-	Today            string              // JJJJ-MM-TT (Formular „erledigt am“)
-	EasyTexts        []easyText          // Reiter „Meldetexte“ (easy_texts.go)
-	EasyTextCount    int                 // davon an dieser Anlage wirksam
-	SetupTab         setupInfraTab       // Reiter „Rüsttasten“ und Höchstdauer (setup_catalog.go)
-	DowntimeTab      downtimeInfraTab    // Reiter „Stillstandsgründe“ (downtime_catalog.go)
-	RecordKinds      map[string]bool     // Arten im Reiter „Vorgänge“ (Ansichtsrecht)
-	WorkTab          workInfraTab        // Reiter „Arbeitszeiten“ (work_times_web.go)
-	SetupState       string              // Kennzeichen "running" / "fault" / "" (setup_easy.go)
-	Chamber          []chamberGroup      // Trockenkammer: Reiter „Bauteile“ (chamber.go)
-	ChamberNOK       int                 // davon NOK
-	ChamberParts     []chamberPartOption // Vorschlagsliste „Typ (Ersatzteil)“
-	ESPPDHTab        bool                // Reiter „ESPPDH“: Gerät hier und Recht dafür (infra_esppdh.go)
-	CompanyTab       bool                // Reiter „Firma“: oberster Knoten (company_web.go)
+	HMIBar           SortBar              // Sortierung „Letzte Zugriffe“ am HMI (Vorlage, das Skript lädt neu)
+	ObligationBar    SortBar              // Sortierung der Nachweise
+	ObligationHasLog bool                 // mindestens ein Nachweis vorhanden (Leiste zeigen)
+	Users            []UserOption         // Verantwortliche
+	Today            string               // JJJJ-MM-TT (Formular „erledigt am“)
+	EasyTexts        []easyText           // Reiter „Meldetexte“ (easy_texts.go)
+	EasyTextCount    int                  // davon an dieser Anlage wirksam
+	SetupTab         setupInfraTab        // Reiter „Rüsttasten“ und Höchstdauer (setup_catalog.go)
+	DowntimeTab      downtimeInfraTab     // Reiter „Stillstandsgründe“ (downtime_catalog.go)
+	RecordKinds      map[string]bool      // Arten im Reiter „Vorgänge“ (Ansichtsrecht)
+	WorkTab          workInfraTab         // Reiter „Arbeitszeiten“ (work_times_web.go)
+	SetupState       string               // Kennzeichen "running" / "fault" / "" (setup_easy.go)
+	Chamber          []chamberGroup       // Trockenkammer: Reiter „Bauteile“ (chamber.go)
+	ChamberNOK       int                  // davon NOK
+	ChamberParts     []chamberPartOption  // Vorschlagsliste „Typ (Ersatzteil)“
+	ESPPDHTab        bool                 // Reiter „ESPPDH“: Gerät hier und Recht dafür (infra_esppdh.go)
+	CompanyTab       bool                 // Reiter „Firma“: oberster Knoten (company_web.go)
 }
 
 func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
@@ -362,12 +362,13 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
+	sight := h.infraHistorySightOf(r) // einmal je Aufruf: Filter-Haken und Bezugsauswahl
 	data := InfraDetailData{
 		BaseData:       h.baseData(r, "infrastructure", node.Name, "Untergeordnete Anlagen"),
 		Node:           infraNodeView(node),
 		Types:          infraTypes,
-		HistoryModules: infraHistoryModules,
-		CommentRefs:    h.infraCommentRefOptions(r, id),
+		HistoryModules: h.infraHistoryPageModules(r, id, sight),
+		CommentRefs:    h.infraCommentRefOptions(r, id, sight),
 		HMI:            h.hmiPermsFor(r),
 		Message:        q.Get("msg"), Error: q.Get("err"),
 	}

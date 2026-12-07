@@ -2469,5 +2469,12 @@
  "Die jetzige Zusammenstellung des Cockpits wird die Vorgabe der Firma. Wer sein Cockpit schon angepasst hat, behält es, bis er „Auf Vorgabe zurücksetzen“ drückt.": "Kokpitin mevcut düzeni şirket varsayılanı olur. Kokpitini zaten uyarlamış olan, „Varsayılana sıfırla“ düğmesine basana kadar kendi düzenini korur.",
  "Speichern fehlgeschlagen": "Kaydetme başarısız",
  "Eigene Zusammenstellung verwerfen und die Standard-Widgets anzeigen?": "Kendi düzeninizi atıp varsayılan widget'ları göstermek istiyor musunuz?",
- "Stand nicht lesbar": "Durum okunamıyor"
+ "Stand nicht lesbar": "Durum okunamıyor",
+ "Meinen Wert speichern": "Benim değerimi kaydet",
+ "Inzwischen von %s erfasst: %s (%s).": "Bu arada %s tarafından girildi: %s (%s).",
+ "Inzwischen erfasst: %s (%s).": "Bu arada girildi: %s (%s).",
+ "Inzwischen von %s zurückgesetzt (%s).": "Bu arada %s tarafından sıfırlandı (%s).",
+ "Inzwischen zurückgesetzt (%s).": "Bu arada sıfırlandı (%s).",
+ "Die Checkliste wurde inzwischen geändert – bitte neu laden.": "Kontrol listesi bu arada değiştirildi – lütfen yeniden yükleyin.",
+ "Punkt nicht gefunden": "Madde bulunamadı"
 }

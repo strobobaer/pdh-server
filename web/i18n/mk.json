@@ -2469,5 +2469,12 @@
  "Die jetzige Zusammenstellung des Cockpits wird die Vorgabe der Firma. Wer sein Cockpit schon angepasst hat, behält es, bis er „Auf Vorgabe zurücksetzen“ drückt.": "Тековниот распоред на кокпитот станува стандард на фирмата. Кој веќе го прилагодил својот кокпит, го задржува додека не притисне „Врати на стандард“.",
  "Speichern fehlgeschlagen": "Зачувувањето не успеа",
  "Eigene Zusammenstellung verwerfen und die Standard-Widgets anzeigen?": "Да се отфрли сопствениот распоред и да се прикажат стандардните виџети?",
- "Stand nicht lesbar": "Состојбата не може да се прочита"
+ "Stand nicht lesbar": "Состојбата не може да се прочита",
+ "Meinen Wert speichern": "Зачувај ја мојата вредност",
+ "Inzwischen von %s erfasst: %s (%s).": "Во меѓувреме внесено од %s: %s (%s).",
+ "Inzwischen erfasst: %s (%s).": "Во меѓувреме внесено: %s (%s).",
+ "Inzwischen von %s zurückgesetzt (%s).": "Во меѓувреме поништено од %s (%s).",
+ "Inzwischen zurückgesetzt (%s).": "Во меѓувреме поништено (%s).",
+ "Die Checkliste wurde inzwischen geändert – bitte neu laden.": "Чек-листата во меѓувреме е променета – вчитајте повторно.",
+ "Punkt nicht gefunden": "Точката не е пронајдена"
 }
