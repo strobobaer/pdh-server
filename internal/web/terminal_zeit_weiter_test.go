@@ -84,3 +84,23 @@ func TestZeitAskExpiryScheduled(t *testing.T) {
 		t.Error("main.go startet den Ablauf der Nachfrage nicht im Block der Hintergrunddienste des aktiven Servers")
 	}
 }
+
+// F1 (Schlussprüfung): Beim Kürzen sagt das Terminal neutral „der Rest war schon gebucht“ – die belegte Zeit
+// kann auch nach der gebuchten Lücke liegen (späteste freie Lücke), „davor“ wäre dann falsch.
+func TestZeitShortNoticeNeutral(t *testing.T) {
+	for code, s := range zeitNotices {
+		if strings.Contains(s, "davor") {
+			t.Errorf("%s sagt „davor“: %q", code, s)
+		}
+		if strings.HasSuffix(code, "_kurz") && !strings.Contains(s, "der Rest war schon gebucht") {
+			t.Errorf("%s ohne neutralen Satz: %q", code, s)
+		}
+	}
+	src, err := os.ReadFile("terminal_zeit.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(src), "davor war schon gebucht") {
+		t.Error("terminal_zeit.go: Verlauf sagt noch „davor war schon gebucht“")
+	}
+}

@@ -35,6 +35,7 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Sicherheit
 - Neues Recht „Zeiterfassung verwalten“ (Regelarbeitszeit) für alle, die Rollen verwalten dürfen; es schließt „Zeiten aller sehen“ ein.
+
 ## [0.82.112] – 2026-12-05
 
 ### Neu

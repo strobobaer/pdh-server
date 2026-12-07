@@ -336,7 +336,7 @@ func (h *Handler) zeitStoppedHistory(ctx context.Context, s *zeitStopped, person
 	}
 	msg := fmt.Sprintf("Arbeitszeit am Terminal erfasst: %s, %d min – %s (%s)", s.Name, s.Minutes, place, vorgViaLabel[s.Via])
 	if s.Shortened {
-		msg += " – nur die freie Zeit gebucht, davor war schon gebucht"
+		msg += " – nur die freie Zeit gebucht, der Rest war schon gebucht"
 	}
 	h.vorgHistory(ctx, historyRef(s.RefType), s.RefID, "time", "Arbeitszeit", "", fmt.Sprintf("%d min", s.Minutes), msg, by, s.Via, place, []string{personID})
 }
@@ -684,13 +684,13 @@ var zeitNotices = map[string]string{
 	"start": "Arbeit begonnen.", "wechsel": "Arbeit begonnen – die vorherige Arbeit wurde beendet.", "stop": "Arbeit beendet.",
 	"gehen_arbeit": "Gehen gebucht – die laufende Arbeit wurde beendet.", "pause_arbeit": "Pause Beginn gebucht – die laufende Arbeit wurde beendet.",
 	// Zeit 1: Arbeit nur in der freien Lücke (_kurz) oder ohne Buchung (_ohne); Start beendet die laufende Zeit
-	"stop_kurz":            "Arbeit beendet – gebucht wurde nur die freie Zeit, davor war schon gebucht.",
+	"stop_kurz":            "Arbeit beendet – gebucht wurde nur die freie Zeit, der Rest war schon gebucht.",
 	"stop_ohne":            "Arbeit beendet – ohne Zeitbuchung, die Zeit war schon anders gebucht.",
-	"gehen_kurz":           "Gehen gebucht. Die Arbeit ist beendet – gebucht ist nur die freie Zeit, davor war schon gebucht.",
+	"gehen_kurz":           "Gehen gebucht. Die Arbeit ist beendet – gebucht ist nur die freie Zeit, der Rest war schon gebucht.",
 	"gehen_ohne":           "Gehen gebucht. Die Arbeit ist beendet – ohne Zeitbuchung, die Zeit war schon gebucht.",
-	"pause_kurz":           "Pause Beginn gebucht. Die Arbeit ist beendet – gebucht ist nur die freie Zeit, davor war schon gebucht.",
+	"pause_kurz":           "Pause Beginn gebucht. Die Arbeit ist beendet – gebucht ist nur die freie Zeit, der Rest war schon gebucht.",
 	"pause_ohne":           "Pause Beginn gebucht. Die Arbeit ist beendet – ohne Zeitbuchung, die Zeit war schon gebucht.",
-	"wechsel_kurz":         "Arbeit begonnen. Die vorherige Arbeit ist beendet – gebucht ist nur die freie Zeit, davor war schon gebucht.",
+	"wechsel_kurz":         "Arbeit begonnen. Die vorherige Arbeit ist beendet – gebucht ist nur die freie Zeit, der Rest war schon gebucht.",
 	"wechsel_ohne":         "Arbeit begonnen. Die vorherige Arbeit ist beendet – ohne Zeitbuchung, die Zeit war schon gebucht.",
 	"start_zeit":           "Arbeit begonnen – die laufende Zeit in der Zeiterfassung wurde beendet.",
 	"start_zeit_vergessen": "Arbeit begonnen – die vergessene Zeit in der Zeiterfassung wurde nur bis zur Regelarbeitszeit gebucht. Bitte das Ende im PDH nachtragen.",

@@ -172,7 +172,7 @@ func TestTerminalStopFitGap(t *testing.T) {
 		t.Errorf("Buchungen Berta: %s", n)
 	}
 	for code, want := range map[string]string{
-		"stop_kurz":  "Arbeit beendet – gebucht wurde nur die freie Zeit, davor war schon gebucht.",
+		"stop_kurz":  "Arbeit beendet – gebucht wurde nur die freie Zeit, der Rest war schon gebucht.",
 		"stop_ohne":  "Arbeit beendet – ohne Zeitbuchung, die Zeit war schon anders gebucht.",
 		"start_zeit": "Arbeit begonnen – die laufende Zeit in der Zeiterfassung wurde beendet.",
 	} {
