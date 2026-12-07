@@ -1,6 +1,8 @@
 package web
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"sync"
 	"time"
@@ -77,5 +79,18 @@ func sessionKey(r *http.Request) string {
 // ein Administrator in dieser Sitzung code-server, n8n oder pgAdmin offen hat.
 func (h *Handler) AdminToolsActive(w http.ResponseWriter, r *http.Request) {
 	active := h.actorIsAdmin(r) && h.toolAct.active(sessionKey(r), time.Now())
-	writeJSON(w, http.StatusOK, map[string]bool{"active": active})
+	out := map[string]any{"active": active}
+	// Schlüssel der eigenen Person (wie userKey in pdh-boot): pdh-saver.js entsperrt über den Kanal nur, wenn die
+	// Sitzung derselben Person gehört. Nie die Kennung selbst, nie die einer anderen Person.
+	if u := getUser(r); u != nil && u.ID != "" {
+		out["user"] = userOpenedKey(u.ID)
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// userOpenedKey: kurzer Schlüssel der Person für den Browser (pdh-boot userKey, „Geöffnet“, Bildschirmschoner) –
+// unterscheidet Personen, ohne die Kennung zu verraten.
+func userOpenedKey(id string) string {
+	sum := sha256.Sum256([]byte("pdh-opened:" + id))
+	return hex.EncodeToString(sum[:6])
 }

@@ -2,8 +2,6 @@ package web
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1789,8 +1787,7 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 	}
 	b.UserAvatar = h.userAvatarURL(r.Context(), u.ID)
 	if u.ID != "" {
-		sum := sha256.Sum256([]byte("pdh-opened:" + u.ID))
-		b.UserKey = hex.EncodeToString(sum[:6])
+		b.UserKey = userOpenedKey(u.ID)
 	}
 	if b.CanAppUse && h.db != nil {
 		b.AppStoreSet = h.appStoreConfigured(r.Context())

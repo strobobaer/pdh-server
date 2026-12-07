@@ -1,9 +1,17 @@
 package web
 
 import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"pdh/internal/core/users"
 )
 
 // Korrekturrunde nach der Schlussprüfung (Bildschirmschoner Weg 1): Verhaltenstests der Skripte.
@@ -59,4 +67,36 @@ if (out.length) console.log(out.join('\n'));`)
 func jsLit(s string) string {
 	b, _ := json.Marshal(s)
 	return string(b)
+}
+
+// F6 (N1, C-C1): Die Probe der Sitzung nennt den Schlüssel der angemeldeten Person – derselbe wie userKey in
+// pdh-boot, nie die Kennung selbst. Ohne Anmeldung kein Schlüssel.
+func TestAdminToolsActiveNamesOwnUserKey(t *testing.T) {
+	h := &Handler{}
+	ask := func(u *users.User) map[string]any {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "/api/admin-tools/active", nil)
+		if u != nil {
+			req = req.WithContext(context.WithValue(req.Context(), "user", u))
+		}
+		rec := httptest.NewRecorder()
+		h.AdminToolsActive(rec, req)
+		var got map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	sum := sha256.Sum256([]byte("pdh-opened:u-123"))
+	want := hex.EncodeToString(sum[:6])
+	got := ask(&users.User{ID: "u-123", Role: users.RoleViewer})
+	if got["user"] != want {
+		t.Errorf("user = %v, want %s (userKey in pdh-boot)", got["user"], want)
+	}
+	if strings.Contains(fmt.Sprint(got), "u-123") {
+		t.Errorf("Kennung im Klartext: %v", got)
+	}
+	if _, ok := ask(nil)["user"]; ok {
+		t.Error("ohne Anmeldung ein Schlüssel")
+	}
 }

@@ -65,7 +65,7 @@ function open(name, o) {
   const timer = (every) => (f, ms) => { const t = { at: clock + (ms || 0), f, every: every ? Math.max(ms || 0, 1) : 0 }; w.timers.push(t); return t; };
   const location = { origin: 'http://pdh.test', pathname: '/tickets', replace: u => { w.replaced = u; }, assign: u => { w.assigned = u; } };
   const win = w.win = {
-    PDH_BOOT: { saver: { on: !o.guest, idle: o.idle, wake: 'egal', lock: 600 }, idleMinutes: o.idleMinutes, isAdmin: !!o.isAdmin, userKey: o.guest ? '' : 'u' + n },
+    PDH_BOOT: { saver: { on: !o.guest, idle: o.idle, wake: 'egal', lock: 600 }, idleMinutes: o.idleMinutes, isAdmin: !!o.isAdmin, userKey: o.guest ? '' : (o.userKey || 'p1') },
     crypto: { getRandomValues: a => { a[0] = 50000000 + n * 100000 + (cnt++); a[1] = 0; return a; } },
     localStorage: storage(local), sessionStorage: storage(new Map(o.loginMark ? [['pdh-saver-anmeldung', String(o.loginMark)]] : [])), location,
     setTimeout: timer(false), setInterval: timer(true),
@@ -101,7 +101,10 @@ function open(name, o) {
     }
     if (status === 'netz') return Promise.reject(new TypeError('Failed to fetch'));
     if (url === '/api/admin-tools/active') {
+      // Person der Sitzung (Schlüssel wie userKey in pdh-boot); o.sessionUser null = Feld fehlt (älterer Server)
+      const su = o.sessionUser === undefined ? 'p1' : (typeof o.sessionUser === 'function' ? o.sessionUser() : o.sessionUser);
       json = { active: o.adminBusy ? !!o.adminBusy() : false };
+      if (su !== null) json.user = su;
       const ok = o.session === undefined ? true : (typeof o.session === 'function' ? o.session() : o.session);
       if (!ok) { redirected = true; json = null; } // ohne Sitzung leitet authMiddleware zur Anmeldeseite um (200, HTML)
     }
@@ -514,6 +517,42 @@ const cases = {
     open('C', { loginMark: clock - 1000 });
     await step(500);
     eq('mit Anmeldung verworfen', a.replaced, '/login');
+  },
+  // F6: Entsperren über den Kanal nur, wenn die Sitzung derselben Person gehört; eine andere Person → verwerfen
+  'ende/entsperrt mit Sitzung einer anderen Person: verwerfen, nie entsperren': async () => {
+    let who = 'p1';
+    const a = open('A', { sessionUser: () => who }), b = open('B');
+    a.type(field(), 'x');
+    await until(a, 70000);
+    await step(500);
+    eq('A gesperrt', !!a.layer(), true);
+    who = 'p2';
+    b.chans[0].postMessage({ t: 'ende', grund: 'entsperrt' });
+    await step(500);
+    eq('nicht entsperrt', !!a.layer() && a.main.inert, true);
+    eq('verworfen', a.replaced, '/login');
+  },
+  'ende/entsperrt ohne Angabe der Person: bleibt gesperrt': async () => {
+    const a = open('A', { sessionUser: null }), b = open('B');
+    a.type(field(), 'x');
+    await until(a, 70000);
+    await step(500);
+    b.chans[0].postMessage({ t: 'ende', grund: 'entsperrt' });
+    await step(500);
+    eq('gesperrt', !!a.layer() && a.main.inert, true);
+    eq('nicht verworfen', a.replaced, null);
+  },
+  'lokale Ebene und ende/entsperrt: nur mit Sitzung derselben Person': async () => {
+    let who = 'p2';
+    const a = open('A', { start: 503, sessionUser: () => who }), b = open('B', { start: 503 }), c = open('C', { start: 503 });
+    a.type(field(), 'x');
+    await until(a, 130000, () => a.local());
+    await step(300);
+    eq('alle lokal', a.local() + '/' + b.local() + '/' + c.local(), 'true/true/true');
+    c.chans[0].postMessage({ t: 'ende', grund: 'entsperrt' });
+    await step(500);
+    eq('andere Person: verworfen', a.replaced, '/login');
+    eq('B (dieselbe Person) entsperrt', !!b.layer(), false);
   },
   'ende/anmeldung: gesperrte Fenster verwerfen': async () => {
     const a = open('A'), b = open('B');

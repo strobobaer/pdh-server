@@ -677,10 +677,23 @@
     return p && typeof p.now === 'function' ? p.now() : Date.now();
   }
 
-  // Leise Probe der Sitzung: ohne Anmeldung leitet authMiddleware zur Anmeldeseite um (fetch folgt).
-  function sessionOK() {
+  // Leise Probe der Sitzung: ohne Anmeldung leitet authMiddleware zur Anmeldeseite um (fetch folgt). Die Antwort
+  // nennt den Schlüssel der angemeldeten Person (wie userKey in pdh-boot): 'ok' nur für dieselbe Person,
+  // 'andere' für eine andere, sonst 'nein' (keine Sitzung, Fehler, Antwort ohne Person).
+  function sessionCheck() {
     return timedFetch('/api/admin-tools/active', { cache: 'no-store', credentials: 'same-origin', pdhQuiet: true })
-      .then(function (r) { return r.status === 200 && !r.redirected; }, function () { return false; });
+      .then(function (r) {
+        if (r.status !== 200 || r.redirected) {
+          return 'nein';
+        }
+        return r.json().then(function (d) {
+          var who = d && typeof d.user === 'string' ? d.user : '';
+          if (!who || !boot.userKey) {
+            return 'nein';
+          }
+          return who === boot.userKey ? 'ok' : 'andere';
+        });
+      }).then(null, function () { return 'nein'; });
   }
 
   function adminToolsBusy() {
@@ -793,8 +806,18 @@
         show(m.gesperrt !== false, true); // ein anderes Fenster erreicht das PDH nicht: auch hier lokal sperren
       } else if (m.t === 'ende') {
         if (active && m.grund === 'entsperrt') {
-          // Nur mit gültiger Sitzung (die Sperre hat sie zurückgezogen, erst das Entsperren gibt eine neue).
-          sessionOK().then(function (ok) { if (ok) { unlock(false); } });
+          // Nur mit gültiger Sitzung derselben Person (die Sperre hat sie zurückgezogen, erst das Entsperren gibt
+          // eine neue). Hat sich eine andere Person angemeldet, gehört die Seite nicht mehr ihr: verwerfen.
+          sessionCheck().then(function (s) {
+            if (!active) {
+              return;
+            }
+            if (s === 'ok') {
+              unlock(false);
+            } else if (s === 'andere') {
+              discard('/login');
+            }
+          });
         } else if (active && m.grund === 'anmeldung') {
           discard('/login');
         } else if (!active) {
