@@ -37,6 +37,24 @@ func (h *Handler) constructionRecipients(ctx context.Context, refType, refID str
 // verlorener Hinweis nicht nachgeholt wird (Push-Alarm, Prüfpflicht-Erinnerung), überspringen dann
 // die Runde, statt „keine Empfänger“ einzutragen.
 func (h *Handler) constructionRecipientsErr(ctx context.Context, refType, refID string, uids []string) ([]string, error) {
+	return h.constructionFilterErr(ctx, refType, refID, uids, true)
+}
+
+// constructionSeers: nur die Personen aus uids, die den Datensatz sehen dürfen – ohne Ersatz durch die
+// Projektleitung (für Hinweise, die gerade an diese Personen gerichtet sind: „du wurdest eingetragen“).
+// Ein Ladefehler heißt: niemand.
+func (h *Handler) constructionSeers(ctx context.Context, refType, refID string, uids []string) []string {
+	out, err := h.constructionFilterErr(ctx, refType, refID, uids, false)
+	if err != nil {
+		componentLog("benachrichtigung").Warn().Err(err).Str("typ", refType).Msg("empfänger bei anlagen im bau nicht ermittelbar - kein hinweis")
+		return nil
+	}
+	return out
+}
+
+// constructionFilterErr: constructionRecipientsErr; leadFallback = bleibt niemand übrig, geht der
+// Hinweis an die Projektleitung.
+func (h *Handler) constructionFilterErr(ctx context.Context, refType, refID string, uids []string, leadFallback bool) ([]string, error) {
 	if len(uids) == 0 {
 		return uids, nil
 	}
@@ -107,6 +125,9 @@ func (h *Handler) constructionRecipientsErr(ctx context.Context, refType, refID 
 	}
 	if len(out) > 0 {
 		return out, nil
+	}
+	if !leadFallback {
+		return nil, nil
 	}
 	if lead := snap.Lead[in.ProjectID]; lead != "" {
 		return []string{lead}, nil

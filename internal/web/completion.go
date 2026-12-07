@@ -239,6 +239,13 @@ func (h *Handler) CompletionInfoWeb(w http.ResponseWriter, r *http.Request) {
 	completionJSON(w, http.StatusOK, map[string]any{"success": true, "data": info})
 }
 
+// completionNotifyShared: Hinweis an die Mitwirkenden eines Fertigstellens (nur Chat-Text mit Titel).
+func (h *Handler) completionNotifyShared(ctx context.Context, k completionKind, id string, shared []string, text string) {
+	if to := h.constructionSeers(ctx, k.RefType, id, shared); len(to) > 0 {
+		h.systemNotify(ctx, to, text)
+	}
+}
+
 func (h *Handler) completionColleagues(ctx context.Context, self string, depts []string) []completionColleague {
 	rows, err := h.db.Query(ctx, `
 		SELECT id::text, TRIM(first_name || ' ' || last_name), COALESCE(department, '')
@@ -616,7 +623,7 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 	// Zeit, Mitwirkende und Kommentar sind gespeichert – ab hier nichts mehr zurücknehmen
 	booking = completionBooking{}
 	if len(shared) > 0 {
-		h.systemNotify(ctx, shared, fmt.Sprintf("⏱ %s hat dich bei %s „%s“ als beteiligt eingetragen: %s–%s (%s). Bitte in der Zeiterfassung bestätigen: /time",
+		h.completionNotifyShared(ctx, k, id, shared, fmt.Sprintf("⏱ %s hat dich bei %s „%s“ als beteiligt eingetragen: %s–%s (%s). Bitte in der Zeiterfassung bestätigen: /time",
 			me, k.Label, title, start.Local().Format("02.01. 15:04"), end.Local().Format("15:04"), durationText(sessionMin)))
 	}
 
