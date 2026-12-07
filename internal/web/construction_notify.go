@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"strings"
 )
 
@@ -21,31 +22,48 @@ import (
 // Abfrage für die Anlage des Datensatzes – nie eine je Empfänger. refType "infrastructure":
 // refID ist die Anlage selbst.
 func (h *Handler) constructionRecipients(ctx context.Context, refType, refID string, uids []string) []string {
+	out, err := h.constructionRecipientsErr(ctx, refType, refID, uids)
+	if err != nil {
+		// Projekt unbekannt, also auch keine Leitung: niemand (Chat-Hinweise sind flüchtig)
+		componentLog("benachrichtigung").Warn().Err(err).Str("typ", refType).Msg("empfänger bei anlagen im bau nicht ermittelbar - kein hinweis")
+		return nil
+	}
+	return out
+}
+
+// constructionRecipientsErr wie constructionRecipients, meldet aber einen Ladefehler (Stand der
+// Anlagen im Bau oder Anlage des Datensatzes nicht lesbar) als Fehler. Wege, bei denen ein
+// verlorener Hinweis nicht nachgeholt wird (Push-Alarm, Prüfpflicht-Erinnerung), überspringen dann
+// die Runde, statt „keine Empfänger“ einzutragen.
+func (h *Handler) constructionRecipientsErr(ctx context.Context, refType, refID string, uids []string) ([]string, error) {
 	if len(uids) == 0 {
-		return uids
+		return uids, nil
 	}
 	rt := refAlias(refType)
 	if _, exempt := constructionExempt[rt]; exempt {
-		return uids
+		return uids, nil
 	}
 	infraID := strings.ToLower(strings.TrimSpace(refID))
 	if rt != "infrastructure" {
 		_, id, err := h.recordScopeErr(ctx, rt, refID)
 		if err != nil {
-			return nil // Anlage nicht lesbar: nie offen
+			return nil, err // Anlage nicht lesbar: nie offen
 		}
 		infraID = id
 	}
 	if infraID == "" {
-		return uids
+		return uids, nil
 	}
 	snap, err := h.constructionSnap(ctx)
 	if err != nil || snap == nil {
-		return nil // Stand nicht ladbar, Projekt unbekannt
+		if err == nil {
+			err = errors.New("leerer Stand")
+		}
+		return nil, err // Stand nicht ladbar, Projekt unbekannt
 	}
 	in, building := snap.Infra[infraID]
 	if !building {
-		return uids
+		return uids, nil
 	}
 	var out []string
 	for _, u := range uids {
@@ -54,15 +72,11 @@ func (h *Handler) constructionRecipients(ctx context.Context, refType, refID str
 		}
 	}
 	if len(out) > 0 {
-		return out
+		return out, nil
 	}
 	if lead := snap.Lead[in.ProjectID]; lead != "" {
-		return []string{lead}
+		return []string{lead}, nil
 	}
-	return nil
+	return nil, nil
 }
 
-// Platzhalter (Test zuerst)
-func (h *Handler) constructionRecipientsErr(ctx context.Context, refType, refID string, uids []string) ([]string, error) {
-	return h.constructionRecipients(ctx, refType, refID, uids), nil
-}

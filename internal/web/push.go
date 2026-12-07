@@ -448,8 +448,14 @@ func (h *Handler) pushNewRecords(ctx context.Context, s pushSettings) {
 		recipients := h.pushRecipients(ctx, groups, x.creator)
 		if x.infraID != "" && len(recipients) > 0 {
 			// Anlage im Bau: nur Projektmitglieder (sonst die Projektleitung); der Ersteller bleibt ausgenommen
+			list, err := h.constructionRecipientsErr(ctx, "infrastructure", x.infraID, recipients)
+			if err != nil {
+				// Stand nicht lesbar: nichts eintragen, die nächste Runde (5 s) versucht es erneut
+				componentLog("push").Warn().Err(err).Str("id", x.id).Msg("empfänger nicht ermittelbar - alarm folgt später")
+				continue
+			}
 			var rest []string
-			for _, u := range h.constructionRecipients(ctx, "infrastructure", x.infraID, recipients) {
+			for _, u := range list {
 				if u != x.creator {
 					rest = append(rest, u)
 				}

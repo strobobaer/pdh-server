@@ -5,8 +5,7 @@ import (
 	"errors"
 	"os"
 	"regexp"
-	"strings"
-	"testing"
+		"testing"
 )
 
 // TestConstructionNotifyGuard: jede Stelle, die Hinweise, Erinnerungen oder Push-Alarme an
@@ -31,7 +30,7 @@ func TestConstructionNotifyGuard(t *testing.T) {
 			t.Errorf("%s: Funktion %s nicht gefunden", s.file, s.fn)
 			continue
 		}
-		if !strings.Contains(body, "constructionRecipients(") {
+		if !regexp.MustCompile(`constructionRecipients(Err)?\(`).MatchString(body) {
 			t.Errorf("%s: %s verteilt ohne constructionRecipients(", s.file, s.fn)
 		}
 	}

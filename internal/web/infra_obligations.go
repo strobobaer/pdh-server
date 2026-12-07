@@ -706,6 +706,17 @@ func (h *Handler) runObligationReminders(ctx context.Context) (int, error) {
 	base := strings.TrimRight(strings.TrimSpace(h.mailConfig().PublicURL), "/") // ohne Eintrag: relativer Link
 	sent := 0
 	for _, o := range list {
+		// Empfänger zuerst: erst wenn sie feststehen, gilt die Erinnerung als verschickt. Ist der Stand
+		// der Anlagen im Bau nicht lesbar, bleibt sie offen und kommt im nächsten Lauf.
+		to := []string{o.ResponsibleID}
+		if o.ResponsibleID == "" {
+			to = h.adminIDs(ctx)
+		}
+		to, rerr := h.constructionRecipientsErr(ctx, "infrastructure", o.InfraID, to) // Anlage im Bau: nur Projektmitglieder
+		if rerr != nil {
+			componentLog("benachrichtigung").Warn().Err(rerr).Str("pflicht", o.ID).Msg("erinnerung zurückgestellt - empfänger nicht ermittelbar")
+			continue
+		}
 		col := "reminded_due"
 		if o.State == "overdue" {
 			col = "overdue_reminded_due"
@@ -719,11 +730,6 @@ func (h *Handler) runObligationReminders(ctx context.Context) (int, error) {
 		if tag.RowsAffected() == 0 {
 			continue
 		}
-		to := []string{o.ResponsibleID}
-		if o.ResponsibleID == "" {
-			to = h.adminIDs(ctx)
-		}
-		to = h.constructionRecipients(ctx, "infrastructure", o.InfraID, to) // Anlage im Bau: nur Projektmitglieder
 		h.systemNotify(ctx, to, obligationReminderText(o, base))
 		sent++
 	}
