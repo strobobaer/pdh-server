@@ -224,7 +224,8 @@ var attNotices = map[string]string{
 	"time": "Bitte eine gültige Zeit eingeben.", "kind": "Unbekannte Buchung.", "future": "Die Zeit liegt in der Zukunft.",
 	"gone": "Der Eintrag existiert nicht mehr.", "running": "Laufende Arbeit kann erst nach dem Beenden korrigiert werden.",
 	"order": "Das Ende liegt vor dem Beginn.", "long": "Eine Arbeitszeit darf höchstens 24 Stunden dauern.", "overlap": "Die Zeit überschneidet sich mit einer anderen Arbeit der Person.", "err": "Das hat nicht geklappt.",
-	"fit": "Gespeichert – die Zeit wurde in die freie Lücke eingepasst: gebucht ist %s.", // %s: attFitNotice
+	"fit":  "Gespeichert – die Zeit wurde in die freie Lücke eingepasst: gebucht ist %s.", // %s: attFitNotice
+	"same": "Nichts geändert – Beginn und Ende sind gleich geblieben.",
 }
 
 func attRange(r *http.Request) (from, to time.Time) {
@@ -946,6 +947,15 @@ func (h *Handler) attWorkChange(w http.ResponseWriter, r *http.Request, del bool
 	ne, ok2 := attParseTime(r.FormValue("end"))
 	if !ok1 || !ok2 {
 		attBack(w, r, "time")
+		return
+	}
+	// Das Formular kennt nur Minuten (wie die Zeiterfassung, keepSameMinute): dieselbe Minute = unverändert, die
+	// gespeicherten Sekunden bleiben. Bleiben beide Zeiten und ist nichts nachzubuchen (keine vergessene Arbeit, die
+	// Buchung gibt es schon bzw. es ist keine Arbeit am Vorgang), ändert sich nichts – kein Einpassen, kein Verlauf.
+	ksStart, ksEnd := keepSameMinute(ns, &ne, st, en)
+	ns, ne = ksStart, *ksEnd
+	if ns.Equal(st) && ne.Equal(*en) && !forgotten && (entry != nil || zeitTargetKind(rt) != "") {
+		attBack(w, r, "same")
 		return
 	}
 	if !ne.After(ns) {

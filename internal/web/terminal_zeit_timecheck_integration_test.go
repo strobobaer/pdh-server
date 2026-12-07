@@ -364,19 +364,45 @@ func TestAttendanceWorkEditAfterShortened(t *testing.T) {
 	wid := z.e.id(`SELECT id::text FROM work_sessions WHERE user_id = $1::uuid`, z.anna)
 	var ws, we time.Time
 	z.e.must(z.e.pool.QueryRow(z.e.ctx, `SELECT started_at, ended_at FROM work_sessions WHERE id = $1::uuid`, wid).Scan(&ws, &we))
-	f := url.Values{"start": {ws.In(workLocation).Format(attInputFmt)}, "end": {we.In(workLocation).Format(attInputFmt)}, "reason": {"geprüft"}}
-	// Die Sitzung reicht bis zum Ende am Terminal und damit in die Handbuchung; die Formularzeiten (Minuten) weichen
-	// von der gespeicherten, gekürzten Buchung ab. Die Buchung wird also neu eingepasst: von der Minute des Beginns
-	// bis zum Beginn der Handbuchung – immer n=fit, nie „ok“ (das hieße: wie eingegeben, also mit Überschneidung).
+	var ts0, te0 time.Time
+	z.e.must(z.e.pool.QueryRow(z.e.ctx, `SELECT t.started_at, t.ended_at FROM work_sessions w JOIN time_entries t ON t.id = w.time_entry_id WHERE w.id = $1::uuid`, wid).Scan(&ts0, &te0))
+	hist := func() string {
+		return z.count(`attendance_history WHERE user_id = $1::uuid`, z.anna) + "/" + z.count(`record_history WHERE ref_id = $1::uuid AND field_name = 'Arbeitszeit'`, z.fault)
+	}
+	h0 := hist()
+	// F2 (Schlussprüfung): Dieselben Minuten wie gespeichert, nur der Grund – nichts geändert: kein „eingepasst“,
+	// kein Verlaufseintrag, Sitzung und gekürzte Buchung behalten ihre Sekunden.
+	f := url.Values{"start": {ws.In(workLocation).Format(attInputFmt)}, "end": {we.In(workLocation).Format(attInputFmt)}, "reason": {"nur der Grund"}}
 	rec := z.pdhReq("POST", "/attendance/work/"+wid+"/edit", f, c)
+	if n := tcNotice(rec); rec.Code != http.StatusSeeOther || n != "same" {
+		t.Fatalf("nur Grund: %d %q %s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
+	}
+	var ws1, we1, ts1, te1 time.Time
+	z.e.must(z.e.pool.QueryRow(z.e.ctx, `SELECT w.started_at, w.ended_at, t.started_at, t.ended_at FROM work_sessions w JOIN time_entries t ON t.id = w.time_entry_id WHERE w.id = $1::uuid`, wid).Scan(&ws1, &we1, &ts1, &te1))
+	if !ws1.Equal(ws) || !we1.Equal(we) || !ts1.Equal(ts0) || !te1.Equal(te0) {
+		t.Errorf("nur Grund hat Zeiten geändert: Sitzung %v–%v (war %v–%v), Buchung %v–%v (war %v–%v)", ws1, we1, ws, we, ts1, te1, ts0, te0)
+	}
+	if h := hist(); h != h0 {
+		t.Errorf("nur Grund schreibt Verlauf: %s → %s", h0, h)
+	}
+	// Beginn eine Minute früher: die Sitzung reicht bis zum Ende am Terminal und damit in die Handbuchung. Die
+	// Buchung wird neu eingepasst: von der neuen Minute des Beginns bis zum Beginn der Handbuchung – immer n=fit,
+	// nie „ok“ (das hieße: wie eingegeben, also mit Überschneidung). Das unveränderte Ende behält seine Sekunden.
+	early := ws.Truncate(time.Minute).Add(-time.Minute)
+	f.Set("start", early.In(workLocation).Format(attInputFmt))
+	f.Set("reason", "geprüft")
+	rec = z.pdhReq("POST", "/attendance/work/"+wid+"/edit", f, c)
 	if n := tcNotice(rec); rec.Code != http.StatusSeeOther || n != "fit" {
 		t.Fatalf("Korrektur: %d %q %s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
 	}
-	var ts, te, hs time.Time
-	z.e.must(z.e.pool.QueryRow(z.e.ctx, `SELECT t.started_at, t.ended_at FROM work_sessions w JOIN time_entries t ON t.id = w.time_entry_id WHERE w.id = $1::uuid`, wid).Scan(&ts, &te))
+	var ts, te, hs, we2 time.Time
+	z.e.must(z.e.pool.QueryRow(z.e.ctx, `SELECT t.started_at, t.ended_at, w.ended_at FROM work_sessions w JOIN time_entries t ON t.id = w.time_entry_id WHERE w.id = $1::uuid`, wid).Scan(&ts, &te, &we2))
 	z.e.must(z.e.pool.QueryRow(z.e.ctx, `SELECT started_at FROM time_entries WHERE id = $1::uuid`, hand).Scan(&hs))
-	if !ts.Equal(ws.Truncate(time.Minute)) || !te.Equal(hs) {
-		t.Errorf("Buchung %v–%v, erwartet %v–%v", ts, te, ws.Truncate(time.Minute), hs)
+	if !ts.Equal(early) || !te.Equal(hs) {
+		t.Errorf("Buchung %v–%v, erwartet %v–%v", ts, te, early, hs)
+	}
+	if !we2.Equal(we) {
+		t.Errorf("Ende der Sitzung %v, erwartet unverändert %v (Sekunden)", we2, we)
 	}
 	var overlap int
 	z.e.must(z.e.pool.QueryRow(z.e.ctx, `SELECT count(*) FROM time_entries a, time_entries b WHERE a.user_id = $1::uuid AND b.user_id = a.user_id AND a.id < b.id
