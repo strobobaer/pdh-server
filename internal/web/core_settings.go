@@ -210,6 +210,28 @@ func (h *Handler) StartUpdateChecker(ctx context.Context) {
 	}()
 }
 
+// settingsFirstRedirect: Ziel der Weiterleitung auf das erste sichtbare Blatt. Hinweis (notice),
+// Fehler (error) und der Wunsch nach dem Baum (baum=1, „Zurück“ am Handy) gehen mit; sonst
+// führte „Zurück“ vom ersten Blatt auf sich selbst. Das Ziel ist immer eine eigene Adresse
+// aus dem Baum, die Abfrage nur diese drei Schlüssel, sauber kodiert.
+func settingsFirstRedirect(first string, q url.Values) string {
+	u, err := url.Parse(first)
+	if err != nil || !strings.HasPrefix(first, "/") || strings.HasPrefix(first, "//") {
+		return "/"
+	}
+	vals := u.Query()
+	for _, k := range []string{"notice", "error"} {
+		if v := q.Get(k); v != "" {
+			vals.Set(k, v)
+		}
+	}
+	if q.Get("baum") == "1" {
+		vals.Set("baum", "1")
+	}
+	u.RawQuery = vals.Encode()
+	return u.String()
+}
+
 func (h *Handler) CoreSettingsPage(w http.ResponseWriter, r *http.Request) {
 	base := h.baseData(r, "core-settings", "Core-Einstellungen", "Systemverwaltung")
 	// Abschnitte nach Einzelrecht (Aufgabe 8): eine Quelle mit Navigation und Einstellbaum.
@@ -221,7 +243,7 @@ func (h *Handler) CoreSettingsPage(w http.ResponseWriter, r *http.Request) {
 	cockpit := base.Settings != nil && base.Settings.Cockpit
 	if base.Settings != nil && base.Settings.First != "" {
 		// Ruling W1: neuer Rahmen, kein Abschnitt, kein Cockpit-Widget → erstes sichtbares Blatt
-		http.Redirect(w, r, base.Settings.First, http.StatusFound)
+		http.Redirect(w, r, settingsFirstRedirect(base.Settings.First, r.URL.Query()), http.StatusFound)
 		return
 	}
 	if !coreSectionsAny(secOK) && !cockpit {

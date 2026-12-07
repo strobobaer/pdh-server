@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
 	"sort"
 	"strings"
 	"testing"
@@ -418,6 +420,66 @@ func TestCockpitFirstLeaf(t *testing.T) {
 	// Seite: Weiterleitung auf das Ziel, klassisch weiterhin keine
 	if got := settingsFirstLeaf(h.settingsCanFor(r, b)); got != settingsLeafIndex["core:ruestzeiten"].Href {
 		t.Errorf("settingsFirstLeaf: %q", got)
+	}
+}
+
+// N1/N2/N3 (Aufgabe 14): Die Weiterleitung nimmt notice, error und baum=1 mit (sonst nichts,
+// sauber kodiert, keine fremde Adresse); das Ziel lädt im neuen Rahmen als richtiges Blatt ohne
+// weitere Weiterleitung; mit baum=1 zeigt es am Handy den Baum – „Zurück“ führt nie auf sich selbst.
+func TestCockpitFirstLeafRedirect(t *testing.T) {
+	q := url.Values{"notice": {"Gespeichert & fertig"}, "error": {"x y"}, "baum": {"1"}, "abschnitt": {"zzz"}, "evil": {"1"}}
+	got := settingsFirstRedirect("/categories", q)
+	u, err := url.Parse(got)
+	if err != nil || u.Path != "/categories" {
+		t.Fatalf("Ziel: %q", got)
+	}
+	if v := u.Query(); v.Get("notice") != "Gespeichert & fertig" || v.Get("error") != "x y" || v.Get("baum") != "1" || v.Get("evil") != "" || v.Get("abschnitt") != "" {
+		t.Errorf("Abfrage: %q", got)
+	}
+	if !strings.Contains(got, "notice=Gespeichert+%26+fertig") {
+		t.Errorf("nicht sauber kodiert: %q", got)
+	}
+	// Ziel mit eigener Abfrage (Abschnitt) bleibt, ohne Wünsche gar keine Zusätze
+	if got := settingsFirstRedirect(settingsLeafIndex["core:ruestzeiten"].Href, nil); got != settingsLeafIndex["core:ruestzeiten"].Href {
+		t.Errorf("ohne Abfrage: %q", got)
+	}
+	if got := settingsFirstRedirect("//evil.example/x", q); got != "/" {
+		t.Errorf("fremde Adresse: %q", got)
+	}
+
+	// Ziel folgen: richtiges Blatt, kein weiteres Ziel, mit baum=1 die Baumansicht
+	for _, c := range []struct {
+		perms []string
+		leaf  string
+	}{
+		{[]string{"tickets.view"}, "nav:categories"},
+		{[]string{permSetupEdit}, "core:ruestzeiten"},
+	} {
+		h := sfHandler(c.perms...)
+		r0 := sfReq("/core/settings")
+		b0 := sfBase(h, r0)
+		h.attachSettingsTree(r0, b0)
+		if b0.Settings == nil || b0.Settings.First == "" {
+			t.Fatalf("%s: kein Ziel", c.leaf)
+		}
+		target := settingsFirstRedirect(b0.Settings.First, url.Values{"baum": {"1"}})
+		r := sfReq(target)
+		b := sfBase(h, r)
+		h.attachSettingsTree(r, b)
+		if b.Settings == nil || b.Settings.Sel.Leaf != c.leaf || b.Settings.First != "" {
+			t.Fatalf("%s: Ziel %q lädt als %+v", c.leaf, target, b.Settings)
+		}
+		if b.Settings.Tree.View != "tree" {
+			t.Errorf("%s: mit baum=1 Ansicht %q statt tree", c.leaf, b.Settings.Tree.View)
+		}
+	}
+	// klassischer Rahmen (K5): ohne Core-Abschnitt führt /core/settings auf „/“ – so belassen
+	src, err := os.ReadFile("core_settings.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(src), `!coreSectionsAny(secOK) && !cockpit {`) || !strings.Contains(string(src), `http.Redirect(w, r, "/", http.StatusFound)`) {
+		t.Error("klassisch: ohne Core-Abschnitt soll /core/settings auf / führen")
 	}
 }
 
