@@ -203,8 +203,22 @@ func (h *Handler) EnergyMetersPage(w http.ResponseWriter, r *http.Request) {
 	}
 	d.FilterOn = f.InfraID != "" || f.ConnectionID != "" || f.Unit != "" || f.Kind != "" || f.Query != "" || f.Stale || f.Alarm ||
 		f.Virtual != nil || f.Export != nil || f.Active != nil
+	// Anlagen im Bau (Festlegung 13): Anlage nur als „Pfad bis zum obersten Knoten – Im Bau“; ein
+	// Filter nach einer gesperrten Anlage wirkt wie ein Filter nach dem obersten Knoten im Bau, damit
+	// weder Anzeige noch Trefferzahl eine Unteranlage verraten (ohne Stand: keine Treffer).
+	cs := h.constructionSight(r)
+	infraLabel := h.constructionLabeler(r)
 	if f.InfraID != "" && h.db != nil {
 		_ = h.db.QueryRow(ctx, `SELECT name FROM infrastructure WHERE id = $1::uuid`, f.InfraID).Scan(&d.Filter.InfraLabel)
+		if lid := constructionUUID(f.InfraID); cs.Locked(lid) {
+			if root := cs.Root[lid]; root != "" && !cs.Broken {
+				f.InfraID = root
+			} else {
+				f.AllowedIDs = map[string]bool{}
+			}
+			d.Filter.Infra = f.InfraID
+			d.Filter.InfraLabel, _ = infraLabel(lid, "")
+		}
 	}
 
 	list, err := st.List(ctx, f)
@@ -225,7 +239,8 @@ func (h *Handler) EnergyMetersPage(w http.ResponseWriter, r *http.Request) {
 				label = s.ConnectionName + " · " + s.Name
 			}
 			if s.InfrastructureName != "" {
-				label += " (" + s.InfrastructureName + ")"
+				infra, _ := infraLabel(s.InfrastructureID, s.InfrastructureName)
+				label += " (" + infra + ")"
 			}
 			d.Sources = append(d.Sources, MeterSourceOption{ID: s.ID, Label: label})
 			if s.ConnectionID != "" && !seen[s.ConnectionID] {
@@ -247,13 +262,22 @@ func (h *Handler) EnergyMetersPage(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now()
 	for _, m := range list {
+		var locked bool
+		if m.InfraPath, locked = infraLabel(m.InfraID, m.InfraPath); locked && !meterQueryMatches(m, f.Query) {
+			continue // die Suche traf nur den verborgenen Pfad
+		}
 		row := newMeterRow(m, now)
 		row.Stale = m.LastAt == nil || now.Sub(*m.LastAt) > d.Set.StaleAfter()
-		if _, ok := canEdit[m.InfraID]; !ok {
-			canEdit[m.InfraID] = h.energyCanInfra(r, permEnergyEdit, m.InfraID)
-			canDel[m.InfraID] = h.energyCanInfra(r, permEnergyAdmin, m.InfraID)
+		if locked {
+			// Anlage im Bau: das Recht an der Messstelle zählt (constructionExempt, Abteilung der Anlage)
+			row.CanEdit, row.CanDelete = h.energyCan(r, permEnergyEdit, m.ID), h.energyCan(r, permEnergyAdmin, m.ID)
+		} else {
+			if _, ok := canEdit[m.InfraID]; !ok {
+				canEdit[m.InfraID] = h.energyCanInfra(r, permEnergyEdit, m.InfraID)
+				canDel[m.InfraID] = h.energyCanInfra(r, permEnergyAdmin, m.InfraID)
+			}
+			row.CanEdit, row.CanDelete = canEdit[m.InfraID], canDel[m.InfraID]
 		}
-		row.CanEdit, row.CanDelete = canEdit[m.InfraID], canDel[m.InfraID]
 		row.ThrText, row.ThrAlarms = thresholdCountText(counts[m.ID])
 		row.Recalculating = running != nil && slicesContains(running.MeterKeys, m.Key)
 		d.Rows = append(d.Rows, row)
@@ -262,6 +286,40 @@ func (h *Handler) EnergyMetersPage(w http.ResponseWriter, r *http.Request) {
 	d.CanCreate = h.energyCan(r, permEnergyEdit, "")
 	d.BaseData = h.energyBase(r)
 	h.render(w, "energy_meters", d)
+}
+
+// meterQueryMatches: trifft die Suche q die Messstelle ohne den Pfad ihrer Anlage (Schlüssel, Name,
+// Einheit, Quelle oder die angezeigte Anlage)? Für Messstellen an einer gesperrten Anlage im Bau, deren
+// Treffer sonst den verborgenen Pfad verriete.
+func meterQueryMatches(m energie.Meter, q string) bool {
+	q = strings.ToLower(strings.TrimSpace(q))
+	if q == "" {
+		return true
+	}
+	for _, s := range []string{m.Key, m.Name, m.Unit, m.SourceLabel, m.InfraPath} {
+		if strings.Contains(strings.ToLower(s), q) {
+			return true
+		}
+	}
+	return false
+}
+
+// energyMeterInfraOK: Recht an der gewählten Anlage. Bleibt eine Messstelle an ihrer gespeicherten
+// Anlage im Bau, die die Person nicht sieht (Festlegung 15; das Schreibnetz hat den Wert schon gegen
+// die gespeicherte Anlage geprüft), zählt das Recht an der Messstelle (energyCan, Aufrufer).
+func (h *Handler) energyMeterInfraOK(r *http.Request, meterID, infraID string) bool {
+	if h.energyCanInfra(r, permEnergyEdit, infraID) {
+		return true
+	}
+	if meterID == "" || h.hasPermHook != nil || !h.constructionSight(r).Locked(constructionUUID(infraID)) {
+		return false
+	}
+	st := h.energyStore()
+	if st == nil {
+		return false
+	}
+	cur, err := st.Get(r.Context(), meterID)
+	return err == nil && constructionUUID(cur.InfraID) == constructionUUID(infraID)
 }
 
 // meterSaveInput: Eingabe von POST /energy/meters/save-web.
@@ -313,7 +371,7 @@ func (h *Handler) EnergyMeterSaveWeb(w http.ResponseWriter, r *http.Request) {
 		writeGlobalBoardError(w, http.StatusNotFound, meterSaveMessage(energie.ErrNotFound))
 		return
 	}
-	if !h.energyCanInfra(r, permEnergyEdit, in.InfraID) || (in.ID != "" && !h.energyCan(r, permEnergyEdit, in.ID)) {
+	if !h.energyMeterInfraOK(r, in.ID, in.InfraID) || (in.ID != "" && !h.energyCan(r, permEnergyEdit, in.ID)) {
 		energyDenied(w, r)
 		return
 	}

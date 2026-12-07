@@ -5437,6 +5437,7 @@ func (h *Handler) ITPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	data.Types, data.Filters = itTypeOptions(cats, ""), itFilterOptions(cats)
+	infraLabel := h.constructionLabeler(r) // Anlage im Bau: nur „Pfad bis zum obersten Knoten – Im Bau“
 	for _, a := range all {
 		if visible != nil && !visible[a.ID] {
 			continue
@@ -5456,7 +5457,7 @@ func (h *Handler) ITPage(w http.ResponseWriter, r *http.Request) {
 			StatusLabel: statusLabels[string(a.Status)], StatusClass: statusClasses[string(a.Status)],
 			IPAddress: a.IPAddress, Hostname: a.Hostname,
 			Manufacturer: a.Manufacturer, Model: a.Model, SerialNo: a.SerialNo, Location: a.Location,
-			InfraName: a.InfraName, Notes: a.Notes,
+			InfraName: itInfraLabel(infraLabel, a), Notes: a.Notes,
 		})
 	}
 	data.NetCandidates = h.itNetOpenCandidates(r.Context())
@@ -5569,6 +5570,9 @@ func (h *Handler) ITDetail(w http.ResponseWriter, r *http.Request) {
 		Types:    itTypeOptions(cats, string(a.Type)),
 		Notice:   itNetDetailNotices[r.URL.Query().Get("n")], Err: itNetDetailErrors[r.URL.Query().Get("e")],
 	}
+	// Anlage im Bau: Anzeige und Auswahl nur „… – Im Bau“, die gespeicherte Kennung bleibt Wert der
+	// Auswahl (Festlegung 15: Speichern ohne Anlagenwechsel geht über constructionKeep)
+	data.Asset.InfraName, _ = h.constructionInfraLabel(r, data.Asset.InfrastructureID, data.Asset.InfraName)
 	data.Supplier = h.itSupplierLink(ctx, id)
 	if data.Supplier != nil {
 		data.SupplierID = data.Supplier.ID
