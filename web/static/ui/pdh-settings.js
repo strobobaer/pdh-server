@@ -251,27 +251,6 @@
     if (changed().indexOf(f) < 0) { if (!changed().length) status('ok', T('Keine Änderungen zu speichern.')); return; }
     doSave();
   }, true);
-  // Im neuen Rahmen haben Einstellformulare keinen eigenen Knopf mehr. Ein relativer Selektor in
-  // hx-disabled-elt / hx-indicator („find button“, „closest …“), der ins Leere läuft, lässt htmx abstürzen
-  // (null.htmx-internal-data) – das Speichern im Menüband sendet dann nichts. Vor der Anfrage werden solche
-  // Teile entfernt (htmx liest die Attribute erst nach htmx:beforeRequest). Alles andere bleibt unberührt.
-  function pruneTargets(el) {
-    ['hx-disabled-elt', 'hx-indicator'].forEach(function (a) {
-      var v = el.getAttribute(a);
-      if (!v || !/(^|,)\s*(find|closest)\s/.test(v)) return;
-      var keep = v.split(',').filter(function (part) {
-        var m = /^\s*(find|closest)\s+(.+?)\s*$/.exec(part);
-        if (!m) return true;
-        try { return !!(m[1] === 'find' ? el.querySelector(m[2]) : (el.closest && el.closest(m[2]))); } catch (x) { return false; }
-      });
-      if (keep.length === v.split(',').length) return;
-      if (keep.length) el.setAttribute(a, keep.join(',').trim()); else el.removeAttribute(a);
-    });
-  }
-  document.addEventListener('htmx:beforeRequest', function (e) {
-    var el = e.detail && e.detail.elt;
-    if (el && typeof el.getAttribute === 'function' && typeof el.querySelector === 'function') pruneTargets(el);
-  }, true);
   // Ein Abruf, der ein Formular mit ungespeicherten Eingaben ersetzen würde (z. B. die Zertifikatskarte, die
   // sich alle 5 Sekunden neu lädt): nicht ausführen. Das eigene, von der Person ausgelöste oder in der
   // Rückfrage bestätigte Senden ist ausgenommen (es wird nie gestoppt – sonst wäre kein Formular mehr zu speichern,
