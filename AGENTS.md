@@ -2503,8 +2503,11 @@ und 3 drückt bis auf Weiteres der Anwender.
     „Speichern“ im Band schlug bei UniFi, Omada, Zertifikaten und SNMP-Profil fehl (Formular verwies mit
     `hx-disabled-elt="find button"` auf den im neuen Rahmen fehlenden Knopf); behoben in den Vorlagen (Attribut nur
     unter `{{if not .NewFrame}}`, Wächter `hx_relative_test.go`), ein zuerst gebauter globaler htmx-Wächter wurde auf
-    Einwand von Codex zurückgenommen. Offen: Merge, Testverbund, Browserprüfung von F1–F7 und der
-    Karte Zeiterfassung im Einstellbaum, 10.10.0.202 (Anwender, mit Sicherung). Nächster Schritt: 3b
+    Einwand von Codex zurückgenommen. **Auf `main`** (07.12.2026, Merge `42d29005`, Dauerfreigabe) und dem
+    Testverbund (beide Server 0.82.119, Migration 258, aktiv jetzt `pdh-server` 10.10.0.17, keine Fehler im
+    Protokoll); im Browser abgenommen (Speichern im Band bei UniFi, Omada, Cloudflare und Zeiterfassung,
+    F1–F7, klassischer Rahmen, 16 Ansichten ohne Befund; die Betriebssystem-Aktion ist im Verbund nicht
+    prüfbar; Prüfkonto gesperrt). Offen: 10.10.0.202 (Anwender, mit Sicherung). Nächster Schritt: 3b
     (Benutzer, Rollen, Abteilungen, Rechte).
 65. **Bäume auf allen Seiten, Teil 1 = 0.82.120 (vorläufig)** (Anwender 07.12.2026; Plan
     `docs/superpowers/plans/` laut Ledger `.superpowers/sdd/2026-12-07-baeume-alle-seiten/`,
