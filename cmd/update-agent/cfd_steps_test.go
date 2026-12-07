@@ -1392,3 +1392,24 @@ func TestCfdServiceRestartedAfterFailure(t *testing.T) {
 		}
 	})
 }
+
+// K6: nach dem Sperren wird die installierte Version noch einmal geprüft – kein unbemerktes Downgrade.
+func TestCfdVersionChangedBeforeInstallRefused(t *testing.T) {
+	s := newCfdSc(t)
+	s.onUnit(s.key("2026.12.0", false, false), "2026.12.0", "", nil)
+	s.a.cfdBeforeInstall = func() { s.setVersion("2026.12.1") } // jemand hat inzwischen etwas Neueres eingespielt
+	if _, err := s.a.startCfdJob(t.Context(), cfdUpdateReq("2026.12.0")); err != nil {
+		t.Fatal(err)
+	}
+	s.a.cfdStep(t.Context())
+	j, _ := s.a.cfdSnapshot()
+	if j.Outcome != cfdOutFailed || !strings.Contains(j.Result, "nichts geändert") {
+		t.Fatalf("%+v", j)
+	}
+	if u := s.units(); len(u) != 0 {
+		t.Errorf("trotzdem eingespielt: %q", u)
+	}
+	if h := s.a.lockHolder(); h != "" {
+		t.Errorf("Sperre %q", h)
+	}
+}

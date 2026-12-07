@@ -875,6 +875,12 @@ func (a *updateAgent) cfdFetch(pctx context.Context, j cfdJob) {
 	if h := a.cfdBeforeInstall; h != nil {
 		h()
 	}
+	if j.Kind != cfdKindRestart { // unter der Sperre noch einmal lesen: wer inzwischen etwas anderes eingespielt hat, wird nicht überschrieben
+		if inst := a.cfdDetect(ctx); inst.Err != "" || inst.Version != j.From {
+			fail("Die installierte Version hat sich seit dem Start geändert – fehlgeschlagen, nichts geändert")
+			return
+		}
+	}
 	j.File, j.Fallback = target, fb
 	by, err := a.cfdBeginInstall(&j)
 	switch {
