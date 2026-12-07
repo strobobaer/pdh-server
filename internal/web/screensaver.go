@@ -385,8 +385,14 @@ func (h *Handler) SaverStart(w http.ResponseWriter, r *http.Request) {
 		saverFail(w, http.StatusInternalServerError, "Der Bildschirmschoner konnte nicht gestartet werden.")
 		return
 	}
-	// erst jetzt abmelden: scheitert das Ausstellen, bleibt die Sitzung
-	h.revokeRequestSession(r)
+	// erst jetzt abmelden: scheitert das Ausstellen, bleibt die Sitzung. Der Rückzug muss in der Datenbank
+	// stehen, sonst gälte das Token am anderen Server weiter – dann kein Start (503), das Fenster versucht es
+	// erneut bzw. sperrt lokal (pdh-saver.js).
+	if err := h.revokeRequestSessionStored(r); err != nil {
+		componentLog("schoner").Error().Err(err).Msg("start: rückzug der sitzung nicht gespeichert")
+		saverFail(w, http.StatusServiceUnavailable, "Der Bildschirmschoner konnte gerade nicht starten. Es wird gleich noch einmal versucht.")
+		return
+	}
 	clearSessionCookies(w)
 	setSaverPassCookie(w, r, raw, pass.Exp)
 	reason := "abgemeldet"

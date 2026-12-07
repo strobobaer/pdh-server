@@ -1,0 +1,81 @@
+//go:build integration
+
+package web
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// Korrekturrunde nach der Schlussprüfung (Bildschirmschoner Weg 1): Integrationstests.
+
+// saverFailRevocations: Schreiben in session_revocations scheitert für die Person uid (Trigger), bis zum Aufräumen.
+func (e *atEnv) saverFailRevocations(uid string) (drop func()) {
+	e.t.Helper()
+	name := "pdh_test_rev_fail_" + regexp.MustCompile(`[^a-z0-9]`).ReplaceAllString(strings.ToLower(e.sfx), "")
+	e.exec(`CREATE FUNCTION ` + name + `() RETURNS trigger LANGUAGE plpgsql AS $f$
+		BEGIN
+			IF NEW.user_id = '` + uid + `'::uuid THEN RAISE EXCEPTION 'Prüfung: Rückzug scheitert'; END IF;
+			RETURN NEW;
+		END $f$`)
+	e.exec(`CREATE TRIGGER ` + name + ` BEFORE INSERT ON session_revocations FOR EACH ROW EXECUTE FUNCTION ` + name + `()`)
+	done := false
+	drop = func() {
+		if done {
+			return
+		}
+		done = true
+		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `DROP TRIGGER IF EXISTS `+name+` ON session_revocations`)
+		_, _ = e.pool.Exec(bg, `DROP FUNCTION IF EXISTS `+name+`()`)
+	}
+	e.t.Cleanup(drop)
+	return drop
+}
+
+// F4 (N7, C-A1): Der Start gelingt nur mit gespeichertem Rückzug. Scheitert das Speichern, antwortet er 503 –
+// ohne Cookies, ohne Ausweis, und das Token gilt weiter (auch nicht nur im Speicher dieses Servers zurückgezogen).
+func TestSaverStartNeedsStoredRevocation(t *testing.T) {
+	e := newATEnv(t)
+	h := e.saverH()
+	e.setting("screensaver.on", "true")
+	uid := e.user("ssRevFail", "viewer", false)
+	drop := e.saverFailRevocations(uid)
+	tok := e.saverLogin(h, uid)
+	for _, body := range []string{`{"gesperrt":true}`, `{"gesperrt":false}`} {
+		w := httptest.NewRecorder()
+		h.SaverStart(w, saverHTTP("POST", "/schoner/start", body, &http.Cookie{Name: "pdh_token", Value: tok}))
+		if w.Code != http.StatusServiceUnavailable {
+			t.Fatalf("%s: %d %s, want 503", body, w.Code, w.Body)
+		}
+		if n := len(w.Result().Cookies()); n != 0 {
+			t.Errorf("%s: %d Cookies gesetzt bzw. gelöscht", body, n)
+		}
+		if strings.Contains(w.Body.String(), "Prüfung") {
+			t.Errorf("%s: Text der Datenbank in der Antwort: %s", body, w.Body)
+		}
+		if h.sessionUser(saverHTTP("GET", "/tickets", "", &http.Cookie{Name: "pdh_token", Value: tok})) == nil {
+			t.Fatalf("%s: Sitzung nach gescheitertem Start nicht mehr gültig", body)
+		}
+	}
+	var n int
+	e.must(e.pool.QueryRow(e.ctx, `SELECT count(*) FROM session_revocations WHERE token_hash = $1`, tokenFingerprint(tok)).Scan(&n))
+	if n != 0 {
+		t.Fatalf("Rückzug trotzdem gespeichert: %d", n)
+	}
+	// Datenbank wieder in Ordnung: der nächste Versuch gelingt, der Rückzug steht in der Datenbank.
+	drop()
+	w := httptest.NewRecorder()
+	h.SaverStart(w, saverHTTP("POST", "/schoner/start", `{"gesperrt":true}`, &http.Cookie{Name: "pdh_token", Value: tok}))
+	if w.Code != http.StatusOK || cookieOf(w, "pdh_saver") == nil {
+		t.Fatalf("Start danach: %d", w.Code)
+	}
+	e.must(e.pool.QueryRow(e.ctx, `SELECT count(*) FROM session_revocations WHERE token_hash = $1`, tokenFingerprint(tok)).Scan(&n))
+	if n != 1 {
+		t.Fatalf("Rückzug nicht gespeichert: %d", n)
+	}
+}

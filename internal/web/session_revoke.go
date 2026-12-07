@@ -157,6 +157,38 @@ func (h *Handler) revokeSessionFP(ctx context.Context, fp, sub string, exp time.
 		exp = time.Now().Add(24 * time.Hour) // Token ohne Ablauf: so lange wie das Cookie
 	}
 	h.sessRev.set(fp, true, exp, time.Now())
+	return h.storeRevocation(ctx, fp, sub, exp)
+}
+
+// revokeRequestSessionStored: das Token der Anfrage zurückziehen – erst in session_revocations, dann im Speicher.
+// Scheitert das Speichern, bleibt das Token gültig (auch im Speicher dieses Servers) und der Fehler kommt zurück:
+// Der Bildschirmschoner startet dann nicht, statt eine Sitzung zu hinterlassen, die nur dieser Server für beendet
+// hält. Am Spiegel (nur lesen) und ohne Datenbank nur im Speicher (wie beim Abmelden).
+func (h *Handler) revokeRequestSessionStored(r *http.Request) error {
+	c, err := r.Cookie("pdh_token")
+	if err != nil || c.Value == "" {
+		return nil
+	}
+	s := h.parseSessionToken(c.Value)
+	if s.problem != "" {
+		return nil
+	}
+	exp := time.Now().Add(24 * time.Hour) // Token ohne Ablauf: so lange wie das Cookie
+	if s.exp > 0 {
+		exp = time.Unix(s.exp, 0)
+	}
+	fp := tokenFingerprint(c.Value)
+	if h.db != nil && !h.Mirror().On {
+		if err := h.storeRevocation(r.Context(), fp, s.sub, exp); err != nil {
+			return err
+		}
+	}
+	h.sessRev.set(fp, true, exp, time.Now())
+	return nil
+}
+
+// storeRevocation: Rückzug in session_revocations schreiben (ein vorhandener Eintrag bleibt), abgelaufene löschen.
+func (h *Handler) storeRevocation(ctx context.Context, fp, sub string, exp time.Time) error {
 	if h.db == nil {
 		return nil
 	}
