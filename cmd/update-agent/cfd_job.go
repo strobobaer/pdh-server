@@ -602,14 +602,19 @@ func (a *updateAgent) abortCfdJob(by string) error {
 		a.cfd.mu.Unlock()
 		return nil
 	}
-	j.AbortedBy = by
-	j.Seq++
 	s := *j
-	cancel := a.cfd.stepCancel
+	s.AbortedBy = by
+	s.Seq++
 	a.cfd.mu.Unlock()
+	// erst speichern, dann merken: ein Abbruch, der nicht gespeichert werden kann, gilt nicht (und wird gemeldet)
 	if err := a.writeState(cfdJobFile(), s); err != nil {
 		log.Printf("cloudflared: cloudflared-job.json nicht gespeichert: %v", err)
+		return errors.New("Der Abbruch konnte nicht gespeichert werden – nichts abgebrochen")
 	}
+	a.cfd.mu.Lock()
+	a.cfd.job.AbortedBy, a.cfd.job.Seq = s.AbortedBy, s.Seq // saveMu hält jeden anderen Schreiber fern
+	cancel := a.cfd.stepCancel
+	a.cfd.mu.Unlock()
 	if cancel != nil {
 		cancel() // ein laufendes Herunterladen bricht sofort ab
 	}

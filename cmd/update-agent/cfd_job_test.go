@@ -928,3 +928,26 @@ func TestCfdAdvanceWithoutLockNeverInstalls(t *testing.T) {
 		}
 	}
 }
+
+// K4: scheitert das Speichern des Abbruchs, meldet abortCfdJob den Fehler und merkt den Abbruch nicht.
+func TestCfdAbortSaveFailureReported(t *testing.T) {
+	a, f, _ := cfdJobAgent(t)
+	cfdFakeDeb(a, f, "2026.12.0")
+	cfdFakeDeb(a, f, "2026.11.2")
+	if _, err := a.startCfdJob(t.Context(), cfdUpdateReq("2026.12.0")); err != nil {
+		t.Fatal(err)
+	}
+	a.stateWrite = func(path string, v any) error {
+		if path == cfdJobFile() {
+			return errors.New("Platte voll")
+		}
+		return writeStateJSON(path, v)
+	}
+	err := a.abortCfdJob("Anna")
+	if err == nil {
+		t.Fatal("Fehler beim Speichern als Erfolg gemeldet")
+	}
+	if j, _ := a.cfdSnapshot(); j.AbortedBy != "" || !j.open() {
+		t.Errorf("Abbruch gemerkt, obwohl nicht gespeichert: %+v", j)
+	}
+}
