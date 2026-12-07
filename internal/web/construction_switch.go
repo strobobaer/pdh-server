@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -331,24 +332,41 @@ func (h *Handler) holdConstruction(ctx context.Context) (func(), error) {
 	if h.db == nil {
 		return func() {}, nil
 	}
+	// Ein Halter je Prozess: Wartende liegen hier, nicht auf einer Pool-Verbindung. Sonst belegten
+	// gleichzeitige Änderungen alle Verbindungen mit dem Warten auf die Sperre, und der Inhaber fände
+	// für Prüfung und Schreiben keine freie – eine Verklemmung.
+	select {
+	case constructionHold <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 	conn, err := h.db.Acquire(ctx)
 	if err != nil {
+		<-constructionHold
 		return nil, err
 	}
 	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock(hashtext('pdh_infra_construction'))`); err != nil {
 		_ = conn.Conn().Close(context.Background()) // unklarer Stand: Sitzung beenden
 		conn.Release()
+		<-constructionHold
 		return nil, err
 	}
+	var once sync.Once
 	return func() {
-		uctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if _, err := conn.Exec(uctx, `SELECT pg_advisory_unlock(hashtext('pdh_infra_construction'))`); err != nil {
-			_ = conn.Conn().Close(uctx)
-		}
-		conn.Release()
+		once.Do(func() { // ein zweiter Aufruf gäbe sonst den Platz eines anderen Halters frei
+			uctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if _, err := conn.Exec(uctx, `SELECT pg_advisory_unlock(hashtext('pdh_infra_construction'))`); err != nil {
+				_ = conn.Conn().Close(uctx)
+			}
+			conn.Release()
+			<-constructionHold
+		})
 	}, nil
 }
+
+// constructionHold: ein Halter der Sitzungssperre je Prozess (holdConstruction).
+var constructionHold = make(chan struct{}, 1)
 
 // HoldConstruction: holdConstruction für projects.Handler.LockPeople (cmd/server/main.go).
 func (h *Handler) HoldConstruction(ctx context.Context) (func(), error) {
