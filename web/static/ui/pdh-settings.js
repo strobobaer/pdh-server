@@ -7,7 +7,7 @@
 // stehen, die Antwort entscheidet (nach Erfolg gilt das Formular wieder als sauber, nach einem Fehler nicht).
 // Formulare in einem Bereich mit data-settings-watch, die nicht markiert sind (Eintragen, Prüfen …), sind
 // Aktionen mit eigenem Knopf: ihre Eingaben werden überwacht (Nachfrage beim Wechsel, Hinweis beim Verlassen,
-// kein Abruf ersetzt sie still), das Band sichert sie nur, wenn sonst nichts geändert ist.
+// kein Abruf ersetzt sie still); das Band sendet sie nie, es nennt nur ihren eigenen Knopf.
 (function () {
   'use strict';
   var T = function (k) { return typeof window.pdhT === 'function' ? window.pdhT(k) : k; };
@@ -75,10 +75,8 @@
     if (!gone.length || typeof window.confirm !== 'function') return true;
     return window.confirm(sub(T('‚%s‘ wird gespeichert. Die Änderungen in ‚%s‘ gehen dabei verloren. Weiter?'), [title(f), gone.map(title).join(', ')]));
   }
-  // das Formular mit dem Fokus, sonst das zuletzt geänderte; Einstellformulare (markiert) vor Aktionsformularen
+  // das Formular mit dem Fokus, sonst das zuletzt geänderte (nur Einstellformulare, siehe doSave)
   function pick(list) {
-    var marked = list.filter(isMarked);
-    if (marked.length) list = marked;
     var a = document.activeElement;
     for (var i = 0; i < list.length; i++) if (a && list[i].contains(a)) return list[i];
     return last && list.indexOf(last) >= 0 ? last : list[list.length - 1];
@@ -123,7 +121,13 @@
     if (sending) return sending;
     var list = changed();
     if (!list.length) { status('ok', T('Keine Änderungen zu speichern.')); return true; }
-    var f = pick(list);
+    // Das Band sendet nur Einstellformulare (markiert). Aktionsformulare (Eintrag anlegen, Profil anlegen …)
+    // haben einen eigenen Knopf: nennen, nie absenden. Ihre Eingaben bleiben für die Nachfrage beim Weggehen.
+    var own = list.filter(function (x) { return !isMarked(x); });
+    if (own.length) status('warn', sub(T('‚%s‘ hat einen eigenen Knopf.'), [own.map(title).join(', ')]));
+    var marked = list.filter(isMarked);
+    if (!marked.length) return false;
+    var f = pick(marked);
     var why = f.getAttribute('data-settings-why');
     if (why) { status('warn', why); return false; } // Speichern gesperrt (z. B. Einstellungsdatei nicht beschreibbar)
     if (typeof f.reportValidity === 'function' && !f.reportValidity()) return false;

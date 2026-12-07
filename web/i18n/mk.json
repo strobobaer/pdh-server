@@ -2410,6 +2410,8 @@
  "Auch ‚%s‘ hat ungespeicherte Änderungen – Speichern sichert immer nur einen Teil.": "И ‘%s’ има незачувани промени – зачувувањето секогаш чува само еден дел.",
  "‚%s‘ wird gespeichert. Die Änderungen in ‚%s‘ gehen dabei verloren. Weiter?": "‘%s’ ќе се зачува. Промените во ‘%s’ ќе се изгубат. Продолжи?",
  "‚%s‘ hat ungespeicherte Änderungen – bitte erst speichern oder verwerfen.": "‘%s’ има незачувани промени – прво зачувајте или отфрлете.",
+ "‚%s‘ hat einen eigenen Knopf.": "‘%s’ има сопствено копче.",
+ "Eingabe geändert": "Внесот е променет",
  "Die Anzeige wird erst aktualisiert, wenn ‚%s‘ gespeichert oder verworfen ist.": "Прикажувањето се освежува дури откако ‘%s’ ќе се зачува или отфрли.",
  "Die Einstellungsdatei ist für den PDH-Dienst nicht beschreibbar.": "Датотеката со поставки не може да ја запишува услугата PDH.",
  "%d Zertifikate (Nextcloud) laufen in den nächsten 30 Tagen ab.": "%d сертификати (Nextcloud) истекуваат во следните 30 дена.",

@@ -167,10 +167,15 @@ const cases = {
     p.click('lnk'); eq('Nachfrage nach Fehler', !!p.dialog(), true);
     p = load(); p.edit('u', 'b'); p.click('lnk'); eq('Blattwechsel fragt', !!p.dialog(), true); eq('noch hier', p.loc.href, '');
     await p.press('Verwerfen'); eq('Verwerfen geht weiter', p.loc.href, '/tickets'); eq('nicht gesendet', p.sent.length, 0);
+    // „Speichern“ in der Nachfrage sendet nie ein Aktionsformular (F1): nichts geht ab, die Nachfrage bleibt
     p = load(); p.edit('u', 'b'); p.click('lnk'); await p.press('Speichern');
-    eq('Speichern sendet', p.sent.join(), 'w1'); eq('wartet auf die Antwort', p.loc.href, '');
-    done(p, true); await tick(); await tick(); eq('danach weiter', p.loc.href, '/tickets');
-    p = load(); p.edit('u', 'b'); p.click('lnk'); await p.press('Speichern'); done(p, false); await tick(); await tick();
+    eq('Aktionsformular: nichts gesendet', p.sent.length, 0); eq('Aktionsformular: bleibt', p.loc.href, ''); eq('Aktionsformular: Nachfrage bleibt', !!p.dialog(), true);
+    // ein Einstellformular mit hx-post (h1) wartet auf die Antwort
+    const doneH = (q, ok) => q.id('h1').fire('htmx:afterRequest', { detail: { successful: ok, elt: q.id('h1') } });
+    p = load(); p.edit('hm', 'x'); p.click('lnk'); await p.press('Speichern');
+    eq('Speichern sendet', p.sent.join(), 'h1'); eq('wartet auf die Antwort', p.loc.href, '');
+    doneH(p, true); await tick(); await tick(); eq('danach weiter', p.loc.href, '/tickets');
+    p = load(); p.edit('hm', 'x'); p.click('lnk'); await p.press('Speichern'); doneH(p, false); await tick(); await tick();
     eq('Fehler: bleibt', p.loc.href, ''); eq('Nachfrage bleibt', !!p.dialog(), true);
     p = load(); p.edit('u', 'b'); p.window.pdhSettings.reset(); eq('nach Verwerfen', ask(p), false);
   },
@@ -179,7 +184,8 @@ const cases = {
     const ask = p => { const e = { preventDefault() { this.prevented = true; } }; p.on.beforeunload(e); return e.prevented === true && e.returnValue === ''; };
     const bad = p => p.id('w1').fire('htmx:afterRequest', { detail: { successful: true, elt: p.id('w1'), xhr: { getResponseHeader: k => (k === 'X-PDH-Error' ? 'Abgelehnt' : null) } } });
     let p = load(); p.edit('u', 'b'); p.submit('w1'); bad(p); eq('bleibt geändert', ask(p), true);
-    p = load(); p.edit('u', 'b'); p.click('lnk'); await p.press('Speichern'); bad(p); await tick(); await tick();
+    const badH = q => q.id('h1').fire('htmx:afterRequest', { detail: { successful: true, elt: q.id('h1'), xhr: { getResponseHeader: k => (k === 'X-PDH-Error' ? 'Abgelehnt' : null) } } });
+    p = load(); p.edit('hm', 'x'); p.click('lnk'); await p.press('Speichern'); badH(p); await tick(); await tick();
     eq('keine Navigation', p.loc.href, ''); eq('Nachfrage bleibt', !!p.dialog(), true);
   },
   // P2: nur die Antwort auf die eigene Anfrage zählt; bei outerHTML ist das Formular schon abgehängt
@@ -188,12 +194,12 @@ const cases = {
     let p = load(); p.edit('u', 'b'); p.submit('w1');
     p.body.fire('htmx:afterRequest', { detail: { successful: true, elt: p.id('lnk') } });
     eq('fremde Antwort beendet nichts', ask(p), true);
-    p = load(); p.edit('u', 'b'); p.click('lnk'); await p.press('Speichern');
+    p = load(); p.edit('hm', 'x'); p.click('lnk'); await p.press('Speichern');
     p.body.fire('htmx:afterRequest', { detail: { successful: true, elt: p.id('lnk') } }); await tick(); await tick();
     eq('fremder Erfolg: wartet weiter', p.loc.href, '');
     p.body.fire('htmx:responseError', { detail: { elt: p.id('lnk') } }); await tick(); await tick();
     eq('fremder Fehler: Nachfrage bleibt', !!p.dialog(), true); eq('kein Abbruch', p.loc.href, '');
-    p.id('w1').fire('htmx:afterRequest', { detail: { successful: true, elt: p.id('w1') } }); await tick(); await tick();
+    p.id('h1').fire('htmx:afterRequest', { detail: { successful: true, elt: p.id('h1') } }); await tick(); await tick();
     eq('eigene Antwort zählt', p.loc.href, '/tickets');
     p = load(); p.edit('u', 'b'); p.submit('w1'); const w1 = p.id('w1'); w1.detach();
     p.body.fire('htmx:afterRequest', { detail: { successful: true, elt: w1 } });
@@ -393,6 +399,30 @@ Object.assign(cases, {
     await p.window.pdhEdit.save();
     eq('Speichern ruft das Raster', saved, 1); eq('nichts aus Einstellformularen gesendet', p.sent.length, 0);
     eq('danach keine Rückfrage beim Verlassen', ask(p), false);
+  },
+});
+
+// Korrekturrunde der Schlussprüfung (final-fixes.md)
+Object.assign(cases, {
+  // F1: „Speichern“ im Band sendet nie ein Aktionsformular; es nennt dessen eigenen Knopf
+  'F1 Band sendet kein Aktionsformular': async () => {
+    const warns = p => p.log.filter(x => x.startsWith('warn: '));
+    let p = load();
+    p.edit('u', 'b');
+    eq('nur Aktionsformular: Ergebnis', p.window.pdhSettings.save(), false);
+    eq('nur Aktionsformular: nichts gesendet', p.sent.length, 0); eq('nur Aktionsformular: kein commit', p.commits, 0);
+    eq('Hinweis', warns(p).pop(), 'warn: ‚UniFi‘ hat einen eigenen Knopf.');
+    eq('Schritt bleibt', p.window.pdhEdit.dirty(), true);
+    p.click('lnk'); eq('Nachfrage beim Weggehen bleibt', !!p.dialog(), true);
+    // Enter im Aktionsformular löst das Band nicht aus (Bestand), Enter im Einstellformular schon
+    p = load(); p.edit('a', '2'); p.edit('u', 'b'); p.id('a').focus();
+    p.window.pdhSettings.save();
+    eq('Einstell- und Aktionsformular: nur das Einstellformular geht', p.sent.join(), 'f1');
+    eq('Hinweis nennt das andere', warns(p).filter(x => x.indexOf('eigenen Knopf') >= 0).join('|'), 'warn: ‚UniFi‘ hat einen eigenen Knopf.');
+    // htmx-Einstellformular (h1) im selben Bereich wie das Aktionsformular: h1 geht, w1 nicht
+    p = load(); p.edit('v', '2'); p.edit('hm', 'x'); p.id('lnk').focus();
+    p.window.pdhSettings.save();
+    eq('htmx: nur das Einstellformular geht', p.sent.join(), 'h1');
   },
 });
 
