@@ -382,8 +382,12 @@ func infraHiddenProjectsLiteral(hidden []string) string {
 // (Vorgang ohne Anlage) gilt als „nicht sichtbar“. Braucht infraCommentRefJoins und die CTE free
 // (infraHistoryTreeCTE(p+1)); $p Benutzer, $p+1 Abteilungen, $p+2 eingeschränkt.
 func infraCommentVisibleSQL(allowed, hidden []string, p int) string {
+	// auch ein freier Kommentar (ohne Bezug) an einer Unteranlage im Bau bleibt Nicht-Mitgliedern
+	// verborgen: die Anlage des Kommentars muss zu den nicht gesperrten gehören ($p+2 eingeschränkt,
+	// $p+3 nicht gesperrt – wie in recScopeAt)
 	return `(` + infraCommentKindsSQL + ` <@ ` + infraKindsLiteral(allowed) + `
 		  AND NOT (COALESCE(c.ref_type, '') = 'project' AND COALESCE(c.ref_id::text, '') = ANY(` + infraHiddenProjectsLiteral(hidden) + `))
+		  AND (NOT $` + strconv.Itoa(p+2) + `::bool OR c.infrastructure_id::text = ANY($` + strconv.Itoa(p+3) + `::text[]))
 		  AND COALESCE(` + infraCommentScopeSQL(p) + `, false))`
 }
 

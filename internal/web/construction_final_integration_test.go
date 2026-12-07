@@ -544,6 +544,38 @@ func TestConstructionFinalWatch(t *testing.T) {
 	}
 }
 
+func TestConstructionFinalHistoryComments(t *testing.T) {
+	e, h, out := newFinalEnv(t)
+	mem := e.user("fnmem9", "viewer", false)
+	e.member(mem)
+	e.warm()
+	h.forgetConstruction()
+	text := "FinalW9 " + e.sfx
+	cid := e.id(`INSERT INTO infrastructure_comments (infrastructure_id, text, created_by) VALUES ($1::uuid, $2, $3::uuid) RETURNING id::text`, e.presse, text, e.creator)
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM infrastructure_comments WHERE id = $1::uuid`, cid)
+	})
+	seen := func(uid string) bool {
+		u, err := h.users.GetByID(e.ctx, uid)
+		e.must(err)
+		req := withUser(httptest.NewRequest("GET", "/infrastructure/"+e.halle+"/history", nil), u)
+		res, err := h.loadInfraHistory(e.ctx, req, e.halle, parseInfraHistoryFilter(req), 50)
+		e.must(err)
+		for _, en := range res.Entries {
+			if strings.Contains(en.Title, text) || strings.Contains(en.Body, text) {
+				return true
+			}
+		}
+		return false
+	}
+	if seen(out) {
+		t.Errorf("Nicht-Mitglied: freier Kommentar einer Unteranlage im Bau in der Historie")
+	}
+	if !seen(mem) {
+		t.Errorf("Mitglied: freier Kommentar einer Unteranlage im Bau fehlt")
+	}
+}
+
 // C2: die öffentliche Tafel (ohne Anmeldung) zeigt keinen Vorgang an einer Anlage im Bau – weder in
 // der Liste noch im Zeitstrahl.
 func TestConstructionFinalPublicBoard(t *testing.T) {
