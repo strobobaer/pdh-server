@@ -348,11 +348,14 @@ type saverStartState struct {
 	iat    time.Time
 	exp    time.Time
 	lock   time.Time // zero = keine Sperre
+	first  bool      // nur saverStartStore: diese Anfrage hat den Rückzug angelegt (xmax = 0)
 }
 
 // saverStartStore schreibt den Rückzug des Tokens und den Stand des Ausweises in einer Anweisung (gemeinsam für beide
 // Server). Der Ausweis einer Sitzung ist immer derselbe: Gerät, Ausstellung und Ablauf stammen vom ersten Start, die
-// Sperre wird nur hochgestuft (später, nie früher) – gleich, in welcher Reihenfolge Starts ankommen.
+// Sperre wird nur hochgestuft (später, nie früher) – gleich, in welcher Reihenfolge Starts ankommen. first meldet in
+// derselben Anweisung, ob diese Anfrage die Zeile angelegt hat: Nur sie löscht die Sitzungs-Cookies (L1) – zwei
+// gleichzeitig angenommene Starts können sonst beide eine inzwischen neue Anmeldung im Browser löschen.
 func (h *Handler) saverStartStore(ctx context.Context, fp, uid string, tokExp time.Time, dev string, now, passExp, lock time.Time) (saverStartState, error) {
 	var lockArg any
 	if !lock.IsZero() {
@@ -373,8 +376,8 @@ func (h *Handler) saverStartStore(ctx context.Context, fp, uid string, tokExp ti
 			saver_lock_until = GREATEST(session_revocations.saver_lock_until, EXCLUDED.saver_lock_until),
 			expires_at = GREATEST(session_revocations.expires_at, EXCLUDED.expires_at),
 			saver_issued_at = COALESCE(session_revocations.saver_issued_at, EXCLUDED.saver_issued_at)
-		RETURNING user_id::text, saver_device, saver_issued_at, saver_exp, saver_lock_until`,
-		fp, uid, tokExp, dev, now, passExp, lockArg).Scan(&user, &st.device, &st.iat, &st.exp, &lk)
+		RETURNING user_id::text, saver_device, saver_issued_at, saver_exp, saver_lock_until, (xmax = 0)`,
+		fp, uid, tokExp, dev, now, passExp, lockArg).Scan(&user, &st.device, &st.iat, &st.exp, &lk, &st.first)
 	if err != nil {
 		return saverStartState{}, err
 	}
@@ -513,6 +516,12 @@ func (h *Handler) SaverStart(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		h.sessRev.set(fp, true, tokExp, now)
+		if !st.first {
+			// Ein zweiter, gleichzeitig angenommener Start derselben Sitzung: wie eine Wiederholung – derselbe Ausweis,
+			// kein Sitzungs-Cookie (der erste hat es gelöscht; eine inzwischen neue Anmeldung bleibt).
+			h.saverStartAnswer(w, r, fp, st)
+			return
+		}
 		clearSessionCookies(w)
 		if !h.saverStartAnswer(w, r, fp, st) {
 			return
