@@ -425,17 +425,20 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	data.GanttItems = gantt
-	// Abteilungsrechte: nur fuer angemeldete, eingeschraenkte Personen (die
-	// oeffentliche Tafel ohne Anmeldung bleibt vollstaendig)
+	// Abteilungsrechte und Bau-Sperre: für angemeldete, eingeschränkte Personen. Die öffentliche
+	// Tafel ohne Anmeldung hat keine Abteilungsgrenze, aber die leere Person: Vorgänge an Anlagen
+	// im Bau fallen weg (Projektmodus B1, Schlusskorrektur C2).
 	var scopeIDs map[string]*idSight
+	uid, role := "", ""
 	if u := h.sessionUser(r); u != nil {
-		if sc := h.deptScopeFor(ctx, u.ID, string(u.Role)); sc != nil {
-			scopeIDs = map[string]*idSight{
-				"fault": h.allowedIDsFor(ctx, sc, "fault"), "ticket": h.allowedIDsFor(ctx, sc, "ticket"),
-				"maintenance": h.allowedIDsFor(ctx, sc, "maintenance_task"), "task": h.allowedIDsFor(ctx, sc, "task"),
-			}
-			data.GanttItems = h.scopeGantt(ctx, sc, data.GanttItems)
+		uid, role = u.ID, string(u.Role)
+	}
+	if sc := h.deptScopeFor(ctx, uid, role); sc != nil {
+		scopeIDs = map[string]*idSight{
+			"fault": h.allowedIDsFor(ctx, sc, "fault"), "ticket": h.allowedIDsFor(ctx, sc, "ticket"),
+			"maintenance": h.allowedIDsFor(ctx, sc, "maintenance_task"), "task": h.allowedIDsFor(ctx, sc, "task"),
 		}
+		data.GanttItems = h.scopeGantt(ctx, sc, data.GanttItems)
 	}
 	// Vorlauf: eine Wartung gilt ab „anstehend ab“ (am Auftrag, Vorlauf in Arbeitstagen) als anstehend
 	upcomingFrom := map[string]time.Time{}

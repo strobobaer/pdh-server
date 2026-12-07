@@ -14,6 +14,10 @@ import (
 
 	"pdh/internal/core/infrastructure"
 	"pdh/internal/core/users"
+	"pdh/internal/modules/faults"
+	"pdh/internal/modules/maintenance"
+	"pdh/internal/modules/tasks"
+	"pdh/internal/modules/tickets"
 )
 
 // newFinalEnv: Halle (sichtbar) › Linie (im Bau) › Presse; ein Nicht-Mitglied mit Rechten überall.
@@ -27,7 +31,9 @@ func newFinalEnv(t *testing.T) (*b5Env, *Handler, string) {
 	e.build()
 	e.warm()
 	h := &Handler{db: e.pool, rbac: e.rb, users: users.NewService(users.NewRepository(e.pool), cpSecret, 1), jwtSecret: cpSecret,
-		infra: infrastructure.NewService(infrastructure.NewRepository(e.pool))}
+		infra:   infrastructure.NewService(infrastructure.NewRepository(e.pool)),
+		tickets: tickets.NewService(tickets.NewRepository(e.pool)), tasks: tasks.NewService(tasks.NewRepository(e.pool)),
+		faults: faults.NewService(faults.NewRepository(e.pool), nil), maint: maintenance.NewService(maintenance.NewRepository(e.pool))}
 	h.construction = &constructionCache{load: h.loadConstructionSnapshot}
 	return e, h, out
 }
@@ -61,5 +67,27 @@ func TestConstructionFinalHistoryParens(t *testing.T) {
 	rt.ServeHTTP(rec, creq)
 	if strings.Contains(rec.Body.String(), title) {
 		t.Errorf("CSV zeigt Vorgang im Bau: %s", rec.Body.String())
+	}
+}
+
+// C2: die öffentliche Tafel (ohne Anmeldung) zeigt keinen Vorgang an einer Anlage im Bau – weder in
+// der Liste noch im Zeitstrahl.
+func TestConstructionFinalPublicBoard(t *testing.T) {
+	e, h, _ := newFinalEnv(t)
+	title := "FinalC2 " + e.sfx
+	tk := e.id(`INSERT INTO tickets (title, description, priority, status, created_by, infrastructure_id, due_date)
+		VALUES ($1, '', 'medium', 'open', $2::uuid, $3::uuid, now() + interval '1 day') RETURNING id::text`, title, e.creator, e.presse)
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `DELETE FROM record_history WHERE ref_id = $1`, tk)
+		_, _ = e.pool.Exec(bg, `DELETE FROM tickets WHERE id = $1::uuid`, tk)
+	})
+	rec := httptest.NewRecorder()
+	h.GlobalDashboardData(rec, httptest.NewRequest("GET", "/global/data", nil))
+	if rec.Code != 200 {
+		t.Fatalf("HTTP %d: %s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), title) || strings.Contains(rec.Body.String(), tk) {
+		t.Errorf("öffentliche Tafel zeigt Vorgang im Bau")
 	}
 }
