@@ -1,6 +1,10 @@
 package web
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -9,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"pdh/internal/core/users"
 	"pdh/internal/modules/timetracking"
 )
 
@@ -82,5 +87,28 @@ func TestTimeModalsFitScreen(t *testing.T) {
 		if !strings.Contains(s, want) {
 			t.Errorf("pdh.css ohne %q", want)
 		}
+	}
+}
+
+// „Ende vor Beginn“ in der Oberfläche: derselbe Satz und derselbe Status wie in der Schnittstelle.
+// „Endzeit ist ungültig“ bleibt nur für eine nicht lesbare Eingabe.
+func TestTimeManualEndBeforeStartSameAsAPI(t *testing.T) {
+	h := &Handler{}
+	post := func(start, end string) *httptest.ResponseRecorder {
+		form := url.Values{"started_at": {start}, "ended_at": {end}}
+		req := httptest.NewRequest(http.MethodPost, "/time/manual-web", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req = req.WithContext(context.WithValue(req.Context(), "user", &users.User{ID: "u1", Role: "worker"}))
+		w := httptest.NewRecorder()
+		h.TimeManualWeb(w, req)
+		return w
+	}
+	w := post("2026-12-06T10:00", "2026-12-06T09:00")
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "Das Ende liegt vor dem Beginn.") {
+		t.Errorf("Ende vor Beginn: %d %q", w.Code, w.Body.String())
+	}
+	w = post("2026-12-06T10:00", "kaputt")
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Endzeit ist ungültig") {
+		t.Errorf("unlesbares Ende: %d %q", w.Code, w.Body.String())
 	}
 }
