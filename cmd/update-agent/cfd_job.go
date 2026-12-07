@@ -142,6 +142,7 @@ type cfdRuntime struct {
 	release             func() // gemeinsame Sperre lockCloudflared; mu
 	jobSeq              atomic.Int64
 	stepCancel          context.CancelFunc // bricht das laufende Laden ab; mu
+	noLockAt            time.Time          // seit wann dem Auftrag die Sperre fehlt; mu
 }
 
 func cfdJobFile() string   { return filepath.Join(drStateDir(), "cloudflared-job.json") }

@@ -38,10 +38,15 @@ const (
 
 // cfdExec: der einzige Aufrufer der Naht cfdCmd (kurze Befehle, LC_ALL=C, Frist 30 s).
 func (a *updateAgent) cfdExec(ctx context.Context, name string, args ...string) ([]byte, error) {
+	return a.cfdExecT(ctx, cfdCmdTimeout, name, args...)
+}
+
+// cfdExecT: wie cfdExec mit eigener Frist d (z. B. der Neustart des Dienstes).
+func (a *updateAgent) cfdExecT(ctx context.Context, d time.Duration, name string, args ...string) ([]byte, error) {
 	if a.cfdCmd != nil {
 		return a.cfdCmd(ctx, name, args...)
 	}
-	ctx, cancel := context.WithTimeout(ctx, cfdCmdTimeout)
+	ctx, cancel := context.WithTimeout(ctx, d)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Env = append(os.Environ(), "LC_ALL=C")

@@ -270,10 +270,18 @@ func (a *updateAgent) cfdHaveLock(j *cfdJob) bool {
 	if busy == "" {
 		a.cfd.mu.Lock()
 		a.cfd.release = release
+		a.cfd.noLockAt = time.Time{}
 		a.cfd.mu.Unlock()
 		return true
 	}
-	if a.now().Sub(j.StepAt) < cfdLockMax {
+	// die Frist läuft ab dem Zeitpunkt, an dem die Sperre fehlt (nicht ab dem Schrittbeginn)
+	a.cfd.mu.Lock()
+	if a.cfd.noLockAt.IsZero() {
+		a.cfd.noLockAt = a.now()
+	}
+	since := a.cfd.noLockAt
+	a.cfd.mu.Unlock()
+	if a.now().Sub(since) < cfdLockMax {
 		return false
 	}
 	log.Printf("cloudflared: Sperre gehört %s – Auftrag %s wird beendet", busy, j.ID)
@@ -319,6 +327,7 @@ func (a *updateAgent) cfdInstallStep(ctx context.Context, j *cfdJob, persist fun
 			a.cfdInstallLocked(j, persist)
 			return
 		}
+		cfdLogOut(out) // weder Ziel noch Sperre: die Ausgabe der beendeten Einheit gehört ins Protokoll
 	}
 	if j.Tries >= cfdMaxTries || now.Sub(j.StartedAt) > cfdJobMax {
 		a.cfdInstallFailed(ctx, j, nil, persist)
@@ -407,7 +416,7 @@ func (a *updateAgent) cfdRestartStep(ctx context.Context, j *cfdJob, persist fun
 	}
 	_ = persist()
 	rctx, cancel := context.WithTimeout(ctx, cfdRestartWait)
-	_, err := a.cfdExec(rctx, "systemctl", "try-restart", "cloudflared")
+	_, err := a.cfdExecT(rctx, cfdRestartWait, "systemctl", "try-restart", "cloudflared")
 	cancel()
 	if err != nil {
 		log.Printf("cloudflared: systemctl try-restart: %s", cfdRedact(err.Error()))

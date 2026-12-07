@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -1219,5 +1220,50 @@ func TestCfdInstallRefusesChangedTargetFile(t *testing.T) {
 	}
 	if _, st := s.a.cfdSnapshot(); len(st.Failed) != 0 {
 		t.Errorf("Failed %+v", st.Failed)
+	}
+}
+
+// Prüfung Aufgabe 5, K: die Frist für die fehlende Sperre läuft ab deren Verlust, nicht ab StepAt.
+func TestCfdLockClockStartsWhenLockMissing(t *testing.T) {
+	s := newCfdSc(t)
+	s.start("2026.12.0", false)
+	s.clk.add(10 * time.Minute) // der Schritt ist längst alt
+	s.a.cfd.mu.Lock()
+	rel := s.a.cfd.release
+	s.a.cfd.release = nil
+	s.a.cfd.mu.Unlock()
+	rel()
+	hold, busy := s.a.lockTryExclusive(lockESPHome)
+	if busy != "" {
+		t.Fatal(busy)
+	}
+	defer hold()
+	s.a.cfdStep(t.Context())
+	if j, _ := s.a.cfdSnapshot(); j.Outcome != "" {
+		t.Fatalf("sofort beendet: %+v", j)
+	}
+	s.clk.add(6 * time.Minute)
+	s.a.cfdStep(t.Context())
+	if j, _ := s.a.cfdSnapshot(); j.Outcome != cfdOutFailed {
+		t.Fatalf("nach 5 min: %+v", j)
+	}
+}
+
+// Prüfung Aufgabe 5, K: die Ausgabe einer beendeten Einheit ohne Ergebnis kommt geschwärzt ins Protokoll.
+func TestCfdResumeLogsEndedUnitOutput(t *testing.T) {
+	s := newCfdSc(t)
+	s.onUnit(s.key("2026.12.0", false, false), "2026.12.0", "", nil)
+	j := s.start("2026.12.0", false)
+	j.Unit, j.UnitAt = "pdh-cfd-einspielen-9", s.clk.now()
+	_ = s.a.cfdPut(j)
+	s.a.osUnitActive = func(context.Context, string) bool { return false }
+	_ = os.MkdirAll(s.a.cfdOutDir, 0o700)
+	_ = os.WriteFile(filepath.Join(s.a.cfdOutDir, "pdh-cfd-einspielen-9.out"), []byte("dpkg: Fehler --token eyJhbGciOiJIUzI1NiJ9abcdefghijklmnop\n"), 0o600)
+	var buf strings.Builder
+	log.SetOutput(&buf)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	s.a.cfdStep(t.Context())
+	if !strings.Contains(buf.String(), "dpkg: Fehler") || strings.Contains(buf.String(), "eyJhbGci") {
+		t.Errorf("Protokoll: %s", buf.String())
 	}
 }
