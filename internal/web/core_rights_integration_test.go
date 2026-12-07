@@ -140,7 +140,24 @@ func TestCoreSettingsSingleRightsIntegration(t *testing.T) {
 					t.Errorf("%s/%s: %d Core-Blätter im Baum", frame, p.name, n)
 				}
 			}
-			if !full {
+			if !full && frame == "new" {
+				// F3: bekannter, aber nicht erlaubter oder unbekannter Abschnitt – wie ohne Abschnitt aufs
+				// erste eigene Blatt (nicht alle Abschnitte mit grauem „Speichern“); Hinweis und Fehler gehen
+				// mit, Rückfragen (ask) nicht
+				for q, want := range map[string]string{
+					"?abschnitt=updates&ask=1&notice=x": p.first + "&notice=x",
+					"?abschnitt=quatsch&error=y":        p.first + "&error=y",
+					"?abschnitt=betriebssystem&ask=os":  p.first,
+				} {
+					if code, loc, _ := get(p.uid, q); code != http.StatusFound || loc != want {
+						t.Errorf("%s/%s %s: %d %q statt Weiterleitung auf %q", frame, p.name, q, code, loc, want)
+					}
+				}
+				if code, _, b := get(p.uid, "?abschnitt="+p.only); code != http.StatusOK || !strings.Contains(b, coreSectionMarks[p.only]) {
+					t.Errorf("%s/%s: eigener Abschnitt nicht gezeigt (%d)", frame, p.name, code)
+				}
+			}
+			if !full && frame == "classic" {
 				// bekannter, aber nicht erlaubter Abschnitt (samt Rückfrage): nie dessen Karte
 				code, _, body = get(p.uid, "?abschnitt=updates&ask=1&notice=x")
 				if code != http.StatusOK || strings.Contains(body, coreSectionMarks["updates"]) || strings.Contains(body, "Installierter Commit") ||

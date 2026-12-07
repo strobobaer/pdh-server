@@ -159,10 +159,13 @@ func (h *Handler) attachSettingsTree(r *http.Request, b *BaseData) {
 		// in CoreSettingsPage, weil baseData das Menüband gleich danach baut.
 		f.Cockpit = true
 		f.CockpitFirm = h.coreMay(r, permUIDefaults)
-	} else if r.URL.Path == "/core/settings" && f.Section == "" && q.Get("abschnitt") == "" {
+	} else if r.URL.Path == "/core/settings" && f.Section == "" {
 		// Ruling W1: ohne Cockpit-Widget auf das erste sichtbare Blatt (auch die Wurzel des Baums
-		// „Alle Einstellungen“ führt hierher) – nie stumm auf „/“. Ein nicht erlaubter ?abschnitt=
-		// zeigt weiter die eigenen Abschnitte (Rückfragen und Hinweise der Adresse bleiben).
+		// „Alle Einstellungen“ führt hierher) – nie stumm auf „/“. Ein unbekannter oder nicht
+		// erlaubter ?abschnitt= (alte Adresse, Lesezeichen) genauso (F3): sonst stünden alle eigenen
+		// Abschnitte da und „Speichern“ im Band wäre grau. Hinweis, Fehler und baum=1 gehen mit
+		// (settingsFirstRedirect), eine Rückfrage (ask) nicht. Das erste Blatt ist immer ein
+		// erlaubter Abschnitt oder eine andere Seite – keine Schleife.
 		f.First = settingsFirstLeaf(c)
 	}
 	f.Form = settingsLeafHasForm(f.Sel.Leaf)
