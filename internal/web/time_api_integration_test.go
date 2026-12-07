@@ -202,3 +202,24 @@ func TestTimeAPIStartStop(t *testing.T) {
 		t.Error("fremde Zeit gelöscht")
 	}
 }
+
+// F10: Ein nicht lesbarer Körper beim Stopp wird mit 400 abgewiesen – die Zeit läuft weiter (vorher: Stopp „jetzt“).
+// Ein leerer Körper bleibt erlaubt und stoppt jetzt.
+func TestTimeAPIStopBadBody(t *testing.T) {
+	f := newTimeAPIFx(t)
+	u := f.person("tapi-bad")
+	run := f.add(u, f.uuid(), time.Now().Add(-time.Hour), nil)
+	for _, body := range []string{`{"ended_at":`, `{"ended_at":"gestern"}`, `[]`} {
+		if code, out := f.do(u, "POST", "/"+run+"/stop", body); code != http.StatusBadRequest {
+			t.Errorf("Körper %q: %d %q, erwartet 400", body, code, out.Error)
+		}
+	}
+	var running bool
+	f.e.must(f.e.pool.QueryRow(f.e.ctx, `SELECT ended_at IS NULL FROM time_entries WHERE id = $1::uuid`, run).Scan(&running))
+	if !running {
+		t.Fatal("Zeit trotz unlesbarem Körper gestoppt")
+	}
+	if code, out := f.do(u, "POST", "/"+run+"/stop", ""); code != http.StatusOK {
+		t.Errorf("leerer Körper: %d %q, erwartet 200", code, out.Error)
+	}
+}

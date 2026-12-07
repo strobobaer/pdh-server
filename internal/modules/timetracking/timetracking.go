@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -877,7 +878,11 @@ func stoppedOut(list []timecheck.Stopped) []stoppedJSON {
 func (h *Handler) Stop(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	var in StopEntryInput
-	json.NewDecoder(r.Body).Decode(&in)
+	// leerer Körper: Stopp jetzt; ein Körper, der sich nicht lesen lässt, stoppt nichts
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil && !errors.Is(err, io.EOF) {
+		response.Error(w, http.StatusBadRequest, "ungültige eingabe")
+		return
+	}
 	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
 	res, err := h.svc.StopWith(r.Context(), id, userID, in.EndedAt)
 	switch {
