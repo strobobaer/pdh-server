@@ -488,6 +488,7 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 	// ── Zeit planen und vorab prüfen (Zeit 1) ──
 	// Vor dem Verschieben und vor jedem Schreiben: Überschneidet sich die eigene Zeit oder die einer
 	// Kollegin/eines Kollegen mit einer anderen Buchung, kommt der Satz (409) und nichts wird geschrieben.
+	// Ausnahme laufende Uhr: Dort prüft erst die Schreibstelle (gekürzte Strecke), fail() nimmt zurück.
 	tw := h.timeWriter()
 	desc := k.Label + ": " + title
 	viaNote := h.terminalViaNote(r) // am Terminal gewählt, nicht selbst angemeldet (terminal_vorgaenge.go)
@@ -498,8 +499,10 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 	var start, end time.Time
 	switch {
 	case runID != "":
-		// die laufende Uhr endet jetzt (auf die freie Lücke gekürzt); geprüft werden nur die Mitwirkenden
-		start, end = runStart, now
+		// Die laufende Uhr endet jetzt, auf die freie Lücke gekürzt – welche Strecke das ist, weiß erst tw.Stop.
+		// Keine Vorprüfung mit runStart–now (die wäre länger als das Gebuchte und lehnte zu Unrecht ab): Die
+		// Mitwirkenden prüft die Schreibstelle beim Anlegen mit der tatsächlich gebuchten Strecke; lehnt sie
+		// ab, nimmt fail() die Uhr (Reopen) und ein Verschieben zurück.
 	case in.Minutes > 0:
 		start = now.Add(-time.Duration(in.Minutes) * time.Minute)
 		if t, e := time.ParseInLocation("2006-01-02T15:04", in.Start, time.Local); e == nil {

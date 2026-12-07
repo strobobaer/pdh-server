@@ -329,3 +329,90 @@ func TestCompletionLockOrder(t *testing.T) {
 		}
 	}
 }
+
+// P2: Die eigene Uhr lief seit 3 h, eine alte eigene Buchung liegt aber in ihrer Mitte (Altbestand). Gebucht wird beim
+// Beenden nur die freie Lücke (die letzte Stunde). Die Kollegin hat nur im weggefallenen Teil eine Buchung – sie
+// bekommt die gekürzte Zeit der Uhr, der Assistent lehnt nicht mit der ganzen Laufzeit der Uhr ab.
+func TestCompletionColleagueCheckUsesShortenedClock(t *testing.T) {
+	e := rcWebSetup(t)
+	e.h.time = timetracking.NewService(timetracking.NewRepository(e.pool))
+	tk := e.tcTicket()
+	mate := e.tcMate("Kai", "Kürzer")
+	now := time.Now()
+	e.tcBooked(e.uid, now.Add(-2*time.Hour), now.Add(-time.Hour))
+	// Die Uhr ab vor 3 h widerspricht der Buchung oben – nur als Altzeile anlegbar (Auslöser in der eigenen Transaktion aus).
+	tx, err := e.pool.Begin(e.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(e.ctx) //nolint:errcheck
+	var runID string
+	if _, err := tx.Exec(e.ctx, `ALTER TABLE time_entries DISABLE TRIGGER trg_time_hard_rules`); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.QueryRow(e.ctx, `INSERT INTO time_entries (id, user_id, ref_type, ref_id, description, started_at)
+		VALUES (pdh_uuid_v7(), $1::uuid, 'ticket', $2::uuid, 'Uhr', $3) RETURNING id::text`, e.uid, tk, now.Add(-3*time.Hour)).Scan(&runID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(e.ctx, `ALTER TABLE time_entries ENABLE TRIGGER trg_time_hard_rules`); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	e.tcBooked(mate, now.Add(-3*time.Hour), now.Add(-150*time.Minute))
+	body := map[string]any{"comment": "erledigt", "no_parts": true, "finish": true, "colleagues": []string{mate}}
+	w := e.call(e.h.CompletionWeb, completionBody(body), "application/json", map[string]string{"type": "ticket", "id": tk})
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"closed":true`) {
+		t.Fatalf("Abschluss: %d %s, erwartet 200 – die Kollegin ist nur im weggefallenen Teil belegt", w.Code, w.Body.String())
+	}
+	var rs, re time.Time
+	if err := e.pool.QueryRow(e.ctx, `SELECT started_at, ended_at FROM time_entries WHERE id = $1::uuid`, runID).Scan(&rs, &re); err != nil {
+		t.Fatal(err)
+	}
+	if d := rs.Sub(now.Add(-time.Hour)); d < -time.Second || d > time.Second {
+		t.Errorf("Uhr ab %v, erwartet gekürzt auf das Ende der alten Buchung %v", rs, now.Add(-time.Hour))
+	}
+	var ms, me time.Time
+	if err := e.pool.QueryRow(e.ctx, `SELECT started_at, ended_at FROM time_entries WHERE user_id = $1::uuid AND ref_id = $2::uuid`, mate, tk).Scan(&ms, &me); err != nil {
+		t.Fatalf("Buchung der Kollegin: %v", err)
+	}
+	if !ms.Equal(rs) || !me.Equal(re) {
+		t.Errorf("Kollegin %v–%v, erwartet die gekürzte Zeit der Uhr %v–%v", ms, me, rs, re)
+	}
+}
+
+// P2, Gegenfall: Die Kollegin ist in der Zeit der Uhr belegt. Ohne Vorprüfung lehnt die Schreibstelle ab – 409 mit
+// dem Satz samt Namen, die Uhr läuft wieder (Reopen), der Vorgang bleibt in seiner Spalte, keine Maßnahme.
+func TestCompletionColleagueOverlapRunningClockReopens(t *testing.T) {
+	e := rcWebSetup(t)
+	e.h.time = timetracking.NewService(timetracking.NewRepository(e.pool))
+	tk := e.tcTicket()
+	mate := e.tcMate("Lea", "Belegt")
+	now := time.Now()
+	var runID string
+	if err := e.pool.QueryRow(e.ctx, `INSERT INTO time_entries (id, user_id, ref_type, ref_id, description, started_at)
+		VALUES (pdh_uuid_v7(), $1::uuid, 'ticket', $2::uuid, 'Uhr', $3) RETURNING id::text`, e.uid, tk, now.Add(-time.Hour)).Scan(&runID); err != nil {
+		t.Fatal(err)
+	}
+	e.tcBooked(mate, now.Add(-30*time.Minute), now.Add(-10*time.Minute))
+	body := map[string]any{"comment": "erledigt", "no_parts": true, "target": "pending", "colleagues": []string{mate}}
+	w := e.call(e.h.CompletionWeb, completionBody(body), "application/json", map[string]string{"type": "ticket", "id": tk})
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "Bei Lea Belegt überschneidet sich die Zeit mit einer Buchung von") {
+		t.Fatalf("Kollegin belegt: %d %s, erwartet 409 mit dem Satz", w.Code, w.Body.String())
+	}
+	var end *time.Time
+	if err := e.pool.QueryRow(e.ctx, `SELECT ended_at FROM time_entries WHERE id = $1::uuid`, runID).Scan(&end); err != nil || end != nil {
+		t.Errorf("Uhr nicht wieder laufend: Ende %v (%v)", end, err)
+	}
+	if n := e.count(`SELECT COUNT(*)::int FROM time_entries WHERE ref_id = $1::uuid AND user_id = '`+mate+`'::uuid`, tk); n != 0 {
+		t.Errorf("%d Buchungen der Kollegin trotz Ablehnung", n)
+	}
+	if n := e.count(`SELECT COUNT(*)::int FROM ticket_actions WHERE ticket_id = $1::uuid`, tk); n != 0 {
+		t.Errorf("%d Maßnahmen trotz Ablehnung", n)
+	}
+	var st string
+	if err := e.pool.QueryRow(e.ctx, `SELECT status::text FROM tickets WHERE id = $1::uuid`, tk).Scan(&st); err != nil || st != "open" {
+		t.Errorf("Status %q (%v), erwartet open – Verschieben zurückgenommen", st, err)
+	}
+}
