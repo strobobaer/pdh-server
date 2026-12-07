@@ -10,6 +10,21 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.113] – 2026-12-07
+
+### Neu
+- Bildschirmschoner: Nach einer einstellbaren Zeit ohne Bedienung zeigt das PDH die freigegebenen Folien des Infobildschirms – in der installierten App und im Browser.
+- Die Firma legt unter Verwaltung → Gestaltung Bildschirmschoner-Profile mit Abteilung an; ein PC wird unter Ansicht › Oberfläche einem Profil zugeordnet.
+- Auf der Seite „Infobildschirm“ wird jede Folie einzeln für den Bildschirmschoner freigegeben; nach dem Update ist keine freigegeben.
+
+### Sicherheit
+- Springt der Bildschirmschoner an, ist die Person abgemeldet; mit nicht gespeicherten Eingaben wird das Fenster gesperrt und nur dieselbe Person kann es wieder öffnen.
+- Das gesperrte Fenster öffnet nur dieselbe Person mit ihrem Kennwort, mit Karte nur dort, wo Karten erlaubt sind; am Gerät steht nur ihr Name, und nach mehreren falschen Versuchen muss man warten.
+- Hat irgendein PDH-Fenster desselben Browsers nicht gespeicherte Eingaben – auch eines im Hintergrund oder ein schlafender Tab –, werden alle gesperrt statt abgemeldet; eine neue Anmeldung in einem anderen Fenster verwirft die Sperre überall.
+- Während der Sperre zeigen Fenstertitel und Druck nichts von der Seite darunter.
+- Der Bildschirmschoner zeigt nur freigegebene Folien der Abteilung seines Profils samt Unterabteilungen, außerhalb des Firmennetzes nur Folien ohne Daten.
+- Neue Rechte „Folien für den Bildschirmschoner freigeben“ und „Browser einem Bildschirmschoner-Profil zuordnen“, vergeben an die Rollen, die Folien bzw. die Gestaltung schon bearbeiten durften.
+
 ## [0.82.112] – 2026-12-05
 
 ### Neu
