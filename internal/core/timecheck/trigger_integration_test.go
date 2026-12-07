@@ -5,6 +5,7 @@ package timecheck
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"regexp"
 	"strings"
@@ -216,14 +217,19 @@ func TestTriggerLegacyRowUntouched(t *testing.T) {
 
 func TestTriggerOvernightText(t *testing.T) {
 	e := newEnv(t)
-	u := e.user("zt-on")
-	// vorgestern 22:00 bis gestern 02:00 – liegt immer ganz in der Vergangenheit, auch zwischen 0 und 2 Uhr
-	start := e.day(2, 22, 0)
-	e.must(e.add(u, start, tp(start.Add(4*time.Hour))))
-	rf := refusal(t, e.add(u, e.day(2, 23, 0), tp(e.day(2, 23, 30))))
-	re := regexp.MustCompile(`von (Mo|Di|Mi|Do|Fr|Sa|So) \d\d\.\d\d\. 22:00 bis (Mo|Di|Mi|Do|Fr|Sa|So) \d\d\.\d\d\. 02:00`)
-	if !re.MatchString(rf.Msg) {
-		t.Errorf("Text nennt nicht beide Tage: %q", rf.Msg)
+	re := regexp.MustCompile(`von (Mo|Di|Mi|Do|Fr|Sa|So) \d\d\.\d\d\. 22:00 bis (Mo|Di|Mi|Do|Fr|Sa|So) \d\d\.\d\d\. 01:00`)
+	// Beginn 22:00 und Ende 01:00 des Folgetags als Ortszeit gebildet, nicht „+3 h“ – so stimmt der Text auch in den
+	// Nächten der Zeitumstellung (02:00 gibt es am 29.03. nicht). Vorgestern 22:00 bis gestern 01:00 liegt immer ganz
+	// in der Vergangenheit, auch kurz nach Mitternacht; dazu die beiden Umstellungsnächte 2026 (29.03. und 25.10.).
+	y := e.day(2, 0, 0)
+	for i, d := range []time.Time{y, time.Date(2026, 3, 28, 0, 0, 0, 0, e.loc), time.Date(2026, 10, 24, 0, 0, 0, 0, e.loc)} {
+		u := e.user(fmt.Sprintf("zt-on%d", i))
+		at := func(day, h, m int) time.Time { return time.Date(d.Year(), d.Month(), d.Day()+day, h, m, 0, 0, e.loc) }
+		e.must(e.add(u, at(0, 22, 0), tp(at(1, 1, 0))))
+		rf := refusal(t, e.add(u, at(0, 23, 0), tp(at(0, 23, 30))))
+		if !re.MatchString(rf.Msg) {
+			t.Errorf("%s: Text nennt nicht beide Tage: %q", d.Format("02.01."), rf.Msg)
+		}
 	}
 }
 
