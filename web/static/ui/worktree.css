@@ -56,8 +56,6 @@
 /* Blatt (Bäume für alle Seiten, Teil 1): Symbol mit Ton vorn, Titel; nur mit zweiter Angabe
    eine zweite Zeile (Notiz, Menge, Status-Pille). Töne und Maße nur aus tokens.css. */
 .wt-row.wt-two{min-height:40px;padding-top:var(--sp-1);padding-bottom:var(--sp-1)}
-.wt-ic{flex:none;color:var(--muted)}
-.wt-ic.tone-err{color:var(--err)}.wt-ic.tone-warn{color:var(--warn)}.wt-ic.tone-ok{color:var(--ok)}.wt-ic.tone-accent{color:var(--accent)}
 .wt-lc{flex:1;min-width:0;display:flex;flex-direction:column}
 .wt-lt.wt-late{color:var(--err)}
 .wt-l2{display:flex;align-items:center;gap:var(--sp-2);min-width:0}

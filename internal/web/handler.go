@@ -2577,6 +2577,7 @@ type TimeEntryView struct {
 	Mine         bool   // eigener Eintrag (darf bestaetigt werden)
 	Origin       string // Herkunft: PDH oder Terminal
 	InfraPath    string // Pfad der Anlage/Kostenstelle
+	KindIcon     string // Art-Symbol des Vorgangs (nur neuer Rahmen, nur Buchungen mit Vorgang)
 	userID       string
 	minutes      int // Dauer für Summen (laufend = 0)
 }

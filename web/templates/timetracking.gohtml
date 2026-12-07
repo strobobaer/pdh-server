@@ -1044,7 +1044,7 @@ document.getElementById('edit-modal').addEventListener('click', function(e){
 {{end}}
 
 {{define "te-row"}}{{$e := .E}}<tr id="entry-{{$e.ID}}"{{if or (not $e.Running) (and $e.Pending $e.Mine)}} data-rx data-rx-title="{{$e.Title}}"{{end}}{{if $e.Pending}} class="te-pending" title="Unbestätigt{{if $e.PendingFrom}} – eingetragen von {{$e.PendingFrom}}{{end}}"{{end}}>
-  <td class="lb-wrap"><div style="font-weight:500">{{$e.Title}}</div>{{if $e.ActivityName}}<div style="font-size:11px;color:var(--muted)"><i class="ti ti-tool"></i> {{$e.ActivityName}}</div>{{end}}{{if $e.Pending}}<div style="font-size:11px;color:var(--amber)"><i class="ti ti-clock-exclamation"></i> unbestätigt{{if $e.PendingFrom}} · von {{$e.PendingFrom}}{{end}}</div>{{end}}</td>
+  <td class="lb-wrap"><div style="font-weight:500">{{if $e.KindIcon}}<i class="ti {{$e.KindIcon}} wt-ic tone-muted" aria-hidden="true"></i> {{end}}{{$e.Title}}</div>{{if $e.ActivityName}}<div style="font-size:11px;color:var(--muted)"><i class="ti ti-tool"></i> {{$e.ActivityName}}</div>{{end}}{{if $e.Pending}}<div style="font-size:11px;color:var(--amber)"><i class="ti ti-clock-exclamation"></i> unbestätigt{{if $e.PendingFrom}} · von {{$e.PendingFrom}}{{end}}</div>{{end}}</td>
   {{if .Admin}}<td data-col="person">{{$e.UserName}}</td>{{end}}
   <td data-col="typ"><div style="display:flex;align-items:center;gap:6px"><div class="act-dot {{$e.RefTypeDot}}"></div><span style="color:var(--muted)">{{$e.RefTypeLabel}}</span></div></td>
   <td class="lb-wrap" data-col="anlage" style="color:var(--muted)">{{or $e.InfraPath "–"}}</td>

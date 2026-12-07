@@ -41,6 +41,8 @@ func TemplateFuncs() template.FuncMap {
 		"icon": iconClass,
 		// alle änderbaren Symbole als Map – für Skripte (window.PDH_ICONS)
 		"iconMap": iconMapAll,
+		// Symbol und Bezeichnung je Vorgangsart – für PDH_BOOT.kinds (record_symbols.go)
+		"kindsBoot": kindsBoot,
 	}
 	for k, v := range i18nFuncs() { // t, lang, langs (Sprache wird je Ausgabe gebunden)
 		m[k] = v

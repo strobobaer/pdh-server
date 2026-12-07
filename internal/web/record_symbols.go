@@ -1,5 +1,7 @@
 package web
 
+import "net/http"
+
 // Eine Quelle für Symbole und Töne vor Einträgen in Bäumen und Listen: Vorgangsart,
 // Priorität, Status-Ton und Ebene eines Knotens. Die Symbole stehen im Register
 // (icons.go, /admin/icons) und sind änderbar; der Ton trägt Bedeutung und ist fest.
@@ -110,4 +112,40 @@ func nodeTier(group, typ string) int {
 		return 2
 	}
 	return 0
+}
+
+// kindsBoot: Symbol und Bezeichnung je Vorgangsart für den Datenblock pdh-boot
+// (PDH_BOOT.kinds, z. B. „Geöffnet“ im Menüband). Schlüssel ist das Modul der Art;
+// die Bezeichnung steht deutsch da und wird im Skript über pdhT übersetzt.
+func kindsBoot() map[string]map[string]string {
+	out := make(map[string]map[string]string, len(recordKindDefs))
+	for _, d := range recordKindDefs {
+		out[d.Module] = map[string]string{"icon": recordIcon(d.Module), "label": d.Label}
+	}
+	return out
+}
+
+// timeKindModule: Art des Vorgangs hinter einer Zeitbuchung (Modul wie recordKindDefs);
+// leer bei Zielen ohne Vorgang (Anlage, IT-Asset, Sonstiges) und bei „Produktion“.
+func timeKindModule(refType, targetKind string) string {
+	if targetKind != "" {
+		return ""
+	}
+	switch refType {
+	case "fault", "ticket", "task", "project":
+		return refType
+	case "maintenance":
+		return "maintenance_task"
+	}
+	return ""
+}
+
+// frameOf: zeigt diese Anfrage den neuen Rahmen? Wie baseData (Wahl der Person vor der
+// Firmenvorgabe, Systembenutzer immer die Firmenvorgabe), ohne die ganze BaseData zu bauen.
+func (h *Handler) frameOf(r *http.Request) bool {
+	u := getUser(r)
+	if u.IsSystemUser {
+		return h.frameFor(r.Context(), "")
+	}
+	return h.frameFor(r.Context(), h.userUIFrame(r.Context(), u.ID))
 }
