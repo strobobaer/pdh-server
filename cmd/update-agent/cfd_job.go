@@ -139,6 +139,17 @@ type cfdState struct {
 	Failed    []cfdFailed  `json:"failed"`
 	Held      bool         `json:"held"`
 	LastRun   *cfdLastRun  `json:"last_run,omitempty"`
+	// BrokenRun: der letzte Lauf, der „gestört“ oder „unklar“ endete. Er bleibt, bis ein Lauf den Tunnel geprüft
+	// in Ordnung gefunden hat (ok, zurück): ein späterer Abbruch oder Downloadfehler beendet die Störung nicht.
+	BrokenRun *cfdLastRun `json:"broken_run,omitempty"`
+}
+
+// brokenRecord: der Lauf, nach dem der Tunnel als gestört gilt (nil = keiner).
+func (s cfdState) brokenRecord() *cfdLastRun {
+	if lr := s.LastRun; lr != nil && (lr.Outcome == cfdOutBroken || lr.Outcome == cfdOutUnclear) {
+		return lr
+	}
+	return s.BrokenRun
 }
 
 // cfdRuntime: Laufzeit des cloudflared-Updates im Agenten. startMu serialisiert startCfdJob, mu wird nur
@@ -175,6 +186,10 @@ func cfdCopyState(s cfdState) cfdState {
 	if s.LastRun != nil {
 		lr := *s.LastRun
 		s.LastRun = &lr
+	}
+	if s.BrokenRun != nil {
+		br := *s.BrokenRun
+		s.BrokenRun = &br
 	}
 	return s
 }
@@ -684,7 +699,16 @@ func (a *updateAgent) cfdFinish(j *cfdJob, outcome, msg string) {
 	}
 	lr := cfdLastRun{ID: j.ID, Kind: j.Kind, From: j.From, To: j.To, Outcome: outcome, Message: msg, Journal: j.Journal,
 		ConsoleCmd: j.ConsoleCmd, At: now, OK: outcome == cfdOutOK}
-	a.cfdStateUpdate(func(s *cfdState) { s.LastRun = &lr })
+	a.cfdStateUpdate(func(s *cfdState) {
+		s.LastRun = &lr
+		switch outcome {
+		case cfdOutBroken, cfdOutUnclear:
+			br := lr
+			s.BrokenRun = &br
+		case cfdOutOK, cfdOutBack: // der Tunnel wurde geprüft: die Störung ist vorbei
+			s.BrokenRun = nil
+		}
+	})
 	a.cfd.mu.Lock()
 	r := a.cfd.release
 	a.cfd.release = nil

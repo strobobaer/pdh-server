@@ -182,14 +182,17 @@ func (a *updateAgent) cfdBuildStatus(ctx context.Context, short bool) cfdStatusR
 	j, st := a.cfdSnapshot()
 	r := cfdStatusResp{OK: true, Releases: []cfdReleaseView{}, Failed: append([]cfdFailed{}, st.Failed...),
 		Job: cfdJobViewOf(j), LastRun: st.LastRun, CheckedAt: st.CheckedAt, CheckErr: st.CheckErr}
-	if st.LastRun != nil {
+	br := st.brokenRecord()
+	if br != nil {
+		r.ConsoleCmd = br.ConsoleCmd
+	} else if st.LastRun != nil {
 		r.ConsoleCmd = st.LastRun.ConsoleCmd
 	}
 	if a.mode != "systemd" {
 		r.Docker, r.Reason = true, dockerNotAvailMsg
 		return r
 	}
-	bad := st.LastRun != nil && (st.LastRun.Outcome == cfdOutBroken || st.LastRun.Outcome == cfdOutUnclear)
+	bad := br != nil
 	if short {
 		if bad {
 			var svc cfdService
@@ -203,7 +206,7 @@ func (a *updateAgent) cfdBuildStatus(ctx context.Context, short bool) cfdStatusR
 			} else {
 				svcErr = true
 			}
-			r.Broken = a.cfdBrokenEval(st.LastRun, svc, svcErr, tn)
+			r.Broken = a.cfdBrokenEval(br, svc, svcErr, tn)
 		}
 		return r
 	}
@@ -238,7 +241,7 @@ func (a *updateAgent) cfdBuildStatus(ctx context.Context, short bool) cfdStatusR
 		r.Newer = inst.Version != "" && cfdValidVersion(r.Latest) && a.cfdLess(ctx, inst.Version, r.Latest)
 	}
 	r.Previous, r.PreviousEmergency = cfdPreviousFor(inst, st)
-	r.Broken = a.cfdBrokenEval(st.LastRun, s.Svc, s.SvcErr, s.Tunnel)
+	r.Broken = a.cfdBrokenEval(br, s.Svc, s.SvcErr, s.Tunnel)
 	return r
 }
 

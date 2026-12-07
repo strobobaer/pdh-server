@@ -703,3 +703,36 @@ func TestCfdBrokenEvalSvcErrAfterGoodRun(t *testing.T) {
 		t.Error("gestörter Lauf, Hänger: Vorwert true muss bleiben")
 	}
 }
+
+// K5: Eine Störung bleibt, bis der Tunnel wieder geprüft in Ordnung ist – ein späterer Abbruch oder Downloadfehler
+// beendet die Warnung nicht.
+func TestCfdAPIBrokenSurvivesLaterFailedRun(t *testing.T) {
+	c := newCfdAPI(t)
+	c.tunnel("2026.11.2", "0", 503)
+	j1 := cfdJob{ID: "cfd-a", Kind: cfdKindUpdate, From: "2026.11.2", To: "2026.12.0", ConsoleCmd: "sudo systemctl restart cloudflared"}
+	c.a.cfdFinish(&j1, cfdOutBroken, "Tunnel gestört")
+	_, m := c.do("GET", "/v1/cloudflared/status?kurz=1", "")
+	if m["broken"] != true {
+		t.Fatalf("nach der Störung: %+v", m)
+	}
+	for _, out := range []string{cfdOutFailed, cfdOutAborted} {
+		j2 := cfdJob{ID: "cfd-b-" + out, Kind: cfdKindUpdate, From: "2026.11.2", To: "2026.12.0"}
+		c.a.cfdFinish(&j2, out, "Download fehlgeschlagen")
+		for _, kurz := range []string{"?kurz=1", ""} {
+			c.fresh()
+			_, m = c.do("GET", "/v1/cloudflared/status"+kurz, "")
+			if m["broken"] != true || m["console_cmd"] != "sudo systemctl restart cloudflared" {
+				t.Fatalf("%s %q: Warnung verschwunden: %+v", out, kurz, m)
+			}
+		}
+	}
+	// ein Lauf, der den Tunnel geprüft hat, beendet die Störung
+	j3 := cfdJob{ID: "cfd-c", Kind: cfdKindUpdate, From: "2026.11.2", To: "2026.12.0"}
+	c.tunnel("2026.11.2", "4", 200)
+	c.a.cfdFinish(&j3, cfdOutOK, "ok")
+	c.tunnel("2026.11.2", "0", 503)
+	c.fresh()
+	if _, m = c.do("GET", "/v1/cloudflared/status?kurz=1", ""); m["broken"] != false {
+		t.Fatalf("nach einem geprüften Lauf: %+v", m)
+	}
+}
