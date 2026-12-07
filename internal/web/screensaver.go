@@ -340,6 +340,95 @@ func saverJSONRequest(r *http.Request) bool {
 // msgSaverStartRetry: Rückzug der Sitzung nicht gespeichert (503) – pdh-saver.js versucht es erneut.
 const msgSaverStartRetry = "Der Bildschirmschoner konnte gerade nicht starten. Es wird gleich noch einmal versucht."
 
+// saverStartHold: nur für Tests – läuft in SaverStart nach der Sitzungsprüfung, innerhalb der Sperre der Sitzung.
+var saverStartHold func(fp string)
+
+// saverStartGate: Starts derselben Sitzung (Fingerabdruck des Tokens) laufen nacheinander. Der zweite, der auf den
+// ersten warten musste, findet die Sitzung zurückgezogen und bekommt dann dessen Ausweis (saverStartDone) – er
+// überschreibt ihn im Browser nie mit einem schwächeren. Tests fragen die Zahl der Wartenden ab.
+var saverStartGate = &startGate{m: map[string]*startGateEntry{}}
+
+// saverStartDone: der zuletzt ausgestellte Ausweis je Sitzung, kurz aufbewahrt (nur für wartende Starts).
+var saverStartDone = struct {
+	sync.Mutex
+	m map[string]saverStartResult
+}{m: map[string]saverStartResult{}}
+
+const saverStartDoneTTL = 2 * time.Minute
+
+type saverStartResult struct {
+	raw    string
+	pass   saverPass
+	user   string
+	locked bool
+	until  time.Time
+}
+
+func saverStartDonePut(fp string, res saverStartResult) {
+	now := time.Now()
+	res.until = now.Add(saverStartDoneTTL)
+	saverStartDone.Lock()
+	defer saverStartDone.Unlock()
+	for k, v := range saverStartDone.m {
+		if now.After(v.until) {
+			delete(saverStartDone.m, k)
+		}
+	}
+	saverStartDone.m[fp] = res
+}
+
+func saverStartDoneGet(fp string) (saverStartResult, bool) {
+	saverStartDone.Lock()
+	defer saverStartDone.Unlock()
+	res, ok := saverStartDone.m[fp]
+	if !ok || time.Now().After(res.until) {
+		return saverStartResult{}, false
+	}
+	return res, true
+}
+
+type startGate struct {
+	mu sync.Mutex
+	m  map[string]*startGateEntry
+}
+
+type startGateEntry struct {
+	mu   sync.Mutex
+	refs int
+}
+
+func (g *startGate) refs(key string) int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if e := g.m[key]; e != nil {
+		return e.refs
+	}
+	return 0
+}
+
+// enter meldet einen Start an; release gibt ihn frei.
+func (g *startGate) enter(key string) (release func(), waited bool) {
+	g.mu.Lock()
+	e := g.m[key]
+	if e == nil {
+		e = &startGateEntry{}
+		g.m[key] = e
+	}
+	waited = e.refs > 0
+	e.refs++
+	g.mu.Unlock()
+	e.mu.Lock()
+	return func() {
+		e.mu.Unlock()
+		g.mu.Lock()
+		e.refs--
+		if e.refs == 0 {
+			delete(g.m, key)
+		}
+		g.mu.Unlock()
+	}, waited
+}
+
 func (h *Handler) SaverStart(w http.ResponseWriter, r *http.Request) {
 	if !saverJSONRequest(r) {
 		saverFail(w, http.StatusUnsupportedMediaType, "Erwartet wird JSON.")
@@ -351,8 +440,24 @@ func (h *Handler) SaverStart(w http.ResponseWriter, r *http.Request) {
 		saverFail(w, http.StatusConflict, "Der Bildschirmschoner ist ausgeschaltet.")
 		return
 	}
+	var gateFP string
+	var waited bool
+	if ck, cerr := r.Cookie("pdh_token"); cerr == nil && ck.Value != "" {
+		gateFP = tokenFingerprint(ck.Value)
+		var release func()
+		release, waited = saverStartGate.enter(gateFP)
+		defer release()
+	}
 	u := h.sessionUser(r)
 	if u == nil {
+		// Hat dieser Start auf einen anderen derselben Sitzung gewartet, der sie gerade zurückgezogen hat, gilt dessen
+		// Ausweis (bei Bedarf mit Sperre) – kein Start ohne Ausweis und keine Antwort, die ihn im Browser ersetzt.
+		if waited {
+			if res, ok := saverStartDoneGet(gateFP); ok {
+				h.saverStartRepeat(w, r, gateFP, res)
+				return
+			}
+		}
 		saverFail(w, http.StatusUnauthorized, "Nicht angemeldet.")
 		return
 	}
@@ -360,6 +465,9 @@ func (h *Handler) SaverStart(w http.ResponseWriter, r *http.Request) {
 	if err != nil || c.Value == "" {
 		saverFail(w, http.StatusUnauthorized, "Nicht angemeldet.")
 		return
+	}
+	if saverStartHold != nil {
+		saverStartHold(tokenFingerprint(c.Value))
 	}
 	tok := h.parseSessionToken(c.Value)
 	// Kurzsitzung: am Rückkehr-Cookie (Terminal) und am Claim override des Tokens – das Cookie allein kann der
@@ -411,12 +519,41 @@ func (h *Handler) SaverStart(w http.ResponseWriter, r *http.Request) {
 	}
 	clearSessionCookies(w)
 	setSaverPassCookie(w, r, raw, pass.Exp)
+	saverStartDonePut(gateFP, saverStartResult{raw: raw, pass: pass, user: u.ID, locked: body.Gesperrt})
 	reason := "abgemeldet"
 	if body.Gesperrt {
 		reason = "gesperrt"
 	}
 	authLog(r, true, "schoner-start", "", u.ID, strings.TrimSpace(u.FirstName+" "+u.LastName), reason)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true, "gesperrt": body.Gesperrt})
+}
+
+// saverStartRepeat beantwortet einen Start, der auf den vorigen Start derselben Sitzung gewartet hat: gleicher Ausweis
+// wie dort; will nur dieser sperren, bekommt er einen Ausweis mit Sperre (die Sperre geht nie verloren). Das Token
+// ist durch den ersten Start schon zurückgezogen, der Rückzug steht in der Datenbank.
+func (h *Handler) saverStartRepeat(w http.ResponseWriter, r *http.Request, fp string, res saverStartResult) {
+	var body saverStartBody
+	if err := json.NewDecoder(io.LimitReader(r.Body, saverStartMaxLen)).Decode(&body); err != nil {
+		saverFail(w, http.StatusBadRequest, "Die Anfrage konnte nicht gelesen werden.")
+		return
+	}
+	if body.Gesperrt && !res.locked {
+		s := h.currentSaverSettings(r.Context())
+		lock := time.Duration(min(max(s.LockMin, saverLockLimit.min), saverLockLimit.max)) * time.Minute
+		pass := res.pass
+		pass.LockUser, pass.LockFP, pass.LockUntil = res.user, fp, time.Now().Add(min(lock, saverLockMaxLife))
+		raw, err := h.issueSaverPass(pass)
+		if err != nil {
+			componentLog("schoner").Error().Err(err).Msg("ausweis ausstellen")
+			saverFail(w, http.StatusInternalServerError, "Der Bildschirmschoner konnte nicht gestartet werden.")
+			return
+		}
+		res = saverStartResult{raw: raw, pass: pass, user: res.user, locked: true}
+		saverStartDonePut(fp, res)
+	}
+	clearSessionCookies(w)
+	setSaverPassCookie(w, r, res.raw, res.pass.Exp)
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true, "gesperrt": res.locked})
 }
 
 // SaverSlidesJSON: GET /schoner/slides.json – freigegebene Folien des Profils aus dem Ausweis; ohne gültigen
