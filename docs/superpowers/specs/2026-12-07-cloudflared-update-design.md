@@ -130,12 +130,13 @@ Ein Auftrag mit Schritten (Muster `os_steps.go`); `advance` führt höchstens ei
 
 Grundsatz: **Jeder Server aktualisiert nur sein eigenes Programm über seinen eigenen Agenten.** pdh-ha bleibt für den Ablauf unverändert; es startet und stoppt den Tunnel weiter nach der Rolle (`reconcile`), Autostart bleibt aus (`keepAutostartOff`).
 
-**Reihenfolge – Festlegung von Claude, abweichend vom ersten Vorschlag: erst der aktive Server, dann der Spiegel.** Begründung: Nur am aktiven Server läuft der Tunnel, nur dort lässt sich eine neue Version wirklich prüfen (Verbindungen) und bei Bedarf zurückstellen. Am Spiegel kann das PDH nur prüfen, ob das Programm startet – nie, ob der Tunnel verbindet (der Tunnel darf dort nicht laufen). „Spiegel zuerst“ hieße: Der Spiegel trägt eine ungeprüfte Version; fällt in dieser Zeit der aktive Server aus, übernimmt der Spiegel mit genau dieser Version, und es gibt keinen Rückfall mit Prüfung. „Aktiv zuerst“: Fällt der aktive Server mitten im Update aus, übernimmt der Spiegel mit der alten, bewährten Version. Siehe Frage 3.
+**Reihenfolge – Entscheidung des Anwenders (07.12.2026): erst der Spiegel, dann der aktive Server.** Der Tunnel nach außen bleibt ungestört, solange am Spiegel eingespielt wird. Was das bedeutet (Festlegungen von Claude, vor dem Bau von Teil 3 noch einmal vorzulegen): Am Spiegel läuft kein Tunnel; dort lässt sich nur prüfen, ob das Programm startet – ob der Tunnel mit der neuen Version verbindet, zeigt sich erst am aktiven Server. Damit der Spiegel nie lange eine ungeprüfte Version trägt, gehören beide Schritte zu **einem** Lauf.
 
-1. **Aktiver Server:** Ablauf wie Einzelserver (Unterbrechung ein paar Sekunden). Bei Erfolg schreibt sein PDH die Version als **freigegeben** in `app_settings` (`cloudflared.released`). Bei Fehlschlag: Rückfall, Version in `cloudflared.failed` (gilt dann für beide Server).
-2. **Spiegel:** Sein PDH liest `cloudflared.released` (die Datenbank wird gespiegelt) und gibt sie alle 5 Minuten an seinen Agenten. Ist die freigegebene Version neuer als die eigene, spielt der Agent sie ein – ohne Wartungsfenster, ohne Unterbrechung (`try-restart` tut am Spiegel nichts, der Tunnel läuft dort nicht). Prüfung: `cloudflared --version`. Scheitert sie, stellt er zurück und zeigt es in seiner Karte; der aktive Server erfährt es über pdh-ha (siehe unten).
-3. **Der Spiegel nimmt nur freigegebene Versionen.** Sein Knopf heißt deshalb „Auf den Stand des aktiven Servers bringen“; „Zurück zur vorigen Version“ geht dort auch.
-4. Nach einem Rollentausch gilt die Regel weiter: Wer passiv ist und hinter der Freigabe liegt, zieht nach; wer aktiv ist, aktualisiert nur im Wartungsfenster oder per Knopf.
+1. **Spiegel:** Sein Agent lädt und prüft die Datei, spielt ein und prüft `cloudflared --version` (`try-restart` tut dort nichts). Scheitert das: Rückfall am Spiegel, Version gilt als gescheitert, der aktive Server bleibt unberührt.
+2. **Meldung an den aktiven Server:** Der Spiegel kann nicht in die Datenbank schreiben (nur lesen). Er meldet „Version x eingespielt und gestartet“ über den Austausch von pdh-ha (je Knoten installierte cloudflared-Version und Ergebnis des letzten Laufs, Muster `net`/`maint_seq` aus 0.82.4, `cmd/pdh-ha/observe.go:261,373`). Diese Meldung ist damit nicht mehr nur Anzeige, sondern Voraussetzung für Schritt 3.
+3. **Aktiver Server:** Erst wenn der Spiegel die Version meldet, läuft dort der Ablauf wie am Einzelserver (Unterbrechung ein paar Sekunden, Prüfung auf Verbindungen). Bei Erfolg schreibt sein PDH die Version als **geprüft** in `app_settings` (`cloudflared.released`). Bei Fehlschlag: Rückfall am aktiven Server, Version in `cloudflared.failed` – der Spiegel liest das (die Datenbank wird gespiegelt) und stellt ebenfalls auf die vorige Version zurück, damit er bei einer Übernahme nicht mit der gescheiterten Version startet.
+4. **Frist:** Folgt der aktive Server nicht binnen 30 Minuten (Auftrag abgebrochen, Rollentausch, Wartung), stellt der Spiegel von selbst zurück und zeigt es in seiner Karte. Übernimmt der Spiegel in dieser Zeit die Rolle, läuft der Tunnel mit der neuen Version; der Agent prüft dann dort die Verbindungen und stellt bei Fehlschlag zurück (Restgefahr: bis zu 2 Minuten ohne Tunnel nach einer Übernahme mit einer schlechten Version).
+5. **Knopf:** „Jetzt aktualisieren“ am aktiven Server stößt den ganzen Lauf an (erst Spiegel, dann selbst). Am Spiegel gibt es „Zurück zur vorigen Version“. Ist der Spiegel nicht erreichbar, fragt der Knopf nach, ob nur der aktive Server aktualisiert werden soll.
 
 **Nie während** (der Agent fragt pdh-ha, `haCluster` in `window.go:475-492`): Verbund-Update oder Rollentausch läuft (`Update.Active`), Rolle nicht eindeutig „aktiv“ bzw. „passiv“, Wartung, pdh-ha nicht erreichbar, der andere Server nicht gesehen (nur aktiver Server). Wechselt die Rolle mitten im Auftrag, bricht der aktive Teil die Tunnel-Prüfung ab („Rolle gewechselt – nur Programm geprüft“) und vermerkt die Version **nicht** als gescheitert.
 
@@ -149,11 +150,11 @@ Bis Teil 3 gebaut ist, zeigt die Karte im Verbund die Versionen und den Hinweis 
 
 ### Automatik (Teil 2)
 
-- **Schalter** `cloudflared.autoupdate` in `app_settings` (Datenbank – gilt im Verbund für beide Server). Das PDH gibt ihn beim Speichern und alle 5 Minuten an seinen Agenten (`POST /v1/cloudflared/config`) zusammen mit `released` und `failed`; der Agent merkt sich alles in `cloudflared-state.json`. So wirkt die Automatik auch, wenn das PDH gerade nicht läuft. Vorgabe: siehe Frage 1 (Empfehlung **aus**).
+- **Schalter** `cloudflared.autoupdate` in `app_settings` (Datenbank – gilt im Verbund für beide Server). Das PDH gibt ihn beim Speichern und alle 5 Minuten an seinen Agenten (`POST /v1/cloudflared/config`) zusammen mit `released` und `failed`; der Agent merkt sich alles in `cloudflared-state.json`. So wirkt die Automatik auch, wenn das PDH gerade nicht läuft. Vorgabe: **aus** (Antwort 1).
 - **Tägliche Prüfung** im Agenten (unabhängig vom Schalter): erste 10 Minuten nach dem Start, dann alle 24 h; „Jetzt prüfen“ in der Karte. Nur Abfrage bei GitHub, nichts wird geladen.
 - **Kandidat der Automatik:** die neueste Version, die **mindestens 72 Stunden** veröffentlicht, neuer als die installierte und nicht als gescheitert vermerkt ist. Ist die neueste noch in der Karenz, kann eine ältere neue Version Kandidat sein.
 - **Wann:** im Wartungsfenster (`cmd/update-agent/window.go`). Heute steht das Fenster ab Werk auf **aus** (`ha.DefaultWindow()`, `internal/ha/window.go:38-43`); eingestellt wird es in den Core-Einstellungen (täglich oder wöchentlich, Uhrzeit bzw. nach der Sicherung, „spätestens beginnen bis“). Ist das Fenster fällig (`ha.WindowDue`), führt der Agent den cloudflared-Schritt **als Erstes** aus – vor PDH-Update bzw. Betriebssystem-Update und vor der Übergabe an pdh-ha. Ein Fehlschlag hält das PDH-Update nicht auf. Das Ergebnis kommt mit in „Letztes Wartungsfenster“.
-- **Ohne eingestelltes Fenster** spielt die Automatik nichts ein; die Karte sagt „wartet auf das Wartungsfenster (ausgeschaltet) – unter Core-Einstellungen einstellen“. Siehe Antwort 2.
+- **Ohne eingestelltes Fenster (Entscheidung des Anwenders, Antwort 2): eigene Uhrzeit.** Einstellung `cloudflared.autoupdate_time` in `app_settings` (Uhrzeit des Servers, Vorgabe 03:00; Festlegung von Claude), in der Karte neben dem Schalter. Sie gilt **nur**, solange kein Wartungsfenster eingestellt ist; mit Wartungsfenster läuft cloudflared wie beschrieben dort als Erstes, und die Karte sagt, welche der beiden Zeiten gerade gilt. Zur eigenen Uhrzeit läuft nur der cloudflared-Schritt (kein PDH-, kein Betriebssystem-Update), höchstens einmal am Tag, mit denselben Sperren.
 - **Gescheiterte Versionen** (`cloudflared.failed`, mit Grund und Datum) versucht die Automatik nie wieder. Der Knopf darf sie mit Rückfrage erneut versuchen. Sobald eine neuere Version erfolgreich läuft, werden ältere Vermerke gelöscht.
 - **Meldungen:** Fehlschlag (mit Rückfall) → Nachricht einmal je Version an alle mit `system.cloudflare` überall, Warnung in der Statusleiste, Server-Protokoll. Erfolg → nur Server-Protokoll und Karte.
 - **Hinweis ohne Schalter:** Ist die installierte Version älter als 10 Monate, zeigt die Karte gelb „wird bald nicht mehr von Cloudflare unterstützt“, ab 12 Monaten rot (Festlegung von Claude; keine Mail).
@@ -238,12 +239,12 @@ PDH: `POST /admin/server-config/cloudflared/{check,install,rollback,auto}` und `
 ## Schnitt in Teilpakete
 
 1. **Teil 1 – Einzelserver:** Agent (installierte und laufende Version lesen, GitHub prüfen, Auftrag mit Herunterladen, Prüfen, Einspielen, Neustart, Prüfung, Rückfall, Zurück, Wiederaufnahme), Karte mit Knopf und Rückfrage, „Tunnel neu starten“, Rechte, Handbuch. Im Verbund nur Anzeige und Hinweis. Auf 10.10.0.202 arbeitet er nach Weg B (Antwort 4).
-2. **Teil 2 – Automatik:** Schalter, tägliche Prüfung, Karenz, Wartungsfenster, gescheiterte Versionen, Meldungen, Altershinweis.
-3. **Teil 3 – Verbund:** aktiv zuerst, Freigabe über die Datenbank, Spiegel zieht nach, Sperren gegen Rollentausch/Verbund-Update/Wartung, Anzeige des anderen Servers über pdh-ha.
+2. **Teil 2 – Automatik:** Schalter, tägliche Prüfung, Karenz, Wartungsfenster oder eigene Uhrzeit, gescheiterte Versionen, Meldungen, Altershinweis.
+3. **Teil 3 – Verbund:** Spiegel zuerst, Meldung über pdh-ha, dann der aktive Server, Rückfall beider, Sperren gegen Rollentausch/Verbund-Update/Wartung, Anzeige des anderen Servers über pdh-ha.
 
 **Bis zur Vorstellung am 12.12.2026 realistisch:** Teil 1 samt Schlussprüfung und Testverbund. Teil 2 nur, wenn Teil 1 bis Mittwoch gemergt ist. Teil 3 danach.
 
-## Festlegungen von Claude (vom Anwender am 07.12.2026 mit „passt“ bestätigt)
+## Festlegungen von Claude (dem Anwender am 07.12.2026 vorgelegt)
 
 - Karte im Reiter „Cloudflare-Tunnel“, tägliche Prüfung; Recht `system.cloudflare` überall plus Zugang zu den Server-Einstellungen; kein neues Recht, keine Migration.
 - Weg 2 (`.deb` von GitHub, Rückfall, Prüfung); kein neues Hilfsskript, feste Befehle über `systemd-run`.
@@ -253,17 +254,17 @@ PDH: `POST /admin/server-config/cloudflared/{check,install,rollback,auto}` und `
 - Die Karte zeigt auch die laufende Version und bietet „Tunnel neu starten“, wenn sie von der installierten abweicht.
 - Knopf „Zurück zur vorigen Version“; zurückgenommene Version gilt als gescheitert.
 - Knopf ohne Karenz (mit Hinweis); Automatik mit 72 h.
-- Im Verbund aktiver Server zuerst (Antwort 3), Spiegel nimmt nur freigegebene Versionen.
+- Im Verbund Spiegel zuerst (Antwort 3, Entscheidung des Anwenders); Ablauf als ein Lauf mit Frist und Rückfall beider Server – Festlegungen von Claude, vor Teil 3 vorzulegen.
 - Altershinweis ab 10 bzw. 12 Monaten, ohne Mail.
 
-## Antworten des Anwenders (07.12.2026, „passt“ zu allen vier Empfehlungen)
+## Antworten des Anwenders (07.12.2026, je Frage einzeln beantwortet)
 
-1. **Schalter „automatisch aktuell halten“: Vorgabe aus.** Die Karte warnt, wenn die Version alt wird.
-2. **Ohne eingestelltes Wartungsfenster spielt die Automatik nichts ein**; die Karte weist darauf hin. Kein eigenes Fenster für cloudflared.
-3. **Im Verbund erst der aktive Server, dann der Spiegel** (nur dort lässt sich die neue Version echt prüfen; der Spiegel bekommt nur eine geprüfte Version).
-4. **Paketquelle von Cloudflare (10.10.0.202): Weg B.** Knopf und Automatik arbeiten dort wie überall (Datei von GitHub, Prüfung, Rückfall); nach einem Rückfall hält das PDH das Paket fest (`apt-mark hold`), bis eine neuere Version klappt; vor jedem eigenen Einspielen gibt es das Paket wieder frei.
+1. **Schalter „automatisch aktuell halten“: Vorgabe aus** (wie empfohlen). Die Karte warnt, wenn die Version alt wird.
+2. **Ohne eingestelltes Wartungsfenster: eigene Uhrzeit für cloudflared** (abweichend von der Empfehlung „nichts einspielen“). Folge für Teil 2: siehe „Automatik“.
+3. **Im Verbund: Spiegel zuerst, dann der aktive Server** (abweichend von der Empfehlung „aktiv zuerst“). Folge für Teil 3: siehe „Ablauf im Verbund“ – der Abschnitt ist neu gefasst und wird vor dem Bau von Teil 3 noch einmal vorgelegt.
+4. **Paketquelle von Cloudflare (10.10.0.202): Weg B** (wie empfohlen). Knopf und Automatik arbeiten dort wie überall (Datei von GitHub, Prüfung, Rückfall); nach einem Rückfall hält das PDH das Paket fest (`apt-mark hold`), bis eine neuere Version klappt; vor jedem eigenen Einspielen gibt es das Paket wieder frei.
 
-Damit ist der Entwurf bestätigt. Gebaut wird in drei Teilen (siehe „Schnitt in Teilpakete“), zuerst Teil 1.
+Hinweis: Ein erstes „passt“ des Anwenders vom selben Tag hatte Claude als Zustimmung zu allen vier Empfehlungen gelesen; der Anwender hat die Fragen danach einzeln beantwortet – es gelten die Antworten oben. Teil 1 (Einzelserver) hängt nur von Antwort 4 ab und wird zuerst gebaut.
 
 ## Nicht geklärt / Annahmen
 
