@@ -1297,3 +1297,38 @@ func TestCfdNoLockClockClearedAtEndAndStart(t *testing.T) {
 		t.Errorf("nach neuem Auftrag: %v", z)
 	}
 }
+
+// W1: ein von Hand gesetztes Festhalten wird nach einem Rückfall nicht zum „PDH-Festhalten“ – das nächste
+// Update fragt wieder.
+func TestCfdManualHoldStaysManualAfterRollback(t *testing.T) {
+	s := newCfdSc(t)
+	s.repo()
+	s.f.status = "hold ok installed"
+	s.onUnit(s.key("2026.12.0", true, false), "2026.12.0", "", nil)
+	rb := s.key("2026.11.2", true, true)
+	s.onUnit(rb, "2026.11.2", "", nil)
+	s.f.on[rb] = func() {
+		s.setVersion("2026.11.2")
+		_, port := cfdTunnelServer(t, 200, "4", "2026.11.2")
+		s.a.cfdPorts = []int{port}
+	}
+	s.tunnel("2026.11.2", "4", 200)
+	s.late = func() { s.tunnel("2026.12.0", "0", 503) }
+	j := s.start("2026.12.0", true)
+	if !j.ManualHold {
+		t.Fatal("ManualHold")
+	}
+	j = s.run(60, 6*time.Second)
+	if j.Outcome != cfdOutBack {
+		t.Fatalf("%+v", j)
+	}
+	if _, st := s.a.cfdSnapshot(); st.Held {
+		t.Error("von Hand festgehalten, aber als PDH-Festhalten gemerkt")
+	}
+	s.setVersion("2026.11.2")
+	_, err := s.a.startCfdJob(t.Context(), cfdUpdateReq("2026.12.0"))
+	var nc *cfdNeedConfirm
+	if !errors.As(err, &nc) || !strings.Contains(nc.Reason, "von Hand festgehalten") {
+		t.Fatalf("nächstes Update fragt nicht nach dem Festhalten: %v", err)
+	}
+}

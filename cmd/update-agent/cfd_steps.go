@@ -404,7 +404,8 @@ func (a *updateAgent) cfdInstalled(ctx context.Context, j *cfdJob, out []byte, p
 	}
 	// das PDH hat das Festhalten aufgehoben (oder nie gesetzt): nichts bleibt „vom PDH festgehalten“
 	held := false
-	if j.Kind == cfdKindRollback && j.Art == cfdArtRepo { // die Einheit hat das Paket festgehalten: Stand aus dem System
+	// von Hand festgehalten bleibt von Hand: das nächste Mal fragt die Karte wieder
+	if j.Kind == cfdKindRollback && j.Art == cfdArtRepo && !j.ManualHold { // die Einheit hat das Paket festgehalten: Stand aus dem System
 		held = inst.Held && !cfdHoldFailed(string(out))
 	}
 	a.cfdStateUpdate(func(s *cfdState) { s.Held = held })
@@ -697,7 +698,7 @@ func (a *updateAgent) cfdRbInstalled(ctx context.Context, j *cfdJob, out []byte,
 		return
 	}
 	if j.Art == cfdArtRepo {
-		held := inst.Held && !cfdHoldFailed(string(out))
+		held := !j.ManualHold && inst.Held && !cfdHoldFailed(string(out)) // von Hand festgehalten bleibt von Hand
 		a.cfdStateUpdate(func(s *cfdState) { s.Held = held })
 		if cfdHoldFailed(string(out)) {
 			j.RbNote = " (festhalten nicht möglich)"
