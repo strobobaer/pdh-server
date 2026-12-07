@@ -575,7 +575,7 @@ func (h *Handler) DepartmentScopeMiddleware(next http.Handler) http.Handler {
 // apiListModules: Sammel-Endpunkte der API, deren JSON-Listen gefiltert werden.
 var apiListModules = map[string]string{
 	"/tickets": "ticket", "/faults": "fault", "/tasks": "task", "/projects": "project",
-	"/maintenance/tasks": "maintenance_task", "/maintenance/plans": "maintenance_plan", "/it": "it_asset",
+	"/maintenance/tasks": "maintenance_task", "/maintenance/tasks/due": "maintenance_task", "/maintenance/plans": "maintenance_plan", "/it": "it_asset",
 }
 
 // pendingPartsPathRe: Material am Vorgang (Pfad ohne /api/v1).

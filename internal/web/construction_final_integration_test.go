@@ -387,6 +387,40 @@ func TestConstructionFinalCalendarExport(t *testing.T) {
 	}
 }
 
+// W6: GET /api/v1/maintenance/tasks/due liefert einer Person ohne Sicht keinen Auftrag an einer Anlage im Bau.
+func TestConstructionFinalDueAPI(t *testing.T) {
+	e, h, out := newFinalEnv(t)
+	mem := e.user("fnmem6", "viewer", false)
+	e.member(mem)
+	e.warm()
+	h.forgetConstruction()
+	mt := e.id(`INSERT INTO maintenance_tasks (title, infrastructure_id, priority, status, due_date, created_by) VALUES ($1, $2::uuid, 'low', 'open', now(), $3::uuid) RETURNING id::text`,
+		"FinalW6 "+e.sfx, e.presse, e.creator)
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `DELETE FROM record_history WHERE ref_id = $1`, mt)
+		_, _ = e.pool.Exec(bg, `DELETE FROM maintenance_tasks WHERE id = $1::uuid`, mt)
+	})
+	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"success":true,"data":[{"id":"` + mt + `","title":"FinalW6"}]}`))
+	})
+	api := h.APIDepartmentScope(inner)
+	call := func(uid string) string {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/maintenance/tasks/due", nil)
+		req.Header.Set("Authorization", "Bearer "+e.token(uid))
+		rec := httptest.NewRecorder()
+		api.ServeHTTP(rec, req)
+		return rec.Body.String()
+	}
+	if b := call(out); strings.Contains(b, mt) {
+		t.Errorf("Nicht-Mitglied: fälliger Auftrag im Bau geliefert: %s", b)
+	}
+	if b := call(mem); !strings.Contains(b, mt) {
+		t.Errorf("Mitglied: fälliger Auftrag im Bau fehlt: %s", b)
+	}
+}
+
 // C2: die öffentliche Tafel (ohne Anmeldung) zeigt keinen Vorgang an einer Anlage im Bau – weder in
 // der Liste noch im Zeitstrahl.
 func TestConstructionFinalPublicBoard(t *testing.T) {
