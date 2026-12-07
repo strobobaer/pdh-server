@@ -541,3 +541,36 @@ func (s *cfdSc) onRestart(v, conns string, status int) {
 	}
 	s.f.mu.Unlock()
 }
+
+// Prüfung Aufgabe 6, W1: ist der Tunnel-Stand nicht lesbar, kommt die laufende Version aus dem Programm des Dienstes.
+func TestCfdRestartRunningFromProcess(t *testing.T) {
+	exe := func(s *cfdSc) string { return filepath.Join(s.a.cfdProcRootPath(), "812", "exe") }
+	t.Run("aus dem laufenden Programm", func(t *testing.T) {
+		s := restartSc(t)
+		s.a.cfdPorts = []int{cfdClosedPort(t)} // Tunnel-Stand nicht lesbar
+		s.f.out[exe(s)+" --version"] = cfdVer("2026.11.2")
+		_, err := s.a.startCfdJob(t.Context(), cfdStartReq{Kind: cfdKindRestart, By: "admin", Source: srcButton})
+		var nc *cfdNeedConfirm
+		if !errors.As(err, &nc) || !strings.Contains(nc.Reason, "Klappt es nicht, spielt das PDH 2026.11.2 wieder ein") {
+			t.Fatalf("%v", err)
+		}
+	})
+	t.Run("nicht lesbar: ehrliche Meldung", func(t *testing.T) {
+		s := restartSc(t)
+		s.a.cfdPorts = []int{cfdClosedPort(t)}
+		_, err := s.a.startCfdJob(t.Context(), cfdStartReq{Kind: cfdKindRestart, By: "admin", Source: srcButton, Force: true})
+		if err == nil || err.Error() != "Die laufende Version von cloudflared lässt sich nicht lesen" {
+			t.Fatalf("%v", err)
+		}
+		cfdNothingCreated(t, s.a)
+	})
+	t.Run("gleich der installierten: läuft schon", func(t *testing.T) {
+		s := restartSc(t)
+		s.a.cfdPorts = []int{cfdClosedPort(t)}
+		s.f.out[exe(s)+" --version"] = cfdVer("2026.12.0")
+		_, err := s.a.startCfdJob(t.Context(), cfdStartReq{Kind: cfdKindRestart, By: "admin", Source: srcButton, Force: true})
+		if err == nil || err.Error() != "cloudflared läuft schon mit der installierten Version" {
+			t.Fatalf("%v", err)
+		}
+	})
+}

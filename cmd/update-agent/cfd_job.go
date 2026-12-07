@@ -54,6 +54,7 @@ const (
 	cfdClusterMsg     = "Im Verbund kommt das cloudflared-Update mit einer späteren Version"
 	cfdNoPrevMsg      = "Es gibt keine passende vorige Version"
 	cfdRunsAlreadyMsg = "cloudflared läuft schon mit der installierten Version"
+	cfdRunUnknownMsg  = "Die laufende Version von cloudflared lässt sich nicht lesen"
 	cfdTimerMsg       = "cloudflared aktualisiert sich hier selbst (cloudflared-update.timer). Solange der Zeitgeber aktiv ist, aktualisiert das PDH nicht. Abschalten an der Konsole: sudo systemctl disable --now cloudflared-update.timer"
 	cfdAbortLate      = "Das Einspielen läuft bereits – Abbruch nicht mehr möglich"
 	cfdRunningMsg     = "Ein cloudflared-Auftrag läuft bereits"
@@ -460,7 +461,13 @@ func (a *updateAgent) startCfdJob(ctx context.Context, req cfdStartReq) (cfdJob,
 		}
 	case cfdKindRestart:
 		running := tn.Running
-		if running == "" || !cfdValidVersion(running) || running == inst.Version {
+		if running == "" && svc.MainPID > 0 { // Tunnel-Stand nicht lesbar: das Programm des Dienstes fragen
+			running = a.cfdRunningVersion(ctx, svc.MainPID)
+		}
+		switch {
+		case running == "" || !cfdValidVersion(running):
+			return cfdJob{}, errors.New(cfdRunUnknownMsg)
+		case running == inst.Version:
 			return cfdJob{}, errors.New(cfdRunsAlreadyMsg)
 		}
 		fromVersion, toVersion = running, inst.Version
@@ -872,4 +879,15 @@ func (a *updateAgent) cfdHasWayBack(ctx context.Context, st cfdState, svc cfdSer
 		}
 	}
 	return false
+}
+
+// cfdRunningVersion liest die Version des laufenden Programms über /proc/<pid>/exe („--version“); "" = nicht lesbar.
+func (a *updateAgent) cfdRunningVersion(ctx context.Context, pid int) string {
+	c, cancel := context.WithTimeout(ctx, cfdVerifyBinTimeout)
+	defer cancel()
+	out, err := a.cfdExec(c, filepath.Join(a.cfdProcRootPath(), fmt.Sprint(pid), "exe"), "--version")
+	if err != nil {
+		return ""
+	}
+	return cfdVersionIn(string(out))
 }
