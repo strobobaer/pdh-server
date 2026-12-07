@@ -284,3 +284,20 @@ func TestCfdServiceStateTimerQueryError(t *testing.T) {
 		t.Errorf("Fehler der Timer-Abfrage muss durchgereicht werden: %v", err)
 	}
 }
+
+func TestCfdQueryPortOnlyReadyStatuses(t *testing.T) {
+	for _, st := range []int{404, 301, 500, 403} {
+		_, p := cfdTunnelServer(t, st, "1", "2026.11.2")
+		a := &updateAgent{cfdHost: "127.0.0.1"}
+		if _, ok := a.cfdQueryPort(t.Context(), p); ok {
+			t.Errorf("Status %d darf nicht als Tunnel gelten", st)
+		}
+	}
+	for _, st := range []int{200, 503} {
+		_, p := cfdTunnelServer(t, st, "1", "2026.11.2")
+		a := &updateAgent{cfdHost: "127.0.0.1"}
+		if _, ok := a.cfdQueryPort(t.Context(), p); !ok {
+			t.Errorf("Status %d gilt als Tunnel", st)
+		}
+	}
+}

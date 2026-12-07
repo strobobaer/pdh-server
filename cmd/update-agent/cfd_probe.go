@@ -221,6 +221,11 @@ func (a *updateAgent) cfdQueryPort(ctx context.Context, port int) (cfdAnswer, bo
 	if err != nil {
 		return cfdAnswer{}, false
 	}
+	// cloudflared antwortet auf /ready mit 200 (bereit) oder 503 (noch nicht bereit); alles andere ist ein fremder Dienst.
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusServiceUnavailable {
+		resp.Body.Close()
+		return cfdAnswer{}, false
+	}
 	ans := cfdAnswer{Port: port, Ready: resp.StatusCode == http.StatusOK}
 	var body struct {
 		Ready int `json:"readyConnections"`
