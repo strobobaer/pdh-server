@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"pdh/internal/hostnet"
@@ -81,6 +82,15 @@ type updateAgent struct {
 	updRelease      func()                                                   // Sperre des laufenden PDH-Updates (a.mu)
 	osOutDir        string                                                   // Ausgabeordner der Einheiten; leer = /run/pdh-os; Test-Haken
 	stateWrite      func(path string, v any) error                           // nil = writeStateJSON; Test-Haken
+
+	// cloudflared-Update (cfd_*.go): Nähte und Pfade, alle leer = Betrieb
+	cfdCmd     func(ctx context.Context, name string, args ...string) ([]byte, error) // nil = exec.CommandContext (LC_ALL=C, 30 s)
+	cfdUnit    func(ctx context.Context, c unitCall) ([]byte, error)                  // nil = execUnit
+	cfdUsrBin  string                                                                 // "" = /usr/bin/cloudflared
+	cfdBinDir  string                                                                 // "" = /usr/local/bin
+	cfdGoArch  string                                                                 // "" = runtime.GOARCH
+	cfdOutDir  string                                                                 // "" = /run/pdh-cfd
+	cfdUnitSeq atomic.Int64                                                           // Zähler für Einheitsnamen, getrennt von osNewUnit
 }
 
 type limitedBuffer struct {

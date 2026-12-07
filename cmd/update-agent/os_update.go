@@ -318,46 +318,9 @@ func (a *updateAgent) osExecUnit(ctx context.Context, action, unit string) ([]by
 	if unit == "" {
 		unit = a.osNewUnit(action)
 	}
-	// Kein „--pipe“: die Ausgabe der Einheit geht in eine Datei, nie über eine Pipe an den Agenten.
-	// So hängt apt nicht am Agenten (Neustart oder Absturz des Agenten kappt keine Pipe, SIGPIPE
-	// trifft apt/dpkg nie) und eine Frist des Aufrufs wird nicht von offenen Pipes aufgehalten.
-	dir := a.osOutDirPath()
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, fmt.Errorf("Ausgabeordner %s: %w", dir, err)
-	}
-	_ = os.Chmod(dir, 0o700)
-	a.osCleanOutDir(dir)
-	outFile := a.osOutFile(unit)
-	_ = os.Remove(outFile)
-	cmd := a.osCommand("systemd-run", "--wait", "--collect", "--quiet",
-		"--unit="+unit,
-		"-p", "StandardOutput=append:"+outFile, "-p", "StandardError=inherit",
-		osScriptPath, action)
-	cmd.Stdout, cmd.Stderr = nil, nil
-	cmd.WaitDelay = osWaitDelay
-	if err := cmd.Start(); err != nil {
-		return nil, err
-	}
-	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
-	select {
-	case err := <-done:
-		return a.osTakeOutput(outFile), err
-	case <-ctx.Done():
-		// nur der systemd-run-Aufruf endet; die Einheit läuft zu Ende (apt nie halb abbrechen)
-		_ = cmd.Process.Kill()
-		select {
-		case <-done:
-		case <-time.After(osWaitDelay + 5*time.Second):
-			// der Aufruf kehrt nicht zurück: nicht darauf warten, die Einheit entscheidet
-		}
-		actx, acancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer acancel()
-		if a.osUnitIsActive(actx, unit) {
-			return osReadTail(outFile), &osUnitRunning{Unit: unit, Action: action} // Datei bleibt: die Einheit schreibt noch
-		}
-		return a.osTakeOutput(outFile), fmt.Errorf("Zeitüberschreitung: %w", ctx.Err())
-	}
+	// Kein „--pipe“, Ausgabe in eine Datei: siehe execUnit (unit_exec.go).
+	return a.execUnit(ctx, unitCall{Unit: unit, OutFile: a.osOutFile(unit), Label: action, Timeout: timeout,
+		Argv: []string{osScriptPath, action}})
 }
 
 const (
@@ -387,21 +350,8 @@ func (a *updateAgent) osTakeOutput(path string) []byte {
 	return b
 }
 
-// osCleanOutDir entfernt alte Ausgabedateien (Reste von Einheiten, die ohne Aufräumen endeten).
-func (a *updateAgent) osCleanOutDir(dir string) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return
-	}
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasPrefix(e.Name(), "pdh-os-") || !strings.HasSuffix(e.Name(), ".out") {
-			continue
-		}
-		if fi, err := e.Info(); err == nil && time.Since(fi.ModTime()) > osOutKeepTime {
-			_ = os.Remove(filepath.Join(dir, e.Name()))
-		}
-	}
-}
+// osCleanOutDir entfernt alte Ausgabedateien des Betriebssystem-Updates.
+func (a *updateAgent) osCleanOutDir(dir string) { a.cleanOutDir(dir, "pdh-os-") }
 
 // osUnitRunning: der Aufruf wurde abgebrochen (Zeit, Abbruch), die Einheit läuft aber noch.
 // Wer die Sperre hält, gibt sie erst frei, wenn die Einheit beendet ist (osWaitUnit).
@@ -420,19 +370,7 @@ func (a *updateAgent) osUnitIsActive(ctx context.Context, unit string) bool {
 
 // osWaitUnit gibt die Sperre erst frei, wenn die Einheit nicht mehr läuft (im Hintergrund).
 func (a *updateAgent) osWaitUnit(unit string, release func()) {
-	go func() {
-		defer release()
-		for {
-			a.sleepFn()(10 * time.Second)
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			active := a.osUnitIsActive(ctx, unit)
-			cancel()
-			if !active {
-				_ = os.Remove(a.osOutFile(unit))
-				return
-			}
-		}
-	}()
+	a.waitUnit(unit, a.osOutFile(unit), release)
 }
 
 var osExitRe = regexp.MustCompile(`exit status (\d+)`)
