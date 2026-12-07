@@ -951,3 +951,34 @@ func TestCfdAbortSaveFailureReported(t *testing.T) {
 		t.Errorf("Abbruch gemerkt, obwohl nicht gespeichert: %+v", j)
 	}
 }
+
+// K7: die gemeinsame Sperre wartet beim Ende des Auftrags nicht auf den Zwischenspeicher des Stands (statMu).
+func TestCfdFinishReleasesLockBeforeStatMu(t *testing.T) {
+	a, f, _ := cfdJobAgent(t)
+	cfdFakeDeb(a, f, "2026.12.0")
+	cfdFakeDeb(a, f, "2026.11.2")
+	j0, err := a.startCfdJob(t.Context(), cfdUpdateReq("2026.12.0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, busy := a.lockTryExclusive(lockCloudflared)
+	if busy != "" {
+		t.Fatalf("Sperre belegt: %q", busy)
+	}
+	a.cfd.mu.Lock()
+	a.cfd.release = r
+	a.cfd.mu.Unlock()
+	a.cfd.statMu.Lock() // eine langsame Statusabfrage hält den Zwischenspeicher
+	done := make(chan struct{})
+	go func() { a.cfdFinish(&j0, cfdOutFailed, "Ende"); close(done) }()
+	deadline := time.Now().Add(3 * time.Second)
+	for a.lockHolder() != "" && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	held := a.lockHolder()
+	a.cfd.statMu.Unlock()
+	<-done
+	if held != "" {
+		t.Errorf("Sperre %q hängt hinter statMu", held)
+	}
+}

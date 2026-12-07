@@ -714,12 +714,12 @@ func (a *updateAgent) cfdFinish(j *cfdJob, outcome, msg string) {
 	a.cfd.release = nil
 	a.cfd.noLockAt = time.Time{} // die Frist „Sperre fehlt“ gehört dem Auftrag
 	a.cfd.mu.Unlock()
+	if r != nil { // zuerst die Sperre: sie wartet nicht auf eine langsame Statusabfrage (statMu)
+		a.osReleaseAfterUnit(r, j.Unit)
+	}
 	a.cfd.statMu.Lock() // der Zwischenspeicher des Stands stammt aus dem Auftrag: nach dem Ende neu lesen (cfd_api.go)
 	a.cfd.stat = cfdStat{}
 	a.cfd.statMu.Unlock()
-	if r != nil {
-		a.osReleaseAfterUnit(r, j.Unit)
-	}
 	log.Printf("cloudflared: Auftrag %s beendet: %s – %s", j.ID, outcome, msg)
 }
 
