@@ -300,10 +300,70 @@ func TestFrameScriptShowsCfdWarn(t *testing.T) {
 	}
 	j := strings.Index(s[i:], "});")
 	body := s[i : i+j]
-	if !strings.Contains(body, "if (v.cfd_warn) parts.push(String(v.cfd_warn))") || strings.Contains(body, "innerHTML") {
-		t.Errorf("Hörer wertet cfd_warn nicht als Text aus:\n%s", body)
+	if strings.Contains(body, "innerHTML") {
+		t.Errorf("Hörer schreibt HTML:\n%s", body)
+	}
+	// Verhalten: den Hörer mit einer Attrappe ausführen
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node nicht gefunden")
+	}
+	k := strings.Index(s, "var mirrorText")
+	e := strings.Index(s, "// ── Bänder schieben")
+	if k < 0 || e < k {
+		t.Fatal("Hörer-Abschnitt nicht gefunden")
+	}
+	dir := t.TempDir()
+	part := filepath.Join(dir, "part.js")
+	if err := os.WriteFile(part, []byte(s[k:e]), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	harness := filepath.Join(dir, "h.js")
+	if err := os.WriteFile(harness, []byte(cfdFrameHarness), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	outB, err := exec.Command(node, harness, part).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, outB)
+	}
+	var got map[string]struct {
+		Text   string `json:"text"`
+		Hidden bool   `json:"hidden"`
+	}
+	if err := json.Unmarshal(outB, &got); err != nil {
+		t.Fatalf("Ausgabe: %v\n%s", err, outB)
+	}
+	const w = "Tunnel gestört: <b>x</b>"
+	if g := got["nur"]; g.Text != w || g.Hidden {
+		t.Errorf("nur Warnung: %+v", g)
+	}
+	if g := got["mit"]; g.Text != "Update läuft – PDH ist gleich kurz weg · Spiegel · "+w || g.Hidden {
+		t.Errorf("Warnung neben Update und Spiegel: %+v", g)
+	}
+	if g := got["leer"]; !g.Hidden {
+		t.Errorf("ohne Warnung sichtbar: %+v", g)
 	}
 }
+
+const cfdFrameHarness = `
+const fs = require('fs'), vm = require('vm');
+const src = fs.readFileSync(process.argv[2], 'utf8');
+function run(mirror, v) {
+  const warn = { textContent: mirror, title: '', hidden: true };
+  let handler = null;
+  const ctx = { $: sel => sel === '#frame-warn' ? warn : null, T: s => s,
+    document: { addEventListener: (t, f) => { if (t === 'pdh:maint') handler = f; } } };
+  vm.createContext(ctx);
+  vm.runInContext(src, ctx);
+  handler({ detail: v });
+  return { text: warn.textContent, hidden: warn.hidden };
+}
+console.log(JSON.stringify({
+  nur: run('', { locked: false, cfd_warn: 'Tunnel gestört: <b>x</b>' }),
+  mit: run('Spiegel', { locked: true, cfd_warn: 'Tunnel gestört: <b>x</b>' }),
+  leer: run('', { locked: false }),
+}));
+`
 
 const cfdFooterHarness = `
 const fs = require('fs'), vm = require('vm');
