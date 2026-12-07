@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -96,6 +97,8 @@ func (h *Handler) cfdWatchOnce(ctx context.Context) {
 	h.cfdWarn.Store(cfdWarnText(&st))
 	if st.LastRun != nil {
 		h.cfdLogRun(ctx, st.LastRun, st.Failed)
+	} else {
+		h.cfdAdopt(ctx, "-")
 	}
 }
 
@@ -128,14 +131,13 @@ func (h *Handler) cfdLogRun(ctx context.Context, lr *cfdAgentLastRun, failed []c
 		return false
 	}
 	id := cfdRunID(lr)
-	if h.getUpdateSetting(ctx, keyCfdLastLogged, "") == id {
+	if h.cfdAdopt(ctx, id) {
 		return false
 	}
-	set := h.setUpdateSetting
-	if h.cfdSetSetting != nil {
-		set = h.cfdSetSetting
+	if h.getUpdateSetting(ctx, h.cfdLoggedKey(), "") == id {
+		return false
 	}
-	if err := set(ctx, keyCfdLastLogged, id); err != nil {
+	if err := h.cfdPutLogged(ctx, id); err != nil {
 		return false
 	}
 	l := componentLog("cloudflared")
@@ -218,4 +220,38 @@ func (h *Handler) cfdFilterEverywhere(ctx context.Context, ids []string) []strin
 		}
 	}
 	return out
+}
+
+// cfdLoggedKey: die gemeldete Lauf-Kennung gilt je Server (die Einstellungen sind im Verbund gemeinsam).
+// Sonst meldet nach einem Rollentausch der andere Server denselben Lauf noch einmal.
+func (h *Handler) cfdLoggedKey() string {
+	host := ""
+	if h.cfdHost != nil {
+		host = h.cfdHost()
+	} else {
+		host, _ = os.Hostname()
+	}
+	if host = strings.TrimSpace(host); host == "" {
+		host = "server"
+	}
+	return keyCfdLastLogged + "." + host
+}
+
+// cfdAdopt: für diesen Server ist noch nichts gespeichert (erster Lauf nach dem Update) – den vorhandenen
+// Lauf still übernehmen, ohne Zeile und ohne Nachricht. Ein Lauf vor dem Update wird nicht nachgemeldet; Karte
+// und Warnung zeigen den Zustand trotzdem. Ohne Lauf wird ein Platzhalter gesetzt, damit ein späterer Lauf
+// gemeldet wird. true = übernommen, nichts weiter zu tun.
+func (h *Handler) cfdAdopt(ctx context.Context, id string) bool {
+	if h.getUpdateSetting(ctx, h.cfdLoggedKey(), "") != "" {
+		return false
+	}
+	_ = h.cfdPutLogged(ctx, id)
+	return true
+}
+
+func (h *Handler) cfdPutLogged(ctx context.Context, id string) error {
+	if h.cfdSetSetting != nil {
+		return h.cfdSetSetting(ctx, h.cfdLoggedKey(), id)
+	}
+	return h.setUpdateSetting(ctx, h.cfdLoggedKey(), id)
 }

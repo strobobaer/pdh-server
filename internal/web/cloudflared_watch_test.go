@@ -58,12 +58,13 @@ func cfdLastRunMap(outcome string) map[string]any {
 
 func TestCloudflaredWatchLogsOnce(t *testing.T) {
 	h, _, n := cfdWatchHandler(t, map[string]any{"last_run": cfdLastRunMap("ok")})
+	_ = h.setUpdateSetting(context.Background(), h.cfdLoggedKey(), "alt")
 	lr := &cfdAgentLastRun{ID: "cfd-1", Kind: "aktualisieren", From: "2026.11.2", To: "2026.12.0", Outcome: "ok"}
 	ctx := context.Background()
 	if !h.cfdLogLastRun(ctx, lr) {
 		t.Fatal("erster Lauf nicht gemeldet")
 	}
-	if got := h.getUpdateSetting(ctx, keyCfdLastLogged, ""); got != "cfd-1" {
+	if got := h.getUpdateSetting(ctx, h.cfdLoggedKey(), ""); got != "cfd-1" {
 		t.Errorf("Setting %q, erwartet cfd-1", got)
 	}
 	if h.cfdLogLastRun(ctx, lr) {
@@ -74,7 +75,7 @@ func TestCloudflaredWatchLogsOnce(t *testing.T) {
 	}
 	// über den Wächter: kein zweites Mal
 	h.cfdWatchOnce(ctx)
-	if got := h.getUpdateSetting(ctx, keyCfdLastLogged, ""); got != "cfd-1" {
+	if got := h.getUpdateSetting(ctx, h.cfdLoggedKey(), ""); got != "cfd-1" {
 		t.Errorf("Setting nach Watch %q", got)
 	}
 }
@@ -82,6 +83,7 @@ func TestCloudflaredWatchLogsOnce(t *testing.T) {
 func TestCloudflaredWatchSettingFailsNoMessage(t *testing.T) {
 	// Das Setting wird vor der Meldung geschrieben; scheitert das, gibt es weder Zeile noch Nachricht.
 	h, _, n := cfdWatchHandler(t, nil)
+	_ = h.setUpdateSetting(context.Background(), h.cfdLoggedKey(), "alt")
 	ctx := context.Background()
 	lr := &cfdAgentLastRun{ID: "cfd-9", From: "a", To: "b", Outcome: "gestoert", ConsoleCmd: "x"}
 	h.cfdSetSetting = func(context.Context, string, string) error { return errors.New("Datenbank weg") }
@@ -91,7 +93,7 @@ func TestCloudflaredWatchSettingFailsNoMessage(t *testing.T) {
 	h.cfdSetSetting = nil
 	// Das Setting steht vor der Nachricht
 	h.cfdNotify = func(c context.Context, ids []string, body string) {
-		if h.getUpdateSetting(c, keyCfdLastLogged, "") != "cfd-9" {
+		if h.getUpdateSetting(c, h.cfdLoggedKey(), "") != "cfd-9" {
 			t.Error("Nachricht vor dem Setting")
 		}
 		n.fn(c, ids, body)
@@ -107,6 +109,7 @@ func TestCloudflaredWatchSettingFailsNoMessage(t *testing.T) {
 func TestCloudflaredWatchNotifiesOnFailure(t *testing.T) {
 	ctx := context.Background()
 	h, _, n := cfdWatchHandler(t, nil)
+	_ = h.setUpdateSetting(context.Background(), h.cfdLoggedKey(), "alt")
 	cmd := "sudo dpkg -i /opt/pdh/cloudflared_2026.11.2.deb && sudo systemctl restart cloudflared"
 	if !h.cfdLogLastRun(ctx, &cfdAgentLastRun{ID: "g1", From: "2026.11.2", To: "2026.12.0", Outcome: "gestoert", ConsoleCmd: cmd}) {
 		t.Fatal("gestoert nicht gemeldet")
@@ -414,5 +417,45 @@ func TestClassicFooterShowsCfdWarn(t *testing.T) {
 		if r := get(k); len(r.Calls) != 0 {
 			t.Errorf("%s: Fußleiste verändert: %+v", k, r.Calls)
 		}
+	}
+}
+
+// W1: Die zuletzt gemeldete Lauf-Kennung gilt je Server; der erste Lauf nach dem Update wird still übernommen.
+func TestCloudflaredWatchMarkerPerServer(t *testing.T) {
+	ctx := context.Background()
+	run := map[string]any{"broken": true, "last_run": cfdLastRunMap("gestoert")}
+	h, _, n := cfdWatchHandler(t, run)
+	host := "pdh"
+	h.cfdHost = func() string { return host }
+	// Leeres Setting mit „gestört“: keine Nachricht, Warnung gesetzt
+	h.cfdWatchOnce(ctx)
+	if n.count() != 0 || h.cfdWarnGet() == "" {
+		t.Fatalf("erster Lauf: %d Nachrichten, Warnung %q", n.count(), h.cfdWarnGet())
+	}
+	// ein neuer Lauf danach wird gemeldet; der andere Server übernimmt ihn still (Rollentausch)
+	h, _, n = cfdWatchHandler(t, run)
+	h.cfdHost = func() string { return host }
+	_ = h.setUpdateSetting(ctx, h.cfdLoggedKey(), "alt")
+	h.cfdWatchOnce(ctx)
+	if n.count() != 1 {
+		t.Fatalf("neuer Lauf nicht gemeldet: %d", n.count())
+	}
+	for _, hn := range []string{"pdh-server", "pdh", "pdh-server"} {
+		host = hn
+		h.cfdWatchOnce(ctx)
+	}
+	if n.count() != 1 {
+		t.Errorf("nach dem Rollentausch %d Nachrichten", n.count())
+	}
+	// Noch kein Lauf beim ersten Tick: ein späterer Lauf wird trotzdem gemeldet
+	h2, a2, n2 := cfdWatchHandler(t, map[string]any{})
+	h2.cfdHost = func() string { return "pdh" }
+	h2.cfdWatchOnce(ctx)
+	a2.mu.Lock()
+	a2.replies["GET /v1/cloudflared/status"] = fakeReply{200, cfdStatus(run)}
+	a2.mu.Unlock()
+	h2.cfdWatchOnce(ctx)
+	if n2.count() != 1 {
+		t.Errorf("späterer Lauf nach leerem ersten Tick: %d", n2.count())
 	}
 }
