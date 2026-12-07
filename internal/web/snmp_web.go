@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -143,14 +144,15 @@ func (h *Handler) snmpTabFor(ctx context.Context, r *http.Request) snmpTab {
 
 func (h *Handler) snmpRender(w http.ResponseWriter, t snmpTab) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	tm, err := h.tmpl.Clone()
-	if err == nil {
-		err = tm.ExecuteTemplate(w, "snmp-panel", t)
-	}
-	if err != nil {
-		setErrHead(w, "Die Anzeige ist fehlgeschlagen.") // 200 mit Fehlertext im Bereich: die Seite erkennt es an der Kopfzeile
-		fmt.Fprintf(w, `<div id="snmp-panel" class="sc-sub" style="color:var(--red)">SNMP: %s</div>`, esc(err.Error()))
-	}
+	writePanel(w, func(b io.Writer) error {
+		tm, err := h.tmpl.Clone()
+		if err != nil {
+			return err
+		}
+		return tm.ExecuteTemplate(b, "snmp-panel", t)
+	}, func(err error) string {
+		return fmt.Sprintf(`<div id="snmp-panel" class="sc-sub" style="color:var(--red)">SNMP: %s</div>`, esc(err.Error()))
+	})
 }
 
 func snmpProfileInput(r *http.Request) SNMPProfileInput {
