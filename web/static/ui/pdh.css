@@ -1068,3 +1068,7 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 .infra-picker-row .im-bau-badge{margin-left:var(--sp-1)}
 .infra-picker-select.infra-locked{cursor:default}
 .fp-item .im-bau-badge{margin-left:var(--sp-1)}
+/* Fenster der Seite Zeitbuchungen (Starten, Manuell, Bearbeiten): nie höher als der sichtbare Bereich, Inhalt rollt, Knopfzeile bleibt unten */
+.te-modal{overflow-y:auto;overscroll-behavior:contain}
+.te-modal-box{box-sizing:border-box;max-height:calc(100vh - 2 * var(--sp-6));max-height:calc(100dvh - 2 * var(--sp-6));overflow-y:auto}
+.te-modal-bar{position:sticky;bottom:calc(-1 * var(--sp-6));padding:var(--sp-2) 0 var(--sp-6);margin-bottom:calc(-1 * var(--sp-6));background:var(--bg2)}

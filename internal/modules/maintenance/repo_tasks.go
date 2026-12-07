@@ -449,13 +449,6 @@ func (r *Repository) PlannedMinutes(ctx context.Context, taskID string) int {
 	return min
 }
 
-// StepBelongsToTask: Schritt gehoert zum Auftrag (fuer Foto-Upload).
-func (r *Repository) StepBelongsToTask(ctx context.Context, taskID, stepID string) bool {
-	var ok bool
-	_ = r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM maintenance_task_steps WHERE id=$1::uuid AND task_id=$2::uuid)`, stepID, taskID).Scan(&ok)
-	return ok
-}
-
 // TaskMark: Auftrag eines Plans im Zeitraum (Jahresplan).
 type TaskMark struct {
 	TaskID    string

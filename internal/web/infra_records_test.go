@@ -20,7 +20,7 @@ import (
 
 // recordsViewer: Ansichtsrecht für Anlagen und die genannten Arten, überall.
 func (e *histEnv) recordsViewer(first string, perms ...string) *users.User {
-	u := e.infraViewer(first, "Sicht")
+	u := e.infraSight(first, "Sicht")
 	for _, p := range perms {
 		e.grant(u, p, "")
 	}

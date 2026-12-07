@@ -354,7 +354,8 @@ func (h *Handler) loadAppWorkDetail(ctx context.Context, kind, id string) (*appW
 		d.Steps = []map[string]any{}
 		for _, s := range ss {
 			d.Steps = append(d.Steps, map[string]any{"id": s.ID, "label": s.Label, "kind": s.ItemType, "value": s.Value,
-				"done": s.Done, "required": s.Required, "min": s.MinValue, "max": s.MaxValue, "in_range": s.InRange})
+				"done": s.Done, "required": s.Required, "min": s.MinValue, "max": s.MaxValue, "in_range": s.InRange,
+				"version": s.Version}) // Stand: beim Speichern mitschicken (409 app_conflict, wenn inzwischen geändert)
 		}
 	default:
 		return nil, pgx.ErrNoRows

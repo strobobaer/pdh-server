@@ -176,10 +176,16 @@ func (h *Handler) apiTimeDeleteOther(r *http.Request, id string) (status int, er
 	if !ok {
 		return http.StatusNotFound, timetracking.ErrEntryNotFound
 	}
-	gone, err := deleteTimeEntry(r.Context(), h.db, id, cur, depts, need)
+	var gone bool
+	tw := h.timeWriter()
+	err = tw.InTx(r.Context(), func(tx pgx.Tx) error {
+		var derr error
+		gone, derr = deleteTimeEntry(r.Context(), tw, tx, id, cur, depts, need)
+		return derr
+	})
 	switch {
 	case err != nil:
-		return http.StatusInternalServerError, err
+		return timeWriteStatus(err), err
 	case !gone:
 		return http.StatusConflict, errors.New(errTimeEntryMoved)
 	}

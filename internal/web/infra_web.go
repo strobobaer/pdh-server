@@ -444,12 +444,13 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
+	sight := h.infraHistorySightOf(r) // einmal je Aufruf: Filter-Haken und Bezugsauswahl
 	data := InfraDetailData{
 		BaseData:       h.baseData(r, "infrastructure", node.Name, "Untergeordnete Anlagen"),
 		Node:           infraNodeView(node),
 		Types:          infraTypes,
-		HistoryModules: infraHistoryModules,
-		CommentRefs:    h.infraCommentRefOptions(r, id),
+		HistoryModules: h.infraHistoryPageModules(r, id, sight),
+		CommentRefs:    h.infraCommentRefOptions(r, id, sight),
 		HMI:            h.hmiPermsFor(r),
 		Message:        q.Get("msg"), Error: q.Get("err"),
 	}

@@ -10,6 +10,96 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.118] – 2026-12-07
+
+### Behoben
+
+- Bei laufender Zeit zeigt die Seite Zeitbuchungen wieder die richtige Dauer statt „NaNmin NaNs“.
+- Die Fenster „Zeit starten“, „Manuell erfassen“ und „Eintrag bearbeiten“ der Zeitbuchungen passen auf kleine Bildschirme, rollen bei Bedarf und lassen „Speichern“ erreichbar.
+- Liegt beim manuellen Erfassen das Ende vor dem Beginn, nennt die Oberfläche denselben Grund wie die Schnittstelle: „Das Ende liegt vor dem Beginn.“
+- Der Board-Hinweis sagt bei einer Minute „Gebucht wurde nur 1 Minute“ (auch in den übersetzten Sprachen).
+- Der Hinweis nach „Zeit starten“ („Die laufende Zeit … wurde beendet.“) bleibt im klassischen Rahmen stehen und wird nicht mehr von „Fertig“ überschrieben.
+- Das Handbuch erklärt genauer, welche Zeit das Board bucht, wenn nur ein Teil der Stunde frei ist.
+
+## [0.82.117] – 2026-12-07
+
+### Neu
+- Zeitbuchungen werden beim Speichern geprüft: keine Überschneidung mit eigenen Buchungen, kein Ende vor dem Beginn, nicht mehr als 5 Minuten in der Zukunft; die Meldung nennt die andere Buchung.
+- In den Core-Einstellungen gibt es die Einstellung „Regelarbeitszeit je Tag“ (Vorgabe 8 Stunden).
+- Gehen und Pause am Terminal beenden die laufende Arbeit und die laufende Zeit im PDH; arbeitet noch niemand weiter, fragt das Terminal „Macht jemand weiter?“ (Karte vorhalten und „übernimmt“, sonst „Nein“; ohne Antwort gilt nach 5 Minuten „Nein“).
+- Wer eine Zeitbuchung korrigiert, die sich überschneiden würde, bekommt sie in die längste freie Strecke eingepasst; der Hinweis und der Verlauf nennen die gebuchte Zeit.
+
+### Geändert
+- „Zeit starten“ beendet die laufende Zeit, auch die Arbeit am Terminal – und umgekehrt; ein Hinweis in der Statusleiste sagt, was beendet wurde.
+- Eine vergessene Zeit (über 18 Stunden), die ein neuer Start beendet, wird nur bis zur Regelarbeitszeit gebucht und bekommt den Vermerk „vergessen – nur bis zur Regelarbeitszeit gebucht, Ende bitte nachtragen“.
+- Zweimal „Zeit starten“ auf denselben Vorgang lässt die Zeit weiterlaufen („Die Zeit läuft schon.“); ein zweites „Stopp“ meldet „Die Zeit läuft nicht mehr.“
+- Board und Terminal buchen nur die freie Zeit und sagen es; die Terminal-Meldungen dazu sind kürzer.
+- Der Fertigstellen-Assistent nennt die Person, deren Zeit sich überschneidet; eigene Minuten bei laufender Uhr an einem anderen Vorgang werden abgelehnt.
+- Schnittstelle `/api/v1/time`: Start beendet die laufende Zeit, derselbe Start noch einmal antwortet 200 mit Hinweis, ein zweiter Stopp 409, eine fremde oder ungültige Kennung 404, Ablehnungen 409 mit einem Satz.
+- Ein Stopp über die Schnittstelle mit unlesbarem Inhalt (auch mit Zeichen hinter den Angaben) wird mit 400 abgewiesen, die Zeit läuft dann weiter; ohne Inhalt stoppt er wie bisher sofort.
+- Fehlermeldungen beim Speichern von Zeiten sind Sätze statt „Speichern nicht möglich“ und erscheinen in der Statusleiste.
+
+### Behoben
+- „Stopp“ meldete einen Fehler nicht.
+- Über die Schnittstelle ließ sich eine Zeit mit Ende vor dem Beginn buchen.
+- Fehlermeldungen beim Starten einer Zeit zeigten Datenbanktext.
+- Der Hinweis beim Kürzen einer Buchung sagte „davor“, auch wenn die belegte Zeit danach lag.
+- „Zeit starten“ und „Manuell buchen“ meldeten einen Fehler, obwohl die Zeit gebucht war, wenn danach die Tätigkeit nicht gespeichert werden konnte; ein zweiter Start mit Tätigkeit setzt sie jetzt an der laufenden Zeit nach.
+
+### Sicherheit
+- Neues Recht „Zeiterfassung verwalten“ (Regelarbeitszeit) für alle, die Rollen verwalten dürfen; es schließt „Zeiten aller sehen“ ein.
+- Das Fenster „Macht jemand weiter?“ am Terminal zeigt den Vorgang und den Namen der gehenden Person nur einer Karte, die den Vorgang sehen darf.
+
+## [0.82.116] – 2026-12-07
+
+### Geändert
+- Störung, Ticket, Stillstand und Rüsten am Anlagenterminal laufen als Assistent auf einem Bildschirm: eine Frage je Schritt, große Tasten, kein Scrollen; mit „Zurück“ gehst du einen Schritt zurück und deine Eingaben bleiben.
+- Beim Wechsel der Karte lädt das Terminal die Seite nicht mehr neu, deine Eingaben bleiben stehen.
+- 20 Sekunden vor der Rückkehr zur Startseite fragt das Terminal „Noch da?“.
+- Rüstzeit nachtragen geht im Assistenten mit fester Auswahl für Beginn und Dauer; die alte Seite nimmt nur noch Werte aus diesen Listen an.
+- Den Fotoschritt bietet der Assistent nur an Geräten mit Kamera an (Handy, Tablet, Terminal mit Kamera); an einem PC oder Terminal ohne Kamera kannst du am Terminal keine Fotos mehr anhängen, vorher gab es dort immer eine Dateiauswahl. Ein fest montiertes Terminal mit Kamera bekommt den Fotoschritt nur, wenn es das PDH über https aufruft.
+
+### Behoben
+- Eingaben am Terminal gehen bei einer Fehlermeldung, beim Kartenwechsel und bei einer kurzen Netzstörung nicht mehr verloren.
+- „Nochmal“ nach einer Netzstörung meldet nichts doppelt; solange „Keine Verbindung“ dasteht, kehrt das Terminal erst 10 Minuten nach der letzten Berührung zur Startseite zurück.
+- Fotos in einem Format, das das Terminal nicht verarbeiten kann, gehen nicht mehr still verloren: Der Assistent nimmt sie nicht an und sagt es.
+
+## [0.82.115] – 2026-12-06
+
+### Neu
+- Wurde ein Prüfpunkt einer Wartung inzwischen anders gespeichert, zeigt das PDH den gespeicherten Wert und fragt, welcher gilt.
+
+### Geändert
+- Eine geänderte Checkliste im Wartungsplan gilt sofort für alle noch nicht abgeschlossenen Aufträge, an denen noch nichts erfasst ist – eine neu dazugekommene Pflicht-Checkliste muss dort vor „Fertig“ ausgefüllt werden.
+
+### Behoben
+- Öffnen zwei Geräte dieselbe Wartung, entstehen keine doppelten Prüfpunkte mehr, und gespeicherte Werte gehen nicht mehr verloren.
+- Das bloße Ansehen einer Wartung ändert nichts mehr (auch nicht am Spiegel).
+- Wird ein Wartungsplan deaktiviert, bleibt ein Auftrag erhalten, an dem schon ein Foto oder gerade ein erster Wert gespeichert wurde.
+- Scheitert das Speichern eines Wartungsplans, bleibt auch keine Teiländerung (Name, Termin, Besetzung) zurück.
+
+## [0.82.114] – 2026-12-05
+
+### Behoben
+- Kann ein Kommentar an einer Anlage nicht gespeichert werden, erscheint eine Meldung, und dein Text bleibt im Feld stehen.
+
+### Sicherheit
+- Bei einer Aufgabe in der Anlagen-Historie steht der Name ihres Projekts nur noch, wenn du das Projekt ansehen darfst – auch in Suche und Export.
+- Kommentare an einer Anlage, die dir deren Historie nicht zeigt – etwa weil sie auf einen Vorgang zeigen, den du nicht ansehen darfst –, kannst du weder bearbeiten noch anheften noch löschen, auch nicht als Verfasser.
+- Die Auswahl „Bezug zu einem Vorgang“ beim Kommentieren an einer Anlage nennt nur noch Vorgänge, die du ansehen darfst; einen Bezug auf einen anderen Vorgang lehnt das PDH beim Speichern ab.
+- Die Filter der Anlagen-Historie zeigen nur noch Arten, die du ansehen darfst.
+- Filter und Zähler „Projekte“ der Anlagen-Historie siehst du nur noch mit dem Recht, Projekte anzusehen, oder wenn an der Anlage ein Projekt liegt, an dem du beteiligt bist.
+- Ist deine Rolle auf eine Abteilung begrenzt, zeigt die Anlagen-Historie keine Titel und Nummern von Vorgängen anderer Abteilungen mehr – auch nicht über gebuchte Ersatzteile, Maßnahmen, Kommentare, die Suche, die Zähler oder den Export.
+- Wird ein Bezug beim Kommentieren abgelehnt, lautet die Meldung immer gleich, und Fehler der Datenbank erscheinen in der Anlagen-Historie nur noch als allgemeiner Hinweis.
+
+## [0.82.113] – 2026-12-05
+
+### Behoben
+- Tickets, Störungen und Wartungsaufträge lassen sich im Kalender wieder per Ziehen auf einen anderen Tag legen.
+
+### Sicherheit
+- Die Historie einer Anlage zeigt Vorgänge, Maßnahmen, Kommentare und Teile nur noch, wenn die Person die Art (Störungen, Tickets, Aufgaben, Wartung, Rüstzeiten, Stillstände) ansehen darf; Filter für Arten ohne Recht werden nicht angezeigt.
+
 ## [0.82.112] – 2026-12-05
 
 ### Neu

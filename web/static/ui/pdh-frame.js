@@ -198,13 +198,23 @@
   }
   // offene Bearbeitung (pdh-edit.js): vor jeder Aktion, die neu lädt, nachfragen
   function withGuard(fn) { if (window.pdhEdit) window.pdhEdit.guard(fn); else fn(); }
-  function noteAfterReload(msg) { try { sessionStorage.setItem('pdh_frame_note', msg); } catch (e) {} }
+  // gemerkter Hinweis mit Zeitpunkt (pdh-app.js zeigt ihn nach dem Neuladen nur, solange er frisch ist)
+  function noteAfterReload(msg) {
+    if (typeof window.pdhRememberNote === 'function') { window.pdhRememberNote(msg); return; }
+    try { sessionStorage.setItem('pdh_frame_note', JSON.stringify({ t: Date.now(), m: String(msg) })); } catch (e) {}
+  }
   function failed(e) {
     var m = String(e && e.message || e), none = T('Nicht ausgeführt'); // denselben Satz nicht zweimal
     if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('error', m.indexOf(none) === 0 ? T('Fehler') : none, null, m);
   }
+  // Zeit 1: Hinweis des Servers (X-PDH-Notice, z. B. „Die laufende Zeit … wurde beendet.“) statt der Erfolgsmeldung
   function timePost(url, fields, okMsg) {
-    withGuard(function () { formPost(url, fields).then(function () { noteAfterReload(okMsg); location.reload(); }).catch(failed); });
+    withGuard(function () {
+      formPost(url, fields).then(function (r) {
+        var n = r && r.headers && typeof window.pdhNoticeText === 'function' ? window.pdhNoticeText(r.headers.get('X-PDH-Notice')) : '';
+        noteAfterReload(n || okMsg); location.reload();
+      }).catch(failed);
+    });
   }
   function confirmPost(url, fields, question, okMsg) {
     if (!window.confirm(question)) return;
@@ -299,10 +309,7 @@
   }
   document.addEventListener('pdh:rectab', function (e) { recMark((e.detail && e.detail.tab) || ''); });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', recCheck); else recCheck();
-  try {
-    var note = sessionStorage.getItem('pdh_frame_note');
-    if (note) { sessionStorage.removeItem('pdh_frame_note'); window.addEventListener('load', function () { if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('ok', note); }); }
-  } catch (e) {}
+  // Die gemerkte Meldung (noteAfterReload) zeigt nach dem Neuladen pdh-app.js (für beide Rahmen).
 
   // Zeit manuell erfassen (frame-time-manual) und laufende Dauer an „Zeit stoppen“ (Entwurf 11.9).
   // Die Dauer zählt mit der Serverzeit der Uhr, nicht mit der Uhr des Geräts.

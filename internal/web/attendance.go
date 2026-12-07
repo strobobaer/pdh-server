@@ -18,6 +18,7 @@ package web
 import (
 	"context"
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -28,6 +29,9 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
+
+	"pdh/internal/core/timecheck"
+	"pdh/pkg/database"
 )
 
 const (
@@ -220,6 +224,8 @@ var attNotices = map[string]string{
 	"time": "Bitte eine gültige Zeit eingeben.", "kind": "Unbekannte Buchung.", "future": "Die Zeit liegt in der Zukunft.",
 	"gone": "Der Eintrag existiert nicht mehr.", "running": "Laufende Arbeit kann erst nach dem Beenden korrigiert werden.",
 	"order": "Das Ende liegt vor dem Beginn.", "long": "Eine Arbeitszeit darf höchstens 24 Stunden dauern.", "overlap": "Die Zeit überschneidet sich mit einer anderen Arbeit der Person.", "err": "Das hat nicht geklappt.",
+	"fit":  "Gespeichert – die Zeit wurde in die freie Lücke eingepasst: gebucht ist %s.", // %s: attFitNotice
+	"same": "Nichts geändert – Beginn und Ende sind gleich geblieben.",
 }
 
 func attRange(r *http.Request) (from, to time.Time) {
@@ -451,6 +457,9 @@ func (h *Handler) AttendancePage(w http.ResponseWriter, r *http.Request) {
 	from, to := attRange(r)
 	d := attPage{BaseData: h.baseData(r, "attendance", "Anwesenheit & Arbeitszeit", "Personal"), People: people,
 		From: from.Format("2006-01-02"), To: to.Format("2006-01-02"), Person: r.URL.Query().Get("person"), Notice: attNotices[r.URL.Query().Get("n")]}
+	if r.URL.Query().Get("n") == "fit" {
+		d.Notice = attFitNotice(h.requestLang(r), r.URL.Query().Get("fs"), r.URL.Query().Get("fe"))
+	}
 	for _, k := range attKinds {
 		d.Kinds = append(d.Kinds, struct{ Key, Label string }{k, attKindLabel[k]})
 	}
@@ -530,6 +539,30 @@ func attBack(w http.ResponseWriter, r *http.Request, code string) {
 		}
 	}
 	http.Redirect(w, r, "/attendance?"+q.Encode(), http.StatusSeeOther)
+}
+
+// attBackFit: wie attBack mit dem Hinweis „eingepasst“ und der gebuchten Strecke (Unix-Sekunden in fs/fe).
+func attBackFit(w http.ResponseWriter, r *http.Request, s, e time.Time) {
+	q := url.Values{"n": {"fit"}, "fs": {strconv.FormatInt(s.Unix(), 10)}, "fe": {strconv.FormatInt(e.Unix(), 10)}}
+	for _, k := range []string{"von", "bis", "person"} {
+		if v := r.FormValue("back_" + k); v != "" {
+			q.Set(k, v)
+		}
+	}
+	http.Redirect(w, r, "/attendance?"+q.Encode(), http.StatusSeeOther)
+}
+
+// attFitNotice: Satz „eingepasst“ mit der Strecke aus fs/fe (Unix-Sekunden, Eingaben von außen). Ungültige,
+// vertauschte, zu lange oder unplausible Werte → der Satz von „ok“.
+func attFitNotice(lang, fs, fe string) string {
+	a, errA := strconv.ParseInt(fs, 10, 64)
+	b, errB := strconv.ParseInt(fe, 10, 64)
+	lo, hi := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC).Unix(), time.Now().Add(24*time.Hour).Unix()
+	if errA != nil || errB != nil || a < lo || b > hi || b <= a || time.Duration(b-a)*time.Second > attWorkMax {
+		return attNotices["ok"]
+	}
+	e := time.Unix(b, 0)
+	return tr(lang, attNotices["fit"], timeSpanText(lang, time.Unix(a, 0), &e))
 }
 
 func attParseTime(s string) (time.Time, bool) {
@@ -666,7 +699,7 @@ func (h *Handler) AttendanceEventAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
-	if err := zeitLock(ctx, tx, uid); err != nil {
+	if err := timecheck.Lock(ctx, tx, uid); err != nil {
 		attBack(w, r, "err")
 		return
 	}
@@ -729,7 +762,7 @@ func (h *Handler) attEventChange(w http.ResponseWriter, r *http.Request, del boo
 		return
 	}
 	defer tx.Rollback(ctx)
-	if err := zeitLock(ctx, tx, owner); err != nil {
+	if err := timecheck.Lock(ctx, tx, owner); err != nil {
 		attBack(w, r, "err")
 		return
 	}
@@ -822,7 +855,12 @@ func (h *Handler) attWorkChange(w http.ResponseWriter, r *http.Request, del bool
 		return
 	}
 	defer tx.Rollback(ctx)
-	var rt, title, refID, infra, via string
+	// Sperrreihenfolge (Zeit 1): erst die Person (wie Terminal und Zeiterfassung), dann die Zeile
+	if err := timecheck.Lock(ctx, tx, owner); err != nil {
+		attBack(w, r, "err")
+		return
+	}
+	var rt, title, refID, infra, via, rowOwner string
 	var st time.Time
 	var en *time.Time
 	var entry *string
@@ -830,11 +868,24 @@ func (h *Handler) attWorkChange(w http.ResponseWriter, r *http.Request, del bool
 	var assetID, activityID, text string
 	if err := tx.QueryRow(ctx, `SELECT w.ref_type, w.title, w.ref_id::text, COALESCE(w.infrastructure_id::text, ''), w.started_at, w.ended_at, w.time_entry_id::text, w.forgotten, w.origin_via,
 			COALESCE((SELECT t.pending FROM time_entries t WHERE t.id = w.time_entry_id), false),
-			COALESCE(w.it_asset_id::text, ''), COALESCE(w.activity_id::text, ''), COALESCE(w.description, '')
-		FROM work_sessions w WHERE w.id = $1::uuid FOR UPDATE OF w`, id).Scan(&rt, &title, &refID, &infra, &st, &en, &entry, &forgotten, &via, &pending, &assetID, &activityID, &text); err != nil {
+			COALESCE(w.it_asset_id::text, ''), COALESCE(w.activity_id::text, ''), COALESCE(w.description, ''), w.user_id::text
+		FROM work_sessions w WHERE w.id = $1::uuid FOR UPDATE OF w`, id).Scan(&rt, &title, &refID, &infra, &st, &en, &entry, &forgotten, &via, &pending, &assetID, &activityID, &text, &rowOwner); err != nil || rowOwner != owner {
 		attBack(w, r, "gone")
 		return
 	}
+	// Ablehnung der Schreibstelle (Überschneidung, Zukunft …): Seite mit dem Satz, nichts gespeichert; sonst nie
+	// der Wortlaut der Datenbank
+	timeFailed := func(err error) {
+		var rf *database.Refusal
+		if errors.As(database.Refused(err), &rf) {
+			h.attFail(w, r, rf.Msg)
+			return
+		}
+		componentLog("zeit").Error().Err(err).Msg("arbeitszeit korrigieren")
+		attBack(w, r, "err")
+	}
+	tw := h.timeWriter()
+	by := getUser(r).ID
 	_ = via
 	// Fremde Arbeitszeit an einer Anlage im Bau (Anlage der Buchung oder ihres Vorgangs): nur
 	// Mitglieder – sonst wie ein unbekannter Eintrag (timeEntryLocked, time_list.go)
@@ -870,7 +921,6 @@ func (h *Handler) attWorkChange(w http.ResponseWriter, r *http.Request, del bool
 	if forgotten {
 		oldT += " (vergessen)"
 	}
-	by := getUser(r).ID
 	itemHist := func(action, newT string) {
 		if zeitTargetKind(rt) != "" {
 			return
@@ -883,8 +933,8 @@ func (h *Handler) attWorkChange(w http.ResponseWriter, r *http.Request, del bool
 	}
 	if del {
 		if entry != nil {
-			if _, err := tx.Exec(ctx, `DELETE FROM time_entries WHERE id = $1::uuid`, *entry); err != nil {
-				attBack(w, r, "err")
+			if _, err := tw.Delete(ctx, tx, *entry, owner); err != nil && !errors.Is(err, timecheck.ErrNotFound) {
+				timeFailed(err)
 				return
 			}
 		}
@@ -904,6 +954,15 @@ func (h *Handler) attWorkChange(w http.ResponseWriter, r *http.Request, del bool
 	ne, ok2 := attParseTime(r.FormValue("end"))
 	if !ok1 || !ok2 {
 		attBack(w, r, "time")
+		return
+	}
+	// Das Formular kennt nur Minuten (wie die Zeiterfassung, keepSameMinute): dieselbe Minute = unverändert, die
+	// gespeicherten Sekunden bleiben. Bleiben beide Zeiten und ist nichts nachzubuchen (keine vergessene Arbeit, die
+	// Buchung gibt es schon bzw. es ist keine Arbeit am Vorgang), ändert sich nichts – kein Einpassen, kein Verlauf.
+	ksStart, ksEnd := keepSameMinute(ns, &ne, st, en)
+	ns, ne = ksStart, *ksEnd
+	if ns.Equal(st) && ne.Equal(*en) && !forgotten && (entry != nil || zeitTargetKind(rt) != "") {
+		attBack(w, r, "same")
 		return
 	}
 	if !ne.After(ns) {
@@ -927,57 +986,82 @@ func (h *Handler) attWorkChange(w http.ResponseWriter, r *http.Request, del bool
 		attBack(w, r, "overlap")
 		return
 	}
-	mins := max(1, int(ne.Sub(ns).Minutes()))
 	if _, err := tx.Exec(ctx, `UPDATE work_sessions SET started_at = $2, ended_at = $3, forgotten = false WHERE id = $1::uuid`, id, ns, ne); err != nil {
 		attBack(w, r, "err")
 		return
 	}
+	// Zeiten über die Schreibstelle (Zeit 1, 7b): eine Korrektur – überschneidet sich die Zeitbuchung, wird sie in
+	// die längste freie Strecke eingepasst (FitEdit), ohne freie Lücke abgelehnt. Die Arbeitszeit (Sitzung) bleibt
+	// wie eingegeben (Festlegung 8: deren Überschneidung mit anderer Arbeit prüft die Abfrage oben).
+	opts := timecheck.Opts{Mode: timecheck.FitEdit, ActorID: by}
+	var fitted *timecheck.Result // eingepasste Zeitbuchung (für den Hinweis mit der gebuchten Strecke)
+	note := func(res timecheck.Result) {
+		if res.Shortened && res.EndedAt != nil {
+			fitted = &res
+		}
+	}
+	create := func(e timecheck.Entry) (string, error) {
+		res, err := tw.Create(ctx, tx, e, opts)
+		if err == nil {
+			note(res)
+		}
+		return res.ID, err
+	}
+	var newEntry string
 	if entry != nil {
-		if _, err := tx.Exec(ctx, `UPDATE time_entries SET started_at = $2, ended_at = $3, duration_min = $4 WHERE id = $1::uuid`, *entry, ns, ne, mins); err != nil {
-			attBack(w, r, "err")
+		res, err := tw.Change(ctx, tx, *entry, owner, timecheck.Change{StartedAt: ns, EndedAt: &ne}, opts)
+		if err != nil && !errors.Is(err, timecheck.ErrNotFound) {
+			timeFailed(err)
 			return
+		}
+		if err == nil {
+			note(res)
 		}
 	} else if tk := zeitTargetKind(rt); tk != "" {
 		// Anlage, IT-Asset, Sonstiges: nur eine vergessene Sitzung, nun geprüft, bekommt jetzt ihren Zeiteintrag
 		// (ältere Anlagen-Sitzungen ohne Buchung bleiben ohne)
 		if forgotten {
-			desc := h.zeitSessionDescription(ctx, tk, refID, title, text)
-			var eid string
-			if err := tx.QueryRow(ctx, `INSERT INTO time_entries (id, user_id, ref_type, ref_id, description, started_at, ended_at, duration_min, pending, infrastructure_id, origin_via, target_kind, it_asset_id)
-				VALUES (pdh_uuid_v7(), $1::uuid, 'production'::time_ref_type, $2::uuid, $3, $4, $5, $6, false, NULLIF($7, '')::uuid, $8, $9, NULLIF($10, '')::uuid) RETURNING id::text`,
-				owner, refID, desc, ns, ne, mins, infra, zeitViaPDH, tk, assetID).Scan(&eid); err != nil {
+			eid, err := create(timecheck.Entry{UserID: owner, RefType: "production", RefID: refID, Description: h.zeitSessionDescription(ctx, tk, refID, title, text),
+				StartedAt: ns, EndedAt: &ne, InfrastructureID: infra, ITAssetID: assetID, TargetKind: tk, OriginVia: zeitViaPDH})
+			if err != nil {
+				timeFailed(err)
+				return
+			}
+			if err := timecheck.SetActivity(ctx, tx, eid, activityID); err != nil {
 				attBack(w, r, "err")
 				return
 			}
-			if err := setTimeActivityQ(ctx, tx, eid, activityID); err != nil {
-				attBack(w, r, "err")
-				return
-			}
-			if _, err := tx.Exec(ctx, `UPDATE work_sessions SET time_entry_id = $2::uuid WHERE id = $1::uuid`, id, eid); err != nil {
-				attBack(w, r, "err")
-				return
-			}
+			newEntry = eid
 		}
 	} else {
-		// vergessene Arbeit, nun geprüft: der Zeiteintrag am Vorgang entsteht jetzt
-		desc := "Arbeit am Terminal: " + zeitKindOf(rt).Label + ": " + title + " – in PDH geprüft und korrigiert"
-		var eid string
-		if err := tx.QueryRow(ctx, `INSERT INTO time_entries (id, user_id, ref_type, ref_id, description, started_at, ended_at, duration_min, pending, infrastructure_id, origin_via)
-			VALUES (pdh_uuid_v7(), $1::uuid, $2::time_ref_type, $3::uuid, $4, $5, $6, $7, false, NULLIF($8, '')::uuid, $9) RETURNING id::text`,
-			owner, rt, refID, desc, ns, ne, mins, infra, zeitViaPDH).Scan(&eid); err != nil {
-			attBack(w, r, "err")
+		// vergessene (oder ohne Buchung beendete) Arbeit, nun geprüft: der Zeiteintrag am Vorgang entsteht jetzt
+		eid, err := create(timecheck.Entry{UserID: owner, RefType: rt, RefID: refID,
+			Description: "Arbeit am Terminal: " + zeitKindOf(rt).Label + ": " + title + " – in PDH geprüft und korrigiert",
+			StartedAt:   ns, EndedAt: &ne, InfrastructureID: infra, OriginVia: zeitViaPDH})
+		if err != nil {
+			timeFailed(err)
 			return
 		}
-		if _, err := tx.Exec(ctx, `UPDATE work_sessions SET time_entry_id = $2::uuid WHERE id = $1::uuid`, id, eid); err != nil {
+		newEntry = eid
+	}
+	if newEntry != "" {
+		if _, err := tx.Exec(ctx, `UPDATE work_sessions SET time_entry_id = $2::uuid WHERE id = $1::uuid`, id, newEntry); err != nil {
 			attBack(w, r, "err")
 			return
 		}
 	}
 	newT := fmt.Sprintf("%s, %s–%s", what, ns.In(workLocation).Format(attTimeFmt), ne.In(workLocation).Format("15:04"))
+	if fitted != nil { // die Arbeitszeit bleibt wie eingegeben, gebucht ist die eingepasste Strecke – beide Verläufe nennen sie
+		newT += timeBookedSuffix(*fitted)
+	}
 	if err := h.attHist(ctx, tx, owner, "work", "edit", id, oldT, newT, reason, by); err != nil || tx.Commit(ctx) != nil {
 		attBack(w, r, "err")
 		return
 	}
 	itemHist("geändert", newT)
+	if fitted != nil {
+		attBackFit(w, r, fitted.StartedAt, *fitted.EndedAt)
+		return
+	}
 	attBack(w, r, "ok")
 }

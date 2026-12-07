@@ -510,10 +510,17 @@
     var timer = null;
     var reset = function () {
       if (timer) clearTimeout(timer);
-      timer = setTimeout(function () { document.dispatchEvent(new CustomEvent('pdh-idle')); if (mode === 'vorgang') leaveVorgang(); else location.replace('/terminal'); }, idle * 1000);
+      // Rückkehrzeit bei jeder Rücksetzung neu aus data-idle lesen (eine geänderte Einstellung gilt sofort; der Assistent liest sie ebenfalls)
+      var sec = parseInt(body.dataset.idle, 10) || idle;
+      timer = setTimeout(function () {
+        // der Assistent hält an, solange gesendet wird oder der Ausgang ungeklärt ist; „pdh-idle-reset“ startet neu
+        if (body.dataset.idleHold === '1') { timer = null; return; }
+        document.dispatchEvent(new CustomEvent('pdh-idle')); if (mode === 'vorgang') leaveVorgang(); else location.replace('/terminal');
+      }, sec * 1000);
     };
     document.addEventListener('pointerdown', reset, true);
     document.addEventListener('keydown', reset, true);
+    document.addEventListener('pdh-idle-reset', reset);
     reset();
   }
 
@@ -621,8 +628,27 @@
 
   // Rüsten (Neu, Rüsten): wer rüstet und was sichtbar ist, hängt an der Kartenanmeldung – bei Wechsel neu laden.
   // (Info-Seite mit Vorgangsleiste ebenfalls: Fertigmelden und Ergänzen hängen an der Anmeldung)
-  if (mode === 'neu' || mode === 'rusten' || mode === 'stillstand' || mode === 'melden' || mode === 'hmi' || mode === 'wartung' || mode === 'vorgaenge' || mode === 'zeit' || (mode === 'info' && body.dataset.vbar === '1')) {
+  // Zeiterfassung mit offenem Fenster „Macht jemand weiter?“ (#z-weiter): jede andere Karte lädt neu (auch ein
+  // Wechsel von Karte zu Karte – das Fenster zeigt dann „<Name> übernimmt“), siehe unten.
+  var zWeiter = mode === 'zeit' ? document.getElementById('z-weiter') : null;
+  if (mode === 'neu' || mode === 'rusten' || mode === 'stillstand' || mode === 'melden' || mode === 'hmi' || mode === 'wartung' || mode === 'vorgaenge' || (mode === 'zeit' && !zWeiter) || (mode === 'info' && body.dataset.vbar === '1')) {
     document.addEventListener('pdh-card-login', function (e) { if (!!e.detail !== (body.dataset.cardIn === '1')) location.reload(); });
+  }
+  if (zWeiter) {
+    // Die Anmeldeleiste meldet jede Anmeldung und jede Nachfrage (ping) mit pdh-card-login; neu geladen wird nur, wenn
+    // die angemeldete Karte eine andere ist als beim Aufbau der Seite (data-card = Name, leer ohne Karte) – sonst
+    // liefe die Seite beim ersten ping im Kreis.
+    var cardNameEl = document.querySelector('[data-card-name]');
+    document.addEventListener('pdh-card-login', function (e) {
+      var now = e.detail && cardNameEl ? (cardNameEl.textContent || '').trim() : '';
+      if (now !== (zWeiter.dataset.card || '')) location.reload();
+    });
+    // Ablauf: nach data-until (Sekunden) neu laden – der Server lässt die Nachfrage ablaufen wie „keine Antwort“.
+    // Frühestens 5 s nach dem Laden, damit eine falsch gehende Uhr am Gerät keine Schleife erzeugt.
+    var zUntil = (parseInt(zWeiter.dataset.until, 10) || 0) * 1000, zLoaded = Date.now();
+    if (zUntil > 0) {
+      setInterval(function () { if (Date.now() >= zUntil && Date.now() - zLoaded > 5000) location.reload(); }, 1000);
+    }
   }
 
   // Zeiterfassung (terminal_zeit.go): Stand (wer ist da, wer arbeitet woran) alle 30 s neu holen, solange kein Fenster offen ist.
@@ -885,6 +911,8 @@
           pwBtn.hidden = !btn;
           dialog.hidden = !open;
           panel.hidden = loginMsg.hidden && fieldsEl.hidden && pwBtn.hidden;
+          // der Assistent zeigt „Anmelden“ im Kopf nur, wenn es etwas anzumelden gibt
+          document.dispatchEvent(new CustomEvent('pdh-login-panel', { detail: !panel.hidden }));
         };
         onLoginChange = render;
         var clearInputs = function (keepFocus) {
@@ -981,7 +1009,7 @@
             if (typeof d.manual_login === 'string') settings.manual_login = d.manual_login;
             if (typeof d.password_button === 'boolean') settings.password_button = d.password_button;
             // neue Rückkehrzeit gilt ab dem nächsten Zurücksetzen des Timers
-            if (typeof d.idle === 'number' && d.idle > 0) { idle = d.idle; settings.idle = d.idle; }
+            if (typeof d.idle === 'number' && d.idle > 0) { idle = d.idle; settings.idle = d.idle; body.dataset.idle = String(d.idle); }
             if (Array.isArray(d.card_notify)) notify = parseNotify(JSON.stringify(d.card_notify));
             render();
           });

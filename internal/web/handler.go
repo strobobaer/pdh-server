@@ -28,7 +28,6 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"pdh"
-	"pdh/internal/core/archive"
 	"pdh/internal/core/infrastructure"
 	"pdh/internal/core/mqttbroker"
 	"pdh/internal/core/mqttimport"
@@ -38,6 +37,7 @@ import (
 	"pdh/internal/core/scheduler"
 	"pdh/internal/core/shifts"
 	"pdh/internal/core/storage"
+	"pdh/internal/core/timecheck"
 	"pdh/internal/core/users"
 	"pdh/internal/datanet"
 	"pdh/internal/modules/calc"
@@ -560,6 +560,7 @@ func NewHandler(
 	h.mirrorActiveURL = func(r *http.Request) string { return mirrorActiveLink(r, h.mirrorPeerState(r.Context())) }
 	if tt != nil { // archivierte Vorgänge nehmen keine neuen Zeitbuchungen an (archive_guard.go)
 		tt.SetRecordGuard(h.recordWritable)
+		tt.SetWorkStopper(h.workStopForStart) // Start einer Zeit beendet die Arbeit am Terminal (terminal_zeit.go)
 	}
 	h.streams, h.closeStreams = context.WithCancel(context.Background())
 	h.termEvents = newTerminalEventHub()
@@ -809,6 +810,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/infrastructure/{id}/setup-max-web", h.InfraSetupMaxWeb)
 	r.Post("/core/settings/setup-web", h.SetupSettingsWeb)
 	r.Post("/core/settings/downtime-web", h.DowntimeSettingsWeb)
+	r.Post("/core/settings/time-web", h.TimeSettingsWeb)
 	// Stillstandsgründe: Katalog und Zuordnung (downtime_catalog.go), Auswertung (downtime_report.go)
 	r.Post("/downtime/reasons-web", h.DowntimeReasonsWeb)
 	r.Post("/downtime/reasons/{id}/move-web", h.DowntimeReasonMoveWeb)
@@ -2591,6 +2593,7 @@ type TimeEntryView struct {
 	StartedStr   string
 	EndedStr     string
 	StartedISO   string
+	StartedMs    int64 // Beginn als Unix-Millisekunden (Live-Timer)
 	EndedISO     string
 	DurationStr  string
 	Running      bool
@@ -2673,6 +2676,7 @@ func timeEntryView(e *timetracking.TimeEntry) TimeEntryView {
 		RefTypeDot:   timeRefDot(e.RefType),
 		StartedStr:   startedLocal.Format("15:04 02.01."),
 		StartedISO:   startedLocal.Format("2006-01-02T15:04"),
+		StartedMs:    e.StartedAt.UnixMilli(),
 		Running:      e.EndedAt == nil,
 		InfraName:    e.InfraName,
 		InfraID:      derefStr(e.InfrastructureID),
@@ -3251,13 +3255,37 @@ func (h *Handler) FaultStartTime(w http.ResponseWriter, r *http.Request) {
 		RefID:       id,
 		Description: "Entstörung vor Ort",
 	}
-	entry, err := h.time.Start(r.Context(), in, u.ID)
+	entry, res, err := h.time.StartWith(r.Context(), in, u.ID, timeOptsFromForm(r, u.ID))
 	w.Header().Set("Content-Type", "text/html")
 	if err != nil {
-		fmt.Fprintf(w, `<div style="color:var(--red);font-size:12px;margin-top:8px">Fehler: %s</div>`, esc(err.Error()))
+		h.timeStartFragmentFail(w, r, err, `<div style="color:var(--red);font-size:12px;margin-top:8px">%s</div>`)
 		return
 	}
-	fmt.Fprintf(w, `<div style="color:var(--green);font-size:12px;margin-top:8px"><i class="ti ti-check"></i> Zeit gestartet (ID: %s...)</div>`, esc(entry.ID[:8]))
+	note := h.timeNoteFor(r, &res)
+	setNoticeHead(w, note)
+	if res.Running {
+		fmt.Fprintf(w, `<div style="color:var(--green);font-size:12px;margin-top:8px"><i class="ti ti-check"></i> %s</div>`, esc(note))
+		return
+	}
+	fmt.Fprintf(w, `<div style="color:var(--green);font-size:12px;margin-top:8px"><i class="ti ti-check"></i> Zeit gestartet (ID: %s...)%s</div>`, esc(entry.ID[:8]), timeNoteSuffix(note))
+}
+
+// timeStartFragmentFail: Ablehnung beim Start an Störung, Ticket oder Aufgabe – der Satz im Baustein (format
+// mit einem %s) und in der Kopfzeile X-PDH-Error für die Statusleiste, Status nach timeFail (unter htmx 200,
+// htmxRefusalStatus).
+func (h *Handler) timeStartFragmentFail(w http.ResponseWriter, r *http.Request, err error, format string) {
+	code, msg := h.timeFail(r, err)
+	setErrHead(w, msg)
+	w.WriteHeader(htmxRefusalStatus(r, code))
+	fmt.Fprintf(w, format, esc(msg))
+}
+
+// timeNoteSuffix: Hinweis als Zusatzsatz hinter der Erfolgsmeldung eines Bausteins (HTML, maskiert).
+func timeNoteSuffix(note string) string {
+	if note == "" {
+		return ""
+	}
+	return " " + esc(note)
 }
 
 // ── Schichtplan ───────────────────────────────────────────────
@@ -3442,13 +3470,19 @@ func (h *Handler) TicketStartTime(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	u := getUser(r)
 	in := &timetracking.CreateEntryInput{RefType: timetracking.RefTicket, RefID: id, Description: "Ticket bearbeiten"}
-	entry, err := h.time.Start(r.Context(), in, u.ID)
+	entry, res, err := h.time.StartWith(r.Context(), in, u.ID, timeOptsFromForm(r, u.ID))
 	w.Header().Set("Content-Type", "text/html")
 	if err != nil {
-		fmt.Fprintf(w, `<div style="color:var(--red);font-size:12px">Fehler: %s</div>`, esc(err.Error()))
+		h.timeStartFragmentFail(w, r, err, `<div style="color:var(--red);font-size:12px">%s</div>`)
 		return
 	}
-	fmt.Fprintf(w, `<div style="color:var(--green);font-size:12px;margin-top:8px">⏱ Zeit gestartet (%s)</div>`, entry.ID[:8])
+	note := h.timeNoteFor(r, &res)
+	setNoticeHead(w, note)
+	if res.Running {
+		fmt.Fprintf(w, `<div style="color:var(--green);font-size:12px;margin-top:8px">⏱ %s</div>`, esc(note))
+		return
+	}
+	fmt.Fprintf(w, `<div style="color:var(--green);font-size:12px;margin-top:8px">⏱ Zeit gestartet (%s)%s</div>`, entry.ID[:8], timeNoteSuffix(note))
 }
 
 // ── Inventory Detail ──────────────────────────────────────────
@@ -4748,9 +4782,22 @@ func (h *Handler) FaultChatWeb(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) TimeStopWeb(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	u := getUser(r)
-	h.time.Stop(r.Context(), id, u.ID, time.Time{})
+	// volle Dauer (auch eine vergessene Zeit wird hier nicht gekappt), auf die freie Lücke gekürzt
+	res, err := h.time.StopWith(r.Context(), id, u.ID, time.Time{})
 	w.Header().Set("Content-Type", "text/html")
-	fmt.Fprintf(w, `<div style="color:var(--green);font-size:12px;padding:8px 0"><i class="ti ti-check"></i> Zeit gestoppt</div>`)
+	if err != nil { // fremd oder unbekannt 404 (gleicher Satz wie Ändern und Löschen), schon beendet oder abgelehnt 409
+		code, msg := h.timeFail(r, err)
+		if code == http.StatusNotFound {
+			msg = errTimeEntryHidden
+		}
+		setErrHead(w, msg)
+		w.WriteHeader(htmxRefusalStatus(r, code))
+		fmt.Fprintf(w, `<div style="color:var(--red);font-size:12px;padding:8px 0">%s</div>`, esc(msg))
+		return
+	}
+	note := h.timeNoteFor(r, &res)
+	setNoticeHead(w, note)
+	fmt.Fprintf(w, `<div style="color:var(--green);font-size:12px;padding:8px 0"><i class="ti ti-check"></i> Zeit gestoppt%s</div>`, timeNoteSuffix(note))
 }
 
 func parseDateTimeLocal(v string) (time.Time, error) {
@@ -4781,18 +4828,16 @@ func (h *Handler) TimeStartWeb(w http.ResponseWriter, r *http.Request) {
 	if !h.timeTargetInput(w, r, in) {
 		return
 	}
-	e, err := h.time.Start(r.Context(), in, u.ID)
-	if errors.Is(err, archive.ErrArchived) { // archivierter Vorgang (archive_guard.go)
-		http.Error(w, h.archiveBlockMsg(r), http.StatusLocked)
+	// Start: beendet die anderen laufenden Zeiten der Person; dieselbe Zeit läuft schon → nichts geschrieben
+	e, res, err := h.time.StartWith(r.Context(), in, u.ID, timeOptsFromForm(r, u.ID))
+	if err != nil { // archivierter Vorgang 423 (archive_guard.go), Ablehnung 409 mit dem Satz
+		code, msg := h.timeFail(r, err)
+		http.Error(w, msg, code)
 		return
 	}
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	if !h.timeAfterStart(w, r, e, in) {
-		return
-	}
+	// Die Buchung ist festgeschrieben: ab hier nie 500. Läuft dieselbe Zeit schon, setzt eine mitgegebene
+	// Tätigkeit sie nach (ohne Tätigkeit bleibt die bisherige).
+	setNoticeHead(w, joinNotes(h.timeNoteFor(r, &res), h.timeAfterStart(r, e, in, res.Running)))
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -4825,18 +4870,35 @@ func (h *Handler) timeTargetInput(w http.ResponseWriter, r *http.Request, in *ti
 	return true
 }
 
-// timeAfterStart setzt die Tätigkeit der neuen Buchung. Bei Zielen ohne Vorgang auch ohne Tätigkeit: die
-// Kostenstelle kommt dann von der Anlage.
-func (h *Handler) timeAfterStart(w http.ResponseWriter, r *http.Request, e *timetracking.TimeEntry, in *timetracking.CreateEntryInput) bool {
+// setTimeActivityAfter setzt die Tätigkeit nach dem Festschreiben (Tests stellen hier einen Fehler nach).
+var setTimeActivityAfter = func(h *Handler, ctx context.Context, id, activityID string) error {
+	return h.setTimeActivity(ctx, id, activityID)
+}
+
+// timeAfterStart setzt die Tätigkeit der Buchung. Bei Zielen ohne Vorgang auch ohne Tätigkeit: die Kostenstelle
+// kommt dann von der Anlage. Bei einer schon laufenden Zeit nur mit mitgegebener Tätigkeit. Die Buchung ist da schon
+// festgeschrieben: Scheitert das Setzen, kommt kein Fehler, sondern ein Hinweis (der Fehler steht im Protokoll).
+func (h *Handler) timeAfterStart(r *http.Request, e *timetracking.TimeEntry, in *timetracking.CreateEntryInput, running bool) string {
 	a := r.FormValue("activity_id")
-	if e == nil || (a == "" && in.TargetKind == "") {
-		return true
+	if e == nil || (a == "" && (in.TargetKind == "" || running)) {
+		return ""
 	}
-	if err := h.setTimeActivity(r.Context(), e.ID, a); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return false
+	if err := setTimeActivityAfter(h, r.Context(), e.ID, a); err != nil {
+		componentLog("zeit").Error().Err(err).Str("eintrag", e.ID).Msg("Tätigkeit nach dem Buchen nicht gespeichert")
+		return tr(h.requestLang(r), "Tätigkeit nicht gespeichert – die Zeit ist gebucht, bitte die Tätigkeit in der Buchung nachtragen.")
 	}
-	return true
+	return ""
+}
+
+// joinNotes hängt Hinweise mit Leerzeichen aneinander (leere fallen weg).
+func joinNotes(notes ...string) string {
+	out := make([]string, 0, len(notes))
+	for _, n := range notes {
+		if n = strings.TrimSpace(n); n != "" {
+			out = append(out, n)
+		}
+	}
+	return strings.Join(out, " ")
 }
 
 func (h *Handler) TimeManualWeb(w http.ResponseWriter, r *http.Request) {
@@ -4852,6 +4914,14 @@ func (h *Handler) TimeManualWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	endedAt, err := parseDateTimeLocal(r.FormValue("ended_at"))
+	if err == nil && !endedAt.IsZero() && endedAt.Before(startedAt) {
+		// derselbe Satz und Status wie die Schnittstelle (eine Quelle: timecheck)
+		if verr := timecheck.Validate(startedAt, &endedAt); verr != nil {
+			code, msg := h.timeFail(r, verr)
+			http.Error(w, msg, code)
+			return
+		}
+	}
 	if err != nil || endedAt.IsZero() || !endedAt.After(startedAt) {
 		http.Error(w, "Endzeit ist ungültig", http.StatusBadRequest)
 		return
@@ -4869,18 +4939,15 @@ func (h *Handler) TimeManualWeb(w http.ResponseWriter, r *http.Request) {
 	if !h.timeTargetInput(w, r, in) {
 		return
 	}
-	e, err := h.time.Start(r.Context(), in, u.ID)
-	if errors.Is(err, archive.ErrArchived) { // archivierter Vorgang (archive_guard.go)
-		http.Error(w, h.archiveBlockMsg(r), http.StatusLocked)
+	// mit Ende: nur anlegen; Überschneidung, Zukunft → 409 mit dem Satz
+	e, res, err := h.time.StartWith(r.Context(), in, u.ID, timeOptsFromForm(r, u.ID))
+	if err != nil { // archivierter Vorgang 423 (archive_guard.go)
+		code, msg := h.timeFail(r, err)
+		http.Error(w, msg, code)
 		return
 	}
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	if !h.timeAfterStart(w, r, e, in) {
-		return
-	}
+	// festgeschrieben: ab hier nie 500 (Tätigkeit nicht gespeichert → Hinweis)
+	setNoticeHead(w, joinNotes(h.timeNoteFor(r, &res), h.timeAfterStart(r, e, in, false)))
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -4890,7 +4957,8 @@ func (h *Handler) TimeDeleteWeb(w http.ResponseWriter, r *http.Request) {
 	if h.db == nil { // ohne Datenbank (nur Tests): bisheriger Weg
 		isAdmin := h.hasPerm(r, "timetracking.view_all")
 		if err := h.time.Delete(r.Context(), entryID, u.ID, isAdmin); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			code, msg := h.timeFail(r, err)
+			http.Error(w, msg, code)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -4930,27 +4998,35 @@ func (h *Handler) TimeDeleteWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// Archivierter Vorgang: Löschen und Verlaufseintrag zusammen (eine Transaktion).
-	var ex timeExecer = h.db
-	var tx pgx.Tx
+	// Löschen über die Schreibstelle in einer Transaktion: Person sperren, geprüften Stand sperren, löschen;
+	// bei einem archivierten Vorgang samt Verlaufseintrag.
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		http.Error(w, "Löschen fehlgeschlagen.", http.StatusInternalServerError)
+		return
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
 	var oldText string
 	if archived {
-		if tx, err = h.db.Begin(ctx); err != nil {
+		if err := timecheck.Lock(ctx, tx, cur.UserID); err != nil {
 			http.Error(w, "Löschen fehlgeschlagen.", http.StatusInternalServerError)
 			return
 		}
-		defer tx.Rollback(ctx) //nolint:errcheck
 		var st time.Time
 		var en *time.Time
-		if err := tx.QueryRow(ctx, `SELECT started_at, ended_at FROM time_entries WHERE id = $1::uuid`, entryID).Scan(&st, &en); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT started_at, ended_at FROM time_entries WHERE id = $1::uuid FOR UPDATE`, entryID).Scan(&st, &en); err != nil {
 			http.Error(w, errTimeEntryHidden, http.StatusNotFound)
 			return
 		}
-		oldText, ex = timeEntryText(st, en), tx
+		oldText = timeEntryText(st, en)
 	}
-	gone, err := deleteTimeEntry(ctx, ex, entryID, cur, checkDepts, needDept)
+	gone, err := deleteTimeEntry(ctx, h.timeWriter(), tx, entryID, cur, checkDepts, needDept)
 	if err != nil {
-		http.Error(w, "Löschen fehlgeschlagen.", http.StatusInternalServerError)
+		code, msg := h.timeFail(r, err)
+		if code == http.StatusInternalServerError {
+			msg = "Löschen fehlgeschlagen."
+		}
+		http.Error(w, msg, code)
 		return
 	}
 	if !gone {
@@ -4958,17 +5034,16 @@ func (h *Handler) TimeDeleteWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if archived {
-		if err := timeArchivedHistory(ctx, tx, cur, "gelöscht", oldText, "", reason, u.ID); err != nil || tx.Commit(ctx) != nil {
+		if err := timeArchivedHistory(ctx, tx, cur, "gelöscht", oldText, "", reason, u.ID); err != nil {
 			http.Error(w, "Löschen fehlgeschlagen.", http.StatusInternalServerError)
 			return
 		}
 	}
+	if err := tx.Commit(ctx); err != nil {
+		http.Error(w, "Löschen fehlgeschlagen.", http.StatusInternalServerError)
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
-}
-
-// timeExecer: Datenbank oder Transaktion für ein einzelnes Exec.
-type timeExecer interface {
-	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
 }
 
 const errTimeEntryMoved = "Eintrag wurde inzwischen geändert. Bitte neu laden."
@@ -4999,17 +5074,32 @@ func (h *Handler) timeDeleteScope(r *http.Request, cur timeEntryCur) (depts stri
 	return strings.Join(list, ","), true, true
 }
 
-// deleteTimeEntry löscht die Buchung nur, wenn Person und Anlage (und bei need die Abteilungen) noch dem
-// geprüften Stand entsprechen – sonst könnte eine inzwischen in eine fremde Abteilung verschobene
-// Buchung gelöscht werden. false = inzwischen geändert oder weg.
-func deleteTimeEntry(ctx context.Context, ex timeExecer, id string, cur timeEntryCur, depts string, need bool) (bool, error) {
-	tag, err := ex.Exec(ctx, `DELETE FROM time_entries te WHERE te.id = $1::uuid AND te.user_id = $2::uuid
+// deleteTimeEntry löscht die Buchung über die Schreibstelle nur, wenn Person und Anlage (und bei need die
+// Abteilungen) noch dem geprüften Stand entsprechen – sonst könnte eine inzwischen in eine fremde Abteilung
+// verschobene Buchung gelöscht werden. Erst die Person sperren (timecheck.Lock), dann die Zeile im geprüften
+// Stand FOR UPDATE, dann löschen. false = inzwischen geändert oder weg (nichts gelöscht).
+func deleteTimeEntry(ctx context.Context, w *timecheck.Writer, tx pgx.Tx, id string, cur timeEntryCur, depts string, need bool) (bool, error) {
+	if err := timecheck.Lock(ctx, tx, cur.UserID); err != nil {
+		return false, err
+	}
+	var one int
+	err := tx.QueryRow(ctx, `SELECT 1 FROM time_entries te WHERE te.id = $1::uuid AND te.user_id = $2::uuid
 		AND COALESCE(te.infrastructure_id::text,'') = $3
 		AND (NOT $4 OR COALESCE((SELECT string_agg(x.d, ',' ORDER BY x.d) FROM (
 			SELECT idp.department_id::text AS d FROM infrastructure_department idp WHERE idp.infrastructure_id = te.infrastructure_id
-			UNION SELECT u.department_id::text FROM users u WHERE u.id = te.user_id AND te.infrastructure_id IS NULL AND u.department_id IS NOT NULL) x), '') = $5)`,
-		id, cur.UserID, cur.InfraID, need, depts)
-	return err == nil && tag.RowsAffected() > 0, err
+			UNION SELECT u.department_id::text FROM users u WHERE u.id = te.user_id AND te.infrastructure_id IS NULL AND u.department_id IS NOT NULL) x), '') = $5)
+		FOR UPDATE OF te`,
+		id, cur.UserID, cur.InfraID, need, depts).Scan(&one)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if _, err := w.Delete(ctx, tx, id, ""); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 func (h *Handler) TimeEditWeb(w http.ResponseWriter, r *http.Request) {
@@ -5048,7 +5138,9 @@ func (h *Handler) TimeEditWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := h.time.Update(r.Context(), entryID, u.ID, isAdmin, in); err != nil {
-			fail(http.StatusBadRequest, err.Error())
+			code, msg := h.timeFail(r, err)
+			setErrHead(w, msg)
+			fail(code, msg)
 			return
 		}
 		fmt.Fprintf(w, `<div style="color:var(--green);font-size:12px">Gespeichert</div>`)
@@ -5112,6 +5204,12 @@ func (h *Handler) TimeEditWeb(w http.ResponseWriter, r *http.Request) {
 	if timeEditBeforeLock != nil {
 		timeEditBeforeLock()
 	}
+	// Zeit 1: erst die Sperre der Person (wie jede Schreibstelle), dann die Zeile.
+	if err := timecheck.Lock(ctx, tx, cur.UserID); err != nil {
+		code, msg := h.timeFail(r, err)
+		fail(code, msg)
+		return
+	}
 	locked, err := readTimeEntryCur(ctx, tx, entryID, true)
 	if err != nil {
 		fail(http.StatusNotFound, errTimeEntryHidden)
@@ -5121,33 +5219,66 @@ func (h *Handler) TimeEditWeb(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusConflict, "Eintrag wurde inzwischen geändert. Bitte neu laden.")
 		return
 	}
-	if _, err := tx.Exec(ctx, `UPDATE time_entries
-		SET description=COALESCE(NULLIF($1,''), description), started_at=$2, ended_at=$3,
-		    duration_min=CASE WHEN $3::timestamptz IS NULL THEN NULL ELSE EXTRACT(EPOCH FROM ($3::timestamptz - $2::timestamptz))/60 END
-		WHERE id=$4::uuid`, in.Description, in.StartedAt, in.EndedAt, entryID); err != nil {
-		fail(http.StatusBadRequest, "Speichern nicht möglich.")
+	// Das Formular kennt nur Minuten: dieselbe Minute heißt „unverändert“ (gespeicherte Sekunden bleiben).
+	var oldStart time.Time
+	var oldEnd *time.Time
+	if err := tx.QueryRow(ctx, `SELECT started_at, ended_at FROM time_entries WHERE id = $1::uuid`, entryID).Scan(&oldStart, &oldEnd); err != nil {
+		code, msg := h.timeFail(r, err)
+		fail(code, msg)
+		return
+	}
+	in.StartedAt, in.EndedAt = keepSameMinute(in.StartedAt, in.EndedAt, oldStart, oldEnd)
+	var desc *string
+	if in.Description != "" { // leer = Text bleibt (wie bisher)
+		desc = &in.Description
+	}
+	// Zeit 1 (7b): eine von der Person korrigierte Zeit wird bei einer Überschneidung in die längste freie Strecke
+	// eingepasst; nur ohne freie Lücke kommt die Ablehnung (unter htmx 200 mit X-PDH-Error, ein echter Fehler bleibt 500)
+	opts := timeOptsFromForm(r, u.ID)
+	opts.Mode = timecheck.FitEdit
+	res, err := h.timeWriter().Change(ctx, tx, entryID, "", timecheck.Change{StartedAt: in.StartedAt, EndedAt: in.EndedAt, Description: desc}, opts)
+	if err != nil {
+		code, msg := h.timeFail(r, err)
+		setErrHead(w, msg)
+		fail(htmxRefusalOnly(r, err, code), msg)
 		return
 	}
 	if infra != nil {
-		if err := applyTimeInfraQ(ctx, tx, entryID, infra.NewID); err != nil {
-			fail(http.StatusInternalServerError, "Anlage konnte nicht gespeichert werden.")
+		if err := timecheck.SetInfra(ctx, tx, entryID, infra.NewID); err != nil {
+			code, msg := h.timeFail(r, err)
+			if code == http.StatusInternalServerError {
+				msg = "Anlage konnte nicht gespeichert werden."
+			}
+			fail(code, msg)
 			return
 		}
 	}
 	if activitySent {
-		if err := setTimeActivityQ(ctx, tx, entryID, r.FormValue("activity_id")); err != nil {
-			fail(http.StatusBadRequest, "Tätigkeit konnte nicht gespeichert werden.")
+		if err := timecheck.SetActivity(ctx, tx, entryID, r.FormValue("activity_id")); err != nil {
+			code, msg := h.timeFail(r, err)
+			if code == http.StatusInternalServerError {
+				code, msg = http.StatusBadRequest, "Tätigkeit konnte nicht gespeichert werden."
+			}
+			fail(code, msg)
 			return
 		}
 	}
 	if archived {
-		if err := timeArchivedHistory(ctx, tx, cur, "geändert", timeCurText(cur), timeEntryText(in.StartedAt, in.EndedAt), reason, u.ID); err != nil {
+		// gebuchte Zeiten (nach dem Einpassen), nicht die eingegebenen
+		if err := timeArchivedHistory(ctx, tx, cur, "geändert", timeCurText(cur), timeEntryText(res.StartedAt, res.EndedAt), reason, u.ID); err != nil {
 			fail(http.StatusInternalServerError, "Speichern nicht möglich.")
 			return
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		fail(http.StatusInternalServerError, "Speichern nicht möglich.")
+		return
+	}
+	// eingepasst: Hinweis mit der gebuchten Strecke für die Statusleiste, im Baustein kurz
+	lang := h.requestLang(r)
+	setNoticeHead(w, timeFitNote(lang, res))
+	if res.Shortened {
+		fmt.Fprintf(w, `<div style="color:var(--green);font-size:12px">%s</div>`, esc(tr(lang, "Gespeichert – eingepasst: %s", timeSpanText(lang, res.StartedAt, res.EndedAt))))
 		return
 	}
 	fmt.Fprintf(w, `<div style="color:var(--green);font-size:12px">Gespeichert</div>`)
@@ -5376,23 +5507,6 @@ func (h *Handler) prepareTimeInfra(r *http.Request, cur timeEntryCur, own bool, 
 		c.OldPath, c.NewPath = h.infraPath(ctx, c.OldID), h.infraPath(ctx, infraID)
 	}
 	return c, 0, ""
-}
-
-// applyTimeInfraQ speichert die Anlage einer Zeitbuchung (auch in einer Transaktion).
-// Bei einer Buchung auf eine Anlage zeigt auch der Bezug (ref_id) auf sie. Die
-// Kostenstelle folgt wie beim Anlegen: Tätigkeit vor Anlage – aber nur, wo sie bisher
-// schon so ermittelt wurde (Tätigkeit gesetzt oder Zeit ohne Vorgang); sonst bleibt
-// sie unverändert.
-func applyTimeInfraQ(ctx context.Context, q execQ, entryID, infraID string) error {
-	_, err := q.Exec(ctx, `UPDATE time_entries te SET
-		infrastructure_id = $2::uuid,
-		ref_id = CASE WHEN te.target_kind = 'plant' AND $2::uuid IS NOT NULL THEN $2::uuid ELSE te.ref_id END,
-		cost_center_id = CASE WHEN te.activity_id IS NOT NULL OR te.target_kind IS NOT NULL
-			THEN COALESCE((SELECT cost_center_id FROM cost_activities WHERE id = te.activity_id),
-			              (SELECT cost_center_id FROM infrastructure WHERE id = $2::uuid))
-			ELSE te.cost_center_id END
-		WHERE te.id = $1::uuid`, entryID, nullIfEmpty(infraID))
-	return err
 }
 
 func (h *Handler) ChecklistsPage(w http.ResponseWriter, r *http.Request) {

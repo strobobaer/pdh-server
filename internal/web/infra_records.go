@@ -128,6 +128,22 @@ SELECT p.kind, p.id, p.title, p.state, p.closed_at, p.at,
  ORDER BY p.at DESC, p.kind, p.id`
 }
 
+// recScopeAt: dieselbe Bedingung mit frei gewählten Platzhaltern ($pUser Benutzer, $pScoped
+// eingeschränkt) – auch für die Anlagen-Historie. Erlaubte Anlagen stehen in der CTE „free“.
+func recScopeAt(kind, alias string, pUser, pScoped int) string {
+	return fmt.Sprintf("(NOT $%d::bool OR %s.infrastructure_id IN (SELECT id FROM free) OR %s)",
+		pScoped, alias, scopePeople(scopeTables[kind], alias, pUser))
+}
+
+// scopeFreeCTE: CTE „free“ – die Anlagen aus src ohne Abteilung oder in einer erlaubten ($pDeps).
+func scopeFreeCTE(src string, pDeps int) string {
+	return fmt.Sprintf(`
+free AS MATERIALIZED (
+	SELECT s.id FROM %s s LEFT JOIN infrastructure_department d ON d.infrastructure_id = s.id
+	 WHERE d.department_id IS NULL OR d.department_id::text = ANY($%d)
+)`, src, pDeps)
+}
+
 // infraRecordsMark: Seitenmarke „Zeitpunkt|Art|Kennung“ der letzten gezeigten Zeile.
 type infraRecordsMark struct {
 	At       *time.Time // nil = von vorn
