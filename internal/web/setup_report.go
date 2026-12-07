@@ -461,6 +461,7 @@ func (h *Handler) SetupReportPage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		u := getUser(r)
+		gi.withoutBlocked(h.requestScope(r)) // Anlagen im Bau, die die Person nicht sehen darf, fehlen
 		var ids []string
 		for id := range gi.infraSet(terminalSlide{}) {
 			if h.rbac != nil && h.rbac.HasPermissionInDepartment(u.ID, string(u.Role), permSetupView, gi.depts[id]) {

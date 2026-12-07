@@ -129,6 +129,27 @@ type globalInfra struct {
 	depts    map[string][]string
 }
 
+// withoutBlocked: nimmt die Anlagen im Bau heraus, die die Person nicht sehen darf (sc.Blocked; bei
+// sc.Broken jede Anlage): sie gelten als ausgeblendet und unsichtbar – weder in der Auswahl noch
+// in den Anlagen einer Auswertung noch mit Pfad. nil = keine Sperre. Wer den Rohstand von
+// loadGlobalInfra für eine Person aufbereitet (nicht für ein Terminal, B2), ruft das auf.
+func (gi *globalInfra) withoutBlocked(sc *deptScope) *globalInfra {
+	if sc == nil {
+		return gi
+	}
+	blocked := map[string]bool{}
+	for _, id := range sc.Blocked {
+		blocked[strings.ToLower(id)] = true
+	}
+	for id, n := range gi.nodes {
+		if sc.Broken || blocked[id] {
+			n.Visible, n.Hidden = false, true
+			gi.nodes[id] = n
+		}
+	}
+	return gi
+}
+
 func (h *Handler) loadGlobalInfra(ctx context.Context) (*globalInfra, error) {
 	gi := &globalInfra{nodes: map[string]globalInfraNode{}, children: map[string][]string{}, depts: map[string][]string{}}
 	rows, err := h.db.Query(ctx, `SELECT id::text, name, COALESCE(parent_id::text, ''), (active AND hidden_at IS NULL), hidden_at IS NOT NULL FROM infrastructure`)
