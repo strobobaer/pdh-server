@@ -209,7 +209,8 @@ func (a *updateAgent) cfdQueryPort(ctx context.Context, port int) (cfdAnswer, bo
 	if host == "" {
 		host = "127.0.0.1"
 	}
-	cl := &http.Client{Timeout: cfdProbeTimeout, Transport: &http.Transport{Proxy: nil, DisableKeepAlives: true}}
+	cl := &http.Client{Timeout: cfdProbeTimeout, Transport: &http.Transport{Proxy: nil, DisableKeepAlives: true},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }} // keine Weiterleitungen
 	get := func(path string) (*http.Response, error) {
 		rctx, cancel := context.WithTimeout(ctx, cfdProbeTimeout)
 		req, err := http.NewRequestWithContext(rctx, http.MethodGet, "http://"+net.JoinHostPort(host, strconv.Itoa(port))+path, nil)

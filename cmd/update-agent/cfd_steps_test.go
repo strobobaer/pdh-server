@@ -1413,3 +1413,34 @@ func TestCfdVersionChangedBeforeInstallRefused(t *testing.T) {
 		t.Errorf("Sperre %q", h)
 	}
 }
+
+// K8: die Tunnelprüfung folgt keinen Weiterleitungen (ein fremder Dienst darf keinen gesunden Tunnel vortäuschen).
+func TestCfdQueryPortNoRedirect(t *testing.T) {
+	good, _ := cfdTunnelServer(t, 200, "4", "2026.11.2")
+	redir := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, good.URL+r.URL.Path, http.StatusFound)
+	}))
+	t.Cleanup(redir.Close)
+	u, _ := url.Parse(redir.URL)
+	port, _ := strconv.Atoi(u.Port())
+	a := &updateAgent{cfdHost: "127.0.0.1"}
+	if ans, ok := a.cfdQueryPort(t.Context(), port); ok {
+		t.Errorf("Weiterleitung gilt als Tunnel: %+v", ans)
+	}
+}
+
+// K8: Verbindungen allein genügen nicht – der Dienst selbst muss aktiv sein.
+func TestCfdCheckNeedsActiveService(t *testing.T) {
+	s := newCfdSc(t)
+	s.onUnit(s.key("2026.12.0", false, false), "2026.12.0", "", nil)
+	s.tunnel("2026.11.2", "4", 200)
+	s.late = func() {
+		s.tunnel("2026.12.0", "4", 200) // ein Tunnel antwortet, der Dienst ist aber nicht aktiv
+		cfdSetSvc(s.f, "inactive")
+	}
+	s.start("2026.12.0", false)
+	j := s.run(60, 6*time.Second)
+	if j.Outcome == cfdOutOK {
+		t.Fatalf("Erfolg trotz inaktivem Dienst: %+v", j)
+	}
+}

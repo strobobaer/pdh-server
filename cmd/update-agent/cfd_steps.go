@@ -528,7 +528,7 @@ func (a *updateAgent) cfdCheckStep(ctx context.Context, j *cfdJob, persist func(
 		}
 	} else if svcErr == nil {
 		tn = a.cfdProbeTunnel(ctx, svc)
-		if tn.Known && !tn.Ambiguous && tn.Ready && tn.Connections >= 1 && (tn.Running == want || (tn.Running == "" && (!needVer || verOK("")))) {
+		if svc.Active && tn.Known && !tn.Ambiguous && tn.Ready && tn.Connections >= 1 && (tn.Running == want || (tn.Running == "" && (!needVer || verOK("")))) {
 			detail := fmt.Sprintf("%d Verbindungen", tn.Connections)
 			if tn.Running == "" && !needVer {
 				detail += "; laufende Version nicht lesbar"
