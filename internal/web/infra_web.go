@@ -333,6 +333,12 @@ func (h *Handler) InfraCreate(w http.ResponseWriter, r *http.Request) {
 		h.infraCreateConstruction(w, r, in, projectID, t.Label, back)
 		return
 	}
+	release, err := h.infraWriteLock(r, func() error { return h.infraParentAllowed(r, parentID) })
+	if err != nil {
+		infraRedirect(w, r, back, "", err)
+		return
+	}
+	defer release()
 	node, err := h.infra.Create(ctx, in)
 	if err != nil {
 		componentLog("infrastruktur").Error().Err(err).Msg("anlegen")

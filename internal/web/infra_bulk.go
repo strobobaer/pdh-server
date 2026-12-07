@@ -23,6 +23,29 @@ func infraBulkMsg(what string, res infrastructure.BulkResult) string {
 	return msg
 }
 
+// infraBeforeCreateWrite: nur für Tests – läuft zwischen der ersten Prüfung und dem Schreiben beim
+// Anlegen, Sammelanlegen und Kopieren (stellt einen gleichzeitigen Wechsel des Ziels in den Bau
+// nach). Im Betrieb nil.
+var infraBeforeCreateWrite func()
+
+// infraWriteLock: nimmt die Bau-Sperre, verwirft den Zwischenspeicher und prüft unter der Sperre erneut
+// (recheck); erst danach darf geschrieben werden.
+func (h *Handler) infraWriteLock(r *http.Request, recheck func() error) (func(), error) {
+	if hook := infraBeforeCreateWrite; hook != nil {
+		hook()
+	}
+	release, err := h.holdConstruction(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	h.forgetConstruction()
+	if err := recheck(); err != nil {
+		release()
+		return nil, err
+	}
+	return release, nil
+}
+
 // InfraBulkWeb: POST /infrastructure/bulk
 func (h *Handler) InfraBulkWeb(w http.ResponseWriter, r *http.Request) {
 	if !h.canEditInfra(r) {
@@ -63,6 +86,20 @@ func (h *Handler) InfraBulkWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	release, err := h.infraWriteLock(r, func() error {
+		if err := h.infraParentAllowed(r, p); err != nil {
+			return err
+		}
+		if len(n2) > 0 {
+			return h.infraBulkReuseAllowed(r, p, n1)
+		}
+		return nil
+	})
+	if err != nil {
+		infraRedirect(w, r, "/infrastructure", "", err)
+		return
+	}
+	defer release()
 	res, err := h.infra.BulkCreate(r.Context(), parent,
 		infrastructure.BulkLevel{Type: infrastructure.InfraType(r.FormValue("l1_type")), Names: n1},
 		infrastructure.BulkLevel{Type: infrastructure.InfraType(r.FormValue("l2_type")), Names: n2},
@@ -119,6 +156,20 @@ func (h *Handler) InfraCopyWeb(w http.ResponseWriter, r *http.Request) {
 		infraRedirect(w, r, "/infrastructure", "", err)
 		return
 	}
+	release, err := h.infraWriteLock(r, func() error {
+		if err := h.infraCopyConstructionAllowed(r, id, t, r.FormValue("children") == "1"); err != nil {
+			return err
+		}
+		if err := h.infraParentAllowed(r, t); err != nil {
+			return err
+		}
+		return h.infraCopyDeptsAllowed(r, id, r.FormValue("children") == "1")
+	})
+	if err != nil {
+		infraRedirect(w, r, "/infrastructure", "", err)
+		return
+	}
+	defer release()
 	res, err := h.infra.Copy(r.Context(), id, target, names, r.FormValue("children") == "1")
 	if err == nil {
 		h.addHistory(r.Context(), "infrastructure", id, "update", "", "", "", infraBulkMsg("Kopiert", res), getUser(r).ID)
