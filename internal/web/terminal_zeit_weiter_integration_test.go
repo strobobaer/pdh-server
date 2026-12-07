@@ -875,3 +875,27 @@ func TestTerminalWeiterCardWithoutRightNeutral(t *testing.T) {
 		}
 	}
 }
+
+// F13: Läuft die Frist ab, während die Übernahme auf die Sperren wartet, trägt zeitAskTakeTx nichts aus (0 – wie
+// „schon abgelaufen“); die Nachfrage bleibt für den Ablauf stehen.
+func TestTerminalWeiterTakeAfterDeadline(t *testing.T) {
+	z := newWeiterEnv(t)
+	a := z.gehtVomVorgang(z.anna, attGehen)
+	z.expireAsk(a) // Frist nach dem Lesen abgelaufen (hier: schon vor dem Aufruf)
+	rows, err := z.h.zeitAskRows(z.e.ctx, z.term)
+	z.e.must(err)
+	if len(rows) != 1 || !rows[0].OK {
+		t.Fatalf("Nachfrage: %+v", rows)
+	}
+	tx, err := z.e.pool.Begin(z.e.ctx)
+	z.e.must(err)
+	defer tx.Rollback(z.e.ctx) //nolint:errcheck
+	n, err := zeitAskTakeTx(z.e.ctx, tx, rows[0], rows[0].Ask.Items[0])
+	if err != nil || n != 0 {
+		t.Fatalf("abgelaufene Nachfrage ausgetragen: %d %v", n, err)
+	}
+	z.e.must(tx.Commit(z.e.ctx))
+	if len(z.asks()) != 1 {
+		t.Error("Nachfrage verschwunden")
+	}
+}

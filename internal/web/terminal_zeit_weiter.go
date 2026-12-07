@@ -731,8 +731,13 @@ func (h *Handler) zeitAskNo(ctx context.Context, c *zeitCtx, a zeitAsk) string {
 // zeitAskTakeTx nimmt einen übernommenen Vorgang aus der Nachfrage – in der Transaktion der Übernahme, bedingt auf
 // den gelesenen Wert; war es der letzte, verschwindet sie. Liefert die Zahl der geänderten Zeilen (0: inzwischen
 // beantwortet, abgelaufen, ersetzt oder von jemand anderem übernommen).
+// F13: Die Frist zählt nach den Sperren noch einmal – lief sie ab, während die Übernahme wartete, gilt sie als
+// abgelaufen (0); den Ablauf erledigt dann zeitAskExpire.
 func zeitAskTakeTx(ctx context.Context, tx pgx.Tx, row zeitAskRow, taken zeitAskItem) (int64, error) {
 	a := row.Ask
+	if !time.Now().Before(a.Until) {
+		return 0, nil
+	}
 	var rest []zeitAskItem
 	for _, it := range a.Items {
 		if it != taken {
