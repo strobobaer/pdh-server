@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -14,6 +15,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
+
+	"pdh/internal/core/users"
 	"pdh/internal/ha"
 )
 
@@ -457,5 +463,54 @@ func TestCloudflaredWatchMarkerPerServer(t *testing.T) {
 	h2.cfdWatchOnce(ctx)
 	if n2.count() != 1 {
 		t.Errorf("späterer Lauf nach leerem ersten Tick: %d", n2.count())
+	}
+}
+
+// K2: Sitzungsfälle von cfdWarnFor – kein Text für zurückgezogene Token, inaktive Konten, Terminalgeräte und
+// den Systembenutzer; ein ungültiges Token erzeugt keine Warnung im Protokoll (die Seite fragt alle 15 s).
+func TestCfdWarnForSessions(t *testing.T) {
+	h, _ := maintTestHandler(t, ha.UpdateView{})
+	h.hasPermHook = func(*http.Request, string) bool { return true }
+	h.cfdWarn.Store("Tunnel gestört: Text")
+	ok := maintToken(t, "admin", time.Now())
+	if m := cfdMaintGet(h, ok); m["cfd_warn"] == nil {
+		t.Fatalf("gültige Sitzung ohne Warnung: %v", m)
+	}
+	// zurückgezogen
+	h.revokeSessionToken(context.Background(), ok, "admin", time.Now().Add(time.Hour))
+	if m := cfdMaintGet(h, ok); m["cfd_warn"] != nil {
+		t.Errorf("zurückgezogenes Token: %v", m)
+	}
+	// inaktives Konto
+	h.userByIDFn = func(_ context.Context, id string) (*users.User, error) {
+		return &users.User{ID: id, Role: users.RoleAdmin, Active: false}, nil
+	}
+	if m := cfdMaintGet(h, maintToken(t, "admin", time.Now().Add(time.Second))); m["cfd_warn"] != nil {
+		t.Errorf("inaktives Konto: %v", m)
+	}
+	// Terminalgerät und Systembenutzer
+	h.userByIDFn = func(_ context.Context, id string) (*users.User, error) {
+		return &users.User{ID: id, Role: users.RoleAdmin, Active: true}, nil
+	}
+	dev := boardTestToken(t, jwt.MapClaims{"sub": "admin", "iat": time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix(), "device": "d1"})
+	if m := cfdMaintGet(h, dev); m["cfd_warn"] != nil {
+		t.Errorf("Terminalgerät: %v", m)
+	}
+	if m := cfdMaintGet(h, maintToken(t, pdhSystemUserID, time.Now())); m["cfd_warn"] != nil {
+		t.Errorf("Systembenutzer: %v", m)
+	}
+	// ungültiges und abgelaufenes Token: nichts im Protokoll
+	var buf bytes.Buffer
+	old := log.Logger
+	log.Logger = zerolog.New(&buf)
+	defer func() { log.Logger = old }()
+	expired := boardTestToken(t, jwt.MapClaims{"sub": "admin", "iat": time.Now().Add(-2 * time.Hour).Unix(), "exp": time.Now().Add(-time.Hour).Unix()})
+	for _, tok := range []string{expired, "kaputt"} {
+		if m := cfdMaintGet(h, tok); m["cfd_warn"] != nil {
+			t.Errorf("ungültiges Token: %v", m)
+		}
+	}
+	if buf.Len() != 0 {
+		t.Errorf("Protokoll bei ungültigem Token: %s", buf.String())
 	}
 }

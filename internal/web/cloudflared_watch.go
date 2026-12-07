@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"pdh/internal/core/users"
 )
 
 // Wächter für cloudflared (Teil 1): fragt den Update-Agenten jede Minute kurz nach dem Stand, hält die
@@ -44,7 +46,7 @@ func (h *Handler) cfdWarnFor(r *http.Request) string {
 	if w == "" {
 		return ""
 	}
-	u := h.sessionUser(r)
+	u := h.cfdSessionUser(r)
 	if u == nil {
 		return ""
 	}
@@ -53,6 +55,28 @@ func (h *Handler) cfdWarnFor(r *http.Request) string {
 		return ""
 	}
 	return w
+}
+
+// cfdSessionUser: der angemeldete Benutzer einer normalen Browser-Sitzung, sonst nil – ohne Protokollzeilen
+// (die Seite fragt alle 15 s; ein abgelaufenes Token soll das Protokoll nicht füllen). Kein Terminalgerät,
+// keine PDH-Sitzung am Terminal, kein Systembenutzer, kein zurückgezogenes Token, kein inaktives Konto.
+func (h *Handler) cfdSessionUser(r *http.Request) *users.User {
+	c, err := r.Cookie("pdh_token")
+	if err != nil || c.Value == "" {
+		return nil
+	}
+	s := h.parseSessionToken(c.Value)
+	if s.problem != "" || s.sub == "" || s.device != "" || s.tsess != "" || s.sub == pdhSystemUserID {
+		return nil
+	}
+	if h.sessionTokenRevoked(r.Context(), c.Value) {
+		return nil
+	}
+	u, err := h.userByID(r.Context(), s.sub)
+	if err != nil || u == nil || !u.Active || u.ID == pdhSystemUserID || h.sessionRevoked(u, s.iat) {
+		return nil
+	}
+	return u
 }
 
 // StartCloudflaredWatch: erster Lauf nach 1 min, dann alle 60 s.
