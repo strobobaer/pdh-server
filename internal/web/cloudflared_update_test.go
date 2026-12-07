@@ -458,12 +458,25 @@ func TestCloudflaredButtonsDisableWhileSending(t *testing.T) {
 	h, _ := cfdTestHandler(t, cfdStatus(map[string]any{"newer": true, "latest": "2026.12.0", "running": "2026.11.1",
 		"tunnel": map[string]any{"known": true, "ready": true, "connections": 4, "running": "2026.11.1"}}))
 	out := cfdRender(t, h)
+	// Wirkung: jedes Formular liegt in der Wurzel mit Klasse cfd-card, die `closest .cfd-card` trifft
+	root := strings.Index(out, `class="card cfd-card"`)
+	if root < 0 {
+		t.Fatal("Wurzel ohne Klasse cfd-card")
+	}
+	for _, loc := range regexp.MustCompile(`<form`).FindAllStringIndex(out, -1) {
+		if loc[0] < root {
+			t.Error("Formular vor der Wurzel der Karte")
+		}
+	}
+	if strings.Contains(out, "#cfd") || strings.Contains(out, "&#35;") {
+		t.Error("Bezug über Kennung statt closest")
+	}
 	forms := regexp.MustCompile(`(?s)<form[^>]*>`).FindAllString(out, -1)
 	if len(forms) < 4 {
 		t.Fatalf("zu wenige Formulare: %d", len(forms))
 	}
 	for _, f := range forms {
-		for _, want := range []string{"hx-post=", `hx-target="&#35;cfd-card"`, `hx-swap="outerHTML"`, `hx-disabled-elt="find button"`} {
+		for _, want := range []string{"hx-post=", `hx-target="closest .cfd-card"`, `hx-swap="outerHTML"`, `hx-disabled-elt="find button"`} {
 			if !strings.Contains(f, want) {
 				t.Errorf("Formular %q ohne %s", f, want)
 			}
