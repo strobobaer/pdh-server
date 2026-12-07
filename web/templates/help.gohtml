@@ -387,7 +387,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     Auch der Standard-Leitstand lässt sich so bearbeiten. Überschrift und Untertitel änderst du auch direkt im Leitstand mit <b>✎</b>. Ein Terminal bekommt einen bestimmten Leitstand im Benutzerstamm (Feld <b>Leitstand</b> bei Systemnutzern).</div>
   <p>Der Leitstand sieht aus wie das übrige PDH: dasselbe Farbschema aus dem <b>Erscheinungsbild</b> (Firmenfarbe), Hell und Dunkel wie eingestellt. Die Arten haben überall dieselbe Farbe – <span style="color:#f97316">■</span> Störung, <span style="color:#0ea5e9">■</span> Ticket, <span style="color:#c99a3c">■</span> Wartung, <span style="color:#8b5cf6">■</span> Aufgabe; Rot bleibt für <b>überfällig</b> reserviert.</p>
   <p>Auch hier legst du mit dem <a href="#creation">Erstellungs-Assistenten</a> an, groß und fingerfreundlich – nur <b>ohne Zuweisung</b>: Statt „Wer kümmert sich?“ fragt der Leitstand <b>Wer meldet?</b>. Den Vorgang verteilen danach die Broker.</p>
-  <div class="hb-howto"><b><i class="ti ti-alert-triangle"></i> So meldest du eine Störung am Leitstand</b>
+  <div class="hb-howto"><b><i class="ti {{kindIcon "fault"}}"></i> So meldest du eine Störung am Leitstand</b>
     <ol class="hb-steps">
       <li>Die Kachel <b>Neue Störung</b> oder <b>Neues Ticket</b> antippen. Administratoren und Manager sehen auch <b>Neue Aufgabe</b> und <b>Neue Wartung</b>; bei Wartungen zeigt der Leitstand zuerst die geplanten zum Starten, „+ Neue Wartung anlegen“ öffnet den Assistenten.</li>
       <li><b>Was?</b> Kurzen <b>Titel</b> und eine <b>Beschreibung</b> mit mehr als drei Wörtern, Priorität bzw. Schweregrad (bei Störungen auch Symptome, bei Wartungen die Art).</li>
@@ -571,12 +571,19 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <ol class="hb-steps">
       <li>Oben im Baum die <b>Ansicht</b> wählen, z. B. <b>Alle offenen</b>, <b>Meine</b> oder <b>Überfällig</b>. Die Zahl dahinter sagt, wie viele es sind.</li>
       <li>Einen Knoten (Halle, Linie, Anlage) mit dem Pfeil aufklappen. Die Zahl am Knoten zählt alle Vorgänge darunter. Ein Klick auf den Namen zeigt in der Mitte die Liste nur dieser Anlage samt Unteranlagen.</li>
-      <li>Einen Vorgang antippen – im Baum oder in der Liste. Unter seiner Zeile in der Liste klappt die <b>Kurzansicht</b> auf: Status, Anlage, Zuständig, Termin, Beschreibung und die letzten Maßnahmen. Nochmal antippen klappt sie zu. Überfälliges ist rot, der Punkt zeigt die Priorität.</li>
+      <li>Einen Vorgang antippen – im Baum oder in der Liste. Unter seiner Zeile in der Liste klappt die <b>Kurzansicht</b> auf: Status, Anlage, Zuständig, Termin, Beschreibung und die letzten Maßnahmen. Nochmal antippen klappt sie zu. Überfälliges ist rot, das Symbol vorn zeigt die Priorität.</li>
       <li>Die volle Detailseite mit allen Reitern öffnet ein <b>Doppelklick</b> auf die Zeile oder <b>Öffnen</b> im Menüband.</li>
       <li>Ins Feld <b>In der Liste suchen</b> tippen, um den Baum einzugrenzen. <b>Enter</b> sucht in der ganzen Liste.</li>
       <li>Mit der Tastatur: Pfeil hoch/runter wandert durch den Baum, Pfeil rechts klappt auf, Pfeil links zu, <b>Enter</b> öffnet.</li>
     </ol>
     Der Baum zeigt nur Anlagen, an denen etwas offen ist. Ketten mit nur einem Ast stehen in einer Zeile (z. B. „Halle 1 › Linie 2“). Vorgänge ohne Anlage stehen ganz unten unter <b>ohne Anlage</b>. Was du zuklappst, merkt sich der Browser bis zum Schließen. Im Menüband unter <b>Ansicht › Baum</b> wählst du <b>Vollständig</b> (Gebäude, Linien, Anlagen, Geräte) oder <b>Nur Anlagen</b> (Geräte hängen an ihrer Anlage, der Pfad steht grau darunter). Diese Wahl merkt sich das PDH für dich, auch an anderen Geräten. Am Terminal gilt immer „Vollständig“.</div>
+  <div class="hb-howto"><b><i class="ti ti-eye"></i> So erkennst du Art, Priorität und Stand im Baum</b>
+    <ul>
+      <li><b>Das Symbol vorn</b> zeigt die Priorität: <b>Kritisch</b> (Achteck mit Ausrufezeichen), <b>Hoch</b> (Dreieck), <b>Mittel</b> (Strich), <b>Niedrig</b> (Pfeil nach unten). Ein Bildschirmleser liest das Wort mit. Rüstzeiten haben keine Priorität und zeigen das Symbol ihrer Art.</li>
+      <li><b>Die zweite Zeile</b> nennt, wer zuständig ist (oder „Ohne Zuweisung“), und wann der Vorgang fällig ist – oder „überfällig seit …“. Dahinter steht der Status als kleine Marke.</li>
+      <li>In Listen, die mehrere Arten mischen (Reiter <b>Vorgänge</b> an der Anlage, Auswahl <b>Geöffnet</b>, Zeitbuchungen), steht vor dem Eintrag das <b>Symbol der Art</b>: Störung, Ticket, Aufgabe, Wartung, Rüstzeit, Stillstand, Projekt oder KVP. Es ist überall dasselbe und ändert sich mit <b>Verwaltung › Symbole</b> an allen Stellen zugleich.</li>
+      <li>Über dem Baum klappen <b>Alle aufklappen</b> und <b>Alle zuklappen</b> (zwei Symbolknöpfe) alle Knoten auf einmal auf bzw. zu. Die Suche im Baum findet auch Wörter der zweiten Zeile, z. B. einen Namen oder „überfällig“.</li>
+    </ul></div>
   <div class="hb-howto"><b><i class="ti ti-edit"></i> So arbeitest du am Vorgang</b>
     <ol class="hb-steps">
       <li>Vorgang in der Liste oder im Baum aufklappen. Die Knöpfe stehen nicht in der Kurzansicht, sondern im Menüband in der Gruppe <b>Bearbeiten</b> – sie gelten für den aufgeklappten Vorgang: <b>Öffnen</b>, <b>Beheben</b>, <b>Abschließen</b>, <b>Erledigen</b> oder <b>Durchführen</b> (öffnet den <a href="#completion">Abschluss-Assistenten</a>), <b>Bearbeiten</b>, <b>Zuweisen</b>, <b>Zeit starten</b>, <b>Material buchen</b> und <b>Drucken</b>. <b>Bearbeiten</b>, <b>Zuweisen</b>, <b>Drucken</b> und die Reiter öffnen dafür die Detailseite.</li>
@@ -658,7 +665,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-circle-check"></i> So schließt du eine Aufgabe ab</b>
     <b>Erledigen</b> (in der Liste, auf dem Board, im Projekt oder oben in der Aufgabe) – der <a href="#completion">Abschluss-Assistent</a> fragt nacheinander Material, Zeit, wer dabei war und den Kommentar ab. Am Ende <b>Fertig</b> oder <b>Geht noch weiter</b>. Auf dem Board kannst du die Karte auch nach <b>Erledigt</b> oder in eine andere Spalte ziehen (<a href="#board-move">so geht's</a>). Eine erledigte Aufgabe öffnest du mit <b>Wieder öffnen</b> (<a href="#wieder-oeffnen">so geht's</a>).</div>
   <p><b>Projekte</b> sind das übergeordnete Aufgabenmanagement – so wie ein Wartungsplan seine Aufträge bündelt. Die Projektübersicht zeigt je Projekt eine Karte mit <b>Fortschrittsbalken</b> (erledigte von allen Aufgaben), überfälligen Aufgaben und dem nächsten Termin.</p>
-  <div class="hb-howto"><b><i class="ti ti-timeline"></i> So arbeitest du mit einem Projekt</b>
+  <div class="hb-howto"><b><i class="ti {{kindIcon "project"}}"></i> So arbeitest du mit einem Projekt</b>
     <ol class="hb-steps">
       <li>Projekt öffnen: oben steht <b>Aufgaben im Projekt</b> mit Fortschritt. <b>Neue Aufgabe</b> legt eine Aufgabe direkt im Projekt an; unter <b>Bestehende Aufgabe zuordnen</b> holst du vorhandene dazu.</li>
       <li>Die Aufgaben stehen darunter als Karten, gruppiert nach <b>Überfällig</b>, <b>In Arbeit</b>, <b>Offen</b>, <b>Wartet</b> und <b>Erledigt</b> – jede mit <b>Erledigen</b>.</li>
@@ -1265,7 +1272,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   </ul>
   <h3>Rüsten am Terminal</h3>
   <p>Hat die Anlage des Terminals <b>Rüsttasten</b> (an der Anlage selbst oder an einer Halle oder Linie darüber zugeordnet, siehe <a href="#ruestzeiten">Rüstzeiten</a>), steht auf der Seite <b>Neu</b> die Kachel <b>Rüsten</b>.</p>
-  <div class="hb-howto"><b><i class="ti ti-tool"></i> So rüstest du und trägst eine Rüstzeit nach</b>
+  <div class="hb-howto"><b><i class="ti {{kindIcon "setup"}}"></i> So rüstest du und trägst eine Rüstzeit nach</b>
     <ol class="hb-steps">
       <li>Kachel <b>Rüsten</b> antippen und, falls nötig, die Anlage wählen.</li>
       <li><b>Rüsttaste einmal antippen:</b> Das Rüsten beginnt sofort. Tippst du eine andere Rüsttaste an, wird die laufende Rüstzeit beendet und die neue beginnt. <b>Fertig</b> beendet das Rüsten. Läuft die Höchstdauer ab, steht dort „Höchstdauer überschritten“.</li>
@@ -1273,7 +1280,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol>
     Rüsten geht <b>ohne Anmeldung</b>; die Anmeldung ist freiwillig. Ist am Terminal eine Person angemeldet (Karte oder manuell), steht sie als Bediener bei der Rüstzeit. Ohne Anmeldung rüstet der Terminal-Benutzer; dort kannst du optional ein <b>Kürzel/Name</b> eintragen (wie im Easy-Modus), das bei der Rüstzeit gespeichert wird, oder es leer lassen. Das Recht „Rüstzeiten: erfassen …“ (<code>setup.edit</code>) für die Abteilung der Anlage braucht immer der <b>Terminal-Benutzer</b> (Rolle Terminal); fehlt es, steht auf der Kachel „Keine Berechtigung zum Rüsten“.</div>
   <h3>Stillstand am Terminal</h3>
-  <div class="hb-howto"><b><i class="ti ti-player-pause"></i> So meldest du einen Stillstand</b>
+  <div class="hb-howto"><b><i class="ti {{kindIcon "downtime"}}"></i> So meldest du einen Stillstand</b>
     <ol class="hb-steps">
       <li>Kachel <b>Stillstand</b> antippen und, falls nötig, die <b>Anlage wählen</b> (wie beim Rüsten, Ebene für Ebene).</li>
       <li>Den <b>Grund des Stillstands</b> antippen: Der Stillstand beginnt sofort.</li>
@@ -1342,7 +1349,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p><b>Freier Terminal-Benutzer</b> (Stammdaten des Terminal-Benutzers, nur für Terminal-Systembenutzer, nur mit Benutzerverwaltung): Ist der Schalter an, darf das Terminal ohne einzelne Rollenrechte Störungen, Tickets und Aufgaben ansehen und bearbeiten (<code>faults.view/edit/resolve</code>, <code>tickets.view/edit/resolve</code>, <code>tasks.view/edit</code>), rüsten (<code>setup.view/edit</code>), Stillstände melden (<code>downtime.view/edit</code>), Wartungen der Vorgangsleiste bearbeiten (<code>maintenance.view/edit/complete</code>) und HMIs ansehen (<code>hmi.view</code>). Grenzen: Es gilt <b>nur für die Terminalfunktionen</b>, <b>nur für die Anlage des Terminals und darunter</b>, <b>nur am gekoppelten Gerät</b> (nicht in einer anderen Sitzung des Systembenutzers) und in der Betriebsart „Nur mit Karte“ <b>nur mit angemeldeter Karte</b>. Wo die Kartenperson mit ihren eigenen Rechten handelt (Vorgänge mit Karte, HMI „nur mit Karte“), gelten deren Rechte; eine Karte nimmt dem Terminal aber nie Rechte (Rüsten, Stillstand, Melden, HMI „jeder“). <b>HMIs bedienen</b> (<code>hmi.control</code>) gibt der Schalter nie, und im übrigen PDH ändert er nichts. Vorgabe: aus; jede Änderung steht im Verlauf des Benutzers.</p>
   <p>Alles läuft nur in der Gerätesitzung des Terminals; der Server prüft Anlage, Abteilungen und Rechte selbst. Jeder Schritt steht im Verlauf des Vorgangs mit den gewählten Personen, dem Terminal als Ort und der Herkunft <b>am Terminal gewählt</b> (ohne Karte) oder <b>mit Karte</b>; die Herkunft ist als eigenes Feld gespeichert und lässt sich auswerten. <b>Wichtig bei „Ohne Karte“:</b> Die gewählten Personen haben sich nicht selbst angemeldet, jemand hat sie am Terminal ausgewählt und in ihrem Namen gehandelt. Das steht deshalb ausdrücklich („am Terminal gewählt, nicht selbst angemeldet“) im Verlauf, in der Maßnahme und in den Zeiteinträgen, die der Abschluss-Assistent anlegt. Der Abschluss-Assistent am Terminal läuft mit einem kurzlebigen Token (5 Minuten, nur für diesen Vorgang, nur für die Gerätesitzung dieses Terminals, bei „mit Karte“ nur solange die Karte angemeldet ist, nur einmal verwendbar; ein neueres Token macht das ältere ungültig).</p>
   <h3>Störung und Ticket am Terminal</h3>
-  <div class="hb-howto"><b><i class="ti ti-alert-triangle"></i> So meldest du am Terminal eine Störung oder ein Ticket</b>
+  <div class="hb-howto"><b><i class="ti {{kindIcon "fault"}}"></i> So meldest du am Terminal eine Störung oder ein Ticket</b>
     <ol class="hb-steps">
       <li>Auf der Seite <b>Neu</b> die Kachel <b>Störung</b> oder <b>Ticket</b> antippen. Es öffnet sich der Assistent (siehe „Der Assistent am Terminal“); er braucht keinen Easy-Modus.</li>
       <li><b>Anlage wählen:</b> Es erscheinen nur die Anlage des Terminals und ihre direkten Unteranlagen. Eine Anlage mit Unteranlagen öffnet beim Antippen ihre Ebene (oben der Weg zurück); mit <b>… wählen</b> nimmst du die angezeigte Anlage selbst, auf jeder Ebene. Hat das Terminal nur eine Anlage, entfällt dieser Schritt.</li>
@@ -1505,7 +1512,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p>Bei Anlagen mit Unteranlagen zeigt die Seite auch die Vorgänge der Unteranlagen (mit deren Namen); „nur diese Anlage“ blendet sie aus. Über <b>Unteranlagen</b> und den Pfeil zur übergeordneten Anlage wechselst du direkt zur nächsten Infoseite. Ein IT-Asset zeigt die Vorgänge, die diesem Gerät zugeordnet sind, und verweist auf die Anlage, bei der es steht. Wartungen für ein IT-Asset gehen nur, wenn es einer Anlage zugeordnet ist.</p>
   <h3 id="easy-mode"><i class="ti ti-hand-finger"></i> Easy-Mode: melden ohne Anmeldung</h3>
   <p>Damit wirklich jeder eine Störung melden kann – auch ohne Konto und in der eigenen Sprache –, öffnet der QR-Code einer Anlage für Nicht-Angemeldete eine einfache Meldeseite. Sie erscheint in der <b>Sprache des Handys</b> (Deutsch, Englisch, Rumänisch, Türkisch, Mazedonisch; oben umschaltbar) und zeigt die <b>letzten 5 Meldungen</b> der Anlage sowie zwei große Tasten <b>Störung +</b> und <b>Ticket +</b>.</p>
-  <div class="hb-howto"><b><i class="ti ti-alert-triangle"></i> So meldest du im Easy-Mode</b>
+  <div class="hb-howto"><b><i class="ti {{kindIcon "fault"}}"></i> So meldest du im Easy-Mode</b>
     <ol class="hb-steps">
       <li>QR-Code scannen → <b>Störung +</b> (etwas ist kaputt) oder <b>Ticket +</b> (etwas wird gebraucht).</li>
       <li><b>Was ist zu melden?</b> – einen der vorgegebenen <b>Meldetexte</b> antippen (falls für die Anlage hinterlegt) und/oder in der eigenen Sprache schreiben. Mit Meldetext ist der eigene Text freiwillig. Darunter mit <b>Foto aufnehmen</b> oder <b>Bild wählen</b> bis zu drei Fotos vom Problem anhängen (freiwillig).</li>
@@ -1549,7 +1556,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-fig-stocktree"}}
   <div class="hb-howto"><b><i class="ti ti-binary-tree"></i> So findest du ein Ersatzteil im Lagerortbaum</b>
     <ol class="hb-steps">
-      <li>Oben im Baum die Ansicht wählen. Einen Lagerort, ein Regal oder Fach mit dem Pfeil aufklappen. Ein Klick auf den Namen zeigt in der Mitte nur die Teile dieses Orts samt Unterorten.</li>
+      <li>Oben im Baum die Ansicht wählen. Einen Lagerort, ein Regal oder Fach mit dem Pfeil aufklappen. Ein Klick auf den Namen zeigt in der Mitte nur die Teile dieses Orts samt Unterorten. Vor jedem Teil steht das Symbol der Art, dahinter Nummer und Menge; „Niedrig“, „Kritisch“, „Leer“ oder „Gesperrt“ steht als Marke dabei. <b>Alle aufklappen/zuklappen</b> über dem Baum öffnet bzw. schließt alle Orte.</li>
       <li>Ein Teil antippen – im Baum oder in der Liste. Unter der Zeile klappt die <b>Kurzansicht</b> auf: Bestand je Lagerort, Mindest- und kritischer Bestand, reserviert, Hauptlieferant und die letzten fünf Bewegungen. Lagerorte einer anderen Abteilung erscheinen nur als Menge mit dem Zusatz „Lagerort einer anderen Abteilung“.</li>
       <li>Die volle Teileseite öffnet ein <b>Doppelklick</b> auf die Zeile oder <b>Öffnen</b> im Menüband.</li>
     </ol>
@@ -4873,7 +4880,7 @@ curl -fsS -X PUT "https://api.cloudflare.com/client/v4/zones/$CF_ZONE/dns_record
       <li>Eine Anlage <b>außerhalb deines Bereichs</b> (Abteilung) lässt sich nicht per Scan öffnen; die App meldet, dass dir das Recht dafür fehlt. Ein Code, den dieser Server nicht kennt oder der auf eine fremde Adresse zeigt, wird nicht geöffnet.</li>
     </ol>
   </div>
-  <div class="hb-howto"><b><i class="ti ti-alert-triangle"></i> So meldest du eine Störung aus der App</b>
+  <div class="hb-howto"><b><i class="ti {{kindIcon "fault"}}"></i> So meldest du eine Störung aus der App</b>
     <ol class="hb-steps">
       <li>Entweder die Anlage scannen und <b>Störung melden</b> antippen, oder im Reiter <b>Melden</b> auf <b>Anlage scannen</b> tippen. Den Reiter „Melden“ gibt es nur mit der Freigabe unten.</li>
       <li>Titel (Pflicht) und Beschreibung eintragen, bei Stillstand <b>Anlage steht</b> einschalten und <b>Melden</b> antippen; das Handy merkt sich die Meldung und überträgt sie, sobald es wieder Verbindung hat (ab App-Version 1.1; ältere Versionen melden nur mit Verbindung). Die Störung erscheint wie im Browser angelegt, mit dir als Melder.</li>

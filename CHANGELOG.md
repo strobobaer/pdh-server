@@ -10,6 +10,21 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.120] – 2026-12-07
+
+### Neu
+- Der Baum links (Vorgänge, Lager) zeigt vor jedem Eintrag ein Symbol: bei Vorgängen die Priorität (Kritisch, Hoch, Mittel, Niedrig – Rüstzeiten das Symbol ihrer Art), bei Ersatzteilen die Art, dazu in der zweiten Zeile Zuständigen, Fälligkeit („überfällig seit …“) bzw. Nummer und Menge samt Status-Marke.
+- Über dem Baum klappen zwei Knöpfe **Alle aufklappen** und **Alle zuklappen** alle Knoten auf einmal auf bzw. zu; die Suche im Baum findet auch Wörter der zweiten Zeile.
+- Im Reiter „Vorgänge“ an der Anlage, in der Auswahl „Geöffnet“ und in den Zeitbuchungen steht vor jedem Eintrag das Symbol seiner Art (offene Vorgänge mit Prioritätston, erledigte gedämpft).
+
+### Geändert
+- Jede Vorgangsart (Störung, Ticket, Aufgabe, Wartung, Rüstzeit, Stillstand, Projekt, KVP) hat überall dasselbe Symbol, und eine Änderung unter Verwaltung › Symbole wirkt an allen Stellen: Menü, Kalender, Terminal, Startseiten-Widgets, Assistenten, Verknüpfungen, Handbuch und Server-Einstellungen.
+- Dabei sichtbar geändert: Folienart „Projekte“ und Projektzeile im Kalender (Zeitstrahl-Symbol → Projekt-Symbol), Widget „Aktuelle Störungen“ (Achteck → Störungs-Symbol), gesperrte Kachel „Rüsten“ am Terminal (Werkzeug → Rüstzeit-Symbol), „Offene Vorgänge je Kostenstelle“, Partnerliste „Vorgänge“ und Terminal-Kachel „Vorgänge“ (jetzt ein neutrales Listen-Symbol).
+- Menüeinträge der Vorgangsarten folgen dem Symbol der Art, solange der Eintrag selbst nicht geändert wurde.
+
+### Behoben
+- Das Dropdown „Geöffnet“ im Menüband blieb leer, wenn das Register zu einer Art kein Symbol oder keine Bezeichnung kannte; der Eintrag erscheint jetzt mit einem neutralen Symbol. Gemerkte Adressen, die keinem Vorgang entsprechen, werden nicht angezeigt.
+
 ## [0.82.119] – 2026-12-07
 
 ### Neu

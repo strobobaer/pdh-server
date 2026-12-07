@@ -23,10 +23,10 @@ func TemplateFuncs() template.FuncMap {
 		"vendorURL":    vendorURL,
 		"uiURL":        uiURL, // eigene Oberfläche: /vendor/<Version>/ui/<Datei> (ui_assets.go)
 		"css":          templateCSS,
-		"grafanaColor": grafanaColorCSS,  // Kachelfarbe Statistik (grafana.go)
-		"dwBgColors":   dwBgColorList,    // Hintergrund der Startseiten-Kacheln (dashboard_widgets.go)
-		"quickAreas":   quickAreaChoices, // Bereiche für das Widget Schnellstart (quickstart.go)
-		"gridCard":     gridTemplateCard, // leere Kachel für die Rastervorlage (widget_grid.go)
+		"grafanaColor": grafanaColorCSS,   // Kachelfarbe Statistik (grafana.go)
+		"dwBgColors":   dwBgColorList,     // Hintergrund der Startseiten-Kacheln (dashboard_widgets.go)
+		"quickAreas":   quickAreaChoices,  // Bereiche für das Widget Schnellstart (quickstart.go)
+		"gridCard":     gridTemplateCard,  // leere Kachel für die Rastervorlage (widget_grid.go)
 		"obOptions":    obligationOptions, // Auswahllisten der Angaben je Art im Reiter „Prüfungen & Nachweise“
 		"dict":         templateDict,
 		"list":         templateList,
@@ -41,6 +41,10 @@ func TemplateFuncs() template.FuncMap {
 		"icon": iconClass,
 		// alle änderbaren Symbole als Map – für Skripte (window.PDH_ICONS)
 		"iconMap": iconMapAll,
+		// Symbol und Bezeichnung je Vorgangsart – für PDH_BOOT.kinds (record_symbols.go)
+		"kindsBoot": kindsBoot,
+		// Symbol einer Vorgangsart (Modul) aus dem Register – für Vorlagen (record_symbols.go)
+		"kindIcon": recordIcon,
 	}
 	for k, v := range i18nFuncs() { // t, lang, langs (Sprache wird je Ausgabe gebunden)
 		m[k] = v

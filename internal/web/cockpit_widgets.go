@@ -49,17 +49,17 @@ const (
 )
 
 var cockpitDefs = []WidgetDef{
-	{Type: "cockpit_warnings", Name: ckNameWarnings, Icon: "ti-alert-triangle", Category: catCockpitNotes, Size: 4, Perm: cockpitPermWarnings, Refresh: 120,
+	{Type: "cockpit_warnings", Name: ckNameWarnings, icon: "ti-alert-triangle", Category: catCockpitNotes, Size: 4, Perm: cockpitPermWarnings, Refresh: 120,
 		Desc: "Was gerade Aufmerksamkeit braucht – gesammelt aus den Bereichen, die du öffnen darfst", load: loadCockpitWarnings},
-	{Type: "cockpit_version", Name: ckNameVersion, Icon: "ti-download", Category: catCockpitState, Size: 2, Perm: cockpitPermVersion, Refresh: 600,
+	{Type: "cockpit_version", Name: ckNameVersion, icon: "ti-download", Category: catCockpitState, Size: 2, Perm: cockpitPermVersion, Refresh: 600,
 		Desc: "Installierte Version und ob ein PDH-Update bereitsteht", load: cockpitWidget(cockpitLoadVersion)},
-	{Type: "cockpit_backup", Name: ckNameBackup, Icon: "ti-database-export", Category: catCockpitState, Size: 2, Perm: cockpitPermBackup, Refresh: 300,
+	{Type: "cockpit_backup", Name: ckNameBackup, icon: "ti-database-export", Category: catCockpitState, Size: 2, Perm: cockpitPermBackup, Refresh: 300,
 		Desc: "Wann zuletzt gesichert wurde und ob es geklappt hat", load: cockpitWidget(cockpitLoadBackup)},
-	{Type: "cockpit_cluster", Name: ckNameCluster, Icon: "ti-shield-check", Category: catCockpitState, Size: 2, Perm: cockpitPermCluster, Refresh: 60,
+	{Type: "cockpit_cluster", Name: ckNameCluster, icon: "ti-shield-check", Category: catCockpitState, Size: 2, Perm: cockpitPermCluster, Refresh: 60,
 		Desc: "Einzelserver oder Verbund – und ob alle Server erreichbar sind", load: cockpitWidget(cockpitLoadCluster)},
-	{Type: "cockpit_mail", Name: ckNameMail, Icon: "ti-mail", Category: catCockpitState, Size: 2, Perm: cockpitPermMail, Refresh: 600,
+	{Type: "cockpit_mail", Name: ckNameMail, icon: "ti-mail", Category: catCockpitState, Size: 2, Perm: cockpitPermMail, Refresh: 600,
 		Desc: "Ob das PDH Mails verschicken kann und über welchen Weg", load: cockpitWidget(cockpitLoadMail)},
-	{Type: "cockpit_certs", Name: ckNameCerts, Icon: "ti-certificate", Category: catCockpitState, Size: 2, Perm: cockpitPermCerts, Refresh: 600,
+	{Type: "cockpit_certs", Name: ckNameCerts, icon: "ti-certificate", Category: catCockpitState, Size: 2, Perm: cockpitPermCerts, Refresh: 600,
 		Desc: "Gültige Zertifikate und welche bald ablaufen", load: cockpitWidget(cockpitLoadCerts)},
 }
 

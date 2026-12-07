@@ -2541,5 +2541,10 @@
  "Inzwischen von %s zurückgesetzt (%s).": "Во меѓувреме поништено од %s (%s).",
  "Inzwischen zurückgesetzt (%s).": "Во меѓувреме поништено (%s).",
  "Die Checkliste wurde inzwischen geändert – bitte neu laden.": "Чек-листата во меѓувреме е променета – вчитајте повторно.",
- "Punkt nicht gefunden": "Точката не е пронајдена"
+ "Punkt nicht gefunden": "Точката не е пронајдена",
+ "Ohne Zuweisung": "Недоделено",
+ "fällig %s": "рок %s",
+ "überfällig seit %s": "задоцнето од %s",
+ "Alle aufklappen": "Рашири сè",
+ "Alle zuklappen": "Собери сè"
 }

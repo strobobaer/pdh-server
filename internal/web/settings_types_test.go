@@ -82,7 +82,7 @@ func TestWorkTreeTemplateSettingsMarks(t *testing.T) {
 	if !strings.Contains(out, `data-wt-filter="local"`) {
 		t.Error(`data-wt-filter="local" fehlt`)
 	}
-	if !strings.Contains(out, `<i class="ti ti-mail"`) {
+	if !strings.Contains(out, `<i class="ti ti-mail `) {
 		t.Error("Blatt-Symbol fehlt")
 	}
 }

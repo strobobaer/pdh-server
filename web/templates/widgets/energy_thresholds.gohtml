@@ -40,7 +40,7 @@ Variablen des Farbschemas (Fiori und Fluent, hell und dunkel).
         {{if .Clearing}}<span class="badge b-amber">{{.StateText}}</span>
         {{else if .Alarm}}<span class="badge b-red">{{.StateText}}</span>
         {{else}}<span class="badge b-green">{{.StateText}}</span>{{end}}
-        {{if .TicketID}}<a class="et-ticket" href="/tickets/{{.TicketID}}"><i class="ti ti-ticket" aria-hidden="true"></i> Ticket</a>{{end}}
+        {{if .TicketID}}<a class="et-ticket" href="/tickets/{{.TicketID}}"><i class="ti {{kindIcon "ticket"}}" aria-hidden="true"></i> Ticket</a>{{end}}
       </td>
       <td class="et-actions">
         {{if $.CanSave}}{{template "icon-button" (dict "Action" "edit" "HxGet" (printf "/energy/meters/%s/thresholds?edit=%s" $.MeterID .ID) "HxTarget" (printf "#et-%s" $.MeterID) "HxSwap" "outerHTML")}}{{end}}

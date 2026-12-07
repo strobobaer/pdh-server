@@ -398,13 +398,13 @@
   // Gemerkt im Browser je Person (PDH_BOOT.userKey), höchstens 10, neueste zuerst.
   var OPENED_MAX = 10;
   var OPENED_KINDS = [
-    { re: /^\/faults\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, icon: 'ti-alert-triangle', label: 'Störung' },
-    { re: /^\/tickets\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, icon: 'ti-ticket', label: 'Ticket' },
-    { re: /^\/tasks\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, icon: 'ti-list-check', label: 'Aufgabe' },
-    { re: /^\/maintenance\/tasks\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, icon: 'ti-tool', label: 'Wartung' },
-    { re: /^\/setup\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, icon: 'ti-arrows-exchange-2', label: 'Rüstzeit' },
-    { re: /^\/projects\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, icon: 'ti-briefcase', label: 'Projekt' },
-    { re: /^\/kvp\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, icon: 'ti-bulb', label: 'KVP' }
+    { re: /^\/faults\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, kind: 'fault' },
+    { re: /^\/tickets\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, kind: 'ticket' },
+    { re: /^\/tasks\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, kind: 'task' },
+    { re: /^\/maintenance\/tasks\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, kind: 'maintenance_task' },
+    { re: /^\/setup\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, kind: 'setup' },
+    { re: /^\/projects\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, kind: 'project' },
+    { re: /^\/kvp\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, kind: 'kvp' }
   ];
   function openedKey() { var k = (window.PDH_BOOT || {}).userKey; return k ? 'pdh_opened_' + k : ''; }
   function openedLoad() {
@@ -412,6 +412,11 @@
     try { var v = JSON.parse(localStorage.getItem(k) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
   }
   function openedStore(list) { var k = openedKey(); if (k) try { localStorage.setItem(k, JSON.stringify(list.slice(0, OPENED_MAX))); } catch (e) {} }
+  // Symbol und Bezeichnung je Art kommen aus dem Register (PDH_BOOT.kinds, record_symbols.go) – kein Ton (F6)
+  function openedKindInfo(kind) {
+    var k = ((window.PDH_BOOT || {}).kinds || {})[kind && kind.kind] || {};
+    return { icon: k.icon || 'ti-file', label: k.label || '' };
+  }
   function openedKind(path) { for (var i = 0; i < OPENED_KINDS.length; i++) if (OPENED_KINDS[i].re.test(path)) return OPENED_KINDS[i]; return null; }
   (function openedRemember() {
     var path = location.pathname, kind = openedKind(path);
@@ -420,7 +425,7 @@
     var h1 = document.querySelector('main h1, .content h1') || document.querySelector('h1:not(.ft-title)');
     var title = ((h1 && h1.textContent) || document.title || '').replace(/\s+/g, ' ').trim().slice(0, 120);
     var list = openedLoad().filter(function (x) { return x && x.h !== path; });
-    list.unshift({ h: path, t: title || T(kind.label), at: Date.now() });
+    list.unshift({ h: path, t: title || T(openedKindInfo(kind).label), at: Date.now() });
     openedStore(list);
   })();
   function openedRender(dd) {
@@ -434,7 +439,7 @@
       m.appendChild(none); return;
     }
     list.forEach(function (x) {
-      var kind = openedKind(x.h) || { icon: 'ti-file', label: '' };
+      var kind = openedKindInfo(openedKind(x.h));
       var row = document.createElement('div'); row.className = 'opened-row';
       var a = document.createElement('a'); a.className = 'ribbon-item'; a.href = x.h; a.setAttribute('role', 'menuitem');
       a.title = T(kind.label) + ': ' + String(x.t || '');

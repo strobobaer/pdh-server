@@ -76,7 +76,7 @@ func TestCockpitDefs(t *testing.T) {
 		defaults[w.Type] = true
 	}
 	for _, d := range cockpitDefs {
-		if d.Name == "" || d.Icon == "" || d.Desc == "" || d.load == nil || !cats[d.Category] {
+		if d.Name == "" || d.Icon() == "" || d.Desc == "" || d.load == nil || !cats[d.Category] {
 			t.Errorf("%s: unvollständig (%+v)", d.Type, d)
 		}
 		if !defaults[d.Type] {

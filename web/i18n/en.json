@@ -2541,5 +2541,10 @@
  "Inzwischen von %s zurückgesetzt (%s).": "Meanwhile reset by %s (%s).",
  "Inzwischen zurückgesetzt (%s).": "Meanwhile reset (%s).",
  "Die Checkliste wurde inzwischen geändert – bitte neu laden.": "The checklist has changed in the meantime – please reload.",
- "Punkt nicht gefunden": "Item not found"
+ "Punkt nicht gefunden": "Item not found",
+ "Ohne Zuweisung": "Unassigned",
+ "fällig %s": "due %s",
+ "überfällig seit %s": "overdue since %s",
+ "Alle aufklappen": "Expand all",
+ "Alle zuklappen": "Collapse all"
 }

@@ -2541,5 +2541,10 @@
  "Inzwischen von %s zurückgesetzt (%s).": "Bu arada %s tarafından sıfırlandı (%s).",
  "Inzwischen zurückgesetzt (%s).": "Bu arada sıfırlandı (%s).",
  "Die Checkliste wurde inzwischen geändert – bitte neu laden.": "Kontrol listesi bu arada değiştirildi – lütfen yeniden yükleyin.",
- "Punkt nicht gefunden": "Madde bulunamadı"
+ "Punkt nicht gefunden": "Madde bulunamadı",
+ "Ohne Zuweisung": "Atanmamış",
+ "fällig %s": "son tarih %s",
+ "überfällig seit %s": "%s tarihinden beri gecikmiş",
+ "Alle aufklappen": "Tümünü aç",
+ "Alle zuklappen": "Tümünü kapat"
 }

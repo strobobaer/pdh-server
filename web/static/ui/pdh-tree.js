@@ -68,6 +68,20 @@
     li.setAttribute('aria-expanded', open ? 'true' : 'false');
     saveClosed();
   }
+  // Alle Knoten auf- bzw. zuklappen („Alle aufklappen“/„Alle zuklappen“ im Kopf). Aufklappen leert
+  // die gemerkte Liste der zugeklappten, Zuklappen schreibt alle; der Fokus bleibt im Baum.
+  function setAll(open) {
+    if (!tree) return;
+    items().forEach(function (li) {
+      if (!expandable(li)) return;
+      li.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (li.hasAttribute('data-wt-was')) li.setAttribute('data-wt-was', open ? 'true' : 'false'); // beim Filtern
+    });
+    if (open) put(session(), KEY_CLOSED, '[]'); else saveClosed();
+    var cur = tree.querySelector('[role="treeitem"][tabindex="0"]') || selected();
+    while (cur && !visible(cur)) cur = parentItem(cur);
+    setCurrent(cur || visItems()[0], true);
+  }
   function setCurrent(li, focus) {
     items().forEach(function (x) { x.tabIndex = -1; });
     if (!li) return;
@@ -154,6 +168,10 @@
       window.addEventListener('pagehide', function () { put(session(), KEY_SCROLL, aside.scrollTop); });
     }
   }
+
+  arr(wt.querySelectorAll('[data-wt-expand]')).forEach(function (b) {
+    b.addEventListener('click', function () { setAll(b.getAttribute('data-wt-expand') === 'all'); });
+  });
 
   // ── Ansicht-Auswahl und Filter beim Tippen ──────────────
   var chip = wt.querySelector('[data-wt-chip]');

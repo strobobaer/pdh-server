@@ -23,7 +23,7 @@
   </div>
   <span class="badge {{.StatusClass}}" style="font-size:12px;padding:4px 12px">{{.StatusText}}</span>
   {{if .Overdue}}<span class="badge b-red" style="font-size:12px;padding:4px 12px"><i class="ti ti-alarm"></i> Höchstdauer überschritten</span>{{end}}
-  {{if .FaultURL}}<a class="btn" href="{{.FaultURL}}"><i class="ti ti-alert-triangle"></i> Störmeldung ansehen</a>{{end}}
+  {{if .FaultURL}}<a class="btn" href="{{.FaultURL}}"><i class="ti {{kindIcon "fault"}}"></i> Störmeldung ansehen</a>{{end}}
 </div>
 {{if .Notice}}<div class="w11-infobar success" role="status">{{t .Notice}}</div>{{end}}
 {{if .Err}}<div class="w11-infobar error" role="alert">{{t .Err}}</div>{{end}}

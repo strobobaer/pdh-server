@@ -2503,9 +2503,48 @@ und 3 drückt bis auf Weiteres der Anwender.
     „Speichern“ im Band schlug bei UniFi, Omada, Zertifikaten und SNMP-Profil fehl (Formular verwies mit
     `hx-disabled-elt="find button"` auf den im neuen Rahmen fehlenden Knopf); behoben in den Vorlagen (Attribut nur
     unter `{{if not .NewFrame}}`, Wächter `hx_relative_test.go`), ein zuerst gebauter globaler htmx-Wächter wurde auf
-    Einwand von Codex zurückgenommen. Offen: Merge, Testverbund, Browserprüfung von F1–F7 und der
-    Karte Zeiterfassung im Einstellbaum, 10.10.0.202 (Anwender, mit Sicherung). Nächster Schritt: 3b
+    Einwand von Codex zurückgenommen. **Auf `main`** (07.12.2026, Merge `42d29005`, Dauerfreigabe) und dem
+    Testverbund (beide Server 0.82.119, Migration 258, aktiv jetzt `pdh-server` 10.10.0.17, keine Fehler im
+    Protokoll); im Browser abgenommen (Speichern im Band bei UniFi, Omada, Cloudflare und Zeiterfassung,
+    F1–F7, klassischer Rahmen, 16 Ansichten ohne Befund; die Betriebssystem-Aktion ist im Verbund nicht
+    prüfbar; Prüfkonto gesperrt). Offen: 10.10.0.202 (Anwender, mit Sicherung). Nächster Schritt: 3b
     (Benutzer, Rollen, Abteilungen, Rechte).
+65. **Bäume auf allen Seiten, Teil 1 = 0.82.120 (vorläufig)** (Anwender 07.12.2026; Plan
+    `docs/superpowers/plans/` laut Ledger `.superpowers/sdd/2026-12-07-baeume-alle-seiten/`,
+    Branch `feature/baum-detail-bereiche`; keine Migration, kein neues Recht; vorläufige Nummer, die
+    endgültige setzt der Koordinator beim Merge, 0.82.118/0.82.119 sind anderen Paketen vorgemerkt).
+    Baum-Baustein mit Symbol am Blatt, zweiter Zeile (Zuständig, Fälligkeit/überfällig) und
+    Status-Marke, Knöpfe „Alle aufklappen/zuklappen“, Filter auch über die zweite Zeile; Lagerorte
+    mit Ersatzteil-Symbol, Nummer, Menge und Marke (Niedrig/Kritisch/Leer/Gesperrt). Art-Symbol in
+    gemischten Listen (Reiter „Vorgänge“ an der Anlage, „Geöffnet“, Zeitbuchungen).
+    **Ruling: ein Symbol je Vorgangsart gilt für alle Stellen** – `recordIcon(art)`/Vorlagenfunktion
+    `kindIcon` sind die einzige Quelle (Register `record.<modul>`, /admin/icons); Menüeinträge folgen
+    ihr, solange `nav.<Schlüssel>` nicht ausdrücklich gesetzt ist. Wächter:
+    `TestNoFixedKindSymbolsInSources` findet jedes Vorgabesymbol im Quelltext (Muster aus dem Register,
+    plus `kindSymbolExtra`); erlaubte Fundstellen mit Begründung je Zeile in
+    `internal/web/testdata/kind_symbol_exceptions.txt` (neue feste Symbole umstellen oder dort mit
+    Satz eintragen; tote Einträge lassen den Test scheitern). Weitere Wächter:
+    `TestKindIconsRenderedFollowRegister`, `TestKindIconsAgree`, `TestStaticScriptsParse` (node --check).
+    Beim Einmerge von 0.82.117 (Zeit 1) fanden sich zwei neue feste Symbole im Handbuch (Rüsten,
+    Stillstand) und vier „So meldest du …“ mit dem Störungs-Dreieck – umgestellt.
+    Bekannte Grenzen (klein, nicht behoben): der Zähler der Ausnahmen kennt nur die ersten 30 Zeichen
+    ab dem Symbol (K-1); Migrationen (`.sql`) werden nicht durchsucht, einzige Stelle ist
+    `migrations/159_setup_times.up.sql:85` (K-2); der Wächter sucht die Vorgaben, nicht die von der
+    Firma geänderten Symbole; `TestStaticScriptsParse` und `TestOpenedKindsFromBoot` überspringen
+    ohne `node`; die Ausnahmenliste ist je Symbolbedeutung begründet (Warnung, Taste, Zustand), nicht
+    je Zeile einzeln formuliert.
+    Korrekturrunde nach der Schlussprüfung (`final-fix-report.md` im Ledger): Tonfarbe der Blattsymbole
+    (`.wt-row > .ti:not(.wt-ic)`), Status-Pille mit Rahmen im Kontrastmodus, Symbol-Wächter mit Grenze
+    vor `-` und Test über `buildWorkAreaFrame`. **Grenzen, bewusst:** „Geöffnet“ (seit 0.82.88) merkt
+    Titel im Browser der Person (Schlüssel `openedUserKey`, beim Abmelden geleert) und prüft die
+    Sicht nicht neu – nach einem Rechte- oder Abteilungswechsel bleibt der Titel bis zum Schließen
+    stehen, die Seite selbst prüft den Zugriff; K1 `node` fehlt → Skripttests (`TestTreeJSExpandAll`,
+    `TestStaticScriptsParse`, `TestOpenedKindsFromBoot`) überspringen; K2 „Alle aufklappen“ setzt den
+    Fokus in den Baum. Die Status-Marke am Lagerblatt folgt dem Gesamtbestand des Teils wie Liste,
+    Statusfilter und Startseiten-Widgets (Teil-Eigenschaft, kein Bestand je Ort).
+    Offen: Merge, Testverbund, Browserprüfung (Aufgabe 1.11: Baum, Reiter „Vorgänge“, Geöffnet,
+    Zeitbuchungen bei 390/1366 px in beiden Rahmen, Fiori/Fluent, hell/dunkel; Symbolwechsel unter
+    /admin/icons), 10.10.0.202 (Anwender, mit Sicherung).
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.

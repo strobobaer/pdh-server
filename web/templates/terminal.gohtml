@@ -5,7 +5,7 @@
   {{range .Items}}{{if .Kids}}<a class="t-btn" href="{{$.Self}}?nav={{.ID}}">{{.Name}} <i class="ti ti-chevron-right" aria-hidden="true"></i></a>{{else}}<a class="t-btn" href="{{$.Self}}?infra={{.ID}}">{{.Name}}</a>{{end}}{{end}}
 </div>{{end}}
 {{define "vbar"}}<section class="t-vbar" id="vbar" aria-label="Vorgänge">
-  <h2><i class="ti ti-list-check" aria-hidden="true"></i> Vorgänge <span class="t-mcount">{{.Bar.Total}}</span>{{if .Bar.LoggedIn}}<small>{{.Bar.Person}}</small>{{end}}</h2>
+  <h2><i class="ti ti-list-details" aria-hidden="true"></i> Vorgänge <span class="t-mcount">{{.Bar.Total}}</span>{{if .Bar.LoggedIn}}<small>{{.Bar.Person}}</small>{{end}}</h2>
   {{if and .Bar.Notice (not .Bar.Sel)}}<div class="t-rznote" id="v-note" role="alert">{{.Bar.Notice}}</div>{{end}}
   {{if .Bar.ReadOnly}}<div class="t-rznote" role="status"><i class="ti ti-id-badge-2" aria-hidden="true"></i> Nur Ansicht{{if eq .Bar.Modus "nur_karte"}} – zum Bearbeiten bitte mit der Karte anmelden{{else}} an diesem Gerät{{end}}.</div>{{end}}
   {{range .Bar.Groups}}
@@ -545,19 +545,19 @@ body[data-mode="assistent"]{height:var(--tw-h,100vh);padding:max(1vh,8px) max(1.
 {{else}}
 <div class="t-cols">
   {{if .CanFaults}}<section class="t-tile faults" aria-labelledby="h-faults">
-    <h2 id="h-faults"><i class="ti ti-alert-triangle" aria-hidden="true"></i> Offene Störungen <span class="n{{if .Info.FaultsTotal}} has{{end}}" data-count="faults">{{.Info.FaultsTotal}}</span></h2>
+    <h2 id="h-faults"><i class="ti {{kindIcon "fault"}}" aria-hidden="true"></i> Offene Störungen <span class="n{{if .Info.FaultsTotal}} has{{end}}" data-count="faults">{{.Info.FaultsTotal}}</span></h2>
     {{if .Info.Faults}}<ul class="t-list" data-list="faults">
       {{range .Info.Faults}}<li><span class="ti-title">{{.Title}}</span><span class="ti-st">{{.StatusLabel}}</span><span class="ti-meta">{{if .Path}}{{.Path}} · {{end}}{{.Age}}</span></li>{{end}}
     </ul>{{else}}<ul class="t-list" data-list="faults" hidden></ul><div class="t-empty" data-empty="faults"><i class="ti ti-circle-check" aria-hidden="true"></i> Keine offenen Störungen</div>{{end}}
     <div class="t-more" data-more="faults"{{if not .FaultsMore}} hidden{{end}}>{{if .FaultsMore}}… und {{.FaultsMore}} weitere{{end}}</div>
-  </section>{{else}}<section class="t-tile faults" aria-labelledby="h-faults"><h2 id="h-faults"><i class="ti ti-alert-triangle" aria-hidden="true"></i> Offene Störungen</h2><div class="t-empty off"><i class="ti ti-lock" aria-hidden="true"></i> Keine Berechtigung für Störungen</div></section>{{end}}
+  </section>{{else}}<section class="t-tile faults" aria-labelledby="h-faults"><h2 id="h-faults"><i class="ti {{kindIcon "fault"}}" aria-hidden="true"></i> Offene Störungen</h2><div class="t-empty off"><i class="ti ti-lock" aria-hidden="true"></i> Keine Berechtigung für Störungen</div></section>{{end}}
   {{if .CanTickets}}<section class="t-tile tickets" aria-labelledby="h-tickets">
-    <h2 id="h-tickets"><i class="ti ti-ticket" aria-hidden="true"></i> Offene Tickets <span class="n{{if .Info.TicketsTotal}} has{{end}}" data-count="tickets">{{.Info.TicketsTotal}}</span></h2>
+    <h2 id="h-tickets"><i class="ti {{kindIcon "ticket"}}" aria-hidden="true"></i> Offene Tickets <span class="n{{if .Info.TicketsTotal}} has{{end}}" data-count="tickets">{{.Info.TicketsTotal}}</span></h2>
     {{if .Info.Tickets}}<ul class="t-list" data-list="tickets">
       {{range .Info.Tickets}}<li><span class="ti-title">{{.Title}}</span><span class="ti-st">{{.StatusLabel}}</span><span class="ti-meta">{{if .Path}}{{.Path}} · {{end}}{{.Age}}</span></li>{{end}}
     </ul>{{else}}<ul class="t-list" data-list="tickets" hidden></ul><div class="t-empty" data-empty="tickets"><i class="ti ti-circle-check" aria-hidden="true"></i> Keine offenen Tickets</div>{{end}}
     <div class="t-more" data-more="tickets"{{if not .TicketsMore}} hidden{{end}}>{{if .TicketsMore}}… und {{.TicketsMore}} weitere{{end}}</div>
-  </section>{{else}}<section class="t-tile tickets" aria-labelledby="h-tickets"><h2 id="h-tickets"><i class="ti ti-ticket" aria-hidden="true"></i> Offene Tickets</h2><div class="t-empty off"><i class="ti ti-lock" aria-hidden="true"></i> Keine Berechtigung für Tickets</div></section>{{end}}
+  </section>{{else}}<section class="t-tile tickets" aria-labelledby="h-tickets"><h2 id="h-tickets"><i class="ti {{kindIcon "ticket"}}" aria-hidden="true"></i> Offene Tickets</h2><div class="t-empty off"><i class="ti ti-lock" aria-hidden="true"></i> Keine Berechtigung für Tickets</div></section>{{end}}
 </div>
 {{end}}
 <section class="t-sensors" data-sensors hidden aria-labelledby="h-sensors">
@@ -633,7 +633,7 @@ body[data-mode="assistent"]{height:var(--tw-h,100vh);padding:max(1vh,8px) max(1.
   {{else}}
   {{if .Setup.Running}}<div class="t-rzrun"><b>{{.Setup.Text}}</b>{{if .Setup.Overrun}}<span><i class="ti ti-alert-triangle" aria-hidden="true"></i> Höchstdauer überschritten</span>{{end}}
     <form method="post" action="/terminal/rusten/finish"><input type="hidden" name="infra" value="{{.Pick.Sel}}"><button type="submit" class="t-btn primary big"><i class="ti ti-check" aria-hidden="true"></i> Fertig</button></form></div>
-  {{else if .Setup.Fault}}<div class="t-rzrun fault"><b><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{.Setup.Text}}</b></div>{{end}}
+  {{else if .Setup.Fault}}<div class="t-rzrun fault"><b><i class="ti {{kindIcon "fault"}}" aria-hidden="true"></i> {{.Setup.Text}}</b></div>{{end}}
   {{if .Setup.Buttons}}
   <form class="t-rzadd" method="post" action="/terminal/rusten/start">
     <input type="hidden" name="infra" value="{{.Pick.Sel}}">
@@ -661,7 +661,7 @@ body[data-mode="assistent"]{height:var(--tw-h,100vh);padding:max(1vh,8px) max(1.
   {{template "t-pick" .Pick}}
   {{else}}
   {{template "t-picked" .Pick}}
-  {{if .Down.Running}}<div class="t-rzrun"><b><i class="ti ti-player-pause" aria-hidden="true"></i> Stillstand{{if .Down.Reason}}: {{.Down.Reason}}{{end}}</b><span>{{.Down.Since}}</span>
+  {{if .Down.Running}}<div class="t-rzrun"><b><i class="ti {{kindIcon "downtime"}}" aria-hidden="true"></i> Stillstand{{if .Down.Reason}}: {{.Down.Reason}}{{end}}</b><span>{{.Down.Since}}</span>
     <form method="post" action="/terminal/stillstand/finish"><input type="hidden" name="infra" value="{{.Pick.Sel}}"><button type="submit" class="t-btn primary big"><i class="ti ti-player-play" aria-hidden="true"></i> Ende</button></form></div>
   {{else if .Down.Reasons}}
   <form class="t-rzadd" method="post" action="/terminal/stillstand/start">
@@ -670,7 +670,7 @@ body[data-mode="assistent"]{height:var(--tw-h,100vh);padding:max(1vh,8px) max(1.
     <h3>Grund des Stillstands</h3>
     <div class="t-rzgrid">{{range .Down.Reasons}}<button type="submit" class="t-btn" name="reason_id" value="{{.ID}}">{{.Name}}</button>{{end}}</div>
   </form>
-  {{else}}<div class="t-empty"><i class="ti ti-player-pause" aria-hidden="true"></i> Keine Stillstandsgründe an dieser Anlage</div>{{end}}
+  {{else}}<div class="t-empty"><i class="ti {{kindIcon "downtime"}}" aria-hidden="true"></i> Keine Stillstandsgründe an dieser Anlage</div>{{end}}
   {{end}}
 </div>
 {{end}}
@@ -1044,21 +1044,21 @@ connect();
 {{else}}
 {{if .Done}}<div class="t-rznote" role="status">{{if eq .Done "fault"}}Störung gemeldet – danke.{{else}}Ticket erstellt – danke.{{end}}</div>{{end}}
 <div class="t-new{{if or .Setup.Show .HMITile .MaintTile .VorgTile .PlanTile .ZeitTile .MaterialTile}} has-rz{{end}}{{if and .Fn.Stoerung (not .Fn.Ticket)}} one{{else if and .Fn.Ticket (not .Fn.Stoerung)}} one{{else if not .Fn.Stoerung}} nof{{end}}">
-  {{if .Fn.Stoerung}}<a class="t-tilebtn fault" href="/terminal/assistent/stoerung"><i class="ti ti-alert-triangle" aria-hidden="true"></i> Störung</a>{{end}}
-  {{if .Fn.Ticket}}<a class="t-tilebtn ticket" href="/terminal/assistent/ticket"><i class="ti ti-ticket" aria-hidden="true"></i> Ticket</a>{{end}}
+  {{if .Fn.Stoerung}}<a class="t-tilebtn fault" href="/terminal/assistent/stoerung"><i class="ti {{kindIcon "fault"}}" aria-hidden="true"></i> Störung</a>{{end}}
+  {{if .Fn.Ticket}}<a class="t-tilebtn ticket" href="/terminal/assistent/ticket"><i class="ti {{kindIcon "ticket"}}" aria-hidden="true"></i> Ticket</a>{{end}}
   {{if or .Setup.Show .HMITile .MaintTile .VorgTile .PlanTile .ZeitTile .MaterialTile}}<div class="t-xrow">{{end}}
-  {{if .Setup.Show}}{{if .SetupCan}}<a class="t-tilebtn t-rzlink" href="/terminal/assistent/rusten"><i class="ti ti-tool" aria-hidden="true"></i><span>Rüsten{{if .Setup.Running}}<small>{{.Setup.Text}}</small>{{else if .Setup.Fault}}<small>{{.Setup.Text}}</small>{{end}}</span></a>{{else}}<span class="t-tilebtn t-rzlink off" aria-disabled="true"><i class="ti ti-tool" aria-hidden="true"></i><span>Rüsten<small>Keine Berechtigung zum Rüsten</small></span></span>{{end}}{{end}}
+  {{if .Setup.Show}}{{if .SetupCan}}<a class="t-tilebtn t-rzlink" href="/terminal/assistent/rusten"><i class="ti {{kindIcon "setup"}}" aria-hidden="true"></i><span>Rüsten{{if .Setup.Running}}<small>{{.Setup.Text}}</small>{{else if .Setup.Fault}}<small>{{.Setup.Text}}</small>{{end}}</span></a>{{else}}<span class="t-tilebtn t-rzlink off" aria-disabled="true"><i class="ti {{kindIcon "setup"}}" aria-hidden="true"></i><span>Rüsten<small>Keine Berechtigung zum Rüsten</small></span></span>{{end}}{{end}}
   {{if .HMITile}}<a class="t-tilebtn t-rzlink t-hmilink" href="/terminal/hmi"><i class="ti ti-device-desktop-analytics" aria-hidden="true"></i><span>HMI</span></a>{{end}}
-  {{if .MaintTile}}<a class="t-tilebtn t-rzlink t-mlink" href="/terminal/wartung"><i class="ti ti-calendar-check" aria-hidden="true"></i><span>Wartungen</span></a>{{end}}
-  {{if .VorgTile}}<a class="t-tilebtn t-rzlink t-vlink" href="/terminal/vorgaenge"><i class="ti ti-list-check" aria-hidden="true"></i><span>Vorgänge</span></a>{{end}}
+  {{if .MaintTile}}<a class="t-tilebtn t-rzlink t-mlink" href="/terminal/wartung"><i class="ti {{kindIcon "maintenance_task"}}" aria-hidden="true"></i><span>Wartungen</span></a>{{end}}
+  {{if .VorgTile}}<a class="t-tilebtn t-rzlink t-vlink" href="/terminal/vorgaenge"><i class="ti ti-list-details" aria-hidden="true"></i><span>Vorgänge</span></a>{{end}}
   {{if .PlanTile}}<a class="t-tilebtn t-rzlink t-plink" href="/terminal/schichtplan"><i class="ti ti-calendar-week" aria-hidden="true"></i><span>Schichtplan</span></a>{{end}}
   {{if .ZeitTile}}<a class="t-tilebtn t-rzlink t-zlink" href="/terminal/zeit"><i class="ti ti-clock-play" aria-hidden="true"></i><span>Zeiterfassung</span></a>{{end}}
   {{if .MaterialTile}}<a class="t-tilebtn t-rzlink t-zlink" href="/inventory/book"><i class="ti ti-arrows-exchange-2" aria-hidden="true"></i><span>Material buchen</span></a>{{end}}
   {{if or .Setup.Show .HMITile .MaintTile .VorgTile .PlanTile .ZeitTile .MaterialTile}}</div>{{end}}
   {{if .Fn.Stillstand}}
   <div class="t-stop{{if .Down.Running}} run{{end}}">
-    <h2><i class="ti ti-player-pause" aria-hidden="true"></i> Stillstand</h2>
-    {{if .Down.Can}}<a class="t-btn{{if .Down.Running}} primary{{end}} big" href="/terminal/assistent/stillstand">{{if .Down.Running}}<i class="ti ti-player-pause" aria-hidden="true"></i> {{.Down.ToolText}}{{else}}<i class="ti ti-player-pause" aria-hidden="true"></i> Stillstand melden{{end}}</a>
+    <h2><i class="ti {{kindIcon "downtime"}}" aria-hidden="true"></i> Stillstand</h2>
+    {{if .Down.Can}}<a class="t-btn{{if .Down.Running}} primary{{end}} big" href="/terminal/assistent/stillstand">{{if .Down.Running}}<i class="ti {{kindIcon "downtime"}}" aria-hidden="true"></i> {{.Down.ToolText}}{{else}}<i class="ti {{kindIcon "downtime"}}" aria-hidden="true"></i> Stillstand melden{{end}}</a>
     {{else}}<p>Keine Berechtigung für Stillstände</p>{{end}}
   </div>
   {{end}}

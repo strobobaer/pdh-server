@@ -157,12 +157,12 @@ var settingsGroups = []settingsGroupDef{
 		navLeaf("cleanup"),
 	}},
 	{"g:betrieb", "Betrieb & Geräte", "ti-building-factory-2", []settingsLeafDef{
-		coreLeaf("ruestzeiten", "Rüstzeiten", "ti-arrows-exchange-2"),
-		coreLeaf("stillstaende", "Stillstände", "ti-player-pause"),
+		coreLeaf("ruestzeiten", "Rüstzeiten", ""),
+		coreLeaf("stillstaende", "Stillstände", ""),
 		coreLeaf("zeiterfassung", "Zeiterfassung", "ti-clock"),
 		coreLeaf("terminal", "Anlagenterminal", "ti-device-desktop"),
 		coreLeaf("leitstand", "Leitstand: Wer führt aus?", "ti-layout-dashboard"),
-		srvLeaf("faults", "Störungen (Abläufe)", "ti-alert-triangle", nil),
+		srvLeaf("faults", "Störungen (Abläufe)", "", nil),
 		navLeaf("leitstaende"),
 		navLeaf("terminal-slides"),
 		navLeaf("kiosk"),
@@ -272,7 +272,7 @@ func buildSettingsTree(c settingsCan, sel settingsSel, lang string) treeView {
 		in.Nodes = append(in.Nodes, treeFlat{ID: g.Key, Name: name, Path: name, Icon: g.Icon})
 		for _, l := range g.Leaves {
 			if l.Show(c) {
-				in.Leaves[g.Key] = append(in.Leaves[g.Key], treeLeaf{ID: l.Key, Title: tr(lang, l.Label), URL: l.Href, Icon: l.Icon})
+				in.Leaves[g.Key] = append(in.Leaves[g.Key], treeLeaf{ID: l.Key, Title: tr(lang, l.Label), URL: l.Href, Icon: settingsLeafIcon(l)})
 			}
 		}
 	}
@@ -285,4 +285,17 @@ func buildSettingsTree(c settingsCan, sel settingsSel, lang string) treeView {
 	}
 	v.Nodes, v.NoInfra, v.Total = assembleTree(in)
 	return v
+}
+
+// settingsLeafIcon: Blätter, die eine Vorgangsart einstellen, tragen das Symbol der Art aus dem Register.
+func settingsLeafIcon(l settingsLeafDef) string {
+	switch l.Key {
+	case "core:ruestzeiten":
+		return recordIcon("setup")
+	case "core:stillstaende":
+		return recordIcon("downtime")
+	case "srv:faults":
+		return recordIcon("fault")
+	}
+	return l.Icon
 }
