@@ -224,6 +224,65 @@ func TestStopRunningChain(t *testing.T) {
 	}
 }
 
+// P5 (C4.w5): Bestand von vor dem Update – zwei laufende Zeiten derselben Person. Der erste Stopp von Hand löst ihn
+// ohne Ablehnung auf, egal welche der beiden gestoppt wird (der erste Start: TestStopRunningChain).
+func TestStopLegacyParallelRunning(t *testing.T) {
+	e := newEnv(t)
+	w := e.writer()
+	now := time.Now()
+	older, younger := trunc(now.Add(-3*time.Hour)), trunc(now.Add(-time.Hour))
+	setup := func(name string) (u, oldID, youngID string) {
+		u = e.user(name)
+		e.legacy(func() {
+			e.must(e.add(u, older, nil))
+			e.must(e.add(u, younger, nil))
+		})
+		e.must(e.pool.QueryRow(e.ctx, `SELECT id::text FROM time_entries WHERE user_id = $1::uuid AND started_at = $2`, u, older).Scan(&oldID))
+		e.must(e.pool.QueryRow(e.ctx, `SELECT id::text FROM time_entries WHERE user_id = $1::uuid AND started_at = $2`, u, younger).Scan(&youngID))
+		return
+	}
+	stop := func(id, u string) (Result, error) {
+		var res Result
+		err := w.InTx(e.ctx, func(tx pgx.Tx) error {
+			var err error
+			res, err = w.Stop(e.ctx, tx, id, u, now)
+			return err
+		})
+		return res, err
+	}
+	running := func(u string) int {
+		var n int
+		e.must(e.pool.QueryRow(e.ctx, `SELECT count(*) FROM time_entries WHERE user_id = $1::uuid AND ended_at IS NULL`, u).Scan(&n))
+		return n
+	}
+
+	// die jüngere gestoppt: die ältere endet als Kette bei ihrem Beginn
+	u, oldID, youngID := setup("plr-young")
+	res, err := stop(youngID, u)
+	if err != nil {
+		t.Fatalf("jüngere stoppen: %v", err)
+	}
+	if len(res.Stopped) != 1 || res.Stopped[0].ID != oldID || !res.Stopped[0].EndedAt.Equal(younger) || res.Minutes != minutesVal(younger, tp(trunc(now))) {
+		t.Errorf("jüngere: %+v", res)
+	}
+	if running(u) != 0 {
+		t.Error("es läuft noch eine Zeit")
+	}
+
+	// die ältere gestoppt: endet vor der jüngeren (die laufende belegt ab ihrem Beginn), die jüngere läuft weiter
+	u, oldID, _ = setup("plr-old")
+	res, err = stop(oldID, u)
+	if err != nil {
+		t.Fatalf("ältere stoppen: %v", err)
+	}
+	if res.Skipped || res.EndedAt == nil || res.EndedAt.After(younger) || !res.StartedAt.Equal(older) {
+		t.Errorf("ältere: %+v", res)
+	}
+	if running(u) != 1 {
+		t.Error("die jüngere muss weiterlaufen")
+	}
+}
+
 func TestStopRunningStaleRegular(t *testing.T) {
 	e := newEnv(t)
 	e.keepRegular()

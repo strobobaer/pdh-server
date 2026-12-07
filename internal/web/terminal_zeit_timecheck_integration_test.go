@@ -8,6 +8,7 @@
 package web
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -557,5 +558,63 @@ func TestAttendanceLockOrder(t *testing.T) {
 		}
 		// nächste Runde ohne Überschneidung mit der eben gebuchten Arbeit
 		z.e.exec(`UPDATE time_entries SET started_at = started_at - interval '1 day', ended_at = ended_at - interval '1 day' WHERE user_id = $1::uuid AND ended_at IS NOT NULL`, z.anna)
+	}
+}
+
+// P5 (C4.w5): Bestand von vor dem Update – die Zeit der Zeiterfassung und die Arbeit am Terminal laufen gleichzeitig
+// (heute lehnt der Auslöser eine solche Uhr ab; work_sessions hat keinen Auslöser, deshalb lässt sich der Stand so
+// nachstellen). Der erste Stopp und der erste Start lösen ihn ohne Ablehnung auf; danach läuft höchstens eine Sache und
+// keine zwei Buchungen der Person überschneiden sich.
+func TestLegacyClockAndWorkResolve(t *testing.T) {
+	cases := []struct {
+		name               string
+		act                func(z *zeitEnv, svc *timetracking.Service, clock string) error
+		wantClock, wantWrk string
+	}{
+		{"Stopp der Uhr", func(z *zeitEnv, svc *timetracking.Service, clock string) error {
+			_, err := svc.StopWith(z.e.ctx, clock, z.anna, time.Time{})
+			return err
+		}, "0", "1"},
+		{"Stopp der Arbeit am Terminal", func(z *zeitEnv, _ *timetracking.Service, _ string) error {
+			if rec := z.req("POST", "/terminal/zeit/arbeit/stop", url.Values{"who": {z.anna}}, z.devCookie, nil); rec.Code != http.StatusSeeOther || strings.Contains(rec.Header().Get("Location"), "err") {
+				return fmt.Errorf("stop: %d %q %s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
+			}
+			return nil
+		}, "1", "0"},
+		{"Start einer Zeit", func(z *zeitEnv, svc *timetracking.Service, _ string) error {
+			_, _, err := svc.StartWith(z.e.ctx, &timetracking.CreateEntryInput{RefType: timetracking.RefTicket, RefID: z.ticket, Description: "neu"}, z.anna, timecheck.Opts{})
+			return err
+		}, "1", "0"},
+		{"Start der Arbeit am Terminal", func(z *zeitEnv, _ *timetracking.Service, _ string) error {
+			if rec := z.zeitStart(z.anna, "fault", z.fault); rec.Code != http.StatusSeeOther || strings.Contains(rec.Header().Get("Location"), "err") {
+				return fmt.Errorf("start: %d %q %s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
+			}
+			return nil
+		}, "0", "1"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			z := newZeitEnv(t, true)
+			svc := timetracking.NewService(timetracking.NewRepository(z.e.pool))
+			svc.SetWorkStopper(z.h.workStopForStart)
+			now := time.Now()
+			clock := z.tcEntry(z.anna, "Montage", now.Add(-3*time.Hour), nil)
+			z.e.exec(`INSERT INTO work_sessions (user_id, ref_type, ref_id, infrastructure_id, title, started_at)
+				VALUES ($1::uuid, 'plant', $2::uuid, $2::uuid, 'Rüsten', $3)`, z.anna, z.plant, now.Add(-time.Hour))
+			if err := c.act(z, svc, clock); err != nil {
+				t.Fatalf("abgelehnt: %v", err)
+			}
+			if n := z.count(`time_entries WHERE user_id = $1::uuid AND ended_at IS NULL`, z.anna); n != c.wantClock {
+				t.Errorf("laufende Zeiten: %s, erwartet %s", n, c.wantClock)
+			}
+			if n := z.count(`work_sessions WHERE user_id = $1::uuid AND ended_at IS NULL`, z.anna); n != c.wantWrk {
+				t.Errorf("laufende Arbeit: %s, erwartet %s", n, c.wantWrk)
+			}
+			if n := z.count(`time_entries a JOIN time_entries b ON a.user_id = b.user_id AND a.id < b.id
+				WHERE a.user_id = $1::uuid AND a.ended_at IS DISTINCT FROM a.started_at AND b.ended_at IS DISTINCT FROM b.started_at
+				AND tstzrange(a.started_at, COALESCE(a.ended_at, 'infinity')) && tstzrange(b.started_at, COALESCE(b.ended_at, 'infinity'))`, z.anna); n != "0" {
+				t.Errorf("%s Buchungen überschneiden sich", n)
+			}
+		})
 	}
 }
