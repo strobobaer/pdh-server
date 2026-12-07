@@ -364,7 +364,7 @@ func (h *Handler) infraCreateConstruction(w http.ResponseWriter, r *http.Request
 		infraRedirect(w, r, back, "", err)
 		return
 	}
-	if err := h.setConstruction(ctx, tx, node.ID, projectID, uid, nil); err != nil {
+	if err := h.setConstruction(ctx, tx, r, node.ID, projectID, uid, nil); err != nil {
 		infraRedirect(w, r, back, "", constructionUserErr(err))
 		return
 	}

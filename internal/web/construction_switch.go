@@ -56,6 +56,8 @@ const (
 	msgConstructionNewProj  = "Keine Berechtigung, ein neues Projekt anzulegen."
 	msgConstructionNotOn    = "Diese Anlage ist nicht im Bau – beendet wird an der Anlage, an der der Projektmodus eingeschaltet ist."
 	msgConstructionAlready  = "Die Anlage ist schon im Bau – erst den Projektmodus beenden."
+	msgConstructionJoin     = "Dieses Projekt hat schon Anlagen im Bau – eine weitere dazuschalten dürfen nur die Projektleitung und wer das Sonderrecht „Anlagen im Bau“ an diesen Anlagen hat."
+	msgConstructionActor    = "Du kannst den Projektmodus nicht einschalten, weil dein Benutzer nicht als Projektmitglied aufgenommen werden kann."
 	msgConstructionOutsider = "Diese Person kann hier nicht aufgenommen werden – bitte die Vorschau neu laden."
 )
 
@@ -168,6 +170,17 @@ func (h *Handler) constructionGate(w http.ResponseWriter, r *http.Request, id st
 	return true
 }
 
+// constructionJoinOK: Hat das Projekt schon Anlagen im Bau, darf nur Projektleitung oder Sonderrecht
+// dort (mayManageMembers) eine weitere dazuschalten – sonst würde sich jemand über das Einschalten
+// selbst als Mitglied einschreiben. Projekte ohne Bau: frei. Jeder Fehler: nein.
+func (h *Handler) constructionJoinOK(ctx context.Context, r *http.Request, q rowQuerier, projectID string) bool {
+	var has bool
+	if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM infrastructure WHERE construction_project_id = $1::uuid)`, projectID).Scan(&has); err != nil {
+		return false
+	}
+	return !has || (r != nil && h.mayManageMembers(r, projectID))
+}
+
 // constructionProjectArg: gewähltes Projekt (sichtbar) oder Name eines neuen (mayCreateProject).
 func (h *Handler) constructionProjectArg(r *http.Request) (projectID, newName string, status int, msg string) {
 	projectID = strings.TrimSpace(r.FormValue("project_id"))
@@ -180,6 +193,9 @@ func (h *Handler) constructionProjectArg(r *http.Request) (projectID, newName st
 		var ok bool
 		if err := h.db.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM projects WHERE id = $1::uuid)`, projectID).Scan(&ok); err != nil || !ok {
 			return "", "", http.StatusForbidden, msgConstructionNoProj
+		}
+		if !h.constructionJoinOK(r.Context(), r, h.db, projectID) {
+			return "", "", http.StatusForbidden, msgConstructionJoin
 		}
 		return projectID, "", 0, ""
 	case newName != "":
@@ -272,7 +288,7 @@ func (h *Handler) InfraConstructionOnWeb(w http.ResponseWriter, r *http.Request)
 			return
 		}
 	}
-	if err := h.setConstruction(ctx, tx, id, projectID, u.ID, add); err != nil {
+	if err := h.setConstruction(ctx, tx, r, id, projectID, u.ID, add); err != nil {
 		infraRedirect(w, r, back, "", constructionUserErr(err))
 		return
 	}
@@ -306,7 +322,7 @@ func constructionUserErr(err error) error {
 // setzen, die einschaltende Person uid und addMembers in project_members, projects.infrastructure_id
 // setzen, wenn leer; Historie an Anlage(n) und Projekt. Danach muss der Aufrufer nach dem Commit
 // forgetConstruction() rufen. Verschachteln lehnt der Auslöser ab (database.Refusal).
-func (h *Handler) setConstruction(ctx context.Context, tx pgx.Tx, infraID, projectID, uid string, addMembers []string) error {
+func (h *Handler) setConstruction(ctx context.Context, tx pgx.Tx, r *http.Request, infraID, projectID, uid string, addMembers []string) error {
 	if err := lockConstruction(ctx, tx); err != nil {
 		return err
 	}
@@ -325,6 +341,18 @@ func (h *Handler) setConstruction(ctx context.Context, tx pgx.Tx, infraID, proje
 			return &errConstructionUser{msgConstructionNoProj}
 		}
 		return err
+	}
+	// unter der Sperre noch einmal: ein Projekt mit Bau nur mit Leitung oder Sonderrecht (W2), und die
+	// einschaltende Person muss als Mitglied wählbar sein (kein Systembenutzer, kein Bot, aktiv)
+	if !h.constructionJoinOK(ctx, r, tx, projectID) {
+		return &errConstructionUser{msgConstructionJoin}
+	}
+	var actorOK bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE id = $1::uuid AND active AND NOT is_system_user AND NOT is_bot)`, uid).Scan(&actorOK); err != nil {
+		return err
+	}
+	if !actorOK {
+		return &errConstructionUser{msgConstructionActor}
 	}
 	path := h.infraPathTx(ctx, tx, infraID)
 	// Kennzeichen desselben Projekts darunter wandern hierher
@@ -361,6 +389,7 @@ func (h *Handler) setConstruction(ctx context.Context, tx pgx.Tx, infraID, proje
 	members := append([]string{uid}, addMembers...)
 	mrows, err := tx.Query(ctx, `INSERT INTO project_members (project_id, user_id, added_by)
 		SELECT $1::uuid, u.id, $3::uuid FROM users u WHERE u.id = ANY($2::uuid[])
+		   AND u.active AND NOT u.is_system_user AND NOT u.is_bot
 		ON CONFLICT DO NOTHING
 		RETURNING user_id::text`, projectID, members, uid)
 	if err != nil {
@@ -543,6 +572,9 @@ func (h *Handler) constructionCreateArg(r *http.Request, parentID string) (on bo
 	}
 	if !bareUUIDRe.MatchString(projectID) || !h.canViewRec(r, "project", projectID) {
 		return false, "", http.StatusForbidden, msgConstructionNoProj
+	}
+	if !h.constructionJoinOK(r.Context(), r, h.db, projectID) {
+		return false, "", http.StatusForbidden, msgConstructionJoin
 	}
 	return true, projectID, 0, ""
 }

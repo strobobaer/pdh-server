@@ -47,13 +47,13 @@ func TestConstructionFix1ConcurrentNesting(t *testing.T) {
 	tx1, err := e.pool.Begin(e.ctx)
 	e.must(err)
 	defer tx1.Rollback(context.Background())
-	e.must(h.setConstruction(e.ctx, tx1, e.halle, e.project, admin, nil))
+	e.must(h.setConstruction(e.ctx, tx1, nil, e.halle, e.project, admin, nil))
 	p2 := e.otherProject() // anderes Projekt: die Sperre der Projektzeile hilft nicht
 	tx2, err := e.pool.Begin(e.ctx)
 	e.must(err)
 	defer tx2.Rollback(context.Background())
 	res := make(chan error, 1)
-	go func() { res <- h.setConstruction(e.ctx, tx2, e.linie, p2, admin, nil) }()
+	go func() { res <- h.setConstruction(e.ctx, tx2, nil, e.linie, p2, admin, nil) }()
 	select {
 	case err := <-res:
 		t.Fatalf("zweite Transaktion wartet nicht auf die erste (Ergebnis %v)", err)
