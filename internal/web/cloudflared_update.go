@@ -21,11 +21,12 @@ import (
 // cfdVersionRe: gleiches Muster wie im Agenten (cfd_detect.go).
 var cfdVersionRe = regexp.MustCompile(`^20[0-9]{2}\.(1[0-2]|[1-9])\.[0-9]{1,3}$`)
 
-// Zeitgrenzen der Agent-Anfragen. Start und Prüfen können den Agenten bis zu 100 s beschäftigen (GitHub,
-// Tunnel, Programm des Dienstes; er verlängert seine Schreibfrist selbst), der Status antwortet kurz.
+// Zeitgrenzen der Agent-Anfragen. Der Agent antwortet Start und Prüfen nach höchstens 90 s (GitHub, Tunnel,
+// Programm des Dienstes). Das PDH wartet 95 s und bleibt damit unter den 100 s, nach denen Cloudflare dem
+// Browser einen Fehler 524 liefert; der Server selbst schreibt bis 120 s. Der Status antwortet kurz.
 var (
 	cfdStatusTimeout = 4 * time.Second
-	cfdActionTimeout = 105 * time.Second
+	cfdActionTimeout = 95 * time.Second
 )
 
 // cfdJobSeen: wann die Karte zuletzt einen laufenden Auftrag gesehen hat (Unix-Sekunden, 0 = keinen). Fällt
@@ -40,6 +41,7 @@ func cfdJobRecent() bool {
 }
 
 const (
+	cfdLateMsg     = "Der Auftrag läuft noch – Stand wird nachgeladen."
 	cfdStaleMsg    = "Stand gerade nicht lesbar – wird nachgeladen."
 	cfdAskPrefix   = "cfd:"
 	cfdKarenzDays  = 3
@@ -409,7 +411,11 @@ func (h *Handler) cfdCall(w http.ResponseWriter, r *http.Request, path string, b
 		componentLog("cloudflared").Warn().Err(err).Str("pfad", path).Msg("update-agent antwortet nicht")
 		msg := cfdAgentGone
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			msg = "Der Update-Agent hat nicht rechtzeitig geantwortet – bitte die Karte neu laden und den Stand prüfen."
+			cfdJobSeen.Store(time.Now().Unix())
+			v := h.cloudflaredViewFor(r.Context(), r)
+			v.Notice, v.NoticeKind, v.Polling = cfdLateMsg, "warn", true
+			h.renderFragment(w, "cloudflared-card", v)
+			return 0, rep, nil, false
 		}
 		h.cfdRender(w, r, msg, "error")
 		return 0, rep, nil, false

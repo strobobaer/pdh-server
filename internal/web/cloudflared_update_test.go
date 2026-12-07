@@ -532,3 +532,26 @@ func TestCloudflaredStatusFailsDuringJob(t *testing.T) {
 		t.Error("Fehler ohne Auftrag zeigt Abfrage oder falschen Text")
 	}
 }
+
+// K2: Der Aufruf des Agenten bleibt unter 100 s (Cloudflare 524); bei Zeitlimit „läuft noch“ und weiter abfragen.
+func TestCloudflaredActionTimeout(t *testing.T) {
+	if cfdActionTimeout >= 100*time.Second || cfdActionTimeout < 91*time.Second {
+		t.Errorf("Frist %v: muss über den 90 s des Agenten und unter 100 s liegen", cfdActionTimeout)
+	}
+	old := cfdActionTimeout
+	cfdActionTimeout = 150 * time.Millisecond
+	defer func() { cfdActionTimeout = old }()
+	h, _ := cfdTestHandler(t, cfdStatus(map[string]any{"newer": true, "latest": "2026.12.0"}))
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			_, _ = w.Write([]byte(cfdStatus(map[string]any{"newer": true, "latest": "2026.12.0"})))
+			return
+		}
+		time.Sleep(600 * time.Millisecond)
+	}))
+	defer slow.Close()
+	h.updateAgentURL = slow.URL
+	_, out := cfdPost(h.CloudflaredInstallWeb, "/admin/server-config/cloudflared/install", url.Values{"version": {"2026.12.0"}})
+	cfdHas(t, "Zeitlimit", out, "läuft noch – Stand wird nachgeladen", `hx-trigger="every 5s"`)
+	cfdHasNot(t, "Zeitlimit", out, "Der Update-Agent antwortet nicht")
+}
