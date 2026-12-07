@@ -59,6 +59,13 @@ type InfraNodeView struct {
 	CostCenterNumber string
 	CostCenterName   string
 	Children         []InfraNodeView
+
+	// Projektmodus (markConstruction, construction_tree.go): Construction = im Bau; Locked = für
+	// die Person gesperrt (nur Name und Typ, keine Unteranlagen, kein Verweis). Projekt und
+	// Mitgliederzahl nur bei sichtbaren Knoten im Bau (Projektname nur mit Sicht auf das Projekt).
+	Construction, Locked bool
+	ConstructionProject  string
+	ConstructionMembers  int
 }
 
 // InstalledLabel: Inbetriebnahme als TT.MM.JJJJ.
@@ -157,7 +164,9 @@ func flattenNodes(nodes []InfraNodeView, prefix, skipID string) []InfraNodeView 
 	return flat
 }
 
-func (h *Handler) infraTreeViews(ctx context.Context) []InfraNodeView {
+// infraTreeRaw: der ganze Anlagenbaum OHNE Bau-Sperre – nur für infraTreeFor und die Ausnahmen in
+// TestInfraTreeRawCallers (Schnellübersicht, B2); Seiten nehmen infraTreeFor (construction_tree.go).
+func (h *Handler) infraTreeRaw(ctx context.Context) []InfraNodeView {
 	tree, err := h.infra.GetTree(ctx)
 	if err != nil {
 		componentLog("infrastruktur").Warn().Err(err).Msg("baum laden")
@@ -182,7 +191,7 @@ func (h *Handler) Infrastructure(w http.ResponseWriter, r *http.Request) {
 		BaseData: h.baseData(r, "infrastructure", "Infrastruktur", "Schnellzugriff"),
 		Types:    infraTypes, Message: q.Get("msg"), Error: q.Get("err"),
 	}
-	data.Tree = h.infraTreeViews(ctx)
+	data.Tree = h.infraTreeFor(r)
 	data.AllNodes = flattenNodes(data.Tree, "", "")
 	if tagIDs := h.categoryFilterIDs(r, "infrastructure"); tagIDs != nil {
 		data.Tree = pruneInfraTree(data.Tree, tagIDs) // Pfad zu Treffern bleibt sichtbar
@@ -414,7 +423,9 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 	if data.CanEditInfra {
 		data.Departments = h.loadDepartments(ctx)
 		// als Übergeordnetes nicht wählbar: das Element selbst und seine Unteranlagen
-		for sid := range infraSubtreeIDs(h.infraTreeViews(ctx), id) {
+		// (Baum der Person: Unteranlagen gesperrter Anlagen im Bau nennt die Seite nicht, auch nicht
+		// als Kennung – die Auswahl zeigt sie ohnehin nicht)
+		for sid := range infraSubtreeIDs(h.infraTreeFor(r), id) {
 			data.ParentExclude = append(data.ParentExclude, sid)
 		}
 		sort.Strings(data.ParentExclude)
@@ -453,6 +464,14 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 			data.Children = append(data.Children, infraNodeView(c))
 		}
 		sortInfraNodes(data.Children)
+	}
+	// Projektmodus: Unteranlagen im Bau ausgegraut (Nicht-Mitglieder) bzw. mit Schild, die Anlage
+	// selbst mit Streifen für Mitglieder (gesperrt ist sie hier nie – ConstructionInfraMiddleware)
+	cs, project := h.constructionTreeSight(r)
+	data.Children = markConstruction(data.Children, cs, project)
+	if self := markConstruction([]InfraNodeView{data.Node}, cs, project); len(self) == 1 && !self[0].Locked {
+		data.Node.Construction = self[0].Construction
+		data.Node.ConstructionProject, data.Node.ConstructionMembers = self[0].ConstructionProject, self[0].ConstructionMembers
 	}
 	if node.ParentID != nil {
 		if parent, err := h.infra.GetByID(ctx, *node.ParentID); err == nil {
@@ -680,6 +699,11 @@ func (h *Handler) infraMasterAllowed(ctx context.Context, r *http.Request, id, p
 			}
 		}
 		if err := h.infraParentAllowed(r, parentID); err != nil {
+			return err
+		}
+		// Anlage im Bau: aus dem Bau heraus, hinein oder in einen anderen nur mit dem Sonderrecht
+		// (wie beim Verschieben, construction_tree.go)
+		if err := h.infraConstructionMoveAllowed(r, h.db, id, parentID); err != nil {
 			return err
 		}
 		if curParent == "" && parentID != "" {

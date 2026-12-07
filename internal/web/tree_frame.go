@@ -32,6 +32,9 @@ type treeNode struct {
 	Leaves                []treeLeaf
 	More                  int    // Blätter über der Grenze
 	MoreURL               string // Liste des Knotens
+	// Projektmodus: Locked = Anlage im Bau, für die Person gesperrt (kein Verweis, keine Zahl,
+	// keine Blätter, nicht aufklappbar, nicht zu ziehen); Construction = im Bau (Schild).
+	Locked, Construction bool
 }
 
 // treeParam: ein verstecktes Feld des Suchformulars im Baumkopf.
@@ -65,8 +68,11 @@ type treeView struct {
 	TopDrop bool
 }
 
-// treeFlat: ein Knoten der flachen Eingabe von assembleTree.
-type treeFlat struct{ ID, ParentID, Name, Path, Sub, Icon string }
+// treeFlat: ein Knoten der flachen Eingabe von assembleTree (Locked und Construction wie treeNode).
+type treeFlat struct {
+	ID, ParentID, Name, Path, Sub, Icon string
+	Locked, Construction                bool
+}
 
 // treeAssembleInput: Eingaben des Kerns.
 //   - Nodes in Baumreihenfolge, ParentID schon umgehängt (z. B. Modus „Nur Anlagen“);
@@ -230,8 +236,11 @@ func assembleTree(in treeAssembleInput) (nodes []treeNode, none *treeNode, total
 	var build func(id string) treeNode
 	build = func(id string) treeNode {
 		n := flat[pos[id]]
+		if n.Locked { // gesperrte Anlage im Bau: nur Name und Symbol
+			return treeNode{ID: n.ID, Name: n.Name, Sub: n.Sub, Path: n.Path, Icon: n.Icon, Locked: true, Construction: true}
+		}
 		node := treeNode{ID: n.ID, Name: n.Name, Sub: n.Sub, Path: n.Path, Icon: n.Icon, URL: nodeURL(n.ID),
-			Count: sum[n.ID], Active: in.Mark[n.ID]}
+			Count: sum[n.ID], Active: in.Mark[n.ID], Construction: n.Construction}
 		if in.Movable {
 			node.Movable, node.ParentID = true, parent[n.ID]
 		}

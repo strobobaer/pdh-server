@@ -280,6 +280,11 @@ func constructionMayFor(uid string, check func(perm string, depts []string) bool
 // constructionSightFor: Sicht einer Person; jeder Fehler sperrt.
 func (h *Handler) constructionSightFor(ctx context.Context, uid, role string) constructionSight {
 	snap, err := h.constructionSnap(ctx)
+	return h.constructionSightOf(snap, err, uid, role)
+}
+
+// constructionSightOf: Sicht aus einem schon geladenen Stand (err = Ladefehler: alles gesperrt).
+func (h *Handler) constructionSightOf(snap *constructionSnapshot, err error, uid, role string) constructionSight {
 	if err != nil {
 		// protokolliert wird einmal je Ladeversuch in constructionSnap, nicht je Anfrage
 		return constructionSight{Broken: true}
@@ -292,6 +297,21 @@ func (h *Handler) constructionSightFor(ctx context.Context, uid, role string) co
 	}
 	may := constructionMayFor(uid, check)
 	return constructionSightFrom(snap, uid, may)
+}
+
+// constructionRootShown: darf ein für die Person gesperrter OBERSTER Knoten im Bau als Treffer
+// mit Schild „Im Bau“ erscheinen (Strg+K, Verweis zur Hinweisseite)? Nur mit Recht zum Ansehen
+// oder Bearbeiten von Anlagen in seiner Abteilung – wie jede andere Anlage, nur ohne Bau-Sperre.
+// Unteranlagen im Bau, ein nicht ladbarer Stand und ein Lesefehler sagen nein.
+func (h *Handler) constructionRootShown(r *http.Request, cs constructionSight, id string) bool {
+	if id == "" || cs.Broken || !cs.Locked(id) || cs.Root[id] != id {
+		return false
+	}
+	depts, err := h.recordDepartmentsErr(r.Context(), "infrastructure", id)
+	if err != nil {
+		return false
+	}
+	return h.hasPermIn(r, "infrastructure.view", depts) || h.hasPermIn(r, "infrastructure.edit", depts)
 }
 
 // constructionSight: Sicht der angemeldeten Person; ohne Person ist alles im Bau gesperrt.

@@ -30,6 +30,7 @@ func (h *Handler) GuardAPI(u *users.Handler, i *infrastructure.Handler, t *timet
 	u.LoginCheck = h.apiLoginCheck // Anmeldung an der Schnittstelle: dieselbe Prüfung mit Bremse (auth_check.go)
 	u.LoginLog = h.apiLoginLog     // Erfolg und Passwortwechsel ins Anmeldeprotokoll
 	i.ParentAllowed = h.apiInfraParent
+	i.TreeFor = h.InfraAPITree // Anlagen im Bau in der Anlagen-Auswahl (construction_tree.go)
 	t.DeleteOther = h.apiTimeDeleteOther
 	a.WriteAllowed, a.ListAllowed, a.DeleteAllowed = h.apiAttachmentWrite, h.apiAttachmentList, h.apiAttachmentDelete
 	middleware.SetAccountCheck(h.apiAccount)

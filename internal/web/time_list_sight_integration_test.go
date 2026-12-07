@@ -130,7 +130,7 @@ func lookTimeSight(t *testing.T, e *atEnv, h *Handler, uid, role, period string,
 	filter := func(query string) timeFilter {
 		t.Helper()
 		req := withUser(httptest.NewRequest(http.MethodGet, "/time?"+query, nil), u)
-		f := timeFilterFrom(req.URL.Query(), h.infraTreeViews(e.ctx))
+		f := timeFilterFrom(req.URL.Query(), h.infraTreeRaw(e.ctx))
 		if err := h.timeScope(req, &f); err != nil {
 			t.Fatal(err)
 		}
@@ -304,7 +304,7 @@ func TestTimeListConstructionSightViaRecord(t *testing.T) {
 	// (wenn das Vorab-Laden scheitert)
 	for _, p := range []struct{ name, uid string }{{"Teamleitung", lead}, {"überall", boss}, {"Mitglied", member}} {
 		req := withUser(httptest.NewRequest(http.MethodGet, "/time?"+period, nil), &users.User{ID: p.uid, Role: users.Role(role)})
-		f := timeFilterFrom(req.URL.Query(), h.infraTreeViews(e.ctx))
+		f := timeFilterFrom(req.URL.Query(), h.infraTreeRaw(e.ctx))
 		e.must(h.timeScope(req, &f))
 		if p.uid != member && f.lockRecs == nil {
 			t.Fatalf("%s: Liste der gesperrten Vorgänge nicht geladen", p.name)

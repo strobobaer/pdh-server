@@ -256,7 +256,7 @@ func (h *Handler) watchBody(ctx context.Context, b *watchBoard, only bool, lang 
 	body := watchCards{BoardID: b.ID, Only: only, Lang: lang}
 	var cards []watchCard
 	var ids []string
-	walkInfra(h.infraTreeViews(ctx), "", func(n InfraNodeView, path string) {
+	walkInfra(h.infraTreeRaw(ctx), "", func(n InfraNodeView, path string) {
 		if !b.Items[n.ID] && !b.Types[n.Type] {
 			return
 		}
@@ -359,7 +359,7 @@ func (h *Handler) PlantWatchWeb(w http.ResponseWriter, r *http.Request) {
 			data.Edit = data.Board
 		}
 		if data.Edit != nil {
-			walkInfra(h.infraTreeViews(ctx), "", func(n InfraNodeView, path string) {
+			walkInfra(h.infraTreeRaw(ctx), "", func(n InfraNodeView, path string) {
 				n.Path, n.Children = path, nil
 				data.Nodes = append(data.Nodes, n)
 			})

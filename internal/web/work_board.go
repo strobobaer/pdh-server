@@ -386,7 +386,7 @@ func (h *Handler) buildWorkAreaFrame(r *http.Request, k workKind, tab string, ne
 		a.Dash = h.workDashboard(ctx, r, k, open, &a)
 	case "items":
 		// Baum einmal laden: er filtert (mit Unteranlagen) und wird links angezeigt
-		tree := h.infraTreeViews(ctx)
+		tree := h.infraTreeFor(r)
 		a.nodes = tree
 		a.InfraSet = infraSubtreeIDs(tree, a.Infra)
 		a.InfraLabel = workInfraLabel(tree, a.Infra, a.InfraOptions)
@@ -409,7 +409,7 @@ func (h *Handler) buildWorkAreaFrame(r *http.Request, k workKind, tab string, ne
 			}
 		}
 	case "board":
-		tree := h.infraTreeViews(ctx)
+		tree := h.infraTreeFor(r)
 		a.InfraSet = infraSubtreeIDs(tree, a.Infra)
 		a.InfraLabel = workInfraLabel(tree, a.Infra, a.InfraOptions)
 		a.buildBoard(open)

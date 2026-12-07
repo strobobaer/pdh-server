@@ -37,12 +37,17 @@
      als zweite Zeile), Anzahl; darunter Unterknoten, Blätter und „weitere N in der Liste“.
      Mit .Movable dazu das Markup zum Ziehen (data-tree-*, Griff vor dem Symbol). */}}
 {{define "work-tree-node"}}
-<li role="treeitem" class="wt-node{{if .Active}} on{{end}}" aria-level="{{.Level}}"{{if .Open}} aria-expanded="true"{{end}} aria-selected="{{if .Active}}true{{else}}false{{end}}" data-wt-node="{{.ID}}"{{if .Movable}} data-tree-node="{{.ID}}" data-tree-parent="{{.ParentID}}" data-tree-name="{{.Name}}"{{end}} tabindex="-1">
+{{if .Locked}}{{/* Anlage im Bau, für die Person gesperrt: kein Verweis, keine Zahl, nicht aufklappbar, nicht zu ziehen */}}
+<li role="treeitem" class="wt-node infra-locked" aria-level="{{.Level}}" aria-selected="false" aria-disabled="true" aria-label="{{.Name}} – {{t "im Bau, kein Zugang"}}" data-wt-node="{{.ID}}" data-tree-locked data-construction tabindex="-1">
+  <div class="wt-row" title="{{.Path}}"><span class="wt-tw" aria-hidden="true"></span><i class="ti {{or .Icon "ti-building"}}" aria-hidden="true"></i><span class="wt-name"><span>{{.Name}}</span></span><span class="im-bau-badge">{{t "Im Bau"}}</span></div>
+</li>
+{{else}}
+<li role="treeitem" class="wt-node{{if .Active}} on{{end}}" aria-level="{{.Level}}"{{if .Open}} aria-expanded="true"{{end}} aria-selected="{{if .Active}}true{{else}}false{{end}}" data-wt-node="{{.ID}}"{{if .Movable}} data-tree-node="{{.ID}}" data-tree-parent="{{.ParentID}}" data-tree-name="{{.Name}}"{{end}}{{if .Construction}} data-construction{{end}} tabindex="-1">
   <div class="wt-row"{{if .Movable}} data-tree-row{{end}} title="{{.Path}}">
     {{if .Open}}<span class="wt-tw" data-wt-toggle aria-hidden="true"><i class="ti ti-chevron-right"></i></span>{{else}}<span class="wt-tw" aria-hidden="true"></span>{{end}}
     {{if .Movable}}<button type="button" class="tree-grip" data-tree-grip tabindex="-1" title="{{t "Zum Verschieben ziehen"}}" aria-label="{{t "Zum Verschieben ziehen"}}"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
     {{end}}<i class="ti {{or .Icon "ti-building"}}" aria-hidden="true"></i>
-    {{if .URL}}<a class="wt-name" href="{{.URL}}" tabindex="-1">{{else}}<span class="wt-name">{{end}}<span>{{.Name}}</span>{{with .Sub}}<small>{{.}}</small>{{end}}{{if .URL}}</a>{{else}}</span>{{end}}
+    {{if .URL}}<a class="wt-name" href="{{.URL}}" tabindex="-1">{{else}}<span class="wt-name">{{end}}<span>{{.Name}}</span>{{with .Sub}}<small>{{.}}</small>{{end}}{{if .URL}}</a>{{else}}</span>{{end}}{{if .Construction}}<span class="im-bau-badge im-bau-member">{{t "Im Bau"}}</span>{{end}}
     <b class="wt-n">{{.Count}}</b>
   </div>
   {{if .Open}}<ul role="group">
@@ -51,6 +56,7 @@
     {{if .More}}<li role="treeitem" class="wt-more" tabindex="-1"><a class="wt-row" href="{{.MoreURL}}" tabindex="-1">{{t "weitere %d in der Liste" .More}}</a></li>{{end}}
   </ul>{{end}}
 </li>
+{{end}}
 {{end}}
 
 {{/* Ein Blatt (Vorgang bzw. Ersatzteil): Punkt nur mit Priorität, Titel (rot bei überfällig),

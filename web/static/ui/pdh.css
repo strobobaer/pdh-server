@@ -1048,7 +1048,7 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 
 /* Anlage im Bau: Hinweisseite statt der Anlage (infra_construction.gohtml, construction_guard.go) */
 .cn-hint{position:relative;overflow:hidden;max-width:720px;margin:var(--sp-6) auto;padding:var(--sp-6);background:var(--bg2);border:1px solid var(--border);border-radius:var(--r-m)}
-.cn-mark{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:calc(var(--fs-xl) * 4);font-weight:800;letter-spacing:.2em;text-transform:uppercase;white-space:nowrap;color:var(--text);opacity:.08;transform:rotate(-18deg);pointer-events:none;user-select:none}
+.im-bau-watermark{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:calc(var(--fs-xl) * 4);font-weight:800;letter-spacing:.2em;text-transform:uppercase;white-space:nowrap;color:var(--text);opacity:.08;transform:rotate(-18deg);pointer-events:none;user-select:none}
 .cn-body{position:relative}
 .cn-path{font-size:var(--fs-sm);color:var(--muted);overflow-wrap:anywhere}
 .cn-name{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);margin:var(--sp-2) 0 var(--sp-4);font-size:var(--fs-xl);color:var(--text);overflow-wrap:anywhere}
@@ -1057,4 +1057,14 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 .cn-hint .cn-lead{font-size:var(--fs-lg);font-weight:600}
 .cn-hint .cn-more{margin-top:var(--sp-4);color:var(--muted)}
 .cn-hint a{color:var(--accent)}
-@media (max-width:480px){.cn-hint{margin:var(--sp-3) 0;padding:var(--sp-4)}.cn-mark{font-size:calc(var(--fs-xl) * 2)}}
+@media (max-width:480px){.cn-hint{margin:var(--sp-3) 0;padding:var(--sp-4)}.im-bau-watermark{font-size:calc(var(--fs-xl) * 2)}}
+/* Projektmodus: Anlagen im Bau in Bäumen, Anlagen-Auswahl und Strg+K (construction_tree.go). Nicht-Mitglied: Zeile ausgegraut, Schild schräg mit gestricheltem Rand; Mitglied: Schild in Warnfarbe, nur am obersten Knoten im Bau */
+.infra-locked{opacity:.45;color:var(--muted);cursor:default}
+.infra-locked *{cursor:default}
+.im-bau-badge{display:inline-block;flex-shrink:0;padding:0 var(--sp-1);font-size:var(--fs-xs);font-weight:600;line-height:1.6;white-space:nowrap;color:var(--muted);border:1px dashed var(--border);border-radius:var(--r-s);transform:rotate(-8deg)}
+.im-bau-member{color:var(--warn);background:var(--warn-soft);border-color:transparent;transform:none}
+[data-construction] [data-construction] .im-bau-member{display:none}
+.im-bau-stripe{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);margin:0 0 var(--sp-3);padding:var(--sp-2) var(--sp-3);font-size:var(--fs-sm);color:var(--text);background:var(--warn-soft);border-radius:var(--r-s);overflow-wrap:anywhere}
+.infra-picker-row .im-bau-badge{margin-left:var(--sp-1)}
+.infra-picker-select.infra-locked{cursor:default}
+.fp-item .im-bau-badge{margin-left:var(--sp-1)}

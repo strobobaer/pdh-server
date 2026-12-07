@@ -650,7 +650,7 @@ func (h *Handler) TimeTracking(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	u := getUser(r)
 	q := r.URL.Query()
-	nodes := h.infraTreeViews(ctx)
+	nodes := h.infraTreeFor(r)
 	f := timeFilterFrom(q, nodes)
 	if err := h.timeScope(r, &f); err != nil {
 		componentLog("zeit").Error().Err(err).Msg("sichtbarkeit der zeitbuchungen")

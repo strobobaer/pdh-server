@@ -65,7 +65,7 @@ func TestTimeListSightSpeed(t *testing.T) {
 	period := "von=" + today.AddDate(0, 0, -2).Format("2006-01-02") + "&bis=" + today.Format("2006-01-02")
 	filter := func() timeFilter {
 		req := withUser(httptest.NewRequest(http.MethodGet, "/time?"+period, nil), &users.User{ID: boss, Role: users.Role(role)})
-		f := timeFilterFrom(req.URL.Query(), h.infraTreeViews(e.ctx))
+		f := timeFilterFrom(req.URL.Query(), h.infraTreeRaw(e.ctx))
 		if err := h.timeScope(req, &f); err != nil {
 			t.Fatal(err)
 		}

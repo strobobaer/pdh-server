@@ -176,7 +176,17 @@ if(location.hash === '#setup-catalog'){ const d = document.getElementById('setup
 {{end}}
 
 {{define "infra_node"}}
-<div class="infra-node" data-id="{{.ID}}" data-tree-node="{{.ID}}" data-tree-parent="{{.ParentID}}" data-tree-name="{{.Name}}" style="margin-bottom:6px">
+{{if .Locked}}{{/* Anlage im Bau, für die Person gesperrt (construction_tree.go): ausgegraut, ohne Verweis, Griff und Unteranlagen; kein Ziel beim Ziehen */}}
+<div class="infra-node" data-id="{{.ID}}" data-tree-node="{{.ID}}" data-tree-parent="{{.ParentID}}" data-tree-name="{{.Name}}" data-tree-locked data-construction style="margin-bottom:6px">
+  <div class="infra-row infra-locked" role="group" aria-label="{{.Name}} – {{t "im Bau, kein Zugang"}}" style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;border:1px solid var(--border)">
+    <div style="width:22px;flex-shrink:0"></div>
+    <div style="width:28px;height:28px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0;background:{{css .TypeBg}}" title="{{.TypeLabel}}"><i class="ti {{.TypeIcon}}"></i></div>
+    <div style="flex:1;min-width:0;font-weight:500;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{.Name}}</div>
+    <span class="im-bau-badge">{{t "Im Bau"}}</span>
+  </div>
+</div>
+{{else}}
+<div class="infra-node" data-id="{{.ID}}" data-tree-node="{{.ID}}" data-tree-parent="{{.ParentID}}" data-tree-name="{{.Name}}"{{if .Construction}} data-construction{{end}} style="margin-bottom:6px">
   <div class="infra-row" data-tree-row style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;border:1px solid var(--border)"
     data-rx data-rx-title="{{.Name}}" data-rx-view="/infrastructure/{{.ID}}" data-rx-edit="/infrastructure/{{.ID}}?tab=master">
     <button type="button" class="tree-grip" data-tree-grip onclick="event.stopPropagation()" title="{{t "Zum Verschieben ziehen"}}" aria-label="{{t "Zum Verschieben ziehen"}}"><i class="ti ti-grip-vertical"></i></button>
@@ -190,6 +200,7 @@ if(location.hash === '#setup-catalog'){ const d = document.getElementById('setup
       <div style="font-weight:500;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{.Name}}</div>
       <div style="font-size:11px;color:var(--muted)">{{.TypeLabel}}{{if .Location}} · {{.Location}}{{end}}{{if .Manufacturer}} · {{.Manufacturer}}{{end}}{{if .CostCenterName}} · {{.CostCenterNumber}} - {{.CostCenterName}}{{end}}</div>
     </div>
+    {{if .Construction}}<span class="im-bau-badge im-bau-member"{{with .ConstructionProject}} title="{{t "Projekt"}} {{.}}"{{end}}>{{t "Im Bau"}}</span>{{end}}
     {{if .SerialNo}}<span style="font-size:10px;color:var(--muted);background:var(--bg);padding:2px 6px;border-radius:4px;flex-shrink:0">{{.SerialNo}}</span>{{end}}
     <template class="rx-more"><button type="button" class="btn btn-small" onclick="addChildNode('{{.ID}}')"><i class="ti ti-plus"></i> Unteranlage hinzufügen</button>
       <button type="button" class="btn btn-small" onclick="openInfraBulk('{{.ID}}')"><i class="ti ti-stack-push"></i> Sammelanlegen</button>
@@ -204,6 +215,7 @@ if(location.hash === '#setup-catalog'){ const d = document.getElementById('setup
   </div>
   {{end}}
 </div>
+{{end}}
 {{end}}
 
 {{define "context-list"}}

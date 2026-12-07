@@ -13,8 +13,6 @@
 # Aufgabe 12 prüft, dass danach nur „B2“ und „kein Vorgang“ übrig sind.
 
 
-# Aufgabe 6: Bäume und Anlagen-Auswahl
-infra_web.go	Aufgabe 6	Abteilung einer Anlage im Bearbeiten-Formular
 
 # Aufgabe 7: Prüfpflichten, Kalender, Planer, Widgets
 infra_obligation_sight.go	Aufgabe 7	Sicht der Prüfpflichten über die Abteilung der Anlage
@@ -73,3 +71,4 @@ view_rights.go	kein Vorgang	allRecordDepartments/viewDepartments (Zeile 174) lie
 handler.go	kein Vorgang	unassignedRecords liefert nur Kennungen; timeEntryDepts/deleteTimeEntry laufen erst nach timeEntryLocked (fremde Buchung an einer Anlage im Bau wie unbekannt)
 completion.go	kein Vorgang	Fertigstellen-Assistent liest einen Vorgang nach Kennung nur hinter der Pfad-Sperre /complete/ und recordPermFor bzw. completionInvolved (mit recordLocked); der Leitstand-Weg (boardCompleteFrom) kommt mit B2
 esppdh_flash.go	kein Vorgang	Firmware eines Geräts nach Kennung hinter esppdhRecordAction (hasPermRec → recordPermFor) und der Pfad-Sperre /import/esppdh/
+infra_web.go	kein Vorgang	Abteilung der Anlage im Bearbeiten-Formular der Detailseite – die liegt hinter ConstructionInfraMiddleware (gesperrt: Hinweisseite); der Baum der Seite und ParentExclude kommen aus infraTreeFor

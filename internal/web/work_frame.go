@@ -142,7 +142,7 @@ func (h *Handler) workTreeFor(r *http.Request, b *BaseData, k workKind, sel, ope
 		}
 		if h.db != nil {
 			openCards = h.workOpenCards(r, k)
-			nodes = h.infraTreeViews(r.Context())
+			nodes = h.infraTreeFor(r)
 		}
 		a.countOpen(openCards)
 		h.workCountClosed(r, a)

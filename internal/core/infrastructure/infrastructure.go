@@ -46,6 +46,11 @@ type Infrastructure struct {
 	CostCenterID     *string `json:"cost_center_id,omitempty"`
 	CostCenterNumber string  `json:"cost_center_number,omitempty"`
 	CostCenterName   string  `json:"cost_center_name,omitempty"`
+
+	// Projektmodus (gesetzt von internal/web über Handler.TreeFor): Anlage im Bau bzw. für die
+	// Person gesperrt (nur Kennung, Name und Typ, keine Unteranlagen).
+	UnderConstruction bool `json:"under_construction,omitempty"`
+	Locked            bool `json:"locked,omitempty"`
 }
 
 type CreateInput struct {
@@ -274,6 +279,9 @@ type Handler struct {
 	// ParentAllowed: darf die Person unter diesem Element anlegen (leer = oberste Ebene)? status 0 = ja.
 	// Gesetzt von internal/web (dieselbe Regel wie auf der Seite „Infrastruktur“); ohne Prüfer wird abgelehnt.
 	ParentAllowed func(r *http.Request, parentID string) (status int, msg string)
+	// TreeFor: Baum für die anfragende Person (Anlagen im Bau, gesetzt von internal/web); ohne
+	// Hook unverändert.
+	TreeFor func(r *http.Request, tree []*Infrastructure) []*Infrastructure
 }
 
 func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
@@ -353,6 +361,9 @@ func (h *Handler) GetTree(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		response.Error(w, 500, err.Error())
 		return
+	}
+	if h.TreeFor != nil {
+		tree = h.TreeFor(r, tree)
 	}
 	response.JSON(w, 200, tree)
 }
