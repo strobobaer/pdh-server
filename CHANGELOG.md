@@ -17,7 +17,7 @@ im Kapitel „Versionen & Updates“ an.
 - Beim Wechsel der Karte lädt das Terminal die Seite nicht mehr neu, deine Eingaben bleiben stehen.
 - 20 Sekunden vor der Rückkehr zur Startseite fragt das Terminal „Noch da?“.
 - Rüstzeit nachtragen geht im Assistenten mit fester Auswahl für Beginn und Dauer; die alte Seite nimmt nur noch Werte aus diesen Listen an.
-- Den Fotoschritt bietet der Assistent nur an Geräten mit Kamera an (Handy, Tablet, Terminal mit Kamera); an einem PC oder Terminal ohne Kamera kannst du am Terminal keine Fotos mehr anhängen, vorher gab es dort immer eine Dateiauswahl.
+- Den Fotoschritt bietet der Assistent nur an Geräten mit Kamera an (Handy, Tablet, Terminal mit Kamera); an einem PC oder Terminal ohne Kamera kannst du am Terminal keine Fotos mehr anhängen, vorher gab es dort immer eine Dateiauswahl. Ein fest montiertes Terminal mit Kamera bekommt den Fotoschritt nur, wenn es das PDH über https aufruft.
 
 ### Behoben
 - Eingaben am Terminal gehen bei einer Fehlermeldung, beim Kartenwechsel und bei einer kurzen Netzstörung nicht mehr verloren.
