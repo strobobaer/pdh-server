@@ -330,3 +330,18 @@ func TestCfdQueryPortOnlyReadyStatuses(t *testing.T) {
 		}
 	}
 }
+
+func TestCfdNoAutoupdateTruncatedCmdlineUnknown(t *testing.T) {
+	root := t.TempDir()
+	a := &updateAgent{cfdProcRoot: root}
+	if err := os.MkdirAll(filepath.Join(root, "812"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	big := "/usr/bin/cloudflared\x00" + strings.Repeat("x", cfdCmdlineMax+10) + "\x00--no-autoupdate\x00"
+	if err := os.WriteFile(filepath.Join(root, "812", "cmdline"), []byte(big), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if known, set := a.cfdHasNoAutoupdate(812); known || set {
+		t.Errorf("abgeschnittene Befehlszeile muss unlesbar sein: known=%v set=%v", known, set)
+	}
+}

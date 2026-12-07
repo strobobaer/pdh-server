@@ -305,8 +305,8 @@ func (a *updateAgent) cfdHasNoAutoupdate(pid int) (known, set bool) {
 		return false, false
 	}
 	defer f.Close()
-	buf, err := io.ReadAll(io.LimitReader(f, cfdCmdlineMax))
-	if err != nil {
+	buf, err := io.ReadAll(io.LimitReader(f, cfdCmdlineMax+1))
+	if err != nil || len(buf) > cfdCmdlineMax { // abgeschnitten: nicht lesbar, nicht „nicht gesetzt“
 		return false, false
 	}
 	for _, arg := range strings.Split(string(buf), "\x00") {
