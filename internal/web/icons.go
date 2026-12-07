@@ -100,7 +100,7 @@ var iconGroupsStatic = []iconGroup{
 
 // iconGroups: alle Gruppen samt Navigation (Vorgabe = Symbol aus navDefs).
 func iconGroups() []iconGroup {
-	nav := iconGroup{Key: "nav", Label: "Navigation", Hint: "Menüpunkte links"}
+	nav := iconGroup{Key: "nav", Label: "Navigation", Hint: "Menüpunkte links. Die Vorgangsarten folgen dem Symbol unter „Vorgangsarten & Datensätze“, solange hier nichts geändert wird."}
 	for _, d := range navDefs {
 		nav.Items = append(nav.Items, iconDef{"nav." + d.Key, d.Label, d.Icon})
 	}

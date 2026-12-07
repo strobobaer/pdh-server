@@ -142,7 +142,7 @@ func TestSetupGateRules(t *testing.T) {
 
 func TestSetupInRecordRegistries(t *testing.T) {
 	mi, ok := recordModules[setupRef]
-	if !ok || mi.Table != "setup_times" || mi.Path != "/setup/" || recordModuleIcon(setupRef) == "" || !strings.Contains(mi.TitleExpr, "RZ-") {
+	if !ok || mi.Table != "setup_times" || mi.Path != "/setup/" || iconDefault("record.setup") == "" || !strings.Contains(mi.TitleExpr, "RZ-") {
 		t.Errorf("recordModules[setup]: %+v", mi)
 	}
 	found := false

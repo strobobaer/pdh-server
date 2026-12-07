@@ -103,3 +103,17 @@ func TestNoFixedKindSymbolsInSources(t *testing.T) {
 		})
 	}
 }
+
+// Ein ausdrücklich gesetztes nav.<Schlüssel> gewinnt gegen das Register; ohne Eintrag folgt das Menü der Art.
+func TestNavIconOverrideWins(t *testing.T) {
+	probeKindIcons(t)
+	if got, want := navIcon("tickets"), recordIcon("ticket"); got != want {
+		t.Errorf("Menü folgt der Art nicht: %q, erwartet %q", got, want)
+	}
+	iconMu.Lock()
+	iconOverrides["nav.tickets"] = "ti-probe-nav"
+	iconMu.Unlock()
+	if got := navIcon("tickets"); got != "ti-probe-nav" {
+		t.Errorf("gesetztes nav.tickets verloren: %q", got)
+	}
+}
