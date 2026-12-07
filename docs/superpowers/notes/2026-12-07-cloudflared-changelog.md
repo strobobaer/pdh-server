@@ -9,6 +9,6 @@
 - Das Update läuft weiter, wenn die Verbindung zum PDH oder der Update-Agent kurz abbricht; die Karte zeigt nach dem Neuladen den laufenden Schritt.
 
 ### Sicherheit
-- Das PDH spielt eine cloudflared-Datei nur ein, wenn sie von GitHub (`cloudflare/cloudflared`) stammt und zwei Prüfsummen stimmen.
+- Das PDH spielt eine cloudflared-Datei nur ein, wenn sie von GitHub (`cloudflare/cloudflared`) stammt, GitHub mindestens eine Prüfsumme dazu nennt und alle genannten stimmen.
 - Prüfen, Aktualisieren, Zurücksetzen und Neustarten verlangt das Recht „Cloudflare verwalten (DNS, Proxy, Tunnel)“ überall und den Zugang zu den Server-Einstellungen.
 - Der Tunnel-Token steht nie im Protokoll.
