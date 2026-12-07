@@ -502,6 +502,22 @@ Object.assign(cases, {
     p = load(); p.edit('hm', 'x'); p.id('h1').setAttribute('hx-trigger', 'every 5s'); p.window.pdhSettings.save();
     eq('eigenes Speichern: tauscht', swap(p, p.id('h1'), p.id('uni')), true);
   },
+  // W1: im neuen Rahmen haben die Einstellformulare keinen eigenen Knopf mehr. Ein relativer Selektor
+  // (find/closest/next/previous) in hx-disabled-elt oder hx-indicator, der ins Leere läuft, lässt htmx abstürzen
+  // (null.htmx-internal-data) und nichts wird gesendet: vor der Anfrage entfernen. Ein Selektor mit Treffer bleibt.
+  'W1 relativer Selektor ohne Ziel': async () => {
+    const p = load();
+    const before = el => p.body.fire('htmx:beforeRequest', { detail: { elt: el, target: p.id('uni') } });
+    const w2 = p.id('w2'), w1 = p.id('w1');
+    w2.setAttribute('hx-disabled-elt', 'find button'); w2.setAttribute('hx-indicator', 'closest .nirgends');
+    w1.setAttribute('hx-disabled-elt', 'find button'); w1.setAttribute('hx-indicator', '#uni');
+    before(w2); before(w1);
+    eq('ohne Knopf: disabled-elt entfernt', w2.getAttribute('hx-disabled-elt'), null);
+    eq('ohne Treffer: indicator entfernt', w2.getAttribute('hx-indicator'), null);
+    eq('mit Knopf: bleibt', w1.getAttribute('hx-disabled-elt'), 'find button');
+    eq('feste Adresse: bleibt', w1.getAttribute('hx-indicator'), '#uni');
+    w2.setAttribute('hx-disabled-elt', 'this'); before(w2); eq('this: bleibt', w2.getAttribute('hx-disabled-elt'), 'this');
+  },
 });
 
 (async () => {
