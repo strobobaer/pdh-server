@@ -38,10 +38,17 @@ var iconGroupsStatic = []iconGroup{
 		{"record.project", "Projekt", "ti-briefcase"},
 		{"record.kvp", "KVP-Vorschlag", "ti-bulb"},
 		{"record.setup", "Rüstzeit", "ti-arrows-exchange-2"},
+		{"record.downtime", "Stillstand", "ti-player-pause"},
 		{"record.infrastructure", "Anlage", "ti-building-factory-2"},
 		{"record.part", "Ersatzteil", "ti-package"},
 		{"record.storage", "Lagerplatz", "ti-building-warehouse"},
 		{"record.business_partner", "Hersteller/Lieferant", "ti-building-store"},
+	}},
+	{"priority", "Prioritäten", "Baum und Listen der Vorgänge", []iconDef{
+		{"priority.critical", "Kritisch", "ti-alert-octagon"},
+		{"priority.high", "Hoch", "ti-alert-triangle"},
+		{"priority.medium", "Mittel", "ti-minus"},
+		{"priority.low", "Niedrig", "ti-arrow-down"},
 	}},
 	{"infra", "Anlagentypen", "Infrastruktur-Baum, Auswahl, Detailseite", []iconDef{
 		{"infra.building", "Gebäude", "ti-building-factory"},
