@@ -43,7 +43,6 @@ internal/web/server_config.go|1|ti-alert-triangle", "var(--amb|Warn- oder Fehler
 internal/web/stock_ribbon.go|1|ti-list-check",|Checkliste, Inventur, Vorschläge oder Sammelliste „Vorgänge“; nicht die Art Aufgabe
 internal/web/stock_stocktake.go|1|ti-list-check", Href: "/invent|Checkliste, Inventur, Vorschläge oder Sammelliste „Vorgänge“; nicht die Art Aufgabe
 internal/web/work_board.go|1|ti-alert-triangle", "frisch ge|Status „Erkannt“ der Störung: Zustand mit eigener Bedeutung (frisch gemeldet), bewusst nicht an das Symbol der Art gebunden
-internal/web/work_board.go|1|ti-arrows-exchange-2", "läuft"|Status „Rüsten läuft“: nur ein Zustand der Rüstzeit-Liste (Symbol bleibt, damit das klassische Golden gleich bleibt); folgt bewusst nicht dem Register
 internal/web/work_board.go|1|ti-tool", "Checkliste läuft"},|Status der Spalte (In Arbeit/Erkannt), ein Zustand und keine Art
 internal/web/work_board.go|1|ti-tool", "wird bearbeitet"},|Status der Spalte (In Arbeit/Erkannt), ein Zustand und keine Art
 internal/web/work_board.go|1|ti-tool", "wird behoben"}, {"p|Status der Spalte (In Arbeit/Erkannt), ein Zustand und keine Art
@@ -86,7 +85,6 @@ web/templates/fault_detail.gohtml|1|ti-tool"></i> Maßnahmen & Ersa|Reiter „Ma
 web/templates/help.gohtml|1|ti-alert-triangle"></i> <b>Man|Handbuch: Beschreibung oder Skizze nennt das Standardsymbol der Oberfläche
 web/templates/help.gohtml|1|ti-alert-triangle"></i> So läu|Handbuch: Beschreibung oder Skizze nennt das Standardsymbol der Oberfläche
 web/templates/help.gohtml|1|ti-alert-triangle"></i> So lös|Handbuch: Beschreibung oder Skizze nennt das Standardsymbol der Oberfläche
-web/templates/help.gohtml|3|ti-alert-triangle"></i> So mel|Handbuch: Beschreibung oder Skizze nennt das Standardsymbol der Oberfläche
 web/templates/help.gohtml|1|ti-alert-triangle"></i> Störun|Handbuch: Beschreibung oder Skizze nennt das Standardsymbol der Oberfläche
 web/templates/help.gohtml|1|ti-alert-triangle"></i> Vorsic|Handbuch: Beschreibung oder Skizze nennt das Standardsymbol der Oberfläche
 web/templates/help.gohtml|1|ti-alert-triangle"></i> Warum |Handbuch: Beschreibung oder Skizze nennt das Standardsymbol der Oberfläche
@@ -182,7 +180,6 @@ web/templates/server_config.gohtml|1|ti-timeline"></i> Zeitstrahl</|Zeitstrahl b
 web/templates/task_detail.gohtml|1|ti-tool"></i> Maßnahmen & Ersa|Reiter „Maßnahmen & Ersatzteile“, kein Vorgangsart-Symbol
 web/templates/terminal.gohtml|1|ti-alert-triangle" aria-hidden|Hinweis „Höchstdauer überschritten“ (Zeile 526): reine Warnung, keine Vorgangsart
 web/templates/terminal.gohtml|1|ti-arrows-exchange-2" aria-hid|Material buchen/Umbuchen, keine Vorgangsart
-web/templates/terminal.gohtml|2|ti-list-check" aria-hidden="tr|Checkliste, Inventur, Vorschläge oder Sammelliste „Vorgänge“; nicht die Art Aufgabe
 web/templates/terminal.gohtml|5|ti-player-pause" aria-hidden="|Taste oder Zustand Pausieren/Ausschalten/Warten, keine Vorgangsart
 web/templates/terminal.gohtml|2|ti-tool" aria-hidden="true"></|„Arbeitet an“ und „Läuft:“ in der Zeitliste zeigen die Tätigkeit des Mitarbeiters, nicht die Art Wartung
 web/templates/terminal_slide_form.gohtml|1|ti-alert-triangle" aria-hidden|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart

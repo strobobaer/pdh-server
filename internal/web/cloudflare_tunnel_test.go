@@ -58,7 +58,7 @@ func TestServerConfigCloudflareGuide(t *testing.T) {
 	tmpl := loadTestTemplates(t)
 	d := ServerConfigData{FileWritable: true, CF: &CloudflareView{TokenSet: true, Host: "pdh.firma.de", OriginScheme: "HTTP", OriginAddr: "localhost:8090", PublicURLDifferent: true}}
 	for _, g := range envGroups {
-		gv := envGroupView{Key: g.Key, Label: g.Label, Icon: g.Icon, Intro: g.Intro}
+		gv := envGroupViewOf(g)
 		for _, f := range g.Fields {
 			gv.Fields = append(gv.Fields, envFieldView{envField: f, Source: "default", Value: f.Default})
 		}

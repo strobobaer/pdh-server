@@ -191,3 +191,38 @@ func TestNoFixedKindSymbolsInSources(t *testing.T) {
 		}
 	}
 }
+
+// TestFlowAndGroupIconsFollowRegister: Status „Rüsten“ der Rüstzeit und die Einstellungsgruppe
+// „Störungen“ folgen dem Symbol der Art im Register (Probesymbole).
+func TestFlowAndGroupIconsFollowRegister(t *testing.T) {
+	probes := probeKindIcons(t)
+	k := workKinds["setup"]
+	if got := flowIcon(k, k.Flow[0]); got != probes["setup"] {
+		t.Errorf("Status Rüsten: %q, erwartet %q", got, probes["setup"])
+	}
+	tk := workKinds["ticket"]
+	if got := flowIcon(tk, tk.Flow[1]); got != tk.Flow[1].Icon {
+		t.Errorf("anderer Status verändert: %q", got)
+	}
+	for _, g := range envGroups {
+		if g.Key == "faults" {
+			if got := envGroupViewOf(g).Icon; got != probes["fault"] {
+				t.Errorf("Gruppe Störungen: %q, erwartet %q", got, probes["fault"])
+			}
+		}
+	}
+}
+
+// Feste Gegenprobe: die Vorgaben der Arten stehen im Suchmuster (auch wenn das Register selbst
+// einmal falsche Werte lieferte).
+func TestKindSymbolPatternFixedProbe(t *testing.T) {
+	re := kindSymbolLiteral()
+	for _, s := range []string{"ti-briefcase", "ti-ticket", "ti-alert-triangle", "ti-tool", "ti-list-check", "ti-bulb", "ti-arrows-exchange-2", "ti-player-pause"} {
+		if !re.MatchString(`class="ti ` + s + `"`) {
+			t.Errorf("%s fehlt im Suchmuster", s)
+		}
+	}
+	if re.MatchString(`class="ti ti-list-details"`) {
+		t.Error("ti-list-details darf nicht gesucht werden")
+	}
+}

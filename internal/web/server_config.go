@@ -253,11 +253,7 @@ func (h *Handler) ServerConfigPage(w http.ResponseWriter, r *http.Request) {
 	}
 	sort.Strings(d.Undecryptable)
 	for _, g := range envGroups {
-		gIcon := g.Icon
-		if g.Key == "faults" {
-			gIcon = recordIcon("fault") // Gruppe Störungen trägt das Symbol der Art (Register)
-		}
-		gv := envGroupView{Key: g.Key, Label: g.Label, Icon: gIcon, Intro: g.Intro}
+		gv := envGroupViewOf(g)
 		for _, f := range g.Fields {
 			v := envFieldView{envField: f}
 			cur := os.Getenv(f.Key)
@@ -810,4 +806,14 @@ func IsSecretSetting(key string) bool {
 		return f.Secret
 	}
 	return config.SecretKey(key)
+}
+
+// envGroupViewOf: Kopf einer Einstellungsgruppe (ohne Felder). Die Gruppe „Störungen“ trägt das
+// Symbol der Vorgangsart aus dem Register.
+func envGroupViewOf(g envGroup) envGroupView {
+	icon := g.Icon
+	if g.Key == "faults" {
+		icon = recordIcon("fault")
+	}
+	return envGroupView{Key: g.Key, Label: g.Label, Icon: icon, Intro: g.Intro}
 }

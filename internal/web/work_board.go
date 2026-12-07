@@ -125,7 +125,7 @@ var workKinds = map[string]workKind{
 		GroupExpr: `NULL::uuid`, ResolutionExpr: `''`, RootCauseExpr: `''`,
 		ClosedExpr:   "r.ended_at",
 		OpenStatuses: []string{"running"}, DoneStatuses: []string{"done", "fault"},
-		Flow: []workStatus{{"running", "Rüsten", "ti-arrows-exchange-2", "läuft"}},
+		Flow: []workStatus{{"running", "Rüsten", "", "läuft"}},
 		Rules: []template.HTML{
 			"Fertig drücken, sobald die Anlage wieder produziert.",
 			"Den richtigen Grund wählen – er zählt für die Auswertung.",
@@ -714,7 +714,7 @@ func (a *workArea) buildChips(open []workCard) {
 		add("free", "Ohne Zuweisung", "ti-inbox", count("free"))
 	}
 	for _, s := range a.Kind.Flow {
-		add("s:"+s.Key, s.Label, s.Icon, count("s:"+s.Key))
+		add("s:"+s.Key, s.Label, flowIcon(a.Kind, s), count("s:"+s.Key))
 	}
 	if !a.Kind.NoDue {
 		add("overdue", "Überfällig", "ti-alarm", count("overdue"))
@@ -829,6 +829,7 @@ const workBoardColLimit = 60
 func (a *workArea) buildBoard(open []workCard) {
 	for _, s := range a.Kind.Flow {
 		col := workCol{workStatus: s}
+		col.Icon = flowIcon(a.Kind, s)
 		for _, c := range open {
 			if c.Status != s.Key || c.Upcoming || !a.passes(c) {
 				continue
@@ -1045,7 +1046,7 @@ func (h *Handler) workDashboard(ctx context.Context, r *http.Request, k workKind
 		d.Funnel = append(d.Funnel, workBar{"Geplant (vor dem Vorlauf)", "ti-calendar-time", "b-gray", a.chipURL("planned"), planned, pct(planned, top)})
 	}
 	for _, s := range k.Flow {
-		d.Funnel = append(d.Funnel, workBar{s.Label, s.Icon, statusClass(s.Key), a.chipURL("s:" + s.Key), counts[s.Key], pct(counts[s.Key], top)})
+		d.Funnel = append(d.Funnel, workBar{s.Label, flowIcon(k, s), statusClass(s.Key), a.chipURL("s:" + s.Key), counts[s.Key], pct(counts[s.Key], top)})
 	}
 	d.Funnel = append(d.Funnel, workBar{"Erledigt " + year, "ti-circle-check", "b-green", doneURL, finished, pct(finished, top)})
 
@@ -1334,4 +1335,13 @@ func (h *Handler) workArchiveRows(r *http.Request, area *workArea, archived bool
 		rs.Close()
 	}
 	area.InfraOptions = sortedOptions(opts)
+}
+
+// flowIcon: Symbol eines Status. Der einzige Status der Rüstzeit („Rüsten“) ist die Art selbst
+// und folgt dem Symbol aus dem Register; alle anderen Status behalten ihr eigenes.
+func flowIcon(k workKind, s workStatus) string {
+	if k.Module == setupRef && s.Key == "running" {
+		return recordIcon(setupRef)
+	}
+	return s.Icon
 }

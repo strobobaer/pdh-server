@@ -89,7 +89,7 @@ func workGoldenAreas(key string) map[string]workArea {
 				Months:     []workMonth{{"Okt", 3, 2, 100, 66}},
 				SumCreated: 3, SumDone: 2, Attention: []workCard{card}}},
 		"items": {Kind: k, Tab: "items", Chip: "open", OpenCount: 1, Items: []workCard{card}, Chips: chips},
-		"board": {Kind: k, Tab: "board", Board: []workCol{{workStatus: k.Flow[0], Cards: []workCard{card}}},
+		"board": {Kind: k, Tab: "board", Board: []workCol{{workStatus: workStatus{k.Flow[0].Key, k.Flow[0].Label, flowIcon(k, k.Flow[0]), k.Flow[0].Hint}, Cards: []workCard{card}}},
 			RecentDone: []workCard{{ID: "c2", Title: "Band läuft wieder", Status: "resolved", StatusLabel: "Gelöst", Due: "12.10."}}},
 		"rules": {Kind: k, Tab: "rules", DueDays: 7, Brokers: "Vera Verantwortlich", CanSettings: true},
 		"archive": {Kind: k, Tab: "items", Chip: "archive", Chips: chips,

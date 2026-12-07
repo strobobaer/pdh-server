@@ -5,7 +5,7 @@
   {{range .Items}}{{if .Kids}}<a class="t-btn" href="{{$.Self}}?nav={{.ID}}">{{.Name}} <i class="ti ti-chevron-right" aria-hidden="true"></i></a>{{else}}<a class="t-btn" href="{{$.Self}}?infra={{.ID}}">{{.Name}}</a>{{end}}{{end}}
 </div>{{end}}
 {{define "vbar"}}<section class="t-vbar" id="vbar" aria-label="Vorgänge">
-  <h2><i class="ti ti-list-check" aria-hidden="true"></i> Vorgänge <span class="t-mcount">{{.Bar.Total}}</span>{{if .Bar.LoggedIn}}<small>{{.Bar.Person}}</small>{{end}}</h2>
+  <h2><i class="ti ti-list-details" aria-hidden="true"></i> Vorgänge <span class="t-mcount">{{.Bar.Total}}</span>{{if .Bar.LoggedIn}}<small>{{.Bar.Person}}</small>{{end}}</h2>
   {{if and .Bar.Notice (not .Bar.Sel)}}<div class="t-rznote" id="v-note" role="alert">{{.Bar.Notice}}</div>{{end}}
   {{if .Bar.ReadOnly}}<div class="t-rznote" role="status"><i class="ti ti-id-badge-2" aria-hidden="true"></i> Nur Ansicht{{if eq .Bar.Modus "nur_karte"}} – zum Bearbeiten bitte mit der Karte anmelden{{else}} an diesem Gerät{{end}}.</div>{{end}}
   {{range .Bar.Groups}}
@@ -1050,7 +1050,7 @@ connect();
   {{if .Setup.Show}}{{if .SetupCan}}<a class="t-tilebtn t-rzlink" href="/terminal/assistent/rusten"><i class="ti {{kindIcon "setup"}}" aria-hidden="true"></i><span>Rüsten{{if .Setup.Running}}<small>{{.Setup.Text}}</small>{{else if .Setup.Fault}}<small>{{.Setup.Text}}</small>{{end}}</span></a>{{else}}<span class="t-tilebtn t-rzlink off" aria-disabled="true"><i class="ti {{kindIcon "setup"}}" aria-hidden="true"></i><span>Rüsten<small>Keine Berechtigung zum Rüsten</small></span></span>{{end}}{{end}}
   {{if .HMITile}}<a class="t-tilebtn t-rzlink t-hmilink" href="/terminal/hmi"><i class="ti ti-device-desktop-analytics" aria-hidden="true"></i><span>HMI</span></a>{{end}}
   {{if .MaintTile}}<a class="t-tilebtn t-rzlink t-mlink" href="/terminal/wartung"><i class="ti {{kindIcon "maintenance_task"}}" aria-hidden="true"></i><span>Wartungen</span></a>{{end}}
-  {{if .VorgTile}}<a class="t-tilebtn t-rzlink t-vlink" href="/terminal/vorgaenge"><i class="ti ti-list-check" aria-hidden="true"></i><span>Vorgänge</span></a>{{end}}
+  {{if .VorgTile}}<a class="t-tilebtn t-rzlink t-vlink" href="/terminal/vorgaenge"><i class="ti ti-list-details" aria-hidden="true"></i><span>Vorgänge</span></a>{{end}}
   {{if .PlanTile}}<a class="t-tilebtn t-rzlink t-plink" href="/terminal/schichtplan"><i class="ti ti-calendar-week" aria-hidden="true"></i><span>Schichtplan</span></a>{{end}}
   {{if .ZeitTile}}<a class="t-tilebtn t-rzlink t-zlink" href="/terminal/zeit"><i class="ti ti-clock-play" aria-hidden="true"></i><span>Zeiterfassung</span></a>{{end}}
   {{if .MaterialTile}}<a class="t-tilebtn t-rzlink t-zlink" href="/inventory/book"><i class="ti ti-arrows-exchange-2" aria-hidden="true"></i><span>Material buchen</span></a>{{end}}
