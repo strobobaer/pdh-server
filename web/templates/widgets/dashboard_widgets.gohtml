@@ -160,7 +160,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 }
 </style>
 
-<div id="dw-root">
+<div id="dw-root"{{with .WidgetBase}} data-dw-base="{{.}}"{{end}}>
   <div class="dw-bar">
     <span class="grow"></span>
     <span id="dw-hint" class="sc-sub" style="display:none;font-size:12px;color:var(--muted)">{{th "Widgets aus dem Katalog ins Raster ziehen (oder <b>+</b>), im Raster verschieben · <i class='ti ti-arrows-horizontal'></i> Breite · <i class='ti ti-settings'></i> Einstellungen · <i class='ti ti-x'></i> entfernen"}}</span>
@@ -195,13 +195,14 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 (function(){
   const root = document.getElementById('dw-root');
   const grid = document.getElementById('dw-grid');
+  const dwBase = root.dataset.dwBase || '/dashboard'; // Grundadresse des Boards (Startseite oder Cockpit)
   let sortGrid = null, sortCats = [];
   function body(el){ return el.querySelector('.dw-body'); }
   // Inhalt laden (gespeicherte Widgets per ID, neue als Vorschau per Typ)
   function load(el){
     const b = body(el);
     const id = el.dataset.id, type = el.dataset.type;
-    const url = el.dataset.saved === '1' ? '/dashboard/w/' + encodeURIComponent(id) : '/dashboard/w/new?type=' + encodeURIComponent(type);
+    const url = el.dataset.saved === '1' ? dwBase + '/w/' + encodeURIComponent(id) : dwBase + '/w/new?type=' + encodeURIComponent(type);
     b.setAttribute('hx-get', url);
     b.setAttribute('hx-trigger', 'load' + (+el.dataset.refresh > 0 ? ', every ' + el.dataset.refresh + 's' : ''));
     // Beim Seitenaufbau übernimmt htmx die Widgets selbst (DOMContentLoaded).
@@ -517,7 +518,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     melde(el);
   });
   async function post(payload){
-    const res = await fetch('/dashboard/widgets', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload), credentials: 'same-origin'});
+    const res = await fetch(dwBase + '/widgets', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload), credentials: 'same-origin'});
     const json = await res.json().catch(() => ({}));
     if(!res.ok || !json.success) throw new Error(json.error || 'Speichern fehlgeschlagen');
   }

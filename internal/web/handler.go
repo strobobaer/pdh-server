@@ -194,6 +194,7 @@ type DashboardData struct {
 	Widgets       []DashboardWidgetView // persoenliche Widgets (dashboard_widgets.go)
 	WidgetCatalog []WidgetCatalogGroup
 	WatchBoards   []watchBoard // Auswahl im Widget „Anlagen-Schnellübersicht“
+	WidgetBase    string       // Grundadresse eines anderen Boards (widget_board.go); leer = Startseite
 }
 
 // GanttItem ist ein vereinheitlichter Zeitstrahl-Eintrag fürs Dashboard,
