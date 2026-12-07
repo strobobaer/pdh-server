@@ -21,6 +21,20 @@ import (
 // cfdVersionRe: gleiches Muster wie im Agenten (cfd_detect.go).
 var cfdVersionRe = regexp.MustCompile(`^20[0-9]{2}\.(1[0-2]|[1-9])\.[0-9]{1,3}$`)
 
+// Tunnel-Token schwärzen: dieselben Muster wie der Agent (cfd_detect.go); die Karte zeigt nie eines, auch
+// wenn der Agent eines durchlässt.
+var (
+	cfdWebJWTRe       = regexp.MustCompile(`eyJ[A-Za-z0-9+/_=-]{16,}`)
+	cfdWebTokenQuotRe = regexp.MustCompile(`(?i)(--token(?:\s+|=))(?:"[^"]*"|'[^']*')`)
+	cfdWebTokenRe     = regexp.MustCompile(`(?i)(--token(?:\s+|=)|"?(?:TUNNEL_TOKEN|token)"?\s*[:=]\s*"?)[^\s\]",}]+`)
+)
+
+func cfdWebRedact(s string) string {
+	s = cfdWebJWTRe.ReplaceAllString(s, "***")
+	s = cfdWebTokenQuotRe.ReplaceAllString(s, "${1}***")
+	return cfdWebTokenRe.ReplaceAllString(s, "${1}***")
+}
+
 // Zeitgrenzen der Agent-Anfragen. Der Agent antwortet Start und Prüfen nach höchstens 90 s (GitHub, Tunnel,
 // Programm des Dienstes). Das PDH wartet 95 s und bleibt damit unter den 100 s, nach denen Cloudflare dem
 // Browser einen Fehler 524 liefert; der Server selbst schreibt bis 120 s. Der Status antwortet kurz.
@@ -290,7 +304,7 @@ func (h *Handler) cfdFill(v *cfdView, st *cfdAgentStatus) {
 		}
 	}
 	v.CheckedAt, v.CheckErr, v.Previous = cfdShowTime(st.CheckedAt, "02.01.2006 15:04"), st.CheckErr, st.Previous
-	v.Broken, v.ConsoleCmd = st.Broken, st.ConsoleCmd
+	v.Broken, v.ConsoleCmd = st.Broken, cfdWebRedact(st.ConsoleCmd)
 	if v.SelfUpdate {
 		v.TimerMsg, v.TimerCmd = cfdTimerMsg, cfdTimerCmd
 	}
@@ -306,9 +320,9 @@ func (h *Handler) cfdFill(v *cfdView, st *cfdAgentStatus) {
 	}
 	for _, f := range st.Failed {
 		if f.Version == st.Latest {
-			v.Failed = &cfdFailedView{Version: f.Version, Reason: f.Reason, At: cfdShowTime(f.At, "02.01.2006 15:04")}
+			v.Failed = &cfdFailedView{Version: f.Version, Reason: cfdWebRedact(f.Reason), At: cfdShowTime(f.At, "02.01.2006 15:04")}
 			if lr := st.LastRun; lr != nil && lr.To == f.Version {
-				v.Failed.Journal = lr.Journal // das Protokoll gehört zu dieser Version
+				v.Failed.Journal = cfdWebRedact(lr.Journal) // das Protokoll gehört zu dieser Version
 			}
 			break
 		}
@@ -321,7 +335,7 @@ func (h *Handler) cfdFill(v *cfdView, st *cfdAgentStatus) {
 		v.Job = &cfdJobViewWeb{Kind: j.Kind, StepText: j.StepText, From: j.From, To: j.To, Since: since, Abortable: j.Abortable}
 	}
 	if lr := st.LastRun; lr != nil && !lr.At.IsZero() {
-		v.LastRun = &cfdLastRunView{Outcome: lr.Outcome, Message: lr.Message, Journal: lr.Journal, At: cfdShowTime(lr.At, "02.01.2006 15:04"), OK: lr.OK}
+		v.LastRun = &cfdLastRunView{Outcome: lr.Outcome, Message: cfdWebRedact(lr.Message), Journal: cfdWebRedact(lr.Journal), At: cfdShowTime(lr.At, "02.01.2006 15:04"), OK: lr.OK}
 	}
 }
 

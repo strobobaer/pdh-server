@@ -251,3 +251,26 @@ func TestCfdDetectKeepsFirstError(t *testing.T) {
 		t.Errorf("%+v", d)
 	}
 }
+
+// K1: JWT mit + / =, Wert in Anführungszeichen nach --token.
+func TestCfdRedactQuotedAndBase64(t *testing.T) {
+	for in, bad := range map[string]string{
+		`x eyJhIjoiYWJjZGVm+Z2hpamts/bW5vcHFy=c3R1dnd4 y`: "Z2hpamts",
+		`cloudflared --token "geheim 123abc" run`:       "123abc",
+		`cloudflared --token 'geheim123' run`:           "geheim123",
+		`--token="geheim123"`:                           "geheim123",
+	} {
+		if out := cfdRedact(in); strings.Contains(out, bad) || !strings.Contains(out, "***") {
+			t.Errorf("%q -> %q", in, out)
+		}
+	}
+}
+
+func TestCfdCleanByRedacts(t *testing.T) {
+	if got := cfdCleanBy("Anna --token geheim123"); strings.Contains(got, "geheim123") {
+		t.Errorf("%q", got)
+	}
+	if got := cfdCleanBy("Anna"); got != "Anna" {
+		t.Errorf("%q", got)
+	}
+}

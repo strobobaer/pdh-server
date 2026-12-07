@@ -267,12 +267,15 @@ func (a *updateAgent) cfdDetect(ctx context.Context) cfdInstall {
 // ── Schwärzen ─────────────────────────────────────────────────────────────
 
 var (
-	cfdJWTRe   = regexp.MustCompile(`eyJ[A-Za-z0-9_-]{16,}`)
-	cfdTokenRe = regexp.MustCompile(`(?i)(--token(?:\s+|=)|"?(?:TUNNEL_TOKEN|token)"?\s*[:=]\s*"?)[^\s\]",}]+`)
+	cfdJWTRe       = regexp.MustCompile(`eyJ[A-Za-z0-9+/_=-]{16,}`)
+	cfdTokenQuotRe = regexp.MustCompile(`(?i)(--token(?:\s+|=))(?:"[^"]*"|'[^']*')`)
+	cfdTokenRe     = regexp.MustCompile(`(?i)(--token(?:\s+|=)|"?(?:TUNNEL_TOKEN|token)"?\s*[:=]\s*"?)[^\s\]",}]+`)
 )
 
-// cfdRedact ersetzt Tunnel-Token (JWT-Form und Werte nach --token, token:, token=, TUNNEL_TOKEN=) durch ***.
+// cfdRedact ersetzt Tunnel-Token (JWT-Form und Werte nach --token, auch in Anführungszeichen, token:, token=,
+// TUNNEL_TOKEN=) durch ***.
 func cfdRedact(s string) string {
 	s = cfdJWTRe.ReplaceAllString(s, "***")
+	s = cfdTokenQuotRe.ReplaceAllString(s, "${1}***")
 	return cfdTokenRe.ReplaceAllString(s, "${1}***")
 }
