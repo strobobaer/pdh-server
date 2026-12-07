@@ -1768,8 +1768,7 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 	}
 	b.UserAvatar = h.userAvatarURL(r.Context(), u.ID)
 	if u.ID != "" {
-		sum := sha256.Sum256([]byte("pdh-opened:" + u.ID))
-		b.UserKey = hex.EncodeToString(sum[:6])
+		b.UserKey = openedUserKey(u.ID)
 	}
 	if b.CanAppUse && h.db != nil {
 		b.AppStoreSet = h.appStoreConfigured(r.Context())
@@ -5743,4 +5742,14 @@ func maintUpcoming(m *maintenance.MaintenanceTask, now time.Time) bool {
 		upFrom = time.Date(u.Year(), u.Month(), u.Day(), 0, 0, 0, 0, time.Local)
 	}
 	return due.After(today.AddDate(0, 0, 7)) && upFrom.After(today)
+}
+
+// openedUserKey: Kürzel der Person für die Browser-Ablage „Geöffnet“ – je Person verschieden, damit ein
+// anderes Konto im selben Browser die Liste nicht sieht; ohne Person leer (keine Ablage).
+func openedUserKey(userID string) string {
+	if userID == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte("pdh-opened:" + userID))
+	return hex.EncodeToString(sum[:6])
 }
