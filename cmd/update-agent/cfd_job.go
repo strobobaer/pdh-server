@@ -584,7 +584,15 @@ func (a *updateAgent) cfdStep(ctx context.Context) bool {
 func (a *updateAgent) cfdFinish(j *cfdJob, outcome, msg string) {
 	now := a.now()
 	j.Outcome, j.Result, j.EndedAt = outcome, msg, now
-	_ = a.cfdPut(*j)
+	if err := a.cfdPut(*j); err != nil {
+		// das Ende gilt trotzdem (sonst liefe der Auftrag weiter); der Zustand vermerkt, dass es nicht gespeichert ist
+		a.cfd.mu.Lock()
+		j.Seq = max(a.cfd.job.Seq, j.Seq) + 1
+		a.cfd.job = *j
+		a.cfd.mu.Unlock()
+		msg += " (Ergebnis nicht gespeichert)"
+		log.Printf("cloudflared: Ende des Auftrags %s nicht gespeichert: %v", j.ID, err)
+	}
 	lr := cfdLastRun{ID: j.ID, Kind: j.Kind, From: j.From, To: j.To, Outcome: outcome, Message: msg, Journal: j.Journal,
 		ConsoleCmd: j.ConsoleCmd, At: now, OK: outcome == cfdOutOK}
 	a.cfdStateUpdate(func(s *cfdState) { s.LastRun = &lr })
@@ -622,8 +630,13 @@ func (a *updateAgent) cfdFetch(pctx context.Context, j cfdJob) {
 		return ""
 	}
 	// stopped: wurde abgebrochen (dann ist der Auftrag beendet) oder endet der Agent (dann später weiter)?
+	finished := false // der Abbruch beendet den Auftrag nur einmal
 	stopped := func() bool {
+		if finished {
+			return true
+		}
 		if by := abortedBy(); by != "" {
+			finished = true
 			a.cfdFinish(&j, cfdOutAborted, "Abgebrochen von "+by)
 			return true
 		}

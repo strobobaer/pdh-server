@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -840,5 +841,83 @@ func TestCfdPutWriteFailureRollsBack(t *testing.T) {
 	fail.Store(false)
 	if _, err := a.startCfdJob(t.Context(), cfdUpdateReq("2026.12.0")); err != nil {
 		t.Fatalf("zweiter Start: %v", err)
+	}
+}
+
+// K (Prüfung Aufgabe 4): Abbruch während des Ladens der alten Version beendet den Auftrag genau einmal.
+func TestCfdAbortDuringFallbackFetchFinishesOnce(t *testing.T) {
+	a, f, gh := cfdJobAgent(t)
+	cfdFakeDeb(a, f, "2026.12.0")
+	cfdFakeDeb(a, f, "2026.11.2")
+	// kein Zustand „Current“: der Rückweg wird von GitHub geladen; das zweite Herunterladen blockiert
+	if _, err := a.startCfdJob(t.Context(), cfdUpdateReq("2026.12.0")); err != nil {
+		t.Fatal(err)
+	}
+	var calls atomic.Int32
+	f.on["dpkg-deb -f "+func() string { p, _ := a.cfdCachePath(cfdCacheName("2026.11.2", "amd64", "deb")); return p }()+" Package Version Architecture"] = func() {
+		calls.Add(1)
+		_ = a.abortCfdJob("Anna")
+	}
+	_ = gh
+	f.err["dpkg-deb -f "+func() string { p, _ := a.cfdCachePath(cfdCacheName("2026.11.2", "amd64", "deb")); return p }()+" Package Version Architecture"] = errors.New("kein Paket")
+	var buf strings.Builder
+	log.SetOutput(&buf)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	a.cfdStep(t.Context())
+	if n := strings.Count(buf.String(), "beendet: abgebrochen"); n != 1 {
+		t.Errorf("Auftrag %d-mal beendet:\n%s", n, buf.String())
+	}
+	if j, _ := a.cfdSnapshot(); j.Outcome != cfdOutAborted {
+		t.Errorf("%+v", j)
+	}
+}
+
+// K (Prüfung Aufgabe 4): kann das Ende nicht gespeichert werden, gilt es im Speicher trotzdem und der Zustand vermerkt es.
+func TestCfdFinishSaveFailureNoted(t *testing.T) {
+	a, f, _ := cfdJobAgent(t)
+	cfdFakeDeb(a, f, "2026.12.0")
+	cfdFakeDeb(a, f, "2026.11.2")
+	j0, err := a.startCfdJob(t.Context(), cfdUpdateReq("2026.12.0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.stateWrite = func(path string, v any) error {
+		if path == cfdJobFile() {
+			return errors.New("Platte voll")
+		}
+		return writeStateJSON(path, v)
+	}
+	a.cfdFinish(&j0, cfdOutFailed, "irgendein Ende")
+	j, st := a.cfdSnapshot()
+	if j.open() || j.Outcome != cfdOutFailed {
+		t.Fatalf("Ende nicht im Speicher: %+v", j)
+	}
+	if st.LastRun == nil || !strings.Contains(st.LastRun.Message, "nicht gespeichert") {
+		t.Errorf("kein Vermerk: %+v", st.LastRun)
+	}
+}
+
+// K (Prüfung Aufgabe 4): bei belegter Sperre nach dem Neustart des Agenten spielt der Auftrag nichts ein.
+func TestCfdAdvanceWithoutLockNeverInstalls(t *testing.T) {
+	a, f, _ := cfdJobAgent(t)
+	cfdFakeDeb(a, f, "2026.12.0")
+	cfdFakeDeb(a, f, "2026.11.2")
+	hold, busy := a.lockTryExclusive(lockESPHome)
+	if busy != "" {
+		t.Fatal(busy)
+	}
+	defer hold()
+	now := a.now()
+	tf, _ := a.cfdCachePath(cfdCacheName("2026.12.0", "amd64", "deb"))
+	_ = os.MkdirAll(filepath.Dir(tf), 0o700)
+	_ = os.WriteFile(tf, []byte("neu"), 0o600)
+	cfdWriteJob(t, a, cfdJob{ID: "cfd-x", Kind: cfdKindUpdate, Art: cfdArtPackage, Arch: "amd64", From: "2026.11.2", To: "2026.12.0",
+		File: cfdFile{Version: "2026.12.0", Path: tf, SHA256: cfdSHA([]byte("neu")), Kind: "deb"}, Step: cfdStepInstall, StepAt: now, StartedAt: now, WasRunning: true})
+	a.cfdLoad()
+	a.cfdStep(t.Context())
+	for _, c := range f.calls {
+		if strings.HasPrefix(c, "unit ") {
+			t.Fatalf("ohne Sperre eingespielt: %s", c)
+		}
 	}
 }
