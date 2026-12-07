@@ -525,15 +525,24 @@ func TestCloudflaredWatchMarkerPerServer(t *testing.T) {
 		t.Fatalf("erster Lauf: %d Nachrichten, Warnung %q", n.count(), h.cfdWarnGet())
 	}
 	// ein neuer Lauf danach wird gemeldet; der andere Server übernimmt ihn still (Rollentausch)
-	h, _, n = cfdWatchHandler(t, run)
+	var a *mwAgent
+	h, a, n = cfdWatchHandler(t, run)
 	h.cfdHost = func() string { return host }
 	_ = h.setUpdateSetting(ctx, h.cfdLoggedKey(), "alt")
 	h.cfdWatchOnce(ctx)
 	if n.count() != 1 {
 		t.Fatalf("neuer Lauf nicht gemeldet: %d", n.count())
 	}
+	// jeder Server hat seine eigene Lauf-Kennung (der Agent führt je Server Buch): mit nur einem gemeinsamen
+	// Schlüssel würde der Wechsel erneut melden
+	ids := map[string]string{"pdh": "cfd-1", "pdh-server": "cfd-2"}
 	for _, hn := range []string{"pdh-server", "pdh", "pdh-server"} {
 		host = hn
+		lr := cfdLastRunMap("gestoert")
+		lr["id"] = ids[hn]
+		a.mu.Lock()
+		a.replies["GET /v1/cloudflared/status"] = fakeReply{200, cfdStatus(map[string]any{"broken": true, "last_run": lr})}
+		a.mu.Unlock()
 		h.cfdWatchOnce(ctx)
 	}
 	if n.count() != 1 {
