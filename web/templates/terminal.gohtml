@@ -80,6 +80,34 @@
     {{if .Zeit.Working}}<ul class="v-list">{{range .Zeit.Working}}<li class="v-row work"><div class="v-t"><b>{{.Name}}</b><small>{{.What}}</small></div></li>{{end}}</ul>{{else}}<div class="t-empty off">Niemand arbeitet gerade an einem Vorgang</div>{{end}}</section>
 </div>{{end}}
 {{define "t-picked"}}{{if not .Single}}<div class="t-picked"><span>Anlage: <b>{{.SelName}}</b></span><a class="t-btn" href="{{.Self}}">Ändern</a></div>{{end}}{{end}}
+{{define "t-cardbar"}}<div class="t-card" data-card-bar hidden><span class="who"><i class="ti ti-id-badge-2" aria-hidden="true"></i> Angemeldet: <span data-card-name></span></span>{{if ne .Mode "assistent"}}<form method="post" action="/terminal/pdh"><button type="submit" class="t-btn" data-pdh-open><i class="ti ti-external-link" aria-hidden="true"></i> PDH öffnen</button></form>{{end}}<button type="button" class="t-btn" data-card-logout>Abmelden</button></div>
+<div class="t-cardmsg" data-card-msg role="status" hidden></div>{{end}}
+{{define "t-cardlogin"}}<div class="t-login" id="login-panel" hidden>
+  <div class="l-msg" data-login-msg hidden></div>
+  <div data-login-fields hidden>
+    <div class="l-row">
+      <input type="text" id="login-card" inputmode="none" autocomplete="off" autocapitalize="characters" maxlength="32" placeholder="Kartennummer eingeben" aria-label="Kartennummer" aria-controls="login-pad" aria-expanded="false">
+    </div>
+    <div class="l-pad" id="login-pad" data-login-pad hidden>
+      <div class="l-row">
+        <input type="password" id="login-pin" inputmode="none" autocomplete="off" maxlength="8" placeholder="PIN" aria-label="PIN">
+        <button type="button" class="t-btn" data-login-collapse aria-label="Ziffernfeld schließen"><i class="ti ti-chevron-up" aria-hidden="true"></i> Schließen</button>
+      </div>
+      <div class="t-keypad" id="login-keypad" aria-label="Ziffernfeld"></div>
+    </div>
+  </div>
+  <button type="button" class="t-btn" id="login-password-btn" hidden><i class="ti ti-user" aria-hidden="true"></i> Mit Benutzer und Passwort</button>
+</div>
+<div class="t-dialog" id="login-dialog" role="dialog" aria-modal="true" aria-label="Mit Benutzer und Passwort" hidden>
+  <form autocomplete="off">
+    <input type="text" id="login-user" autocomplete="off" autocapitalize="none" placeholder="Benutzer" aria-label="Benutzer">
+    <input type="password" id="login-pass" autocomplete="off" placeholder="Passwort" aria-label="Passwort">
+    <div class="l-row">
+      <button type="button" class="t-btn" data-login-cancel>Abbrechen</button>
+      <button type="submit" class="t-btn primary">Anmelden</button>
+    </div>
+  </form>
+</div>{{end}}
 <!DOCTYPE html>
 <html lang="de" data-theme="{{if eq .Scheme "light"}}light{{else}}dark{{end}}">
 <head>
@@ -404,6 +432,86 @@ body[data-mode="zeit"]{--accent-rgb:168,85,247}
 .t-ptable .sh small{display:block;color:var(--muted)}
 .t-pscroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
 @media (max-width:820px){.t-xrow{flex-direction:column}.g-vorg{grid-template-columns:1fr}.t-cols,.t-new{grid-template-columns:1fr}.t-new,.t-new.has-rz{grid-template-rows:auto}}
+/* tw: Assistent */
+/* Ein Bildschirm ohne Scrollen (terminal_wizard.go, terminal-wizard.js): Kopf, Mitte, Fuß. Nur Variablen der Seite, keine festen Farben. */
+body[data-mode="assistent"]{height:var(--tw-h,100vh);padding:max(1vh,8px) max(1.2vw,12px)}
+.tw{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px;position:relative}
+.tw .t-btn:disabled{opacity:.45}
+.tw-head{flex-shrink:0;display:grid;grid-template-columns:minmax(0,auto) 1fr auto auto;align-items:center;gap:8px 16px;min-height:64px}
+.tw-title{display:flex;flex-direction:column;min-width:0}
+.tw-title b{font-size:1.1em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tw-plant{color:var(--muted);font-size:.8em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tw-dots{display:flex;gap:10px;list-style:none;justify-content:center;align-items:center}
+.tw-dots li{width:14px;height:14px;border-radius:50%;background:var(--border)}
+.tw-dots li.done{background:var(--green)}
+.tw-dots li.on{background:var(--accent);width:20px;height:20px}
+.tw-who{display:flex;align-items:center;gap:12px;min-width:0}
+.tw-who .t-card{margin:0;padding:4px 12px;border-radius:18px;flex:0 1 auto;min-width:0}
+.tw-person{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tw-hint{color:var(--muted);white-space:nowrap}
+.has-gear .tw-head{padding-right:60px}
+.tw-mid{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;overflow:hidden}
+.tw-q{flex-shrink:0;font-size:1.35em;line-height:1.2}
+.tw-sub{flex-shrink:0;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tw-note{flex-shrink:0;padding:8px 16px;border:2px solid var(--amber);border-radius:14px;background:var(--bg2);color:var(--amber-text);font-weight:700}
+.tw-body{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px;overflow:hidden}
+.tw-grid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(var(--tw-cols,1),minmax(0,1fr));grid-template-rows:repeat(var(--tw-rows,1),minmax(0,1fr));gap:12px}
+.tw-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;min-height:64px;padding:0 14px;border-radius:18px;border:2px solid var(--border);background:var(--bg3);color:var(--text);font:inherit;font-weight:700;text-align:center;overflow:hidden}
+.tw-tile:active{filter:brightness(1.25)}
+.tw-tile.on{border-color:var(--accent);background:var(--accent);color:var(--on-accent)}
+.tw-tile.here{border-color:var(--accent)}
+.tw-tile:disabled{opacity:.5;filter:none}
+.tw-sub.tw-warn{color:var(--amber-text);font-weight:700;white-space:normal;overflow:visible;text-overflow:clip}
+.tw-tile span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;max-width:100%;overflow:hidden;line-height:1.2}
+.tw-tile small{color:var(--muted);font-weight:400}
+.tw-tile.on small{color:var(--on-accent)}
+.tw-field{display:flex;flex-direction:column;gap:6px;min-height:0}
+.tw-field label{color:var(--muted)}
+.tw-field input,.tw-field textarea{min-height:64px;padding:.4em .8em;border-radius:14px;border:2px solid var(--border);background:var(--bg2);color:var(--text);font:inherit;-webkit-user-select:text;user-select:text}
+.tw-field input:focus,.tw-field textarea:focus{border-color:var(--accent);outline:none}
+.tw-field textarea{flex:1;min-height:96px;resize:none}
+.tw-field input::placeholder,.tw-field textarea::placeholder{color:transparent}
+@media (max-width:480px) and (max-height:640px){.tw-field:has(input) label,.tw-field:has(textarea) label{display:none}.tw-field input::placeholder,.tw-field textarea::placeholder{color:var(--muted)}.tw-mid:has(.tw-run):has(.tw-field) .tw-q{display:none}}
+.tw-sum{display:flex;flex-direction:column;gap:6px}
+.tw-sum div{display:flex;gap:12px}
+.tw-sum b{min-width:7em;color:var(--muted);font-weight:400}
+.tw-sum span{min-width:0;overflow-wrap:anywhere}
+.tw-sum.tw-run{flex-shrink:0;padding:10px 16px;border:2px solid var(--amber);border-radius:14px;background:var(--bg2);font-size:1.15em}
+@media (max-width:480px){.tw-sum.tw-run div{flex-direction:column;gap:0}.tw-sum.tw-run b{display:none}.tw-sum.tw-run{padding:6px 12px;font-size:1em}}
+.tw-photos{flex-shrink:0;display:grid;grid-template-columns:repeat(3,max-content);justify-content:start;gap:12px}.tw-photo{display:flex;align-items:flex-start;gap:6px}
+.tw-photo img{width:clamp(96px,22vh,180px);aspect-ratio:4/3;object-fit:cover;display:block;border-radius:14px;border:2px solid var(--border);background:var(--bg2)}
+.tw-photo button{flex:none;min-width:64px;min-height:64px;padding:0;font-size:1.4em}
+@media (orientation:portrait),(max-width:640px){.tw-photos{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.tw-photo{flex-direction:column;align-items:stretch;min-width:0}.tw-photo img{width:100%;min-width:0}}
+.tw-foot{flex-shrink:0;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px}
+.tw-pager{display:flex;align-items:center;justify-content:center;gap:12px;font-variant-numeric:tabular-nums}
+.tw-pager.tw-off{visibility:hidden}
+.tw-nav{display:flex;gap:12px}
+.tw-ask{grid-column:1/-1;display:flex;align-items:center;justify-content:flex-end;gap:12px;font-weight:700}
+.tw-foot.asking > :not(.tw-ask){display:none}
+.tw-over{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;background:var(--bg);font-size:1.4em;font-weight:700;text-align:center}
+.tw-done i{font-size:3em;color:var(--green-text)}
+.tw-loginwin{z-index:8;font-size:1em}
+.tw-loginwin .t-login{width:min(94vw,40em)}
+.tw-kb .tw-head{display:none}
+@media (orientation:portrait),(max-width:520px){
+  .tw-head{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"title clock" "dots who"}
+  .tw-title{grid-area:title}
+  .tw-clock{grid-area:clock}
+  .tw-dots{grid-area:dots;justify-content:flex-start}
+  .tw-who{grid-area:who;justify-content:flex-end}
+  .tw-foot{grid-template-columns:auto 1fr;grid-template-areas:"nav nav" "cancel pager"}
+  .tw-nav{grid-area:nav;justify-content:flex-end}
+  .tw-nav .t-btn{flex:1}
+  .tw-cancel{grid-area:cancel}
+  .tw-pager{grid-area:pager}
+}
+/* Bildschirmtastatur offen: Fuß einzeilig und schmal (ohne Blätterleiste), damit Abbrechen, Zurück und Weiter ganz im Bild bleiben */
+.tw-kb .tw-foot{grid-template-columns:auto 1fr;grid-template-areas:none;gap:8px}
+.tw-kb .tw-cancel,.tw-kb .tw-nav{grid-area:auto}
+.tw-kb .tw-pager{display:none}
+.tw-kb .tw-nav{justify-content:flex-end;gap:8px;min-width:0}
+.tw-kb .tw-foot .t-btn{min-height:64px;padding-left:.7em;padding-right:.7em}
+/* tw: Ende */
 </style>
 </head>
 <body{{if .DeviceSession}} class="has-gear"{{end}}{{if .LocalPortAttr}} data-local-port="{{.LocalPortAttr}}"{{end}}{{if .Fn.Vorgaenge}} data-vorgaenge="1"{{end}}{{if .Bar.Show}} data-vbar="1"{{end}}{{if .SetupCard}} data-card-in="1"{{end}} data-mode="{{.Mode}}"{{if .SaverSlides}} data-saver-slides="1"{{end}} data-idle="{{.Idle}}"{{if .SettingsEvents}} data-settings-events="1"{{end}}{{if .CardEvents}} data-card-events="1" data-card-notify="{{.CardNotify}}"{{if ne .Mode "schoner"}} data-manual-login="{{.ManualLogin}}" data-password-button="{{if .PasswordButton}}1{{else}}0{{end}}"{{end}}{{end}}>
@@ -564,6 +672,64 @@ body[data-mode="zeit"]{--accent-rgb:168,85,247}
   </form>
   {{else}}<div class="t-empty"><i class="ti {{kindIcon "downtime"}}" aria-hidden="true"></i> Keine Stillstandsgründe an dieser Anlage</div>{{end}}
   {{end}}
+</div>
+{{end}}
+{{else if eq .Mode "assistent"}}
+{{if not .Wiz.Can}}
+<div class="t-none">
+  <i class="ti ti-lock" aria-hidden="true"></i>
+  <p>Keine Berechtigung</p>
+  <a class="t-btn" href="{{.Wiz.Data.Back}}">Zurück</a>
+</div>
+{{else}}
+<div class="tw" data-tw>
+  <header class="tw-head">
+    <div class="tw-title"><b>{{.Wiz.Title}}</b><span class="tw-plant" data-tw-plant></span></div>
+    <ol class="tw-dots" data-tw-dots></ol>
+    <div class="tw-who">
+      {{if .CardEvents}}{{template "t-cardbar" .}}{{end}}
+      <span class="tw-person" data-tw-person></span>
+      <button type="button" class="t-btn tw-loginbtn" data-tw-loginbtn hidden>Anmelden</button>
+      <span class="tw-hint" data-tw-cardhint hidden>Karte vorhalten</span>
+    </div>
+    <div class="tw-clock t-clock" data-clock>&nbsp;</div>
+  </header>
+  <main class="tw-mid">
+    <h2 class="tw-q" data-tw-q></h2>
+    <div class="tw-sub" data-tw-sub hidden></div>
+    <div class="tw-note" role="alert" data-tw-note hidden></div>
+    <div class="tw-body" data-tw-body></div>
+  </main>
+  <footer class="tw-foot">
+    <button type="button" class="t-btn tw-cancel" data-tw-cancel>Abbrechen</button>
+    <div class="tw-pager tw-off" data-tw-pager>
+      <button type="button" class="t-btn" data-tw-prevpage aria-label="Vorige Seite"><i class="ti ti-chevron-left" aria-hidden="true"></i></button>
+      <span data-tw-pageinfo>1 / 1</span>
+      <button type="button" class="t-btn" data-tw-nextpage aria-label="Nächste Seite"><i class="ti ti-chevron-right" aria-hidden="true"></i></button>
+    </div>
+    <div class="tw-nav">
+      <button type="button" class="t-btn" data-tw-back>Zurück</button>
+      <button type="button" class="t-btn primary" data-tw-next>Weiter</button>
+    </div>
+    <div class="tw-ask" data-tw-ask role="alertdialog" hidden>
+      <span>Alles verwerfen?</span>
+      <button type="button" class="t-btn" data-tw-ask-yes>Verwerfen</button>
+      <button type="button" class="t-btn primary" data-tw-ask-no>Weitermachen</button>
+    </div>
+  </footer>
+  <div class="tw-over tw-idle" data-tw-idle role="alertdialog" aria-label="Noch da?" hidden>
+    <p>Noch da?</p>
+    <button type="button" class="t-btn primary" data-tw-idle-ok>Weitermachen</button>
+  </div>
+  <div class="tw-over tw-done" data-tw-done role="status" hidden>
+    <i class="ti ti-circle-check" aria-hidden="true"></i>
+    <p data-tw-donemsg>Danke</p>
+  </div>
+  <div class="tw-over tw-loginwin" data-tw-login hidden>
+    {{if .CardEvents}}{{template "t-cardlogin" .}}{{end}}
+    <button type="button" class="t-btn" data-tw-login-close>Schließen</button>
+  </div>
+  <script type="application/json" id="tw-data">{{.Wiz.Data}}</script>
 </div>
 {{end}}
 {{else if eq .Mode "hmi"}}
@@ -746,7 +912,32 @@ connect();
   {{template "zeit-status" .}}
   <div class="v-meta">Hier steht nur der Stand, keine Uhrzeiten einzelner Personen. Die eigenen Zeiten zeigt das Terminal nur nach der Kartenanmeldung.</div>
 </div>
-{{if .Zeit.WorkDlg}}
+{{if .Zeit.Ask}}{{with .Zeit.Ask}}
+<div class="t-dialog" id="z-weiter" role="dialog" aria-modal="true" aria-label="Macht jemand weiter?" data-until="{{.Until}}" data-card="{{.CardName}}">
+  <div class="v-dlg vb-dlg">
+    <h2><i class="ti ti-users" aria-hidden="true"></i> Macht jemand weiter?</h2>
+    <div class="v-meta">{{if .FromName}}{{.FromName}}{{else}}Jemand{{end}} hat {{.What}} gebucht, die laufende Zeit ist beendet.</div>
+    <form class="vb-form" method="post" action="/terminal/zeit/weiter">
+      <input type="hidden" name="jti" value="{{.Jti}}"><input type="hidden" name="antwort" value="uebernehmen">
+      {{if .Items}}<div class="v-people">
+        {{range $i, $it := .Items}}<label class="t-opt"><input type="radio" name="sel" value="{{$it.Sel}}"{{if eq $i 0}} checked{{end}} required><span>{{$it.Label}}: {{$it.Title}}{{if $it.Path}}<small>{{$it.Path}}</small>{{end}}</span></label>{{end}}
+      </div>{{end}}
+      {{if .Hidden}}<div class="v-meta" role="status">{{.HiddenText}}</div>{{end}}
+      {{if not .Items}}{{if .CardName}}<div class="t-rznote" role="status"><i class="ti ti-id-badge-2" aria-hidden="true"></i> Mit dieser Karte gibt es hier nichts zu übernehmen.</div>
+      {{else}}<div class="t-rznote" role="status"><i class="ti ti-id-badge-2" aria-hidden="true"></i> Karte der Person vorhalten, die weitermacht.</div>{{end}}
+      {{else if .Taker}}<button type="submit" class="t-btn primary big"><i class="ti ti-player-play" aria-hidden="true"></i> {{.Taker.Name}} übernimmt</button>
+      {{else if .SelfCard}}<div class="t-rznote" role="status"><i class="ti ti-id-badge-2" aria-hidden="true"></i> Du hast eben {{.What}} gebucht – bitte die Karte der Person vorhalten, die weitermacht.</div>
+      {{else if .Pick}}<h3>Wer macht weiter?</h3>
+      <div class="v-people">{{range .Pick}}<button type="submit" class="t-btn" name="who" value="{{.ID}}">{{.Name}}{{if .Department}}<small>{{.Department}}</small>{{end}}</button>{{end}}</div>
+      <div class="v-meta">Oder Karte der Person vorhalten, die weitermacht.</div>
+      {{else}}<div class="t-rznote" role="status"><i class="ti ti-id-badge-2" aria-hidden="true"></i> Karte der Person vorhalten, die weitermacht.</div>{{end}}
+    </form>
+    <div class="l-row">
+      <form method="post" action="/terminal/zeit/weiter"><input type="hidden" name="jti" value="{{.Jti}}"><input type="hidden" name="antwort" value="niemand"><button type="submit" class="t-btn warn big"><i class="ti ti-hourglass" aria-hidden="true"></i> {{if .Waits}}Nein – Vorgang wartet{{else}}Nein – Vorgang bleibt in Arbeit{{end}}</button></form>
+    </div>
+  </div>
+</div>
+{{end}}{{else if .Zeit.WorkDlg}}
 {{if .Zeit.Ziel.Kind}}
 <div class="t-dialog" role="dialog" aria-modal="true" aria-label="{{.Zeit.Ziel.Title}}">
   <div class="v-dlg vb-dlg">
@@ -853,10 +1044,10 @@ connect();
 {{else}}
 {{if .Done}}<div class="t-rznote" role="status">{{if eq .Done "fault"}}Störung gemeldet – danke.{{else}}Ticket erstellt – danke.{{end}}</div>{{end}}
 <div class="t-new{{if or .Setup.Show .HMITile .MaintTile .VorgTile .PlanTile .ZeitTile .MaterialTile}} has-rz{{end}}{{if and .Fn.Stoerung (not .Fn.Ticket)}} one{{else if and .Fn.Ticket (not .Fn.Stoerung)}} one{{else if not .Fn.Stoerung}} nof{{end}}">
-  {{if .Fn.Stoerung}}<a class="t-tilebtn fault" href="/terminal/stoerung"><i class="ti {{kindIcon "fault"}}" aria-hidden="true"></i> Störung</a>{{end}}
-  {{if .Fn.Ticket}}<a class="t-tilebtn ticket" href="/terminal/ticket"><i class="ti {{kindIcon "ticket"}}" aria-hidden="true"></i> Ticket</a>{{end}}
+  {{if .Fn.Stoerung}}<a class="t-tilebtn fault" href="/terminal/assistent/stoerung"><i class="ti {{kindIcon "fault"}}" aria-hidden="true"></i> Störung</a>{{end}}
+  {{if .Fn.Ticket}}<a class="t-tilebtn ticket" href="/terminal/assistent/ticket"><i class="ti {{kindIcon "ticket"}}" aria-hidden="true"></i> Ticket</a>{{end}}
   {{if or .Setup.Show .HMITile .MaintTile .VorgTile .PlanTile .ZeitTile .MaterialTile}}<div class="t-xrow">{{end}}
-  {{if .Setup.Show}}{{if .SetupCan}}<a class="t-tilebtn t-rzlink" href="/terminal/rusten"><i class="ti {{kindIcon "setup"}}" aria-hidden="true"></i><span>Rüsten{{if .Setup.Running}}<small>{{.Setup.Text}}</small>{{else if .Setup.Fault}}<small>{{.Setup.Text}}</small>{{end}}</span></a>{{else}}<span class="t-tilebtn t-rzlink off" aria-disabled="true"><i class="ti {{kindIcon "setup"}}" aria-hidden="true"></i><span>Rüsten<small>Keine Berechtigung zum Rüsten</small></span></span>{{end}}{{end}}
+  {{if .Setup.Show}}{{if .SetupCan}}<a class="t-tilebtn t-rzlink" href="/terminal/assistent/rusten"><i class="ti {{kindIcon "setup"}}" aria-hidden="true"></i><span>Rüsten{{if .Setup.Running}}<small>{{.Setup.Text}}</small>{{else if .Setup.Fault}}<small>{{.Setup.Text}}</small>{{end}}</span></a>{{else}}<span class="t-tilebtn t-rzlink off" aria-disabled="true"><i class="ti {{kindIcon "setup"}}" aria-hidden="true"></i><span>Rüsten<small>Keine Berechtigung zum Rüsten</small></span></span>{{end}}{{end}}
   {{if .HMITile}}<a class="t-tilebtn t-rzlink t-hmilink" href="/terminal/hmi"><i class="ti ti-device-desktop-analytics" aria-hidden="true"></i><span>HMI</span></a>{{end}}
   {{if .MaintTile}}<a class="t-tilebtn t-rzlink t-mlink" href="/terminal/wartung"><i class="ti {{kindIcon "maintenance_task"}}" aria-hidden="true"></i><span>Wartungen</span></a>{{end}}
   {{if .VorgTile}}<a class="t-tilebtn t-rzlink t-vlink" href="/terminal/vorgaenge"><i class="ti ti-list-check" aria-hidden="true"></i><span>Vorgänge</span></a>{{end}}
@@ -867,42 +1058,16 @@ connect();
   {{if .Fn.Stillstand}}
   <div class="t-stop{{if .Down.Running}} run{{end}}">
     <h2><i class="ti {{kindIcon "downtime"}}" aria-hidden="true"></i> Stillstand</h2>
-    {{if .Down.Can}}<a class="t-btn{{if .Down.Running}} primary{{end}} big" href="/terminal/stillstand">{{if .Down.Running}}<i class="ti {{kindIcon "downtime"}}" aria-hidden="true"></i> {{.Down.ToolText}}{{else}}<i class="ti {{kindIcon "downtime"}}" aria-hidden="true"></i> Stillstand melden{{end}}</a>
+    {{if .Down.Can}}<a class="t-btn{{if .Down.Running}} primary{{end}} big" href="/terminal/assistent/stillstand">{{if .Down.Running}}<i class="ti {{kindIcon "downtime"}}" aria-hidden="true"></i> {{.Down.ToolText}}{{else}}<i class="ti {{kindIcon "downtime"}}" aria-hidden="true"></i> Stillstand melden{{end}}</a>
     {{else}}<p>Keine Berechtigung für Stillstände</p>{{end}}
   </div>
   {{end}}
 </div>
 {{end}}
 {{end}}
-{{if and .CardEvents (ne .Mode "schoner")}}<div class="t-card" data-card-bar hidden><span class="who"><i class="ti ti-id-badge-2" aria-hidden="true"></i> Angemeldet: <span data-card-name></span></span><form method="post" action="/terminal/pdh"><button type="submit" class="t-btn" data-pdh-open><i class="ti ti-external-link" aria-hidden="true"></i> PDH öffnen</button></form><button type="button" class="t-btn" data-card-logout>Abmelden</button></div>
-<div class="t-cardmsg" data-card-msg role="status" hidden></div>
-<div class="t-login" id="login-panel" hidden>
-  <div class="l-msg" data-login-msg hidden></div>
-  <div data-login-fields hidden>
-    <div class="l-row">
-      <input type="text" id="login-card" inputmode="none" autocomplete="off" autocapitalize="characters" maxlength="32" placeholder="Kartennummer eingeben" aria-label="Kartennummer" aria-controls="login-pad" aria-expanded="false">
-    </div>
-    <div class="l-pad" id="login-pad" data-login-pad hidden>
-      <div class="l-row">
-        <input type="password" id="login-pin" inputmode="none" autocomplete="off" maxlength="8" placeholder="PIN" aria-label="PIN">
-        <button type="button" class="t-btn" data-login-collapse aria-label="Ziffernfeld schließen"><i class="ti ti-chevron-up" aria-hidden="true"></i> Schließen</button>
-      </div>
-      <div class="t-keypad" id="login-keypad" aria-label="Ziffernfeld"></div>
-    </div>
-  </div>
-  <button type="button" class="t-btn" id="login-password-btn" hidden><i class="ti ti-user" aria-hidden="true"></i> Mit Benutzer und Passwort</button>
-</div>
-<div class="t-dialog" id="login-dialog" role="dialog" aria-modal="true" aria-label="Mit Benutzer und Passwort" hidden>
-  <form autocomplete="off">
-    <input type="text" id="login-user" autocomplete="off" autocapitalize="none" placeholder="Benutzer" aria-label="Benutzer">
-    <input type="password" id="login-pass" autocomplete="off" placeholder="Passwort" aria-label="Passwort">
-    <div class="l-row">
-      <button type="button" class="t-btn" data-login-cancel>Abbrechen</button>
-      <button type="submit" class="t-btn primary">Anmelden</button>
-    </div>
-  </form>
-</div>{{end}}
+{{if and .CardEvents (ne .Mode "schoner") (ne .Mode "assistent")}}{{template "t-cardbar" .}}{{template "t-cardlogin" .}}{{end}}
 <script src="{{uiURL "pdh-material.js"}}"></script>
 <script src="/terminal/terminal.js?v={{appVersion}}"></script>
+{{if and (eq .Mode "assistent") .Wiz.Can}}<script src="/terminal/terminal-wizard.js?v={{appVersion}}"></script>{{end}}
 </body>
 </html>
