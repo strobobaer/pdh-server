@@ -12,6 +12,8 @@ import (
 	"testing"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 
 	"pdh/internal/core/users"
 	"pdh/internal/modules/faults"
@@ -116,7 +118,8 @@ func TestTerminalWizardOnceBeforeChecks(t *testing.T) {
 	}
 	var n int
 	o.e.must(o.e.pool.QueryRow(o.e.ctx, `SELECT (SELECT count(*) FROM setup_times WHERE infrastructure_id = ANY($1::uuid[]))
-		+ (SELECT count(*) FROM faults WHERE infrastructure_id = ANY($1::uuid[])) + (SELECT count(*) FROM tickets WHERE infrastructure_id = ANY($1::uuid[]))`,
+		+ (SELECT count(*) FROM faults WHERE infrastructure_id = ANY($1::uuid[])) + (SELECT count(*) FROM tickets WHERE infrastructure_id = ANY($1::uuid[]))
+		+ (SELECT count(*) FROM downtimes WHERE infrastructure_id = ANY($1::uuid[]))`,
 		[]string{o.plant, o.foreign}).Scan(&n))
 	if n != 0 {
 		t.Fatalf("%d Datensätze angelegt", n)
@@ -163,5 +166,56 @@ func TestTerminalWizardPanicBeforeWriteReleases(t *testing.T) {
 			t.Errorf("%s: Nochmal nach der Panik: %d %+v, erwartet angelegt", c.name, code, rep)
 		}
 		o.e.exec(`DELETE FROM request_once WHERE user_id = $1::uuid`, o.term)
+	}
+}
+
+// onceBoomWriter: Protokollziel, das bei einer bestimmten Meldung in Panik gerät (sonst schluckt es alles).
+type onceBoomWriter struct{ msg string }
+
+func (b onceBoomWriter) Write(p []byte) (int, error) {
+	if bytes.Contains(p, []byte(b.msg)) {
+		panic("Protokoll: " + b.msg)
+	}
+	return len(p), nil
+}
+
+// H2: Eine Panik NACH der Schreibmarke (hier im Protokoll unmittelbar nach dem Anlegen der Rüstzeit, im echten Ablauf) lässt
+// die Kennung offen: Ist der Eintrag älter als die Frist, antwortet „Nochmal“ mit derselben Kennung „unklar“ und legt nichts
+// doppelt an.
+func TestTerminalWizardPanicAfterWriteKeepsOpen(t *testing.T) {
+	o := newOnceOrderEnv(t)
+	f := map[string]string{"infra": o.plant, "tw_person": "", "once": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3", "button_id": o.button}
+	count := func() (n int) {
+		o.e.must(o.e.pool.QueryRow(o.e.ctx, `SELECT count(*) FROM setup_times WHERE infrastructure_id = $1::uuid`, o.plant).Scan(&n))
+		return n
+	}
+	orig := log.Logger
+	log.Logger = zerolog.New(onceBoomWriter{"rüsten gestartet"})
+	func() {
+		defer func() {
+			log.Logger = orig
+			if recover() == nil {
+				t.Fatal("keine Panik nach dem Anlegen")
+			}
+		}()
+		o.post(t, "/terminal/rusten/start", f)
+	}()
+	if n := count(); n != 1 {
+		t.Fatalf("%d Rüstzeiten nach der Panik, erwartet 1 (angelegt, dann Panik)", n)
+	}
+	var open, done int
+	o.e.must(o.e.pool.QueryRow(o.e.ctx, `SELECT count(*) FILTER (WHERE path NOT LIKE '%'||$2), count(*) FILTER (WHERE path LIKE '%'||$2)
+		FROM request_once WHERE user_id = $1::uuid`, o.term, terminalOnceOK).Scan(&open, &done))
+	if open != 1 || done != 0 {
+		t.Fatalf("Kennung nach der Panik: %d offen, %d erledigt – erwartet 1 offen", open, done)
+	}
+	// älter als die Frist: der Ausgang ist unklar
+	o.e.exec(`UPDATE request_once SET created_at = created_at - interval '3 minutes' WHERE user_id = $1::uuid`, o.term)
+	code, rep := o.post(t, "/terminal/rusten/start", f)
+	if code != http.StatusOK || !rep.OK || !rep.Again || !rep.Unclear {
+		t.Errorf("Nochmal nach der Panik: %d %+v, erwartet unklar", code, rep)
+	}
+	if n := count(); n != 1 {
+		t.Errorf("%d Rüstzeiten nach „Nochmal“, erwartet weiter 1", n)
 	}
 }

@@ -393,9 +393,10 @@ func (h *Handler) setupAddFor(r *http.Request, infraID, userID, origin, operator
 	if !setupLimiter.allow("asset:"+infraID, setupLimitMax, setupLimitPer, now) {
 		return "rate"
 	}
-	terminalOnceWriting(ctx) // ab hier wird geschrieben
-	e, err := st.Create(ctx, ruesten.ManualInput{InfraID: infraID, ReasonID: btn.ReasonID, ButtonID: btn.ID, ButtonName: btn.Name,
-		Note: r.FormValue("note"), StartedAt: start, EndedAt: end, Origin: origin, Operator: operator}, userID)
+	in := ruesten.ManualInput{InfraID: infraID, ReasonID: btn.ReasonID, ButtonID: btn.ID, ButtonName: btn.Name,
+		Note: r.FormValue("note"), StartedAt: start, EndedAt: end, Origin: origin, Operator: operator}
+	terminalOnceWriting(ctx) // ab hier wird geschrieben (alles davor ist gelesen und aufbereitet)
+	e, err := st.Create(ctx, in, userID)
 	if err != nil {
 		componentLog("ruesten").Error().Err(err).Str("anlage", infraID).Msg("rüstzeit nachtragen")
 		return "err"

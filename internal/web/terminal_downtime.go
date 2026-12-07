@@ -182,8 +182,12 @@ func (h *Handler) TerminalStillstandStart(w http.ResponseWriter, r *http.Request
 		if a.Card { // die Person der Karte steht in created_by, das Kürzel ist nur für den Terminal-Benutzer
 			name = ""
 		}
-		terminalOnceWriting(r.Context()) // ab hier wird geschrieben (Assistent: Kennung bleibt bei einer Panik offen)
-		_, err := h.downtimeStore().Start(r.Context(), infra, id, a.ID, name, stillstand.OriginTerminal)
+		ds, ctx := h.downtimeStore(), r.Context()
+		if ds == nil {
+			return "error"
+		}
+		terminalOnceWriting(ctx) // ab hier wird geschrieben (Assistent: Kennung bleibt bei einer Panik offen)
+		_, err := ds.Start(ctx, infra, id, a.ID, name, stillstand.OriginTerminal)
 		switch {
 		case err == nil:
 			return "started"
@@ -200,8 +204,12 @@ func (h *Handler) TerminalStillstandStart(w http.ResponseWriter, r *http.Request
 // TerminalStillstandFinish: POST /terminal/stillstand/finish (infra)
 func (h *Handler) TerminalStillstandFinish(w http.ResponseWriter, r *http.Request) {
 	h.terminalDowntimeAct(w, r, "finish", func(infra string, a setupActor) string {
-		terminalOnceWriting(r.Context()) // ab hier wird geschrieben
-		err := h.downtimeStore().Finish(r.Context(), infra, a.ID)
+		ds, ctx := h.downtimeStore(), r.Context()
+		if ds == nil {
+			return "error"
+		}
+		terminalOnceWriting(ctx) // ab hier wird geschrieben
+		err := ds.Finish(ctx, infra, a.ID)
 		switch {
 		case err == nil:
 			return "ended"
