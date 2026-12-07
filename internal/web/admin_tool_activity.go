@@ -85,6 +85,14 @@ func (h *Handler) AdminToolsActive(w http.ResponseWriter, r *http.Request) {
 	if u := getUser(r); u != nil && u.ID != "" {
 		out["user"] = userOpenedKey(u.ID)
 	}
+	// Beginn der Sitzung (iat des Tokens, Unix-Sekunden) und Serverzeit (ms): pdh-saver.js löst eine lokale Sperre
+	// nur mit einer Sitzung, die nach dem Sperrbeginn ausgestellt wurde – nicht, weil die alte noch gilt.
+	out["now"] = time.Now().UnixMilli()
+	if c, err := r.Cookie("pdh_token"); err == nil && c.Value != "" {
+		if tok := h.parseSessionToken(c.Value); tok.problem == "" && tok.iat > 0 {
+			out["since"] = tok.iat
+		}
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 

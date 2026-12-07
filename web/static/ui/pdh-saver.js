@@ -213,7 +213,7 @@
   var deciding = false, myQ = '', answers = [];
   // Start gescheitert (Netz, 5xx, Frist): Zahl in Folge und Zeit des ersten Fehlers. Drei in Folge oder 60 s → die
   // Ebene lokal (ohne Server), weiter versuchen. localLock: lokale Ebene liegt; localGesperrt: Entscheidung dazu.
-  var failN = 0, failFirst = 0, tryFirst = 0, tryGesperrt = true, localLock = false, localGesperrt = true;
+  var failN = 0, failFirst = 0, tryFirst = 0, tryGesperrt = true, localLock = false, localGesperrt = true, localAt = 0;
   var FETCH_MS = 15000;
   var active = false, pendingShow = false, layer = null, frame = null, inerted = [], hidden = [], reopen = [], focusBack = null, liveLost = false, titleBack = '';
   var dragging = false, printing = false, leaving = false, swallow = false, stopped = false;
@@ -467,6 +467,7 @@
     if (local) {
       localLock = true;
       localGesperrt = gesperrt;
+      localAt = Date.now();
       layer = document.createElement('div');
       layer.className = 'pdh-saver-layer pdh-saver-local';
       layer.tabIndex = -1;
@@ -653,7 +654,10 @@
       } else if (r.status === 401) {
         failDelay = 0;
         resetFails();
-        show(true); // schon abgemeldet (anderes Fenster oder Ablauf): nur die Ebene, nichts verwerfen
+        // Schon abgemeldet (anderes Fenster oder Ablauf): nur die Ebene, nichts verwerfen. Das Cookie gilt für alle
+        // Fenster des Browsers – auch die anderen bekommen die Ebene (ein Fenster auf der lokalen Ebene wechselt).
+        send({ t: 'start', gesperrt: true });
+        show(true);
       } else if (r.status === 403 || r.status === 409) {
         // Kein Schoner für diese Anmeldung (403) oder inzwischen ausgeschaltet (409): Der Auto-Logout von
         // pdh-app.js ist auf dieser Seite aus – deshalb hier wie er nach seiner Wartezeit abmelden.
@@ -693,21 +697,25 @@
   }
 
   // Leise Probe der Sitzung: ohne Anmeldung leitet authMiddleware zur Anmeldeseite um (fetch folgt). Die Antwort
-  // nennt den Schlüssel der angemeldeten Person (wie userKey in pdh-boot): 'ok' nur für dieselbe Person,
-  // 'andere' für eine andere, sonst 'nein' (keine Sitzung, Fehler, Antwort ohne Person).
+  // nennt den Schlüssel der angemeldeten Person (wie userKey in pdh-boot): s = 'ok' nur für dieselbe Person,
+  // 'andere' für eine andere, sonst 'nein' (keine Sitzung, Fehler, Antwort ohne Person). fresh: die Sitzung wurde
+  // nach dem Beginn der lokalen Sperre ausgestellt (Beginn der Sitzung und Serverzeit aus der Antwort) – nur dann
+  // ist neu angemeldet bzw. entsperrt worden und nicht bloß die alte Sitzung noch gültig.
   function sessionCheck() {
     return timedFetch('/api/admin-tools/active', { cache: 'no-store', credentials: 'same-origin', pdhQuiet: true }, true)
       .then(function (r) {
         if (r.status !== 200 || r.redirected) {
-          return 'nein';
+          return { s: 'nein', fresh: false };
         }
-        var d = r.data;
-        var who = d && typeof d.user === 'string' ? d.user : '';
+        var d = r.data || {};
+        var who = typeof d.user === 'string' ? d.user : '';
         if (!who || !boot.userKey) {
-          return 'nein';
+          return { s: 'nein', fresh: false };
         }
-        return who === boot.userKey ? 'ok' : 'andere';
-      }).then(null, function () { return 'nein'; });
+        var since = Number(d.since), serverNow = Number(d.now);
+        var fresh = since > 0 && serverNow > 0 && since * 1000 - (serverNow - Date.now()) + 1000 > localAt;
+        return { s: who === boot.userKey ? 'ok' : 'andere', fresh: fresh };
+      }).then(null, function () { return { s: 'nein', fresh: false }; });
   }
 
   function adminToolsBusy() {
@@ -825,13 +833,15 @@
         if (active && m.grund === 'entsperrt') {
           // Nur mit gültiger Sitzung derselben Person (die Sperre hat sie zurückgezogen, erst das Entsperren gibt
           // eine neue). Hat sich eine andere Person angemeldet, gehört die Seite nicht mehr ihr: verwerfen.
-          sessionCheck().then(function (s) {
+          sessionCheck().then(function (c) {
             if (!active) {
               return;
             }
-            if (s === 'ok') {
-              unlock(false);
-            } else if (s === 'andere') {
+            if (c.s === 'ok') {
+              // Auf der lokalen Ebene (Start gescheitert, Sitzung evtl. nicht zurückgezogen) zählt nur eine nach dem
+              // Sperrbeginn ausgestellte Sitzung.
+              if (!localLock || c.fresh) { unlock(false); }
+            } else if (c.s === 'andere') {
               discard('/login');
             }
           });

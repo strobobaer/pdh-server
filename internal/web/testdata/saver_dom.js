@@ -107,8 +107,11 @@ function open(name, o) {
     if (url === '/api/admin-tools/active') {
       // Person der Sitzung (Schlüssel wie userKey in pdh-boot); o.sessionUser null = Feld fehlt (älterer Server)
       const su = o.sessionUser === undefined ? 'p1' : (typeof o.sessionUser === 'function' ? o.sessionUser() : o.sessionUser);
-      json = { active: o.adminBusy ? !!o.adminBusy() : false };
+      json = { active: o.adminBusy ? !!o.adminBusy() : false, now: clock + skew };
       if (su !== null) json.user = su;
+      // Beginn der Sitzung (Sekunden): Vorgabe = eben angemeldet; o.sessionSince null = Feld fehlt
+      const ss = o.sessionSince === undefined ? Math.floor((clock + skew) / 1000) : (typeof o.sessionSince === 'function' ? o.sessionSince() : o.sessionSince);
+      if (ss !== null) json.since = ss;
       const ok = o.session === undefined ? true : (typeof o.session === 'function' ? o.session() : o.session);
       if (!ok) { redirected = true; json = null; } // ohne Sitzung leitet authMiddleware zur Anmeldeseite um (200, HTML)
     }
@@ -282,14 +285,52 @@ const cases = {
     eq('verworfen', a.replaced, null);
     eq('Ereignis', a.events.join(','), 'start');
   },
-  'start 401: nur Ebene, andere Fenster nicht gesperrt': async () => {
+  // G3: 401 gilt für den ganzen Browser (gemeinsames Cookie): alle Fenster bekommen die Ebene, nichts wird verworfen
+  'start 401: Ebene in allen Fenstern, nichts verworfen': async () => {
     const a = open('A', { start: 401 }), b = open('B');
     await until(a, 70000);
     await step(500);
     eq('Ebene A', !!a.layer(), true);
     eq('A verworfen', a.replaced, null);
-    eq('B ohne Ebene', !!b.layer(), false);
-    eq('kein start im Kanal', sent.filter(s => s.m.t === 'start').length, 0);
+    eq('Ebene B', !!b.layer(), true);
+    eq('B verworfen', b.replaced, null);
+    eq('start im Kanal gesperrt', sent.filter(s => s.m.t === 'start').map(s => s.m.gesperrt).join(), 'true');
+  },
+  'lokale Ebene, 401 im anfragenden Fenster: auch das andere Fenster wechselt zur Ebene des Servers': async () => {
+    let status = 503;
+    const a = open('A', { start: () => status }), b = open('B');
+    a.type(field(), 'x');
+    await until(a, 130000, () => a.local() && b.local());
+    eq('beide lokal', a.local() + '/' + b.local(), 'true/true');
+    status = 401;
+    await until(a, 90000, () => !a.local());
+    await step(500);
+    eq('A Rahmen', a.layer() && a.layer().children[0].src, '/schoner?ebene=1');
+    eq('B Rahmen', b.layer() && b.layer().children[0].src, '/schoner?ebene=1');
+    eq('nichts verworfen', a.replaced + '/' + b.replaced, 'null/null');
+  },
+  // G3: Die lokale Ebene löst sich über "entsperrt" nur, wenn die Sitzung nach dem Sperrbeginn neu bestätigt wurde
+  'lokale Ebene und ende/entsperrt: alte Sitzung derselben Person entsperrt nicht': async () => {
+    let since = Math.floor(clock / 1000) - 600;
+    const a = open('A', { start: 503, sessionSince: () => since }), b = open('B', { start: 503 });
+    a.type(field(), 'x');
+    await until(a, 130000, () => a.local());
+    await step(300);
+    b.chans[0].postMessage({ t: 'ende', grund: 'entsperrt' });
+    await step(500);
+    eq('alte Sitzung: bleibt lokal gesperrt', a.local() && a.main.inert, true);
+    since = Math.floor(clock / 1000) + 1;
+    b.chans[0].postMessage({ t: 'ende', grund: 'entsperrt' });
+    await step(500);
+    eq('neue Sitzung: entsperrt', !!a.layer(), false);
+  },
+  'lokale Ebene und ende/entsperrt: Sitzung ohne Beginn entsperrt nicht': async () => {
+    const a = open('A', { start: 503, sessionSince: null }), b = open('B', { start: 503 });
+    a.type(field(), 'x');
+    await until(a, 130000, () => a.local());
+    b.chans[0].postMessage({ t: 'ende', grund: 'entsperrt' });
+    await step(500);
+    eq('bleibt lokal gesperrt', a.local(), true);
   },
   'start 403: kein Schoner, Abmelden nach der alten Wartezeit': async () => {
     const a = open('A', { start: 403, idleMinutes: 30 });
