@@ -20,14 +20,14 @@ import (
 
 // cfdGH: GitHub als Attrappe (Veröffentlichung je Tag, Dateien zum Herunterladen).
 type cfdGH struct {
-	mu      sync.Mutex
-	debs    map[string][]byte // Version → Inhalt der .deb
-	gone    map[string]bool   // Version → tags/<v> liefert 404
-	noSum   bool              // Veröffentlichungen ohne Prüfsumme
-	block   chan struct{}     // gesetzt: Herunterladen wartet, bis geschlossen oder abgebrochen
-	started chan struct{}     // wird beim ersten blockierten Herunterladen beschickt
-	listStatus int          // != 0: /releases antwortet mit diesem Status (Aufgabe 7)
-	listCalls  int          // Zahl der Abfragen von /releases
+	mu         sync.Mutex
+	debs       map[string][]byte // Version → Inhalt der .deb
+	gone       map[string]bool   // Version → tags/<v> liefert 404
+	noSum      bool              // Veröffentlichungen ohne Prüfsumme
+	block      chan struct{}     // gesetzt: Herunterladen wartet, bis geschlossen oder abgebrochen
+	started    chan struct{}     // wird beim ersten blockierten Herunterladen beschickt
+	listStatus int               // != 0: /releases antwortet mit diesem Status (Aufgabe 7)
+	listCalls  int               // Zahl der Abfragen von /releases
 }
 
 func (g *cfdGH) serve(w http.ResponseWriter, r *http.Request) {
