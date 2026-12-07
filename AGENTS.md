@@ -316,7 +316,7 @@ und 3 drückt bis auf Weiteres der Anwender.
   Übernahmesperre weg ist), dann der aktive (Pakete, Neustart → der
   andere übernimmt) – vorher `pdh-ha update status`.
 
-### Offene Punkte (Stand 07.12.2026, 0.82.117 auf main)
+### Offene Punkte (Stand 07.12.2026, 0.82.118 auf main)
 
 1. **Netz-Abgleich im Browser mit zwei Quellen:** 0.80.25 ist auf `main`
    und dem Testverbund; die Vorschlagsliste mit zwei eingeschalteten
@@ -2440,6 +2440,17 @@ und 3 drückt bis auf Weiteres der Anwender.
       passt.
     Offen: Merge, Testverbund, 10.10.0.202 (Anwender, mit Sicherung; vorher die Lesebefehle oben),
     Anwender-Antworten zu F1–F5.
+
+63. **0.82.118 Zeit 1 – Nacharbeit aus der Abnahme** (Branch `fix/zeit1-nacharbeit`, keine Migration, kein neues Recht;
+    Abnahme von 0.82.117 am Testverbund 07.12.2026 bestanden, Bericht im Scratchpad `abnahme117/bericht.md`):
+    Laufzeit-Anzeige auf /time rechnet aus `data-started` (Unix-Millisekunden) statt „NaN“, nie negativ; Fenster
+    Starten/Manuell/Bearbeiten der Seite /time passen auf kleine Bildschirme (`te-modal` in `pdh.css`, `100dvh`,
+    Knopfzeile bleibt sichtbar); „Ende vor Beginn“ meldet in der Oberfläche 409 „Das Ende liegt vor dem Beginn.“ wie
+    die Schnittstelle; „1 Minute“ in der Einzahl; Monatsdiagramme laden leise und melden echte Fehler („Diagramme
+    nicht geladen“); Handbuch: Board bucht die späteste freie Lücke ab 1 Minute. Prüfregel für das Server-Protokoll
+    findet jetzt auch das JSON-Format (`"level":"error"`). Schlussprüfung Claude und Codex grün. Offen: Browserprüfung
+    am Testverbund (Fenster bei 390 px, Laufzeit-Anzeige), 10.10.0.202 (Anwender, mit Sicherung). Bekannt: Ein Hinweis
+    steht nach dem Neuladen zweimal in „Letzte Meldungen“.
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
