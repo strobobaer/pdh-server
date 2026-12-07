@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.119] – 2026-12-07
+
+### Neu
+
+- Projekte haben eine Mitgliederliste; Mitglieder sehen das Projekt.
+
+### Sicherheit
+
+- Neue Rechte „Anlagen im Bau – Sonderrecht“ und „Investitionen“ für den kommenden Projektmodus (nur Administratoren).
+
 ## [0.82.118] – 2026-12-07
 
 ### Behoben
