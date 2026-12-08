@@ -36,3 +36,15 @@ Verweis auf Datennetz. Kein neues Recht: Ansehen `system.network`, Ändern wie b
 - Freigabe Push `feat/term3-tailscale` in `D:/hmi-kiosk-pi`.
 - Tailscale-Schlüssel für 10.10.0.14/.17; 0.82.126 auf 10.10.0.202 (mit Sicherung).
 - Kleinbefunde 3b (AGENTS 70: K1–K4) als eigenes kleines Paket.
+
+## Aus der Bestandsaufnahme zu klären (vor dem Plan)
+
+- Kein Code ruft heute `tailscale` auf. Der Dienst läuft als Benutzer `pdh`. Ob dieser Benutzer
+  `tailscale status --json` und `tailscale serve status --json` ohne root aufrufen darf, steht
+  nirgends. Am Testverbund nur lesend prüfen. Danach entscheiden: Aufruf direkt im Web oder neue
+  Route im Update-Agenten (läuft als root), im Muster von `/v1/net/status` mit `netAgentCall`.
+- Die Terminal-Liste (`loadPDHTerminals`) prüft selbst kein Recht. Die Kiosk-Seite verlangt
+  `hmi.manage`, der Entwurf für die Tailnet-Seite nur `system.network`. Festlegen, ob die Liste dort
+  `hmi.manage` zusätzlich verlangt; ohne dieses Recht stattdessen nur ein Verweis.
+- Die Routen für den Kartenschalter und die Tailnet-Namen bleiben bestehen, samt ihrer Rechte. Nur
+  die Formulare ziehen auf die neue Seite um, und das Rückleitungsziel wird angepasst.
