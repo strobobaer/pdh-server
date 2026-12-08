@@ -4,6 +4,7 @@
 package web
 
 import (
+	"path/filepath"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -325,6 +326,7 @@ func TestWorkFeedCloseKeepsCauseAndResolution(t *testing.T) {
 func TestWorkFeedSchlusskorrektur(t *testing.T) {
 	e := newWFEnv(t)
 	e.h.tmpl = loadTestTemplates(t)
+	i18nDir = filepath.Join("..", "..", "web", "i18n")
 	u := e.roleUser("wfsk", e.deptA)
 	e.grant(u.ID, "tickets.edit", e.deptA, true)
 	e.grant(u.ID, "maintenance.edit", e.deptA, true)
@@ -344,14 +346,17 @@ func TestWorkFeedSchlusskorrektur(t *testing.T) {
 	}
 
 	// W4: englische Meldung ohne htmx
+	e.exec(`UPDATE users SET language = 'en' WHERE id = $1::uuid`, u.ID) // die Sprache der Person gilt vor dem Cookie
 	req = httptest.NewRequest("POST", "/work/ticket/"+id+"/feed", strings.NewReader(feedForm("comment", " ").Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.AddCookie(&http.Cookie{Name: "lang", Value: "en"})
+	req.AddCookie(&http.Cookie{Name: "pdh_lang", Value: "en"})
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, withUser(req, u))
-	if rec.Code != http.StatusBadRequest {
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Please enter a report.") || strings.Contains(rec.Body.String(), "Bitte eine Meldung") {
 		t.Errorf("leer: %d %q", rec.Code, rec.Body.String())
 	}
+
+	e.exec(`UPDATE users SET language = 'de' WHERE id = $1::uuid`, u.ID)
 
 	// K3: Maßnahme am Wartungsauftrag schreibt eine Verlaufszeile
 	mid := e.id(`INSERT INTO maintenance_tasks (title, infrastructure_id, priority, status, due_date, assigned_to, created_by)
@@ -366,10 +371,58 @@ func TestWorkFeedSchlusskorrektur(t *testing.T) {
 	// Codex 3/4: archiviert - auch mit htmx nichts geschrieben, Meldung sichtbar
 	e.exec(`UPDATE tickets SET status = 'closed', archived_at = now() WHERE id = $1::uuid`, id)
 	rec = feedPost(h, u, "ticket", id, feedForm("comment", "zu spät"), map[string]string{"HX-Request": "true"})
-	if rec.Code != http.StatusLocked && !(rec.Code == 200 && strings.Contains(rec.Body.String(), "wa-feed-err")) {
-		t.Errorf("htmx archiviert: %d %s", rec.Code, rec.Body.String())
+	if b := rec.Body.String(); rec.Code != 200 || !strings.Contains(b, "wa-feed-err") || !strings.Contains(b, "Archiviert") || strings.Contains(b, "wa-feed-add") || strings.Contains(b, "<textarea") {
+		t.Errorf("htmx archiviert: genau 200, Meldung, kein Formular erwartet: %d %s", rec.Code, b)
+	}
+	if rec = feedPost(h, u, "ticket", id, feedForm("comment", "zu spät"), nil); rec.Code != http.StatusLocked {
+		t.Errorf("ohne htmx archiviert: %d, erwartet 423", rec.Code)
 	}
 	if n := e.count(`SELECT COUNT(*) FROM ticket_comments WHERE ticket_id = $1::uuid`, id); n != 0 {
 		t.Errorf("archiviert beschrieben: %d", n)
+	}
+}
+// Codex Runde 2, Punkt 3: wird der Vorgang zwischen der Prüfung der Anfrage und der Zeilensperre
+// archiviert oder abgeschlossen, zeigt die Ablehnung den frischen Stand – ohne Eingabeformular –
+// und es wird nichts geschrieben.
+func TestWorkFeedRefusalReloadsAfterLock(t *testing.T) {
+	e := newWFEnv(t)
+	e.h.tmpl = loadTestTemplates(t)
+	u := e.roleUser("wflock", e.deptA)
+	e.grant(u.ID, "tickets.edit", e.deptA, true)
+	e.warm()
+	h := feedRouter(e)
+	t.Cleanup(func() { feedBeforeLock = nil })
+	for _, tc := range []struct {
+		name, set string
+		code      int
+		msg       string
+	}{
+		{"archiviert", `status = 'closed', archived_at = now()`, http.StatusLocked, "Archiviert"},
+		{"abgeschlossen", `status = 'closed'`, http.StatusConflict, "abgeschlossen"},
+	} {
+		id := e.ticket("Sperre "+tc.name, "open", e.other)
+		e.exec(`UPDATE tickets SET infrastructure_id = $2::uuid WHERE id = $1::uuid`, id, e.infraA)
+		feedBeforeLock = func(string) {
+			feedBeforeLock = nil
+			e.exec(`UPDATE tickets SET `+tc.set+` WHERE id = $1::uuid`, id)
+		}
+		rec := feedPost(h, u, "ticket", id, feedForm("cause", "zu spät"), map[string]string{"HX-Request": "true"})
+		b := rec.Body.String()
+		if rec.Code != 200 || !strings.Contains(b, "wa-feed-err") || !strings.Contains(b, tc.msg) || strings.Contains(b, "wa-feed-add") || strings.Contains(b, "<textarea") {
+			t.Errorf("%s (htmx): %d %s", tc.name, rec.Code, b)
+		}
+		if n := e.count(`SELECT COUNT(*) FROM tickets WHERE id = $1::uuid AND COALESCE(root_cause,'') <> ''`, id); n != 0 {
+			t.Errorf("%s: trotzdem geschrieben", tc.name)
+		}
+		// ohne htmx: Statuscode der Ablehnung
+		id2 := e.ticket("Sperre2 "+tc.name, "open", e.other)
+		e.exec(`UPDATE tickets SET infrastructure_id = $2::uuid WHERE id = $1::uuid`, id2, e.infraA)
+		feedBeforeLock = func(string) {
+			feedBeforeLock = nil
+			e.exec(`UPDATE tickets SET `+tc.set+` WHERE id = $1::uuid`, id2)
+		}
+		if rec := feedPost(h, u, "ticket", id2, feedForm("cause", "zu spät"), nil); rec.Code != tc.code {
+			t.Errorf("%s (ohne htmx): %d, erwartet %d", tc.name, rec.Code, tc.code)
+		}
 	}
 }

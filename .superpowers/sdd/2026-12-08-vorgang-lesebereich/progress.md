@@ -62,3 +62,10 @@ Ruling (Leiter, Codex 1): Die Kurzsitzung am Leitstand ist eine Person, kein Gas
 - K2 behoben: Board öffnet den Lesebereich nur für Störung, Ticket, Aufgabe, Wartung mit echter Kennung; DOM-Test.
 - K3 behoben: Wartungs-Maßnahme schreibt eine Verlaufszeile „Maßnahme ergänzt“.
 - K4 behoben: Verlauf des Bausteins mit Grenze abgefragt statt `recordHistoryAll` bis 5000.
+
+## Codex Runde 2
+- Ruling Verlauf (Befund 2): Der Verlauf im Feed folgt derselben Regel wie die Detailseite (`queryHistory`), kein eigener Weg. Tests ergänzt (`TestLoadWorkFeedLinksViewAndConstruction`): Verknüpfung auf ein Projekt ohne Ansichtsrecht und auf einen Zielvorgang in Bau-Sperre erscheint nicht im Feed (Titel nicht im HTML/Eintrag), Gegenproben mit Recht bzw. vor dem Bau.
+- Ruling htmx-Ablehnung (Befund 1): htmx-Fragmente antworten bei Ablehnung mit 200 und sichtbarer Meldung (htmx tauscht 4xx nicht aus). `TestWorkFeedSchlusskorrektur` prüft jetzt genau 200, Meldung „Archiviert“, kein Formular (`wa-feed-add`, `<textarea`), nichts geschrieben; ohne HX-Request 423.
+- Befund 3 behoben: Nach einer Ablehnung unter der Zeilensperre (inzwischen archiviert/abgeschlossen) wird der Feed neu geladen (frischer Stand, kein Eingabeformular, Entwurf nicht zurückgegeben). Testhaken `feedBeforeLock` (nur Tests); `TestWorkFeedRefusalReloadsAfterLock` archiviert bzw. schließt zwischen Vorprüfung und Sperre (htmx: 200 ohne Formular; ohne htmx 423/409; nichts geschrieben).
+- Befund 4 behoben: Englischer Fehlertest prüft den englischen Text „Please enter a report.“ (Sprache der Person und `i18nDir` im Test gesetzt; Cookie-Name ist `pdh_lang`, die Sprache der Person geht vor).
+- Befund 5 behoben: `pdh-board.js` zählt die Mehrfachauswahl aus der ganzen Auswahl (auch nicht lesbare Karten); DOM-Test für die gemischte Auswahl (`board_reader_dom.js`).

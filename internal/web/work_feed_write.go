@@ -178,11 +178,18 @@ func (h *Handler) WorkFeedAdd(w http.ResponseWriter, r *http.Request) {
 		werr = h.feedAppendCause(ctx, k, id, col, msgKey, h.feedUserName(ctx, u.ID, u.Username), text, u.ID)
 	}
 	switch {
-	case errors.Is(werr, errFeedArchivedNow):
-		refuse(http.StatusLocked, h.archiveBlockMsg(r), raw, art)
-		return
-	case errors.Is(werr, errFeedClosedNow):
-		refuse(http.StatusConflict, "Der Vorgang ist abgeschlossen.", raw, art)
+	case errors.Is(werr, errFeedArchivedNow), errors.Is(werr, errFeedClosedNow):
+		// frischer Stand statt des vor der Sperre geladenen: kein Eingabeformular mehr
+		if nd, err := h.loadWorkFeed(r, k, id, nil); err == nil {
+			d = nd
+		} else {
+			d.Kinds = nil
+		}
+		if errors.Is(werr, errFeedArchivedNow) {
+			refuse(http.StatusLocked, h.archiveBlockMsg(r), "", art)
+		} else {
+			refuse(http.StatusConflict, "Der Vorgang ist abgeschlossen.", "", art)
+		}
 		return
 	}
 	if werr != nil {
@@ -237,7 +244,13 @@ var (
 // feedLocked führt fn in einer Transaktion aus, nachdem die Zeile des Vorgangs gesperrt und
 // erneut geprüft ist: offen und nicht archiviert. Ein Archivieren oder Abschließen, das zwischen
 // der Prüfung der Anfrage und dem Schreiben passiert, lässt so nichts mehr an den Vorgang.
+// feedBeforeLock: nur für Tests (Wettlauf zwischen Prüfung und Sperre).
+var feedBeforeLock func(id string)
+
 func (h *Handler) feedLocked(ctx context.Context, k workKind, id string, fn func(tx pgx.Tx) error) error {
+	if feedBeforeLock != nil {
+		feedBeforeLock(id)
+	}
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		return err

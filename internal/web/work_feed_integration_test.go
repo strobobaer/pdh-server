@@ -126,3 +126,57 @@ func TestLoadWorkFeedLinksScoped(t *testing.T) {
 		t.Errorf("Verknüpfungen: %q", all)
 	}
 }
+
+// Codex Runde 2 (Ruling): der Verlauf im Feed folgt derselben Regel wie die Detailseite (queryHistory);
+// Verknüpfungen nennen den Titel eines Zielvorgangs nur mit Ansichtsrecht der Art und ohne Bau-Sperre.
+func TestLoadWorkFeedLinksViewAndConstruction(t *testing.T) {
+	e := newWFEnv(t)
+	u := e.roleUser("wffeedv", e.deptA)
+	e.warm()
+	feedLinks := func(id string) string {
+		req := withUser(httptest.NewRequest("GET", "/work/task/"+id+"/feed", nil), u)
+		d, err := e.h.loadWorkFeed(req, workKinds["task"], id, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var all string
+		for _, en := range feedSec(d, "links").Entries {
+			all += en.Text + "|"
+		}
+		return all
+	}
+
+	// 1) Zielvorgang ohne Ansichtsrecht der Art (Projekt)
+	pname := "FeedProj " + e.sfx
+	proj := e.id(`INSERT INTO projects (name, created_by) VALUES ($1, $2::uuid) RETURNING id::text`, pname, e.other)
+	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM tasks WHERE project_id = $1::uuid`, proj); _, _ = e.pool.Exec(context.Background(), `DELETE FROM projects WHERE id = $1::uuid`, proj) })
+	tid := e.id(`INSERT INTO tasks (title, status, created_by, infrastructure_id, project_id) VALUES ($1, 'open', $2::uuid, $3::uuid, $4::uuid) RETURNING id::text`, "FeedTask "+e.sfx, e.other, e.infraA, proj)
+	if got := feedLinks(tid); strings.Contains(got, pname) {
+		t.Errorf("Projekt ohne Ansichtsrecht im Feed: %q", got)
+	}
+	e.grant(u.ID, "projects.view", "", true)
+	e.warm()
+	if got := feedLinks(tid); !strings.Contains(got, pname) {
+		t.Errorf("Projekt mit Ansichtsrecht fehlt (Gegenprobe): %q", got)
+	}
+
+	// 2) Zielvorgang an einer Anlage im Bau (kein Mitglied, kein Sonderrecht)
+	infraBau := e.infra("wfBau", e.deptA, "")
+	src := e.id(`INSERT INTO tasks (title, status, created_by, infrastructure_id) VALUES ($1, 'open', $2::uuid, $3::uuid) RETURNING id::text`, "FeedQuelle "+e.sfx, e.other, e.infraA)
+	tk := "FeedBau " + e.sfx
+	tgt := e.id(`INSERT INTO tickets (title, status, created_by, infrastructure_id, linked_task_id) VALUES ($1, 'open', $2::uuid, $3::uuid, $4::uuid) RETURNING id::text`, tk, e.other, infraBau, src)
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `UPDATE infrastructure SET construction_project_id = NULL, construction_since = NULL WHERE id = $1::uuid`, infraBau)
+		_, _ = e.pool.Exec(bg, `DELETE FROM tickets WHERE id = $1::uuid`, tgt)
+		e.h.forgetConstruction()
+	})
+	if got := feedLinks(src); !strings.Contains(got, tk) {
+		t.Fatalf("Ticket vor dem Bau fehlt (Gegenprobe): %q", got)
+	}
+	e.exec(`UPDATE infrastructure SET construction_project_id = $1::uuid, construction_since = NOW() WHERE id = $2::uuid`, proj, infraBau)
+	e.h.forgetConstruction()
+	if got := feedLinks(src); strings.Contains(got, tk) {
+		t.Errorf("Zielvorgang im Bau im Feed: %q", got)
+	}
+}

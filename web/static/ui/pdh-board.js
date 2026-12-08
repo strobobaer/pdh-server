@@ -386,11 +386,12 @@
       box.hidden = true;
     }
     function sync() {
-      var sel = cards('.wa-card.wa-selected').filter(readable);
-      if (sel.length > 1) {
+      var all = cards('.wa-card.wa-selected'); // Anzahl aus der ganzen Auswahl, auch nicht lesbare Karten
+      var sel = all.filter(readable);
+      if (all.length > 1) {
         shown = '';
         window.pdhFeed.close(host);
-        info.textContent = sel.length + ' ' + T('Vorgänge gewählt');
+        info.textContent = all.length + ' ' + T('Vorgänge gewählt');
         open.hidden = true;
         box.hidden = false;
         return;

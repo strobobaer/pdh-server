@@ -79,6 +79,19 @@ const click = (n, extra) => n.fire('click', Object.assign({ button: 0 }, extra))
   assert.strictEqual(p.reader().hidden, true, 'ohne Auswahl und ohne gelesene Karte verborgen');
 }
 
+// ── Codex 2/5: gemischte Auswahl (ein lesbarer Vorgang + eine nicht lesbare Karte) zählt die ganze Auswahl ──
+{
+  const p = load(fx.full, true);
+  const c1 = p.body.querySelector('.wa-card[data-id="' + F1 + '"]');
+  const cp = p.body.querySelector('.wa-card[data-id="plan:u1"]');
+  c1.classList.add('wa-selected');
+  cp.classList.add('wa-selected');
+  p.board.__waBulkSync();
+  assert.strictEqual(p.calls.indexOf('open:fault:' + F1), -1, 'gemischte Auswahl liest nicht den einen Vorgang');
+  assert.strictEqual(p.reader().hidden, false);
+  assert.strictEqual(p.reader().querySelector('.wa-board-reader-n').textContent, '2 Vorgänge gewählt');
+  assert.strictEqual(p.reader().querySelector('.wa-board-reader-open').hidden, true);
+}
 // ── ohne pdhFeed (klassischer Rahmen) und ohne Verschieberecht ──
 {
   const p = load(fx.full, false);
