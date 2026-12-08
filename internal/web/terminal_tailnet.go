@@ -97,6 +97,8 @@ type tailnetTopology struct {
 	Servers []string // eigener zuerst, ohne Zeugen
 	Active  string
 	Unknown bool
+	// Contradiction: Spiegelschalter an, aber pdh-ha meldet keinen Verbund (Unknown ist dann auch wahr).
+	Contradiction bool
 }
 
 // tailnetTopoTimeout: Frist für die lokale pdh-ha-Abfrage je Aufruf (kein Zwischenspeicher, kein Wettlauf).
@@ -131,7 +133,7 @@ func (h *Handler) tailnetTopologyFetch(ctx context.Context) tailnetTopology {
 	}
 	if fetch == nil { // pdh-ha nicht eingerichtet: Einzelserver (mit Spiegelschalter ist das widersprüchlich)
 		if mirror {
-			t.Unknown = true
+			t.Unknown, t.Contradiction = true, true
 		} else {
 			t.Active = self
 		}
@@ -144,7 +146,7 @@ func (h *Handler) tailnetTopologyFetch(ctx context.Context) tailnetTopology {
 	}
 	if !st.Configured { // pdh-ha da, aber kein Verbund eingerichtet: Einzelserver
 		if mirror {
-			t.Unknown = true
+			t.Unknown, t.Contradiction = true, true
 		} else {
 			t.Active = self
 		}
@@ -196,12 +198,37 @@ type tailnetServerView struct {
 	Value string
 }
 
+// tailnetHint: Grund, warum die Karte keine Felder zeigt.
+type tailnetHint int
+
+const (
+	tailnetHintNone          tailnetHint = iota
+	tailnetHintUnreadable                // Verbundstatus nicht lesbar
+	tailnetHintContradiction             // Spiegel, aber kein Verbund eingerichtet
+)
+
+// IsContradiction: für die Vorlage.
+func (k tailnetHint) IsContradiction() bool { return k == tailnetHintContradiction }
+
+// tailnetCard: Formularzeilen und Hinweis aus einer einzigen Abfrage.
+func (h *Handler) tailnetCard(ctx context.Context) ([]tailnetServerView, tailnetHint) {
+	t := h.tailnetTopologyOf(ctx)
+	switch {
+	case t.Contradiction:
+		return nil, tailnetHintContradiction
+	case t.Unknown:
+		return nil, tailnetHintUnreadable
+	}
+	return h.tailnetViewsOf(ctx, t), tailnetHintNone
+}
+
 // tailnetServerViews: Formularzeilen mit den gespeicherten Werten.
 func (h *Handler) tailnetServerViews(ctx context.Context) []tailnetServerView {
-	t := h.tailnetTopologyOf(ctx)
-	if t.Unknown { // Karte erst wieder, wenn der Verbundzustand lesbar ist
-		return nil
-	}
+	v, _ := h.tailnetCard(ctx)
+	return v
+}
+
+func (h *Handler) tailnetViewsOf(ctx context.Context, t tailnetTopology) []tailnetServerView {
 	var out []tailnetServerView
 	for _, n := range t.Servers {
 		out = append(out, tailnetServerView{Name: n, Self: n == t.Self, Value: h.terminalTailnetURLOf(ctx, n)})

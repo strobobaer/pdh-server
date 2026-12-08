@@ -88,10 +88,14 @@ func TestCoreSettingsTailnetCard(t *testing.T) {
 	}
 	// Q3: Verbundstatus nicht lesbar – statt der Felder ein Hinweis, keine Felder
 	const unreadable = "Verbundstatus gerade nicht lesbar – die Felder erscheinen, sobald beide Server antworten. Seite in einer Minute neu laden."
-	if page := renderPage(t, tmpl, "core_settings", CoreSettingsPageData{CanTerminalSettings: true, TerminalIdle: 120, TailnetUnreadable: true}); !strings.Contains(page, unreadable) || strings.Contains(page, "name=\"tailnet.") {
+	if page := renderPage(t, tmpl, "core_settings", CoreSettingsPageData{CanTerminalSettings: true, TerminalIdle: 120, TailnetHint: tailnetHintUnreadable}); !strings.Contains(page, unreadable) || strings.Contains(page, "name=\"tailnet.") {
 		t.Error("Hinweis bei nicht lesbarem Verbundstatus fehlt oder Felder sichtbar")
 	}
-	if page := renderPage(t, tmpl, "core_settings", CoreSettingsPageData{CanTerminalSettings: true, TerminalIdle: 120}); strings.Contains(page, "Verbundstatus gerade nicht lesbar") {
+	const contradiction = "Der Server meldet sich als Spiegel, ist aber nicht im Verbund eingerichtet – bitte pdh-ha prüfen."
+	if page := renderPage(t, tmpl, "core_settings", CoreSettingsPageData{CanTerminalSettings: true, TerminalIdle: 120, TailnetHint: tailnetHintContradiction}); !strings.Contains(page, contradiction) || strings.Contains(page, "Verbundstatus gerade nicht lesbar") {
+		t.Error("Hinweis zum widersprüchlichen Einzelserver fehlt oder verwechselt")
+	}
+	if page := renderPage(t, tmpl, "core_settings", CoreSettingsPageData{CanTerminalSettings: true, TerminalIdle: 120}); strings.Contains(page, "Verbundstatus gerade nicht lesbar") || strings.Contains(page, "nicht im Verbund eingerichtet") {
 		t.Error("Hinweis ohne Fehler sichtbar")
 	}
 	page := renderPage(t, tmpl, "core_settings", CoreSettingsPageData{CanTerminalSettings: true, TerminalIdle: 120,

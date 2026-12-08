@@ -203,3 +203,24 @@ func TestTailnetHangingFetchTimesOut(t *testing.T) {
 		t.Errorf("abgebrochene Anfrage: %q nach %v", got, time.Since(start))
 	}
 }
+
+// P2: Karte und Hinweis aus einer Abfrage; der Hinweis unterscheidet nicht lesbar und widersprüchlichen Einzelserver.
+func TestTailnetCardFromOneFetch(t *testing.T) {
+	ctx := context.Background()
+	calls := 0
+	h := &Handler{}
+	h.mirrorPeerFetch = func(context.Context) (haStatus, error) { calls++; return haStatus{}, errors.New("weg") }
+	if v, hint := h.tailnetCard(ctx); v != nil || hint != tailnetHintUnreadable || calls != 1 {
+		t.Errorf("nicht lesbar: %v %v, Abfragen %d", v, hint, calls)
+	}
+	h = &Handler{}
+	h.mirrorPeerFetch = func(context.Context) (haStatus, error) { calls++; return haStatus{}, nil } // nicht eingerichtet
+	h.SetMirror(MirrorInfo{On: true})
+	if v, hint := h.tailnetCard(ctx); v != nil || hint != tailnetHintContradiction {
+		t.Errorf("Spiegel ohne Verbund: %v %v", v, hint)
+	}
+	h = tailnetFakeHA("aktiv", "passiv", false)
+	if v, hint := h.tailnetCard(ctx); len(v) != 2 || hint != tailnetHintNone {
+		t.Errorf("gesund: %v %v", v, hint)
+	}
+}
