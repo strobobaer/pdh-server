@@ -30,6 +30,14 @@ type commentModule struct {
 	Table, CommentsTable, FK string
 	// Add legt den Kommentar an (Ticket über den Dienst des Moduls).
 	Add func(h *Handler, ctx context.Context, id, uid, text string) error
+	// Write prüft das Schreibrecht (nil = wie bisher ohne Recht: Ticket, KVP, Störung).
+	Write func(h *Handler, r *http.Request, id string) bool
+}
+
+// canWriteComment: Kommentare an Aufgaben und Wartung wie Maßnahmen (Bearbeiten-Recht in der
+// Abteilung des Vorgangs oder beteiligt).
+func canWriteComment(key string) func(h *Handler, r *http.Request, id string) bool {
+	return func(h *Handler, r *http.Request, id string) bool { return h.canWriteAction(r, key, id) }
 }
 
 var commentModules = map[string]commentModule{
@@ -40,7 +48,7 @@ var commentModules = map[string]commentModule{
 			}
 			_, err := h.tickets.AddComment(ctx, id, uid, text)
 			return err
-		}},
+		}, nil},
 	"fault": {"faults", "fault_comments", "fault_id",
 		func(h *Handler, ctx context.Context, id, uid, text string) error {
 			// Störmeldungen haben seit Migration 231 eigene Kommentare; der
@@ -48,12 +56,22 @@ var commentModules = map[string]commentModule{
 			_, err := h.db.Exec(ctx, `INSERT INTO fault_comments (fault_id, user_id, text)
 				VALUES ($1::uuid, $2::uuid, $3)`, id, uid, text)
 			return err
-		}},
+		}, nil},
 	"kvp": {"kvp_ideas", "kvp_comments", "idea_id",
 		func(h *Handler, ctx context.Context, id, uid, text string) error {
 			_, err := h.db.Exec(ctx, `INSERT INTO kvp_comments (idea_id, user_id, text) VALUES ($1::uuid, $2, $3)`, id, nullID(uid), text)
 			return err
-		}},
+		}, nil},
+	"task": {"tasks", "task_comments", "task_id",
+		func(h *Handler, ctx context.Context, id, uid, text string) error {
+			_, err := h.db.Exec(ctx, `INSERT INTO task_comments (task_id, user_id, text) VALUES ($1::uuid, $2::uuid, $3)`, id, uid, text)
+			return err
+		}, canWriteComment("task")},
+	"maintenance_task": {"maintenance_tasks", "maintenance_task_comments", "task_id",
+		func(h *Handler, ctx context.Context, id, uid, text string) error {
+			_, err := h.db.Exec(ctx, `INSERT INTO maintenance_task_comments (task_id, user_id, text) VALUES ($1::uuid, $2::uuid, $3)`, id, uid, text)
+			return err
+		}, canWriteComment("maintenance_task")},
 }
 
 // commentRow: ein Kommentar.
@@ -106,6 +124,14 @@ func (h *Handler) RecordCommentsWeb(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) RecordCommentsAddWeb(w http.ResponseWriter, r *http.Request) {
 	key, cm, id, ok := h.commentsContext(w, r)
 	if !ok {
+		return
+	}
+	if cm.Write != nil && !cm.Write(h, r, id) {
+		refuseBlock(w, r, http.StatusForbidden, "Dafür fehlt die Berechtigung.", func(m string) { h.renderComments(w, r, key, cm, id, m, "", false) })
+		return
+	}
+	if h.recordArchived(r.Context(), key, id) {
+		refuseBlock(w, r, http.StatusLocked, h.archiveBlockMsg(r), func(m string) { h.renderComments(w, r, key, cm, id, m, "", false) })
 		return
 	}
 	text, raw, code, msg := blockText(w, r, "text", commentMaxLen, "Bitte einen Kommentar eingeben.", "Der Kommentar darf höchstens %d Zeichen haben.")
