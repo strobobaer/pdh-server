@@ -3,6 +3,7 @@
 package web
 
 import (
+	"context"
 	"testing"
 	"time"
 )
@@ -51,23 +52,26 @@ func TestTailnetSeenRaceWithDelete(t *testing.T) {
 		_, _ = e.pool.Exec(e.ctx, `DELETE FROM app_settings WHERE key = $1`, keyTerminalTailnetSeenPrefix+devID)
 		_, _ = e.pool.Exec(e.ctx, `DELETE FROM terminal_devices WHERE id = $1::uuid`, devID)
 	})
+	// Gesamtfrist: alle Datenbankaufrufe dieses Tests laufen unter diesem Kontext, der Test kann nicht länger hängen.
+	ctx, cancel := context.WithTimeout(e.ctx, 10*time.Second)
+	defer cancel()
 	h := &Handler{db: e.pool}
-	tx, err := e.pool.Begin(e.ctx)
+	tx, err := e.pool.Begin(ctx)
 	e.must(err)
-	t.Cleanup(func() { _ = tx.Rollback(e.ctx) }) // nach einem Fehlschlag die Sperre lösen, bevor aufgeräumt wird
-	e.must(deleteTerminalDeviceTx(e.ctx, tx, devID))
+	t.Cleanup(func() { _ = tx.Rollback(context.Background()) }) // nach einem Fehlschlag die Sperre lösen, bevor aufgeräumt wird
+	e.must(deleteTerminalDeviceTx(ctx, tx, devID))
 	done := make(chan struct{})
 	go func() {
-		h.noteTerminalTailnetSeen(e.ctx, devID)
+		h.noteTerminalTailnetSeen(ctx, devID)
 		close(done)
 	}()
 	var txPID int
-	e.must(tx.QueryRow(e.ctx, `SELECT pg_backend_pid()`).Scan(&txPID))
+	e.must(tx.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&txPID))
 	// warten, bis die Merk-Abfrage belegbar von der Löschtransaktion blockiert wird (statt fester Zeit)
 	waiting := false
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline) && !waiting; {
 		var n int
-		e.must(e.pool.QueryRow(e.ctx, `SELECT COUNT(*) FROM pg_stat_activity
+		e.must(e.pool.QueryRow(ctx, `SELECT COUNT(*) FROM pg_stat_activity
 			WHERE datname = current_database() AND wait_event_type = 'Lock'
 			  AND query LIKE '%FROM terminal_devices%FOR KEY SHARE%'
 			  AND $1 = ANY(pg_blocking_pids(pid))`, txPID).Scan(&n))
@@ -87,14 +91,14 @@ func TestTailnetSeenRaceWithDelete(t *testing.T) {
 		t.Fatal("Merken lief an der offenen Löschung vorbei")
 	default:
 	}
-	e.must(tx.Commit(e.ctx))
+	e.must(tx.Commit(ctx))
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("Merken hängt nach dem Commit")
 	}
 	var n int
-	e.must(e.pool.QueryRow(e.ctx, `SELECT COUNT(*) FROM app_settings WHERE key = $1`, keyTerminalTailnetSeenPrefix+devID).Scan(&n))
+	e.must(e.pool.QueryRow(ctx, `SELECT COUNT(*) FROM app_settings WHERE key = $1`, keyTerminalTailnetSeenPrefix+devID).Scan(&n))
 	if n != 0 {
 		t.Errorf("%d Zeilen nach der Löschung", n)
 	}
