@@ -239,6 +239,7 @@ func TestRawInfraFindingsNegative(t *testing.T) {
 		}
 	}
 }
+
 // TestRawInfraParamNegative: eine Hilfsfunktion, die .nodes eines globalInfra-Parameters (oder
 // -Empfängers) liest, ohne in der Erlaubnisliste zu stehen, wird gemeldet.
 func TestRawInfraParamNegative(t *testing.T) {
