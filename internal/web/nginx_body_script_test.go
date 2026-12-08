@@ -149,8 +149,21 @@ func TestNginxBodyLimitScript(t *testing.T) {
 	}
 	// 7) „location /“ bindet etwas ein oder steht in einer Zeile: nichts geschrieben, Warnung
 	inc := strings.Replace(body, "        proxy_pass http://127.0.0.1:8090;\n    }\n}\n", "        proxy_pass http://127.0.0.1:8090;\n        include snippets/pdh-limits.conf;\n    }\n}\n", 1)
-	if got, o := run(write(inc)); got != inc || !strings.Contains(o, "WARNUNG") {
-		t.Errorf("include: %s\n%s", got, o)
+	// include in „location /“: gar nichts schreiben (auch keine WebSocket-Blöcke, keine Map), Exit ungleich 0 –
+	// mit und ohne Pfade (ohne Pfade bleibt auch die Grenze unberührt)
+	for _, args := range [][]string{nil, {"--paths", "code n8n pgadmin"}} {
+		incSite := write(inc)
+		got, o, rerr := runEnv(incSite, nil, args...)
+		if rerr == nil || got != inc || !strings.Contains(o, "WARNUNG") || !strings.Contains(o, "include") {
+			t.Errorf("include %v: err=%v\n%s\n%s", args, rerr, got, o)
+		}
+		if _, serr := os.Stat(filepath.Join(filepath.Dir(incSite), "map.conf")); serr == nil {
+			t.Errorf("include %v: Map angelegt", args)
+		}
+		if _, serr := os.Stat(filepath.Join(filepath.Dir(incSite), "bak")); serr == nil {
+			t.Errorf("include %v: Sicherung angelegt, obwohl nichts geschrieben wird", args)
+		}
+		noLeftovers(incSite)
 	}
 	one := "server {\n    listen 443;\n    location / { proxy_pass http://127.0.0.1:8090; }\n}\n"
 	if got, o := run(write(one)); got != one || !strings.Contains(o, "in einer Zeile") {

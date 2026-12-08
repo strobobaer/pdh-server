@@ -23,8 +23,10 @@ set -Eeuo pipefail
 #     Grenze aus „http {“ oder einer eingebundenen Datei – ohne „nginx -T“ auszuwerten, das den Gültigkeits-
 #     bereich der Werte nicht verlässlich unterscheiden lässt. Eine größere Grenze auf http-Ebene wird für „/“
 #     damit auf den gewünschten Wert gesetzt (das PDH nimmt ohnehin höchstens 64 MB je Anfrage).
-#   - Bindet „location /“ eine Datei ein (include) oder steht der Block in einer Zeile, schreibt das Skript
-#     nichts und warnt.
+#   - Bindet „location /“ eine Datei ein (include), schreibt das Skript gar nichts (auch keine WebSocket-Blöcke
+#     und keine Map), warnt und endet mit Fehlercode 1. Steht der Block in einer Zeile, schreibt es nichts und warnt.
+#   - Ruling: Eine größere Grenze auf http-Ebene wird für „/“ auf den gewünschten Wert (64m) gesetzt; das ist
+#     hingenommen, weil das PDH ohnehin höchstens 60 MiB je Anfrage annimmt.
 #
 # Je Pfad (code, n8n, pgadmin) kommt vor „location / {“ ein Block
 #   location ^~ /PFAD/ { … Upgrade/Connection, HTTP/1.1, lange Zeitlimits … }
@@ -207,8 +209,8 @@ SITE_AWK='
       st = ""
       if (q && oneline) st = "ONELINE"
       else if (q) {
-        if (locval != "") st = "LOC " locval
-        else if (locinc) st = "INC"
+        if (locinc) st = "INC"
+        else if (locval != "") st = "LOC " locval
         else st = "INS"
       }
       if (mode == "report") {
@@ -280,7 +282,7 @@ while IFS= read -r line; do
     UP) UPSTREAM="$v" ;;
     MISSING) missing="$missing $v" ;;
     INS) NEED_BODY=1 ;;
-    INC) WARN="„location /“ bindet eine Datei ein (include) – das Skript schreibt dort nichts. Bitte prüfen, dass client_max_body_size mindestens $BODY ist."; err "WARNUNG: $WARN" ;;
+    INC) STOP=1; err "WARNUNG: „location /“ in $SITE bindet eine Datei ein (include) – sie kann eine eigene client_max_body_size oder Weiterleitungen enthalten. Nichts geändert (auch keine WebSocket-Blöcke und keine Map). Bitte von Hand client_max_body_size $BODY und die WebSocket-Blöcke eintragen (Handbuch)." ;;
     ONELINE) WARN="„location /“ steht in $SITE in einer Zeile – das Skript schreibt dort nichts. Bitte von Hand client_max_body_size $BODY eintragen."; err "WARNUNG: $WARN" ;;
     SRVINC) STOP=1; err "WARNUNG: Im PDH-Server-Block von $SITE steht ein „include“ auf server-Ebene – es kann eigene location- oder Grenzen-Einträge enthalten. Nichts geändert. Bitte von Hand client_max_body_size $BODY und die WebSocket-Blöcke eintragen (Handbuch)." ;;
     SRVBODY) STOP=1; err "WARNUNG: Im PDH-Server-Block von $SITE steht auf server-Ebene client_max_body_size $v – das Skript ändert das nicht und trägt auch sonst nichts ein. Bitte von Hand auf mindestens $BODY setzen bzw. die WebSocket-Blöcke eintragen (Handbuch)." ;;
