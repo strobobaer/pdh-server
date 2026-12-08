@@ -3053,14 +3053,14 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 
 <section class="hb-ch" id="admin" data-title="Administration" data-pages="roles icons ui-catalog ui-layout pki core-settings services service services-admin mcp mcp-proposals">
   <h2><i class="ti ti-settings"></i> Administration</h2>
-  {{template "hb-fig-settingstree" .}}
   <div class="hb-howto" id="hb-rolestree"><b><i class="ti ti-shield-lock"></i> Rollen und Rechte (neue Oberfläche)</b>
     <ol class="hb-steps">
       <li>Öffne <b>Rollen &amp; Rechte</b>. Links stehen die <b>Rangstufen</b> von oben nach unten, darunter die Rollen mit der Zahl ihrer Benutzer.</li>
       <li>Klicke eine Rolle an: In der Mitte siehst du nur ihre Rechte. Ohne Auswahl zeigt die Seite alle Rollen nebeneinander.</li>
       <li>Im Menüband unter <b>Rolle</b> stehen <b>Rolle anlegen</b>, <b>Rang ändern</b>, <b>Abteilung</b> und <b>Löschen</b>. Eine Rolle mit gleichem oder höherem Rang als deinem kannst du nicht ändern – der Knopf ist dann grau, der Grund steht dabei. Eingebaute Rollen lassen sich nicht löschen.</li>
       <li>Änderungen an Rang, Abteilung und Rechten speichern sich beim Ändern selbst; <b>Speichern</b> im Band bleibt grau.</li>
-    </ol></div>
+    </ol>
+    {{template "hb-fig-rolestree"}}</div>
   <div class="hb-howto"><b><i class="ti ti-binary-tree"></i> Einstellungen finden (neue Oberfläche)</b>
     <ol class="hb-steps">
       <li>Öffne eine Einstellseite, zum Beispiel <b>Core-Einstellungen</b>, <b>Server-Einstellungen</b> oder <b>Datensicherung</b>. Links steht der <b>Einstellbaum</b> mit Gruppen wie „Allgemein“, „Server“ oder „Updates &amp; Sicherung“.</li>
@@ -3070,7 +3070,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Im Baum stehen nur Seiten, die du mit deinen Rechten öffnen darfst. Wer nur einzelne Rechte hat, sieht nur seine Abschnitte. Fehlt dir eine Seite, frag deinen Administrator. Öffnest du eine alte Adresse oder ein Lesezeichen auf einen Abschnitt, den du nicht (mehr) sehen darfst, zeigt das PDH deinen ersten Eintrag im Baum.</li>
       <li>Strg+K findet auch Einstellseiten: Tippe ein Stichwort wie „abmelden“ ein und wähle den Eintrag.</li>
       <li>Im Bereich <b>Verwaltung</b> der neuen Oberfläche gibt es oben im Menüband nur drei Reiter: <b>Systemeinstellungen</b> (alle Einstellseiten des Baums), <b>Benutzer &amp; Abteilungen</b> (Benutzerliste, Person, Abteilungen &amp; Gruppen, Organigramm) und <b>Rollen &amp; Rechte</b>. Einen Reiter siehst du nur, wenn du mindestens eine seiner Seiten öffnen darfst. Die Funktionen der offenen Seite stehen unter dem aktiven Reiter; das Band <b>Einstellungen</b> mit den Core- und Server-Einstellungen bleibt, wie es war. <b>Gestaltung</b> und <b>Seitenaufbau</b> findest du im Einstellbaum unter „Stammdaten &amp; Gestaltung“.</li>
-    </ol></div>
+    </ol>
+    {{template "hb-fig-settingstree" .}}</div>
   <div class="hb-howto" id="hb-cockpit"><b><i class="ti ti-layout-dashboard"></i> Das Cockpit der Einstellungen</b>
     <ol class="hb-steps">
       <li>Öffne in der neuen Oberfläche die <b>Core-Einstellungen</b>, ohne links im Baum einen Eintrag zu wählen. In der Mitte steht dann das <b>Cockpit</b>: Kacheln mit dem Stand des Systems – <b>Version &amp; Updates</b>, <b>Letzte Sicherung</b>, <b>Verbund</b>, <b>E-Mail-Versand</b>, <b>Zertifikate</b> und <b>Offene Warnungen</b>.</li>
