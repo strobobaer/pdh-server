@@ -223,14 +223,23 @@ func cfdNoRedirect(*http.Request, []*http.Request) error { return http.ErrUseLas
 
 // cfdLimitError: Abfragegrenze von GitHub (60 je Stunde und Internet-Adresse ohne Anmeldung);
 // zählt für errors.Is als errCfdRateLimit, nennt aber den Zeitpunkt (Ortszeit).
-type cfdLimitError struct{ Reset time.Time }
+type cfdLimitError struct {
+	Reset     time.Time
+	Secondary bool // zu viele Abfragen in kurzer Zeit (Kontingent nicht aufgebraucht)
+}
 
 func (e *cfdLimitError) Is(target error) bool { return target == errCfdRateLimit }
 
 func (e *cfdLimitError) Error() string {
 	msg := "GitHub lässt gerade keine weiteren Abfragen zu (Grenze von 60 je Stunde für dieses Netz erreicht)."
+	if e.Secondary {
+		msg = "GitHub bremst gerade zu viele Abfragen."
+	}
 	if !e.Reset.IsZero() {
 		r, now := e.Reset.Local(), time.Now().Local()
+		if t := r.Truncate(time.Minute); t.Before(r) { // auf die nächste Minute aufrunden
+			r = t.Add(time.Minute)
+		}
 		label := r.Format("15:04") + " Uhr"
 		if r.Format("2006-01-02") != now.Format("2006-01-02") {
 			label = r.Format("02.01.2006 15:04") + " Uhr"
@@ -242,18 +251,35 @@ func (e *cfdLimitError) Error() string {
 
 // cfdLimitFrom liest den Zeitpunkt aus Retry-After (Sekunden oder Datum) bzw. X-RateLimit-Reset.
 func cfdLimitFrom(resp *http.Response, now time.Time) error {
-	e := &cfdLimitError{}
+	var retry, reset time.Time
 	if ra := strings.TrimSpace(resp.Header.Get("Retry-After")); ra != "" {
 		if s, err := strconv.Atoi(ra); err == nil && s >= 0 {
-			e.Reset = now.Add(time.Duration(s) * time.Second)
+			retry = now.Add(time.Duration(s) * time.Second)
 		} else if t, err := http.ParseTime(ra); err == nil {
-			e.Reset = t
+			retry = t
 		}
 	}
-	if e.Reset.IsZero() {
-		if s, err := strconv.ParseInt(strings.TrimSpace(resp.Header.Get("X-RateLimit-Reset")), 10, 64); err == nil && s > 0 {
-			e.Reset = time.Unix(s, 0)
+	if s, err := strconv.ParseInt(strings.TrimSpace(resp.Header.Get("X-RateLimit-Reset")), 10, 64); err == nil && s > 0 {
+		reset = time.Unix(s, 0)
+	}
+	primary := strings.TrimSpace(resp.Header.Get("X-RateLimit-Remaining")) == "0"
+	e := &cfdLimitError{Secondary: !primary}
+	if primary { // der spätere Zeitpunkt aus Reset und Retry-After
+		e.Reset = reset
+		if retry.After(e.Reset) {
+			e.Reset = retry
 		}
+	} else { // Retry-After, sonst eine Minute (Empfehlung von GitHub)
+		e.Reset = retry
+		if e.Reset.IsZero() {
+			e.Reset = now.Add(time.Minute)
+		}
+	}
+	// mindestens eine Minute, höchstens 2 Stunden (wie im PDH)
+	if e.Reset.Before(now.Add(time.Minute)) {
+		e.Reset = now.Add(time.Minute)
+	} else if e.Reset.After(now.Add(2 * time.Hour)) {
+		e.Reset = now.Add(2 * time.Hour)
 	}
 	return e
 }

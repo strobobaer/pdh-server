@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -409,6 +410,33 @@ func TestCfdLimitMessageHasTime(t *testing.T) {
 	_, err := a.cfdFetchRelease(t.Context(), "2026.12.0")
 	if !errors.Is(err, errCfdRateLimit) || !strings.Contains(err.Error(), "Wieder möglich ab ") || strings.Contains(err.Error(), "Wortlaut") {
 		t.Errorf("Text: %v", err)
+	}
+}
+
+func TestCfdLimitSecondaryAndClamp(t *testing.T) {
+	now := time.Now()
+	mk := func(status int, h map[string]string) *cfdLimitError {
+		r := &http.Response{StatusCode: status, Header: http.Header{}}
+		for k, v := range h {
+			r.Header.Set(k, v)
+		}
+		return cfdLimitFrom(r, now).(*cfdLimitError)
+	}
+	e := mk(429, map[string]string{"X-RateLimit-Remaining": "30", "X-RateLimit-Reset": strconv.FormatInt(now.Add(50*time.Minute).Unix(), 10)})
+	if !e.Secondary || e.Reset.Sub(now) != time.Minute || strings.Contains(e.Error(), "60 je Stunde") {
+		t.Errorf("sekundär ohne Retry-After: %+v %s", e, e.Error())
+	}
+	e = mk(403, map[string]string{"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": strconv.FormatInt(now.Add(10*time.Minute).Unix(), 10), "Retry-After": "1500"})
+	if e.Secondary || e.Reset.Sub(now) < 24*time.Minute {
+		t.Errorf("primär, späterer Zeitpunkt: %+v", e)
+	}
+	e = mk(403, map[string]string{"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": strconv.FormatInt(now.Add(10*time.Hour).Unix(), 10)})
+	if e.Reset.Sub(now) > 2*time.Hour+time.Second {
+		t.Errorf("Obergrenze 2 h: %v", e.Reset.Sub(now))
+	}
+	e = mk(403, map[string]string{"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": strconv.FormatInt(now.Add(-time.Hour).Unix(), 10)})
+	if e.Reset.Sub(now) < time.Minute {
+		t.Errorf("Untergrenze 1 min: %v", e.Reset.Sub(now))
 	}
 }
 
