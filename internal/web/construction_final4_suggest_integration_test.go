@@ -74,10 +74,16 @@ func TestConstructionFinal4SuggestStaleNotReturned(t *testing.T) {
 	h.forgetConstruction()
 	ta := e.id(`INSERT INTO tasks (title, status, infrastructure_id, project_id, created_by, due_date) VALUES ($1, 'open', $2::uuid, $3::uuid, $4::uuid, now() + interval '2 days') RETURNING id::text`,
 		mark+" Aufgabe", e.presse, e.project, e.creator)
+	// Kontrolle (L3): eine Aufgabe an der sichtbaren Halle bleibt nach dem Neuaufbau im Index
+	ctrlMark := "FinalL3" + strings.ReplaceAll(e.sfx, "-", "")
+	tc := e.id(`INSERT INTO tasks (title, status, infrastructure_id, project_id, created_by, due_date) VALUES ($1, 'open', $2::uuid, $3::uuid, $4::uuid, now() + interval '2 days') RETURNING id::text`,
+		ctrlMark+" Aufgabe", e.halle, e.project, e.creator)
 	t.Cleanup(func() {
 		suggestLoadHook = nil
-		_, _ = e.pool.Exec(context.Background(), `DELETE FROM record_history WHERE ref_id = $1`, ta)
-		_, _ = e.pool.Exec(context.Background(), `DELETE FROM tasks WHERE id = $1::uuid`, ta)
+		for _, id := range []string{ta, tc} {
+			_, _ = e.pool.Exec(context.Background(), `DELETE FROM record_history WHERE ref_id = $1`, id)
+			_, _ = e.pool.Exec(context.Background(), `DELETE FROM tasks WHERE id = $1::uuid`, id)
+		}
 		suggestions.mu.Lock()
 		delete(suggestions.idx, "title")
 		delete(suggestions.built, "title")
@@ -96,12 +102,17 @@ func TestConstructionFinal4SuggestStaleNotReturned(t *testing.T) {
 		}
 	}
 	s := h.suggester(context.Background(), "title")
-	if s != nil {
-		suggestions.mu.Lock()
-		res := s.Suggest(mark, 6)
-		suggestions.mu.Unlock()
-		if len(res.Items) > 0 {
-			t.Errorf("die Antwort enthält Texte aus der inzwischen gesperrten Anlage: %v", res.Items)
-		}
+	if s == nil {
+		t.Fatal("kein Vorschlagsindex: der Neuaufbau lieferte nichts")
+	}
+	suggestions.mu.Lock()
+	res := s.Suggest(mark, 6)
+	ctrl := s.Suggest(ctrlMark, 6)
+	suggestions.mu.Unlock()
+	if len(res.Items) > 0 {
+		t.Errorf("die Antwort enthält Texte aus der inzwischen gesperrten Anlage: %v", res.Items)
+	}
+	if len(ctrl.Items) == 0 {
+		t.Error("der sichtbare Kontrollvorschlag fehlt: der Index wurde nicht neu aufgebaut, sondern ist nur leer")
 	}
 }
