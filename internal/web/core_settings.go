@@ -790,8 +790,9 @@ func (h *Handler) checkGitHubUpdate(ctx context.Context) error {
 	_ = h.setUpdateSetting(ctx, "update_last_check_error", "")
 	// Sperre nur löschen, wenn sie seit dem Start dieser Prüfung nicht neu gesetzt wurde
 	if h.getUpdateSetting(ctx, githubRetryKey, "") == startRetry {
-		_ = h.setUpdateSetting(ctx, githubRetryKey, "")
-		_ = h.setUpdateSetting(ctx, githubRetryKindKey, "")
+		if err := h.setUpdateSetting(ctx, githubRetryKey, ""); err != nil {
+			componentLog("update").Warn().Err(err).Msg("github-sperre konnte nicht gelöscht werden")
+		}
 	}
 	return h.setUpdateSetting(ctx, "update_last_checked_at", time.Now().UTC().Format(time.RFC3339))
 }

@@ -270,3 +270,17 @@ func TestGitHubBlockedKeepsKind(t *testing.T) {
 		}
 	}
 }
+
+func TestParseGitHubRetryOneValue(t *testing.T) {
+	at, sec := parseGitHubRetry("2026-12-08T06:20:00Z secondary")
+	if !sec || at.IsZero() {
+		t.Fatalf("sekundär nicht erkannt: %v %v", at, sec)
+	}
+	at, sec = parseGitHubRetry("2026-12-08T06:20:00Z")
+	if sec || at.IsZero() {
+		t.Fatalf("primär falsch gelesen: %v %v", at, sec)
+	}
+	if at, _ = parseGitHubRetry(""); !at.IsZero() {
+		t.Fatal("leerer Wert muss keine Sperre sein")
+	}
+}

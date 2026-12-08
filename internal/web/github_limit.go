@@ -84,9 +84,10 @@ func githubLimitFrom(resp *http.Response, body []byte, now time.Time) (*githubRa
 }
 
 const (
-	githubRetryKey     = "update_github_retry_at"
-	githubRetryKindKey = "update_github_retry_kind" // "secondary" oder leer (primär)
-	githubStepTimeout  = 10 * time.Second           // Zeitbudget je Schritt
+	// Zeitpunkt und Art in einem Wert („<RFC3339>“ oder „<RFC3339> secondary“), damit beide immer
+	// zusammen geschrieben und gelöscht werden.
+	githubRetryKey    = "update_github_retry_at"
+	githubStepTimeout = 10 * time.Second // Zeitbudget je Schritt
 )
 
 // githubStep: eigenes, frisches Zeitbudget für einen Schritt (unabhängig vom Rest der Prüfung).
@@ -96,14 +97,21 @@ func githubStep(ctx context.Context) (context.Context, context.CancelFunc) {
 
 // githubRetryAt: gemerkter Zeitpunkt, vor dem keine API-Abfrage gesendet wird.
 func (h *Handler) githubRetryAt(ctx context.Context) time.Time {
-	t, _ := time.Parse(time.RFC3339, h.getUpdateSetting(ctx, githubRetryKey, ""))
+	t, _ := parseGitHubRetry(h.getUpdateSetting(ctx, githubRetryKey, ""))
 	return t
+}
+
+// parseGitHubRetry: Zeitpunkt und ob es die sekundäre Grenze ist.
+func parseGitHubRetry(v string) (time.Time, bool) {
+	at, kind, _ := strings.Cut(strings.TrimSpace(v), " ")
+	t, _ := time.Parse(time.RFC3339, at)
+	return t, kind == "secondary"
 }
 
 // githubBlocked: Sperre aktiv? Liefert den Fehler mit dem Zeitpunkt.
 func (h *Handler) githubBlocked(ctx context.Context) error {
-	if t := h.githubRetryAt(ctx); t.After(time.Now()) {
-		return &githubRateLimitError{Reset: t, Secondary: h.getUpdateSetting(ctx, githubRetryKindKey, "") == "secondary"}
+	if t, sec := parseGitHubRetry(h.getUpdateSetting(ctx, githubRetryKey, "")); t.After(time.Now()) {
+		return &githubRateLimitError{Reset: t, Secondary: sec}
 	}
 	return nil
 }
@@ -124,15 +132,12 @@ func clampGitHubReset(t, now time.Time) time.Time {
 // rohe HTTP-Meldung. Eigenes, frisches Zeitbudget – nicht der Rest der Prüfung.
 func (h *Handler) handleGitHubLimit(ctx context.Context, e *githubRateLimitError) error {
 	e.Reset = clampGitHubReset(e.Reset, time.Now())
-	kind := ""
+	val := e.Reset.UTC().Format(time.RFC3339)
 	if e.Secondary {
-		kind = "secondary"
+		val += " secondary"
 	}
 	step, cancel := githubStep(ctx)
-	err := h.setUpdateSetting(step, githubRetryKindKey, kind)
-	if err == nil {
-		err = h.setUpdateSetting(step, githubRetryKey, e.Reset.UTC().Format(time.RFC3339))
-	}
+	err := h.setUpdateSetting(step, githubRetryKey, val)
 	cancel()
 	if err != nil {
 		componentLog("update").Warn().Err(err).Msg("github-sperre konnte nicht gemerkt werden")
