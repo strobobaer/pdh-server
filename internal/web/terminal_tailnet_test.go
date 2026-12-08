@@ -12,6 +12,8 @@ func TestValidTailnetURL(t *testing.T) {
 		"https://pdh.t-1.ts.net":    "https://pdh.t-1.ts.net",
 		" HTTPS://PDH.T-1.ts.net/ ": "https://pdh.t-1.ts.net",
 		"https://x.ts.net:443":      "https://x.ts.net",
+		"https://x.ts.net.":         "https://x.ts.net",
+		"https://X.Ts.NET:443/":     "https://x.ts.net",
 		"":                          "",
 		"   ":                       "",
 	} {
@@ -24,7 +26,7 @@ func TestValidTailnetURL(t *testing.T) {
 		"http://x.ts.net", "https://1.2.3.4", "https://[fd7a:115c:a1e0::1]", "https://x.ts.net/pfad",
 		"https://x.example.com", "https://x.ts.net:8443", "https://u@x.ts.net", "https://x.ts.net?a=b",
 		"https://x.ts.net#f", "x.ts.net", "https://.ts.net", "https://ts.net", "https://-a.ts.net",
-		"https://a_b.ts.net", "https://x.ts.net.evil.com", "ftp://x.ts.net",
+		"https://a_b.ts.net", "https://bücher.ts.net", "https://xn--bcher-kva.ts.net/x", "https://x .ts.net", "https://x.ts.net:", "https://x.ts.net:0443", "https://a..b.ts.net", "https://x.ts.net%2e", "  https://x.ts.net/a b", "https://x.ts.net.evil.com", "ftp://x.ts.net",
 	} {
 		if got, err := validTailnetURL(in); err == nil {
 			t.Errorf("%q wurde angenommen: %q", in, got)

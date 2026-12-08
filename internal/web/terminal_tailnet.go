@@ -42,6 +42,9 @@ func validTailnetURL(s string) (string, error) {
 		(u.Path != "" && u.Path != "/") {
 		return "", errTailnetURL
 	}
+	if strings.HasSuffix(u.Host, ":") { // Doppelpunkt ohne Port
+		return "", errTailnetURL
+	}
 	if p := u.Port(); p != "" && p != "443" {
 		return "", errTailnetURL
 	}
