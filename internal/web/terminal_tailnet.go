@@ -322,8 +322,9 @@ func (h *Handler) TerminalTailnetWeb(w http.ResponseWriter, r *http.Request) {
 	back := func(msg string) {
 		http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=terminal&notice="+url.QueryEscape(msg)), http.StatusSeeOther)
 	}
-	fromTailnet := wantsTailnetBack(r) // Formular der Seite Tailnet: Rückleitung dorthin (liest das Formular)
-	if err := r.ParseForm(); err != nil {
+	parseErr := r.ParseForm() // einmal lesen; ein Fehler schreibt nie (PostFormValue würde ihn verschlucken)
+	fromTailnet := r.PostForm.Get("back") == tailnetBackValue // Formular der Seite Tailnet: Rückleitung dorthin
+	if parseErr != nil {
 		if fromTailnet {
 			http.Redirect(w, r, tailnetBackURL("", "input"), http.StatusSeeOther)
 			return

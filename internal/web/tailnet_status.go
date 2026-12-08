@@ -135,10 +135,9 @@ func readTailnetLocal(ctx context.Context) tailnetLocal {
 		var sv tsServeJSON
 		if json.Unmarshal(raw, &sv) == nil {
 			t.ServeKnown = true
-			for _, p := range sv.TCP {
-				if p.HTTPS {
-					t.ServeHTTPS = true
-				}
+			// Der Tailnet-Name der Terminals hat keinen Port: gemeint ist https auf Port 443.
+			if p, ok := sv.TCP["443"]; ok && p.HTTPS {
+				t.ServeHTTPS = true
 			}
 		}
 	}

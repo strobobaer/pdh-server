@@ -40,7 +40,7 @@
     <dt>Zustand</dt><dd>{{if .Local.LoggedIn}}<span class="tn-ok"><i class="ti ti-circle-check" aria-hidden="true"></i> {{.Local.StateText .Lang}}</span>{{else}}<span class="tn-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{.Local.StateText .Lang}}</span>{{end}}</dd>
     <dt>Name im Tailnet</dt><dd>{{if .Local.Name}}{{.Local.Name}}{{else}}–{{end}}</dd>
     <dt>Adressen</dt><dd>{{if .Local.Addrs}}{{range $i, $a := .Local.Addrs}}{{if $i}}, {{end}}{{$a}}{{end}}{{else}}–{{end}}</dd>
-    <dt>https über „tailscale serve“</dt><dd>{{if not .Local.ServeKnown}}nicht lesbar{{else if .Local.ServeHTTPS}}<span class="tn-ok">ja</span>{{else}}<span class="tn-warn">nein</span>{{end}}</dd>
+    <dt>https über „tailscale serve“ (Port 443)</dt><dd>{{if not .Local.ServeKnown}}nicht lesbar{{else if .Local.ServeHTTPS}}<span class="tn-ok">ja</span>{{else}}<span class="tn-warn">nein</span>{{end}}</dd>
   </dl>
   {{if and .Local.ServeKnown (not .Local.ServeHTTPS)}}<p class="tn-note" style="margin:var(--sp-3) 0 0">Ohne „tailscale serve“ für https erreichen die Terminals den Server nicht über den Tailnet-Namen. Die Einrichtung steht im Handbuch, Kapitel „Tailnet“.</p>{{end}}
   {{end}}
