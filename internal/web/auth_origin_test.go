@@ -28,6 +28,7 @@ func TestOriginAddr(t *testing.T) {
 		{"127.0.0.1:4000", map[string]string{"X-Forwarded-For": "127.0.0.1", "Cdn-Loop": "cloudflare"}, "", viaCloudflare},
 		{"127.0.0.1:4000", map[string]string{"X-Forwarded-For": " [2001:db8::7]:443 ,kaputt"}, "", viaUnknown},
 		{"127.0.0.1:4000", map[string]string{"X-Forwarded-For": "100.64.1.2, kaputt"}, "", viaUnknown},
+		{"127.0.0.1:4000", map[string]string{"X-Forwarded-For": "1.2.3.4,"}, "", viaUnknown}, // leerer rechtester Eintrag: unbekannt, so gewollt
 		{"127.0.0.1:4000", map[string]string{"X-Forwarded-For": "::ffff:10.10.20.5"}, "10.10.20.5", viaProxy},
 		{"kaputt", nil, "", viaUnknown},
 		{"127.0.0.1:4000", map[string]string{"X-Forwarded-For": "10.10.20.5, 0.0.0.0"}, "10.10.20.5", viaProxy},
