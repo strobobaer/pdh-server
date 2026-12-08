@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -105,6 +106,7 @@ type snmpTab struct {
 	New        snmpProfileForm // Formular „Neues Profil“
 	AuthProtos []snmpProtoOpt
 	PrivProtos []snmpProtoOpt
+	NewFrame   bool // neuer Rahmen: „Ändern“ speichert über das Menüband (data-settings-form), kein Knopf „Speichern“
 }
 
 func snmpProtoOpts(list []snmp.Proto) []snmpProtoOpt {
@@ -117,7 +119,7 @@ func snmpProtoOpts(list []snmp.Proto) []snmpProtoOpt {
 
 // snmpTabFor liest nur die Datenbank – es geht keine Anfrage an ein Gerät.
 func (h *Handler) snmpTabFor(ctx context.Context, r *http.Request) snmpTab {
-	t := snmpTab{Can: h.snmpCanManage(r)}
+	t := snmpTab{Can: h.snmpCanManage(r), NewFrame: h.newFrameFor(r)}
 	if !t.Can {
 		return t
 	}
@@ -142,13 +144,15 @@ func (h *Handler) snmpTabFor(ctx context.Context, r *http.Request) snmpTab {
 
 func (h *Handler) snmpRender(w http.ResponseWriter, t snmpTab) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	tm, err := h.tmpl.Clone()
-	if err == nil {
-		err = tm.ExecuteTemplate(w, "snmp-panel", t)
-	}
-	if err != nil {
-		fmt.Fprintf(w, `<div id="snmp-panel" class="sc-sub" style="color:var(--red)">SNMP: %s</div>`, esc(err.Error()))
-	}
+	writePanel(w, func(b io.Writer) error {
+		tm, err := h.tmpl.Clone()
+		if err != nil {
+			return err
+		}
+		return tm.ExecuteTemplate(b, "snmp-panel", t)
+	}, func(err error) string {
+		return fmt.Sprintf(`<div id="snmp-panel" class="sc-sub" style="color:var(--red)">SNMP: %s</div>`, esc(err.Error()))
+	})
 }
 
 func snmpProfileInput(r *http.Request) SNMPProfileInput {
@@ -192,6 +196,7 @@ func (h *Handler) snmpProfileAct(w http.ResponseWriter, r *http.Request, allowed
 	t.Msg = msg
 	if err != nil {
 		t.Err = errText
+		setErrHead(w, errText) // der Bereich kommt mit 200: die Seite erkennt den Fehler an der Kopfzeile
 		in := snmpProfileInput(r)
 		form := snmpProfileForm{Name: strings.TrimSpace(in.Name), User: strings.TrimSpace(in.User), Auth: in.AuthProto, Priv: in.PrivProto}
 		if id == "" && what == "profil-anlegen" {

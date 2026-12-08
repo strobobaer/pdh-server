@@ -3,10 +3,10 @@
 {{$d := .}}
 <div style="display:flex;align-items:flex-start;gap:12px;margin-bottom:14px;flex-wrap:wrap">
   <div style="flex:1;min-width:220px">
-    <h1 style="font-size:19px;font-weight:600"><i class="ti ti-bulb" style="color:var(--amber)"></i> KVP – Kontinuierliche Verbesserung</h1>
+    <h1 style="font-size:19px;font-weight:600"><i class="ti {{kindIcon "kvp"}}" style="color:var(--amber)"></i> KVP – Kontinuierliche Verbesserung</h1>
     <p style="font-size:12px;color:var(--muted);margin-top:3px">Jede Idee zählt · Rückmeldung binnen {{.FeedbackDays}} Tagen · Umsetzung nach PDCA</p>
   </div>
-  <button type="button" class="btn btn-primary" onclick="pdhKVP()"><i class="ti ti-bulb"></i> Idee einreichen</button>
+  <button type="button" class="btn btn-primary" onclick="pdhKVP()"><i class="ti {{kindIcon "kvp"}}"></i> Idee einreichen</button>
 </div>
 {{if .Message}}<div class="kvp-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
 {{if .Error}}<div class="kvp-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}

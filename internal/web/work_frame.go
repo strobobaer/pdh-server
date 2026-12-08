@@ -51,7 +51,7 @@ var workNewRights = map[string][]struct{ Perm, Arg string }{
 func workExtraLinks(kind string) []workLink {
 	switch kind {
 	case "task":
-		return []workLink{{"projects", "/projects", "ti-timeline", "Projekte"}}
+		return []workLink{{"projects", "/projects", recordIcon("project"), "Projekte"}}
 	case "maintenance":
 		return []workLink{
 			{"year", "/maintenance?view=year", "ti-calendar-month", "Jahresplan"},
@@ -123,6 +123,7 @@ func (h *Handler) attachWorkTree(r *http.Request, b *BaseData, kindKey string, s
 		f.Tabs = workDetailTabs[k.Key]
 	}
 	b.Work = f
+	b.Settings = nil        // nie zwei Bäume (settings_frame.go)
 	b.Ribbon = ribbonFor(b) // baseData hat das Band schon ohne Work gebaut
 }
 
@@ -183,6 +184,7 @@ func (h *Handler) workTreeFor(r *http.Request, b *BaseData, k workKind, sel, ope
 		NodeURL: a.infraURL,
 		LeafURL: leafURL,
 		Lang:    b.Lang,
+		Kind:    k.Module,
 	})
 	if sel.ID == "" {
 		v.Selected = "" // aufgeklappte Zeile ist keine Detailseite (Menüband: workSelID)

@@ -20,12 +20,21 @@ import (
 // workNewDef: eine Taste der Gruppe „Neu“. b.Work.News[i] (von attachWorkTree) gehört
 // zu workNewDefs[art][i]; fehlt der Eintrag, gilt Perm über b.navCan (leer = jeder
 // Angemeldete, wie im Neu-anlegen-Assistenten).
+// Icon leer = Symbol der Vorgangsart aus dem Register (workNewIcon).
 type workNewDef struct{ Key, Label, Icon, Action, Arg, Href, Perm string }
 
+// workNewIcon: Symbol der Taste – ohne eigenes das der Vorgangsart (recordIcon).
+func workNewIcon(art string, d workNewDef) string {
+	if d.Icon != "" {
+		return d.Icon
+	}
+	return recordIcon(art)
+}
+
 var workNewDefs = map[string][]workNewDef{
-	"fault":  {{"new-fault", "Störung melden", "ti-alert-triangle", "create", "fault", "", ""}},
-	"ticket": {{"new-ticket", "Ticket anlegen", "ti-ticket", "create", "ticket", "", ""}},
-	"task":   {{"new-task", "Aufgabe anlegen", "ti-list-check", "create", "task", "", "tasks.edit"}},
+	"fault":  {{"new-fault", "Störung melden", "", "create", "fault", "", ""}},
+	"ticket": {{"new-ticket", "Ticket anlegen", "", "create", "ticket", "", ""}},
+	"task":   {{"new-task", "Aufgabe anlegen", "", "create", "task", "", "tasks.edit"}},
 	"maintenance": {
 		{"new-maint-task", "Einzelauftrag", "ti-plus", "create", "maintenance", "", "maintenance.edit"},
 		{"new-maint-plan", "Neuer Plan", "ti-calendar-plus", "", "", "/maintenance/plans/new", "maintenance.edit"},
@@ -95,7 +104,7 @@ func workPageActs(b *BaseData) pageActs {
 	// ── Neu ──
 	var news []ribbonItem
 	for i, d := range workNewDefs[k.Key] {
-		it := ribbonItem{Key: d.Key, Label: tr(b.Lang, d.Label), Icon: d.Icon, Action: d.Action, Arg: d.Arg, Href: d.Href}
+		it := ribbonItem{Key: d.Key, Label: tr(b.Lang, d.Label), Icon: workNewIcon(k.Key, d), Action: d.Action, Arg: d.Arg, Href: d.Href}
 		if i < len(w.News) {
 			it = gate(it, w.News[i])
 		} else if d.Perm != "" && (b.navCan == nil || !b.navCan(d.Perm)) {

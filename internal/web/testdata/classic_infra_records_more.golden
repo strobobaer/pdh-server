@@ -1,0 +1,20 @@
+===== more =====
+
+  <tr>
+    <td>Störung</td>
+    <td class="ir-title"><a href="/faults/f1">Presse steht</a></td>
+    <td class="ir-state"><span class="badge b-amber">Offen</span></td>
+    <td></td>
+    <td><span class="ir-l">Zuständig: </span>Tim Technik</td>
+  </tr>
+  
+  <tr>
+    <td>Ticket</td>
+    <td class="ir-title"><a href="/tickets/t1">Lampe</a></td>
+    <td class="ir-state"><span class="badge b-green">Erledigt</span></td>
+    <td><span class="ir-l">Abschluss: </span>01.12.2026</td>
+    <td></td>
+  </tr>
+  
+  <tr class="ir-more"><td colspan="5"><button type="button" class="btn btn-small" id="infra-records-next" hx-get="/infrastructure/x/records?after=1" hx-target="closest tr" hx-swap="outerHTML" hx-sync="this:drop"><i class="ti ti-chevrons-down" aria-hidden="true"></i> Weitere laden</button> <span class="li-sub">2 von 9</span></td></tr>
+

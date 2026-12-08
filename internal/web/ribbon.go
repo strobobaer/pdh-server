@@ -55,7 +55,11 @@ var ribbonActions = []string{"create", "toggle-right", "toggle-narrow", "fullscr
 	// Löschen, Zeit am Vorgang, Baum-Ansicht je Benutzer
 	"rec-tab", "rec-focus", "rec-edit", "complete", "rec-post", "rec-time", "tree-mode",
 	// Lagerseiten (Baum und Detail Paket 2, stock_ribbon.go): Element zeigen, Lagerort verschieben
-	"show", "tree-move"}
+	"show", "tree-move",
+	// Einstellseiten (settings_ribbon.go, pdh-settings.js)
+	"settings-save", "settings-reset",
+	// Cockpit der Core-Einstellungen (cockpit.go): Raster bearbeiten, Firmenvorgabe
+	"grid-edit", "cockpit-standard"}
 
 // navKeyForPage: Menüeintrag der Seite (für „Als Favorit anheften“).
 func navKeyForPage(page string) string {
@@ -157,6 +161,8 @@ func ribbonFor(b *BaseData) []ribbonTab {
 		tabs = append(tabs, ribbonTab{Key: "seite", Label: tr(b.Lang, b.Work.Kind.Plural), Band: true, Page: true, Selected: true, Groups: pa.Band})
 	} else if !pageTab && b.Stock != nil && len(pa.Band) > 0 { // Lagerseite ohne Bereichsreiter
 		tabs = append(tabs, ribbonTab{Key: "seite", Label: tr(b.Lang, "Lager"), Band: true, Page: true, Selected: true, Groups: pa.Band})
+	} else if !pageTab && b.Settings != nil && len(pa.Band) > 0 { // Einstellseite ohne Bereichsreiter (settings_frame.go)
+		tabs = append(tabs, ribbonTab{Key: "seite", Label: tr(b.Lang, "Einstellungen"), Band: true, Page: true, Selected: true, Groups: pa.Band})
 	}
 
 	// ── Ansicht ──
@@ -238,8 +244,8 @@ func areaSettings(b *BaseData, area string) []ribbonItem {
 	}
 	switch area {
 	case "start":
-		if b.navCan != nil && b.navCan(permDefaults) {
-			out = append(out, ribbonItem{Key: "set-defaults", Label: tr(b.Lang, "Startseite-Vorgaben"), Icon: "ti-layout-dashboard", Href: "/core/settings#defaults"})
+		if b.CoreSection("vorgaben") { // wie die Seite: Recht überall, kein Systembenutzer, keine Kurzsitzung
+			out = append(out, ribbonItem{Key: "set-defaults", Label: tr(b.Lang, "Startseite-Vorgaben"), Icon: "ti-layout-dashboard", Href: "/core/settings?abschnitt=vorgaben"})
 		}
 		navLink("leitstaende", "ti-device-tv")
 	case "verwaltung":

@@ -391,6 +391,8 @@ func main() {
 		webHandler.StartEnergyExporter(context.Background()) // Energiedaten: Efficio-CSV erzeugen und ablegen
 		webHandler.StartEnergyRecalc(context.Background())   // Energiedaten: rückwirkende Neurechnung nach einer Fassung bis heute
 		webHandler.StartDriveMonitor(context.Background())
+		// Terminal: „Macht jemand weiter?“ ohne Antwort nach 5 min wie „Nein“ (Zeit 1, 7a)
+		webHandler.StartZeitAskExpiry(context.Background())
 		webHandler.StartEnabledImportPolls(context.Background())
 		webHandler.StartEnabledQueryPolls(context.Background())
 		webHandler.VPNStartup(context.Background()) // WireGuard: Konfiguration für den Dienst „wireguard“ schreiben

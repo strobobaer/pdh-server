@@ -15,7 +15,7 @@
 <div class="rec-tabs" role="tablist">
   <a class="rec-tab{{if eq .Tab "shifts"}} active{{end}}" href="/planner?tab=shifts"><i class="ti ti-calendar-week"></i> Schichtplan</a>
   <a class="rec-tab{{if eq .Tab "absences"}} active{{end}}" href="/planner?tab=absences"><i class="ti ti-beach"></i> Urlaub &amp; Abwesenheit</a>
-  {{if .CanMaintView}}<a class="rec-tab{{if eq .Tab "maintenance"}} active{{end}}" href="/planner?tab=maintenance"><i class="ti ti-tool"></i> Wartungsplanung</a>{{end}}
+  {{if .CanMaintView}}<a class="rec-tab{{if eq .Tab "maintenance"}} active{{end}}" href="/planner?tab=maintenance"><i class="ti {{kindIcon "maintenance_task"}}"></i> Wartungsplanung</a>{{end}}
   {{if .CanPlan}}<a class="rec-tab{{if eq .Tab "models"}} active{{end}}" href="/planner?tab=models"><i class="ti ti-template"></i> Schichtmodelle &amp; Vorlagen</a>
   <a class="rec-tab{{if eq .Tab "settings"}} active{{end}}" href="/planner?tab=settings"><i class="ti ti-settings"></i> Einstellungen</a>{{end}}
 </div>

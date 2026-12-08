@@ -68,6 +68,20 @@
     li.setAttribute('aria-expanded', open ? 'true' : 'false');
     saveClosed();
   }
+  // Alle Knoten auf- bzw. zuklappen („Alle aufklappen“/„Alle zuklappen“ im Kopf). Aufklappen leert
+  // die gemerkte Liste der zugeklappten, Zuklappen schreibt alle; der Fokus bleibt im Baum.
+  function setAll(open) {
+    if (!tree) return;
+    items().forEach(function (li) {
+      if (!expandable(li)) return;
+      li.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (li.hasAttribute('data-wt-was')) li.setAttribute('data-wt-was', open ? 'true' : 'false'); // beim Filtern
+    });
+    if (open) put(session(), KEY_CLOSED, '[]'); else saveClosed();
+    var cur = tree.querySelector('[role="treeitem"][tabindex="0"]') || selected();
+    while (cur && !visible(cur)) cur = parentItem(cur);
+    setCurrent(cur || visItems()[0], true);
+  }
   function setCurrent(li, focus) {
     items().forEach(function (x) { x.tabIndex = -1; });
     if (!li) return;
@@ -155,6 +169,10 @@
     }
   }
 
+  arr(wt.querySelectorAll('[data-wt-expand]')).forEach(function (b) {
+    b.addEventListener('click', function () { setAll(b.getAttribute('data-wt-expand') === 'all'); });
+  });
+
   // ── Ansicht-Auswahl und Filter beim Tippen ──────────────
   var chip = wt.querySelector('[data-wt-chip]');
   if (chip) chip.addEventListener('change', function () { if (ownPath(chip.value)) go(chip.value); });
@@ -163,6 +181,8 @@
   // data-wt-filter="nodes" (Lagerorte): nach Knotennamen filtern – ein Knoten bleibt, wenn er
   // selbst oder ein Nachfahre passt; Enter schickt dann nichts ab (alles steht schon im Baum).
   var byNodes = !!filt && filt.getAttribute('data-wt-filter') === 'nodes';
+  // data-wt-filter="local" (Einstellungen): filtert nur im Baum, Enter schickt ebenfalls nichts ab.
+  var localOnly = byNodes || (!!filt && filt.getAttribute('data-wt-filter') === 'local');
   function ownName(li) {
     var n = li.querySelector(':scope > .wt-row .wt-name');
     return n ? n.textContent : '';
@@ -206,7 +226,7 @@
     filt.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && filt.value) { e.preventDefault(); filt.value = ''; applyFilter(); }
       else if (e.key === 'ArrowDown' && tree) { var f = visItems()[0]; if (f) { e.preventDefault(); setCurrent(f, true); } }
-      else if (e.key === 'Enter' && byNodes) e.preventDefault(); // nur im Baum filtern
+      else if (e.key === 'Enter' && localOnly) e.preventDefault(); // nur im Baum filtern
     }); // sonst schickt Enter das Formular ab (Suche auf dem Server)
   }
 
@@ -458,6 +478,25 @@
       if (mvNode && typeof window.pdhTreeMoveTo === 'function') window.pdhTreeMoveTo(mvNode);
     }
   } catch (e) { /* alte Browser */ }
+  // Einstellungsseiten: ein POST-Formular in der Mitte nimmt den Abschnitt der Adresse mit
+  // (verstecktes Feld „abschnitt“), damit der Server nach dem Speichern auf denselben
+  // Abschnitt zurückführt (coreSettingsBack). Nur bei data-wt-kind="settings"; ein Formular
+  // mit eigenem Feld „abschnitt“ bleibt unberührt.
+  if (kind === 'settings' && main) {
+    main.addEventListener('submit', function (e) {
+      var f = e.target;
+      if (!f || !f.tagName || f.tagName.toLowerCase() !== 'form') return;
+      if (String(f.getAttribute('method') || '').toLowerCase() !== 'post') return;
+      var sec = '';
+      try { sec = new URL(location.href).searchParams.get('abschnitt') || ''; } catch (err) { return; }
+      if (!sec || f.querySelector('input[name="abschnitt"]')) return;
+      var h = document.createElement('input');
+      h.type = 'hidden';
+      h.name = 'abschnitt';
+      h.value = sec;
+      f.appendChild(h);
+    });
+  }
   // Detailseite mit ?print=1 (Drucken aus der Liste): nach dem Laden drucken
   try {
     if (!main || !main.querySelector('tr[data-wa-row]')) {

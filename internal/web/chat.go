@@ -614,7 +614,7 @@ func (h *Handler) chatEnrich(ctx context.Context, viewer string, msgs []*chatMes
 			var mid string
 			if rows.Scan(&mid, &l.RefType, &l.RefID, &l.Title) == nil && byID[mid] != nil {
 				if def, ok := chatLinkTypeByRef(l.RefType); ok {
-					l.Label, l.Icon, l.URL = def.label, def.icon, "/"+def.path+"/"+l.RefID
+					l.Label, l.Icon, l.URL = def.label, def.Icon(), "/"+def.path+"/"+l.RefID
 					if l.RefType == "it_asset" && (viewer == "" || !h.canViewITRecAs(ctx, viewer, l.RefID)) {
 						l.Title, l.URL = "", "" // neutrale Karte „IT-Asset“, ohne Namen und Link
 					}

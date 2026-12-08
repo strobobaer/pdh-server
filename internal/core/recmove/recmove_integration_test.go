@@ -197,6 +197,14 @@ func TestConvertTicketToFaultMovesEverything(t *testing.T) {
 	must(t, err)
 	_, err = pool.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, message, created_by) VALUES ('ticket', $1::uuid, 'created', 'angelegt', $2::uuid)`, tid, systemUser)
 	must(t, err)
+	// Zeitbuchung und Sitzung des Systembenutzers wieder entfernen – sonst überschneidet sich der nächste Lauf
+	// innerhalb einer Stunde mit ihr (Auslöser pdh_time_hard_rules, Migration 257)
+	t.Cleanup(func() {
+		bg := context.Background()
+		for _, table := range []string{"time_entries", "work_sessions"} {
+			_, _ = pool.Exec(bg, `DELETE FROM `+table+` WHERE ref_id = $1::uuid OR ref_id IN (SELECT new_id FROM record_moved WHERE old_id = $1::uuid)`, tid)
+		}
+	})
 	_, err = pool.Exec(ctx, `INSERT INTO time_entries (user_id, ref_type, ref_id, started_at, ended_at, duration_min) VALUES ($2::uuid, 'ticket', $1::uuid, now() - interval '1 hour', now(), 60)`, tid, systemUser)
 	must(t, err)
 	_, err = pool.Exec(ctx, `INSERT INTO work_sessions (user_id, ref_type, ref_id, started_at, ended_at) VALUES ($2::uuid, 'ticket', $1::uuid, now() - interval '1 hour', now())`, tid, systemUser)

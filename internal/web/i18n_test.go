@@ -65,6 +65,16 @@ func i18nKeys(t *testing.T) map[string][]string {
 	for _, c := range widgetCategories {
 		add(c, "widgetCategories")
 	}
+	for _, d := range cockpitDefs { // Cockpit der Core-Einstellungen (cockpit_widgets.go)
+		add(d.Name, "cockpitDefs")
+		add(d.Desc, "cockpitDefs")
+	}
+	for _, c := range cockpitCategories {
+		add(c, "cockpitCategories")
+	}
+	for _, k := range backupKindLabels { // Art des Laufs im Widget „Letzte Sicherung“
+		add(k, "backupKindLabels")
+	}
 	if qa, err := loadQuickActions(nil, context.Background(), "", WidgetInstance{}, func(string) bool { return true }); err == nil {
 		for _, a := range qa.([]quickAction) {
 			add(a.Name, "quickActions")
@@ -84,6 +94,12 @@ func i18nKeys(t *testing.T) map[string][]string {
 	}
 	for _, d := range navDefs {
 		add(d.Label, "navDefs")
+	}
+	for _, g := range settingsGroups { // Einstellbaum (settings_tree.go), übersetzt mit tr
+		add(g.Label, "settingsGroups")
+		for _, l := range g.Leaves {
+			add(l.Label, "settingsGroups")
+		}
 	}
 	return keys
 }

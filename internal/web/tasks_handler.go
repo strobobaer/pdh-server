@@ -165,11 +165,17 @@ func (h *Handler) TaskStartTime(w http.ResponseWriter, r *http.Request) {
 		RefID:       id,
 		Description: "Bearbeitung",
 	}
-	entry, err := h.time.Start(r.Context(), in, u.ID)
+	entry, res, err := h.time.StartWith(r.Context(), in, u.ID, timeOptsFromForm(r, u.ID))
 	w.Header().Set("Content-Type", "text/html")
 	if err != nil {
-		fmt.Fprintf(w, `<div style="color:var(--red);font-size:12px;margin-top:8px">Fehler: %s</div>`, err.Error())
+		h.timeStartFragmentFail(w, r, err, `<div style="color:var(--red);font-size:12px;margin-top:8px">%s</div>`)
 		return
 	}
-	fmt.Fprintf(w, `<div style="color:var(--green);font-size:12px;margin-top:8px"><i class="ti ti-check"></i> Zeit gestartet (ID: %s...)</div>`, entry.ID[:8])
+	note := h.timeNoteFor(r, &res)
+	setNoticeHead(w, note)
+	if res.Running {
+		fmt.Fprintf(w, `<div style="color:var(--green);font-size:12px;margin-top:8px"><i class="ti ti-check"></i> %s</div>`, esc(note))
+		return
+	}
+	fmt.Fprintf(w, `<div style="color:var(--green);font-size:12px;margin-top:8px"><i class="ti ti-check"></i> Zeit gestartet (ID: %s...)%s</div>`, entry.ID[:8], timeNoteSuffix(note))
 }

@@ -167,12 +167,12 @@ func ncBack(w http.ResponseWriter, r *http.Request, msg string, err error) {
 	} else {
 		q.Set("notice", msg)
 	}
-	http.Redirect(w, r, "/core/settings?"+q.Encode()+"#nextcloud-updates", http.StatusSeeOther)
+	http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=nextcloud&"+q.Encode()+"#nextcloud-updates"), http.StatusSeeOther)
 }
 
 // NextcloudCheckWeb: POST /core/settings/nextcloud/check
 func (h *Handler) NextcloudCheckWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -206,7 +206,7 @@ func (h *Handler) NextcloudCheckWeb(w http.ResponseWriter, r *http.Request) {
 
 // NextcloudUpdateWeb: POST /core/settings/nextcloud/update (what=apps|system|all)
 func (h *Handler) NextcloudUpdateWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -229,7 +229,7 @@ func (h *Handler) NextcloudUpdateWeb(w http.ResponseWriter, r *http.Request) {
 
 // NextcloudDirWeb: POST /core/settings/nextcloud/dir
 func (h *Handler) NextcloudDirWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}

@@ -74,7 +74,7 @@ func loadMyCalendar(h *Handler, ctx context.Context, uid string, _ WidgetInstanc
 				continue
 			}
 			k := calKindByKey("absence")
-			it := calWidgetItem{Icon: k.Icon, Color: k.Color, Title: tr(lang, absenceTypeLabels[typ]), URL: "/planner?tab=absences", Pending: st == "pending", sort: -1}
+			it := calWidgetItem{Icon: k.Icon(), Color: k.Color, Title: tr(lang, absenceTypeLabels[typ]), URL: "/planner?tab=absences", Pending: st == "pending", sort: -1}
 			if typ == "sick" {
 				it.Color = "#EF4444"
 			}
@@ -115,7 +115,7 @@ func loadMyCalendar(h *Handler, ctx context.Context, uid string, _ WidgetInstanc
 				continue
 			}
 			due = due.Local()
-			it := calWidgetItem{Icon: k.Icon, Color: k.Color, Title: title, Tip: tr(lang, k.Label), URL: s.url + id, sort: 2}
+			it := calWidgetItem{Icon: k.Icon(), Color: k.Color, Title: title, Tip: tr(lang, k.Label), URL: s.url + id, sort: 2}
 			if due.Before(today) {
 				it.Title, it.Tip, it.sort = "⚠ "+title, tr(lang, "überfällig seit")+" "+due.Format("02.01."), 1
 			}
@@ -135,7 +135,7 @@ func loadMyCalendar(h *Handler, ctx context.Context, uid string, _ WidgetInstanc
 				var day time.Time
 				if rs.Scan(&planID, &name, &day) == nil {
 					day = time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, time.Local) // DATE: Kalendertag
-					add(day, calWidgetItem{Icon: k.Icon, Color: k.Color, Title: tr(lang, "geplant") + " · " + name, Tip: tr(lang, k.Label),
+					add(day, calWidgetItem{Icon: k.Icon(), Color: k.Color, Title: tr(lang, "geplant") + " · " + name, Tip: tr(lang, k.Label),
 						URL: "/maintenance/plans/" + planID, sort: 2})
 				}
 			}
@@ -163,7 +163,7 @@ func loadMyCalendar(h *Handler, ctx context.Context, uid string, _ WidgetInstanc
 				var infraID, title, infra string
 				var due time.Time
 				if rs.Scan(&infraID, &title, &infra, &due) == nil {
-					add(due, calWidgetItem{Icon: k.Icon, Color: k.Color, Title: title, Tip: infra, URL: "/infrastructure/" + infraID + "?tab=checks", sort: 3})
+					add(due, calWidgetItem{Icon: k.Icon(), Color: k.Color, Title: title, Tip: infra, URL: "/infrastructure/" + infraID + "?tab=checks", sort: 3})
 				}
 			}
 			rs.Close()

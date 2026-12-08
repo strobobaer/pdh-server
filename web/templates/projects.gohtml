@@ -48,7 +48,7 @@
 {{end}}
 
 <nav class="rec-tabs mt-tabs" aria-label="Ansicht">
-  <a class="rec-tab active" href="/projects"><i class="ti ti-timeline"></i> Projekte</a>
+  <a class="rec-tab active" href="/projects"><i class="ti {{kindIcon "project"}}"></i> Projekte</a>
   <a class="rec-tab" href="/tasks?view=due"><i class="ti ti-player-play"></i> Anstehende Aufgaben</a>
   <a class="rec-tab" href="/tasks?view=done"><i class="ti ti-circle-check"></i> {{t "Erledigte Aufgaben"}}</a>
   <a class="rec-tab" href="/tasks?view=archive"><i class="ti ti-archive"></i> Aufgaben-Archiv</a>
@@ -65,14 +65,14 @@
   <div class="mt-card-meta">
     {{if .StartDate}}<span><i class="ti ti-calendar"></i> {{.StartDate}} – {{.EndDate}}</span>{{end}}
     {{if .ResponsibleName}}<span><i class="ti ti-user"></i> {{.ResponsibleName}}</span>{{end}}
-    <span><i class="ti ti-list-check"></i> {{.TasksDone}}/{{.TaskCount}} erledigt</span>
+    <span><i class="ti {{kindIcon "task"}}"></i> {{.TasksDone}}/{{.TaskCount}} erledigt</span>
     {{if .TasksOverdue}}<span class="mt-red"><i class="ti ti-alert-triangle"></i> {{.TasksOverdue}} überfällig</span>{{end}}
     {{if .NextDue}}<span class="{{if .NextOverdue}}mt-red{{end}}"><i class="ti ti-flag"></i> nächste {{.NextDue}}</span>{{end}}
   </div>
   <div class="mt-prog" title="{{.Progress}} % der Aufgaben erledigt"><i style="width:{{.Progress}}%"></i></div>
 </a>
 {{else}}
-<div class="mt-empty" style="grid-column:1/-1"><i class="ti ti-timeline"></i><div>Noch keine Projekte vorhanden</div></div>
+<div class="mt-empty" style="grid-column:1/-1"><i class="ti {{kindIcon "project"}}"></i><div>Noch keine Projekte vorhanden</div></div>
 {{end}}
 </div>
 {{end}}

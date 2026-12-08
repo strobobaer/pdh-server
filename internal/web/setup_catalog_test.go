@@ -29,7 +29,11 @@ func TestSetupCatalogRoutesPermissions(t *testing.T) {
 		{"Core-Einstellungen", h.SetupSettingsWeb, "/core/settings/setup-web", permSetupEdit},
 	} {
 		asked = nil
-		w := setupDo(c.fn, "POST", c.path, setupTestID, "", url.Values{})
+		uid := ""
+		if c.path == "/core/settings/setup-web" {
+			uid = "u-core" // Core-Einstellungen fragen erst nach einer angemeldeten Person (coreOpen)
+		}
+		w := setupDo(c.fn, "POST", c.path, setupTestID, uid, url.Values{})
 		if w.Code != http.StatusForbidden {
 			t.Errorf("%s ohne Recht: Status %d", c.name, w.Code)
 		}
@@ -62,7 +66,7 @@ func TestSetupCatalogGateRules(t *testing.T) {
 		{"/setup/buttons-web", permSetupEdit, "", true},
 		{"/setup/buttons/" + id + "/move-web", permSetupEdit, "", true},
 		{"/setup/buttons/" + id + "/delete-web", permSetupAdmin, "", true},
-		{"/core/settings/setup-web", permSetupEdit, "", true},
+		{"/core/settings/setup-web", permSetupEdit, gateEverywhere, true},
 		{"/infrastructure/" + id + "/setup-buttons-web", "infrastructure.edit", "infrastructure", true},
 		{"/infrastructure/" + id + "/setup-max-web", "infrastructure.edit", "infrastructure", true},
 		{"/setup/buttons/" + id + "/unbekannt-web", "", "", false},
@@ -75,7 +79,7 @@ func TestSetupCatalogGateRules(t *testing.T) {
 		if hit && (perm != c.perm || ref != c.ref) {
 			t.Errorf("POST %s: Recht %q / Typ %q, erwartet %q / %q", c.path, perm, ref, c.perm, c.ref)
 		}
-		if hit && c.ref != "" && gotID != id {
+		if hit && c.ref != "" && c.ref != gateEverywhere && gotID != id {
 			t.Errorf("POST %s: ID %q", c.path, gotID)
 		}
 	}

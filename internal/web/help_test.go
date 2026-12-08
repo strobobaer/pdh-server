@@ -110,3 +110,115 @@ func TestHelpPageRenders(t *testing.T) {
 		t.Error("Upload ohne Berechtigung angeboten")
 	}
 }
+
+func TestHelpSettingsTreeFigure(t *testing.T) {
+	root := filepath.Join("..", "..", "web", "templates")
+	help, err := os.ReadFile(filepath.Join(root, "help.gohtml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	figs, err := os.ReadFile(filepath.Join(root, "widgets", "help_figures.gohtml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Die Skizze gehört in das Kapitel „Administration“.
+	i := strings.Index(string(help), `<section class="hb-ch" id="admin"`)
+	if i < 0 {
+		t.Fatal("Kapitel admin fehlt")
+	}
+	rest := string(help)[i+10:]
+	end := strings.Index(rest, `<section class="hb-ch"`)
+	if end < 0 {
+		end = len(rest)
+	}
+	if !strings.Contains(rest[:end], `{{template "hb-fig-settingstree" .}}`) {
+		t.Error("Kapitel admin bindet hb-fig-settingstree nicht ein")
+	}
+	if !strings.Contains(string(figs), `{{define "hb-fig-settingstree"}}`) {
+		t.Error("help_figures.gohtml definiert hb-fig-settingstree nicht")
+	}
+}
+
+// Die Skizze darf nur Namen zeigen, die es in der Oberfläche gibt: Gruppen und
+// Blätter aus settingsGroups, Feldnamen aus core_settings.gohtml, Menüband
+// nur Speichern und Verwerfen.
+func TestHelpSettingsTreeFigureNames(t *testing.T) {
+	root := filepath.Join("..", "..", "web", "templates")
+	figsRaw, err := os.ReadFile(filepath.Join(root, "widgets", "help_figures.gohtml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	core, err := os.ReadFile(filepath.Join(root, "core_settings.gohtml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	figs := string(figsRaw)
+	a := strings.Index(figs, `{{define "hb-fig-settingstree"}}`)
+	if a < 0 {
+		t.Fatal("hb-fig-settingstree fehlt")
+	}
+	fig := figs[a:]
+	if b := strings.Index(fig, `{{end}}`); b > 0 {
+		fig = fig[:b]
+	}
+	// Das erste {{end}} beendet die Skizze nur, solange sie keine eigenen Vorlagen-Aktionen hat
+	if strings.Count(fig, "{{") != 1 || !strings.Contains(fig, "</svg>") {
+		t.Fatal("hb-fig-settingstree: Ende der Skizze nicht sicher bestimmbar (Vorlagen-Aktion in der Skizze?)")
+	}
+	fig = strings.ReplaceAll(fig, "&amp;", "&")
+	// Gruppen und Blätter: jede Zeile der Skizze mit ▾/▸/● muss in der Tabelle stehen.
+	groups := map[string]bool{}
+	leaves := map[string]map[string]bool{} // Gruppe -> Blattnamen
+	for _, g := range settingsGroups {
+		groups[g.Label] = true
+		leaves[g.Label] = map[string]bool{}
+		for _, l := range g.Leaves {
+			leaves[g.Label][l.Label] = true
+		}
+	}
+	group, chosen := "", ""
+	n := 0
+	for _, m := range regexp.MustCompile(`(class="t-b")?>([▾▸●]) ([^<]+)<`).FindAllStringSubmatch(fig, -1) {
+		bold, mark, name := m[1] != "", m[2], strings.TrimSpace(m[3])
+		n++
+		if mark != "●" {
+			group = name
+			if !groups[name] {
+				t.Errorf("Skizze nennt die Gruppe %q – gibt es im Einstellbaum nicht", name)
+			}
+			continue
+		}
+		if bold {
+			chosen = name // hervorgehobenes Blatt = gewähltes Blatt
+		}
+		if !leaves[group][name] {
+			t.Errorf("Skizze zeigt %q unter %q – gibt es dort im Einstellbaum nicht", name, group)
+		}
+	}
+	if n < 4 {
+		t.Errorf("zu wenige Baumzeilen gefunden: %d", n)
+	}
+	// Überschrift der Mitte (font-size 10) = das hervorgehobene Blatt im Baum
+	head := regexp.MustCompile(`class="t-b" font-size="10">([^<]+)<`).FindStringSubmatch(fig)
+	if chosen == "" || head == nil || head[1] != chosen {
+		t.Errorf("Überschrift der Mitte %v passt nicht zum gewählten Blatt %q", head, chosen)
+	}
+	// Feldnamen: jeder Text in font-size 9, der kein Wert ist (Zahlen stehen in den Eingabefeldern)
+	fields := 0
+	for _, m := range regexp.MustCompile(`class="t-m" font-size="9">([^<]+)<`).FindAllStringSubmatch(fig, -1) {
+		if regexp.MustCompile(`^[\d\s.,]+$`).MatchString(m[1]) {
+			continue
+		}
+		fields++
+		if !strings.Contains(string(core), ">"+m[1]+"<") {
+			t.Errorf("Feldname %q steht nicht in core_settings.gohtml", m[1])
+		}
+	}
+	if fields == 0 {
+		t.Error("keine Feldnamen in der Skizze gefunden – Muster passt nicht mehr")
+	}
+	// Menüband: nur Speichern und Verwerfen.
+	if strings.Contains(fig, "Update prüfen") {
+		t.Error("Skizze zeigt „Update prüfen“ im Menüband")
+	}
+}

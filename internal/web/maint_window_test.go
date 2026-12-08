@@ -266,7 +266,7 @@ func TestInstallUpdateClusterConflictAsks(t *testing.T) {
 	if rec.Code != http.StatusSeeOther || loc.Path != "/core/settings" {
 		t.Fatalf("Status %d, Ziel %q", rec.Code, rec.Header().Get("Location"))
 	}
-	if loc.RawQuery != "ask=1" {
+	if loc.RawQuery != "abschnitt=updates&ask=1" {
 		t.Fatalf("Adresszeile trägt Text: %q", loc.RawQuery)
 	}
 	ak, ok := updateAskGet("a1")
@@ -355,7 +355,7 @@ func TestInstallUpdateSingleUsesJob(t *testing.T) {
 	rec = httptest.NewRecorder()
 	h.InstallUpdateWeb(rec, mwReq("/core/settings/install-update", nil))
 	loc, _ := url.Parse(rec.Header().Get("Location"))
-	if ak, ok := updateAskGet("a1"); loc.RawQuery != "ask=1" || !ok || ak.Reason != "Sicherung ist nicht aktuell" {
+	if ak, ok := updateAskGet("a1"); loc.RawQuery != "abschnitt=updates&ask=1" || !ok || ak.Reason != "Sicherung ist nicht aktuell" {
 		t.Fatalf("Ziel %q, Rückfrage %+v", rec.Header().Get("Location"), ak)
 	}
 }

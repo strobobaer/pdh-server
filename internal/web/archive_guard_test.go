@@ -365,10 +365,11 @@ func TestGuardTimeStart(t *testing.T) {
 	if w.Code >= 300 || count(g.done["fault"]) != 1 {
 		t.Errorf("Schnittstelle erledigt: %d %s", w.Code, w.Body.String())
 	}
-	// Löschen einer Buchung über die Schnittstelle (ohne Grund) ist gesperrt
+	// Löschen einer Buchung über die Schnittstelle (ohne Grund) ist gesperrt; die Buchung liegt vor
+	// der eben gestarteten Zeit (Zeiten derselben Person dürfen sich nicht überschneiden, Zeit 1)
 	var entry string
 	g.must(g.pool.QueryRow(g.ctx, `INSERT INTO time_entries (user_id, ref_type, ref_id, started_at, ended_at, duration_min)
-		VALUES ($1::uuid, 'ticket', $2::uuid, now() - interval '1 hour', now(), 60) RETURNING id::text`, g.uid, g.arch["ticket"]).Scan(&entry))
+		VALUES ($1::uuid, 'ticket', $2::uuid, now() - interval '3 hours', now() - interval '2 hours', 60) RETURNING id::text`, g.uid, g.arch["ticket"]).Scan(&entry))
 	g.blocked("DELETE", "/api/v1/time/"+entry, "")
 }
 

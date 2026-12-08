@@ -38,13 +38,15 @@ func TestTimeEditScopeDepartment(t *testing.T) {
 	h := &Handler{db: e.pool, rbac: e.rb, time: timetracking.NewService(timetracking.NewRepository(e.pool))}
 	t.Cleanup(func() { e.exec(`DELETE FROM time_entries WHERE user_id = ANY($1::uuid[])`, []string{ownerA, ownerB}) })
 
+	slot := 0 // je Buchung eigene zwei Stunden: Zeiten derselben Person dürfen sich nicht überschneiden (Zeit 1)
 	entry := func(owner, infra string) string {
+		slot++
 		if infra == "" { // Zeit ohne Vorgang und ohne Anlage
 			return e.id(`INSERT INTO time_entries (user_id, ref_type, ref_id, description, started_at, ended_at, duration_min, target_kind)
-				VALUES ($1::uuid, 'production', gen_random_uuid(), 'Sonstiges', NOW() - interval '2 hours', NOW() - interval '1 hour', 60, 'other') RETURNING id::text`, owner)
+				VALUES ($1::uuid, 'production', gen_random_uuid(), 'Sonstiges', NOW() - $2::int * interval '2 hours', NOW() - $2::int * interval '2 hours' + interval '1 hour', 60, 'other') RETURNING id::text`, owner, slot)
 		}
 		return e.id(`INSERT INTO time_entries (user_id, ref_type, ref_id, description, started_at, ended_at, duration_min, infrastructure_id)
-			VALUES ($1::uuid, 'production', gen_random_uuid(), 'Arbeit', NOW() - interval '2 hours', NOW() - interval '1 hour', 60, $2::uuid) RETURNING id::text`, owner, infra)
+			VALUES ($1::uuid, 'production', gen_random_uuid(), 'Arbeit', NOW() - $3::int * interval '2 hours', NOW() - $3::int * interval '2 hours' + interval '1 hour', 60, $2::uuid) RETURNING id::text`, owner, infra, slot)
 	}
 	r := chi.NewRouter()
 	r.Post("/time/{id}/edit-web", h.TimeEditWeb)
@@ -118,7 +120,9 @@ func TestTimeEditScopeConcurrent(t *testing.T) {
 		"Text":      `UPDATE time_entries SET description = 'parallel' WHERE id = $1::uuid`,
 		"Tätigkeit": `UPDATE time_entries SET activity_id = (SELECT id FROM cost_activities LIMIT 1) WHERE id = $1::uuid`,
 	}
+	slot := 0 // je Durchlauf eigene drei Stunden: Zeiten derselben Person dürfen sich nicht überschneiden (Zeit 1)
 	for name, change := range changes {
+		slot++
 		if name == "Tätigkeit" {
 			var n int
 			e.must(e.pool.QueryRow(e.ctx, `SELECT COUNT(*) FROM cost_activities`).Scan(&n))
@@ -127,7 +131,7 @@ func TestTimeEditScopeConcurrent(t *testing.T) {
 			}
 		}
 		id := e.id(`INSERT INTO time_entries (user_id, ref_type, ref_id, description, started_at, ended_at, duration_min, target_kind)
-			VALUES ($1::uuid, 'production', gen_random_uuid(), 'Start', NOW() - interval '2 hours', NOW() - interval '1 hour', 60, 'other') RETURNING id::text`, owner)
+			VALUES ($1::uuid, 'production', gen_random_uuid(), 'Start', NOW() - $2::int * interval '3 hours', NOW() - $2::int * interval '3 hours' + interval '1 hour', 60, 'other') RETURNING id::text`, owner, slot)
 		var st, en time.Time
 		e.must(e.pool.QueryRow(e.ctx, `SELECT started_at, ended_at FROM time_entries WHERE id = $1::uuid`, id).Scan(&st, &en))
 		var after string
@@ -174,13 +178,15 @@ func TestTimeDeleteScopeDepartment(t *testing.T) {
 	h := &Handler{db: e.pool, rbac: e.rb, time: timetracking.NewService(timetracking.NewRepository(e.pool))}
 	t.Cleanup(func() { e.exec(`DELETE FROM time_entries WHERE user_id = ANY($1::uuid[])`, []string{ownerA, ownerB}) })
 
+	slot := 0 // je Buchung eigene zwei Stunden: Zeiten derselben Person dürfen sich nicht überschneiden (Zeit 1)
 	entry := func(owner, infra string) string {
+		slot++
 		if infra == "" {
 			return e.id(`INSERT INTO time_entries (user_id, ref_type, ref_id, description, started_at, ended_at, duration_min, target_kind)
-				VALUES ($1::uuid, 'production', gen_random_uuid(), 'Sonstiges', NOW() - interval '2 hours', NOW() - interval '1 hour', 60, 'other') RETURNING id::text`, owner)
+				VALUES ($1::uuid, 'production', gen_random_uuid(), 'Sonstiges', NOW() - $2::int * interval '2 hours', NOW() - $2::int * interval '2 hours' + interval '1 hour', 60, 'other') RETURNING id::text`, owner, slot)
 		}
 		return e.id(`INSERT INTO time_entries (user_id, ref_type, ref_id, description, started_at, ended_at, duration_min, infrastructure_id)
-			VALUES ($1::uuid, 'production', gen_random_uuid(), 'Arbeit', NOW() - interval '2 hours', NOW() - interval '1 hour', 60, $2::uuid) RETURNING id::text`, owner, infra)
+			VALUES ($1::uuid, 'production', gen_random_uuid(), 'Arbeit', NOW() - $3::int * interval '2 hours', NOW() - $3::int * interval '2 hours' + interval '1 hour', 60, $2::uuid) RETURNING id::text`, owner, infra, slot)
 	}
 	r := chi.NewRouter()
 	r.Delete("/time/{id}/delete-web", h.TimeDeleteWeb)

@@ -69,11 +69,11 @@ type AssetInfoData struct {
 const assetOpenLimit = 50
 
 // assetKinds: Reihenfolge und Beschriftung der Vorgangsarten auf der Infoseite.
-var assetKinds = []struct{ Key, Label, Icon, NewType, NewLabel, ListURL string }{
-	{"fault", "Störungen", "ti-alert-triangle", "fault", "Störung melden", "/faults"},
-	{"ticket", "Tickets", "ti-ticket", "ticket", "Ticket", "/tickets"},
-	{"task", "Aufträge & Aufgaben", "ti-list-check", "task", "Aufgabe", "/tasks"},
-	{"maintenance", "Wartungen", "ti-tool", "maintenance", "Wartung", "/maintenance"},
+var assetKinds = []struct{ Key, Label, NewType, NewLabel, ListURL string }{
+	{"fault", "Störungen", "fault", "Störung melden", "/faults"},
+	{"ticket", "Tickets", "ticket", "Ticket", "/tickets"},
+	{"task", "Aufträge & Aufgaben", "task", "Aufgabe", "/tasks"},
+	{"maintenance", "Wartungen", "maintenance", "Wartung", "/maintenance"},
 }
 
 // assetKindOf: Infrastruktur oder IT-Asset zu einer ID ("" = unbekannt).
@@ -151,7 +151,7 @@ func (h *Handler) AssetInfoPage(w http.ResponseWriter, r *http.Request) {
 		if ck.Perm != "" && !h.hasPerm(r, ck.Perm) && !h.hasPerm(r, strings.Replace(ck.Perm, ".view", ".edit", 1)) {
 			continue
 		}
-		g := assetOpenGroup{Key: k.Key, Label: k.Label, Icon: recordIcon(k.Key), NewType: k.NewType, NewLabel: k.NewLabel, ListURL: k.ListURL}
+		g := assetOpenGroup{Key: k.Key, Label: k.Label, Icon: assetKindIcon(k.Key), NewType: k.NewType, NewLabel: k.NewLabel, ListURL: k.ListURL}
 		g.Items, g.More = h.assetOpenItems(ctx, ck, cond, arg, scope, id, kind)
 		q := url.Values{"type": {k.NewType}, "back": {back}}
 		infraID := a.ID
@@ -480,3 +480,6 @@ func (h *Handler) AssetLabelsPrintWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	h.printLabelItems(w, r, items)
 }
+
+// assetKindIcon: Symbol einer Vorgangsart auf der Infoseite – das der Art aus dem Register.
+func assetKindIcon(key string) string { return recordIcon(key) }

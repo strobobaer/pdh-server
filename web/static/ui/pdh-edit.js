@@ -54,6 +54,8 @@
       }, function () { saving = null; return false; });
       return saving;
     },
+    // Schritte gelten als gespeichert (die Seite sendet gleich ab) – ohne Rückgängig, die Bearbeitung bleibt
+    commit: function () { steps = []; paint(); },
     cancel: function () {
       var c = cur;
       undoAll();
@@ -133,11 +135,11 @@
   // Rückgängig stellt den vorigen Wert wieder her
   document.addEventListener('focusin', function (e) {
     var el = e.target;
-    if (cur && el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && !el.closest('[data-edit-keep]')) el._pdhOld = el.type === 'checkbox' ? el.checked : el.value;
+    if (cur && el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && !el.closest('[data-edit-keep]') && !el.closest('[data-edit-free]')) el._pdhOld = el.type === 'checkbox' ? el.checked : el.value;
   }, true);
   document.addEventListener('change', function (e) {
     var el = e.target;
-    if (!cur || !el || !('_pdhOld' in el) || el.closest('[data-edit-keep]')) return;
+    if (!cur || !el || !('_pdhOld' in el) || el.closest('[data-edit-keep]') || el.closest('[data-edit-free]')) return;
     var old = el._pdhOld;
     el._pdhOld = el.type === 'checkbox' ? el.checked : el.value;
     api.step(T('Eingabe geändert'), function () {

@@ -24,6 +24,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -31,6 +32,7 @@ import (
 
 	"pdh/internal/core/archive"
 	"pdh/internal/core/synclink"
+	"pdh/internal/core/timecheck"
 	"pdh/internal/modules/ruesten"
 	"pdh/internal/modules/stillstand"
 )
@@ -482,6 +484,12 @@ func setupReasonOK(ctx context.Context, tx pgx.Tx, id string) (bool, error) {
 func convertMove(ctx context.Context, tx pgx.Tx, req Request) (Result, error) {
 	s, err := loadSource(ctx, tx, req.FromKind, req.FromID)
 	if err != nil {
+		return Result{}, err
+	}
+	// Zeit 1: erst die Personen der Zeitbuchungen und Arbeitssitzungen sperren, dann Zeilen lesen und
+	// umhängen – sonst kreuzt sich das Umwandeln mit Terminal und Korrektur (40P01) oder verfehlt eine
+	// Zeitbuchung, die dort gerade mit der alten Kennung entsteht.
+	if err := lockPeople(ctx, tx, s); err != nil {
 		return Result{}, err
 	}
 	if why, err := blocked(ctx, tx, s, req.ToKind); err != nil || why != "" {
@@ -1000,7 +1008,45 @@ func (m *mover) fields(ctx context.Context) error {
 	return nil
 }
 
-// poly: alle Tabellen mit Typ- und ID-Spalte (polyRefs).
+// lockPeople sperrt die Personen aller Zeilen am Vorgang in den Tabellen personLocked (timecheck.Lock),
+// aufsteigend nach Kennung und jede einmal – wie der Auslöser pdh_time_hard_rules und timeLockPeople
+// (internal/web). Die Personen werden ohne Sperre gelesen; die Zeilen selbst erst danach (poly).
+func lockPeople(ctx context.Context, tx pgx.Tx, s *source) error {
+	var parts []string
+	for _, p := range polyRefs {
+		if personLocked[p.Table] {
+			parts = append(parts, `SELECT user_id FROM `+p.Table+` WHERE `+p.TypeCol+`::text = $1 AND `+p.IDCol+` = $2::uuid`)
+		}
+	}
+	rows, err := tx.Query(ctx, `SELECT DISTINCT lower(user_id::text) FROM (`+strings.Join(parts, ` UNION ALL `)+`) p
+		WHERE user_id IS NOT NULL`, histRef(s.kind), s.id)
+	if err != nil {
+		return fmt.Errorf("umwandeln: personen lesen: %w", err)
+	}
+	var people []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return fmt.Errorf("umwandeln: personen lesen: %w", err)
+		}
+		people = append(people, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("umwandeln: personen lesen: %w", err)
+	}
+	sort.Strings(people) // Byte-Reihenfolge wie timeLockPeople, unabhängig von der Sortierung der Datenbank
+	for _, id := range people {
+		if err := timecheck.Lock(ctx, tx, id); err != nil {
+			return fmt.Errorf("umwandeln: person sperren: %w", err)
+		}
+	}
+	return nil
+}
+
+// poly: alle Tabellen mit Typ- und ID-Spalte (polyRefs). Zeitbuchungen und Arbeitssitzungen
+// (personLocked) erst, nachdem convertMove ihre Personen gesperrt hat (lockPeople).
 func (m *mover) poly(ctx context.Context) error {
 	from, to := m.s.kind, m.req.ToKind
 	for _, p := range polyRefs {

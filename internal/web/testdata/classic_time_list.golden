@@ -1,0 +1,53 @@
+===== stoerung =====
+<tr id="entry-e1" data-rx data-rx-title="Presse steht">
+  <td class="lb-wrap"><div style="font-weight:500">Presse steht</div></td>
+  <td data-col="person">Tim Technik</td>
+  <td data-col="typ"><div style="display:flex;align-items:center;gap:6px"><div class="act-dot d-red"></div><span style="color:var(--muted)">Störung</span></div></td>
+  <td class="lb-wrap" data-col="anlage" style="color:var(--muted)">Halle › Linie</td>
+  <td data-col="herkunft" style="color:var(--muted)">PDH</td>
+  <td style="font-family:monospace">08:00 01.12.</td>
+  <td style="font-family:monospace">09:00 01.12.</td>
+  <td class="lb-num"><span style="font-weight:500">1h 00min</span></td>
+  <template class="rx-more">
+    
+    
+    <button type="button" class="btn btn-small" onclick="openEditEntry('e1','','','')"><i class="ti ti-edit"></i> Bearbeiten</button>
+    <button type="button" class="btn btn-small" style="color:var(--red)" onclick="if(confirm('Eintrag löschen?')){this.disabled=true;const b=this;fetch('/time/e1/delete-web',{method:'DELETE'}).then(res=>{if(!res.ok){b.disabled=false;pdhTimeDeleteFailed(res);return;}const r=document.getElementById('entry-e1');if(r){if(r.nextElementSibling&&r.nextElementSibling.classList.contains('rx-panel'))r.nextElementSibling.remove();r.remove()}})}"><i class="ti ti-trash"></i> Löschen</button>
+    
+    
+  </template>
+</tr>
+===== anlage =====
+<tr id="entry-e2" data-rx data-rx-title="Anlage: Reinigung">
+  <td class="lb-wrap"><div style="font-weight:500">Anlage: Reinigung</div></td>
+  
+  <td data-col="typ"><div style="display:flex;align-items:center;gap:6px"><div class="act-dot d-green"></div><span style="color:var(--muted)">Anlage</span></div></td>
+  <td class="lb-wrap" data-col="anlage" style="color:var(--muted)">Halle › Linie</td>
+  <td data-col="herkunft" style="color:var(--muted)">PDH</td>
+  <td style="font-family:monospace">08:00 01.12.</td>
+  <td style="font-family:monospace">09:00 01.12.</td>
+  <td class="lb-num"><span style="font-weight:500">1h 00min</span></td>
+  <template class="rx-more">
+    
+    
+    <button type="button" class="btn btn-small" onclick="openEditEntry('e2','','','')"><i class="ti ti-edit"></i> Bearbeiten</button>
+    <button type="button" class="btn btn-small" style="color:var(--red)" onclick="if(confirm('Eintrag löschen?')){this.disabled=true;const b=this;fetch('/time/e2/delete-web',{method:'DELETE'}).then(res=>{if(!res.ok){b.disabled=false;pdhTimeDeleteFailed(res);return;}const r=document.getElementById('entry-e2');if(r){if(r.nextElementSibling&&r.nextElementSibling.classList.contains('rx-panel'))r.nextElementSibling.remove();r.remove()}})}"><i class="ti ti-trash"></i> Löschen</button>
+    
+    
+  </template>
+</tr>
+===== laeuft =====
+<tr id="entry-e3">
+  <td class="lb-wrap"><div style="font-weight:500">Ticket Lampe</div></td>
+  <td data-col="person">Tim Technik</td>
+  <td data-col="typ"><div style="display:flex;align-items:center;gap:6px"><div class="act-dot d-blue"></div><span style="color:var(--muted)">Ticket</span></div></td>
+  <td class="lb-wrap" data-col="anlage" style="color:var(--muted)">Halle › Linie</td>
+  <td data-col="herkunft" style="color:var(--muted)">PDH</td>
+  <td style="font-family:monospace">08:00 01.12.</td>
+  <td style="font-family:monospace"><span style="color:var(--green)">läuft…</span></td>
+  <td class="lb-num"><span style="font-weight:500"><span style="color:var(--green)">aktiv</span></span></td>
+  <template class="rx-more">
+    
+    
+  </template>
+</tr>

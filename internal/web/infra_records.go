@@ -40,30 +40,26 @@ func infraRecordsCTE() string {
 		return `CASE WHEN archived_at IS NOT NULL OR ` + k[kind].DoneCond + ` THEN ` + k[kind].ClosedExpr + ` END`
 	}
 	return `
-WITH RECURSIVE` + infraScopeCTE + `,
-free AS MATERIALIZED (
-	SELECT s.id FROM scope s LEFT JOIN infrastructure_department d ON d.infrastructure_id = s.id
-	 WHERE d.department_id IS NULL OR d.department_id::text = ANY($9)
-),
+WITH RECURSIVE` + infraScopeCTE + `,` + scopeFreeCTE("scope", 9) + `,
 recs AS (
 	SELECT 'fault'::text AS kind, id::text AS id, title::text AS title, ` + state("fault") + ` AS state,
-	       ` + closed("fault") + ` AS closed_at, created_at AS at, assigned_to AS who_id, '' AS who, '/faults/' || id AS url
+	       ` + closed("fault") + ` AS closed_at, created_at AS at, assigned_to AS who_id, '' AS who, '/faults/' || id AS url, severity::text AS prio
 	  FROM faults WHERE infrastructure_id IN (SELECT id FROM scope) AND ` + recScope("fault", "faults") + `
 	UNION ALL
-	SELECT 'ticket', id::text, title::text, ` + state("ticket") + `, ` + closed("ticket") + `, created_at, assigned_to, '', '/tickets/' || id
+	SELECT 'ticket', id::text, title::text, ` + state("ticket") + `, ` + closed("ticket") + `, created_at, assigned_to, '', '/tickets/' || id, priority::text
 	  FROM tickets WHERE infrastructure_id IN (SELECT id FROM scope) AND ` + recScope("ticket", "tickets") + `
 	UNION ALL
-	SELECT 'task', id::text, title::text, ` + state("task") + `, ` + closed("task") + `, created_at, NULL::uuid, '', '/tasks/' || id
+	SELECT 'task', id::text, title::text, ` + state("task") + `, ` + closed("task") + `, created_at, NULL::uuid, '', '/tasks/' || id, priority::text
 	  FROM tasks WHERE infrastructure_id IN (SELECT id FROM scope) AND ` + recScope("task", "tasks") + `
 	UNION ALL
 	SELECT 'maintenance_task', id::text, title::text, ` + state("maintenance_task") + `, ` + closed("maintenance_task") + `, COALESCE(completed_at, due_date::timestamptz, created_at),
-	       assigned_to, '', '/maintenance/tasks/' || id
+	       assigned_to, '', '/maintenance/tasks/' || id, priority::text
 	  FROM maintenance_tasks WHERE infrastructure_id IN (SELECT id FROM scope) AND ` + recScope("maintenance_task", "maintenance_tasks") + `
 	UNION ALL
-	SELECT 'setup', s.id::text, (` + setupTitleSQL + `)::text, ` + state("setup") + `, ` + closed("setup") + `, s.started_at, s.assigned_to, '', '/setup/' || s.id
+	SELECT 'setup', s.id::text, (` + setupTitleSQL + `)::text, ` + state("setup") + `, ` + closed("setup") + `, s.started_at, s.assigned_to, '', '/setup/' || s.id, ''::text
 	  FROM setup_times s WHERE s.infrastructure_id IN (SELECT id FROM scope) AND ` + recScope("setup", "s") + `
 	UNION ALL
-	SELECT 'downtime', id::text, reason_name::text, ` + state("downtime") + `, ` + closed("downtime") + `, started_at, NULL::uuid, actor_name::text, ''
+	SELECT 'downtime', id::text, reason_name::text, ` + state("downtime") + `, ` + closed("downtime") + `, started_at, NULL::uuid, actor_name::text, '', ''::text
 	  FROM downtimes WHERE infrastructure_id IN (SELECT id FROM scope) AND ` + recScope("downtime", "downtimes") + `
 ),
 hits AS (
@@ -88,7 +84,7 @@ page AS (
 	 ORDER BY at DESC, kind, id
 	 LIMIT $14
 )
-SELECT p.kind, p.id, p.title, p.state, p.closed_at, p.at,
+SELECT p.kind, p.id, p.title, p.state, p.closed_at, p.at, COALESCE(p.prio, ''),
        COALESCE(CASE WHEN p.kind = 'task' THEN (SELECT string_agg(` + who + `, ', ') FROM task_assignees tas JOIN users u ON u.id = tas.user_id WHERE tas.task_id = p.id::uuid)
                      WHEN p.who_id IS NOT NULL THEN (SELECT ` + who + ` FROM users u WHERE u.id = p.who_id) END, p.who, ''), p.url
   FROM page p
@@ -99,8 +95,22 @@ SELECT p.kind, p.id, p.title, p.state, p.closed_at, p.at,
 // eingeschränkt) wie scopeCond: Anlage ohne Abteilung, in einer erlaubten oder beteiligt. Die
 // Abteilungen der Anlagen stehen einmal in „free“ – je Zeile nachgesehen dauerte es bei 3000
 // Vorgängen fast eine Sekunde.
-func recScope(kind, alias string) string {
-	return "(NOT $10::bool OR " + alias + ".infrastructure_id IN (SELECT id FROM free) OR " + scopePeople(scopeTables[kind], alias, 8) + ")"
+func recScope(kind, alias string) string { return recScopeAt(kind, alias, 8, 10) }
+
+// recScopeAt: dieselbe Bedingung mit frei gewählten Platzhaltern ($pUser Benutzer, $pScoped
+// eingeschränkt) – auch für die Anlagen-Historie. Erlaubte Anlagen stehen in der CTE „free“.
+func recScopeAt(kind, alias string, pUser, pScoped int) string {
+	return fmt.Sprintf("(NOT $%d::bool OR %s.infrastructure_id IN (SELECT id FROM free) OR %s)",
+		pScoped, alias, scopePeople(scopeTables[kind], alias, pUser))
+}
+
+// scopeFreeCTE: CTE „free“ – die Anlagen aus src ohne Abteilung oder in einer erlaubten ($pDeps).
+func scopeFreeCTE(src string, pDeps int) string {
+	return fmt.Sprintf(`
+free AS MATERIALIZED (
+	SELECT s.id FROM %s s LEFT JOIN infrastructure_department d ON d.infrastructure_id = s.id
+	 WHERE d.department_id IS NULL OR d.department_id::text = ANY($%d)
+)`, src, pDeps)
 }
 
 // infraRecordsMark: Seitenmarke „Zeitpunkt|Art|Kennung“ der letzten gezeigten Zeile.
@@ -129,6 +139,9 @@ func parseInfraRecordsMark(s string) infraRecordsMark {
 // InfraRecordRow: eine Zeile der Liste.
 type InfraRecordRow struct {
 	Kind, ID, Title, State, Who, URL string
+	Prio                             string // Priorität der Art (leer bei Rüstzeit und Stillstand)
+	Sym                              symbol // Art-Symbol, nur im neuen Rahmen (InfraRecordsResult.Symbols)
+	PrioLabel                        string // für Bildschirmleser: „Priorität: Hoch“, nur bei offenen Vorgängen
 	ClosedLabel                      string
 	Reopen                           string // archiviert und zurückholbar: Adresse des Fensters (record_reopen.go)
 }
@@ -144,6 +157,7 @@ type InfraRecordsResult struct {
 	MoreURL string // „Weitere laden“; leer = alles gezeigt
 	Next    bool   // ein weiterer Schritt: nur Zeilen, ohne Kopf
 	Failed  bool   // Laden gescheitert: nur Meldung und Knopf zum Wiederholen
+	Symbols bool   // neuer Rahmen: Art-Symbol vor dem Text der Spalte „Art“ (klassisch unverändert)
 }
 
 // InfraRecordCount: so viele Vorgänge der Filterung stehen in diesem Zustand.
@@ -222,7 +236,7 @@ func (h *Handler) loadInfraRecords(ctx context.Context, r *http.Request, infraID
 	args := []any{infraID, children, search, from, to, kindList, state, userID, deps, scoped}
 	q := r.URL.Query()
 	mark := parseInfraRecordsMark(q.Get("after"))
-	res := &InfraRecordsResult{Lang: h.requestLang(r)}
+	res := &InfraRecordsResult{Lang: h.requestLang(r), Symbols: h.frameOf(r)}
 	if mark.At == nil {
 		if err := h.countInfraRecords(ctx, res, args); err != nil {
 			return nil, err
@@ -241,7 +255,7 @@ func (h *Handler) loadInfraRecords(ctx context.Context, r *http.Request, infraID
 	for rows.Next() {
 		var row InfraRecordRow
 		var closed, at *time.Time
-		if err := rows.Scan(&row.Kind, &row.ID, &row.Title, &row.State, &closed, &at, &row.Who, &row.URL); err != nil {
+		if err := rows.Scan(&row.Kind, &row.ID, &row.Title, &row.State, &closed, &at, &row.Prio, &row.Who, &row.URL); err != nil {
 			return nil, err
 		}
 		if closed != nil {
@@ -252,6 +266,12 @@ func (h *Handler) loadInfraRecords(ctx context.Context, r *http.Request, infraID
 			break
 		}
 		last = infraRecordsMark{At: at, Kind: row.Kind, ID: row.ID}
+		if res.Symbols {
+			row.Sym = kindSymbol(res.Lang, row.Kind, row.Prio, row.State == "offen")
+			if row.State == "offen" {
+				row.PrioLabel = prioritySymbol(res.Lang, row.Prio).Label
+			}
+		}
 		res.Rows = append(res.Rows, row)
 	}
 	rows.Close()

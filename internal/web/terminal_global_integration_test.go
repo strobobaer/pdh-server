@@ -60,7 +60,9 @@ func newGTEnv(t *testing.T) *gtEnv {
 		secret, err := newDeviceSecret()
 		e.must(err)
 		dev := e.id(`INSERT INTO terminal_devices (user_id, name, secret_sha256) VALUES ($1::uuid, 'Pi', $2) RETURNING id::text`, term, hashDeviceSecret(secret))
-		t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM terminal_devices WHERE id = $1::uuid`, dev) })
+		t.Cleanup(func() {
+			_, _ = e.pool.Exec(context.Background(), `DELETE FROM terminal_devices WHERE id = $1::uuid`, dev)
+		})
 		terminalDevices.forget(dev)
 		return dev
 	}
@@ -276,17 +278,22 @@ func TestTerminalGlobalSlidesJSON(t *testing.T) {
 	}
 
 	// leer = alle Anlagen, nur Störungen; fremde Abteilung (B) bleibt außen vor; höchstens 12
+	// Die Zahl vorher dient als Ausgangswert: in einer gebrauchten Labor-Datenbank liegen weitere offene Störungen.
+	s5 := g.slide(terminalSlide{Kind: "vorgaenge", Title: "Alle", ShowFaults: true, ShowTickets: false, Active: true})
+	d = g.slidesJSON(cG)
+	base := d.Slides[len(d.Slides)-1].FaultsTotal
+	// eine weitere offene Störung in der fremden Abteilung: darf die Zahl nicht erhöhen
+	g.e.exec(`INSERT INTO faults (title, status, infrastructure_id, created_by) VALUES ('F-B2', 'detected'::fault_status, $1::uuid, $2::uuid)`, g.infraB, g.termG)
 	for i := 0; i < 14; i++ {
 		g.e.exec(`INSERT INTO faults (title, status, infrastructure_id, created_by) VALUES ('F-Viele', 'detected'::fault_status, $1::uuid, $2::uuid)`, g.infraC, g.termG)
 	}
-	s5 := g.slide(terminalSlide{Kind: "vorgaenge", Title: "Alle", ShowFaults: true, ShowTickets: false, Active: true})
 	d = g.slidesJSON(cG)
 	var all = d.Slides[len(d.Slides)-1]
 	if all.ID != s5 {
 		t.Fatalf("letzte Folie: %+v", all)
 	}
-	if len(all.Faults) != 12 || all.FaultsTotal != 2+15 { // F-A, F-A1, F-C und 14 weitere
-		t.Errorf("alle Anlagen: %d Einträge, total %d", len(all.Faults), all.FaultsTotal)
+	if len(all.Faults) != 12 || all.FaultsTotal != base+14 || base < 3 { // F-A, F-A1, F-C und 14 weitere
+		t.Errorf("alle Anlagen: %d Einträge, total %d (vorher %d)", len(all.Faults), all.FaultsTotal, base)
 	}
 	for _, it := range all.Faults {
 		if it.Title == "F-B" {
@@ -373,14 +380,14 @@ func TestTerminalGlobalVorgangView(t *testing.T) {
 	// fremde Anlagen (nicht in der Folie bzw. andere Abteilung), gelöst, ungültig: 404
 	bad := map[string]*httptest.ResponseRecorder{
 		"Anlage C (erlaubt, aber in keiner Folie)": view(cG, "fault", g.fC),
-		"Anlage B":                                 view(cG, "fault", g.fB),
-		"Ticket in Anlage B":                       view(cG, "ticket", g.tB),
-		"gelöst":                                   view(cG, "fault", g.fResolve),
-		"Art vertauscht":                           view(cG, "ticket", g.fA),
-		"unbekannte Art":                           view(cG, "kvp", g.fA),
-		"ungültige ID":                             view(cG, "fault", "abc"),
-		"unbekannte ID":                            view(cG, "fault", "00000000-0000-0000-0000-000000000000"),
-		"Ticket ohne Ticket-Recht":                 view(cNT, "ticket", g.tA),
+		"Anlage B":                 view(cG, "fault", g.fB),
+		"Ticket in Anlage B":       view(cG, "ticket", g.tB),
+		"gelöst":                   view(cG, "fault", g.fResolve),
+		"Art vertauscht":           view(cG, "ticket", g.fA),
+		"unbekannte Art":           view(cG, "kvp", g.fA),
+		"ungültige ID":             view(cG, "fault", "abc"),
+		"unbekannte ID":            view(cG, "fault", "00000000-0000-0000-0000-000000000000"),
+		"Ticket ohne Ticket-Recht": view(cNT, "ticket", g.tA),
 	}
 	for name, rec := range bad {
 		if rec.Code != http.StatusNotFound {
@@ -442,7 +449,9 @@ func TestTerminalGlobalSettingsEventsAttribute(t *testing.T) {
 	secret, err := newDeviceSecret()
 	g.e.must(err)
 	dev := g.e.id(`INSERT INTO terminal_devices (user_id, name, secret_sha256) VALUES ($1::uuid, 'Pi', $2) RETURNING id::text`, noInfra, hashDeviceSecret(secret))
-	t.Cleanup(func() { _, _ = g.e.pool.Exec(context.Background(), `DELETE FROM terminal_devices WHERE id = $1::uuid`, dev) })
+	t.Cleanup(func() {
+		_, _ = g.e.pool.Exec(context.Background(), `DELETE FROM terminal_devices WHERE id = $1::uuid`, dev)
+	})
 	terminalDevices.forget(dev)
 	rec := g.do("GET", "/terminal", g.cookie(noInfra, dev), nil)
 	if b := rec.Body.String(); rec.Code != 200 || !strings.Contains(b, "keine Anlage zugeordnet") || !strings.Contains(b, `data-settings-events="1"`) {

@@ -110,3 +110,13 @@ func TestAuthAccountCheck(t *testing.T) {
 		}
 	}
 }
+
+// F15 (C5.kl1): nil entfernt die Prüfung auf zurückgezogene Tokens (wie SetAccountCheck) – vorher blieb ein Zeiger
+// auf eine nil-Funktion stehen, und die nächste Anfrage mit Token wäre abgestürzt.
+func TestSetSessionRevokedCheckNil(t *testing.T) {
+	SetSessionRevokedCheck(func(*http.Request, string) bool { return true })
+	SetSessionRevokedCheck(nil)
+	if sessionRevokedCheck.Load() != nil {
+		t.Fatal("Prüfung nach nil noch gesetzt")
+	}
+}

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"pdh/internal/core/timecheck"
 )
 
 // Core → Kostenstellen (/core/costcenters): Dashboard (Stunden je Kostenstelle
@@ -535,12 +536,9 @@ func (h *Handler) setTimeActivity(ctx context.Context, entryID, activityID strin
 }
 
 // setTimeActivityQ: wie setTimeActivity, auch innerhalb einer Transaktion (Terminal).
+// Das SQL liegt bei der Schreibstelle der Zeiterfassung (timecheck.SetActivity).
 func setTimeActivityQ(ctx context.Context, q execQ, entryID, activityID string) error {
-	_, err := q.Exec(ctx, `UPDATE time_entries te SET activity_id = $2::uuid,
-		cost_center_id = COALESCE((SELECT cost_center_id FROM cost_activities WHERE id = $2::uuid),
-		                          (SELECT cost_center_id FROM infrastructure WHERE id = te.infrastructure_id))
-		WHERE te.id = $1::uuid`, entryID, nullIfEmpty(activityID))
-	return err
+	return timecheck.SetActivity(ctx, q, entryID, activityID)
 }
 
 // timeActivityNames: Tätigkeit je Zeitbuchung (für die Liste).

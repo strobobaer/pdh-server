@@ -92,7 +92,7 @@ func TestZeitVorgaengeTimeEditInfra(t *testing.T) {
 		VALUES ($1::uuid, 'production', $2::uuid, $3, NOW() - interval '2 hours', NOW() - interval '1 hour', 60, $2::uuid, 'plant') RETURNING id::text`,
 		uid, infraA, "Anlage: "+pathA+" – Werkzeug")
 	vorgang := e.id(`INSERT INTO time_entries (user_id, ref_type, ref_id, description, started_at, ended_at, duration_min)
-		VALUES ($1::uuid, 'ticket', gen_random_uuid(), 'Ticket', NOW() - interval '2 hours', NOW() - interval '1 hour', 60) RETURNING id::text`, uid)
+		VALUES ($1::uuid, 'ticket', gen_random_uuid(), 'Ticket', NOW() - interval '4 hours', NOW() - interval '3 hours', 60) RETURNING id::text`, uid) // vor der Anlagen-Buchung: keine Überschneidung (Zeit 1)
 	t.Cleanup(func() { e.exec(`DELETE FROM time_entries WHERE user_id = $1::uuid`, uid) })
 	r := chi.NewRouter()
 	r.Post("/time/{id}/edit-web", h.TimeEditWeb)
@@ -124,6 +124,8 @@ func TestZeitVorgaengeTimeEditInfra(t *testing.T) {
 	}
 	// Buchung auf einen Vorgang: Kostenstelle setzen, Bezug bleibt
 	refBefore := e.id(`SELECT ref_id::text FROM time_entries WHERE id = $1::uuid`, vorgang)
+	e.must(e.pool.QueryRow(e.ctx, `SELECT started_at, ended_at FROM time_entries WHERE id = $1::uuid`, vorgang).Scan(&st, &en))
+	sAt, eAt = st.In(time.Local).Format("2006-01-02T15:04"), en.In(time.Local).Format("2006-01-02T15:04") // eigene Zeiten der Buchung
 	if rec := edit(vorgang, url.Values{"description": {"Ticket"}, "started_at": {sAt}, "ended_at": {eAt}, "infrastructure_id": {infraA}}); rec.Code != http.StatusOK {
 		t.Fatalf("Kostenstelle: %d %s", rec.Code, rec.Body.String())
 	}

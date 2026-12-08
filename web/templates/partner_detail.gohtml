@@ -369,7 +369,7 @@
     {{else}}<div class="pd-sub" style="padding:10px 0">Keiner Anlage zugeordnet.</div>{{end}}
   </div>
   {{if .InfraFaults}}
-  <div class="card"><div class="card-title"><span><i class="ti ti-alert-triangle"></i> Störungen an zugeordneten Anlagen</span></div>
+  <div class="card"><div class="card-title"><span><i class="ti {{kindIcon "fault"}}"></i> Störungen an zugeordneten Anlagen</span></div>
     {{range .InfraFaults}}
     <div class="pd-row"><div class="grow"><a href="{{.URL}}" data-frame data-frame-title="{{.Title}}">{{.Title}}</a><div class="pd-sub">{{.Date}} · {{.RoleLabel}}</div></div><span class="badge {{.StatusClass}}">{{.StatusLabel}}</span></div>
     {{end}}
