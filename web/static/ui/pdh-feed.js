@@ -108,7 +108,7 @@
     window.fetch(form.getAttribute('hx-post') || form.getAttribute('action'), {
       method: 'POST', credentials: 'same-origin', body: fields(form),
       headers: heads(host, { 'Accept': 'text/html', 'HX-Request': 'true', 'Content-Type': 'application/x-www-form-urlencoded' })
-    }).then(function (res) { return res.text(); }).then(function (html) {
+    }).then(function (res) { if (!res.ok && res.status !== 409 && res.status !== 400 && res.status !== 403 && res.status !== 423) throw new Error(String(res.status)); return res.text(); }).then(function (html) {
       var cur = form.closest('.wa-feed');
       if (!cur || !swapIn(cur, '.wa-feed', html)) form.pdhBusy = false;
     }).catch(function () { form.pdhBusy = false; });
@@ -120,7 +120,8 @@
     e.preventDefault();
     var sec = btn.closest('.wa-feed-sec');
     window.fetch(btn.getAttribute('hx-get'), { credentials: 'same-origin', headers: heads(host, { 'Accept': 'text/html', 'HX-Request': 'true' }) })
-      .then(function (res) { return res.text(); }).then(function (html) { if (sec) swapIn(sec, '.wa-feed-sec', html); });
+      .then(function (res) { if (!res.ok) throw new Error(String(res.status)); return res.text(); }).then(function (html) { if (sec) swapIn(sec, '.wa-feed-sec', html); })
+      .catch(function () { /* Abschnitt bleibt unverändert */ });
   });
 
   // Zeilen mit data-feed-kind/-id (Reiter „Vorgänge“ der Anlage): Klick zeigt die Meldungen im
