@@ -70,10 +70,14 @@ func suggestSQL(sql string, s *deptScope) (string, []any) {
 
 const suggestTTL = 10 * time.Minute
 
+// suggestLoadHook: nur für Tests – läuft mitten im Laden eines Vorschlagsindex. Im Betrieb nil.
+var suggestLoadHook func()
+
 type suggestCache struct {
 	mu    sync.Mutex
 	idx   map[string]*textmatch.Suggester
 	built map[string]time.Time
+	gen   uint64 // zählt jedes Verwerfen (forgetConstruction): ein davor begonnenes Laden wird nicht gespeichert
 }
 
 var suggestions = &suggestCache{idx: map[string]*textmatch.Suggester{}, built: map[string]time.Time{}}
@@ -85,15 +89,24 @@ func (h *Handler) suggester(ctx context.Context, kind string) *textmatch.Suggest
 		return nil
 	}
 	suggestions.mu.Lock()
-	defer suggestions.mu.Unlock()
 	if s := suggestions.idx[kind]; s != nil && time.Since(suggestions.built[kind]) < suggestTTL {
+		suggestions.mu.Unlock()
 		return s
+	}
+	gen := suggestions.gen
+	suggestions.mu.Unlock()
+	// Die Sperre ist beim Laden frei (Abfragen können dauern, forgetConstruction darf nicht warten).
+	// Wer währenddessen zugleich lädt, lädt doppelt – harmlos.
+	if hook := suggestLoadHook; hook != nil {
+		hook()
 	}
 	var samples []textmatch.Sample
 	qsql, qargs := suggestSQL(k.sql, h.deptScopeFor(ctx, "", ""))
 	rows, err := h.db.Query(ctx, `SELECT x.t, x.at FROM (`+qsql+`) AS x(t, at) ORDER BY x.at DESC NULLS LAST`+suggestLimitRows, qargs...)
 	if err != nil {
 		componentLog("vorschlaege").Error().Err(err).Str("art", kind).Msg("texte laden")
+		suggestions.mu.Lock()
+		defer suggestions.mu.Unlock()
 		return suggestions.idx[kind]
 	}
 	for rows.Next() {
@@ -119,7 +132,11 @@ func (h *Handler) suggester(ctx context.Context, kind string) *textmatch.Suggest
 		}
 		fb.Close()
 	}
-	suggestions.idx[kind], suggestions.built[kind] = s, time.Now()
+	suggestions.mu.Lock()
+	defer suggestions.mu.Unlock()
+	if suggestions.gen == gen { // zwischendurch verworfen: der Stand könnte gesperrte Texte enthalten
+		suggestions.idx[kind], suggestions.built[kind] = s, time.Now()
+	}
 	return s
 }
 

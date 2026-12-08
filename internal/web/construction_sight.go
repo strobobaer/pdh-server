@@ -224,6 +224,7 @@ func (h *Handler) forgetConstruction() {
 	c.mu.Unlock()
 	// Der Vorschlagsindex gilt für alle Personen und enthält nur Texte ohne gesperrte Anlagen: neu lernen
 	suggestions.mu.Lock()
+	suggestions.gen++
 	clear(suggestions.idx)
 	clear(suggestions.built)
 	suggestions.mu.Unlock()
