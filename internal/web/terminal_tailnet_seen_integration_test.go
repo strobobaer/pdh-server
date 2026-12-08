@@ -48,9 +48,11 @@ func TestTailnetSeenRaceWithDelete(t *testing.T) {
 	e := newATEnv(t)
 	term := e.user("tr", "viewer", true)
 	devID := e.id(`INSERT INTO terminal_devices (user_id, name, secret_sha256) VALUES ($1::uuid, 'Pi Race', $2) RETURNING id::text`, term, hashDeviceSecret("x-race"))
-	t.Cleanup(func() {
-		_, _ = e.pool.Exec(e.ctx, `DELETE FROM app_settings WHERE key = $1`, keyTerminalTailnetSeenPrefix+devID)
-		_, _ = e.pool.Exec(e.ctx, `DELETE FROM terminal_devices WHERE id = $1::uuid`, devID)
+	t.Cleanup(func() { // Aufräumen unter eigener Frist
+		cctx, ccancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer ccancel()
+		_, _ = e.pool.Exec(cctx, `DELETE FROM app_settings WHERE key = $1`, keyTerminalTailnetSeenPrefix+devID)
+		_, _ = e.pool.Exec(cctx, `DELETE FROM terminal_devices WHERE id = $1::uuid`, devID)
 	})
 	// Gesamtfrist: alle Datenbankaufrufe dieses Tests laufen unter diesem Kontext, der Test kann nicht länger hängen.
 	ctx, cancel := context.WithTimeout(e.ctx, 10*time.Second)
@@ -58,7 +60,11 @@ func TestTailnetSeenRaceWithDelete(t *testing.T) {
 	h := &Handler{db: e.pool}
 	tx, err := e.pool.Begin(ctx)
 	e.must(err)
-	t.Cleanup(func() { _ = tx.Rollback(context.Background()) }) // nach einem Fehlschlag die Sperre lösen, bevor aufgeräumt wird
+	t.Cleanup(func() { // nach einem Fehlschlag die Sperre lösen, bevor aufgeräumt wird – unter eigener Frist
+		rctx, rcancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer rcancel()
+		_ = tx.Rollback(rctx)
+	})
 	e.must(deleteTerminalDeviceTx(ctx, tx, devID))
 	done := make(chan struct{})
 	go func() {
