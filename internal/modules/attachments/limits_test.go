@@ -171,3 +171,66 @@ func TestUploadTotalOver60MB(t *testing.T) {
 		t.Fatalf("Status %d: %s", w.Code, w.Body)
 	}
 }
+// requestFields: Anfrage mit Dateien in mehreren Feldern (Feldname -> Größen).
+func requestFields(fields map[string][]int) *http.Request {
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	for field, sizes := range fields {
+		for i, n := range sizes {
+			fw, _ := mw.CreateFormFile(field, field+string(rune('a'+i))+".pdf")
+			fw.Write(make([]byte, n))
+		}
+	}
+	mw.Close()
+	req := httptest.NewRequest(http.MethodPost, "/ticket/abc", &body)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	return req
+}
+
+// Eine Einzeldatei über 20 MiB lehnt die ganze Anfrage ab (413, kein stilles Überspringen), die Summe zählt alle
+// Dateiteile aller Felder – auf beiden Einstiegen.
+func TestSingleOverLimitRejectsWholeRequest(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const mib = 1 << 20
+	svc := NewService(nil)
+	cases := map[string]*http.Request{
+		"3 x 21 MiB":                    multipartRequest(21*mib, 21*mib, 21*mib),
+		"2 x 25 MiB + 11 MiB":           multipartRequest(25*mib, 25*mib, 11*mib),
+		"eine Datei 21 MiB, eine klein": multipartRequest(21*mib, 100),
+		"21 MiB in einem anderen Feld":  requestFields(map[string][]int{"files": {1000}, "attachment": {21 * mib}}),
+		"Summe über mehrere Felder":     requestFields(map[string][]int{"files": {20 * mib, 20 * mib}, "other": {20 * mib, 1}}),
+	}
+	for name, req := range cases {
+		var tl *ErrTooLarge
+		if err := checkSize(req); !errors.As(err, &tl) {
+			t.Errorf("%s: checkSize %v", name, err)
+		}
+	}
+	// beide Einstiege (frische Anfragen)
+	for _, mk := range []func() *http.Request{
+		func() *http.Request { return multipartRequest(21*mib, 100) },
+		func() *http.Request { return requestFields(map[string][]int{"files": {20 * mib, 20 * mib}, "other": {20 * mib, 1}}) },
+	} {
+		var tl *ErrTooLarge
+		if _, err := svc.Upload(context.Background(), "ticket", "abc", "u", mk()); !errors.As(err, &tl) {
+			t.Errorf("Upload: %v", err)
+		}
+		if _, _, err := svc.UploadStrict(context.Background(), "ticket", "abc", "u", mk()); !errors.As(err, &tl) {
+			t.Errorf("UploadStrict: %v", err)
+		}
+	}
+	// ein schon geparstes Formular wird trotzdem geprüft
+	req := requestFields(map[string][]int{"files": {20 * mib, 20 * mib}, "other": {20 * mib, 1}})
+	if err := req.ParseMultipartForm(32 << 20); err != nil {
+		t.Fatal(err)
+	}
+	var tl *ErrTooLarge
+	if err := checkSize(req); !errors.As(err, &tl) {
+		t.Errorf("geparstes Formular: %v", err)
+	}
+	// echte Teile unter 20 MiB, zusammen über 60 MiB: Summenmeldung
+	req = multipartRequest(19*mib, 19*mib, 19*mib, 4*mib)
+	if err := checkSize(req); !errors.As(err, &tl) || !strings.Contains(tl.Msg, "zusammen") {
+		t.Errorf("Summe: %v", err)
+	}
+}

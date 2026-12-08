@@ -205,7 +205,7 @@ const multipartOverhead = 1 << 20
 
 // checkSize wacht über die Größe einer Upload-Anfrage und gilt für beide Einstiege (Upload, UploadStrict):
 // Der Rumpf wird vor dem ersten Lesen auf Dateisumme plus Zuschlag begrenzt; danach zählt die Summe der
-// Dateien, die einzeln erlaubt sind (zu große Einzeldateien werden ohnehin übersprungen), gegen 60 MiB.
+// Dateien aller Felder gegen 60 MiB; eine Einzeldatei über 20 MiB lehnt die ganze Anfrage ab.
 func checkSize(r *http.Request) error {
 	if r.MultipartForm == nil {
 		r.Body = http.MaxBytesReader(nil, r.Body, MaxTotalBytes+multipartOverhead)
@@ -217,13 +217,19 @@ func checkSize(r *http.Request) error {
 		}
 		return nil // anderer Fehler: meldet s.upload
 	}
+	// alle Dateiteile aller Felder zählen; eine Einzeldatei über der Grenze lehnt die ganze Anfrage ab
 	var total int64
-	for _, key := range []string{"files", "file"} {
-		for _, fh := range r.MultipartForm.File[key] {
-			if fh.Size <= MaxFileBytes {
-				total += fh.Size
+	var tooBig []string
+	for _, fhs := range r.MultipartForm.File {
+		for _, fh := range fhs {
+			total += fh.Size
+			if fh.Size > MaxFileBytes {
+				tooBig = append(tooBig, fmt.Sprintf("%s (%.1f MB)", fh.Filename, float64(fh.Size)/(1<<20)))
 			}
 		}
+	}
+	if len(tooBig) > 0 {
+		return &ErrTooLarge{Msg: fmt.Sprintf("Datei zu groß: %s – höchstens %d MB je Datei.", strings.Join(tooBig, ", "), MaxFileBytes>>20)}
 	}
 	if total > MaxTotalBytes {
 		return &ErrTooLarge{Msg: fmt.Sprintf("Die Dateien sind zusammen zu groß – höchstens %d MB auf einmal.", MaxTotalBytes>>20)}
