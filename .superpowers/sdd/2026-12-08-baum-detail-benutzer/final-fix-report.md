@@ -46,3 +46,11 @@ Funktionen, deren Fehlen den Test schon beim Übersetzen scheitern ließe).
 - Browserprüfung weiterhin nicht ausgeführt (Bash-Tool der Sitzung defekt, kein Edge-Lauf).
 - Arbeitsbaum-Zeilenenden: Beim Erzeugen der Goldens wurden die fünf Vorlagen kurz mit LF geschrieben
   und danach aus HEAD zurückgeschrieben; Inhalt unverändert (`git diff` leer).
+
+## Nachtrag (Nachkorrektur N1, N2)
+- **N1 behoben** (efe71f59). Die Benutzerliste baut `deptSubtree` nur aus den Abteilungen, die der Baum der
+  Person zeigt (`peopleSight`, `peopleRows`, `peopleShownDepts`); eine ausgeblendete Oberabteilung liefert
+  dieselbe leere Liste wie eine erfundene Kennung. Test `TestPeopleFinalUsersHandlerDeptFilter` (vorher rot gesehen).
+- **N2 behoben** (69ec1373). `peopleActsFor` antwortet für nicht sichtbare wie für unbekannte Personen
+  („Erst eine Person wählen.“). Test `TestPeopleFinalActsNoOracle` (vorher rot gesehen).
+- `go vet` (auch integration) und die Integrationstests People|Roles|User|Org|Classic|I18n|Ribbon sind grün.
