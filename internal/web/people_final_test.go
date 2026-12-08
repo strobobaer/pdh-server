@@ -121,6 +121,35 @@ func TestOrgActFollowsRights(t *testing.T) {
 	}
 }
 
+// K2: die Anleitung zum Rollenbaum steht in einem Kapitel, das als Kontexthilfe auf „Rollen & Rechte“ (roles) erscheint.
+func TestRolesHowtoInRolesChapter(t *testing.T) {
+	b, err := os.ReadFile("../../web/templates/help.gohtml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := strings.ReplaceAll(string(b), "\r\n", "\n")
+	at := strings.Index(src, `id="hb-rolestree"`)
+	if at < 0 {
+		t.Fatal("hb-rolestree fehlt")
+	}
+	sec := strings.LastIndex(src[:at], `<section class="hb-ch"`)
+	if sec < 0 {
+		t.Fatal("kein Kapitel vor hb-rolestree")
+	}
+	head := src[sec : sec+strings.Index(src[sec:], ">")]
+	m := regexp.MustCompile(`data-pages="([^"]*)"`).FindStringSubmatch(head)
+	if m == nil {
+		t.Fatalf("Kapitel ohne data-pages: %s", head)
+	}
+	found := false
+	for _, p := range strings.Fields(m[1]) {
+		found = found || p == "roles"
+	}
+	if !found {
+		t.Errorf("Kapitel mit hb-rolestree erscheint nicht auf der Seite roles: %q", m[1])
+	}
+}
+
 // B5: eine Auswahl ohne Spalte (leere Matrix) gibt keinen Vorlagenfehler.
 func TestRolesTemplateEmptyMatrix(t *testing.T) {
 	base := loadTestTemplates(t)
