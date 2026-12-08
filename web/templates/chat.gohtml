@@ -189,7 +189,7 @@
           <div class="emoji-pop" id="emoji-pop" style="display:none"></div>
           <textarea id="composer" rows="1" placeholder="Nachricht eingeben – @ für Erwähnungen, Enter zum Senden"></textarea>
           <div class="composer-row">
-            <label class="chat-icon-btn" title="Datei anhängen" style="border:0;background:none"><i class="ti ti-paperclip"></i><input type="file" id="file-input" multiple style="display:none"></label>
+            <label class="chat-icon-btn" title="Datei anhängen" style="border:0;background:none"><i class="ti ti-paperclip"></i><input type="file" id="file-input" data-max-mb="25" multiple style="display:none"></label>
             <button class="chat-icon-btn" style="border:0;background:none" title="Emoji" onclick="Chat.toggleEmoji()"><i class="ti ti-mood-smile"></i></button>
             <span class="grow" style="font-size:11px;color:var(--muted)">Shift+Enter: neue Zeile · **fett** · `code`</span>
             <button class="chat-icon-btn on" id="btn-send" title="Senden" onclick="Chat.send()"><i class="ti ti-send"></i></button>
@@ -557,7 +557,12 @@ $('chat-msgs').addEventListener('click', e => {
 $('chat-msgs').addEventListener('dragover', e => e.preventDefault());
 $('chat-msgs').addEventListener('drop', e => { e.preventDefault(); addFiles([...e.dataTransfer.files]); });
 
-function addFiles(files){ S.pendingFiles.push(...files); renderPending(); }
+// Einfügen und Ziehen: Fotos werden vor dem Hochladen verkleinert, zu große Dateien gemeldet (pdh-image.js);
+// die Dateiauswahl übernimmt das schon über den Fänger des Skripts
+function addFiles(files){
+  const ready = window.pdhImage ? pdhImage.prepare(files, {maxFileMB: 25}).then(r => { pdhImage.report(r); return r.files; }) : Promise.resolve(files);
+  ready.then(fs => { S.pendingFiles.push(...fs); renderPending(); });
+}
 function renderPending(){
   $('pending-files').innerHTML = S.pendingFiles.map((f, i) => `<span class="file-chip"><i class="ti ti-file"></i> ${esc(f.name)} <small>${fmtSize(f.size)}</small> <i class="ti ti-x" style="cursor:pointer" onclick="Chat.unfile(${i})"></i></span>`).join('');
 }

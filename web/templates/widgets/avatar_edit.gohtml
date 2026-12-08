@@ -10,7 +10,7 @@ hochgeladen (quadratisch zugeschnitten, 256 px). × entfernt das Bild.
   <label class="av-pic" title="Profilbild ändern" style="background:{{if .URL}}var(--bg3){{else}}{{css .Bg}}{{end}}">
     {{if .URL}}<img src="{{.URL}}" alt="Profilbild">{{else}}<span>{{.Initials}}</span>{{end}}
     <span class="av-cam" aria-hidden="true"><i class="ti ti-camera"></i></span>
-    <input type="file" name="avatar" accept="image/jpeg,image/png,image/gif" hidden onchange="if(this.files.length) this.form.submit()">
+    <input type="file" name="avatar" accept="image/jpeg,image/png,image/gif" data-max-mb="8" hidden onchange="if(this.files.length) this.form.submit()">
   </label>
   {{if .URL}}<button type="submit" class="av-del" name="remove" value="1" title="Profilbild entfernen" aria-label="Profilbild entfernen" onclick="return confirm('Profilbild entfernen?')"><i class="ti ti-x"></i></button>{{end}}
 </form>

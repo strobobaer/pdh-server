@@ -2698,5 +2698,11 @@
  "Zuständigkeiten": "Responsibilities",
  "Die Abteilungen konnten gerade nicht gelesen werden. Bitte später noch einmal versuchen.": "The departments could not be read right now. Please try again later.",
  "Telefon": "Phone",
- "Vorgesetzte": "Manager"
+ "Vorgesetzte": "Manager",
+ "Datei zu groß (%s MB) – höchstens %s MB je Datei.": "File too large (%s MB) – at most %s MB per file.",
+ "Zusammen zu groß (%s MB) – höchstens %s MB auf einmal.": "Too large together (%s MB) – at most %s MB at once.",
+ "Die Datei ist zu groß für den Server – höchstens %s MB je Datei, zusammen höchstens %s MB.": "The file is too large for the server – at most %s MB per file, %s MB in total.",
+ "Bilder werden verkleinert …": "Shrinking images …",
+ "Bilder verkleinert": "Images shrunk",
+ "Upload fehlgeschlagen": "Upload failed"
 }

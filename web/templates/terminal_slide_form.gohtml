@@ -56,7 +56,7 @@
     <div data-sf-kind="image">
       <div class="form-group"><label class="form-label" for="sf-image">Bild</label>
         {{if and .HasImage (not .IsNew)}}<img class="sf-preview" src="/terminal-slides/{{.Slide.ID}}/image?v={{.Slide.UpdatedKey}}" alt="Aktuelles Bild">{{end}}
-        <input id="sf-image" name="image" type="file" accept="image/jpeg,image/png,image/webp" class="form-input">
+        <input id="sf-image" name="image" type="file" accept="image/jpeg,image/png,image/webp" data-max-mb="5" class="form-input">
         <div class="sf-hint">JPEG, PNG oder WebP, höchstens {{.MaxMB}} MB.{{if and .HasImage (not .IsNew)}} Ohne neue Datei bleibt das jetzige Bild.{{end}}</div></div>
     </div>
 

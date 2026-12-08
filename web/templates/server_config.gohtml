@@ -554,7 +554,7 @@
   {{if .Same}}<div class="sc-sub" style="margin-bottom:6px"><i class="ti ti-link"></i> wie App-Logo – eigenes Logo hochladen hebt das auf</div>{{end}}
   <div class="sc-sub" style="margin-bottom:8px">{{.Help}}</div>
   <form method="post" action="/admin/branding/{{.Slot}}/upload" enctype="multipart/form-data" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-    <input type="file" name="logo" accept="image/png,image/jpeg,image/gif" required style="font-size:12px;max-width:100%">
+    <input type="file" name="logo" accept="image/png,image/jpeg,image/gif" data-no-shrink required style="font-size:12px;max-width:100%">
     <button class="btn btn-small btn-primary" type="submit"><i class="ti ti-upload"></i> Hochladen</button>
   </form>
   {{if and .URL (not .Same)}}<form method="post" action="/admin/branding/{{.Slot}}/delete" style="margin-top:6px" onsubmit="return confirm('Logo entfernen?')"><button class="btn btn-small" type="submit"><i class="ti ti-trash"></i> Entfernen</button></form>{{end}}

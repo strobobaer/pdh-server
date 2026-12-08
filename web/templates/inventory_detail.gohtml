@@ -431,8 +431,8 @@
       </form>
       <form method="post" action="/inventory/{{$p.ID}}/image" enctype="multipart/form-data" style="display:flex;gap:6px">
         <input type="hidden" name="tab" value="master">
-        <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Datei<input type="file" name="file" accept="image/*" style="display:none" onchange="this.form.submit()"></label>
-        <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-camera"></i> Kamera<input type="file" name="file" accept="image/*" capture="environment" style="display:none" onchange="this.form.submit()"></label>
+        <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Datei<input type="file" name="file" accept="image/*" data-max-mb="8" style="display:none" onchange="this.form.submit()"></label>
+        <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-camera"></i> Kamera<input type="file" name="file" accept="image/*" capture="environment" data-max-mb="8" style="display:none" onchange="this.form.submit()"></label>
       </form>
       {{if $p.ImageURL}}
       <form method="post" action="/inventory/{{$p.ID}}/image" onsubmit="return confirm('Teilebild entfernen? (bleibt unter Dokumente erhalten)')">

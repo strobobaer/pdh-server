@@ -20,6 +20,10 @@ async function uploadFiles(input, refType, refId) {
   } finally {
     pdhUploadsRunning--;
   }
+  if(res.status === 413 && window.pdhImage) { // nginx lehnt zu große Anfragen mit HTML ab
+    if(typeof showGlobalError === 'function') showGlobalError(pdhImage.failText(413), pdhImage.failText(413));
+    return;
+  }
   const data = await res.json();
   if(data.data) {
     if(input.pdhUploadGen === gen) input.dataset.saverIgnore = ''; // hochgeladen: für den Bildschirmschoner keine offene Eingabe mehr

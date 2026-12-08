@@ -2698,5 +2698,11 @@
  "Zuständigkeiten": "Responsabilități",
  "Die Abteilungen konnten gerade nicht gelesen werden. Bitte später noch einmal versuchen.": "Departamentele nu au putut fi citite acum. Încearcă din nou mai târziu.",
  "Telefon": "Telefon",
- "Vorgesetzte": "Superior"
+ "Vorgesetzte": "Superior",
+ "Datei zu groß (%s MB) – höchstens %s MB je Datei.": "Fișier prea mare (%s MB) – cel mult %s MB per fișier.",
+ "Zusammen zu groß (%s MB) – höchstens %s MB auf einmal.": "Prea mari împreună (%s MB) – cel mult %s MB deodată.",
+ "Die Datei ist zu groß für den Server – höchstens %s MB je Datei, zusammen höchstens %s MB.": "Fișierul este prea mare pentru server – cel mult %s MB per fișier, în total cel mult %s MB.",
+ "Bilder werden verkleinert …": "Imaginile se micșorează …",
+ "Bilder verkleinert": "Imagini micșorate",
+ "Upload fehlgeschlagen": "Încărcarea a eșuat"
 }

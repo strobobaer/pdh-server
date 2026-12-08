@@ -2698,5 +2698,11 @@
  "Zuständigkeiten": "Sorumluluklar",
  "Die Abteilungen konnten gerade nicht gelesen werden. Bitte später noch einmal versuchen.": "Departmanlar şu anda okunamadı. Lütfen daha sonra tekrar dene.",
  "Telefon": "Telefon",
- "Vorgesetzte": "Yönetici"
+ "Vorgesetzte": "Yönetici",
+ "Datei zu groß (%s MB) – höchstens %s MB je Datei.": "Dosya çok büyük (%s MB) – dosya başına en fazla %s MB.",
+ "Zusammen zu groß (%s MB) – höchstens %s MB auf einmal.": "Toplam çok büyük (%s MB) – bir seferde en fazla %s MB.",
+ "Die Datei ist zu groß für den Server – höchstens %s MB je Datei, zusammen höchstens %s MB.": "Dosya sunucu için çok büyük – dosya başına en fazla %s MB, toplam en fazla %s MB.",
+ "Bilder werden verkleinert …": "Görseller küçültülüyor …",
+ "Bilder verkleinert": "Görseller küçültüldü",
+ "Upload fehlgeschlagen": "Yükleme başarısız oldu"
 }

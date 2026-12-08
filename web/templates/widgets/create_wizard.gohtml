@@ -101,8 +101,8 @@
         <div class="form-group" id="crw-photo-box"><label class="form-label">{{t "Fotos"}} <small style="color:var(--muted)">({{t "freiwillig, bis zu 5"}})</small></label>
           <div class="crw-thumbs" id="crw-thumbs"></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <label class="btn btn-small" style="cursor:pointer" data-needs-camera><i class="ti ti-camera"></i> {{t "Foto aufnehmen"}}<input type="file" accept="image/*" capture="environment" id="crw-cam" hidden></label>
-            <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-photo"></i> {{t "Bild wählen"}}<input type="file" accept="image/*" multiple id="crw-pick" hidden></label>
+            <label class="btn btn-small" style="cursor:pointer" data-needs-camera><i class="ti ti-camera"></i> {{t "Foto aufnehmen"}}<input type="file" accept="image/*" capture="environment" id="crw-cam" data-no-shrink hidden></label>
+            <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-photo"></i> {{t "Bild wählen"}}<input type="file" accept="image/*" multiple id="crw-pick" data-no-shrink hidden></label>
           </div></div>
         <div id="crw-sym-box" class="form-group"><label class="form-label">{{t "Symptome (mit Komma trennen)"}}</label><input class="form-input" id="crw-sym" placeholder="{{t "z. B. Ölaustritt, Druckabfall, Geräusch"}}"></div>
         <div id="crw-prio-box"><label class="form-label" id="crw-prio-label">{{t "Priorität"}}</label>

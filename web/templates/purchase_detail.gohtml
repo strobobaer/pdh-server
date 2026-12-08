@@ -237,7 +237,7 @@ async function pdUpload(inp){
   if(!inp.files.length) return;
   const fd = new FormData(); fd.append('files', inp.files[0]); fd.append('caption', document.getElementById('pd-doc-kind').value);
   const res = await fetch('/api/v1/attachments/purchase_order/' + PD_ID, {method: 'POST', body: fd, credentials: 'same-origin'});
-  if(!res.ok) alert('Hochladen fehlgeschlagen: ' + (await res.text()));
+  if(!res.ok) alert('Hochladen fehlgeschlagen: ' + ((res.status === 413 && window.pdhImage && pdhImage.failText(413)) || await res.text()));
   inp.value = ''; pdDocs();
 }
 pdDocs();

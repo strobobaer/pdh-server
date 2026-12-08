@@ -61,12 +61,13 @@ async function uploadFiles(input, refType, refId) {
       headers:{Authorization:'Bearer '+attachmentToken()},
       body:fd
     });
-    const json = await res.json();
-    if(!res.ok || !json.success) throw new Error(json.error || 'Upload fehlgeschlagen');
+    const big = window.pdhImage ? pdhImage.failText(res.status) : '';
+    const json = await res.json().catch(() => ({})); // nginx antwortet bei 413 mit HTML
+    if(!res.ok || !json.success) throw new Error(res.status === 413 && !json.error ? big : (json.error || 'Upload fehlgeschlagen'));
     input.value = '';
     await loadAttachmentGallery(refType, refId);
   } catch(err) {
-    showGlobalError('Upload fehlgeschlagen', err.message || String(err));
+    showGlobalError(window.pdhT ? pdhT('Upload fehlgeschlagen') : 'Upload fehlgeschlagen', err.message || String(err));
   }
 }
 async function deleteAttachment(id, refType, refId) {
