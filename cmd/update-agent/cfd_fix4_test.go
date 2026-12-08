@@ -53,8 +53,12 @@ func TestCfdEnsureRunningDeadline(t *testing.T) {
 		s := newCfdSc(t)
 		s.a.cfdCmd = func(ctx context.Context, name string, args ...string) ([]byte, error) {
 			if name == "systemctl" && len(args) > 0 && args[0] == "show" {
-				<-ctx.Done()
-				return nil, ctx.Err()
+				select { // eigene Höchstzeit: ohne wirksame Frist endet die Abfrage nach 2 s und der Test wird rot
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				case <-time.After(2 * time.Second):
+					return nil, errors.New("Abfrage hing bis zur Höchstzeit")
+				}
 			}
 			return nil, nil
 		}
@@ -62,7 +66,7 @@ func TestCfdEnsureRunningDeadline(t *testing.T) {
 		if s.a.cfdEnsureRunning(t.Context(), &cfdJob{WasRunning: true}) {
 			t.Error("hängende Abfrage gilt als aktiv")
 		}
-		if d := time.Since(begin); d > 3*time.Second {
+		if d := time.Since(begin); d > time.Second {
 			t.Errorf("Frist nicht wirksam: %v", d)
 		}
 	})
