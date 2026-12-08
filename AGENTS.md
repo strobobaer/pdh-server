@@ -2635,7 +2635,11 @@ und 3 drückt bis auf Weiteres der Anwender.
     überall, Terminals zusätzlich `hmi.manage`); am Spiegel nur lesen. Funnel-Warnung je Port mit
     Hinweis zum Wiederherstellen; Vordergrund vor Hintergrund je Host:Port; Proxy-Ziel nur Schema,
     Host, Port. Alte Routen bleiben (Formulare senden `back=tailnet`). Codex acht Runden (Freigabe
-    in Runde 8). Offen: Browserabnahme am Testverbund mit angemeldetem Tailscale, 202 (Anwender).
+    in Runde 8). **Auf `main`** (08.12.2026, Merge `82f0aa29`) und dem Testverbund (beide Server
+    0.82.127, aktiv jetzt `pdh-server` 10.10.0.17); im Browser abgenommen (88 Ansichten: Tailnet,
+    Netzwerk, Core-Einstellungen, Handbuch; beide Rahmen, Fiori/Fluent, hell/dunkel, 320–1366 px;
+    kein Überlauf, keine Konsolenfehler; echter Zustand „angemeldet“, `serve`-Ziel „dieses PDH“;
+    am Spiegel keine Formulare; Prüfkonto gesperrt). Offen: 202 (Anwender, mit Sicherung).
     Test-Hinweis: `TestPeopleTreeSightIntegration` wird in einer wiederverwendeten Prüfdatenbank
     mit vielen Restbenutzern rot, auf frischer Datenbank grün.
 
