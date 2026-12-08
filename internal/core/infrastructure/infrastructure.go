@@ -351,15 +351,17 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	if parent == "" {
 		in.ParentID = nil
 	}
+	release := func() {}
 	if h.LockParent != nil {
-		release, code, msg := h.LockParent(r, parent)
+		rel, code, msg := h.LockParent(r, parent)
 		if code != 0 {
 			response.Error(w, code, msg)
 			return
 		}
-		defer release()
+		release = rel
 	}
 	item, err := h.svc.Create(r.Context(), &in)
+	release() // die Sperre gilt nur für Prüfen und Schreiben, nicht für das Antworten
 	if err != nil {
 		response.Error(w, 500, err.Error())
 		return

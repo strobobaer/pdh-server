@@ -338,8 +338,8 @@ func (h *Handler) InfraCreate(w http.ResponseWriter, r *http.Request) {
 		infraRedirect(w, r, back, "", err)
 		return
 	}
-	defer release()
 	node, err := h.infra.Create(ctx, in)
+	release() // Sperre nur für Prüfen und Schreiben
 	if err != nil {
 		componentLog("infrastruktur").Error().Err(err).Msg("anlegen")
 		infraRedirect(w, r, back, "", err)

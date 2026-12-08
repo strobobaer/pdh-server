@@ -4,6 +4,7 @@ package web
 
 import (
 	"context"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -58,5 +59,53 @@ func TestConstructionFinal3APIWriteRecheck(t *testing.T) {
 	e.exec(`UPDATE infrastructure SET construction_project_id = NULL, construction_since = NULL WHERE id = $1::uuid`, target)
 	if rec := post("A1Neu2 "); rec.Code != 201 {
 		t.Errorf("Anlegen ohne Wettlauf: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// lockProbe: meldet, ob beim Schreiben der Antwort die Sperre schon frei war.
+type lockProbe struct {
+	*httptest.ResponseRecorder
+	released, early *bool
+}
+
+func (p lockProbe) WriteHeader(code int) {
+	*p.early = !*p.released
+	p.ResponseRecorder.WriteHeader(code)
+}
+
+// H2: Die Bau-Sperre wird nach dem Schreiben der Anlage freigegeben, nicht erst nach der Antwort.
+func TestConstructionFinal4APILockReleasedBeforeResponse(t *testing.T) {
+	e := newInfraParentEnv(t)
+	role := "h2x" + e.sfx
+	uid := e.user("h2u", role, false)
+	e.grant(uid, "infrastructure.view", "", true)
+	e.grant(uid, "infrastructure.edit", "", true)
+	u := &users.User{ID: uid, Role: users.Role(role)}
+	e.warm()
+	target := e.infra("H2Ziel ", "", "")
+	ih := infrastructure.NewHandler(infrastructure.NewService(infrastructure.NewRepository(e.pool)))
+	var released, early bool
+	ih.ParentAllowed = e.h.apiInfraParent
+	ih.LockParent = func(r *http.Request, parent string) (func(), int, string) {
+		rel, code, msg := e.h.apiInfraLock(r, parent)
+		return func() {
+			if rel != nil {
+				rel()
+			}
+			released = true
+		}, code, msg
+	}
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM infrastructure WHERE name LIKE 'H2Neu%' || $1`, e.sfx)
+	})
+	body := `{"name":"H2Neu ` + e.sfx + `","type":"plant","parent_id":"` + target + `"}`
+	req := withUser(httptest.NewRequest("POST", "/", strings.NewReader(body)), u)
+	rec := httptest.NewRecorder()
+	ih.Create(lockProbe{rec, &released, &early}, req)
+	if rec.Code != 201 {
+		t.Fatalf("Anlegen: %d %s", rec.Code, rec.Body.String())
+	}
+	if early {
+		t.Error("die Bau-Sperre war beim Schreiben der Antwort noch nicht frei")
 	}
 }
