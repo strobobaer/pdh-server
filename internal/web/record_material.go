@@ -153,11 +153,12 @@ func (h *Handler) materialCheck(r *http.Request, typ, id string, act MaterialAct
 	if u.ID == "" || u.Role == users.RoleViewer {
 		return deny(http.StatusForbidden, materialNoPerm)
 	}
-	depts, err := h.recordDepartmentsErr(ctx, ref, id)
+	// Abteilung und Bau-Sperre des Vorgangs (recordPermCheck): ein Lesefehler verweigert
+	check, depts, err := h.recordPermCheck(ctx, u.ID, string(u.Role), ref, id)
 	if err != nil {
 		return failed("abteilung des vorgangs", err)
 	}
-	allowed := token || (h.rbac != nil && h.hasPermIn(r, k.EditPerm, depts))
+	allowed := token || check(k.EditPerm)
 	if !allowed {
 		if allowed, err = h.recordInvolvedErr(ctx, u.ID, ref, id); err != nil {
 			return failed("beteiligung", err)

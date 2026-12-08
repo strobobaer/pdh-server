@@ -70,7 +70,7 @@ func TestHeartbeatSilent(t *testing.T) {
 	}
 
 	// Übersicht nutzt denselben Ausdruck.
-	all, err := h.allImportMappings(ctx)
+	all, err := h.allImportMappings(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

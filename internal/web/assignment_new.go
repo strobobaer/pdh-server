@@ -125,7 +125,7 @@ func (h *Handler) brokerUnassigned(ctx context.Context, r *http.Request, userID 
 			if rows.Scan(&id, &title, &prio, &infra, &created, &creator) != nil {
 				continue
 			}
-			if scope != nil && !scope[id] {
+			if !scope.OK(id) {
 				continue
 			}
 			if len(g.Items) >= limit {

@@ -114,13 +114,14 @@ func (h *Handler) appScanTarget(r *http.Request, code string) (p, rawQuery, orig
 // appInfraInScope: liegt die Anlage im Abteilungsbereich des Benutzers? (Anlagen ohne
 // Abteilung sind für alle da – wie scopeCond für die Vorgänge der Anlage.)
 func (h *Handler) appInfraInScope(ctx context.Context, s *deptScope, id string) bool {
-	if s == nil {
+	deps := s.deptList() // Bau-Sperre der App folgt mit B2
+	if deps == nil {
 		return true
 	}
 	var ok bool
 	err := h.db.QueryRow(ctx, `SELECT NOT EXISTS (SELECT 1 FROM infrastructure_department WHERE infrastructure_id = $1::uuid)
 		OR EXISTS (SELECT 1 FROM infrastructure_department WHERE infrastructure_id = $1::uuid AND department_id::text = ANY($2))`,
-		id, s.Departments).Scan(&ok)
+		id, deps).Scan(&ok)
 	return err == nil && ok
 }
 
@@ -151,7 +152,7 @@ func (h *Handler) appAssetItems(r *http.Request, kind, id string) ([]map[string]
 		if ck.PrioCol != "" {
 			prio = "COALESCE(r." + ck.PrioCol + "::text, '')"
 		}
-		scopeCond, scopeArgs := scopeSQL(scope, ck.ScopeRef, "r", 1)
+		scopeCond, scopeArgs := sightSQL(scope, ck.ScopeRef, "r", 1)
 		q := `SELECT r.id::text, r.` + ck.TitleCol + `::text, r.status::text, ` + prio + `, COALESCE(i.id::text, ''), COALESCE(i.name, ''), r.due_date::date, r.updated_at
 			FROM ` + ck.Table + ` r LEFT JOIN infrastructure i ON i.id = r.infrastructure_id
 			WHERE ` + cond + ` AND ` + copilotOpenCond + ` AND r.archived_at IS NULL` + scopeCond + `

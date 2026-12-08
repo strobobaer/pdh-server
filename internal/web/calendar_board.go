@@ -474,7 +474,7 @@ func (h *Handler) buildCalendar(r *http.Request, board *leitstand) CalendarData 
 		// (Stichtag vor heute, noch offen) steht in der Spalte „heute“ –
 		// sofern heute im Zeitraum liegt. So fehlt kein offener Vorgang.
 		args := []any{from, to, today}
-		sc, sa := scopeSQL(scope, refType[s.kind], "t", len(args))
+		sc, sa := sightSQL(scope, refType[s.kind], "t", len(args))
 		args = append(args, sa...)
 		rs, err := h.db.Query(ctx, `SELECT t.id::text, t.title, COALESCE(t.due_date, t.created_at), t.due_date IS NULL, `+s.people+`, COALESCE(g.name, ''), COALESCE(i.name, '')
 			FROM `+s.table+` t LEFT JOIN user_groups g ON g.id = t.assigned_group_id LEFT JOIN infrastructure i ON i.id = t.infrastructure_id
@@ -591,7 +591,7 @@ func (h *Handler) buildCalendar(r *http.Request, board *leitstand) CalendarData 
 			canViewProject = func(id string) bool { return boardIDs == nil || boardIDs["project"][id] }
 		}
 		args := []any{from, to}
-		sc, sa := scopeSQL(scope, "project", "p", len(args))
+		sc, sa := sightSQL(scope, "project", "p", len(args))
 		args = append(args, sa...)
 		// Erst filtern, dann begrenzen: höchstens calendarProjectLimit sichtbare Projekte (nicht so
 		// viele vor dem Filter, sonst fielen sichtbare hinter unsichtbaren weg).

@@ -163,9 +163,10 @@ func (h *Handler) DowntimePage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		u := getUser(r)
+		gi.withoutBlocked(h.requestScope(r)) // Anlagen im Bau, die die Person nicht sehen darf, fehlen
 		sel := strings.ToLower(r.URL.Query().Get("infra"))
 		var roots []string
-		if _, ok := gi.nodes[sel]; ok && sel != "" {
+		if n, ok := gi.nodes[sel]; ok && n.Visible && sel != "" {
 			roots, d.Infra = []string{sel}, sel
 		}
 		set := gi.infraSet(terminalSlide{InfraIDs: roots})

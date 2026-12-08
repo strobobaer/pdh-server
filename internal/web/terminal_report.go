@@ -283,6 +283,10 @@ func (h *Handler) TerminalReportSubmit(typ string) http.HandlerFunc {
 		} else {
 			_ = r.ParseForm()
 		}
+		if err := h.constructionGuardForm(r); err != nil { // Anlage im Bau (Projektmodus)
+			gateDeny(w, r, msgConstructionLocked, msgConstructionLocked)
+			return
+		}
 		a := h.terminalSetupActor(r, uid, p.InfraID)
 		if !a.Card && !h.terminalDeviceSession(r) {
 			http.Error(w, "Diese Seite ist nur für das Terminal selbst bestimmt.", http.StatusForbidden)

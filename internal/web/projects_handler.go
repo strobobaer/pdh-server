@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"pdh/internal/core/users"
 	"pdh/internal/modules/projects"
+	"pdh/internal/modules/tasks"
 	"pdh/pkg/middleware"
 )
 
@@ -46,8 +48,31 @@ type ProjectView struct {
 	NextOverdue                        bool
 }
 
-// projectTaskStats: je Projekt erledigte/offene/ueberfaellige Aufgaben und naechster Termin.
-func (h *Handler) projectTaskStats(ctx context.Context, views []ProjectView) {
+// projectTaskLock: Bedingung „Aufgabe nicht an einer für die Person gesperrten Anlage im Bau“
+// (Projektmodus B1, Korrektur A9 W3) ab Platzhalter $n+1; leer = nichts gesperrt.
+func projectTaskLock(cs constructionSight, n int) (string, []any) {
+	switch {
+	case cs.Broken:
+		return " AND infrastructure_id IS NULL", nil
+	case len(cs.Blocked) > 0:
+		ids := make([]string, 0, len(cs.Blocked))
+		for id := range cs.Blocked {
+			ids = append(ids, id)
+		}
+		return fmt.Sprintf(" AND (infrastructure_id IS NULL OR infrastructure_id <> ALL($%d::uuid[]))", n+1), []any{ids}
+	}
+	return "", nil
+}
+
+// projectTaskVisible: Aufgabe eines Projekts nur, wenn ihre Anlage für die Person nicht im Bau
+// gesperrt ist (Projektseite: Titel, Gruppen, Zeitstrahl).
+func projectTaskVisible(cs constructionSight, t *tasks.Task) bool {
+	return t.InfrastructureID == nil || !cs.Locked(*t.InfrastructureID)
+}
+
+// projectTaskStats: je Projekt alle/erledigte/offene/ueberfaellige Aufgaben und naechster Termin –
+// ohne Aufgaben an Anlagen im Bau, die für die Person gesperrt sind (cs; auch keine Zahl).
+func (h *Handler) projectTaskStats(ctx context.Context, cs constructionSight, views []ProjectView) {
 	if h.db == nil || len(views) == 0 {
 		return
 	}
@@ -57,27 +82,35 @@ func (h *Handler) projectTaskStats(ctx context.Context, views []ProjectView) {
 		idx[v.ID] = i
 		ids = append(ids, v.ID)
 	}
+	lock, largs := projectTaskLock(cs, 1)
+	for i := range views { // scheitert die Abfrage, bleibt keine Zahl aus dem Modul stehen (sie zählt verborgene Aufgaben mit)
+		views[i].TaskCount = 0
+	}
 	rows, err := h.db.Query(ctx, `
-		SELECT project_id::text,
+		SELECT project_id::text, COUNT(*)::int,
 		       COUNT(*) FILTER (WHERE status IN ('resolved','closed') OR archived_at IS NOT NULL)::int,
 		       COUNT(*) FILTER (WHERE status IN ('open','in_progress','pending') AND archived_at IS NULL)::int,
 		       COUNT(*) FILTER (WHERE status IN ('open','in_progress','pending') AND archived_at IS NULL AND due_date < CURRENT_DATE)::int,
 		       MIN(due_date) FILTER (WHERE status IN ('open','in_progress','pending') AND archived_at IS NULL)
-		  FROM tasks WHERE project_id::text = ANY($1) GROUP BY project_id`, ids)
+		  FROM tasks WHERE project_id::text = ANY($1)`+lock+` GROUP BY project_id`, append([]any{ids}, largs...)...)
 	if err != nil {
+		componentLog("projekte").Error().Err(err).Msg("aufgaben je projekt zählen")
 		return
 	}
 	defer rows.Close()
+	for i := range views { // Projekte ohne (sichtbare) Aufgabe: 0 statt der Zahl aus dem Modul
+		views[i].TaskCount = 0
+	}
 	today := localDate(time.Now())
 	for rows.Next() {
 		var id string
-		var done, open, overdue int
+		var total, done, open, overdue int
 		var next *time.Time
-		if rows.Scan(&id, &done, &open, &overdue, &next) != nil {
+		if rows.Scan(&id, &total, &done, &open, &overdue, &next) != nil {
 			continue
 		}
 		v := &views[idx[id]]
-		v.TasksDone, v.TasksOpen, v.TasksOverdue = done, open, overdue
+		v.TaskCount, v.TasksDone, v.TasksOpen, v.TasksOverdue = total, done, open, overdue
 		if done+open > 0 {
 			v.Progress = done * 100 / (done + open)
 		}
@@ -205,7 +238,7 @@ func (h *Handler) ProjectsPage(w http.ResponseWriter, r *http.Request) {
 	tagIDs := h.categoryFilterIDs(r, "project")
 	counts := map[string]int{}
 	for _, p := range all {
-		if visible != nil && !visible[p.ID] || scopeIDs != nil && !scopeIDs[p.ID] {
+		if visible != nil && !visible[p.ID] || !scopeIDs.OK(p.ID) {
 			continue
 		}
 		counts[""]++
@@ -222,7 +255,7 @@ func (h *Handler) ProjectsPage(w http.ResponseWriter, r *http.Request) {
 	for i := range data.Tabs {
 		data.Tabs[i].Count = counts[data.Tabs[i].Key]
 	}
-	h.projectTaskStats(ctx, data.Projects)
+	h.projectTaskStats(ctx, h.constructionSight(r), data.Projects)
 	h.render(w, "projects", data)
 }
 
@@ -234,6 +267,14 @@ type ProjectDetailData struct {
 	Users   []UserOption
 	// CanEdit: Anlage des Projekts ändern (projects.edit für die Abteilung des Projekts)
 	CanEdit bool
+	// Karte „Mitglieder“ (project_members.go): Personen des Projekts mit Quelle; MemberOptions =
+	// Personen, die noch aufgenommen werden können; CanManageMembers = mayManageMembers.
+	Members          []projectPerson
+	MembersErr       bool
+	MemberOptions    []UserOption
+	CanManageMembers bool
+	// Construction: Anlagen im Bau des Projekts (Karte nur, wenn es welche gibt)
+	Construction []projectConstruction
 }
 
 func (h *Handler) ProjectDetail(w http.ResponseWriter, r *http.Request) {
@@ -257,14 +298,20 @@ func (h *Handler) ProjectDetail(w http.ResponseWriter, r *http.Request) {
 		Users:    h.userOptions(ctx),
 		CanEdit:  h.hasPermRec(r, "projects.edit", "project", id),
 	}
+	h.fillProjectMembers(r, id, &data)
 
+	// Aufgaben an Anlagen im Bau nur mit der Sichtregel (Projektmodus B1): Nichtmitglieder mit
+	// „Projekte ansehen“ sehen weder Titel noch Zahl
+	cs := h.constructionSight(r)
 	if tl, err := h.tasks.List(ctx, "", id, false); err == nil {
 		for _, t := range tl {
-			data.Tasks = append(data.Tasks, taskView(t))
+			if projectTaskVisible(cs, t) {
+				data.Tasks = append(data.Tasks, taskView(t))
+			}
 		}
 	}
 	views := []ProjectView{data.Project}
-	h.projectTaskStats(ctx, views)
+	h.projectTaskStats(ctx, cs, views)
 	data.Project = views[0]
 	groups := []projectTaskGroup{
 		{Key: "overdue", Label: "Überfällig", Icon: "ti-alert-triangle"},
@@ -351,7 +398,43 @@ func (h *Handler) projectKeepsDepartment(ctx context.Context, id string) bool {
 // Bearbeiter aller Abteilungen offen – das darf nur, wer projects.edit überall hat.
 // MayClearProjectAsset: dieselbe Regel für die Schnittstelle /api/v1/projects/{id}/edit
 // (projects.Handler.ClearAllowed, gesetzt in cmd/server/main.go).
-func (h *Handler) MayClearProjectAsset(r *http.Request, id string) bool { return h.mayClearProjectInfra(r, id) }
+// msgProjectPeopleLocked: Ablehnung, wenn jemand ohne Leitung und Sonderrecht Leitung, Zuständige
+// oder Gruppe eines Projekts mit Anlagen im Bau ändern will.
+const msgProjectPeopleLocked = "Keine Berechtigung: Bei einem Projekt mit Anlagen im Bau ändern nur die Projektleitung und wer das Sonderrecht „Anlagen im Bau“ hat Leitung, Zuständige und Gruppe."
+
+// projectPeopleRouteRe: Web-Wege, die nur Leitung, Zuständige oder Gruppe eines Projekts ändern.
+var projectPeopleRouteRe = regexp.MustCompile(`^/records/project/` + uuidRe + `/(?:people|group)$`)
+
+func projectPeopleRoute(path string) bool { return projectPeopleRouteRe.MatchString(path) }
+
+// projectHasBuild: trägt eine Anlage das Projekt als „im Bau“? Jeder Fehler: ja (sperrt).
+func (h *Handler) projectHasBuild(ctx context.Context, projectID string) bool {
+	if h.db == nil || !bareUUIDRe.MatchString(projectID) {
+		return true
+	}
+	var has bool
+	if err := h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM infrastructure WHERE construction_project_id = $1::uuid)`, projectID).Scan(&has); err != nil {
+		return true
+	}
+	return has
+}
+
+// projectPeopleLocked: Hat das Projekt Anlagen im Bau und darf die Person Mitglieder nicht pflegen
+// (mayManageMembers: Projektleitung oder Sonderrecht), dann ändert sie dort Leitung, Zuständige und
+// Gruppe nicht. Projekte ohne Bau: nie gesperrt.
+func (h *Handler) projectPeopleLocked(r *http.Request, projectID string) bool {
+	return h.projectHasBuild(r.Context(), projectID) && !h.mayManageMembers(r, projectID)
+}
+
+// MayChangeProjectPeople: Schnittstelle /api/v1/projects/{id}/edit, wenn sich die Leitung ändert
+// (projects.Handler.PeopleAllowed, gesetzt in cmd/server/main.go).
+func (h *Handler) MayChangeProjectPeople(r *http.Request, id string) bool {
+	return !h.projectPeopleLocked(r, id)
+}
+
+func (h *Handler) MayClearProjectAsset(r *http.Request, id string) bool {
+	return h.mayClearProjectInfra(r, id)
+}
 
 func (h *Handler) mayClearProjectInfra(r *http.Request, id string) bool {
 	if h.rbac == nil {

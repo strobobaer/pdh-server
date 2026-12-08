@@ -81,12 +81,10 @@ func (h *Handler) myOpenWork(ctx context.Context, uid string, kinds []string, li
 	var parts []string
 	for _, k := range kinds {
 		mk := myWorkKind[k]
-		cond, a := scopeSQL(scope, mk.scopeRef, mk.alias, 1)
-		if a != nil {
-			args = []any{uid, a[0], a[1]} // $2/$3 sind für jede Art gleich
-		}
+		cond, a := sightSQL(scope, mk.scopeRef, mk.alias, len(args)) // je Art eigene Platzhalter
 		if q := myOpenWorkSQL(k, cond); q != "" {
 			parts = append(parts, q)
+			args = append(args, a...)
 		}
 	}
 	if len(parts) == 0 {

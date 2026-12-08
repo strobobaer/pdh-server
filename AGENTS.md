@@ -316,7 +316,7 @@ und 3 drückt bis auf Weiteres der Anwender.
   Übernahmesperre weg ist), dann der aktive (Pakete, Neustart → der
   andere übernimmt) – vorher `pdh-ha update status`.
 
-### Offene Punkte (Stand 07.12.2026, 0.82.119 auf main)
+### Offene Punkte (Stand 08.12.2026, 0.82.120 auf main, 0.82.121 auf Branch)
 
 1. **Netz-Abgleich im Browser mit zwei Quellen:** 0.80.25 ist auf `main`
    und dem Testverbund; die Vorschlagsliste mit zwei eingeschalteten
@@ -2545,6 +2545,50 @@ und 3 drückt bis auf Weiteres der Anwender.
     Offen: Merge, Testverbund, Browserprüfung (Aufgabe 1.11: Baum, Reiter „Vorgänge“, Geöffnet,
     Zeitbuchungen bei 390/1366 px in beiden Rahmen, Fiori/Fluent, hell/dunkel; Symbolwechsel unter
     /admin/icons), 10.10.0.202 (Anwender, mit Sicherung).
+    Auf `main` (08.12.2026, Merge `6f206bcf`) und dem Testverbund (beide Server 0.82.120, aktiv `pdh` 10.10.0.14);
+    Abnahme im Browser bestanden. Kleinbefunde: Titel in „Geöffnet“ beginnt mit „PDH – “; an der Anlage › Vorgänge
+    sehen erledigt und niedrig gleich aus; Kurzansicht trägt nicht in „Geöffnet“ ein; Ticket-Baum zeigt das
+    Prioritätssymbol; `/chat/api/bootstrap` einmal 500; beim Update startete 0.82.119 viermal mit neuen Vorlagen (fatal
+    `kindIcon`) – beim nächsten Update beobachten.
+
+66. **0.82.121 Projektmodus B1 (Grundlage)** (Wunsch des Anwenders 05.12.2026; Entwurf
+    `docs/superpowers/specs/2026-12-05-projektmodus-pflichtenhefte-design.md`, Plan
+    `docs/superpowers/plans/2026-12-05-projektmodus-b1.md`, Ledger
+    `.superpowers/sdd/2026-12-05-projektmodus-b1/`; Branch `feature/projektmodus`, lokal, nicht gepusht; Migrationen 259
+    `infra_construction` und 260 `infra_construction_lock` (umnummeriert, 258 ging an `user_widget_layouts`); Rechte `infrastructure.construction` („Anlagen im Bau –
+    Sonderrecht“) und `infrastructure.invest` („Investitionen“), per Migration nur an die Rolle Administrator): Projekte
+    haben eine Mitgliederliste (Karte „Mitglieder“, Mitglieder sehen das Projekt; pflegen: Projektleitung oder
+    Sonderrecht); eine Anlage kann „im Bau“ sein – Nicht-Mitglieder sehen nur den obersten Knoten mit „Im Bau“ und eine
+    Hinweisseite, Mitglieder und Inhaber des Sonderrechts sehen alles, Administratoren immer. Eine Regel `constructionSees`
+    für Sicht, Benachrichtigungen und Empfänger, Sicht in allen Listen über `sightSQL`/`sightCond` (Wächter
+    `TestSightSQLEverywhere`, `TestConstructionSightCoverage` mit Tempo-Test, `TestConstructionFailsClosed`). Der Schalter
+    „Projektmodus“ (Karte im Reiter Stammdaten der Anlage, Haken „als Anlage im Bau anlegen“) ist **bis B2 verborgen**:
+    ohne `PDH_CONSTRUCTION_PREVIEW=1` in der Einstellungsdatei liefern Karte und Schalter-Wege 404. Antworten des
+    Anwenders vom 05.12.2026 (wörtlich „1-alle nur ausgegraut, 2 ja mit recht investitionen, 3 ja, 4 ja, 5 ja., 6 passt,
+    7 ja“, berichtigt „mit sonderrech ansehen und bearbeiten, Administatoren dürfen alles“, „2 passt“): ohne Mitgliedschaft
+    nur ausgegraut, mit Sonderrecht ansehen und bearbeiten; „Investitionen“ lässt Mitglieder über die Abteilungsgrenze
+    bearbeiten; Nicht-Mitglieder sehen nur den obersten Knoten; Wartungspläne im Bau ruhen (B2); Übergabe warnt und
+    verlangt einen Grund (B2); Cybersecurity-Recht wie empfohlen; „Abnahme“ als Art mit Teil C. Dazu die vier Antworten zu
+    B1: Mitgliederliste sofort nutzbar auch ohne Schalter (A), IT-Geräte und Messstellen „sichtbar mit Fachrecht“ (als
+    Anlage nur „… – Im Bau“), Entfernen eines Mitglieds mit offenen Vorgängen lässt die Zuweisung stehen und meldet es der
+    Projektleitung (A), Testverbund darf mit Vorschau laufen (Antwort 4; danach Variable wieder entfernen). Handbuch (Kapitel
+    „Aufgaben & Projekte“, „So nimmst du jemanden ins Projekt auf“) und Änderungsprotokoll nachgezogen; Abschnitt
+    `#construction` und Skizze folgen mit B2. **Offene Fragen an den Anwender:** (1) Ruling 1 aus dem Ledger:
+    „Investitionen“ hebt die Abteilungsgrenze an **IT-Gerät und Messstelle nicht** auf (Fachrecht plus Abteilung wie ohne
+    Bau; der Entwurf schweigt dazu) – soll es das tun? (2) Bestand: `POST /api/v1/faults` prüft beim Anlegen die
+    Abteilung des Ziels nicht (auch ohne Bau; die Sperre des Baus greift) – so lassen oder schließen? **Merge-Hinweis:** `origin/main` (0.82.118) ist eingearbeitet; die neue Anlagen-Historie von main (`infra_history.go`) nimmt
+    jetzt dieselbe Sicht samt Bau-Sperre wie der Reiter „Vorgänge“ (`infraSightSets`: sichtbare und nicht gesperrte Anlagen
+    einmal je Aufruf aus `sightInfraCond`/`sightLockCond`, `recScopeAt`/`histInlineCond`; Platzhalter jetzt vier statt drei,
+    `$7–$10`); `scopeCond` und `scopeFreeCTE` entfallen. Test `TestConstructionTimeEntryAccess` an die harten Zeitregeln
+    von main (Migration 257, keine Überschneidung) angepasst. **Stand 08.12.2026: auf dem
+    Branch `feature/projektmodus`, Merge ausstehend** (origin/main 0.82.120 eingearbeitet, Version 0.82.121, Migrationen 259/260;
+    Schlussprüfung grün: Claude kein Befund, Codex Freigabe). Geparkte Rulings in Kurzform (Ledger
+    `.superpowers/sdd/2026-12-05-projektmodus-b1/progress.md`): Leitstand-/Terminal-Token liest und reserviert Material an
+    Vorgängen im Bau (K2, bleibt B2); Zeitbuchungen unter Bau-Sperre (Teamleitungen ohne Mitgliedschaft sehen Zeiten an
+    Anlagen im Bau nicht mehr, Summen kleiner); „Investitionen“ hebt die Abteilungsgrenze an IT-Gerät/Messstelle nicht auf;
+    Mitgliedschaft erweitert die Abteilungssicht nicht (Entwurf 4.2 wörtlich); Empfänger der Bau-Hinweise = wer den
+    Datensatz im Bau sehen darf; App-Anlagenliste bleibt B2. **Offen:** Browserprüfung, Testverbund mit Vorschau (beide Server, danach Vorschau-Variable
+    entfernen und 404 prüfen), Schlussprüfung, Teil B2 (Schalter sichtbar, Wartungspläne ruhen, Übergabe), Teil C.
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.

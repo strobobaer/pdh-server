@@ -137,10 +137,15 @@ func (h *Handler) thresholdTags(ctx context.Context) []string {
 	if h.db == nil {
 		return nil
 	}
+	// Schlagworte von Tickets an Anlagen im Bau stehen für niemanden darin (leere Person)
+	lock, largs := sightLockCond(h.deptScopeFor(ctx, "", ""), "t", 0)
+	if lock != "" {
+		lock = " AND " + lock
+	}
 	rows, err := h.db.Query(ctx, `SELECT DISTINCT tag FROM (
-			SELECT jsonb_array_elements_text(tags) AS tag FROM tickets WHERE jsonb_typeof(tags) = 'array'
+			SELECT jsonb_array_elements_text(t.tags) AS tag FROM tickets t WHERE jsonb_typeof(t.tags) = 'array'`+lock+`
 			UNION SELECT tag FROM energy_thresholds WHERE tag <> '') x
-		WHERE tag <> '' ORDER BY tag LIMIT 200`)
+		WHERE tag <> '' ORDER BY tag LIMIT 200`, largs...)
 	if err != nil {
 		return nil
 	}

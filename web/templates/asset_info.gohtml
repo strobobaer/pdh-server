@@ -48,7 +48,7 @@
       {{if eq .Asset.Kind "infra"}}
         {{if .Asset.ParentID}}<div class="ai-path"><a href="/a/{{.Asset.ParentID}}"><i class="ti ti-arrow-up"></i> {{.Asset.ParentName}}</a> · {{.Asset.Path}}</div>{{end}}
       {{else if .Asset.InfraID}}
-        <div class="ai-path">Steht bei: <a href="/a/{{.Asset.InfraID}}">{{.Asset.InfraName}}</a></div>
+        <div class="ai-path">Steht bei: {{if .Asset.InfraURL}}<a href="{{.Asset.InfraURL}}">{{.Asset.InfraName}}</a>{{else}}{{.Asset.InfraName}}{{end}}</div>
       {{end}}
     </div>
     <a class="btn btn-small" href="{{.Asset.DetailURL}}" title="Alle Stammdaten bearbeiten"><i class="ti ti-file-description"></i> Stammdaten</a>

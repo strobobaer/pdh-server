@@ -639,6 +639,7 @@ function scrollInfraFocus(root){
   const row=box && box.querySelector('.infra-picker-row.is-focus');
   if(row) box.scrollTop=Math.max(0, row.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - 40);
 }
+function infraT(s){return typeof window.pdhT==='function'?window.pdhT(s):s}
 function renderInfraNodes(root, nodes, depth){
   const expanded=root.__infraExpanded||new Set();
   const q=(root.querySelector('[data-infra-filter]')?.value||'').toLowerCase().trim();
@@ -651,10 +652,14 @@ function renderInfraNodes(root, nodes, depth){
       ? `<button type="button" class="infra-picker-toggle" aria-label="Ast ein- oder ausklappen" aria-expanded="${open}" onclick="toggleInfraBranch(event,this)" data-infra-toggle="${escapeHtml(n.id)}"><i class="ti ti-chevron-right"></i></button>`
       : `<span class="infra-picker-spacer"></span>`;
     // Kostenstellen-Gruppe: nur auf- und zuklappen, nicht auswählbar
+    // Anlage im Bau (Projektmodus): n.locked = für die Person gesperrt – ausgegraut, nicht wählbar,
+    // ohne Unteranlagen (der Server liefert keine); n.under_construction = im Bau (Schild)
     const label=n.group
       ? `<button type="button" class="infra-picker-group" data-infra-toggle="${escapeHtml(n.id)}" onclick="toggleInfraBranch(event,this)" aria-expanded="${open}"><span class="infra-picker-ic" aria-hidden="true"><i class="ti ${n.none?'ti-circle-dashed':'ti-building-bank'}"></i></span> ${escapeHtml(n.name)}<span class="n">${n.count}</span></button>`
-      : `<button type="button" class="infra-picker-select"${filtering && infraNodeMatches(n, q) ? ' data-infra-hit' : ''} data-infra-id="${escapeHtml(n.id)}" data-infra-name="${escapeHtml(n.name)}" onclick="selectInfra(this)" aria-label="${escapeHtml((INFRA_TYPE_LABEL[n.type]||n.type)+': '+n.name)}"><span class="infra-picker-ic" title="${escapeHtml(INFRA_TYPE_LABEL[n.type]||n.type)}" aria-hidden="true">${infraIcon(n.type)}</span> ${escapeHtml(n.name)}${n.path?`<span class="infra-picker-sub">in ${escapeHtml(n.path)}</span>`:''}</button>`;
-    return `<div class="infra-picker-node" data-infra-node="${escapeHtml(n.id)}" style="--depth:${depth*12}px"><div class="infra-picker-row${root.__infraFocus===n.id?' is-focus':''}">${toggle}${label}</div>${hasChildren?`<div data-infra-children="${escapeHtml(n.id)}" style="display:${open?'block':'none'}">${renderInfraNodes(root, children, depth+1)}</div>`:''}</div>`;
+      : n.locked
+      ? `<button type="button" class="infra-picker-select infra-locked" aria-disabled="true" tabindex="-1" aria-label="${escapeHtml(n.name+' – '+infraT('im Bau, kein Zugang'))}"><span class="infra-picker-ic" aria-hidden="true">${infraIcon(n.type)}</span> ${escapeHtml(n.name)}<span class="im-bau-badge">${escapeHtml(infraT('Im Bau'))}</span>${n.path?`<span class="infra-picker-sub">in ${escapeHtml(n.path)}</span>`:''}</button>`
+      : `<button type="button" class="infra-picker-select"${filtering && infraNodeMatches(n, q) ? ' data-infra-hit' : ''} data-infra-id="${escapeHtml(n.id)}" data-infra-name="${escapeHtml(n.name)}" onclick="selectInfra(this)" aria-label="${escapeHtml((INFRA_TYPE_LABEL[n.type]||n.type)+': '+n.name)}"><span class="infra-picker-ic" title="${escapeHtml(INFRA_TYPE_LABEL[n.type]||n.type)}" aria-hidden="true">${infraIcon(n.type)}</span> ${escapeHtml(n.name)}${n.under_construction?`<span class="im-bau-badge im-bau-member">${escapeHtml(infraT('Im Bau'))}</span>`:''}${n.path?`<span class="infra-picker-sub">in ${escapeHtml(n.path)}</span>`:''}</button>`;
+    return `<div class="infra-picker-node" data-infra-node="${escapeHtml(n.id)}"${n.under_construction?' data-construction':''} style="--depth:${depth*12}px"><div class="infra-picker-row${root.__infraFocus===n.id?' is-focus':''}">${toggle}${label}</div>${hasChildren?`<div data-infra-children="${escapeHtml(n.id)}" style="display:${open?'block':'none'}">${renderInfraNodes(root, children, depth+1)}</div>`:''}</div>`;
   }).join('');
 }
 function toggleInfraBranch(event, btn){

@@ -178,7 +178,7 @@
   const $ = id => document.getElementById(id);
   const edit = $('em-edit');
   const pickerRoot = () => document.querySelector('.infra-picker[data-target="em-infra-id"]');
-  const FILTER_INFRA = {id: {{.Filter.Infra}}, label: {{.Filter.InfraLabel}}};
+  const FILTER_INFRA = {{if .Filter.Locked}}{id: '', label: ''}{{else}}{id: {{.Filter.Infra}}, label: {{.Filter.InfraLabel}}}{{end}};
 
   function setPicker(id, label){
     $('em-infra-id').value = id || '';

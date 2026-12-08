@@ -518,7 +518,7 @@ func TestMovementsStorageDept(t *testing.T) {
 	load := func(uid string) string {
 		t.Helper()
 		req := e.req("GET", "/inventory/movements", uid, nil)
-		f := movesFilterFrom(req.URL.Query(), e.h.infraTreeViews(e.ctx))
+		f := movesFilterFrom(req.URL.Query(), e.h.infraTreeRaw(e.ctx))
 		e.must(e.h.movesScope(req, &f))
 		f.part = part
 		rows, err := e.h.loadMovements(e.ctx, f, 100, nil, nil)

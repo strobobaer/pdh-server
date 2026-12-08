@@ -18,7 +18,8 @@ import (
 )
 
 // watchSubtrees: je Karte (Anlage) sie selbst und alle Unteranlagen – eine Abfrage für alle.
-func (h *Handler) watchSubtrees(ctx context.Context, roots []string) (map[string][]string, error) {
+// Unteranlagen im Bau, die die Person nicht sehen darf (cs), gehören nicht dazu.
+func (h *Handler) watchSubtrees(ctx context.Context, roots []string, cs constructionSight) (map[string][]string, error) {
 	out := map[string][]string{}
 	if h.db == nil || len(roots) == 0 {
 		return out, nil
@@ -26,8 +27,8 @@ func (h *Handler) watchSubtrees(ctx context.Context, roots []string) (map[string
 	rows, err := h.db.Query(ctx, `WITH RECURSIVE t AS (
 			SELECT id AS root, id FROM infrastructure WHERE id::text = ANY($1::text[])
 			UNION ALL
-			SELECT t.root, i.id FROM infrastructure i JOIN t ON i.parent_id = t.id
-		) SELECT root::text, id::text FROM t LIMIT 100000`, roots)
+			SELECT t.root, i.id FROM infrastructure i JOIN t ON i.parent_id = t.id WHERE i.id <> ALL($2::uuid[])
+		) SELECT root::text, id::text FROM t LIMIT 100000`, roots, cs.blockedIDs())
 	if err != nil {
 		return out, err
 	}
@@ -49,12 +50,12 @@ type cardHandshakes struct {
 }
 
 // watchHandshakesFor: Handshakes aller Karten roots.
-func (h *Handler) watchHandshakesFor(ctx context.Context, roots []string) map[string]cardHandshakes {
+func (h *Handler) watchHandshakesFor(ctx context.Context, roots []string, cs constructionSight) map[string]cardHandshakes {
 	out := map[string]cardHandshakes{}
 	if h.db == nil || len(roots) == 0 {
 		return out
 	}
-	trees, err := h.watchSubtrees(ctx, roots)
+	trees, err := h.watchSubtrees(ctx, roots, cs)
 	if err != nil {
 		componentLog("watch").Error().Err(err).Msg("unteranlagen der karten")
 		return out
@@ -130,12 +131,13 @@ func (h *Handler) PlantWatchHandshakesWeb(w http.ResponseWriter, r *http.Request
 		}
 		h.loadWatchContent(ctx, &b)
 		var roots []string
-		walkInfra(h.infraTreeViews(ctx), "", func(n InfraNodeView, _ string) {
-			if b.Items[n.ID] || b.Types[n.Type] {
+		cs := h.constructionSight(r)
+		walkInfra(h.infraTreeRaw(ctx), "", func(n InfraNodeView, _ string) {
+			if !cs.Locked(n.ID) && (b.Items[n.ID] || b.Types[n.Type]) {
 				roots = append(roots, n.ID)
 			}
 		})
-		hs := h.watchHandshakesFor(ctx, roots)
+		hs := h.watchHandshakesFor(ctx, roots, cs)
 		var body watchCards
 		for _, root := range roots {
 			body.Cards = append(body.Cards, watchCard{ID: root, Handshakes: hs[root].list, hsCounts: hs[root].counts})

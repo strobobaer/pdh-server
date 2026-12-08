@@ -137,7 +137,7 @@ func (h *Handler) BookingRefsWeb(w http.ResponseWriter, r *http.Request) {
 			state = "(" + state + " OR " + k.Closed + fmt.Sprintf(" >= now() - interval '%d days')", bookReturnDays)
 		}
 		where := state + ` AND ($1 = '%%' OR r.title ILIKE $1 OR COALESCE(i.name, '') ILIKE $1 OR r.id::text = TRIM(BOTH '%' FROM $1))`
-		if s, a := scopeSQL(scope, k.Kind, "r", len(args)); s != "" {
+		if s, a := sightSQL(scope, k.Kind, "r", len(args)); s != "" {
 			where += s
 			args = append(args, a...)
 		}

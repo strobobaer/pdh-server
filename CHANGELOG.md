@@ -10,6 +10,22 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.121] – 2026-12-08
+
+### Neu
+
+- Projekte haben eine Mitgliederliste; Mitglieder sehen das Projekt und die Anlagen, die für dieses Projekt im Bau sind.
+- Projektmodus: Eine Anlage im Bau (samt Unteranlagen, Vorgängen und Prüfpflichten) ist nur für Mitglieder des Bauprojekts zugänglich; alle anderen sehen nur den obersten Knoten ausgegraut mit dem Schild „Im Bau“ und eine Hinweisseite mit der Ansprechperson.
+- Mitglieder sehen das Schild „Im Bau“ in Bäumen, in der Anlagen-Auswahl und in der Suche (Strg+K).
+- IT-Geräte und Messstellen an einer Anlage im Bau bleiben mit dem Fachrecht sichtbar, nennen als Anlage aber nur den obersten Knoten mit „Im Bau“.
+- Der Schalter zum Einschalten des Projektmodus ist gebaut, bleibt aber bis zum nächsten Teil verborgen.
+
+### Sicherheit
+
+- Neue Rechte „Anlagen im Bau – Sonderrecht“ (ohne Mitgliedschaft ansehen und bearbeiten) und „Investitionen“ (Mitglieder bearbeiten Anlagen im Bau über die Abteilungsgrenze); beide zunächst nur für Administratoren.
+- Listen, Zähler, Kalender, Suche, Historie, Etiketten und Schnittstellen zeigen keine Vorgänge, Anhänge oder Prüfpflichten einer gesperrten Anlage im Bau; bei jedem Fehler gilt sie als gesperrt.
+- Neu an eine Anlage im Bau hängen dürfen Vorgänge nur Mitglieder und Personen mit dem Sonderrecht.
+
 ## [0.82.120] – 2026-12-07
 
 ### Neu

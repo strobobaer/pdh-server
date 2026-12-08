@@ -26,8 +26,14 @@
   }
   function placeOf(target) { return target ? '„' + pathOf(target) + '“' : pdhT('ganz oben'); }
 
-  // gültiges Ziel? nicht der Knoten selbst, keiner seiner Unterknoten, nicht der jetzige Ort
+  // gesperrte Anlage im Bau (data-tree-locked): weder zu ziehen noch Ziel – der Server lehnt
+  // es ohnehin ab (tree_move.go), die Oberfläche bietet es gar nicht erst an
+  function locked(n) { return !!(n && n.hasAttribute('data-tree-locked')); }
+
+  // gültiges Ziel? nicht der Knoten selbst, keiner seiner Unterknoten, nicht der jetzige Ort,
+  // kein gesperrter Knoten
   function allowed(node, target) {
+    if (locked(node) || locked(target)) return false;
     if (target === node || (target && node.contains(target))) return false;
     var parent = node.getAttribute('data-tree-parent') || '';
     return (target ? idOf(target) : '') !== parent;
@@ -222,7 +228,7 @@
     var grip = e.target.closest && e.target.closest('[data-tree-grip]');
     if (!grip || e.button > 0 || drag) return; // ein zweiter Finger übernimmt keinen laufenden Zug
     var node = nodeOf(grip), root = rootOf(grip);
-    if (!node || !root) return;
+    if (!node || !root || locked(node)) return;
     e.preventDefault();
     var ghost = document.createElement('div');
     ghost.className = 'tree-ghost';

@@ -692,6 +692,14 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Aufgaben, Partner und Anlagen-Kommentare verknüpfst du nur mit Projekten, die du sehen darfst. Ein schon verknüpftes Projekt bleibt beim Speichern erhalten.</li>
       <li>Ein Projekt-Link im Chat zeigt den Projektnamen nur, wenn der Absender das Projekt sehen darf.</li>
     </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-users"></i> So nimmst du jemanden ins Projekt auf</b>
+    <ol class="hb-steps">
+      <li>Das Projekt öffnen und auf die Karte <b>Mitglieder</b> gehen. Dort stehen alle Personen des Projekts: Projektleitung, Zuständige, wer es angelegt hat, die Mitglieder der zugewiesenen Gruppe und die ausdrücklich aufgenommenen Mitglieder.</li>
+      <li>Unten die Person wählen und <b>Aufnehmen</b> drücken. Mit dem Minus-Symbol an einer Person nimmst du sie wieder aus der Mitgliederliste; offene Vorgänge bleiben ihr zugewiesen.</li>
+      <li><b>Wer pflegt die Liste?</b> Die Projektleitung oder wer das Sonderrecht <b>„Anlagen im Bau – Sonderrecht“</b> hat. Projektleitung, Zuständige und Gruppe änderst du weiter unter <b>Beteiligte</b>.</li>
+      <li><b>Mitglieder sehen das Projekt</b> – auch ohne das Recht „Projekte: ansehen“. Die Mitgliedschaft gibt nur die Sicht, keine zusätzlichen Rechte zum Bearbeiten.</li>
+      <li>Systembenutzer (Terminals, Fremdprogramme) können keine Mitglieder sein.</li>
+    </ol></div>
   {{template "hb-shots" (dict "Ref" (index $s "tasks") "Can" $can)}}
 </section>
 
@@ -947,6 +955,14 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Die Nachfrage zeigt den bisherigen und den neuen Ort. Erst <b>Verschieben</b> speichert; Esc oder daneben tippen bricht ab.</li>
     </ol>
     Die Unteranlagen wandern mit; Vorgänge, Wartungspläne, IT-Geräte und Zuordnungen bleiben an der Anlage. Die Verschiebung steht im Verlauf. Gleich danach steht über dem Baum <b>Rückgängig</b>. Verschieben darf, wer Infrastruktur bearbeiten darf – am alten und am neuen Ort; ganz nach oben nur, wer das Recht überall hat. Hat jemand anderes die Anlage inzwischen verschoben, meldet das PDH das, statt still zu überschreiben.</div>
+  <div class="hb-howto"><b><i class="ti ti-building"></i> Anlagen im Bau</b>
+    <ol class="hb-steps">
+      <li>Gehört eine Anlage zu einem Bauprojekt, steht neben ihr das Schild <b>Im Bau</b>. Die Anlage samt Unteranlagen, Vorgängen und Prüfpflichten ist dann nur für die <b>Mitglieder des Projekts</b> zugänglich.</li>
+      <li>Wer nicht Mitglied ist, sieht in Baum, Anlagen-Auswahl und Suche nur den obersten Knoten, ausgegraut und mit dem Schild. Ein Klick darauf zeigt eine Hinweisseite mit dem Projekt und der Ansprechperson.</li>
+      <li>Als Mitglied nimmt dich die Projektleitung im Projekt auf der Karte <b>Mitglieder</b> auf. Als Mitglied siehst du die Anlage auch dann, wenn sie zu einer anderen Abteilung gehört. Bearbeiten darfst du im Rahmen deiner Rechte und deiner Abteilung; mit dem Recht <b>Investitionen</b> auch über die Abteilungsgrenze.</li>
+      <li>IT-Geräte und Messstellen an der Anlage siehst du weiterhin mit deinem Fachrecht. Als Anlage nennen sie dir nur den obersten Knoten mit „Im Bau“.</li>
+      <li>Wer das Sonderrecht <b>Anlagen im Bau – Sonderrecht</b> hat, braucht keine Mitgliedschaft. Rechte vergibst du unter <b>Verwaltung → Rollen &amp; Rechte</b>.</li>
+    </ol></div>
   <div class="hb-howto"><b><i class="ti ti-copy"></i> So kopierst du eine Anlage</b>
     <ol class="hb-steps">
       <li>Die Anlage im Baum antippen und unten <b>Kopieren</b> wählen.</li>

@@ -59,12 +59,17 @@ func (h *Handler) mayOnRecord(r *http.Request, perm, kind, id string) bool {
 	if !h.hasPerm(r, perm) {
 		return false
 	}
-	depts, err := h.recordDepartmentsErr(r.Context(), kind, id)
+	u := getUser(r)
+	if u == nil {
+		return false
+	}
+	// Abteilung und Bau-Sperre (recordPermCheck)
+	check, _, err := h.recordPermCheck(r.Context(), u.ID, string(u.Role), kind, id)
 	if err != nil {
 		componentLog("archiv").Warn().Err(err).Str("art", kind).Str("id", id).Str("recht", perm).Msg("abteilungen nicht lesbar")
 		return false
 	}
-	return h.hasPermIn(r, perm, depts)
+	return check(perm)
 }
 
 // reopenURLFor: Fenster-Adresse, wenn die Person den (archivierten) Vorgang zurückholen
