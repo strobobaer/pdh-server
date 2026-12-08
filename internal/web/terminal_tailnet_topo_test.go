@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/url"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 )
@@ -92,59 +91,6 @@ func TestTailnetURLIsOfActiveServer(t *testing.T) {
 	}
 }
 
-// R1: Fehler werden nie zwischengespeichert, der Eintrag gilt nur kurz und nicht über einen Wechsel des Spiegelschalters.
-func TestTailnetTopologyCache(t *testing.T) {
-	ctx := context.Background()
-	calls, fail := 0, false
-	role := map[string]string{"self": "aktiv", "peer": "passiv"}
-	h := &Handler{}
-	h.mirrorPeerFetch = func(context.Context) (haStatus, error) {
-		calls++
-		if fail {
-			return haStatus{}, errors.New("weg")
-		}
-		return haStatus{Configured: true, Self: haNode{ID: "pdh-a", Role: role["self"]}, Peers: []haNode{{ID: "pdh-b", Kind: "node", Role: role["peer"]}}}, nil
-	}
-	if got := h.tailnetTopologyOf(ctx).Active; got != "pdh-a" {
-		t.Fatalf("aktiv: %q", got)
-	}
-	h.tailnetTopologyOf(ctx)
-	if calls != 1 {
-		t.Errorf("zweiter Aufruf fragte neu: %d", calls)
-	}
-	// Rollentausch: nach Ablauf der Haltezeit gilt der neue Stand
-	role["self"], role["peer"] = "passiv", "aktiv"
-	h.tailnetTopoC.at = time.Now().Add(-tailnetTopoTTL - time.Second)
-	if got := h.tailnetTopologyOf(ctx).Active; got != "pdh-b" {
-		t.Errorf("nach Rollentausch: %q", got)
-	}
-	// Wechsel des Spiegelschalters verwirft den Eintrag sofort
-	h.SetMirror(MirrorInfo{On: true})
-	if got := h.tailnetTopologyOf(ctx).Active; got != "pdh-b" {
-		t.Errorf("Spiegel an: %q", got)
-	}
-	role["self"], role["peer"] = "aktiv", "passiv"
-	h.SetMirror(MirrorInfo{On: false})
-	if got := h.tailnetTopologyOf(ctx).Active; got != "pdh-a" {
-		t.Errorf("nach Spiegelwechsel: %q", got)
-	}
-	// Fehler wird nicht gespeichert: nächster Aufruf fragt wieder
-	h.tailnetTopoC.at = time.Time{}
-	fail = true
-	before := calls
-	if !h.tailnetTopologyOf(ctx).Unknown {
-		t.Error("Fehler ergab keinen unbekannten Zustand")
-	}
-	fail = false
-	h.tailnetTopoC.errAt = time.Now().Add(-2 * tailnetErrTTL) // die 1-s-Merkzeit ist um
-	if got := h.tailnetTopologyOf(ctx); got.Unknown || got.Active != "pdh-a" || calls != before+2 {
-		t.Errorf("nach dem Fehler: %+v (Aufrufe %d)", got, calls-before)
-	}
-	if tailnetTopoTTL > 10*time.Second {
-		t.Errorf("Haltezeit zu lang: %v", tailnetTopoTTL)
-	}
-}
-
 // R2: Ist pdh-ha eingerichtet, aber nicht lesbar (oder die eigene Rolle leer), gibt es kein tailnet_url und
 // das Speichern lehnt ab, statt auf den Rechnernamen auszuweichen.
 func TestTailnetUnknownClusterState(t *testing.T) {
@@ -175,65 +121,6 @@ func TestTailnetUnknownClusterState(t *testing.T) {
 	h.setUpdateSetting(ctx, keyTerminalTailnetPrefix+h.dataNetServerName(), "https://self.t-1.ts.net")
 	if got := h.terminalTailnetURL(ctx); got != "https://self.t-1.ts.net" {
 		t.Errorf("Einzelserver: %q", got)
-	}
-}
-
-// Q1: aktiv -> Spiegel (Fehler) -> aktiv: der alte Eintrag aus der Zeit davor darf nicht wieder gelten.
-func TestTailnetCacheNoStaleAfterMirrorError(t *testing.T) {
-	ctx := context.Background()
-	fail := false
-	h := &Handler{}
-	h.mirrorPeerFetch = func(context.Context) (haStatus, error) {
-		if fail {
-			return haStatus{}, errors.New("weg")
-		}
-		return haStatus{Configured: true, Self: haNode{ID: "pdh-a", Role: "aktiv"}, Peers: []haNode{{ID: "pdh-b", Kind: "node", Role: "passiv"}}}, nil
-	}
-	if got := h.tailnetTopologyOf(ctx).Active; got != "pdh-a" {
-		t.Fatalf("aktiv: %q", got)
-	}
-	h.SetMirror(MirrorInfo{On: true})
-	fail = true
-	if !h.tailnetTopologyOf(ctx).Unknown {
-		t.Fatal("Spiegelphase mit Fehler: nicht unbekannt")
-	}
-	h.SetMirror(MirrorInfo{On: false})
-	if got := h.tailnetTopologyOf(ctx); !got.Unknown || got.Active != "" {
-		t.Errorf("zurück auf aktiv, Fehler besteht: alter Eintrag kam zurück: %+v", got)
-	}
-}
-
-// Q1: Eine langsame ältere Abfrage überschreibt keinen neueren Eintrag.
-func TestTailnetCacheSlowFetchDiscarded(t *testing.T) {
-	ctx := context.Background()
-	release := make(chan struct{})
-	started := make(chan struct{}, 4)
-	var mu sync.Mutex
-	n := 0
-	h := &Handler{}
-	h.mirrorPeerFetch = func(context.Context) (haStatus, error) {
-		mu.Lock()
-		n++
-		first := n == 1
-		mu.Unlock()
-		if first { // alter Stand: dieser Server aktiv, kommt erst spät zurück
-			started <- struct{}{}
-			<-release
-			return haStatus{Configured: true, Self: haNode{ID: "pdh-a", Role: "aktiv"}, Peers: []haNode{{ID: "pdh-b", Kind: "node", Role: "passiv"}}}, nil
-		}
-		return haStatus{Configured: true, Self: haNode{ID: "pdh-a", Role: "passiv"}, Peers: []haNode{{ID: "pdh-b", Kind: "node", Role: "aktiv"}}}, nil
-	}
-	done := make(chan tailnetTopology)
-	go func() { done <- h.tailnetTopologyOf(ctx) }()
-	<-started
-	h.SetMirror(MirrorInfo{On: true}) // Rollentausch, neuerer Stand
-	if got := h.tailnetTopologyOf(ctx).Active; got != "pdh-b" {
-		t.Fatalf("neuer Stand: %q", got)
-	}
-	close(release)
-	<-done
-	if got := h.tailnetTopologyOf(ctx).Active; got != "pdh-b" {
-		t.Errorf("langsame alte Abfrage hat den neueren Eintrag überschrieben: %q", got)
 	}
 }
 
@@ -270,57 +157,49 @@ func TestTailnetUnknownWithoutActiveServer(t *testing.T) {
 	}
 }
 
-// Q6: Gleichzeitige Abrufe teilen sich eine Abfrage; ein Fehler wird 1 s gemerkt (nicht länger).
-func TestTailnetCacheSingleFlightAndErrorMemo(t *testing.T) {
+// P1: Kein Zwischenspeicher – ein Rollenwechsel zwischen zwei Anfragen zeigt sofort den neuen Namen.
+func TestTailnetNoCacheRoleSwapImmediate(t *testing.T) {
 	ctx := context.Background()
-	release := make(chan struct{})
-	var mu sync.Mutex
-	calls, fail := 0, false
+	role := map[string]string{"self": "aktiv", "peer": "passiv"}
+	calls := 0
 	h := &Handler{}
 	h.mirrorPeerFetch = func(context.Context) (haStatus, error) {
-		mu.Lock()
 		calls++
-		f := fail
-		mu.Unlock()
-		<-release
-		if f {
-			return haStatus{}, errors.New("weg")
-		}
-		return haStatus{Configured: true, Self: haNode{ID: "pdh-a", Role: "aktiv"}, Peers: []haNode{{ID: "pdh-b", Kind: "node", Role: "passiv"}}}, nil
+		return haStatus{Configured: true, Self: haNode{ID: "pdh-a", Role: role["self"]}, Peers: []haNode{{ID: "pdh-b", Kind: "node", Role: role["peer"]}}}, nil
 	}
-	var wg sync.WaitGroup
-	for i := 0; i < 8; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			if got := h.tailnetTopologyOf(ctx).Active; got != "pdh-a" {
-				t.Errorf("Abruf: %q", got)
-			}
-		}()
+	h.setUpdateSetting(ctx, keyTerminalTailnetPrefix+"pdh-a", "https://a.t-1.ts.net")
+	h.setUpdateSetting(ctx, keyTerminalTailnetPrefix+"pdh-b", "https://b.t-1.ts.net")
+	if got := h.terminalTailnetURL(ctx); got != "https://a.t-1.ts.net" {
+		t.Fatalf("aktiv: %q", got)
 	}
-	time.Sleep(100 * time.Millisecond)
-	close(release)
-	wg.Wait()
-	mu.Lock()
-	if calls != 1 {
-		t.Errorf("gleichzeitige Abrufe fragten %d-mal", calls)
+	role["self"], role["peer"] = "passiv", "aktiv"
+	if got := h.terminalTailnetURL(ctx); got != "https://b.t-1.ts.net" {
+		t.Errorf("zweite Anfrage nach Rollenwechsel: %q", got)
 	}
-	fail = true
-	mu.Unlock()
+	if calls != 2 {
+		t.Errorf("Abfragen: %d, erwartet 2 (eine je Anfrage)", calls)
+	}
+}
 
-	// Fehler: innerhalb 1 s kein neuer Abruf, danach wieder
-	h.tailnetTopoC.at = time.Time{}
-	h.tailnetTopoC.has = false
-	if !h.tailnetTopologyOf(ctx).Unknown {
-		t.Fatal("Fehler nicht unbekannt")
+// P1: Eine hängende Abfrage endet nach der kurzen Frist, ohne tailnet_url.
+func TestTailnetHangingFetchTimesOut(t *testing.T) {
+	ctx := context.Background()
+	h := &Handler{}
+	h.mirrorPeerFetch = func(c context.Context) (haStatus, error) {
+		<-c.Done()
+		return haStatus{}, c.Err()
 	}
-	before := calls
-	if !h.tailnetTopologyOf(ctx).Unknown || calls != before {
-		t.Errorf("Fehler nicht kurz gemerkt (Abrufe %d)", calls-before)
+	h.setUpdateSetting(ctx, keyTerminalTailnetPrefix+h.dataNetServerName(), "https://self.t-1.ts.net")
+	start := time.Now()
+	got := h.terminalTailnetURL(ctx)
+	if d := time.Since(start); got != "" || d > 2500*time.Millisecond {
+		t.Errorf("hängende Abfrage: %q nach %v", got, d)
 	}
-	h.tailnetTopoC.errAt = time.Now().Add(-2 * time.Second)
-	h.tailnetTopologyOf(ctx)
-	if calls != before+1 {
-		t.Errorf("nach Ablauf kein neuer Abruf (%d)", calls-before)
+	// die Anfrage selbst abgebrochen: sofort fertig
+	cc, cancel := context.WithCancel(ctx)
+	cancel()
+	start = time.Now()
+	if got := h.terminalTailnetURL(cc); got != "" || time.Since(start) > time.Second {
+		t.Errorf("abgebrochene Anfrage: %q nach %v", got, time.Since(start))
 	}
 }

@@ -9,7 +9,6 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -100,40 +99,11 @@ type tailnetTopology struct {
 	Unknown bool
 }
 
-// Kurze Haltezeit: Nach einem Rollentausch soll das Terminal binnen Sekunden den neuen Namen bekommen.
-const tailnetTopoTTL = 5 * time.Second
+// tailnetTopoTimeout: Frist für die lokale pdh-ha-Abfrage je Aufruf (kein Zwischenspeicher, kein Wettlauf).
+const tailnetTopoTimeout = 2 * time.Second
 
 // errTailnetUnknownState: Text für das Formular, wenn der Verbundzustand nicht lesbar ist.
 var errTailnetUnknownState = errors.New("Verbundstatus nicht lesbar – bitte später erneut")
-
-// tailnetTopoCache hält nur erfolgreich gelesene Zustände. Eine Generation zählt hoch bei jedem Wechsel
-// des Spiegelschalters und bei jedem Fehler; ein Eintrag gilt nur in seiner Generation, und eine Abfrage
-// schreibt ihr Ergebnis nur, wenn die Generation seit ihrem Start gleich geblieben ist.
-//
-// Ein Fehler wird 1 s gemerkt (nur in derselben Generation), und gleichzeitige Abrufe derselben
-// Generation teilen sich eine Abfrage.
-type tailnetTopoCache struct {
-	mu     sync.Mutex
-	gen    uint64
-	val    tailnetTopology
-	at     time.Time
-	has    bool
-	mirror bool
-	errVal tailnetTopology
-	errAt  time.Time
-	errGen uint64
-	flight *tailnetFlight
-}
-
-// tailnetFlight: eine laufende Abfrage, auf die gleichzeitige Abrufe warten.
-type tailnetFlight struct {
-	gen  uint64
-	done chan struct{}
-	res  tailnetTopology
-}
-
-// tailnetErrTTL: so lange wird ein Fehler gemerkt, damit eine ausgefallene pdh-ha-Abfrage nicht je Aufruf wartet.
-const tailnetErrTTL = time.Second
 
 // tailnetNorm bringt eine pdh-ha-Kennung in die Form der Servernamen ("" = unbrauchbar).
 func tailnetNorm(id string) string {
@@ -144,53 +114,13 @@ func tailnetNorm(id string) string {
 	return n
 }
 
-// tailnetTopologyOf: Lage des Verbunds; nur Erfolge werden kurz zwischengespeichert, Fehler nie.
+// tailnetTopologyOf: Lage des Verbunds, bei jedem Aufruf frisch aus pdh-ha (lokale Abfrage über den Socket,
+// mit dem Kontext der eigenen Anfrage und kurzer Frist). Fehler oder Frist ergeben Unknown.
 func (h *Handler) tailnetTopologyOf(ctx context.Context) tailnetTopology {
-	mirror := h.Mirror().On
-	c := &h.tailnetTopoC
-	c.mu.Lock()
-	if c.mirror != mirror {
-		c.mirror, c.has = mirror, false
-		c.gen++
-	}
-	if c.has && time.Since(c.at) < tailnetTopoTTL {
-		v := c.val
-		c.mu.Unlock()
-		return v
-	}
-	if !c.errAt.IsZero() && c.errGen == c.gen && time.Since(c.errAt) < tailnetErrTTL {
-		v := c.errVal
-		c.mu.Unlock()
-		return v
-	}
-	if f := c.flight; f != nil && f.gen == c.gen {
-		c.mu.Unlock()
-		<-f.done
-		return f.res
-	}
-	f := &tailnetFlight{gen: c.gen, done: make(chan struct{})}
-	c.flight = f
-	c.mu.Unlock()
-	t := h.tailnetTopologyFetch(ctx)
-	c.mu.Lock()
-	if c.gen == f.gen {
-		if t.Unknown {
-			c.has = false
-			c.gen++
-			c.errVal, c.errAt, c.errGen = t, time.Now(), c.gen
-		} else {
-			c.val, c.at, c.has = t, time.Now(), true
-		}
-	}
-	if c.flight == f {
-		c.flight = nil
-	}
-	c.mu.Unlock()
-	f.res = t
-	close(f.done)
-	return t
+	c, cancel := context.WithTimeout(ctx, tailnetTopoTimeout)
+	defer cancel()
+	return h.tailnetTopologyFetch(c)
 }
-
 func (h *Handler) tailnetTopologyFetch(ctx context.Context) tailnetTopology {
 	self := h.dataNetServerName()
 	t := tailnetTopology{Self: self, Servers: []string{self}}
@@ -207,9 +137,7 @@ func (h *Handler) tailnetTopologyFetch(ctx context.Context) tailnetTopology {
 		}
 		return t
 	}
-	c, cancel := context.WithTimeout(context.WithoutCancel(ctx), haTimeout)
-	defer cancel()
-	st, err := fetch(c)
+	st, err := fetch(ctx)
 	if err != nil {
 		t.Unknown = true
 		return t
