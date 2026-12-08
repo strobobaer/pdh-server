@@ -2589,6 +2589,21 @@ und 3 drückt bis auf Weiteres der Anwender.
     Mitgliedschaft erweitert die Abteilungssicht nicht (Entwurf 4.2 wörtlich); Empfänger der Bau-Hinweise = wer den
     Datensatz im Bau sehen darf; App-Anlagenliste bleibt B2. **Offen:** Browserprüfung, Testverbund mit Vorschau (beide Server, danach Vorschau-Variable
     entfernen und 404 prüfen), Schlussprüfung, Teil B2 (Schalter sichtbar, Wartungspläne ruhen, Übergabe), Teil C.
+67. **Baum und Detail Paket 3b Benutzer, Abteilungen, Organigramm, Rollen = 0.82.126 (vorläufig)** (Plan
+    `docs/superpowers/plans/2026-12-05-baum-detail-paket3b-benutzer-rollen.md`, Aufgaben 15–21, dazu Aufgabe 22 aus dem Entwurf
+    `docs/superpowers/specs/2026-12-08-verwaltung-reiter-tailnet-design.md` Teil A; Ledger
+    `.superpowers/sdd/2026-12-08-baum-detail-benutzer/progress.md`; Branch `feature/baum-detail-benutzer` ab main 0.82.121; keine
+    Migration, kein neues Recht): Personenbaum (`people_tree.go`: Abteilungen samt Unterabteilungen mit ihren Personen, Filter
+    `?abteilung=`, nur Personen, die die Liste auch zeigt – alle mit „Benutzer verwalten“, sonst Unterstellte; Abteilungen
+    ohne sichtbare Person nur mit dem Recht), Kurzansicht einer Person (`GET /users/{id}/brief`, Sicht wie die Detailseite),
+    Menüband mit Person, Abteilung, Ansichten (`people_ribbon.go`; graue Tasten mit Grund nach Recht und Rang), Organigramm
+    als Ansicht und als Blatt, Rollenbaum mit Rangstufen (`roles_tree.go`, `?rolle=`, Matrix auf die gewählte Rolle),
+    Skizze `hb-fig-peopletree`; klassischer Rahmen Byte für Byte gleich (`TestClassicPeopleContentUnchanged`, Goldens
+    `classic_people_*.golden`). Befund R5 (Schreibwege prüfen Recht und Rang): kein Mangel, als Wächter
+    `TestUserWriteRoutesGuarded` festgeschrieben. **Frage an den Anwender (Befund R2):** Sollen „Benutzer verwalten“
+    und „Rollen verwalten“ auf die Abteilung begrenzt werden können? Heute wirken beide überall (`system.manage_users`,
+    `system.manage_roles` ohne Abteilungsebene); 3b ändert das nicht. **Nächster Schritt: Paket 4 (Rastermodus).**
+    Zurückgestellt: „Deaktivieren“ im Band führt zur Übersicht der Person (Knopf dort), eigene Person nicht im Baum.
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.

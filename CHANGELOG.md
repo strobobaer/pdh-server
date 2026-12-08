@@ -10,6 +10,20 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.126] – 2026-12-08
+
+### Neu
+
+- Benutzer in der neuen Oberfläche: Links steht ein Baum mit den Abteilungen und ihren Personen. Ein Klick auf eine Abteilung zeigt in der Mitte ihre Personen samt Unterabteilungen, „Ohne Abteilung“ zeigt alle ohne Zuordnung.
+- Ein Klick auf eine Person klappt darunter eine Kurzansicht auf (Abteilung, Vorgesetzte, Kontakt); Doppelklick oder „Öffnen“ zeigt die ganze Personenseite.
+- Das Menüband der Personen hat die Gruppen „Person“ (Neu, Öffnen, Bearbeiten, Einzelrechte, Rolle ändern, Deaktivieren, Kennwortwechsel verlangen), „Abteilung“ und „Ansichten“ (Liste, Organigramm). Was du wegen Recht oder Rang nicht darfst, ist grau und nennt den Grund.
+- Das Organigramm gibt es als Ansicht und als Eintrag im Baum; die im Baum gewählte Abteilung ist dort hervorgehoben.
+- „Rollen & Rechte“ zeigt links die Rangstufen mit ihren Rollen. Ein Klick auf eine Rolle zeigt in der Mitte nur ihre Rechte; „Rang ändern“, „Abteilung“ und „Löschen“ stehen im Menüband und sind bei zu niedrigem Rang grau.
+- Das Handbuch zeigt eine Skizze der neuen Personenseiten und erklärt Personen und Rollen in „So geht's“-Schritten.
+
+### Geändert
+
+- Die Seiten Benutzer, Abteilungen & Gruppen, Organigramm und Rollen & Rechte haben im neuen Rahmen keine zweite Überschrift mehr; der klassische Rahmen bleibt unverändert.
 ## [0.82.121] – 2026-12-08
 
 ### Neu
