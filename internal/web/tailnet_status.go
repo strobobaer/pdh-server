@@ -5,19 +5,27 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
+	"net/url"
+	"os"
 	"os/exec"
 	"strings"
+	"sync"
 	"time"
+
+	"golang.org/x/sync/singleflight"
 )
 
 // Seite „Tailnet“ (0.82.128): Zustand dieses Servers im Tailnet – nur lesend.
 // Das PDH ruft ausschließlich `tailscale status --json` und `tailscale serve status --json` auf,
 // ändert nichts und meldet nichts an. Die Ausgabe wird nie ganz gezeigt: nur Name, Anmeldung,
-// Adressen und ob „tailscale serve“ https bedient.
+// Adressen, ob „tailscale serve“ https auf Port 443 bedient, wohin es zeigt und ob Funnel an ist.
+// Der Prozess bekommt eine schlanke feste Umgebung (nie die des PDH mit ihren Geheimnissen).
 
 const (
 	tailnetCmdTimeout = 4 * time.Second
 	tailnetMaxOutput  = 8 << 20 // mehr lesen wir nie
+	tailnetCacheFor   = 15 * time.Second
 )
 
 // tailnetRunner führt `tailscale <args>` aus und liefert die Standardausgabe. In Tests austauschbar.
@@ -37,6 +45,19 @@ func (l *limitedBuffer) Write(p []byte) (int, error) {
 	return l.buf.Write(p)
 }
 
+// tailnetEnv: feste, schlanke Umgebung für den Aufruf.
+func tailnetEnv() []string {
+	path := "/usr/sbin:/usr/bin:/sbin:/bin"
+	if p := os.Getenv("PATH"); p != "" {
+		path = p
+	}
+	home := os.Getenv("HOME")
+	if home == "" {
+		home = os.TempDir()
+	}
+	return []string{"PATH=" + path, "LC_ALL=C", "HOME=" + home}
+}
+
 func runTailscale(ctx context.Context, args ...string) ([]byte, error) {
 	path, err := exec.LookPath("tailscale")
 	if err != nil {
@@ -45,25 +66,61 @@ func runTailscale(ctx context.Context, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, tailnetCmdTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, args...)
-	cmd.Env = append(cmd.Environ(), "LC_ALL=C")
+	cmd.Env = tailnetEnv()
+	cmd.WaitDelay = time.Second
 	out := &limitedBuffer{max: tailnetMaxOutput}
+	errb := &limitedBuffer{max: 4096}
 	cmd.Stdout = out
+	cmd.Stderr = errb
 	if err := cmd.Run(); err != nil {
-		return nil, err
+		if ctx.Err() != nil {
+			return nil, errors.New("timeout")
+		}
+		return nil, errors.New(strings.TrimSpace(errb.buf.String()) + " | " + err.Error())
 	}
 	return out.buf.Bytes(), nil
 }
 
+// Grund, warum Tailscale nicht gelesen werden konnte.
+type tailnetProblem int
+
+const (
+	tnOK      tailnetProblem = iota
+	tnMissing                // nicht installiert
+	tnDenied                 // Zugriff verweigert
+	tnDown                   // Dienst antwortet nicht
+	tnUnknown                // anderer Fehler oder unlesbare Ausgabe
+)
+
+func classifyTailnetErr(err error) tailnetProblem {
+	if errors.Is(err, errTailscaleMissing) {
+		return tnMissing
+	}
+	m := strings.ToLower(err.Error())
+	switch {
+	case strings.Contains(m, "permission denied"), strings.Contains(m, "access denied"), strings.Contains(m, "operator"):
+		return tnDenied
+	case strings.Contains(m, "timeout"), strings.Contains(m, "failed to connect"), strings.Contains(m, "is tailscaled running"),
+		strings.Contains(m, "no such file"), strings.Contains(m, "connection refused"), strings.Contains(m, "tailscaled"):
+		return tnDown
+	}
+	return tnUnknown
+}
+
 // tailnetLocal: das Wenige, das die Seite zeigt.
 type tailnetLocal struct {
-	Installed  bool     // tailscale gefunden
-	Readable   bool     // Abfrage hat geantwortet
-	LoggedIn   bool     // BackendState == Running
-	State      string   // Zustand wie von Tailscale gemeldet (nur eine Auswahl wird gezeigt)
-	Name       string   // Name im Tailnet ohne Punkt am Ende
-	Addrs      []string // Tailnet-Adressen
-	ServeKnown bool     // serve status gelesen
-	ServeHTTPS bool     // https wird durch „tailscale serve“ bedient
+	Installed  bool           // tailscale gefunden
+	Readable   bool           // Abfrage hat geantwortet
+	Problem    tailnetProblem // wenn nicht lesbar
+	LoggedIn   bool           // BackendState == Running
+	State      string         // Zustand wie von Tailscale gemeldet (nur eine Auswahl wird gezeigt)
+	Name       string         // Name im Tailnet ohne Punkt am Ende
+	Addrs      []string       // Tailnet-Adressen
+	ServeKnown bool           // serve status gelesen
+	ServeHTTPS bool           // https auf Port 443 wird durch „tailscale serve“ bedient
+	ServeProxy string         // Ziel von „/“ auf Port 443
+	ServeToPDH bool           // das Ziel ist das PDH selbst
+	Funnel     bool           // Funnel für Port 443 an: öffentlich im Internet
 }
 
 // SuggestURL: der Name als Vorschlag für das Feld (https://name.ts.net), leer wenn unbrauchbar.
@@ -83,14 +140,29 @@ func (t tailnetLocal) StateText(lang string) string {
 	switch t.State {
 	case "Running":
 		return tr(lang, "angemeldet")
-	case "NeedsLogin", "NeedsMachineAuth":
+	case "NeedsLogin":
 		return tr(lang, "nicht angemeldet")
+	case "NeedsMachineAuth":
+		return tr(lang, "wartet auf Freigabe in der Tailscale-Verwaltung")
 	case "Stopped":
 		return tr(lang, "gestoppt")
 	case "Starting":
 		return tr(lang, "startet")
 	}
 	return tr(lang, "unbekannt")
+}
+
+// ProblemText: warum nichts zu lesen ist.
+func (t tailnetLocal) ProblemText(lang string) string {
+	switch t.Problem {
+	case tnMissing:
+		return tr(lang, "Tailscale ist auf diesem Server nicht installiert. Ohne Tailscale erreichen die Terminals den Server nur über das Firmennetz.")
+	case tnDenied:
+		return tr(lang, "Der Zugriff auf Tailscale ist verweigert: der Dienstbenutzer des PDH darf Tailscale nicht abfragen.")
+	case tnDown:
+		return tr(lang, "Tailscale antwortet nicht (läuft der Dienst „tailscaled“?).")
+	}
+	return tr(lang, "Der Zustand von Tailscale ist gerade nicht lesbar.")
 }
 
 type tsStatusJSON struct {
@@ -105,21 +177,96 @@ type tsServeJSON struct {
 	TCP map[string]struct {
 		HTTPS bool `json:"HTTPS"`
 	} `json:"TCP"`
+	Web map[string]struct {
+		Handlers map[string]struct {
+			Proxy string `json:"Proxy"`
+		} `json:"Handlers"`
+	} `json:"Web"`
+	AllowFunnel map[string]bool `json:"AllowFunnel"`
 }
 
-// readTailnetLocal fragt Tailscale dieses Servers ab (Frist wenige Sekunden je Aufruf).
+// pdhServerPort: Port, auf dem dieses PDH lauscht (Vorgabe 8090).
+func pdhServerPort() string {
+	if p := strings.TrimSpace(os.Getenv("PDH_SERVER_PORT")); p != "" {
+		return p
+	}
+	return "8090"
+}
+
+// serveTargetIsPDH: zeigt das Ziel auf localhost/127.0.0.1/::1 mit dem Port des PDH?
+func serveTargetIsPDH(proxy, port string) bool {
+	u, err := url.Parse(proxy)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	h := u.Hostname()
+	if h != "localhost" && h != "127.0.0.1" && h != "::1" {
+		return false
+	}
+	p := u.Port()
+	if p == "" {
+		p = map[string]string{"http": "80", "https": "443"}[u.Scheme]
+	}
+	return p == port
+}
+
+func parseTailnetServe(raw []byte, pdhPort string, t *tailnetLocal) {
+	var sv tsServeJSON
+	if json.Unmarshal(raw, &sv) != nil {
+		return
+	}
+	t.ServeKnown = true
+	// Der Tailnet-Name der Terminals hat keinen Port: gemeint ist https auf Port 443.
+	if p, ok := sv.TCP["443"]; ok && p.HTTPS {
+		t.ServeHTTPS = true
+	}
+	for hostport, w := range sv.Web {
+		if _, port, err := net.SplitHostPort(hostport); err != nil || port != "443" {
+			continue
+		}
+		if h, ok := w.Handlers["/"]; ok {
+			t.ServeProxy = h.Proxy
+			if len(t.ServeProxy) > 120 {
+				t.ServeProxy = t.ServeProxy[:120]
+			}
+			t.ServeToPDH = serveTargetIsPDH(h.Proxy, pdhPort)
+		}
+	}
+	for hostport, on := range sv.AllowFunnel {
+		if _, port, err := net.SplitHostPort(hostport); err == nil && port == "443" && on {
+			t.Funnel = true
+		}
+	}
+}
+
+// readTailnetLocal fragt Tailscale dieses Servers ab (beide Aufrufe zugleich, Frist wenige Sekunden).
 func readTailnetLocal(ctx context.Context) tailnetLocal {
 	var t tailnetLocal
-	raw, err := tailnetRunner(ctx, "status", "--json")
-	if errors.Is(err, errTailscaleMissing) {
+	var rawSt, rawSv []byte
+	var errSt, errSv error
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		rawSt, errSt = tailnetRunner(ctx, "status", "--json", "--peers=false")
+		if errSt != nil && classifyTailnetErr(errSt) == tnUnknown { // ältere Version ohne --peers
+			rawSt, errSt = tailnetRunner(ctx, "status", "--json")
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		rawSv, errSv = tailnetRunner(ctx, "serve", "status", "--json")
+	}()
+	wg.Wait()
+	if errSt != nil {
+		t.Problem = classifyTailnetErr(errSt)
+		t.Installed = t.Problem != tnMissing
 		return t
 	}
 	t.Installed = true
-	if err != nil {
-		return t
-	}
 	var st tsStatusJSON
-	if json.Unmarshal(raw, &st) != nil {
+	if json.Unmarshal(rawSt, &st) != nil {
+		t.Problem = tnUnknown
 		return t
 	}
 	t.Readable = true
@@ -131,15 +278,42 @@ func readTailnetLocal(ctx context.Context) tailnetLocal {
 			t.Addrs = append(t.Addrs, a)
 		}
 	}
-	if raw, err = tailnetRunner(ctx, "serve", "status", "--json"); err == nil {
-		var sv tsServeJSON
-		if json.Unmarshal(raw, &sv) == nil {
-			t.ServeKnown = true
-			// Der Tailnet-Name der Terminals hat keinen Port: gemeint ist https auf Port 443.
-			if p, ok := sv.TCP["443"]; ok && p.HTTPS {
-				t.ServeHTTPS = true
-			}
-		}
+	if errSv == nil {
+		parseTailnetServe(rawSv, pdhServerPort(), &t)
 	}
 	return t
+}
+
+var (
+	tnCacheMu  sync.Mutex
+	tnCacheVal tailnetLocal
+	tnCacheAt  time.Time
+	tnFlight   singleflight.Group
+)
+
+// tailnetLocalCached: 15 s Zwischenspeicher; gleichzeitige Aufrufe teilen sich einen Abruf.
+func tailnetLocalCached(ctx context.Context) tailnetLocal {
+	tnCacheMu.Lock()
+	if !tnCacheAt.IsZero() && time.Since(tnCacheAt) < tailnetCacheFor {
+		v := tnCacheVal
+		tnCacheMu.Unlock()
+		return v
+	}
+	tnCacheMu.Unlock()
+	v, _, _ := tnFlight.Do("tailnet", func() (any, error) {
+		// vom Aufruf unabhängig: bricht ein Besucher ab, bekommen die anderen trotzdem ein Ergebnis
+		t := readTailnetLocal(context.WithoutCancel(ctx))
+		tnCacheMu.Lock()
+		tnCacheVal, tnCacheAt = t, time.Now()
+		tnCacheMu.Unlock()
+		return t, nil
+	})
+	return v.(tailnetLocal)
+}
+
+// resetTailnetCache: für Tests.
+func resetTailnetCache() {
+	tnCacheMu.Lock()
+	tnCacheAt = time.Time{}
+	tnCacheMu.Unlock()
 }
