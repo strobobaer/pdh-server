@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// K1 (0.82.129): Die Kontexthilfe auf „Rollen & Rechte“ zeigt die Skizze des Rollenbaums, nicht die des Einstellbaums.
+// K1 (0.82.128): Die Kontexthilfe auf „Rollen & Rechte“ zeigt die Skizze des Rollenbaums, nicht die des Einstellbaums.
 func TestHelpRolesFigure(t *testing.T) {
 	figs, err := os.ReadFile("../../web/templates/widgets/help_figures.gohtml")
 	if err != nil {
@@ -49,7 +49,7 @@ func TestHelpRolesFigure(t *testing.T) {
 	}
 }
 
-// K2–K4 (0.82.129): Benutzerliste, Rollentabelle und Funktionen unter dem Band passen sich der Breite an.
+// K2–K4 (0.82.128): Benutzerliste, Rollentabelle und Funktionen unter dem Band passen sich der Breite an.
 func TestUsersRolesNarrowCSS(t *testing.T) {
 	b, err := os.ReadFile("../../web/static/ui/frame.css")
 	if err != nil {

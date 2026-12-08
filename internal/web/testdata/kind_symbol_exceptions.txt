@@ -153,7 +153,7 @@ web/templates/mcp_syncmap.gohtml|1|ti-alert-triangle"></i> {{t "N|Warn- oder Feh
 web/templates/mcp_syncmap.gohtml|1|ti-alert-triangle"></i> {{t "s|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/mcp_syncmap.gohtml|2|ti-list-check"></i> {{t "Geänd|Checkliste, Inventur, Vorschläge oder Sammelliste „Vorgänge“; nicht die Art Aufgabe
 web/templates/mcp_syncmap.gohtml|1|ti-list-check"></i> {{t "Vorge|Checkliste, Inventur, Vorschläge oder Sammelliste „Vorgänge“; nicht die Art Aufgabe
-web/templates/network.gohtml|1|ti-alert-triangle" aria-hidden|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
+web/templates/tailnet.gohtml|5|ti-alert-triangle" aria-hidden|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/partner_detail.gohtml|1|ti-briefcase"></i> Vorgänge <b|Sammelsymbol Vorgänge/Zuständigkeiten/Geschäftlich; nicht die Art Projekt
 web/templates/partner_detail.gohtml|1|ti-briefcase"></i> {{len .Reco|Sammelsymbol Vorgänge/Zuständigkeiten/Geschäftlich; nicht die Art Projekt
 web/templates/planner.gohtml|1|ti-alert-triangle"></i> {{$m.W|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart

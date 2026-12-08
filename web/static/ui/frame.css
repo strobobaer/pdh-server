@@ -222,11 +222,11 @@ html.frame-ui .frame-unsaved{margin-left:var(--sp-2)}
   .ribbon-search.open input{display:block;height:34px}
 }
 html.pdh-embedded .rs-list{display:none}
-/* 0.82.129: Funktionen unter dem Band schieben sich, der Rand läuft aus (more-l, more-r wie bei den Bändern oben) */
+/* 0.82.128: Funktionen unter dem Band schieben sich, der Rand läuft aus (more-l, more-r wie bei den Bändern oben) */
 .ribbon-panel.more-l::before,.ribbon-panel.more-r::after{content:"";flex:none;position:sticky;align-self:stretch;width:var(--sp-6);pointer-events:none;z-index:1}
 .ribbon-panel.more-l::before{left:0;margin-right:calc(-1 * var(--sp-6));background:linear-gradient(90deg,var(--bg2),transparent)}
 .ribbon-panel.more-r::after{right:0;margin-left:calc(-1 * var(--sp-6));background:linear-gradient(270deg,var(--bg2),transparent)}
-/* 0.82.129: Benutzerliste und Rollentabelle passen sich der Breite der Mitte an (Baum links nimmt Platz).
+/* 0.82.128: Benutzerliste und Rollentabelle passen sich der Breite der Mitte an (Baum links nimmt Platz).
    Nur im neuen Rahmen; die Spalten fallen von hinten weg, der Rest steht im aufgeklappten Eintrag. */
 html.frame-ui .card:has(#user-tbody){container-type:inline-size}
 @container (max-width:700px){

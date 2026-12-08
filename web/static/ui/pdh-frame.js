@@ -751,7 +751,7 @@
     }
   }
 
-  // Auch die Funktionen unter dem Band schieben sich, wenn sie nicht ganz passen (0.82.129):
+  // Auch die Funktionen unter dem Band schieben sich, wenn sie nicht ganz passen (0.82.128):
   // Rad, Wischen, Tab-Taste; der Rand läuft aus, solange es dort weitergeht.
   $$('.ribbon-panel').forEach(function (p) {
     var edges = function () { tabsEdges(p); };
