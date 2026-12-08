@@ -17,7 +17,13 @@ im Kapitel „Versionen & Updates“ an.
 - Neues Handbuch-Kapitel „Tailnet“ mit Skizze; die Kapitel „Netzwerk“, „Terminal“ und „Datennetz“ verweisen darauf.
 
 ### Geändert
-- Der Schalter „Karten nur über das Tailnet“ zieht von der Seite Netzwerk auf die Seite Tailnet, die Tailnet-Namen der Server ziehen aus den Core-Einstellungen (Terminal) dorthin; an den alten Orten steht ein Verweis. Die Rechte bleiben wie bisher; die Seite sehen auch Benutzer, die die Tailnet-Namen bisher in den Core-Einstellungen ändern durften.
+- Der Schalter „Karten nur über das Tailnet“ zieht von der Seite Netzwerk auf die Seite Tailnet, die Tailnet-Namen der Server ziehen aus den Core-Einstellungen (Terminal) dorthin; an den alten Orten steht ein Verweis. Die Rechte zum Ändern bleiben wie bisher; die Seite sehen auch Benutzer, die die Tailnet-Namen bisher in den Core-Einstellungen ändern durften (sie sehen dort nur die Namen).
+
+### Sicherheit
+- Wer das Recht „Netzwerk“ hat, sieht die Tailnet-Namen der Server jetzt nur lesend auf der Seite Tailnet (bisher nur in den Core-Einstellungen für Benutzerverwalter). Geändert werden sie weiterhin nur mit dem Recht „Benutzer verwalten“ überall; die Terminal-Liste sieht nur, wer zusätzlich Terminals einrichten darf. Die Seite ruft Tailscale nur lesend und mit schlanker Umgebung auf (kein Geheimnis des PDH) und warnt deutlich, wenn Funnel den Server öffentlich im Internet erreichbar macht.
+
+### Behoben
+- Am Spiegelserver sind die Formulare der Seite Tailnet ausgeblendet („Am aktiven Server ändern“); der Zustand bleibt lesbar. Nach einem Fehler beim Speichern der Namen bleiben die eingegebenen Werte stehen.
 
 ## [0.82.126] – 2026-12-08
 
