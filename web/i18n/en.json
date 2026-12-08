@@ -2765,5 +2765,11 @@
  "Zeigt die Freigabe auf das PDH, entfernt „off“ auch den privaten Zugang der Terminals über diesen Port. Wiederherstellen mit:": "If the share points to the PDH, \"off\" also removes the private access of the terminals over this port. Restore with:",
  "Ursache und Lösung": "Cause and solution",
  "Ursache/Lösung": "Cause/solution",
- "Verknüpfung": "Link"
+ "Verknüpfung": "Link",
+ "Meldung ergänzen": "Add a report",
+ "Archivierter Vorgang – nur lesen.": "Archived case – read only.",
+ "Bitte eine Meldung eingeben.": "Please enter a report.",
+ "Dafür fehlt die Berechtigung.": "You do not have permission for this.",
+ "Diese Art von Meldung gibt es hier nicht.": "This kind of report is not available here.",
+ "Lösung": "Solution"
 }

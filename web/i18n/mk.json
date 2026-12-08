@@ -2765,5 +2765,11 @@
  "Zeigt die Freigabe auf das PDH, entfernt „off“ auch den privaten Zugang der Terminals über diesen Port. Wiederherstellen mit:": "Ако споделувањето покажува кон PDH, „off“ го отстранува и приватниот пристап на терминалите преку овој порт. Вратете со:",
  "Ursache und Lösung": "Причина и решение",
  "Ursache/Lösung": "Причина/решение",
- "Verknüpfung": "Врска"
+ "Verknüpfung": "Врска",
+ "Meldung ergänzen": "Додади пријава",
+ "Archivierter Vorgang – nur lesen.": "Архивиран случај – само за читање.",
+ "Bitte eine Meldung eingeben.": "Внесете пријава.",
+ "Dafür fehlt die Berechtigung.": "Немате дозвола за ова.",
+ "Diese Art von Meldung gibt es hier nicht.": "Овој вид пријава не е достапен овде.",
+ "Lösung": "Решение"
 }

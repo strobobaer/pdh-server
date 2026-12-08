@@ -52,6 +52,11 @@ type workFeedData struct {
 	Kinds       []feedWriteKind
 	CanComplete bool
 	Archived    bool
+	Open        bool   // Vorgang offen (nur dann gibt es das Feld „Meldung ergänzen“)
+	Error       string // Abweisung der letzten Eingabe (htmx)
+	Draft       string // Text der abgewiesenen Eingabe
+	DraftKind   string
+	Focus       bool
 }
 
 func (d workFeedData) Language() string { return d.Lang }
@@ -114,7 +119,8 @@ func (h *Handler) loadWorkFeed(r *http.Request, k workKind, id string, n map[str
 	open := workStatusOpen(k, peek.Status)
 	d.CanWrite = !d.Archived && h.canWriteAction(r, k.Module, id)
 	d.CanComplete = d.CanWrite && open && !k.NoCompletion
-	if d.CanWrite {
+	d.Open = open
+	if d.CanWrite && open {
 		d.Kinds = append(d.Kinds, feedWriteKind{"action", "Maßnahme"}, feedWriteKind{"comment", "Kommentar"})
 		if feedHasCause(k) {
 			d.Kinds = append(d.Kinds, feedWriteKind{"cause", "Ursache"}, feedWriteKind{"resolution", "Lösung"})

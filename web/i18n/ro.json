@@ -2765,5 +2765,11 @@
  "Zeigt die Freigabe auf das PDH, entfernt „off“ auch den privaten Zugang der Terminals über diesen Port. Wiederherstellen mit:": "Dacă partajarea indică spre PDH, „off” elimină și accesul privat al terminalelor prin acest port. Restabiliți cu:",
  "Ursache und Lösung": "Cauză și soluție",
  "Ursache/Lösung": "Cauză/soluție",
- "Verknüpfung": "Legătură"
+ "Verknüpfung": "Legătură",
+ "Meldung ergänzen": "Adaugă o raportare",
+ "Archivierter Vorgang – nur lesen.": "Caz arhivat – doar citire.",
+ "Bitte eine Meldung eingeben.": "Introduceți o raportare.",
+ "Dafür fehlt die Berechtigung.": "Nu aveți permisiunea pentru aceasta.",
+ "Diese Art von Meldung gibt es hier nicht.": "Acest tip de raportare nu este disponibil aici.",
+ "Lösung": "Soluție"
 }

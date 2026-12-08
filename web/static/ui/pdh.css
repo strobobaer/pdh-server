@@ -1111,6 +1111,12 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 .wa-feed-body a{overflow-wrap:anywhere}
 .wa-feed-empty{margin:0}
 .wa-feed-more{margin-top:var(--sp-2)}
+.wa-feed-add{display:flex;flex-direction:column;gap:var(--sp-2)}
+.wa-feed-add-title{font-weight:600}
+.wa-feed-add-row{display:flex;gap:var(--sp-2);align-items:flex-start}
+.wa-feed-text-in{flex:1;min-width:0;resize:vertical}
+.wa-feed-err{margin:0;color:var(--err)}
+.wa-feed-add .btn{align-self:flex-start}
 .wa-tag{flex:none;display:inline-block;padding:1px var(--sp-2);border-radius:var(--r-s);font-size:var(--fs-xs);line-height:1.5;white-space:nowrap;color:var(--muted);background:var(--fill-hover)}
 .wa-tag.t-action{color:var(--ok);background:var(--ok-soft)}
 .wa-tag.t-cause{color:var(--warn);background:var(--warn-soft)}

@@ -23,6 +23,19 @@
     {{if .Desc}}<p class="wa-feed-desc">{{.Desc}}</p>{{else}}<p class="rec-sub wa-feed-desc">{{t "Keine Beschreibung"}}</p>{{end}}
   </div>
   {{$d := .}}
+  {{if .Kinds}}
+  <form class="wa-feed-add" method="post" action="/work/{{.Kind.Key}}/{{.ID}}/feed" hx-post="/work/{{.Kind.Key}}/{{.ID}}/feed" hx-target="closest .wa-feed" hx-swap="outerHTML">
+    <label class="wa-feed-add-title" for="wa-feed-text-{{.ID}}">{{t "Meldung ergänzen"}}</label>
+    <div class="wa-feed-add-row">
+      <select name="art" class="wa-feed-art" aria-label="{{t "Art der Meldung"}}">
+        {{range .Kinds}}<option value="{{.Key}}"{{if eq .Key $d.DraftKind}} selected{{end}}>{{t .Label}}</option>{{end}}
+      </select>
+      <textarea id="wa-feed-text-{{.ID}}" name="text" class="wa-feed-text-in" rows="2" maxlength="4000" required{{if .Focus}} autofocus{{end}}>{{.Draft}}</textarea>
+    </div>
+    {{if .Error}}<p class="wa-feed-err" role="alert">{{t .Error}}</p>{{end}}
+    <button type="submit" class="btn btn-small btn-primary"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Hinzufügen"}}</button>
+  </form>
+  {{else if .Archived}}<p class="rec-sub wa-feed-note">{{t "Archivierter Vorgang – nur lesen."}}</p>{{end}}
   {{range .Sections}}{{template "wa-feed-section" (dict "Lang" $d.Lang "Kind" $d.Kind.Key "ID" $d.ID "S" .)}}{{end}}
 </div>
 {{end}}

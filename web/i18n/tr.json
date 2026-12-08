@@ -2765,5 +2765,11 @@
  "Zeigt die Freigabe auf das PDH, entfernt „off“ auch den privaten Zugang der Terminals über diesen Port. Wiederherstellen mit:": "Paylaşım PDH'yi gösteriyorsa „off” komutu terminallerin bu bağlantı noktası üzerinden özel erişimini de kaldırır. Geri yüklemek için:",
  "Ursache und Lösung": "Neden ve çözüm",
  "Ursache/Lösung": "Neden/çözüm",
- "Verknüpfung": "Bağlantı"
+ "Verknüpfung": "Bağlantı",
+ "Meldung ergänzen": "Bildirim ekle",
+ "Archivierter Vorgang – nur lesen.": "Arşivlenmiş kayıt – yalnızca okunur.",
+ "Bitte eine Meldung eingeben.": "Lütfen bir bildirim girin.",
+ "Dafür fehlt die Berechtigung.": "Bunun için yetkiniz yok.",
+ "Diese Art von Meldung gibt es hier nicht.": "Bu tür bildirim burada kullanılamaz.",
+ "Lösung": "Çözüm"
 }
