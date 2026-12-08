@@ -237,6 +237,19 @@ Migration im Einzelnen:
   - Schlauchleitung: Nennweite (text, DN), Länge (number, mm), Betriebsdruck (number, bar), Medium (select: Hydrauliköl, Druckluft, Wasser, Kühlmittel, Sonstiges), Herstelldatum (date), Einbaudatum (date), Hersteller-/Chargennummer (text), Wechselturnus (number, Monate).
   - Brandmeldeanlage: Errichter (text), Anzahl Melder (number), Meldergruppen (number), Aufschaltung Feuerwehr (checkbox), Wartungsfirma (text).
 
+**Nachtrag Materialverwaltung (Anwender 08.12.2026: „4. muss mit materialverwaltung koalieren, Rest passt“) – gilt für Tasks 4–8 und geht den Zeilen oben vor:**
+- Materialangaben stehen nur im Lagerstamm (`spare_parts`), nie doppelt im Feldsatz. Die Feldsätze behalten nur Angaben des einzelnen Geräts:
+  - Schlauchleitung: Herstelldatum (date), Einbaudatum (date), Hersteller-/Chargennummer (text), Wechselturnus (number, Monate). Nennweite, Länge, Betriebsdruck und Medium entfallen – sie gehören zum Lagerartikel.
+  - Fahrzeug, Druckgerät, Brandmeldeanlage wie oben (dort steht kein Material).
+- Neue Rolle `uses_part` in `asset_links` (CHECK der Rollen um `'uses_part'` erweitern): `from_kind='infrastructure'`, `to_kind='spare_part'`, `to_id = spare_parts.id`, dazu Spalte `qty NUMERIC(14,3)` (NULL bei den übrigen Rollen, bei `uses_part` Pflicht > 0) und `position` als Einbauort („vorne links“). Bedeutung: „dieses Gerät braucht dieses Teil in dieser Menge“ – z. B. Schlauch → Lagerartikel „Hydraulikschlauch DN12 1,5 m“ × 1, Stapler → „Getriebeöl 80W-90“ × 5 l, Filter × 2. Grundlage für Teil 2 (Materialliste am Wartungsauftrag, Bestandsprüfung, Bestellvorgang).
+  - Unabhängig von `spare_parts.infrastructure_id` („Teil gehört zur Anlage“, 1:n) – ein Lagerartikel kann an vielen Geräten stehen; vorhandene Wege dazu bleiben unverändert.
+  - Löschauslöser: zusätzlich `AFTER DELETE ON spare_parts` entfernt `uses_part`-Zeilen mit Historie am Gerät (`field_name 'link_uses_part'`, `old_value` = Teil-Kennung); ausgeblendete Teile (`hidden_at`) werden in der Anzeige ausgefiltert wie inaktive Anlagen.
+- Sicht und Rechte: Lesen und Anzeigen der Teilezeile nur mit Lagersicht auf das Teil (`stockscope.Sight` wie 0.82.106, sonst „Ersatzteil einer anderen Abteilung“ ohne Namen und ohne Bestand); Hinzufügen/Ändern/Entfernen mit `infrastructure.edit` am Gerät (`hasPermRec`) **und** Lagersicht auf das Teil; fremde Zeilen bleiben beim Speichern erhalten (Muster Regeln 8/9 in Task 5, Bindung an `from_id`, Rolle und sichtbares Ziel).
+- Oberfläche (Task 6): im Block „Standort und Zugehörigkeit“ Abschnitt „Ersatzteile / Material“ mit Teile-Auswahl wie beim Material am Vorgang (`record_material.go`, `pdh-material.js` – vorhandene Suche wiederverwenden, nicht neu bauen), Menge mit Einheit des Teils, Einbauort; je Zeile Lagerbestand verfügbar (Bestand minus Reservierungen, nur mit Sicht) mit Hinweis „unter Mindestbestand“. Klick auf das Teil öffnet die Teileseite.
+- Rückrichtung (Task 7): Teileseite (`PartDetailPage`) bekommt den Abschnitt „Verwendet in“ mit den Geräten (nur sichtbare, sonst Anzahl „und N in anderen Abteilungen“).
+- Tests: `TestAssetLinksUsesPart` (Menge Pflicht > 0, unsichtbares Teil bleibt beim Speichern, fremde Link-ID abgelehnt, Teil ohne Sicht → 403, Löschen des Teils schreibt Historie); Wächter, dass die Schlauchleitung keine Felder Nennweite/Länge/Betriebsdruck/Medium mitbringt.
+- Handbuch (Task 8): im Kapitel Infrastruktur „Ersatzteile am Gerät“ als So-geht's; im Kapitel Lager „Verwendet in“. CHANGELOG `### Neu` ein Satz dazu.
+
 - [ ] **Step 1: Failing test** `TestAssetLinksMigrationIntegration`:
 
 ```go
