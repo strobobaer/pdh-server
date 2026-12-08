@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -72,7 +73,7 @@ func TestUploadSingleLimitBeforeTotal(t *testing.T) {
 	mw := multipart.NewWriter(&body)
 	for _, n := range []string{"a.pdf", "b.pdf"} {
 		fw, _ := mw.CreateFormFile("files", n)
-		fw.Write(make([]byte, 31<<20))
+		fw.Write(make([]byte, 25<<20))
 	}
 	mw.Close()
 	req := httptest.NewRequest(http.MethodPost, "/ticket/abc", &body)
@@ -86,6 +87,63 @@ func TestUploadSingleLimitBeforeTotal(t *testing.T) {
 	s := w.Body.String()
 	if w.Code != http.StatusRequestEntityTooLarge || !strings.Contains(s, "a.pdf") || !strings.Contains(s, "je Datei") {
 		t.Fatalf("Status %d: %s", w.Code, s)
+	}
+}
+
+// multipartRequest: eine Anfrage mit Dateien der angegebenen Größen (Byte).
+func multipartRequest(sizes ...int) *http.Request {
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	for i, n := range sizes {
+		fw, _ := mw.CreateFormFile("files", "f"+string(rune('a'+i))+".pdf")
+		fw.Write(make([]byte, n))
+	}
+	mw.Close()
+	req := httptest.NewRequest(http.MethodPost, "/ticket/abc", &body)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	return req
+}
+
+// Genau 60 MiB Dateien passen (samt Multipart-Zuschlag), ein Byte mehr nicht – für beide Einstiege.
+func TestSizeLimitBoundaryBothEntrances(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const mib = 1 << 20
+	if err := checkSize(multipartRequest(20*mib, 20*mib, 20*mib)); err != nil {
+		t.Errorf("genau 60 MiB abgelehnt: %v", err)
+	}
+	var tl *ErrTooLarge
+	if err := checkSize(multipartRequest(20*mib, 20*mib, 20*mib, 1)); !errors.As(err, &tl) || !strings.Contains(tl.Msg, "60 MB") {
+		t.Errorf("60 MiB + 1 Byte nicht abgelehnt: %v", err)
+	}
+	// beide Einstiege des Dienstes lehnen mit *ErrTooLarge ab, bevor etwas gespeichert wird (kein Datenbankzugriff)
+	svc := NewService(nil)
+	if _, err := svc.Upload(context.Background(), "ticket", "abc", "u", multipartRequest(20*mib, 20*mib, 20*mib, 1)); !errors.As(err, &tl) {
+		t.Errorf("Upload: %v", err)
+	}
+	if _, _, err := svc.UploadStrict(context.Background(), "ticket", "abc", "u", multipartRequest(20*mib, 20*mib, 20*mib, 1)); !errors.As(err, &tl) {
+		t.Errorf("UploadStrict: %v", err)
+	}
+	// der Rumpf: weit über dem Zuschlag wird schon beim Lesen abgebrochen
+	if err := checkSize(multipartRequest(62 * mib)); !errors.As(err, &tl) {
+		t.Errorf("Rumpf über der Grenze: %v", err)
+	}
+	// Zuschlag deckt viele Teile: 60 kleine Dateien plus Rest bis genau 60 MiB gehen durch
+	sizes := make([]int, 0, 61)
+	rest := 60 * mib
+	for i := 0; i < 60; i++ {
+		sizes = append(sizes, 1000)
+		rest -= 1000
+	}
+	for rest > 0 {
+		n := 20 * mib
+		if rest < n {
+			n = rest
+		}
+		sizes = append(sizes, n)
+		rest -= n
+	}
+	if err := checkSize(multipartRequest(sizes...)); err != nil {
+		t.Errorf("60 MiB in vielen Teilen: %v", err)
 	}
 }
 

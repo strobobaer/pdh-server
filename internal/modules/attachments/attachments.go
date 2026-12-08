@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -195,8 +196,47 @@ type ErrTooLarge struct{ Msg string }
 
 func (e *ErrTooLarge) Error() string { return e.Msg }
 
-// Upload speichert die Dateien der Anfrage; zu große werden (wie bisher) übersprungen.
+// multipartOverhead: Zuschlag auf die Dateisumme für das, was im Rumpf einer Multipart-Anfrage neben den
+// Dateien steht – je Teil Trennzeile, Content-Disposition und Content-Type (rund 250–400 Byte) plus die
+// kleinen Formularfelder (Beschriftung o. Ä.). 1 MiB reicht für gut 2500 Teile, weit mehr, als irgendein
+// Formular sendet, und hält den Rumpf (60 + 1 MiB) unter den 64 MiB von nginx. Ohne Zuschlag würde eine
+// Anfrage mit genau 60 MiB Dateien am Rumpfwächter scheitern.
+const multipartOverhead = 1 << 20
+
+// checkSize wacht über die Größe einer Upload-Anfrage und gilt für beide Einstiege (Upload, UploadStrict):
+// Der Rumpf wird vor dem ersten Lesen auf Dateisumme plus Zuschlag begrenzt; danach zählt die Summe der
+// Dateien, die einzeln erlaubt sind (zu große Einzeldateien werden ohnehin übersprungen), gegen 60 MiB.
+func checkSize(r *http.Request) error {
+	if r.MultipartForm == nil {
+		r.Body = http.MaxBytesReader(nil, r.Body, MaxTotalBytes+multipartOverhead)
+	}
+	if err := r.ParseMultipartForm(32 << 20); err != nil {
+		var big *http.MaxBytesError
+		if errors.As(err, &big) {
+			return &ErrTooLarge{Msg: fmt.Sprintf("Die Anfrage ist zu groß – höchstens %d MB je Datei, zusammen höchstens %d MB.", MaxFileBytes>>20, MaxTotalBytes>>20)}
+		}
+		return nil // anderer Fehler: meldet s.upload
+	}
+	var total int64
+	for _, key := range []string{"files", "file"} {
+		for _, fh := range r.MultipartForm.File[key] {
+			if fh.Size <= MaxFileBytes {
+				total += fh.Size
+			}
+		}
+	}
+	if total > MaxTotalBytes {
+		return &ErrTooLarge{Msg: fmt.Sprintf("Die Dateien sind zusammen zu groß – höchstens %d MB auf einmal.", MaxTotalBytes>>20)}
+	}
+	return nil
+}
+
+// Upload speichert die Dateien der Anfrage; zu große Einzeldateien werden (wie bisher) übersprungen, die
+// Gesamtgrenze meldet *ErrTooLarge.
 func (s *Service) Upload(ctx context.Context, refType, refID, userID string, r *http.Request) ([]*Attachment, error) {
+	if err := checkSize(r); err != nil {
+		return nil, err
+	}
 	saved, _, err := s.upload(ctx, refType, refID, userID, r)
 	return saved, err
 }
@@ -204,29 +244,11 @@ func (s *Service) Upload(ctx context.Context, refType, refID, userID string, r *
 // UploadStrict wie Upload, meldet aber *ErrTooLarge, wenn nichts gespeichert wurde, weil die Dateien oder
 // die Anfrage zu groß waren (der Browser zeigt dann den Grund, statt still nichts zu tun).
 func (s *Service) UploadStrict(ctx context.Context, refType, refID, userID string, r *http.Request) (saved []*Attachment, skipped []string, err error) {
+	if cerr := checkSize(r); cerr != nil {
+		return nil, nil, cerr
+	}
 	tooMany := &ErrTooLarge{Msg: fmt.Sprintf("Die Dateien sind zusammen zu groß – höchstens %d MB auf einmal.", MaxTotalBytes>>20)}
 	var big *http.MaxBytesError
-	if r.MultipartForm == nil {
-		r.Body = http.MaxBytesReader(nil, r.Body, MaxRequestBytes+(1<<20))
-	}
-	if perr := r.ParseMultipartForm(32 << 20); perr != nil {
-		if errors.As(perr, &big) {
-			return nil, nil, &ErrTooLarge{Msg: fmt.Sprintf("Die Anfrage ist zu groß – höchstens %d MB je Datei, zusammen höchstens %d MB.", MaxFileBytes>>20, MaxTotalBytes>>20)}
-		}
-	} else {
-		// Die Einzelgrenze geht vor: zu große Einzeldateien werden ohnehin übersprungen und zählen nicht zur Summe.
-		var total int64
-		for _, key := range []string{"files", "file"} {
-			for _, fh := range r.MultipartForm.File[key] {
-				if fh.Size <= MaxFileBytes {
-					total += fh.Size
-				}
-			}
-		}
-		if total > MaxTotalBytes {
-			return nil, nil, tooMany
-		}
-	}
 	saved, tooBig, err := s.upload(ctx, refType, refID, userID, r)
 	switch {
 	case err != nil && errors.As(err, &big):
@@ -456,7 +478,9 @@ func (h *Handler) Upload(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		var big *ErrTooLarge
 		if errors.As(err, &big) {
-			response.Error(w, http.StatusRequestEntityTooLarge, big.Msg)
+			w.Header().Set("X-PDH-Max-File-MB", strconv.Itoa(MaxFileBytes>>20)) // die geltenden Grenzen: so erkennt der Browser eine 413 des PDH (nginx schickt sie nicht mit)
+				w.Header().Set("X-PDH-Max-Total-MB", strconv.Itoa(MaxTotalBytes>>20))
+				response.Error(w, http.StatusRequestEntityTooLarge, big.Msg)
 			return
 		}
 		response.Error(w, 500, err.Error())
