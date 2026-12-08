@@ -41,6 +41,7 @@
   <div class="card-title"><span><i class="ti ti-server" aria-hidden="true"></i> {{t "Dieser Server im Tailnet"}}</span></div>
   {{if not .Local.Readable}}
   <p class="tn-note {{if ne .Local.Problem 1}}tn-warn{{end}}" style="margin:0">{{if ne .Local.Problem 1}}<i class="ti ti-alert-triangle" aria-hidden="true"></i> {{end}}{{.Local.ProblemText .Lang}}</p>
+  {{template "tn_funnel" .Local}}
   {{else}}
   <dl class="tn-dl">
     <dt>{{t "Zustand"}}</dt><dd>{{if .Local.LoggedIn}}<span class="tn-ok"><i class="ti ti-circle-check" aria-hidden="true"></i> {{.Local.StateText .Lang}}</span>{{else}}<span class="tn-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{.Local.StateText .Lang}}</span>{{end}}</dd>
@@ -50,7 +51,7 @@
     {{if .Local.ServeHTTPS}}{{if .Local.ServeNoEntry}}<dt>{{t "Ziel von „serve“"}}</dt><dd><span class="tn-warn">{{t "kein Serve-Eintrag für diesen Server"}}</span>{{if .Local.ServeOthers}} – {{t "Einträge auf Port 443 haben nur:"}} {{range $i, $h := .Local.ServeOthers}}{{if $i}}, {{end}}{{$h}}{{end}}{{end}}</dd>{{end}}{{end}}
     {{if .Local.ServeProxy}}<dt>{{t "Ziel von „serve“"}}</dt><dd>{{.Local.ServeProxy}}{{if .Local.ServeToPDH}} <span class="tn-ok">({{t "dieses PDH"}})</span>{{else}} <span class="tn-warn">({{t "nicht dieses PDH"}})</span>{{end}}</dd>{{end}}{{end}}
   </dl>
-  {{if .Local.Funnel}}<p class="tn-note tn-err" role="alert" style="margin:var(--sp-3) 0 0"><i class="ti ti-alert-octagon" aria-hidden="true"></i> {{t "Funnel ist eingeschaltet: Der Server ist öffentlich im Internet erreichbar. Betroffene Ports:"}} {{range $i, $p := .Local.FunnelPorts}}{{if $i}}, {{end}}{{$p}}{{end}}.{{if .Local.FunnelCmdPorts}} {{t "Bitte je Port abschalten:"}} {{range $i, $p := .Local.FunnelCmdPorts}}{{if $i}}; {{end}}<code>tailscale funnel --https={{$p}} off</code>{{end}}.{{end}}{{if .Local.FunnelOther}} {{t "Freigaben ansehen mit „tailscale funnel status“ und dort mit denselben Angaben abschalten (Vordergrund-Sitzung: Prozess beenden)."}}{{end}}</p>{{end}}
+  {{template "tn_funnel" .Local}}
   {{if and .Local.LoggedIn .Local.ServeKnown (not .Local.ServeHTTPS)}}<p class="tn-note" style="margin:var(--sp-3) 0 0">{{t "Ohne „tailscale serve“ für https erreichen die Terminals den Server nicht über den Tailnet-Namen. Die Einrichtung steht im Handbuch, Kapitel „Tailnet“."}}</p>{{end}}
   {{if and .Local.LoggedIn .Local.ServeHTTPS (not .Local.ServeToPDH)}}<p class="tn-note tn-warn" style="margin:var(--sp-3) 0 0"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{t "„tailscale serve“ zeigt nicht auf dieses PDH. Prüfe das Ziel (Handbuch, Kapitel „Tailnet“)."}}</p>{{end}}
   {{end}}
@@ -121,3 +122,4 @@
 </div>
 {{end}}
 {{end}}
+{{define "tn_funnel"}}{{if .Funnel}}<p class="tn-note tn-err" role="alert" style="margin:var(--sp-3) 0 0"><i class="ti ti-alert-octagon" aria-hidden="true"></i> {{t "Funnel ist eingeschaltet: Der Server ist öffentlich im Internet erreichbar. Betroffene Ports:"}} {{range $i, $p := .FunnelPorts}}{{if $i}}, {{end}}{{$p}}{{end}}.{{if .FunnelCmdPorts}} {{t "Bitte je Port abschalten:"}} {{range $i, $p := .FunnelCmdPorts}}{{if $i}}; {{end}}<code>tailscale funnel --https={{$p}} off</code>{{end}}.{{end}}{{if .FunnelOther}} {{t "Freigaben ansehen mit „tailscale funnel status“ und dort mit denselben Angaben abschalten (Vordergrund-Sitzung: Prozess beenden)."}}{{end}}</p>{{end}}{{end}}

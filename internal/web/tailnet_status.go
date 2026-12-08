@@ -225,78 +225,97 @@ func serveTargetIsPDH(proxy, port string) bool {
 	return p == port
 }
 
+type serveCfgRef struct {
+	c  tsServeConfig
+	fg bool
+}
+
+// parseTailnetServe wertet `serve status --json` aus. Für denselben Host und Port gilt wie in Tailscale
+// (ipn/serve.go FindWeb) zuerst die Vordergrund-Konfiguration (Sitzungen in fester Reihenfolge), dann der
+// Hintergrund; „dieses PDH“ kommt aus dem tatsächlich wirksamen Handler.
 func parseTailnetServe(raw []byte, pdhPort, selfName string, t *tailnetLocal) {
 	var sv tsServeJSON
 	if json.Unmarshal(raw, &sv) != nil {
 		return
 	}
 	t.ServeKnown = true
-	// Hintergrund-Konfiguration zuerst, dann die Vordergrund-Sitzungen in fester Reihenfolge.
 	ids := make([]string, 0, len(sv.Foreground))
 	for id := range sv.Foreground {
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
-	ports := map[string]bool{} // Funnel-Port → es gibt einen sicheren Abschaltbefehl
-	apply := func(c tsServeConfig, foreground bool) {
+	var cfgs []serveCfgRef
+	for _, id := range ids {
+		cfgs = append(cfgs, serveCfgRef{sv.Foreground[id], true})
+	}
+	cfgs = append(cfgs, serveCfgRef{sv.tsServeConfig, false})
+
+	// wirksamer Eintrag je Host:Port = erste Konfiguration in dieser Reihenfolge, die ihn kennt
+	effective := map[string]serveCfgRef{}
+	var order []string
+	for _, r := range cfgs {
+		for hostport := range r.c.Web {
+			if _, ok := effective[hostport]; !ok {
+				effective[hostport] = r
+				order = append(order, hostport)
+			}
+		}
 		// Der Tailnet-Name der Terminals hat keinen Port: gemeint ist https auf Port 443.
-		if p, ok := c.TCP["443"]; ok && p.HTTPS {
+		if p, ok := r.c.TCP["443"]; ok && p.HTTPS {
 			t.ServeHTTPS = true
 		}
-		keys := make([]string, 0, len(c.Web))
-		for k := range c.Web {
-			keys = append(keys, k)
+	}
+	sort.Strings(order)
+	for _, hostport := range order {
+		host, port, err := net.SplitHostPort(hostport)
+		if err != nil || port != "443" {
+			continue
 		}
-		sort.Strings(keys)
-		for _, hostport := range keys {
-			host, port, err := net.SplitHostPort(hostport)
-			if err != nil || port != "443" {
-				continue
+		host = strings.ToLower(strings.TrimSuffix(host, "."))
+		if selfName == "" || host != selfName {
+			if len(t.ServeOthers) < 5 && len(host) <= 80 {
+				t.ServeOthers = append(t.ServeOthers, host)
 			}
-			host = strings.ToLower(strings.TrimSuffix(host, "."))
-			if selfName == "" || host != selfName {
-				if len(t.ServeOthers) < 5 && len(host) <= 80 {
-					t.ServeOthers = append(t.ServeOthers, host)
-				}
-				continue
-			}
-			if h, ok := c.Web[hostport].Handlers["/"]; ok && t.ServeProxy == "" {
-				t.ServeProxy = safeProxy(h.Proxy)
-				t.ServeToPDH = serveTargetIsPDH(h.Proxy, pdhPort)
-			}
+			continue
 		}
-		for hostport, on := range c.AllowFunnel { // Funnel auf irgendeinem Port macht den Server öffentlich
+		if h, ok := effective[hostport].c.Web[hostport].Handlers["/"]; ok {
+			t.ServeProxy = safeProxy(h.Proxy)
+			t.ServeToPDH = serveTargetIsPDH(h.Proxy, pdhPort)
+		}
+	}
+	t.ServeNoEntry = t.ServeProxy == ""
+
+	ports := map[string]bool{} // Funnel-Port → ein genauer Abschaltbefehl passt sicher
+	for _, r := range cfgs {
+		for hostport, on := range r.c.AllowFunnel { // Funnel auf irgendeinem Port macht den Server öffentlich
 			if !on {
 				continue
 			}
-			_, port, err := net.SplitHostPort(hostport)
+			host, port, err := net.SplitHostPort(hostport)
 			if err != nil || len(port) > 5 {
 				continue
 			}
-			safe := !foreground
-			if tcp, ok := c.TCP[port]; !ok || !tcp.HTTPS || tcp.TCPForward != "" {
-				safe = false // TCP-Weiterleitung oder unbekannt
-			}
-			w, ok := c.Web[hostport]
-			if !ok || len(w.Handlers) == 0 {
+			host = strings.ToLower(strings.TrimSuffix(host, "."))
+			safe := !r.fg && selfName != "" && host == selfName // nur der aktuelle Name dieses Knotens
+			if eff, ok := effective[hostport]; !ok || eff.fg {
 				safe = false
-			}
-			for path := range w.Handlers {
-				if path != "/" {
-					safe = false // eigener Pfad: der Befehl müsste den Pfad nennen
+			} else if tcp, ok := eff.c.TCP[port]; !ok || !tcp.HTTPS || tcp.TCPForward != "" {
+				safe = false // TCP-Weiterleitung oder unbekannt
+			} else if hs := eff.c.Web[hostport].Handlers; len(hs) == 0 {
+				safe = false
+			} else {
+				for path := range hs {
+					if path != "/" {
+						safe = false // eigener Pfad: der Befehl müsste den Pfad nennen
+					}
 				}
 			}
 			if prev, seen := ports[port]; seen {
-				safe = safe && prev // in einer Konfiguration unsicher: insgesamt unsicher
+				safe = safe && prev // irgendwo unsicher: insgesamt unsicher
 			}
 			ports[port] = safe
 		}
 	}
-	apply(sv.tsServeConfig, false)
-	for _, id := range ids {
-		apply(sv.Foreground[id], true)
-	}
-	t.ServeNoEntry = t.ServeProxy == ""
 	for port, safe := range ports {
 		t.FunnelPorts = append(t.FunnelPorts, port)
 		if safe {
@@ -350,15 +369,22 @@ func readTailnetLocal(ctx context.Context) tailnetLocal {
 		rawSv, errSv = tailnetRunner(ctx, "serve", "status", "--json")
 	}()
 	wg.Wait()
+	serveOK := errSv == nil // die Serve-Auswertung hängt nicht am Status: Funnel-Warnung auch bei Statusfehler
 	if errSt != nil {
 		t.Problem = classifyTailnetErr(errSt)
 		t.Installed = t.Problem != tnMissing
+		if serveOK && t.Installed {
+			parseTailnetServe(rawSv, pdhServerPort(), "", &t)
+		}
 		return t
 	}
 	t.Installed = true
 	var st tsStatusJSON
 	if json.Unmarshal(rawSt, &st) != nil {
 		t.Problem = tnUnknown
+		if serveOK {
+			parseTailnetServe(rawSv, pdhServerPort(), "", &t)
+		}
 		return t
 	}
 	t.Readable = true
@@ -370,7 +396,7 @@ func readTailnetLocal(ctx context.Context) tailnetLocal {
 			t.Addrs = append(t.Addrs, a)
 		}
 	}
-	if errSv == nil {
+	if serveOK {
 		parseTailnetServe(rawSv, pdhServerPort(), t.Name, &t)
 	}
 	return t
