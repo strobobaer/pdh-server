@@ -53,5 +53,6 @@ html[data-style="fiori"][data-theme="light"]{
   --shadow-float:var(--shadow-flyout);
   --ok:var(--green);--warn:var(--amber);--err:var(--red);--info:var(--accent);
   --ok-soft:color-mix(in srgb,var(--ok) 14%,transparent);--warn-soft:color-mix(in srgb,var(--warn) 16%,transparent);
-  --err-soft:color-mix(in srgb,var(--err) 14%,transparent);--info-soft:color-mix(in srgb,var(--info) 12%,transparent)
+  --err-soft:color-mix(in srgb,var(--err) 14%,transparent);--info-soft:color-mix(in srgb,var(--info) 12%,transparent);
+  --chat:var(--accent2);--chat-soft:color-mix(in srgb,var(--chat) 14%,transparent)
 }
