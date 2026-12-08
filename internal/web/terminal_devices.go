@@ -310,7 +310,7 @@ func (h *Handler) TerminalDeviceLogin(w http.ResponseWriter, r *http.Request) {
 type terminalDeviceRow struct {
 	ID, Name, AdminURL         string
 	Created, LastSeen, Revoked string
-	LocalPort                  int // lokaler Port der Startseite, nur gesetzt wenn er von 8080 abweicht
+	LocalPort                  int    // lokaler Port der Startseite, nur gesetzt wenn er von 8080 abweicht
 	Route                      string // Verbindungsweg: „LAN“ oder „Tailnet“
 }
 
@@ -394,6 +394,9 @@ func (h *Handler) TerminalDeviceRevokeWeb(w http.ResponseWriter, r *http.Request
 // und bleibt unberührt. Der Aufrufer sorgt nach dem Commit für Zwischenspeicher und Kanäle.
 func deleteTerminalDeviceTx(ctx context.Context, tx pgx.Tx, devID string) error {
 	if _, err := tx.Exec(ctx, `DELETE FROM terminal_pdh_sessions WHERE device_id = $1::uuid`, devID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM app_settings WHERE key = $1`, keyTerminalTailnetSeenPrefix+devID); err != nil {
 		return err
 	}
 	_, err := tx.Exec(ctx, `DELETE FROM terminal_devices WHERE id = $1::uuid`, devID)

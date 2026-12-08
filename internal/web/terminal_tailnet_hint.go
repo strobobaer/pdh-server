@@ -36,7 +36,7 @@ func terminalTailnetHint(route string, online bool, paired time.Time, nameSet, s
 
 // noteTerminalTailnetSeen merkt höchstens stündlich, dass das Gerät über das Tailnet kam.
 func (h *Handler) noteTerminalTailnetSeen(ctx context.Context, deviceID string) {
-	if h.db == nil || deviceID == "" {
+	if h.db == nil || deviceID == "" || h.Mirror().On { // der Spiegel darf nicht schreiben
 		return
 	}
 	if _, err := h.db.Exec(ctx, `INSERT INTO app_settings (key, value, updated_at) VALUES ($1, 'tailnet', NOW())
