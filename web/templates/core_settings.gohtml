@@ -253,19 +253,10 @@
       <div class="form-group"><label class="form-label" for="terminal-idle-seconds">Sekunden</label><input class="form-input" id="terminal-idle-seconds" name="idle_seconds" inputmode="numeric" pattern="[0-9]*" value="{{.TerminalIdle}}" style="max-width:140px"></div>
       {{if not $.NewFrame}}{{template "icon-button" (dict "Action" "save" "ShowLabel" true "Type" "submit" "Label" "Speichern")}}{{end}}
     </form>
-  </div>{{if .TailnetServers}}
+  </div>{{if .CanTailnetPage}}
   <div class="card" id="terminal-tailnet">
     <div class="card-title">Kiosk-Terminals: Tailnet-Name der Server</div>
-    <p style="font-size:var(--fs-xs);color:var(--muted);margin:0 0 var(--sp-3)">Kiosk-Terminals verbinden sich zuerst über das Tailnet und weichen nur bei Netzfehlern auf das Firmennetz aus. Trage hier je Server den Tailnet-Namen ein, zum Beispiel <code>https://pdh.mein-netz.ts.net</code> (nur https, Name auf .ts.net, ohne Pfad und IP-Adresse). Gekoppelte Terminals erhalten den Namen des gerade aktiven Servers und stellen sich selbst um, sobald Tailscale an ihnen angemeldet ist. Ein am Terminal von Hand eingetragener Name hat Vorrang. Gemeint ist der Name des <b>Servers selbst</b> im Tailnet (Tailscale auf dem Server mit <code>tailscale serve</code> für https) – nicht der Knoten „pdh-…“ des PDH-Datennetzes. Leer lassen = kein Tailnet.</p>
-    <form method="POST" action="/core/settings/terminal/tailnet"{{if $.NewFrame}} data-settings-form="Kiosk-Terminals: Tailnet-Name"{{end}}>
-      {{range .TailnetServers}}<div class="form-group"><label class="form-label" for="terminal-tailnet-{{.Name}}">Tailnet-Name von „{{.Name}}“{{if .Self}} (dieser Server){{end}}</label><input class="form-input" id="terminal-tailnet-{{.Name}}" name="tailnet.{{.Name}}" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://name.mein-netz.ts.net" value="{{.Value}}"></div>
-      {{end}}
-      {{if not $.NewFrame}}{{template "icon-button" (dict "Action" "save" "ShowLabel" true "Type" "submit" "Label" "Speichern")}}{{end}}
-    </form>
-  </div>{{else if .TailnetHint}}
-  <div class="card" id="terminal-tailnet">
-    <div class="card-title">Kiosk-Terminals: Tailnet-Name der Server</div>
-    <p style="font-size:var(--fs-xs);color:var(--muted);margin:0">{{if .TailnetHint.IsContradiction}}Der Server meldet sich als Spiegel, ist aber nicht im Verbund eingerichtet – bitte pdh-ha prüfen.{{else}}Verbundstatus gerade nicht lesbar – die Felder erscheinen, sobald beide Server antworten. Seite in einer Minute neu laden.{{end}}</p>
+    <p style="font-size:var(--fs-xs);color:var(--muted);margin:0">Die Tailnet-Namen der Server trägst du auf der Seite <a href="/admin/network/tailnet">Netzwerk › Tailnet</a> ein. Dort steht auch, wie dieser Server im Tailnet steht und welche Terminals über das Tailnet kommen.</p>
   </div>{{end}}{{end}}{{end}}
 
   {{if $.Sec "abmelden"}}<div class="card" id="autologout">

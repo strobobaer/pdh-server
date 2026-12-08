@@ -1142,6 +1142,29 @@
 </figure>
 {{end}}
 
+{{/* Seite Tailnet in der Reihenfolge der Seite: Zustand dieses Servers, Namen, Karten, Terminals. */}}
+{{define "hb-fig-tailnet"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 640 262" role="img" aria-label="Seite Tailnet: oben der Zustand dieses Servers (angemeldet, Name im Tailnet, Adressen, https über tailscale serve); darunter die Tailnet-Namen der Server mit Vorschlag „übernehmen“; dann der Schalter „Karten nur über das Tailnet“; unten die Terminals mit Weg Tailnet oder LAN und einem Hinweis, wenn eines seit über 3 Tagen nur über das Firmennetz kommt.">
+  <rect class="bg" x="1" y="1" width="638" height="260" rx="8"/>
+  <rect class="acl" x="14" y="12" width="612" height="62" rx="8"/>
+  <text x="26" y="32" class="t-b">Dieser Server im Tailnet</text><text x="26" y="50" class="t-m">angemeldet · pdh.mein-netz.ts.net · 100.64.0.5</text><text x="26" y="65" class="t-m">https über „tailscale serve“: ja</text>
+  <rect class="bg3" x="14" y="84" width="612" height="56" rx="8"/>
+  <text x="26" y="103" class="t-b">Tailnet-Namen der Server</text>
+  <rect class="ctl" x="26" y="110" width="400" height="22" rx="5"/><text x="36" y="125">https://pdh.mein-netz.ts.net</text>
+  <rect class="ctl" x="434" y="110" width="80" height="22" rx="5"/><text x="474" y="125" class="t-c">übernehmen</text>
+  <rect class="ac" x="526" y="110" width="88" height="22" rx="5"/><text x="570" y="125" class="t-c t-w">Speichern</text>
+  <rect class="bg3" x="14" y="150" width="612" height="44" rx="8"/>
+  <text x="26" y="169" class="t-b">Anmeldung mit Karte</text><text x="26" y="185" class="t-m">Karten gehen aus jedem privaten Netz.</text>
+  <rect class="ac" x="416" y="162" width="198" height="24" rx="5"/><text x="515" y="178" class="t-c t-w">Karten nur über das Tailnet</text>
+  <rect class="bg3" x="14" y="204" width="612" height="46" rx="8"/>
+  <text x="26" y="222" class="t-b">Terminals</text>
+  <text x="26" y="240">Presse 2 · online · Weg Tailnet</text><text x="330" y="240" class="t-m">Lager · online · Weg LAN</text>
+</svg>
+<figcaption>Alles zum Tailnet auf einer Seite: oben der gelesene Zustand dieses Servers, darunter die Namen, der Kartenschalter und die Terminals.</figcaption>
+</figure>
+{{end}}
+
 {{/* Seite Netzwerk in der Reihenfolge der Seite: Karten der Server, Vorschläge vom Controller,
      Netze mit übernommenem Eintrag. „Jetzige Adresse fest einstellen“ gibt es nur bei DHCP. */}}
 {{define "hb-fig-netzwerk"}}

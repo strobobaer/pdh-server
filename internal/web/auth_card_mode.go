@@ -138,34 +138,47 @@ func (h *Handler) NetworkCardModeWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
-	_ = r.ParseForm()
-	on := r.PostForm.Get("on") == "1"
+	if err := r.ParseForm(); err != nil { // nichts schreiben, wenn das Formular nicht lesbar ist
+		http.Error(w, "Eingabe unlesbar", http.StatusBadRequest)
+		return
+	}
+	val := r.PostForm.Get("on")
+	if val != "0" && val != "1" { // nur 0 oder 1 ist ein Auftrag; sonst nie stillschweigend „aus“
+		http.Error(w, "Eingabe ungültig", http.StatusBadRequest)
+		return
+	}
+	on := val == "1"
+	back := networkBack
+	if wantsTailnetBack(r) { // Formular der Seite Tailnet: Rückleitung dorthin
+		back = tailnetBack
+	}
 	if on {
 		via, _, err := h.tailnetTerminals(r.Context())
 		if err != nil {
 			componentLog("netzwerk").Error().Err(err).Msg("terminals für karten lesen")
-			networkBack(w, r, "", "card-read")
+			back(w, r, "", "card-read")
 			return
 		}
 		if len(via) == 0 {
-			networkBack(w, r, "", "card-none")
+			back(w, r, "", "card-none")
 			return
 		}
 	}
-	val := "0"
-	if on {
-		val = "1"
-	}
 	if err := h.setUpdateSetting(r.Context(), keyAuthCardsTailnetOnly, val); err != nil {
 		componentLog("netzwerk").Error().Err(err).Msg("karten nur im tailnet speichern")
-		networkBack(w, r, "", "save")
+		back(w, r, "", "save")
 		return
 	}
 	h.forgetAuthNets()
 	componentLog("netzwerk").Info().Str("benutzer", getUser(r).ID).Bool("tailnet_nur", on).Msg("karten nur über das tailnet geändert")
 	if on {
-		networkBack(w, r, "card-on", "")
+		back(w, r, "card-on", "")
 		return
 	}
-	networkBack(w, r, "card-off", "")
+	back(w, r, "card-off", "")
+}
+
+// tailnetBack: wie networkBack, Ziel ist die Seite Tailnet.
+func tailnetBack(w http.ResponseWriter, r *http.Request, notice, errKey string) {
+	http.Redirect(w, r, tailnetCardBackURL(notice, errKey), http.StatusSeeOther)
 }

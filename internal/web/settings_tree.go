@@ -99,6 +99,14 @@ func navLeaf(key string) settingsLeafDef {
 		Show: func(c settingsCan) bool { return ok && c.Nav != nil && c.Nav(key) }}
 }
 
+// tailnetLeaf: wie navLeaf, zusätzlich sichtbar für wen die Tailnet-Namen ändern darf (mayViewTailnet).
+func tailnetLeaf() settingsLeafDef {
+	l := navLeaf("tailnet")
+	nav := l.Show
+	l.Show = func(c settingsCan) bool { return nav(c) || c.ManageUsers }
+	return l
+}
+
 func canManageRolesS(c settingsCan) bool { return c.ManageRoles }
 
 // settingsGroups: die Gruppen und Blätter in Reihenfolge der Tabelle.
@@ -131,6 +139,7 @@ var settingsGroups = []settingsGroupDef{
 	}},
 	{"g:netzwerk", "Netzwerk & Fernzugang", "ti-network", []settingsLeafDef{
 		navLeaf("network"),
+		tailnetLeaf(),
 		srvLeaf("vpn", "VPN", "ti-shield-lock", nil),
 		srvLeaf("cloudflare", "Cloudflare-Tunnel", "ti-cloud-lock", nil),
 		srvLeaf("unifi", "UniFi", "ti-router", func(c settingsCan) bool { return c.Unifi }),

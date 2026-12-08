@@ -2622,6 +2622,17 @@ und 3 drückt bis auf Weiteres der Anwender.
     cloudflared-Prüfung des Update-Agenten ebenso (`cfdLimitError`, Sperre 1 min bis 2 h).
     `install_update.sh` ruft git mit HOME des Besitzers auf (keine Warnungen über
     `/root/.config/git/`). Codex drei Runden, Rest der dritten Runde selbst behoben. Zurückgestellt (klein): Löschen der Sperre ist Lesen-Vergleichen-Schreiben, nicht atomar über beide Server; während eines Verbund-Updates liest ein alter Server die Sperre mit „ secondary“ nicht (fragt bis zum Ende des Updates ggf. an), ein alter Wert `update_github_retry_kind` bleibt ungenutzt stehen.
+72. **0.82.127 Seite „Tailnet“** (Branch `feature/tailnet-seite`, keine Migration, kein neues
+    Recht): `/admin/network/tailnet` (`tailnet_page.go`, `tailnet_status.go`) bündelt den Zustand
+    dieses Servers im Tailnet (nur lesend per `tailscale status --json --peers=false` und
+    `serve status`, 15 s Zwischenspeicher), die Tailnet-Namen, den Kartenschalter und die Terminals
+    mit Weg. Rechte über `tailnetRights` (Zustand/Karte `system.network`, Namen Benutzer verwalten
+    überall, Terminals zusätzlich `hmi.manage`); am Spiegel nur lesen. Funnel-Warnung je Port mit
+    Hinweis zum Wiederherstellen; Vordergrund vor Hintergrund je Host:Port; Proxy-Ziel nur Schema,
+    Host, Port. Alte Routen bleiben (Formulare senden `back=tailnet`). Codex acht Runden (Freigabe
+    in Runde 8). Offen: Browserabnahme am Testverbund mit angemeldetem Tailscale, 202 (Anwender).
+    Test-Hinweis: `TestPeopleTreeSightIntegration` wird in einer wiederverwendeten Prüfdatenbank
+    mit vielen Restbenutzern rot, auf frischer Datenbank grün.
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
