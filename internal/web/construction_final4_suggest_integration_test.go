@@ -4,6 +4,7 @@ package web
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -11,7 +12,7 @@ import (
 
 // B4: Das Laden eines Vorschlagsindex hält die Sperre der Vorschläge nicht fest – das Umschalten einer
 // Anlage im Bau (forgetConstruction) wartet nicht auf die Datenbank. Ein Index, der vor dem Umschalten
-// zu laden begann, wird nicht mehr gespeichert (er könnte gesperrte Texte enthalten).
+// zu laden begann, wird nicht mehr gespeichert; die Anfrage baut ihn neu (G1, eigener Test unten).
 func TestConstructionFinal4SuggestNoBlock(t *testing.T) {
 	_, h, _ := newFinalEnv(t)
 	suggestions.mu.Lock()
@@ -60,10 +61,47 @@ func TestConstructionFinal4SuggestNoBlock(t *testing.T) {
 	}
 	close(release)
 	wg.Wait()
+}
+
+// G1: Wechselt die Sperre während des Aufbaus (nach der Abfrage), gibt suggester den überholten Index
+// nicht an die laufende Anfrage zurück, sondern baut ihn neu auf – die Antwort enthält nichts aus der
+// inzwischen gesperrten Anlage.
+func TestConstructionFinal4SuggestStaleNotReturned(t *testing.T) {
+	e, h, _ := newFinalEnv(t)
+	mark := "FinalG1" + strings.ReplaceAll(e.sfx, "-", "")
+	// Linie zunächst frei: der erste Aufbau sieht die Aufgabe an der Presse.
+	e.exec(`UPDATE infrastructure SET construction_project_id = NULL, construction_since = NULL WHERE id = $1::uuid`, e.linie)
+	h.forgetConstruction()
+	ta := e.id(`INSERT INTO tasks (title, status, infrastructure_id, project_id, created_by, due_date) VALUES ($1, 'open', $2::uuid, $3::uuid, $4::uuid, now() + interval '2 days') RETURNING id::text`,
+		mark+" Aufgabe", e.presse, e.project, e.creator)
+	t.Cleanup(func() {
+		suggestLoadHook = nil
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM record_history WHERE ref_id = $1`, ta)
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM tasks WHERE id = $1::uuid`, ta)
+		suggestions.mu.Lock()
+		delete(suggestions.idx, "title")
+		delete(suggestions.built, "title")
+		suggestions.mu.Unlock()
+	})
 	suggestions.mu.Lock()
-	cached := suggestions.idx["title"] != nil
+	delete(suggestions.idx, "title")
+	delete(suggestions.built, "title")
 	suggestions.mu.Unlock()
-	if cached {
-		t.Error("ein vor dem Umschalten begonnener Vorschlagsindex wurde gespeichert")
+	var calls int
+	suggestLoadHook = func() {
+		calls++
+		if calls == 1 { // nach der Abfrage: die Linie geht in den Bau, die Sicht wird verworfen
+			e.build()
+			h.forgetConstruction()
+		}
+	}
+	s := h.suggester(context.Background(), "title")
+	if s != nil {
+		suggestions.mu.Lock()
+		res := s.Suggest(mark, 6)
+		suggestions.mu.Unlock()
+		if len(res.Items) > 0 {
+			t.Errorf("die Antwort enthält Texte aus der inzwischen gesperrten Anlage: %v", res.Items)
+		}
 	}
 }

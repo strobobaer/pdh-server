@@ -93,13 +93,24 @@ func (h *Handler) suggester(ctx context.Context, kind string) *textmatch.Suggest
 		suggestions.mu.Unlock()
 		return s
 	}
+	suggestions.mu.Unlock()
+	// Hat sich die Sperre während des Aufbaus geändert, baut suggester den Index einmal neu auf; ändert sie sich
+	// erneut, gibt es keine Vorschläge (fail-closed) – ein überholter Index geht nie an die Anfrage.
+	for attempt := 0; attempt < 2; attempt++ {
+		if s, ok := h.loadSuggester(ctx, k, kind); ok {
+			return s
+		}
+	}
+	return nil
+}
+
+// loadSuggester lädt den Index; ok ist false, wenn die Sperre dabei gewechselt hat (Index überholt).
+func (h *Handler) loadSuggester(ctx context.Context, k suggestKind, kind string) (*textmatch.Suggester, bool) {
+	suggestions.mu.Lock()
 	gen := suggestions.gen
 	suggestions.mu.Unlock()
 	// Die Sperre ist beim Laden frei (Abfragen können dauern, forgetConstruction darf nicht warten).
 	// Wer währenddessen zugleich lädt, lädt doppelt – harmlos.
-	if hook := suggestLoadHook; hook != nil {
-		hook()
-	}
 	var samples []textmatch.Sample
 	qsql, qargs := suggestSQL(k.sql, h.deptScopeFor(ctx, "", ""))
 	rows, err := h.db.Query(ctx, `SELECT x.t, x.at FROM (`+qsql+`) AS x(t, at) ORDER BY x.at DESC NULLS LAST`+suggestLimitRows, qargs...)
@@ -107,7 +118,7 @@ func (h *Handler) suggester(ctx context.Context, kind string) *textmatch.Suggest
 		componentLog("vorschlaege").Error().Err(err).Str("art", kind).Msg("texte laden")
 		suggestions.mu.Lock()
 		defer suggestions.mu.Unlock()
-		return suggestions.idx[kind]
+		return suggestions.idx[kind], suggestions.gen == gen
 	}
 	for rows.Next() {
 		var t *string
@@ -132,12 +143,16 @@ func (h *Handler) suggester(ctx context.Context, kind string) *textmatch.Suggest
 		}
 		fb.Close()
 	}
+	if hook := suggestLoadHook; hook != nil {
+		hook()
+	}
 	suggestions.mu.Lock()
 	defer suggestions.mu.Unlock()
-	if suggestions.gen == gen { // zwischendurch verworfen: der Stand könnte gesperrte Texte enthalten
-		suggestions.idx[kind], suggestions.built[kind] = s, time.Now()
+	if suggestions.gen != gen { // zwischendurch verworfen: der Stand könnte gesperrte Texte enthalten
+		return nil, false
 	}
-	return s
+	suggestions.idx[kind], suggestions.built[kind] = s, time.Now()
+	return s, true
 }
 
 // SuggestWeb: GET /suggest?k=<art>&q=<aktuelle Zeile>
