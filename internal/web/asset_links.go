@@ -661,7 +661,7 @@ func (h *Handler) saveAssetLinks(r *http.Request, infraID string, in assetLinkIn
 		if err != nil {
 			return "", err
 		}
-		if hasOrig && normLinkPos(old) != normLinkPos(orig) {
+		if !hasOrig || normLinkPos(old) != normLinkPos(orig) { // ohne Stand beim Öffnen wird nichts überschrieben
 			return "", newAssetLinkError(http.StatusConflict, uiError(assetLinkStale))
 		}
 		if old == pos || !h.syncMayViewAsset(r, to) {
@@ -834,6 +834,9 @@ func (h *Handler) saveAssetUses(r *http.Request, tx pgx.Tx, infraID, userID stri
 			continue
 		}
 		// Stand beim Öffnen gegen die Datenbank: wurde die Zeile inzwischen geändert, nichts überschreiben
+		if (qtyChange && !hasQtyOrig) || (posChange && !hasPosOrig) { // ohne Stand beim Öffnen wird nichts überschrieben
+			return false, nil, bad(http.StatusConflict, assetLinkStale)
+		}
 		if qtyChange && hasQtyOrig {
 			if oq, err := parseLinkQty(origQty); err != nil || !sameNumber(oq, oldQty) {
 				return false, nil, bad(http.StatusConflict, assetLinkStale)

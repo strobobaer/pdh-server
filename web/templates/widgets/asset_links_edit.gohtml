@@ -85,8 +85,8 @@
     <div class="rec-sec">{{t "Ersatzteile / Material"}}</div>
     {{range $d.Links.Uses}}
     <div class="rec-row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-      <input type="hidden" name="uses_shown" value="{{.ID}}">
       {{if .Other.Visible}}
+      <input type="hidden" name="uses_shown" value="{{.ID}}">
       <input type="hidden" name="uses_qty_orig_{{.ID}}" value="{{.Qty}}">
       <input type="hidden" name="uses_pos_orig_{{.ID}}" value="{{.Position}}">
       <a style="flex:1 1 200px;color:var(--accent)" href="/inventory/{{.Other.ID}}" data-frame data-frame-title="{{.Other.Name}}">{{.Other.Name}}{{if .Other.Number}} <span class="rec-sub">{{.Other.Number}}</span>{{end}}</a>

@@ -335,7 +335,7 @@ func TestAssetLinksForeignLinkID(t *testing.T) {
 	}
 	l := e.linkID(y, mA, "part_of")
 	ra := e.alActor("ala", dA)
-	in := assetLinkInput{PartOfShown: []string{l}, PartOfKeep: []string{l}, PartOfPos: map[string]string{l: "neu"}}
+	in := assetLinkInput{PartOfShown: []string{l}, PartOfKeep: []string{l}, PartOfPos: map[string]string{l: "neu"}, PartOfPosOrig: map[string]string{l: "alt"}}
 	if _, err := e.h.saveAssetLinks(ra, x, in); err != nil {
 		t.Fatal(err)
 	}

@@ -472,3 +472,37 @@ func TestAssetLinksUsesPart(t *testing.T) {
 		t.Errorf("Historie nach dem Löschen: n=%d old=%q", n, old)
 	}
 }
+
+// Runde 2: ein Teil, das beim Öffnen unsichtbar war und beim Speichern sichtbar ist, wird nicht als abgewählt
+// gelöscht (die Vorlage nimmt unsichtbare Zeilen nicht in uses_shown auf); ein Schreibversuch ohne Stand beim
+// Öffnen gilt als veraltet.
+func TestAssetLinksUsesShownAndOrigRequired(t *testing.T) {
+	e := newAssetLinkEnv(t)
+	dA := e.dept("ALA ")
+	dev := e.asset("AL Schlauch ", "hose", dA, "")
+	adm := e.alActor("adm", "")
+	admID := getUser(adm).ID
+	pOwn := e.part("Dichtung ", "", admID, 10, 0)
+	if _, err := e.h.saveAssetLinks(adm, dev, assetLinkInput{UsesAdd: pOwn, UsesAddQty: "3", UsesAddPos: "A"}); err != nil {
+		t.Fatal(err)
+	}
+	l := e.linkID(dev, pOwn, "uses_part")
+	// Formular ohne die damals unsichtbare Zeile: uses_shown leer, keep leer -> bleibt
+	if _, err := e.h.saveAssetLinks(adm, dev, assetLinkInput{}); err != nil {
+		t.Fatal(err)
+	}
+	if e.linkID(dev, pOwn, "uses_part") != l {
+		t.Fatal("Zeile ohne uses_shown wurde gelöscht")
+	}
+	// neuer Wert ohne Stand beim Öffnen: Konflikt, nichts geändert
+	_, err := e.h.saveAssetLinks(adm, dev, assetLinkInput{UsesShown: []string{l}, UsesKeep: []string{l},
+		UsesQty: map[string]string{l: "9"}, UsesPos: map[string]string{l: "B"}})
+	if alStatus(err) != 409 || !strings.Contains(err.Error(), "Inzwischen geändert") {
+		t.Fatalf("ohne orig: %v", err)
+	}
+	var qty, pos string
+	e.must(e.pool.QueryRow(e.ctx, `SELECT qty::text, position FROM asset_links WHERE id=$1::uuid`, l).Scan(&qty, &pos))
+	if qty != "3.000" || pos != "A" {
+		t.Errorf("überschrieben: %q %q", qty, pos)
+	}
+}

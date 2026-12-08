@@ -58,6 +58,9 @@
     var q = e.target.closest && e.target.closest('[data-up="q"]');
     var box = q && q.closest('[data-uses-pick]');
     if (!box) return;
+    // wer neu tippt, hat die frühere Auswahl verworfen
+    part(box, 'id').value = '';
+    part(box, 'sel').textContent = '';
     clearTimeout(timers.get(box));
     timers.set(box, setTimeout(function () { search(box); }, 250));
   });
