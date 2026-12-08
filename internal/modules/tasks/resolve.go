@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"pdh/internal/core/feedtext"
 	"context"
 	"errors"
 	"fmt"
@@ -219,7 +220,7 @@ func (r *Repository) UpdateStatus(ctx context.Context, id string, status Status,
 }
 
 func (r *Repository) Resolve(ctx context.Context, id, resolution, rootCause, userID string, noPartsNeeded bool) error {
-	return r.resolveFrom(ctx, id, "", resolution, rootCause, noPartsNeeded)
+	return r.resolveFrom(ctx, id, "", resolution, rootCause, userID, noPartsNeeded)
 }
 
 // errStatusChanged: die Aufgabe hat nicht mehr den erwarteten Status (ResolveFrom).
@@ -236,13 +237,13 @@ var ErrAlreadyClosed = errors.New("Inzwischen geändert – bitte die Seite neu 
 // mehr; geprüft wird deshalb der Status, nicht das Archiv – auf jedem Weg, auch beim
 // direkten Repository.Resolve (sonst überschriebe ein zweiter Aufruf Lösung und
 // Abschlusszeit oder machte aus einer verworfenen eine gelöste Aufgabe).
-func (r *Repository) resolveFrom(ctx context.Context, id, from string, resolution, rootCause string, noPartsNeeded bool) error {
+func (r *Repository) resolveFrom(ctx context.Context, id, from string, resolution, rootCause, userID string, noPartsNeeded bool) error {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	if err := resolveFromTx(ctx, tx, id, from, resolution, rootCause, noPartsNeeded); err != nil {
+	if err := resolveFromTx(ctx, tx, id, from, resolution, rootCause, userID, noPartsNeeded); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
@@ -250,9 +251,16 @@ func (r *Repository) resolveFrom(ctx context.Context, id, from string, resolutio
 
 // resolveFromTx: Abschluss-Update in der Transaktion des Aufrufers
 // (Service.resolveFrom bucht in derselben Transaktion die vorgemerkten Teile).
-func resolveFromTx(ctx context.Context, tx pgx.Tx, id, from string, resolution, rootCause string, noPartsNeeded bool) error {
+func resolveFromTx(ctx context.Context, tx pgx.Tx, id, from string, resolution, rootCause, userID string, noPartsNeeded bool) error {
+	// eine im Lesebereich eingetragene Lösung/Ursache bleibt: Lösung wird angehängt, eine leere
+	// Ursache lässt die eingetragene stehen (die Zeile ist dabei gesperrt)
+	resolution, err := feedtext.ResolutionForClose(ctx, tx, "tasks", id, userID, resolution)
+	if err != nil {
+		return err
+	}
 	tag, err := tx.Exec(ctx,
-		`UPDATE tasks SET status='resolved', resolution=$1, root_cause=$2, no_parts_needed=$3,
+		`UPDATE tasks SET status='resolved', resolution=$1,
+		root_cause=CASE WHEN btrim($2::text) = '' THEN root_cause ELSE $2::text END, no_parts_needed=$3,
 		resolved_at=NOW(), updated_at=NOW()
 		WHERE id=$4 AND status::text NOT IN ('resolved', 'closed') AND ($5::text = '' OR status::text = $5::text)`,
 		resolution, rootCause, noPartsNeeded, id, from)
@@ -514,7 +522,7 @@ func (s *Service) resolveFrom(ctx context.Context, taskID, from, resolution, roo
 			booked = append(booked, m)
 		}
 	}
-	if err := resolveFromTx(ctx, tx, taskID, from, resolution, rootCause, noPartsNeeded); err != nil {
+	if err := resolveFromTx(ctx, tx, taskID, from, resolution, rootCause, userID, noPartsNeeded); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {

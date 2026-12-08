@@ -1,6 +1,7 @@
 package faults
 
 import (
+	"pdh/internal/core/feedtext"
 	"context"
 	"encoding/json"
 	"errors"
@@ -248,8 +249,15 @@ var ErrAlreadyClosed = errors.New("Inzwischen geändert – bitte die Seite neu 
 // zusätzlich im Status „from“). Sonst errStatusChanged (from gesetzt) bzw.
 // ErrAlreadyClosed und nichts geschrieben. Archiviert wird nach der Frist im Tageslauf.
 func resolveFromTx(ctx context.Context, tx pgx.Tx, id, from, resolution, rootCause, userID string, noPartsNeeded bool) error {
+	// eine im Lesebereich eingetragene Lösung/Ursache bleibt: Lösung wird angehängt, eine leere
+	// Ursache lässt die eingetragene stehen (die Zeile ist dabei gesperrt)
+	resolution, err := feedtext.ResolutionForClose(ctx, tx, "faults", id, userID, resolution)
+	if err != nil {
+		return err
+	}
 	tag, err := tx.Exec(ctx,
-		`UPDATE faults SET status='resolved', resolution=$1, root_cause=$2, no_parts_needed=$4,
+		`UPDATE faults SET status='resolved', resolution=$1,
+		root_cause=CASE WHEN btrim($2::text) = '' THEN root_cause ELSE $2::text END, no_parts_needed=$4,
 		resolved_at=NOW(), updated_at=NOW()
 		WHERE id=$3 AND status::text NOT IN ('resolved', 'closed') AND ($5::text = '' OR status::text = $5::text)`,
 		resolution, rootCause, id, noPartsNeeded, from)

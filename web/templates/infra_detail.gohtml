@@ -319,7 +319,7 @@
 
 <!-- ── Vorgänge der Anlage (offen, erledigt, archiviert) ── -->
 <div class="rec-pane" data-pane="records">
-  <div class="card" id="infra-records">
+  <div class="card" id="infra-records" data-feed-scope>
     <div class="card-title"><span><i class="ti ti-list-details"></i> {{t "Vorgänge"}}</span></div>
     <form id="infra-records-filter" class="ih-filter"
           hx-get="/infrastructure/{{.Node.ID}}/records" hx-target="#infra-records-results" hx-swap="innerHTML"
@@ -356,6 +356,7 @@
     <div id="infra-records-results">
       <div style="font-size:12px;color:var(--muted);padding:14px 0;text-align:center">{{t "Vorgänge werden geladen …"}}</div>
     </div>
+    <section class="wa-board-reader" data-feed-host aria-live="polite" aria-label="{{t "Meldungen des Vorgangs"}}" hidden></section>
   </div>
 </div>
 
@@ -435,9 +436,9 @@
     <div class="card-title"><span><i class="ti ti-paperclip"></i> Fotos & Dokumente</span></div>
     <div id="attachments-{{.Node.ID}}" data-attach-ref="infrastructure:{{.Node.ID}}" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;min-height:20px"></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-photo"></i> Galerie<input type="file" accept="image/*" multiple style="display:none" onchange="uploadFiles(this,'infrastructure','{{.Node.ID}}')"></label>
-      <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-camera"></i> Kamera<input type="file" accept="image/*" capture="environment" style="display:none" onchange="uploadFiles(this,'infrastructure','{{.Node.ID}}')"></label>
-      <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-file-upload"></i> Dokument<input type="file" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx" multiple style="display:none" onchange="uploadFiles(this,'infrastructure','{{.Node.ID}}')"></label>
+      <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-photo"></i> Galerie<input type="file" accept="image/*" multiple style="display:none" onchange="uploadFiles(this,'infrastructure','{{.Node.ID}}')" data-max-total-mb="60"></label>
+      <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-camera"></i> Kamera<input type="file" accept="image/*" capture="environment" style="display:none" onchange="uploadFiles(this,'infrastructure','{{.Node.ID}}')" data-max-total-mb="60"></label>
+      <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-file-upload"></i> Dokument<input type="file" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx" multiple style="display:none" onchange="uploadFiles(this,'infrastructure','{{.Node.ID}}')" data-max-total-mb="60"></label>
     </div>
   </div>
 </div>

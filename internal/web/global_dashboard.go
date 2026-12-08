@@ -89,6 +89,7 @@ type GlobalDashboardPageData struct {
 	LoggedIn                  bool
 	Embedded                  bool // im Mittelfeld des neuen Rahmens (/leitstand): ohne eigenen Kopf
 	LoginCorner               bool // ohne Anmeldung, neuer Rahmen: links unten nur „Anmelden“
+	Feed                      bool // neuer Rahmen: Baustein „Meldungen“ im Vorgangsfenster (klassisch unverändert)
 	Title                     string
 	Subtitle                  string
 	Board                     *leitstand              // angezeigter Leitstand (leitstand_boards.go)
@@ -201,6 +202,7 @@ func (h *Handler) renderLeitstand(w http.ResponseWriter, r *http.Request, board 
 	data := GlobalDashboardPageData{
 		LoggedIn:                  loggedIn,
 		Embedded:                  r.URL.Query().Get("eingebettet") == "1",
+		Feed:                      h.newFrameFor(r),
 		LoginCorner:               leitstandLoginCorner(loggedIn, h.frameFor(ctx, ""), r.URL.Query().Get("vollbild") == "1", r.URL.Query().Get("eingebettet") == "1"),
 		Title:                     board.Name,
 		Subtitle:                  board.Subtitle,

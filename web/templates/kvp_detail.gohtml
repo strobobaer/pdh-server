@@ -387,9 +387,9 @@
     <p class="rec-sub" style="margin-bottom:8px">Tipp: ein Foto vom Ist-Zustand beim Einreichen, eins nach der Umsetzung – das zeigt die Verbesserung auf einen Blick.</p>
     <div id="attachments-{{$k.ID}}" data-attach-ref="kvp:{{$k.ID}}" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;min-height:20px"></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <label class="kvp-up"><i class="ti ti-photo"></i>Galerie<input type="file" accept="image/*" multiple style="display:none" onchange="uploadFiles(this,'kvp','{{$k.ID}}')"></label>
-      <label class="kvp-up"><i class="ti ti-camera"></i>Kamera<input type="file" accept="image/*" capture="environment" style="display:none" onchange="uploadFiles(this,'kvp','{{$k.ID}}')"></label>
-      <label class="kvp-up"><i class="ti ti-file-upload"></i>Dokument<input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.txt" multiple style="display:none" onchange="uploadFiles(this,'kvp','{{$k.ID}}')"></label>
+      <label class="kvp-up"><i class="ti ti-photo"></i>Galerie<input type="file" accept="image/*" multiple style="display:none" onchange="uploadFiles(this,'kvp','{{$k.ID}}')" data-max-total-mb="60"></label>
+      <label class="kvp-up"><i class="ti ti-camera"></i>Kamera<input type="file" accept="image/*" capture="environment" style="display:none" onchange="uploadFiles(this,'kvp','{{$k.ID}}')" data-max-total-mb="60"></label>
+      <label class="kvp-up"><i class="ti ti-file-upload"></i>Dokument<input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.txt" multiple style="display:none" onchange="uploadFiles(this,'kvp','{{$k.ID}}')" data-max-total-mb="60"></label>
     </div>
   </div>
 </div>

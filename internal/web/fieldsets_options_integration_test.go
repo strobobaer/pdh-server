@@ -3,7 +3,7 @@
 // „+“ an Auswahlfeldern (fieldsets_options.go) gegen die Labor-Datenbank: ohne Recht 403,
 // mit Recht wird der Wert angelegt (Verlauf am Feldsatz), Doppelte ohne Groß-/Kleinschreibung
 // 409, zu lang und leer 400, Textfeld und unbekanntes Feld 404; die Rolle bekommt das Recht
-// über die Migration 264 von fieldsets.manage.
+// über die Migration 265 von fieldsets.manage.
 // Aufruf: PDH_TEST_DSN=postgres://... go test -tags integration -run TestSelectAddOption ./internal/web/
 package web
 
@@ -105,7 +105,7 @@ func TestSelectAddOptionIntegration(t *testing.T) {
 		t.Errorf("inaktiver Feldsatz: %d", rec.Code)
 	}
 
-	// Migration 264: Rollen mit fieldsets.manage haben auch fieldsets.options
+	// Migration 265: Rollen mit fieldsets.manage haben auch fieldsets.options
 	var missing int
 	_ = e.pool.QueryRow(e.ctx, `
 		SELECT count(*) FROM role_permissions rp JOIN permissions m ON m.id = rp.permission_id AND m.key = 'fieldsets.manage'

@@ -222,3 +222,33 @@ html.frame-ui .frame-unsaved{margin-left:var(--sp-2)}
   .ribbon-search.open input{display:block;height:34px}
 }
 html.pdh-embedded .rs-list{display:none}
+/* 0.82.128: Funktionen unter dem Band schieben sich, der Rand läuft aus (more-l, more-r wie bei den Bändern oben) */
+.ribbon-panel.more-l::before,.ribbon-panel.more-r::after{content:"";flex:none;position:sticky;align-self:stretch;width:var(--sp-6);pointer-events:none;z-index:1}
+.ribbon-panel.more-l::before{left:0;margin-right:calc(-1 * var(--sp-6));background:linear-gradient(90deg,var(--bg2),transparent)}
+.ribbon-panel.more-r::after{right:0;margin-left:calc(-1 * var(--sp-6));background:linear-gradient(270deg,var(--bg2),transparent)}
+/* 0.82.128: Benutzerliste und Rollentabelle passen sich der Breite der Mitte an (Baum links nimmt Platz).
+   Nur im neuen Rahmen; die Spalten fallen von hinten weg, der Rest steht im aufgeklappten Eintrag. */
+html.frame-ui .card:has(#user-tbody){container-type:inline-size}
+@container (max-width:700px){
+  html.frame-ui table:has(#user-tbody) th:nth-child(4),html.frame-ui #user-tbody td:nth-child(4){display:none}
+}
+@container (max-width:560px){
+  html.frame-ui table:has(#user-tbody) th:nth-child(5),html.frame-ui #user-tbody td:nth-child(5){display:none}
+}
+@container (max-width:440px){
+  html.frame-ui table:has(#user-tbody) th:nth-child(3),html.frame-ui #user-tbody td:nth-child(3){display:none}
+}
+@container (max-width:340px){
+  html.frame-ui table:has(#user-tbody) th,html.frame-ui #user-tbody td{padding-inline:var(--sp-2)}
+  html.frame-ui #user-tbody td:nth-child(2) .badge{white-space:normal;overflow-wrap:anywhere}
+}
+html.frame-ui .card:has(.rl-table){container-type:inline-size}
+@container (max-width:760px){
+  html.frame-ui .rl-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  html.frame-ui .rl-table,html.frame-ui .rl-table tbody{display:block}
+  html.frame-ui .rl-table tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--sp-1) var(--sp-3);align-items:center;padding:var(--sp-2) var(--sp-3);border-top:1px solid var(--border)}
+  html.frame-ui .rl-table td{padding:0;min-width:0;border:0;overflow-wrap:anywhere}
+  html.frame-ui .rl-table td:nth-child(3),html.frame-ui .rl-table td:nth-child(4){grid-column:1 / -1}
+  html.frame-ui .rl-table td:nth-child(6){justify-self:end}
+  html.frame-ui .rl-table .rl-sel{width:100%;max-width:none}
+}

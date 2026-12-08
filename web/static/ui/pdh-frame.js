@@ -751,6 +751,17 @@
     }
   }
 
+  // Auch die Funktionen unter dem Band schieben sich, wenn sie nicht ganz passen (0.82.128):
+  // Rad, Wischen, Tab-Taste; der Rand läuft aus, solange es dort weitergeht.
+  $$('.ribbon-panel').forEach(function (p) {
+    var edges = function () { tabsEdges(p); };
+    p.addEventListener('scroll', edges, { passive: true });
+    p.addEventListener('wheel', function (e) { if (!e.target.closest || !e.target.closest('.ribbon-menu')) tabsWheel(p, e); }, { passive: false });
+    if (typeof ResizeObserver === 'function') new ResizeObserver(edges).observe(p);
+    if (typeof MutationObserver === 'function') new MutationObserver(edges).observe(p, { childList: true, subtree: true });
+    edges();
+  });
+
   function ribbonSelect(key) {
     $$('[data-ribbon-tab]').forEach(function (t) { t.setAttribute('aria-selected', t.dataset.ribbonTab === key ? 'true' : 'false'); });
     $$('[data-ribbon-panel]').forEach(function (p) { p.hidden = p.dataset.ribbonPanel !== key; });

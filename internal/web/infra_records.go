@@ -161,6 +161,17 @@ type InfraRecordRow struct {
 	Reopen                           string // archiviert und zurückholbar: Adresse des Fensters (record_reopen.go)
 }
 
+// FeedKind: Art für den Baustein „Meldungen“ (/work/<art>/<id>/feed); leer für Rüstzeit und Stillstand.
+func (r InfraRecordRow) FeedKind() string {
+	switch r.Kind {
+	case "fault", "ticket", "task":
+		return r.Kind
+	case "maintenance_task":
+		return "maintenance"
+	}
+	return ""
+}
+
 // InfraRecordsResult: Daten der Fragmente „infra-records-results“ (Kopf mit Zahlen und erste
 // Zeilen) und „infra-records-more“ (weitere Zeilen).
 type InfraRecordsResult struct {

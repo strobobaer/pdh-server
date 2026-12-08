@@ -127,15 +127,17 @@
     }).catch(() => draw());
     file.addEventListener('change', async () => {
       if(!file.files.length) return;
+      const tok = window.pdhImage ? pdhImage.begin(file) : null; // eine alte Antwort leert eine neuere Auswahl nicht
       const fd = new FormData(); [...file.files].forEach(f => fd.append('files', f));
       st.textContent = 'Lädt hoch …';
       try{
         const r = await fetch('/display/upload', {method: 'POST', body: fd, credentials: 'same-origin'});
+        if(r.status === 413 && window.pdhImage) throw new Error(pdhImage.failText(413, fd.getAll('files'), r)); // auch von nginx (HTML)
         const j = await r.json().catch(() => ({}));
         if(!r.ok || !j.success) throw new Error(j.error || ('HTTP ' + r.status));
         docs = docs.concat(j.docs); sync(); st.textContent = j.docs.length + ' Datei(en) hochgeladen – zum Übernehmen speichern.';
       }catch(e){ st.textContent = '⚠ ' + e.message; }
-      file.value = '';
+      if(tok) tok.clear(); else file.value = '';
     });
   };
 })();
@@ -147,7 +149,7 @@
   <input type="hidden" class="dp-ids {{.Class}}" {{if .Cfg}}data-cfg="docs"{{end}} value="{{.IDs}}">
   <div class="dp-list"></div>
   <div class="dp-row">
-    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
+    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" data-no-shrink data-max-mb="20" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
     <label>Wechsel alle <input class="form-input {{.EveryClass}}" type="number" min="5" max="3600" {{if .Cfg}}data-cfg="every"{{end}} value="{{.Every}}" placeholder="20"> s</label>
     <label>Höhe <input class="form-input {{.HeightClass}}" type="number" min="150" max="2000" step="10" {{if .Cfg}}data-cfg="height"{{end}} value="{{.Height}}" placeholder="{{.HeightDefault}}"> px</label>
   </div>

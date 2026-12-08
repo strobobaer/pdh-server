@@ -23,7 +23,7 @@ const (
 	TypeLine          InfraType = "line"
 	TypePlant         InfraType = "plant"
 	TypeDevice        InfraType = "device"
-	// Betriebsmittel (Migration 263)
+	// Betriebsmittel (Migration 264)
 	TypeGroup          InfraType = "group"           // Ordner ohne eigene Technik
 	TypeVehicle        InfraType = "vehicle"         // Fahrzeug (Stapler, Lkw, Pkw)
 	TypeTrailer        InfraType = "trailer"         // Anhänger

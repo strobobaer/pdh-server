@@ -253,6 +253,7 @@ type widgetBody struct {
 	Data any
 	Err  string
 	Lang string
+	Feed bool // neuer Rahmen: Zeilen öffnen den Baustein „Meldungen“ (klassischer Rahmen unverändert)
 }
 
 func (b widgetBody) Language() string { return b.Lang }
@@ -484,6 +485,7 @@ type listItem struct {
 	Icon, Kind, Title, Sub, URL, Badge, BadgeClass string
 	Origin                                         string // Herkunft als Schild (record_origin.go; "" = keins)
 	refType, id                                    string // für die Herkunft (ticket/fault)
+	FeedKind, FeedID                               string // Baustein „Meldungen“ (/work/<art>/<id>/feed); leer = keiner
 }
 
 // listOrigins setzt die Herkunft der Tickets und Störungen einer Liste (eine Abfrage je Art).
@@ -532,6 +534,9 @@ func loadListMine(h *Handler, ctx context.Context, uid string, _ WidgetInstance,
 		if k == "ticket" || k == "fault" {
 			it.refType, it.id = k, id
 		}
+		if k != setupRef { // Rüstzeiten haben keinen Baustein
+			it.FeedKind, it.FeedID = k, id
+		}
 		if due != nil {
 			it.Badge = due.Format("02.01.")
 			it.BadgeClass = "b-gray"
@@ -572,7 +577,7 @@ func loadListFaults(h *Handler, ctx context.Context, uid string, _ WidgetInstanc
 			sub = infra + " · " + sub
 		}
 		out = append(out, listItem{Icon: recordIcon("fault"), Title: title, Sub: sub, URL: "/faults/" + id, Badge: sev, BadgeClass: severityClass(sev),
-			refType: "fault", id: id})
+			refType: "fault", id: id, FeedKind: "fault", FeedID: id})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -600,7 +605,7 @@ func loadListMaintenance(h *Handler, ctx context.Context, uid string, _ WidgetIn
 		if err := rows.Scan(&id, &title, &infra, &due); err != nil {
 			return nil, err
 		}
-		it := listItem{Icon: recordIcon("maintenance_task"), Title: title, Sub: infra, URL: "/maintenance/tasks/" + id, Badge: due.Format("02.01."), BadgeClass: "b-gray"}
+		it := listItem{Icon: recordIcon("maintenance_task"), Title: title, Sub: infra, URL: "/maintenance/tasks/" + id, Badge: due.Format("02.01."), BadgeClass: "b-gray", FeedKind: "maintenance", FeedID: id}
 		if d := due.Format("2006-01-02"); d < today {
 			it.Badge, it.BadgeClass = tr(ctxLang(ctx), "überfällig"), "b-red"
 		} else if d == today {

@@ -2347,8 +2347,8 @@ html[data-theme="dark"] .ha-mirror-acts .btn-primary,html[data-theme="dark"] .ha
   <div class="br-prev"><span class="none">kein Logo – es wird „P“ bzw. nur der Name gezeigt</span></div>
   
   <div class="sc-sub" style="margin-bottom:8px">Seitenleiste, Anmeldung, Browser-Symbol. Am besten quadratisch, z. B. 256×256 px.</div>
-  <form method="post" action="/admin/branding/app/upload" enctype="multipart/form-data" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-    <input type="file" name="logo" accept="image/png,image/jpeg,image/gif" required style="font-size:12px;max-width:100%">
+  <form method="post" action="/admin/branding/app/upload" enctype="multipart/form-data" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center" onsubmit="if(event.defaultPrevented)return false;return !(window.pdhImage&&pdhImage.submitForm(this,event.submitter))">
+    <input type="file" name="logo" accept="image/png,image/jpeg,image/gif" data-no-shrink data-max-mb="3" required style="font-size:12px;max-width:100%">
     <button class="btn btn-small btn-primary" type="submit"><i class="ti ti-upload"></i> Hochladen</button>
   </form>
   
@@ -2360,8 +2360,8 @@ html[data-theme="dark"] .ha-mirror-acts .btn-primary,html[data-theme="dark"] .ha
   <div class="br-prev"><span class="none">kein Logo – es wird „P“ bzw. nur der Name gezeigt</span></div>
   
   <div class="sc-sub" style="margin-bottom:8px">PDF-Exporte (oben rechts) und Excel-Exporte (neben der Tabelle). Querformat eignet sich gut.</div>
-  <form method="post" action="/admin/branding/export/upload" enctype="multipart/form-data" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-    <input type="file" name="logo" accept="image/png,image/jpeg,image/gif" required style="font-size:12px;max-width:100%">
+  <form method="post" action="/admin/branding/export/upload" enctype="multipart/form-data" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center" onsubmit="if(event.defaultPrevented)return false;return !(window.pdhImage&&pdhImage.submitForm(this,event.submitter))">
+    <input type="file" name="logo" accept="image/png,image/jpeg,image/gif" data-no-shrink data-max-mb="3" required style="font-size:12px;max-width:100%">
     <button class="btn btn-small btn-primary" type="submit"><i class="ti ti-upload"></i> Hochladen</button>
   </form>
   
@@ -2373,8 +2373,8 @@ html[data-theme="dark"] .ha-mirror-acts .btn-primary,html[data-theme="dark"] .ha
   <div class="br-prev"><span class="none">kein Logo – es wird „P“ bzw. nur der Name gezeigt</span></div>
   
   <div class="sc-sub" style="margin-bottom:8px">Kopfzeile jeder gedruckten Seite, Bestellvorschlag-E-Mail, optional Etiketten. Für Schwarzweißdruck kontrastreich wählen.</div>
-  <form method="post" action="/admin/branding/print/upload" enctype="multipart/form-data" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-    <input type="file" name="logo" accept="image/png,image/jpeg,image/gif" required style="font-size:12px;max-width:100%">
+  <form method="post" action="/admin/branding/print/upload" enctype="multipart/form-data" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center" onsubmit="if(event.defaultPrevented)return false;return !(window.pdhImage&&pdhImage.submitForm(this,event.submitter))">
+    <input type="file" name="logo" accept="image/png,image/jpeg,image/gif" data-no-shrink data-max-mb="3" required style="font-size:12px;max-width:100%">
     <button class="btn btn-small btn-primary" type="submit"><i class="ti ti-upload"></i> Hochladen</button>
   </form>
   

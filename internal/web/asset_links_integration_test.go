@@ -170,7 +170,7 @@ func TestAssetLinksMigrationIntegration(t *testing.T) {
 	}
 
 	// Doppel-Schutz: Feldsatz-Teil noch einmal ausführen
-	raw, err := os.ReadFile("../../migrations/265_asset_links.up.sql")
+	raw, err := os.ReadFile("../../migrations/266_asset_links.up.sql")
 	if err != nil {
 		t.Fatal(err)
 	}

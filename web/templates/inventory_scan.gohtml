@@ -37,8 +37,8 @@
     <div class="card-title"><span><i class="ti ti-truck-delivery"></i> Lieferschein scannen</span></div>
     <p class="rec-sub">Jede Seite einzeln fotografieren (gerade von oben, gut ausgeleuchtet) oder das PDF des Lieferanten wählen. Danach schlägt PDH je Position einen Zugang zu einem vorhandenen Teil oder eine Neuanlage vor – gebucht wird erst, wenn du es bestätigst.</p>
     <div class="sc-pick">
-      <label class="btn btn-primary"><i class="ti ti-camera"></i> Seite fotografieren<input type="file" accept="image/*" capture="environment" onchange="scAdd('delivery', this)"></label>
-      <label class="btn"><i class="ti ti-file-upload"></i> Fotos / PDF wählen<input type="file" accept="image/*,application/pdf" multiple onchange="scAdd('delivery', this)"></label>
+      <label class="btn btn-primary"><i class="ti ti-camera"></i> Seite fotografieren<input type="file" accept="image/*" capture="environment" data-no-shrink onchange="scAdd('delivery', this)"></label>
+      <label class="btn"><i class="ti ti-file-upload"></i> Fotos / PDF wählen<input type="file" accept="image/*,application/pdf" multiple data-no-shrink onchange="scAdd('delivery', this)"></label>
     </div>
     <div class="sc-files" id="sc-files-delivery"></div>
     <div class="sc-go"><button type="button" class="btn btn-primary" id="sc-go-delivery" disabled onclick="scSend('delivery')"><i class="ti ti-sparkles"></i> Lieferschein erkennen</button><span class="rec-sub" id="sc-st-delivery"></span></div>
@@ -50,8 +50,8 @@
     <div class="card-title"><span><i class="ti ti-camera-search"></i> Bauteil erkennen</span></div>
     <p class="rec-sub">Das Teil mit Typenschild bzw. Etikett fotografieren – bis zu drei Fotos (z. B. Ansicht und Typenschild). PDH bestimmt Hersteller und Typ, sucht es im Lager und schlägt sonst eine Neuanlage vor.</p>
     <div class="sc-pick">
-      <label class="btn btn-primary"><i class="ti ti-camera"></i> Foto aufnehmen<input type="file" accept="image/*" capture="environment" onchange="scAdd('part', this)"></label>
-      <label class="btn"><i class="ti ti-photo"></i> Foto wählen<input type="file" accept="image/*" multiple onchange="scAdd('part', this)"></label>
+      <label class="btn btn-primary"><i class="ti ti-camera"></i> Foto aufnehmen<input type="file" accept="image/*" capture="environment" data-no-shrink onchange="scAdd('part', this)"></label>
+      <label class="btn"><i class="ti ti-photo"></i> Foto wählen<input type="file" accept="image/*" multiple data-no-shrink onchange="scAdd('part', this)"></label>
     </div>
     <div class="sc-files" id="sc-files-part"></div>
     <div class="sc-go"><button type="button" class="btn btn-primary" id="sc-go-part" disabled onclick="scSend('part')"><i class="ti ti-sparkles"></i> Bauteil erkennen</button><span class="rec-sub" id="sc-st-part"></span></div>

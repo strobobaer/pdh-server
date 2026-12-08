@@ -409,6 +409,12 @@ func (h *Handler) linkITAsset(ctx context.Context, m fieldModule, id string) lin
 	return g
 }
 
+// linkURLKinds: Adress-Anfang und Art der Vorgänge, auf die Verknüpfungen zeigen.
+var linkURLKinds = []struct{ prefix, ref string }{
+	{"/faults/", "fault"}, {"/tickets/", "ticket"}, {"/tasks/", "task"},
+	{"/projects/", "project"}, {"/setup/", setupRef}, {"/maintenance/tasks/", "maintenance_task"},
+}
+
 // linkRecordsScoped: linkRecords, aber nur Vorgänge, die die Person nach Abteilung und
 // Bau-Sperre sehen darf (jeder Eintrag über recordInScope seiner Art; ein Eintrag mit
 // unbekannter Adresse bleibt nicht stehen).
@@ -417,14 +423,10 @@ func (h *Handler) linkRecordsScoped(ctx context.Context, sc *deptScope, module, 
 	if sc == nil {
 		return g
 	}
-	kinds := []struct{ prefix, ref string }{
-		{"/faults/", "fault"}, {"/tickets/", "ticket"}, {"/tasks/", "task"},
-		{"/projects/", "project"}, {"/setup/", setupRef}, {"/maintenance/tasks/", "maintenance_task"},
-	}
 	kept := g.Items[:0]
 	for _, li := range g.Items {
 		ok := li.URL == "" // Wartungsplan: nur der Name, der Auftrag selbst ist schon sichtbar
-		for _, k := range kinds {
+		for _, k := range linkURLKinds {
 			if strings.HasPrefix(li.URL, k.prefix) {
 				ok = h.recordInScope(ctx, sc, k.ref, strings.TrimPrefix(li.URL, k.prefix))
 				break

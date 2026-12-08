@@ -550,7 +550,7 @@ window.addEventListener('resize', ()=>document.querySelectorAll('[data-infra-com
 document.addEventListener('change', event => {
   const el=event.target;
   if(!el.matches || !el.matches('input[data-infra-submit]') || !el.form) return;
-  if(el.form.requestSubmit) el.form.requestSubmit(); else el.form.submit();
+  if(el.form.requestSubmit) el.form.requestSubmit(); else if(!window.pdhImage || window.pdhImage.checkForm(el.form)) el.form.submit();
 });
 async function loadInfraPicker(root){
   if(!root) return;
@@ -961,7 +961,7 @@ async function runSelectedItemAction(action) {
     if(action === 'save') {
       const form = resolveTargetElement(item.dataset.saveTarget, item) || resolveTargetElement(item.dataset.editTarget, item)?.querySelector('form');
       if(form && form.requestSubmit) form.requestSubmit();
-      else if(form) form.submit();
+      else if(form) { if(!window.pdhImage || window.pdhImage.checkForm(form)) form.submit(); }
       else setGlobalStatus('warn', 'Kein Formular zum Speichern gefunden', 100, 'Kein Formular');
       return false;
     }

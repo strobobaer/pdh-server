@@ -2613,6 +2613,11 @@ und 3 drückt bis auf Weiteres der Anwender.
     `system.manage_roles` ohne Abteilungsebene); 3b ändert das nicht. **Nächster Schritt: Paket 4 (Rastermodus).**
     Zurückgestellt: „Deaktivieren“ im Band führt zur Übersicht der Person (Knopf dort), eigene Person nicht im Baum.
     **Auf `main`** (08.12.2026, Merge `5373a57f`) und dem Testverbund (beide Server 0.82.125, aktiv `pdh-server` 10.10.0.17), im Browser abgenommen (Reiter, Bäume, Kurzansicht, klassischer Rahmen; 140 Ansichten ohne Überlauf und Konsolenfehler; Prüfkonto gesperrt). Kleinbefunde offen: K1 Kontexthilfe Rollen zeigt die Skizze des Einstellbaums, K2 `/users` bei 768/1024 px Tabelle nur per Scrollen und Band abgeschnitten, K3 Rollenseite bei 390 px Spalte Abteilung abgeschnitten, K4 Personenseite: Band-Reiter laufen aus dem Band.
+    **0.82.128 Kleinbefunde K1–K4 behoben** (Branch `fix/benutzer-kleinbefunde`, keine Migration, kein neues Recht):
+    Rollen-Skizze `hb-fig-rolestree`, Benutzerliste und Rollentabelle per Container Queries (`frame.css`, nur
+    `html.frame-ui`), Funktionen unter dem Band schiebbar mit Auslaufrand (`pdh-frame.js`, auch Mausrad nur über dem
+    Band). Codex zwei Runden (Freigabe in Runde 2). Offen (klein): schmale Rollentabelle ohne Spaltenköpfe (Zähler
+    „Benutzer“ ohne eigenes `aria-label`), Status „inaktiv“ nur über Deckkraft, Feld „Rang“ ohne sichtbare Beschriftung.
 71. **0.82.126 GitHub-Abfragegrenze** (Meldung des Anwenders 08.12.2026: „GitHub antwortet mit
     HTTP 403“; Branch `fix/github-abfragegrenze`, keine Migration, kein neues Recht): Ursache war
     die Grenze der GitHub-Schnittstelle (60 Abfragen je Stunde und Adresse ohne Anmeldung). Die
@@ -2630,11 +2635,51 @@ und 3 drückt bis auf Weiteres der Anwender.
     überall, Terminals zusätzlich `hmi.manage`); am Spiegel nur lesen. Funnel-Warnung je Port mit
     Hinweis zum Wiederherstellen; Vordergrund vor Hintergrund je Host:Port; Proxy-Ziel nur Schema,
     Host, Port. Alte Routen bleiben (Formulare senden `back=tailnet`). Codex acht Runden (Freigabe
-    in Runde 8). Offen: Browserabnahme am Testverbund mit angemeldetem Tailscale, 202 (Anwender).
+    in Runde 8). **Auf `main`** (08.12.2026, Merge `82f0aa29`) und dem Testverbund (beide Server
+    0.82.127, aktiv jetzt `pdh-server` 10.10.0.17); im Browser abgenommen (88 Ansichten: Tailnet,
+    Netzwerk, Core-Einstellungen, Handbuch; beide Rahmen, Fiori/Fluent, hell/dunkel, 320–1366 px;
+    kein Überlauf, keine Konsolenfehler; echter Zustand „angemeldet“, `serve`-Ziel „dieses PDH“;
+    am Spiegel keine Formulare; Prüfkonto gesperrt). Offen: 202 (Anwender, mit Sicherung).
     Test-Hinweis: `TestPeopleTreeSightIntegration` wird in einer wiederverwendeten Prüfdatenbank
     mit vielen Restbenutzern rot, auf frischer Datenbank grün.
+73. **0.82.129 Fotos verkleinern, Grenzen melden** (Branch `feature/bilder-verkleinern`, gebaut als
+    0.82.127; keine Migration, kein neues Recht): `web/static/ui/pdh-image.js` verkleinert JPEG-Fotos
+    ab 1 MB vor dem Hochladen auf 2560 px (EXIF entfernt, Drehung beachtet; Inhaltsprüfung statt
+    Dateiname, HEIC unverändert, über 50 Megapixel unverändert), prüft Einzel- und Gesamtgrenze
+    (20 MB je Datei, 60 MB zusammen) und meldet sie mit Dateinamen in der Statusleiste;
+    `submitForm` lädt Teilebild, Profilbild und Logo ohne Seitenwechsel (Sperre je Formular).
+    Server antwortet bei zu großen Anhängen mit 413 und Grund (`internal/modules/attachments`).
+    `scripts/configure-pdh-nginx-websockets.sh` trägt genau einmal `client_max_body_size 64m` in
+    `location /` des PDH-Server-Blocks ein (bricht bei `include`, mehreren Treffern oder eigener
+    Grenze ab, nimmt bei `nginx -t`-Fehler alles zurück); das Update setzt die Grenze nicht selbst –
+    bestehende Server einmal von Hand einrichten. Codex sieben Runden (Freigabe in Runde 7).
 
-52. **Betriebsmittel Teil 1 = 0.82.130** (Entwurf `docs/superpowers/specs/2026-12-08-betriebsmittel-design.md`, Plan `docs/superpowers/plans/2026-12-08-betriebsmittel-teil1.md`, Branch `feature/betriebsmittel`, lokal; Migrationen 263 (Typen), 264 (Recht `fieldsets.options`, „+“ an Auswahlfeldern), 265 (`asset_links`, Feldsätze); kein weiteres neues Recht): acht neue Anlagentypen, Reiter je Typgruppe, `?new=<Typ>`, Verknüpfungen Standort/„Gehört zu“/„Versorgt“ mit Sicht je Ende, Reiter „Verknüpfungen“ mit Gegenrichtung, vier mitgelieferte Feldsätze, Handbuch mit Skizze. Offen: Merge mit origin/main (0.82.129; Migrationsnummern gegen main prüfen), Browserprüfung, Teil 2–4 und Schritt B, Umstellen aller übrigen Auswahlfelder auf das „+“.
+74. **0.82.130 Lesebereich „Meldungen des Vorgangs“** (Branch
+    `feature/vorgang-lesebereich`; Entwurf `docs/superpowers/specs/2026-12-08-vorgang-lesebereich-design.md`,
+    Plan `docs/superpowers/plans/2026-12-08-vorgang-lesebereich.md`, Ledger
+    `.superpowers/sdd/2026-12-08-vorgang-lesebereich/`; Migration 263 `work_comments`, kein neues
+    Recht): Baustein `GET/POST /work/{kind}/{id}/feed`
+    (`work_feed.go`, `work_feed_write.go`, `pdh-feed.js`) – Sicht wie die Detailseite (fremd = 404),
+    Schreiben wie die vorhandenen Wege, archiviert 423; Lesebereich der Liste ab 1200 px, Board,
+    Reiter „Vorgänge“, Kacheln, Leitstand (nur angemeldet oder Karte, Gast nie); Lösung eintragen →
+    „Vorgang jetzt beenden?“. Klassischer Rahmen unverändert (Goldens). Schlussprüfung (Claude,
+    Codex in vier Runden) erledigt; Festlegungen: Kurzsitzung am Leitstand zählt als Person (Feed
+    ohne Chat), htmx-Ablehnung 200 mit Meldung (ohne htmx 423), Verlauf nach der Regel der
+    Detailseite, nach einer Ablehnung unter der Sperre neu geladen mit frischer Sichtprüfung
+    (`loadWorkFeed`; letzter Codex-Befund damit widerlegt). Ursache/Lösung bleiben beim Abschluss
+    erhalten (`feedtext`), kein Chat mit Token. **Auf `main`** (08.12.2026, Merge `26c18b7b`; ein
+    erster Merge `c9524506` nahm den veralteten Branchnamen und brachte einen halben Stand mit
+    0.82.129 – das Verbund-Update setzte sich selbst zurück, der zweite Merge berichtigte es) und dem
+    Testverbund (beide 0.82.130, Migration 263, aktiv `pdh` .14). Im Browser abgenommen zusammen
+    mit 0.82.129 (56 Ansichten, Fiori/Fluent, hell/dunkel, 390/1366 px, kein Überlauf, keine
+    Konsolenfehler; großes JPEG 11,7 MB mit EXIF-Drehung → 2,6 MB richtig gedreht; 25-MB-Datei →
+    Grenzmeldung; Testdaten entfernt, Prüfkonto gesperrt). **0.82.131**: Auswahl und Textfeld
+    „Meldung ergänzen“ im dunklen Modus nicht mehr weiß (`pdh-feed.css`). Kleinbefunde (später):
+    Liste neben offenem Lesebereich bei 1366 px nur waagrecht verschiebbar (Spalte „Termin“
+    angeschnitten); Eckdaten unter dem Board untereinander statt nebeneinander; bei 390 px öffnet
+    die Störungsliste keinen Lesebereich (so gewollt, ab 1200 px). Offen: 10.10.0.202 (Anwender,
+    mit Sicherung). Nicht umgesetzt: Cockpit-Widgets (haben keine Vorgangsliste), Rüstzeiten.
+52. **Betriebsmittel Teil 1 = 0.82.132** (Entwurf `docs/superpowers/specs/2026-12-08-betriebsmittel-design.md`, Plan `docs/superpowers/plans/2026-12-08-betriebsmittel-teil1.md`, Branch `feature/betriebsmittel`, lokal; Migrationen 264 (Typen), 265 (Recht `fieldsets.options`, „+“ an Auswahlfeldern), 266 (`asset_links`, Feldsätze); vorher 263–265, umnummeriert weil main 263_work_comments hat; kein weiteres neues Recht): acht neue Anlagentypen, Reiter je Typgruppe, `?new=<Typ>`, Verknüpfungen Standort/„Gehört zu“/„Versorgt“ mit Sicht je Ende, Reiter „Verknüpfungen“ mit Gegenrichtung, vier mitgelieferte Feldsätze, Handbuch mit Skizze. origin/main (0.82.131) eingearbeitet; Offen: Browserprüfung, Teil 2–4 und Schritt B, Umstellen aller übrigen Auswahlfelder auf das „+“.
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
 

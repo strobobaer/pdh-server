@@ -7,6 +7,7 @@
 <title>{{or .Brand.AppName "PDH"}} – {{.Title}}</title>
 {{if .Brand.AppLogo}}<link rel="icon" href="{{.Brand.AppLogo}}"><link rel="manifest" href="/site.webmanifest">{{else}}<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/site.webmanifest">{{end}}
 {{template "ui-head" .}}
+<link rel="stylesheet" href="{{uiURL "pdh-feed.css"}}">{{/* Meldungen des Vorgangs: nur im neuen Rahmen */}}
 <link rel="stylesheet" href="{{uiURL "frame.css"}}">
 {{with .SideTree}}<link rel="stylesheet" href="{{uiURL "worktree.css"}}">{{end}}
 {{template "head" .}}
@@ -58,6 +59,7 @@
 <div class="frame-log" id="frame-log" role="log" aria-label="{{t "Letzte Meldungen"}}" hidden><ol></ol></div>
 {{template "ui-scripts" .}}
 <script src="{{uiURL "pdh-frame.js"}}"></script>
+<script src="{{uiURL "pdh-feed.js"}}"></script>{{/* Meldungen des Vorgangs: Lesebereich der Listen und des Boards */}}
 {{with .SideTree}}<script src="{{uiURL "pdh-tree.js"}}"></script>{{end}}
 <script src="{{uiURL "pdh-edit.js"}}"></script>
 {{with .Settings}}<script src="{{uiURL "pdh-settings.js"}}"></script>{{end}}

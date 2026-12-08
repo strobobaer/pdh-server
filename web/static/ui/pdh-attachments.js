@@ -54,19 +54,30 @@ async function loadAttachmentGallery(refType, refId) {
 async function uploadFiles(input, refType, refId) {
   if(!input.files.length) return;
   const fd = new FormData();
-  for(const f of input.files) fd.append('files', f);
+  const sent = [...input.files]; // die Dateien dieser Anfrage: für die Meldung bei 413, nicht später aus dem Feld gelesen
+  for(const f of sent) fd.append('files', f);
+  // nur wer noch zur jüngsten Auswahl gehört, darf das Feld leeren: pdhGen wechselt schon beim change (pdh-image.js),
+  // pdhUploadGen zählt die Aufrufe (Seiten ohne pdh-image.js)
+  const sel = input.pdhGen, gen = input.pdhUploadGen = (input.pdhUploadGen || 0) + 1;
+  const current = () => input.pdhGen === sel && input.pdhUploadGen === gen;
   try {
     const res = await fetch('/api/v1/attachments/'+refType+'/'+refId, {
       method:'POST',
       headers:{Authorization:'Bearer '+attachmentToken()},
       body:fd
     });
-    const json = await res.json();
+    // bei 413 immer der übersetzte Satz mit den Namen (nginx antwortet mit HTML, der Server nur deutsch)
+    const big = window.pdhImage && res.status === 413 ? pdhImage.failText(413, sent, res) : '';
+    if(big) throw new Error(big);
+    const json = await res.json().catch(() => ({}));
     if(!res.ok || !json.success) throw new Error(json.error || 'Upload fehlgeschlagen');
-    input.value = '';
+    if(current()) input.value = '';
     await loadAttachmentGallery(refType, refId);
+    const skipped = window.pdhImage ? pdhImage.skipped(res) : '';
+    if(skipped) showGlobalError(skipped, skipped); // ein Teil der Dateien war zu groß
   } catch(err) {
-    showGlobalError('Upload fehlgeschlagen', err.message || String(err));
+    if(current()) input.value = '';
+    showGlobalError(window.pdhT ? pdhT('Upload fehlgeschlagen') : 'Upload fehlgeschlagen', err.message || String(err));
   }
 }
 async function deleteAttachment(id, refType, refId) {

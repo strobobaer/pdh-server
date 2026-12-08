@@ -1,0 +1,77 @@
+{{/*
+  Baustein „Meldungen des Vorgangs“ (work_feed.go, Plan 2026-12-08-vorgang-lesebereich).
+  Geladen von /work/{kind}/{id}/feed. Kopf mit den Eckdaten, darunter die Abschnitte
+  Maßnahmen, Ursache und Lösung, Kommentare, Chat, Verknüpfungen und Verlauf (neueste
+  zuerst). Farben nur über Tokens (pdh.css, Regeln .wa-feed*). Ein Abschnitt allein
+  (wa-feed-section) ersetzt sich bei „Weitere laden“ selbst.
+*/}}
+{{define "wa-feed"}}
+<div class="wa-feed" data-wa-feed-for="{{.ID}}" data-wa-feed-kind="{{.Kind.Key}}" data-wa-feed-write="{{if .CanWrite}}1{{else}}0{{end}}"{{if .CanComplete}} data-can-complete="1"{{end}}{{if .Posted}} data-posted="{{.Posted}}"{{end}}>
+  <div class="wa-feed-head">
+    <div class="wa-brief-flags">
+      <span class="badge {{.StatusClass}}">{{.StatusLabel}}</span>
+      {{if .HasPrio}}<span class="badge {{.PriorityClass}}">{{.PriorityLabel}}</span>{{end}}
+      {{if .Overdue}}<span class="badge b-red"><i class="ti ti-alarm" aria-hidden="true"></i> {{t "überfällig"}}</span>{{end}}
+      {{if .Archived}}<span class="badge"><i class="ti ti-archive" aria-hidden="true"></i> {{t "archiviert"}}</span>{{end}}
+    </div>
+    <dl class="w11-props wa-brief-props">
+      <dt>{{t "Anlage"}}</dt><dd>{{if .InfraName}}{{.InfraName}}{{else}}<span class="mt-muted">{{t "keine"}}</span>{{end}}</dd>
+      <dt>{{t "Zuständig"}}</dt><dd>{{if .Who}}{{.Who}}{{else}}<span class="wa-brief-nobody">{{t "niemand"}}</span>{{end}}</dd>
+      <dt>{{t "Gemeldet"}}</dt><dd>{{.Created}}</dd>
+      {{if .HasDue}}<dt>{{t "Termin"}}</dt><dd{{if .Overdue}} class="mt-red"{{end}}>{{if .Due}}{{.Due}}{{else}}<span class="mt-muted">{{t "kein Termin"}}</span>{{end}}</dd>{{end}}
+    </dl>
+    {{if .OpenLink}}<a class="wa-feed-open" href="{{.URL}}">{{t "Öffnen"}}</a>{{end}}
+    {{if .Desc}}<p class="wa-feed-desc">{{.Desc}}</p>{{else}}<p class="rec-sub wa-feed-desc">{{t "Keine Beschreibung"}}</p>{{end}}
+  </div>
+  {{$d := .}}
+  {{if .Kinds}}
+  <form class="wa-feed-add" method="post" action="/work/{{.Kind.Key}}/{{.ID}}/feed{{if .OpenLink}}?link=1{{end}}" hx-post="/work/{{.Kind.Key}}/{{.ID}}/feed{{if .OpenLink}}?link=1{{end}}" hx-target="closest .wa-feed" hx-swap="outerHTML">
+    <label class="wa-feed-add-title" for="wa-feed-text-{{.ID}}">{{t "Meldung ergänzen"}}</label>
+    <div class="wa-feed-add-row">
+      <select name="art" class="wa-feed-art" aria-label="{{t "Art der Meldung"}}">
+        {{range .Kinds}}<option value="{{.Key}}"{{if eq .Key $d.DraftKind}} selected{{end}}>{{t .Label}}</option>{{end}}
+      </select>
+      <textarea id="wa-feed-text-{{.ID}}" name="text" class="wa-feed-text-in" rows="2" maxlength="4000" required{{if .Focus}} autofocus{{end}}>{{.Draft}}</textarea>
+    </div>
+    {{if .Error}}<p class="wa-feed-err" role="alert">{{t .Error}}</p>{{end}}
+    <button type="submit" class="btn btn-small btn-primary"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Hinzufügen"}}</button>
+  </form>
+  {{else}}{{if .Error}}<p class="wa-feed-err" role="alert">{{t .Error}}</p>{{end}}{{if .Archived}}<p class="rec-sub wa-feed-note">{{t "Archivierter Vorgang – nur lesen."}}</p>{{end}}{{end}}
+  {{if and .CanComplete (eq .Posted "resolution")}}
+  <dialog class="wa-feed-ask" data-text="{{.PostedText}}" aria-label="{{t "Vorgang jetzt beenden?"}}">
+    <p class="wa-feed-ask-q">{{t "Lösung eingetragen. Vorgang jetzt beenden?"}}</p>
+    <div class="wa-feed-ask-btns">
+      <button type="button" class="btn btn-small btn-primary" data-ask="yes">{{t "Ja, beenden"}}</button>
+      <button type="button" class="btn btn-small" data-ask="no">{{t "Nein, offen lassen"}}</button>
+    </div>
+  </dialog>
+  {{end}}
+  {{range .Sections}}{{template "wa-feed-section" (dict "Lang" $d.Lang "Kind" $d.Kind.Key "ID" $d.ID "S" .)}}{{end}}
+</div>
+{{end}}
+
+{{define "wa-feed-section"}}
+{{$s := .S}}
+<section class="wa-feed-sec" data-sec="{{$s.Key}}" aria-label="{{template "wa-feed-title" $s.Key}}">
+  <h4 class="wa-feed-title">{{template "wa-feed-title" $s.Key}} <span class="wa-feed-count">{{$s.Total}}</span></h4>
+  {{if $s.Entries}}
+  <ul class="wa-feed-list">
+    {{range $s.Entries}}
+    <li class="wa-feed-item">
+      <span class="wa-tag t-{{.Kind}}">{{template "wa-feed-tag" .Kind}}</span>
+      <div class="wa-feed-body">
+        {{if .Part}}<span class="wa-feed-part">{{t .Part}}:</span> {{end}}{{if .URL}}<a href="{{.URL}}">{{.Text}}</a>{{else}}<span class="wa-feed-text">{{.Text}}</span>{{end}}
+        {{if or .Who .When}}<span class="rec-sub wa-feed-meta">{{if .Who}}{{.Who}}{{end}}{{if and .Who .When}} · {{end}}{{if .When}}{{.When}}{{end}}</span>{{end}}
+      </div>
+    </li>
+    {{end}}
+  </ul>
+  {{else}}<p class="rec-sub wa-feed-empty">{{t "keine"}}</p>{{end}}
+  {{if $s.Capped}}<p class="rec-sub wa-feed-capped">{{t "Gezeigt werden die neuesten 1000 Einträge."}}</p>{{end}}
+  {{if $s.MoreURL}}<button type="button" class="btn btn-small wa-feed-more" hx-get="{{$s.MoreURL}}" hx-target="closest .wa-feed-sec" hx-swap="outerHTML"><i class="ti ti-chevron-down" aria-hidden="true"></i> {{t "Weitere laden"}}</button>{{end}}
+</section>
+{{end}}
+
+{{define "wa-feed-title"}}{{if eq . "actions"}}{{t "Maßnahmen"}}{{else if eq . "cause"}}{{t "Ursache und Lösung"}}{{else if eq . "comments"}}{{t "Kommentare"}}{{else if eq . "chat"}}{{t "Chat"}}{{else if eq . "links"}}{{t "Verknüpfungen"}}{{else}}{{t "Verlauf"}}{{end}}{{end}}
+
+{{define "wa-feed-tag"}}{{if eq . "action"}}{{t "Maßnahme"}}{{else if eq . "cause"}}{{t "Ursache/Lösung"}}{{else if eq . "comment"}}{{t "Kommentar"}}{{else if eq . "chat"}}{{t "Chat"}}{{else if eq . "link"}}{{t "Verknüpfung"}}{{else}}{{t "Verlauf"}}{{end}}{{end}}

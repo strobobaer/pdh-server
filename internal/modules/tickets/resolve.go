@@ -1,6 +1,7 @@
 package tickets
 
 import (
+	"pdh/internal/core/feedtext"
 	"context"
 	"encoding/json"
 	"errors"
@@ -260,6 +261,11 @@ func (r *Repository) resolveFrom(ctx context.Context, id, from string, onlyOpen 
 // (Service.resolveFrom bucht in derselben Transaktion die vorgemerkten Teile).
 func resolveFromTx(ctx context.Context, tx pgx.Tx, id, from string, onlyOpen bool, resolution, rootCause, userID string, noPartsNeeded bool) error {
 	guard := onlyOpen || from != ""
+	// eine im Lesebereich eingetragene Lösung bleibt: der Text wird angehängt (Zeile gesperrt)
+	resolution, err := feedtext.ResolutionForClose(ctx, tx, "tickets", id, userID, resolution)
+	if err != nil {
+		return err
+	}
 	tag, err := tx.Exec(ctx,
 		`UPDATE tickets SET status='resolved', resolution=$1,
 		root_cause=CASE WHEN btrim($2::text) = '' THEN root_cause ELSE $2::text END, no_parts_needed=$3,
