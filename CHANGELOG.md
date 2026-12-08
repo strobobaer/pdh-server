@@ -10,6 +10,15 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.128] – 2026-12-08
+
+### Neu
+- Neue Seite „Tailnet“ unter Administration › Netzwerk: zeigt nur lesend, wie dieser Server im Tailnet steht (angemeldet, Name, Adressen, https über „tailscale serve“), die Tailnet-Namen der Server mit Vorschlag aus Tailscale, den Schalter „Karten nur über das Tailnet“ und die Terminals mit ihrem Weg (Tailnet oder Firmennetz) samt Hinweis nach 3 Tagen ohne Tailnet.
+- Neues Handbuch-Kapitel „Tailnet“ mit Skizze; die Kapitel „Netzwerk“, „Terminal“ und „Datennetz“ verweisen darauf.
+
+### Geändert
+- Der Schalter „Karten nur über das Tailnet“ zieht von der Seite Netzwerk auf die Seite Tailnet, die Tailnet-Namen der Server ziehen aus den Core-Einstellungen (Terminal) dorthin; an den alten Orten steht ein Verweis. Die Rechte bleiben wie bisher.
+
 ## [0.82.126] – 2026-12-08
 
 ### Behoben
