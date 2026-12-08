@@ -90,6 +90,7 @@
     var host = feed.closest('[data-feed-host]');
     var kind = safe(feed.getAttribute('data-wa-feed-kind')), id = safe(feed.getAttribute('data-wa-feed-for'));
     var token = host && host.pdhFeedToken ? host.pdhFeedToken : '';
+    var text = dlg.getAttribute('data-text') || '';
     function shut() {
       if (typeof dlg.close === 'function') dlg.close();
       dlg.removeAttribute('open');
@@ -98,7 +99,7 @@
     if (yes) yes.addEventListener('click', function () {
       shut();
       if (typeof window.pdhComplete !== 'function') return;
-      window.pdhComplete(kind, id, function () { if (host) open(host, kind, id, { token: token }); }, { token: token });
+      window.pdhComplete(kind, id, function () { if (host) open(host, kind, id, { token: token }); }, { token: token, comment: text });
     });
     if (no) no.addEventListener('click', shut);
     dlg.addEventListener('cancel', shut);

@@ -51,6 +51,7 @@ type workFeedData struct {
 	CanWrite    bool
 	Kinds       []feedWriteKind
 	CanComplete bool   // Fertigstellen erlaubt wie im Menüband (Bearbeiten-Recht oder beteiligt), Vorgang offen
+	PostedText  string // Text dieser Lösung: der Assistent öffnet damit vorbelegt
 	Posted      string // gerade ergänzte Art (nur Antwort auf POST) für die Frage „Vorgang jetzt beenden?“
 	Archived    bool
 	Open        bool   // Vorgang offen (nur dann gibt es das Feld „Meldung ergänzen“)

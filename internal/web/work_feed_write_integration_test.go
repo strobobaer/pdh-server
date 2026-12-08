@@ -206,7 +206,7 @@ func TestWorkFeedAskCanComplete(t *testing.T) {
 	}
 
 	rec := feedPost(h, editor, "ticket", id, feedForm("resolution", "Filter getauscht"), nil)
-	for _, want := range []string{`data-can-complete="1"`, `data-posted="resolution"`, `wa-feed-ask`} {
+	for _, want := range []string{`data-can-complete="1"`, `data-posted="resolution"`, `wa-feed-ask`, `data-text="Filter getauscht"`} {
 		if !strings.Contains(rec.Body.String(), want) {
 			t.Errorf("Lösung mit Recht: ohne %q", want)
 		}

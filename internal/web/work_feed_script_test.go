@@ -18,7 +18,7 @@ func TestFeedScriptBehaviour(t *testing.T) {
 	}
 	ask := feedTestData()
 	ask.ID = "idA"
-	ask.CanComplete, ask.Posted = true, "resolution"
+	ask.CanComplete, ask.Posted, ask.PostedText = true, "resolution", "Lichtschranke neu justiert"
 	b, err := json.Marshal(map[string]string{"feed": feedRender(t, "wa-feed", feedTestData()), "ask": feedRender(t, "wa-feed", ask)})
 	if err != nil {
 		t.Fatal(err)
@@ -30,6 +30,13 @@ func TestFeedScriptBehaviour(t *testing.T) {
 	ui := filepath.Join("..", "..", "web", "static", "ui")
 	if out, err := exec.Command(node, filepath.Join("testdata", "feed_dom.js"), filepath.Join(ui, "pdh-feed.js"), f).CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
+// Der Assistent nimmt die eingetragene Lösung als Vorbelegung des Kommentars.
+func TestWizardTakesPrefilledComment(t *testing.T) {
+	if w := readTemplate(t, "widgets/completion_wizard.gohtml"); !strings.Contains(w, "typeof opts.comment === 'string' ? opts.comment : ''") {
+		t.Error("completion_wizard.gohtml übernimmt opts.comment nicht")
 	}
 }
 

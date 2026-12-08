@@ -109,6 +109,7 @@ const feedFor = id => fx.feed.replace(/data-wa-feed-for="[^"]*"/, 'data-wa-feed-
   assert.strictEqual(p.done.length, 1, 'Ja startet den Assistenten');
   assert.strictEqual(p.done[0].kind, 'ticket');
   assert.strictEqual(p.done[0].id, 'idA');
+  assert.strictEqual(p.done[0].o.comment, 'Lichtschranke neu justiert', 'Lösung vorbelegt');
   assert.ok(!('open' in p.dlg.attrs), 'Dialog nach Ja zu');
   p.done[0].cb(); // Vorgang erledigt: Baustein wird neu geladen
   assert.strictEqual(p.calls[p.calls.length - 1].url, '/work/ticket/idA/feed');

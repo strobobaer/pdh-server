@@ -37,7 +37,7 @@
   </form>
   {{else if .Archived}}<p class="rec-sub wa-feed-note">{{t "Archivierter Vorgang – nur lesen."}}</p>{{end}}
   {{if and .CanComplete (eq .Posted "resolution")}}
-  <dialog class="wa-feed-ask" aria-label="{{t "Vorgang jetzt beenden?"}}">
+  <dialog class="wa-feed-ask" data-text="{{.PostedText}}" aria-label="{{t "Vorgang jetzt beenden?"}}">
     <p class="wa-feed-ask-q">{{t "Lösung eingetragen. Vorgang jetzt beenden?"}}</p>
     <div class="wa-feed-ask-btns">
       <button type="button" class="btn btn-small btn-primary" data-ask="yes">{{t "Ja, beenden"}}</button>
