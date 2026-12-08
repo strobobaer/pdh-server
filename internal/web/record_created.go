@@ -94,7 +94,13 @@ func (h *Handler) notifyRecordCreated(ctx context.Context, module, rec string) {
 		fmt.Fprintf(&b, "\nOhne Zuweisung – %s", broker)
 	}
 	fmt.Fprintf(&b, "\n%s", link)
-	h.systemNotify(ctx, []string{ci.creator}, b.String())
+	// auch der Ersteller bekommt den Titel nur mit Bau-Sicht auf die Anlage (Beteiligung hebt die Sperre
+	// nie auf); ersetzt die Filterung ihn durch die Projektleitung, entfällt die Bestätigung
+	for _, u := range h.constructionRecipients(ctx, module, rec, []string{ci.creator}) {
+		if u == ci.creator {
+			h.systemNotify(ctx, []string{ci.creator}, b.String())
+		}
+	}
 }
 
 // brokerDispatched: wurde der Vorgang schon an die Broker verteilt (Leitstand)?

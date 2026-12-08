@@ -82,6 +82,9 @@
 .cw-ck-in{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
 .cw-ck-in .form-input{max-width:200px}
 .cw-ck-in textarea.form-input{max-width:none;width:100%;min-height:80px}
+.cw-ck-conflict{margin-top:var(--sp-3);padding:var(--sp-2) var(--sp-3);border:1px solid var(--warn);border-radius:var(--r-m);background:var(--warn-soft);font-size:var(--fs-sm)}
+.cw-ck-conflict p{margin:0 0 var(--sp-2);display:flex;gap:var(--sp-2);align-items:flex-start}.cw-ck-conflict p i{color:var(--warn)}
+.cw-ck-conflict div{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
 .cw-ck-state{font-size:12px;font-weight:600}.cw-ck-state.ok{color:var(--green)}.cw-ck-state.bad{color:var(--red)}
 .cw-ck-sum button{display:flex;gap:10px;align-items:center;width:100%;text-align:left;padding:8px 10px;border:0;border-bottom:1px solid var(--border);background:none;color:var(--text);font-size:12.5px;cursor:pointer;font-family:var(--font)}
 .cw-ck-sum button:last-child{border-bottom:0}
@@ -399,21 +402,60 @@
   const ckHas = v => v !== null && v !== undefined;
   function ckFilled(c){ return c.item_type === 'checkbox' ? !!c.done : String(c.value || '').trim() !== ''; }
   const ckKey = c => (c.item_type === 'checkbox' ? (c.done ? '1' : '0') : String(c.value || '').trim());
-  // Punkt sofort speichern (auch per Karte am Leitstand: gleicher Token-Pfad)
+  // Punkt sofort speichern (auch per Karte am Leitstand: gleicher Token-Pfad). Mit dem Stand (version), auf dem
+  // die Eingabe beruht: Hat inzwischen jemand anderes einen anderen Wert gespeichert, kommt 409 mit conflict –
+  // der Punkt merkt sich den fremden Stand (c.conflict), und es geht erst weiter, wenn die Person entschieden
+  // hat (Übernehmen oder Meinen Wert speichern).
   async function ckSave(c){
+    if(c.conflict) return c.conflict.text;
     if(c.saved === ckKey(c)) return '';
     try{
       const res = await api('/complete/' + S.type + '/' + S.id + '/steps/' + encodeURIComponent(c.id), {method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({value: c.item_type === 'checkbox' ? '' : String(c.value || '').trim(), done: !!c.done})});
+        body: JSON.stringify({value: c.item_type === 'checkbox' ? '' : String(c.value || '').trim(), done: !!c.done, version: c.version == null ? 0 : c.version})});
+      if(res.status === 409){
+        const d = await res.clone().json().catch(() => null);
+        if(d && d.conflict && d.data){
+          c.conflict = {text: d.error || '', step: d.data};
+          if(d.data.id) c.id = d.data.id;
+          return c.conflict.text;
+        }
+      }
       const json = await window.pdhMaterial.json(res, matT);
       c.saved = ckKey(c); c.in_range = json.data ? json.data.in_range : c.in_range;
+      if(json.data && json.data.id) c.id = json.data.id; // Vorschau-Kennung → gespeicherte Kennung
+      if(json.data && json.data.version != null) c.version = json.data.version;
       return '';
     }catch(e){ return e.message; }
   }
   async function ckFlush(){
-    for(const c of (S.ck ? S.ck.items : [])){ const err = await ckSave(c); if(err) return F({{t "„%s“: %s"}}, c.label, err); }
+    const ck = S.ck; if(!ck) return '';
+    for(let k = 0; k < ck.items.length; k++){
+      const c = ck.items[k], err = await ckSave(c);
+      if(err){ if(c.conflict) ck.idx = k; return F({{t "„%s“: %s"}}, c.label, err); }
+    }
     return '';
   }
+  // Rückfrage bei einem Konflikt: den fremden Wert samt Stand übernehmen …
+  window.cwCkTake = function(){
+    const c = S && S.ck && S.ck.items[S.ck.idx]; if(!c || !c.conflict) return;
+    const s = c.conflict.step;
+    c.value = s.value || ''; c.done = !!s.done; c.in_range = s.in_range; c.version = s.version;
+    if(s.id) c.id = s.id;
+    c.confirmed = c.value; c.saved = ckKey(c); c.conflict = null;
+    show(-1);
+  };
+  // … oder den eigenen Wert auf dem neuen Stand speichern (ist inzwischen wieder etwas anders, fragt es erneut)
+  window.cwCkMine = async function(){
+    const c = S && S.ck && S.ck.items[S.ck.idx]; if(!c || !c.conflict) return;
+    ckRead();
+    const s = c.conflict.step;
+    c.version = s.version; if(s.id) c.id = s.id;
+    c.conflict = null; c.saved = null;
+    const err = await ckSave(c);
+    if(!S || !S.ck || S.ck.items[S.ck.idx] !== c) return;
+    show(-1);
+    if(err && !c.conflict) msg('err', err);
+  };
   window.cwCkPhoto = async function(input){
     const c = S && S.ck && S.ck.items[S.ck.idx]; if(!c || !input.files || !input.files.length) return;
     const lbl = input.closest('.cw-ck-photo'); lbl.classList.add('busy');
@@ -421,6 +463,7 @@
       const fd = new FormData(); [...input.files].forEach(f => fd.append('files', f));
       const res = await api('/complete/' + S.type + '/' + S.id + '/steps/' + encodeURIComponent(c.id) + '/photo', {method: 'POST', body: fd});
       const json = await window.pdhMaterial.json(res, matT);
+      if(json.step_id) c.id = json.step_id; // Vorschau-Kennung → gespeicherte Kennung
       (json.data || []).filter(a => a.is_image).forEach(a => (c.doc_images = c.doc_images || []).push({id: a.id, url: a.url, filename: a.filename}));
       ckRender();
     }catch(e){ msg('err', e.message); }
@@ -493,11 +536,14 @@
       const docs = (c.doc_images || []).map(i => '<a href="' + esc(i.url) + '" target="_blank" rel="noopener"><img src="' + esc(i.url) + '" alt="' + esc(i.filename) + '"></a>').join('');
       const stations = ckStations(ck.items), sn = stations.indexOf(c.station_infra_id);
       if(c.station_name) html += '<div class="cw-ck-station"><i class="ti ti-map-pin"></i><div><small>' + esc(F({{t "Station %d von %d"}}, sn + 1, stations.length)) + '</small><b>' + esc(c.station_name) + '</b></div>'
-        + (!S.token && typeof pdhCreate === 'function' ? '<button type="button" class="cw-ck-defect" onclick="cwReportDefect()"><i class="ti ti-alert-triangle"></i>' + {{t "Mangel melden"}} + '</button>' : '') + '</div>';
+        + (!S.token && typeof pdhCreate === 'function' ? '<button type="button" class="cw-ck-defect" onclick="cwReportDefect()"><i class="ti {{kindIcon "fault"}}"></i>' + {{t "Mangel melden"}} + '</button>' : '') + '</div>';
       html += (c.checklist_name ? '<div class="cw-ck-list"><i class="ti ti-list-check"></i>' + esc(c.checklist_name) + '</div>' : '')
         + '<div class="cw-ck-item"><div class="lbl">' + (c.required ? '<span style="color:var(--red)" title="' + {{t "Pflichtpunkt"}} + '">✱</span> ' : '') + esc(c.label) + '</div>'
         + (c.description ? '<div class="desc">' + esc(c.description) + '</div>' : '') + ckSpec(c)
         + (imgs ? '<div class="cw-ck-imgs">' + imgs + '</div>' : '') + '<div class="cw-ck-in">' + input + '</div>'
+        + (c.conflict ? '<div class="cw-ck-conflict" role="alert"><p><i class="ti ti-alert-triangle"></i><span>' + esc(c.conflict.text) + '</span></p><div>'
+          + '<button type="button" class="btn btn-small" onclick="cwCkTake()">' + {{t "Übernehmen"}} + '</button>'
+          + '<button type="button" class="btn btn-small btn-primary" onclick="cwCkMine()">' + {{t "Meinen Wert speichern"}} + '</button></div></div>' : '')
         + '<div class="cw-ck-docs">' + docs + '<label class="cw-ck-photo" title="' + {{t "Foto aufnehmen oder auswählen"}} + '"><i class="ti ti-camera-plus"></i><span>' + {{t "Foto"}} + '</span><input type="file" accept="image/*" capture="environment" multiple hidden onchange="cwCkPhoto(this)"></label></div></div>';
     } else {
       html += '<p class="hint" style="margin:0 0 8px">' + {{t "Alle Punkte durchgegangen – zum Ändern antippen."}} + '</p><div class="cw-list cw-ck-sum">'
@@ -512,7 +558,7 @@
   async function ckGo(d){
     const ck = S.ck;
     ckRead();
-    if(d < 0){ if(ck.idx > 0){ await ckSave(ck.items[ck.idx]); ck.idx--; show(-1); } return; }
+    if(d < 0){ if(ck.idx > 0){ const c = ck.items[ck.idx]; await ckSave(c); if(c.conflict){ show(-1); return; } ck.idx--; show(-1); } return; }
     if(ck.idx < ck.items.length){
       const c = ck.items[ck.idx], err = ckError(c);
       if(err){ msg('err', err); return; }
@@ -521,6 +567,7 @@
         c.confirmed = c.value;
       }
       const saveErr = await ckSave(c);
+      if(c.conflict){ show(-1); return; } // Rückfrage unter dem Punkt – weiter erst nach der Entscheidung
       if(saveErr){ msg('err', saveErr); return; }
       ck.idx++; show(-1); return;
     }
@@ -547,7 +594,7 @@
     if(S.ck){
       ckRead();
       const flushErr = await ckFlush();
-      if(flushErr){ show(-1); msg('err', flushErr); return; }
+      if(flushErr){ show(-1); const fc = S.ck.items[S.ck.idx]; if(!fc || !fc.conflict) msg('err', flushErr); return; }
       const bad = finish ? S.ck.items.findIndex(c => ckError(c)) : S.ck.items.findIndex(c => ckFilled(c) && ckError(c));
       if(bad >= 0){ S.ck.idx = bad; show(-1); msg('err', ckError(S.ck.items[bad])); return; }
     }

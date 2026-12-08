@@ -27,7 +27,7 @@ func renderFragment(t *testing.T, tmpl *template.Template, name string, data int
 func TestWidgetCardRendersGrid(t *testing.T) {
 	v := DashboardWidgetView{
 		WidgetInstance: WidgetInstance{ID: "a", Type: "stat_tickets", Size: 2, Col: 4, Row: 3, Span: 6, Height: 2},
-		Def:            WidgetDef{Type: "stat_tickets", Name: "Offene Tickets", Icon: "ti-ticket"},
+		Def:            WidgetDef{Type: "stat_tickets", Name: "Offene Tickets", icon: "ti-ticket"},
 		Title:          "Offene Tickets",
 	}
 	html := renderFragment(t, loadTestTemplates(t), "dw-card", v)

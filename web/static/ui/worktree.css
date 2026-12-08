@@ -33,7 +33,8 @@
 .wt-root.wt-filtering [aria-expanded="false"] > [role="group"]{display:block}
 .wt-row{display:flex;align-items:center;gap:var(--sp-2);min-height:32px;min-width:0;padding:0 var(--sp-2);border-radius:var(--r-s);color:var(--text);text-decoration:none;font-size:var(--fs-sm);cursor:pointer}
 .wt-row:hover{background:var(--fill-hover);text-decoration:none}
-.wt-row > .ti{flex:none;color:var(--muted)}
+.wt-row > .ti{flex:none}
+.wt-row > .ti:not(.wt-ic){color:var(--muted)} /* Töne am Blattsymbol (.wt-ic.tone-*, pdh.css) bleiben erhalten */
 .wt-tw{flex:none;width:16px;display:inline-flex;align-items:center;justify-content:center;color:var(--muted)}
 .wt-tw .ti{transition:transform .12s}
 .wt-root [aria-expanded="true"] > .wt-row .wt-tw .ti{transform:rotate(90deg)}
@@ -43,8 +44,6 @@
 .wt-n{flex:none;min-width:20px;text-align:right;font-size:var(--fs-xs);font-weight:600;color:var(--muted)}
 .wt-leaf > .wt-row,.wt-more > .wt-row{padding-left:calc(var(--sp-2) + 16px + var(--sp-2))}
 .wt-lt{flex:1;min-width:0}
-.wt-leaf .act-dot{flex:none}
-.wt-leaf .badge{flex:none;font-size:var(--fs-xs)}
 .wt-more > .wt-row{font-size:var(--fs-xs);color:var(--accent)}
 .wt-root [role="treeitem"]{outline:none}
 .wt-root [role="treeitem"]:focus-visible > .wt-row{box-shadow:inset 0 0 0 2px var(--accent)}
@@ -54,10 +53,20 @@
 
 /* Lager (Paket 2 Material): zweite Angabe am Blatt (Nummer und Menge), Griff zum Ziehen in der
    Zeile (pdh-tree-drag.js, pdh.css blendet ihn nur unter [data-tree-move] ein) und das Ziel
-   „ganz oben“ beim Ziehen im Baum statt oben über der Seite. Die Notiz nimmt höchstens 40 % der
-   Zeile und kürzt sich mit „…“, der Titel behält mindestens 6 Zeichen (nur Blätter mit Notiz) */
-.wt-note{flex:0 1 auto;min-width:0;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-xs);font-weight:400;color:var(--muted)}
-.wt-row:has(> .wt-note) > .wt-lt{min-width:6ch}
+   „ganz oben“ beim Ziehen im Baum statt oben über der Seite. */
+/* Blatt (Bäume für alle Seiten, Teil 1): Symbol mit Ton vorn, Titel; nur mit zweiter Angabe
+   eine zweite Zeile (Notiz, Menge, Status-Pille). Töne und Maße nur aus tokens.css. */
+.wt-row.wt-two{min-height:40px;padding-top:var(--sp-1);padding-bottom:var(--sp-1)}
+.wt-lc{flex:1;min-width:0;display:flex;flex-direction:column}
+.wt-lt.wt-late{color:var(--err)}
+.wt-l2{display:flex;align-items:center;gap:var(--sp-2);min-width:0}
+.wt-note{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-xs);color:var(--muted);font-variant-numeric:tabular-nums}
+.wt-qty{flex:none;font-size:var(--fs-xs);color:var(--muted);font-variant-numeric:tabular-nums}.wt-qty.low{color:var(--err);font-weight:600}
+.wt-pill{flex:none;margin-left:auto;padding:0 var(--sp-2);border-radius:var(--r-m);font-size:var(--fs-xs);line-height:18px;background:var(--bg2);color:var(--text)}
+.wt-pill.tone-accent{background:var(--info-soft);color:var(--accent)}.wt-pill.tone-warn{background:var(--warn-soft);color:var(--warn)}
+.wt-pill.tone-err{background:var(--err-soft);color:var(--err)}.wt-pill.tone-ok{background:var(--ok-soft);color:var(--ok)}
+.wt-node.wt-t1 > .wt-row .wt-name > span{font-weight:600}.wt-node.wt-t2 > .wt-row .wt-name > span{font-weight:500}
+@media (pointer:coarse){.wt-row.wt-two{min-height:48px}}
 .wt-tree .tree-grip{flex:none;width:20px;height:28px;margin:0 calc(-1 * var(--sp-1))}
 @media (pointer:coarse){.wt-tree .tree-grip{width:44px;height:44px;margin:0}}
 .wt-tree .tree-top{position:sticky;top:0;z-index:2;left:auto;transform:none;max-width:none;margin:var(--sp-1) var(--sp-2);box-shadow:none;white-space:normal}
@@ -118,3 +127,4 @@ html.pdh-embedded .wt-main{overflow:visible;padding:var(--sp-3)}
 .wa-brief-hint{margin:0}
 .wa-brief-load{color:var(--muted);font-size:var(--fs-sm)}
 @media print{.wt tr.wa-brief-row{display:none}}
+@media (forced-colors:active){.wt-pill{border:1px solid CanvasText}}

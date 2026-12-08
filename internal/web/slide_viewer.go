@@ -22,7 +22,7 @@ func (h *Handler) terminalViewer(ctx context.Context, uid string) (slideViewer, 
 	return slideViewer{UserID: uid, Role: role}, nil
 }
 
-// saverRole: Rolle der Schoner-Benutzer (Migration 256).
+// saverRole: Rolle der Schoner-Benutzer (Migration 261).
 const saverRole = "bildschirmschoner"
 
 // saverViewer: der Betrachter eines Schoners. inside = das Gerät kommt aus dem Firmennetz; nur dann gibt es

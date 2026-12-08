@@ -531,6 +531,10 @@ func (h *Handler) TerminalSlideSaveWeb(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s, msg := slideFromRequest(w, r)
+	if err := h.constructionGuardForm(r); err != nil { // Anlage im Bau (Projektmodus)
+		gateDeny(w, r, msgConstructionLocked, msgConstructionLocked)
+		return
+	}
 	s.ID = id
 	// Nur wer screensaver.release hat, behält die Freigabe bei einer Änderung; neue Folien starten immer unfreigegeben.
 	s.SaverKeep = h.mayReleaseSaver(r)

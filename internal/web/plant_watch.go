@@ -173,8 +173,9 @@ func walkInfra(nodes []InfraNodeView, prefix string, fn func(n InfraNodeView, pa
 	}
 }
 
-// watchStatsFor: Kennzahlen je Anlage über ihren ganzen Ast.
-func (h *Handler) watchStatsFor(ctx context.Context, ids []string) map[string]watchStats {
+// watchStatsFor: Kennzahlen je Anlage über ihren ganzen Ast – ohne die Unteranlagen im Bau, die die
+// Person nicht sehen darf (cs): sie zählen weder mit noch färben sie die Karte.
+func (h *Handler) watchStatsFor(ctx context.Context, ids []string, cs constructionSight) map[string]watchStats {
 	out := map[string]watchStats{}
 	if len(ids) == 0 || h.db == nil {
 		return out
@@ -182,7 +183,7 @@ func (h *Handler) watchStatsFor(ctx context.Context, ids []string) map[string]wa
 	rows, err := h.db.Query(ctx, `WITH RECURSIVE sub AS (
 			SELECT id AS root, id FROM infrastructure WHERE id = ANY($1::text[]::uuid[])
 			UNION ALL
-			SELECT s.root, i.id FROM sub s JOIN infrastructure i ON i.parent_id = s.id WHERE i.active
+			SELECT s.root, i.id FROM sub s JOIN infrastructure i ON i.parent_id = s.id WHERE i.active AND i.id <> ALL($2::uuid[])
 		)
 		SELECT s.root::text, COALESCE(SUM(f.n), 0), COALESCE(SUM(f.crit), 0), COALESCE(SUM(m.n), 0), COALESCE(SUM(o.n), 0), COALESCE(SUM(c.n), 0)
 		FROM sub s
@@ -192,7 +193,7 @@ func (h *Handler) watchStatsFor(ctx context.Context, ids []string) map[string]wa
 			WHERE status::text IN ('open','in_progress','pending') AND archived_at IS NULL AND due_date::date < CURRENT_DATE GROUP BY 1) m ON m.infrastructure_id = s.id
 		LEFT JOIN (SELECT infrastructure_id, COUNT(*) n FROM infra_obligations WHERE next_due < CURRENT_DATE AND kind <> 'cybersecurity' AND status <> 'superseded' GROUP BY 1) o ON o.infrastructure_id = s.id
 		LEFT JOIN (SELECT infrastructure_id, COUNT(*) n FROM infra_components WHERE nok GROUP BY 1) c ON c.infrastructure_id = s.id
-		GROUP BY s.root`, ids)
+		GROUP BY s.root`, ids, cs.blockedIDs())
 	if err != nil {
 		componentLog("schnelluebersicht").Warn().Err(err).Msg("kennzahlen")
 		return out
@@ -213,8 +214,9 @@ const watchEnergyRe = `energ|kwh|mwh|leistung|strom|verbrauch|gas|w(ä|ae)rme|po
 
 const watchMaxEnergy = 8
 
-// watchEnergyFor: Energiewerte je Anlage (samt Unteranlagen), neueste Messung zuerst.
-func (h *Handler) watchEnergyFor(ctx context.Context, ids []string) map[string][]watchEnergy {
+// watchEnergyFor: Energiewerte je Anlage (samt Unteranlagen ohne die im Bau, die die Person nicht
+// sehen darf), neueste Messung zuerst.
+func (h *Handler) watchEnergyFor(ctx context.Context, ids []string, cs constructionSight) map[string][]watchEnergy {
 	out := map[string][]watchEnergy{}
 	if len(ids) == 0 || h.db == nil {
 		return out
@@ -222,12 +224,12 @@ func (h *Handler) watchEnergyFor(ctx context.Context, ids []string) map[string][
 	rows, err := h.db.Query(ctx, `WITH RECURSIVE sub AS (
 			SELECT id AS root, id FROM infrastructure WHERE id = ANY($1::text[]::uuid[])
 			UNION ALL
-			SELECT s.root, i.id FROM sub s JOIN infrastructure i ON i.parent_id = s.id WHERE i.active
+			SELECT s.root, i.id FROM sub s JOIN infrastructure i ON i.parent_id = s.id WHERE i.active AND i.id <> ALL($3::uuid[])
 		)
 		SELECT s.root::text, m.name, COALESCE(m.last_value, ''), CASE WHEN m.infrastructure_id = s.root THEN '' ELSE i.name END, m.last_received_at
 		FROM sub s JOIN import_mappings m ON m.infrastructure_id = s.id JOIN infrastructure i ON i.id = m.infrastructure_id
 		WHERE m.last_value IS NOT NULL AND m.last_value <> '' AND (m.name ~* $2 OR m.note ~* $2)
-		ORDER BY s.root, m.last_received_at DESC NULLS LAST, lower(m.name)`, ids, watchEnergyRe)
+		ORDER BY s.root, m.last_received_at DESC NULLS LAST, lower(m.name)`, ids, watchEnergyRe, cs.blockedIDs())
 	if err != nil {
 		componentLog("schnelluebersicht").Warn().Err(err).Msg("energiewerte")
 		return out
@@ -252,16 +254,24 @@ func (h *Handler) watchEnergyFor(ctx context.Context, ids []string) map[string][
 }
 
 // watchBody: Karten einer Übersicht (Baumreihenfolge; only = nur rot/gelb).
-func (h *Handler) watchBody(ctx context.Context, b *watchBoard, only bool, lang string) watchCards {
+// cs: Bau-Sicht der Person – Anlagen im Bau, die sie nicht sehen darf, fehlen samt Unteranlagen.
+func (h *Handler) watchBody(ctx context.Context, b *watchBoard, only bool, lang string, cs constructionSight) watchCards {
 	body := watchCards{BoardID: b.ID, Only: only, Lang: lang}
 	var cards []watchCard
 	var ids []string
-	walkInfra(h.infraTreeViews(ctx), "", func(n InfraNodeView, path string) {
-		if !b.Items[n.ID] && !b.Types[n.Type] {
+	walkInfra(h.infraTreeRaw(ctx), "", func(n InfraNodeView, path string) {
+		if cs.Locked(n.ID) || (!b.Items[n.ID] && !b.Types[n.Type]) {
 			return
 		}
 		c := watchCard{ID: n.ID, Name: n.Name, Path: path, Type: n.Type, TypeLabel: n.TypeLabel, TypeIcon: n.TypeIcon, Location: n.Location}
 		ids = append(ids, n.ID)
+		kids := make([]InfraNodeView, 0, len(n.Children))
+		for _, ch := range n.Children {
+			if !cs.Locked(ch.ID) {
+				kids = append(kids, ch)
+			}
+		}
+		n.Children = kids
 		for i, ch := range n.Children {
 			if i >= watchMaxChildren {
 				c.MoreChildren = len(n.Children) - watchMaxChildren
@@ -272,14 +282,14 @@ func (h *Handler) watchBody(ctx context.Context, b *watchBoard, only bool, lang 
 		}
 		cards = append(cards, c)
 	})
-	stats := h.watchStatsFor(ctx, ids)
+	stats := h.watchStatsFor(ctx, ids, cs)
 	cardIDs := make([]string, 0, len(cards))
 	for _, c := range cards {
 		cardIDs = append(cardIDs, c.ID)
 	}
-	energy := h.watchEnergyFor(ctx, cardIDs)
+	energy := h.watchEnergyFor(ctx, cardIDs, cs)
 	setupStates := h.setupPlantStates(ctx, cardIDs)
-	handshakes := h.watchHandshakesFor(ctx, cardIDs) // gebündelt für alle Karten (plant_watch_handshake.go)
+	handshakes := h.watchHandshakesFor(ctx, cardIDs, cs) // gebündelt für alle Karten (plant_watch_handshake.go)
 	for _, c := range cards {
 		c.watchStats = stats[c.ID]
 		c.Energy = energy[c.ID]
@@ -359,7 +369,11 @@ func (h *Handler) PlantWatchWeb(w http.ResponseWriter, r *http.Request) {
 			data.Edit = data.Board
 		}
 		if data.Edit != nil {
-			walkInfra(h.infraTreeViews(ctx), "", func(n InfraNodeView, path string) {
+			cs := h.constructionSight(r)
+			walkInfra(h.infraTreeRaw(ctx), "", func(n InfraNodeView, path string) {
+				if cs.Locked(n.ID) {
+					return
+				}
 				n.Path, n.Children = path, nil
 				data.Nodes = append(data.Nodes, n)
 			})
@@ -375,7 +389,7 @@ func (h *Handler) PlantWatchWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if data.Board != nil && data.Edit == nil {
 		h.loadWatchContent(ctx, data.Board)
-		data.Body = h.watchBody(ctx, data.Board, q.Get("only") == "1", data.Lang)
+		data.Body = h.watchBody(ctx, data.Board, q.Get("only") == "1", data.Lang, h.constructionSight(r))
 		data.Body.CanToggle = data.CanEditInfra
 		h.watchUnmask(r, &data.Body)
 	}
@@ -396,7 +410,7 @@ func (h *Handler) PlantWatchCardsWeb(w http.ResponseWriter, r *http.Request) {
 	for _, b := range h.watchBoards(ctx, getUser(r).ID, h.canManageWatch(r)) {
 		if b.ID == id {
 			h.loadWatchContent(ctx, &b)
-			body := h.watchBody(ctx, &b, r.URL.Query().Get("only") == "1", lang)
+			body := h.watchBody(ctx, &b, r.URL.Query().Get("only") == "1", lang, h.constructionSight(r))
 			body.CanToggle = h.canEditInfra(r)
 			h.watchUnmask(r, &body)
 			h.renderFragment(w, "pw-cards", body)
@@ -546,7 +560,18 @@ func loadPlantWatch(h *Handler, ctx context.Context, uid string, inst WidgetInst
 		}
 	}
 	h.loadWatchContent(ctx, &b)
-	return watchWidget{Board: b, watchCards: h.watchBody(ctx, &b, inst.Config["only"] == "1", ctxLang(ctx))}, nil
+	return watchWidget{Board: b, watchCards: h.watchBody(ctx, &b, inst.Config["only"] == "1", ctxLang(ctx), h.constructionSightForUID(ctx, uid))}, nil
+}
+
+// constructionSightForUID: Bau-Sicht einer Person nach Benutzerkennung (Rolle aus der Datenbank,
+// z. B. für Startseiten-Widgets). Ist die Rolle nicht lesbar, gilt die leere Person (alles im
+// Bau gesperrt).
+func (h *Handler) constructionSightForUID(ctx context.Context, uid string) constructionSight {
+	var role string
+	if uid != "" && h.db != nil && h.db.QueryRow(ctx, `SELECT role FROM users WHERE id = $1::uuid`, uid).Scan(&role) != nil {
+		return h.constructionSightFor(ctx, "", "")
+	}
+	return h.constructionSightFor(ctx, uid, role)
 }
 
 // PlantWatchToggleWeb: POST /plant-watch/{id}/toggle (infra, kind, pos, only) –
@@ -592,7 +617,7 @@ func (h *Handler) PlantWatchToggleWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	h.addHistory(ctx, "infrastructure", infraID, "update", k.Label, "", note, note+" (Schnellübersicht)", getUser(r).ID)
 	h.loadWatchContent(ctx, b)
-	body := h.watchBody(ctx, b, r.FormValue("only") == "1", lang)
+	body := h.watchBody(ctx, b, r.FormValue("only") == "1", lang, h.constructionSight(r))
 	body.CanToggle = true
 	h.watchUnmask(r, &body)
 	h.renderFragment(w, "pw-cards", body)

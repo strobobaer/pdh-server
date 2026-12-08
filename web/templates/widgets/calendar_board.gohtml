@@ -29,7 +29,7 @@
     <tbody>
     {{range .ProjectRows}}
     <tr class="proj-row">
-      <th class="who"><a href="{{.URL}}" style="color:inherit;text-decoration:none"><i class="ti ti-timeline" style="color:#64748B"></i> {{.Name}}</a></th>
+      <th class="who"><a href="{{.URL}}" style="color:inherit;text-decoration:none"><i class="ti {{kindIcon "project"}}" style="color:#64748B"></i> {{.Name}}</a></th>
       {{range .Cells}}<td data-date="{{.Date}}" class="{{if .Weekend}}we{{end}}{{if .Holiday}} hol{{end}}">{{range .Items}}<a class="cc it{{if .SpanMid}} mid{{end}} proj" href="{{.URL}}" style="--kc:{{css .Color}}" title="{{.Tip}}">{{if .SpanMid}}&nbsp;{{else}}<i class="ti {{.Icon}}"></i> {{.Title}}{{end}}</a>{{end}}</td>{{end}}
     </tr>
     {{end}}

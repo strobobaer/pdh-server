@@ -319,20 +319,22 @@ func main() {
 
 	// Web Handler
 	webHandler := web.NewHandler(db.Pool, tmpl, userSvc, shiftSvc, storageSvc, infraSvc, ticketSvc, faultSvc, maintSvc, invSvc, itSvc, timeSvc, checkSvc, taskSvc, projectSvc, rbacSvc, cfg.Auth.JWTSecret)
-	timeHandler.SetTargetResolver(webHandler.TimeTargetResolverFor())                                // Zeit ohne Vorgang über /api/v1/time (Anlage, IT-Asset, Sonstiges)
-	projectHandler.ClearAllowed = webHandler.MayClearProjectAsset                                    // Anlage entfernen nur mit Recht überall (sonst ohne Abteilung)
-	projectHandler.AssetAllowed = webHandler.MayUseProjectAsset                                      // Projekt nur an eine Anlage hängen, für deren Abteilung projects.edit gilt
-	invHandler.Sight, storageHandler.Sight = webHandler.StockSight, webHandler.StockSight            // Lesewege /api/v1/inventory und /api/v1/storage: Lager-Recht und Abteilung wie auf den Seiten (0.82.106)
-	invHandler.AssetAllowed = webHandler.PartAssetAllowed                                            // Anlage eines Teils über die Schnittstelle: wie in den Stammdaten (0.82.106)
-	invHandler.BookAllowed = webHandler.InventoryBookAllowed                                         // Schnittstelle /api/v1/inventory/book: Korrektur-Recht, Abteilung je Lagerort und Bezug (0.82.97, 0.82.100)
-	invHandler.StocktakeBookAllowed = webHandler.InventoryStocktakeBookAllowed                       // Inventur buchen: zusätzlich Bestandskorrektur, je Zeile wie eine Einzelbuchung (0.82.103)
-	invHandler.StocktakeAllowed = webHandler.InventoryStocktakeAllowed                               // Inventur über die Schnittstelle: Recht in der Abteilung jedes Lagerorts (0.82.100)
-	invHandler.StocktakePartsAllowed = webHandler.InventoryStocktakePartsAllowed                     // Inventur: Teile ergänzen und zuordnen nur, wenn die Person sie sieht (0.82.103)
-	invHandler.StocktakeItems = webHandler.InventoryStocktakeItems                                   // Inventur: Teile einer anderen Abteilung nicht beim Namen (0.82.103)
-	invHandler.StocktakeNames = webHandler.InventoryStocktakeNames                                   // Inventur: Orte, die die Person nicht sehen darf, nicht beim Namen (0.82.103)
-	invHandler.MovementTexts = webHandler.InventoryMovementTexts                                     // Bewegungen: Vorgänge in Referenz und Notiz nur mit Sicht (0.82.106)
-	invHandler.StocktakeBooked = webHandler.StocktakeBooked                                          // Inventur gebucht: Kanban-Karten der Teile abgleichen (0.82.103)
-	faultHandler.PendingPartAllowed = webHandler.MaterialAllowed("fault")                            // Material am Vorgang reservieren und entfernen: Person, Sicht, Zustand, Lagerort (0.82.106, record_material.go)
+	timeHandler.SetTargetResolver(webHandler.TimeTargetResolverFor())                     // Zeit ohne Vorgang über /api/v1/time (Anlage, IT-Asset, Sonstiges)
+	projectHandler.PeopleAllowed = webHandler.MayChangeProjectPeople                      // Leitung eines Projekts mit Anlagen im Bau nur mit Leitung oder Sonderrecht
+	projectHandler.LockPeople = webHandler.HoldConstruction                               // Prüfung und Schreiben der Leitung unter der Sperre der Anlagen im Bau
+	projectHandler.ClearAllowed = webHandler.MayClearProjectAsset                         // Anlage entfernen nur mit Recht überall (sonst ohne Abteilung)
+	projectHandler.AssetAllowed = webHandler.MayUseProjectAsset                           // Projekt nur an eine Anlage hängen, für deren Abteilung projects.edit gilt
+	invHandler.Sight, storageHandler.Sight = webHandler.StockSight, webHandler.StockSight // Lesewege /api/v1/inventory und /api/v1/storage: Lager-Recht und Abteilung wie auf den Seiten (0.82.106)
+	invHandler.AssetAllowed = webHandler.PartAssetAllowed                                 // Anlage eines Teils über die Schnittstelle: wie in den Stammdaten (0.82.106)
+	invHandler.BookAllowed = webHandler.InventoryBookAllowed                              // Schnittstelle /api/v1/inventory/book: Korrektur-Recht, Abteilung je Lagerort und Bezug (0.82.97, 0.82.100)
+	invHandler.StocktakeBookAllowed = webHandler.InventoryStocktakeBookAllowed            // Inventur buchen: zusätzlich Bestandskorrektur, je Zeile wie eine Einzelbuchung (0.82.103)
+	invHandler.StocktakeAllowed = webHandler.InventoryStocktakeAllowed                    // Inventur über die Schnittstelle: Recht in der Abteilung jedes Lagerorts (0.82.100)
+	invHandler.StocktakePartsAllowed = webHandler.InventoryStocktakePartsAllowed          // Inventur: Teile ergänzen und zuordnen nur, wenn die Person sie sieht (0.82.103)
+	invHandler.StocktakeItems = webHandler.InventoryStocktakeItems                        // Inventur: Teile einer anderen Abteilung nicht beim Namen (0.82.103)
+	invHandler.StocktakeNames = webHandler.InventoryStocktakeNames                        // Inventur: Orte, die die Person nicht sehen darf, nicht beim Namen (0.82.103)
+	invHandler.MovementTexts = webHandler.InventoryMovementTexts                          // Bewegungen: Vorgänge in Referenz und Notiz nur mit Sicht (0.82.106)
+	invHandler.StocktakeBooked = webHandler.StocktakeBooked                               // Inventur gebucht: Kanban-Karten der Teile abgleichen (0.82.103)
+	faultHandler.PendingPartAllowed = webHandler.MaterialAllowed("fault")                 // Material am Vorgang reservieren und entfernen: Person, Sicht, Zustand, Lagerort (0.82.106, record_material.go)
 	ticketHandler.PendingPartAllowed = webHandler.MaterialAllowed("ticket")
 	taskHandler.PendingPartAllowed = webHandler.MaterialAllowed("task")
 	maintHandler.PendingPartAllowed = webHandler.MaterialAllowed("maintenance")
@@ -370,6 +372,7 @@ func main() {
 		webHandler.StartEnabledExportSchedules(context.Background())
 		webHandler.StartPurchaseReportSchedule(context.Background())
 		webHandler.StartBackupSystem(context.Background())
+		webHandler.StartCloudflaredWatch(context.Background()) // cloudflared: Warnung „Tunnel gestört“, Lauf im Protokoll
 		webHandler.StartChangeNotifier(context.Background())
 		webHandler.StartSync(context.Background())                            // Abgleich mit Fremdsystemen (optional): ohne scharfes Profil geschieht nichts
 		maintSvc.StartScheduler(context.Background(), webHandler.MaintLocked) // je Wartungsplan genau ein offener Auftrag (stuendlich)
@@ -382,15 +385,17 @@ func main() {
 		faultSvc.StartPendingTicketWatcher(context.Background(), webHandler.MaintLocked) // Ticket aus Störung erst nach Zuweisung
 		webHandler.StartKVPScheduler(context.Background())
 		webHandler.StartArchiveScheduler(context.Background()) // erledigte Vorgänge nach den eingestellten Tagen archivieren
-		webHandler.StartIconCSSRefresh(context.Background()) // Symbol-Stildatei: gewählte Symbole jede Minute abgleichen (Netz unter den Speicherwegen)
-		webHandler.StartSetupMonitor(context.Background())   // Rüstzeiten: nach Höchstdauer plus Karenz eine Störmeldung
-		webHandler.StartEnergySampler(context.Background())  // Energiedaten: Minutenwerte der Messstellen
-		webHandler.StartCalcEngine(context.Background())     // Berechnete Werte: rechnet bei jedem neuen Eingangswert und alle 10 s
-		webHandler.StartEnergyAlarms(context.Background())   // Energiedaten: Schwellwerte prüfen, Alarm-Tickets
-		webHandler.StartITNetsync(context.Background())      // IT-Assets: Netzabgleich mit UniFi, Ausfall-Tickets
-		webHandler.StartEnergyExporter(context.Background()) // Energiedaten: Efficio-CSV erzeugen und ablegen
-		webHandler.StartEnergyRecalc(context.Background())   // Energiedaten: rückwirkende Neurechnung nach einer Fassung bis heute
+		webHandler.StartIconCSSRefresh(context.Background())   // Symbol-Stildatei: gewählte Symbole jede Minute abgleichen (Netz unter den Speicherwegen)
+		webHandler.StartSetupMonitor(context.Background())     // Rüstzeiten: nach Höchstdauer plus Karenz eine Störmeldung
+		webHandler.StartEnergySampler(context.Background())    // Energiedaten: Minutenwerte der Messstellen
+		webHandler.StartCalcEngine(context.Background())       // Berechnete Werte: rechnet bei jedem neuen Eingangswert und alle 10 s
+		webHandler.StartEnergyAlarms(context.Background())     // Energiedaten: Schwellwerte prüfen, Alarm-Tickets
+		webHandler.StartITNetsync(context.Background())        // IT-Assets: Netzabgleich mit UniFi, Ausfall-Tickets
+		webHandler.StartEnergyExporter(context.Background())   // Energiedaten: Efficio-CSV erzeugen und ablegen
+		webHandler.StartEnergyRecalc(context.Background())     // Energiedaten: rückwirkende Neurechnung nach einer Fassung bis heute
 		webHandler.StartDriveMonitor(context.Background())
+		// Terminal: „Macht jemand weiter?“ ohne Antwort nach 5 min wie „Nein“ (Zeit 1, 7a)
+		webHandler.StartZeitAskExpiry(context.Background())
 		webHandler.StartEnabledImportPolls(context.Background())
 		webHandler.StartEnabledQueryPolls(context.Background())
 		webHandler.VPNStartup(context.Background()) // WireGuard: Konfiguration für den Dienst „wireguard“ schreiben
@@ -460,6 +465,11 @@ func main() {
 	// Aenderungshinweise (Bearbeiter merken), Stammdaten-Sperre, DELETE -> Loeschvormerkung
 	// Löschen nur mit Recht (Bereichsadministrator), vor der Löschvormerkung
 	r.Use(webHandler.PermissionGateMiddleware)
+	// Anlagen im Bau: nur Projektmitglieder hängen etwas an sie (Web und /api/v1, construction_guard.go)
+	r.Use(webHandler.ConstructionWriteGuard)
+	// Anlagen im Bau: nach schreibenden Aufrufen an Anlagen, Projekten, Gruppen und Benutzern gilt der
+	// Stand dieses Servers als verworfen (construction_switch.go) – die Sicht stimmt sofort
+	r.Use(webHandler.ConstructionForgetMiddleware)
 	// Archivierte Vorgänge sind schreibgeschützt (Web und /api/v1, archive_guard.go)
 	r.Use(webHandler.ArchivedWriteGuard)
 	r.Use(webHandler.ChangeTrackingMiddleware)

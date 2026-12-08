@@ -33,6 +33,9 @@ func obligationDeptCond(alias string, p int) string {
 // obligationSightOf: Bedingung (mit Platzhaltern ab $n+1) für infra_obligations <alias> und deren Werte.
 // ok == false (kein Recht oder ein Fehler beim Bestimmen) heißt: keine Einträge zeigen, nie „alle“.
 func (h *Handler) obligationSightOf(ctx context.Context, u *users.User, alias string, n int) (cond string, args []any, ok bool) {
+	if u == nil {
+		return "", nil, false
+	}
 	allA, depsA, okA, err := h.permScopeOf(ctx, u, "infrastructure.view", "infrastructure.edit", "infrastructure.obligations")
 	if err != nil {
 		componentLog("pruefpflichten").Error().Err(err).Msg("sicht auf einträge")
@@ -61,7 +64,15 @@ func (h *Handler) obligationSightOf(ctx context.Context, u *users.User, alias st
 		args = append(args, depsC)
 		cyber = obligationDeptCond(alias, n)
 	}
-	return "(" + cond + " AND (" + alias + ".kind <> 'cybersecurity' OR " + cyber + "))", args, true
+	cond = "(" + cond + " AND (" + alias + ".kind <> 'cybersecurity' OR " + cyber + "))"
+	// Anlagen im Bau: Einträge gesperrter Anlagen fehlen (auch mit Rechten überall); ist der
+	// Stand nicht ladbar, gibt es keine Einträge (jeder Eintrag hat eine Anlage).
+	cs := h.constructionSightFor(ctx, u.ID, string(u.Role))
+	if lock, largs := sightLockCond(&deptScope{Blocked: idList(cs.Blocked), Broken: cs.Broken}, alias, n); lock != "" {
+		cond += " AND " + lock
+		args = append(args, largs...)
+	}
+	return cond, args, true
 }
 
 // obligationSight: wie obligationSightOf für die angemeldete Person der Anfrage.

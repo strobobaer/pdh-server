@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.113] – 2026-12-07
+## [0.82.123] – 2026-12-08
 
 ### Neu
 - Bildschirmschoner: Nach einer einstellbaren Zeit ohne Bedienung zeigt das PDH die freigegebenen Folien des Infobildschirms – in der installierten App und im Browser.
@@ -33,6 +33,169 @@ im Kapitel „Versionen & Updates“ an.
 - Grafana-Folien zeigt der Bildschirmschoner nie, weil er ohne Anmeldung läuft und Grafana keine Abteilungen kennt; sie lassen sich für ihn nicht freigeben.
 - Neue Rechte „Folien für den Bildschirmschoner freigeben“ und „Browser einem Bildschirmschoner-Profil zuordnen“, vergeben an die Rollen, die Folien überall bzw. die Gestaltung schon bearbeiten durften.
 
+## [0.82.122] – 2026-12-08
+
+### Neu
+- In den Server-Einstellungen zeigt der Reiter „Cloudflare-Tunnel“ die Karte „cloudflared auf diesem Server“: installierte und laufende Version, neueste Version bei GitHub mit Datum, Art der Installation, Stand des Tunnels und letzter Lauf.
+- „Jetzt aktualisieren“ spielt eine neue cloudflared-Version ein, nach einer Rückfrage wegen der kurzen Unterbrechung des Tunnels; das PDH prüft danach Dienst und Verbindungen.
+- Klappt ein Update nicht, stellt das PDH die vorige Version selbst wieder her und merkt sich die gescheiterte Version samt Grund und Protokoll.
+- „Zurück zu …“ setzt cloudflared auf die vorige Version zurück; „Tunnel neu starten“ übernimmt eine schon installierte neuere Version, die der Tunnel noch nicht nutzt.
+- Ist der Tunnel gestört, steht eine Warnung in der Statusleiste, bis er wieder läuft; die Karte nennt den passenden Befehl für die Konsole.
+- Das Update läuft weiter, wenn die Verbindung zum PDH oder der Update-Agent kurz abbricht; die Karte zeigt nach dem Neuladen den laufenden Schritt.
+
+### Sicherheit
+- Das PDH spielt eine cloudflared-Datei nur ein, wenn sie von GitHub (`cloudflare/cloudflared`) stammt, GitHub mindestens eine Prüfsumme dazu nennt und alle genannten stimmen.
+- Prüfen, Aktualisieren, Zurücksetzen und Neustarten verlangt das Recht „Cloudflare verwalten (DNS, Proxy, Tunnel)“ überall und den Zugang zu den Server-Einstellungen.
+- Der Tunnel-Token steht nie im Protokoll.
+
+## [0.82.121] – 2026-12-08
+
+### Neu
+
+- Projekte haben eine Mitgliederliste; Mitglieder sehen das Projekt und die Anlagen, die für dieses Projekt im Bau sind.
+- Projektmodus: Eine Anlage im Bau (samt Unteranlagen, Vorgängen und Prüfpflichten) ist nur für Mitglieder des Bauprojekts zugänglich; alle anderen sehen nur den obersten Knoten ausgegraut mit dem Schild „Im Bau“ und eine Hinweisseite mit der Ansprechperson.
+- Mitglieder sehen das Schild „Im Bau“ in Bäumen, in der Anlagen-Auswahl und in der Suche (Strg+K).
+- IT-Geräte und Messstellen an einer Anlage im Bau bleiben mit dem Fachrecht sichtbar, nennen als Anlage aber nur den obersten Knoten mit „Im Bau“.
+- Der Schalter zum Einschalten des Projektmodus ist gebaut, bleibt aber bis zum nächsten Teil verborgen.
+
+### Sicherheit
+
+- Neue Rechte „Anlagen im Bau – Sonderrecht“ (ohne Mitgliedschaft ansehen und bearbeiten) und „Investitionen“ (Mitglieder bearbeiten Anlagen im Bau über die Abteilungsgrenze); beide zunächst nur für Administratoren.
+- Listen, Zähler, Kalender, Suche, Historie, Etiketten und Schnittstellen zeigen keine Vorgänge, Anhänge oder Prüfpflichten einer gesperrten Anlage im Bau; bei jedem Fehler gilt sie als gesperrt.
+- Neu an eine Anlage im Bau hängen dürfen Vorgänge nur Mitglieder und Personen mit dem Sonderrecht.
+
+## [0.82.120] – 2026-12-07
+
+### Neu
+- Der Baum links (Vorgänge, Lager) zeigt vor jedem Eintrag ein Symbol: bei Vorgängen die Priorität (Kritisch, Hoch, Mittel, Niedrig – Rüstzeiten das Symbol ihrer Art), bei Ersatzteilen die Art, dazu in der zweiten Zeile Zuständigen, Fälligkeit („überfällig seit …“) bzw. Nummer und Menge samt Status-Marke.
+- Über dem Baum klappen zwei Knöpfe **Alle aufklappen** und **Alle zuklappen** alle Knoten auf einmal auf bzw. zu; die Suche im Baum findet auch Wörter der zweiten Zeile.
+- Im Reiter „Vorgänge“ an der Anlage, in der Auswahl „Geöffnet“ und in den Zeitbuchungen steht vor jedem Eintrag das Symbol seiner Art (offene Vorgänge mit Prioritätston, erledigte gedämpft).
+
+### Geändert
+- Jede Vorgangsart (Störung, Ticket, Aufgabe, Wartung, Rüstzeit, Stillstand, Projekt, KVP) hat überall dasselbe Symbol, und eine Änderung unter Verwaltung › Symbole wirkt an allen Stellen: Menü, Kalender, Terminal, Startseiten-Widgets, Assistenten, Verknüpfungen, Handbuch und Server-Einstellungen.
+- Dabei sichtbar geändert: Folienart „Projekte“ und Projektzeile im Kalender (Zeitstrahl-Symbol → Projekt-Symbol), Widget „Aktuelle Störungen“ (Achteck → Störungs-Symbol), gesperrte Kachel „Rüsten“ am Terminal (Werkzeug → Rüstzeit-Symbol), „Offene Vorgänge je Kostenstelle“, Partnerliste „Vorgänge“ und Terminal-Kachel „Vorgänge“ (jetzt ein neutrales Listen-Symbol).
+- Menüeinträge der Vorgangsarten folgen dem Symbol der Art, solange der Eintrag selbst nicht geändert wurde.
+
+### Behoben
+- Das Dropdown „Geöffnet“ im Menüband blieb leer, wenn das Register zu einer Art kein Symbol oder keine Bezeichnung kannte; der Eintrag erscheint jetzt mit einem neutralen Symbol. Gemerkte Adressen, die keinem Vorgang entsprechen, werden nicht angezeigt.
+
+## [0.82.119] – 2026-12-07
+
+### Neu
+- Neue Oberfläche: Die Einstellungen der Verwaltung stehen links in einem Einstellbaum mit Gruppen; ein Klick zeigt die Seite in der Mitte.
+- Core-Einstellungen zeigen ohne Auswahl ein Cockpit aus Widgets, das man sich zusammenstellen kann.
+- Strg+K findet auch Einstellseiten.
+
+### Geändert
+- Neue Oberfläche: Speichern und Verwerfen stehen nur noch im Menüband; wer mit ungespeicherten Änderungen weggeht, wird gefragt.
+- Server-Einstellungen ohne Reiterleiste, Core-Einstellungen ohne Kacheln; nach dem Speichern bleibt der Abschnitt offen.
+- Wer nur einzelne Rechte hat, sieht in den Core-Einstellungen genau seine Abschnitte.
+- Neue Oberfläche: Die Regelarbeitszeit steht im Einstellbaum unter Betrieb & Geräte › Zeiterfassung und wird im Menüband gespeichert.
+- Eine alte Adresse oder ein Lesezeichen auf einen Abschnitt, den du nicht sehen darfst, öffnet deinen ersten Eintrag im Einstellbaum.
+
+### Behoben
+- Das Speichern über das Menüband funktioniert bei UniFi, Omada, den Zertifikat-Einstellungen und den SNMP-Profilen wieder (der Knopf „Speichern“ fehlt dort im neuen Rahmen, das Formular verwies aber noch auf ihn).
+- „Speichern“ im Menüband speichert nur Einstellungen; hast du nur etwas mit eigenem Knopf geändert (z. B. „Eintrag anlegen“), sagt die Statusleiste das, statt es auszulösen.
+- Die Karte „Betriebssystem“ bleibt beim Aktualisieren und bei „Abbrechen“ beim gewählten Eintrag im Einstellbaum.
+- Cockpit: Kann das PDH deine Zusammenstellung nicht lesen, setzt „Als Standard für alle setzen“ nichts und meldet „Nicht gespeichert.“
+- Haben zwei Teile ungespeicherte Änderungen und du speicherst einen, fragt das PDH beim Weggehen weiter nach dem anderen.
+- Während gespeichert wird, nimmt das PDH keinen zweiten Speichern-Klick an und zeigt „Speichern läuft …“.
+- Karten, die sich selbst neu laden (z. B. im Reiter Cloudflare-Tunnel), ersetzen keine Eingaben mehr, die du gerade tippst.
+
+### Sicherheit
+- Firmenweite Core-Einstellungen sehen und ändern nur Personen, die das Recht ohne Abteilungsgrenze haben; am Terminal und in der Kurzsitzung am Leitstand gibt es keine Core-Einstellungen. Update-Stand und Abteilungsliste bleiben der Verwaltung vorbehalten.
+- Die Regelarbeitszeit lässt sich am Terminal und in der Kurzsitzung am Leitstand nicht mehr ändern, auch mit dem Recht „Zeiterfassung verwalten“.
+
+## [0.82.118] – 2026-12-07
+
+### Behoben
+
+- Bei laufender Zeit zeigt die Seite Zeitbuchungen wieder die richtige Dauer statt „NaNmin NaNs“.
+- Die Fenster „Zeit starten“, „Manuell erfassen“ und „Eintrag bearbeiten“ der Zeitbuchungen passen auf kleine Bildschirme, rollen bei Bedarf und lassen „Speichern“ erreichbar.
+- Liegt beim manuellen Erfassen das Ende vor dem Beginn, nennt die Oberfläche denselben Grund wie die Schnittstelle: „Das Ende liegt vor dem Beginn.“
+- Der Board-Hinweis sagt bei einer Minute „Gebucht wurde nur 1 Minute“ (auch in den übersetzten Sprachen).
+- Der Hinweis nach „Zeit starten“ („Die laufende Zeit … wurde beendet.“) bleibt im klassischen Rahmen stehen und wird nicht mehr von „Fertig“ überschrieben.
+- Das Handbuch erklärt genauer, welche Zeit das Board bucht, wenn nur ein Teil der Stunde frei ist.
+
+## [0.82.117] – 2026-12-07
+
+### Neu
+- Zeitbuchungen werden beim Speichern geprüft: keine Überschneidung mit eigenen Buchungen, kein Ende vor dem Beginn, nicht mehr als 5 Minuten in der Zukunft; die Meldung nennt die andere Buchung.
+- In den Core-Einstellungen gibt es die Einstellung „Regelarbeitszeit je Tag“ (Vorgabe 8 Stunden).
+- Gehen und Pause am Terminal beenden die laufende Arbeit und die laufende Zeit im PDH; arbeitet noch niemand weiter, fragt das Terminal „Macht jemand weiter?“ (Karte vorhalten und „übernimmt“, sonst „Nein“; ohne Antwort gilt nach 5 Minuten „Nein“).
+- Wer eine Zeitbuchung korrigiert, die sich überschneiden würde, bekommt sie in die längste freie Strecke eingepasst; der Hinweis und der Verlauf nennen die gebuchte Zeit.
+
+### Geändert
+- „Zeit starten“ beendet die laufende Zeit, auch die Arbeit am Terminal – und umgekehrt; ein Hinweis in der Statusleiste sagt, was beendet wurde.
+- Eine vergessene Zeit (über 18 Stunden), die ein neuer Start beendet, wird nur bis zur Regelarbeitszeit gebucht und bekommt den Vermerk „vergessen – nur bis zur Regelarbeitszeit gebucht, Ende bitte nachtragen“.
+- Zweimal „Zeit starten“ auf denselben Vorgang lässt die Zeit weiterlaufen („Die Zeit läuft schon.“); ein zweites „Stopp“ meldet „Die Zeit läuft nicht mehr.“
+- Board und Terminal buchen nur die freie Zeit und sagen es; die Terminal-Meldungen dazu sind kürzer.
+- Der Fertigstellen-Assistent nennt die Person, deren Zeit sich überschneidet; eigene Minuten bei laufender Uhr an einem anderen Vorgang werden abgelehnt.
+- Schnittstelle `/api/v1/time`: Start beendet die laufende Zeit, derselbe Start noch einmal antwortet 200 mit Hinweis, ein zweiter Stopp 409, eine fremde oder ungültige Kennung 404, Ablehnungen 409 mit einem Satz.
+- Ein Stopp über die Schnittstelle mit unlesbarem Inhalt (auch mit Zeichen hinter den Angaben) wird mit 400 abgewiesen, die Zeit läuft dann weiter; ohne Inhalt stoppt er wie bisher sofort.
+- Fehlermeldungen beim Speichern von Zeiten sind Sätze statt „Speichern nicht möglich“ und erscheinen in der Statusleiste.
+
+### Behoben
+- „Stopp“ meldete einen Fehler nicht.
+- Über die Schnittstelle ließ sich eine Zeit mit Ende vor dem Beginn buchen.
+- Fehlermeldungen beim Starten einer Zeit zeigten Datenbanktext.
+- Der Hinweis beim Kürzen einer Buchung sagte „davor“, auch wenn die belegte Zeit danach lag.
+- „Zeit starten“ und „Manuell buchen“ meldeten einen Fehler, obwohl die Zeit gebucht war, wenn danach die Tätigkeit nicht gespeichert werden konnte; ein zweiter Start mit Tätigkeit setzt sie jetzt an der laufenden Zeit nach.
+
+### Sicherheit
+- Neues Recht „Zeiterfassung verwalten“ (Regelarbeitszeit) für alle, die Rollen verwalten dürfen; es schließt „Zeiten aller sehen“ ein.
+- Das Fenster „Macht jemand weiter?“ am Terminal zeigt den Vorgang und den Namen der gehenden Person nur einer Karte, die den Vorgang sehen darf.
+
+## [0.82.116] – 2026-12-07
+
+### Geändert
+- Störung, Ticket, Stillstand und Rüsten am Anlagenterminal laufen als Assistent auf einem Bildschirm: eine Frage je Schritt, große Tasten, kein Scrollen; mit „Zurück“ gehst du einen Schritt zurück und deine Eingaben bleiben.
+- Beim Wechsel der Karte lädt das Terminal die Seite nicht mehr neu, deine Eingaben bleiben stehen.
+- 20 Sekunden vor der Rückkehr zur Startseite fragt das Terminal „Noch da?“.
+- Rüstzeit nachtragen geht im Assistenten mit fester Auswahl für Beginn und Dauer; die alte Seite nimmt nur noch Werte aus diesen Listen an.
+- Den Fotoschritt bietet der Assistent nur an Geräten mit Kamera an (Handy, Tablet, Terminal mit Kamera); an einem PC oder Terminal ohne Kamera kannst du am Terminal keine Fotos mehr anhängen, vorher gab es dort immer eine Dateiauswahl. Ein fest montiertes Terminal mit Kamera bekommt den Fotoschritt nur, wenn es das PDH über https aufruft.
+
+### Behoben
+- Eingaben am Terminal gehen bei einer Fehlermeldung, beim Kartenwechsel und bei einer kurzen Netzstörung nicht mehr verloren.
+- „Nochmal“ nach einer Netzstörung meldet nichts doppelt; solange „Keine Verbindung“ dasteht, kehrt das Terminal erst 10 Minuten nach der letzten Berührung zur Startseite zurück.
+- Fotos in einem Format, das das Terminal nicht verarbeiten kann, gehen nicht mehr still verloren: Der Assistent nimmt sie nicht an und sagt es.
+
+## [0.82.115] – 2026-12-06
+
+### Neu
+- Wurde ein Prüfpunkt einer Wartung inzwischen anders gespeichert, zeigt das PDH den gespeicherten Wert und fragt, welcher gilt.
+
+### Geändert
+- Eine geänderte Checkliste im Wartungsplan gilt sofort für alle noch nicht abgeschlossenen Aufträge, an denen noch nichts erfasst ist – eine neu dazugekommene Pflicht-Checkliste muss dort vor „Fertig“ ausgefüllt werden.
+
+### Behoben
+- Öffnen zwei Geräte dieselbe Wartung, entstehen keine doppelten Prüfpunkte mehr, und gespeicherte Werte gehen nicht mehr verloren.
+- Das bloße Ansehen einer Wartung ändert nichts mehr (auch nicht am Spiegel).
+- Wird ein Wartungsplan deaktiviert, bleibt ein Auftrag erhalten, an dem schon ein Foto oder gerade ein erster Wert gespeichert wurde.
+- Scheitert das Speichern eines Wartungsplans, bleibt auch keine Teiländerung (Name, Termin, Besetzung) zurück.
+
+## [0.82.114] – 2026-12-05
+
+### Behoben
+- Kann ein Kommentar an einer Anlage nicht gespeichert werden, erscheint eine Meldung, und dein Text bleibt im Feld stehen.
+
+### Sicherheit
+- Bei einer Aufgabe in der Anlagen-Historie steht der Name ihres Projekts nur noch, wenn du das Projekt ansehen darfst – auch in Suche und Export.
+- Kommentare an einer Anlage, die dir deren Historie nicht zeigt – etwa weil sie auf einen Vorgang zeigen, den du nicht ansehen darfst –, kannst du weder bearbeiten noch anheften noch löschen, auch nicht als Verfasser.
+- Die Auswahl „Bezug zu einem Vorgang“ beim Kommentieren an einer Anlage nennt nur noch Vorgänge, die du ansehen darfst; einen Bezug auf einen anderen Vorgang lehnt das PDH beim Speichern ab.
+- Die Filter der Anlagen-Historie zeigen nur noch Arten, die du ansehen darfst.
+- Filter und Zähler „Projekte“ der Anlagen-Historie siehst du nur noch mit dem Recht, Projekte anzusehen, oder wenn an der Anlage ein Projekt liegt, an dem du beteiligt bist.
+- Ist deine Rolle auf eine Abteilung begrenzt, zeigt die Anlagen-Historie keine Titel und Nummern von Vorgängen anderer Abteilungen mehr – auch nicht über gebuchte Ersatzteile, Maßnahmen, Kommentare, die Suche, die Zähler oder den Export.
+- Wird ein Bezug beim Kommentieren abgelehnt, lautet die Meldung immer gleich, und Fehler der Datenbank erscheinen in der Anlagen-Historie nur noch als allgemeiner Hinweis.
+
+## [0.82.113] – 2026-12-05
+
+### Behoben
+- Tickets, Störungen und Wartungsaufträge lassen sich im Kalender wieder per Ziehen auf einen anderen Tag legen.
+
+### Sicherheit
+- Die Historie einer Anlage zeigt Vorgänge, Maßnahmen, Kommentare und Teile nur noch, wenn die Person die Art (Störungen, Tickets, Aufgaben, Wartung, Rüstzeiten, Stillstände) ansehen darf; Filter für Arten ohne Recht werden nicht angezeigt.
+
 ## [0.82.112] – 2026-12-05
 
 ### Neu
@@ -41,6 +204,7 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Geändert
 - Wandbildschirme und Terminals mit Systembenutzer melden sich nicht mehr mit einer eigenen Karte auf der Anmeldeseite an.
+- In den Einstellseiten der neuen Oberfläche steht „Speichern“ nur noch im Menüband (oder mit der Eingabetaste im Textfeld); Aktionen wie „Testen“ bleiben im Abschnitt, bei zwei geänderten Teilen kommt ein Hinweis, und eine Karte, die sich von selbst neu lädt, überschreibt keine ungespeicherten Eingaben. Das gilt auch für UniFi, Omada, SNMP und die Zertifikatseinstellungen im Reiter Cloudflare-Tunnel; ein „Speichern“, das du selbst auslöst oder bestätigst, blockiert dort kein anderes geändertes Teil mehr.
 
 ### Sicherheit
 - Nach mehreren falschen Passwörtern muss man warten; Versuche von außen halten Kolleginnen und Kollegen innen nicht auf.

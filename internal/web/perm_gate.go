@@ -177,7 +177,8 @@ func refAlias(t string) string {
 	return t
 }
 
-// hasPermRec: hat die angemeldete Person das Recht für diesen Datensatz?
+// hasPermRec: hat die angemeldete Person das Recht für diesen Datensatz (Abteilung und Bau-Sperre,
+// recordPermFor)?
 func (h *Handler) hasPermRec(r *http.Request, perm, refType, id string) bool {
 	if perm == "" {
 		return true
@@ -185,7 +186,213 @@ func (h *Handler) hasPermRec(r *http.Request, perm, refType, id string) bool {
 	if h.rbac == nil || !h.hasPerm(r, perm) {
 		return false
 	}
-	return h.hasPermIn(r, perm, h.recordDepartments(r.Context(), refType, id))
+	u := getUser(r)
+	if u == nil {
+		return false
+	}
+	return h.recordPermFor(r.Context(), u.ID, string(u.Role), perm, refType, id)
+}
+
+// ── Projektmodus B1: Recht am einzelnen Datensatz und Bau-Sperre (construction_sight.go) ──
+
+// recordScopeErr: Abteilungen eines Datensatzes und seine Anlage in einer Abfrage. infraID = die
+// Anlage selbst bei "infrastructure", sonst infrastructure_id der Tabelle aus scopeTables (andere
+// Typen und unbekannte Datensätze: ""). Die Kennung der Anlage kommt immer aus der Datenbank
+// (Schreibweise wie im Stand der Anlagen im Bau).
+func (h *Handler) recordScopeErr(ctx context.Context, refType, id string) (depts []string, infraID string, err error) {
+	refType = refAlias(refType)
+	dq := recordDeptQuery(refType)
+	iq := ""
+	if refType == "infrastructure" {
+		iq = `SELECT i.id::text FROM infrastructure i WHERE i.id = $1::uuid`
+	} else if st, ok := scopeTables[refType]; ok {
+		iq = `SELECT r.infrastructure_id::text FROM ` + st.table + ` r WHERE r.id = $1::uuid`
+	}
+	if id == "" || (dq == "" && iq == "") {
+		return nil, "", nil
+	}
+	if h.db == nil {
+		return nil, "", errRecordDeptNoDB
+	}
+	if iq == "" {
+		iq = `SELECT NULL::text`
+	}
+	dsel := `'{}'::text[]`
+	if dq != "" {
+		dsel = `ARRAY(SELECT x.d FROM (` + dq + `) x(d) WHERE x.d IS NOT NULL AND x.d <> '')`
+	}
+	var all []string
+	if err := h.db.QueryRow(ctx, `SELECT COALESCE((`+iq+`), ''), `+dsel, id).Scan(&infraID, &all); err != nil {
+		return nil, "", err
+	}
+	if len(all) > 0 {
+		depts = all
+	}
+	return depts, infraID, nil
+}
+
+// recordPermDecide: die Regel rein aus Sicht, Anlage und Abteilungen (has = Recht in diesen
+// Abteilungen; nil = Datensatz ohne Abteilung). Typen aus constructionExempt folgen genau dem
+// bisherigen Weg (ein Lesefehler heißt dort wie in recordDepartments „ohne Abteilung“). Sonst:
+// Lesefehler oder gesperrte Anlage – nein; Mitglied mit „Investitionen“ an der Anlage – keine
+// Abteilungsgrenze; sonst das Recht in den Abteilungen des Datensatzes.
+func recordPermDecide(cs constructionSight, infraID, refType string, depts []string, scopeErr error, has func(depts []string) bool) bool {
+	if _, exempt := constructionExempt[refAlias(refType)]; exempt {
+		if scopeErr != nil {
+			depts = nil
+		}
+		return has(depts)
+	}
+	if scopeErr != nil || cs.Locked(infraID) {
+		return false
+	}
+	if infraID != "" && cs.Open[infraID] {
+		return has(nil)
+	}
+	return has(depts)
+}
+
+// recordPermDecideFor: recordPermDecide für ein bestimmtes Recht. „Investitionen“ (Open) hebt nur die
+// Abteilungsgrenze der üblichen Bearbeiten-Rechte auf (Entwurf 4.2: „die Rechte der Rolle, z. B.
+// faults.edit, infrastructure.edit“); das Sonderrecht, „Investitionen“ selbst und die
+// Bereichsadministration (.admin) bleiben an die Abteilung der Anlage gebunden – sonst reichte
+// „Investitionen“ plus ein Sonderrecht in einer Abteilung, um Mitglieder überall zu pflegen.
+func recordPermDecideFor(cs constructionSight, infraID, refType, perm string, depts []string, scopeErr error, has func(depts []string) bool) bool {
+	if perm == permConstruction || perm == permInvest || strings.HasSuffix(perm, ".admin") {
+		cs.Open = nil
+	}
+	return recordPermDecide(cs, infraID, refType, depts, scopeErr, has)
+}
+
+// recordPermCheck: Sicht und Abteilungen eines Datensatzes einmal laden; check(perm) entscheidet wie
+// recordPermFor (für mehrere Rechte am selben Datensatz). depts: Abteilungen des Datensatzes (nil
+// bei einem Fehler). err: Abteilungen oder Anlage nicht lesbar – check sagt dann nein, außer ohne
+// Anlage im Bau (bisheriger Weg: „ohne Abteilung“); wer verschließen will, prüft err selbst.
+func (h *Handler) recordPermCheck(ctx context.Context, uid, role, refType, id string) (check func(perm string) bool, depts []string, err error) {
+	refType = refAlias(refType)
+	has := func(perm string, d []string) bool {
+		return h.rbac != nil && h.rbac.HasPermissionInDepartment(uid, role, perm, d)
+	}
+	// ohne Datenbank gibt es keine Anlagen im Bau (wie deptScopeForErr)
+	var cs constructionSight
+	if h.db != nil {
+		cs = h.constructionSightFor(ctx, uid, role)
+	}
+	if !cs.Active() && len(cs.Open) == 0 {
+		// bisheriger Weg: recordDepartments (ein Lesefehler heißt „ohne Abteilung“)
+		d, err := h.recordDepartmentsErr(ctx, refType, id)
+		if err != nil {
+			d = nil
+		}
+		return func(perm string) bool { return has(perm, d) }, d, err
+	}
+	d, infraID, err := h.recordScopeErr(ctx, refType, id)
+	return func(perm string) bool {
+		return recordPermDecideFor(cs, infraID, refType, perm, d, err, func(x []string) bool { return has(perm, x) })
+	}, d, err
+}
+
+// recordPermBatch: recordPermFor für viele Datensätze eines Typs mit wenigen Abfragen (Karten
+// eines Boards, Zeilen des Reiters „Vorgänge“). check(id, perm) entscheidet wie recordPermFor.
+// ok = false: Typ ohne Sammelabfrage (recordDepartmentsBatch) oder Datenbankfehler – dann je
+// Datensatz prüfen (hasPermRec bzw. recordPermFor).
+func (h *Handler) recordPermBatch(ctx context.Context, uid, role, refType string, ids []string) (check func(id, perm string) bool, ok bool) {
+	refType = refAlias(refType)
+	depts, ok := h.recordDepartmentsBatch(ctx, refType, ids)
+	if !ok {
+		return nil, false
+	}
+	has := func(perm string, d []string) bool {
+		return h.rbac != nil && h.rbac.HasPermissionInDepartment(uid, role, perm, d)
+	}
+	var cs constructionSight
+	if h.db != nil {
+		cs = h.constructionSightFor(ctx, uid, role)
+	}
+	if !cs.Active() && len(cs.Open) == 0 { // bisheriger Weg (wie recordPermCheck)
+		return func(id, perm string) bool { return has(perm, depts[id]) }, true
+	}
+	infra, ok := h.recordInfraBatch(ctx, refType, ids)
+	if !ok {
+		return nil, false
+	}
+	return func(id, perm string) bool {
+		return recordPermDecideFor(cs, infra[id], refType, perm, depts[id], nil, func(x []string) bool { return has(perm, x) })
+	}, true
+}
+
+// recordInfraBatch: Anlage vieler Datensätze eines Typs (wie recordScopeErr: die Anlage selbst
+// bei "infrastructure", sonst infrastructure_id der Tabelle aus scopeTables; andere Typen und
+// unbekannte Datensätze: ""). ok = false bei einem Datenbankfehler.
+func (h *Handler) recordInfraBatch(ctx context.Context, refType string, ids []string) (map[string]string, bool) {
+	out := make(map[string]string, len(ids))
+	refType = refAlias(refType)
+	var q string
+	if refType == "infrastructure" {
+		q = `SELECT i.id::text, i.id::text FROM infrastructure i WHERE i.id = ANY($1::uuid[])`
+	} else if st, ok := scopeTables[refType]; ok {
+		q = `SELECT r.id::text, COALESCE(r.infrastructure_id::text, '') FROM ` + st.table + ` r WHERE r.id = ANY($1::uuid[])`
+	}
+	if q == "" || len(ids) == 0 {
+		return out, true
+	}
+	if h.db == nil {
+		return nil, false
+	}
+	rows, err := h.db.Query(ctx, q, ids)
+	if err != nil {
+		return nil, false
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, infra string
+		if err := rows.Scan(&id, &infra); err != nil {
+			return nil, false
+		}
+		out[id] = infra
+	}
+	if rows.Err() != nil {
+		return nil, false
+	}
+	return out, true
+}
+
+// recordPermFor: hat die Person das Recht für diesen Datensatz? Ohne Anlage im Bau, die sie
+// betrifft, genau der bisherige Weg (Abteilungen des Datensatzes); sonst recordPermDecide.
+// hasPermRec und PermissionGateMiddleware prüfen nur hierüber.
+func (h *Handler) recordPermFor(ctx context.Context, uid, role, perm, refType, id string) bool {
+	check, _, _ := h.recordPermCheck(ctx, uid, role, refType, id)
+	return check(perm)
+}
+
+// constructionLockable: kann ein Datensatz dieses Typs über seine Anlage gesperrt sein? Die Anlage
+// selbst und die Typen aus scopeTables, außer denen aus constructionExempt.
+func constructionLockable(refType string) bool {
+	refType = refAlias(refType)
+	if _, exempt := constructionExempt[refType]; exempt {
+		return false
+	}
+	_, scoped := scopeTables[refType]
+	return scoped || refType == "infrastructure"
+}
+
+// recordLocked: ist der Datensatz für die Person wegen einer Anlage im Bau gesperrt? Fehler: ja.
+// Typen aus constructionExempt und Typen ohne Anlage: nie.
+func (h *Handler) recordLocked(ctx context.Context, uid, role, refType, id string) bool {
+	refType = refAlias(refType)
+	if !constructionLockable(refType) || h.db == nil {
+		return false
+	}
+	cs := h.constructionSightFor(ctx, uid, role)
+	if !cs.Active() {
+		return false
+	}
+	_, infraID, err := h.recordScopeErr(ctx, refType, id)
+	if err != nil {
+		componentLog("rechte").Error().Err(err).Str("typ", refType).Msg("anlage des datensatzes laden")
+		return true
+	}
+	return cs.Locked(infraID)
 }
 
 // areaAdminPerm: Bereichsadministrator-Recht je Modul (Feldsätze/Stammdaten).
@@ -261,6 +468,10 @@ var gateRules = []gateRule{
 	gr(wPost, permCertsAdmin, "", false, `^/admin/server-config/certs/remove$`),
 	gr(wPost, permCloudflare, "", false, `^/admin/server-config/certs/strict$`),
 	gr(wPost, permCloudflare, "", false, `^/admin/server-config/cloudflare/mtls-(?:off|on)$`),
+	// cloudflared auf diesem Server: prüfen, aktualisieren, zurück, neu starten (cloudflared_update.go); die
+	// Prüfung „überall“ und system.server_config macht der Handler
+	gr(wPost, permCloudflare, gateEverywhere, false, `^/admin/server-config/cloudflared/(?:check|install|rollback|restart|ask-cancel)$`),
+	gr(wPost, permMaintAbort, gateEverywhere, false, `^/admin/server-config/cloudflared/abort$`),
 	gr(wPost, permCerts, "", false, `^/admin/server-config/certs/(?:settings|add|issue)$`),
 	gr(wPost, permUnifi, "", false, `^/admin/server-config/(?:unifi|unifi/confirm|certs/lan|certs/lan6)$`), // Reiter „UniFi“ und Namen im Haus
 	gr(wPost, permOmada, "", false, `^/admin/server-config/omada(?:/confirm|/check)?$`),                    // Reiter „Omada“
@@ -271,11 +482,13 @@ var gateRules = []gateRule{
 	gr(wPost, permNetwork, "", false, `^/admin/network/(?:segments|wlans)(?:`+gID+`)?$`),
 	gr(wPost, permNetwork, "", false, `^/admin/network/suggestions/(?:adopt|adopt-all|hide)$`),
 	// Core-Einstellungen → Karte „Betriebssystem“: prüfen, aktualisieren, Haken beim PDH-Update (os_updates.go)
-	gr(wPost, permOSUpdate, "", false, `^/core/settings/os-update/(?:check|install|config)$`),
+	gr(wPost, permOSUpdate, gateEverywhere, false, `^/core/settings/os-update/(?:check|install|config)$`),
 	// Seite „Gestaltung“: Firmenvorgaben des neuen Rahmens (ui_frame.go, nav_areas.go)
 	gr(wPost, permUIDefaults, "", false, `^/admin/gestaltung/(?:frame|areas|zuordnen|zuordnen/reset|startseite-rolle)$`),
 	// Karte „Bildschirmschoner“: Firmeneinstellung, Profile, Geräte – nur mit dem Recht überall (screensaver_settings.go)
 	gr(wPost, permUIDefaults, gateEverywhere, false, `^/admin/gestaltung/schoner(?:/profil(?:`+gID+`/delete)?|/geraet`+gID+`(?:/delete)?)?$`),
+	// Cockpit der Core-Einstellungen: Firmenvorgabe nur mit Oberflächen-Vorgaben überall (cockpit.go)
+	gr(wPost, permUIDefaults, gateEverywhere, false, `^/core/settings/cockpit/default$`),
 	// Infobildschirm: Folien anlegen, ändern, verschieben, löschen mit terminal.slides.edit
 	gr(wPost, permTerminalSlides, "", false, `^/terminal-slides(?:`+gID+`(?:/delete|/move)?)?/?$`),
 	// … und Folien für den Bildschirmschoner freigeben (der Handler verlangt zusätzlich terminal.slides.edit)
@@ -429,8 +642,9 @@ var gateRules = []gateRule{
 	// ── Rüstzeiten: anlegen, bearbeiten und beenden mit setup.edit (für den Datensatz in seiner Abteilung) ──
 	gr(wPost, permSetupEdit, "", false, `^/setup/?$`),
 	gr(wPost, permSetupEdit, setupRef, false, `^/setup`+gID+`/(?:edit|finish)-web$`),
-	gr(wPost, permSetupEdit, "", false, `^/core/settings/setup-web$`), // maximale Rüstzeit und Karenzzeit
-	gr(wPost, permDowntimeEdit, "", false, `^/core/settings/downtime-web$`), // Stillstände: Tage bis zum Archivieren
+	gr(wPost, permSetupEdit, gateEverywhere, false, `^/core/settings/setup-web$`),       // maximale Rüstzeit und Karenzzeit (firmenweit)
+	gr(wPost, permDowntimeEdit, gateEverywhere, false, `^/core/settings/downtime-web$`), // Stillstände: Tage bis zum Archivieren (firmenweit)
+	gr(wPost, permTimeAdmin, gateEverywhere, false, `^/core/settings/time-web$`),        // Zeiterfassung: Regelarbeitszeit (firmenweit)
 	// Katalog der Gründe und Rüsttasten (Stamm)
 	// (pflegen mit setup.edit, löschen nur setup.admin; Grund löschen = action=delete auf reasons-web, prüft der Handler)
 	gr(wPost, permSetupAdmin, "", false, `^/setup/buttons`+gID+`/delete-web$`),
@@ -520,10 +734,15 @@ func (h *Handler) PermissionGateMiddleware(next http.Handler) http.Handler {
 			ok = all || u.Role == users.RoleAdmin
 		}
 		if ok && id != "" {
-			ok = h.rbac.HasPermissionInDepartment(u.ID, string(u.Role), perm, h.recordDepartments(r.Context(), refType, id))
+			ok = h.recordPermFor(r.Context(), u.ID, string(u.Role), perm, refType, id)
 		}
 		if !ok && g.involved && id != "" {
-			ok = h.recordInvolved(r.Context(), u.ID, refType, id)
+			ok = h.recordInvolved(r.Context(), u.ID, refType, id) // an einer Anlage im Bau nur Mitglieder
+		}
+		if !ok && id != "" && h.recordLocked(r.Context(), u.ID, string(u.Role), refType, id) {
+			componentLog("rechte").Info().Str("user", u.ID).Str("typ", refType).Str("pfad", r.URL.Path).Msg("schreibzugriff an anlage im bau abgelehnt")
+			gateDeny(w, r, msgConstructionLocked, msgConstructionLocked)
+			return
 		}
 		// Bearbeiten wirkt nur an Vorgängen, die man sehen darf (Projekt, KVP: Ansichtsrecht
 		// oder beteiligt, view_rights.go) – „bearbeiten“ schließt „ansehen“ nicht ein.
@@ -540,6 +759,25 @@ func (h *Handler) PermissionGateMiddleware(next http.Handler) http.Handler {
 			gateDeny(w, r, "Keine Berechtigung: Recht "+perm+" fehlt", "Keine Berechtigung: dafür brauchst du das Recht „"+h.permLabel(r, perm)+"“")
 			return
 		}
+		// Leitung, Zuständige und Gruppe eines Projekts mit Anlagen im Bau: zusätzlich nur Projekt-
+		// leitung und Sonderrecht (mayManageMembers) – Beteiligt-Sein allein genügt dort nicht
+		// (Projektmodus B1, Aufgabe 9 N1), sonst verteilte jede beteiligte Person den Zugang zum Bau.
+		// Prüfung und Schreiben laufen unter der Sperre der Anlagen im Bau (Schlusskorrektur C3):
+		// schaltet jemand dazwischen den Projektmodus ein, sieht die Prüfung den Bau.
+		if refType == "project" && id != "" && projectPeopleRoute(r.URL.Path) {
+			release, err := h.holdConstruction(r.Context())
+			if err != nil {
+				componentLog("rechte").Error().Err(err).Msg("sperre der anlagen im bau nicht erhalten")
+				http.Error(w, "Der Stand der Anlagen im Bau ist gerade nicht erreichbar – bitte gleich noch einmal versuchen.", http.StatusServiceUnavailable)
+				return
+			}
+			defer release()
+			if h.projectPeopleLocked(r.WithContext(context.WithValue(r.Context(), "user", u)), id) {
+				componentLog("rechte").Info().Str("user", u.ID).Str("pfad", r.URL.Path).Msg("projektbeteiligte an projekt mit anlagen im bau abgelehnt")
+				gateDeny(w, r, msgProjectPeopleLocked, msgProjectPeopleLocked)
+				return
+			}
+		}
 		next.ServeHTTP(w, r)
 	})
 }
@@ -547,6 +785,8 @@ func (h *Handler) PermissionGateMiddleware(next http.Handler) http.Handler {
 // gateDeny: Ablehnung der Rechte-Sperre (403) – als JSON für Schnittstelle, htmx und fetch,
 // sonst als Text.
 func gateDeny(w http.ResponseWriter, r *http.Request, jsonMsg, textMsg string) {
+	lang := gateLang(r)
+	jsonMsg, textMsg = tr(lang, jsonMsg), tr(lang, textMsg) // bekannte Texte (z. B. die Bau-Sperre) in der Sprache der Person
 	if strings.HasPrefix(r.URL.Path, "/api/") || r.Header.Get("HX-Request") == "true" || strings.Contains(r.Header.Get("Accept"), "json") {
 		b, _ := json.Marshal(struct {
 			Success bool   `json:"success"`
@@ -617,14 +857,29 @@ func (h *Handler) recordInvolved(ctx context.Context, uid, refType, id string) b
 	return yes
 }
 
-// recordInvolvedErr wie recordInvolved, aber mit Fehler.
+// recordInvolvedErr wie recordInvolved, aber mit Fehler. An einer Anlage im Bau ist niemand mehr
+// beteiligt, der nicht Mitglied ist (auch bisher Zugewiesene) – Rolle aus der Datenbank.
 func (h *Handler) recordInvolvedErr(ctx context.Context, uid, refType, id string) (yes bool, err error) {
 	st, ok := scopeTables[refType]
 	if !ok || h.db == nil {
 		return false, nil
 	}
 	err = h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM `+st.table+` r WHERE r.id = $2::uuid AND (`+st.people+`))`, uid, id).Scan(&yes)
-	return yes, err
+	if err != nil || !yes {
+		return yes, err
+	}
+	// Ohne Rolle hat die Person höchstens weniger Rechte: ist dann nichts gesperrt, mit Rolle auch nicht.
+	if !h.constructionSightFor(ctx, uid, "").Active() {
+		return true, nil
+	}
+	var role string
+	if err := h.db.QueryRow(ctx, `SELECT role::text FROM users WHERE id = $1::uuid`, uid).Scan(&role); err != nil {
+		role = "" // nicht lesbar: ohne Rolle (weniger Rechte, also eher gesperrt)
+	}
+	if h.recordLocked(ctx, uid, role, refType, id) {
+		return false, nil
+	}
+	return true, nil
 }
 
 // permLabel: Bezeichnung eines Rechts (für Meldungen).

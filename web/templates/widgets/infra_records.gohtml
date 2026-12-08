@@ -20,7 +20,7 @@
 
 {{define "infra-records-more"}}{{range .Rows}}
   <tr>
-    <td>{{if eq .Kind "fault"}}{{t "Störung"}}{{else if eq .Kind "ticket"}}{{t "Ticket"}}{{else if eq .Kind "task"}}{{t "Aufgabe"}}{{else if eq .Kind "maintenance_task"}}{{t "Wartung"}}{{else if eq .Kind "setup"}}{{t "Rüstzeit"}}{{else}}{{t "Stillstand"}}{{end}}</td>
+    <td>{{if .Sym.Icon}}<i class="ti {{.Sym.Icon}} wt-ic tone-{{.Sym.Tone}}" aria-hidden="true"></i> {{end}}{{if eq .Kind "fault"}}{{t "Störung"}}{{else if eq .Kind "ticket"}}{{t "Ticket"}}{{else if eq .Kind "task"}}{{t "Aufgabe"}}{{else if eq .Kind "maintenance_task"}}{{t "Wartung"}}{{else if eq .Kind "setup"}}{{t "Rüstzeit"}}{{else}}{{t "Stillstand"}}{{end}}{{with .PrioLabel}}<span class="sr-only"> {{.}}</span>{{end}}</td>
     <td class="ir-title">{{if .URL}}<a href="{{.URL}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</td>
     <td class="ir-state"><span class="badge {{if eq .State "offen"}}b-amber{{else if eq .State "erledigt"}}b-green{{else}}b-gray{{end}}">{{if eq .State "offen"}}{{t "Offen"}}{{else if eq .State "erledigt"}}{{t "Erledigt"}}{{else}}{{t "Archiviert"}}{{end}}</span>{{with .Reopen}} <button type="button" class="btn btn-small" data-archive-keep data-reopen="{{.}}" title="{{t "Aus dem Archiv zurückholen"}}" aria-label="{{t "Aus dem Archiv zurückholen"}}"><i class="ti ti-restore" aria-hidden="true"></i></button>{{end}}</td>
     <td>{{with .ClosedLabel}}<span class="ir-l">{{t "Abschluss"}}: </span>{{.}}{{end}}</td>

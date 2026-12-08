@@ -1,0 +1,71 @@
+{{/* Projektmodus schalten (Projektmodus B1, Aufgabe 10; construction_switch.go). Bis zur Freigabe
+     verborgen: Die Karte kommt nur mit PDH_CONSTRUCTION_PREVIEW=1 und dem Sonderrecht „Anlagen im Bau“
+     an der Anlage (.Show). Einschalten mit Vorschau: was danach nur noch die Personen des Projekts
+     sehen, dazu Beteiligte offener Vorgänge, die noch nicht im Projekt sind (Haken „aufnehmen“). */}}
+{{define "construction-card"}}{{if .Show}}
+<div class="card" id="construction-card">
+  <div class="card-title"><span><i class="ti ti-barrier-block" aria-hidden="true"></i> Projektmodus</span></div>
+  {{if .Err}}
+  <p class="rec-sub" role="alert">{{.Err}}</p>
+  {{else if .On}}
+  <p style="margin:0 0 var(--sp-2)"><span class="im-bau-badge im-bau-member">Im Bau</span>
+    Projekt <a href="/projects/{{.ProjectID}}">{{.Project}}</a>{{with .Since}} · seit {{.}}{{end}}</p>
+  <p class="rec-sub">Die Anlage und alle Unteranlagen sehen nur die Personen des Projekts und wer das Sonderrecht „Anlagen im Bau“ hat.</p>
+  <form method="post" action="/infrastructure/{{.InfraID}}/construction/off" style="display:flex;justify-content:flex-end;margin-top:var(--sp-3)"
+        onsubmit="return confirm('Projektmodus beenden? Danach sehen wieder alle mit Recht die Anlage und ihre Vorgänge.')">
+    <button class="btn" type="submit"><i class="ti ti-player-stop"></i> Projektmodus beenden</button>
+  </form>
+  {{else if .Inherited}}
+  <p class="rec-sub">Diese Anlage liegt unter einer Anlage im Bau: <a href="/infrastructure/{{.RootID}}?tab=master">{{.RootPath}}</a>. Ein- und ausgeschaltet wird dort.</p>
+  {{else}}
+  <p class="rec-sub">Im Projektmodus sehen die Anlage und alle Unteranlagen nur die Personen eines Projekts – zum Beispiel während Aufbau und Inbetriebnahme.</p>
+  <form id="cm-form-{{.InfraID}}" method="post" action="/infrastructure/{{.InfraID}}/construction">
+    <div class="cols">
+      <div class="form-group"><label class="form-label" for="cm-project-{{.InfraID}}">Projekt</label>
+        <select id="cm-project-{{.InfraID}}" name="project_id" class="form-input">
+          <option value="">{{if .CanCreateProject}}– neues Projekt –{{else}}Projekt wählen …{{end}}</option>
+          {{range .Projects}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+        </select></div>
+      {{if .CanCreateProject}}
+      <div class="form-group"><label class="form-label" for="cm-new-{{.InfraID}}">Oder neues Projekt</label>
+        <input id="cm-new-{{.InfraID}}" name="new_project_name" class="form-input" maxlength="255" placeholder="Name des neuen Projekts"></div>
+      {{end}}
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:var(--sp-2)">
+      <button class="btn" type="button" hx-get="/infrastructure/{{.InfraID}}/construction/preview" hx-include="#cm-form-{{.InfraID}}"
+              hx-target="#cm-preview-{{.InfraID}}" hx-swap="innerHTML"><i class="ti ti-eye"></i> Vorschau</button>
+    </div>
+    <div id="cm-preview-{{.InfraID}}" aria-live="polite"></div>
+  </form>
+  {{end}}
+</div>
+{{end}}{{end}}
+
+{{/* Vorschau beim Einschalten (Fragment, InfraConstructionPreviewWeb) – steht im Formular der Karte */}}
+{{define "construction-preview"}}
+<div class="cm-preview" data-open="{{.Open}}" data-obligations="{{.Obligations}}" data-values="{{.Values}}" style="margin-top:var(--sp-3)">
+  <p style="margin:0 0 var(--sp-2)">Für alle außerhalb des Projekts verschwinden danach:
+    <b>{{.Open}}</b> offene Vorgänge, <b>{{.Obligations}}</b> Prüfpflichten und <b>{{.Values}}</b> Messwerte bzw. Import-Zuordnungen.</p>
+  {{if .Outsiders}}
+  <p class="rec-sub" style="margin:0 0 var(--sp-1)">An diesen Vorgängen arbeiten Personen, die noch nicht im Projekt sind. Als Mitglied aufnehmen:</p>
+  <ul style="list-style:none;margin:0 0 var(--sp-2);padding:0">
+    {{range .Outsiders}}<li><label style="display:flex;align-items:center;gap:var(--sp-2)"><input type="checkbox" name="add_member" value="{{.ID}}" checked> {{.Name}}</label></li>{{end}}
+  </ul>
+  {{end}}
+  <p class="rec-sub" style="margin:0 0 var(--sp-2)">Wer einschaltet, wird Mitglied des Projekts.</p>
+  <div style="display:flex;justify-content:flex-end">
+    <button class="btn btn-primary" type="submit"><i class="ti ti-barrier-block"></i> Projektmodus einschalten</button>
+  </div>
+</div>
+{{end}}
+
+{{/* Haken beim Anlegen (Seite Infrastruktur): nur mit Schalter und Sonderrecht (constructionCreateOptions) */}}
+{{define "construction-create"}}{{if .Show}}
+<div class="form-group">
+  <label style="display:flex;align-items:center;gap:var(--sp-2)"><input type="checkbox" name="construction" value="1"> Als Anlage im Bau anlegen (Projektmodus)</label>
+  <select name="construction_project_id" class="form-input" aria-label="Projekt der Anlage im Bau" style="margin-top:var(--sp-1)">
+    <option value="">Projekt wählen …</option>
+    {{range .Projects}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+  </select>
+</div>
+{{end}}{{end}}

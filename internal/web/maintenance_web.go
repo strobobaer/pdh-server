@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/modules/maintenance"
 )
@@ -217,14 +219,17 @@ func (h *Handler) MaintenancePage(w http.ResponseWriter, r *http.Request) {
 		plans, _ := repo.ListPlans(ctx, "", data.ShowInactive)
 		today := time.Now()
 		var openIDs []string
+		cs := h.constructionSight(r)
+		neutral := tr(h.requestLang(r), constructionNeutralName)
 		for _, p := range plans {
-			if planScope != nil && !planScope[p.ID] {
+			if !planScope.OK(p.ID) {
 				continue
 			}
 			if view == "rounds" && !p.IsRound {
 				continue
 			}
 			lists, _ := repo.PlanChecklists(ctx, p.ID)
+			maintNeutralStations(lists, cs, neutral)
 			var names, stations []string
 			for _, c := range lists {
 				name := c.TemplateName + " (" + intervalLabel(c.RhythmUnit, c.RhythmCount) + ")"
@@ -273,7 +278,7 @@ func (h *Handler) MaintenancePage(w http.ResponseWriter, r *http.Request) {
 
 // maintArchiveRows: abgeschlossene Auftraege mit Filtern, seitenweise (neueste zuerst) –
 // archived = Chip „Archiv“ (nur archivierte), sonst Chip „Erledigt“ (noch nicht archiviert).
-func (h *Handler) maintArchiveRows(ctx context.Context, r *http.Request, data *MaintenancePageData, scope map[string]bool, archived bool) {
+func (h *Handler) maintArchiveRows(ctx context.Context, r *http.Request, data *MaintenancePageData, sight *idSight, archived bool) {
 	q := r.URL.Query()
 	a := &data.Archive
 	a.Q, a.Infra, a.Plan = strings.TrimSpace(q.Get("q")), q.Get("infra"), q.Get("plan")
@@ -291,8 +296,16 @@ func (h *Handler) maintArchiveRows(ctx context.Context, r *http.Request, data *M
 	if d, err := time.ParseInLocation("2006-01-02", a.To, time.Local); err == nil {
 		f.To = &d
 	}
-	// Abteilung und Kategorie (?tag=) wie die Zahlen der Chips (workVisibleCond)
+	// Abteilung, Bau-Sperre und Kategorie (?tag=) wie die Zahlen der Chips (workVisibleCond)
 	tags := h.categoryFilterIDs(r, "maintenance_task")
+	var scope map[string]bool // Liste der sichtbaren (Abteilungsgrenze); sonst nur Ausschlüsse
+	if sight != nil {
+		if sight.allow != nil {
+			scope = sight.allow
+		} else {
+			f.ExceptIDs = idList(sight.deny)
+		}
+	}
 	if scope != nil || tags != nil {
 		f.OnlyIDs = []string{}
 		src := scope
@@ -340,7 +353,7 @@ func (h *Handler) maintArchiveRows(ctx context.Context, r *http.Request, data *M
 		data.Done = append(data.Done, row)
 	}
 	// Auswahllisten: Anlagen (mit Pfad) und Plaene
-	for _, o := range h.maintInfraList(ctx) {
+	for _, o := range h.maintInfraList(r) {
 		data.InfraOptions = append(data.InfraOptions, UserOption{ID: o.ID, Name: o.Path})
 	}
 	if plans, err := h.maint.Repo().ListPlans(ctx, "", true); err == nil {
@@ -357,7 +370,7 @@ func (h *Handler) maintArchiveRows(ctx context.Context, r *http.Request, data *M
 
 // maintDueGroups: offene Auftraege nach Dringlichkeit; spaetere (vor dem Vorlauf) nur gezaehlt.
 // maintYearRows: je Plan die Termine des Jahres (erledigt, offen, geplant).
-func (h *Handler) maintYearRows(ctx context.Context, data *MaintenancePageData, scope map[string]bool) {
+func (h *Handler) maintYearRows(ctx context.Context, data *MaintenancePageData, scope *idSight) {
 	repo := h.maint.Repo()
 	from := time.Date(data.Year, 1, 1, 0, 0, 0, 0, time.Local)
 	to := from.AddDate(1, 0, 0)
@@ -370,7 +383,7 @@ func (h *Handler) maintYearRows(ctx context.Context, data *MaintenancePageData, 
 	today := time.Now()
 	todayStart := localDayStart(today)
 	for _, p := range plans {
-		if scope != nil && !scope[p.ID] {
+		if !scope.OK(p.ID) {
 			continue
 		}
 		row := yearRow{PlanID: p.ID, Name: p.Name, InfraName: p.InfraName, IntervalLabel: intervalLabel(p.IntervalUnit, p.IntervalCount)}
@@ -517,6 +530,7 @@ func (h *Handler) MaintenancePlanPage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		plan = p
+		maintNeutralStations(plan.Checklists, h.constructionSight(r), tr(h.requestLang(r), constructionNeutralName))
 		data.Title = p.Name
 		data.CanEdit = h.hasPermRec(r, "maintenance.edit", "maintenance_plan", p.ID)
 		data.VisitCount, data.YearPlanDone = p.VisitCount, p.YearPlanAt != nil
@@ -531,7 +545,8 @@ func (h *Handler) MaintenancePlanPage(w http.ResponseWriter, r *http.Request) {
 		if plan.IsRound {
 			plan.Type, plan.Name, plan.IntervalUnit, plan.EstimatedMin = maintenance.PlanInspection, "", maintenance.UnitWeek, 30
 		}
-		if infra := r.URL.Query().Get("infra"); infra != "" {
+		// eine für die Person gesperrte Anlage im Bau wie eine unbekannte Kennung: kein Name
+		if infra := r.URL.Query().Get("infra"); infra != "" && !h.constructionSight(r).Locked(infra) {
 			plan.InfrastructureID = infra
 			_ = h.db.QueryRow(ctx, `SELECT name FROM infrastructure WHERE id=$1::uuid`, infra).Scan(&plan.InfraName)
 		}
@@ -541,7 +556,7 @@ func (h *Handler) MaintenancePlanPage(w http.ResponseWriter, r *http.Request) {
 		if !data.IsNew {
 			data.Title = plan.Name
 		}
-		data.Infras = h.maintInfraOptions(ctx)
+		data.Infras = h.maintInfraOptions(r)
 	}
 	if plan.Checklists == nil {
 		plan.Checklists = []*maintenance.PlanChecklist{}
@@ -558,6 +573,27 @@ func (h *Handler) MaintenancePlanPage(w http.ResponseWriter, r *http.Request) {
 	h.render(w, "maintenance_plan", data)
 }
 
+// maintNeutralStations: Stationen an einer für die Person gesperrten Anlage im Bau heißen neutral
+// (kein Name, kein Pfad); die Kennung bleibt, damit der Editor die Station unverändert zurückschickt
+// (constructionKeep). Ist der Stand nicht ladbar, sind alle gesperrt.
+func maintNeutralStations(lists []*maintenance.PlanChecklist, cs constructionSight, neutral string) {
+	for _, c := range lists {
+		if c != nil && c.InfrastructureID != "" && cs.Locked(c.InfrastructureID) {
+			c.InfraName = neutral
+		}
+	}
+}
+
+// maintNeutralSteps: dieselbe Regel für die Schritte eines Auftrags – die Station eines Rundgangs an
+// einer für die Person gesperrten Anlage im Bau heißt neutral (Überschrift „Station · Checkliste“).
+func maintNeutralSteps(steps []*maintenance.TaskStep, cs constructionSight, neutral string) {
+	for _, s := range steps {
+		if s != nil && s.StationInfraID != "" && cs.Locked(s.StationInfraID) {
+			s.StationName = neutral
+		}
+	}
+}
+
 type maintInfraOpt struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
@@ -566,15 +602,18 @@ type maintInfraOpt struct {
 }
 
 // maintInfraOptions: aktive Anlagen mit Pfad („Halle 2 › Linie 1 › Presse 3“) fuer die Stationen eines Rundgangs.
-func (h *Handler) maintInfraOptions(ctx context.Context) template.JS {
-	b, _ := json.Marshal(h.maintInfraList(ctx))
+func (h *Handler) maintInfraOptions(r *http.Request) template.JS {
+	b, _ := json.Marshal(h.maintInfraList(r))
 	return template.JS(b)
 }
 
-// maintInfraList: aktive Anlagen mit Pfad, nach Pfad sortiert.
-func (h *Handler) maintInfraList(ctx context.Context) []maintInfraOpt {
+// maintInfraList: aktive Anlagen mit Pfad, nach Pfad sortiert. Anlagen im Bau, die für die Person
+// gesperrt sind, fehlen ganz (samt oberstem Knoten – auswählbar wäre er ohnehin nicht); ist der Stand
+// nicht ladbar, sind alle gesperrt und die Liste bleibt leer (verschließend).
+func (h *Handler) maintInfraList(r *http.Request) []maintInfraOpt {
 	out := []maintInfraOpt{}
-	rows, err := h.db.Query(ctx, `WITH RECURSIVE t AS (
+	cs := h.constructionSight(r)
+	rows, err := h.db.Query(r.Context(), `WITH RECURSIVE t AS (
 			SELECT id, parent_id, name, name::text AS path, 0 AS depth FROM infrastructure WHERE parent_id IS NULL AND active
 			UNION ALL
 			SELECT i.id, i.parent_id, i.name, t.path || ' › ' || i.name, t.depth + 1
@@ -584,7 +623,7 @@ func (h *Handler) maintInfraList(ctx context.Context) []maintInfraOpt {
 		defer rows.Close()
 		for rows.Next() {
 			var o maintInfraOpt
-			if rows.Scan(&o.ID, &o.ParentID, &o.Name, &o.Path) == nil {
+			if rows.Scan(&o.ID, &o.ParentID, &o.Name, &o.Path) == nil && !cs.Locked(o.ID) {
 				out = append(out, o)
 			}
 		}
@@ -593,12 +632,42 @@ func (h *Handler) maintInfraList(ctx context.Context) []maintInfraOpt {
 }
 
 func (h *Handler) MaintenancePlanDuplicateWeb(w http.ResponseWriter, r *http.Request) {
-	id, err := h.maint.DuplicatePlan(r.Context(), chi.URLParam(r, "id"), getUser(r).ID)
+	src := chi.URLParam(r, "id")
+	p, err := h.maint.GetPlan(r.Context(), src)
 	if err != nil {
-		http.Error(w, "Wartungsplan konnte nicht kopiert werden: "+err.Error(), http.StatusInternalServerError)
+		if errors.Is(err, pgx.ErrNoRows) {
+			http.Error(w, "Wartungsplan nicht gefunden", http.StatusNotFound)
+			return
+		}
+		http.Error(w, "Wartungsplan konnte nicht kopiert werden: "+plainErr(err), http.StatusInternalServerError)
+		return
+	}
+	// Anlagen im Bau: Die Kopie ordnet Bereich und Stationen neu zu – das dürfen nur Mitglieder
+	// (bzw. das Sonderrecht), wie beim Anlegen eines Plans (Schreibnetz).
+	if cs := h.constructionSight(r); cs.Active() && maintPlanInConstruction(p, cs) {
+		gateDeny(w, r, msgConstructionLocked, msgConstructionLocked)
+		return
+	}
+	id, err := h.maint.DuplicatePlan(r.Context(), src, getUser(r).ID)
+	if err != nil {
+		http.Error(w, "Wartungsplan konnte nicht kopiert werden: "+plainErr(err), refusedCode(err, http.StatusInternalServerError))
 		return
 	}
 	http.Redirect(w, r, "/maintenance/plans/"+id, http.StatusSeeOther)
+}
+
+// maintPlanInConstruction: liegt der Bereich oder eine Station des Plans an einer für die Person
+// gesperrten Anlage im Bau?
+func maintPlanInConstruction(p *maintenance.MaintenancePlan, cs constructionSight) bool {
+	if cs.Locked(p.InfrastructureID) {
+		return true
+	}
+	for _, c := range p.Checklists {
+		if c != nil && cs.Locked(c.InfrastructureID) {
+			return true
+		}
+	}
+	return false
 }
 
 // ── Auftrag ──────────────────────────────────────────────────
@@ -677,6 +746,7 @@ func (h *Handler) MaintenanceTaskDetail(w http.ResponseWriter, r *http.Request) 
 		Users:    h.userOptions(ctx),
 	}
 	steps, _ := h.maint.Steps(ctx, id)
+	maintNeutralSteps(steps, h.constructionSight(r), tr(h.requestLang(r), constructionNeutralName))
 	for _, s := range steps {
 		if len(data.StepGroups) == 0 || data.StepGroups[len(data.StepGroups)-1].Name != s.GroupName() {
 			data.StepGroups = append(data.StepGroups, maintStepGroup{Name: s.GroupName(), Station: s.StationName != ""})
@@ -781,6 +851,10 @@ func (h *Handler) maintTaskInfraAllowed(r *http.Request, taskID, oldID, newID st
 	}
 	u := getUser(r)
 	if u == nil || u.ID == "" || !h.recordInvolved(r.Context(), u.ID, "maintenance_task", taskID) {
+		return false
+	}
+	// Anlage im Bau: der Weg der Beteiligten (auch über die Abteilung) nur für Projektmitglieder
+	if h.recordLocked(r.Context(), u.ID, string(u.Role), "infrastructure", newID) {
 		return false
 	}
 	if h.hasPermRec(r, "maintenance.view", "infrastructure", newID) ||

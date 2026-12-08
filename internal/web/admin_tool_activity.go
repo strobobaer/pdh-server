@@ -1,8 +1,6 @@
 package web
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"net/http"
 	"sync"
 	"time"
@@ -83,7 +81,7 @@ func (h *Handler) AdminToolsActive(w http.ResponseWriter, r *http.Request) {
 	// Schlüssel der eigenen Person (wie userKey in pdh-boot): pdh-saver.js entsperrt über den Kanal nur, wenn die
 	// Sitzung derselben Person gehört. Nie die Kennung selbst, nie die einer anderen Person.
 	if u := getUser(r); u != nil && u.ID != "" {
-		out["user"] = userOpenedKey(u.ID)
+		out["user"] = openedUserKey(u.ID)
 	}
 	// Beginn der Sitzung (iat des Tokens, Unix-Sekunden) und Serverzeit (ms): pdh-saver.js löst eine lokale Sperre
 	// nur mit einer Sitzung, die nach dem Sperrbeginn ausgestellt wurde – nicht, weil die alte noch gilt.
@@ -94,11 +92,4 @@ func (h *Handler) AdminToolsActive(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
-}
-
-// userOpenedKey: kurzer Schlüssel der Person für den Browser (pdh-boot userKey, „Geöffnet“, Bildschirmschoner) –
-// unterscheidet Personen, ohne die Kennung zu verraten.
-func userOpenedKey(id string) string {
-	sum := sha256.Sum256([]byte("pdh-opened:" + id))
-	return hex.EncodeToString(sum[:6])
 }

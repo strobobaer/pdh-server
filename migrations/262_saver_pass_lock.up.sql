@@ -1,4 +1,4 @@
--- 259_saver_pass_lock.up.sql
+-- 262_saver_pass_lock.up.sql
 -- Bildschirmschoner: Der Ausweis einer Sitzung hat immer denselben Cookie-Wert; die Sperre steht serverseitig an der
 -- Zeile des zurückgezogenen Tokens (session_revocations, gemeinsam für beide Server) und wird nur hochgestuft.
 -- saver_unlocked_at: entsperrt am – danach stuft kein Start die Sperre dieser Sitzung wieder hoch.

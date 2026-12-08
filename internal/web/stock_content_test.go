@@ -384,7 +384,7 @@ func TestTreeJSNodeFilter(t *testing.T) {
 	js := uiFile(t, "pdh-tree.js")
 	for _, want := range []string{"getAttribute('data-wt-filter') === 'nodes'", "function ownName(li)",
 		"norm(ownName(li)).indexOf(q) < 0 && !li.querySelector('.wt-node:not([hidden]), .wt-leaf:not([hidden])')",
-		"e.key === 'Enter' && byNodes) e.preventDefault()"} {
+		"e.key === 'Enter' && localOnly) e.preventDefault()"} {
 		if !strings.Contains(js, want) {
 			t.Errorf("pdh-tree.js ohne %q", want)
 		}

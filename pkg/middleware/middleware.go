@@ -43,8 +43,12 @@ func SetTerminalTokenCheck(f func(r *http.Request, claims map[string]interface{}
 // Gesetzt von internal/web; ohne gesetzte Prüfung gibt es keine zurückgezogenen Tokens.
 var sessionRevokedCheck atomic.Pointer[func(r *http.Request, raw string) bool]
 
-// SetSessionRevokedCheck setzt die Prüfung auf beim Abmelden zurückgezogene Tokens.
+// SetSessionRevokedCheck setzt die Prüfung auf beim Abmelden zurückgezogene Tokens; nil entfernt sie (Tests).
 func SetSessionRevokedCheck(f func(r *http.Request, raw string) bool) {
+	if f == nil {
+		sessionRevokedCheck.Store(nil)
+		return
+	}
 	sessionRevokedCheck.Store(&f)
 }
 

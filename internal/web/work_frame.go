@@ -51,7 +51,7 @@ var workNewRights = map[string][]struct{ Perm, Arg string }{
 func workExtraLinks(kind string) []workLink {
 	switch kind {
 	case "task":
-		return []workLink{{"projects", "/projects", "ti-timeline", "Projekte"}}
+		return []workLink{{"projects", "/projects", recordIcon("project"), "Projekte"}}
 	case "maintenance":
 		return []workLink{
 			{"year", "/maintenance?view=year", "ti-calendar-month", "Jahresplan"},
@@ -123,6 +123,7 @@ func (h *Handler) attachWorkTree(r *http.Request, b *BaseData, kindKey string, s
 		f.Tabs = workDetailTabs[k.Key]
 	}
 	b.Work = f
+	b.Settings = nil        // nie zwei Bäume (settings_frame.go)
 	b.Ribbon = ribbonFor(b) // baseData hat das Band schon ohne Work gebaut
 }
 
@@ -142,7 +143,7 @@ func (h *Handler) workTreeFor(r *http.Request, b *BaseData, k workKind, sel, ope
 		}
 		if h.db != nil {
 			openCards = h.workOpenCards(r, k)
-			nodes = h.infraTreeViews(r.Context())
+			nodes = h.infraTreeFor(r)
 		}
 		a.countOpen(openCards)
 		h.workCountClosed(r, a)
@@ -183,6 +184,7 @@ func (h *Handler) workTreeFor(r *http.Request, b *BaseData, k workKind, sel, ope
 		NodeURL: a.infraURL,
 		LeafURL: leafURL,
 		Lang:    b.Lang,
+		Kind:    k.Module,
 	})
 	if sel.ID == "" {
 		v.Selected = "" // aufgeklappte Zeile ist keine Detailseite (Menüband: workSelID)
@@ -312,6 +314,27 @@ func (h *Handler) workPermFuncs(r *http.Request, depts []string) (can, anywhere 
 	anywhere = func(p string) bool { return h.hasPerm(r, p) }
 	can = func(p string) bool { return h.hasPerm(r, p) && h.hasPermIn(r, p, depts) }
 	return can, anywhere
+}
+
+// workRecPermFuncs: wie workPermFuncs, nur für einen bestimmten Datensatz – can entscheidet über
+// recordPermCheck (Abteilung und Bau-Sperre, dieselbe Regel wie Gate und hasPermRec), damit
+// Menüband und Server übereinstimmen. depts: Abteilungen des Datensatzes für den Grund-Text
+// (nil, wenn nicht lesbar). In Tests mit hasPermHook gilt der Hook (der Grund nennt dann keine
+// Abteilung); ohne Rechtedienst oder Person ist nichts erlaubt.
+func (h *Handler) workRecPermFuncs(r *http.Request, refType, id string) (can, anywhere func(string) bool, depts []string) {
+	if h.hasPermHook != nil {
+		can, anywhere = h.workPermFuncs(r, nil)
+		return can, anywhere, nil
+	}
+	u := getUser(r)
+	if h.rbac == nil || u == nil || u.ID == "" {
+		no := func(string) bool { return false }
+		return no, no, nil
+	}
+	check, depts, _ := h.recordPermCheck(r.Context(), u.ID, string(u.Role), refType, id)
+	anywhere = func(p string) bool { return h.hasPerm(r, p) }
+	can = func(p string) bool { return h.hasPerm(r, p) && check(p) }
+	return can, anywhere, depts
 }
 
 // workPermLabels: Bezeichnung eines Rechts (einmal geladen); ohne Rechtedienst der Schlüssel.
@@ -477,8 +500,7 @@ func greyArchived(out *workRecActs, why string) {
 func (h *Handler) workRecActs(r *http.Request, b *BaseData, k workKind, sel workSel) *workRecActs {
 	ctx := r.Context()
 	u := getUser(r)
-	depts := h.recordDepartments(ctx, k.Module, sel.ID)
-	can, anywhere := h.workPermFuncs(r, depts)
+	can, anywhere, depts := h.workRecPermFuncs(r, k.Module, sel.ID)
 	in := workRecInput{Kind: k, ID: sel.ID, Open: sel.Open, Archived: sel.Archived || h.recordArchived(ctx, k.Module, sel.ID),
 		Lang: b.Lang, TimeRunning: b.TimeRunning != nil,
 		Can: can, Anywhere: anywhere, Label: h.workPermLabels(r), Depts: h.departmentNamesOf(ctx, depts)}

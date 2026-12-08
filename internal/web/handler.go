@@ -2,12 +2,15 @@ package web
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
 	"net/http"
 	"net/url"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -25,7 +28,6 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"pdh"
-	"pdh/internal/core/archive"
 	"pdh/internal/core/infrastructure"
 	"pdh/internal/core/mqttbroker"
 	"pdh/internal/core/mqttimport"
@@ -35,6 +37,7 @@ import (
 	"pdh/internal/core/scheduler"
 	"pdh/internal/core/shifts"
 	"pdh/internal/core/storage"
+	"pdh/internal/core/timecheck"
 	"pdh/internal/core/users"
 	"pdh/internal/datanet"
 	"pdh/internal/modules/calc"
@@ -50,6 +53,7 @@ import (
 	"pdh/internal/modules/tickets"
 	"pdh/internal/modules/timetracking"
 	"pdh/pkg/config"
+	"pdh/pkg/database"
 )
 
 // ── Template-Daten ───────────────────────────────────────────
@@ -59,6 +63,7 @@ type BaseData struct {
 	quickOwn      map[string][]string    // eigene Schnellstart-Auswahl je Bereich (quickstart.go)
 	quickFirm     map[string][]string    // Schnellstart-Vorgabe der Firma je Bereich
 	reqPath       string                 // aufgerufene Adresse (Seitenvorlage der Detail-, Aktions- und Druckseiten)
+	coreSec       map[string]bool        // Abschnitte der Core-Einstellungen (coreSectionsFor); CoreSection fragt ab
 	reqQuery      url.Values             // Abfrage der Adresse (z. B. gewählte Vorlage auf „Seitenaufbau“)
 	Title         string
 	Page          string
@@ -96,6 +101,7 @@ type BaseData struct {
 	IsAdmin                bool         // Auto-Logout wartet, solange code-server/n8n/pgAdmin offen sind
 	CanManageUsers         bool         // Benutzerverwaltung anzeigen
 	CanManageRoles         bool         // Nav-Link "Rollen & Berechtigungen" anzeigen
+	CanCoreSettings        bool         // mindestens ein Abschnitt der Core-Einstellungen (coreSectionsFor)
 	CanManageLeitstand     bool         // Nav-Link "Leitstände" (leitstand_boards.go)
 	CanImport              bool         // Nav-Link "Import" anzeigen
 	CanSync                bool         // Nav-Link "Abgleich" anzeigen (sync.view)
@@ -149,6 +155,9 @@ type BaseData struct {
 	// Lagerseiten (Ersatzteile, Lagerorte, Lagerbewegungen): Baum links und Menüband-Daten –
 	// nur im neuen Rahmen, sonst nil (stock_frame.go)
 	Stock *stockFrame
+	// Einstellungsseiten (Core- und Server-Einstellungen): Baum links – nur im neuen Rahmen,
+	// sonst nil (settings_types.go)
+	Settings *settingsFrame
 	// Zählliste einer Inventur: was die Person gerade darf – Menüband (stock_stocktake.go)
 	Stocktake *stocktakeBand
 	// Hinweis auf die Seitenvorlage, nur für system.ui_defaults (page_templates.go)
@@ -172,6 +181,9 @@ func (b BaseData) SideTree() *treeView {
 	if b.Stock != nil && b.Stock.Tree != nil {
 		return b.Stock.Tree
 	}
+	if b.Settings != nil && b.Settings.Tree != nil {
+		return b.Settings.Tree
+	}
 	return nil
 }
 
@@ -185,6 +197,7 @@ type DashboardData struct {
 	Widgets       []DashboardWidgetView // persoenliche Widgets (dashboard_widgets.go)
 	WidgetCatalog []WidgetCatalogGroup
 	WatchBoards   []watchBoard // Auswahl im Widget „Anlagen-Schnellübersicht“
+	WidgetBase    string       // Grundadresse eines anderen Boards (widget_board.go); leer = Startseite
 }
 
 // GanttItem ist ein vereinheitlichter Zeitstrahl-Eintrag fürs Dashboard,
@@ -400,6 +413,16 @@ type Handler struct {
 		mu sync.Mutex
 		m  map[string]string
 	}
+	// Wächter für cloudflared (cloudflared_watch.go): Warnung und Nähte für Tests (nil = echt)
+	cfdWarn       atomic.Value                                         // string: Warnung „Tunnel gestört“ für die Statusleiste, "" = keine
+	cfdOKAt       atomic.Int64                                         // Zeitpunkt (UnixNano) der letzten gültigen Antwort des Agenten
+	cfdAdminIDs   func(ctx context.Context) []string                   // nur Tests: statt adminIDs
+	cfdCandidates func(ctx context.Context) []string                   // nur Tests: statt usersWithPerm(system.cloudflare)
+	cfdScopeAll   func(ctx context.Context, userID string) bool        // nur Tests: Recht überall?
+	cfdServerCfg  func(ctx context.Context, userID string) bool        // nur Tests: Zugang zu den Server-Einstellungen?
+	cfdNotify     func(ctx context.Context, ids []string, body string) // nur Tests: statt systemNotify
+	cfdHost       func() string                                        // nur Tests: Rechnername dieses Servers
+	cfdSetSetting func(ctx context.Context, key, value string) error   // nur Tests: statt setUpdateSetting
 	// Karte „Dieser Server“ (network_server.go)
 	netAgentHook func(ctx context.Context, method, path string, body, out any) error // nur Tests; nil = agentJSON
 	netHAHook    func(ctx context.Context) (haStatus, error)                         // nur Tests; nil = haStatusFetch (ohne Socket errNetNoHA)
@@ -497,6 +520,8 @@ type Handler struct {
 	esppdhOTAAllHook func(*http.Request) bool
 	// Betriebssystem-Update (os_updates.go): ersetzt in Tests die Prüfung „Recht gilt überall“
 	osAllHook func(r *http.Request, perm string) bool
+	// Cockpit der Core-Einstellungen (cockpit.go): erzwingt in Tests einen Lesefehler
+	cockpitReadHook func() error
 	// ESPPDH (esppdh_update.go): ESPHome täglich prüfen, proben und umschalten. Adresse der
 	// Versionsliste (leer = pypi.org), Prüfer mit einem bestimmten Programm (nil = esppdh.Runner),
 	// höchstens ein Lauf zur Zeit (Takt und Knopf „Jetzt prüfen“), Uhr (nil = time.Now)
@@ -514,6 +539,11 @@ type Handler struct {
 		stop context.CancelFunc
 	}
 	esppdhNow func() time.Time
+
+	// Projektmodus B1 (construction_sight.go): Schnappschuss der Anlagen im Bau je Server;
+	// der Schalter zum Einschalten wirkt nur mit constructionSwitch (PDH_CONSTRUCTION_PREVIEW=1)
+	construction       *constructionCache
+	constructionSwitch bool
 }
 
 func NewHandler(
@@ -549,9 +579,13 @@ func NewHandler(
 		exportCron:  scheduler.NewCronManager(),
 		importPoll:  scheduler.NewIntervalManager(),
 	}
+	h.construction = &constructionCache{load: h.loadConstructionSnapshot}
+	// Projektmodus schalten: bis zur Freigabe (B2) nur mit PDH_CONSTRUCTION_PREVIEW=1 (Prüfung am Testverbund)
+	h.constructionSwitch = os.Getenv("PDH_CONSTRUCTION_PREVIEW") == "1"
 	h.mirrorActiveURL = func(r *http.Request) string { return mirrorActiveLink(r, h.mirrorPeerState(r.Context())) }
 	if tt != nil { // archivierte Vorgänge nehmen keine neuen Zeitbuchungen an (archive_guard.go)
 		tt.SetRecordGuard(h.recordWritable)
+		tt.SetWorkStopper(h.workStopForStart) // Start einer Zeit beendet die Arbeit am Terminal (terminal_zeit.go)
 	}
 	h.streams, h.closeStreams = context.WithCancel(context.Background())
 	h.termEvents = newTerminalEventHub()
@@ -568,8 +602,9 @@ func (h *Handler) Routes() chi.Router {
 	r.Use(h.saverUserGuard) // Schoner-Benutzer nicht über die Benutzerverwaltung ändern (screensaver_profiles.go)
 	r.Use(h.LangMiddleware)
 	r.Use(h.DepartmentScopeMiddleware)
-	r.Use(h.RequestOnceMiddleware) // Doppel-Absende-Sperre (request_once.go)
-	r.Use(h.NCSyncTrigger)         // Änderungen an Benutzern, Gruppen, Rollen, Laufwerken → Abgleich mit Nextcloud (nextcloud_sync.go)
+	r.Use(h.ConstructionInfraMiddleware) // Anlage im Bau: Hinweisseite statt Anlage (construction_guard.go)
+	r.Use(h.RequestOnceMiddleware)       // Doppel-Absende-Sperre (request_once.go)
+	r.Use(h.NCSyncTrigger)               // Änderungen an Benutzern, Gruppen, Rollen, Laufwerken → Abgleich mit Nextcloud (nextcloud_sync.go)
 
 	r.Get("/", h.Dashboard)
 	r.Get("/assignments/new", h.AssignmentNewPage)
@@ -706,6 +741,9 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/projects/{id}/infrastructure", h.ProjectInfraWeb) // nur die Anlage des Projekts (projects_handler.go)
 	h.maintenanceRoutes(r)                                     // Wartung (maintenance_web.go)
 	r.Get("/shifts", h.Shifts)                                 // → Planer
+	// Mitgliederliste der Projekte (project_members.go)
+	r.Post("/projects/{id}/members", h.ProjectMemberAddWeb)
+	r.Post("/projects/{id}/members/{uid}/delete", h.ProjectMemberRemoveWeb)
 	// Planer: Schichtplan, Urlaub & Abwesenheit, Wartungsplanung, Modelle & Vorlagen (planner*.go)
 	r.Get("/planner", h.PlannerPage)
 	r.Get("/calendar", h.CalendarPage) // Kalender-Dashboard (calendar_board.go)
@@ -777,6 +815,10 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/infrastructure/bulk", h.InfraBulkWeb)
 	r.Post("/infrastructure/{id}/copy", h.InfraCopyWeb)
 	r.Post("/infrastructure/{id}/move", h.InfraMoveWeb) // per Ziehen umhängen (tree_move.go)
+	// Projektmodus schalten (construction_switch.go): ohne PDH_CONSTRUCTION_PREVIEW=1 alle drei 404
+	r.Get("/infrastructure/{id}/construction/preview", h.InfraConstructionPreviewWeb)
+	r.Post("/infrastructure/{id}/construction", h.InfraConstructionOnWeb)
+	r.Post("/infrastructure/{id}/construction/off", h.InfraConstructionOffWeb)
 	// Easy-Mode-Meldetexte: Katalog und Zuordnung je Anlage (easy_texts.go)
 	r.Post("/infrastructure/easy-texts", h.EasyTextCreateWeb)
 	r.Post("/infrastructure/easy-texts/{tid}", h.EasyTextUpdateWeb)
@@ -794,6 +836,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/infrastructure/{id}/setup-max-web", h.InfraSetupMaxWeb)
 	r.Post("/core/settings/setup-web", h.SetupSettingsWeb)
 	r.Post("/core/settings/downtime-web", h.DowntimeSettingsWeb)
+	r.Post("/core/settings/time-web", h.TimeSettingsWeb)
 	// Stillstandsgründe: Katalog und Zuordnung (downtime_catalog.go), Auswertung (downtime_report.go)
 	r.Post("/downtime/reasons-web", h.DowntimeReasonsWeb)
 	r.Post("/downtime/reasons/{id}/move-web", h.DowntimeReasonMoveWeb)
@@ -917,7 +960,14 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/server-config/save", h.ServerConfigSaveWeb)
 	r.Post("/admin/server-config/test", h.ServerConfigTestWeb)
 	r.Get("/admin/server-config/cloudflared/script", h.CloudflaredScriptWeb)
-	r.Get("/admin/server-config/cloudflare/panel", h.CloudflarePanelWeb) // DNS, Proxy, Tunnel-Ziele (cloudflare_api.go)
+	r.Get("/admin/server-config/cloudflared/card", h.CloudflaredCardWeb) // Karte „cloudflared auf diesem Server“ (cloudflared_update.go)
+	r.Post("/admin/server-config/cloudflared/check", h.CloudflaredCheckWeb)
+	r.Post("/admin/server-config/cloudflared/install", h.CloudflaredInstallWeb)
+	r.Post("/admin/server-config/cloudflared/rollback", h.CloudflaredRollbackWeb)
+	r.Post("/admin/server-config/cloudflared/restart", h.CloudflaredRestartWeb)
+	r.Post("/admin/server-config/cloudflared/abort", h.CloudflaredAbortWeb)
+	r.Post("/admin/server-config/cloudflared/ask-cancel", h.CloudflaredAskCancelWeb) // Rückfrage verwerfen
+	r.Get("/admin/server-config/cloudflare/panel", h.CloudflarePanelWeb)             // DNS, Proxy, Tunnel-Ziele (cloudflare_api.go)
 	r.Post("/admin/server-config/cloudflare/dns", h.CloudflareDNSWeb)
 	r.Post("/admin/server-config/cloudflare/zone", h.CloudflareZoneWeb)
 	r.Post("/admin/server-config/cloudflare/tunnel", h.CloudflareTunnelWeb)
@@ -1204,6 +1254,11 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/admin/roles", h.RolesPage)
 	r.Get("/admin/orgchart", h.OrgChartPage)
 	r.Get("/core/settings", h.CoreSettingsPage)
+	// Cockpit der Core-Einstellungen (cockpit.go): Widget-Fragmente, eigene Zusammenstellung,
+	// Firmenvorgabe (Gate-Regel: Oberflächen-Vorgaben überall)
+	r.Get("/core/settings/cockpit/w/{id}", h.CockpitWidgetWeb)
+	r.Post("/core/settings/cockpit/widgets", h.CockpitWidgetsSaveWeb)
+	r.Post("/core/settings/cockpit/default", h.CockpitDefaultWeb)
 	// Symbole (icons.go)
 	r.Get("/admin/icons", h.IconsPage)
 	r.Get("/admin/gestaltung", h.UICatalogPage)                             // Bausteinkatalog (ui_catalog.go)
@@ -1760,6 +1815,9 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		IsBroker:               h.isBroker(r.Context(), u.ID),
 	}
 	b.navCan = func(perm string) bool { return h.rbac.HasPermissionForUser(u.ID, string(u.Role), perm) } // Navigation: Einträge ohne Recht fehlen
+	// Eintrag „Core-Einstellungen“ (nav.go): mindestens ein Abschnitt nach Einzelrecht
+	b.coreSec = h.coreSectionsFor(r, &b)
+	b.CanCoreSettings = coreSectionsAny(b.coreSec)
 	if b.CanServices {
 		b.HasServices = h.hasVisibleServices(r.Context(), string(u.Role))
 	}
@@ -1781,13 +1839,14 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 			h.navAssignment(r.Context()))
 		b.quickOwn = h.ownQuick(r.Context(), areasUID)
 		b.quickFirm = h.firmQuick(r.Context())
+		h.attachSettingsTree(r, &b) // Einstellseiten: Baum links (settings_frame.go)
 		b.Ribbon = ribbonFor(&b)
 		b.TemplateTip = h.templateTipFor(r.Context(), &b)
 		b.UsersOnline, b.UsersTotal = h.presenceCounts(r.Context())
 	}
 	b.UserAvatar = h.userAvatarURL(r.Context(), u.ID)
 	if u.ID != "" {
-		b.UserKey = userOpenedKey(u.ID)
+		b.UserKey = openedUserKey(u.ID)
 	}
 	if b.CanAppUse && h.db != nil {
 		b.AppStoreSet = h.appStoreConfigured(r.Context())
@@ -2103,8 +2162,13 @@ func (h *Handler) RecordPeopleWeb(w http.ResponseWriter, r *http.Request) {
 		UPDATE %s SET assigned_to=$1, responsible_to=$2, updated_at=NOW() WHERE id=$3`, table),
 		nullID(assigned), nullID(responsible), id)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, database.UserError(err).Error(), http.StatusInternalServerError)
 		return
+	}
+	if refType == "project" {
+		// Leitung und Zuständige gehören zu den Personen der Anlagen im Bau: Sicht sofort neu
+		// (vor allem „entfernt → sieht nichts mehr“; der zweite Server nach constructionTTL)
+		h.forgetConstruction()
 	}
 	if old.AssignedID != assigned {
 		h.addHistory(r.Context(), refType, id, "people", "assigned_to", old.AssignedID, assigned, "Zugewiesener Mitarbeiter geändert", u.ID)
@@ -2113,7 +2177,7 @@ func (h *Handler) RecordPeopleWeb(w http.ResponseWriter, r *http.Request) {
 		h.addHistory(r.Context(), refType, id, "people", "responsible_to", old.ResponsibleID, responsible, "Verantwortlicher Mitarbeiter geändert", u.ID)
 	}
 	if err := h.setRecordGroup(r, refType, id); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, database.UserError(err).Error(), http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -2507,13 +2571,19 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html")
 
-	results, err := h.infra.Search(r.Context(), q)
-	if err != nil || len(results) == 0 {
+	// dieselbe Sicht wie Strg+K (palette.go): Recht am Datensatz, von einem gesperrten Teilbaum im
+	// Bau nur der oberste Knoten mit Schild; ist der Stand nicht ladbar, keine Anlagen
+	results := h.paletteAssetsFor(r, q)
+	if len(results) == 0 {
 		fmt.Fprintf(w, `<div style="color:var(--muted);padding:4px 0;font-size:11px">Keine Ergebnisse</div>`)
 		return
 	}
 	for _, item := range results {
-		fmt.Fprintf(w, `<div class="act-item"><div class="act-dot d-blue"></div><div class="act-text">%s</div><div class="act-time" style="font-size:10px">%s</div></div>`, esc(item.Name), esc(string(item.Type)))
+		info := esc(item.Type)
+		if item.Construction {
+			info = esc(tr(h.requestLang(r), "Im Bau"))
+		}
+		fmt.Fprintf(w, `<div class="act-item"><div class="act-dot d-blue"></div><div class="act-text">%s</div><div class="act-time" style="font-size:10px">%s</div></div>`, esc(item.Name), info)
 	}
 }
 
@@ -2583,6 +2653,7 @@ type TimeEntryView struct {
 	StartedStr   string
 	EndedStr     string
 	StartedISO   string
+	StartedMs    int64 // Beginn als Unix-Millisekunden (Live-Timer)
 	EndedISO     string
 	DurationStr  string
 	Running      bool
@@ -2598,6 +2669,7 @@ type TimeEntryView struct {
 	Mine         bool   // eigener Eintrag (darf bestaetigt werden)
 	Origin       string // Herkunft: PDH oder Terminal
 	InfraPath    string // Pfad der Anlage/Kostenstelle
+	KindIcon     string // Art-Symbol des Vorgangs (nur neuer Rahmen, nur Buchungen mit Vorgang)
 	userID       string
 	minutes      int // Dauer für Summen (laufend = 0)
 }
@@ -2665,6 +2737,7 @@ func timeEntryView(e *timetracking.TimeEntry) TimeEntryView {
 		RefTypeDot:   timeRefDot(e.RefType),
 		StartedStr:   startedLocal.Format("15:04 02.01."),
 		StartedISO:   startedLocal.Format("2006-01-02T15:04"),
+		StartedMs:    e.StartedAt.UnixMilli(),
 		Running:      e.EndedAt == nil,
 		InfraName:    e.InfraName,
 		InfraID:      derefStr(e.InfrastructureID),
@@ -3242,13 +3315,37 @@ func (h *Handler) FaultStartTime(w http.ResponseWriter, r *http.Request) {
 		RefID:       id,
 		Description: "Entstörung vor Ort",
 	}
-	entry, err := h.time.Start(r.Context(), in, u.ID)
+	entry, res, err := h.time.StartWith(r.Context(), in, u.ID, timeOptsFromForm(r, u.ID))
 	w.Header().Set("Content-Type", "text/html")
 	if err != nil {
-		fmt.Fprintf(w, `<div style="color:var(--red);font-size:12px;margin-top:8px">Fehler: %s</div>`, esc(err.Error()))
+		h.timeStartFragmentFail(w, r, err, `<div style="color:var(--red);font-size:12px;margin-top:8px">%s</div>`)
 		return
 	}
-	fmt.Fprintf(w, `<div style="color:var(--green);font-size:12px;margin-top:8px"><i class="ti ti-check"></i> Zeit gestartet (ID: %s...)</div>`, esc(entry.ID[:8]))
+	note := h.timeNoteFor(r, &res)
+	setNoticeHead(w, note)
+	if res.Running {
+		fmt.Fprintf(w, `<div style="color:var(--green);font-size:12px;margin-top:8px"><i class="ti ti-check"></i> %s</div>`, esc(note))
+		return
+	}
+	fmt.Fprintf(w, `<div style="color:var(--green);font-size:12px;margin-top:8px"><i class="ti ti-check"></i> Zeit gestartet (ID: %s...)%s</div>`, esc(entry.ID[:8]), timeNoteSuffix(note))
+}
+
+// timeStartFragmentFail: Ablehnung beim Start an Störung, Ticket oder Aufgabe – der Satz im Baustein (format
+// mit einem %s) und in der Kopfzeile X-PDH-Error für die Statusleiste, Status nach timeFail (unter htmx 200,
+// htmxRefusalStatus).
+func (h *Handler) timeStartFragmentFail(w http.ResponseWriter, r *http.Request, err error, format string) {
+	code, msg := h.timeFail(r, err)
+	setErrHead(w, msg)
+	w.WriteHeader(htmxRefusalStatus(r, code))
+	fmt.Fprintf(w, format, esc(msg))
+}
+
+// timeNoteSuffix: Hinweis als Zusatzsatz hinter der Erfolgsmeldung eines Bausteins (HTML, maskiert).
+func timeNoteSuffix(note string) string {
+	if note == "" {
+		return ""
+	}
+	return " " + esc(note)
 }
 
 // ── Schichtplan ───────────────────────────────────────────────
@@ -3433,13 +3530,19 @@ func (h *Handler) TicketStartTime(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	u := getUser(r)
 	in := &timetracking.CreateEntryInput{RefType: timetracking.RefTicket, RefID: id, Description: "Ticket bearbeiten"}
-	entry, err := h.time.Start(r.Context(), in, u.ID)
+	entry, res, err := h.time.StartWith(r.Context(), in, u.ID, timeOptsFromForm(r, u.ID))
 	w.Header().Set("Content-Type", "text/html")
 	if err != nil {
-		fmt.Fprintf(w, `<div style="color:var(--red);font-size:12px">Fehler: %s</div>`, esc(err.Error()))
+		h.timeStartFragmentFail(w, r, err, `<div style="color:var(--red);font-size:12px">%s</div>`)
 		return
 	}
-	fmt.Fprintf(w, `<div style="color:var(--green);font-size:12px;margin-top:8px">⏱ Zeit gestartet (%s)</div>`, entry.ID[:8])
+	note := h.timeNoteFor(r, &res)
+	setNoticeHead(w, note)
+	if res.Running {
+		fmt.Fprintf(w, `<div style="color:var(--green);font-size:12px;margin-top:8px">⏱ %s</div>`, esc(note))
+		return
+	}
+	fmt.Fprintf(w, `<div style="color:var(--green);font-size:12px;margin-top:8px">⏱ Zeit gestartet (%s)%s</div>`, entry.ID[:8], timeNoteSuffix(note))
 }
 
 // ── Inventory Detail ──────────────────────────────────────────
@@ -3992,6 +4095,10 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Formular konnte nicht gelesen werden", http.StatusBadRequest)
 		return
 	}
+	if err := h.constructionGuardForm(r); err != nil { // Anlage im Bau (Projektmodus)
+		gateDeny(w, r, msgConstructionLocked, msgConstructionLocked)
+		return
+	}
 	ctx := r.Context()
 	userID := strings.TrimSpace(r.FormValue("user_id"))
 	username := strings.TrimSpace(r.FormValue("username"))
@@ -4515,7 +4622,7 @@ func (h *Handler) RoleMatrixWeb(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) SettingsWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -4526,7 +4633,7 @@ func (h *Handler) SettingsWeb(w http.ResponseWriter, r *http.Request) {
 	if v, err := strconv.Atoi(r.FormValue("override_timeout_minutes")); err == nil {
 		h.rbac.SetOverrideTimeoutMinutes(r.Context(), v)
 	}
-	http.Redirect(w, r, "/core/settings?notice="+url.QueryEscape("Auto-Logout gespeichert")+"#autologout", http.StatusFound)
+	http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=abmelden&notice="+url.QueryEscape("Auto-Logout gespeichert")+"#autologout"), http.StatusFound)
 }
 
 // ── Override-Anmeldung an Systemnutzer-Terminals ─────────────────
@@ -4736,9 +4843,22 @@ func (h *Handler) FaultChatWeb(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) TimeStopWeb(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	u := getUser(r)
-	h.time.Stop(r.Context(), id, u.ID, time.Time{})
+	// volle Dauer (auch eine vergessene Zeit wird hier nicht gekappt), auf die freie Lücke gekürzt
+	res, err := h.time.StopWith(r.Context(), id, u.ID, time.Time{})
 	w.Header().Set("Content-Type", "text/html")
-	fmt.Fprintf(w, `<div style="color:var(--green);font-size:12px;padding:8px 0"><i class="ti ti-check"></i> Zeit gestoppt</div>`)
+	if err != nil { // fremd oder unbekannt 404 (gleicher Satz wie Ändern und Löschen), schon beendet oder abgelehnt 409
+		code, msg := h.timeFail(r, err)
+		if code == http.StatusNotFound {
+			msg = errTimeEntryHidden
+		}
+		setErrHead(w, msg)
+		w.WriteHeader(htmxRefusalStatus(r, code))
+		fmt.Fprintf(w, `<div style="color:var(--red);font-size:12px;padding:8px 0">%s</div>`, esc(msg))
+		return
+	}
+	note := h.timeNoteFor(r, &res)
+	setNoticeHead(w, note)
+	fmt.Fprintf(w, `<div style="color:var(--green);font-size:12px;padding:8px 0"><i class="ti ti-check"></i> Zeit gestoppt%s</div>`, timeNoteSuffix(note))
 }
 
 func parseDateTimeLocal(v string) (time.Time, error) {
@@ -4752,7 +4872,11 @@ func parseDateTimeLocal(v string) (time.Time, error) {
 }
 
 func (h *Handler) TimeStartWeb(w http.ResponseWriter, r *http.Request) {
-	r.ParseMultipartForm(32 << 20) // FIX: r.ParseForm() parst kein multipart/form-data (FormData+fetch)
+	r.ParseMultipartForm(32 << 20)                     // FIX: r.ParseForm() parst kein multipart/form-data (FormData+fetch)
+	if err := h.constructionGuardForm(r); err != nil { // Anlage im Bau (Projektmodus)
+		gateDeny(w, r, msgConstructionLocked, msgConstructionLocked)
+		return
+	}
 	u := getUser(r)
 	in := &timetracking.CreateEntryInput{
 		RefType:     timetracking.RefType(r.FormValue("ref_type")),
@@ -4765,18 +4889,16 @@ func (h *Handler) TimeStartWeb(w http.ResponseWriter, r *http.Request) {
 	if !h.timeTargetInput(w, r, in) {
 		return
 	}
-	e, err := h.time.Start(r.Context(), in, u.ID)
-	if errors.Is(err, archive.ErrArchived) { // archivierter Vorgang (archive_guard.go)
-		http.Error(w, h.archiveBlockMsg(r), http.StatusLocked)
+	// Start: beendet die anderen laufenden Zeiten der Person; dieselbe Zeit läuft schon → nichts geschrieben
+	e, res, err := h.time.StartWith(r.Context(), in, u.ID, timeOptsFromForm(r, u.ID))
+	if err != nil { // archivierter Vorgang 423 (archive_guard.go), Ablehnung 409 mit dem Satz
+		code, msg := h.timeFail(r, err)
+		http.Error(w, msg, code)
 		return
 	}
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	if !h.timeAfterStart(w, r, e, in) {
-		return
-	}
+	// Die Buchung ist festgeschrieben: ab hier nie 500. Läuft dieselbe Zeit schon, setzt eine mitgegebene
+	// Tätigkeit sie nach (ohne Tätigkeit bleibt die bisherige).
+	setNoticeHead(w, joinNotes(h.timeNoteFor(r, &res), h.timeAfterStart(r, e, in, res.Running)))
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -4809,22 +4931,43 @@ func (h *Handler) timeTargetInput(w http.ResponseWriter, r *http.Request, in *ti
 	return true
 }
 
-// timeAfterStart setzt die Tätigkeit der neuen Buchung. Bei Zielen ohne Vorgang auch ohne Tätigkeit: die
-// Kostenstelle kommt dann von der Anlage.
-func (h *Handler) timeAfterStart(w http.ResponseWriter, r *http.Request, e *timetracking.TimeEntry, in *timetracking.CreateEntryInput) bool {
+// setTimeActivityAfter setzt die Tätigkeit nach dem Festschreiben (Tests stellen hier einen Fehler nach).
+var setTimeActivityAfter = func(h *Handler, ctx context.Context, id, activityID string) error {
+	return h.setTimeActivity(ctx, id, activityID)
+}
+
+// timeAfterStart setzt die Tätigkeit der Buchung. Bei Zielen ohne Vorgang auch ohne Tätigkeit: die Kostenstelle
+// kommt dann von der Anlage. Bei einer schon laufenden Zeit nur mit mitgegebener Tätigkeit. Die Buchung ist da schon
+// festgeschrieben: Scheitert das Setzen, kommt kein Fehler, sondern ein Hinweis (der Fehler steht im Protokoll).
+func (h *Handler) timeAfterStart(r *http.Request, e *timetracking.TimeEntry, in *timetracking.CreateEntryInput, running bool) string {
 	a := r.FormValue("activity_id")
-	if e == nil || (a == "" && in.TargetKind == "") {
-		return true
+	if e == nil || (a == "" && (in.TargetKind == "" || running)) {
+		return ""
 	}
-	if err := h.setTimeActivity(r.Context(), e.ID, a); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return false
+	if err := setTimeActivityAfter(h, r.Context(), e.ID, a); err != nil {
+		componentLog("zeit").Error().Err(err).Str("eintrag", e.ID).Msg("Tätigkeit nach dem Buchen nicht gespeichert")
+		return tr(h.requestLang(r), "Tätigkeit nicht gespeichert – die Zeit ist gebucht, bitte die Tätigkeit in der Buchung nachtragen.")
 	}
-	return true
+	return ""
+}
+
+// joinNotes hängt Hinweise mit Leerzeichen aneinander (leere fallen weg).
+func joinNotes(notes ...string) string {
+	out := make([]string, 0, len(notes))
+	for _, n := range notes {
+		if n = strings.TrimSpace(n); n != "" {
+			out = append(out, n)
+		}
+	}
+	return strings.Join(out, " ")
 }
 
 func (h *Handler) TimeManualWeb(w http.ResponseWriter, r *http.Request) {
-	r.ParseMultipartForm(32 << 20) // FIX: r.ParseForm() parst kein multipart/form-data (FormData+fetch)
+	r.ParseMultipartForm(32 << 20)                     // FIX: r.ParseForm() parst kein multipart/form-data (FormData+fetch)
+	if err := h.constructionGuardForm(r); err != nil { // Anlage im Bau (Projektmodus)
+		gateDeny(w, r, msgConstructionLocked, msgConstructionLocked)
+		return
+	}
 	u := getUser(r)
 	startedAt, err := parseDateTimeLocal(r.FormValue("started_at"))
 	if err != nil || startedAt.IsZero() {
@@ -4832,6 +4975,14 @@ func (h *Handler) TimeManualWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	endedAt, err := parseDateTimeLocal(r.FormValue("ended_at"))
+	if err == nil && !endedAt.IsZero() && endedAt.Before(startedAt) {
+		// derselbe Satz und Status wie die Schnittstelle (eine Quelle: timecheck)
+		if verr := timecheck.Validate(startedAt, &endedAt); verr != nil {
+			code, msg := h.timeFail(r, verr)
+			http.Error(w, msg, code)
+			return
+		}
+	}
 	if err != nil || endedAt.IsZero() || !endedAt.After(startedAt) {
 		http.Error(w, "Endzeit ist ungültig", http.StatusBadRequest)
 		return
@@ -4849,18 +5000,15 @@ func (h *Handler) TimeManualWeb(w http.ResponseWriter, r *http.Request) {
 	if !h.timeTargetInput(w, r, in) {
 		return
 	}
-	e, err := h.time.Start(r.Context(), in, u.ID)
-	if errors.Is(err, archive.ErrArchived) { // archivierter Vorgang (archive_guard.go)
-		http.Error(w, h.archiveBlockMsg(r), http.StatusLocked)
+	// mit Ende: nur anlegen; Überschneidung, Zukunft → 409 mit dem Satz
+	e, res, err := h.time.StartWith(r.Context(), in, u.ID, timeOptsFromForm(r, u.ID))
+	if err != nil { // archivierter Vorgang 423 (archive_guard.go)
+		code, msg := h.timeFail(r, err)
+		http.Error(w, msg, code)
 		return
 	}
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	if !h.timeAfterStart(w, r, e, in) {
-		return
-	}
+	// festgeschrieben: ab hier nie 500 (Tätigkeit nicht gespeichert → Hinweis)
+	setNoticeHead(w, joinNotes(h.timeNoteFor(r, &res), h.timeAfterStart(r, e, in, false)))
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -4870,7 +5018,8 @@ func (h *Handler) TimeDeleteWeb(w http.ResponseWriter, r *http.Request) {
 	if h.db == nil { // ohne Datenbank (nur Tests): bisheriger Weg
 		isAdmin := h.hasPerm(r, "timetracking.view_all")
 		if err := h.time.Delete(r.Context(), entryID, u.ID, isAdmin); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			code, msg := h.timeFail(r, err)
+			http.Error(w, msg, code)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -4883,6 +5032,12 @@ func (h *Handler) TimeDeleteWeb(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	cur, err := readTimeEntryCur(ctx, h.db, entryID, false)
 	if err != nil {
+		http.Error(w, errTimeEntryHidden, http.StatusNotFound)
+		return
+	}
+	// fremde Buchung an einer Anlage im Bau: wie unbekannt – vor der Archivprüfung, deren Antwort
+	// sonst verriete, dass es den Vorgang gibt
+	if cur.UserID != u.ID && h.timeEntryLocked(r, cur) {
 		http.Error(w, errTimeEntryHidden, http.StatusNotFound)
 		return
 	}
@@ -4904,27 +5059,35 @@ func (h *Handler) TimeDeleteWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// Archivierter Vorgang: Löschen und Verlaufseintrag zusammen (eine Transaktion).
-	var ex timeExecer = h.db
-	var tx pgx.Tx
+	// Löschen über die Schreibstelle in einer Transaktion: Person sperren, geprüften Stand sperren, löschen;
+	// bei einem archivierten Vorgang samt Verlaufseintrag.
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		http.Error(w, "Löschen fehlgeschlagen.", http.StatusInternalServerError)
+		return
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
 	var oldText string
 	if archived {
-		if tx, err = h.db.Begin(ctx); err != nil {
+		if err := timecheck.Lock(ctx, tx, cur.UserID); err != nil {
 			http.Error(w, "Löschen fehlgeschlagen.", http.StatusInternalServerError)
 			return
 		}
-		defer tx.Rollback(ctx) //nolint:errcheck
 		var st time.Time
 		var en *time.Time
-		if err := tx.QueryRow(ctx, `SELECT started_at, ended_at FROM time_entries WHERE id = $1::uuid`, entryID).Scan(&st, &en); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT started_at, ended_at FROM time_entries WHERE id = $1::uuid FOR UPDATE`, entryID).Scan(&st, &en); err != nil {
 			http.Error(w, errTimeEntryHidden, http.StatusNotFound)
 			return
 		}
-		oldText, ex = timeEntryText(st, en), tx
+		oldText = timeEntryText(st, en)
 	}
-	gone, err := deleteTimeEntry(ctx, ex, entryID, cur, checkDepts, needDept)
+	gone, err := deleteTimeEntry(ctx, h.timeWriter(), tx, entryID, cur, checkDepts, needDept)
 	if err != nil {
-		http.Error(w, "Löschen fehlgeschlagen.", http.StatusInternalServerError)
+		code, msg := h.timeFail(r, err)
+		if code == http.StatusInternalServerError {
+			msg = "Löschen fehlgeschlagen."
+		}
+		http.Error(w, msg, code)
 		return
 	}
 	if !gone {
@@ -4932,17 +5095,16 @@ func (h *Handler) TimeDeleteWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if archived {
-		if err := timeArchivedHistory(ctx, tx, cur, "gelöscht", oldText, "", reason, u.ID); err != nil || tx.Commit(ctx) != nil {
+		if err := timeArchivedHistory(ctx, tx, cur, "gelöscht", oldText, "", reason, u.ID); err != nil {
 			http.Error(w, "Löschen fehlgeschlagen.", http.StatusInternalServerError)
 			return
 		}
 	}
+	if err := tx.Commit(ctx); err != nil {
+		http.Error(w, "Löschen fehlgeschlagen.", http.StatusInternalServerError)
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
-}
-
-// timeExecer: Datenbank oder Transaktion für ein einzelnes Exec.
-type timeExecer interface {
-	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
 }
 
 const errTimeEntryMoved = "Eintrag wurde inzwischen geändert. Bitte neu laden."
@@ -4952,6 +5114,10 @@ const errTimeEntryMoved = "Eintrag wurde inzwischen geändert. Bitte neu laden."
 // mit in deleteTimeEntry.
 func (h *Handler) timeDeleteScope(r *http.Request, cur timeEntryCur) (depts string, need, ok bool) {
 	if !h.hasPerm(r, "timetracking.view_all") {
+		return "", false, false
+	}
+	// fremde Buchung an einer Anlage im Bau (eigene Anlage oder die ihres Vorgangs): nur Mitglieder
+	if u := getUser(r); u != nil && cur.UserID != u.ID && h.timeEntryLocked(r, cur) {
 		return "", false, false
 	}
 	if h.rbac == nil { // nur Tests mit hasPermHook: keine Abteilungen
@@ -4969,23 +5135,42 @@ func (h *Handler) timeDeleteScope(r *http.Request, cur timeEntryCur) (depts stri
 	return strings.Join(list, ","), true, true
 }
 
-// deleteTimeEntry löscht die Buchung nur, wenn Person und Anlage (und bei need die Abteilungen) noch dem
-// geprüften Stand entsprechen – sonst könnte eine inzwischen in eine fremde Abteilung verschobene
-// Buchung gelöscht werden. false = inzwischen geändert oder weg.
-func deleteTimeEntry(ctx context.Context, ex timeExecer, id string, cur timeEntryCur, depts string, need bool) (bool, error) {
-	tag, err := ex.Exec(ctx, `DELETE FROM time_entries te WHERE te.id = $1::uuid AND te.user_id = $2::uuid
+// deleteTimeEntry löscht die Buchung über die Schreibstelle nur, wenn Person und Anlage (und bei need die
+// Abteilungen) noch dem geprüften Stand entsprechen – sonst könnte eine inzwischen in eine fremde Abteilung
+// verschobene Buchung gelöscht werden. Erst die Person sperren (timecheck.Lock), dann die Zeile im geprüften
+// Stand FOR UPDATE, dann löschen. false = inzwischen geändert oder weg (nichts gelöscht).
+func deleteTimeEntry(ctx context.Context, w *timecheck.Writer, tx pgx.Tx, id string, cur timeEntryCur, depts string, need bool) (bool, error) {
+	if err := timecheck.Lock(ctx, tx, cur.UserID); err != nil {
+		return false, err
+	}
+	var one int
+	err := tx.QueryRow(ctx, `SELECT 1 FROM time_entries te WHERE te.id = $1::uuid AND te.user_id = $2::uuid
 		AND COALESCE(te.infrastructure_id::text,'') = $3
 		AND (NOT $4 OR COALESCE((SELECT string_agg(x.d, ',' ORDER BY x.d) FROM (
 			SELECT idp.department_id::text AS d FROM infrastructure_department idp WHERE idp.infrastructure_id = te.infrastructure_id
-			UNION SELECT u.department_id::text FROM users u WHERE u.id = te.user_id AND te.infrastructure_id IS NULL AND u.department_id IS NOT NULL) x), '') = $5)`,
-		id, cur.UserID, cur.InfraID, need, depts)
-	return err == nil && tag.RowsAffected() > 0, err
+			UNION SELECT u.department_id::text FROM users u WHERE u.id = te.user_id AND te.infrastructure_id IS NULL AND u.department_id IS NOT NULL) x), '') = $5)
+		FOR UPDATE OF te`,
+		id, cur.UserID, cur.InfraID, need, depts).Scan(&one)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if _, err := w.Delete(ctx, tx, id, ""); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 func (h *Handler) TimeEditWeb(w http.ResponseWriter, r *http.Request) {
 	u := getUser(r)
 	isAdmin := h.hasPerm(r, "timetracking.view_all")
 	r.ParseMultipartForm(32 << 20)
+	if err := h.constructionGuardForm(r); err != nil { // Anlage im Bau (Projektmodus)
+		gateDeny(w, r, msgConstructionLocked, msgConstructionLocked)
+		return
+	}
 	started, err := time.ParseInLocation("2006-01-02T15:04", r.FormValue("started_at"), time.Local)
 	if err != nil {
 		http.Error(w, "ungueltiges startdatum", http.StatusBadRequest)
@@ -5014,7 +5199,9 @@ func (h *Handler) TimeEditWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := h.time.Update(r.Context(), entryID, u.ID, isAdmin, in); err != nil {
-			fail(http.StatusBadRequest, err.Error())
+			code, msg := h.timeFail(r, err)
+			setErrHead(w, msg)
+			fail(code, msg)
 			return
 		}
 		fmt.Fprintf(w, `<div style="color:var(--green);font-size:12px">Gespeichert</div>`)
@@ -5035,6 +5222,11 @@ func (h *Handler) TimeEditWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	own := cur.UserID == u.ID
+	// fremde Buchung an einer Anlage im Bau: wie unbekannt – vor der Archivprüfung
+	if !own && h.timeEntryLocked(r, cur) {
+		fail(http.StatusNotFound, errTimeEntryHidden)
+		return
+	}
 	// Vorgang archiviert: nur mit „Zeiten aller sehen“ in der Abteilung und Grund (Festlegung 8)
 	archived, reason, code, msg := h.timeArchivedCheck(r, cur)
 	if code != 0 {
@@ -5073,6 +5265,12 @@ func (h *Handler) TimeEditWeb(w http.ResponseWriter, r *http.Request) {
 	if timeEditBeforeLock != nil {
 		timeEditBeforeLock()
 	}
+	// Zeit 1: erst die Sperre der Person (wie jede Schreibstelle), dann die Zeile.
+	if err := timecheck.Lock(ctx, tx, cur.UserID); err != nil {
+		code, msg := h.timeFail(r, err)
+		fail(code, msg)
+		return
+	}
 	locked, err := readTimeEntryCur(ctx, tx, entryID, true)
 	if err != nil {
 		fail(http.StatusNotFound, errTimeEntryHidden)
@@ -5082,33 +5280,66 @@ func (h *Handler) TimeEditWeb(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusConflict, "Eintrag wurde inzwischen geändert. Bitte neu laden.")
 		return
 	}
-	if _, err := tx.Exec(ctx, `UPDATE time_entries
-		SET description=COALESCE(NULLIF($1,''), description), started_at=$2, ended_at=$3,
-		    duration_min=CASE WHEN $3::timestamptz IS NULL THEN NULL ELSE EXTRACT(EPOCH FROM ($3::timestamptz - $2::timestamptz))/60 END
-		WHERE id=$4::uuid`, in.Description, in.StartedAt, in.EndedAt, entryID); err != nil {
-		fail(http.StatusBadRequest, "Speichern nicht möglich.")
+	// Das Formular kennt nur Minuten: dieselbe Minute heißt „unverändert“ (gespeicherte Sekunden bleiben).
+	var oldStart time.Time
+	var oldEnd *time.Time
+	if err := tx.QueryRow(ctx, `SELECT started_at, ended_at FROM time_entries WHERE id = $1::uuid`, entryID).Scan(&oldStart, &oldEnd); err != nil {
+		code, msg := h.timeFail(r, err)
+		fail(code, msg)
+		return
+	}
+	in.StartedAt, in.EndedAt = keepSameMinute(in.StartedAt, in.EndedAt, oldStart, oldEnd)
+	var desc *string
+	if in.Description != "" { // leer = Text bleibt (wie bisher)
+		desc = &in.Description
+	}
+	// Zeit 1 (7b): eine von der Person korrigierte Zeit wird bei einer Überschneidung in die längste freie Strecke
+	// eingepasst; nur ohne freie Lücke kommt die Ablehnung (unter htmx 200 mit X-PDH-Error, ein echter Fehler bleibt 500)
+	opts := timeOptsFromForm(r, u.ID)
+	opts.Mode = timecheck.FitEdit
+	res, err := h.timeWriter().Change(ctx, tx, entryID, "", timecheck.Change{StartedAt: in.StartedAt, EndedAt: in.EndedAt, Description: desc}, opts)
+	if err != nil {
+		code, msg := h.timeFail(r, err)
+		setErrHead(w, msg)
+		fail(htmxRefusalOnly(r, err, code), msg)
 		return
 	}
 	if infra != nil {
-		if err := applyTimeInfraQ(ctx, tx, entryID, infra.NewID); err != nil {
-			fail(http.StatusInternalServerError, "Anlage konnte nicht gespeichert werden.")
+		if err := timecheck.SetInfra(ctx, tx, entryID, infra.NewID); err != nil {
+			code, msg := h.timeFail(r, err)
+			if code == http.StatusInternalServerError {
+				msg = "Anlage konnte nicht gespeichert werden."
+			}
+			fail(code, msg)
 			return
 		}
 	}
 	if activitySent {
-		if err := setTimeActivityQ(ctx, tx, entryID, r.FormValue("activity_id")); err != nil {
-			fail(http.StatusBadRequest, "Tätigkeit konnte nicht gespeichert werden.")
+		if err := timecheck.SetActivity(ctx, tx, entryID, r.FormValue("activity_id")); err != nil {
+			code, msg := h.timeFail(r, err)
+			if code == http.StatusInternalServerError {
+				code, msg = http.StatusBadRequest, "Tätigkeit konnte nicht gespeichert werden."
+			}
+			fail(code, msg)
 			return
 		}
 	}
 	if archived {
-		if err := timeArchivedHistory(ctx, tx, cur, "geändert", timeCurText(cur), timeEntryText(in.StartedAt, in.EndedAt), reason, u.ID); err != nil {
+		// gebuchte Zeiten (nach dem Einpassen), nicht die eingegebenen
+		if err := timeArchivedHistory(ctx, tx, cur, "geändert", timeCurText(cur), timeEntryText(res.StartedAt, res.EndedAt), reason, u.ID); err != nil {
 			fail(http.StatusInternalServerError, "Speichern nicht möglich.")
 			return
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		fail(http.StatusInternalServerError, "Speichern nicht möglich.")
+		return
+	}
+	// eingepasst: Hinweis mit der gebuchten Strecke für die Statusleiste, im Baustein kurz
+	lang := h.requestLang(r)
+	setNoticeHead(w, timeFitNote(lang, res))
+	if res.Shortened {
+		fmt.Fprintf(w, `<div style="color:var(--green);font-size:12px">%s</div>`, esc(tr(lang, "Gespeichert – eingepasst: %s", timeSpanText(lang, res.StartedAt, res.EndedAt))))
 		return
 	}
 	fmt.Fprintf(w, `<div style="color:var(--green);font-size:12px">Gespeichert</div>`)
@@ -5255,6 +5486,10 @@ func (h *Handler) mayEditOtherTime(r *http.Request, cur timeEntryCur) bool {
 	if !h.hasPerm(r, "timetracking.view_all") {
 		return false
 	}
+	// fremde Buchung an einer Anlage im Bau (eigene Anlage oder die ihres Vorgangs): nur Mitglieder
+	if u := getUser(r); u != nil && cur.UserID != u.ID && h.timeEntryLocked(r, cur) {
+		return false
+	}
 	if h.rbac == nil { // nur Tests mit hasPermHook: keine Abteilungen
 		return true
 	}
@@ -5335,23 +5570,6 @@ func (h *Handler) prepareTimeInfra(r *http.Request, cur timeEntryCur, own bool, 
 	return c, 0, ""
 }
 
-// applyTimeInfraQ speichert die Anlage einer Zeitbuchung (auch in einer Transaktion).
-// Bei einer Buchung auf eine Anlage zeigt auch der Bezug (ref_id) auf sie. Die
-// Kostenstelle folgt wie beim Anlegen: Tätigkeit vor Anlage – aber nur, wo sie bisher
-// schon so ermittelt wurde (Tätigkeit gesetzt oder Zeit ohne Vorgang); sonst bleibt
-// sie unverändert.
-func applyTimeInfraQ(ctx context.Context, q execQ, entryID, infraID string) error {
-	_, err := q.Exec(ctx, `UPDATE time_entries te SET
-		infrastructure_id = $2::uuid,
-		ref_id = CASE WHEN te.target_kind = 'plant' AND $2::uuid IS NOT NULL THEN $2::uuid ELSE te.ref_id END,
-		cost_center_id = CASE WHEN te.activity_id IS NOT NULL OR te.target_kind IS NOT NULL
-			THEN COALESCE((SELECT cost_center_id FROM cost_activities WHERE id = te.activity_id),
-			              (SELECT cost_center_id FROM infrastructure WHERE id = $2::uuid))
-			ELSE te.cost_center_id END
-		WHERE te.id = $1::uuid`, entryID, nullIfEmpty(infraID))
-	return err
-}
-
 func (h *Handler) ChecklistsPage(w http.ResponseWriter, r *http.Request) {
 	if !h.hasPerm(r, "maintenance.view") { // wie GET /api/v1/checklists (dept_scope.go)
 		http.Error(w, tr(h.requestLang(r), "Keine Berechtigung."), http.StatusForbidden)
@@ -5410,6 +5628,7 @@ func (h *Handler) ITPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	data.Types, data.Filters = itTypeOptions(cats, ""), itFilterOptions(cats)
+	infraLabel := h.constructionLabeler(r) // Anlage im Bau: nur „Pfad bis zum obersten Knoten – Im Bau“
 	for _, a := range all {
 		if visible != nil && !visible[a.ID] {
 			continue
@@ -5429,7 +5648,7 @@ func (h *Handler) ITPage(w http.ResponseWriter, r *http.Request) {
 			StatusLabel: statusLabels[string(a.Status)], StatusClass: statusClasses[string(a.Status)],
 			IPAddress: a.IPAddress, Hostname: a.Hostname,
 			Manufacturer: a.Manufacturer, Model: a.Model, SerialNo: a.SerialNo, Location: a.Location,
-			InfraName: a.InfraName, Notes: a.Notes,
+			InfraName: itInfraLabel(infraLabel, a), Notes: a.Notes,
 		})
 	}
 	data.NetCandidates = h.itNetOpenCandidates(r.Context())
@@ -5542,6 +5761,9 @@ func (h *Handler) ITDetail(w http.ResponseWriter, r *http.Request) {
 		Types:    itTypeOptions(cats, string(a.Type)),
 		Notice:   itNetDetailNotices[r.URL.Query().Get("n")], Err: itNetDetailErrors[r.URL.Query().Get("e")],
 	}
+	// Anlage im Bau: Anzeige und Auswahl nur „… – Im Bau“, die gespeicherte Kennung bleibt Wert der
+	// Auswahl (Festlegung 15: Speichern ohne Anlagenwechsel geht über constructionKeep)
+	data.Asset.InfraName, _ = h.constructionInfraLabel(r, data.Asset.InfrastructureID, data.Asset.InfraName)
 	data.Supplier = h.itSupplierLink(ctx, id)
 	if data.Supplier != nil {
 		data.SupplierID = data.Supplier.ID
@@ -5659,4 +5881,14 @@ func maintUpcoming(m *maintenance.MaintenanceTask, now time.Time) bool {
 		upFrom = time.Date(u.Year(), u.Month(), u.Day(), 0, 0, 0, 0, time.Local)
 	}
 	return due.After(today.AddDate(0, 0, 7)) && upFrom.After(today)
+}
+
+// openedUserKey: Kürzel der Person für die Browser-Ablage „Geöffnet“ – je Person verschieden, damit ein
+// anderes Konto im selben Browser die Liste nicht sieht; ohne Person leer (keine Ablage).
+func openedUserKey(userID string) string {
+	if userID == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte("pdh-opened:" + userID))
+	return hex.EncodeToString(sum[:6])
 }

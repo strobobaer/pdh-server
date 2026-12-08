@@ -12,6 +12,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"pdh/internal/core/infrastructure"
+	"pdh/pkg/database"
 )
 
 // Infrastruktur-Stammdaten: Topologie-Baum (/infrastructure) und Detailseite
@@ -36,6 +37,14 @@ type InfraPageData struct {
 	DowntimeView    bool                // Katalog der Stillstandsgründe sichtbar (downtime.view)
 	DowntimeEdit    bool
 	DowntimeAdmin   bool
+	// Haken „als Anlage im Bau anlegen“ (construction_switch.go; nur mit Schalter und Sonderrecht)
+	ConstructionCreate constructionCreateView
+}
+
+// constructionCreateView: Haken beim Anlegen (Vorlage „construction-create“).
+type constructionCreateView struct {
+	Show     bool
+	Projects []constructionProjectOption
 }
 
 type InfraNodeView struct {
@@ -59,6 +68,13 @@ type InfraNodeView struct {
 	CostCenterNumber string
 	CostCenterName   string
 	Children         []InfraNodeView
+
+	// Projektmodus (markConstruction, construction_tree.go): Construction = im Bau; Locked = für
+	// die Person gesperrt (nur Name und Typ, keine Unteranlagen, kein Verweis). Projekt und
+	// Mitgliederzahl nur bei sichtbaren Knoten im Bau (Projektname nur mit Sicht auf das Projekt).
+	Construction, Locked bool
+	ConstructionProject  string
+	ConstructionMembers  int
 }
 
 // InstalledLabel: Inbetriebnahme als TT.MM.JJJJ.
@@ -157,7 +173,19 @@ func flattenNodes(nodes []InfraNodeView, prefix, skipID string) []InfraNodeView 
 	return flat
 }
 
-func (h *Handler) infraTreeViews(ctx context.Context) []InfraNodeView {
+// infraTypeCounts zählt die Knoten je Typ aus dem Baum, den die Person sieht. Die Zählzeile der
+// Seite „Infrastruktur“ verrät so keine verborgenen Unteranlagen (Anlagen im Bau).
+func infraTypeCounts(flat []InfraNodeView) map[string]int {
+	counts := map[string]int{}
+	for _, n := range flat {
+		counts[n.Type]++
+	}
+	return counts
+}
+
+// infraTreeRaw: der ganze Anlagenbaum OHNE Bau-Sperre – nur für infraTreeFor und die Ausnahmen in
+// TestInfraTreeRawCallers (Schnellübersicht, B2); Seiten nehmen infraTreeFor (construction_tree.go).
+func (h *Handler) infraTreeRaw(ctx context.Context) []InfraNodeView {
 	tree, err := h.infra.GetTree(ctx)
 	if err != nil {
 		componentLog("infrastruktur").Warn().Err(err).Msg("baum laden")
@@ -182,14 +210,12 @@ func (h *Handler) Infrastructure(w http.ResponseWriter, r *http.Request) {
 		BaseData: h.baseData(r, "infrastructure", "Infrastruktur", "Schnellzugriff"),
 		Types:    infraTypes, Message: q.Get("msg"), Error: q.Get("err"),
 	}
-	data.Tree = h.infraTreeViews(ctx)
+	data.Tree = h.infraTreeFor(r)
 	data.AllNodes = flattenNodes(data.Tree, "", "")
 	if tagIDs := h.categoryFilterIDs(r, "infrastructure"); tagIDs != nil {
 		data.Tree = pruneInfraTree(data.Tree, tagIDs) // Pfad zu Treffern bleibt sichtbar
 	}
-	if stats, err := h.infra.GetStats(ctx); err == nil {
-		data.Stats = stats
-	}
+	data.Stats = infraTypeCounts(data.AllNodes) // nur Sichtbares zählen (Anlagen im Bau, Abteilungen)
 	data.DueObligations = h.dueObligationsFor(r)
 	data.EasyTexts = h.easyTextCatalog(ctx)
 	if data.SetupView = h.setupCan(r, permSetupView, "") || h.setupCan(r, permSetupEdit, ""); data.SetupView {
@@ -201,7 +227,9 @@ func (h *Handler) Infrastructure(w http.ResponseWriter, r *http.Request) {
 		data.DowntimeEdit = h.setupCan(r, permDowntimeEdit, "")
 		data.DowntimeAdmin = h.setupCan(r, permDowntimeAdmin, "")
 		data.DowntimeCatalog = h.downtimeCatalog(ctx)
+		data.DowntimeCatalog.Archive = h.coreMay(r, permDowntimeEdit) // wie /core/settings/downtime-web
 	}
+	data.ConstructionCreate.Show, data.ConstructionCreate.Projects = h.constructionCreateOptions(r)
 	h.render(w, "infrastructure", data)
 }
 
@@ -212,11 +240,21 @@ func infraRedirect(w http.ResponseWriter, r *http.Request, target, msg string, e
 		sep = "&"
 	}
 	if err != nil {
-		target += sep + "err=" + url.QueryEscape(friendlyDBError(err))
+		target += sep + "err=" + url.QueryEscape(infraErrText(err))
 	} else if msg != "" {
 		target += sep + "msg=" + url.QueryEscape(msg)
 	}
 	http.Redirect(w, r, target, http.StatusSeeOther)
+}
+
+// infraErrText: Fehler für die Anzeige – bekannte Fälle mit eigenem Satz (friendlyDBError), die
+// Ablehnung eines Auslösers mit dessen Satz, jeder andere technische Fehler allgemein (nie der
+// Wortlaut der Datenbank; database.UserError protokolliert ihn).
+func infraErrText(err error) string {
+	if s := friendlyDBError(err); s != err.Error() {
+		return s
+	}
+	return database.UserError(err).Error()
 }
 
 // infraParentAllowed: darf die Person unter diesem Element anlegen bzw. ein Element
@@ -285,7 +323,26 @@ func (h *Handler) InfraCreate(w http.ResponseWriter, r *http.Request) {
 		infraRedirect(w, r, back, "", err)
 		return
 	}
-	node, err := h.infra.Create(ctx, in)
+	// Haken „als Anlage im Bau anlegen“ (Projektmodus, construction_switch.go): Sonderrecht am
+	// übergeordneten Element (oberste Ebene: überall) und Sicht auf das Projekt; ohne Schalter zählt er nicht
+	construction, projectID, status, msg := h.constructionCreateArg(r, parentID)
+	if status == http.StatusForbidden {
+		setErrHead(w, msg)
+		http.Error(w, msg, status)
+		return
+	} else if status != 0 {
+		infraRedirect(w, r, back, "", errors.New(msg))
+		return
+	}
+	if construction {
+		if h.Mirror().On {
+			h.mirrorRefuse(w, r)
+			return
+		}
+		h.infraCreateConstruction(w, r, in, projectID, t.Label, back)
+		return
+	}
+	node, err := h.infraCreateLocked(r, in, parentID)
 	if err != nil {
 		componentLog("infrastruktur").Error().Err(err).Msg("anlegen")
 		infraRedirect(w, r, back, "", err)
@@ -294,6 +351,54 @@ func (h *Handler) InfraCreate(w http.ResponseWriter, r *http.Request) {
 	h.addHistory(ctx, "infrastructure", node.ID, "create", "", "", name, t.Label+" angelegt", getUser(r).ID)
 	infraRedirect(w, r, "/infrastructure/"+node.ID+"?tab=master",
 		t.Label+" „"+name+"“ angelegt – jetzt die weiteren Stammdaten ergänzen und speichern.", nil)
+}
+
+// infraCreateLocked: Bau-Sperre nehmen, unter ihr prüfen und schreiben. Die Freigabe hängt an defer
+// (auch bei einem Panic); geantwortet wird erst danach.
+func (h *Handler) infraCreateLocked(r *http.Request, in *infrastructure.CreateInput, parentID string) (*infrastructure.Infrastructure, error) {
+	release, err := h.infraWriteLock(r, func() error { return h.infraParentAllowed(r, parentID) })
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	if infraInLockHook != nil {
+		infraInLockHook()
+	}
+	return h.infra.Create(r.Context(), in)
+}
+
+// infraCreateConstruction: Anlage anlegen und in derselben Transaktion als Anlage im Bau
+// kennzeichnen (setConstruction); danach gilt der Stand der Anlagen im Bau als verworfen.
+func (h *Handler) infraCreateConstruction(w http.ResponseWriter, r *http.Request, in *infrastructure.CreateInput, projectID, typeLabel, back string) {
+	ctx := r.Context()
+	uid := getUser(r).ID
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		infraRedirect(w, r, back, "", err)
+		return
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	node, err := h.infra.CreateTx(ctx, tx, in)
+	if err != nil {
+		componentLog("infrastruktur").Error().Err(err).Msg("anlegen im bau")
+		infraRedirect(w, r, back, "", database.Refused(err))
+		return
+	}
+	if err := historyTx(ctx, tx, "infrastructure", node.ID, "create", "", "", in.Name, typeLabel+" angelegt", uid); err != nil {
+		infraRedirect(w, r, back, "", err)
+		return
+	}
+	if err := h.setConstruction(ctx, tx, r, node.ID, projectID, uid, nil); err != nil {
+		infraRedirect(w, r, back, "", constructionUserErr(err))
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		infraRedirect(w, r, back, "", err)
+		return
+	}
+	h.forgetConstruction()
+	infraRedirect(w, r, "/infrastructure/"+node.ID+"?tab=master",
+		typeLabel+" „"+in.Name+"“ als Anlage im Bau angelegt – jetzt die weiteren Stammdaten ergänzen und speichern.", nil)
 }
 
 type InfraDetailData struct {
@@ -329,23 +434,24 @@ type InfraDetailData struct {
 	Partners         []partnerOption      // Auswahl „Lieferant“ im Pflichtenheft (nur wenn eine Art bearbeitet werden darf)
 	ObligationCount  int                  // sichtbare, nicht ersetzte Einträge (Zähler am Reiter)
 	ObligationDue    int                  // davon überfällig oder im Vorlauf
-	HMIBar           SortBar             // Sortierung „Letzte Zugriffe“ am HMI (Vorlage, das Skript lädt neu)
-	ObligationBar    SortBar             // Sortierung der Nachweise
-	ObligationHasLog bool                // mindestens ein Nachweis vorhanden (Leiste zeigen)
-	Users            []UserOption        // Verantwortliche
-	Today            string              // JJJJ-MM-TT (Formular „erledigt am“)
-	EasyTexts        []easyText          // Reiter „Meldetexte“ (easy_texts.go)
-	EasyTextCount    int                 // davon an dieser Anlage wirksam
-	SetupTab         setupInfraTab       // Reiter „Rüsttasten“ und Höchstdauer (setup_catalog.go)
-	DowntimeTab      downtimeInfraTab    // Reiter „Stillstandsgründe“ (downtime_catalog.go)
-	RecordKinds      map[string]bool     // Arten im Reiter „Vorgänge“ (Ansichtsrecht)
-	WorkTab          workInfraTab        // Reiter „Arbeitszeiten“ (work_times_web.go)
-	SetupState       string              // Kennzeichen "running" / "fault" / "" (setup_easy.go)
-	Chamber          []chamberGroup      // Trockenkammer: Reiter „Bauteile“ (chamber.go)
-	ChamberNOK       int                 // davon NOK
-	ChamberParts     []chamberPartOption // Vorschlagsliste „Typ (Ersatzteil)“
-	ESPPDHTab        bool                // Reiter „ESPPDH“: Gerät hier und Recht dafür (infra_esppdh.go)
-	CompanyTab       bool                // Reiter „Firma“: oberster Knoten (company_web.go)
+	HMIBar           SortBar              // Sortierung „Letzte Zugriffe“ am HMI (Vorlage, das Skript lädt neu)
+	ObligationBar    SortBar              // Sortierung der Nachweise
+	ObligationHasLog bool                 // mindestens ein Nachweis vorhanden (Leiste zeigen)
+	Users            []UserOption         // Verantwortliche
+	Today            string               // JJJJ-MM-TT (Formular „erledigt am“)
+	EasyTexts        []easyText           // Reiter „Meldetexte“ (easy_texts.go)
+	EasyTextCount    int                  // davon an dieser Anlage wirksam
+	SetupTab         setupInfraTab        // Reiter „Rüsttasten“ und Höchstdauer (setup_catalog.go)
+	DowntimeTab      downtimeInfraTab     // Reiter „Stillstandsgründe“ (downtime_catalog.go)
+	RecordKinds      map[string]bool      // Arten im Reiter „Vorgänge“ (Ansichtsrecht)
+	WorkTab          workInfraTab         // Reiter „Arbeitszeiten“ (work_times_web.go)
+	SetupState       string               // Kennzeichen "running" / "fault" / "" (setup_easy.go)
+	Chamber          []chamberGroup       // Trockenkammer: Reiter „Bauteile“ (chamber.go)
+	ChamberNOK       int                  // davon NOK
+	ChamberParts     []chamberPartOption  // Vorschlagsliste „Typ (Ersatzteil)“
+	ESPPDHTab        bool                 // Reiter „ESPPDH“: Gerät hier und Recht dafür (infra_esppdh.go)
+	ConstructionCard constructionCard     // Karte „Projektmodus“ im Reiter Stammdaten (construction_switch.go)
+	CompanyTab       bool                 // Reiter „Firma“: oberster Knoten (company_web.go)
 }
 
 func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
@@ -361,12 +467,13 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
+	sight := h.infraHistorySightOf(r) // einmal je Aufruf: Filter-Haken und Bezugsauswahl
 	data := InfraDetailData{
 		BaseData:       h.baseData(r, "infrastructure", node.Name, "Untergeordnete Anlagen"),
 		Node:           infraNodeView(node),
 		Types:          infraTypes,
-		HistoryModules: infraHistoryModules,
-		CommentRefs:    h.infraCommentRefOptions(r, id),
+		HistoryModules: h.infraHistoryPageModules(r, id, sight),
+		CommentRefs:    h.infraCommentRefOptions(r, id, sight),
 		HMI:            h.hmiPermsFor(r),
 		Message:        q.Get("msg"), Error: q.Get("err"),
 	}
@@ -389,6 +496,7 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	data.HMI.Kiosk = h.kioskPerm(r, permHMIKiosk, id) // Reiter „HMI“ und Knöpfe: Recht für diese Anlage
 	data.ESPPDHTab = h.infraESPPDHTab(r, id)
+	data.ConstructionCard = h.constructionCardFor(r, id)
 	data.CompanyTab = companyTabFor(data.Node.ParentID, h.canViewInfra(r))
 	data.Today = time.Now().Format("2006-01-02")
 	data.EasyTexts = h.infraEasyTexts(ctx, id)
@@ -414,7 +522,9 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 	if data.CanEditInfra {
 		data.Departments = h.loadDepartments(ctx)
 		// als Übergeordnetes nicht wählbar: das Element selbst und seine Unteranlagen
-		for sid := range infraSubtreeIDs(h.infraTreeViews(ctx), id) {
+		// (Baum der Person: Unteranlagen gesperrter Anlagen im Bau nennt die Seite nicht, auch nicht
+		// als Kennung – die Auswahl zeigt sie ohnehin nicht)
+		for sid := range infraSubtreeIDs(h.infraTreeFor(r), id) {
 			data.ParentExclude = append(data.ParentExclude, sid)
 		}
 		sort.Strings(data.ParentExclude)
@@ -453,6 +563,14 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 			data.Children = append(data.Children, infraNodeView(c))
 		}
 		sortInfraNodes(data.Children)
+	}
+	// Projektmodus: Unteranlagen im Bau ausgegraut (Nicht-Mitglieder) bzw. mit Schild, die Anlage
+	// selbst mit Streifen für Mitglieder (gesperrt ist sie hier nie – ConstructionInfraMiddleware)
+	cs, project := h.constructionTreeSight(r)
+	data.Children = markConstruction(data.Children, cs, project)
+	if self := markConstruction([]InfraNodeView{data.Node}, cs, project); len(self) == 1 && !self[0].Locked {
+		data.Node.Construction = self[0].Construction
+		data.Node.ConstructionProject, data.Node.ConstructionMembers = self[0].ConstructionProject, self[0].ConstructionMembers
 	}
 	if node.ParentID != nil {
 		if parent, err := h.infra.GetByID(ctx, *node.ParentID); err == nil {
@@ -566,7 +684,17 @@ func (h *Handler) saveInfraMaster(ctx context.Context, r *http.Request, id strin
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx) // nach Commit ohne Wirkung
+	defer tx.Rollback(ctx)                            // nach Commit ohne Wirkung
+	if err := lockConstruction(ctx, tx); err != nil { // Umhängen und Einschalten nacheinander (Migration 260)
+		return err
+	}
+	// Bau-Zustand unter der Sperre erneut prüfen: war er bei der Prüfung oben noch anders (das Ziel
+	// wurde inzwischen zur Anlage im Bau), gilt jetzt dieselbe Regel wie beim Verschieben
+	if parentID != seenParent {
+		if err := h.infraConstructionMoveAllowed(r, tx, id, parentID); err != nil {
+			return err
+		}
+	}
 	// Typ, Übergeordnet, Datum nur, wenn das Übergeordnete seit der Prüfung gleich geblieben
 	// ist. Die Sperre (withTreeLock in InfraUpdate) schützt nur diesen Server; die Bedingung
 	// schützt auch gegen andere Schreibwege und den zweiten Server. Das UPDATE sperrt die Zeile
@@ -680,6 +808,11 @@ func (h *Handler) infraMasterAllowed(ctx context.Context, r *http.Request, id, p
 			}
 		}
 		if err := h.infraParentAllowed(r, parentID); err != nil {
+			return err
+		}
+		// Anlage im Bau: aus dem Bau heraus, hinein oder in einen anderen nur mit dem Sonderrecht
+		// (wie beim Verschieben, construction_tree.go)
+		if err := h.infraConstructionMoveAllowed(r, h.db, id, parentID); err != nil {
 			return err
 		}
 		if curParent == "" && parentID != "" {

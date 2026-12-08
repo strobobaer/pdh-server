@@ -1,0 +1,2450 @@
+===== dr =====
+
+<style>
+.sc-msg{font-size:12px;padding:8px 12px;border-radius:8px;margin-bottom:12px}
+.sc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px 16px}
+.sc-f label{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;margin-bottom:4px}
+.sc-f .help{font-size:11px;color:var(--muted);margin-top:3px}
+.sc-src{font-size:10px;font-weight:500;border-radius:999px;padding:0 6px;border:1px solid var(--border);color:var(--muted)}
+.sc-src.env{border-color:transparent;background:rgba(99,102,241,.15);color:#6366f1}
+.sc-src.db{border-color:transparent;background:rgba(59,130,246,.15);color:var(--accent)}
+.sc-src.file{border-color:transparent;background:rgba(16,185,129,.15);color:var(--green,#16a34a)}
+.sc-restart{color:var(--amber,#f59e0b)}
+.sc-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--border)}
+.sc-sub{font-size:11px;color:var(--muted)}
+.sc-steps{margin:0 0 10px 18px;font-size:13px;line-height:1.55}
+.sc-steps li{margin-bottom:8px}
+.sc-cmd{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px}
+.sc-env{border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.sc-env.warn{background:rgba(245,158,11,.10);border-color:rgba(245,158,11,.35)}
+.sc-env.ok{background:rgba(16,185,129,.10);border-color:rgba(16,185,129,.35)}
+.sc-env form{margin:0}
+.sc-env code{font-size:11px}
+.sc-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-left:4px;vertical-align:middle}
+.sc-dot.ok{background:var(--green,#16a34a)}
+.sc-dot.bad{background:var(--red,#ef4444)}
+.sc-src.still{border-color:transparent;background:rgba(245,158,11,.15);color:var(--amber,#f59e0b)}
+.sc-cmd code{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:4px 8px;font-size:12px;overflow-wrap:anywhere}
+</style>
+
+<div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap">
+  
+
+<a href="/core/settings"  class="btn btn-icon  " style="" aria-label="Zurück" title="Zurück"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-arrow-left" aria-hidden="true"></i><span class="sr-only">Zurück</span>
+</a>
+
+  <div style="flex:1;min-width:220px">
+    <h1 style="font-size:18px;font-weight:600">Server-Einstellungen</h1>
+    <p style="font-size:12px;color:var(--muted);margin-top:2px">Gespeichert in der <b>Datenbank</b> (Geheimnisse verschlüsselt). Nur Datenbank-Zugang und Schlüssel stehen in <code>/opt/pdh/.env</code>. · 12 Wert(e) am 01.12.2026 08:00 aus der <code>.env</code> übernommen.</p>
+    <p class="origin-hint" style="font-size:12px;color:var(--muted);margin-top:3px"><i class="ti ti-map-pin" aria-hidden="true"></i> Du kommst gerade aus: <b>Core-Einstellungen</b></p>
+  </div>
+  
+  <form method="post" action="/admin/server-config/restart" onsubmit="return confirm('PDH jetzt neu starten? Alle Benutzer sind für einige Sekunden getrennt; laufende Eingaben gehen nicht verloren, wenn sie gespeichert sind.')">
+    <button class="btn btn-primary" type="submit"><i class="ti ti-refresh"></i> Server neu starten</button>
+  </form>
+  
+</div>
+
+<div class="sc-msg" style="background:rgba(16,185,129,.12);color:var(--green)"><i class="ti ti-check"></i> Gespeichert.</div>
+<div class="sc-msg" style="background:rgba(239,68,68,.12);color:var(--red)"><i class="ti ti-alert-circle"></i> Eine Einstellung ist ungültig.</div>
+<div class="sc-msg" style="background:rgba(245,158,11,.12);color:var(--amber)"><i class="ti ti-refresh-alert"></i> Geändert, wirkt erst nach einem <b>Neustart</b>: Port, Betriebsart</div>
+<div class="sc-msg" style="background:rgba(59,130,246,.12);color:var(--accent)"><i class="ti ti-database-import"></i> In der Einstellungsdatei stehen 2 Wert(e), die noch nicht in der Datenbank sind: <code>PDH_SMTP_HOST, PDH_SMTP_PORT</code>. Sie werden beim nächsten Start automatisch übernommen –
+  <form method="post" action="/admin/server-config/import" style="display:inline;margin:0"><button class="btn btn-small" type="submit"><i class="ti ti-arrow-right"></i> jetzt übernehmen</button></form></div>
+<div class="sc-msg" style="background:rgba(239,68,68,.12);color:var(--red)"><i class="ti ti-key-off"></i> Nicht entschlüsselbar (anderer <code>PDH_SETTINGS_KEY</code>, z. B. nach Wiederherstellung auf einem anderen Server): <code>PDH_SMTP_PASSWORD</code> – bitte neu eingeben.</div>
+
+<div class="sc-msg" style="background:rgba(245,158,11,.12);color:var(--amber)"><i class="ti ti-eye-exclamation"></i> Die Einstellungsdatei ist für andere Benutzer lesbar. Abhilfe am Server: <code>chmod 600 /opt/pdh/.env</code></div>
+
+<div class="sc-env warn"><i class="ti ti-shield-lock" style="font-size:18px"></i>
+  <div style="flex:1;min-width:240px"><b>3 sicherheitsrelevante Wert(e) stehen noch in <code>.env.docker</code></b> (z. B. Microsoft, Nextcloud, Copilot) und lassen sich hier nicht ändern. In die Datenbank übernehmen – verschlüsselt –, je Reiter testen und bei Grün aus <code>.env.docker</code> entfernen.</div>
+  <form method="post" action="/admin/server-config/takeover" onsubmit="return confirm('Alle 3 Werte aus .env.docker verschlüsselt in die Datenbank übernehmen? Sie gelten danach aus der Datenbank und sind hier bearbeitbar.')"><input type="hidden" name="group" value="all"><button class="btn btn-primary" type="submit"><i class="ti ti-database-import"></i> Alle in die Datenbank übernehmen</button></form>
+</div>
+
+<div class="rec-tabs" role="tablist">
+  <a class="rec-tab" data-tab="server" href="?tab=server"><i class="ti ti-server"></i> Server</a><a class="rec-tab" data-tab="database" href="?tab=database"><i class="ti ti-database"></i> Datenbank</a><a class="rec-tab" data-tab="security" href="?tab=security"><i class="ti ti-shield-lock"></i> Sicherheit</a><a class="rec-tab" data-tab="mail" href="?tab=mail"><i class="ti ti-mail"></i> E-Mail</a><a class="rec-tab" data-tab="copilot" href="?tab=copilot"><i class="ti ti-brain"></i> Copilot (KI)</a><a class="rec-tab" data-tab="translate" href="?tab=translate"><i class="ti ti-language"></i> Übersetzung</a><a class="rec-tab" data-tab="microsoft" href="?tab=microsoft"><i class="ti ti-brand-windows"></i> Microsoft 365<span class="sc-dot bad" title="letzter Test fehlgeschlagen (01.12.2026 08:00)"></span></a><a class="rec-tab" data-tab="nextcloud" href="?tab=nextcloud"><i class="ti ti-cloud"></i> Nextcloud<span class="sc-dot ok" title="letzter Test erfolgreich (01.12.2026 08:00)"></span></a><a class="rec-tab" data-tab="faults" href="?tab=faults"><i class="ti ti-alert-triangle"></i> Störungen</a><a class="rec-tab" data-tab="cloudflare" href="?tab=cloudflare"><i class="ti ti-cloud-lock"></i> Cloudflare-Tunnel</a><a class="rec-tab" data-tab="logging" href="?tab=logging"><i class="ti ti-file-analytics"></i> Protokoll</a><a class="rec-tab" data-tab="system" href="?tab=system"><i class="ti ti-refresh"></i> Updates &amp; Sicherung</a>
+  <a class="rec-tab" data-tab="branding" href="?tab=branding"><i class="ti ti-palette"></i> Erscheinungsbild</a>
+  <a class="rec-tab" data-tab="passwords" href="?tab=passwords"><i class="ti ti-password"></i> Passwörter</a>
+  <a class="rec-tab" data-tab="vpn" href="?tab=vpn"><i class="ti ti-shield-lock"></i> VPN<span class="sc-dot ok" title="läuft"></span></a>
+  <a class="rec-tab" data-tab="unifi" href="?tab=unifi"><i class="ti ti-router"></i> UniFi</a>
+  <a class="rec-tab" data-tab="omada" href="?tab=omada"><i class="ti ti-access-point"></i> Omada</a>
+  <a class="rec-tab" data-tab="snmp" href="?tab=snmp"><i class="ti ti-network"></i> SNMP</a>
+  <a class="rec-tab" data-tab="esppdh" href="?tab=esppdh"><i class="ti ti-cpu"></i> ESPPDH</a>
+  <a class="rec-tab" data-tab="dr" href="?tab=dr"><i class="ti ti-shield-check"></i> Ausfallschutz</a>
+  <a class="rec-tab" href="/admin/server-config/logs" style="margin-left:auto"><i class="ti ti-file-analytics"></i> Protokoll ansehen</a>
+</div>
+
+
+<div class="rec-pane" data-pane="server">
+
+
+<form class="card" method="post" action="/admin/server-config/save" id="sc-server" autocomplete="off">
+  <input type="hidden" name="group" value="server">
+  <div class="card-title"><span><i class="ti ti-server"></i> Server</span><span class="sc-sub">Adresse und Betriebsart des PDH-Servers.</span></div>
+  <div class="sc-sub" style="margin-bottom:10px"><span class="sc-src env">Umgebung</span> 1 Wert(e) kommen von außen (Docker <code>.env.docker</code>, systemd oder Shell) und haben Vorrang.   in <code>.env.docker</code>.</div>
+  <div class="sc-grid">
+  
+    <div class="sc-f">
+      <label for="f-PDH_PUBLIC_URL">Öffentliche Adresse
+        <span class="sc-src db" title="in der Datenbank gespeichert">Datenbank</span> <span class="sc-src still" title="gilt aus der Datenbank – der Eintrag in .env.docker wird nicht mehr gebraucht">noch in .env.docker</span>
+        
+      </label>
+      
+        <input class="form-input" id="f-PDH_PUBLIC_URL" name="PDH_PUBLIC_URL" value=""   placeholder="">
+      
+      <div class="help"><code>PDH_PUBLIC_URL</code> – Wie Benutzer das PDH erreichen, z. B. https://pdh.firma.de – für Links in E-Mails und QR-Codes auf Etiketten.</div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_SERVER_HOST">Lauscht auf
+        <span class="sc-src file" title="in der Einstellungsdatei">Datei</span>
+        <i class="ti ti-refresh sc-restart" title="wirkt nach Neustart"></i>
+      </label>
+      
+        <input class="form-input" id="f-PDH_SERVER_HOST" name="PDH_SERVER_HOST" value="0.0.0.0"   placeholder="0.0.0.0">
+      
+      <div class="help"><code>PDH_SERVER_HOST</code> – 0.0.0.0 = alle Netzwerkkarten, 127.0.0.1 = nur lokal (hinter einem Reverse-Proxy).</div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_SERVER_PORT">Port
+        <span class="sc-src" title="Standardwert">Standard</span>
+        <i class="ti ti-refresh sc-restart" title="wirkt nach Neustart"></i>
+      </label>
+      
+        <input class="form-input" id="f-PDH_SERVER_PORT" name="PDH_SERVER_PORT" value="8090" inputmode="numeric"  placeholder="8090">
+      
+      <div class="help"><code>PDH_SERVER_PORT</code></div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_SERVER_ENV">Betriebsart
+        <span class="sc-src env" title="von außen gesetzt">Umgebung</span>
+        <i class="ti ti-refresh sc-restart" title="wirkt nach Neustart"></i>
+      </label>
+      
+        <select class="form-input" id="f-PDH_SERVER_ENV" name="PDH_SERVER_ENV" disabled>
+          <option value="production" selected>production</option><option value="development" >development</option>
+        </select>
+      
+      <div class="help"><code>PDH_SERVER_ENV</code> – production = knappere Protokolle.</div>
+    </div>
+  
+  </div>
+  <div class="sc-actions">
+    <button class="btn btn-primary" type="submit" ><i class="ti ti-device-floppy"></i> Speichern</button>
+    
+    
+    
+    
+    
+    
+  </div>
+</form>
+
+
+</div>
+
+<div class="rec-pane" data-pane="database">
+
+
+<form class="card" method="post" action="/admin/server-config/save" id="sc-database" autocomplete="off">
+  <input type="hidden" name="group" value="database">
+  <div class="card-title"><span><i class="ti ti-database"></i> Datenbank</span><span class="sc-sub">PostgreSQL-Verbindung. Änderungen werden vor dem Speichern getestet.</span></div>
+  <div class="sc-sub" style="margin-bottom:10px"><span class="sc-src env">Umgebung</span> 1 Wert(e) kommen von außen (Docker <code>.env.docker</code>, systemd oder Shell) und haben Vorrang.   in <code>.env.docker</code>.</div>
+  <div class="sc-grid">
+  
+    <div class="sc-f">
+      <label for="f-PDH_DATABASE_HOST">Server
+        <span class="sc-src file" title="in der Einstellungsdatei">Datei</span>
+        <i class="ti ti-refresh sc-restart" title="wirkt nach Neustart"></i>
+      </label>
+      
+        <input class="form-input" id="f-PDH_DATABASE_HOST" name="PDH_DATABASE_HOST" value="localhost"   placeholder="localhost">
+      
+      <div class="help"><code>PDH_DATABASE_HOST</code></div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_DATABASE_PORT">Port
+        <span class="sc-src" title="Standardwert">Standard</span>
+        <i class="ti ti-refresh sc-restart" title="wirkt nach Neustart"></i>
+      </label>
+      
+        <input class="form-input" id="f-PDH_DATABASE_PORT" name="PDH_DATABASE_PORT" value="5432" inputmode="numeric"  placeholder="5432">
+      
+      <div class="help"><code>PDH_DATABASE_PORT</code></div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_DATABASE_NAME">Datenbank
+        <span class="sc-src env" title="von außen gesetzt">Umgebung</span>
+        <i class="ti ti-refresh sc-restart" title="wirkt nach Neustart"></i>
+      </label>
+      
+        <input class="form-input" id="f-PDH_DATABASE_NAME" name="PDH_DATABASE_NAME" value=""  disabled placeholder="">
+      
+      <div class="help"><code>PDH_DATABASE_NAME</code></div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_DATABASE_USER">Benutzer
+        <span class="sc-src db" title="in der Datenbank gespeichert">Datenbank</span>
+        <i class="ti ti-refresh sc-restart" title="wirkt nach Neustart"></i>
+      </label>
+      
+        <input class="form-input" id="f-PDH_DATABASE_USER" name="PDH_DATABASE_USER" value=""   placeholder="">
+      
+      <div class="help"><code>PDH_DATABASE_USER</code></div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_DATABASE_PASSWORD">Passwort
+        <span class="sc-src file" title="in der Einstellungsdatei">Datei</span>
+        <i class="ti ti-refresh sc-restart" title="wirkt nach Neustart"></i>
+      </label>
+      
+        <input class="form-input" id="f-PDH_DATABASE_PASSWORD" type="password" name="PDH_DATABASE_PASSWORD" autocomplete="new-password" 
+               placeholder="•••••••• gesetzt – leer lassen = unverändert">
+        <label style="font-weight:400;font-size:11px;margin-top:3px"><input type="checkbox" name="clear_PDH_DATABASE_PASSWORD" value="1"> Wert entfernen</label>
+      
+      <div class="help"><code>PDH_DATABASE_PASSWORD</code></div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_DATABASE_SSLMODE">Verschlüsselung (SSL)
+        <span class="sc-src" title="Standardwert">Standard</span>
+        <i class="ti ti-refresh sc-restart" title="wirkt nach Neustart"></i>
+      </label>
+      
+        <select class="form-input" id="f-PDH_DATABASE_SSLMODE" name="PDH_DATABASE_SSLMODE" >
+          <option value="disable" selected>disable</option><option value="prefer" >prefer</option><option value="require" >require</option><option value="verify-ca" >verify-ca</option><option value="verify-full" >verify-full</option>
+        </select>
+      
+      <div class="help"><code>PDH_DATABASE_SSLMODE</code></div>
+    </div>
+  
+  </div>
+  <div class="sc-actions">
+    <button class="btn btn-primary" type="submit" ><i class="ti ti-device-floppy"></i> Speichern</button>
+    
+      <button class="btn" type="button" hx-post="/admin/server-config/test?what=database" hx-include="#sc-database" hx-target="#test-database"><i class="ti ti-plug-connected"></i> Verbindung testen</button>
+      <label class="sc-sub"><input type="checkbox" name="force" value="1"> Trotzdem speichern, auch wenn der Test fehlschlägt</label>
+      <span id="test-database" class="sc-sub"></span>
+    
+    
+    
+    
+    
+    
+  </div>
+</form>
+
+
+</div>
+
+<div class="rec-pane" data-pane="security">
+
+
+<form class="card" method="post" action="/admin/server-config/save" id="sc-security" autocomplete="off">
+  <input type="hidden" name="group" value="security">
+  <div class="card-title"><span><i class="ti ti-shield-lock"></i> Sicherheit</span><span class="sc-sub">Schlüssel für Anmeldung und gespeicherte Passwörter.</span></div>
+  <div class="sc-sub" style="margin-bottom:10px"><span class="sc-src env">Umgebung</span> 1 Wert(e) kommen von außen (Docker <code>.env.docker</code>, systemd oder Shell) und haben Vorrang.   in <code>.env.docker</code>.</div>
+  <div class="sc-grid">
+  
+    <div class="sc-f">
+      <label for="f-PDH_AUTH_JWTSECRET">Anmelde-Schlüssel (JWT)
+        <span class="sc-src" title="Standardwert">Standard</span>
+        <i class="ti ti-refresh sc-restart" title="wirkt nach Neustart"></i>
+      </label>
+      
+        <input class="form-input" id="f-PDH_AUTH_JWTSECRET" type="password" name="PDH_AUTH_JWTSECRET" autocomplete="new-password" 
+               placeholder="•••••••• gesetzt – leer lassen = unverändert">
+        <label style="font-weight:400;font-size:11px;margin-top:3px"><input type="checkbox" name="clear_PDH_AUTH_JWTSECRET" value="1"> Wert entfernen</label>
+      
+      <div class="help"><code>PDH_AUTH_JWTSECRET</code> – Mindestens 32 Zeichen. Ein neuer Schlüssel meldet alle Benutzer ab. Ist der Schlüssel für Portal-Passwörter leer, gilt zusätzlich, was dort steht – auch für ESPPDH-Geräte: Sie behalten ihren Zugang am Broker, brauchen aber vor dem nächsten Bau der Firmware je ein neues MQTT-Kennwort. Das Kennwort der Broker-Verbindung danach neu eintragen – sonst startet der Broker nicht.</div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_AUTH_TOKENDURATION">Anmeldung gültig (Stunden)
+        <span class="sc-src env" title="von außen gesetzt">Umgebung</span>
+        <i class="ti ti-refresh sc-restart" title="wirkt nach Neustart"></i>
+      </label>
+      
+        <input class="form-input" id="f-PDH_AUTH_TOKENDURATION" name="PDH_AUTH_TOKENDURATION" value="24" inputmode="numeric" disabled placeholder="24">
+      
+      <div class="help"><code>PDH_AUTH_TOKENDURATION</code></div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_CREDENTIALS_KEY">Schlüssel für Portal-Passwörter
+        <span class="sc-src db" title="in der Datenbank gespeichert">Datenbank</span>
+        
+      </label>
+      
+        <input class="form-input" id="f-PDH_CREDENTIALS_KEY" type="password" name="PDH_CREDENTIALS_KEY" autocomplete="new-password" 
+               placeholder="•••••••• gesetzt – leer lassen = unverändert">
+        <label style="font-weight:400;font-size:11px;margin-top:3px"><input type="checkbox" name="clear_PDH_CREDENTIALS_KEY" value="1"> Wert entfernen</label>
+      
+      <div class="help"><code>PDH_CREDENTIALS_KEY</code> – Leer = aus dem Anmelde-Schlüssel abgeleitet. Nach dem ersten Speichern von Portal-Zugangsdaten NICHT mehr ändern – sonst sind sie unlesbar. ESPPDH-Geräte behalten nach einem Wechsel ihren Zugang am Broker, brauchen aber vor dem nächsten Bau der Firmware je ein neues MQTT-Kennwort. Das Kennwort der Broker-Verbindung danach neu eintragen – sonst startet der Broker nicht.</div>
+    </div>
+  
+  </div>
+  <div class="sc-actions">
+    <button class="btn btn-primary" type="submit" ><i class="ti ti-device-floppy"></i> Speichern</button>
+    
+    
+    
+    
+    
+    
+      <label class="sc-sub"><input type="checkbox" name="new_jwt" value="1" onchange="if(this.checked&&!confirm('Neuen Anmelde-Schlüssel erzeugen? Nach dem Neustart müssen sich alle neu anmelden. Ist der Schlüssel für Portal-Passwörter leer, brauchen ESPPDH-Geräte vor dem nächsten Bau der Firmware je ein neues MQTT-Kennwort.'))this.checked=false"> Neuen Anmelde-Schlüssel erzeugen</label>
+    
+  </div>
+</form>
+
+
+</div>
+
+<div class="rec-pane" data-pane="mail">
+
+
+<form class="card" method="post" action="/admin/server-config/save" id="sc-mail" autocomplete="off">
+  <input type="hidden" name="group" value="mail">
+  <div class="card-title"><span><i class="ti ti-mail"></i> E-Mail</span><span class="sc-sub">E-Mail-Versand, z. B. für den täglichen Bestellvorschlag – über einen SMTP-Server oder Microsoft 365.</span></div>
+  <div class="sc-sub" style="margin-bottom:10px"><span class="sc-src env">Umgebung</span> 2 Wert(e) kommen von außen (Docker <code>.env.docker</code>, systemd oder Shell) und haben Vorrang.   in <code>.env.docker</code>.</div>
+  <div class="sc-grid">
+  
+    <div class="sc-f">
+      <label for="f-PDH_MAIL_TRANSPORT">Versandweg
+        <span class="sc-src env" title="von außen gesetzt">Umgebung</span>
+        
+      </label>
+      
+        <select class="form-input" id="f-PDH_MAIL_TRANSPORT" name="PDH_MAIL_TRANSPORT" disabled>
+          <option value="smtp" selected>smtp</option><option value="graph" >graph</option>
+        </select>
+      
+      <div class="help"><code>PDH_MAIL_TRANSPORT</code> – smtp = SMTP-Server (Felder unten); graph = Microsoft 365 über die App aus dem Reiter Microsoft 365 (Anwendungsberechtigung Mail.Send) – SMTP-Server, Benutzer und Passwort bleiben dann leer.</div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_SMTP_HOST">SMTP-Server
+        <span class="sc-src db" title="in der Datenbank gespeichert">Datenbank</span>
+        
+      </label>
+      
+        <input class="form-input" id="f-PDH_SMTP_HOST" name="PDH_SMTP_HOST" value=""   placeholder="">
+      
+      <div class="help"><code>PDH_SMTP_HOST</code></div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_SMTP_PORT">Port
+        <span class="sc-src file" title="in der Einstellungsdatei">Datei</span>
+        
+      </label>
+      
+        <input class="form-input" id="f-PDH_SMTP_PORT" name="PDH_SMTP_PORT" value="" inputmode="numeric"  placeholder="">
+      
+      <div class="help"><code>PDH_SMTP_PORT</code> – Leer = der übliche Port zur Verschlüsselung (starttls 587, tls 465, none 25).</div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_SMTP_TLS">Verschlüsselung
+        <span class="sc-src" title="Standardwert">Standard</span>
+        
+      </label>
+      
+        <select class="form-input" id="f-PDH_SMTP_TLS" name="PDH_SMTP_TLS" >
+          <option value="starttls" selected>starttls</option><option value="tls" >tls</option><option value="none" >none</option>
+        </select>
+      
+      <div class="help"><code>PDH_SMTP_TLS</code> – starttls = Port 587, tls = Port 465.</div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_SMTP_USER">Benutzer
+        <span class="sc-src env" title="von außen gesetzt">Umgebung</span>
+        
+      </label>
+      
+        <input class="form-input" id="f-PDH_SMTP_USER" name="PDH_SMTP_USER" value=""  disabled placeholder="">
+      
+      <div class="help"><code>PDH_SMTP_USER</code></div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_SMTP_PASSWORD">Passwort
+        <span class="sc-src db" title="in der Datenbank gespeichert">Datenbank</span>
+        
+      </label>
+      
+        <input class="form-input" id="f-PDH_SMTP_PASSWORD" type="password" name="PDH_SMTP_PASSWORD" autocomplete="new-password" 
+               placeholder="nicht gesetzt">
+        
+      
+      <div class="help"><code>PDH_SMTP_PASSWORD</code></div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_SMTP_FROM">Absender
+        <span class="sc-src file" title="in der Einstellungsdatei">Datei</span>
+        
+      </label>
+      
+        <input class="form-input" id="f-PDH_SMTP_FROM" name="PDH_SMTP_FROM" value=""   placeholder="">
+      
+      <div class="help"><code>PDH_SMTP_FROM</code> – Bei Microsoft 365 (graph) die Adresse des Postfachs, aus dem gesendet wird.</div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_MAIL_BRIDGE_ADDR">Mail-Brücke für Nextcloud
+        <span class="sc-src" title="Standardwert">Standard</span>
+        <i class="ti ti-refresh sc-restart" title="wirkt nach Neustart"></i>
+      </label>
+      
+        <input class="form-input" id="f-PDH_MAIL_BRIDGE_ADDR" name="PDH_MAIL_BRIDGE_ADDR" value="127.0.0.1:2525"   placeholder="127.0.0.1:2525">
+      
+      <div class="help"><code>PDH_MAIL_BRIDGE_ADDR</code> – Lokale Adresse, auf der das PDH Mails von Nextcloud annimmt und über den Versandweg oben weitergibt. Nur 127.0.0.1 oder ::1 ist erlaubt. „aus“ schaltet die Brücke ab.</div>
+    </div>
+  
+  </div>
+  <div class="sc-actions">
+    <button class="btn btn-primary" type="submit" ><i class="ti ti-device-floppy"></i> Speichern</button>
+    
+    
+    
+    
+      <button class="btn" type="button" hx-post="/admin/server-config/test?what=mail" hx-target="#test-mail"><i class="ti ti-send"></i> Testmail an mich</button>
+      <span id="test-mail" class="sc-sub"></span>
+    
+    
+    
+  </div>
+</form>
+
+
+</div>
+
+<div class="rec-pane" data-pane="copilot">
+
+
+<form class="card" method="post" action="/admin/server-config/save" id="sc-copilot" autocomplete="off">
+  <input type="hidden" name="group" value="copilot">
+  <div class="card-title"><span><i class="ti ti-brain"></i> Copilot (KI)</span><span class="sc-sub">KI-Analyse von Störungen – lokal (Ollama) oder in der Cloud (Anthropic).</span></div>
+  <div class="sc-sub" style="margin-bottom:10px"><span class="sc-src env">Umgebung</span> 1 Wert(e) kommen von außen (Docker <code>.env.docker</code>, systemd oder Shell) und haben Vorrang.   in <code>.env.docker</code>.</div>
+  <div class="sc-grid">
+  
+    <div class="sc-f">
+      <label for="f-PDH_COPILOT_BACKEND">Anbieter
+        <span class="sc-src db" title="in der Datenbank gespeichert">Datenbank</span> <span class="sc-src still" title="gilt aus der Datenbank – der Eintrag in .env.docker wird nicht mehr gebraucht">noch in .env.docker</span>
+        <i class="ti ti-refresh sc-restart" title="wirkt nach Neustart"></i>
+      </label>
+      
+        <select class="form-input" id="f-PDH_COPILOT_BACKEND" name="PDH_COPILOT_BACKEND" >
+          <option value="ollama" selected>ollama</option><option value="anthropic" >anthropic</option>
+        </select>
+      
+      <div class="help"><code>PDH_COPILOT_BACKEND</code></div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_COPILOT_OLLAMAURL">Ollama-Adresse
+        <span class="sc-src file" title="in der Einstellungsdatei">Datei</span>
+        <i class="ti ti-refresh sc-restart" title="wirkt nach Neustart"></i>
+      </label>
+      
+        <input class="form-input" id="f-PDH_COPILOT_OLLAMAURL" name="PDH_COPILOT_OLLAMAURL" value="http://localhost:11434"   placeholder="http://localhost:11434">
+      
+      <div class="help"><code>PDH_COPILOT_OLLAMAURL</code></div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_COPILOT_MODEL">Ollama-Modell
+        <span class="sc-src" title="Standardwert">Standard</span>
+        <i class="ti ti-refresh sc-restart" title="wirkt nach Neustart"></i>
+      </label>
+      
+        <input class="form-input" id="f-PDH_COPILOT_MODEL" name="PDH_COPILOT_MODEL" value="llama3.2"   placeholder="llama3.2">
+      
+      <div class="help"><code>PDH_COPILOT_MODEL</code></div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_COPILOT_ANTHROPICKEY">Anthropic-API-Schlüssel
+        <span class="sc-src env" title="von außen gesetzt">Umgebung</span>
+        <i class="ti ti-refresh sc-restart" title="wirkt nach Neustart"></i>
+      </label>
+      
+        <input class="form-input" id="f-PDH_COPILOT_ANTHROPICKEY" type="password" name="PDH_COPILOT_ANTHROPICKEY" autocomplete="new-password" disabled
+               placeholder="nicht gesetzt">
+        
+      
+      <div class="help"><code>PDH_COPILOT_ANTHROPICKEY</code></div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_COPILOT_ANTHROPICMODEL">Anthropic-Modell
+        <span class="sc-src db" title="in der Datenbank gespeichert">Datenbank</span>
+        <i class="ti ti-refresh sc-restart" title="wirkt nach Neustart"></i>
+      </label>
+      
+        <input class="form-input" id="f-PDH_COPILOT_ANTHROPICMODEL" name="PDH_COPILOT_ANTHROPICMODEL" value="claude-opus-5-5"   placeholder="claude-opus-5-5">
+      
+      <div class="help"><code>PDH_COPILOT_ANTHROPICMODEL</code></div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_COPILOT_ANTHROPICWORKSPACE">Anthropic-Workspace-ID
+        <span class="sc-src file" title="in der Einstellungsdatei">Datei</span>
+        <i class="ti ti-refresh sc-restart" title="wirkt nach Neustart"></i>
+      </label>
+      
+        <input class="form-input" id="f-PDH_COPILOT_ANTHROPICWORKSPACE" name="PDH_COPILOT_ANTHROPICWORKSPACE" value=""   placeholder="">
+      
+      <div class="help"><code>PDH_COPILOT_ANTHROPICWORKSPACE</code> – Nur nötig, wenn der API-Schlüssel keinem Workspace zugeordnet ist (Fehler „anthropic-workspace-id header“). Die ID steht in der Claude Console unter Settings → Workspaces.</div>
+    </div>
+  
+  </div>
+  <div class="sc-actions">
+    <button class="btn btn-primary" type="submit" ><i class="ti ti-device-floppy"></i> Speichern</button>
+    
+    
+      <button class="btn" type="button" hx-post="/admin/server-config/test?what=copilot" hx-target="#test-copilot"><i class="ti ti-plug-connected"></i> Verbindung testen</button>
+      <span id="test-copilot" class="sc-sub" style="width:100%"></span>
+    
+    
+    
+    
+    
+  </div>
+</form>
+
+
+</div>
+
+<div class="rec-pane" data-pane="translate">
+
+
+<form class="card" method="post" action="/admin/server-config/save" id="sc-translate" autocomplete="off">
+  <input type="hidden" name="group" value="translate">
+  <div class="card-title"><span><i class="ti ti-language"></i> Übersetzung</span><span class="sc-sub">Dienst für die Live-Übersetzung, die jeder Benutzer im Benutzerstamm einschalten kann.</span></div>
+  
+  <div class="sc-grid">
+  
+    <div class="sc-f">
+      <label for="f-PDH_TRANSLATE_PROVIDER">Dienst
+        <span class="sc-src file" title="in der Einstellungsdatei">Datei</span>
+        
+      </label>
+      
+        <select class="form-input" id="f-PDH_TRANSLATE_PROVIDER" name="PDH_TRANSLATE_PROVIDER" >
+          <option value="auto" selected>auto</option><option value="deepl" >deepl</option><option value="copilot" >copilot</option>
+        </select>
+      
+      <div class="help"><code>PDH_TRANSLATE_PROVIDER</code> – auto = DeepL, wenn ein Schlüssel eingetragen ist und DeepL die Sprache kann, sonst der Copilot-Anbieter; deepl = nur DeepL; copilot = nur Copilot (Claude oder Ollama).</div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_DEEPL_KEY">DeepL-API-Schlüssel
+        <span class="sc-src" title="Standardwert">Standard</span>
+        
+      </label>
+      
+        <input class="form-input" id="f-PDH_DEEPL_KEY" type="password" name="PDH_DEEPL_KEY" autocomplete="new-password" 
+               placeholder="nicht gesetzt">
+        
+      
+      <div class="help"><code>PDH_DEEPL_KEY</code> – Aus dem DeepL-Konto (Account → API Keys). Schlüssel der kostenlosen API enden auf :fx.</div>
+    </div>
+  
+  </div>
+  <div class="sc-actions">
+    <button class="btn btn-primary" type="submit" ><i class="ti ti-device-floppy"></i> Speichern</button>
+    
+    
+    
+    
+    
+      <button class="btn" type="button" hx-post="/admin/server-config/test?what=deepl" hx-include="#sc-translate" hx-target="#test-translate"><i class="ti ti-plug-connected"></i> Verbindung testen</button>
+      <span id="test-translate" class="sc-sub"></span>
+    
+    
+  </div>
+</form>
+
+
+</div>
+
+<div class="rec-pane" data-pane="microsoft">
+<div class="sc-env warn"><i class="ti ti-database-import" style="font-size:18px"></i>
+  <div style="flex:1;min-width:240px">Aus <code>.env.docker</code>: <code>PDH_MICROSOFT_TENANT_ID</code>. Übernehmen speichert die Werte verschlüsselt in der Datenbank; ab dann gelten sie von dort und lassen sich hier ändern.</div>
+  <form method="post" action="/admin/server-config/takeover"><input type="hidden" name="group" value="microsoft"><button class="btn btn-primary" type="submit"><i class="ti ti-database-import"></i> In die Datenbank übernehmen</button></form>
+</div>
+<div class="sc-env warn"><i class="ti ti-player-play" style="font-size:18px"></i>
+  <div style="flex:1;min-width:240px">
+    In der Datenbank gesichert, steht aber noch in <code>.env.docker</code>: <code>PDH_MICROSOFT_CLIENT_ID</code>. <b>Zuerst unten testen</b> – bei Grün lässt sich der Eintrag entfernen. <span style="color:var(--red)">Letzter Test (01.12.2026 08:00): Verbindung geprüft</span>
+    
+  </div>
+  
+</div>
+<form class="card" method="post" action="/admin/server-config/save" id="sc-microsoft" autocomplete="off">
+  <input type="hidden" name="group" value="microsoft">
+  <div class="card-title"><span><i class="ti ti-brand-windows"></i> Microsoft 365</span><span class="sc-sub">Anmeldung mit Microsoft, Teams-Benachrichtigungen und Organisationsabgleich.</span></div>
+  <div class="sc-sub" style="margin-bottom:10px"><span class="sc-src env">Umgebung</span> 2 Wert(e) kommen von außen (Docker <code>.env.docker</code>, systemd oder Shell) und haben Vorrang. Mit „In die Datenbank übernehmen“ (oben) werden sie hier bearbeitbar.</div>
+  <div class="sc-grid">
+  
+    <div class="sc-f">
+      <label for="f-PDH_MICROSOFT_TENANT_ID">Tenant-ID
+        <span class="sc-src" title="Standardwert">Standard</span>
+        
+      </label>
+      
+        <input class="form-input" id="f-PDH_MICROSOFT_TENANT_ID" name="PDH_MICROSOFT_TENANT_ID" value=""   placeholder="">
+      
+      <div class="help"><code>PDH_MICROSOFT_TENANT_ID</code></div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_MICROSOFT_CLIENT_ID">Client-ID
+        <span class="sc-src env" title="von außen gesetzt">Umgebung</span>
+        
+      </label>
+      
+        <input class="form-input" id="f-PDH_MICROSOFT_CLIENT_ID" name="PDH_MICROSOFT_CLIENT_ID" value=""  disabled placeholder="">
+      
+      <div class="help"><code>PDH_MICROSOFT_CLIENT_ID</code></div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_MICROSOFT_CLIENT_SECRET">Client-Secret
+        <span class="sc-src db" title="in der Datenbank gespeichert">Datenbank</span>
+        
+      </label>
+      
+        <input class="form-input" id="f-PDH_MICROSOFT_CLIENT_SECRET" type="password" name="PDH_MICROSOFT_CLIENT_SECRET" autocomplete="new-password" 
+               placeholder="•••••••• gesetzt – leer lassen = unverändert">
+        <label style="font-weight:400;font-size:11px;margin-top:3px"><input type="checkbox" name="clear_PDH_MICROSOFT_CLIENT_SECRET" value="1"> Wert entfernen</label>
+      
+      <div class="help"><code>PDH_MICROSOFT_CLIENT_SECRET</code></div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_MICROSOFT_REDIRECT_URL">Redirect-URL
+        <span class="sc-src file" title="in der Einstellungsdatei">Datei</span>
+        
+      </label>
+      
+        <input class="form-input" id="f-PDH_MICROSOFT_REDIRECT_URL" name="PDH_MICROSOFT_REDIRECT_URL" value=""   placeholder="">
+      
+      <div class="help"><code>PDH_MICROSOFT_REDIRECT_URL</code></div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_MICROSOFT_TEAMS_SENDER_USER_ID">Teams: Absender-Benutzer-ID
+        <span class="sc-src" title="Standardwert">Standard</span>
+        
+      </label>
+      
+        <input class="form-input" id="f-PDH_MICROSOFT_TEAMS_SENDER_USER_ID" name="PDH_MICROSOFT_TEAMS_SENDER_USER_ID" value=""   placeholder="">
+      
+      <div class="help"><code>PDH_MICROSOFT_TEAMS_SENDER_USER_ID</code></div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_MICROSOFT_TEAMS_ID">Teams: Team-ID
+        <span class="sc-src env" title="von außen gesetzt">Umgebung</span>
+        
+      </label>
+      
+        <input class="form-input" id="f-PDH_MICROSOFT_TEAMS_ID" name="PDH_MICROSOFT_TEAMS_ID" value=""  disabled placeholder="">
+      
+      <div class="help"><code>PDH_MICROSOFT_TEAMS_ID</code></div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_MICROSOFT_TEAMS_CHANNEL_ID">Teams: Kanal-ID
+        <span class="sc-src db" title="in der Datenbank gespeichert">Datenbank</span>
+        
+      </label>
+      
+        <input class="form-input" id="f-PDH_MICROSOFT_TEAMS_CHANNEL_ID" name="PDH_MICROSOFT_TEAMS_CHANNEL_ID" value=""   placeholder="">
+      
+      <div class="help"><code>PDH_MICROSOFT_TEAMS_CHANNEL_ID</code></div>
+    </div>
+  
+  </div>
+  <div class="sc-actions">
+    <button class="btn btn-primary" type="submit" ><i class="ti ti-device-floppy"></i> Speichern</button>
+    
+    
+    
+    
+    
+      <button class="btn" type="button" hx-post="/admin/server-config/test?what=microsoft" hx-include="#sc-microsoft" hx-target="#test-microsoft"><i class="ti ti-plug-connected"></i> Verbindung testen</button>
+      <span id="test-microsoft" class="sc-sub"><span style="color:var(--red)"><i class="ti ti-alert-circle"></i> Verbindung geprüft <span style="color:var(--muted)">(01.12.2026 08:00)</span></span></span>
+    
+    
+  </div>
+</form>
+
+
+</div>
+
+<div class="rec-pane" data-pane="nextcloud">
+<div class="sc-env warn"><i class="ti ti-database-import" style="font-size:18px"></i>
+  <div style="flex:1;min-width:240px">Aus <code>.env.docker</code>: <code>PDH_NEXTCLOUD_ENABLED</code>. Übernehmen speichert die Werte verschlüsselt in der Datenbank; ab dann gelten sie von dort und lassen sich hier ändern.</div>
+  <form method="post" action="/admin/server-config/takeover"><input type="hidden" name="group" value="nextcloud"><button class="btn btn-primary" type="submit"><i class="ti ti-database-import"></i> In die Datenbank übernehmen</button></form>
+</div>
+<div class="sc-env ok"><i class="ti ti-circle-check" style="font-size:18px"></i>
+  <div style="flex:1;min-width:240px">
+    <b>Gesichert und getestet</b> – <code>PDH_NEXTCLOUD_BASEURL</code> kann aus <code>.env.docker</code> entfallen. <span class="sc-sub">Test vom 01.12.2026 08:00: Verbindung geprüft</span>
+    
+    
+  </div>
+  <form method="post" action="/admin/server-config/env-remove" onsubmit="return confirm('Diese Einträge in .env.docker auskommentieren? Die Werte bleiben verschlüsselt in der Datenbank.')"><input type="hidden" name="group" value="nextcloud"><button class="btn" type="submit"><i class="ti ti-eraser"></i> Aus .env.docker entfernen</button></form>
+</div>
+<form class="card" method="post" action="/admin/server-config/save" id="sc-nextcloud" autocomplete="off">
+  <input type="hidden" name="group" value="nextcloud">
+  <div class="card-title"><span><i class="ti ti-cloud"></i> Nextcloud</span><span class="sc-sub">Dateiablage, Anmeldung und Deck-Karten in Nextcloud.</span></div>
+  <div class="sc-sub" style="margin-bottom:10px"><span class="sc-src env">Umgebung</span> 3 Wert(e) kommen von außen (Docker <code>.env.docker</code>, systemd oder Shell) und haben Vorrang. Mit „In die Datenbank übernehmen“ (oben) werden sie hier bearbeitbar.</div>
+  <div class="sc-grid">
+  
+    <div class="sc-f">
+      <label for="f-PDH_NEXTCLOUD_ENABLED">Nextcloud-Ablage aktiv
+        <span class="sc-src env" title="von außen gesetzt">Umgebung</span>
+        <i class="ti ti-refresh sc-restart" title="wirkt nach Neustart"></i>
+      </label>
+      
+        <label style="font-weight:400"><input type="checkbox" id="f-PDH_NEXTCLOUD_ENABLED" name="PDH_NEXTCLOUD_ENABLED" value="true" checked disabled> aktiv</label>
+      
+      <div class="help"><code>PDH_NEXTCLOUD_ENABLED</code></div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_NEXTCLOUD_BASEURL">Nextcloud-Adresse
+        <span class="sc-src db" title="in der Datenbank gespeichert">Datenbank</span>
+        <i class="ti ti-refresh sc-restart" title="wirkt nach Neustart"></i>
+      </label>
+      
+        <input class="form-input" id="f-PDH_NEXTCLOUD_BASEURL" name="PDH_NEXTCLOUD_BASEURL" value=""   placeholder="">
+      
+      <div class="help"><code>PDH_NEXTCLOUD_BASEURL</code></div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_NEXTCLOUD_USERNAME">Benutzer
+        <span class="sc-src file" title="in der Einstellungsdatei">Datei</span>
+        <i class="ti ti-refresh sc-restart" title="wirkt nach Neustart"></i>
+      </label>
+      
+        <input class="form-input" id="f-PDH_NEXTCLOUD_USERNAME" name="PDH_NEXTCLOUD_USERNAME" value=""   placeholder="">
+      
+      <div class="help"><code>PDH_NEXTCLOUD_USERNAME</code></div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_NEXTCLOUD_PASSWORD">App-Passwort
+        <span class="sc-src" title="Standardwert">Standard</span>
+        <i class="ti ti-refresh sc-restart" title="wirkt nach Neustart"></i>
+      </label>
+      
+        <input class="form-input" id="f-PDH_NEXTCLOUD_PASSWORD" type="password" name="PDH_NEXTCLOUD_PASSWORD" autocomplete="new-password" 
+               placeholder="nicht gesetzt">
+        
+      
+      <div class="help"><code>PDH_NEXTCLOUD_PASSWORD</code></div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_NEXTCLOUD_ROOTPATH">Stammordner
+        <span class="sc-src env" title="von außen gesetzt">Umgebung</span>
+        <i class="ti ti-refresh sc-restart" title="wirkt nach Neustart"></i>
+      </label>
+      
+        <input class="form-input" id="f-PDH_NEXTCLOUD_ROOTPATH" name="PDH_NEXTCLOUD_ROOTPATH" value=""  disabled placeholder="">
+      
+      <div class="help"><code>PDH_NEXTCLOUD_ROOTPATH</code></div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_NEXTCLOUD_SSO_SECRET">SSO-Schlüssel
+        <span class="sc-src db" title="in der Datenbank gespeichert">Datenbank</span>
+        <i class="ti ti-refresh sc-restart" title="wirkt nach Neustart"></i>
+      </label>
+      
+        <input class="form-input" id="f-PDH_NEXTCLOUD_SSO_SECRET" type="password" name="PDH_NEXTCLOUD_SSO_SECRET" autocomplete="new-password" 
+               placeholder="nicht gesetzt">
+        
+      
+      <div class="help"><code>PDH_NEXTCLOUD_SSO_SECRET</code></div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_NEXTCLOUD_DECK_ENABLED">Deck-Abgleich aktiv
+        <span class="sc-src file" title="in der Einstellungsdatei">Datei</span>
+        <i class="ti ti-refresh sc-restart" title="wirkt nach Neustart"></i>
+      </label>
+      
+        <label style="font-weight:400"><input type="checkbox" id="f-PDH_NEXTCLOUD_DECK_ENABLED" name="PDH_NEXTCLOUD_DECK_ENABLED" value="true" checked > aktiv</label>
+      
+      <div class="help"><code>PDH_NEXTCLOUD_DECK_ENABLED</code></div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_NEXTCLOUD_DECK_BOARD_ID">Deck: Board-ID
+        <span class="sc-src" title="Standardwert">Standard</span>
+        <i class="ti ti-refresh sc-restart" title="wirkt nach Neustart"></i>
+      </label>
+      
+        <input class="form-input" id="f-PDH_NEXTCLOUD_DECK_BOARD_ID" name="PDH_NEXTCLOUD_DECK_BOARD_ID" value="" inputmode="numeric"  placeholder="">
+      
+      <div class="help"><code>PDH_NEXTCLOUD_DECK_BOARD_ID</code></div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_NEXTCLOUD_DECK_STACK_TICKETS_ID">Deck: Stapel Tickets
+        <span class="sc-src env" title="von außen gesetzt">Umgebung</span>
+        <i class="ti ti-refresh sc-restart" title="wirkt nach Neustart"></i>
+      </label>
+      
+        <input class="form-input" id="f-PDH_NEXTCLOUD_DECK_STACK_TICKETS_ID" name="PDH_NEXTCLOUD_DECK_STACK_TICKETS_ID" value="" inputmode="numeric" disabled placeholder="">
+      
+      <div class="help"><code>PDH_NEXTCLOUD_DECK_STACK_TICKETS_ID</code></div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_NEXTCLOUD_DECK_STACK_FAULTS_ID">Deck: Stapel Störungen
+        <span class="sc-src db" title="in der Datenbank gespeichert">Datenbank</span>
+        <i class="ti ti-refresh sc-restart" title="wirkt nach Neustart"></i>
+      </label>
+      
+        <input class="form-input" id="f-PDH_NEXTCLOUD_DECK_STACK_FAULTS_ID" name="PDH_NEXTCLOUD_DECK_STACK_FAULTS_ID" value="" inputmode="numeric"  placeholder="">
+      
+      <div class="help"><code>PDH_NEXTCLOUD_DECK_STACK_FAULTS_ID</code></div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_NEXTCLOUD_DECK_STACK_MAINTENANCE_ID">Deck: Stapel Wartung
+        <span class="sc-src file" title="in der Einstellungsdatei">Datei</span>
+        <i class="ti ti-refresh sc-restart" title="wirkt nach Neustart"></i>
+      </label>
+      
+        <input class="form-input" id="f-PDH_NEXTCLOUD_DECK_STACK_MAINTENANCE_ID" name="PDH_NEXTCLOUD_DECK_STACK_MAINTENANCE_ID" value="" inputmode="numeric"  placeholder="">
+      
+      <div class="help"><code>PDH_NEXTCLOUD_DECK_STACK_MAINTENANCE_ID</code></div>
+    </div>
+  
+  </div>
+  <div class="sc-actions">
+    <button class="btn btn-primary" type="submit" ><i class="ti ti-device-floppy"></i> Speichern</button>
+    
+    
+    
+    
+    
+      <button class="btn" type="button" hx-post="/admin/server-config/test?what=nextcloud" hx-include="#sc-nextcloud" hx-target="#test-nextcloud"><i class="ti ti-plug-connected"></i> Verbindung testen</button>
+      <span id="test-nextcloud" class="sc-sub"><span style="color:var(--green)"><i class="ti ti-circle-check"></i> Verbindung geprüft <span style="color:var(--muted)">(01.12.2026 08:00)</span></span></span>
+    
+    
+  </div>
+</form>
+
+
+<div class="card" id="nc-sync">
+  <div class="card-title"><span><i class="ti ti-arrows-exchange"></i> Abgleich mit Nextcloud</span><span class="sc-sub">eingeschaltet – das PDH hat Vorrang</span></div>
+  <p class="sc-sub" style="margin:0 0 10px">Das PDH überträgt Benutzer, Rollen, Abteilungen und Gruppen nach Nextcloud – alle 30 Minuten und kurz nach jeder Änderung. Jeder aktive Benutzer bekommt ein Nextcloud-Konto, deaktivierte werden dort gesperrt. Name, E-Mail, Sprache und die PDH-Gruppen bestimmt allein das PDH; Änderungen in Nextcloud werden überschrieben. Administrator in Nextcloud ist, wer im PDH Administrator ist <b>und</b> in der Benutzerkarte den Haken „Administrator in Nextcloud“ hat. Freigegebene Netzlaufwerke erscheinen im Ordner „PDH-Laufwerke“.</p>
+  
+  
+  <form method="post" action="/admin/server-config/nextcloud/sync" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+    <button class="btn btn-primary btn-small" name="action" value="run" type="submit" ><i class="ti ti-refresh"></i> Jetzt abgleichen</button>
+    <button class="btn btn-small" name="action" value="off" type="submit" onclick="return confirm('Abgleich ausschalten? Konten, Gruppen und Laufwerke in Nextcloud bleiben, wie sie sind.')"><i class="ti ti-player-pause"></i> Ausschalten</button>
+    
+  </form>
+</div>
+
+<div class="card">
+  <div class="card-title"><span><i class="ti ti-user-shield"></i> PDH-Administrator in Nextcloud</span><span class="sc-sub">vom PDH verwaltet</span></div>
+  
+  <p class="sc-sub" style="margin:0 0 10px">Ein eigenes Admin-Konto in Nextcloud, mit dem das PDH Konten anlegt, Dateien ablegt, Deck-Karten schreibt und das Erscheinungsbild überträgt. Das Passwort verwaltet das PDH: Es ist zufällig, steht verschlüsselt in den Server-Einstellungen und wird alle 6 Stunden geprüft – ändert es jemand in Nextcloud, setzt das PDH sein Passwort wieder durch.</p>
+  <div class="sc-sub" style="margin-bottom:8px"><i class="ti ti-user"></i> Konto <b>pdh-admin</b> · zuletzt geprüft: 05.12.2026 04:00</div>
+  
+  
+  <form method="post" action="/admin/server-config/nextcloud/admin" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+    <div class="form-group" style="margin:0;min-width:200px"><label class="form-label">Benutzername in Nextcloud</label><input name="user" class="form-input" maxlength="64" value="pdh-admin"></div>
+    <button class="btn btn-primary btn-small" name="action" value="sync" type="submit" ><i class="ti ti-refresh"></i> Jetzt abgleichen</button>
+    <button class="btn btn-small" name="action" value="rotate" type="submit"  onclick="return confirm('Neues Passwort erzeugen und in Nextcloud setzen? Ablage und Deck übernehmen es nach einem Neustart des PDH.')"><i class="ti ti-key"></i> Neues Passwort</button>
+    <button class="btn btn-small" name="action" value="release" type="submit" onclick="return confirm('Das PDH soll das Konto nicht mehr verwalten? Benutzer und Passwort bleiben, wie sie sind.')"><i class="ti ti-unlink"></i> Nicht mehr verwalten</button>
+  </form>
+  <p class="sc-sub" style="margin:8px 0 0">Gilt in Nextcloud Zwei-Faktor-Pflicht für Admins, das Konto davon ausnehmen – das PDH meldet sich mit Benutzername und Passwort an.</p>
+</div>
+
+<div class="card">
+  <div class="card-title"><span><i class="ti ti-mail-forward"></i> Mailversand über das PDH</span><span class="sc-sub">Mail-Brücke läuft auf 127.0.0.1:2525</span></div>
+  <p class="sc-sub" style="margin:0 0 10px">Nextcloud verschickt seine Mails (neues Konto, Freigaben, „Passwort vergessen“, Benachrichtigungen) immer auf demselben Weg wie das PDH – auch über Microsoft 365, was Nextcloud selbst nicht kann. Dazu nimmt das PDH sie auf dem eigenen Rechner an (127.0.0.1:2525, nur lokal, mit Anmeldung) und gibt sie mit dem Versandweg weiter, der im Reiter E-Mail gerade gilt: <b>SMTP-Server</b>. Ändert sich dort etwas, gilt es sofort auch für Nextcloud.</p>
+  
+  
+  
+  <div class="sc-sub" style="margin-bottom:6px"><i class="ti ti-plug-connected"></i> Nextcloud ist angeschlossen – zuletzt angeschlossen: 01.12.2026</div>
+  <div class="sc-sub" style="margin-bottom:6px"><i class="ti ti-send"></i> Letzte weitergeleitete Mail: 04.12.2026 12:00</div>
+  
+  
+  
+  <form method="post" action="/admin/server-config/nextcloud/mail" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <button class="btn btn-primary btn-small" type="submit"  onclick="return confirm('Nextcloud jetzt auf den Mailversand über das PDH einstellen? Bisherige Mail-Einstellungen in Nextcloud werden ersetzt.')"><i class="ti ti-plug"></i> Mailversand über das PDH einrichten</button>
+    <span class="sc-sub">Grenzen: 25 MB je Mail, 50 Empfänger, 300 Mails je Stunde.</span>
+  </form>
+</div>
+
+<div class="card">
+  <div class="card-title"><span><i class="ti ti-palette"></i> Nextcloud im PDH-Look</span><span class="sc-sub">Theming-App von Nextcloud</span></div>
+  <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+    <div style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:10px;background:#3457d5;color:#fff;min-width:220px">
+      <i class="ti ti-cloud" style="font-size:24px"></i>
+      <div><div style="font-weight:600">PDH</div><div style="font-size:11px;opacity:.85">Instandhaltung &amp; Betrieb</div></div>
+    </div>
+    <div class="sc-sub" style="flex:1;min-width:220px">Übernimmt <b>Name</b>, <b>Firmenfarbe</b> (#3457d5) als Haupt- und Hintergrundfarbe – ein Logo gibt es noch nicht (Reiter „Erscheinungsbild“) und die <b>Adresse</b> https://pdh.example.org. Ändert sich das PDH-Erscheinungsbild, einfach erneut übertragen.</div>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <form method="post" action="/admin/server-config/nextcloud-theming" onsubmit="return confirm('Erscheinungsbild von Nextcloud jetzt auf den PDH-Look umstellen?')"><button class="btn btn-primary" type="submit"><i class="ti ti-send"></i> An Nextcloud übertragen</button></form>
+    <a class="btn" href="/admin/server-config/nextcloud-theming/script"><i class="ti ti-download"></i> occ-Skript herunterladen</a>
+    <span class="sc-sub">Übertragen braucht einen Nextcloud-Benutzer mit Admin-Rechten. Das Skript läuft auf dem Nextcloud-Server: <code>sudo bash nextcloud-theming-pdh.sh /var/www/nextcloud</code></span>
+  </div>
+</div>
+
+</div>
+
+<div class="rec-pane" data-pane="faults">
+
+
+<form class="card" method="post" action="/admin/server-config/save" id="sc-faults" autocomplete="off">
+  <input type="hidden" name="group" value="faults">
+  <div class="card-title"><span><i class="ti ti-alert-triangle"></i> Störungen</span><span class="sc-sub">Abläufe rund um Störungen.</span></div>
+  
+  <div class="sc-grid">
+  
+    <div class="sc-f">
+      <label for="f-PDH_FAULT_CREATE_TICKET">Ticket zu jeder Störung anlegen
+        <span class="sc-src db" title="in der Datenbank gespeichert">Datenbank</span> <span class="sc-src still" title="gilt aus der Datenbank – der Eintrag in .env.docker wird nicht mehr gebraucht">noch in .env.docker</span>
+        
+      </label>
+      
+        <label style="font-weight:400"><input type="checkbox" id="f-PDH_FAULT_CREATE_TICKET" name="PDH_FAULT_CREATE_TICKET" value="true" checked > aktiv</label>
+      
+      <div class="help"><code>PDH_FAULT_CREATE_TICKET</code> – Aus = Störungen bleiben ohne Ticket (Standard). An = zu jeder neuen Störung entsteht ein Ticket, sobald sie einer Person oder Gruppe zugewiesen ist.</div>
+    </div>
+  
+  </div>
+  <div class="sc-actions">
+    <button class="btn btn-primary" type="submit" ><i class="ti ti-device-floppy"></i> Speichern</button>
+    
+    
+    
+    
+    
+    
+  </div>
+</form>
+
+
+</div>
+
+<div class="rec-pane" data-pane="cloudflare">
+
+
+<form class="card" method="post" action="/admin/server-config/save" id="sc-cloudflare" autocomplete="off">
+  <input type="hidden" name="group" value="cloudflare">
+  <div class="card-title"><span><i class="ti ti-cloud-lock"></i> Cloudflare-Tunnel</span><span class="sc-sub">Das PDH sicher aus dem Internet erreichbar machen – ohne offene Ports in der Firewall. Anleitung und Installationsskript unten.</span></div>
+  <div class="sc-sub" style="margin-bottom:10px"><span class="sc-src env">Umgebung</span> 1 Wert(e) kommen von außen (Docker <code>.env.docker</code>, systemd oder Shell) und haben Vorrang.   in <code>.env.docker</code>.</div>
+  <div class="sc-grid">
+  
+    <div class="sc-f">
+      <label for="f-PDH_CLOUDFLARE_TUNNEL_TOKEN">Tunnel-Token
+        <span class="sc-src file" title="in der Einstellungsdatei">Datei</span>
+        
+      </label>
+      
+        <input class="form-input" id="f-PDH_CLOUDFLARE_TUNNEL_TOKEN" type="password" name="PDH_CLOUDFLARE_TUNNEL_TOKEN" autocomplete="new-password" 
+               placeholder="•••••••• gesetzt – leer lassen = unverändert">
+        <label style="font-weight:400;font-size:11px;margin-top:3px"><input type="checkbox" name="clear_PDH_CLOUDFLARE_TUNNEL_TOKEN" value="1"> Wert entfernen</label>
+      
+      <div class="help"><code>PDH_CLOUDFLARE_TUNNEL_TOKEN</code> – Aus dem Cloudflare-Dashboard (Networks → Tunnels → Tunnel → Configure). Der ganze Befehl „cloudflared service install …“ darf eingefügt werden.</div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_CLOUDFLARE_HOSTNAME">Öffentlicher Hostname
+        <span class="sc-src" title="Standardwert">Standard</span>
+        
+      </label>
+      
+        <input class="form-input" id="f-PDH_CLOUDFLARE_HOSTNAME" name="PDH_CLOUDFLARE_HOSTNAME" value=""   placeholder="">
+      
+      <div class="help"><code>PDH_CLOUDFLARE_HOSTNAME</code> – Unter dieser Adresse ist das PDH erreichbar, z. B. pdh.firma.de – wie im Dashboard unter Public Hostname eingetragen.</div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_CLOUDFLARE_ORIGIN">Ziel im Tunnel
+        <span class="sc-src env" title="von außen gesetzt">Umgebung</span>
+        
+      </label>
+      
+        <input class="form-input" id="f-PDH_CLOUDFLARE_ORIGIN" name="PDH_CLOUDFLARE_ORIGIN" value="http://127.0.0.1:8090"  disabled placeholder="http://127.0.0.1:8090">
+      
+      <div class="help"><code>PDH_CLOUDFLARE_ORIGIN</code> – Wo cloudflared das PDH auf dem Server erreicht – im Dashboard als Service eintragen.</div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_CLOUDFLARE_API_TOKEN">API-Token
+        <span class="sc-src db" title="in der Datenbank gespeichert">Datenbank</span>
+        
+      </label>
+      
+        <input class="form-input" id="f-PDH_CLOUDFLARE_API_TOKEN" type="password" name="PDH_CLOUDFLARE_API_TOKEN" autocomplete="new-password" 
+               placeholder="nicht gesetzt">
+        
+      
+      <div class="help"><code>PDH_CLOUDFLARE_API_TOKEN</code> – Für DNS, Proxy und Tunnel-Ziele im PDH. Im Cloudflare-Dashboard unter Mein Profil → API-Tokens anlegen, mit den Rechten Zone lesen, DNS bearbeiten, Zonen-Einstellungen bearbeiten und Cloudflare Tunnel bearbeiten – nur für diese Domain.</div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_CLOUDFLARE_ZONE">Domain
+        <span class="sc-src file" title="in der Einstellungsdatei">Datei</span>
+        
+      </label>
+      
+        <input class="form-input" id="f-PDH_CLOUDFLARE_ZONE" name="PDH_CLOUDFLARE_ZONE" value=""   placeholder="">
+      
+      <div class="help"><code>PDH_CLOUDFLARE_ZONE</code> – Die Domain bei Cloudflare, z. B. firma.de. Leer = aus dem öffentlichen Hostnamen abgeleitet.</div>
+    </div>
+  
+  </div>
+  <div class="sc-actions">
+    <button class="btn btn-primary" type="submit" ><i class="ti ti-device-floppy"></i> Speichern</button>
+    
+    
+    
+      <button class="btn" type="button" hx-post="/admin/server-config/test?what=cloudflared" hx-target="#test-cloudflared"><i class="ti ti-plug-connected"></i> Tunnel prüfen</button>
+      <span id="test-cloudflared" class="sc-sub" style="width:100%"></span>
+    
+    
+    
+    
+  </div>
+</form>
+
+<div id="cfd-live" class="sr-only" role="status" aria-live="polite"></div>
+<div class="card" id="cfd-card" data-cfd-ph data-cfd-fail="Die Karte konnte nicht geladen werden." hx-get="/admin/server-config/cloudflared/card" hx-trigger="intersect once" hx-swap="outerHTML" style="margin-top:12px"><p class="sc-sub" style="margin:0">cloudflared-Stand wird geladen …</p></div>
+<div class="card" style="margin-top:12px" id="cf-api">
+  <div class="card-title"><span><i class="ti ti-world-cog"></i> DNS, Proxy und Tunnel-Ziele</span><span class="sc-sub">direkt bei Cloudflare</span></div>
+  <p class="sc-sub" style="margin:0 0 10px">Mit dem <b>API-Token</b> oben pflegt das PDH DNS-Einträge, den Proxy je Eintrag, die Verschlüsselung der Domain und die Ziele im Tunnel. Es ändert nichts von selbst – jede Änderung ist ein Knopf, und alle Administratoren bekommen eine Nachricht.</p>
+  <div id="cf-panel"><button type="button" class="btn btn-primary btn-small" hx-get="/admin/server-config/cloudflare/panel" hx-target="#cf-panel" hx-disabled-elt="this"><i class="ti ti-cloud-download"></i> Stand von Cloudflare laden</button></div>
+</div>
+<div class="card" style="margin-top:12px" id="cf-mtls">
+  <div class="card-title"><span><i class="ti ti-shield-lock"></i> Client-Zertifikate bei Cloudflare (mTLS)</span><span class="sc-sub">optional</span></div>
+  <p class="sc-sub" style="margin:0 0 6px">Ist mTLS bei Cloudflare für einen Namen an, verlangt Cloudflare von jedem Gerät ein Zertifikat, das Cloudflare selbst ausgestellt hat (seine „Managed CA“). Die Zertifikate des PDH kennt Cloudflare nicht – die Nextcloud-App auf dem Handy fragt dann über das Internet nach einem Zertifikat, das es nicht gibt.</p>
+  <p class="sc-sub" style="margin:0 0 10px">Ohne mTLS schützt von außen die Anmeldung; im Firmennetz gilt weiter die Zertifikatspflicht von nginx. Hier lässt sich mTLS je Name abschalten (und wieder einschalten). Das PDH ändert nur diese Namensliste, keine WAF-Regeln.</p>
+  <div id="mtls-panel"><button type="button" class="btn btn-primary btn-small" hx-get="/admin/server-config/cloudflare/mtls" hx-target="#mtls-panel" hx-swap="outerHTML" hx-disabled-elt="this"><i class="ti ti-shield-lock"></i> mTLS-Stand laden</button></div>
+</div>
+<div class="card" style="margin-top:12px">
+  <div id="cert-panel">
+    <div class="card-title"><span><i class="ti ti-certificate"></i> Zertifikate (Let's Encrypt)</span><span class="sc-sub">optional</span></div>
+    <p class="sc-sub" style="margin:0 0 10px">Eigene Zertifikate für die Namen des PDH und der Nextcloud – geholt und erneuert vom PDH. Die Karte geht auch ohne API-Token auf, z. B. um einen Namen zu entfernen.</p>
+    <button type="button" class="btn btn-primary btn-small" hx-get="/admin/server-config/certs/panel" hx-target="#cert-panel" hx-swap="outerHTML" hx-disabled-elt="this"><i class="ti ti-certificate"></i> Zertifikate laden</button>
+  </div>
+</div>
+<div class="card" style="margin-top:12px">
+  <div class="card-title"><span><i class="ti ti-list-numbers"></i> Anleitung: Tunnel einrichten</span><span class="sc-sub">einmalig, ca. 10 Minuten</span></div>
+  <ol class="sc-steps">
+    <li>Im <a href="https://one.dash.cloudflare.com/" target="_blank" rel="noopener">Cloudflare-Zero-Trust-Dashboard</a> → <b>Networks → Tunnels → Create a tunnel</b> → <b>Cloudflared</b> wählen, Name z. B. <code>PDH</code>.</li>
+    <li>Auf der nächsten Seite steht ein Installationsbefehl mit einem langen Token (beginnt mit <code>eyJ</code>). Den Befehl oder nur den Token kopieren, oben bei <b>Tunnel-Token</b> einfügen und <b>Speichern</b>. Den Befehl dort <b>nicht</b> ausführen – das erledigt das Skript.</li>
+    <li>Im Dashboard weiter zu <b>Public Hostname</b>: Subdomain und Domain wählen (z. B. <code>pdh</code> · <code>firma.de</code>), <b>Service Type</b> <code>HTTP</code>, <b>URL</b> <code>127.0.0.1:8090</code>. Speichern. Den Hostnamen oben bei <b>Öffentlicher Hostname</b> eintragen.</li>
+    <li>Installationsskript herunterladen und auf den Server kopieren, auf dem das PDH läuft (bei Docker: auf den Host):
+      <div class="sc-actions" style="border:0;margin-top:6px;padding-top:0">
+        
+        <a class="btn btn-primary" href="/admin/server-config/cloudflared/script?os=linux"><i class="ti ti-brand-ubuntu"></i> Skript für Linux</a>
+        <a class="btn" href="/admin/server-config/cloudflared/script?os=windows"><i class="ti ti-brand-windows"></i> Skript für Windows</a>
+        
+      </div>
+    </li>
+    <li>Skript ausführen:
+      <div class="sc-cmd"><code>sudo bash pdh-cloudflared.sh</code><button type="button" class="btn btn-small" onclick="navigator.clipboard.writeText(this.previousElementSibling.textContent)" title="Kopieren"><i class="ti ti-copy"></i></button></div>
+      <div class="sc-sub" style="margin:4px 0">Windows: PowerShell <b>als Administrator</b> öffnen:</div>
+      <div class="sc-cmd"><code>powershell -ExecutionPolicy Bypass -File .\pdh-cloudflared.ps1</code><button type="button" class="btn btn-small" onclick="navigator.clipboard.writeText(this.previousElementSibling.textContent)" title="Kopieren"><i class="ti ti-copy"></i></button></div>
+      <div class="sc-sub" style="margin-top:4px">Das Skript installiert <code>cloudflared</code>, richtet den Tunnel als Dienst ein (startet automatisch mit dem Server), ersetzt einen vorhandenen Tunnel-Dienst und prüft, ob das PDH erreichbar ist. Es enthält den Token – danach löschen.</div>
+    </li>
+    <li>Im Reiter <b>Server</b> die <b>Öffentliche Adresse</b> auf <code>https://pdh.example.org</code> setzen. Dann oben <b>Tunnel prüfen</b>.</li>
+  </ol>
+  <div class="sc-sub"><i class="ti ti-shield-lock"></i> Tipp: Mit <b>Cloudflare Access</b> (Zero Trust → Access → Applications) lässt sich vor das PDH zusätzlich eine Anmeldung schalten, z. B. nur Firmen-E-Mail-Adressen. Terminals und Etiketten-Links brauchen dann eine Ausnahme.</div>
+</div>
+
+
+</div>
+
+<div class="rec-pane" data-pane="logging">
+
+
+<form class="card" method="post" action="/admin/server-config/save" id="sc-logging" autocomplete="off">
+  <input type="hidden" name="group" value="logging">
+  <div class="card-title"><span><i class="ti ti-file-analytics"></i> Protokoll</span><span class="sc-sub">Wie ausführlich das PDH protokolliert. Das Protokoll selbst findest du im Reiter „Protokoll ansehen“.</span></div>
+  <div class="sc-sub" style="margin-bottom:10px"><span class="sc-src env">Umgebung</span> 1 Wert(e) kommen von außen (Docker <code>.env.docker</code>, systemd oder Shell) und haben Vorrang.   in <code>.env.docker</code>.</div>
+  <div class="sc-grid">
+  
+    <div class="sc-f">
+      <label for="f-PDH_LOG_LEVEL">Protokollstufe
+        <span class="sc-src" title="Standardwert">Standard</span>
+        
+      </label>
+      
+        <select class="form-input" id="f-PDH_LOG_LEVEL" name="PDH_LOG_LEVEL" >
+          <option value="info" selected>info</option><option value="debug" >debug</option><option value="warn" >warn</option><option value="error" >error</option>
+        </select>
+      
+      <div class="help"><code>PDH_LOG_LEVEL</code> – debug = sehr ausführlich (auch statische Dateien), info = Normalbetrieb, warn/error = nur Probleme.</div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_LOG_REQUESTS">Seitenaufrufe protokollieren
+        <span class="sc-src env" title="von außen gesetzt">Umgebung</span>
+        
+      </label>
+      
+        <select class="form-input" id="f-PDH_LOG_REQUESTS" name="PDH_LOG_REQUESTS" disabled>
+          <option value="all" selected>all</option><option value="errors" >errors</option><option value="off" >off</option>
+        </select>
+      
+      <div class="help"><code>PDH_LOG_REQUESTS</code> – all = jede Anfrage mit Benutzer, Dauer und Status; errors = nur fehlerhafte (4xx/5xx).</div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_LOG_RETENTION_DAYS">Aufbewahrung (Tage)
+        <span class="sc-src db" title="in der Datenbank gespeichert">Datenbank</span>
+        
+      </label>
+      
+        <input class="form-input" id="f-PDH_LOG_RETENTION_DAYS" name="PDH_LOG_RETENTION_DAYS" value="14" inputmode="numeric"  placeholder="14">
+      
+      <div class="help"><code>PDH_LOG_RETENTION_DAYS</code></div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_LOG_DIR">Protokollordner
+        <span class="sc-src file" title="in der Einstellungsdatei">Datei</span>
+        
+      </label>
+      
+        <input class="form-input" id="f-PDH_LOG_DIR" name="PDH_LOG_DIR" value="logs"   placeholder="logs">
+      
+      <div class="help"><code>PDH_LOG_DIR</code> – Tagesdateien pdh-JJJJ-MM-TT.jsonl.</div>
+    </div>
+  
+  </div>
+  <div class="sc-actions">
+    <button class="btn btn-primary" type="submit" ><i class="ti ti-device-floppy"></i> Speichern</button>
+    
+    
+    
+    
+    
+    
+  </div>
+</form>
+
+
+</div>
+
+<div class="rec-pane" data-pane="system">
+
+
+<form class="card" method="post" action="/admin/server-config/save" id="sc-system" autocomplete="off">
+  <input type="hidden" name="group" value="system">
+  <div class="card-title"><span><i class="ti ti-refresh"></i> Updates &amp; Sicherung</span><span class="sc-sub">Update-Agent und Sicherungsordner.</span></div>
+  <div class="sc-sub" style="margin-bottom:10px"><span class="sc-src env">Umgebung</span> 1 Wert(e) kommen von außen (Docker <code>.env.docker</code>, systemd oder Shell) und haben Vorrang.   in <code>.env.docker</code>.</div>
+  <div class="sc-grid">
+  
+    <div class="sc-f">
+      <label for="f-PDH_UPDATE_AGENT_URL">Update-Agent-Adresse
+        <span class="sc-src env" title="von außen gesetzt">Umgebung</span>
+        
+      </label>
+      
+        <input class="form-input" id="f-PDH_UPDATE_AGENT_URL" name="PDH_UPDATE_AGENT_URL" value=""  disabled placeholder="">
+      
+      <div class="help"><code>PDH_UPDATE_AGENT_URL</code> – Setzt install-update-agent.sh – Agent und PDH lesen sie aus derselben Datei.</div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_UPDATE_AGENT_TOKEN">Update-Agent-Token
+        <span class="sc-src db" title="in der Datenbank gespeichert">Datenbank</span>
+        
+      </label>
+      
+        <input class="form-input" id="f-PDH_UPDATE_AGENT_TOKEN" type="password" name="PDH_UPDATE_AGENT_TOKEN" autocomplete="new-password" 
+               placeholder="nicht gesetzt">
+        
+      
+      <div class="help"><code>PDH_UPDATE_AGENT_TOKEN</code> – Setzt install-update-agent.sh. Bei „401 Unauthorized“: sudo bash scripts/repair-update-agent-token.sh</div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_BACKUP_DIR">Sicherungsordner
+        <span class="sc-src file" title="in der Einstellungsdatei">Datei</span>
+        
+      </label>
+      
+        <input class="form-input" id="f-PDH_BACKUP_DIR" name="PDH_BACKUP_DIR" value="backups"   placeholder="backups">
+      
+      <div class="help"><code>PDH_BACKUP_DIR</code></div>
+    </div>
+  
+  </div>
+  <div class="sc-actions">
+    <button class="btn btn-primary" type="submit" ><i class="ti ti-device-floppy"></i> Speichern</button>
+    
+    
+    
+    
+    
+    
+  </div>
+</form>
+
+
+</div>
+
+
+
+<div class="rec-pane" data-pane="passwords">
+
+<form class="card" method="post" action="/admin/server-config/password-policy" autocomplete="off">
+  <div class="card-title"><span><i class="ti ti-password"></i> Passwort-Richtlinie</span><span class="sc-sub">gilt sofort für jedes neue Passwort – Anmeldeseite, „Passwort vergessen“, Mein Konto und Benutzerstamm</span></div>
+  <div class="sc-grid">
+    <div class="sc-f"><label for="pp-min">Mindestlänge</label><input class="form-input" id="pp-min" type="number" name="min_length" min="8" max="72" value="12"><div class="help">8 bis 72 Zeichen</div></div>
+    <div class="sc-f"><label for="pp-age">Höchstalter (Tage)</label><input class="form-input" id="pp-age" type="number" name="max_age_days" min="0" max="3650" value="90"><div class="help">danach muss das Passwort bei der Anmeldung geändert werden; 0 = läuft nie ab</div></div>
+    <div class="sc-f"><label for="pp-hist">Wiederverwendung sperren</label><input class="form-input" id="pp-hist" type="number" name="history" min="0" max="24" value="5"><div class="help">die letzten N Passwörter sind gesperrt; 0 = aus</div></div>
+  </div>
+  <div class="sc-f" style="margin-top:12px"><label>Das Passwort braucht</label>
+    <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:13px">
+      <label style="font-weight:400"><input type="checkbox" name="require_upper" checked> Großbuchstaben</label>
+      <label style="font-weight:400"><input type="checkbox" name="require_lower" > Kleinbuchstaben</label>
+      <label style="font-weight:400"><input type="checkbox" name="require_digit" checked> Ziffer</label>
+      <label style="font-weight:400"><input type="checkbox" name="require_special" > Sonderzeichen</label>
+    </div></div>
+  <div class="sc-f" style="margin-top:12px"><label>Passwort ändern müssen</label>
+    <div style="display:grid;gap:6px;font-size:13px">
+      <label style="font-weight:400"><input type="checkbox" name="change_on_first_login" checked> bei der <b>Erstanmeldung</b> – wenn ein Administrator das Konto mit Passwort anlegt</label>
+      <label style="font-weight:400"><input type="checkbox" name="change_after_admin_reset" > nachdem ein <b>Administrator das Passwort</b> im Benutzerstamm geändert hat</label>
+      <label style="font-weight:400;color:var(--amber)"><input type="checkbox" name="expire_all"> jetzt <b>alle</b> Benutzer mit Passwort beim nächsten Anmelden zum Wechsel zwingen (einmalig)</label>
+    </div>
+    <div class="help">Gilt für die Anmeldung mit Passwort. Karte, Microsoft und Nextcloud brauchen kein Passwort; Systemnutzer (Terminals) sind ausgenommen.</div></div>
+  <div style="display:flex;gap:10px;align-items:center;margin-top:14px;flex-wrap:wrap">
+    <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>
+    <span class="sc-sub">2 Benutzer müssen ihr Passwort bei der nächsten Anmeldung ändern.</span>
+  </div>
+</form>
+
+</div>
+
+
+<div class="rec-pane" data-pane="vpn">
+
+
+<style>
+.vp-msg{font-size:12.5px;padding:8px 12px;border-radius:8px;margin-bottom:12px;overflow-wrap:anywhere}
+.vp-msg.ok{background:rgba(16,185,129,.12);color:var(--green)}
+.vp-msg.err{background:rgba(239,68,68,.12);color:var(--red)}
+.vp-state{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:4px 10px;border-radius:999px;background:var(--bg3)}
+.vp-state.ok{color:var(--green)}.vp-state.down{color:var(--red)}.vp-state.off{color:var(--muted)}
+.vp-dot{width:9px;height:9px;border-radius:50%;background:var(--muted);flex:none;display:inline-block}
+.vp-dot.on{background:var(--green);box-shadow:0 0 0 3px rgba(16,185,129,.2)}
+.vp-dot.lost,.vp-dot.wait{background:var(--amber)}.vp-dot.revoked{background:var(--red)}
+.vp-conn{display:inline-flex;align-items:center;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;margin-left:6px;background:var(--bg3);color:var(--muted);white-space:nowrap}
+.vp-conn.on{background:rgba(16,185,129,.15);color:var(--green)}
+.vp-conn.lost,.vp-conn.wait{background:rgba(245,158,11,.15);color:var(--amber)}
+.vp-conn.revoked,.vp-conn.unknown{background:rgba(239,68,68,.12);color:var(--red)}
+.vp-sum{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;margin:8px 0 2px}
+.vp-sum b{font-size:15px}
+.vp-row{display:flex;align-items:center;gap:10px;padding:9px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;flex-wrap:wrap}
+.vp-row.off{opacity:.55}
+.vp-row b{font-size:13.5px}
+.vp-meta{font-size:11.5px;color:var(--muted);overflow-wrap:anywhere}
+html[data-style="fiori"][data-theme="dark"] .ha-mirror-acts .btn:not(.btn-primary){color:var(--text)}
+.vp-msg.ha-mirror-wait,.vp-msg.ha-mirror-err{color:var(--text);border-left:3px solid var(--red)}
+.ha-mirror-srcerr{color:var(--text)}.ha-mirror-srcerr i{color:var(--red)}
+.ha-mirror-wait .vp-key{color:var(--text)}
+html[data-theme="dark"] .ha-mirror-acts .btn-primary,html[data-theme="dark"] .ha-mirror-save{background:color-mix(in srgb,var(--accent) 78%,#000);border-color:transparent}
+.vp-acts{display:flex;gap:4px;flex-wrap:wrap;margin-left:auto;align-items:center}
+.vp-show{border:2px solid var(--accent);border-radius:12px;padding:14px;margin-bottom:14px;background:var(--bg2)}
+.vp-show-grid{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:14px;align-items:start}
+.vp-show pre{background:var(--bg3);border-radius:8px;padding:10px;font-size:12px;overflow:auto;white-space:pre;margin:0;user-select:all}
+.vp-qr{background:#fff;border-radius:10px;padding:10px}
+.vp-qr svg{width:100%;height:auto;display:block}
+.vp-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;align-items:end}
+.vp-form .form-label{margin-bottom:3px}
+.vp-hint{font-size:12px;color:var(--muted);line-height:1.5}
+.vp-key{font-family:monospace;font-size:11.5px;word-break:break-all;user-select:all}
+.vp-ev{display:grid;grid-template-columns:130px 150px minmax(0,1fr);gap:8px;font-size:12px;padding:5px 0;border-bottom:1px solid var(--border)}
+.vp-cmd{display:flex;gap:6px;align-items:center;background:var(--bg3);border-radius:8px;padding:6px 8px;margin:6px 0}
+.vp-cmd code{flex:1;font-size:12.5px}
+.vp-pick{max-height:240px;overflow:auto;border:1px solid var(--border);border-radius:8px;padding:6px;background:var(--bg3);display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:2px}
+.vp-pick label{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:13px;cursor:pointer}
+.vp-pick label:hover{background:var(--bg2)}
+.vp-pick input{width:18px;height:18px;flex:none}
+@media (max-width:800px){.vp-show-grid{grid-template-columns:1fr}.vp-ev{grid-template-columns:1fr}}
+</style>
+
+<div class="card" id="vpn-host">
+  <div class="card-title"><span><i class="ti ti-server-2"></i> WireGuard auf dem Server</span>
+    <span class="vp-state ok" data-vpn-service><span class="vp-dot on"></span> VPN läuft</span></div>
+  
+<div class="vp-sum">
+  <span><i class="ti ti-plug-connected"></i> Tunnel <b data-vpn-sum="Tunnels">0/0</b> verbunden</span>
+  <span><i class="ti ti-router"></i> Gateways <b data-vpn-sum="Gateways">0/0</b> verbunden</span>
+  <span><i class="ti ti-device-laptop"></i> Geräte <b data-vpn-sum="Devices">0/0</b> verbunden</span>
+</div>
+
+  
+  
+  <p class="vp-hint">WireGuard läuft direkt auf dem Server als systemd-Dienst <code>pdh-wireguard</code>. PDH schreibt die Konfiguration nach <code></code>, der Dienst übernimmt sie innerhalb weniger Sekunden.</p>
+  <ol class="vp-hint" style="padding-left:18px">
+    <li>Unten die Einstellungen eintragen und speichern (zuerst noch ausgeschaltet lassen).</li>
+    <li><a class="btn btn-small btn-primary" href="/admin/server-config/vpn/script"><i class="ti ti-brand-ubuntu"></i> Installationsskript für Linux</a> herunterladen, auf den Server kopieren und dort ausführen:
+      <div class="vp-cmd"><code>sudo bash pdh-wireguard.sh</code><button type="button" class="btn btn-small" onclick="navigator.clipboard.writeText(this.previousElementSibling.textContent)" title="Kopieren"><i class="ti ti-copy"></i></button></div>
+      Es installiert <code>wireguard-tools</code>, richtet den Dienst ein und öffnet den UDP-Port in ufw/firewalld. Nach einem PDH-Update oder einer Port-Änderung erneut ausführen.</li>
+    <li>Im Internet-Router den <b>UDP-Port 0</b> auf den Server weiterleiten, dann <b>eingeschaltet</b> wählen.</li>
+  </ol>
+</div>
+
+<div class="card" id="settings">
+  <div class="card-title"><span><i class="ti ti-settings"></i> Einstellungen</span></div>
+  <form method="post" action="/admin/server-config/vpn/settings" class="vp-form">
+    <div><label class="form-label">VPN</label>
+      <select class="form-input" name="enabled"><option value="">ausgeschaltet</option><option value="1">eingeschaltet</option></select></div>
+    <div><label class="form-label">Öffentlicher Name oder IP des Servers</label><input class="form-input" name="endpoint" value="" placeholder="vpn.firma.de"></div>
+    <div><label class="form-label">UDP-Port</label><input class="form-input" name="port" type="number" min="1" max="65535" value="0"></div>
+    <div><label class="form-label">VPN-Netz</label><input class="form-input" name="subnet" value=""></div>
+    <div><label class="form-label">DNS für Geräte (optional)</label><input class="form-input" name="dns" value="" placeholder="192.168.10.1"></div>
+    <div><button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button></div>
+  </form>
+  <p class="vp-hint" style="margin-top:10px">Das VPN-Netz und die Netze hinter Gateways und Tunneln dürfen sich nicht mit dem Netz des Servers überschneiden (LAN, Docker) – der Dienst prüft das und startet sonst nicht. Öffentlicher Schlüssel des Servers: <span class="vp-key"></span></p>
+</div>
+
+
+
+<div class="card" id="gateways">
+  <div class="card-title"><span><i class="ti ti-router"></i> Standort-Gateways <small class="vp-meta">Router im Maschinennetz wählen sich bei PDH ein</small></span></div>
+  <p class="vp-hint">Noch kein Gateway.</p>
+  <form method="post" action="/admin/server-config/vpn/peers" class="vp-form" style="margin-top:10px">
+    <input type="hidden" name="kind" value="gateway">
+    <div><label class="form-label">Name</label><input class="form-input" name="name" maxlength="80" required placeholder="z. B. Halle 2 – Teltonika"></div>
+    <div><label class="form-label">Netze dahinter</label><input class="form-input" name="routes" required placeholder="192.168.10.0/24, 192.168.11.0/24"></div>
+    <div><button class="btn btn-primary" type="submit"><i class="ti ti-plus"></i> Gateway anlegen</button></div>
+  </form>
+</div>
+
+<div class="card" id="outbound">
+  <div class="card-title"><span><i class="ti ti-plug-connected"></i> Tunnel zum Maschinennetz <small class="vp-meta">PDH verbindet sich als Client zu einem WireGuard-Server im Maschinennetz</small></span></div>
+  <p class="vp-hint">Noch kein Tunnel. Am Router im Maschinennetz (mGuard, Teltonika, FRITZ!Box …) einen WireGuard-Zugang für PDH anlegen, dessen <b>.conf</b> exportieren und hier importieren.</p>
+  <p class="vp-hint">Ein Tunnel braucht das VPN oben <b>nicht</b> eingeschaltet und keinen öffentlichen Namen – wie im WireGuard-Client: Datei importieren, fertig. Nur das Installationsskript muss einmal auf dem Server gelaufen sein.</p>
+  <details style="margin-top:10px" open><summary class="btn btn-small" style="display:inline-flex"><i class="ti ti-file-import"></i> WireGuard-Konfiguration importieren</summary>
+  <form method="post" action="/admin/server-config/vpn/peers" style="margin-top:10px" id="vp-import">
+    <input type="hidden" name="kind" value="outbound">
+    <div class="vp-form">
+      <div><label class="form-label">Name</label><input class="form-input" name="name" maxlength="80" required placeholder="z. B. Werk Süd – mGuard"></div>
+      <div><label class="form-label">Netze dahinter</label><input class="form-input" name="routes" placeholder="192.168.20.0/24 (leer = aus der Konfiguration)"></div>
+    </div>
+    
+<p class="vp-hint" style="margin:10px 0 4px"><b>.conf-Datei</b> des entfernten Servers wählen, hierher ziehen oder den Inhalt einfügen:</p>
+<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px">
+  <input type="file" accept=".conf,.txt,text/plain" onchange="const f=this.files[0], ta=this.closest('form').querySelector('textarea[name=import]'); if(f) f.text().then(t => { ta.value = t; ta.dispatchEvent(new Event('change')); })">
+  <button class="btn btn-small" type="button" hx-post="/admin/server-config/vpn/import-check" hx-include="closest form" hx-target="#vp-import-check"><i class="ti ti-checks"></i> Prüfen</button>
+</div>
+<textarea class="form-input" name="import" rows="6" style="font-family:monospace;font-size:12px"
+  ondragover="event.preventDefault()" ondrop="event.preventDefault(); const f=event.dataTransfer.files[0]; if(f) f.text().then(t => this.value = t)"
+  placeholder="[Interface]&#10;PrivateKey = …&#10;Address = 10.8.0.5/32&#10;&#10;[Peer]&#10;PublicKey = …&#10;Endpoint = vpn.werk-sued.de:51820&#10;AllowedIPs = 192.168.20.0/24"></textarea>
+<div id="vp-import-check" class="vp-hint" style="margin-top:4px"></div>
+
+    <p class="vp-hint" style="margin:10px 0 4px"><b>… oder</b> ohne Datei die Werte einzeln eintragen. PDH erzeugt dann den Schlüssel; seinen öffentlichen Schlüssel trägst du danach am entfernten Server ein.</p>
+    <div class="vp-form">
+      <div><label class="form-label">Endpunkt (host:port)</label><input class="form-input" name="endpoint" placeholder="vpn.werk-sued.de:51820"></div>
+      <div><label class="form-label">Öffentlicher Schlüssel des Servers</label><input class="form-input" name="remote_key" placeholder="Base64, 44 Zeichen"></div>
+      <div><label class="form-label">Eigene Tunneladresse</label><input class="form-input" name="address" placeholder="10.8.0.5/32"></div>
+      <div><label class="form-label">Pre-Shared-Key (optional)</label><input class="form-input" name="psk"></div>
+    </div>
+    <button class="btn btn-primary" type="submit" style="margin-top:10px"><i class="ti ti-plus"></i> Tunnel anlegen</button>
+  </form></details>
+</div>
+
+<div class="card" id="devices">
+  <div class="card-title"><span><i class="ti ti-users"></i> Alle Geräte</span><a class="card-action" href="/vpn">Meine Geräte →</a></div>
+  
+  <p class="vp-hint">Noch keine Geräte.</p>
+  <details style="margin-top:10px" open><summary class="btn btn-small" style="display:inline-flex"><i class="ti ti-users-plus"></i> Konfigurationen für Benutzer erstellen</summary>
+  <form method="post" action="/admin/server-config/vpn/bulk" style="margin-top:10px">
+    <p class="vp-hint" style="margin-bottom:6px">Personen auswählen – jede bekommt einen eigenen Zugang mit eigener Adresse und eigenen Schlüsseln. Danach alle Konfigurationen als ZIP laden oder einzeln mit QR-Code anzeigen.</p>
+    <div class="vp-form" style="margin-bottom:6px">
+      <div><label class="form-label">Gerätename</label><input class="form-input" name="name" maxlength="80" value="VPN" placeholder="z. B. Laptop"></div>
+      <div><label class="form-label">Personen filtern</label><input class="form-input" type="search" placeholder="Name …" oninput="const q=this.value.toLowerCase(); this.closest('form').querySelectorAll('.vp-pick label').forEach(l => l.style.display = l.textContent.toLowerCase().includes(q) ? '' : 'none')"></div>
+    </div>
+    <div class="vp-pick">
+      
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap">
+      <button class="btn btn-primary" type="submit"><i class="ti ti-plus"></i> Zugänge erstellen</button>
+      <button class="btn btn-small" type="button" onclick="this.closest('form').querySelectorAll('.vp-pick label').forEach(l => { if(l.style.display !== 'none') l.querySelector('input').checked = true })">alle angezeigten wählen</button>
+      <span class="vp-hint">höchstens 5 Geräte je Person</span>
+    </div>
+  </form></details>
+  <p class="vp-hint" style="margin-top:8px">Eigene Geräte anlegen dürfen Personen mit dem Recht <b>VPN: eigene Zugänge ins Maschinennetz anlegen und nutzen</b> (Rollen &amp; Rechte) – auf der Seite <a href="/vpn">VPN Maschinennetz</a>.</p>
+</div>
+
+
+<script>
+(function () {
+  const url = "/admin/server-config/vpn" + '/status';
+  async function tick() {
+    if (document.hidden) return;
+    try {
+      const r = await fetch(url, {credentials: 'same-origin', cache: 'no-store', pdhQuiet: true});
+      if (!r.ok) return;
+      const d = await r.json();
+      for (const [id, p] of Object.entries(d.peers || {})) {
+        document.querySelectorAll('[data-vpn-conn="' + id + '"]').forEach(function (el) { el.className = 'vp-conn ' + p.state; el.textContent = p.label; });
+        document.querySelectorAll('[data-vpn-dot="' + id + '"]').forEach(function (el) { el.className = 'vp-dot ' + p.state; el.title = p.label; });
+        document.querySelectorAll('[data-vpn-detail="' + id + '"]').forEach(function (el) { el.textContent = p.detail ? ' · ' + p.detail : ''; });
+      }
+      const s = d.summary || {};
+      [['Tunnels', 'TunnelsOn'], ['Gateways', 'GatewaysOn'], ['Devices', 'DevicesOn']].forEach(function (k) {
+        document.querySelectorAll('[data-vpn-sum="' + k[0] + '"]').forEach(function (el) { el.textContent = (s[k[1]] || 0) + '/' + (s[k[0]] || 0); });
+      });
+      if (d.service) {
+        document.querySelectorAll('[data-vpn-service]').forEach(function (el) {
+          el.className = 'vp-state ' + d.service.state;
+          el.innerHTML = '<span class="vp-dot' + (d.service.state === 'ok' ? ' on' : '') + '"></span> VPN ';
+          el.appendChild(document.createTextNode(d.service.label));
+        });
+      }
+    } catch (e) {   }
+  }
+  setInterval(tick, 10000);
+})();
+</script>
+
+<div class="card" id="events">
+  <div class="card-title"><span><i class="ti ti-history"></i> Protokoll <small class="vp-meta">die letzten 50 Einträge</small></span></div>
+  
+  <p class="vp-hint">Noch keine Einträge.</p>
+</div>
+
+</div>
+
+
+<div class="rec-pane" data-pane="unifi">
+
+<div id="unifi-panel" class="card">
+  <div class="card-title"><span><i class="ti ti-router"></i> UniFi UDM Pro</span><span class="sc-sub">Zusatz – ohne läuft alles wie bisher</span></div>
+  
+  
+  
+  <p class="sc-sub" style="margin:0 0 10px">Mit einer UniFi UDM Pro trägt das PDH die Namen im Haus selbst ein (lokaler DNS-Eintrag je Name). Dafür in UniFi Network einen <b>API-Schlüssel</b> für die Netzwerk-Anwendung anlegen (wo, hängt von der Version ab), hier Adresse und Schlüssel speichern und den Fingerabdruck bestätigen.</p>
+  
+  <form hx-post="/admin/server-config/unifi" hx-target="#unifi-panel" hx-swap="outerHTML" hx-disabled-elt="find button" class="unifi-form">
+    <div class="form-group" style="margin:0"><label class="form-label" for="unifi-url">Adresse der UDM Pro</label><input class="form-input" id="unifi-url" name="url" value="" placeholder="https://192.168.1.1" autocomplete="off"></div>
+    <div class="form-group" style="margin:0"><label class="form-label" for="unifi-key">API-Schlüssel</label><input class="form-input" id="unifi-key" type="password" name="key" autocomplete="new-password" placeholder="aus UniFi Network"></div>
+    <div class="form-group" style="margin:0"><label class="form-label" for="unifi-site">Standort</label><input class="form-input" id="unifi-site" name="site" value="" placeholder="leer = einziger bzw. default"></div>
+    <button class="btn btn-primary btn-small" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>
+  </form>
+  
+  
+  
+<style>
+.unifi-form{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin:8px 0}
+.unifi-form form{display:inline}
+.unifi-form .form-group{flex:1 1 200px;min-width:0}
+.unifi-form .form-input{max-width:100%}
+.unifi-fp{overflow-wrap:anywhere;word-break:break-all}
+</style>
+</div>
+
+</div>
+
+
+<div class="rec-pane" data-pane="omada">
+
+<div id="omada-panel" class="card">
+  <div class="card-title"><span><i class="ti ti-access-point"></i> Omada-Controller (TP-Link)</span><span class="sc-sub">Zusatz – ohne läuft alles wie bisher</span></div>
+  
+  
+  
+  <p class="sc-sub" style="margin:0 0 6px">Mit einem Omada-Controller im Haus liest das PDH Switches, Access Points, Gateways und verbundene Geräte für den Netz-Abgleich der IT-Assets. Das PDH liest nur – am Controller ändert es nichts.</p>
+  <p class="sc-sub" style="margin:0 0 10px">Am Controller unter <b>Einstellungen → Platform Integration → Open API</b> eine Anwendung im Modus <b>Client</b> anlegen; die Rolle <b>Viewer</b> genügt. Dort stehen <b>Omada-ID</b>, <b>Client-ID</b> und <b>Client-Secret</b>. Hier eintragen, speichern und den Fingerabdruck bestätigen.</p>
+  <p class="sc-sub" style="margin:0 0 10px;color:var(--amber)"><i class="ti ti-flask"></i> Die Omada-Anbindung ist nach der Dokumentation des Herstellers gebaut und noch nicht an einem echten Controller erprobt.</p>
+  
+  <form hx-post="/admin/server-config/omada" hx-target="#omada-panel" hx-swap="outerHTML" hx-disabled-elt="find button" class="omada-form">
+    <div class="form-group" style="margin:0"><label class="form-label" for="omada-url">Adresse des Controllers</label><input class="form-input" id="omada-url" name="url" value="" placeholder="https://192.168.1.2:8043" autocomplete="off"></div>
+    <div class="form-group" style="margin:0"><label class="form-label" for="omada-id">Omada-ID</label><input class="form-input" id="omada-id" name="omada_id" value="" autocomplete="off" spellcheck="false"></div>
+    <div class="form-group" style="margin:0"><label class="form-label" for="omada-client">Client-ID</label><input class="form-input" id="omada-client" name="client_id" value="" autocomplete="off" spellcheck="false"></div>
+    <div class="form-group" style="margin:0"><label class="form-label" for="omada-secret">Client-Secret</label><input class="form-input" id="omada-secret" type="password" name="secret" autocomplete="new-password" placeholder="aus dem Omada-Controller"></div>
+    <div class="form-group" style="margin:0"><label class="form-label" for="omada-site">Standort</label><input class="form-input" id="omada-site" name="site" value="" placeholder="leer = der einzige"></div>
+    <button class="btn btn-primary btn-small" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>
+  </form>
+  
+  
+  
+  
+<style>
+.omada-form{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin:8px 0}
+.omada-form form{display:inline}
+.omada-form .form-group{flex:1 1 200px;min-width:0}
+.omada-form .form-input{max-width:100%}
+.omada-form>.sc-sub{flex:1 1 200px;min-width:0}
+.omada-fp{overflow-wrap:anywhere;word-break:break-all}
+</style>
+</div>
+
+</div>
+
+
+<div class="rec-pane" data-pane="snmp">
+
+<div id="snmp-panel" class="card">
+  <div class="card-title"><span><i class="ti ti-network"></i> SNMP v3 – Zugangsprofile</span><span class="sc-sub">Zusatz – ohne läuft alles wie bisher</span></div>
+  
+  
+  
+  <p class="sc-sub" style="margin:0 0 6px">Mit SNMP v3 fragt das PDH Geräte direkt, die an keinem Controller hängen – Switches anderer Hersteller, Drucker, USV, NAS. Sie werden IT-Assets im Netz-Abgleich. Das PDH liest nur – an den Geräten ändert es nichts.</p>
+  <p class="sc-sub" style="margin:0 0 6px">Ein <b>Zugangsprofil</b> ist ein SNMP-Benutzer mit zwei Kennwörtern (Anmeldung und Verschlüsselung). Ein Profil gilt für viele Geräte. Die Geräte selbst trägst du unter <a href="/it/net">IT-Assets → Netz-Abgleich</a> in die Liste „SNMP-Geräte“ ein.</p>
+  <p class="sc-sub" style="margin:0 0 6px"><i class="ti ti-arrows-exchange"></i> Im Verbund fragt der gerade aktive Server von seiner eigenen Adresse. Geräte mit einer Liste erlaubter Abfrager müssen <b>beide Server</b> eintragen.</p>
+  <p class="sc-sub" style="margin:0 0 10px;color:var(--amber)"><i class="ti ti-flask"></i> SNMP v3 ist im Labor geprüft und an echten Switches und Druckern noch nicht erprobt.</p>
+
+  
+  <p class="sc-sub" style="margin:0 0 10px"><i class="ti ti-info-circle"></i> Noch kein Zugangsprofil. Lege unten das erste an.</p>
+  
+
+  <div class="snmp-new">
+    <div class="form-label" style="margin-bottom:6px"><i class="ti ti-plus"></i> Neues Zugangsprofil</div>
+    <form hx-post="/admin/server-config/snmp/profiles" hx-target="#snmp-panel" hx-swap="outerHTML" hx-disabled-elt="find button" class="snmp-form">
+      
+    <div class="form-group" style="margin:0"><label class="form-label" for="snmp-name-neu">Name des Profils</label><input class="form-input" id="snmp-name-neu" name="name" value="" maxlength="80" required placeholder="z. B. Switches" autocomplete="off"></div>
+    <div class="form-group" style="margin:0"><label class="form-label" for="snmp-user-neu">SNMP-Benutzer</label><input class="form-input" id="snmp-user-neu" name="username" value="" required autocomplete="off" spellcheck="false"></div>
+    <div class="form-group" style="margin:0"><label class="form-label" for="snmp-auth-neu">Anmeldung – Verfahren</label>
+      <select class="form-input" id="snmp-auth-neu" name="auth_proto"></select></div>
+    <div class="form-group" style="margin:0"><label class="form-label" for="snmp-authpw-neu">Anmeldung – Kennwort</label><input class="form-input" id="snmp-authpw-neu" type="password" name="auth_pass" minlength="8" autocomplete="new-password" required placeholder="mindestens 8 Zeichen"></div>
+    <div class="form-group" style="margin:0"><label class="form-label" for="snmp-priv-neu">Verschlüsselung – Verfahren</label>
+      <select class="form-input" id="snmp-priv-neu" name="priv_proto"></select></div>
+    <div class="form-group" style="margin:0"><label class="form-label" for="snmp-privpw-neu">Verschlüsselung – Kennwort</label><input class="form-input" id="snmp-privpw-neu" type="password" name="priv_pass" minlength="8" autocomplete="new-password" required placeholder="mindestens 8 Zeichen"></div>
+
+      <button class="btn btn-primary btn-small" type="submit"><i class="ti ti-device-floppy"></i> Profil anlegen</button>
+    </form>
+    <p class="sc-sub" style="margin:0 0 4px">Das PDH spricht nur angemeldet <b>und</b> verschlüsselt (authPriv). Vorschlag: SHA-256 und AES-128 – das kann fast jedes Gerät. <b>SHA-1</b> gilt als veraltet: nur wählen, wenn das Gerät nichts anderes kann. MD5, DES und SNMP v1/v2c bietet das PDH nicht an.</p>
+    <p class="sc-sub" style="margin:0">Kennwörter haben mindestens 8 Zeichen, werden verschlüsselt gespeichert und nie wieder angezeigt. Empfohlen: lang und zufällig, mindestens 16 Zeichen. Ein Profil löschen darf nur, wer das Recht „SNMP: Zugangsprofile löschen (Bereichsadministrator)“ (<code>system.snmp_admin</code>) hat.</p>
+  </div>
+  
+<style>
+.snmp-prof{display:flex;gap:8px 12px;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;padding:10px 0;border-top:1px solid var(--border)}
+.snmp-prof-head{display:flex;gap:4px 14px;flex-wrap:wrap;align-items:center;flex:1 1 260px;min-width:0}
+.snmp-prof-name{font-size:13px;overflow-wrap:anywhere}
+.snmp-prof-act{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start;flex:1 1 100%;min-width:0}
+.snmp-prof-act form{margin:0}
+.snmp-edit{flex:1 1 220px;min-width:0}
+.snmp-edit>summary{list-style:none;cursor:pointer;width:max-content}
+.snmp-edit>summary::-webkit-details-marker{display:none}
+.snmp-edit[open]>summary{margin-bottom:4px}
+.snmp-new{border-top:1px solid var(--border);padding-top:10px;margin-top:2px}
+.snmp-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:8px;align-items:end;margin:8px 0}
+.snmp-form .form-group{min-width:0}
+.snmp-form>button{justify-self:start}
+.snmp-form .form-input{max-width:100%}
+</style>
+</div>
+
+</div>
+
+
+<div class="rec-pane" data-pane="esppdh">
+<div class="card"><a class="btn" href="?tab=esppdh"><i class="ti ti-cpu"></i> ESPPDH laden</a></div>
+</div>
+
+
+<div class="rec-pane" data-pane="dr">
+
+
+<style>
+.vp-msg{font-size:12.5px;padding:8px 12px;border-radius:8px;margin-bottom:12px;overflow-wrap:anywhere}
+.vp-msg.ok{background:rgba(16,185,129,.12);color:var(--green)}
+.vp-msg.err{background:rgba(239,68,68,.12);color:var(--red)}
+.vp-state{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:4px 10px;border-radius:999px;background:var(--bg3)}
+.vp-state.ok{color:var(--green)}.vp-state.down{color:var(--red)}.vp-state.off{color:var(--muted)}
+.vp-dot{width:9px;height:9px;border-radius:50%;background:var(--muted);flex:none;display:inline-block}
+.vp-dot.on{background:var(--green);box-shadow:0 0 0 3px rgba(16,185,129,.2)}
+.vp-dot.lost,.vp-dot.wait{background:var(--amber)}.vp-dot.revoked{background:var(--red)}
+.vp-conn{display:inline-flex;align-items:center;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;margin-left:6px;background:var(--bg3);color:var(--muted);white-space:nowrap}
+.vp-conn.on{background:rgba(16,185,129,.15);color:var(--green)}
+.vp-conn.lost,.vp-conn.wait{background:rgba(245,158,11,.15);color:var(--amber)}
+.vp-conn.revoked,.vp-conn.unknown{background:rgba(239,68,68,.12);color:var(--red)}
+.vp-sum{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;margin:8px 0 2px}
+.vp-sum b{font-size:15px}
+.vp-row{display:flex;align-items:center;gap:10px;padding:9px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;flex-wrap:wrap}
+.vp-row.off{opacity:.55}
+.vp-row b{font-size:13.5px}
+.vp-meta{font-size:11.5px;color:var(--muted);overflow-wrap:anywhere}
+html[data-style="fiori"][data-theme="dark"] .ha-mirror-acts .btn:not(.btn-primary){color:var(--text)}
+.vp-msg.ha-mirror-wait,.vp-msg.ha-mirror-err{color:var(--text);border-left:3px solid var(--red)}
+.ha-mirror-srcerr{color:var(--text)}.ha-mirror-srcerr i{color:var(--red)}
+.ha-mirror-wait .vp-key{color:var(--text)}
+html[data-theme="dark"] .ha-mirror-acts .btn-primary,html[data-theme="dark"] .ha-mirror-save{background:color-mix(in srgb,var(--accent) 78%,#000);border-color:transparent}
+.vp-acts{display:flex;gap:4px;flex-wrap:wrap;margin-left:auto;align-items:center}
+.vp-show{border:2px solid var(--accent);border-radius:12px;padding:14px;margin-bottom:14px;background:var(--bg2)}
+.vp-show-grid{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:14px;align-items:start}
+.vp-show pre{background:var(--bg3);border-radius:8px;padding:10px;font-size:12px;overflow:auto;white-space:pre;margin:0;user-select:all}
+.vp-qr{background:#fff;border-radius:10px;padding:10px}
+.vp-qr svg{width:100%;height:auto;display:block}
+.vp-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;align-items:end}
+.vp-form .form-label{margin-bottom:3px}
+.vp-hint{font-size:12px;color:var(--muted);line-height:1.5}
+.vp-key{font-family:monospace;font-size:11.5px;word-break:break-all;user-select:all}
+.vp-ev{display:grid;grid-template-columns:130px 150px minmax(0,1fr);gap:8px;font-size:12px;padding:5px 0;border-bottom:1px solid var(--border)}
+.vp-cmd{display:flex;gap:6px;align-items:center;background:var(--bg3);border-radius:8px;padding:6px 8px;margin:6px 0}
+.vp-cmd code{flex:1;font-size:12.5px}
+.vp-pick{max-height:240px;overflow:auto;border:1px solid var(--border);border-radius:8px;padding:6px;background:var(--bg3);display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:2px}
+.vp-pick label{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:13px;cursor:pointer}
+.vp-pick label:hover{background:var(--bg2)}
+.vp-pick input{width:18px;height:18px;flex:none}
+@media (max-width:800px){.vp-show-grid{grid-template-columns:1fr}.vp-ev{grid-template-columns:1fr}}
+</style>
+
+
+<div class="card" id="ha-mode">
+  <div class="card-title"><span><i class="ti ti-server-2"></i> Betriebsart: Einzel</span>
+    </div>
+
+  
+
+  
+
+  
+  <p class="vp-hint">Dieser Server läuft allein. Mit einem zweiten Server (und einem Zeugen) übernimmt der zweite, wenn dieser ausfällt. Zuerst wird hier der Dienst <code>pdh-ha</code> eingerichtet – dann gibt es Beitrittscodes für die weiteren Server.</p>
+  
+  
+  
+  
+  
+  <form method="post" action="/admin/server-config/ha/setup" class="vp-form">
+    <div><label class="form-label">Adressen dieses Servers (LAN, WireGuard)</label><input class="form-input" name="addrs" value="" placeholder="z. B. 192.168.1.10, 10.66.0.1"></div>
+    <div><button class="btn btn-primary" type="submit"><i class="ti ti-shield-plus"></i> Ausfallschutz einrichten</button></div>
+  </form>
+  <p class="vp-hint">Die Adressen nutzen die Server untereinander (Port 7480). Mehrere mit Komma trennen.</p>
+  
+  
+</div>
+
+
+<div class="card" id="dr-status">
+  <div class="card-title"><span><i class="ti ti-shield-check"></i> Ausfallschutz – Sicherung aufs Netzlaufwerk</span>
+    <span class="vp-state off"><span class="vp-dot"></span> ausgeschaltet</span></div>
+  
+  <p class="vp-hint">Der Server sichert laufend <b>Datenbank</b> (tägliche Grundsicherung und alle Änderungen), <b>Dateien und Konfiguration</b> von PDH, Nextcloud und n8n in einen Ordner auf einem Netzlaufwerk. Daraus baut <code>pdh-restore.sh</code> einen neuen Server oder eine VM auf – auch auf einen bestimmten Zeitpunkt.</p>
+  
+  
+  <div class="vp-msg err"><i class="ti ti-alert-triangle"></i> Sicherung fällig</div>
+  
+  <div class="vp-msg"><i class="ti ti-lock"></i> Die Freigabe enthält Zugangsdaten (.env, Nextcloud-config.php) – nur für Administratoren freigeben.</div>
+  
+</div>
+
+
+<div class="card" id="dr-settings">
+  <div class="card-title"><span><i class="ti ti-settings"></i> Einstellungen</span></div>
+  
+  <form method="post" action="/admin/server-config/dr/settings" class="vp-form">
+    <div><label class="form-label">Ausfallschutz</label>
+      <select class="form-input" name="enabled"><option value="">ausgeschaltet</option><option value="1">eingeschaltet</option></select></div>
+    <div><label class="form-label">Netzlaufwerk</label>
+      <select class="form-input" name="drive"><option value="">– wählen –</option></select>
+      <span class="rec-sub">Zuerst unter Core-Einstellungen → Netzlaufwerke ein Laufwerk mit der Rolle „Datensicherung“ anlegen.</span></div>
+    <div><label class="form-label">Grundsicherung täglich um (Uhr)</label><input class="form-input" type="number" name="base_hour" min="0" max="23" value="2"></div>
+    <div><label class="form-label">Aufbewahrung (Tage)</label><input class="form-input" type="number" name="keep_days" min="1" max="365" value="14"></div>
+    <div><label class="form-label">Dateiabgleich alle (Minuten)</label><input class="form-input" type="number" name="file_sync_minutes" min="5" max="1440" value="60"></div>
+    <div><label class="form-label">Datenbank-Änderungen spätestens alle (Minuten)</label><input class="form-input" type="number" name="wal_max_minutes" min="1" max="60" value="5"></div>
+    <div><button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button></div>
+  </form>
+  <p class="vp-hint">Beim ersten Einschalten startet Postgres einmal neu – das PDH ist wenige Sekunden nicht erreichbar.</p>
+</div>
+
+<div class="card" id="dr-restore">
+  <div class="card-title"><span><i class="ti ti-refresh-alert"></i> Wiederaufbau</span></div>
+  <ol class="vp-hint" style="padding-left:18px">
+    <li>Frischen Ubuntu-Server bzw. eine VM bereitstellen und mit <a class="btn btn-small" href="/admin/server-config/dr/vm-script"><i class="ti ti-download"></i> pdh-vm-prepare.sh</a> vorbereiten – richtet Zeitzone, Firewall und Gast-Agent ein und bindet die Freigabe ein:
+      <div class="vp-cmd"><code>sudo bash pdh-vm-prepare.sh --wiederaufbau --share //nas/freigabe --user BENUTZER --restore</code></div>
+      Für eine ganz neue Installation statt dessen <code>--neu</code>.</li>
+    <li><a class="btn btn-small btn-primary" href="/admin/server-config/dr/restore-script"><i class="ti ti-download"></i> pdh-restore.sh</a> herunterladen (liegt auch im Sicherungsordner) und ausführen:
+      <div class="vp-cmd"><code>sudo bash pdh-restore.sh --from /mnt/…/PDH-Ausfallschutz/&lt;server&gt;</code></div>
+      Für einen früheren Stand: <code>--time "JJJJ-MM-TT HH:MM:SS"</code>.</li>
+  </ol>
+</div>
+
+<div class="card" id="dr-vm">
+  <div class="card-title"><span><i class="ti ti-server"></i> VM-Sicherung</span></div>
+  <p class="vp-hint">Läuft das PDH in einer VM, sollte zusätzlich der Hypervisor die ganze VM regelmäßig auf ein anderes Ziel sichern. Hier das Datum der letzten VM-Sicherung eintragen – oder eine Datei auf dem Netzlaufwerk nennen, die die VM-Sicherung bei jedem Lauf aktualisiert.</p>
+  <form method="post" action="/admin/server-config/dr/vm" class="vp-form">
+    <div><label class="form-label">Letzte VM-Sicherung</label><input class="form-input" type="date" name="vm_last" value=""></div>
+    <div><label class="form-label">oder Zeitstempel-Datei (auf dem Laufwerk)</label><input class="form-input" name="vm_stamp" value="" placeholder="z. B. VM-Sicherung/letzter-lauf.txt"></div>
+    <div><label class="form-label">Warnen nach (Tagen)</label><input class="form-input" type="number" name="vm_max_days" min="1" max="90" value="7"></div>
+    <div><button class="btn" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button></div>
+  </form>
+</div>
+
+
+</div>
+
+
+<div class="rec-pane" data-pane="branding">
+<style>
+.br-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.br-slot{border:1px solid var(--border);border-radius:10px;padding:12px}
+.br-prev{height:90px;border-radius:8px;background:repeating-conic-gradient(var(--bg3) 0 25%,transparent 0 50%) 0 0/16px 16px;display:flex;align-items:center;justify-content:center;margin:8px 0}
+.br-prev img{max-height:76px;max-width:90%;object-fit:contain}
+.br-prev .none{font-size:12px;color:var(--muted)}
+.th-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;margin-bottom:12px}
+.th-opt{display:flex;align-items:center;gap:10px;border:1px solid var(--border);border-radius:10px;padding:8px 10px;cursor:pointer;font-size:13px;font-weight:400!important;margin:0!important}
+.th-opt:has(input:checked){border-color:var(--accent);background:rgba(var(--accent-rgb),.08)}
+.th-opt input[type=radio]{accent-color:var(--accent)}
+.th-sw{width:26px;height:26px;border-radius:50%;flex-shrink:0;border:1px solid var(--border)}
+.th-opt small{display:block;font-size:10.5px;color:var(--muted)}
+.th-opt input[type=color]{width:30px;height:26px;border:0;background:none;padding:0;cursor:pointer}
+.th-demo{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px;border:1px dashed var(--border);border-radius:10px;margin-bottom:12px;font-size:12px;color:var(--muted)}
+.th-list{display:grid;gap:6px;margin-top:12px}
+.th-row{display:flex;align-items:center;gap:10px;border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:13px}
+.th-row .grow{flex:1}
+.th-fam{border:1px solid var(--border);border-radius:10px;padding:8px 12px;margin-top:8px}
+.th-fam summary{cursor:pointer;font-size:13px;padding:2px 0}
+.th-fam summary a{color:var(--accent)}
+.th-gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;margin:10px 0 4px}
+.th-gitem{border:1px solid var(--border);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px;font-size:12.5px}
+.th-gitem .acts{display:flex;gap:6px;flex-wrap:wrap}
+.th-prev{display:flex;height:46px;border-radius:8px;overflow:hidden;border:1px solid var(--border)}
+.th-prev span{flex:1;position:relative;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600}
+.th-prev .d{background:var(--db);color:var(--dt)}.th-prev .l{background:var(--lb);color:var(--lt)}
+.th-prev span::before{content:"";position:absolute;inset:8px 10px 8px 10px;border-radius:5px}
+.th-prev .d::before{background:var(--dc);border-left:4px solid var(--da)}.th-prev .l::before{background:var(--lc);border-left:4px solid var(--la)}
+.th-prev b{position:relative}
+</style>
+<div class="card" style="margin-bottom:14px">
+  <div class="card-title"><span><i class="ti ti-color-swatch"></i> Farbschema, Design-Stil &amp; Schrift</span><span class="sc-sub">Firmenstandard für alle – jeder kann im Benutzermenü abweichen; Hell/Dunkel stellt jeder selbst ein</span></div>
+  <form method="post" action="/admin/branding/theme" id="th-form">
+    <div class="th-grid">
+      
+      <label class="th-opt"><input type="radio" name="theme" value="blau" checked><span class="th-sw" style="background:linear-gradient(135deg,#4f6ef7,#7c3aed)"></span><span>PDH-Blau</span></label>
+      
+      <label class="th-opt"><input type="radio" name="theme" value="petrol" ><span class="th-sw" style="background:linear-gradient(135deg,#14939a,#2f7fd8)"></span><span>Petrol</span></label>
+      
+      <label class="th-opt"><input type="radio" name="theme" value="gruen" ><span class="th-sw" style="background:linear-gradient(135deg,#2b8f52,#11867c)"></span><span>Industriegrün</span></label>
+      
+      <label class="th-opt"><input type="radio" name="theme" value="orange" ><span class="th-sw" style="background:linear-gradient(135deg,#d4570c,#d0303a)"></span><span>Signalorange</span></label>
+      
+      <label class="th-opt"><input type="radio" name="theme" value="bordeaux" ><span class="th-sw" style="background:linear-gradient(135deg,#d23f58,#a052e0)"></span><span>Bordeaux</span></label>
+      
+      <label class="th-opt"><input type="radio" name="theme" value="violett" ><span class="th-sw" style="background:linear-gradient(135deg,#8b5cf6,#d0337a)"></span><span>Violett</span></label>
+      
+      <label class="th-opt"><input type="radio" name="theme" value="anthrazit" ><span class="th-sw" style="background:linear-gradient(135deg,#6b7891,#7a6a9c)"></span><span>Anthrazit</span></label>
+      
+      <label class="th-opt"><input type="radio" name="theme" value="eigen" ><input type="color" name="theme_color" id="th-color" value="#0a7cc1" title="Firmenfarbe wählen"><span>Firmenfarbe<small>wird für Hell und Dunkel lesbar angepasst</small></span></label>
+    </div>
+    <div class="th-demo"><span>Vorschau:</span><button type="button" class="btn btn-primary btn-small"><i class="ti ti-check"></i> Schaltfläche</button><span class="badge" style="background:rgba(var(--accent-rgb),.15);color:var(--accent)">Hervorhebung</span><a style="color:var(--accent)">Verknüpfung</a><span>– wirkt sofort auf dieser Seite, gespeichert wird erst mit „Speichern“.</span></div>
+    <div class="sc-grid" style="margin-bottom:10px">
+      <div class="sc-f"><label>Design-Stil</label>
+        <select class="form-input" name="style" id="th-style"><option value="fiori" selected>Fiori (SAP)</option><option value="fluent" >Fluent (Windows 11)</option></select>
+        <div class="help">Formensprache der ganzen Oberfläche: Fiori wie SAP (Standard), Fluent wie Windows 11 – das Farbschema bleibt.</div></div>
+      <div class="sc-f"><label>Schriftart</label>
+        <select class="form-input" name="font" id="th-font"><option value="dm-sans" selected>DM Sans (Standard)</option><option value="system" >System (wie das Gerät)</option><option value="inter" >Inter</option><option value="roboto" >Roboto (wie Home Assistant)</option><option value="atkinson" >Atkinson Hyperlegible (besonders gut lesbar)</option><option value="source-sans" >Source Sans 3</option><option value="verdana" >Verdana (breit, klar)</option></select>
+        <div class="help">Webschriften werden von Google Fonts geladen; „System“ und „Verdana“ nutzen die Schrift des Geräts.</div></div>
+      <div class="sc-f"><label>Größe</label>
+        <select class="form-input" name="scale" id="th-scale"><option value="70" >70 %</option><option value="80" >80 %</option><option value="90" >90 %</option><option value="100" selected>100 % (normal)</option><option value="110" >110 %</option><option value="120" >120 %</option><option value="130" >130 %</option><option value="140" >140 %</option><option value="150" >150 %</option><option value="160" >160 %</option></select>
+        <div class="help">vergrößert oder verkleinert die ganze Oberfläche – z. B. 120 % für Terminals in der Halle</div></div>
+    </div>
+    <label style="font-weight:400;font-size:13px"><input type="checkbox" name="theme_user" value="1" > Benutzer dürfen im Benutzermenü ein eigenes Farbschema, einen eigenen Design-Stil und eine eigene Schrift wählen <span class="sc-sub">(die Größe darf jeder anpassen)</span></label>
+    <div class="sc-actions"><button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button></div>
+  </form>
+</div>
+
+<style>
+.tl-form .tl-colors{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;margin-bottom:12px}
+.tl-form .tl-colors label{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--border);border-radius:10px;font-size:13px;font-weight:400}
+.tl-form .tl-colors input[type=color]{width:38px;height:30px;border:0;background:none;padding:0;cursor:pointer}
+.tl-form .tl-colors small{display:block;color:var(--muted);font-size:11px}
+.tl-form output{font-weight:600;margin-left:6px}
+.tl-prev{border:1px solid var(--border);border-radius:10px;padding:8px 10px;margin:4px 0 12px;background:var(--bg3)}
+.tl-prev svg{width:100%;display:block}
+.tl-prev text{fill:var(--text);font-size:11px}
+</style>
+<div class="card tl-form" style="margin-bottom:14px">
+  <div class="card-title"><span><i class="ti ti-timeline"></i> Zeitstrahl</span><span class="sc-sub">Rand der Balken je Zustand – Dashboard, Leitstand und Projekte</span></div>
+  <form method="post" action="/admin/branding/timeline" id="tl-form">
+    <div class="tl-colors">
+      
+      <label><input type="color" name="running" value="#facc15" data-tl="running"><span>Laufend<small>in Bearbeitung</small></span></label>
+      
+      <label><input type="color" name="done" value="#22c55e" data-tl="done"><span>Beendet<small>Rand; der Balken wird ausgegraut</small></span></label>
+      
+      <label><input type="color" name="due" value="#ef4444" data-tl="due"><span>Fällig<small>Termin heute bzw. im Vorlauf</small></span></label>
+      
+      <label><input type="color" name="overdue" value="#ff1f1f" data-tl="overdue"><span>Überfällig<small>Termin überschritten – Rand blinkt</small></span></label>
+      
+      <label><input type="color" name="unassigned" value="#a855f7" data-tl="unassigned"><span>Nicht zugewiesen<small>weder Person noch Gruppe</small></span></label>
+      
+      <label><input type="color" name="done_fill" value="#6b7280" data-tl="done-fill"><span>Beendet – Balken<small>Farbe zum Ausgrauen</small></span></label>
+    </div>
+    <div class="sc-grid" style="margin-bottom:6px">
+      <div class="sc-f"><label>Randstärke <output id="tl-w-out">2 px</output></label>
+        <input type="range" name="width" min="0.5" max="6" step="0.5" value="2" id="tl-w" style="width:100%"></div>
+      <div class="sc-f"><label>Randhelligkeit <output id="tl-b-out">0 %</output></label>
+        <input type="range" name="brightness" min="-50" max="50" step="5" value="0" id="tl-b" style="width:100%">
+        <div class="help">minus = dunkler, plus = heller</div></div>
+      <div class="sc-f"><label>Balkenhöhe <output id="tl-h-out">20 px</output></label>
+        <input type="range" name="bar_height" min="12" max="48" step="2" value="20" id="tl-h" style="width:100%"></div>
+      <div class="sc-f"><label>„Fällig“ ab</label>
+        <select class="form-input" name="due_days"><option value="0" >am Termin selbst</option><option value="1" selected>1 Tag vorher (heute und morgen)</option><option value="2" >2 Tage vorher</option><option value="3" >3 Tage vorher</option><option value="4" >4 Tage vorher</option><option value="5" >5 Tage vorher</option><option value="6" >6 Tage vorher</option><option value="7" >7 Tage vorher</option><option value="8" >8 Tage vorher</option><option value="9" >9 Tage vorher</option><option value="10" >10 Tage vorher</option><option value="11" >11 Tage vorher</option><option value="12" >12 Tage vorher</option><option value="13" >13 Tage vorher</option><option value="14" >14 Tage vorher</option></select>
+        <div class="help">ab wann ein Vorgang rot umrandet wird; danach blinkt er als überfällig</div></div>
+    </div>
+    <div class="tl-prev" id="tl-prev"><svg class="gantt" id="tl-prev-svg" viewBox="0 0 520 210" preserveAspectRatio="xMinYMin meet"></svg></div>
+    <div class="sc-actions">
+      <button class="btn" type="submit" name="reset" value="1" onclick="return confirm('Zeitstrahl-Darstellung auf Standard zurücksetzen?')"><i class="ti ti-restore"></i> Standard</button>
+      <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>
+    </div>
+  </form>
+</div>
+<script>
+
+(function(){
+  const form = document.getElementById('tl-form'); if(!form) return;
+  const svg = document.getElementById('tl-prev-svg'), box = document.getElementById('tl-prev');
+  const rows = [['running', 'Laufend', '#4b9fc4'], ['due', 'Fällig', '#3fae86'], ['overdue', 'Überfällig', '#c99a3c'],
+    ['unassigned', 'Nicht zugewiesen', '#9d7fc9'], ['done', 'Beendet', '#4b9fc4'], ['', 'Ohne Zustand', '#3fae86']];
+  const mix = (hex, to, t) => {
+    const a = parseInt(hex.slice(1), 16), b = parseInt(to.slice(1), 16);
+    const c = [16, 8, 0].map(s => Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t));
+    return '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
+  };
+  function draw(){
+    const w = form.width.value, b = +form.brightness.value, h = +form.bar_height.value;
+    document.getElementById('tl-w-out').textContent = w + ' px';
+    document.getElementById('tl-b-out').textContent = b + ' %';
+    document.getElementById('tl-h-out').textContent = h + ' px';
+    box.style.setProperty('--tl-w', w + 'px');
+    form.querySelectorAll('[data-tl]').forEach(i => {
+      const k = i.dataset.tl;
+      const v = k === 'done-fill' ? i.value : (b > 0 ? mix(i.value, '#ffffff', b / 100) : b < 0 ? mix(i.value, '#000000', -b / 100) : i.value);
+      box.style.setProperty('--tl-' + k, v);
+    });
+    const gap = h + 12;
+    svg.setAttribute('viewBox', '0 0 520 ' + (rows.length * gap + 8));
+    svg.innerHTML = rows.map((r, i) => {
+      const y = 6 + i * gap;
+      return '<g class="bar-wrapper' + (r[0] ? ' tl-' + r[0] : '') + '"><g class="bar-group"><rect class="bar" x="150" y="' + y + '" width="' + (190 + (i % 3) * 50) + '" height="' + h + '" rx="3" style="fill:' + r[2] + ';stroke:' + r[2] + '"></rect></g></g>'
+        + '<text x="0" y="' + (y + h / 2 + 4) + '">' + r[1] + '</text>';
+    }).join('');
+  }
+  form.addEventListener('input', draw);
+  draw();
+})();
+</script>
+
+<div class="card" style="margin-bottom:14px">
+  <div class="card-title"><span><i class="ti ti-home"></i> Theme aus Home Assistant übernehmen</span><span class="sc-sub">z. B. Nordic, Caule, iOS Dark Mode, Metro</span></div>
+  <p class="sc-sub" style="margin-bottom:10px">Theme-Datei aus dem Home-Assistant-Ordner <code>themes/</code> hochladen oder ihren Inhalt einfügen. Übernommen werden Akzent-, Hintergrund-, Karten-, Text-, Rahmen- und Statusfarben – getrennt für Hell und Dunkel, wenn das Theme <code>modes: light/dark</code> hat. Schriften, Rundungen und card-mod werden ignoriert. Eine Datei mit mehreren Themes ergibt mehrere Farbschemata.</p>
+  <form method="post" action="/admin/branding/ha-import" enctype="multipart/form-data">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
+      <input type="file" name="file" accept=".yaml,.yml,text/yaml" style="font-size:12px;max-width:100%">
+      <span class="sc-sub">oder einfügen:</span>
+    </div>
+    <textarea class="form-input" name="yaml" rows="6" style="width:100%;font-family:monospace;font-size:12px" placeholder='Nordic Dark:&#10;  accent-color: "#8fbcbb"&#10;  primary-color: "var(--accent-color)"&#10;  primary-background-color: "#2e3440"&#10;  card-background-color: "#3b4252"&#10;  primary-text-color: "#eceff4"'></textarea>
+    <div class="sc-actions"><button class="btn btn-primary" type="submit"><i class="ti ti-file-import"></i> Übernehmen</button></div>
+  </form>
+  
+</div>
+<div class="card" style="margin-bottom:14px">
+  <div class="card-title"><span><i class="ti ti-layout-grid"></i> Theme-Galerie aus Home Assistant</span><span class="sc-sub">57 bekannte Community-Themes, Farben schon ausgelesen</span></div>
+  <p class="sc-sub" style="margin-bottom:6px">Ohne Datei-Upload: <b>Übernehmen</b> legt das Theme oben bei den Farbschemata ab, <b>Als Standard</b> setzt es zusätzlich gleich für alle. Kachel links = Dunkel, rechts = Hell.</p>
+  
+  <details class="th-fam">
+    <summary><b>Nordic</b> · 2 Themes · von <a href="https://github.com/coltondick/nordic-theme" target="_blank" rel="noopener">Colton Dick</a></summary>
+    <div class="th-gal">
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#8fbcbb;--db:#2e3440;--dc:#3B4252;--dt:#eceff4;--la:#8fbcbb;--lb:#eceff4;--lc:#fafeff;--lt:#3B4252"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>nordic</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-nordic"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-nordic"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#5e81ac;--db:#2e3440;--dc:#3B4252;--dt:#eceff4;--la:#5e81ac;--lb:#eceff4;--lc:#fafeff;--lt:#3B4252"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>nordic-blue</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-nordic-blue"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-nordic-blue"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+    </div>
+  </details>
+  <details class="th-fam">
+    <summary><b>Caule Themes Pack</b> · 40 Themes · von <a href="https://github.com/orickcorreia" target="_blank" rel="noopener">Ricardo Correia (Home Assistant Brasil)</a></summary>
+    <div class="th-gal">
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#11ab93;--db:#0c0c0c;--dc:#0c0c0c;--dt:#e5e5e5;--la:#11ab93;--lb:#f5f7fb;--lc:#ffffff;--lt:#111827"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Black Aqua</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-aqua"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-aqua"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#11ab93;--db:#0c0c0c;--dc:#0c0c0c;--dt:#e5e5e5;--la:#11ab93;--lb:#f5f7fb;--lc:#ffffff;--lt:#111827"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Black Aqua Glass</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-aqua-glass"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-aqua-glass"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#009bb5;--db:#0c0c0c;--dc:#0c0c0c;--dt:#e5e5e5;--la:#009bb5;--lb:#f5f7fb;--lc:#ffffff;--lt:#111827"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Black Blue</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-blue"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-blue"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#009bb5;--db:#0c0c0c;--dc:#0c0c0c;--dt:#e5e5e5;--la:#009bb5;--lb:#f5f7fb;--lc:#ffffff;--lt:#111827"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Black Blue Glass</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-blue-glass"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-blue-glass"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#fa6e5e;--db:#0c0c0c;--dc:#0c0c0c;--dt:#e5e5e5;--la:#fa6e5e;--lb:#f5f7fb;--lc:#ffffff;--lt:#111827"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Black Coral</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-coral"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-coral"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#fa6e5e;--db:#0c0c0c;--dc:#0c0c0c;--dt:#e5e5e5;--la:#fa6e5e;--lb:#f5f7fb;--lc:#ffffff;--lt:#111827"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Black Coral Glass</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-coral-glass"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-coral-glass"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#acacac;--db:#0c0c0c;--dc:#0c0c0c;--dt:#e5e5e5;--la:#acacac;--lb:#f5f7fb;--lc:#ffffff;--lt:#111827"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Black Gray</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-gray"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-gray"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#acacac;--db:#0c0c0c;--dc:#0c0c0c;--dt:#e5e5e5;--la:#acacac;--lb:#f5f7fb;--lc:#ffffff;--lt:#111827"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Black Gray Glass</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-gray-glass"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-gray-glass"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#6ca049;--db:#0c0c0c;--dc:#0c0c0c;--dt:#e5e5e5;--la:#6ca049;--lb:#f5f7fb;--lc:#ffffff;--lt:#111827"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Black Green</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-green"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-green"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#6ca049;--db:#0c0c0c;--dc:#0c0c0c;--dt:#e5e5e5;--la:#6ca049;--lb:#f5f7fb;--lc:#ffffff;--lt:#111827"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Black Green Glass</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-green-glass"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-green-glass"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#d25f36;--db:#0c0c0c;--dc:#0c0c0c;--dt:#e5e5e5;--la:#d25f36;--lb:#f5f7fb;--lc:#ffffff;--lt:#111827"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Black Orange</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-orange"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-orange"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#d25f36;--db:#0c0c0c;--dc:#0c0c0c;--dt:#e5e5e5;--la:#d25f36;--lb:#f5f7fb;--lc:#ffffff;--lt:#111827"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Black Orange Glass</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-orange-glass"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-orange-glass"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#f36f92;--db:#0c0c0c;--dc:#0c0c0c;--dt:#e5e5e5;--la:#f36f92;--lb:#f5f7fb;--lc:#ffffff;--lt:#111827"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Black Pink</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-pink"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-pink"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#f36f92;--db:#0c0c0c;--dc:#0c0c0c;--dt:#e5e5e5;--la:#f36f92;--lb:#f5f7fb;--lc:#ffffff;--lt:#111827"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Black Pink Glass</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-pink-glass"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-pink-glass"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#904eab;--db:#0c0c0c;--dc:#0c0c0c;--dt:#e5e5e5;--la:#904eab;--lb:#f5f7fb;--lc:#ffffff;--lt:#111827"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Black Purple</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-purple"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-purple"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#904eab;--db:#0c0c0c;--dc:#0c0c0c;--dt:#e5e5e5;--la:#904eab;--lb:#f5f7fb;--lc:#ffffff;--lt:#111827"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Black Purple Glass</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-purple-glass"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-purple-glass"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#aa3151;--db:#0c0c0c;--dc:#0c0c0c;--dt:#e5e5e5;--la:#aa3151;--lb:#f5f7fb;--lc:#ffffff;--lt:#111827"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Black Rose</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-rose"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-rose"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#aa3151;--db:#0c0c0c;--dc:#0c0c0c;--dt:#e5e5e5;--la:#aa3151;--lb:#f5f7fb;--lc:#ffffff;--lt:#111827"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Black Rose Glass</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-rose-glass"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-rose-glass"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#d6a245;--db:#0c0c0c;--dc:#0c0c0c;--dt:#e5e5e5;--la:#d6a245;--lb:#f5f7fb;--lc:#ffffff;--lt:#111827"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Black Yellow</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-yellow"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-yellow"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#d6a245;--db:#0c0c0c;--dc:#0c0c0c;--dt:#e5e5e5;--la:#d6a245;--lb:#f5f7fb;--lc:#ffffff;--lt:#111827"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Black Yellow Glass</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-yellow-glass"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-black-yellow-glass"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#11ab93;--db:#1D1B1E;--dc:#1D1B1E;--dt:#e5e5e5;--la:#11ab93;--lb:#f5f7fb;--lc:#ffffff;--lt:#111827"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Dark Aqua</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-dark-aqua"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-dark-aqua"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#009bb5;--db:#1D1B1E;--dc:#1D1B1E;--dt:#e5e5e5;--la:#009bb5;--lb:#f5f7fb;--lc:#ffffff;--lt:#111827"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Dark Blue</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-dark-blue"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-dark-blue"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#fa6e5e;--db:#1D1B1E;--dc:#1D1B1E;--dt:#e5e5e5;--la:#fa6e5e;--lb:#f5f7fb;--lc:#ffffff;--lt:#111827"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Dark Coral</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-dark-coral"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-dark-coral"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#acacac;--db:#1D1B1E;--dc:#1D1B1E;--dt:#e5e5e5;--la:#acacac;--lb:#f5f7fb;--lc:#ffffff;--lt:#111827"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Dark Gray</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-dark-gray"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-dark-gray"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#6ca049;--db:#1D1B1E;--dc:#1D1B1E;--dt:#e5e5e5;--la:#6ca049;--lb:#f5f7fb;--lc:#ffffff;--lt:#111827"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Dark Green</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-dark-green"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-dark-green"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#d25f36;--db:#1D1B1E;--dc:#1D1B1E;--dt:#e5e5e5;--la:#d25f36;--lb:#f5f7fb;--lc:#ffffff;--lt:#111827"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Dark Orange</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-dark-orange"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-dark-orange"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#f36f92;--db:#1D1B1E;--dc:#1D1B1E;--dt:#e5e5e5;--la:#f36f92;--lb:#f5f7fb;--lc:#ffffff;--lt:#111827"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Dark Pink</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-dark-pink"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-dark-pink"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#904eab;--db:#1D1B1E;--dc:#1D1B1E;--dt:#e5e5e5;--la:#904eab;--lb:#f5f7fb;--lc:#ffffff;--lt:#111827"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Dark Purple</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-dark-purple"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-dark-purple"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#aa3151;--db:#1D1B1E;--dc:#1D1B1E;--dt:#e5e5e5;--la:#aa3151;--lb:#f5f7fb;--lc:#ffffff;--lt:#111827"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Dark Rose</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-dark-rose"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-dark-rose"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#d6a245;--db:#1D1B1E;--dc:#1D1B1E;--dt:#e5e5e5;--la:#d6a245;--lb:#f5f7fb;--lc:#ffffff;--lt:#111827"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Dark Yellow</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-dark-yellow"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-dark-yellow"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#11ab93;--db:#0f1117;--dc:#1a1d27;--dt:#e8eaf6;--la:#11ab93;--lb:#f2f2f2;--lc:#f2f2f2;--lt:#7f7f7f"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Light Aqua</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-light-aqua"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-light-aqua"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#009bb5;--db:#0f1117;--dc:#1a1d27;--dt:#e8eaf6;--la:#009bb5;--lb:#f2f2f2;--lc:#f2f2f2;--lt:#7f7f7f"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Light Blue</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-light-blue"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-light-blue"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#fa6e5e;--db:#0f1117;--dc:#1a1d27;--dt:#e8eaf6;--la:#fa6e5e;--lb:#f2f2f2;--lc:#f2f2f2;--lt:#7f7f7f"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Light Coral</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-light-coral"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-light-coral"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#666666;--db:#0f1117;--dc:#1a1d27;--dt:#e8eaf6;--la:#666666;--lb:#f2f2f2;--lc:#f2f2f2;--lt:#7f7f7f"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Light Gray</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-light-gray"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-light-gray"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#6ca049;--db:#0f1117;--dc:#1a1d27;--dt:#e8eaf6;--la:#6ca049;--lb:#f2f2f2;--lc:#f2f2f2;--lt:#7f7f7f"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Light Green</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-light-green"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-light-green"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#d25f36;--db:#0f1117;--dc:#1a1d27;--dt:#e8eaf6;--la:#d25f36;--lb:#f2f2f2;--lc:#f2f2f2;--lt:#7f7f7f"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Light Orange</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-light-orange"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-light-orange"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#f36f92;--db:#0f1117;--dc:#1a1d27;--dt:#e8eaf6;--la:#f36f92;--lb:#f2f2f2;--lc:#f2f2f2;--lt:#7f7f7f"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Light Pink</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-light-pink"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-light-pink"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#904eab;--db:#0f1117;--dc:#1a1d27;--dt:#e8eaf6;--la:#904eab;--lb:#f2f2f2;--lc:#f2f2f2;--lt:#7f7f7f"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Light Purple</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-light-purple"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-light-purple"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#aa3151;--db:#0f1117;--dc:#1a1d27;--dt:#e8eaf6;--la:#aa3151;--lb:#f2f2f2;--lc:#f2f2f2;--lt:#7f7f7f"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Light Rose</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-light-rose"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-light-rose"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#d6a245;--db:#0f1117;--dc:#1a1d27;--dt:#e8eaf6;--la:#d6a245;--lb:#f2f2f2;--lc:#f2f2f2;--lt:#7f7f7f"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Caule Light Yellow</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-caule-light-yellow"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-caule-light-yellow"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+    </div>
+  </details>
+  <details class="th-fam">
+    <summary><b>iOS Themes</b> · 3 Themes · von <a href="https://github.com/basnijholt/lovelace-ios-themes" target="_blank" rel="noopener">Bas Nijholt</a></summary>
+    <div class="th-gal">
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#FF9F09;--db:#2c2c2e;--dc:rgba(25, 25, 25, 0.7);--dt:#FFFFFF;--la:#FF9F09;--lb:#f5f7fb;--lc:#ffffff;--lt:#111827"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>ios-dark-mode</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-ios-dark-mode"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-ios-dark-mode"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#ff9f09;--db:#2c2c2e;--dc:rgba(25, 25, 25, 0.9);--dt:#FFF;--la:#ff9f09;--lb:#f5f7fb;--lc:#ffffff;--lt:#111827"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>ios-dark-mode-blue-red</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-ios-dark-mode-blue-red"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-ios-dark-mode-blue-red"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#ff9409;--db:#0f1117;--dc:#1a1d27;--dt:#e8eaf6;--la:#ff9409;--lb:#e5e5ea;--lc:rgba(255, 255, 255, 0.9);--lt:#464a47"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>ios-light-mode-blue-red</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-ios-light-mode-blue-red"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-ios-light-mode-blue-red"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+    </div>
+  </details>
+  <details class="th-fam">
+    <summary><b>Metro &amp; Fluent</b> · 12 Themes · von <a href="https://github.com/Madelena/Metrology-for-Hass" target="_blank" rel="noopener">Madelena Mak</a></summary>
+    <div class="th-gal">
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#0078d7;--db:rgb(24,26,27);--dc:rgb(36,38,40);--dt:rgb(255,255,255);--la:#0078d7;--lb:rgb(255,255,255);--lc:rgb(239,243,245);--lt:rgba(0,0,0,.95)"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Fluent Blue</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-fluent-blue"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-fluent-blue"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#00cb6a;--db:rgb(24,27,26);--dc:rgb(36,40,38);--dt:rgb(255,255,255);--la:#00cb6a;--lb:rgb(255,255,255);--lc:rgb(239,245,243);--lt:rgba(0,0,0,.95)"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Fluent Green</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-fluent-green"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-fluent-green"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#ff8c00;--db:rgb(27,26,24);--dc:rgb(40,38,36);--dt:rgb(255,255,255);--la:#ff8c00;--lb:rgb(255,255,255);--lc:rgb(245,243,239);--lt:rgba(0,0,0,.95)"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Fluent Orange</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-fluent-orange"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-fluent-orange"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#6a00cb;--db:rgb(26,24,27);--dc:rgb(38,36,40);--dt:rgb(255,255,255);--la:#6a00cb;--lb:rgb(255,255,255);--lc:rgb(242,239,245);--lt:rgba(0,0,0,.95)"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Fluent Purple</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-fluent-purple"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-fluent-purple"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#C30052;--db:rgb(27,24,25);--dc:rgb(40,36,38);--dt:rgb(255,255,255);--la:#C30052;--lb:rgb(255,255,255);--lc:rgb(245,239,242);--lt:rgba(0,0,0,.95)"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Fluent Red</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-fluent-red"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-fluent-red"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#4f5a68;--db:rgb(24,25,27);--dc:rgb(36,38,40);--dt:rgb(255,255,255);--la:#4f5a68;--lb:rgb(255,255,255);--lc:rgb(240,242,244);--lt:rgba(0,0,0,.95)"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Fluent Slate</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-fluent-slate"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-fluent-slate"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#0078d7;--db:rgb(0,0,0);--dc:rgb(19,19,19);--dt:rgb(255,255,255);--la:#0078d7;--lb:rgb(255,255,255);--lc:rgba(247,247,247);--lt:rgba(0,0,0,.95)"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Metro Blue</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-metro-blue"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-metro-blue"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#00cb6a;--db:rgb(0,0,0);--dc:rgb(19,19,19);--dt:rgb(255,255,255);--la:#00cb6a;--lb:rgb(255,255,255);--lc:rgba(247,247,247);--lt:rgba(0,0,0,.95)"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Metro Green</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-metro-green"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-metro-green"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#ff8c00;--db:rgb(0,0,0);--dc:rgb(19,19,19);--dt:rgb(255,255,255);--la:#ff8c00;--lb:rgb(255,255,255);--lc:rgba(247,247,247);--lt:rgba(0,0,0,.95)"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Metro Orange</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-metro-orange"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-metro-orange"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#6a00cb;--db:rgb(0,0,0);--dc:rgb(19,19,19);--dt:rgb(255,255,255);--la:#6a00cb;--lb:rgb(255,255,255);--lc:rgba(247,247,247);--lt:rgba(0,0,0,.95)"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Metro Purple</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-metro-purple"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-metro-purple"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#C30052;--db:rgb(0,0,0);--dc:rgb(19,19,19);--dt:rgb(255,255,255);--la:#C30052;--lb:rgb(255,255,255);--lc:rgba(247,247,247);--lt:rgba(0,0,0,.95)"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Metro Red</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-metro-red"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-metro-red"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+      <div class="th-gitem">
+        <div class="th-prev" style="--da:#4f5a68;--db:rgb(0,0,0);--dc:rgb(19,19,19);--dt:rgb(255,255,255);--la:#4f5a68;--lb:rgb(255,255,255);--lc:rgba(247,247,247);--lt:rgba(0,0,0,.95)"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
+        <div>Metro Slate</div>
+        <div class="acts">
+          <form method="post" action="/admin/branding/gallery/ha-metro-slate"><button class="btn btn-small" type="submit"><i class="ti ti-download"></i> Übernehmen</button></form>
+          <form method="post" action="/admin/branding/gallery/ha-metro-slate"><input type="hidden" name="default" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-star"></i> Als Standard</button></form>
+        </div>
+      </div>
+    </div>
+  </details>
+</div>
+<script>
+
+(function(){
+  const form = document.getElementById('th-form'); if(!form) return;
+  const color = document.getElementById('th-color');
+  const root = document.documentElement;
+  const props = ['--accent','--accent2','--accent-rgb'];
+  function preview(){
+    const sel = form.querySelector('input[name=theme]:checked'); if(!sel) return;
+    props.forEach(p => root.style.removeProperty(p));
+    if(sel.value === 'eigen'){
+      const v = color.value, n = parseInt(v.slice(1), 16);
+      root.style.setProperty('--accent', v); root.style.setProperty('--accent2', v);
+      root.style.setProperty('--accent-rgb', [(n>>16)&255,(n>>8)&255,n&255].join(','));
+    } else root.dataset.palette = sel.value;
+  }
+  form.addEventListener('change', preview);
+  
+  const fontSel = document.getElementById('th-font'), scaleSel = document.getElementById('th-scale');
+  const styleSel = document.getElementById('th-style');
+  if(styleSel) styleSel.addEventListener('change', () => { root.dataset.style = styleSel.value; });
+  function previewText(){
+    const f = (typeof PDH_FONTS !== 'undefined') && PDH_FONTS[fontSel.value];
+    if(f){
+      root.style.setProperty('--font', f[0]);
+      if(f[1]){ let l = document.getElementById('pdh-font'); if(!l){ l = document.createElement('link'); l.rel = 'stylesheet'; l.id = 'pdh-font'; document.head.appendChild(l); } l.href = f[1]; }
+    }
+    root.style.setProperty('--ui-scale', (parseInt(scaleSel.value, 10) / 100).toFixed(2));
+  }
+  fontSel.addEventListener('change', previewText);
+  scaleSel.addEventListener('change', previewText);
+  color.addEventListener('input', () => { form.querySelector('input[value=eigen]').checked = true; preview(); });
+  
+  form.addEventListener('submit', () => { const sel = form.querySelector('input[name=theme]:checked'); color.disabled = !sel || sel.value !== 'eigen'; });
+  preview();
+})();
+</script>
+<div class="card">
+  <div class="card-title"><span><i class="ti ti-palette"></i> Erscheinungsbild</span><span class="sc-sub">Name und Logos für App, Exporte und Druck</span></div>
+  <form method="post" action="/admin/branding/settings" style="margin-bottom:14px">
+    <div class="sc-grid">
+      <div class="sc-f"><label>Anzeigename</label><input class="form-input" name="app_name" maxlength="40" value="PDH"><div class="help">erscheint in der Seitenleiste, auf der Anmeldeseite, im Browser-Tab und auf Ausdrucken</div></div>
+      <div class="sc-f"><label>Optionen</label>
+        <label style="font-weight:400"><input type="checkbox" name="export_same" value="1" > Exporte verwenden das App-Logo</label>
+        <label style="font-weight:400"><input type="checkbox" name="print_same" value="1" > Druck verwendet das App-Logo</label>
+        <label style="font-weight:400"><input type="checkbox" name="label_logo" value="1" > Logo auch auf Lagerplatz-Etiketten (nicht bei Mini-Formaten)</label>
+      </div>
+    </div>
+    <div class="sc-actions"><button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button></div>
+  </form>
+  <div class="br-grid">
+    
+<div class="br-slot">
+  <b style="font-size:13px">App-Logo</b>
+  <div class="br-prev"><span class="none">kein Logo – es wird „P“ bzw. nur der Name gezeigt</span></div>
+  
+  <div class="sc-sub" style="margin-bottom:8px">Seitenleiste, Anmeldung, Browser-Symbol. Am besten quadratisch, z. B. 256×256 px.</div>
+  <form method="post" action="/admin/branding/app/upload" enctype="multipart/form-data" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+    <input type="file" name="logo" accept="image/png,image/jpeg,image/gif" required style="font-size:12px;max-width:100%">
+    <button class="btn btn-small btn-primary" type="submit"><i class="ti ti-upload"></i> Hochladen</button>
+  </form>
+  
+</div>
+
+    
+<div class="br-slot">
+  <b style="font-size:13px">Logo für Exporte</b>
+  <div class="br-prev"><span class="none">kein Logo – es wird „P“ bzw. nur der Name gezeigt</span></div>
+  
+  <div class="sc-sub" style="margin-bottom:8px">PDF-Exporte (oben rechts) und Excel-Exporte (neben der Tabelle). Querformat eignet sich gut.</div>
+  <form method="post" action="/admin/branding/export/upload" enctype="multipart/form-data" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+    <input type="file" name="logo" accept="image/png,image/jpeg,image/gif" required style="font-size:12px;max-width:100%">
+    <button class="btn btn-small btn-primary" type="submit"><i class="ti ti-upload"></i> Hochladen</button>
+  </form>
+  
+</div>
+
+    
+<div class="br-slot">
+  <b style="font-size:13px">Logo für Druck</b>
+  <div class="br-prev"><span class="none">kein Logo – es wird „P“ bzw. nur der Name gezeigt</span></div>
+  
+  <div class="sc-sub" style="margin-bottom:8px">Kopfzeile jeder gedruckten Seite, Bestellvorschlag-E-Mail, optional Etiketten. Für Schwarzweißdruck kontrastreich wählen.</div>
+  <form method="post" action="/admin/branding/print/upload" enctype="multipart/form-data" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+    <input type="file" name="logo" accept="image/png,image/jpeg,image/gif" required style="font-size:12px;max-width:100%">
+    <button class="btn btn-small btn-primary" type="submit"><i class="ti ti-upload"></i> Hochladen</button>
+  </form>
+  
+</div>
+
+  </div>
+  <div class="sc-sub" style="margin-top:10px">PNG, JPG oder GIF, höchstens 2 MB. SVG wird aus Sicherheitsgründen nicht angenommen. Transparenter Hintergrund (PNG) sieht in hellem und dunklem Design am besten aus.</div>
+</div>
+</div>
+

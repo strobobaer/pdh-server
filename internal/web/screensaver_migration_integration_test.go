@@ -48,7 +48,7 @@ func TestScreensaverMigration(t *testing.T) {
 // in einer Transaktion noch einmal (sie ist wiederholbar) und wird zurückgerollt.
 func TestScreensaverMigrationReleaseOnlyEverywhere(t *testing.T) {
 	e := newATEnv(t)
-	sqlText, err := os.ReadFile("../../migrations/256_screensaver.up.sql")
+	sqlText, err := os.ReadFile("../../migrations/261_screensaver.up.sql")
 	e.must(err)
 	d := e.dept("ssMigDept")
 	tx, err := e.pool.Begin(e.ctx)

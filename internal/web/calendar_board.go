@@ -24,18 +24,26 @@ import (
 // Was angezeigt wird, Abteilung, Gruppe und Person wählt man oben; die
 // Auswahl merkt sich PDH je Person (app_settings user:<id>:calendar).
 
-type calKind struct{ Key, Label, Icon, Color string }
+type calKind struct{ Key, Label, icon, Color string }
+
+// Icon: Vorgangsarten zeigen ihr Symbol aus dem Register (recordIcon), die übrigen das feste.
+func (k calKind) Icon() string {
+	if _, ok := recordKindDefOf(k.Key); ok {
+		return recordIcon(k.Key)
+	}
+	return k.icon
+}
 
 var calKinds = []calKind{
 	{"absence", "Urlaub & Abwesenheit", "ti-beach", "#10B981"},
 	{"shift", "Schichten", "ti-calendar-time", "#3B82F6"},
-	{"maintenance", "Wartungen", "ti-tool", "#C99A3C"},
+	{"maintenance", "Wartungen", "", "#C99A3C"},
 	{"maintenance_planned", "Wartungstermine", "ti-calendar-repeat", "#C99A3C"}, // Jahresplan, noch kein Auftrag
 	{"obligation", "Prüfpflichten", "ti-clipboard-check", "#6366F1"},
-	{"ticket", "Tickets", "ti-ticket", "#0EA5E9"},
-	{"fault", "Störungen", "ti-alert-triangle", "#F97316"},
-	{"task", "Aufgaben", "ti-list-check", "#8B5CF6"},
-	{"project", "Projekte", "ti-timeline", "#64748B"},
+	{"ticket", "Tickets", "", "#0EA5E9"},
+	{"fault", "Störungen", "", "#F97316"},
+	{"task", "Aufgaben", "", "#8B5CF6"},
+	{"project", "Projekte", "", "#64748B"},
 	{"duty", "Sonderdienste", "ti-star", "#F59E0B"},
 }
 
@@ -48,7 +56,7 @@ type calChip struct {
 	// Ziehen im Kalender (widgets/grid_drag.gohtml): Art, Datensatz, Zeile
 	Drag, ID, Row string // Drag: shift | duty | absence | item | visit ("" = fest)
 	// Wartungstermin aus dem Jahresplan (maintenance_planned)
-	Planned, OffPlan, Dropped   bool
+	Planned, OffPlan, Dropped    bool
 	AssigneeID, GroupID, PlanURL string
 }
 
@@ -113,7 +121,7 @@ func (h *Handler) calendarObligationLayer(r *http.Request) bool {
 	return h.hasPerm(r, "infrastructure.view") || h.hasPerm(r, "infrastructure.edit") || h.hasPerm(r, "infrastructure.obligations")
 }
 
-func calChipFor(k calKind) calChip { return calChip{Kind: k.Key, Color: k.Color, Icon: k.Icon} }
+func calChipFor(k calKind) calChip { return calChip{Kind: k.Key, Color: k.Color, Icon: k.Icon()} }
 
 func calKindByKey(key string) calKind {
 	for _, k := range calKinds {
@@ -466,7 +474,7 @@ func (h *Handler) buildCalendar(r *http.Request, board *leitstand) CalendarData 
 		// (Stichtag vor heute, noch offen) steht in der Spalte „heute“ –
 		// sofern heute im Zeitraum liegt. So fehlt kein offener Vorgang.
 		args := []any{from, to, today}
-		sc, sa := scopeSQL(scope, refType[s.kind], "t", len(args))
+		sc, sa := sightSQL(scope, refType[s.kind], "t", len(args))
 		args = append(args, sa...)
 		rs, err := h.db.Query(ctx, `SELECT t.id::text, t.title, COALESCE(t.due_date, t.created_at), t.due_date IS NULL, `+s.people+`, COALESCE(g.name, ''), COALESCE(i.name, '')
 			FROM `+s.table+` t LEFT JOIN user_groups g ON g.id = t.assigned_group_id LEFT JOIN infrastructure i ON i.id = t.infrastructure_id
@@ -583,7 +591,7 @@ func (h *Handler) buildCalendar(r *http.Request, board *leitstand) CalendarData 
 			canViewProject = func(id string) bool { return boardIDs == nil || boardIDs["project"][id] }
 		}
 		args := []any{from, to}
-		sc, sa := scopeSQL(scope, "project", "p", len(args))
+		sc, sa := sightSQL(scope, "project", "p", len(args))
 		args = append(args, sa...)
 		// Erst filtern, dann begrenzen: höchstens calendarProjectLimit sichtbare Projekte (nicht so
 		// viele vor dem Filter, sonst fielen sichtbare hinter unsichtbaren weg).
@@ -767,7 +775,7 @@ func (h *Handler) CalendarMoveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	var old string
 	_ = h.db.QueryRow(ctx, `SELECT COALESCE(to_char(due_date, 'DD.MM.YYYY'), '') FROM `+m.table+` WHERE id = $1::uuid`, in.ID).Scan(&old)
-	q := `UPDATE ` + m.table + ` SET due_date = CASE WHEN due_date IS NULL THEN $2::date + time '12:00' ELSE due_date + ($2::date - due_date::date) END, updated_at = NOW() WHERE id = $1::uuid`
+	q := `UPDATE ` + m.table + ` SET due_date = CASE WHEN due_date IS NULL THEN $2::date + time '12:00' ELSE due_date + make_interval(days => $2::date - due_date::date) END, updated_at = NOW() WHERE id = $1::uuid`
 	if m.table == "tasks" {
 		q = `UPDATE tasks SET due_date = $2::date, updated_at = NOW() WHERE id = $1::uuid`
 	}

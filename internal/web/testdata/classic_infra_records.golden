@@ -1,0 +1,60 @@
+===== full =====
+
+
+<div class="ir-sum" role="status"><span><b>5</b> Vorgänge</span><span class="badge b-amber"><b>2</b> offen</span><span class="badge b-green"><b>2</b> erledigt</span><span class="badge b-gray"><b>1</b> archiviert</span></div>
+<table class="ih-parts ir-tbl">
+  <thead><tr><th>Art</th><th>Titel</th><th>Zustand</th><th>Abschluss</th><th>Zuständig</th></tr></thead>
+  <tbody>
+  
+  <tr>
+    <td>Störung</td>
+    <td class="ir-title"><a href="/faults/f1">Presse steht</a></td>
+    <td class="ir-state"><span class="badge b-amber">Offen</span></td>
+    <td></td>
+    <td><span class="ir-l">Zuständig: </span>Tim Technik</td>
+  </tr>
+  
+  <tr>
+    <td>Ticket</td>
+    <td class="ir-title"><a href="/tickets/t1">Lampe</a></td>
+    <td class="ir-state"><span class="badge b-green">Erledigt</span></td>
+    <td><span class="ir-l">Abschluss: </span>01.12.2026</td>
+    <td></td>
+  </tr>
+  
+  <tr>
+    <td>Wartung</td>
+    <td class="ir-title"><a href="/maintenance/tasks/m1">Ölwechsel</a></td>
+    <td class="ir-state"><span class="badge b-gray">Archiviert</span> <button type="button" class="btn btn-small" data-archive-keep data-reopen="/records/maintenance_task/m1/reopen" title="Aus dem Archiv zurückholen" aria-label="Aus dem Archiv zurückholen"><i class="ti ti-restore" aria-hidden="true"></i></button></td>
+    <td><span class="ir-l">Abschluss: </span>01.11.2026</td>
+    <td></td>
+  </tr>
+  
+  <tr>
+    <td>Rüstzeit</td>
+    <td class="ir-title"><a href="/setup/s1">Rüsten</a></td>
+    <td class="ir-state"><span class="badge b-amber">Offen</span></td>
+    <td></td>
+    <td></td>
+  </tr>
+  
+  <tr>
+    <td>Stillstand</td>
+    <td class="ir-title">Störung Antrieb</td>
+    <td class="ir-state"><span class="badge b-green">Erledigt</span></td>
+    <td><span class="ir-l">Abschluss: </span>02.12.2026</td>
+    <td><span class="ir-l">Zuständig: </span>Eva</td>
+  </tr>
+  
+  
+
+  </tbody>
+</table>
+
+
+===== empty =====
+
+
+<div style="font-size:12px;color:var(--muted);padding:14px 0;text-align:center">Keine Vorgänge für diese Filter.</div>
+
+

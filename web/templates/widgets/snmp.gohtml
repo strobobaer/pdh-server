@@ -40,9 +40,9 @@
     <div class="snmp-prof-act">
       <details class="snmp-edit" {{if .Open}}open{{end}}>
         <summary class="btn btn-small"><i class="ti ti-pencil"></i> Ändern</summary>
-        <form hx-post="/admin/server-config/snmp/profiles/{{.ID}}" hx-target="#snmp-panel" hx-swap="outerHTML" hx-disabled-elt="find button" class="snmp-form">
+        <form hx-post="/admin/server-config/snmp/profiles/{{.ID}}" hx-target="#snmp-panel" hx-swap="outerHTML"{{if not $.NewFrame}} hx-disabled-elt="find button"{{end}} class="snmp-form"{{if $.NewFrame}} data-settings-form="SNMP: {{.Name}}"{{end}}>
           {{template "snmp-profile-fields" (dict "F" .Form "T" $ "ID" .ID "Edit" true)}}
-          <button class="btn btn-primary btn-small" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>
+          {{if not $.NewFrame}}<button class="btn btn-primary btn-small" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>{{end}}
         </form>
         <p class="sc-sub" style="margin:0"><i class="ti ti-key"></i> Beide Kennwörter sind hinterlegt (verschlüsselt). Leere Kennwort-Felder bleiben unverändert.</p>
       </details>

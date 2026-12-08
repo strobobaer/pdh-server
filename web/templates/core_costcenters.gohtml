@@ -65,7 +65,7 @@
       {{else}}<p class="rec-sub">Noch keine Zeiten mit Tätigkeit gebucht.</p>{{end}}
     </div>
     <div class="card">
-      <div class="card-title"><span><i class="ti ti-alert-triangle"></i> Offene Vorgänge je Kostenstelle</span></div>
+      <div class="card-title"><span><i class="ti ti-list-details"></i> Offene Vorgänge je Kostenstelle</span></div>
       {{range .OpenByCC}}<div class="cc-bar"><span class="l" title="{{.Label}}">{{.Label}}</span><span class="b"><span class="f" style="width:{{.Pct}}%;background:var(--red)"></span></span><span class="n">{{.Value}}</span></div>
       {{else}}<p class="rec-sub">Keine offenen Tickets oder Störungen mit Kostenstelle.</p>{{end}}
     </div>

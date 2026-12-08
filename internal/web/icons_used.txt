@@ -38,6 +38,7 @@ ti-arrows-sort
 ti-article
 ti-ban
 ti-barcode
+ti-barrier-block
 ti-beach
 ti-bell
 ti-bell-off
@@ -135,6 +136,7 @@ ti-clock
 ti-clock-bolt
 ti-clock-check
 ti-clock-cog
+ti-clock-edit
 ti-clock-exclamation
 ti-clock-hour-4
 ti-clock-off
@@ -142,6 +144,7 @@ ti-clock-pause
 ti-clock-play
 ti-clock-up
 ti-cloud
+ti-cloud-cog
 ti-cloud-download
 ti-cloud-lock
 ti-cloud-plus
@@ -367,6 +370,7 @@ ti-rosette-discount-check
 ti-route
 ti-route-2
 ti-router
+ti-ruler-2
 ti-scale
 ti-scan
 ti-school

@@ -71,13 +71,13 @@ type terminalSlide struct {
 	TaskUntil                        string   // Aufgabenfolie, Zeitraum date: letzter Fälligkeitstag (JJJJ-MM-TT)
 	YearMode                         string   // Projektfolie: current, next, rolling
 	OnlyActive                       bool     // Projektfolie: nur Projekte mit Status „aktiv“
-	SaverRelease                     bool     // für den Bildschirmschoner freigegeben (Migration 256; Vorgabe aus)
+	SaverRelease                     bool     // für den Bildschirmschoner freigegeben (Migration 261; Vorgabe aus)
 	// SaverKeep: nur das Speichern darf es setzen – der Speichernde hat screensaver.release. Ohne dieses Kennzeichen
 	// nimmt jede inhaltliche Änderung die Freigabe zurück (im Zweifel verschließen). Wird nie aus der Datenbank gelesen.
 	SaverKeep bool
 	// SaverRevoked: Ausgabe von saveTerminalSlide – die Änderung hat eine Freigabe zurückgenommen (aus derselben Anweisung).
 	SaverRevoked bool
-	UpdatedAt                        time.Time
+	UpdatedAt    time.Time
 }
 
 // errSlideNeedsImage: Bildfolie ohne (vorhandenes) Bild – ein Eingabefehler, kein Datenbankfehler.

@@ -342,7 +342,7 @@ func (h *Handler) InventoryMovementsPage(w http.ResponseWriter, r *http.Request)
 	}
 	ctx := r.Context()
 	q := r.URL.Query()
-	nodes := h.infraTreeViews(ctx)
+	nodes := h.infraTreeFor(r)
 	f := movesFilterFrom(q, nodes)
 	if err := h.movesScope(r, &f); err != nil {
 		componentLog("lager").Error().Err(err).Msg("abteilungen für lagerbewegungen")

@@ -644,6 +644,7 @@ function scrollInfraFocus(root){
   const row=box && box.querySelector('.infra-picker-row.is-focus');
   if(row) box.scrollTop=Math.max(0, row.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - 40);
 }
+function infraT(s){return typeof window.pdhT==='function'?window.pdhT(s):s}
 function renderInfraNodes(root, nodes, depth){
   const expanded=root.__infraExpanded||new Set();
   const q=(root.querySelector('[data-infra-filter]')?.value||'').toLowerCase().trim();
@@ -656,10 +657,14 @@ function renderInfraNodes(root, nodes, depth){
       ? `<button type="button" class="infra-picker-toggle" aria-label="Ast ein- oder ausklappen" aria-expanded="${open}" onclick="toggleInfraBranch(event,this)" data-infra-toggle="${escapeHtml(n.id)}"><i class="ti ti-chevron-right"></i></button>`
       : `<span class="infra-picker-spacer"></span>`;
     // Kostenstellen-Gruppe: nur auf- und zuklappen, nicht auswählbar
+    // Anlage im Bau (Projektmodus): n.locked = für die Person gesperrt – ausgegraut, nicht wählbar,
+    // ohne Unteranlagen (der Server liefert keine); n.under_construction = im Bau (Schild)
     const label=n.group
       ? `<button type="button" class="infra-picker-group" data-infra-toggle="${escapeHtml(n.id)}" onclick="toggleInfraBranch(event,this)" aria-expanded="${open}"><span class="infra-picker-ic" aria-hidden="true"><i class="ti ${n.none?'ti-circle-dashed':'ti-building-bank'}"></i></span> ${escapeHtml(n.name)}<span class="n">${n.count}</span></button>`
-      : `<button type="button" class="infra-picker-select"${filtering && infraNodeMatches(n, q) ? ' data-infra-hit' : ''} data-infra-id="${escapeHtml(n.id)}" data-infra-name="${escapeHtml(n.name)}" onclick="selectInfra(this)" aria-label="${escapeHtml((INFRA_TYPE_LABEL[n.type]||n.type)+': '+n.name)}"><span class="infra-picker-ic" title="${escapeHtml(INFRA_TYPE_LABEL[n.type]||n.type)}" aria-hidden="true">${infraIcon(n.type)}</span> ${escapeHtml(n.name)}${n.path?`<span class="infra-picker-sub">in ${escapeHtml(n.path)}</span>`:''}</button>`;
-    return `<div class="infra-picker-node" data-infra-node="${escapeHtml(n.id)}" style="--depth:${depth*12}px"><div class="infra-picker-row${root.__infraFocus===n.id?' is-focus':''}">${toggle}${label}</div>${hasChildren?`<div data-infra-children="${escapeHtml(n.id)}" style="display:${open?'block':'none'}">${renderInfraNodes(root, children, depth+1)}</div>`:''}</div>`;
+      : n.locked
+      ? `<button type="button" class="infra-picker-select infra-locked" aria-disabled="true" tabindex="-1" aria-label="${escapeHtml(n.name+' – '+infraT('im Bau, kein Zugang'))}"><span class="infra-picker-ic" aria-hidden="true">${infraIcon(n.type)}</span> ${escapeHtml(n.name)}<span class="im-bau-badge">${escapeHtml(infraT('Im Bau'))}</span>${n.path?`<span class="infra-picker-sub">in ${escapeHtml(n.path)}</span>`:''}</button>`
+      : `<button type="button" class="infra-picker-select"${filtering && infraNodeMatches(n, q) ? ' data-infra-hit' : ''} data-infra-id="${escapeHtml(n.id)}" data-infra-name="${escapeHtml(n.name)}" onclick="selectInfra(this)" aria-label="${escapeHtml((INFRA_TYPE_LABEL[n.type]||n.type)+': '+n.name)}"><span class="infra-picker-ic" title="${escapeHtml(INFRA_TYPE_LABEL[n.type]||n.type)}" aria-hidden="true">${infraIcon(n.type)}</span> ${escapeHtml(n.name)}${n.under_construction?`<span class="im-bau-badge im-bau-member">${escapeHtml(infraT('Im Bau'))}</span>`:''}${n.path?`<span class="infra-picker-sub">in ${escapeHtml(n.path)}</span>`:''}</button>`;
+    return `<div class="infra-picker-node" data-infra-node="${escapeHtml(n.id)}"${n.under_construction?' data-construction':''} style="--depth:${depth*12}px"><div class="infra-picker-row${root.__infraFocus===n.id?' is-focus':''}">${toggle}${label}</div>${hasChildren?`<div data-infra-children="${escapeHtml(n.id)}" style="display:${open?'block':'none'}">${renderInfraNodes(root, children, depth+1)}</div>`:''}</div>`;
   }).join('');
 }
 function toggleInfraBranch(event, btn){
@@ -863,6 +868,25 @@ function pdhShowRefusal(status, type, text, head, mirror) {
   else if(mirror) showGlobalError('Spiegel – nur lesen', why || 'Änderungen bitte am aktiven Server.');
   else if(why) showGlobalError(window.pdhT('Nicht ausgeführt'), why);
   else showGlobalError(window.pdhT('Fehler'), status < 400 ? window.pdhT('Nicht ausgeführt') : window.pdhT('Nicht ausgeführt (Fehler %s)').replace('%s', status));
+}
+// ── Hinweis vom Server (Zeit 1) ──
+// pdhNoticeText: der Hinweis aus der Kopfzeile X-PDH-Notice einer gelungenen Antwort (beendete, vergessene oder
+// gekürzte Zeit) – dieselben Filter wie bei Ablehnungen, '' ohne verwertbaren Text.
+function pdhNoticeText(head) {
+  return head ? pdhErrText(200, '', '', head) : '';
+}
+// pdhRememberNote: Hinweis für die Seite nach einem Neuladen merken – mit Zeitpunkt; der Lesepunkt unten zeigt
+// ihn nur, wenn er höchstens pdhNoteTTL alt ist (folgt kein Neuladen, erscheint er nie später woanders).
+const pdhNoteTTL = 10000;
+function pdhRememberNote(text) {
+  try { window.sessionStorage.setItem('pdh_frame_note', JSON.stringify({ t: Date.now(), m: String(text) })); } catch(e) { /* ohne Speicher nur jetzt */ }
+}
+window.pdhRememberNote = pdhRememberNote;
+// pdhShowNotice: Hinweis in der Statusleiste zeigen und für die Seite nach einem Neuladen merken
+// (dort zeigt ihn der Lesepunkt unten einmal).
+function pdhShowNotice(text) {
+  setGlobalStatus('ok', text, 100, 'Keine Fehler');
+  pdhRememberNote(text);
 }
 function csrfHeaders() {
   const token = document.cookie.split(';').find(c=>c.trim().startsWith('pdh_token='))?.split('=')[1] || TOKEN;
@@ -1123,7 +1147,11 @@ if(pdhNativeFetch) {
       const gone = response.redirected && pdhLoggedOut(response.url);
       const counts = pdhAuthSeen(seq, gone, response.ok);
       if(gone) { if(counts && !pdhSaverQuiet()) pdhShowRefusal(401); /* sonst alt: eine neuere Anfrage ist schon gelungen */ }
-      else if(response.ok && !head) setGlobalStatus('ok', 'Fertig', 100, 'Keine Fehler');
+      else if(response.ok && !head) {
+        const note = pdhNoticeText(response.headers.get('X-PDH-Notice'));
+        if(note) pdhShowNotice(note);
+        else setGlobalStatus('ok', 'Fertig', 100, 'Keine Fehler');
+      }
       else {
         // meldet der Aufrufer selbst schneller etwas, bleibt seine Meldung stehen
         const said = pdhStatus.said, type = response.headers.get('content-type');
@@ -1177,8 +1205,18 @@ document.body.addEventListener('htmx:afterRequest', (event) => {
   else if(gone && pdhSaverQuiet()) { /* Bildschirmschoner: absichtlich abgemeldet – nichts melden */ }
   else if(xhr && xhr.status === 403 && event.detail.elt && event.detail.elt.hasAttribute && event.detail.elt.hasAttribute('data-quiet-denied')) { /* leise: Status anderer Anfragen nicht anfassen */ }
   else if(xhr && pdhLoggedOut(xhr.responseURL)) pdhShowRefusal(401);
-  else if(xhr && (xhr.status >= 400 || head)) pdhShowRefusal(xhr.status, xhr.getResponseHeader('Content-Type'), xhr.responseText, head, xhr.status === 409 && xhr.getResponseHeader('X-PDH-Spiegel'));
-  else if(!pdhHtmxQuiet(event)) setGlobalStatus('ok', 'Fertig', 100, 'Keine Fehler');
+  else if(xhr && (xhr.status >= 400 || head)) {
+    pdhShowRefusal(xhr.status, xhr.getResponseHeader('Content-Type'), xhr.responseText, head, xhr.status === 409 && xhr.getResponseHeader('X-PDH-Spiegel'));
+    // Ablehnung mit X-PDH-Error (unter htmx auch mit 200, damit der Satz im Baustein steht): die
+    // after-request-Handler der Vorlage (hx-on::after-request, z. B. Neuladen) laufen nicht – sonst wäre der
+    // Satz gleich wieder weg. htmx schickt htmx:after-request nur, wenn htmx:afterRequest nicht abgebrochen ist.
+    if(head) event.preventDefault();
+  }
+  else {
+    const note = xhr ? pdhNoticeText(xhr.getResponseHeader('X-PDH-Notice')) : '';
+    if(note) pdhShowNotice(note);
+    else if(!pdhHtmxQuiet(event)) setGlobalStatus('ok', 'Fertig', 100, 'Keine Fehler');
+  }
 });
 // normale Formulare und Seitenwechsel: Balken läuft, bis die neue Seite da ist
 document.addEventListener('submit', (event) => {
@@ -1189,6 +1227,20 @@ document.addEventListener('submit', (event) => {
   }, 0);
 });
 window.addEventListener('pageshow', (event) => { if(event.persisted) setGlobalStatus('ok', 'Bereit', 0, 'Keine Fehler'); });
+// Hinweis der vorigen Seite (pdhRememberNote, pdh-frame.js vor dem Neuladen): einmal zeigen, dann vergessen –
+// nur wenn er frisch ist (höchstens pdhNoteTTL alt); alte Form ohne Zeitpunkt nie
+try {
+  const pdhNoteRaw = window.sessionStorage.getItem('pdh_frame_note');
+  if(pdhNoteRaw !== null) {
+    window.sessionStorage.removeItem('pdh_frame_note');
+    let pdhNote = '';
+    try {
+      const v = JSON.parse(pdhNoteRaw), age = Date.now() - Number(v && v.t);
+      if(v && typeof v.m === 'string' && age >= 0 && age <= pdhNoteTTL) pdhNote = v.m;
+    } catch(e) { /* kein Zeitpunkt: verfallen */ }
+    if(pdhNote) window.addEventListener('load', () => setGlobalStatus('ok', pdhNote));
+  }
+} catch(e) { /* ohne Speicher kein Hinweis */ }
 document.body.addEventListener('htmx:responseError', (event) => {
   const xhr = event.detail && event.detail.xhr;
   // Nachgeladene Teile, die ohne Recht leise abgelehnt werden (z. B. Historie): Hinweis statt Fehlermeldung

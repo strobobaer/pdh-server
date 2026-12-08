@@ -113,11 +113,15 @@ func TestDeptScopeIntegration(t *testing.T) {
 			t.Errorf("Ticket %s: sichtbar=%v, erwartet %v", tid, got, want)
 		}
 	}
+	// Die Anlagen-Historie zeigt Vorgänge nur mit dem Ansichtsrecht der Art.
+	_, err = pool.Exec(ctx, `INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.key = $1 AND p.key = 'tickets.view'`, roleKey)
+	must(err)
+	must(rb.RefreshCache(ctx))
 	asP := &users.User{ID: pUser, Role: users.Role(roleKey)}
 	req := httptest.NewRequest(http.MethodGet, "/tickets", nil).WithContext(context.WithValue(ctx, "user", asP))
 	ids := h.scopeAllowedIDs(req, "ticket")
-	if !ids[tGeraet] || ids[tHalleB] || !ids[tLager] || !ids[tMine] {
-		t.Fatalf("Listenfilter: %v", ids)
+	if !ids.OK(tGeraet) || ids.OK(tHalleB) || !ids.OK(tLager) || !ids.OK(tMine) {
+		t.Fatalf("Listenfilter: %v", ids.allow)
 	}
 
 	// Web-Middleware
@@ -164,7 +168,7 @@ func TestDeptScopeIntegration(t *testing.T) {
 	// Dashboard-Kennzahlen und Verlauf: fremde Vorgaenge zaehlen nicht mit
 	var expected int
 	must(pool.QueryRow(ctx, `SELECT COUNT(*) FROM tickets WHERE status IN ('open','in_progress','pending') AND archived_at IS NULL AND id::text = ANY($1)`,
-		keys(h.allowedIDsFor(ctx, s, "ticket"))).Scan(&expected))
+		keys(h.allowedIDsFor(ctx, s, "ticket").allow)).Scan(&expected))
 	stat, err := loadStatTickets(h, ctx, pUser, WidgetInstance{}, nil)
 	must(err)
 	if got := stat.(statData).Value; got != strconv.Itoa(expected) {
@@ -213,4 +217,3 @@ func TestDeptScopeIntegration(t *testing.T) {
 		t.Fatal("Linie 1 nicht unter Produktion A im Organigramm")
 	}
 }
-

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"pdh"
+	"pdh/internal/core/timecheck"
 	"pdh/pkg/appsettings"
 )
 
@@ -79,6 +80,8 @@ type CoreSettingsPageData struct {
 	SetupGraceMinutes     int          // Karenzzeit (Minuten)
 	SetupArchiveDays      int          // Rüstzeiten: Tage bis zum automatischen Archivieren (0 = nie)
 	CanDowntimeEdit       bool         // Karte „Stillstände“ (downtime.edit)
+	CanTimeAdmin          bool         // Karte „Zeiterfassung“ (timetracking.admin überall)
+	TimeRegularDay        string       // Regelarbeitszeit je Tag, formatiert (z. B. 8:00)
 	DowntimeArchiveDays   int          // Stillstände: Tage bis zum automatischen Archivieren (0 = nie)
 	EasyMode              bool         // QR-Meldung ohne Anmeldung (easy_mode.go)
 	TerminalIdle          int          // globale Rückkehrzeit des Anlagenterminals (terminal_settings.go)
@@ -88,6 +91,70 @@ type CoreSettingsPageData struct {
 	OverrideTimeout       int
 	BoardPickTerminalOnly bool             // Leitstand: Personenauswahl nur am Terminal (global_dashboard_actor.go)
 	Push                  pushSettingsView // Push-Benachrichtigungen (push.go)
+
+	Section string          // gewählter Abschnitt (?abschnitt=, geprüft); "" = alle Karten
+	secOK   map[string]bool // Rechte je Abschnitt (Aufgabe 8); nil = alle erlaubt
+
+	// Cockpit (cockpit.go): im neuen Rahmen ohne Abschnitt das Raster der Startseite (dw-grid)
+	Widgets       []DashboardWidgetView
+	WidgetCatalog []WidgetCatalogGroup
+	WatchBoards   []watchBoard // bleibt leer – das Cockpit hat kein Widget „Anlagen-Schnellübersicht“
+	WidgetBase    string       // cockpitBoard.Base
+}
+
+// Cockpit: Die Mitte zeigt das Cockpit statt der Karten (neuer Rahmen, kein gültiger Abschnitt).
+func (d CoreSettingsPageData) Cockpit() bool { return d.Settings != nil && d.Settings.Cockpit }
+
+// Sec: Karte des Abschnitts zeigen? Der Abschnitt passt ("" = alle) und das Recht ist da.
+func (d CoreSettingsPageData) Sec(key string) bool {
+	return (d.Section == "" || d.Section == key) && (d.secOK == nil || d.secOK[key])
+}
+
+// SecEmpty: Die Seite zeigt keine einzige Karte, obwohl der Abschnitt erlaubt ist – eine
+// Karte mit eigener Bedingung (z. B. Rüstzeiten nur mit „Rüstzeiten bearbeiten“) hat nichts
+// zu zeigen. Dann steht ein Hinweis statt einer leeren Seite.
+func (d CoreSettingsPageData) SecEmpty() bool {
+	if d.Cockpit() { // das Cockpit zeigt Widgets statt Karten
+		return false
+	}
+	for _, k := range coreSectionKeys {
+		if !d.Sec(k) {
+			continue
+		}
+		switch k {
+		case "vorgaben":
+			if d.Defaults.Allowed {
+				return false
+			}
+		case "ruestzeiten":
+			if d.CanSetupEdit {
+				return false
+			}
+		case "stillstaende":
+			if d.CanDowntimeEdit {
+				return false
+			}
+		case "zeiterfassung":
+			if d.CanTimeAdmin {
+				return false
+			}
+		case "terminal":
+			if d.CanTerminalSettings {
+				return false
+			}
+		case "betriebssystem":
+			if d.OS != nil {
+				return false
+			}
+		case "nextcloud":
+			if d.NC != nil {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 type UpdateCommitView struct {
@@ -150,59 +217,153 @@ func (h *Handler) StartUpdateChecker(ctx context.Context) {
 	}()
 }
 
+// settingsFirstRedirect: Ziel der Weiterleitung auf das erste sichtbare Blatt. Hinweis (notice),
+// Fehler (error) und der Wunsch nach dem Baum (baum=1, „Zurück“ am Handy) gehen mit; sonst
+// führte „Zurück“ vom ersten Blatt auf sich selbst. Das Ziel ist immer eine eigene Adresse
+// aus dem Baum, die Abfrage nur diese drei Schlüssel, sauber kodiert.
+func settingsFirstRedirect(first string, q url.Values) string {
+	u, err := url.Parse(first)
+	if err != nil || !strings.HasPrefix(first, "/") || strings.HasPrefix(first, "//") {
+		return "/"
+	}
+	vals := u.Query()
+	for _, k := range []string{"notice", "error"} {
+		if v := q.Get(k); v != "" {
+			vals.Set(k, v)
+		}
+	}
+	if q.Get("baum") == "1" {
+		vals.Set("baum", "1")
+	}
+	u.RawQuery = vals.Encode()
+	return u.String()
+}
+
 func (h *Handler) CoreSettingsPage(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	base := h.baseData(r, "core-settings", "Core-Einstellungen", "Systemverwaltung")
+	// Abschnitte nach Einzelrecht (Aufgabe 8): eine Quelle mit Navigation und Einstellbaum.
+	// Was ein Abschnitt nicht erlaubt, wird weder geladen noch gezeigt.
+	secOK := h.coreSectionsFor(r, &base)
+	// Cockpit (cockpit.go): attachSettingsTree setzt es nur im neuen Rahmen für Personen mit
+	// mindestens einem Blatt im Einstellbaum – auch ohne einen Core-Abschnitt (z. B. nur
+	// Datensicherung). Klassisch bleibt es bei den Abschnitten.
+	cockpit := base.Settings != nil && base.Settings.Cockpit
+	if base.Settings != nil && base.Settings.First != "" {
+		// Ruling W1: neuer Rahmen, kein Abschnitt, kein Cockpit-Widget → erstes sichtbares Blatt
+		http.Redirect(w, r, settingsFirstRedirect(base.Settings.First, r.URL.Query()), http.StatusFound)
+		return
+	}
+	if !coreSectionsAny(secOK) && !cockpit {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}
 	ctx := r.Context()
-	enabled := h.getUpdateSetting(ctx, "update_auto_check_enabled", "true") == "true"
-	interval, _ := strconv.Atoi(h.getUpdateSetting(ctx, "update_check_interval_hours", "24"))
-	if interval < 1 || interval > 168 {
-		interval = 24
-	}
 	data := CoreSettingsPageData{
-		BaseData:         h.baseData(r, "core-settings", "Core-Einstellungen", "Systemverwaltung"),
-		AutoCheckEnabled: enabled,
-		CheckInterval:    interval,
-		CurrentVersion:   pdh.Version(),
-		CurrentCommit:    shortCommit(h.buildCommit),
-		LastCheckError:   h.getUpdateSetting(ctx, "update_last_check_error", ""),
-		AgentConfigured:  h.updateAgentURL != "" && h.updateAgentToken != "",
-		Notice:           r.URL.Query().Get("notice"),
-
-		DefaultDueDaysFault:       appsettings.GetInt(ctx, h.db, appsettings.KeyDefaultDueDaysFault, appsettings.DefaultDueDaysFallback),
-		DefaultDueDaysTicket:      appsettings.GetInt(ctx, h.db, appsettings.KeyDefaultDueDaysTicket, appsettings.DefaultDueDaysFallback),
-		DefaultDueDaysTask:        appsettings.GetInt(ctx, h.db, appsettings.KeyDefaultDueDaysTask, appsettings.DefaultDueDaysFallback),
-		DefaultDueDaysMaintenance: appsettings.GetInt(ctx, h.db, appsettings.KeyDefaultDueDaysMaintenance, appsettings.DefaultDueDaysFallback),
-		EasyMode:                  h.easyModeEnabled(ctx),
-		TerminalIdle:              h.globalTerminalIdle(ctx),
-		CanTerminalSettings:       h.canManageUsers(r),
-		Defaults:                  h.defaultsView(r),
-		IdleTimeoutMinutes:        h.rbac.IdleTimeoutMinutes(),
-		OverrideTimeout:           h.rbac.OverrideTimeoutMinutes(),
-		Push:                      h.pushSettingsView(ctx),
-		BoardPickTerminalOnly:     h.boardPickTerminalOnly(ctx),
+		BaseData:           base,
+		Notice:             coreNotice(r.URL.Query().Get("notice")),
+		IdleTimeoutMinutes: h.rbac.IdleTimeoutMinutes(), // auch Zeitgeber der Seite (base.gohtml), kein Geheimnis
+		OverrideTimeout:    h.rbac.OverrideTimeoutMinutes(),
+		secOK:              secOK,
 	}
-	if data.CanSetupEdit = h.setupCan(r, permSetupEdit, ""); data.CanSetupEdit {
+	if data.Settings != nil {
+		data.Section = data.Settings.Section
+	}
+	if cockpit { // nur das Raster – die Karten und ihre Daten (Update-Agent, Abfragen) entfallen
+		data.Widgets, data.WidgetCatalog, _ = h.widgetViewsFor(r, cockpitBoard, h.cockpitCan(r, &base))
+		data.WidgetBase = cockpitBoard.Base
+		data.Origin = h.requestOrigin(r).Label(h.requestLang(r))
+		h.render(w, "core_settings", data)
+		return
+	}
+	if secOK["faelligkeiten"] {
+		data.DefaultDueDaysFault = appsettings.GetInt(ctx, h.db, appsettings.KeyDefaultDueDaysFault, appsettings.DefaultDueDaysFallback)
+		data.DefaultDueDaysTicket = appsettings.GetInt(ctx, h.db, appsettings.KeyDefaultDueDaysTicket, appsettings.DefaultDueDaysFallback)
+		data.DefaultDueDaysTask = appsettings.GetInt(ctx, h.db, appsettings.KeyDefaultDueDaysTask, appsettings.DefaultDueDaysFallback)
+		data.DefaultDueDaysMaintenance = appsettings.GetInt(ctx, h.db, appsettings.KeyDefaultDueDaysMaintenance, appsettings.DefaultDueDaysFallback)
+	}
+	if secOK["easy"] {
+		data.EasyMode = h.easyModeEnabled(ctx)
+	}
+	data.CanTerminalSettings = secOK["terminal"]
+	if secOK["terminal"] {
+		data.TerminalIdle = h.globalTerminalIdle(ctx)
+	}
+	if secOK["vorgaben"] {
+		data.Defaults = h.defaultsView(r)
+	}
+	if secOK["push"] {
+		data.Push = h.pushSettingsView(ctx)
+	}
+	if secOK["leitstand"] {
+		data.BoardPickTerminalOnly = h.boardPickTerminalOnly(ctx)
+	}
+	if data.CanSetupEdit = secOK["ruestzeiten"]; data.CanSetupEdit {
 		if st := h.setupStore(); st != nil {
 			data.SetupMaxMinutes, data.SetupGraceMinutes = st.GlobalMax(ctx), st.Grace(ctx)
 		}
 		data.SetupArchiveDays = h.archiveDays(ctx, "setup")
 	}
-	if data.CanDowntimeEdit = h.hasPerm(r, permDowntimeEdit); data.CanDowntimeEdit {
+	if data.CanDowntimeEdit = secOK["stillstaende"]; data.CanDowntimeEdit {
 		data.DowntimeArchiveDays = h.archiveDays(ctx, "downtime")
 	}
-	data.CompletionDepartments = strings.Join(h.completionDepartments(ctx), ", ")
-	if rows, err := h.db.Query(ctx, `SELECT DISTINCT TRIM(department) FROM users WHERE active AND TRIM(COALESCE(department, '')) <> '' ORDER BY 1`); err == nil {
-		for rows.Next() {
-			var d string
-			if rows.Scan(&d) == nil {
-				data.DepartmentOptions = append(data.DepartmentOptions, d)
-			}
+	if data.CanTimeAdmin = secOK["zeiterfassung"]; data.CanTimeAdmin {
+		n, err := timecheck.RegularDayMinutes(ctx, h.db, "", time.Now())
+		if err != nil {
+			n = appsettings.DefaultTimeRegularDayMinutes
 		}
-		rows.Close()
+		data.TimeRegularDay = fmtRegularDay(n)
 	}
+	if secOK["abschluss"] { // Abteilungsliste nur für den Abschluss-Assistenten
+		data.CompletionDepartments = strings.Join(h.completionDepartments(ctx), ", ")
+		if rows, err := h.db.Query(ctx, `SELECT DISTINCT TRIM(department) FROM users WHERE active AND TRIM(COALESCE(department, '')) <> '' ORDER BY 1`); err == nil {
+			for rows.Next() {
+				var d string
+				if rows.Scan(&d) == nil {
+					data.DepartmentOptions = append(data.DepartmentOptions, d)
+				}
+			}
+			rows.Close()
+		}
+	}
+	if secOK["updates"] { // Update-Stand, Agent, Vergleich und Rückfrage
+		h.loadCoreUpdates(r, &data)
+	}
+	if secOK["nextcloud"] {
+		data.NC = h.ncUpdateViewFor(r.Context())
+	}
+	if secOK["betriebssystem"] {
+		if data.OS = h.osUpdateViewFor(r.Context(), r); data.OS != nil {
+			// Im neuen Rahmen tragen Abruf und „Abbrechen“ den Abschnitt – auch im Abruf alle 5 s,
+			// der als htmx-Anfrage keinen Einstellbaum bekommt (Settings ist dann leer).
+			data.OS.Framed = data.Settings != nil || (data.NewFrame && r.URL.Query().Get("abschnitt") == "betriebssystem")
+		}
+	}
+	if data.CanManageRoles { // Kachel-Karte „Verwaltung“ (klassisch)
+		data.CanCode = h.actorIsAdmin(r)
+		data.CanPKI = h.corePKI(r)
+		if data.CanCode {
+			data.AdminTools = enabledAdminTools()
+		}
+	}
+	if secOK["verantwortliche"] {
+		data.InfraRespDefault = h.getUpdateSetting(r.Context(), infraRespDefaultSetting, "1") == "1"
+	}
+	data.Origin = h.requestOrigin(r).Label(h.requestLang(r))
+	h.render(w, "core_settings", data)
+}
+
+// loadCoreUpdates: Karten „GitHub-Updates“ und „Automatische Update-Prüfung“ (Abschnitt updates).
+func (h *Handler) loadCoreUpdates(r *http.Request, data *CoreSettingsPageData) {
+	ctx := r.Context()
+	data.AutoCheckEnabled = h.getUpdateSetting(ctx, "update_auto_check_enabled", "true") == "true"
+	data.CheckInterval, _ = strconv.Atoi(h.getUpdateSetting(ctx, "update_check_interval_hours", "24"))
+	if data.CheckInterval < 1 || data.CheckInterval > 168 {
+		data.CheckInterval = 24
+	}
+	data.CurrentVersion = pdh.Version()
+	data.CurrentCommit = shortCommit(h.buildCommit)
+	data.LastCheckError = h.getUpdateSetting(ctx, "update_last_check_error", "")
+	data.AgentConfigured = h.updateAgentURL != "" && h.updateAgentToken != ""
 	chk := h.loadUpdateCheck(ctx)
 	data.UpdateBranch = updateBranch()
 	data.applyUpdateCheck(chk, h.buildCommit, updateBranch())
@@ -250,16 +411,6 @@ func (h *Handler) CoreSettingsPage(w http.ResponseWriter, r *http.Request) {
 			data.UpdateAskHints, data.UpdateAskToken = a.Hints, a.Token
 		}
 	}
-	data.NC = h.ncUpdateViewFor(r.Context())
-	data.OS = h.osUpdateViewFor(r.Context(), r)
-	data.CanCode = h.actorIsAdmin(r)
-	data.CanPKI = h.canPKI(r)
-	if data.CanCode {
-		data.AdminTools = enabledAdminTools()
-	}
-	data.InfraRespDefault = h.getUpdateSetting(r.Context(), infraRespDefaultSetting, "1") == "1"
-	data.Origin = h.requestOrigin(r).Label(h.requestLang(r))
-	h.render(w, "core_settings", data)
 }
 
 // infraRespDefaultSetting: liest der Datenbank-Trigger pdh_infra_responsible_default
@@ -268,7 +419,7 @@ const infraRespDefaultSetting = "infra_responsible_default"
 
 // InfraRespDefaultWeb: POST /core/settings/infra-responsible (on=1|leer)
 func (h *Handler) InfraRespDefaultWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -277,13 +428,13 @@ func (h *Handler) InfraRespDefaultWeb(w http.ResponseWriter, r *http.Request) {
 		v, msg = "1", "Neue Vorgänge übernehmen die Verantwortlichen der Anlage"
 	}
 	if err := h.setUpdateSetting(r.Context(), infraRespDefaultSetting, v); err != nil {
-		msg = "Einstellung konnte nicht gespeichert werden: " + err.Error()
+		msg = "Einstellung konnte nicht gespeichert werden: " + plainErr(err)
 	}
-	http.Redirect(w, r, "/core/settings?notice="+url.QueryEscape(msg), http.StatusSeeOther)
+	http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=verantwortliche&notice="+url.QueryEscape(msg)), http.StatusSeeOther)
 }
 
 func (h *Handler) SaveCoreSettings(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -294,7 +445,7 @@ func (h *Handler) SaveCoreSettings(w http.ResponseWriter, r *http.Request) {
 	enabled := r.FormValue("auto_check_enabled") == "on"
 	interval, err := strconv.Atoi(r.FormValue("check_interval_hours"))
 	if err != nil || interval < 1 || interval > 168 {
-		http.Redirect(w, r, "/core/settings?notice=Prüfintervall muss zwischen 1 und 168 Stunden liegen", http.StatusSeeOther)
+		http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=updates&notice=Prüfintervall muss zwischen 1 und 168 Stunden liegen"), http.StatusSeeOther)
 		return
 	}
 	if err := h.setUpdateSetting(r.Context(), "update_auto_check_enabled", strconv.FormatBool(enabled)); err != nil {
@@ -305,14 +456,14 @@ func (h *Handler) SaveCoreSettings(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Einstellungen konnten nicht gespeichert werden", http.StatusInternalServerError)
 		return
 	}
-	http.Redirect(w, r, "/core/settings?notice=Einstellungen+gespeichert", http.StatusSeeOther)
+	http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=updates&notice=Einstellungen+gespeichert"), http.StatusSeeOther)
 }
 
 // SaveDueDateSettings speichert die vier Standard-Fristen (Tage nach
 // Anlage), die greifen, wenn beim Anlegen einer Störung/eines Tickets/
 // einer Aufgabe/einer Wartung kein eigener Termin angegeben wird.
 func (h *Handler) SaveDueDateSettings(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -333,7 +484,7 @@ func (h *Handler) SaveDueDateSettings(w http.ResponseWriter, r *http.Request) {
 	for _, f := range fields {
 		days, err := strconv.Atoi(r.FormValue(f.formName))
 		if err != nil || days < 1 || days > 365 {
-			http.Redirect(w, r, "/core/settings?notice="+url.QueryEscape("Standard-Fristen müssen zwischen 1 und 365 Tagen liegen"), http.StatusSeeOther)
+			http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=faelligkeiten&notice="+url.QueryEscape("Standard-Fristen müssen zwischen 1 und 365 Tagen liegen")), http.StatusSeeOther)
 			return
 		}
 		values[f.key] = days
@@ -344,33 +495,34 @@ func (h *Handler) SaveDueDateSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	http.Redirect(w, r, "/core/settings?notice=Standard-Fristen+gespeichert", http.StatusSeeOther)
+	http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=faelligkeiten&notice=Standard-Fristen+gespeichert"), http.StatusSeeOther)
 }
 
 func (h *Handler) CheckUpdateWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
 	if err := h.checkGitHubUpdate(r.Context()); err != nil {
-		http.Redirect(w, r, "/core/settings?notice="+url.QueryEscape("GitHub-Prüfung fehlgeschlagen: "+err.Error()), http.StatusSeeOther)
+		componentLog("update").Warn().Err(err).Msg("github-prüfung fehlgeschlagen")
+		http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=updates&notice="+url.QueryEscape("GitHub-Prüfung fehlgeschlagen. Den Grund nennt das Server-Protokoll.")), http.StatusSeeOther)
 		return
 	}
 	if h.buildCommit == "" || h.buildCommit == "unknown" {
-		http.Redirect(w, r, "/core/settings?notice=Installierter+Commit+unbekannt%3B+Update-Status+nicht+vergleichbar", http.StatusSeeOther)
+		http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=updates&notice=Installierter+Commit+unbekannt%3B+Update-Status+nicht+vergleichbar"), http.StatusSeeOther)
 		return
 	}
 	switch h.getUpdateSetting(r.Context(), "update_comparison_status", "") {
 	case "identical":
-		http.Redirect(w, r, "/core/settings?notice=PDH+ist+auf+dem+aktuellen+Stand", http.StatusSeeOther)
+		http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=updates&notice=PDH+ist+auf+dem+aktuellen+Stand"), http.StatusSeeOther)
 	case "ahead":
-		http.Redirect(w, r, "/core/settings?notice=Ein+Update+ist+verfügbar", http.StatusSeeOther)
+		http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=updates&notice=Ein+Update+ist+verfügbar"), http.StatusSeeOther)
 	case "behind":
-		http.Redirect(w, r, "/core/settings?notice=Der+installierte+Stand+liegt+vor+GitHub+main", http.StatusSeeOther)
+		http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=updates&notice=Der+installierte+Stand+liegt+vor+GitHub+main"), http.StatusSeeOther)
 	case "diverged":
-		http.Redirect(w, r, "/core/settings?notice=Lokaler+Stand+ist+abweichend%3B+Fast-Forward+nicht+möglich", http.StatusSeeOther)
+		http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=updates&notice=Lokaler+Stand+ist+abweichend%3B+Fast-Forward+nicht+möglich"), http.StatusSeeOther)
 	default:
-		http.Redirect(w, r, "/core/settings?notice=Commit-Vergleich+nicht+verfügbar", http.StatusSeeOther)
+		http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=updates&notice=Commit-Vergleich+nicht+verfügbar"), http.StatusSeeOther)
 	}
 }
 
@@ -380,22 +532,22 @@ func (h *Handler) CheckUpdateWeb(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) installUpdateLegacy(w http.ResponseWriter, r *http.Request) {
 	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, h.updateAgentURL+"/v1/update", nil)
 	if err != nil {
-		http.Redirect(w, r, "/core/settings?notice=Update-Agent-Adresse+ungültig", http.StatusSeeOther)
+		http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=updates&notice=Update-Agent-Adresse+ungültig"), http.StatusSeeOther)
 		return
 	}
 	req.Header.Set("Authorization", "Bearer "+h.updateAgentToken)
 	client := &http.Client{Timeout: 5 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		http.Redirect(w, r, "/core/settings?notice=Update-Agent+nicht+erreichbar", http.StatusSeeOther)
+		http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=updates&notice=Update-Agent+nicht+erreichbar"), http.StatusSeeOther)
 		return
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusAccepted {
-		http.Redirect(w, r, "/core/settings?notice="+url.QueryEscape("Update wurde gestartet. Beim Neustart sichert das PDH vor den Datenbank-Änderungen automatisch den kompletten bisherigen Stand (Datensicherung → Protokoll)."), http.StatusSeeOther)
+		http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=updates&notice="+url.QueryEscape("Update wurde gestartet. Beim Neustart sichert das PDH vor den Datenbank-Änderungen automatisch den kompletten bisherigen Stand (Datensicherung → Protokoll).")), http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, "/core/settings?notice="+url.QueryEscape(fmt.Sprintf("Update-Agent meldet HTTP %d", resp.StatusCode)), http.StatusSeeOther)
+	http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=updates&notice="+url.QueryEscape(fmt.Sprintf("Update-Agent meldet HTTP %d", resp.StatusCode))), http.StatusSeeOther)
 }
 
 func (h *Handler) getUpdateSetting(ctx context.Context, key, fallback string) string {

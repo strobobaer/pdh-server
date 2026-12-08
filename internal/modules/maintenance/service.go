@@ -241,16 +241,24 @@ func (s *Service) NextTermForTask(ctx context.Context, taskID string) *NextTerm 
 
 // ── Schritte ─────────────────────────────────────────────────
 
-// Steps: Schritte eines Auftrags (bei offenen Plan-Auftraegen zuerst aufbauen).
+// Steps: Schritte eines Auftrags zum Ansehen – schreibt nichts (StepsView). Bei einem offenen
+// Plan-Auftrag, an dem noch nichts erfasst ist, tragen noch nicht angelegte Punkte ihre Vorschau-Kennung.
 func (s *Service) Steps(ctx context.Context, taskID string) ([]*TaskStep, error) {
-	if _, err := s.repo.BuildSteps(ctx, taskID, true); err != nil {
-		return nil, err
-	}
-	return s.repo.Steps(ctx, taskID)
+	return s.repo.StepsView(ctx, taskID)
 }
 
+// SaveStep: ohne Stand (Version nil) – stepID ist eine gespeicherte Kennung, eine Vorschau-Kennung (StepRef)
+// oder ein Alias. Siehe SaveStepWith.
 func (s *Service) SaveStep(ctx context.Context, taskID, stepID, value string, done bool, userID string) (*TaskStep, error) {
-	return s.repo.SaveStep(ctx, taskID, stepID, value, done, userID)
+	return s.SaveStepWith(ctx, StepSave{TaskID: taskID, StepRef: stepID, Value: value, Done: done, UserID: userID})
+}
+
+// SaveStepWith: ein Punkt in einer Transaktion – Sperre des Auftrags, Kennung auflösen (der erste gespeicherte
+// Punkt legt die Liste an), Stand prüfen, schreiben (Repository.SaveStepTx). Jeder Fehler rollt zurück, auch
+// das Anlegen der Liste. Die Antwort trägt die echte Kennung und die neue Version; ein *StepConflict den
+// jetzigen Stand.
+func (s *Service) SaveStepWith(ctx context.Context, in StepSave) (*TaskStep, error) {
+	return s.repo.saveStepWith(ctx, in)
 }
 
 // ── Abschluss ────────────────────────────────────────────────
@@ -277,7 +285,7 @@ func (s *Service) Complete(ctx context.Context, taskID, userID string, in *Compl
 	if !t.IsOpen() {
 		return inputErr("Der Auftrag ist bereits abgeschlossen")
 	}
-	if _, err := s.repo.BuildSteps(ctx, taskID, false); err != nil {
+	if err := s.repo.EnsureSteps(ctx, taskID); err != nil {
 		return err
 	}
 	missing, err := s.repo.MissingRequired(ctx, taskID)

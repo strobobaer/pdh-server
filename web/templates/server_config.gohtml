@@ -28,13 +28,13 @@
 </style>
 
 <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap">
-  {{template "icon-button" (dict "Action" "back" "Href" "/core/settings")}}
+  {{if not .NewFrame}}{{template "icon-button" (dict "Action" "back" "Href" "/core/settings")}}{{end}}
   <div style="flex:1;min-width:220px">
-    <h1 style="font-size:18px;font-weight:600">Server-Einstellungen</h1>
+    {{if not .NewFrame}}<h1 style="font-size:18px;font-weight:600">Server-Einstellungen</h1>{{end}}
     <p style="font-size:12px;color:var(--muted);margin-top:2px">Gespeichert in der <b>Datenbank</b> (Geheimnisse verschlüsselt). Nur Datenbank-Zugang und Schlüssel stehen in <code>{{.EnvFile}}</code>.{{if .ImportedAt}} · {{.ImportedCount}} Wert(e) am {{.ImportedAt}} aus der <code>.env</code> übernommen.{{end}}</p>
     {{template "origin_hint" .Origin}}
   </div>
-  {{if .CanRestart}}
+  {{if and .CanRestart (not .NewFrame)}}
   <form method="post" action="/admin/server-config/restart" onsubmit="return confirm('PDH jetzt neu starten? Alle Benutzer sind für einige Sekunden getrennt; laufende Eingaben gehen nicht verloren, wenn sie gespeichert sind.')">
     <button class="btn {{if .RestartPending}}btn-primary{{end}}" type="submit"><i class="ti ti-refresh"></i> Server neu starten</button>
   </form>
@@ -55,7 +55,7 @@
   <form method="post" action="/admin/server-config/takeover" onsubmit="return confirm('Alle {{.TakeOverTotal}} Werte aus .env.docker verschlüsselt in die Datenbank übernehmen? Sie gelten danach aus der Datenbank und sind hier bearbeitbar.')"><input type="hidden" name="group" value="all"><button class="btn btn-primary" type="submit"><i class="ti ti-database-import"></i> Alle in die Datenbank übernehmen</button></form>
 </div>{{end}}
 
-<div class="rec-tabs" role="tablist">
+{{if not .NewFrame}}<div class="rec-tabs" role="tablist">
   {{range .Groups}}<a class="rec-tab" data-tab="{{.Key}}" href="?tab={{.Key}}"><i class="ti {{.Icon}}"></i> {{.Label}}{{if .Test}}<span class="sc-dot {{if .Test.OK}}ok{{else}}bad{{end}}" title="letzter Test {{if .Test.OK}}erfolgreich{{else}}fehlgeschlagen{{end}} ({{.Test.At}})"></span>{{else if .TakeOver}}<span class="sc-dot" style="background:var(--amber,#f59e0b)" title="Werte in .env.docker"></span>{{end}}</a>{{end}}
   <a class="rec-tab" data-tab="branding" href="?tab=branding"><i class="ti ti-palette"></i> Erscheinungsbild</a>
   <a class="rec-tab" data-tab="passwords" href="?tab=passwords"><i class="ti ti-password"></i> Passwörter</a>
@@ -66,10 +66,10 @@
   <a class="rec-tab" data-tab="esppdh" href="?tab=esppdh"><i class="ti ti-cpu"></i> ESPPDH</a>
   <a class="rec-tab" data-tab="dr" href="?tab=dr"><i class="ti ti-shield-check"></i> Ausfallschutz</a>
   {{if .CanLogs}}<a class="rec-tab" href="/admin/server-config/logs" style="margin-left:auto"><i class="ti ti-file-analytics"></i> Protokoll ansehen</a>{{end}}
-</div>
+</div>{{end}}
 
 {{range .Groups}}{{$g := .}}
-<div class="rec-pane" data-pane="{{.Key}}">
+<div class="rec-pane{{if and $.NewFrame (eq $.ActiveTab .Key)}} active{{end}}" data-pane="{{.Key}}">
 {{if .TakeOver}}<div class="sc-env warn"><i class="ti ti-database-import" style="font-size:18px"></i>
   <div style="flex:1;min-width:240px">Aus <code>.env.docker</code>: {{range $i, $k := .TakeOver}}{{if $i}}, {{end}}<code>{{$k}}</code>{{end}}. Übernehmen speichert die Werte verschlüsselt in der Datenbank; ab dann gelten sie von dort und lassen sich hier ändern.</div>
   <form method="post" action="/admin/server-config/takeover"><input type="hidden" name="group" value="{{.Key}}"><button class="btn btn-primary" type="submit"><i class="ti ti-database-import"></i> In die Datenbank übernehmen</button></form>
@@ -82,7 +82,7 @@
   </div>
   {{if and .CanRemove $.AgentReady}}<form method="post" action="/admin/server-config/env-remove" onsubmit="return confirm('Diese Einträge in .env.docker auskommentieren? Die Werte bleiben verschlüsselt in der Datenbank.')"><input type="hidden" name="group" value="{{.Key}}"><button class="btn" type="submit"><i class="ti ti-eraser"></i> Aus .env.docker entfernen</button></form>{{end}}
 </div>{{end}}
-<form class="card" method="post" action="/admin/server-config/save" id="sc-{{.Key}}" autocomplete="off">
+<form class="card" method="post" action="/admin/server-config/save"{{if and $.NewFrame (not $.FileWritable)}} data-settings-why="{{t "Die Einstellungsdatei ist für den PDH-Dienst nicht beschreibbar."}}"{{end}} id="sc-{{.Key}}" autocomplete="off"{{if $.NewFrame}} data-settings-form="{{.Label}}"{{end}}>
   <input type="hidden" name="group" value="{{.Key}}">
   <div class="card-title"><span><i class="ti {{.Icon}}"></i> {{.Label}}</span><span class="sc-sub">{{.Intro}}</span></div>
   {{if .External}}<div class="sc-sub" style="margin-bottom:10px"><span class="sc-src env">Umgebung</span> {{.External}} Wert(e) kommen von außen (Docker <code>.env.docker</code>, systemd oder Shell) und haben Vorrang.{{if .TakeOver}} Mit „In die Datenbank übernehmen“ (oben) werden sie hier bearbeitbar.{{else}} {{range $i, $k := .EnvStays}}{{if $i}}, {{end}}<code>{{$k}}</code>{{end}} {{if .EnvStays}}braucht Docker selbst und bleibt{{end}} in <code>.env.docker</code>.{{end}}</div>{{end}}
@@ -111,7 +111,7 @@
   {{end}}
   </div>
   <div class="sc-actions">
-    <button class="btn btn-primary" type="submit" {{if not $.FileWritable}}disabled{{end}}><i class="ti ti-device-floppy"></i> Speichern</button>
+    {{if not $.NewFrame}}<button class="btn btn-primary" type="submit" {{if not $.FileWritable}}disabled{{end}}><i class="ti ti-device-floppy"></i> Speichern</button>{{end}}
     {{if eq .Key "database"}}
       <button class="btn" type="button" hx-post="/admin/server-config/test?what=database" hx-include="#sc-database" hx-target="#test-database"><i class="ti ti-plug-connected"></i> Verbindung testen</button>
       <label class="sc-sub"><input type="checkbox" name="force" value="1"> Trotzdem speichern, auch wenn der Test fehlschlägt</label>
@@ -138,7 +138,7 @@
     {{end}}
   </div>
 </form>
-{{if and (eq .Key "cloudflare") $.CF}}{{template "sc-cloudflare" $.CF}}{{end}}
+{{if and (eq .Key "cloudflare") $.CF}}{{if $.NewFrame}}<div data-settings-watch="Cloudflare">{{end}}{{template "sc-cloudflare" $.CF}}{{if $.NewFrame}}</div>{{end}}{{end}}
 {{if eq .Key "nextcloud"}}{{with $.NCSync}}
 <div class="card" id="nc-sync">
   <div class="card-title"><span><i class="ti ti-arrows-exchange"></i> Abgleich mit Nextcloud</span><span class="sc-sub">{{if .On}}eingeschaltet – das PDH hat Vorrang{{else}}ausgeschaltet{{end}}</span></div>
@@ -207,9 +207,9 @@
 {{end}}
 
 <!-- ── Passwoerter: Richtlinie und Wechselzwang (password_policy.go) ── -->
-<div class="rec-pane" data-pane="passwords">
+<div class="rec-pane{{if and $.NewFrame (eq $.ActiveTab "passwords")}} active{{end}}" data-pane="passwords">
 {{with .Policy}}
-<form class="card" method="post" action="/admin/server-config/password-policy" autocomplete="off">
+<form class="card" method="post" action="/admin/server-config/password-policy" autocomplete="off"{{if $.NewFrame}} data-settings-form="Passwort-Richtlinie"{{end}}>
   <div class="card-title"><span><i class="ti ti-password"></i> Passwort-Richtlinie</span><span class="sc-sub">gilt sofort für jedes neue Passwort – Anmeldeseite, „Passwort vergessen“, Mein Konto und Benutzerstamm</span></div>
   <div class="sc-grid">
     <div class="sc-f"><label for="pp-min">Mindestlänge</label><input class="form-input" id="pp-min" type="number" name="min_length" min="8" max="72" value="{{.MinLength}}"><div class="help">8 bis 72 Zeichen</div></div>
@@ -231,7 +231,7 @@
     </div>
     <div class="help">Gilt für die Anmeldung mit Passwort. Karte, Microsoft und Nextcloud brauchen kein Passwort; Systemnutzer (Terminals) sind ausgenommen.</div></div>
   <div style="display:flex;gap:10px;align-items:center;margin-top:14px;flex-wrap:wrap">
-    <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>
+    {{if not $.NewFrame}}<button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>{{end}}
     <span class="sc-sub">{{if $.PasswordPending}}{{$.PasswordPending}} Benutzer müssen ihr Passwort bei der nächsten Anmeldung ändern.{{else}}Zurzeit muss niemand sein Passwort ändern.{{end}}</span>
   </div>
 </form>
@@ -239,37 +239,37 @@
 </div>
 
 <!-- ── VPN ins Maschinennetz: WireGuard auf dem Host (vpn.go, widgets/vpn.gohtml) ── -->
-<div class="rec-pane" data-pane="vpn">
+<div class="rec-pane{{if and $.NewFrame (eq $.ActiveTab "vpn")}} active{{end}}" data-pane="vpn">
 {{template "vpn-admin" .VPN}}
 </div>
 
 <!-- ── UniFi: Anbindung an die UDM Pro für die Namen im Haus (certs_lan.go, widgets/unifi.gohtml) ── -->
-{{if .Unifi.Can}}<div class="rec-pane" data-pane="unifi">
+{{if .Unifi.Can}}<div class="rec-pane{{if and $.NewFrame (eq $.ActiveTab "unifi")}} active{{end}}" data-pane="unifi"{{if $.NewFrame}} data-settings-watch="UniFi"{{end}}>
 {{template "unifi-panel" .Unifi}}
 </div>{{end}}
 
 <!-- ── Omada: Anbindung an den Omada-Controller für den Netz-Abgleich (omada_web.go, widgets/omada.gohtml) ── -->
-{{if .Omada.Can}}<div class="rec-pane" data-pane="omada">
+{{if .Omada.Can}}<div class="rec-pane{{if and $.NewFrame (eq $.ActiveTab "omada")}} active{{end}}" data-pane="omada"{{if $.NewFrame}} data-settings-watch="Omada"{{end}}>
 {{template "omada-panel" .Omada}}
 </div>{{end}}
 
 <!-- ── SNMP: Zugangsprofile für den Netz-Abgleich (snmp_web.go, widgets/snmp.gohtml) ── -->
-{{if .SNMP.Can}}<div class="rec-pane" data-pane="snmp">
+{{if .SNMP.Can}}<div class="rec-pane{{if and $.NewFrame (eq $.ActiveTab "snmp")}} active{{end}}" data-pane="snmp"{{if $.NewFrame}} data-settings-watch="SNMP"{{end}}>
 {{template "snmp-panel" .SNMP}}
 </div>{{end}}
 
 <!-- ── ESPPDH: Compiler-Umgebung (ESPHome), Schalter und Zustand (esppdh_settings.go, widgets/esppdh_settings.gohtml) ── -->
-<div class="rec-pane" data-pane="esppdh">
+<div class="rec-pane{{if and $.NewFrame (eq $.ActiveTab "esppdh")}} active{{end}}" data-pane="esppdh"{{if $.NewFrame}} data-settings-watch="ESPPDH"{{end}}>
 {{if eq .Tab "esppdh"}}{{template "esppdh-panel" .ESPPDH}}{{else}}<div class="card"><a class="btn" href="?tab=esppdh"><i class="ti ti-cpu"></i> ESPPDH laden</a></div>{{end}}
 </div>
 
 <!-- ── Ausfallschutz: Sicherung aufs Netzlaufwerk (dr.go, widgets/dr.gohtml) ── -->
-<div class="rec-pane" data-pane="dr">
+<div class="rec-pane{{if and $.NewFrame (eq $.ActiveTab "dr")}} active{{end}}" data-pane="dr">
 {{if eq .Tab "dr"}}{{template "dr-admin" .DR}}{{else}}<div class="card"><a class="btn" href="?tab=dr"><i class="ti ti-shield-check"></i> Ausfallschutz laden</a></div>{{end}}
 </div>
 
 <!-- ── Erscheinungsbild (Logos) ── -->
-<div class="rec-pane" data-pane="branding">
+<div class="rec-pane{{if and $.NewFrame (eq $.ActiveTab "branding")}} active{{end}}" data-pane="branding">
 <style>
 .br-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
 .br-slot{border:1px solid var(--border);border-radius:10px;padding:12px}
@@ -302,7 +302,7 @@
 </style>
 <div class="card" style="margin-bottom:14px">
   <div class="card-title"><span><i class="ti ti-color-swatch"></i> Farbschema, Design-Stil &amp; Schrift</span><span class="sc-sub">Firmenstandard für alle – jeder kann im Benutzermenü abweichen; Hell/Dunkel stellt jeder selbst ein</span></div>
-  <form method="post" action="/admin/branding/theme" id="th-form">
+  <form method="post" action="/admin/branding/theme" id="th-form"{{if $.NewFrame}} data-settings-form="Farbschema, Design-Stil &amp; Schrift"{{end}}>
     <div class="th-grid">
       {{range .Brand.Palettes}}{{if ne .ID "eigen"}}
       <label class="th-opt"><input type="radio" name="theme" value="{{.ID}}" {{if eq .ID $.Brand.ThemeID}}checked{{end}}><span class="th-sw" style="background:{{.Swatch}}"></span><span>{{.Name}}{{if eq .Source "ha"}}<small>aus Home Assistant</small>{{end}}</span></label>
@@ -322,7 +322,7 @@
         <div class="help">vergrößert oder verkleinert die ganze Oberfläche – z. B. 120 % für Terminals in der Halle</div></div>
     </div>
     <label style="font-weight:400;font-size:13px"><input type="checkbox" name="theme_user" value="1" {{if .Brand.ThemeUserChoice}}checked{{end}}> Benutzer dürfen im Benutzermenü ein eigenes Farbschema, einen eigenen Design-Stil und eine eigene Schrift wählen <span class="sc-sub">(die Größe darf jeder anpassen)</span></label>
-    <div class="sc-actions"><button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button></div>
+    {{if not $.NewFrame}}<div class="sc-actions"><button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button></div>{{end}}
   </form>
 </div>
 {{with .Brand.Timeline.Safe}}
@@ -338,7 +338,7 @@
 </style>
 <div class="card tl-form" style="margin-bottom:14px">
   <div class="card-title"><span><i class="ti ti-timeline"></i> Zeitstrahl</span><span class="sc-sub">Rand der Balken je Zustand – Dashboard, Leitstand und Projekte</span></div>
-  <form method="post" action="/admin/branding/timeline" id="tl-form">
+  <form method="post" action="/admin/branding/timeline" id="tl-form"{{if $.NewFrame}} data-settings-form="Zeitstrahl"{{end}}>
     <div class="tl-colors">
       {{$s := .}}{{range .States}}
       <label><input type="color" name="{{.Key}}" value="{{$s.Color .Key}}" data-tl="{{.Key}}"><span>{{.Label}}<small>{{.Hint}}</small></span></label>
@@ -360,7 +360,7 @@
     <div class="tl-prev" id="tl-prev"><svg class="gantt" id="tl-prev-svg" viewBox="0 0 520 210" preserveAspectRatio="xMinYMin meet"></svg></div>
     <div class="sc-actions">
       <button class="btn" type="submit" name="reset" value="1" onclick="return confirm('Zeitstrahl-Darstellung auf Standard zurücksetzen?')"><i class="ti ti-restore"></i> Standard</button>
-      <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>
+      {{if not $.NewFrame}}<button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>{{end}}
     </div>
   </form>
 </div>
@@ -473,7 +473,7 @@
 </script>
 <div class="card">
   <div class="card-title"><span><i class="ti ti-palette"></i> Erscheinungsbild</span><span class="sc-sub">Name und Logos für App, Exporte und Druck</span></div>
-  <form method="post" action="/admin/branding/settings" style="margin-bottom:14px">
+  <form method="post" action="/admin/branding/settings" style="margin-bottom:14px"{{if $.NewFrame}} data-settings-form="Erscheinungsbild"{{end}}>
     <div class="sc-grid">
       <div class="sc-f"><label>Anzeigename</label><input class="form-input" name="app_name" maxlength="40" value="{{or .Brand.AppName "PDH"}}"><div class="help">erscheint in der Seitenleiste, auf der Anmeldeseite, im Browser-Tab und auf Ausdrucken</div></div>
       <div class="sc-f"><label>Optionen</label>
@@ -482,7 +482,7 @@
         <label style="font-weight:400"><input type="checkbox" name="label_logo" value="1" {{if .Brand.LabelLogo}}checked{{end}}> Logo auch auf Lagerplatz-Etiketten (nicht bei Mini-Formaten)</label>
       </div>
     </div>
-    <div class="sc-actions"><button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button></div>
+    {{if not $.NewFrame}}<div class="sc-actions"><button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button></div>{{end}}
   </form>
   <div class="br-grid">
     {{template "br-slot" (dict "Slot" "app" "Title" "App-Logo" "Help" "Seitenleiste, Anmeldung, Browser-Symbol. Am besten quadratisch, z. B. 256×256 px." "URL" .Brand.AppLogo "Same" false)}}
@@ -495,6 +495,8 @@
 {{end}}
 
 {{define "sc-cloudflare"}}
+<div id="cfd-live" class="sr-only" role="status" aria-live="polite"></div>
+<div class="card" id="cfd-card" data-cfd-ph data-cfd-fail="Die Karte konnte nicht geladen werden." hx-get="/admin/server-config/cloudflared/card" hx-trigger="intersect once" hx-swap="outerHTML" style="margin-top:12px"><p class="sc-sub" style="margin:0">cloudflared-Stand wird geladen …</p></div>
 <div class="card" style="margin-top:12px" id="cf-api">
   <div class="card-title"><span><i class="ti ti-world-cog"></i> DNS, Proxy und Tunnel-Ziele</span><span class="sc-sub">direkt bei Cloudflare</span></div>
   <p class="sc-sub" style="margin:0 0 10px">Mit dem <b>API-Token</b> oben pflegt das PDH DNS-Einträge, den Proxy je Eintrag, die Verschlüsselung der Domain und die Ziele im Tunnel. Es ändert nichts von selbst – jede Änderung ist ein Knopf, und alle Administratoren bekommen eine Nachricht.</p>

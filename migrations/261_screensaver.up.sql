@@ -1,4 +1,4 @@
--- 256_screensaver.up.sql
+-- 261_screensaver.up.sql
 -- Bildschirmschoner Weg 1 (0.82.113): Rechte, Schoner-Profile mit eigenem Systembenutzer,
 -- zugeordnete Browser, Freigabe je Folie (nach dem Update für alle Folien aus).
 

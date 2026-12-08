@@ -67,7 +67,7 @@ var navDefs = []navDef{
 	{navItem{"faults", "/faults", "ti-alert-triangle", "Störungen", "faults", false}, "work", needs("faults.view", "faults.edit", "faults.resolve")},
 	{navItem{"maintenance", "/maintenance", "ti-tool", "Wartung", "maintenance", false}, "work", needs("maintenance.view", "maintenance.edit", "maintenance.complete")},
 	{navItem{"tasks", "/tasks", "ti-list-check", "Aufgaben", "tasks", false}, "work", needs("tasks.view", "tasks.edit")},
-	{navItem{"projects", "/projects", "ti-timeline", "Projekte", "projects", false}, "work", needs(permProjectsView)},
+	{navItem{"projects", "/projects", "ti-briefcase", "Projekte", "projects", false}, "work", needs(permProjectsView)},
 	{navItem{"kvp", "/kvp", "ti-bulb", "KVP", "kvp", false}, "work", always},
 	{navItem{"setup", "/setup", "ti-arrows-exchange-2", "Rüstzeiten", "setup", false}, "work", needs(permSetupView, permSetupEdit)},
 	{navItem{"downtime", "/downtime", "ti-player-pause", "Stillstände", "downtime", false}, "work", needs(permDowntimeView, permDowntimeEdit)},
@@ -97,7 +97,7 @@ var navDefs = []navDef{
 	{navItem{"orgchart", "/admin/orgchart", "ti-sitemap", "Organigramm", "orgchart", false}, "people", func(b *BaseData) bool { return b.CanManageRoles }},
 
 	{navItem{"roles", "/admin/roles", "ti-shield-lock", "Rollen & Rechte", "roles", false}, "admin", func(b *BaseData) bool { return b.CanManageRoles }},
-	{navItem{"core", "/core/settings", "ti-settings", "Core-Einstellungen", "core-settings", false}, "admin", func(b *BaseData) bool { return b.CanManageRoles }},
+	{navItem{"core", "/core/settings", "ti-settings", "Core-Einstellungen", "core-settings", false}, "admin", func(b *BaseData) bool { return b.CanCoreSettings }},
 	{navItem{"leitstaende", "/leitstaende", "ti-device-tv", "Leitstände", "leitstaende", false}, "admin", func(b *BaseData) bool { return b.CanManageLeitstand }},
 	{navItem{"costcenters", "/core/costcenters", "ti-building-bank", "Kostenstellen", "costcenters", false}, "admin", func(b *BaseData) bool { return b.CanCostCenters }},
 	{navItem{"icons", "/admin/icons", "ti-icons", "Symbole", "icons", false}, "admin", func(b *BaseData) bool { return b.CanManageRoles }},
@@ -313,7 +313,7 @@ func buildNav(b *BaseData, layout []navLayoutGroup) []navGroup {
 // /admin/icons, übersetzte Beschriftung, Nextcloud-Adresse, „Meine Schulungen“.
 func navItemFor(b *BaseData, d navDef) navItem {
 	it := d.navItem
-	it.Icon = iconClass("nav." + d.Key) // änderbar unter /admin/icons
+	it.Icon = navIcon(d.Key) // änderbar unter /admin/icons
 	it.Label = tr(b.Lang, it.Label)
 	if d.Key == "nextcloud" {
 		it.Href = nextcloudLink()
@@ -366,4 +366,23 @@ func (h *Handler) NavLayoutSaveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"success": true})
+}
+
+// navKindModule: Menüeinträge der Vorgangsarten → Modul. Sie zeigen das Symbol der Art aus
+// dem Register (recordIcon) – ein Symbol je Vorgangsart in allen Ansichten.
+var navKindModule = map[string]string{"tickets": "ticket", "faults": "fault", "maintenance": "maintenance_task",
+	"tasks": "task", "projects": "project", "kvp": "kvp", "setup": "setup", "downtime": "downtime"}
+
+// navIcon: Symbol eines Menüeintrags. Hat der Admin den Eintrag selbst geändert (nav.<Schlüssel>
+// unter /admin/icons), gilt das; sonst folgen die Vorgangsarten dem Register der Art.
+func navIcon(key string) string {
+	if module, ok := navKindModule[key]; ok {
+		iconMu.RLock()
+		own := iconOverrides["nav."+key]
+		iconMu.RUnlock()
+		if own == "" {
+			return recordIcon(module)
+		}
+	}
+	return iconClass("nav." + key)
 }

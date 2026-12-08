@@ -45,7 +45,7 @@ type osView struct {
 	Available, Docker, Cluster, ScriptOutdated, CanAct, WithPDHUpdate, RebootRequired bool
 	Reason, System, Kernel, CheckedAt                                                 string
 	PackageCount, SecurityCount, HeldCount                                            int
-	Packages                                                                         []osPackageView
+	Packages                                                                          []osPackageView
 	RebootPkgs                                                                        []string
 	LastRun                                                                           *osLastRunView
 	Job                                                                               *ha.UpdateView
@@ -54,6 +54,7 @@ type osView struct {
 	Ask, AskToken                                                                     string // Rückfrage „nicht alles grün“ (?ask=os)
 	AskHints                                                                          []string
 	Err                                                                               string
+	Framed                                                                            bool // Karte steht im neuen Rahmen: Adressen der Karte tragen ?abschnitt=betriebssystem
 }
 
 // osAgentStatus: Antwort von GET /v1/os/status.
@@ -68,7 +69,7 @@ type osAgentStatus struct {
 	PackageCount   int    `json:"package_count"`
 	SecurityCount  int    `json:"security_count"`
 	HeldCount      int    `json:"held_count"`
-	Packages      []struct {
+	Packages       []struct {
 		Name     string `json:"name"`
 		Old      string `json:"old"`
 		New      string `json:"new"`
@@ -167,9 +168,10 @@ func (h *Handler) osEverywhere(r *http.Request, perm string) bool {
 }
 
 // osMayAct: Betriebssystem prüfen, aktualisieren, Haken setzen – Rollenverwaltung (wie die Seite) und
-// system.os_update, beide überall.
+// system.os_update, beide überall; wie alle Core-Abschnitte nie am Terminal oder in der Kurzsitzung
+// am Leitstand (coreOpen).
 func (h *Handler) osMayAct(r *http.Request) bool {
-	return h.osEverywhere(r, "system.manage_roles") && h.osEverywhere(r, permOSUpdate)
+	return coreOpen(r) && h.osEverywhere(r, permManageRoles) && h.osEverywhere(r, permOSUpdate)
 }
 
 // osMayAbort: Recht „Automatische Wartung abbrechen“ (überall) – wie der Abbruch-Knopf im Band.
@@ -231,7 +233,7 @@ func (h *Handler) osAutoCheck(ctx context.Context) {
 
 // osBack leitet auf die Karte zurück.
 func osBack(w http.ResponseWriter, r *http.Request, q url.Values) {
-	http.Redirect(w, r, "/core/settings?"+q.Encode()+"#os-update", http.StatusSeeOther)
+	http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=betriebssystem&"+q.Encode()+"#os-update"), http.StatusSeeOther)
 }
 
 func osNotice(w http.ResponseWriter, r *http.Request, msg string) {

@@ -120,6 +120,18 @@ func (h *Handler) requestLang(r *http.Request) string {
 	return langFromAcceptLanguage(r.Header.Get("Accept-Language"))
 }
 
+// gateLang: Sprache für die Ablehnung einer Sperre – ohne Datenbankzugriff (Kontext, Cookie,
+// Browsersprache), damit die Ablehnung nie von der Datenbank abhängt.
+func gateLang(r *http.Request) string {
+	if v, ok := r.Context().Value(langCtxKey{}).(string); ok {
+		return v
+	}
+	if c, err := r.Cookie("pdh_lang"); err == nil && isSupportedLang(c.Value) {
+		return c.Value
+	}
+	return langFromAcceptLanguage(r.Header.Get("Accept-Language"))
+}
+
 func langFromAcceptLanguage(h string) string {
 	for _, part := range strings.Split(h, ",") {
 		code := strings.ToLower(strings.TrimSpace(strings.SplitN(part, ";", 2)[0]))

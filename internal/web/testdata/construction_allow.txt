@@ -1,0 +1,51 @@
+# Ausnahmen von der zentralen Sichtregel (Abteilung und Bau-Sperre) – TestSightSQLEverywhere.
+# Eintragen muss sich jede Datei in internal/web (ohne _test.go), die infrastructure_department
+# abfragt oder eine Vorgangstabelle mit Anlage (scopeTables ohne constructionExempt) liest und
+# dabei weder sightSQL, sightCond, sightInfraCond, sightLockCond, sightLockExpr, idSight,
+# scopeAllowedIDs, recordInScope noch constructionRecipients (Empfänger von Hinweisen) benutzt.
+# Veraltete Einträge und Einträge ohne Datei sind Fehler.
+#
+# Format: datei.go<TAB>Ziel<TAB>Grund (Muster wie terminal_*.go erlaubt)
+# Ziel:   „B2“           = kommt mit Paket B2 des Projektmodus
+#         „kein Vorgang“ = darf bleiben: die Datei liefert höchstens eine Kennung oder ein Ja/Nein,
+#                          deren Ziel selbst gesperrt ist – keinen Titel, keinen Inhalt, keinen
+#                          Anlagennamen (dazu die Quelle der Sperre und vom Anwender ausgenommene Typen)
+# Es sind nur „B2“ und „kein Vorgang“ erlaubt (der Wächter lehnt jedes andere Ziel ab).
+
+# B2: kommt mit Paket B2 des Projektmodus
+app_assets.go	B2	B2: App – Anlagenliste, Abteilung über deptList (Entwurf Abschnitt 5 legt die App in B2)
+app_work_actions.go	B2	App: Aufgabe nach Kennung übernehmen
+movement_ref.go	B2	Lager: Vorgang einer Lagerbewegung
+stock_scope.go	B2	Lager: Abteilung der Lagerorte und Anlagen
+stock_movements_list.go	B2	Lager: Lagerbewegungen
+material_book.go	B2	Lager: Material buchen
+parts.go	B2	Lager: Ersatzteile
+palette.go	B2	Strg+K: Ersatzteile nach Abteilung (paletteParts: recordDepartmentsBatch + hasPermIn), Lagersicht wie stock_scope.go
+stock_frame.go	B2	Lager: Menüband für Teil und Lagerort (stockActsFor: recordDepartments + workPermFuncs)
+stock_rights.go	B2	Lager: Inventur an Lagerorten (stocktakeAccess: recordDepartmentsBatch + hasPermIn)
+mcp_io.go	B2	KI-Zugang: Import/Export-Zuordnungen
+mcp_syncmap.go	B2	KI-Zugang: Vorschlag für die Zuordnungsliste
+sync_mapentries.go	B2	Abgleich: Zuordnungslisten an Anlagen
+terminal_*.go	B2	Terminals: Abteilung, Vorgänge und Kennzahlen am Terminal
+leitstand_boards.go	B2	Leitstand: Tafeln mit Vorgängen
+global_dashboard_actions.go	B2	Leitstand: Zustand eines Vorgangs nach Kennung
+plant_watch.go	B2	Schnellübersicht: der Baum läuft seit W11 über die Bau-Sicht der Person (watchBody, cs); die Kennzahlen zählen offene Störungen und Wartungen nur der dann sichtbaren Anlagen; dieselbe Abfrage speist das Startseiten-Widget loadPlantWatch; Summen, Energiewerte und Handshakes laufen seit R5 ohne die gesperrten Unteranlagen (cs in watchStatsFor, watchEnergyFor, watchSubtrees)
+setup_easy.go	B2	Terminal und Easy-Modus: Störung einer Rüstzeit bzw. offene Störung der Anlage; die Web-Wege InfraSetupStartWeb/FinishWeb an der Anlage deckt das Schreibnetz von Aufgabe 5
+esppdh_store.go	B2	Speicherschicht der ESPPDH-Geräte (gesperrter Typ, Festlegung 14): die Web-Liste filtert esppdh.go mit scopeAllowedIDs, ein Gerät prüft hasPermRec; Teilbaum-Wege über Schnellübersicht und Terminal
+infra_esppdh.go	B2	ESPPDH-Geräte an Anlagen: der Web-Reiter fragt nur die eine Anlage ab (geschützt über die Pfad-Sperren, Aufgaben 4 und 5); Teilbäume kommen aus Schnellübersicht (plant_watch_handshake.go) und Terminal (terminal_sensors.go)
+
+# kein Vorgang
+construction_sight.go	kein Vorgang	Stand der Anlagen im Bau selbst (Quelle der Sperre)
+it_perm.go	kein Vorgang	IT-Geräte und Messstellen: sichtbar mit Fachrecht – Entscheidung des Anwenders 05.12.2026
+esppdh_fw.go	kein Vorgang	Freigabe-Ticket nach Schlagwort und Nutzung eines Netzes durch Geräte (nur Kennung bzw. ja/nein)
+network.go	kein Vorgang	Seite Netzwerk: ob ein Netz von ESPPDH-Geräten genutzt wird, Kennung des Freigabe-Tickets
+energy_alarms.go	kein Vorgang	Hintergrundlauf: ist das eigene Alarm-Ticket noch offen
+sync_ops.go	kein Vorgang	Abgleich-Protokoll: Verweis auf die Anlage eines Stillstands (nur Kennung, führt zur Hinweisseite)
+perm_gate.go	kein Vorgang	Quelle der Sperre für einzelne Datensätze: recordDeptQuery/recordScopeErr liefern Abteilungen und Anlage für recordPermFor, recordLocked und die Middleware
+view_rights.go	kein Vorgang	allRecordDepartments/viewDepartments (Zeile 174) liefern nur Kennung und Abteilung für Projekte und IT-Geräte (constructionExempt) und KVP (nicht unter den gesperrten Vorgängen, Entwurf 4.3); canViewRec prüft recordLocked
+handler.go	kein Vorgang	unassignedRecords liefert nur Kennungen; timeEntryDepts/deleteTimeEntry laufen erst nach timeEntryLocked (fremde Buchung an einer Anlage im Bau wie unbekannt)
+completion.go	kein Vorgang	Fertigstellen-Assistent liest einen Vorgang nach Kennung nur hinter der Pfad-Sperre /complete/ und recordPermFor bzw. completionInvolved (mit recordLocked); der Leitstand-Weg (boardCompleteFrom) kommt mit B2
+esppdh_flash.go	kein Vorgang	Firmware eines Geräts nach Kennung hinter esppdhRecordAction (hasPermRec → recordPermFor) und der Pfad-Sperre /import/esppdh/
+infra_web.go	kein Vorgang	Abteilung der Anlage im Bearbeiten-Formular der Detailseite – die liegt hinter ConstructionInfraMiddleware (gesperrt: Hinweisseite); der Baum der Seite und ParentExclude kommen aus infraTreeFor
+construction_switch.go	kein Vorgang	Vorschau beim Einschalten: nur Zahlen offener Vorgänge, Prüfpflichten und Import-Zuordnungen im Teilbaum und Namen beteiligter Personen – nur für wer das Sonderrecht „Anlagen im Bau“ an der Anlage hat (es hebt die Sperre auf); kein Titel, kein Inhalt
+project_members_hint.go	kein Vorgang	nur eine Zahl offener Vorgänge der entfernten Person an den Anlagen im Bau – im Hinweis an die Projektleitung (sonst wer das Projekt angelegt hat); beide stehen immer in project_people und sehen die gezählten Vorgänge selbst; kein Titel, kein Anlagenname (Entscheidung des Anwenders 05.12.2026, Antwort 3: A)
