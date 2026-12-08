@@ -364,8 +364,24 @@
   // Liste sichtbar? Am Handy zeigt die Baum-Ansicht nur den Baum – dann lädt ein Blatt die
   // Seite mit ?open= (der Server stellt auf die Liste um), statt unsichtbar aufzuklappen.
   function listShown() { return !!(main && main.getClientRects().length); }
+  // Lesebereich „Meldungen des Vorgangs“ (pdh-feed.js): ab 1200 px neben der Liste, darunter in
+  // der aufgeklappten Zeile. Die Kurzansicht liefert dann nur noch die Gruppen des Menübands.
+  var FEED_BRIEF = /^\/work\/([a-z_-]+)\/([^/?]+)\/brief/;
+  var reader = null;
+  function readerHost() {
+    if (reader) return reader;
+    reader = document.createElement('aside');
+    reader.className = 'wa-reader';
+    reader.setAttribute('data-feed-host', '');
+    reader.setAttribute('aria-live', 'polite');
+    reader.setAttribute('aria-label', T('Meldungen des Vorgangs'));
+    reader.hidden = true;
+    wt.appendChild(reader);
+    return reader;
+  }
   function closeRow() {
     if (!main) return;
+    if (reader && window.pdhFeed) { window.pdhFeed.close(reader); wt.classList.remove('wa-reading'); }
     arr(main.querySelectorAll('tr.wa-brief-row')).forEach(function (p) { p.remove(); });
     arr(main.querySelectorAll('tr[data-wa-row].wa-open')).forEach(function (r) {
       r.classList.remove('wa-open');
@@ -382,16 +398,23 @@
     seq++;
     if (was) { setOpenParam(''); return; }
     var mine = seq;
+    var fm = FEED_BRIEF.exec(url || ''), feed = !!(fm && window.pdhFeed), inReader = feed && window.pdhFeed.wide();
     var panel = document.createElement('tr'), td = document.createElement('td');
-    panel.className = 'wa-brief-row';
-    td.colSpan = arr(row.cells).reduce(function (n, c) { return n + (c.colSpan || 1); }, 0);
-    td.setAttribute('aria-live', 'polite');
     var wait = document.createElement('div');
-    wait.className = 'wa-brief-load';
-    wait.textContent = T('Lädt …');
-    td.appendChild(wait);
-    panel.appendChild(td);
-    row.after(panel);
+    if (inReader) {
+      wt.classList.add('wa-reading');
+      window.pdhFeed.open(readerHost(), fm[1], fm[2]);
+    } else {
+      panel.className = 'wa-brief-row';
+      td.colSpan = arr(row.cells).reduce(function (n, c) { return n + (c.colSpan || 1); }, 0);
+      td.setAttribute('aria-live', 'polite');
+      wait.className = 'wa-brief-load';
+      wait.textContent = T('Lädt …');
+      td.appendChild(wait);
+      panel.appendChild(td);
+      row.after(panel);
+      if (feed) window.pdhFeed.open(td, fm[1], fm[2]);
+    }
     row.classList.add('wa-open');
     row.setAttribute('aria-expanded', 'true');
     markLeaf(id);
@@ -409,14 +432,25 @@
       box.innerHTML = html; // vom eigenen Server, mit html/template erzeugt
       var brief = box.querySelector('.wa-brief');
       if (!brief || brief.getAttribute('data-wa-brief-for') !== id) throw new Error('keine Kurzansicht');
-      td.replaceChildren(brief);
+      if (!feed) td.replaceChildren(brief); // mit Lesebereich zeigt pdh-feed.js die Meldungen
       var tpl = brief.querySelector('template.wa-brief-ribbon');
       swapGroups(tpl);
-      if (tpl) tpl.remove();
+      if (tpl && !feed) tpl.remove();
     }).catch(function () {
-      if (mine !== seq) return;
+      if (mine !== seq || feed) return; // der Lesebereich meldet seine Fehler selbst
       wait.textContent = T('Die Kurzansicht konnte nicht geladen werden.');
     });
+  }
+  // Breite wechselt über 1200 px: offene Zeile neu aufbauen (Lesebereich ↔ unter der Zeile)
+  if (main && window.matchMedia) {
+    var mq = window.matchMedia('(min-width:1200px)');
+    var rebuild = function () {
+      var open = main.querySelector('tr[data-wa-row].wa-open');
+      if (!open || !window.pdhFeed) return;
+      closeRow();
+      openRow(open, false);
+    };
+    if (mq.addEventListener) mq.addEventListener('change', rebuild); else if (mq.addListener) mq.addListener(rebuild);
   }
   if (main) {
     main.addEventListener('click', function (e) {

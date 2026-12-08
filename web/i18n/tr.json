@@ -271,6 +271,8 @@
  "Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code>": "Bağlantılar – her satıra bir <code>Ad | Adres</code>, örn. <code>Pres 2 | /infrastructure/…</code> veya <code>Hava | https://…</code>",
  "Listen": "Listeler",
  "Lädt …": "Yükleniyor …",
+ "Die Meldungen konnten nicht geladen werden.": "Mesajlar yüklenemedi.",
+ "Meldungen des Vorgangs": "İşlemin mesajları",
  "Lädt…": "Yükleniyor…",
  "Löschvormerkungen & Bereinigung": "Silme bekleyenler ve temizlik",
  "Lösung: %s": "Çözüm: %s",

@@ -271,6 +271,8 @@
  "Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code>": "Врски – по една во ред <code>Име | Адреса</code>, на пр. <code>Преса 2 | /infrastructure/…</code> или <code>Време | https://…</code>",
  "Listen": "Листи",
  "Lädt …": "Се вчитува …",
+ "Die Meldungen konnten nicht geladen werden.": "Пораките не можеа да се вчитаат.",
+ "Meldungen des Vorgangs": "Пораки на предметот",
  "Lädt…": "Се вчитува…",
  "Löschvormerkungen & Bereinigung": "Закажани бришења и чистење",
  "Lösung: %s": "Решение: %s",

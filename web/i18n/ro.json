@@ -271,6 +271,8 @@
  "Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code>": "Linkuri – câte unul pe rând <code>Nume | Adresă</code>, de ex. <code>Presa 2 | /infrastructure/…</code> sau <code>Vreme | https://…</code>",
  "Listen": "Liste",
  "Lädt …": "Se încarcă …",
+ "Die Meldungen konnten nicht geladen werden.": "Mesajele nu au putut fi încărcate.",
+ "Meldungen des Vorgangs": "Mesajele cazului",
  "Lädt…": "Se încarcă…",
  "Löschvormerkungen & Bereinigung": "Ștergeri programate și curățare",
  "Lösung: %s": "Soluție: %s",
