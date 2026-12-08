@@ -2612,6 +2612,7 @@ und 3 drückt bis auf Weiteres der Anwender.
     und „Rollen verwalten“ auf die Abteilung begrenzt werden können? Heute wirken beide überall (`system.manage_users`,
     `system.manage_roles` ohne Abteilungsebene); 3b ändert das nicht. **Nächster Schritt: Paket 4 (Rastermodus).**
     Zurückgestellt: „Deaktivieren“ im Band führt zur Übersicht der Person (Knopf dort), eigene Person nicht im Baum.
+    **Auf `main`** (08.12.2026, Merge `5373a57f`) und dem Testverbund (beide Server 0.82.125, aktiv `pdh-server` 10.10.0.17), im Browser abgenommen (Reiter, Bäume, Kurzansicht, klassischer Rahmen; 140 Ansichten ohne Überlauf und Konsolenfehler; Prüfkonto gesperrt). Kleinbefunde offen: K1 Kontexthilfe Rollen zeigt die Skizze des Einstellbaums, K2 `/users` bei 768/1024 px Tabelle nur per Scrollen und Band abgeschnitten, K3 Rollenseite bei 390 px Spalte Abteilung abgeschnitten, K4 Personenseite: Band-Reiter laufen aus dem Band.
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
