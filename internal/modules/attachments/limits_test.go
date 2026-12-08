@@ -249,9 +249,10 @@ func TestSingleOverLimitRejectsWholeRequest(t *testing.T) {
 	if err := checkSize(req); !errors.As(err, &tl) {
 		t.Errorf("geparstes Formular: %v", err)
 	}
-	// echte Teile unter 20 MiB, zusammen über 60 MiB: Summenmeldung
-	req = multipartRequest(19*mib, 19*mib, 19*mib, 4*mib)
-	if err := checkSize(req); !errors.As(err, &tl) || !strings.Contains(tl.Msg, "zusammen") {
+	// echte Teile je unter 20 MiB, Dateidaten knapp über 60 MiB, der ganze Rumpf aber noch unter der Rumpfgrenze
+	// (61 MiB): trifft den Pfad „Summe über alle Dateien“, nicht die Rumpfgrenze
+	req = multipartRequest(15*mib, 15*mib, 15*mib, 15*mib+1024)
+	if err := checkSize(req); !errors.As(err, &tl) || !strings.Contains(tl.Msg, "Die Dateien sind zusammen zu groß (") || strings.Contains(tl.Msg, "Die Anfrage ist zu groß") {
 		t.Errorf("Summe: %v", err)
 	}
 }

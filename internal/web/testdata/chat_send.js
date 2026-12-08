@@ -46,10 +46,15 @@ const file = n => ({ name: n, size: 1 });
   e = make(); e.composer.value = 'Hallo';
   p = e.send(); e.S.current = 'c2'; e.composer.value = 'anderer Entwurf'; e.resolve({ id: 'm' }); await p;
   assert.strictEqual(e.composer.value, 'anderer Entwurf');
-  // 5) Neue Dateien während des Sendens bleiben, die gesendeten entfallen; die Dateiauswahl zählt als Änderung
+  // 5) Anhang während des Sendens geändert (kein touch, wie addFiles/unfile): neue Datei bleibt, gesendete entfällt,
+  //    der gesendete Text ist danach leer (er geht nicht ein zweites Mal mit)
   e = make(); e.composer.value = 'Hallo'; const g1 = file('g1.pdf'), g2 = file('g2.pdf'); e.S.pendingFiles = [g1];
-  p = e.send(); e.S.pendingFiles.push(g2); e.touch(); e.resolve({ id: 'm' }); await p;
-  assert.deepStrictEqual(e.S.pendingFiles.map(f => f.name), ['g2.pdf']); assert.strictEqual(e.composer.value, 'Hallo');
+  p = e.send(); e.S.pendingFiles.push(g2); e.resolve({ id: 'm' }); await p;
+  assert.deepStrictEqual(e.S.pendingFiles.map(f => f.name), ['g2.pdf']); assert.strictEqual(e.composer.value, '');
+  // 5b) Anhang während des Sendens entfernt: Text trotzdem leer
+  e = make(); e.composer.value = 'Hallo'; const h1 = file('h1.pdf'), h2 = file('h2.pdf'); e.S.pendingFiles = [h1];
+  p = e.send(); e.S.pendingFiles = [h1, h2]; e.S.pendingFiles.splice(1, 1); e.resolve({ id: 'm' }); await p;
+  assert.deepStrictEqual(e.S.pendingFiles, []); assert.strictEqual(e.composer.value, '');
   // 6) die Epoche (laufende Aufbereitung) wird beim Senden nicht angefasst
   e = make(); e.composer.value = 'x'; e.S.epoch = 7; p = e.send(); e.resolve({ id: 'm' }); await p;
   assert.strictEqual(e.S.epoch, 7);

@@ -165,7 +165,18 @@ func TestNginxBodyLimitScript(t *testing.T) {
 		}
 		noLeftovers(incSite)
 	}
-	one := "server {\n    listen 443;\n    location / { proxy_pass http://127.0.0.1:8090; }\n}\n"
+	// include als Direktive an beliebiger Stelle der Zeile (nach „;“ bzw. „{“), nicht nur am Zeilenanfang
+	for name, mk := range map[string]string{
+		"location nach proxy_pass": strings.Replace(body, "        proxy_pass http://127.0.0.1:8090;\n    }\n}\n", "        proxy_pass http://127.0.0.1:8090; include snippets/pdh-limits.conf;\n    }\n}\n", 1),
+		"server nach server_name":  strings.Replace(body, "    server_name pdh.example.test;\n", "    server_name pdh.example.test; include snippets/pdh-extra.conf;\n", 1),
+		"server nach {":            strings.Replace(body, "server {\n", "server { include snippets/pdh-extra.conf;\n", 1),
+	} {
+		got, o, rerr := runEnv(write(mk), nil, "--paths", "code")
+		if rerr == nil || got != mk || !strings.Contains(o, "WARNUNG") || !strings.Contains(o, "include") {
+			t.Errorf("include in der Zeile (%s): err=%v\n%s\n%s", name, rerr, got, o)
+		}
+	}
+	one :="server {\n    listen 443;\n    location / { proxy_pass http://127.0.0.1:8090; }\n}\n"
 	if got, o := run(write(one)); got != one || !strings.Contains(o, "in einer Zeile") {
 		t.Errorf("eine Zeile: %s\n%s", got, o)
 	}

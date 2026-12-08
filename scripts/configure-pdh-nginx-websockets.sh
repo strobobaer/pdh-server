@@ -178,12 +178,18 @@ to_bytes() {
 SITE_AWK='
   function clean(s) { gsub(/"[^"]*"/, "", s); gsub(/\047[^\047]*\047/, "", s); sub(/#.*/, "", s); return s }
   function val(s,  v) { v = s; sub(/^[[:space:]]*client_max_body_size[[:space:]]+/, "", v); sub(/[[:space:]]*;.*/, "", v); return v }
+  # include als Direktive an beliebiger Stelle der Zeile (Zeilenanfang, nach „;“, „{“ oder „}“), nicht in Namen oder Werten;
+  # fremde, in einer Zeile geschlossene Blöcke ({ … }) und alles ab einer offenen „{“ zählen nicht zu dieser Ebene
+  function hasinc(s) { return s ~ /(^|[;{}])[[:space:]]*include[[:space:]]/ }
+  function incAtLevel(s) { while (sub(/\{[^{}]*\}/, "", s)); sub(/\{.*/, "", s); return hasinc(s) }
   BEGIN { np = split(paths, want, " "); pre2 = "proxy_pass[[:space:]]+https?://[^;[:space:]]*:" port "(/[^;[:space:]]*)?[[:space:]]*;"; pre ="^[[:space:]]*proxy_pass[[:space:]]+https?://[^;[:space:]]*:" port "(/[^;[:space:]]*)?[[:space:]]*;" }
   {
     code = clean($0)
     if (depth == 0 && code ~ /^[[:space:]]*server[[:space:]]*\{/) { inserver = 1; n = 0; locpos = 0; srvval = ""; srvinc = 0; locval = ""; locinc = 0; pp = 0; target = ""; oneline = 0; inloc = 0; delete have }
     if (inserver) {
       buf[++n] = $0
+      if (depth == 0) { rest = code; sub(/^[^{]*\{/, "", rest); if (incAtLevel(rest)) srvinc = 1 }
+      if (depth == 1 && incAtLevel(code)) srvinc = 1
       if (depth == 1 && !locpos && code ~ /^[[:space:]]*location[[:space:]]+\/[[:space:]]*\{/) {
         locpos = n; inloc = 1
         if (code !~ /\{[[:space:]]*$/ || code ~ /\}/) {
@@ -193,10 +199,9 @@ SITE_AWK='
       } else if (depth == 1 && code ~ /^[[:space:]]*location[[:space:]]+(\^~[[:space:]]+)?\/[a-z0-9-]+\/?[[:space:]]*\{/) {
         l = code; sub(/^[[:space:]]*location[[:space:]]+(\^~[[:space:]]+)?\//, "", l); sub(/\/?[[:space:]]*\{.*/, "", l); have[l] = 1
       } else if (depth == 1 && code ~ /^[[:space:]]*client_max_body_size[[:space:]]/) srvval = val(code)
-      else if (depth == 1 && code ~ /^[[:space:]]*include[[:space:]]/) srvinc = 1
       else if (inloc && depth == 2) {
         if (code ~ /^[[:space:]]*client_max_body_size[[:space:]]/) locval = val(code)
-        if (code ~ /^[[:space:]]*include[[:space:]]/) locinc = 1
+        if (hasinc(code)) locinc = 1
         if (code ~ pre) { pp = 1; target = code; sub(/^[[:space:]]*proxy_pass[[:space:]]+/, "", target); sub(/[[:space:]]*;.*/, "", target); sub(/\/$/, "", target) }
       }
     } else if (mode == "write") print

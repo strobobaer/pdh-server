@@ -569,7 +569,7 @@ $('chat-msgs').addEventListener('drop', e => { e.preventDefault(); addFiles([...
 // Gesamtgrenze einer Nachricht: was nginx je Anfrage durchlässt (kleiner als 10 × 25 MB des Servers); sie gilt
 // für alle wartenden Dateien zusammen, nicht je Auswahl
 function addFiles(files){
-  touch(); // eine Dateiauswahl ändert den Entwurf
+  // Anhänge ändern die Text-Revision nicht: nach dem Senden entfallen genau die gesendeten Dateien (Menge), der Text nur bei unverändertem Text
   // Gesamtgrenze einer Nachricht: was nginx je Anfrage durchlässt (64 MB) minus 1 MB Rumpf der Anfrage = 63 MB;
   // sie gilt für alle wartenden Dateien zusammen, nicht je Auswahl
   const totalMB = ((window.PDH_BOOT && PDH_BOOT.upload && PDH_BOOT.upload.requestMB) || 64) - 1;
@@ -586,11 +586,12 @@ function addFiles(files){
     if(S.current !== chat || (S.epoch | 0) !== epoch){ note(T('Die Dateien wurden nicht angehängt, weil du inzwischen in einen anderen Chat gewechselt hast.')); return; }
     const kept = [], over = [];
     let s = sum(), all = s; // all: Summe einschließlich der abgelehnten Dateien
+    const names = S.pendingFiles.map(f => f.name); // alle Dateien in der Summe: wartende, neue angenommene und abgelehnte
     for(const f of r.files){ all += f.size / 1048576; if(s + f.size / 1048576 > totalMB){ over.push(f.name); } else { s += f.size / 1048576; kept.push(f); } }
     S.pendingFiles.push(...kept); renderPending();
     if(over.length){
       let n; try { n = new Intl.NumberFormat(window.PDH_LOCALE || document.documentElement.lang || undefined, {minimumFractionDigits: 1, maximumFractionDigits: 1}).format(all); } catch(e){ n = all.toFixed(1); }
-      note(`${over.join(', ')}: ` + T('Zusammen zu groß (%s MB) – höchstens %s MB auf einmal.').replace('%s', n).replace('%s', String(totalMB)));
+      note(`${names.concat(kept.map(f => f.name), over).join(', ')}: ` + T('Zusammen zu groß (%s MB) – höchstens %s MB auf einmal.').replace('%s', n).replace('%s', String(totalMB)));
     }
   }).catch(() => {}).finally(() => { S.preparing--; if(!S.preparing && window.pdhImage && pdhImage.idle) pdhImage.idle(); }); // „Bilder werden verkleinert“ endet immer
 }
@@ -912,7 +913,7 @@ window.Chat = { open, send, react, reply, quote, edit, del, toggleEmoji, insertE
   openNewChat, openNewTeam, openNewChannel, teamMembers, removeTeamMember, addToGroup, rename, leave, leaveTeam, archive, closeModal,
   pickMention, back: () => { root.classList.remove('show-main'); },
   cancel: () => { touch(); S.replyTo = null; S.editing = null; composer.value = ''; renderBanner(); autosize(); },
-  unfile: i => { touch(); S.pendingFiles.splice(i, 1); renderPending(); },
+  unfile: i => { S.pendingFiles.splice(i, 1); renderPending(); },
   older: async () => { const box = $('chat-msgs'); const h = box.scrollHeight; await loadMessages(S.current, true); renderMessages(); box.scrollTop = box.scrollHeight - h; },
 };
 $('chat-filter').addEventListener('input', renderList);
