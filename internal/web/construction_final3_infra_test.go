@@ -14,6 +14,7 @@ import (
 // bereitet den Stand für die Person auf (gi.withoutBlocked).
 var loadGlobalInfraAllowed = map[string]string{
 	"terminal_global.go:":            "Terminal-Folien (B2, construction_allow.txt: terminal_*.go) – das Terminal zeigt Vorgänge nach seinem Recht, nicht nach der Person",
+	"plant_color.go:plantColors":     "Farbvergabe (G2): liest nur die Kennungen aller Anlagen, damit die Farben stabil bleiben – keine Namen, keine Pfade",
 	"setup_report.go:setupSlidePies": "Folie des Terminals (B2): die Anlagen kommen aus terminal_stats.go, schon auf das Terminal-Recht begrenzt; nur Namen dieser Anlagen",
 }
 
@@ -37,6 +38,24 @@ func rawInfraFindings(af *ast.File, treeRawOK bool) (found map[string]string, lo
 		s, ok := c.Fun.(*ast.SelectorExpr)
 		return s, ok && s.Sel.Name == name
 	}
+	// guarded: withoutBlocked(arg) sichert nur mit einem Argument, das weder nil ist noch .nodes enthält.
+	guarded := func(e ast.Node) bool {
+		c, ok := e.(*ast.CallExpr)
+		if !ok || len(c.Args) != 1 {
+			return false
+		}
+		if id, ok := c.Args[0].(*ast.Ident); ok && id.Name == "nil" {
+			return false
+		}
+		bad := false
+		ast.Inspect(c.Args[0], func(x ast.Node) bool {
+			if s, ok := x.(*ast.SelectorExpr); ok && s.Sel.Name == "nodes" {
+				bad = true
+			}
+			return !bad
+		})
+		return !bad
+	}
 	refs := func(n ast.Node, name string) bool {
 		hit := false
 		ast.Inspect(n, func(x ast.Node) bool {
@@ -53,6 +72,36 @@ func rawInfraFindings(af *ast.File, treeRawOK bool) (found map[string]string, lo
 			continue
 		}
 		fn := fd.Name.Name
+		// (a) Parameter oder Empfänger vom Typ globalInfra: .nodes lesen heißt Rohstand benutzen.
+		infraVars := map[string]bool{}
+		collect := func(fl *ast.FieldList) {
+			if fl == nil {
+				return
+			}
+			for _, fld := range fl.List {
+				t := fld.Type
+				if st, ok := t.(*ast.StarExpr); ok {
+					t = st.X
+				}
+				if id, ok := t.(*ast.Ident); ok && id.Name == "globalInfra" {
+					for _, nm := range fld.Names {
+						infraVars[nm.Name] = true
+					}
+				}
+			}
+		}
+		collect(fd.Recv)
+		collect(fd.Type.Params)
+		if len(infraVars) > 0 {
+			ast.Inspect(fd.Body, func(n ast.Node) bool {
+				if s, ok := n.(*ast.SelectorExpr); ok && s.Sel.Name == "nodes" {
+					if id, ok := s.X.(*ast.Ident); ok && infraVars[id.Name] {
+						found[fn] = "liest .nodes eines globalInfra-Parameters (Rohstand mit Anlagen im Bau)"
+					}
+				}
+				return true
+			})
+		}
 		total, checked := 0, 0
 		ast.Inspect(fd.Body, func(n ast.Node) bool {
 			if _, ok := isSel(n, "loadGlobalInfra"); ok {
@@ -83,7 +132,7 @@ func rawInfraFindings(af *ast.File, treeRawOK bool) (found map[string]string, lo
 				done := false
 				for _, nx := range b.List[i+1:] {
 					if x, ok := nx.(*ast.ExprStmt); ok {
-						if s, ok := isSel(x.X, "withoutBlocked"); ok {
+						if s, ok := isSel(x.X, "withoutBlocked"); ok && guarded(x.X) {
 							if r, ok := s.X.(*ast.Ident); ok && r.Name == id.Name {
 								done = true
 								break
@@ -91,7 +140,7 @@ func rawInfraFindings(af *ast.File, treeRawOK bool) (found map[string]string, lo
 						}
 					}
 					if x, ok := nx.(*ast.AssignStmt); ok && len(x.Rhs) == 1 && len(x.Lhs) == 1 {
-						if s, ok := isSel(x.Rhs[0], "withoutBlocked"); ok {
+						if s, ok := isSel(x.Rhs[0], "withoutBlocked"); ok && guarded(x.Rhs[0]) {
 							l, lok := x.Lhs[0].(*ast.Ident)
 							r, rok := s.X.(*ast.Ident)
 							if lok && rok && l.Name == id.Name && r.Name == id.Name && x.Tok == token.ASSIGN {
@@ -176,6 +225,8 @@ func TestRawInfraFindingsNegative(t *testing.T) {
 		{"im if-Kopf", "var gi *globalInfra\nvar err error\nif gi, err = h.loadGlobalInfra(ctx); err != nil {\nreturn\n}\ngi.withoutBlocked(sc)\n", false, true},
 		{"infraTreeRaw ohne Erlaubnis", "t := h.infraTreeRaw(ctx)\n_ = t\n", false, true},
 		{"infraTreeRaw erlaubt", "t := h.infraTreeRaw(ctx)\n_ = t\n", true, false},
+		{"withoutBlocked(nil)", "gi, _ := h.loadGlobalInfra(ctx)\ngi.withoutBlocked(nil)\n_ = gi.nodes\n", false, true},
+		{"withoutBlocked(f(gi.nodes))", "gi, _ := h.loadGlobalInfra(ctx)\ngi.withoutBlocked(f(gi.nodes))\n_ = gi.nodes\n", false, true},
 	}
 	for _, c := range cases {
 		af, err := parser.ParseFile(token.NewFileSet(), "x.go", pre+c.body+"}\n", parser.SkipObjectResolution)
@@ -185,6 +236,30 @@ func TestRawInfraFindingsNegative(t *testing.T) {
 		found, _ := rawInfraFindings(af, c.treeOK)
 		if (len(found) > 0) != c.wantFound {
 			t.Errorf("%s: gefunden %v, erwartet %v", c.name, found, c.wantFound)
+		}
+	}
+}
+// TestRawInfraParamNegative: eine Hilfsfunktion, die .nodes eines globalInfra-Parameters (oder
+// -Empfängers) liest, ohne in der Erlaubnisliste zu stehen, wird gemeldet.
+func TestRawInfraParamNegative(t *testing.T) {
+	cases := []struct {
+		name, src string
+		want      bool
+	}{
+		{"Parameter", "package web\nfunc help(gi *globalInfra) int { return len(gi.nodes) }\n", true},
+		{"Wert als Parameter", "package web\nfunc help(gi globalInfra) int { return len(gi.nodes) }\n", true},
+		{"Empfänger", "package web\nfunc (gi *globalInfra) help() int { return len(gi.nodes) }\n", true},
+		{"ohne .nodes", "package web\nfunc help(gi *globalInfra) int { return 1 }\n", false},
+		{"anderer Typ", "package web\nfunc help(gi *other) int { return len(gi.nodes) }\n", false},
+	}
+	for _, c := range cases {
+		af, err := parser.ParseFile(token.NewFileSet(), "x.go", c.src, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		found, _ := rawInfraFindings(af, false)
+		if (len(found) > 0) != c.want {
+			t.Errorf("%s: gefunden %v, erwartet %v", c.name, found, c.want)
 		}
 	}
 }
