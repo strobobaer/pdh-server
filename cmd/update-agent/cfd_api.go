@@ -265,6 +265,10 @@ func (a *updateAgent) cfdCheck(ctx context.Context) (note string, err error) {
 			return "", err
 		}
 		a.cfd.checkAt = now.Add(-(cfdCheckMin - cfdCheckRetry)) // nach einem Fehler früher neu fragen
+		var le *cfdLimitError
+		if errors.As(err, &le) && le.Reset.After(now) { // Abfragegrenze: bis zum Reset nicht erneut anfragen
+			a.cfd.checkAt = le.Reset.Add(-cfdCheckMin)
+		}
 		msg := err.Error()
 		a.cfdStateUpdate(func(s *cfdState) { s.CheckErr = msg })
 		return "", err

@@ -2613,6 +2613,15 @@ und 3 drückt bis auf Weiteres der Anwender.
     `system.manage_roles` ohne Abteilungsebene); 3b ändert das nicht. **Nächster Schritt: Paket 4 (Rastermodus).**
     Zurückgestellt: „Deaktivieren“ im Band führt zur Übersicht der Person (Knopf dort), eigene Person nicht im Baum.
     **Auf `main`** (08.12.2026, Merge `5373a57f`) und dem Testverbund (beide Server 0.82.125, aktiv `pdh-server` 10.10.0.17), im Browser abgenommen (Reiter, Bäume, Kurzansicht, klassischer Rahmen; 140 Ansichten ohne Überlauf und Konsolenfehler; Prüfkonto gesperrt). Kleinbefunde offen: K1 Kontexthilfe Rollen zeigt die Skizze des Einstellbaums, K2 `/users` bei 768/1024 px Tabelle nur per Scrollen und Band abgeschnitten, K3 Rollenseite bei 390 px Spalte Abteilung abgeschnitten, K4 Personenseite: Band-Reiter laufen aus dem Band.
+71. **0.82.126 GitHub-Abfragegrenze** (Meldung des Anwenders 08.12.2026: „GitHub antwortet mit
+    HTTP 403“; Branch `fix/github-abfragegrenze`, keine Migration, kein neues Recht): Ursache war
+    die Grenze der GitHub-Schnittstelle (60 Abfragen je Stunde und Adresse ohne Anmeldung). Die
+    Update-Prüfung merkt sich den Zeitpunkt (`update_github_retry_at`, Zeitpunkt und Art
+    „secondary“ in einem Wert), fragt bis dahin nicht an, liest die Version weiter über
+    raw.githubusercontent.com und nennt den Grund mit Uhrzeit (`github_limit.go`); die
+    cloudflared-Prüfung des Update-Agenten ebenso (`cfdLimitError`, Sperre 1 min bis 2 h).
+    `install_update.sh` ruft git mit HOME des Besitzers auf (keine Warnungen über
+    `/root/.config/git/`). Codex drei Runden, Rest der dritten Runde selbst behoben. Zurückgestellt (klein): Löschen der Sperre ist Lesen-Vergleichen-Schreiben, nicht atomar über beide Server; während eines Verbund-Updates liest ein alter Server die Sperre mit „ secondary“ nicht (fragt bis zum Ende des Updates ggf. an), ein alter Wert `update_github_retry_kind` bleibt ungenutzt stehen.
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
