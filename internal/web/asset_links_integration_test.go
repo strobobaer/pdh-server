@@ -445,18 +445,31 @@ func TestAssetLinksCycle(t *testing.T) {
 	if _, err := e.h.saveAssetLinks(adm, a, assetLinkInput{PartOfAdd: a}); alStatus(err) != 400 {
 		t.Errorf("Selbstbezug: %v", err)
 	}
-	// gleichzeitig A->C und C->A
+	// gleichzeitig A->C und C->A: genau eine Richtung wird gespeichert, die andere als Kreis abgelehnt
 	var wg sync.WaitGroup
-	for _, p := range [][2]string{{a, c}, {c, a}} {
+	errs := make([]error, 2)
+	for i, p := range [][2]string{{a, c}, {c, a}} {
 		wg.Add(1)
-		go func(from, to string) {
+		go func(i int, from, to string) {
 			defer wg.Done()
-			_, _ = e.h.saveAssetLinks(adm, from, assetLinkInput{PartOfAdd: to})
-		}(p[0], p[1])
+			_, errs[i] = e.h.saveAssetLinks(adm, from, assetLinkInput{PartOfAdd: to})
+		}(i, p[0], p[1])
 	}
 	wg.Wait()
-	if n := e.count(`SELECT count(*) FROM asset_links WHERE role='part_of' AND ((from_id=$1::uuid AND to_id=$2::uuid) OR (from_id=$2::uuid AND to_id=$1::uuid))`, a, c); n > 1 {
-		t.Errorf("Kreis über zwei Goroutinen: %d Zeilen", n)
+	rejected := 0
+	for _, err := range errs {
+		if err != nil {
+			if alStatus(err) != 400 || !strings.Contains(err.Error(), "Kreis") {
+				t.Errorf("unerwarteter Fehler: %v", err)
+			}
+			rejected++
+		}
+	}
+	if rejected != 1 {
+		t.Errorf("abgelehnt: %d, erwartet genau 1", rejected)
+	}
+	if n := e.count(`SELECT count(*) FROM asset_links WHERE role='part_of' AND ((from_id=$1::uuid AND to_id=$2::uuid) OR (from_id=$2::uuid AND to_id=$1::uuid))`, a, c); n != 1 {
+		t.Errorf("Kreis über zwei Goroutinen: %d Zeilen, erwartet 1", n)
 	}
 }
 

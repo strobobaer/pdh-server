@@ -996,6 +996,14 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol>
     <p><b>Wichtig:</b> <b>Speichern</b> im Abschnitt „Standort und Zugehörigkeit“ speichert nur diesen Abschnitt – Änderungen in den Stammdaten darüber vorher speichern.</p>
     {{template "hb-fig-standort"}}</div>
+  <div class="hb-howto"><b><i class="ti ti-package"></i> Ersatzteile am Gerät</b>Hier hältst du fest, <b>welches Teil aus dem Lager</b> ein Gerät in welcher Menge braucht – z. B. einen Hydraulikschlauch DN12 oder fünf Liter Getriebeöl am Stapler. Das Teil selbst (Maße, Medium, Lieferant) steht nur einmal im Lager; am Gerät steht die Zuordnung.
+    <b>So trägst du ein Ersatzteil am Gerät ein</b>
+    <ol class="hb-steps">
+      <li>Im Reiter <b>Stammdaten</b> im Abschnitt <b>Standort und Zugehörigkeit</b> zu <b>Ersatzteile / Material</b> gehen.</li>
+      <li>Nummer oder Namen des Teils tippen und das Teil in der Trefferliste antippen.</li>
+      <li><b>Menge</b> (größer 0) und – wenn du magst – den <b>Einbauort</b> (z. B. „vorne links“, „Anschluss A“) eintragen und <b>Speichern</b>.</li>
+    </ol>
+    Je Zeile siehst du den <b>verfügbaren Bestand</b> (Bestand minus Reservierungen) und den Hinweis <b>unter Mindestbestand</b>. Menge und Einbauort änderst du direkt in der Zeile; ohne Haken bei <b>behalten</b> fällt die Zeile beim Speichern weg. Ein Teil aus einer anderen Abteilung steht als „Ersatzteil einer anderen Abteilung“ – ohne Namen und ohne Bestand – und bleibt erhalten. Am Teil selbst steht die Gegenrichtung unter <a href="#inventory">Ersatzteile</a> → <b>Verwendung</b> → <b>Verwendet in</b>. Brauchst du dafür das Recht „Infrastruktur bearbeiten“ am Gerät und die Lagersicht auf das Teil. Wird ein Teil gelöscht, verschwindet die Zeile; das steht im Verlauf des Geräts.</div>
   <div class="hb-howto"><b><i class="ti ti-link"></i> Was PDH bei Verknüpfungen prüft</b>
     <ul>
       <li>Am Gerät braucht es das Recht „Infrastruktur bearbeiten“, am Ziel das Ansehen-Recht – jeweils in der Abteilung des Elements.</li>
@@ -1712,7 +1720,12 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     Der <b>Lagerwert</b> in den Kennzahlen zählt den Gesamtbestand des Teils – auch an Lagerorten anderer Abteilungen. Gesperrte und deaktivierte Teile mit Bestand zählen auf den Lagerseiten weiter mit, ausgeblendete nicht.</div>
   <p><b>Wer welches Teil sieht:</b> Ein Teil gehört zu den Abteilungen der Lagerorte, an denen es Bestand oder Reservierungen hat, und zur Abteilung seiner Anlage. Du siehst es mit einem Lager-Recht in einer davon. Hat es keine Abteilung, sehen es alle mit einem Lager-Recht. Gebucht wird mit „Ersatzteile ein-/ausbuchen“ in der Abteilung des Lagerorts (ohne Abteilung am Ort: Abteilung der Anlage des Teils). Die Historie eines Teils sieht nur, wer das Teil sehen darf; die Inventur prüft Recht und Abteilung der Lagerorte, beim Buchen der Inventur zusätzlich jedes Teil wie beim einzelnen Buchen. Die Anlage eines Teils entfernen darf nur, wer das Lager in allen Abteilungen bearbeiten darf, wenn das Teil danach keine Abteilung mehr hätte (es wäre dann für alle sichtbar).</p>
   <p><b>Wer das Lager sieht:</b> Ersatzteilliste, Ersatzteile und die Seite Lager öffnen sich nur mit einem der Lager-Rechte (ansehen, bearbeiten, buchen, korrigieren oder anlegen) – genau wie der Menüeintrag. Ohne eines davon meldet PDH „keine Berechtigung“.</p>
-  <h3><i class="ti ti-building-factory-2"></i> Hersteller und Lieferant sind zwei verschiedene Dinge</h3>
+  <div class="hb-howto"><b><i class="ti ti-tool"></i> Wo wird ein Teil gebraucht? („Verwendet in“)</b>
+    <ol class="hb-steps">
+      <li>Teil öffnen, Reiter <b>Verwendung</b>.</li>
+      <li>Unter <b>Verwendet in</b> stehen die Geräte, an denen das Teil als Ersatzteil eingetragen ist – mit Menge und Einbauort. Ein Klick öffnet das Gerät.</li>
+    </ol>
+    Du siehst nur Geräte, die du sehen darfst; weitere stehen als „und N in anderen Abteilungen“, ohne Namen. Eingetragen wird es am Gerät unter <a href="#infrastructure">Infrastruktur</a> → <b>Ersatzteile am Gerät</b>.</div>  <h3><i class="ti ti-building-factory-2"></i> Hersteller und Lieferant sind zwei verschiedene Dinge</h3>
   {{template "hb-fig-partner"}}
   <div class="hb-howto"><b><i class="ti ti-photo"></i> So bekommt ein Teil ein Bild</b>
     <ol class="hb-steps">

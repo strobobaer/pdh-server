@@ -14,3 +14,21 @@ Aufgabe 7: cab204de; go test ./internal/web (ganz) grün, Integration TestAssetL
 
 Aufgabe 8: 0f14ce0d; gezielte Tests (Help/Changelog/i18n/Farben/Rahmen), go vet ./..., go test ./internal/web (ganz, -timeout 40m), pkg und core grün; Abweichung: Version 0.82.130 (origin/main 0.82.129), Integrationstests und Browserprüfung (Step 5) nicht gelaufen, AGENTS.md Punkt 52, Handbuch-Kasten statt eigener Kapitel
 Aufgabe 8 Korrektur: origin/main (0.82.131) eingemergt; Migrationen 263-265 -> 264-266 (main hat 263_work_comments), checksums neu, Kommentare/Test-Verweise nachgezogen; Version 0.82.132 mit Eintrag oben in CHANGELOG, Leerzeile vor 0.82.127 ergaenzt; AGENTS.md Punkt 52 angepasst; Konflikte (i18n x4, frame_shared, help_figures) beide Seiten behalten; Pruefung ?new=<Typ> und 'Kopie ohne Verknuepfungen' bleibt fuer die Browserpruefung.
+
+
+## Codex Schlussprüfung (Freigabe: nein) – Nachbesserung
+
+Behoben, jeweils mit Test (`asset_links_codex_integration_test.go`, `fieldsets_options_integration_test.go`, `infra_types_test.go`):
+
+1. Bau-Sperre am bisherigen Ziel: `saveAssetLinks` prüft Gerät und jedes Ziel (neu und bisher, aus der Datenbank) über `assetLinkLockCheck`. Ein Nicht-Mitglied sieht ein Ziel im Bau ohnehin nicht (die Zeile bleibt dann erhalten); die Sperre greift zusätzlich, wenn das Ziel sichtbar wäre (Test mit `assetGuardHook`).
+2. Ziel halten: `SELECT … FOR KEY SHARE` auf `infrastructure` bzw. `spare_parts` in der Schreib-Transaktion; das Gerät wird mit `FOR NO KEY UPDATE` gesperrt. **Abweichung vom Auftrag (`FOR SHARE`):** `FOR SHARE` am Ziel gegen `FOR UPDATE` am Gerät ließe zwei Geräte, die einander als Ziel nennen, sich gegenseitig festhalten; `FOR KEY SHARE` hält das Löschen ebenso auf und verträgt sich mit `FOR NO KEY UPDATE`. Die Kreis-Sperre (Advisory-Lock) liegt dafür vor den Zeilensperren. Fehlt das Ziel inzwischen: 400 „Ziel nicht gefunden oder nicht aktiv“.
+3. Kreisprüfung ohne Grenze: rekursive CTE mit `UNION` (verwirft besuchte Anlagen, endet auch bei Altdaten-Kreisen), Konstante `assetLinkDepthMax` entfällt. Test mit Kette über 60 Glieder.
+4. Veraltetes Formular: verstecktes Feld `part_of_pos_orig_<id>` (und `uses_qty_orig_<id>`, `uses_pos_orig_<id>`); geändert wird nur bei Abweichung vom Originalwert, weicht die Datenbank vom Original ab: 409 „Inzwischen geändert“ (die Seite leitet mit Fehlertext weiter, wie bei Standort).
+5. Migration 265: nur Rollen und Benutzer mit `fieldsets.manage` und `department_id IS NULL`; Datei und `checksums.txt` geändert, Labor-DB `pdh_test_bm1` angepasst. Test prüft SQL-Fehler, Zähler > 0 und dass eine abteilungsgebundene Rolle/ein Benutzer kein `options` bekommt.
+6. Ersatzteile am Gerät (`uses_part`): Speichern mit Menge > 0 und Einbauort, Recht `infrastructure.edit` am Gerät + Lagersicht auf das Teil (`canSeePart`), unsichtbare Zeilen bleiben, fremde Link-ID wird abgelehnt (409) bzw. nicht angefasst, Bestand je Zeile (`stock_qty` ist schon um Reservierungen vermindert) mit „unter Mindestbestand“ nur mit Sicht, „Verwendet in“ auf der Teileseite (sonst „und N in anderen Abteilungen“), Historie `link_uses_part`/`link_uses_qty`/`link_uses_position` mit Namen je Betrachter. **Abweichung:** Die Teile-Auswahl nutzt nicht `pdh-material.js` (an einen Vorgang und Lagerort gebunden), sondern eine eigene kleine Suche `GET /infrastructure/{id}/parts-search` (Lagersicht, Recht am Gerät) mit `pdh-usespart.js`. Handbuch (Infrastruktur und Ersatzteile), Änderungsprotokoll 0.82.132 und Übersetzungen en/ro/tr/mk ergänzt.
+7. Typ „group“ (Ordner) blendet die Maschinen-Reiter aus (`infraMachineTabs`, Test angepasst).
+8. Klein: `fieldsets_options.go` sperrt das Feld (`FOR UPDATE OF f`) vor der Vergabe von `sort_order`; der Paralleltest der Kreisprüfung verlangt genau eine abgelehnte Richtung und genau eine gespeicherte Kante.
+
+Festlegungen (nicht geändert):
+- Pfadtexte im Picker mit Vorfahren ohne Sicht bleiben wie überall im PDH (Bestand, AGENTS Punkt 49 geparkt).
+- Die Reiter je Typgruppe sind wie im Plan (Schalter `HideMachineTabs`).

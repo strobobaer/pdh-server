@@ -2856,5 +2856,19 @@
  "Die Eingabe ist ungültig oder zu groß.": "Внесот е неважечки или преголем.",
  "Gezeigt werden die neuesten 1000 Einträge.": "Се прикажуваат најновите 1000 записи.",
  "Keine Antwort erhalten – die Meldung ist vielleicht schon gespeichert. Bitte den Stand neu laden.": "Не е примен одговор – пораката можеби е веќе зачувана. Повторно вчитајте ја состојбата.",
- "Stand neu laden": "Повторно вчитај состојба"
+ "Stand neu laden": "Повторно вчитај состојба",
+ "Bestand verfügbar": "Достапна залиха",
+ "Das Ersatzteil ist schon eingetragen": "Резервниот дел е веќе внесен",
+ "Die Menge muss eine Zahl größer 0 sein (höchstens drei Nachkommastellen).": "Количината мора да биде број поголем од 0 (најмногу три децимали).",
+ "Ein Teil auswählen, Menge und Einbauort eintragen und speichern.": "Изберете дел, внесете количина и место на вградување и зачувајте.",
+ "Einbauort": "Место на вградување",
+ "Ersatzteil einer anderen Abteilung – bleibt erhalten": "Резервен дел од друг оддел – се задржува",
+ "Ersatzteil suchen (Nummer oder Name)": "Барај резервен дел (број или име)",
+ "Ersatzteile / Material": "Резервни делови / материјал",
+ "Kein Ersatzteil gefunden.": "Не е пронајден резервен дел.",
+ "Verwendet in": "Се користи во",
+ "in anderen Abteilungen": "во други оддели",
+ "und": "и",
+ "unter Mindestbestand": "под минималната залиха",
+ "Braucht Teil": "Бара дел"
 }

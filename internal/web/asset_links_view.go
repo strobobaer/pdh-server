@@ -20,6 +20,8 @@ func assetLinkRoleLabel(role string, tr func(string) string) string {
 		return tr("Gehört zu")
 	case roleSupplies:
 		return tr("Versorgt")
+	case roleUsesPart:
+		return tr("Braucht Teil")
 	}
 	return role
 }
@@ -29,6 +31,19 @@ func assetLinkRoleLabel(role string, tr func(string) string) string {
 func assetLinkItem(l assetLink, tr func(string) string) linkItem {
 	o := l.Other
 	role := assetLinkRoleLabel(l.Role, tr)
+	if l.Role == roleUsesPart {
+		if !o.Visible {
+			return linkItem{Label: tr(assetLinkForeignPart), Sub: role, Icon: "ti-lock"}
+		}
+		parts := []string{role, l.Qty + " " + o.Unit}
+		if l.Position != "" {
+			parts = append(parts, l.Position)
+		}
+		if o.Low {
+			parts = append(parts, tr("unter Mindestbestand"))
+		}
+		return linkItem{Label: o.Name, Sub: strings.Join(parts, " · "), URL: "/inventory/" + o.ID, Frame: true, Icon: "ti-package"}
+	}
 	if !o.Visible {
 		return linkItem{Label: tr(assetLinkForeign), Sub: role, Icon: "ti-lock"}
 	}
@@ -63,6 +78,13 @@ func assetLinkGroupsFrom(set assetLinkSet, tr func(string) string) []linkGroup {
 	}
 	if len(g.Items) > 0 {
 		out = append(out, g)
+	}
+	ug := linkGroup{Title: tr("Ersatzteile / Material"), Icon: "ti-package"}
+	for _, l := range set.Uses {
+		ug.Items = append(ug.Items, assetLinkItem(l, tr))
+	}
+	if len(ug.Items) > 0 {
+		out = append(out, ug)
 	}
 	in := linkGroup{Title: tr("Zugeordnete Betriebsmittel"), Icon: "ti-link"}
 	for _, l := range set.Incoming {
@@ -113,14 +135,22 @@ func assetLinkHistoryText(field, oldV, newV string, label func(id string) string
 		return pair("Gehört zu")
 	case "link_supplies":
 		return pair("Versorgt")
-	case "link_position":
+	case "link_uses_part":
+		return pair("Ersatzteil")
+	case "link_position", "link_uses_position":
 		d := func(s string) string {
 			if s == "" {
 				return "–"
 			}
 			return s
 		}
-		return fmt.Sprintf("%s: %s → %s", tr("Position"), d(oldV), d(newV))
+		name := "Position"
+		if field == "link_uses_position" {
+			name = "Einbauort"
+		}
+		return fmt.Sprintf("%s: %s → %s", tr(name), d(oldV), d(newV))
+	case "link_uses_qty":
+		return fmt.Sprintf("%s: %s → %s", tr("Menge"), fmtLinkQty(oldV, ""), fmtLinkQty(newV, ""))
 	case "linked_located_at":
 		return other("%s steht jetzt hier", "%s steht nicht mehr hier")
 	case "linked_part_of":
@@ -136,19 +166,36 @@ func assetLinkHistoryText(field, oldV, newV string, label func(id string) string
 // Abteilung“; eine gelöschte Anlage heißt „gelöschte Anlage“. Kennungen bleiben nie stehen.
 func (h *Handler) maskAssetLinkHistory(r *http.Request, rows []HistoryView) {
 	isLink := func(f string) bool {
-		return f != "link_position" && (strings.HasPrefix(f, "link_") || strings.HasPrefix(f, "linked_"))
+		return f != "link_position" && f != "link_uses_position" && f != "link_uses_qty" && (strings.HasPrefix(f, "link_") || strings.HasPrefix(f, "linked_"))
 	}
-	var ids []string
+	var ids, partIDs []string
 	seen := map[string]bool{}
 	for _, hv := range rows {
-		if !isLink(hv.FieldName) || hv.FieldName == "link_uses_part" {
+		if !isLink(hv.FieldName) {
 			continue
 		}
 		for _, id := range []string{hv.OldValue, hv.NewValue} {
-			if id != "" && uuidInPathRe.MatchString(id) && !seen[id] {
-				seen[id] = true
+			if id == "" || !uuidInPathRe.MatchString(id) || seen[id] {
+				continue
+			}
+			seen[id] = true
+			if hv.FieldName == "link_uses_part" {
+				partIDs = append(partIDs, id)
+			} else {
 				ids = append(ids, id)
 			}
+		}
+	}
+	partNames := map[string]string{}
+	if len(partIDs) > 0 && h.db != nil {
+		if rs, err := h.db.Query(r.Context(), `SELECT id::text, name FROM spare_parts WHERE id = ANY($1::uuid[])`, partIDs); err == nil {
+			for rs.Next() {
+				var id, name string
+				if rs.Scan(&id, &name) == nil {
+					partNames[id] = name
+				}
+			}
+			rs.Close()
 		}
 	}
 	names := map[string]string{}
@@ -177,11 +224,30 @@ func (h *Handler) maskAssetLinkHistory(r *http.Request, rows []HistoryView) {
 	}
 	for i := range rows {
 		f := rows[i].FieldName
-		if !isLink(f) && f != "link_position" {
+		if !isLink(f) && f != "link_position" && f != "link_uses_position" && f != "link_uses_qty" {
 			continue
 		}
-		if f == "link_uses_part" { // Ersatzteil gelöscht: keine Kennung zeigen
-			rows[i].Message, rows[i].OldValue, rows[i].NewValue = t("Ersatzteil gelöscht – Verknüpfung entfernt"), "", ""
+		if f == "link_uses_part" { // Name nur mit Lagersicht, nie die Kennung; ein gelöschtes Teil: eigener Satz
+			id := rows[i].OldValue
+			if rows[i].NewValue != "" {
+				id = rows[i].NewValue
+			}
+			name, exists := partNames[id]
+			switch {
+			case !exists && rows[i].NewValue == "":
+				rows[i].Message = t("Ersatzteil gelöscht – Verknüpfung entfernt")
+			case !exists:
+				rows[i].Message = t(assetLinkForeignPart)
+			default:
+				pl := func(string) string {
+					if !h.canSeePart(r, id) {
+						return t(assetLinkForeignPart)
+					}
+					return name
+				}
+				rows[i].Message = assetLinkHistoryText(f, rows[i].OldValue, rows[i].NewValue, pl, t)
+			}
+			rows[i].OldValue, rows[i].NewValue = "", ""
 			continue
 		}
 		if txt := assetLinkHistoryText(f, rows[i].OldValue, rows[i].NewValue, label, t); txt != "" {
@@ -189,4 +255,40 @@ func (h *Handler) maskAssetLinkHistory(r *http.Request, rows []HistoryView) {
 			rows[i].OldValue, rows[i].NewValue = "", ""
 		}
 	}
+}
+
+// PartUsedInRow: ein Gerät, das ein Ersatzteil braucht („Verwendet in“ auf der Teileseite).
+type PartUsedInRow struct {
+	ID, Name, Path, Qty, Position string
+}
+
+// partUsedIn: Geräte, die das Teil brauchen („braucht Teil“, Gegenrichtung). Nur Geräte, die die
+// Person sehen darf (Abteilung, Anlage im Bau); alle anderen zählt foreign, ohne Namen.
+func (h *Handler) partUsedIn(r *http.Request, partID string) (rows []PartUsedInRow, foreign int) {
+	rs, err := h.db.Query(r.Context(), `SELECT i.id::text, i.name, `+assetPathExpr("i.id")+`, l.qty::text, l.position
+		FROM asset_links l JOIN infrastructure i ON i.id = l.from_id
+		WHERE l.to_kind = 'spare_part' AND l.to_id = $1::uuid AND l.role = 'uses_part' AND l.from_kind = 'infrastructure'
+		  AND i.active AND i.hidden_at IS NULL
+		ORDER BY lower(i.name), i.id`, partID)
+	if err != nil {
+		componentLog("lager").Error().Err(err).Msg("verwendet in: geräte laden")
+		return nil, 0
+	}
+	defer rs.Close()
+	lang := h.requestLang(r)
+	locked := h.assetLinkLockCheck(r)
+	for rs.Next() {
+		var x PartUsedInRow
+		var qty string
+		if rs.Scan(&x.ID, &x.Name, &x.Path, &qty, &x.Position) != nil {
+			continue
+		}
+		if !h.syncMayViewAsset(r, x.ID) || locked(x.ID) != nil {
+			foreign++
+			continue
+		}
+		x.Qty = fmtLinkQty(qty, lang)
+		rows = append(rows, x)
+	}
+	return rows, foreign
 }

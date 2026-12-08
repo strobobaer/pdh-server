@@ -36,10 +36,10 @@ func infraTypeGroupLabel(group string) string {
 }
 
 // infraMachineTabs: false für Typen ohne die Maschinen-Reiter (Rüsten, Einrichten,
-// Stillstand): Fahrzeuge, Anhänger, Schläuche und Gebäudeteile/-technik.
+// Stillstand): Ordner (group), Fahrzeuge, Anhänger, Schläuche und Gebäudeteile/-technik.
 func infraMachineTabs(typ string) bool {
 	switch typ {
-	case "vehicle", "trailer", "hose", "building_part", "building_system":
+	case "group", "vehicle", "trailer", "hose", "building_part", "building_system":
 		return false
 	}
 	return true

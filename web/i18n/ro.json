@@ -2856,5 +2856,19 @@
  "Die Eingabe ist ungültig oder zu groß.": "Introducerea este nevalidă sau prea mare.",
  "Gezeigt werden die neuesten 1000 Einträge.": "Sunt afișate cele mai noi 1000 de intrări.",
  "Keine Antwort erhalten – die Meldung ist vielleicht schon gespeichert. Bitte den Stand neu laden.": "Nu s-a primit niciun răspuns – mesajul poate fi deja salvat. Reîncărcați starea actuală.",
- "Stand neu laden": "Reîncarcă starea"
+ "Stand neu laden": "Reîncarcă starea",
+ "Bestand verfügbar": "Stoc disponibil",
+ "Das Ersatzteil ist schon eingetragen": "Piesa de schimb este deja înregistrată",
+ "Die Menge muss eine Zahl größer 0 sein (höchstens drei Nachkommastellen).": "Cantitatea trebuie să fie un număr mai mare ca 0 (cel mult trei zecimale).",
+ "Ein Teil auswählen, Menge und Einbauort eintragen und speichern.": "Alegeți o piesă, introduceți cantitatea și locul de montaj, apoi salvați.",
+ "Einbauort": "Loc de montaj",
+ "Ersatzteil einer anderen Abteilung – bleibt erhalten": "Piesă de schimb a altui departament – se păstrează",
+ "Ersatzteil suchen (Nummer oder Name)": "Căutați piesa de schimb (număr sau denumire)",
+ "Ersatzteile / Material": "Piese de schimb / material",
+ "Kein Ersatzteil gefunden.": "Nu s-a găsit nicio piesă de schimb.",
+ "Verwendet in": "Utilizat la",
+ "in anderen Abteilungen": "în alte departamente",
+ "und": "și",
+ "unter Mindestbestand": "sub stocul minim",
+ "Braucht Teil": "Necesită piesa"
 }

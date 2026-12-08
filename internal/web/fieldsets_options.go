@@ -59,7 +59,7 @@ func (h *Handler) FieldOptionQuickAddWeb(w http.ResponseWriter, r *http.Request)
 	err = tx.QueryRow(ctx, `
 		SELECT f.field_type, f.field_set_id::text, f.active AND s.active
 		FROM field_defs f JOIN field_sets s ON s.id = f.field_set_id
-		WHERE f.id = $1::uuid`, fieldID).Scan(&typ, &setID, &active)
+		WHERE f.id = $1::uuid FOR UPDATE OF f`, fieldID).Scan(&typ, &setID, &active) // Feld sperren: sort_order wird in dieser Transaktion vergeben
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (!active || typ != "select")) {
 		http.Error(w, tr(lang, "Auswahlfeld nicht gefunden"), http.StatusNotFound)
 		return

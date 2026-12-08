@@ -42,6 +42,7 @@
     <div class="rec-row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <input type="hidden" name="part_of_shown" value="{{.ID}}">
       {{if .Other.Visible}}
+      <input type="hidden" name="part_of_pos_orig_{{.ID}}" value="{{.Position}}">
       <span style="flex:1 1 220px">{{.Other.Path}}</span>
       <input class="form-input" style="flex:1 1 160px" name="part_of_pos_{{.ID}}" value="{{.Position}}" maxlength="200" placeholder="{{t "Position"}}" aria-label="{{t "Position"}}">
       <label class="cp-nok"><input type="checkbox" name="part_of_keep" value="{{.ID}}" checked> {{t "behalten"}}</label>
@@ -80,6 +81,36 @@
     {{end}}
     {{end}}
 
+    {{/* Ersatzteile / Material („braucht Teil“) */}}
+    <div class="rec-sec">{{t "Ersatzteile / Material"}}</div>
+    {{range $d.Links.Uses}}
+    <div class="rec-row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <input type="hidden" name="uses_shown" value="{{.ID}}">
+      {{if .Other.Visible}}
+      <input type="hidden" name="uses_qty_orig_{{.ID}}" value="{{.Qty}}">
+      <input type="hidden" name="uses_pos_orig_{{.ID}}" value="{{.Position}}">
+      <a style="flex:1 1 200px;color:var(--accent)" href="/inventory/{{.Other.ID}}" data-frame data-frame-title="{{.Other.Name}}">{{.Other.Name}}{{if .Other.Number}} <span class="rec-sub">{{.Other.Number}}</span>{{end}}</a>
+      <input class="form-input" style="flex:0 0 90px" name="uses_qty_{{.ID}}" value="{{.Qty}}" inputmode="decimal" maxlength="14" aria-label="{{t "Menge"}}" placeholder="{{t "Menge"}}">
+      <span>{{.Other.Unit}}</span>
+      <input class="form-input" style="flex:1 1 140px" name="uses_pos_{{.ID}}" value="{{.Position}}" maxlength="200" aria-label="{{t "Einbauort"}}" placeholder="{{t "Einbauort"}}">
+      <label class="cp-nok"><input type="checkbox" name="uses_keep" value="{{.ID}}" checked> {{t "behalten"}}</label>
+      <div class="rec-sub" style="flex:1 1 100%">{{t "Bestand verfügbar"}}: {{.Other.Stock}} {{.Other.Unit}}{{if .Other.Low}} · <span style="color:var(--warn)">{{t "unter Mindestbestand"}}</span>{{end}}</div>
+      {{else}}
+      <span style="flex:1 1 220px">{{t "Ersatzteil einer anderen Abteilung – bleibt erhalten"}}</span>
+      {{end}}
+    </div>
+    {{end}}
+    <div class="form-group" data-uses-pick="{{$n.ID}}" data-t-none="{{t "Kein Ersatzteil gefunden."}}" data-t-fail="{{t "Die Suche ist fehlgeschlagen."}}">
+      <input class="form-input" type="search" data-up="q" autocomplete="off" maxlength="100" placeholder="{{t "Ersatzteil suchen (Nummer oder Name)"}}" aria-label="{{t "Ersatzteil suchen (Nummer oder Name)"}}">
+      <div data-up="hits" role="list"></div>
+      <input type="hidden" name="uses_add" data-up="id" value="">
+      <div class="rec-sub" data-up="sel" aria-live="polite"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
+        <input class="form-input" style="flex:0 0 110px" name="uses_add_qty" inputmode="decimal" maxlength="14" placeholder="{{t "Menge"}}" aria-label="{{t "Menge"}}">
+        <input class="form-input" style="flex:1 1 160px" name="uses_add_pos" maxlength="200" placeholder="{{t "Einbauort"}}" aria-label="{{t "Einbauort"}}">
+      </div>
+      <div class="rec-sub">{{t "Ein Teil auswählen, Menge und Einbauort eintragen und speichern."}}</div>
+    </div>
     <div class="rec-sub" style="margin-top:8px">{{t "Leser sehen die Verknüpfung im Reiter „Verknüpfungen“."}} {{t "Speichert nur diesen Abschnitt – Änderungen in den Stammdaten darüber vorher speichern."}}</div>
     <div style="display:flex;justify-content:flex-end;margin-top:12px">
       <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button>

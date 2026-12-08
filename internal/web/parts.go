@@ -546,6 +546,8 @@ type PartDetailData struct {
 	RecentMoves          []PartMovementRow // „Letzte Bewegungen“ (5) der Übersicht, immer neueste zuerst
 	MovesBar             SortBar
 	Usage                []PartUsageRow
+	UsedIn               []PartUsedInRow // Geräte, die das Teil brauchen („Verwendet in“)
+	UsedInForeign        int             // weitere Geräte in anderen Abteilungen, ohne Namen
 	Categories           []string
 	Users                []UserOption
 	SupplierOptions      []partnerOption
@@ -694,6 +696,7 @@ func (h *Handler) PartDetailPage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	data.Usage = h.partUsage(ctx, refSight, id)
+	data.UsedIn, data.UsedInForeign = h.partUsedIn(r, id)
 
 	if rows, err := h.db.Query(ctx, `SELECT DISTINCT category FROM spare_parts WHERE category <> '' ORDER BY category`); err == nil {
 		for rows.Next() {

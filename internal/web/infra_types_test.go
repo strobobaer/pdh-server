@@ -51,8 +51,8 @@ func TestInfraTypeGroups(t *testing.T) {
 		}
 	}
 	for typ, want := range map[string]bool{
-		"vehicle": false, "trailer": false, "hose": false, "building_part": false, "building_system": false,
-		"plant": true, "pressure_device": true, "group": true,
+		"vehicle": false, "trailer": false, "hose": false, "building_part": false, "building_system": false, "group": false,
+		"plant": true, "pressure_device": true, "building": true,
 	} {
 		if got := infraMachineTabs(typ); got != want {
 			t.Errorf("infraMachineTabs(%s) = %v", typ, got)

@@ -2856,5 +2856,19 @@
  "Die Eingabe ist ungültig oder zu groß.": "Giriş geçersiz veya çok büyük.",
  "Gezeigt werden die neuesten 1000 Einträge.": "En yeni 1000 kayıt gösterilir.",
  "Keine Antwort erhalten – die Meldung ist vielleicht schon gespeichert. Bitte den Stand neu laden.": "Yanıt alınamadı – mesaj belki zaten kaydedildi. Lütfen güncel durumu yeniden yükleyin.",
- "Stand neu laden": "Durumu yeniden yükle"
+ "Stand neu laden": "Durumu yeniden yükle",
+ "Bestand verfügbar": "Kullanılabilir stok",
+ "Das Ersatzteil ist schon eingetragen": "Yedek parça zaten kayıtlı",
+ "Die Menge muss eine Zahl größer 0 sein (höchstens drei Nachkommastellen).": "Miktar 0'dan büyük bir sayı olmalıdır (en fazla üç ondalık basamak).",
+ "Ein Teil auswählen, Menge und Einbauort eintragen und speichern.": "Bir parça seçin, miktarı ve montaj yerini girin ve kaydedin.",
+ "Einbauort": "Montaj yeri",
+ "Ersatzteil einer anderen Abteilung – bleibt erhalten": "Başka bir bölümün yedek parçası – korunur",
+ "Ersatzteil suchen (Nummer oder Name)": "Yedek parça ara (numara veya ad)",
+ "Ersatzteile / Material": "Yedek parçalar / malzeme",
+ "Kein Ersatzteil gefunden.": "Yedek parça bulunamadı.",
+ "Verwendet in": "Kullanıldığı yerler",
+ "in anderen Abteilungen": "diğer bölümlerde",
+ "und": "ve",
+ "unter Mindestbestand": "asgari stokun altında",
+ "Braucht Teil": "Parça gerektirir"
 }

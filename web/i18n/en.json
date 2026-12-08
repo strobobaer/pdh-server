@@ -2856,5 +2856,19 @@
  "Die Eingabe ist ungültig oder zu groß.": "The input is invalid or too large.",
  "Gezeigt werden die neuesten 1000 Einträge.": "The newest 1000 entries are shown.",
  "Keine Antwort erhalten – die Meldung ist vielleicht schon gespeichert. Bitte den Stand neu laden.": "No reply received – the message may already be saved. Please reload the current state.",
- "Stand neu laden": "Reload state"
+ "Stand neu laden": "Reload state",
+ "Bestand verfügbar": "Stock available",
+ "Das Ersatzteil ist schon eingetragen": "The spare part is already entered",
+ "Die Menge muss eine Zahl größer 0 sein (höchstens drei Nachkommastellen).": "The quantity must be a number greater than 0 (at most three decimal places).",
+ "Ein Teil auswählen, Menge und Einbauort eintragen und speichern.": "Choose a part, enter quantity and installation location, then save.",
+ "Einbauort": "Installation location",
+ "Ersatzteil einer anderen Abteilung – bleibt erhalten": "Spare part of another department – is kept",
+ "Ersatzteil suchen (Nummer oder Name)": "Search spare part (number or name)",
+ "Ersatzteile / Material": "Spare parts / material",
+ "Kein Ersatzteil gefunden.": "No spare part found.",
+ "Verwendet in": "Used in",
+ "in anderen Abteilungen": "in other departments",
+ "und": "and",
+ "unter Mindestbestand": "below minimum stock",
+ "Braucht Teil": "Needs part"
 }
