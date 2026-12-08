@@ -7,6 +7,7 @@
 <title>{{or .Brand.AppName "PDH"}} – {{.Title}}</title>
 {{if .Brand.AppLogo}}<link rel="icon" href="{{.Brand.AppLogo}}"><link rel="manifest" href="/site.webmanifest">{{else}}<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/site.webmanifest">{{end}}
 {{template "ui-head" .}}
+<link rel="stylesheet" href="{{uiURL "pdh-feed.css"}}">{{/* Meldungen des Vorgangs: nur im neuen Rahmen */}}
 <link rel="stylesheet" href="{{uiURL "frame.css"}}">
 {{with .SideTree}}<link rel="stylesheet" href="{{uiURL "worktree.css"}}">{{end}}
 {{template "head" .}}

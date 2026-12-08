@@ -27,7 +27,7 @@ func feedTestData() workFeedData {
 	}
 	d.Sections = []feedSection{
 		{Key: "actions", Title: "Maßnahmen", Total: 25, Entries: []feedEntry{{Kind: "action", Text: "Filter getauscht", Who: "A. B.", When: "08.12.2026 10:00"}}, MoreURL: "/work/ticket/" + wfID + "/feed?sec=actions&n=40"},
-		{Key: "cause", Title: "Ursache und Lösung", Total: 1, Entries: []feedEntry{{Kind: "cause", Text: "Ursache: Verschleiß"}}},
+		{Key: "cause", Title: "Ursache und Lösung", Total: 1, Entries: []feedEntry{{Kind: "cause", Part: "Ursache", Text: "Verschleiß"}}},
 		{Key: "comments", Title: "Kommentare", Total: 1, Entries: []feedEntry{{Kind: "comment", Text: "<script>alert(1)</script>", Who: "C. D."}}},
 		{Key: "chat", Title: "Chat"},
 		{Key: "links", Title: "Verknüpfungen", Total: 1, Entries: []feedEntry{{Kind: "link", Text: "Störung X", URL: "/faults/abc"}}},

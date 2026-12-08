@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/rs/zerolog/log"
 )
@@ -86,7 +87,9 @@ func (h *Handler) WorkFeedAdd(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, plainErr(err), http.StatusInternalServerError)
 		return
 	}
+	lang := h.requestLang(r)
 	refuse := func(code int, msg, draft, art string) {
+		msg = tr(lang, msg) // die Vorlage übersetzt noch einmal – harmlos
 		if r.Header.Get("HX-Request") == "true" {
 			d.Error, d.Draft, d.DraftKind, d.Focus = msg, draft, art, true
 			w.Header().Set("Cache-Control", "no-store")
@@ -103,7 +106,7 @@ func (h *Handler) WorkFeedAdd(w http.ResponseWriter, r *http.Request) {
 		refuse(http.StatusForbidden, "Dafür fehlt die Berechtigung.", "", "")
 		return
 	}
-	text, raw, code, msg := blockText(w, r, "text", feedMaxLen, "Bitte eine Meldung eingeben.", "Die Meldung darf höchstens %d Zeichen haben.")
+	text, raw, code, msg := blockText(w, r, "text", feedMaxLen, tr(lang, "Bitte eine Meldung eingeben."), tr(lang, "Die Meldung darf höchstens %d Zeichen haben."))
 	art := strings.TrimSpace(r.PostFormValue("art"))
 	if art == "solution" {
 		art = "resolution"
@@ -121,6 +124,10 @@ func (h *Handler) WorkFeedAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	text = feedNormalize(text)
+	// am Terminal gewählt, nicht selbst angemeldet: der Eintrag nennt es (wie der Assistent)
+	if via := h.terminalViaNote(r); via != "" {
+		text += " – " + via
+	}
 	ctx := r.Context()
 	var werr error
 	switch art {
@@ -130,7 +137,16 @@ func (h *Handler) WorkFeedAdd(w http.ResponseWriter, r *http.Request) {
 			refuse(http.StatusConflict, "Hier können keine Kommentare eingetragen werden.", raw, art)
 			return
 		}
-		werr = cm.Add(h, ctx, id, u.ID, text)
+		if k.Key == "ticket" { // über den Dienst (Verknüpfung), der den Vorgang selbst prüft
+			werr = cm.Add(h, ctx, id, u.ID, text)
+			break
+		}
+		// direkt in die Kommentartabelle: Vorgang gesperrt, offen und nicht archiviert (Wettlauf mit
+		// dem Archivieren und dem Abschluss zwischen Prüfung und Schreiben)
+		werr = h.feedLocked(ctx, k, id, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `INSERT INTO `+cm.CommentsTable+` (`+cm.FK+`, user_id, text) VALUES ($1::uuid, $2::uuid, $3)`, id, u.ID, text)
+			return err
+		})
 	case "action":
 		am := actionModules[k.Module]
 		switch {
@@ -141,17 +157,33 @@ func (h *Handler) WorkFeedAdd(w http.ResponseWriter, r *http.Request) {
 			}
 			werr = am.Add(h, ctx, id, text, u.ID)
 		case am.ActionsTable != "": // Wartung: kein Dienst, Eintrag wie beim Abschließen
-			_, werr = h.db.Exec(ctx, `INSERT INTO `+am.ActionsTable+` (`+am.FK+`, description, created_by) VALUES ($1::uuid, $2, $3::uuid)`, id, text, u.ID)
+			werr = h.feedLocked(ctx, k, id, func(tx pgx.Tx) error {
+				if _, err := tx.Exec(ctx, `INSERT INTO `+am.ActionsTable+` (`+am.FK+`, description, created_by) VALUES ($1::uuid, $2, $3::uuid)`, id, text, u.ID); err != nil {
+					return err
+				}
+				// Verlaufszeile wie bei Ursache und Lösung
+				_, err := tx.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, new_value, message, created_by)
+					VALUES ($1, $2::uuid, 'update', 'action', $3, 'Maßnahme ergänzt', $4::uuid)`, k.Module, id, text, u.ID)
+				return err
+			})
 		default:
 			refuse(http.StatusConflict, "Hier können keine Maßnahmen eingetragen werden.", raw, art)
 			return
 		}
 	default: // cause | resolution
-		col, label := "root_cause", "Ursache"
+		col, msgKey := "root_cause", "Ursache ergänzt"
 		if art == "resolution" {
-			col, label = "resolution", "Lösung"
+			col, msgKey = "resolution", "Lösung ergänzt"
 		}
-		werr = h.feedAppendCause(ctx, k, id, col, label, h.feedUserName(ctx, u.ID, u.Username), text, u.ID)
+		werr = h.feedAppendCause(ctx, k, id, col, msgKey, h.feedUserName(ctx, u.ID, u.Username), text, u.ID)
+	}
+	switch {
+	case errors.Is(werr, errFeedArchivedNow):
+		refuse(http.StatusLocked, h.archiveBlockMsg(r), raw, art)
+		return
+	case errors.Is(werr, errFeedClosedNow):
+		refuse(http.StatusConflict, "Der Vorgang ist abgeschlossen.", raw, art)
+		return
 	}
 	if werr != nil {
 		log.Error().Err(werr).Str("art", art).Str("datensatz", id).Msg("Meldung ergänzen")
@@ -186,17 +218,43 @@ func (h *Handler) feedUserName(ctx context.Context, uid, fallback string) string
 }
 
 // feedAppendCause hängt Ursache oder Lösung an und schreibt die Verlaufszeile in einer Transaktion.
-func (h *Handler) feedAppendCause(ctx context.Context, k workKind, id, col, label, name, text, uid string) error {
+func (h *Handler) feedAppendCause(ctx context.Context, k workKind, id, col, msg, name, text, uid string) error {
+	return h.feedLocked(ctx, k, id, func(tx pgx.Tx) error {
+		if err := appendFeedText(ctx, tx, k.Table, col, id, name, text, time.Now()); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, new_value, message, created_by)
+			VALUES ($1, $2::uuid, 'update', $3, $4, $5, $6::uuid)`, k.Module, id, col, text, msg, uid)
+		return err
+	})
+}
+
+var (
+	errFeedArchivedNow = errors.New("vorgang inzwischen archiviert")
+	errFeedClosedNow   = errors.New("vorgang inzwischen abgeschlossen")
+)
+
+// feedLocked führt fn in einer Transaktion aus, nachdem die Zeile des Vorgangs gesperrt und
+// erneut geprüft ist: offen und nicht archiviert. Ein Archivieren oder Abschließen, das zwischen
+// der Prüfung der Anfrage und dem Schreiben passiert, lässt so nichts mehr an den Vorgang.
+func (h *Handler) feedLocked(ctx context.Context, k workKind, id string, fn func(tx pgx.Tx) error) error {
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
-	if err := appendFeedText(ctx, tx, k.Table, col, id, name, text, time.Now()); err != nil {
+	var status string
+	var archived bool
+	if err := tx.QueryRow(ctx, `SELECT status::text, archived_at IS NOT NULL FROM `+k.Table+` WHERE id = $1::uuid FOR UPDATE`, id).Scan(&status, &archived); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, new_value, message, created_by)
-		VALUES ($1, $2::uuid, 'update', $3, $4, $5, $6::uuid)`, k.Module, id, col, text, label+" ergänzt", uid); err != nil {
+	switch {
+	case archived:
+		return errFeedArchivedNow
+	case !workStatusOpen(k, status):
+		return errFeedClosedNow
+	}
+	if err := fn(tx); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)

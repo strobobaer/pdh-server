@@ -521,7 +521,7 @@ html.timeline-off #entries-table-wrap,html.timeline-off #entries-table-wrap.expa
       </div>
       <button type="button" class="header-button" id="edit-close">Schließen</button>
     </div>
-    {{if and .Feed .LoggedIn}}<section id="edit-feed" data-feed-host aria-live="polite" aria-label="Meldungen des Vorgangs" hidden></section>{{end}}
+    {{if and .Feed .LoggedIn}}<section id="edit-feed" data-feed-host aria-live="polite" aria-label="{{t "Meldungen des Vorgangs"}}" hidden></section>{{end}}
     <div class="edit-actions" id="edit-action-buttons">
       <button type="button" class="action-button accept" data-action="accept">Annehmen</button>
       <button type="button" class="action-button finish" data-action="done">Fertig</button>

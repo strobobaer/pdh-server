@@ -375,13 +375,18 @@
     var shown = ''; // Vorgang, dessen Meldungen im Wirt stehen
 
     function cards(sel) { return Array.prototype.slice.call(board.querySelectorAll(sel)); }
+    // Meldungen gibt es nur für Störung, Ticket, Aufgabe und Wartung mit echter Kennung; Rüstzeiten und
+    // anstehende Wartungen (noch kein Auftrag) navigieren wie gewohnt
+    function readable(card) {
+      return /^(fault|ticket|task|maintenance)$/.test(card.getAttribute('data-kind') || '') && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(card.getAttribute('data-id') || '');
+    }
     function hide() {
       shown = '';
       window.pdhFeed.close(host);
       box.hidden = true;
     }
     function sync() {
-      var sel = cards('.wa-card.wa-selected');
+      var sel = cards('.wa-card.wa-selected').filter(readable);
       if (sel.length > 1) {
         shown = '';
         window.pdhFeed.close(host);
@@ -390,7 +395,7 @@
         box.hidden = false;
         return;
       }
-      var card = sel[0] || cards('.wa-card.wa-reading')[0];
+      var card = sel[0] || cards('.wa-card.wa-reading').filter(readable)[0];
       if (!card) { hide(); return; }
       var id = card.getAttribute('data-id');
       var link = card.querySelector('.wa-card-link');
@@ -410,7 +415,7 @@
       if (!t || !t.closest) return;
       if (t.closest('button, input, label, select, form, .wa-sel')) return;
       var card = t.closest('.wa-card');
-      if (!card) return;
+      if (!card || !readable(card)) return; // nicht lesbar: normal navigieren
       var link = t.closest('a');
       if (link && (e.ctrlKey || e.metaKey || e.shiftKey || (e.button || 0) !== 0)) return; // neuer Reiter wie gewohnt
       if (link && !link.classList.contains('wa-card-link')) return;

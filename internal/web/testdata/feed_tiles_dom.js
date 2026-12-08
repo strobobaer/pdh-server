@@ -17,8 +17,8 @@ function load(page, withHtmx) {
     pdhT: s => s,
     location: { href: '' },
     matchMedia: () => ({ matches: false }),
-    fetch: (url, opt) => new Promise(ok => {
-      calls.push({ url, opt, answer: (status, text) => { ok({ ok: status < 400, status, text: async () => text }); return tick(); } });
+    fetch: (url, opt) => new Promise((ok, no) => {
+      calls.push({ url, opt, answer: (status, text) => { ok({ ok: status < 400, status, text: async () => text }); return tick(); }, fail: err => no(err) });
     }),
   };
   if (withHtmx) window.htmx = { process() {} };
@@ -43,7 +43,7 @@ const inner = a => a.querySelector('.t');
   let e = p.fire('click', inner(a));
   assert.ok(e.prevented, 'Klick auf die Kachel navigiert nicht');
   assert.strictEqual(p.calls.length, 1);
-  assert.strictEqual(p.calls[0].url, '/work/ticket/7/feed');
+  assert.strictEqual(p.calls[0].url, '/work/ticket/7/feed?link=1', 'Kachel: der Baustein bringt den Verweis „Öffnen“ mit');
   assert.strictEqual(p.calls[0].opt.headers.Authorization, undefined, 'Cookie-Anmeldung ohne Token-Kopf');
   assert.strictEqual(p.host.hidden, false);
   assert.ok(a.classList.contains('wa-reading'), 'gelesene Kachel markiert');
@@ -51,6 +51,34 @@ const inner = a => a.querySelector('.t');
   assert.ok(p.host.querySelector('.wa-feed'), 'Baustein eingesetzt');
   const open = p.host.querySelector('.wa-feed-open');
   assert.ok(open && open.getAttribute('href') === '/tickets/7', 'Verweis „Öffnen“ zur Seite des Vorgangs');
+  // Codex 7: der Verweis ist Teil des Bausteins und bleibt nach dem Absenden (auch bei Abweisung) erhalten
+  const tform = p.host.querySelector('form.wa-feed-add');
+  assert.ok(/\?link=1$/.test(tform.getAttribute('hx-post')) && /\?link=1$/.test(tform.getAttribute('action')), 'Formular sendet link=1 mit');
+  tform.querySelector('textarea').value = 'Hinweis';
+  e = p.fire('submit', tform);
+  assert.ok(e.prevented);
+  const post = p.calls[p.calls.length - 1];
+  assert.ok(/\/work\/ticket\/[^/]+\/feed\?link=1$/.test(post.url), post.url);
+  assert.ok(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(post.opt.headers['X-PDH-Once']), 'Einmal-Kennung im Kopf: ' + post.opt.headers['X-PDH-Once']);
+  await post.answer(409, feedFor('7'));
+  assert.ok(p.host.querySelector('.wa-feed-open'), 'Verweis „Öffnen“ nach der Antwort noch da');
+
+  // Codex 5: bleibt die Antwort aus, bleibt das Formular gesperrt mit Hinweis „Stand neu laden“ (keine stille Freigabe)
+  const f2 = p.host.querySelector('form.wa-feed-add');
+  f2.querySelector('textarea').value = 'Noch eine';
+  p.fire('submit', f2);
+  const lostCall = p.calls[p.calls.length - 1];
+  lostCall.fail(new Error('net'));
+  await tick();
+  const hint = f2.querySelector('.wa-feed-lost');
+  assert.ok(hint && hint.textContent.includes('Keine Antwort erhalten'), 'Hinweis erscheint');
+  const reload = hint.querySelector('button.wa-feed-reload');
+  assert.ok(reload, 'Knopf „Stand neu laden“');
+  const nCalls = p.calls.length;
+  p.fire('submit', f2);
+  assert.strictEqual(p.calls.length, nCalls, 'nach verlorener Antwort wird nicht erneut gesendet');
+  reload.fire('click');
+  assert.strictEqual(p.calls[p.calls.length - 1].url, '/work/ticket/7/feed?link=1', 'lädt den Stand neu');
 
   // ── Strg, Meta, Umschalt, Alt, Mittelklick: normale Navigation, nichts geladen ──
   const n = p.calls.length;
@@ -96,7 +124,7 @@ const inner = a => a.querySelector('.t');
   e = p.fire('submit', form);
   assert.ok(e.prevented, 'ohne htmx sendet das Skript selbst');
   assert.strictEqual(p.calls.length, 2);
-  assert.ok(/\/work\/ticket\/[^/]+\/feed$/.test(p.calls[1].url), p.calls[1].url);
+  assert.ok(/\/work\/ticket\/[^/]+\/feed(\?link=1)?$/.test(p.calls[1].url), p.calls[1].url);
   assert.strictEqual(p.calls[1].opt.method, 'POST');
   assert.strictEqual(p.calls[1].opt.headers.Authorization, 'Bearer tok');
   assert.strictEqual(p.calls[1].opt.headers['HX-Request'], 'true');

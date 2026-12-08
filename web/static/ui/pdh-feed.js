@@ -49,9 +49,10 @@
     kind = safe(kind); id = safe(id);
     if (!kind || !id) return Promise.resolve(false);
     host.pdhFeedToken = (opts && opts.token) || '';
+    host.pdhFeedLink = !!(opts && opts.link); // Kacheln: der Baustein bringt den Verweis „Öffnen“ selbst mit
     host.hidden = false;
     note(host, T('Lädt …'));
-    var url = '/work/' + kind + '/' + id + '/feed';
+    var url = '/work/' + kind + '/' + id + '/feed' + (host.pdhFeedLink ? '?link=1' : '');
     return window.fetch(url, { credentials: 'same-origin', headers: heads(host, { 'Accept': 'text/html' }) }).then(function (res) {
       if (!res.ok) throw new Error(String(res.status));
       return res.text();
@@ -99,7 +100,7 @@
     if (yes) yes.addEventListener('click', function () {
       shut();
       if (typeof window.pdhComplete !== 'function') return;
-      window.pdhComplete(kind, id, function () { if (host) open(host, kind, id, { token: token }); }, { token: token, comment: text });
+      window.pdhComplete(kind, id, function () { if (host) open(host, kind, id, { token: token, link: host.pdhFeedLink }); }, { token: token, comment: text });
     });
     if (no) no.addEventListener('click', shut);
     dlg.addEventListener('cancel', shut);
@@ -141,15 +142,47 @@
     e.preventDefault();
     if (form.pdhBusy) return; // doppeltes Absenden
     form.pdhBusy = true;
+    // Einmal-Kennung wie beim Formular mit htmx: derselbe Schlüssel wird nur einmal ausgeführt
+    form.pdhOnce = form.pdhOnce || once();
     window.fetch(form.getAttribute('hx-post') || form.getAttribute('action'), {
       method: 'POST', credentials: 'same-origin', body: fields(form),
-      headers: heads(host, { 'Accept': 'text/html', 'HX-Request': 'true', 'Content-Type': 'application/x-www-form-urlencoded' })
+      headers: heads(host, { 'Accept': 'text/html', 'HX-Request': 'true', 'Content-Type': 'application/x-www-form-urlencoded', 'X-PDH-Once': form.pdhOnce })
     }).then(function (res) { if (!res.ok && res.status !== 409 && res.status !== 400 && res.status !== 403 && res.status !== 423) throw new Error(String(res.status)); return res.text(); }).then(function (html) {
       var cur = form.closest('.wa-feed');
-      if (!cur || !swapIn(cur, '.wa-feed', html)) form.pdhBusy = false;
+      if (!cur || !swapIn(cur, '.wa-feed', html)) lost(form, host);
       else ask(host.querySelector('.wa-feed'));
-    }).catch(function () { form.pdhBusy = false; });
+    }).catch(function () { lost(form, host); });
   });
+  // Neue Einmal-Kennung (UUID); ohne https fehlt crypto.randomUUID
+  function once() {
+    if (typeof window.pdhOnce === 'function') return window.pdhOnce();
+    var b = new Uint8Array(16), c = window.crypto;
+    if (c && c.getRandomValues) c.getRandomValues(b); else for (var i = 0; i < 16; i++) b[i] = Math.random() * 256;
+    b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+    var h = Array.prototype.map.call(b, function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+    return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
+  }
+  // Antwort blieb aus oder war unbrauchbar: die Meldung ist vielleicht schon gespeichert. Das Formular
+  // bleibt gesperrt (kein stilles Freigeben, kein zweites Absenden mit neuer Kennung); „Stand neu
+  // laden“ holt den Baustein neu.
+  function lost(form, host) {
+    var feed = form.closest('.wa-feed');
+    var kind = feed ? safe(feed.getAttribute('data-wa-feed-kind')) : '', id = feed ? safe(feed.getAttribute('data-wa-feed-for')) : '';
+    var p = form.querySelector('.wa-feed-lost');
+    if (!p) {
+      p = document.createElement('p');
+      p.className = 'wa-feed-err wa-feed-lost';
+      p.setAttribute('role', 'alert');
+      form.appendChild(p);
+    }
+    p.textContent = T('Keine Antwort erhalten – die Meldung ist vielleicht schon gespeichert. Bitte den Stand neu laden.') + ' ';
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn btn-small wa-feed-reload';
+    b.textContent = T('Stand neu laden');
+    b.addEventListener('click', function () { if (kind && id) open(host, kind, id, { token: host.pdhFeedToken, link: host.pdhFeedLink }); });
+    p.appendChild(b);
+  }
   document.addEventListener('click', function (e) {
     var btn = e.target && e.target.closest ? e.target.closest('button.wa-feed-more') : null;
     var host = btn ? btn.closest('[data-feed-host]') : null;
@@ -184,16 +217,9 @@
     scope.querySelectorAll('.wa-reading').forEach(function (r) { r.classList.remove('wa-reading'); });
     if (same) { close(host); return; }
     row.classList.add('wa-reading');
-    open(host, row.getAttribute('data-feed-kind'), row.getAttribute('data-feed-id')).then(function (ok) {
-      // Berührung kennt keinen Doppelklick: der Verweis „Öffnen“ führt zur Seite des Vorgangs
-      if (!ok || !tile || !row.classList.contains('wa-reading')) return;
-      var a = document.createElement('a');
-      a.className = 'wa-feed-open';
-      a.setAttribute('href', row.getAttribute('href'));
-      a.textContent = T('Öffnen');
-      var head = host.querySelector('.wa-feed-head');
-      if (head) head.appendChild(a);
-    });
+    // Kachel: Berührung kennt keinen Doppelklick, deshalb bringt der Baustein den Verweis „Öffnen“
+    // selbst mit (link=1) – er bleibt so auch nach dem Absenden und bei Meldungen mit Fehler
+    open(host, row.getAttribute('data-feed-kind'), row.getAttribute('data-feed-id'), { link: tile });
   });
   document.addEventListener('dblclick', function (e) {
     var a = e.target && e.target.closest ? e.target.closest('a.dw-li[data-feed-kind]') : null;

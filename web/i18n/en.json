@@ -2778,5 +2778,17 @@
  "Bitte eine Meldung eingeben.": "Please enter a report.",
  "Dafür fehlt die Berechtigung.": "You do not have permission for this.",
  "Diese Art von Meldung gibt es hier nicht.": "This kind of report is not available here.",
- "Lösung": "Solution"
+ "Lösung": "Solution",
+ "Die Meldung konnte nicht gespeichert werden.": "The message could not be saved.",
+ "Hier können keine Kommentare eingetragen werden.": "Comments cannot be added here.",
+ "Hier können keine Maßnahmen eingetragen werden.": "Actions cannot be added here.",
+ "Unbekannt": "Unknown",
+ "Ursache ergänzt": "Cause added",
+ "Lösung ergänzt": "Solution added",
+ "Maßnahme ergänzt": "Action added",
+ "Die Meldung darf höchstens %d Zeichen haben.": "The message may have at most %d characters.",
+ "Die Eingabe ist ungültig oder zu groß.": "The input is invalid or too large.",
+ "Gezeigt werden die neuesten 1000 Einträge.": "The newest 1000 entries are shown.",
+ "Keine Antwort erhalten – die Meldung ist vielleicht schon gespeichert. Bitte den Stand neu laden.": "No reply received – the message may already be saved. Please reload the current state.",
+ "Stand neu laden": "Reload state"
 }

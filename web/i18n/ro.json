@@ -2778,5 +2778,17 @@
  "Bitte eine Meldung eingeben.": "Introduceți o raportare.",
  "Dafür fehlt die Berechtigung.": "Nu aveți permisiunea pentru aceasta.",
  "Diese Art von Meldung gibt es hier nicht.": "Acest tip de raportare nu este disponibil aici.",
- "Lösung": "Soluție"
+ "Lösung": "Soluție",
+ "Die Meldung konnte nicht gespeichert werden.": "Mesajul nu a putut fi salvat.",
+ "Hier können keine Kommentare eingetragen werden.": "Aici nu se pot adăuga comentarii.",
+ "Hier können keine Maßnahmen eingetragen werden.": "Aici nu se pot adăuga măsuri.",
+ "Unbekannt": "Necunoscut",
+ "Ursache ergänzt": "Cauză adăugată",
+ "Lösung ergänzt": "Soluție adăugată",
+ "Maßnahme ergänzt": "Măsură adăugată",
+ "Die Meldung darf höchstens %d Zeichen haben.": "Mesajul poate avea cel mult %d caractere.",
+ "Die Eingabe ist ungültig oder zu groß.": "Introducerea este nevalidă sau prea mare.",
+ "Gezeigt werden die neuesten 1000 Einträge.": "Sunt afișate cele mai noi 1000 de intrări.",
+ "Keine Antwort erhalten – die Meldung ist vielleicht schon gespeichert. Bitte den Stand neu laden.": "Nu s-a primit niciun răspuns – mesajul poate fi deja salvat. Reîncărcați starea actuală.",
+ "Stand neu laden": "Reîncarcă starea"
 }

@@ -2778,5 +2778,17 @@
  "Bitte eine Meldung eingeben.": "Lütfen bir bildirim girin.",
  "Dafür fehlt die Berechtigung.": "Bunun için yetkiniz yok.",
  "Diese Art von Meldung gibt es hier nicht.": "Bu tür bildirim burada kullanılamaz.",
- "Lösung": "Çözüm"
+ "Lösung": "Çözüm",
+ "Die Meldung konnte nicht gespeichert werden.": "Mesaj kaydedilemedi.",
+ "Hier können keine Kommentare eingetragen werden.": "Buraya yorum eklenemez.",
+ "Hier können keine Maßnahmen eingetragen werden.": "Buraya önlem eklenemez.",
+ "Unbekannt": "Bilinmiyor",
+ "Ursache ergänzt": "Neden eklendi",
+ "Lösung ergänzt": "Çözüm eklendi",
+ "Maßnahme ergänzt": "Önlem eklendi",
+ "Die Meldung darf höchstens %d Zeichen haben.": "Mesaj en fazla %d karakter olabilir.",
+ "Die Eingabe ist ungültig oder zu groß.": "Giriş geçersiz veya çok büyük.",
+ "Gezeigt werden die neuesten 1000 Einträge.": "En yeni 1000 kayıt gösterilir.",
+ "Keine Antwort erhalten – die Meldung ist vielleicht schon gespeichert. Bitte den Stand neu laden.": "Yanıt alınamadı – mesaj belki zaten kaydedildi. Lütfen güncel durumu yeniden yükleyin.",
+ "Stand neu laden": "Durumu yeniden yükle"
 }

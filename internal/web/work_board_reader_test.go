@@ -14,8 +14,9 @@ func boardReaderTestPages(t *testing.T) (full, plain string) {
 	tmpl := loadTestTemplates(t)
 	k := workKinds["fault"]
 	cards := []workCard{
-		{ID: "f1", Title: "Presse steht", Status: "detected", Movable: true, MoveDirect: true},
-		{ID: "f2", Title: "Band quietscht", Status: "detected", Movable: true, Mine: true},
+		{ID: "11111111-1111-4111-8111-111111111111", Title: "Presse steht", Status: "detected", Movable: true, MoveDirect: true},
+		{ID: "22222222-2222-4222-8222-222222222222", Title: "Band quietscht", Status: "detected", Movable: true, Mine: true},
+		{ID: "plan:u1", Title: "Anstehend", Status: "detected"}, // keine echte Kennung
 	}
 	// nur der Baustein des Boards (die ganze Seite hängt am Rahmen und ist für die DOM-Attrappe zu groß)
 	one := func(a workArea) string {
@@ -36,7 +37,7 @@ func boardReaderTestPages(t *testing.T) (full, plain string) {
 func TestBoardReaderMarkup(t *testing.T) {
 	full, plain := boardReaderTestPages(t)
 	for name, page := range map[string]string{"mit Recht": full, "ohne Recht": plain} {
-		if !strings.Contains(page, `class="kvp-board wa-board"`) || !strings.Contains(page, `data-id="f1" data-kind="fault"`) {
+		if !strings.Contains(page, `class="kvp-board wa-board"`) || !strings.Contains(page, `data-id="11111111-1111-4111-8111-111111111111" data-kind="fault"`) {
 			t.Errorf("%s: Board oder Karte ohne die Merkmale für den Lesebereich", name)
 		}
 	}

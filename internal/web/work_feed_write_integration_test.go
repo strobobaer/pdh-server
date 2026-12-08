@@ -248,3 +248,128 @@ func TestWorkFeedAddOnce(t *testing.T) {
 		t.Errorf("doppelt abgesendet: %d Kommentare", n)
 	}
 }
+
+// W1 der Schlussprüfung: der Abschluss über den Assistenten überschreibt eine im Lesebereich
+// ergänzte Ursache und Lösung nicht (Störung, Ticket, Aufgabe). Gleicher Text wie der letzte
+// Eintrag (der Assistent öffnet vorbelegt) bleibt einmal stehen, ein anderer wird angehängt.
+func TestWorkFeedCloseKeepsCauseAndResolution(t *testing.T) {
+	e := newWFEnv(t)
+	e.h.tmpl = loadTestTemplates(t)
+	u := e.roleUser("wfclose", e.deptA)
+	for _, p := range []string{"tickets.edit", "faults.edit", "tasks.edit"} {
+		e.grant(u.ID, p, e.deptA, true)
+	}
+	e.warm()
+	h := feedRouter(e)
+	kinds := []struct {
+		kind, table string
+		id          string
+		resolve     func(id, res, cause string) error
+	}{
+		{"ticket", "tickets", e.ticket("Abschluss T", "open", e.other),
+			func(id, res, cause string) error { return e.h.tickets.Resolve(e.ctx, id, res, cause, u.ID, true) }},
+		{"fault", "faults", e.id(`INSERT INTO faults (title, description, severity, status, created_by) VALUES ($1, '', 'low', 'detected', $2::uuid) RETURNING id::text`, "Abschluss S "+e.sfx, e.other),
+			func(id, res, cause string) error { return e.h.faults.Resolve(e.ctx, id, res, cause, u.ID, true) }},
+		{"task", "tasks", e.id(`INSERT INTO tasks (title, status, created_by) VALUES ($1, 'open', $2::uuid) RETURNING id::text`, "Abschluss A "+e.sfx, e.other),
+			func(id, res, cause string) error { return e.h.tasks.Resolve(e.ctx, id, res, cause, u.ID, true) }},
+	}
+	for _, k := range kinds {
+		e.exec(`UPDATE `+k.table+` SET infrastructure_id = $2::uuid WHERE id = $1::uuid`, k.id, e.infraA)
+		for _, f := range []url.Values{feedForm("cause", "Dichtung porös"), feedForm("resolution", "Dichtung ersetzt"), feedForm("action", "Dichtung getauscht")} {
+			if rec := feedPost(h, u, k.kind, k.id, f, nil); rec.Code != 200 {
+				t.Fatalf("%s %v: %d %s", k.kind, f, rec.Code, rec.Body.String())
+			}
+		}
+		// der Assistent schickt den vorbelegten Text und eine leere Ursache
+		if err := k.resolve(k.id, "Dichtung ersetzt", ""); err != nil {
+			t.Fatalf("%s abschließen: %v", k.kind, err)
+		}
+		var cause, res string
+		e.must(e.pool.QueryRow(e.ctx, `SELECT COALESCE(root_cause,''), COALESCE(resolution,'') FROM `+k.table+` WHERE id = $1::uuid`, k.id).Scan(&cause, &res))
+		if !strings.Contains(cause, "Dichtung porös") {
+			t.Errorf("%s: Ursache verloren: %q", k.kind, cause)
+		}
+		if strings.Count(res, "Dichtung ersetzt") != 1 {
+			t.Errorf("%s: gleicher Text darf nicht doppelt stehen: %q", k.kind, res)
+		}
+	}
+	// anderer Text: wird als neuer Eintrag angehängt, der alte bleibt
+	id := e.ticket("Abschluss T2", "open", e.other)
+	e.exec(`UPDATE tickets SET infrastructure_id = $2::uuid WHERE id = $1::uuid`, id, e.infraA)
+	for _, f := range []url.Values{feedForm("resolution", "Erste Lösung"), feedForm("action", "Teil getauscht")} {
+		if rec := feedPost(h, u, "ticket", id, f, nil); rec.Code != 200 {
+			t.Fatalf("%v: %d", f, rec.Code)
+		}
+	}
+	if err := e.h.tickets.Resolve(e.ctx, id, "Zweite Lösung", "", u.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	var res string
+	e.must(e.pool.QueryRow(e.ctx, `SELECT COALESCE(resolution,'') FROM tickets WHERE id = $1::uuid`, id).Scan(&res))
+	if !strings.Contains(res, "Erste Lösung") || !strings.Contains(res, ": Zweite Lösung") {
+		t.Errorf("beide Lösungen müssen bleiben: %q", res)
+	}
+	req := withUser(httptest.NewRequest("GET", "/work/ticket/"+id+"/feed", nil), u)
+	d, err := e.h.loadWorkFeed(req, workKinds["ticket"], id, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := feedSec(d, "cause"); len(c.Entries) != 2 {
+		t.Errorf("Einträge: %+v", c.Entries)
+	}
+}
+
+// Schlusskorrektur: htmx-Antwort auf einen archivierten Vorgang zeigt die Meldung (Codex 4),
+// Verweis „Öffnen“ bleibt beim Absenden (Codex 7), Wartungs-Maßnahme schreibt eine Verlaufszeile (K3),
+// englische Fehlermeldung ohne htmx (W4).
+func TestWorkFeedSchlusskorrektur(t *testing.T) {
+	e := newWFEnv(t)
+	e.h.tmpl = loadTestTemplates(t)
+	u := e.roleUser("wfsk", e.deptA)
+	e.grant(u.ID, "tickets.edit", e.deptA, true)
+	e.grant(u.ID, "maintenance.edit", e.deptA, true)
+	e.warm()
+	id := e.ticket("Schlusskorrektur", "open", e.other)
+	e.exec(`UPDATE tickets SET infrastructure_id = $2::uuid WHERE id = $1::uuid`, id, e.infraA)
+	h := feedRouter(e)
+
+	// Codex 7: ?link=1 bleibt im Formular der Antwort
+	req := httptest.NewRequest("POST", "/work/ticket/"+id+"/feed?link=1", strings.NewReader(feedForm("comment", " ").Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("HX-Request", "true")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, withUser(req, u))
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "?link=1") || !strings.Contains(rec.Body.String(), "wa-feed-open") {
+		t.Errorf("Verweis bleibt: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// W4: englische Meldung ohne htmx
+	req = httptest.NewRequest("POST", "/work/ticket/"+id+"/feed", strings.NewReader(feedForm("comment", " ").Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(&http.Cookie{Name: "lang", Value: "en"})
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, withUser(req, u))
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("leer: %d %q", rec.Code, rec.Body.String())
+	}
+
+	// K3: Maßnahme am Wartungsauftrag schreibt eine Verlaufszeile
+	mid := e.id(`INSERT INTO maintenance_tasks (title, infrastructure_id, priority, status, due_date, assigned_to, created_by)
+		VALUES ($1, $2::uuid, 'low', 'open', now() + interval '1 day', $3::uuid, $3::uuid) RETURNING id::text`, "SK Wartung "+e.sfx, e.infraA, e.other)
+	if rec := feedPost(h, u, "maintenance", mid, feedForm("action", "Filter gewechselt"), nil); rec.Code != 200 {
+		t.Fatalf("Wartung Maßnahme: %d", rec.Code)
+	}
+	if n := e.count(`SELECT COUNT(*) FROM record_history WHERE ref_id = $1::uuid AND message = 'Maßnahme ergänzt'`, mid); n != 1 {
+		t.Errorf("Verlaufszeile der Maßnahme: %d", n)
+	}
+
+	// Codex 3/4: archiviert - auch mit htmx nichts geschrieben, Meldung sichtbar
+	e.exec(`UPDATE tickets SET status = 'closed', archived_at = now() WHERE id = $1::uuid`, id)
+	rec = feedPost(h, u, "ticket", id, feedForm("comment", "zu spät"), map[string]string{"HX-Request": "true"})
+	if rec.Code != http.StatusLocked && !(rec.Code == 200 && strings.Contains(rec.Body.String(), "wa-feed-err")) {
+		t.Errorf("htmx archiviert: %d %s", rec.Code, rec.Body.String())
+	}
+	if n := e.count(`SELECT COUNT(*) FROM ticket_comments WHERE ticket_id = $1::uuid`, id); n != 0 {
+		t.Errorf("archiviert beschrieben: %d", n)
+	}
+}

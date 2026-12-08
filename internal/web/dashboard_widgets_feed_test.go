@@ -126,6 +126,7 @@ func TestFeedTilesScriptBehaviour(t *testing.T) {
 	}})
 	d := feedTestData()
 	d.CanWrite = true
+	d.URL, d.OpenLink = "/tickets/7", true // Kachel: der Baustein bringt den Verweis „Öffnen“ mit (link=1)
 	d.Kinds = []feedWriteKind{{Key: "comment", Label: "Kommentar"}}
 	b, err := json.Marshal(map[string]string{"tiles": tiles, "feed": feedRender(t, "wa-feed", d)})
 	if err != nil {
@@ -179,5 +180,23 @@ func TestDashboardFeedWiring(t *testing.T) {
 	}
 	if !strings.Contains(uiFile(t, "pdh.css"), ".dw-li.wa-reading") {
 		t.Error("pdh.css: gelesene Kachel nicht gestaltet")
+	}
+}
+
+// K1: der klassische Rahmen lädt die Gestaltung des Bausteins nicht (er bleibt Byte für Byte gleich).
+func TestFeedCSSOnlyInNewFrame(t *testing.T) {
+	shared, err := os.ReadFile(filepath.Join("..", "..", "web", "templates", "widgets", "frame_shared.gohtml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(shared), "pdh-feed.css") {
+		t.Error("frame_shared.gohtml lädt pdh-feed.css auch im klassischen Rahmen")
+	}
+	neu, err := os.ReadFile(filepath.Join("..", "..", "web", "templates", "frame.gohtml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(neu), "pdh-feed.css") {
+		t.Error("frame.gohtml lädt pdh-feed.css nicht")
 	}
 }

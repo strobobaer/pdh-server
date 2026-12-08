@@ -2778,5 +2778,17 @@
  "Bitte eine Meldung eingeben.": "Внесете пријава.",
  "Dafür fehlt die Berechtigung.": "Немате дозвола за ова.",
  "Diese Art von Meldung gibt es hier nicht.": "Овој вид пријава не е достапен овде.",
- "Lösung": "Решение"
+ "Lösung": "Решение",
+ "Die Meldung konnte nicht gespeichert werden.": "Пораката не можеше да се зачува.",
+ "Hier können keine Kommentare eingetragen werden.": "Тука не може да се внесуваат коментари.",
+ "Hier können keine Maßnahmen eingetragen werden.": "Тука не може да се внесуваат мерки.",
+ "Unbekannt": "Непознато",
+ "Ursache ergänzt": "Причината е дополнета",
+ "Lösung ergänzt": "Решението е дополнето",
+ "Maßnahme ergänzt": "Мерката е дополнета",
+ "Die Meldung darf höchstens %d Zeichen haben.": "Пораката може да има најмногу %d знаци.",
+ "Die Eingabe ist ungültig oder zu groß.": "Внесот е неважечки или преголем.",
+ "Gezeigt werden die neuesten 1000 Einträge.": "Се прикажуваат најновите 1000 записи.",
+ "Keine Antwort erhalten – die Meldung ist vielleicht schon gespeichert. Bitte den Stand neu laden.": "Не е примен одговор – пораката можеби е веќе зачувана. Повторно вчитајте ја состојбата.",
+ "Stand neu laden": "Повторно вчитај состојба"
 }
