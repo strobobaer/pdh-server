@@ -310,7 +310,7 @@ func (h *Handler) TerminalDeviceLogin(w http.ResponseWriter, r *http.Request) {
 type terminalDeviceRow struct {
 	ID, Name, AdminURL         string
 	Created, LastSeen, Revoked string
-	LocalPort                  int // lokaler Port der Startseite, nur gesetzt wenn er von 8080 abweicht
+	LocalPort                  int    // lokaler Port der Startseite, nur gesetzt wenn er von 8080 abweicht
 	Route                      string // Verbindungsweg: „LAN“ oder „Tailnet“
 }
 
@@ -396,7 +396,11 @@ func deleteTerminalDeviceTx(ctx context.Context, tx pgx.Tx, devID string) error 
 	if _, err := tx.Exec(ctx, `DELETE FROM terminal_pdh_sessions WHERE device_id = $1::uuid`, devID); err != nil {
 		return err
 	}
-	_, err := tx.Exec(ctx, `DELETE FROM terminal_devices WHERE id = $1::uuid`, devID)
+	// erst das Gerät (hält die Sperre gegen paralleles Merken des Tailnet-Wegs), dann dessen Merkzeile
+	if _, err := tx.Exec(ctx, `DELETE FROM terminal_devices WHERE id = $1::uuid`, devID); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `DELETE FROM app_settings WHERE key = $1`, keyTerminalTailnetSeenPrefix+devID)
 	return err
 }
 

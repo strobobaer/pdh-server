@@ -109,7 +109,7 @@
   </form>
 </div>{{end}}
 <!DOCTYPE html>
-<html lang="de" data-theme="{{if eq .Scheme "light"}}light{{else}}dark{{end}}">
+<html lang="de" data-pdh-terminal data-theme="{{if eq .Scheme "light"}}light{{else}}dark{{end}}">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -974,6 +974,7 @@ connect();
 {{if and .CardEvents (ne .Mode "schoner") (ne .Mode "assistent")}}{{template "t-cardbar" .}}{{template "t-cardlogin" .}}{{end}}
 <script src="{{uiURL "pdh-material.js"}}"></script>
 <script src="{{uiURL "pdh-slides.js"}}"></script>
+<script src="{{uiURL "pdh-camera.js"}}"></script>
 <script src="/terminal/terminal.js?v={{appVersion}}"></script>
 {{if and (eq .Mode "assistent") .Wiz.Can}}<script src="/terminal/terminal-wizard.js?v={{appVersion}}"></script>{{end}}
 </body>
