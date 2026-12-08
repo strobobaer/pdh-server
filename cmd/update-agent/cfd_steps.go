@@ -503,8 +503,10 @@ func (a *updateAgent) cfdRestartStep(ctx context.Context, j *cfdJob, persist fun
 	if err != nil {
 		log.Printf("cloudflared: systemctl try-restart: %s", cfdRedact(err.Error()))
 	}
-	if rollback {
-		a.cfdEnsureRunning(ctx, j)
+	if rollback && !a.cfdEnsureRunning(ctx, j) { // der Dienst ließ sich nicht wieder starten: nicht 2 min warten
+		j.ConsoleCmd = cfdStartCmd
+		a.cfdFinish(j, cfdOutBroken, "Rückfall: der Dienst cloudflared ließ sich nicht wieder starten. Tunnel gestört: bitte an der Konsole prüfen")
+		return
 	}
 	if svc, serr := a.cfdServiceState(ctx); serr == nil {
 		j.NRestarts = svc.NRestarts
