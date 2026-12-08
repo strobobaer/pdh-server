@@ -2,6 +2,8 @@
 
 Stand 08.12.2026, Branch `feature/vorgang-lesebereich`.
 
+Bestätigt vom Anwender am 08.12.2026 („passt“).
+
 ## Anlass (Anwender 08.12.2026, wörtlich)
 
 - „in der listendarstellung der Vorgönge fehlen die Kommentare, mitteilungen meldungen massnahmen ursachen als liste wenn ein vorgang ausgewählt ist“
