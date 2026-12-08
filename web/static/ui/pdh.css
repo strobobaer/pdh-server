@@ -1124,3 +1124,12 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 .wa-tag.t-chat{color:var(--chat);background:var(--chat-soft)}
 .wa-tag.t-link{color:var(--err);background:var(--err-soft)}
 .wa-tag.t-history{color:var(--muted);background:var(--fill-hover)}
+/* Lesebereich unter dem Board (pdh-board.js, Aufgabe 6 Lesebereich): Meldungen der gewählten Karte */
+.wa-card .wa-card-link{cursor:pointer}
+.wa-card.wa-reading{outline:2px solid var(--accent);outline-offset:-1px}
+.wa-board-reader{margin-top:var(--sp-3);padding:var(--sp-3);border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg2);min-width:0;max-width:100%;overflow-wrap:anywhere}
+.wa-board-reader[hidden]{display:none}
+.wa-board-reader-bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-2)}
+.wa-board-reader-n{flex:1 1 12em;min-width:0;font-size:var(--fs-sm);color:var(--text)}
+.wa-board-reader-open[hidden]{display:none}
+@media print{.wa-board-reader{display:none!important}}
