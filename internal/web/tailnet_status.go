@@ -24,10 +24,12 @@ import (
 // Der Prozess bekommt eine schlanke feste Umgebung (nie die des PDH mit ihren Geheimnissen).
 
 const (
-	tailnetCmdTimeout = 4 * time.Second
-	tailnetMaxOutput  = 8 << 20 // mehr lesen wir nie
-	tailnetCacheFor   = 15 * time.Second
+	tailnetMaxOutput = 8 << 20 // mehr lesen wir nie
+	tailnetCacheFor  = 15 * time.Second
 )
+
+// tailnetCmdTimeout: gemeinsame Frist für alles, was zu einer Abfrage gehört (auch der Rückfall). In Tests kürzer.
+var tailnetCmdTimeout = 4 * time.Second
 
 // tailnetRunner führt `tailscale <args>` aus und liefert die Standardausgabe. In Tests austauschbar.
 var tailnetRunner = runTailscale
@@ -110,21 +112,23 @@ func classifyTailnetErr(err error) tailnetProblem {
 
 // tailnetLocal: das Wenige, das die Seite zeigt.
 type tailnetLocal struct {
-	Installed    bool           // tailscale gefunden
-	Readable     bool           // Abfrage hat geantwortet
-	Problem      tailnetProblem // wenn nicht lesbar
-	LoggedIn     bool           // BackendState == Running
-	State        string         // Zustand wie von Tailscale gemeldet (nur eine Auswahl wird gezeigt)
-	Name         string         // Name im Tailnet ohne Punkt am Ende
-	Addrs        []string       // Tailnet-Adressen
-	ServeKnown   bool           // serve status gelesen
-	ServeHTTPS   bool           // https auf Port 443 wird durch „tailscale serve“ bedient
-	ServeProxy   string         // Ziel von „/“ auf Port 443 für den eigenen Namen (nur Schema, Host, Port)
-	ServeNoEntry bool           // kein Serve-Eintrag auf 443 für diesen Server
-	ServeOthers  []string       // Namen anderer Hosts mit Eintrag auf 443
-	FunnelPorts  []string       // Ports mit eingeschaltetem Funnel
-	ServeToPDH   bool           // das Ziel ist das PDH selbst
-	Funnel       bool           // Funnel für Port 443 an: öffentlich im Internet
+	Installed      bool           // tailscale gefunden
+	Readable       bool           // Abfrage hat geantwortet
+	Problem        tailnetProblem // wenn nicht lesbar
+	LoggedIn       bool           // BackendState == Running
+	State          string         // Zustand wie von Tailscale gemeldet (nur eine Auswahl wird gezeigt)
+	Name           string         // Name im Tailnet ohne Punkt am Ende
+	Addrs          []string       // Tailnet-Adressen
+	ServeKnown     bool           // serve status gelesen
+	ServeHTTPS     bool           // https auf Port 443 wird durch „tailscale serve“ bedient
+	ServeProxy     string         // Ziel von „/“ auf Port 443 für den eigenen Namen (nur Schema, Host, Port)
+	ServeNoEntry   bool           // kein Serve-Eintrag auf 443 für diesen Server
+	ServeOthers    []string       // Namen anderer Hosts mit Eintrag auf 443
+	FunnelPorts    []string       // Ports mit eingeschaltetem Funnel
+	FunnelCmdPorts []string       // davon Ports, für die ein genauer Abschaltbefehl sicher passt (https, Wurzelpfad, Hintergrund)
+	FunnelOther    bool           // mindestens ein Port ohne sicheren Befehl (TCP, eigener Pfad, Vordergrund-Sitzung)
+	ServeToPDH     bool           // das Ziel ist das PDH selbst
+	Funnel         bool           // Funnel für Port 443 an: öffentlich im Internet
 }
 
 // SuggestURL: der Name als Vorschlag für das Feld (https://name.ts.net), leer wenn unbrauchbar.
@@ -177,9 +181,11 @@ type tsStatusJSON struct {
 	} `json:"Self"`
 }
 
-type tsServeJSON struct {
+// tsServeConfig: eine Serve-Konfiguration (hintergrund) oder eine Vordergrund-Sitzung (ipn/serve.go).
+type tsServeConfig struct {
 	TCP map[string]struct {
-		HTTPS bool `json:"HTTPS"`
+		HTTPS      bool   `json:"HTTPS"`
+		TCPForward string `json:"TCPForward"`
 	} `json:"TCP"`
 	Web map[string]struct {
 		Handlers map[string]struct {
@@ -187,6 +193,11 @@ type tsServeJSON struct {
 		} `json:"Handlers"`
 	} `json:"Web"`
 	AllowFunnel map[string]bool `json:"AllowFunnel"`
+}
+
+type tsServeJSON struct {
+	tsServeConfig
+	Foreground map[string]tsServeConfig `json:"Foreground"` // Sitzungs-ID → Konfiguration (ohne --bg)
 }
 
 // pdhServerPort: Port, auf dem dieses PDH lauscht (Vorgabe 8090).
@@ -220,48 +231,82 @@ func parseTailnetServe(raw []byte, pdhPort, selfName string, t *tailnetLocal) {
 		return
 	}
 	t.ServeKnown = true
-	// Der Tailnet-Name der Terminals hat keinen Port: gemeint ist https auf Port 443.
-	if p, ok := sv.TCP["443"]; ok && p.HTTPS {
-		t.ServeHTTPS = true
+	// Hintergrund-Konfiguration zuerst, dann die Vordergrund-Sitzungen in fester Reihenfolge.
+	ids := make([]string, 0, len(sv.Foreground))
+	for id := range sv.Foreground {
+		ids = append(ids, id)
 	}
-	// Maßgeblich ist nur der Eintrag des eigenen Namens auf 443. Fehlt er, wird nie auf einen fremden
-	// Host ausgewichen: ServeNoEntry, ServeToPDH bleibt false; andere Hosts stehen nur als Namensliste.
-	keys := make([]string, 0, len(sv.Web))
-	for k := range sv.Web {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	for _, hostport := range keys {
-		host, port, err := net.SplitHostPort(hostport)
-		if err != nil || port != "443" {
-			continue
+	sort.Strings(ids)
+	ports := map[string]bool{} // Funnel-Port → es gibt einen sicheren Abschaltbefehl
+	apply := func(c tsServeConfig, foreground bool) {
+		// Der Tailnet-Name der Terminals hat keinen Port: gemeint ist https auf Port 443.
+		if p, ok := c.TCP["443"]; ok && p.HTTPS {
+			t.ServeHTTPS = true
 		}
-		host = strings.ToLower(strings.TrimSuffix(host, "."))
-		if selfName == "" || host != selfName {
-			if len(t.ServeOthers) < 5 && len(host) <= 80 {
-				t.ServeOthers = append(t.ServeOthers, host)
+		keys := make([]string, 0, len(c.Web))
+		for k := range c.Web {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, hostport := range keys {
+			host, port, err := net.SplitHostPort(hostport)
+			if err != nil || port != "443" {
+				continue
 			}
-			continue
+			host = strings.ToLower(strings.TrimSuffix(host, "."))
+			if selfName == "" || host != selfName {
+				if len(t.ServeOthers) < 5 && len(host) <= 80 {
+					t.ServeOthers = append(t.ServeOthers, host)
+				}
+				continue
+			}
+			if h, ok := c.Web[hostport].Handlers["/"]; ok && t.ServeProxy == "" {
+				t.ServeProxy = safeProxy(h.Proxy)
+				t.ServeToPDH = serveTargetIsPDH(h.Proxy, pdhPort)
+			}
 		}
-		if h, ok := sv.Web[hostport].Handlers["/"]; ok {
-			t.ServeProxy = safeProxy(h.Proxy)
-			t.ServeToPDH = serveTargetIsPDH(h.Proxy, pdhPort)
+		for hostport, on := range c.AllowFunnel { // Funnel auf irgendeinem Port macht den Server öffentlich
+			if !on {
+				continue
+			}
+			_, port, err := net.SplitHostPort(hostport)
+			if err != nil || len(port) > 5 {
+				continue
+			}
+			safe := !foreground
+			if tcp, ok := c.TCP[port]; !ok || !tcp.HTTPS || tcp.TCPForward != "" {
+				safe = false // TCP-Weiterleitung oder unbekannt
+			}
+			w, ok := c.Web[hostport]
+			if !ok || len(w.Handlers) == 0 {
+				safe = false
+			}
+			for path := range w.Handlers {
+				if path != "/" {
+					safe = false // eigener Pfad: der Befehl müsste den Pfad nennen
+				}
+			}
+			if prev, seen := ports[port]; seen {
+				safe = safe && prev // in einer Konfiguration unsicher: insgesamt unsicher
+			}
+			ports[port] = safe
 		}
+	}
+	apply(sv.tsServeConfig, false)
+	for _, id := range ids {
+		apply(sv.Foreground[id], true)
 	}
 	t.ServeNoEntry = t.ServeProxy == ""
-	ports := map[string]bool{}
-	for hostport, on := range sv.AllowFunnel { // Funnel auf irgendeinem Port macht den Server öffentlich
-		if !on {
-			continue
-		}
-		if _, port, err := net.SplitHostPort(hostport); err == nil && len(port) <= 5 {
-			ports[port] = true
-		}
-	}
-	for port := range ports {
+	for port, safe := range ports {
 		t.FunnelPorts = append(t.FunnelPorts, port)
+		if safe {
+			t.FunnelCmdPorts = append(t.FunnelCmdPorts, port)
+		} else {
+			t.FunnelOther = true
+		}
 	}
 	sort.Strings(t.FunnelPorts)
+	sort.Strings(t.FunnelCmdPorts)
 	t.Funnel = len(t.FunnelPorts) > 0
 }
 
@@ -293,9 +338,11 @@ func readTailnetLocal(ctx context.Context) tailnetLocal {
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		rawSt, errSt = tailnetRunner(ctx, "status", "--json", "--peers=false")
+		sctx, cancel := context.WithTimeout(ctx, tailnetCmdTimeout) // eine Frist für beide Aufrufe
+		defer cancel()
+		rawSt, errSt = tailnetRunner(sctx, "status", "--json", "--peers=false")
 		if errSt != nil && flagRejected(errSt) { // ältere Version ohne --peers
-			rawSt, errSt = tailnetRunner(ctx, "status", "--json")
+			rawSt, errSt = tailnetRunner(sctx, "status", "--json")
 		}
 	}()
 	go func() {

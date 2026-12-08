@@ -2760,5 +2760,11 @@
  "kein Serve-Eintrag für diesen Server": "nicio intrare serve pentru acest server",
  "Einträge auf Port 443 haben nur:": "Intrări pe portul 443 au doar:",
  "Funnel ist eingeschaltet: Der Server ist öffentlich im Internet erreichbar. Betroffene Ports:": "Funnel este activat: serverul este accesibil public pe internet. Porturi afectate:",
- "Bitte je Port abschalten:": "Dezactivează pentru fiecare port:"
+ "Bitte je Port abschalten:": "Dezactivează pentru fiecare port:",
+ "F": "e",
+ "V": "e",
+ "V": "z",
+ "P": "y",
+ "П": "г",
+ "Freigaben ansehen mit „tailscale funnel status“ und dort mit denselben Angaben abschalten (Vordergrund-Sitzung: Prozess beenden).": "Vezi partajările cu „tailscale funnel status” și dezactiveaz-le acolo cu aceleași detalii (sesiune în prim-plan: oprește procesul)."
 }
