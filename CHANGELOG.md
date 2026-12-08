@@ -20,10 +20,12 @@ im Kapitel „Versionen & Updates“ an.
 - Das Organigramm gibt es als Ansicht und als Eintrag im Baum; die im Baum gewählte Abteilung ist dort hervorgehoben.
 - „Rollen & Rechte“ zeigt links die Rangstufen mit ihren Rollen. Ein Klick auf eine Rolle zeigt in der Mitte nur ihre Rechte; „Rang ändern“, „Abteilung“ und „Löschen“ stehen im Menüband und sind bei zu niedrigem Rang grau.
 - Das Handbuch zeigt eine Skizze der neuen Personenseiten und erklärt Personen und Rollen in „So geht's“-Schritten.
+- Im Bereich Verwaltung der neuen Oberfläche gibt es oben nur noch drei Reiter: „Systemeinstellungen“, „Benutzer & Abteilungen“ und „Rollen & Rechte“. Einen Reiter siehst du nur, wenn du mindestens eine seiner Seiten öffnen darfst; die Funktionen der offenen Seite stehen unter dem aktiven Reiter.
 
 ### Geändert
 
 - Die Seiten Benutzer, Abteilungen & Gruppen, Organigramm und Rollen & Rechte haben im neuen Rahmen keine zweite Überschrift mehr; der klassische Rahmen bleibt unverändert.
+- Die Gruppe „Oberfläche“ unter „Ansicht“ im Menüband entfällt: Gestaltung und Seitenaufbau stehen im Einstellbaum unter „Stammdaten & Gestaltung“. Die übrigen Verwaltungsseiten bleiben im Bereich (Bereichsleiste, Favoriten, Strg+K), haben aber keinen eigenen Reiter mehr.
 ## [0.82.121] – 2026-12-08
 
 ### Neu

@@ -145,14 +145,19 @@ func ribbonFor(b *BaseData) []ribbonTab {
 
 	// ── Bänder des Bereichs ──
 	pageTab := false
-	for _, it := range b.Rail.Tabs {
-		t := ribbonTab{Key: it.Key, Label: it.Label, Href: it.Href, Band: true, External: it.External, Page: it.Page != "" && it.Page == b.Page}
-		if t.Page {
-			t.Groups = pa.Band
-			t.Selected = true
-			pageTab = true
+	if b.Rail.Current == "verwaltung" { // drei Reiter statt einer je Verwaltungsseite (verwaltung_tabs.go)
+		vt, carried := verwaltungTabs(b, pa)
+		tabs, pageTab = append(tabs, vt...), carried
+	} else {
+		for _, it := range b.Rail.Tabs {
+			t := ribbonTab{Key: it.Key, Label: it.Label, Href: it.Href, Band: true, External: it.External, Page: it.Page != "" && it.Page == b.Page}
+			if t.Page {
+				t.Groups = pa.Band
+				t.Selected = true
+				pageTab = true
+			}
+			tabs = append(tabs, t)
 		}
-		tabs = append(tabs, t)
 	}
 	// Vorgangsseite ohne passenden Bereichsreiter (z. B. nur beteiligt, ohne Menüeintrag):
 	// eigener Reiter der Seite, sonst fehlte das Band – die Reiterleiste der Detailseite
@@ -200,14 +205,8 @@ func ribbonFor(b *BaseData) []ribbonTab {
 		}
 		viewItems = append(viewItems, adjust)
 	}
-	if can(permUIDefaults) { // Oberfläche der Firma (Gestaltung, Seitenaufbau)
-		ui := act("m-ui", "Oberfläche", "ti-layout", "", "")
-		ui.Menu = []ribbonItem{
-			{Key: "ui-catalog", Label: l("Gestaltung"), Icon: "ti-palette", Href: "/admin/gestaltung"},
-			{Key: "ui-layout", Label: l("Seitenaufbau"), Icon: "ti-layout", Href: "/admin/gestaltung/seitenaufbau"},
-		}
-		viewItems = append(viewItems, ui)
-	}
+	// Gestaltung und Seitenaufbau stehen seit 0.82.126 im Einstellbaum (Verwaltung › Systemeinstellungen),
+	// nicht mehr als Gruppe „Oberfläche“ unter Ansicht.
 	viewItems = append(viewItems, pa.View...) // Ansichten der Seite (z. B. „Baum“ auf den Vorgangsseiten)
 	tabs = append(tabs, ribbonTab{Key: "ansicht", Label: l("Ansicht"), Groups: []ribbonGroup{
 		{Label: l("Ansicht"), Items: viewItems},

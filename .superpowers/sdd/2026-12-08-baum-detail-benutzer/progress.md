@@ -37,3 +37,13 @@ Tests: Git Bash, Labor-Datenbank `pdh_test_benutzer` (eigene Datenbank im Contai
 
 ## Aufgabe 20 – Handbuch-Skizze
 - Neu: `hb-fig-peopletree` (help_figures.gohtml), eingebunden im Howto hb-peopletree; TestHelpPeopleTreeFigure. Die Skizze nutzt die Hilfsklassen der vorhandenen Skizzen (keine festen Farben).
+
+## Aufgabe 21 – Version, Änderungsprotokoll, AGENTS.md
+- Commit 3e332a0b: VERSION 0.82.126, CHANGELOG (Neu, Geändert; kein Sicherheit-Punkt, R5 fand keine Lücke), AGENTS.md Punkt 67 mit Frage R2.
+- Browserprüfung: nicht ausgeführt (kein Browserlauf in dieser Sitzung; nur automatisch getestet).
+
+## Aufgabe 22 – Verwaltung: drei Reiter
+- Neu: verwaltung_tabs.go (verwaltungTabs), ribbon.go nutzt es im Bereich Verwaltung; Gruppe „Oberfläche“ (m-ui) unter Ansicht entfällt; Tests verwaltung_tabs_test.go; nav_areas_test und mcp_proposals_test angepasst; Handbuch, CHANGELOG, Übersetzungen (auch die Band-Texte der Aufgaben 17/19).
+- Ruling: Reiter entstehen aus b.Rail.Tabs (nur sichtbare Seiten) — Grund: Sicht dort schon geprüft — Kosten: keine.
+- Ruling: Menüeintrag „Oberfläche“ entfällt in allen Bereichen (Gestaltung/Seitenaufbau bleiben über Bereich, Strg+K, Schnellstart) — Grund: Vorgabe Aufgabe 22 — Kosten: ein Klick mehr.
+- Ruling: Tests sinngemäß angepasst (Reiter verw-system; MCP-Nav prüft Rail.Tabs).
