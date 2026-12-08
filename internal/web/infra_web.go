@@ -173,6 +173,16 @@ func flattenNodes(nodes []InfraNodeView, prefix, skipID string) []InfraNodeView 
 	return flat
 }
 
+// infraTypeCounts zählt die Knoten je Typ aus dem Baum, den die Person sieht. Die Zählzeile der
+// Seite „Infrastruktur“ verrät so keine verborgenen Unteranlagen (Anlagen im Bau).
+func infraTypeCounts(flat []InfraNodeView) map[string]int {
+	counts := map[string]int{}
+	for _, n := range flat {
+		counts[n.Type]++
+	}
+	return counts
+}
+
 // infraTreeRaw: der ganze Anlagenbaum OHNE Bau-Sperre – nur für infraTreeFor und die Ausnahmen in
 // TestInfraTreeRawCallers (Schnellübersicht, B2); Seiten nehmen infraTreeFor (construction_tree.go).
 func (h *Handler) infraTreeRaw(ctx context.Context) []InfraNodeView {
@@ -205,9 +215,7 @@ func (h *Handler) Infrastructure(w http.ResponseWriter, r *http.Request) {
 	if tagIDs := h.categoryFilterIDs(r, "infrastructure"); tagIDs != nil {
 		data.Tree = pruneInfraTree(data.Tree, tagIDs) // Pfad zu Treffern bleibt sichtbar
 	}
-	if stats, err := h.infra.GetStats(ctx); err == nil {
-		data.Stats = stats
-	}
+	data.Stats = infraTypeCounts(data.AllNodes) // nur Sichtbares zählen (Anlagen im Bau, Abteilungen)
 	data.DueObligations = h.dueObligationsFor(r)
 	data.EasyTexts = h.easyTextCatalog(ctx)
 	if data.SetupView = h.setupCan(r, permSetupView, "") || h.setupCan(r, permSetupEdit, ""); data.SetupView {

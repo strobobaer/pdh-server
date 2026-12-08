@@ -45,6 +45,20 @@ func TestInfraDetailRender(t *testing.T) {
 	}
 }
 
+// Die Zählzeile zählt nur den Baum, den die Person sieht – eine verborgene Unteranlage (Anlage im
+// Bau, fremde Abteilung) darf die Zahl nicht erhöhen.
+func TestInfraTypeCountsVisibleOnly(t *testing.T) {
+	visible := []InfraNodeView{
+		{ID: "h", Name: "Halle A", Type: "building", Children: []InfraNodeView{
+			{ID: "l1", Name: "Linie 1", Type: "line"},
+		}},
+	}
+	got := infraTypeCounts(flattenNodes(visible, "", ""))
+	if got["building"] != 1 || got["line"] != 1 || got["plant"] != 0 {
+		t.Fatalf("Zählung = %v, erwartet 1 Gebäude, 1 Linie, 0 Anlagen", got)
+	}
+}
+
 func TestInfraFlattenAndSort(t *testing.T) {
 	tree := []InfraNodeView{
 		{ID: "d", Name: "Kompressor", Type: "device"},
