@@ -606,7 +606,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 {{else if eq .Def.Type "scan"}}
   <div class="dw-scan">
     <button type="button" class="dw-scan-btn" onclick="pdhScanLive(this.parentNode.querySelector('input[type=file]'))"><i class="ti ti-scan"></i>{{t "Code scannen"}}</button>
-    <input type="file" accept="image/*" capture="environment" hidden onchange="pdhScanPhoto(this)">
+    <input type="file" accept="image/*" capture="environment" data-no-shrink hidden onchange="pdhScanPhoto(this)">
     <form action="/scan" method="get" class="dw-scan-in">
       <input class="form-input" name="code" placeholder="{{t "Nummer eingeben oder Handscanner"}}" autocomplete="off" enterkeyhint="go" aria-label="{{t "Code"}}">
       <button class="btn btn-small" type="submit" title="{{t "Öffnen"}}" aria-label="{{t "Öffnen"}}"><i class="ti ti-arrow-right"></i></button>

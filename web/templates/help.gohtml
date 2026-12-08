@@ -63,7 +63,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div data-attach-ref="help:{{.Ref}}" style="display:flex;flex-wrap:wrap;gap:8px;min-height:0"></div>
   {{if .Can}}
   <label class="btn btn-small hb-shot-tools" style="cursor:pointer;margin-top:6px"><i class="ti ti-photo-plus"></i> Bildschirmfoto zu diesem Kapitel hinzufügen
-    <input type="file" accept="image/*" multiple style="display:none" onchange="uploadFiles(this,'help','{{.Ref}}')"></label>
+    <input type="file" accept="image/*" multiple style="display:none" onchange="uploadFiles(this,'help','{{.Ref}}')" data-max-total-mb="60"></label>
   {{end}}
 </div>
 {{end}}
@@ -99,7 +99,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-layout-sidebar"></i> So arbeitest du mit der neuen Oberfläche</b>
     <ol class="hb-steps">
       <li>Benutzermenü → <b>Neue Oberfläche ausprobieren</b>. Die Seite lädt neu, du bleibst auf derselben Seite. Das Benutzermenü steht in der neuen Oberfläche links unten.</li>
-      <li><b>Bereich wählen:</b> links auf einen Bereich tippen, z. B. <b>Vorgänge</b>. Im Menüband erscheinen seine Unterseiten als Bänder – ein Klick öffnet die Unterseite. Passen nicht alle neben das Suchfeld, läuft die Zeile am Rand aus: mit dem Mausrad, per Wischen oder mit den Pfeiltasten schiebst du die Bänder weiter. Das gewählte ist immer zu sehen. Der Bereich <b>Start</b> hat die Bänder <b>Zeitbuchungen</b>, <b>Dashboard</b> und <b>Leitstand</b>.</li>
+      <li><b>Bereich wählen:</b> links auf einen Bereich tippen, z. B. <b>Vorgänge</b>. Im Menüband erscheinen seine Unterseiten als Bänder – ein Klick öffnet die Unterseite. Passen nicht alle neben das Suchfeld, läuft die Zeile am Rand aus: mit dem Mausrad, per Wischen oder mit den Pfeiltasten schiebst du die Bänder weiter. Das gewählte ist immer zu sehen. Auch die Funktionen darunter (zum Beispiel die Reiter einer Person) schiebst du so, wenn sie nicht alle passen; ein auslaufender Rand zeigt, dass es weitergeht. Der Bereich <b>Start</b> hat die Bänder <b>Zeitbuchungen</b>, <b>Dashboard</b> und <b>Leitstand</b>.</li>
       <li><b>Etwas suchen oder anlegen:</b> ins <b>Suchfeld rechts im Menüband</b> tippen – oder <b>Strg+K</b> (am Mac ⌘K), im Band Start <b>Suchen</b>. Am Handy öffnet die Lupe das Feld. Ein paar Buchstaben eingeben, mit den Pfeiltasten wählen, <b>Enter</b> öffnet, <b>Esc</b> schließt. Gefunden werden Aktionen, Seiten, Anlagen, <b>Ersatzteile</b> (nach Name, Teilenummer oder Herstellernummer, mit Recht „Lager ansehen“) und – über ihren Titel – <b>Störungen und Tickets</b>, die du sehen darfst (offene zuerst, je Art höchstens fünf). <b>Neu</b> öffnet den Neu-anlegen-Assistenten. <b>Geöffnet</b> (Band Start, Gruppe Finden) listet die zehn zuletzt geöffneten Vorgänge – Störungen, Tickets, Aufgaben, Wartungen, Rüstzeiten, Projekte, KVP – zum schnellen Zurückspringen; mit <b>×</b> nimmst du einen heraus, <b>Alle schließen</b> leert die Liste. Die Liste liegt nur in deinem Browser.</li>
       <li><b>Zeit erfassen:</b> im Band Start <b>Zeit starten</b> – PDH fragt kurz, woran du arbeitest. Läuft die Zeit, zeigt die Taste <b>Zeit stoppen</b> mit der Dauer. <b>Manuell erfassen</b> trägt Von und Bis nach. Die Übersicht steht im Band <b>Zeitbuchungen</b> (Bereich Start oder Planung).</li>
       <li><b>Bearbeiten, Rückgängig, Speichern:</b> z. B. im Band <b>Dashboard</b> → <b>Bearbeiten</b>. Jeder Schritt lässt sich mit <b>Rückgängig</b> (oder Strg+Z) zurücknehmen, bis du <b>Speichern</b> drückst. Unten steht, wie viel noch nicht gespeichert ist. Willst du vorher woandershin, fragt PDH <b>Änderungen speichern?</b> – ohne Bestätigung (Esc oder daneben tippen) wird verworfen.</li>
@@ -232,6 +232,15 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <tr><td><b>Verknüpfungen</b></td><td>alles, was mit dem Datensatz zusammenhängt – Anlage, Vorgänge, Ersatzteile, Firmen, Chat</td></tr>
     <tr><td><b>Historie</b></td><td>wer hat wann was geändert</td></tr>
   </table>
+  <div class="hb-howto" id="photo-upload"><b><i class="ti ti-photo"></i> So lädst du Fotos und Dateien hoch</b>
+    <ol class="hb-steps">
+      <li>Unter <b>Dokumente</b> (oder im Abschluss-Assistenten, im Chat, bei Prüfpunkten) <b>Galerie</b>, <b>Kamera</b> oder <b>Dokument</b> wählen und die Datei aussuchen.</li>
+      <li><b>Große Fotos (JPEG) verkleinert PDH selbst</b>, bevor sie hochgeladen werden: höchstens 2560 Pixel an der längsten Kante. Das spart Zeit und Datenvolumen am Handy; Handyfotos von 4–8 MB sind danach meist unter 2 MB. Die Statusleiste zeigt kurz „Bilder verkleinert“.</li>
+      <li>Fotos <b>unter 1 MB</b>, <b>Bildschirmfotos und Grafiken (PNG, GIF, WebP, SVG)</b>, PDF, Word- und Excel-Dateien bleiben genau so, wie sie sind. Ebenso unverändert bleiben Bilder für Infobildschirm, Bildschirmschoner und Terminal-Folien sowie Profilbild und Logo, damit sie in voller Auflösung erscheinen. Beim Verkleinern fallen Ortsangaben (GPS) und andere in der Bilddatei gespeicherte Zusatzdaten weg; die Drehung des Fotos bleibt richtig. Das gilt auch, wenn ein Foto mit Ortsangaben beim Verkleinern nicht kleiner würde. Ob eine Datei ein Foto ist, erkennt PDH am Inhalt, nicht am Dateinamen (ein PNG mit der Endung .jpg bleibt unverändert). iPhone-Fotos im Format HEIC kann der Browser nicht immer lesen; dann geht die Datei unverändert hoch und es gelten nur die Grenzen des Servers. Sehr große Fotos (über 50 Megapixel) und Fotos, deren Bildgröße sich nicht aus dem Dateikopf lesen lässt, werden zum Schutz des Arbeitsspeichers nicht verkleinert, sondern unverändert hochgeladen – auch dann gelten die Grenzen des Servers. Würde das verkleinerte Foto die erlaubte Größe überschreiten, obwohl das Original sie einhält, geht das Original hoch (mit seinen Metadaten, auch dem Aufnahmeort). Vor dem Absenden prüft das PDH noch einmal die Summe aller Dateien des Formulars; ist sie zu groß, wird nicht abgeschickt und der Grund genannt.</li>
+      <li><b>Zu große Dateien</b> lädt PDH nicht hoch, sondern nennt den Grund, z. B. „Datei zu groß (24,3 MB) – höchstens 20 MB je Datei.“ Zusammen sind höchstens 60 MB auf einmal möglich. Im Browser gehen die übrigen Dateien einer Auswahl trotzdem weiter; schickt etwas anderes eine zu große Datei an den Server, lehnt er die ganze Anfrage mit dem Grund ab. Mach dann mehrere Teile daraus oder verkleinere das Dokument. Im Chat gelten höchstens 25 MB je Datei und zusammen etwas unter 64 MB je Nachricht. Kommt die Ablehnung nicht vom PDH, sondern von einem Rechner davor (nginx), steht in der Meldung keine Zahl: „Die Datei ist für den Server zu groß. Bitte kleiner speichern oder den Administrator bitten, die Grenze zu erhöhen.“</li>
+      <li>Easy-Modus, Terminal und das Foto der Bestell- und Lieferscheinerfassung verkleinern Fotos wie bisher selbst auf 1600 Pixel; sie brauchen nichts davon.</li>
+    </ol>
+    <i>Für Administratoren:</i> Läuft vor dem PDH ein nginx, muss seine Grenze <code>client_max_body_size</code> mindestens 64m betragen, sonst lehnt er schon Fotos über 1 MB ab („413 Request Entity Too Large“). Das Update setzt diese Grenze nicht selbst: auf bestehenden Servern einmal <code>sudo bash scripts/configure-pdh-nginx-websockets.sh</code> aufrufen (Option <code>--max-body</code>). Es arbeitet nur in dem Server-Block, dessen „location /“ auf den PDH-Port zeigt (Vorgabe 8090 bzw. <code>PDH_SERVER_PORT</code>, Option <code>--pdh-port</code>); gibt es keinen oder mehrere solche Blöcke, ändert es nichts und endet mit einem Fehler. Steht im Server-Block selbst ein „include“ oder ein <code>client_max_body_size</code>, schreibt es ebenfalls nichts und nennt den Wert; dann die Grenze von Hand setzen. Ist die Site ein Symlink (sites-enabled), wird die Zieldatei geändert und der Link bleibt. Dort arbeitet es in „location /“: Steht dort oder im Server-Block schon eine Grenze, bleibt sie; ist sie zu klein, warnt das Skript unter Nennung des Werts und ändert nichts. Fehlt sie, trägt es genau eine Zeile in „location /“ ein (sie gilt vor einer Grenze auf http-Ebene; eine größere Grenze auf http-Ebene wird für „/“ damit auf 64m gesetzt – das ist gewollt, weil das PDH ohnehin höchstens 60 MB je Anfrage annimmt). Bindet „location /“ eine Datei ein (include), schreibt es gar nichts (auch keine WebSocket-Blöcke und keine Map), warnt und endet mit einem Fehler; dann von Hand eintragen. Vor jeder Änderung legt es eine Sicherung an (<code>/etc/nginx/pdh-backups/</code>); besteht <code>nginx -t</code> nicht, spielt es die Sicherung zurück und endet mit einem Fehler.</div>
   <p><b>Graue Tasten im Menüband</b> (neue Oberfläche): Eine Funktion, die du gerade nicht nutzen kannst, bleibt sichtbar, ist aber grau. Fahr mit der Maus darüber oder wähl sie mit der Tab-Taste an – der Hinweis nennt den Grund, z. B. das fehlende Recht samt Abteilung oder „Erst links einen Vorgang wählen.“ Fehlt dir ein Recht, fragt dein Administrator unter <b>Rollen &amp; Rechte</b> nach.</p>
   <p><b>Listen</b> haben oben ebenfalls Reiter (z. B. nach Status oder Kategorie) mit der Anzahl der Einträge. Die Kennzahl-Kacheln sind anklickbar und filtern die Liste. Darunter filtern die <b>#-Schlagworte</b> nach <a href="#categories">Kategorie</a>.</p>
   <h3 id="work-list"><i class="ti ti-columns"></i> Vorgänge als Liste: Baum, Gruppen, Vorschau</h3>
@@ -2230,6 +2239,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Ganz oben im Baum stehen <b>Abteilungen &amp; Gruppen</b> und das <b>Organigramm</b> – sofern du sie öffnen darfst.</li>
       <li>Am Handy zeigt <b>Benutzer</b> zuerst den Baum. Auf der Liste und auf jeder Personenseite führt <b>Zurück</b> zum Baum.</li>
       <li>Du siehst nur Personen, die du auch bisher sehen durftest: alle, wenn du das Recht <i>Benutzer verwalten</i> hast, sonst die dir unterstellten.</li>
+      <li>Ist die Mitte schmal, zeigt die Liste weniger Spalten (zuerst fallen Kontakt, dann Status und Abteilung weg). Klick auf eine Zeile klappt den Eintrag mit allen Angaben auf.</li>
     </ol>
     {{template "hb-fig-peopletree"}}</div>
   <div class="hb-howto" id="hb-peopleband"><b><i class="ti ti-user-cog"></i> Personen bearbeiten (neue Oberfläche)</b>
@@ -3097,14 +3107,14 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 
 <section class="hb-ch" id="admin" data-title="Administration" data-pages="roles icons ui-catalog ui-layout pki core-settings services service services-admin mcp mcp-proposals">
   <h2><i class="ti ti-settings"></i> Administration</h2>
-  {{template "hb-fig-settingstree" .}}
   <div class="hb-howto" id="hb-rolestree"><b><i class="ti ti-shield-lock"></i> Rollen und Rechte (neue Oberfläche)</b>
     <ol class="hb-steps">
       <li>Öffne <b>Rollen &amp; Rechte</b>. Links stehen die <b>Rangstufen</b> von oben nach unten, darunter die Rollen mit der Zahl ihrer Benutzer.</li>
       <li>Klicke eine Rolle an: In der Mitte siehst du nur ihre Rechte. Ohne Auswahl zeigt die Seite alle Rollen nebeneinander.</li>
       <li>Im Menüband unter <b>Rolle</b> stehen <b>Rolle anlegen</b>, <b>Rang ändern</b>, <b>Abteilung</b> und <b>Löschen</b>. Eine Rolle mit gleichem oder höherem Rang als deinem kannst du nicht ändern – der Knopf ist dann grau, der Grund steht dabei. Eingebaute Rollen lassen sich nicht löschen.</li>
       <li>Änderungen an Rang, Abteilung und Rechten speichern sich beim Ändern selbst; <b>Speichern</b> im Band bleibt grau.</li>
-    </ol></div>
+    </ol>
+    {{template "hb-fig-rolestree"}}</div>
   <div class="hb-howto"><b><i class="ti ti-binary-tree"></i> Einstellungen finden (neue Oberfläche)</b>
     <ol class="hb-steps">
       <li>Öffne eine Einstellseite, zum Beispiel <b>Core-Einstellungen</b>, <b>Server-Einstellungen</b> oder <b>Datensicherung</b>. Links steht der <b>Einstellbaum</b> mit Gruppen wie „Allgemein“, „Server“ oder „Updates &amp; Sicherung“.</li>
@@ -3114,7 +3124,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Im Baum stehen nur Seiten, die du mit deinen Rechten öffnen darfst. Wer nur einzelne Rechte hat, sieht nur seine Abschnitte. Fehlt dir eine Seite, frag deinen Administrator. Öffnest du eine alte Adresse oder ein Lesezeichen auf einen Abschnitt, den du nicht (mehr) sehen darfst, zeigt das PDH deinen ersten Eintrag im Baum.</li>
       <li>Strg+K findet auch Einstellseiten: Tippe ein Stichwort wie „abmelden“ ein und wähle den Eintrag.</li>
       <li>Im Bereich <b>Verwaltung</b> der neuen Oberfläche gibt es oben im Menüband nur drei Reiter: <b>Systemeinstellungen</b> (alle Einstellseiten des Baums), <b>Benutzer &amp; Abteilungen</b> (Benutzerliste, Person, Abteilungen &amp; Gruppen, Organigramm) und <b>Rollen &amp; Rechte</b>. Einen Reiter siehst du nur, wenn du mindestens eine seiner Seiten öffnen darfst. Die Funktionen der offenen Seite stehen unter dem aktiven Reiter; das Band <b>Einstellungen</b> mit den Core- und Server-Einstellungen bleibt, wie es war. <b>Gestaltung</b> und <b>Seitenaufbau</b> findest du im Einstellbaum unter „Stammdaten &amp; Gestaltung“.</li>
-    </ol></div>
+    </ol>
+    {{template "hb-fig-settingstree" .}}</div>
   <div class="hb-howto" id="hb-cockpit"><b><i class="ti ti-layout-dashboard"></i> Das Cockpit der Einstellungen</b>
     <ol class="hb-steps">
       <li>Öffne in der neuen Oberfläche die <b>Core-Einstellungen</b>, ohne links im Baum einen Eintrag zu wählen. In der Mitte steht dann das <b>Cockpit</b>: Kacheln mit dem Stand des Systems – <b>Version &amp; Updates</b>, <b>Letzte Sicherung</b>, <b>Verbund</b>, <b>E-Mail-Versand</b>, <b>Zertifikate</b> und <b>Offene Warnungen</b>.</li>

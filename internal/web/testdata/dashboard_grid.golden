@@ -321,7 +321,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
   <input type="hidden" class="dp-ids " data-cfg="docs" value="">
   <div class="dp-list"></div>
   <div class="dp-row">
-    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
+    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" data-no-shrink data-max-mb="20" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
     <label>Wechsel alle <input class="form-input " type="number" min="5" max="3600" data-cfg="every" value="" placeholder="20"> s</label>
     <label>Höhe <input class="form-input " type="number" min="150" max="2000" step="10" data-cfg="height" value="" placeholder="320"> px</label>
   </div>
@@ -366,7 +366,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
   <input type="hidden" class="dp-ids " data-cfg="docs" value="">
   <div class="dp-list"></div>
   <div class="dp-row">
-    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
+    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" data-no-shrink data-max-mb="20" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
     <label>Wechsel alle <input class="form-input " type="number" min="5" max="3600" data-cfg="every" value="" placeholder="20"> s</label>
     <label>Höhe <input class="form-input " type="number" min="150" max="2000" step="10" data-cfg="height" value="" placeholder="320"> px</label>
   </div>
@@ -411,7 +411,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
   <input type="hidden" class="dp-ids " data-cfg="docs" value="">
   <div class="dp-list"></div>
   <div class="dp-row">
-    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
+    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" data-no-shrink data-max-mb="20" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
     <label>Wechsel alle <input class="form-input " type="number" min="5" max="3600" data-cfg="every" value="" placeholder="20"> s</label>
     <label>Höhe <input class="form-input " type="number" min="150" max="2000" step="10" data-cfg="height" value="" placeholder="320"> px</label>
   </div>
@@ -456,7 +456,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
   <input type="hidden" class="dp-ids " data-cfg="docs" value="">
   <div class="dp-list"></div>
   <div class="dp-row">
-    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
+    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" data-no-shrink data-max-mb="20" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
     <label>Wechsel alle <input class="form-input " type="number" min="5" max="3600" data-cfg="every" value="" placeholder="20"> s</label>
     <label>Höhe <input class="form-input " type="number" min="150" max="2000" step="10" data-cfg="height" value="" placeholder="320"> px</label>
   </div>
@@ -501,7 +501,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
   <input type="hidden" class="dp-ids " data-cfg="docs" value="">
   <div class="dp-list"></div>
   <div class="dp-row">
-    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
+    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" data-no-shrink data-max-mb="20" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
     <label>Wechsel alle <input class="form-input " type="number" min="5" max="3600" data-cfg="every" value="" placeholder="20"> s</label>
     <label>Höhe <input class="form-input " type="number" min="150" max="2000" step="10" data-cfg="height" value="" placeholder="320"> px</label>
   </div>
@@ -546,7 +546,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
   <input type="hidden" class="dp-ids " data-cfg="docs" value="">
   <div class="dp-list"></div>
   <div class="dp-row">
-    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
+    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" data-no-shrink data-max-mb="20" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
     <label>Wechsel alle <input class="form-input " type="number" min="5" max="3600" data-cfg="every" value="" placeholder="20"> s</label>
     <label>Höhe <input class="form-input " type="number" min="150" max="2000" step="10" data-cfg="height" value="" placeholder="320"> px</label>
   </div>
@@ -596,7 +596,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
   <input type="hidden" class="dp-ids " data-cfg="docs" value="">
   <div class="dp-list"></div>
   <div class="dp-row">
-    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
+    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" data-no-shrink data-max-mb="20" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
     <label>Wechsel alle <input class="form-input " type="number" min="5" max="3600" data-cfg="every" value="" placeholder="20"> s</label>
     <label>Höhe <input class="form-input " type="number" min="150" max="2000" step="10" data-cfg="height" value="" placeholder="320"> px</label>
   </div>
@@ -934,7 +934,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
   <input type="hidden" class="dp-ids " data-cfg="docs" value="">
   <div class="dp-list"></div>
   <div class="dp-row">
-    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
+    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" data-no-shrink data-max-mb="20" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
     <label>Wechsel alle <input class="form-input " type="number" min="5" max="3600" data-cfg="every" value="" placeholder="20"> s</label>
     <label>Höhe <input class="form-input " type="number" min="150" max="2000" step="10" data-cfg="height" value="" placeholder="320"> px</label>
   </div>
@@ -979,7 +979,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
   <input type="hidden" class="dp-ids " data-cfg="docs" value="">
   <div class="dp-list"></div>
   <div class="dp-row">
-    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
+    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" data-no-shrink data-max-mb="20" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
     <label>Wechsel alle <input class="form-input " type="number" min="5" max="3600" data-cfg="every" value="" placeholder="20"> s</label>
     <label>Höhe <input class="form-input " type="number" min="150" max="2000" step="10" data-cfg="height" value="" placeholder="320"> px</label>
   </div>
@@ -1024,7 +1024,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
   <input type="hidden" class="dp-ids " data-cfg="docs" value="">
   <div class="dp-list"></div>
   <div class="dp-row">
-    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
+    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" data-no-shrink data-max-mb="20" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
     <label>Wechsel alle <input class="form-input " type="number" min="5" max="3600" data-cfg="every" value="" placeholder="20"> s</label>
     <label>Höhe <input class="form-input " type="number" min="150" max="2000" step="10" data-cfg="height" value="" placeholder="320"> px</label>
   </div>
@@ -1069,7 +1069,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
   <input type="hidden" class="dp-ids " data-cfg="docs" value="">
   <div class="dp-list"></div>
   <div class="dp-row">
-    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
+    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" data-no-shrink data-max-mb="20" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
     <label>Wechsel alle <input class="form-input " type="number" min="5" max="3600" data-cfg="every" value="" placeholder="20"> s</label>
     <label>Höhe <input class="form-input " type="number" min="150" max="2000" step="10" data-cfg="height" value="" placeholder="320"> px</label>
   </div>
@@ -1114,7 +1114,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
   <input type="hidden" class="dp-ids " data-cfg="docs" value="">
   <div class="dp-list"></div>
   <div class="dp-row">
-    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
+    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" data-no-shrink data-max-mb="20" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
     <label>Wechsel alle <input class="form-input " type="number" min="5" max="3600" data-cfg="every" value="" placeholder="20"> s</label>
     <label>Höhe <input class="form-input " type="number" min="150" max="2000" step="10" data-cfg="height" value="" placeholder="320"> px</label>
   </div>
@@ -1159,7 +1159,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
   <input type="hidden" class="dp-ids " data-cfg="docs" value="">
   <div class="dp-list"></div>
   <div class="dp-row">
-    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
+    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" data-no-shrink data-max-mb="20" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
     <label>Wechsel alle <input class="form-input " type="number" min="5" max="3600" data-cfg="every" value="" placeholder="20"> s</label>
     <label>Höhe <input class="form-input " type="number" min="150" max="2000" step="10" data-cfg="height" value="" placeholder="320"> px</label>
   </div>
@@ -1209,7 +1209,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
   <input type="hidden" class="dp-ids " data-cfg="docs" value="">
   <div class="dp-list"></div>
   <div class="dp-row">
-    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
+    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" data-no-shrink data-max-mb="20" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
     <label>Wechsel alle <input class="form-input " type="number" min="5" max="3600" data-cfg="every" value="" placeholder="20"> s</label>
     <label>Höhe <input class="form-input " type="number" min="150" max="2000" step="10" data-cfg="height" value="" placeholder="320"> px</label>
   </div>

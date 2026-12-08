@@ -43,6 +43,8 @@ func TemplateFuncs() template.FuncMap {
 		"iconMap": iconMapAll,
 		// Symbol und Bezeichnung je Vorgangsart – für PDH_BOOT.kinds (record_symbols.go)
 		"kindsBoot": kindsBoot,
+		// Grenzen für das Verkleinern von Fotos vor dem Hochladen – für PDH_BOOT.upload (upload_limits.go)
+		"uploadBoot": uploadBoot,
 		// Symbol einer Vorgangsart (Modul) aus dem Register – für Vorlagen (record_symbols.go)
 		"kindIcon": recordIcon,
 	}

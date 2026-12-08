@@ -504,9 +504,9 @@ a.wa-grp-n:hover{color:var(--accent);border-color:var(--accent)}
      (dict "Module" "ticket" "ID" …) */}}
 {{define "work-upload-buttons"}}
 <div style="display:flex;gap:8px;flex-wrap:wrap">
-  <label class="btn" style="cursor:pointer"><i class="ti ti-photo"></i> Galerie<input type="file" accept="image/*" multiple style="display:none" data-mod="{{.Module}}" data-id="{{.ID}}" onchange="uploadFiles(this,this.dataset.mod,this.dataset.id)"></label>
-  <label class="btn" style="cursor:pointer"><i class="ti ti-camera"></i> Kamera<input type="file" accept="image/*" capture="environment" style="display:none" data-mod="{{.Module}}" data-id="{{.ID}}" onchange="uploadFiles(this,this.dataset.mod,this.dataset.id)"></label>
-  <label class="btn" style="cursor:pointer"><i class="ti ti-file-upload"></i> Dokument<input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.txt" multiple style="display:none" data-mod="{{.Module}}" data-id="{{.ID}}" onchange="uploadFiles(this,this.dataset.mod,this.dataset.id)"></label>
+  <label class="btn" style="cursor:pointer"><i class="ti ti-photo"></i> Galerie<input type="file" accept="image/*" multiple style="display:none" data-mod="{{.Module}}" data-id="{{.ID}}" onchange="uploadFiles(this,this.dataset.mod,this.dataset.id)" data-max-total-mb="60"></label>
+  <label class="btn" style="cursor:pointer"><i class="ti ti-camera"></i> Kamera<input type="file" accept="image/*" capture="environment" style="display:none" data-mod="{{.Module}}" data-id="{{.ID}}" onchange="uploadFiles(this,this.dataset.mod,this.dataset.id)" data-max-total-mb="60"></label>
+  <label class="btn" style="cursor:pointer"><i class="ti ti-file-upload"></i> Dokument<input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.txt" multiple style="display:none" data-mod="{{.Module}}" data-id="{{.ID}}" onchange="uploadFiles(this,this.dataset.mod,this.dataset.id)" data-max-total-mb="60"></label>
 </div>
 {{end}}
 

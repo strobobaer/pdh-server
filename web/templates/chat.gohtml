@@ -189,7 +189,7 @@
           <div class="emoji-pop" id="emoji-pop" style="display:none"></div>
           <textarea id="composer" rows="1" placeholder="Nachricht eingeben – @ für Erwähnungen, Enter zum Senden"></textarea>
           <div class="composer-row">
-            <label class="chat-icon-btn" title="Datei anhängen" style="border:0;background:none"><i class="ti ti-paperclip"></i><input type="file" id="file-input" multiple style="display:none"></label>
+            <label class="chat-icon-btn" title="Datei anhängen" style="border:0;background:none"><i class="ti ti-paperclip"></i><input type="file" id="file-input" data-no-shrink multiple style="display:none"></label>
             <button class="chat-icon-btn" style="border:0;background:none" title="Emoji" onclick="Chat.toggleEmoji()"><i class="ti ti-mood-smile"></i></button>
             <span class="grow" style="font-size:11px;color:var(--muted)">Shift+Enter: neue Zeile · **fett** · `code`</span>
             <button class="chat-icon-btn on" id="btn-send" title="Senden" onclick="Chat.send()"><i class="ti ti-send"></i></button>
@@ -294,6 +294,9 @@ async function api(method, url, body){
   else if(body !== undefined){ opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
   const res = await fetch(url, opt);
   if(res.status === 204) return null;
+  if(res.status === 413 && window.pdhImage){ // zu groß (auch nginx antwortet mit HTML): übersetzter Satz mit Dateinamen
+    throw new Error(pdhImage.failText(413, body instanceof FormData ? body.getAll('files') : [], res));
+  }
   const data = await res.json().catch(() => ({}));
   if(!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
   return data;
@@ -395,6 +398,7 @@ function showWelcome(){ $('chat-welcome').style.display = ''; $('chat-conv').sty
 
 async function open(id){
   if(!S.convs[id]) return;
+  if(S.current !== id) S.epoch = (S.epoch | 0) + 1; // nur ein echter Chatwechsel entwertet laufende Dateivorbereitungen
   S.current = id; S.replyTo = null; S.editing = null; S.mentionIds.clear();
   history.replaceState(null, '', '/chat#c=' + id);
   $('chat-welcome').style.display = 'none'; $('chat-conv').style.display = 'flex';
@@ -533,11 +537,14 @@ document.addEventListener('visibilitychange', () => { if(!document.hidden) markR
 // ── Senden / Composer ───────────────────────────────────
 const composer = $('composer');
 function autosize(){ composer.style.height = 'auto'; composer.style.height = Math.min(composer.scrollHeight, 180) + 'px'; }
-composer.addEventListener('input', () => { autosize(); onMentionInput(); sendTyping(); });
+// Änderungsnummer des Entwurfs: jede Eingabe, Erwähnung, jeder Antwortbezug und jede Dateiauswahl erhöht sie;
+// eine Sendeantwort leert den Entwurf nur, wenn sie sich seit dem Absenden nicht geändert hat
+function touch(){ S.rev = (S.rev | 0) + 1; }
+composer.addEventListener('input', () => { touch(); autosize(); onMentionInput(); sendTyping(); });
 composer.addEventListener('keydown', e => {
   if(mention.open && ['ArrowDown','ArrowUp','Enter','Tab','Escape'].includes(e.key)){ mentionKey(e); return; }
   if(e.key === 'Enter' && !e.shiftKey && !e.isComposing){ e.preventDefault(); send(); }
-  if(e.key === 'Escape' && (S.replyTo || S.editing)){ S.replyTo = null; S.editing = null; composer.value = ''; renderBanner(); }
+  if(e.key === 'Escape' && (S.replyTo || S.editing)){ touch(); S.replyTo = null; S.editing = null; composer.value = ''; renderBanner(); }
   if(e.key === 'ArrowUp' && !composer.value){ const last = [...(S.msgs[S.current]||[])].reverse().find(m => m.user_id === ME && !m.deleted && m.kind === 'text'); if(last){ e.preventDefault(); edit(last.id); } }
 });
 composer.addEventListener('paste', e => {
@@ -557,7 +564,37 @@ $('chat-msgs').addEventListener('click', e => {
 $('chat-msgs').addEventListener('dragover', e => e.preventDefault());
 $('chat-msgs').addEventListener('drop', e => { e.preventDefault(); addFiles([...e.dataTransfer.files]); });
 
-function addFiles(files){ S.pendingFiles.push(...files); renderPending(); }
+// Einfügen und Ziehen: Fotos werden vor dem Hochladen verkleinert, zu große Dateien gemeldet (pdh-image.js);
+// die Dateiauswahl übernimmt das schon über den Fänger des Skripts
+// Gesamtgrenze einer Nachricht: was nginx je Anfrage durchlässt (kleiner als 10 × 25 MB des Servers); sie gilt
+// für alle wartenden Dateien zusammen, nicht je Auswahl
+function addFiles(files){
+  // Anhänge ändern die Text-Revision nicht: nach dem Senden entfallen genau die gesendeten Dateien (Menge), der Text nur bei unverändertem Text
+  // Gesamtgrenze einer Nachricht: was nginx je Anfrage durchlässt (64 MB) minus 1 MB Rumpf der Anfrage = 63 MB;
+  // sie gilt für alle wartenden Dateien zusammen, nicht je Auswahl
+  const totalMB = ((window.PDH_BOOT && PDH_BOOT.upload && PDH_BOOT.upload.requestMB) || 64) - 1;
+  const chat = S.current, epoch = S.epoch | 0; // Chat und Entwurf zum Zeitpunkt der Auswahl
+  const sum = () => S.pendingFiles.reduce((n, f) => n + f.size, 0) / 1048576;
+  const note = m => { if(typeof showGlobalError === 'function') showGlobalError(m, m); };
+  const T = s => window.pdhT ? pdhT(s) : s;
+  S.preparing = (S.preparing || 0) + 1; // Senden wartet, bis die Fotos fertig sind
+  // Auswahlen laufen nacheinander, in der Reihenfolge der Auswahl (nicht in der Reihenfolge, in der sie fertig würden)
+  S.prepTail = (S.prepTail || Promise.resolve()).then(async () => {
+    if(S.current !== chat || (S.epoch | 0) !== epoch){ note(T('Die Dateien wurden nicht angehängt, weil du inzwischen in einen anderen Chat gewechselt hast.')); return; }
+    const r = window.pdhImage ? await pdhImage.prepare(files, {maxFileMB: 25, maxTotalMB: totalMB, noShrink: false}) : {files, errors: [], shrunk: 0};
+    if(window.pdhImage) pdhImage.report(r);
+    if(S.current !== chat || (S.epoch | 0) !== epoch){ note(T('Die Dateien wurden nicht angehängt, weil du inzwischen in einen anderen Chat gewechselt hast.')); return; }
+    const kept = [], over = [];
+    let s = sum(), all = s; // all: Summe einschließlich der abgelehnten Dateien
+    const names = S.pendingFiles.map(f => f.name); // alle Dateien in der Summe: wartende, neue angenommene und abgelehnte
+    for(const f of r.files){ all += f.size / 1048576; if(s + f.size / 1048576 > totalMB){ over.push(f.name); } else { s += f.size / 1048576; kept.push(f); } }
+    S.pendingFiles.push(...kept); renderPending();
+    if(over.length){
+      let n; try { n = new Intl.NumberFormat(window.PDH_LOCALE || document.documentElement.lang || undefined, {minimumFractionDigits: 1, maximumFractionDigits: 1}).format(all); } catch(e){ n = all.toFixed(1); }
+      note(`${names.concat(kept.map(f => f.name), over).join(', ')}: ` + T('Zusammen zu groß (%s MB) – höchstens %s MB auf einmal.').replace('%s', n).replace('%s', String(totalMB)));
+    }
+  }).catch(() => {}).finally(() => { S.preparing--; if(!S.preparing && window.pdhImage && pdhImage.idle) pdhImage.idle(); }); // „Bilder werden verkleinert“ endet immer
+}
 function renderPending(){
   $('pending-files').innerHTML = S.pendingFiles.map((f, i) => `<span class="file-chip"><i class="ti ti-file"></i> ${esc(f.name)} <small>${fmtSize(f.size)}</small> <i class="ti ti-x" style="cursor:pointer" onclick="Chat.unfile(${i})"></i></span>`).join('');
 }
@@ -571,6 +608,7 @@ function renderBanner(){
 let sending = false;
 async function send(){
   if(sending || !S.current) return;
+  if(S.preparing){ if(window.setGlobalStatus) setGlobalStatus('busy', (window.pdhT ? pdhT('Bilder werden verkleinert …') : 'Bilder werden verkleinert …'), 40, ''); return; }
   const text = composer.value.trim();
   if(S.editing){
     if(!text) return;
@@ -584,13 +622,21 @@ async function send(){
   fd.append('body', text);
   if(S.replyTo) fd.append('parent_id', S.replyTo);
   for(const id of S.mentionIds) if(text.includes('@' + userName(id))) fd.append('mentions', id);
-  for(const f of S.pendingFiles) fd.append('files', f);
+  const sentFiles = S.pendingFiles.slice(), sentChat = S.current; // genau das, was gesendet wird
+  const seq = S.sendSeq = (S.sendSeq | 0) + 1, rev = S.rev | 0; // laufende Nummer dieses Absendens, Stand des Entwurfs
+  for(const f of sentFiles) fd.append('files', f);
   sending = true; $('btn-send').disabled = true;
   try {
-    const m = await api('POST', `/chat/api/conversations/${S.current}/messages`, fd);
+    const m = await api('POST', `/chat/api/conversations/${sentChat}/messages`, fd);
     upsertMessage(m);
-    composer.value = ''; S.pendingFiles = []; S.replyTo = null; S.mentionIds.clear();
-    renderPending(); renderBanner(); renderMessages(true); onConvMessage(m);
+    // nur die gesendeten Dateien fallen weg; Dateien, die inzwischen dazukamen (oder noch aufbereitet werden), bleiben
+    const gone = new Set(sentFiles);
+    S.pendingFiles = S.pendingFiles.filter(f => !gone.has(f));
+    // Text, Erwähnungen und Antwortbezug nur leeren, wenn Chat, Absendenummer und Entwurf unverändert sind
+    if(S.current === sentChat && S.sendSeq === seq && (S.rev | 0) === rev){
+      composer.value = ''; S.replyTo = null; S.mentionIds.clear();
+    }
+    renderPending(); renderBanner(); if(S.current === sentChat) renderMessages(true); onConvMessage(m);
   } catch(e){ toast(e.message, true); }
   finally { sending = false; $('btn-send').disabled = false; autosize(); composer.focus(); }
 }
@@ -639,21 +685,21 @@ function pickMention(i){
   const ins = '@' + userName(id) + ' ';
   composer.value = composer.value.slice(0, mention.start) + ins + composer.value.slice(pos);
   const np = mention.start + ins.length; composer.setSelectionRange(np, np);
-  S.mentionIds.add(id); closeMention(); composer.focus();
+  touch(); S.mentionIds.add(id); closeMention(); composer.focus();
 }
 
 // ── Aktionen ────────────────────────────────────────────
 async function react(id, emoji){
   try { const m = await api('POST', `/chat/api/messages/${id}/react`, {emoji}); upsertMessage(m); renderMessages(); } catch(e){ toast(e.message, true); }
 }
-function reply(id){ S.replyTo = id; S.editing = null; renderBanner(); composer.focus(); }
+function reply(id){ touch(); S.replyTo = id; S.editing = null; renderBanner(); composer.focus(); }
 function quote(id){
   const m = (S.msgs[S.current]||[]).find(x => x.id === id); if(!m) return;
-  composer.value = '> ' + userName(m.user_id) + ': ' + m.body.split('\n').join('\n> ') + '\n' + composer.value; autosize(); composer.focus();
+  touch(); composer.value = '> ' + userName(m.user_id) + ': ' + m.body.split('\n').join('\n> ') + '\n' + composer.value; autosize(); composer.focus();
 }
 function edit(id){
   const m = (S.msgs[S.current]||[]).find(x => x.id === id); if(!m) return;
-  S.editing = id; S.replyTo = null; composer.value = m.body; renderBanner(); autosize(); composer.focus();
+  touch(); S.editing = id; S.replyTo = null; composer.value = m.body; renderBanner(); autosize(); composer.focus();
 }
 async function del(id){
   if(!confirm('Nachricht löschen?')) return;
@@ -866,7 +912,7 @@ function connect(){
 window.Chat = { open, send, react, reply, quote, edit, del, toggleEmoji, insertEmoji, toggleMute, direct, toggleSide, jump,
   openNewChat, openNewTeam, openNewChannel, teamMembers, removeTeamMember, addToGroup, rename, leave, leaveTeam, archive, closeModal,
   pickMention, back: () => { root.classList.remove('show-main'); },
-  cancel: () => { S.replyTo = null; S.editing = null; composer.value = ''; renderBanner(); autosize(); },
+  cancel: () => { touch(); S.replyTo = null; S.editing = null; composer.value = ''; renderBanner(); autosize(); },
   unfile: i => { S.pendingFiles.splice(i, 1); renderPending(); },
   older: async () => { const box = $('chat-msgs'); const h = box.scrollHeight; await loadMessages(S.current, true); renderMessages(); box.scrollTop = box.scrollHeight - h; },
 };
