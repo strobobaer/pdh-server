@@ -2546,7 +2546,7 @@ und 3 drückt bis auf Weiteres der Anwender.
     Zeitbuchungen bei 390/1366 px in beiden Rahmen, Fiori/Fluent, hell/dunkel; Symbolwechsel unter
     /admin/icons), 10.10.0.202 (Anwender, mit Sicherung).
 
-52. **Term 3 Terminals über Tailscale** (Anwender 08.12.2026; vorläufig 0.82.125, Nummer wird beim Merge neu
+66. **Term 3 Terminals über Tailscale** (Anwender 08.12.2026; vorläufig 0.82.125, Nummer wird beim Merge neu
     vergeben; Branch `feature/term3-tailnet`, lokal; Entwurf und Plan in `D:/hmi-kiosk-pi-entwurf/`):
     Tailnet-Name je Server in Core-Einstellungen → Terminal (`terminal_tailnet.go`, Schlüssel
     `terminal.tailnet_url.<Servername>`, `POST /core/settings/terminal/tailnet`, Recht `system.manage_users`
