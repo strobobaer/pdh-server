@@ -697,12 +697,14 @@ func cfdWebSkipSp(s string, j int, nl bool) int {
 	return j
 }
 
-// cfdWebKeyAt: steht ab j ein Schlüssel (--flag oder Bezeichner, optionaler Leerraum, dann : oder =)?
+// cfdWebKeyAt: steht ab j ein Token-Schlüssel? Nur das, was der Parser selbst schwärzt: --token (danach Leerraum, =
+// oder Ende), ein Bezeichner mit "token" (ohne Groß-/Kleinschreibung) oder TUNNEL_TOKEN, dann optionaler
+// Leerraum und : oder =. Alles andere in der Folgezeile ist der Wert.
 func cfdWebKeyAt(s string, j int) bool {
-	if strings.HasPrefix(s[j:], "--") {
-		return true
-	}
 	n := len(s)
+	if j+7 <= n && s[j] == '-' && s[j+1] == '-' && strings.EqualFold(s[j+2:j+7], "token") {
+		return j+7 == n || s[j+7] == '=' || unicode.IsSpace(rune(s[j+7]))
+	}
 	if j < n && (s[j] == '"' || s[j] == '\'') {
 		j++
 	}
@@ -710,7 +712,7 @@ func cfdWebKeyAt(s string, j int) bool {
 	for j < n && (cfdWebAlnum(s[j]) || s[j] == '_' || s[j] == '.' || s[j] == '-') {
 		j++
 	}
-	if j == st {
+	if j == st || !strings.Contains(strings.ToLower(s[st:j]), "token") {
 		return false
 	}
 	for j < n && (s[j] == '"' || s[j] == '\'') {
