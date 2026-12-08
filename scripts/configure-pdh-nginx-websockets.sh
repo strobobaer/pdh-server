@@ -12,8 +12,13 @@ set -Eeuo pipefail
 # (Vorgabe 8090, wie in PDH_SERVER_PORT der .env; Option --pdh-port). Gibt es keinen oder mehrere solche Blöcke
 # in der Site, ändert es nichts, warnt und endet mit Fehlercode 1. Das Ziel der WebSocket-Blöcke kommt aus
 # genau diesem proxy_pass. Fremde Blöcke derselben Datei bleiben unangetastet.
-#   - Steht in „location /“ oder im server-Block dieses Blocks schon eine client_max_body_size, bleibt sie
+#   - Steht im server-Block selbst (nicht in einer location) ein „include“ oder eine client_max_body_size, schreibt
+#     das Skript gar nichts (auch keine WebSocket-Blöcke), nennt den Wert und endet mit Fehlercode 1.
+#   - Steht in „location /“ schon eine client_max_body_size, bleibt sie
 #     unverändert; ist sie kleiner als gewünscht, meldet das Skript eine Warnung (Exit 0, aber deutlich).
+#   - Ist die Site ein Symlink (sites-enabled → sites-available), wird die Zieldatei geändert, der Link bleibt;
+#     die Sicherung und die Rücknahme betreffen ebenfalls die Zieldatei.
+#   - Die Map wird nur in nginx.conf, conf.d/*.conf, sites-enabled/* und der Map-Datei gesucht (nie in Sicherungen).
 #   - Steht dort keine, trägt es genau eine Zeile in „location /“ ein. Die Grenze in der location gilt vor jeder
 #     Grenze aus „http {“ oder einer eingebundenen Datei – ohne „nginx -T“ auszuwerten, das den Gültigkeits-
 #     bereich der Werte nicht verlässlich unterscheiden lässt. Eine größere Grenze auf http-Ebene wird für „/“
@@ -45,8 +50,9 @@ SITE=""
 PATHS="code n8n pgadmin"
 BODY="64m"
 PORT="${PDH_SERVER_PORT:-8090}"
-MAP_FILE="${PDH_NGINX_MAP_FILE:-/etc/nginx/conf.d/pdh-websocket-map.conf}"
-BACKUP_DIR="${PDH_NGINX_BACKUP_DIR:-/etc/nginx/pdh-backups}"
+NGINX_DIR="${PDH_NGINX_DIR:-/etc/nginx}"
+MAP_FILE="${PDH_NGINX_MAP_FILE:-$NGINX_DIR/conf.d/pdh-websocket-map.conf}"
+BACKUP_DIR="${PDH_NGINX_BACKUP_DIR:-$NGINX_DIR/pdh-backups}"
 AWK="${PDH_NGINX_AWK:-awk}"
 # PDH_NGINX_TEST=1: ohne root, ohne nginx -t und ohne Neuladen (Test der Textänderung);
 # PDH_NGINX_TEST_FAIL=1 lässt dabei „nginx -t“ fehlschlagen (Test der Rücknahme)
@@ -94,15 +100,18 @@ for p in $PATHS; do [[ "$p" =~ ^[a-z0-9-]+$ ]] || { err "Ungültiger Pfad: $p"; 
 [[ -n "${PDH_NGINX_TEST:-}" ]] || command -v nginx >/dev/null || { err "nginx nicht gefunden – läuft das PDH ohne nginx, ist dieses Skript nicht nötig."; exit 1; }
 
 if [[ -z "$SITE" ]]; then
-  for c in /etc/nginx/sites-enabled/pdh /etc/nginx/sites-available/pdh /etc/nginx/sites-enabled/pdh.conf /etc/nginx/sites-available/pdh.conf; do
+  for c in "$NGINX_DIR/sites-enabled/pdh" "$NGINX_DIR/sites-available/pdh" "$NGINX_DIR/sites-enabled/pdh.conf" "$NGINX_DIR/sites-available/pdh.conf"; do
     [[ -f "$c" ]] && { SITE="$(readlink -f "$c")"; break; }
   done
 fi
 if [[ -z "$SITE" ]]; then
-  SITE="$(grep -RslE "(127\.0\.0\.1|localhost):${PORT}" /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null | head -n 1 || true)"
+  SITE="$(grep -RslE "(127\.0\.0\.1|localhost):${PORT}" "$NGINX_DIR/sites-enabled" "$NGINX_DIR/conf.d" 2>/dev/null | head -n 1 || true)"
   [[ -n "$SITE" ]] && SITE="$(readlink -f "$SITE")"
 fi
 [[ -n "$SITE" && -f "$SITE" ]] || { err "nginx-Site des PDH nicht gefunden. Mit --pdh-site /etc/nginx/sites-available/… angeben."; exit 1; }
+# Ist die Site ein Symlink (sites-enabled → sites-available), wird die Zieldatei geändert; der Link bleibt bestehen
+SITE="$(readlink -f "$SITE")"
+[[ -f "$SITE" ]] || { err "nginx-Site des PDH nicht lesbar: $SITE"; exit 1; }
 log "PDH-Site: $SITE (PDH-Port $PORT)"
 
 # --- Rücknahme ---------------------------------------------------------------------------------
@@ -170,7 +179,7 @@ SITE_AWK='
   BEGIN { np = split(paths, want, " "); pre2 = "proxy_pass[[:space:]]+https?://[^;[:space:]]*:" port "(/[^;[:space:]]*)?[[:space:]]*;"; pre ="^[[:space:]]*proxy_pass[[:space:]]+https?://[^;[:space:]]*:" port "(/[^;[:space:]]*)?[[:space:]]*;" }
   {
     code = clean($0)
-    if (depth == 0 && code ~ /^[[:space:]]*server[[:space:]]*\{/) { inserver = 1; n = 0; locpos = 0; srvval = ""; locval = ""; locinc = 0; pp = 0; target = ""; oneline = 0; inloc = 0; delete have }
+    if (depth == 0 && code ~ /^[[:space:]]*server[[:space:]]*\{/) { inserver = 1; n = 0; locpos = 0; srvval = ""; srvinc = 0; locval = ""; locinc = 0; pp = 0; target = ""; oneline = 0; inloc = 0; delete have }
     if (inserver) {
       buf[++n] = $0
       if (depth == 1 && !locpos && code ~ /^[[:space:]]*location[[:space:]]+\/[[:space:]]*\{/) {
@@ -182,6 +191,7 @@ SITE_AWK='
       } else if (depth == 1 && code ~ /^[[:space:]]*location[[:space:]]+(\^~[[:space:]]+)?\/[a-z0-9-]+\/?[[:space:]]*\{/) {
         l = code; sub(/^[[:space:]]*location[[:space:]]+(\^~[[:space:]]+)?\//, "", l); sub(/\/?[[:space:]]*\{.*/, "", l); have[l] = 1
       } else if (depth == 1 && code ~ /^[[:space:]]*client_max_body_size[[:space:]]/) srvval = val(code)
+      else if (depth == 1 && code ~ /^[[:space:]]*include[[:space:]]/) srvinc = 1
       else if (inloc && depth == 2) {
         if (code ~ /^[[:space:]]*client_max_body_size[[:space:]]/) locval = val(code)
         if (code ~ /^[[:space:]]*include[[:space:]]/) locinc = 1
@@ -192,22 +202,27 @@ SITE_AWK='
     if (inloc && depth == 1 && n > locpos) inloc = 0
     if (inserver && depth == 0) {
       q = (locpos && pp) ? 1 : 0
+      # ein include oder eine client_max_body_size auf server-Ebene: der Block bleibt ganz unverändert
+      mod = (q && !srvinc && srvval == "") ? 1 : 0
       st = ""
       if (q && oneline) st = "ONELINE"
       else if (q) {
         if (locval != "") st = "LOC " locval
         else if (locinc) st = "INC"
-        else if (srvval != "") st = "SRV " srvval
         else st = "INS"
       }
       if (mode == "report") {
         if (q) {
           print "BLOCK"; print "UP " target
-          if (st != "") print st
-          if (!oneline) for (i = 1; i <= np; i++) if (!(want[i] in have)) print "MISSING " want[i]
+          if (srvinc) print "SRVINC"
+          if (srvval != "") print "SRVBODY " srvval
+          if (mod) {
+            if (st != "") print st
+            if (!oneline) for (i = 1; i <= np; i++) if (!(want[i] in have)) print "MISSING " want[i]
+          }
         }
       } else for (i = 1; i <= n; i++) {
-        if (i == locpos && q && !oneline) {
+        if (i == locpos && mod && !oneline) {
           for (k = 1; k <= np; k++) {
             if (want[k] in have) continue
             match(buf[i], /^[[:space:]]*/); ind = substr(buf[i], 1, RLENGTH)
@@ -247,6 +262,7 @@ WARN=""
 NEED_BODY=0
 missing=""
 UPSTREAM=""
+STOP=0
 if ! report="$(site_report)"; then err "Die Site konnte nicht gelesen werden (awk)."; exit 1; fi
 blocks="$(grep -c '^BLOCK$' <<< "$report" || true)"
 if [[ "$blocks" -ne 1 ]]; then
@@ -266,7 +282,9 @@ while IFS= read -r line; do
     INS) NEED_BODY=1 ;;
     INC) WARN="„location /“ bindet eine Datei ein (include) – das Skript schreibt dort nichts. Bitte prüfen, dass client_max_body_size mindestens $BODY ist."; err "WARNUNG: $WARN" ;;
     ONELINE) WARN="„location /“ steht in $SITE in einer Zeile – das Skript schreibt dort nichts. Bitte von Hand client_max_body_size $BODY eintragen."; err "WARNUNG: $WARN" ;;
-    LOC|SRV)
+    SRVINC) STOP=1; err "WARNUNG: Im PDH-Server-Block von $SITE steht ein „include“ auf server-Ebene – es kann eigene location- oder Grenzen-Einträge enthalten. Nichts geändert. Bitte von Hand client_max_body_size $BODY und die WebSocket-Blöcke eintragen (Handbuch)." ;;
+    SRVBODY) STOP=1; err "WARNUNG: Im PDH-Server-Block von $SITE steht auf server-Ebene client_max_body_size $v – das Skript ändert das nicht und trägt auch sonst nichts ein. Bitte von Hand auf mindestens $BODY setzen bzw. die WebSocket-Blöcke eintragen (Handbuch)." ;;
+    LOC)
       b="$(to_bytes "$v")"
       if [[ "$b" -eq -1 ]]; then
         WARN="client_max_body_size „$v“ in $SITE ist nicht lesbar (Variable?) – bitte prüfen, dass mindestens $BODY gilt."; err "WARNUNG: $WARN"
@@ -277,6 +295,7 @@ while IFS= read -r line; do
       fi ;;
   esac
 done <<< "$report"
+[[ $STOP -eq 0 ]] || exit 1
 [[ -n "$UPSTREAM" ]] || { err "Kein proxy_pass in „location /“ gefunden – nichts geändert."; exit 1; }
 for p in $PATHS; do
   case " $missing " in *" $p "*) ;; *) log "/${p}/ hat im PDH-Block schon einen eigenen Block – bleibt unverändert" ;; esac
@@ -299,21 +318,35 @@ log "Sicherung: $backup"
 
 # map $connection_upgrade, falls es sie noch nicht gibt: eine vorhandene Datei wird nie überschrieben,
 # nur gesichert und ergänzt (und bei der Rücknahme wiederhergestellt)
-if [[ -n "${missing// }" ]] && ! { grep -RqsE 'map[[:space:]]+\$http_upgrade[[:space:]]+\$connection_upgrade' /etc/nginx 2>/dev/null || grep -qsE 'map[[:space:]]+\$http_upgrade[[:space:]]+\$connection_upgrade' "$MAP_FILE" 2>/dev/null; }; then
+# Gesucht wird nur dort, wo nginx wirklich lädt (nginx.conf, conf.d/*.conf, sites-enabled/*) und in der Map-Datei –
+# nie in Sicherungen oder anderen Ordnern
+map_present() {
+  local f
+  for f in "$NGINX_DIR/nginx.conf" "$NGINX_DIR"/conf.d/*.conf "$NGINX_DIR"/sites-enabled/* "$MAP_FILE"; do
+    [[ -f "$f" ]] || continue
+    if sed 's/#.*//' "$f" 2>/dev/null | grep -qE 'map[[:space:]]+\$http_upgrade[[:space:]]+\$connection_upgrade'; then return 0; fi
+  done
+  return 1
+}
+if [[ -n "${missing// }" ]] && ! map_present; then
   log "map \$connection_upgrade anlegen ($MAP_FILE)"
   map_text="# PDH: WebSocket-Upgrade (scripts/configure-pdh-nginx-websockets.sh)
 map \$http_upgrade \$connection_upgrade {
     default upgrade;
     ''      close;
 }"
+  mkdir -p "$(dirname "$MAP_FILE")" "$BACKUP_DIR"
+  map_tmp="$(mktemp "$(dirname "$MAP_FILE")/.$(basename "$MAP_FILE").new.XXXXXX")" || { err "Hilfsdatei für die Map nicht möglich – nichts geändert."; exit 1; }
   if [[ -e "$MAP_FILE" ]]; then
     map_backup="$BACKUP_DIR/$(basename "$MAP_FILE").bak-$(date +%Y%m%d-%H%M%S)"
-    cp -p "$MAP_FILE" "$map_backup" || { err "Sicherung der Map-Datei nicht möglich – nichts geändert."; exit 1; }
-    printf '\n%s\n' "$map_text" >> "$MAP_FILE"
+    if ! cp -p "$MAP_FILE" "$map_backup" || ! cp -p "$MAP_FILE" "$map_tmp"; then rm -f "$map_tmp"; err "Sicherung der Map-Datei nicht möglich – nichts geändert."; exit 1; fi
+    printf '\n%s\n' "$map_text" >> "$map_tmp"
   else
-    printf '%s\n' "$map_text" > "$MAP_FILE"
-    map_created=1
+    printf '%s\n' "$map_text" > "$map_tmp"
+    chmod 644 "$map_tmp" 2>/dev/null || true
+    map_created=1 # schon vor dem Austausch gesetzt: bricht danach etwas ab, entfernt die Rücknahme die Datei sicher
   fi
+  mv -f "$map_tmp" "$MAP_FILE" || { rm -f "$map_tmp"; err "Map-Datei konnte nicht geschrieben werden."; exit 1; }
 fi
 
 if ! replace_site site_write; then err "Die Site konnte nicht angepasst werden – sie wird zurückgespielt."; exit 1; fi

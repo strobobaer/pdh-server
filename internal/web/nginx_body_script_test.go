@@ -32,7 +32,7 @@ func TestNginxBodyLimitScript(t *testing.T) {
 		all := append([]string{filepath.ToSlash(script), "--pdh-site", filepath.ToSlash(site), "--paths", ""}, args...)
 		cmd := exec.Command(bash, all...)
 		cmd.Env = append(os.Environ(), "PDH_NGINX_TEST=1", "PDH_NGINX_BACKUP_DIR="+filepath.ToSlash(filepath.Join(dir, "bak")),
-			"PDH_NGINX_MAP_FILE="+filepath.ToSlash(filepath.Join(dir, "map.conf")))
+			"PDH_NGINX_DIR="+filepath.ToSlash(dir), "PDH_NGINX_MAP_FILE="+filepath.ToSlash(filepath.Join(dir, "map.conf")))
 		cmd.Env = append(cmd.Env, env...)
 		out, rerr := cmd.CombinedOutput()
 		b, err := os.ReadFile(site)
@@ -105,7 +105,21 @@ func TestNginxBodyLimitScript(t *testing.T) {
 	loc := func(v string) string {
 		return strings.Replace(body, "    location / {\n        proxy_pass http://127.0.0.1:8090;\n", "    location / {\n        proxy_pass http://127.0.0.1:8090;\n        client_max_body_size "+v+";\n", 1)
 	}
-	for name, mk := range map[string]func(string) string{"server": srv, "location": loc} {
+	// Grenze auf server-Ebene: nichts schreiben (auch keine WebSocket-Blöcke), Wert nennen, Exit ungleich 0
+	for _, v := range []string{"8m", "100m", "0"} {
+		s := srv(v)
+		got, o, rerr := runEnv(write(s), nil, "--paths", "code")
+		if rerr == nil || got != s || !strings.Contains(o, "server-Ebene") || !strings.Contains(o, "client_max_body_size "+v) {
+			t.Errorf("server-Ebene %s: err=%v\n%s\n%s", v, rerr, got, o)
+		}
+	}
+	// include auf server-Ebene: ebenso nichts schreiben
+	incSrv := strings.Replace(body, "    server_name pdh.example.test;\n", "    server_name pdh.example.test;\n    include snippets/pdh-extra.conf;\n", 1)
+	if got, o, rerr := runEnv(write(incSrv), nil, "--paths", "code"); rerr == nil || got != incSrv || !strings.Contains(o, "include") {
+		t.Errorf("include auf server-Ebene: err=%v\n%s\n%s", rerr, got, o)
+	}
+	// ein include in einer fremden location (nicht server-Ebene) zählt nicht
+	for name, mk := range map[string]func(string) string{"location": loc} {
 		small := mk("8m")
 		got, o := run(write(small))
 		if got != small {
@@ -148,9 +162,9 @@ func TestNginxBodyLimitScript(t *testing.T) {
 		args []string
 	}{
 		"nur Grenze":      {redirect + body, nil},
-		"nur Blöcke":      {srv("100m"), []string{"--paths", "code"}},
+		"nur Blöcke":      {loc("100m"), []string{"--paths", "code"}},
 		"beides":          {body, []string{"--paths", "code n8n"}},
-		"nichts zu tun":   {srv("100m"), nil},
+		"nichts zu tun":   {loc("100m"), nil},
 		"Grenze + Blöcke": {redirect + body, []string{"--paths", "code"}},
 	} {
 		site := write(c.src)
@@ -207,7 +221,7 @@ func TestNginxScriptBlockSelection(t *testing.T) {
 		all := append([]string{slash(script), "--pdh-site", slash(site)}, args...)
 		cmd := exec.Command(bash, all...)
 		cmd.Env = append(os.Environ(), "PDH_NGINX_TEST=1", "PDH_NGINX_BACKUP_DIR="+slash(filepath.Join(dir, "bak")),
-			"PDH_NGINX_MAP_FILE="+slash(filepath.Join(dir, "map.conf")))
+			"PDH_NGINX_DIR="+slash(dir), "PDH_NGINX_MAP_FILE="+slash(filepath.Join(dir, "map.conf")))
 		cmd.Env = append(cmd.Env, env...)
 		out, rerr := cmd.CombinedOutput()
 		b, err := os.ReadFile(site)
@@ -318,4 +332,74 @@ func TestNginxScriptBlockSelection(t *testing.T) {
 	if err == nil || got != pdh || !strings.Contains(out, "Zeilen entfernen") {
 		t.Errorf("Löschen nicht verhindert: err=%v\n%s\n%s", err, got, out)
 	}
+	// 8) Map: gesucht wird nur in nginx.conf, conf.d/*.conf und sites-enabled/*; eine Map in einer Sicherung
+	//    (hier bak/…) oder in einem Kommentar zählt nicht
+	dir, site = mkSite(pdh)
+	os.MkdirAll(filepath.Join(dir, "bak"), 0o755)
+	os.WriteFile(filepath.Join(dir, "bak", "alt.bak"), []byte("map $http_upgrade $connection_upgrade { default upgrade; }\n"), 0o644)
+	os.MkdirAll(filepath.Join(dir, "conf.d"), 0o755)
+	os.WriteFile(filepath.Join(dir, "conf.d", "x.conf"), []byte("# map $http_upgrade $connection_upgrade {\n"), 0o644)
+	if _, _, err = run(dir, site, nil, "--paths", "code"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "map.conf")); !strings.Contains(string(b), "map $http_upgrade $connection_upgrade") {
+		t.Errorf("Map nicht angelegt, obwohl nur Sicherung/Kommentar sie nennen:\n%s", b)
+	}
+	if ents, _ := os.ReadDir(dir); true {
+		for _, e := range ents {
+			if strings.HasPrefix(e.Name(), ".") {
+				t.Errorf("Hilfsdatei übrig: %s", e.Name())
+			}
+		}
+	}
+	dir, site = mkSite(pdh)
+	os.MkdirAll(filepath.Join(dir, "conf.d"), 0o755)
+	os.WriteFile(filepath.Join(dir, "conf.d", "x.conf"), []byte("map $http_upgrade $connection_upgrade {\n    default upgrade;\n}\n"), 0o644)
+	if _, _, err = run(dir, site, nil, "--paths", "code"); err != nil {
+		t.Fatal(err)
+	}
+	if _, serr := os.Stat(filepath.Join(dir, "map.conf")); serr == nil {
+		t.Error("Map doppelt angelegt, obwohl conf.d sie schon hat")
+	}
+	// 9) Symlink sites-enabled → sites-available: die Zieldatei wird geändert, der Link bleibt; Rücknahme ebenso
+	t.Run("Symlink", func(st *testing.T) { // auf Windows ohne Symlink-Recht übersprungen (läuft unter Linux)
+	for _, fail := range []bool{false, true} {
+		dir = st.TempDir()
+		avail, enabled := filepath.Join(dir, "sites-available"), filepath.Join(dir, "sites-enabled")
+		os.MkdirAll(avail, 0o755)
+		os.MkdirAll(enabled, 0o755)
+		target := filepath.Join(avail, "pdh")
+		os.WriteFile(target, []byte(pdh), 0o644)
+		link := filepath.Join(enabled, "pdh")
+		if lerr := os.Symlink(filepath.Join("..", "sites-available", "pdh"), link); lerr != nil {
+			st.Skipf("Symlink nicht möglich: %v", lerr)
+		}
+		var env []string
+		if fail {
+			env = []string{"PDH_NGINX_TEST_FAIL=1"}
+		}
+		_, out, rerr := run(dir, link, env, "--paths", "code")
+		if (rerr != nil) != fail {
+			t.Fatalf("fail=%v: %v\n%s", fail, rerr, out)
+		}
+		if fi, serr := os.Lstat(link); serr != nil || fi.Mode()&os.ModeSymlink == 0 {
+			t.Errorf("fail=%v: der Symlink wurde ersetzt: %v", fail, serr)
+		}
+		b, _ := os.ReadFile(target)
+		if fail && string(b) != pdh {
+			t.Errorf("Rücknahme: Zieldatei verändert:\n%s", b)
+		}
+		if !fail && !strings.Contains(string(b), "location ^~ /code/ {") {
+			t.Errorf("Zieldatei nicht geändert:\n%s", b)
+		}
+		for _, d := range []string{avail, enabled} {
+			ents, _ := os.ReadDir(d)
+			for _, e := range ents {
+				if strings.HasPrefix(e.Name(), ".") {
+					t.Errorf("Hilfsdatei übrig: %s/%s", d, e.Name())
+				}
+			}
+		}
+	}
+	})
 }
