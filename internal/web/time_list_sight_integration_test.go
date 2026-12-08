@@ -60,9 +60,9 @@ func TestTimeListConstructionSight(t *testing.T) {
 			        NULLIF($2,'')::uuid, CASE WHEN $2 = '' THEN 'other' ELSE 'plant' END, $5) RETURNING id::text`, owner, infra, ago, running, pending, mark)
 	}
 	onPresse := entry(presse, "1 hour", false, false)
-	free := entry("", "2 hours", false, false) // ohne Anlage: Person in A
-	runP := entry(presse, "3 hours", true, false)
-	pendP := entry(presse, "1 hour", false, true)
+	free := entry("", "4 hours", false, false) // ohne Anlage: Person in A
+	runP := entry(presse, "10 minutes", true, false) // läuft noch: zuletzt begonnen, sonst überschneidet es die übrigen
+	pendP := entry(presse, "2 hours", false, true) // überschneidet sich nicht (harte Zeitregeln seit Migration 257)
 	e.exec(`INSERT INTO work_sessions (user_id, ref_type, ref_id, title, started_at, ended_at, forgotten, infrastructure_id)
 		VALUES ($1::uuid, 'plant', gen_random_uuid(), $2, NOW() - interval '3 hours', NOW() - interval '3 hours', true, $3::uuid)`, owner, mark, presse)
 	ours := map[string]bool{onPresse: true, free: true, runP: true, pendP: true}
