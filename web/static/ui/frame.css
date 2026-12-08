@@ -230,28 +230,25 @@ html.pdh-embedded .rs-list{display:none}
    Nur im neuen Rahmen; die Spalten fallen von hinten weg, der Rest steht im aufgeklappten Eintrag. */
 html.frame-ui .card:has(#user-tbody){container-type:inline-size}
 @container (max-width:700px){
-  table:has(#user-tbody) th:nth-child(4),#user-tbody td:nth-child(4){display:none}
+  html.frame-ui table:has(#user-tbody) th:nth-child(4),html.frame-ui #user-tbody td:nth-child(4){display:none}
 }
 @container (max-width:560px){
-  table:has(#user-tbody) th:nth-child(5),#user-tbody td:nth-child(5){display:none}
+  html.frame-ui table:has(#user-tbody) th:nth-child(5),html.frame-ui #user-tbody td:nth-child(5){display:none}
 }
 @container (max-width:440px){
-  table:has(#user-tbody) th:nth-child(3),#user-tbody td:nth-child(3){display:none}
+  html.frame-ui table:has(#user-tbody) th:nth-child(3),html.frame-ui #user-tbody td:nth-child(3){display:none}
 }
 @container (max-width:340px){
-  table:has(#user-tbody) th,#user-tbody td{padding-inline:var(--sp-2)}
+  html.frame-ui table:has(#user-tbody) th,html.frame-ui #user-tbody td{padding-inline:var(--sp-2)}
+  html.frame-ui #user-tbody td:nth-child(2) .badge{white-space:normal;overflow-wrap:anywhere}
 }
 html.frame-ui .card:has(.rl-table){container-type:inline-size}
 @container (max-width:760px){
-  .rl-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-  .rl-table,.rl-table tbody{display:block}
-  .rl-table tr{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:var(--sp-1) var(--sp-3);align-items:center;padding:var(--sp-2) var(--sp-3);border-top:1px solid var(--border)}
-  .rl-table td{padding:0;min-width:0;border:0;overflow-wrap:anywhere}
-  .rl-table td:nth-child(1){grid-column:1;grid-row:1}
-  .rl-table td:nth-child(2){grid-column:2;grid-row:1}
-  .rl-table td:nth-child(5){grid-column:3;grid-row:1}
-  .rl-table td:nth-child(6){grid-column:4;grid-row:1}
-  .rl-table td:nth-child(3){grid-column:1 / -1;grid-row:2}
-  .rl-table td:nth-child(4){grid-column:1 / -1;grid-row:3}
-  .rl-table .rl-sel{width:100%;max-width:none}
+  html.frame-ui .rl-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  html.frame-ui .rl-table,html.frame-ui .rl-table tbody{display:block}
+  html.frame-ui .rl-table tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--sp-1) var(--sp-3);align-items:center;padding:var(--sp-2) var(--sp-3);border-top:1px solid var(--border)}
+  html.frame-ui .rl-table td{padding:0;min-width:0;border:0;overflow-wrap:anywhere}
+  html.frame-ui .rl-table td:nth-child(3),html.frame-ui .rl-table td:nth-child(4){grid-column:1 / -1}
+  html.frame-ui .rl-table td:nth-child(6){justify-self:end}
+  html.frame-ui .rl-table .rl-sel{width:100%;max-width:none}
 }

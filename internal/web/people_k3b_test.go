@@ -36,8 +36,11 @@ func TestHelpRolesFigure(t *testing.T) {
 		sec = sec[:e+10]
 	}
 	a := strings.Index(sec, `id="hb-rolestree"`)
+	if a < 0 {
+		t.Fatal("hb-rolestree fehlt")
+	}
 	b := strings.Index(sec[a:], "</div>")
-	if a < 0 || b < 0 || !strings.Contains(sec[a:a+b], `{{template "hb-fig-rolestree"}}`) {
+	if b < 0 || !strings.Contains(sec[a:a+b], `{{template "hb-fig-rolestree"}}`) {
 		t.Error("hb-rolestree bindet die Rollen-Skizze nicht ein")
 	}
 	// Die Skizze des Einstellbaums steht nicht mehr vor der Anleitung zu den Rollen.
