@@ -1,8 +1,8 @@
 {{template "base" .}}
 {{define "content"}}
 <div style="margin-bottom:14px">
-  <h1 style="font-size:19px;font-weight:600">Rollen &amp; Berechtigungen</h1>
-  <p style="font-size:12px;color:var(--muted);margin-top:3px">{{len .Roles}} Rollen · {{.PermissionCount}} Rechte in {{len .PermissionGroups}} Gruppen · Ausnahmen für einzelne Personen unter Benutzer → Einzelrechte</p>
+  {{if not .NewFrame}}<h1 style="font-size:19px;font-weight:600">Rollen &amp; Berechtigungen</h1>{{end}}
+  <p style="font-size:12px;color:var(--muted);margin-top:3px">{{if and .Sel .Roles}}{{(index .Roles 0).Label}}{{else}}{{len .Roles}} Rollen{{end}} · {{.PermissionCount}} Rechte in {{len .PermissionGroups}} Gruppen · Ausnahmen für einzelne Personen unter Benutzer → Einzelrechte</p>
 </div>
 {{if .Notice}}<div class="rec-msg ok" role="status">{{.Notice}}</div>{{end}}
 {{if .Error}}<div class="rec-msg err" role="alert">{{.Error}}</div>{{end}}
@@ -62,7 +62,7 @@
     <tr>
       <td><b>{{.Label}}</b>{{if .IsBuiltin}}<span class="rl-tag">eingebaut</span>{{end}}<div class="rl-key">{{.Key}}</div></td>
       <td>{{if .CanManage}}<input type="number" min="0" value="{{.Level}}" id="role-level-{{.ID}}" class="rl-in" onchange="saveRoleLevel(this,'{{.ID}}')" aria-label="Rang der Rolle {{.Label}}">{{else}}{{.Level}}{{end}}</td>
-      <td>{{if .CanManage}}<select class="rl-sel" onchange="saveRoleDepartment(this,'{{.ID}}')" aria-label="Abteilung der Rolle {{.Label}}">
+      <td>{{if .CanManage}}<select class="rl-sel"{{if $.NewFrame}} id="role-dept-{{.ID}}"{{end}} onchange="saveRoleDepartment(this,'{{.ID}}')" aria-label="Abteilung der Rolle {{.Label}}">
           <option value="">– alle Abteilungen –</option>
           {{range $.Departments}}<option value="{{.ID}}" {{if eq .ID $rdep}}selected{{end}}>{{.Name}}</option>{{end}}
         </select>{{else}}{{range $.Departments}}{{if eq .ID $rdep}}{{.Name}}{{end}}{{end}}{{end}}</td>
@@ -77,7 +77,7 @@
     </tbody>
   </table>
   </div>
-  <form method="POST" action="/admin/roles" class="rl-new">
+  <form method="POST" action="/admin/roles" class="rl-new"{{if .NewFrame}} id="rl-new"{{end}}>
     <label>Schlüssel (technisch)<input name="key" class="form-input" pattern="[a-z0-9_]+" title="nur Kleinbuchstaben, Ziffern, Unterstrich" placeholder="z. B. einkauf" required style="width:150px"></label>
     <label>Anzeigename<input name="label" class="form-input" placeholder="z. B. Einkauf" required style="width:180px"></label>
     <label>Rang<input type="number" min="0" name="level" class="form-input" value="{{.NextRoleLevel}}" required style="width:80px"></label>

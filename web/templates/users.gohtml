@@ -3,7 +3,7 @@
 {{define "content"}}
 <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px">
   <div>
-    <h1 style="font-size:19px;font-weight:600">Benutzerverwaltung</h1>
+    {{if not .NewFrame}}<h1 style="font-size:19px;font-weight:600">Benutzerverwaltung</h1>{{end}}
     <p style="font-size:12px;color:var(--muted);margin-top:3px">{{.TotalUsers}} Benutzer · {{.ActiveUsers}} aktiv</p>
   </div>
   {{if not .ScopedToOwnTeam}}{{template "icon-button-toolbar" (dict
@@ -105,7 +105,7 @@
     </thead>
     <tbody id="user-tbody">
     {{range .Users}}
-    <tr id="user-row-{{.ID}}"{{if not .Active}} style="opacity:.6"{{end}} data-active="{{.Active}}" data-can-manage="{{.CanManage}}" data-rx data-rx-title="{{.FullName}}" data-rx-view="/users/{{.ID}}"{{if .CanEditProfile}} data-rx-edit="/users/{{.ID}}?tab=master"{{end}} {{if .CanEditProfile}}oncontextmenu="showContextMenu(event, userRowContextItems(this)); return false;"{{end}}>
+    <tr id="user-row-{{.ID}}"{{if not .Active}} style="opacity:.6"{{end}} data-active="{{.Active}}" data-can-manage="{{.CanManage}}" {{if $.People}}data-wa-row="{{.ID}}" data-wa-brief="/users/{{.ID}}/brief" data-wa-detail="/users/{{.ID}}" tabindex="0" aria-expanded="false"{{else}}data-rx data-rx-title="{{.FullName}}" data-rx-view="/users/{{.ID}}"{{if .CanEditProfile}} data-rx-edit="/users/{{.ID}}?tab=master"{{end}}{{end}} {{if .CanEditProfile}}oncontextmenu="showContextMenu(event, userRowContextItems(this)); return false;"{{end}}>
       <td>
         <div style="display:flex;align-items:center;gap:10px">
           <div style="width:34px;height:34px;border-radius:50%;background:{{.AvatarBg}};display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;color:#fff;flex-shrink:0;overflow:hidden">{{if .AvatarURL}}<img src="{{.AvatarURL}}" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover">{{else}}{{.Initials}}{{end}}</div>
@@ -293,7 +293,8 @@ async function submitUserForm(event){
 (function(){
   const params = new URLSearchParams(location.search);
   const permissionsID = params.get('permissions');
-  const editID = params.get('edit');
+  const editID = params.get('edit');{{if .NewFrame}}
+  if(params.get('neu') === '1' && typeof openNewUserModal === 'function' && document.getElementById('user-form')){ openNewUserModal(); history.replaceState({}, '', location.pathname); }{{end}}
   if(permissionsID){
     location.replace('/users/' + encodeURIComponent(permissionsID) + '?tab=perms');
     return;

@@ -1519,3 +1519,42 @@
 <figcaption>Das Fenster „Macht jemand weiter?“ erscheint am Terminal nach Gehen oder Pause, wenn eine Arbeit an einem Vorgang weiterlaufen könnte.</figcaption>
 </figure>
 {{end}}
+{{/* Personen in der neuen Oberfläche: links Abteilungsbaum mit Personen, Mitte Liste mit Kurzansicht, Menüband mit Person, Abteilung, Ansichten */}}
+{{define "hb-fig-peopletree"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 640 260" role="img" aria-label="Personen in der neuen Oberfläche: oben das Menüband mit den Gruppen Person, Abteilung und Ansichten, links der Baum mit den Abteilungen und ihren Personen, in der Mitte die Liste mit aufgeklappter Kurzansicht">
+  <rect class="win" x="1" y="1" width="638" height="258" rx="8"/>
+  <rect class="bg" x="10" y="10" width="620" height="54" rx="6"/>
+  <g font-size="8.5" class="t-c">
+    <text x="30" y="32">＋</text><text x="30" y="46" class="t-b">Neu</text>
+    <text x="90" y="32">▤</text><text x="90" y="46">Öffnen</text>
+    <text x="150" y="32">✎</text><text x="150" y="46">Bearbeiten</text>
+    <text x="226" y="32">⛨</text><text x="226" y="46">Einzelrechte</text>
+    <text x="310" y="32" opacity=".45">⚙</text><text x="310" y="46" opacity=".45">Rolle ändern</text>
+    <text x="400" y="32">▦</text><text x="400" y="46">Abteilungen</text>
+    <text x="490" y="32">☰</text><text x="490" y="46" class="t-b">Liste</text>
+    <text x="550" y="32">⌬</text><text x="550" y="46">Organigramm</text>
+  </g>
+  <g font-size="8" class="t-m"><text x="190" y="60" text-anchor="middle">Person</text><text x="420" y="60" text-anchor="middle">Abteilung</text><text x="540" y="60" text-anchor="middle">Ansichten</text></g>
+  <line class="ln" x1="372" y1="16" x2="372" y2="58" stroke-width="0.6"/><line class="ln" x1="466" y1="16" x2="466" y2="58" stroke-width="0.6"/>
+  <rect class="ctl" x="400" y="68" width="230" height="18" rx="4"/><text x="408" y="81" class="t-m" font-size="8">Dafür ist ein höherer Rang nötig.</text>
+  <rect class="bg3" x="10" y="92" width="200" height="158" rx="6"/>
+  <rect class="ctl" x="18" y="98" width="184" height="16" rx="4"/><text x="24" y="110" class="t-m" font-size="8.5">Alle Personen ▾</text>
+  <g font-size="9" class="t-m">
+    <text x="20" y="132">▾ Struktur</text>
+    <text x="32" y="148">Abteilungen &amp; Gruppen</text><text x="32" y="162">Organigramm</text>
+    <text x="20" y="182">▾ Instandhaltung</text><text x="194" y="182" text-anchor="end" class="t-b">4</text>
+    <rect class="sel" x="28" y="188" width="176" height="16" rx="3"/><text x="36" y="200" class="t-b">● Eva Muster</text>
+    <text x="36" y="218">● Max Chef</text>
+    <text x="20" y="240">▸ Einkauf</text><text x="194" y="240" text-anchor="end" class="t-b">2</text>
+  </g>
+  <line class="ln" x1="216" y1="100" x2="216" y2="244" stroke-width="2"/>
+  <path class="lay" d="M222,100 a6,6 0 0 1 6,-6 H630 V250 H222 Z"/>
+  <rect class="sel" x="232" y="104" width="388" height="20" rx="4"/><text x="242" y="118" class="t-b" font-size="10">Eva Muster</text>
+  <rect class="bg" x="232" y="130" width="388" height="110" rx="8"/><text x="244" y="148" class="t-b" font-size="9">Kurzansicht</text>
+  <text x="244" y="166" class="t-m" font-size="9">Abteilung: Instandhaltung · Vorgesetzte: Max Chef</text><text x="244" y="182" class="t-m" font-size="9">E-Mail · Telefon</text>
+  <g class="t-m" font-size="10"><text x="4" y="38">①</text><text x="372" y="82">②</text><text x="4" y="104">③</text><text x="212" y="96">④</text><text x="590" y="120">⑤</text></g>
+</svg>
+<figcaption>① Menüband: Person (Neu, Öffnen, Bearbeiten, Einzelrechte, Rolle ändern …), Abteilung und Ansichten · ② graue Taste – der Hinweis nennt den Grund, zum Beispiel einen zu niedrigen Rang · ③ Baum mit Abteilungen, Personen und „Struktur“ · ④ Rand zum Ziehen der Breite · ⑤ Kurzansicht unter der gewählten Zeile</figcaption>
+</figure>
+{{end}}

@@ -1,0 +1,655 @@
+===== manage =====
+|
+
+<div class="rec-head">
+  <a class="btn btn-icon" href="/users" title="Zurück"><i class="ti ti-arrow-left"></i></a>
+  
+<form class="av-edit" method="post" action="/users/u1/avatar" enctype="multipart/form-data" style="--av-size:54px">
+  <input type="hidden" name="back" value="/users/u1?tab=master">
+  <label class="av-pic" title="Profilbild ändern" style="background:#3457d5">
+    <span>EM</span>
+    <span class="av-cam" aria-hidden="true"><i class="ti ti-camera"></i></span>
+    <input type="file" name="avatar" accept="image/jpeg,image/png,image/gif" hidden onchange="if(this.files.length) this.form.submit()">
+  </label>
+  
+</form>
+<style>
+.av-edit{position:relative;display:inline-block;flex-shrink:0;width:var(--av-size);height:var(--av-size)}
+.av-pic{width:100%;height:100%;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600;font-size:calc(var(--av-size) * .36);cursor:pointer;overflow:hidden;position:relative;border:1px solid var(--border)}
+.av-pic img{width:100%;height:100%;object-fit:cover}
+.av-cam{position:absolute;inset:auto 0 0 0;height:38%;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .15s}
+.av-cam i{font-size:calc(var(--av-size) * .26);color:#fff}
+.av-pic:hover .av-cam,.av-pic:focus-within .av-cam{opacity:1}
+@media (hover:none){.av-cam{opacity:1}}
+.av-del{position:absolute;top:-4px;right:-4px;width:22px;height:22px;border-radius:50%;border:1px solid var(--border);background:var(--bg2);color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:12px;padding:0}
+.av-del:hover{color:var(--red);border-color:var(--red)}
+</style>
+
+  
+  <div class="t">
+    <h1>Eva Muster  </h1>
+    <div class="sub">
+      @eva · <span class="badge b-blue">Manager</span>
+       · Instandhaltung
+      
+      
+      
+      
+    </div>
+  </div>
+  <a class="btn btn-small" href="#" onclick="pdhOpenDirectChat('u1');return false"><i class="ti ti-message"></i> Chat</a>
+  <button type="button" class="btn btn-small" style="color:var(--red)" onclick="pdhDeactivateUser('u1')"><i class="ti ti-user-off"></i> Deaktivieren</button>
+  <a class="btn btn-small btn-primary" href="?tab=master" onclick="recTab('master');return false"><i class="ti ti-edit"></i> Bearbeiten</a>
+</div>
+
+
+
+
+<div class="rec-tabs" role="tablist">
+  <a class="rec-tab" data-tab="overview" href="?tab=overview"><i class="ti ti-layout-dashboard"></i> Übersicht</a>
+  <a class="rec-tab" data-tab="master" href="?tab=master"><i class="ti ti-edit"></i> Stammdaten</a>
+  <a class="rec-tab" data-tab="private" href="?tab=private"><i class="ti ti-lock"></i> Privat</a>
+  <a class="rec-tab" data-tab="quals" href="?tab=quals"><i class="ti ti-certificate"></i> Nachweise</a>
+  <a class="rec-tab" data-tab="trainings" href="?tab=trainings"><i class="ti ti-school"></i> Schulungen</a>
+  <a class="rec-tab" data-tab="work" href="?tab=work"><i class="ti ti-briefcase"></i> Zuständigkeiten <b>0</b></a>
+  <a class="rec-tab" data-tab="perms" href="?tab=perms"><i class="ti ti-shield-lock"></i> Einzelrechte</a>
+  
+  
+  <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Historie</a>
+</div>
+
+
+<div class="rec-pane" data-pane="overview">
+  <div class="rec-grid">
+    <div class="card" style="margin:0">
+      <div class="card-title"><span><i class="ti ti-address-book"></i> Kontakt (dienstlich)</span></div>
+      <div class="rec-f"><div class="rec-l">E-Mail</div><div class="rec-v"><a href="mailto:eva@example.org">eva@example.org</a></div></div>
+      <div class="rec-f"><div class="rec-l">Telefon</div><div class="rec-v"><a href="tel:123">123</a></div></div>
+      <div class="rec-f"><div class="rec-l">Durchwahl</div><div class="rec-v">—</div></div>
+      <div class="rec-f"><div class="rec-l">Mobil</div><div class="rec-v">—</div></div>
+      <div class="rec-f"><div class="rec-l">Standort</div><div class="rec-v">—</div></div>
+    </div>
+    <div class="card" style="margin:0">
+      <div class="card-title"><span><i class="ti ti-id-badge-2"></i> Organisation</span></div>
+      <div class="rec-f"><div class="rec-l">Personalnummer</div><div class="rec-v" style="font-family:monospace">—</div></div>
+      <div class="rec-f"><div class="rec-l">Rolle</div><div class="rec-v"><span class="badge b-blue">Manager</span></div></div>
+      
+      <div class="rec-f"><div class="rec-l">Funktion</div><div class="rec-v">—</div></div>
+      <div class="rec-f"><div class="rec-l">Abteilung</div><div class="rec-v">Instandhaltung</div></div>
+      <div class="rec-f"><div class="rec-l">Gruppen</div><div class="rec-v">—</div></div>
+      <div class="rec-f"><div class="rec-l">Kostenstelle</div><div class="rec-v">—</div></div>
+      <div class="rec-f"><div class="rec-l">Vorgesetzte/r</div><div class="rec-v"><a href="/users/u2">Max Chef</a></div></div>
+      <div class="rec-f"><div class="rec-l">Eintritt / Austritt</div><div class="rec-v">—</div></div>
+      <div class="rec-f"><div class="rec-l">Angelegt</div><div class="rec-v">01.01.2026</div></div>
+    </div>
+    <div class="card" style="margin:0">
+      <div class="card-title"><span><i class="ti ti-certificate"></i> Qualifikationen & Rollen</span></div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px">
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+      </div>
+      
+    </div>
+  </div>
+  
+  
+  
+  
+</div>
+
+
+
+<div class="rec-pane" data-pane="master">
+  <form class="card rec-form" method="post" action="/users/u1/master" enctype="multipart/form-data" autocomplete="off">
+    <input type="hidden" name="core_submitted" value="1">
+    <input type="hidden" name="username" value="eva">
+
+    <div class="rec-sec" style="margin-top:0">Person</div>
+    <div class="cols">
+      <div class="form-group"><label class="form-label">Vorname *</label><input name="first_name" class="form-input" value="Eva" required maxlength="100"></div>
+      <div class="form-group"><label class="form-label">Nachname *</label><input name="last_name" class="form-input" value="Muster" required maxlength="100"></div>
+      <div class="form-group"><label class="form-label">Benutzername</label><input class="form-input" value="eva" disabled title="nicht änderbar"></div>
+      <div class="form-group"><label class="form-label">E-Mail *</label><input type="email" name="email" class="form-input" value="eva@example.org" required maxlength="255"></div>
+      
+    </div>
+
+    
+
+    
+    <div class="rec-sec">Anmeldung & Rolle</div>
+    <div class="cols">
+      <div class="form-group"><label class="form-label">Rolle</label>
+        
+        <select name="role" class="form-input"><option value="manager" selected>Manager</option><option value="worker" >Mitarbeiter</option></select>
+        
+      </div>
+      <div class="form-group"><label class="form-label">Neues Passwort <span class="rec-sub">(leer = unverändert)</span></label><input type="password" name="password" class="form-input" autocomplete="new-password" minlength="8">
+        
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px;font-size:12px">
+          <button type="button" class="btn btn-small" hx-post="/users/u1/password-change" hx-vals='{"on":"1"}' hx-target="#ud-pwc"><i class="ti ti-key"></i> Passwortwechsel verlangen</button>
+          <span id="ud-pwc"></span></div>
+      </div>
+      <div class="form-group"><label class="form-label">Nextcloud-Benutzer</label><input id="ud-nextcloud" name="nextcloud_user_id" class="form-input" value="">
+        
+        
+        
+      </div>
+      <div class="form-group"><label class="form-label">RFID-Karte</label><input name="rfid_uid" class="form-input" value="0A1B2C"></div>
+    </div>
+    <label style="font-size:13px;display:flex;gap:8px;align-items:center;margin-bottom:6px"><input type="checkbox" name="is_system_user" id="ud-system-user"  onchange="var t=document.getElementById('ud-terminal-loc'); if(t) t.style.display=this.checked?'':'none'"> Systemnutzer (Terminal, bleibt dauerhaft angemeldet)</label>
+    <div id="ud-terminal-loc" style="display:none;margin:4px 0 10px">
+      
+
+<div class="widget-field infra-picker-widget">
+  <label class="form-label">Standort des Terminals</label>
+  
+  <input type="hidden" id="ud-terminal-infra" name="terminal_infrastructure_id" value="" data-initial="" >
+  <div class="infra-picker"
+       data-infra-picker
+       data-target="ud-terminal-infra"
+       data-selected-label="ud-terminal-infra-label">
+    <div class="infra-picker-head">
+      <div id="ud-terminal-infra-label" class="infra-picker-selected">
+        Keine Infrastruktur ausgewählt
+      </div>
+      
+
+<button type="button"  class="btn btn-danger btn-icon btn-icon-labeled btn-small" style="" aria-label="Leeren" title="Leeren"
+   
+   onclick="clearInfraPicker(this.closest(&#39;[data-infra-picker]&#39;))"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-x" aria-hidden="true"></i><span class="btn-icon-label">Leeren</span>
+</button>
+
+    </div>
+    
+    <div class="infra-picker-search">
+      <input class="form-input" data-infra-filter placeholder="Suchen: Gebäude, Linie, Anlage, Gerät, Kostenstelle...">
+      <div class="infra-picker-mode" role="group" aria-label="Ansicht">
+        <button type="button" data-infra-mode="tree" aria-pressed="true" onclick="setInfraPickerMode(this)"><i class="ti ti-hierarchy-2"></i> Nach Standort</button>
+        <button type="button" data-infra-mode="cc" aria-pressed="false" onclick="setInfraPickerMode(this)"><i class="ti ti-building-bank"></i> Nach Kostenstelle</button>
+      </div>
+    </div>
+    <div class="infra-picker-tree" data-infra-tree>
+      <div class="infra-picker-empty">Baum wird geladen...</div>
+    </div>
+
+  </div>
+</div>
+
+
+      <label class="form-label" style="margin-top:8px" for="ud-leitstand">Leitstand</label>
+      <select class="form-input" id="ud-leitstand" name="leitstand_id">
+        <option value="">– über Gruppe/Abteilung –</option>
+        
+      </select>
+      <div class="rec-sub" style="margin-top:4px">Beim Anlegen von Tickets, Störungen &amp; Co. an diesem Terminal klappt die Infrastruktur-Auswahl bis hierhin auf.</div>
+      <label class="form-label" style="margin-top:8px" for="ud-terminal-idle">Rückkehrzeit zum Bildschirmschoner (Sekunden)</label>
+      <input class="form-input" id="ud-terminal-idle" name="terminal_idle_seconds" inputmode="numeric" pattern="[0-9]*" placeholder="global" value="">
+      <div class="rec-sub" style="margin-top:4px">30 bis 3600 Sekunden. Leer = globale Einstellung (Core-Einstellungen).</div>
+      <label class="form-label" style="margin-top:8px" for="ud-manual-login">Anmeldung ohne Kartenleser</label>
+      <select class="form-input" id="ud-manual-login" name="terminal_manual_login" onchange="var w=document.getElementById('ud-card-only-warn'); if(w) w.style.display=this.value==='card_only'?'':'none'">
+        <option value="card_pin" >Kartennummer + PIN</option>
+        <option value="password" >Benutzer + Passwort</option>
+        <option value="card_only" >Nur Kartennummer</option>
+        <option value="none" >Keine</option>
+      </select>
+      <div id="ud-card-only-warn" class="rec-msg err" style="margin-top:6px;display:none"><i class="ti ti-alert-triangle"></i> Wer eine Kartennummer kennt, kann sich als diese Person anmelden</div>
+      <label style="font-size:13px;display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" name="terminal_password_button" > Knopf „Mit Benutzer und Passwort“</label>
+      <div class="rec-sub" style="margin-top:4px">Gilt nur, wenn das Terminal keinen Kartenleser hat oder der Leser ausgefallen ist.</div>
+      <div class="form-label" style="margin-top:8px">Benachrichtigung beim Kartenlesen</div>
+      <input type="hidden" name="terminal_card_notify_sent" value="1">
+      <div id="ud-card-notify">
+        <label style="font-size:13px;display:flex;gap:8px;align-items:center"><input type="checkbox" name="terminal_card_notify" value="toast"  data-cn="kind"> Windows-Mitteilung</label>
+        <label style="font-size:13px;display:flex;gap:8px;align-items:center;margin-top:4px"><input type="checkbox" name="terminal_card_notify" value="overlay"  data-cn="kind"> Fenster in der Mitte</label>
+        <label style="font-size:13px;display:flex;gap:8px;align-items:center;margin-top:4px"><input type="checkbox" name="terminal_card_notify" value="banner"  data-cn="kind"> Leiste oben</label>
+        <label style="font-size:13px;display:flex;gap:8px;align-items:center;margin-top:4px"><input type="checkbox" name="terminal_card_notify" value="front"  data-cn="kind"> Terminal nach vorn</label>
+        <label style="font-size:13px;display:flex;gap:8px;align-items:center;margin-top:4px"><input type="checkbox" name="terminal_card_notify" value="off"  data-cn="off"> Keine Benachrichtigung</label>
+      </div>
+      <div class="rec-sub" style="margin-top:4px">Wirkt nur an Windows-Terminals in der Betriebsart Zusatz. Nichts angehakt: Vorgabe. (Vorgabe: Fenster in der Mitte)</div>
+      <input type="hidden" name="terminal_global_screen_sent" value="1">
+      <label style="font-size:13px;display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" name="terminal_global_screen" > Globales Terminal (Infobildschirm)</label>
+      <div class="rec-sub" style="margin-top:4px">Zeigt die Folien aus „Infobildschirm“, ohne Anmeldung und ohne Kartenleser.</div>
+      <input type="hidden" name="terminal_saver_slides_sent" value="1">
+      <label style="font-size:13px;display:flex;gap:8px;align-items:center;margin-top:8px"><input type="hidden" name="orig_saver_slides" value="0"><input type="checkbox" name="terminal_saver_slides" > Folienschau als Bildschirmschoner</label>
+      <div class="rec-sub" style="margin-top:4px">Nur für normale Terminals (nicht global): Statt der Uhr spielt der Schoner die Folien aus „Infobildschirm“. Berührung außerhalb eines Vorgangs und jede Karte wecken das Terminal wie sonst.</div>
+      <input type="hidden" name="terminal_fn_sent" value="1">
+      <div class="form-label" style="margin-top:12px">Funktionen am Terminal</div>
+      <label style="font-size:13px;display:flex;gap:8px;align-items:center;margin-top:4px"><input type="hidden" name="orig_stoerung" value="0"><input type="checkbox" name="terminal_fn_stoerung" > Störung</label>
+      <label style="font-size:13px;display:flex;gap:8px;align-items:center;margin-top:4px"><input type="hidden" name="orig_ticket" value="0"><input type="checkbox" name="terminal_fn_ticket" > Ticket</label>
+      <label style="font-size:13px;display:flex;gap:8px;align-items:center;margin-top:4px"><input type="hidden" name="orig_ruesten" value="0"><input type="checkbox" name="terminal_fn_ruesten" > Rüsten</label>
+      <label style="font-size:13px;display:flex;gap:8px;align-items:center;margin-top:4px"><input type="hidden" name="orig_stillstand" value="0"><input type="checkbox" name="terminal_fn_stillstand" > Stillstand</label>
+      <label style="font-size:13px;display:flex;gap:8px;align-items:center;margin-top:4px"><input type="hidden" name="orig_hmi" value="0"><input type="checkbox" name="terminal_fn_hmi" > HMI</label>
+      <label style="font-size:13px;display:flex;gap:8px;align-items:center;margin-top:4px"><input type="hidden" name="orig_wartungen" value="0"><input type="checkbox" name="terminal_fn_wartungen" > Wartungen</label>
+      <label style="font-size:13px;display:flex;gap:8px;align-items:center;margin-top:4px"><input type="hidden" name="orig_vorgaenge" value="0"><input type="checkbox" name="terminal_fn_vorgaenge" > Vorgänge</label>
+      <label style="font-size:13px;display:flex;gap:8px;align-items:center;margin-top:4px"><input type="hidden" name="orig_schichtplan" value="0"><input type="checkbox" name="terminal_fn_schichtplan" > Schichtplan</label>
+      <input type="hidden" name="terminal_shift_plan_sent" value="1">
+      <label class="form-label" style="margin-top:8px" for="ud-shift-plan">Schichtplan beim Öffnen</label>
+      <select class="form-input" id="ud-shift-plan" name="terminal_shift_plan">
+        <option value="">Alle veröffentlichten Pläne</option>
+        
+      </select>
+      <div class="rec-sub" style="margin-top:4px">Welchen Plan die Seite „Schichtplan“ beim Öffnen zeigt. Gilt der Plan in der gezeigten Woche nicht, erscheinen alle Pläne; am Terminal lässt sich der Plan jederzeit wechseln. Entwürfe zeigt das Terminal nie.</div>
+      <label style="font-size:13px;display:flex;gap:8px;align-items:center;margin-top:4px"><input type="hidden" name="orig_zeiterfassung" value="0"><input type="checkbox" name="terminal_fn_zeiterfassung" > Zeiterfassung (nur in PDH einstellbar, Grundwert aus)</label>
+      <label style="font-size:13px;display:flex;gap:8px;align-items:center;margin-top:4px"><input type="hidden" name="orig_material" value="0"><input type="checkbox" name="terminal_fn_material" > Material buchen (nur in PDH einstellbar, Grundwert aus; die Rolle des Terminals braucht das Recht „Ersatzteile ein-/ausbuchen und reservieren“)</label>
+      <div class="rec-sub" style="margin-top:4px">Ausgeschaltete Funktionen zeigt die Terminalseite nicht mehr (Kachel und Seite entfallen). Dieselben Schalter gibt es auf der Admin-Seite des Terminals (Reiter „Funktionen“); die jüngere Änderung gewinnt, bei gleichem Zeitpunkt PDH. Die Folienschau steht oben.</div>
+      <div class="form-label" style="margin-top:12px">Abteilungen des Terminals</div>
+      <input type="hidden" name="terminal_depts_sent" value="1">
+      <div id="ud-terminal-depts">
+        
+      </div>
+      <div class="rec-sub" style="margin-top:4px">Aus diesen Abteilungen wählt man am Terminal die Mitarbeitenden (Vorgänge und weitere Funktionen). Nichts angehakt: Vorgabe = Abteilung der Terminal-Anlage.</div>
+      <label class="form-label" style="margin-top:8px" for="ud-vorg-modus">Bearbeiten am Terminal (Vorgänge)</label>
+      <select class="form-input" id="ud-vorg-modus" name="terminal_vorg_modus">
+        <option value="ohne_karte" selected>Ohne Karte (Eingewöhnung)</option>
+        <option value="nur_karte" >Nur mit Karte</option>
+      </select>
+      <div class="rec-sub" style="margin-top:4px">Ohne Karte: Am Terminal darf jede Person Vorgänge starten, warten lassen und beenden, indem sie die Mitarbeitenden auswählt (Rechte: das Terminal). Nur mit Karte: Ohne Karte ist die Liste nur zur Ansicht; mit Karte handelt die Person mit ihren eigenen Rechten. Vorgabe für bestehende Terminals: ohne Karte.</div>
+      
+      <label class="form-label" style="margin-top:8px" for="ud-scheme">Farbschema der Terminalseiten</label>
+      <select class="form-input" id="ud-scheme" name="terminal_scheme">
+        <option value="dark" selected>Dunkel</option>
+        <option value="light" >Hell</option>
+      </select>
+      <div class="rec-sub" style="margin-top:4px">Hintergrund und Farben wie im übrigen PDH (hell oder dunkel); das Terminal übernimmt sie für seine eigenen Seiten.</div>
+      <script>
+      (function () {
+        var box = document.getElementById('ud-card-notify');
+        if (!box) return;
+        box.addEventListener('change', function (e) {
+          var t = e.target, kinds = box.querySelectorAll('[data-cn="kind"]'), off = box.querySelector('[data-cn="off"]');
+          if (!t.checked) return;
+          if (t === off) kinds.forEach(function (k) { k.checked = false; });
+          else off.checked = false;
+        });
+      })();
+      </script>
+    </div>
+    
+
+    <div class="rec-sec">Organisation</div>
+    <div class="cols">
+      
+      <div class="form-group"><label class="form-label">Personalnummer</label><input name="personnel_no" class="form-input" value="" maxlength="50"></div>
+      <div class="form-group"><label class="form-label">Funktion / Stelle</label><input name="job_title" class="form-input" value="" maxlength="100" placeholder="z. B. Instandhalter Elektrik"></div>
+      
+      <div class="form-group"><label class="form-label">Abteilung</label>
+        <select name="department" class="form-input"><option value="">– keine –</option><option value="Instandhaltung" selected>Instandhaltung</option></select></div>
+      <div class="form-group"><label class="form-label">Vorgesetzte/r</label>
+        <select name="manager_id" class="form-input"><option value="">– keine/r –</option><option value="u2" selected>Max Chef</option></select></div>
+      
+      <div class="form-group"><label class="form-label">Arbeitsort / Standort</label><input name="work_location" class="form-input" value="" maxlength="150"></div>
+      <div class="form-group"><label class="form-label">Sprache</label>
+        <select name="language" class="form-input"><option value="de" >Deutsch</option><option value="en" >English</option><option value="ro" >Română</option><option value="tr" >Türkçe</option><option value="mk" >Македонски</option></select>
+        <div class="rec-sub" style="margin-top:3px">Sprache der Oberfläche – wird beim Anmelden verwendet; umstellen geht jederzeit über die Flagge oben rechts.</div></div>
+      <div class="form-group"><label class="form-label">Live-Übersetzung</label>
+        <input type="hidden" name="lt_submitted" value="1">
+        <label style="font-weight:400;display:flex;align-items:center;gap:6px;margin-bottom:6px"><input type="checkbox" name="live_translate" > Alle Texte automatisch übersetzen</label>
+        <select name="translate_lang" class="form-input" aria-label="Übersetzen in"><option value="">Übersetzen in: Sprache der Oberfläche</option><option value="de" >Deutsch</option><option value="en" >English (Englisch)</option><option value="ro" >Română (Rumänisch)</option><option value="tr" >Türkçe (Türkisch)</option><option value="mk" >Македонски (Mazedonisch)</option><option value="pl" >Polski (Polnisch)</option><option value="cs" >Čeština (Tschechisch)</option><option value="sk" >Slovenčina (Slowakisch)</option><option value="hu" >Magyar (Ungarisch)</option><option value="hr" >Hrvatski (Kroatisch)</option><option value="sr" >Srpski (Serbisch)</option><option value="bs" >Bosanski (Bosnisch)</option><option value="sl" >Slovenščina (Slowenisch)</option><option value="sq" >Shqip (Albanisch)</option><option value="bg" >Български (Bulgarisch)</option><option value="ru" >Русский (Russisch)</option><option value="uk" >Українська (Ukrainisch)</option><option value="el" >Ελληνικά (Griechisch)</option><option value="it" >Italiano (Italienisch)</option><option value="es" >Español (Spanisch)</option><option value="fr" >Français (Französisch)</option><option value="pt" >Português (Portugiesisch)</option><option value="nl" >Nederlands (Niederländisch)</option><option value="ar" >العربية (Arabisch)</option><option value="fa" >فارسی (Persisch)</option><option value="vi" >Tiếng Việt (Vietnamesisch)</option><option value="zh" >中文 (Chinesisch)</option></select>
+        <div class="rec-sub" style="margin-top:3px">Übersetzt Oberfläche und Inhalte (Titel, Beschreibungen, Kommentare, Chat) live in die gewählte Sprache. Die Texte gehen dafür an den Übersetzungsdienst (DeepL oder Copilot).</div></div>
+      <div class="form-group"><label class="form-label">Eintritt</label><input type="date" name="entry_date" class="form-input" value=""></div>
+      <div class="form-group"><label class="form-label">Austritt</label><input type="date" name="exit_date" class="form-input" value=""></div>
+      
+    </div>
+    
+<div class="widget-field cost-center-picker-widget form-group">
+  <label class="form-label">Kostenstelle</label>
+  <div style="display:flex;gap:6px;align-items:center">
+    <select name="cost_center_id" id="user-cost-center" class="form-input" data-cost-center-picker data-selected="" style="flex:1">
+      <option value="">– keine Kostenstelle –</option>
+    </select>
+    
+  </div>
+</div>
+
+
+<script>
+
+
+
+if(!window.__pdhCostCenters){
+  window.__pdhCostCenters = true;
+  const fill = async function(){
+    const selects = [...document.querySelectorAll('[data-cost-center-picker]')].filter(s => !s.dataset.ccLoaded);
+    if(!selects.length) return;
+    selects.forEach(s => { s.dataset.ccLoaded = '1'; });
+    try{
+      const res = await fetch('/api/v1/costcenters', {credentials: 'same-origin'});
+      const json = await res.json();
+      (json.data || []).forEach(function(cc){
+        selects.forEach(function(sel){
+          const opt = document.createElement('option');
+          opt.value = cc.id;
+          opt.textContent = cc.number + ' - ' + cc.name;
+          if(cc.id === (sel.dataset.selected || '')) opt.selected = true;
+          sel.appendChild(opt);
+        });
+      });
+    }catch(e){ console.warn('Kostenstellen laden fehlgeschlagen', e); }
+  };
+  if(document.readyState !== 'loading') setTimeout(fill, 0); else document.addEventListener('DOMContentLoaded', fill);
+}
+function openCostCenterModal(targetId){
+  const modal = document.getElementById('cc-modal-'+targetId);
+  if(modal) modal.style.display='flex';
+}
+function closeCostCenterModal(targetId){
+  const modal = document.getElementById('cc-modal-'+targetId);
+  if(modal) modal.style.display='none';
+  const err = document.getElementById('cc-modal-error-'+targetId);
+  if(err) err.style.display='none';
+}
+async function submitCostCenterModal(targetId){
+  const numberInput = document.getElementById('cc-modal-number-'+targetId);
+  const nameInput = document.getElementById('cc-modal-name-'+targetId);
+  const errEl = document.getElementById('cc-modal-error-'+targetId);
+  const number = numberInput.value.trim();
+  const name = nameInput.value.trim();
+  if(!number || !name){
+    errEl.textContent = 'Nummer und Name sind Pflicht';
+    errEl.style.display = 'block';
+    return;
+  }
+  try{
+    const headers = {'Content-Type':'application/json'};
+    if(typeof pdhToken === 'function'){ headers['Authorization'] = 'Bearer '+pdhToken(); }
+    const res = await fetch('/api/v1/costcenters/', {
+      method: 'POST',
+      headers: headers,
+      credentials: 'same-origin',
+      body: JSON.stringify({number: number, name: name})
+    });
+    const json = await res.json();
+    if(!res.ok || !json.success) throw new Error((json && json.error) || 'Fehler beim Anlegen');
+    const cc = json.data;
+    const select = document.getElementById(targetId);
+    if(select){
+      const opt = document.createElement('option');
+      opt.value = cc.id;
+      opt.textContent = cc.number + ' - ' + cc.name;
+      opt.selected = true;
+      select.appendChild(opt);
+    }
+    numberInput.value = '';
+    nameInput.value = '';
+    closeCostCenterModal(targetId);
+  }catch(e){
+    errEl.textContent = 'Fehler: ' + e.message;
+    errEl.style.display = 'block';
+  }
+}
+</script>
+
+
+    <div class="rec-sec">Erreichbarkeit (dienstlich)</div>
+    <div class="cols">
+      <div class="form-group"><label class="form-label">Telefon</label><input name="phone" class="form-input" value="123" maxlength="50"></div>
+      <div class="form-group"><label class="form-label">Durchwahl</label><input name="phone_internal" class="form-input" value="" maxlength="30"></div>
+      <div class="form-group"><label class="form-label">Mobil (dienstlich)</label><input name="phone_mobile" class="form-input" value="" maxlength="50"></div>
+    </div>
+
+    <div class="rec-sec">Qualifikationen (Schichtplan)</div>
+    <input type="hidden" name="duties_submitted" value="1">
+    <div class="cols">
+      <label style="font-size:13px;display:flex;gap:8px;align-items:center"><input type="checkbox" name="shift_leader" > Schichtführer</label>
+      <label style="font-size:13px;display:flex;gap:8px;align-items:center"><input type="checkbox" name="on_call_duty" > Bereitschaft</label>
+      <label style="font-size:13px;display:flex;gap:8px;align-items:center"><input type="checkbox" name="shift_locksmith_1" > Schichtschlosser 1</label>
+      <label style="font-size:13px;display:flex;gap:8px;align-items:center"><input type="checkbox" name="shift_locksmith_2" > Schichtschlosser 2</label>
+      <label style="font-size:13px;display:flex;gap:8px;align-items:center"><input type="checkbox" name="sharpening" > Schleifen</label>
+      <label style="font-size:13px;display:flex;gap:8px;align-items:center"><input type="checkbox" name="heating_fill" > Heizung füllen</label>
+    </div>
+
+    <div class="rec-sec">Broker-Funktion</div>
+    
+    <p class="rec-sub" style="margin-bottom:8px">Im Leitstand angelegte Vorgänge werden nicht zugewiesen, sondern gehen an alle Broker des Typs – jeder erhält eine Chat-Nachricht mit dem Vorgang und übernimmt oder verteilt ihn.</p>
+    <div class="cols">
+      <label style="font-size:13px;display:flex;gap:8px;align-items:center"><input type="checkbox" name="broker_tickets" > Broker für Tickets</label>
+      <label style="font-size:13px;display:flex;gap:8px;align-items:center"><input type="checkbox" name="broker_faults" > Broker für Störungen</label>
+      <label style="font-size:13px;display:flex;gap:8px;align-items:center"><input type="checkbox" name="broker_tasks" > Broker für Aufgaben</label>
+      <label style="font-size:13px;display:flex;gap:8px;align-items:center"><input type="checkbox" name="broker_maintenance" > Broker für Wartungen</label>
+    </div>
+    
+
+    <div class="form-group" style="margin-top:12px"><label class="form-label">Notizen (dienstlich)</label><textarea name="notes" class="form-input" rows="3"></textarea></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px">
+      <a class="btn" href="?tab=overview">Abbrechen</a>
+      <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>
+    </div>
+  </form>
+  
+  <div class="card rec-form" id="ud-terminal-pin" style="margin-top:12px">
+    <div class="rec-sec" style="margin-top:0">Terminal-PIN</div>
+    <div class="rec-sub" style="margin-bottom:8px">Keine PIN gesetzt. Die PIN wird nie angezeigt. 4 bis 8 Ziffern, nicht lauter gleiche und keine Zahlenfolge wie 1234.</div>
+    
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+      <form method="post" action="/users/u1/terminal-pin" autocomplete="off" style="display:flex;gap:8px;align-items:flex-end;margin:0">
+        <input type="hidden" name="action" value="set">
+        <div><label class="form-label" for="ud-pin">Neue PIN</label><input class="form-input" id="ud-pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,8}" minlength="4" maxlength="8" autocomplete="new-password" required></div>
+        <button class="btn btn-small btn-primary" type="submit"><i class="ti ti-key"></i> PIN setzen</button>
+      </form>
+      
+    </div>
+  </div>
+  
+  <form class="card rec-form" method="post" action="/users/u1/groups" style="margin-top:12px">
+    <div class="rec-sec" style="margin-top:0">Gruppen</div>
+    <p class="rec-sub">Noch keine Gruppen angelegt.</p>
+  </form>
+</div>
+
+
+
+
+<div class="rec-pane" data-pane="private">
+  <div class="rec-msg" style="background:rgba(245,158,11,.12);color:var(--amber)"><i class="ti ti-lock"></i> Vertrauliche Daten – sichtbar nur für die Person selbst und Berechtigte (Recht „Private Mitarbeiterdaten“). Änderungen werden ohne Inhalte protokolliert.</div>
+  <form class="card rec-form" method="post" action="/users/u1/private" autocomplete="off">
+    <div class="rec-sec" style="margin-top:0">Person</div>
+    <div class="cols">
+      <div class="form-group"><label class="form-label">Geburtsdatum</label><input type="date" name="birth_date" class="form-input" value=""></div>
+    </div>
+    <div class="rec-sec">Anschrift</div>
+    <div class="cols">
+      <div class="form-group"><label class="form-label">Straße, Nr.</label><input name="street" class="form-input" value="" maxlength="200"></div>
+      <div class="form-group"><label class="form-label">PLZ</label><input name="postal_code" class="form-input" value="" maxlength="20"></div>
+      <div class="form-group"><label class="form-label">Ort</label><input name="city" class="form-input" value="" maxlength="100"></div>
+      <div class="form-group"><label class="form-label">Land</label><input name="country" class="form-input" value="" maxlength="100"></div>
+    </div>
+    <div class="rec-sec">Private Erreichbarkeit</div>
+    <div class="cols">
+      <div class="form-group"><label class="form-label">Telefon</label><input name="private_phone" class="form-input" value="" maxlength="50"></div>
+      <div class="form-group"><label class="form-label">Mobil</label><input name="private_mobile" class="form-input" value="" maxlength="50"></div>
+      <div class="form-group"><label class="form-label">E-Mail</label><input type="email" name="private_email" class="form-input" value="" maxlength="150"></div>
+    </div>
+    <div class="rec-sec">Notfallkontakt</div>
+    <div class="cols">
+      <div class="form-group"><label class="form-label">Name</label><input name="emergency_name" class="form-input" value="" maxlength="150"></div>
+      <div class="form-group"><label class="form-label">Beziehung</label><input name="emergency_relation" class="form-input" value="" maxlength="100" placeholder="z. B. Ehepartner/in"></div>
+      <div class="form-group"><label class="form-label">Telefon</label><input name="emergency_phone" class="form-input" value="" maxlength="50"></div>
+    </div>
+    <div class="form-group"><label class="form-label">Vertrauliche Notizen</label><textarea name="private_notes" class="form-input" rows="3"></textarea></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+      <span class="rec-sub"></span>
+      <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>
+    </div>
+  </form>
+</div>
+
+
+
+<div class="rec-pane" data-pane="quals">
+  
+  
+  <div class="rec-grid">
+  
+  </div>
+</div>
+
+
+<div class="rec-pane" data-pane="trainings">
+  <div hx-get="/trainings/user/u1" hx-trigger="load" hx-swap="innerHTML"><span class="rec-sub">Lädt…</span></div>
+  <p class="rec-sub" style="margin-top:8px"><a href="/trainings" style="color:var(--accent)">Zur Schulungsmatrix</a></p>
+</div>
+
+
+<div class="rec-pane" data-pane="work">
+  <div class="card" style="padding:0;overflow-x:auto">
+    <table>
+      <thead><tr><th>Vorgang</th><th>Art</th><th>Rolle</th><th>Fällig</th><th>Status</th></tr></thead>
+      <tbody>
+      <tr><td colspan="5" style="text-align:center;color:var(--muted);padding:16px">Keine offenen Vorgänge</td></tr>
+      </tbody>
+    </table>
+  </div>
+  
+</div>
+
+
+
+<div class="rec-pane" data-pane="perms">
+  
+  <div class="card">
+    <div class="card-title"><span><i class="ti ti-shield-lock"></i> Einzelrechte</span><span class="rec-sub">Abweichungen von der Rolle „Manager“</span></div>
+    <p class="rec-sub" style="margin-bottom:8px">„Rolle“ übernimmt die Einstellung der Rolle; „Erlaubt“/„Verboten“ gelten nur für diese Person und haben Vorrang. Änderungen werden sofort gespeichert.</p>
+    <div id="perm-list" data-user="u1" style="font-size:13px">Wird geladen…</div>
+  </div>
+</div>
+
+
+
+
+
+
+
+
+
+<div class="rec-pane" data-pane="history">
+<div hx-get="/records/history/user/u1" hx-trigger="intersect once" hx-swap="innerHTML" data-quiet-denied="Keine Berechtigung für die Historie">
+  <div style="font-size:12px;color:var(--muted);padding:8px 0">Historie wird geladen…</div>
+</div>
+</div>
+|
+<script>
+
+async function pdhOpenDirectChat(userId){
+  try {
+    const res = await fetch('/chat/api/direct', {method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json'}, body: JSON.stringify({user_id: userId})});
+    const d = await res.json();
+    if(!res.ok) throw new Error(d.error || res.status);
+    if(window.pdhSideChat && window.pdhSideChat.open) window.pdhSideChat.open(d.id);
+    else location.href = '/chat#c=' + d.id;
+  } catch(e){ alert('Chat konnte nicht geöffnet werden: ' + e.message); }
+}
+
+async function pdhDeactivateUser(userId){
+  if(!confirm('Benutzer deaktivieren? Die Person kann sich danach nicht mehr anmelden.')) return;
+  const res = await fetch('/users/' + userId + '/deactivate-web', {method: 'DELETE', credentials: 'same-origin'});
+  if(res.ok) location.href = '/users/' + userId + '?msg=' + encodeURIComponent('Benutzer deaktiviert');
+  else alert('Deaktivieren fehlgeschlagen: ' + (await res.text()));
+}
+
+async function pdhMakeAdmin(userId, name){
+  if(!confirm(name + ' wirklich zum Administrator machen?')) return;
+  const res = await fetch('/users/' + userId + '/role-web', {method: 'POST', credentials: 'same-origin',
+    headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: 'role=admin'});
+  if(res.ok) location.href = '/users/' + userId + '?tab=perms&msg=' + encodeURIComponent('Rolle auf Administrator geändert');
+  else alert('Nicht möglich: ' + (await res.text()));
+}
+
+
+(function(){
+  const box = document.getElementById('perm-list');
+  if(!box) return;
+  const userId = box.dataset.user;
+  let loaded = false;
+  async function load(){
+    if(loaded) return; loaded = true;
+    try {
+      const res = await fetch('/users/' + userId + '/permissions', {credentials: 'same-origin'});
+      if(!res.ok) throw new Error(await res.text() || ('HTTP ' + res.status));
+      const data = await res.json() || {};
+      render(data.permissions || [], data.departments || []);
+    } catch(e){ box.innerHTML = ''; const s = document.createElement('span'); s.style.color = 'var(--red)'; s.textContent = 'Konnte nicht geladen werden: ' + e.message; box.appendChild(s); loaded = false; }
+  }
+  function render(rows, depts){
+    box.replaceChildren();
+    let cat = null;
+    rows.forEach(function(row){
+      if(row.category !== cat){
+        cat = row.category;
+        const h = document.createElement('div');
+        h.className = 'rec-sec'; h.textContent = cat;
+        box.appendChild(h);
+      }
+      const line = document.createElement('div');
+      line.className = 'rec-row';
+      const label = document.createElement('div');
+      label.className = 'grow';
+      label.textContent = row.label;
+      const hint = document.createElement('div');
+      hint.className = 'rec-sub';
+      hint.textContent = 'Rolle: ' + (row.role_granted ? 'erlaubt' + (row.role_department ? ' (nur ' + row.role_department + ')' : '') : 'nicht erlaubt');
+      label.appendChild(hint);
+      const sel = document.createElement('select');
+      sel.className = 'form-input'; sel.style.cssText = 'width:auto;font-size:12px;padding:5px 8px';
+      sel.add(new Option('Wie Rolle (' + (row.role_granted ? 'erlaubt' : 'verboten') + ')', 'clear'));
+      sel.add(new Option('Erlaubt', 'allow'));
+      sel.add(new Option('Verboten', 'deny'));
+      sel.value = row.override === true ? 'allow' : row.override === false ? 'deny' : 'clear';
+      
+      const dep = document.createElement('select');
+      dep.className = 'form-input'; dep.style.cssText = 'width:auto;max-width:180px;font-size:12px;padding:5px 8px';
+      dep.setAttribute('aria-label', 'Abteilung für ' + row.label);
+      dep.add(new Option('in allen Abteilungen', ''));
+      depts.forEach(function(d){ dep.add(new Option('nur ' + d.name, d.id)); });
+      dep.value = row.department || '';
+      const mark = function(){ line.style.background = sel.value === 'clear' ? '' : 'rgba(var(--accent-rgb),.07)'; dep.hidden = sel.value !== 'allow' || !depts.length; };
+      mark();
+      const save = async function(){
+        sel.disabled = dep.disabled = true;
+        try {
+          const res = await fetch('/users/' + userId + '/permissions', {method: 'POST', credentials: 'same-origin',
+            headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+            body: 'permission_id=' + encodeURIComponent(row.id) + '&mode=' + encodeURIComponent(sel.value) + '&department_id=' + encodeURIComponent(sel.value === 'allow' ? dep.value : '')});
+          if(!res.ok) throw new Error(await res.text() || ('HTTP ' + res.status));
+          mark();
+        } catch(e){ alert('Konnte nicht gespeichert werden: ' + e.message); }
+        finally { sel.disabled = dep.disabled = false; }
+      };
+      sel.addEventListener('change', save);
+      dep.addEventListener('change', save);
+      line.append(label, dep, sel);
+      box.appendChild(line);
+    });
+    if(!rows.length) box.textContent = 'Keine Berechtigungen definiert.';
+  }
+  
+  const obs = new IntersectionObserver(function(entries){ if(entries.some(function(e){ return e.isIntersecting; })) load(); });
+  obs.observe(box);
+})();
+</script>
+|
+
+
+
+
+
+
+
+

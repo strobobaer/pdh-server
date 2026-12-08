@@ -36,6 +36,7 @@ internal/web/nav.go|1|ti-ticket", "Tickets", "ticket|Menü-Vorgabe je Menüpunkt
 internal/web/nav.go|1|ti-tool", "Wartung", "maintena|Menü-Vorgabe je Menüpunkt; navIcon nimmt für Vorgangsarten das Register, solange nav.<Schlüssel> nicht gesetzt ist
 internal/web/partner_links.go|1|ti-ticket"},|Ticketsystem eines Partners: externes System, keine Vorgangsart
 internal/web/planner_duties.go|1|ti-list-check"},|Dienstart „Zusatzaufgabe“ des Dienstplans ist keine Aufgabe (Vorgang); ihr Symbol darf dem der Art Aufgabe nicht folgen
+internal/web/people_ribbon.go|1|ti-briefcase"})|Reiter „Zuständigkeiten“ der Personenseite, keine Vorgangsart
 internal/web/projects_handler.go|1|ti-alert-triangle"></i> %s</sp|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 internal/web/projects_handler.go|1|ti-alert-triangle"},|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 internal/web/projects_handler.go|1|ti-player-pause"}, {"completed|Taste oder Zustand Pausieren/Ausschalten/Warten, keine Vorgangsart
