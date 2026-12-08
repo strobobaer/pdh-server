@@ -165,8 +165,10 @@ func (h *Handler) tailnetTopologyFetch(ctx context.Context) tailnetTopology {
 	if fetch == nil && haInstalled() {
 		fetch = h.haStatusFetch
 	}
-	if fetch == nil { // pdh-ha nicht eingerichtet: Einzelserver
-		if !mirror {
+	if fetch == nil { // pdh-ha nicht eingerichtet: Einzelserver (mit Spiegelschalter ist das widersprüchlich)
+		if mirror {
+			t.Unknown = true
+		} else {
 			t.Active = self
 		}
 		return t
@@ -179,7 +181,9 @@ func (h *Handler) tailnetTopologyFetch(ctx context.Context) tailnetTopology {
 		return t
 	}
 	if !st.Configured { // pdh-ha da, aber kein Verbund eingerichtet: Einzelserver
-		if !mirror {
+		if mirror {
+			t.Unknown = true
+		} else {
 			t.Active = self
 		}
 		return t
@@ -206,6 +210,9 @@ func (h *Handler) tailnetTopologyFetch(ctx context.Context) tailnetTopology {
 	}
 	if !notActive {
 		t.Active = t.Self
+	}
+	if t.Active == "" { // Verbund eingerichtet, aber kein aktiver Server ermittelt
+		t.Unknown = true
 	}
 	return t
 }

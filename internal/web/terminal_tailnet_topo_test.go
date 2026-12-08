@@ -235,3 +235,36 @@ func TestTailnetCacheSlowFetchDiscarded(t *testing.T) {
 		t.Errorf("langsame alte Abfrage hat den neueren Eintrag überschrieben: %q", got)
 	}
 }
+
+// Q2: Verbund eingerichtet, aber kein aktiver Server ermittelt, und der Einzelserverzweig bei eingeschaltetem
+// Spiegel gelten als unbekannt (kein Name, Speichern meldet).
+func TestTailnetUnknownWithoutActiveServer(t *testing.T) {
+	ctx := context.Background()
+	cases := map[string]*Handler{
+		"passiv ohne aktiven Partner":  tailnetFakeHA("passiv", "passiv", false),
+		"Spiegel ohne aktiven Partner": tailnetFakeHA("passiv", "", true),
+		"Einzelserver mit Spiegel": func() *Handler {
+			h := &Handler{}
+			h.SetMirror(MirrorInfo{On: true})
+			return h
+		}(),
+		"nicht eingerichteter Verbund mit Spiegel": func() *Handler {
+			h := &Handler{}
+			h.mirrorPeerFetch = func(context.Context) (haStatus, error) { return haStatus{}, nil }
+			h.SetMirror(MirrorInfo{On: true})
+			return h
+		}(),
+	}
+	for name, h := range cases {
+		topo := h.tailnetTopologyOf(ctx)
+		if !topo.Unknown {
+			t.Errorf("%s: nicht unbekannt: %+v", name, topo)
+		}
+		if got := h.terminalTailnetURL(ctx); got != "" {
+			t.Errorf("%s: tailnet_url %q", name, got)
+		}
+		if err := h.saveTailnetValues(ctx, url.Values{}, topo); err == nil || !strings.Contains(err.Error(), "Verbundstatus nicht lesbar") {
+			t.Errorf("%s: Speichern: %v", name, err)
+		}
+	}
+}
