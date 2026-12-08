@@ -13,11 +13,12 @@ im Kapitel „Versionen & Updates“ an.
 ## [0.82.127] – 2026-12-08
 
 ### Neu
-- Fotos werden vor dem Hochladen automatisch verkleinert: höchstens 2560 Pixel an der längsten Kante, als JPEG. Das gilt überall, wo Dateien hochgeladen werden (Dokumente, Abschluss-Assistent, Chat, Prüfpunkte, Pflichtenhefte, Bestellungen). PDF, Word- und Excel-Dateien und Fotos unter 1 MB bleiben unverändert.
+- Fotos (JPEG) werden vor dem Hochladen automatisch verkleinert: höchstens 2560 Pixel an der längsten Kante. Das gilt überall, wo Dateien hochgeladen werden (Dokumente, Abschluss-Assistent, Chat, Prüfpunkte, Pflichtenhefte, Bestellungen). Bildschirmfotos und Grafiken (PNG, GIF, WebP, SVG), PDF, Word- und Excel-Dateien und Fotos unter 1 MB bleiben unverändert; ebenso Bilder für Infobildschirm, Bildschirmschoner und Terminal-Folien sowie Profilbild und Logo (volle Auflösung). Easy-Modus, Terminal und die Bestellerfassung verkleinern weiter selbst auf 1600 Pixel.
 - Ist eine Datei zu groß, nennt das PDH den Grund, z. B. „Datei zu groß (24,3 MB) – höchstens 20 MB je Datei.“, und lädt die übrigen Dateien weiter hoch.
 
 ### Behoben
-- Fotos als Dokument anhängen scheiterte mit einer Fehlermeldung, wenn vor dem PDH ein nginx mit der Standardgrenze von 1 MB lief. Das Einrichtungs-Skript `configure-pdh-nginx-websockets.sh` trägt jetzt `client_max_body_size 64m` ein, wenn die Seite keine Grenze hat.
+- Fotos als Dokument anhängen scheiterte mit einer Fehlermeldung, wenn vor dem PDH ein nginx mit der Standardgrenze von 1 MB lief. Das Einrichtungs-Skript `configure-pdh-nginx-websockets.sh` trägt jetzt `client_max_body_size 64m` ein, wenn weder die Seite noch die http-Ebene eine ausreichende Grenze haben, und warnt mit dem Wert, wenn eine eigene Grenze zu klein ist. Das Update setzt die Grenze nicht selbst: bestehende Server einmal mit `sudo bash scripts/configure-pdh-nginx-websockets.sh` einrichten.
+- Die Meldung bei zu großen Dateien kommt immer in deiner Sprache und nennt die Dateien, auch wenn nginx mit einer HTML-Seite antwortet; eine einzelne zu große Datei wird nicht mehr als „zusammen zu groß“ gemeldet. Im Chat gilt die Gesamtgrenze für alle angehängten Dateien zusammen; Abschluss-Assistent, Wartung und Anlege-Assistent melden „zu groß“ ebenfalls klar. Die Statusleiste „Bilder werden verkleinert …“ bleibt nach einer neuen Auswahl nicht mehr stehen.
 - Zu große Anhänge wurden bisher ohne Meldung übersprungen; jetzt kommt eine klare Antwort („413“) mit dem Grund.
 
 ## [0.82.126] – 2026-12-08
