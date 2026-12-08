@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.125] – 2026-12-08
+
+### Neu
+- Kiosk-Terminals verbinden sich zuerst über das Tailnet und nehmen nur bei Netzfehlern das Firmennetz (https); in Core-Einstellungen → Terminal trägst du je Server den Tailnet-Namen ein (nur https, Name auf .ts.net).
+- Bereits gekoppelte Terminals bekommen den Tailnet-Namen des aktiven Servers beim Statusabruf gemeldet und stellen sich selbst um; ein am Terminal von Hand eingetragener Name hat Vorrang.
+- In der Liste Kiosk-Terminals erscheint ein Hinweis, wenn ein Terminal seit über 3 Tagen nur über das Firmennetz kommt, obwohl ein Tailnet-Name hinterlegt ist.
+
+### Geändert
+- Am Terminal erscheint die Taste „Foto aufnehmen“ in den Assistenten nur noch, wenn eine Kamera vorhanden ist.
+
 ## [0.82.120] – 2026-12-07
 
 ### Neu

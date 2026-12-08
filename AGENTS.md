@@ -2546,6 +2546,17 @@ und 3 drückt bis auf Weiteres der Anwender.
     Zeitbuchungen bei 390/1366 px in beiden Rahmen, Fiori/Fluent, hell/dunkel; Symbolwechsel unter
     /admin/icons), 10.10.0.202 (Anwender, mit Sicherung).
 
+52. **Term 3 Terminals über Tailscale** (Anwender 08.12.2026; vorläufig 0.82.125, Nummer wird beim Merge neu
+    vergeben; Branch `feature/term3-tailnet`, lokal; Entwurf und Plan in `D:/hmi-kiosk-pi-entwurf/`):
+    Tailnet-Name je Server in Core-Einstellungen → Terminal (`terminal_tailnet.go`, Schlüssel
+    `terminal.tailnet_url.<Servername>`, `POST /core/settings/terminal/tailnet`, Recht `system.manage_users`
+    überall), `GET /api/terminal/v1/device` liefert `tailnet_url` des antwortenden Servers (nur gekoppelte aktive
+    Geräte, nie über `/pair`), Kamera-Tasten (`data-needs-camera`) verschwinden am Terminal ohne Kamera
+    (`pdh-camera.js`), Hinweis „nur Firmennetz seit über 3 Tagen“ in der Kiosk-Liste (letzter Tailnet-Weg als
+    `terminal.tailnet_seen.<Gerät>` in `app_settings`, höchstens stündlich geschrieben – keine Migration). Keine
+    Migration, kein neues Recht. Offen: Terminal-Teil (anderer Auftrag), Abnahme am echten `tailscale serve`
+    (`last_origin` des Terminals prüfen), Browserprüfung der Karte in Fiori/Fluent, hell/dunkel, 390/1366 px.
+
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
 
