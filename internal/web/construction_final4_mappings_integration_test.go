@@ -12,7 +12,8 @@ import (
 
 // B1: Übersicht der Import- und Export-Zuordnungen – Zuordnungen an Anlagen im Bau (samt Pfad) nennt die
 // Seite einem Nicht-Mitglied nicht, auch nicht einer Rolle, die an eine Abteilung gebunden ist;
-// Zuordnungen an sichtbaren Anlagen und ohne Anlage bleiben, das Mitglied sieht alles.
+// Zuordnungen an sichtbaren Anlagen bleiben, das Mitglied sieht alles. Eine Zuordnung ohne Anlage gibt es nicht:
+// import_mappings.infrastructure_id ist NOT NULL (Migration 057), der Fall frei ist deshalb eine zweite Zuordnung an der Halle.
 func TestConstructionFinal3MappingsOverview(t *testing.T) {
 	tmpl := loadTestTemplates(t) // vor dem Wechsel des Arbeitsverzeichnisses
 	e, h, out := newFinalEnv(t)
@@ -60,7 +61,7 @@ func TestConstructionFinal3MappingsOverview(t *testing.T) {
 				t.Errorf("%s sieht die Zuordnung an der Anlage im Bau (%s)", who, path)
 			}
 			if !strings.Contains(b, halle) || !strings.Contains(b, frei) {
-				t.Errorf("%s: Zuordnung an sichtbarer Anlage oder ohne Anlage fehlt (%s)", who, path)
+				t.Errorf("%s: Zuordnung an sichtbarer Anlage fehlt (%s)", who, path)
 			}
 		}
 		if b := page(mem, path, fn); !strings.Contains(b, bau) || !strings.Contains(b, "B5 Presse") {
