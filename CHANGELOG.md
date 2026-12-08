@@ -10,6 +10,11 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.131] – 2026-12-08
+
+### Behoben
+- Im dunklen Modus sind Auswahl und Textfeld bei „Meldung ergänzen“ im Lesebereich und am Leitstand nicht mehr weiß.
+
 ## [0.82.130] – 2026-12-08
 
 ### Neu

@@ -20,6 +20,8 @@
 .wa-feed-add-title{font-weight:600}
 .wa-feed-add-row{display:flex;gap:var(--sp-2);align-items:flex-start}
 .wa-feed-text-in{flex:1;min-width:0;resize:vertical}
+.wa-feed-art,.wa-feed-text-in{font:inherit;padding:var(--sp-1) var(--sp-2);border:1px solid var(--border);border-radius:var(--r-s);background:var(--bg);color:var(--text)}
+.wa-feed-art:focus-visible,.wa-feed-text-in:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .wa-feed-err{margin:0;color:var(--err)}
 .wa-feed-add .btn{align-self:flex-start}
 .wa-tag{flex:none;display:inline-block;padding:1px var(--sp-2);border-radius:var(--r-s);font-size:var(--fs-xs);line-height:1.5;white-space:nowrap;color:var(--muted);background:var(--fill-hover)}
