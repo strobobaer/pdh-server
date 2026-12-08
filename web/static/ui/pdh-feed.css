@@ -1,0 +1,27 @@
+/* Baustein „Meldungen des Vorgangs“ (widgets/work_feed.gohtml): Abschnitte untereinander, Schilder nur mit Token-Farben.
+   Eigene Datei, weil der Leitstand (eigener Seitenkopf, nicht pdh.css) nur diese Regeln braucht. */
+.wa-feed{display:flex;flex-direction:column;gap:var(--sp-3);font-size:var(--fs-sm)}
+.wa-feed-desc{margin:var(--sp-2) 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.wa-feed-title{margin:0 0 var(--sp-2);font-size:var(--fs-sm);font-weight:600;color:var(--text)}
+.wa-feed-count{margin-left:var(--sp-1);color:var(--muted);font-weight:400}
+.wa-feed-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--sp-2)}
+.wa-feed-item{display:flex;gap:var(--sp-2);align-items:flex-start}
+.wa-feed-body{min-width:0;display:flex;flex-direction:column;gap:var(--sp-1)}
+.wa-feed-text{white-space:pre-wrap;overflow-wrap:anywhere}
+.wa-feed-body a{overflow-wrap:anywhere}
+.wa-feed-empty{margin:0}
+.wa-feed-open{display:inline-block;margin-top:var(--sp-2)}
+.wa-feed-more{margin-top:var(--sp-2)}
+.wa-feed-add{display:flex;flex-direction:column;gap:var(--sp-2)}
+.wa-feed-add-title{font-weight:600}
+.wa-feed-add-row{display:flex;gap:var(--sp-2);align-items:flex-start}
+.wa-feed-text-in{flex:1;min-width:0;resize:vertical}
+.wa-feed-err{margin:0;color:var(--err)}
+.wa-feed-add .btn{align-self:flex-start}
+.wa-tag{flex:none;display:inline-block;padding:1px var(--sp-2);border-radius:var(--r-s);font-size:var(--fs-xs);line-height:1.5;white-space:nowrap;color:var(--muted);background:var(--fill-hover)}
+.wa-tag.t-action{color:var(--ok);background:var(--ok-soft)}
+.wa-tag.t-cause{color:var(--warn);background:var(--warn-soft)}
+.wa-tag.t-comment{color:var(--info);background:var(--info-soft)}
+.wa-tag.t-chat{color:var(--chat);background:var(--chat-soft)}
+.wa-tag.t-link{color:var(--err);background:var(--err-soft)}
+.wa-tag.t-history{color:var(--muted);background:var(--fill-hover)}

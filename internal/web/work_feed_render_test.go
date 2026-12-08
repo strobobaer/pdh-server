@@ -77,7 +77,7 @@ func TestWorkFeedSectionAlone(t *testing.T) {
 }
 
 func TestWorkFeedTokensOnly(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join("..", "..", "web", "static", "ui", "pdh.css"))
+	b, err := os.ReadFile(filepath.Join("..", "..", "web", "static", "ui", "pdh-feed.css")) // eigene Datei, auch vom Leitstand geladen
 	if err != nil {
 		t.Fatal(err)
 	}

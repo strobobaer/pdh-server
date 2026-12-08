@@ -29,6 +29,9 @@
 <link rel="stylesheet" href="{{vendorURL "frappe-gantt/frappe-gantt.css"}}">
 {{iconCSSLinks}}
 <link rel="stylesheet" href="{{uiURL "pdh-material.css"}}">
+{{if .Feed}}{{/* Gestaltungswerte vor dem eigenen :root unten, damit dessen Farben gelten; nur --sp-/--fs-/--r-/Statusfarben kommen dazu */}}<link rel="stylesheet" href="{{uiURL "tokens.css"}}">
+<link rel="stylesheet" href="{{uiURL "pdh-feed.css"}}">
+<style>#edit-feed{margin:0 0 10px;padding:10px;border:1px solid var(--border);border-radius:6px;background:var(--bg2);min-width:0;overflow-wrap:anywhere}#edit-feed[hidden]{display:none}#edit-feed .wa-feed-text-in{padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);font:inherit}#edit-feed .wa-feed .btn{min-height:32px;padding:0 12px;border:1px solid var(--border);border-radius:6px;background:var(--bg3);color:var(--text);font:inherit;cursor:pointer}#edit-feed .wa-feed a{color:var(--accent)}#edit-feed .wa-brief-load{color:var(--muted)}</style>{{end}}
 {{template "wizard-styles"}}
 {{template "timeline-style" .Timeline}}
 <style>
@@ -518,6 +521,7 @@ html.timeline-off #entries-table-wrap,html.timeline-off #entries-table-wrap.expa
       </div>
       <button type="button" class="header-button" id="edit-close">Schließen</button>
     </div>
+    {{if and .Feed .LoggedIn}}<section id="edit-feed" data-feed-host aria-live="polite" aria-label="Meldungen des Vorgangs" hidden></section>{{end}}
     <div class="edit-actions" id="edit-action-buttons">
       <button type="button" class="action-button accept" data-action="accept">Annehmen</button>
       <button type="button" class="action-button finish" data-action="done">Fertig</button>
@@ -1243,13 +1247,36 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     editPanel.dataset.itemKey = selectedKey;
     editPanel.dataset.item = JSON.stringify(item);
     renderEntriesTable(latestData.items);
+    syncFeed(item);
     updateDashGanttSelection();
     if(!quiet) editPanel.scrollIntoView({behavior:'smooth', block:'nearest'});
+  }
+
+  // Baustein „Meldungen“ (neuer Rahmen): angemeldet mit der Anmeldung dieser Person, am Wandmonitor
+  // erst nach einer Karte (Kurzsitzung, Token der Fertigmeldung); als Gast nie.
+  const FEED = {{if .Feed}}true{{else}}false{{end}};
+  const FEED_KINDS = ['fault', 'ticket', 'task', 'maintenance'];
+  let feedSession = null; // {key, token} nach geprüfter Karte
+  function syncFeed(item){
+    if(!FEED || !window.pdhFeed) return;
+    const sess = item && feedSession && feedSession.key === itemKey(item) ? feedSession : null;
+    let host = document.getElementById('edit-feed');
+    if(!item || item.upcoming || FEED_KINDS.indexOf(item.type_key) < 0 || (!LOGGED_IN && !sess)){
+      if(host){ host.pdhFeedKey = null; window.pdhFeed.close(host); }
+      return;
+    }
+    if(!host) host = window.pdhFeed.ensureHost(editPanel);
+    const key = itemKey(item) + (sess ? '#' + sess.token : '');
+    if(host.pdhFeedKey === key && !host.hidden) return; // Aktualisierung desselben Vorgangs: Eingabe nicht stören
+    host.pdhFeedKey = key;
+    window.pdhFeed.open(host, item.type_key, item.id, sess ? {token: sess.token} : undefined);
   }
 
   function closeEditPanel(){
     selectedKey = null;
     current = null;
+    feedSession = null;
+    syncFeed(null);
     editPanel.classList.add('hidden');
     form.classList.add('hidden');
     editActions.classList.remove('hidden');
@@ -1293,6 +1320,8 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     form.classList.add('hidden');
     editActions.classList.remove('hidden');
     current = null;
+    feedSession = {key: itemKey(item), token: result.token};
+    syncFeed(item);
     pdhComplete(item.type_key, item.id, function(){ closeEditPanel(); refresh(); }, {token: result.token, who: result.name});
   }
 
@@ -1582,6 +1611,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
 </script>
 {{template "create-wizard" (dict "Board" true)}}
 <script src="{{uiURL "pdh-material.js"}}"></script>
+{{if .Feed}}<script src="{{uiURL "pdh-feed.js"}}"></script>{{end}}
 {{template "completion-wizard"}}
 </body>
 </html>

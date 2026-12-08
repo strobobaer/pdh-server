@@ -23,14 +23,36 @@
     return typeof window.matchMedia === 'function' && !!window.matchMedia(WIDE).matches;
   }
 
-  function open(host, kind, id) {
+  // Kopfzeilen einer Anfrage aus diesem Wirt: am Wandmonitor (Leitstand, Kurzsitzung nach einer
+  // Karte) kommt die Person nicht aus dem Cookie, sondern aus dem Token der Fertigmeldung.
+  function heads(host, extra) {
+    var h = extra || {};
+    if (host && host.pdhFeedToken) h['Authorization'] = 'Bearer ' + host.pdhFeedToken;
+    return h;
+  }
+
+  // Wirt unter dem Kopf eines Fensters anlegen (Leitstand: erst nach einer Karte, nie für Gäste)
+  function ensureHost(panel) {
+    var h = panel.querySelector('[data-feed-host]');
+    if (h) return h;
+    h = document.createElement('section');
+    h.id = 'edit-feed';
+    h.setAttribute('data-feed-host', '');
+    h.hidden = true;
+    var head = panel.querySelector('.edit-panel-head');
+    if (head) head.after(h); else panel.appendChild(h);
+    return h;
+  }
+
+  function open(host, kind, id, opts) {
     var mine = bump(host);
     kind = safe(kind); id = safe(id);
     if (!kind || !id) return Promise.resolve(false);
+    host.pdhFeedToken = (opts && opts.token) || '';
     host.hidden = false;
     note(host, T('Lädt …'));
     var url = '/work/' + kind + '/' + id + '/feed';
-    return window.fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'text/html' } }).then(function (res) {
+    return window.fetch(url, { credentials: 'same-origin', headers: heads(host, { 'Accept': 'text/html' }) }).then(function (res) {
       if (!res.ok) throw new Error(String(res.status));
       return res.text();
     }).then(function (html) {
@@ -57,7 +79,49 @@
     host.hidden = true;
   }
 
-  window.pdhFeed = { open: open, close: close, wide: wide };
+  window.pdhFeed = { open: open, close: close, wide: wide, ensureHost: ensureHost };
+
+  // Seiten ohne htmx (Leitstand): „Hinzufügen“ und „Weitere laden“ selbst ausführen, mit
+  // derselben Anmeldung wie das Laden des Bausteins. Mit htmx übernimmt dieses.
+  function fields(form) {
+    var p = new URLSearchParams();
+    form.querySelectorAll('input, select, textarea').forEach(function (f) {
+      var n = f.getAttribute('name');
+      if (n) p.append(n, f.value);
+    });
+    return p;
+  }
+  function swapIn(old, sel, html) {
+    var box = document.createElement('div');
+    box.innerHTML = html;
+    var fresh = box.querySelector(sel);
+    if (fresh) old.replaceWith(fresh);
+    return !!fresh;
+  }
+  document.addEventListener('submit', function (e) {
+    var form = e.target && e.target.closest ? e.target.closest('form.wa-feed-add') : null;
+    var host = form ? form.closest('[data-feed-host]') : null;
+    if (!form || !host || window.htmx) return;
+    e.preventDefault();
+    if (form.pdhBusy) return; // doppeltes Absenden
+    form.pdhBusy = true;
+    window.fetch(form.getAttribute('hx-post') || form.getAttribute('action'), {
+      method: 'POST', credentials: 'same-origin', body: fields(form),
+      headers: heads(host, { 'Accept': 'text/html', 'HX-Request': 'true', 'Content-Type': 'application/x-www-form-urlencoded' })
+    }).then(function (res) { return res.text(); }).then(function (html) {
+      var cur = form.closest('.wa-feed');
+      if (!cur || !swapIn(cur, '.wa-feed', html)) form.pdhBusy = false;
+    }).catch(function () { form.pdhBusy = false; });
+  });
+  document.addEventListener('click', function (e) {
+    var btn = e.target && e.target.closest ? e.target.closest('button.wa-feed-more') : null;
+    var host = btn ? btn.closest('[data-feed-host]') : null;
+    if (!btn || !host || window.htmx) return;
+    e.preventDefault();
+    var sec = btn.closest('.wa-feed-sec');
+    window.fetch(btn.getAttribute('hx-get'), { credentials: 'same-origin', headers: heads(host, { 'Accept': 'text/html', 'HX-Request': 'true' }) })
+      .then(function (res) { return res.text(); }).then(function (html) { if (sec) swapIn(sec, '.wa-feed-sec', html); });
+  });
 
   // Zeilen mit data-feed-kind/-id (Reiter „Vorgänge“ der Anlage): Klick zeigt die Meldungen im
   // Wirt [data-feed-host] des nächsten [data-feed-scope]; erneuter Klick auf dieselbe Zeile schließt.
@@ -82,7 +146,16 @@
     scope.querySelectorAll('.wa-reading').forEach(function (r) { r.classList.remove('wa-reading'); });
     if (same) { close(host); return; }
     row.classList.add('wa-reading');
-    open(host, row.getAttribute('data-feed-kind'), row.getAttribute('data-feed-id'));
+    open(host, row.getAttribute('data-feed-kind'), row.getAttribute('data-feed-id')).then(function (ok) {
+      // Berührung kennt keinen Doppelklick: der Verweis „Öffnen“ führt zur Seite des Vorgangs
+      if (!ok || !tile || !row.classList.contains('wa-reading')) return;
+      var a = document.createElement('a');
+      a.className = 'wa-feed-open';
+      a.setAttribute('href', row.getAttribute('href'));
+      a.textContent = T('Öffnen');
+      var head = host.querySelector('.wa-feed-head');
+      if (head) head.appendChild(a);
+    });
   });
   document.addEventListener('dblclick', function (e) {
     var a = e.target && e.target.closest ? e.target.closest('a.dw-li[data-feed-kind]') : null;
