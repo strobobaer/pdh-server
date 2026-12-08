@@ -128,6 +128,7 @@ type tailnetLocal struct {
 	FunnelCmdPorts []string       // davon Ports, für die ein genauer Abschaltbefehl sicher passt (https, Wurzelpfad, Hintergrund)
 	FunnelOther    bool           // mindestens ein Port ohne sicheren Befehl (TCP, eigener Pfad, Vordergrund-Sitzung)
 	ServeToPDH     bool           // das Ziel ist das PDH selbst
+	PDHPort        string         // Port, auf dem dieses PDH lauscht (für den Wiederherstellungsbefehl)
 	Funnel         bool           // Funnel für Port 443 an: öffentlich im Internet
 }
 
@@ -253,6 +254,7 @@ func parseTailnetServe(raw []byte, pdhPort, selfName string, t *tailnetLocal) {
 	// wirksamer Eintrag je Host:Port = erste Konfiguration in dieser Reihenfolge, die ihn kennt
 	effective := map[string]serveCfgRef{}
 	var order []string
+	tcp443Seen := false
 	for _, r := range cfgs {
 		for hostport := range r.c.Web {
 			if _, ok := effective[hostport]; !ok {
@@ -260,9 +262,12 @@ func parseTailnetServe(raw []byte, pdhPort, selfName string, t *tailnetLocal) {
 				order = append(order, hostport)
 			}
 		}
-		// Der Tailnet-Name der Terminals hat keinen Port: gemeint ist https auf Port 443.
-		if p, ok := r.c.TCP["443"]; ok && p.HTTPS {
-			t.ServeHTTPS = true
+		// Der Tailnet-Name der Terminals hat keinen Port: gemeint ist https auf Port 443. Wirksam ist die
+		// erste Konfiguration (Vordergrund vor Hintergrund), die Port 443 überhaupt kennt; eine reine
+		// TCP-Weiterleitung dort schaltet https für diesen Port ab.
+		if p, ok := r.c.TCP["443"]; ok && !tcp443Seen {
+			tcp443Seen = true
+			t.ServeHTTPS = p.HTTPS && p.TCPForward == ""
 		}
 	}
 	sort.Strings(order)
@@ -277,6 +282,9 @@ func parseTailnetServe(raw []byte, pdhPort, selfName string, t *tailnetLocal) {
 				t.ServeOthers = append(t.ServeOthers, host)
 			}
 			continue
+		}
+		if tcp443Seen && !t.ServeHTTPS {
+			continue // Port 443 ist eine TCP-Weiterleitung: der Web-Eintrag wird nicht bedient
 		}
 		if h, ok := effective[hostport].c.Web[hostport].Handlers["/"]; ok {
 			t.ServeProxy = safeProxy(h.Proxy)
@@ -350,7 +358,7 @@ func flagRejected(err error) bool {
 
 // readTailnetLocal fragt Tailscale dieses Servers ab (beide Aufrufe zugleich, Frist wenige Sekunden).
 func readTailnetLocal(ctx context.Context) tailnetLocal {
-	var t tailnetLocal
+	t := tailnetLocal{PDHPort: pdhServerPort()}
 	var rawSt, rawSv []byte
 	var errSt, errSv error
 	var wg sync.WaitGroup

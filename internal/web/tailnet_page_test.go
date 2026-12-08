@@ -462,6 +462,46 @@ func TestTailnetFunnelCommandOnlyForCurrentName(t *testing.T) {
 	}
 }
 
+// Eine Vordergrund-TCP-Weiterleitung auf 443 überdeckt den https-Eintrag im Hintergrund:
+// weder „https“ noch „dieses PDH“ gelten für diesen Port.
+func TestTailnetServeForegroundTCPForwardOn443(t *testing.T) {
+	raw := []byte(`{"TCP":{"443":{"HTTPS":true}},"Web":{"pdh.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8090"}}}},` +
+		`"Foreground":{"s":{"TCP":{"443":{"TCPForward":"127.0.0.1:9000"}}}}}`)
+	var l tailnetLocal
+	parseTailnetServe(raw, "8090", "pdh.ts.net", &l)
+	if l.ServeHTTPS || l.ServeToPDH || l.ServeProxy != "" || !l.ServeNoEntry {
+		t.Fatalf("TCP-Weiterleitung im Vordergrund muss https und PDH abschalten: %+v", l)
+	}
+	// ohne Vordergrund bleibt alles wie gehabt
+	var l2 tailnetLocal
+	parseTailnetServe([]byte(`{"TCP":{"443":{"HTTPS":true}},"Web":{"pdh.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8090"}}}}}`), "8090", "pdh.ts.net", &l2)
+	if !l2.ServeHTTPS || !l2.ServeToPDH {
+		t.Errorf("%+v", l2)
+	}
+}
+
+// Der Abschaltbefehl nennt, dass „off“ bei einer Freigabe auf das PDH auch den Terminalzugang entfernt,
+// samt Befehl zum Wiederherstellen mit dem PDH-Port.
+func TestTailnetFunnelRestoreHint(t *testing.T) {
+	raw := []byte(`{"TCP":{"443":{"HTTPS":true}},"Web":{"pdh.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8090"}}}},"AllowFunnel":{"pdh.ts.net:443":true}}`)
+	l := tailnetLocal{Installed: true, Readable: true, LoggedIn: true, Name: "pdh.ts.net", PDHPort: "8090"}
+	parseTailnetServe(raw, "8090", "pdh.ts.net", &l)
+	tmpl := loadTestTemplates(t)
+	out := renderPage(t, tmpl, "tailnet", tailnetPageData{Lang: "de", CanNet: true, Local: l, CardMode: cardModeView{Lang: "de"}})
+	for _, want := range []string{"tailscale funnel --https=443 off", "auch den privaten Zugang der Terminals", "tailscale serve --bg --https=443 http://127.0.0.1:8090"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("Seite enthält %q nicht", want)
+		}
+	}
+	// zeigt die Freigabe nicht auf das PDH, entfällt der Hinweis
+	l2 := tailnetLocal{Installed: true, Readable: true, LoggedIn: true, Name: "pdh.ts.net", PDHPort: "8090"}
+	parseTailnetServe([]byte(`{"TCP":{"443":{"HTTPS":true}},"Web":{"pdh.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:3000"}}}},"AllowFunnel":{"pdh.ts.net:443":true}}`), "8090", "pdh.ts.net", &l2)
+	out = renderPage(t, tmpl, "tailnet", tailnetPageData{Lang: "de", CanNet: true, Local: l2, CardMode: cardModeView{Lang: "de"}})
+	if strings.Contains(out, "tailscale serve --bg") {
+		t.Error("Wiederherstellungsbefehl darf ohne PDH-Ziel nicht erscheinen")
+	}
+}
+
 // Quelltext-Wächter: In cmd/server/main.go hängt die Spiegelsperre vor dem Einhängen der Web-Routen,
 // damit sie vor den beiden alten POST-Routen der Seite Tailnet greift.
 func TestMirrorMiddlewareBeforeWebRoutes(t *testing.T) {

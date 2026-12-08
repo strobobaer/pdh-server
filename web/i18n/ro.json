@@ -2761,5 +2761,6 @@
  "Einträge auf Port 443 haben nur:": "Intrări pe portul 443 au doar:",
  "Funnel ist eingeschaltet: Der Server ist öffentlich im Internet erreichbar. Betroffene Ports:": "Funnel este activat: serverul este accesibil public pe internet. Porturi afectate:",
  "Bitte je Port abschalten:": "Dezactivează pentru fiecare port:",
- "Freigaben ansehen mit „tailscale funnel status“ und dort mit denselben Angaben abschalten (Vordergrund-Sitzung: Prozess beenden).": "Vezi partajările cu „tailscale funnel status” și dezactiveaz-le acolo cu aceleași detalii (sesiune în prim-plan: oprește procesul)."
+ "Freigaben ansehen mit „tailscale funnel status“ und dort mit denselben Angaben abschalten (Vordergrund-Sitzung: Prozess beenden).": "Vezi partajările cu „tailscale funnel status” și dezactiveaz-le acolo cu aceleași detalii (sesiune în prim-plan: oprește procesul).",
+ "Zeigt die Freigabe auf das PDH, entfernt „off“ auch den privaten Zugang der Terminals über diesen Port. Wiederherstellen mit:": "Dacă partajarea indică spre PDH, „off” elimină și accesul privat al terminalelor prin acest port. Restabiliți cu:"
 }
