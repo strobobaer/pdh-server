@@ -283,7 +283,6 @@ func cfdRedact(s string) string {
 func cfdTokenFlag(s string) string {
 	var b strings.Builder
 	i, n := 0, len(s)
-	hspace := func(c byte) bool { return c < 0x80 && c != '\n' && c != '\r' && unicode.IsSpace(rune(c)) }
 	for i < n {
 		// nächsten Schlüssel suchen
 		start, kind, k := -1, 0, 0 // kind 1 = --token, 2 = token/TUNNEL_TOKEN
@@ -309,9 +308,7 @@ func cfdTokenFlag(s string) string {
 				j++
 				eq = true
 			} else {
-				for j < n && hspace(s[j]) {
-					j++
-				}
+				j = cfdSkipSp(s, j, false)
 				if j == k {
 					continue // „--tokenxyz“ ist ein anderes Flag
 				}
@@ -321,16 +318,12 @@ func cfdTokenFlag(s string) string {
 			for j < n && (s[j] == '"' || s[j] == '\'' || s[j] == '\\') {
 				j++
 			}
-			for j < n && hspace(s[j]) {
-				j++
-			}
+			j = cfdSkipSp(s, j, false)
 			if j >= n || (s[j] != ':' && s[j] != '=') {
 				continue
 			}
 			j++
-			for j < n && hspace(s[j]) {
-				j++
-			}
+			j = cfdSkipSp(s, j, false)
 			eq = true
 		}
 		b.WriteString(s[k:j])
@@ -383,4 +376,16 @@ func cfdTokenFlag(s string) string {
 
 func isAlnum(c byte) bool {
 	return c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+}
+
+// cfdSkipSp überspringt ab j Leerraum als ganze Zeichen (unicode.IsSpace); Zeilenumbrüche nur mit nl.
+func cfdSkipSp(s string, j int, nl bool) int {
+	for j < len(s) {
+		r, w := utf8.DecodeRuneInString(s[j:])
+		if !unicode.IsSpace(r) || (!nl && (r == '\n' || r == '\r')) {
+			break
+		}
+		j += w
+	}
+	return j
 }
