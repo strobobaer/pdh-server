@@ -5,8 +5,10 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -68,5 +70,83 @@ func TestDeviceStatusTailnetURL(t *testing.T) {
 	e.exec(`UPDATE terminal_devices SET revoked_at = NOW() WHERE id = $1::uuid`, devID)
 	if code, out := status(secret); code != 401 || out["tailnet_url"] != nil {
 		t.Errorf("gesperrt: %d %v", code, out)
+	}
+}
+
+// Q2/Q3: Rollenwechsel und hängende pdh-ha-Abfrage über die echte Statusmeldung; genau eine Abfrage je Meldung.
+func TestDeviceStatusTailnetTopology(t *testing.T) {
+	terminalFailLimit = newFailLimiter(50, 5*time.Minute)
+	e := newATEnv(t)
+	term := e.user("tt", "viewer", true)
+	h := &Handler{db: e.pool}
+	keyA, keyB := keyTerminalTailnetPrefix+"pdh-a", keyTerminalTailnetPrefix+"pdh-b"
+	cleanup := func() {
+		_, _ = e.pool.Exec(e.ctx, `DELETE FROM app_settings WHERE key = ANY($1)`, []string{keyA, keyB})
+	}
+	cleanup()
+	t.Cleanup(cleanup)
+	e.must(h.setUpdateSetting(e.ctx, keyA, "https://a.t-1.ts.net"))
+	e.must(h.setUpdateSetting(e.ctx, keyB, "https://b.t-1.ts.net"))
+
+	var mu sync.Mutex
+	calls, hang := 0, false
+	role := map[string]string{"self": "aktiv", "peer": "passiv"}
+	h.mirrorPeerFetch = func(c context.Context) (haStatus, error) {
+		mu.Lock()
+		calls++
+		hg, sr, pr := hang, role["self"], role["peer"]
+		mu.Unlock()
+		if hg {
+			<-c.Done()
+			return haStatus{}, c.Err()
+		}
+		return haStatus{Configured: true, Self: haNode{ID: "pdh-a", Role: sr}, Peers: []haNode{{ID: "pdh-b", Kind: "node", Role: pr}}}, nil
+	}
+	rec := pairReq(h, "198.51.100.71", `{"code":"`+e.pairCode(term)+`","name":"Pi Topo"}`)
+	if rec.Code != 200 {
+		t.Fatalf("Kopplung: %d %s", rec.Code, rec.Body.String())
+	}
+	var m map[string]string
+	e.must(json.Unmarshal(rec.Body.Bytes(), &m))
+	secret := m["secret"]
+	// Statusmeldung mit eigener Frist: bei einer Regression wartet der Test nicht bis zum globalen Abbruch.
+	status := func() (map[string]any, time.Duration) {
+		type res struct {
+			out map[string]any
+			d   time.Duration
+		}
+		ch := make(chan res, 1)
+		go func() {
+			s := time.Now()
+			rec := deviceReq(h, "198.51.100.72", secret)
+			var out map[string]any
+			_ = json.Unmarshal(rec.Body.Bytes(), &out)
+			ch <- res{out, time.Since(s)}
+		}()
+		select {
+		case r := <-ch:
+			return r.out, r.d
+		case <-time.After(5 * time.Second):
+			t.Fatal("Statusmeldung hängt über die Frist hinaus")
+			return nil, 0
+		}
+	}
+	if out, _ := status(); out["tailnet_url"] != "https://a.t-1.ts.net" || calls != 1 {
+		t.Fatalf("aktiv: %v, Abfragen %d", out["tailnet_url"], calls)
+	}
+	mu.Lock()
+	role["self"], role["peer"] = "passiv", "aktiv"
+	mu.Unlock()
+	if out, _ := status(); out["tailnet_url"] != "https://b.t-1.ts.net" || calls != 2 {
+		t.Errorf("nach Rollenwechsel: %v, Abfragen %d (genau eine je Meldung)", out["tailnet_url"], calls)
+	}
+	mu.Lock()
+	hang = true
+	mu.Unlock()
+	if out, d := status(); out["tailnet_url"] != nil || d > 2500*time.Millisecond || out["device_id"] == nil {
+		t.Errorf("hängende Abfrage: %v nach %v", out, d)
+	}
+	if calls != 3 {
+		t.Errorf("Abfragen insgesamt %d, erwartet 3", calls)
 	}
 }
