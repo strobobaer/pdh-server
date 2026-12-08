@@ -415,7 +415,17 @@ func (a *updateAgent) cfdEnsureRunning(ctx context.Context, j *cfdJob) bool {
 	if !j.WasRunning {
 		return true
 	}
+	// eine Frist für alles: Start, Abfragen und Pausen; ein danach gelieferter Zustand zählt nicht
+	ctx, cancelAll := context.WithTimeout(ctx, cfdEnsureWait)
+	defer cancelAll()
+	active := func() bool {
+		svc, err := a.cfdServiceState(ctx)
+		return err == nil && svc.Active && ctx.Err() == nil
+	}
 	svc, err := a.cfdServiceState(ctx)
+	if ctx.Err() != nil {
+		return false
+	}
 	if err == nil && svc.Active {
 		return true
 	}
@@ -428,13 +438,9 @@ func (a *updateAgent) cfdEnsureRunning(ctx context.Context, j *cfdJob) bool {
 			return false
 		}
 	}
-	deadline := time.Now().Add(cfdEnsureWait)
 	for {
-		if svc, err = a.cfdServiceState(ctx); err == nil && svc.Active {
+		if active() {
 			return true
-		}
-		if !time.Now().Before(deadline) {
-			return false
 		}
 		select {
 		case <-ctx.Done():
