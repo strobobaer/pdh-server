@@ -55,6 +55,7 @@ async function uploadFiles(input, refType, refId) {
   if(!input.files.length) return;
   const fd = new FormData();
   for(const f of input.files) fd.append('files', f);
+  const gen = input.pdhUploadGen = (input.pdhUploadGen || 0) + 1; // nur die jüngste Auswahl darf das Feld leeren
   try {
     const res = await fetch('/api/v1/attachments/'+refType+'/'+refId, {
       method:'POST',
@@ -63,11 +64,13 @@ async function uploadFiles(input, refType, refId) {
     });
     const big = window.pdhImage ? pdhImage.failText(res.status) : '';
     const json = await res.json().catch(() => ({})); // nginx antwortet bei 413 mit HTML
-    if(!res.ok || !json.success) throw new Error(res.status === 413 && !json.error ? big : (json.error || 'Upload fehlgeschlagen'));
-    input.value = '';
+    if(!res.ok || !json.success) throw new Error(json.error || (res.status === 413 ? big : '') || 'Upload fehlgeschlagen');
+    if(input.pdhUploadGen === gen) input.value = '';
     await loadAttachmentGallery(refType, refId);
+    const skipped = window.pdhImage ? pdhImage.skipped(res) : '';
+    if(skipped) showGlobalError(skipped, skipped); // ein Teil der Dateien war zu groß
   } catch(err) {
-    input.value = '';
+    if(input.pdhUploadGen === gen) input.value = '';
     showGlobalError(window.pdhT ? pdhT('Upload fehlgeschlagen') : 'Upload fehlgeschlagen', err.message || String(err));
   }
 }

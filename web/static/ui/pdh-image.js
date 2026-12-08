@@ -118,6 +118,15 @@
       [String(Math.round(MAXFILE / MB)), String(Math.round(MAXTOTAL / MB))]);
   }
 
+  // skipped(res): Satz zu Dateien, die der Server wegen der Größe übersprungen hat (Kopfzeile X-PDH-Skipped); '' = keine
+  function skipped(res) {
+    var h = res && res.headers && typeof res.headers.get === 'function' ? res.headers.get('X-PDH-Skipped') : '';
+    if (!h) return '';
+    var names = h;
+    try { names = decodeURIComponent(h.replace(/\+/g, ' ')); } catch (e) { names = h; }
+    return fill(T('Nicht hochgeladen, weil zu groß: %s'), [names]);
+  }
+
   function wanted(el) {
     var a = String(el.getAttribute('accept') || '').toLowerCase();
     return !a || /image\/|\.jpe?g|\.png|\.webp|\.pdf|application\/pdf/.test(a);
@@ -167,7 +176,7 @@
     }
   }
 
-  win.pdhImage = { fit: fit, prepare: prepare, report: reportQuiet, failText: failText, needsWork: needsWork };
+  win.pdhImage = { fit: fit, prepare: prepare, report: reportQuiet, failText: failText, skipped: skipped, needsWork: needsWork };
   doc.addEventListener('change', onChange, true);
   doc.addEventListener('submit', onSubmit, true);
 })(window);

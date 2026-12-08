@@ -2704,5 +2704,6 @@
  "Die Datei ist zu groß für den Server – höchstens %s MB je Datei, zusammen höchstens %s MB.": "Dosya sunucu için çok büyük – dosya başına en fazla %s MB, toplam en fazla %s MB.",
  "Bilder werden verkleinert …": "Görseller küçültülüyor …",
  "Bilder verkleinert": "Görseller küçültüldü",
- "Upload fehlgeschlagen": "Yükleme başarısız oldu"
+ "Upload fehlgeschlagen": "Yükleme başarısız oldu",
+ "Nicht hochgeladen, weil zu groß: %s": "Çok büyük olduğu için yüklenmedi: %s"
 }

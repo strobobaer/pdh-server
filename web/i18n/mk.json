@@ -2704,5 +2704,6 @@
  "Die Datei ist zu groß für den Server – höchstens %s MB je Datei, zusammen höchstens %s MB.": "Датотеката е премногу голема за серверот – најмногу %s MB по датотека, вкупно најмногу %s MB.",
  "Bilder werden verkleinert …": "Сликите се намалуваат …",
  "Bilder verkleinert": "Сликите се намалени",
- "Upload fehlgeschlagen": "Прикачувањето не успеа"
+ "Upload fehlgeschlagen": "Прикачувањето не успеа",
+ "Nicht hochgeladen, weil zu groß: %s": "Не е прикачено бидејќи е премногу големо: %s"
 }

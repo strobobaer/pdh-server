@@ -80,7 +80,7 @@ body_backup="$BACKUP_DIR/$(basename "$SITE").body.$(date +%Y%m%d%H%M%S)"
 cp "$SITE" "$body_backup"
 awk -v body="$BODY" '
   {
-    code = $0; sub(/#.*/, "", code); gsub(/"[^"]*"/, "", code); gsub(/\047[^\047]*\047/, "", code)
+    code = $0; gsub(/"[^"]*"/, "", code); gsub(/\047[^\047]*\047/, "", code); sub(/#.*/, "", code)
     if (depth == 0 && code ~ /^[[:space:]]*server[[:space:]]*\{/) { inserver = 1; n = 0; has = 0; locpos = 0 }
     if (inserver) {
       buf[++n] = $0

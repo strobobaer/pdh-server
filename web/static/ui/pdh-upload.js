@@ -20,13 +20,16 @@ async function uploadFiles(input, refType, refId) {
   } finally {
     pdhUploadsRunning--;
   }
-  if(res.status === 413 && window.pdhImage) { // nginx lehnt zu große Anfragen mit HTML ab
-    if(typeof showGlobalError === 'function') showGlobalError(pdhImage.failText(413), pdhImage.failText(413));
-    if(input.pdhUploadGen === gen) input.dataset.saverIgnore = '';
-    input.value = '';
-    return;
+  if(res.status === 413 && typeof pdhImage !== 'undefined') { // zu groß: der Server nennt den Grund, nginx antwortet mit HTML
+    let why = '';
+    try { why = (await res.json()).error || ''; } catch(e) { why = ''; }
+    why = why || pdhImage.failText(413);
+    if(typeof showGlobalError === 'function') showGlobalError(why, why);
+    return; // gescheitert: das Feld bleibt eine offene Eingabe
   }
   const data = await res.json();
+  const skipped = typeof pdhImage !== 'undefined' ? pdhImage.skipped(res) : '';
+  if(skipped && typeof showGlobalError === 'function') showGlobalError(skipped, skipped); // ein Teil war zu groß
   if(data.data) {
     if(input.pdhUploadGen === gen) input.dataset.saverIgnore = ''; // hochgeladen: für den Bildschirmschoner keine offene Eingabe mehr
     const container = document.getElementById('attachments-'+refId);

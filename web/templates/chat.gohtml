@@ -561,7 +561,8 @@ $('chat-msgs').addEventListener('drop', e => { e.preventDefault(); addFiles([...
 // die Dateiauswahl übernimmt das schon über den Fänger des Skripts
 function addFiles(files){
   const ready = window.pdhImage ? pdhImage.prepare(files, {maxFileMB: 25}).then(r => { pdhImage.report(r); return r.files; }) : Promise.resolve(files);
-  S.preparing = (S.preparing || 0) + 1; // 
+  S.preparing = (S.preparing || 0) + 1; // Senden wartet, bis die Fotos fertig sind
+  ready.then(fs => { S.pendingFiles.push(...fs); renderPending(); }).finally(() => { S.preparing--; });
 }
 function renderPending(){
   $('pending-files').innerHTML = S.pendingFiles.map((f, i) => `<span class="file-chip"><i class="ti ti-file"></i> ${esc(f.name)} <small>${fmtSize(f.size)}</small> <i class="ti ti-x" style="cursor:pointer" onclick="Chat.unfile(${i})"></i></span>`).join('');
