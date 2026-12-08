@@ -67,7 +67,14 @@
     var t = e.target;
     if (!t || !t.closest) return;
     var row = t.closest('[data-feed-kind]');
-    if (!row || t.closest('a, button, input, select, label, form')) return;
+    if (!row) return;
+    // Kachel der Startseite (a.dw-li): einfacher Klick zeigt die Meldungen, Strg/Umschalt/
+    // Mittelklick und Doppelklick (unten) öffnen weiter die Seite
+    var tile = row.tagName === 'A' && row.classList.contains('dw-li');
+    if (tile) {
+      if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+    } else if (t.closest('a, button, input, select, label, form')) return;
     var scope = row.closest('[data-feed-scope]');
     var host = scope ? scope.querySelector('[data-feed-host]') : null;
     if (!host) return;
@@ -76,5 +83,9 @@
     if (same) { close(host); return; }
     row.classList.add('wa-reading');
     open(host, row.getAttribute('data-feed-kind'), row.getAttribute('data-feed-id'));
+  });
+  document.addEventListener('dblclick', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a.dw-li[data-feed-kind]') : null;
+    if (a && a.getAttribute('href')) window.location.href = a.getAttribute('href');
   });
 })();
