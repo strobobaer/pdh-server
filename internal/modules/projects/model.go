@@ -214,7 +214,7 @@ func nullDate(s string) interface{} {
 }
 
 // ErrHasConstruction: Das Projekt trägt noch Anlagen im Bau (Fremdschlüssel
-// infrastructure.construction_project_id, ON DELETE RESTRICT, Migration 258).
+// infrastructure.construction_project_id, ON DELETE RESTRICT, Migration 259).
 var ErrHasConstruction = errors.New("Das Projekt hat Anlagen im Bau – erst den Projektmodus beenden.")
 
 func (r *Repository) Delete(ctx context.Context, id string) error {

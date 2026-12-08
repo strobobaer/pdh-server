@@ -120,6 +120,7 @@ func (h *Handler) attachStockTree(r *http.Request, b *BaseData, page string, sel
 		f.Sel.NodeID = ""
 	}
 	b.Stock = f
+	b.Settings = nil // nie zwei Bäume (settings_frame.go)
 	f.Acts = h.stockActsFor(r, b, sel)
 	f.CanKanban = h.stockCanKanban(r)
 	switch page {

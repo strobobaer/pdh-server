@@ -1,4 +1,4 @@
--- 258_infra_construction.up.sql
+-- 259_infra_construction.up.sql
 --
 -- Projektmodus B1 (vorläufig 0.82.117, Entwurf 2026-12-05-projektmodus-pflichtenhefte,
 -- Abschnitt 4.1 und 4.2; Plan 2026-12-05-projektmodus-b1): Anlagen im Bau.

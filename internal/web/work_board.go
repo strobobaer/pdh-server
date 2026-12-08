@@ -57,7 +57,7 @@ func (k workKind) src() string {
 
 var workKinds = map[string]workKind{
 	"ticket": {Key: "ticket", Module: "ticket", Table: "tickets", Base: "/tickets", Detail: "/tickets/", Page: "tickets",
-		Title: "Tickets", Context: "Kritische Tickets", Label: "Ticket", Plural: "Tickets", Items: "Tickets", Icon: "ti-ticket",
+		Title: "Tickets", Context: "Kritische Tickets", Label: "Ticket", Plural: "Tickets", Items: "Tickets",
 		DoLabel: "Abschließen", DoIcon: "ti-circle-check", PrioExpr: "r.priority::text",
 		ClosedExpr: "COALESCE(r.resolved_at, r.archived_at, r.updated_at)", DueKey: appsettings.KeyDefaultDueDaysTicket, BrokerColumn: "broker_tickets",
 		OpenStatuses: []string{"open", "in_progress", "pending"}, DoneStatuses: []string{"resolved", "closed"},
@@ -72,7 +72,7 @@ var workKinds = map[string]workKind{
 			"<b>Abschließen über den Assistenten:</b> Lösung, Zeit, Material und wer dabei war.",
 		}},
 	"fault": {Key: "fault", Module: "fault", Table: "faults", Base: "/faults", Detail: "/faults/", Page: "faults",
-		Title: "Störungen", Context: "Copilot-Analysen", Label: "Störung", Plural: "Störungen", Items: "Störungen", Icon: "ti-alert-triangle",
+		Title: "Störungen", Context: "Copilot-Analysen", Label: "Störung", Plural: "Störungen", Items: "Störungen",
 		DoLabel: "Beheben", DoIcon: "ti-tool", PrioExpr: "r.severity::text",
 		ClosedExpr: "COALESCE(r.resolved_at, r.archived_at, r.updated_at)", DueKey: appsettings.KeyDefaultDueDaysFault, BrokerColumn: "broker_faults",
 		OpenStatuses: []string{"detected", "analyzing", "in_progress", "pending"}, DoneStatuses: []string{"resolved", "closed"},
@@ -87,7 +87,7 @@ var workKinds = map[string]workKind{
 			"<b>Wiederkehrende Störungen</b> werden zum KVP-Vorschlag oder zum Wartungsplan.",
 		}},
 	"task": {Key: "task", Module: "task", Table: "tasks", Base: "/tasks", Detail: "/tasks/", Page: "tasks",
-		Title: "Aufgaben", Context: "Aufgaben", Label: "Aufgabe", Plural: "Aufgaben", Items: "Aufgaben", Icon: "ti-list-check",
+		Title: "Aufgaben", Context: "Aufgaben", Label: "Aufgabe", Plural: "Aufgaben", Items: "Aufgaben",
 		DoLabel: "Erledigen", DoIcon: "ti-circle-check", PrioExpr: "r.priority::text",
 		ClosedExpr: "COALESCE(r.resolved_at, r.archived_at, r.updated_at)", DueKey: appsettings.KeyDefaultDueDaysTask, BrokerColumn: "broker_tasks",
 		OpenStatuses: []string{"open", "in_progress", "pending"}, DoneStatuses: []string{"resolved", "closed"},
@@ -101,7 +101,7 @@ var workKinds = map[string]workKind{
 			"<b>Erledigen über den Assistenten:</b> Was wurde gemacht, wie lange, wer war dabei.",
 		}},
 	"maintenance": {Key: "maintenance", Module: "maintenance_task", Table: "maintenance_tasks", Base: "/maintenance", Detail: "/maintenance/tasks/", Page: "maintenance",
-		Title: "Wartung", Context: "Anstehend", Label: "Wartung", Plural: "Wartungen", Items: "Aufträge", Icon: "ti-tool",
+		Title: "Wartung", Context: "Anstehend", Label: "Wartung", Plural: "Wartungen", Items: "Aufträge",
 		DoLabel: "Durchführen", DoIcon: "ti-player-play", PrioExpr: "r.priority::text",
 		ClosedExpr: "COALESCE(r.completed_at, r.updated_at)", DueKey: appsettings.KeyDefaultDueDaysMaintenance, BrokerColumn: "broker_maintenance",
 		OpenStatuses: []string{"open", "in_progress", "pending"}, DoneStatuses: []string{"done"},
@@ -118,14 +118,14 @@ var workKinds = map[string]workKind{
 	// Rüstzeiten (internal/modules/ruesten): ohne Priorität, Termin, Broker und Abschluss-Assistent;
 	// beendet wird mit einem Knopf (DoPath), der Titel entsteht aus Nummer und Tastenname.
 	"setup": {Key: "setup", Module: "setup", Table: "setup_times", Base: "/setup", Detail: "/setup/", Page: "setup",
-		Title: "Rüstzeiten", Context: "Laufende Rüstzeiten", Label: "Rüstzeit", Plural: "Rüstzeiten", Items: "Rüstzeiten", Icon: "ti-arrows-exchange-2",
+		Title: "Rüstzeiten", Context: "Laufende Rüstzeiten", Label: "Rüstzeit", Plural: "Rüstzeiten", Items: "Rüstzeiten",
 		DoLabel: "Beenden", DoIcon: "ti-player-stop", DoPath: "/setup/{id}/finish-web", PrioExpr: `''`,
 		NoPrio: true, NoDue: true, NoBroker: true, NoCompletion: true,
 		TitleExpr: `'RZ-' || lpad(r.number::text, greatest(4, length(r.number::text)), '0') || ' · ' || COALESCE(NULLIF(r.button_name, ''), (SELECT sr.name FROM setup_reasons sr WHERE sr.id = r.reason_id), '')`, DescExpr: `r.note`, DueExpr: `NULL::timestamptz`,
 		GroupExpr: `NULL::uuid`, ResolutionExpr: `''`, RootCauseExpr: `''`,
 		ClosedExpr:   "r.ended_at",
 		OpenStatuses: []string{"running"}, DoneStatuses: []string{"done", "fault"},
-		Flow: []workStatus{{"running", "Rüsten", "ti-arrows-exchange-2", "läuft"}},
+		Flow: []workStatus{{"running", "Rüsten", "", "läuft"}},
 		Rules: []template.HTML{
 			"Fertig drücken, sobald die Anlage wieder produziert.",
 			"Den richtigen Grund wählen – er zählt für die Auswertung.",
@@ -343,7 +343,7 @@ func (h *Handler) WorkBoardPage(w http.ResponseWriter, r *http.Request, kindKey 
 	d.Area = h.buildWorkAreaFrame(r, k, "", d.BaseData.NewFrame)
 	d.NoNew = k.Key == setupRef && !h.setupCan(r, permSetupEdit, "")
 	if k.Key == "task" {
-		d.Area.Extra = []workLink{{"projects", "/projects", "ti-timeline", "Projekte"}}
+		d.Area.Extra = []workLink{{"projects", "/projects", recordIcon("project"), "Projekte"}}
 	}
 	if d.BaseData.NewFrame && workExportWanted(r, &d.Area) { // Liste als CSV (Menüband „Liste“, nur neuer Rahmen)
 		writeWorkCSV(w, k, d.Area.Items)
@@ -422,7 +422,7 @@ func (h *Handler) buildWorkAreaFrame(r *http.Request, k workKind, tab string, ne
 		if !k.NoBroker {
 			a.Brokers = strings.Join(h.chatNames(ctx, h.brokerIDsByColumn(ctx, k.BrokerColumn)), ", ")
 		}
-		a.CanSettings = h.canManageRoles(r)
+		a.CanSettings = h.coreMay(r, permManageRoles) // Fristen und Archiv gelten firmenweit (wie Core-Einstellungen)
 		if !k.NoArchive() {
 			a.ArchiveDays = h.archiveDays(ctx, k.Module)
 		}
@@ -715,7 +715,7 @@ func (a *workArea) buildChips(open []workCard) {
 		add("free", "Ohne Zuweisung", "ti-inbox", count("free"))
 	}
 	for _, s := range a.Kind.Flow {
-		add("s:"+s.Key, s.Label, s.Icon, count("s:"+s.Key))
+		add("s:"+s.Key, s.Label, flowIcon(a.Kind, s), count("s:"+s.Key))
 	}
 	if !a.Kind.NoDue {
 		add("overdue", "Überfällig", "ti-alarm", count("overdue"))
@@ -830,6 +830,7 @@ const workBoardColLimit = 60
 func (a *workArea) buildBoard(open []workCard) {
 	for _, s := range a.Kind.Flow {
 		col := workCol{workStatus: s}
+		col.Icon = flowIcon(a.Kind, s)
 		for _, c := range open {
 			if c.Status != s.Key || c.Upcoming || !a.passes(c) {
 				continue
@@ -1040,7 +1041,7 @@ func (h *Handler) workDashboard(ctx context.Context, r *http.Request, k workKind
 		d.Funnel = append(d.Funnel, workBar{"Geplant (vor dem Vorlauf)", "ti-calendar-time", "b-gray", a.chipURL("planned"), planned, pct(planned, top)})
 	}
 	for _, s := range k.Flow {
-		d.Funnel = append(d.Funnel, workBar{s.Label, s.Icon, statusClass(s.Key), a.chipURL("s:" + s.Key), counts[s.Key], pct(counts[s.Key], top)})
+		d.Funnel = append(d.Funnel, workBar{s.Label, flowIcon(k, s), statusClass(s.Key), a.chipURL("s:" + s.Key), counts[s.Key], pct(counts[s.Key], top)})
 	}
 	d.Funnel = append(d.Funnel, workBar{"Erledigt " + year, "ti-circle-check", "b-green", doneURL, finished, pct(finished, top)})
 
@@ -1143,7 +1144,7 @@ func (h *Handler) WorkSettingsWeb(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -1329,4 +1330,13 @@ func (h *Handler) workArchiveRows(r *http.Request, area *workArea, archived bool
 		rs.Close()
 	}
 	area.InfraOptions = sortedOptions(opts)
+}
+
+// flowIcon: Symbol eines Status. Der einzige Status der Rüstzeit („Rüsten“) ist die Art selbst
+// und folgt dem Symbol aus dem Register; alle anderen Status behalten ihr eigenes.
+func flowIcon(k workKind, s workStatus) string {
+	if k.Module == setupRef && s.Key == "running" {
+		return recordIcon(setupRef)
+	}
+	return s.Icon
 }

@@ -13,16 +13,24 @@ package web
 
 // treeLeaf: ein Blatt im Baum (Vorgang bzw. Ersatzteil).
 type treeLeaf struct {
-	ID, Title, URL, Dot, PrioLabel, StatusLabel, StatusClass string
-	// Note: zweite Angabe hinter dem Titel, z. B. „A-1002 · 3 Stk“ ("" = keine).
-	Note            string
-	Overdue, Active bool
+	ID, Title, URL string
+	Icon           string // Symbol vor dem Titel, z. B. "ti-mail" ("" = kein Symbol)
+	IconTone       string // "", "err", "warn", "muted", "ok", "accent"
+	IconLabel      string // unsichtbarer Text für Bildschirmleser, z. B. „Priorität: Hoch“
+	// Note: zweite Zeile vorn: Nummer, Zuständig, Fälligkeit ("" = keine).
+	Note string
+	// Qty: zweite Zeile, Menge z. B. „3 Stk“; QtyLow: in Fehlerfarbe.
+	Qty                     string
+	QtyLow                  bool
+	StatusLabel, StatusTone string
+	Overdue, Active         bool
 }
 
 // treeNode: ein Knoten des Baums. Level 1 = oberste Ebene (aria-level),
 // Count = verschiedene sichtbare Blätter im Teilbaum (auch über der Blattgrenze).
 type treeNode struct {
 	ID, Name, Sub, Path, Icon, URL string
+	Tier                           int // Ebene für die Schriftstärke (nodeTier): 1 fett, 2 halbfett, 0 normal
 	// ParentID: echter Elternknoten ("" = oberste Ebene); nur mit Movable gesetzt
 	// (Markup zum Ziehen, pdh-tree-drag.js).
 	ParentID              string
@@ -35,6 +43,7 @@ type treeNode struct {
 	// Projektmodus: Locked = Anlage im Bau, für die Person gesperrt (kein Verweis, keine Zahl,
 	// keine Blätter, nicht aufklappbar, nicht zu ziehen); Construction = im Bau (Schild).
 	Locked, Construction bool
+	NoCount              bool // Zahl am Knoten nicht zeigen
 }
 
 // treeParam: ein verstecktes Feld des Suchformulars im Baumkopf.
@@ -66,11 +75,31 @@ type treeView struct {
 	MoveURL string
 	// TopDrop: Ziel „ganz oben“ beim Ziehen.
 	TopDrop bool
+	// NoCounts: keine Zahlen an der Wurzel (die Knoten tragen NoCount, assembleTree setzt es).
+	NoCounts bool
+	// FilterLocal: der Filter im Kopf sucht nur im Baum (Enter schickt nichts ab).
+	FilterLocal bool
+}
+
+// Expandable: gibt es einen Knoten mit Kindern, Blättern oder „weitere N“? Nur dann zeigt der
+// Kopf „Alle aufklappen“ und „Alle zuklappen“ (widgets/work_tree.gohtml).
+func (v treeView) Expandable() bool {
+	var any func(ns []treeNode) bool
+	any = func(ns []treeNode) bool {
+		for _, n := range ns {
+			if n.Open || any(n.Children) {
+				return true
+			}
+		}
+		return false
+	}
+	return any(v.Nodes) || (v.NoInfra != nil && v.NoInfra.Open)
 }
 
 // treeFlat: ein Knoten der flachen Eingabe von assembleTree (Locked und Construction wie treeNode).
 type treeFlat struct {
 	ID, ParentID, Name, Path, Sub, Icon string
+	Tier                                int // Ebene für die Schriftstärke (nodeTier)
 	Locked, Construction                bool
 }
 
@@ -95,6 +124,7 @@ type treeAssembleInput struct {
 	KeepEmpty, Compress, HideLeaves bool
 	Movable                         bool
 	LeafLimit                       int
+	NoCounts                        bool // setzt NoCount an allen Knoten
 	NodeURL                         func(id string) string
 }
 
@@ -240,7 +270,7 @@ func assembleTree(in treeAssembleInput) (nodes []treeNode, none *treeNode, total
 			return treeNode{ID: n.ID, Name: n.Name, Sub: n.Sub, Path: n.Path, Icon: n.Icon, Locked: true, Construction: true}
 		}
 		node := treeNode{ID: n.ID, Name: n.Name, Sub: n.Sub, Path: n.Path, Icon: n.Icon, URL: nodeURL(n.ID),
-			Count: sum[n.ID], Active: in.Mark[n.ID], Construction: n.Construction}
+			Count: sum[n.ID], Active: in.Mark[n.ID], NoCount: in.NoCounts, Tier: n.Tier, Construction: n.Construction}
 		if in.Movable {
 			node.Movable, node.ParentID = true, parent[n.ID]
 		}
@@ -269,7 +299,7 @@ func assembleTree(in treeAssembleInput) (nodes []treeNode, none *treeNode, total
 	}
 	finishWorkNodes(nodes, 1)
 	if len(in.None) > 0 {
-		no := treeNode{ID: in.NoneID, Name: in.NoneName, Path: in.NoneName, Icon: in.NoneIcon, Count: len(noneIDs), Level: 1}
+		no := treeNode{ID: in.NoneID, Name: in.NoneName, Path: in.NoneName, Icon: in.NoneIcon, Count: len(noneIDs), Level: 1, NoCount: in.NoCounts}
 		no.Leaves, no.More = mkLeaves(in.None)
 		no.Open = len(no.Leaves) > 0 || no.More > 0
 		none = &no

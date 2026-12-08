@@ -55,7 +55,7 @@
     <div class="sub">
       <a href="/infrastructure" style="color:var(--accent)">Infrastruktur</a>{{if .Parent}} › <a href="/infrastructure/{{.Parent.ID}}" style="color:var(--accent)">{{.Parent.Name}}</a>{{end}}
       · {{$n.TypeLabel}}{{if $n.Location}} · {{$n.Location}}{{end}}
-      {{if .SetupState}}· <span class="badge {{if eq .SetupState "running"}}b-amber{{else}}b-red{{end}}" title="Rüstzeit der Anlage"><i class="ti ti-arrows-exchange-2"></i> {{if eq .SetupState "running"}}{{t "Rüsten"}}{{else}}{{t "Störung durch Rüsten"}}{{end}}</span>{{end}}
+      {{if .SetupState}}· <span class="badge {{if eq .SetupState "running"}}b-amber{{else}}b-red{{end}}" title="Rüstzeit der Anlage"><i class="ti {{kindIcon "setup"}}"></i> {{if eq .SetupState "running"}}{{t "Rüsten"}}{{else}}{{t "Störung durch Rüsten"}}{{end}}</span>{{end}}
     </div>
   </div>
   <a class="btn btn-small" href="/a/{{$n.ID}}" title="Infoseite mit offenen Vorgängen – Ziel des QR-Codes"><i class="ti ti-qrcode"></i> QR &amp; Vorgänge</a>
@@ -83,7 +83,7 @@
   {{if eq .Node.Type "drying_chamber"}}<a class="rec-tab" data-tab="chamber" href="?tab=chamber"><i class="ti ti-temperature"></i> Bauteile{{if .ChamberNOK}} <b style="background:var(--red);color:#fff">{{.ChamberNOK}} NOK</b>{{end}}</a>{{end}}
   <a class="rec-tab" data-tab="easy" href="?tab=easy"><i class="ti ti-hand-finger"></i> Meldetexte{{if .EasyTextCount}} <b>{{.EasyTextCount}}</b>{{end}}</a>
   <a class="rec-tab" data-tab="setup" href="?tab=setup"><i class="ti ti-player-play"></i> Rüsttasten{{if .SetupTab.Count}} <b>{{.SetupTab.Count}}</b>{{end}}</a>
-  <a class="rec-tab" data-tab="downtime" href="?tab=downtime"><i class="ti ti-player-pause"></i> Stillstandsgründe{{if .DowntimeTab.Count}} <b>{{.DowntimeTab.Count}}</b>{{end}}</a>
+  <a class="rec-tab" data-tab="downtime" href="?tab=downtime"><i class="ti {{kindIcon "downtime"}}"></i> Stillstandsgründe{{if .DowntimeTab.Count}} <b>{{.DowntimeTab.Count}}</b>{{end}}</a>
   <a class="rec-tab" data-tab="work" href="?tab=work"><i class="ti ti-clock-hour-4"></i> Arbeitszeiten{{if .WorkTab.Count}} <b>{{.WorkTab.Count}}</b>{{end}}</a>
   <a class="rec-tab" data-tab="records" href="?tab=records"><i class="ti ti-list-details"></i> Vorgänge</a>
   <a class="rec-tab" data-tab="events" href="?tab=events"><i class="ti ti-timeline"></i> Anlagen-Historie</a>

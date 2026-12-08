@@ -10,15 +10,63 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.119] – 2026-12-07
+## [0.82.121] – 2026-12-08
 
 ### Neu
 
-- Projekte haben eine Mitgliederliste; Mitglieder sehen das Projekt.
+- Projekte haben eine Mitgliederliste; Mitglieder sehen das Projekt und die Anlagen, die für dieses Projekt im Bau sind.
+- Projektmodus: Eine Anlage im Bau (samt Unteranlagen, Vorgängen und Prüfpflichten) ist nur für Mitglieder des Bauprojekts zugänglich; alle anderen sehen nur den obersten Knoten ausgegraut mit dem Schild „Im Bau“ und eine Hinweisseite mit der Ansprechperson.
+- Mitglieder sehen das Schild „Im Bau“ in Bäumen, in der Anlagen-Auswahl und in der Suche (Strg+K).
+- IT-Geräte und Messstellen an einer Anlage im Bau bleiben mit dem Fachrecht sichtbar, nennen als Anlage aber nur den obersten Knoten mit „Im Bau“.
+- Der Schalter zum Einschalten des Projektmodus ist gebaut, bleibt aber bis zum nächsten Teil verborgen.
 
 ### Sicherheit
 
-- Neue Rechte „Anlagen im Bau – Sonderrecht“ und „Investitionen“ für den kommenden Projektmodus (nur Administratoren).
+- Neue Rechte „Anlagen im Bau – Sonderrecht“ (ohne Mitgliedschaft ansehen und bearbeiten) und „Investitionen“ (Mitglieder bearbeiten Anlagen im Bau über die Abteilungsgrenze); beide zunächst nur für Administratoren.
+- Listen, Zähler, Kalender, Suche, Historie, Etiketten und Schnittstellen zeigen keine Vorgänge, Anhänge oder Prüfpflichten einer gesperrten Anlage im Bau; bei jedem Fehler gilt sie als gesperrt.
+- Neu an eine Anlage im Bau hängen dürfen Vorgänge nur Mitglieder und Personen mit dem Sonderrecht.
+
+## [0.82.120] – 2026-12-07
+
+### Neu
+- Der Baum links (Vorgänge, Lager) zeigt vor jedem Eintrag ein Symbol: bei Vorgängen die Priorität (Kritisch, Hoch, Mittel, Niedrig – Rüstzeiten das Symbol ihrer Art), bei Ersatzteilen die Art, dazu in der zweiten Zeile Zuständigen, Fälligkeit („überfällig seit …“) bzw. Nummer und Menge samt Status-Marke.
+- Über dem Baum klappen zwei Knöpfe **Alle aufklappen** und **Alle zuklappen** alle Knoten auf einmal auf bzw. zu; die Suche im Baum findet auch Wörter der zweiten Zeile.
+- Im Reiter „Vorgänge“ an der Anlage, in der Auswahl „Geöffnet“ und in den Zeitbuchungen steht vor jedem Eintrag das Symbol seiner Art (offene Vorgänge mit Prioritätston, erledigte gedämpft).
+
+### Geändert
+- Jede Vorgangsart (Störung, Ticket, Aufgabe, Wartung, Rüstzeit, Stillstand, Projekt, KVP) hat überall dasselbe Symbol, und eine Änderung unter Verwaltung › Symbole wirkt an allen Stellen: Menü, Kalender, Terminal, Startseiten-Widgets, Assistenten, Verknüpfungen, Handbuch und Server-Einstellungen.
+- Dabei sichtbar geändert: Folienart „Projekte“ und Projektzeile im Kalender (Zeitstrahl-Symbol → Projekt-Symbol), Widget „Aktuelle Störungen“ (Achteck → Störungs-Symbol), gesperrte Kachel „Rüsten“ am Terminal (Werkzeug → Rüstzeit-Symbol), „Offene Vorgänge je Kostenstelle“, Partnerliste „Vorgänge“ und Terminal-Kachel „Vorgänge“ (jetzt ein neutrales Listen-Symbol).
+- Menüeinträge der Vorgangsarten folgen dem Symbol der Art, solange der Eintrag selbst nicht geändert wurde.
+
+### Behoben
+- Das Dropdown „Geöffnet“ im Menüband blieb leer, wenn das Register zu einer Art kein Symbol oder keine Bezeichnung kannte; der Eintrag erscheint jetzt mit einem neutralen Symbol. Gemerkte Adressen, die keinem Vorgang entsprechen, werden nicht angezeigt.
+
+## [0.82.119] – 2026-12-07
+
+### Neu
+- Neue Oberfläche: Die Einstellungen der Verwaltung stehen links in einem Einstellbaum mit Gruppen; ein Klick zeigt die Seite in der Mitte.
+- Core-Einstellungen zeigen ohne Auswahl ein Cockpit aus Widgets, das man sich zusammenstellen kann.
+- Strg+K findet auch Einstellseiten.
+
+### Geändert
+- Neue Oberfläche: Speichern und Verwerfen stehen nur noch im Menüband; wer mit ungespeicherten Änderungen weggeht, wird gefragt.
+- Server-Einstellungen ohne Reiterleiste, Core-Einstellungen ohne Kacheln; nach dem Speichern bleibt der Abschnitt offen.
+- Wer nur einzelne Rechte hat, sieht in den Core-Einstellungen genau seine Abschnitte.
+- Neue Oberfläche: Die Regelarbeitszeit steht im Einstellbaum unter Betrieb & Geräte › Zeiterfassung und wird im Menüband gespeichert.
+- Eine alte Adresse oder ein Lesezeichen auf einen Abschnitt, den du nicht sehen darfst, öffnet deinen ersten Eintrag im Einstellbaum.
+
+### Behoben
+- Das Speichern über das Menüband funktioniert bei UniFi, Omada, den Zertifikat-Einstellungen und den SNMP-Profilen wieder (der Knopf „Speichern“ fehlt dort im neuen Rahmen, das Formular verwies aber noch auf ihn).
+- „Speichern“ im Menüband speichert nur Einstellungen; hast du nur etwas mit eigenem Knopf geändert (z. B. „Eintrag anlegen“), sagt die Statusleiste das, statt es auszulösen.
+- Die Karte „Betriebssystem“ bleibt beim Aktualisieren und bei „Abbrechen“ beim gewählten Eintrag im Einstellbaum.
+- Cockpit: Kann das PDH deine Zusammenstellung nicht lesen, setzt „Als Standard für alle setzen“ nichts und meldet „Nicht gespeichert.“
+- Haben zwei Teile ungespeicherte Änderungen und du speicherst einen, fragt das PDH beim Weggehen weiter nach dem anderen.
+- Während gespeichert wird, nimmt das PDH keinen zweiten Speichern-Klick an und zeigt „Speichern läuft …“.
+- Karten, die sich selbst neu laden (z. B. im Reiter Cloudflare-Tunnel), ersetzen keine Eingaben mehr, die du gerade tippst.
+
+### Sicherheit
+- Firmenweite Core-Einstellungen sehen und ändern nur Personen, die das Recht ohne Abteilungsgrenze haben; am Terminal und in der Kurzsitzung am Leitstand gibt es keine Core-Einstellungen. Update-Stand und Abteilungsliste bleiben der Verwaltung vorbehalten.
+- Die Regelarbeitszeit lässt sich am Terminal und in der Kurzsitzung am Leitstand nicht mehr ändern, auch mit dem Recht „Zeiterfassung verwalten“.
 
 ## [0.82.118] – 2026-12-07
 
@@ -118,6 +166,7 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Geändert
 - Wandbildschirme und Terminals mit Systembenutzer melden sich nicht mehr mit einer eigenen Karte auf der Anmeldeseite an.
+- In den Einstellseiten der neuen Oberfläche steht „Speichern“ nur noch im Menüband (oder mit der Eingabetaste im Textfeld); Aktionen wie „Testen“ bleiben im Abschnitt, bei zwei geänderten Teilen kommt ein Hinweis, und eine Karte, die sich von selbst neu lädt, überschreibt keine ungespeicherten Eingaben. Das gilt auch für UniFi, Omada, SNMP und die Zertifikatseinstellungen im Reiter Cloudflare-Tunnel; ein „Speichern“, das du selbst auslöst oder bestätigst, blockiert dort kein anderes geändertes Teil mehr.
 
 ### Sicherheit
 - Nach mehreren falschen Passwörtern muss man warten; Versuche von außen halten Kolleginnen und Kollegen innen nicht auf.

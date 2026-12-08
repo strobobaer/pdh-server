@@ -16,6 +16,15 @@ type pageActs struct {
 }
 
 func pageActions(b *BaseData) pageActs {
+	pa := pageActionsByPage(b)
+	if b.Settings != nil { // Einstellseiten (settings_ribbon.go): Abschnitt und Seite vor den Gruppen der Seite
+		pa.Band = append(settingsBandGroups(b), pa.Band...)
+	}
+	return pa
+}
+
+// pageActionsByPage: die Aktionen der Seite selbst (ohne Einstellbaum).
+func pageActionsByPage(b *BaseData) pageActs {
 	if b.Work != nil { // Vorgangsseiten mit Baum (nur neuer Rahmen, work_ribbon.go)
 		return workPageActs(b)
 	}
@@ -43,7 +52,7 @@ func pageActions(b *BaseData) pageActs {
 			Start: []ribbonItem{it("dashboard-edit", "Bearbeiten", "ti-edit", "idle"), save, it("cancel-edit", "Abbrechen", "ti-x", "editing")},
 		}
 		var firm []ribbonItem
-		if can(permDefaults) {
+		if b.CoreSection("vorgaben") { // schreibt über /core/settings/defaults (Recht überall, coreMay)
 			firm = append(firm, it("dash-standard", "Als Standard für alle setzen", "ti-users", "idle"))
 		}
 		if can(permUIDefaults) { // Startseite je Rolle (dashboard_roles.go)
@@ -54,6 +63,24 @@ func pageActions(b *BaseData) pageActs {
 			a.Band = append(a.Band, ribbonGroup{Label: l("Firma"), Items: firm})
 		}
 		return a
+	case "core-settings": // Cockpit der Core-Einstellungen (cockpit.go): Raster wie die Startseite
+		if b.Settings == nil || !b.Settings.Cockpit {
+			return pageActs{}
+		}
+		save := it("save-edit", "Speichern", "ti-device-floppy", "editing")
+		save.Primary = true
+		items := []ribbonItem{
+			it("grid-edit", "Bearbeiten", "ti-edit", "idle"),
+			it("addw", "Widget hinzufügen", "ti-plus", "editing"),
+			save,
+			it("cancel-edit", "Abbrechen", "ti-x", "editing"),
+			{Key: "dash-reset", Label: l("Auf Vorgabe zurücksetzen"), Icon: "ti-restore", Action: "dash-reset", When: "idle"},
+		}
+		if b.Settings.CockpitFirm { // schreibt über /core/settings/cockpit/default (Oberflächen-Vorgaben überall)
+			items = append(items, ribbonItem{Key: "cockpit-standard", Label: l("Als Standard für alle setzen"), Icon: "ti-users", Action: "cockpit-standard", When: "idle",
+				Tip: l("Die jetzige Zusammenstellung des Cockpits wird die Vorgabe der Firma")})
+		}
+		return pageActs{Band: []ribbonGroup{{Label: l("Cockpit"), Items: items}}}
 	case "ui-layout": // Seitenaufbau (ui_layout.go): Vorlage öffnen, ihre Seiten, Ansichten
 		base := "/admin/gestaltung/seitenaufbau"
 		sel := "" // gewählte Vorlage bleibt erhalten (nur bekannte Schlüssel)

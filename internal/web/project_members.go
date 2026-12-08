@@ -11,7 +11,7 @@ import (
 	"pdh/pkg/database"
 )
 
-// Projektmitglieder (Projektmodus B1, Aufgabe 9; Migration 258, Tabelle project_members).
+// Projektmitglieder (Projektmodus B1, Aufgabe 9; Migration 259, Tabelle project_members).
 //
 // Die Personen eines Projekts sind die Mitgliederliste, die Projektleitung (responsible_to), die
 // zuständige Person (assigned_to), wer es angelegt hat, und die Mitglieder der zugewiesenen Gruppe –

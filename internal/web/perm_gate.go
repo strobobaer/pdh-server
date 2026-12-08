@@ -474,9 +474,11 @@ var gateRules = []gateRule{
 	gr(wPost, permNetwork, "", false, `^/admin/network/(?:segments|wlans)(?:`+gID+`)?$`),
 	gr(wPost, permNetwork, "", false, `^/admin/network/suggestions/(?:adopt|adopt-all|hide)$`),
 	// Core-Einstellungen → Karte „Betriebssystem“: prüfen, aktualisieren, Haken beim PDH-Update (os_updates.go)
-	gr(wPost, permOSUpdate, "", false, `^/core/settings/os-update/(?:check|install|config)$`),
+	gr(wPost, permOSUpdate, gateEverywhere, false, `^/core/settings/os-update/(?:check|install|config)$`),
 	// Seite „Gestaltung“: Firmenvorgaben des neuen Rahmens (ui_frame.go, nav_areas.go)
 	gr(wPost, permUIDefaults, "", false, `^/admin/gestaltung/(?:frame|areas|zuordnen|zuordnen/reset|startseite-rolle)$`),
+	// Cockpit der Core-Einstellungen: Firmenvorgabe nur mit Oberflächen-Vorgaben überall (cockpit.go)
+	gr(wPost, permUIDefaults, gateEverywhere, false, `^/core/settings/cockpit/default$`),
 	// Infobildschirm: Folien anlegen, ändern, verschieben, löschen mit terminal.slides.edit
 	gr(wPost, permTerminalSlides, "", false, `^/terminal-slides(?:`+gID+`(?:/delete|/move)?)?/?$`),
 	// Karte „Dieser Server“: Adresse fest einstellen, DNS ändern, bestätigen nur mit system.server_config
@@ -626,9 +628,9 @@ var gateRules = []gateRule{
 	// ── Rüstzeiten: anlegen, bearbeiten und beenden mit setup.edit (für den Datensatz in seiner Abteilung) ──
 	gr(wPost, permSetupEdit, "", false, `^/setup/?$`),
 	gr(wPost, permSetupEdit, setupRef, false, `^/setup`+gID+`/(?:edit|finish)-web$`),
-	gr(wPost, permSetupEdit, "", false, `^/core/settings/setup-web$`),            // maximale Rüstzeit und Karenzzeit
-	gr(wPost, permDowntimeEdit, "", false, `^/core/settings/downtime-web$`),      // Stillstände: Tage bis zum Archivieren
-	gr(wPost, permTimeAdmin, gateEverywhere, false, `^/core/settings/time-web$`), // Zeiterfassung: Regelarbeitszeit
+	gr(wPost, permSetupEdit, gateEverywhere, false, `^/core/settings/setup-web$`),       // maximale Rüstzeit und Karenzzeit (firmenweit)
+	gr(wPost, permDowntimeEdit, gateEverywhere, false, `^/core/settings/downtime-web$`), // Stillstände: Tage bis zum Archivieren (firmenweit)
+	gr(wPost, permTimeAdmin, gateEverywhere, false, `^/core/settings/time-web$`),        // Zeiterfassung: Regelarbeitszeit (firmenweit)
 	// Katalog der Gründe und Rüsttasten (Stamm)
 	// (pflegen mit setup.edit, löschen nur setup.admin; Grund löschen = action=delete auf reasons-web, prüft der Handler)
 	gr(wPost, permSetupAdmin, "", false, `^/setup/buttons`+gID+`/delete-web$`),

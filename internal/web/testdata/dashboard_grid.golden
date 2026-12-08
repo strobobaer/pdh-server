@@ -1,0 +1,1228 @@
+===== newFrame=false =====
+
+
+<style>
+.sg-box{--sg-h:120px;font-size:12.5px}
+.sg-bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.sg-lbl{font-size:13px;margin:0 4px}
+.sg-btn{display:inline-flex;align-items:center;gap:4px;min-height:28px;padding:3px 9px;border:1px solid var(--border);border-radius:7px;background:var(--bg2);color:var(--text);text-decoration:none;font-size:12px;cursor:pointer}
+.sg-btn:hover{border-color:var(--accent);color:var(--accent)}
+.sg-sel{font:inherit;font-size:12px;padding:4px 6px;border:1px solid var(--border);border-radius:7px;background:var(--bg3,var(--bg2));color:var(--text)}
+.sg-scroll{overflow-x:auto}
+ 
+.sg-grid{width:100%;border-collapse:separate;border-spacing:0;table-layout:auto;min-width:980px}
+.sg-grid th,.sg-grid td{border-right:1px solid var(--border);border-bottom:1px solid var(--border);vertical-align:top}
+.sg-grid thead th{padding:4px 2px;font-size:11px;background:var(--bg3,var(--bg2));text-align:center;font-weight:600}
+.sg-grid thead th span{display:block;font-size:13px;font-weight:700}
+.sg-grid thead th.today{box-shadow:inset 0 -3px 0 var(--accent)}
+.sg-grid .sg-h{width:150px;min-width:150px;padding:6px 8px;text-align:left;border-left:4px solid var(--sc,var(--border));background:var(--bg2)}
+.sg-grid .sg-h b{display:block;font-size:12.5px}
+.sg-grid .sg-h small{color:var(--muted);font-size:10.5px}
+.sg-grid thead .sg-h{border-left:0}
+.sg-c{padding:5px;height:var(--sg-h);overflow:hidden;min-width:120px}
+.sg-box.sg-auto .sg-c{height:auto}
+.sg-c.we{background:color-mix(in srgb,var(--muted) 7%,transparent)}
+.sg-c.hol{background:color-mix(in srgb,var(--red,#ef4444) 6%,transparent)}
+.sg-c.under{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--red,#ef4444) 55%,transparent)}
+ 
+.sg-chip{display:block;font-size:23px;font-weight:600;line-height:1.25;padding:5px 10px;margin-bottom:5px;border-radius:9px;background:color-mix(in srgb,var(--sc) 20%,transparent);border-left:5px solid var(--sc);white-space:nowrap}
+.sg-chip small{display:block;font-size:17px;font-weight:400;color:var(--muted);white-space:nowrap}
+.sg-n{font-size:13px;color:var(--muted)}
+.sg-n.bad{color:var(--red,#ef4444);font-weight:700}
+.sg-sep th{background:var(--bg3,var(--bg2));text-align:left;padding:5px 8px;font-size:12px}
+.sg-empty{color:var(--muted);padding:12px}
+</style>
+<script>…</script>
+
+
+<style>
+.dv{position:relative;display:flex;flex-direction:column;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--bg2,var(--surface))}
+.dv-item{display:none;flex:1;min-height:0;overflow:auto}
+.dv-item.on{display:block}
+.dv-item img{display:block;width:100%;height:100%;object-fit:contain}
+.dv-item iframe{display:block;width:100%;height:100%;border:0;background:#fff}
+.dv-doc{padding:16px 20px;background:#fff;color:#1d2d3e;font-size:15px;line-height:1.45;min-height:100%}
+.dv-doc img{max-width:100%}
+.dv-doc table{border-collapse:collapse}.dv-doc td,.dv-doc th{border:1px solid #ccc;padding:3px 6px}
+.dv-sheet table{border-collapse:collapse;font-size:15px;background:var(--surface,#fff);color:var(--text)}
+.dv-sheet td,.dv-sheet th{border:1px solid var(--border);padding:4px 8px;white-space:nowrap}
+.dv-sheet tr:first-child td{font-weight:700;background:var(--bg3,var(--bg2));position:sticky;top:0}
+.dv-msg{padding:20px;color:var(--muted);font-size:14px}
+.dv-bar{display:flex;align-items:center;gap:6px;padding:4px 8px;border-top:1px solid var(--border);background:var(--bg3,var(--bg2));font-size:12px;color:var(--muted)}
+.dv-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dv-btn{display:inline-flex;align-items:center;justify-content:center;min-width:28px;height:26px;padding:0 6px;border:1px solid var(--border);border-radius:6px;background:var(--bg2);color:var(--text);text-decoration:none;cursor:pointer;font:inherit;font-size:14px}
+.dv-btn:hover{border-color:var(--accent);color:var(--accent)}
+.dv-empty{color:var(--muted);font-size:13px;padding:10px}
+.dp{display:flex;flex-direction:column;gap:6px}
+.dp-list{display:flex;flex-direction:column;gap:4px}
+.dp-it{display:flex;align-items:center;gap:6px;padding:4px 8px;border:1px solid var(--border);border-radius:6px;background:var(--bg3,var(--bg2));font-size:12.5px}
+.dp-it span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dp-it button{border:0;background:none;color:var(--muted);cursor:pointer;font-size:14px}
+.dp-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12px;color:var(--muted)}
+.dp-row input[type=number]{width:80px}
+.dp-st{font-size:12px;color:var(--muted)}
+</style>
+<script>…</script>
+
+<style>
+.dw-bar{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.dw-bar .grow{flex:1}
+#dw-root:not(.dw-edit-on) .dw-bar{display:none}  
+ 
+.dw-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-rows:88px;gap:12px;margin-bottom:14px;min-height:96px;position:relative}
+.dw{background:var(--bg2);border:1px solid var(--border);border-radius:12px;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;position:relative}
+.dw.dw-drop{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 45%,transparent)}
+.dw.dw-moving{opacity:.55;z-index:3;cursor:grabbing}
+ 
+.dw-grip{display:none;position:absolute;top:4px;left:4px;z-index:2;width:22px;height:22px;padding:0;border:0;border-radius:5px;
+  background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent);cursor:grab;align-items:center;justify-content:center;font-size:13px;touch-action:none}
+.dw-grip:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.dw-resize{display:none;position:absolute;right:2px;bottom:2px;z-index:2;width:18px;height:18px;cursor:nwse-resize;touch-action:none;
+  color:var(--muted);font-size:13px;align-items:center;justify-content:center}
+.dw-edit .dw-grip,.dw-edit .dw-resize{display:flex}
+.dw-edit .dw-head{padding-left:30px}
+.dw-head{display:flex;align-items:center;gap:8px;padding:10px 12px 0;font-size:12px;font-weight:600;color:var(--muted)}
+.dw-head > i{font-size:15px;color:var(--accent)}
+.dw-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dw-tools{display:none;gap:4px}
+.dw-tools button{width:28px;height:28px;border-radius:6px;border:1px solid var(--border);background:var(--bg3);color:var(--text);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;font-size:14px}
+.dw-tools button:hover{border-color:var(--accent)}
+.dw-body{flex:1;padding:10px 12px 12px;min-width:0;font-size:12.5px}
+.dw-loading{color:var(--muted);font-size:12px}
+.dw-dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--green);flex:none}
+.dw-dot.amber{background:var(--amber)}.dw-dot.red{background:var(--red);box-shadow:0 0 0 3px rgba(239,68,68,.25)}
+.dw-scan{display:flex;flex-direction:column;gap:8px;height:100%}
+.dw-scan-btn{flex:1;min-height:72px;border:0;border-radius:10px;background:var(--accent);color:#fff;font:inherit;font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:10px;cursor:pointer}
+.dw-scan-btn i{font-size:28px}
+.dw-scan-in{display:flex;gap:6px}
+.dw-scan-in .form-input{flex:1;min-width:0;min-height:38px}
+.dw-pw-sum{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px;font-size:12px}
+.dw-pw-sum a{color:var(--accent);text-decoration:none;font-weight:600;margin-right:auto}
+.dw-pw-sum span{display:inline-flex;align-items:center;gap:5px}
+.dw-cfg{display:none;padding:0 12px 12px;gap:6px;flex-direction:column}
+.dw-cfg label{font-size:11px;color:var(--muted)}
+.dw-cfg textarea{min-height:80px;font-family:inherit}
+ 
+.dw{--dwbg:var(--bg2)}
+.dw[class*="dw-bg-"]{background:var(--dwbg)}
+.dw-bg-blue{--dwbg:#1b2a3d}.dw-bg-mint{--dwbg:#183330}.dw-bg-green{--dwbg:#1d3020}.dw-bg-yellow{--dwbg:#33301a}
+.dw-bg-peach{--dwbg:#3a2a20}.dw-bg-rose{--dwbg:#3a2129}.dw-bg-lilac{--dwbg:#2c2540}.dw-bg-gray{--dwbg:#262b33}
+html[data-theme="light"] .dw-bg-blue{--dwbg:#e8f1fd}html[data-theme="light"] .dw-bg-mint{--dwbg:#e4f6f1}html[data-theme="light"] .dw-bg-green{--dwbg:#e9f6e6}
+html[data-theme="light"] .dw-bg-yellow{--dwbg:#fdf6d8}html[data-theme="light"] .dw-bg-peach{--dwbg:#fdebe0}html[data-theme="light"] .dw-bg-rose{--dwbg:#fbe8ee}
+html[data-theme="light"] .dw-bg-lilac{--dwbg:#efe9fa}html[data-theme="light"] .dw-bg-gray{--dwbg:#eef0f3}
+html[data-theme="light"] .dw[class*="dw-bg-"]{color:#1f2937}
+html[data-theme="light"] .dw[class*="dw-bg-"] .dw-head,html[data-theme="light"] .dw[class*="dw-bg-"] .dw-stat .s:not(.alert),html[data-theme="light"] .dw[class*="dw-bg-"] .dw-li .s{color:#4b5563}
+ 
+.dw-org{display:inline-block;max-width:14em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom;
+  font-size:10.5px;line-height:1.5;padding:0 6px;border:1px solid var(--border);border-radius:999px;color:var(--muted)}
+.dw-stat .dw-orgline{font-size:11.5px;overflow-wrap:anywhere}
+.dw-bgpick{display:flex;flex-direction:column;gap:6px}
+.dw-bgsw{display:flex;flex-wrap:wrap;gap:6px}
+.dw-bgsw button{width:24px;height:24px;border-radius:50%;border:1px solid var(--border);background:var(--dwbg);cursor:pointer;padding:0}
+.dw-bgsw button.on{outline:2px solid var(--accent);outline-offset:2px}
+ 
+.dw-edit .dw{outline:2px dashed rgba(var(--accent-rgb),.45);outline-offset:-2px;cursor:grab}
+.dw-edit .dw-tools{display:flex}
+.dw-edit .dw.cfg-open .dw-cfg{display:flex}
+.dw-ghost{opacity:.35}
+.dw-empty{grid-column:1/-1;border:2px dashed var(--border);border-radius:12px;padding:24px;text-align:center;color:var(--muted);font-size:13px}
+.dw-cat{display:none;border:1px solid var(--border);background:var(--bg2);border-radius:12px;padding:12px;margin-bottom:12px}
+.dw-edit-on .dw-cat{display:block}
+.dw-cat h4{font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin:10px 0 6px}
+.dw-cat-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+.dw-cat-item{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--border);border-radius:10px;padding:8px 10px;background:var(--bg3);cursor:grab;user-select:none}
+.dw-cat-item i{font-size:18px;color:var(--accent);margin-top:2px}
+.dw-cat-item b{font-size:12.5px;display:block}
+.dw-cat-item small{font-size:11px;color:var(--muted);line-height:1.35;display:block}
+.dw-cat-item .add{margin-left:auto;flex-shrink:0;width:28px;height:28px;border-radius:6px;border:1px solid var(--border);background:var(--bg2);color:var(--accent);cursor:pointer}
+ 
+.dw-stat{display:flex;flex-direction:column;gap:2px;text-decoration:none;color:inherit}
+.dw-stat .v{font-size:30px;font-weight:700;letter-spacing:-.5px;line-height:1.1}
+.dw-stat .s{font-size:12px;color:var(--muted)}
+.dw-stat .s.alert{color:var(--red);font-weight:600}
+.dw-stat.c-blue .v{color:#60a5fa}.dw-stat.c-red .v{color:var(--red)}.dw-stat.c-amber .v{color:var(--amber)}.dw-stat.c-green .v{color:var(--green)}.dw-stat.c-accent .v{color:var(--accent)}
+html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
+.dw-list{display:flex;flex-direction:column}
+.dw-li{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--border);color:inherit;text-decoration:none;min-width:0}
+.dw-li:last-child{border-bottom:0}
+.dw-li:hover .t{color:var(--accent)}
+.dw-li > i{font-size:16px;color:var(--muted);flex-shrink:0}
+.dw-li .tx{flex:1;min-width:0}
+.dw-li .t,.dw-li .s{display:block}
+.dw-li .t{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dw-li .s{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dw-none{color:var(--muted);font-size:12px;padding:8px 0}
+.dw-qa{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+.dw-qa a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:12px 6px;border-radius:10px;border:1px solid var(--border);background:var(--bg3);color:var(--text);text-decoration:none;font-size:12px;text-align:center;min-height:74px}
+.dw-qa a:hover{border-color:var(--accent)}
+.dw-qa a i{font-size:22px}
+.dw-qa .q-accent i{color:var(--accent)}.dw-qa .q-red i{color:var(--red)}.dw-qa .q-blue i{color:#60a5fa}.dw-qa .q-green i{color:var(--green)}.dw-qa .q-amber i{color:var(--amber)}.dw-qa .q-muted i{color:var(--muted)}
+.dw-links a{display:flex;align-items:center;gap:8px;padding:6px 0;color:var(--accent);text-decoration:none;border-bottom:1px solid var(--border);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dw-links a:last-child{border-bottom:0}
+.dw-note{display:block;width:100%;box-sizing:border-box;resize:vertical;font:inherit;color:var(--text);line-height:1.5;background:rgba(245,158,11,.10);border:0;border-left:3px solid var(--amber);border-radius:6px;padding:8px 10px;min-height:90px}
+.dw-note:focus{outline:2px solid var(--amber);outline-offset:1px}
+.dw-note-st{font-size:10.5px;color:var(--muted);text-align:right;min-height:14px;margin-top:2px}
+.dw-chart{display:flex;align-items:flex-end;gap:4px;height:110px;padding-top:6px}
+.dw-chart .d{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;height:100%}
+.dw-chart .bars{flex:1;width:100%;display:flex;align-items:flex-end;justify-content:center;gap:2px}
+.dw-chart .b{width:45%;border-radius:3px 3px 0 0;min-height:2px}
+.dw-chart .bt{background:#60a5fa}.dw-chart .bf{background:var(--red)}
+.dw-chart .l{font-size:9px;color:var(--muted);white-space:nowrap}
+.dw-legend{display:flex;gap:12px;font-size:11px;color:var(--muted);margin-top:6px}
+.dw-legend span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.dw-legend .lt::before{background:#60a5fa}.dw-legend .lf::before{background:var(--red)}
+.dw-cal{display:flex;flex-direction:column;gap:6px}
+.dw-cal .cd{border:1px solid var(--border);border-radius:8px;padding:5px 8px;background:var(--bg3)}
+.dw-cal .cd.today{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.dw-cal .cd.we .cdh{color:var(--muted)}
+.dw-cal .cdh{font-size:11.5px;font-weight:600}
+.dw-cal .cdh span{font-weight:400;color:var(--muted)}
+.dw-cal ul{list-style:none;margin:3px 0 0;padding:0;display:flex;flex-direction:column;gap:2px}
+.dw-cal li a{display:flex;gap:6px;align-items:center;font-size:12.5px;color:var(--text);text-decoration:none;min-width:0}
+.dw-cal li a span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dw-cal li a:hover span{text-decoration:underline}
+.dw-cal li.pend{opacity:.65;font-style:italic}
+.dw-cal .cdf{font-size:11px;color:var(--muted)}
+.dw-more{display:inline-block;margin-top:8px;font-size:12px;color:var(--accent);text-decoration:none}
+.dw-tsh-wrap{overflow-x:auto}
+.dw-tsh{width:100%;border-collapse:collapse;font-size:12px}
+.dw-tsh th,.dw-tsh td{border-bottom:1px solid var(--border);padding:4px 6px;text-align:center;white-space:nowrap}
+.dw-tsh th:first-child,.dw-tsh td.nm{text-align:left;position:sticky;left:0;background:var(--bg2)}
+.dw-tsh th{font-weight:600;color:var(--muted)}
+.dw-tsh th small{font-weight:400}
+.dw-tsh .today{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.dw-tsh td.we{background:var(--bg3)}
+.dw-tsh tr.me td.nm{font-weight:700}
+.dw-tsh td.draft b{opacity:.55;font-style:italic}
+.dw-tsh .abs{font-size:10.5px;color:var(--muted)}
+.dw-tsh .free{color:var(--muted)}
+.dw-shifts{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.dw-shifts .d{border:1px solid var(--border);border-radius:8px;padding:6px 2px;text-align:center;font-size:11px;background:var(--bg3)}
+.dw-shifts .d.today{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.dw-shifts .sh{font-size:15px;font-weight:700;margin:3px 0}
+.dw-shifts .tm{font-size:9.5px;color:var(--muted)}
+ 
+@media (max-width:900px){
+  .dw-grid{grid-template-columns:1fr;grid-auto-rows:auto;gap:10px}
+  .dw{grid-column:1/-1!important;grid-row:auto!important;min-height:110px}
+  .dw-resize{display:none!important}
+  .dw-edit .dw{gap:0}
+}
+@media (max-width:760px){
+  .dw-stat .v{font-size:26px}
+  .dw-shifts{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+</style>
+
+<div id="dw-root">
+  <div class="dw-bar">
+    <span class="grow"></span>
+    <span id="dw-hint" class="sc-sub" style="display:none;font-size:12px;color:var(--muted)">Widgets aus dem Katalog ins Raster ziehen (oder <b>+</b>), im Raster verschieben · <i class='ti ti-arrows-horizontal'></i> Breite · <i class='ti ti-settings'></i> Einstellungen · <i class='ti ti-x'></i> entfernen</span>
+    <button type="button" class="btn btn-small" id="dw-reset-btn" style="display:none" onclick="dwReset()" title="Standard-Zusammenstellung wiederherstellen"><i class="ti ti-restore"></i> Standard</button>
+    <button type="button" class="btn btn-small" id="dw-cancel-btn" style="display:none" onclick="location.reload()">Abbrechen</button>
+    <button type="button" class="btn btn-small btn-primary" id="dw-save-btn" style="display:none" onclick="dwSave()"><i class="ti ti-check"></i> Fertig</button>
+  </div>
+
+  <div class="dw-cat" id="dw-cat">
+    <div style="font-size:13px;font-weight:600"><i class="ti ti-apps"></i> Widget-Katalog</div>
+    
+    <h4>Schnellzugriff</h4>
+    <div class="dw-cat-list" data-dw-catalog>
+      <div class="dw-cat-item" data-type="quick_actions" data-name="Schnellaktionen" data-icon="ti-bolt" data-size="2" data-refresh="0" data-config="">
+        <i class="ti ti-bolt"></i><div><b>Schnellaktionen</b><small>Große Knöpfe für das, was du oft brauchst: melden, Zeit erfassen, Ersatzteil suchen …</small></div>
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Schnellaktionen hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+      </div><div class="dw-cat-item" data-type="scan" data-name="Scannen" data-icon="ti-scan" data-size="1" data-refresh="0" data-config="">
+        <i class="ti ti-scan"></i><div><b>Scannen</b><small>QR-Code oder Barcode mit der Handy-Kamera scannen – öffnet Anlage, Ersatzteil oder Kanban-Karte; auch für Handscanner</small></div>
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Scannen hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+      </div><div class="dw-cat-item" data-type="quickstart" data-name="Schnellstart" data-icon="ti-bolt" data-size="2" data-refresh="0" data-config="qarea">
+        <i class="ti ti-bolt"></i><div><b>Schnellstart</b><small>Die Schnellstart-Funktionen eines Bereichs als große Kacheln – dieselben wie im Menüband, für jeden Bereich eigens auswählbar</small></div>
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Schnellstart hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+      </div><div class="dw-cat-item" data-type="quick_links" data-name="Eigene Links" data-icon="ti-link" data-size="1" data-refresh="0" data-config="links">
+        <i class="ti ti-link"></i><div><b>Eigene Links</b><small>Deine Lesezeichen – Seiten im PDH oder im Netz</small></div>
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Eigene Links hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+      </div>
+    </div>
+    
+    <h4>Kennzahlen</h4>
+    <div class="dw-cat-list" data-dw-catalog>
+      <div class="dw-cat-item" data-type="stat_my_tasks" data-name="Meine Aufgaben" data-icon="ti-list-check" data-size="1" data-refresh="120" data-config="">
+        <i class="ti ti-list-check"></i><div><b>Meine Aufgaben</b><small>Deine offenen Aufgaben, davon überfällig</small></div>
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Meine Aufgaben hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+      </div><div class="dw-cat-item" data-type="stat_my_hours" data-name="Meine Stunden" data-icon="ti-clock" data-size="1" data-refresh="120" data-config="">
+        <i class="ti ti-clock"></i><div><b>Meine Stunden</b><small>Erfasste Zeit diese Woche und heute</small></div>
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Meine Stunden hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+      </div><div class="dw-cat-item" data-type="chart_trend" data-name="Verlauf 14 Tage" data-icon="ti-chart-bar" data-size="2" data-refresh="600" data-config="">
+        <i class="ti ti-chart-bar"></i><div><b>Verlauf 14 Tage</b><small>Neue Tickets und Störungen pro Tag der letzten zwei Wochen</small></div>
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Verlauf 14 Tage hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+      </div>
+    </div>
+    
+    <h4>Listen</h4>
+    <div class="dw-cat-list" data-dw-catalog>
+      <div class="dw-cat-item" data-type="vg_table" data-name="Tabelle offener Vorgänge" data-icon="ti-table" data-size="4" data-refresh="0" data-config="" data-single="1">
+        <i class="ti ti-table"></i><div><b>Tabelle offener Vorgänge</b><small>Alle offenen Störungen, Tickets, Wartungen und Aufgaben – wie im Leitstand nach Art, „nur überfällig“ und „ohne Zuständigen“ filterbar</small></div>
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Tabelle offener Vorgänge hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+      </div><div class="dw-cat-item" data-type="vg_timeline" data-name="Zeitstrahl" data-icon="ti-timeline" data-size="4" data-refresh="0" data-config="" data-single="1">
+        <i class="ti ti-timeline"></i><div><b>Zeitstrahl</b><small>Offene Vorgänge mit Termin im Zeitstrahl – Termin per Ziehen verschieben, Doppelklick öffnet</small></div>
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Zeitstrahl hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+      </div><div class="dw-cat-item" data-type="list_mine" data-name="Mir zugewiesen" data-icon="ti-user-check" data-size="2" data-refresh="60" data-config="">
+        <i class="ti ti-user-check"></i><div><b>Mir zugewiesen</b><small>Deine offenen Tickets, Störungen, Aufgaben und Wartungen – das Dringendste zuerst</small></div>
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Mir zugewiesen hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+      </div><div class="dw-cat-item" data-type="documents" data-name="Dokumente" data-icon="ti-files" data-size="2" data-refresh="0" data-config="docs">
+        <i class="ti ti-files"></i><div><b>Dokumente</b><small>Bilder, PDF, Word- und Excel-Dateien anzeigen – mehrere wechseln sich ab</small></div>
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Dokumente hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+      </div>
+    </div>
+    
+    <h4>Persönlich</h4>
+    <div class="dw-cat-list" data-dw-catalog>
+      <div class="dw-cat-item" data-type="my_shifts" data-name="Meine Schichten" data-icon="ti-calendar-time" data-size="2" data-refresh="600" data-config="">
+        <i class="ti ti-calendar-time"></i><div><b>Meine Schichten</b><small>Deine Schichten der nächsten 7 Tage</small></div>
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Meine Schichten hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+      </div><div class="dw-cat-item" data-type="note" data-name="Notizzettel" data-icon="ti-note" data-size="1" data-refresh="0" data-config="note">
+        <i class="ti ti-note"></i><div><b>Notizzettel</b><small>Eine persönliche Notiz, nur für dich sichtbar</small></div>
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Notizzettel hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+      </div>
+    </div>
+    
+  </div>
+
+  <div class="dw-grid" id="dw-grid">
+    
+<div class="dw" style="grid-column:0 / span 0;grid-row:0 / span 0" data-id="d1" data-type="stat_tickets" data-size="1" data-refresh="60" data-col="0" data-row="0" data-span="0" data-height="0" data-cfgkind="" data-saved="1">
+  <button type="button" class="dw-grip" data-dw-grip title="Ziehen zum Verschieben (Pfeiltasten verschieben, Strg&#43;Pfeile ändern die Größe)" aria-label="Widget verschieben"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
+  <div class="dw-head">
+    <i class="ti ti-ticket"></i><span class="dw-title" data-default="Offene Tickets">Offene Tickets</span>
+    <span class="dw-tools">
+      <button type="button" data-dw-act="size" title="Breite ändern" aria-label="Breite ändern"><i class="ti ti-arrows-horizontal"></i></button>
+      <button type="button" data-dw-act="cfg" title="Einstellungen" aria-label="Einstellungen"><i class="ti ti-settings"></i></button>
+      <button type="button" data-dw-act="remove" title="Entfernen" aria-label="Entfernen"><i class="ti ti-x"></i></button>
+    </span>
+  </div>
+  <div class="dw-cfg">
+    <label>Überschrift (leer = Standard)</label><input class="form-input" data-cfg="title" maxlength="40" value="">
+    <label>Hintergrund</label>
+    <div class="dw-bgpick">
+      <select class="form-input" data-cfg="bg" aria-label="Hintergrund"><option value="">Standard</option><option value="blue">Hellblau</option><option value="mint">Mint</option><option value="green">Hellgrün</option><option value="yellow">Hellgelb</option><option value="peach">Pfirsich</option><option value="rose">Rosé</option><option value="lilac">Flieder</option><option value="gray">Hellgrau</option></select>
+      <span class="dw-bgsw"><button type="button" class="dw-bg-blue" data-bg="blue" title="Hellblau" aria-label="Hellblau" aria-pressed="false"></button><button type="button" class="dw-bg-mint" data-bg="mint" title="Mint" aria-label="Mint" aria-pressed="false"></button><button type="button" class="dw-bg-green" data-bg="green" title="Hellgrün" aria-label="Hellgrün" aria-pressed="false"></button><button type="button" class="dw-bg-yellow" data-bg="yellow" title="Hellgelb" aria-label="Hellgelb" aria-pressed="false"></button><button type="button" class="dw-bg-peach" data-bg="peach" title="Pfirsich" aria-label="Pfirsich" aria-pressed="false"></button><button type="button" class="dw-bg-rose" data-bg="rose" title="Rosé" aria-label="Rosé" aria-pressed="false"></button><button type="button" class="dw-bg-lilac" data-bg="lilac" title="Flieder" aria-label="Flieder" aria-pressed="false"></button><button type="button" class="dw-bg-gray" data-bg="gray" title="Hellgrau" aria-label="Hellgrau" aria-pressed="false"></button></span>
+    </div>
+    <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
+    <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
+      
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+    </div>
+    <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
+      <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
+      <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
+    </div>
+    
+    <div data-cfg-kind="docs">
+<div class="dp">
+  <input type="hidden" class="dp-ids " data-cfg="docs" value="">
+  <div class="dp-list"></div>
+  <div class="dp-row">
+    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
+    <label>Wechsel alle <input class="form-input " type="number" min="5" max="3600" data-cfg="every" value="" placeholder="20"> s</label>
+    <label>Höhe <input class="form-input " type="number" min="150" max="2000" step="10" data-cfg="height" value="" placeholder="320"> px</label>
+  </div>
+  <div class="dp-st">Bilder, PDF, Word (.docx) und Excel (.xlsx, .xls, .csv), je bis 20 MB.</div>
+</div>
+</div>
+    <div data-cfg-kind="note" class="dw-note-store"><textarea data-cfg="note" maxlength="2000" hidden></textarea></div>
+  </div>
+  <div class="dw-body"><span class="dw-loading">Lädt…</span></div>
+  <span class="dw-resize" data-dw-resize title="Ziehen zum Ändern der Größe" aria-hidden="true"><i class="ti ti-arrows-diagonal"></i></span>
+</div>
+
+<div class="dw dw-bg-mint" style="grid-column:0 / span 0;grid-row:0 / span 0" data-id="d2" data-type="quick_actions" data-size="2" data-refresh="0" data-col="0" data-row="0" data-span="0" data-height="0" data-cfgkind="" data-saved="1">
+  <button type="button" class="dw-grip" data-dw-grip title="Ziehen zum Verschieben (Pfeiltasten verschieben, Strg&#43;Pfeile ändern die Größe)" aria-label="Widget verschieben"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
+  <div class="dw-head">
+    <i class="ti ti-bolt"></i><span class="dw-title" data-default="Schnellaktionen">Schnellaktionen</span>
+    <span class="dw-tools">
+      <button type="button" data-dw-act="size" title="Breite ändern" aria-label="Breite ändern"><i class="ti ti-arrows-horizontal"></i></button>
+      <button type="button" data-dw-act="cfg" title="Einstellungen" aria-label="Einstellungen"><i class="ti ti-settings"></i></button>
+      <button type="button" data-dw-act="remove" title="Entfernen" aria-label="Entfernen"><i class="ti ti-x"></i></button>
+    </span>
+  </div>
+  <div class="dw-cfg">
+    <label>Überschrift (leer = Standard)</label><input class="form-input" data-cfg="title" maxlength="40" value="">
+    <label>Hintergrund</label>
+    <div class="dw-bgpick">
+      <select class="form-input" data-cfg="bg" aria-label="Hintergrund"><option value="">Standard</option><option value="blue">Hellblau</option><option value="mint" selected>Mint</option><option value="green">Hellgrün</option><option value="yellow">Hellgelb</option><option value="peach">Pfirsich</option><option value="rose">Rosé</option><option value="lilac">Flieder</option><option value="gray">Hellgrau</option></select>
+      <span class="dw-bgsw"><button type="button" class="dw-bg-blue" data-bg="blue" title="Hellblau" aria-label="Hellblau" aria-pressed="false"></button><button type="button" class="dw-bg-mint on" data-bg="mint" title="Mint" aria-label="Mint" aria-pressed="true"></button><button type="button" class="dw-bg-green" data-bg="green" title="Hellgrün" aria-label="Hellgrün" aria-pressed="false"></button><button type="button" class="dw-bg-yellow" data-bg="yellow" title="Hellgelb" aria-label="Hellgelb" aria-pressed="false"></button><button type="button" class="dw-bg-peach" data-bg="peach" title="Pfirsich" aria-label="Pfirsich" aria-pressed="false"></button><button type="button" class="dw-bg-rose" data-bg="rose" title="Rosé" aria-label="Rosé" aria-pressed="false"></button><button type="button" class="dw-bg-lilac" data-bg="lilac" title="Flieder" aria-label="Flieder" aria-pressed="false"></button><button type="button" class="dw-bg-gray" data-bg="gray" title="Hellgrau" aria-label="Hellgrau" aria-pressed="false"></button></span>
+    </div>
+    <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
+    <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
+      
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+    </div>
+    <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
+      <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
+      <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
+    </div>
+    
+    <div data-cfg-kind="docs">
+<div class="dp">
+  <input type="hidden" class="dp-ids " data-cfg="docs" value="">
+  <div class="dp-list"></div>
+  <div class="dp-row">
+    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
+    <label>Wechsel alle <input class="form-input " type="number" min="5" max="3600" data-cfg="every" value="" placeholder="20"> s</label>
+    <label>Höhe <input class="form-input " type="number" min="150" max="2000" step="10" data-cfg="height" value="" placeholder="320"> px</label>
+  </div>
+  <div class="dp-st">Bilder, PDF, Word (.docx) und Excel (.xlsx, .xls, .csv), je bis 20 MB.</div>
+</div>
+</div>
+    <div data-cfg-kind="note" class="dw-note-store"><textarea data-cfg="note" maxlength="2000" hidden></textarea></div>
+  </div>
+  <div class="dw-body"><span class="dw-loading">Lädt…</span></div>
+  <span class="dw-resize" data-dw-resize title="Ziehen zum Ändern der Größe" aria-hidden="true"><i class="ti ti-arrows-diagonal"></i></span>
+</div>
+
+<div class="dw" style="grid-column:0 / span 0;grid-row:0 / span 0" data-id="n1" data-type="note" data-size="2" data-refresh="0" data-col="0" data-row="0" data-span="0" data-height="0" data-cfgkind="note" data-saved="1">
+  <button type="button" class="dw-grip" data-dw-grip title="Ziehen zum Verschieben (Pfeiltasten verschieben, Strg&#43;Pfeile ändern die Größe)" aria-label="Widget verschieben"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
+  <div class="dw-head">
+    <i class="ti ti-note"></i><span class="dw-title" data-default="Notizzettel">Schicht</span>
+    <span class="dw-tools">
+      <button type="button" data-dw-act="size" title="Breite ändern" aria-label="Breite ändern"><i class="ti ti-arrows-horizontal"></i></button>
+      <button type="button" data-dw-act="cfg" title="Einstellungen" aria-label="Einstellungen"><i class="ti ti-settings"></i></button>
+      <button type="button" data-dw-act="remove" title="Entfernen" aria-label="Entfernen"><i class="ti ti-x"></i></button>
+    </span>
+  </div>
+  <div class="dw-cfg">
+    <label>Überschrift (leer = Standard)</label><input class="form-input" data-cfg="title" maxlength="40" value="Schicht">
+    <label>Hintergrund</label>
+    <div class="dw-bgpick">
+      <select class="form-input" data-cfg="bg" aria-label="Hintergrund"><option value="">Standard</option><option value="blue">Hellblau</option><option value="mint">Mint</option><option value="green">Hellgrün</option><option value="yellow">Hellgelb</option><option value="peach">Pfirsich</option><option value="rose">Rosé</option><option value="lilac">Flieder</option><option value="gray">Hellgrau</option></select>
+      <span class="dw-bgsw"><button type="button" class="dw-bg-blue" data-bg="blue" title="Hellblau" aria-label="Hellblau" aria-pressed="false"></button><button type="button" class="dw-bg-mint" data-bg="mint" title="Mint" aria-label="Mint" aria-pressed="false"></button><button type="button" class="dw-bg-green" data-bg="green" title="Hellgrün" aria-label="Hellgrün" aria-pressed="false"></button><button type="button" class="dw-bg-yellow" data-bg="yellow" title="Hellgelb" aria-label="Hellgelb" aria-pressed="false"></button><button type="button" class="dw-bg-peach" data-bg="peach" title="Pfirsich" aria-label="Pfirsich" aria-pressed="false"></button><button type="button" class="dw-bg-rose" data-bg="rose" title="Rosé" aria-label="Rosé" aria-pressed="false"></button><button type="button" class="dw-bg-lilac" data-bg="lilac" title="Flieder" aria-label="Flieder" aria-pressed="false"></button><button type="button" class="dw-bg-gray" data-bg="gray" title="Hellgrau" aria-label="Hellgrau" aria-pressed="false"></button></span>
+    </div>
+    <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
+    <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
+      
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+    </div>
+    <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
+      <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
+      <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
+    </div>
+    
+    <div data-cfg-kind="docs">
+<div class="dp">
+  <input type="hidden" class="dp-ids " data-cfg="docs" value="">
+  <div class="dp-list"></div>
+  <div class="dp-row">
+    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
+    <label>Wechsel alle <input class="form-input " type="number" min="5" max="3600" data-cfg="every" value="" placeholder="20"> s</label>
+    <label>Höhe <input class="form-input " type="number" min="150" max="2000" step="10" data-cfg="height" value="" placeholder="320"> px</label>
+  </div>
+  <div class="dp-st">Bilder, PDF, Word (.docx) und Excel (.xlsx, .xls, .csv), je bis 20 MB.</div>
+</div>
+</div>
+    <div data-cfg-kind="note" class="dw-note-store"><textarea data-cfg="note" maxlength="2000" hidden>Öl nachfüllen</textarea></div>
+  </div>
+  <div class="dw-body"><span class="dw-loading">Lädt…</span></div>
+  <span class="dw-resize" data-dw-resize title="Ziehen zum Ändern der Größe" aria-hidden="true"><i class="ti ti-arrows-diagonal"></i></span>
+</div>
+
+<div class="dw" style="grid-column:0 / span 0;grid-row:0 / span 0" data-id="l1" data-type="quick_links" data-size="1" data-refresh="0" data-col="0" data-row="0" data-span="0" data-height="0" data-cfgkind="links" data-saved="1">
+  <button type="button" class="dw-grip" data-dw-grip title="Ziehen zum Verschieben (Pfeiltasten verschieben, Strg&#43;Pfeile ändern die Größe)" aria-label="Widget verschieben"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
+  <div class="dw-head">
+    <i class="ti ti-link"></i><span class="dw-title" data-default="Eigene Links">Eigene Links</span>
+    <span class="dw-tools">
+      <button type="button" data-dw-act="size" title="Breite ändern" aria-label="Breite ändern"><i class="ti ti-arrows-horizontal"></i></button>
+      <button type="button" data-dw-act="cfg" title="Einstellungen" aria-label="Einstellungen"><i class="ti ti-settings"></i></button>
+      <button type="button" data-dw-act="remove" title="Entfernen" aria-label="Entfernen"><i class="ti ti-x"></i></button>
+    </span>
+  </div>
+  <div class="dw-cfg">
+    <label>Überschrift (leer = Standard)</label><input class="form-input" data-cfg="title" maxlength="40" value="">
+    <label>Hintergrund</label>
+    <div class="dw-bgpick">
+      <select class="form-input" data-cfg="bg" aria-label="Hintergrund"><option value="">Standard</option><option value="blue">Hellblau</option><option value="mint">Mint</option><option value="green">Hellgrün</option><option value="yellow">Hellgelb</option><option value="peach">Pfirsich</option><option value="rose">Rosé</option><option value="lilac">Flieder</option><option value="gray">Hellgrau</option></select>
+      <span class="dw-bgsw"><button type="button" class="dw-bg-blue" data-bg="blue" title="Hellblau" aria-label="Hellblau" aria-pressed="false"></button><button type="button" class="dw-bg-mint" data-bg="mint" title="Mint" aria-label="Mint" aria-pressed="false"></button><button type="button" class="dw-bg-green" data-bg="green" title="Hellgrün" aria-label="Hellgrün" aria-pressed="false"></button><button type="button" class="dw-bg-yellow" data-bg="yellow" title="Hellgelb" aria-label="Hellgelb" aria-pressed="false"></button><button type="button" class="dw-bg-peach" data-bg="peach" title="Pfirsich" aria-label="Pfirsich" aria-pressed="false"></button><button type="button" class="dw-bg-rose" data-bg="rose" title="Rosé" aria-label="Rosé" aria-pressed="false"></button><button type="button" class="dw-bg-lilac" data-bg="lilac" title="Flieder" aria-label="Flieder" aria-pressed="false"></button><button type="button" class="dw-bg-gray" data-bg="gray" title="Hellgrau" aria-label="Hellgrau" aria-pressed="false"></button></span>
+    </div>
+    <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links">PDH | /</textarea></div>
+    <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
+      
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+    </div>
+    <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
+      <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
+      <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
+    </div>
+    
+    <div data-cfg-kind="docs">
+<div class="dp">
+  <input type="hidden" class="dp-ids " data-cfg="docs" value="">
+  <div class="dp-list"></div>
+  <div class="dp-row">
+    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
+    <label>Wechsel alle <input class="form-input " type="number" min="5" max="3600" data-cfg="every" value="" placeholder="20"> s</label>
+    <label>Höhe <input class="form-input " type="number" min="150" max="2000" step="10" data-cfg="height" value="" placeholder="320"> px</label>
+  </div>
+  <div class="dp-st">Bilder, PDF, Word (.docx) und Excel (.xlsx, .xls, .csv), je bis 20 MB.</div>
+</div>
+</div>
+    <div data-cfg-kind="note" class="dw-note-store"><textarea data-cfg="note" maxlength="2000" hidden></textarea></div>
+  </div>
+  <div class="dw-body"><span class="dw-loading">Lädt…</span></div>
+  <span class="dw-resize" data-dw-resize title="Ziehen zum Ändern der Größe" aria-hidden="true"><i class="ti ti-arrows-diagonal"></i></span>
+</div>
+
+<div class="dw" style="grid-column:0 / span 0;grid-row:0 / span 0" data-id="t1" data-type="vg_table" data-size="4" data-refresh="0" data-col="0" data-row="0" data-span="0" data-height="0" data-cfgkind="" data-saved="1">
+  <button type="button" class="dw-grip" data-dw-grip title="Ziehen zum Verschieben (Pfeiltasten verschieben, Strg&#43;Pfeile ändern die Größe)" aria-label="Widget verschieben"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
+  <div class="dw-head">
+    <i class="ti ti-table"></i><span class="dw-title" data-default="Tabelle offener Vorgänge">Tabelle offener Vorgänge</span>
+    <span class="dw-tools">
+      <button type="button" data-dw-act="size" title="Breite ändern" aria-label="Breite ändern"><i class="ti ti-arrows-horizontal"></i></button>
+      <button type="button" data-dw-act="cfg" title="Einstellungen" aria-label="Einstellungen"><i class="ti ti-settings"></i></button>
+      <button type="button" data-dw-act="remove" title="Entfernen" aria-label="Entfernen"><i class="ti ti-x"></i></button>
+    </span>
+  </div>
+  <div class="dw-cfg">
+    <label>Überschrift (leer = Standard)</label><input class="form-input" data-cfg="title" maxlength="40" value="">
+    <label>Hintergrund</label>
+    <div class="dw-bgpick">
+      <select class="form-input" data-cfg="bg" aria-label="Hintergrund"><option value="">Standard</option><option value="blue">Hellblau</option><option value="mint">Mint</option><option value="green">Hellgrün</option><option value="yellow">Hellgelb</option><option value="peach">Pfirsich</option><option value="rose">Rosé</option><option value="lilac">Flieder</option><option value="gray">Hellgrau</option></select>
+      <span class="dw-bgsw"><button type="button" class="dw-bg-blue" data-bg="blue" title="Hellblau" aria-label="Hellblau" aria-pressed="false"></button><button type="button" class="dw-bg-mint" data-bg="mint" title="Mint" aria-label="Mint" aria-pressed="false"></button><button type="button" class="dw-bg-green" data-bg="green" title="Hellgrün" aria-label="Hellgrün" aria-pressed="false"></button><button type="button" class="dw-bg-yellow" data-bg="yellow" title="Hellgelb" aria-label="Hellgelb" aria-pressed="false"></button><button type="button" class="dw-bg-peach" data-bg="peach" title="Pfirsich" aria-label="Pfirsich" aria-pressed="false"></button><button type="button" class="dw-bg-rose" data-bg="rose" title="Rosé" aria-label="Rosé" aria-pressed="false"></button><button type="button" class="dw-bg-lilac" data-bg="lilac" title="Flieder" aria-label="Flieder" aria-pressed="false"></button><button type="button" class="dw-bg-gray" data-bg="gray" title="Hellgrau" aria-label="Hellgrau" aria-pressed="false"></button></span>
+    </div>
+    <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
+    <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
+      
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+    </div>
+    <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
+      <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
+      <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
+    </div>
+    
+    <div data-cfg-kind="docs">
+<div class="dp">
+  <input type="hidden" class="dp-ids " data-cfg="docs" value="">
+  <div class="dp-list"></div>
+  <div class="dp-row">
+    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
+    <label>Wechsel alle <input class="form-input " type="number" min="5" max="3600" data-cfg="every" value="" placeholder="20"> s</label>
+    <label>Höhe <input class="form-input " type="number" min="150" max="2000" step="10" data-cfg="height" value="" placeholder="320"> px</label>
+  </div>
+  <div class="dp-st">Bilder, PDF, Word (.docx) und Excel (.xlsx, .xls, .csv), je bis 20 MB.</div>
+</div>
+</div>
+    <div data-cfg-kind="note" class="dw-note-store"><textarea data-cfg="note" maxlength="2000" hidden></textarea></div>
+  </div>
+  <div class="dw-body"><span class="dw-loading">Lädt…</span></div>
+  <span class="dw-resize" data-dw-resize title="Ziehen zum Ändern der Größe" aria-hidden="true"><i class="ti ti-arrows-diagonal"></i></span>
+</div>
+
+<div class="dw" style="grid-column:0 / span 0;grid-row:0 / span 0" data-id="w1" data-type="plant_watch" data-size="2" data-refresh="60" data-col="0" data-row="0" data-span="0" data-height="0" data-cfgkind="watch" data-saved="1">
+  <button type="button" class="dw-grip" data-dw-grip title="Ziehen zum Verschieben (Pfeiltasten verschieben, Strg&#43;Pfeile ändern die Größe)" aria-label="Widget verschieben"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
+  <div class="dw-head">
+    <i class="ti ti-eye"></i><span class="dw-title" data-default="Anlagen-Schnellübersicht">Anlagen-Schnellübersicht</span>
+    <span class="dw-tools">
+      <button type="button" data-dw-act="size" title="Breite ändern" aria-label="Breite ändern"><i class="ti ti-arrows-horizontal"></i></button>
+      <button type="button" data-dw-act="cfg" title="Einstellungen" aria-label="Einstellungen"><i class="ti ti-settings"></i></button>
+      <button type="button" data-dw-act="remove" title="Entfernen" aria-label="Entfernen"><i class="ti ti-x"></i></button>
+    </span>
+  </div>
+  <div class="dw-cfg">
+    <label>Überschrift (leer = Standard)</label><input class="form-input" data-cfg="title" maxlength="40" value="">
+    <label>Hintergrund</label>
+    <div class="dw-bgpick">
+      <select class="form-input" data-cfg="bg" aria-label="Hintergrund"><option value="">Standard</option><option value="blue">Hellblau</option><option value="mint">Mint</option><option value="green">Hellgrün</option><option value="yellow">Hellgelb</option><option value="peach">Pfirsich</option><option value="rose">Rosé</option><option value="lilac">Flieder</option><option value="gray">Hellgrau</option></select>
+      <span class="dw-bgsw"><button type="button" class="dw-bg-blue" data-bg="blue" title="Hellblau" aria-label="Hellblau" aria-pressed="false"></button><button type="button" class="dw-bg-mint" data-bg="mint" title="Mint" aria-label="Mint" aria-pressed="false"></button><button type="button" class="dw-bg-green" data-bg="green" title="Hellgrün" aria-label="Hellgrün" aria-pressed="false"></button><button type="button" class="dw-bg-yellow" data-bg="yellow" title="Hellgelb" aria-label="Hellgelb" aria-pressed="false"></button><button type="button" class="dw-bg-peach" data-bg="peach" title="Pfirsich" aria-label="Pfirsich" aria-pressed="false"></button><button type="button" class="dw-bg-rose" data-bg="rose" title="Rosé" aria-label="Rosé" aria-pressed="false"></button><button type="button" class="dw-bg-lilac" data-bg="lilac" title="Flieder" aria-label="Flieder" aria-pressed="false"></button><button type="button" class="dw-bg-gray" data-bg="gray" title="Hellgrau" aria-label="Hellgrau" aria-pressed="false"></button></span>
+    </div>
+    <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
+    <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
+      
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+    </div>
+    <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
+      <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
+      <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1" selected>Nur Auffälliges</option></select>
+    </div>
+    
+    <div data-cfg-kind="docs">
+<div class="dp">
+  <input type="hidden" class="dp-ids " data-cfg="docs" value="">
+  <div class="dp-list"></div>
+  <div class="dp-row">
+    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
+    <label>Wechsel alle <input class="form-input " type="number" min="5" max="3600" data-cfg="every" value="" placeholder="20"> s</label>
+    <label>Höhe <input class="form-input " type="number" min="150" max="2000" step="10" data-cfg="height" value="" placeholder="320"> px</label>
+  </div>
+  <div class="dp-st">Bilder, PDF, Word (.docx) und Excel (.xlsx, .xls, .csv), je bis 20 MB.</div>
+</div>
+</div>
+    <div data-cfg-kind="note" class="dw-note-store"><textarea data-cfg="note" maxlength="2000" hidden></textarea></div>
+  </div>
+  <div class="dw-body"><span class="dw-loading">Lädt…</span></div>
+  <span class="dw-resize" data-dw-resize title="Ziehen zum Ändern der Größe" aria-hidden="true"><i class="ti ti-arrows-diagonal"></i></span>
+</div>
+
+  </div>
+</div>
+
+<template id="dw-watch-opts"><option value="">Erste verfügbare</option><option value="b1">Trockenkammern</option></template>
+<template id="dw-tpl">
+<div class="dw" style="grid-column:1 / span 3;grid-row:1 / span 2" data-id="" data-type="" data-size="1" data-refresh="0" data-col="1" data-row="1" data-span="3" data-height="2" data-cfgkind="" data-saved="1">
+  <button type="button" class="dw-grip" data-dw-grip title="Ziehen zum Verschieben (Pfeiltasten verschieben, Strg&#43;Pfeile ändern die Größe)" aria-label="Widget verschieben"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
+  <div class="dw-head">
+    <i class="ti "></i><span class="dw-title" data-default=""></span>
+    <span class="dw-tools">
+      <button type="button" data-dw-act="size" title="Breite ändern" aria-label="Breite ändern"><i class="ti ti-arrows-horizontal"></i></button>
+      <button type="button" data-dw-act="cfg" title="Einstellungen" aria-label="Einstellungen"><i class="ti ti-settings"></i></button>
+      <button type="button" data-dw-act="remove" title="Entfernen" aria-label="Entfernen"><i class="ti ti-x"></i></button>
+    </span>
+  </div>
+  <div class="dw-cfg">
+    <label>Überschrift (leer = Standard)</label><input class="form-input" data-cfg="title" maxlength="40" value="">
+    <label>Hintergrund</label>
+    <div class="dw-bgpick">
+      <select class="form-input" data-cfg="bg" aria-label="Hintergrund"><option value="">Standard</option><option value="blue">Hellblau</option><option value="mint">Mint</option><option value="green">Hellgrün</option><option value="yellow">Hellgelb</option><option value="peach">Pfirsich</option><option value="rose">Rosé</option><option value="lilac">Flieder</option><option value="gray">Hellgrau</option></select>
+      <span class="dw-bgsw"><button type="button" class="dw-bg-blue" data-bg="blue" title="Hellblau" aria-label="Hellblau" aria-pressed="false"></button><button type="button" class="dw-bg-mint" data-bg="mint" title="Mint" aria-label="Mint" aria-pressed="false"></button><button type="button" class="dw-bg-green" data-bg="green" title="Hellgrün" aria-label="Hellgrün" aria-pressed="false"></button><button type="button" class="dw-bg-yellow" data-bg="yellow" title="Hellgelb" aria-label="Hellgelb" aria-pressed="false"></button><button type="button" class="dw-bg-peach" data-bg="peach" title="Pfirsich" aria-label="Pfirsich" aria-pressed="false"></button><button type="button" class="dw-bg-rose" data-bg="rose" title="Rosé" aria-label="Rosé" aria-pressed="false"></button><button type="button" class="dw-bg-lilac" data-bg="lilac" title="Flieder" aria-label="Flieder" aria-pressed="false"></button><button type="button" class="dw-bg-gray" data-bg="gray" title="Hellgrau" aria-label="Hellgrau" aria-pressed="false"></button></span>
+    </div>
+    <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
+    <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
+      
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+    </div>
+    <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
+      <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
+      <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
+    </div>
+    
+    <div data-cfg-kind="docs">
+<div class="dp">
+  <input type="hidden" class="dp-ids " data-cfg="docs" value="">
+  <div class="dp-list"></div>
+  <div class="dp-row">
+    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
+    <label>Wechsel alle <input class="form-input " type="number" min="5" max="3600" data-cfg="every" value="" placeholder="20"> s</label>
+    <label>Höhe <input class="form-input " type="number" min="150" max="2000" step="10" data-cfg="height" value="" placeholder="320"> px</label>
+  </div>
+  <div class="dp-st">Bilder, PDF, Word (.docx) und Excel (.xlsx, .xls, .csv), je bis 20 MB.</div>
+</div>
+</div>
+    <div data-cfg-kind="note" class="dw-note-store"><textarea data-cfg="note" maxlength="2000" hidden></textarea></div>
+  </div>
+  <div class="dw-body"><span class="dw-loading">Lädt…</span></div>
+  <span class="dw-resize" data-dw-resize title="Ziehen zum Ändern der Größe" aria-hidden="true"><i class="ti ti-arrows-diagonal"></i></span>
+</div>
+</template>
+
+<script src="/vendor/V/sortablejs/Sortable.min.js"></script>
+<script>…</script>
+
+===== newFrame=true =====
+
+
+<style>
+.sg-box{--sg-h:120px;font-size:12.5px}
+.sg-bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.sg-lbl{font-size:13px;margin:0 4px}
+.sg-btn{display:inline-flex;align-items:center;gap:4px;min-height:28px;padding:3px 9px;border:1px solid var(--border);border-radius:7px;background:var(--bg2);color:var(--text);text-decoration:none;font-size:12px;cursor:pointer}
+.sg-btn:hover{border-color:var(--accent);color:var(--accent)}
+.sg-sel{font:inherit;font-size:12px;padding:4px 6px;border:1px solid var(--border);border-radius:7px;background:var(--bg3,var(--bg2));color:var(--text)}
+.sg-scroll{overflow-x:auto}
+ 
+.sg-grid{width:100%;border-collapse:separate;border-spacing:0;table-layout:auto;min-width:980px}
+.sg-grid th,.sg-grid td{border-right:1px solid var(--border);border-bottom:1px solid var(--border);vertical-align:top}
+.sg-grid thead th{padding:4px 2px;font-size:11px;background:var(--bg3,var(--bg2));text-align:center;font-weight:600}
+.sg-grid thead th span{display:block;font-size:13px;font-weight:700}
+.sg-grid thead th.today{box-shadow:inset 0 -3px 0 var(--accent)}
+.sg-grid .sg-h{width:150px;min-width:150px;padding:6px 8px;text-align:left;border-left:4px solid var(--sc,var(--border));background:var(--bg2)}
+.sg-grid .sg-h b{display:block;font-size:12.5px}
+.sg-grid .sg-h small{color:var(--muted);font-size:10.5px}
+.sg-grid thead .sg-h{border-left:0}
+.sg-c{padding:5px;height:var(--sg-h);overflow:hidden;min-width:120px}
+.sg-box.sg-auto .sg-c{height:auto}
+.sg-c.we{background:color-mix(in srgb,var(--muted) 7%,transparent)}
+.sg-c.hol{background:color-mix(in srgb,var(--red,#ef4444) 6%,transparent)}
+.sg-c.under{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--red,#ef4444) 55%,transparent)}
+ 
+.sg-chip{display:block;font-size:23px;font-weight:600;line-height:1.25;padding:5px 10px;margin-bottom:5px;border-radius:9px;background:color-mix(in srgb,var(--sc) 20%,transparent);border-left:5px solid var(--sc);white-space:nowrap}
+.sg-chip small{display:block;font-size:17px;font-weight:400;color:var(--muted);white-space:nowrap}
+.sg-n{font-size:13px;color:var(--muted)}
+.sg-n.bad{color:var(--red,#ef4444);font-weight:700}
+.sg-sep th{background:var(--bg3,var(--bg2));text-align:left;padding:5px 8px;font-size:12px}
+.sg-empty{color:var(--muted);padding:12px}
+</style>
+<script>…</script>
+
+
+<style>
+.dv{position:relative;display:flex;flex-direction:column;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--bg2,var(--surface))}
+.dv-item{display:none;flex:1;min-height:0;overflow:auto}
+.dv-item.on{display:block}
+.dv-item img{display:block;width:100%;height:100%;object-fit:contain}
+.dv-item iframe{display:block;width:100%;height:100%;border:0;background:#fff}
+.dv-doc{padding:16px 20px;background:#fff;color:#1d2d3e;font-size:15px;line-height:1.45;min-height:100%}
+.dv-doc img{max-width:100%}
+.dv-doc table{border-collapse:collapse}.dv-doc td,.dv-doc th{border:1px solid #ccc;padding:3px 6px}
+.dv-sheet table{border-collapse:collapse;font-size:15px;background:var(--surface,#fff);color:var(--text)}
+.dv-sheet td,.dv-sheet th{border:1px solid var(--border);padding:4px 8px;white-space:nowrap}
+.dv-sheet tr:first-child td{font-weight:700;background:var(--bg3,var(--bg2));position:sticky;top:0}
+.dv-msg{padding:20px;color:var(--muted);font-size:14px}
+.dv-bar{display:flex;align-items:center;gap:6px;padding:4px 8px;border-top:1px solid var(--border);background:var(--bg3,var(--bg2));font-size:12px;color:var(--muted)}
+.dv-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dv-btn{display:inline-flex;align-items:center;justify-content:center;min-width:28px;height:26px;padding:0 6px;border:1px solid var(--border);border-radius:6px;background:var(--bg2);color:var(--text);text-decoration:none;cursor:pointer;font:inherit;font-size:14px}
+.dv-btn:hover{border-color:var(--accent);color:var(--accent)}
+.dv-empty{color:var(--muted);font-size:13px;padding:10px}
+.dp{display:flex;flex-direction:column;gap:6px}
+.dp-list{display:flex;flex-direction:column;gap:4px}
+.dp-it{display:flex;align-items:center;gap:6px;padding:4px 8px;border:1px solid var(--border);border-radius:6px;background:var(--bg3,var(--bg2));font-size:12.5px}
+.dp-it span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dp-it button{border:0;background:none;color:var(--muted);cursor:pointer;font-size:14px}
+.dp-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12px;color:var(--muted)}
+.dp-row input[type=number]{width:80px}
+.dp-st{font-size:12px;color:var(--muted)}
+</style>
+<script>…</script>
+
+<style>
+.dw-bar{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.dw-bar .grow{flex:1}
+#dw-root:not(.dw-edit-on) .dw-bar{display:none}  
+ 
+.dw-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-rows:88px;gap:12px;margin-bottom:14px;min-height:96px;position:relative}
+.dw{background:var(--bg2);border:1px solid var(--border);border-radius:12px;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;position:relative}
+.dw.dw-drop{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 45%,transparent)}
+.dw.dw-moving{opacity:.55;z-index:3;cursor:grabbing}
+ 
+.dw-grip{display:none;position:absolute;top:4px;left:4px;z-index:2;width:22px;height:22px;padding:0;border:0;border-radius:5px;
+  background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent);cursor:grab;align-items:center;justify-content:center;font-size:13px;touch-action:none}
+.dw-grip:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.dw-resize{display:none;position:absolute;right:2px;bottom:2px;z-index:2;width:18px;height:18px;cursor:nwse-resize;touch-action:none;
+  color:var(--muted);font-size:13px;align-items:center;justify-content:center}
+.dw-edit .dw-grip,.dw-edit .dw-resize{display:flex}
+.dw-edit .dw-head{padding-left:30px}
+.dw-head{display:flex;align-items:center;gap:8px;padding:10px 12px 0;font-size:12px;font-weight:600;color:var(--muted)}
+.dw-head > i{font-size:15px;color:var(--accent)}
+.dw-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dw-tools{display:none;gap:4px}
+.dw-tools button{width:28px;height:28px;border-radius:6px;border:1px solid var(--border);background:var(--bg3);color:var(--text);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;font-size:14px}
+.dw-tools button:hover{border-color:var(--accent)}
+.dw-body{flex:1;padding:10px 12px 12px;min-width:0;font-size:12.5px}
+.dw-loading{color:var(--muted);font-size:12px}
+.dw-dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--green);flex:none}
+.dw-dot.amber{background:var(--amber)}.dw-dot.red{background:var(--red);box-shadow:0 0 0 3px rgba(239,68,68,.25)}
+.dw-scan{display:flex;flex-direction:column;gap:8px;height:100%}
+.dw-scan-btn{flex:1;min-height:72px;border:0;border-radius:10px;background:var(--accent);color:#fff;font:inherit;font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:10px;cursor:pointer}
+.dw-scan-btn i{font-size:28px}
+.dw-scan-in{display:flex;gap:6px}
+.dw-scan-in .form-input{flex:1;min-width:0;min-height:38px}
+.dw-pw-sum{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px;font-size:12px}
+.dw-pw-sum a{color:var(--accent);text-decoration:none;font-weight:600;margin-right:auto}
+.dw-pw-sum span{display:inline-flex;align-items:center;gap:5px}
+.dw-cfg{display:none;padding:0 12px 12px;gap:6px;flex-direction:column}
+.dw-cfg label{font-size:11px;color:var(--muted)}
+.dw-cfg textarea{min-height:80px;font-family:inherit}
+ 
+.dw{--dwbg:var(--bg2)}
+.dw[class*="dw-bg-"]{background:var(--dwbg)}
+.dw-bg-blue{--dwbg:#1b2a3d}.dw-bg-mint{--dwbg:#183330}.dw-bg-green{--dwbg:#1d3020}.dw-bg-yellow{--dwbg:#33301a}
+.dw-bg-peach{--dwbg:#3a2a20}.dw-bg-rose{--dwbg:#3a2129}.dw-bg-lilac{--dwbg:#2c2540}.dw-bg-gray{--dwbg:#262b33}
+html[data-theme="light"] .dw-bg-blue{--dwbg:#e8f1fd}html[data-theme="light"] .dw-bg-mint{--dwbg:#e4f6f1}html[data-theme="light"] .dw-bg-green{--dwbg:#e9f6e6}
+html[data-theme="light"] .dw-bg-yellow{--dwbg:#fdf6d8}html[data-theme="light"] .dw-bg-peach{--dwbg:#fdebe0}html[data-theme="light"] .dw-bg-rose{--dwbg:#fbe8ee}
+html[data-theme="light"] .dw-bg-lilac{--dwbg:#efe9fa}html[data-theme="light"] .dw-bg-gray{--dwbg:#eef0f3}
+html[data-theme="light"] .dw[class*="dw-bg-"]{color:#1f2937}
+html[data-theme="light"] .dw[class*="dw-bg-"] .dw-head,html[data-theme="light"] .dw[class*="dw-bg-"] .dw-stat .s:not(.alert),html[data-theme="light"] .dw[class*="dw-bg-"] .dw-li .s{color:#4b5563}
+ 
+.dw-org{display:inline-block;max-width:14em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom;
+  font-size:10.5px;line-height:1.5;padding:0 6px;border:1px solid var(--border);border-radius:999px;color:var(--muted)}
+.dw-stat .dw-orgline{font-size:11.5px;overflow-wrap:anywhere}
+.dw-bgpick{display:flex;flex-direction:column;gap:6px}
+.dw-bgsw{display:flex;flex-wrap:wrap;gap:6px}
+.dw-bgsw button{width:24px;height:24px;border-radius:50%;border:1px solid var(--border);background:var(--dwbg);cursor:pointer;padding:0}
+.dw-bgsw button.on{outline:2px solid var(--accent);outline-offset:2px}
+ 
+.dw-edit .dw{outline:2px dashed rgba(var(--accent-rgb),.45);outline-offset:-2px;cursor:grab}
+.dw-edit .dw-tools{display:flex}
+.dw-edit .dw.cfg-open .dw-cfg{display:flex}
+.dw-ghost{opacity:.35}
+.dw-empty{grid-column:1/-1;border:2px dashed var(--border);border-radius:12px;padding:24px;text-align:center;color:var(--muted);font-size:13px}
+.dw-cat{display:none;border:1px solid var(--border);background:var(--bg2);border-radius:12px;padding:12px;margin-bottom:12px}
+.dw-edit-on .dw-cat{display:block}
+.dw-cat h4{font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin:10px 0 6px}
+.dw-cat-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+.dw-cat-item{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--border);border-radius:10px;padding:8px 10px;background:var(--bg3);cursor:grab;user-select:none}
+.dw-cat-item i{font-size:18px;color:var(--accent);margin-top:2px}
+.dw-cat-item b{font-size:12.5px;display:block}
+.dw-cat-item small{font-size:11px;color:var(--muted);line-height:1.35;display:block}
+.dw-cat-item .add{margin-left:auto;flex-shrink:0;width:28px;height:28px;border-radius:6px;border:1px solid var(--border);background:var(--bg2);color:var(--accent);cursor:pointer}
+ 
+.dw-stat{display:flex;flex-direction:column;gap:2px;text-decoration:none;color:inherit}
+.dw-stat .v{font-size:30px;font-weight:700;letter-spacing:-.5px;line-height:1.1}
+.dw-stat .s{font-size:12px;color:var(--muted)}
+.dw-stat .s.alert{color:var(--red);font-weight:600}
+.dw-stat.c-blue .v{color:#60a5fa}.dw-stat.c-red .v{color:var(--red)}.dw-stat.c-amber .v{color:var(--amber)}.dw-stat.c-green .v{color:var(--green)}.dw-stat.c-accent .v{color:var(--accent)}
+html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
+.dw-list{display:flex;flex-direction:column}
+.dw-li{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--border);color:inherit;text-decoration:none;min-width:0}
+.dw-li:last-child{border-bottom:0}
+.dw-li:hover .t{color:var(--accent)}
+.dw-li > i{font-size:16px;color:var(--muted);flex-shrink:0}
+.dw-li .tx{flex:1;min-width:0}
+.dw-li .t,.dw-li .s{display:block}
+.dw-li .t{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dw-li .s{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dw-none{color:var(--muted);font-size:12px;padding:8px 0}
+.dw-qa{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+.dw-qa a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:12px 6px;border-radius:10px;border:1px solid var(--border);background:var(--bg3);color:var(--text);text-decoration:none;font-size:12px;text-align:center;min-height:74px}
+.dw-qa a:hover{border-color:var(--accent)}
+.dw-qa a i{font-size:22px}
+.dw-qa .q-accent i{color:var(--accent)}.dw-qa .q-red i{color:var(--red)}.dw-qa .q-blue i{color:#60a5fa}.dw-qa .q-green i{color:var(--green)}.dw-qa .q-amber i{color:var(--amber)}.dw-qa .q-muted i{color:var(--muted)}
+.dw-links a{display:flex;align-items:center;gap:8px;padding:6px 0;color:var(--accent);text-decoration:none;border-bottom:1px solid var(--border);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dw-links a:last-child{border-bottom:0}
+.dw-note{display:block;width:100%;box-sizing:border-box;resize:vertical;font:inherit;color:var(--text);line-height:1.5;background:rgba(245,158,11,.10);border:0;border-left:3px solid var(--amber);border-radius:6px;padding:8px 10px;min-height:90px}
+.dw-note:focus{outline:2px solid var(--amber);outline-offset:1px}
+.dw-note-st{font-size:10.5px;color:var(--muted);text-align:right;min-height:14px;margin-top:2px}
+.dw-chart{display:flex;align-items:flex-end;gap:4px;height:110px;padding-top:6px}
+.dw-chart .d{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;height:100%}
+.dw-chart .bars{flex:1;width:100%;display:flex;align-items:flex-end;justify-content:center;gap:2px}
+.dw-chart .b{width:45%;border-radius:3px 3px 0 0;min-height:2px}
+.dw-chart .bt{background:#60a5fa}.dw-chart .bf{background:var(--red)}
+.dw-chart .l{font-size:9px;color:var(--muted);white-space:nowrap}
+.dw-legend{display:flex;gap:12px;font-size:11px;color:var(--muted);margin-top:6px}
+.dw-legend span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.dw-legend .lt::before{background:#60a5fa}.dw-legend .lf::before{background:var(--red)}
+.dw-cal{display:flex;flex-direction:column;gap:6px}
+.dw-cal .cd{border:1px solid var(--border);border-radius:8px;padding:5px 8px;background:var(--bg3)}
+.dw-cal .cd.today{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.dw-cal .cd.we .cdh{color:var(--muted)}
+.dw-cal .cdh{font-size:11.5px;font-weight:600}
+.dw-cal .cdh span{font-weight:400;color:var(--muted)}
+.dw-cal ul{list-style:none;margin:3px 0 0;padding:0;display:flex;flex-direction:column;gap:2px}
+.dw-cal li a{display:flex;gap:6px;align-items:center;font-size:12.5px;color:var(--text);text-decoration:none;min-width:0}
+.dw-cal li a span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dw-cal li a:hover span{text-decoration:underline}
+.dw-cal li.pend{opacity:.65;font-style:italic}
+.dw-cal .cdf{font-size:11px;color:var(--muted)}
+.dw-more{display:inline-block;margin-top:8px;font-size:12px;color:var(--accent);text-decoration:none}
+.dw-tsh-wrap{overflow-x:auto}
+.dw-tsh{width:100%;border-collapse:collapse;font-size:12px}
+.dw-tsh th,.dw-tsh td{border-bottom:1px solid var(--border);padding:4px 6px;text-align:center;white-space:nowrap}
+.dw-tsh th:first-child,.dw-tsh td.nm{text-align:left;position:sticky;left:0;background:var(--bg2)}
+.dw-tsh th{font-weight:600;color:var(--muted)}
+.dw-tsh th small{font-weight:400}
+.dw-tsh .today{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.dw-tsh td.we{background:var(--bg3)}
+.dw-tsh tr.me td.nm{font-weight:700}
+.dw-tsh td.draft b{opacity:.55;font-style:italic}
+.dw-tsh .abs{font-size:10.5px;color:var(--muted)}
+.dw-tsh .free{color:var(--muted)}
+.dw-shifts{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.dw-shifts .d{border:1px solid var(--border);border-radius:8px;padding:6px 2px;text-align:center;font-size:11px;background:var(--bg3)}
+.dw-shifts .d.today{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.dw-shifts .sh{font-size:15px;font-weight:700;margin:3px 0}
+.dw-shifts .tm{font-size:9.5px;color:var(--muted)}
+ 
+@media (max-width:900px){
+  .dw-grid{grid-template-columns:1fr;grid-auto-rows:auto;gap:10px}
+  .dw{grid-column:1/-1!important;grid-row:auto!important;min-height:110px}
+  .dw-resize{display:none!important}
+  .dw-edit .dw{gap:0}
+}
+@media (max-width:760px){
+  .dw-stat .v{font-size:26px}
+  .dw-shifts{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+</style>
+
+<div id="dw-root">
+  <div class="dw-bar">
+    <span class="grow"></span>
+    <span id="dw-hint" class="sc-sub" style="display:none;font-size:12px;color:var(--muted)">Widgets aus dem Katalog ins Raster ziehen (oder <b>+</b>), im Raster verschieben · <i class='ti ti-arrows-horizontal'></i> Breite · <i class='ti ti-settings'></i> Einstellungen · <i class='ti ti-x'></i> entfernen</span>
+
+  </div>
+
+  <div class="dw-cat" id="dw-cat">
+    <div style="font-size:13px;font-weight:600"><i class="ti ti-apps"></i> Widget-Katalog</div>
+    
+    <h4>Schnellzugriff</h4>
+    <div class="dw-cat-list" data-dw-catalog>
+      <div class="dw-cat-item" data-type="quick_actions" data-name="Schnellaktionen" data-icon="ti-bolt" data-size="2" data-refresh="0" data-config="">
+        <i class="ti ti-bolt"></i><div><b>Schnellaktionen</b><small>Große Knöpfe für das, was du oft brauchst: melden, Zeit erfassen, Ersatzteil suchen …</small></div>
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Schnellaktionen hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+      </div><div class="dw-cat-item" data-type="scan" data-name="Scannen" data-icon="ti-scan" data-size="1" data-refresh="0" data-config="">
+        <i class="ti ti-scan"></i><div><b>Scannen</b><small>QR-Code oder Barcode mit der Handy-Kamera scannen – öffnet Anlage, Ersatzteil oder Kanban-Karte; auch für Handscanner</small></div>
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Scannen hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+      </div><div class="dw-cat-item" data-type="quickstart" data-name="Schnellstart" data-icon="ti-bolt" data-size="2" data-refresh="0" data-config="qarea">
+        <i class="ti ti-bolt"></i><div><b>Schnellstart</b><small>Die Schnellstart-Funktionen eines Bereichs als große Kacheln – dieselben wie im Menüband, für jeden Bereich eigens auswählbar</small></div>
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Schnellstart hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+      </div><div class="dw-cat-item" data-type="quick_links" data-name="Eigene Links" data-icon="ti-link" data-size="1" data-refresh="0" data-config="links">
+        <i class="ti ti-link"></i><div><b>Eigene Links</b><small>Deine Lesezeichen – Seiten im PDH oder im Netz</small></div>
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Eigene Links hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+      </div>
+    </div>
+    
+    <h4>Kennzahlen</h4>
+    <div class="dw-cat-list" data-dw-catalog>
+      <div class="dw-cat-item" data-type="stat_my_tasks" data-name="Meine Aufgaben" data-icon="ti-list-check" data-size="1" data-refresh="120" data-config="">
+        <i class="ti ti-list-check"></i><div><b>Meine Aufgaben</b><small>Deine offenen Aufgaben, davon überfällig</small></div>
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Meine Aufgaben hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+      </div><div class="dw-cat-item" data-type="stat_my_hours" data-name="Meine Stunden" data-icon="ti-clock" data-size="1" data-refresh="120" data-config="">
+        <i class="ti ti-clock"></i><div><b>Meine Stunden</b><small>Erfasste Zeit diese Woche und heute</small></div>
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Meine Stunden hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+      </div><div class="dw-cat-item" data-type="chart_trend" data-name="Verlauf 14 Tage" data-icon="ti-chart-bar" data-size="2" data-refresh="600" data-config="">
+        <i class="ti ti-chart-bar"></i><div><b>Verlauf 14 Tage</b><small>Neue Tickets und Störungen pro Tag der letzten zwei Wochen</small></div>
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Verlauf 14 Tage hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+      </div>
+    </div>
+    
+    <h4>Listen</h4>
+    <div class="dw-cat-list" data-dw-catalog>
+      <div class="dw-cat-item" data-type="vg_table" data-name="Tabelle offener Vorgänge" data-icon="ti-table" data-size="4" data-refresh="0" data-config="" data-single="1">
+        <i class="ti ti-table"></i><div><b>Tabelle offener Vorgänge</b><small>Alle offenen Störungen, Tickets, Wartungen und Aufgaben – wie im Leitstand nach Art, „nur überfällig“ und „ohne Zuständigen“ filterbar</small></div>
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Tabelle offener Vorgänge hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+      </div><div class="dw-cat-item" data-type="vg_timeline" data-name="Zeitstrahl" data-icon="ti-timeline" data-size="4" data-refresh="0" data-config="" data-single="1">
+        <i class="ti ti-timeline"></i><div><b>Zeitstrahl</b><small>Offene Vorgänge mit Termin im Zeitstrahl – Termin per Ziehen verschieben, Doppelklick öffnet</small></div>
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Zeitstrahl hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+      </div><div class="dw-cat-item" data-type="list_mine" data-name="Mir zugewiesen" data-icon="ti-user-check" data-size="2" data-refresh="60" data-config="">
+        <i class="ti ti-user-check"></i><div><b>Mir zugewiesen</b><small>Deine offenen Tickets, Störungen, Aufgaben und Wartungen – das Dringendste zuerst</small></div>
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Mir zugewiesen hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+      </div><div class="dw-cat-item" data-type="documents" data-name="Dokumente" data-icon="ti-files" data-size="2" data-refresh="0" data-config="docs">
+        <i class="ti ti-files"></i><div><b>Dokumente</b><small>Bilder, PDF, Word- und Excel-Dateien anzeigen – mehrere wechseln sich ab</small></div>
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Dokumente hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+      </div>
+    </div>
+    
+    <h4>Persönlich</h4>
+    <div class="dw-cat-list" data-dw-catalog>
+      <div class="dw-cat-item" data-type="my_shifts" data-name="Meine Schichten" data-icon="ti-calendar-time" data-size="2" data-refresh="600" data-config="">
+        <i class="ti ti-calendar-time"></i><div><b>Meine Schichten</b><small>Deine Schichten der nächsten 7 Tage</small></div>
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Meine Schichten hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+      </div><div class="dw-cat-item" data-type="note" data-name="Notizzettel" data-icon="ti-note" data-size="1" data-refresh="0" data-config="note">
+        <i class="ti ti-note"></i><div><b>Notizzettel</b><small>Eine persönliche Notiz, nur für dich sichtbar</small></div>
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Notizzettel hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+      </div>
+    </div>
+    
+  </div>
+
+  <div class="dw-grid" id="dw-grid">
+    
+<div class="dw" style="grid-column:0 / span 0;grid-row:0 / span 0" data-id="d1" data-type="stat_tickets" data-size="1" data-refresh="60" data-col="0" data-row="0" data-span="0" data-height="0" data-cfgkind="" data-saved="1">
+  <button type="button" class="dw-grip" data-dw-grip title="Ziehen zum Verschieben (Pfeiltasten verschieben, Strg&#43;Pfeile ändern die Größe)" aria-label="Widget verschieben"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
+  <div class="dw-head">
+    <i class="ti ti-ticket"></i><span class="dw-title" data-default="Offene Tickets">Offene Tickets</span>
+    <span class="dw-tools">
+      <button type="button" data-dw-act="size" title="Breite ändern" aria-label="Breite ändern"><i class="ti ti-arrows-horizontal"></i></button>
+      <button type="button" data-dw-act="cfg" title="Einstellungen" aria-label="Einstellungen"><i class="ti ti-settings"></i></button>
+      <button type="button" data-dw-act="remove" title="Entfernen" aria-label="Entfernen"><i class="ti ti-x"></i></button>
+    </span>
+  </div>
+  <div class="dw-cfg">
+    <label>Überschrift (leer = Standard)</label><input class="form-input" data-cfg="title" maxlength="40" value="">
+    <label>Hintergrund</label>
+    <div class="dw-bgpick">
+      <select class="form-input" data-cfg="bg" aria-label="Hintergrund"><option value="">Standard</option><option value="blue">Hellblau</option><option value="mint">Mint</option><option value="green">Hellgrün</option><option value="yellow">Hellgelb</option><option value="peach">Pfirsich</option><option value="rose">Rosé</option><option value="lilac">Flieder</option><option value="gray">Hellgrau</option></select>
+      <span class="dw-bgsw"><button type="button" class="dw-bg-blue" data-bg="blue" title="Hellblau" aria-label="Hellblau" aria-pressed="false"></button><button type="button" class="dw-bg-mint" data-bg="mint" title="Mint" aria-label="Mint" aria-pressed="false"></button><button type="button" class="dw-bg-green" data-bg="green" title="Hellgrün" aria-label="Hellgrün" aria-pressed="false"></button><button type="button" class="dw-bg-yellow" data-bg="yellow" title="Hellgelb" aria-label="Hellgelb" aria-pressed="false"></button><button type="button" class="dw-bg-peach" data-bg="peach" title="Pfirsich" aria-label="Pfirsich" aria-pressed="false"></button><button type="button" class="dw-bg-rose" data-bg="rose" title="Rosé" aria-label="Rosé" aria-pressed="false"></button><button type="button" class="dw-bg-lilac" data-bg="lilac" title="Flieder" aria-label="Flieder" aria-pressed="false"></button><button type="button" class="dw-bg-gray" data-bg="gray" title="Hellgrau" aria-label="Hellgrau" aria-pressed="false"></button></span>
+    </div>
+    <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
+    <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
+      
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+    </div>
+    <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
+      <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
+      <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
+    </div>
+    
+    <div data-cfg-kind="docs">
+<div class="dp">
+  <input type="hidden" class="dp-ids " data-cfg="docs" value="">
+  <div class="dp-list"></div>
+  <div class="dp-row">
+    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
+    <label>Wechsel alle <input class="form-input " type="number" min="5" max="3600" data-cfg="every" value="" placeholder="20"> s</label>
+    <label>Höhe <input class="form-input " type="number" min="150" max="2000" step="10" data-cfg="height" value="" placeholder="320"> px</label>
+  </div>
+  <div class="dp-st">Bilder, PDF, Word (.docx) und Excel (.xlsx, .xls, .csv), je bis 20 MB.</div>
+</div>
+</div>
+    <div data-cfg-kind="note" class="dw-note-store"><textarea data-cfg="note" maxlength="2000" hidden></textarea></div>
+  </div>
+  <div class="dw-body"><span class="dw-loading">Lädt…</span></div>
+  <span class="dw-resize" data-dw-resize title="Ziehen zum Ändern der Größe" aria-hidden="true"><i class="ti ti-arrows-diagonal"></i></span>
+</div>
+
+<div class="dw dw-bg-mint" style="grid-column:0 / span 0;grid-row:0 / span 0" data-id="d2" data-type="quick_actions" data-size="2" data-refresh="0" data-col="0" data-row="0" data-span="0" data-height="0" data-cfgkind="" data-saved="1">
+  <button type="button" class="dw-grip" data-dw-grip title="Ziehen zum Verschieben (Pfeiltasten verschieben, Strg&#43;Pfeile ändern die Größe)" aria-label="Widget verschieben"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
+  <div class="dw-head">
+    <i class="ti ti-bolt"></i><span class="dw-title" data-default="Schnellaktionen">Schnellaktionen</span>
+    <span class="dw-tools">
+      <button type="button" data-dw-act="size" title="Breite ändern" aria-label="Breite ändern"><i class="ti ti-arrows-horizontal"></i></button>
+      <button type="button" data-dw-act="cfg" title="Einstellungen" aria-label="Einstellungen"><i class="ti ti-settings"></i></button>
+      <button type="button" data-dw-act="remove" title="Entfernen" aria-label="Entfernen"><i class="ti ti-x"></i></button>
+    </span>
+  </div>
+  <div class="dw-cfg">
+    <label>Überschrift (leer = Standard)</label><input class="form-input" data-cfg="title" maxlength="40" value="">
+    <label>Hintergrund</label>
+    <div class="dw-bgpick">
+      <select class="form-input" data-cfg="bg" aria-label="Hintergrund"><option value="">Standard</option><option value="blue">Hellblau</option><option value="mint" selected>Mint</option><option value="green">Hellgrün</option><option value="yellow">Hellgelb</option><option value="peach">Pfirsich</option><option value="rose">Rosé</option><option value="lilac">Flieder</option><option value="gray">Hellgrau</option></select>
+      <span class="dw-bgsw"><button type="button" class="dw-bg-blue" data-bg="blue" title="Hellblau" aria-label="Hellblau" aria-pressed="false"></button><button type="button" class="dw-bg-mint on" data-bg="mint" title="Mint" aria-label="Mint" aria-pressed="true"></button><button type="button" class="dw-bg-green" data-bg="green" title="Hellgrün" aria-label="Hellgrün" aria-pressed="false"></button><button type="button" class="dw-bg-yellow" data-bg="yellow" title="Hellgelb" aria-label="Hellgelb" aria-pressed="false"></button><button type="button" class="dw-bg-peach" data-bg="peach" title="Pfirsich" aria-label="Pfirsich" aria-pressed="false"></button><button type="button" class="dw-bg-rose" data-bg="rose" title="Rosé" aria-label="Rosé" aria-pressed="false"></button><button type="button" class="dw-bg-lilac" data-bg="lilac" title="Flieder" aria-label="Flieder" aria-pressed="false"></button><button type="button" class="dw-bg-gray" data-bg="gray" title="Hellgrau" aria-label="Hellgrau" aria-pressed="false"></button></span>
+    </div>
+    <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
+    <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
+      
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+    </div>
+    <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
+      <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
+      <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
+    </div>
+    
+    <div data-cfg-kind="docs">
+<div class="dp">
+  <input type="hidden" class="dp-ids " data-cfg="docs" value="">
+  <div class="dp-list"></div>
+  <div class="dp-row">
+    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
+    <label>Wechsel alle <input class="form-input " type="number" min="5" max="3600" data-cfg="every" value="" placeholder="20"> s</label>
+    <label>Höhe <input class="form-input " type="number" min="150" max="2000" step="10" data-cfg="height" value="" placeholder="320"> px</label>
+  </div>
+  <div class="dp-st">Bilder, PDF, Word (.docx) und Excel (.xlsx, .xls, .csv), je bis 20 MB.</div>
+</div>
+</div>
+    <div data-cfg-kind="note" class="dw-note-store"><textarea data-cfg="note" maxlength="2000" hidden></textarea></div>
+  </div>
+  <div class="dw-body"><span class="dw-loading">Lädt…</span></div>
+  <span class="dw-resize" data-dw-resize title="Ziehen zum Ändern der Größe" aria-hidden="true"><i class="ti ti-arrows-diagonal"></i></span>
+</div>
+
+<div class="dw" style="grid-column:0 / span 0;grid-row:0 / span 0" data-id="n1" data-type="note" data-size="2" data-refresh="0" data-col="0" data-row="0" data-span="0" data-height="0" data-cfgkind="note" data-saved="1">
+  <button type="button" class="dw-grip" data-dw-grip title="Ziehen zum Verschieben (Pfeiltasten verschieben, Strg&#43;Pfeile ändern die Größe)" aria-label="Widget verschieben"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
+  <div class="dw-head">
+    <i class="ti ti-note"></i><span class="dw-title" data-default="Notizzettel">Schicht</span>
+    <span class="dw-tools">
+      <button type="button" data-dw-act="size" title="Breite ändern" aria-label="Breite ändern"><i class="ti ti-arrows-horizontal"></i></button>
+      <button type="button" data-dw-act="cfg" title="Einstellungen" aria-label="Einstellungen"><i class="ti ti-settings"></i></button>
+      <button type="button" data-dw-act="remove" title="Entfernen" aria-label="Entfernen"><i class="ti ti-x"></i></button>
+    </span>
+  </div>
+  <div class="dw-cfg">
+    <label>Überschrift (leer = Standard)</label><input class="form-input" data-cfg="title" maxlength="40" value="Schicht">
+    <label>Hintergrund</label>
+    <div class="dw-bgpick">
+      <select class="form-input" data-cfg="bg" aria-label="Hintergrund"><option value="">Standard</option><option value="blue">Hellblau</option><option value="mint">Mint</option><option value="green">Hellgrün</option><option value="yellow">Hellgelb</option><option value="peach">Pfirsich</option><option value="rose">Rosé</option><option value="lilac">Flieder</option><option value="gray">Hellgrau</option></select>
+      <span class="dw-bgsw"><button type="button" class="dw-bg-blue" data-bg="blue" title="Hellblau" aria-label="Hellblau" aria-pressed="false"></button><button type="button" class="dw-bg-mint" data-bg="mint" title="Mint" aria-label="Mint" aria-pressed="false"></button><button type="button" class="dw-bg-green" data-bg="green" title="Hellgrün" aria-label="Hellgrün" aria-pressed="false"></button><button type="button" class="dw-bg-yellow" data-bg="yellow" title="Hellgelb" aria-label="Hellgelb" aria-pressed="false"></button><button type="button" class="dw-bg-peach" data-bg="peach" title="Pfirsich" aria-label="Pfirsich" aria-pressed="false"></button><button type="button" class="dw-bg-rose" data-bg="rose" title="Rosé" aria-label="Rosé" aria-pressed="false"></button><button type="button" class="dw-bg-lilac" data-bg="lilac" title="Flieder" aria-label="Flieder" aria-pressed="false"></button><button type="button" class="dw-bg-gray" data-bg="gray" title="Hellgrau" aria-label="Hellgrau" aria-pressed="false"></button></span>
+    </div>
+    <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
+    <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
+      
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+    </div>
+    <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
+      <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
+      <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
+    </div>
+    
+    <div data-cfg-kind="docs">
+<div class="dp">
+  <input type="hidden" class="dp-ids " data-cfg="docs" value="">
+  <div class="dp-list"></div>
+  <div class="dp-row">
+    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
+    <label>Wechsel alle <input class="form-input " type="number" min="5" max="3600" data-cfg="every" value="" placeholder="20"> s</label>
+    <label>Höhe <input class="form-input " type="number" min="150" max="2000" step="10" data-cfg="height" value="" placeholder="320"> px</label>
+  </div>
+  <div class="dp-st">Bilder, PDF, Word (.docx) und Excel (.xlsx, .xls, .csv), je bis 20 MB.</div>
+</div>
+</div>
+    <div data-cfg-kind="note" class="dw-note-store"><textarea data-cfg="note" maxlength="2000" hidden>Öl nachfüllen</textarea></div>
+  </div>
+  <div class="dw-body"><span class="dw-loading">Lädt…</span></div>
+  <span class="dw-resize" data-dw-resize title="Ziehen zum Ändern der Größe" aria-hidden="true"><i class="ti ti-arrows-diagonal"></i></span>
+</div>
+
+<div class="dw" style="grid-column:0 / span 0;grid-row:0 / span 0" data-id="l1" data-type="quick_links" data-size="1" data-refresh="0" data-col="0" data-row="0" data-span="0" data-height="0" data-cfgkind="links" data-saved="1">
+  <button type="button" class="dw-grip" data-dw-grip title="Ziehen zum Verschieben (Pfeiltasten verschieben, Strg&#43;Pfeile ändern die Größe)" aria-label="Widget verschieben"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
+  <div class="dw-head">
+    <i class="ti ti-link"></i><span class="dw-title" data-default="Eigene Links">Eigene Links</span>
+    <span class="dw-tools">
+      <button type="button" data-dw-act="size" title="Breite ändern" aria-label="Breite ändern"><i class="ti ti-arrows-horizontal"></i></button>
+      <button type="button" data-dw-act="cfg" title="Einstellungen" aria-label="Einstellungen"><i class="ti ti-settings"></i></button>
+      <button type="button" data-dw-act="remove" title="Entfernen" aria-label="Entfernen"><i class="ti ti-x"></i></button>
+    </span>
+  </div>
+  <div class="dw-cfg">
+    <label>Überschrift (leer = Standard)</label><input class="form-input" data-cfg="title" maxlength="40" value="">
+    <label>Hintergrund</label>
+    <div class="dw-bgpick">
+      <select class="form-input" data-cfg="bg" aria-label="Hintergrund"><option value="">Standard</option><option value="blue">Hellblau</option><option value="mint">Mint</option><option value="green">Hellgrün</option><option value="yellow">Hellgelb</option><option value="peach">Pfirsich</option><option value="rose">Rosé</option><option value="lilac">Flieder</option><option value="gray">Hellgrau</option></select>
+      <span class="dw-bgsw"><button type="button" class="dw-bg-blue" data-bg="blue" title="Hellblau" aria-label="Hellblau" aria-pressed="false"></button><button type="button" class="dw-bg-mint" data-bg="mint" title="Mint" aria-label="Mint" aria-pressed="false"></button><button type="button" class="dw-bg-green" data-bg="green" title="Hellgrün" aria-label="Hellgrün" aria-pressed="false"></button><button type="button" class="dw-bg-yellow" data-bg="yellow" title="Hellgelb" aria-label="Hellgelb" aria-pressed="false"></button><button type="button" class="dw-bg-peach" data-bg="peach" title="Pfirsich" aria-label="Pfirsich" aria-pressed="false"></button><button type="button" class="dw-bg-rose" data-bg="rose" title="Rosé" aria-label="Rosé" aria-pressed="false"></button><button type="button" class="dw-bg-lilac" data-bg="lilac" title="Flieder" aria-label="Flieder" aria-pressed="false"></button><button type="button" class="dw-bg-gray" data-bg="gray" title="Hellgrau" aria-label="Hellgrau" aria-pressed="false"></button></span>
+    </div>
+    <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links">PDH | /</textarea></div>
+    <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
+      
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+    </div>
+    <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
+      <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
+      <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
+    </div>
+    
+    <div data-cfg-kind="docs">
+<div class="dp">
+  <input type="hidden" class="dp-ids " data-cfg="docs" value="">
+  <div class="dp-list"></div>
+  <div class="dp-row">
+    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
+    <label>Wechsel alle <input class="form-input " type="number" min="5" max="3600" data-cfg="every" value="" placeholder="20"> s</label>
+    <label>Höhe <input class="form-input " type="number" min="150" max="2000" step="10" data-cfg="height" value="" placeholder="320"> px</label>
+  </div>
+  <div class="dp-st">Bilder, PDF, Word (.docx) und Excel (.xlsx, .xls, .csv), je bis 20 MB.</div>
+</div>
+</div>
+    <div data-cfg-kind="note" class="dw-note-store"><textarea data-cfg="note" maxlength="2000" hidden></textarea></div>
+  </div>
+  <div class="dw-body"><span class="dw-loading">Lädt…</span></div>
+  <span class="dw-resize" data-dw-resize title="Ziehen zum Ändern der Größe" aria-hidden="true"><i class="ti ti-arrows-diagonal"></i></span>
+</div>
+
+<div class="dw" style="grid-column:0 / span 0;grid-row:0 / span 0" data-id="t1" data-type="vg_table" data-size="4" data-refresh="0" data-col="0" data-row="0" data-span="0" data-height="0" data-cfgkind="" data-saved="1">
+  <button type="button" class="dw-grip" data-dw-grip title="Ziehen zum Verschieben (Pfeiltasten verschieben, Strg&#43;Pfeile ändern die Größe)" aria-label="Widget verschieben"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
+  <div class="dw-head">
+    <i class="ti ti-table"></i><span class="dw-title" data-default="Tabelle offener Vorgänge">Tabelle offener Vorgänge</span>
+    <span class="dw-tools">
+      <button type="button" data-dw-act="size" title="Breite ändern" aria-label="Breite ändern"><i class="ti ti-arrows-horizontal"></i></button>
+      <button type="button" data-dw-act="cfg" title="Einstellungen" aria-label="Einstellungen"><i class="ti ti-settings"></i></button>
+      <button type="button" data-dw-act="remove" title="Entfernen" aria-label="Entfernen"><i class="ti ti-x"></i></button>
+    </span>
+  </div>
+  <div class="dw-cfg">
+    <label>Überschrift (leer = Standard)</label><input class="form-input" data-cfg="title" maxlength="40" value="">
+    <label>Hintergrund</label>
+    <div class="dw-bgpick">
+      <select class="form-input" data-cfg="bg" aria-label="Hintergrund"><option value="">Standard</option><option value="blue">Hellblau</option><option value="mint">Mint</option><option value="green">Hellgrün</option><option value="yellow">Hellgelb</option><option value="peach">Pfirsich</option><option value="rose">Rosé</option><option value="lilac">Flieder</option><option value="gray">Hellgrau</option></select>
+      <span class="dw-bgsw"><button type="button" class="dw-bg-blue" data-bg="blue" title="Hellblau" aria-label="Hellblau" aria-pressed="false"></button><button type="button" class="dw-bg-mint" data-bg="mint" title="Mint" aria-label="Mint" aria-pressed="false"></button><button type="button" class="dw-bg-green" data-bg="green" title="Hellgrün" aria-label="Hellgrün" aria-pressed="false"></button><button type="button" class="dw-bg-yellow" data-bg="yellow" title="Hellgelb" aria-label="Hellgelb" aria-pressed="false"></button><button type="button" class="dw-bg-peach" data-bg="peach" title="Pfirsich" aria-label="Pfirsich" aria-pressed="false"></button><button type="button" class="dw-bg-rose" data-bg="rose" title="Rosé" aria-label="Rosé" aria-pressed="false"></button><button type="button" class="dw-bg-lilac" data-bg="lilac" title="Flieder" aria-label="Flieder" aria-pressed="false"></button><button type="button" class="dw-bg-gray" data-bg="gray" title="Hellgrau" aria-label="Hellgrau" aria-pressed="false"></button></span>
+    </div>
+    <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
+    <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
+      
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+    </div>
+    <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
+      <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
+      <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
+    </div>
+    
+    <div data-cfg-kind="docs">
+<div class="dp">
+  <input type="hidden" class="dp-ids " data-cfg="docs" value="">
+  <div class="dp-list"></div>
+  <div class="dp-row">
+    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
+    <label>Wechsel alle <input class="form-input " type="number" min="5" max="3600" data-cfg="every" value="" placeholder="20"> s</label>
+    <label>Höhe <input class="form-input " type="number" min="150" max="2000" step="10" data-cfg="height" value="" placeholder="320"> px</label>
+  </div>
+  <div class="dp-st">Bilder, PDF, Word (.docx) und Excel (.xlsx, .xls, .csv), je bis 20 MB.</div>
+</div>
+</div>
+    <div data-cfg-kind="note" class="dw-note-store"><textarea data-cfg="note" maxlength="2000" hidden></textarea></div>
+  </div>
+  <div class="dw-body"><span class="dw-loading">Lädt…</span></div>
+  <span class="dw-resize" data-dw-resize title="Ziehen zum Ändern der Größe" aria-hidden="true"><i class="ti ti-arrows-diagonal"></i></span>
+</div>
+
+<div class="dw" style="grid-column:0 / span 0;grid-row:0 / span 0" data-id="w1" data-type="plant_watch" data-size="2" data-refresh="60" data-col="0" data-row="0" data-span="0" data-height="0" data-cfgkind="watch" data-saved="1">
+  <button type="button" class="dw-grip" data-dw-grip title="Ziehen zum Verschieben (Pfeiltasten verschieben, Strg&#43;Pfeile ändern die Größe)" aria-label="Widget verschieben"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
+  <div class="dw-head">
+    <i class="ti ti-eye"></i><span class="dw-title" data-default="Anlagen-Schnellübersicht">Anlagen-Schnellübersicht</span>
+    <span class="dw-tools">
+      <button type="button" data-dw-act="size" title="Breite ändern" aria-label="Breite ändern"><i class="ti ti-arrows-horizontal"></i></button>
+      <button type="button" data-dw-act="cfg" title="Einstellungen" aria-label="Einstellungen"><i class="ti ti-settings"></i></button>
+      <button type="button" data-dw-act="remove" title="Entfernen" aria-label="Entfernen"><i class="ti ti-x"></i></button>
+    </span>
+  </div>
+  <div class="dw-cfg">
+    <label>Überschrift (leer = Standard)</label><input class="form-input" data-cfg="title" maxlength="40" value="">
+    <label>Hintergrund</label>
+    <div class="dw-bgpick">
+      <select class="form-input" data-cfg="bg" aria-label="Hintergrund"><option value="">Standard</option><option value="blue">Hellblau</option><option value="mint">Mint</option><option value="green">Hellgrün</option><option value="yellow">Hellgelb</option><option value="peach">Pfirsich</option><option value="rose">Rosé</option><option value="lilac">Flieder</option><option value="gray">Hellgrau</option></select>
+      <span class="dw-bgsw"><button type="button" class="dw-bg-blue" data-bg="blue" title="Hellblau" aria-label="Hellblau" aria-pressed="false"></button><button type="button" class="dw-bg-mint" data-bg="mint" title="Mint" aria-label="Mint" aria-pressed="false"></button><button type="button" class="dw-bg-green" data-bg="green" title="Hellgrün" aria-label="Hellgrün" aria-pressed="false"></button><button type="button" class="dw-bg-yellow" data-bg="yellow" title="Hellgelb" aria-label="Hellgelb" aria-pressed="false"></button><button type="button" class="dw-bg-peach" data-bg="peach" title="Pfirsich" aria-label="Pfirsich" aria-pressed="false"></button><button type="button" class="dw-bg-rose" data-bg="rose" title="Rosé" aria-label="Rosé" aria-pressed="false"></button><button type="button" class="dw-bg-lilac" data-bg="lilac" title="Flieder" aria-label="Flieder" aria-pressed="false"></button><button type="button" class="dw-bg-gray" data-bg="gray" title="Hellgrau" aria-label="Hellgrau" aria-pressed="false"></button></span>
+    </div>
+    <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
+    <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
+      
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+    </div>
+    <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
+      <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
+      <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1" selected>Nur Auffälliges</option></select>
+    </div>
+    
+    <div data-cfg-kind="docs">
+<div class="dp">
+  <input type="hidden" class="dp-ids " data-cfg="docs" value="">
+  <div class="dp-list"></div>
+  <div class="dp-row">
+    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
+    <label>Wechsel alle <input class="form-input " type="number" min="5" max="3600" data-cfg="every" value="" placeholder="20"> s</label>
+    <label>Höhe <input class="form-input " type="number" min="150" max="2000" step="10" data-cfg="height" value="" placeholder="320"> px</label>
+  </div>
+  <div class="dp-st">Bilder, PDF, Word (.docx) und Excel (.xlsx, .xls, .csv), je bis 20 MB.</div>
+</div>
+</div>
+    <div data-cfg-kind="note" class="dw-note-store"><textarea data-cfg="note" maxlength="2000" hidden></textarea></div>
+  </div>
+  <div class="dw-body"><span class="dw-loading">Lädt…</span></div>
+  <span class="dw-resize" data-dw-resize title="Ziehen zum Ändern der Größe" aria-hidden="true"><i class="ti ti-arrows-diagonal"></i></span>
+</div>
+
+  </div>
+</div>
+
+<template id="dw-watch-opts"><option value="">Erste verfügbare</option><option value="b1">Trockenkammern</option></template>
+<template id="dw-tpl">
+<div class="dw" style="grid-column:1 / span 3;grid-row:1 / span 2" data-id="" data-type="" data-size="1" data-refresh="0" data-col="1" data-row="1" data-span="3" data-height="2" data-cfgkind="" data-saved="1">
+  <button type="button" class="dw-grip" data-dw-grip title="Ziehen zum Verschieben (Pfeiltasten verschieben, Strg&#43;Pfeile ändern die Größe)" aria-label="Widget verschieben"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
+  <div class="dw-head">
+    <i class="ti "></i><span class="dw-title" data-default=""></span>
+    <span class="dw-tools">
+      <button type="button" data-dw-act="size" title="Breite ändern" aria-label="Breite ändern"><i class="ti ti-arrows-horizontal"></i></button>
+      <button type="button" data-dw-act="cfg" title="Einstellungen" aria-label="Einstellungen"><i class="ti ti-settings"></i></button>
+      <button type="button" data-dw-act="remove" title="Entfernen" aria-label="Entfernen"><i class="ti ti-x"></i></button>
+    </span>
+  </div>
+  <div class="dw-cfg">
+    <label>Überschrift (leer = Standard)</label><input class="form-input" data-cfg="title" maxlength="40" value="">
+    <label>Hintergrund</label>
+    <div class="dw-bgpick">
+      <select class="form-input" data-cfg="bg" aria-label="Hintergrund"><option value="">Standard</option><option value="blue">Hellblau</option><option value="mint">Mint</option><option value="green">Hellgrün</option><option value="yellow">Hellgelb</option><option value="peach">Pfirsich</option><option value="rose">Rosé</option><option value="lilac">Flieder</option><option value="gray">Hellgrau</option></select>
+      <span class="dw-bgsw"><button type="button" class="dw-bg-blue" data-bg="blue" title="Hellblau" aria-label="Hellblau" aria-pressed="false"></button><button type="button" class="dw-bg-mint" data-bg="mint" title="Mint" aria-label="Mint" aria-pressed="false"></button><button type="button" class="dw-bg-green" data-bg="green" title="Hellgrün" aria-label="Hellgrün" aria-pressed="false"></button><button type="button" class="dw-bg-yellow" data-bg="yellow" title="Hellgelb" aria-label="Hellgelb" aria-pressed="false"></button><button type="button" class="dw-bg-peach" data-bg="peach" title="Pfirsich" aria-label="Pfirsich" aria-pressed="false"></button><button type="button" class="dw-bg-rose" data-bg="rose" title="Rosé" aria-label="Rosé" aria-pressed="false"></button><button type="button" class="dw-bg-lilac" data-bg="lilac" title="Flieder" aria-label="Flieder" aria-pressed="false"></button><button type="button" class="dw-bg-gray" data-bg="gray" title="Hellgrau" aria-label="Hellgrau" aria-pressed="false"></button></span>
+    </div>
+    <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
+    <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
+      
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+    </div>
+    <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
+      <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
+      <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
+    </div>
+    
+    <div data-cfg-kind="docs">
+<div class="dp">
+  <input type="hidden" class="dp-ids " data-cfg="docs" value="">
+  <div class="dp-list"></div>
+  <div class="dp-row">
+    <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Dateien hinzufügen<input type="file" class="dp-file" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx,.xls,.csv,image/*,application/pdf"></label>
+    <label>Wechsel alle <input class="form-input " type="number" min="5" max="3600" data-cfg="every" value="" placeholder="20"> s</label>
+    <label>Höhe <input class="form-input " type="number" min="150" max="2000" step="10" data-cfg="height" value="" placeholder="320"> px</label>
+  </div>
+  <div class="dp-st">Bilder, PDF, Word (.docx) und Excel (.xlsx, .xls, .csv), je bis 20 MB.</div>
+</div>
+</div>
+    <div data-cfg-kind="note" class="dw-note-store"><textarea data-cfg="note" maxlength="2000" hidden></textarea></div>
+  </div>
+  <div class="dw-body"><span class="dw-loading">Lädt…</span></div>
+  <span class="dw-resize" data-dw-resize title="Ziehen zum Ändern der Größe" aria-hidden="true"><i class="ti ti-arrows-diagonal"></i></span>
+</div>
+</template>
+
+<script src="/vendor/V/sortablejs/Sortable.min.js"></script>
+<script>…</script>
+

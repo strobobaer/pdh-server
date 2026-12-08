@@ -79,23 +79,23 @@ func infraRecordsCTE(s *deptScope) (string, []any) {
 WITH RECURSIVE` + infraScopeCTE + sets + `,
 recs AS (
 	SELECT 'fault'::text AS kind, id::text AS id, title::text AS title, ` + state("fault") + ` AS state,
-	       ` + closed("fault") + ` AS closed_at, created_at AS at, assigned_to AS who_id, '' AS who, '/faults/' || id AS url
+	       ` + closed("fault") + ` AS closed_at, created_at AS at, assigned_to AS who_id, '' AS who, '/faults/' || id AS url, severity::text AS prio
 	  FROM faults WHERE infrastructure_id IN (SELECT id FROM scope) AND ` + recScope("fault", "faults") + `
 	UNION ALL
-	SELECT 'ticket', id::text, title::text, ` + state("ticket") + `, ` + closed("ticket") + `, created_at, assigned_to, '', '/tickets/' || id
+	SELECT 'ticket', id::text, title::text, ` + state("ticket") + `, ` + closed("ticket") + `, created_at, assigned_to, '', '/tickets/' || id, priority::text
 	  FROM tickets WHERE infrastructure_id IN (SELECT id FROM scope) AND ` + recScope("ticket", "tickets") + `
 	UNION ALL
-	SELECT 'task', id::text, title::text, ` + state("task") + `, ` + closed("task") + `, created_at, NULL::uuid, '', '/tasks/' || id
+	SELECT 'task', id::text, title::text, ` + state("task") + `, ` + closed("task") + `, created_at, NULL::uuid, '', '/tasks/' || id, priority::text
 	  FROM tasks WHERE infrastructure_id IN (SELECT id FROM scope) AND ` + recScope("task", "tasks") + `
 	UNION ALL
 	SELECT 'maintenance_task', id::text, title::text, ` + state("maintenance_task") + `, ` + closed("maintenance_task") + `, COALESCE(completed_at, due_date::timestamptz, created_at),
-	       assigned_to, '', '/maintenance/tasks/' || id
+	       assigned_to, '', '/maintenance/tasks/' || id, priority::text
 	  FROM maintenance_tasks WHERE infrastructure_id IN (SELECT id FROM scope) AND ` + recScope("maintenance_task", "maintenance_tasks") + `
 	UNION ALL
-	SELECT 'setup', s.id::text, (` + setupTitleSQL + `)::text, ` + state("setup") + `, ` + closed("setup") + `, s.started_at, s.assigned_to, '', '/setup/' || s.id
+	SELECT 'setup', s.id::text, (` + setupTitleSQL + `)::text, ` + state("setup") + `, ` + closed("setup") + `, s.started_at, s.assigned_to, '', '/setup/' || s.id, ''::text
 	  FROM setup_times s WHERE s.infrastructure_id IN (SELECT id FROM scope) AND ` + recScope("setup", "s") + `
 	UNION ALL
-	SELECT 'downtime', id::text, reason_name::text, ` + state("downtime") + `, ` + closed("downtime") + `, started_at, NULL::uuid, actor_name::text, ''
+	SELECT 'downtime', id::text, reason_name::text, ` + state("downtime") + `, ` + closed("downtime") + `, started_at, NULL::uuid, actor_name::text, '', ''::text
 	  FROM downtimes WHERE infrastructure_id IN (SELECT id FROM scope) AND ` + recScope("downtime", "downtimes") + `
 ),
 hits AS (
@@ -121,7 +121,7 @@ page AS (
 	 ORDER BY at DESC, kind, id
 	 LIMIT $%[4]d
 )`, n+1, n+2, n+3, n+4) + `
-SELECT p.kind, p.id, p.title, p.state, p.closed_at, p.at,
+SELECT p.kind, p.id, p.title, p.state, p.closed_at, p.at, COALESCE(p.prio, ''),
        COALESCE(CASE WHEN p.kind = 'task' THEN (SELECT string_agg(` + who + `, ', ') FROM task_assignees tas JOIN users u ON u.id = tas.user_id WHERE tas.task_id = p.id::uuid)
                      WHEN p.who_id IS NOT NULL THEN (SELECT ` + who + ` FROM users u WHERE u.id = p.who_id) END, p.who, ''), p.url
   FROM page p
@@ -154,6 +154,9 @@ func parseInfraRecordsMark(s string) infraRecordsMark {
 // InfraRecordRow: eine Zeile der Liste.
 type InfraRecordRow struct {
 	Kind, ID, Title, State, Who, URL string
+	Prio                             string // Priorität der Art (leer bei Rüstzeit und Stillstand)
+	Sym                              symbol // Art-Symbol, nur im neuen Rahmen (InfraRecordsResult.Symbols)
+	PrioLabel                        string // für Bildschirmleser: „Priorität: Hoch“, nur bei offenen Vorgängen
 	ClosedLabel                      string
 	Reopen                           string // archiviert und zurückholbar: Adresse des Fensters (record_reopen.go)
 }
@@ -169,6 +172,7 @@ type InfraRecordsResult struct {
 	MoreURL string // „Weitere laden“; leer = alles gezeigt
 	Next    bool   // ein weiterer Schritt: nur Zeilen, ohne Kopf
 	Failed  bool   // Laden gescheitert: nur Meldung und Knopf zum Wiederholen
+	Symbols bool   // neuer Rahmen: Art-Symbol vor dem Text der Spalte „Art“ (klassisch unverändert)
 }
 
 // InfraRecordCount: so viele Vorgänge der Filterung stehen in diesem Zustand.
@@ -244,7 +248,7 @@ func (h *Handler) loadInfraRecords(ctx context.Context, r *http.Request, infraID
 	args := append([]any{infraID, children, search, from, to, kindList, state}, sargs...)
 	q := r.URL.Query()
 	mark := parseInfraRecordsMark(q.Get("after"))
-	res := &InfraRecordsResult{Lang: h.requestLang(r)}
+	res := &InfraRecordsResult{Lang: h.requestLang(r), Symbols: h.frameOf(r)}
 	if mark.At != nil { // Zahlen nur für die Anzeige „400 von 450“
 		res.Next = true
 		res.Shown, _ = strconv.Atoi(q.Get("shown"))
@@ -265,7 +269,7 @@ func (h *Handler) loadInfraRecords(ctx context.Context, r *http.Request, infraID
 		for rows.Next() {
 			var row InfraRecordRow
 			var closed, at *time.Time
-			if err := rows.Scan(&row.Kind, &row.ID, &row.Title, &row.State, &closed, &at, &row.Who, &row.URL); err != nil {
+			if err := rows.Scan(&row.Kind, &row.ID, &row.Title, &row.State, &closed, &at, &row.Prio, &row.Who, &row.URL); err != nil {
 				return err
 			}
 			if closed != nil {
@@ -276,6 +280,12 @@ func (h *Handler) loadInfraRecords(ctx context.Context, r *http.Request, infraID
 				break
 			}
 			last = infraRecordsMark{At: at, Kind: row.Kind, ID: row.ID}
+			if res.Symbols {
+				row.Sym = kindSymbol(res.Lang, row.Kind, row.Prio, row.State == "offen")
+				if row.State == "offen" {
+					row.PrioLabel = prioritySymbol(res.Lang, row.Prio).Label
+				}
+			}
 			res.Rows = append(res.Rows, row)
 		}
 		rows.Close()

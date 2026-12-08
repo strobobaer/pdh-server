@@ -770,7 +770,7 @@ func (h *Handler) pushSettingsView(ctx context.Context) pushSettingsView {
 
 // PushSettingsWeb: POST /core/settings/push – Core-Einstellungen.
 func (h *Handler) PushSettingsWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -807,5 +807,5 @@ func (h *Handler) PushSettingsWeb(w http.ResponseWriter, r *http.Request) {
 	if on {
 		msg = "Push-Benachrichtigungen gespeichert"
 	}
-	http.Redirect(w, r, "/core/settings?notice="+url.QueryEscape(msg)+"#push", http.StatusSeeOther)
+	http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=push&notice="+url.QueryEscape(msg)+"#push"), http.StatusSeeOther)
 }

@@ -18,7 +18,7 @@ import (
 	"pdh/pkg/database"
 )
 
-// Projektmodus schalten (Projektmodus B1, Aufgabe 10; Migration 258): Eine Anlage bekommt ein
+// Projektmodus schalten (Projektmodus B1, Aufgabe 10; Migration 259): Eine Anlage bekommt ein
 // Projekt als Kennzeichen („im Bau“) – mit Vorschau, was dann nur noch die Personen des Projekts
 // sehen, und mit Beenden. Bis B2 verborgen: Ohne PDH_CONSTRUCTION_PREVIEW=1
 // (Handler.constructionSwitch) antworten alle Wege mit 404, Karte und Haken fehlen.
@@ -317,7 +317,7 @@ func (h *Handler) InfraConstructionOnWeb(w http.ResponseWriter, r *http.Request)
 }
 
 // lockConstruction: Sperre für alle Änderungen, die Kennzeichen „im Bau“ setzen oder Anlagen
-// umhängen (bis zum Ende der Transaktion; dieselbe nimmt der Auslöser, Migration 259). Als Erstes in
+// umhängen (bis zum Ende der Transaktion; dieselbe nimmt der Auslöser, Migration 260). Als Erstes in
 // der Transaktion nehmen, vor Sperren auf Zeilen – so bleibt die Reihenfolge überall gleich.
 func lockConstruction(ctx context.Context, tx pgx.Tx) error {
 	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('pdh_infra_construction'))`)

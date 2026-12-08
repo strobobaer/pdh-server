@@ -14,7 +14,7 @@ import (
 	"pdh/pkg/database"
 )
 
-// Der Lader liest Anlagen im Bau, Projekte und Personen aus den Sichten der Migration 258.
+// Der Lader liest Anlagen im Bau, Projekte und Personen aus den Sichten der Migration 259.
 func TestLoadConstructionSnapshotIntegration(t *testing.T) {
 	dsn := os.Getenv("PDH_TEST_DSN")
 	if dsn == "" {

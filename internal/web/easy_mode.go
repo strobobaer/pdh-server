@@ -434,7 +434,7 @@ func (h *Handler) EasyReportWeb(w http.ResponseWriter, r *http.Request) {
 
 // EasyModeSettingsWeb: POST /core/settings/easy-mode (enabled=on) – Core-Einstellungen.
 func (h *Handler) EasyModeSettingsWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -446,7 +446,7 @@ func (h *Handler) EasyModeSettingsWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Einstellung konnte nicht gespeichert werden", http.StatusInternalServerError)
 		return
 	}
-	http.Redirect(w, r, "/core/settings?notice="+url.QueryEscape(msg), http.StatusSeeOther)
+	http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=easy&notice="+url.QueryEscape(msg)), http.StatusSeeOther)
 }
 
 // reportCreate legt Störung oder Ticket an – gemeinsam für Easy-Modus und Anlagenterminal (gleiche

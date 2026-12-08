@@ -219,6 +219,7 @@ func (h *Handler) Infrastructure(w http.ResponseWriter, r *http.Request) {
 		data.DowntimeEdit = h.setupCan(r, permDowntimeEdit, "")
 		data.DowntimeAdmin = h.setupCan(r, permDowntimeAdmin, "")
 		data.DowntimeCatalog = h.downtimeCatalog(ctx)
+		data.DowntimeCatalog.Archive = h.coreMay(r, permDowntimeEdit) // wie /core/settings/downtime-web
 	}
 	data.ConstructionCreate.Show, data.ConstructionCreate.Projects = h.constructionCreateOptions(r)
 	h.render(w, "infrastructure", data)
@@ -676,7 +677,7 @@ func (h *Handler) saveInfraMaster(ctx context.Context, r *http.Request, id strin
 		return err
 	}
 	defer tx.Rollback(ctx)                            // nach Commit ohne Wirkung
-	if err := lockConstruction(ctx, tx); err != nil { // Umhängen und Einschalten nacheinander (Migration 259)
+	if err := lockConstruction(ctx, tx); err != nil { // Umhängen und Einschalten nacheinander (Migration 260)
 		return err
 	}
 	// Bau-Zustand unter der Sperre erneut prüfen: war er bei der Prüfung oben noch anders (das Ziel

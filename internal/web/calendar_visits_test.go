@@ -20,7 +20,7 @@ func TestCalKindsPlanned(t *testing.T) {
 		if i+1 >= len(calKinds) || calKinds[i+1].Key != "maintenance_planned" {
 			t.Fatal("„Wartungstermine“ fehlt direkt nach „Wartungen“")
 		}
-		if p := calKinds[i+1]; p.Label != "Wartungstermine" || p.Color != k.Color || p.Icon != "ti-calendar-repeat" {
+		if p := calKinds[i+1]; p.Label != "Wartungstermine" || p.Color != k.Color || p.Icon() != "ti-calendar-repeat" {
 			t.Errorf("Ebene: %+v", p)
 		}
 		return

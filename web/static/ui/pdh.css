@@ -402,6 +402,9 @@ tr:last-child td{border:0}
 .rh-group>summary~.rc-row{margin-left:22px}
 .rh-group[open]+*{margin-top:6px}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+/* Art-Symbol vor Einträgen (Bäume, gemischte Listen): gedämpft, Töne mit Bedeutung (record_symbols.go) */
+.wt-ic{flex:none;color:var(--muted)}
+.wt-ic.tone-err{color:var(--err)}.wt-ic.tone-warn{color:var(--warn)}.wt-ic.tone-ok{color:var(--ok)}.wt-ic.tone-accent{color:var(--accent)}
 .theme-toggle{height:44px;padding:0 14px;border:1px solid var(--border);border-radius:8px;background:var(--bg3);color:var(--text);display:inline-flex;align-items:center;gap:8px;font-size:13px;font-family:var(--font);cursor:pointer}
 .theme-toggle:hover{border-color:var(--muted);background:var(--bg2)}
 .theme-toggle i{font-size:16px;color:var(--accent)}
@@ -1068,6 +1071,21 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 .infra-picker-row .im-bau-badge{margin-left:var(--sp-1)}
 .infra-picker-select.infra-locked{cursor:default}
 .fp-item .im-bau-badge{margin-left:var(--sp-1)}
+/* Cockpit der Core-Einstellungen (cockpit_widgets.gohtml): Zeilen Name – Wert, Warnungen als Verweise */
+.ck-lines{display:grid;grid-template-columns:auto 1fr;gap:var(--sp-1) var(--sp-3);margin:0;font-size:var(--fs-sm)}
+.ck-lines dt{color:var(--muted)}
+.ck-lines dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.ck-lines dd.ok{color:var(--ok)}
+.ck-lines dd.warn{color:var(--warn)}
+.ck-lines dd.err{color:var(--err)}
+.ck-warns{list-style:none;margin:var(--sp-2) 0 0;padding:0;display:flex;flex-direction:column;gap:var(--sp-1);font-size:var(--fs-sm)}
+.ck-warns li{display:flex;gap:var(--sp-2);align-items:flex-start;padding:var(--sp-1) var(--sp-2);border-radius:var(--r-s);background:var(--warn-soft)}
+.ck-warns li.err{background:var(--err-soft)}
+.ck-warns a{color:var(--text);text-decoration:none;min-width:0;overflow-wrap:anywhere}
+.ck-warns a:hover,.ck-warns a:focus-visible{text-decoration:underline}
+.ck-warns .ti{flex:none;color:var(--warn)}
+.ck-warns li.err .ti{color:var(--err)}
+.ck-none{color:var(--muted);font-size:var(--fs-sm)}
 /* Fenster der Seite Zeitbuchungen (Starten, Manuell, Bearbeiten): nie höher als der sichtbare Bereich, Inhalt rollt, Knopfzeile bleibt unten */
 .te-modal{overflow-y:auto;overscroll-behavior:contain}
 .te-modal-box{box-sizing:border-box;max-height:calc(100vh - 2 * var(--sp-6));max-height:calc(100dvh - 2 * var(--sp-6));overflow-y:auto}

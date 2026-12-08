@@ -24,22 +24,22 @@ import (
 // ── Datensatz-Links ──────────────────────────────────────────
 
 type chatLinkType struct {
-	path, refType, table, titleExpr, label, icon string
+	path, refType, table, titleExpr, label, icon string // icon fest nur für Nicht-Vorgangsarten (Icon())
 }
 
 // In Nachrichten erkannte PDH-Pfade -> Datensatz-Karte (Titel wird beim
 // Senden als Momentaufnahme gespeichert).
 var chatLinkTypes = []chatLinkType{
-	{"tickets", "ticket", "tickets", "title", "Ticket", "ti-ticket"},
-	{"faults", "fault", "faults", "title", "Störung", "ti-alert-triangle"},
-	{"tasks", "task", "tasks", "title", "Aufgabe", "ti-checkbox"},
-	{"projects", "project", "projects", "name", "Projekt", "ti-briefcase"},
-	{"maintenance/tasks", "maintenance_task", "maintenance_tasks", "title", "Wartung", "ti-tool"},
+	{"tickets", "ticket", "tickets", "title", "Ticket", ""},
+	{"faults", "fault", "faults", "title", "Störung", ""},
+	{"tasks", "task", "tasks", "title", "Aufgabe", ""},
+	{"projects", "project", "projects", "name", "Projekt", ""},
+	{"maintenance/tasks", "maintenance_task", "maintenance_tasks", "title", "Wartung", ""},
 	{"infrastructure", "infrastructure", "infrastructure", "name", "Anlage", "ti-hierarchy-2"},
 	{"inventory", "spare_part", "spare_parts", "part_number || ' · ' || name", "Ersatzteil", "ti-package"},
 	{"it", "it_asset", "it_assets", "name", "IT-Asset", "ti-server-2"},
 	{"directory", "business_partner", "business_partners", "name", "Partner", "ti-building-factory-2"},
-	{"setup", setupRef, "setup_times", "'RZ-' || lpad(number::text, greatest(4, length(number::text)), '0')", "Rüstzeit", "ti-arrows-exchange-2"},
+	{"setup", setupRef, "setup_times", "'RZ-' || lpad(number::text, greatest(4, length(number::text)), '0')", "Rüstzeit", ""},
 }
 
 var chatLinkRe = regexp.MustCompile(`(?:https?://[^\s/]+)?/(tickets|faults|tasks|projects|maintenance/tasks|infrastructure|inventory|it|directory|setup)/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})`)
@@ -1109,4 +1109,12 @@ func (h *Handler) chatPost(ctx context.Context, convID, userID, body string) err
 		h.chat().send(members, chatEvent{Type: "message", Data: msgs[0]})
 	}
 	return nil
+}
+
+// Icon: Vorgangsarten zeigen ihr Symbol aus dem Register (recordIcon), die übrigen Karten das feste.
+func (t chatLinkType) Icon() string {
+	if _, ok := recordKindDefOf(t.refType); ok {
+		return recordIcon(t.refType)
+	}
+	return t.icon
 }

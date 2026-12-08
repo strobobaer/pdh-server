@@ -358,6 +358,17 @@ func (h *Handler) PaletteWeb(w http.ResponseWriter, r *http.Request) {
 		assets = h.paletteAssetsFor(r, q)
 	}
 	items := paletteItems(&b, v, q, assets, h.paletteRecords(r, strings.TrimSpace(q))...)
+	if len(items) < paletteMax && !b.IsSystemUser { // Einstellseiten, ohne die schon gefundenen Seiten
+		seen := map[string]bool{}
+		for _, it := range items {
+			seen[it.Href] = true
+		}
+		for _, it := range paletteSettings(h.settingsCanFor(r, &b), b.Lang, q, paletteMax-len(items)) {
+			if !seen[it.Href] {
+				items = append(items, it)
+			}
+		}
+	}
 	if len(items) < paletteMax { // Ersatzteile (Entwurf 6.3) hinten anhängen, Grenze paletteMax
 		for _, it := range h.paletteParts(r, q, b.Lang) {
 			if len(items) >= paletteMax {

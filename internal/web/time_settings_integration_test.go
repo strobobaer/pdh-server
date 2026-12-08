@@ -77,7 +77,7 @@ func TestTimeSettingsWebIntegration(t *testing.T) {
 
 	w := post(all, "7:30")
 	loc := w.Header().Get("Location")
-	if w.Code != http.StatusSeeOther || !strings.HasPrefix(loc, "/core/settings?notice=") || !strings.HasSuffix(loc, "#time") || e.timeValue() != "450" {
+	if w.Code != http.StatusSeeOther || !strings.HasPrefix(loc, "/core/settings?abschnitt=zeiterfassung&notice=") || !strings.HasSuffix(loc, "#time") || e.timeValue() != "450" {
 		t.Errorf("7:30: %d %q Wert %q", w.Code, loc, e.timeValue())
 	}
 

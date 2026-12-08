@@ -735,6 +735,9 @@ func (h *Handler) TimeTracking(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, row := range rows {
 			v := timeEntryView(row.e)
+			if d.NewFrame {
+				v.setKind(row.e)
+			}
 			v.CanEdit = row.edit // der Server prüft beim Ändern noch einmal (mayEditOtherTime)
 			v.RecArchived = row.archived
 			v.Mine = row.e.UserID == u.ID
@@ -808,6 +811,9 @@ func (h *Handler) TimeTracking(w http.ResponseWriter, r *http.Request) {
 	if pend, err := h.time.ListPending(ctx, u.ID); err == nil {
 		for _, e := range pend {
 			v := timeEntryView(e)
+			if d.NewFrame {
+				v.setKind(e)
+			}
 			v.Mine = true
 			d.PendingEntries = append(d.PendingEntries, v)
 		}
@@ -815,6 +821,9 @@ func (h *Handler) TimeTracking(w http.ResponseWriter, r *http.Request) {
 	if d.Running == nil {
 		if run, err := h.time.GetRunning(ctx, u.ID); err == nil && run != nil {
 			v := timeEntryView(run)
+			if d.NewFrame {
+				v.setKind(run)
+			}
 			d.Running = &v
 		}
 	}
@@ -914,4 +923,13 @@ func (h *Handler) timeCSV(w http.ResponseWriter, r *http.Request, f timeFilter, 
 	}
 	writeListCSV(w, fmt.Sprintf("zeitbuchungen_%s_%s.csv", f.from.Format("2006-01-02"), f.to.Format("2006-01-02")),
 		[]string{"Datum", "Beginn", "Ende", "Dauer (Min)", "Person", "Art", "Beschreibung", "Anlage / Kostenstelle", "Tätigkeit", "Herkunft", "Unbestätigt"}, recs)
+}
+
+// setKind: Art-Symbol des Vorgangs hinter der Buchung (neuer Rahmen, gedämpft – eine Zeitbuchung
+// ist Vergangenheit, die Priorität von heute färbt sie nicht, F6). Buchungen ohne Vorgang
+// (Anlage, IT-Asset, Sonstiges) bekommen keines.
+func (v *TimeEntryView) setKind(e *timetracking.TimeEntry) {
+	if m := timeKindModule(string(e.RefType), targetKindText(e)); m != "" {
+		v.KindIcon = recordIcon(m)
+	}
 }

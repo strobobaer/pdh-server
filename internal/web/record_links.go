@@ -432,13 +432,13 @@ func (h *Handler) linkRecordsScoped(ctx context.Context, sc *deptScope, module, 
 // linkRecords: direkt verknuepfte Vorgaenge (Stoerung/Ticket/Aufgabe/Projekt/Wartung).
 func (h *Handler) linkRecords(ctx context.Context, module, id string) linkGroup {
 	g := linkGroup{Title: "Verknüpfte Vorgänge", Icon: "ti-link"}
-	const fault = `SELECT 'Störung: ' || f.title, to_char(f.created_at, 'DD.MM.YYYY'), '/faults/' || f.id, f.status::text, 'ti-alert-triangle' FROM faults f`
-	const ticket = `SELECT 'Ticket: ' || t.title, to_char(t.created_at, 'DD.MM.YYYY'), '/tickets/' || t.id, t.status::text, 'ti-ticket' FROM tickets t`
-	const task = `SELECT 'Aufgabe: ' || a.title, COALESCE('fällig ' || to_char(a.due_date, 'DD.MM.YYYY'), ''), '/tasks/' || a.id, a.status, 'ti-checkbox' FROM tasks a`
-	const project = `SELECT 'Projekt: ' || p.name, COALESCE(to_char(p.start_date, 'DD.MM.YYYY') || ' – ' || to_char(p.end_date, 'DD.MM.YYYY'), ''), '/projects/' || p.id, p.status, 'ti-briefcase' FROM projects p`
+	const fault = `SELECT 'Störung: ' || f.title, to_char(f.created_at, 'DD.MM.YYYY'), '/faults/' || f.id, f.status::text, '' FROM faults f`
+	const ticket = `SELECT 'Ticket: ' || t.title, to_char(t.created_at, 'DD.MM.YYYY'), '/tickets/' || t.id, t.status::text, '' FROM tickets t`
+	const task = `SELECT 'Aufgabe: ' || a.title, COALESCE('fällig ' || to_char(a.due_date, 'DD.MM.YYYY'), ''), '/tasks/' || a.id, a.status, '' FROM tasks a`
+	const project = `SELECT 'Projekt: ' || p.name, COALESCE(to_char(p.start_date, 'DD.MM.YYYY') || ' – ' || to_char(p.end_date, 'DD.MM.YYYY'), ''), '/projects/' || p.id, p.status, '' FROM projects p`
 	// Rüstzeit: Titel, Status als Wort der Rüstzeit (nicht der gemeinsamen Tabelle statusLabel)
 	const setupRow = `SELECT CASE WHEN s.kind = 'clean' THEN 'Ordnung & Sauberkeit: ' ELSE 'Rüstzeit: ' END || ` + setupTitleSQL + `, CASE s.status WHEN 'running' THEN 'läuft seit ' || to_char(s.started_at, 'DD.MM.YYYY HH24:MI')
-			WHEN 'fault' THEN 'Störung durch Rüsten' ELSE to_char(s.started_at, 'DD.MM.YYYY HH24:MI') END, '/setup/' || s.id, '', 'ti-arrows-exchange-2' FROM setup_times s`
+			WHEN 'fault' THEN 'Störung durch Rüsten' ELSE to_char(s.started_at, 'DD.MM.YYYY HH24:MI') END, '/setup/' || s.id, '', '' FROM setup_times s`
 	var q string
 	switch module {
 	case "ticket":
@@ -465,7 +465,7 @@ func (h *Handler) linkRecords(ctx context.Context, module, id string) linkGroup 
 		q = fault + ` WHERE f.infrastructure_id = $1::uuid AND f.status NOT IN ('resolved', 'closed')
 			UNION ALL ` + ticket + ` WHERE t.infrastructure_id = $1::uuid AND t.status NOT IN ('resolved', 'closed')
 			UNION ALL ` + task + ` WHERE a.infrastructure_id = $1::uuid AND a.status NOT IN ('resolved', 'closed')
-			UNION ALL SELECT 'Wartung: ' || m.title, 'fällig ' || to_char(m.due_date, 'DD.MM.YYYY'), '/maintenance/tasks/' || m.id, m.status::text, 'ti-tool'
+			UNION ALL SELECT 'Wartung: ' || m.title, 'fällig ' || to_char(m.due_date, 'DD.MM.YYYY'), '/maintenance/tasks/' || m.id, m.status::text, ''
 			FROM maintenance_tasks m WHERE m.infrastructure_id = $1::uuid AND m.status IN ('open', 'in_progress', 'pending')
 			UNION ALL ` + setupRow + ` WHERE s.infrastructure_id = $1::uuid AND s.status = 'running' AND s.archived_at IS NULL`
 	default:

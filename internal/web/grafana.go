@@ -139,7 +139,7 @@ func (h *Handler) StatisticsPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	base, auto := h.grafanaBase(r)
-	d := StatisticsPageData{BaseData: h.baseData(r, "statistics", "Statistik", "Auswertungen"), BaseURL: base, Auto: auto, Proxied: base == grafanaProxyPath, CanManage: h.canManageRoles(r)}
+	d := StatisticsPageData{BaseData: h.baseData(r, "statistics", "Statistik", "Auswertungen"), BaseURL: base, Auto: auto, Proxied: base == grafanaProxyPath, CanManage: h.coreMay(r, permManageRoles)}
 	var err error
 	if d.Dashboards, err = h.grafanaDashboards(r.Context(), base, false); err != nil {
 		d.Err = err.Error()
@@ -237,7 +237,7 @@ func grafanaBack(w http.ResponseWriter, r *http.Request, msg string, err error) 
 
 // GrafanaSettingsPage: GET /core/settings/grafana[?edit=id]
 func (h *Handler) GrafanaSettingsPage(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}
@@ -265,7 +265,7 @@ func (h *Handler) GrafanaSettingsPage(w http.ResponseWriter, r *http.Request) {
 
 // GrafanaBaseSaveWeb: POST /core/settings/grafana/base (base_url)
 func (h *Handler) GrafanaBaseSaveWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -281,7 +281,7 @@ func (h *Handler) GrafanaBaseSaveWeb(w http.ResponseWriter, r *http.Request) {
 
 // GrafanaSaveWeb: POST /core/settings/grafana (neu) und /core/settings/grafana/{id}
 func (h *Handler) GrafanaSaveWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -343,7 +343,7 @@ func validGrafanaRefresh(s string) bool {
 
 // GrafanaActionWeb: POST /core/settings/grafana/{id}/{action} – up, down, on, off, delete
 func (h *Handler) GrafanaActionWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}

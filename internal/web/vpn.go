@@ -258,6 +258,7 @@ type vpnEvent struct {
 
 // vpnView: Daten der Seite /vpn und des Reiters „VPN“ der Server-Einstellungen.
 type vpnView struct {
+	NewFrame  bool // neuer Rahmen: Formular als Einstellformular markieren (pdh-settings.js)
 	Settings  vpnSettings
 	Service   vpnService
 	Admin     bool // Verwaltung (Server-Einstellungen)

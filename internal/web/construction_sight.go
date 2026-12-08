@@ -10,7 +10,7 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// Projektmodus B1: Anlagen im Bau (Migration 258). Dieser Teil hält den Stand aller
+// Projektmodus B1: Anlagen im Bau (Migration 259). Dieser Teil hält den Stand aller
 // Anlagen im Bau je Server (Schnappschuss, 30 s) und leitet daraus je Person eine Sicht ab:
 // welche Anlagen sind für sie gesperrt, bei welchen ist sie Mitglied, wo gilt die
 // Abteilungsgrenze nicht. Regel: bei jedem Fehler gesperrt, nie offen.

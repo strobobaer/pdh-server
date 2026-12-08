@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -35,9 +34,11 @@ type WidgetInstance struct {
 	Config map[string]string `json:"config,omitempty"`
 }
 
-// WidgetDef: Eintrag im Widget-Katalog.
+// WidgetDef: Eintrag im Widget-Katalog. Kind: zeigt das Widget eine Vorgangsart, gilt deren Symbol
+// aus dem Register (Icon()), sonst das feste icon.
 type WidgetDef struct {
-	Type, Name, Icon, Category, Desc string
+	Type, Name, icon, Category, Desc string
+	Kind                             string
 	Size                             int    // Standardbreite in Spalten (1–4)
 	Perm                             string // noetige Berechtigung ("" = alle)
 	Config                           string // "" | "links" | "note" | "watch" | "docs"
@@ -57,31 +58,31 @@ const (
 var widgetCategories = []string{catQuick, catStats, catLists, catPersonal}
 
 var widgetDefs = []WidgetDef{
-	{Type: "quick_actions", Name: "Schnellaktionen", Icon: "ti-bolt", Category: catQuick, Size: 2, Desc: "Große Knöpfe für das, was du oft brauchst: melden, Zeit erfassen, Ersatzteil suchen …", load: loadQuickActions},
-	{Type: "scan", Name: "Scannen", Icon: "ti-scan", Category: catQuick, Size: 1, Desc: "QR-Code oder Barcode mit der Handy-Kamera scannen – öffnet Anlage, Ersatzteil oder Kanban-Karte; auch für Handscanner", load: loadScan},
-	{Type: "quickstart", Name: "Schnellstart", Icon: "ti-bolt", Category: catQuick, Size: 2, Config: "qarea", Desc: "Die Schnellstart-Funktionen eines Bereichs als große Kacheln – dieselben wie im Menüband, für jeden Bereich eigens auswählbar", load: loadQuickstartTiles},
-	{Type: "quick_links", Name: "Eigene Links", Icon: "ti-link", Category: catQuick, Size: 1, Config: "links", Desc: "Deine Lesezeichen – Seiten im PDH oder im Netz", load: loadQuickLinks},
-	{Type: "stat_tickets", Name: "Offene Tickets", Icon: "ti-ticket", Category: catStats, Size: 1, Perm: "tickets.view", Refresh: 60, Desc: "Anzahl offener Tickets, davon kritisch", load: loadStatTickets},
-	{Type: "stat_faults", Name: "Aktive Störungen", Icon: "ti-alert-triangle", Category: catStats, Size: 1, Perm: "faults.view", Refresh: 30, Desc: "Störungen, die noch nicht behoben sind, davon neu gemeldet", load: loadStatFaults},
-	{Type: "stat_maintenance", Name: "Wartung fällig", Icon: "ti-tool", Category: catStats, Size: 1, Perm: "maintenance.view", Refresh: 300, Desc: "Bis heute fällige Wartungen, davon überfällig", load: loadStatMaintenance},
-	{Type: "stat_stock", Name: "Nachbestellen", Icon: "ti-package", Category: catStats, Size: 1, Perm: "inventory.view", Refresh: 300, Desc: "Ersatzteile unter Mindestbestand, davon kritisch", load: loadStatStock},
-	{Type: "stat_kvp", Name: "KVP-Vorschläge", Icon: "ti-bulb", Category: catStats, Size: 1, Perm: permKVPView, Refresh: 300, Desc: "Verbesserungsvorschläge, die auf eine Entscheidung warten, davon über der Rückmeldefrist", load: loadStatKVP},
-	{Type: "stat_my_tasks", Name: "Meine Aufgaben", Icon: "ti-list-check", Category: catStats, Size: 1, Refresh: 120, Desc: "Deine offenen Aufgaben, davon überfällig", load: loadStatMyTasks},
-	{Type: "stat_my_hours", Name: "Meine Stunden", Icon: "ti-clock", Category: catStats, Size: 1, Refresh: 120, Desc: "Erfasste Zeit diese Woche und heute", load: loadStatMyHours},
-	{Type: "chart_trend", Name: "Verlauf 14 Tage", Icon: "ti-chart-bar", Category: catStats, Size: 2, Refresh: 600, Desc: "Neue Tickets und Störungen pro Tag der letzten zwei Wochen", load: loadChartTrend},
-	{Type: "vg_table", Name: "Tabelle offener Vorgänge", Icon: "ti-table", Category: catLists, Size: 4, Single: true, Desc: "Alle offenen Störungen, Tickets, Wartungen und Aufgaben – wie im Leitstand nach Art, „nur überfällig“ und „ohne Zuständigen“ filterbar", load: loadNone},
-	{Type: "vg_timeline", Name: "Zeitstrahl", Icon: "ti-timeline", Category: catLists, Size: 4, Single: true, Desc: "Offene Vorgänge mit Termin im Zeitstrahl – Termin per Ziehen verschieben, Doppelklick öffnet", load: loadNone},
-	{Type: "list_mine", Name: "Mir zugewiesen", Icon: "ti-user-check", Category: catLists, Size: 2, Refresh: 60, Desc: "Deine offenen Tickets, Störungen, Aufgaben und Wartungen – das Dringendste zuerst", load: loadListMine},
-	{Type: "list_faults", Name: "Aktuelle Störungen", Icon: "ti-alert-octagon", Category: catLists, Size: 2, Perm: "faults.view", Refresh: 30, Desc: "Die neuesten offenen Störungen mit Anlage", load: loadListFaults},
-	{Type: "list_maintenance", Name: "Wartungen nächste 7 Tage", Icon: "ti-calendar-check", Category: catLists, Size: 2, Perm: "maintenance.view", Refresh: 300, Desc: "Was in den nächsten Tagen fällig wird", load: loadListMaintenance},
-	{Type: "plant_watch", Name: "Anlagen-Schnellübersicht", Icon: "ti-eye", Category: catLists, Size: 2, Perm: "infrastructure.view", Config: "watch", Refresh: 60, Desc: "Ampel einer Schnellübersicht – z. B. alle Trockenkammern mit NOK-Bauteilen und offenen Störungen", load: loadPlantWatch},
-	{Type: "list_stock", Name: "Bestellliste", Icon: "ti-shopping-cart", Category: catLists, Size: 2, Perm: "inventory.view", Refresh: 300, Desc: "Ersatzteile unter Mindestbestand mit Bestand und Lagerort", load: loadListStock},
-	{Type: "my_calendar", Name: "Mein Kalender", Icon: "ti-calendar", Category: catPersonal, Size: 2, Perm: "calendar.view", Refresh: 300, Desc: "Deine nächsten 7 Tage: Schicht, Urlaub, fällige Vorgänge und Prüfpflichten", load: loadMyCalendar},
-	{Type: "shift_grid", Name: "Schichtplan", Icon: "ti-calendar-week", Category: catLists, Size: 4, Perm: "shifts.view", Refresh: 600, Desc: "Der Schichtplan wie im Planer: Schichten × Tage mit den Namen, darunter Sonderdienste und Bereitschaft (mit Telefon) – Woche, Schichtmodell und Feldhöhe oben wählen", load: loadNone},
-	{Type: "team_shifts", Name: "Schichtplan Team", Icon: "ti-calendar-user", Category: catLists, Size: 4, Perm: "shifts.view", Refresh: 600, Desc: "Wer aus deiner Abteilung in den nächsten 7 Tagen welche Schicht hat – mit Urlaub und Abwesenheit", load: loadTeamShifts},
-	{Type: "my_shifts", Name: "Meine Schichten", Icon: "ti-calendar-time", Category: catPersonal, Size: 2, Refresh: 600, Desc: "Deine Schichten der nächsten 7 Tage", load: loadMyShifts},
-	{Type: "documents", Name: "Dokumente", Icon: "ti-files", Category: catLists, Size: 2, Config: "docs", Desc: "Bilder, PDF, Word- und Excel-Dateien anzeigen – mehrere wechseln sich ab", load: loadDisplayDocs},
-	{Type: "note", Name: "Notizzettel", Icon: "ti-note", Category: catPersonal, Size: 1, Config: "note", Desc: "Eine persönliche Notiz, nur für dich sichtbar", load: loadNote},
+	{Type: "quick_actions", Name: "Schnellaktionen", icon: "ti-bolt", Category: catQuick, Size: 2, Desc: "Große Knöpfe für das, was du oft brauchst: melden, Zeit erfassen, Ersatzteil suchen …", load: loadQuickActions},
+	{Type: "scan", Name: "Scannen", icon: "ti-scan", Category: catQuick, Size: 1, Desc: "QR-Code oder Barcode mit der Handy-Kamera scannen – öffnet Anlage, Ersatzteil oder Kanban-Karte; auch für Handscanner", load: loadScan},
+	{Type: "quickstart", Name: "Schnellstart", icon: "ti-bolt", Category: catQuick, Size: 2, Config: "qarea", Desc: "Die Schnellstart-Funktionen eines Bereichs als große Kacheln – dieselben wie im Menüband, für jeden Bereich eigens auswählbar", load: loadQuickstartTiles},
+	{Type: "quick_links", Name: "Eigene Links", icon: "ti-link", Category: catQuick, Size: 1, Config: "links", Desc: "Deine Lesezeichen – Seiten im PDH oder im Netz", load: loadQuickLinks},
+	{Type: "stat_tickets", Name: "Offene Tickets", Kind: "ticket", Category: catStats, Size: 1, Perm: "tickets.view", Refresh: 60, Desc: "Anzahl offener Tickets, davon kritisch", load: loadStatTickets},
+	{Type: "stat_faults", Name: "Aktive Störungen", Kind: "fault", Category: catStats, Size: 1, Perm: "faults.view", Refresh: 30, Desc: "Störungen, die noch nicht behoben sind, davon neu gemeldet", load: loadStatFaults},
+	{Type: "stat_maintenance", Name: "Wartung fällig", Kind: "maintenance_task", Category: catStats, Size: 1, Perm: "maintenance.view", Refresh: 300, Desc: "Bis heute fällige Wartungen, davon überfällig", load: loadStatMaintenance},
+	{Type: "stat_stock", Name: "Nachbestellen", icon: "ti-package", Category: catStats, Size: 1, Perm: "inventory.view", Refresh: 300, Desc: "Ersatzteile unter Mindestbestand, davon kritisch", load: loadStatStock},
+	{Type: "stat_kvp", Name: "KVP-Vorschläge", Kind: "kvp", Category: catStats, Size: 1, Perm: permKVPView, Refresh: 300, Desc: "Verbesserungsvorschläge, die auf eine Entscheidung warten, davon über der Rückmeldefrist", load: loadStatKVP},
+	{Type: "stat_my_tasks", Name: "Meine Aufgaben", Kind: "task", Category: catStats, Size: 1, Refresh: 120, Desc: "Deine offenen Aufgaben, davon überfällig", load: loadStatMyTasks},
+	{Type: "stat_my_hours", Name: "Meine Stunden", icon: "ti-clock", Category: catStats, Size: 1, Refresh: 120, Desc: "Erfasste Zeit diese Woche und heute", load: loadStatMyHours},
+	{Type: "chart_trend", Name: "Verlauf 14 Tage", icon: "ti-chart-bar", Category: catStats, Size: 2, Refresh: 600, Desc: "Neue Tickets und Störungen pro Tag der letzten zwei Wochen", load: loadChartTrend},
+	{Type: "vg_table", Name: "Tabelle offener Vorgänge", icon: "ti-table", Category: catLists, Size: 4, Single: true, Desc: "Alle offenen Störungen, Tickets, Wartungen und Aufgaben – wie im Leitstand nach Art, „nur überfällig“ und „ohne Zuständigen“ filterbar", load: loadNone},
+	{Type: "vg_timeline", Name: "Zeitstrahl", icon: "ti-timeline", Category: catLists, Size: 4, Single: true, Desc: "Offene Vorgänge mit Termin im Zeitstrahl – Termin per Ziehen verschieben, Doppelklick öffnet", load: loadNone},
+	{Type: "list_mine", Name: "Mir zugewiesen", icon: "ti-user-check", Category: catLists, Size: 2, Refresh: 60, Desc: "Deine offenen Tickets, Störungen, Aufgaben und Wartungen – das Dringendste zuerst", load: loadListMine},
+	{Type: "list_faults", Name: "Aktuelle Störungen", Kind: "fault", Category: catLists, Size: 2, Perm: "faults.view", Refresh: 30, Desc: "Die neuesten offenen Störungen mit Anlage", load: loadListFaults},
+	{Type: "list_maintenance", Name: "Wartungen nächste 7 Tage", Kind: "maintenance_task", Category: catLists, Size: 2, Perm: "maintenance.view", Refresh: 300, Desc: "Was in den nächsten Tagen fällig wird", load: loadListMaintenance},
+	{Type: "plant_watch", Name: "Anlagen-Schnellübersicht", icon: "ti-eye", Category: catLists, Size: 2, Perm: "infrastructure.view", Config: "watch", Refresh: 60, Desc: "Ampel einer Schnellübersicht – z. B. alle Trockenkammern mit NOK-Bauteilen und offenen Störungen", load: loadPlantWatch},
+	{Type: "list_stock", Name: "Bestellliste", icon: "ti-shopping-cart", Category: catLists, Size: 2, Perm: "inventory.view", Refresh: 300, Desc: "Ersatzteile unter Mindestbestand mit Bestand und Lagerort", load: loadListStock},
+	{Type: "my_calendar", Name: "Mein Kalender", icon: "ti-calendar", Category: catPersonal, Size: 2, Perm: "calendar.view", Refresh: 300, Desc: "Deine nächsten 7 Tage: Schicht, Urlaub, fällige Vorgänge und Prüfpflichten", load: loadMyCalendar},
+	{Type: "shift_grid", Name: "Schichtplan", icon: "ti-calendar-week", Category: catLists, Size: 4, Perm: "shifts.view", Refresh: 600, Desc: "Der Schichtplan wie im Planer: Schichten × Tage mit den Namen, darunter Sonderdienste und Bereitschaft (mit Telefon) – Woche, Schichtmodell und Feldhöhe oben wählen", load: loadNone},
+	{Type: "team_shifts", Name: "Schichtplan Team", icon: "ti-calendar-user", Category: catLists, Size: 4, Perm: "shifts.view", Refresh: 600, Desc: "Wer aus deiner Abteilung in den nächsten 7 Tagen welche Schicht hat – mit Urlaub und Abwesenheit", load: loadTeamShifts},
+	{Type: "my_shifts", Name: "Meine Schichten", icon: "ti-calendar-time", Category: catPersonal, Size: 2, Refresh: 600, Desc: "Deine Schichten der nächsten 7 Tage", load: loadMyShifts},
+	{Type: "documents", Name: "Dokumente", icon: "ti-files", Category: catLists, Size: 2, Config: "docs", Desc: "Bilder, PDF, Word- und Excel-Dateien anzeigen – mehrere wechseln sich ab", load: loadDisplayDocs},
+	{Type: "note", Name: "Notizzettel", icon: "ti-note", Category: catPersonal, Size: 1, Config: "note", Desc: "Eine persönliche Notiz, nur für dich sichtbar", load: loadNote},
 }
 
 func widgetDef(t string) (WidgetDef, bool) {
@@ -144,68 +145,9 @@ func (h *Handler) userWidgets(ctx context.Context, uid string) []WidgetInstance 
 	return layoutWidgets(list)
 }
 
-// sanitizeWidgets prueft eine vom Browser gesendete Zusammenstellung.
+// sanitizeWidgets prueft eine vom Browser gesendete Zusammenstellung der Startseite.
 func sanitizeWidgets(in []WidgetInstance) ([]WidgetInstance, error) {
-	if len(in) > maxWidgets {
-		return nil, fmt.Errorf("höchstens %d Widgets", maxWidgets)
-	}
-	seen, single := map[string]bool{}, map[string]bool{}
-	var out []WidgetInstance
-	for i, w := range in {
-		d, ok := widgetDef(w.Type)
-		if !ok || (d.Single && single[d.Type]) {
-			continue
-		}
-		single[d.Type] = true
-		if w.ID == "" || len(w.ID) > 40 || seen[w.ID] {
-			w.ID = fmt.Sprintf("w%d%d", time.Now().UnixNano()%1e9, i)
-		}
-		seen[w.ID] = true
-		if w.Size < 1 || w.Size > 4 {
-			w.Size = d.Size
-		}
-		cfg := map[string]string{}
-		switch d.Config {
-		case "links":
-			cfg["links"] = cleanLinks(w.Config["links"])
-		case "note":
-			note := w.Config["note"]
-			if len([]rune(note)) > 2000 {
-				note = string([]rune(note)[:2000])
-			}
-			cfg["note"] = note
-		case "docs":
-			cleanDocConfig(w.Config, cfg)
-		case "qarea":
-			if a := strings.TrimSpace(w.Config["area"]); quickAreaKnown(a) {
-				cfg["area"] = a
-			}
-		case "watch":
-			if b := strings.TrimSpace(w.Config["board"]); b != "" && len(b) <= 40 && strings.Trim(b, "0123456789abcdef-") == "" {
-				cfg["board"] = b
-			}
-			if w.Config["only"] == "1" {
-				cfg["only"] = "1"
-			}
-		}
-		if t := strings.TrimSpace(w.Config["title"]); t != "" {
-			if len([]rune(t)) > 40 {
-				t = string([]rune(t)[:40])
-			}
-			cfg["title"] = t
-		}
-		if bg := w.Config["bg"]; widgetBgOK(bg) {
-			cfg["bg"] = bg
-		}
-		if len(cfg) > 0 {
-			w.Config = cfg
-		} else {
-			w.Config = nil
-		}
-		out = append(out, w)
-	}
-	// Lage im Zwölf-Spalten-Raster: prüfen, einrasten, Lücken schließen.
-	return layoutWidgets(out), nil
+	return sanitizeWidgetsFor(startBoard, in)
 }
 
 // widgetLink: ein Eintrag aus "Eigene Links".
@@ -301,37 +243,7 @@ func (h *Handler) canFn(r *http.Request) func(string) bool {
 }
 
 func (h *Handler) dashboardWidgetViews(r *http.Request) ([]DashboardWidgetView, []WidgetCatalogGroup, string) {
-	can := h.canFn(r)
-	var views []DashboardWidgetView
-	for _, w := range h.userWidgets(r.Context(), getUser(r).ID) {
-		d, ok := widgetDef(w.Type)
-		if !ok || !can(d.Perm) {
-			continue
-		}
-		lang := h.requestLang(r)
-		d.Name, d.Desc = tr(lang, d.Name), tr(lang, d.Desc)
-		title := d.Name
-		if t := w.Config["title"]; t != "" {
-			title = t
-		}
-		views = append(views, DashboardWidgetView{WidgetInstance: w, Def: d, Title: title})
-	}
-	var cat []WidgetCatalogGroup
-	for _, c := range widgetCategories {
-		lang := h.requestLang(r)
-		g := WidgetCatalogGroup{Name: tr(lang, c)}
-		for _, d := range widgetDefs {
-			if d.Category == c && can(d.Perm) {
-				d.Name, d.Desc = tr(lang, d.Name), tr(lang, d.Desc)
-				g.Items = append(g.Items, d)
-			}
-		}
-		if len(g.Items) > 0 {
-			cat = append(cat, g)
-		}
-	}
-	data, _ := json.Marshal(views)
-	return views, cat, string(data)
+	return h.widgetViewsFor(r, startBoard, h.canFn(r))
 }
 
 // widgetBody: Daten fuer das Fragment eines Widgets.
@@ -347,90 +259,12 @@ func (b widgetBody) Language() string { return b.Lang }
 
 // DashboardWidgetWeb: GET /dashboard/w/{id} – Inhalt eines Widgets.
 func (h *Handler) DashboardWidgetWeb(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
-	uid := getUser(r).ID
-	can := h.canFn(r)
-	var inst *WidgetInstance
-	for _, x := range h.userWidgets(r.Context(), uid) {
-		if x.ID == id {
-			x := x
-			inst = &x
-			break
-		}
-	}
-	// Vorschau aus dem Katalog: /dashboard/w/new?type=…
-	if inst == nil && id == "new" {
-		if d, ok := widgetDef(r.URL.Query().Get("type")); ok {
-			inst = &WidgetInstance{ID: "new", Type: d.Type, Size: d.Size}
-		}
-	}
-	if inst == nil {
-		h.renderFragment(w, "dw-body", widgetBody{Err: tr(h.requestLang(r), "Widget nicht gefunden – bitte Seite neu laden."), Lang: h.requestLang(r)})
-		return
-	}
-	d, _ := widgetDef(inst.Type)
-	if !can(d.Perm) {
-		h.renderFragment(w, "dw-body", widgetBody{Def: d, Err: tr(h.requestLang(r), "Keine Berechtigung."), Lang: h.requestLang(r)})
-		return
-	}
-	ctx := r.Context()
-	if inst.Type == "quickstart" { // Kacheln sehen wie das Menü: mit allen Merkmalen des Rahmens (quickstart.go)
-		base := h.baseData(r, "dashboard", "", "")
-		ctx = context.WithValue(ctx, quickBaseKey{}, &base)
-	}
-	data, err := d.load(h, ctx, uid, *inst, can)
-	b := widgetBody{Def: d, Inst: *inst, Data: data, Lang: h.requestLang(r)}
-	if err != nil {
-		b.Err = tr(b.Lang, "Konnte nicht geladen werden.")
-		componentLog("system").Warn().Err(err).Str("widget", inst.Type).Msg("dashboard-widget")
-	}
-	h.renderFragment(w, "dw-body", b)
+	h.widgetFragment(w, r, startBoard, h.canFn(r))
 }
 
 // DashboardWidgetsSaveWeb: POST /dashboard/widgets (JSON-Liste; leer = Standard)
 func (h *Handler) DashboardWidgetsSaveWeb(w http.ResponseWriter, r *http.Request) {
-	uid := getUser(r).ID
-	w.Header().Set("Content-Type", "application/json")
-	fail := func(err error) {
-		w.WriteHeader(http.StatusBadRequest)
-		_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "error": err.Error()})
-	}
-	if uid == "" {
-		fail(errors.New("nicht angemeldet"))
-		return
-	}
-	body, err := io.ReadAll(io.LimitReader(r.Body, 256<<10))
-	if err != nil {
-		fail(err)
-		return
-	}
-	var req struct {
-		Reset   bool             `json:"reset"`
-		Widgets []WidgetInstance `json:"widgets"`
-	}
-	if err := json.Unmarshal(body, &req); err != nil {
-		fail(errors.New("ungültige Daten"))
-		return
-	}
-	if req.Reset {
-		_, err = h.db.Exec(r.Context(), `UPDATE users SET dashboard_widgets = NULL WHERE id = $1::uuid`, uid)
-	} else {
-		list, e := sanitizeWidgets(req.Widgets)
-		if e != nil {
-			fail(e)
-			return
-		}
-		if list == nil {
-			list = []WidgetInstance{}
-		}
-		data, _ := json.Marshal(list)
-		_, err = h.db.Exec(r.Context(), `UPDATE users SET dashboard_widgets = $1::jsonb WHERE id = $2::uuid`, string(data), uid)
-	}
-	if err != nil {
-		fail(err)
-		return
-	}
-	_ = json.NewEncoder(w).Encode(map[string]any{"success": true})
+	h.widgetsSave(w, r, startBoard)
 }
 
 // DashboardNoteSaveWeb: POST /dashboard/w/{id}/note – Text eines Notizzettels
@@ -737,7 +571,7 @@ func loadListFaults(h *Handler, ctx context.Context, uid string, _ WidgetInstanc
 		if infra != "" {
 			sub = infra + " · " + sub
 		}
-		out = append(out, listItem{Icon: "ti-alert-triangle", Title: title, Sub: sub, URL: "/faults/" + id, Badge: sev, BadgeClass: severityClass(sev),
+		out = append(out, listItem{Icon: recordIcon("fault"), Title: title, Sub: sub, URL: "/faults/" + id, Badge: sev, BadgeClass: severityClass(sev),
 			refType: "fault", id: id})
 	}
 	if err := rows.Err(); err != nil {
@@ -766,7 +600,7 @@ func loadListMaintenance(h *Handler, ctx context.Context, uid string, _ WidgetIn
 		if err := rows.Scan(&id, &title, &infra, &due); err != nil {
 			return nil, err
 		}
-		it := listItem{Icon: "ti-tool", Title: title, Sub: infra, URL: "/maintenance/tasks/" + id, Badge: due.Format("02.01."), BadgeClass: "b-gray"}
+		it := listItem{Icon: recordIcon("maintenance_task"), Title: title, Sub: infra, URL: "/maintenance/tasks/" + id, Badge: due.Format("02.01."), BadgeClass: "b-gray"}
 		if d := due.Format("2006-01-02"); d < today {
 			it.Badge, it.BadgeClass = tr(ctxLang(ctx), "überfällig"), "b-red"
 		} else if d == today {
@@ -893,13 +727,13 @@ func loadQuickActions(_ *Handler, ctx context.Context, _ string, _ WidgetInstanc
 		perm string
 	}{
 		{quickAction{"Neu anlegen", "ti-square-rounded-plus", "/assignments/new", "accent", "any"}, ""},
-		{quickAction{"Störung melden", "ti-alert-triangle", "/faults?create=fault", "red", "fault"}, "faults.view"},
-		{quickAction{"Ticket anlegen", "ti-ticket", "/tickets?create=ticket", "blue", "ticket"}, "tickets.view"},
-		{quickAction{"Idee einreichen", "ti-bulb", "/kvp?tab=ideas&create=1", "green", ""}, ""},
-		{quickAction{"Rüstzeit erfassen", "ti-arrows-exchange-2", "/setup/new", "amber", ""}, permSetupEdit},
+		{quickAction{"Störung melden", recordIcon("fault"), "/faults?create=fault", "red", "fault"}, "faults.view"},
+		{quickAction{"Ticket anlegen", recordIcon("ticket"), "/tickets?create=ticket", "blue", "ticket"}, "tickets.view"},
+		{quickAction{"Idee einreichen", recordIcon("kvp"), "/kvp?tab=ideas&create=1", "green", ""}, ""},
+		{quickAction{"Rüstzeit erfassen", recordIcon("setup"), "/setup/new", "amber", ""}, permSetupEdit},
 		{quickAction{"Zeit erfassen", "ti-clock-play", "/time", "green", ""}, ""},
 		{quickAction{"Ersatzteil suchen", "ti-package", "/inventory", "amber", ""}, "inventory.view"},
-		{quickAction{"Wartung", "ti-tool", "/maintenance", "amber", ""}, "maintenance.view"},
+		{quickAction{"Wartung", recordIcon("maintenance_task"), "/maintenance", "amber", ""}, "maintenance.view"},
 		{quickAction{"Chat", "ti-messages", "/chat", "blue", ""}, "chat.use"},
 		{quickAction{"Handbuch", "ti-book", "/help", "muted", ""}, ""},
 	}
@@ -927,4 +761,12 @@ func severityWord(s string) string {
 		return "Kritisch"
 	}
 	return s
+}
+
+// Icon: Symbol des Widgets – das der Vorgangsart (recordIcon), sonst das feste.
+func (d WidgetDef) Icon() string {
+	if d.Kind != "" {
+		return recordIcon(d.Kind)
+	}
+	return d.icon
 }

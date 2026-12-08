@@ -17,7 +17,7 @@ import (
 	"pdh/pkg/database"
 )
 
-// Migration 258: Anlagen im Bau, Projektmitglieder, Sichten, Rechte.
+// Migration 259: Anlagen im Bau, Projektmitglieder, Sichten, Rechte.
 func TestConstructionMigration(t *testing.T) {
 	dsn := os.Getenv("PDH_TEST_DSN")
 	if dsn == "" {

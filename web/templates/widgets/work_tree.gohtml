@@ -11,21 +11,23 @@
       {{if .Chips}}<select class="form-input wt-chip" data-wt-chip aria-label="{{t "Ansicht"}}">
         {{range .Chips}}<option value="{{.URL}}"{{if .Active}} selected{{end}}>{{.Label}}{{if ge .Count 0}} ({{.Count}}){{end}}</option>{{end}}
       </select>{{else}}<span class="wt-chip-none"></span>{{end}}
-      <button type="button" class="wt-ib wt-fold" data-wt-collapse aria-expanded="true" aria-label="{{t "Baum einklappen"}}" title="{{t "Baum einklappen"}}"><i class="ti ti-layout-sidebar" aria-hidden="true"></i></button>
+      {{if .Expandable}}<button type="button" class="wt-ib" data-wt-expand="all" aria-label="{{t "Alle aufklappen"}}" title="{{t "Alle aufklappen"}}"><i class="ti ti-chevrons-down" aria-hidden="true"></i></button>
+      <button type="button" class="wt-ib" data-wt-expand="none" aria-label="{{t "Alle zuklappen"}}" title="{{t "Alle zuklappen"}}"><i class="ti ti-chevrons-up" aria-hidden="true"></i></button>
+      {{end}}      <button type="button" class="wt-ib wt-fold" data-wt-collapse aria-expanded="true" aria-label="{{t "Baum einklappen"}}" title="{{t "Baum einklappen"}}"><i class="ti ti-layout-sidebar" aria-hidden="true"></i></button>
     </div>
     {{with .Summary}}<p class="wt-sum">{{.}}</p>{{end}}
     <form class="wt-search" method="get" action="{{.Base}}" role="search">
       {{if .Hidden}}{{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}{{else}}<input type="hidden" name="tab" value="items">
       {{with .Chip}}<input type="hidden" name="chip" value="{{.}}">{{end}}
       {{with .Infra}}<input type="hidden" name="infra" value="{{.}}">{{end}}{{end}}
-      <input type="search" class="form-input" name="q" value="{{.Q}}" data-wt-filter="{{if .FilterNodes}}nodes{{end}}" placeholder="{{t "In der Liste suchen"}}" aria-label="{{t "In der Liste suchen"}}" autocomplete="off">
+      <input type="search" class="form-input" name="q" value="{{.Q}}" data-wt-filter="{{if .FilterNodes}}nodes{{else if .FilterLocal}}local{{end}}" placeholder="{{t "In der Liste suchen"}}" aria-label="{{t "In der Liste suchen"}}" autocomplete="off">
     </form>
     {{with .SelHint}}<p class="wt-hint" role="status">{{.}}</p>{{end}}
   </div>
   {{if .TopDrop}}<div class="tree-top" data-tree-top><i class="ti ti-arrow-bar-to-up" aria-hidden="true"></i> {{t "Hier ablegen: ganz oben"}}</div>
   {{end}}<ul class="wt-root" role="tree" aria-label="{{or .TreeLabel (t "Vorgänge")}}"{{if .Multi}} aria-multiselectable="true"{{end}}>
     <li role="treeitem" class="wt-all" aria-level="1" aria-selected="{{if or .Infra .Selected}}false{{else}}true{{end}}" data-wt-node="all" tabindex="0">
-      <a class="wt-row" href="{{.ListURL}}" tabindex="-1"><span class="wt-tw" aria-hidden="true"></span><i class="ti {{or .RootIcon "ti-sitemap"}}" aria-hidden="true"></i><span class="wt-name"><span>{{or .RootLabel (t "Alle Anlagen")}}</span></span><b class="wt-n">{{.Total}}</b></a>
+      <a class="wt-row" href="{{.ListURL}}" tabindex="-1"><span class="wt-tw" aria-hidden="true"></span><i class="ti {{or .RootIcon "ti-sitemap"}}" aria-hidden="true"></i><span class="wt-name"><span>{{or .RootLabel (t "Alle Anlagen")}}</span></span>{{if not .NoCounts}}<b class="wt-n">{{.Total}}</b>{{end}}</a>
     </li>
     {{range .Nodes}}{{template "work-tree-node" .}}{{end}}
     {{with .NoInfra}}{{template "work-tree-node" .}}{{end}}
@@ -42,13 +44,13 @@
   <div class="wt-row" title="{{.Path}}"><span class="wt-tw" aria-hidden="true"></span><i class="ti {{or .Icon "ti-building"}}" aria-hidden="true"></i><span class="wt-name"><span>{{.Name}}</span></span><span class="im-bau-badge">{{t "Im Bau"}}</span></div>
 </li>
 {{else}}
-<li role="treeitem" class="wt-node{{if .Active}} on{{end}}" aria-level="{{.Level}}"{{if .Open}} aria-expanded="true"{{end}} aria-selected="{{if .Active}}true{{else}}false{{end}}" data-wt-node="{{.ID}}"{{if .Movable}} data-tree-node="{{.ID}}" data-tree-parent="{{.ParentID}}" data-tree-name="{{.Name}}"{{end}}{{if .Construction}} data-construction{{end}} tabindex="-1">
+<li role="treeitem" class="wt-node{{if .Active}} on{{end}}{{with .Tier}} wt-t{{.}}{{end}}" aria-level="{{.Level}}"{{if .Open}} aria-expanded="true"{{end}} aria-selected="{{if .Active}}true{{else}}false{{end}}" data-wt-node="{{.ID}}"{{if .Movable}} data-tree-node="{{.ID}}" data-tree-parent="{{.ParentID}}" data-tree-name="{{.Name}}"{{end}}{{if .Construction}} data-construction{{end}} tabindex="-1">
   <div class="wt-row"{{if .Movable}} data-tree-row{{end}} title="{{.Path}}">
     {{if .Open}}<span class="wt-tw" data-wt-toggle aria-hidden="true"><i class="ti ti-chevron-right"></i></span>{{else}}<span class="wt-tw" aria-hidden="true"></span>{{end}}
     {{if .Movable}}<button type="button" class="tree-grip" data-tree-grip tabindex="-1" title="{{t "Zum Verschieben ziehen"}}" aria-label="{{t "Zum Verschieben ziehen"}}"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
     {{end}}<i class="ti {{or .Icon "ti-building"}}" aria-hidden="true"></i>
     {{if .URL}}<a class="wt-name" href="{{.URL}}" tabindex="-1">{{else}}<span class="wt-name">{{end}}<span>{{.Name}}</span>{{with .Sub}}<small>{{.}}</small>{{end}}{{if .URL}}</a>{{else}}</span>{{end}}{{if .Construction}}<span class="im-bau-badge im-bau-member">{{t "Im Bau"}}</span>{{end}}
-    <b class="wt-n">{{.Count}}</b>
+    {{if not .NoCount}}<b class="wt-n">{{.Count}}</b>{{end}}
   </div>
   {{if .Open}}<ul role="group">
     {{range .Children}}{{template "work-tree-node" .}}{{end}}
@@ -61,8 +63,8 @@
 
 {{/* Ein Blatt (Vorgang bzw. Ersatzteil): Punkt nur mit Priorität, Titel (rot bei überfällig),
      zweite Angabe (.Note, z. B. Nummer und Menge), Status. */}}
-{{define "work-tree-leaf"}}
+{{define "work-tree-leaf"}}{{$two := or .Note .Qty .StatusLabel}}
 <li role="treeitem" class="wt-leaf{{if .Active}} on{{end}}" aria-selected="{{if .Active}}true{{else}}false{{end}}" data-wt-leaf="{{.ID}}" tabindex="-1">
-  <a class="wt-row" href="{{.URL}}" tabindex="-1" title="{{.Title}}">{{if .Dot}}<span class="act-dot {{.Dot}}" title="{{t "Priorität"}}: {{.PrioLabel}}"></span>{{end}}<span class="wt-lt{{if .Overdue}} mt-red{{end}}">{{.Title}}</span>{{with .Note}}<small class="wt-note">{{.}}</small>{{end}}{{if .StatusLabel}}<span class="badge {{.StatusClass}}">{{.StatusLabel}}</span>{{end}}</a>
+  <a class="wt-row{{if $two}} wt-two{{end}}" href="{{.URL}}" tabindex="-1" title="{{.Title}}">{{with .Icon}}<i class="ti {{.}} wt-ic{{with $.IconTone}} tone-{{.}}{{end}}" aria-hidden="true"></i>{{end}}{{with .IconLabel}}<span class="sr-only">{{.}}. </span>{{end}}<span class="wt-lc"><span class="wt-lt{{if .Overdue}} wt-late{{end}}">{{.Title}}</span>{{if $two}} <span class="wt-l2">{{with .Note}}<small class="wt-note">{{.}}</small> {{end}}{{with .Qty}}<small class="wt-qty{{if $.QtyLow}} low{{end}}">{{.}}</small> {{end}}{{if .StatusLabel}}<span class="wt-pill{{with .StatusTone}} tone-{{.}}{{end}}">{{.StatusLabel}}</span>{{end}}</span>{{end}}</span></a>
 </li>
 {{end}}

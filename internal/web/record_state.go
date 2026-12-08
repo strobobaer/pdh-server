@@ -535,7 +535,7 @@ func (h *Handler) masterStateRows(ctx context.Context, cond string) []cleanupRow
 			continue
 		}
 		for rows.Next() {
-			c := cleanupRow{Module: module, ModuleLabel: mi.Label, Icon: mi.Icon}
+			c := cleanupRow{Module: module, ModuleLabel: mi.Label, Icon: recordModuleIcon(module)}
 			if rows.Scan(&c.RecordID, &c.Title, &c.Reason, &c.By, &c.At) == nil {
 				c.URL = mi.Path + c.RecordID
 				out = append(out, c)
@@ -597,7 +597,7 @@ func (h *Handler) deletionRows(ctx context.Context, where, order string, limit i
 		var c cleanupRow
 		if rows.Scan(&c.ID, &c.Module, &c.RecordID, &c.Title, &c.Reason, &c.By, &c.At, &c.Status, &c.Note) == nil {
 			mi := recordModules[c.Module]
-			c.ModuleLabel, c.Icon, c.URL = mi.Label, mi.Icon, mi.Path+c.RecordID
+			c.ModuleLabel, c.Icon, c.URL = mi.Label, recordModuleIcon(c.Module), mi.Path+c.RecordID
 			out = append(out, c)
 		}
 	}

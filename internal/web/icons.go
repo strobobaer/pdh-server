@@ -38,10 +38,17 @@ var iconGroupsStatic = []iconGroup{
 		{"record.project", "Projekt", "ti-briefcase"},
 		{"record.kvp", "KVP-Vorschlag", "ti-bulb"},
 		{"record.setup", "Rüstzeit", "ti-arrows-exchange-2"},
+		{"record.downtime", "Stillstand", "ti-player-pause"},
 		{"record.infrastructure", "Anlage", "ti-building-factory-2"},
 		{"record.part", "Ersatzteil", "ti-package"},
 		{"record.storage", "Lagerplatz", "ti-building-warehouse"},
 		{"record.business_partner", "Hersteller/Lieferant", "ti-building-store"},
+	}},
+	{"priority", "Prioritäten", "Baum und Listen der Vorgänge", []iconDef{
+		{"priority.critical", "Kritisch", "ti-alert-octagon"},
+		{"priority.high", "Hoch", "ti-alert-triangle"},
+		{"priority.medium", "Mittel", "ti-minus"},
+		{"priority.low", "Niedrig", "ti-arrow-down"},
 	}},
 	{"infra", "Anlagentypen", "Infrastruktur-Baum, Auswahl, Detailseite", []iconDef{
 		{"infra.building", "Gebäude", "ti-building-factory"},
@@ -93,7 +100,7 @@ var iconGroupsStatic = []iconGroup{
 
 // iconGroups: alle Gruppen samt Navigation (Vorgabe = Symbol aus navDefs).
 func iconGroups() []iconGroup {
-	nav := iconGroup{Key: "nav", Label: "Navigation", Hint: "Menüpunkte links"}
+	nav := iconGroup{Key: "nav", Label: "Navigation", Hint: "Menüpunkte links. Die Vorgangsarten folgen dem Symbol unter „Vorgangsarten & Datensätze“, solange hier nichts geändert wird."}
 	for _, d := range navDefs {
 		nav.Items = append(nav.Items, iconDef{"nav." + d.Key, d.Label, d.Icon})
 	}
@@ -288,7 +295,7 @@ func iconMapAll() map[string]string {
 }
 
 // recordIcon: Symbol einer Vorgangsart bzw. eines Datensatz-Moduls
-// ("maintenance" = Wartungsauftrag); unbekannte Module behalten ihr festes Symbol.
+// ("maintenance" = Wartungsauftrag); unbekannte Module: Symbol aus recordModules, sonst ti-point.
 func recordIcon(module string) string {
 	if module == "maintenance" {
 		module = "maintenance_task"
@@ -296,7 +303,10 @@ func recordIcon(module string) string {
 	if iconDefault("record."+module) != "" {
 		return iconClass("record." + module)
 	}
-	return recordModules[module].Icon
+	if ic := recordModules[module].Icon; ic != "" {
+		return ic
+	}
+	return "ti-point" // unbekanntes Modul: nie ein leeres Symbol
 }
 
 // linkRecordKey: Datensatz-Modul zu einem Verweis (/faults/…, /inventory/… …).

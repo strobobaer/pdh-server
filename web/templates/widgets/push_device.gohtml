@@ -40,7 +40,7 @@
   });
   </script>
   {{else}}
-  <p style="font-size:13px;color:var(--amber)"><i class="ti ti-info-circle"></i> Push ist im PDH noch ausgeschaltet.{{if .CanManageRoles}} Einschalten unter <a href="/core/settings#push" style="color:var(--accent)">Core-Einstellungen → Push-Benachrichtigungen aufs Handy</a>, dort auch die Benutzergruppen wählen.{{else}} Ein Administrator schaltet es unter Core-Einstellungen ein.{{end}}</p>
+  <p style="font-size:13px;color:var(--amber)"><i class="ti ti-info-circle"></i> Push ist im PDH noch ausgeschaltet.{{if .CanManageRoles}} Einschalten unter <a href="/core/settings?abschnitt=push#push" style="color:var(--accent)">Core-Einstellungen → Push-Benachrichtigungen aufs Handy</a>, dort auch die Benutzergruppen wählen.{{else}} Ein Administrator schaltet es unter Core-Einstellungen ein.{{end}}</p>
   {{end}}
 </div>
 {{end}}

@@ -851,7 +851,7 @@ func (h *Handler) TimeConfirmWeb(w http.ResponseWriter, r *http.Request) {
 
 // CompletionSettingsWeb: POST /core/settings/completion (Abteilungen)
 func (h *Handler) CompletionSettingsWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -866,7 +866,7 @@ func (h *Handler) CompletionSettingsWeb(w http.ResponseWriter, r *http.Request) 
 	if err := h.setAppSetting(r.Context(), keyCompletionDepartments, strings.Join(parts, ", ")); err != nil {
 		notice = "Fehler: " + err.Error()
 	}
-	http.Redirect(w, r, "/core/settings?notice="+url.QueryEscape(notice), http.StatusSeeOther)
+	http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=abschluss&notice="+url.QueryEscape(notice)), http.StatusSeeOther)
 }
 
 // completionChecklistDone: vor „Fertig“ muessen alle Pflichtpunkte erfasst
