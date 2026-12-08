@@ -141,6 +141,8 @@ func TestTailnetCardSwitchBack(t *testing.T) {
 }
 
 // Am Spiegel sperrt die Middleware direkte POSTs auf beide alten Routen (Namen und Kartenschalter).
+// Echter Aufbau wie cmd/server/main.go: r.Use(webHandler.MirrorMiddleware) (Zeile 464) vor
+// r.Mount("/", webHandler.Routes()) (Zeile 576).
 func TestTailnetOldRoutesMirrorBlocked(t *testing.T) {
 	e := newATEnv(t)
 	allUser := e.user("tm", "viewer", false)
@@ -149,16 +151,58 @@ func TestTailnetOldRoutesMirrorBlocked(t *testing.T) {
 	hm := &Handler{db: e.pool, rbac: e.rb, users: users.NewService(users.NewRepository(e.pool), "test-secret", 1), jwtSecret: "test-geheim"}
 	hm.hasPermHook = func(*http.Request, string) bool { return true }
 	hm.SetMirror(MirrorInfo{On: true})
-	r := chi.NewRouter()
-	r.Post("/core/settings/terminal/tailnet", hm.TerminalTailnetWeb)
-	r.Post("/admin/network/card-mode", hm.NetworkCardModeWeb)
+	root := chi.NewRouter()
+	root.Use(hm.MirrorMiddleware)
+	root.Mount("/", hm.Routes())
 	for _, p := range []string{"/core/settings/terminal/tailnet", "/admin/network/card-mode"} {
 		req := withUser(httptest.NewRequest("POST", p, strings.NewReader("back=tailnet&on=0")), &users.User{ID: allUser, Role: users.RoleAdmin})
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		rec := httptest.NewRecorder()
-		hm.MirrorMiddleware(r).ServeHTTP(rec, req)
+		root.ServeHTTP(rec, req)
 		if rec.Code != http.StatusConflict {
 			t.Errorf("Spiegel %s: %d statt der Sperrantwort 409", p, rec.Code)
 		}
+	}
+	// Gegenprobe: ohne Spiegel erreicht der echte Router die Route (nicht 409)
+	hn := &Handler{db: e.pool, rbac: e.rb, users: hm.users, jwtSecret: "test-geheim"}
+	hn.hasPermHook = hm.hasPermHook
+	rn := chi.NewRouter()
+	rn.Use(hn.MirrorMiddleware)
+	rn.Mount("/", hn.Routes())
+	req := withUser(httptest.NewRequest("POST", "/admin/network/card-mode", strings.NewReader("on=x")), &users.User{ID: allUser, Role: users.RoleAdmin})
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	rn.ServeHTTP(rec, req)
+	if rec.Code == http.StatusConflict {
+		t.Errorf("ohne Spiegel darf die Route nicht mit 409 sperren")
+	}
+}
+
+// Kartenschalter: ungültiger on-Wert oder unlesbares Formular schreibt nichts (400).
+func TestCardModeInvalidInput(t *testing.T) {
+	e := newATEnv(t)
+	h := &Handler{db: e.pool, rbac: e.rb, jwtSecret: "test-geheim"}
+	h.hasPermHook = func(_ *http.Request, p string) bool { return p != "" }
+	e.setting(keyAuthCardsTailnetOnly, "1")
+	h.forgetAuthNets()
+	t.Cleanup(h.forgetAuthNets)
+	for _, on := range []string{"", "2", "x", "true"} {
+		w := netAuthDo(h.NetworkCardModeWeb, "", users.RoleAdmin, url.Values{"on": {on}, "back": {"tailnet"}})
+		if w.Code != http.StatusBadRequest {
+			t.Errorf("on=%q: %d statt 400", on, w.Code)
+		}
+	}
+	var v string
+	e.must(e.pool.QueryRow(e.ctx, `SELECT value FROM app_settings WHERE key = $1`, keyAuthCardsTailnetOnly).Scan(&v))
+	if v != "1" {
+		t.Errorf("Schalter verändert: %q", v)
+	}
+	// kaputt kodiertes Formular
+	req := httptest.NewRequest(http.MethodPost, "/x", strings.NewReader("on=%zz"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	h.NetworkCardModeWeb(rec, withUser(req, &users.User{ID: pdhSystemUserID, Role: users.RoleAdmin}))
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("unlesbares Formular: %d", rec.Code)
 	}
 }

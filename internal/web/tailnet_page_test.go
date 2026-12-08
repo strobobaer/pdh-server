@@ -326,13 +326,13 @@ func TestTailnetServeForeignHostNotUsed(t *testing.T) {
 
 func TestTailnetFunnelNamesPorts(t *testing.T) {
 	var l tailnetLocal
-	parseTailnetServe([]byte(`{"AllowFunnel":{"pdh.ts.net:8443":true,"pdh.ts.net:443":false}}`), "8090", "pdh.ts.net", &l)
+	parseTailnetServe([]byte(`{"TCP":{"8443":{"HTTPS":true}},"Web":{"pdh.ts.net:8443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8090"}}}},"AllowFunnel":{"pdh.ts.net:8443":true,"pdh.ts.net:443":false}}`), "8090", "pdh.ts.net", &l)
 	if !l.Funnel || len(l.FunnelPorts) != 1 || l.FunnelPorts[0] != "8443" {
 		t.Fatalf("%+v", l)
 	}
 	l.Readable, l.Installed, l.LoggedIn = true, true, true
 	out := renderPage(t, loadTestTemplates(t), "tailnet", tailnetPageData{Lang: "de", CanNet: true, Local: l, CardMode: cardModeView{Lang: "de"}})
-	if !strings.Contains(out, "tailscale funnel --https=8443 off") || strings.Contains(out, "--https=443 off") {
+	if !strings.Contains(out, "tailscale funnel --https=8443 off") || strings.Contains(out, "--https=443 off") || strings.Contains(out, "tailscale funnel status") {
 		t.Error("Abschaltbefehl nennt nicht den betroffenen Port")
 	}
 }
@@ -347,5 +347,68 @@ func TestTailnetProxyShowsNoSecrets(t *testing.T) {
 		if strings.Contains(l.ServeProxy, bad) {
 			t.Errorf("Anzeige enthält %q", bad)
 		}
+	}
+}
+// Vordergrund-Sitzung (ohne --bg): https, Ziel und Funnel stehen unter „Foreground“.
+func TestTailnetServeForeground(t *testing.T) {
+	raw := []byte(`{"Foreground":{"sess1":{"TCP":{"443":{"HTTPS":true}},"Web":{"pdh.ts.net:443":{"Handlers":{"/":{"Proxy":"http://localhost:8090"}}}},"AllowFunnel":{"pdh.ts.net:443":true}}}}`)
+	var l tailnetLocal
+	parseTailnetServe(raw, "8090", "pdh.ts.net", &l)
+	if !l.ServeHTTPS || !l.ServeToPDH || l.ServeNoEntry || !l.Funnel || len(l.FunnelPorts) != 1 {
+		t.Fatalf("%+v", l)
+	}
+	// Vordergrund: kein erfundener Befehl, sondern der Hinweis auf „funnel status“
+	if len(l.FunnelCmdPorts) != 0 || !l.FunnelOther {
+		t.Errorf("Vordergrund darf keinen genauen Befehl bekommen: %+v", l)
+	}
+	l.Readable, l.Installed, l.LoggedIn = true, true, true
+	out := renderPage(t, loadTestTemplates(t), "tailnet", tailnetPageData{Lang: "de", CanNet: true, Local: l, CardMode: cardModeView{Lang: "de"}})
+	if strings.Contains(out, "tailscale funnel --https=") || !strings.Contains(out, "tailscale funnel status") {
+		t.Error("Hinweis auf „tailscale funnel status“ fehlt oder Befehl erfunden")
+	}
+}
+
+// TCP-Weiterleitung und eigener Pfad: nie ein genauer Abschaltbefehl.
+func TestTailnetFunnelNoInventedCommand(t *testing.T) {
+	for name, raw := range map[string]string{
+		"TCP":  `{"TCP":{"8443":{"TCPForward":"127.0.0.1:22"}},"AllowFunnel":{"pdh.ts.net:8443":true}}`,
+		"Pfad": `{"TCP":{"8443":{"HTTPS":true}},"Web":{"pdh.ts.net:8443":{"Handlers":{"/pfad":{"Proxy":"http://127.0.0.1:8090"}}}},"AllowFunnel":{"pdh.ts.net:8443":true}}`,
+	} {
+		var l tailnetLocal
+		parseTailnetServe([]byte(raw), "8090", "pdh.ts.net", &l)
+		if !l.Funnel || len(l.FunnelCmdPorts) != 0 || !l.FunnelOther {
+			t.Errorf("%s: %+v", name, l)
+		}
+		l.Readable, l.Installed, l.LoggedIn = true, true, true
+		out := renderPage(t, loadTestTemplates(t), "tailnet", tailnetPageData{Lang: "de", CanNet: true, Local: l, CardMode: cardModeView{Lang: "de"}})
+		if strings.Contains(out, "tailscale funnel --https=") || !strings.Contains(out, "tailscale funnel status") {
+			t.Errorf("%s: erfundener Befehl oder Hinweis fehlt", name)
+		}
+	}
+}
+
+// Der Rückfall ohne --peers=false teilt sich die Frist mit dem ersten Aufruf.
+func TestTailnetFallbackSharesDeadline(t *testing.T) {
+	oldT, oldR := tailnetCmdTimeout, tailnetRunner
+	tailnetCmdTimeout = 400 * time.Millisecond
+	tailnetRunner = func(ctx context.Context, args ...string) ([]byte, error) {
+		switch strings.Join(args, " ") {
+		case "status --json --peers=false":
+			time.Sleep(250 * time.Millisecond)
+			return nil, errors.New("flag provided but not defined: -peers")
+		case "status --json":
+			<-ctx.Done() // hängt, bis die gemeinsame Frist abläuft
+			return nil, errors.New("timeout")
+		}
+		return []byte(`{}`), nil
+	}
+	t.Cleanup(func() { tailnetCmdTimeout, tailnetRunner = oldT, oldR })
+	start := time.Now()
+	l := readTailnetLocal(context.Background())
+	if d := time.Since(start); d > 700*time.Millisecond {
+		t.Errorf("Rückfall dauerte %v, mehr als die gemeinsame Frist", d)
+	}
+	if l.Readable {
+		t.Error("hängender Rückfall darf nicht lesbar sein")
 	}
 }
