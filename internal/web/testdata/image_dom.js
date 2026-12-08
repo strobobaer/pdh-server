@@ -17,15 +17,24 @@ function makeWin() {
   w.bigBlob = false; // toBlob liefert ein größeres Ergebnis als das Original
   w.File = class File {
     constructor(parts, name, o) { this.size = parts.reduce((n, p) => n + (p.size || 0), 0); this.name = name; this.type = (o && o.type) || ''; this.lastModified = (o && o.lastModified) || 1; }
+    // die ersten Bytes (head) – daran erkennt pdh-image.js das Format
+    slice(a, b) { const h = this.head || new Uint8Array(0); return { arrayBuffer: async () => h.slice(a, b).buffer }; }
   };
+  w.bitmapOpts = []; w.closed = 0; w.canvasFails = false;
   w.Event = class Event { constructor(t, o) { this.type = t; this.bubbles = !!(o && o.bubbles); this.stopped = false; } stopImmediatePropagation() { this.stopped = true; } };
   w.DataTransfer = class DataTransfer { constructor() { const arr = []; this.files = arr; this.items = { add: f => arr.push(f) }; } };
-  w.createImageBitmap = async f => { if (f.broken) throw new Error('kaputt'); return { width: f.w, height: f.h, close() {} }; };
+  // gibt die Zielgröße zurück, wenn resizeWidth/resizeHeight verlangt sind (wie der Browser)
+  w.createImageBitmap = async (f, o) => {
+    if (f.broken) throw new Error('kaputt');
+    w.bitmapOpts.push(o || null);
+    const rs = o && o.resizeWidth;
+    return { width: rs ? o.resizeWidth : f.w, height: rs ? o.resizeHeight : f.h, close() { w.closed++; } };
+  };
   const listeners = [];
   w.document = {
     addEventListener(t, fn, cap) { listeners.push({ t, fn, cap }); },
     createElement() {
-      const c = { width: 0, height: 0, ops: [], getContext() { return { set fillStyle(v) { c.ops.push('fill:' + v); }, fillRect() { c.ops.push('rect'); }, drawImage(b, x, y, ww, hh) { c.ops.push('draw:' + ww + 'x' + hh); } }; },
+      const c = { width: 0, height: 0, ops: [], getContext() { if (w.canvasFails) throw new Error('Leinwand'); return { set fillStyle(v) { c.ops.push('fill:' + v); }, fillRect() { c.ops.push('rect'); }, drawImage(b, x, y, ww, hh) { c.ops.push('draw:' + ww + 'x' + hh); } }; },
         toBlob(cb, type, q) { c.dims = c.width + 'x' + c.height; c.type = type; c.q = q; cb({ size: w.bigBlob ? 99 * MB : Math.round(c.width * c.height * 0.2) }); } };
       w.canvases.push(c); return c;
     },
@@ -54,7 +63,31 @@ function load(path) {
   vm.runInNewContext(fs.readFileSync(path, 'utf8'), w);
   return w;
 }
-const mk = (name, type, size, wd, ht) => { const f = new (makeWin().File)([{ size }], name, { type }); f.w = wd; f.h = ht; return f; };
+// JPEG-Kopf mit Abmessungen (SOF0), auf Wunsch mit Exif (Drehung orient)
+function jpegHead(wd, ht, o) {
+  const out = [0xFF, 0xD8];
+  if (o && (o.exif || o.orient)) {
+    const orient = o.orient || 1;
+    // TIFF (Little Endian): Kopf, 1 Eintrag Orientation
+    const tiff = [0x49, 0x49, 0x2A, 0, 8, 0, 0, 0, 1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, orient, 0, 0, 0, 0, 0, 0, 0];
+    const body = [0x45, 0x78, 0x69, 0x66, 0, 0, ...tiff];
+    out.push(0xFF, 0xE1, (body.length + 2) >> 8, (body.length + 2) & 255, ...body);
+  }
+  out.push(0xFF, 0xC0, 0, 11, 8, ht >> 8, ht & 255, wd >> 8, wd & 255, 1, 1, 0x11, 0);
+  out.push(0xFF, 0xDA);
+  return Uint8Array.from(out);
+}
+const bytes = (...a) => Uint8Array.from(a.flatMap(x => typeof x === 'string' ? [...x].map(c => c.charCodeAt(0)) : [x]));
+const mk = (name, type, size, wd, ht, o) => {
+  const f = new (makeWin().File)([{ size }], name, { type }); f.w = wd; f.h = ht; o = o || {};
+  const ext = ((/\.([a-z0-9]+)$/i.exec(name) || [])[1] || '').toLowerCase();
+  let magic = o.magic;
+  if (!magic) magic = type === 'image/jpeg' || (!type && /^jpe?g$/.test(ext)) ? 'jpeg' : type === 'image/png' || ext === 'png' ? 'png'
+    : type === 'image/heic' ? 'heic' : type === 'application/pdf' ? 'pdf' : 'other';
+  f.head = magic === 'jpeg' ? jpegHead(wd || 1, ht || 1, o) : magic === 'png' ? bytes(0x89, 'PNG', 13, 10, 26, 10)
+    : magic === 'heic' ? bytes(0, 0, 0, 24, 'ftyp', o.brand || 'heic', 0, 0, 0, 0) : magic === 'pdf' ? bytes('%PDF-1.7') : bytes('????????');
+  return f;
+};
 const tick = () => new Promise(r => setImmediate(r));
 
 (async () => {
@@ -133,7 +166,12 @@ const tick = () => new Promise(r => setImmediate(r));
   assert.strictEqual(r.files.length, 3); assert.strictEqual(r.errors.length, 1);
   assert.ok(/Zusammen zu groß .* höchstens 60 MB auf einmal/.test(r.errors[0]), r.errors[0]);
   // failText
-  assert.ok(/höchstens 20 MB je Datei, zusammen höchstens 60 MB/.test(w.pdhImage.failText(413)));
+  // 413 vom PDH nennt die Grenzen aus der Antwort, eine fremde (nginx) keine Zahl
+  const pdhRes = { headers: { get: n => ({ 'X-PDH-Max-File-MB': '20', 'X-PDH-Max-Total-MB': '60' })[n] || null } };
+  assert.ok(/höchstens 20 MB je Datei, zusammen höchstens 60 MB/.test(w.pdhImage.failText(413, [], pdhRes)));
+  const foreign = w.pdhImage.failText(413, ['a.jpg'], { headers: { get: () => null } });
+  assert.ok(/für den Server zu groß/.test(foreign) && !/\d MB/.test(foreign) && /a\.jpg/.test(foreign), foreign);
+  assert.ok(/für den Server zu groß/.test(w.pdhImage.failText(413)));
   assert.strictEqual(w.pdhImage.failText(500), '');
   // report
   w.pdhImage.report({ files: [], errors: ['a: zu groß'], shrunk: 0 });
@@ -241,7 +279,7 @@ const tick = () => new Promise(r => setImmediate(r));
 
   // failText mit Dateinamen
   w = load(path);
-  assert.ok(/zusammen höchstens 60 MB\. \(?.*a\.jpg, b\.pdf/.test(w.pdhImage.failText(413, [{ name: 'a.jpg' }, 'b.pdf'])), w.pdhImage.failText(413, ['a.jpg', 'b.pdf']));
+  assert.ok(/für den Server zu groß.*a\.jpg, b\.pdf/.test(w.pdhImage.failText(413, [{ name: 'a.jpg' }, 'b.pdf'])), w.pdhImage.failText(413, ['a.jpg', 'b.pdf']));
 
   // ohne DataTransfer: Original durchreichen, keine Erfolgsmeldung
   w = load(path); delete w.DataTransfer;
@@ -271,5 +309,82 @@ const tick = () => new Promise(r => setImmediate(r));
   el.files = [];
   el.dispatchEvent(new w.Event('change', { bubbles: true }));
   assert.strictEqual(w.statuses[w.statuses.length - 1], 'ok:Bereit', 'auch bei leerer Auswahl');
+
+  // --- Korrekturrunde 3 ---
+  // Format am Inhalt: PNG mit Endung .jpg und Typ image/jpeg bleibt ein PNG; JPEG-Inhalt unter anderem Namen wird verkleinert
+  w = load(path);
+  const fakeJpg = mk('foto.jpg', 'image/jpeg', 5 * MB, 4000, 3000, { magic: 'png' });
+  r = await w.pdhImage.prepare([fakeJpg]);
+  assert.strictEqual(r.files[0], fakeJpg); assert.strictEqual(r.shrunk, 0); assert.strictEqual(w.canvases.length, 0);
+  r = await w.pdhImage.prepare([mk('shot.png', 'image/png', 5 * MB, 4000, 3000, { magic: 'jpeg' })]);
+  assert.strictEqual(r.shrunk, 1, 'JPEG-Inhalt zählt, auch mit falscher Endung'); assert.strictEqual(r.files[0].name, 'shot.jpg');
+  // HEIC-Marken: heic, heix, mif1, hevc ja; andere (avif) nein
+  for (const brand of ['heic', 'heix', 'mif1', 'hevc']) {
+    w = load(path);
+    r = await w.pdhImage.prepare([mk('a.heic', 'image/heic', 4 * MB, 4000, 3000, { brand })]);
+    assert.strictEqual(r.shrunk, 1, brand);
+  }
+  w = load(path);
+  r = await w.pdhImage.prepare([mk('a.avif', 'image/avif', 4 * MB, 4000, 3000, { magic: 'heic', brand: 'avif' })]);
+  assert.strictEqual(r.shrunk, 0, 'avif bleibt');
+  // Browser kann HEIC nicht lesen: Original geht durch
+  w = load(path);
+  const heic = mk('a.heic', 'image/heic', 4 * MB, 4000, 3000); heic.broken = true;
+  r = await w.pdhImage.prepare([heic]);
+  assert.strictEqual(r.files[0], heic); assert.strictEqual(r.shrunk, 0);
+
+  // Dekodieren in Zielgröße: Maße aus dem JPEG-Kopf, bei Drehung (Exif 6) vertauscht
+  w = load(path);
+  await w.pdhImage.prepare([mk('q.jpg', 'image/jpeg', 6 * MB, 4000, 3000)]);
+  const o1 = w.bitmapOpts[0];
+  assert.ok(o1 && o1.resizeWidth === 2560 && o1.resizeHeight === 1920 && o1.resizeQuality === 'high' && o1.imageOrientation === 'from-image', JSON.stringify(o1));
+  w = load(path);
+  await w.pdhImage.prepare([mk('h.jpg', 'image/jpeg', 6 * MB, 4000, 3000, { orient: 6 })]);
+  const o2 = w.bitmapOpts[0];
+  assert.ok(o2.resizeWidth === 1920 && o2.resizeHeight === 2560, 'Drehung vertauscht Breite und Höhe: ' + JSON.stringify(o2));
+  // schon klein genug: nicht verkleinert dekodiert
+  w = load(path);
+  await w.pdhImage.prepare([mk('k.jpg', 'image/jpeg', 2 * MB, 2000, 1000)]);
+  assert.ok(!w.bitmapOpts[0].resizeWidth);
+  // über 50 Megapixel: Original ohne Dekodieren
+  w = load(path);
+  const mp = mk('pano.jpg', 'image/jpeg', 12 * MB, 9000, 6000);
+  r = await w.pdhImage.prepare([mp]);
+  assert.strictEqual(r.files[0], mp); assert.strictEqual(w.bitmapOpts.length, 0); assert.strictEqual(w.canvases.length, 0);
+  // Bild wird freigegeben, auch wenn die Leinwand scheitert (Original bleibt)
+  w = load(path); w.canvasFails = true;
+  const cf = mk('c.jpg', 'image/jpeg', 6 * MB, 4000, 3000);
+  r = await w.pdhImage.prepare([cf]);
+  assert.strictEqual(r.files[0], cf); assert.strictEqual(w.closed, 1, 'bitmap.close() im finally');
+
+  // Metadaten: wird die neue Fassung nicht kleiner, zählt sie trotzdem, wenn das Original Exif/GPS trägt
+  w = load(path); w.bigBlob = true;
+  const withExif = mk('e.jpg', 'image/jpeg', 2 * MB, 2000, 1000, { exif: true });
+  r = await w.pdhImage.prepare([withExif]);
+  assert.strictEqual(r.shrunk, 1, 'mit Exif: neu codierte Fassung'); assert.notStrictEqual(r.files[0], withExif);
+  w = load(path); w.bigBlob = true;
+  const noExif = mk('n.jpg', 'image/jpeg', 2 * MB, 2000, 1000);
+  r = await w.pdhImage.prepare([noExif]);
+  assert.strictEqual(r.files[0], noExif, 'ohne Exif: Original');
+
+  // eine neue Auswahl bricht noch nicht begonnene Dateien der alten ab
+  w = load(path);
+  const files3 = [1, 2, 3].map(i => mk('p' + i + '.jpg', 'image/jpeg', 6 * MB, 4000, 3000));
+  r = await w.pdhImage.prepare(files3, { cancel: () => w.canvases.length >= 1 }); // nach der ersten Datei überholt
+  assert.strictEqual(w.canvases.length, 1, 'nur die begonnene Datei wurde bearbeitet');
+  // über den Fänger: neue Auswahl, solange die alte noch arbeitet
+  w = load(path);
+  el = w.input({ accept: 'image/*' }, [1, 2, 3].map(i => mk('a' + i + '.jpg', 'image/jpeg', 6 * MB, 4000, 3000)));
+  el.dispatchEvent(new w.Event('change', { bubbles: true }));
+  el.files = [mk('neu.pdf', 'application/pdf', 100)];
+  el.dispatchEvent(new w.Event('change', { bubbles: true })); // synchron: die alte Aufbereitung hat noch nichts gezeichnet
+  await tick(); await tick(); await tick(); await tick();
+  assert.strictEqual(w.canvases.length, 0, 'die überholte Aufbereitung zeichnet nichts mehr');
+
+  // Statusleiste: „Bereit“ und „Keine Fehler“ laufen über pdhT
+  w = load(path); w.pdhT = s => '[' + s + ']';
+  el = w.input({ accept: 'image/*' }, [mk('f.jpg', 'image/jpeg', 6 * MB, 4000, 3000)]);
+  el.dispatchEvent(new w.Event('change', { bubbles: true })); await tick(); await tick(); await tick();
+  assert.ok(w.statuses.some(s => s === 'ok:[Bilder verkleinert]'), w.statuses.join('|'));
   console.log('ok');
 })().catch(e => { console.error(e); process.exit(1); });

@@ -20,6 +20,21 @@ func TestImageScriptBehaviour(t *testing.T) {
 	}
 }
 
+// Auswahl und Hochladen überlappen: eine alte Antwort leert das Feld einer neueren Auswahl nicht, die Namen für
+// die Meldung bei 413 gehören zur jeweiligen Anfrage (pdh-attachments.js, pdh-upload.js).
+func TestUploadRaceScript(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node nicht gefunden")
+	}
+	ui := filepath.Join("..", "..", "web", "static", "ui")
+	out, err := exec.Command(node, filepath.Join("testdata", "upload_race.js"),
+		filepath.Join(ui, "pdh-image.js"), filepath.Join(ui, "pdh-attachments.js"), filepath.Join(ui, "pdh-upload.js")).CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
 // Das Skript ist in beiden Rahmen eingebunden, die Grenzen und Texte stehen im Datenblock pdh-boot.
 func TestImageScriptWired(t *testing.T) {
 	shared := readStatic(t, "../../web/templates/widgets/frame_shared.gohtml")

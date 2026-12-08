@@ -6,10 +6,12 @@ async function uploadFiles(input, refType, refId) {
   if(!input.files.length) return;
   const token = document.cookie.split(';').find(c=>c.trim().startsWith('pdh_token='))?.split('=')[1]||'';
   const fd = new FormData();
-  for(const f of input.files) fd.append('files', f);
+  const sent = [...input.files]; // die Dateien dieser Anfrage (für die Meldung bei 413), nicht später aus dem Feld gelesen
+  for(const f of sent) fd.append('files', f);
 
   delete input.dataset.saverIgnore; // neue Wahl: zählt bis zum Erfolg als offene Eingabe
-  // Generation je Feld: nur das jüngste Hochladen darf die Marke setzen – ein überholtes nicht.
+  // Generation je Feld: nur das jüngste Hochladen der jüngsten Auswahl darf die Marke setzen – ein überholtes nicht.
+  const sel = input.pdhGen; // wechselt schon beim change (pdh-image.js)
   const gen = input.pdhUploadGen = (input.pdhUploadGen || 0) + 1;
   pdhUploadsRunning++;
   let res;
@@ -21,7 +23,7 @@ async function uploadFiles(input, refType, refId) {
     pdhUploadsRunning--;
   }
   if(res.status === 413 && typeof pdhImage !== 'undefined') { // zu groß: der Server nennt den Grund, nginx antwortet mit HTML
-    const why = pdhImage.failText(413, [...input.files]); // immer der übersetzte Satz (nginx antwortet mit HTML), mit den Namen
+    const why = pdhImage.failText(413, sent, res); // immer der übersetzte Satz (nginx antwortet mit HTML), mit den Namen
     if(typeof showGlobalError === 'function') showGlobalError(why, why);
     return; // gescheitert: das Feld bleibt eine offene Eingabe
   }
@@ -29,7 +31,7 @@ async function uploadFiles(input, refType, refId) {
   const skipped = typeof pdhImage !== 'undefined' ? pdhImage.skipped(res) : '';
   if(skipped && typeof showGlobalError === 'function') showGlobalError(skipped, skipped); // ein Teil war zu groß
   if(data.data) {
-    if(input.pdhUploadGen === gen) input.dataset.saverIgnore = ''; // hochgeladen: für den Bildschirmschoner keine offene Eingabe mehr
+    if(input.pdhUploadGen === gen && input.pdhGen === sel) input.dataset.saverIgnore = ''; // hochgeladen: für den Bildschirmschoner keine offene Eingabe mehr
     const container = document.getElementById('attachments-'+refId);
     if(container) {
       data.data.forEach(a => {
