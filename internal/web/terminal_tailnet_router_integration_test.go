@@ -49,13 +49,15 @@ func TestTerminalTailnetRealRouter(t *testing.T) {
 	}
 
 	// Rücknahme: Ein Auslöser lehnt das Schreiben des zweiten Werts ab, der erste darf nicht stehen bleiben.
+	dropFail := func() {
+		_, _ = e.pool.Exec(context.Background(), `DROP TRIGGER IF EXISTS pdh_test_tailnet_fail ON app_settings`)
+		_, _ = e.pool.Exec(context.Background(), `DROP FUNCTION IF EXISTS pdh_test_tailnet_fail()`)
+	}
+	dropFail() // Reste eines abgebrochenen Laufs
+	t.Cleanup(dropFail)
 	e.exec(`CREATE OR REPLACE FUNCTION pdh_test_tailnet_fail() RETURNS trigger AS $f$ BEGIN
 		IF NEW.key = 'terminal.tailnet_url.pdh-zwei' THEN RAISE EXCEPTION 'abgelehnt'; END IF; RETURN NEW; END $f$ LANGUAGE plpgsql`)
 	e.exec(`CREATE TRIGGER pdh_test_tailnet_fail BEFORE INSERT OR UPDATE ON app_settings FOR EACH ROW EXECUTE FUNCTION pdh_test_tailnet_fail()`)
-	t.Cleanup(func() {
-		_, _ = e.pool.Exec(context.Background(), `DROP TRIGGER IF EXISTS pdh_test_tailnet_fail ON app_settings`)
-		_, _ = e.pool.Exec(context.Background(), `DROP FUNCTION IF EXISTS pdh_test_tailnet_fail()`)
-	})
 	w := coreSend(e, srv, "POST", path, everywhere, url.Values{"tailnet.pdh-a": {"https://neu.t-1.ts.net"}, "tailnet.pdh-zwei": {"https://zwei2.t-1.ts.net"}})
 	if loc, _ := url.QueryUnescape(w.Header().Get("Location")); !strings.Contains(loc, "nicht gespeichert") || val(keyA) != "https://a.t-1.ts.net" || val(keyZ) != "https://zwei.t-1.ts.net" {
 		t.Errorf("Rücknahme: %q, A %q, Z %q", loc, val(keyA), val(keyZ))
@@ -70,7 +72,8 @@ func TestTerminalTailnetRealRouter(t *testing.T) {
 
 	// Wartung: gesperrt, nichts gespeichert
 	hw, _ := maintTestHandler(t, lockedView())
-	if w := coreSend(e, hw.MaintLockMiddleware(srv), "POST", path, everywhere, url.Values{"tailnet.pdh-a": {"https://wartung.t-1.ts.net"}}); w.Code == http.StatusSeeOther || val(keyA) != "https://a.t-1.ts.net" {
-		t.Errorf("Wartung: %d, A %q", w.Code, val(keyA))
+	w = coreSend(e, hw.MaintLockMiddleware(srv), "POST", path, everywhere, url.Values{"tailnet.pdh-a": {"https://wartung.t-1.ts.net"}})
+	if w.Code != http.StatusServiceUnavailable || w.Header().Get("Retry-After") == "" || w.Header().Get("Cache-Control") != "no-store" || !strings.Contains(w.Body.String(), "Wartung") || val(keyA) != "https://a.t-1.ts.net" {
+		t.Errorf("Wartung: %d, Retry-After %q, A %q", w.Code, w.Header().Get("Retry-After"), val(keyA))
 	}
 }
