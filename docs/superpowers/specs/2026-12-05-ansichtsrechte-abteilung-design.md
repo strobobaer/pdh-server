@@ -1,7 +1,9 @@
 # Ansichtsrechte mit Abteilungsebene für alle Vorgangsarten
 
-> **Entwurf – noch nicht vom Anwender bestätigt.** Stand 05.12.2026, auf
-> Grundlage von `main` 0.82.112. Bestandsaufnahme mit Datei und Zeile:
+> **Alle sechs Fragen vom Anwender am 08.12.2026 entschieden** (Abschnitt 9),
+> jeweils mit der Empfehlung. Entwurf erstellt am 05.12.2026 auf `main`
+> 0.82.112, am 08.12.2026 gegen `main` 0.82.120 geprüft und berichtigt.
+> Bestandsaufnahme (Stand 05.12.2026, Zeilennummern können abweichen):
 > `docs/superpowers/notes/2026-12-05-ansichtsrechte-bestandsaufnahme.md`.
 
 ## 1. Worum es geht
@@ -18,7 +20,8 @@ Wer gar kein Ansichtsrecht hat, sieht den Menüpunkt nicht, kann eine Störung
 
 Entscheidung des Anwenders (05.12.2026): Ein Recht wie „Störungen ansehen
 nur in Abteilung A“ soll **überall** gelten – in Listen, Detailseiten und
-Historie. Antwort: **„ja“**. Mehr ist noch nicht entschieden.
+Historie. Antwort: **„ja“**. Die Einzelheiten hat der Anwender am 08.12.2026
+mit den Antworten in Abschnitt 9 festgelegt.
 
 ### Ziel
 
@@ -80,25 +83,43 @@ Abteilung der zuständigen Gruppe.
 (Einzelansicht), Suche Strg+K, Lagerbewegungen, Stillstände-Auswertung,
 Rüstzeit-Detailseite, Wartungstermine im Jahresplan.
 
-**Die drei weitesten Lücken:**
+**Seit 0.82.113 bis 0.82.120 neu (Stand `main` 0.82.120):**
+
+- Die **Anlagen-Historie** nimmt nur noch Arten, für die die Person das
+  Ansichtsrecht hat (`infraHistoryAllowedKinds`, dieselbe Regel wie im
+  Reiter „Vorgänge“ der Anlage), und setzt die Abteilungsgrenze **in der
+  Abfrage** (`infraHistoryScope`, `recScopeAt`), nicht mehr nach dem
+  Abschneiden. Projekte regelt `hiddenProjectIDs`. Die Lücke „filtert erst
+  nach dem Abschneiden“ ist damit geschlossen; offen bleibt, dass das Recht
+  nur „irgendwo“ gilt (`hasPerm`), nicht in der Abteilung des Vorgangs.
+- **Bäume auf allen Seiten** (0.82.98 Vorgänge, 0.82.100 Lager, 0.82.120):
+  Der Vorgangsbaum (`work_tree.go`, `buildWorkTree`) nimmt seine Zeilen aus
+  den schon abteilungsgefilterten Listen; er prüft kein Ansichtsrecht
+  selbst und ist mit Teilpaket 1 mit zu ändern.
+- **Projektmodus B1 mit „Bau-Sicht“** ist noch nicht auf `main`. Sobald er
+  dort ist, muss er dieselbe Regel nutzen (Vorgänge eines Projekts nur
+  sichtbar, wenn die Person sie sehen darf); beim Merge auf Dopplungen
+  prüfen.
+
+**Die weitesten Lücken (unverändert offen):**
 
 1. **Störungen, Tickets, Aufgaben und Wartung prüfen beim Ansehen gar kein
-   Recht** – weder Liste noch Baum, Detailseite, Kurzansicht, Historie,
-   Kommentare, Druck, Export oder Schnittstelle. Das Menü blendet nur den
-   Eintrag aus. Folge: Ein Recht „nur in Abteilung A“ an einer Rolle ohne
-   Abteilung sieht alles; eine Rolle ganz ohne Ansichtsrecht öffnet jede
-   Störung über ihre Adresse.
+   Recht** – weder Liste noch Baum, Detailseite (`FaultDetail`,
+   `TicketDetail`), Kurzansicht, Historie (`historyLogin` = jeder
+   Angemeldete), Kommentare, Druck, Export oder Schnittstelle. Das Menü
+   blendet nur den Eintrag aus (`nav.go`). Folge: Ein Recht „nur in
+   Abteilung A“ an einer Rolle ohne Abteilung sieht alles; eine Rolle ganz
+   ohne Ansichtsrecht öffnet jede Störung über ihre Adresse.
 2. **An der Anlage:** Der Reiter „Verknüpfungen“ („Offene Vorgänge an der
-   Anlage“, verknüpfte Vorgänge, Projekttitel) prüft **nichts**, nicht
-   einmal die Abteilung der Rolle. Die Anlagen-Historie prüft kein Recht je
-   Art und filtert erst nach dem Abschneiden der Seite. Der Reiter
-   „Vorgänge“ prüft das Recht nur „irgendwo“; Rüstzeiten und Stillstände
-   erscheinen dort abteilungsübergreifend.
+   Anlage“, verknüpfte Vorgänge, Projekttitel; `linkRecords`) prüft
+   **nichts**, nicht einmal die Abteilung der Rolle. Der Reiter „Vorgänge“
+   und die Historie prüfen das Recht je Art nur „irgendwo“
+   (`infraRecordKindsVisible`).
 3. **Kalender, Benachrichtigungen, Chat:** Der Kalender prüft nur „Kalender
    ansehen“ und die Rollen-Abteilung, kein Recht je Art. Die Push-Alarmseite
-   prüft das Recht nur irgendwo und keine Abteilung. Ein Chat-Verweis zeigt
-   den Titel jeder Störung und jedes Tickets. Die Rüstzeiten-Liste zeigt
-   mehr als die Rüstzeit-Detailseite erlaubt.
+   (`push.go`) prüft das Recht nur irgendwo und keine Abteilung. Ein
+   Chat-Verweis zeigt den Titel jeder Störung und jedes Tickets. Die
+   Rüstzeiten-Liste zeigt mehr als die Rüstzeit-Detailseite erlaubt.
 
 Dazu: Startseiten-Widgets, Planer, Zuweisungs-Board, Copilot und KI-Zugang
 nutzen nur die Rollen-Abteilung oder das Recht irgendwo.
@@ -217,13 +238,12 @@ Gegenstücke ersetzt.
 
 - **Rechte, die Bearbeiten oder Abschließen erlauben, schließen Ansehen
   ein** (Frage 2) – dafür ändert sich an den Daten nichts.
-- **Rollen ohne jedes Recht einer Art** (Frage 5): Empfehlung – keine
-  automatische Vergabe. Diese Rollen sehen den Menüpunkt heute schon nicht;
+- **Rollen ohne jedes Recht einer Art** (Frage 5, entschieden 08.12.2026:
+  „Nichts automatisch, vorher Bericht“): Es gibt **keine Migration und keine
+  automatische Vergabe**. Diese Rollen sehen den Menüpunkt heute schon nicht;
   das Ausblenden war gewollt. Sie sehen danach weiter alles, woran sie
   beteiligt sind. Vor dem Einspielen zeigt die Prüfabfrage unten, wen das
-  betrifft; der Administrator entscheidet je Rolle.
-- Eine Migration ist nur nötig, wenn Frage 5 mit „Ansehen überall geben“
-  beantwortet wird (Muster: Migration 183 von 0.82.3).
+  betrifft; der Anwender entscheidet je Rolle.
 
 ### Prüfabfrage vor dem Einspielen (nur lesend)
 
@@ -308,99 +328,89 @@ Jedes Teilpaket ist eine eigene Korrekturversion mit Handbuch,
 1. **Regel und Kern:** gemeinsame Prüfung (Einzelvorgang und
    Abfrage-Bedingung), Störungen, Tickets, Aufgaben, Wartung: Liste, Baum,
    Board, Kurzansicht, Vorschau, Detailseite, Druck, CSV, Anhänge und
-   Kommentare, `/api/v1`; ggf. Migration (Frage 5); Wächter 1–3.
-2. **Anlage und Planung:** Reiter „Vorgänge“, Anlagen-Historie (Filter in
-   der Abfrage), Verknüpfungen; Kalender, Startseiten-Widgets, Leitstand mit
-   Anmeldung, Planer, Zuweisungs-Board.
+   Kommentare, `/api/v1`; keine Migration (Frage 5); Wächter 1–3.
+2. **Anlage und Planung:** Reiter „Vorgänge“ und Anlagen-Historie (Recht in
+   der Abteilung statt „irgendwo“; die Abfrage-Grenze gibt es seit 0.82.113),
+   Verknüpfungen; Kalender, Startseiten-Widgets, Leitstand mit
+   Anmeldung, Planer, Zuweisungs-Board; Bau-Sicht des Projektmodus, falls
+   dann auf `main`.
 3. **Rest und Angleich:** Copilot, KI-Zugang, Push-Alarmseite,
    Chat-Verweise, Neu-anlegen-Assistent, Kategorien- und Partner-Zählung,
    „wurde umgewandelt“, Titel in Zeitbuchungen; App-Aufgaben mit „Aufgaben
    ansehen“; Rüstzeiten-Liste wie Detailseite; „beteiligt“ bei Rüstzeiten
    und Stillständen angleichen (Frage 3).
 
-## 9. Fragen an den Anwender
+## 9. Entschieden am 08.12.2026
 
-**Frage 1 – Wie spielen Rolle und Recht zusammen?**
-Heute kann eine Rolle einer Abteilung gehören, und jedes Recht kann auf eine
-Abteilung begrenzt sein.
-- **A (empfohlen):** Beides zählt. Man sieht nur, was Recht **und** Rolle
-  erlauben. Niemand sieht nach dem Update mehr als vorher. Für „Recht in
-  einer anderen Abteilung als die Rolle“ muss die Rolle ohne Abteilung
-  angelegt werden.
-- **B:** Nur das Recht zählt. Einfacher zu erklären, aber Rollen mit
-  Abteilung und Rechten „überall“ sähen sofort alle Abteilungen – alle
-  Rollen müssten vor dem Update umgestellt werden.
+Der Anwender hat alle sechs Fragen mit der jeweiligen Empfehlung
+beantwortet. Damit gilt:
 
-**Frage 2 – Wer bearbeiten darf, darf auch ansehen?**
-- **Ja (empfohlen):** Wer Störungen in Abteilung A bearbeiten oder
-  abschließen darf, sieht sie dort auch, ohne extra Ansichtsrecht. So
-  funktioniert schon das Menü.
-- **Nein:** Ansehen braucht immer das eigene Recht. Rollen mit Bearbeiten,
-  aber ohne Ansehen sehen die Vorgänge nicht mehr, bis man das Recht ergänzt.
-
-**Frage 3 – Sehen Beteiligte ihren Vorgang immer?**
-- **Ja, alle Arten gleich (empfohlen):** Wer einen Vorgang angelegt hat, ihn
-  verantwortet, ihm zugewiesen ist oder zur zuständigen Gruppe gehört, sieht
-  ihn – auch ohne Recht. Bei Rüstzeiten zählt künftig auch die Gruppe, bei
-  Stillständen auch Verantwortliche.
-- **Ja, wie heute je Art:** Rüstzeiten ohne Gruppe, Stillstände nur, wer
-  angelegt oder beendet hat.
-- **Nein:** Nur das Recht zählt. Techniker ohne Ansichtsrecht sähen ihre
-  zugewiesenen Aufträge nicht mehr.
-
-**Frage 4 – Vorgänge ohne Anlage oder an Anlagen ohne Abteilung?**
-- **Wer das Ansichtsrecht irgendwo hat (empfohlen):** wie heute beim
-  Bearbeiten. Diese Vorgänge bleiben für alle Teams sichtbar.
-- **Nur wer das Recht überall hat:** strenger; Teams mit Recht in einer
-  Abteilung sehen solche Vorgänge nicht mehr, bis die Anlage eine Abteilung
-  bekommt.
-
-**Frage 5 – Was passiert beim Update mit Rollen ganz ohne Ansichtsrecht?**
-- **Nichts automatisch, vorher Bericht (empfohlen):** Diese Rollen sehen den
-  Menüpunkt schon heute nicht; das war gewollt. Sie sehen danach nur noch,
-  woran sie beteiligt sind. Vor dem Einspielen bekommen Sie die Liste der
-  betroffenen Rollen und entscheiden je Rolle.
-- **Ansehen überall geben (wie bei Projekten 0.82.3):** Niemand verliert
-  etwas, aber danach sehen diese Rollen auch den Menüpunkt und alle
-  Vorgänge ihrer Abteilung – Einschränken ist dann Ihre Sache.
-
-**Frage 6 – Was steht an einer Stelle, die auf einen nicht sichtbaren
-Vorgang verweist (Verknüpfung, Lagerbewegung, Zeitbuchung)?**
-- **Platzhalter (empfohlen):** „Vorgang einer anderen Abteilung“ ohne Titel
-  und ohne Link. Man sieht, dass es etwas gibt; Summen und Mengen bleiben
-  stimmig. So ist es schon bei den Lagerbewegungen.
-- **Gar nichts:** Die Zeile fehlt. Dann stimmen Mengen in Lagerbewegungen
-  und Zeitsummen für diese Person nicht mehr mit dem Bestand überein.
+1. **Rolle und Recht: Beides (Weg A).** Man sieht nur, was das Recht **und**
+   die Abteilung der Rolle erlauben. Niemand sieht nach dem Update mehr als
+   vorher. Für „Recht in einer anderen Abteilung als die Rolle“ wird die
+   Rolle ohne Abteilung angelegt.
+2. **Bearbeiten schließt Ansehen ein: Ja.** Wer in einer Abteilung
+   bearbeiten, abschließen oder als Bereichsadministrator verwalten darf,
+   sieht dort auch, ohne extra Ansichtsrecht. Ein ausdrückliches Verbot des
+   Ansichtsrechts an der Person geht vor.
+3. **Beteiligte sehen ihren Vorgang immer: Ja, alle Arten gleich.** Angelegt,
+   verantwortlich, zugewiesen oder zur zuständigen Gruppe gehörend – auch
+   ohne Recht. Bei Rüstzeiten zählt künftig auch die Gruppe, bei Stillständen
+   auch Verantwortliche (Teilpaket 3).
+4. **Vorgänge ohne Anlage oder an Anlagen ohne Abteilung:** sichtbar für wen
+   das Ansichtsrecht der Art **irgendwo** hat.
+5. **Rollen ganz ohne Ansichtsrecht beim Update: nichts automatisch, vorher
+   Bericht.** Keine Migration zur Rechtevergabe; die Prüfabfrage in
+   Abschnitt 5 liefert den Bericht, der Anwender entscheidet je Rolle.
+6. **Verweis auf einen nicht sichtbaren Vorgang: Platzhalter** „Vorgang einer
+   anderen Abteilung“ ohne Titel und ohne Verweis; Summen und Mengen bleiben
+   stimmig (wie bei den Lagerbewegungen).
 
 ## 10. Für den Bau
 
-- Gemeinsame Prüfung: `viewRights` (`internal/web/view_rights.go:29`) um
-  fault, ticket, task, maintenance_task, maintenance_plan, setup, downtime
-  erweitern; `canViewRec`/`canViewRecAs` prüfen dann von selbst an allen
-  Stellen, die sie schon aufrufen (`perm_gate.go:518–527`,
-  `record_links.go:562–579` `canViewRecord`, Chat). Bearbeiten/Abschließen
-  in derselben Abteilung als Ansehen werten (Frage 2) – zentral in
-  `canViewRec`, nicht je Stelle.
+Stand `main` 0.82.120; Zeilennummern ändern sich, die Namen zählen.
+
+- Gemeinsame Prüfung: `viewRights` (`internal/web/view_rights.go`, heute nur
+  Projekt und KVP) um fault, ticket, task, maintenance_task, maintenance_plan,
+  setup, downtime erweitern; `canViewRec`/`canViewRecAs` prüfen dann von
+  selbst an allen Stellen, die sie schon aufrufen (Gate in `perm_gate.go`,
+  `canViewRecord` in `record_links.go`, Chat). Bearbeiten/Abschließen/
+  Bereichsadministrator in derselben Abteilung als Ansehen werten (Frage 2) –
+  zentral in `canViewRec`, nicht je Stelle. `involvedSource` kennt heute nur
+  Projekt, KVP und IT-Asset; es braucht die Beteiligung der neuen Arten aus
+  `scopeTables` (`dept_scope.go`).
 - Abfrage-Bedingung: neuer Baustein nach dem Vorbild `movesRefVisibleSQL`
-  (`movement_ref.go:156–300`) und `scopeCond` (`dept_scope.go:67–73`);
-  `viewFilter`/`tableIDs` (`view_rights.go:279–356`) nicht für Vorgänge
-  verwenden (lädt ganze Tabellen). Abteilung des Vorgangs wie
-  `recordDeptQuery` (`perm_gate.go:44–113`): Anlage über
+  (`movement_ref.go`), `scopeCond` (`dept_scope.go`) und `recScopeAt`
+  (`infra_records.go`, seit 0.82.113 in Reiter „Vorgänge“ und Anlagen-
+  Historie); `viewFilter`/`tableIDs` (`view_rights.go`) nicht für Vorgänge
+  verwenden (laden ganze Tabellen). Abteilung des Vorgangs wie
+  `recordDeptQuery` (`perm_gate.go`) bzw. `recordDeptSource`: Anlage über
   `infrastructure_department` ∪ Gruppe.
+- Listen und Bäume laden bisher über `scopeAllowedIDs`/`allowedIDsFor`
+  (`dept_scope.go`) alle erlaubten Kennungen; der Vorgangsbaum
+  (`workTreeFor` in `work_frame.go`) bekommt seine Karten schon gefiltert
+  (`workTreeInput`). Beides auf die neue Abfrage-Bedingung umstellen.
 - Rollen-Abteilung (`DepartmentScopeMiddleware`, `APIDepartmentScope`)
   bleibt; das Ansichtsrecht kommt dazu (Weg A, wie Projekte in
-  `dept_scope.go:429–462`).
+  `dept_scope.go`, Abschnitt `viewType`).
 - Fehlerfall: nur `deptScopeForErr`, `recordDepartmentsErr`,
   `viewDepartments`, `mayOnRecord` auf Ansehen-Wegen.
-- `scopeTables.people` (`dept_scope.go:43–60`) und `involvedSource`
-  (`view_rights.go:55–65`) zu einer Quelle für „beteiligt“ zusammenführen
+- `scopeTables.people` (`dept_scope.go`) und `involvedSource`
+  (`view_rights.go`) zu einer Quelle für „beteiligt“ zusammenführen
   (Frage 3).
-- Anlagen-Historie: Filter vor `LIMIT` (`infra_history.go:589–625`).
-- `linkRecords` (`record_links.go:404–444`) bekommt erstmals überhaupt eine
-  Prüfung.
-- App: `appViewPerm` für Aufgaben auf `tasks.view` (`app_work.go:142`).
-- Migration nur bei Frage 5 „Ansehen überall geben“; nächste freie Nummer
-  zum Zeitpunkt des Baus (heute 256), `migrations/checksums.txt` nachziehen.
+- Anlagen-Historie und Reiter „Vorgänge“: Abfrage-Grenze gibt es schon
+  (0.82.113); nur das Recht „irgendwo“ (`infraRecordKindsVisible`,
+  `infraRecordViewPerm`) durch das Recht in der Abteilung ersetzen
+  (Teilpaket 2).
+- `linkRecords` (`record_links.go`) bekommt erstmals überhaupt eine
+  Prüfung (Teilpaket 2).
+- App: `appViewPerm` für Aufgaben (`app_work.go`, heute `""`) auf
+  `tasks.view` (Teilpaket 3).
+- **Keine Migration** (Frage 5), kein neues Recht. Falls beim Bau doch eine
+  nötig wird: nächste freie Nummer zum Zeitpunkt des Baus (heute 259),
+  `migrations/checksums.txt` nachziehen.
+- Projektmodus B1 („Bau-Sicht“) ist noch nicht auf `main`; beim Merge auf
+  Doppelungen und dieselbe Regel prüfen.
 - Bekannte offene Bestandspunkte, die angrenzen und mit Teilpaket 1
   geschlossen werden sollten: `/api/v1/attachments/{id}` und
   `/api/v1/time/{id}` prüfen die Abteilung des Vorgangs nicht.
