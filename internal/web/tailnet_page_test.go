@@ -502,6 +502,30 @@ func TestTailnetFunnelRestoreHint(t *testing.T) {
 	}
 }
 
+// Der Wiederherstellungshinweis gehört zur selben Freigabe wie der Abschaltbefehl (eigener Port).
+func TestTailnetFunnelRestoreHintPerPort(t *testing.T) {
+	tmpl := loadTestTemplates(t)
+	render := func(raw string) string {
+		l := tailnetLocal{Installed: true, Readable: true, LoggedIn: true, Name: "pdh.ts.net", PDHPort: "8090"}
+		parseTailnetServe([]byte(raw), "8090", "pdh.ts.net", &l)
+		return renderPage(t, tmpl, "tailnet", tailnetPageData{Lang: "de", CanNet: true, Local: l, CardMode: cardModeView{Lang: "de"}})
+	}
+	// PDH privat auf 443, Funnel eines anderen Dienstes auf 8443: kein Hinweis
+	out := render(`{"TCP":{"443":{"HTTPS":true},"8443":{"HTTPS":true}},"Web":{` +
+		`"pdh.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8090"}}},` +
+		`"pdh.ts.net:8443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:3000"}}}},"AllowFunnel":{"pdh.ts.net:8443":true}}`)
+	if !strings.Contains(out, "tailscale funnel --https=8443 off") || strings.Contains(out, "tailscale serve --bg") {
+		t.Errorf("kein Hinweis erwartet bei Funnel auf fremdem Dienst")
+	}
+	// Funnel auf 8443 zeigt auf das PDH, 443 auf einen anderen Dienst: Hinweis mit Port 8443
+	out = render(`{"TCP":{"443":{"HTTPS":true},"8443":{"HTTPS":true}},"Web":{` +
+		`"pdh.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:3000"}}},` +
+		`"pdh.ts.net:8443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8090"}}}},"AllowFunnel":{"pdh.ts.net:8443":true}}`)
+	if !strings.Contains(out, "tailscale serve --bg --https=8443 http://127.0.0.1:8090") || strings.Contains(out, "--https=443 http") {
+		t.Errorf("Hinweis mit Port 8443 erwartet")
+	}
+}
+
 // Quelltext-Wächter: In cmd/server/main.go hängt die Spiegelsperre vor dem Einhängen der Web-Routen,
 // damit sie vor den beiden alten POST-Routen der Seite Tailnet greift.
 func TestMirrorMiddlewareBeforeWebRoutes(t *testing.T) {

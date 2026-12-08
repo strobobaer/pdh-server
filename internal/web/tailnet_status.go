@@ -126,10 +126,21 @@ type tailnetLocal struct {
 	ServeOthers    []string       // Namen anderer Hosts mit Eintrag auf 443
 	FunnelPorts    []string       // Ports mit eingeschaltetem Funnel
 	FunnelCmdPorts []string       // davon Ports, für die ein genauer Abschaltbefehl sicher passt (https, Wurzelpfad, Hintergrund)
-	FunnelOther    bool           // mindestens ein Port ohne sicheren Befehl (TCP, eigener Pfad, Vordergrund-Sitzung)
+	FunnelPDHPorts []string       // davon Ports, deren Freigabe auf das PDH zeigt (Hinweis zum Wiederherstellen)
+	FunnelOther    bool          // mindestens ein Port ohne sicheren Befehl (TCP, eigener Pfad, Vordergrund-Sitzung)
 	ServeToPDH     bool           // das Ziel ist das PDH selbst
 	PDHPort        string         // Port, auf dem dieses PDH lauscht (für den Wiederherstellungsbefehl)
 	Funnel         bool           // Funnel für Port 443 an: öffentlich im Internet
+}
+
+// FunnelToPDH: zeigt die Freigabe dieses Ports auf das PDH?
+func (t tailnetLocal) FunnelToPDH(port string) bool {
+	for _, p := range t.FunnelPDHPorts {
+		if p == port {
+			return true
+		}
+	}
+	return false
 }
 
 // SuggestURL: der Name als Vorschlag für das Feld (https://name.ts.net), leer wenn unbrauchbar.
@@ -293,7 +304,8 @@ func parseTailnetServe(raw []byte, pdhPort, selfName string, t *tailnetLocal) {
 	}
 	t.ServeNoEntry = t.ServeProxy == ""
 
-	ports := map[string]bool{} // Funnel-Port → ein genauer Abschaltbefehl passt sicher
+	pdhPorts := map[string]bool{} // Funnel-Port → der wirksame Handler dieses Ports zeigt auf das PDH
+	ports := map[string]bool{}    // Funnel-Port → ein genauer Abschaltbefehl passt sicher
 	for _, r := range cfgs {
 		for hostport, on := range r.c.AllowFunnel { // Funnel auf irgendeinem Port macht den Server öffentlich
 			if !on {
@@ -318,16 +330,25 @@ func parseTailnetServe(raw []byte, pdhPort, selfName string, t *tailnetLocal) {
 					}
 				}
 			}
+			toPDH := false
+			if eff, ok := effective[hostport]; ok && safe {
+				toPDH = serveTargetIsPDH(eff.c.Web[hostport].Handlers["/"].Proxy, pdhPort)
+			}
 			if prev, seen := ports[port]; seen {
 				safe = safe && prev // irgendwo unsicher: insgesamt unsicher
+				toPDH = toPDH && pdhPorts[port]
 			}
 			ports[port] = safe
+			pdhPorts[port] = toPDH
 		}
 	}
 	for port, safe := range ports {
 		t.FunnelPorts = append(t.FunnelPorts, port)
 		if safe {
 			t.FunnelCmdPorts = append(t.FunnelCmdPorts, port)
+			if pdhPorts[port] {
+				t.FunnelPDHPorts = append(t.FunnelPDHPorts, port)
+			}
 		} else {
 			t.FunnelOther = true
 		}
