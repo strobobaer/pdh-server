@@ -322,14 +322,28 @@ func (h *Handler) TerminalTailnetWeb(w http.ResponseWriter, r *http.Request) {
 	back := func(msg string) {
 		http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=terminal&notice="+url.QueryEscape(msg)), http.StatusSeeOther)
 	}
-	if err := r.ParseForm(); err != nil {
+	parseErr := r.ParseForm() // einmal lesen; ein Fehler schreibt nie (PostFormValue würde ihn verschlucken)
+	fromTailnet := r.PostForm.Get("back") == tailnetBackValue // Formular der Seite Tailnet: Rückleitung dorthin
+	if parseErr != nil {
+		if fromTailnet {
+			http.Redirect(w, r, tailnetBackURL("", "input"), http.StatusSeeOther)
+			return
+		}
 		back("Eingabe unlesbar")
 		return
 	}
 	if err := h.saveTailnetValues(r.Context(), r.PostForm, h.tailnetTopologyOf(r.Context())); err != nil {
+		if fromTailnet {
+			http.Redirect(w, r, tailnetBackURL("", tailnetErrKey(err)), http.StatusSeeOther)
+			return
+		}
 		back(err.Error())
 		return
 	}
 	h.eventHub().publish("", "settings")
+	if fromTailnet {
+		http.Redirect(w, r, tailnetBackURL("names", ""), http.StatusSeeOther)
+		return
+	}
 	back("Tailnet-Name gespeichert")
 }

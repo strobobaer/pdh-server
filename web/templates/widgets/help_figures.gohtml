@@ -1142,6 +1142,29 @@
 </figure>
 {{end}}
 
+{{/* Seite Tailnet in der Reihenfolge der Seite: Zustand dieses Servers, Namen, Karten, Terminals. */}}
+{{define "hb-fig-tailnet"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 640 262" role="img" aria-label="Seite Tailnet: oben der Zustand dieses Servers (angemeldet, Name im Tailnet, Adressen, https über tailscale serve); darunter die Tailnet-Namen der Server mit Vorschlag „übernehmen“; dann der Schalter „Karten nur über das Tailnet“; unten die Terminals mit Weg Tailnet oder LAN und einem Hinweis, wenn eines seit über 3 Tagen nur über das Firmennetz kommt.">
+  <rect class="bg" x="1" y="1" width="638" height="260" rx="8"/>
+  <rect class="acl" x="14" y="12" width="612" height="62" rx="8"/>
+  <text x="26" y="32" class="t-b">Dieser Server im Tailnet</text><text x="26" y="50" class="t-m">angemeldet · pdh.mein-netz.ts.net · 100.64.0.5</text><text x="26" y="65" class="t-m">https über „tailscale serve“: ja</text>
+  <rect class="bg3" x="14" y="84" width="612" height="56" rx="8"/>
+  <text x="26" y="103" class="t-b">Tailnet-Namen der Server</text>
+  <rect class="ctl" x="26" y="110" width="400" height="22" rx="5"/><text x="36" y="125">https://pdh.mein-netz.ts.net</text>
+  <rect class="ctl" x="434" y="110" width="80" height="22" rx="5"/><text x="474" y="125" class="t-c">übernehmen</text>
+  <rect class="ac" x="526" y="110" width="88" height="22" rx="5"/><text x="570" y="125" class="t-c t-w">Speichern</text>
+  <rect class="bg3" x="14" y="150" width="612" height="44" rx="8"/>
+  <text x="26" y="169" class="t-b">Anmeldung mit Karte</text><text x="26" y="185" class="t-m">Karten gehen aus jedem privaten Netz.</text>
+  <rect class="ac" x="416" y="162" width="198" height="24" rx="5"/><text x="515" y="178" class="t-c t-w">Karten nur über das Tailnet</text>
+  <rect class="bg3" x="14" y="204" width="612" height="46" rx="8"/>
+  <text x="26" y="222" class="t-b">Terminals</text>
+  <text x="26" y="240">Presse 2 · online · Weg Tailnet</text><text x="330" y="240" class="t-m">Lager · online · Weg LAN</text>
+</svg>
+<figcaption>Alles zum Tailnet auf einer Seite: oben der gelesene Zustand dieses Servers, darunter die Namen, der Kartenschalter und die Terminals.</figcaption>
+</figure>
+{{end}}
+
 {{/* Seite Netzwerk in der Reihenfolge der Seite: Karten der Server, Vorschläge vom Controller,
      Netze mit übernommenem Eintrag. „Jetzige Adresse fest einstellen“ gibt es nur bei DHCP. */}}
 {{define "hb-fig-netzwerk"}}
@@ -1556,5 +1579,39 @@
   <g class="t-m" font-size="10"><text x="4" y="38">①</text><text x="372" y="82">②</text><text x="4" y="104">③</text><text x="212" y="96">④</text><text x="590" y="120">⑤</text></g>
 </svg>
 <figcaption>① Menüband: Person (Neu, Öffnen, Bearbeiten, Einzelrechte, Rolle ändern …), Abteilung und Ansichten · ② graue Taste – der Hinweis nennt den Grund, zum Beispiel einen zu niedrigen Rang · ③ Baum mit Abteilungen, Personen und „Struktur“ · ④ Rand zum Ziehen der Breite · ⑤ Kurzansicht unter der gewählten Zeile</figcaption>
+</figure>
+{{end}}
+{{/* Rollen und Rechte in der neuen Oberfläche: links Rangstufen mit Rollen, Mitte die Rechte der gewählten Rolle, Menüband Rolle */}}
+{{define "hb-fig-rolestree"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 640 230" role="img" aria-label="Rollen und Rechte in der neuen Oberfläche: oben das Menüband mit der Gruppe Rolle, links die Rangstufen mit ihren Rollen, in der Mitte die Rechte der gewählten Rolle">
+  <rect class="win" x="1" y="1" width="638" height="228" rx="8"/>
+  <rect class="bg" x="10" y="10" width="620" height="54" rx="6"/>
+  <g font-size="8.5" class="t-c">
+    <text x="40" y="32">＋</text><text x="40" y="46" class="t-b">Rolle anlegen</text>
+    <text x="130" y="32">⇅</text><text x="130" y="46">Rang ändern</text>
+    <text x="210" y="32">▦</text><text x="210" y="46">Abteilung</text>
+    <text x="280" y="32" opacity=".45">🗑</text><text x="280" y="46" opacity=".45">Löschen</text>
+    <text x="350" y="32" opacity=".45">▣</text><text x="350" y="46" opacity=".45">Speichern</text>
+  </g>
+  <g font-size="8" class="t-m"><text x="190" y="60" text-anchor="middle">Rolle</text></g>
+  <rect class="ctl" x="400" y="68" width="230" height="18" rx="4"/><text x="408" y="81" class="t-m" font-size="8">Dafür ist ein höherer Rang nötig.</text>
+  <rect class="bg3" x="10" y="92" width="200" height="128" rx="6"/>
+  <g font-size="9" class="t-m">
+    <text x="20" y="110">▾ Rang 90</text>
+    <text x="32" y="126">Administrator</text><text x="194" y="126" text-anchor="end" class="t-b">2</text>
+    <text x="20" y="146">▾ Rang 50</text>
+    <rect class="sel" x="28" y="152" width="176" height="16" rx="3"/><text x="36" y="164" class="t-b">● Manager</text><text x="194" y="164" text-anchor="end" class="t-b">5</text>
+    <text x="36" y="182">● Techniker</text><text x="194" y="182" text-anchor="end" class="t-b">12</text>
+    <text x="20" y="206">▸ Rang 10</text>
+  </g>
+  <line class="ln" x1="216" y1="100" x2="216" y2="214" stroke-width="2"/>
+  <path class="lay" d="M222,100 a6,6 0 0 1 6,-6 H630 V220 H222 Z"/>
+  <rect class="sel" x="232" y="104" width="388" height="20" rx="4"/><text x="242" y="118" class="t-b" font-size="10">Manager</text>
+  <rect class="bg" x="232" y="130" width="388" height="80" rx="8"/><text x="244" y="148" class="t-b" font-size="9">Rechte der Rolle</text>
+  <text x="244" y="166" class="t-m" font-size="9">Abteilung · Rang · Rechte je Gruppe</text>
+  <g class="t-m" font-size="10"><text x="4" y="38">①</text><text x="372" y="82">②</text><text x="4" y="104">③</text><text x="590" y="120">④</text></g>
+</svg>
+<figcaption>① Menüband: Gruppe Rolle (anlegen, Rang ändern, Abteilung, Löschen, Speichern) · ② graue Taste – der Hinweis nennt den Grund, zum Beispiel einen zu niedrigen Rang · ③ Rangstufen von oben nach unten mit den Rollen und der Zahl ihrer Benutzer · ④ in der Mitte die Rechte der gewählten Rolle</figcaption>
 </figure>
 {{end}}

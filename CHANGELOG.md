@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.127] – 2026-12-08
+## [0.82.129] – 2026-12-08
 
 ### Neu
 - Fotos (JPEG) werden vor dem Hochladen automatisch verkleinert: höchstens 2560 Pixel an der längsten Kante. Das gilt überall, wo Dateien hochgeladen werden (Dokumente, Abschluss-Assistent, Chat, Prüfpunkte, Pflichtenhefte, Bestellungen). Bildschirmfotos und Grafiken (PNG, GIF, WebP, SVG), PDF, Word- und Excel-Dateien und Fotos unter 1 MB bleiben unverändert; ebenso Bilder für Infobildschirm, Bildschirmschoner und Terminal-Folien sowie Profilbild und Logo (volle Auflösung). Ob eine Datei ein Foto ist, erkennt PDH am Inhalt, nicht am Namen; HEIC-Fotos, die der Browser nicht lesen kann, gehen unverändert hoch (es gelten die Grenzen des Servers). Ein Foto mit Ortsangaben wird verkleinert, auch wenn es dadurch nicht kleiner würde. Easy-Modus, Terminal und die Bestellerfassung verkleinern weiter selbst auf 1600 Pixel.
@@ -25,6 +25,28 @@ im Kapitel „Versionen & Updates“ an.
 - Zu große Anhänge wurden bisher ohne Meldung übersprungen; jetzt kommt eine klare Antwort („413“) mit dem Grund.
 - Teilebild, Profilbild und Logo werden ohne Seitenwechsel hochgeladen: Lehnt der Server die Datei als zu groß ab, steht der Grund mit dem Dateinamen in der Statusleiste statt einer nackten Fehlerseite.
 - Im Chat bleibt der gesendete Text nicht mehr im Eingabefeld stehen, wenn du während des Sendens nur einen Anhang gewählt oder entfernt hast.
+## [0.82.128] – 2026-12-08
+
+### Behoben
+- Die Hilfe auf „Rollen & Rechte“ zeigt jetzt eine Skizze des Rollenbaums statt der des Einstellbaums.
+- Die Benutzerliste passt sich der Breite an: Wird es eng, fallen Kontakt, Status und Abteilung weg, und nichts läuft mehr seitlich über; Details stehen im aufgeklappten Eintrag.
+- Die Rollentabelle ist am Handy und bei schmaler Mitte lesbar: Rolle, Rang, Benutzer und Löschen stehen in einer Zeile, Abteilung und Pflichtschulungen darunter.
+- Reicht der Platz im Menüband nicht, zum Beispiel bei den Reitern einer Person, schieben sich die Funktionen seitlich (Rad, Wischen, Tab-Taste), und der Rand zeigt, dass es weitergeht.
+
+## [0.82.127] – 2026-12-08
+
+### Neu
+- Neue Seite „Tailnet“ unter Administration › Netzwerk: zeigt nur lesend, wie dieser Server im Tailnet steht (angemeldet, Name, Adressen, https über „tailscale serve“), die Tailnet-Namen der Server mit Vorschlag aus Tailscale, den Schalter „Karten nur über das Tailnet“ und die Terminals mit ihrem Weg (Tailnet oder Firmennetz) samt Hinweis nach 3 Tagen ohne Tailnet.
+- Neues Handbuch-Kapitel „Tailnet“ mit Skizze; die Kapitel „Netzwerk“, „Terminal“ und „Datennetz“ verweisen darauf.
+
+### Geändert
+- Der Schalter „Karten nur über das Tailnet“ zieht von der Seite Netzwerk auf die Seite Tailnet, die Tailnet-Namen der Server ziehen aus den Core-Einstellungen (Terminal) dorthin; an den alten Orten steht ein Verweis. Die Rechte zum Ändern bleiben wie bisher; die Seite sehen auch Benutzer, die die Tailnet-Namen bisher in den Core-Einstellungen ändern durften (sie sehen dort nur die Namen).
+
+### Sicherheit
+- Wer das Recht „Netzwerk“ hat, sieht die Tailnet-Namen der Server jetzt nur lesend auf der Seite Tailnet (bisher nur in den Core-Einstellungen für Benutzerverwalter). Geändert werden sie weiterhin nur mit dem Recht „Benutzer verwalten“ überall; die Terminal-Liste sieht nur, wer zusätzlich Terminals einrichten darf. Die Seite ruft Tailscale nur lesend und mit schlanker Umgebung auf (kein Geheimnis des PDH) und warnt deutlich, wenn Funnel den Server öffentlich im Internet erreichbar macht (mit den betroffenen Ports), und zeigt vom „serve“-Ziel nur Schema, Host und Port.
+
+### Behoben
+- Am Spiegelserver sind die Formulare der Seite Tailnet ausgeblendet („Am aktiven Server ändern“); der Zustand bleibt lesbar. Nach einem Fehler beim Speichern der Namen steht nur die Meldung da (nichts davon in der Adresse), im Formular bleiben die gespeicherten Werte.
 
 ## [0.82.126] – 2026-12-08
 

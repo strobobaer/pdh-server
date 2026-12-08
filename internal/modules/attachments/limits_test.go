@@ -32,7 +32,7 @@ func uploadRequest(t *testing.T, size int, name string) *http.Request {
 	return req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rc))
 }
 
-// Zu große Dateien kommen nicht mehr stumm durch: 413 mit klarem Satz (0.82.127). Kein Datenbankzugriff nötig,
+// Zu große Dateien kommen nicht mehr stumm durch: 413 mit klarem Satz (0.82.129). Kein Datenbankzugriff nötig,
 // weil nichts gespeichert wird.
 func TestUploadTooLargeIs413(t *testing.T) {
 	t.Chdir(t.TempDir())

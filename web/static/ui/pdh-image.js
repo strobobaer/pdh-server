@@ -1,4 +1,4 @@
-/* Fotos vor dem Hochladen verkleinern (0.82.127).
+/* Fotos vor dem Hochladen verkleinern (0.82.129).
    - Nur Fotos ab 1 MB: JPEG (an den Magic Bytes FF D8 FF erkannt) und HEIC/HEIF (ftyp mit der Marke heic, heix,
      hevc, heim oder heis als Hauptmarke oder in der Liste der verträglichen Marken; „mif1“ allein genügt nicht).
      Die Inhaltsprüfung läuft für jede Datei unter 40 MB, unabhängig vom gemeldeten Typ oder der Endung: ein PNG

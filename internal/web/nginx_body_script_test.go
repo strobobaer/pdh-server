@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// scripts/configure-pdh-nginx-websockets.sh (0.82.127): trägt client_max_body_size genau einmal in „location / {“
+// scripts/configure-pdh-nginx-websockets.sh (0.82.129): trägt client_max_body_size genau einmal in „location / {“
 // der PDH-Site ein – nur dort, nur wenn weder dort noch im server-Block der Site eine Grenze steht; eine Grenze in
 // anderen location-Blöcken (n8n, pgAdmin) zählt nicht. Der Lauf ist wiederholbar, schreibt nie direkt in die Site
 // und nimmt bei jedem Fehler (auch awk, nginx -t) die Sicherung zurück.

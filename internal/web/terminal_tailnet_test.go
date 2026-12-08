@@ -80,29 +80,18 @@ func TestTerminalTailnetSaveLoad(t *testing.T) {
 	}
 }
 
-// Die Karte erscheint nur mit Recht und nennt je Server ein Feld.
+// Die Karte in den Core-Einstellungen ist nur noch ein Verweis auf die Seite Tailnet (0.82.127);
+// ohne Recht „Netzwerk“ fehlt er, Felder gibt es dort nie mehr.
 func TestCoreSettingsTailnetCard(t *testing.T) {
 	tmpl := loadTestTemplates(t)
-	if page := renderPage(t, tmpl, "core_settings", CoreSettingsPageData{CanTerminalSettings: true, TerminalIdle: 120}); strings.Contains(page, "terminal/tailnet") {
-		t.Error("Karte ohne Server sichtbar")
+	if page := renderPage(t, tmpl, "core_settings", CoreSettingsPageData{CanTerminalSettings: true, TerminalIdle: 120}); strings.Contains(page, "terminal-tailnet") {
+		t.Error("Verweis ohne Recht sichtbar")
 	}
-	// Q3: Verbundstatus nicht lesbar – statt der Felder ein Hinweis, keine Felder
-	const unreadable = "Verbundstatus gerade nicht lesbar – die Felder erscheinen, sobald beide Server antworten. Seite in einer Minute neu laden."
-	if page := renderPage(t, tmpl, "core_settings", CoreSettingsPageData{CanTerminalSettings: true, TerminalIdle: 120, TailnetHint: tailnetHintUnreadable}); !strings.Contains(page, unreadable) || strings.Contains(page, "name=\"tailnet.") {
-		t.Error("Hinweis bei nicht lesbarem Verbundstatus fehlt oder Felder sichtbar")
+	page := renderPage(t, tmpl, "core_settings", CoreSettingsPageData{CanTerminalSettings: true, TerminalIdle: 120, CanTailnetPage: true})
+	if !strings.Contains(page, `href="/admin/network/tailnet"`) {
+		t.Error("Verweis auf die Seite Tailnet fehlt")
 	}
-	const contradiction = "Der Server meldet sich als Spiegel, ist aber nicht im Verbund eingerichtet – bitte pdh-ha prüfen."
-	if page := renderPage(t, tmpl, "core_settings", CoreSettingsPageData{CanTerminalSettings: true, TerminalIdle: 120, TailnetHint: tailnetHintContradiction}); !strings.Contains(page, contradiction) || strings.Contains(page, "Verbundstatus gerade nicht lesbar") {
-		t.Error("Hinweis zum widersprüchlichen Einzelserver fehlt oder verwechselt")
-	}
-	if page := renderPage(t, tmpl, "core_settings", CoreSettingsPageData{CanTerminalSettings: true, TerminalIdle: 120}); strings.Contains(page, "Verbundstatus gerade nicht lesbar") || strings.Contains(page, "nicht im Verbund eingerichtet") {
-		t.Error("Hinweis ohne Fehler sichtbar")
-	}
-	page := renderPage(t, tmpl, "core_settings", CoreSettingsPageData{CanTerminalSettings: true, TerminalIdle: 120,
-		TailnetServers: []tailnetServerView{{Name: "pdh", Self: true, Value: "https://pdh.t-1.ts.net"}, {Name: "pdh-server"}}})
-	for _, want := range []string{"action=\"/core/settings/terminal/tailnet\"", "name=\"tailnet.pdh\"", "name=\"tailnet.pdh-server\"", "value=\"https://pdh.t-1.ts.net\"", "(dieser Server)"} {
-		if !strings.Contains(page, want) {
-			t.Errorf("fehlt: %s", want)
-		}
+	if strings.Contains(page, "name=\"tailnet.") || strings.Contains(page, "action=\"/core/settings/terminal/tailnet\"") {
+		t.Error("Formular der Tailnet-Namen noch in den Core-Einstellungen")
 	}
 }

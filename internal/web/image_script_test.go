@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// pdh-image.js (0.82.127): Fotos verkleinern, Grenzen melden, Fänger für Dateifelder (Node, gespielter Browser).
+// pdh-image.js (0.82.129): Fotos verkleinern, Grenzen melden, Fänger für Dateifelder (Node, gespielter Browser).
 func TestImageScriptBehaviour(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
