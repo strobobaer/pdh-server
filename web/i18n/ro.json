@@ -2756,5 +2756,9 @@
  "Ziel von „serve“": "Ținta „serve”",
  "zuletzt gemeldet": "ultima raportare",
  "Eingabe unlesbar": "Intrare ilizibilă",
- "Ein Server ist nicht (mehr) bekannt – bitte die Seite neu laden.": "Un server nu mai este cunoscut – reîncarcă pagina."
+ "Ein Server ist nicht (mehr) bekannt – bitte die Seite neu laden.": "Un server nu mai este cunoscut – reîncarcă pagina.",
+ "kein Serve-Eintrag für diesen Server": "nicio intrare serve pentru acest server",
+ "Einträge auf Port 443 haben nur:": "Intrări pe portul 443 au doar:",
+ "Funnel ist eingeschaltet: Der Server ist öffentlich im Internet erreichbar. Betroffene Ports:": "Funnel este activat: serverul este accesibil public pe internet. Porturi afectate:",
+ "Bitte je Port abschalten:": "Dezactivează pentru fiecare port:"
 }

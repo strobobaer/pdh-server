@@ -2756,5 +2756,9 @@
  "Ziel von „serve“": "“serve” hedefi",
  "zuletzt gemeldet": "son bildirim",
  "Eingabe unlesbar": "Giriş okunamadı",
- "Ein Server ist nicht (mehr) bekannt – bitte die Seite neu laden.": "Bir sunucu artık bilinmiyor – lütfen sayfayı yenileyin."
+ "Ein Server ist nicht (mehr) bekannt – bitte die Seite neu laden.": "Bir sunucu artık bilinmiyor – lütfen sayfayı yenileyin.",
+ "kein Serve-Eintrag für diesen Server": "bu sunucu için serve girişi yok",
+ "Einträge auf Port 443 haben nur:": "443 numaralı bağlantı noktasında yalnızca şunların girişi var:",
+ "Funnel ist eingeschaltet: Der Server ist öffentlich im Internet erreichbar. Betroffene Ports:": "Funnel açık: sunucu internetten herkese açık. Etkilenen bağlantı noktaları:",
+ "Bitte je Port abschalten:": "Lütfen her bağlantı noktası için kapatın:"
 }

@@ -110,18 +110,21 @@ func classifyTailnetErr(err error) tailnetProblem {
 
 // tailnetLocal: das Wenige, das die Seite zeigt.
 type tailnetLocal struct {
-	Installed  bool           // tailscale gefunden
-	Readable   bool           // Abfrage hat geantwortet
-	Problem    tailnetProblem // wenn nicht lesbar
-	LoggedIn   bool           // BackendState == Running
-	State      string         // Zustand wie von Tailscale gemeldet (nur eine Auswahl wird gezeigt)
-	Name       string         // Name im Tailnet ohne Punkt am Ende
-	Addrs      []string       // Tailnet-Adressen
-	ServeKnown bool           // serve status gelesen
-	ServeHTTPS bool           // https auf Port 443 wird durch „tailscale serve“ bedient
-	ServeProxy string         // Ziel von „/“ auf Port 443
-	ServeToPDH bool           // das Ziel ist das PDH selbst
-	Funnel     bool           // Funnel für Port 443 an: öffentlich im Internet
+	Installed    bool           // tailscale gefunden
+	Readable     bool           // Abfrage hat geantwortet
+	Problem      tailnetProblem // wenn nicht lesbar
+	LoggedIn     bool           // BackendState == Running
+	State        string         // Zustand wie von Tailscale gemeldet (nur eine Auswahl wird gezeigt)
+	Name         string         // Name im Tailnet ohne Punkt am Ende
+	Addrs        []string       // Tailnet-Adressen
+	ServeKnown   bool           // serve status gelesen
+	ServeHTTPS   bool           // https auf Port 443 wird durch „tailscale serve“ bedient
+	ServeProxy   string         // Ziel von „/“ auf Port 443 für den eigenen Namen (nur Schema, Host, Port)
+	ServeNoEntry bool           // kein Serve-Eintrag auf 443 für diesen Server
+	ServeOthers  []string       // Namen anderer Hosts mit Eintrag auf 443
+	FunnelPorts  []string       // Ports mit eingeschaltetem Funnel
+	ServeToPDH   bool           // das Ziel ist das PDH selbst
+	Funnel       bool           // Funnel für Port 443 an: öffentlich im Internet
 }
 
 // SuggestURL: der Name als Vorschlag für das Feld (https://name.ts.net), leer wenn unbrauchbar.
@@ -221,42 +224,60 @@ func parseTailnetServe(raw []byte, pdhPort, selfName string, t *tailnetLocal) {
 	if p, ok := sv.TCP["443"]; ok && p.HTTPS {
 		t.ServeHTTPS = true
 	}
-	// Maßgeblich ist der Eintrag des eigenen Namens auf 443 (feste Reihenfolge, nie Map-Zufall);
-	// gibt es keinen, gilt der erste Eintrag auf 443 in sortierter Reihenfolge.
+	// Maßgeblich ist nur der Eintrag des eigenen Namens auf 443. Fehlt er, wird nie auf einen fremden
+	// Host ausgewichen: ServeNoEntry, ServeToPDH bleibt false; andere Hosts stehen nur als Namensliste.
 	keys := make([]string, 0, len(sv.Web))
 	for k := range sv.Web {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	chosen := ""
 	for _, hostport := range keys {
 		host, port, err := net.SplitHostPort(hostport)
 		if err != nil || port != "443" {
 			continue
 		}
-		if strings.EqualFold(strings.TrimSuffix(host, "."), selfName) && selfName != "" {
-			chosen = hostport
-			break
-		}
-		if chosen == "" {
-			chosen = hostport
-		}
-	}
-	if chosen != "" {
-		if h, ok := sv.Web[chosen].Handlers["/"]; ok {
-			t.ServeProxy = h.Proxy
-			if len(t.ServeProxy) > 120 {
-				t.ServeProxy = t.ServeProxy[:120]
+		host = strings.ToLower(strings.TrimSuffix(host, "."))
+		if selfName == "" || host != selfName {
+			if len(t.ServeOthers) < 5 && len(host) <= 80 {
+				t.ServeOthers = append(t.ServeOthers, host)
 			}
+			continue
+		}
+		if h, ok := sv.Web[hostport].Handlers["/"]; ok {
+			t.ServeProxy = safeProxy(h.Proxy)
 			t.ServeToPDH = serveTargetIsPDH(h.Proxy, pdhPort)
 		}
 	}
-	for _, on := range sv.AllowFunnel { // Funnel auf irgendeinem Port macht den Server öffentlich
-		if on {
-			t.Funnel = true
+	t.ServeNoEntry = t.ServeProxy == ""
+	ports := map[string]bool{}
+	for hostport, on := range sv.AllowFunnel { // Funnel auf irgendeinem Port macht den Server öffentlich
+		if !on {
+			continue
+		}
+		if _, port, err := net.SplitHostPort(hostport); err == nil && len(port) <= 5 {
+			ports[port] = true
 		}
 	}
+	for port := range ports {
+		t.FunnelPorts = append(t.FunnelPorts, port)
+	}
+	sort.Strings(t.FunnelPorts)
+	t.Funnel = len(t.FunnelPorts) > 0
 }
+
+// safeProxy: vom Proxy-Ziel nur Schema, Host und Port – nie Benutzerangaben, Pfad oder Query.
+func safeProxy(proxy string) string {
+	u, err := url.Parse(proxy)
+	if err != nil || u.Host == "" || u.Scheme == "" {
+		return "?"
+	}
+	out := u.Scheme + "://" + u.Host
+	if len(out) > 120 {
+		out = out[:120]
+	}
+	return out
+}
+
 // flagRejected: lehnt die Tailscale-Version nur das Flag --peers ab?
 func flagRejected(err error) bool {
 	m := strings.ToLower(err.Error())

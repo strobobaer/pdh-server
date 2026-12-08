@@ -2756,5 +2756,9 @@
  "Ziel von „serve“": "Target of “serve”",
  "zuletzt gemeldet": "last reported",
  "Eingabe unlesbar": "Input unreadable",
- "Ein Server ist nicht (mehr) bekannt – bitte die Seite neu laden.": "A server is no longer known – please reload the page."
+ "Ein Server ist nicht (mehr) bekannt – bitte die Seite neu laden.": "A server is no longer known – please reload the page.",
+ "kein Serve-Eintrag für diesen Server": "no serve entry for this server",
+ "Einträge auf Port 443 haben nur:": "Only these have entries on port 443:",
+ "Funnel ist eingeschaltet: Der Server ist öffentlich im Internet erreichbar. Betroffene Ports:": "Funnel is on: the server is publicly reachable on the internet. Affected ports:",
+ "Bitte je Port abschalten:": "Please switch off per port:"
 }
