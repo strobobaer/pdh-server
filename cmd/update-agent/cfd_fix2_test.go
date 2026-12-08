@@ -119,15 +119,23 @@ func TestCfdRollbackHandlerNeedsVersion(t *testing.T) {
 
 // C3: Steuerzeichen zuerst entfernen, dann schwärzen; maskierte Anführungszeichen im Wert.
 func TestCfdCleanByRedactsAfterStripping(t *testing.T) {
-	for _, in := range []string{
-		"Anna --tok\x01en geheim123",
-		"Anna --token\x02 geheim123",
-		"Anna eyJhIjoiYWJjZGVm\x03Z2hpamts+bW5vcHFy/c3R1dnd4=",
-		"Anna --token \"ab\\\"cd geheim123\" x",
+	for _, c := range []struct {
+		in   string
+		gone []string // kein Rest des Werts im Ergebnis
+	}{
+		{"Anna --tok\x01en geheim123", []string{"geheim123"}},
+		{"Anna --token\x02 geheim123", []string{"geheim123"}},
+		{"Anna eyJhIjoiYWJjZGVm\x03Z2hpamts+bW5vcHFy/c3R1dnd4=", []string{"eyJ", "Z2hpamts", "YWJjZGVm"}},
+		{"Anna --token \"ab\\\"cd geheim123\" x", []string{"ab", "cd", "geheim123", "\\"}},
 	} {
-		got := cfdCleanBy(in)
-		if strings.Contains(got, "geheim123") || strings.Contains(got, "Z2hpamts") || strings.Contains(got, "cd") && strings.Contains(got, "--token") {
-			t.Errorf("%q -> %q", in, got)
+		got := cfdCleanBy(c.in)
+		for _, g := range c.gone {
+			if strings.Contains(got, g) {
+				t.Errorf("%q -> %q enthält noch %q", c.in, got, g)
+			}
+		}
+		if !strings.HasPrefix(got, "Anna") {
+			t.Errorf("%q -> %q: Name verloren", c.in, got)
 		}
 	}
 	if got := cfdRedact(`run --token "ab\"cd geheim123" --no-autoupdate`); strings.Contains(got, "geheim123") || strings.Contains(got, "cd") || !strings.Contains(got, "--no-autoupdate") {

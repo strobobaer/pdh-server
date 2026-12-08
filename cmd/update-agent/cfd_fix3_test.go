@@ -2,6 +2,8 @@ package main
 
 import (
 	"errors"
+	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -134,5 +136,54 @@ func TestCfdRollbackHandlerRefusalsFirst(t *testing.T) {
 		if code == 200 || m["error"] != cfdClusterMsg {
 			t.Fatalf("%s: %d %+v", body, code, m)
 		}
+	}
+}
+
+// F3: C1, Rückfall-Zweig – ein Lauf „zurück“ beendet die Störung nur nach geprüftem Tunnel.
+func TestCfdOutBackBrokenOnlyWithTunnelCheck(t *testing.T) {
+	for _, c := range []struct {
+		verified bool
+		want     bool
+	}{{true, false}, {false, true}} {
+		s := newCfdSc(t)
+		s.presetBroken()
+		j := cfdJob{ID: "cfd-back", Kind: cfdKindUpdate, From: "2026.11.2", To: "2026.12.0", TunnelVerified: c.verified}
+		s.a.cfdFinish(&j, cfdOutBack, "zurück")
+		s.wantBroken(c.want, "Rückfall, Tunnel geprüft: "+strconv.FormatBool(c.verified))
+	}
+}
+
+// F3: Eine alte Zustandsdatei (nur last_run „gestört“ oder „unklar“) gilt gleich nach dem Laden als gestört.
+func TestCfdLoadCarriesBrokenRun(t *testing.T) {
+	for _, outcome := range []string{cfdOutBroken, cfdOutUnclear} {
+		s := newCfdSc(t)
+		old := `{"last_run":{"id":"cfd-x","kind":"update","from":"2026.11.2","to":"2026.12.0","outcome":"` + outcome + `","message":"m","ok":false}}`
+		if err := os.WriteFile(cfdStateFile(), []byte(old), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		s.a.cfdLoad()
+		_, st := s.a.cfdSnapshot()
+		if st.BrokenRun == nil || st.BrokenRun.Outcome != outcome {
+			t.Errorf("%s: nach cfdLoad keine Störung: %+v", outcome, st.BrokenRun)
+		}
+	}
+}
+
+// F3: „Abgebrochen von“ wird über den Handler geschwärzt gespeichert (Token, Steuerzeichen).
+func TestCfdAbortHandlerRedactsBy(t *testing.T) {
+	c := newCfdAPI(t)
+	if _, err := c.a.startCfdJob(t.Context(), cfdUpdateReq("2026.12.0")); err != nil {
+		t.Fatal(err)
+	}
+	body := `{"by":"Anna --tok\u0001en geheim123 \u0002eyJhIjoiYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4"}`
+	if code, m := c.do("POST", "/v1/cloudflared/job/abort", body); code != 200 {
+		t.Fatalf("%d %+v", code, m)
+	}
+	j, _ := c.a.cfdSnapshot()
+	if j.AbortedBy == "" || strings.Contains(j.AbortedBy, "geheim123") || strings.Contains(j.AbortedBy, "eyJ") || strings.ContainsAny(j.AbortedBy, "\x01\x02") {
+		t.Errorf("AbortedBy: %q", j.AbortedBy)
+	}
+	if strings.Contains(j.Result, "geheim123") || strings.Contains(j.Result, "eyJ") {
+		t.Errorf("Ergebnis: %q", j.Result)
 	}
 }
