@@ -383,6 +383,8 @@ func TestCfdAPIMessages(t *testing.T) {
 	}{
 		{403, map[string]string{"X-RateLimit-Remaining": "0"}, errCfdRateLimit},
 		{429, nil, errCfdRateLimit},
+		{429, map[string]string{"Retry-After": "120"}, errCfdRateLimit},
+		{403, map[string]string{"Retry-After": "120"}, errCfdRateLimit},
 		{403, nil, errCfdGitHub},
 		{404, nil, errCfdNotFound},
 		{500, nil, errCfdGitHub},
@@ -396,6 +398,17 @@ func TestCfdAPIMessages(t *testing.T) {
 		if _, err := a.cfdFetchRelease(t.Context(), "2026.12.0"); !errors.Is(err, c.want) {
 			t.Errorf("%d %v: %v", c.status, c.hdr, err)
 		}
+	}
+}
+
+func TestCfdLimitMessageHasTime(t *testing.T) {
+	a, _ := cfdTestAgent(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "1200")
+		http.Error(w, "Wortlaut", 429)
+	}))
+	_, err := a.cfdFetchRelease(t.Context(), "2026.12.0")
+	if !errors.Is(err, errCfdRateLimit) || !strings.Contains(err.Error(), "Wieder möglich ab ") || strings.Contains(err.Error(), "Wortlaut") {
+		t.Errorf("Text: %v", err)
 	}
 }
 

@@ -20,6 +20,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -220,6 +221,43 @@ func (a *updateAgent) cfdClient(timeout time.Duration, redirect func(req *http.R
 
 func cfdNoRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
+// cfdLimitError: Abfragegrenze von GitHub (60 je Stunde und Internet-Adresse ohne Anmeldung);
+// zählt für errors.Is als errCfdRateLimit, nennt aber den Zeitpunkt (Ortszeit).
+type cfdLimitError struct{ Reset time.Time }
+
+func (e *cfdLimitError) Is(target error) bool { return target == errCfdRateLimit }
+
+func (e *cfdLimitError) Error() string {
+	msg := "GitHub lässt gerade keine weiteren Abfragen zu (Grenze von 60 je Stunde für dieses Netz erreicht)."
+	if !e.Reset.IsZero() {
+		r, now := e.Reset.Local(), time.Now().Local()
+		label := r.Format("15:04") + " Uhr"
+		if r.Format("2006-01-02") != now.Format("2006-01-02") {
+			label = r.Format("02.01.2006 15:04") + " Uhr"
+		}
+		msg += " Wieder möglich ab " + label + "."
+	}
+	return msg
+}
+
+// cfdLimitFrom liest den Zeitpunkt aus Retry-After (Sekunden oder Datum) bzw. X-RateLimit-Reset.
+func cfdLimitFrom(resp *http.Response, now time.Time) error {
+	e := &cfdLimitError{}
+	if ra := strings.TrimSpace(resp.Header.Get("Retry-After")); ra != "" {
+		if s, err := strconv.Atoi(ra); err == nil && s >= 0 {
+			e.Reset = now.Add(time.Duration(s) * time.Second)
+		} else if t, err := http.ParseTime(ra); err == nil {
+			e.Reset = t
+		}
+	}
+	if e.Reset.IsZero() {
+		if s, err := strconv.ParseInt(strings.TrimSpace(resp.Header.Get("X-RateLimit-Reset")), 10, 64); err == nil && s > 0 {
+			e.Reset = time.Unix(s, 0)
+		}
+	}
+	return e
+}
+
 func (a *updateAgent) cfdAPIGet(ctx context.Context, path string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.cfdAPIBaseURL()+path, nil)
 	if err != nil {
@@ -237,8 +275,8 @@ func (a *updateAgent) cfdAPIGet(ctx context.Context, path string) ([]byte, error
 		log.Printf("cloudflared: GitHub-Abfrage: HTTP %d", resp.StatusCode)
 		switch {
 		case resp.StatusCode == http.StatusTooManyRequests,
-			resp.StatusCode == http.StatusForbidden && resp.Header.Get("X-RateLimit-Remaining") == "0":
-			return nil, errCfdRateLimit
+			resp.StatusCode == http.StatusForbidden && (resp.Header.Get("X-RateLimit-Remaining") == "0" || resp.Header.Get("Retry-After") != ""):
+			return nil, cfdLimitFrom(resp, time.Now())
 		case resp.StatusCode == http.StatusNotFound:
 			return nil, errCfdNotFound
 		}
