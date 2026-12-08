@@ -352,7 +352,7 @@ const MT_TYPES = {checkbox: 'Abhaken', number: 'Messwert', text: 'Freitext'};
 async function mtJSON(url, opts){
   const res = await fetch(url, Object.assign({credentials:'same-origin'}, opts || {}));
   if(res.status === 413 && window.pdhImage){ // zu groß, auch von nginx (HTML): übersetzter Satz mit den Dateinamen
-    throw new Error(pdhImage.failText(413, opts && opts.body instanceof FormData ? opts.body.getAll('files') : []));
+    throw new Error(pdhImage.failText(413, opts && opts.body instanceof FormData ? opts.body.getAll('files') : [], res));
   }
   const json = await res.json().catch(() => ({}));
   if(!res.ok || json.success === false) throw new Error(json.error || ('HTTP ' + res.status));

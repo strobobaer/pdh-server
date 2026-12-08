@@ -649,7 +649,7 @@
     try{
       const r = await fetch(url, {method: 'POST', credentials: 'same-origin', body: fd});
       if(!r.ok && r.status === 413 && window.pdhImage && typeof showGlobalError === 'function'){ // zu groß, auch von nginx (HTML)
-        const m = pdhImage.failText(413, photos); showGlobalError(m, m);
+        const m = pdhImage.failText(413, photos, r); showGlobalError(m, m);
       }
       return r.ok;
     }catch(e){ return false; }

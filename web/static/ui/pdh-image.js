@@ -290,7 +290,7 @@
     }
   }
 
-  win.pdhImage = { fit: fit, prepare: prepare, report: reportQuiet, failText: failText, skipped: skipped, needsWork: needsWork, totalFor: totalFor, sniff: sniff, parseJpeg: parseJpeg };
+  win.pdhImage = { fit: fit, prepare: prepare, report: reportQuiet, failText: failText, idle: idle, skipped: skipped, needsWork: needsWork, totalFor: totalFor, sniff: sniff, parseJpeg: parseJpeg };
   doc.addEventListener('change', onChange, true);
   doc.addEventListener('submit', onSubmit, true);
 })(window);

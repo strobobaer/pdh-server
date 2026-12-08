@@ -131,7 +131,7 @@
       st.textContent = 'Lädt hoch …';
       try{
         const r = await fetch('/display/upload', {method: 'POST', body: fd, credentials: 'same-origin'});
-        if(r.status === 413 && window.pdhImage) throw new Error(pdhImage.failText(413, fd.getAll('files'))); // auch von nginx (HTML)
+        if(r.status === 413 && window.pdhImage) throw new Error(pdhImage.failText(413, fd.getAll('files'), r)); // auch von nginx (HTML)
         const j = await r.json().catch(() => ({}));
         if(!r.ok || !j.success) throw new Error(j.error || ('HTTP ' + r.status));
         docs = docs.concat(j.docs); sync(); st.textContent = j.docs.length + ' Datei(en) hochgeladen – zum Übernehmen speichern.';

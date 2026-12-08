@@ -295,7 +295,7 @@ async function api(method, url, body){
   const res = await fetch(url, opt);
   if(res.status === 204) return null;
   if(res.status === 413 && window.pdhImage){ // zu groß (auch nginx antwortet mit HTML): übersetzter Satz mit Dateinamen
-    throw new Error(pdhImage.failText(413, body instanceof FormData ? body.getAll('files') : []));
+    throw new Error(pdhImage.failText(413, body instanceof FormData ? body.getAll('files') : [], res));
   }
   const data = await res.json().catch(() => ({}));
   if(!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
@@ -565,7 +565,7 @@ $('chat-msgs').addEventListener('drop', e => { e.preventDefault(); addFiles([...
 // Gesamtgrenze einer Nachricht: was nginx je Anfrage durchlässt (kleiner als 10 × 25 MB des Servers); sie gilt
 // für alle wartenden Dateien zusammen, nicht je Auswahl
 function addFiles(files){
-  const totalMB = ((window.PDH_BOOT && PDH_BOOT.upload && PDH_BOOT.upload.requestMB) || 64);
+  const totalMB = ((window.PDH_BOOT && PDH_BOOT.upload && PDH_BOOT.upload.requestMB) || 64) - 1; // 1 MB Zuschlag für den Multipart-Rumpf: die Dateisumme liegt knapp unter der Grenze
   const sum = () => S.pendingFiles.reduce((n, f) => n + f.size, 0) / 1048576;
   const ready = window.pdhImage ? pdhImage.prepare(files, {maxFileMB: 25, maxTotalMB: Math.max(0.001, totalMB - sum()), noShrink: false}).then(r => { pdhImage.report(r); return r.files; }) : Promise.resolve(files);
   S.preparing = (S.preparing || 0) + 1; // Senden wartet, bis die Fotos fertig sind
@@ -576,7 +576,7 @@ function addFiles(files){
     for(const f of fs){ if(s + f.size / 1048576 > totalMB){ over.push(f.name); } else { s += f.size / 1048576; kept.push(f); } }
     S.pendingFiles.push(...kept); renderPending();
     if(over.length && typeof showGlobalError === 'function'){ const m = `${over.join(', ')}: ` + (window.pdhT ? pdhT('Zusammen zu groß (%s MB) – höchstens %s MB auf einmal.') : 'Zusammen zu groß (%s MB) – höchstens %s MB auf einmal.').replace('%s', s.toFixed(1).replace('.', ',')).replace('%s', String(totalMB)); showGlobalError(m, m); }
-  }).finally(() => { S.preparing--; });
+  }).finally(() => { S.preparing--; if(!S.preparing && window.pdhImage && pdhImage.idle) pdhImage.idle(); }); // „Bilder werden verkleinert“ endet immer
 }
 function renderPending(){
   $('pending-files').innerHTML = S.pendingFiles.map((f, i) => `<span class="file-chip"><i class="ti ti-file"></i> ${esc(f.name)} <small>${fmtSize(f.size)}</small> <i class="ti ti-x" style="cursor:pointer" onclick="Chat.unfile(${i})"></i></span>`).join('');
