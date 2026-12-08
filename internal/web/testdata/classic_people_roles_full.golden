@@ -1,0 +1,185 @@
+===== full =====
+
+<div style="margin-bottom:14px">
+  <h1 style="font-size:19px;font-weight:600">Rollen &amp; Berechtigungen</h1>
+  <p style="font-size:12px;color:var(--muted);margin-top:3px">3 Rollen · 2 Rechte in 1 Gruppen · Ausnahmen für einzelne Personen unter Benutzer → Einzelrechte</p>
+</div>
+<div class="rec-msg ok" role="status">Gespeichert.</div>
+
+
+<style>
+.rl-table{width:100%;border-collapse:collapse;font-size:13px}
+.rl-table th{text-align:left;font-size:11.5px}
+.rl-table td{padding:8px 10px;vertical-align:middle}
+.rl-key{font-size:11px;color:var(--muted);font-family:ui-monospace,monospace}
+.rl-tag{font-size:10.5px;padding:1px 6px;border-radius:4px;background:var(--bg3);color:var(--muted);margin-left:6px}
+.rl-in{width:64px;padding:4px 6px;font:inherit;font-size:12.5px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);text-align:center}
+.rl-sel{max-width:180px;padding:4px 6px;font:inherit;font-size:12.5px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text)}
+.rl-new{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:flex-end;margin-top:12px;padding-top:12px;border-top:1px solid var(--border)}
+.rl-new label{display:flex;flex-direction:column;gap:3px;font-size:11.5px;color:var(--muted)}
+.rl-new input{min-width:0}
+ 
+.pm-bar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:10px}
+.pm-search{flex:1 1 240px;max-width:360px}
+.pm-legend{font-size:11.5px;color:var(--muted);display:flex;gap:12px;flex-wrap:wrap}
+.pm-wrap{overflow:auto;max-height:calc(100vh - 230px);border:1px solid var(--border);border-radius:8px}
+.pm{border-collapse:separate;border-spacing:0;font-size:12.5px;width:100%}
+.pm th,.pm td{padding:6px 10px;border-bottom:1px solid var(--border);background:var(--bg2)}
+.pm thead th{position:sticky;top:0;z-index:3;text-align:center;white-space:nowrap;font-size:12px;vertical-align:bottom}
+.pm thead th small{display:block;font-weight:400;font-size:10.5px;color:var(--muted)}
+.pm .pm-first{position:sticky;left:0;z-index:2;text-align:left;min-width:260px;max-width:420px}
+.pm thead .pm-first{z-index:4}
+.pm .pm-first .rl-key{display:block}
+.pm td{text-align:center}
+.pm tr.pm-head td{background:var(--bg3);font-weight:600;cursor:pointer;user-select:none}
+.pm tr.pm-head .pm-first{background:var(--bg3)}
+.pm tr.pm-head .pm-first i{transition:transform .15s;margin-right:4px}
+.pm tbody.closed tr.pm-head .pm-first i{transform:rotate(-90deg)}
+.pm tbody.closed tr.pm-row{display:none}
+.pm tbody.pm-hidden{display:none}
+.pm tr.pm-row.pm-hidden{display:none}
+.pm tr.pm-row:hover td{background:var(--fill-hover, var(--bg3))}
+.pm input[type=checkbox]{width:17px;height:17px;cursor:pointer}
+.pm input[type=checkbox]:disabled{cursor:not-allowed;opacity:.45}
+.pm .pm-lock{font-size:12px;color:var(--muted);vertical-align:middle}
+.pm .pm-dep{display:none;margin:2px auto 0;max-width:86px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:inherit;font-size:10px;line-height:1.3;padding:1px 5px;border:1px solid var(--border);border-radius:6px;background:var(--bg3);color:var(--muted);cursor:pointer}
+.pm td:hover .pm-dep,.pm td:focus-within .pm-dep{display:block}
+.pm .pm-dep.set{display:block;color:var(--accent);border-color:var(--accent);font-weight:600}
+.pm-dep-pop{position:absolute;z-index:700;background:var(--bg2);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow-card,0 8px 24px rgba(0,0,0,.25));padding:10px;width:260px;display:flex;flex-direction:column;gap:6px;font-size:12.5px}
+.pm-dep-pop[hidden]{display:none}
+.pm-dep-act{display:flex;gap:6px;justify-content:flex-end}
+.pm .pm-n{font-weight:400;color:var(--muted);font-size:11.5px;margin-left:6px}
+</style>
+
+
+<div class="card" style="margin-bottom:14px">
+  <div class="card-title"><span><i class="ti ti-shield-lock"></i> Rollen</span><span class="sc-sub" style="font-weight:400;font-size:11.5px;color:var(--muted)">Höherer Rang = mehr Befugnis; du verwaltest nur Rollen mit niedrigerem Rang als deinem.</span></div>
+  <div style="overflow-x:auto">
+  <table class="rl-table">
+    <thead><tr><th>Rolle</th><th title="Rangstufe in der Hierarchie">Rang</th><th title="Wer diese Rolle hat, sieht nur Vorgänge dieser Abteilung (und ihrer Unterabteilungen) – leer oder übergeordnete Abteilung = alles">Abteilung (Sichtbarkeit)</th><th>Pflichtschulungen</th><th>Benutzer</th><th></th></tr></thead>
+    <tbody>
+    
+    <tr>
+      <td><b>Administrator</b><span class="rl-tag">eingebaut</span><div class="rl-key">admin</div></td>
+      <td>100</td>
+      <td></td>
+      <td style="font-size:12px;color:var(--muted)">–</td>
+      <td><a href="/users?role=admin" title="Benutzer mit dieser Rolle anzeigen" style="color:var(--accent)">1</a></td>
+      <td style="text-align:right"></td>
+    </tr>
+    
+    <tr>
+      <td><b>Manager</b><div class="rl-key">manager</div></td>
+      <td><input type="number" min="0" value="70" id="role-level-r1" class="rl-in" onchange="saveRoleLevel(this,'r1')" aria-label="Rang der Rolle Manager"></td>
+      <td><select class="rl-sel" onchange="saveRoleDepartment(this,'r1')" aria-label="Abteilung der Rolle Manager">
+          <option value="">– alle Abteilungen –</option>
+          <option value="d1" selected>Instandhaltung</option>
+        </select></td>
+      <td style="font-size:12px;color:var(--muted)"><i class="ti ti-school"></i> Erste Hilfe</td>
+      <td><a href="/users?role=manager" title="Benutzer mit dieser Rolle anzeigen" style="color:var(--accent)">2</a></td>
+      <td style="text-align:right">
+        <form method="POST" action="/admin/roles/r1/delete-web" style="display:inline" onsubmit="return confirm('Rolle Manager wirklich löschen? 2 Benutzer haben sie noch.')">
+          <button type="submit" class="btn-icon" title="Rolle löschen" aria-label="Rolle Manager löschen"><i class="ti ti-trash"></i></button>
+        </form></td>
+    </tr>
+    
+    <tr>
+      <td><b>Mitarbeiter</b><div class="rl-key">worker</div></td>
+      <td><input type="number" min="0" value="30" id="role-level-r2" class="rl-in" onchange="saveRoleLevel(this,'r2')" aria-label="Rang der Rolle Mitarbeiter"></td>
+      <td><select class="rl-sel" onchange="saveRoleDepartment(this,'r2')" aria-label="Abteilung der Rolle Mitarbeiter">
+          <option value="">– alle Abteilungen –</option>
+          <option value="d1" >Instandhaltung</option>
+        </select></td>
+      <td style="font-size:12px;color:var(--muted)">–</td>
+      <td><a href="/users?role=worker" title="Benutzer mit dieser Rolle anzeigen" style="color:var(--accent)">5</a></td>
+      <td style="text-align:right">
+        <form method="POST" action="/admin/roles/r2/delete-web" style="display:inline" onsubmit="return confirm('Rolle Mitarbeiter wirklich löschen? 5 Benutzer haben sie noch.')">
+          <button type="submit" class="btn-icon" title="Rolle löschen" aria-label="Rolle Mitarbeiter löschen"><i class="ti ti-trash"></i></button>
+        </form></td>
+    </tr>
+    
+    </tbody>
+  </table>
+  </div>
+  <form method="POST" action="/admin/roles" class="rl-new">
+    <label>Schlüssel (technisch)<input name="key" class="form-input" pattern="[a-z0-9_]+" title="nur Kleinbuchstaben, Ziffern, Unterstrich" placeholder="z. B. einkauf" required style="width:150px"></label>
+    <label>Anzeigename<input name="label" class="form-input" placeholder="z. B. Einkauf" required style="width:180px"></label>
+    <label>Rang<input type="number" min="0" name="level" class="form-input" value="80" required style="width:80px"></label>
+    <button type="submit" class="btn btn-primary btn-small"><i class="ti ti-plus"></i> Rolle anlegen</button>
+  </form>
+</div>
+
+
+<div class="card">
+  <div class="card-title"><span><i class="ti ti-checkbox"></i> Berechtigungs-Matrix</span></div>
+  <div class="pm-bar">
+    <input type="search" class="form-input pm-search" id="pm-search" placeholder="Recht suchen, z. B. Wartung oder tickets.edit" aria-label="Recht suchen" oninput="pmFilter()">
+    <button type="button" class="btn btn-small" onclick="pmAll(false)" title="Alle Gruppen aufklappen"><i class="ti ti-chevrons-down"></i> Alle auf</button>
+    <button type="button" class="btn btn-small" onclick="pmAll(true)" title="Alle Gruppen zuklappen"><i class="ti ti-chevrons-up"></i> Alle zu</button>
+    <span class="pm-legend"><span>Häkchen in der Gruppenzeile = ganze Gruppe für die Rolle</span><span><i class="ti ti-lock"></i> = kannst du nicht vergeben (hast es selbst nicht)</span><span>grau = Rang zu niedrig</span></span>
+  </div>
+  <div class="pm-wrap">
+  <table class="pm" id="pm">
+    <thead><tr>
+      <th class="pm-first">Recht</th>
+      <th title="Administrator – Rang 100">Administrator<small>Rang 100</small></th><th title="Manager – Rang 70">Manager<small>Rang 70</small></th><th title="Mitarbeiter – Rang 30">Mitarbeiter<small>Rang 30</small></th>
+    </tr></thead>
+    
+    
+    <tbody class="pm-group" data-cat="Vorgänge">
+      <tr class="pm-head" onclick="pmToggle(this.parentNode, event)">
+        <td class="pm-first"><i class="ti ti-chevron-down"></i>Vorgänge<span class="pm-n">2</span></td>
+        <td><input type="checkbox" class="pm-gcb" data-role="r0" disabled onclick="event.stopPropagation()" onchange="pmGroupSet(this)" aria-label="Alle Rechte der Gruppe Vorgänge für Administrator" title="Ganze Gruppe für Administrator"></td><td><input type="checkbox" class="pm-gcb" data-role="r1"  onclick="event.stopPropagation()" onchange="pmGroupSet(this)" aria-label="Alle Rechte der Gruppe Vorgänge für Manager" title="Ganze Gruppe für Manager"></td><td><input type="checkbox" class="pm-gcb" data-role="r2"  onclick="event.stopPropagation()" onchange="pmGroupSet(this)" aria-label="Alle Rechte der Gruppe Vorgänge für Mitarbeiter" title="Ganze Gruppe für Mitarbeiter"></td>
+      </tr>
+      
+      <tr class="pm-row" data-s="Störungen ansehen faults.view Vorgänge">
+        <td class="pm-first">Störungen ansehen<span class="rl-key">faults.view</span></td>
+        
+        <td><input type="checkbox" class="pm-cb" data-role="r0" data-perm="p1" data-grant="1" checked
+             disabled title="Rang zu niedrig, um Administrator zu bearbeiten"
+             onchange="saveMatrixCell(this)" aria-label="Störungen ansehen für Administrator">
+             </td>
+        
+        <td><input type="checkbox" class="pm-cb" data-role="r1" data-perm="p1" data-grant="1" checked
+             title="Störungen ansehen – Manager"
+             onchange="saveMatrixCell(this)" aria-label="Störungen ansehen für Manager">
+             <button type="button" class="pm-dep set" data-dep="d1" onclick="pmDept(this)" title="Gilt nur in: Instandhaltung (mit Unterabteilungen)" aria-label="Abteilung für Störungen ansehen – Manager">Instandhaltung</button></td>
+        
+        <td><input type="checkbox" class="pm-cb" data-role="r2" data-perm="p1" data-grant="1" 
+             title="Störungen ansehen – Mitarbeiter"
+             onchange="saveMatrixCell(this)" aria-label="Störungen ansehen für Mitarbeiter">
+             <button type="button" class="pm-dep" data-dep="" onclick="pmDept(this)" title="Gilt in allen Abteilungen – antippen, um auf eine Abteilung zu begrenzen" aria-label="Abteilung für Störungen ansehen – Mitarbeiter"><i class="ti ti-building" aria-hidden="true"></i></button></td>
+        
+      </tr>
+      
+      <tr class="pm-row" data-s="Störungen bearbeiten faults.edit Vorgänge">
+        <td class="pm-first">Störungen bearbeiten<span class="rl-key">faults.edit</span></td>
+        
+        <td><input type="checkbox" class="pm-cb" data-role="r0" data-perm="p2" data-grant="" checked
+             disabled title="Rang zu niedrig, um Administrator zu bearbeiten"
+             onchange="saveMatrixCell(this)" aria-label="Störungen bearbeiten für Administrator">
+             </td>
+        
+        <td><input type="checkbox" class="pm-cb" data-role="r1" data-perm="p2" data-grant="" 
+             disabled title="Kannst du nicht vergeben – du hast dieses Recht selbst nicht"
+             onchange="saveMatrixCell(this)" aria-label="Störungen bearbeiten für Manager"><i class="ti ti-lock pm-lock" aria-hidden="true"></i>
+             <button type="button" class="pm-dep" data-dep="" onclick="pmDept(this)" title="Gilt in allen Abteilungen – antippen, um auf eine Abteilung zu begrenzen" aria-label="Abteilung für Störungen bearbeiten – Manager"><i class="ti ti-building" aria-hidden="true"></i></button></td>
+        
+        <td><input type="checkbox" class="pm-cb" data-role="r2" data-perm="p2" data-grant="" 
+             disabled title="Kannst du nicht vergeben – du hast dieses Recht selbst nicht"
+             onchange="saveMatrixCell(this)" aria-label="Störungen bearbeiten für Mitarbeiter"><i class="ti ti-lock pm-lock" aria-hidden="true"></i>
+             <button type="button" class="pm-dep" data-dep="" onclick="pmDept(this)" title="Gilt in allen Abteilungen – antippen, um auf eine Abteilung zu begrenzen" aria-label="Abteilung für Störungen bearbeiten – Mitarbeiter"><i class="ti ti-building" aria-hidden="true"></i></button></td>
+        
+      </tr>
+      
+    </tbody>
+    
+  </table>
+  </div>
+</div>
+<div id="pm-dep-pop" class="pm-dep-pop" hidden role="dialog" aria-label="Abteilung des Rechts">
+  <label for="pm-dep-sel">Recht gilt in</label>
+  <select id="pm-dep-sel" class="form-input"><option value="">allen Abteilungen</option><option value="d1">Instandhaltung</option></select>
+  <div class="pm-dep-act"><button type="button" class="btn btn-small btn-primary" onclick="pmDeptSave()">Übernehmen</button><button type="button" class="btn btn-small" onclick="pmDeptClose()">Abbrechen</button></div>
+</div>
+

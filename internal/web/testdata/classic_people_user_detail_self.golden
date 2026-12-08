@@ -1,0 +1,197 @@
+===== self =====
+
+
+<div class="rec-head">
+  <a class="btn btn-icon" href="/" title="Zurück"><i class="ti ti-arrow-left"></i></a>
+  
+<form class="av-edit" method="post" action="/users/u1/avatar" enctype="multipart/form-data" style="--av-size:54px">
+  <input type="hidden" name="back" value="/users/u1?tab=overview">
+  <label class="av-pic" title="Profilbild ändern" style="background:#3457d5">
+    <span>EM</span>
+    <span class="av-cam" aria-hidden="true"><i class="ti ti-camera"></i></span>
+    <input type="file" name="avatar" accept="image/jpeg,image/png,image/gif" hidden onchange="if(this.files.length) this.form.submit()">
+  </label>
+  
+</form>
+<style>
+.av-edit{position:relative;display:inline-block;flex-shrink:0;width:var(--av-size);height:var(--av-size)}
+.av-pic{width:100%;height:100%;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600;font-size:calc(var(--av-size) * .36);cursor:pointer;overflow:hidden;position:relative;border:1px solid var(--border)}
+.av-pic img{width:100%;height:100%;object-fit:cover}
+.av-cam{position:absolute;inset:auto 0 0 0;height:38%;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .15s}
+.av-cam i{font-size:calc(var(--av-size) * .26);color:#fff}
+.av-pic:hover .av-cam,.av-pic:focus-within .av-cam{opacity:1}
+@media (hover:none){.av-cam{opacity:1}}
+.av-del{position:absolute;top:-4px;right:-4px;width:22px;height:22px;border-radius:50%;border:1px solid var(--border);background:var(--bg2);color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:12px;padding:0}
+.av-del:hover{color:var(--red);border-color:var(--red)}
+</style>
+
+  
+  <div class="t">
+    <h1>Eva Muster <span class="badge b-blue">Mein Konto</span> </h1>
+    <div class="sub">
+      @eva · <span class="badge b-blue">Manager</span>
+       · Instandhaltung
+      
+      
+      
+      
+    </div>
+  </div>
+  
+  
+  
+</div>
+
+
+
+
+<div class="rec-tabs" role="tablist">
+  <a class="rec-tab" data-tab="overview" href="?tab=overview"><i class="ti ti-layout-dashboard"></i> Übersicht</a>
+  
+  
+  <a class="rec-tab" data-tab="quals" href="?tab=quals"><i class="ti ti-certificate"></i> Nachweise</a>
+  <a class="rec-tab" data-tab="trainings" href="?tab=trainings"><i class="ti ti-school"></i> Schulungen</a>
+  <a class="rec-tab" data-tab="work" href="?tab=work"><i class="ti ti-briefcase"></i> Zuständigkeiten <b>0</b></a>
+  
+  <a class="rec-tab" data-tab="account" href="?tab=account"><i class="ti ti-plug-connected"></i> Konto & Dienste</a>
+  
+  <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Historie</a>
+</div>
+
+
+<div class="rec-pane" data-pane="overview">
+  <div class="rec-grid">
+    <div class="card" style="margin:0">
+      <div class="card-title"><span><i class="ti ti-address-book"></i> Kontakt (dienstlich)</span></div>
+      <div class="rec-f"><div class="rec-l">E-Mail</div><div class="rec-v"><a href="mailto:eva@example.org">eva@example.org</a></div></div>
+      <div class="rec-f"><div class="rec-l">Telefon</div><div class="rec-v"><a href="tel:123">123</a></div></div>
+      <div class="rec-f"><div class="rec-l">Durchwahl</div><div class="rec-v">—</div></div>
+      <div class="rec-f"><div class="rec-l">Mobil</div><div class="rec-v">—</div></div>
+      <div class="rec-f"><div class="rec-l">Standort</div><div class="rec-v">—</div></div>
+    </div>
+    <div class="card" style="margin:0">
+      <div class="card-title"><span><i class="ti ti-id-badge-2"></i> Organisation</span></div>
+      <div class="rec-f"><div class="rec-l">Personalnummer</div><div class="rec-v" style="font-family:monospace">—</div></div>
+      <div class="rec-f"><div class="rec-l">Rolle</div><div class="rec-v"><span class="badge b-blue">Manager</span></div></div>
+      
+      <div class="rec-f"><div class="rec-l">Funktion</div><div class="rec-v">—</div></div>
+      <div class="rec-f"><div class="rec-l">Abteilung</div><div class="rec-v">Instandhaltung</div></div>
+      <div class="rec-f"><div class="rec-l">Gruppen</div><div class="rec-v">—</div></div>
+      <div class="rec-f"><div class="rec-l">Kostenstelle</div><div class="rec-v">—</div></div>
+      <div class="rec-f"><div class="rec-l">Vorgesetzte/r</div><div class="rec-v"><a href="/users/u2">Max Chef</a></div></div>
+      <div class="rec-f"><div class="rec-l">Eintritt / Austritt</div><div class="rec-v">—</div></div>
+      <div class="rec-f"><div class="rec-l">Angelegt</div><div class="rec-v">01.01.2026</div></div>
+    </div>
+    <div class="card" style="margin:0">
+      <div class="card-title"><span><i class="ti ti-certificate"></i> Qualifikationen & Rollen</span></div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px">
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+      </div>
+      
+    </div>
+  </div>
+  
+  
+  
+  
+</div>
+
+
+
+
+
+
+
+
+<div class="rec-pane" data-pane="quals">
+  
+  
+  <div class="rec-grid">
+  
+  </div>
+</div>
+
+
+<div class="rec-pane" data-pane="trainings">
+  <div hx-get="/trainings/user/u1" hx-trigger="load" hx-swap="innerHTML"><span class="rec-sub">Lädt…</span></div>
+  <p class="rec-sub" style="margin-top:8px"><a href="/trainings" style="color:var(--accent)">Zur Schulungsmatrix</a></p>
+</div>
+
+
+<div class="rec-pane" data-pane="work">
+  <div class="card" style="padding:0;overflow-x:auto">
+    <table>
+      <thead><tr><th>Vorgang</th><th>Art</th><th>Rolle</th><th>Fällig</th><th>Status</th></tr></thead>
+      <tbody>
+      <tr><td colspan="5" style="text-align:center;color:var(--muted);padding:16px">Keine offenen Vorgänge</td></tr>
+      </tbody>
+    </table>
+  </div>
+  
+</div>
+
+
+
+
+
+
+<div class="rec-pane" data-pane="account">
+  
+<div class="card" id="push-card">
+  <div class="card-title"><span><i class="ti ti-bell-ringing"></i> Push-Benachrichtigungen aufs Handy</span></div>
+  <p style="font-size:12px;color:var(--muted);margin-bottom:10px">Neue Störungen und Tickets für deine Gruppen kommen als Nachricht aufs Handy – mit <b>Annehmen</b>. Steht eine Anlage, meldet sich das Handy immer wieder, bis jemand annimmt; in der geöffneten PDH-App erscheint der Alarm bildschirmfüllend.</p>
+  
+  <p style="font-size:13px;color:var(--amber)"><i class="ti ti-info-circle"></i> Push ist im PDH noch ausgeschaltet. Ein Administrator schaltet es unter Core-Einstellungen ein.</p>
+  
+</div>
+
+  
+  <div class="card">
+    <div class="card-title"><span><i class="ti ti-bell"></i> Chat-Hinweise zu Änderungen</span><span id="cn-result" class="rec-sub"></span></div>
+    <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;cursor:pointer">
+      <input type="checkbox"  style="margin-top:3px"
+             hx-post="/users/me/change-notifications" hx-trigger="change" hx-vals='js:{on: event.target.checked ? "1" : "0"}' hx-target="#cn-result">
+      <span>PDH-System schickt mir einen Chat-Hinweis, wenn jemand ein Ticket, eine Störung, Aufgabe, Wartung oder ein Projekt ändert, das ich erfasst habe, verantworte oder dem ich zugewiesen bin.</span>
+    </label>
+  </div>
+  <div class="card">
+    <div class="card-title"><span><i class="ti ti-key"></i> Passwort festlegen</span></div>
+    <p class="rec-sub" style="margin-bottom:10px">Dein Konto hat noch kein Passwort (z. B. Anmeldung nur per Karte oder Microsoft). Hier legst du eines fest, um dich auch mit Benutzername und Passwort anzumelden.</p>
+    <form hx-post="/users/me/password" hx-target="#pw-result" hx-on::after-request="if(event.detail.successful && event.detail.xhr.responseText.indexOf('ti-check') > -1){ this.reset(); setTimeout(function(){ location.reload(); }, 1500); }" autocomplete="off">
+      <div class="grid2" style="gap:10px">
+        
+        <div class="form-group"><label class="form-label">Neues Passwort</label><input type="password" name="password" class="form-input" required minlength="8" maxlength="72" autocomplete="new-password"></div>
+        <div class="form-group"><label class="form-label">Neues Passwort wiederholen</label><input type="password" name="password2" class="form-input" required minlength="8" maxlength="72" autocomplete="new-password"></div>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Passwort speichern</button>
+        <span id="pw-result" class="rec-sub" role="status"></span>
+      </div>
+    </form>
+    <p class="rec-sub" style="margin-top:8px;font-size:11.5px">Passwort vergessen? Melde dich ab und wähle auf der Anmeldeseite „Passwort vergessen?“.</p>
+  </div>
+  <div class="card" style="padding:0;overflow:hidden">
+    <iframe name="pdh-embed" src="/account" title="Konto & Dienste" loading="lazy" style="width:100%;height:640px;border:0;display:block;background:var(--bg)"></iframe>
+  </div>
+</div>
+
+
+
+
+
+
+<div class="rec-pane" data-pane="history">
+<div hx-get="/records/history/user/u1" hx-trigger="intersect once" hx-swap="innerHTML" data-quiet-denied="Keine Berechtigung für die Historie">
+  <div style="font-size:12px;color:var(--muted);padding:8px 0">Historie wird geladen…</div>
+</div>
+</div>
+

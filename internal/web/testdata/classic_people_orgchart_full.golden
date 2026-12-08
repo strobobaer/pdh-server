@@ -1,0 +1,96 @@
+===== full =====
+
+<div style="margin-bottom:18px">
+  <h1 style="font-size:19px;font-weight:600">Organigramm</h1>
+  <p style="font-size:12px;color:var(--muted);margin-top:3px">Rollen-Hierarchie mit zugeordneten Benutzern · Karte auf eine andere Rolle ziehen, um sie umzustufen</p>
+</div>
+
+<p id="orgchart-error" style="display:none;color:var(--red);font-size:12px;margin-bottom:10px"></p>
+
+<div class="card" style="overflow-x:auto">
+  <div class="orgchart-tree">
+    
+    
+    <div class="orgchart-tier-row">
+      
+      <div class="orgchart-role-node">
+        <div class="orgchart-role-box" data-role-key="manager" data-can-assign="true"
+             style=";cursor:pointer" title="Klicken, um die Berechtigungen dieser Rolle zu bearbeiten"
+             onclick="location.href='/admin/roles'" oncontextmenu="showContextMenu(event, roleBoxContextItems('Manager')); return false;"
+             ondragover="orgchartDragOver(event, this)" ondragleave="orgchartDragLeave(event, this)" ondrop="orgchartDrop(event, this)">
+          <div class="orgchart-role-label">Manager</div>
+          <div class="orgchart-role-meta" title="Rangstufe in der Hierarchie">Rang 70 · 1 Benutzer</div>
+          <div style="margin-top:4px"><span class="badge b-gray" title="Abteilung der Rolle"><i class="ti ti-building"></i> Instandhaltung</span></div>
+        </div>
+        
+        <div class="orgchart-role-stem"></div>
+        <div class="orgchart-user-row">
+          
+          <div class="orgchart-card" draggable="true" ondragstart="orgchartDragStart(event,'u1')" ondragend="orgchartDragEnd(event)"
+               style="cursor:pointer" onclick="location.href='/users?edit=u1'"
+               oncontextmenu="showContextMenu(event, userCardContextItems('u1','Eva Muster')); return false;"
+               title="Eva Muster · klicken zum Bearbeiten · ziehen, um die Rolle zu ändern">
+            <div style="width:22px;height:22px;border-radius:50%;background:#3457d5;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:#fff;flex-shrink:0;overflow:hidden">EM</div>
+            <span style="max-width:130px;overflow:hidden;text-overflow:ellipsis">Eva Muster</span>
+            
+          </div>
+          
+        </div>
+        
+      </div>
+      
+    </div>
+    
+    <div class="orgchart-tier-connector"></div>
+    <div class="orgchart-tier-row">
+      
+      <div class="orgchart-role-node">
+        <div class="orgchart-role-box" data-role-key="worker" data-can-assign="false"
+             style="opacity:.55;cursor:pointer" title="Klicken, um die Berechtigungen dieser Rolle zu bearbeiten"
+             onclick="location.href='/admin/roles'" oncontextmenu="showContextMenu(event, roleBoxContextItems('Mitarbeiter')); return false;"
+             ondragover="orgchartDragOver(event, this)" ondragleave="orgchartDragLeave(event, this)" ondrop="orgchartDrop(event, this)">
+          <div class="orgchart-role-label">Mitarbeiter</div>
+          <div class="orgchart-role-meta" title="Rangstufe in der Hierarchie">Rang 30 · 0 Benutzer</div>
+          
+        </div>
+        
+        <div class="orgchart-role-stem"></div>
+        <div class="orgchart-empty">Keine Benutzer</div>
+        
+      </div>
+      
+    </div>
+    
+  </div>
+</div>
+
+<div class="card" style="overflow-x:auto;margin-top:14px">
+  <div class="card-title"><span><i class="ti ti-building"></i> Abteilungen</span><a href="/admin/org-units" style="font-size:12px;color:var(--accent)">bearbeiten</a></div>
+  <p class="rec-sub">Die Abteilung einer Anlage bestimmt, wer ihre Vorgänge sieht: Rollen einer Abteilung sehen ihre Vorgänge und die der Unterabteilungen. <span class="badge b-blue">übergeordnet</span> = sieht alle Abteilungen.</p>
+  <div class="od-tree">
+<div class="od-node">
+  <div class="od-box">
+    <div class="od-name">Instandhaltung</div>
+    
+    <div class="od-meta">4 Mitarbeitende</div>
+    <div class="od-meta"><i class="ti ti-shield-lock"></i> Manager</div>
+  </div>
+  
+  <div class="od-stem"></div>
+  <div class="od-kids">
+<div class="od-node">
+  <div class="od-box">
+    <div class="od-name">Elektro</div>
+    
+    <div class="od-meta">0 Mitarbeitende</div>
+    
+  </div>
+  
+</div>
+</div>
+  
+</div>
+</div>
+  
+</div>
+
