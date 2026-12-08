@@ -173,8 +173,9 @@ func TestTailnetOldRoutesMirrorBlocked(t *testing.T) {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rec := httptest.NewRecorder()
 	rn.ServeHTTP(rec, req)
-	if rec.Code == http.StatusConflict {
-		t.Errorf("ohne Spiegel darf die Route nicht mit 409 sperren")
+	// ohne Spiegel erreicht der echte Router die Anmeldeprüfung: ohne Anmeldung genau 302 auf den Leitstand
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/global/" {
+		t.Errorf("ohne Spiegel: %d %q statt 302 /global/", rec.Code, rec.Header().Get("Location"))
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -410,5 +411,68 @@ func TestTailnetFallbackSharesDeadline(t *testing.T) {
 	}
 	if l.Readable {
 		t.Error("hängender Rückfall darf nicht lesbar sein")
+	}
+}
+// Fehler bei `tailscale status` verwirft die Serve-Auswertung nicht: Funnel-Warnung samt Statusfehler.
+func TestTailnetServeSurvivesStatusError(t *testing.T) {
+	serve := `{"TCP":{"8443":{"HTTPS":true}},"Web":{"pdh.ts.net:8443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8090"}}}},"AllowFunnel":{"pdh.ts.net:8443":true}}`
+	fakeTailscale(t, map[string]string{"serve status --json": serve}, nil) // status fehlt: Fehler
+	l := readTailnetLocal(context.Background())
+	if l.Readable || !l.Funnel || len(l.FunnelPorts) != 1 || l.Problem == tnOK {
+		t.Fatalf("%+v", l)
+	}
+	if len(l.FunnelCmdPorts) != 0 { // ohne bekannten Namen kein genauer Befehl
+		t.Errorf("Befehl ohne bekannten Namen: %+v", l)
+	}
+	out := renderPage(t, loadTestTemplates(t), "tailnet", tailnetPageData{Lang: "de", CanNet: true, Local: l, CardMode: cardModeView{Lang: "de"}})
+	if !strings.Contains(out, "öffentlich im Internet erreichbar") || !strings.Contains(out, "gerade nicht lesbar") {
+		t.Error("Funnel-Warnung oder Statusfehler fehlt")
+	}
+}
+
+// Wie in Tailscale (FindWeb) gilt für denselben Host und Port zuerst der Vordergrund.
+func TestTailnetServeForegroundWinsOverBackground(t *testing.T) {
+	raw := []byte(`{"TCP":{"443":{"HTTPS":true}},"Web":{"pdh.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8090"}}}},` +
+		`"Foreground":{"s":{"TCP":{"443":{"HTTPS":true}},"Web":{"pdh.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:3000"}}}}}}}`)
+	var l tailnetLocal
+	parseTailnetServe(raw, "8090", "pdh.ts.net", &l)
+	if l.ServeToPDH || l.ServeProxy != "http://127.0.0.1:3000" {
+		t.Fatalf("Vordergrund muss gelten: %+v", l)
+	}
+	// umgekehrt: nur im Hintergrund auf das PDH
+	var l2 tailnetLocal
+	parseTailnetServe([]byte(`{"Web":{"pdh.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8090"}}}}}`), "8090", "pdh.ts.net", &l2)
+	if !l2.ServeToPDH {
+		t.Errorf("%+v", l2)
+	}
+}
+
+// Genauer Abschaltbefehl nur, wenn der Host des Funnel-Eintrags der aktuelle Name des Knotens ist
+// (ohne Punkt am Ende, ohne Groß-/Kleinschreibung).
+func TestTailnetFunnelCommandOnlyForCurrentName(t *testing.T) {
+	mk := func(host string) string {
+		return `{"TCP":{"8443":{"HTTPS":true}},"Web":{"` + host + `:8443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8090"}}}},"AllowFunnel":{"` + host + `:8443":true}}`
+	}
+	for host, wantCmd := range map[string]bool{"pdh.ts.net": true, "PDH.ts.net.": true, "alt.ts.net": false, "fremd.example.com": false} {
+		var l tailnetLocal
+		parseTailnetServe([]byte(mk(host)), "8090", "pdh.ts.net", &l)
+		if got := len(l.FunnelCmdPorts) == 1; got != wantCmd || l.FunnelOther == wantCmd || !l.Funnel {
+			t.Errorf("%s: Befehl %v statt %v (%+v)", host, got, wantCmd, l)
+		}
+	}
+}
+
+// Quelltext-Wächter: In cmd/server/main.go hängt die Spiegelsperre vor dem Einhängen der Web-Routen,
+// damit sie vor den beiden alten POST-Routen der Seite Tailnet greift.
+func TestMirrorMiddlewareBeforeWebRoutes(t *testing.T) {
+	b, err := os.ReadFile("../../cmd/server/main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(b)
+	use := strings.Index(src, "r.Use(webHandler.MirrorMiddleware)")
+	mount := strings.Index(src, `r.Mount("/", webHandler.Routes())`)
+	if use < 0 || mount < 0 || use > mount {
+		t.Fatalf("MirrorMiddleware (%d) muss vor dem Einhängen der Web-Routen (%d) stehen", use, mount)
 	}
 }
