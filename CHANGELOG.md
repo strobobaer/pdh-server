@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.127] – 2026-12-08
+
+### Neu
+- Fotos werden vor dem Hochladen automatisch verkleinert: höchstens 2560 Pixel an der längsten Kante, als JPEG. Das gilt überall, wo Dateien hochgeladen werden (Dokumente, Abschluss-Assistent, Chat, Prüfpunkte, Pflichtenhefte, Bestellungen). PDF, Word- und Excel-Dateien und Fotos unter 1 MB bleiben unverändert.
+- Ist eine Datei zu groß, nennt das PDH den Grund, z. B. „Datei zu groß (24,3 MB) – höchstens 20 MB je Datei.“, und lädt die übrigen Dateien weiter hoch.
+
+### Behoben
+- Fotos als Dokument anhängen scheiterte mit einer Fehlermeldung, wenn vor dem PDH ein nginx mit der Standardgrenze von 1 MB lief. Das Einrichtungs-Skript `configure-pdh-nginx-websockets.sh` trägt jetzt `client_max_body_size 64m` ein, wenn die Seite keine Grenze hat.
+- Zu große Anhänge wurden bisher ohne Meldung übersprungen; jetzt kommt eine klare Antwort („413“) mit dem Grund.
+
 ## [0.82.126] – 2026-12-08
 
 ### Behoben
