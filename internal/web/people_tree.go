@@ -28,6 +28,11 @@ type peopleFrame struct {
 	Kind string // "people" | "roles"
 	Sel  string // gewähltes Blatt: "u:<id>", "org", "chart", "r:<key>"
 	Dept string // gewählte Abteilung ("" = alle, "none" = ohne Abteilung)
+
+	// Menüband (people_ribbon.go)
+	Page   string     // users (Liste) | user (Person) | org | chart
+	Person string     // gewählte Person: Detailseite oder aufgeklappte Zeile
+	Acts   peopleActs // was die Person an dieser Person darf
 }
 
 // peopleRow: eine Person für den Baum.
@@ -287,6 +292,18 @@ func (h *Handler) attachPeopleTree(r *http.Request, b *BaseData) {
 		v.BackURL = "/users?baum=1"
 	}
 	f.Tree = &v
+	switch {
+	case strings.HasPrefix(sel, "u:"):
+		f.Page, f.Person = "user", strings.TrimPrefix(sel, "u:")
+	case sel == "org" || sel == "chart":
+		f.Page = sel
+	default:
+		f.Page = "users"
+		if o := q.Get("open"); bareUUIDRe.MatchString(o) {
+			f.Person = o
+		}
+	}
+	f.Acts = h.peopleActsFor(r, f.Person)
 	b.People = f
 }
 

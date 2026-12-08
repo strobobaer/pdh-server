@@ -16,3 +16,10 @@ Tests: Git Bash, Labor-Datenbank `pdh_test_benutzer` (eigene Datenbank im Contai
 - Ruling: Knoten-Adresse /users?abteilung=<id>; auf dem Organigramm /admin/orgchart?abteilung=<id>.
 - Ruling: Übersetzungen (en, tr, ro, mk) über Hilfsskript im Scratchpad angehängt; icons_used.txt um ti-hierarchy ergänzt.
 - Bekannt rot unabhängig von diesem Paket: TestInfraRecordsWithoutJIT (sucht "\n}\n" in infra_records.go – auf dieser Windows-Arbeitskopie mit CRLF Panik, im Repository LF).
+
+## Aufgabe 17 – Kurzansicht, Menüband Personen, Schreibwege (R5)
+- Neu: people_ribbon.go (peopleActs/peopleActsFor, peopleBandGroups, peoplePageActs, userDetailTabs, UserBriefWeb), widgets/user_brief.gohtml, Route GET /users/{id}/brief; Tests people_ribbon_test.go (Unit) und people_ribbon_integration_test.go (TestUserBriefSight, TestPeopleActsRank, TestUserWriteRoutesGuarded).
+- user_detail.gohtml: im neuen Rahmen `<h2 class="wt-dtitle">` statt `<h1>`; die Reiterleiste bleibt im Dokument (rec-tab-Aktionen des Bands brauchen sie), worktree.css blendet sie aus. users.gohtml: `?neu=1` öffnet „Neuer Benutzer“ (nur neuer Rahmen).
+- R5 (Schreibwege): Deaktivieren, Rolle, Kennwortwechsel, Einzelrechte prüfen Recht UND Rang über dem Ziel (outranksRole) – kein Fund, keine Änderung, keine „Sicherheit“-Zeile nötig; als Wächter TestUserWriteRoutesGuarded festgeschrieben.
+- Ruling: „Deaktivieren“ im Band führt zum Reiter Übersicht (dort der Knopf), es gibt keine neue Skript-Aktion — Grund: pdh-frame.js und ribbonActions unverändert halten — Kosten: ein Klick mehr.
+- Ruling: Die Kurzansicht zeigt dieselbe Sicht wie die Detailseite (userAccess.view), sonst 404 — Grund: nie mehr als die Seite.

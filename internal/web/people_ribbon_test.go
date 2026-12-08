@@ -1,0 +1,113 @@
+package web
+
+import (
+	"strings"
+	"testing"
+)
+
+func peopleItem(gs []ribbonGroup, key string) (ribbonItem, bool) {
+	for _, g := range gs {
+		for _, it := range g.Items {
+			if it.Key == key {
+				return it, true
+			}
+		}
+	}
+	return ribbonItem{}, false
+}
+
+// Band „Person“ und „Abteilung“: jede Taste ist immer da, was die Person nicht darf, ist grau mit Grund.
+func TestPeopleBandGroups(t *testing.T) {
+	b := &BaseData{Lang: "de", NewFrame: true, People: &peopleFrame{Kind: "people", Person: "u1", Page: "user"}}
+	b.People.Acts = peopleActs{NewUser: workAct{OK: true}, Edit: workAct{OK: true},
+		Perms: workAct{Why: "Dafür fehlt das Recht."}, Role: workAct{Why: "Rang zu niedrig."}}
+	gs := peopleBandGroups(b)
+	if len(gs) < 2 || gs[0].Label != "Person" || gs[1].Label != "Abteilung" {
+		t.Fatalf("Gruppen: %+v", gs)
+	}
+	edit, ok := peopleItem(gs, "person-edit")
+	if !ok || edit.Why != "" || edit.Action != "rec-tab" || edit.Arg != "master" {
+		t.Errorf("Bearbeiten auf der Detailseite: %+v", edit)
+	}
+	perms, _ := peopleItem(gs, "person-perms")
+	if perms.Why == "" || perms.Href != "" || perms.Action != "" {
+		t.Errorf("Rechte grau erwartet: %+v", perms)
+	}
+	role, _ := peopleItem(gs, "person-role")
+	if role.Why != "Rang zu niedrig." {
+		t.Errorf("Rolle: %+v", role)
+	}
+	nu, _ := peopleItem(gs, "person-new")
+	if nu.Href != "/users?neu=1" {
+		t.Errorf("Neu: %+v", nu)
+	}
+	// ohne Auswahl sind die Tasten der Person grau
+	b.People.Person = ""
+	gs = peopleBandGroups(b)
+	if e, _ := peopleItem(gs, "person-edit"); e.Why == "" {
+		t.Errorf("ohne Person nicht grau: %+v", e)
+	}
+	// aus der Liste führt „Bearbeiten“ zur Detailseite
+	b.People.Person, b.People.Page = "u1", "users"
+	gs = peopleBandGroups(b)
+	if e, _ := peopleItem(gs, "person-edit"); e.Href != "/users/u1?tab=master" {
+		t.Errorf("Bearbeiten aus der Liste: %+v", e)
+	}
+}
+
+// Jede Aktion des Personenbands gibt es im Skript (ribbonActions).
+func TestRibbonActionsPeople(t *testing.T) {
+	b := &BaseData{Lang: "de", NewFrame: true, People: &peopleFrame{Kind: "people", Person: "u1", Page: "user"}}
+	b.People.Acts = peopleActs{NewUser: workAct{OK: true}, Edit: workAct{OK: true}, Perms: workAct{OK: true},
+		Role: workAct{OK: true}, Deactivate: workAct{OK: true}, Password: workAct{OK: true}}
+	known := map[string]bool{}
+	for _, a := range ribbonActions {
+		known[a] = true
+	}
+	for _, g := range pageActionsByPage(b).Band {
+		for _, it := range g.Items {
+			if it.Action != "" && !known[it.Action] {
+				t.Errorf("%s: Aktion %q nicht in ribbonActions", it.Key, it.Action)
+			}
+		}
+	}
+}
+
+// Reiter der Person im Menüband entsprechen der Vorlage user_detail.gohtml.
+func TestUserDetailTabsMatchTemplate(t *testing.T) {
+	src := readTemplate(t, "user_detail.gohtml")
+	for _, tab := range userDetailTabs(true, true, true, true, true) {
+		if !strings.Contains(src, `data-tab="`+tab.Key+`"`) {
+			t.Errorf("Reiter %q fehlt in user_detail.gohtml", tab.Key)
+		}
+	}
+}
+
+// Neuer Rahmen: keine zweite Überschrift an der Person (die Reiterleiste bleibt im Dokument, worktree.css blendet sie aus).
+func TestUserDetailNewFrame(t *testing.T) {
+	n := peopleRender(t, "user_detail", "manage", true)
+	if strings.Contains(n, "<h1") || !strings.Contains(n, `class="rec-tabs"`) {
+		t.Error("neuer Rahmen: <h1 da oder rec-tabs fehlt")
+	}
+	c := peopleRender(t, "user_detail", "manage", false)
+	if !strings.Contains(c, "<h1") || !strings.Contains(c, `class="rec-tabs"`) {
+		t.Error("klassisch: <h1 oder rec-tabs fehlt")
+	}
+}
+
+// Kurzansicht: Eckdaten und die Menüband-Gruppen für genau diese Person.
+func TestUserBriefTemplate(t *testing.T) {
+	base := loadTestTemplates(t)
+	d := userBriefData{ID: "u1", Name: "Eva Muster", Username: "eva", Role: "Manager", Dept: "Instandhaltung", Email: "eva@example.org",
+		Groups: []ribbonGroup{{Label: "Person", Items: []ribbonItem{{Key: "person-edit", Label: "Bearbeiten", Icon: "ti-edit"}}}}}
+	var sb strings.Builder
+	if err := base.ExecuteTemplate(&sb, "user-brief", d); err != nil {
+		t.Fatal(err)
+	}
+	out := sb.String()
+	for _, want := range []string{`data-wa-brief-for="u1"`, "Eva Muster", "Instandhaltung", "wa-brief-ribbon", "Bearbeiten"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("Kurzansicht ohne %q", want)
+		}
+	}
+}
