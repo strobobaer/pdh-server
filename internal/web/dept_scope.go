@@ -220,7 +220,8 @@ func scopeInnerAliases(st scopeTable) []string {
 	for _, m := range scopeInnerAliasRe.FindAllStringSubmatch(st.sight(), -1) {
 		out = append(out, m[1])
 	}
-	return out
+	// idp: die Abteilungsklausel von sightCond (sightCondTable) vergibt ihn für jede Tabelle selbst
+	return append(out, "idp")
 }
 
 // scopeInnerAlias: vergibt die Beteiligtenklausel dieser Tabelle den Alias selbst?
