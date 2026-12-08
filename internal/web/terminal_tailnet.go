@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -90,17 +91,28 @@ func (h *Handler) terminalTailnetURLOf(ctx context.Context, server string) strin
 // tailnetTopology: die Server des Verbunds unter einer Kennung. Eigener Server und Partner heißen
 // so, wie pdh-ha sie meldet (Self.ID/Peers[].ID, klein, nur [a-z0-9-]); ohne pdh-ha der Rechnername.
 // Active ist der Server, der gerade bedient (und nicht nur spiegelt): dieser Server, wenn er nicht
-// Spiegel ist, sonst der aktive Partner; "" = unbekannt.
+// Spiegel ist, sonst der aktive Partner; "" = unbekannt. Unknown: pdh-ha ist eingerichtet, aber der
+// Zustand nicht lesbar – dann gibt es weder einen Namen für die Terminals noch darf gespeichert werden.
 type tailnetTopology struct {
 	Self    string
 	Servers []string // eigener zuerst, ohne Zeugen
 	Active  string
+	Unknown bool
 }
 
-const (
-	tailnetTopoTTL   = 30 * time.Second
-	tailnetTopoGrace = 5 * time.Minute
-)
+// Kurze Haltezeit: Nach einem Rollentausch soll das Terminal binnen Sekunden den neuen Namen bekommen.
+const tailnetTopoTTL = 5 * time.Second
+
+// errTailnetUnknownState: Text für das Formular, wenn der Verbundzustand nicht lesbar ist.
+var errTailnetUnknownState = errors.New("Verbundstatus nicht lesbar – bitte später erneut")
+
+// tailnetTopoCache hält nur erfolgreich gelesene Zustände, gebunden an den Spiegelschalter.
+type tailnetTopoCache struct {
+	mu     sync.Mutex
+	val    tailnetTopology
+	at     time.Time
+	mirror bool
+}
 
 // tailnetNorm bringt eine pdh-ha-Kennung in die Form der Servernamen ("" = unbrauchbar).
 func tailnetNorm(id string) string {
@@ -111,11 +123,24 @@ func tailnetNorm(id string) string {
 	return n
 }
 
-// tailnetTopologyOf: Lage des Verbunds, 30 s zwischengespeichert.
+// tailnetTopologyOf: Lage des Verbunds; nur Erfolge werden kurz zwischengespeichert, Fehler nie.
 func (h *Handler) tailnetTopologyOf(ctx context.Context) tailnetTopology {
-	return h.tailnetTopoC.get(tailnetTopoTTL, tailnetTopoGrace, func() (tailnetTopology, bool) {
-		return h.tailnetTopologyFetch(ctx), true
-	})
+	mirror := h.Mirror().On
+	c := &h.tailnetTopoC
+	c.mu.Lock()
+	if !c.at.IsZero() && c.mirror == mirror && time.Since(c.at) < tailnetTopoTTL {
+		v := c.val
+		c.mu.Unlock()
+		return v
+	}
+	c.mu.Unlock()
+	t := h.tailnetTopologyFetch(ctx)
+	if !t.Unknown {
+		c.mu.Lock()
+		c.val, c.at, c.mirror = t, time.Now(), mirror
+		c.mu.Unlock()
+	}
+	return t
 }
 
 func (h *Handler) tailnetTopologyFetch(ctx context.Context) tailnetTopology {
@@ -126,35 +151,43 @@ func (h *Handler) tailnetTopologyFetch(ctx context.Context) tailnetTopology {
 	if fetch == nil && haInstalled() {
 		fetch = h.haStatusFetch
 	}
-	var st haStatus
-	ok := false
-	if fetch != nil {
-		c, cancel := context.WithTimeout(context.WithoutCancel(ctx), haTimeout)
-		defer cancel()
-		var err error
-		st, err = fetch(c)
-		ok = err == nil && st.Configured
+	if fetch == nil { // pdh-ha nicht eingerichtet: Einzelserver
+		if !mirror {
+			t.Active = self
+		}
+		return t
 	}
-	notActive := mirror
-	if ok {
-		if n := tailnetNorm(st.Self.ID); n != "" {
-			t.Self, t.Servers = n, []string{n}
+	c, cancel := context.WithTimeout(context.WithoutCancel(ctx), haTimeout)
+	defer cancel()
+	st, err := fetch(c)
+	if err != nil {
+		t.Unknown = true
+		return t
+	}
+	if !st.Configured { // pdh-ha da, aber kein Verbund eingerichtet: Einzelserver
+		if !mirror {
+			t.Active = self
 		}
-		if st.Self.Role != "" && st.Self.Role != "aktiv" {
-			notActive = true
+		return t
+	}
+	n := tailnetNorm(st.Self.ID)
+	if n == "" || st.Self.Role == "" {
+		t.Unknown = true
+		return t
+	}
+	t.Self, t.Servers = n, []string{n}
+	notActive := mirror || st.Self.Role != "aktiv"
+	for _, p := range st.Peers {
+		if p.Kind == "witness" {
+			continue
 		}
-		for _, p := range st.Peers {
-			if p.Kind == "witness" {
-				continue
-			}
-			n := tailnetNorm(p.ID)
-			if n == "" || n == t.Self {
-				continue
-			}
-			t.Servers = append(t.Servers, n)
-			if notActive && p.Role == "aktiv" && t.Active == "" {
-				t.Active = n
-			}
+		pn := tailnetNorm(p.ID)
+		if pn == "" || pn == t.Self {
+			continue
+		}
+		t.Servers = append(t.Servers, pn)
+		if notActive && p.Role == "aktiv" && t.Active == "" {
+			t.Active = pn
 		}
 	}
 	if !notActive {
@@ -167,7 +200,7 @@ func (h *Handler) tailnetTopologyFetch(ctx context.Context) tailnetTopology {
 // der aktive Server unbekannt ist (dann fehlt das Feld im Gerätestatus).
 func (h *Handler) terminalTailnetURL(ctx context.Context) string {
 	t := h.tailnetTopologyOf(ctx)
-	if t.Active == "" {
+	if t.Unknown || t.Active == "" {
 		return ""
 	}
 	return h.terminalTailnetURLOf(ctx, t.Active)
@@ -183,6 +216,9 @@ type tailnetServerView struct {
 // tailnetServerViews: Formularzeilen mit den gespeicherten Werten.
 func (h *Handler) tailnetServerViews(ctx context.Context) []tailnetServerView {
 	t := h.tailnetTopologyOf(ctx)
+	if t.Unknown { // Karte erst wieder, wenn der Verbundzustand lesbar ist
+		return nil
+	}
 	var out []tailnetServerView
 	for _, n := range t.Servers {
 		out = append(out, tailnetServerView{Name: n, Self: n == t.Self, Value: h.terminalTailnetURLOf(ctx, n)})
@@ -193,9 +229,12 @@ func (h *Handler) tailnetServerViews(ctx context.Context) []tailnetServerView {
 // saveTailnetValues prüft alle Felder "tailnet.<Servername>" und schreibt sie erst, wenn alle gültig
 // und alle Server bekannt sind – dann in einer Transaktion, und nur geänderte Werte (updated_at
 // bleibt sonst stehen; der Hinweis der Kiosk-Liste rechnet damit). Leer löscht den Eintrag.
-func (h *Handler) saveTailnetValues(ctx context.Context, form url.Values, known []string) error {
+func (h *Handler) saveTailnetValues(ctx context.Context, form url.Values, topo tailnetTopology) error {
+	if topo.Unknown {
+		return errTailnetUnknownState
+	}
 	isKnown := map[string]bool{}
-	for _, n := range known {
+	for _, n := range topo.Servers {
 		isKnown[n] = true
 	}
 	type item struct{ key, val string }
@@ -273,7 +312,7 @@ func (h *Handler) TerminalTailnetWeb(w http.ResponseWriter, r *http.Request) {
 		back("Eingabe unlesbar")
 		return
 	}
-	if err := h.saveTailnetValues(r.Context(), r.PostForm, h.tailnetTopologyOf(r.Context()).Servers); err != nil {
+	if err := h.saveTailnetValues(r.Context(), r.PostForm, h.tailnetTopologyOf(r.Context())); err != nil {
 		back(err.Error())
 		return
 	}

@@ -370,7 +370,7 @@ type Handler struct {
 	mirrorActiveURL   func(*http.Request) string              // Adresse des aktiven Servers für die Sperrseite; nil → kein Link
 	mirrorPeerFetch   func(context.Context) (haStatus, error) // pdh-ha-Status; nil → Socket (Tests tauschen aus)
 	mirrorPeerC       mirrorCache[mirrorPeer]
-	tailnetTopoC      mirrorCache[tailnetTopology]                            // Server des Verbunds und aktiver Server (terminal_tailnet.go)
+	tailnetTopoC      tailnetTopoCache                                        // Server des Verbunds und aktiver Server (terminal_tailnet.go)
 	mirrorLagFetch    func(context.Context) (time.Duration, time.Time, error) // Rückstand; nil → mirror.ReplayLag (Tests tauschen aus)
 	mirrorLagC        mirrorCache[mirrorLag]
 	mirrorCurFetch    func(context.Context) (bool, error)                               // Spiegel auf Stand; nil → mirror.Current (Tests tauschen aus)

@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 // tailnetFakeHA: Handler, dessen pdh-ha-Status (Kennung „pdh-a“, Partner „pdh-b“) gespielt wird.
@@ -32,14 +33,14 @@ func TestTailnetServerNamesFromHA(t *testing.T) {
 		t.Fatalf("Zeilen: %+v", views)
 	}
 	form := url.Values{"tailnet.pdh-a": {"https://a.t-1.ts.net"}, "tailnet.pdh-b": {"https://b.t-1.ts.net"}}
-	if err := h.saveTailnetValues(ctx, form, h.tailnetTopologyOf(ctx).Servers); err != nil {
+	if err := h.saveTailnetValues(ctx, form, h.tailnetTopologyOf(ctx)); err != nil {
 		t.Fatal(err)
 	}
 	if got := h.terminalTailnetURL(ctx); got != "https://a.t-1.ts.net" {
 		t.Errorf("eigener Name unter der pdh-ha-Kennung: %q", got)
 	}
 	// Ein Feld ohne bekannten Server wird nicht still verworfen.
-	err := h.saveTailnetValues(ctx, url.Values{"tailnet.nirgendwo": {"https://x.t-1.ts.net"}}, h.tailnetTopologyOf(ctx).Servers)
+	err := h.saveTailnetValues(ctx, url.Values{"tailnet.nirgendwo": {"https://x.t-1.ts.net"}}, h.tailnetTopologyOf(ctx))
 	if err == nil || !strings.Contains(err.Error(), "nirgendwo") {
 		t.Errorf("unbekannter Server: %v", err)
 	}
@@ -78,18 +79,96 @@ func TestTailnetURLIsOfActiveServer(t *testing.T) {
 	if got := h.terminalTailnetURL(ctx); got != "" {
 		t.Errorf("Partner ohne Namen: %q", got)
 	}
-	// pdh-ha nicht erreichbar: Spiegel unbekannt → kein Feld; aktiver Server nimmt seinen eigenen Namen
+	// pdh-ha eingerichtet, aber nicht erreichbar: kein Feld, nie der Rechnername (R2)
 	for _, mirror := range []bool{true, false} {
 		h := &Handler{}
 		h.mirrorPeerFetch = func(context.Context) (haStatus, error) { return haStatus{}, errors.New("weg") }
 		h.SetMirror(MirrorInfo{On: mirror})
 		h.setUpdateSetting(ctx, keyTerminalTailnetPrefix+h.dataNetServerName(), "https://self.t-1.ts.net")
-		want := "https://self.t-1.ts.net"
-		if mirror {
-			want = ""
+		if got := h.terminalTailnetURL(ctx); got != "" {
+			t.Errorf("pdh-ha weg, Spiegel=%v: %q", mirror, got)
 		}
-		if got := h.terminalTailnetURL(ctx); got != want {
-			t.Errorf("pdh-ha weg, Spiegel=%v: %q, erwartet %q", mirror, got, want)
+	}
+}
+
+// R1: Fehler werden nie zwischengespeichert, der Eintrag gilt nur kurz und nicht über einen Wechsel des Spiegelschalters.
+func TestTailnetTopologyCache(t *testing.T) {
+	ctx := context.Background()
+	calls, fail := 0, false
+	role := map[string]string{"self": "aktiv", "peer": "passiv"}
+	h := &Handler{}
+	h.mirrorPeerFetch = func(context.Context) (haStatus, error) {
+		calls++
+		if fail {
+			return haStatus{}, errors.New("weg")
 		}
+		return haStatus{Configured: true, Self: haNode{ID: "pdh-a", Role: role["self"]}, Peers: []haNode{{ID: "pdh-b", Kind: "node", Role: role["peer"]}}}, nil
+	}
+	if got := h.tailnetTopologyOf(ctx).Active; got != "pdh-a" {
+		t.Fatalf("aktiv: %q", got)
+	}
+	h.tailnetTopologyOf(ctx)
+	if calls != 1 {
+		t.Errorf("zweiter Aufruf fragte neu: %d", calls)
+	}
+	// Rollentausch: nach Ablauf der Haltezeit gilt der neue Stand
+	role["self"], role["peer"] = "passiv", "aktiv"
+	h.tailnetTopoC.at = time.Now().Add(-tailnetTopoTTL - time.Second)
+	if got := h.tailnetTopologyOf(ctx).Active; got != "pdh-b" {
+		t.Errorf("nach Rollentausch: %q", got)
+	}
+	// Wechsel des Spiegelschalters verwirft den Eintrag sofort
+	role["self"], role["peer"] = "aktiv", "passiv"
+	h.SetMirror(MirrorInfo{On: false})
+	h.tailnetTopoC.mirror = true
+	if got := h.tailnetTopologyOf(ctx).Active; got != "pdh-a" {
+		t.Errorf("nach Spiegelwechsel: %q", got)
+	}
+	// Fehler wird nicht gespeichert: nächster Aufruf fragt wieder
+	h.tailnetTopoC.at = time.Time{}
+	fail = true
+	before := calls
+	if !h.tailnetTopologyOf(ctx).Unknown {
+		t.Error("Fehler ergab keinen unbekannten Zustand")
+	}
+	fail = false
+	if got := h.tailnetTopologyOf(ctx); got.Unknown || got.Active != "pdh-a" || calls != before+2 {
+		t.Errorf("nach dem Fehler: %+v (Aufrufe %d)", got, calls-before)
+	}
+	if tailnetTopoTTL > 10*time.Second {
+		t.Errorf("Haltezeit zu lang: %v", tailnetTopoTTL)
+	}
+}
+
+// R2: Ist pdh-ha eingerichtet, aber nicht lesbar (oder die eigene Rolle leer), gibt es kein tailnet_url und
+// das Speichern lehnt ab, statt auf den Rechnernamen auszuweichen.
+func TestTailnetUnknownClusterState(t *testing.T) {
+	ctx := context.Background()
+	for name, fetch := range map[string]func(context.Context) (haStatus, error){
+		"Abfrage scheitert": func(context.Context) (haStatus, error) { return haStatus{}, errors.New("weg") },
+		"Rolle leer": func(context.Context) (haStatus, error) {
+			return haStatus{Configured: true, Self: haNode{ID: "pdh-a"}, Peers: []haNode{{ID: "pdh-b", Role: "aktiv"}}}, nil
+		},
+	} {
+		h := &Handler{}
+		h.mirrorPeerFetch = fetch
+		h.setUpdateSetting(ctx, keyTerminalTailnetPrefix+h.dataNetServerName(), "https://self.t-1.ts.net")
+		h.setUpdateSetting(ctx, keyTerminalTailnetPrefix+"pdh-a", "https://a.t-1.ts.net")
+		if got := h.terminalTailnetURL(ctx); got != "" {
+			t.Errorf("%s: tailnet_url %q", name, got)
+		}
+		err := h.saveTailnetValues(ctx, url.Values{"tailnet." + h.dataNetServerName(): {"https://neu.t-1.ts.net"}}, h.tailnetTopologyOf(ctx))
+		if err == nil || !strings.Contains(err.Error(), "Verbundstatus nicht lesbar") {
+			t.Errorf("%s: Speichern: %v", name, err)
+		}
+		if got := h.getUpdateSetting(ctx, keyTerminalTailnetPrefix+h.dataNetServerName(), ""); got != "https://self.t-1.ts.net" {
+			t.Errorf("%s: umgeschlüsselt: %q", name, got)
+		}
+	}
+	// pdh-ha nicht eingerichtet (kein Hilfsprogramm): Einzelserver mit dem eigenen Namen
+	h := &Handler{}
+	h.setUpdateSetting(ctx, keyTerminalTailnetPrefix+h.dataNetServerName(), "https://self.t-1.ts.net")
+	if got := h.terminalTailnetURL(ctx); got != "https://self.t-1.ts.net" {
+		t.Errorf("Einzelserver: %q", got)
 	}
 }

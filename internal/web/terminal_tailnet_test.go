@@ -41,7 +41,7 @@ func TestTerminalTailnetSaveLoad(t *testing.T) {
 	if got := h.terminalTailnetURL(ctx); got != "" {
 		t.Fatalf("vorher: %q", got)
 	}
-	known := []string{self, "anderer"}
+	known := tailnetTopology{Self: self, Servers: []string{self, "anderer"}}
 	form := url.Values{"tailnet." + self: {"HTTPS://Pdh.T-1.ts.net/"}, "tailnet.anderer": {"https://zwei.t-1.ts.net"}}
 	if err := h.saveTailnetValues(ctx, form, known); err != nil {
 		t.Fatal(err)
