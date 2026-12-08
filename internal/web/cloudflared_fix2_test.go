@@ -66,3 +66,34 @@ func TestCfdWebRedactEscapedQuotes(t *testing.T) {
 		}
 	}
 }
+
+// D4: Gibt es für „Tunnel gestört“ keinen Empfänger, steht eine Warnung im Server-Protokoll.
+func TestCloudflaredWatchNoRecipientsWarns(t *testing.T) {
+	var buf bytes.Buffer
+	old := log.Logger
+	log.Logger = zerolog.New(&buf)
+	defer func() { log.Logger = old }()
+	h, _, n := cfdWatchHandler(t, nil)
+	h.cfdAdminIDs = func(context.Context) []string { return nil }
+	h.cfdScopeAll = func(context.Context, string) bool { return false }
+	h.cfdLogRun(context.Background(), &cfdAgentLastRun{ID: "r-norec", From: "a", To: "b"}, nil)
+	lr := &cfdAgentLastRun{ID: "r-norec", From: "a", To: "b", Outcome: "gestoert", ConsoleCmd: "c"}
+	if !h.cfdLogRun(context.Background(), lr, nil) {
+		t.Fatal("nicht gemeldet")
+	}
+	if n.count() != 1 {
+		t.Errorf("Meldungen: %d", n.count())
+	}
+	out := buf.String()
+	if !strings.Contains(out, "keine Empfänger mit Zugang zur Karte") || !strings.Contains(out, `"level":"warn"`) {
+		t.Errorf("keine Warnung im Protokoll: %s", out)
+	}
+	// mit Empfänger: keine Warnung
+	buf.Reset()
+	h2, _, _ := cfdWatchHandler(t, nil)
+	h2.cfdLogRun(context.Background(), &cfdAgentLastRun{ID: "r-rec", From: "a", To: "b"}, nil)
+	h2.cfdLogRun(context.Background(), &cfdAgentLastRun{ID: "r-rec", From: "a", To: "b", Outcome: "gestoert", ConsoleCmd: "c"}, nil)
+	if strings.Contains(buf.String(), "keine Empfänger") {
+		t.Errorf("Warnung trotz Empfänger: %s", buf.String())
+	}
+}

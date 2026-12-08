@@ -218,6 +218,9 @@ const (
 
 func (h *Handler) cfdSend(ctx context.Context, body string) {
 	ids := h.cfdRecipients(ctx)
+	if len(ids) == 0 { // die Statusleiste zeigt die Warnung ohnehin; das Protokoll nennt, dass niemand benachrichtigt wird
+		componentLog("cloudflared").Warn().Msg("cloudflared: keine Empfänger mit Zugang zur Karte – Meldung nicht zugestellt")
+	}
 	body = cfdWebRedact(body) // nie ein Token in der Nachricht
 	if h.cfdNotify != nil {
 		h.cfdNotify(ctx, ids, body)
