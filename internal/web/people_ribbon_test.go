@@ -111,3 +111,44 @@ func TestUserBriefTemplate(t *testing.T) {
 		}
 	}
 }
+
+// Aufgabe 18: „Ansichten“ Liste | Organigramm – die gewählte Abteilung bleibt, das Organigramm nur mit Recht.
+func TestPeopleViewGroup(t *testing.T) {
+	b := &BaseData{Lang: "de", NewFrame: true, People: &peopleFrame{Kind: "people", Page: "users", Dept: "d1"}}
+	gs := peopleBandGroups(b)
+	g := gs[len(gs)-1]
+	if g.Label != "Ansichten" || len(g.Items) != 2 {
+		t.Fatalf("Gruppe: %+v", g)
+	}
+	if !g.Items[0].On || g.Items[0].Href != "/users?abteilung=d1" || g.Items[1].Href != "/admin/orgchart?abteilung=d1" || g.Items[1].On {
+		t.Errorf("Liste/Organigramm: %+v", g.Items)
+	}
+	// Baum ohne das Blatt Organigramm: Taste grau mit Grund
+	b.People.Tree = &treeView{}
+	g = peopleBandGroups(b)[2]
+	if g.Items[1].Why == "" || g.Items[1].Href != "" {
+		t.Errorf("Organigramm ohne Recht nicht grau: %+v", g.Items[1])
+	}
+	b.People.Page = "chart"
+	b.People.Tree = nil
+	if g = peopleBandGroups(b)[2]; !g.Items[1].On || g.Items[0].On {
+		t.Errorf("auf dem Organigramm: %+v", g.Items)
+	}
+}
+
+// Organigramm und Abteilungen im neuen Rahmen ohne eigene Überschrift; ?abteilung= hebt den Kasten hervor.
+func TestOrgChartNewFrame(t *testing.T) {
+	for _, page := range []string{"orgchart", "org_units"} {
+		if n := peopleRender(t, page, "full", true); strings.Contains(n, "<h1") {
+			t.Errorf("%s: <h1 im neuen Rahmen", page)
+		}
+		if c := peopleRender(t, page, "full", false); !strings.Contains(c, "<h1") {
+			t.Errorf("%s: klassisch ohne <h1", page)
+		}
+	}
+	nodes := []*orgDeptNode{{deptView: deptView{ID: "d1"}, Children: []*orgDeptNode{{deptView: deptView{ID: "d2"}}}}}
+	markOrgSel(nodes, "d2")
+	if nodes[0].Sel || !nodes[0].Children[0].Sel {
+		t.Errorf("Auswahl: %+v", nodes[0])
+	}
+}

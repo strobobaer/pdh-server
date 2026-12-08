@@ -158,9 +158,22 @@ func peopleBandGroups(b *BaseData) []ribbonGroup {
 	items = append(items, edit, perms, role, deact, pw)
 	groups := []ribbonGroup{{Label: l("Person"), Items: items}}
 	org := ribbonItem{Key: "dept-list", Label: l("Abteilungen & Gruppen"), Icon: "ti-sitemap", Href: "/admin/org-units", On: f.Page == "org"}
-	chart := ribbonItem{Key: "dept-chart", Label: l("Organigramm"), Icon: "ti-hierarchy", Href: "/admin/orgchart", On: f.Page == "chart"}
-	groups = append(groups, ribbonGroup{Label: l("Abteilung"), Items: []ribbonItem{gate(org, orgAct(f, "org")), gate(chart, orgAct(f, "chart"))}})
-	return groups
+	groups = append(groups, ribbonGroup{Label: l("Abteilung"), Items: []ribbonItem{gate(org, orgAct(f, "org"))}})
+	return append(groups, peopleViewGroup(b))
+}
+
+// peopleViewGroup: „Ansichten“ – Liste | Organigramm (Aufgabe 18). Die gewählte Abteilung
+// bleibt beim Wechsel erhalten; das Organigramm gibt es nur mit Recht (wie sein Blatt im Baum).
+func peopleViewGroup(b *BaseData) ribbonGroup {
+	f := b.People
+	l := func(s string) string { return tr(b.Lang, s) }
+	q := ""
+	if f.Dept != "" {
+		q = "?abteilung=" + url.QueryEscape(f.Dept)
+	}
+	list := ribbonItem{Key: "view-people", Label: l("Liste"), Icon: "ti-list", Href: "/users" + q, On: f.Page == "users" || f.Page == "user"}
+	chart := ribbonItem{Key: "view-chart", Label: l("Organigramm"), Icon: "ti-hierarchy", Href: "/admin/orgchart" + q, On: f.Page == "chart"}
+	return ribbonGroup{Label: l("Ansichten"), Items: []ribbonItem{list, peopleGate(b.Lang, chart, orgAct(f, "chart"))}}
 }
 
 // orgAct: die festen Blätter gibt es nur, wenn der Baum sie zeigt (Rechte wie die Seiten).
@@ -235,7 +248,7 @@ func (h *Handler) UserBriefWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	b.People.Page, b.People.Person = "users", id
 	b.People.Acts = h.peopleActsFor(r, id)
-	d.Groups = peopleBandGroups(&b)
+	d.Groups = peopleBandGroups(&b)[:2] // Person und Abteilung – „Ansichten“ gehört der Seite, nicht der Zeile
 	w.Header().Set("Cache-Control", "no-store")
 	h.renderFragment(w, "user-brief", d)
 }

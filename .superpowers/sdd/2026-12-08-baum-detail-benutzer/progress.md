@@ -22,4 +22,10 @@ Tests: Git Bash, Labor-Datenbank `pdh_test_benutzer` (eigene Datenbank im Contai
 - user_detail.gohtml: im neuen Rahmen `<h2 class="wt-dtitle">` statt `<h1>`; die Reiterleiste bleibt im Dokument (rec-tab-Aktionen des Bands brauchen sie), worktree.css blendet sie aus. users.gohtml: `?neu=1` öffnet „Neuer Benutzer“ (nur neuer Rahmen).
 - R5 (Schreibwege): Deaktivieren, Rolle, Kennwortwechsel, Einzelrechte prüfen Recht UND Rang über dem Ziel (outranksRole) – kein Fund, keine Änderung, keine „Sicherheit“-Zeile nötig; als Wächter TestUserWriteRoutesGuarded festgeschrieben.
 - Ruling: „Deaktivieren“ im Band führt zum Reiter Übersicht (dort der Knopf), es gibt keine neue Skript-Aktion — Grund: pdh-frame.js und ribbonActions unverändert halten — Kosten: ein Klick mehr.
+- Nachtrag: Ausnahme für `ti-briefcase` (Reiter Zuständigkeiten) in testdata/kind_symbol_exceptions.txt (Wächter TestNoFixedKindSymbolsInSources), mit Aufgabe 18 committet.
 - Ruling: Die Kurzansicht zeigt dieselbe Sicht wie die Detailseite (userAccess.view), sonst 404 — Grund: nie mehr als die Seite.
+
+## Aufgabe 18 – Organigramm als Ansicht und Blatt
+- Neu: peopleViewGroup („Ansichten“: Liste | Organigramm, gewählte Abteilung bleibt), Gruppe „Abteilung“ nur noch „Abteilungen & Gruppen“; orgchart.gohtml und org_units.gohtml ohne `<h1>` im neuen Rahmen; `?abteilung=` hebt den Kasten hervor (orgDeptNode.Sel, markOrgSel, `.od-box.on`); Tests TestPeopleViewGroup, TestOrgChartNewFrame.
+- Ruling: Die Kurzansicht tauscht nur „Person“ und „Abteilung“ aus (`[:2]`), „Ansichten“ bleibt der Seite — Grund: Bänder der Seite nicht überschreiben — Kosten: keine.
+- Ruling: Das Organigramm ist grau mit Grund, wenn der Baum das Blatt nicht zeigt (Recht Rollen verwalten) — Grund: nie mehr als die Seite.
