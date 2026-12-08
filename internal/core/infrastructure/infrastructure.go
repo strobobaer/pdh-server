@@ -351,22 +351,33 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	if parent == "" {
 		in.ParentID = nil
 	}
-	release := func() {}
-	if h.LockParent != nil {
-		rel, code, msg := h.LockParent(r, parent)
-		if code != 0 {
-			response.Error(w, code, msg)
-			return
-		}
-		release = rel
+	item, lockCode, lockMsg, err := h.createLocked(r, &in, parent)
+	if lockCode != 0 {
+		response.Error(w, lockCode, lockMsg)
+		return
 	}
-	item, err := h.svc.Create(r.Context(), &in)
-	release() // die Sperre gilt nur für Prüfen und Schreiben, nicht für das Antworten
 	if err != nil {
 		response.Error(w, 500, err.Error())
 		return
 	}
 	response.JSON(w, 201, item)
+}
+
+// createLocked: Sperre nehmen, schreiben, Sperre freigeben – die Freigabe hängt an defer, damit sie auch
+// bei einem Panic fällt. Die Antwort schreibt der Aufrufer erst danach (die Sperre gilt nur für Prüfen
+// und Schreiben). code != 0: von der Sperre abgelehnt.
+func (h *Handler) createLocked(r *http.Request, in *CreateInput, parent string) (item *Infrastructure, code int, msg string, err error) {
+	if h.LockParent != nil {
+		rel, code, msg := h.LockParent(r, parent)
+		if code != 0 {
+			return nil, code, msg, nil
+		}
+		if rel != nil {
+			defer rel()
+		}
+	}
+	item, err = h.svc.Create(r.Context(), in)
+	return item, 0, "", err
 }
 func (h *Handler) GetByID(w http.ResponseWriter, r *http.Request) {
 	item, err := h.svc.GetByID(r.Context(), chi.URLParam(r, "id"))

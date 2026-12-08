@@ -28,6 +28,10 @@ func infraBulkMsg(what string, res infrastructure.BulkResult) string {
 // nach). Im Betrieb nil.
 var infraBeforeCreateWrite func()
 
+// infraInLockHook: nur für Tests – läuft beim Anlegen unter der Bau-Sperre vor dem Schreiben
+// (stellt einen Panic im Schreiben nach). Im Betrieb nil.
+var infraInLockHook func()
+
 // infraWriteLock: nimmt die Bau-Sperre, verwirft den Zwischenspeicher und prüft unter der Sperre erneut
 // (recheck); erst danach darf geschrieben werden.
 func (h *Handler) infraWriteLock(r *http.Request, recheck func() error) (func(), error) {

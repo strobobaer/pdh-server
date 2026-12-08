@@ -6,8 +6,10 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"pdh/internal/core/infrastructure"
 	"pdh/internal/core/users"
@@ -108,4 +110,34 @@ func TestConstructionFinal4APILockReleasedBeforeResponse(t *testing.T) {
 	if early {
 		t.Error("die Bau-Sperre war beim Schreiben der Antwort noch nicht frei")
 	}
+}
+
+// L1: Löst das Schreiben beim Anlegen über die Seite einen Panic aus, wird die Bau-Sperre trotzdem frei.
+func TestConstructionFinal4bInfraCreateReleasesOnPanic(t *testing.T) {
+	e := newInfraParentEnv(t)
+	role := "l1x" + e.sfx
+	uid := e.user("l1u", role, false)
+	e.grant(uid, "infrastructure.view", "", true)
+	e.grant(uid, "infrastructure.edit", "", true)
+	u := &users.User{ID: uid, Role: users.Role(role)}
+	e.warm()
+	target := e.infra("L1Ziel ", "", "")
+	infraInLockHook = func() { panic("L1 Test") } // das Schreiben löst einen Panic aus
+	t.Cleanup(func() { infraInLockHook = nil })
+	panicked := false
+	func() {
+		defer func() { panicked = recover() != nil }()
+		e.post(u, "/infrastructure", url.Values{"parent_id": {target}, "name": {"L1Neu " + e.sfx}, "type": {"plant"}})
+	}()
+	infraInLockHook = nil
+	if !panicked {
+		t.Fatal("der Test hat keinen Panic ausgelöst")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	rel, err := e.h.holdConstruction(ctx)
+	if err != nil {
+		t.Fatalf("die Bau-Sperre blieb nach einem Panic gehalten: %v", err)
+	}
+	rel()
 }

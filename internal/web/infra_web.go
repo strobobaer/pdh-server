@@ -333,13 +333,7 @@ func (h *Handler) InfraCreate(w http.ResponseWriter, r *http.Request) {
 		h.infraCreateConstruction(w, r, in, projectID, t.Label, back)
 		return
 	}
-	release, err := h.infraWriteLock(r, func() error { return h.infraParentAllowed(r, parentID) })
-	if err != nil {
-		infraRedirect(w, r, back, "", err)
-		return
-	}
-	node, err := h.infra.Create(ctx, in)
-	release() // Sperre nur für Prüfen und Schreiben
+	node, err := h.infraCreateLocked(r, in, parentID)
 	if err != nil {
 		componentLog("infrastruktur").Error().Err(err).Msg("anlegen")
 		infraRedirect(w, r, back, "", err)
@@ -348,6 +342,20 @@ func (h *Handler) InfraCreate(w http.ResponseWriter, r *http.Request) {
 	h.addHistory(ctx, "infrastructure", node.ID, "create", "", "", name, t.Label+" angelegt", getUser(r).ID)
 	infraRedirect(w, r, "/infrastructure/"+node.ID+"?tab=master",
 		t.Label+" „"+name+"“ angelegt – jetzt die weiteren Stammdaten ergänzen und speichern.", nil)
+}
+
+// infraCreateLocked: Bau-Sperre nehmen, unter ihr prüfen und schreiben. Die Freigabe hängt an defer
+// (auch bei einem Panic); geantwortet wird erst danach.
+func (h *Handler) infraCreateLocked(r *http.Request, in *infrastructure.CreateInput, parentID string) (*infrastructure.Infrastructure, error) {
+	release, err := h.infraWriteLock(r, func() error { return h.infraParentAllowed(r, parentID) })
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	if infraInLockHook != nil {
+		infraInLockHook()
+	}
+	return h.infra.Create(r.Context(), in)
 }
 
 // infraCreateConstruction: Anlage anlegen und in derselben Transaktion als Anlage im Bau
