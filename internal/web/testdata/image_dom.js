@@ -86,10 +86,15 @@ function heicHead(wd, ht, o) {
   const compat = o.compat || [];
   const ftyp = box('ftyp', [...(o.brand || 'heic')].map(c => c.charCodeAt(0)), [0, 0, 0, 0], ...compat.map(c => [...c].map(x => x.charCodeAt(0))));
   if (o.noDims || !wd) return Uint8Array.from(ftyp);
-  const props = [box('ispe', [0, 0, 0, 0], u32(160), u32(120))]; // kleine Vorschau zuerst: das größte Bild zählt
-  props.push(box('ispe', [0, 0, 0, 0], u32(wd), u32(ht)));
-  if (o.irot) props.push(box('irot', [o.irot]));
-  const meta = box('meta', [0, 0, 0, 0], box('iprp', box('ipco', ...props)));
+  // Eigenschaften (1-basiert): 1 Vorschau-ispe, 2 Vorschau-irot (Bild 2), 3 ispe des Hauptbilds (Bild 1), 4 irot des Hauptbilds
+  const props = [box('ispe', [0, 0, 0, 0], u32(160), u32(120)), box('irot', [o.thumbIrot ? 1 : 0]), box('ispe', [0, 0, 0, 0], u32(wd), u32(ht))];
+  const main = [3];
+  if (o.irot) { props.push(box('irot', [o.irot])); main.push(4); }
+  const ent = (id, list) => [0, id, list.length, ...list];
+  const ipma = box('ipma', [0, 0, 0, 0], u32(2), ent(2, [1, 2]), ent(1, main));
+  const pitm = box('pitm', [0, 0, 0, 0], [0, o.primary || 1]);
+  const iprp = o.noIpma ? box('iprp', box('ipco', ...props)) : box('iprp', box('ipco', ...props), ipma);
+  const meta = box('meta', [0, 0, 0, 0], pitm, iprp);
   return Uint8Array.from([...ftyp, ...meta]);
 }
 const mk = (name, type, size, wd, ht, o) => {
@@ -522,5 +527,32 @@ const tick = () => new Promise(r => setImmediate(r));
   assert.strictEqual(w.pdhImage.checkForm(formOf(w.input({ accept: '.zip' }, [mk('sicherung.zip', 'application/zip', 100 * MB)]))), true, 'andere Dateiarten ohne eigene Grenze bleiben unberührt');
   const busy = w.input({}, []); busy.pdhBusy = true;
   assert.strictEqual(w.pdhImage.checkForm(formOf(busy)), false, 'Feld arbeitet noch');
+
+  // --- Korrekturrunde 6 ---
+  // HEIC: nur Eigenschaften des Hauptbilds (pitm/ipma). Die Vorschau hat eine eigene Drehung, das Hauptbild keine
+  w = load(path);
+  await w.pdhImage.prepare([mk('t.heic', 'image/heic', 6 * MB, 4000, 3000, { thumbIrot: true })]);
+  const ot = w.bitmapOpts[0]; assert.ok(ot.resizeWidth === 2560 && ot.resizeHeight === 1920, 'Drehung der Vorschau zählt nicht: ' + JSON.stringify(ot));
+  assert.deepStrictEqual(w.pdhImage.parseHeif(mk('t.heic', 'image/heic', MB, 4000, 3000, { thumbIrot: true }).head), { w: 4000, h: 3000, orient: 1, meta: false });
+  // Hauptbild mit eigener Drehung: vertauscht
+  assert.strictEqual(w.pdhImage.parseHeif(mk('t.heic', 'image/heic', MB, 4000, 3000, { irot: 1, thumbIrot: true }).head).orient, 6);
+  // Zuordnung nicht eindeutig (kein ipma, oder Hauptbild unbekannt): Maße unbekannt, Original geht durch
+  for (const o of [{ noIpma: true }, { primary: 7 }]) {
+    w = load(path);
+    const un = mk('u.heic', 'image/heic', 6 * MB, 4000, 3000, o);
+    r = await w.pdhImage.prepare([un]);
+    assert.strictEqual(r.files[0], un, JSON.stringify(o)); assert.strictEqual(w.bitmapOpts.length, 0);
+  }
+  // Meldung zur Gesamtgrenze nennt die beteiligten Dateien (bis zu 10)
+  w = load(path);
+  r = await w.pdhImage.prepare([1, 2, 3, 4].map(i => mk('d' + i + '.pdf', 'application/pdf', 18 * MB)));
+  assert.ok(/Zusammen zu groß .*höchstens 60 MB auf einmal\. \(d1\.pdf, d2\.pdf, d3\.pdf, d4\.pdf\)/.test(r.errors[0]), r.errors[0]);
+  const many = [...Array(14)].map((_, i) => mk('n' + (i + 1) + '.pdf', 'application/pdf', 5 * MB));
+  r = await w.pdhImage.prepare(many);
+  assert.ok(/\(n1\.pdf, n2\.pdf, n3\.pdf, n4\.pdf, n5\.pdf, n6\.pdf, n7\.pdf, n8\.pdf, n9\.pdf, n10\.pdf, …\)/.test(r.errors[0]), r.errors[0]);
+  w = load(path);
+  const q1 = w.input({}, [mk('x.pdf', 'application/pdf', 40 * MB)]), q2 = w.input({}, [mk('y.pdf', 'application/pdf', 30 * MB)]);
+  w.submit({ querySelectorAll: () => [q1, q2] });
+  assert.ok(w.errors.some(e => /\(x\.pdf, y\.pdf\)/.test(e)), w.errors.join('\n'));
   console.log('ok');
 })().catch(e => { console.error(e); process.exit(1); });

@@ -104,8 +104,11 @@
     }
     return o;
   }
-  // Kopf eines HEIC/HEIF: Breite/Höhe aus den ispe-Boxen (ftyp, meta → iprp → ipco → ispe; das größte Bild gilt)
-  // und Drehung aus irot (ungerade Drehung = 90°/270°, hier als EXIF-Wert 6 abgebildet); Metadaten fallen beim Wandeln weg
+  // Kopf eines HEIC/HEIF: Breite/Höhe aus ispe und Drehung aus irot (ungerade Drehung = 90°/270°, hier als
+  // EXIF-Wert 6 abgebildet) – nur die Eigenschaften des Hauptbilds: meta → pitm (Hauptbild), iprp → ipma (welche
+  // Eigenschaften gehören zu welchem Bild) und ipco (die Eigenschaften). Vorschaubilder zählen nicht. Gelingt die
+  // Zuordnung nicht eindeutig (kein pitm/ipma, unbekannte Nummer, ispe nicht genau einmal), bleiben die Maße
+  // unbekannt (0) und die Datei geht unverändert durch. Metadaten fallen beim Wandeln weg.
   function parseHeif(b) {
     var o = { w: 0, h: 0, orient: 1, meta: false };
     function u32(p) { return ((b[p] << 24) | (b[p + 1] << 16) | (b[p + 2] << 8) | b[p + 3]) >>> 0; }
@@ -120,25 +123,41 @@
         p += size;
       }
     }
+    function u16(p) { return (b[p] << 8) | b[p + 1]; }
+    var props = [], assoc = {}, primary = -1, ok = true;
     walk(0, b.length, function (t, s, e) {
       if (t !== 'meta') return;
       walk(s + 4, e, function (t2, s2, e2) { // meta ist eine „volle“ Box: 4 Byte Version/Flags
+        if (t2 === 'pitm' && s2 + 6 <= e2) primary = b[s2] === 0 ? u16(s2 + 4) : (s2 + 8 <= e2 ? u32(s2 + 4) : -1);
         if (t2 !== 'iprp') return;
         walk(s2, e2, function (t3, s3, e3) {
-          if (t3 !== 'ipco') return;
-          walk(s3, e3, function (t4, s4, e4) {
-            if (t4 === 'ispe' && s4 + 12 <= e4) {
-              var w = u32(s4 + 4), h = u32(s4 + 8);
-              if (w * h > o.w * o.h) { o.w = w; o.h = h; }
-            } else if (t4 === 'irot' && s4 + 1 <= e4 && !o.rot) {
-              o.rot = true;
-              if (b[s4] & 1) o.orient = 6;
+          if (t3 === 'ipco') {
+            walk(s3, e3, function (t4, s4, e4) { props.push({ t: t4, s: s4, e: e4 }); });
+          } else if (t3 === 'ipma' && s3 + 8 <= e3) { // Zuordnung Bild → Eigenschaften (1-basierte Nummern aus ipco)
+            var ver = b[s3], wide = b[s3 + 3] & 1, n = u32(s3 + 4), p = s3 + 8;
+            for (var i = 0; i < n && p < e3; i++) {
+              var id = ver === 0 ? u16(p) : u32(p); p += ver === 0 ? 2 : 4;
+              var cnt = b[p++], list = [];
+              for (var k = 0; k < cnt && p < e3; k++) {
+                if (wide) { list.push(u16(p) & 0x7FFF); p += 2; } else { list.push(b[p] & 0x7F); p++; }
+              }
+              assoc[id] = list;
             }
-          });
+          }
         });
       });
     });
-    delete o.rot;
+    // nur die Eigenschaften des Hauptbilds (pitm) zählen; ist die Zuordnung nicht eindeutig, bleiben die Maße unbekannt
+    var list = assoc[primary];
+    if (primary < 0 || !list) return o;
+    var seenIspe = 0, seenRot = 0;
+    for (var i = 0; i < list.length; i++) {
+      var pr = props[list[i] - 1];
+      if (!pr) { ok = false; break; }
+      if (pr.t === 'ispe' && pr.s + 12 <= pr.e) { seenIspe++; o.w = u32(pr.s + 4); o.h = u32(pr.s + 8); }
+      else if (pr.t === 'irot' && pr.s + 1 <= pr.e) { seenRot++; if (b[pr.s] & 1) o.orient = 6; }
+    }
+    if (!ok || seenIspe !== 1 || seenRot > 1) return { w: 0, h: 0, orient: 1, meta: false };
     return o;
   }
   // Muss der Inhalt geprüft werden? Maßgeblich ist nur die Größe (ab 1 MB, unter 40 MB), nie der gemeldete Typ
@@ -206,7 +225,12 @@
   }
 
   function tooBigFile(f, max) { return fill(T('Datei zu groß (%s MB) – höchstens %s MB je Datei.'), [mb(f.size), String(Math.round(max / MB))]); }
-  function tooBigTotal(n, maxTotal) { return fill(T('Zusammen zu groß (%s MB) – höchstens %s MB auf einmal.'), [mb(n), String(Math.round(maxTotal / MB))]); }
+  // names: die beteiligten Dateien (bis zu 10 Namen, wie beim Server); „, …“, wenn es mehr sind
+  function tooBigTotal(n, maxTotal, names) {
+    var s = fill(T('Zusammen zu groß (%s MB) – höchstens %s MB auf einmal.'), [mb(n), String(Math.round(maxTotal / MB))]);
+    if (!names || !names.length) return s;
+    return s + ' (' + names.slice(0, 10).join(', ') + (names.length > 10 ? ', …' : '') + ')';
+  }
 
   // needsWork(list, max, maxTotal, noShrink): lohnt sich Arbeit (prüfen, verkleinern oder ablehnen)?
   function needsWork(list, max, maxTotal, noShrink) {
@@ -237,7 +261,7 @@
         if (g !== f && (g.size > max || total + g.size > maxTotal) && f.size <= max && total + f.size <= maxTotal) g = f;
         if (g !== f) shrunk++;
         if (g.size > max) { errors.push(g.name + ': ' + tooBigFile(g, max)); return; }
-        if (total + g.size > maxTotal) { errors.push(g.name + ': ' + tooBigTotal(total + g.size, maxTotal)); return; }
+        if (total + g.size > maxTotal) { errors.push(g.name + ': ' + tooBigTotal(total + g.size, maxTotal, out.map(function (x) { return x.name; }).concat(g.name))); return; }
         total += g.size;
         out.push(g);
       });
@@ -371,7 +395,7 @@
   // als data-max-total-mb (sonst 63 MB; das kleinste data-max-total-mb im Formular gilt).
   function checkForm(form) {
     var els = form && form.querySelectorAll ? form.querySelectorAll('input[type=file]') : [];
-    var total = 0, limit = 0, errs = [], busy = false;
+    var total = 0, limit = 0, errs = [], busy = false, names = [];
     for (var i = 0; i < els.length; i++) {
       var el = els[i];
       if (el.pdhBusy) busy = true;
@@ -383,6 +407,7 @@
       var fl = el.files || [];
       for (var j = 0; j < fl.length; j++) {
         total += fl[j].size || 0;
+        names.push(fl[j].name);
         if (mx && fl[j].size > mx) errs.push(fl[j].name + ': ' + tooBigFile(fl[j], mx));
       }
     }
@@ -391,7 +416,7 @@
       return false;
     }
     if (!limit) limit = FORMTOTAL;
-    if (total > limit) errs.push(tooBigTotal(total, limit));
+    if (total > limit) errs.push(tooBigTotal(total, limit, names));
     if (errs.length) { showErrors(errs); return false; }
     return true;
   }
