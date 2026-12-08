@@ -6,7 +6,11 @@ package web
 
 import (
 	"context"
+	"net/http"
+	"strings"
 	"testing"
+
+	"pdh/internal/core/users"
 )
 
 // B1 + K5: ?abteilung= gilt nur für Abteilungen, die der Baum der Person zeigt; die Namen
@@ -71,6 +75,56 @@ func TestPeopleFinalOpenNoOracle(t *testing.T) {
 	}
 	if p := e.peopleBase(mgr, "/users?open="+sub, true).People.Person; p != sub {
 		t.Errorf("sichtbare Person nicht gewählt: %q", p)
+	}
+}
+
+// N1: die Liste (Users-Handler) nutzt denselben Filter wie der Baum: eine im Baum ausgeblendete
+// Oberabteilung liefert dieselbe (leere) Antwort wie eine unbekannte Kennung.
+func TestPeopleFinalUsersHandlerDeptFilter(t *testing.T) {
+	e := newSREnv(t)
+	e.inRepoRoot()
+	e.h.users = users.NewService(users.NewRepository(e.pool), "test-secret", 1)
+	mgr := e.person("pfhmgr")
+	sub := e.person("pfhsub")
+	par := e.dept("PFHPAR")
+	e.exec(`UPDATE departments SET parent_id = $1::uuid WHERE id = $2::uuid`, par, e.dA)
+	e.exec(`UPDATE users SET manager_id = $1::uuid, department_id = $2::uuid WHERE id = $3::uuid`, mgr, e.dA, sub)
+	e.warm()
+
+	has := func(q string) bool {
+		t.Helper()
+		w := e.serve("/users", e.h.Users, e.req("GET", "/users"+q, mgr, nil))
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s: HTTP %d", q, w.Code)
+		}
+		return strings.Contains(w.Body.String(), `id="user-row-`+sub+`"`)
+	}
+	if !has("?abteilung=" + e.dA) {
+		t.Error("eigene Abteilung zeigt die Unterstellte nicht")
+	}
+	if has("?abteilung=" + par) {
+		t.Error("ausgeblendete Oberabteilung liefert die Unterstellte (verrät die Zuordnung)")
+	}
+	if has("?abteilung=00000000-0000-0000-0000-000000000003") {
+		t.Error("unbekannte Kennung liefert Personen")
+	}
+	if !has("") {
+		t.Error("ohne Filter fehlt die Unterstellte")
+	}
+}
+
+// N2: auch auf der Personenseite sind „unbekannt“ und „nicht sichtbar“ nicht zu unterscheiden.
+func TestPeopleFinalActsNoOracle(t *testing.T) {
+	e := newSREnv(t)
+	e.h.users = users.NewService(users.NewRepository(e.pool), "test-secret", 1)
+	mgr := e.person("pfamgr")
+	hidden := e.person("pfahid")
+	e.warm()
+	r := e.req("GET", "/users/"+hidden, mgr, nil)
+	known := e.h.peopleActsFor(r, hidden)
+	unknown := e.h.peopleActsFor(r, "00000000-0000-0000-0000-000000000004")
+	if known.Edit != unknown.Edit || known.Deactivate != unknown.Deactivate || known.Perms != unknown.Perms {
+		t.Errorf("Band verrät das Konto: %+v <> %+v", known.Edit, unknown.Edit)
 	}
 }
 

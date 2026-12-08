@@ -3979,7 +3979,11 @@ func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 			deptFailed = true
 		}
 		if deptSel != peopleNoneID {
-			deptSet = deptSubtree(h.loadDepartments(ctx), deptSel)
+			// nur Abteilungen, die der Baum der Person zeigt (wie attachPeopleTree); eine
+			// ausgeblendete Oberabteilung ist so unbekannt wie eine erfundene Kennung (N1)
+			pAll, pIDs := h.peopleSight(r)
+			shown := peopleShownDepts(h.loadDepartments(ctx), h.peopleRows(r, pAll, pIDs, showInactive), pAll)
+			deptSet = deptSubtree(shown, deptSel)
 		}
 	}
 	data := UsersPageData{
