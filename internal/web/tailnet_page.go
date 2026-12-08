@@ -4,8 +4,6 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"sort"
-	"strings"
 )
 
 // Seite „Tailnet“ (0.82.128): bündelt, was sonst an drei Orten stand – Zustand dieses Servers,
@@ -96,13 +94,6 @@ func (h *Handler) TailnetPage(w http.ResponseWriter, r *http.Request) {
 		d.Err = tailnetMessage(lang, m) // feste Liste, nie Freitext aus der Adresse
 	}
 	d.Servers, d.NamesHint = h.tailnetCard(r.Context())
-	if q.Get("m") != "" && d.CanNames && !h.Mirror().On { // nach einem Fehler beim Speichern: Eingaben behalten (nie für Leser, nie am Spiegel)
-		for i := range d.Servers {
-			if v, ok := q["t."+d.Servers[i].Name]; ok && len(v) == 1 && len(v[0]) <= 200 {
-				d.Servers[i].Value = v[0]
-			}
-		}
-	}
 	if d.CanTerms {
 		var err error
 		if d.Terminals, err = h.loadPDHTerminals(r.Context()); err != nil {
@@ -112,6 +103,7 @@ func (h *Handler) TailnetPage(w http.ResponseWriter, r *http.Request) {
 	}
 	h.render(w, "tailnet", d)
 }
+
 // tailnetMessage: Meldung der Namen-Route. Es gilt nur, was die Route selbst meldet; die Adresse
 // trägt einen Schlüssel „m“, den wir hier nicht als Text übernehmen, sondern nur wiedererkennen.
 func tailnetMessage(lang, key string) string {
@@ -145,25 +137,10 @@ func tailnetErrKey(err error) string {
 	return "server"
 }
 
-// tailnetBackURL: Ziel nach dem Speichern der Namen auf der Seite Tailnet. Bei einem Fehler
-// kommen die eingegebenen Werte (je Server, höchstens 200 Zeichen) als t.<Server> mit zurück.
-func tailnetBackURL(notice, errKey string, form ...url.Values) string {
+// tailnetBackURL: Ziel nach dem Speichern der Namen auf der Seite Tailnet. In der Adresse stehen nur
+// feste Schlüssel (n, m), nie Eingaben: nach einem Fehler zeigt die Seite die gespeicherten Werte.
+func tailnetBackURL(notice, errKey string) string {
 	v := url.Values{}
-	if errKey != "" && len(form) == 1 {
-		keys := make([]string, 0, len(form[0]))
-		for k := range form[0] {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		kept := 0
-		for _, k := range keys { // höchstens 8 Felder, damit die Adresse klein bleibt
-			vals := form[0][k]
-			if n, ok := strings.CutPrefix(k, "tailnet."); ok && len(vals) == 1 && len(vals[0]) <= 200 && len(n) <= 40 && kept < 8 {
-				v.Set("t."+n, vals[0])
-				kept++
-			}
-		}
-	}
 	if notice != "" {
 		v.Set("n", notice)
 	}
