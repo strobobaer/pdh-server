@@ -19,6 +19,8 @@ func TestCfdWebRedact4b(t *testing.T) {
 		{"K2 accessToken:", "accessToken: abc123", []string{"abc123"}},
 		{"K2 apiToken=", "apiToken=abc123", []string{"abc123"}},
 		{"K2 mytoken=", "mytoken=abc123", []string{"abc123"}},
+		{"K3 Wert in der nächsten Zeile", "token:\n  abc123", []string{"abc123"}},
+		{"K3 Gleichheitszeichen und Zeilenumbruch", "token=\r\n abc123", []string{"abc123"}},
 	} {
 		if got := cfdWebRedact(c.in); strings.Contains(got, "abc123") || !strings.Contains(got, "***") {
 			t.Errorf("%s: %q -> %q", c.name, c.in, got)

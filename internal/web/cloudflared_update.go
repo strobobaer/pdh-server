@@ -78,7 +78,7 @@ func cfdWebTokenFlag(s string) string {
 				continue
 			}
 			j++
-			j = cfdWebSkipSp(s, j, false)
+			j = cfdWebSkipSp(s, j, true) // nach token: / token= auch über den Zeilenumbruch (YAML)
 			eq = true
 		}
 		b.WriteString(s[k:j])

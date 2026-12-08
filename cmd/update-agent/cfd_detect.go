@@ -323,7 +323,7 @@ func cfdTokenFlag(s string) string {
 				continue
 			}
 			j++
-			j = cfdSkipSp(s, j, false)
+			j = cfdSkipSp(s, j, true) // nach token: / token= auch über den Zeilenumbruch (YAML)
 			eq = true
 		}
 		b.WriteString(s[k:j])
