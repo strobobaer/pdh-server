@@ -36,7 +36,7 @@ function makeWin() {
     addEventListener(t, fn, cap) { listeners.push({ t, fn, cap }); },
     createElement() {
       const c = { width: 0, height: 0, ops: [], getContext() { if (w.canvasFails) throw new Error('Leinwand'); return { set fillStyle(v) { c.ops.push('fill:' + v); }, fillRect() { c.ops.push('rect'); }, drawImage(b, x, y, ww, hh) { c.ops.push('draw:' + ww + 'x' + hh); } }; },
-        toBlob(cb, type, q) { c.dims = c.width + 'x' + c.height; c.type = type; c.q = q; cb({ size: w.bigBlob ? 99 * MB : Math.round(c.width * c.height * 0.2) }); } };
+        toBlob(cb, type, q) { c.dims = c.width + 'x' + c.height; c.type = type; c.q = q; cb({ size: w.bigBlob ? (w.blobSize || 99 * MB) : Math.round(c.width * c.height * 0.2) }); } };
       w.canvases.push(c); return c;
     },
   };
@@ -79,6 +79,19 @@ function jpegHead(wd, ht, o) {
   return Uint8Array.from(out);
 }
 const bytes = (...a) => Uint8Array.from(a.flatMap(x => typeof x === 'string' ? [...x].map(c => c.charCodeAt(0)) : [x]));
+// HEIC-Kopf: ftyp, dann (mit Abmessungen) meta → iprp → ipco → ispe (+ irot); o.noDims = ohne meta
+const u32 = n => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+const box = (type, ...parts) => { const p = parts.flat(); return [...u32(8 + p.length), ...[...type].map(c => c.charCodeAt(0)), ...p]; };
+function heicHead(wd, ht, o) {
+  const compat = o.compat || [];
+  const ftyp = box('ftyp', [...(o.brand || 'heic')].map(c => c.charCodeAt(0)), [0, 0, 0, 0], ...compat.map(c => [...c].map(x => x.charCodeAt(0))));
+  if (o.noDims || !wd) return Uint8Array.from(ftyp);
+  const props = [box('ispe', [0, 0, 0, 0], u32(160), u32(120))]; // kleine Vorschau zuerst: das größte Bild zählt
+  props.push(box('ispe', [0, 0, 0, 0], u32(wd), u32(ht)));
+  if (o.irot) props.push(box('irot', [o.irot]));
+  const meta = box('meta', [0, 0, 0, 0], box('iprp', box('ipco', ...props)));
+  return Uint8Array.from([...ftyp, ...meta]);
+}
 const mk = (name, type, size, wd, ht, o) => {
   const f = new (makeWin().File)([{ size }], name, { type }); f.w = wd; f.h = ht; o = o || {};
   const ext = ((/\.([a-z0-9]+)$/i.exec(name) || [])[1] || '').toLowerCase();
@@ -86,7 +99,7 @@ const mk = (name, type, size, wd, ht, o) => {
   if (!magic) magic = type === 'image/jpeg' || (!type && /^jpe?g$/.test(ext)) ? 'jpeg' : type === 'image/png' || ext === 'png' ? 'png'
     : type === 'image/heic' ? 'heic' : type === 'application/pdf' ? 'pdf' : 'other';
   f.head = magic === 'jpeg' ? jpegHead(wd || 1, ht || 1, o) : magic === 'png' ? bytes(0x89, 'PNG', 13, 10, 26, 10)
-    : magic === 'heic' ? bytes(0, 0, 0, 16 + 4 * (o.compat || []).length, 'ftyp', o.brand || 'heic', 0, 0, 0, 0, ...(o.compat || [])) : magic === 'pdf' ? bytes('%PDF-1.7') : bytes('????????');
+    : magic === 'heic' ? heicHead(wd, ht, o) : magic === 'pdf' ? bytes('%PDF-1.7') : bytes('????????');
   return f;
 };
 const tick = () => new Promise(r => setImmediate(r));
@@ -238,7 +251,7 @@ const tick = () => new Promise(r => setImmediate(r));
   await tick(); await tick();
   assert.strictEqual(w.submit(form), false, 'danach erlaubt');
   // zu große Kantenlänge bleibt nicht unverändert, auch wenn das Ergebnis nicht kleiner ist
-  w = load(path); w.bigBlob = true;
+  w = load(path); w.bigBlob = true; w.blobSize = 3 * MB;
   r = await w.pdhImage.prepare([mk('k.jpg', 'image/jpeg', 2 * MB, 3000, 2000)]);
   assert.strictEqual(r.shrunk, 1);
 
@@ -363,7 +376,7 @@ const tick = () => new Promise(r => setImmediate(r));
   assert.strictEqual(r.files[0], cf); assert.strictEqual(w.closed, 1, 'bitmap.close() im finally');
 
   // Metadaten: wird die neue Fassung nicht kleiner, zählt sie trotzdem, wenn das Original Exif/GPS trägt
-  w = load(path); w.bigBlob = true;
+  w = load(path); w.bigBlob = true; w.blobSize = 3 * MB;
   const withExif = mk('e.jpg', 'image/jpeg', 2 * MB, 2000, 1000, { exif: true });
   r = await w.pdhImage.prepare([withExif]);
   assert.strictEqual(r.shrunk, 1, 'mit Exif: neu codierte Fassung'); assert.notStrictEqual(r.files[0], withExif);
@@ -395,12 +408,12 @@ const tick = () => new Promise(r => setImmediate(r));
   // --- Korrekturrunde 4 ---
   // HEIF: mif1 allein reicht nicht; als verträgliche Marke zählt heic
   w = load(path);
-  const mif = mk('a.heic', 'image/heic', 4 * MB, 0, 0, { brand: 'mif1' });
+  const mif = mk('a.heic', 'image/heic', 4 * MB, 4000, 3000, { brand: 'mif1' });
   r = await w.pdhImage.prepare([mif]);
   assert.strictEqual(r.files[0], mif, 'mif1 allein bleibt');
-  r = await w.pdhImage.prepare([mk('b.heic', 'image/heic', 4 * MB, 0, 0, { brand: 'mif1', compat: ['mif1', 'heic'] })]);
+  r = await w.pdhImage.prepare([mk('b.heic', 'image/heic', 4 * MB, 4000, 3000, { brand: 'mif1', compat: ['mif1', 'heic'] })]);
   assert.strictEqual(r.shrunk, 1, 'heic unter den verträglichen Marken');
-  r = await w.pdhImage.prepare([mk('c.heic', 'image/heic', 4 * MB, 0, 0, { brand: 'mif1', compat: ['avif', 'miaf'] })]);
+  r = await w.pdhImage.prepare([mk('c.heic', 'image/heic', 4 * MB, 4000, 3000, { brand: 'mif1', compat: ['avif', 'miaf'] })]);
   assert.strictEqual(r.shrunk, 0);
   // Inhaltsprüfung unabhängig vom Typ: JPEG mit application/pdf wird verkleinert; ab 40 MB nicht geprüft
   w = load(path);
@@ -408,17 +421,27 @@ const tick = () => new Promise(r => setImmediate(r));
   assert.strictEqual(r.shrunk, 1, 'JPEG-Inhalt trotz Typ pdf'); assert.strictEqual(r.files[0].name, 'scan.jpg');
   r = await w.pdhImage.prepare([mk('x.bin', 'application/octet-stream', 6 * MB, 4000, 3000, { magic: 'jpeg' })]);
   assert.strictEqual(r.shrunk, 1);
-  // Speicher ohne bekannte Abmessungen: HEIC bis 15 MB dekodieren, darüber Original
+  // Speicher ohne bekannte Abmessungen: nie dekodieren, egal wie klein die Datei ist (Original geht durch)
   w = load(path);
-  let h14 = mk('k.heic', 'image/heic', 14 * MB, 4000, 3000), h16 = mk('g.heic', 'image/heic', 16 * MB, 4000, 3000);
-  r = await w.pdhImage.prepare([h14]); assert.strictEqual(r.shrunk, 1);
-  const before = w.bitmapOpts.length;
-  r = await w.pdhImage.prepare([h16]); assert.strictEqual(r.files[0], h16); assert.strictEqual(w.bitmapOpts.length, before, '16 MB ohne Maße: nicht dekodiert');
-  // JPEG ohne lesbare Maße (SOF nicht im Kopf): gleiche Regel
+  const h14 = mk('k.heic', 'image/heic', 14 * MB, 4000, 3000, { noDims: true });
+  r = await w.pdhImage.prepare([h14]); assert.strictEqual(r.files[0], h14); assert.strictEqual(w.bitmapOpts.length, 0, 'HEIC ohne ispe: nicht dekodiert');
+  // JPEG ohne lesbare Maße (SOF nicht im Kopf): ebenso
   const noSof = (n) => { const f = mk('n.jpg', 'image/jpeg', n * MB, 4000, 3000); f.head = Uint8Array.from([0xFF, 0xD8, 0xFF, 0xDA]); return f; };
+  const ns10 = noSof(10); r = await w.pdhImage.prepare([ns10, noSof(16)]); assert.strictEqual(r.files[0], ns10); assert.strictEqual(w.bitmapOpts.length, 0);
+  // HEIC mit ispe: Maße gelesen (das größte Bild zählt, nicht die Vorschau), in Zielgröße dekodiert
   w = load(path);
-  const ns16 = noSof(16); r = await w.pdhImage.prepare([ns16]); assert.strictEqual(r.files[0], ns16); assert.strictEqual(w.bitmapOpts.length, 0);
-  r = await w.pdhImage.prepare([noSof(10)]); assert.strictEqual(r.shrunk, 1);
+  r = await w.pdhImage.prepare([mk('i.heic', 'image/heic', 14 * MB, 4000, 3000)]);
+  assert.strictEqual(r.shrunk, 1); const oh = w.bitmapOpts[0];
+  assert.ok(oh.resizeWidth === 2560 && oh.resizeHeight === 1920, 'Zielgröße aus ispe: ' + JSON.stringify(oh));
+  assert.deepStrictEqual(w.pdhImage.parseHeif(mk('p.heic', 'image/heic', MB, 4000, 3000).head), { w: 4000, h: 3000, orient: 1, meta: false });
+  // irot 90°: Breite und Höhe vertauscht
+  w = load(path);
+  await w.pdhImage.prepare([mk('r.heic', 'image/heic', 6 * MB, 4000, 3000, { irot: 1 })]);
+  const oi = w.bitmapOpts[0]; assert.ok(oi.resizeWidth === 1920 && oi.resizeHeight === 2560, JSON.stringify(oi));
+  // HEIC über 50 MP laut ispe: Original ohne Dekodieren
+  w = load(path);
+  const hbig = mk('b.heic', 'image/heic', 12 * MB, 9000, 6000);
+  r = await w.pdhImage.prepare([hbig]); assert.strictEqual(r.files[0], hbig); assert.strictEqual(w.bitmapOpts.length, 0);
   // Verkleinern beim Dekodieren scheitert: Original, kein zweiter, voller Versuch
   w = load(path); w.failResize = true;
   const fr = mk('r.jpg', 'image/jpeg', 6 * MB, 8000, 6000);
@@ -458,5 +481,46 @@ const tick = () => new Promise(r => setImmediate(r));
   assert.strictEqual(tok.current(), false); tok.clear(); assert.strictEqual(el.value, 'neu');
   const tok2 = w.pdhImage.begin(el); const tok3 = w.pdhImage.begin(el);
   assert.strictEqual(tok2.current(), false, 'neuere Anfrage überholt'); tok3.clear(); assert.strictEqual(el.value, '');
+  // --- Korrekturrunde 5 ---
+  // Die gewandelte Datei überschreitet eine Grenze, die das Original einhält: das Original wird tatsächlich weitergegeben
+  w = load(path); w.bigBlob = true; // Ergebnis 99 MB
+  const exifOrig = mk('gps.jpg', 'image/jpeg', 2 * MB, 2000, 1000, { exif: true });
+  el = w.input({ accept: 'image/*' }, [exifOrig]);
+  el.dispatchEvent(new w.Event('change', { bubbles: true })); await tick(); await tick(); await tick();
+  assert.strictEqual(el.calls.length, 1); assert.strictEqual(el.files[0], exifOrig, 'das Original geht an das Feld weiter');
+  r = await w.pdhImage.prepare([exifOrig]); assert.strictEqual(r.files[0], exifOrig); assert.strictEqual(r.shrunk, 0); assert.deepStrictEqual(r.errors, []);
+  // Original zu groß, gewandelte Datei passt: die gewandelte gilt
+  w = load(path);
+  r = await w.pdhImage.prepare([mk('riesig.jpg', 'image/jpeg', 25 * MB, 4000, 3000)]);
+  assert.strictEqual(r.shrunk, 1); assert.deepStrictEqual(r.errors, []);
+  // Restbudget 0 ist ein gültiger Wert
+  w = load(path);
+  assert.strictEqual(w.pdhImage.needsWork([mk('x.pdf', 'application/pdf', 2 * MB)], 20 * MB, 0), true, 'nichts mehr frei: Arbeit nötig');
+  r = await w.pdhImage.prepare([mk('x.pdf', 'application/pdf', 2 * MB)], { maxTotalMB: 0 });
+  assert.strictEqual(r.files.length, 0); assert.ok(/Zusammen zu groß/.test(r.errors[0]), r.errors[0]);
+  const fx = w.input({}, [mk('a.pdf', 'application/pdf', 63 * MB)]), fy = w.input({}, [mk('b.pdf', 'application/pdf', 2 * MB)]);
+  const frm0 = { querySelectorAll: () => [fx, fy] }; fx.form = frm0; fy.form = frm0;
+  assert.strictEqual(w.pdhImage.totalFor(fy), 0);
+  fy.dispatchEvent(new w.Event('change', { bubbles: true })); await tick(); await tick();
+  assert.strictEqual(fy.calls.length, 0, 'bei Restbudget 0 geht nichts durch'); assert.ok(w.errors.some(e => /Zusammen zu groß/.test(e)), w.errors.join('\n'));
+  // letzte Prüfung vor dem Absenden: die Summe aller Dateien des Formulars
+  w = load(path);
+  const sa = w.input({}, [mk('a.pdf', 'application/pdf', 40 * MB)]), sb = w.input({}, [mk('b.pdf', 'application/pdf', 30 * MB)]);
+  assert.strictEqual(w.submit({ querySelectorAll: () => [sa, sb] }), true, 'zusammen 70 MB: nicht absenden');
+  assert.ok(w.errors.some(e => /Zusammen zu groß \(70,0 MB\) – höchstens 63 MB/.test(e)), w.errors.join('\n'));
+  const sc = w.input({}, [mk('c.pdf', 'application/pdf', 40 * MB)]), sd = w.input({}, [mk('d.pdf', 'application/pdf', 20 * MB)]);
+  assert.strictEqual(w.submit({ querySelectorAll: () => [sc, sd] }), false, '60 MB: erlaubt');
+  // checkForm für native Absender (form.submit() löst kein submit-Ereignis aus)
+  w = load(path);
+  const formOf = (...els) => ({ querySelectorAll: () => els });
+  assert.strictEqual(w.pdhImage.checkForm(formOf(w.input({ 'data-max-mb': '8' }, [mk('a.jpg', 'image/jpeg', 9 * MB, 100, 100)]))), false, 'Einzelgrenze');
+  assert.ok(w.errors.some(e => /höchstens 8 MB je Datei/.test(e)), w.errors.join('\n'));
+  assert.strictEqual(w.pdhImage.checkForm(formOf(w.input({ 'data-max-total-mb': '60' }, [mk('a.pdf', 'application/pdf', 61 * MB)]))), false, 'Gesamtgrenze 60');
+  assert.strictEqual(w.pdhImage.checkForm(formOf(w.input({ 'data-max-mb': '8' }, [mk('a.jpg', 'image/jpeg', 7 * MB, 100, 100)]))), true);
+  assert.strictEqual(w.pdhImage.checkForm(formOf(w.input({}, [mk('a.pdf', 'application/pdf', 63 * MB)]))), true, 'Vorgabe 63');
+  assert.strictEqual(w.pdhImage.checkForm(formOf(w.input({}, [mk('a.pdf', 'application/pdf', 64 * MB)]))), false);
+  assert.strictEqual(w.pdhImage.checkForm(formOf(w.input({ accept: '.zip' }, [mk('sicherung.zip', 'application/zip', 100 * MB)]))), true, 'andere Dateiarten ohne eigene Grenze bleiben unberührt');
+  const busy = w.input({}, []); busy.pdhBusy = true;
+  assert.strictEqual(w.pdhImage.checkForm(formOf(busy)), false, 'Feld arbeitet noch');
   console.log('ok');
 })().catch(e => { console.error(e); process.exit(1); });

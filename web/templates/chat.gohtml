@@ -398,6 +398,7 @@ function showWelcome(){ $('chat-welcome').style.display = ''; $('chat-conv').sty
 
 async function open(id){
   if(!S.convs[id]) return;
+  if(S.current !== id) S.epoch = (S.epoch | 0) + 1; // nur ein echter Chatwechsel entwertet laufende Dateivorbereitungen
   S.current = id; S.replyTo = null; S.editing = null; S.mentionIds.clear();
   history.replaceState(null, '', '/chat#c=' + id);
   $('chat-welcome').style.display = 'none'; $('chat-conv').style.display = 'flex';
@@ -580,10 +581,13 @@ function addFiles(files){
     if(window.pdhImage) pdhImage.report(r);
     if(S.current !== chat || (S.epoch | 0) !== epoch){ note(T('Die Dateien wurden nicht angehängt, weil du inzwischen in einen anderen Chat gewechselt hast.')); return; }
     const kept = [], over = [];
-    let s = sum();
-    for(const f of r.files){ if(s + f.size / 1048576 > totalMB){ over.push(f.name); } else { s += f.size / 1048576; kept.push(f); } }
+    let s = sum(), all = s; // all: Summe einschließlich der abgelehnten Dateien
+    for(const f of r.files){ all += f.size / 1048576; if(s + f.size / 1048576 > totalMB){ over.push(f.name); } else { s += f.size / 1048576; kept.push(f); } }
     S.pendingFiles.push(...kept); renderPending();
-    if(over.length){ const m = `${over.join(', ')}: ` + T('Zusammen zu groß (%s MB) – höchstens %s MB auf einmal.').replace('%s', s.toFixed(1).replace('.', ',')).replace('%s', String(totalMB)); note(m); }
+    if(over.length){
+      let n; try { n = new Intl.NumberFormat(window.PDH_LOCALE || document.documentElement.lang || undefined, {minimumFractionDigits: 1, maximumFractionDigits: 1}).format(all); } catch(e){ n = all.toFixed(1); }
+      note(`${over.join(', ')}: ` + T('Zusammen zu groß (%s MB) – höchstens %s MB auf einmal.').replace('%s', n).replace('%s', String(totalMB)));
+    }
   }).catch(() => {}).finally(() => { S.preparing--; if(!S.preparing && window.pdhImage && pdhImage.idle) pdhImage.idle(); }); // „Bilder werden verkleinert“ endet immer
 }
 function renderPending(){
@@ -613,13 +617,20 @@ async function send(){
   fd.append('body', text);
   if(S.replyTo) fd.append('parent_id', S.replyTo);
   for(const id of S.mentionIds) if(text.includes('@' + userName(id))) fd.append('mentions', id);
-  for(const f of S.pendingFiles) fd.append('files', f);
+  const sentFiles = S.pendingFiles.slice(), sentText = text, sentChat = S.current; // genau das, was gesendet wird
+  for(const f of sentFiles) fd.append('files', f);
   sending = true; $('btn-send').disabled = true;
   try {
-    const m = await api('POST', `/chat/api/conversations/${S.current}/messages`, fd);
+    const m = await api('POST', `/chat/api/conversations/${sentChat}/messages`, fd);
     upsertMessage(m);
-    composer.value = ''; S.pendingFiles = []; S.epoch = (S.epoch | 0) + 1; S.replyTo = null; S.mentionIds.clear();
-    renderPending(); renderBanner(); renderMessages(true); onConvMessage(m);
+    // nur die gesendeten Dateien fallen weg; Dateien, die inzwischen dazukamen (oder noch aufbereitet werden), bleiben
+    const gone = new Set(sentFiles);
+    S.pendingFiles = S.pendingFiles.filter(f => !gone.has(f));
+    if(S.current === sentChat){
+      if(composer.value.trim() === sentText) composer.value = ''; // inzwischen weitergetippt: der Text bleibt
+      S.replyTo = null; S.mentionIds.clear();
+    }
+    renderPending(); renderBanner(); if(S.current === sentChat) renderMessages(true); onConvMessage(m);
   } catch(e){ toast(e.message, true); }
   finally { sending = false; $('btn-send').disabled = false; autosize(); composer.focus(); }
 }
