@@ -123,3 +123,16 @@ func TestCfdEnsureRunningUnknownState(t *testing.T) {
 		}
 	})
 }
+
+// F2: Bei „Zurück“ gelten zuerst die Ablehnungen des Auftrags (Verbund usw.) – auch ohne bekannte Vorgängerversion.
+func TestCfdRollbackHandlerRefusalsFirst(t *testing.T) {
+	c := newCfdAPI(t)
+	haInstalled(t)
+	haFakeSocket(t, `{"ok":true,"configured":true,"mode":"duo","self":{"id":"a","role":"aktiv"}}`)
+	for _, body := range []string{`{"by":"admin"}`, `{"by":"admin","version":"2026.11.2"}`} {
+		code, m := c.do("POST", "/v1/cloudflared/rollback", body)
+		if code == 200 || m["error"] != cfdClusterMsg {
+			t.Fatalf("%s: %d %+v", body, code, m)
+		}
+	}
+}

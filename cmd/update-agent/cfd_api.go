@@ -358,6 +358,11 @@ func (a *updateAgent) cfdStart(w http.ResponseWriter, r *http.Request, kind stri
 	by := cfdCleanBy(body.By)
 	log.Printf("cloudflared: Anfrage %s von %s", kind, cfdRedact(by))
 	if kind == cfdKindRollback {
+		// Zuerst die Ablehnungen, die für jeden Auftrag gelten (Verbund, fremde Installation, Zeitgeber) – auch ohne Version
+		if msg := a.cfdEarlyRefusal(ctx); msg != "" {
+			cfdRefuse(w, http.StatusBadRequest, msg)
+			return
+		}
 		// Das Ziel muss die Karte gezeigt haben: ohne Version nimmt der Agent keines an
 		_, st := a.cfdSnapshot()
 		switch {
@@ -430,4 +435,22 @@ func (a *updateAgent) cfdRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /v1/cloudflared/rollback", a.authorized(http.HandlerFunc(a.cfdRollbackHandler)))
 	mux.Handle("POST /v1/cloudflared/restart", a.authorized(http.HandlerFunc(a.cfdRestartHandler)))
 	mux.Handle("POST /v1/cloudflared/job/abort", a.authorized(http.HandlerFunc(a.cfdAbortHandler)))
+}
+
+// cfdEarlyRefusal: die Ablehnungen von startCfdJob, die nicht vom Auftrag selbst abhängen (Verbund, Installationsart,
+// Zeitgeber des Programms); "" = keine. Der Handler fragt sie bei „Zurück“ vor den Prüfungen der Version.
+func (a *updateAgent) cfdEarlyRefusal(ctx context.Context) string {
+	if ok, reason, _ := a.cfdAvailable(ctx); !ok {
+		return reason
+	}
+	inst := a.cfdDetect(ctx)
+	if msg := cfdRefusal(inst); msg != "" {
+		return msg
+	}
+	if inst.Art == cfdArtBinary {
+		if svc, err := a.cfdServiceState(ctx); err == nil && svc.UpdateTimer {
+			return cfdTimerMsg
+		}
+	}
+	return ""
 }
