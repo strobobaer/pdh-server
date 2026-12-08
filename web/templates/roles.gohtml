@@ -1,8 +1,8 @@
 {{template "base" .}}
 {{define "content"}}
 <div style="margin-bottom:14px">
-  <h1 style="font-size:19px;font-weight:600">Rollen &amp; Berechtigungen</h1>
-  <p style="font-size:12px;color:var(--muted);margin-top:3px">{{len .Roles}} Rollen · {{.PermissionCount}} Rechte in {{len .PermissionGroups}} Gruppen · Ausnahmen für einzelne Personen unter Benutzer → Einzelrechte</p>
+  {{if not .NewFrame}}<h1 style="font-size:19px;font-weight:600">Rollen &amp; Berechtigungen</h1>{{end}}
+  <p style="font-size:12px;color:var(--muted);margin-top:3px">{{if and .Sel .Roles}}{{(index .Roles 0).Label}}{{else}}{{len .Roles}} Rollen{{end}} · {{.PermissionCount}} Rechte in {{len .PermissionGroups}} Gruppen · Ausnahmen für einzelne Personen unter Benutzer → Einzelrechte</p>
 </div>
 {{if .Notice}}<div class="rec-msg ok" role="status">{{.Notice}}</div>{{end}}
 {{if .Error}}<div class="rec-msg err" role="alert">{{.Error}}</div>{{end}}
@@ -62,7 +62,7 @@
     <tr>
       <td><b>{{.Label}}</b>{{if .IsBuiltin}}<span class="rl-tag">eingebaut</span>{{end}}<div class="rl-key">{{.Key}}</div></td>
       <td>{{if .CanManage}}<input type="number" min="0" value="{{.Level}}" id="role-level-{{.ID}}" class="rl-in" onchange="saveRoleLevel(this,'{{.ID}}')" aria-label="Rang der Rolle {{.Label}}">{{else}}{{.Level}}{{end}}</td>
-      <td>{{if .CanManage}}<select class="rl-sel" onchange="saveRoleDepartment(this,'{{.ID}}')" aria-label="Abteilung der Rolle {{.Label}}">
+      <td>{{if .CanManage}}<select class="rl-sel"{{if $.NewFrame}} id="role-dept-{{.ID}}"{{end}} onchange="saveRoleDepartment(this,'{{.ID}}')" aria-label="Abteilung der Rolle {{.Label}}">
           <option value="">– alle Abteilungen –</option>
           {{range $.Departments}}<option value="{{.ID}}" {{if eq .ID $rdep}}selected{{end}}>{{.Name}}</option>{{end}}
         </select>{{else}}{{range $.Departments}}{{if eq .ID $rdep}}{{.Name}}{{end}}{{end}}{{end}}</td>
@@ -77,7 +77,7 @@
     </tbody>
   </table>
   </div>
-  <form method="POST" action="/admin/roles" class="rl-new">
+  <form method="POST" action="/admin/roles" class="rl-new"{{if .NewFrame}} id="rl-new"{{end}}>
     <label>Schlüssel (technisch)<input name="key" class="form-input" pattern="[a-z0-9_]+" title="nur Kleinbuchstaben, Ziffern, Unterstrich" placeholder="z. B. einkauf" required style="width:150px"></label>
     <label>Anzeigename<input name="label" class="form-input" placeholder="z. B. Einkauf" required style="width:180px"></label>
     <label>Rang<input type="number" min="0" name="level" class="form-input" value="{{.NextRoleLevel}}" required style="width:80px"></label>
@@ -105,13 +105,13 @@
     <tbody class="pm-group" data-cat="{{$g.Category}}">
       <tr class="pm-head" onclick="pmToggle(this.parentNode, event)">
         <td class="pm-first"><i class="ti ti-chevron-down"></i>{{$g.Category}}<span class="pm-n">{{len $g.Permissions}}</span></td>
-        {{range $roles}}<td><input type="checkbox" class="pm-gcb" data-role="{{.ID}}" {{if not .CanManage}}disabled{{end}} onclick="event.stopPropagation()" onchange="pmGroupSet(this)" aria-label="Alle Rechte der Gruppe {{$g.Category}} für {{.Label}}" title="Ganze Gruppe für {{.Label}}"></td>{{end}}
+        {{range $roles}}<td><input type="checkbox" class="pm-gcb" data-saver-ignore data-role="{{.ID}}" {{if not .CanManage}}disabled{{end}} onclick="event.stopPropagation()" onchange="pmGroupSet(this)" aria-label="Alle Rechte der Gruppe {{$g.Category}} für {{.Label}}" title="Ganze Gruppe für {{.Label}}"></td>{{end}}
       </tr>
       {{range $g.Permissions}}{{$perm := .}}{{$can := index $grant $perm.Key}}
       <tr class="pm-row" data-s="{{$perm.Label}} {{$perm.Key}} {{$g.Category}}">
         <td class="pm-first">{{$perm.Label}}<span class="rl-key">{{$perm.Key}}</span></td>
         {{range $roles}}{{$role := .}}{{$on := index $matrix $role.ID $perm.ID}}
-        <td><input type="checkbox" class="pm-cb" data-role="{{$role.ID}}" data-perm="{{$perm.ID}}" data-grant="{{if $can}}1{{end}}" {{if $on}}checked{{end}}
+        <td><input type="checkbox" class="pm-cb" data-saver-ignore data-role="{{$role.ID}}" data-perm="{{$perm.ID}}" data-grant="{{if $can}}1{{end}}" {{if $on}}checked{{end}}
              {{if not $role.CanManage}}disabled title="Rang zu niedrig, um {{$role.Label}} zu bearbeiten"{{else if and (not $can) (not $on)}}disabled title="Kannst du nicht vergeben – du hast dieses Recht selbst nicht"{{else}}title="{{$perm.Label}} – {{$role.Label}}"{{end}}
              onchange="saveMatrixCell(this)" aria-label="{{$perm.Label}} für {{$role.Label}}">{{if and $role.CanManage (not $can)}}<i class="ti ti-lock pm-lock" aria-hidden="true"></i>{{end}}
              {{if $role.CanManage}}{{$d := index $mdept $role.ID $perm.ID}}<button type="button" class="pm-dep{{if $d}} set{{end}}" data-dep="{{$d}}" onclick="pmDept(this)" title="{{if $d}}Gilt nur in: {{index $dn $d}} (mit Unterabteilungen){{else}}Gilt in allen Abteilungen – antippen, um auf eine Abteilung zu begrenzen{{end}}" aria-label="Abteilung für {{$perm.Label}} – {{$role.Label}}">{{if $d}}{{index $dn $d}}{{else}}<i class="ti ti-building" aria-hidden="true"></i>{{end}}</button>{{end}}</td>
@@ -141,6 +141,8 @@ async function saveRoleDepartment(sel, roleId){
       body: 'department_id=' + encodeURIComponent(sel.value)
     });
     if(!res.ok) throw new Error((await res.text()) || ('HTTP ' + res.status));
+    // gespeichert: die Wahl ist jetzt der geladene Stand (Bildschirmschoner: keine offene Eingabe mehr)
+    for(const o of sel.options) o.defaultSelected = o.value === sel.value;
   }catch(e){ alert('Abteilung konnte nicht gespeichert werden: ' + e.message); location.reload(); }
   sel.disabled = false;
 }

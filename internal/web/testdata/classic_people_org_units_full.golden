@@ -1,0 +1,171 @@
+===== full =====
+|
+<div style="margin-bottom:18px">
+  <h1 style="font-size:19px;font-weight:600">Abteilungen &amp; Gruppen</h1>
+  <p style="font-size:12px;color:var(--muted);margin-top:3px">2 Abteilungen · 1 Gruppen</p>
+</div>
+<div class="rec-msg" style="background:rgba(16,185,129,.12);color:var(--green);margin-bottom:12px;padding:8px 12px;border-radius:8px"><i class="ti ti-check"></i> Gespeichert.</div>
+
+
+
+<div class="rec-grid">
+  
+  <div class="card" id="departments" style="margin:0">
+    <div class="card-title"><span><i class="ti ti-building"></i> Abteilungen</span></div>
+    <p class="rec-sub" style="margin-bottom:8px">Jede Person gehört zu höchstens einer Abteilung (Benutzerstamm → Stammdaten). Rollen lassen sich unter <a href="/admin/roles" style="color:var(--accent)">Rollen &amp; Rechte</a> einer Abteilung zuordnen – sie sehen dann nur Vorgänge, deren Anlage zu dieser Abteilung oder einer Unterabteilung gehört. <b>Übergeordnete</b> Abteilungen sehen alles. Die Struktur steht auch im <a href="/admin/orgchart" style="color:var(--accent)">Organigramm</a>.</p>
+    
+    <div class="rec-row" style="align-items:flex-start">
+      <div class="grow">
+        <div style="font-weight:500">Instandhaltung</div>
+        <div class="rec-sub">4 Mitarbeitende · 1 Rolle(n) · Leitung: Eva Muster</div>
+        
+        <details style="margin-top:6px"><summary class="rec-sub" style="cursor:pointer">Bearbeiten</summary>
+          
+
+<form method="post" action="/admin/departments" style="margin-top:8px;display:flex;flex-direction:column;gap:8px">
+  <input type="hidden" name="id" value="d1">
+  <div class="form-group" style="margin:0"><label class="form-label">Name</label><input name="name" class="form-input" maxlength="100" required value="Instandhaltung" placeholder="z. B. Instandhaltung"></div>
+  <div class="form-group" style="margin:0"><label class="form-label">Leitung</label>
+    <select name="manager_id" class="form-input"><option value="">– keine –</option><option value="u1" selected>Eva Muster</option><option value="u2" >Max Chef</option></select></div>
+  <div class="form-group" style="margin:0"><label class="form-label">Übergeordnete Abteilung</label>
+    <select name="parent_id" class="form-input"><option value="">– oberste Ebene –</option><option value="d2" >— Elektro</option></select></div>
+  <label style="display:flex;gap:8px;align-items:center;font-size:12.5px"><input type="checkbox" name="is_global" value="1" > Übergeordnet – Rollen dieser Abteilung sehen die Vorgänge aller Abteilungen</label>
+  <div class="form-group" style="margin:0"><label class="form-label">Beschreibung</label><input name="description" class="form-input" value=""></div>
+  <div><button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy"></i> Speichern</button></div>
+</form>
+
+        </details>
+      </div>
+      <form method="post" action="/admin/departments/d1/delete" onsubmit="return confirm('Abteilung Instandhaltung entfernen? Mitarbeitende, Rollen und Gruppen verlieren nur die Zuordnung.')">
+        <button class="btn btn-icon" style="width:30px;min-width:30px;height:30px" title="Entfernen" aria-label="Abteilung entfernen"><i class="ti ti-trash" style="font-size:14px"></i></button>
+      </form>
+    </div>
+    
+    <div class="rec-row" style="align-items:flex-start">
+      <div class="grow">
+        <div style="font-weight:500"><span style="color:var(--muted)">— </span>Elektro</div>
+        <div class="rec-sub">2 Mitarbeitende</div>
+        
+        <details style="margin-top:6px"><summary class="rec-sub" style="cursor:pointer">Bearbeiten</summary>
+          
+
+<form method="post" action="/admin/departments" style="margin-top:8px;display:flex;flex-direction:column;gap:8px">
+  <input type="hidden" name="id" value="d2">
+  <div class="form-group" style="margin:0"><label class="form-label">Name</label><input name="name" class="form-input" maxlength="100" required value="Elektro" placeholder="z. B. Instandhaltung"></div>
+  <div class="form-group" style="margin:0"><label class="form-label">Leitung</label>
+    <select name="manager_id" class="form-input"><option value="">– keine –</option><option value="u1" >Eva Muster</option><option value="u2" >Max Chef</option></select></div>
+  <div class="form-group" style="margin:0"><label class="form-label">Übergeordnete Abteilung</label>
+    <select name="parent_id" class="form-input"><option value="">– oberste Ebene –</option><option value="d1" selected>Instandhaltung</option></select></div>
+  <label style="display:flex;gap:8px;align-items:center;font-size:12.5px"><input type="checkbox" name="is_global" value="1" > Übergeordnet – Rollen dieser Abteilung sehen die Vorgänge aller Abteilungen</label>
+  <div class="form-group" style="margin:0"><label class="form-label">Beschreibung</label><input name="description" class="form-input" value=""></div>
+  <div><button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy"></i> Speichern</button></div>
+</form>
+
+        </details>
+      </div>
+      <form method="post" action="/admin/departments/d2/delete" onsubmit="return confirm('Abteilung Elektro entfernen? Mitarbeitende, Rollen und Gruppen verlieren nur die Zuordnung.')">
+        <button class="btn btn-icon" style="width:30px;min-width:30px;height:30px" title="Entfernen" aria-label="Abteilung entfernen"><i class="ti ti-trash" style="font-size:14px"></i></button>
+      </form>
+    </div>
+    
+    <details style="margin-top:10px"><summary style="cursor:pointer;font-size:12px;color:var(--accent)"><i class="ti ti-plus"></i> Abteilung anlegen</summary>
+      
+
+<form method="post" action="/admin/departments" style="margin-top:8px;display:flex;flex-direction:column;gap:8px">
+  
+  <div class="form-group" style="margin:0"><label class="form-label">Name</label><input name="name" class="form-input" maxlength="100" required value="" placeholder="z. B. Instandhaltung"></div>
+  <div class="form-group" style="margin:0"><label class="form-label">Leitung</label>
+    <select name="manager_id" class="form-input"><option value="">– keine –</option><option value="u1" >Eva Muster</option><option value="u2" >Max Chef</option></select></div>
+  <div class="form-group" style="margin:0"><label class="form-label">Übergeordnete Abteilung</label>
+    <select name="parent_id" class="form-input"><option value="">– oberste Ebene –</option><option value="d1" >Instandhaltung</option><option value="d2" >— Elektro</option></select></div>
+  <label style="display:flex;gap:8px;align-items:center;font-size:12.5px"><input type="checkbox" name="is_global" value="1" > Übergeordnet – Rollen dieser Abteilung sehen die Vorgänge aller Abteilungen</label>
+  <div class="form-group" style="margin:0"><label class="form-label">Beschreibung</label><input name="description" class="form-input" value=""></div>
+  <div><button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy"></i> Speichern</button></div>
+</form>
+
+    </details>
+  </div>
+
+  
+  <div class="card" id="groups" style="margin:0">
+    <div class="card-title"><span><i class="ti ti-users-group"></i> Gruppen</span></div>
+    <p class="rec-sub" style="margin-bottom:8px">Gruppen bündeln Personen quer zu Abteilungen – z. B. „Elektro Frühschicht“ oder „Ersthelfer“. Eine Person kann in mehreren Gruppen sein.</p>
+    
+    <div class="rec-row" style="align-items:flex-start">
+      <div class="grow">
+        <div style="font-weight:500">Bereitschaft <span class="badge b-blue">Instandhaltung</span></div>
+        <div class="rec-sub">1 Mitglieder · Leitung: Eva Muster</div>
+        <div class="rec-sub" style="margin-top:2px">Eva Muster</div>
+        
+        <details style="margin-top:6px"><summary class="rec-sub" style="cursor:pointer">Bearbeiten</summary>
+          
+
+
+<form method="post" action="/admin/groups" style="margin-top:8px;display:flex;flex-direction:column;gap:8px">
+  <input type="hidden" name="id" value="g1">
+  <div class="form-group" style="margin:0"><label class="form-label">Name</label><input name="name" class="form-input" maxlength="100" required value="Bereitschaft" placeholder="z. B. Elektro Frühschicht"></div>
+  <div class="grid2" style="gap:8px">
+    <div class="form-group" style="margin:0"><label class="form-label">Abteilung</label>
+      <select name="department_id" class="form-input"><option value="">– keine –</option><option value="d1" selected>Instandhaltung</option><option value="d2" >Elektro</option></select></div>
+    <div class="form-group" style="margin:0"><label class="form-label">Leitung</label>
+      <select name="lead_id" class="form-input"><option value="">– keine –</option><option value="u1" selected>Eva Muster</option><option value="u2" >Max Chef</option></select></div>
+  </div>
+  <div class="form-group" style="margin:0"><label class="form-label">Beschreibung</label><input name="description" class="form-input" value=""></div>
+  <div class="form-group" style="margin:0"><label class="form-label">Mitglieder</label>
+    <input type="search" class="form-input" placeholder="Filtern…" oninput="orgFilterMembers(this)" style="margin-bottom:6px">
+    <div class="org-members"><label><input type="checkbox" name="member_ids" value="u1" checked> Eva Muster</label><label><input type="checkbox" name="member_ids" value="u2" > Max Chef</label></div>
+  </div>
+  <div><button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy"></i> Speichern</button></div>
+</form>
+
+        </details>
+      </div>
+      <form method="post" action="/admin/groups/g1/delete" onsubmit="return confirm('Gruppe Bereitschaft entfernen?')">
+        <button class="btn btn-icon" style="width:30px;min-width:30px;height:30px" title="Entfernen" aria-label="Gruppe entfernen"><i class="ti ti-trash" style="font-size:14px"></i></button>
+      </form>
+    </div>
+    
+    <details style="margin-top:10px"><summary style="cursor:pointer;font-size:12px;color:var(--accent)"><i class="ti ti-plus"></i> Gruppe anlegen</summary>
+      
+
+
+<form method="post" action="/admin/groups" style="margin-top:8px;display:flex;flex-direction:column;gap:8px">
+  
+  <div class="form-group" style="margin:0"><label class="form-label">Name</label><input name="name" class="form-input" maxlength="100" required value="" placeholder="z. B. Elektro Frühschicht"></div>
+  <div class="grid2" style="gap:8px">
+    <div class="form-group" style="margin:0"><label class="form-label">Abteilung</label>
+      <select name="department_id" class="form-input"><option value="">– keine –</option><option value="d1" >Instandhaltung</option><option value="d2" >Elektro</option></select></div>
+    <div class="form-group" style="margin:0"><label class="form-label">Leitung</label>
+      <select name="lead_id" class="form-input"><option value="">– keine –</option><option value="u1" >Eva Muster</option><option value="u2" >Max Chef</option></select></div>
+  </div>
+  <div class="form-group" style="margin:0"><label class="form-label">Beschreibung</label><input name="description" class="form-input" value=""></div>
+  <div class="form-group" style="margin:0"><label class="form-label">Mitglieder</label>
+    <input type="search" class="form-input" placeholder="Filtern…" oninput="orgFilterMembers(this)" style="margin-bottom:6px">
+    <div class="org-members"><label><input type="checkbox" name="member_ids" value="u1" > Eva Muster</label><label><input type="checkbox" name="member_ids" value="u2" > Max Chef</label></div>
+  </div>
+  <div><button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy"></i> Speichern</button></div>
+</form>
+
+    </details>
+  </div>
+</div>
+|
+<style>
+.org-members{max-height:220px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;padding:6px 8px;display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:2px 10px;background:var(--bg)}
+.org-members label{display:flex;align-items:center;gap:6px;font-size:12.5px;padding:3px 0;cursor:pointer}
+</style>
+<script>
+function orgFilterMembers(input){
+  const q = input.value.trim().toLowerCase();
+  input.parentNode.querySelectorAll('.org-members label').forEach(l => { l.style.display = !q || l.textContent.toLowerCase().includes(q) ? '' : 'none'; });
+}
+</script>
+|
+
+
+
+
+
+
+
+

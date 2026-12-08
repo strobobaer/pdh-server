@@ -415,7 +415,7 @@
 </style>
 <div class="ip-modal" id="ip-modal" onclick="if(event.target===this)closeImagePicker()">
   <div class="ip-box">
-    <form class="ip-head" onsubmit="searchImages();return false">
+    <form class="ip-head" role="search" onsubmit="searchImages();return false">
       <i class="ti ti-world-search" style="font-size:20px;color:var(--accent)"></i>
       <input id="ip-q" class="form-input" style="flex:1" value="{{if $p.ManufacturerName}}{{$p.ManufacturerName}} {{end}}{{if $p.ManufacturerPart}}{{$p.ManufacturerPart}}{{else}}{{$p.Name}} {{$p.PartNumber}}{{end}}">
       <button class="btn btn-small btn-primary" type="submit"><i class="ti ti-search"></i> Suchen</button>
@@ -460,7 +460,7 @@
 </style>
 <div class="ip-modal" id="pd-modal" onclick="if(event.target===this)closeDocPicker()">
   <div class="ip-box">
-    <form class="ip-head" onsubmit="searchDocs();return false">
+    <form class="ip-head" role="search" onsubmit="searchDocs();return false">
       <i class="ti ti-file-search" style="font-size:20px;color:var(--accent)"></i>
       <input id="pd-q" class="form-input" style="flex:1" placeholder="Hersteller und Typ, z. B. Festo DSBC-32-100-PPVA-N3" value="{{if $p.ManufacturerName}}{{$p.ManufacturerName}} {{end}}{{if $p.ManufacturerPart}}{{$p.ManufacturerPart}}{{else}}{{$p.Name}}{{end}}">
       <button class="btn btn-small btn-primary" type="submit"><i class="ti ti-search"></i> Suchen</button>

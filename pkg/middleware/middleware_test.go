@@ -74,6 +74,48 @@ func TestAuthRejectsDeviceToken(t *testing.T) {
 	}
 }
 
+// Ein Token ohne Person (Claim sub fehlt oder ist leer) ist keine Anmeldung: 401 – auch mit Zweck
+// (z. B. der Ausweis des Bildschirmschoners, scope "schoner") und auf den Wegen, die ein Token mit dem
+// Zweck „board-complete“ nutzen dürfte.
+func TestAuthRejectsTokenWithoutSub(t *testing.T) {
+	now := time.Now()
+	mk := func(c jwt.MapClaims) string {
+		s, err := jwt.NewWithClaims(jwt.SigningMethodHS256, c).SignedString([]byte("geheim"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	exp := now.Add(time.Hour).Unix()
+	toks := map[string]string{
+		"Schoner-Ausweis":        mk(jwt.MapClaims{"scope": "schoner", "dev": "d1", "lk": "u1", "lfp": "aa", "lku": exp, "exp": exp, "iat": now.Unix(), "jti": "x"}),
+		"ohne sub":               mk(jwt.MapClaims{"role": "admin", "exp": exp}),
+		"sub leer":               mk(jwt.MapClaims{"sub": "", "role": "admin", "exp": exp}),
+		"sub keine Zeichenkette": mk(jwt.MapClaims{"sub": 7, "role": "admin", "exp": exp}),
+		"Zweck ohne sub":         mk(jwt.MapClaims{"scope": "board-complete", "ref": "ticket:t1", "exp": exp}),
+	}
+	called := false
+	h := Auth("geheim")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { called = true }))
+	for name, tok := range toks {
+		for _, path := range []string{"/api/v1/tickets", "/api/v1/material/ticket/t1", "/api/v1/tickets/t1/pending-parts"} {
+			for _, cookie := range []bool{false, true} {
+				called = false
+				req := httptest.NewRequest("GET", path, nil)
+				if cookie {
+					req.AddCookie(&http.Cookie{Name: "pdh_token", Value: tok})
+				} else {
+					req.Header.Set("Authorization", "Bearer "+tok)
+				}
+				rec := httptest.NewRecorder()
+				h.ServeHTTP(rec, req)
+				if rec.Code != http.StatusUnauthorized || called {
+					t.Errorf("%s an %s (cookie=%v): %d, durchgelassen=%v", name, path, cookie, rec.Code, called)
+				}
+			}
+		}
+	}
+}
+
 // Konto hinter dem Token: deaktiviert = 401, nicht prüfbar = 503, sonst zählt die jetzige Rolle.
 func TestAuthAccountCheck(t *testing.T) {
 	tok, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": "u1", "role": "admin", "exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte("geheim"))

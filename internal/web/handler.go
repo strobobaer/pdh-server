@@ -96,6 +96,7 @@ type BaseData struct {
 	IsOverrideSession      bool         // aktuell per Override auf einem Systemnutzer angemeldet
 	IsBoardVisit           bool         // Kurzsitzung per Karte aus dem Leitstand (endet nach der Override-Zeit)
 	IdleTimeoutMinutes     int          // globale Auto-Logout-Zeit (Minuten)
+	Saver                  saverBoot    // Bildschirmschoner: Eintrag "saver" in pdh-boot (screensaver_settings.go)
 	OverrideTimeoutMinutes int          // Zeit bis zur automatischen Rückkehr zum Systemnutzer
 	IsAdmin                bool         // Auto-Logout wartet, solange code-server/n8n/pgAdmin offen sind
 	CanManageUsers         bool         // Benutzerverwaltung anzeigen
@@ -157,6 +158,9 @@ type BaseData struct {
 	// Einstellungsseiten (Core- und Server-Einstellungen): Baum links – nur im neuen Rahmen,
 	// sonst nil (settings_types.go)
 	Settings *settingsFrame
+	// Personenseiten (Benutzer, Abteilungen & Gruppen, Organigramm, Rollen & Rechte): Baum links – nur
+	// im neuen Rahmen, sonst nil (people_tree.go, roles_tree.go)
+	People *peopleFrame
 	// Zählliste einer Inventur: was die Person gerade darf – Menüband (stock_stocktake.go)
 	Stocktake *stocktakeBand
 	// Hinweis auf die Seitenvorlage, nur für system.ui_defaults (page_templates.go)
@@ -182,6 +186,9 @@ func (b BaseData) SideTree() *treeView {
 	}
 	if b.Settings != nil && b.Settings.Tree != nil {
 		return b.Settings.Tree
+	}
+	if b.People != nil && b.People.Tree != nil {
+		return b.People.Tree
 	}
 	return nil
 }
@@ -389,8 +396,11 @@ type Handler struct {
 	}
 	mirrorAdminFn func(*http.Request) bool                           // nil → canServerConfig (Tests)
 	userByIDFn    func(context.Context, string) (*users.User, error) // nil → users.GetByID (Tests)
+	saverReadFn   func(context.Context) (saverSettings, error)       // nil → app_settings lesen (Tests)
 	db            *pgxpool.Pool
-	throttleOnce  sync.Once // Bremse gegen Raten: gemeinsamer Speicher am Spiegel (auth_throttle.go)
+	saverCache    saverSettingsCache
+	saverDocCache saverDocStore // Folien des Bildschirmschoners je Profil und Zone, 60 s (screensaver.go)
+	throttleOnce  sync.Once     // Bremse gegen Raten: gemeinsamer Speicher am Spiegel (auth_throttle.go)
 	throttleMem   *memThrottle
 	itNet         itNetState // IT-Netzabgleich: Quelle und Meldezustand über Läufe hinweg
 	omadaC        omadaConn  // Omada-Controller: Client samt Zugriffstoken über Läufe hinweg
@@ -595,6 +605,7 @@ func NewHandler(
 func (h *Handler) Routes() chi.Router {
 	r := chi.NewRouter()
 	r.Use(h.authMiddleware)
+	r.Use(h.saverUserGuard) // Schoner-Benutzer nicht über die Benutzerverwaltung ändern (screensaver_profiles.go)
 	r.Use(h.LangMiddleware)
 	r.Use(h.DepartmentScopeMiddleware)
 	r.Use(h.ConstructionInfraMiddleware) // Anlage im Bau: Hinweisseite statt Anlage (construction_guard.go)
@@ -698,6 +709,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/printers/{id}/client-check", h.PrinterClientCheckWeb)
 	r.Post("/admin/printers/{id}/test", h.PrinterTestWeb)
 	r.Get("/admin/printers/{id}/dymo-test", h.PrinterDymoTestWeb)
+	r.Get("/users/{id}/brief", h.UserBriefWeb) // Kurzansicht einer Person im neuen Rahmen (people_ribbon.go)
 	r.Get("/inventory/{id}/brief", h.PartBrief) // Kurzansicht unter der Zeile im neuen Rahmen (stock_brief.go)
 	r.Get("/inventory/{id}", h.PartDetailPage)
 	r.Get("/inventory/{id}/image-search", h.PartImageSearchWeb)
@@ -988,6 +1000,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/terminal-slides/{id}", h.TerminalSlideSaveWeb)
 	r.Post("/terminal-slides/{id}/delete", h.TerminalSlideDeleteWeb)
 	r.Post("/terminal-slides/{id}/move", h.TerminalSlideMoveWeb)
+	r.Post("/terminal-slides/{id}/schoner", h.TerminalSlideSaverWeb) // Freigabe für den Bildschirmschoner (screensaver.release)
 	r.Get("/terminal-slides/{id}/image", h.TerminalSlideImageWeb)
 	r.Post("/admin/network/segments", h.NetworkSegmentSaveWeb)
 	r.Post("/admin/network/segments/{id}", h.NetworkSegmentSaveWeb)
@@ -1262,6 +1275,12 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/gestaltung/startseite-rolle", h.DashboardRoleDefaultWeb) // Startseite je Rolle (dashboard_roles.go)
 	r.Post("/admin/gestaltung/zuordnen", h.NavAssignmentSaveWeb)            // Menü zuordnen (nav_assignment.go)
 	r.Post("/admin/gestaltung/zuordnen/reset", h.NavAssignmentResetWeb)     // zurück auf die Vorgabe
+	// Bildschirmschoner: Firmeneinstellung, Profile, Geräte (screensaver_settings.go)
+	r.Post("/admin/gestaltung/schoner", h.SaverSettingsSave)
+	r.Post("/admin/gestaltung/schoner/profil", h.SaverProfileSave)
+	r.Post("/admin/gestaltung/schoner/profil/{id}/delete", h.SaverProfileDelete)
+	r.Post("/admin/gestaltung/schoner/geraet/{id}", h.SaverDeviceAdminSave)
+	r.Post("/admin/gestaltung/schoner/geraet/{id}/delete", h.SaverDeviceAdminDelete)
 	r.Get("/admin/icons/names", h.IconNamesWeb)
 	r.Post("/admin/icons", h.IconsSaveWeb)
 	r.Get("/core/settings/microsoft", h.MicrosoftAdminPage)
@@ -1324,6 +1343,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/core/settings/completion", h.CompletionSettingsWeb)
 	r.Post("/core/settings/easy-mode", h.EasyModeSettingsWeb)
 	r.Post("/core/settings/terminal", h.TerminalSettingsWeb)
+	r.Post("/core/settings/terminal/tailnet", h.TerminalTailnetWeb)
 	r.Post("/core/settings/defaults", h.DefaultsSaveWeb)
 	r.Get("/leitstaende", h.LeitstaendePage)
 	r.Get("/leitstaende/{id}", h.LeitstaendePage)
@@ -1535,6 +1555,17 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/login/change", h.LoginChangePage) // Pflichtwechsel (password_policy.go)
 	r.Post("/login/change", h.LoginChangePost)
 	r.Get("/logout", h.Logout)
+
+	// Bildschirmschoner (screensaver.go): ohne Sitzungsprüfung (saverPublicPath), eigene Prüfung mit dem Ausweis
+	r.Get("/schoner", h.SaverPage)
+	r.Post("/schoner/start", h.SaverStart)
+	r.Post("/schoner/entsperren", h.SaverUnlock)
+	r.Get("/schoner/slides.json", h.SaverSlidesJSON)
+	r.Get("/schoner/slides/{id}/image", h.SaverSlideImage)
+	// Gerät zuordnen (screensaver_device.go): hinter der Sitzungsprüfung; POST mit screensaver.assign (gateRules),
+	// der Handler prüft Profil, Abteilung und Herkunft, GET ohne das Recht 403
+	r.Get("/schoner/geraet", h.SaverDevicePage)
+	r.Post("/schoner/geraet", h.SaverDeviceSave)
 
 	return r
 }
@@ -1817,6 +1848,7 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		b.quickOwn = h.ownQuick(r.Context(), areasUID)
 		b.quickFirm = h.firmQuick(r.Context())
 		h.attachSettingsTree(r, &b) // Einstellseiten: Baum links (settings_frame.go)
+		h.attachPeopleTree(r, &b)   // Personenseiten: Baum links (people_tree.go)
 		b.Ribbon = ribbonFor(&b)
 		b.TemplateTip = h.templateTipFor(r.Context(), &b)
 		b.UsersOnline, b.UsersTotal = h.presenceCounts(r.Context())
@@ -1836,6 +1868,7 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 			b.LiveTranslate = lt.Target
 		}
 	}
+	b.Saver = h.saverBootFor(r, &b) // nach Seite, Systembenutzer und Kurzsitzung; Datenbank nur über den Zwischenspeicher
 	return b
 }
 
@@ -2800,7 +2833,7 @@ func (h *Handler) LoginPost(w http.ResponseWriter, r *http.Request) {
 		h.render(w, "login", h.loginDataFor(r, "Anmeldung fehlgeschlagen"))
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: "pdh_token", Value: token, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
+	setSessionCookie(w, r, &http.Cookie{Value: token, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: user.ID, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	authLog(r, true, "passwort", r.FormValue("email"), user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "")
 	http.Redirect(w, r, loginNext(r.FormValue("next")), http.StatusFound)
@@ -2847,7 +2880,7 @@ func (h *Handler) LoginRFIDWeb(w http.ResponseWriter, r *http.Request) {
 		h.render(w, "login", h.loginDataFor(r, "Anmeldung fehlgeschlagen"))
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: "pdh_token", Value: token, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
+	setSessionCookie(w, r, &http.Cookie{Value: token, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: user.ID, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	authLog(r, true, "rfid", "Karte "+maskUID(uid), user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "")
 	http.Redirect(w, r, loginNext(r.FormValue("next")), http.StatusFound)
@@ -2863,9 +2896,7 @@ func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
 	if uid != "" {
 		log.Info().Str("bereich", "auth").Str("user", uid).Str("user_name", h.cachedUserName(r.Context(), uid)).Str("ip", r.RemoteAddr).Msg("abmeldung")
 	}
-	http.SetCookie(w, &http.Cookie{Name: "pdh_token", Value: "", Path: "/", MaxAge: -1})
-	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: "", Path: "/", MaxAge: -1})
-	http.SetCookie(w, &http.Cookie{Name: "pdh_return_token", Value: "", Path: "/", MaxAge: -1})
+	endSessionCookies(w, r) // samt Rückkehr-Token und Ausweis des Bildschirmschoners (session_cookie.go)
 	http.SetCookie(w, &http.Cookie{Name: boardVisitCookie, Value: "", Path: "/", MaxAge: -1})
 	http.Redirect(w, r, "/global/", http.StatusFound)
 }
@@ -2941,6 +2972,7 @@ func (h *Handler) sessionToken(r *http.Request) (string, int64, string) {
 type sessionTok struct {
 	sub, device, scope, problem string
 	tsess, tdev                 string // PDH-Sitzung am Terminal (terminal_pdh.go): Sitzungs-ID und Geräte-ID
+	override                    bool   // Kurzsitzung (Override am Terminal, PDH-Sitzung am Terminal): Claim override
 	iat, exp                    int64  // Ausstellung und Ablauf (Unix-Sekunden; 0 = fehlt)
 	err                         error
 }
@@ -2980,6 +3012,7 @@ func (h *Handler) parseSessionToken(raw string) sessionTok {
 	s.device, _ = claims["device"].(string)
 	s.tsess, _ = claims["tsess"].(string)
 	s.tdev, _ = claims["tdev"].(string)
+	s.override, _ = claims["override"].(bool)
 	return s
 }
 
@@ -3019,6 +3052,12 @@ func (h *Handler) sessionUser(r *http.Request) *users.User {
 
 func (h *Handler) authMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Bildschirmschoner: eigene Prüfung mit dem Ausweis (pdh_saver), nie mit einem Benutzer im Kontext –
+		// vor allen anderen Ausnahmen, damit keine Sitzung, Gerätesitzung oder Fertigmeldung hier greift (screensaver.go)
+		if saverPublicPath(r.URL.Path) {
+			next.ServeHTTP(w, r)
+			return
+		}
 		// Anmeldeseite samt RFID-Anmeldung und Passwort vergessen/zuruecksetzen sind oeffentlich
 		if r.URL.Path == "/login" || strings.HasPrefix(r.URL.Path, "/login/") || r.URL.Path == "/lang" || (r.URL.Path == "/terminal/geraet" && r.Method == http.MethodPost) {
 			next.ServeHTTP(w, r)
@@ -3096,13 +3135,6 @@ func (h *Handler) authMiddleware(next http.Handler) http.Handler {
 		h.presenceTouch(user.ID) // Anwesenheit (Seitenleiste „Aktivität“)
 		next.ServeHTTP(w, r)
 	})
-}
-
-// clearSessionCookies: Sitzung im Browser beenden.
-func clearSessionCookies(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{Name: "pdh_token", Value: "", Path: "/", MaxAge: -1})
-	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: "", Path: "/", MaxAge: -1})
-	http.SetCookie(w, &http.Cookie{Name: "pdh_return_token", Value: "", Path: "/", MaxAge: -1})
 }
 
 // userByID: Benutzer laden (Sitzung, Leitstand-Token).
@@ -3976,6 +4008,25 @@ func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	// ?abteilung=<id>: Personen dieser Abteilung samt Unterabteilungen (nach users.department_id), "none" = ohne
+	// Abteilung; eine unbekannte Kennung liefert eine leere Liste (Baum links, people_tree.go).
+	deptSel := r.URL.Query().Get("abteilung")
+	var deptOf map[string]string
+	var deptSet map[string]bool
+	deptFailed := false // Zuordnung nicht lesbar: lieber keine Liste als eine falsche (K1)
+	if deptSel != "" {
+		var derr error
+		if deptOf, derr = h.userDepartmentIDs(ctx); derr != nil {
+			deptFailed = true
+		}
+		if deptSel != peopleNoneID {
+			// nur Abteilungen, die der Baum der Person zeigt (wie attachPeopleTree); eine
+			// ausgeblendete Oberabteilung ist so unbekannt wie eine erfundene Kennung (N1)
+			pAll, pIDs := h.peopleSight(r)
+			shown := peopleShownDepts(h.loadDepartments(ctx), h.peopleRows(r, pAll, pIDs, showInactive), pAll)
+			deptSet = deptSubtree(shown, deptSel)
+		}
+	}
 	data := UsersPageData{
 		BaseData:        h.baseData(r, "users", "Benutzerverwaltung", "Rollen"),
 		Filter:          filter,
@@ -3992,6 +4043,9 @@ func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	roleLabelByKey := h.roleLabelMap(ctx)
+	if deptFailed {
+		data.Note = tr(h.requestLang(r), "Die Abteilungen konnten gerade nicht gelesen werden. Bitte später noch einmal versuchen.")
+	}
 
 	allUsers, err := h.users.List(ctx)
 	if err == nil {
@@ -4017,7 +4071,9 @@ func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 			}
 			if (filter == "" || string(u.Role) == filter) &&
 				(deptFilter == "" || strings.EqualFold(strings.TrimSpace(u.Department), deptFilter)) &&
-				(groupMembers == nil || groupMembers[u.ID]) {
+				(groupMembers == nil || groupMembers[u.ID]) &&
+				!deptFailed &&
+				(deptSel == "" || (deptSel == peopleNoneID && deptOf[u.ID] == "") || (deptSel != peopleNoneID && deptSet[deptOf[u.ID]])) {
 				data.Users = append(data.Users, h.userView(r, u, roleLabelByKey, userNames, subordinateSet))
 			}
 		}
@@ -4343,6 +4399,7 @@ type RolesPageData struct {
 	RoleDepartments  map[string]string   // roleID -> departmentID
 	RoleTrainings    map[string][]string // roleKey -> Pflichtschulungen
 	Notice, Error    string
+	Sel              string // gewählte Rolle (?rolle=, nur neuer Rahmen): die Matrix zeigt nur ihre Spalte
 }
 
 // RoleColumn ist eine Rollen-Spalte der Berechtigungs-Matrix, angereichert
@@ -4448,6 +4505,14 @@ func (h *Handler) RolesPage(w http.ResponseWriter, r *http.Request) {
 		RoleTrainings:    h.roleTrainings(ctx),
 		Notice:           r.URL.Query().Get("notice"),
 		Error:            r.URL.Query().Get("error"),
+	}
+	if data.NewFrame && data.People != nil && data.People.Role != nil { // eine Rolle gewählt: nur ihre Spalte
+		for _, c := range data.Roles {
+			if c.Key == data.People.Role.Key { // nur eine Rolle, die in der Matrix steht, gilt als Auswahl (B5)
+				data.Sel, data.Roles = c.Key, []RoleColumn{c}
+				break
+			}
+		}
 	}
 	h.render(w, "roles", data)
 }
@@ -4684,7 +4749,7 @@ func (h *Handler) OverrideLoginRFIDWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	maxAge := int(overrideTTL.Seconds())
-	http.SetCookie(w, &http.Cookie{Name: "pdh_token", Value: tokenStr, Path: "/", MaxAge: maxAge, SameSite: http.SameSiteLaxMode})
+	setSessionCookie(w, r, &http.Cookie{Value: tokenStr, Path: "/", MaxAge: maxAge, SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: overrideUser.ID, Path: "/", MaxAge: maxAge, SameSite: http.SameSiteLaxMode})
 	authLog(r, true, "override-rfid", ovLogin, overrideUser.ID, ovName, "")
 	http.Redirect(w, r, "/", http.StatusFound)
@@ -4745,7 +4810,7 @@ func (h *Handler) OverrideLoginWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	maxAge := int(overrideTTL.Seconds())
-	http.SetCookie(w, &http.Cookie{Name: "pdh_token", Value: tokenStr, Path: "/", MaxAge: maxAge, SameSite: http.SameSiteLaxMode})
+	setSessionCookie(w, r, &http.Cookie{Value: tokenStr, Path: "/", MaxAge: maxAge, SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: overrideUser.ID, Path: "/", MaxAge: maxAge, SameSite: http.SameSiteLaxMode})
 	authLog(r, true, "override", ovLogin, overrideUser.ID, ovName, "")
 	http.Redirect(w, r, "/", http.StatusFound)
@@ -4790,7 +4855,8 @@ func (h *Handler) OverrideLogoutWeb(w http.ResponseWriter, r *http.Request) {
 	if h.tokenDevice(returnCookie.Value) != "" {
 		returnMaxAge, isDevice, target = deviceCookieMaxAge, true, "/terminal" // Gerätesitzung behält ihre 400 Tage
 	}
-	http.SetCookie(w, &http.Cookie{Name: "pdh_token", Value: returnCookie.Value, Path: "/", MaxAge: returnMaxAge, HttpOnly: isDevice, SameSite: http.SameSiteLaxMode})
+	// zurück zum Systemnutzer: Ein Ausweis gehört nie ihm (SaverStart lehnt Systembenutzer ab) – weg damit
+	setSessionCookie(w, r, &http.Cookie{Value: returnCookie.Value, Path: "/", MaxAge: returnMaxAge, HttpOnly: isDevice, SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: userID, Path: "/", MaxAge: returnMaxAge, SameSite: http.SameSiteLaxMode})
 	http.Redirect(w, r, target, http.StatusFound)
 }

@@ -398,6 +398,10 @@
   // unclear: abgesendet, aber die Seite steht noch – Eingaben bleiben gesperrt, nur die Wege in #mb-unsure
   var sending = false, sent = false, cancelled = false, unclear = false;
   var unsureBox = document.getElementById('mb-unsure');
+  // Bildschirmschoner: Positionen, ein laufender Scan, eine laufende oder „unklare“ Buchung sperren statt abzumelden
+  (window.pdhDirtyChecks = window.pdhDirtyChecks || []).push(function () {
+    return !cancelled && (rows.length > 0 || sending || sent || unclear || scansOpen > 0);
+  });
   function cancel() { // auch aus dem Menüband, also auch in der Wartezeit
     if (sent) return; // der Server bucht schon – „verworfen“ wäre falsch
     if (rows.length && !window.confirm(T('Eingaben verwerfen?'))) return;

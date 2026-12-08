@@ -354,6 +354,7 @@ var coreWriteRoutes = map[string]coreWrite{
 	"POST /core/settings/nextcloud/dir":             {permManageRoles, "", url.Values{"dir": {"/var/www/anders"}}},
 	"POST /admin/settings":                          {permManageRoles, "", url.Values{"idle_timeout_minutes": {"77"}, "override_timeout_minutes": {"7"}}},
 	"POST /core/settings/terminal":                  {permManageUsers, "", url.Values{"idle_seconds": {"222"}}},
+	"POST /core/settings/terminal/tailnet":          {permManageUsers, "", url.Values{}},
 	"POST /core/settings/defaults":                  {permDefaults, "", url.Values{"what": {"nav"}, "action": {"reset"}}},
 	"POST /core/settings/setup-web":                 {permSetupEdit, "", url.Values{"max_minutes": {"77"}, "grace_minutes": {"3"}, "archive_days": {"33"}}},
 	"POST /core/settings/downtime-web":              {permDowntimeEdit, "", url.Values{"archive_days": {"33"}}},

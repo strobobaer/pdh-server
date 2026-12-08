@@ -24,6 +24,15 @@ type orgDeptNode struct {
 	deptView
 	Roles    []string
 	Children []*orgDeptNode
+	Sel      bool // im Personenbaum gewählt (?abteilung=): Kasten hervorgehoben
+}
+
+// markOrgSel: die gewählte Abteilung im Organigramm hervorheben.
+func markOrgSel(nodes []*orgDeptNode, id string) {
+	for _, n := range nodes {
+		n.Sel = n.ID == id
+		markOrgSel(n.Children, id)
+	}
 }
 
 // orgDeptTree baut aus den Abteilungen (Baumreihenfolge) die verschachtelte Struktur.
@@ -124,6 +133,9 @@ func (h *Handler) OrgChartPage(w http.ResponseWriter, r *http.Request) {
 		BaseData:    h.baseData(r, "orgchart", "Organigramm", "Rollen & Zuweisung"),
 		Tiers:       tiers,
 		Departments: h.orgDeptTree(ctx),
+	}
+	if data.People != nil && data.People.Dept != "" {
+		markOrgSel(data.Departments, data.People.Dept)
 	}
 	h.render(w, "orgchart", data)
 }

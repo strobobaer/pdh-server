@@ -45,7 +45,8 @@ func mirrorAllowedWrite(path string) bool {
 	case "/login", "/login/rfid", "/logout", "/lang", "/api/v1/users/login", "/admin/server-config/esppdh/install",
 		"/admin/server-config/esppdh/check", "/admin/server-config/esppdh/rollback", "/admin/server-config/cloudflared/check",
 		"/admin/network/server/fix", "/admin/network/server/dns", "/admin/network/server/confirm",
-		"/mcp": // KI-Zugang: nur lesende Werkzeuge (mcp.go), am Spiegel ohne „zuletzt genutzt“
+		"/mcp",                                  // KI-Zugang: nur lesende Werkzeuge (mcp.go), am Spiegel ohne „zuletzt genutzt“
+		"/schoner/start", "/schoner/entsperren": // Bildschirmschoner: wie Abmelden bzw. Anmelden (screensaver.go)
 		return true
 	}
 	return strings.HasPrefix(path, "/admin/server-config/ha/") || mirrorTIACheckRe.MatchString(path)

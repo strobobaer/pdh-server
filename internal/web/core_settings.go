@@ -77,19 +77,21 @@ type CoreSettingsPageData struct {
 	DefaultDueDaysTask        int
 	DefaultDueDaysMaintenance int
 
-	CanSetupEdit          bool         // Rüstzeiten: maximale Rüstzeit und Karenzzeit ändern (setup.edit)
-	SetupMaxMinutes       int          // maximale Rüstzeit (Minuten)
-	SetupGraceMinutes     int          // Karenzzeit (Minuten)
-	SetupArchiveDays      int          // Rüstzeiten: Tage bis zum automatischen Archivieren (0 = nie)
-	CanDowntimeEdit       bool         // Karte „Stillstände“ (downtime.edit)
-	CanTimeAdmin          bool         // Karte „Zeiterfassung“ (timetracking.admin überall)
-	TimeRegularDay        string       // Regelarbeitszeit je Tag, formatiert (z. B. 8:00)
-	DowntimeArchiveDays   int          // Stillstände: Tage bis zum automatischen Archivieren (0 = nie)
-	EasyMode              bool         // QR-Meldung ohne Anmeldung (easy_mode.go)
-	TerminalIdle          int          // globale Rückkehrzeit des Anlagenterminals (terminal_settings.go)
-	CanTerminalSettings   bool         // Karte „Anlagenterminal“: nur wer sie speichern darf (Benutzer verwalten)
-	Defaults              DefaultsView // Standards für alle (user_defaults.go)
-	IdleTimeoutMinutes    int          // Auto-Logout (früher unter Rollen & Rechte)
+	CanSetupEdit          bool                // Rüstzeiten: maximale Rüstzeit und Karenzzeit ändern (setup.edit)
+	SetupMaxMinutes       int                 // maximale Rüstzeit (Minuten)
+	SetupGraceMinutes     int                 // Karenzzeit (Minuten)
+	SetupArchiveDays      int                 // Rüstzeiten: Tage bis zum automatischen Archivieren (0 = nie)
+	CanDowntimeEdit       bool                // Karte „Stillstände“ (downtime.edit)
+	CanTimeAdmin          bool                // Karte „Zeiterfassung“ (timetracking.admin überall)
+	TimeRegularDay        string              // Regelarbeitszeit je Tag, formatiert (z. B. 8:00)
+	DowntimeArchiveDays   int                 // Stillstände: Tage bis zum automatischen Archivieren (0 = nie)
+	EasyMode              bool                // QR-Meldung ohne Anmeldung (easy_mode.go)
+	TerminalIdle          int                 // globale Rückkehrzeit des Anlagenterminals (terminal_settings.go)
+	CanTerminalSettings   bool                // Karte „Anlagenterminal“: nur wer sie speichern darf (Benutzer verwalten)
+	TailnetServers        []tailnetServerView // Tailnet-Name je Server (terminal_tailnet.go)
+	TailnetHint           tailnetHint         // statt der Felder ein Hinweis (terminal_tailnet.go)
+	Defaults              DefaultsView        // Standards für alle (user_defaults.go)
+	IdleTimeoutMinutes    int                 // Auto-Logout (früher unter Rollen & Rechte)
 	OverrideTimeout       int
 	BoardPickTerminalOnly bool             // Leitstand: Personenauswahl nur am Terminal (global_dashboard_actor.go)
 	Push                  pushSettingsView // Push-Benachrichtigungen (push.go)
@@ -289,6 +291,7 @@ func (h *Handler) CoreSettingsPage(w http.ResponseWriter, r *http.Request) {
 	data.CanTerminalSettings = secOK["terminal"]
 	if secOK["terminal"] {
 		data.TerminalIdle = h.globalTerminalIdle(ctx)
+		data.TailnetServers, data.TailnetHint = h.tailnetCard(ctx)
 	}
 	if secOK["vorgaben"] {
 		data.Defaults = h.defaultsView(r)

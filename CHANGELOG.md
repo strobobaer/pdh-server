@@ -10,11 +10,61 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.123] – 2026-12-08
+## [0.82.126] – 2026-12-08
 
 ### Behoben
 - Die Update-Prüfung nennt jetzt den Grund, wenn GitHub die Abfragen begrenzt (60 je Stunde und Internet-Adresse): mit der Uhrzeit, ab der es wieder geht, statt „HTTP 403“. Bis dahin fragt das PDH nicht erneut an, prüft die Version aber trotzdem; nur die Commit-Liste fehlt. Dasselbe gilt für die cloudflared-Prüfung.
 - Im Protokoll „Letztes Update“ stehen keine Warnungen mehr über nicht lesbare Dateien unter `/root/.config/git/`.
+
+## [0.82.125] – 2026-12-08
+
+### Neu
+
+- Benutzer in der neuen Oberfläche: Links steht ein Baum mit den Abteilungen und ihren Personen. Ein Klick auf eine Abteilung zeigt in der Mitte ihre Personen samt Unterabteilungen, „Ohne Abteilung“ zeigt alle ohne Zuordnung.
+- Ein Klick auf eine Person klappt darunter eine Kurzansicht auf (Abteilung, Vorgesetzte, Kontakt); Doppelklick oder „Öffnen“ zeigt die ganze Personenseite.
+- Das Menüband der Personen hat die Gruppen „Person“ (Neu, Öffnen, Bearbeiten, Einzelrechte, Rolle ändern, Deaktivieren, Kennwortwechsel verlangen), „Abteilung“ und „Ansichten“ (Liste, Organigramm). Was du wegen Recht oder Rang nicht darfst, ist grau und nennt den Grund.
+- Das Organigramm gibt es als Ansicht und als Eintrag im Baum; die im Baum gewählte Abteilung ist dort hervorgehoben.
+- „Rollen & Rechte“ zeigt links die Rangstufen mit ihren Rollen. Ein Klick auf eine Rolle zeigt in der Mitte nur ihre Rechte; „Rang ändern“, „Abteilung“ und „Löschen“ stehen im Menüband und sind bei zu niedrigem Rang grau.
+- Das Handbuch zeigt eine Skizze der neuen Personenseiten und erklärt Personen und Rollen in „So geht's“-Schritten.
+- Im Bereich Verwaltung der neuen Oberfläche gibt es oben nur noch drei Reiter: „Systemeinstellungen“, „Benutzer & Abteilungen“ und „Rollen & Rechte“. Einen Reiter siehst du nur, wenn du mindestens eine seiner Seiten öffnen darfst; die Funktionen der offenen Seite stehen unter dem aktiven Reiter.
+
+### Geändert
+
+- Die Seiten Benutzer, Abteilungen & Gruppen, Organigramm und Rollen & Rechte haben im neuen Rahmen keine zweite Überschrift mehr; der klassische Rahmen bleibt unverändert.
+- Die Gruppe „Oberfläche“ unter „Ansicht“ im Menüband entfällt: Gestaltung und Seitenaufbau stehen im Einstellbaum unter „Stammdaten & Gestaltung“. Die übrigen Verwaltungsseiten bleiben im Bereich (Bereichsleiste, Favoriten, Strg+K), haben aber keinen eigenen Reiter mehr.
+- „Bildschirmschoner dieses Geräts“ (PC einem Schoner-Profil zuordnen) steht jetzt ebenfalls im Einstellbaum unter „Stammdaten & Gestaltung“; sichtbar nur mit dem Recht zum Zuordnen.
+## [0.82.124] – 2026-12-08
+
+### Neu
+- Kiosk-Terminals verbinden sich zuerst über das Tailnet und nehmen nur bei Netzfehlern das Firmennetz (https); in Core-Einstellungen → Terminal trägst du je Server den Tailnet-Namen ein (nur https, Name auf .ts.net).
+- Bereits gekoppelte Terminals bekommen den Tailnet-Namen des aktiven Servers beim Statusabruf gemeldet und stellen sich selbst um; ein am Terminal von Hand eingetragener Name hat Vorrang.
+- In der Liste Kiosk-Terminals erscheint ein Hinweis, wenn ein Terminal seit über 3 Tagen nur über das Firmennetz kommt, obwohl ein Tailnet-Name hinterlegt ist.
+
+### Geändert
+- Am Terminal erscheint die Taste „Foto aufnehmen“ in den Assistenten nur noch, wenn eine Kamera vorhanden ist.
+
+## [0.82.123] – 2026-12-08
+
+### Neu
+- Bildschirmschoner: Nach einer einstellbaren Zeit ohne Bedienung zeigt das PDH die freigegebenen Folien des Infobildschirms – in der installierten App und im Browser.
+- Die Firma legt unter Verwaltung → Gestaltung Bildschirmschoner-Profile mit Abteilung an; ein PC wird unter Ansicht › Oberfläche einem Profil zugeordnet.
+- Auf der Seite „Infobildschirm“ wird jede Folie einzeln für den Bildschirmschoner freigegeben; nach dem Update ist keine freigegeben.
+
+### Sicherheit
+- Springt der Bildschirmschoner an, ist die Person abgemeldet; mit nicht gespeicherten Eingaben wird das Fenster gesperrt und nur dieselbe Person kann es wieder öffnen.
+- Das gesperrte Fenster öffnet nur dieselbe Person mit ihrem Kennwort, mit Karte nur dort, wo Karten erlaubt sind; am Gerät steht nur ihr Name, und nach mehreren falschen Versuchen muss man warten.
+- Hat irgendein PDH-Fenster desselben Browsers nicht gespeicherte Eingaben – auch eines im Hintergrund oder ein schlafender Tab –, werden alle gesperrt statt abgemeldet; eine neue Anmeldung in einem anderen Fenster verwirft die Sperre in den anderen Fenstern – sofort nach einer Anmeldung über die Anmeldeseite, sonst spätestens beim nächsten Entsperren, wenn die Sitzung dabei geprüft werden kann.
+- Während der Sperre zeigen Fenstertitel und Druck nichts von der Seite darunter.
+- Springt der Bildschirmschoner an, trennt der HMI-Viewer die Verbindung zur Anlage; nach dem Entsperren verbindet er neu.
+- Ist das PDH beim Anspringen des Bildschirmschoners nicht erreichbar, sperrt er die Fenster trotzdem („PDH nicht erreichbar – gesperrt“) und versucht es weiter, bis der Server wieder antwortet.
+- Springt der Bildschirmschoner in mehreren Fenstern fast gleichzeitig an, gilt am Ende immer die Sperre – gleich, in welcher Reihenfolge die Antworten ankommen; eine spätere neue Anmeldung bleibt davon unberührt, auch wenn beide Fenster gleichzeitig beim Server ankommen.
+- Nach dem Entsperren sperrt keine verspätete Anfrage eines anderen Fensters den Bildschirm wieder.
+- Ist die Datenbank kurz nicht erreichbar, bleibt ein gesperrtes Fenster gesperrt und behält seine Eingaben, statt sie zu verwerfen.
+- Erlaubt der Server für eine Anmeldung keinen Bildschirmschoner (mehr), bietet die Sperre ohne Server „Neu anmelden“ an und hört auf zu fragen; ein anderes Fenster kann weiter fragen.
+- Eine ältere, noch gültige Anmeldung entsperrt die Sperre ohne Server nur, wenn sie nach dem Sperrbeginn ausgestellt wurde – gemessen in der Zeit des Servers, auch bei verspäteter Antwort.
+- Der Bildschirmschoner zeigt nur freigegebene Folien der Abteilung seines Profils samt Unterabteilungen, außerhalb des Firmennetzes nur Folien ohne Daten.
+- Grafana-Folien zeigt der Bildschirmschoner nie, weil er ohne Anmeldung läuft und Grafana keine Abteilungen kennt; sie lassen sich für ihn nicht freigeben.
+- Neue Rechte „Folien für den Bildschirmschoner freigeben“ und „Browser einem Bildschirmschoner-Profil zuordnen“, vergeben an die Rollen, die Folien überall bzw. die Gestaltung schon bearbeiten durften.
 
 ## [0.82.122] – 2026-12-08
 

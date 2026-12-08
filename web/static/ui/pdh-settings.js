@@ -345,6 +345,8 @@
       e.preventDefault();
       e.returnValue = '';
     });
+    // Bildschirmschoner (pdh-saver.js): ungespeicherte Einstellungen sperren das Fenster statt es abzumelden.
+    (window.pdhDirtyChecks = window.pdhDirtyChecks || []).push(function () { return changed().filter(function (f) { return f !== submitUnit; }).length > 0; });
     window.addEventListener('pageshow', function (e) { if (e && e.persisted) { sending = null; sendRes = null; submitUnit = null; sendFor = null; lastSent = null; } });
   }
 
