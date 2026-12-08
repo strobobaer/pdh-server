@@ -201,10 +201,11 @@ func (h *Handler) cfdLogRun(ctx context.Context, lr *cfdAgentLastRun, failed []c
 
 	switch lr.Outcome {
 	case cfdOutBack:
-		reason := cfdFailReason(failed, lr.To, firstNonEmpty(strings.TrimSpace(lr.Message), "Grund unbekannt"))
-		h.cfdSend(ctx, "cloudflared "+lr.To+" ist gescheitert ("+reason+"). Das PDH hat "+lr.From+" wieder eingespielt. Details: Server-Einstellungen → Cloudflare-Tunnel.")
+		// Nur die eingesetzten Teile werden geschwärzt, nie der fertige Satz (ein offenes Anführungszeichen im Grund würde ihn sonst verschlucken).
+		reason := cfdWebRedact(cfdFailReason(failed, lr.To, firstNonEmpty(strings.TrimSpace(lr.Message), "Grund unbekannt")))
+		h.cfdSend(ctx, "cloudflared "+cfdWebRedact(lr.To)+" ist gescheitert ("+reason+"). Das PDH hat "+cfdWebRedact(lr.From)+" wieder eingespielt. Details: Server-Einstellungen → Cloudflare-Tunnel.")
 	case cfdOutBroken, cfdOutUnclear:
-		h.cfdSend(ctx, "Tunnel gestört: cloudflared "+lr.To+" ist gescheitert, und der Rückfall auf "+lr.From+" hat nicht geklappt. Das PDH ist von außen vermutlich nicht erreichbar. Befehl für die Konsole im Haus: "+lr.ConsoleCmd)
+		h.cfdSend(ctx, "Tunnel gestört: cloudflared "+cfdWebRedact(lr.To)+" ist gescheitert, und der Rückfall auf "+cfdWebRedact(lr.From)+" hat nicht geklappt. Das PDH ist von außen vermutlich nicht erreichbar. Befehl für die Konsole im Haus: "+cfdWebRedact(lr.ConsoleCmd))
 	}
 	return true
 }
@@ -221,7 +222,6 @@ func (h *Handler) cfdSend(ctx context.Context, body string) {
 	if len(ids) == 0 { // die Statusleiste zeigt die Warnung ohnehin; das Protokoll nennt, dass niemand benachrichtigt wird
 		componentLog("cloudflared").Warn().Msg("cloudflared: keine Empfänger mit Zugang zur Karte – Meldung nicht zugestellt")
 	}
-	body = cfdWebRedact(body) // nie ein Token in der Nachricht
 	if h.cfdNotify != nil {
 		h.cfdNotify(ctx, ids, body)
 		return
