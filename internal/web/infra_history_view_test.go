@@ -385,8 +385,8 @@ func TestInfraCommentRefSQLBuilder(t *testing.T) {
 	}{
 		{infraHistorySight{allowed: []string{"ticket"}}, 1},
 		{infraHistorySight{allowed: []string{"project"}, hidden: []string{}}, 2},
-		{infraHistorySight{allowed: []string{"ticket"}, scope: &deptScope{UserID: "u"}}, 3},
-		{infraHistorySight{allowed: []string{"fault", "project", "ticket"}, scope: &deptScope{UserID: "u"}}, 4},
+		{infraHistorySight{allowed: []string{"ticket"}, scope: &deptScope{UserID: "u"}}, 4}, // plus Bau-Sperre (W9)
+		{infraHistorySight{allowed: []string{"fault", "project", "ticket"}, scope: &deptScope{UserID: "u"}}, 5},
 	}
 	for _, c := range cases {
 		q, args, ok := infraCommentRefSQL("x", c.sight)

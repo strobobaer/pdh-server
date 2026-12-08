@@ -2,7 +2,11 @@ package web
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -23,13 +27,13 @@ func workTreeRenderView() *workTreeView {
 			Children: []workTreeNode{{ID: "i1", Name: "Presse 3", Path: "Halle › Presse 3", Icon: "ti-building-factory-2",
 				URL: "/faults?tab=items&chip=open&infra=i1", Level: 2, Count: 2, Open: true, More: 4, MoreURL: "/faults?tab=items&chip=open&infra=i1",
 				Leaves: []workTreeLeaf{
-					{ID: "f1", Title: "Presse steht", URL: "/faults/f1?chip=open", Dot: "d-red", PrioLabel: "Hoch", StatusLabel: "In Bearbeitung", StatusClass: "b-blue", Active: true},
-					{ID: "f2", Title: "Öl tropft", URL: "/faults/f2?chip=open", Dot: "d-amber", PrioLabel: "Mittel", StatusLabel: "Offen", StatusClass: "b-amber", Overdue: true},
+					{ID: "f1", Title: "Presse steht", URL: "/faults/f1?chip=open", Icon: "ti-alert-triangle", IconTone: "err", IconLabel: "Priorität: Hoch", StatusLabel: "In Bearbeitung", StatusTone: "accent", Active: true},
+					{ID: "f2", Title: "Öl tropft", URL: "/faults/f2?chip=open", Icon: "ti-minus", IconTone: "warn", IconLabel: "Priorität: Mittel", StatusLabel: "Offen", Overdue: true},
 				}},
 				{ID: "i2", Name: "Leere Linie", Path: "Halle › Leere Linie", Level: 2, URL: "/faults?tab=items&infra=i2"}},
 		}},
 		NoInfra: &workTreeNode{ID: workTreeNoInfraID, Name: "Ohne Anlage", Path: "Ohne Anlage", Icon: "ti-building-off", Level: 1, Count: 1, Open: true,
-			Leaves: []workTreeLeaf{{ID: "f3", Title: "Ohne Ort", URL: "/faults/f3?chip=open", StatusLabel: "Offen", StatusClass: "b-amber"}}},
+			Leaves: []workTreeLeaf{{ID: "f3", Title: "Ohne Ort", URL: "/faults/f3?chip=open", StatusLabel: "Offen"}}},
 	}
 }
 
@@ -111,7 +115,8 @@ func TestWorkTreeTemplateAria(t *testing.T) {
 		`data-wt-node="none"`, `data-wt-toggle`, `data-wt-chip`, `data-wt-filter`, `class="wt-more"`, "weitere 4 in der Liste",
 		`<option value="/faults?tab=items&amp;chip=open" selected>Alle offenen (3)</option>`, "Alle Anlagen", "3 offen",
 		`<input type="hidden" name="tab" value="items">`, `<input type="hidden" name="chip" value="open">`, `action="/faults"`,
-		`class="act-dot d-red"`, `class="wt-lt mt-red"`, `<span class="badge b-blue">In Bearbeitung</span>`} {
+		`<i class="ti ti-alert-triangle wt-ic tone-err" aria-hidden="true"></i><span class="sr-only">Priorität: Hoch. </span>`,
+		`wt-lt wt-late`, `<span class="wt-pill tone-accent">In Bearbeitung</span>`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("Baum ohne %q", want)
 		}
@@ -170,11 +175,11 @@ func TestWorkTreeTemplateAria(t *testing.T) {
 	if !strings.Contains(renderWorkTreeOnly(t, h), `<p class="wt-hint" role="status">Abgeschlossener Vorgang`) {
 		t.Error("SelHint fehlt")
 	}
-	// Rüstzeiten: ohne Priorität kein Punkt
+	// Rüstzeiten: ohne Priorität kein Symbol vor dem Titel (hier: Blatt ohne Symbol)
 	s := workTreeRenderView()
 	s.Nodes[0].Children[0].Leaves = []workTreeLeaf{{ID: "s1", Title: "RZ-0001 · Formatwechsel", URL: "/setup/s1"}}
-	if strings.Contains(renderWorkTreeOnly(t, s), `act-dot`) {
-		t.Error("Blatt ohne Priorität zeigt einen Punkt")
+	if strings.Contains(renderWorkTreeOnly(t, s), `wt-ic`) {
+		t.Error("Blatt ohne Symbol zeigt ein Symbol")
 	}
 }
 
@@ -232,7 +237,7 @@ func TestWorktreeCSSTokensOnly(t *testing.T) {
 		".wt .wa-tree,.wt .wa-peek,.wt .kvp-chips{display:none}", `[data-wt-view="tree"] .wt-main`, `[data-wt-view="list"] .wt-tree`,
 		`[data-wt-view="detail"] .wt-tree`, ".wt.wt-collapsed", "@media print", "@media (pointer:coarse)", "var(--accent)",
 		// Lager (Paket 2 Material): Notiz am Blatt, Griff in der Zeile (44 px bei Berührung), Ziel „ganz oben“ im Baum
-		".wt-note{flex:0 1 auto;min-width:0;max-width:40%", "color:var(--muted)}", ".wt-row:has(> .wt-note) > .wt-lt{min-width:6ch}", ".wt-tree .tree-grip{", "@media (pointer:coarse){.wt-tree .tree-grip{width:44px;height:44px",
+		".wt-note{flex:0 1 auto;min-width:0;overflow:hidden", "color:var(--muted)", ".wt-l2{", ".wt-pill{", ".wt-pill.tone-ok{", ".wt-row.wt-two{min-height:40px", ".wt-lt.wt-late{color:var(--err)}", ".wt-tree .tree-grip{", "@media (pointer:coarse){.wt-tree .tree-grip{width:44px;height:44px",
 		".wt-tree .tree-top{position:sticky"} {
 		if !strings.Contains(css, want) {
 			t.Errorf("worktree.css ohne %q", want)
@@ -241,6 +246,11 @@ func TestWorktreeCSSTokensOnly(t *testing.T) {
 	// Titel vor Notiz: die Notiz darf nicht mehr starr breit sein, Vorgangsblätter (ohne Notiz) unverändert
 	if strings.Contains(css, ".wt-note{flex:none") || !strings.Contains(css, ".wt-lt{flex:1;min-width:0}") {
 		t.Error("worktree.css: Notiz am Blatt verdrängt den Titel oder Vorgangsblätter geändert")
+	}
+	for _, old := range []string{".wt-leaf .act-dot", ".wt-leaf .badge", ".wt-row:has(> .wt-note)", "max-width:40%"} {
+		if strings.Contains(css, old) {
+			t.Errorf("worktree.css enthält noch die alte Regel %q", old)
+		}
 	}
 	// Schriftgrößen und Ecken nur aus tokens.css
 	for _, re := range []*regexp.Regexp{regexp.MustCompile(`font-size:[^;}]*`), regexp.MustCompile(`border-radius:[^;}]*`)} {
@@ -251,3 +261,92 @@ func TestWorktreeCSSTokensOnly(t *testing.T) {
 		}
 	}
 }
+
+// W1 (Prüfung 1.1–1.4): der unsichtbare Prioritätstext steht mit Trenner vor dem Titel –
+// Vorleser und der Filter im Baum (textContent) sehen Priorität und Titel getrennt.
+func TestWorkTreeLeafNameSeparated(t *testing.T) {
+	out := renderWorkTreeOnly(t, workTreeRenderView())
+	m := regexp.MustCompile(`(?s)<a class="wt-row[^"]*"[^>]*href="/faults/f1[^"]*"[^>]*>(.*?)</a>`).FindStringSubmatch(out)
+	if m == nil {
+		t.Fatal("Blatt f1 nicht gefunden")
+	}
+	text := regexp.MustCompile(`<[^>]*>`).ReplaceAllString(m[1], "")
+	if strings.Contains(strings.ToLower(text), "hochpresse") {
+		t.Errorf("Priorität und Titel ohne Trenner: %q", text)
+	}
+	if !strings.Contains(text, "Priorität: Hoch. Presse steht") {
+		t.Errorf("Name des Verweises: %q", text)
+	}
+}
+
+// Aufgabe 1.7: Kopf des Baums – „Alle aufklappen“ und „Alle zuklappen“ (nur Symbol).
+func TestTreeHeadExpandCollapse(t *testing.T) {
+	out := renderWorkTreeOnly(t, workTreeRenderView())
+	for _, want := range []string{
+		`data-wt-expand="all"`, `ti-chevrons-down`, `title="Alle aufklappen"`, `aria-label="Alle aufklappen"`,
+		`data-wt-expand="none"`, `ti-chevrons-up`, `title="Alle zuklappen"`, `aria-label="Alle zuklappen"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("Kopf ohne %q", want)
+		}
+	}
+	// vor dem Knopf zum Einklappen, beides in der Kopfzeile
+	head := out[strings.Index(out, `class="wt-headrow"`):strings.Index(out, `class="wt-sum"`)]
+	if i, j, k := strings.Index(head, `data-wt-expand="all"`), strings.Index(head, `data-wt-expand="none"`), strings.Index(head, `data-wt-collapse`); !(i > 0 && i < j && j < k) {
+		t.Errorf("Reihenfolge in der Kopfzeile: %d %d %d", i, j, k)
+	}
+	// Knöpfe nur mit Symbol: kein Text neben dem Symbol
+	if m := regexp.MustCompile(`(?s)<button[^>]*data-wt-expand[^>]*>(.*?)</button>`).FindAllStringSubmatch(out, -1); len(m) != 2 {
+		t.Errorf("zwei Knöpfe erwartet, %d", len(m))
+	} else {
+		for _, x := range m {
+			if strings.TrimSpace(regexp.MustCompile(`<[^>]*>`).ReplaceAllString(x[1], "")) != "" {
+				t.Errorf("Knopf mit Text: %q", x[1])
+			}
+		}
+	}
+	// ohne Knoten mit Kindern: keine Knöpfe
+	v := workTreeRenderView()
+	v.Nodes = []workTreeNode{{ID: "i2", Name: "Leere Linie", Path: "Leere Linie", Level: 1, URL: "/faults?tab=items&infra=i2"}}
+	v.NoInfra = nil
+	if strings.Contains(renderWorkTreeOnly(t, v), "data-wt-expand") {
+		t.Error("Knöpfe ohne aufklappbaren Knoten")
+	}
+	// auch „Ohne Anlage“ allein ist aufklappbar
+	v2 := workTreeRenderView()
+	v2.Nodes = nil
+	if !strings.Contains(renderWorkTreeOnly(t, v2), `data-wt-expand="all"`) {
+		t.Error("Knöpfe fehlen bei aufklappbarem „Ohne Anlage“")
+	}
+}
+
+// runTreeDom: pdh-tree.js gegen die Attrappe des DOM (testdata/tree_dom.js) mit dem HTML der
+// echten Baum-Vorlage; which = Fall des Skripts.
+func runTreeDom(t *testing.T, which string) {
+	t.Helper()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node nicht gefunden")
+	}
+	v := workTreeRenderView()
+	l := v.Nodes[0].Children[0].Leaves
+	l[0].Note, l[1].Note = "Anna Berg · fällig 12.12.", "Ohne Zuweisung · überfällig seit 03.12."
+	page := `<div class="wt" data-wt-kind="fault" data-wt-view="detail">` + renderWorkTreeOnly(t, v) + `<div class="wt-main"></div></div>`
+	b, err := json.Marshal(map[string]string{"page": page})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := filepath.Join(t.TempDir(), "fixtures.json")
+	if err := os.WriteFile(f, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	js := filepath.Join("..", "..", "web", "static", "ui", "pdh-tree.js")
+	if out, err := exec.Command(node, filepath.Join("testdata", "tree_dom.js"), js, f, which).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+}
+
+// Alles auf- und zuklappen merkt den Zustand (pdh_wt_<art>_closed) und lässt den Fokus im Baum.
+func TestTreeJSExpandAll(t *testing.T) { runTreeDom(t, "expand") }
+
+// F14: der Filter im Baum findet auch die zweite Zeile und den unsichtbaren Prioritätstext.
+func TestTreeFilterFindsLine2(t *testing.T) { runTreeDom(t, "filter") }

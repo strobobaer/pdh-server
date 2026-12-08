@@ -306,6 +306,9 @@ func (h *Handler) GroupSaveWeb(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		err = tx.Commit(ctx)
 	}
+	if err == nil { // Gruppenmitglieder gehören zu den Personen der Anlagen im Bau
+		h.forgetConstruction()
+	}
 	orgRedirect(w, r, "groups", "Gruppe gespeichert", err)
 }
 
@@ -315,6 +318,9 @@ func (h *Handler) GroupDeleteWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, err := h.db.Exec(r.Context(), `DELETE FROM user_groups WHERE id = $1::uuid`, chi.URLParam(r, "id"))
+	if err == nil {
+		h.forgetConstruction()
+	}
 	orgRedirect(w, r, "groups", "Gruppe entfernt", err)
 }
 
@@ -353,6 +359,7 @@ func (h *Handler) UserGroupsSaveWeb(w http.ResponseWriter, r *http.Request) {
 		err = tx.Commit(ctx)
 	}
 	if err == nil {
+		h.forgetConstruction() // Gruppen der Person: Personen der Anlagen im Bau
 		h.addHistory(ctx, "user", id, "update", "Gruppen", "", "", "Gruppen geändert", getUser(r).ID)
 	}
 	userRedirect(w, r, id, "master", "Gruppen gespeichert", err)

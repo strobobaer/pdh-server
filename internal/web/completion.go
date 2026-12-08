@@ -233,9 +233,17 @@ func (h *Handler) CompletionInfoWeb(w http.ResponseWriter, r *http.Request) {
 	if k.Type == "maintenance" && h.maint != nil {
 		// Schritte aus den faelligen Checklisten des Plans (zusammengefuehrt)
 		info.Checklist, _ = h.maint.Steps(ctx, id)
+		maintNeutralSteps(info.Checklist, h.constructionSight(r), tr(h.requestLang(r), constructionNeutralName))
 		info.DefaultMin = h.maint.Repo().PlannedMinutes(ctx, id)
 	}
 	completionJSON(w, http.StatusOK, map[string]any{"success": true, "data": info})
+}
+
+// completionNotifyShared: Hinweis an die Mitwirkenden eines Fertigstellens (nur Chat-Text mit Titel).
+func (h *Handler) completionNotifyShared(ctx context.Context, k completionKind, id string, shared []string, text string) {
+	if to := h.constructionSeers(ctx, k.RefType, id, shared); len(to) > 0 {
+		h.systemNotify(ctx, to, text)
+	}
 }
 
 func (h *Handler) completionColleagues(ctx context.Context, self string, depts []string) []completionColleague {
@@ -615,7 +623,7 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 	// Zeit, Mitwirkende und Kommentar sind gespeichert – ab hier nichts mehr zurücknehmen
 	booking = completionBooking{}
 	if len(shared) > 0 {
-		h.systemNotify(ctx, shared, fmt.Sprintf("⏱ %s hat dich bei %s „%s“ als beteiligt eingetragen: %s–%s (%s). Bitte in der Zeiterfassung bestätigen: /time",
+		h.completionNotifyShared(ctx, k, id, shared, fmt.Sprintf("⏱ %s hat dich bei %s „%s“ als beteiligt eingetragen: %s–%s (%s). Bitte in der Zeiterfassung bestätigen: /time",
 			me, k.Label, title, start.Local().Format("02.01. 15:04"), end.Local().Format("15:04"), durationText(sessionMin)))
 	}
 
@@ -843,7 +851,7 @@ func (h *Handler) TimeConfirmWeb(w http.ResponseWriter, r *http.Request) {
 
 // CompletionSettingsWeb: POST /core/settings/completion (Abteilungen)
 func (h *Handler) CompletionSettingsWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -858,7 +866,7 @@ func (h *Handler) CompletionSettingsWeb(w http.ResponseWriter, r *http.Request) 
 	if err := h.setAppSetting(r.Context(), keyCompletionDepartments, strings.Join(parts, ", ")); err != nil {
 		notice = "Fehler: " + err.Error()
 	}
-	http.Redirect(w, r, "/core/settings?notice="+url.QueryEscape(notice), http.StatusSeeOther)
+	http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=abschluss&notice="+url.QueryEscape(notice)), http.StatusSeeOther)
 }
 
 // completionChecklistDone: vor „Fertig“ muessen alle Pflichtpunkte erfasst
@@ -922,6 +930,7 @@ func (h *Handler) CompletionStepWeb(w http.ResponseWriter, r *http.Request) {
 		completionJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": h.closeErrText(r, err)})
 		return
 	}
+	maintNeutralSteps([]*maintenance.TaskStep{step}, h.constructionSight(r), tr(h.requestLang(r), constructionNeutralName))
 	completionJSON(w, http.StatusOK, map[string]any{"success": true, "data": step})
 }
 
@@ -1068,8 +1077,14 @@ func (h *Handler) completionInvolvedErr(r *http.Request, k completionKind, id st
 			OR EXISTS (SELECT 1 FROM user_group_members g WHERE g.group_id = x.assigned_group_id AND g.user_id = $2::uuid)
 			OR (x.assigned_to IS NULL AND x.assigned_group_id IS NULL)))`, k.Table)
 	}
-	err = h.db.QueryRow(r.Context(), q, id, u.ID).Scan(&ok)
-	return ok, err
+	if err = h.db.QueryRow(r.Context(), q, id, u.ID).Scan(&ok); err != nil || !ok {
+		return ok, err
+	}
+	// an einer Anlage im Bau zählt Beteiligung nur für Mitglieder (recordLocked: Fehler = gesperrt)
+	if h.recordLocked(r.Context(), u.ID, string(u.Role), refAlias(k.RefType), id) {
+		return false, nil
+	}
+	return true, nil
 }
 
 // historyRef: ref_type im Verlauf (Wartungsauftraege stehen unter maintenance_task).

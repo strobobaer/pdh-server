@@ -10,6 +10,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -52,6 +53,7 @@ import (
 	"pdh/internal/modules/tickets"
 	"pdh/internal/modules/timetracking"
 	"pdh/pkg/config"
+	"pdh/pkg/database"
 )
 
 // ── Template-Daten ───────────────────────────────────────────
@@ -61,6 +63,7 @@ type BaseData struct {
 	quickOwn      map[string][]string    // eigene Schnellstart-Auswahl je Bereich (quickstart.go)
 	quickFirm     map[string][]string    // Schnellstart-Vorgabe der Firma je Bereich
 	reqPath       string                 // aufgerufene Adresse (Seitenvorlage der Detail-, Aktions- und Druckseiten)
+	coreSec       map[string]bool        // Abschnitte der Core-Einstellungen (coreSectionsFor); CoreSection fragt ab
 	reqQuery      url.Values             // Abfrage der Adresse (z. B. gewählte Vorlage auf „Seitenaufbau“)
 	Title         string
 	Page          string
@@ -97,6 +100,7 @@ type BaseData struct {
 	IsAdmin                bool         // Auto-Logout wartet, solange code-server/n8n/pgAdmin offen sind
 	CanManageUsers         bool         // Benutzerverwaltung anzeigen
 	CanManageRoles         bool         // Nav-Link "Rollen & Berechtigungen" anzeigen
+	CanCoreSettings        bool         // mindestens ein Abschnitt der Core-Einstellungen (coreSectionsFor)
 	CanManageLeitstand     bool         // Nav-Link "Leitstände" (leitstand_boards.go)
 	CanImport              bool         // Nav-Link "Import" anzeigen
 	CanSync                bool         // Nav-Link "Abgleich" anzeigen (sync.view)
@@ -150,6 +154,9 @@ type BaseData struct {
 	// Lagerseiten (Ersatzteile, Lagerorte, Lagerbewegungen): Baum links und Menüband-Daten –
 	// nur im neuen Rahmen, sonst nil (stock_frame.go)
 	Stock *stockFrame
+	// Einstellungsseiten (Core- und Server-Einstellungen): Baum links – nur im neuen Rahmen,
+	// sonst nil (settings_types.go)
+	Settings *settingsFrame
 	// Zählliste einer Inventur: was die Person gerade darf – Menüband (stock_stocktake.go)
 	Stocktake *stocktakeBand
 	// Hinweis auf die Seitenvorlage, nur für system.ui_defaults (page_templates.go)
@@ -173,6 +180,9 @@ func (b BaseData) SideTree() *treeView {
 	if b.Stock != nil && b.Stock.Tree != nil {
 		return b.Stock.Tree
 	}
+	if b.Settings != nil && b.Settings.Tree != nil {
+		return b.Settings.Tree
+	}
 	return nil
 }
 
@@ -186,6 +196,7 @@ type DashboardData struct {
 	Widgets       []DashboardWidgetView // persoenliche Widgets (dashboard_widgets.go)
 	WidgetCatalog []WidgetCatalogGroup
 	WatchBoards   []watchBoard // Auswahl im Widget „Anlagen-Schnellübersicht“
+	WidgetBase    string       // Grundadresse eines anderen Boards (widget_board.go); leer = Startseite
 }
 
 // GanttItem ist ein vereinheitlichter Zeitstrahl-Eintrag fürs Dashboard,
@@ -505,6 +516,8 @@ type Handler struct {
 	esppdhOTAAllHook func(*http.Request) bool
 	// Betriebssystem-Update (os_updates.go): ersetzt in Tests die Prüfung „Recht gilt überall“
 	osAllHook func(r *http.Request, perm string) bool
+	// Cockpit der Core-Einstellungen (cockpit.go): erzwingt in Tests einen Lesefehler
+	cockpitReadHook func() error
 	// ESPPDH (esppdh_update.go): ESPHome täglich prüfen, proben und umschalten. Adresse der
 	// Versionsliste (leer = pypi.org), Prüfer mit einem bestimmten Programm (nil = esppdh.Runner),
 	// höchstens ein Lauf zur Zeit (Takt und Knopf „Jetzt prüfen“), Uhr (nil = time.Now)
@@ -522,6 +535,11 @@ type Handler struct {
 		stop context.CancelFunc
 	}
 	esppdhNow func() time.Time
+
+	// Projektmodus B1 (construction_sight.go): Schnappschuss der Anlagen im Bau je Server;
+	// der Schalter zum Einschalten wirkt nur mit constructionSwitch (PDH_CONSTRUCTION_PREVIEW=1)
+	construction       *constructionCache
+	constructionSwitch bool
 }
 
 func NewHandler(
@@ -557,6 +575,9 @@ func NewHandler(
 		exportCron:  scheduler.NewCronManager(),
 		importPoll:  scheduler.NewIntervalManager(),
 	}
+	h.construction = &constructionCache{load: h.loadConstructionSnapshot}
+	// Projektmodus schalten: bis zur Freigabe (B2) nur mit PDH_CONSTRUCTION_PREVIEW=1 (Prüfung am Testverbund)
+	h.constructionSwitch = os.Getenv("PDH_CONSTRUCTION_PREVIEW") == "1"
 	h.mirrorActiveURL = func(r *http.Request) string { return mirrorActiveLink(r, h.mirrorPeerState(r.Context())) }
 	if tt != nil { // archivierte Vorgänge nehmen keine neuen Zeitbuchungen an (archive_guard.go)
 		tt.SetRecordGuard(h.recordWritable)
@@ -576,8 +597,9 @@ func (h *Handler) Routes() chi.Router {
 	r.Use(h.authMiddleware)
 	r.Use(h.LangMiddleware)
 	r.Use(h.DepartmentScopeMiddleware)
-	r.Use(h.RequestOnceMiddleware) // Doppel-Absende-Sperre (request_once.go)
-	r.Use(h.NCSyncTrigger)         // Änderungen an Benutzern, Gruppen, Rollen, Laufwerken → Abgleich mit Nextcloud (nextcloud_sync.go)
+	r.Use(h.ConstructionInfraMiddleware) // Anlage im Bau: Hinweisseite statt Anlage (construction_guard.go)
+	r.Use(h.RequestOnceMiddleware)       // Doppel-Absende-Sperre (request_once.go)
+	r.Use(h.NCSyncTrigger)               // Änderungen an Benutzern, Gruppen, Rollen, Laufwerken → Abgleich mit Nextcloud (nextcloud_sync.go)
 
 	r.Get("/", h.Dashboard)
 	r.Get("/assignments/new", h.AssignmentNewPage)
@@ -714,6 +736,9 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/projects/{id}/infrastructure", h.ProjectInfraWeb) // nur die Anlage des Projekts (projects_handler.go)
 	h.maintenanceRoutes(r)                                     // Wartung (maintenance_web.go)
 	r.Get("/shifts", h.Shifts)                                 // → Planer
+	// Mitgliederliste der Projekte (project_members.go)
+	r.Post("/projects/{id}/members", h.ProjectMemberAddWeb)
+	r.Post("/projects/{id}/members/{uid}/delete", h.ProjectMemberRemoveWeb)
 	// Planer: Schichtplan, Urlaub & Abwesenheit, Wartungsplanung, Modelle & Vorlagen (planner*.go)
 	r.Get("/planner", h.PlannerPage)
 	r.Get("/calendar", h.CalendarPage) // Kalender-Dashboard (calendar_board.go)
@@ -785,6 +810,10 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/infrastructure/bulk", h.InfraBulkWeb)
 	r.Post("/infrastructure/{id}/copy", h.InfraCopyWeb)
 	r.Post("/infrastructure/{id}/move", h.InfraMoveWeb) // per Ziehen umhängen (tree_move.go)
+	// Projektmodus schalten (construction_switch.go): ohne PDH_CONSTRUCTION_PREVIEW=1 alle drei 404
+	r.Get("/infrastructure/{id}/construction/preview", h.InfraConstructionPreviewWeb)
+	r.Post("/infrastructure/{id}/construction", h.InfraConstructionOnWeb)
+	r.Post("/infrastructure/{id}/construction/off", h.InfraConstructionOffWeb)
 	// Easy-Mode-Meldetexte: Katalog und Zuordnung je Anlage (easy_texts.go)
 	r.Post("/infrastructure/easy-texts", h.EasyTextCreateWeb)
 	r.Post("/infrastructure/easy-texts/{tid}", h.EasyTextUpdateWeb)
@@ -1219,6 +1248,11 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/admin/roles", h.RolesPage)
 	r.Get("/admin/orgchart", h.OrgChartPage)
 	r.Get("/core/settings", h.CoreSettingsPage)
+	// Cockpit der Core-Einstellungen (cockpit.go): Widget-Fragmente, eigene Zusammenstellung,
+	// Firmenvorgabe (Gate-Regel: Oberflächen-Vorgaben überall)
+	r.Get("/core/settings/cockpit/w/{id}", h.CockpitWidgetWeb)
+	r.Post("/core/settings/cockpit/widgets", h.CockpitWidgetsSaveWeb)
+	r.Post("/core/settings/cockpit/default", h.CockpitDefaultWeb)
 	// Symbole (icons.go)
 	r.Get("/admin/icons", h.IconsPage)
 	r.Get("/admin/gestaltung", h.UICatalogPage)                             // Bausteinkatalog (ui_catalog.go)
@@ -1758,6 +1792,9 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		IsBroker:               h.isBroker(r.Context(), u.ID),
 	}
 	b.navCan = func(perm string) bool { return h.rbac.HasPermissionForUser(u.ID, string(u.Role), perm) } // Navigation: Einträge ohne Recht fehlen
+	// Eintrag „Core-Einstellungen“ (nav.go): mindestens ein Abschnitt nach Einzelrecht
+	b.coreSec = h.coreSectionsFor(r, &b)
+	b.CanCoreSettings = coreSectionsAny(b.coreSec)
 	if b.CanServices {
 		b.HasServices = h.hasVisibleServices(r.Context(), string(u.Role))
 	}
@@ -1779,14 +1816,14 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 			h.navAssignment(r.Context()))
 		b.quickOwn = h.ownQuick(r.Context(), areasUID)
 		b.quickFirm = h.firmQuick(r.Context())
+		h.attachSettingsTree(r, &b) // Einstellseiten: Baum links (settings_frame.go)
 		b.Ribbon = ribbonFor(&b)
 		b.TemplateTip = h.templateTipFor(r.Context(), &b)
 		b.UsersOnline, b.UsersTotal = h.presenceCounts(r.Context())
 	}
 	b.UserAvatar = h.userAvatarURL(r.Context(), u.ID)
 	if u.ID != "" {
-		sum := sha256.Sum256([]byte("pdh-opened:" + u.ID))
-		b.UserKey = hex.EncodeToString(sum[:6])
+		b.UserKey = openedUserKey(u.ID)
 	}
 	if b.CanAppUse && h.db != nil {
 		b.AppStoreSet = h.appStoreConfigured(r.Context())
@@ -2101,8 +2138,13 @@ func (h *Handler) RecordPeopleWeb(w http.ResponseWriter, r *http.Request) {
 		UPDATE %s SET assigned_to=$1, responsible_to=$2, updated_at=NOW() WHERE id=$3`, table),
 		nullID(assigned), nullID(responsible), id)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, database.UserError(err).Error(), http.StatusInternalServerError)
 		return
+	}
+	if refType == "project" {
+		// Leitung und Zuständige gehören zu den Personen der Anlagen im Bau: Sicht sofort neu
+		// (vor allem „entfernt → sieht nichts mehr“; der zweite Server nach constructionTTL)
+		h.forgetConstruction()
 	}
 	if old.AssignedID != assigned {
 		h.addHistory(r.Context(), refType, id, "people", "assigned_to", old.AssignedID, assigned, "Zugewiesener Mitarbeiter geändert", u.ID)
@@ -2111,7 +2153,7 @@ func (h *Handler) RecordPeopleWeb(w http.ResponseWriter, r *http.Request) {
 		h.addHistory(r.Context(), refType, id, "people", "responsible_to", old.ResponsibleID, responsible, "Verantwortlicher Mitarbeiter geändert", u.ID)
 	}
 	if err := h.setRecordGroup(r, refType, id); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, database.UserError(err).Error(), http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -2505,13 +2547,19 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html")
 
-	results, err := h.infra.Search(r.Context(), q)
-	if err != nil || len(results) == 0 {
+	// dieselbe Sicht wie Strg+K (palette.go): Recht am Datensatz, von einem gesperrten Teilbaum im
+	// Bau nur der oberste Knoten mit Schild; ist der Stand nicht ladbar, keine Anlagen
+	results := h.paletteAssetsFor(r, q)
+	if len(results) == 0 {
 		fmt.Fprintf(w, `<div style="color:var(--muted);padding:4px 0;font-size:11px">Keine Ergebnisse</div>`)
 		return
 	}
 	for _, item := range results {
-		fmt.Fprintf(w, `<div class="act-item"><div class="act-dot d-blue"></div><div class="act-text">%s</div><div class="act-time" style="font-size:10px">%s</div></div>`, esc(item.Name), esc(string(item.Type)))
+		info := esc(item.Type)
+		if item.Construction {
+			info = esc(tr(h.requestLang(r), "Im Bau"))
+		}
+		fmt.Fprintf(w, `<div class="act-item"><div class="act-dot d-blue"></div><div class="act-text">%s</div><div class="act-time" style="font-size:10px">%s</div></div>`, esc(item.Name), info)
 	}
 }
 
@@ -2581,6 +2629,7 @@ type TimeEntryView struct {
 	StartedStr   string
 	EndedStr     string
 	StartedISO   string
+	StartedMs    int64 // Beginn als Unix-Millisekunden (Live-Timer)
 	EndedISO     string
 	DurationStr  string
 	Running      bool
@@ -2596,6 +2645,7 @@ type TimeEntryView struct {
 	Mine         bool   // eigener Eintrag (darf bestaetigt werden)
 	Origin       string // Herkunft: PDH oder Terminal
 	InfraPath    string // Pfad der Anlage/Kostenstelle
+	KindIcon     string // Art-Symbol des Vorgangs (nur neuer Rahmen, nur Buchungen mit Vorgang)
 	userID       string
 	minutes      int // Dauer für Summen (laufend = 0)
 }
@@ -2663,6 +2713,7 @@ func timeEntryView(e *timetracking.TimeEntry) TimeEntryView {
 		RefTypeDot:   timeRefDot(e.RefType),
 		StartedStr:   startedLocal.Format("15:04 02.01."),
 		StartedISO:   startedLocal.Format("2006-01-02T15:04"),
+		StartedMs:    e.StartedAt.UnixMilli(),
 		Running:      e.EndedAt == nil,
 		InfraName:    e.InfraName,
 		InfraID:      derefStr(e.InfrastructureID),
@@ -4021,6 +4072,10 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Formular konnte nicht gelesen werden", http.StatusBadRequest)
 		return
 	}
+	if err := h.constructionGuardForm(r); err != nil { // Anlage im Bau (Projektmodus)
+		gateDeny(w, r, msgConstructionLocked, msgConstructionLocked)
+		return
+	}
 	ctx := r.Context()
 	userID := strings.TrimSpace(r.FormValue("user_id"))
 	username := strings.TrimSpace(r.FormValue("username"))
@@ -4544,7 +4599,7 @@ func (h *Handler) RoleMatrixWeb(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) SettingsWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -4555,7 +4610,7 @@ func (h *Handler) SettingsWeb(w http.ResponseWriter, r *http.Request) {
 	if v, err := strconv.Atoi(r.FormValue("override_timeout_minutes")); err == nil {
 		h.rbac.SetOverrideTimeoutMinutes(r.Context(), v)
 	}
-	http.Redirect(w, r, "/core/settings?notice="+url.QueryEscape("Auto-Logout gespeichert")+"#autologout", http.StatusFound)
+	http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=abmelden&notice="+url.QueryEscape("Auto-Logout gespeichert")+"#autologout"), http.StatusFound)
 }
 
 // ── Override-Anmeldung an Systemnutzer-Terminals ─────────────────
@@ -4793,7 +4848,11 @@ func parseDateTimeLocal(v string) (time.Time, error) {
 }
 
 func (h *Handler) TimeStartWeb(w http.ResponseWriter, r *http.Request) {
-	r.ParseMultipartForm(32 << 20) // FIX: r.ParseForm() parst kein multipart/form-data (FormData+fetch)
+	r.ParseMultipartForm(32 << 20)                     // FIX: r.ParseForm() parst kein multipart/form-data (FormData+fetch)
+	if err := h.constructionGuardForm(r); err != nil { // Anlage im Bau (Projektmodus)
+		gateDeny(w, r, msgConstructionLocked, msgConstructionLocked)
+		return
+	}
 	u := getUser(r)
 	in := &timetracking.CreateEntryInput{
 		RefType:     timetracking.RefType(r.FormValue("ref_type")),
@@ -4880,7 +4939,11 @@ func joinNotes(notes ...string) string {
 }
 
 func (h *Handler) TimeManualWeb(w http.ResponseWriter, r *http.Request) {
-	r.ParseMultipartForm(32 << 20) // FIX: r.ParseForm() parst kein multipart/form-data (FormData+fetch)
+	r.ParseMultipartForm(32 << 20)                     // FIX: r.ParseForm() parst kein multipart/form-data (FormData+fetch)
+	if err := h.constructionGuardForm(r); err != nil { // Anlage im Bau (Projektmodus)
+		gateDeny(w, r, msgConstructionLocked, msgConstructionLocked)
+		return
+	}
 	u := getUser(r)
 	startedAt, err := parseDateTimeLocal(r.FormValue("started_at"))
 	if err != nil || startedAt.IsZero() {
@@ -4888,6 +4951,14 @@ func (h *Handler) TimeManualWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	endedAt, err := parseDateTimeLocal(r.FormValue("ended_at"))
+	if err == nil && !endedAt.IsZero() && endedAt.Before(startedAt) {
+		// derselbe Satz und Status wie die Schnittstelle (eine Quelle: timecheck)
+		if verr := timecheck.Validate(startedAt, &endedAt); verr != nil {
+			code, msg := h.timeFail(r, verr)
+			http.Error(w, msg, code)
+			return
+		}
+	}
 	if err != nil || endedAt.IsZero() || !endedAt.After(startedAt) {
 		http.Error(w, "Endzeit ist ungültig", http.StatusBadRequest)
 		return
@@ -4937,6 +5008,12 @@ func (h *Handler) TimeDeleteWeb(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	cur, err := readTimeEntryCur(ctx, h.db, entryID, false)
 	if err != nil {
+		http.Error(w, errTimeEntryHidden, http.StatusNotFound)
+		return
+	}
+	// fremde Buchung an einer Anlage im Bau: wie unbekannt – vor der Archivprüfung, deren Antwort
+	// sonst verriete, dass es den Vorgang gibt
+	if cur.UserID != u.ID && h.timeEntryLocked(r, cur) {
 		http.Error(w, errTimeEntryHidden, http.StatusNotFound)
 		return
 	}
@@ -5015,6 +5092,10 @@ func (h *Handler) timeDeleteScope(r *http.Request, cur timeEntryCur) (depts stri
 	if !h.hasPerm(r, "timetracking.view_all") {
 		return "", false, false
 	}
+	// fremde Buchung an einer Anlage im Bau (eigene Anlage oder die ihres Vorgangs): nur Mitglieder
+	if u := getUser(r); u != nil && cur.UserID != u.ID && h.timeEntryLocked(r, cur) {
+		return "", false, false
+	}
 	if h.rbac == nil { // nur Tests mit hasPermHook: keine Abteilungen
 		return "", false, true
 	}
@@ -5062,6 +5143,10 @@ func (h *Handler) TimeEditWeb(w http.ResponseWriter, r *http.Request) {
 	u := getUser(r)
 	isAdmin := h.hasPerm(r, "timetracking.view_all")
 	r.ParseMultipartForm(32 << 20)
+	if err := h.constructionGuardForm(r); err != nil { // Anlage im Bau (Projektmodus)
+		gateDeny(w, r, msgConstructionLocked, msgConstructionLocked)
+		return
+	}
 	started, err := time.ParseInLocation("2006-01-02T15:04", r.FormValue("started_at"), time.Local)
 	if err != nil {
 		http.Error(w, "ungueltiges startdatum", http.StatusBadRequest)
@@ -5113,6 +5198,11 @@ func (h *Handler) TimeEditWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	own := cur.UserID == u.ID
+	// fremde Buchung an einer Anlage im Bau: wie unbekannt – vor der Archivprüfung
+	if !own && h.timeEntryLocked(r, cur) {
+		fail(http.StatusNotFound, errTimeEntryHidden)
+		return
+	}
 	// Vorgang archiviert: nur mit „Zeiten aller sehen“ in der Abteilung und Grund (Festlegung 8)
 	archived, reason, code, msg := h.timeArchivedCheck(r, cur)
 	if code != 0 {
@@ -5372,6 +5462,10 @@ func (h *Handler) mayEditOtherTime(r *http.Request, cur timeEntryCur) bool {
 	if !h.hasPerm(r, "timetracking.view_all") {
 		return false
 	}
+	// fremde Buchung an einer Anlage im Bau (eigene Anlage oder die ihres Vorgangs): nur Mitglieder
+	if u := getUser(r); u != nil && cur.UserID != u.ID && h.timeEntryLocked(r, cur) {
+		return false
+	}
 	if h.rbac == nil { // nur Tests mit hasPermHook: keine Abteilungen
 		return true
 	}
@@ -5510,6 +5604,7 @@ func (h *Handler) ITPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	data.Types, data.Filters = itTypeOptions(cats, ""), itFilterOptions(cats)
+	infraLabel := h.constructionLabeler(r) // Anlage im Bau: nur „Pfad bis zum obersten Knoten – Im Bau“
 	for _, a := range all {
 		if visible != nil && !visible[a.ID] {
 			continue
@@ -5529,7 +5624,7 @@ func (h *Handler) ITPage(w http.ResponseWriter, r *http.Request) {
 			StatusLabel: statusLabels[string(a.Status)], StatusClass: statusClasses[string(a.Status)],
 			IPAddress: a.IPAddress, Hostname: a.Hostname,
 			Manufacturer: a.Manufacturer, Model: a.Model, SerialNo: a.SerialNo, Location: a.Location,
-			InfraName: a.InfraName, Notes: a.Notes,
+			InfraName: itInfraLabel(infraLabel, a), Notes: a.Notes,
 		})
 	}
 	data.NetCandidates = h.itNetOpenCandidates(r.Context())
@@ -5642,6 +5737,9 @@ func (h *Handler) ITDetail(w http.ResponseWriter, r *http.Request) {
 		Types:    itTypeOptions(cats, string(a.Type)),
 		Notice:   itNetDetailNotices[r.URL.Query().Get("n")], Err: itNetDetailErrors[r.URL.Query().Get("e")],
 	}
+	// Anlage im Bau: Anzeige und Auswahl nur „… – Im Bau“, die gespeicherte Kennung bleibt Wert der
+	// Auswahl (Festlegung 15: Speichern ohne Anlagenwechsel geht über constructionKeep)
+	data.Asset.InfraName, _ = h.constructionInfraLabel(r, data.Asset.InfrastructureID, data.Asset.InfraName)
 	data.Supplier = h.itSupplierLink(ctx, id)
 	if data.Supplier != nil {
 		data.SupplierID = data.Supplier.ID
@@ -5759,4 +5857,14 @@ func maintUpcoming(m *maintenance.MaintenanceTask, now time.Time) bool {
 		upFrom = time.Date(u.Year(), u.Month(), u.Day(), 0, 0, 0, 0, time.Local)
 	}
 	return due.After(today.AddDate(0, 0, 7)) && upFrom.After(today)
+}
+
+// openedUserKey: Kürzel der Person für die Browser-Ablage „Geöffnet“ – je Person verschieden, damit ein
+// anderes Konto im selben Browser die Liste nicht sieht; ohne Person leer (keine Ablage).
+func openedUserKey(userID string) string {
+	if userID == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte("pdh-opened:" + userID))
+	return hex.EncodeToString(sum[:6])
 }

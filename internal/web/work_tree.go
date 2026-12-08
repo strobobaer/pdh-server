@@ -1,5 +1,10 @@
 package web
 
+import (
+	"regexp"
+	"strings"
+)
+
 // Baum und Detail (Entwurf docs/superpowers/specs/2026-12-01-seitenaufbau-baum-detail-design.md):
 // Im neuen Rahmen stehen links neben Liste und Detailseite der Störungen, Tickets,
 // Aufgaben, Wartung und Rüstzeiten der Infrastrukturbaum mit den Vorgängen der Art
@@ -108,6 +113,7 @@ type workTreeInput struct {
 	LeafURL   func(id string) string
 	LeafLimit int    // 0 = workTreeLeafLimit
 	Lang      string // Sprache der festen Texte („Ohne Anlage“, SelHint)
+	Kind      string // Modul der Art (workKind.Module) – bestimmt das Symbol vor dem Titel
 }
 
 // workTreeKept: Typen, die im Modus „Nur Anlagen“ Knoten bleiben.
@@ -232,8 +238,14 @@ func buildWorkTree(in workTreeInput) workTreeView {
 		cs = sortByPriority(cs)
 		out := make([]treeLeaf, 0, len(cs))
 		for _, c := range cs {
-			out = append(out, treeLeaf{ID: c.ID, Title: c.Title, URL: linkFor(in.LeafURL, c.ID), Dot: c.PriorityDot,
-				PrioLabel: c.PriorityLabel, StatusLabel: c.StatusLabel, StatusClass: c.StatusClass, Overdue: c.Overdue})
+			sym := singleKindSymbol(in.Lang, in.Kind, c.Priority)
+			title, line2 := c.Title, workLeafLine2(in.Lang, c)
+			if m := setupNumberRe.FindStringSubmatch(c.Title); m != nil && in.Kind == "setup" {
+				title, line2 = m[2], m[1]+" · "+line2
+			}
+			out = append(out, treeLeaf{ID: c.ID, Title: title, URL: linkFor(in.LeafURL, c.ID),
+				Icon: sym.Icon, IconTone: sym.Tone, IconLabel: sym.Label, Note: line2,
+				StatusLabel: c.StatusLabel, StatusTone: statusTone(c.Status), Overdue: c.Overdue})
 		}
 		return out
 	}
@@ -243,7 +255,8 @@ func buildWorkTree(in workTreeInput) workTreeView {
 		if anchor[n.ID] != n.ID {
 			continue // kein eigener Knoten (Modus „Nur Anlagen“)
 		}
-		f := treeFlat{ID: n.ID, ParentID: parent[n.ID], Name: n.Name, Path: n.Path, Icon: n.TypeIcon}
+		f := treeFlat{ID: n.ID, ParentID: parent[n.ID], Name: n.Name, Path: n.Path, Icon: n.TypeIcon, Tier: nodeTier("infra", n.Type),
+			Locked: n.Locked, Construction: n.Construction}
 		if v.Mode == workTreeModePlant {
 			f.Sub = n.Path
 		}
@@ -303,4 +316,35 @@ func finishWorkNodes(nodes []workTreeNode, level int) {
 		nodes[i].Open = len(nodes[i].Children) > 0 || len(nodes[i].Leaves) > 0 || nodes[i].More > 0
 		finishWorkNodes(nodes[i].Children, level+1)
 	}
+}
+
+// setupNumberRe: Titel einer Rüstzeit „RZ-0012 · Werkzeugwechsel“ – Nummer und Name getrennt.
+var setupNumberRe = regexp.MustCompile(`^(RZ-\d+) · (.+)$`)
+
+// workLeafLine2: zweite Zeile eines Vorgangs im Baum (F8): „Zuständig“ bzw. „Ohne Zuweisung“,
+// dann „fällig 12.12.“, „überfällig seit 03.12.“ (auch ohne Farbe lesbar) oder, ohne Fälligkeit,
+// wie lange der Vorgang schon besteht. Die Nummer einer Rüstzeit setzt mkLeaves davor.
+func workLeafLine2(lang string, c workCard) string {
+	who := c.Who
+	if c.Unassigned || who == "" {
+		who = tr(lang, "Ohne Zuweisung")
+	}
+	parts := []string{who}
+	switch {
+	case c.Due != "" && c.Overdue:
+		parts = append(parts, tr(lang, "überfällig seit %s", dayMonth(c.Due)))
+	case c.Due != "":
+		parts = append(parts, tr(lang, "fällig %s", dayMonth(c.Due)))
+	case c.CreatedAgo != "":
+		parts = append(parts, c.CreatedAgo)
+	}
+	return strings.Join(parts, " · ")
+}
+
+// dayMonth: „12.12.2026“ → „12.12.“ (andere Schreibweisen bleiben ganz).
+func dayMonth(d string) string {
+	if len(d) == 10 && d[2] == '.' && d[5] == '.' {
+		return d[:6]
+	}
+	return d
 }

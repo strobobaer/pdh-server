@@ -69,12 +69,12 @@ func (h *Handler) timeAdminEverywhere(r *http.Request) bool {
 
 // TimeSettingsWeb: POST /core/settings/time-web (regular_day) – Regelarbeitszeit je Tag, firmenweit.
 func (h *Handler) TimeSettingsWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.timeAdminEverywhere(r) {
+	if !h.coreTimeAdmin(r) { // wie der Abschnitt im Einstellbaum: auch nicht am Terminal und in der Kurzsitzung am Leitstand
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
 	_ = r.ParseForm()
-	back := "/core/settings?notice="
+	back := "/core/settings?abschnitt=zeiterfassung&notice=" // neuer Rahmen: zurück zum Blatt im Einstellbaum
 	min, err := parseRegularDay(r.FormValue("regular_day"))
 	if err != nil {
 		http.Redirect(w, r, back+url.QueryEscape(err.Error())+"#time", http.StatusSeeOther)

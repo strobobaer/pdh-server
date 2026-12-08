@@ -250,7 +250,7 @@ neue Version auf `main` und dem Testverbund geprüft ist.
    installieren“. Der Agent baut, zählt herunter, startet neu, prüft und
    setzt bei einem Fehler selbst zurück.
 4. Prüfen: `/health` meldet die neue Version und den Commit von `main`;
-   `ssh michael@10.10.0.202 'journalctl -u pdh --since "-15 min" --no-pager | grep -E " (ERR|FTL) "'`
+   `ssh michael@10.10.0.202 "journalctl -u pdh --since '-15 min' --no-pager | grep -E ' (ERR|FTL) |\"level\":\"(error|fatal|panic)\"'"`
    zeigt keine neuen Fehler.
 
 Zugang von hier: SSH als `michael` geht, `sudo -n` verlangt dort ein
@@ -316,7 +316,7 @@ und 3 drückt bis auf Weiteres der Anwender.
   Übernahmesperre weg ist), dann der aktive (Pakete, Neustart → der
   andere übernimmt) – vorher `pdh-ha update status`.
 
-### Offene Punkte (Stand 07.12.2026, 0.82.117 auf main)
+### Offene Punkte (Stand 08.12.2026, 0.82.120 auf main, 0.82.121 auf Branch)
 
 1. **Netz-Abgleich im Browser mit zwei Quellen:** 0.80.25 ist auf `main`
    und dem Testverbund; die Vorschlagsliste mit zwei eingeschalteten
@@ -2440,6 +2440,155 @@ und 3 drückt bis auf Weiteres der Anwender.
       passt.
     Offen: Merge, Testverbund, 10.10.0.202 (Anwender, mit Sicherung; vorher die Lesebefehle oben),
     Anwender-Antworten zu F1–F5.
+63. **0.82.118 Zeit 1 – Nacharbeit aus der Abnahme** (Branch `fix/zeit1-nacharbeit`, keine Migration, kein neues Recht;
+    Abnahme von 0.82.117 am Testverbund 07.12.2026 bestanden, Bericht im Scratchpad `abnahme117/bericht.md`):
+    Laufzeit-Anzeige auf /time rechnet aus `data-started` (Unix-Millisekunden) statt „NaN“, nie negativ; Fenster
+    Starten/Manuell/Bearbeiten der Seite /time passen auf kleine Bildschirme (`te-modal` in `pdh.css`, `100dvh`,
+    Knopfzeile bleibt sichtbar); „Ende vor Beginn“ meldet in der Oberfläche 409 „Das Ende liegt vor dem Beginn.“ wie
+    die Schnittstelle; „1 Minute“ in der Einzahl; Monatsdiagramme laden leise und melden echte Fehler („Diagramme
+    nicht geladen“); Handbuch: Board bucht die späteste freie Lücke ab 1 Minute. Prüfregel für das Server-Protokoll
+    findet jetzt auch das JSON-Format (`"level":"error"`). Schlussprüfung Claude und Codex grün. Offen: Browserprüfung
+    am Testverbund (Fenster bei 390 px, Laufzeit-Anzeige), 10.10.0.202 (Anwender, mit Sicherung). Bekannt: Ein Hinweis
+    steht nach dem Neuladen zweimal in „Letzte Meldungen“. **Auf `main`** (07.12.2026, Merge `7861440e`, Dauerfreigabe)
+    und dem Testverbund (beide Server 0.82.118, aktiv jetzt `pdh` 10.10.0.14); im Browser abgenommen (Fenster bei 390 px
+    rollbar mit sichtbarem Speichern, Laufzeit ohne NaN, 409-Meldung, Einzahl, Diagramme, 32 Ansichten ohne Befund;
+    Testdaten entfernt, Prüfkonto gesperrt). Offen: 10.10.0.202 (Anwender, mit Sicherung).
+
+64. **Baum und Detail Paket 3a Verwaltung = 0.82.119** (Plan
+    `docs/superpowers/plans/2026-12-05-baum-detail-paket3-verwaltung.md`, Ledger
+    `.superpowers/sdd/2026-12-05-baum-detail-paket3-verwaltung/`, Branch
+    `feature/baum-detail-verwaltung`, Arbeitsordner `D:\pdh-verwaltung`; Migration 258
+    `258_user_widget_layouts`, kein neues Recht): Im neuen Rahmen stehen die Einstellungen der
+    Verwaltung links in einem Einstellbaum mit Gruppen (`settings_tree.go`, `settings_frame.go`), die
+    Mitte zeigt die Seite; Server-Einstellungen ohne Reiterleiste, Core-Einstellungen ohne Kacheln;
+    Speichern und Verwerfen nur im Menüband (`settings_ribbon.go`, `pdh-settings.js`, Nachfrage bei
+    ungespeicherten Änderungen); Core-Einstellungen ohne Auswahl zeigen ein Cockpit aus Widgets auf
+    dem Raster der Startseite (`cockpit.go`, `user_widget_layouts`, Firmenvorgabe mit
+    `system.ui_defaults`); Personen mit Einzelrechten sehen genau ihre Abschnitte
+    (`coreSectionAllowed`), firmenweite Werte nur mit Recht überall; ohne Cockpit-Widget führt
+    `/core/settings` aufs erste sichtbare Blatt (Hinweis, Fehler und `baum=1` bleiben erhalten);
+    Strg+K findet Einstellseiten; Handbuch mit Skizze `hb-fig-settingstree`. Klassischer Rahmen
+    unverändert (Goldens, `TestClassicTopbarUnchanged`; einzige Änderung der Goldens beim Merge: die
+    Karte „Zeiterfassung: Regelarbeitszeit“ von 0.82.117). Beim Merge mit 0.82.117 bekam diese Karte
+    den Abschnitt `zeiterfassung` (Einstellbaum › Betrieb & Geräte › Zeiterfassung, Recht
+    `timetracking.admin` überall über `coreTimeAdmin`, Speichern im Band, Rücksprung
+    `?abschnitt=zeiterfassung`; der Schreibweg lehnt jetzt auch am Terminal und in der Kurzsitzung am
+    Leitstand ab). Korrekturrunde nach der Schlussprüfung (Ledger `final-fixes.md`,
+    `final-fix-report.md`): F1 „Speichern“ im Band sendet nie ein Aktionsformular (nur markierte
+    Einstellformulare, sonst Hinweis „‚…‘ hat einen eigenen Knopf.“); F2 der Abruf der
+    Betriebssystem-Karte behält den Abschnitt; F3 ein veralteter oder nicht erlaubter `?abschnitt=`
+    führt aufs erste eigene Blatt; F4 ein Lesefehler setzt im Cockpit nie die Programmvorgabe als
+    Firmenvorgabe („Nicht gespeichert.“); F5 ein zweites geändertes Formular bleibt nach dem Speichern
+    „ungespeichert“ (Nachfrage mit dem PDH-Dialog, Rückgängig); F6 während eine Speicher-Anfrage läuft,
+    sendet kein zweites Formular („Speichern läuft …“, Antworten der eigenen Anfrage zugeordnet); F7 der
+    Abruf (`every`) ersetzt keine getippten Eingaben; F8 Vorlagenfehler in SNMP und ESPPDH setzen
+    `X-PDH-Error` vor dem ersten Byte (`writePanel`); F9 Kommentar in `ui_frame.go`, K5 über den Handler
+    getestet, Skizzen-Test prüft alle Feldnamen und die Überschrift. Wächter
+    `TestSettingsScriptTextsInBoot` (alle Texte von `pdh-settings.js` in `pdh-boot` und den Katalogen).
+    Bekannte Grenzen: N4 `/core/settings` ohne jeden eigenen Abschnitt führt im neuen Rahmen auf
+    „Kategorien“ (nur über eine eingetippte Adresse); C-A1b/C-A2b Rechte „nur überall“ auch im
+    klassischen Rahmen (Menüeintrag Core-Einstellungen, Standards für alle) – gewollt, Entscheidung des
+    Anwenders; Bestand, nicht aus diesem Paket: C-A1c Datenbanktext im Hinweis von
+    `CompletionSettingsWeb`, C-A2a `widgetsSave` gibt auf der Startseite den Datenbankfehler aus, C-Bb
+    `SaveCoreSettings`, `SaveDueDateSettings`, `SetupSettingsWeb` schreiben ohne Transaktion; die Texte
+    von `pdh-edit.js` (z. B. „Gespeichert“, „Änderungen speichern?“) sind seit 0.82.68 nur deutsch, ebenso
+    „Die Anzeige ist fehlgeschlagen.“; widerlegt: C-Cc, C-D1a, C-D1b. Befunde im Bestand: R1 Sackgasse
+    „Startseite-Vorgaben“ behoben; R2 `canManageUsers`/`canManageRoles` lassen das Recht in irgendeiner
+    Abteilung genügen (gehört zu 3b, mit Frage an den Anwender); R3 Server-Einstellungen nur Rolle
+    admin (so gewollt); R4 Kategorien lesen ohne Recht (so gewollt); R5 Schreibwege der Benutzer einzeln
+    prüfen (3b Aufgabe 17). Restliste für Paket 5: die übrigen Einstellseiten haben noch eine eigene
+    `<h1>` und eigene Knöpfe (Seitenvorlagen); kleine Befunde aus den Prüfungen stehen in `progress.md`
+    („minor“). Browserprüfung lokal mit echtem htmx: siehe `task-14-report.md` (vor der Korrekturrunde);
+    am Testverbund noch nicht geprüft. Lokale Browserprüfung nach der Korrekturrunde (`browser-local.md`) fand W1:
+    „Speichern“ im Band schlug bei UniFi, Omada, Zertifikaten und SNMP-Profil fehl (Formular verwies mit
+    `hx-disabled-elt="find button"` auf den im neuen Rahmen fehlenden Knopf); behoben in den Vorlagen (Attribut nur
+    unter `{{if not .NewFrame}}`, Wächter `hx_relative_test.go`), ein zuerst gebauter globaler htmx-Wächter wurde auf
+    Einwand von Codex zurückgenommen. **Auf `main`** (07.12.2026, Merge `42d29005`, Dauerfreigabe) und dem
+    Testverbund (beide Server 0.82.119, Migration 258, aktiv jetzt `pdh-server` 10.10.0.17, keine Fehler im
+    Protokoll); im Browser abgenommen (Speichern im Band bei UniFi, Omada, Cloudflare und Zeiterfassung,
+    F1–F7, klassischer Rahmen, 16 Ansichten ohne Befund; die Betriebssystem-Aktion ist im Verbund nicht
+    prüfbar; Prüfkonto gesperrt). Offen: 10.10.0.202 (Anwender, mit Sicherung). Nächster Schritt: 3b
+    (Benutzer, Rollen, Abteilungen, Rechte).
+65. **Bäume auf allen Seiten, Teil 1 = 0.82.120 (vorläufig)** (Anwender 07.12.2026; Plan
+    `docs/superpowers/plans/` laut Ledger `.superpowers/sdd/2026-12-07-baeume-alle-seiten/`,
+    Branch `feature/baum-detail-bereiche`; keine Migration, kein neues Recht; vorläufige Nummer, die
+    endgültige setzt der Koordinator beim Merge, 0.82.118/0.82.119 sind anderen Paketen vorgemerkt).
+    Baum-Baustein mit Symbol am Blatt, zweiter Zeile (Zuständig, Fälligkeit/überfällig) und
+    Status-Marke, Knöpfe „Alle aufklappen/zuklappen“, Filter auch über die zweite Zeile; Lagerorte
+    mit Ersatzteil-Symbol, Nummer, Menge und Marke (Niedrig/Kritisch/Leer/Gesperrt). Art-Symbol in
+    gemischten Listen (Reiter „Vorgänge“ an der Anlage, „Geöffnet“, Zeitbuchungen).
+    **Ruling: ein Symbol je Vorgangsart gilt für alle Stellen** – `recordIcon(art)`/Vorlagenfunktion
+    `kindIcon` sind die einzige Quelle (Register `record.<modul>`, /admin/icons); Menüeinträge folgen
+    ihr, solange `nav.<Schlüssel>` nicht ausdrücklich gesetzt ist. Wächter:
+    `TestNoFixedKindSymbolsInSources` findet jedes Vorgabesymbol im Quelltext (Muster aus dem Register,
+    plus `kindSymbolExtra`); erlaubte Fundstellen mit Begründung je Zeile in
+    `internal/web/testdata/kind_symbol_exceptions.txt` (neue feste Symbole umstellen oder dort mit
+    Satz eintragen; tote Einträge lassen den Test scheitern). Weitere Wächter:
+    `TestKindIconsRenderedFollowRegister`, `TestKindIconsAgree`, `TestStaticScriptsParse` (node --check).
+    Beim Einmerge von 0.82.117 (Zeit 1) fanden sich zwei neue feste Symbole im Handbuch (Rüsten,
+    Stillstand) und vier „So meldest du …“ mit dem Störungs-Dreieck – umgestellt.
+    Bekannte Grenzen (klein, nicht behoben): der Zähler der Ausnahmen kennt nur die ersten 30 Zeichen
+    ab dem Symbol (K-1); Migrationen (`.sql`) werden nicht durchsucht, einzige Stelle ist
+    `migrations/159_setup_times.up.sql:85` (K-2); der Wächter sucht die Vorgaben, nicht die von der
+    Firma geänderten Symbole; `TestStaticScriptsParse` und `TestOpenedKindsFromBoot` überspringen
+    ohne `node`; die Ausnahmenliste ist je Symbolbedeutung begründet (Warnung, Taste, Zustand), nicht
+    je Zeile einzeln formuliert.
+    Korrekturrunde nach der Schlussprüfung (`final-fix-report.md` im Ledger): Tonfarbe der Blattsymbole
+    (`.wt-row > .ti:not(.wt-ic)`), Status-Pille mit Rahmen im Kontrastmodus, Symbol-Wächter mit Grenze
+    vor `-` und Test über `buildWorkAreaFrame`. **Grenzen, bewusst:** „Geöffnet“ (seit 0.82.88) merkt
+    Titel im Browser der Person (Schlüssel `openedUserKey`, beim Abmelden geleert) und prüft die
+    Sicht nicht neu – nach einem Rechte- oder Abteilungswechsel bleibt der Titel bis zum Schließen
+    stehen, die Seite selbst prüft den Zugriff; K1 `node` fehlt → Skripttests (`TestTreeJSExpandAll`,
+    `TestStaticScriptsParse`, `TestOpenedKindsFromBoot`) überspringen; K2 „Alle aufklappen“ setzt den
+    Fokus in den Baum. Die Status-Marke am Lagerblatt folgt dem Gesamtbestand des Teils wie Liste,
+    Statusfilter und Startseiten-Widgets (Teil-Eigenschaft, kein Bestand je Ort).
+    Offen: Merge, Testverbund, Browserprüfung (Aufgabe 1.11: Baum, Reiter „Vorgänge“, Geöffnet,
+    Zeitbuchungen bei 390/1366 px in beiden Rahmen, Fiori/Fluent, hell/dunkel; Symbolwechsel unter
+    /admin/icons), 10.10.0.202 (Anwender, mit Sicherung).
+    Auf `main` (08.12.2026, Merge `6f206bcf`) und dem Testverbund (beide Server 0.82.120, aktiv `pdh` 10.10.0.14);
+    Abnahme im Browser bestanden. Kleinbefunde: Titel in „Geöffnet“ beginnt mit „PDH – “; an der Anlage › Vorgänge
+    sehen erledigt und niedrig gleich aus; Kurzansicht trägt nicht in „Geöffnet“ ein; Ticket-Baum zeigt das
+    Prioritätssymbol; `/chat/api/bootstrap` einmal 500; beim Update startete 0.82.119 viermal mit neuen Vorlagen (fatal
+    `kindIcon`) – beim nächsten Update beobachten.
+
+66. **0.82.121 Projektmodus B1 (Grundlage)** (Wunsch des Anwenders 05.12.2026; Entwurf
+    `docs/superpowers/specs/2026-12-05-projektmodus-pflichtenhefte-design.md`, Plan
+    `docs/superpowers/plans/2026-12-05-projektmodus-b1.md`, Ledger
+    `.superpowers/sdd/2026-12-05-projektmodus-b1/`; Branch `feature/projektmodus`, lokal, nicht gepusht; Migrationen 259
+    `infra_construction` und 260 `infra_construction_lock` (umnummeriert, 258 ging an `user_widget_layouts`); Rechte `infrastructure.construction` („Anlagen im Bau –
+    Sonderrecht“) und `infrastructure.invest` („Investitionen“), per Migration nur an die Rolle Administrator): Projekte
+    haben eine Mitgliederliste (Karte „Mitglieder“, Mitglieder sehen das Projekt; pflegen: Projektleitung oder
+    Sonderrecht); eine Anlage kann „im Bau“ sein – Nicht-Mitglieder sehen nur den obersten Knoten mit „Im Bau“ und eine
+    Hinweisseite, Mitglieder und Inhaber des Sonderrechts sehen alles, Administratoren immer. Eine Regel `constructionSees`
+    für Sicht, Benachrichtigungen und Empfänger, Sicht in allen Listen über `sightSQL`/`sightCond` (Wächter
+    `TestSightSQLEverywhere`, `TestConstructionSightCoverage` mit Tempo-Test, `TestConstructionFailsClosed`). Der Schalter
+    „Projektmodus“ (Karte im Reiter Stammdaten der Anlage, Haken „als Anlage im Bau anlegen“) ist **bis B2 verborgen**:
+    ohne `PDH_CONSTRUCTION_PREVIEW=1` in der Einstellungsdatei liefern Karte und Schalter-Wege 404. Antworten des
+    Anwenders vom 05.12.2026 (wörtlich „1-alle nur ausgegraut, 2 ja mit recht investitionen, 3 ja, 4 ja, 5 ja., 6 passt,
+    7 ja“, berichtigt „mit sonderrech ansehen und bearbeiten, Administatoren dürfen alles“, „2 passt“): ohne Mitgliedschaft
+    nur ausgegraut, mit Sonderrecht ansehen und bearbeiten; „Investitionen“ lässt Mitglieder über die Abteilungsgrenze
+    bearbeiten; Nicht-Mitglieder sehen nur den obersten Knoten; Wartungspläne im Bau ruhen (B2); Übergabe warnt und
+    verlangt einen Grund (B2); Cybersecurity-Recht wie empfohlen; „Abnahme“ als Art mit Teil C. Dazu die vier Antworten zu
+    B1: Mitgliederliste sofort nutzbar auch ohne Schalter (A), IT-Geräte und Messstellen „sichtbar mit Fachrecht“ (als
+    Anlage nur „… – Im Bau“), Entfernen eines Mitglieds mit offenen Vorgängen lässt die Zuweisung stehen und meldet es der
+    Projektleitung (A), Testverbund darf mit Vorschau laufen (Antwort 4; danach Variable wieder entfernen). Handbuch (Kapitel
+    „Aufgaben & Projekte“, „So nimmst du jemanden ins Projekt auf“) und Änderungsprotokoll nachgezogen; Abschnitt
+    `#construction` und Skizze folgen mit B2. **Offene Fragen an den Anwender:** (1) Ruling 1 aus dem Ledger:
+    „Investitionen“ hebt die Abteilungsgrenze an **IT-Gerät und Messstelle nicht** auf (Fachrecht plus Abteilung wie ohne
+    Bau; der Entwurf schweigt dazu) – soll es das tun? (2) Bestand: `POST /api/v1/faults` prüft beim Anlegen die
+    Abteilung des Ziels nicht (auch ohne Bau; die Sperre des Baus greift) – so lassen oder schließen? **Merge-Hinweis:** `origin/main` (0.82.118) ist eingearbeitet; die neue Anlagen-Historie von main (`infra_history.go`) nimmt
+    jetzt dieselbe Sicht samt Bau-Sperre wie der Reiter „Vorgänge“ (`infraSightSets`: sichtbare und nicht gesperrte Anlagen
+    einmal je Aufruf aus `sightInfraCond`/`sightLockCond`, `recScopeAt`/`histInlineCond`; Platzhalter jetzt vier statt drei,
+    `$7–$10`); `scopeCond` und `scopeFreeCTE` entfallen. Test `TestConstructionTimeEntryAccess` an die harten Zeitregeln
+    von main (Migration 257, keine Überschneidung) angepasst. **Stand 08.12.2026: auf dem
+    Branch `feature/projektmodus`, Merge ausstehend** (origin/main 0.82.120 eingearbeitet, Version 0.82.121, Migrationen 259/260;
+    Schlussprüfung grün: Claude kein Befund, Codex Freigabe). Geparkte Rulings in Kurzform (Ledger
+    `.superpowers/sdd/2026-12-05-projektmodus-b1/progress.md`): Leitstand-/Terminal-Token liest und reserviert Material an
+    Vorgängen im Bau (K2, bleibt B2); Zeitbuchungen unter Bau-Sperre (Teamleitungen ohne Mitgliedschaft sehen Zeiten an
+    Anlagen im Bau nicht mehr, Summen kleiner); „Investitionen“ hebt die Abteilungsgrenze an IT-Gerät/Messstelle nicht auf;
+    Mitgliedschaft erweitert die Abteilungssicht nicht (Entwurf 4.2 wörtlich); Empfänger der Bau-Hinweise = wer den
+    Datensatz im Bau sehen darf; App-Anlagenliste bleibt B2. **Offen:** Browserprüfung, Testverbund mit Vorschau (beide Server, danach Vorschau-Variable
+    entfernen und 404 prüfen), Schlussprüfung, Teil B2 (Schalter sichtbar, Wartungspläne ruhen, Übergabe), Teil C.
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.

@@ -1,0 +1,615 @@
+===== full =====
+
+<div style="margin-bottom:18px">
+  <h1 style="font-size:19px;font-weight:600">Core-Einstellungen</h1>
+  <p style="font-size:12px;color:var(--muted);margin-top:3px">Systemweite Einstellungen und Updates</p>
+  <p class="origin-hint" style="font-size:12px;color:var(--muted);margin-top:3px"><i class="ti ti-map-pin" aria-hidden="true"></i> Du kommst gerade aus: <b>Störung S-1042</b></p>
+</div>
+
+<div class="card" role="status" style="margin-bottom:14px">Gespeichert.</div>
+
+<div class="card" style="margin-bottom:14px">
+  <div class="card-title">Verwaltung</div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <a href="/users" class="btn" style="font-size:12px"><i class="ti ti-users"></i> Benutzerverwaltung</a>
+    <a href="/admin/roles" class="btn" style="font-size:12px"><i class="ti ti-shield-lock"></i> Rollen & Rechte</a>
+    <a href="/admin/orgchart" class="btn" style="font-size:12px"><i class="ti ti-sitemap"></i> Organigramm</a>
+    <a href="/directory" class="btn" style="font-size:12px"><i class="ti ti-building-warehouse"></i> Hersteller & Lieferanten</a>
+    
+    <a href="/core/fieldsets" class="btn" style="font-size:12px"><i class="ti ti-forms"></i> Feldsätze & Stammdatenfelder</a>
+    <a href="/core/settings/microsoft" class="btn" style="font-size:12px"><i class="ti ti-brand-windows"></i> Microsoft-365-Organisationssync</a>
+    <a href="/core/settings/drives" class="btn" style="font-size:12px"><i class="ti ti-server-2"></i> Netzlaufwerke</a>
+    <a href="/core/costcenters" class="btn" style="font-size:12px"><i class="ti ti-building-bank"></i> Kostenstellen &amp; Tätigkeiten</a>
+    <a href="/core/settings/grafana" class="btn" style="font-size:12px"><i class="ti ti-chart-histogram"></i> Grafana &amp; Statistik</a>
+    <a href="/core/settings/kiosk-terminals" class="btn" style="font-size:12px"><i class="ti ti-device-desktop-share"></i> Kiosk-Terminals</a>
+    <a href="/core/settings/pki" class="btn" style="font-size:12px"><i class="ti ti-certificate"></i> Zertifikate (Nextcloud)</a>
+    <a href="/code/" target="_blank" rel="noopener" class="btn" style="font-size:12px" title="VS Code im Browser mit dem PDH-Quellcode – öffnet in einem neuen Tab"><i class="ti ti-code"></i> Code-Editor (code-server)</a>
+    <a href="/n8n/" target="_blank" rel="noopener" class="btn" style="font-size:12px" title="Öffnet in einem neuen Tab – nur Administratoren"><i class="ti ti-route"></i> n8n (Automatisierung)</a><a href="/pgadmin/" target="_blank" rel="noopener" class="btn" style="font-size:12px" title="Öffnet in einem neuen Tab – nur Administratoren"><i class="ti ti-database-cog"></i> pgAdmin (Datenbank)</a>
+  </div>
+</div>
+
+
+<div class="card" id="defaults" style="margin-bottom:14px">
+  <div class="card-title"><span><i class="ti ti-users-group"></i> Standards für alle</span></div>
+  <p style="font-size:12px;color:var(--muted);margin:0 0 12px">Richte Darstellung, Menü und Dashboard bei dir ein und übernimm sie hier als Standard. Alle, die nichts Eigenes gespeichert haben, sehen dann deinen Stand; jeder kann danach für sich weiter anpassen. Der Leitstand zeigt immer die Standard-Darstellung.</p>
+  <div class="df-rows">
+    <div class="df-row">
+      <div class="df-t"><b><i class="ti ti-palette"></i> Darstellung</b>
+        <small>Jetzt: PDH-Blau, Fiori · gesetzt 01.12.2026 von Eva</small>
+        <small>Einstellen: Benutzermenü → Darstellung (Farbe, Design-Stil, Schrift, Größe). Firmenfarbe und Logos: <a href="/admin/server-config?tab=branding">Server-Einstellungen → Erscheinungsbild</a></small></div>
+      <form method="POST" action="/core/settings/defaults" class="df-f"><input type="hidden" name="what" value="design">
+        <label title="Auch wer schon eine eigene Darstellung gespeichert hat, bekommt den Standard"><input type="checkbox" name="reset_users"> auch eigene Einstellungen aller ersetzen</label>
+        <button class="btn btn-primary btn-small" name="action" value="set" type="submit" title="Deine aktuelle Darstellung wird Standard für alle"><i class="ti ti-check"></i> Meine als Standard</button>
+        <button class="btn btn-small" name="action" value="reset" type="submit" title="Werksvorgabe: PDH-Blau, Fiori, DM Sans, 100 %"><i class="ti ti-restore"></i> Werksvorgabe</button>
+      </form>
+    </div>
+    <div class="df-row">
+      <div class="df-t"><b><i class="ti ti-menu-2"></i> Menü</b>
+        <small>Jetzt: eigener Standard · gesetzt 02.12.2026</small>
+        <small>Einstellen: Benutzermenü → Navigation anpassen (Gruppen, Reihenfolge, Namen)</small></div>
+      <form method="POST" action="/core/settings/defaults" class="df-f"><input type="hidden" name="what" value="nav">
+        <label title="Auch wer schon ein eigenes Menü gespeichert hat, bekommt den Standard"><input type="checkbox" name="reset_users"> auch eigene Einstellungen aller ersetzen</label>
+        <button class="btn btn-primary btn-small" name="action" value="set" type="submit" title="Dein aktuelles Menü wird Standard für alle"><i class="ti ti-check"></i> Meins als Standard</button>
+        <button class="btn btn-small" name="action" value="reset" type="submit" title="Werksvorgabe der Menügruppen"><i class="ti ti-restore"></i> Werksvorgabe</button>
+      </form>
+    </div>
+    <div class="df-row">
+      <div class="df-t"><b><i class="ti ti-layout-dashboard"></i> Dashboard</b>
+        <small>Jetzt: eigener Standard · gesetzt 03.12.2026</small>
+        <small>Einstellen: Benutzermenü → Dashboard anpassen (Widgets wählen und anordnen)</small></div>
+      <form method="POST" action="/core/settings/defaults" class="df-f"><input type="hidden" name="what" value="dashboard">
+        <label title="Auch wer schon ein eigenes Dashboard gespeichert hat, bekommt den Standard"><input type="checkbox" name="reset_users"> auch eigene Einstellungen aller ersetzen</label>
+        <button class="btn btn-primary btn-small" name="action" value="set" type="submit" title="Dein aktuelles Dashboard wird Standard für alle"><i class="ti ti-check"></i> Meins als Standard</button>
+        <button class="btn btn-small" name="action" value="reset" type="submit" title="Werksvorgabe der Widgets"><i class="ti ti-restore"></i> Werksvorgabe</button>
+      </form>
+    </div>
+  </div>
+</div>
+<style>
+.df-rows{display:flex;flex-direction:column;gap:10px}
+.df-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:10px 0;border-top:1px solid var(--border)}
+.df-row:first-child{border-top:0;padding-top:0}
+.df-t{flex:1 1 320px;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:13px}
+.df-t small{font-size:11.5px;color:var(--muted)}
+.df-t a{color:var(--accent)}
+.df-f{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.df-f label{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:5px}
+</style>
+
+
+<div class="grid2" style="grid-template-columns:1fr 1fr;gap:14px">
+  <div class="card">
+    <div class="card-title">GitHub-Updates</div>
+    <p style="font-size:13px;color:var(--muted);margin:0 0 12px">Repository: strobobaer/pdh-server · Branch: main</p>
+    <dl style="display:grid;grid-template-columns:max-content 1fr;gap:8px 12px;font-size:13px">
+      <dt style="color:var(--muted)">Installierte Version</dt><dd style="margin:0"><b>0.82.116</b> · <a href="/help#versions">Änderungen</a></dd>
+      <dt style="color:var(--muted)">Version auf GitHub</dt><dd style="margin:0">0.82.117</dd>
+      <dt style="color:var(--muted)">Installierter Commit</dt><dd style="margin:0">aaaaaaa1</dd>
+      <dt style="color:var(--muted)">GitHub-Commit</dt><dd style="margin:0">bbbbbbb2</dd>
+      <dt style="color:var(--muted)">Letzte Prüfung</dt><dd style="margin:0">05.12.2026 07:00</dd>
+    </dl>
+    <p role="status" style="color:var(--amber);font-size:13px;font-weight:600">Ein Update ist verfügbar.</p>
+    
+    <div class="upd-releases" style="margin:10px 0;padding:10px 12px;border:1px solid var(--border);border-radius:8px;max-height:260px;overflow:auto;font-size:13px">
+      <div style="font-weight:600;margin-bottom:6px"><i class="ti ti-sparkles"></i> Neu in 1 Version(en) seit 0.82.116</div>
+      <div style="margin-top:8px"><b>Version 0.82.117</b> <span style="color:var(--muted)">· 2026-12-05</span>
+        <div style="margin-top:4px;color:var(--muted);font-size:12px">Neu</div><ul style="margin:2px 0 0 18px;padding:0"><li>Ein neuer Punkt</li><li>Noch ein Punkt</li></ul></div>
+    </div>
+    
+    <p role="alert" style="color:var(--red);font-size:12px">GitHub nicht erreichbar</p>
+    <p style="font-size:13px"><a href="https://github.com/strobobaer/pdh-server/compare/aaaaaaa1...main" target="_blank" rel="noopener">Vollständigen Commit-Vergleich auf GitHub öffnen</a></p>
+    <p role="status" style="font-size:12px">Agent bereit</p>
+    <pre style="max-height:180px;overflow:auto;white-space:pre-wrap;font-size:11px;color:var(--muted)">letzte Ausgabe des Agenten</pre>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+      <form method="POST" action="/core/settings/check-update">
+        
+
+<button type="submit"  class="btn btn-icon btn-icon-labeled " style="" aria-label="Commit-Vergleich" title="Commit-Vergleich"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-refresh" aria-hidden="true"></i><span class="btn-icon-label">Commit-Vergleich</span>
+</button>
+
+      </form>
+      <form method="POST" action="/core/settings/install-update" onsubmit="return confirm(&#34;Update im Verbund installieren? Die Anwender werden dabei kurz abgemeldet.&#34;)">
+        <button class="btn btn-primary" type="submit" disabled title="Das Update wird vom aktiven Server gesteuert."><i class="ti ti-download"></i> Update im Verbund installieren</button>
+      </form>
+    </div>
+    
+    <div class="card" role="alert" style="margin-top:12px;border-color:var(--amber)">
+      <p style="margin:0 0 8px;font-size:13px"><i class="ti ti-alert-triangle" style="color:var(--amber)"></i> Nicht alles grün – trotzdem aktualisieren?</p>
+      <ul style="margin:0 0 8px 18px;padding:0;font-size:12px;color:var(--muted)"><li>Zeuge nicht erreichbar</li><li>Spiegelung verzögert</li></ul>
+      <form method="POST" action="/core/settings/install-update" style="display:flex;gap:8px;flex-wrap:wrap">
+        <input type="hidden" name="force" value="1"><input type="hidden" name="token" value="tok123">
+        <button class="btn btn-primary btn-small" type="submit"><i class="ti ti-download"></i> Trotzdem aktualisieren</button>
+        <a class="btn btn-small" href="/core/settings">Abbrechen</a>
+      </form>
+    </div>
+    
+    
+    <p style="font-size:12px;color:var(--muted);margin:10px 0 0"><i class="ti ti-server-2"></i> Update-Art: <b>Verbund-Update</b> · <a href="/admin/server-config?tab=dr#maint-window">Wartungsfenster einstellen</a> · Das Update wird vom aktiven Server gesteuert.</p>
+    
+    
+  </div>
+
+  
+<div class="card os-card" id="os-update">
+  <style>
+    #os-update dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 12px;font-size:13px;margin:0}
+    #os-update dt{color:var(--muted)}
+    #os-update dd{margin:0;min-width:0;overflow-wrap:anywhere}
+    #os-update .os-note{font-size:13px;margin:10px 0 0}
+    #os-update .os-muted{color:var(--muted)}
+    #os-update .os-acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px}
+    #os-update .os-acts form{margin:0}
+    #os-update .os-with{display:flex;align-items:flex-start;gap:6px;font-size:13px;margin-top:12px}
+    #os-update .os-with input{margin-top:3px;flex:none}
+    #os-update .os-pkgs{margin-top:10px;font-size:12px}
+    #os-update .os-pkgs summary{cursor:pointer;color:var(--accent)}
+    #os-update .os-pkgs ul{list-style:none;margin:6px 0 0;padding:0;max-height:220px;overflow:auto;border:1px solid var(--border);border-radius:8px}
+    #os-update .os-pkgs li{display:flex;flex-wrap:wrap;gap:2px 8px;padding:5px 10px;border-top:1px solid var(--border);overflow-wrap:anywhere}
+    #os-update .os-pkgs li:first-child{border-top:0}
+    #os-update .os-pkgs .os-ver{color:var(--muted)}
+    #os-update progress{width:100%;accent-color:var(--accent)}
+  </style>
+  <div class="card-title"><span><i class="ti ti-cpu"></i> Betriebssystem</span>
+    <span class="badge b-amber">3 Pakete offen</span></div>
+
+  
+  <dl>
+    <dt>System</dt><dd>Debian 13</dd>
+    <dt>Kernel</dt><dd>6.12.0</dd>
+    <dt>Pakete</dt><dd><b style="color:var(--amber)">3 Pakete offen</b> (davon 1 Sicherheit) <span class="os-muted">· 1 zurückgehalten</span></dd>
+    <dt>Geprüft</dt><dd>05.12.2026 05:00</dd>
+    <dt>Letzter Lauf</dt><dd>01.12.2026 03:00 – 3 Pakete, Neustart nein, <span style="color:var(--green)">ok</span></dd>
+  </dl>
+  <p role="status" class="os-note" style="color:var(--amber)"><i class="ti ti-refresh-alert"></i> <b>Neustart nötig</b> <span class="os-muted">(linux-image-amd64)</span> – <span class="os-muted">„Betriebssystem aktualisieren“ startet den Server geordnet neu.</span></p>
+
+  
+
+  
+  <details class="os-pkgs"><summary>Offene Pakete anzeigen</summary>
+    <ul><li><b>zstd</b><span class="os-ver">1.5.5 → 1.5.6</span><span class="badge b-red">Sicherheit</span></li><li><b>curl</b><span class="os-ver">8.5 → 8.6</span></li></ul>
+    <p class="os-muted" style="margin:6px 0 0">Es werden nur die ersten 2 Pakete gezeigt.</p>
+  </details>
+  
+
+  
+  <div class="os-acts">
+    <form method="post" action="/core/settings/os-update/check">
+      <button class="btn" type="submit"><i class="ti ti-refresh"></i> Betriebssystem prüfen</button>
+    </form>
+    <form method="post" action="/core/settings/os-update/install" onsubmit="return confirm(&#34;Betriebssystem jetzt aktualisieren? Die Anwender werden dabei abgemeldet, der Server startet bei Bedarf neu.&#34;)">
+      <button class="btn btn-primary" type="submit"><i class="ti ti-download"></i> Betriebssystem aktualisieren</button>
+    </form>
+  </div>
+  <form method="post" action="/core/settings/os-update/config" class="os-with">
+    <input type="checkbox" id="os-with-pdh" name="with_pdh_update" value="1" checked onchange="this.form.submit()">
+    <label for="os-with-pdh">beim PDH-Update mit aktualisieren</label>
+  </form>
+  <p class="os-note os-muted" style="margin-top:6px">Mit Haken spielt auch das Wartungsfenster alle offenen Pakete ein, sobald Sicherheitsupdates offen sind, und startet den Server bei Bedarf neu.</p>
+  
+
+  
+  <div class="card" role="alert" style="margin-top:12px;border-color:var(--amber)">
+    <p style="margin:0 0 8px;font-size:13px"><i class="ti ti-alert-triangle" style="color:var(--amber)"></i> Nicht alles grün</p>
+    <ul style="margin:0 0 8px 18px;padding:0;font-size:12px;color:var(--muted)"><li>Platte fast voll</li></ul>
+    <form method="post" action="/core/settings/os-update/install" style="display:flex;gap:8px;flex-wrap:wrap">
+      <input type="hidden" name="force" value="1"><input type="hidden" name="token" value="ostok">
+      <button class="btn btn-primary btn-small" type="submit"><i class="ti ti-download"></i> Trotzdem aktualisieren</button>
+      <a class="btn btn-small" href="/core/settings#os-update">Abbrechen</a>
+    </form>
+  </div>
+  
+  
+</div>
+
+
+  
+  <div class="card" id="nextcloud-updates">
+    <div class="card-title"><span><i class="ti ti-cloud"></i> Nextcloud-Updates</span><span class="badge b-amber">2 Update(s)</span></div>
+    <dl style="display:grid;grid-template-columns:max-content 1fr;gap:8px 12px;font-size:13px">
+      <dt style="color:var(--muted)">Installierte Version</dt><dd style="margin:0"><b>29.0.4</b></dd>
+      <dt style="color:var(--muted)">System-Update</dt><dd style="margin:0"><b style="color:var(--amber)">Nextcloud 29.0.5 verfügbar</b></dd>
+      <dt style="color:var(--muted)">App-Updates</dt><dd style="margin:0"><b style="color:var(--amber)">2</b>: files_pdfviewer → 3.0.1, deck → 1.12.2</dd>
+      <dt style="color:var(--muted)">Letzte Prüfung</dt><dd style="margin:0">05.12.2026 06:00</dd>
+    </dl>
+    
+    <p role="status" style="font-size:12px;color:var(--green)"><i class="ti ti-circle-check"></i> Letztes Update erfolgreich (04.12.2026 22:00)</p>
+      <pre style="max-height:180px;overflow:auto;white-space:pre-wrap;font-size:11px;color:var(--muted)">ok</pre>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+      <form method="POST" action="/core/settings/nextcloud/check"><button class="btn" type="submit" ><i class="ti ti-refresh"></i> Updates prüfen</button></form>
+      <form method="POST" action="/core/settings/nextcloud/update" onsubmit="return confirm('Alle Nextcloud-Apps jetzt aktualisieren?')"><input type="hidden" name="what" value="apps">
+        <button class="btn btn-primary" type="submit" ><i class="ti ti-apps"></i> Alle Apps aktualisieren</button></form>
+      <form method="POST" action="/core/settings/nextcloud/update" onsubmit="return confirm('Nextcloud-System-Update starten? Nextcloud ist dabei einige Minuten im Wartungsmodus. Vorher sollte eine Sicherung von Nextcloud bestehen.')"><input type="hidden" name="what" value="all">
+        <button class="btn btn-primary" type="submit" ><i class="ti ti-download"></i> System-Update (inkl. Apps)</button></form>
+    </div>
+    <form method="POST" action="/core/settings/nextcloud/dir" style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-top:12px">
+      <div class="form-group" style="flex:1;min-width:200px;margin:0"><label class="form-label">Nextcloud-Verzeichnis auf diesem Server</label><input name="dir" class="form-input" value="/var/www/nextcloud"></div>
+      <button class="btn" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>
+    </form>
+    <p style="font-size:12px;color:var(--muted);margin-bottom:0">Funktioniert, wenn Nextcloud auf demselben Server wie das PDH läuft. Ausgeführt werden die offiziellen Befehle (<code>occ update:check</code>, <code>occ app:update --all</code>, <code>updater.phar</code>) als Eigentümer von <code>occ</code>.</p>
+  </div>
+  
+
+  <div class="card">
+    <div class="card-title">Standard-Fälligkeiten</div>
+    <p style="font-size:12px;color:var(--muted);margin:0 0 12px">Greift, wenn beim Anlegen kein eigener Termin angegeben wird - Anzahl Tage nach Erstellung.</p>
+    <form method="POST" action="/core/settings/due-dates">
+      <div class="grid2" style="gap:10px">
+        <div class="form-group"><label class="form-label" for="due_days_fault">Störungen</label><input id="due_days_fault" type="number" min="1" max="365" name="due_days_fault" class="form-input" value="3" required></div>
+        <div class="form-group"><label class="form-label" for="due_days_ticket">Tickets</label><input id="due_days_ticket" type="number" min="1" max="365" name="due_days_ticket" class="form-input" value="7" required></div>
+        <div class="form-group"><label class="form-label" for="due_days_task">Aufgaben</label><input id="due_days_task" type="number" min="1" max="365" name="due_days_task" class="form-input" value="14" required></div>
+        <div class="form-group"><label class="form-label" for="due_days_maintenance">Wartungen</label><input id="due_days_maintenance" type="number" min="1" max="365" name="due_days_maintenance" class="form-input" value="30" required></div>
+      </div>
+      
+
+<button type="submit"  class="btn btn-primary btn-icon btn-icon-labeled " style="" aria-label="Speichern" title="Speichern"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-device-floppy" aria-hidden="true"></i><span class="btn-icon-label">Speichern</span>
+</button>
+
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Verantwortliche aus der Infrastruktur</div>
+    <form method="POST" action="/core/settings/infra-responsible" style="font-size:13px">
+      <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer">
+        <input type="checkbox" name="on" value="1" checked onchange="this.form.submit()" style="margin-top:3px">
+        <span>Neue Tickets, Störungen, Wartungsaufträge und Aufgaben ohne Verantwortliche/n übernehmen die Person der Anlage (eigene oder geerbte, Infrastruktur → Stammdaten → <b>Verantwortlich</b>).</span>
+      </label>
+    </form>
+    <p style="font-size:12px;color:var(--muted);margin:8px 0 0">Wer beim Anlegen ausdrücklich eingetragen wird – auch aus dem Wartungsplan –, bleibt. Bestehende Vorgänge ändern sich nicht.</p>
+  </div>
+
+  
+  <div class="card" id="setup">
+    <div class="card-title">Rüstzeiten: Höchstdauer und Karenzzeit</div>
+    <p style="font-size:12px;color:var(--muted);margin:0 0 12px">Läuft eine Rüstzeit länger als die Höchstdauer und noch die Karenzzeit darüber hinaus, entsteht eine Störmeldung „Störung durch Rüsten“. Einzelne Anlagen dürfen eine kürzere Höchstdauer haben (Stammdaten der Anlage), keine längere.</p>
+    <form method="POST" action="/core/settings/setup-web">
+      <div class="grid2" style="gap:10px">
+        <div class="form-group">
+          <label class="form-label">Maximale Rüstzeit (Minuten)</label>
+          <input type="number" min="1" name="max_minutes" class="form-input" value="60" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Karenzzeit (Minuten)</label>
+          <input type="number" min="0" name="grace_minutes" class="form-input" value="10" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Erledigte nach … Tagen archivieren (0 = nie)</label>
+          <input type="number" min="0" max="3650" name="archive_days" class="form-input" value="10" required>
+        </div>
+      </div>
+      
+
+<button type="submit"  class="btn btn-primary btn-icon btn-icon-labeled " style="" aria-label="Speichern" title="Speichern"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-device-floppy" aria-hidden="true"></i><span class="btn-icon-label">Speichern</span>
+</button>
+
+    </form>
+  </div>
+  
+
+  
+  <div class="card" id="downtime">
+    <div class="card-title">Stillstände: automatisch archivieren</div>
+    <p style="font-size:12px;color:var(--muted);margin:0 0 12px">Beendete Stillstände wandern nach der eingestellten Zahl von Tagen ins Archiv. Dort sind sie weiter sichtbar und in den Auswertungen enthalten, lassen sich aber nur nach dem Zurückholen ändern.</p>
+    <form method="POST" action="/core/settings/downtime-web">
+      <div class="grid2" style="gap:10px">
+        <div class="form-group">
+          <label class="form-label">Erledigte nach … Tagen archivieren (0 = nie)</label>
+          <input type="number" min="0" max="3650" name="archive_days" class="form-input" value="10" required>
+        </div>
+      </div>
+      
+
+<button type="submit"  class="btn btn-primary btn-icon btn-icon-labeled " style="" aria-label="Speichern" title="Speichern"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-device-floppy" aria-hidden="true"></i><span class="btn-icon-label">Speichern</span>
+</button>
+
+    </form>
+  </div>
+  
+
+  
+  <div class="card" id="time">
+    <div class="card-title">Zeiterfassung: Regelarbeitszeit</div>
+    <p style="font-size:12px;color:var(--muted);margin:0 0 12px">Gilt für alle. Läuft eine Zeit länger als 18 Stunden und wird durch den Start einer neuen Zeit beendet, wird sie nur bis zur Regelarbeitszeit gebucht und bekommt einen Vermerk.</p>
+    <form method="POST" action="/core/settings/time-web">
+      <div class="grid2" style="gap:10px">
+        <div class="form-group">
+          <label class="form-label">Regelarbeitszeit je Tag (Stunden, z. B. 8:00 oder 7,5)</label>
+          <input type="text" inputmode="decimal" name="regular_day" class="form-input" value="8:00" required>
+        </div>
+      </div>
+      
+
+<button type="submit"  class="btn btn-primary btn-icon btn-icon-labeled " style="" aria-label="Speichern" title="Speichern"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-device-floppy" aria-hidden="true"></i><span class="btn-icon-label">Speichern</span>
+</button>
+
+    </form>
+  </div>
+  
+
+  <div class="card">
+    <div class="card-title">Easy-Mode: Melden per QR-Code ohne Anmeldung</div>
+    <p style="font-size:12px;color:var(--muted);margin:0 0 12px">Wer den QR-Code einer Anlage scannt und nicht angemeldet ist, kommt auf eine einfache Meldeseite in der Sprache seines Handys: die letzten 5 Meldungen der Anlage und „Störung +“ / „Ticket +“. Die Meldung wird automatisch ins Deutsche übersetzt (Copilot). Ausgeschaltet führen QR-Codes zur Anmeldung.</p>
+    <form method="POST" action="/core/settings/easy-mode">
+      <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:10px"><input type="checkbox" name="enabled" checked style="width:18px;height:18px"> Meldungen ohne Anmeldung per QR-Code erlauben</label>
+      
+
+<button type="submit"  class="btn btn-primary btn-icon btn-icon-labeled " style="" aria-label="Speichern" title="Speichern"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-device-floppy" aria-hidden="true"></i><span class="btn-icon-label">Speichern</span>
+</button>
+
+    </form>
+  </div>
+
+  <div class="card" id="terminal-idle">
+    <div class="card-title">Anlagenterminal: Rückkehrzeit</div>
+    <p style="font-size:12px;color:var(--muted);margin:0 0 12px">Nach so vielen Sekunden ohne Berührung kehrt das Terminal zum Bildschirmschoner zurück (30 bis 3600, Standard 120). Je Terminal lässt sich der Wert am System-Benutzer überschreiben.</p>
+    <form method="POST" action="/core/settings/terminal">
+      <div class="form-group"><label class="form-label" for="terminal-idle-seconds">Sekunden</label><input class="form-input" id="terminal-idle-seconds" name="idle_seconds" inputmode="numeric" pattern="[0-9]*" value="120" style="max-width:140px"></div>
+      
+
+<button type="submit"  class="btn btn-primary btn-icon btn-icon-labeled " style="" aria-label="Speichern" title="Speichern"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-device-floppy" aria-hidden="true"></i><span class="btn-icon-label">Speichern</span>
+</button>
+
+    </form>
+  </div>
+
+  <div class="card" id="autologout">
+    <div class="card-title">Auto-Logout</div>
+    <form method="POST" action="/admin/settings">
+      <div class="grid2" style="gap:10px">
+        <div class="form-group">
+          <label class="form-label">Inaktivität bis Auto-Logout (Minuten)</label>
+          <input type="number" min="1" name="idle_timeout_minutes" class="form-input" value="30" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Override-Sitzung: Rücksprung nach (Minuten)</label>
+          <input type="number" min="1" name="override_timeout_minutes" class="form-input" value="5" required>
+        </div>
+      </div>
+      <p style="font-size:11px;color:var(--muted);margin:-4px 0 10px">Systemnutzer (Häkchen in der Benutzerverwaltung) sind von der Auto-Logout-Zeit ausgenommen und bleiben dauerhaft eingeloggt. Die Override-Zeit gilt auch für den Kurzzugang per Karte aus dem Leitstand.</p>
+      
+
+<button type="submit"  class="btn btn-primary btn-icon btn-icon-labeled " style="" aria-label="Speichern" title="Speichern"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-device-floppy" aria-hidden="true"></i><span class="btn-icon-label">Speichern</span>
+</button>
+
+    </form>
+  </div>
+
+  <div class="card" id="push">
+    <div class="card-title">Push-Benachrichtigungen aufs Handy</div>
+    <p style="font-size:12px;color:var(--muted);margin:0 0 12px">Bei jeder neuen Störung bzw. jedem neuen Ticket bekommen die Mitglieder der gewählten Benutzergruppen eine Nachricht aufs Handy – mit Inhalt und <b>Annehmen</b>. Wer zuerst annimmt, wird zuständig; bei allen anderen verschwindet die Nachricht. Ist <b>Anlage steht</b> angehakt, wiederholt sich der Alarm, bis jemand annimmt, und erscheint in der PDH-App bildschirmfüllend. Jede Person schaltet Push auf ihrem Handy unter <a href="/users/me?tab=account" style="color:var(--accent)">Mein Konto → Konto &amp; Dienste</a> ein.</p>
+    
+    
+    <form method="POST" action="/core/settings/push">
+      <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:12px"><input type="checkbox" name="enabled" checked style="width:18px;height:18px"> Push-Benachrichtigungen einschalten</label>
+      
+      <div style="overflow:auto;margin-bottom:12px"><table style="font-size:12.5px">
+        <thead><tr><th>Benutzergruppe</th><th style="text-align:center">Störungen</th><th style="text-align:center">Tickets</th></tr></thead>
+        <tbody><tr><td>Instandhaltung <span style="color:var(--muted)">(4)</span></td>
+          <td style="text-align:center"><input type="checkbox" name="groups_fault" value="g1" checked aria-label="Instandhaltung bei Störungen"></td>
+          <td style="text-align:center"><input type="checkbox" name="groups_ticket" value="g1" checked aria-label="Instandhaltung bei Tickets"></td></tr><tr><td>IT <span style="color:var(--muted)">(2)</span></td>
+          <td style="text-align:center"><input type="checkbox" name="groups_fault" value="g2"  aria-label="IT bei Störungen"></td>
+          <td style="text-align:center"><input type="checkbox" name="groups_ticket" value="g2"  aria-label="IT bei Tickets"></td></tr></tbody>
+      </table></div>
+      
+      <div class="grid2" style="gap:10px">
+        <div class="form-group"><label class="form-label" for="push_repeat">„Anlage steht“: wiederholen alle … Sekunden</label><input id="push_repeat" type="number" min="30" max="600" name="repeat_seconds" class="form-input" value="60"></div>
+        <div class="form-group"><label class="form-label" for="push_max">… höchstens … Minuten lang</label><input id="push_max" type="number" min="5" max="720" name="max_minutes" class="form-input" value="30"></div>
+      </div>
+      <p style="font-size:11.5px;color:var(--muted);margin:0 0 10px">Eingeschaltete Geräte: 3. Benachrichtigt werden nur Vorgänge, die nach dem Einschalten angelegt werden; der Ersteller selbst bekommt keine Nachricht.</p>
+      
+
+<button type="submit"  class="btn btn-primary btn-icon btn-icon-labeled " style="" aria-label="Speichern" title="Speichern"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-device-floppy" aria-hidden="true"></i><span class="btn-icon-label">Speichern</span>
+</button>
+
+    </form>
+    
+  </div>
+
+  <div class="card">
+    <div class="card-title">Leitstand: Wer führt aus?</div>
+    <p style="font-size:12px;color:var(--muted);margin:0 0 12px">Beim Annehmen, Verwerfen und Fertigmelden am Leitstand wählt man aus der Liste der Mitarbeitenden aus Instandhaltung und IT, wer die Aktion ausführt – ohne Nachweis. Eingeschaltet gibt es die Liste nur an angemeldeten Terminals (Systembenutzer); an allen anderen Geräten, z. B. über den Cloudflare-Tunnel, muss dann wie früher die RFID-Karte gescannt werden.</p>
+    <form method="POST" action="/core/settings/board-pick">
+      <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:10px"><input type="checkbox" name="terminal_only" checked style="width:18px;height:18px"> Personenauswahl nur am Terminal, sonst RFID-Karte</label>
+      
+
+<button type="submit"  class="btn btn-primary btn-icon btn-icon-labeled " style="" aria-label="Speichern" title="Speichern"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-device-floppy" aria-hidden="true"></i><span class="btn-icon-label">Speichern</span>
+</button>
+
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Abschluss-Assistent: Wer war dabei?</div>
+    <p style="font-size:12px;color:var(--muted);margin:0 0 12px">Beim Abschließen von Tickets, Störungen, Aufgaben und Wartungen fragt das PDH, wer mitgearbeitet hat. Vorgeschlagen werden Mitarbeitende dieser Abteilungen (Teilwort genügt, z. B. „Elektro“ passt auf „Elektrowerkstatt“); alle anderen lassen sich im Assistenten zuschalten.</p>
+    <form method="POST" action="/core/settings/completion">
+      <div class="form-group"><label class="form-label" for="completion_departments">Abteilungen (durch Komma getrennt)</label>
+        <input id="completion_departments" name="departments" class="form-input" value="Instandhaltung, Elektro" placeholder="Instandhaltung, Elektro, Mechanik">
+        <div style="font-size:11px;color:var(--muted);margin-top:6px">Vorhandene Abteilungen: <a href="#" style="color:var(--accent)" onclick="const f=document.getElementById('completion_departments');f.value=(f.value.trim()?f.value.trim().replace(/,\s*$/,'')+', ':'')+this.textContent;return false;">Instandhaltung</a>, <a href="#" style="color:var(--accent)" onclick="const f=document.getElementById('completion_departments');f.value=(f.value.trim()?f.value.trim().replace(/,\s*$/,'')+', ':'')+this.textContent;return false;">Elektro</a>, <a href="#" style="color:var(--accent)" onclick="const f=document.getElementById('completion_departments');f.value=(f.value.trim()?f.value.trim().replace(/,\s*$/,'')+', ':'')+this.textContent;return false;">Mechanik</a></div>
+      </div>
+      
+
+<button type="submit"  class="btn btn-primary btn-icon btn-icon-labeled " style="" aria-label="Speichern" title="Speichern"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-device-floppy" aria-hidden="true"></i><span class="btn-icon-label">Speichern</span>
+</button>
+
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Automatische Update-Prüfung</div>
+    <form method="POST" action="/core/settings">
+      <div class="form-group" style="margin-bottom:12px">
+        <label class="form-label" style="display:flex;align-items:center;gap:8px">
+          <input type="checkbox" name="auto_check_enabled" checked>
+          Regelmäßig nach Updates suchen
+        </label>
+      </div>
+      <div class="form-group" style="max-width:220px">
+        <label class="form-label" for="check_interval_hours">Prüfintervall (Stunden)</label>
+        <input id="check_interval_hours" type="number" min="1" max="168" name="check_interval_hours" class="form-input" value="6" required>
+      </div>
+      <p style="font-size:12px;color:var(--muted)">Die Prüfung installiert nichts automatisch. Updates werden nur nach einem Admin-Klick eingespielt.</p>
+      
+
+<button type="submit"  class="btn btn-primary btn-icon btn-icon-labeled " style="" aria-label="Speichern" title="Speichern"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-device-floppy" aria-hidden="true"></i><span class="btn-icon-label">Speichern</span>
+</button>
+
+    </form>
+  </div>
+</div>
+

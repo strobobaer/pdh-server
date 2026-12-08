@@ -48,18 +48,21 @@ const terminalCompleteTTL = 5 * time.Minute
 var vorgViaLabel = map[string]string{vorgViaGewaehlt: actionnote.ViaTerminal, vorgViaKarte: "mit Karte"}
 
 type vorgKind struct {
-	Type, Table, Label, Plural, Icon, Active, ViewPerm, EditPerm string
+	Type, Table, Label, Plural, Active, ViewPerm, EditPerm string
 }
 
 var vorgKinds = []vorgKind{
-	{"fault", "faults", "Störung", "Störungen", "ti-alert-triangle", "'detected','analyzing','in_progress','pending'", "faults.view", "faults.edit"},
-	{"ticket", "tickets", "Ticket", "Tickets", "ti-ticket", "'open','in_progress','pending'", "tickets.view", "tickets.edit"},
-	{"task", "tasks", "Aufgabe", "Aufgaben", "ti-checkbox", "'open','in_progress','pending'", "tasks.view", "tasks.edit"},
+	{"fault", "faults", "Störung", "Störungen", "'detected','analyzing','in_progress','pending'", "faults.view", "faults.edit"},
+	{"ticket", "tickets", "Ticket", "Tickets", "'open','in_progress','pending'", "tickets.view", "tickets.edit"},
+	{"task", "tasks", "Aufgabe", "Aufgaben", "'open','in_progress','pending'", "tasks.view", "tasks.edit"},
 }
 
 // vorgMaintKind: Wartungsauftrag. Steht nicht in vorgKinds (die Seite „Vorgänge“ zeigt keine Wartungen), wird aber
 // von den Schreibwegen und der Vorgangsleiste (terminal_leiste.go) wie die anderen Arten behandelt.
-var vorgMaintKind = vorgKind{"maintenance", "maintenance_tasks", "Wartung", "Wartungen", "ti-calendar-check", "'open','in_progress','pending'", "maintenance.view", "maintenance.edit"}
+var vorgMaintKind = vorgKind{"maintenance", "maintenance_tasks", "Wartung", "Wartungen", "'open','in_progress','pending'", "maintenance.view", "maintenance.edit"}
+
+// Icon: Symbol der Art aus dem Register (record_symbols.go) – wie überall (Templates lesen .Kind.Icon).
+func (k vorgKind) Icon() string { return recordIcon(k.Type) }
 
 func vorgKindOf(typ string) (vorgKind, bool) {
 	for _, k := range vorgKinds {

@@ -53,21 +53,21 @@ type unassignedGroup struct {
 var unassignedKinds = []struct {
 	kind, column, ref, label, icon, href, list, query string
 }{
-	{"fault", "broker_faults", "fault", "Störungen", "ti-alert-triangle", "/faults/", "/faults?unassigned=1",
-		`SELECT f.id::text, f.title, f.severity::text, COALESCE(i.name,''), f.created_at, `+unassignedCreator+` FROM faults f
+	{"fault", "broker_faults", "fault", "Störungen", "", "/faults/", "/faults?unassigned=1",
+		`SELECT f.id::text, f.title, f.severity::text, COALESCE(i.name,''), f.created_at, ` + unassignedCreator + ` FROM faults f
 		LEFT JOIN infrastructure i ON i.id = f.infrastructure_id LEFT JOIN users cu ON cu.id = f.created_by
 		WHERE f.assigned_to IS NULL AND f.assigned_group_id IS NULL AND f.status NOT IN ('resolved','closed') AND f.archived_at IS NULL ORDER BY f.created_at DESC`},
-	{"ticket", "broker_tickets", "ticket", "Tickets", "ti-ticket", "/tickets/", "/tickets?unassigned=1",
-		`SELECT t.id::text, t.title, t.priority::text, COALESCE(i.name,''), t.created_at, `+unassignedCreator+` FROM tickets t
+	{"ticket", "broker_tickets", "ticket", "Tickets", "", "/tickets/", "/tickets?unassigned=1",
+		`SELECT t.id::text, t.title, t.priority::text, COALESCE(i.name,''), t.created_at, ` + unassignedCreator + ` FROM tickets t
 		LEFT JOIN infrastructure i ON i.id = t.infrastructure_id LEFT JOIN users cu ON cu.id = t.created_by
 		WHERE t.assigned_to IS NULL AND t.assigned_group_id IS NULL AND t.status NOT IN ('resolved','closed') AND t.archived_at IS NULL ORDER BY t.created_at DESC`},
-	{"task", "broker_tasks", "task", "Aufgaben", "ti-list-check", "/tasks/", "/tasks",
-		`SELECT t.id::text, t.title, t.priority, COALESCE(i.name,''), t.created_at, `+unassignedCreator+` FROM tasks t
+	{"task", "broker_tasks", "task", "Aufgaben", "", "/tasks/", "/tasks",
+		`SELECT t.id::text, t.title, t.priority, COALESCE(i.name,''), t.created_at, ` + unassignedCreator + ` FROM tasks t
 		LEFT JOIN infrastructure i ON i.id = t.infrastructure_id LEFT JOIN users cu ON cu.id = t.created_by
 		WHERE t.assigned_group_id IS NULL AND t.status NOT IN ('resolved','closed') AND t.archived_at IS NULL
 		AND NOT EXISTS (SELECT 1 FROM task_assignees a WHERE a.task_id = t.id) ORDER BY t.created_at DESC`},
-	{"maintenance", "broker_maintenance", "maintenance_task", "Wartungen", "ti-tool", "/maintenance/tasks/", "/maintenance",
-		`SELECT m.id::text, m.title, m.priority::text, COALESCE(i.name,''), m.created_at, `+unassignedCreator+` FROM maintenance_tasks m
+	{"maintenance", "broker_maintenance", "maintenance_task", "Wartungen", "", "/maintenance/tasks/", "/maintenance",
+		`SELECT m.id::text, m.title, m.priority::text, COALESCE(i.name,''), m.created_at, ` + unassignedCreator + ` FROM maintenance_tasks m
 		LEFT JOIN infrastructure i ON i.id = m.infrastructure_id LEFT JOIN users cu ON cu.id = m.created_by
 		WHERE m.assigned_to IS NULL AND m.assigned_group_id IS NULL AND m.status IN ('open','in_progress','pending') AND m.archived_at IS NULL
 		AND COALESCE(m.upcoming_from, m.due_date::date) <= CURRENT_DATE
@@ -110,7 +110,7 @@ func (h *Handler) brokerUnassigned(ctx context.Context, r *http.Request, userID 
 			continue
 		}
 		scope := h.scopeAllowedIDs(r, def.ref)
-		g := unassignedGroup{Kind: def.kind, Ref: def.ref, Label: def.label, Icon: def.icon, ListURL: def.list, CanAssign: flags[k] || admin}
+		g := unassignedGroup{Kind: def.kind, Ref: def.ref, Label: def.label, Icon: unassignedIcon(def.kind, def.icon), ListURL: def.list, CanAssign: flags[k] || admin}
 		if !g.CanAssign {
 			g.Brokers = strings.Join(h.chatNames(ctx, h.brokerIDs(ctx, def.ref)), ", ")
 		}
@@ -125,7 +125,7 @@ func (h *Handler) brokerUnassigned(ctx context.Context, r *http.Request, userID 
 			if rows.Scan(&id, &title, &prio, &infra, &created, &creator) != nil {
 				continue
 			}
-			if scope != nil && !scope[id] {
+			if !scope.OK(id) {
 				continue
 			}
 			if len(g.Items) >= limit {
@@ -189,4 +189,13 @@ func (h *Handler) AssignmentNewPage(w http.ResponseWriter, r *http.Request) {
 		data.Back = b
 	}
 	h.render(w, "assignment_new", data)
+}
+
+// unassignedIcon: Symbol einer Art im Kopf der Zuweisung – das der Vorgangsart aus dem Register
+// (recordIcon), für andere Arten das feste.
+func unassignedIcon(kind, fixed string) string {
+	if _, ok := recordKindDefOf(kind); ok {
+		return recordIcon(kind)
+	}
+	return fixed
 }

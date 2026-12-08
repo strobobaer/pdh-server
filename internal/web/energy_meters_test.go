@@ -335,9 +335,9 @@ func TestMeterDeptScope(t *testing.T) {
 	if !ok || st.table != "energy_meters" || !strings.Contains(st.people, "r.created_by = $1::uuid") {
 		t.Fatalf("scopeTables[meter] = %+v", st)
 	}
-	cond, args := scopeSQL(&deptScope{UserID: "u1", Departments: []string{"d1"}}, meterRef, "m", 0)
+	cond, args := sightSQL(&deptScope{UserID: "u1", Departments: []string{"d1"}}, meterRef, "m", 0)
 	if !strings.Contains(cond, "m.infrastructure_id") || !strings.Contains(cond, "m.created_by = $1::uuid") || len(args) != 2 {
-		t.Errorf("scopeSQL: %q %v", cond, args)
+		t.Errorf("sightSQL: %q %v", cond, args)
 	}
 	if rt, id, ok := scopeTarget("/energy/meters/" + meterTestID + "/delete-web"); !ok || rt != meterRef || id != meterTestID {
 		t.Errorf("scopeTarget: %q %q %v", rt, id, ok)
@@ -473,7 +473,7 @@ func TestMeterSaveWeb(t *testing.T) {
 
 	// Abteilungsfilter der Liste: Werk sichtbar, Büro nicht
 	allowed := h.allowedIDsFor(ctx, &deptScope{UserID: user, Departments: []string{werk}}, meterRef)
-	if !allowed[idA] || allowed[idB] {
-		t.Errorf("Abteilungsfilter: %v", allowed)
+	if !allowed.OK(idA) || allowed.OK(idB) {
+		t.Errorf("Abteilungsfilter: %v", allowed.allow)
 	}
 }

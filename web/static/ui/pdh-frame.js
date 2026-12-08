@@ -135,6 +135,10 @@
     'service-reload': function () { var f = document.getElementById('svc-frame'); if (f) f.src = f.src; },
     'service-open': function () { var f = document.getElementById('svc-frame'); var u = f ? f.dataset.url : ''; if (u) window.open(u, '_blank', 'noopener'); },
     'dash-reset': function () { if (typeof window.dwReset === 'function') window.dwReset(); },
+    // Cockpit der Core-Einstellungen (cockpit.go): das Raster der Seite selbst bearbeiten
+    // (nie auf die Startseite wechseln wie „Startseite anpassen“), Firmenvorgabe mit Rückfrage
+    'grid-edit': function () { if (typeof window.dwEdit === 'function') window.dwEdit(true); },
+    'cockpit-standard': function () { confirmPost('/core/settings/cockpit/default', { action: 'set' }, T('Die jetzige Zusammenstellung des Cockpits wird die Vorgabe der Firma. Wer sein Cockpit schon angepasst hat, behält es, bis er „Auf Vorgabe zurücksetzen“ drückt.'), T('Als Standard für alle gesetzt.')); },
     // Baustein Liste (pdh-list.js): Spalten wählen, Liste drucken
     'list-cols': function () { if (window.pdhList) window.pdhList.cols(); },
     'list-print': function () { window.print(); },
@@ -149,6 +153,9 @@
     'st-book': function () { if (window.pdhStocktake) window.pdhStocktake.book(); },
     'st-cancel': function () { if (window.pdhStocktake) window.pdhStocktake.cancel(); },
     'st-scan': function () { if (window.pdhStocktake) window.pdhStocktake.scan(); },
+    // Einstellseiten (pdh-settings.js): Abschnitt speichern bzw. verwerfen
+    'settings-save': function () { if (window.pdhSettings) window.pdhSettings.save(); },
+    'settings-reset': function () { if (window.pdhSettings) window.pdhSettings.reset(); },
     'addw': function () { if (typeof window.dwOpenCatalog === 'function') window.dwOpenCatalog(); },
     // Zeit ohne Vorgang braucht einen kurzen Text (Zielart „Sonstiges“, zeit_ziele.go)
     'time-start': function () {
@@ -178,6 +185,11 @@
     'palette': function () { if (typeof window.toggleMenu === 'function') window.toggleMenu('user-menu'); },
     'density': function (arg) { if (typeof window.lookSet === 'function') { window.lookSet('row', parseInt(arg, 10)); window.lookSave(); } }
   };
+  // Formular-Eintrag im Band mit Rückfrage (z. B. „Server neu starten“): erst fragen, dann senden
+  window.addEventListener('submit', function (e) {
+    var f = e.target, q = f && f.dataset ? f.dataset.ribbonConfirm : '';
+    if (q && f.classList.contains('ribbon-form') && !window.confirm(q)) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
   window.pdhFrame.run = function (action, arg, el) { var f = ACTIONS[action]; if (f) f(arg, el); };
 
   // Formular-POST (Zeiterfassung, Firmenvorgaben): danach neu laden, Meldung über die Statusleiste
@@ -386,13 +398,13 @@
   // Gemerkt im Browser je Person (PDH_BOOT.userKey), höchstens 10, neueste zuerst.
   var OPENED_MAX = 10;
   var OPENED_KINDS = [
-    { re: /^\/faults\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, icon: 'ti-alert-triangle', label: 'Störung' },
-    { re: /^\/tickets\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, icon: 'ti-ticket', label: 'Ticket' },
-    { re: /^\/tasks\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, icon: 'ti-list-check', label: 'Aufgabe' },
-    { re: /^\/maintenance\/tasks\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, icon: 'ti-tool', label: 'Wartung' },
-    { re: /^\/setup\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, icon: 'ti-arrows-exchange-2', label: 'Rüstzeit' },
-    { re: /^\/projects\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, icon: 'ti-briefcase', label: 'Projekt' },
-    { re: /^\/kvp\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, icon: 'ti-bulb', label: 'KVP' }
+    { re: /^\/faults\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, kind: 'fault' },
+    { re: /^\/tickets\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, kind: 'ticket' },
+    { re: /^\/tasks\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, kind: 'task' },
+    { re: /^\/maintenance\/tasks\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, kind: 'maintenance_task' },
+    { re: /^\/setup\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, kind: 'setup' },
+    { re: /^\/projects\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, kind: 'project' },
+    { re: /^\/kvp\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, kind: 'kvp' }
   ];
   function openedKey() { var k = (window.PDH_BOOT || {}).userKey; return k ? 'pdh_opened_' + k : ''; }
   function openedLoad() {
@@ -400,6 +412,11 @@
     try { var v = JSON.parse(localStorage.getItem(k) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
   }
   function openedStore(list) { var k = openedKey(); if (k) try { localStorage.setItem(k, JSON.stringify(list.slice(0, OPENED_MAX))); } catch (e) {} }
+  // Symbol und Bezeichnung je Art kommen aus dem Register (PDH_BOOT.kinds, record_symbols.go) – kein Ton (F6)
+  function openedKindInfo(kind) {
+    var k = ((window.PDH_BOOT || {}).kinds || {})[kind && kind.kind] || {};
+    return { icon: k.icon || 'ti-file', label: k.label || '' };
+  }
   function openedKind(path) { for (var i = 0; i < OPENED_KINDS.length; i++) if (OPENED_KINDS[i].re.test(path)) return OPENED_KINDS[i]; return null; }
   (function openedRemember() {
     var path = location.pathname, kind = openedKind(path);
@@ -408,7 +425,7 @@
     var h1 = document.querySelector('main h1, .content h1') || document.querySelector('h1:not(.ft-title)');
     var title = ((h1 && h1.textContent) || document.title || '').replace(/\s+/g, ' ').trim().slice(0, 120);
     var list = openedLoad().filter(function (x) { return x && x.h !== path; });
-    list.unshift({ h: path, t: title || T(kind.label), at: Date.now() });
+    list.unshift({ h: path, t: title || T(openedKindInfo(kind).label), at: Date.now() });
     openedStore(list);
   })();
   function openedRender(dd) {
@@ -422,7 +439,7 @@
       m.appendChild(none); return;
     }
     list.forEach(function (x) {
-      var kind = openedKind(x.h) || { icon: 'ti-file', label: '' };
+      var kind = openedKindInfo(openedKind(x.h));
       var row = document.createElement('div'); row.className = 'opened-row';
       var a = document.createElement('a'); a.className = 'ribbon-item'; a.href = x.h; a.setAttribute('role', 'menuitem');
       a.title = T(kind.label) + ': ' + String(x.t || '');
@@ -458,9 +475,12 @@
       palItems.forEach(function (it, i) {
         var li = document.createElement('li');
         li.id = o.id + i; li.setAttribute('role', 'option');
-        li.className = 'fp-item fp-' + it.kind + (i === palSel ? ' on' : '');
+        li.className = 'fp-item fp-' + it.kind + (it.locked ? ' infra-locked' : '') + (i === palSel ? ' on' : '');
         li.setAttribute('aria-selected', i === palSel ? 'true' : 'false');
+        if (it.locked) li.setAttribute('aria-label', T('%s – im Bau, kein Zugang').replace('%s', it.label));
         var l = document.createElement('span'); l.className = 'fp-label'; l.textContent = it.label; li.appendChild(l);
+        // Anlage im Bau: Schild; gesperrt (Nicht-Mitglied) ausgegraut, der Verweis führt zur Hinweisseite
+        if (it.badge) { var b = document.createElement('span'); b.className = 'im-bau-badge' + (it.locked ? '' : ' im-bau-member'); b.textContent = it.badge; li.appendChild(b); }
         if (it.hint) { var h = document.createElement('span'); h.className = 'fp-hint'; h.textContent = it.hint; li.appendChild(h); }
         li.addEventListener('mousedown', function (ev) { ev.preventDefault(); palGo(i); });
         ul.appendChild(li);

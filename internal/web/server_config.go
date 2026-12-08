@@ -101,7 +101,7 @@ var envGroups = []envGroup{
 		{Key: "PDH_NEXTCLOUD_DECK_STACK_FAULTS_ID", Label: "Deck: Stapel Störungen", Type: "number", Restart: true},
 		{Key: "PDH_NEXTCLOUD_DECK_STACK_MAINTENANCE_ID", Label: "Deck: Stapel Wartung", Type: "number", Restart: true},
 	}},
-	{"faults", "Störungen", "ti-alert-triangle", "Abläufe rund um Störungen.", []envField{
+	{"faults", "Störungen", "", "Abläufe rund um Störungen.", []envField{
 		{Key: "PDH_FAULT_CREATE_TICKET", Label: "Ticket zu jeder Störung anlegen", Help: "Aus = Störungen bleiben ohne Ticket (Standard). An = zu jeder neuen Störung entsteht ein Ticket, sobald sie einer Person oder Gruppe zugewiesen ist.", Type: "bool"},
 	}},
 	{"cloudflare", "Cloudflare-Tunnel", "ti-cloud-lock", "Das PDH sicher aus dem Internet erreichbar machen – ohne offene Ports in der Firewall. Anleitung und Installationsskript unten.", []envField{
@@ -204,6 +204,39 @@ type ServerConfigData struct {
 	PasswordPending int
 }
 
+// ActiveTab: der Reiter, den die Seite im neuen Rahmen zeigt (dort gibt es keine Reiterleiste,
+// die Reiter sind Blätter im Einstellbaum). Ein bekannter Reiter aus ?tab= gilt, sonst – wie
+// klassisch das Skript (recTab: erster Reiter) und der Einstellbaum (srv:server) – die erste
+// Gruppe. UniFi, Omada und SNMP gibt es nur mit ihrem Recht.
+func (d ServerConfigData) ActiveTab() string {
+	switch d.Tab {
+	case "branding", "passwords", "vpn", "esppdh", "dr":
+		return d.Tab
+	case "unifi":
+		if d.Unifi.Can {
+			return d.Tab
+		}
+	case "omada":
+		if d.Omada.Can {
+			return d.Tab
+		}
+	case "snmp":
+		if d.SNMP.Can {
+			return d.Tab
+		}
+	default:
+		for _, g := range d.Groups {
+			if g.Key == d.Tab && d.Tab != "" {
+				return d.Tab
+			}
+		}
+	}
+	if len(d.Groups) > 0 {
+		return d.Groups[0].Key
+	}
+	return ""
+}
+
 func (h *Handler) ServerConfigPage(w http.ResponseWriter, r *http.Request) {
 	if !h.canServerConfig(r) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
@@ -253,7 +286,7 @@ func (h *Handler) ServerConfigPage(w http.ResponseWriter, r *http.Request) {
 	}
 	sort.Strings(d.Undecryptable)
 	for _, g := range envGroups {
-		gv := envGroupView{Key: g.Key, Label: g.Label, Icon: g.Icon, Intro: g.Intro}
+		gv := envGroupViewOf(g)
 		for _, f := range g.Fields {
 			v := envFieldView{envField: f}
 			cur := os.Getenv(f.Key)
@@ -296,6 +329,7 @@ func (h *Handler) ServerConfigPage(w http.ResponseWriter, r *http.Request) {
 		}
 		vpnMode := h.sortMode(r, "vpn")
 		d.VPN = h.vpnLoadView(r.Context(), getUser(r).ID, true, show, vpnMode)
+		d.VPN.NewFrame = d.NewFrame
 		d.VPN.EventsBar = h.sortBar(r, "vpn", vpnMode, r.URL.Path+"?tab=vpn", "")
 		if d.Tab == "vpn" && vpnZipIDsOK(q.Get("zip")) {
 			d.VPN.ZipIDs = q.Get("zip")
@@ -303,7 +337,9 @@ func (h *Handler) ServerConfigPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if d.Tab == "dr" { // fragt den Update-Agenten – nur wenn der Reiter offen ist
 		d.DR = h.drLoadView(r.Context())
+		d.DR.NewFrame = d.NewFrame
 		d.DR.HA = h.haLoadView(r.Context()) // Betriebsart: pdh-ha über den Socket (ha.go)
+		d.DR.HA.NewFrame = d.NewFrame
 		h.maintFillView(r.Context(), &d.DR, time.Now())
 		noWin := !h.maintMayWindow(r, permMaintWindow)
 		d.DR.HA.NoWindowPerm, d.DR.Single.NoPerm = noWin, noWin
@@ -806,4 +842,14 @@ func IsSecretSetting(key string) bool {
 		return f.Secret
 	}
 	return config.SecretKey(key)
+}
+
+// envGroupViewOf: Kopf einer Einstellungsgruppe (ohne Felder). Die Gruppe „Störungen“ trägt das
+// Symbol der Vorgangsart aus dem Register.
+func envGroupViewOf(g envGroup) envGroupView {
+	icon := g.Icon
+	if g.Key == "faults" {
+		icon = recordIcon("fault")
+	}
+	return envGroupView{Key: g.Key, Label: g.Label, Icon: icon, Intro: g.Intro}
 }

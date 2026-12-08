@@ -17,7 +17,7 @@ func TestWidgetCatalogConsistent(t *testing.T) {
 			t.Errorf("doppelt: %s", d.Type)
 		}
 		seen[d.Type] = true
-		if !cats[d.Category] || d.Size < 1 || d.Size > 4 || d.load == nil || !strings.HasPrefix(d.Icon, "ti-") || d.Desc == "" {
+		if !cats[d.Category] || d.Size < 1 || d.Size > 4 || d.load == nil || !strings.HasPrefix(d.Icon(), "ti-") || d.Desc == "" {
 			t.Errorf("unvollständig: %+v", d)
 		}
 	}

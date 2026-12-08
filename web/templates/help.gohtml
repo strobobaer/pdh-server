@@ -387,7 +387,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     Auch der Standard-Leitstand lässt sich so bearbeiten. Überschrift und Untertitel änderst du auch direkt im Leitstand mit <b>✎</b>. Ein Terminal bekommt einen bestimmten Leitstand im Benutzerstamm (Feld <b>Leitstand</b> bei Systemnutzern).</div>
   <p>Der Leitstand sieht aus wie das übrige PDH: dasselbe Farbschema aus dem <b>Erscheinungsbild</b> (Firmenfarbe), Hell und Dunkel wie eingestellt. Die Arten haben überall dieselbe Farbe – <span style="color:#f97316">■</span> Störung, <span style="color:#0ea5e9">■</span> Ticket, <span style="color:#c99a3c">■</span> Wartung, <span style="color:#8b5cf6">■</span> Aufgabe; Rot bleibt für <b>überfällig</b> reserviert.</p>
   <p>Auch hier legst du mit dem <a href="#creation">Erstellungs-Assistenten</a> an, groß und fingerfreundlich – nur <b>ohne Zuweisung</b>: Statt „Wer kümmert sich?“ fragt der Leitstand <b>Wer meldet?</b>. Den Vorgang verteilen danach die Broker.</p>
-  <div class="hb-howto"><b><i class="ti ti-alert-triangle"></i> So meldest du eine Störung am Leitstand</b>
+  <div class="hb-howto"><b><i class="ti {{kindIcon "fault"}}"></i> So meldest du eine Störung am Leitstand</b>
     <ol class="hb-steps">
       <li>Die Kachel <b>Neue Störung</b> oder <b>Neues Ticket</b> antippen. Administratoren und Manager sehen auch <b>Neue Aufgabe</b> und <b>Neue Wartung</b>; bei Wartungen zeigt der Leitstand zuerst die geplanten zum Starten, „+ Neue Wartung anlegen“ öffnet den Assistenten.</li>
       <li><b>Was?</b> Kurzen <b>Titel</b> und eine <b>Beschreibung</b> mit mehr als drei Wörtern, Priorität bzw. Schweregrad (bei Störungen auch Symptome, bei Wartungen die Art).</li>
@@ -529,7 +529,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li><b>Tickets</b> (bzw. Störungen, Aufgaben, Aufträge): die Liste mit <b>Filter-Chips</b> und Anzahl – <b>Alle offenen</b>, <b>Meine</b>, <b>Ohne Zuweisung</b>, je Status, <b>Überfällig</b> (Aufgaben: <b>Ohne Projekt</b>, Wartung: <b>Fällig</b> – bis einschließlich heute – und <b>Geplant</b>) und <b>Archiv</b>. Dazu Suche, Priorität, Anlage (bei Aufgaben auch Projekt) und Kategorien. Zeile antippen – sie klappt auf mit <b>Ansehen</b>, <b>Bearbeiten</b> und <b>Abschließen</b>, <b>Beheben</b>, <b>Erledigen</b> bzw. <b>Durchführen</b> (siehe <a href="#records">Arbeiten mit Datensätzen</a>).</li>
     <li><b>Board</b>: eine Spalte je Status, Überfälliges und Wichtiges oben, rechts die in den letzten 7 Tagen erledigten. Jede Karte hat den Knopf zum <a href="#completion">Abschluss-Assistenten</a>. Karten lassen sich per Ziehen in eine andere Spalte verschieben (<a href="#board-move">so geht's</a>).</li>
     <li><b>Erledigt</b> und <b>Archiv</b> (Chips): <b>Erledigt</b> zeigt abgeschlossene Vorgänge, die du noch bearbeiten kannst, <b>Archiv</b> die archivierten (nur lesen, <a href="#archiv">mehr</a>) – mit Suche (auch in der Lösung), Anlage und Zeitraum, seitenweise; <b>Lösung &amp; Ursache</b> klappt direkt auf.</li>
-    <li><b>Regeln &amp; Einstellungen</b>: die Regeln des Moduls, die <b>Standard-Frist</b> (Tage nach Anlage, wenn kein Termin angegeben ist – ändern darf, wer Rollen &amp; Rechte verwaltet) und die <b>Broker</b>.</li>
+    <li><b>Regeln &amp; Einstellungen</b>: die Regeln des Moduls, die <b>Standard-Frist</b> (Tage nach Anlage, wenn kein Termin angegeben ist – ändern darf, wer Rollen &amp; Rechte verwaltet – und zwar überall, denn der Wert gilt für die ganze Firma) und die <b>Broker</b>.</li>
   </ul>
   <h3 id="archiv"><i class="ti ti-archive"></i> Offen, erledigt, archiviert</h3>
   <p>Jeder Vorgang (Störung, Ticket, Aufgabe, Wartungsauftrag, Rüstzeit, Stillstand) ist <b>offen</b>, <b>erledigt</b> oder <b>archiviert</b>. <b>Erledigte</b> Vorgänge kannst du weiter bearbeiten, um etwas nachzutragen. Prüfpunkte eines erledigten Wartungsauftrags lassen sich in der Oberfläche nicht mehr ändern; ist er archiviert, holst du ihn zurück und wählst <b>Wieder öffnen</b>. Nach einer eingestellten Zahl von Tagen (Vorgabe <b>10</b>, <b>0</b> = nie) archiviert sie der nächtliche Lauf (jede Nacht um 02:30) von selbst. Die Tage zählen ab dem Abschluss. Wurde der Vorgang erst später <b>im PDH</b> erledigt – etwa eine Meldung aus dem <a href="#abgleich">Abgleich</a>, die erst Tage nach ihrem Ende ankommt, oder eine nachgetragene Rüstzeit –, zählen sie ab diesem Tag; das Abschlussdatum selbst und die Auswertungen ändern sich dadurch nicht. <b>Archivierte</b> Vorgänge sind schreibgeschützt, zählen aber weiter in allen Auswertungen und Zeitsummen. Sofort archiviert wird ein Vorgang nur beim <b>Verwerfen</b> im Leitstand und beim Verwerfen einer Aufgabe.</p>
@@ -557,10 +557,10 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     Die Frist bis zur nächsten Archivierung zählt danach neu. Ein wieder geöffneter Wartungsauftrag plant beim erneuten Abschluss keinen neuen Termin. Eine wieder laufende Rüstzeit behält ihren alten Beginn und wird nicht überwacht (keine automatische „Störung durch Rüsten“); „läuft wieder“ geht nur, wenn kein Eintrag gleicher Art läuft. Ein wieder laufender Stillstand läuft sofort wieder: Die Anlage gilt als stehend (am Terminal „Stillstand läuft“), bis jemand ihn beendet. Stammt ein zurückgeholter Stillstand aus dem Abgleich, kann ihm der nächste Abgleich wieder ein Ende setzen.</div>
   <div class="hb-howto"><b><i class="ti ti-adjustments"></i> So stellst du die Tage bis zum Archiv ein</b>
     <ul>
-      <li>Tickets, Störungen, Aufgaben: Reiter <b>Regeln &amp; Einstellungen</b> der Art (wer Rollen &amp; Rechte verwaltet).</li>
+      <li>Tickets, Störungen, Aufgaben: Reiter <b>Regeln &amp; Einstellungen</b> der Art (wer Rollen &amp; Rechte überall verwaltet).</li>
       <li>Wartung: <b>Wartungsregeln</b> (Recht <code>maintenance.admin</code>).</li>
-      <li>Rüstzeiten: Karte <b>Rüstzeiten</b> in den Core-Einstellungen (<code>setup.edit</code>).</li>
-      <li>Stillstände: auf der Seite <b>Infrastruktur</b> in der Karte <b>Stillstandsgründe</b> unter „Beendete Stillstände archivieren“ oder in der Karte <b>Stillstände</b> der Core-Einstellungen (<code>downtime.edit</code>).</li>
+      <li>Rüstzeiten: Karte <b>Rüstzeiten</b> in den Core-Einstellungen (<code>setup.edit</code> überall).</li>
+      <li>Stillstände: auf der Seite <b>Infrastruktur</b> in der Karte <b>Stillstandsgründe</b> unter „Beendete Stillstände archivieren“ oder in der Karte <b>Stillstände</b> der Core-Einstellungen (<code>downtime.edit</code> überall).</li>
     </ul>
   </div>
   <p>Schnittstelle: <code>/api/v1/faults</code> und <code>/api/v1/tickets</code> liefern ohne <code>status</code> nur offene Vorgänge, mit <code>status=done</code> die erledigten und mit <code>status=archive</code> die archivierten.</p>
@@ -571,12 +571,19 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <ol class="hb-steps">
       <li>Oben im Baum die <b>Ansicht</b> wählen, z. B. <b>Alle offenen</b>, <b>Meine</b> oder <b>Überfällig</b>. Die Zahl dahinter sagt, wie viele es sind.</li>
       <li>Einen Knoten (Halle, Linie, Anlage) mit dem Pfeil aufklappen. Die Zahl am Knoten zählt alle Vorgänge darunter. Ein Klick auf den Namen zeigt in der Mitte die Liste nur dieser Anlage samt Unteranlagen.</li>
-      <li>Einen Vorgang antippen – im Baum oder in der Liste. Unter seiner Zeile in der Liste klappt die <b>Kurzansicht</b> auf: Status, Anlage, Zuständig, Termin, Beschreibung und die letzten Maßnahmen. Nochmal antippen klappt sie zu. Überfälliges ist rot, der Punkt zeigt die Priorität.</li>
+      <li>Einen Vorgang antippen – im Baum oder in der Liste. Unter seiner Zeile in der Liste klappt die <b>Kurzansicht</b> auf: Status, Anlage, Zuständig, Termin, Beschreibung und die letzten Maßnahmen. Nochmal antippen klappt sie zu. Überfälliges ist rot, das Symbol vorn zeigt die Priorität.</li>
       <li>Die volle Detailseite mit allen Reitern öffnet ein <b>Doppelklick</b> auf die Zeile oder <b>Öffnen</b> im Menüband.</li>
       <li>Ins Feld <b>In der Liste suchen</b> tippen, um den Baum einzugrenzen. <b>Enter</b> sucht in der ganzen Liste.</li>
       <li>Mit der Tastatur: Pfeil hoch/runter wandert durch den Baum, Pfeil rechts klappt auf, Pfeil links zu, <b>Enter</b> öffnet.</li>
     </ol>
     Der Baum zeigt nur Anlagen, an denen etwas offen ist. Ketten mit nur einem Ast stehen in einer Zeile (z. B. „Halle 1 › Linie 2“). Vorgänge ohne Anlage stehen ganz unten unter <b>ohne Anlage</b>. Was du zuklappst, merkt sich der Browser bis zum Schließen. Im Menüband unter <b>Ansicht › Baum</b> wählst du <b>Vollständig</b> (Gebäude, Linien, Anlagen, Geräte) oder <b>Nur Anlagen</b> (Geräte hängen an ihrer Anlage, der Pfad steht grau darunter). Diese Wahl merkt sich das PDH für dich, auch an anderen Geräten. Am Terminal gilt immer „Vollständig“.</div>
+  <div class="hb-howto"><b><i class="ti ti-eye"></i> So erkennst du Art, Priorität und Stand im Baum</b>
+    <ul>
+      <li><b>Das Symbol vorn</b> zeigt die Priorität: <b>Kritisch</b> (Achteck mit Ausrufezeichen), <b>Hoch</b> (Dreieck), <b>Mittel</b> (Strich), <b>Niedrig</b> (Pfeil nach unten). Ein Bildschirmleser liest das Wort mit. Rüstzeiten haben keine Priorität und zeigen das Symbol ihrer Art.</li>
+      <li><b>Die zweite Zeile</b> nennt, wer zuständig ist (oder „Ohne Zuweisung“), und wann der Vorgang fällig ist – oder „überfällig seit …“. Dahinter steht der Status als kleine Marke.</li>
+      <li>In Listen, die mehrere Arten mischen (Reiter <b>Vorgänge</b> an der Anlage, Auswahl <b>Geöffnet</b>, Zeitbuchungen), steht vor dem Eintrag das <b>Symbol der Art</b>: Störung, Ticket, Aufgabe, Wartung, Rüstzeit, Stillstand, Projekt oder KVP. Es ist überall dasselbe und ändert sich mit <b>Verwaltung › Symbole</b> an allen Stellen zugleich.</li>
+      <li>Über dem Baum klappen <b>Alle aufklappen</b> und <b>Alle zuklappen</b> (zwei Symbolknöpfe) alle Knoten auf einmal auf bzw. zu. Die Suche im Baum findet auch Wörter der zweiten Zeile, z. B. einen Namen oder „überfällig“.</li>
+    </ul></div>
   <div class="hb-howto"><b><i class="ti ti-edit"></i> So arbeitest du am Vorgang</b>
     <ol class="hb-steps">
       <li>Vorgang in der Liste oder im Baum aufklappen. Die Knöpfe stehen nicht in der Kurzansicht, sondern im Menüband in der Gruppe <b>Bearbeiten</b> – sie gelten für den aufgeklappten Vorgang: <b>Öffnen</b>, <b>Beheben</b>, <b>Abschließen</b>, <b>Erledigen</b> oder <b>Durchführen</b> (öffnet den <a href="#completion">Abschluss-Assistenten</a>), <b>Bearbeiten</b>, <b>Zuweisen</b>, <b>Zeit starten</b>, <b>Material buchen</b> und <b>Drucken</b>. <b>Bearbeiten</b>, <b>Zuweisen</b>, <b>Drucken</b> und die Reiter öffnen dafür die Detailseite.</li>
@@ -658,7 +665,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-circle-check"></i> So schließt du eine Aufgabe ab</b>
     <b>Erledigen</b> (in der Liste, auf dem Board, im Projekt oder oben in der Aufgabe) – der <a href="#completion">Abschluss-Assistent</a> fragt nacheinander Material, Zeit, wer dabei war und den Kommentar ab. Am Ende <b>Fertig</b> oder <b>Geht noch weiter</b>. Auf dem Board kannst du die Karte auch nach <b>Erledigt</b> oder in eine andere Spalte ziehen (<a href="#board-move">so geht's</a>). Eine erledigte Aufgabe öffnest du mit <b>Wieder öffnen</b> (<a href="#wieder-oeffnen">so geht's</a>).</div>
   <p><b>Projekte</b> sind das übergeordnete Aufgabenmanagement – so wie ein Wartungsplan seine Aufträge bündelt. Die Projektübersicht zeigt je Projekt eine Karte mit <b>Fortschrittsbalken</b> (erledigte von allen Aufgaben), überfälligen Aufgaben und dem nächsten Termin.</p>
-  <div class="hb-howto"><b><i class="ti ti-timeline"></i> So arbeitest du mit einem Projekt</b>
+  <div class="hb-howto"><b><i class="ti {{kindIcon "project"}}"></i> So arbeitest du mit einem Projekt</b>
     <ol class="hb-steps">
       <li>Projekt öffnen: oben steht <b>Aufgaben im Projekt</b> mit Fortschritt. <b>Neue Aufgabe</b> legt eine Aufgabe direkt im Projekt an; unter <b>Bestehende Aufgabe zuordnen</b> holst du vorhandene dazu.</li>
       <li>Die Aufgaben stehen darunter als Karten, gruppiert nach <b>Überfällig</b>, <b>In Arbeit</b>, <b>Offen</b>, <b>Wartet</b> und <b>Erledigt</b> – jede mit <b>Erledigen</b>.</li>
@@ -684,6 +691,14 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Zähler – die Reiter der Projektübersicht, Kategorien und die Vorgänge eines Partners – zählen nur Projekte, die du sehen darfst.</li>
       <li>Aufgaben, Partner und Anlagen-Kommentare verknüpfst du nur mit Projekten, die du sehen darfst. Ein schon verknüpftes Projekt bleibt beim Speichern erhalten.</li>
       <li>Ein Projekt-Link im Chat zeigt den Projektnamen nur, wenn der Absender das Projekt sehen darf.</li>
+    </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-users"></i> So nimmst du jemanden ins Projekt auf</b>
+    <ol class="hb-steps">
+      <li>Das Projekt öffnen und auf die Karte <b>Mitglieder</b> gehen. Dort stehen alle Personen des Projekts: Projektleitung, Zuständige, wer es angelegt hat, die Mitglieder der zugewiesenen Gruppe und die ausdrücklich aufgenommenen Mitglieder.</li>
+      <li>Unten die Person wählen und <b>Aufnehmen</b> drücken. Mit dem Minus-Symbol an einer Person nimmst du sie wieder aus der Mitgliederliste; offene Vorgänge bleiben ihr zugewiesen.</li>
+      <li><b>Wer pflegt die Liste?</b> Die Projektleitung oder wer das Sonderrecht <b>„Anlagen im Bau – Sonderrecht“</b> hat. Projektleitung, Zuständige und Gruppe änderst du weiter unter <b>Beteiligte</b>.</li>
+      <li><b>Mitglieder sehen das Projekt</b> – auch ohne das Recht „Projekte: ansehen“. Die Mitgliedschaft gibt nur die Sicht, keine zusätzlichen Rechte zum Bearbeiten.</li>
+      <li>Systembenutzer (Terminals, Fremdprogramme) können keine Mitglieder sein.</li>
     </ol></div>
   {{template "hb-shots" (dict "Ref" (index $s "tasks") "Can" $can)}}
 </section>
@@ -744,7 +759,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Core-Einstellungen</b> → Karte <b>Rüstzeiten: Höchstdauer und Karenzzeit</b>. Die <b>maximale Rüstzeit</b> (Standard 120 Minuten) gilt für alle Anlagen als Obergrenze. Die <b>Karenzzeit</b> (Standard 15 Minuten) ist die Schonfrist danach, bevor eine Störung entsteht.</li>
       <li>Soll eine Anlage kürzer rüsten, trägst du an der Anlage im Reiter <b>Rüsttasten</b> bei <b>Höchstdauer Rüsten (Minuten)</b> einen eigenen Wert ein. Darunter steht, welcher Wert gerade <b>wirksam</b> ist und woher er kommt.</li>
       <li>Ein eigener Wert über der maximalen Rüstzeit gilt nicht. Dann erscheint der Hinweis, dass die maximale Rüstzeit gilt – trage einen kleineren Wert ein.</li>
-      <li>Maximale Rüstzeit und Karenzzeit sind jeweils höchstens 10080 Minuten (7 Tage). Beide Werte und der Katalog (Rüstgründe und Rüsttasten) gelten für den <b>ganzen Betrieb</b>, nicht je Abteilung. Wer „Rüstzeiten: erfassen, korrigieren, Katalog und Höchstdauer pflegen“ auch nur in einer Abteilung hat, kann sie ändern.</li>
+      <li>Maximale Rüstzeit und Karenzzeit sind jeweils höchstens 10080 Minuten (7 Tage). Beide Werte und der Katalog (Rüstgründe und Rüsttasten) gelten für den <b>ganzen Betrieb</b>, nicht je Abteilung. Den Katalog pflegt, wer „Rüstzeiten: erfassen, korrigieren, Katalog und Höchstdauer pflegen“ auch nur in einer Abteilung hat. Maximale Rüstzeit, Karenzzeit und die Tage bis zum Archiv ändert nur, wer dieses Recht <b>überall</b> hat.</li>
     </ol></div>
   <div class="hb-howto"><b><i class="ti ti-hand-finger"></i> So rüstest du an der Anlage</b> (ohne Anmeldung im Easy-Modus oder angemeldet auf der Anlagenseite)
     <ol class="hb-steps">
@@ -940,6 +955,14 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Die Nachfrage zeigt den bisherigen und den neuen Ort. Erst <b>Verschieben</b> speichert; Esc oder daneben tippen bricht ab.</li>
     </ol>
     Die Unteranlagen wandern mit; Vorgänge, Wartungspläne, IT-Geräte und Zuordnungen bleiben an der Anlage. Die Verschiebung steht im Verlauf. Gleich danach steht über dem Baum <b>Rückgängig</b>. Verschieben darf, wer Infrastruktur bearbeiten darf – am alten und am neuen Ort; ganz nach oben nur, wer das Recht überall hat. Hat jemand anderes die Anlage inzwischen verschoben, meldet das PDH das, statt still zu überschreiben.</div>
+  <div class="hb-howto"><b><i class="ti ti-building"></i> Anlagen im Bau</b>
+    <ol class="hb-steps">
+      <li>Gehört eine Anlage zu einem Bauprojekt, steht neben ihr das Schild <b>Im Bau</b>. Die Anlage samt Unteranlagen, Vorgängen und Prüfpflichten ist dann nur für die <b>Mitglieder des Projekts</b> zugänglich.</li>
+      <li>Wer nicht Mitglied ist, sieht in Baum, Anlagen-Auswahl und Suche nur den obersten Knoten, ausgegraut und mit dem Schild. Ein Klick darauf zeigt eine Hinweisseite mit dem Projekt und der Ansprechperson.</li>
+      <li>Als Mitglied nimmt dich die Projektleitung im Projekt auf der Karte <b>Mitglieder</b> auf. Als Mitglied siehst du die Anlage auch dann, wenn sie zu einer anderen Abteilung gehört. Bearbeiten darfst du im Rahmen deiner Rechte und deiner Abteilung; mit dem Recht <b>Investitionen</b> auch über die Abteilungsgrenze.</li>
+      <li>IT-Geräte und Messstellen an der Anlage siehst du weiterhin mit deinem Fachrecht. Als Anlage nennen sie dir nur den obersten Knoten mit „Im Bau“.</li>
+      <li>Wer das Sonderrecht <b>Anlagen im Bau – Sonderrecht</b> hat, braucht keine Mitgliedschaft. Rechte vergibst du unter <b>Verwaltung → Rollen &amp; Rechte</b>.</li>
+    </ol></div>
   <div class="hb-howto"><b><i class="ti ti-copy"></i> So kopierst du eine Anlage</b>
     <ol class="hb-steps">
       <li>Die Anlage im Baum antippen und unten <b>Kopieren</b> wählen.</li>
@@ -1265,7 +1288,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   </ul>
   <h3>Rüsten am Terminal</h3>
   <p>Hat die Anlage des Terminals <b>Rüsttasten</b> (an der Anlage selbst oder an einer Halle oder Linie darüber zugeordnet, siehe <a href="#ruestzeiten">Rüstzeiten</a>), steht auf der Seite <b>Neu</b> die Kachel <b>Rüsten</b>.</p>
-  <div class="hb-howto"><b><i class="ti ti-tool"></i> So rüstest du und trägst eine Rüstzeit nach</b>
+  <div class="hb-howto"><b><i class="ti {{kindIcon "setup"}}"></i> So rüstest du und trägst eine Rüstzeit nach</b>
     <ol class="hb-steps">
       <li>Kachel <b>Rüsten</b> antippen und, falls nötig, die Anlage wählen.</li>
       <li><b>Rüsttaste einmal antippen:</b> Das Rüsten beginnt sofort. Tippst du eine andere Rüsttaste an, wird die laufende Rüstzeit beendet und die neue beginnt. <b>Fertig</b> beendet das Rüsten. Läuft die Höchstdauer ab, steht dort „Höchstdauer überschritten“.</li>
@@ -1273,7 +1296,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol>
     Rüsten geht <b>ohne Anmeldung</b>; die Anmeldung ist freiwillig. Ist am Terminal eine Person angemeldet (Karte oder manuell), steht sie als Bediener bei der Rüstzeit. Ohne Anmeldung rüstet der Terminal-Benutzer; dort kannst du optional ein <b>Kürzel/Name</b> eintragen (wie im Easy-Modus), das bei der Rüstzeit gespeichert wird, oder es leer lassen. Das Recht „Rüstzeiten: erfassen …“ (<code>setup.edit</code>) für die Abteilung der Anlage braucht immer der <b>Terminal-Benutzer</b> (Rolle Terminal); fehlt es, steht auf der Kachel „Keine Berechtigung zum Rüsten“.</div>
   <h3>Stillstand am Terminal</h3>
-  <div class="hb-howto"><b><i class="ti ti-player-pause"></i> So meldest du einen Stillstand</b>
+  <div class="hb-howto"><b><i class="ti {{kindIcon "downtime"}}"></i> So meldest du einen Stillstand</b>
     <ol class="hb-steps">
       <li>Kachel <b>Stillstand</b> antippen und, falls nötig, die <b>Anlage wählen</b> (wie beim Rüsten, Ebene für Ebene).</li>
       <li>Den <b>Grund des Stillstands</b> antippen: Der Stillstand beginnt sofort.</li>
@@ -1342,7 +1365,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p><b>Freier Terminal-Benutzer</b> (Stammdaten des Terminal-Benutzers, nur für Terminal-Systembenutzer, nur mit Benutzerverwaltung): Ist der Schalter an, darf das Terminal ohne einzelne Rollenrechte Störungen, Tickets und Aufgaben ansehen und bearbeiten (<code>faults.view/edit/resolve</code>, <code>tickets.view/edit/resolve</code>, <code>tasks.view/edit</code>), rüsten (<code>setup.view/edit</code>), Stillstände melden (<code>downtime.view/edit</code>), Wartungen der Vorgangsleiste bearbeiten (<code>maintenance.view/edit/complete</code>) und HMIs ansehen (<code>hmi.view</code>). Grenzen: Es gilt <b>nur für die Terminalfunktionen</b>, <b>nur für die Anlage des Terminals und darunter</b>, <b>nur am gekoppelten Gerät</b> (nicht in einer anderen Sitzung des Systembenutzers) und in der Betriebsart „Nur mit Karte“ <b>nur mit angemeldeter Karte</b>. Wo die Kartenperson mit ihren eigenen Rechten handelt (Vorgänge mit Karte, HMI „nur mit Karte“), gelten deren Rechte; eine Karte nimmt dem Terminal aber nie Rechte (Rüsten, Stillstand, Melden, HMI „jeder“). <b>HMIs bedienen</b> (<code>hmi.control</code>) gibt der Schalter nie, und im übrigen PDH ändert er nichts. Vorgabe: aus; jede Änderung steht im Verlauf des Benutzers.</p>
   <p>Alles läuft nur in der Gerätesitzung des Terminals; der Server prüft Anlage, Abteilungen und Rechte selbst. Jeder Schritt steht im Verlauf des Vorgangs mit den gewählten Personen, dem Terminal als Ort und der Herkunft <b>am Terminal gewählt</b> (ohne Karte) oder <b>mit Karte</b>; die Herkunft ist als eigenes Feld gespeichert und lässt sich auswerten. <b>Wichtig bei „Ohne Karte“:</b> Die gewählten Personen haben sich nicht selbst angemeldet, jemand hat sie am Terminal ausgewählt und in ihrem Namen gehandelt. Das steht deshalb ausdrücklich („am Terminal gewählt, nicht selbst angemeldet“) im Verlauf, in der Maßnahme und in den Zeiteinträgen, die der Abschluss-Assistent anlegt. Der Abschluss-Assistent am Terminal läuft mit einem kurzlebigen Token (5 Minuten, nur für diesen Vorgang, nur für die Gerätesitzung dieses Terminals, bei „mit Karte“ nur solange die Karte angemeldet ist, nur einmal verwendbar; ein neueres Token macht das ältere ungültig).</p>
   <h3>Störung und Ticket am Terminal</h3>
-  <div class="hb-howto"><b><i class="ti ti-alert-triangle"></i> So meldest du am Terminal eine Störung oder ein Ticket</b>
+  <div class="hb-howto"><b><i class="ti {{kindIcon "fault"}}"></i> So meldest du am Terminal eine Störung oder ein Ticket</b>
     <ol class="hb-steps">
       <li>Auf der Seite <b>Neu</b> die Kachel <b>Störung</b> oder <b>Ticket</b> antippen. Es öffnet sich der Assistent (siehe „Der Assistent am Terminal“); er braucht keinen Easy-Modus.</li>
       <li><b>Anlage wählen:</b> Es erscheinen nur die Anlage des Terminals und ihre direkten Unteranlagen. Eine Anlage mit Unteranlagen öffnet beim Antippen ihre Ebene (oben der Weg zurück); mit <b>… wählen</b> nimmst du die angezeigte Anlage selbst, auf jeder Ebene. Hat das Terminal nur eine Anlage, entfällt dieser Schritt.</li>
@@ -1407,7 +1430,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p>Rührt niemand das Terminal an, kehrt es nach der <b>Rückkehrzeit</b> von Störungsinfo und „Neu“ zum Bildschirmschoner zurück.</p>
   <div class="hb-howto"><b><i class="ti ti-clock"></i> So stellst du die Rückkehrzeit ein</b>
     <ol class="hb-steps">
-      <li><b>Für alle Terminals:</b> <b>Core-Einstellungen</b> → Karte <b>Anlagenterminal: Rückkehrzeit</b> → Sekunden eintragen → <b>Speichern</b>. Erlaubt sind 30 bis 3600 Sekunden, ohne Eintrag gelten <b>120</b> Sekunden. Die Karte sehen und ändern kann nur, wer Benutzer verwalten darf.</li>
+      <li><b>Für alle Terminals:</b> <b>Core-Einstellungen</b> → Karte <b>Anlagenterminal: Rückkehrzeit</b> → Sekunden eintragen → <b>Speichern</b> (neue Oberfläche: Einstellbaum › Betrieb &amp; Geräte › Anlagenterminal, Speichern im Menüband). Erlaubt sind 30 bis 3600 Sekunden, ohne Eintrag gelten <b>120</b> Sekunden. Die Karte sehen und ändern kann nur, wer Benutzer <b>überall</b> verwalten darf.</li>
       <li><b>Für ein einzelnes Terminal:</b> den Systembenutzer öffnen und im Terminal-Block <b>Rückkehrzeit zum Bildschirmschoner</b> eintragen. <b>Leer</b> heißt: die globale Einstellung gilt.</li>
     </ol>
     Werte außerhalb von 30 bis 3600 oder Text lehnt PDH mit einer Meldung ab; der bisherige Wert bleibt. Ein geänderter Wert gilt für das Terminal sofort, ohne Neuladen.</div>
@@ -1505,7 +1528,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p>Bei Anlagen mit Unteranlagen zeigt die Seite auch die Vorgänge der Unteranlagen (mit deren Namen); „nur diese Anlage“ blendet sie aus. Über <b>Unteranlagen</b> und den Pfeil zur übergeordneten Anlage wechselst du direkt zur nächsten Infoseite. Ein IT-Asset zeigt die Vorgänge, die diesem Gerät zugeordnet sind, und verweist auf die Anlage, bei der es steht. Wartungen für ein IT-Asset gehen nur, wenn es einer Anlage zugeordnet ist.</p>
   <h3 id="easy-mode"><i class="ti ti-hand-finger"></i> Easy-Mode: melden ohne Anmeldung</h3>
   <p>Damit wirklich jeder eine Störung melden kann – auch ohne Konto und in der eigenen Sprache –, öffnet der QR-Code einer Anlage für Nicht-Angemeldete eine einfache Meldeseite. Sie erscheint in der <b>Sprache des Handys</b> (Deutsch, Englisch, Rumänisch, Türkisch, Mazedonisch; oben umschaltbar) und zeigt die <b>letzten 5 Meldungen</b> der Anlage sowie zwei große Tasten <b>Störung +</b> und <b>Ticket +</b>.</p>
-  <div class="hb-howto"><b><i class="ti ti-alert-triangle"></i> So meldest du im Easy-Mode</b>
+  <div class="hb-howto"><b><i class="ti {{kindIcon "fault"}}"></i> So meldest du im Easy-Mode</b>
     <ol class="hb-steps">
       <li>QR-Code scannen → <b>Störung +</b> (etwas ist kaputt) oder <b>Ticket +</b> (etwas wird gebraucht).</li>
       <li><b>Was ist zu melden?</b> – einen der vorgegebenen <b>Meldetexte</b> antippen (falls für die Anlage hinterlegt) und/oder in der eigenen Sprache schreiben. Mit Meldetext ist der eigene Text freiwillig. Darunter mit <b>Foto aufnehmen</b> oder <b>Bild wählen</b> bis zu drei Fotos vom Problem anhängen (freiwillig).</li>
@@ -1549,7 +1572,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-fig-stocktree"}}
   <div class="hb-howto"><b><i class="ti ti-binary-tree"></i> So findest du ein Ersatzteil im Lagerortbaum</b>
     <ol class="hb-steps">
-      <li>Oben im Baum die Ansicht wählen. Einen Lagerort, ein Regal oder Fach mit dem Pfeil aufklappen. Ein Klick auf den Namen zeigt in der Mitte nur die Teile dieses Orts samt Unterorten.</li>
+      <li>Oben im Baum die Ansicht wählen. Einen Lagerort, ein Regal oder Fach mit dem Pfeil aufklappen. Ein Klick auf den Namen zeigt in der Mitte nur die Teile dieses Orts samt Unterorten. Vor jedem Teil steht das Symbol der Art, dahinter Nummer und Menge; „Niedrig“, „Kritisch“, „Leer“ oder „Gesperrt“ steht als Marke dabei. <b>Alle aufklappen/zuklappen</b> über dem Baum öffnet bzw. schließt alle Orte.</li>
       <li>Ein Teil antippen – im Baum oder in der Liste. Unter der Zeile klappt die <b>Kurzansicht</b> auf: Bestand je Lagerort, Mindest- und kritischer Bestand, reserviert, Hauptlieferant und die letzten fünf Bewegungen. Lagerorte einer anderen Abteilung erscheinen nur als Menge mit dem Zusatz „Lagerort einer anderen Abteilung“.</li>
       <li>Die volle Teileseite öffnet ein <b>Doppelklick</b> auf die Zeile oder <b>Öffnen</b> im Menüband.</li>
     </ol>
@@ -1924,7 +1947,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol></div>
   <p><b>Korrigieren passt die Zeit ein:</b> Änderst du die Zeit einer Buchung, die sich dann überschneiden würde, sucht PDH die längste freie Strecke im gewünschten Bereich (bei gleicher Länge die späteste) und bucht dort. Der Hinweis nennt die gebuchte Strecke („Die Zeit wurde in die freie Lücke eingepasst: gebucht ist …“), und im Verlauf des Vorgangs steht die gebuchte Zeit in Klammern („(gebucht: …)“). Ist gar nichts frei, lehnt PDH ab: „Keine freie Lücke …“. Dasselbe gilt für <b>Anwesenheit &amp; Arbeitszeit</b>, wenn du dort die Arbeitszeit korrigierst: Die Arbeitszeit bleibt, wie du sie einträgst, gebucht wird die eingepasste Strecke. Überschneidet sich die Arbeitszeit mit einer anderen Arbeit am Terminal, lehnt PDH die Korrektur ab.</p>
   <p><b>Fertigstellen-Assistent:</b> Gibst du dort eigene Minuten an, während deine Uhr an einem anderen Vorgang läuft (oder die Uhr einer Kollegin am selben Vorgang), lehnt PDH ab – eine laufende Zeit belegt die Zeit bis zu ihrem Ende. Beende zuerst die laufende Zeit oder wähle einen früheren Beginn. Überschneidet sich die Zeit einer Kollegin oder eines Kollegen („Bei Anna überschneidet sich die Zeit mit einer Buchung von …“), passt du die Zeit an oder nimmst die Person aus der Liste <b>Wer war dabei</b>; der Abschluss wartet, bis es stimmt.</p>
-  <p><b>Board:</b> Beim Verschieben auf dem Board bucht PDH „1 h“. Ist davon nur ein Teil frei, wird auf die freie Zeit gekürzt („Gebucht wurden nur … Minuten – der Rest war schon gebucht.“). Ist gar nichts frei, wird der Vorgang ohne Zeit verschoben, und der Hinweis sagt es.</p>
+  <p><b>Board:</b> Beim Verschieben auf dem Board bucht PDH „1 h“, nämlich die Stunde bis jetzt. Ist davon nur ein Teil frei, wird die späteste freie Lücke dieser Stunde gebucht, mindestens 1 Minute lang („Gebucht wurden nur … Minuten – der Rest war schon gebucht.“); eine frühere, längere Lücke zählt nicht. Ist keine Lücke von mindestens 1 Minute frei, wird nichts gebucht: Der Vorgang wird ohne Zeit verschoben, und der Hinweis sagt es.</p>
   <div class="hb-howto"><b><i class="ti ti-api"></i> Für Betreiber von Fremdprogrammen: Schnittstelle <code>/api/v1/time</code></b>
     <ul>
       <li><b>Start</b> beendet die laufende Zeit der Person. Derselbe Start noch einmal antwortet <code>200</code> mit dem Hinweis „Die Zeit läuft schon.“</li>
@@ -2351,7 +2374,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 
 <section class="hb-ch" id="drives" data-title="Netzlaufwerke" data-pages="core-settings">
   <h2><i class="ti ti-server-2"></i> Netzlaufwerke</h2>
-  <p>Unter <b>Core-Einstellungen → Netzlaufwerke</b> bindet PDH Freigaben aus dem Firmennetz ein – Windows-Freigaben und NAS (<b>SMB/CIFS</b>), <b>NFS</b> oder ein Verzeichnis, das der Server schon eingebunden hat (<b>Lokaler Pfad</b>). Jedes Laufwerk liegt danach unter <code>/mnt/pdh/&lt;name&gt;</code>.</p>
+  <p>In der neuen Oberfläche öffnest du die Netzlaufwerke im Einstellbaum links unter <b>Anbindungen › Netzlaufwerke</b>; der Weg über die Kachel <b>Core-Einstellungen → Netzlaufwerke</b> gilt nur im klassischen Rahmen. PDH bindet Freigaben aus dem Firmennetz ein – Windows-Freigaben und NAS (<b>SMB/CIFS</b>), <b>NFS</b> oder ein Verzeichnis, das der Server schon eingebunden hat (<b>Lokaler Pfad</b>). Jedes Laufwerk liegt danach unter <code>/mnt/pdh/&lt;name&gt;</code>.</p>
   {{template "hb-fig-drives"}}
   <div class="hb-howto"><b><i class="ti ti-plug"></i> So bindest du ein Laufwerk ein</b> (Recht „Rollen &amp; Rechte verwalten“)
     <ol class="hb-steps">
@@ -2488,7 +2511,16 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol></div>
   <p>Startet die Datenbank nur etwas später (z. B. nach einem Neustart des Servers), wartet der Assistent und macht von selbst weiter.</p>
   <h3><i class="ti ti-adjustments-cog"></i> Server-Einstellungen im Betrieb</h3>
+  <p>In der neuen Oberfläche stehen <b>Server neu starten</b> und <b>Protokoll ansehen</b> im Menüband, in der Gruppe <b>Seite</b>. <b>Server neu starten</b> fragt vorher nach und ist grau, wenn der Neustart auf diesem Server nicht eingerichtet ist. <b>Protokoll ansehen</b> erscheint nur mit dem Recht, das Protokoll zu lesen. Wie du Änderungen in einem Reiter sicherst, steht unter <a href="#admin">Administration</a>.</p>
   <p>Unter <b>Navigation → Server-Einstellungen</b> (nur Administratoren) stehen alle Werte, die früher von Hand in der <code>.env</code> gepflegt wurden – in Reitern: Server, Datenbank, Sicherheit, E-Mail, Copilot, Übersetzung, Microsoft 365, Nextcloud, Störungen, Cloudflare-Tunnel, Protokoll, Updates &amp; Sicherung. Dazu kommen eigene Reiter wie Erscheinungsbild, Passwörter, VPN, <b>UniFi</b> (nur mit dem Recht „Namen im Haus eintragen (UniFi)“), <b>Omada</b> (nur mit dem Recht „Omada-Controller anbinden“), <b>ESPPDH</b> (eigene Mess- und Zählgeräte, <a href="#esppdh">mehr</a>) und Ausfallschutz.</p>
+  <p>In der neuen Oberfläche sind die Reiter Einträge im Einstellbaum links (<a href="#admin">so geht's</a>).</p>
+  <div class="hb-howto"><b><i class="ti ti-adjustments-cog"></i> So geht's (neue Oberfläche)</b>
+    <ol class="hb-steps">
+      <li>Bereich <b>Verwaltung</b> öffnen. Links steht der <b>Einstellbaum</b>.</li>
+      <li>Eine Gruppe aufklappen und den Eintrag wählen, z. B. <b>Mail &amp; Benachrichtigungen › E-Mail</b>. Die Seite zeigt nur diesen einen Reiter – eine Reiterleiste gibt es dort nicht mehr.</li>
+      <li>Werte ändern und im Menüband (Gruppe <b>Abschnitt</b>) auf <b>Speichern</b> klicken – oder in einem Textfeld die Eingabetaste drücken. Im Abschnitt selbst gibt es keinen Speichern-Knopf; Knöpfe wie <b>Testen</b> oder <b>Update prüfen</b> bleiben dort. Ist die Einstellungsdatei nicht beschreibbar, ist <b>Speichern</b> grau und nennt den Grund. Haben sich zwei Teile geändert, kommt ein Hinweis: Gespeichert wird immer nur ein Teil; gehen dabei Eingaben des anderen Teils verloren, fragt das PDH vorher. <b>Verwerfen</b> nimmt die Eingaben zurück. Wer in einem Abschnitt der Core-Einstellungen oder in einem Reiter der Server-Einstellungen mit ungespeicherten Änderungen weitergeht oder die Seite verlässt, wird gefragt. In den Reitern UniFi, Omada und SNMP und bei den Zertifikatseinstellungen im Reiter Cloudflare-Tunnel speichert <b>Speichern</b> im Menüband, ohne dass die Seite neu lädt; im Reiter ESPPDH gibt es nur Aktionen, dort ist nichts zu speichern. Die Verschlüsselung der Domain im Reiter Cloudflare-Tunnel behält ihren eigenen Speichern-Knopf, weil sie vorher ausdrücklich nachfragt. Die Karten im Reiter Cloudflare-Tunnel laden sich nicht neu, solange darin Eingaben ungespeichert sind; die Anzeige zieht erst nach dem Speichern oder Verwerfen nach, das PDH sagt es einmal. Die Seiten, die der Einstellbaum nur verlinkt (z. B. Zertifikate, Microsoft 365, Grafana, Netzlaufwerke), speichern über eigene Knöpfe und fragen nicht. Du bleibst nach dem Speichern beim selben Eintrag.</li>
+      <li>Ein Hinweis „wirkt erst nach einem Neustart“ bleibt oben auf der Seite stehen, bis das PDH neu gestartet ist. <b>Server neu starten</b> und <b>Protokoll ansehen</b> stehen im Menüband, Gruppe <b>Seite</b>.</li>
+    </ol></div>
   <p><b>Gespeichert wird in der Datenbank</b> – Passwörter, Schlüssel und Tokens verschlüsselt. In der <code>.env</code> bleiben nur der <b>Datenbank-Zugang</b> und der Schlüssel <code>PDH_SETTINGS_KEY</code>, ohne die das PDH die Datenbank nicht erreichen bzw. die Geheimnisse nicht entschlüsseln kann. <b>Diese Datei deshalb unbedingt mitsichern</b> – eine Datenbank-Sicherung allein genügt für die verschlüsselten Werte nicht.</p>
   <div class="hb-howto"><b><i class="ti ti-database-import"></i> Übernahme einer bestehenden .env</b>
     Beim Start überträgt das PDH alle Werte der <code>.env</code>, die noch nicht in der Datenbank stehen, automatisch dorthin und kommentiert sie in der Datei aus (daneben liegt eine Sicherungskopie <code>.env.bak-…</code>, die die alten Werte im Klartext enthält – nach Prüfung löschen). Trägt jemand später wieder einen Wert in die <code>.env</code> ein, zeigt die Seite einen Hinweis mit <b>jetzt übernehmen</b>. Werte, die Docker (<code>.env.docker</code>) oder systemd von außen setzen, haben Vorrang, bis du sie übernimmst (siehe unten).</div>
@@ -2652,7 +2684,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     Im Firmennetz sollen die Namen direkt auf den Server zeigen, von außen weiter über Cloudflare. Dafür braucht jeder Name am DNS-Server des Hauses einen Eintrag Typ A auf die mitwandernde Adresse. Mit einer UniFi UDM Pro übernimmt das PDH das. Adresse und API-Schlüssel der UDM Pro trägst du in den Server-Einstellungen im eigenen Reiter <b>UniFi</b> ein. Den Reiter sieht, wer das Recht „Namen im Haus eintragen (UniFi)“ hat.
     <ol class="hb-steps">
       <li>In UniFi Network einen <b>API-Schlüssel</b> für die Netzwerk-Anwendung anlegen. Wo das geht, hängt von der Version ab – siehe die Hilfe von UniFi.</li>
-      <li><b>Server-Einstellungen → Reiter UniFi</b> öffnen. <b>Adresse der UDM Pro</b> (z. B. <code>https://192.168.1.1</code>) und <b>API-Schlüssel</b> eintragen, bei Bedarf den <b>Standort</b>, und <b>Speichern</b>. Der Schlüssel wird verschlüsselt gespeichert und nie wieder angezeigt.</li>
+      <li><b>Server-Einstellungen → Reiter UniFi</b> öffnen. <b>Adresse der UDM Pro</b> (z. B. <code>https://192.168.1.1</code>) und <b>API-Schlüssel</b> eintragen, bei Bedarf den <b>Standort</b>, und <b>Speichern</b> (neue Oberfläche: Einstellbaum › Netzwerk &amp; Fernzugang › UniFi, Speichern im Menüband). Der Schlüssel wird verschlüsselt gespeichert und nie wieder angezeigt.</li>
       <li>Den angezeigten <b>Fingerabdruck</b> mit dem Zertifikat vergleichen, das der Browser auf der UDM Pro zeigt (SHA-256), und <b>Bestätigen</b>.</li>
       <li>In den Reiter <b>Cloudflare-Tunnel</b> wechseln und in der Karte <b>Zertifikate (Let's Encrypt)</b> je Name den Knopf <b>Im Haus eintragen</b> (Haus-Symbol) drücken. Kontrolle: Die Zeile zeigt <i>im Haus direkt</i> statt <i>über Cloudflare</i>. Die Anzeige kann einen Moment nachhängen, weil das PDH den DNS selbst fragt.</li>
     </ol>
@@ -2681,7 +2713,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     Habt ihr Netzgeräte von TP-Link mit einem Omada-Controller im Haus, kann das PDH sie für den <a href="#it-net">Netz-Abgleich der IT-Assets</a> lesen. Die Zugangsdaten trägst du in den Server-Einstellungen im Reiter <b>Omada</b> ein. Den Reiter sieht, wer das Recht „Omada-Controller anbinden“ hat. Die Anbindung ist ein Zusatz – ohne sie läuft alles wie bisher.
     <ol class="hb-steps">
       <li>Am Omada-Controller unter <b>Einstellungen → Platform Integration → Open API</b> eine Anwendung im Modus <b>Client</b> anlegen. Die Rolle <b>Viewer</b> genügt, denn das PDH liest nur. Dort stehen danach <b>Omada-ID</b>, <b>Client-ID</b> und <b>Client-Secret</b>.</li>
-      <li><b>Server-Einstellungen → Reiter Omada</b> öffnen. <b>Adresse des Controllers</b> eintragen (z. B. <code>https://192.168.1.2:8043</code> – nur https, private Adresse oder Name im Haus), dazu <b>Omada-ID</b>, <b>Client-ID</b> und <b>Client-Secret</b>. Den <b>Standort</b> nur eintragen, wenn der Controller mehrere hat; leer heißt „der einzige“. Dann <b>Speichern</b>. Das Secret wird verschlüsselt gespeichert und nie wieder angezeigt.</li>
+      <li><b>Server-Einstellungen → Reiter Omada</b> öffnen. <b>Adresse des Controllers</b> eintragen (z. B. <code>https://192.168.1.2:8043</code> – nur https, private Adresse oder Name im Haus), dazu <b>Omada-ID</b>, <b>Client-ID</b> und <b>Client-Secret</b>. Den <b>Standort</b> nur eintragen, wenn der Controller mehrere hat; leer heißt „der einzige“. Dann <b>Speichern</b> (neue Oberfläche: Einstellbaum › Netzwerk &amp; Fernzugang › Omada, Speichern im Menüband). Das Secret wird verschlüsselt gespeichert und nie wieder angezeigt.</li>
       <li>Den angezeigten <b>Fingerabdruck</b> mit dem Zertifikat vergleichen, das der Browser auf dem Controller zeigt (SHA-256), und <b>Bestätigen</b>. Danach spricht das PDH nur noch mit einem Controller, der genau diesen Fingerabdruck zeigt.</li>
       <li><b>Verbindung prüfen</b> drücken. Kontrolle: Die Karte meldet „Anmeldung in Ordnung – N Geräte am Standort gefunden.“ Bei einem Fehler nennt sie den Grund, z. B. falsche Zugangsdaten oder mehrere Standorte.</li>
       <li>Unter <b>IT-Assets → Netz-Abgleich</b> den Schalter für Omada einschalten.</li>
@@ -2874,7 +2906,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-fig-update"}}
   <div class="hb-howto"><b><i class="ti ti-download"></i> So installierst du ein Update</b>
     <ol class="hb-steps">
-      <li><b>Core-Einstellungen</b> öffnen. Im Kasten <b>GitHub-Updates</b> siehst du die <b>installierte Version</b> und die <b>Version auf GitHub</b> (auf dem eingestellten Update-Zweig, Standard <code>main</code>). PDH prüft regelmäßig selbst (einstellbar); sofort geht es mit <b>Commit-Vergleich</b>. Nach einem Update oder einem anderen Update-Zweig gilt der alte Commit-Vergleich nicht mehr: Mit automatischer Prüfung erneuert PDH ihn von selbst, sonst einmal <b>Commit-Vergleich</b> klicken. Bis dahin bleibt <b>Update installieren</b> gesperrt.</li>
+      <li><b>Core-Einstellungen</b> öffnen. In der neuen Oberfläche wählst du im Einstellbaum links <b>Updates &amp; Sicherung › PDH-Updates</b> (klassisch: Kasten auf der Seite). Im Kasten <b>GitHub-Updates</b> siehst du die <b>installierte Version</b> und die <b>Version auf GitHub</b> (auf dem eingestellten Update-Zweig, Standard <code>main</code>). PDH prüft regelmäßig selbst (einstellbar); sofort geht es mit <b>Commit-Vergleich</b>. Nach einem Update oder einem anderen Update-Zweig gilt der alte Commit-Vergleich nicht mehr: Mit automatischer Prüfung erneuert PDH ihn von selbst, sonst einmal <b>Commit-Vergleich</b> klicken. Bis dahin bleibt <b>Update installieren</b> gesperrt.</li>
       <li>Ist ein Update da, listet <b>Neu in … Version(en)</b> alle Änderungen seit deiner Version – lies sie vor dem Installieren.</li>
       <li><b>Update installieren</b> klicken und bestätigen. Zuerst läuft ein <b>Countdown</b> (Band „Automatische Wartung in …“), dann sperrt der <b>Wartungsbildschirm</b> kurz alle Eingaben, der Dienst startet neu und prüft sich. Klappt etwas nicht, kommt der alte Stand automatisch zurück. Danach ist die Seite wieder da (nach einer Minute neu laden, falls nicht). Rufst du mitten im Update eine Seite auf, die es erst in der neuen Version gibt, steht dort <b>„Das PDH wird gerade aktualisiert“</b>; die Seite lädt von selbst neu.</li>
     </ol>
@@ -2893,7 +2925,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <b>Haken „beim PDH-Update mit aktualisieren“:</b> Ist er gesetzt, spielt jedes PDH-Update im selben Durchgang auch die Betriebssystem-Pakete ein (die Rückfrage bei „Update installieren“ weist darauf hin). Ist zusätzlich ein <b>Wartungsfenster</b> eingerichtet und sind <b>Sicherheitsupdates</b> offen, spielt es mit dem Haken <b>alle offenen Pakete</b> ein – nicht nur die Sicherheitsupdates – und startet den Server bei Bedarf neu, auch wenn kein PDH-Update da ist. Vor dem Einspielen prüft das PDH, ob eine Netz-Änderung wartet und ob genug Platz da ist; trifft eines zu, bleibt das Betriebssystem unverändert und das PDH-Update gilt trotzdem. Scheitert das Betriebssystem erst beim Einspielen oder Neustart, steht im Ergebnis „Achtung: Betriebssystem-Teil fehlgeschlagen“ mit dem Grund – das PDH-Update selbst bleibt gültig.<br>
     <b>Neustart:</b> Beim PDH-Update und im Wartungsfenster startet das PDH den Server nur neu, wenn es in diesem Durchgang Pakete eingespielt hat. Steht nur „Neustart nötig“ da (z. B. nach einem Kernel-Update von Hand), startest du über den Knopf „Betriebssystem aktualisieren“ neu.<br>
     <b>Zurückgehaltene Pakete:</b> Pakete, die du mit <code>apt-mark hold</code> zurückgehalten hast, spielt das PDH nicht ein und zählt sie getrennt („· N zurückgehalten“ hinter der Paketzahl). <b>Neustart nötig</b> erscheint auch dann, wenn ein neuerer Kernel installiert ist als der laufende – zum Beispiel unter Debian nach einem Kernel-Update.<br>
-    <b>Wer darf das?</b> Die Seite Core-Einstellungen braucht das Recht „Rollen &amp; Berechtigungen verwalten“. Die Knöpfe dieser Karte (prüfen, aktualisieren, Haken) brauchen zusätzlich „Betriebssystem aktualisieren“. Beide Rechte gelten überall; ein nur für eine Abteilung vergebenes Recht reicht nicht, weil das Update den ganzen Server betrifft.<br>
+    <b>Wer darf das?</b> Die Karte „Betriebssystem“ in den Core-Einstellungen sieht, wer „Rollen &amp; Berechtigungen verwalten“ hat. Die Knöpfe dieser Karte (prüfen, aktualisieren, Haken) brauchen zusätzlich „Betriebssystem aktualisieren“. Beide Rechte gelten überall; ein nur für eine Abteilung vergebenes Recht reicht nicht, weil das Update den ganzen Server betrifft.<br>
     <b>Gut zu wissen:</b> Solange eine Netz-Änderung auf Bestätigung wartet, startet das Betriebssystem-Update nicht. Im <b>Docker-Testsystem</b> zeigt die Karte „nicht verfügbar“ und hat keine Knöpfe. Mit <b>zwei Servern</b> kommt das Betriebssystem-Update mit einer späteren Version; bis dahin gilt die Karte nur für einen einzelnen Server.<br>
     <b>Kommt der Server nach dem Neustart nicht wieder:</b> Dann kann das PDH nichts mehr tun. Melde dich am Server an der Konsole an und sieh im Server-Protokoll nach; das PDH-Programm läuft als Dienst <code>pdh</code> (<code>journalctl -u pdh</code>). Meist zeigt das Protokoll schon die Ursache; wenn nicht, hilft die Betreuung des Servers weiter.<br>
     Läuft die Aktualisierung auf einem älteren Server nicht an, ist oft noch ein veralteter Teil der Update-Einrichtung auf dem Server installiert. Das <b>nächste PDH-Update</b> erneuert ihn.</div>
@@ -2927,11 +2959,43 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 
 <section class="hb-ch" id="admin" data-title="Administration" data-pages="roles icons ui-catalog ui-layout pki core-settings services service services-admin mcp mcp-proposals">
   <h2><i class="ti ti-settings"></i> Administration</h2>
+  {{template "hb-fig-settingstree" .}}
+  <div class="hb-howto"><b><i class="ti ti-binary-tree"></i> Einstellungen finden (neue Oberfläche)</b>
+    <ol class="hb-steps">
+      <li>Öffne eine Einstellseite, zum Beispiel <b>Core-Einstellungen</b>, <b>Server-Einstellungen</b> oder <b>Datensicherung</b>. Links steht der <b>Einstellbaum</b> mit Gruppen wie „Allgemein“, „Server“ oder „Updates &amp; Sicherung“.</li>
+      <li>Oben im Baum tippst du ein Stichwort ein. Der Baum zeigt dann nur passende Einträge.</li>
+      <li>Klick auf einen Eintrag: Die Seite erscheint in der Mitte, der Eintrag bleibt im Baum markiert.</li>
+      <li>Am Handy zeigen die Core-Einstellungen zuerst den Baum. Auf jeder Einstellseite führt <b>Zurück</b> zum Baum.</li>
+      <li>Im Baum stehen nur Seiten, die du mit deinen Rechten öffnen darfst. Wer nur einzelne Rechte hat, sieht nur seine Abschnitte. Fehlt dir eine Seite, frag deinen Administrator. Öffnest du eine alte Adresse oder ein Lesezeichen auf einen Abschnitt, den du nicht (mehr) sehen darfst, zeigt das PDH deinen ersten Eintrag im Baum.</li>
+      <li>Strg+K findet auch Einstellseiten: Tippe ein Stichwort wie „abmelden“ ein und wähle den Eintrag.</li>
+    </ol></div>
+  <div class="hb-howto" id="hb-cockpit"><b><i class="ti ti-layout-dashboard"></i> Das Cockpit der Einstellungen</b>
+    <ol class="hb-steps">
+      <li>Öffne in der neuen Oberfläche die <b>Core-Einstellungen</b>, ohne links im Baum einen Eintrag zu wählen. In der Mitte steht dann das <b>Cockpit</b>: Kacheln mit dem Stand des Systems – <b>Version &amp; Updates</b>, <b>Letzte Sicherung</b>, <b>Verbund</b>, <b>E-Mail-Versand</b>, <b>Zertifikate</b> und <b>Offene Warnungen</b>.</li>
+      <li>Du siehst nur Kacheln zu Bereichen, die du öffnen darfst. <b>Offene Warnungen</b> sammelt nur aus diesen Bereichen.</li>
+      <li>Jede Kachel führt mit <b>Zum Abschnitt</b> dorthin, wo du etwas ändern kannst. In <b>Offene Warnungen</b> führt jede Warnung selbst in den Abschnitt, in dem du sie behebst.</li>
+      <li>Zum Anpassen klickst du im Menüband (Gruppe <b>Cockpit</b>) auf <b>Bearbeiten</b>. Dann Kacheln verschieben, in der Breite ändern, entfernen oder über <b>Widget hinzufügen</b> neu dazunehmen. <b>Speichern</b> übernimmt, <b>Abbrechen</b> verwirft.</li>
+      <li>Deine Zusammenstellung gilt nur für dich, auf allen Geräten. Deine Startseite bleibt davon unberührt. <b>Auf Vorgabe zurücksetzen</b> holt die Vorgabe der Firma zurück.</li>
+      <li>Mit dem Recht „Oberfläche: Vorgaben für Firma und Rollen“ (überall) gibt es zusätzlich <b>Als Standard für alle setzen</b>: Deine Zusammenstellung wird die Vorgabe der Firma. Wer sein Cockpit schon angepasst hat, behält es, bis er selbst zurücksetzt. Kann das PDH deine Zusammenstellung gerade nicht lesen, ändert es nichts und meldet „Nicht gespeichert.“</li>
+    </ol>
+    <p>Darfst du keine der Kacheln sehen, öffnet sich statt des Cockpits deine erste Einstellseite aus dem Baum – auch über <b>Alle Einstellungen</b> oben im Baum. Im klassischen Rahmen gibt es das Cockpit nicht; dort öffnen die Kacheln der Core-Einstellungen und die Reiter der Server-Einstellungen wie bisher, und jeder Abschnitt hat seinen eigenen Speichern-Knopf.</p></div>
+  <div class="hb-howto"><b><i class="ti ti-device-floppy"></i> So speicherst du Einstellungen</b>
+    <ol class="hb-steps">
+      <li>Ändere die Werte im gezeigten Abschnitt. Jede Eingabe zählt als Schritt; <b>Strg+Z</b> nimmt die letzte zurück.</li>
+      <li>Klick im Menüband in der Gruppe <b>Abschnitt</b> auf <b>Speichern</b> – oder drücke in einem Textfeld die Eingabetaste. Im Abschnitt selbst steht kein Speichern-Knopf mehr, nur Aktionen wie <b>Testen</b> oder <b>Update prüfen</b>. Gespeichert wird der Abschnitt, in dem du zuletzt gearbeitet hast. Hast du nur etwas geändert, das einen eigenen Knopf hat (z. B. <b>Eintrag anlegen</b> im Reiter Cloudflare-Tunnel), speichert das Menüband nichts; die Statusleiste sagt, dass dieser Teil seinen eigenen Knopf hat.</li>
+      <li>Hast du in zwei Abschnitten geändert, erscheint ein Hinweis. <b>Speichern</b> sichert immer nur einen Abschnitt. Gehen dabei die Eingaben des anderen Abschnitts verloren (die Seite lädt neu), fragt PDH vorher. Bleiben sie stehen (UniFi, Omada, SNMP, Zertifikate – dort lädt die Seite nicht neu), speicherst oder verwirfst du sie danach selbst. Sie bleiben als ungespeichert markiert: Gehst du weiter, fragt das PDH, und <b>Strg+Z</b> nimmt sie zurück.</li>
+      <li>Während gespeichert wird, nimmt das PDH keinen zweiten Speichern-Klick an; die Statusleiste zeigt „Speichern läuft …“. Warte, bis „Gespeichert“ erscheint.</li>
+      <li>Karten, die sich selbst neu laden (z. B. im Reiter Cloudflare-Tunnel oder die Karte <b>Betriebssystem</b>), ersetzen keine Eingaben, die du gerade tippst, und bleiben beim gewählten Eintrag im Baum.</li>
+      <li>Ist die Einstellungsdatei des Servers nicht beschreibbar, ist <b>Speichern</b> grau und nennt den Grund.</li>
+      <li><b>Verwerfen</b> nimmt alle ungespeicherten Eingaben der Seite zurück.</li>
+      <li>Gehst du mit ungespeicherten Änderungen weg, fragt das PDH, ob du speichern willst. „Verwerfen“ lässt die Eingaben fallen.</li>
+    </ol>
+    <p>Abschnitte, die nur Knöpfe haben (zum Beispiel „Standards für alle“ oder „Betriebssystem“), und Seiten mit eigenen Speichern-Knöpfen haben nichts zu speichern; dort sind die Tasten grau und nennen den Grund. Im Reiter <b>Ausfallschutz</b> gilt das Speichern im Band für Wartungsfenster, Zeiten, Zugangsweg, Skripte und Dateispiegelung; Knöpfe wie „Rollen tauschen“ oder „Automatik aus“ wirken sofort. Einzige Ausnahme in den übrigen Abschnitten: <b>Verschlüsselung der Domain</b> bei Cloudflare hat einen eigenen Knopf und fragt vorher nach.</p></div>
   <ul>
     <li><b>Rollen &amp; Rechte</b> – was welche Rolle darf; Ausnahmen je Person unter Einzelrechte im Benutzerstamm (siehe unten).</li>
     <li><b>Benutzer über die Schnittstelle</b> (<code>/api/v1/users</code>) – lesen, anlegen und deaktivieren kann ein Programm nur mit einem Benutzer, der „Benutzer verwalten“ hat, anlegen und deaktivieren nur Konten mit niedrigerem Rang. Das eigene Konto liest jeder. Geändert werden Konten nur im <a href="#users">Benutzerstamm</a>; Kartennummern gibt die Schnittstelle nie aus. Ist ein Konto deaktiviert oder seine Rolle geändert, gilt das dort spätestens nach 30 Sekunden.</li>
     <li><b>Lager und Abteilungen</b> – Lagerorte haben eine Abteilung (selbst gesetzt oder vom Oberort geerbt); Teile gehören zu den Abteilungen ihrer Lagerorte und ihrer Anlage. Gesehen wird mit einem Lager-Recht in der Abteilung, gebucht mit „Ersatzteile ein-/ausbuchen“ in der Abteilung des Lagerorts, Abteilungen zuweisen mit „Lager bearbeiten“ bzw. „Lager anlegen“ (<a href="#storage">mehr</a>).</li>
-    <li><b>Core-Einstellungen</b> – Standards für alle (siehe unten), Fristen, Updates (<a href="#versions">mehr</a>), Microsoft-365-Abgleich samt Nextcloud-Konten (<a href="#users">mehr</a>), Hersteller &amp; Lieferanten, Feldsätze.</li>
+    <li><b>Core-Einstellungen</b> – Standards für alle (siehe unten), Fristen, Updates (<a href="#versions">mehr</a>), Microsoft-365-Abgleich samt Nextcloud-Konten (<a href="#users">mehr</a>), Hersteller &amp; Lieferanten, Feldsätze. Die Werte dort gelten für die ganze Firma. Deshalb zählt ein Recht hier nur, wenn es <b>überall</b> gilt; ein nur für eine Abteilung vergebenes Recht öffnet keinen Abschnitt und speichert nichts. Wer nur einzelne Rechte hat (z. B. Rüstzeiten einstellen), sieht in den Core-Einstellungen genau diese Abschnitte: „Standards für alle“ mit „Standards für alle festlegen“, „Rüstzeiten“ mit dem Recht, Rüstzeiten zu bearbeiten, „Stillstände“ mit dem Recht, Stillstände zu bearbeiten, „Anlagenterminal“ mit „Benutzer verwalten“. Alle übrigen Abschnitte – auch der Update-Stand und die Abteilungen für den Abschluss-Assistenten – sieht nur, wer „Rollen &amp; Berechtigungen verwalten“ hat. Am Terminal und in der Kurzsitzung am Leitstand (Anmeldung mit der Karte) gibt es keine Core-Einstellungen. Dafür gibt es kein neues Recht.</li>
     <li><b>Import / Export</b> – Daten aus Maschinen und Systemen (MQTT, OPC UA, Modbus, SQL, Excel, Web) übernehmen und Exporte planen (<a href="#connections">mehr</a>).</li>
     <li><b>Steuerungsbaustein (TIA Portal)</b> – das Recht <code>import.tia</code> „Steuerungsbaustein (TIA Portal) herunterladen“ steht in der Gruppe „Daten &amp; Schnittstellen“ und liegt bei allen Rollen mit „Import ansehen“. Mit Kennwort oder angelegten Zuordnungen braucht es zusätzlich „Import verwalten“ (<a href="#tiabaustein">mehr</a>).</li>
     <li><b>Energiedaten</b> – Messstellen, Minutenwerte, Schwellwerte und der Efficio-Export; die Rechte <code>energy.view</code>, <code>energy.edit</code>, <code>energy.thresholds</code> und <code>energy.admin</code> stehen in der Gruppe „Daten &amp; Schnittstellen“, die Einstellungen ändert nur der Bereichsadministrator (<a href="#energiedaten">mehr</a>).</li>
@@ -2958,7 +3022,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li><b>Bereinigung</b> – Löschvormerkungen prüfen und den Bereinigungslauf starten (<a href="#cleanup">mehr</a>).</li>
     <li><b>Kategorien</b> – Schlagworte für alle Module anlegen und pflegen (<a href="#categories">mehr</a>).</li>
   </ul>
-  <div class="hb-howto"><b><i class="ti ti-users-group"></i> So setzt du Darstellung, Menü und Dashboard als Standard für alle</b> (Recht „Standards für alle festlegen“)
+  <div class="hb-howto"><b><i class="ti ti-users-group"></i> So setzt du Darstellung, Menü und Dashboard als Standard für alle</b> (Recht „Standards für alle festlegen“, überall)
     <ol class="hb-steps">
       <li>Richte alles bei dir ein: Benutzermenü → <b>Darstellung</b> (Farbe, Design-Stil, Schrift, Größe – mit <b>Speichern</b>), <b>Navigation anpassen</b> und <b>Dashboard anpassen</b>.</li>
       <li><b>Core-Einstellungen</b> → Karte <b>Standards für alle</b>.</li>
@@ -3061,9 +3125,9 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p>Server-Einstellungen wie Datenbank, E-Mail, Microsoft 365 oder Nextcloud pflegst du unter <b>Server-Einstellungen</b> (<a href="#server">mehr</a>) – die <code>.env</code>-Datei muss dafür niemand mehr von Hand bearbeiten.</p>
   <div class="hb-howto"><b><i class="ti ti-clock-cog"></i> So stellst du die Regelarbeitszeit ein</b> (Recht „Zeiterfassung verwalten“ überall)
     <ol class="hb-steps">
-      <li><b>Core-Einstellungen</b> → Karte <b>Zeiterfassung: Regelarbeitszeit</b>.</li>
+      <li><b>Core-Einstellungen</b> → Karte <b>Zeiterfassung: Regelarbeitszeit</b> (neue Oberfläche: Einstellbaum › Betrieb &amp; Geräte › Zeiterfassung).</li>
       <li>Die Stunden je Tag eintragen, z. B. <code>8:00</code> oder <code>7,5</code>. Erlaubt sind 1 bis 16 Stunden; die Vorgabe sind 8 Stunden.</li>
-      <li><b>Speichern</b>.</li>
+      <li><b>Speichern</b> (neue Oberfläche: im Menüband).</li>
     </ol>
     Die Regelarbeitszeit gilt für alle. Sie begrenzt, wie viel PDH von einer vergessenen Zeit (länger als 18 Stunden) bucht, wenn ein neuer Start sie beendet. Das Recht <b>Zeiterfassung verwalten</b> (Gruppe „Zeiterfassung“) bekommen alle Rollen, die Rollen verwalten dürfen; es schließt „Zeiten aller sehen“ ein. Zum Fenster <b>Macht jemand weiter?</b> am Terminal (Kapitel <a href="#terminal">Anlagenterminal</a>): Beim Gehen setzt PDH den Vorgang nur dann auf „wartet“, wenn die gehende Person ihn verschieben darf (Recht „Vorgänge auf dem Board ohne Abfrage verschieben“ mit Bearbeiten-Recht in der Abteilung), ihr zugewiesen oder dafür verantwortlich ist, zur zugewiesenen Gruppe gehört oder am Terminal als Mitarbeitende eingetragen war. „Übernehmen“ braucht das Bearbeiten-Recht am Vorgang, wie „Arbeit beginnen“. „Nein“ geht auch ohne Karte.</div>
   <h3>Berechtigungen <i class="ti ti-refresh" title="automatisch aus dem System"></i></h3>
@@ -4177,7 +4241,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     Für jedes Gerät einen eigenen Zugang anlegen (höchstens 5). Geht ein Gerät verloren, den Zugang sofort <b>sperren</b> – die Verbindung bricht sofort ab. Kommen neue Netze dazu, die Konfiguration neu laden.</div>
   <div class="hb-howto" id="hb-vpn-setup"><b><i class="ti ti-settings"></i> So richtest du das VPN ein (nur Administratoren)</b>
     <ol class="hb-steps">
-      <li><b>Server-Einstellungen</b> → Reiter <b>VPN</b> öffnen. Den <b>öffentlichen Namen oder die IP</b> des Servers eintragen, UDP-Port (Standard 51820) und VPN-Netz prüfen → <b>Speichern</b> (noch ausgeschaltet lassen).</li>
+      <li><b>Server-Einstellungen</b> → Reiter <b>VPN</b> öffnen. Den <b>öffentlichen Namen oder die IP</b> des Servers eintragen, UDP-Port (Standard 51820) und VPN-Netz prüfen → <b>Speichern</b> (noch ausgeschaltet lassen; neue Oberfläche: Einstellbaum › Netzwerk &amp; Fernzugang › VPN, Speichern im Menüband).</li>
       <li><b>Installationsskript für Linux</b> herunterladen, auf den Server kopieren und dort <code>sudo bash pdh-wireguard.sh</code> ausführen. Es installiert <code>wireguard-tools</code>, richtet den systemd-Dienst <code>pdh-wireguard</code> ein und öffnet den Port in ufw bzw. firewalld.</li>
       <li>Im Internet-Router den <b>UDP-Port</b> auf den Server weiterleiten und im Reiter <b>VPN</b> auf <b>eingeschaltet</b> stellen.</li>
       <li><b>Standort-Gateway</b> anlegen: Name und <b>Netze dahinter</b> (z. B. 192.168.10.0/24). Die angezeigte Konfiguration am Router als WireGuard-Schnittstelle einspielen, Weiterleitung ins LAN ohne NAT erlauben.</li>
@@ -4303,7 +4367,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-player-play"></i> So schaltest du den Ausfallschutz ein</b>
     <ol class="hb-steps">
       <li>Unter <b>Core-Einstellungen → Netzlaufwerke</b> eine Freigabe mit der Rolle <b>Datensicherung</b> anlegen – am besten auf einem anderen Gerät als dem Server.</li>
-      <li><b>Server-Einstellungen → Ausfallschutz</b> öffnen, das Laufwerk wählen, <b>eingeschaltet</b> wählen und speichern.</li>
+      <li><b>Server-Einstellungen → Ausfallschutz</b> öffnen (neue Oberfläche: Einstellbaum › Server › Ausfallschutz), das Laufwerk wählen, <b>eingeschaltet</b> wählen und speichern.</li>
       <li>Beim ersten Einschalten startet die Datenbank einmal neu – das PDH ist wenige Sekunden nicht erreichbar.</li>
       <li>Nach wenigen Minuten zeigt der Reiter die erste Übertragung und die erste Grundsicherung.</li>
     </ol></div>
@@ -4341,6 +4405,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 
 <section class="hb-ch" id="spiegelbetrieb" data-title="Ausfallschutz mit zwei Servern" data-pages="server-config">
   <h2><i class="ti ti-server-2"></i> Ausfallschutz mit zwei Servern</h2>
+  <p>Die Einstellungen dazu findest du unter <b>Server-Einstellungen → Ausfallschutz</b> (neue Oberfläche: Einstellbaum › Server › Ausfallschutz).</p>
   <p>Ein zweiter Server und ein <b>Zeuge</b> beobachten sich gegenseitig. Der Dienst <code>pdh-ha</code> läuft auf jedem Server und prüft über das LAN und über WireGuard, ob der andere noch da ist. Der Zeuge ist ein kleiner dritter Teilnehmer ohne Daten – er hilft nur bei der Entscheidung, wer aktiv ist.</p>
   <div class="hb-howto"><b><i class="ti ti-eye"></i> Was wirklich passiert – und was nur gemeldet wird</b>
     <ul>
@@ -4854,7 +4919,7 @@ curl -fsS -X PUT "https://api.cloudflare.com/client/v4/zones/$CF_ZONE/dns_record
       <li>Eine Anlage <b>außerhalb deines Bereichs</b> (Abteilung) lässt sich nicht per Scan öffnen; die App meldet, dass dir das Recht dafür fehlt. Ein Code, den dieser Server nicht kennt oder der auf eine fremde Adresse zeigt, wird nicht geöffnet.</li>
     </ol>
   </div>
-  <div class="hb-howto"><b><i class="ti ti-alert-triangle"></i> So meldest du eine Störung aus der App</b>
+  <div class="hb-howto"><b><i class="ti {{kindIcon "fault"}}"></i> So meldest du eine Störung aus der App</b>
     <ol class="hb-steps">
       <li>Entweder die Anlage scannen und <b>Störung melden</b> antippen, oder im Reiter <b>Melden</b> auf <b>Anlage scannen</b> tippen. Den Reiter „Melden“ gibt es nur mit der Freigabe unten.</li>
       <li>Titel (Pflicht) und Beschreibung eintragen, bei Stillstand <b>Anlage steht</b> einschalten und <b>Melden</b> antippen; das Handy merkt sich die Meldung und überträgt sie, sobald es wieder Verbindung hat (ab App-Version 1.1; ältere Versionen melden nur mit Verbindung). Die Störung erscheint wie im Browser angelegt, mit dir als Melder.</li>

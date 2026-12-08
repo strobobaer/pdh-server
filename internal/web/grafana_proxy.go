@@ -28,7 +28,7 @@ func grafanaProxyEnabled() bool { return grafanaInternalURL() != "" }
 // grafanaRole: Rolle in Grafana nach PDH-Rechten.
 func (h *Handler) grafanaRole(r *http.Request) string {
 	switch {
-	case h.canManageRoles(r):
+	case h.coreMay(r, permManageRoles):
 		return "Admin"
 	case h.canManageCostCenters(r):
 		return "Editor"

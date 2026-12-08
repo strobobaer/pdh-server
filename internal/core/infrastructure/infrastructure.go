@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"pdh/pkg/middleware"
 	"pdh/pkg/response"
@@ -46,6 +47,11 @@ type Infrastructure struct {
 	CostCenterID     *string `json:"cost_center_id,omitempty"`
 	CostCenterNumber string  `json:"cost_center_number,omitempty"`
 	CostCenterName   string  `json:"cost_center_name,omitempty"`
+
+	// Projektmodus (gesetzt von internal/web über Handler.TreeFor): Anlage im Bau bzw. für die
+	// Person gesperrt (nur Kennung, Name und Typ, keine Unteranlagen).
+	UnderConstruction bool `json:"under_construction,omitempty"`
+	Locked            bool `json:"locked,omitempty"`
 }
 
 type CreateInput struct {
@@ -101,8 +107,17 @@ func scanItem(row interface{ Scan(...interface{}) error }) (*Infrastructure, err
 	return i, err
 }
 
+// Querier: Pool oder Transaktion (CreateTx).
+type Querier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
 func (r *Repository) Create(ctx context.Context, i *Infrastructure) error {
-	return r.db.QueryRow(ctx,
+	return createWith(ctx, r.db, i)
+}
+
+func createWith(ctx context.Context, q Querier, i *Infrastructure) error {
+	return q.QueryRow(ctx,
 		`INSERT INTO infrastructure
 		 (id, parent_id, name, type, description, location, serial_no, manufacturer, manufacturer_id, model, cost_center_id, installed_at)
 		 VALUES (pdh_uuid_v7(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
@@ -248,6 +263,15 @@ func (s *Service) Create(ctx context.Context, in *CreateInput) (*Infrastructure,
 		Model: in.Model, CostCenterID: in.CostCenterID, InstalledAt: in.InstalledAt}
 	return i, s.repo.Create(ctx, i)
 }
+
+// CreateTx: wie Create, aber in der Transaktion des Aufrufers (Anlegen als Anlage im Bau, web).
+func (s *Service) CreateTx(ctx context.Context, q Querier, in *CreateInput) (*Infrastructure, error) {
+	i := &Infrastructure{ParentID: in.ParentID, Name: in.Name, Type: in.Type,
+		Description: in.Description, Location: in.Location,
+		SerialNo: in.SerialNo, Manufacturer: in.Manufacturer, ManufacturerID: in.ManufacturerID,
+		Model: in.Model, CostCenterID: in.CostCenterID, InstalledAt: in.InstalledAt}
+	return i, createWith(ctx, q, i)
+}
 func (s *Service) GetByID(ctx context.Context, id string) (*Infrastructure, error) {
 	return s.repo.GetByID(ctx, id)
 }
@@ -274,6 +298,12 @@ type Handler struct {
 	// ParentAllowed: darf die Person unter diesem Element anlegen (leer = oberste Ebene)? status 0 = ja.
 	// Gesetzt von internal/web (dieselbe Regel wie auf der Seite „Infrastruktur“); ohne Prüfer wird abgelehnt.
 	ParentAllowed func(r *http.Request, parentID string) (status int, msg string)
+	// LockParent: nimmt die Schreibsperre für das Anlegen unter diesem Element und prüft unter der Sperre
+	// erneut (gesetzt von internal/web); release gibt sie wieder frei. Ohne Hook keine Sperre.
+	LockParent func(r *http.Request, parentID string) (release func(), status int, msg string)
+	// TreeFor: Baum für die anfragende Person (Anlagen im Bau, gesetzt von internal/web); ohne
+	// Hook unverändert.
+	TreeFor func(r *http.Request, tree []*Infrastructure) []*Infrastructure
 }
 
 func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
@@ -321,12 +351,33 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	if parent == "" {
 		in.ParentID = nil
 	}
-	item, err := h.svc.Create(r.Context(), &in)
+	item, lockCode, lockMsg, err := h.createLocked(r, &in, parent)
+	if lockCode != 0 {
+		response.Error(w, lockCode, lockMsg)
+		return
+	}
 	if err != nil {
 		response.Error(w, 500, err.Error())
 		return
 	}
 	response.JSON(w, 201, item)
+}
+
+// createLocked: Sperre nehmen, schreiben, Sperre freigeben – die Freigabe hängt an defer, damit sie auch
+// bei einem Panic fällt. Die Antwort schreibt der Aufrufer erst danach (die Sperre gilt nur für Prüfen
+// und Schreiben). code != 0: von der Sperre abgelehnt.
+func (h *Handler) createLocked(r *http.Request, in *CreateInput, parent string) (item *Infrastructure, code int, msg string, err error) {
+	if h.LockParent != nil {
+		rel, code, msg := h.LockParent(r, parent)
+		if code != 0 {
+			return nil, code, msg, nil
+		}
+		if rel != nil {
+			defer rel()
+		}
+	}
+	item, err = h.svc.Create(r.Context(), in)
+	return item, 0, "", err
 }
 func (h *Handler) GetByID(w http.ResponseWriter, r *http.Request) {
 	item, err := h.svc.GetByID(r.Context(), chi.URLParam(r, "id"))
@@ -353,6 +404,9 @@ func (h *Handler) GetTree(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		response.Error(w, 500, err.Error())
 		return
+	}
+	if h.TreeFor != nil {
+		tree = h.TreeFor(r, tree)
 	}
 	response.JSON(w, 200, tree)
 }

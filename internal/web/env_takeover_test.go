@@ -10,7 +10,7 @@ func TestEnvTakeoverRender(t *testing.T) {
 	tmpl := loadTestTemplates(t)
 	d := ServerConfigData{EnvFile: "/app/config/pdh.env", FileWritable: true, AgentReady: true, TakeOverTotal: 2}
 	for _, g := range envGroups {
-		gv := envGroupView{Key: g.Key, Label: g.Label, Icon: g.Icon, Intro: g.Intro}
+		gv := envGroupViewOf(g)
 		for _, f := range g.Fields {
 			v := envFieldView{envField: f, Source: "default"}
 			if f.Key == "PDH_NEXTCLOUD_PASSWORD" {

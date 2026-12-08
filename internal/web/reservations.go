@@ -41,12 +41,16 @@ func (h *Handler) plantReservationOK(r *http.Request, plant string) (code int, m
 		return code, err.Error()
 	}
 	// hasPermRec lässt eine nicht lesbare Abteilung offen – hier heißt sie „nicht erlaubt“
-	depts, err := h.recordDepartmentsErr(r.Context(), "infrastructure", plant)
+	u := getUser(r)
+	if u == nil {
+		return http.StatusForbidden, "Für diese Anlage fehlt das Recht zum Buchen."
+	}
+	check, _, err := h.recordPermCheck(r.Context(), u.ID, string(u.Role), "infrastructure", plant)
 	if err != nil {
 		componentLog("lager").Error().Err(err).Msg("abteilung der anlage laden")
 		return http.StatusInternalServerError, "Die Daten konnten nicht geladen werden."
 	}
-	if !h.hasPermIn(r, "inventory.book", depts) {
+	if !check("inventory.book") {
 		return http.StatusForbidden, "Für diese Anlage fehlt das Recht zum Buchen."
 	}
 	return 0, ""

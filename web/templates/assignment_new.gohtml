@@ -14,11 +14,11 @@
 <div class="card" style="max-width:720px">
   <div class="card-title">Art des Vorgangs</div>
   <div id="assign-type-tabs" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px">
-    <button type="button" class="btn btn-primary" data-assign-type="ticket" onclick="setAssignType('ticket')"><i class="ti ti-ticket"></i> Ticket</button>
-    {{if .CanCreateRestricted}}<button type="button" class="btn" data-assign-type="task" onclick="setAssignType('task')"><i class="ti ti-list-check"></i> Aufgabe</button>
-    <button type="button" class="btn" data-assign-type="maintenance" onclick="setAssignType('maintenance')"><i class="ti ti-tool"></i> Wartung</button>{{end}}
-    <button type="button" class="btn" data-assign-type="fault" onclick="setAssignType('fault')"><i class="ti ti-alert-triangle"></i> Störung</button>
-    {{if .CanCreateSetup}}<a class="btn" href="/setup/new{{if .PresetInfraID}}?infra={{.PresetInfraID}}{{end}}" title="Rüstzeit starten oder nachtragen"><i class="ti ti-arrows-exchange-2"></i> Rüstzeit</a>{{end}}
+    <button type="button" class="btn btn-primary" data-assign-type="ticket" onclick="setAssignType('ticket')"><i class="ti {{kindIcon "ticket"}}"></i> Ticket</button>
+    {{if .CanCreateRestricted}}<button type="button" class="btn" data-assign-type="task" onclick="setAssignType('task')"><i class="ti {{kindIcon "task"}}"></i> Aufgabe</button>
+    <button type="button" class="btn" data-assign-type="maintenance" onclick="setAssignType('maintenance')"><i class="ti {{kindIcon "maintenance_task"}}"></i> Wartung</button>{{end}}
+    <button type="button" class="btn" data-assign-type="fault" onclick="setAssignType('fault')"><i class="ti {{kindIcon "fault"}}"></i> Störung</button>
+    {{if .CanCreateSetup}}<a class="btn" href="/setup/new{{if .PresetInfraID}}?infra={{.PresetInfraID}}{{end}}" title="Rüstzeit starten oder nachtragen"><i class="ti {{kindIcon "setup"}}"></i> Rüstzeit</a>{{end}}
   </div>
 
   <form id="assign-form" onsubmit="return submitAssignment(event)">

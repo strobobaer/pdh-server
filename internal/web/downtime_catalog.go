@@ -43,10 +43,12 @@ type downtimeReasonRow struct {
 }
 
 // downtimeCatalogView: Gründe für die Karte auf /infrastructure; ArchiveDays: Tage bis zum
-// automatischen Archivieren beendeter Stillstände (Feld für downtime.edit, 0.82.102).
+// automatischen Archivieren beendeter Stillstände (0.82.102). Archive: das Feld erscheint nur mit
+// downtime.edit überall – der Wert gilt firmenweit wie in den Core-Einstellungen (coreMay).
 type downtimeCatalogView struct {
 	Reasons     []downtimeReasonRow
 	ArchiveDays int
+	Archive     bool
 }
 
 func (h *Handler) downtimeCatalog(ctx context.Context) downtimeCatalogView {

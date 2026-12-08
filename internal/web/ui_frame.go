@@ -13,7 +13,7 @@ import (
 
 const keyDefaultUIFrame = "defaults.ui_frame"
 
-// uiFrameChoice: Formularwert des Schalters → gespeicherter Wert ('' = wie Firma).
+// uiFrameChoice: Formularwert des Schalters → gespeicherter Wert (leer = wie Firma).
 func uiFrameChoice(v string) (string, bool) {
 	switch v {
 	case "", "default":
@@ -47,6 +47,16 @@ func (h *Handler) frameFor(ctx context.Context, userFrame string) bool {
 	return h.firmUIFrame(ctx) == "new"
 }
 
+// newFrameFor: zeigt der neue Rahmen diese Anfrage? Für Antworten auf htmx-Anfragen, die nur ein
+// Bruchstück zeichnen (keine BaseData): wie baseData – eigene Wahl, am Terminal die Firmenvorgabe.
+func (h *Handler) newFrameFor(r *http.Request) bool {
+	u := getUser(r)
+	if u.ID == "" || u.IsSystemUser {
+		return h.frameFor(r.Context(), "")
+	}
+	return h.frameFor(r.Context(), h.userUIFrame(r.Context(), u.ID))
+}
+
 // firmUIFrame: Firmenvorgabe „classic“ oder „new“ (aus dem Zwischenspeicher der Vorgaben).
 func (h *Handler) firmUIFrame(ctx context.Context) string {
 	if h.db == nil { // nur Tests ohne Datenbank
@@ -58,7 +68,7 @@ func (h *Handler) firmUIFrame(ctx context.Context) string {
 	return defaultsCache.uiFrame
 }
 
-// userUIFrame: eigene Wahl des Benutzers ('' = wie Firma).
+// userUIFrame: eigene Wahl des Benutzers (leer = wie Firma).
 func (h *Handler) userUIFrame(ctx context.Context, uid string) string {
 	if uid == "" {
 		return ""

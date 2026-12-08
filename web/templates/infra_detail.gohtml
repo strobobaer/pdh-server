@@ -55,7 +55,7 @@
     <div class="sub">
       <a href="/infrastructure" style="color:var(--accent)">Infrastruktur</a>{{if .Parent}} › <a href="/infrastructure/{{.Parent.ID}}" style="color:var(--accent)">{{.Parent.Name}}</a>{{end}}
       · {{$n.TypeLabel}}{{if $n.Location}} · {{$n.Location}}{{end}}
-      {{if .SetupState}}· <span class="badge {{if eq .SetupState "running"}}b-amber{{else}}b-red{{end}}" title="Rüstzeit der Anlage"><i class="ti ti-arrows-exchange-2"></i> {{if eq .SetupState "running"}}{{t "Rüsten"}}{{else}}{{t "Störung durch Rüsten"}}{{end}}</span>{{end}}
+      {{if .SetupState}}· <span class="badge {{if eq .SetupState "running"}}b-amber{{else}}b-red{{end}}" title="Rüstzeit der Anlage"><i class="ti {{kindIcon "setup"}}"></i> {{if eq .SetupState "running"}}{{t "Rüsten"}}{{else}}{{t "Störung durch Rüsten"}}{{end}}</span>{{end}}
     </div>
   </div>
   <a class="btn btn-small" href="/a/{{$n.ID}}" title="Infoseite mit offenen Vorgängen – Ziel des QR-Codes"><i class="ti ti-qrcode"></i> QR &amp; Vorgänge</a>
@@ -73,6 +73,7 @@
 
 {{if .Message}}<div class="rec-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
 {{if .Error}}<div class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
+{{if $n.Construction}}<div class="im-bau-stripe" role="note"><span class="im-bau-badge im-bau-member">{{t "Im Bau"}}</span>{{with $n.ConstructionProject}} {{t "Projekt"}} {{.}} ·{{end}} {{t "%d Mitglieder" $n.ConstructionMembers}}</div>{{end}}
 
 {{template "record-meta-slot" (dict "Module" "infrastructure" "ID" $n.ID)}}
 <div class="rec-tabs" role="tablist">
@@ -82,7 +83,7 @@
   {{if eq .Node.Type "drying_chamber"}}<a class="rec-tab" data-tab="chamber" href="?tab=chamber"><i class="ti ti-temperature"></i> Bauteile{{if .ChamberNOK}} <b style="background:var(--red);color:#fff">{{.ChamberNOK}} NOK</b>{{end}}</a>{{end}}
   <a class="rec-tab" data-tab="easy" href="?tab=easy"><i class="ti ti-hand-finger"></i> Meldetexte{{if .EasyTextCount}} <b>{{.EasyTextCount}}</b>{{end}}</a>
   <a class="rec-tab" data-tab="setup" href="?tab=setup"><i class="ti ti-player-play"></i> Rüsttasten{{if .SetupTab.Count}} <b>{{.SetupTab.Count}}</b>{{end}}</a>
-  <a class="rec-tab" data-tab="downtime" href="?tab=downtime"><i class="ti ti-player-pause"></i> Stillstandsgründe{{if .DowntimeTab.Count}} <b>{{.DowntimeTab.Count}}</b>{{end}}</a>
+  <a class="rec-tab" data-tab="downtime" href="?tab=downtime"><i class="ti {{kindIcon "downtime"}}"></i> Stillstandsgründe{{if .DowntimeTab.Count}} <b>{{.DowntimeTab.Count}}</b>{{end}}</a>
   <a class="rec-tab" data-tab="work" href="?tab=work"><i class="ti ti-clock-hour-4"></i> Arbeitszeiten{{if .WorkTab.Count}} <b>{{.WorkTab.Count}}</b>{{end}}</a>
   <a class="rec-tab" data-tab="records" href="?tab=records"><i class="ti ti-list-details"></i> Vorgänge</a>
   <a class="rec-tab" data-tab="events" href="?tab=events"><i class="ti ti-timeline"></i> Anlagen-Historie</a>
@@ -145,11 +146,17 @@
       </div>
       <div id="children-list">
         {{range .Children}}
+        {{if .Locked}}<div class="rec-row infra-locked" role="group" aria-label="{{.Name}} – {{t "im Bau, kein Zugang"}}">
+          <div style="width:28px;height:28px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:14px;background:{{css .TypeBg}};flex-shrink:0"><i class="ti {{.TypeIcon}}"></i></div>
+          <div class="grow">{{.Name}}<div class="rec-sub">{{.TypeLabel}}</div></div>
+          <span class="im-bau-badge">{{t "Im Bau"}}</span>
+        </div>{{else}}
         <div class="rec-row" data-rx data-rx-view="/infrastructure/{{.ID}}" data-rx-edit="/infrastructure/{{.ID}}">
           <div style="width:28px;height:28px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:14px;background:{{css .TypeBg}};flex-shrink:0"><i class="ti {{.TypeIcon}}"></i></div>
           <div class="grow">{{.Name}}<div class="rec-sub">{{.TypeLabel}}{{if .Location}} · {{.Location}}{{end}}{{if .ManufacturerName}} · {{.ManufacturerName}}{{else if .Manufacturer}} · {{.Manufacturer}}{{end}}{{if .CostCenterName}} · {{.CostCenterNumber}} - {{.CostCenterName}}{{end}}</div></div>
+          {{if and .Construction (not $n.Construction)}}<span class="im-bau-badge im-bau-member">{{t "Im Bau"}}</span>{{end}}
           <i class="ti ti-chevron-right" style="color:var(--muted)"></i>
-        </div>
+        </div>{{end}}
         {{else}}
         <div class="rec-sub" style="padding:10px 0">Keine untergeordneten Elemente</div>
         {{end}}
@@ -212,6 +219,7 @@
       <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>
     </div>
   </form>
+  {{template "construction-card" .ConstructionCard}}
   {{template "setup-infra-max" (dict "T" .SetupTab "ID" $n.ID)}}
 </div>
 {{end}}
@@ -608,11 +616,16 @@
 
 {{define "context-list"}}
 {{range .Children}}
+{{if .Locked}}<div class="act-item infra-locked" aria-label="{{.Name}} – {{t "im Bau, kein Zugang"}}">
+  <div style="font-size:13px"><i class="ti {{.TypeIcon}}"></i></div>
+  <div class="act-text">{{.Name}}</div>
+  <span class="im-bau-badge">{{t "Im Bau"}}</span>
+</div>{{else}}
 <div class="act-item" onclick="window.location='/infrastructure/{{.ID}}'" style="cursor:pointer">
   <div style="font-size:13px"><i class="ti {{.TypeIcon}}"></i></div>
   <div class="act-text">{{.Name}}</div>
   <i class="ti ti-chevron-right" style="font-size:12px;color:var(--muted)"></i>
-</div>
+</div>{{end}}
 {{end}}
 {{end}}
 

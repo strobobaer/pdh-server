@@ -207,7 +207,7 @@ var historyFieldLabels = map[string]string{
 	"mail_notifications": "Mail-Benachrichtigungen", "certificate": "Zertifikat",
 	"archived_at": "Archiviert am", "status": "Status (System)", "category": "Kategorie", "broker": "Vermittler",
 	"push": "Benachrichtigung", "reason_id": "Grund", "started_at": "Beginn", "ended_at": "Ende", "note": "Notiz",
-	"kind": "Art", "fault_id": "Störmeldung", "comment": "Kommentar",
+	"kind": "Art", "fault_id": "Störmeldung", "comment": "Kommentar", "members": "Mitglieder", "construction": "Projektmodus",
 }
 
 // historyFieldLabel: Beschriftung eines Felds (auch „external_<Rolle>“ der externen Stellen).
@@ -339,7 +339,7 @@ func (h *Handler) RecordLinksWeb(w http.ResponseWriter, r *http.Request) {
 		g.Items = kept
 		add(g)
 	}
-	add(h.linkRecords(ctx, m.Key, id))
+	add(h.linkRecordsScoped(ctx, h.requestScope(r), m.Key, id))
 	switch m.Key {
 	case "ticket", "fault", "task", "maintenance_task":
 		add(h.linkParts(ctx, m.Key, id))
@@ -400,16 +400,45 @@ func (h *Handler) linkITAsset(ctx context.Context, m fieldModule, id string) lin
 	return g
 }
 
+// linkRecordsScoped: linkRecords, aber nur Vorgänge, die die Person nach Abteilung und
+// Bau-Sperre sehen darf (jeder Eintrag über recordInScope seiner Art; ein Eintrag mit
+// unbekannter Adresse bleibt nicht stehen).
+func (h *Handler) linkRecordsScoped(ctx context.Context, sc *deptScope, module, id string) linkGroup {
+	g := h.linkRecords(ctx, module, id)
+	if sc == nil {
+		return g
+	}
+	kinds := []struct{ prefix, ref string }{
+		{"/faults/", "fault"}, {"/tickets/", "ticket"}, {"/tasks/", "task"},
+		{"/projects/", "project"}, {"/setup/", setupRef}, {"/maintenance/tasks/", "maintenance_task"},
+	}
+	kept := g.Items[:0]
+	for _, li := range g.Items {
+		ok := li.URL == "" // Wartungsplan: nur der Name, der Auftrag selbst ist schon sichtbar
+		for _, k := range kinds {
+			if strings.HasPrefix(li.URL, k.prefix) {
+				ok = h.recordInScope(ctx, sc, k.ref, strings.TrimPrefix(li.URL, k.prefix))
+				break
+			}
+		}
+		if ok {
+			kept = append(kept, li)
+		}
+	}
+	g.Items = kept
+	return g
+}
+
 // linkRecords: direkt verknuepfte Vorgaenge (Stoerung/Ticket/Aufgabe/Projekt/Wartung).
 func (h *Handler) linkRecords(ctx context.Context, module, id string) linkGroup {
 	g := linkGroup{Title: "Verknüpfte Vorgänge", Icon: "ti-link"}
-	const fault = `SELECT 'Störung: ' || f.title, to_char(f.created_at, 'DD.MM.YYYY'), '/faults/' || f.id, f.status::text, 'ti-alert-triangle' FROM faults f`
-	const ticket = `SELECT 'Ticket: ' || t.title, to_char(t.created_at, 'DD.MM.YYYY'), '/tickets/' || t.id, t.status::text, 'ti-ticket' FROM tickets t`
-	const task = `SELECT 'Aufgabe: ' || a.title, COALESCE('fällig ' || to_char(a.due_date, 'DD.MM.YYYY'), ''), '/tasks/' || a.id, a.status, 'ti-checkbox' FROM tasks a`
-	const project = `SELECT 'Projekt: ' || p.name, COALESCE(to_char(p.start_date, 'DD.MM.YYYY') || ' – ' || to_char(p.end_date, 'DD.MM.YYYY'), ''), '/projects/' || p.id, p.status, 'ti-briefcase' FROM projects p`
+	const fault = `SELECT 'Störung: ' || f.title, to_char(f.created_at, 'DD.MM.YYYY'), '/faults/' || f.id, f.status::text, '' FROM faults f`
+	const ticket = `SELECT 'Ticket: ' || t.title, to_char(t.created_at, 'DD.MM.YYYY'), '/tickets/' || t.id, t.status::text, '' FROM tickets t`
+	const task = `SELECT 'Aufgabe: ' || a.title, COALESCE('fällig ' || to_char(a.due_date, 'DD.MM.YYYY'), ''), '/tasks/' || a.id, a.status, '' FROM tasks a`
+	const project = `SELECT 'Projekt: ' || p.name, COALESCE(to_char(p.start_date, 'DD.MM.YYYY') || ' – ' || to_char(p.end_date, 'DD.MM.YYYY'), ''), '/projects/' || p.id, p.status, '' FROM projects p`
 	// Rüstzeit: Titel, Status als Wort der Rüstzeit (nicht der gemeinsamen Tabelle statusLabel)
 	const setupRow = `SELECT CASE WHEN s.kind = 'clean' THEN 'Ordnung & Sauberkeit: ' ELSE 'Rüstzeit: ' END || ` + setupTitleSQL + `, CASE s.status WHEN 'running' THEN 'läuft seit ' || to_char(s.started_at, 'DD.MM.YYYY HH24:MI')
-			WHEN 'fault' THEN 'Störung durch Rüsten' ELSE to_char(s.started_at, 'DD.MM.YYYY HH24:MI') END, '/setup/' || s.id, '', 'ti-arrows-exchange-2' FROM setup_times s`
+			WHEN 'fault' THEN 'Störung durch Rüsten' ELSE to_char(s.started_at, 'DD.MM.YYYY HH24:MI') END, '/setup/' || s.id, '', '' FROM setup_times s`
 	var q string
 	switch module {
 	case "ticket":
@@ -436,7 +465,7 @@ func (h *Handler) linkRecords(ctx context.Context, module, id string) linkGroup 
 		q = fault + ` WHERE f.infrastructure_id = $1::uuid AND f.status NOT IN ('resolved', 'closed')
 			UNION ALL ` + ticket + ` WHERE t.infrastructure_id = $1::uuid AND t.status NOT IN ('resolved', 'closed')
 			UNION ALL ` + task + ` WHERE a.infrastructure_id = $1::uuid AND a.status NOT IN ('resolved', 'closed')
-			UNION ALL SELECT 'Wartung: ' || m.title, 'fällig ' || to_char(m.due_date, 'DD.MM.YYYY'), '/maintenance/tasks/' || m.id, m.status::text, 'ti-tool'
+			UNION ALL SELECT 'Wartung: ' || m.title, 'fällig ' || to_char(m.due_date, 'DD.MM.YYYY'), '/maintenance/tasks/' || m.id, m.status::text, ''
 			FROM maintenance_tasks m WHERE m.infrastructure_id = $1::uuid AND m.status IN ('open', 'in_progress', 'pending')
 			UNION ALL ` + setupRow + ` WHERE s.infrastructure_id = $1::uuid AND s.status = 'running' AND s.archived_at IS NULL`
 	default:

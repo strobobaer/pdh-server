@@ -818,11 +818,13 @@ func TestMaterialFailClosed(t *testing.T) {
 		for _, k := range matKinds {
 			id := ids[k.typ]
 			r := e.req("POST", k.api+id+"/pending-parts", tech, nil)
-			if code, msg := h.MaterialAllowed(k.typ)(r, id, p, node); code != 500 || msg == "" {
+			// Anlagenstand nicht ladbar (Projektmodus): alles gesperrt – der Vorgang ist „nicht gefunden“ (404), nie erlaubt
+			code, msg := h.MaterialAllowed(k.typ)(r, id, p, node)
+			if okCode := code == 500 || (broken == "infrastructure_department" && code == 404); !okCode || msg == "" {
 				t.Errorf("%s: %s nicht lesbar, reservieren: %d %q", k.typ, broken, code, msg)
 			}
 			w := e.serve("/api/v1/material/{type}/{id}", h.MaterialPickAPI, e.req("GET", matPick(k, id, "part="+p), tech, nil))
-			if w.Code != 500 || strings.Contains(w.Body.String(), node) {
+			if okCode := w.Code == 500 || (broken == "infrastructure_department" && w.Code == 404); !okCode || strings.Contains(w.Body.String(), node) {
 				t.Errorf("%s: %s nicht lesbar, Auswahl: %d %s", k.typ, broken, w.Code, w.Body.String())
 			}
 		}

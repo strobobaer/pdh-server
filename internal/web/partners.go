@@ -12,6 +12,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"pdh/internal/core/directory"
+	"pdh/internal/core/users"
 )
 
 // Hersteller-/Lieferanten-Coreboard: Uebersicht aller Partner mit
@@ -163,6 +164,20 @@ func (h *Handler) DirectoryPage(w http.ResponseWriter, r *http.Request) {
 	if tag := q.Get("tag"); tag != "" {
 		add(`bp.id IN (SELECT record_id FROM record_categories WHERE module = 'business_partner' AND category_id::text = $?)`, tag)
 	}
+	rows, err := h.partnerListRows(r, where, args)
+	if err != nil {
+		data.Error = "Laden fehlgeschlagen: " + err.Error()
+	} else {
+		data.Rows = rows
+	}
+	h.render(w, "directory", data)
+}
+
+// partnerListRows: die Zeilen der Partnerliste samt Zählern. Die Zähler zählen nur, was die Person
+// sehen darf – wie die Detailseite (Anlagen und Vorgänge im Bau, Projekte, KVP, IT-Assets).
+func (h *Handler) partnerListRows(r *http.Request, where []string, args []interface{}) ([]PartnerRow, error) {
+	ctx := r.Context()
+	sc := h.partnerScope(ctx)
 	// Zahl der Vorgänge je Partner: nur Vorgänge, die die Person sehen darf (Projekte und KVP mit
 	// Ansichtsrecht, view_rights.go); vor der Abfrage ermittelt, damit keine zwei Verbindungen offen sind.
 	hiddenRefs, hiddenTypes := h.hiddenRecordRefs(r)
@@ -176,6 +191,12 @@ func (h *Handler) DirectoryPage(w http.ResponseWriter, r *http.Request) {
 	}
 	args = append(args, itVisible != nil, itIDs)
 	pITRestrict, pITIDs := "$"+strconv.Itoa(len(args)-1), "$"+strconv.Itoa(len(args))
+	infraLock, lockArgs := sightLockExpr(sc, "i.id", len(args))
+	if infraLock != "" {
+		args = append(args, lockArgs...)
+		infraLock = " AND " + infraLock
+	}
+	recVis := partnerRecordVis(sc, &args)
 	rows, err := h.db.Query(ctx, `
 		SELECT bp.id::text, bp.partner_no, bp.name, bp.short_name, bp.kind, bp.category, bp.approval_status, bp.rating,
 		       bp.city, bp.phone, bp.email, bp.active,
@@ -184,34 +205,35 @@ func (h *Handler) DirectoryPage(w http.ResponseWriter, r *http.Request) {
 		            WHEN bp.contract_valid_until < CURRENT_DATE + $1::int THEN 'soon' ELSE '' END,
 		       COALESCE((SELECT c.name FROM business_partner_contacts c WHERE c.partner_id = bp.id
 		                 ORDER BY c.is_primary DESC, c.created_at LIMIT 1), bp.contact_name),
-		       (SELECT COUNT(*) FROM infrastructure i WHERE bp.id IN (i.manufacturer_id, i.supplier_id, i.service_partner_id)),
+		       (SELECT COUNT(*) FROM infrastructure i WHERE bp.id IN (i.manufacturer_id, i.supplier_id, i.service_partner_id)`+infraLock+`),
 		       (SELECT COUNT(*) FROM spare_parts sp WHERE sp.active AND (sp.manufacturer_id = bp.id
 		            OR EXISTS (SELECT 1 FROM spare_part_suppliers s WHERE s.part_id = sp.id AND s.partner_id = bp.id))),
 		       (SELECT COUNT(*) FROM it_assets a WHERE bp.id IN (a.manufacturer_id, a.supplier_id)
 		         AND (NOT `+pITRestrict+`::boolean OR a.id::text = ANY(`+pITIDs+`::text[]))),
-		       (SELECT COUNT(DISTINCT rp.ref_id) FROM record_external_parties rp WHERE rp.partner_id = bp.id
-		         AND rp.ref_type <> ALL(`+pTypes+`::text[]) AND (rp.ref_type || ':' || rp.ref_id::text) <> ALL(`+pHidden+`::text[]))
+		       (SELECT COUNT(DISTINCT rp.ref_id) FROM record_external_parties rp `+partnerRecordJoins+`
+		         WHERE rp.partner_id = bp.id
+		         AND rp.ref_type <> ALL(`+pTypes+`::text[]) AND (rp.ref_type || ':' || rp.ref_id::text) <> ALL(`+pHidden+`::text[])`+recVis+`)
 		FROM business_partners bp
 		WHERE `+strings.Join(where, " AND ")+`
 		ORDER BY bp.name`, args...)
 	if err != nil {
-		data.Error = "Laden fehlgeschlagen: " + err.Error()
-	} else {
-		for rows.Next() {
-			var p PartnerRow
-			var status string
-			if err := rows.Scan(&p.ID, &p.PartnerNo, &p.Name, &p.ShortName, &p.Kind, &p.Category, &status, &p.Rating,
-				&p.City, &p.Phone, &p.Email, &p.Active, &p.ContractUntil, &p.ContractState, &p.PrimaryContact,
-				&p.InfraCount, &p.PartCount, &p.ITCount, &p.RecordCount); err != nil {
-				continue
-			}
-			p.KindLabel = partnerKindLabels[p.Kind]
-			p.StatusLabel, p.StatusClass = partnerStatusLabels[status], partnerStatusClasses[status]
-			data.Rows = append(data.Rows, p)
-		}
-		rows.Close()
+		return nil, err
 	}
-	h.render(w, "directory", data)
+	defer rows.Close()
+	var out []PartnerRow
+	for rows.Next() {
+		var p PartnerRow
+		var status string
+		if err := rows.Scan(&p.ID, &p.PartnerNo, &p.Name, &p.ShortName, &p.Kind, &p.Category, &status, &p.Rating,
+			&p.City, &p.Phone, &p.Email, &p.Active, &p.ContractUntil, &p.ContractState, &p.PrimaryContact,
+			&p.InfraCount, &p.PartCount, &p.ITCount, &p.RecordCount); err != nil {
+			continue
+		}
+		p.KindLabel = partnerKindLabels[p.Kind]
+		p.StatusLabel, p.StatusClass = partnerStatusLabels[status], partnerStatusClasses[status]
+		out = append(out, p)
+	}
+	return out, nil
 }
 
 // ── Detail ───────────────────────────────────────────────────
@@ -389,15 +411,71 @@ func (h *Handler) partnerContacts(ctx context.Context, partnerID string) []Partn
 
 var infraTypeLabels = map[string]string{"building": "Gebäude", "drying_chamber": "Trockenkammer", "line": "Linie", "plant": "Anlage", "device": "Gerät"}
 
+// partnerScope: die Sicht der Person im Kontext auf Vorgänge und Anlagen im Bau (Projektmodus B1,
+// Schlusskorrektur W1); ohne Person gilt die leere Person: alles im Bau ist gesperrt.
+func (h *Handler) partnerScope(ctx context.Context) *deptScope {
+	if u, _ := ctx.Value("user").(*users.User); u != nil {
+		return h.deptScopeFor(ctx, u.ID, string(u.Role))
+	}
+	return h.deptScopeFor(ctx, "", "")
+}
+
+// partnerCond: " AND <Sicht>" für einen Vorgang der Art kind unter alias; die Argumente werden
+// angehängt (die Platzhalter folgen den vorhandenen). Leer = nicht eingeschränkt.
+func partnerCond(sc *deptScope, kind, alias string, args *[]any) string {
+	cond, a := sightCond(sc, kind, alias, len(*args))
+	if cond == "" {
+		return ""
+	}
+	*args = append(*args, a...)
+	return " AND " + cond
+}
+
+// partnerRecordJoins: die Vorgänge einer Zuweisung (record_external_parties rp) unter festen Aliasen.
+// Die Aufgabe heißt tk, nicht ta: ta gehört der Beteiligtenklausel der Aufgaben (task_assignees ta,
+// scopeTables) – ein gleicher Alias machte daraus „ta.task_id = ta.id“.
+const partnerRecordJoins = `
+		LEFT JOIN tickets t ON rp.ref_type = 'ticket' AND t.id = rp.ref_id
+		LEFT JOIN faults f ON rp.ref_type = 'fault' AND f.id = rp.ref_id
+		LEFT JOIN maintenance_tasks m ON rp.ref_type = 'maintenance_task' AND m.id = rp.ref_id
+		LEFT JOIN tasks tk ON rp.ref_type = 'task' AND tk.id = rp.ref_id
+		LEFT JOIN projects p ON rp.ref_type = 'project' AND p.id = rp.ref_id`
+
+// partnerRecordVis: " AND …" für eine Abfrage über partnerRecordJoins: je Art bleibt eine Zuweisung,
+// wenn der Vorgang gelöscht ist (kein Treffer in der Verknüpfung) oder die Person ihn sehen darf. Die
+// Sicht steht in einer Klammer zusammen mit den beiden ersten Fällen – ein OR ohne Klammer ließe
+// vorhandene, sichtbare Zuweisungen verschwinden.
+func partnerRecordVis(sc *deptScope, args *[]any) string {
+	vis := ""
+	for _, k := range []struct{ ref, alias string }{
+		{"ticket", "t"}, {"fault", "f"}, {"maintenance_task", "m"}, {"task", "tk"}, {"project", "p"},
+	} {
+		if c, a := sightCond(sc, k.ref, k.alias, len(*args)); c != "" {
+			*args = append(*args, a...)
+			vis += " AND (rp.ref_type <> '" + k.ref + "' OR " + k.alias + ".id IS NULL OR (" + c + "))"
+		}
+	}
+	return vis
+}
+
 func (h *Handler) partnerInfra(ctx context.Context, partnerID string) []PartnerInfraRow {
+	sc := h.partnerScope(ctx)
+	args := []any{partnerID}
+	// eine Anlage im Bau, die die Person nicht sehen darf, erscheint nicht (wie in der Liste der Anlagen)
+	lock := ""
+	if c, a := sightLockCond(sc, "i", len(args)); c != "" {
+		args = append(args, a...)
+		lock = " AND " + c
+	}
+	faultVis := partnerCond(sc, "fault", "f", &args) // vor dem Aufruf: args wird dabei länger
 	rows, err := h.db.Query(ctx, `
 		SELECT i.id::text, i.name, i.type::text, COALESCE(i.location, ''),
 		       COALESCE(i.manufacturer_id = $1, false), COALESCE(i.supplier_id = $1, false),
 		       COALESCE(i.service_partner_id = $1, false),
-		       (SELECT COUNT(*) FROM faults f WHERE f.infrastructure_id = i.id AND f.status NOT IN ('resolved', 'closed'))
-		FROM infrastructure i
-		WHERE $1::uuid IN (i.manufacturer_id, i.supplier_id, i.service_partner_id)
-		ORDER BY i.name`, partnerID)
+		       (SELECT COUNT(*) FROM faults f WHERE f.infrastructure_id = i.id AND f.status NOT IN ('resolved', 'closed')`+faultVis+`)
+		FROM (SELECT *, id AS infrastructure_id FROM infrastructure) i
+		WHERE $1::uuid IN (i.manufacturer_id, i.supplier_id, i.service_partner_id)`+lock+`
+		ORDER BY i.name`, args...)
 	if err != nil {
 		return nil
 	}
@@ -542,18 +620,17 @@ func recordRefURL(refType, id string) (string, string) {
 func (h *Handler) partnerRecords(r *http.Request, partnerID string) []PartnerRecordRow {
 	ctx := r.Context()
 	canViewProject := h.viewFilter(r, "project")
+	sc := h.partnerScope(ctx)
+	args := []any{partnerID}
+	// je Art: gelöschte Vorgänge (kein Treffer in der Verknüpfung) bleiben, sonst gilt die Sicht
+	vis := partnerRecordVis(sc, &args)
 	rows, err := h.db.Query(ctx, `
 		SELECT rp.id::text, rp.ref_type, rp.ref_id::text, rp.role, to_char(rp.created_at, 'DD.MM.YYYY'),
-		       COALESCE(t.title, f.title, m.title, ta.title, p.name, '(gelöscht)'),
-		       COALESCE(t.status::text, f.status::text, m.status::text, ta.status, p.status, '')
-		FROM record_external_parties rp
-		LEFT JOIN tickets t ON rp.ref_type = 'ticket' AND t.id = rp.ref_id
-		LEFT JOIN faults f ON rp.ref_type = 'fault' AND f.id = rp.ref_id
-		LEFT JOIN maintenance_tasks m ON rp.ref_type = 'maintenance_task' AND m.id = rp.ref_id
-		LEFT JOIN tasks ta ON rp.ref_type = 'task' AND ta.id = rp.ref_id
-		LEFT JOIN projects p ON rp.ref_type = 'project' AND p.id = rp.ref_id
-		WHERE rp.partner_id = $1
-		ORDER BY rp.created_at DESC LIMIT 300`, partnerID)
+		       COALESCE(t.title, f.title, m.title, tk.title, p.name, '(gelöscht)'),
+		       COALESCE(t.status::text, f.status::text, m.status::text, tk.status, p.status, '')
+		FROM record_external_parties rp`+partnerRecordJoins+`
+		WHERE rp.partner_id = $1`+vis+`
+		ORDER BY rp.created_at DESC LIMIT 300`, args...)
 	if err != nil {
 		return nil
 	}
@@ -581,11 +658,13 @@ func (h *Handler) partnerRecords(r *http.Request, partnerID string) []PartnerRec
 // partnerInfraFaults: Stoerungen an Anlagen, fuer die der Partner
 // Hersteller/Lieferant/Service ist - Grundlage der Lieferantenbewertung.
 func (h *Handler) partnerInfraFaults(ctx context.Context, partnerID string) []PartnerRecordRow {
+	args := []any{partnerID}
+	vis := partnerCond(h.partnerScope(ctx), "fault", "f", &args)
 	rows, err := h.db.Query(ctx, `
 		SELECT f.id::text, f.title, f.status::text, to_char(f.created_at, 'DD.MM.YYYY'), i.name
 		FROM faults f JOIN infrastructure i ON i.id = f.infrastructure_id
-		WHERE $1::uuid IN (i.manufacturer_id, i.supplier_id, i.service_partner_id)
-		ORDER BY f.created_at DESC LIMIT 50`, partnerID)
+		WHERE $1::uuid IN (i.manufacturer_id, i.supplier_id, i.service_partner_id)`+vis+`
+		ORDER BY f.created_at DESC LIMIT 50`, args...)
 	if err != nil {
 		return nil
 	}
@@ -626,18 +705,23 @@ func (h *Handler) partnerSimpleOptions(ctx context.Context, query string) []part
 func (h *Handler) partnerRecordOptions(r *http.Request) []partnerOptionGroup {
 	ctx := r.Context()
 	canViewProject := h.viewFilter(r, "project")
+	sc := h.partnerScope(ctx)
+	var args []any
+	// vor dem Aufruf berechnen: args wird dabei länger
+	fv, tv, mv, tav, pv := partnerCond(sc, "fault", "f", &args), partnerCond(sc, "ticket", "t", &args),
+		partnerCond(sc, "maintenance_task", "m", &args), partnerCond(sc, "task", "tk", &args), partnerCond(sc, "project", "p", &args)
 	rows, err := h.db.Query(ctx, `
 		SELECT ref_type, id, title FROM (
-			SELECT 'fault' AS ref_type, id::text AS id, title::text AS title, created_at FROM faults
-			 WHERE status NOT IN ('resolved', 'closed') AND archived_at IS NULL
-			UNION ALL SELECT 'ticket', id::text, title, created_at FROM tickets
-			 WHERE status NOT IN ('resolved', 'closed') AND archived_at IS NULL
-			UNION ALL SELECT 'maintenance_task', id::text, title, created_at FROM maintenance_tasks
-			 WHERE status IN ('open', 'in_progress', 'pending') AND archived_at IS NULL
-			UNION ALL SELECT 'task', id::text, title, created_at FROM tasks
-			 WHERE status NOT IN ('resolved', 'closed') AND archived_at IS NULL
-			UNION ALL SELECT 'project', id::text, name, created_at FROM projects WHERE status <> 'completed'
-		) x ORDER BY created_at DESC LIMIT 500`)
+			SELECT 'fault' AS ref_type, f.id::text AS id, f.title::text AS title, f.created_at FROM faults f
+			 WHERE f.status NOT IN ('resolved', 'closed') AND f.archived_at IS NULL`+fv+`
+			UNION ALL SELECT 'ticket', t.id::text, t.title, t.created_at FROM tickets t
+			 WHERE t.status NOT IN ('resolved', 'closed') AND t.archived_at IS NULL`+tv+`
+			UNION ALL SELECT 'maintenance_task', m.id::text, m.title, m.created_at FROM maintenance_tasks m
+			 WHERE m.status IN ('open', 'in_progress', 'pending') AND m.archived_at IS NULL`+mv+`
+			UNION ALL SELECT 'task', tk.id::text, tk.title, tk.created_at FROM tasks tk
+			 WHERE tk.status NOT IN ('resolved', 'closed') AND tk.archived_at IS NULL`+tav+`
+			UNION ALL SELECT 'project', p.id::text, p.name, p.created_at FROM projects p WHERE p.status <> 'completed'`+pv+`
+		) x ORDER BY created_at DESC LIMIT 500`, args...)
 	if err != nil {
 		return nil
 	}
@@ -1063,6 +1147,18 @@ func (h *Handler) partnerAssignmentWeb(w http.ResponseWriter, r *http.Request, p
 	}
 	if target == "infra" && targetID == "" {
 		targetID = r.FormValue("infrastructure_id") // aus dem Infrastruktur-Baum-Picker
+	}
+	// Anlage im Bau: Partner zuweisen oder entfernen nur für Projektmitglieder (construction_guard.go;
+	// das Schreibnetz prüft target_id ebenfalls). Ein Recht an der Anlage selbst verlangt dieser Weg
+	// bisher nicht – Bestand, hier nicht geändert.
+	if target == "infra" {
+		if id := constructionUUID(targetID); id != "" {
+			u := getUser(r)
+			if h.recordLocked(r.Context(), u.ID, string(u.Role), "infrastructure", id) {
+				gateDeny(w, r, msgConstructionLocked, msgConstructionLocked)
+				return
+			}
+		}
 	}
 	var err error
 	msg := "Zuweisung entfernt"

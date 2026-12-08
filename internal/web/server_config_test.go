@@ -86,7 +86,7 @@ func TestServerConfigPageRenders(t *testing.T) {
 	d := ServerConfigData{EnvFile: "/app/config/pdh.env", FileWritable: true, CanRestart: true, RestartPending: []string{"Port"},
 		PendingImport: []string{"PDH_SMTP_FROM"}, Undecryptable: []string{"PDH_NEXTCLOUD_PASSWORD"}, ImportedAt: "30.09.2026 10:00", ImportedCount: 5}
 	for _, g := range envGroups {
-		gv := envGroupView{Key: g.Key, Label: g.Label, Icon: g.Icon, Intro: g.Intro}
+		gv := envGroupViewOf(g)
 		for _, f := range g.Fields {
 			v := envFieldView{envField: f, Source: "default", Value: f.Default}
 			if f.Key == "PDH_DATABASE_HOST" {
