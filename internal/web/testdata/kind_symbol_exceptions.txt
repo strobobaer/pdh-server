@@ -269,3 +269,4 @@ web/templates/widgets/vpn.gohtml|1|ti-player-pause"></i> Deaktivi|Taste oder Zus
 web/templates/widgets/work_board.gohtml|1|ti-alert-triangle.svg);mask-im|Warn-Infoleiste der Seite (CSS-Maske), keine Vorgangsart
 web/templates/widgets/work_board.gohtml|1|ti-alert-triangle.svg)}|Warn-Infoleiste der Seite (CSS-Maske), keine Vorgangsart
 web/templates/widgets/cockpit_widgets.gohtml|1|ti-alert-triangle{{end}}"|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
+web/templates/kiosk_terminals.gohtml|1|ti-alert-triangle"></i> Seit über 3 Tagen nur über das Fir|Warnhinweis an einem Terminal, keine Vorgangsart
