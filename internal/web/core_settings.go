@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -790,6 +791,7 @@ func (h *Handler) checkGitHubUpdate(ctx context.Context) error {
 	// Sperre nur löschen, wenn sie seit dem Start dieser Prüfung nicht neu gesetzt wurde
 	if h.getUpdateSetting(ctx, githubRetryKey, "") == startRetry {
 		_ = h.setUpdateSetting(ctx, githubRetryKey, "")
+		_ = h.setUpdateSetting(ctx, githubRetryKindKey, "")
 	}
 	return h.setUpdateSetting(ctx, "update_last_checked_at", time.Now().UTC().Format(time.RFC3339))
 }
@@ -807,7 +809,8 @@ func fetchGitHubJSON(ctx context.Context, endpoint string, target interface{}) e
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		if rl, ok := githubLimitFrom(resp, time.Now()); ok {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		if rl, ok := githubLimitFrom(resp, body, time.Now()); ok {
 			return rl
 		}
 		return fmt.Errorf("GitHub antwortet mit HTTP %d", resp.StatusCode)

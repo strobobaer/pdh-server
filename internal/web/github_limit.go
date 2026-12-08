@@ -47,13 +47,16 @@ func githubResetLabel(reset, now time.Time) string {
 // githubLimitFrom erkennt die Abfragegrenze an Statuscode und Kopfzeilen:
 // 403/429 mit X-RateLimit-Remaining: 0 (primär) oder mit Retry-After bzw. 429 (sekundär).
 // Bei Remaining 0 gilt der spätere Zeitpunkt aus X-RateLimit-Reset und Retry-After.
-func githubLimitFrom(resp *http.Response, now time.Time) (*githubRateLimitError, bool) {
+// Ein 403 ohne Retry-After und mit Rest-Kontingent gilt nur dann als sekundäre Grenze, wenn die
+// Antwort (body, gekürzt) „secondary rate limit“ nennt; andere 403 bleiben Fehler wie bisher.
+func githubLimitFrom(resp *http.Response, body []byte, now time.Time) (*githubRateLimitError, bool) {
 	if resp.StatusCode != http.StatusForbidden && resp.StatusCode != http.StatusTooManyRequests {
 		return nil, false
 	}
 	retryHdr := strings.TrimSpace(resp.Header.Get("Retry-After"))
 	primary := strings.TrimSpace(resp.Header.Get("X-RateLimit-Remaining")) == "0"
-	if !primary && retryHdr == "" && resp.StatusCode != http.StatusTooManyRequests {
+	if !primary && retryHdr == "" && resp.StatusCode != http.StatusTooManyRequests &&
+		!strings.Contains(strings.ToLower(string(body)), "secondary rate limit") {
 		return nil, false
 	}
 	var retry, reset time.Time
@@ -80,7 +83,16 @@ func githubLimitFrom(resp *http.Response, now time.Time) (*githubRateLimitError,
 	return e, true
 }
 
-const githubRetryKey = "update_github_retry_at"
+const (
+	githubRetryKey     = "update_github_retry_at"
+	githubRetryKindKey = "update_github_retry_kind" // "secondary" oder leer (primär)
+	githubStepTimeout  = 10 * time.Second           // Zeitbudget je Schritt
+)
+
+// githubStep: eigenes, frisches Zeitbudget für einen Schritt (unabhängig vom Rest der Prüfung).
+func githubStep(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), githubStepTimeout)
+}
 
 // githubRetryAt: gemerkter Zeitpunkt, vor dem keine API-Abfrage gesendet wird.
 func (h *Handler) githubRetryAt(ctx context.Context) time.Time {
@@ -91,7 +103,7 @@ func (h *Handler) githubRetryAt(ctx context.Context) time.Time {
 // githubBlocked: Sperre aktiv? Liefert den Fehler mit dem Zeitpunkt.
 func (h *Handler) githubBlocked(ctx context.Context) error {
 	if t := h.githubRetryAt(ctx); t.After(time.Now()) {
-		return &githubRateLimitError{Reset: t}
+		return &githubRateLimitError{Reset: t, Secondary: h.getUpdateSetting(ctx, githubRetryKindKey, "") == "secondary"}
 	}
 	return nil
 }
@@ -111,13 +123,21 @@ func clampGitHubReset(t, now time.Time) time.Time {
 // CHANGELOG) kommt trotzdem über raw.githubusercontent.com. Gespeichert wird nur der Hinweis, keine
 // rohe HTTP-Meldung. Eigenes, frisches Zeitbudget – nicht der Rest der Prüfung.
 func (h *Handler) handleGitHubLimit(ctx context.Context, e *githubRateLimitError) error {
-	fresh, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-	defer cancel()
 	e.Reset = clampGitHubReset(e.Reset, time.Now())
-	if err := h.setUpdateSetting(fresh, githubRetryKey, e.Reset.UTC().Format(time.RFC3339)); err != nil {
+	kind := ""
+	if e.Secondary {
+		kind = "secondary"
+	}
+	step, cancel := githubStep(ctx)
+	err := h.setUpdateSetting(step, githubRetryKindKey, kind)
+	if err == nil {
+		err = h.setUpdateSetting(step, githubRetryKey, e.Reset.UTC().Format(time.RFC3339))
+	}
+	cancel()
+	if err != nil {
 		componentLog("update").Warn().Err(err).Msg("github-sperre konnte nicht gemerkt werden")
 	}
-	h.recordLimitHint(fresh, e)
+	h.recordLimitHint(ctx, e)
 	return e
 }
 
@@ -125,8 +145,11 @@ func (h *Handler) handleGitHubLimit(ctx context.Context, e *githubRateLimitError
 // steht nur, wenn wirklich eine gelesen wurde.
 func (h *Handler) recordLimitHint(ctx context.Context, e *githubRateLimitError) {
 	msg := e.Error() + " Auch die Version konnte nicht geprüft werden."
-	if h.checkGitHubVersion(ctx) {
+	// jeder Schritt (VERSION, CHANGELOG, Speichern, Hinweis) mit eigenem Zeitbudget
+	if h.checkGitHubVersion(context.WithoutCancel(ctx)) {
 		msg = e.Error() + " Die Version wurde trotzdem geprüft; die Liste der Änderungen (Commits) fehlt bis dahin."
 	}
-	h.recordUpdateCheckError(ctx, errors.New(msg))
+	step, cancel := githubStep(ctx)
+	defer cancel()
+	h.recordUpdateCheckError(step, errors.New(msg))
 }

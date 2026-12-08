@@ -109,27 +109,36 @@ func TestGitHubLimitFrom(t *testing.T) {
 	now := time.Now()
 	// primär: der spätere Zeitpunkt gewinnt
 	e, ok := githubLimitFrom(limitResp(403, map[string]string{"X-RateLimit-Remaining": "0",
-		"X-RateLimit-Reset": itoa64(now.Add(10 * time.Minute).Unix()), "Retry-After": "1800"}), now)
+		"X-RateLimit-Reset": itoa64(now.Add(10 * time.Minute).Unix()), "Retry-After": "1800"}), nil, now)
 	if !ok || e.Secondary || e.Reset.Sub(now) < 29*time.Minute {
 		t.Errorf("primär: %+v", e)
 	}
 	e, _ = githubLimitFrom(limitResp(403, map[string]string{"X-RateLimit-Remaining": "0",
-		"X-RateLimit-Reset": itoa64(now.Add(40 * time.Minute).Unix()), "Retry-After": "60"}), now)
+		"X-RateLimit-Reset": itoa64(now.Add(40 * time.Minute).Unix()), "Retry-After": "60"}), nil, now)
 	if e.Reset.Sub(now) < 39*time.Minute {
 		t.Errorf("Reset später als Retry-After: %v", e.Reset.Sub(now))
 	}
 	// sekundär ohne Retry-After: eine Minute, nicht der Reset des Kontingents
 	e, ok = githubLimitFrom(limitResp(429, map[string]string{"X-RateLimit-Remaining": "40",
-		"X-RateLimit-Reset": itoa64(now.Add(50 * time.Minute).Unix())}), now)
+		"X-RateLimit-Reset": itoa64(now.Add(50 * time.Minute).Unix())}), nil, now)
 	if !ok || !e.Secondary || e.Reset.Sub(now) != time.Minute {
 		t.Errorf("sekundär: %+v", e)
 	}
 	if strings.Contains(e.Error(), "60 je Stunde") {
 		t.Errorf("Text sekundär: %s", e.Error())
 	}
-	e, _ = githubLimitFrom(limitResp(403, map[string]string{"X-RateLimit-Remaining": "40", "Retry-After": "300"}), now)
+	e, _ = githubLimitFrom(limitResp(403, map[string]string{"X-RateLimit-Remaining": "40", "Retry-After": "300"}), nil, now)
 	if !e.Secondary || e.Reset.Sub(now) != 300*time.Second {
 		t.Errorf("sekundär mit Retry-After: %+v", e)
+	}
+	// H1: 403 ohne Retry-After mit Rest-Kontingent – nur mit dem Text der sekundären Grenze
+	body := []byte(`{"message":"You have exceeded a secondary rate limit. Please wait a few minutes"}`)
+	e, ok = githubLimitFrom(limitResp(403, map[string]string{"X-RateLimit-Remaining": "40"}), body, now)
+	if !ok || !e.Secondary || e.Reset.Sub(now) != time.Minute {
+		t.Errorf("403 mit Text: %+v ok=%v", e, ok)
+	}
+	if _, ok = githubLimitFrom(limitResp(403, map[string]string{"X-RateLimit-Remaining": "40"}), []byte(`{"message":"Resource not accessible"}`), now); ok {
+		t.Error("anderes 403 darf keine Grenze sein")
 	}
 	// Aufrunden auf die nächste Minute
 	loc := time.Date(2026, 12, 8, 6, 19, 1, 0, time.Local)
@@ -241,5 +250,23 @@ func TestCheckGitHubUpdateLimitFallbackAndBlock(t *testing.T) {
 	_ = h.checkGitHubUpdate(ctx)
 	if api.Load() != apiBefore+1 {
 		t.Errorf("nach Ablauf keine Abfrage")
+	}
+}
+
+// H4: Die Art der Grenze wird mit der Sperre gespeichert; githubBlocked stellt den richtigen Text her.
+func TestGitHubBlockedKeepsKind(t *testing.T) {
+	var api, raw atomic.Int32
+	ghTestServer(t, func(w http.ResponseWriter, r *http.Request) {}, &api, &raw)
+	ctx := context.Background()
+	for _, secondary := range []bool{true, false} {
+		h := &Handler{}
+		_ = h.handleGitHubLimit(ctx, &githubRateLimitError{Reset: time.Now().Add(10 * time.Minute), Secondary: secondary})
+		var rl *githubRateLimitError
+		if !errors.As(h.githubBlocked(ctx), &rl) || rl.Secondary != secondary {
+			t.Fatalf("Art verloren: %+v", rl)
+		}
+		if strings.Contains(rl.Error(), "60 je Stunde") == secondary {
+			t.Errorf("Text passt nicht zur Art (sekundär=%v): %s", secondary, rl.Error())
+		}
 	}
 }
