@@ -2761,10 +2761,5 @@
  "Einträge auf Port 443 haben nur:": "443 numaralı bağlantı noktasında yalnızca şunların girişi var:",
  "Funnel ist eingeschaltet: Der Server ist öffentlich im Internet erreichbar. Betroffene Ports:": "Funnel açık: sunucu internetten herkese açık. Etkilenen bağlantı noktaları:",
  "Bitte je Port abschalten:": "Lütfen her bağlantı noktası için kapatın:",
- "F": "i",
- "V": "w",
- "V": "i",
- "P": "l",
- "П": "л",
  "Freigaben ansehen mit „tailscale funnel status“ und dort mit denselben Angaben abschalten (Vordergrund-Sitzung: Prozess beenden).": "Paylaşımları “tailscale funnel status” ile görüntüleyin ve aynı bilgilerle orada kapatın (ön plan oturumu: işlemi sonlandırın)."
 }
