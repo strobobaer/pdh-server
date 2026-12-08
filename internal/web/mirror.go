@@ -35,16 +35,18 @@ var errMirrorNotCreated = errors.New("Im Spiegel nicht verfügbar – wird beim 
 // Ausfallschutz-Befehle (pdh-ha-Socket) und das Einrichten der ESPHome-Umgebung
 // sowie „Jetzt prüfen“ und „Zurück zur vorigen Version“ bei ESPHome (jeder Server pflegt seine
 // Umgebung selbst; sie schreiben nichts in die Datenbank) und die Karte „Dieser Server“ der Seite
-// „Netzwerk“ (eigene Adresse fest einstellen, DNS ändern, bestätigen – nur dieser Server). Nicht
+// „Netzwerk“ (eigene Adresse fest einstellen, DNS ändern, bestätigen – nur dieser Server) und „Jetzt
+// prüfen“ bei cloudflared (fragt nur GitHub; Aktualisieren, Zurück und Neustart bleiben gesperrt). Nicht
 // dabei: Passwort vergessen, zurücksetzen und Pflichtwechsel (/login/forgot,
 // /login/reset, /login/change) – sie schreiben und bekommen die Sperrmeldung
 // statt einer falschen Bestätigung.
 func mirrorAllowedWrite(path string) bool {
 	switch path {
 	case "/login", "/login/rfid", "/logout", "/lang", "/api/v1/users/login", "/admin/server-config/esppdh/install",
-		"/admin/server-config/esppdh/check", "/admin/server-config/esppdh/rollback",
+		"/admin/server-config/esppdh/check", "/admin/server-config/esppdh/rollback", "/admin/server-config/cloudflared/check",
 		"/admin/network/server/fix", "/admin/network/server/dns", "/admin/network/server/confirm",
-		"/mcp": // KI-Zugang: nur lesende Werkzeuge (mcp.go), am Spiegel ohne „zuletzt genutzt“
+		"/mcp",                                  // KI-Zugang: nur lesende Werkzeuge (mcp.go), am Spiegel ohne „zuletzt genutzt“
+		"/schoner/start", "/schoner/entsperren": // Bildschirmschoner: wie Abmelden bzw. Anmelden (screensaver.go)
 		return true
 	}
 	return strings.HasPrefix(path, "/admin/server-config/ha/") || mirrorTIACheckRe.MatchString(path)

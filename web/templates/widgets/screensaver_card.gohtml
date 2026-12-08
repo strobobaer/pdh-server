@@ -1,0 +1,108 @@
+{{/* Karte „Bildschirmschoner“ unter Verwaltung → Gestaltung (screensaver_settings.go, Daten: saverCardData).
+     Ändern nur mit system.ui_defaults überall (CanEdit); sonst nur lesen. */}}
+{{define "screensaver_card"}}
+<section class="card" id="schoner">
+  <h2>{{t "Bildschirmschoner"}}</h2>
+  <p class="rule">{{t "Wird ein angemeldeter Bildschirm eine Weile nicht bedient, zeigt der Schoner die freigegebenen Folien des Infobildschirms. Welche Folien das sind, legt der Infobildschirm fest."}}</p>
+  {{if .Saved}}<p class="uc-saved"><i class="ti ti-check"></i> {{t "Gespeichert."}}</p>{{end}}
+  {{if .LoadErr}}<p class="rule"><i class="ti ti-alert-circle"></i> {{t "Die Einstellung ist gerade nicht lesbar – bitte später noch einmal öffnen."}}</p>
+  {{else}}
+  {{if .CanEdit}}
+  <form method="post" action="/admin/gestaltung/schoner" hx-post="/admin/gestaltung/schoner" hx-swap="none" hx-disabled-elt="find button" class="uc-saver-set">
+    <label class="uc-saver-check"><input type="checkbox" name="on" value="1"{{if .Settings.On}} checked{{end}}> {{t "Bildschirmschoner eingeschaltet"}}</label>
+    <label class="uc-saver-num"><span>{{t "Wartezeit (Minuten)"}}</span>
+      <input class="form-input" type="number" name="idle_minutes" value="{{.Settings.IdleMin}}" min="1" max="120" required></label>
+    <label class="uc-saver-num"><span>{{t "Sperre hält höchstens (Minuten)"}}</span>
+      <input class="form-input" type="number" name="lock_minutes" value="{{.Settings.LockMin}}" min="5" max="480" required></label>
+    <label class="uc-saver-num"><span>{{t "Ausweis gilt höchstens (Stunden)"}}</span>
+      <input class="form-input" type="number" name="pass_hours" value="{{.Settings.PassHours}}" min="1" max="24" required></label>
+    <label class="uc-saver-check"><input type="checkbox" name="wake" value="1"{{if .Settings.Wake}} checked{{end}}> {{t "Bildschirm wach halten"}}</label>
+    <p class="rule">{{t "Die Wartezeit ist nie länger als der Auto-Logout. Am anderen Server des Verbunds gilt eine Änderung nach spätestens einer Minute."}}</p>
+    <div><button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button></div>
+  </form>
+  {{else}}
+  <p class="rule"><i class="ti ti-lock"></i> {{t "Nur ansehen: Ändern dürfen Personen mit dem Recht „Oberfläche: Vorgaben für Firma und Rollen“ für alle Abteilungen."}}</p>
+  <ul class="uc-saver-list">
+    <li>{{if .Settings.On}}{{t "Bildschirmschoner eingeschaltet"}}{{else}}{{t "Bildschirmschoner ausgeschaltet"}}{{end}}</li>
+    <li>{{t "Wartezeit (Minuten)"}}: {{.Settings.IdleMin}}</li>
+    <li>{{t "Sperre hält höchstens (Minuten)"}}: {{.Settings.LockMin}}</li>
+    <li>{{t "Ausweis gilt höchstens (Stunden)"}}: {{.Settings.PassHours}}</li>
+    <li>{{if .Settings.Wake}}{{t "Bildschirm wach halten"}}{{else}}{{t "Bildschirm nicht wach halten"}}{{end}}</li>
+  </ul>
+  {{end}}
+
+  <h3 class="uc-saver-h">{{t "Profile"}}</h3>
+  <p class="rule">{{t "Ein Profil legt fest, welche Folien ein Bildschirm zeigt: die freigegebenen Folien seiner Abteilung. Jedes Gerät gehört zu einem Profil."}}</p>
+  <div class="uc-saver-rows">
+    {{range .Profiles}}{{$p := .}}
+    <div class="uc-saver-row">
+      {{if $.CanEdit}}
+      <form data-saver-profile="{{.ID}}" method="post" action="/admin/gestaltung/schoner/profil" hx-post="/admin/gestaltung/schoner/profil" hx-swap="none" hx-disabled-elt="find button" class="uc-saver-form">
+        <input type="hidden" name="id" value="{{.ID}}">
+        <input class="form-input" name="name" value="{{.Name}}" maxlength="100" required aria-label="{{t "Name des Profils"}}">
+        {{if .IsDefault}}
+        <span class="rule uc-saver-note"><i class="ti ti-info-circle"></i> {{t "Vorgabe – ohne Abteilung: zeigt nur Folien ohne Daten"}}</span>
+        <button type="submit" class="btn btn-small"><i class="ti ti-pencil"></i> {{t "Umbenennen"}}</button>
+        {{else}}
+        <select class="form-input" name="department_id" aria-label="{{t "Abteilung"}}">
+          <option value="">{{t "keine Abteilung"}}</option>
+          {{range $.Departments}}<option value="{{.ID}}"{{if eq .ID $p.DepartmentID}} selected{{end}}>{{.Name}}</option>{{end}}
+        </select>
+        <button type="submit" class="btn btn-small"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button>
+        {{end}}
+        <span class="rule uc-saver-note">{{.Devices}} {{t "Geräte"}}</span>
+      </form>
+      {{if not .IsDefault}}
+      <form method="post" action="/admin/gestaltung/schoner/profil/{{.ID}}/delete" hx-post="/admin/gestaltung/schoner/profil/{{.ID}}/delete" hx-swap="none" hx-disabled-elt="find button"
+            hx-confirm="{{t "Profil löschen? Seine Geräte zeigen danach die Vorgabe."}}">
+        <button type="submit" class="btn btn-small" aria-label="{{t "Profil löschen"}}" title="{{t "Profil löschen"}}"><i class="ti ti-trash"></i></button>
+      </form>
+      {{end}}
+      {{else}}
+      <span><b>{{.Name}}</b>{{if .IsDefault}} · {{t "Vorgabe – ohne Abteilung: zeigt nur Folien ohne Daten"}}{{else if .DepartmentName}} · {{.DepartmentName}}{{end}} · {{.Devices}} {{t "Geräte"}}</span>
+      {{end}}
+    </div>
+    {{end}}
+  </div>
+  {{if .CanEdit}}
+  <form method="post" action="/admin/gestaltung/schoner/profil" hx-post="/admin/gestaltung/schoner/profil" hx-swap="none" hx-disabled-elt="find button" class="uc-saver-form uc-saver-new">
+    <input type="hidden" name="id" value="">
+    <input class="form-input" name="name" maxlength="100" required placeholder="{{t "Name des neuen Profils"}}" aria-label="{{t "Name des neuen Profils"}}">
+    <select class="form-input" name="department_id" aria-label="{{t "Abteilung"}}">
+      <option value="">{{t "keine Abteilung"}}</option>
+      {{range .Departments}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+    </select>
+    <button type="submit" class="btn btn-small"><i class="ti ti-plus"></i> {{t "Profil anlegen"}}</button>
+  </form>
+  {{end}}
+
+  <h3 class="uc-saver-h">{{t "Geräte"}}</h3>
+  {{if .Devices}}
+  <div class="uc-saver-rows">
+    {{range .Devices}}{{$d := .}}
+    <div class="uc-saver-row">
+      <span class="uc-saver-dev"><i class="ti ti-device-desktop"></i> <b>{{.Name}}</b>
+        <span class="rule uc-saver-note">{{t "zuletzt gesehen"}}: {{if .LastSeen}}{{.LastSeen}}{{else}}{{t "noch nie"}}{{end}}</span></span>
+      {{if $.CanEdit}}
+      <form method="post" action="/admin/gestaltung/schoner/geraet/{{.ID}}" hx-post="/admin/gestaltung/schoner/geraet/{{.ID}}" hx-swap="none" hx-disabled-elt="find button" class="uc-saver-form">
+        <select class="form-input" name="profile_id" aria-label="{{t "Profil des Geräts"}}">
+          {{range $.Profiles}}<option value="{{.ID}}"{{if eq .ID $d.ProfileID}} selected{{end}}>{{.Name}}</option>{{end}}
+        </select>
+        <button type="submit" class="btn btn-small"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button>
+      </form>
+      <form method="post" action="/admin/gestaltung/schoner/geraet/{{.ID}}/delete" hx-post="/admin/gestaltung/schoner/geraet/{{.ID}}/delete" hx-swap="none" hx-disabled-elt="find button"
+            hx-confirm="{{t "Gerät entfernen? Der Bildschirm zeigt danach die Vorgabe."}}">
+        <button type="submit" class="btn btn-small" aria-label="{{t "Gerät entfernen"}}" title="{{t "Gerät entfernen"}}"><i class="ti ti-trash"></i></button>
+      </form>
+      {{else}}
+      {{range $.Profiles}}{{if eq .ID $d.ProfileID}}<span>{{.Name}}</span>{{end}}{{end}}
+      {{end}}
+    </div>
+    {{end}}
+  </div>
+  {{else}}
+  <p class="rule">{{t "Noch kein Gerät zugeordnet. Zugeordnet wird am PC selbst: Verwaltung › Systemeinstellungen › Stammdaten & Gestaltung › Bildschirmschoner dieses Geräts."}}</p>
+  {{end}}
+  {{end}}
+</section>
+{{end}}

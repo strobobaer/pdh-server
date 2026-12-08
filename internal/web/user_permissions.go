@@ -3,9 +3,12 @@ package web
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+
+	"pdh/pkg/response"
 )
 
 // UserPermissionRow beschreibt eine Berechtigung im Kontext eines
@@ -134,6 +137,15 @@ func (h *Handler) UserPermissionSetWeb(w http.ResponseWriter, r *http.Request) {
 	if dept != "" && !h.departmentExists(r, dept) {
 		http.Error(w, "Abteilung nicht gefunden", http.StatusBadRequest)
 		return
+	}
+	// Schoner-Benutzer: nur Ansichtsrechte in der Abteilung des Profils erlauben (Verbieten/Zurücknehmen bleibt möglich)
+	if mode == "allow" && h.isSaverUser(r.Context(), id) {
+		var profDept string
+		if err := h.db.QueryRow(r.Context(), `SELECT COALESCE(department_id::text, '') FROM screensaver_profiles WHERE system_user_id = $1::uuid`, id).Scan(&profDept); err != nil ||
+			profDept == "" || !strings.EqualFold(dept, profDept) || !slices.Contains(saverViewPerms, key) {
+			response.Fail(w, http.StatusConflict, errSaverUser)
+			return
+		}
 	}
 	if mode == "allow" && !h.mayGrantIn(r, key, dept) {
 		http.Error(w, "Du kannst nur Rechte vergeben, die du selbst hast – und nur in deinen Abteilungen", http.StatusForbidden)

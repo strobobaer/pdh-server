@@ -403,9 +403,15 @@ func TestInfraRecordsWithoutJIT(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := string(src)
+	s := strings.ReplaceAll(string(src), "\r\n", "\n") // Arbeitskopie unter Windows mit CRLF
 	i := strings.Index(s, "func (h *Handler) loadInfraRecords(")
+	if i < 0 {
+		t.Fatal("loadInfraRecords nicht gefunden")
+	}
 	j := strings.Index(s[i:], "\n}\n")
+	if j < 0 {
+		t.Fatal("Ende von loadInfraRecords nicht gefunden")
+	}
 	body := s[i : i+j]
 	if !strings.Contains(body, "h.queryWithoutJIT(") || strings.Contains(body, "h.db.Query") {
 		t.Error("loadInfraRecords: Abfragen nur über queryWithoutJIT (Befund A1, JIT-Übersetzung je Aufruf)")

@@ -713,7 +713,7 @@ async function renderSide(){
     } catch(e){ body.textContent = e.message; }
   } else {
     $('chat-side-title').textContent = 'Nachrichten durchsuchen';
-    body.innerHTML = `<input class="form-input" id="side-q" placeholder="Suchbegriff (alle Chats)" style="margin-bottom:8px"><div id="side-hits"></div>`;
+    body.innerHTML = `<input class="form-input" id="side-q" data-saver-ignore placeholder="Suchbegriff (alle Chats)" style="margin-bottom:8px"><div id="side-hits"></div>`;
     let t; $('side-q').addEventListener('input', e => { clearTimeout(t); t = setTimeout(() => search(e.target.value), 300); });
     $('side-q').focus();
   }

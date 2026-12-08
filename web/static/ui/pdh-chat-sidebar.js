@@ -222,8 +222,8 @@
     $('sc-send').onclick = send;
     $('sc-input').addEventListener('keydown', function(e){ if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); send(); } });
     bootstrap().catch(function(){});
-    const es = new EventSource('/chat/stream');
-    es.addEventListener('chat', function(e){
+    let es = null;
+    function onChat(e){
       const ev = JSON.parse(e.data);
       if(!S.loaded) return;
       if(ev.type === 'message') onMessage(ev.data);
@@ -234,8 +234,22 @@
         S.convs[ev.data.conversation_id].unread = 0; S.convs[ev.data.conversation_id].mentions = 0;
         updateBadges(); if(!S.current) renderList();
       } else if(ev.type === 'refresh') bootstrap().catch(function(){});
+    }
+    // Strom über die Hülle von pdh-saver.js: der Bildschirmschoner schließt ihn beim Anspringen; nach dem
+    // Entsperren baut ihn die Seitenleiste selbst neu auf und holt den Stand nach.
+    function connect(){
+      es = new EventSource('/chat/stream');
+      es.pdhSelfRenew = true;
+      es.addEventListener('chat', onChat);
+    }
+    connect();
+    document.addEventListener('pdh:saver', function(e){
+      if(!e.detail || e.detail.t !== 'ende') return;
+      if(es) es.close();
+      connect();
+      bootstrap().catch(function(){});
     });
-    window.addEventListener('pagehide', function(){ es.close(); });
+    window.addEventListener('pagehide', function(){ if(es) es.close(); });
   });
   // wird von activateContextTab aufgerufen, wenn der Chat-Reiter sichtbar wird
   window.pdhSideChat = {

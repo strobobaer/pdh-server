@@ -230,6 +230,7 @@
   let dirty = false; ta.addEventListener('input', () => dirty = true);
   document.getElementById('ms-edit').addEventListener('submit', () => dirty = false);
   window.addEventListener('beforeunload', e => { if(dirty){ e.preventDefault(); e.returnValue = ''; } });
+  (window.pdhDirtyChecks = window.pdhDirtyChecks || []).push(() => dirty); // Bildschirmschoner: sperren statt abmelden
 })();
 </script>
 {{end}}

@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"pdh/internal/hostnet"
@@ -81,6 +82,29 @@ type updateAgent struct {
 	updRelease      func()                                                   // Sperre des laufenden PDH-Updates (a.mu)
 	osOutDir        string                                                   // Ausgabeordner der Einheiten; leer = /run/pdh-os; Test-Haken
 	stateWrite      func(path string, v any) error                           // nil = writeStateJSON; Test-Haken
+
+	cfd              cfdRuntime // cloudflared-Update: Auftrag, Zustand, Sperre (cfd_job.go)
+	cfdBeforeInstall func()     // Test-Haken: im Schritt „laden“ direkt vor dem Umschalten auf „einspielen“ (cfd_job.go)
+
+	// cloudflared-Update (cfd_*.go): Nähte und Pfade, alle leer = Betrieb
+	cfdCmd       func(ctx context.Context, name string, args ...string) ([]byte, error) // nil = exec.CommandContext (LC_ALL=C, 30 s)
+	cfdUnit      func(ctx context.Context, c unitCall) ([]byte, error)                  // nil = execUnit
+	cfdUsrBin    string                                                                 // "" = /usr/bin/cloudflared
+	cfdBinDir    string                                                                 // "" = /usr/local/bin
+	cfdGoArch    string                                                                 // "" = runtime.GOARCH
+	cfdOutDir    string                                                                 // "" = /run/pdh-cfd
+	cfdUnitSeq   atomic.Int64                                                           // Zähler für Einheitsnamen, getrennt von osNewUnit
+	cfdAPIBase   string                                                                 // "" = https://api.github.com/repos/cloudflare/cloudflared; nur im Code gesetzt
+	cfdDLBase    string                                                                 // "" = https://github.com/cloudflare/cloudflared/releases/download
+	cfdHTTP      *http.Client                                                           // nil = eigener Client (Abfrage 20 s, Herunterladen 10 min)
+	cfdAllowHost func(host string) bool                                                 // nil = github.com und deren Ablage; gilt nur fürs Herunterladen
+	cfdCacheDir  string                                                                 // "" = /var/cache/pdh-updater/cloudflared
+	cfdMaxBytes  int64                                                                  // 0 = 100 MB
+	cfdPorts     []int                                                                  // Ports von /ready; nil = 20241–20245
+	cfdHost      string                                                                 // "" = 127.0.0.1
+	cfdPortsOf   func(pid int) ([]int, error)                                           // nil = über /proc (fd, net/tcp, tcp6)
+	cfdProcRoot  string                                                                 // "" = /proc
+	cfdExeOf     func(pid int) string                                                   // nil = Readlink(<procRoot>/<pid>/exe)
 }
 
 type limitedBuffer struct {
@@ -129,6 +153,7 @@ func main() {
 		agent.loadOSState()                                // Haken „beim PDH-Update mit aktualisieren“ (os_update.go)
 		agent.loadSingleJob()                              // offener Auftrag (Einzelserver) läuft weiter
 		agent.loadOSJob()                                  // offener Auftrag „Betriebssystem“ läuft weiter (os_job.go)
+		agent.cfdLoad()                                    // offener cloudflared-Auftrag läuft weiter (cfd_job.go)
 		go agent.pruneVersionOrphans(context.Background()) // verwaiste ESPHome-Kandidaten (esppdh_versions.go)
 		go agent.netResume(context.Background())           // wartende Netzwerk-Änderung nach Neustart (net.go)
 	}
@@ -190,6 +215,7 @@ func main() {
 	mux.Handle("GET /v1/window", agent.authorized(http.HandlerFunc(agent.windowGetHandler)))
 	mux.Handle("POST /v1/window", agent.authorized(http.HandlerFunc(agent.windowPostHandler)))
 	mux.Handle("DELETE /v1/window/faulty/{commit}", agent.authorized(http.HandlerFunc(agent.windowFaultyDeleteHandler)))
+	agent.cfdRoutes(mux) // cloudflared aktuell halten (cfd_api.go)
 
 	server := &http.Server{
 		Addr:              listen,

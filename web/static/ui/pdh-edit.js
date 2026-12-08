@@ -156,5 +156,7 @@
   });
 
   window.pdhEdit = api;
+  // Bildschirmschoner: ungespeicherte Schritte oder ein laufendes Speichern sperren statt abzumelden
+  (window.pdhDirtyChecks = window.pdhDirtyChecks || []).push(function () { return steps.length > 0 || !!saving; });
   paint();
 })();

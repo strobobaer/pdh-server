@@ -129,23 +129,23 @@
     <tbody class="pm-group" data-cat="Vorgänge">
       <tr class="pm-head" onclick="pmToggle(this.parentNode, event)">
         <td class="pm-first"><i class="ti ti-chevron-down"></i>Vorgänge<span class="pm-n">2</span></td>
-        <td><input type="checkbox" class="pm-gcb" data-role="r0" disabled onclick="event.stopPropagation()" onchange="pmGroupSet(this)" aria-label="Alle Rechte der Gruppe Vorgänge für Administrator" title="Ganze Gruppe für Administrator"></td><td><input type="checkbox" class="pm-gcb" data-role="r1"  onclick="event.stopPropagation()" onchange="pmGroupSet(this)" aria-label="Alle Rechte der Gruppe Vorgänge für Manager" title="Ganze Gruppe für Manager"></td><td><input type="checkbox" class="pm-gcb" data-role="r2"  onclick="event.stopPropagation()" onchange="pmGroupSet(this)" aria-label="Alle Rechte der Gruppe Vorgänge für Mitarbeiter" title="Ganze Gruppe für Mitarbeiter"></td>
+        <td><input type="checkbox" class="pm-gcb" data-saver-ignore data-role="r0" disabled onclick="event.stopPropagation()" onchange="pmGroupSet(this)" aria-label="Alle Rechte der Gruppe Vorgänge für Administrator" title="Ganze Gruppe für Administrator"></td><td><input type="checkbox" class="pm-gcb" data-saver-ignore data-role="r1"  onclick="event.stopPropagation()" onchange="pmGroupSet(this)" aria-label="Alle Rechte der Gruppe Vorgänge für Manager" title="Ganze Gruppe für Manager"></td><td><input type="checkbox" class="pm-gcb" data-saver-ignore data-role="r2"  onclick="event.stopPropagation()" onchange="pmGroupSet(this)" aria-label="Alle Rechte der Gruppe Vorgänge für Mitarbeiter" title="Ganze Gruppe für Mitarbeiter"></td>
       </tr>
       
       <tr class="pm-row" data-s="Störungen ansehen faults.view Vorgänge">
         <td class="pm-first">Störungen ansehen<span class="rl-key">faults.view</span></td>
         
-        <td><input type="checkbox" class="pm-cb" data-role="r0" data-perm="p1" data-grant="1" checked
+        <td><input type="checkbox" class="pm-cb" data-saver-ignore data-role="r0" data-perm="p1" data-grant="1" checked
              disabled title="Rang zu niedrig, um Administrator zu bearbeiten"
              onchange="saveMatrixCell(this)" aria-label="Störungen ansehen für Administrator">
              </td>
         
-        <td><input type="checkbox" class="pm-cb" data-role="r1" data-perm="p1" data-grant="1" checked
+        <td><input type="checkbox" class="pm-cb" data-saver-ignore data-role="r1" data-perm="p1" data-grant="1" checked
              title="Störungen ansehen – Manager"
              onchange="saveMatrixCell(this)" aria-label="Störungen ansehen für Manager">
              <button type="button" class="pm-dep set" data-dep="d1" onclick="pmDept(this)" title="Gilt nur in: Instandhaltung (mit Unterabteilungen)" aria-label="Abteilung für Störungen ansehen – Manager">Instandhaltung</button></td>
         
-        <td><input type="checkbox" class="pm-cb" data-role="r2" data-perm="p1" data-grant="1" 
+        <td><input type="checkbox" class="pm-cb" data-saver-ignore data-role="r2" data-perm="p1" data-grant="1" 
              title="Störungen ansehen – Mitarbeiter"
              onchange="saveMatrixCell(this)" aria-label="Störungen ansehen für Mitarbeiter">
              <button type="button" class="pm-dep" data-dep="" onclick="pmDept(this)" title="Gilt in allen Abteilungen – antippen, um auf eine Abteilung zu begrenzen" aria-label="Abteilung für Störungen ansehen – Mitarbeiter"><i class="ti ti-building" aria-hidden="true"></i></button></td>
@@ -155,17 +155,17 @@
       <tr class="pm-row" data-s="Störungen bearbeiten faults.edit Vorgänge">
         <td class="pm-first">Störungen bearbeiten<span class="rl-key">faults.edit</span></td>
         
-        <td><input type="checkbox" class="pm-cb" data-role="r0" data-perm="p2" data-grant="" checked
+        <td><input type="checkbox" class="pm-cb" data-saver-ignore data-role="r0" data-perm="p2" data-grant="" checked
              disabled title="Rang zu niedrig, um Administrator zu bearbeiten"
              onchange="saveMatrixCell(this)" aria-label="Störungen bearbeiten für Administrator">
              </td>
         
-        <td><input type="checkbox" class="pm-cb" data-role="r1" data-perm="p2" data-grant="" 
+        <td><input type="checkbox" class="pm-cb" data-saver-ignore data-role="r1" data-perm="p2" data-grant="" 
              disabled title="Kannst du nicht vergeben – du hast dieses Recht selbst nicht"
              onchange="saveMatrixCell(this)" aria-label="Störungen bearbeiten für Manager"><i class="ti ti-lock pm-lock" aria-hidden="true"></i>
              <button type="button" class="pm-dep" data-dep="" onclick="pmDept(this)" title="Gilt in allen Abteilungen – antippen, um auf eine Abteilung zu begrenzen" aria-label="Abteilung für Störungen bearbeiten – Manager"><i class="ti ti-building" aria-hidden="true"></i></button></td>
         
-        <td><input type="checkbox" class="pm-cb" data-role="r2" data-perm="p2" data-grant="" 
+        <td><input type="checkbox" class="pm-cb" data-saver-ignore data-role="r2" data-perm="p2" data-grant="" 
              disabled title="Kannst du nicht vergeben – du hast dieses Recht selbst nicht"
              onchange="saveMatrixCell(this)" aria-label="Störungen bearbeiten für Mitarbeiter"><i class="ti ti-lock pm-lock" aria-hidden="true"></i>
              <button type="button" class="pm-dep" data-dep="" onclick="pmDept(this)" title="Gilt in allen Abteilungen – antippen, um auf eine Abteilung zu begrenzen" aria-label="Abteilung für Störungen bearbeiten – Mitarbeiter"><i class="ti ti-building" aria-hidden="true"></i></button></td>
@@ -193,6 +193,8 @@ async function saveRoleDepartment(sel, roleId){
       body: 'department_id=' + encodeURIComponent(sel.value)
     });
     if(!res.ok) throw new Error((await res.text()) || ('HTTP ' + res.status));
+    
+    for(const o of sel.options) o.defaultSelected = o.value === sel.value;
   }catch(e){ alert('Abteilung konnte nicht gespeichert werden: ' + e.message); location.reload(); }
   sel.disabled = false;
 }

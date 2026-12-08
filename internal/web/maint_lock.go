@@ -513,8 +513,20 @@ func (h *Handler) maintStatus(w http.ResponseWriter, r *http.Request) {
 			out["countdown_until"] = v.CountdownUntil.UTC().Format(time.RFC3339)
 		}
 		h.maintStatusExtra(r, v, out)
+		if warn := h.cfdWarnFor(r); warn != "" { // dauerhafte Warnung „Tunnel gestört“ (cloudflared_watch.go)
+			out["cfd_warn"] = warn
+		}
 		_ = json.NewEncoder(w).Encode(out)
 		return
+	}
+	// gesperrt: auch hier bleibt die Warnung sichtbar
+	if warn := h.cfdWarnFor(r); warn != "" {
+		var m map[string]any
+		if raw, err := json.Marshal(v); err == nil && json.Unmarshal(raw, &m) == nil {
+			m["cfd_warn"] = warn
+			_ = json.NewEncoder(w).Encode(m)
+			return
+		}
 	}
 	_ = json.NewEncoder(w).Encode(v)
 }
@@ -648,7 +660,7 @@ func (h *Handler) maintLoginPost(w http.ResponseWriter, r *http.Request, v ha.Up
 		h.renderMaintScreen(w, r, http.StatusServiceUnavailable, maintScreenData{View: v, ShowLogin: true, Err: tr(h.requestLang(r), "Anmeldung gerade nicht möglich. Bitte später erneut versuchen.")})
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: "pdh_token", Value: token, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
+	setSessionCookie(w, r, &http.Cookie{Value: token, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: user.ID, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	authLog(r, true, "wartung", email, user.ID, name, "")
 	http.Redirect(w, r, "/wartung", http.StatusSeeOther)

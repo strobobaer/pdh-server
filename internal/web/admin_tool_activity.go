@@ -77,5 +77,19 @@ func sessionKey(r *http.Request) string {
 // ein Administrator in dieser Sitzung code-server, n8n oder pgAdmin offen hat.
 func (h *Handler) AdminToolsActive(w http.ResponseWriter, r *http.Request) {
 	active := h.actorIsAdmin(r) && h.toolAct.active(sessionKey(r), time.Now())
-	writeJSON(w, http.StatusOK, map[string]bool{"active": active})
+	out := map[string]any{"active": active}
+	// Schlüssel der eigenen Person (wie userKey in pdh-boot): pdh-saver.js entsperrt über den Kanal nur, wenn die
+	// Sitzung derselben Person gehört. Nie die Kennung selbst, nie die einer anderen Person.
+	if u := getUser(r); u != nil && u.ID != "" {
+		out["user"] = openedUserKey(u.ID)
+	}
+	// Beginn der Sitzung (iat des Tokens, Unix-Sekunden) und Serverzeit (ms): pdh-saver.js löst eine lokale Sperre
+	// nur mit einer Sitzung, die nach dem Sperrbeginn ausgestellt wurde – nicht, weil die alte noch gilt.
+	out["now"] = time.Now().UnixMilli()
+	if c, err := r.Cookie("pdh_token"); err == nil && c.Value != "" {
+		if tok := h.parseSessionToken(c.Value); tok.problem == "" && tok.iat > 0 {
+			out["since"] = tok.iat
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
 }

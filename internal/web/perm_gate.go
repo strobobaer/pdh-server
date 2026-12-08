@@ -95,6 +95,10 @@ func recordDeptQuery(refType string) string {
 		// PDH-App: Abteilung der Geräteanfrage (ohne Abteilung: leer; die App-Seiten
 		// verlangen dann das globale Recht, siehe appAdminIn)
 		q = `SELECT department_id::text FROM app_requests WHERE id = $1::uuid AND department_id IS NOT NULL`
+	} else if refType == "screensaver_profile" {
+		// Bildschirmschoner-Profil: eigene Abteilung (ohne Abteilung: leer – Zuordnen verlangt dann das Recht
+		// überall, saverMayAssign)
+		q = `SELECT department_id::text FROM screensaver_profiles WHERE id = $1::uuid AND department_id IS NOT NULL`
 	} else if refType == "infrastructure" {
 		q = `SELECT department_id::text FROM infrastructure_department WHERE infrastructure_id = $1::uuid`
 	} else if refType == "storage" {
@@ -464,6 +468,10 @@ var gateRules = []gateRule{
 	gr(wPost, permCertsAdmin, "", false, `^/admin/server-config/certs/remove$`),
 	gr(wPost, permCloudflare, "", false, `^/admin/server-config/certs/strict$`),
 	gr(wPost, permCloudflare, "", false, `^/admin/server-config/cloudflare/mtls-(?:off|on)$`),
+	// cloudflared auf diesem Server: prüfen, aktualisieren, zurück, neu starten (cloudflared_update.go); die
+	// Prüfung „überall“ und system.server_config macht der Handler
+	gr(wPost, permCloudflare, gateEverywhere, false, `^/admin/server-config/cloudflared/(?:check|install|rollback|restart|ask-cancel)$`),
+	gr(wPost, permMaintAbort, gateEverywhere, false, `^/admin/server-config/cloudflared/abort$`),
 	gr(wPost, permCerts, "", false, `^/admin/server-config/certs/(?:settings|add|issue)$`),
 	gr(wPost, permUnifi, "", false, `^/admin/server-config/(?:unifi|unifi/confirm|certs/lan|certs/lan6)$`), // Reiter „UniFi“ und Namen im Haus
 	gr(wPost, permOmada, "", false, `^/admin/server-config/omada(?:/confirm|/check)?$`),                    // Reiter „Omada“
@@ -477,10 +485,16 @@ var gateRules = []gateRule{
 	gr(wPost, permOSUpdate, gateEverywhere, false, `^/core/settings/os-update/(?:check|install|config)$`),
 	// Seite „Gestaltung“: Firmenvorgaben des neuen Rahmens (ui_frame.go, nav_areas.go)
 	gr(wPost, permUIDefaults, "", false, `^/admin/gestaltung/(?:frame|areas|zuordnen|zuordnen/reset|startseite-rolle)$`),
+	// Karte „Bildschirmschoner“: Firmeneinstellung, Profile, Geräte – nur mit dem Recht überall (screensaver_settings.go)
+	gr(wPost, permUIDefaults, gateEverywhere, false, `^/admin/gestaltung/schoner(?:/profil(?:`+gID+`/delete)?|/geraet`+gID+`(?:/delete)?)?$`),
 	// Cockpit der Core-Einstellungen: Firmenvorgabe nur mit Oberflächen-Vorgaben überall (cockpit.go)
 	gr(wPost, permUIDefaults, gateEverywhere, false, `^/core/settings/cockpit/default$`),
 	// Infobildschirm: Folien anlegen, ändern, verschieben, löschen mit terminal.slides.edit
 	gr(wPost, permTerminalSlides, "", false, `^/terminal-slides(?:`+gID+`(?:/delete|/move)?)?/?$`),
+	// … und Folien für den Bildschirmschoner freigeben (der Handler verlangt zusätzlich terminal.slides.edit)
+	gr(wPost, permSaverRelease, gateEverywhere, false, `^/terminal-slides`+gID+`/schoner$`),
+	// … und den eigenen Browser einem Schoner-Profil zuordnen (Aufgabe 9; Start und Entsperren brauchen kein Recht)
+	gr(wPost, permSaverAssign, "", false, `^/schoner/geraet$`),
 	// Karte „Dieser Server“: Adresse fest einstellen, DNS ändern, bestätigen nur mit system.server_config
 	// (der Handler verlangt zusätzlich die Rolle Administrator, canServerConfig)
 	gr(wPost, "system.server_config", "", false, `^/admin/network/server/(?:fix|dns|confirm)$`),

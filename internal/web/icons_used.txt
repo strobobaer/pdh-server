@@ -144,6 +144,7 @@ ti-clock-pause
 ti-clock-play
 ti-clock-up
 ti-cloud
+ti-cloud-cog
 ti-cloud-download
 ti-cloud-lock
 ti-cloud-plus
@@ -422,6 +423,7 @@ ti-thumb-down
 ti-thumb-up
 ti-ticket
 ti-timeline
+ti-toggle-left
 ti-toggle-right
 ti-tool
 ti-tools

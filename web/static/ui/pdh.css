@@ -1048,6 +1048,14 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 .rr-msg{min-height:1em;margin:0 0 var(--sp-2);color:var(--err);font-size:var(--fs-sm)}
 .rr-msg:empty{display:none}
 .rr-bar{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:var(--sp-2)}
+/* Bildschirmschoner (pdh-saver.js): Ebene über der ganzen Seite, darunter ist alles inert */
+.pdh-saver-layer{position:fixed;inset:0;z-index:2147483000;background:var(--bg)}
+.pdh-saver-layer iframe{display:block;width:100%;height:100%;border:0}
+/* Lokale Ebene (PDH nicht erreichbar): nur der Hinweis, gesperrt bis der Server wieder antwortet */
+.pdh-saver-local{display:flex;flex-direction:column;gap:var(--sp-4);align-items:center;justify-content:center;padding:var(--sp-6);color:var(--text)}
+.pdh-saver-local p{margin:0;font-size:var(--fs-xl);text-align:center}
+.pdh-saver-local:focus{outline:none}
+@media print{html.pdh-saver-on body>*{display:none!important}}
 
 /* Anlage im Bau: Hinweisseite statt der Anlage (infra_construction.gohtml, construction_guard.go) */
 .cn-hint{position:relative;overflow:hidden;max-width:720px;margin:var(--sp-6) auto;padding:var(--sp-6);background:var(--bg2);border:1px solid var(--border);border-radius:var(--r-m)}

@@ -71,7 +71,13 @@ type terminalSlide struct {
 	TaskUntil                        string   // Aufgabenfolie, Zeitraum date: letzter Fälligkeitstag (JJJJ-MM-TT)
 	YearMode                         string   // Projektfolie: current, next, rolling
 	OnlyActive                       bool     // Projektfolie: nur Projekte mit Status „aktiv“
-	UpdatedAt                        time.Time
+	SaverRelease                     bool     // für den Bildschirmschoner freigegeben (Migration 261; Vorgabe aus)
+	// SaverKeep: nur das Speichern darf es setzen – der Speichernde hat screensaver.release. Ohne dieses Kennzeichen
+	// nimmt jede inhaltliche Änderung die Freigabe zurück (im Zweifel verschließen). Wird nie aus der Datenbank gelesen.
+	SaverKeep bool
+	// SaverRevoked: Ausgabe von saveTerminalSlide – die Änderung hat eine Freigabe zurückgenommen (aus derselben Anweisung).
+	SaverRevoked bool
+	UpdatedAt    time.Time
 }
 
 // errSlideNeedsImage: Bildfolie ohne (vorhandenes) Bild – ein Eingabefehler, kein Datenbankfehler.
@@ -279,13 +285,13 @@ func validateTerminalSlide(s *terminalSlide) error {
 const slideColumns = `id::text, position, kind, title, body, image_type, COALESCE(infra_ids, '{}')::text[],
 	show_faults, show_tickets, duration_seconds, active, stats_days, url, reload_minutes,
 	plan_range, plan_days, COALESCE(department_ids, '{}')::text[], COALESCE(shift_plan_id::text, ''),
-	task_range, COALESCE(task_until::text, ''), year_mode, only_active, updated_at`
+	task_range, COALESCE(task_until::text, ''), year_mode, only_active, screensaver_release, updated_at`
 
 func scanSlide(row pgx.Row) (terminalSlide, error) {
 	var s terminalSlide
 	err := row.Scan(&s.ID, &s.Position, &s.Kind, &s.Title, &s.Body, &s.ImageType, &s.InfraIDs,
 		&s.ShowFaults, &s.ShowTickets, &s.DurationSeconds, &s.Active, &s.StatsDays, &s.URL, &s.ReloadMinutes, &s.PlanRange, &s.PlanDays, &s.DepartmentIDs, &s.ShiftPlanID,
-		&s.TaskRange, &s.TaskUntil, &s.YearMode, &s.OnlyActive, &s.UpdatedAt)
+		&s.TaskRange, &s.TaskUntil, &s.YearMode, &s.OnlyActive, &s.SaverRelease, &s.UpdatedAt)
 	return s, err
 }
 
@@ -388,22 +394,41 @@ func (h *Handler) saveTerminalSlide(ctx context.Context, s *terminalSlide) error
 			}
 		}
 		// Bild: andere Art = löschen; image mit neuem Bild = ersetzen; sonst behalten.
-		tag, err := h.db.Exec(ctx, `
+		var was, now bool
+		err := h.db.QueryRow(ctx, `
 			UPDATE terminal_slides SET kind = $2, title = $3, body = $4,
 				image = CASE WHEN $2 <> 'image' THEN NULL WHEN $5::bytea IS NOT NULL THEN $5::bytea ELSE image END,
 				image_type = CASE WHEN $2 <> 'image' THEN '' WHEN $5::bytea IS NOT NULL THEN $6 ELSE image_type END,
 				infra_ids = $7::uuid[], show_faults = $8, show_tickets = $9, duration_seconds = $10, active = $11,
 				stats_days = $12, url = $13, reload_minutes = $14, plan_range = $15, plan_days = $16, department_ids = $17::uuid[],
-				task_range = $18, task_until = NULLIF($19, '')::date, year_mode = $20, only_active = $21, shift_plan_id = NULLIF($22, '')::uuid, updated_at = NOW()
-			WHERE id = $1::uuid`,
+				task_range = $18, task_until = NULLIF($19, '')::date, year_mode = $20, only_active = $21, shift_plan_id = NULLIF($22, '')::uuid, updated_at = NOW(),
+				-- Freigabe für den Bildschirmschoner: ohne das Recht nimmt jede Änderung am Inhalt sie zurück
+				-- (nur „aktiv“ und die Reihenfolge zählen nicht). Die rechten Seiten sehen noch die alten Werte.
+				screensaver_release = CASE WHEN $23::boolean THEN screensaver_release
+					WHEN kind IS DISTINCT FROM $2 OR title IS DISTINCT FROM $3 OR body IS DISTINCT FROM $4
+						OR $5::bytea IS NOT NULL
+						OR COALESCE(infra_ids, '{}') IS DISTINCT FROM $7::uuid[]
+						OR show_faults IS DISTINCT FROM $8 OR show_tickets IS DISTINCT FROM $9
+						OR duration_seconds IS DISTINCT FROM $10
+						OR stats_days IS DISTINCT FROM $12 OR url IS DISTINCT FROM $13 OR reload_minutes IS DISTINCT FROM $14
+						OR plan_range IS DISTINCT FROM $15 OR plan_days IS DISTINCT FROM $16
+						OR COALESCE(department_ids, '{}') IS DISTINCT FROM $17::uuid[]
+						OR task_range IS DISTINCT FROM $18 OR task_until IS DISTINCT FROM NULLIF($19, '')::date
+						OR year_mode IS DISTINCT FROM $20 OR only_active IS DISTINCT FROM $21
+						OR shift_plan_id IS DISTINCT FROM NULLIF($22, '')::uuid
+					THEN false ELSE screensaver_release END
+			FROM (SELECT screensaver_release AS was FROM terminal_slides WHERE id = $1::uuid FOR UPDATE) prev
+			WHERE id = $1::uuid
+				RETURNING prev.was, screensaver_release`,
 			s.ID, s.Kind, s.Title, s.Body, img, imgType, infra, s.ShowFaults, s.ShowTickets, s.DurationSeconds, s.Active, s.StatsDays, s.URL, s.ReloadMinutes,
-			s.PlanRange, s.PlanDays, depts, s.TaskRange, s.TaskUntil, s.YearMode, s.OnlyActive, s.ShiftPlanID)
+			s.PlanRange, s.PlanDays, depts, s.TaskRange, s.TaskUntil, s.YearMode, s.OnlyActive, s.ShiftPlanID, s.SaverKeep).Scan(&was, &now)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return pgx.ErrNoRows
+		}
 		if err != nil {
 			return err
 		}
-		if tag.RowsAffected() == 0 {
-			return pgx.ErrNoRows
-		}
+		s.SaverRevoked = was && !now
 	}
 	h.notifySlideTerminals()
 	return nil
@@ -505,6 +530,8 @@ func (h *Handler) slidesVersion(ctx context.Context) (string, error) {
 
 // notifySlideTerminals meldet allen Terminal-Benutzern mit global_screen oder saver_slides, dass sich die Folien geändert haben.
 func (h *Handler) notifySlideTerminals() {
+	// Jede Änderung an den Folien (Anlegen, Ändern, Löschen, Verschieben, Freigabe) betrifft auch den Schoner.
+	h.saverSlidesChanged()
 	if h.db == nil {
 		return
 	}

@@ -74,6 +74,9 @@
 <script>
 (function () {
   'use strict';
+  // Übersetzte Texte des Kreisdiagramms (derselbe Code wie im Player pdh-slides.js, dort über pdhT)
+  var TX = {'+%d weitere': {{t "+%d weitere"}}};
+  var T = function (s) { return TX[s] != null ? TX[s] : s; };
   // Texte des Kreisdiagramms je Art (ohne Angabe: die der Rüstzeiten). Ordnung &
   // Sauberkeit hat nur einen Grund – nichts zum Aufklappen.
   var PIE_TX = {{if eq .Art "clean"}}{one: {{t "Eintrag"}}, many: {{t "Einträge"}}, none: {{t "Keine abgeschlossenen Einträge Ordnung & Sauberkeit"}},
@@ -226,7 +229,7 @@
     });
     if (shown < entries.length) {
       var more = document.createElement('li');
-      more.textContent = '+' + (entries.length - shown) + ' weitere';
+      more.textContent = T('+%d weitere').replace('%d', entries.length - shown);
       ul.appendChild(more);
     }
     box.appendChild(ul);
