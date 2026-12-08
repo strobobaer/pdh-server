@@ -17,7 +17,7 @@ im Kapitel „Versionen & Updates“ an.
 - Neues Handbuch-Kapitel „Tailnet“ mit Skizze; die Kapitel „Netzwerk“, „Terminal“ und „Datennetz“ verweisen darauf.
 
 ### Geändert
-- Der Schalter „Karten nur über das Tailnet“ zieht von der Seite Netzwerk auf die Seite Tailnet, die Tailnet-Namen der Server ziehen aus den Core-Einstellungen (Terminal) dorthin; an den alten Orten steht ein Verweis. Die Rechte bleiben wie bisher.
+- Der Schalter „Karten nur über das Tailnet“ zieht von der Seite Netzwerk auf die Seite Tailnet, die Tailnet-Namen der Server ziehen aus den Core-Einstellungen (Terminal) dorthin; an den alten Orten steht ein Verweis. Die Rechte bleiben wie bisher; die Seite sehen auch Benutzer, die die Tailnet-Namen bisher in den Core-Einstellungen ändern durften.
 
 ## [0.82.126] – 2026-12-08
 

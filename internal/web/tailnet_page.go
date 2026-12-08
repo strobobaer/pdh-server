@@ -32,6 +32,7 @@ type tailnetPageData struct {
 	Notice, Err string
 	Local       tailnetLocal
 	Lang        string
+	Origin      string // „Du kommst gerade aus“ (widgets/origin_hint.gohtml)
 	CanNames    bool // Namen ändern (wie Core-Einstellungen › Anlagenterminal)
 	Servers     []tailnetServerView
 	NamesHint   tailnetHint
@@ -41,9 +42,14 @@ type tailnetPageData struct {
 	TermErr     bool
 }
 
+// mayViewTailnet: wer Netzwerk sieht oder die Tailnet-Namen bisher in den Core-Einstellungen ändern durfte.
+func (h *Handler) mayViewTailnet(r *http.Request) bool {
+	return h.hasPerm(r, permNetwork) || h.coreMay(r, permManageUsers)
+}
+
 // TailnetPage: GET /admin/network/tailnet.
 func (h *Handler) TailnetPage(w http.ResponseWriter, r *http.Request) {
-	if !h.hasPerm(r, permNetwork) {
+	if !h.mayViewTailnet(r) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -55,6 +61,7 @@ func (h *Handler) TailnetPage(w http.ResponseWriter, r *http.Request) {
 		Err:      networkErrText(lang, q.Get("e")),
 		Local:    readTailnetLocal(r.Context()),
 		Lang:     lang,
+		Origin:   h.requestOrigin(r).Label(lang),
 		CanNames: h.coreMay(r, permManageUsers),
 		CardMode: h.cardModeFor(r),
 		CanTerms: h.canManageKiosk(r),

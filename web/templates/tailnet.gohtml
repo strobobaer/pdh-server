@@ -21,6 +21,7 @@
 </style>
 
 <div style="margin-bottom:var(--sp-4)">
+  {{template "origin_hint" .Origin}}
   {{if not .Settings}}<h1 style="font-size:19px;font-weight:600"><i class="ti ti-world-share" aria-hidden="true"></i> Tailnet</h1>{{end}}
   <p class="tn-note" style="margin-top:3px">Alles zum Tailnet an einer Stelle: wie dieser Server im Tailnet steht, unter welchem Namen die Terminals ihn erreichen und welche Terminals über das Tailnet kommen. Das PDH liest hier nur und meldet nichts bei Tailscale an. Das Datennetz (Daten zwischen PDH-Servern über das Tailnet) steht unter {{if .CanDataNet}}<a href="/datanet">Datennetz</a>{{else}}Datennetz{{end}}.</p>
 </div>

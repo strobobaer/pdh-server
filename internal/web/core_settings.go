@@ -290,7 +290,7 @@ func (h *Handler) CoreSettingsPage(w http.ResponseWriter, r *http.Request) {
 	data.CanTerminalSettings = secOK["terminal"]
 	if secOK["terminal"] {
 		data.TerminalIdle = h.globalTerminalIdle(ctx)
-		data.CanTailnetPage = h.hasPerm(r, permNetwork)
+		data.CanTailnetPage = h.mayViewTailnet(r)
 	}
 	if secOK["vorgaben"] {
 		data.Defaults = h.defaultsView(r)

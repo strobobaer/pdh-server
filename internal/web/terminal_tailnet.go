@@ -322,11 +322,15 @@ func (h *Handler) TerminalTailnetWeb(w http.ResponseWriter, r *http.Request) {
 	back := func(msg string) {
 		http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=terminal&notice="+url.QueryEscape(msg)), http.StatusSeeOther)
 	}
+	fromTailnet := wantsTailnetBack(r) // Formular der Seite Tailnet: Rückleitung dorthin (liest das Formular)
 	if err := r.ParseForm(); err != nil {
+		if fromTailnet {
+			http.Redirect(w, r, tailnetBackURL("", "input"), http.StatusSeeOther)
+			return
+		}
 		back("Eingabe unlesbar")
 		return
 	}
-	fromTailnet := wantsTailnetBack(r) // Formular der Seite Tailnet: Rückleitung dorthin
 	if err := h.saveTailnetValues(r.Context(), r.PostForm, h.tailnetTopologyOf(r.Context())); err != nil {
 		if fromTailnet {
 			http.Redirect(w, r, tailnetBackURL("", tailnetErrKey(err)), http.StatusSeeOther)
