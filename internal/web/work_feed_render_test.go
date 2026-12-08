@@ -27,7 +27,7 @@ func feedTestData() workFeedData {
 	}
 	d.Sections = []feedSection{
 		{Key: "actions", Title: "Maßnahmen", Total: 25, Entries: []feedEntry{{Kind: "action", Text: "Filter getauscht", Who: "A. B.", When: "08.12.2026 10:00"}}, MoreURL: "/work/ticket/" + wfID + "/feed?sec=actions&n=40"},
-		{Key: "cause", Title: "Ursache und Lösung", Total: 1, Entries: []feedEntry{{Kind: "cause", Text: "Ursache: Verschleiß"}}},
+		{Key: "cause", Title: "Ursache und Lösung", Total: 1, Entries: []feedEntry{{Kind: "cause", Part: "Ursache", Text: "Verschleiß"}}},
 		{Key: "comments", Title: "Kommentare", Total: 1, Entries: []feedEntry{{Kind: "comment", Text: "<script>alert(1)</script>", Who: "C. D."}}},
 		{Key: "chat", Title: "Chat"},
 		{Key: "links", Title: "Verknüpfungen", Total: 1, Entries: []feedEntry{{Kind: "link", Text: "Störung X", URL: "/faults/abc"}}},
@@ -61,6 +61,29 @@ func TestWorkFeedRender(t *testing.T) {
 	}
 }
 
+// Frage „Vorgang jetzt beenden?“: nur nach einer Lösung und nur mit Recht zum Fertigstellen.
+func TestWorkFeedAskDialog(t *testing.T) {
+	d := feedTestData()
+	if out := feedRender(t, "wa-feed", d); strings.Contains(out, "wa-feed-ask") || strings.Contains(out, "data-can-complete") || strings.Contains(out, "data-posted") {
+		t.Error("ohne Recht und ohne Ergänzung keine Frage")
+	}
+	d.Posted = "resolution"
+	if out := feedRender(t, "wa-feed", d); strings.Contains(out, "wa-feed-ask") {
+		t.Error("ohne Recht zum Fertigstellen keine Frage")
+	}
+	d.CanComplete = true
+	out := feedRender(t, "wa-feed", d)
+	for _, want := range []string{`data-can-complete="1"`, `data-posted="resolution"`, `<dialog class="wa-feed-ask"`, `data-ask="yes"`, `data-ask="no"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("ohne %q", want)
+		}
+	}
+	d.Posted = "comment"
+	if out := feedRender(t, "wa-feed", d); strings.Contains(out, "wa-feed-ask") {
+		t.Error("ein Kommentar fragt nicht nach dem Beenden")
+	}
+}
+
 func TestWorkFeedEscapes(t *testing.T) {
 	out := feedRender(t, "wa-feed", feedTestData())
 	if strings.Contains(out, "<script>alert") || !strings.Contains(out, "&lt;script&gt;") {
@@ -77,7 +100,7 @@ func TestWorkFeedSectionAlone(t *testing.T) {
 }
 
 func TestWorkFeedTokensOnly(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join("..", "..", "web", "static", "ui", "pdh.css"))
+	b, err := os.ReadFile(filepath.Join("..", "..", "web", "static", "ui", "pdh-feed.css")) // eigene Datei, auch vom Leitstand geladen
 	if err != nil {
 		t.Fatal(err)
 	}

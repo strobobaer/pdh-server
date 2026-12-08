@@ -189,7 +189,7 @@ func (h *Handler) widgetFragment(w http.ResponseWriter, r *http.Request, wb widg
 		ctx = context.WithValue(ctx, quickBaseKey{}, &base)
 	}
 	data, err := d.load(h, ctx, uid, *inst, can)
-	b := widgetBody{Def: d, Inst: *inst, Data: data, Lang: h.requestLang(r)}
+	b := widgetBody{Def: d, Inst: *inst, Data: data, Lang: h.requestLang(r), Feed: h.frameOf(r)}
 	if err != nil {
 		b.Err = tr(b.Lang, "Konnte nicht geladen werden.")
 		componentLog("system").Warn().Err(err).Str("widget", inst.Type).Msg("dashboard-widget")

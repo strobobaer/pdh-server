@@ -128,3 +128,12 @@ html.pdh-embedded .wt-main{overflow:visible;padding:var(--sp-3)}
 .wa-brief-load{color:var(--muted);font-size:var(--fs-sm)}
 @media print{.wt tr.wa-brief-row{display:none}}
 @media (forced-colors:active){.wt-pill{border:1px solid CanvasText}}
+
+/* Lesebereich „Meldungen des Vorgangs“ (pdh-feed.js, widgets/work_feed.gohtml): ab 1200 px
+   rechts neben der Liste, darunter klappt der Baustein unter der Zeile auf */
+.wa-reader{display:none}
+@media (min-width:1200px){
+  .wt.wa-reading{grid-template-columns:clamp(240px,var(--wt-w,300px),480px) 6px minmax(0,1fr) clamp(320px,30vw,480px);grid-template-areas:"tree grip main reader"}
+  .wa-reader:not([hidden]){grid-area:reader;display:block;min-width:0;min-height:0;overflow:auto;padding:var(--sp-4);background:var(--layer);border-left:1px solid var(--border)}
+}
+@media print{.wa-reader{display:none!important}}

@@ -586,9 +586,9 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 {{else if eq .Def.Type "stat_tickets" "stat_faults" "stat_maintenance" "stat_stock" "stat_my_tasks" "stat_my_hours" "stat_kvp"}}
   {{with .Data}}<a class="dw-stat c-{{.Color}}" href="{{.URL}}"><span class="v">{{.Value}}</span><span class="s{{if .Alert}} alert{{end}}">{{.Sub}}</span>{{with .Origins}}<span class="s dw-orgline">{{.}}</span>{{end}}</a>{{end}}
 {{else if eq .Def.Type "list_mine" "list_faults" "list_maintenance" "list_stock"}}
-  <div class="dw-list">{{range .Data}}
-    <a class="dw-li" href="{{.URL}}"><i class="ti {{.Icon}}"></i><span class="tx"><span class="t">{{.Title}}</span>{{if or .Sub .Origin}}<span class="s">{{with .Origin}}<span class="dw-org">{{.}}</span> {{end}}{{.Sub}}</span>{{end}}</span>{{if .Badge}}<span class="badge {{.BadgeClass}}">{{.Badge}}</span>{{end}}</a>
-  {{else}}<div class="dw-none"><i class="ti ti-circle-check" style="color:var(--green)"></i> {{t "Nichts offen – alles erledigt."}}</div>{{end}}</div>
+  <div class="dw-list"{{if $.Feed}} data-feed-scope{{end}}>{{range .Data}}
+    <a class="dw-li" href="{{.URL}}"{{if and $.Feed .FeedKind}} data-feed-kind="{{.FeedKind}}" data-feed-id="{{.FeedID}}"{{end}}><i class="ti {{.Icon}}"></i><span class="tx"><span class="t">{{.Title}}</span>{{if or .Sub .Origin}}<span class="s">{{with .Origin}}<span class="dw-org">{{.}}</span> {{end}}{{.Sub}}</span>{{end}}</span>{{if .Badge}}<span class="badge {{.BadgeClass}}">{{.Badge}}</span>{{end}}</a>
+  {{else}}<div class="dw-none"><i class="ti ti-circle-check" style="color:var(--green)"></i> {{t "Nichts offen – alles erledigt."}}</div>{{end}}{{if $.Feed}}<section class="wa-board-reader" data-feed-host aria-live="polite" aria-label="{{t "Meldungen des Vorgangs"}}" hidden></section>{{end}}</div>
 {{else if eq .Def.Type "quick_actions"}}
   <div class="dw-qa">{{range .Data}}<a class="q-{{.Color}}" href="{{.URL}}"{{if .Create}} data-create="{{.Create}}"{{end}}><i class="ti {{.Icon}}"></i>{{.Name}}</a>{{end}}</div>
 {{else if eq .Def.Type "quickstart"}}

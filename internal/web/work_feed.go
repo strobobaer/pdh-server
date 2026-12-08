@@ -23,12 +23,16 @@ import (
 
 const feedStep = 20 // Einträge je Abschnitt und „Weitere laden“
 
+// feedMaxShow: so viele Einträge zeigt ein Abschnitt höchstens (dann endet „Weitere laden“).
+const feedMaxShow = 1000
+
 // errFeedNotFound: der Vorgang ist nicht sichtbar oder gibt es nicht (404, kein Inhaltsleck).
 var errFeedNotFound = errors.New("vorgang nicht sichtbar")
 
 // feedEntry: ein Eintrag. Kind ∈ action|cause|comment|chat|link|history.
 type feedEntry struct {
 	Kind, Text, When, Who, URL string
+	Part                       string // Ursache | Lösung (nur Kind cause; die Vorlage übersetzt die Beschriftung)
 	At                         time.Time
 }
 
@@ -38,6 +42,7 @@ type feedSection struct {
 	Total      int
 	Entries    []feedEntry
 	MoreURL    string
+	Capped     bool // mehr Einträge, als der Abschnitt zeigt (feedMaxShow)
 }
 
 // feedWriteKind: eine Art, die das Feld „Meldung ergänzen“ anbietet.
@@ -50,11 +55,30 @@ type workFeedData struct {
 	Sections    []feedSection
 	CanWrite    bool
 	Kinds       []feedWriteKind
-	CanComplete bool
+	CanComplete bool   // Fertigstellen erlaubt wie im Menüband (Bearbeiten-Recht oder beteiligt), Vorgang offen
+	PostedText  string // Text dieser Lösung: der Assistent öffnet damit vorbelegt
+	Posted      string // gerade ergänzte Art (nur Antwort auf POST) für die Frage „Vorgang jetzt beenden?“
 	Archived    bool
+	Open        bool   // Vorgang offen (nur dann gibt es das Feld „Meldung ergänzen“)
+	Error       string // Abweisung der letzten Eingabe (htmx)
+	Draft       string // Text der abgewiesenen Eingabe
+	DraftKind   string
+	Focus       bool
+	OpenLink    bool // Verweis „Öffnen“ im Kopf (Kacheln der Startseite: Berührung kennt keinen Doppelklick); bleibt nach dem Absenden erhalten
 }
 
 func (d workFeedData) Language() string { return d.Lang }
+
+// feedMayComplete: darf die Person den Vorgang fertig melden? Wie die Taste „Fertigstellen“ im
+// Menüband: Bearbeiten-Recht der Art am Datensatz (mit Abteilung) oder beteiligt laut Assistent.
+func (h *Handler) feedMayComplete(r *http.Request, k workKind, id string) bool {
+	ck, ok := completionKinds[k.Key]
+	if !ok {
+		return false
+	}
+	can, _, _ := h.workRecPermFuncs(r, k.Module, id)
+	return can(ck.EditPerm) || h.completionInvolved(r, ck, id)
+}
 
 // feedHasCause: Ursache und Lösung gibt es nur bei Störung, Ticket und Aufgabe.
 func feedHasCause(k workKind) bool {
@@ -81,7 +105,7 @@ func feedSplitCause(label, text string) []feedEntry {
 				e.Text = strings.TrimSpace(m[3] + blk[i:])
 			}
 		}
-		e.Text = label + ": " + e.Text
+		e.Part = label
 		out = append(out, e)
 	}
 	return out
@@ -106,6 +130,7 @@ func (h *Handler) loadWorkFeed(r *http.Request, k workKind, id string, n map[str
 	}
 	d.workPeekData = peek
 	d.Lang = h.requestLang(r)
+	d.OpenLink = r.URL.Query().Get("link") == "1"
 	var desc string
 	if err := h.db.QueryRow(ctx, `SELECT COALESCE(`+exprOr(k.DescExpr, `r.description`)+`, '') FROM `+k.Table+` r WHERE r.id = $1::uuid`, id).Scan(&desc); err == nil {
 		d.Desc = strings.TrimSpace(desc)
@@ -113,8 +138,9 @@ func (h *Handler) loadWorkFeed(r *http.Request, k workKind, id string, n map[str
 	d.Archived = h.recordArchived(ctx, k.Module, id)
 	open := workStatusOpen(k, peek.Status)
 	d.CanWrite = !d.Archived && h.canWriteAction(r, k.Module, id)
-	d.CanComplete = d.CanWrite && open && !k.NoCompletion
-	if d.CanWrite {
+	d.CanComplete = open && !d.Archived && !k.NoCompletion && h.feedMayComplete(r, k, id)
+	d.Open = open
+	if d.CanWrite && open {
 		d.Kinds = append(d.Kinds, feedWriteKind{"action", "Maßnahme"}, feedWriteKind{"comment", "Kommentar"})
 		if feedHasCause(k) {
 			d.Kinds = append(d.Kinds, feedWriteKind{"cause", "Ursache"}, feedWriteKind{"resolution", "Lösung"})
@@ -127,14 +153,15 @@ func (h *Handler) loadWorkFeed(r *http.Request, k workKind, id string, n map[str
 		return feedStep
 	}
 	more := func(key string, shown, total int) string {
-		if shown >= total {
+		// bei der Höchstzahl endet das Nachladen (WorkFeed begrenzt n darauf)
+		if shown >= total || limit(key) >= feedMaxShow {
 			return ""
 		}
 		return fmt.Sprintf("/work/%s/%s/feed?sec=%s&n=%d", k.Key, id, key, limit(key)+feedStep)
 	}
 
 	// Maßnahmen
-	acts, total, err := h.feedBlock(ctx, workActionTables[k.Key][0], workActionTables[k.Key][1], "description", "created_by", id, "action", limit("actions"))
+	acts, total, err := h.feedBlock(ctx, d.Lang, workActionTables[k.Key][0], workActionTables[k.Key][1], "description", "created_by", id, "action", limit("actions"))
 	if err != nil {
 		return d, err
 	}
@@ -153,7 +180,7 @@ func (h *Handler) loadWorkFeed(r *http.Request, k workKind, id string, n map[str
 
 	// Kommentare
 	if cm, ok := commentModules[k.Module]; ok {
-		coms, total, err := h.feedBlock(ctx, cm.CommentsTable, cm.FK, "text", "user_id", id, "comment", limit("comments"))
+		coms, total, err := h.feedBlock(ctx, d.Lang, cm.CommentsTable, cm.FK, "text", "user_id", id, "comment", limit("comments"))
 		if err != nil {
 			return d, err
 		}
@@ -161,44 +188,73 @@ func (h *Handler) loadWorkFeed(r *http.Request, k workKind, id string, n map[str
 	}
 
 	// Chat: nur Unterhaltungen, in denen die Person Mitglied ist (linkChat)
-	chat := h.linkChat(ctx, k.Module, id, getUser(r).ID)
-	cs := feedSection{Key: "chat", Title: "Chat"}
-	for _, li := range chat.Items {
-		cs.Entries = append(cs.Entries, feedEntry{Kind: "chat", Text: li.Label, Who: li.Sub, URL: li.URL})
+	// Mit dem Token der Kurzsitzung (Leitstand, Terminal) ist die Person nicht angemeldet: dort
+	// gibt es keinen Chat (Ruling: die Kurzsitzung ist eine Person, kein Gast, aber ohne Chat)
+	if h.boardCompleteClaims(r) == nil {
+		chat := h.linkChat(ctx, k.Module, id, getUser(r).ID)
+		cs := feedSection{Key: "chat", Title: "Chat"}
+		for _, li := range chat.Items {
+			cs.Entries = append(cs.Entries, feedEntry{Kind: "chat", Text: li.Label, Who: li.Sub, URL: li.URL})
+		}
+		cs.Total = len(cs.Entries)
+		d.Sections = append(d.Sections, cs)
 	}
-	cs.Total = len(cs.Entries)
-	d.Sections = append(d.Sections, cs)
 
 	// Verknüpfungen: nur Vorgänge, die die Person sehen darf
 	links := h.linkRecordsScoped(ctx, h.requestScope(r), k.Module, id)
 	ls := feedSection{Key: "links", Title: "Verknüpfungen"}
 	for _, li := range links.Items {
+		// zusätzlich zur Abteilung: Ansichtsrecht der Art und Bau-Sperre des Zielvorgangs
+		// (canViewRec, wie die Detailseite des Ziels) – sonst nennt der Baustein dessen Titel
+		if ref, rid, ok := linkTargetOf(li.URL); ok && !h.canViewRec(r, ref, rid) {
+			continue
+		}
 		ls.Entries = append(ls.Entries, feedEntry{Kind: "link", Text: li.Label, Who: li.Sub, URL: li.URL})
 	}
 	ls.Total = len(ls.Entries)
 	d.Sections = append(d.Sections, ls)
 
-	// Verlauf
-	hist, _ := h.recordHistoryAll(ctx, k.Module, id)
-	hs := feedSection{Key: "history", Title: "Verlauf", Total: len(hist)}
+	// Verlauf: nur die gezeigten Einträge lesen (eine Zeile mehr zeigt, ob es weitere gibt),
+	// die Gesamtzahl zählt die Datenbank
+	hn := limit("history")
+	hist := h.queryHistory(ctx, k.Module, id, hn+1)
+	var histTotal int
+	if err := h.db.QueryRow(ctx, `SELECT COUNT(*) FROM record_history WHERE ref_type = $1 AND ref_id = $2::uuid`, k.Module, id).Scan(&histTotal); err != nil || histTotal < len(hist) {
+		histTotal = len(hist)
+	}
+	hs := feedSection{Key: "history", Title: "Verlauf", Total: histTotal}
 	for i, hv := range hist {
-		if i >= limit("history") {
+		if i >= hn {
 			break
 		}
 		txt := hv.Message
 		if txt == "" {
 			txt = historyLabel(hv.Action, hv.FieldName)
 		}
-		hs.Entries = append(hs.Entries, feedEntry{Kind: "history", Text: txt, Who: hv.UserName, When: hv.CreatedAt, At: hv.At})
+		hs.Entries = append(hs.Entries, feedEntry{Kind: "history", Text: tr(d.Lang, txt), Who: hv.UserName, When: hv.CreatedAt, At: hv.At})
 	}
 	hs.MoreURL = more("history", len(hs.Entries), hs.Total)
 	d.Sections = append(d.Sections, hs)
+	for i := range d.Sections { // mehr Einträge, als gezeigt werden (Höchstzahl erreicht)
+		s := &d.Sections[i]
+		s.Capped = s.MoreURL == "" && s.Total > len(s.Entries)
+	}
 	return d, nil
+}
+
+// linkTargetOf: Art und Kennung des Vorgangs, auf den ein Verweis der Verknüpfungen zeigt.
+func linkTargetOf(url string) (ref, id string, ok bool) {
+	for _, k := range linkURLKinds {
+		if strings.HasPrefix(url, k.prefix) {
+			return k.ref, strings.TrimPrefix(url, k.prefix), true
+		}
+	}
+	return "", "", false
 }
 
 // feedBlock liest die neuesten n Einträge einer Maßnahmen- oder Kommentartabelle (Namen aus
 // den festen Tabellen der Module, nie aus der Eingabe) und deren Gesamtzahl.
-func (h *Handler) feedBlock(ctx context.Context, table, fk, textCol, userCol, id, kind string, n int) ([]feedEntry, int, error) {
+func (h *Handler) feedBlock(ctx context.Context, lang, table, fk, textCol, userCol, id, kind string, n int) ([]feedEntry, int, error) {
 	var total int
 	if err := h.db.QueryRow(ctx, fmt.Sprintf(`SELECT COUNT(*) FROM %s WHERE %s = $1::uuid`, table, fk), id).Scan(&total); err != nil {
 		return nil, 0, err
@@ -218,7 +274,7 @@ func (h *Handler) feedBlock(ctx context.Context, table, fk, textCol, userCol, id
 			return nil, 0, err
 		}
 		if e.Who == "" {
-			e.Who = "Unbekannt"
+			e.Who = tr(lang, "Unbekannt")
 		}
 		e.When = e.At.Local().Format("02.01.2006 15:04")
 		out = append(out, e)
@@ -253,8 +309,8 @@ func (h *Handler) WorkFeed(w http.ResponseWriter, r *http.Request) {
 		if err != nil || v < feedStep {
 			v = feedStep
 		}
-		if v > 1000 {
-			v = 1000
+		if v > feedMaxShow {
+			v = feedMaxShow
 		}
 		n = map[string]int{sec: v}
 	}

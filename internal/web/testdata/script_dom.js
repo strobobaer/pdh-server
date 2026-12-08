@@ -28,6 +28,7 @@ class Node {
   set textContent(v) { this.kids.forEach(k => { k.parent = null; }); this.kids = v === '' ? [] : [{ text: String(v), parent: this }]; }
   set innerHTML(v) { const to = this.content || this; to.kids = []; parse(v, to); }
   set outerHTML(v) { const box = new Node('#box'); parse(v, box); this.replaceWith(...box.kids); }
+  replaceChildren(...ns) { this.kids.forEach(k => { k.parent = null; }); this.kids = []; ns.forEach(n => this.appendChild(n)); }
   appendChild(n) { n.parent = this; this.kids.push(n); return n; }
   detach() { if (this.parent) { this.parent.kids.splice(this.parent.kids.indexOf(this), 1); this.parent = null; } }
   after(n) { n.detach(); n.parent = this.parent; this.parent.kids.splice(this.parent.kids.indexOf(this) + 1, 0, n); }

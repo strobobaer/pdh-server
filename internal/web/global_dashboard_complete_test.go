@@ -113,6 +113,34 @@ func TestBoardCompleteUserOnlyForItsRecord(t *testing.T) {
 	}
 }
 
+// Kurzsitzung am Leitstand: das Token der Fertigmeldung gilt auch für die Meldungen genau dieses
+// Vorgangs (lesen, ergänzen, weitere laden) – nicht für andere Vorgänge, Arten oder Pfade.
+func TestBoardCompleteClaimsCoverFeed(t *testing.T) {
+	h := &Handler{jwtSecret: boardTestSecret}
+	const id = "11111111-1111-1111-1111-111111111111"
+	const other = "22222222-2222-2222-2222-222222222222"
+	tok := boardTestToken(t, jwt.MapClaims{"sub": "u1", "scope": boardCompleteScope, "ref": "fault:" + id, "exp": time.Now().Add(time.Minute).Unix()})
+	cases := []struct {
+		method, path string
+		ok           bool
+	}{
+		{http.MethodGet, "/work/fault/" + id + "/feed", true},
+		{http.MethodGet, "/work/fault/" + id + "/feed?sec=comments&n=40", true},
+		{http.MethodPost, "/work/fault/" + id + "/feed", true},
+		{http.MethodGet, "/work/ticket/" + id + "/feed", false},
+		{http.MethodGet, "/work/fault/" + other + "/feed", false},
+		{http.MethodGet, "/work/fault/" + id + "/feed/x", false},
+		{http.MethodGet, "/work/fault/" + id, false},
+		{http.MethodPost, "/work/fault/" + id + "/move", false},
+	}
+	for _, c := range cases {
+		r := httptest.NewRequest(c.method, c.path, nil)
+		r.Header.Set("Authorization", "Bearer "+tok)
+		if got := h.boardCompleteClaims(r) != nil; got != c.ok {
+			t.Errorf("%s %s: Token gilt = %v, erwartet %v", c.method, c.path, got, c.ok)
+		}
+	}
+}
 func TestGlobalDashboardStartsGuidedCompletion(t *testing.T) {
 	root := filepath.Join("..", "..", "web", "templates")
 	tmpl := loadTestTemplates(t)

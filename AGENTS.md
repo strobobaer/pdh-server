@@ -2654,6 +2654,22 @@ und 3 drückt bis auf Weiteres der Anwender.
     Grenze ab, nimmt bei `nginx -t`-Fehler alles zurück); das Update setzt die Grenze nicht selbst –
     bestehende Server einmal von Hand einrichten. Codex sieben Runden (Freigabe in Runde 7).
 
+74. **0.82.130 Lesebereich „Meldungen des Vorgangs“** (Branch
+    `feature/vorgang-lesebereich`; Entwurf `docs/superpowers/specs/2026-12-08-vorgang-lesebereich-design.md`,
+    Plan `docs/superpowers/plans/2026-12-08-vorgang-lesebereich.md`, Ledger
+    `.superpowers/sdd/2026-12-08-vorgang-lesebereich/`; Migration 263 `work_comments`, kein neues
+    Recht): Baustein `GET/POST /work/{kind}/{id}/feed`
+    (`work_feed.go`, `work_feed_write.go`, `pdh-feed.js`) – Sicht wie die Detailseite (fremd = 404),
+    Schreiben wie die vorhandenen Wege, archiviert 423; Lesebereich der Liste ab 1200 px, Board,
+    Reiter „Vorgänge“, Kacheln, Leitstand (nur angemeldet oder Karte, Gast nie); Lösung eintragen →
+    „Vorgang jetzt beenden?“. Klassischer Rahmen unverändert (Goldens). Schlussprüfung (Claude,
+    Codex in vier Runden) erledigt; Festlegungen: Kurzsitzung am Leitstand zählt als Person (Feed
+    ohne Chat), htmx-Ablehnung 200 mit Meldung (ohne htmx 423), Verlauf nach der Regel der
+    Detailseite, nach einer Ablehnung unter der Sperre neu geladen mit frischer Sichtprüfung
+    (`loadWorkFeed`; letzter Codex-Befund damit widerlegt). Ursache/Lösung bleiben beim Abschluss
+    erhalten (`feedtext`), kein Chat mit Token. Offen: Browserprüfung am Testverbund (Fiori/Fluent,
+    hell/dunkel, 390/1366 px, Handy), 10.10.0.202 (Anwender, mit Sicherung). Nicht umgesetzt:
+    Cockpit-Widgets (haben keine Vorgangsliste), Rüstzeiten.
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
 

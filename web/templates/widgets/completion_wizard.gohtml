@@ -237,7 +237,7 @@
       target: opts.target || '', onDone: typeof opts.onDone === 'function' ? opts.onDone : null, onCancel: typeof opts.onCancel === 'function' ? opts.onCancel : null, ok: false};
     clearMat();
     $('cw-msg').textContent = ''; $('cw-msg').className = 'cw-msg';
-    $('cw-noparts').checked = false; $('cw-comment').value = ''; $('cw-cause').value = '';
+    $('cw-noparts').checked = false; $('cw-comment').value = typeof opts.comment === 'string' ? opts.comment : ''; $('cw-cause').value = '';
     $('cw-min').value = '0'; $('cw-people-q').value = ''; $('cw-all-depts').checked = false;
     $('cw-parts').innerHTML = '<div class="cw-empty">' + {{t "Lädt…"}} + '</div>'; $('cw-mat').hidden = $('cw-mat-note').hidden = true;
     $('cw-sub').textContent = {{t "Lädt…"}};

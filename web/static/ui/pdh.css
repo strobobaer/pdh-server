@@ -1099,22 +1099,15 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 .te-modal-box{box-sizing:border-box;max-height:calc(100vh - 2 * var(--sp-6));max-height:calc(100dvh - 2 * var(--sp-6));overflow-y:auto}
 .te-modal-bar{position:sticky;bottom:calc(-1 * var(--sp-6));padding:var(--sp-2) 0 var(--sp-6);margin-bottom:calc(-1 * var(--sp-6));background:var(--bg2)}
 
-/* Baustein „Meldungen des Vorgangs“ (widgets/work_feed.gohtml): Abschnitte untereinander, Schilder nur mit Token-Farben */
-.wa-feed{display:flex;flex-direction:column;gap:var(--sp-3);font-size:var(--fs-sm)}
-.wa-feed-desc{margin:var(--sp-2) 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
-.wa-feed-title{margin:0 0 var(--sp-2);font-size:var(--fs-sm);font-weight:600;color:var(--text)}
-.wa-feed-count{margin-left:var(--sp-1);color:var(--muted);font-weight:400}
-.wa-feed-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--sp-2)}
-.wa-feed-item{display:flex;gap:var(--sp-2);align-items:flex-start}
-.wa-feed-body{min-width:0;display:flex;flex-direction:column;gap:var(--sp-1)}
-.wa-feed-text{white-space:pre-wrap;overflow-wrap:anywhere}
-.wa-feed-body a{overflow-wrap:anywhere}
-.wa-feed-empty{margin:0}
-.wa-feed-more{margin-top:var(--sp-2)}
-.wa-tag{flex:none;display:inline-block;padding:1px var(--sp-2);border-radius:var(--r-s);font-size:var(--fs-xs);line-height:1.5;white-space:nowrap;color:var(--muted);background:var(--fill-hover)}
-.wa-tag.t-action{color:var(--ok);background:var(--ok-soft)}
-.wa-tag.t-cause{color:var(--warn);background:var(--warn-soft)}
-.wa-tag.t-comment{color:var(--info);background:var(--info-soft)}
-.wa-tag.t-chat{color:var(--chat);background:var(--chat-soft)}
-.wa-tag.t-link{color:var(--err);background:var(--err-soft)}
-.wa-tag.t-history{color:var(--muted);background:var(--fill-hover)}
+/* Regeln des Bausteins „Meldungen des Vorgangs“ (.wa-feed, .wa-tag): pdh-feed.css */
+/* Lesebereich unter dem Board (pdh-board.js, Aufgabe 6 Lesebereich): Meldungen der gewählten Karte */
+.wa-card .wa-card-link{cursor:pointer}
+.wa-card.wa-reading{outline:2px solid var(--accent);outline-offset:-1px}
+.wa-board-reader{margin-top:var(--sp-3);padding:var(--sp-3);border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg2);min-width:0;max-width:100%;overflow-wrap:anywhere}
+.wa-board-reader[hidden]{display:none}
+.ir-tbl tr[data-feed-kind]{cursor:pointer}.ir-tbl tr.wa-reading{outline:2px solid var(--accent);outline-offset:-1px}
+.dw-li[data-feed-kind]{cursor:pointer}.dw-li.wa-reading{outline:2px solid var(--accent);outline-offset:-1px}
+.wa-board-reader-bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-2)}
+.wa-board-reader-n{flex:1 1 12em;min-width:0;font-size:var(--fs-sm);color:var(--text)}
+.wa-board-reader-open[hidden]{display:none}
+@media print{.wa-board-reader{display:none!important}}

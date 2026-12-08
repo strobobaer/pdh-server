@@ -10,6 +10,21 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.130] – 2026-12-08
+
+### Neu
+- Lesebereich „Meldungen des Vorgangs“: Maßnahmen, Ursache und Lösung, Kommentare, Chat, Verknüpfungen und Verlauf eines Vorgangs lassen sich in der neuen Oberfläche direkt lesen – rechts neben der Vorgangsliste, im Board, im Reiter „Vorgänge“ einer Anlage sowie in den Kacheln der Startseite und des Leitstands.
+- Neues Feld „Meldung ergänzen“ im Lesebereich: Maßnahme, Kommentar, Ursache oder Lösung eintragen, ohne die Seite zu verlassen.
+- Nach dem Eintragen einer Lösung fragt das PDH „Vorgang jetzt beenden?“ und öffnet bei „Ja“ den Abschluss-Assistenten mit der Lösung als Kommentar.
+- Aufgaben und Wartungen können jetzt Kommentare erhalten (Migration 263).
+- Handbuch: neuer Abschnitt „Meldungen des Vorgangs lesen und ergänzen“ mit Skizze.
+
+### Geändert
+- Im Board öffnet im neuen Rahmen ein Klick auf den Titel einer Karte den Lesebereich; die Detailseite öffnet sich mit Strg-Klick, Doppelklick oder dem Knopf „Öffnen“.
+
+### Sicherheit
+- Der Lesebereich zeigt nur, was die Person auch auf der Detailseite sehen darf (Abteilung und Ansichtsrecht des Vorgangs); Chat-Nachrichten nur aus Unterhaltungen, in denen sie Mitglied ist. Der Leitstand zeigt Meldungen nie einem Gast.
+
 ## [0.82.129] – 2026-12-08
 
 ### Neu
