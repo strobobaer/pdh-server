@@ -170,6 +170,7 @@ func buildPeopleTree(depts []deptView, people []peopleRow, sel peopleFrame, canO
 		leaf := treeLeaf{ID: p.ID, Title: p.Name, URL: "/users?open=" + url.QueryEscape(p.ID), Icon: "ti-user", Note: p.Role}
 		if !p.Active {
 			leaf.IconTone = "muted"
+			leaf.URL += "&inactive=1" // die Liste zeigt Deaktivierte nur so – der Link behält den Filter
 		}
 		n++
 		if p.DeptID != "" && known[p.DeptID] {
@@ -274,7 +275,7 @@ func (h *Handler) attachPeopleTree(r *http.Request, b *BaseData) {
 	if len(rows) == 0 && !canOrg && !canChart {
 		return // nichts zu zeigen: kein leerer Baum
 	}
-	depts := h.loadDepartments(r.Context())
+	depts := peopleShownDepts(h.loadDepartments(r.Context()), rows, all)
 	f := &peopleFrame{Kind: "people", Sel: sel}
 	switch d := q.Get("abteilung"); {
 	case d == peopleNoneID:
@@ -300,7 +301,7 @@ func (h *Handler) attachPeopleTree(r *http.Request, b *BaseData) {
 		f.Page = sel
 	default:
 		f.Page = "users"
-		if o := q.Get("open"); bareUUIDRe.MatchString(o) {
+		if o := q.Get("open"); bareUUIDRe.MatchString(o) && h.personVisible(r, o) {
 			f.Person = o
 		}
 	}
@@ -328,23 +329,76 @@ func peopleTreeView(path string, q url.Values) string {
 }
 
 // userDepartmentIDs: Abteilung je Person (users.department_id); ohne Eintrag = ohne Abteilung.
-func (h *Handler) userDepartmentIDs(ctx context.Context) map[string]string {
+// Ein Fehler wird weitergegeben – eine halbe Zuordnung würde „Ohne Abteilung“ falsch füllen.
+func (h *Handler) userDepartmentIDs(ctx context.Context) (map[string]string, error) {
 	out := map[string]string{}
 	if h.db == nil {
-		return out
+		return out, nil
 	}
 	rows, err := h.db.Query(ctx, `SELECT id::text, department_id::text FROM users WHERE department_id IS NOT NULL`)
 	if err != nil {
 		componentLog("benutzer").Error().Err(err).Msg("abteilung je person")
-		return out
+		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var id, d string
-		if rows.Scan(&id, &d) == nil {
-			out[id] = d
+		if err := rows.Scan(&id, &d); err != nil {
+			componentLog("benutzer").Error().Err(err).Msg("abteilung je person: zeile")
+			return nil, err
+		}
+		out[id] = d
+	}
+	if err := rows.Err(); err != nil {
+		componentLog("benutzer").Error().Err(err).Msg("abteilung je person: lesen")
+		return nil, err
+	}
+	return out, nil
+}
+
+// peopleShownDepts: die Abteilungen, die der Baum zeigt. Mit „Benutzer verwalten“ alle; sonst nur
+// die, in denen sichtbare Personen sitzen – ohne die Namen übergeordneter Abteilungen, die die
+// Person auf der Seite nicht sieht (K5). Ein Knoten hängt am nächsten gezeigten Vorfahren.
+func peopleShownDepts(depts []deptView, people []peopleRow, all bool) []deptView {
+	if all {
+		return depts
+	}
+	has := map[string]bool{}
+	for _, p := range people {
+		if p.DeptID != "" {
+			has[p.DeptID] = true
 		}
 	}
+	byID := map[string]deptView{}
+	for _, d := range depts {
+		byID[d.ID] = d
+	}
+	var out []deptView
+	for _, d := range depts {
+		if !has[d.ID] {
+			continue
+		}
+		parent := d.ParentID
+		for i := 0; parent != "" && !has[parent] && i < 50; i++ {
+			parent = byID[parent].ParentID
+		}
+		d.ParentID = parent
+		out = append(out, d)
+	}
 	return out
+}
+
+// personVisible: darf die angemeldete Person diese Person ansehen? Eine unbekannte und eine
+// nicht sichtbare Kennung sind danach nicht zu unterscheiden (B2).
+func (h *Handler) personVisible(r *http.Request, id string) bool {
+	if h.users == nil || h.db == nil {
+		return false
+	}
+	u, err := h.users.GetByID(r.Context(), id)
+	if err != nil || u == nil {
+		return false
+	}
+	view, _, _, _ := h.userAccess(r, id, string(u.Role))
+	return view
 }
 

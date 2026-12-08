@@ -114,7 +114,8 @@ func TestUserBriefTemplate(t *testing.T) {
 
 // Aufgabe 18: „Ansichten“ Liste | Organigramm – die gewählte Abteilung bleibt, das Organigramm nur mit Recht.
 func TestPeopleViewGroup(t *testing.T) {
-	b := &BaseData{Lang: "de", NewFrame: true, People: &peopleFrame{Kind: "people", Page: "users", Dept: "d1"}}
+	b := &BaseData{Lang: "de", NewFrame: true, People: &peopleFrame{Kind: "people", Page: "users", Dept: "d1",
+		Acts: peopleActs{Org: workAct{OK: true}, Chart: workAct{OK: true}}}}
 	gs := peopleBandGroups(b)
 	g := gs[len(gs)-1]
 	if g.Label != "Ansichten" || len(g.Items) != 2 {
@@ -123,8 +124,8 @@ func TestPeopleViewGroup(t *testing.T) {
 	if !g.Items[0].On || g.Items[0].Href != "/users?abteilung=d1" || g.Items[1].Href != "/admin/orgchart?abteilung=d1" || g.Items[1].On {
 		t.Errorf("Liste/Organigramm: %+v", g.Items)
 	}
-	// Baum ohne das Blatt Organigramm: Taste grau mit Grund
-	b.People.Tree = &treeView{}
+	// ohne das Recht (B4: aus den Rechten gerechnet, nicht aus dem Baum): Taste grau mit Grund
+	b.People.Acts.Chart = workAct{Why: "Dafür fehlt das Recht „Rollen verwalten“."}
 	g = peopleBandGroups(b)[2]
 	if g.Items[1].Why == "" || g.Items[1].Href != "" {
 		t.Errorf("Organigramm ohne Recht nicht grau: %+v", g.Items[1])

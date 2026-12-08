@@ -2607,6 +2607,12 @@
  "Rolle „%s“ wirklich löschen?": "Really delete role “%s”?",
  "Rolle ändern": "Change role",
  "Rolle anlegen": "Create role",
+ "Dafür fehlt das Recht „Rollen verwalten“.": "You need the right “Manage roles”.",
+ "Konto & Dienste": "Account & services",
+ "Nachweise": "Qualifications",
+ "Privat": "Private",
+ "Zuständigkeiten": "Responsibilities",
+ "Die Abteilungen konnten gerade nicht gelesen werden. Bitte später noch einmal versuchen.": "The departments could not be read right now. Please try again later.",
  "Telefon": "Phone",
  "Vorgesetzte": "Manager"
 }

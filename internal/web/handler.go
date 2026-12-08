@@ -3972,8 +3972,12 @@ func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 	deptSel := r.URL.Query().Get("abteilung")
 	var deptOf map[string]string
 	var deptSet map[string]bool
+	deptFailed := false // Zuordnung nicht lesbar: lieber keine Liste als eine falsche (K1)
 	if deptSel != "" {
-		deptOf = h.userDepartmentIDs(ctx)
+		var derr error
+		if deptOf, derr = h.userDepartmentIDs(ctx); derr != nil {
+			deptFailed = true
+		}
 		if deptSel != peopleNoneID {
 			deptSet = deptSubtree(h.loadDepartments(ctx), deptSel)
 		}
@@ -3994,6 +3998,9 @@ func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	roleLabelByKey := h.roleLabelMap(ctx)
+	if deptFailed {
+		data.Note = tr(h.requestLang(r), "Die Abteilungen konnten gerade nicht gelesen werden. Bitte später noch einmal versuchen.")
+	}
 
 	allUsers, err := h.users.List(ctx)
 	if err == nil {
@@ -4020,6 +4027,7 @@ func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 			if (filter == "" || string(u.Role) == filter) &&
 				(deptFilter == "" || strings.EqualFold(strings.TrimSpace(u.Department), deptFilter)) &&
 				(groupMembers == nil || groupMembers[u.ID]) &&
+				!deptFailed &&
 				(deptSel == "" || (deptSel == peopleNoneID && deptOf[u.ID] == "") || (deptSel != peopleNoneID && deptSet[deptOf[u.ID]])) {
 				data.Users = append(data.Users, h.userView(r, u, roleLabelByKey, userNames, subordinateSet))
 			}
@@ -4454,10 +4462,9 @@ func (h *Handler) RolesPage(w http.ResponseWriter, r *http.Request) {
 		Error:            r.URL.Query().Get("error"),
 	}
 	if data.NewFrame && data.People != nil && data.People.Role != nil { // eine Rolle gewählt: nur ihre Spalte
-		data.Sel = data.People.Role.Key
 		for _, c := range data.Roles {
-			if c.Key == data.Sel {
-				data.Roles = []RoleColumn{c}
+			if c.Key == data.People.Role.Key { // nur eine Rolle, die in der Matrix steht, gilt als Auswahl (B5)
+				data.Sel, data.Roles = c.Key, []RoleColumn{c}
 				break
 			}
 		}

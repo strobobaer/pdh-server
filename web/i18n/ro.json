@@ -2607,6 +2607,12 @@
  "Rolle „%s“ wirklich löschen?": "Ștergi cu adevărat rolul „%s”?",
  "Rolle ändern": "Schimbă rolul",
  "Rolle anlegen": "Creează rol",
+ "Dafür fehlt das Recht „Rollen verwalten“.": "Lipsește dreptul „Gestionare roluri”.",
+ "Konto & Dienste": "Cont și servicii",
+ "Nachweise": "Calificări",
+ "Privat": "Privat",
+ "Zuständigkeiten": "Responsabilități",
+ "Die Abteilungen konnten gerade nicht gelesen werden. Bitte später noch einmal versuchen.": "Departamentele nu au putut fi citite acum. Încearcă din nou mai târziu.",
  "Telefon": "Telefon",
  "Vorgesetzte": "Superior"
 }

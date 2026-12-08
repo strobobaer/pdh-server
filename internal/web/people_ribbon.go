@@ -16,6 +16,9 @@ import (
 // peopleActs: was die angemeldete Person an der gewählten Person darf.
 type peopleActs struct {
 	NewUser, Edit, Perms, Role, Deactivate, Password workAct
+	// Org / Chart: „Abteilungen & Gruppen“ und Organigramm – Rechte wie die Seiten und die festen Blätter
+	// des Baums (canManageUsers bzw. canManageRoles), unabhängig davon, ob ein Baum da ist (B4).
+	Org, Chart workAct
 	// Sicht auf Reiter der Personenseite (wie user_detail.gohtml)
 	Private, Fields, Self bool
 }
@@ -30,6 +33,13 @@ func (h *Handler) peopleActsFor(r *http.Request, target string) peopleActs {
 	a.NewUser = no("Dafür fehlt das Recht „Benutzer verwalten“.")
 	if h.canManageUsers(r) {
 		a.NewUser = workAct{OK: true}
+	}
+	a.Org, a.Chart = no("Dafür fehlt das Recht „Benutzer verwalten“."), no("Dafür fehlt das Recht „Rollen verwalten“.")
+	if h.canManageUsers(r) {
+		a.Org = workAct{OK: true}
+	}
+	if h.canManageRoles(r) {
+		a.Chart = workAct{OK: true}
 	}
 	none := no("Erst eine Person wählen.")
 	a.Edit, a.Perms, a.Role, a.Deactivate, a.Password = none, none, none, none, none
@@ -176,22 +186,13 @@ func peopleViewGroup(b *BaseData) ribbonGroup {
 	return ribbonGroup{Label: l("Ansichten"), Items: []ribbonItem{list, peopleGate(b.Lang, chart, orgAct(f, "chart"))}}
 }
 
-// orgAct: die festen Blätter gibt es nur, wenn der Baum sie zeigt (Rechte wie die Seiten).
+// orgAct: „Abteilungen & Gruppen“ und Organigramm gibt es nur mit dem Recht der Seite – immer aus
+// den Rechten gerechnet (peopleActsFor), nie pauschal und nie aus dem Baum erraten (B4).
 func orgAct(f *peopleFrame, leaf string) workAct {
-	if f.Tree != nil {
-		for _, n := range f.Tree.Nodes {
-			if n.ID != peopleNodeStr {
-				continue
-			}
-			for _, lf := range n.Leaves {
-				if (leaf == "org" && lf.ID == peopleLeafOrg) || (leaf == "chart" && lf.ID == peopleLeafChart) {
-					return workAct{OK: true}
-				}
-			}
-		}
-		return workAct{}
+	if leaf == "chart" {
+		return f.Acts.Chart
 	}
-	return workAct{OK: true}
+	return f.Acts.Org
 }
 
 func peoplePageActs(b *BaseData) pageActs {
