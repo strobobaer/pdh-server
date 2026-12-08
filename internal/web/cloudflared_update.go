@@ -31,8 +31,8 @@ func cfdWebRedact(s string) string {
 	return cfdWebTokenFlag(cfdWebJWTRe.ReplaceAllString(s, "***"))
 }
 
-// cfdWebTokenFlag ist der gemeinsame Parser für alle Schlüsselformen, nur am Wortanfang: --token (Leerraum oder =),
-// token und TUNNEL_TOKEN (mit : oder =, davor Leerraum erlaubt). Beginnt der Wert mit " oder ' (auch als \"),
+// cfdWebTokenFlag ist der gemeinsame Parser für alle Schlüsselformen: --token (nur am Wortanfang, Leerraum oder =),
+// token und TUNNEL_TOKEN (mit : oder =, an beliebiger Stelle im Wort, z. B. apiToken=). Beginnt der Wert mit " oder ' (auch als \"),
 // gilt er bis zum passenden, nicht maskierten Zeichen (fehlt es: bis Zeilenende), sonst bis zum nächsten
 // Leerraum (unicode.IsSpace, auch \f und \v). Ein unmittelbar folgendes --flag ohne = ist kein Wert.
 func cfdWebTokenFlag(s string) string {
@@ -46,7 +46,7 @@ func cfdWebTokenFlag(s string) string {
 				start, kind, k = p, 1, p+7
 				break
 			}
-			if p+5 <= n && strings.EqualFold(s[p:p+5], "token") && (p == 0 || !cfdWebAlnum(s[p-1])) {
+			if p+5 <= n && strings.EqualFold(s[p:p+5], "token") {
 				start, kind, k = p, 2, p+5
 				break
 			}

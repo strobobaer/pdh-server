@@ -20,7 +20,7 @@ func TestCfdWebRedactKeyForms(t *testing.T) {
 		{`TUNNEL_TOKEN: "p q r"`, []string{"p q", " r"}, nil},
 		{"Token = 'a b'\nnext line", []string{"a b"}, []string{"next line"}},
 		{`TOKEN="offen geheim123`, []string{"geheim123", "offen"}, nil},
-		{`tokens are fine, mytoken: keep`, nil, []string{"tokens are fine", "mytoken: keep"}},
+		{`tokens are fine, mytoken: keep`, []string{"keep"}, []string{"tokens are fine"}},
 	} {
 		got := cfdWebRedact(c.in)
 		for _, g := range c.gone {
