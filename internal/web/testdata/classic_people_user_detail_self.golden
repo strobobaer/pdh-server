@@ -9,7 +9,7 @@
   <label class="av-pic" title="Profilbild ändern" style="background:#3457d5">
     <span>EM</span>
     <span class="av-cam" aria-hidden="true"><i class="ti ti-camera"></i></span>
-    <input type="file" name="avatar" accept="image/jpeg,image/png,image/gif" data-no-shrink data-max-mb="8" hidden onchange="if(this.files.length&&(!window.pdhImage||pdhImage.checkForm(this.form))) this.form.submit()">
+    <input type="file" name="avatar" accept="image/jpeg,image/png,image/gif" data-no-shrink data-max-mb="8" hidden onchange="if(this.files.length&&(!window.pdhImage||!pdhImage.submitForm(this.form))) this.form.submit()">
   </label>
   
 </form>

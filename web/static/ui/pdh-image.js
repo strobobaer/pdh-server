@@ -424,6 +424,42 @@
     if (!checkForm(e.target)) e.preventDefault();
   }
 
+  // submitForm(form, submitter): schickt ein Formular mit Dateifeldern per fetch statt als Seitennavigation ab.
+  // Eine 413 von nginx (HTML-Seite) wird so zum übersetzten Satz mit Dateinamen in der Statusleiste, nicht zur
+  // nackten Fehlerseite. Erfolg: auf die Zieladresse der Weiterleitung wechseln (sonst neu laden), wie vorher.
+  // Rückgabe: true = das Skript hat das Absenden übernommen (oder die Prüfung hat abgelehnt), false = nicht möglich
+  // (kein fetch/FormData): dann bleibt das normale Absenden.
+  function submitForm(form, submitter) {
+    if (!form || typeof win.fetch !== 'function' || typeof win.FormData !== 'function') return false;
+    if (!checkForm(form)) return true;
+    var names = [], inputs = form.querySelectorAll('input[type=file]');
+    for (var i = 0; i < inputs.length; i++) for (var j = 0; j < (inputs[i].files || []).length; j++) names.push(inputs[i].files[j]);
+    var btns = form.querySelectorAll('button[type=submit], input[type=submit]');
+    function lock(on) { for (var k = 0; k < btns.length; k++) btns[k].disabled = on; }
+    function fail(msg) {
+      lock(false);
+      for (var k = 0; k < inputs.length; k++) { try { inputs[k].value = ''; } catch (e) { /* schreibgeschützt */ } } // dieselbe Datei lässt sich erneut wählen
+      showErrors([msg]);
+    }
+    var fd;
+    try { fd = submitter ? new win.FormData(form, submitter) : new win.FormData(form); } catch (e) { fd = new win.FormData(form); }
+    lock(true);
+    win.fetch(form.action, { method: String(form.method || 'post').toUpperCase(), body: fd, credentials: 'same-origin' }).then(function (res) {
+      if (!res.ok) {
+        var big = failText(res.status, names, res);
+        var head = res.headers && typeof res.headers.get === 'function' ? res.headers.get('X-PDH-Error') : '';
+        var n = names.map(function (f) { return f.name; }).join(', ');
+        fail(big || (head ? head : T('Upload fehlgeschlagen') + ' (HTTP ' + res.status + (n ? ': ' + n : '') + ')'));
+        return;
+      }
+      if (res.redirected && res.url && res.url !== win.location.href) win.location.assign(res.url);
+      else win.location.reload();
+    }).catch(function (err) {
+      fail(T('Upload fehlgeschlagen') + ': ' + (err && err.message ? err.message : String(err)));
+    });
+    return true;
+  }
+
   // begin(input): Schutz für eigene Hochlade-Handler. Hält die Dateien dieser Anfrage fest (für Meldungen) und
   // merkt Auswahl und Anfrage; current() ist nur wahr, solange weder neu gewählt noch neu gesendet wurde.
   // clear() leert das Feld nur dann – eine alte Antwort darf eine neuere Auswahl nicht löschen.
@@ -437,7 +473,7 @@
     };
   }
 
-  win.pdhImage = { fit: fit, prepare: prepare, report: reportQuiet, failText: failText, idle: idle, skipped: skipped, needsWork: needsWork, totalFor: totalFor, sniff: sniff, parseJpeg: parseJpeg, parseHeif: parseHeif, begin: begin, checkForm: checkForm };
+  win.pdhImage = { fit: fit, prepare: prepare, report: reportQuiet, failText: failText, idle: idle, skipped: skipped, needsWork: needsWork, totalFor: totalFor, sniff: sniff, parseJpeg: parseJpeg, parseHeif: parseHeif, begin: begin, checkForm: checkForm, submitForm: submitForm };
   doc.addEventListener('change', onChange, true);
   doc.addEventListener('submit', onSubmit, true);
 })(window);

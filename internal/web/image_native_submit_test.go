@@ -28,7 +28,7 @@ func TestFileFormSubmitsUseCheckForm(t *testing.T) {
 					continue
 				}
 				// Zeile mit Dateifeld und direktem Absenden (onchange="this.form.submit()")
-				if strings.Contains(line, `type="file"`) && !strings.Contains(line, "checkForm") {
+				if strings.Contains(line, `type="file"`) && !strings.Contains(line, "checkForm") && !strings.Contains(line, "submitForm") {
 					t.Errorf("%s:%d: Dateifeld sendet mit submit() ohne pdhImage.checkForm", p, i+1)
 				}
 			}
@@ -44,8 +44,9 @@ func TestFileFormSubmitsUseCheckForm(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(string(b), "pdhImage.checkForm(this.form)") {
-			t.Errorf("%s: kein pdhImage.checkForm(this.form)", f)
+		// submitForm prüft selbst mit checkForm und sendet per fetch (413 von nginx wird zum übersetzten Satz)
+		if !strings.Contains(string(b), "pdhImage.submitForm(this.form)") {
+			t.Errorf("%s: kein pdhImage.submitForm(this.form)", f)
 		}
 	}
 	b, err := os.ReadFile(filepath.Join("..", "..", "web", "static", "ui", "pdh-app.js"))
