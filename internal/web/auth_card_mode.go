@@ -138,8 +138,16 @@ func (h *Handler) NetworkCardModeWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
-	_ = r.ParseForm()
-	on := r.PostForm.Get("on") == "1"
+	if err := r.ParseForm(); err != nil { // nichts schreiben, wenn das Formular nicht lesbar ist
+		http.Error(w, "Eingabe unlesbar", http.StatusBadRequest)
+		return
+	}
+	val := r.PostForm.Get("on")
+	if val != "0" && val != "1" { // nur 0 oder 1 ist ein Auftrag; sonst nie stillschweigend „aus“
+		http.Error(w, "Eingabe ungültig", http.StatusBadRequest)
+		return
+	}
+	on := val == "1"
 	back := networkBack
 	if wantsTailnetBack(r) { // Formular der Seite Tailnet: Rückleitung dorthin
 		back = tailnetBack
@@ -155,10 +163,6 @@ func (h *Handler) NetworkCardModeWeb(w http.ResponseWriter, r *http.Request) {
 			back(w, r, "", "card-none")
 			return
 		}
-	}
-	val := "0"
-	if on {
-		val = "1"
 	}
 	if err := h.setUpdateSetting(r.Context(), keyAuthCardsTailnetOnly, val); err != nil {
 		componentLog("netzwerk").Error().Err(err).Msg("karten nur im tailnet speichern")
