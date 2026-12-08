@@ -98,7 +98,7 @@
     <div class="cols">
       <div class="form-group"><label class="form-label">Name *</label><input name="name" class="form-input" required maxlength="255" placeholder="z. B. Presse 3"></div>
       <div class="form-group"><label class="form-label">Typ *</label>
-        <select name="type" class="form-input">{{range .Types}}<option value="{{.Key}}">{{t .Label}}</option>{{end}}</select></div>
+        <select name="type" class="form-input">{{range .Types}}<option value="{{.Key}}"{{if eq .Key $.NewType}} selected{{end}}>{{t .Label}}</option>{{end}}</select></div>
       <div class="form-group"><label class="form-label">Standort</label><input name="location" class="form-input" maxlength="255" placeholder="z. B. Halle A"></div>
     </div>
     <div class="form-group">
@@ -277,6 +277,7 @@ function openNewNode(parentId) {
   box.querySelector('input[name="name"]').focus({preventScroll:true});
 }
 function addChildNode(parentId) { openNewNode(parentId); }
+{{if .NewType}}document.addEventListener('DOMContentLoaded',function(){openNewNode({{.NewParent}})});{{end}}
 // Pfade aller Elemente (auch der vom Kategorie-Filter ausgeblendeten) für die Anzeige im Picker
 const infraPaths = { {{range $i, $n := .AllNodes}}{{if $i}},{{end}}{{$n.ID}}: {{$n.Path}}{{end}} };
 // Übergeordnet-Picker vorbelegen (Knopf am Knoten, Sammelanlegen, Kopieren); "" = oberste Ebene

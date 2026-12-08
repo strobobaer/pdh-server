@@ -81,9 +81,9 @@
   {{if .CanEditInfra}}<a class="rec-tab" data-tab="master" href="?tab=master"><i class="ti ti-edit"></i> Stammdaten</a>{{end}}
   <a class="rec-tab" data-tab="checks" href="?tab=checks"><i class="ti ti-clipboard-check"></i> {{t "Prüfungen & Nachweise"}}{{if .ObligationDue}} <b style="background:var(--amber);color:#000">{{.ObligationDue}}</b>{{else if .ObligationCount}} <b>{{.ObligationCount}}</b>{{end}}</a>
   {{if eq .Node.Type "drying_chamber"}}<a class="rec-tab" data-tab="chamber" href="?tab=chamber"><i class="ti ti-temperature"></i> Bauteile{{if .ChamberNOK}} <b style="background:var(--red);color:#fff">{{.ChamberNOK}} NOK</b>{{end}}</a>{{end}}
-  <a class="rec-tab" data-tab="easy" href="?tab=easy"><i class="ti ti-hand-finger"></i> Meldetexte{{if .EasyTextCount}} <b>{{.EasyTextCount}}</b>{{end}}</a>
+  {{if not .HideMachineTabs}}<a class="rec-tab" data-tab="easy" href="?tab=easy"><i class="ti ti-hand-finger"></i> Meldetexte{{if .EasyTextCount}} <b>{{.EasyTextCount}}</b>{{end}}</a>
   <a class="rec-tab" data-tab="setup" href="?tab=setup"><i class="ti ti-player-play"></i> Rüsttasten{{if .SetupTab.Count}} <b>{{.SetupTab.Count}}</b>{{end}}</a>
-  <a class="rec-tab" data-tab="downtime" href="?tab=downtime"><i class="ti {{kindIcon "downtime"}}"></i> Stillstandsgründe{{if .DowntimeTab.Count}} <b>{{.DowntimeTab.Count}}</b>{{end}}</a>
+  <a class="rec-tab" data-tab="downtime" href="?tab=downtime"><i class="ti {{kindIcon "downtime"}}"></i> Stillstandsgründe{{if .DowntimeTab.Count}} <b>{{.DowntimeTab.Count}}</b>{{end}}</a>{{end}}
   <a class="rec-tab" data-tab="work" href="?tab=work"><i class="ti ti-clock-hour-4"></i> Arbeitszeiten{{if .WorkTab.Count}} <b>{{.WorkTab.Count}}</b>{{end}}</a>
   <a class="rec-tab" data-tab="records" href="?tab=records"><i class="ti ti-list-details"></i> Vorgänge</a>
   <a class="rec-tab" data-tab="events" href="?tab=events"><i class="ti ti-timeline"></i> Anlagen-Historie</a>
@@ -283,7 +283,7 @@
 {{end}}
 
 <!-- ── Easy-Mode-Meldetexte: Zuordnung aus dem Katalog (easy_texts.go) ── -->
-<div class="rec-pane" data-pane="easy">
+{{if not .HideMachineTabs}}<div class="rec-pane" data-pane="easy">
   <div class="card">
     <div class="card-title"><span><i class="ti ti-hand-finger"></i> Meldetexte für den Easy-Mode</span><a class="card-action" href="/infrastructure#easy-texts">Katalog →</a></div>
     <p class="rec-sub" style="margin-bottom:10px">Angehakte Texte erscheinen nach dem QR-Scan als Tasten – in der Sprache des Handys. Sie gelten auch für alle Unteranlagen. Texte mit <span class="badge b-blue">über …</span> gelten hier schon, weil sie an einer übergeordneten Anlage hängen.</p>
@@ -305,15 +305,16 @@
 </div>
 
 <!-- ── Rüsttasten: Zuordnung aus dem Katalog (setup_catalog.go) ── -->
-<div class="rec-pane" data-pane="downtime">
+{{end}}
+{{if not .HideMachineTabs}}<div class="rec-pane" data-pane="downtime">
   {{template "downtime-infra-tab" (dict "T" .DowntimeTab "ID" .Node.ID "CanEdit" .CanEditInfra)}}
-</div>
+</div>{{end}}
 <div class="rec-pane" data-pane="work">
   {{template "work-times-tab" (dict "T" .WorkTab "ID" .Node.ID "CanEdit" .CanEditInfra)}}
 </div>
-<div class="rec-pane" data-pane="setup">
+{{if not .HideMachineTabs}}<div class="rec-pane" data-pane="setup">
   {{template "setup-infra-tab" (dict "T" .SetupTab "ID" .Node.ID "CanEdit" .CanEditInfra)}}
-</div>
+</div>{{end}}
 
 <!-- ── Vorgänge der Anlage (offen, erledigt, archiviert) ── -->
 <div class="rec-pane" data-pane="records">

@@ -39,6 +39,8 @@ type InfraPageData struct {
 	DowntimeAdmin   bool
 	// Haken „als Anlage im Bau anlegen“ (construction_switch.go; nur mit Schalter und Sonderrecht)
 	ConstructionCreate constructionCreateView
+	// ?new=<typ>&parent=<id>: Formular Infrastruktur hinzufügen vorbelegt öffnen (nur mit CanEditInfra)
+	NewType, NewParent string
 }
 
 // constructionCreateView: Haken beim Anlegen (Vorlage „construction-create“).
@@ -248,8 +250,31 @@ func (h *Handler) Infrastructure(w http.ResponseWriter, r *http.Request) {
 		data.DowntimeCatalog.Archive = h.coreMay(r, permDowntimeEdit) // wie /core/settings/downtime-web
 	}
 	data.ConstructionCreate.Show, data.ConstructionCreate.Projects = h.constructionCreateOptions(r)
+	if data.CanEditInfra {
+		visible := make(map[string]bool, len(data.AllNodes))
+		for _, n := range data.AllNodes {
+			visible[n.ID] = true
+		}
+		data.NewType, data.NewParent = infraNewFromQuery(q, func(id string) bool { return visible[id] })
+	}
 	h.render(w, "infrastructure", data)
 }
+
+// infraNewFromQuery liest ?new=<typ>&parent=<id>. Unbekannter Typ -> nichts
+// vorbelegen; parent nur, wenn es eine UUID ist und im sichtbaren Baum steht.
+func infraNewFromQuery(q url.Values, visible func(id string) bool) (typ, parent string) {
+	if _, ok := infraTypeOf(q.Get("new")); !ok {
+		return "", ""
+	}
+	typ = q.Get("new")
+	if p := q.Get("parent"); isUUIDString(p) && visible(p) {
+		parent = p
+	}
+	return typ, parent
+}
+
+// infraDetailHideTabs: true, wenn die Maschinen-Reiter beim Typ entfallen.
+func infraDetailHideTabs(typ string) bool { return !infraMachineTabs(typ) }
 
 // infraRedirect: zurueck auf eine Seite mit Hinweis (msg) oder Fehler (err).
 func infraRedirect(w http.ResponseWriter, r *http.Request, target, msg string, err error) {
@@ -421,6 +446,7 @@ func (h *Handler) infraCreateConstruction(w http.ResponseWriter, r *http.Request
 
 type InfraDetailData struct {
 	BaseData
+	HideMachineTabs  bool // Typ ohne Maschinen-Reiter (Rüsten, Meldetexte, Stillstand); Nullwert = sichtbar
 	Node             InfraNodeView
 	Children         []InfraNodeView
 	Parent           *InfraNodeView
@@ -495,6 +521,7 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 		HMI:            h.hmiPermsFor(r),
 		Message:        q.Get("msg"), Error: q.Get("err"),
 	}
+	data.HideMachineTabs = infraDetailHideTabs(string(node.Type))
 	data.PartnerLinks, data.SupplierID, data.ServiceID = h.infraPartnerLinks(ctx, id)
 	for _, l := range data.PartnerLinks {
 		if l.Role == "service" {

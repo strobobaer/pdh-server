@@ -1,6 +1,7 @@
 package web
 
 import (
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -119,5 +120,68 @@ func TestInfraParentPickersRender(t *testing.T) {
 		if strings.Contains(out, bad) {
 			t.Errorf("noch lange Auswahlliste: %s", bad)
 		}
+	}
+}
+
+func TestInfraDetailMachineTabs(t *testing.T) {
+	tmpl := loadTestTemplates(t)
+	base := InfraDetailData{
+		Node:  InfraNodeView{ID: "n1", Name: "Transporter", Type: "vehicle", TypeLabel: "Fahrzeug"},
+		Types: infraTypes,
+	}
+	base.CanEditInfra = true
+	hidden := base
+	hidden.HideMachineTabs = true
+	out := renderPage(t, tmpl, "infra_detail", hidden)
+	for _, bad := range []string{`data-tab="easy"`, `data-tab="setup"`, `data-tab="downtime"`, `data-pane="setup"`, `data-pane="easy"`, `data-pane="downtime"`} {
+		if strings.Contains(out, bad) {
+			t.Errorf("Fahrzeug zeigt Maschinen-Reiter: %s", bad)
+		}
+	}
+	plant := base
+	plant.Node.Type = "plant"
+	out = renderPage(t, tmpl, "infra_detail", plant)
+	for _, want := range []string{`data-tab="easy"`, `data-tab="setup"`, `data-tab="downtime"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("Anlage ohne Reiter %s", want)
+		}
+	}
+	if !infraDetailHideTabs("vehicle") || infraDetailHideTabs("plant") || infraDetailHideTabs("") {
+		t.Error("infraDetailHideTabs falsch")
+	}
+}
+
+func TestInfrastructureNewPrefill(t *testing.T) {
+	tmpl := loadTestTemplates(t)
+	const pid = "11111111-1111-1111-1111-111111111111"
+	d := InfraPageData{Types: infraTypes, NewType: "vehicle", NewParent: pid}
+	d.CanEditInfra = true
+	out := renderPage(t, tmpl, "infrastructure", d)
+	mustContain(t, "Infrastruktur", out, `<option value="vehicle" selected>`, `openNewNode("`+pid+`")`)
+	d.NewType, d.NewParent = "", ""
+	out = renderPage(t, tmpl, "infrastructure", d)
+	if strings.Contains(out, `value="vehicle" selected>`) {
+		t.Error("Typ ohne ?new= vorbelegt")
+	}
+	if strings.Contains(out, "DOMContentLoaded',function(){openNewNode") {
+		t.Error("Formular ohne ?new= geöffnet")
+	}
+}
+
+func TestInfraNewQuery(t *testing.T) {
+	const pid = "11111111-1111-1111-1111-111111111111"
+	none := func(string) bool { return false }
+	all := func(string) bool { return true }
+	if typ, p := infraNewFromQuery(url.Values{"new": {"vehicle"}, "parent": {"kein-uuid"}}, all); typ != "vehicle" || p != "" {
+		t.Errorf("kein UUID: %q %q", typ, p)
+	}
+	if typ, p := infraNewFromQuery(url.Values{"new": {"halle"}, "parent": {pid}}, all); typ != "" || p != "" {
+		t.Errorf("unbekannter Typ: %q %q", typ, p)
+	}
+	if _, p := infraNewFromQuery(url.Values{"new": {"vehicle"}, "parent": {pid}}, none); p != "" {
+		t.Errorf("unsichtbarer Knoten übernommen: %q", p)
+	}
+	if typ, p := infraNewFromQuery(url.Values{"new": {"vehicle"}, "parent": {pid}}, all); typ != "vehicle" || p != pid {
+		t.Errorf("sichtbarer Knoten: %q %q", typ, p)
 	}
 }
