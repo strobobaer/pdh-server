@@ -2795,5 +2795,14 @@
   "„Gehört zu“ würde einen Kreis bilden.": "„Припаѓа на“ би направило јамка.",
   "Die Anlage ist schon verknüpft": "Постројката е веќе поврзана",
   "Keine Änderung": "Нема промена",
-  "Standort und Zugehörigkeit gespeichert": "Локацијата и припадноста се зачувани"
+  "Standort und Zugehörigkeit gespeichert": "Локацијата и припадноста се зачувани",
+  "Standort und Zugehörigkeit": "Локација и припадност",
+  "Standort: Anlage nicht mehr aktiv": "Локација: објектот повеќе не е активен",
+  "Gehört zu": "Припаѓа на",
+  "behalten": "задржи",
+  "Versorgt": "Снабдува",
+  "„Versorgt“ gibt es nur bei Druckgeräten und Hydraulikaggregaten – bestehende Einträge lassen sich hier entfernen.": "„Снабдува“ има само кај уреди под притисок и хидраулични агрегати – постојните записи може да се отстранат овде.",
+  "Leser sehen die Verknüpfung im Reiter „Verknüpfungen“.": "Читателите ја гледаат врската во картичката „Врски“.",
+  "Speichert nur diesen Abschnitt – Änderungen in den Stammdaten darüber vorher speichern.": "Го зачувува само овој дел – промените во основните податоци погоре прво зачувајте ги.",
+  "Verknüpfungen konnten nicht geladen werden.": "Врските не можеа да се вчитаат."
 }

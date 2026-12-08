@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"regexp"
 	"strings"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"pdh/internal/core/infrastructure"
 	"pdh/internal/core/users"
 )
 
@@ -428,10 +430,6 @@ func TestAssetLinksInactiveTarget(t *testing.T) {
 	}
 }
 
-func TestAssetLinksLocked(t *testing.T) {
-	t.Skip("braucht den Router mit Sperre aus Aufgabe 6")
-}
-
 func TestAssetLinksCycle(t *testing.T) {
 	e := newAssetLinkEnv(t)
 	a := e.asset("AL A ", "plant", "", "")
@@ -473,5 +471,85 @@ func TestAssetLinksSuppliesOnlyPressure(t *testing.T) {
 	}
 	if _, err := e.h.saveAssetLinks(adm, p, assetLinkInput{SuppliesAdd: m}); err != nil {
 		t.Errorf("Druckgerät versorgt: %v", err)
+	}
+}
+
+// post schickt das Formular „Standort und Zugehörigkeit“ über den Router; actor trägt den Benutzer.
+func (e *assetLinkEnv) postLinks(actor *http.Request, id string, form url.Values) *httptest.ResponseRecorder {
+	e.t.Helper()
+	req := httptest.NewRequest("POST", "/infrastructure/"+id+"/links", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req = req.WithContext(actor.Context())
+	rec := httptest.NewRecorder()
+	e.router.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestAssetLinksRouteIntegration(t *testing.T) {
+	e := newAssetLinkEnv(t)
+	e.router.Post("/infrastructure/{id}/links", e.h.InfraLinksWeb)
+	e.router.Post("/infrastructure/{id}/copy", e.h.InfraCopyWeb)
+	e.h.infra = infrastructure.NewService(infrastructure.NewRepository(e.pool))
+	dA, dB := e.dept("ALA "), e.dept("ALB ")
+	dev := e.asset("AL Stapler ", "vehicle", dA, "")
+	hA := e.asset("AL HA ", "building", dA, "")
+	mA := e.asset("AL MA ", "plant", dA, "")
+	hB := e.asset("AL HB ", "building", dB, "")
+	adm := e.alActor("adm", "")
+	ra := e.alActor("ala", dA)
+
+	// Standort setzen: 303 ohne err=, Zeile da
+	rec := e.postLinks(adm, dev, url.Values{"located_at": {hA}, "located_at_from": {""}})
+	if rec.Code != 303 || strings.Contains(rec.Header().Get("Location"), "err=") || !strings.Contains(rec.Header().Get("Location"), "tab=master") {
+		t.Fatalf("Standort: %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+	if n := e.count(`SELECT count(*) FROM asset_links WHERE from_id=$1::uuid AND to_id=$2::uuid AND role='located_at'`, dev, hA); n != 1 {
+		t.Errorf("Standort: %d Zeilen", n)
+	}
+	// veraltetes located_at_from: Fehler, nichts geändert
+	rec = e.postLinks(adm, dev, url.Values{"located_at": {mA}, "located_at_from": {""}})
+	if loc := rec.Header().Get("Location"); rec.Code != 303 || !strings.Contains(loc, "err=") || !strings.Contains(loc, "Inzwischen") {
+		t.Errorf("veraltet: %d %s", rec.Code, loc)
+	}
+	if n := e.count(`SELECT count(*) FROM asset_links WHERE from_id=$1::uuid AND to_id=$2::uuid`, dev, mA); n != 0 {
+		t.Errorf("veraltet: trotzdem %d Zeilen", n)
+	}
+	// Ziel in anderer Abteilung für den Abteilungsbenutzer: Fehler
+	rec = e.postLinks(ra, dev, url.Values{"located_at": {hB}, "located_at_from": {hA}})
+	if loc := rec.Header().Get("Location"); rec.Code != 303 || !strings.Contains(loc, "err=") {
+		t.Errorf("fremde Abteilung: %d %s", rec.Code, loc)
+	}
+	if n := e.count(`SELECT count(*) FROM asset_links WHERE from_id=$1::uuid AND to_id=$2::uuid`, dev, hB); n != 0 {
+		t.Errorf("fremde Abteilung: %d Zeilen", n)
+	}
+	// Benutzer ohne Recht am Gerät (Gerät in B): Fehler
+	devB := e.asset("AL StaplerB ", "vehicle", dB, "")
+	rec = e.postLinks(ra, devB, url.Values{"located_at": {hA}, "located_at_from": {""}})
+	if loc := rec.Header().Get("Location"); rec.Code != 303 || !strings.Contains(loc, "err=") {
+		t.Errorf("ohne Recht: %d %s", rec.Code, loc)
+	}
+	if n := e.count(`SELECT count(*) FROM asset_links WHERE from_id=$1::uuid`, devB); n != 0 {
+		t.Errorf("ohne Recht: %d Zeilen", n)
+	}
+
+	// Kopieren übernimmt keine Verknüpfungen
+	if _, err := e.h.saveAssetLinks(adm, dev, assetLinkInput{LocatedAt: hA, LocatedAtFrom: hA, PartOfAdd: mA}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(e.ctx, `DELETE FROM infrastructure WHERE name LIKE 'AL Kopie %' || $1`, e.sfx)
+	})
+	cp := httptest.NewRequest("POST", "/infrastructure/"+dev+"/copy", strings.NewReader(url.Values{"c_prefix": {"AL Kopie " + e.sfx}}.Encode()))
+	cp.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	cp = cp.WithContext(adm.Context())
+	crec := httptest.NewRecorder()
+	e.router.ServeHTTP(crec, cp)
+	if crec.Code != 303 || strings.Contains(crec.Header().Get("Location"), "err=") {
+		t.Fatalf("Kopie: %d %s", crec.Code, crec.Header().Get("Location"))
+	}
+	var copyID string
+	e.must(e.pool.QueryRow(e.ctx, `SELECT id::text FROM infrastructure WHERE name = $1`, "AL Kopie "+e.sfx).Scan(&copyID))
+	if n := e.count(`SELECT count(*) FROM asset_links WHERE from_id=$1::uuid OR to_id=$1::uuid`, copyID); n != 0 {
+		t.Errorf("Kopie hat %d Verknüpfungen", n)
 	}
 }

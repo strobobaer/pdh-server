@@ -2795,5 +2795,14 @@
   "„Gehört zu“ würde einen Kreis bilden.": "\"Belongs to\" would form a loop.",
   "Die Anlage ist schon verknüpft": "The asset is already linked",
   "Keine Änderung": "No change",
-  "Standort und Zugehörigkeit gespeichert": "Location and membership saved"
+  "Standort und Zugehörigkeit gespeichert": "Location and membership saved",
+  "Standort und Zugehörigkeit": "Location and membership",
+  "Standort: Anlage nicht mehr aktiv": "Location: asset no longer active",
+  "Gehört zu": "Belongs to",
+  "behalten": "keep",
+  "Versorgt": "Supplies",
+  "„Versorgt“ gibt es nur bei Druckgeräten und Hydraulikaggregaten – bestehende Einträge lassen sich hier entfernen.": "\"Supplies\" only exists for pressure devices and hydraulic units – existing entries can be removed here.",
+  "Leser sehen die Verknüpfung im Reiter „Verknüpfungen“.": "Readers see the link on the \"Links\" tab.",
+  "Speichert nur diesen Abschnitt – Änderungen in den Stammdaten darüber vorher speichern.": "Saves this section only – save changes in the master data above first.",
+  "Verknüpfungen konnten nicht geladen werden.": "Links could not be loaded."
 }

@@ -822,6 +822,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/infrastructure/bulk", h.InfraBulkWeb)
 	r.Post("/infrastructure/{id}/copy", h.InfraCopyWeb)
 	r.Post("/infrastructure/{id}/move", h.InfraMoveWeb) // per Ziehen umhängen (tree_move.go)
+	r.Post("/infrastructure/{id}/links", h.InfraLinksWeb) // Standort und Zugehörigkeit (asset_links_web.go)
 	// Projektmodus schalten (construction_switch.go): ohne PDH_CONSTRUCTION_PREVIEW=1 alle drei 404
 	r.Get("/infrastructure/{id}/construction/preview", h.InfraConstructionPreviewWeb)
 	r.Post("/infrastructure/{id}/construction", h.InfraConstructionOnWeb)

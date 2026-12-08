@@ -2795,5 +2795,14 @@
   "„Gehört zu“ würde einen Kreis bilden.": "„Bağlıdır” bir döngü oluştururdu.",
   "Die Anlage ist schon verknüpft": "Tesis zaten bağlı",
   "Keine Änderung": "Değişiklik yok",
-  "Standort und Zugehörigkeit gespeichert": "Konum ve aidiyet kaydedildi"
+  "Standort und Zugehörigkeit gespeichert": "Konum ve aidiyet kaydedildi",
+  "Standort und Zugehörigkeit": "Konum ve aidiyet",
+  "Standort: Anlage nicht mehr aktiv": "Konum: tesis artık etkin değil",
+  "Gehört zu": "Ait olduğu",
+  "behalten": "koru",
+  "Versorgt": "Besler",
+  "„Versorgt“ gibt es nur bei Druckgeräten und Hydraulikaggregaten – bestehende Einträge lassen sich hier entfernen.": "\"Besler\" yalnızca basınçlı cihazlarda ve hidrolik ünitelerde vardır – mevcut kayıtlar burada kaldırılabilir.",
+  "Leser sehen die Verknüpfung im Reiter „Verknüpfungen“.": "Okuyucular bağlantıyı \"Bağlantılar\" sekmesinde görür.",
+  "Speichert nur diesen Abschnitt – Änderungen in den Stammdaten darüber vorher speichern.": "Yalnızca bu bölümü kaydeder – yukarıdaki ana verilerdeki değişiklikleri önce kaydedin.",
+  "Verknüpfungen konnten nicht geladen werden.": "Bağlantılar yüklenemedi."
 }

@@ -1,0 +1,90 @@
+{{/*
+  Block „Standort und Zugehörigkeit“ in den Stammdaten einer Anlage (Betriebsmittel Teil 1).
+  Eigenes Formular (POST /infrastructure/{id}/links), nur mit CanEditInfra. Aufruf:
+  {{template "asset-links-edit" (dict "D" $)}} mit InfraDetailData. Ein Ende, das die Person nicht
+  sehen darf, nennt nur „Anlage einer anderen Abteilung – bleibt erhalten“ (nie Name oder Pfad);
+  der Server behält es beim Speichern. Bewusst ohne data-edit-keep: pdh-edit.js fragt dann bei
+  offenen Bearbeitungsschritten nach, weil „Speichern“ hier die Seite neu lädt.
+*/}}
+{{define "asset-links-edit"}}
+{{$d := .D}}{{$n := $d.Node}}
+<div class="card rec-form" id="al-block" style="margin-top:12px">
+  <div class="rec-sec" style="margin-top:0">{{t "Standort und Zugehörigkeit"}}</div>
+  {{if $d.LinkErr}}
+  <div class="rec-sub">{{t "Verknüpfungen konnten nicht geladen werden."}}</div>
+  {{else}}
+  <form method="post" action="/infrastructure/{{$n.ID}}/links">
+    {{/* Standort */}}
+    {{with $d.Links.LocatedAt}}{{$loc := .}}
+    <input type="hidden" name="located_at_from" value="{{$loc.Other.ID}}">
+    {{if not $loc.Other.Visible}}
+    <div class="form-group"><label class="form-label">{{t "Standort"}}</label>
+      <div class="rec-row">{{t "Anlage einer anderen Abteilung – bleibt erhalten"}}</div>
+      <input type="hidden" name="located_at" value="{{$loc.Other.ID}}"></div>
+    {{else}}
+    <div class="form-group" id="al-located-pick">
+      <style>#al-located-pick [data-infra-node="{{$n.ID}}"]{display:none}</style>
+      {{if $loc.Other.Inactive}}<div class="rec-sub" style="color:var(--warn)">{{t "Standort: Anlage nicht mehr aktiv"}}</div>{{end}}
+      {{template "infra-tree-picker" (dict "TargetID" "al-located-id" "SelectedLabelID" "al-located-label" "Label" (t "Standort") "Name" "located_at" "Value" $loc.Other.ID "SelectedLabel" $loc.Other.Path)}}
+    </div>
+    {{end}}
+    {{else}}
+    <input type="hidden" name="located_at_from" value="">
+    <div class="form-group" id="al-located-pick">
+      <style>#al-located-pick [data-infra-node="{{$n.ID}}"]{display:none}</style>
+      {{template "infra-tree-picker" (dict "TargetID" "al-located-id" "SelectedLabelID" "al-located-label" "Label" (t "Standort") "Name" "located_at" "Value" "" "SelectedLabel" "")}}
+    </div>
+    {{end}}
+
+    {{/* Gehört zu */}}
+    <div class="rec-sec">{{t "Gehört zu"}}</div>
+    {{range $d.Links.PartOf}}
+    <div class="rec-row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <input type="hidden" name="part_of_shown" value="{{.ID}}">
+      {{if .Other.Visible}}
+      <span style="flex:1 1 220px">{{.Other.Path}}</span>
+      <input class="form-input" style="flex:1 1 160px" name="part_of_pos_{{.ID}}" value="{{.Position}}" maxlength="200" placeholder="{{t "Position"}}" aria-label="{{t "Position"}}">
+      <label class="cp-nok"><input type="checkbox" name="part_of_keep" value="{{.ID}}" checked> {{t "behalten"}}</label>
+      {{else}}
+      <span style="flex:1 1 220px">{{t "Anlage einer anderen Abteilung – bleibt erhalten"}}</span>
+      {{end}}
+    </div>
+    {{end}}
+    <div class="form-group" id="al-partof-pick">
+      <style>#al-partof-pick [data-infra-node="{{$n.ID}}"]{display:none}</style>
+      {{template "infra-tree-picker" (dict "TargetID" "al-partof-id" "SelectedLabelID" "al-partof-label" "Label" (t "Hinzufügen") "Name" "part_of_add" "Value" "" "SelectedLabel" "")}}
+      <input class="form-input" name="part_of_add_pos" maxlength="200" placeholder="{{t "Position"}}" aria-label="{{t "Position"}}" style="margin-top:6px">
+    </div>
+
+    {{/* Versorgt */}}
+    {{if or $d.LinkSupplies $d.Links.Supplies}}
+    <div class="rec-sec">{{t "Versorgt"}}</div>
+    {{range $d.Links.Supplies}}
+    <div class="rec-row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <input type="hidden" name="supplies_shown" value="{{.ID}}">
+      {{if .Other.Visible}}
+      <span style="flex:1 1 220px">{{.Other.Path}}</span>
+      <label class="cp-nok"><input type="checkbox" name="supplies_keep" value="{{.ID}}" checked> {{t "behalten"}}</label>
+      {{else}}
+      <span style="flex:1 1 220px">{{t "Anlage einer anderen Abteilung – bleibt erhalten"}}</span>
+      {{end}}
+    </div>
+    {{end}}
+    {{if $d.LinkSupplies}}
+    <div class="form-group" id="al-supplies-pick">
+      <style>#al-supplies-pick [data-infra-node="{{$n.ID}}"]{display:none}</style>
+      {{template "infra-tree-picker" (dict "TargetID" "al-supplies-id" "SelectedLabelID" "al-supplies-label" "Label" (t "Hinzufügen") "Name" "supplies_add" "Value" "" "SelectedLabel" "")}}
+    </div>
+    {{else}}
+    <div class="rec-sub">{{t "„Versorgt“ gibt es nur bei Druckgeräten und Hydraulikaggregaten – bestehende Einträge lassen sich hier entfernen."}}</div>
+    {{end}}
+    {{end}}
+
+    <div class="rec-sub" style="margin-top:8px">{{t "Leser sehen die Verknüpfung im Reiter „Verknüpfungen“."}} {{t "Speichert nur diesen Abschnitt – Änderungen in den Stammdaten darüber vorher speichern."}}</div>
+    <div style="display:flex;justify-content:flex-end;margin-top:12px">
+      <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button>
+    </div>
+  </form>
+  {{end}}
+</div>
+{{end}}

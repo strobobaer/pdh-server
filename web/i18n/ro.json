@@ -2795,5 +2795,14 @@
   "„Gehört zu“ würde einen Kreis bilden.": "„Aparține de” ar forma o buclă.",
   "Die Anlage ist schon verknüpft": "Instalația este deja legată",
   "Keine Änderung": "Nicio modificare",
-  "Standort und Zugehörigkeit gespeichert": "Locația și apartenența au fost salvate"
+  "Standort und Zugehörigkeit gespeichert": "Locația și apartenența au fost salvate",
+  "Standort und Zugehörigkeit": "Locație și apartenență",
+  "Standort: Anlage nicht mehr aktiv": "Locație: instalația nu mai este activă",
+  "Gehört zu": "Aparține de",
+  "behalten": "păstrează",
+  "Versorgt": "Alimentează",
+  "„Versorgt“ gibt es nur bei Druckgeräten und Hydraulikaggregaten – bestehende Einträge lassen sich hier entfernen.": "„Alimentează” există doar la aparate sub presiune și agregate hidraulice – intrările existente pot fi șterse aici.",
+  "Leser sehen die Verknüpfung im Reiter „Verknüpfungen“.": "Cititorii văd legătura în fila „Legături”.",
+  "Speichert nur diesen Abschnitt – Änderungen in den Stammdaten darüber vorher speichern.": "Salvează doar această secțiune – salvați mai întâi modificările din datele de bază de mai sus.",
+  "Verknüpfungen konnten nicht geladen werden.": "Legăturile nu au putut fi încărcate."
 }
