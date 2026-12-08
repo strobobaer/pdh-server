@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.123] – 2026-12-08
+
+### Behoben
+- Die Update-Prüfung nennt jetzt den Grund, wenn GitHub die Abfragen begrenzt (60 je Stunde und Internet-Adresse): mit der Uhrzeit, ab der es wieder geht, statt „HTTP 403“. Bis dahin fragt das PDH nicht erneut an, prüft die Version aber trotzdem; nur die Commit-Liste fehlt. Dasselbe gilt für die cloudflared-Prüfung.
+- Im Protokoll „Letztes Update“ stehen keine Warnungen mehr über nicht lesbare Dateien unter `/root/.config/git/`.
+
 ## [0.82.122] – 2026-12-08
 
 ### Neu
