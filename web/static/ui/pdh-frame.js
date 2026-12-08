@@ -756,7 +756,7 @@
   $$('.ribbon-panel').forEach(function (p) {
     var edges = function () { tabsEdges(p); };
     p.addEventListener('scroll', edges, { passive: true });
-    p.addEventListener('wheel', function (e) { tabsWheel(p, e); }, { passive: false });
+    p.addEventListener('wheel', function (e) { if (!e.target.closest || !e.target.closest('.ribbon-menu')) tabsWheel(p, e); }, { passive: false });
     if (typeof ResizeObserver === 'function') new ResizeObserver(edges).observe(p);
     if (typeof MutationObserver === 'function') new MutationObserver(edges).observe(p, { childList: true, subtree: true });
     edges();
