@@ -439,11 +439,11 @@ func (h *Handler) esppdhRenderList(w http.ResponseWriter, r *http.Request, f esp
 		http.Error(w, "Die Geräte konnten nicht gelesen werden", http.StatusInternalServerError)
 		return
 	}
-	allowed := h.scopeAllowedIDs(r, esppdhRef) // Abteilung der Rolle (nil = alle)
+	allowed := h.scopeAllowedIDs(r, esppdhRef) // Abteilung der Rolle und Bau-Sperre (nil = alle)
 	see := map[string]bool{}
 	var visible []esppdhDevice
 	for _, dev := range list {
-		if allowed != nil && !allowed[dev.ID] {
+		if !allowed.OK(dev.ID) {
 			continue
 		}
 		ok, known := see[dev.InfraID]

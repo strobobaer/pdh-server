@@ -198,7 +198,7 @@ var historyActionLabels = map[string]string{
 var historyFieldLabels = map[string]string{
 	"time_entry": "Zeitbuchung", "due_date": "Fälligkeitsdatum", "assigned_to": "Zugewiesener Mitarbeiter", "responsible_to": "Verantwortlicher",
 	"assigned_group_id": "Zugewiesene Gruppe", "title": "Titel", "assessment": "Bewertung", "plan": "Plan",
-	"check_result": "Wirksamkeit", "act": "Ergebnis", "action": "Maßnahme", "file": "Datei",
+	"screensaver_release": "Für den Bildschirmschoner freigegeben", "check_result": "Wirksamkeit", "act": "Ergebnis", "action": "Maßnahme", "file": "Datei",
 	"nextcloud_user_id": "Nextcloud-Konto", "nextcloud_admin": "Nextcloud-Administrator",
 	"nextcloud_password": "Nextcloud-Kennwort", "must_change_password": "Kennwortwechsel",
 	"infrastructure_id": "Anlage", "parent_id": "Lage im Baum", "attachments": "Anhänge", "record_image_attachment_id": "Bild",
@@ -207,7 +207,7 @@ var historyFieldLabels = map[string]string{
 	"mail_notifications": "Mail-Benachrichtigungen", "certificate": "Zertifikat",
 	"archived_at": "Archiviert am", "status": "Status (System)", "category": "Kategorie", "broker": "Vermittler",
 	"push": "Benachrichtigung", "reason_id": "Grund", "started_at": "Beginn", "ended_at": "Ende", "note": "Notiz",
-	"kind": "Art", "fault_id": "Störmeldung", "comment": "Kommentar",
+	"kind": "Art", "fault_id": "Störmeldung", "comment": "Kommentar", "members": "Mitglieder", "construction": "Projektmodus",
 }
 
 // historyFieldLabel: Beschriftung eines Felds (auch „external_<Rolle>“ der externen Stellen).
@@ -339,7 +339,7 @@ func (h *Handler) RecordLinksWeb(w http.ResponseWriter, r *http.Request) {
 		g.Items = kept
 		add(g)
 	}
-	add(h.linkRecords(ctx, m.Key, id))
+	add(h.linkRecordsScoped(ctx, h.requestScope(r), m.Key, id))
 	switch m.Key {
 	case "ticket", "fault", "task", "maintenance_task":
 		add(h.linkParts(ctx, m.Key, id))
@@ -397,6 +397,35 @@ func (h *Handler) linkITAsset(ctx context.Context, m fieldModule, id string) lin
 	g := linkGroup{Title: "IT-Asset", Icon: "ti-device-desktop"}
 	g.Items = h.queryLinks(ctx, fmt.Sprintf(`SELECT a.name, COALESCE(NULLIF(a.hostname, ''), (SELECT c.name FROM it_asset_categories c WHERE c.key = a.type), a.type), '/it/' || a.id, '', 'ti-device-desktop'
 		FROM it_assets a WHERE a.id = (SELECT it_asset_id FROM %s WHERE id = $1::uuid)`, m.Table), id)
+	return g
+}
+
+// linkRecordsScoped: linkRecords, aber nur Vorgänge, die die Person nach Abteilung und
+// Bau-Sperre sehen darf (jeder Eintrag über recordInScope seiner Art; ein Eintrag mit
+// unbekannter Adresse bleibt nicht stehen).
+func (h *Handler) linkRecordsScoped(ctx context.Context, sc *deptScope, module, id string) linkGroup {
+	g := h.linkRecords(ctx, module, id)
+	if sc == nil {
+		return g
+	}
+	kinds := []struct{ prefix, ref string }{
+		{"/faults/", "fault"}, {"/tickets/", "ticket"}, {"/tasks/", "task"},
+		{"/projects/", "project"}, {"/setup/", setupRef}, {"/maintenance/tasks/", "maintenance_task"},
+	}
+	kept := g.Items[:0]
+	for _, li := range g.Items {
+		ok := li.URL == "" // Wartungsplan: nur der Name, der Auftrag selbst ist schon sichtbar
+		for _, k := range kinds {
+			if strings.HasPrefix(li.URL, k.prefix) {
+				ok = h.recordInScope(ctx, sc, k.ref, strings.TrimPrefix(li.URL, k.prefix))
+				break
+			}
+		}
+		if ok {
+			kept = append(kept, li)
+		}
+	}
+	g.Items = kept
 	return g
 }
 

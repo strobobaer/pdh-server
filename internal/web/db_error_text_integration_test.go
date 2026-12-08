@@ -156,7 +156,8 @@ func TestPlantReservationUnreadable(t *testing.T) {
 		w := doReq(rt, e.req("POST", "/reservations/infrastructure/"+plant+"/"+res+"/"+what, uid, nil))
 		var n int
 		e.must(e.pool.QueryRow(e.ctx, `SELECT COUNT(*) FROM infrastructure_pending_parts WHERE id = $1::uuid`, res).Scan(&n))
-		if w.Code != http.StatusInternalServerError || n != 1 || strings.Contains(w.Body.String(), "SQLSTATE") {
+		// seit dem Projektmodus gilt bei nicht ladbarem Anlagenstand „gesperrt“ (403) statt 500; nie ändern, nie Technik zeigen
+		if (w.Code != http.StatusInternalServerError && w.Code != http.StatusForbidden) || n != 1 || strings.Contains(w.Body.String(), "SQLSTATE") {
 			t.Errorf("%s: HTTP %d %s, noch reserviert: %d", what, w.Code, w.Body.String(), n)
 		}
 	}

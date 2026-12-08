@@ -122,7 +122,8 @@ func (h *Handler) notifyMaintenanceDone(ctx context.Context, p *maintProtocol, t
 		}
 	}
 	rows.Close()
-	if len(to) == 0 {
+	// Anlage im Bau: nur wer den Auftrag sehen darf (Projektmodus B1, W4)
+	if to = h.constructionRecipients(ctx, "maintenance_task", taskID, to); len(to) == 0 {
 		return
 	}
 	h.systemNotify(ctx, to, maintDoneMessage(p, taskID, pdfURL, h.maintNextTerm(ctx, taskID)))

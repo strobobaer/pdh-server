@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.125] – 2026-12-08
+## [0.82.124] – 2026-12-08
 
 ### Neu
 - Kiosk-Terminals verbinden sich zuerst über das Tailnet und nehmen nur bei Netzfehlern das Firmennetz (https); in Core-Einstellungen → Terminal trägst du je Server den Tailnet-Namen ein (nur https, Name auf .ts.net).
@@ -19,6 +19,60 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Geändert
 - Am Terminal erscheint die Taste „Foto aufnehmen“ in den Assistenten nur noch, wenn eine Kamera vorhanden ist.
+
+## [0.82.123] – 2026-12-08
+
+### Neu
+- Bildschirmschoner: Nach einer einstellbaren Zeit ohne Bedienung zeigt das PDH die freigegebenen Folien des Infobildschirms – in der installierten App und im Browser.
+- Die Firma legt unter Verwaltung → Gestaltung Bildschirmschoner-Profile mit Abteilung an; ein PC wird unter Ansicht › Oberfläche einem Profil zugeordnet.
+- Auf der Seite „Infobildschirm“ wird jede Folie einzeln für den Bildschirmschoner freigegeben; nach dem Update ist keine freigegeben.
+
+### Sicherheit
+- Springt der Bildschirmschoner an, ist die Person abgemeldet; mit nicht gespeicherten Eingaben wird das Fenster gesperrt und nur dieselbe Person kann es wieder öffnen.
+- Das gesperrte Fenster öffnet nur dieselbe Person mit ihrem Kennwort, mit Karte nur dort, wo Karten erlaubt sind; am Gerät steht nur ihr Name, und nach mehreren falschen Versuchen muss man warten.
+- Hat irgendein PDH-Fenster desselben Browsers nicht gespeicherte Eingaben – auch eines im Hintergrund oder ein schlafender Tab –, werden alle gesperrt statt abgemeldet; eine neue Anmeldung in einem anderen Fenster verwirft die Sperre in den anderen Fenstern – sofort nach einer Anmeldung über die Anmeldeseite, sonst spätestens beim nächsten Entsperren, wenn die Sitzung dabei geprüft werden kann.
+- Während der Sperre zeigen Fenstertitel und Druck nichts von der Seite darunter.
+- Springt der Bildschirmschoner an, trennt der HMI-Viewer die Verbindung zur Anlage; nach dem Entsperren verbindet er neu.
+- Ist das PDH beim Anspringen des Bildschirmschoners nicht erreichbar, sperrt er die Fenster trotzdem („PDH nicht erreichbar – gesperrt“) und versucht es weiter, bis der Server wieder antwortet.
+- Springt der Bildschirmschoner in mehreren Fenstern fast gleichzeitig an, gilt am Ende immer die Sperre – gleich, in welcher Reihenfolge die Antworten ankommen; eine spätere neue Anmeldung bleibt davon unberührt, auch wenn beide Fenster gleichzeitig beim Server ankommen.
+- Nach dem Entsperren sperrt keine verspätete Anfrage eines anderen Fensters den Bildschirm wieder.
+- Ist die Datenbank kurz nicht erreichbar, bleibt ein gesperrtes Fenster gesperrt und behält seine Eingaben, statt sie zu verwerfen.
+- Erlaubt der Server für eine Anmeldung keinen Bildschirmschoner (mehr), bietet die Sperre ohne Server „Neu anmelden“ an und hört auf zu fragen; ein anderes Fenster kann weiter fragen.
+- Eine ältere, noch gültige Anmeldung entsperrt die Sperre ohne Server nur, wenn sie nach dem Sperrbeginn ausgestellt wurde – gemessen in der Zeit des Servers, auch bei verspäteter Antwort.
+- Der Bildschirmschoner zeigt nur freigegebene Folien der Abteilung seines Profils samt Unterabteilungen, außerhalb des Firmennetzes nur Folien ohne Daten.
+- Grafana-Folien zeigt der Bildschirmschoner nie, weil er ohne Anmeldung läuft und Grafana keine Abteilungen kennt; sie lassen sich für ihn nicht freigeben.
+- Neue Rechte „Folien für den Bildschirmschoner freigeben“ und „Browser einem Bildschirmschoner-Profil zuordnen“, vergeben an die Rollen, die Folien überall bzw. die Gestaltung schon bearbeiten durften.
+
+## [0.82.122] – 2026-12-08
+
+### Neu
+- In den Server-Einstellungen zeigt der Reiter „Cloudflare-Tunnel“ die Karte „cloudflared auf diesem Server“: installierte und laufende Version, neueste Version bei GitHub mit Datum, Art der Installation, Stand des Tunnels und letzter Lauf.
+- „Jetzt aktualisieren“ spielt eine neue cloudflared-Version ein, nach einer Rückfrage wegen der kurzen Unterbrechung des Tunnels; das PDH prüft danach Dienst und Verbindungen.
+- Klappt ein Update nicht, stellt das PDH die vorige Version selbst wieder her und merkt sich die gescheiterte Version samt Grund und Protokoll.
+- „Zurück zu …“ setzt cloudflared auf die vorige Version zurück; „Tunnel neu starten“ übernimmt eine schon installierte neuere Version, die der Tunnel noch nicht nutzt.
+- Ist der Tunnel gestört, steht eine Warnung in der Statusleiste, bis er wieder läuft; die Karte nennt den passenden Befehl für die Konsole.
+- Das Update läuft weiter, wenn die Verbindung zum PDH oder der Update-Agent kurz abbricht; die Karte zeigt nach dem Neuladen den laufenden Schritt.
+
+### Sicherheit
+- Das PDH spielt eine cloudflared-Datei nur ein, wenn sie von GitHub (`cloudflare/cloudflared`) stammt, GitHub mindestens eine Prüfsumme dazu nennt und alle genannten stimmen.
+- Prüfen, Aktualisieren, Zurücksetzen und Neustarten verlangt das Recht „Cloudflare verwalten (DNS, Proxy, Tunnel)“ überall und den Zugang zu den Server-Einstellungen.
+- Der Tunnel-Token steht nie im Protokoll.
+
+## [0.82.121] – 2026-12-08
+
+### Neu
+
+- Projekte haben eine Mitgliederliste; Mitglieder sehen das Projekt und die Anlagen, die für dieses Projekt im Bau sind.
+- Projektmodus: Eine Anlage im Bau (samt Unteranlagen, Vorgängen und Prüfpflichten) ist nur für Mitglieder des Bauprojekts zugänglich; alle anderen sehen nur den obersten Knoten ausgegraut mit dem Schild „Im Bau“ und eine Hinweisseite mit der Ansprechperson.
+- Mitglieder sehen das Schild „Im Bau“ in Bäumen, in der Anlagen-Auswahl und in der Suche (Strg+K).
+- IT-Geräte und Messstellen an einer Anlage im Bau bleiben mit dem Fachrecht sichtbar, nennen als Anlage aber nur den obersten Knoten mit „Im Bau“.
+- Der Schalter zum Einschalten des Projektmodus ist gebaut, bleibt aber bis zum nächsten Teil verborgen.
+
+### Sicherheit
+
+- Neue Rechte „Anlagen im Bau – Sonderrecht“ (ohne Mitgliedschaft ansehen und bearbeiten) und „Investitionen“ (Mitglieder bearbeiten Anlagen im Bau über die Abteilungsgrenze); beide zunächst nur für Administratoren.
+- Listen, Zähler, Kalender, Suche, Historie, Etiketten und Schnittstellen zeigen keine Vorgänge, Anhänge oder Prüfpflichten einer gesperrten Anlage im Bau; bei jedem Fehler gilt sie als gesperrt.
+- Neu an eine Anlage im Bau hängen dürfen Vorgänge nur Mitglieder und Personen mit dem Sonderrecht.
 
 ## [0.82.120] – 2026-12-07
 

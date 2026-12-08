@@ -316,7 +316,7 @@ und 3 drückt bis auf Weiteres der Anwender.
   Übernahmesperre weg ist), dann der aktive (Pakete, Neustart → der
   andere übernimmt) – vorher `pdh-ha update status`.
 
-### Offene Punkte (Stand 07.12.2026, 0.82.119 auf main)
+### Offene Punkte (Stand 08.12.2026, 0.82.122 auf main, 0.82.123 auf Branch)
 
 1. **Netz-Abgleich im Browser mit zwei Quellen:** 0.80.25 ist auf `main`
    und dem Testverbund; die Vorschlagsliste mit zwei eingeschalteten
@@ -2545,18 +2545,58 @@ und 3 drückt bis auf Weiteres der Anwender.
     Offen: Merge, Testverbund, Browserprüfung (Aufgabe 1.11: Baum, Reiter „Vorgänge“, Geöffnet,
     Zeitbuchungen bei 390/1366 px in beiden Rahmen, Fiori/Fluent, hell/dunkel; Symbolwechsel unter
     /admin/icons), 10.10.0.202 (Anwender, mit Sicherung).
+    Auf `main` (08.12.2026, Merge `6f206bcf`) und dem Testverbund (beide Server 0.82.120, aktiv `pdh` 10.10.0.14);
+    Abnahme im Browser bestanden. Kleinbefunde: Titel in „Geöffnet“ beginnt mit „PDH – “; an der Anlage › Vorgänge
+    sehen erledigt und niedrig gleich aus; Kurzansicht trägt nicht in „Geöffnet“ ein; Ticket-Baum zeigt das
+    Prioritätssymbol; `/chat/api/bootstrap` einmal 500; beim Update startete 0.82.119 viermal mit neuen Vorlagen (fatal
+    `kindIcon`) – beim nächsten Update beobachten.
 
-66. **Term 3 Terminals über Tailscale** (Anwender 08.12.2026; vorläufig 0.82.125, Nummer wird beim Merge neu
-    vergeben; Branch `feature/term3-tailnet`, lokal; Entwurf und Plan in `D:/hmi-kiosk-pi-entwurf/`):
-    Tailnet-Name je Server in Core-Einstellungen → Terminal (`terminal_tailnet.go`, Schlüssel
-    `terminal.tailnet_url.<Servername>`, `POST /core/settings/terminal/tailnet`, Recht `system.manage_users`
-    überall), `GET /api/terminal/v1/device` liefert `tailnet_url` des antwortenden Servers (nur gekoppelte aktive
-    Geräte, nie über `/pair`), Kamera-Tasten (`data-needs-camera`) verschwinden am Terminal ohne Kamera
-    (`pdh-camera.js`), Hinweis „nur Firmennetz seit über 3 Tagen“ in der Kiosk-Liste (letzter Tailnet-Weg als
-    `terminal.tailnet_seen.<Gerät>` in `app_settings`, höchstens stündlich geschrieben – keine Migration). Keine
-    Migration, kein neues Recht. Offen: Terminal-Teil (anderer Auftrag), Abnahme am echten `tailscale serve`
-    (`last_origin` des Terminals prüfen), Browserprüfung der Karte in Fiori/Fluent, hell/dunkel, 390/1366 px.
+66. **0.82.121 Projektmodus B1 (Grundlage)** (Wunsch des Anwenders 05.12.2026; Entwurf
+    `docs/superpowers/specs/2026-12-05-projektmodus-pflichtenhefte-design.md`, Plan
+    `docs/superpowers/plans/2026-12-05-projektmodus-b1.md`, Ledger
+    `.superpowers/sdd/2026-12-05-projektmodus-b1/`; Branch `feature/projektmodus`, lokal, nicht gepusht; Migrationen 259
+    `infra_construction` und 260 `infra_construction_lock` (umnummeriert, 258 ging an `user_widget_layouts`); Rechte `infrastructure.construction` („Anlagen im Bau –
+    Sonderrecht“) und `infrastructure.invest` („Investitionen“), per Migration nur an die Rolle Administrator): Projekte
+    haben eine Mitgliederliste (Karte „Mitglieder“, Mitglieder sehen das Projekt; pflegen: Projektleitung oder
+    Sonderrecht); eine Anlage kann „im Bau“ sein – Nicht-Mitglieder sehen nur den obersten Knoten mit „Im Bau“ und eine
+    Hinweisseite, Mitglieder und Inhaber des Sonderrechts sehen alles, Administratoren immer. Eine Regel `constructionSees`
+    für Sicht, Benachrichtigungen und Empfänger, Sicht in allen Listen über `sightSQL`/`sightCond` (Wächter
+    `TestSightSQLEverywhere`, `TestConstructionSightCoverage` mit Tempo-Test, `TestConstructionFailsClosed`). Der Schalter
+    „Projektmodus“ (Karte im Reiter Stammdaten der Anlage, Haken „als Anlage im Bau anlegen“) ist **bis B2 verborgen**:
+    ohne `PDH_CONSTRUCTION_PREVIEW=1` in der Einstellungsdatei liefern Karte und Schalter-Wege 404. Antworten des
+    Anwenders vom 05.12.2026 (wörtlich „1-alle nur ausgegraut, 2 ja mit recht investitionen, 3 ja, 4 ja, 5 ja., 6 passt,
+    7 ja“, berichtigt „mit sonderrech ansehen und bearbeiten, Administatoren dürfen alles“, „2 passt“): ohne Mitgliedschaft
+    nur ausgegraut, mit Sonderrecht ansehen und bearbeiten; „Investitionen“ lässt Mitglieder über die Abteilungsgrenze
+    bearbeiten; Nicht-Mitglieder sehen nur den obersten Knoten; Wartungspläne im Bau ruhen (B2); Übergabe warnt und
+    verlangt einen Grund (B2); Cybersecurity-Recht wie empfohlen; „Abnahme“ als Art mit Teil C. Dazu die vier Antworten zu
+    B1: Mitgliederliste sofort nutzbar auch ohne Schalter (A), IT-Geräte und Messstellen „sichtbar mit Fachrecht“ (als
+    Anlage nur „… – Im Bau“), Entfernen eines Mitglieds mit offenen Vorgängen lässt die Zuweisung stehen und meldet es der
+    Projektleitung (A), Testverbund darf mit Vorschau laufen (Antwort 4; danach Variable wieder entfernen). Handbuch (Kapitel
+    „Aufgaben & Projekte“, „So nimmst du jemanden ins Projekt auf“) und Änderungsprotokoll nachgezogen; Abschnitt
+    `#construction` und Skizze folgen mit B2. **Offene Fragen an den Anwender:** (1) Ruling 1 aus dem Ledger:
+    „Investitionen“ hebt die Abteilungsgrenze an **IT-Gerät und Messstelle nicht** auf (Fachrecht plus Abteilung wie ohne
+    Bau; der Entwurf schweigt dazu) – soll es das tun? (2) Bestand: `POST /api/v1/faults` prüft beim Anlegen die
+    Abteilung des Ziels nicht (auch ohne Bau; die Sperre des Baus greift) – so lassen oder schließen? **Merge-Hinweis:** `origin/main` (0.82.118) ist eingearbeitet; die neue Anlagen-Historie von main (`infra_history.go`) nimmt
+    jetzt dieselbe Sicht samt Bau-Sperre wie der Reiter „Vorgänge“ (`infraSightSets`: sichtbare und nicht gesperrte Anlagen
+    einmal je Aufruf aus `sightInfraCond`/`sightLockCond`, `recScopeAt`/`histInlineCond`; Platzhalter jetzt vier statt drei,
+    `$7–$10`); `scopeCond` und `scopeFreeCTE` entfallen. Test `TestConstructionTimeEntryAccess` an die harten Zeitregeln
+    von main (Migration 257, keine Überschneidung) angepasst. **Stand 08.12.2026: auf dem
+    Branch `feature/projektmodus`, Merge ausstehend** (origin/main 0.82.120 eingearbeitet, Version 0.82.121, Migrationen 259/260;
+    Schlussprüfung grün: Claude kein Befund, Codex Freigabe). Geparkte Rulings in Kurzform (Ledger
+    `.superpowers/sdd/2026-12-05-projektmodus-b1/progress.md`): Leitstand-/Terminal-Token liest und reserviert Material an
+    Vorgängen im Bau (K2, bleibt B2); Zeitbuchungen unter Bau-Sperre (Teamleitungen ohne Mitgliedschaft sehen Zeiten an
+    Anlagen im Bau nicht mehr, Summen kleiner); „Investitionen“ hebt die Abteilungsgrenze an IT-Gerät/Messstelle nicht auf;
+    Mitgliedschaft erweitert die Abteilungssicht nicht (Entwurf 4.2 wörtlich); Empfänger der Bau-Hinweise = wer den
+    Datensatz im Bau sehen darf; App-Anlagenliste bleibt B2. **Offen:** Browserprüfung, Testverbund mit Vorschau (beide Server, danach Vorschau-Variable
+    entfernen und 404 prüfen), Schlussprüfung, Teil B2 (Schalter sichtbar, Wartungspläne ruhen, Übergabe), Teil C.
+    **Auf `main`** (08.12.2026, Merge `93222742`) und dem Testverbund (beide Server 0.82.121, Migration 260, aktiv `pdh-server` 10.10.0.17). Am Testverbund im Browser abgenommen (384 Ansichten, beide Rahmen, Fiori/Fluent, hell/dunkel, 390/1366 px; Nicht-Mitglied sieht keine Namen oder Titel verborgener Anlagen und Bau-Störungen, Zählzeile ohne verborgene Anlagen; Vorschau-Schalter danach entfernt, Prüfkonto gesperrt, Testdaten entfernt). Offen: 10.10.0.202 (Anwender, mit Sicherung).
+67. **cloudflared aktuell halten, Teil 1 = 0.82.122** (Anwender 07.12.2026: „baue noch eine claudflared update funktion mit ein“; Entwurf `docs/superpowers/specs/2026-12-07-cloudflared-update-design.md`, Plan `docs/superpowers/plans/2026-12-07-cloudflared-update-teil1.md`, Ledger `.superpowers/sdd/2026-12-07-cloudflared-update-teil1/`; Branch `feature/cloudflared-update`, ab `main` 0.82.115). **Stand:** 0.82.122, lokal, Merge folgt (origin/main 0.82.121 eingearbeitet, keine Dopplungen); keine Migration, kein neues Recht (`system.cloudflare` überall plus Server-Einstellungen). Inhalt: Karte „cloudflared auf diesem Server“ im Reiter „Cloudflare-Tunnel“ (Update-Agent `GET /v1/cloudflared/status`, Aktionen Prüfen, Aktualisieren, Zurück, Tunnel neu starten, Abbrechen), `.deb` von GitHub mit zwei Prüfsummen, Rückfall mit Prüfung des Tunnels, gemeinsame Sperre (`lockCloudflared`, kurzer Besitzer), Auftrag übersteht Neustart des Agenten, Warnung „Tunnel gestört“ in der Statusleiste beider Rahmen und Meldung an die Berechtigten, Handbuch (Kapitel „Server“, „Versionen & Updates“, „Administration“). Nicht in Teil 1: Schalter „automatisch aktuell halten“ mit Karenz im Wartungsfenster (Teil 2), Verbund mit Spiegel zuerst (Teil 3); im Verbund zeigt die Karte den Hinweis „kommt mit einer späteren Version“.
+    **Automatisch getestet:** Agent (Erkennung, Download und Prüfsummen, Schritte, Rückfall, Wiederaufnahme, Sperre; `-race` im Linux-Container), Web (Karte je Zustand, Rechte, Rückfrage, Wächter, Handbuch `TestHelpCloudflaredUpdate`), Skript der Fußleiste mit Node (`TestClassicFooterShowsCfdWarn`, frische Erfolgsmeldung bleibt einen Abruf lang stehen). **Nur lokal gesehen:** Karte in 16 Zuständen × Fiori/Fluent × hell/dunkel × 320, 390, 768, 1024, 1366 px (Vorschau mit `PDH_CFD_PREVIEW=<Ordner> go test ./internal/web -run TestCloudflaredCardPreview`, 342 Ansichten in Edge): kein waagrechter Überlauf, keine Konsolenfehler, Befehle und Knöpfe brechen um, Rückfrage per Tab und Enter bedienbar; Statusleiste mit Warnung bei 320 und 390 px. Der Zustandstext der Karte nimmt seit der Vorschau die Textfarbe (nur das Symbol ist farbig), weil Amber auf Hell nur rund 3:1 hat. Die globalen Knöpfe (`btn-primary` auf Dunkel rund 3,2:1) sind nicht Teil dieses Pakets. **Nicht gesehen:** die echte Seite mit echten Symbolen, ein echtes Update, der Rückfall an einem echten Server, die Rückfrage mit htmx.
+    **Auf `main`** (08.12.2026, Merge `30957f4d`, Dauerfreigabe) und dem Testverbund (beide Server 0.82.122, aktiv jetzt `pdh` 10.10.0.14, Spiegelung läuft, keine Fehler im Protokoll). Im Browser abgenommen (20 Ansichten, beide Rahmen, Fiori/Fluent, hell/dunkel, 390–1366 px, kein Überlauf, keine Konsolenfehler): Karte zeigt „Paket (.deb), vom PDH aktualisiert“, installiert/läuft 2026.10.6 mit 4 Tunnelverbindungen, im Verbund den Hinweis „kommt mit einer späteren Version“ und nur „Jetzt prüfen“ (gedrückt: neueste 2026.12.0); Prüfkonto gesperrt. Klein: die Karte lädt nach dem Seitenaufbau einige Sekunden nach („wird geladen …“). Nicht gesehen (im Verbund nicht erreichbar): Aktualisieren, Zurück, Neustart, Fortschritt. **Offen:** 10.10.0.202 nur durch den Anwender, mit Sicherung (dort läuft ein echter Tunnel; Weg B über das `.deb` von GitHub trotz Paketquelle von Cloudflare).
+    **Geparkt (klein):** Gesamtdauer der gemeinsamen Sperre im schlimmsten Fall rund 16 Minuten, das Wartungsfenster gibt nach 15 auf (Teil 2: bei der Automatik klären); 99 s im Zeitlimit-Zweig knapp unter den 100 s von Cloudflare; gleiche Meldung wird nicht erneut vorgelesen; Rückfrage-Token ist nicht an die Art der Aktion gebunden (gleiches Recht für alle Aktionen); Warnung und Meldungen stehen nur deutsch; Erfolgstexte der Fußleiste werden erst beim zweiten Abruf (bis 15 s) durch die Warnung ersetzt; Texte der Karte nur deutsch wie der übrige Reiter.
 
+68. **0.82.123 Bildschirmschoner (Weg 1)** (Wunsch des Anwenders 05.12.2026; Entwurf und Plan `docs/superpowers/specs/` bzw. `docs/superpowers/plans/2026-12-05-bildschirmschoner-weg1.md`, Ledger `.superpowers/sdd/2026-12-05-bildschirmschoner-weg1/`; Branch `feature/bildschirmschoner`, gebaut als 0.82.113, mit dem Merge auf 0.82.123 und die Migrationen 256/259 auf **261 `261_screensaver`** und **262 `262_saver_pass_lock`** umgestellt, Merge-Bericht `merge-123-report.md` im Ledger-Ordner): Nach einer einstellbaren Zeit ohne Bedienung zeigt das PDH die für den Bildschirmschoner freigegebenen Folien des Infobildschirms (installierte App und Browser, Skript `pdh-saver.js`, Anzeige `pdh-schoner.js`); beim Anspringen ist die Person abgemeldet, mit nicht gespeicherten Eingaben wird gesperrt und nur dieselbe Person entsperrt (Kennwort, Karte nur wo erlaubt, Wartezeit nach Fehlversuchen). Profile mit Abteilung unter Verwaltung → Gestaltung, Zuordnung eines PCs unter Ansicht › Oberfläche, Freigabe je Folie auf der Seite „Infobildschirm“. Neue Rechte `screensaver.release` (Folien freigeben) und `screensaver.assign` (Browser einem Profil zuordnen), Kategorie „Leitstand & Dashboards“. Schlussprüfung (Claude und Codex) mit mehreren Korrekturrunden erledigt. **Merge vom Anwender freigegeben (08.12.2026, „1-mergen“) mit zwei bekannten Grenzen angenommen:** eine verspätete Antwort kann nach dem Entsperren ein neues Token löschen, und eine übernommene Sperre kann ein paralleles Entsperren überleben (Wirkung nur: einmal mehr anmelden bzw. entsperren). **Grafana-Folien sind im Schoner ausgelassen** (er läuft ohne Anmeldung, Grafana kennt keine Abteilungen). Stand: auf Branch, noch nicht auf `main`; Verbund-Update und Browserprüfung am Testverbund offen.
+69. **0.82.124 Term 3 Terminals über Tailscale** (Anwender 08.12.2026; Entwurf und Plan in `D:/hmi-kiosk-pi-entwurf/`, Ledger `.superpowers/sdd/2026-12-08-term3/`; Branch `feature/term3-tailnet`, lokal, nicht gepusht; `origin/main` 0.82.123 eingearbeitet, keine Migration, kein neues Recht): Tailnet-Name je Server in Core-Einstellungen → Terminal (`terminal_tailnet.go`, Schlüssel `terminal.tailnet_url.<Servername>`, `POST /core/settings/terminal/tailnet`, Recht `system.manage_users` überall); `GET /api/terminal/v1/device` meldet gekoppelten aktiven Geräten den `tailnet_url` des antwortenden Servers (nie über `/pair`); Kamera-Tasten verschwinden am Terminal ohne Kamera (`pdh-camera.js`); Hinweis „nur Firmennetz seit über 3 Tagen“ in der Kiosk-Liste (`terminal.tailnet_seen.<Gerät>`). Schlussprüfung Claude + Codex in sieben Runden erledigt. Terminal-Repository `hmi-kiosk-pi`, Branch `feat/term3-tailscale`, noch nicht gepusht. **Offen:** Tailscale auf dem Testverbund einrichten (der Anwender gibt den Schlüssel), Abnahme am echten Raspberry Pi mit `tailscale serve` (`last_origin` prüfen), Browserprüfung der Karte (Fiori/Fluent, hell/dunkel, 390/1366 px), 10.10.0.202 (Anwender, mit Sicherung).
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
 

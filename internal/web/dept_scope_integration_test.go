@@ -120,8 +120,8 @@ func TestDeptScopeIntegration(t *testing.T) {
 	asP := &users.User{ID: pUser, Role: users.Role(roleKey)}
 	req := httptest.NewRequest(http.MethodGet, "/tickets", nil).WithContext(context.WithValue(ctx, "user", asP))
 	ids := h.scopeAllowedIDs(req, "ticket")
-	if !ids[tGeraet] || ids[tHalleB] || !ids[tLager] || !ids[tMine] {
-		t.Fatalf("Listenfilter: %v", ids)
+	if !ids.OK(tGeraet) || ids.OK(tHalleB) || !ids.OK(tLager) || !ids.OK(tMine) {
+		t.Fatalf("Listenfilter: %v", ids.allow)
 	}
 
 	// Web-Middleware
@@ -168,7 +168,7 @@ func TestDeptScopeIntegration(t *testing.T) {
 	// Dashboard-Kennzahlen und Verlauf: fremde Vorgaenge zaehlen nicht mit
 	var expected int
 	must(pool.QueryRow(ctx, `SELECT COUNT(*) FROM tickets WHERE status IN ('open','in_progress','pending') AND archived_at IS NULL AND id::text = ANY($1)`,
-		keys(h.allowedIDsFor(ctx, s, "ticket"))).Scan(&expected))
+		keys(h.allowedIDsFor(ctx, s, "ticket").allow)).Scan(&expected))
 	stat, err := loadStatTickets(h, ctx, pUser, WidgetInstance{}, nil)
 	must(err)
 	if got := stat.(statData).Value; got != strconv.Itoa(expected) {

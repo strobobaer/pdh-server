@@ -329,7 +329,7 @@ func (h *Handler) visitAccess(r *http.Request) func(planID string) (view, edit b
 			return a.view, a.edit
 		}
 		var a acc
-		if scope == nil || scope[planID] {
+		if scope.OK(planID) {
 			a.view = h.hasPermRec(r, "maintenance.view", "maintenance_plan", planID)
 			a.edit = a.view && signedIn && h.hasPermRec(r, "maintenance.edit", "maintenance_plan", planID)
 		}

@@ -16,6 +16,7 @@
     "faultID" .FaultID
     "copilotConn" .CopilotConn
     "copilotRef" .CopilotRef
+    "saver" .Saver
     "t" (dict
       " · Doppelklick öffnet" (t " · Doppelklick öffnet")
       "Abbrechen" (t "Abbrechen")
@@ -171,6 +172,7 @@
       "Anmeldung mit Karte ist gerade gestört – bitte mit Passwort anmelden." (t "Anmeldung mit Karte ist gerade gestört – bitte mit Passwort anmelden.")
       "Was möchtest du tun?" (t "Was möchtest du tun?")
       "Keine Treffer" (t "Keine Treffer")
+      "%s – im Bau, kein Zugang" (t "%s – im Bau, kein Zugang")
       "Suchen (Strg+K)" (t "Suchen (Strg+K)")
       "Reiter" (t "Reiter")
       "Diesen Reiter gibt es hier nicht." (t "Diesen Reiter gibt es hier nicht.")
@@ -226,6 +228,14 @@
       "Keine Ersatzteile verwendet" (t "Keine Ersatzteile verwendet")
       "Noch keine Ersatzteile reserviert" (t "Noch keine Ersatzteile reserviert")
       "Fehler beim Laden" (t "Fehler beim Laden")
+      "Bildschirmschoner" (t "Bildschirmschoner")
+      "Live-Anzeige nach Neuladen wieder aktiv" (t "Live-Anzeige nach Neuladen wieder aktiv")
+      "PDH nicht erreichbar – gesperrt" (t "PDH nicht erreichbar – gesperrt")
+      "Für diese Anmeldung ist kein Bildschirmschoner möglich. Bitte neu anmelden." (t "Für diese Anmeldung ist kein Bildschirmschoner möglich. Bitte neu anmelden.")
+      "Neu anmelden" (t "Neu anmelden")
+      "Grafana-Folien zeigt der Bildschirmschoner nicht." (t "Grafana-Folien zeigt der Bildschirmschoner nicht.")
+      "Im Bau" (t "Im Bau")
+      "im Bau, kein Zugang" (t "im Bau, kein Zugang")
     )}}</script>
 <script>
 window.PDH_BOOT = JSON.parse(document.getElementById('pdh-boot').textContent);
@@ -264,6 +274,7 @@ window.PDH_LOCALE = ({de:'de-DE', en:'en-GB', ro:'ro-RO', tr:'tr-TR', mk:'mk-MK'
 })();
 </script>
 <script src="{{vendorURL "htmx/htmx.min.js"}}"></script>
+{{/* Bildschirmschoner: im Kopf, damit die Hülle um EventSource auch Ströme der Seiten-Skripte erfasst */}}<script src="{{uiURL "pdh-saver.js"}}"></script>
 {{template "request-once-script"}}
 {{iconCSSLinks}}
 <link rel="stylesheet" href="{{uiURL "tokens.css"}}">
@@ -454,6 +465,7 @@ table,.li,.act-item,.rec-row{zoom:var(--row-scale,1)}
 <script src="{{uiURL "pdh-book.js"}}"></script>
 <script src="{{uiURL "pdh-stocktake.js"}}"></script>
 <script src="{{uiURL "pdh-sync-rules.js"}}"></script>
+<script src="{{uiURL "pdh-cfd.js"}}"></script>
 <script src="{{uiURL "pdh-proposal.js"}}"></script>
 <script src="{{uiURL "pdh-camera.js"}}"></script>
 {{if and .CanChat (ne .Page "chat")}}

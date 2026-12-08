@@ -255,7 +255,8 @@ func buildWorkTree(in workTreeInput) workTreeView {
 		if anchor[n.ID] != n.ID {
 			continue // kein eigener Knoten (Modus „Nur Anlagen“)
 		}
-		f := treeFlat{ID: n.ID, ParentID: parent[n.ID], Name: n.Name, Path: n.Path, Icon: n.TypeIcon, Tier: nodeTier("infra", n.Type)}
+		f := treeFlat{ID: n.ID, ParentID: parent[n.ID], Name: n.Name, Path: n.Path, Icon: n.TypeIcon, Tier: nodeTier("infra", n.Type),
+			Locked: n.Locked, Construction: n.Construction}
 		if v.Mode == workTreeModePlant {
 			f.Sub = n.Path
 		}

@@ -37,11 +37,10 @@ func isBoardVisit(r *http.Request) bool {
 	return err == nil && c.Value != ""
 }
 
-// endBoardVisit loescht die Kurzsitzung samt Markierung.
-func endBoardVisit(w http.ResponseWriter) {
-	for _, name := range []string{"pdh_token", "pdh_user_id", boardVisitCookie} {
-		http.SetCookie(w, &http.Cookie{Name: name, Value: "", Path: "/", MaxAge: -1})
-	}
+// endBoardVisit loescht die Kurzsitzung samt Markierung (und den Ausweis des Bildschirmschoners, session_cookie.go).
+func endBoardVisit(w http.ResponseWriter, r *http.Request) {
+	endSessionCookies(w, r)
+	http.SetCookie(w, &http.Cookie{Name: boardVisitCookie, Value: "", Path: "/", MaxAge: -1})
 }
 
 // GlobalDashboardOpen: POST /global/open {rfid_uid, next} → {url, name}
@@ -84,7 +83,7 @@ func (h *Handler) GlobalDashboardOpen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Sitzungs-Cookies ohne MaxAge: enden spaetestens mit dem Browser, das Token vorher
-	http.SetCookie(w, &http.Cookie{Name: "pdh_token", Value: token, Path: "/", SameSite: http.SameSiteLaxMode})
+	setSessionCookie(w, r, &http.Cookie{Value: token, Path: "/", SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: actor.ID, Path: "/", SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: boardVisitCookie, Value: "1", Path: "/", SameSite: http.SameSiteLaxMode, HttpOnly: true})
 	http.SetCookie(w, &http.Cookie{Name: "pdh_return_token", Value: "", Path: "/", MaxAge: -1})

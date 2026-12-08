@@ -75,7 +75,7 @@ func TestBausteinListeMovementsScope(t *testing.T) {
 	load := func(uid, query string) []string {
 		t.Helper()
 		req := withUser(httptest.NewRequest(http.MethodGet, "/inventory/movements?"+query, nil), &users.User{ID: uid, Role: users.Role(role)})
-		f := movesFilterFrom(req.URL.Query(), h.infraTreeViews(e.ctx))
+		f := movesFilterFrom(req.URL.Query(), h.infraTreeRaw(e.ctx))
 		if err := h.movesScope(req, &f); err != nil {
 			t.Fatal(err)
 		}
@@ -119,7 +119,7 @@ func TestBausteinListeMovementsScope(t *testing.T) {
 	ref := func(uid, query string) (title, url string, hidden bool) {
 		t.Helper()
 		req := withUser(httptest.NewRequest(http.MethodGet, "/inventory/movements?"+query, nil), &users.User{ID: uid, Role: users.Role(role)})
-		f := movesFilterFrom(req.URL.Query(), h.infraTreeViews(e.ctx))
+		f := movesFilterFrom(req.URL.Query(), h.infraTreeRaw(e.ctx))
 		e.must(h.movesScope(req, &f))
 		f.part = part
 		rows, err := h.loadMovements(e.ctx, f, 100, nil, nil)
@@ -212,7 +212,7 @@ func TestBausteinListeTimeScope(t *testing.T) {
 	filter := func(uid, query string) timeFilter {
 		t.Helper()
 		req := withUser(httptest.NewRequest(http.MethodGet, "/time?"+query, nil), &users.User{ID: uid, Role: users.Role(role)})
-		f := timeFilterFrom(req.URL.Query(), h.infraTreeViews(e.ctx))
+		f := timeFilterFrom(req.URL.Query(), h.infraTreeRaw(e.ctx))
 		if err := h.timeScope(req, &f); err != nil {
 			t.Fatal(err)
 		}

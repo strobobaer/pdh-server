@@ -17,6 +17,10 @@ type paletteItem struct {
 	Label string `json:"label"`
 	Href  string `json:"href"`
 	Hint  string `json:"hint,omitempty"`
+	// Badge: Schild hinter dem Treffer („Im Bau“); Locked: gesperrt – der Verweis führt zur
+	// Hinweisseite (Projektmodus, Anlagen im Bau).
+	Badge  string `json:"badge,omitempty"`
+	Locked bool   `json:"locked,omitempty"`
 }
 
 const paletteMax = 20
@@ -34,8 +38,12 @@ var paletteActions = []struct{ Type, Perm, Label string }{
 // paletteAssetMax: höchstens so viele Anlagen je Suche (je Treffer eine Rechteprüfung).
 const paletteAssetMax = 10
 
-// paletteAsset: Anlagen-Treffer, schon nach Recht gefiltert, mit Pfad.
-type paletteAsset struct{ ID, Name, Path string }
+// paletteAsset: Anlagen-Treffer, schon nach Recht gefiltert, mit Pfad. Construction = im Bau
+// (Schild), Locked = für die Person gesperrt (nur der oberste Knoten im Bau, zur Hinweisseite).
+type paletteAsset struct {
+	ID, Name, Path, Type string
+	Construction, Locked bool
+}
 
 // paletteAssets: Treffer der Anlagensuche, die allow (Recht am Datensatz) erlaubt, in
 // der Reihenfolge der Suche, mit Pfad aus paths.
@@ -48,9 +56,42 @@ func paletteAssets(nodes []*infrastructure.Infrastructure, allow func(id string)
 		if n == nil || (allow != nil && !allow(n.ID)) {
 			continue
 		}
-		out = append(out, paletteAsset{ID: n.ID, Name: n.Name, Path: paths[n.ID]})
+		out = append(out, paletteAsset{ID: n.ID, Name: n.Name, Path: paths[n.ID], Type: string(n.Type)})
 	}
 	return out
+}
+
+// paletteAssetsFor: Anlagen-Treffer für q mit Recht am Datensatz und Pfad. Anlagen im Bau
+// (Projektmodus, Sicht aus construction_sight.go): ein gesperrter oberster Knoten im Bau ist ein
+// Treffer mit Schild (Verweis zur Hinweisseite), wenn die Person in seiner Abteilung Anlagen
+// sehen oder bearbeiten darf; gesperrte Anlagen darunter sind keine Treffer.
+func (h *Handler) paletteAssetsFor(r *http.Request, q string) []paletteAsset {
+	q = strings.TrimSpace(q)
+	if len([]rune(q)) < 2 || h.infra == nil {
+		return nil
+	}
+	nodes, _ := h.infra.Search(r.Context(), q)
+	cs := h.constructionSight(r)
+	assets := paletteAssets(nodes, func(id string) bool {
+		if cs.Locked(id) {
+			return h.constructionRootShown(r, cs, id)
+		}
+		// wie canViewInfra, aber mit der Abteilung der Anlage (wie die Rüstzeit-Seite)
+		return h.hasPermRec(r, "infrastructure.view", "infrastructure", id) || h.hasPermRec(r, "infrastructure.edit", "infrastructure", id)
+	}, nil)
+	if len(assets) == 0 {
+		return nil
+	}
+	ids := make([]string, len(assets))
+	for i, a := range assets {
+		ids[i] = a.ID
+	}
+	paths := h.infraPaths(r.Context(), ids)
+	for i := range assets {
+		assets[i].Path = paths[assets[i].ID]
+		assets[i].Locked, assets[i].Construction = constructionNodeState(cs, assets[i].ID)
+	}
+	return assets
 }
 
 // paletteItems: Treffer für q. Unter 2 Zeichen nur Aktionen und Favoriten.
@@ -86,7 +127,7 @@ func (h *Handler) paletteRecords(r *http.Request, q string) []paletteRecord {
 		// Die Abteilungsbegrenzung gilt schon in der Abfrage (wie die App-Listen):
 		// gesperrte Vorgänge verdrängen keine sichtbaren, und die Rechteprüfung am
 		// Datensatz läuft nur für wenige Kandidaten.
-		cond, extra := scopeSQL(scope, myWorkKind[k.Kind].scopeRef, "r", 1)
+		cond, extra := sightSQL(scope, myWorkKind[k.Kind].scopeRef, "r", 1)
 		args := append([]any{pat}, extra...)
 		rows, err := h.db.Query(ctx, `SELECT r.id::text, r.title, r.status::text FROM `+k.Table+` r
 			WHERE r.title ILIKE $1`+cond+` ORDER BY (r.archived_at IS NULL) DESC, r.created_at DESC LIMIT 10`, args...)
@@ -154,7 +195,11 @@ func paletteItems(b *BaseData, v areaView, q string, assets []paletteAsset, reco
 			if hint == "" {
 				hint = tr(b.Lang, "Anlage")
 			}
-			push(paletteItem{Kind: "asset", Label: n.Name, Href: "/infrastructure/" + n.ID, Hint: hint})
+			it := paletteItem{Kind: "asset", Label: n.Name, Href: "/infrastructure/" + n.ID, Hint: hint, Locked: n.Locked}
+			if n.Construction {
+				it.Badge = tr(b.Lang, "Im Bau")
+			}
+			push(it)
 		}
 	}
 	for _, rec := range records { // Vorgänge (paletteRecords, schon nach Recht gefiltert)
@@ -308,23 +353,9 @@ func (h *Handler) PaletteWeb(w http.ResponseWriter, r *http.Request) {
 	if !b.NewFrame { // Leiste ist nur im neuen Rahmen gefüllt
 		v = buildAreasAssigned(&b, h.areaPrefs(r.Context(), uid), "", h.navAssignment(r.Context()))
 	}
-	var nodes []*infrastructure.Infrastructure
-	if b.CanViewInfra && len([]rune(strings.TrimSpace(q))) >= 2 && h.infra != nil {
-		nodes, _ = h.infra.Search(r.Context(), strings.TrimSpace(q))
-	}
-	assets := paletteAssets(nodes, func(id string) bool {
-		// wie canViewInfra, aber mit der Abteilung der Anlage (wie die Rüstzeit-Seite)
-		return h.hasPermRec(r, "infrastructure.view", "infrastructure", id) || h.hasPermRec(r, "infrastructure.edit", "infrastructure", id)
-	}, nil)
-	if len(assets) > 0 {
-		ids := make([]string, len(assets))
-		for i, a := range assets {
-			ids[i] = a.ID
-		}
-		paths := h.infraPaths(r.Context(), ids)
-		for i := range assets {
-			assets[i].Path = paths[assets[i].ID]
-		}
+	var assets []paletteAsset
+	if b.CanViewInfra {
+		assets = h.paletteAssetsFor(r, q)
 	}
 	items := paletteItems(&b, v, q, assets, h.paletteRecords(r, strings.TrimSpace(q))...)
 	if len(items) < paletteMax && !b.IsSystemUser { // Einstellseiten, ohne die schon gefundenen Seiten

@@ -353,15 +353,28 @@ func userResponsibilityWho(alias string) string {
 func (h *Handler) userResponsibilities(r *http.Request, id string) []userResponsibility {
 	ctx := r.Context()
 	canViewProject := h.viewFilter(r, "project")
+	// Abteilung und Bau-Sperre der betrachtenden Person (Projekte: canViewProject); $1 ist die
+	// betrachtete Person. Vor dem Aufruf berechnen: args wird dabei länger.
+	sc := h.partnerScope(ctx)
+	args := []any{id}
+	vis := func(kind, alias string) string {
+		cond, a := sightCond(sc, kind, alias, len(args))
+		if cond == "" {
+			return ""
+		}
+		args = append(args, a...)
+		return " AND " + cond
+	}
+	fv, tv, av, mv := vis("fault", "f"), vis("ticket", "t"), vis("task", "a"), vis("maintenance_task", "m")
 	rows, err := h.db.Query(ctx, `
 		SELECT * FROM (
 			SELECT 'Störung' AS m, f.title::text AS t, '/faults/' || f.id AS u, `+userResponsibilityRole("f")+` AS r, f.status::text AS s,
 			       COALESCE(to_char(f.due_date, 'DD.MM.YYYY'), '') AS d, f.created_at AS c
-			FROM faults f WHERE `+userResponsibilityWho("f")+` AND f.status::text NOT IN ('resolved', 'closed') AND f.archived_at IS NULL
+			FROM faults f WHERE `+userResponsibilityWho("f")+` AND f.status::text NOT IN ('resolved', 'closed') AND f.archived_at IS NULL`+fv+`
 			UNION ALL
 			SELECT 'Ticket', t.title::text, '/tickets/' || t.id, `+userResponsibilityRole("t")+`,
 			       t.status::text, COALESCE(to_char(t.due_date, 'DD.MM.YYYY'), ''), t.created_at
-			FROM tickets t WHERE `+userResponsibilityWho("t")+` AND t.status::text NOT IN ('resolved', 'closed') AND t.archived_at IS NULL
+			FROM tickets t WHERE `+userResponsibilityWho("t")+` AND t.status::text NOT IN ('resolved', 'closed') AND t.archived_at IS NULL`+tv+`
 			UNION ALL
 			SELECT 'Aufgabe', a.title::text, '/tasks/' || a.id,
 			       CASE WHEN a.responsible_to = $1::uuid THEN 'Verantwortlich'
@@ -370,16 +383,16 @@ func (h *Handler) userResponsibilities(r *http.Request, id string) []userRespons
 			       a.status::text, COALESCE(to_char(a.due_date, 'DD.MM.YYYY'), ''), a.created_at
 			FROM tasks a WHERE (a.responsible_to = $1::uuid OR a.assigned_group_id IN (SELECT gm.group_id FROM user_group_members gm WHERE gm.user_id = $1::uuid)
 			                    OR EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.task_id = a.id AND ta.user_id = $1::uuid))
-			  AND a.status NOT IN ('resolved', 'closed', 'done', 'skipped') AND a.archived_at IS NULL
+			  AND a.status NOT IN ('resolved', 'closed', 'done', 'skipped') AND a.archived_at IS NULL`+av+`
 			UNION ALL
 			SELECT 'Wartung', m.title::text, '/maintenance/tasks/' || m.id, `+userResponsibilityRole("m")+`,
 			       m.status::text, COALESCE(to_char(m.due_date, 'DD.MM.YYYY'), ''), m.created_at
-			FROM maintenance_tasks m WHERE `+userResponsibilityWho("m")+` AND m.status::text IN ('open', 'in_progress', 'pending') AND m.archived_at IS NULL
+			FROM maintenance_tasks m WHERE `+userResponsibilityWho("m")+` AND m.status::text IN ('open', 'in_progress', 'pending') AND m.archived_at IS NULL`+mv+`
 			UNION ALL
 			SELECT 'Projekt', p.name::text, '/projects/' || p.id, `+userResponsibilityRole("p")+`,
 			       p.status::text, COALESCE(to_char(p.end_date, 'DD.MM.YYYY'), ''), p.created_at
 			FROM projects p WHERE `+userResponsibilityWho("p")+` AND p.status NOT IN ('completed', 'cancelled')
-		) x ORDER BY c DESC LIMIT 200`, id)
+		) x ORDER BY c DESC LIMIT 200`, args...)
 	if err != nil {
 		componentLog("benutzer").Error().Err(err).Str("user", id).Msg("zuständigkeiten laden")
 		return nil
@@ -463,6 +476,10 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := r.ParseMultipartForm(1 << 20); err != nil && !errors.Is(err, http.ErrNotMultipart) {
 		userRedirect(w, r, id, "master", "", errors.New("Formular konnte nicht gelesen werden"))
+		return
+	}
+	if err := h.constructionGuardForm(r); err != nil { // Terminal-Anlage im Bau (Projektmodus)
+		gateDeny(w, r, msgConstructionLocked, msgConstructionLocked)
 		return
 	}
 	// Vorgesetzte: nur die Felder aus user_team.go, in einem Schritt; eine Ablehnung steht im Formular

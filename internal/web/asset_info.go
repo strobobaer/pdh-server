@@ -29,6 +29,8 @@ type assetInfoView struct {
 	StatusLabel, StatusClass string
 	Hostname, IP             string
 	InfraID, InfraName       string // IT: zugeordnete Anlage
+	InfraURL                 string // IT: Verweis auf die Anlage ("" = keiner; Anlage im Bau: Hinweisseite)
+	InfraLocked              bool   // IT: Anlage im Bau, für die Person gesperrt (keine Vorgänge daran anlegen)
 	DetailURL                string
 	ParentID, ParentName     string
 	SubCount                 int
@@ -123,6 +125,11 @@ func (h *Handler) AssetInfoPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Anlage konnte nicht geladen werden: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
+	if kind == "it" && a.InfraID != "" {
+		// Anlage im Bau: nur „Pfad bis zum obersten Knoten – Im Bau“, Verweis auf dessen Hinweisseite
+		a.InfraName, a.InfraLocked = h.constructionInfraLabel(r, a.InfraID, a.InfraName)
+		a.Path, a.InfraURL = a.InfraName, constructionInfraLink(h.constructionSight(r), a.InfraID, "/a/"+a.InfraID)
+	}
 	d := AssetInfoData{
 		BaseData: h.baseData(r, "asset-info", a.Name, "Vorgänge"),
 		Asset:    a,
@@ -159,10 +166,12 @@ func (h *Handler) AssetInfoPage(w http.ResponseWriter, r *http.Request) {
 			infraID = a.InfraID
 			q.Set("it", a.ID)
 		}
-		if infraID != "" {
+		if infraID != "" && !a.InfraLocked { // an eine Anlage im Bau legen nur Mitglieder etwas an
 			q.Set("infra", infraID)
 		}
-		if k.Key == "maintenance" && infraID == "" {
+		if k.Key == "maintenance" && a.InfraLocked {
+			g.NewHint = msgConstructionLocked
+		} else if k.Key == "maintenance" && infraID == "" {
 			g.NewHint = "Für eine Wartung muss das Gerät einer Anlage zugeordnet sein."
 		} else {
 			g.NewURL = "/assignments/new?" + q.Encode()
@@ -265,7 +274,7 @@ func (h *Handler) assetOpenItems(ctx context.Context, k copilotKind, cond string
 	if k.PrioCol != "" {
 		prio = "COALESCE(r." + k.PrioCol + "::text, '')"
 	}
-	scopeCond, scopeArgs := scopeSQL(scope, k.ScopeRef, "r", 1)
+	scopeCond, scopeArgs := sightSQL(scope, k.ScopeRef, "r", 1)
 	q := fmt.Sprintf(`SELECT r.id::text, r.%s, r.status::text, %s,
 			COALESCE(to_char(r.due_date, 'DD.MM.YYYY'), ''), COALESCE(r.due_date < NOW(), false),
 			COALESCE(r.infrastructure_id::text, ''), COALESCE(i.name, '')
@@ -368,7 +377,7 @@ func (h *Handler) assetLabelItems(r *http.Request, q url.Values) ([]labelItem, e
 	}
 	itAllOK := map[string]bool{}
 	if q.Get("it_all") == "1" && h.canViewIT(r) {
-		sc, args := scopeSQL(h.requestScope(r), "it_asset", "r", 0)
+		sc, args := sightSQL(h.requestScope(r), "it_asset", "r", 0)
 		visible := h.itVisibleIDs(r) // Recht samt Abteilung, wie die Liste (einmal berechnet)
 		if rows, err := h.db.Query(ctx, `SELECT r.id::text FROM it_assets r WHERE r.status::text <> 'retired'`+sc+` ORDER BY r.name LIMIT 2000`, args...); err == nil {
 			for rows.Next() {
@@ -392,6 +401,18 @@ func (h *Handler) assetLabelItems(r *http.Request, q url.Values) ([]labelItem, e
 		}
 	}
 	if len(infraIDs) > 0 {
+		// Anlagen im Bau: Etiketten nur für Projektmitglieder (construction_guard.go)
+		if sight := h.constructionSight(r); sight.Active() {
+			kept := infraIDs[:0]
+			for _, id := range infraIDs {
+				if !sight.Locked(strings.ToLower(id)) {
+					kept = append(kept, id)
+				}
+			}
+			infraIDs = kept
+		}
+	}
+	if len(infraIDs) > 0 {
 		rows, err := h.db.Query(ctx, `SELECT i.id::text, i.name, i.type::text, COALESCE(i.serial_no, ''), COALESCE(i.model, ''), `+assetPathExpr("i.id")+`
 			FROM infrastructure i WHERE i.id = ANY($1::uuid[]) AND i.hidden_at IS NULL ORDER BY 6`, infraIDs)
 		if err != nil {
@@ -411,6 +432,7 @@ func (h *Handler) assetLabelItems(r *http.Request, q url.Values) ([]labelItem, e
 	}
 	if len(q["it"]) > 0 {
 		_, itCatByKey := h.itCategories(ctx)
+		var infraLabel func(infraID, fullPath string) (string, bool) // einmal je Anfrage
 		for _, id := range q["it"] {
 			if !uuidInPathRe.MatchString(id) || len(id) != 36 {
 				continue
@@ -430,6 +452,10 @@ func (h *Handler) assetLabelItems(r *http.Request, q url.Values) ([]labelItem, e
 			var path string
 			if a.InfrastructureID != nil {
 				_ = h.db.QueryRow(ctx, `SELECT `+assetPathExpr("$1::uuid"), *a.InfrastructureID).Scan(&path)
+				if infraLabel == nil {
+					infraLabel = h.constructionLabeler(r)
+				}
+				path, _ = infraLabel(*a.InfrastructureID, path) // Anlage im Bau: „… – Im Bau“
 			}
 			items = append(items, labelItem{Asset: true, PartID: id, LocationLeaf: v.Name,
 				Name: strings.TrimSpace(v.TypeLabel + " " + firstNonEmpty(v.ManufacturerName, v.Manufacturer) + " " + v.Model), Category: firstNonEmpty(path, v.Location),

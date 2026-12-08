@@ -176,6 +176,7 @@ var settingsGroups = []settingsGroupDef{
 		navLeaf("icons"),
 		navLeaf("ui-catalog"),
 		navLeaf("ui-layout"),
+		navLeaf("saver-device"),
 	}},
 }
 

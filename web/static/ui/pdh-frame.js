@@ -475,9 +475,12 @@
       palItems.forEach(function (it, i) {
         var li = document.createElement('li');
         li.id = o.id + i; li.setAttribute('role', 'option');
-        li.className = 'fp-item fp-' + it.kind + (i === palSel ? ' on' : '');
+        li.className = 'fp-item fp-' + it.kind + (it.locked ? ' infra-locked' : '') + (i === palSel ? ' on' : '');
         li.setAttribute('aria-selected', i === palSel ? 'true' : 'false');
+        if (it.locked) li.setAttribute('aria-label', T('%s – im Bau, kein Zugang').replace('%s', it.label));
         var l = document.createElement('span'); l.className = 'fp-label'; l.textContent = it.label; li.appendChild(l);
+        // Anlage im Bau: Schild; gesperrt (Nicht-Mitglied) ausgegraut, der Verweis führt zur Hinweisseite
+        if (it.badge) { var b = document.createElement('span'); b.className = 'im-bau-badge' + (it.locked ? '' : ' im-bau-member'); b.textContent = it.badge; li.appendChild(b); }
         if (it.hint) { var h = document.createElement('span'); h.className = 'fp-hint'; h.textContent = it.hint; li.appendChild(h); }
         li.addEventListener('mousedown', function (ev) { ev.preventDefault(); palGo(i); });
         ul.appendChild(li);
@@ -692,6 +695,7 @@
       parts.push(T('Automatische Wartung in %s min').replace('%s', String(min)) + (v.to_version ? ' (' + v.to_version + ')' : ''));
     }
     if (mirrorText) parts.push(mirrorText);
+    if (v.cfd_warn) parts.push(String(v.cfd_warn)); // fertiger Text vom Server (Tunnel gestört), nur als Text
     warn.textContent = parts.join(' · ');
     warn.title = warn.textContent; // gekürzt am schmalen Bildschirm – ganz im Tooltip
     warn.hidden = !parts.length;

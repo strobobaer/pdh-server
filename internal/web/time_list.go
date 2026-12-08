@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -9,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/rs/zerolog/log"
 
 	"pdh/internal/modules/timetracking"
 )
@@ -26,6 +29,9 @@ import (
 //     Anlage, ohne Anlage die der Person; Buchungen ohne Abteilung gelten für alle
 //     mit dem Recht (wie beim Ändern, mayEditOtherTime),
 //   - für Vorgesetzte die Zeiten ihrer Unterstellten.
+//
+// Fremde Buchungen an einer Anlage im Bau sehen nur Mitglieder des Projekts (Sperrteil der
+// Sichtregel, timeFilter.conds); eigene Buchungen immer, Buchungen ohne Anlage wie bisher.
 
 const (
 	timeTimelineMaxDays = 62 // längere Zeiträume ohne Zeitstrahl (sonst zehntausende Spalten)
@@ -78,9 +84,13 @@ type timeFilter struct {
 	infraIDs, deptIDs                                  []string
 
 	uid     string
-	viewAll bool     // Zeiten aller überall
-	deps    []string // Zeiten aller in diesen Abteilungen (samt Unterabteilungen)
-	subs    []string // Unterstellte
+	viewAll bool       // Zeiten aller überall
+	deps    []string   // Zeiten aller in diesen Abteilungen (samt Unterabteilungen)
+	subs    []string   // Unterstellte
+	sight   *deptScope // Bau-Sperre (nil = keine): fremde Buchungen an gesperrten Anlagen ausgeblendet
+	// lockRecs: Kennungen der Vorgänge an gesperrten Anlagen samt diesen Anlagen (Ziel „plant“),
+	// einmal je Aufruf geladen (timeLockRecs); nil = nicht geladen → Menge in SQL (timeRecLockSQL)
+	lockRecs []string
 }
 
 // others: sieht die Person überhaupt fremde Zeiten?
@@ -167,6 +177,20 @@ func (h *Handler) timeScope(r *http.Request, f *timeFilter) error {
 	ctx := r.Context()
 	u := getUser(r)
 	f.uid = u.ID
+	// nur der Sperrteil zählt: die Abteilung regelt hier „Zeiten aller sehen“ selbst
+	if s := h.requestScope(r); s != nil && (s.Broken || len(s.Blocked) > 0) {
+		f.sight = s
+		if !s.Broken {
+			// gesperrte Vorgänge einmal vorab: als feste Liste schätzt die Datenbank die Auswahl
+			// richtig und schlägt je Buchung per Hash nach; scheitert das Laden, gilt dieselbe
+			// Menge als Unterabfrage (gleiches Ergebnis, nur langsamer)
+			if recs, err := h.timeLockRecs(ctx, s.Blocked); err != nil {
+				log.Warn().Err(err).Msg("zeitbuchungen: Vorgänge an Anlagen im Bau nicht geladen – Sperre über Unterabfrage")
+			} else {
+				f.lockRecs = recs
+			}
+		}
+	}
 	if h.hasPerm(r, "timetracking.view_all") {
 		if h.actorIsAdmin(r) {
 			f.viewAll = true
@@ -218,18 +242,40 @@ func (f timeFilter) conds(a string, args *[]any, entries bool) []string {
 		*args = append(*args, v)
 		out = append(out, strings.ReplaceAll(cond, "$?", "$"+strconv.Itoa(len(*args))))
 	}
-	if !f.viewAll {
+	if !f.viewAll || f.sight != nil {
+		// eigene immer; fremde (Abteilung, Unterstellte, überall) nur, wenn ihre Anlage nicht im
+		// Bau gesperrt ist – Sperrteil der zentralen Sichtregel (sightLockCond) an der Anlage der
+		// Buchung, dieselbe Anlage, aus der auch ihre Abteilung kommt (timeEntryDepts)
 		*args = append(*args, f.uid)
-		vis := []string{fmt.Sprintf("%s.user_id = $%d::uuid", a, len(*args))}
-		if len(f.subs) > 0 {
+		own := fmt.Sprintf("%s.user_id = $%d::uuid", a, len(*args))
+		var others []string
+		if f.viewAll {
+			others = []string{"TRUE"}
+		}
+		if !f.viewAll && len(f.subs) > 0 {
 			*args = append(*args, f.subs)
-			vis = append(vis, fmt.Sprintf("%s.user_id::text = ANY($%d::text[])", a, len(*args)))
+			others = append(others, fmt.Sprintf("%s.user_id::text = ANY($%d::text[])", a, len(*args)))
 		}
-		if len(f.deps) > 0 {
+		if !f.viewAll && len(f.deps) > 0 {
 			*args = append(*args, f.deps)
-			vis = append(vis, timeDeptCond(a, len(*args), true))
+			others = append(others, timeDeptCond(a, len(*args), true))
 		}
-		out = append(out, "("+strings.Join(vis, " OR ")+")")
+		if len(others) == 0 {
+			out = append(out, "("+own+")")
+		} else {
+			oth := "(" + strings.Join(others, " OR ") + ")"
+			if lock, la := sightLockCond(f.sight, a, len(*args)); lock != "" {
+				*args = append(*args, la...)
+				oth = "(" + oth + " AND " + lock + ")"
+			}
+			// dazu die Anlage des Vorgangs der Buchung: Buchungen aus dem Fertigstellen-Assistenten,
+			// dem Board und „Zeit starten“ tragen keine eigene Anlage, aber den Vorgangstitel
+			if lock, la := timeRecLockSQL(f.sight, f.lockRecs, a, len(*args)); lock != "" {
+				*args = append(*args, la...)
+				oth = "(" + oth + " AND " + lock + ")"
+			}
+			out = append(out, "("+own+" OR "+oth+")")
+		}
 	}
 	if f.person != "" {
 		add(a+".user_id = $?::uuid", f.person)
@@ -287,6 +333,142 @@ type timeListRow struct {
 	actID, actName string
 	edit           bool
 	archived       bool // Vorgang archiviert: Ändern nur mit Grund (Festlegung 8)
+}
+
+// timeRefInfra: woher die Anlage des Ziels einer Buchung kommt, je ref_type – alle Werte von
+// time_entries.ref_type (Enum time_ref_type) und work_sessions.ref_type (Prüfregel
+// work_sessions_ref_type_check); TestTimeRefInfraCoversAllKinds hält die Liste gegen die
+// Datenbank fest. table = Tabelle des Vorgangs (Spalte infrastructure_id), self = ref_id ist selbst
+// die Anlage, beides leer = über das Ziel keine Anlage, die der Bau-Sperre folgt. Unbekannte Arten
+// gelten wie eine Buchung ohne Anlage.
+var timeRefInfra = []struct {
+	ref, table string
+	self       bool
+}{
+	{ref: "ticket", table: "tickets"},
+	{ref: "fault", table: "faults"},
+	{ref: "task", table: "tasks"},
+	{ref: "maintenance", table: "maintenance_tasks"},
+	{ref: "plant", self: true}, // Arbeit an einer Anlage: ref_id ist die Anlage
+	{ref: "project"},           // Projekt: von der Bau-Sperre ausgenommen (constructionExempt)
+	{ref: "it_asset"},          // IT-Gerät: ausgenommen (constructionExempt, Entscheidung 05.12.2026)
+	{ref: "production"},        // Anlage, IT-Gerät oder Sonstiges: die Anlage steht in der Buchung selbst
+	{ref: "other"},             // Sonstiges ohne Ziel
+}
+
+// timeRecInfraSQL: Anlage des Ziels der Buchung mit Alias a (NULL = keine).
+func timeRecInfraSQL(a string) string {
+	var b strings.Builder
+	b.WriteString("CASE " + a + ".ref_type::text")
+	for _, k := range timeRefInfra {
+		switch {
+		case k.self:
+			b.WriteString(" WHEN '" + k.ref + "' THEN " + a + ".ref_id")
+		case k.table != "":
+			b.WriteString(" WHEN '" + k.ref + "' THEN (SELECT x.infrastructure_id FROM " + k.table + " x WHERE x.id = " + a + ".ref_id)")
+		}
+	}
+	b.WriteString(" END")
+	return b.String()
+}
+
+// timeRecLockSets: je Art mit Anlage die Auswahl (Art, Kennung) der gesperrten Ziele; $%[1]d =
+// Sperrliste der Anlagen.
+func timeRecLockSets(p int) []string {
+	var sets []string
+	for _, k := range timeRefInfra {
+		switch {
+		case k.self:
+			sets = append(sets, fmt.Sprintf("SELECT '%s'::text, b FROM unnest($%d::uuid[]) b", k.ref, p))
+		case k.table != "":
+			sets = append(sets, fmt.Sprintf("SELECT '%s'::text, x.id FROM %s x WHERE x.infrastructure_id = ANY($%d::uuid[])", k.ref, k.table, p))
+		}
+	}
+	return sets
+}
+
+// timeRecKindsSQL: Liste der Arten, deren Ziel eine Anlage hat ('ticket', 'fault', …).
+func timeRecKindsSQL() string {
+	var ks []string
+	for _, k := range timeRefInfra {
+		if k.self || k.table != "" {
+			ks = append(ks, "'"+k.ref+"'")
+		}
+	}
+	return strings.Join(ks, ", ")
+}
+
+// timeLockRecs: Kennungen der gesperrten Ziele (Vorgänge an den Anlagen in blocked und diese
+// Anlagen selbst) – einmal je Aufruf für timeRecLockSQL.
+func (h *Handler) timeLockRecs(ctx context.Context, blocked []string) ([]string, error) {
+	if h.db == nil {
+		return nil, errors.New("keine Datenbank")
+	}
+	rows, err := h.db.Query(ctx, "SELECT DISTINCT s.id::text FROM ("+strings.Join(timeRecLockSets(1), " UNION ALL ")+") s(k, id)", blocked)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// timeRecLockSQL: Sperrteil der Bau-Sperre über die Anlage des Vorgangs der Buchung (Alias a),
+// Platzhalter ab $n+1.
+//   - recs geladen (timeLockRecs): feste Liste der gesperrten Ziele – die Datenbank schätzt die
+//     Auswahl an der Spalte ref_id richtig (die Liste bleibt beim Blättern ein Index-Lauf mit
+//     frühem Ende) und schlägt je Buchung per Hash nach. Die Art muss eine mit Anlage sein.
+//   - recs nil: dieselbe Menge (Art, Kennung) als Unterabfrage, einmal gebildet (Hash).
+//   - kein ladbarer Stand (Broken): sightLockExpr über timeRecInfraSQL – jede Buchung, deren
+//     Vorgang eine Anlage hat, ist gesperrt.
+func timeRecLockSQL(s *deptScope, recs []string, a string, n int) (string, []any) {
+	if s == nil || s.Broken || len(s.Blocked) == 0 {
+		return sightLockExpr(s, timeRecInfraSQL(a), n)
+	}
+	if recs != nil {
+		return fmt.Sprintf("(%[1]s.ref_type::text NOT IN (%[2]s) OR %[1]s.ref_id IS NULL OR %[1]s.ref_id <> ALL($%[3]d::uuid[]))",
+			a, timeRecKindsSQL(), n+1), []any{recs}
+	}
+	// ref_id NULL trifft nie einen Vorgang: NOT IN liefert dann NULL → sichtbar
+	return fmt.Sprintf("COALESCE((%[1]s.ref_type::text, %[1]s.ref_id) NOT IN (%[2]s), true)", a, strings.Join(timeRecLockSets(n+1), " UNION ALL ")), []any{s.Blocked}
+}
+
+// timeEntryLocked: ist eine fremde Buchung für die angemeldete Person wegen einer Anlage im Bau
+// gesperrt – an der Anlage der Buchung oder an der Anlage ihres Vorgangs? Dieselbe Regel wie in der
+// Liste (sightLockExpr über die eigene Anlage und über timeRecInfraSQL). Stand oder Anlage nicht
+// ladbar: gesperrt. Ohne Datenbank gibt es keine Anlagen im Bau (wie deptScopeForErr). Wer die
+// Buchung selbst gebucht hat, fragt hier nicht (die Aufrufer prüfen das vorher).
+func (h *Handler) timeEntryLocked(r *http.Request, cur timeEntryCur) bool {
+	if h.db == nil {
+		return false
+	}
+	cs := h.constructionSight(r)
+	if !cs.Active() {
+		return false
+	}
+	s := &deptScope{All: true, Blocked: idList(cs.Blocked), Broken: cs.Broken}
+	own, a1 := sightLockExpr(s, "te.infrastructure_id", 3)
+	rec, a2 := sightLockExpr(s, timeRecInfraSQL("te"), 3+len(a1))
+	if own == "" || rec == "" {
+		return false
+	}
+	args := append([]any{nullID(cur.InfraID), cur.RefType, nullID(cur.RefID)}, a1...)
+	args = append(args, a2...)
+	var visible bool
+	err := h.db.QueryRow(r.Context(), `SELECT (`+own+`) AND (`+rec+`)
+		  FROM (SELECT $1::uuid AS infrastructure_id, $2::text AS ref_type, $3::uuid AS ref_id) te`, args...).Scan(&visible)
+	if err != nil {
+		componentLog("zeit").Error().Err(err).Msg("bau-sperre der buchung prüfen")
+		return true
+	}
+	return !visible
 }
 
 // timeRecArchivedSQL: ist der Vorgang der Buchung te archiviert?
@@ -468,7 +650,7 @@ func (h *Handler) TimeTracking(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	u := getUser(r)
 	q := r.URL.Query()
-	nodes := h.infraTreeViews(ctx)
+	nodes := h.infraTreeFor(r)
 	f := timeFilterFrom(q, nodes)
 	if err := h.timeScope(r, &f); err != nil {
 		componentLog("zeit").Error().Err(err).Msg("sichtbarkeit der zeitbuchungen")

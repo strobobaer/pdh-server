@@ -158,6 +158,14 @@ func Auth(jwtSecret string) func(http.Handler) http.Handler {
 				return
 			}
 
+			// Ohne Person (Claim sub) ist ein Token keine Anmeldung – auch nicht mit Zweck. So gilt
+			// z. B. der Ausweis des Bildschirmschoners (scope "schoner", ohne sub; internal/web/
+			// screensaver_pass.go) hier nie, und nichts reicht eine leere Kennung weiter.
+			if sub, _ := claims["sub"].(string); strings.TrimSpace(sub) == "" {
+				response.Error(w, http.StatusUnauthorized, "ungültiger token")
+				return
+			}
+
 			// Gerätesitzungen (Anlagenterminal, Claim device) gelten nur für die Web-Seiten
 			// des Terminals; ihre Sperre wird dort geprüft (terminal_devices.go). Die API
 			// weist sie ab, sonst bliebe ein gesperrtes Gerät (Token 10 Jahre) hier zugelassen.

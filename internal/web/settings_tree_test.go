@@ -388,7 +388,7 @@ func TestSettingsTreeGroupsLiteral(t *testing.T) {
 		{"g:anbindungen", "Anbindungen", []string{"srv:microsoft", "page:microsoft", "srv:nextcloud", "srv:copilot", "srv:translate", "page:grafana", "page:drives", "srv:esppdh", "nav:services-admin"}},
 		{"g:updates", "Updates & Sicherung", []string{"core:updates", "core:betriebssystem", "core:nextcloud", "srv:system", "nav:backup", "nav:cleanup"}},
 		{"g:betrieb", "Betrieb & Geräte", []string{"core:ruestzeiten", "core:stillstaende", "core:zeiterfassung", "core:terminal", "core:leitstand", "srv:faults", "nav:leitstaende", "nav:terminal-slides", "nav:kiosk", "nav:appdevices", "nav:printers"}},
-		{"g:stammdaten", "Stammdaten & Gestaltung", []string{"nav:costcenters", "nav:categories", "page:fieldsets", "nav:icons", "nav:ui-catalog", "nav:ui-layout"}},
+		{"g:stammdaten", "Stammdaten & Gestaltung", []string{"nav:costcenters", "nav:categories", "page:fieldsets", "nav:icons", "nav:ui-catalog", "nav:ui-layout", "nav:saver-device"}},
 	}
 	if len(settingsGroups) != len(want) {
 		t.Fatalf("%d Gruppen, erwartet %d", len(settingsGroups), len(want))

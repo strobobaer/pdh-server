@@ -194,7 +194,7 @@ func (h *Handler) renderLeitstand(w http.ResponseWriter, r *http.Request, board 
 	loggedIn := h.sessionUser(r) != nil
 	if isBoardVisit(r) {
 		h.revokeRequestSession(r) // Token der Kurzsitzung gilt auch als Kopie nicht mehr (session_revoke.go)
-		endBoardVisit(w)
+		endBoardVisit(w, r)
 		loggedIn = false
 	}
 	brand := h.branding()
@@ -425,17 +425,21 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	data.GanttItems = gantt
-	// Abteilungsrechte: nur fuer angemeldete, eingeschraenkte Personen (die
-	// oeffentliche Tafel ohne Anmeldung bleibt vollstaendig)
-	var scopeIDs map[string]map[string]bool
+	// Abteilungsrechte und Bau-Sperre: für angemeldete, eingeschränkte Personen. Die öffentliche
+	// Tafel ohne Anmeldung hat keine Abteilungsgrenze, aber die leere Person: Vorgänge an Anlagen
+	// im Bau fallen weg (Projektmodus B1, Schlusskorrektur C2).
+	var scopeIDs map[string]*idSight
+	uid, role := "", ""
 	if u := h.sessionUser(r); u != nil {
-		if sc := h.deptScopeFor(ctx, u.ID, string(u.Role)); sc != nil {
-			scopeIDs = map[string]map[string]bool{
-				"fault": h.allowedIDsFor(ctx, sc, "fault"), "ticket": h.allowedIDsFor(ctx, sc, "ticket"),
-				"maintenance": h.allowedIDsFor(ctx, sc, "maintenance_task"), "task": h.allowedIDsFor(ctx, sc, "task"),
-			}
-			data.GanttItems = h.scopeGantt(ctx, sc, data.GanttItems)
+		uid, role = u.ID, string(u.Role)
+	}
+	sc := h.deptScopeFor(ctx, uid, role)
+	if sc != nil {
+		scopeIDs = map[string]*idSight{
+			"fault": h.allowedIDsFor(ctx, sc, "fault"), "ticket": h.allowedIDsFor(ctx, sc, "ticket"),
+			"maintenance": h.allowedIDsFor(ctx, sc, "maintenance_task"), "task": h.allowedIDsFor(ctx, sc, "task"),
 		}
+		data.GanttItems = h.scopeGantt(ctx, sc, data.GanttItems)
 	}
 	// Vorlauf: eine Wartung gilt ab „anstehend ab“ (am Auftrag, Vorlauf in Arbeitstagen) als anstehend
 	upcomingFrom := map[string]time.Time{}
@@ -461,7 +465,7 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if scopeIDs != nil {
-			if allowed := scopeIDs[item.TypeKey]; allowed != nil && !allowed[item.ID] {
+			if !scopeIDs[item.TypeKey].OK(item.ID) {
 				continue
 			}
 		}
@@ -513,6 +517,11 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// Anlagen im Bau, die die Person nicht sehen darf, fehlen samt Unteranlagen (Gäste: leere Person)
+	infraLock, infraArgs := sightLockExpr(sc, "tree.id", 0)
+	if infraLock != "" {
+		infraLock = " WHERE " + infraLock
+	}
 	infraRows, err := h.db.Query(ctx, `
 		WITH RECURSIVE tree AS (
 			SELECT id, name::text AS path
@@ -522,7 +531,7 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 			FROM infrastructure i JOIN tree ON i.parent_id = tree.id
 			WHERE i.active = true
 		)
-		SELECT id::text, path FROM tree ORDER BY path`)
+		SELECT id::text, path FROM tree`+infraLock+` ORDER BY path`, infraArgs...)
 	if err != nil {
 		http.Error(w, "Infrastruktur konnte nicht geladen werden", http.StatusInternalServerError)
 		return

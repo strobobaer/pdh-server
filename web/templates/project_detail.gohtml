@@ -51,6 +51,57 @@
   </form>
 </div>
 
+{{/* Mitglieder (project_members.go): alle Personen des Projekts mit Quelle. Pflegen (Aufnehmen,
+     Entfernen) nur die Projektleitung und wer das Sonderrecht „Anlagen im Bau“ hat; entfernbar ist
+     nur, wer über die Mitgliederliste dazugehört. */}}
+<div class="card" id="project-members-card">
+  <div class="card-title">{{t "Mitglieder"}}</div>
+  {{if .MembersErr}}<p style="margin:0 0 var(--sp-2);color:var(--muted);font-size:var(--fs-xs)">{{t "Die Mitglieder ließen sich nicht laden."}}</p>{{end}}
+  <ul style="list-style:none;margin:0;padding:0">
+    {{range .Members}}
+    <li style="display:flex;align-items:center;gap:var(--sp-2);padding:var(--sp-1) 0;border-bottom:1px solid var(--border)">
+      <i class="ti ti-user" aria-hidden="true"></i>
+      <span style="flex:1;min-width:0;overflow-wrap:anywhere">{{.Name}}</span>
+      <span class="badge b-gray">{{t .Source}}</span>
+      {{if and .Removable (ne .Source "Mitglied")}}<span class="badge b-gray">{{t "Mitglied"}}</span>{{end}}
+      {{if and $.CanManageMembers .Removable}}
+      <button type="button" class="btn btn-icon" title="{{t "Aus der Mitgliederliste entfernen"}}" aria-label="{{t "%s aus der Mitgliederliste entfernen" .Name}}"
+              hx-post="/projects/{{$.Project.ID}}/members/{{.UserID}}/delete" hx-target="#project-members-result" hx-swap="innerHTML"
+              hx-confirm="{{t "%s aus der Mitgliederliste entfernen? Offene Vorgänge bleiben der Person zugewiesen." .Name}}"><i class="ti ti-user-minus"></i></button>
+      {{end}}
+    </li>
+    {{else}}
+    {{if not $.MembersErr}}<li style="color:var(--muted);font-size:var(--fs-xs)">{{t "Noch niemand."}}</li>{{end}}
+    {{end}}
+  </ul>
+  {{if .CanManageMembers}}
+  <form hx-post="/projects/{{.Project.ID}}/members" hx-target="#project-members-result" hx-swap="innerHTML" style="display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-3)">
+    <select name="user_id" class="form-input" style="flex:1;min-width:0" required aria-label="{{t "Person in die Mitgliederliste aufnehmen"}}">
+      <option value="">{{t "Person wählen …"}}</option>
+      {{range .MemberOptions}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+    </select>
+    <button type="submit" class="btn btn-primary"><i class="ti ti-user-plus"></i> {{t "Aufnehmen"}}</button>
+  </form>
+  {{end}}
+  <div id="project-members-result" style="font-size:var(--fs-xs);margin-top:var(--sp-2)"></div>
+</div>
+
+{{/* Anlagen im Bau des Projekts (oberste Knoten) – nur, wenn es welche gibt */}}
+{{if .Construction}}
+<div class="card" id="project-construction-card">
+  <div class="card-title">{{t "Anlagen im Bau"}}</div>
+  <ul style="list-style:none;margin:0;padding:0">
+    {{range .Construction}}
+    <li style="display:flex;align-items:center;gap:var(--sp-2);padding:var(--sp-1) 0">
+      <a href="/infrastructure/{{.ID}}" style="flex:1;min-width:0;overflow-wrap:anywhere"><i class="ti ti-building-factory-2" aria-hidden="true"></i> {{.Path}}</a>
+      <span class="im-bau-badge im-bau-member">{{t "Im Bau"}}</span>
+    </li>
+    {{end}}
+  </ul>
+  <p style="margin:var(--sp-2) 0 0;color:var(--muted);font-size:var(--fs-xs)">{{t "Zugang zu diesen Anlagen haben nur die Personen des Projekts."}}</p>
+</div>
+{{end}}
+
 {{/* Anlage des Projekts: nur die Anlage speichern (POST /projects/{id}/infrastructure),
      die übrigen Felder bleiben unberührt */}}
 <div class="card" id="project-infra-card">

@@ -10,6 +10,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -52,6 +53,7 @@ import (
 	"pdh/internal/modules/tickets"
 	"pdh/internal/modules/timetracking"
 	"pdh/pkg/config"
+	"pdh/pkg/database"
 )
 
 // ── Template-Daten ───────────────────────────────────────────
@@ -94,6 +96,7 @@ type BaseData struct {
 	IsOverrideSession      bool         // aktuell per Override auf einem Systemnutzer angemeldet
 	IsBoardVisit           bool         // Kurzsitzung per Karte aus dem Leitstand (endet nach der Override-Zeit)
 	IdleTimeoutMinutes     int          // globale Auto-Logout-Zeit (Minuten)
+	Saver                  saverBoot    // Bildschirmschoner: Eintrag "saver" in pdh-boot (screensaver_settings.go)
 	OverrideTimeoutMinutes int          // Zeit bis zur automatischen Rückkehr zum Systemnutzer
 	IsAdmin                bool         // Auto-Logout wartet, solange code-server/n8n/pgAdmin offen sind
 	CanManageUsers         bool         // Benutzerverwaltung anzeigen
@@ -387,8 +390,11 @@ type Handler struct {
 	}
 	mirrorAdminFn func(*http.Request) bool                           // nil → canServerConfig (Tests)
 	userByIDFn    func(context.Context, string) (*users.User, error) // nil → users.GetByID (Tests)
+	saverReadFn   func(context.Context) (saverSettings, error)       // nil → app_settings lesen (Tests)
 	db            *pgxpool.Pool
-	throttleOnce  sync.Once // Bremse gegen Raten: gemeinsamer Speicher am Spiegel (auth_throttle.go)
+	saverCache    saverSettingsCache
+	saverDocCache saverDocStore // Folien des Bildschirmschoners je Profil und Zone, 60 s (screensaver.go)
+	throttleOnce  sync.Once     // Bremse gegen Raten: gemeinsamer Speicher am Spiegel (auth_throttle.go)
 	throttleMem   *memThrottle
 	itNet         itNetState // IT-Netzabgleich: Quelle und Meldezustand über Läufe hinweg
 	omadaC        omadaConn  // Omada-Controller: Client samt Zugriffstoken über Läufe hinweg
@@ -407,6 +413,16 @@ type Handler struct {
 		mu sync.Mutex
 		m  map[string]string
 	}
+	// Wächter für cloudflared (cloudflared_watch.go): Warnung und Nähte für Tests (nil = echt)
+	cfdWarn       atomic.Value                                         // string: Warnung „Tunnel gestört“ für die Statusleiste, "" = keine
+	cfdOKAt       atomic.Int64                                         // Zeitpunkt (UnixNano) der letzten gültigen Antwort des Agenten
+	cfdAdminIDs   func(ctx context.Context) []string                   // nur Tests: statt adminIDs
+	cfdCandidates func(ctx context.Context) []string                   // nur Tests: statt usersWithPerm(system.cloudflare)
+	cfdScopeAll   func(ctx context.Context, userID string) bool        // nur Tests: Recht überall?
+	cfdServerCfg  func(ctx context.Context, userID string) bool        // nur Tests: Zugang zu den Server-Einstellungen?
+	cfdNotify     func(ctx context.Context, ids []string, body string) // nur Tests: statt systemNotify
+	cfdHost       func() string                                        // nur Tests: Rechnername dieses Servers
+	cfdSetSetting func(ctx context.Context, key, value string) error   // nur Tests: statt setUpdateSetting
 	// Karte „Dieser Server“ (network_server.go)
 	netAgentHook func(ctx context.Context, method, path string, body, out any) error // nur Tests; nil = agentJSON
 	netHAHook    func(ctx context.Context) (haStatus, error)                         // nur Tests; nil = haStatusFetch (ohne Socket errNetNoHA)
@@ -523,6 +539,11 @@ type Handler struct {
 		stop context.CancelFunc
 	}
 	esppdhNow func() time.Time
+
+	// Projektmodus B1 (construction_sight.go): Schnappschuss der Anlagen im Bau je Server;
+	// der Schalter zum Einschalten wirkt nur mit constructionSwitch (PDH_CONSTRUCTION_PREVIEW=1)
+	construction       *constructionCache
+	constructionSwitch bool
 }
 
 func NewHandler(
@@ -558,6 +579,9 @@ func NewHandler(
 		exportCron:  scheduler.NewCronManager(),
 		importPoll:  scheduler.NewIntervalManager(),
 	}
+	h.construction = &constructionCache{load: h.loadConstructionSnapshot}
+	// Projektmodus schalten: bis zur Freigabe (B2) nur mit PDH_CONSTRUCTION_PREVIEW=1 (Prüfung am Testverbund)
+	h.constructionSwitch = os.Getenv("PDH_CONSTRUCTION_PREVIEW") == "1"
 	h.mirrorActiveURL = func(r *http.Request) string { return mirrorActiveLink(r, h.mirrorPeerState(r.Context())) }
 	if tt != nil { // archivierte Vorgänge nehmen keine neuen Zeitbuchungen an (archive_guard.go)
 		tt.SetRecordGuard(h.recordWritable)
@@ -575,10 +599,12 @@ func NewHandler(
 func (h *Handler) Routes() chi.Router {
 	r := chi.NewRouter()
 	r.Use(h.authMiddleware)
+	r.Use(h.saverUserGuard) // Schoner-Benutzer nicht über die Benutzerverwaltung ändern (screensaver_profiles.go)
 	r.Use(h.LangMiddleware)
 	r.Use(h.DepartmentScopeMiddleware)
-	r.Use(h.RequestOnceMiddleware) // Doppel-Absende-Sperre (request_once.go)
-	r.Use(h.NCSyncTrigger)         // Änderungen an Benutzern, Gruppen, Rollen, Laufwerken → Abgleich mit Nextcloud (nextcloud_sync.go)
+	r.Use(h.ConstructionInfraMiddleware) // Anlage im Bau: Hinweisseite statt Anlage (construction_guard.go)
+	r.Use(h.RequestOnceMiddleware)       // Doppel-Absende-Sperre (request_once.go)
+	r.Use(h.NCSyncTrigger)               // Änderungen an Benutzern, Gruppen, Rollen, Laufwerken → Abgleich mit Nextcloud (nextcloud_sync.go)
 
 	r.Get("/", h.Dashboard)
 	r.Get("/assignments/new", h.AssignmentNewPage)
@@ -715,6 +741,9 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/projects/{id}/infrastructure", h.ProjectInfraWeb) // nur die Anlage des Projekts (projects_handler.go)
 	h.maintenanceRoutes(r)                                     // Wartung (maintenance_web.go)
 	r.Get("/shifts", h.Shifts)                                 // → Planer
+	// Mitgliederliste der Projekte (project_members.go)
+	r.Post("/projects/{id}/members", h.ProjectMemberAddWeb)
+	r.Post("/projects/{id}/members/{uid}/delete", h.ProjectMemberRemoveWeb)
 	// Planer: Schichtplan, Urlaub & Abwesenheit, Wartungsplanung, Modelle & Vorlagen (planner*.go)
 	r.Get("/planner", h.PlannerPage)
 	r.Get("/calendar", h.CalendarPage) // Kalender-Dashboard (calendar_board.go)
@@ -786,6 +815,10 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/infrastructure/bulk", h.InfraBulkWeb)
 	r.Post("/infrastructure/{id}/copy", h.InfraCopyWeb)
 	r.Post("/infrastructure/{id}/move", h.InfraMoveWeb) // per Ziehen umhängen (tree_move.go)
+	// Projektmodus schalten (construction_switch.go): ohne PDH_CONSTRUCTION_PREVIEW=1 alle drei 404
+	r.Get("/infrastructure/{id}/construction/preview", h.InfraConstructionPreviewWeb)
+	r.Post("/infrastructure/{id}/construction", h.InfraConstructionOnWeb)
+	r.Post("/infrastructure/{id}/construction/off", h.InfraConstructionOffWeb)
 	// Easy-Mode-Meldetexte: Katalog und Zuordnung je Anlage (easy_texts.go)
 	r.Post("/infrastructure/easy-texts", h.EasyTextCreateWeb)
 	r.Post("/infrastructure/easy-texts/{tid}", h.EasyTextUpdateWeb)
@@ -927,7 +960,14 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/server-config/save", h.ServerConfigSaveWeb)
 	r.Post("/admin/server-config/test", h.ServerConfigTestWeb)
 	r.Get("/admin/server-config/cloudflared/script", h.CloudflaredScriptWeb)
-	r.Get("/admin/server-config/cloudflare/panel", h.CloudflarePanelWeb) // DNS, Proxy, Tunnel-Ziele (cloudflare_api.go)
+	r.Get("/admin/server-config/cloudflared/card", h.CloudflaredCardWeb) // Karte „cloudflared auf diesem Server“ (cloudflared_update.go)
+	r.Post("/admin/server-config/cloudflared/check", h.CloudflaredCheckWeb)
+	r.Post("/admin/server-config/cloudflared/install", h.CloudflaredInstallWeb)
+	r.Post("/admin/server-config/cloudflared/rollback", h.CloudflaredRollbackWeb)
+	r.Post("/admin/server-config/cloudflared/restart", h.CloudflaredRestartWeb)
+	r.Post("/admin/server-config/cloudflared/abort", h.CloudflaredAbortWeb)
+	r.Post("/admin/server-config/cloudflared/ask-cancel", h.CloudflaredAskCancelWeb) // Rückfrage verwerfen
+	r.Get("/admin/server-config/cloudflare/panel", h.CloudflarePanelWeb)             // DNS, Proxy, Tunnel-Ziele (cloudflare_api.go)
 	r.Post("/admin/server-config/cloudflare/dns", h.CloudflareDNSWeb)
 	r.Post("/admin/server-config/cloudflare/zone", h.CloudflareZoneWeb)
 	r.Post("/admin/server-config/cloudflare/tunnel", h.CloudflareTunnelWeb)
@@ -953,6 +993,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/terminal-slides/{id}", h.TerminalSlideSaveWeb)
 	r.Post("/terminal-slides/{id}/delete", h.TerminalSlideDeleteWeb)
 	r.Post("/terminal-slides/{id}/move", h.TerminalSlideMoveWeb)
+	r.Post("/terminal-slides/{id}/schoner", h.TerminalSlideSaverWeb) // Freigabe für den Bildschirmschoner (screensaver.release)
 	r.Get("/terminal-slides/{id}/image", h.TerminalSlideImageWeb)
 	r.Post("/admin/network/segments", h.NetworkSegmentSaveWeb)
 	r.Post("/admin/network/segments/{id}", h.NetworkSegmentSaveWeb)
@@ -1227,6 +1268,12 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/gestaltung/startseite-rolle", h.DashboardRoleDefaultWeb) // Startseite je Rolle (dashboard_roles.go)
 	r.Post("/admin/gestaltung/zuordnen", h.NavAssignmentSaveWeb)            // Menü zuordnen (nav_assignment.go)
 	r.Post("/admin/gestaltung/zuordnen/reset", h.NavAssignmentResetWeb)     // zurück auf die Vorgabe
+	// Bildschirmschoner: Firmeneinstellung, Profile, Geräte (screensaver_settings.go)
+	r.Post("/admin/gestaltung/schoner", h.SaverSettingsSave)
+	r.Post("/admin/gestaltung/schoner/profil", h.SaverProfileSave)
+	r.Post("/admin/gestaltung/schoner/profil/{id}/delete", h.SaverProfileDelete)
+	r.Post("/admin/gestaltung/schoner/geraet/{id}", h.SaverDeviceAdminSave)
+	r.Post("/admin/gestaltung/schoner/geraet/{id}/delete", h.SaverDeviceAdminDelete)
 	r.Get("/admin/icons/names", h.IconNamesWeb)
 	r.Post("/admin/icons", h.IconsSaveWeb)
 	r.Get("/core/settings/microsoft", h.MicrosoftAdminPage)
@@ -1501,6 +1548,17 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/login/change", h.LoginChangePage) // Pflichtwechsel (password_policy.go)
 	r.Post("/login/change", h.LoginChangePost)
 	r.Get("/logout", h.Logout)
+
+	// Bildschirmschoner (screensaver.go): ohne Sitzungsprüfung (saverPublicPath), eigene Prüfung mit dem Ausweis
+	r.Get("/schoner", h.SaverPage)
+	r.Post("/schoner/start", h.SaverStart)
+	r.Post("/schoner/entsperren", h.SaverUnlock)
+	r.Get("/schoner/slides.json", h.SaverSlidesJSON)
+	r.Get("/schoner/slides/{id}/image", h.SaverSlideImage)
+	// Gerät zuordnen (screensaver_device.go): hinter der Sitzungsprüfung; POST mit screensaver.assign (gateRules),
+	// der Handler prüft Profil, Abteilung und Herkunft, GET ohne das Recht 403
+	r.Get("/schoner/geraet", h.SaverDevicePage)
+	r.Post("/schoner/geraet", h.SaverDeviceSave)
 
 	return r
 }
@@ -1802,6 +1860,7 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 			b.LiveTranslate = lt.Target
 		}
 	}
+	b.Saver = h.saverBootFor(r, &b) // nach Seite, Systembenutzer und Kurzsitzung; Datenbank nur über den Zwischenspeicher
 	return b
 }
 
@@ -2104,8 +2163,13 @@ func (h *Handler) RecordPeopleWeb(w http.ResponseWriter, r *http.Request) {
 		UPDATE %s SET assigned_to=$1, responsible_to=$2, updated_at=NOW() WHERE id=$3`, table),
 		nullID(assigned), nullID(responsible), id)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, database.UserError(err).Error(), http.StatusInternalServerError)
 		return
+	}
+	if refType == "project" {
+		// Leitung und Zuständige gehören zu den Personen der Anlagen im Bau: Sicht sofort neu
+		// (vor allem „entfernt → sieht nichts mehr“; der zweite Server nach constructionTTL)
+		h.forgetConstruction()
 	}
 	if old.AssignedID != assigned {
 		h.addHistory(r.Context(), refType, id, "people", "assigned_to", old.AssignedID, assigned, "Zugewiesener Mitarbeiter geändert", u.ID)
@@ -2114,7 +2178,7 @@ func (h *Handler) RecordPeopleWeb(w http.ResponseWriter, r *http.Request) {
 		h.addHistory(r.Context(), refType, id, "people", "responsible_to", old.ResponsibleID, responsible, "Verantwortlicher Mitarbeiter geändert", u.ID)
 	}
 	if err := h.setRecordGroup(r, refType, id); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, database.UserError(err).Error(), http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -2508,13 +2572,19 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html")
 
-	results, err := h.infra.Search(r.Context(), q)
-	if err != nil || len(results) == 0 {
+	// dieselbe Sicht wie Strg+K (palette.go): Recht am Datensatz, von einem gesperrten Teilbaum im
+	// Bau nur der oberste Knoten mit Schild; ist der Stand nicht ladbar, keine Anlagen
+	results := h.paletteAssetsFor(r, q)
+	if len(results) == 0 {
 		fmt.Fprintf(w, `<div style="color:var(--muted);padding:4px 0;font-size:11px">Keine Ergebnisse</div>`)
 		return
 	}
 	for _, item := range results {
-		fmt.Fprintf(w, `<div class="act-item"><div class="act-dot d-blue"></div><div class="act-text">%s</div><div class="act-time" style="font-size:10px">%s</div></div>`, esc(item.Name), esc(string(item.Type)))
+		info := esc(item.Type)
+		if item.Construction {
+			info = esc(tr(h.requestLang(r), "Im Bau"))
+		}
+		fmt.Fprintf(w, `<div class="act-item"><div class="act-dot d-blue"></div><div class="act-text">%s</div><div class="act-time" style="font-size:10px">%s</div></div>`, esc(item.Name), info)
 	}
 }
 
@@ -2755,7 +2825,7 @@ func (h *Handler) LoginPost(w http.ResponseWriter, r *http.Request) {
 		h.render(w, "login", h.loginDataFor(r, "Anmeldung fehlgeschlagen"))
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: "pdh_token", Value: token, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
+	setSessionCookie(w, r, &http.Cookie{Value: token, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: user.ID, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	authLog(r, true, "passwort", r.FormValue("email"), user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "")
 	http.Redirect(w, r, loginNext(r.FormValue("next")), http.StatusFound)
@@ -2802,7 +2872,7 @@ func (h *Handler) LoginRFIDWeb(w http.ResponseWriter, r *http.Request) {
 		h.render(w, "login", h.loginDataFor(r, "Anmeldung fehlgeschlagen"))
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: "pdh_token", Value: token, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
+	setSessionCookie(w, r, &http.Cookie{Value: token, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: user.ID, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	authLog(r, true, "rfid", "Karte "+maskUID(uid), user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "")
 	http.Redirect(w, r, loginNext(r.FormValue("next")), http.StatusFound)
@@ -2818,9 +2888,7 @@ func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
 	if uid != "" {
 		log.Info().Str("bereich", "auth").Str("user", uid).Str("user_name", h.cachedUserName(r.Context(), uid)).Str("ip", r.RemoteAddr).Msg("abmeldung")
 	}
-	http.SetCookie(w, &http.Cookie{Name: "pdh_token", Value: "", Path: "/", MaxAge: -1})
-	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: "", Path: "/", MaxAge: -1})
-	http.SetCookie(w, &http.Cookie{Name: "pdh_return_token", Value: "", Path: "/", MaxAge: -1})
+	endSessionCookies(w, r) // samt Rückkehr-Token und Ausweis des Bildschirmschoners (session_cookie.go)
 	http.SetCookie(w, &http.Cookie{Name: boardVisitCookie, Value: "", Path: "/", MaxAge: -1})
 	http.Redirect(w, r, "/global/", http.StatusFound)
 }
@@ -2896,6 +2964,7 @@ func (h *Handler) sessionToken(r *http.Request) (string, int64, string) {
 type sessionTok struct {
 	sub, device, scope, problem string
 	tsess, tdev                 string // PDH-Sitzung am Terminal (terminal_pdh.go): Sitzungs-ID und Geräte-ID
+	override                    bool   // Kurzsitzung (Override am Terminal, PDH-Sitzung am Terminal): Claim override
 	iat, exp                    int64  // Ausstellung und Ablauf (Unix-Sekunden; 0 = fehlt)
 	err                         error
 }
@@ -2935,6 +3004,7 @@ func (h *Handler) parseSessionToken(raw string) sessionTok {
 	s.device, _ = claims["device"].(string)
 	s.tsess, _ = claims["tsess"].(string)
 	s.tdev, _ = claims["tdev"].(string)
+	s.override, _ = claims["override"].(bool)
 	return s
 }
 
@@ -2974,6 +3044,12 @@ func (h *Handler) sessionUser(r *http.Request) *users.User {
 
 func (h *Handler) authMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Bildschirmschoner: eigene Prüfung mit dem Ausweis (pdh_saver), nie mit einem Benutzer im Kontext –
+		// vor allen anderen Ausnahmen, damit keine Sitzung, Gerätesitzung oder Fertigmeldung hier greift (screensaver.go)
+		if saverPublicPath(r.URL.Path) {
+			next.ServeHTTP(w, r)
+			return
+		}
 		// Anmeldeseite samt RFID-Anmeldung und Passwort vergessen/zuruecksetzen sind oeffentlich
 		if r.URL.Path == "/login" || strings.HasPrefix(r.URL.Path, "/login/") || r.URL.Path == "/lang" || (r.URL.Path == "/terminal/geraet" && r.Method == http.MethodPost) {
 			next.ServeHTTP(w, r)
@@ -3051,13 +3127,6 @@ func (h *Handler) authMiddleware(next http.Handler) http.Handler {
 		h.presenceTouch(user.ID) // Anwesenheit (Seitenleiste „Aktivität“)
 		next.ServeHTTP(w, r)
 	})
-}
-
-// clearSessionCookies: Sitzung im Browser beenden.
-func clearSessionCookies(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{Name: "pdh_token", Value: "", Path: "/", MaxAge: -1})
-	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: "", Path: "/", MaxAge: -1})
-	http.SetCookie(w, &http.Cookie{Name: "pdh_return_token", Value: "", Path: "/", MaxAge: -1})
 }
 
 // userByID: Benutzer laden (Sitzung, Leitstand-Token).
@@ -4027,6 +4096,10 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Formular konnte nicht gelesen werden", http.StatusBadRequest)
 		return
 	}
+	if err := h.constructionGuardForm(r); err != nil { // Anlage im Bau (Projektmodus)
+		gateDeny(w, r, msgConstructionLocked, msgConstructionLocked)
+		return
+	}
 	ctx := r.Context()
 	userID := strings.TrimSpace(r.FormValue("user_id"))
 	username := strings.TrimSpace(r.FormValue("username"))
@@ -4635,7 +4708,7 @@ func (h *Handler) OverrideLoginRFIDWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	maxAge := int(overrideTTL.Seconds())
-	http.SetCookie(w, &http.Cookie{Name: "pdh_token", Value: tokenStr, Path: "/", MaxAge: maxAge, SameSite: http.SameSiteLaxMode})
+	setSessionCookie(w, r, &http.Cookie{Value: tokenStr, Path: "/", MaxAge: maxAge, SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: overrideUser.ID, Path: "/", MaxAge: maxAge, SameSite: http.SameSiteLaxMode})
 	authLog(r, true, "override-rfid", ovLogin, overrideUser.ID, ovName, "")
 	http.Redirect(w, r, "/", http.StatusFound)
@@ -4696,7 +4769,7 @@ func (h *Handler) OverrideLoginWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	maxAge := int(overrideTTL.Seconds())
-	http.SetCookie(w, &http.Cookie{Name: "pdh_token", Value: tokenStr, Path: "/", MaxAge: maxAge, SameSite: http.SameSiteLaxMode})
+	setSessionCookie(w, r, &http.Cookie{Value: tokenStr, Path: "/", MaxAge: maxAge, SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: overrideUser.ID, Path: "/", MaxAge: maxAge, SameSite: http.SameSiteLaxMode})
 	authLog(r, true, "override", ovLogin, overrideUser.ID, ovName, "")
 	http.Redirect(w, r, "/", http.StatusFound)
@@ -4741,7 +4814,8 @@ func (h *Handler) OverrideLogoutWeb(w http.ResponseWriter, r *http.Request) {
 	if h.tokenDevice(returnCookie.Value) != "" {
 		returnMaxAge, isDevice, target = deviceCookieMaxAge, true, "/terminal" // Gerätesitzung behält ihre 400 Tage
 	}
-	http.SetCookie(w, &http.Cookie{Name: "pdh_token", Value: returnCookie.Value, Path: "/", MaxAge: returnMaxAge, HttpOnly: isDevice, SameSite: http.SameSiteLaxMode})
+	// zurück zum Systemnutzer: Ein Ausweis gehört nie ihm (SaverStart lehnt Systembenutzer ab) – weg damit
+	setSessionCookie(w, r, &http.Cookie{Value: returnCookie.Value, Path: "/", MaxAge: returnMaxAge, HttpOnly: isDevice, SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: userID, Path: "/", MaxAge: returnMaxAge, SameSite: http.SameSiteLaxMode})
 	http.Redirect(w, r, target, http.StatusFound)
 }
@@ -4799,7 +4873,11 @@ func parseDateTimeLocal(v string) (time.Time, error) {
 }
 
 func (h *Handler) TimeStartWeb(w http.ResponseWriter, r *http.Request) {
-	r.ParseMultipartForm(32 << 20) // FIX: r.ParseForm() parst kein multipart/form-data (FormData+fetch)
+	r.ParseMultipartForm(32 << 20)                     // FIX: r.ParseForm() parst kein multipart/form-data (FormData+fetch)
+	if err := h.constructionGuardForm(r); err != nil { // Anlage im Bau (Projektmodus)
+		gateDeny(w, r, msgConstructionLocked, msgConstructionLocked)
+		return
+	}
 	u := getUser(r)
 	in := &timetracking.CreateEntryInput{
 		RefType:     timetracking.RefType(r.FormValue("ref_type")),
@@ -4886,7 +4964,11 @@ func joinNotes(notes ...string) string {
 }
 
 func (h *Handler) TimeManualWeb(w http.ResponseWriter, r *http.Request) {
-	r.ParseMultipartForm(32 << 20) // FIX: r.ParseForm() parst kein multipart/form-data (FormData+fetch)
+	r.ParseMultipartForm(32 << 20)                     // FIX: r.ParseForm() parst kein multipart/form-data (FormData+fetch)
+	if err := h.constructionGuardForm(r); err != nil { // Anlage im Bau (Projektmodus)
+		gateDeny(w, r, msgConstructionLocked, msgConstructionLocked)
+		return
+	}
 	u := getUser(r)
 	startedAt, err := parseDateTimeLocal(r.FormValue("started_at"))
 	if err != nil || startedAt.IsZero() {
@@ -4951,6 +5033,12 @@ func (h *Handler) TimeDeleteWeb(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	cur, err := readTimeEntryCur(ctx, h.db, entryID, false)
 	if err != nil {
+		http.Error(w, errTimeEntryHidden, http.StatusNotFound)
+		return
+	}
+	// fremde Buchung an einer Anlage im Bau: wie unbekannt – vor der Archivprüfung, deren Antwort
+	// sonst verriete, dass es den Vorgang gibt
+	if cur.UserID != u.ID && h.timeEntryLocked(r, cur) {
 		http.Error(w, errTimeEntryHidden, http.StatusNotFound)
 		return
 	}
@@ -5029,6 +5117,10 @@ func (h *Handler) timeDeleteScope(r *http.Request, cur timeEntryCur) (depts stri
 	if !h.hasPerm(r, "timetracking.view_all") {
 		return "", false, false
 	}
+	// fremde Buchung an einer Anlage im Bau (eigene Anlage oder die ihres Vorgangs): nur Mitglieder
+	if u := getUser(r); u != nil && cur.UserID != u.ID && h.timeEntryLocked(r, cur) {
+		return "", false, false
+	}
 	if h.rbac == nil { // nur Tests mit hasPermHook: keine Abteilungen
 		return "", false, true
 	}
@@ -5076,6 +5168,10 @@ func (h *Handler) TimeEditWeb(w http.ResponseWriter, r *http.Request) {
 	u := getUser(r)
 	isAdmin := h.hasPerm(r, "timetracking.view_all")
 	r.ParseMultipartForm(32 << 20)
+	if err := h.constructionGuardForm(r); err != nil { // Anlage im Bau (Projektmodus)
+		gateDeny(w, r, msgConstructionLocked, msgConstructionLocked)
+		return
+	}
 	started, err := time.ParseInLocation("2006-01-02T15:04", r.FormValue("started_at"), time.Local)
 	if err != nil {
 		http.Error(w, "ungueltiges startdatum", http.StatusBadRequest)
@@ -5127,6 +5223,11 @@ func (h *Handler) TimeEditWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	own := cur.UserID == u.ID
+	// fremde Buchung an einer Anlage im Bau: wie unbekannt – vor der Archivprüfung
+	if !own && h.timeEntryLocked(r, cur) {
+		fail(http.StatusNotFound, errTimeEntryHidden)
+		return
+	}
 	// Vorgang archiviert: nur mit „Zeiten aller sehen“ in der Abteilung und Grund (Festlegung 8)
 	archived, reason, code, msg := h.timeArchivedCheck(r, cur)
 	if code != 0 {
@@ -5386,6 +5487,10 @@ func (h *Handler) mayEditOtherTime(r *http.Request, cur timeEntryCur) bool {
 	if !h.hasPerm(r, "timetracking.view_all") {
 		return false
 	}
+	// fremde Buchung an einer Anlage im Bau (eigene Anlage oder die ihres Vorgangs): nur Mitglieder
+	if u := getUser(r); u != nil && cur.UserID != u.ID && h.timeEntryLocked(r, cur) {
+		return false
+	}
 	if h.rbac == nil { // nur Tests mit hasPermHook: keine Abteilungen
 		return true
 	}
@@ -5524,6 +5629,7 @@ func (h *Handler) ITPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	data.Types, data.Filters = itTypeOptions(cats, ""), itFilterOptions(cats)
+	infraLabel := h.constructionLabeler(r) // Anlage im Bau: nur „Pfad bis zum obersten Knoten – Im Bau“
 	for _, a := range all {
 		if visible != nil && !visible[a.ID] {
 			continue
@@ -5543,7 +5649,7 @@ func (h *Handler) ITPage(w http.ResponseWriter, r *http.Request) {
 			StatusLabel: statusLabels[string(a.Status)], StatusClass: statusClasses[string(a.Status)],
 			IPAddress: a.IPAddress, Hostname: a.Hostname,
 			Manufacturer: a.Manufacturer, Model: a.Model, SerialNo: a.SerialNo, Location: a.Location,
-			InfraName: a.InfraName, Notes: a.Notes,
+			InfraName: itInfraLabel(infraLabel, a), Notes: a.Notes,
 		})
 	}
 	data.NetCandidates = h.itNetOpenCandidates(r.Context())
@@ -5656,6 +5762,9 @@ func (h *Handler) ITDetail(w http.ResponseWriter, r *http.Request) {
 		Types:    itTypeOptions(cats, string(a.Type)),
 		Notice:   itNetDetailNotices[r.URL.Query().Get("n")], Err: itNetDetailErrors[r.URL.Query().Get("e")],
 	}
+	// Anlage im Bau: Anzeige und Auswahl nur „… – Im Bau“, die gespeicherte Kennung bleibt Wert der
+	// Auswahl (Festlegung 15: Speichern ohne Anlagenwechsel geht über constructionKeep)
+	data.Asset.InfraName, _ = h.constructionInfraLabel(r, data.Asset.InfrastructureID, data.Asset.InfraName)
 	data.Supplier = h.itSupplierLink(ctx, id)
 	if data.Supplier != nil {
 		data.SupplierID = data.Supplier.ID

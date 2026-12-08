@@ -26,6 +26,22 @@
 .uc-role{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;padding:var(--sp-2) 0;border-bottom:1px solid var(--border)}
 .uc-role:last-child{border-bottom:0}
 .uc-role-name{flex:1 1 240px;display:flex;flex-direction:column;min-width:0}
+.uc-saver-set{display:flex;flex-direction:column;gap:var(--sp-2);margin:0 0 var(--sp-4)}
+.uc-saver-num{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2)}
+.uc-saver-num span{flex:0 1 260px}
+.uc-saver-num input{width:96px}
+.uc-saver-check{display:flex;align-items:center;gap:var(--sp-2)}
+.uc-saver-list{margin:0 0 var(--sp-4);padding-left:var(--sp-4)}
+.uc-saver-h{font-size:var(--fs-md);margin:var(--sp-4) 0 var(--sp-2)}
+.uc-saver-rows{display:flex;flex-direction:column}
+.uc-saver-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);padding:var(--sp-2) 0;border-bottom:1px solid var(--border);min-width:0}
+.uc-saver-row:last-child{border-bottom:0}
+.uc-saver-form{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);flex:1 1 280px;min-width:0}
+.uc-saver-form input[name=name]{flex:1 1 180px;min-width:0;max-width:280px}
+.uc-saver-form select{flex:0 1 220px;min-width:0}
+.uc-saver-dev{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
+.uc-saver-note{margin:0}
+.uc-saver-new{margin-top:var(--sp-3)}
 </style>
 <div class="rec-head">
   <div class="t"><h1>Gestaltung</h1>
@@ -121,6 +137,7 @@
       <span class="rule" style="margin:0">Die Bereiche und ihre Einträge gelten danach wieder so, wie das PDH sie mitbringt.</span>
     </form>
   </section>
+  {{template "screensaver_card" .SaverCard}}
   <section class="card">
     <h2>Farben</h2>
     <p class="rule">Farbe nur mit Bedeutung: Akzent für Auswahl und Hauptknopf, Statusfarben nur für Zustände. Flächen und Linien bleiben neutral.</p>

@@ -159,7 +159,7 @@ func TestYearRowsFromVisits(t *testing.T) {
 	f.exec(`UPDATE maintenance_visits SET state = 'dropped' WHERE id = $1::uuid`, vs[1].ID)
 
 	data := MaintenancePageData{Year: moved.Year()}
-	f.h.maintYearRows(ctx, &data, map[string]bool{withPlan: true, without: true})
+	f.h.maintYearRows(ctx, &data, &idSight{allow: map[string]bool{withPlan: true, without: true}})
 	marks := map[string][]yearMark{}
 	for _, row := range data.YearRows {
 		for _, m := range row.Months {

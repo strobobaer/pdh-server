@@ -155,6 +155,24 @@ html[data-style="fiori"] .error{color:#aa0808}
   </script>
   {{end}}
   {{end}}
+  <script>
+    // Bildschirmschoner (pdh-saver.js): Gesperrte PDH-Fenster dieses Browsers verwerfen ihre Eingaben, sobald
+    // sich hier jemand anmeldet. Die Anmeldeseite merkt sich das Absenden; erst die nächste Seite mit Rahmen
+    // meldet die Anmeldung über den Kanal. Kommt die Anmeldeseite wieder (falsches Passwort), gilt nichts.
+    // Auch das Ändern des Kennworts direkt nach der Anmeldung zählt (die Seite kommt dafür erneut).
+    (function(){
+      var key = 'pdh-saver-anmeldung';
+      try { sessionStorage.removeItem(key); } catch(e) {}
+      var mark = function(){ try { sessionStorage.setItem(key, String(Date.now())); } catch(e) {} };
+      // Formulare nach ihrem Ziel (Anmelden, Karte, Kennwort ändern) – nicht als Wählerausdruck mit action="…":
+      // die Seitentests prüfen je Modus, welche Formulare die Seite enthält.
+      document.querySelectorAll('form').forEach(function(f){
+        if(!/^\/login(\/rfid|\/change)?$/.test(f.getAttribute('action') || '')) return;
+        f.addEventListener('submit', mark);
+        f.addEventListener('keydown', function(e){ if(e.key === 'Enter') mark(); }, true);
+      });
+    })();
+  </script>
 </div>
 </body>
 </html>

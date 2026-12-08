@@ -331,7 +331,7 @@ func (h *Handler) copCandidates(r *http.Request, typ, id string) ([]copCandidate
 				rows.Close()
 				return nil, err
 			}
-			if scope != nil && !scope[c.ref.ID] {
+			if !scope.OK(c.ref.ID) {
 				continue
 			}
 			_ = json.Unmarshal(acts, &c.actions)
