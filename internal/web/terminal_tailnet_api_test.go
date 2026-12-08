@@ -131,8 +131,14 @@ func TestDeviceStatusTailnetTopology(t *testing.T) {
 		}
 		ch := make(chan res, 1)
 		rctx, rcancel := context.WithTimeout(e.ctx, 5*time.Second)
-		t.Cleanup(rcancel)
+		reqDone := make(chan struct{})
+		// Aufräumen: Anfrage abbrechen (das gibt einen hängenden Stub frei) und auf das Ende der Goroutine warten.
+		t.Cleanup(func() {
+			rcancel()
+			<-reqDone
+		})
 		go func() {
+			defer close(reqDone)
 			s := time.Now()
 			req := httptest.NewRequest("GET", "/api/terminal/v1/device", nil).WithContext(rctx)
 			req.RemoteAddr = "198.51.100.72:4000"

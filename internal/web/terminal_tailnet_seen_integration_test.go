@@ -4,6 +4,7 @@ package web
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 )
@@ -45,18 +46,27 @@ func TestTailnetSeenMirrorAndDelete(t *testing.T) {
 // R3: Das Merken hängt an der Existenz des Geräts: Eine Löschung in offener Transaktion hält das parallele
 // Merken an, nach dem Commit bleibt keine Zeile übrig.
 func TestTailnetSeenRaceWithDelete(t *testing.T) {
+	// Gesamtfrist ganz vorn: Benutzer, Geräte-INSERT und alles Weitere laufen unter diesem Kontext
+	// (newATEnv selbst nimmt keinen Kontext an; danach bindet e.ctx = ctx die Helfer daran).
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
 	e := newATEnv(t)
+	e.ctx = ctx
 	term := e.user("tr", "viewer", true)
 	devID := e.id(`INSERT INTO terminal_devices (user_id, name, secret_sha256) VALUES ($1::uuid, 'Pi Race', $2) RETURNING id::text`, term, hashDeviceSecret("x-race"))
 	t.Cleanup(func() { // Aufräumen unter eigener Frist
-		cctx, ccancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer ccancel()
-		_, _ = e.pool.Exec(cctx, `DELETE FROM app_settings WHERE key = $1`, keyTerminalTailnetSeenPrefix+devID)
-		_, _ = e.pool.Exec(cctx, `DELETE FROM terminal_devices WHERE id = $1::uuid`, devID)
+		for _, q := range []string{`DELETE FROM app_settings WHERE key = $1`, `DELETE FROM terminal_devices WHERE id = $1::uuid`} {
+			cctx, ccancel := context.WithTimeout(context.Background(), 10*time.Second) // je Anweisung eigene Frist
+			arg := keyTerminalTailnetSeenPrefix + devID
+			if strings.Contains(q, "terminal_devices") {
+				arg = devID
+			}
+			if _, err := e.pool.Exec(cctx, q, arg); err != nil {
+				t.Logf("Aufräumen (%s): %v", q, err)
+			}
+			ccancel()
+		}
 	})
-	// Gesamtfrist: alle Datenbankaufrufe dieses Tests laufen unter diesem Kontext, der Test kann nicht länger hängen.
-	ctx, cancel := context.WithTimeout(e.ctx, 10*time.Second)
-	defer cancel()
 	h := &Handler{db: e.pool}
 	tx, err := e.pool.Begin(ctx)
 	e.must(err)
