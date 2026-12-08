@@ -513,8 +513,20 @@ func (h *Handler) maintStatus(w http.ResponseWriter, r *http.Request) {
 			out["countdown_until"] = v.CountdownUntil.UTC().Format(time.RFC3339)
 		}
 		h.maintStatusExtra(r, v, out)
+		if warn := h.cfdWarnFor(r); warn != "" { // dauerhafte Warnung „Tunnel gestört“ (cloudflared_watch.go)
+			out["cfd_warn"] = warn
+		}
 		_ = json.NewEncoder(w).Encode(out)
 		return
+	}
+	// gesperrt: auch hier bleibt die Warnung sichtbar
+	if warn := h.cfdWarnFor(r); warn != "" {
+		var m map[string]any
+		if raw, err := json.Marshal(v); err == nil && json.Unmarshal(raw, &m) == nil {
+			m["cfd_warn"] = warn
+			_ = json.NewEncoder(w).Encode(m)
+			return
+		}
 	}
 	_ = json.NewEncoder(w).Encode(v)
 }

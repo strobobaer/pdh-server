@@ -372,6 +372,7 @@ func main() {
 		webHandler.StartEnabledExportSchedules(context.Background())
 		webHandler.StartPurchaseReportSchedule(context.Background())
 		webHandler.StartBackupSystem(context.Background())
+		webHandler.StartCloudflaredWatch(context.Background()) // cloudflared: Warnung „Tunnel gestört“, Lauf im Protokoll
 		webHandler.StartChangeNotifier(context.Background())
 		webHandler.StartSync(context.Background())                            // Abgleich mit Fremdsystemen (optional): ohne scharfes Profil geschieht nichts
 		maintSvc.StartScheduler(context.Background(), webHandler.MaintLocked) // je Wartungsplan genau ein offener Auftrag (stuendlich)

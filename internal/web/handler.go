@@ -409,6 +409,16 @@ type Handler struct {
 		mu sync.Mutex
 		m  map[string]string
 	}
+	// Wächter für cloudflared (cloudflared_watch.go): Warnung und Nähte für Tests (nil = echt)
+	cfdWarn       atomic.Value                                         // string: Warnung „Tunnel gestört“ für die Statusleiste, "" = keine
+	cfdOKAt       atomic.Int64                                         // Zeitpunkt (UnixNano) der letzten gültigen Antwort des Agenten
+	cfdAdminIDs   func(ctx context.Context) []string                   // nur Tests: statt adminIDs
+	cfdCandidates func(ctx context.Context) []string                   // nur Tests: statt usersWithPerm(system.cloudflare)
+	cfdScopeAll   func(ctx context.Context, userID string) bool        // nur Tests: Recht überall?
+	cfdServerCfg  func(ctx context.Context, userID string) bool        // nur Tests: Zugang zu den Server-Einstellungen?
+	cfdNotify     func(ctx context.Context, ids []string, body string) // nur Tests: statt systemNotify
+	cfdHost       func() string                                        // nur Tests: Rechnername dieses Servers
+	cfdSetSetting func(ctx context.Context, key, value string) error   // nur Tests: statt setUpdateSetting
 	// Karte „Dieser Server“ (network_server.go)
 	netAgentHook func(ctx context.Context, method, path string, body, out any) error // nur Tests; nil = agentJSON
 	netHAHook    func(ctx context.Context) (haStatus, error)                         // nur Tests; nil = haStatusFetch (ohne Socket errNetNoHA)
@@ -945,7 +955,14 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/server-config/save", h.ServerConfigSaveWeb)
 	r.Post("/admin/server-config/test", h.ServerConfigTestWeb)
 	r.Get("/admin/server-config/cloudflared/script", h.CloudflaredScriptWeb)
-	r.Get("/admin/server-config/cloudflare/panel", h.CloudflarePanelWeb) // DNS, Proxy, Tunnel-Ziele (cloudflare_api.go)
+	r.Get("/admin/server-config/cloudflared/card", h.CloudflaredCardWeb) // Karte „cloudflared auf diesem Server“ (cloudflared_update.go)
+	r.Post("/admin/server-config/cloudflared/check", h.CloudflaredCheckWeb)
+	r.Post("/admin/server-config/cloudflared/install", h.CloudflaredInstallWeb)
+	r.Post("/admin/server-config/cloudflared/rollback", h.CloudflaredRollbackWeb)
+	r.Post("/admin/server-config/cloudflared/restart", h.CloudflaredRestartWeb)
+	r.Post("/admin/server-config/cloudflared/abort", h.CloudflaredAbortWeb)
+	r.Post("/admin/server-config/cloudflared/ask-cancel", h.CloudflaredAskCancelWeb) // Rückfrage verwerfen
+	r.Get("/admin/server-config/cloudflare/panel", h.CloudflarePanelWeb)             // DNS, Proxy, Tunnel-Ziele (cloudflare_api.go)
 	r.Post("/admin/server-config/cloudflare/dns", h.CloudflareDNSWeb)
 	r.Post("/admin/server-config/cloudflare/zone", h.CloudflareZoneWeb)
 	r.Post("/admin/server-config/cloudflare/tunnel", h.CloudflareTunnelWeb)
