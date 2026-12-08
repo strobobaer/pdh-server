@@ -447,6 +447,7 @@ func (h *Handler) infraCreateConstruction(w http.ResponseWriter, r *http.Request
 type InfraDetailData struct {
 	BaseData
 	HideMachineTabs  bool // Typ ohne Maschinen-Reiter (Rüsten, Meldetexte, Stillstand); Nullwert = sichtbar
+	LinkCount        int          // Zahl am Reiter „Verknüpfungen“
 	Links            assetLinkSet // Standort, „Gehört zu“, „Versorgt“ (Block in den Stammdaten)
 	LinkSupplies     bool         // „Versorgt“ ist für diesen Typ erlaubt
 	LinkErr          error        // Laden der Verknüpfungen gescheitert
@@ -553,9 +554,10 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 	data.RecordKinds = h.infraRecordKindsVisible(r)
 	data.WorkTab = h.infraWorkTab(ctx, id, h.canPlannerView(r))
 	data.SetupState = h.setupPlantState(ctx, id)
+	data.Links, data.LinkErr = h.loadAssetLinks(r, id) // Zahl am Reiter „Verknüpfungen“ und Block „Standort und Zugehörigkeit“
+	data.LinkCount = data.Links.Count()
 	if data.CanEditInfra { // Block „Standort und Zugehörigkeit“ nur im Fenster Stammdaten
 		data.LinkSupplies = assetLinkSuppliesAllowed(string(node.Type))
-		data.Links, data.LinkErr = h.loadAssetLinks(r, id)
 	}
 	if string(node.Type) == chamberType {
 		data.Chamber, data.ChamberNOK = h.chamberGroups(ctx, id)
