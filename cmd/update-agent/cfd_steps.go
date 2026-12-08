@@ -400,25 +400,48 @@ func (a *updateAgent) cfdInstallFailed(ctx context.Context, j *cfdJob, out []byt
 	a.cfdEnterRollback(ctx, j, "Einspielen fehlgeschlagen", persist)
 }
 
-// cfdEnsureRunning: lief der Dienst vor dem Auftrag und ist er jetzt aus (das Paket hat ihn gestoppt, try-restart
-// startet keinen gestoppten Dienst), startet der Agent ihn wieder. Einen vorher gestoppten Dienst nie.
-// false = der Dienst sollte laufen, tut es aber nach dem Startversuch nicht.
+// Wartezeit, bis der Dienst nach dem Startversuch aktiv meldet, und Abstand der Abfragen (Tests kürzen sie).
+var (
+	cfdEnsureWait = 15 * time.Second
+	cfdEnsurePoll = time.Second
+)
+
+// cfdEnsureRunning: lief der Dienst vor dem Auftrag und ist er jetzt nicht aktiv (das Paket hat ihn gestoppt,
+// try-restart startet keinen gestoppten Dienst), startet der Agent ihn wieder – auch wenn sich sein Zustand nicht
+// lesen lässt. Dann wartet er bis zu cfdEnsureWait auf „aktiv“; „startet gerade“ und ein nicht lesbarer Zustand
+// gelten nicht als Erfolg. Einen vorher gestoppten Dienst nie.
+// false = der Dienst sollte laufen, tut es aber nicht (nachweislich).
 func (a *updateAgent) cfdEnsureRunning(ctx context.Context, j *cfdJob) bool {
 	if !j.WasRunning {
 		return true
 	}
 	svc, err := a.cfdServiceState(ctx)
-	if err != nil || svc.Active || svc.Activating {
+	if err == nil && svc.Active {
 		return true
 	}
-	rctx, cancel := context.WithTimeout(ctx, cfdRestartWait)
-	defer cancel()
-	if _, err := a.cfdExecT(rctx, cfdRestartWait, "systemctl", "start", "cloudflared"); err != nil {
-		log.Printf("cloudflared: systemctl start: %s", cfdRedact(err.Error()))
-		return false
+	if err != nil || !svc.Activating {
+		rctx, cancel := context.WithTimeout(ctx, cfdRestartWait)
+		_, serr := a.cfdExecT(rctx, cfdRestartWait, "systemctl", "start", "cloudflared")
+		cancel()
+		if serr != nil {
+			log.Printf("cloudflared: systemctl start: %s", cfdRedact(serr.Error()))
+			return false
+		}
 	}
-	svc, err = a.cfdServiceState(ctx)
-	return err != nil || svc.Active || svc.Activating
+	deadline := time.Now().Add(cfdEnsureWait)
+	for {
+		if svc, err = a.cfdServiceState(ctx); err == nil && svc.Active {
+			return true
+		}
+		if !time.Now().Before(deadline) {
+			return false
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(cfdEnsurePoll):
+		}
+	}
 }
 
 // cfdStartCmd: Befehl für die Konsole, wenn der Agent den Dienst nicht wieder starten konnte.

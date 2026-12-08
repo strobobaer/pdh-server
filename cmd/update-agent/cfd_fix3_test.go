@@ -1,8 +1,10 @@
 package main
 
 import (
+	"errors"
 	"strings"
 	"testing"
+	"time"
 )
 
 // E1: --token mit Anführungszeichen, ein " --" im Wert beendet die Schwärzung nicht.
@@ -34,4 +36,90 @@ func TestCfdRedactTokenFlagForms(t *testing.T) {
 	if got := cfdRedact("run --token --other"); strings.Contains(got, "***") {
 		t.Errorf("folgendes Flag mitgeschwärzt: %q", got)
 	}
+}
+
+// E2: cfdEnsureRunning wertet einen unbekannten Zustand nicht als Erfolg.
+func TestCfdEnsureRunningUnknownState(t *testing.T) {
+	oldW, oldP := cfdEnsureWait, cfdEnsurePoll
+	cfdEnsureWait, cfdEnsurePoll = 300*time.Millisecond, 20*time.Millisecond
+	t.Cleanup(func() { cfdEnsureWait, cfdEnsurePoll = oldW, oldP })
+	const show = "systemctl show -p LoadState -p ActiveState -p UnitFileState -p MainPID -p NRestarts cloudflared"
+	// seq: Zustand je Lesen nach dem Fehlschlag des Pakets (ab dem zweiten Lesen: 1 = Fehler, 2 = startet, 3 = aktiv)
+	run := func(t *testing.T, seq func(n int) string) cfdJob {
+		s := newCfdSc(t)
+		key := s.key("2026.12.0", false, false)
+		s.onUnit(key, "", "x", errors.New("exit status 1"))
+		n := 0
+		armed := false
+		s.f.on[key] = func() { armed = true; cfdSetSvc(s.f, "inactive") }
+		s.f.on[show] = func() {
+			s.f.mu.Lock()
+			defer s.f.mu.Unlock()
+			if !armed {
+				return
+			}
+			n++
+			delete(s.f.err, show)
+			switch seq(n) {
+			case "fehler":
+				s.f.err[show] = errors.New("exit status 1")
+			case "aktiv":
+				s.f.out[show] = "LoadState=loaded\nActiveState=active\nUnitFileState=enabled\nMainPID=812\nNRestarts=0\n"
+			case "startet":
+				s.f.out[show] = "LoadState=loaded\nActiveState=activating\nUnitFileState=enabled\nMainPID=0\nNRestarts=0\n"
+			default:
+				s.f.out[show] = "LoadState=loaded\nActiveState=inactive\nUnitFileState=enabled\nMainPID=0\nNRestarts=0\n"
+			}
+		}
+		s.f.out["systemctl start cloudflared"] = ""
+		s.start("2026.12.0", false)
+		return s.run(30, 6*time.Second)
+	}
+	broken := func(t *testing.T, j cfdJob) {
+		t.Helper()
+		if j.Outcome != cfdOutBroken || j.ConsoleCmd != "sudo systemctl start cloudflared" {
+			t.Fatalf("erwartet gestört mit Konsolenbefehl: %+v", j)
+		}
+	}
+	t.Run("erstes Lesen scheitert, Dienst danach aktiv", func(t *testing.T) {
+		j := run(t, func(n int) string {
+			if n == 1 {
+				return "fehler"
+			}
+			return "aktiv"
+		})
+		if j.Outcome != cfdOutFailed || !strings.Contains(j.Result, "nichts geändert") {
+			t.Fatalf("%+v", j)
+		}
+	})
+	t.Run("erstes Lesen scheitert, startet nicht", func(t *testing.T) {
+		broken(t, run(t, func(n int) string {
+			if n == 1 {
+				return "fehler"
+			}
+			return "aus"
+		}))
+	})
+	t.Run("zweites Lesen scheitert", func(t *testing.T) {
+		broken(t, run(t, func(n int) string {
+			if n == 1 {
+				return "aus"
+			}
+			return "fehler"
+		}))
+	})
+	t.Run("bleibt activating", func(t *testing.T) {
+		broken(t, run(t, func(n int) string { return "startet" }))
+	})
+	t.Run("activating dann aktiv", func(t *testing.T) {
+		j := run(t, func(n int) string {
+			if n <= 2 {
+				return "startet"
+			}
+			return "aktiv"
+		})
+		if j.Outcome != cfdOutFailed || !strings.Contains(j.Result, "nichts geändert") {
+			t.Fatalf("%+v", j)
+		}
+	})
 }
