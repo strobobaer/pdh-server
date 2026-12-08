@@ -6,8 +6,12 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/rs/zerolog/log"
 )
 
 // Baustein „Meldungen des Vorgangs“ (Plan 2026-12-08-vorgang-lesebereich, Aufgabe 2):
@@ -42,6 +46,7 @@ type feedWriteKind struct{ Key, Label string }
 type workFeedData struct {
 	workPeekData
 	Lang        string
+	Desc        string // Beschreibung des Vorgangs (ungekürzt)
 	Sections    []feedSection
 	CanWrite    bool
 	Kinds       []feedWriteKind
@@ -101,6 +106,10 @@ func (h *Handler) loadWorkFeed(r *http.Request, k workKind, id string, n map[str
 	}
 	d.workPeekData = peek
 	d.Lang = h.requestLang(r)
+	var desc string
+	if err := h.db.QueryRow(ctx, `SELECT COALESCE(`+exprOr(k.DescExpr, `r.description`)+`, '') FROM `+k.Table+` r WHERE r.id = $1::uuid`, id).Scan(&desc); err == nil {
+		d.Desc = strings.TrimSpace(desc)
+	}
 	d.Archived = h.recordArchived(ctx, k.Module, id)
 	open := workStatusOpen(k, peek.Status)
 	d.CanWrite = !d.Archived && h.canWriteAction(r, k.Module, id)
@@ -216,3 +225,67 @@ func (h *Handler) feedBlock(ctx context.Context, table, fk, textCol, userCol, id
 	}
 	return out, total, rows.Err()
 }
+
+// feedSectionKeys: gültige Abschnitte für ?sec=.
+var feedSectionKeys = map[string]bool{"actions": true, "cause": true, "comments": true, "chat": true, "links": true, "history": true}
+
+// WorkFeed: GET /work/{kind}/{id}/feed[?sec=&n=] – der Baustein „Meldungen des Vorgangs“.
+// Ohne sec der ganze Baustein, mit sec nur der eine Abschnitt (für „Weitere laden“).
+// Nicht sichtbar oder unbekannt: 404, nie ein Inhalt.
+func (h *Handler) WorkFeed(w http.ResponseWriter, r *http.Request) {
+	k, ok := workKinds[chi.URLParam(r, "kind")]
+	id := chi.URLParam(r, "id")
+	if !ok || h.db == nil || !bareUUIDRe.MatchString(id) {
+		http.NotFound(w, r)
+		return
+	}
+	if h.movedWorkRedirect(w, r, k.Module, id, "feed") {
+		return
+	}
+	sec := r.URL.Query().Get("sec")
+	if sec != "" && !feedSectionKeys[sec] {
+		http.NotFound(w, r)
+		return
+	}
+	var n map[string]int
+	if sec != "" {
+		v, err := strconv.Atoi(r.URL.Query().Get("n"))
+		if err != nil || v < feedStep {
+			v = feedStep
+		}
+		if v > 1000 {
+			v = 1000
+		}
+		n = map[string]int{sec: v}
+	}
+	d, err := h.loadWorkFeed(r, k, id, n)
+	if err != nil {
+		if errors.Is(err, errFeedNotFound) {
+			http.NotFound(w, r)
+			return
+		}
+		log.Error().Err(err).Msg("Meldungen des Vorgangs")
+		http.Error(w, plainErr(err), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	if sec == "" {
+		h.renderFragment(w, "wa-feed", d)
+		return
+	}
+	for _, s := range d.Sections {
+		if s.Key == sec {
+			h.renderFragment(w, "wa-feed-section", feedSectionView{Lang: d.Lang, Kind: k.Key, ID: id, S: s})
+			return
+		}
+	}
+	http.NotFound(w, r)
+}
+
+// feedSectionView: ein einzelner Abschnitt als Fragment.
+type feedSectionView struct {
+	Lang, Kind, ID string
+	S              feedSection
+}
+
+func (d feedSectionView) Language() string { return d.Lang }

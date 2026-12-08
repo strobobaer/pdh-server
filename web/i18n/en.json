@@ -2762,5 +2762,8 @@
  "Funnel ist eingeschaltet: Der Server ist öffentlich im Internet erreichbar. Betroffene Ports:": "Funnel is on: the server is publicly reachable on the internet. Affected ports:",
  "Bitte je Port abschalten:": "Please switch off per port:",
  "Freigaben ansehen mit „tailscale funnel status“ und dort mit denselben Angaben abschalten (Vordergrund-Sitzung: Prozess beenden).": "View the shares with “tailscale funnel status” and switch them off there using the same details (foreground session: end the process).",
- "Zeigt die Freigabe auf das PDH, entfernt „off“ auch den privaten Zugang der Terminals über diesen Port. Wiederherstellen mit:": "If the share points to the PDH, \"off\" also removes the private access of the terminals over this port. Restore with:"
+ "Zeigt die Freigabe auf das PDH, entfernt „off“ auch den privaten Zugang der Terminals über diesen Port. Wiederherstellen mit:": "If the share points to the PDH, \"off\" also removes the private access of the terminals over this port. Restore with:",
+ "Ursache und Lösung": "Cause and solution",
+ "Ursache/Lösung": "Cause/solution",
+ "Verknüpfung": "Link"
 }
