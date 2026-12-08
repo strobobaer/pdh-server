@@ -23,6 +23,15 @@ const (
 	TypeLine          InfraType = "line"
 	TypePlant         InfraType = "plant"
 	TypeDevice        InfraType = "device"
+	// Betriebsmittel (Migration 263)
+	TypeGroup          InfraType = "group"           // Ordner ohne eigene Technik
+	TypeVehicle        InfraType = "vehicle"         // Fahrzeug (Stapler, Lkw, Pkw)
+	TypeTrailer        InfraType = "trailer"         // Anhänger
+	TypePressureDevice InfraType = "pressure_device" // Druckgerät (Kessel, Behälter, Kompressor)
+	TypeHydraulicUnit  InfraType = "hydraulic_unit"  // Hydraulikaggregat
+	TypeHose           InfraType = "hose"            // Schlauchleitung
+	TypeBuildingPart   InfraType = "building_part"   // Gebäudeteil (Tor, Dach, Halle)
+	TypeBuildingSystem InfraType = "building_system" // Gebäudetechnik (Brandmeldeanlage, Lüftung)
 )
 
 type Infrastructure struct {
