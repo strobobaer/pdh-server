@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"html/template"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -220,5 +221,38 @@ func TestHelpSettingsTreeFigureNames(t *testing.T) {
 	// Menüband: nur Speichern und Verwerfen.
 	if strings.Contains(fig, "Update prüfen") {
 		t.Error("Skizze zeigt „Update prüfen“ im Menüband")
+	}
+}
+
+// Aufgabe 20: Skizze „Personenbaum“ – definiert und im Kapitel Benutzer eingebunden.
+func TestHelpPeopleTreeFigure(t *testing.T) {
+	figs, err := os.ReadFile(filepath.Join("..", "..", "web", "templates", "widgets", "help_figures.gohtml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(figs), `{{define "hb-fig-peopletree"}}`) {
+		t.Error("help_figures.gohtml definiert hb-fig-peopletree nicht")
+	}
+	help := readTemplate(t, "help.gohtml")
+	// Die Skizze wird gerendert (K4): sie läuft ohne Fehler, ist ein SVG und trägt keinen festen Farbwert.
+	tpl, err := template.New("figs").Parse(string(figs))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := tpl.ExecuteTemplate(&out, "hb-fig-peopletree", nil); err != nil {
+		t.Fatalf("Skizze lässt sich nicht rendern: %v", err)
+	}
+	if !strings.Contains(out.String(), "<svg") || regexp.MustCompile(`#[0-9a-fA-F]{3,8}\b`).MatchString(out.String()) {
+		t.Errorf("Skizze ohne <svg oder mit festem Farbwert: %.120s", out.String())
+	}
+	// und das Howto bindet sie ein – bis zu seinem Ende, ohne festen Zeichenausschnitt
+	a := strings.Index(help, `id="hb-peopletree"`)
+	if a < 0 {
+		t.Fatal("hb-peopletree fehlt")
+	}
+	end := strings.Index(help[a:], "</div>")
+	if end < 0 || !strings.Contains(help[a:a+end], `{{template "hb-fig-peopletree"}}`) {
+		t.Error("hb-peopletree bindet die Skizze nicht ein")
 	}
 }

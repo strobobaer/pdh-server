@@ -7,7 +7,7 @@
   {{else if $u.AvatarURL}}<img class="rec-img" src="{{$u.AvatarURL}}" alt="" style="border-radius:50%">
   {{else}}<div class="rec-img" style="display:flex;align-items:center;justify-content:center;background:{{$u.AvatarBg}};color:#fff;font-size:20px;font-weight:600;border-radius:50%">{{$u.Initials}}</div>{{end}}
   <div class="t">
-    <h1>{{$u.FullName}} {{if .IsSelf}}<span class="badge b-blue">Mein Konto</span>{{end}} {{if not $u.Active}}<span class="badge b-gray">inaktiv</span>{{end}}</h1>
+    {{if .BaseData.People}}<h2 class="wt-dtitle">{{else}}<h1>{{end}}{{$u.FullName}} {{if .IsSelf}}<span class="badge b-blue">Mein Konto</span>{{end}} {{if not $u.Active}}<span class="badge b-gray">inaktiv</span>{{end}}{{if .BaseData.People}}</h2>{{else}}</h1>{{end}}
     <div class="sub">
       @{{$u.Username}} · <span class="badge {{$u.RoleClass}}">{{$u.RoleLabel}}</span>
       {{if $m.JobTitle}} · {{$m.JobTitle}}{{end}}{{if $u.Department}} · {{$u.Department}}{{end}}

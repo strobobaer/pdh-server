@@ -36,6 +36,7 @@ internal/web/nav.go|1|ti-ticket", "Tickets", "ticket|Menü-Vorgabe je Menüpunkt
 internal/web/nav.go|1|ti-tool", "Wartung", "maintena|Menü-Vorgabe je Menüpunkt; navIcon nimmt für Vorgangsarten das Register, solange nav.<Schlüssel> nicht gesetzt ist
 internal/web/partner_links.go|1|ti-ticket"},|Ticketsystem eines Partners: externes System, keine Vorgangsart
 internal/web/planner_duties.go|1|ti-list-check"},|Dienstart „Zusatzaufgabe“ des Dienstplans ist keine Aufgabe (Vorgang); ihr Symbol darf dem der Art Aufgabe nicht folgen
+internal/web/people_ribbon.go|1|ti-briefcase"})|Reiter „Zuständigkeiten“ der Personenseite, keine Vorgangsart
 internal/web/projects_handler.go|1|ti-alert-triangle"></i> %s</sp|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 internal/web/projects_handler.go|1|ti-alert-triangle"},|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 internal/web/projects_handler.go|1|ti-player-pause"}, {"completed|Taste oder Zustand Pausieren/Ausschalten/Warten, keine Vorgangsart
@@ -152,7 +153,7 @@ web/templates/mcp_syncmap.gohtml|1|ti-alert-triangle"></i> {{t "N|Warn- oder Feh
 web/templates/mcp_syncmap.gohtml|1|ti-alert-triangle"></i> {{t "s|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/mcp_syncmap.gohtml|2|ti-list-check"></i> {{t "Geänd|Checkliste, Inventur, Vorschläge oder Sammelliste „Vorgänge“; nicht die Art Aufgabe
 web/templates/mcp_syncmap.gohtml|1|ti-list-check"></i> {{t "Vorge|Checkliste, Inventur, Vorschläge oder Sammelliste „Vorgänge“; nicht die Art Aufgabe
-web/templates/network.gohtml|1|ti-alert-triangle" aria-hidden|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
+web/templates/tailnet.gohtml|5|ti-alert-triangle" aria-hidden|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/partner_detail.gohtml|1|ti-briefcase"></i> Vorgänge <b|Sammelsymbol Vorgänge/Zuständigkeiten/Geschäftlich; nicht die Art Projekt
 web/templates/partner_detail.gohtml|1|ti-briefcase"></i> {{len .Reco|Sammelsymbol Vorgänge/Zuständigkeiten/Geschäftlich; nicht die Art Projekt
 web/templates/planner.gohtml|1|ti-alert-triangle"></i> {{$m.W|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
@@ -272,3 +273,4 @@ web/templates/widgets/vpn.gohtml|1|ti-player-pause"></i> Deaktivi|Taste oder Zus
 web/templates/widgets/work_board.gohtml|1|ti-alert-triangle.svg);mask-im|Warn-Infoleiste der Seite (CSS-Maske), keine Vorgangsart
 web/templates/widgets/work_board.gohtml|1|ti-alert-triangle.svg)}|Warn-Infoleiste der Seite (CSS-Maske), keine Vorgangsart
 web/templates/widgets/cockpit_widgets.gohtml|1|ti-alert-triangle{{end}}"|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
+web/templates/kiosk_terminals.gohtml|1|ti-alert-triangle"></i> Seit über 3 Tagen nur über das Fir|Warnhinweis an einem Terminal, keine Vorgangsart

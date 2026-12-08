@@ -1,0 +1,197 @@
+===== full =====
+
+<style>
+.orgchart-tree{display:flex;flex-direction:column;align-items:center;padding:24px 10px 10px;min-width:min-content}
+.orgchart-tier-connector{width:2px;height:22px;background:var(--border)}
+.orgchart-tier-row{display:flex;gap:36px;width:fit-content;margin:0 auto;position:relative}
+.orgchart-tier-row.multi{border-top:2px solid var(--border);padding-top:22px}
+.orgchart-tier-row:not(.multi){padding-top:22px}
+.orgchart-role-node{position:relative;display:flex;flex-direction:column;align-items:center;flex:0 0 auto}
+.orgchart-role-node::before{content:'';position:absolute;top:-22px;left:calc(50% - 1px);width:2px;height:22px;background:var(--border)}
+.orgchart-role-box{min-width:180px;border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:10px;background:var(--bg2);padding:12px 16px;text-align:center;transition:outline .1s,background .1s;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.orgchart-role-box .orgchart-role-label{font-size:14.5px;font-weight:700;letter-spacing:.2px}
+.orgchart-role-box .orgchart-role-meta{font-size:10.5px;color:var(--muted);margin-top:3px;text-transform:uppercase;letter-spacing:.4px}
+.orgchart-role-stem{width:2px;height:22px;background:var(--border)}
+.orgchart-user-row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;max-width:280px;padding-top:2px}
+.orgchart-card{display:flex;align-items:center;gap:6px;padding:4px 9px 4px 4px;border:1px solid var(--border);border-radius:20px;background:var(--bg3);font-size:11.5px;color:var(--muted);white-space:nowrap}
+.orgchart-empty{font-size:11px;color:var(--muted);padding-top:2px;font-style:italic}
+.od-tree{display:flex;gap:28px;flex-wrap:wrap;justify-content:center;padding:14px 6px}
+.od-node{display:flex;flex-direction:column;align-items:center}
+.od-box{min-width:170px;border:1px solid var(--border);border-top:3px solid var(--muted);border-radius:10px;background:var(--bg2);padding:10px 14px;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.od-box.global{border-top-color:var(--accent)}
+.od-name{font-weight:700;font-size:14px}
+.od-meta{font-size:11px;color:var(--muted);margin-top:3px}
+.od-kids{display:flex;gap:18px;flex-wrap:wrap;justify-content:center;border-top:2px solid var(--border);padding-top:14px;margin-top:0}
+.od-stem{width:2px;height:14px;background:var(--border)}
+@media(max-width:900px){.orgchart-tree{align-items:flex-start}.orgchart-tier-row{width:auto;flex-wrap:wrap;justify-content:flex-start;margin:0}.orgchart-tier-row.multi{border-top:none;padding-top:0}.orgchart-role-node::before{display:none}.orgchart-tier-connector{display:none}}
+</style>
+|
+<div style="margin-bottom:18px">
+  <h1 style="font-size:19px;font-weight:600">Organigramm</h1>
+  <p style="font-size:12px;color:var(--muted);margin-top:3px">Rollen-Hierarchie mit zugeordneten Benutzern · Karte auf eine andere Rolle ziehen, um sie umzustufen</p>
+</div>
+
+<p id="orgchart-error" style="display:none;color:var(--red);font-size:12px;margin-bottom:10px"></p>
+
+<div class="card" style="overflow-x:auto">
+  <div class="orgchart-tree">
+    
+    
+    <div class="orgchart-tier-row">
+      
+      <div class="orgchart-role-node">
+        <div class="orgchart-role-box" data-role-key="manager" data-can-assign="true"
+             style=";cursor:pointer" title="Klicken, um die Berechtigungen dieser Rolle zu bearbeiten"
+             onclick="location.href='/admin/roles'" oncontextmenu="showContextMenu(event, roleBoxContextItems('Manager')); return false;"
+             ondragover="orgchartDragOver(event, this)" ondragleave="orgchartDragLeave(event, this)" ondrop="orgchartDrop(event, this)">
+          <div class="orgchart-role-label">Manager</div>
+          <div class="orgchart-role-meta" title="Rangstufe in der Hierarchie">Rang 70 · 1 Benutzer</div>
+          <div style="margin-top:4px"><span class="badge b-gray" title="Abteilung der Rolle"><i class="ti ti-building"></i> Instandhaltung</span></div>
+        </div>
+        
+        <div class="orgchart-role-stem"></div>
+        <div class="orgchart-user-row">
+          
+          <div class="orgchart-card" draggable="true" ondragstart="orgchartDragStart(event,'u1')" ondragend="orgchartDragEnd(event)"
+               style="cursor:pointer" onclick="location.href='/users?edit=u1'"
+               oncontextmenu="showContextMenu(event, userCardContextItems('u1','Eva Muster')); return false;"
+               title="Eva Muster · klicken zum Bearbeiten · ziehen, um die Rolle zu ändern">
+            <div style="width:22px;height:22px;border-radius:50%;background:#3457d5;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:#fff;flex-shrink:0;overflow:hidden">EM</div>
+            <span style="max-width:130px;overflow:hidden;text-overflow:ellipsis">Eva Muster</span>
+            
+          </div>
+          
+        </div>
+        
+      </div>
+      
+    </div>
+    
+    <div class="orgchart-tier-connector"></div>
+    <div class="orgchart-tier-row">
+      
+      <div class="orgchart-role-node">
+        <div class="orgchart-role-box" data-role-key="worker" data-can-assign="false"
+             style="opacity:.55;cursor:pointer" title="Klicken, um die Berechtigungen dieser Rolle zu bearbeiten"
+             onclick="location.href='/admin/roles'" oncontextmenu="showContextMenu(event, roleBoxContextItems('Mitarbeiter')); return false;"
+             ondragover="orgchartDragOver(event, this)" ondragleave="orgchartDragLeave(event, this)" ondrop="orgchartDrop(event, this)">
+          <div class="orgchart-role-label">Mitarbeiter</div>
+          <div class="orgchart-role-meta" title="Rangstufe in der Hierarchie">Rang 30 · 0 Benutzer</div>
+          
+        </div>
+        
+        <div class="orgchart-role-stem"></div>
+        <div class="orgchart-empty">Keine Benutzer</div>
+        
+      </div>
+      
+    </div>
+    
+  </div>
+</div>
+
+<div class="card" style="overflow-x:auto;margin-top:14px">
+  <div class="card-title"><span><i class="ti ti-building"></i> Abteilungen</span><a href="/admin/org-units" style="font-size:12px;color:var(--accent)">bearbeiten</a></div>
+  <p class="rec-sub">Die Abteilung einer Anlage bestimmt, wer ihre Vorgänge sieht: Rollen einer Abteilung sehen ihre Vorgänge und die der Unterabteilungen. <span class="badge b-blue">übergeordnet</span> = sieht alle Abteilungen.</p>
+  <div class="od-tree">
+<div class="od-node">
+  <div class="od-box">
+    <div class="od-name">Instandhaltung</div>
+    
+    <div class="od-meta">4 Mitarbeitende</div>
+    <div class="od-meta"><i class="ti ti-shield-lock"></i> Manager</div>
+  </div>
+  
+  <div class="od-stem"></div>
+  <div class="od-kids">
+<div class="od-node">
+  <div class="od-box">
+    <div class="od-name">Elektro</div>
+    
+    <div class="od-meta">0 Mitarbeitende</div>
+    
+  </div>
+  
+</div>
+</div>
+  
+</div>
+</div>
+  
+</div>
+|
+<script>
+const PDH_CAN_MANAGE_ROLES = false;
+
+function roleBoxContextItems(roleLabel){
+  return [
+    {heading: roleLabel},
+    {label: 'Berechtigungen bearbeiten', icon: 'ti-shield-lock', onClick: function(){ location.href = '/admin/roles'; }},
+    {label: 'Rang ändern', icon: 'ti-arrows-sort', onClick: function(){ location.href = '/admin/roles'; }}
+  ];
+}
+
+function userCardContextItems(userID, fullName){
+  const items = [
+    {heading: fullName},
+    {label: 'Bearbeiten', icon: 'ti-edit', onClick: function(){ location.href = '/users?edit=' + userID; }}
+  ];
+  if(PDH_CAN_MANAGE_ROLES){
+    items.push({label: 'Einzelrechte', icon: 'ti-shield-lock', onClick: function(){ location.href = '/users?permissions=' + userID; }});
+  }
+  return items;
+}
+
+let orgchartDraggedUserID = null;
+
+function orgchartDragStart(event, userID){
+  orgchartDraggedUserID = userID;
+  event.dataTransfer.effectAllowed = 'move';
+  event.currentTarget.style.opacity = '.4';
+}
+function orgchartDragEnd(event){
+  event.currentTarget.style.opacity = '';
+  orgchartDraggedUserID = null;
+}
+function orgchartDragOver(event, box){
+  if(box.dataset.canAssign !== 'true' || !orgchartDraggedUserID) return;
+  event.preventDefault();
+  box.style.outline = '2px solid var(--accent)';
+  box.style.background = 'var(--bg3)';
+}
+function orgchartDragLeave(event, box){
+  box.style.outline = '';
+  box.style.background = '';
+}
+async function orgchartDrop(event, box){
+  event.preventDefault();
+  box.style.outline = '';
+  box.style.background = '';
+  const roleKey = box.dataset.roleKey;
+  const userID = orgchartDraggedUserID;
+  if(!userID || box.dataset.canAssign !== 'true') return;
+  const errorBox = document.getElementById('orgchart-error');
+  errorBox.style.display = 'none';
+  try{
+    const response = await fetch('/users/' + userID + '/role-web', {
+      method: 'POST', credentials: 'same-origin',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: 'role=' + encodeURIComponent(roleKey)
+    });
+    if(!response.ok) throw new Error((await response.text()) || ('HTTP ' + response.status));
+    location.reload();
+  }catch(error){
+    errorBox.textContent = 'Zuweisung fehlgeschlagen: ' + error.message;
+    errorBox.style.display = 'block';
+  }
+}
+</script>
+|
+
+
+
+
+
+
+
+

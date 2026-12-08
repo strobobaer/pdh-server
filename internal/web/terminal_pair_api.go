@@ -342,5 +342,12 @@ func (h *Handler) TerminalDeviceAPI(w http.ResponseWriter, r *http.Request) {
 	} else {
 		out["functions"], out["theme"] = fn, theme
 	}
+	if rtSet && rtVal == "tailnet" {
+		h.noteTerminalTailnetSeen(ctx, dev.ID)
+	}
+	// Tailnet-Name des antwortenden Servers (Term 3): nur hier, für gekoppelte aktive Geräte; fehlt, wenn keiner eingetragen ist.
+	if tn := h.terminalTailnetURLFrom(ctx, h.tailnetTopologyOf(ctx)); tn != "" {
+		out["tailnet_url"] = tn
+	}
 	terminalJSON(w, http.StatusOK, out)
 }

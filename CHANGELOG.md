@@ -10,6 +10,54 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.127] – 2026-12-08
+
+### Neu
+- Neue Seite „Tailnet“ unter Administration › Netzwerk: zeigt nur lesend, wie dieser Server im Tailnet steht (angemeldet, Name, Adressen, https über „tailscale serve“), die Tailnet-Namen der Server mit Vorschlag aus Tailscale, den Schalter „Karten nur über das Tailnet“ und die Terminals mit ihrem Weg (Tailnet oder Firmennetz) samt Hinweis nach 3 Tagen ohne Tailnet.
+- Neues Handbuch-Kapitel „Tailnet“ mit Skizze; die Kapitel „Netzwerk“, „Terminal“ und „Datennetz“ verweisen darauf.
+
+### Geändert
+- Der Schalter „Karten nur über das Tailnet“ zieht von der Seite Netzwerk auf die Seite Tailnet, die Tailnet-Namen der Server ziehen aus den Core-Einstellungen (Terminal) dorthin; an den alten Orten steht ein Verweis. Die Rechte zum Ändern bleiben wie bisher; die Seite sehen auch Benutzer, die die Tailnet-Namen bisher in den Core-Einstellungen ändern durften (sie sehen dort nur die Namen).
+
+### Sicherheit
+- Wer das Recht „Netzwerk“ hat, sieht die Tailnet-Namen der Server jetzt nur lesend auf der Seite Tailnet (bisher nur in den Core-Einstellungen für Benutzerverwalter). Geändert werden sie weiterhin nur mit dem Recht „Benutzer verwalten“ überall; die Terminal-Liste sieht nur, wer zusätzlich Terminals einrichten darf. Die Seite ruft Tailscale nur lesend und mit schlanker Umgebung auf (kein Geheimnis des PDH) und warnt deutlich, wenn Funnel den Server öffentlich im Internet erreichbar macht (mit den betroffenen Ports), und zeigt vom „serve“-Ziel nur Schema, Host und Port.
+
+### Behoben
+- Am Spiegelserver sind die Formulare der Seite Tailnet ausgeblendet („Am aktiven Server ändern“); der Zustand bleibt lesbar. Nach einem Fehler beim Speichern der Namen steht nur die Meldung da (nichts davon in der Adresse), im Formular bleiben die gespeicherten Werte.
+
+## [0.82.126] – 2026-12-08
+
+### Behoben
+- Die Update-Prüfung nennt jetzt den Grund, wenn GitHub die Abfragen begrenzt (60 je Stunde und Internet-Adresse): mit der Uhrzeit, ab der es wieder geht, statt „HTTP 403“. Bis dahin fragt das PDH nicht erneut an, prüft die Version aber trotzdem; nur die Commit-Liste fehlt. Dasselbe gilt für die cloudflared-Prüfung.
+- Im Protokoll „Letztes Update“ stehen keine Warnungen mehr über nicht lesbare Dateien unter `/root/.config/git/`.
+
+## [0.82.125] – 2026-12-08
+
+### Neu
+
+- Benutzer in der neuen Oberfläche: Links steht ein Baum mit den Abteilungen und ihren Personen. Ein Klick auf eine Abteilung zeigt in der Mitte ihre Personen samt Unterabteilungen, „Ohne Abteilung“ zeigt alle ohne Zuordnung.
+- Ein Klick auf eine Person klappt darunter eine Kurzansicht auf (Abteilung, Vorgesetzte, Kontakt); Doppelklick oder „Öffnen“ zeigt die ganze Personenseite.
+- Das Menüband der Personen hat die Gruppen „Person“ (Neu, Öffnen, Bearbeiten, Einzelrechte, Rolle ändern, Deaktivieren, Kennwortwechsel verlangen), „Abteilung“ und „Ansichten“ (Liste, Organigramm). Was du wegen Recht oder Rang nicht darfst, ist grau und nennt den Grund.
+- Das Organigramm gibt es als Ansicht und als Eintrag im Baum; die im Baum gewählte Abteilung ist dort hervorgehoben.
+- „Rollen & Rechte“ zeigt links die Rangstufen mit ihren Rollen. Ein Klick auf eine Rolle zeigt in der Mitte nur ihre Rechte; „Rang ändern“, „Abteilung“ und „Löschen“ stehen im Menüband und sind bei zu niedrigem Rang grau.
+- Das Handbuch zeigt eine Skizze der neuen Personenseiten und erklärt Personen und Rollen in „So geht's“-Schritten.
+- Im Bereich Verwaltung der neuen Oberfläche gibt es oben nur noch drei Reiter: „Systemeinstellungen“, „Benutzer & Abteilungen“ und „Rollen & Rechte“. Einen Reiter siehst du nur, wenn du mindestens eine seiner Seiten öffnen darfst; die Funktionen der offenen Seite stehen unter dem aktiven Reiter.
+
+### Geändert
+
+- Die Seiten Benutzer, Abteilungen & Gruppen, Organigramm und Rollen & Rechte haben im neuen Rahmen keine zweite Überschrift mehr; der klassische Rahmen bleibt unverändert.
+- Die Gruppe „Oberfläche“ unter „Ansicht“ im Menüband entfällt: Gestaltung und Seitenaufbau stehen im Einstellbaum unter „Stammdaten & Gestaltung“. Die übrigen Verwaltungsseiten bleiben im Bereich (Bereichsleiste, Favoriten, Strg+K), haben aber keinen eigenen Reiter mehr.
+- „Bildschirmschoner dieses Geräts“ (PC einem Schoner-Profil zuordnen) steht jetzt ebenfalls im Einstellbaum unter „Stammdaten & Gestaltung“; sichtbar nur mit dem Recht zum Zuordnen.
+## [0.82.124] – 2026-12-08
+
+### Neu
+- Kiosk-Terminals verbinden sich zuerst über das Tailnet und nehmen nur bei Netzfehlern das Firmennetz (https); in Core-Einstellungen → Terminal trägst du je Server den Tailnet-Namen ein (nur https, Name auf .ts.net).
+- Bereits gekoppelte Terminals bekommen den Tailnet-Namen des aktiven Servers beim Statusabruf gemeldet und stellen sich selbst um; ein am Terminal von Hand eingetragener Name hat Vorrang.
+- In der Liste Kiosk-Terminals erscheint ein Hinweis, wenn ein Terminal seit über 3 Tagen nur über das Firmennetz kommt, obwohl ein Tailnet-Name hinterlegt ist.
+
+### Geändert
+- Am Terminal erscheint die Taste „Foto aufnehmen“ in den Assistenten nur noch, wenn eine Kamera vorhanden ist.
+
 ## [0.82.123] – 2026-12-08
 
 ### Neu

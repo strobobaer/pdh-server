@@ -253,7 +253,11 @@
       <div class="form-group"><label class="form-label" for="terminal-idle-seconds">Sekunden</label><input class="form-input" id="terminal-idle-seconds" name="idle_seconds" inputmode="numeric" pattern="[0-9]*" value="{{.TerminalIdle}}" style="max-width:140px"></div>
       {{if not $.NewFrame}}{{template "icon-button" (dict "Action" "save" "ShowLabel" true "Type" "submit" "Label" "Speichern")}}{{end}}
     </form>
-  </div>{{end}}{{end}}
+  </div>{{if .CanTailnetPage}}
+  <div class="card" id="terminal-tailnet">
+    <div class="card-title">Kiosk-Terminals: Tailnet-Name der Server</div>
+    <p style="font-size:var(--fs-xs);color:var(--muted);margin:0">Die Tailnet-Namen der Server trägst du auf der Seite <a href="/admin/network/tailnet">Netzwerk › Tailnet</a> ein. Dort steht auch, wie dieser Server im Tailnet steht und welche Terminals über das Tailnet kommen.</p>
+  </div>{{end}}{{end}}{{end}}
 
   {{if $.Sec "abmelden"}}<div class="card" id="autologout">
     <div class="card-title">Auto-Logout</div>

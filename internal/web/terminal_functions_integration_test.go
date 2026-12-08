@@ -443,11 +443,11 @@ func TestTerminalFnScheme(t *testing.T) {
 	g := newGTEnv(t)
 	c := g.cookie(g.termNormal, g.devN)
 	g.e.exec(`INSERT INTO terminal_settings (user_id, theme_scheme) VALUES ($1::uuid, 'dark') ON CONFLICT (user_id) DO UPDATE SET theme_scheme = 'dark'`, g.termNormal)
-	if b := g.do("GET", "/terminal/neu", c, nil).Body.String(); !strings.Contains(b, `<html lang="de" data-theme="dark">`) {
+	if b := g.do("GET", "/terminal/neu", c, nil).Body.String(); !strings.Contains(b, `<html lang="de" data-pdh-terminal data-theme="dark">`) {
 		t.Error("nicht dunkel")
 	}
 	g.e.exec(`UPDATE terminal_settings SET theme_scheme = 'light' WHERE user_id = $1::uuid`, g.termNormal)
-	if b := g.do("GET", "/terminal/neu", c, nil).Body.String(); !strings.Contains(b, `<html lang="de" data-theme="light">`) {
+	if b := g.do("GET", "/terminal/neu", c, nil).Body.String(); !strings.Contains(b, `<html lang="de" data-pdh-terminal data-theme="light">`) {
 		t.Error("hell nicht gesetzt")
 	}
 	if _, scheme, _ := g.h.terminalFunctions(g.e.ctx, g.termNormal); scheme != "light" {

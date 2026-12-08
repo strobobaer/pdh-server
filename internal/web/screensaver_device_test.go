@@ -94,7 +94,7 @@ func TestSaverDeviceTemplateTokens(t *testing.T) {
 	}
 }
 
-// Menüband „Ansicht › Oberfläche“: Eintrag nur mit screensaver.assign; ohne Gestaltungsrecht nur dieser Eintrag.
+// Menüband: die Gruppe „Oberfläche“ unter Ansicht gibt es seit 0.82.125 nicht mehr (Eintrag im Einstellbaum).
 func TestSaverDeviceRibbonAndNav(t *testing.T) {
 	menu := func(can func(string) bool) []string {
 		b := &BaseData{Lang: "de", Page: "dashboard", NewFrame: true, navCan: can}
@@ -113,14 +113,15 @@ func TestSaverDeviceRibbonAndNav(t *testing.T) {
 		}
 		return keys
 	}
-	if got := strings.Join(menu(func(p string) bool { return p == permSaverAssign }), ","); got != "saver-device=/schoner/geraet" {
-		t.Errorf("nur Zuordnen-Recht: %q", got)
-	}
-	if got := strings.Join(menu(func(p string) bool { return p == permUIDefaults }), ","); strings.Contains(got, "saver-device") || got == "" {
-		t.Errorf("nur Gestaltungsrecht: %q", got)
-	}
-	if got := strings.Join(menu(func(string) bool { return false }), ","); got != "" {
-		t.Errorf("ohne Recht: %q", got)
+	// Seit 0.82.125 gibt es die Gruppe „Oberfläche“ nicht mehr; der Eintrag steht im Einstellbaum (nav:saver-device).
+	for _, can := range []func(string) bool{
+		func(p string) bool { return p == permSaverAssign },
+		func(p string) bool { return p == permUIDefaults },
+		func(string) bool { return true },
+	} {
+		if got := strings.Join(menu(can), ","); got != "" {
+			t.Errorf("Gruppe Oberfläche darf es nicht mehr geben: %q", got)
+		}
 	}
 	// klassischer Rahmen: Menüeintrag in der Gruppe Administration nur mit dem Recht
 	found := false

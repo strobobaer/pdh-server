@@ -1274,8 +1274,24 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     Den Code nur an der Admin-Seite des PDH-Terminals eingeben. Die Seite ist nur für Systembenutzer gedacht – andere Benutzer sehen den Hinweis, dass die Seite für Terminal-Benutzer bestimmt ist. Ist dem Benutzer keine Anlage zugeordnet oder die Anlage ausgeblendet, steht auf dem Terminal „Diesem Terminal ist keine Anlage zugeordnet“.</div>
   <p>Am gekoppelten PDH-Terminal gibt es oben rechts ein kleines <b>Zahnrad</b>. Es öffnet die Einstellungen des Terminals (die lokale Admin-Seite) und erscheint in allen Ansichten, auch im Schoner und in der Folienschau. Im Browser an einem normalen PC fehlt es.</p>
   <p><b>Anderer lokaler Port:</b> Ist der Port 8080 an einem Windows-PC gesperrt, kann das Terminal ab Version 0.4.6 seine lokale Startseite auf einem anderen Port betreiben (die lokale Admin-Seite liegt dann auf dem Port + 1). Das Terminal meldet den Port von selbst, und PDH richtet die Seiten im Kiosk-Browser (Kartenleser, Bildschirmtastatur, Zahnrad) danach aus. Du musst nichts einstellen. In der Liste <b>Kiosk-Terminals</b> und in der Karte <b>Gekoppelte Geräte</b> steht dann „lokaler Port …“; bei 8080 fehlt der Hinweis. Ältere Terminals melden nichts und laufen wie bisher auf 8080.</p>
-  <p><b>Herkunft und Karten:</b> Bei jeder Meldung merkt sich PDH, von welcher Adresse das Terminal kommt (Tailnet, Firmennetz oder außerhalb) – nur die Adresse zählt, nicht der oben genannte Verbindungsweg. Diese Angabe braucht der Schalter <b>Karten nur über das Tailnet</b> auf der Seite Netzwerk (Kapitel „Netzwerk“, „So schaltest du Karten nur über das Tailnet“).</p>
-  <p><b>Verbindungsweg:</b> Ein Terminal erreicht PDH normalerweise direkt im Haus (LAN). Fällt das lokale Netz aus, kann es über das Tailnet ausweichen. Das Terminal meldet den Weg ab PDH-Terminal 0.5.0 von selbst; in der Liste <b>Kiosk-Terminals</b> und in der Karte <b>Gekoppelte Geräte</b> steht dann „Weg LAN“ oder „Weg Tailnet“. Ältere Terminals (vor 0.5.0) melden nichts und zeigen „LAN“. Du musst nichts einstellen.</p>
+  <p><b>Herkunft und Karten:</b> Bei jeder Meldung merkt sich PDH, von welcher Adresse das Terminal kommt (Tailnet, Firmennetz oder außerhalb) – nur die Adresse zählt, nicht der oben genannte Verbindungsweg. Diese Angabe braucht der Schalter <b>Karten nur über das Tailnet</b> auf der Seite <b>Tailnet</b> (Kapitel „Tailnet“).</p>
+  <p><b>Verbindungsweg:</b> Ein Terminal verbindet sich <b>zuerst über das Tailnet</b>, wenn dort ein Tailnet-Name hinterlegt und Tailscale am Terminal angemeldet ist (siehe „Terminals über das Tailnet verbinden“). Nur bei Netzfehlern weicht es auf das Firmennetz (LAN, https) aus und kehrt von dort alle paar Minuten zum Tailnet zurück. Ohne Tailnet-Namen nimmt es immer das Firmennetz. Das Terminal meldet den Weg ab PDH-Terminal 0.5.0 von selbst; in der Liste <b>Kiosk-Terminals</b> und in der Karte <b>Gekoppelte Geräte</b> steht dann „Weg LAN“ oder „Weg Tailnet“. Ältere Terminals (vor 0.5.0) melden nichts und zeigen „LAN“. Du musst nichts einstellen.</p>
+  <h3 id="terminal-tailnet">Terminals über das Tailnet verbinden</h3>
+  <p>Kiosk-Terminals verbinden sich <b>zuerst über das Tailnet</b> (Tailscale) mit dem PDH. Nur wenn das Tailnet nicht erreichbar ist, nehmen sie das Firmennetz (https) – und kehren von dort alle paar Minuten von selbst zum Tailnet zurück. Ist Tailscale am Terminal nicht angemeldet, bleibt es beim Firmennetz.</p>
+  <div class="hb-howto"><b>So geht's: Tailnet-Namen eintragen</b>
+    <ol class="hb-steps">
+      <li><b>Administration → Netzwerk → Tailnet</b> öffnen (Kapitel „Tailnet“). Die Karte <b>Tailnet-Namen der Server</b> zeigt je Server ein Feld, in einem Verbund mit zwei Servern also zwei Felder. In den Core-Einstellungen steht unter <b>Terminal</b> nur noch ein Verweis dorthin.</li>
+      <li>Je Server den Tailnet-Namen eintragen, zum Beispiel <code>https://pdh.mein-netz.ts.net</code>. Erlaubt ist nur <b>https</b> mit einem Namen auf <b>.ts.net</b> – ohne Pfad und ohne IP-Adresse (ein angehängtes <code>:443</code> wird entfernt, jeder andere Port abgelehnt). Ein leeres Feld heißt: kein Tailnet für diesen Server. Gemeint ist der Name des <b>Servers selbst</b> im Tailnet (Tailscale auf dem Server, https über <code>tailscale serve</code>) – nicht der Knoten „pdh-…“ des PDH-Datennetzes, der in der Tailscale-Geräteliste zusätzlich auftaucht. Damit https unter dem Namen antwortet, muss <code>tailscale serve</code> auf dem Server eingerichtet sein.</li>
+      <li><b>Speichern</b>. Der Name, den Tailscale auf dem Server selbst meldet, steht als Vorschlag neben dem Feld („übernehmen“); ein von dir eingetragener Name gilt immer. Schon gekoppelte Terminals bekommen den Namen des gerade aktiven Servers bei der nächsten Statusmeldung und stellen sich selbst um (nur wenn Tailscale an ihnen angemeldet ist). Beim Wechsel des aktiven Servers folgen sie dem Namen des neuen Servers (ist der aktive Server unbekannt oder hat keinen Namen, bleibt der letzte Stand und das Firmennetz hilft); in der Zwischenzeit hilft das Firmennetz. Nach einem Rollentausch wechselt der Name also erst mit der nächsten Statusmeldung des Terminals (höchstens etwa eine halbe Minute).</li>
+    </ol>
+    <b>Auf dem Server einrichten</b> (einmal je Server, per SSH): <br>
+    <code>sudo tailscale serve --bg --https=443 http://localhost:8090</code> – gibt den PDH-Dienst im Tailnet per https frei.<br>
+    <code>sudo tailscale serve status</code> – zeigt die Freigabe; hier steht auch der Tailnet-Name des Servers.<br>
+    <code>sudo tailscale serve --https=443 off</code> – schaltet die Freigabe wieder aus.<br>
+    Das Ziel ist der PDH-Dienst selbst, nicht der nginx auf Port 443. Der Port <code>8090</code> im Befehl ist der Standard – läuft dein PDH auf einem anderen Port, setze hier diesen anderen Port des PDH ein. Niemals <code>tailscale funnel</code> verwenden – das stellt PDH ins offene Internet. Läuft die Tailscale-Bedienung auf dem Server nicht, den Aufruf mit <code>--socket=/run/tailscale/tailscaled.sock</code> ergänzen.<br>
+    <b>Was tun?</b> Steht statt der Felder der Hinweis „Verbundstatus gerade nicht lesbar – die Felder erscheinen, sobald beide Server antworten. Seite in einer Minute neu laden.“ (oder meldet das Speichern „Verbundstatus nicht lesbar – bitte später erneut“), kann das PDH den Zustand des Verbunds nicht lesen, etwa mitten in einem Rollentausch. Dann kurz warten und die Seite neu laden. Steht dort stattdessen „Der Server meldet sich als Spiegel, ist aber nicht im Verbund eingerichtet – bitte pdh-ha prüfen.“, passt die Einrichtung des Verbunds (pdh-ha) nicht zum Spiegelbetrieb; sie muss ein Administrator am Server prüfen.<br>
+    Ein am Terminal <b>von Hand</b> eingetragener Tailnet-Name hat Vorrang und wird vom PDH nicht überschrieben. Ein Terminal, das <b>seit über 3 Tagen nur über das Firmennetz</b> kommt, obwohl ein Tailnet-Name hinterlegt ist, trägt in der Liste <b>Kiosk-Terminals</b> und auf der Seite <b>Tailnet</b> einen Hinweis – meist ist Tailscale am Terminal nicht angemeldet.</div>
+  <p><b>Foto nur mit Kamera:</b> Am Terminal erscheint die Taste <b>Foto aufnehmen</b> in den Assistenten nur, wenn der Rechner eine Kamera hat. Ohne Kamera bleibt <b>Bild wählen</b>.</p>
   <p><b>Folienschau als Bildschirmschoner:</b> Bei einem normalen Terminal (nicht global) kannst du in der Benutzerverwaltung beim Systembenutzer <b>Folienschau als Bildschirmschoner</b> anhaken. Dann spielt der Schoner die Folien aus dem <b>Infobildschirm</b> statt der Uhr. <b>Jede Berührung</b> außerhalb eines Vorgangs und jede <b>Karte</b> wecken das Terminal wie sonst (Info-Seite, Anmeldung); tippst du auf einen Vorgang, siehst du ihn zum Lesen. Ohne Häkchen bleibt der bisherige Schoner. Den Zwischenspeicher für Netzausfälle legt nur ein globales Terminal an.</p>
   <h3>Der Assistent am Terminal</h3>
   <p>Störung, Ticket, Stillstand und Rüsten laufen am Terminal als <b>Assistent</b>: ein Bildschirm, <b>eine Frage</b> je Schritt, große Tasten, kein Scrollen. Du tippst die Antwort an und kommst zum nächsten Schritt.</p>
@@ -1528,7 +1544,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <p>Welches Profil ein Bildschirm zeigt, legst du am PC selbst fest. Die Zuordnung gilt nur für diesen Browser auf diesem PC. Ein Browser ohne Zuordnung zeigt die Vorgabe.</p>
     <ol class="hb-steps">
       <li>Melde dich an dem PC an, der den Schoner zeigen soll, und zwar in dem Browser, den dort alle nutzen. Das geht nur im Firmennetz; von außen lehnt PDH das Zuordnen ab.</li>
-      <li>Öffne <b>Ansicht › Oberfläche › Bildschirmschoner dieses Geräts</b> (klassische Oberfläche: <b>Administration → Bildschirmschoner dieses Geräts</b>). Den Eintrag siehst du nur mit dem Recht <b>Browser einem Bildschirmschoner-Profil zuordnen</b>.</li>
+      <li>Öffne <b>Verwaltung › Systemeinstellungen › Stammdaten &amp; Gestaltung › Bildschirmschoner dieses Geräts</b> (klassische Oberfläche: <b>Administration → Bildschirmschoner dieses Geräts</b>). Den Eintrag siehst du nur mit dem Recht <b>Browser einem Bildschirmschoner-Profil zuordnen</b>.</li>
       <li>Unter <b>Jetzt</b> steht, welchem Profil dieser Browser gerade zugeordnet ist.</li>
       <li>Das <b>Profil</b> wählen und einen <b>Namen dieses Geräts</b> eintragen, z. B. „PC Meisterbüro“. Dann <b>Zuordnen</b> drücken.</li>
     </ol>
@@ -2186,6 +2202,23 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 
 <section class="hb-ch" id="users" data-title="Benutzer &amp; Mein Konto" data-pages="users account orgchart org_units">
   <h2><i class="ti ti-users"></i> Benutzer &amp; Mein Konto</h2>
+  <div class="hb-howto" id="hb-peopletree"><b><i class="ti ti-binary-tree"></i> Personen finden (neue Oberfläche)</b>
+    <ol class="hb-steps">
+      <li>Öffne <b>Benutzer</b>. Links steht der Baum mit den <b>Abteilungen</b> und darunter den Personen. Ein Klick auf eine Abteilung zeigt in der Mitte ihre Personen samt Unterabteilungen; <b>Ohne Abteilung</b> zeigt alle, die keiner Abteilung zugeordnet sind.</li>
+      <li>Oben im Baum tippst du einen Namen ein. Der Baum zeigt dann nur passende Einträge.</li>
+      <li>Ganz oben im Baum stehen <b>Abteilungen &amp; Gruppen</b> und das <b>Organigramm</b> – sofern du sie öffnen darfst.</li>
+      <li>Am Handy zeigt <b>Benutzer</b> zuerst den Baum. Auf der Liste und auf jeder Personenseite führt <b>Zurück</b> zum Baum.</li>
+      <li>Du siehst nur Personen, die du auch bisher sehen durftest: alle, wenn du das Recht <i>Benutzer verwalten</i> hast, sonst die dir unterstellten.</li>
+    </ol>
+    {{template "hb-fig-peopletree"}}</div>
+  <div class="hb-howto" id="hb-peopleband"><b><i class="ti ti-user-cog"></i> Personen bearbeiten (neue Oberfläche)</b>
+    <ol class="hb-steps">
+      <li>Klicke in der Liste eine Person an: Darunter klappt eine <b>Kurzansicht</b> mit Abteilung, Vorgesetzten und Kontakt auf. Ein Doppelklick (oder <b>Öffnen</b> im Menüband) zeigt die ganze Personenseite.</li>
+      <li>Alle Knöpfe stehen im Menüband unter <b>Person</b>: <b>Neu</b>, <b>Bearbeiten</b>, <b>Einzelrechte</b>, <b>Rolle ändern</b>, <b>Deaktivieren</b> und <b>Kennwortwechsel verlangen</b>. Unter <b>Abteilung</b> stehen <b>Abteilungen &amp; Gruppen</b> und das <b>Organigramm</b>.</li>
+      <li>Ein <b>grauer</b> Knopf ist für dich gesperrt. Fahre mit der Maus darüber (oder wähle ihn mit der Tab-Taste): Der Grund steht dabei – zum Beispiel, dass der Rang der Person höher ist als deiner.</li>
+      <li>Unter <b>Ansichten</b> wechselst du zwischen der <b>Liste</b> und dem <b>Organigramm</b>. Die im Baum gewählte Abteilung bleibt dabei erhalten und ist im Organigramm hervorgehoben.</li>
+      <li>Auf der Personenseite wählst du die Reiter (<b>Stammdaten</b>, <b>Nachweise</b>, <b>Einzelrechte</b> …) ebenfalls im Menüband.</li>
+    </ol></div>
   <p><b>Abmelden</b> (oben rechts auf deinen Namen → <b>Abmelden</b>) beendet deine Sitzung an diesem Gerät auch am Server: Wer sich die Sitzung vorher kopiert hat, kommt damit danach nicht mehr hinein. An anderen Geräten bleibst du angemeldet. Am Arbeitsplatz, den auch andere benutzen, deshalb immer abmelden. Dasselbe gilt am Terminal für <b>Zurück zum Systemnutzer</b> und für die Rückkehr zum Leitstand nach dem Öffnen per Karte.</p>
   <div class="hb-howto"><b><i class="ti ti-user-circle"></i> So stellst du dein Profilbild ein</b>
     <ol class="hb-steps">
@@ -2511,15 +2544,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <p><b>Kartennetze bleiben gewählt:</b> Mit dem ersten Haken „Karten erlaubt“ merkt sich das PDH, dass Karten nur aus bestimmten Netzen gehen. Fällt der letzte Haken weg, ohne dass ein Administrator ihn selbst entfernt (z. B. bei einer Übernahme aus UniFi oder Omada), gehen Karte und Namensauswahl nur noch an gekoppelten Terminals – nie still wieder aus jedem privaten Netz. Die Karte <b>Anmeldung mit Karte</b> zeigt das an. Wählt ein Administrator den letzten Haken „Karten erlaubt“ selbst ab oder löscht er das letzte Netz mit diesem Haken, gilt wieder jede private Adresse; das PDH sagt es nach dem Speichern dazu. Soll das nicht sein, bei einem Netz den Haken wieder setzen. Netze, die schon vor diesem Update den Haken „Karten erlaubt“ hatten, gelten ebenso als bewusst gewählt. Ändern zwei Personen gleichzeitig Kartennetze, arbeitet das PDH die Änderungen nacheinander ab.</p>
     <p><b>Einstellung nicht lesbar:</b> Kann das PDH die Netze gerade nicht lesen, gilt keine Adresse als innerhalb, und es geht keine Karte und keine Namensauswahl – auch nicht an gekoppelten Terminals („Anmeldung mit Karte ist gerade gestört – bitte mit Passwort anmelden.“). Die Anmeldung mit Passwort geht weiter.</p>
     <p><b>Aus UniFi oder Omada übernommen:</b> Ändert die Übernahme den Adressbereich eines Netzes mit Haken, entfernt das PDH beide Haken und schickt den Administratoren eine Nachricht. Prüfe dann den neuen Bereich und setze die Haken wieder. Einen solchen geänderten Bereich übernimmt nur, wer die Server-Einstellungen bearbeiten darf; allen anderen lehnt das PDH die Übernahme ab, und das Netz bleibt unverändert. Ist danach kein Netz mehr als „innerhalb“ markiert, steht das in der Nachricht: Bis wieder ein Haken gesetzt ist, gilt jede private Adresse als innerhalb. Ist kein Netz mehr als Kartennetz markiert, sagt die Nachricht, was bis dahin gilt: Waren Kartennetze gewählt, gehen Karte und Namensauswahl nur noch an gekoppelten Terminals; waren nie welche gewählt, weiter aus jedem privaten Netz. Ist der Schalter „Karten nur über das Tailnet“ an, ändert sich nichts: Karte und Namensauswahl gehen weiter nur an gekoppelten Terminals über das Tailnet, und die Nachricht sagt genau das.</p></div>
-  <div class="hb-howto"><b><i class="ti ti-shield-lock"></i> So schaltest du Karten nur über das Tailnet</b>
-    <ol class="hb-steps">
-      <li>Voraussetzung: Auf <b>jedem PDH-Server</b> ist Tailscale angemeldet, und die Terminals erreichen das PDH über das Tailnet (Weg „Tailnet“ am Terminal).</li>
-      <li>Öffne <b>Netzwerk</b> und sieh in der Karte <b>Anmeldung mit Karte</b> nach: Dort steht, wie Karten heute gelten, und jedes Terminal mit „kommt über das Tailnet“, „kommt über das Firmennetz“ oder „kommt von außerhalb“ samt Zeitpunkt der letzten Meldung. Als Tailnet zählt ein Terminal, das sich in den letzten 10 Minuten über das Tailnet gemeldet hat.</li>
-      <li>Steht ein Terminal in der Warnliste, kommt es nicht über das Tailnet. Nach dem Einschalten kann es sich nicht mehr mit Karte anmelden – bring es zuerst ins Tailnet.</li>
-      <li>Drücke <b>Karten nur über das Tailnet</b> und bestätige. Der Knopf erscheint nur, wenn mindestens ein Terminal über das Tailnet kommt; sonst steht dort der Grund. Zum Ausschalten drückst du <b>Karten wieder wie in den Netzen eingestellt zulassen</b> – das geht immer.</li>
-    </ol>
-    <p>Eingeschaltet gilt: Karten nimmt das PDH nur von gekoppelten Terminals an, die über das Tailnet kommen. Das Einschalten und Ausschalten dürfen nur Administratoren mit dem Recht „Server-Einstellungen“.</p>
-    <p><b>Du kommst gerade aus:</b> Auf den Seiten Netzwerk, Server-Einstellungen und Core-Einstellungen steht oben, woher dein eigener Aufruf kommt (z. B. „Firmennetz „Büro“ (10.10.20.5)“, „Tailnet (…)“ oder „außerhalb über Cloudflare“). So siehst du vor dem Speichern, ob du dich mit einer Einstellung selbst aussperren würdest. Ist die Herkunft unklar, steht „außerhalb“.</p></div>
+  <p><b>Tailnet:</b> Den Schalter „Karten nur über das Tailnet“, die Tailnet-Namen der Server und die Terminals mit ihrem Weg findest du auf der eigenen Seite <b>Tailnet</b> (Kapitel „Tailnet“). Die Karte <b>Anmeldung mit Karte</b> hier zeigt nur, wie Karten heute gelten.</p>
+  <p><b>Du kommst gerade aus:</b> Auf den Seiten Netzwerk, Tailnet, Server-Einstellungen und Core-Einstellungen steht oben, woher dein eigener Aufruf kommt (z. B. „Firmennetz „Büro“ (10.10.20.5)“, „Tailnet (…)“ oder „außerhalb über Cloudflare“). So siehst du vor dem Speichern, ob du dich mit einer Einstellung selbst aussperren würdest. Ist die Herkunft unklar, steht „außerhalb“.</p>
   <div class="hb-howto"><b><i class="ti ti-wifi"></i> So trägst du ein WLAN ein</b>
     <ol class="hb-steps">
       <li><b>Neues WLAN</b> drücken und den <b>WLAN-Namen (SSID)</b> genau so eintragen, wie ihn die Geräte sehen (Groß- und Kleinschreibung zählt).</li>
@@ -2554,6 +2580,36 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   </ul>
   <p>Auf dem Spiegelserver ist die Seite nur zum Lesen da – bis auf die Karte <b>Dieser Server</b>: <b>Jetzige Adresse fest einstellen</b> und <b>DNS-Server ändern</b> gehen an jedem Server für diesen Server selbst. Vorschläge vom Controller übernimmst du am aktiven Server.</p>
   {{template "hb-shots" (dict "Ref" (index $s "netzwerk") "Can" $can)}}
+</section>
+
+<section class="hb-ch" id="tailnet" data-title="Tailnet" data-pages="tailnet">
+  <h2><i class="ti ti-world-share"></i> Tailnet</h2>
+  <p>Unter <b>Administration → Netzwerk → Tailnet</b> steht alles zum Tailnet (Tailscale) an einer Stelle: wie dieser Server im Tailnet steht, unter welchem Namen die Terminals ihn erreichen, ob Karten nur über das Tailnet gehen dürfen und welche Terminals über das Tailnet oder das Firmennetz kommen. Das PDH <b>liest</b> hier nur den Zustand dieses Servers – es ändert nichts an Tailscale und meldet keinen Server dort an. Die Seite sieht, wer das Recht „Netzwerk“ hat. Wer nur „Benutzer verwalten“ hat, sieht dort allein die Tailnet-Namen und kann sie ändern; mit „Netzwerk“ allein sind die Namen nur lesbar. Jede Änderung braucht dasselbe Recht wie früher an ihrem alten Ort. Am Spiegelserver ist alles nur zum Lesen („Am aktiven Server ändern“).</p>
+  {{template "hb-fig-tailnet"}}
+  <h3>Was die Seite zeigt</h3>
+  <ul>
+    <li><b>Dieser Server im Tailnet:</b> Zustand (angemeldet oder nicht), Name im Tailnet, Tailnet-Adressen und ob <code>tailscale serve</code> https bedient. Zeigt <code>serve</code> nicht auf dieses PDH oder ist <b>Funnel</b> an (der Server wäre dann öffentlich im Internet erreichbar), steht dort eine Warnung mit den betroffenen Ports – Funnel bitte abschalten. Einen genauen Befehl (<code>tailscale funnel --https=&lt;Port&gt; off</code>) zeigt die Seite nur, wenn er sicher passt (https am Wurzelpfad, im Hintergrund eingerichtet). Zeigt die Freigabe auf das PDH, entfernt <code>off</code> auch den privaten Zugang der Terminals über diesen Port; die Seite nennt dann den Befehl zum Wiederherstellen (<code>tailscale serve --bg --https=&lt;Port&gt; http://127.0.0.1:&lt;PDH-Port&gt;</code> – derselbe Port wie beim Abschalten, meist 443; der PDH-Port ist in der Regel 8090). Bei TCP-Weiterleitung, eigenem Pfad oder einer Vordergrund-Sitzung (ohne <code>--bg</code>) siehst du die Freigaben mit <code>tailscale funnel status</code> und schaltest sie dort mit denselben Angaben ab (Vordergrund-Sitzung: Prozess beenden). Wartet der Server noch auf Freigabe, gib ihn in der Tailscale-Verwaltung frei. Ist Tailscale nicht installiert, verweigert oder antwortet es nicht, steht dort der jeweilige Grund. Im Verbund liest das PDH nur den Server, der die Seite gerade ausliefert; öffne die Seite am anderen Server, um dessen Zustand zu sehen.</li>
+    <li><b>Tailnet-Namen der Server:</b> je Server ein Feld (siehe Kapitel „Terminal“, „Terminals über das Tailnet verbinden“). Der Name aus Tailscale steht als Vorschlag neben dem Feld des eigenen Servers; ein von dir eingetragener Name gilt. Speichern darf, wer Benutzer überall verwalten darf.</li>
+    <li><b>Anmeldung mit Karte:</b> der Schalter „Karten nur über das Tailnet“ mit der Liste der Terminals und ihrer Herkunft. Sehen kann die Karte, wer das Recht „Netzwerk“ (system.network) hat; bedienen darf den Schalter nur ein Administrator mit dem Recht „Server-Einstellungen“ (system.server_config), wie bisher an dieser Route.</li>
+    <li><b>Terminals:</b> alle gekoppelten Terminals mit ihrem Weg („Tailnet“ oder „LAN“, vom Terminal selbst gemeldet) und dem Hinweis „seit über 3 Tagen nur über das Firmennetz“. Die Liste sieht nur, wer Terminals einrichten darf (Recht „HMI-Verbindungen einrichten“).</li>
+    <li><b>Datennetz:</b> die Verbindung zu Fremddatenbanken im Werk bleibt auf ihrer eigenen Seite (Kapitel „Datennetz“).</li>
+  </ul>
+  <div class="hb-howto"><b><i class="ti ti-shield-lock"></i> So schaltest du Karten nur über das Tailnet</b>
+    <ol class="hb-steps">
+      <li>Voraussetzung: Auf <b>jedem PDH-Server</b> ist Tailscale angemeldet, und die Terminals erreichen das PDH über das Tailnet (Weg „Tailnet“ am Terminal).</li>
+      <li>Öffne <b>Tailnet</b> und sieh in der Karte <b>Anmeldung mit Karte</b> nach: Dort steht, wie Karten heute gelten, und jedes Terminal mit „kommt über das Tailnet“, „kommt über das Firmennetz“ oder „kommt von außerhalb“ samt Zeitpunkt der letzten Meldung. Als Tailnet zählt ein Terminal, das sich in den letzten 10 Minuten über das Tailnet gemeldet hat.</li>
+      <li>Steht ein Terminal in der Warnliste, kommt es nicht über das Tailnet. Nach dem Einschalten kann es sich nicht mehr mit Karte anmelden – bring es zuerst ins Tailnet.</li>
+      <li>Drücke <b>Karten nur über das Tailnet</b> und bestätige. Der Knopf erscheint nur, wenn mindestens ein Terminal über das Tailnet kommt; sonst steht dort der Grund. Zum Ausschalten drückst du <b>Karten wieder wie in den Netzen eingestellt zulassen</b> – das geht immer.</li>
+    </ol>
+    <p>Eingeschaltet gilt: Karten nimmt das PDH nur von gekoppelten Terminals an, die über das Tailnet kommen.</p></div>
+  <div class="hb-howto"><b><i class="ti ti-tag"></i> So trägst du die Tailnet-Namen ein</b>
+    <ol class="hb-steps">
+      <li>Richte auf jedem Server einmal <code>tailscale serve</code> für https ein (Befehle im Kapitel „Terminal“). Die Karte <b>Dieser Server im Tailnet</b> zeigt danach „https über tailscale serve: ja“.</li>
+      <li>Trage in der Karte <b>Tailnet-Namen der Server</b> je Server den Namen ein oder drücke bei deinem Server <b>übernehmen</b>, um den Vorschlag aus Tailscale zu nehmen.</li>
+      <li><b>Speichern</b>. Die Terminals stellen sich bei ihrer nächsten Statusmeldung um.</li>
+    </ol></div>
+  <p><b>Was tun?</b> Steht „nicht lesbar“, läuft Tailscale auf dem Server nicht oder darf der Dienstbenutzer des PDH es nicht abfragen; das Tailnet selbst ist davon nicht betroffen. Steht „nicht angemeldet“, muss ein Administrator Tailscale am Server anmelden (das PDH tut das nie).</p>
+  {{template "hb-shots" (dict "Ref" (index $s "tailnet") "Can" $can)}}
 </section>
 
 <section class="hb-ch" id="server" data-title="Server-Einstellungen &amp; Ersteinrichtung" data-pages="server-config server-logs">
@@ -2971,6 +3027,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Update installieren</b> klicken und bestätigen. Zuerst läuft ein <b>Countdown</b> (Band „Automatische Wartung in …“), dann sperrt der <b>Wartungsbildschirm</b> kurz alle Eingaben, der Dienst startet neu und prüft sich. Klappt etwas nicht, kommt der alte Stand automatisch zurück. Danach ist die Seite wieder da (nach einer Minute neu laden, falls nicht). Rufst du mitten im Update eine Seite auf, die es erst in der neuen Version gibt, steht dort <b>„Das PDH wird gerade aktualisiert“</b>; die Seite lädt von selbst neu.</li>
     </ol>
     <b>Mit zwei Servern</b> aktualisiert derselbe Knopf <b>alle Rechner des Verbunds</b> (Spiegel und Zeuge ziehen mit) – siehe <a href="#ausfallschutz">Update im Verbund und Wartungsfenster</a>. Dort richtest du auch ein <b>Wartungsfenster</b> ein, das nachts automatisch aktualisiert.<br>
+    <b>„GitHub lässt gerade keine weiteren Abfragen zu“:</b> GitHub erlaubt ohne Anmeldung nur 60 Abfragen je Stunde und Internet-Adresse; alle Rechner hinter derselben Adresse teilen sich das. Das PDH nennt dann die Uhrzeit, ab der es wieder geht, fragt bis dahin nicht erneut an und prüft die Version trotzdem – nur die Liste der Commits fehlt so lange.<br>
     Vor den Datenbank-Änderungen legt PDH automatisch eine Vollsicherung an (<a href="#backup">mehr</a>). Danach steht die neue Nummer in der Kopfzeile.<br>
     Auch <code>cloudflared</code> (der Cloudflare-Tunnel) lässt sich vom PDH aktualisieren – das geht getrennt vom PDH-Update (<a href="#server">So hältst du cloudflared aktuell</a>).<br>
     <b>Am Server von Hand:</b> nicht nur <code>git pull</code> – das holt die Dateien, baut das Programm aber nicht neu, und neue Seiten passen dann nicht zum alten Programm (z. B. „Template-Fehler … can't evaluate field …“). Richtig ist im PDH-Verzeichnis <code>sudo PDH_UPDATE_MODE=systemd bash install_update.sh</code> (bei Docker <code>PDH_UPDATE_MODE=docker</code>) – holt, baut und startet neu.</div>
@@ -3020,6 +3077,13 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 <section class="hb-ch" id="admin" data-title="Administration" data-pages="roles icons ui-catalog ui-layout pki core-settings services service services-admin mcp mcp-proposals">
   <h2><i class="ti ti-settings"></i> Administration</h2>
   {{template "hb-fig-settingstree" .}}
+  <div class="hb-howto" id="hb-rolestree"><b><i class="ti ti-shield-lock"></i> Rollen und Rechte (neue Oberfläche)</b>
+    <ol class="hb-steps">
+      <li>Öffne <b>Rollen &amp; Rechte</b>. Links stehen die <b>Rangstufen</b> von oben nach unten, darunter die Rollen mit der Zahl ihrer Benutzer.</li>
+      <li>Klicke eine Rolle an: In der Mitte siehst du nur ihre Rechte. Ohne Auswahl zeigt die Seite alle Rollen nebeneinander.</li>
+      <li>Im Menüband unter <b>Rolle</b> stehen <b>Rolle anlegen</b>, <b>Rang ändern</b>, <b>Abteilung</b> und <b>Löschen</b>. Eine Rolle mit gleichem oder höherem Rang als deinem kannst du nicht ändern – der Knopf ist dann grau, der Grund steht dabei. Eingebaute Rollen lassen sich nicht löschen.</li>
+      <li>Änderungen an Rang, Abteilung und Rechten speichern sich beim Ändern selbst; <b>Speichern</b> im Band bleibt grau.</li>
+    </ol></div>
   <div class="hb-howto"><b><i class="ti ti-binary-tree"></i> Einstellungen finden (neue Oberfläche)</b>
     <ol class="hb-steps">
       <li>Öffne eine Einstellseite, zum Beispiel <b>Core-Einstellungen</b>, <b>Server-Einstellungen</b> oder <b>Datensicherung</b>. Links steht der <b>Einstellbaum</b> mit Gruppen wie „Allgemein“, „Server“ oder „Updates &amp; Sicherung“.</li>
@@ -3028,6 +3092,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Am Handy zeigen die Core-Einstellungen zuerst den Baum. Auf jeder Einstellseite führt <b>Zurück</b> zum Baum.</li>
       <li>Im Baum stehen nur Seiten, die du mit deinen Rechten öffnen darfst. Wer nur einzelne Rechte hat, sieht nur seine Abschnitte. Fehlt dir eine Seite, frag deinen Administrator. Öffnest du eine alte Adresse oder ein Lesezeichen auf einen Abschnitt, den du nicht (mehr) sehen darfst, zeigt das PDH deinen ersten Eintrag im Baum.</li>
       <li>Strg+K findet auch Einstellseiten: Tippe ein Stichwort wie „abmelden“ ein und wähle den Eintrag.</li>
+      <li>Im Bereich <b>Verwaltung</b> der neuen Oberfläche gibt es oben im Menüband nur drei Reiter: <b>Systemeinstellungen</b> (alle Einstellseiten des Baums), <b>Benutzer &amp; Abteilungen</b> (Benutzerliste, Person, Abteilungen &amp; Gruppen, Organigramm) und <b>Rollen &amp; Rechte</b>. Einen Reiter siehst du nur, wenn du mindestens eine seiner Seiten öffnen darfst. Die Funktionen der offenen Seite stehen unter dem aktiven Reiter; das Band <b>Einstellungen</b> mit den Core- und Server-Einstellungen bleibt, wie es war. <b>Gestaltung</b> und <b>Seitenaufbau</b> findest du im Einstellbaum unter „Stammdaten &amp; Gestaltung“.</li>
     </ol></div>
   <div class="hb-howto" id="hb-cockpit"><b><i class="ti ti-layout-dashboard"></i> Das Cockpit der Einstellungen</b>
     <ol class="hb-steps">
@@ -3224,7 +3289,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p>Jede Seite des PDH ist nach einer von zehn <b>Seitenvorlagen</b> gebaut: Cockpit, Liste, Detail, Einstellungen, Planung, Baum, Dienst, Aktion, Druck und Tabelle/Zuordnung. Die Vorlage legt fest, wie das mittlere Feld aussieht und welche Tasten das Menüband trägt – so findest du auf allen Seiten derselben Art alles an derselben Stelle. Die Seite <b>Verwaltung → Seitenaufbau</b> zeigt alle Vorlagen und welche Seiten sie nutzen. Sie ändert nichts.</p>
   <div class="hb-howto"><b><i class="ti ti-layout"></i> So siehst du, welche Seiten eine Vorlage nutzen</b>
     <ol class="hb-steps">
-      <li><b>Verwaltung → Seitenaufbau</b> öffnen – in der neuen Oberfläche auch im Menüband <b>Ansicht → Oberfläche → Seitenaufbau</b> (Recht „Oberfläche: Vorgaben für Firma und Rollen“).</li>
+      <li><b>Verwaltung → Seitenaufbau</b> öffnen – in der neuen Oberfläche auch im Einstellbaum unter <b>Stammdaten &amp; Gestaltung → Seitenaufbau</b> (Recht „Oberfläche: Vorgaben für Firma und Rollen“).</li>
       <li>Links eine Vorlage wählen. Rechts stehen ihr Zweck, die Tasten im Menüband und alle Seiten mit Bereich und Adresse. Seiten mit einer festen Adresse öffnest du mit einem Klick.</li>
       <li>In der neuen Oberfläche schaltest du im Band <b>Seitenaufbau</b> zwischen <b>Detail daneben</b> und <b>Nur Liste</b> um.</li>
     </ol>
@@ -4347,7 +4412,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 
 <section class="hb-ch" id="datennetz" data-title="Datennetz" data-pages="datanet">
   <h2><i class="ti ti-topology-star-3"></i> Datennetz</h2>
-  <p>Unter <b>Datennetz</b> (Navigation → Daten) erreicht das PDH Fremddatenbanken im Werk, ohne dass dort ein Port ins Internet offen sein muss. Ein kleines Programm, der <b>Daten-Client</b>, läuft neben der Datenbank und verbindet sie über ein privates Netz (Tailscale) mit dem PDH. Das Datennetz ist ein Zusatz: Ohne Client ändert sich am PDH nichts.</p>
+  <p>Unter <b>Datennetz</b> (Navigation → Daten) erreicht das PDH Fremddatenbanken im Werk, ohne dass dort ein Port ins Internet offen sein muss. Ein kleines Programm, der <b>Daten-Client</b>, läuft neben der Datenbank und verbindet sie über ein privates Netz (Tailscale) mit dem PDH. Das Datennetz ist ein Zusatz: Ohne Client ändert sich am PDH nichts. Wie dein Server selbst im Tailnet steht und wie die Terminals ihn erreichen, zeigt die Seite <b>Tailnet</b> (Kapitel „Tailnet“).</p>
   {{template "hb-fig-datennetz"}}
   <div class="hb-howto"><b><i class="ti ti-plug-connected"></i> So schaltest du das Datennetz ein</b>
     <ol class="hb-steps">

@@ -1142,6 +1142,29 @@
 </figure>
 {{end}}
 
+{{/* Seite Tailnet in der Reihenfolge der Seite: Zustand dieses Servers, Namen, Karten, Terminals. */}}
+{{define "hb-fig-tailnet"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 640 262" role="img" aria-label="Seite Tailnet: oben der Zustand dieses Servers (angemeldet, Name im Tailnet, Adressen, https über tailscale serve); darunter die Tailnet-Namen der Server mit Vorschlag „übernehmen“; dann der Schalter „Karten nur über das Tailnet“; unten die Terminals mit Weg Tailnet oder LAN und einem Hinweis, wenn eines seit über 3 Tagen nur über das Firmennetz kommt.">
+  <rect class="bg" x="1" y="1" width="638" height="260" rx="8"/>
+  <rect class="acl" x="14" y="12" width="612" height="62" rx="8"/>
+  <text x="26" y="32" class="t-b">Dieser Server im Tailnet</text><text x="26" y="50" class="t-m">angemeldet · pdh.mein-netz.ts.net · 100.64.0.5</text><text x="26" y="65" class="t-m">https über „tailscale serve“: ja</text>
+  <rect class="bg3" x="14" y="84" width="612" height="56" rx="8"/>
+  <text x="26" y="103" class="t-b">Tailnet-Namen der Server</text>
+  <rect class="ctl" x="26" y="110" width="400" height="22" rx="5"/><text x="36" y="125">https://pdh.mein-netz.ts.net</text>
+  <rect class="ctl" x="434" y="110" width="80" height="22" rx="5"/><text x="474" y="125" class="t-c">übernehmen</text>
+  <rect class="ac" x="526" y="110" width="88" height="22" rx="5"/><text x="570" y="125" class="t-c t-w">Speichern</text>
+  <rect class="bg3" x="14" y="150" width="612" height="44" rx="8"/>
+  <text x="26" y="169" class="t-b">Anmeldung mit Karte</text><text x="26" y="185" class="t-m">Karten gehen aus jedem privaten Netz.</text>
+  <rect class="ac" x="416" y="162" width="198" height="24" rx="5"/><text x="515" y="178" class="t-c t-w">Karten nur über das Tailnet</text>
+  <rect class="bg3" x="14" y="204" width="612" height="46" rx="8"/>
+  <text x="26" y="222" class="t-b">Terminals</text>
+  <text x="26" y="240">Presse 2 · online · Weg Tailnet</text><text x="330" y="240" class="t-m">Lager · online · Weg LAN</text>
+</svg>
+<figcaption>Alles zum Tailnet auf einer Seite: oben der gelesene Zustand dieses Servers, darunter die Namen, der Kartenschalter und die Terminals.</figcaption>
+</figure>
+{{end}}
+
 {{/* Seite Netzwerk in der Reihenfolge der Seite: Karten der Server, Vorschläge vom Controller,
      Netze mit übernommenem Eintrag. „Jetzige Adresse fest einstellen“ gibt es nur bei DHCP. */}}
 {{define "hb-fig-netzwerk"}}
@@ -1517,5 +1540,44 @@
   <text x="320" y="206" class="t-c t-m">Ohne Antwort gilt nach 5 Minuten „Nein“.</text>
 </svg>
 <figcaption>Das Fenster „Macht jemand weiter?“ erscheint am Terminal nach Gehen oder Pause, wenn eine Arbeit an einem Vorgang weiterlaufen könnte.</figcaption>
+</figure>
+{{end}}
+{{/* Personen in der neuen Oberfläche: links Abteilungsbaum mit Personen, Mitte Liste mit Kurzansicht, Menüband mit Person, Abteilung, Ansichten */}}
+{{define "hb-fig-peopletree"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 640 260" role="img" aria-label="Personen in der neuen Oberfläche: oben das Menüband mit den Gruppen Person, Abteilung und Ansichten, links der Baum mit den Abteilungen und ihren Personen, in der Mitte die Liste mit aufgeklappter Kurzansicht">
+  <rect class="win" x="1" y="1" width="638" height="258" rx="8"/>
+  <rect class="bg" x="10" y="10" width="620" height="54" rx="6"/>
+  <g font-size="8.5" class="t-c">
+    <text x="30" y="32">＋</text><text x="30" y="46" class="t-b">Neu</text>
+    <text x="90" y="32">▤</text><text x="90" y="46">Öffnen</text>
+    <text x="150" y="32">✎</text><text x="150" y="46">Bearbeiten</text>
+    <text x="226" y="32">⛨</text><text x="226" y="46">Einzelrechte</text>
+    <text x="310" y="32" opacity=".45">⚙</text><text x="310" y="46" opacity=".45">Rolle ändern</text>
+    <text x="400" y="32">▦</text><text x="400" y="46">Abteilungen</text>
+    <text x="490" y="32">☰</text><text x="490" y="46" class="t-b">Liste</text>
+    <text x="550" y="32">⌬</text><text x="550" y="46">Organigramm</text>
+  </g>
+  <g font-size="8" class="t-m"><text x="190" y="60" text-anchor="middle">Person</text><text x="420" y="60" text-anchor="middle">Abteilung</text><text x="540" y="60" text-anchor="middle">Ansichten</text></g>
+  <line class="ln" x1="372" y1="16" x2="372" y2="58" stroke-width="0.6"/><line class="ln" x1="466" y1="16" x2="466" y2="58" stroke-width="0.6"/>
+  <rect class="ctl" x="400" y="68" width="230" height="18" rx="4"/><text x="408" y="81" class="t-m" font-size="8">Dafür ist ein höherer Rang nötig.</text>
+  <rect class="bg3" x="10" y="92" width="200" height="158" rx="6"/>
+  <rect class="ctl" x="18" y="98" width="184" height="16" rx="4"/><text x="24" y="110" class="t-m" font-size="8.5">Alle Personen ▾</text>
+  <g font-size="9" class="t-m">
+    <text x="20" y="132">▾ Struktur</text>
+    <text x="32" y="148">Abteilungen &amp; Gruppen</text><text x="32" y="162">Organigramm</text>
+    <text x="20" y="182">▾ Instandhaltung</text><text x="194" y="182" text-anchor="end" class="t-b">4</text>
+    <rect class="sel" x="28" y="188" width="176" height="16" rx="3"/><text x="36" y="200" class="t-b">● Eva Muster</text>
+    <text x="36" y="218">● Max Chef</text>
+    <text x="20" y="240">▸ Einkauf</text><text x="194" y="240" text-anchor="end" class="t-b">2</text>
+  </g>
+  <line class="ln" x1="216" y1="100" x2="216" y2="244" stroke-width="2"/>
+  <path class="lay" d="M222,100 a6,6 0 0 1 6,-6 H630 V250 H222 Z"/>
+  <rect class="sel" x="232" y="104" width="388" height="20" rx="4"/><text x="242" y="118" class="t-b" font-size="10">Eva Muster</text>
+  <rect class="bg" x="232" y="130" width="388" height="110" rx="8"/><text x="244" y="148" class="t-b" font-size="9">Kurzansicht</text>
+  <text x="244" y="166" class="t-m" font-size="9">Abteilung: Instandhaltung · Vorgesetzte: Max Chef</text><text x="244" y="182" class="t-m" font-size="9">E-Mail · Telefon</text>
+  <g class="t-m" font-size="10"><text x="4" y="38">①</text><text x="372" y="82">②</text><text x="4" y="104">③</text><text x="212" y="96">④</text><text x="590" y="120">⑤</text></g>
+</svg>
+<figcaption>① Menüband: Person (Neu, Öffnen, Bearbeiten, Einzelrechte, Rolle ändern …), Abteilung und Ansichten · ② graue Taste – der Hinweis nennt den Grund, zum Beispiel einen zu niedrigen Rang · ③ Baum mit Abteilungen, Personen und „Struktur“ · ④ Rand zum Ziehen der Breite · ⑤ Kurzansicht unter der gewählten Zeile</figcaption>
 </figure>
 {{end}}

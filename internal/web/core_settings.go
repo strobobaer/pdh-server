@@ -3,7 +3,9 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -86,6 +88,7 @@ type CoreSettingsPageData struct {
 	EasyMode              bool         // QR-Meldung ohne Anmeldung (easy_mode.go)
 	TerminalIdle          int          // globale Rückkehrzeit des Anlagenterminals (terminal_settings.go)
 	CanTerminalSettings   bool         // Karte „Anlagenterminal“: nur wer sie speichern darf (Benutzer verwalten)
+	CanTailnetPage        bool         // Verweis auf die Seite „Tailnet“ (tailnet_page.go); die Namen stehen dort
 	Defaults              DefaultsView // Standards für alle (user_defaults.go)
 	IdleTimeoutMinutes    int          // Auto-Logout (früher unter Rollen & Rechte)
 	OverrideTimeout       int
@@ -287,6 +290,7 @@ func (h *Handler) CoreSettingsPage(w http.ResponseWriter, r *http.Request) {
 	data.CanTerminalSettings = secOK["terminal"]
 	if secOK["terminal"] {
 		data.TerminalIdle = h.globalTerminalIdle(ctx)
+		data.CanTailnetPage = h.mayViewTailnet(r)
 	}
 	if secOK["vorgaben"] {
 		data.Defaults = h.defaultsView(r)
@@ -505,7 +509,12 @@ func (h *Handler) CheckUpdateWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := h.checkGitHubUpdate(r.Context()); err != nil {
 		componentLog("update").Warn().Err(err).Msg("github-prüfung fehlgeschlagen")
-		http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=updates&notice="+url.QueryEscape("GitHub-Prüfung fehlgeschlagen. Den Grund nennt das Server-Protokoll.")), http.StatusSeeOther)
+		notice := "GitHub-Prüfung fehlgeschlagen. Den Grund nennt das Server-Protokoll."
+		var rl *githubRateLimitError
+		if errors.As(err, &rl) {
+			notice = rl.Error()
+		}
+		http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=updates&notice="+url.QueryEscape(notice)), http.StatusSeeOther)
 		return
 	}
 	if h.buildCommit == "" || h.buildCommit == "unknown" {
@@ -596,6 +605,9 @@ func (h *Handler) checkUpdateIfDue(ctx context.Context) {
 	if !updateCheckDue(enabled, stale, last, interval, time.Now()) {
 		return
 	}
+	if h.githubBlocked(ctx) != nil { // Abfragegrenze: bis zum Reset nicht erneut anfragen
+		return
+	}
 	check := h.checkGitHubUpdate
 	if h.githubCheckHook != nil {
 		check = h.githubCheckHook
@@ -673,12 +685,30 @@ func (d *CoreSettingsPageData) applyUpdateCheck(c storedUpdateCheck, build, bran
 }
 
 func (h *Handler) checkGitHubUpdate(ctx context.Context) error {
+	githubCheckMu.Lock() // eine Prüfung zur Zeit: Knopf und Takt überschreiben sich nicht
+	defer githubCheckMu.Unlock()
+	// Abfragegrenze von GitHub erreicht: bis zum Zeitpunkt keine API-Abfrage; die Version
+	// kommt weiter über raw.githubusercontent.com (nicht begrenzt)
+	startRetry := h.getUpdateSetting(ctx, githubRetryKey, "")
+	if err := h.githubBlocked(ctx); err != nil {
+		var rl *githubRateLimitError
+		if errors.As(err, &rl) {
+			fresh, cancelFresh := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+			defer cancelFresh()
+			h.recordLimitHint(fresh, rl)
+		}
+		return err
+	}
 	requestCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	var latest struct {
 		SHA string `json:"sha"`
 	}
 	if err := fetchGitHubJSON(requestCtx, "https://api.github.com/repos/"+updateRepository+"/commits/"+url.PathEscape(updateBranch()), &latest); err != nil {
+		var rl *githubRateLimitError
+		if errors.As(err, &rl) {
+			return h.handleGitHubLimit(ctx, rl)
+		}
 		h.recordUpdateCheckError(ctx, err)
 		return err
 	}
@@ -693,6 +723,10 @@ func (h *Handler) checkGitHubUpdate(ctx context.Context) error {
 	if h.buildCommit != "" && h.buildCommit != "unknown" {
 		endpoint := "https://api.github.com/repos/" + updateRepository + "/compare/" + url.PathEscape(h.buildCommit) + "..." + url.PathEscape(latestCommit)
 		if err := fetchGitHubJSON(requestCtx, endpoint, &result); err != nil {
+			var rl *githubRateLimitError
+			if errors.As(err, &rl) {
+				return h.handleGitHubLimit(ctx, rl)
+			}
 			h.recordUpdateCheckError(ctx, err)
 			return err
 		}
@@ -754,8 +788,14 @@ func (h *Handler) checkGitHubUpdate(ctx context.Context) error {
 	if err := h.setUpdateSetting(ctx, "update_comparison_commit_count", strconv.Itoa(commitCount)); err != nil {
 		return err
 	}
-	h.checkGitHubVersion(requestCtx)
+	_ = h.checkGitHubVersion(requestCtx)
 	_ = h.setUpdateSetting(ctx, "update_last_check_error", "")
+	// Sperre nur löschen, wenn sie seit dem Start dieser Prüfung nicht neu gesetzt wurde
+	if h.getUpdateSetting(ctx, githubRetryKey, "") == startRetry {
+		if err := h.setUpdateSetting(ctx, githubRetryKey, ""); err != nil {
+			componentLog("update").Warn().Err(err).Msg("github-sperre konnte nicht gelöscht werden")
+		}
+	}
 	return h.setUpdateSetting(ctx, "update_last_checked_at", time.Now().UTC().Format(time.RFC3339))
 }
 
@@ -772,6 +812,10 @@ func fetchGitHubJSON(ctx context.Context, endpoint string, target interface{}) e
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		if rl, ok := githubLimitFrom(resp, body, time.Now()); ok {
+			return rl
+		}
 		return fmt.Errorf("GitHub antwortet mit HTTP %d", resp.StatusCode)
 	}
 	return json.NewDecoder(resp.Body).Decode(target)

@@ -202,7 +202,7 @@ func TestSettingsFormMarked(t *testing.T) {
 	core := settingsTemplate(t, "core_settings.gohtml")
 	// jedes Einstellformular trägt das Merkmal im <form>-Tag (nur im neuen Rahmen)
 	mark := regexp.MustCompile(`<form [^>\n]*\{\{if \$\.NewFrame\}\} data-settings-form="(?:[^"{]|\{\{[^}]*\}\})+"\{\{end\}\}>`)
-	if n := len(mark.FindAllString(core, -1)); n != 13 {
+	if n := len(mark.FindAllString(core, -1)); n != 13 { // Tailnet-Namen ziehen mit 0.82.127 auf die Seite Tailnet
 		t.Errorf("core_settings.gohtml: %d markierte Formulare, erwartet 13", n)
 	}
 	for _, action := range []string{"/core/settings/due-dates", "/core/settings/infra-responsible", "/core/settings/setup-web",

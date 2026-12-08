@@ -97,7 +97,7 @@ var pageTemplateOf = map[string]pageTemplate{
 	// Detail (Handbuch: Kapitel mit Inhaltsverzeichnis)
 	"help": tplDetail,
 	// Einstellungen
-	"core": tplEinst, "serverconfig": tplEinst, "network": tplEinst, "backup": tplEinst, "roles": tplEinst,
+	"core": tplEinst, "serverconfig": tplEinst, "network": tplEinst, "tailnet": tplEinst, "backup": tplEinst, "roles": tplEinst,
 	"cleanup": tplEinst, "ui-catalog": tplEinst, "saver-device": tplEinst,
 	// Planung
 	"shifts": tplPlanung, "calendar": tplPlanung,

@@ -177,19 +177,33 @@ func fetchGitHubRawRef(ctx context.Context, ref, path string) (string, error) {
 // (PDH_UPDATE_BRANCH, Standard main) und deren Aenderungsprotokoll (als
 // Markdown; geparst und escaped wird erst bei der Anzeige). Fehler sind nicht
 // fatal: aeltere Staende haben noch keine VERSION-Datei.
-func (h *Handler) checkGitHubVersion(ctx context.Context) {
+func (h *Handler) checkGitHubVersion(ctx context.Context) bool {
 	latest, changelog := "", ""
-	v, err := fetchGitHubRawRef(ctx, updateBranch(), "VERSION")
+	// jeder Schritt mit eigenem Zeitbudget (höchstens das des übergebenen Kontexts)
+	step := func() (context.Context, context.CancelFunc) { return context.WithTimeout(ctx, githubStepTimeout) }
+	c1, cancel1 := step()
+	v, err := fetchGitHubRawRef(c1, updateBranch(), "VERSION")
+	cancel1()
 	if err == nil && validVersionRe.MatchString(strings.TrimSpace(v)) {
 		latest = strings.TrimSpace(v)
 		if compareVersions(latest, pdh.Version()) > 0 {
-			changelog, _ = fetchGitHubRawRef(ctx, updateBranch(), "CHANGELOG.md")
+			c2, cancel2 := step()
+			changelog, _ = fetchGitHubRawRef(c2, updateBranch(), "CHANGELOG.md")
+			cancel2()
 		}
 	} else if err != nil {
 		componentLog("system").Debug().Err(err).Msg("update-prüfung: VERSION auf GitHub nicht lesbar")
 	}
-	_ = h.setUpdateSetting(ctx, "update_latest_version", latest)
-	_ = h.setUpdateSetting(ctx, "update_latest_changelog", changelog)
+	saved := true
+	for _, kv := range [][2]string{{"update_latest_version", latest}, {"update_latest_changelog", changelog}} {
+		c3, cancel3 := step()
+		if err := h.setUpdateSetting(c3, kv[0], kv[1]); err != nil {
+			saved = false
+			componentLog("system").Warn().Err(err).Str("einstellung", kv[0]).Msg("update-prüfung: Version konnte nicht gespeichert werden")
+		}
+		cancel3()
+	}
+	return latest != "" && saved
 }
 
 // availableReleases: Versionen auf dem Update-Zweig, die neuer als die installierte sind.

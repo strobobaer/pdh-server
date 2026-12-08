@@ -158,6 +158,9 @@ type BaseData struct {
 	// Einstellungsseiten (Core- und Server-Einstellungen): Baum links – nur im neuen Rahmen,
 	// sonst nil (settings_types.go)
 	Settings *settingsFrame
+	// Personenseiten (Benutzer, Abteilungen & Gruppen, Organigramm, Rollen & Rechte): Baum links – nur
+	// im neuen Rahmen, sonst nil (people_tree.go, roles_tree.go)
+	People *peopleFrame
 	// Zählliste einer Inventur: was die Person gerade darf – Menüband (stock_stocktake.go)
 	Stocktake *stocktakeBand
 	// Hinweis auf die Seitenvorlage, nur für system.ui_defaults (page_templates.go)
@@ -183,6 +186,9 @@ func (b BaseData) SideTree() *treeView {
 	}
 	if b.Settings != nil && b.Settings.Tree != nil {
 		return b.Settings.Tree
+	}
+	if b.People != nil && b.People.Tree != nil {
+		return b.People.Tree
 	}
 	return nil
 }
@@ -703,6 +709,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/printers/{id}/client-check", h.PrinterClientCheckWeb)
 	r.Post("/admin/printers/{id}/test", h.PrinterTestWeb)
 	r.Get("/admin/printers/{id}/dymo-test", h.PrinterDymoTestWeb)
+	r.Get("/users/{id}/brief", h.UserBriefWeb) // Kurzansicht einer Person im neuen Rahmen (people_ribbon.go)
 	r.Get("/inventory/{id}/brief", h.PartBrief) // Kurzansicht unter der Zeile im neuen Rahmen (stock_brief.go)
 	r.Get("/inventory/{id}", h.PartDetailPage)
 	r.Get("/inventory/{id}/image-search", h.PartImageSearchWeb)
@@ -999,6 +1006,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/network/segments/{id}", h.NetworkSegmentSaveWeb)
 	r.Post("/admin/network/segments/{id}/delete", h.NetworkSegmentDeleteWeb)
 	r.Post("/admin/network/segments/{id}/esppdh-fw", h.NetworkESPPDHFwWeb) // Freigabe für ESPPDH-Updates in UniFi, sonst Ticket (esppdh_fw.go)
+	r.Get("/admin/network/tailnet", h.TailnetPage)                          // Seite „Tailnet“ (tailnet_page.go)
 	r.Post("/admin/network/card-mode", h.NetworkCardModeWeb)               // Karten nur über das Tailnet (auth_card_mode.go)
 	r.Post("/admin/network/wlans", h.NetworkWLANSaveWeb)
 	r.Post("/admin/network/wlans/{id}", h.NetworkWLANSaveWeb)
@@ -1336,6 +1344,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/core/settings/completion", h.CompletionSettingsWeb)
 	r.Post("/core/settings/easy-mode", h.EasyModeSettingsWeb)
 	r.Post("/core/settings/terminal", h.TerminalSettingsWeb)
+	r.Post("/core/settings/terminal/tailnet", h.TerminalTailnetWeb)
 	r.Post("/core/settings/defaults", h.DefaultsSaveWeb)
 	r.Get("/leitstaende", h.LeitstaendePage)
 	r.Get("/leitstaende/{id}", h.LeitstaendePage)
@@ -1840,6 +1849,7 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		b.quickOwn = h.ownQuick(r.Context(), areasUID)
 		b.quickFirm = h.firmQuick(r.Context())
 		h.attachSettingsTree(r, &b) // Einstellseiten: Baum links (settings_frame.go)
+		h.attachPeopleTree(r, &b)   // Personenseiten: Baum links (people_tree.go)
 		b.Ribbon = ribbonFor(&b)
 		b.TemplateTip = h.templateTipFor(r.Context(), &b)
 		b.UsersOnline, b.UsersTotal = h.presenceCounts(r.Context())
@@ -3999,6 +4009,25 @@ func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	// ?abteilung=<id>: Personen dieser Abteilung samt Unterabteilungen (nach users.department_id), "none" = ohne
+	// Abteilung; eine unbekannte Kennung liefert eine leere Liste (Baum links, people_tree.go).
+	deptSel := r.URL.Query().Get("abteilung")
+	var deptOf map[string]string
+	var deptSet map[string]bool
+	deptFailed := false // Zuordnung nicht lesbar: lieber keine Liste als eine falsche (K1)
+	if deptSel != "" {
+		var derr error
+		if deptOf, derr = h.userDepartmentIDs(ctx); derr != nil {
+			deptFailed = true
+		}
+		if deptSel != peopleNoneID {
+			// nur Abteilungen, die der Baum der Person zeigt (wie attachPeopleTree); eine
+			// ausgeblendete Oberabteilung ist so unbekannt wie eine erfundene Kennung (N1)
+			pAll, pIDs := h.peopleSight(r)
+			shown := peopleShownDepts(h.loadDepartments(ctx), h.peopleRows(r, pAll, pIDs, showInactive), pAll)
+			deptSet = deptSubtree(shown, deptSel)
+		}
+	}
 	data := UsersPageData{
 		BaseData:        h.baseData(r, "users", "Benutzerverwaltung", "Rollen"),
 		Filter:          filter,
@@ -4015,6 +4044,9 @@ func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	roleLabelByKey := h.roleLabelMap(ctx)
+	if deptFailed {
+		data.Note = tr(h.requestLang(r), "Die Abteilungen konnten gerade nicht gelesen werden. Bitte später noch einmal versuchen.")
+	}
 
 	allUsers, err := h.users.List(ctx)
 	if err == nil {
@@ -4040,7 +4072,9 @@ func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 			}
 			if (filter == "" || string(u.Role) == filter) &&
 				(deptFilter == "" || strings.EqualFold(strings.TrimSpace(u.Department), deptFilter)) &&
-				(groupMembers == nil || groupMembers[u.ID]) {
+				(groupMembers == nil || groupMembers[u.ID]) &&
+				!deptFailed &&
+				(deptSel == "" || (deptSel == peopleNoneID && deptOf[u.ID] == "") || (deptSel != peopleNoneID && deptSet[deptOf[u.ID]])) {
 				data.Users = append(data.Users, h.userView(r, u, roleLabelByKey, userNames, subordinateSet))
 			}
 		}
@@ -4366,6 +4400,7 @@ type RolesPageData struct {
 	RoleDepartments  map[string]string   // roleID -> departmentID
 	RoleTrainings    map[string][]string // roleKey -> Pflichtschulungen
 	Notice, Error    string
+	Sel              string // gewählte Rolle (?rolle=, nur neuer Rahmen): die Matrix zeigt nur ihre Spalte
 }
 
 // RoleColumn ist eine Rollen-Spalte der Berechtigungs-Matrix, angereichert
@@ -4471,6 +4506,14 @@ func (h *Handler) RolesPage(w http.ResponseWriter, r *http.Request) {
 		RoleTrainings:    h.roleTrainings(ctx),
 		Notice:           r.URL.Query().Get("notice"),
 		Error:            r.URL.Query().Get("error"),
+	}
+	if data.NewFrame && data.People != nil && data.People.Role != nil { // eine Rolle gewählt: nur ihre Spalte
+		for _, c := range data.Roles {
+			if c.Key == data.People.Role.Key { // nur eine Rolle, die in der Matrix steht, gilt als Auswahl (B5)
+				data.Sel, data.Roles = c.Key, []RoleColumn{c}
+				break
+			}
+		}
 	}
 	h.render(w, "roles", data)
 }
