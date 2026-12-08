@@ -58,18 +58,18 @@ func TestNetworkCardModeRendered(t *testing.T) {
 	seen := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
 	via := []tailnetTerminal{{Name: "Terminal A", Origin: "tailnet", SeenAt: seen}}
 	other := []tailnetTerminal{{Name: "Terminal B", Origin: "innen", SeenAt: seen}}
-	out := renderPage(t, tmpl, "tailnet", tailnetPageData{CardMode: cardModeView{State: "ZUSTAND", CanSet: true, CanOn: true, Via: via, Other: other, Lang: "de"}})
+	out := renderPage(t, tmpl, "tailnet", tailnetPageData{CanNet: true, CanTerms: true, CardMode: cardModeView{State: "ZUSTAND", CanSet: true, CanOn: true, Via: via, Other: other, Lang: "de"}})
 	for _, want := range []string{"Anmeldung mit Karte", "ZUSTAND", "Terminal A", "Terminal B", "kommt über das Tailnet", "kommt über das Firmennetz", `action="/admin/network/card-mode"`, `name="on" value="1"`, `name="back" value="tailnet"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("Karte enthält %q nicht", want)
 		}
 	}
 	// ohne Terminal im Tailnet: Grund statt Schalter; ohne Recht kein Schalter
-	out = renderPage(t, tmpl, "tailnet", tailnetPageData{CardMode: cardModeView{State: "Z", CanSet: true, Reason: "GRUND-X", Lang: "de"}})
+	out = renderPage(t, tmpl, "tailnet", tailnetPageData{CanNet: true, CanTerms: true, CardMode: cardModeView{State: "Z", CanSet: true, Reason: "GRUND-X", Lang: "de"}})
 	if !strings.Contains(out, "GRUND-X") || strings.Contains(out, `name="on" value="1"`) {
 		t.Error("ohne Tailnet-Terminal muss der Grund statt des Schalters stehen")
 	}
-	out = renderPage(t, tmpl, "tailnet", tailnetPageData{CardMode: cardModeView{State: "Z", CanOn: true, Via: via, Other: other, Lang: "de"}})
+	out = renderPage(t, tmpl, "tailnet", tailnetPageData{CanNet: true, CanTerms: true, CardMode: cardModeView{State: "Z", CanOn: true, Via: via, Other: other, Lang: "de"}})
 	if strings.Contains(out, `action="/admin/network/card-mode"`) {
 		t.Error("ohne Recht darf kein Schalter erscheinen")
 	}
@@ -77,7 +77,7 @@ func TestNetworkCardModeRendered(t *testing.T) {
 		t.Error("ohne Server-Einstellungen darf die Liste der Terminals nicht erscheinen")
 	}
 	// Schalter schon an: eigener Satz für die übrigen Terminals
-	out = renderPage(t, tmpl, "tailnet", tailnetPageData{CardMode: cardModeView{State: "Z", CanSet: true, TailnetOnly: true, Other: other, Lang: "de"}})
+	out = renderPage(t, tmpl, "tailnet", tailnetPageData{CanNet: true, CanTerms: true, CardMode: cardModeView{State: "Z", CanSet: true, TailnetOnly: true, Other: other, Lang: "de"}})
 	if !strings.Contains(out, "können sich deshalb nicht mehr mit Karte anmelden") || strings.Contains(out, "Mit dem Schalter") {
 		t.Error("bei eingeschaltetem Schalter muss der Satz für „an“ stehen")
 	}

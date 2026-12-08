@@ -26,6 +26,14 @@ import (
 // coreAllPerms: die Rechte, an denen Core-Abschnitte und ihre Schreibwege hängen.
 var coreAllPerms = []string{permManageRoles, permManageUsers, permDefaults, permSetupEdit, permDowntimeEdit, permOSUpdate, permTimeAdmin}
 
+// firstWith: Hinweis an das erste Blatt hängen (mit ? oder &, je nachdem ob die Adresse schon eine Abfrage hat).
+func firstWith(first, kv string) string {
+	if strings.Contains(first, "?") {
+		return first + "&" + kv
+	}
+	return first + "?" + kv
+}
+
 func TestCoreSettingsSingleRightsIntegration(t *testing.T) {
 	e := newSREnv(t)
 	secretDept := "CSGEHEIM" + e.sfx // Abteilungsliste des Abschluss-Assistenten
@@ -42,7 +50,7 @@ func TestCoreSettingsSingleRightsIntegration(t *testing.T) {
 		{"nur Rüstzeiten", e.person("cssetup", permSetupEdit), "ruestzeiten", "/core/settings?abschnitt=ruestzeiten"},
 		{"nur Stillstände", e.person("csdown", permDowntimeEdit), "stillstaende", "/core/settings?abschnitt=stillstaende"},
 		{"nur Zeiterfassung", e.person("cstime", permTimeAdmin), "zeiterfassung", "/core/settings?abschnitt=zeiterfassung"},
-		{"nur Benutzer verwalten", e.person("csusers", "system.manage_users"), "terminal", "/core/settings?abschnitt=terminal"},
+		{"nur Benutzer verwalten", e.person("csusers", "system.manage_users"), "terminal", tailnetPath}, // erstes sichtbares Blatt: die Seite Tailnet (Namen),
 		{"nur Standards für alle", e.person("csdef", permDefaults), "vorgaben", "/core/settings?abschnitt=vorgaben"},
 		{"anderes Recht", e.person("csother", "system.backup", "fieldsets.manage"), "-", ""},
 		{"nur Kategorien", e.person("cscat", "tickets.view"), "-", settingsLeafIndex["nav:categories"].Href},
@@ -147,8 +155,8 @@ func TestCoreSettingsSingleRightsIntegration(t *testing.T) {
 				// erste eigene Blatt (nicht alle Abschnitte mit grauem „Speichern“); Hinweis und Fehler gehen
 				// mit, Rückfragen (ask) nicht
 				for q, want := range map[string]string{
-					"?abschnitt=updates&ask=1&notice=x": p.first + "&notice=x",
-					"?abschnitt=quatsch&error=y":        p.first + "&error=y",
+					"?abschnitt=updates&ask=1&notice=x": firstWith(p.first, "notice=x"),
+					"?abschnitt=quatsch&error=y":        firstWith(p.first, "error=y"),
 					"?abschnitt=betriebssystem&ask=os":  p.first,
 				} {
 					if code, loc, _ := get(p.uid, q); code != http.StatusFound || loc != want {
