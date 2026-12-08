@@ -78,7 +78,14 @@ func cfdWebTokenFlag(s string) string {
 				continue
 			}
 			j++
+			j0 := j
 			j = cfdWebSkipSp(s, j, true) // nach token: / token= auch über den Zeilenumbruch (YAML)
+			if strings.ContainsAny(s[j0:j], "\r\n") && cfdWebKeyAt(s, j) {
+				// Folgezeile ist selbst ein Schlüssel: kein Wert, dort normal weitersuchen
+				b.WriteString(s[k:j0])
+				i = j0
+				continue
+			}
 			eq = true
 		}
 		b.WriteString(s[k:j])
@@ -688,4 +695,27 @@ func cfdWebSkipSp(s string, j int, nl bool) int {
 		j += w
 	}
 	return j
+}
+
+// cfdWebKeyAt: steht ab j ein Schlüssel (--flag oder Bezeichner, optionaler Leerraum, dann : oder =)?
+func cfdWebKeyAt(s string, j int) bool {
+	if strings.HasPrefix(s[j:], "--") {
+		return true
+	}
+	n := len(s)
+	if j < n && (s[j] == '"' || s[j] == '\'') {
+		j++
+	}
+	st := j
+	for j < n && (cfdWebAlnum(s[j]) || s[j] == '_' || s[j] == '.' || s[j] == '-') {
+		j++
+	}
+	if j == st {
+		return false
+	}
+	for j < n && (s[j] == '"' || s[j] == '\'') {
+		j++
+	}
+	j = cfdWebSkipSp(s, j, false)
+	return j < n && (s[j] == ':' || s[j] == '=')
 }

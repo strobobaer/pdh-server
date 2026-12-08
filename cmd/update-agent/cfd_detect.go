@@ -323,7 +323,14 @@ func cfdTokenFlag(s string) string {
 				continue
 			}
 			j++
+			j0 := j
 			j = cfdSkipSp(s, j, true) // nach token: / token= auch über den Zeilenumbruch (YAML)
+			if strings.ContainsAny(s[j0:j], "\r\n") && cfdKeyAt(s, j) {
+				// Folgezeile ist selbst ein Schlüssel: kein Wert, dort normal weitersuchen
+				b.WriteString(s[k:j0])
+				i = j0
+				continue
+			}
 			eq = true
 		}
 		b.WriteString(s[k:j])
@@ -388,4 +395,27 @@ func cfdSkipSp(s string, j int, nl bool) int {
 		j += w
 	}
 	return j
+}
+
+// cfdKeyAt: steht ab j ein Schlüssel (--flag oder Bezeichner, optionaler Leerraum, dann : oder =)?
+func cfdKeyAt(s string, j int) bool {
+	if strings.HasPrefix(s[j:], "--") {
+		return true
+	}
+	n := len(s)
+	if j < n && (s[j] == '"' || s[j] == '\'') {
+		j++
+	}
+	st := j
+	for j < n && (isAlnum(s[j]) || s[j] == '_' || s[j] == '.' || s[j] == '-') {
+		j++
+	}
+	if j == st {
+		return false
+	}
+	for j < n && (s[j] == '"' || s[j] == '\'') {
+		j++
+	}
+	j = cfdSkipSp(s, j, false)
+	return j < n && (s[j] == ':' || s[j] == '=')
 }
