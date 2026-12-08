@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
 )
 
@@ -95,9 +96,11 @@ func (h *Handler) TailnetPage(w http.ResponseWriter, r *http.Request) {
 		d.Err = tailnetMessage(lang, m) // feste Liste, nie Freitext aus der Adresse
 	}
 	d.Servers, d.NamesHint = h.tailnetCard(r.Context())
-	for i := range d.Servers { // nach einem Fehler beim Speichern: die eingegebenen Werte behalten
-		if v, ok := q["t."+d.Servers[i].Name]; ok && len(v) == 1 && len(v[0]) <= 200 {
-			d.Servers[i].Value = v[0]
+	if q.Get("m") != "" && d.CanNames && !h.Mirror().On { // nach einem Fehler beim Speichern: Eingaben behalten (nie für Leser, nie am Spiegel)
+		for i := range d.Servers {
+			if v, ok := q["t."+d.Servers[i].Name]; ok && len(v) == 1 && len(v[0]) <= 200 {
+				d.Servers[i].Value = v[0]
+			}
 		}
 	}
 	if d.CanTerms {
@@ -147,9 +150,17 @@ func tailnetErrKey(err error) string {
 func tailnetBackURL(notice, errKey string, form ...url.Values) string {
 	v := url.Values{}
 	if errKey != "" && len(form) == 1 {
-		for k, vals := range form[0] {
-			if n, ok := strings.CutPrefix(k, "tailnet."); ok && len(vals) == 1 && len(vals[0]) <= 200 && len(n) <= 40 {
+		keys := make([]string, 0, len(form[0]))
+		for k := range form[0] {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		kept := 0
+		for _, k := range keys { // höchstens 8 Felder, damit die Adresse klein bleibt
+			vals := form[0][k]
+			if n, ok := strings.CutPrefix(k, "tailnet."); ok && len(vals) == 1 && len(vals[0]) <= 200 && len(n) <= 40 && kept < 8 {
 				v.Set("t."+n, vals[0])
+				kept++
 			}
 		}
 	}

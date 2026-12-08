@@ -236,3 +236,38 @@ func TestTailnetPageMirrorReadOnly(t *testing.T) {
 		t.Error("Zustand muss am Spiegel sichtbar bleiben")
 	}
 }
+
+func TestParseTailnetServePicksOwnName(t *testing.T) {
+	raw := []byte(`{"TCP":{"443":{"HTTPS":true}},"Web":{"a.ts.net:443":{"Handlers":{"/":{"Proxy":"http://localhost:1"}}},"pdh.ts.net:443":{"Handlers":{"/":{"Proxy":"http://localhost:8090"}}},"pdh.ts.net:8443":{"Handlers":{"/":{"Proxy":"http://localhost:2"}}}},"AllowFunnel":{"pdh.ts.net:8443":true}}`)
+	for i := 0; i < 20; i++ { // nie vom Zufall der Map abhängig
+		var l tailnetLocal
+		parseTailnetServe(raw, "8090", "pdh.ts.net", &l)
+		if l.ServeProxy != "http://localhost:8090" || !l.ServeToPDH || !l.Funnel {
+			t.Fatalf("%+v", l)
+		}
+	}
+	// kein Handler für den eigenen Namen: kein Ziel, https grün wäre trügerisch -> ServeToPDH false
+	var l tailnetLocal
+	parseTailnetServe([]byte(`{"TCP":{"443":{"HTTPS":true}},"Web":{}}`), "8090", "pdh.ts.net", &l)
+	if !l.ServeHTTPS || l.ServeToPDH || l.ServeProxy != "" {
+		t.Errorf("%+v", l)
+	}
+}
+
+func TestFlagRejected(t *testing.T) {
+	if !flagRejected(errors.New("flag provided but not defined: -peers | exit status 2")) || flagRejected(errors.New("timeout")) {
+		t.Error("flagRejected")
+	}
+}
+
+func TestTailnetCardTerminalsOnlyWithRight(t *testing.T) {
+	cm := cardModeView{State: "Z", Lang: "de", CanSet: true, Other: []tailnetTerminal{{Name: "Geheim-Terminal"}}}
+	d := tailnetPageData{Lang: "de", CanNet: true, CanTerms: false, Local: tailnetLocal{Problem: tnMissing}, CardMode: cm}
+	if out := renderPage(t, loadTestTemplates(t), "tailnet", d); strings.Contains(out, "Geheim-Terminal") {
+		t.Error("Terminalname ohne hmi.manage sichtbar")
+	}
+	d.CanTerms = true
+	if out := renderPage(t, loadTestTemplates(t), "tailnet", d); !strings.Contains(out, "Geheim-Terminal") {
+		t.Error("Terminalname mit hmi.manage fehlt")
+	}
+}

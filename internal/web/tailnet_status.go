@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -210,7 +211,7 @@ func serveTargetIsPDH(proxy, port string) bool {
 	return p == port
 }
 
-func parseTailnetServe(raw []byte, pdhPort string, t *tailnetLocal) {
+func parseTailnetServe(raw []byte, pdhPort, selfName string, t *tailnetLocal) {
 	var sv tsServeJSON
 	if json.Unmarshal(raw, &sv) != nil {
 		return
@@ -220,11 +221,29 @@ func parseTailnetServe(raw []byte, pdhPort string, t *tailnetLocal) {
 	if p, ok := sv.TCP["443"]; ok && p.HTTPS {
 		t.ServeHTTPS = true
 	}
-	for hostport, w := range sv.Web {
-		if _, port, err := net.SplitHostPort(hostport); err != nil || port != "443" {
+	// Maßgeblich ist der Eintrag des eigenen Namens auf 443 (feste Reihenfolge, nie Map-Zufall);
+	// gibt es keinen, gilt der erste Eintrag auf 443 in sortierter Reihenfolge.
+	keys := make([]string, 0, len(sv.Web))
+	for k := range sv.Web {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	chosen := ""
+	for _, hostport := range keys {
+		host, port, err := net.SplitHostPort(hostport)
+		if err != nil || port != "443" {
 			continue
 		}
-		if h, ok := w.Handlers["/"]; ok {
+		if strings.EqualFold(strings.TrimSuffix(host, "."), selfName) && selfName != "" {
+			chosen = hostport
+			break
+		}
+		if chosen == "" {
+			chosen = hostport
+		}
+	}
+	if chosen != "" {
+		if h, ok := sv.Web[chosen].Handlers["/"]; ok {
 			t.ServeProxy = h.Proxy
 			if len(t.ServeProxy) > 120 {
 				t.ServeProxy = t.ServeProxy[:120]
@@ -232,11 +251,16 @@ func parseTailnetServe(raw []byte, pdhPort string, t *tailnetLocal) {
 			t.ServeToPDH = serveTargetIsPDH(h.Proxy, pdhPort)
 		}
 	}
-	for hostport, on := range sv.AllowFunnel {
-		if _, port, err := net.SplitHostPort(hostport); err == nil && port == "443" && on {
+	for _, on := range sv.AllowFunnel { // Funnel auf irgendeinem Port macht den Server öffentlich
+		if on {
 			t.Funnel = true
 		}
 	}
+}
+// flagRejected: lehnt die Tailscale-Version nur das Flag --peers ab?
+func flagRejected(err error) bool {
+	m := strings.ToLower(err.Error())
+	return strings.Contains(m, "flag provided but not defined") || strings.Contains(m, "unknown flag")
 }
 
 // readTailnetLocal fragt Tailscale dieses Servers ab (beide Aufrufe zugleich, Frist wenige Sekunden).
@@ -249,7 +273,7 @@ func readTailnetLocal(ctx context.Context) tailnetLocal {
 	go func() {
 		defer wg.Done()
 		rawSt, errSt = tailnetRunner(ctx, "status", "--json", "--peers=false")
-		if errSt != nil && classifyTailnetErr(errSt) == tnUnknown { // ältere Version ohne --peers
+		if errSt != nil && flagRejected(errSt) { // ältere Version ohne --peers
 			rawSt, errSt = tailnetRunner(ctx, "status", "--json")
 		}
 	}()
@@ -279,7 +303,7 @@ func readTailnetLocal(ctx context.Context) tailnetLocal {
 		}
 	}
 	if errSv == nil {
-		parseTailnetServe(rawSv, pdhServerPort(), &t)
+		parseTailnetServe(rawSv, pdhServerPort(), t.Name, &t)
 	}
 	return t
 }
@@ -301,6 +325,13 @@ func tailnetLocalCached(ctx context.Context) tailnetLocal {
 	}
 	tnCacheMu.Unlock()
 	v, _, _ := tnFlight.Do("tailnet", func() (any, error) {
+		tnCacheMu.Lock()
+		if !tnCacheAt.IsZero() && time.Since(tnCacheAt) < tailnetCacheFor {
+			v := tnCacheVal
+			tnCacheMu.Unlock()
+			return v, nil
+		}
+		tnCacheMu.Unlock()
 		// vom Aufruf unabhängig: bricht ein Besucher ab, bekommen die anderen trotzdem ein Ergebnis
 		t := readTailnetLocal(context.WithoutCancel(ctx))
 		tnCacheMu.Lock()

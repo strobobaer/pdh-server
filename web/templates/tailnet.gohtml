@@ -29,7 +29,7 @@
 <div class="tn-box">
   {{template "origin_hint" .Origin}}
   {{if not .Settings}}<h1 style="font-size:var(--fs-xl);font-weight:600"><i class="ti ti-world-share" aria-hidden="true"></i> {{t "Tailnet"}}</h1>{{end}}
-  <p class="tn-note" style="margin-top:var(--sp-1)">{{t "Alles zum Tailnet an einer Stelle: wie dieser Server im Tailnet steht, unter welchem Namen die Terminals ihn erreichen und welche Terminals über das Tailnet kommen. Das PDH liest hier nur und meldet nichts bei Tailscale an."}} {{t "Das Datennetz (Daten zwischen PDH-Servern über das Tailnet) steht unter"}} {{if .CanDataNet}}<a href="/datanet">{{t "Datennetz"}}</a>{{else}}{{t "Datennetz"}}{{end}}.</p>
+  <p class="tn-note" style="margin-top:var(--sp-1)">{{t "Alles zum Tailnet an einer Stelle: wie dieser Server im Tailnet steht, unter welchem Namen die Terminals ihn erreichen und welche Terminals über das Tailnet kommen. Das PDH liest hier nur und meldet nichts bei Tailscale an."}} {{t "Das Datennetz (Fremddatenbanken im Werk über das Tailnet) steht unter"}} {{if .CanDataNet}}<a href="/datanet">{{t "Datennetz"}}</a>{{else}}{{t "Datennetz"}}{{end}}.</p>
 </div>
 
 {{if .Mirror}}<div class="card tn-box" role="status"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t "Dies ist der Spiegelserver: Hier ist alles nur zum Lesen. Am aktiven Server ändern."}}</div>{{end}}
@@ -51,7 +51,7 @@
   </dl>
   {{if .Local.Funnel}}<p class="tn-note tn-err" role="alert" style="margin:var(--sp-3) 0 0"><i class="ti ti-alert-octagon" aria-hidden="true"></i> {{t "Funnel ist eingeschaltet: Der Server ist öffentlich im Internet erreichbar. Bitte abschalten: tailscale funnel --https=443 off"}}</p>{{end}}
   {{if and .Local.LoggedIn .Local.ServeKnown (not .Local.ServeHTTPS)}}<p class="tn-note" style="margin:var(--sp-3) 0 0">{{t "Ohne „tailscale serve“ für https erreichen die Terminals den Server nicht über den Tailnet-Namen. Die Einrichtung steht im Handbuch, Kapitel „Tailnet“."}}</p>{{end}}
-  {{if and .Local.LoggedIn .Local.ServeProxy (not .Local.ServeToPDH)}}<p class="tn-note tn-warn" style="margin:var(--sp-3) 0 0"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{t "„tailscale serve“ zeigt nicht auf dieses PDH. Prüfe das Ziel (Handbuch, Kapitel „Tailnet“)."}}</p>{{end}}
+  {{if and .Local.LoggedIn .Local.ServeHTTPS (not .Local.ServeToPDH)}}<p class="tn-note tn-warn" style="margin:var(--sp-3) 0 0"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{t "„tailscale serve“ zeigt nicht auf dieses PDH. Prüfe das Ziel (Handbuch, Kapitel „Tailnet“)."}}</p>{{end}}
   {{end}}
 </div>
 {{end}}
@@ -85,8 +85,8 @@
   <p style="font-size:var(--fs-sm);margin:0 0 var(--sp-2)">{{.CardMode.State}}</p>
   {{if .CardMode.CanSet}}
   {{if .CardMode.Other}}<div class="rec-sub tn-warn" role="alert" style="margin-bottom:var(--sp-2)"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{if .CardMode.TailnetOnly}}{{t "Diese Terminals kommen nicht über das Tailnet und können sich deshalb nicht mehr mit Karte anmelden:"}}{{else}}{{t "Diese Terminals kommen nicht über das Tailnet. Mit dem Schalter „Karten nur über das Tailnet“ können sie sich nicht mehr mit Karte anmelden:"}}{{end}}</div>
-  <ul class="tn-bullets">{{range .CardMode.Other}}<li><b>{{.Name}}</b> – {{.OriginText $.CardMode.Lang}}{{if .SeenText}} ({{t "zuletzt"}} {{.SeenText}}){{end}}</li>{{end}}</ul>{{end}}
-  {{if .CardMode.Via}}<ul class="tn-bullets">{{range .CardMode.Via}}<li><b>{{.Name}}</b> – {{.OriginText $.CardMode.Lang}} ({{t "zuletzt"}} {{.SeenText}})</li>{{end}}</ul>{{end}}
+  {{if .CanTerms}}<ul class="tn-bullets">{{range .CardMode.Other}}<li><b>{{.Name}}</b> – {{.OriginText $.CardMode.Lang}}{{if .SeenText}} ({{t "zuletzt"}} {{.SeenText}}){{end}}</li>{{end}}</ul>{{end}}{{end}}
+  {{if and .CanTerms .CardMode.Via}}<ul class="tn-bullets">{{range .CardMode.Via}}<li><b>{{.Name}}</b> – {{.OriginText $.CardMode.Lang}} ({{t "zuletzt"}} {{.SeenText}})</li>{{end}}</ul>{{end}}
   {{if .Mirror}}<div class="rec-sub">{{t "Am Spiegelserver nur zum Lesen: Am aktiven Server ändern."}}</div>
   {{else if .CardMode.TailnetOnly}}
   <form method="POST" action="/admin/network/card-mode"><input type="hidden" name="back" value="tailnet"><input type="hidden" name="on" value="0"><button class="btn btn-small" type="submit"><i class="ti ti-power" aria-hidden="true"></i> {{t "Karten wieder wie in den Netzen eingestellt zulassen"}}</button></form>

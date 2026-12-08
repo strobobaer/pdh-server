@@ -2711,7 +2711,7 @@
  "Am Spiegelserver nur zum Lesen: Am aktiven Server ändern.": "Yedek sunucuda salt okunur: etkin sunucuda değiştirin.",
  "Ändern dürfen nur Benutzer mit dem Recht „Benutzer verwalten“ überall.": "Yalnızca her yerde “Kullanıcıları yönet” yetkisi olan kullanıcılar değiştirebilir.",
  "Anmeldung mit Karte": "Kartla giriş",
- "Das Datennetz (Daten zwischen PDH-Servern über das Tailnet) steht unter": "Veri ağı (PDH sunucuları arasındaki veriler, tailnet üzerinden) şurada:",
+ "Das Datennetz (Fremddatenbanken im Werk über das Tailnet) steht unter": "Veri ağı (tesisteki harici veritabanları, tailnet üzerinden) şurada:",
  "Den Schalter bedient, wer die Server-Einstellungen bearbeiten darf. Die Netze mit dem Haken „Karten erlaubt“ stehen auf der Seite": "Anahtarı sunucu ayarlarını düzenleyebilen kişi kullanır. “Kartlara izin ver” işaretli ağlar şu sayfadadır:",
  "Der Server meldet sich als Spiegel, ist aber nicht im Verbund eingerichtet – bitte pdh-ha prüfen.": "Sunucu kendini yedek olarak bildiriyor ancak kümede kurulu değil – lütfen pdh-ha'yı kontrol edin.",
  "Der Zugriff auf Tailscale ist verweigert: der Dienstbenutzer des PDH darf Tailscale nicht abfragen.": "Tailscale erişimi reddedildi: PDH hizmet kullanıcısının Tailscale'i sorgulama izni yok.",

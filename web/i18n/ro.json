@@ -2711,7 +2711,7 @@
  "Am Spiegelserver nur zum Lesen: Am aktiven Server ändern.": "Doar citire pe serverul oglindă: modifică pe serverul activ.",
  "Ändern dürfen nur Benutzer mit dem Recht „Benutzer verwalten“ überall.": "Doar utilizatorii cu dreptul „Gestionare utilizatori” peste tot pot modifica.",
  "Anmeldung mit Karte": "Autentificare cu card",
- "Das Datennetz (Daten zwischen PDH-Servern über das Tailnet) steht unter": "Rețeaua de date (date între serverele PDH prin tailnet) se găsește la",
+ "Das Datennetz (Fremddatenbanken im Werk über das Tailnet) steht unter": "Rețeaua de date (baze de date externe din fabrică prin tailnet) se găsește la",
  "Den Schalter bedient, wer die Server-Einstellungen bearbeiten darf. Die Netze mit dem Haken „Karten erlaubt“ stehen auf der Seite": "Comutatorul îl folosește cine poate edita setările serverului. Rețelele cu bifa „Carduri permise” sunt pe pagina",
  "Der Server meldet sich als Spiegel, ist aber nicht im Verbund eingerichtet – bitte pdh-ha prüfen.": "Serverul se declară oglindă, dar nu este configurat în cluster – verifică pdh-ha.",
  "Der Zugriff auf Tailscale ist verweigert: der Dienstbenutzer des PDH darf Tailscale nicht abfragen.": "Accesul la Tailscale este refuzat: utilizatorul de serviciu al PDH nu are voie să interogheze Tailscale.",

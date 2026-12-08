@@ -2711,7 +2711,7 @@
  "Am Spiegelserver nur zum Lesen: Am aktiven Server ändern.": "Read-only on the mirror server: change it on the active server.",
  "Ändern dürfen nur Benutzer mit dem Recht „Benutzer verwalten“ überall.": "Only users with the right “Manage users” everywhere may change this.",
  "Anmeldung mit Karte": "Login with card",
- "Das Datennetz (Daten zwischen PDH-Servern über das Tailnet) steht unter": "The data network (data between PDH servers over the tailnet) is found under",
+ "Das Datennetz (Fremddatenbanken im Werk über das Tailnet) steht unter": "The data network (external databases at the plant over the tailnet) is found under",
  "Den Schalter bedient, wer die Server-Einstellungen bearbeiten darf. Die Netze mit dem Haken „Karten erlaubt“ stehen auf der Seite": "The switch is operated by whoever may edit the server settings. The networks with the tick “Cards allowed” are on the page",
  "Der Server meldet sich als Spiegel, ist aber nicht im Verbund eingerichtet – bitte pdh-ha prüfen.": "The server reports itself as a mirror but is not set up in the cluster – please check pdh-ha.",
  "Der Zugriff auf Tailscale ist verweigert: der Dienstbenutzer des PDH darf Tailscale nicht abfragen.": "Access to Tailscale is denied: the PDH service user may not query Tailscale.",

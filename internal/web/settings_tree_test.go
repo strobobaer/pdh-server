@@ -323,7 +323,7 @@ func TestSettingsTreeRights(t *testing.T) {
 		Defaults: true, SetupEdit: true, DowntimeEdit: true, TimeAdmin: true, Unifi: true, Omada: true, SNMP: true}
 	for _, ls := range visibleSettingsLeaves(t, buildSettingsTree(noNav, settingsSel{}, "de")) {
 		for _, k := range ls {
-			if strings.HasPrefix(k, "nav:") {
+			if strings.HasPrefix(k, "nav:") && k != "nav:tailnet" { // Tailnet: auch für „Benutzer verwalten“ (mayViewTailnet)
 				t.Errorf("Nav == nil zeigt %s", k)
 			}
 		}
@@ -461,5 +461,20 @@ func TestSettingsTreeSingleRightsPKIFieldSets(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestSettingsTreeTailnetLeaf(t *testing.T) {
+	for name, c := range map[string]settingsCan{
+		"nur Benutzer verwalten": {ManageUsers: true},
+		"nur Netzwerk":            {Nav: func(k string) bool { return k == "tailnet" }},
+		"beides":                 {ManageUsers: true, Nav: func(string) bool { return true }},
+		} {
+		if !tailnetLeaf().Show(c) {
+			t.Errorf("%s: Blatt fehlt", name)
+		}
+	}
+	if tailnetLeaf().Show(settingsCan{}) || tailnetLeaf().Show(settingsCan{Nav: func(string) bool { return false }}) {
+		t.Error("ohne Recht sichtbar")
 	}
 }

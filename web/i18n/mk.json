@@ -2711,7 +2711,7 @@
  "Am Spiegelserver nur zum Lesen: Am aktiven Server ändern.": "Само за читање на огледалниот сервер: променете на активниот сервер.",
  "Ändern dürfen nur Benutzer mit dem Recht „Benutzer verwalten“ überall.": "Само корисници со правото „Управување со корисници“ насекаде можат да менуваат.",
  "Anmeldung mit Karte": "Најава со картичка",
- "Das Datennetz (Daten zwischen PDH-Servern über das Tailnet) steht unter": "Мрежата за податоци (податоци меѓу PDH-серверите преку tailnet) се наоѓа под",
+ "Das Datennetz (Fremddatenbanken im Werk über das Tailnet) steht unter": "Мрежата за податоци (надворешни бази на податоци во погонот преку tailnet) се наоѓа под",
  "Den Schalter bedient, wer die Server-Einstellungen bearbeiten darf. Die Netze mit dem Haken „Karten erlaubt“ stehen auf der Seite": "Прекинувачот го користи тој што смее да ги уредува поставките на серверот. Мрежите со ознаката „Картички дозволени“ се на страницата",
  "Der Server meldet sich als Spiegel, ist aber nicht im Verbund eingerichtet – bitte pdh-ha prüfen.": "Серверот се пријавува како огледало, но не е поставен во кластерот – проверете pdh-ha.",
  "Der Zugriff auf Tailscale ist verweigert: der Dienstbenutzer des PDH darf Tailscale nicht abfragen.": "Пристапот до Tailscale е одбиен: сервисниот корисник на PDH нема право да го пребарува Tailscale.",
