@@ -121,8 +121,8 @@
       <div class="card-title"><i class="ti ti-paperclip"></i> Fotos &amp; Dokumente</div>
       <div id="attachments-{{.Task.ID}}" data-attach-ref="maintenance_task:{{.Task.ID}}" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;min-height:20px"></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <label class="md-upload"><i class="ti ti-photo"></i>Galerie<input type="file" accept="image/*" multiple hidden onchange="uploadFiles(this,'maintenance_task','{{.Task.ID}}')"></label>
-        <label class="md-upload"><i class="ti ti-camera"></i>Kamera<input type="file" accept="image/*" capture="environment" hidden onchange="uploadFiles(this,'maintenance_task','{{.Task.ID}}')"></label>
+        <label class="md-upload"><i class="ti ti-photo"></i>Galerie<input type="file" accept="image/*" multiple hidden onchange="uploadFiles(this,'maintenance_task','{{.Task.ID}}')" data-max-total-mb="60"></label>
+        <label class="md-upload"><i class="ti ti-camera"></i>Kamera<input type="file" accept="image/*" capture="environment" hidden onchange="uploadFiles(this,'maintenance_task','{{.Task.ID}}')" data-max-total-mb="60"></label>
       </div>
     </div>
   </div>

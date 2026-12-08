@@ -374,9 +374,9 @@
     <div class="card-title"><span><i class="ti ti-paperclip"></i> Fotos, Datenblätter, Zeichnungen</span></div>
     <div id="attachments-{{$p.ID}}" data-attach-ref="inventory:{{$p.ID}}" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;min-height:20px"></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-photo"></i> Galerie<input type="file" accept="image/*" multiple style="display:none" onchange="uploadFiles(this,'inventory','{{$p.ID}}')"></label>
-      <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-camera"></i> Kamera<input type="file" accept="image/*" capture="environment" style="display:none" onchange="uploadFiles(this,'inventory','{{$p.ID}}')"></label>
-      <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-file-upload"></i> Dokument<input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx" multiple style="display:none" onchange="uploadFiles(this,'inventory','{{$p.ID}}')"></label>
+      <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-photo"></i> Galerie<input type="file" accept="image/*" multiple style="display:none" onchange="uploadFiles(this,'inventory','{{$p.ID}}')" data-max-total-mb="60"></label>
+      <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-camera"></i> Kamera<input type="file" accept="image/*" capture="environment" style="display:none" onchange="uploadFiles(this,'inventory','{{$p.ID}}')" data-max-total-mb="60"></label>
+      <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-file-upload"></i> Dokument<input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx" multiple style="display:none" onchange="uploadFiles(this,'inventory','{{$p.ID}}')" data-max-total-mb="60"></label>
       {{if .CanEdit}}
       <button type="button" class="btn btn-small btn-primary" onclick="openDocPicker()"><i class="ti ti-world-search"></i> Datenblatt &amp; Handbuch suchen</button>
       <button type="button" class="btn btn-small" id="pd-refresh-all" onclick="pdhRefreshDoc('{{$p.ID}}','all',this)" title="Alle aus dem Internet übernommenen Dokumente neu laden – ersetzt sie nur, wenn der Anbieter eine neue Fassung hat"><i class="ti ti-refresh"></i> Alle aktualisieren</button>
@@ -431,8 +431,8 @@
       </form>
       <form method="post" action="/inventory/{{$p.ID}}/image" enctype="multipart/form-data" style="display:flex;gap:6px">
         <input type="hidden" name="tab" value="master">
-        <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Datei<input type="file" name="file" accept="image/*" style="display:none" onchange="this.form.submit()"></label>
-        <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-camera"></i> Kamera<input type="file" name="file" accept="image/*" capture="environment" style="display:none" onchange="this.form.submit()"></label>
+        <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Datei<input type="file" name="file" accept="image/*" data-max-mb="8" style="display:none" onchange="if(!window.pdhImage||!pdhImage.submitForm(this.form))this.form.submit()"></label>
+        <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-camera"></i> Kamera<input type="file" name="file" accept="image/*" capture="environment" data-max-mb="8" style="display:none" onchange="if(!window.pdhImage||!pdhImage.submitForm(this.form))this.form.submit()"></label>
       </form>
       {{if $p.ImageURL}}
       <form method="post" action="/inventory/{{$p.ID}}/image" onsubmit="return confirm('Teilebild entfernen? (bleibt unter Dokumente erhalten)')">

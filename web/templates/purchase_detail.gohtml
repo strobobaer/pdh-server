@@ -176,7 +176,7 @@
   {{if or $ed .CanReceive}}
   <div class="pd-actions">
     <select class="form-input" id="pd-doc-kind" style="width:auto" aria-label="Art des Dokuments"><option>Angebot</option><option>Bestellung</option><option>Auftragsbestätigung</option><option>Lieferschein</option><option>Sonstiges</option></select>
-    <label class="btn btn-small"><i class="ti ti-upload"></i> Datei anhängen<input type="file" id="pd-doc-file" accept=".pdf,image/*" hidden onchange="pdUpload(this)"></label>
+    <label class="btn btn-small"><i class="ti ti-upload"></i> Datei anhängen<input type="file" id="pd-doc-file" accept=".pdf,image/*" hidden onchange="pdUpload(this)" data-max-total-mb="60"></label>
   </div>
   {{end}}
 </div>
@@ -235,10 +235,11 @@ async function pdDocs(){
 }
 async function pdUpload(inp){
   if(!inp.files.length) return;
-  const fd = new FormData(); fd.append('files', inp.files[0]); fd.append('caption', document.getElementById('pd-doc-kind').value);
+  const tok = window.pdhImage ? pdhImage.begin(inp) : null, sent = [inp.files[0]]; // die Datei dieser Anfrage; eine alte Antwort leert eine neuere Auswahl nicht
+  const fd = new FormData(); fd.append('files', sent[0]); fd.append('caption', document.getElementById('pd-doc-kind').value);
   const res = await fetch('/api/v1/attachments/purchase_order/' + PD_ID, {method: 'POST', body: fd, credentials: 'same-origin'});
-  if(!res.ok) alert('Hochladen fehlgeschlagen: ' + (await res.text()));
-  inp.value = ''; pdDocs();
+  if(!res.ok) alert((res.status === 413 && window.pdhImage && pdhImage.failText(413, sent, res)) || ('Hochladen fehlgeschlagen: ' + await res.text()));
+  if(tok) tok.clear(); else inp.value = ''; pdDocs();
 }
 pdDocs();
 </script>

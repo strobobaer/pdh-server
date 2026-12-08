@@ -2642,6 +2642,17 @@ und 3 drückt bis auf Weiteres der Anwender.
     am Spiegel keine Formulare; Prüfkonto gesperrt). Offen: 202 (Anwender, mit Sicherung).
     Test-Hinweis: `TestPeopleTreeSightIntegration` wird in einer wiederverwendeten Prüfdatenbank
     mit vielen Restbenutzern rot, auf frischer Datenbank grün.
+73. **0.82.129 Fotos verkleinern, Grenzen melden** (Branch `feature/bilder-verkleinern`, gebaut als
+    0.82.127; keine Migration, kein neues Recht): `web/static/ui/pdh-image.js` verkleinert JPEG-Fotos
+    ab 1 MB vor dem Hochladen auf 2560 px (EXIF entfernt, Drehung beachtet; Inhaltsprüfung statt
+    Dateiname, HEIC unverändert, über 50 Megapixel unverändert), prüft Einzel- und Gesamtgrenze
+    (20 MB je Datei, 60 MB zusammen) und meldet sie mit Dateinamen in der Statusleiste;
+    `submitForm` lädt Teilebild, Profilbild und Logo ohne Seitenwechsel (Sperre je Formular).
+    Server antwortet bei zu großen Anhängen mit 413 und Grund (`internal/modules/attachments`).
+    `scripts/configure-pdh-nginx-websockets.sh` trägt genau einmal `client_max_body_size 64m` in
+    `location /` des PDH-Server-Blocks ein (bricht bei `include`, mehreren Treffern oder eigener
+    Grenze ab, nimmt bei `nginx -t`-Fehler alles zurück); das Update setzt die Grenze nicht selbst –
+    bestehende Server einmal von Hand einrichten. Codex sieben Runden (Freigabe in Runde 7).
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.

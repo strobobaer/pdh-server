@@ -513,7 +513,7 @@
     <div id="attachments-{{$p.ID}}" data-attach-ref="business_partner:{{$p.ID}}" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;min-height:20px"></div>
     {{if .CanEdit}}
     <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-file-upload"></i> Dokument hochladen
-      <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,image/*" multiple style="display:none" onchange="uploadFiles(this,'business_partner','{{$p.ID}}')"></label>
+      <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,image/*" multiple style="display:none" onchange="uploadFiles(this,'business_partner','{{$p.ID}}')" data-max-total-mb="60"></label>
     {{end}}
   </div>
 </div>

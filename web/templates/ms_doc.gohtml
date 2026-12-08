@@ -153,7 +153,7 @@
   <div class="card">
     <div class="card-title"><span><i class="ti ti-paperclip"></i> Dateien (Vorlagen, Original-Dokumente, Prozessgrafiken)</span></div>
     <div id="attachments-{{$d.ID}}" data-attach-ref="ms_document:{{$d.ID}}" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;min-height:20px"></div>
-    {{if .CanEdit}}<label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Datei hochladen<input type="file" multiple style="display:none" onchange="uploadFiles(this,'ms_document','{{$d.ID}}')"></label>{{end}}
+    {{if .CanEdit}}<label class="btn btn-small" style="cursor:pointer"><i class="ti ti-upload"></i> Datei hochladen<input type="file" multiple style="display:none" onchange="uploadFiles(this,'ms_document','{{$d.ID}}')" data-max-total-mb="60"></label>{{end}}
   </div>
 </div>
 

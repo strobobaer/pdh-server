@@ -13,6 +13,7 @@
     "userKey" .UserKey
     "icons" iconMap
     "kinds" kindsBoot
+    "upload" uploadBoot
     "faultID" .FaultID
     "copilotConn" .CopilotConn
     "copilotRef" .CopilotRef
@@ -236,6 +237,17 @@
       "Grafana-Folien zeigt der Bildschirmschoner nicht." (t "Grafana-Folien zeigt der Bildschirmschoner nicht.")
       "Im Bau" (t "Im Bau")
       "im Bau, kein Zugang" (t "im Bau, kein Zugang")
+      "Datei zu groß (%s MB) – höchstens %s MB je Datei." (t "Datei zu groß (%s MB) – höchstens %s MB je Datei.")
+      "Zusammen zu groß (%s MB) – höchstens %s MB auf einmal." (t "Zusammen zu groß (%s MB) – höchstens %s MB auf einmal.")
+      "Die Datei ist zu groß für den Server – höchstens %s MB je Datei, zusammen höchstens %s MB." (t "Die Datei ist zu groß für den Server – höchstens %s MB je Datei, zusammen höchstens %s MB.")
+      "Die Datei ist für den Server zu groß. Bitte kleiner speichern oder den Administrator bitten, die Grenze zu erhöhen." (t "Die Datei ist für den Server zu groß. Bitte kleiner speichern oder den Administrator bitten, die Grenze zu erhöhen.")
+      "Die Dateien wurden nicht angehängt, weil du inzwischen in einen anderen Chat gewechselt hast." (t "Die Dateien wurden nicht angehängt, weil du inzwischen in einen anderen Chat gewechselt hast.")
+      "Bereit" (t "Bereit")
+      "Keine Fehler" (t "Keine Fehler")
+      "Bilder werden verkleinert …" (t "Bilder werden verkleinert …")
+      "Bilder verkleinert" (t "Bilder verkleinert")
+      "Nicht hochgeladen, weil zu groß: %s" (t "Nicht hochgeladen, weil zu groß: %s")
+      "Upload fehlgeschlagen" (t "Upload fehlgeschlagen")
     )}}</script>
 <script>
 window.PDH_BOOT = JSON.parse(document.getElementById('pdh-boot').textContent);
@@ -458,6 +470,7 @@ table,.li,.act-item,.rec-row{zoom:var(--row-scale,1)}
 </footer>{{end}}
 {{/* Skripte am Seitenende samt Block "scripts" der Seiten */}}
 {{define "ui-scripts"}}<script src="{{uiURL "pdh-app.js"}}"></script>
+<script src="{{uiURL "pdh-image.js"}}"></script>
 <script src="{{uiURL "pdh-viewer.js"}}"></script>
 <script src="{{uiURL "pdh-tree-drag.js"}}"></script>
 <script src="{{uiURL "pdh-board.js"}}"></script>
