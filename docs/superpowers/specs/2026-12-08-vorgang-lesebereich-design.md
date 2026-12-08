@@ -8,6 +8,7 @@ Stand 08.12.2026, Branch `feature/vorgang-lesebereich`.
 - Auf die Frage nach „Mitteilungen“: „als spalte neben dem Vorgang typen der meldungen farblich gekennzeichnet. wie in outlook eben“, gemeint sind Chat-Nachrichten zum Vorgang, Verlauf (Historie) und verknüpfte Störmeldungen. Darstellung: „Abschnitte untereinander“.
 - „es soll auch wenn ich im Kachelmodus bin bei angewählter kachel unten die möglichkeit bestehen eine Meldung zu ergänzen und alle zum Vorgang gehörenden Meldungen sollen dort wie eben beschrieben aufgeführt werden (text, zeitpunkt, art, meldender)“. Kachelmodus heißt dabei „beides“: das Board und die Kacheln (Widgets) auf Startseite und Leitstand.
 - „Meldung ergänzen“ mit den Arten: Kommentar, Maßnahme, Ursache.
+- Nachtrag: „auch soll der Kachelmodus in den cockpits im Anlagen stamm in der Infrastruktur, bei eingabe einer Lösung nachfragen ob der Vorgang beendet werden soll dann den assistenten dafür starten bei nein nicht“
 
 ## Bestand
 
@@ -42,10 +43,14 @@ Der Baustein heißt `widgets/work_feed.gohtml` mit `work_feed.go` und wird über
 
 Das Feld steht unter dem Baustein, aber nur, wenn die Person schreiben darf (siehe Rechte).
 
-- Bedienelemente: Auswahl der Art (Kommentar | Maßnahme | Ursache), ein Textfeld und „Hinzufügen“.
+- Bedienelemente: Auswahl der Art (Kommentar | Maßnahme | Ursache | Lösung), ein Textfeld und „Hinzufügen“.
 - Danach lädt der Baustein neu und der neue Eintrag steht oben.
 - Kommentar und Maßnahme legen je einen neuen Eintrag an.
 - Ursache ergänzt das Feld `root_cause`. Vorhandener Text bleibt erhalten, der neue Text kommt in einer eigenen Zeile mit Datum und Name dazu. Die Änderung steht im Verlauf.
+- Lösung ergänzt das Feld Lösung des Vorgangs, genau wie die Ursache: mit Datum und Name, im Verlauf. Danach fragt das PDH „Vorgang jetzt beenden?“.
+  - **Ja** öffnet den Fertigstellen-Assistenten dieses Vorgangs, mit der eingetragenen Lösung vorbelegt. Der Assistent prüft wie bisher Recht, Material und Zeit.
+  - **Nein** schließt nur die Frage, der Vorgang bleibt offen.
+  - Ohne Recht zum Fertigstellen und bei einem schon erledigten Vorgang entfällt die Frage.
 - Kommentare auch bei Aufgaben und Wartung: neue Tabellen `task_comments` und `maintenance_task_comments` per Migration, gleich gebaut wie `fault_comments`. Rüstzeiten bekommen keine Meldungen, dort entfällt das Feld.
 - An archivierten Vorgängen gibt es kein Feld, dort gilt der Schreibschutz 423 wie bisher.
 - Am Spiegel und während der Wartung gilt `mirrorGate`.
@@ -57,7 +62,8 @@ Das Feld steht unter dem Baustein, aber nur, wenn die Person schreiben darf (sie
    - Schmaler als 1200 px klappt der Baustein wie heute unter der Zeile auf.
 2. **Board:** Eine angewählte Karte zeigt den Baustein in einem Bereich unten.
    - Bei Mehrfachauswahl zeigt der Bereich „N Vorgänge gewählt“, keinen Baustein.
-3. **Kacheln auf Startseite und Leitstand:** Ein Klick auf einen Vorgang in einem Listen-Widget zeigt den Baustein unten im Widget bzw. darunter.
+3. **Cockpit der Anlage (Infrastruktur):** Die Vorgänge einer Anlage, im Cockpit und im Reiter „Vorgänge“, zeigen den Baustein in der Kachel- bzw. Kartenansicht unten, wie im Board.
+4. **Kacheln auf Startseite und Leitstand:** Ein Klick auf einen Vorgang in einem Listen-Widget zeigt den Baustein unten im Widget bzw. darunter.
    - Ohne Anmeldung (Leitstand als Gast) gibt es nur den Lesebereich, wenn die Sicht des Leitstands es heute schon erlaubt, und nie das Feld „Meldung ergänzen“.
 
 ## Rechte
