@@ -244,6 +244,14 @@ func TestCardPaths(t *testing.T) {
 		if rec := cardPost(tailnetAddr, nil, devCookie(dev)); !cardOK(rec) {
 			t.Fatalf("Nur Tailnet, wirklich aus dem Tailnet: %d %s", rec.Code, rec.Body.String())
 		}
+		// hinter „tailscale serve“ (Loopback mit X-Forwarded-For): der rechteste Eintrag zählt
+		if rec := cardPost("x:"+tailnetAddr, nil, devCookie(dev)); !cardOK(rec) {
+			t.Fatalf("Nur Tailnet, über serve vom Tailnet: %d %s", rec.Code, rec.Body.String())
+		}
+		spoof := "x:" + tailnetAddr + ", " + strings.Trim(a.subR(1, 5), "[]")
+		if rec := cardPost(spoof, nil, devCookie(dev)); cardOK(rec) || rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), msgCardPlace) {
+			t.Fatalf("Nur Tailnet, eingeschleuste Tailnet-Adresse vorn: %d %s", rec.Code, rec.Body.String())
+		}
 		_, _ = e.pool.Exec(e.ctx, `DELETE FROM app_settings WHERE key = $1`, keyAuthCardsTailnetOnly)
 		h.forgetAuthNets()
 		// gesperrtes Gerät zählt nicht als gekoppelt
