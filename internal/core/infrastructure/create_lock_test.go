@@ -17,7 +17,11 @@ func TestCreateReleasesLockOnPanic(t *testing.T) {
 	}
 	req := httptest.NewRequest("POST", "/", strings.NewReader(`{"name":"L1","type":"plant"}`))
 	func() {
-		defer func() { _ = recover() }()
+		defer func() {
+			if recover() == nil {
+				t.Error("erwarteter Panic blieb aus")
+			}
+		}()
 		h.Create(httptest.NewRecorder(), req)
 	}()
 	if !released {
