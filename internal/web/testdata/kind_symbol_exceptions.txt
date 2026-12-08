@@ -196,6 +196,9 @@ web/templates/user_detail.gohtml|1|ti-alert-triangle"></i> läuft |Warn- oder Fe
 web/templates/user_detail.gohtml|1|ti-alert-triangle"></i> {{.Qua|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/user_detail.gohtml|1|ti-briefcase"></i> Zuständigke|Sammelsymbol Vorgänge/Zuständigkeiten/Geschäftlich; nicht die Art Projekt
 web/templates/widgets/calendar_board.gohtml|1|ti-alert-triangle{{else}}{{.Ic|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
+web/templates/widgets/cloudflared_card.gohtml|1|ti-alert-triangle" aria-hidden="true"></i> <span>Die letzte |Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
+web/templates/widgets/cloudflared_card.gohtml|1|ti-alert-triangle" aria-hidden="true"></i> <span>cloudflared|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
+web/templates/widgets/cloudflared_card.gohtml|1|ti-alert-triangle" aria-hidden="true"></i> {{.Ask}}|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/widgets/cloudflare.gohtml|1|ti-alert-triangle"></i> Auf de|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/widgets/cloudflare.gohtml|1|ti-alert-triangle"></i> Der Up|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/widgets/cloudflare.gohtml|1|ti-alert-triangle"></i> {{.Err|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
