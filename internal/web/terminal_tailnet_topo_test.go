@@ -28,7 +28,7 @@ func tailnetFakeHA(selfRole, peerRole string, mirror bool) *Handler {
 func TestTailnetServerNamesFromHA(t *testing.T) {
 	h := tailnetFakeHA("aktiv", "passiv", false)
 	ctx := context.Background()
-	views := h.tailnetServerViews(ctx)
+	views, _ := h.tailnetCard(ctx)
 	if len(views) != 2 || views[0].Name != "pdh-a" || !views[0].Self || views[1].Name != "pdh-b" || views[1].Self {
 		t.Fatalf("Zeilen: %+v", views)
 	}
@@ -151,8 +151,12 @@ func TestTailnetUnknownWithoutActiveServer(t *testing.T) {
 		if got := h.terminalTailnetURL(ctx); got != "" {
 			t.Errorf("%s: tailnet_url %q", name, got)
 		}
-		if err := h.saveTailnetValues(ctx, url.Values{}, topo); err == nil || !strings.Contains(err.Error(), "Verbundstatus nicht lesbar") {
-			t.Errorf("%s: Speichern: %v", name, err)
+		want := "Verbundstatus nicht lesbar"
+		if topo.Contradiction { // derselbe Hinweis wie die Karte
+			want = "Der Server meldet sich als Spiegel, ist aber nicht im Verbund eingerichtet – bitte pdh-ha prüfen."
+		}
+		if err := h.saveTailnetValues(ctx, url.Values{}, topo); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: Speichern: %v, erwartet %q", name, err, want)
 		}
 	}
 }

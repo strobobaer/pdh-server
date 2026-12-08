@@ -50,13 +50,13 @@ func (h *Handler) noteTerminalTailnetSeen(ctx context.Context, deviceID string) 
 }
 
 // terminalTailnetNameSetAt: Zeitpunkt, seit dem dieser Server einen gültigen Tailnet-Namen hat (nil = keiner).
-func (h *Handler) terminalTailnetNameSetAt(ctx context.Context) *time.Time {
-	if h.terminalTailnetURL(ctx) == "" || h.db == nil {
+func (h *Handler) terminalTailnetNameSetAt(ctx context.Context, topo tailnetTopology) *time.Time {
+	if h.terminalTailnetURLFrom(ctx, topo) == "" || h.db == nil {
 		return nil
 	}
 	var at time.Time
 	if err := h.db.QueryRow(ctx, `SELECT updated_at FROM app_settings WHERE key = $1`,
-		keyTerminalTailnetPrefix+h.dataNetServerName()).Scan(&at); err != nil {
+		keyTerminalTailnetPrefix+topo.Active).Scan(&at); err != nil {
 		return nil
 	}
 	return &at

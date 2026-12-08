@@ -756,7 +756,7 @@ type pdhTerminalView struct {
 
 // loadPDHTerminals listet die gekoppelten Geräte der Terminal-Benutzer (aktive zuerst, dann nach Name).
 func (h *Handler) loadPDHTerminals(ctx context.Context) ([]pdhTerminalView, error) {
-	nameSet := h.terminalTailnetNameSetAt(ctx)
+	nameSet := h.terminalTailnetNameSetAt(ctx, h.tailnetTopologyOf(ctx)) // eine Abfrage je Aufruf
 	rows, err := h.db.Query(ctx, `SELECT d.id::text, d.name, u.id::text, u.first_name, u.last_name, u.username,
 			d.client_version, d.admin_url, d.local_port, d.route, d.created_at, d.last_seen_at, d.revoked_at, s.updated_at
 		FROM terminal_devices d JOIN users u ON u.id = d.user_id

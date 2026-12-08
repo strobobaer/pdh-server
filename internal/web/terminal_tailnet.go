@@ -107,6 +107,9 @@ const tailnetTopoTimeout = 2 * time.Second
 // errTailnetUnknownState: Text für das Formular, wenn der Verbundzustand nicht lesbar ist.
 var errTailnetUnknownState = errors.New("Verbundstatus nicht lesbar – bitte später erneut")
 
+// errTailnetContradiction: derselbe Hinweis wie auf der Karte (Spiegel, aber kein Verbund eingerichtet).
+var errTailnetContradiction = errors.New("Der Server meldet sich als Spiegel, ist aber nicht im Verbund eingerichtet – bitte pdh-ha prüfen.")
+
 // tailnetNorm bringt eine pdh-ha-Kennung in die Form der Servernamen ("" = unbrauchbar).
 func tailnetNorm(id string) string {
 	n := strings.Trim(dataNetNameRe.ReplaceAllString(strings.ToLower(id), "-"), "-")
@@ -184,7 +187,11 @@ func (h *Handler) tailnetTopologyFetch(ctx context.Context) tailnetTopology {
 // terminalTailnetURL: Tailnet-Name, den ein Terminal jetzt bekommt, "" wenn keiner eingetragen oder
 // der aktive Server unbekannt ist (dann fehlt das Feld im Gerätestatus).
 func (h *Handler) terminalTailnetURL(ctx context.Context) string {
-	t := h.tailnetTopologyOf(ctx)
+	return h.terminalTailnetURLFrom(ctx, h.tailnetTopologyOf(ctx))
+}
+
+// terminalTailnetURLFrom wie terminalTailnetURL, aber mit schon abgefragter Topologie (eine Abfrage je Anfrage).
+func (h *Handler) terminalTailnetURLFrom(ctx context.Context, t tailnetTopology) string {
 	if t.Unknown || t.Active == "" {
 		return ""
 	}
@@ -222,12 +229,6 @@ func (h *Handler) tailnetCard(ctx context.Context) ([]tailnetServerView, tailnet
 	return h.tailnetViewsOf(ctx, t), tailnetHintNone
 }
 
-// tailnetServerViews: Formularzeilen mit den gespeicherten Werten.
-func (h *Handler) tailnetServerViews(ctx context.Context) []tailnetServerView {
-	v, _ := h.tailnetCard(ctx)
-	return v
-}
-
 func (h *Handler) tailnetViewsOf(ctx context.Context, t tailnetTopology) []tailnetServerView {
 	var out []tailnetServerView
 	for _, n := range t.Servers {
@@ -240,6 +241,9 @@ func (h *Handler) tailnetViewsOf(ctx context.Context, t tailnetTopology) []tailn
 // und alle Server bekannt sind – dann in einer Transaktion, und nur geänderte Werte (updated_at
 // bleibt sonst stehen; der Hinweis der Kiosk-Liste rechnet damit). Leer löscht den Eintrag.
 func (h *Handler) saveTailnetValues(ctx context.Context, form url.Values, topo tailnetTopology) error {
+	if topo.Contradiction {
+		return errTailnetContradiction
+	}
 	if topo.Unknown {
 		return errTailnetUnknownState
 	}

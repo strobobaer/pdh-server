@@ -140,13 +140,17 @@ func TestDeviceStatusTailnetTopology(t *testing.T) {
 	if out, _ := status(); out["tailnet_url"] != "https://b.t-1.ts.net" || calls != 2 {
 		t.Errorf("nach Rollenwechsel: %v, Abfragen %d (genau eine je Meldung)", out["tailnet_url"], calls)
 	}
+	// Liste der Kiosk-Terminals: ebenfalls genau eine Abfrage
+	if _, err := h.loadPDHTerminals(e.ctx); err != nil || calls != 3 {
+		t.Errorf("Liste: Fehler %v, Abfragen %d (erwartet 3 = eine mehr)", err, calls)
+	}
 	mu.Lock()
 	hang = true
 	mu.Unlock()
 	if out, d := status(); out["tailnet_url"] != nil || d > 2500*time.Millisecond || out["device_id"] == nil {
 		t.Errorf("hängende Abfrage: %v nach %v", out, d)
 	}
-	if calls != 3 {
-		t.Errorf("Abfragen insgesamt %d, erwartet 3", calls)
+	if calls != 4 {
+		t.Errorf("Abfragen insgesamt %d, erwartet 4", calls)
 	}
 }
