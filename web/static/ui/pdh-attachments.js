@@ -67,6 +67,7 @@ async function uploadFiles(input, refType, refId) {
     input.value = '';
     await loadAttachmentGallery(refType, refId);
   } catch(err) {
+    input.value = '';
     showGlobalError(window.pdhT ? pdhT('Upload fehlgeschlagen') : 'Upload fehlgeschlagen', err.message || String(err));
   }
 }

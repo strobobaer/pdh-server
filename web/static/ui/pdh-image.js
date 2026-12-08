@@ -46,8 +46,10 @@
   // fit(file): kleineres JPEG oder dieselbe Datei
   function fit(f) {
     if (!wantsShrink(f)) return Promise.resolve(f);
+    var reduced = false;
     return decode(f).then(function (bmp) {
       var s = Math.min(1, EDGE / Math.max(bmp.width, bmp.height));
+      reduced = s < 1;
       var c = doc.createElement('canvas');
       c.width = Math.max(1, Math.round(bmp.width * s));
       c.height = Math.max(1, Math.round(bmp.height * s));
@@ -56,9 +58,10 @@
       g.fillRect(0, 0, c.width, c.height);
       g.drawImage(bmp, 0, 0, c.width, c.height);
       if (typeof bmp.close === 'function') bmp.close();
-      return new Promise(function (res) { c.toBlob(res, 'image/jpeg', QUALITY); });
+      return new Promise(function (res) { c.toBlob(function (b) { c.width = c.height = 0; res(b); }, 'image/jpeg', QUALITY); });
     }).then(function (blob) {
-      if (!blob || blob.size >= f.size) return f;
+      // Original nur behalten, wenn es nicht größer wird und die Kantenlänge schon passt
+      if (!blob || (blob.size >= f.size && !reduced)) return f;
       var name = String(f.name || 'foto').replace(/\.[^.\/\\]*$/, '') + '.jpg';
       return new win.File([blob], name, { type: 'image/jpeg', lastModified: f.lastModified || Date.now() });
     }).catch(function () { return f; });
@@ -124,14 +127,19 @@
     var el = e.target;
     if (!el || el.tagName !== 'INPUT' || el.type !== 'file') return;
     if (el.pdhPrepared) { el.pdhPrepared = false; return; } // unser eigenes zweites change
+    var gen = el.pdhGen = (el.pdhGen || 0) + 1; // jede neue Auswahl macht laufende Aufbereitungen dieses Feldes ungültig
+    el.pdhBusy = false;
     if (el.hasAttribute('data-no-shrink') || !wanted(el)) return;
     var list = Array.prototype.slice.call(el.files || []);
     if (!list.length) return;
     var max = parseFloat(el.getAttribute('data-max-mb')) > 0 ? parseFloat(el.getAttribute('data-max-mb')) * MB : MAXFILE;
     if (!needsWork(list, max)) return;
     e.stopImmediatePropagation();
+    el.pdhBusy = true; // das Absenden eines Formulars wartet, bis die Dateien fertig sind
     if (typeof win.setGlobalStatus === 'function') win.setGlobalStatus('busy', T('Bilder werden verkleinert …'), 40, '');
     prepare(list, { maxFileMB: max / MB }).then(function (r) {
+      if (el.pdhGen !== gen) return; // überholt
+      el.pdhBusy = false;
       report(r);
       if (!r.files.length) { el.value = ''; return; }
       try {
@@ -139,13 +147,27 @@
         r.files.forEach(function (f) { dt.items.add(f); });
         el.files = dt.files;
       } catch (err) {
-        // Browser ohne DataTransfer: Auswahl lieber unverändert weitergeben als verlieren
+        // Browser ohne DataTransfer: unveränderte Auswahl nur weitergeben, wenn nichts abgelehnt wurde
+        if (r.errors.length || r.shrunk) { el.value = ''; return; }
       }
       el.pdhPrepared = true;
       el.dispatchEvent(new win.Event('change', { bubbles: true }));
     });
   }
 
+  // Ein Formular mit einem noch arbeitenden Dateifeld wird nicht abgeschickt (sonst gingen die Originale hoch)
+  function onSubmit(e) {
+    var f = e.target, els = f && f.querySelectorAll ? f.querySelectorAll('input[type=file]') : [];
+    for (var i = 0; i < els.length; i++) {
+      if (els[i].pdhBusy) {
+        e.preventDefault();
+        if (typeof win.setGlobalStatus === 'function') win.setGlobalStatus('busy', T('Bilder werden verkleinert …'), 40, '');
+        return;
+      }
+    }
+  }
+
   win.pdhImage = { fit: fit, prepare: prepare, report: reportQuiet, failText: failText, needsWork: needsWork };
   doc.addEventListener('change', onChange, true);
+  doc.addEventListener('submit', onSubmit, true);
 })(window);

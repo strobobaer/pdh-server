@@ -89,4 +89,9 @@ func TestNginxBodyLimitScript(t *testing.T) {
 	if got := run(write(body), "--max-body", "128m"); !strings.Contains(got, "client_max_body_size 128m;") {
 		t.Errorf("--max-body wirkt nicht:\n%s", got)
 	}
+	// 5) Klammern in Anführungszeichen stören die Zählung nicht, der Block geht nicht verloren
+	quoted := strings.Replace(body, "    server_name pdh.example.test;\n", "    server_name pdh.example.test;\n    add_header X-Test \"{\";\n", 1)
+	if got := run(write(quoted)); !strings.Contains(got, "client_max_body_size 64m;") || !strings.Contains(got, "location / {") {
+		t.Errorf("Klammer in Anführungszeichen:\n%s", got)
+	}
 }

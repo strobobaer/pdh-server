@@ -22,6 +22,8 @@ async function uploadFiles(input, refType, refId) {
   }
   if(res.status === 413 && window.pdhImage) { // nginx lehnt zu große Anfragen mit HTML ab
     if(typeof showGlobalError === 'function') showGlobalError(pdhImage.failText(413), pdhImage.failText(413));
+    if(input.pdhUploadGen === gen) input.dataset.saverIgnore = '';
+    input.value = '';
     return;
   }
   const data = await res.json();

@@ -57,7 +57,32 @@ func TestUploadTooLargeIs413(t *testing.T) {
 		t.Fatalf("Status %d: %s", w.Code, w.Body)
 	}
 	_ = json.Unmarshal(w.Body.Bytes(), &got)
-	if !strings.Contains(got.Error, "64 MB") {
+	if !strings.Contains(got.Error, "60 MB") {
 		t.Errorf("Text: %q", got.Error)
+	}
+}
+
+// Mehrere Dateien, je einzeln erlaubt, aber zusammen über 60 MB: 413 (nginx würde bis 64 MB durchlassen).
+func TestUploadTotalOver60MB(t *testing.T) {
+	t.Chdir(t.TempDir())
+	h := NewHandler(NewService(nil))
+	h.WriteAllowed = func(*http.Request, string, string) (int, string) { return 0, "" }
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	for _, n := range []string{"a.pdf", "b.pdf", "c.pdf", "d.pdf"} {
+		fw, _ := mw.CreateFormFile("files", n)
+		fw.Write(make([]byte, 15<<20+(1<<19)))
+	}
+	mw.Close()
+	req := httptest.NewRequest(http.MethodPost, "/ticket/abc", &body)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	rc := chi.NewRouteContext()
+	rc.URLParams.Add("refType", "ticket")
+	rc.URLParams.Add("refID", "abc")
+	req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rc))
+	w := httptest.NewRecorder()
+	h.Upload(w, req)
+	if w.Code != http.StatusRequestEntityTooLarge || !strings.Contains(w.Body.String(), "60 MB") {
+		t.Fatalf("Status %d: %s", w.Code, w.Body)
 	}
 }

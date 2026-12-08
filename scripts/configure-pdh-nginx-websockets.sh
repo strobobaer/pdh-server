@@ -80,7 +80,7 @@ body_backup="$BACKUP_DIR/$(basename "$SITE").body.$(date +%Y%m%d%H%M%S)"
 cp "$SITE" "$body_backup"
 awk -v body="$BODY" '
   {
-    code = $0; sub(/#.*/, "", code)
+    code = $0; sub(/#.*/, "", code); gsub(/"[^"]*"/, "", code); gsub(/\047[^\047]*\047/, "", code)
     if (depth == 0 && code ~ /^[[:space:]]*server[[:space:]]*\{/) { inserver = 1; n = 0; has = 0; locpos = 0 }
     if (inserver) {
       buf[++n] = $0
@@ -99,7 +99,8 @@ awk -v body="$BODY" '
       }
       inserver = 0
     }
-  }' "$body_backup" > "$SITE"
+  }
+  END { if (inserver) for (i = 1; i <= n; i++) print buf[i] }' "$body_backup" > "$SITE"
 if cmp -s "$body_backup" "$SITE"; then
   log "client_max_body_size: schon gesetzt – bleibt unverändert"
   rm -f "$body_backup"

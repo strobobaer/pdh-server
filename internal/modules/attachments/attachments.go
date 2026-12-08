@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -185,7 +186,8 @@ func NewService(repo *Repository) *Service { return &Service{repo: repo} }
 // (pdh-image.js, Datenblock pdh-boot „upload“) zeigt dieselben Zahlen.
 const (
 	MaxFileBytes    = 20 << 20
-	MaxRequestBytes = 64 << 20
+	MaxRequestBytes = 64 << 20 // Grenze für den Rumpf der Anfrage (Dateien plus Formularfelder)
+	MaxTotalBytes   = 60 << 20 // alle Dateien einer Anfrage zusammen
 )
 
 // ErrTooLarge: nichts gespeichert, weil Dateien oder die ganze Anfrage zu groß waren.
@@ -201,16 +203,35 @@ func (s *Service) Upload(ctx context.Context, refType, refID, userID string, r *
 
 // UploadStrict wie Upload, meldet aber *ErrTooLarge, wenn nichts gespeichert wurde, weil die Dateien oder
 // die Anfrage zu groß waren (der Browser zeigt dann den Grund, statt still nichts zu tun).
-func (s *Service) UploadStrict(ctx context.Context, refType, refID, userID string, r *http.Request) ([]*Attachment, error) {
-	saved, tooBig, err := s.upload(ctx, refType, refID, userID, r)
+func (s *Service) UploadStrict(ctx context.Context, refType, refID, userID string, r *http.Request) (saved []*Attachment, skipped []string, err error) {
+	tooMany := &ErrTooLarge{Msg: fmt.Sprintf("Die Dateien sind zusammen zu groß – höchstens %d MB auf einmal.", MaxTotalBytes>>20)}
 	var big *http.MaxBytesError
+	if r.MultipartForm == nil {
+		r.Body = http.MaxBytesReader(nil, r.Body, MaxRequestBytes+(1<<20))
+	}
+	if perr := r.ParseMultipartForm(32 << 20); perr != nil {
+		if errors.As(perr, &big) {
+			return nil, nil, tooMany
+		}
+	} else {
+		var total int64
+		for _, key := range []string{"files", "file"} {
+			for _, fh := range r.MultipartForm.File[key] {
+				total += fh.Size
+			}
+		}
+		if total > MaxTotalBytes {
+			return nil, nil, tooMany
+		}
+	}
+	saved, tooBig, err := s.upload(ctx, refType, refID, userID, r)
 	switch {
 	case err != nil && errors.As(err, &big):
-		return saved, &ErrTooLarge{Msg: fmt.Sprintf("Die Dateien sind zusammen zu groß – höchstens %d MB auf einmal.", MaxRequestBytes>>20)}
+		return saved, nil, tooMany
 	case err == nil && len(saved) == 0 && len(tooBig) > 0:
-		return nil, &ErrTooLarge{Msg: fmt.Sprintf("Datei zu groß: %s – höchstens %d MB je Datei.", strings.Join(tooBig, ", "), MaxFileBytes>>20)}
+		return nil, nil, &ErrTooLarge{Msg: fmt.Sprintf("Datei zu groß: %s – höchstens %d MB je Datei.", strings.Join(tooBig, ", "), MaxFileBytes>>20)}
 	}
-	return saved, err
+	return saved, tooBig, err
 }
 
 func (s *Service) upload(ctx context.Context, refType, refID, userID string, r *http.Request) ([]*Attachment, []string, error) {
@@ -428,8 +449,7 @@ func (h *Handler) Upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
-	r.Body = http.MaxBytesReader(w, r.Body, MaxRequestBytes+(1<<20))
-	files, err := h.svc.UploadStrict(r.Context(), refType, refID, userID, r)
+	files, skipped, err := h.svc.UploadStrict(r.Context(), refType, refID, userID, r)
 	if err != nil {
 		var big *ErrTooLarge
 		if errors.As(err, &big) {
@@ -438,6 +458,9 @@ func (h *Handler) Upload(w http.ResponseWriter, r *http.Request) {
 		}
 		response.Error(w, 500, err.Error())
 		return
+	}
+	if len(skipped) > 0 { // einige Dateien waren zu groß, andere sind gespeichert
+		w.Header().Set("X-PDH-Skipped", url.QueryEscape(strings.Join(skipped, ", ")))
 	}
 	response.JSON(w, 201, files)
 }

@@ -26,10 +26,11 @@ function makeWin() {
     addEventListener(t, fn, cap) { listeners.push({ t, fn, cap }); },
     createElement() {
       const c = { width: 0, height: 0, ops: [], getContext() { return { set fillStyle(v) { c.ops.push('fill:' + v); }, fillRect() { c.ops.push('rect'); }, drawImage(b, x, y, ww, hh) { c.ops.push('draw:' + ww + 'x' + hh); } }; },
-        toBlob(cb, type, q) { c.type = type; c.q = q; cb({ size: w.bigBlob ? 99 * MB : Math.round(c.width * c.height * 0.2) }); } };
+        toBlob(cb, type, q) { c.dims = c.width + 'x' + c.height; c.type = type; c.q = q; cb({ size: w.bigBlob ? 99 * MB : Math.round(c.width * c.height * 0.2) }); } };
       w.canvases.push(c); return c;
     },
   };
+  w.submit = form => { const ev = { target: form, prevented: false, preventDefault() { this.prevented = true; } }; for (const l of listeners) if (l.t === 'submit') l.fn(ev); return ev.prevented; };
   // ein <input type=file>, das change an die Dokument-Fänger und danach an seine eigenen Handler gibt
   w.input = function (attrs, files) {
     const el = { tagName: 'INPUT', type: 'file', files, handlers: [], value: 'x', attrs: attrs || {}, calls: [],
@@ -76,18 +77,18 @@ const tick = () => new Promise(r => setImmediate(r));
   assert.strictEqual(r.files[3], gif, 'GIF unverändert');
   assert.strictEqual(r.shrunk, 1);
   let c = w.canvases[0];
-  assert.strictEqual(c.width + 'x' + c.height, '2560x1920', 'längste Kante 2560');
+  assert.strictEqual(c.dims, '2560x1920', 'längste Kante 2560');
   assert.strictEqual(c.type, 'image/jpeg'); assert.strictEqual(c.q, 0.85);
   assert.strictEqual(w.canvases.length, 1, 'nur das große Bild wird gezeichnet');
 
   // Hochformat
   w = load(path);
   r = await w.pdhImage.prepare([mk('h.jpg', 'image/jpeg', 4 * MB, 3000, 4000)]);
-  assert.strictEqual(w.canvases[0].width + 'x' + w.canvases[0].height, '1920x2560');
+  assert.strictEqual(w.canvases[0].dims, '1920x2560');
   // schon kleiner als 2560: nicht vergrößern
   w = load(path);
   await w.pdhImage.prepare([mk('m.jpg', 'image/jpeg', 2 * MB, 2000, 1000)]);
-  assert.strictEqual(w.canvases[0].width + 'x' + w.canvases[0].height, '2000x1000');
+  assert.strictEqual(w.canvases[0].dims, '2000x1000');
   // PNG: weißer Grund vor dem Zeichnen, Name .jpg
   w = load(path);
   r = await w.pdhImage.prepare([mk('shot.png', 'image/png', 3 * MB, 3000, 2000)]);
@@ -99,7 +100,7 @@ const tick = () => new Promise(r => setImmediate(r));
   assert.strictEqual(r.shrunk, 1);
   // Ergebnis nicht kleiner: Original bleibt
   w = load(path); w.bigBlob = true;
-  let orig = mk('g.jpg', 'image/jpeg', 2 * MB, 3000, 2000);
+  let orig = mk('g.jpg', 'image/jpeg', 2 * MB, 2000, 1000);
   r = await w.pdhImage.prepare([orig]);
   assert.strictEqual(r.files[0], orig); assert.strictEqual(r.shrunk, 0);
   // nicht lesbar: Original; aber über der Grenze trotzdem abgelehnt
@@ -174,5 +175,25 @@ const tick = () => new Promise(r => setImmediate(r));
   el.dispatchEvent(new w.Event('change', { bubbles: true }));
   await tick(); await tick();
   assert.deepStrictEqual(el.calls, [['ok.pdf']]);
+  // Wettlauf: erst großes Foto, gleich danach eine kleine Datei – nur die jüngste Auswahl zählt
+  w = load(path);
+  el = w.input({ accept: 'image/*' }, [mk('alt.jpg', 'image/jpeg', 6 * MB, 4000, 3000)]);
+  el.dispatchEvent(new w.Event('change', { bubbles: true }));
+  el.files = [mk('neu.jpg', 'image/jpeg', 100 * 1024, 100, 100)];
+  el.dispatchEvent(new w.Event('change', { bubbles: true }));
+  await tick(); await tick(); await tick();
+  assert.deepStrictEqual(el.calls, [['neu.jpg']], 'die alte Aufbereitung darf die neue Auswahl nicht überschreiben');
+  // Absenden während der Aufbereitung wird angehalten, danach geht es
+  w = load(path);
+  el = w.input({ accept: 'image/*' }, [mk('f.jpg', 'image/jpeg', 6 * MB, 4000, 3000)]);
+  const form = { querySelectorAll: () => [el] };
+  el.dispatchEvent(new w.Event('change', { bubbles: true }));
+  assert.strictEqual(w.submit(form), true, 'Absenden während des Verkleinerns angehalten');
+  await tick(); await tick();
+  assert.strictEqual(w.submit(form), false, 'danach erlaubt');
+  // zu große Kantenlänge bleibt nicht unverändert, auch wenn das Ergebnis nicht kleiner ist
+  w = load(path); w.bigBlob = true;
+  r = await w.pdhImage.prepare([mk('k.jpg', 'image/jpeg', 2 * MB, 3000, 2000)]);
+  assert.strictEqual(r.shrunk, 1);
   console.log('ok');
 })().catch(e => { console.error(e); process.exit(1); });
