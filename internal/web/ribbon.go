@@ -194,11 +194,16 @@ func ribbonFor(b *BaseData) []ribbonTab {
 		}
 		viewItems = append(viewItems, adjust)
 	}
-	if can(permUIDefaults) { // Oberfläche der Firma (Gestaltung, Seitenaufbau)
+	if can(permUIDefaults) || can(permSaverAssign) { // Oberfläche der Firma (Gestaltung, Seitenaufbau), Schoner dieses Geräts
 		ui := act("m-ui", "Oberfläche", "ti-layout", "", "")
-		ui.Menu = []ribbonItem{
-			{Key: "ui-catalog", Label: l("Gestaltung"), Icon: "ti-palette", Href: "/admin/gestaltung"},
-			{Key: "ui-layout", Label: l("Seitenaufbau"), Icon: "ti-layout", Href: "/admin/gestaltung/seitenaufbau"},
+		if can(permUIDefaults) {
+			ui.Menu = []ribbonItem{
+				{Key: "ui-catalog", Label: l("Gestaltung"), Icon: "ti-palette", Href: "/admin/gestaltung"},
+				{Key: "ui-layout", Label: l("Seitenaufbau"), Icon: "ti-layout", Href: "/admin/gestaltung/seitenaufbau"},
+			}
+		}
+		if can(permSaverAssign) { // diesen Browser einem Schoner-Profil zuordnen (screensaver_device.go)
+			ui.Menu = append(ui.Menu, ribbonItem{Key: "saver-device", Label: l("Bildschirmschoner dieses Geräts"), Icon: "ti-device-desktop", Href: "/schoner/geraet"})
 		}
 		viewItems = append(viewItems, ui)
 	}

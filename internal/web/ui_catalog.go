@@ -46,6 +46,8 @@ type UICatalogData struct {
 	RoleDash    []roleDashRow
 	RoleDashMsg string
 	RoleDashErr bool // Rollen nicht lesbar
+	// Bildschirmschoner (screensaver_settings.go); eigener Name, damit BaseData.Saver (pdh-boot) sichtbar bleibt.
+	SaverCard saverCardData
 }
 
 // navAssignViews: Zuordnung für die Anzeige – je Zeile der Name des Eintrags in
@@ -119,5 +121,6 @@ func (h *Handler) UICatalogPage(w http.ResponseWriter, r *http.Request) {
 	d.RoleDash, ok = h.roleDashRows(r.Context())
 	d.RoleDashErr = !ok
 	d.RoleDashMsg = r.URL.Query().Get("rolle")
+	d.SaverCard = h.saverCard(r)
 	h.render(w, "ui_catalog", d)
 }

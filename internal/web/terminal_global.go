@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -227,14 +228,18 @@ func (gi *globalInfra) path(id string) string {
 	return terminalRelPath(nodes, id, "")
 }
 
-// permitted: Teilmenge von set, für die der Terminal-Benutzer das Recht hat (mit Abteilung der Anlage).
-func (h *Handler) terminalPermittedInfra(gi *globalInfra, uid, role, perm string, set map[string]bool) []string {
-	if h.rbac == nil || uid == "" {
+// permitted: Teilmenge von set, für die der Benutzer des Betrachters das Recht hat (mit Abteilung der Anlage;
+// beim Schoner zusätzlich nur Anlagen, die in der Grenze des Profils liegen).
+func (h *Handler) terminalPermittedInfra(gi *globalInfra, v slideViewer, perm string, set map[string]bool) []string {
+	if h.rbac == nil || v.UserID == "" {
 		return nil
 	}
 	out := make([]string, 0, len(set))
 	for id := range set {
-		if h.rbac.HasPermissionInDepartment(uid, role, perm, gi.depts[id]) {
+		if !v.deptOK(gi.depts[id]) {
+			continue
+		}
+		if h.rbac.HasPermissionInDepartment(v.UserID, v.Role, perm, gi.depts[id]) {
 			out = append(out, id)
 		}
 	}
@@ -306,25 +311,32 @@ func (h *Handler) slideItems(ctx context.Context, gi *globalInfra, table, cond s
 
 // buildSlidesDoc stellt slides.json zusammen. Die Version ist ein Hash über Folien (Änderungszeit,
 // Reihenfolge) und Vorgänge (Kennung, Status, Titel, Pfad) – ohne das laufende Alter.
-func (h *Handler) buildSlidesDoc(ctx context.Context, uid string) (terminalSlidesDoc, error) {
-	doc := terminalSlidesDoc{Slides: []terminalSlideJSON{}, Idle: h.terminalIdleSeconds(ctx, uid)}
-	slides, err := h.listTerminalSlides(ctx, true)
-	if err != nil {
-		return doc, err
+// Beim Schoner (v.Saver) gilt zusätzlich: nur freigegebene Folien, Datenfolien nur innerhalb der Grenze des
+// Profils, Folien ohne erlaubte Daten entfallen, kein Leerlauf-Wert.
+func (h *Handler) buildSlidesDoc(ctx context.Context, v slideViewer) (terminalSlidesDoc, error) {
+	doc := terminalSlidesDoc{Slides: []terminalSlideJSON{}}
+	if !v.Saver {
+		doc.Idle = h.terminalIdleSeconds(ctx, v.UserID)
 	}
-	_, role, err := h.terminalInfraLookup(ctx, uid)
+	slides, err := h.listTerminalSlides(ctx, true)
 	if err != nil {
 		return doc, err
 	}
 	var gi *globalInfra
 	sum := sha256.New()
+	shown := []terminalSlide{}
 	for _, s := range slides {
+		if v.Saver && (!s.SaverRelease || (slideIsData(s.Kind) && !v.dataAllowed())) {
+			continue
+		}
 		js := terminalSlideJSON{ID: s.ID, Kind: s.Kind, Title: s.Title, Body: s.Body, Duration: s.DurationSeconds,
 			Faults: []terminalItem{}, Tickets: []terminalItem{}}
 		if s.Kind == slideKindImage && s.ImageType != "" {
-			js.ImageURL = "/terminal/slides/" + s.ID + "/image?v=" + strconv.FormatInt(s.UpdatedAt.Unix(), 10)
+			js.ImageURL = v.imageBase() + s.ID + "/image?v=" + strconv.FormatInt(s.UpdatedAt.Unix(), 10)
 		}
-		fmt.Fprintf(sum, "S|%s|%s|%d|%d|%d\n", s.ID, s.Kind, s.UpdatedAt.UnixNano(), s.Position, s.DurationSeconds)
+		// Beitrag dieser Folie zur Version; erst übernommen, wenn die Folie bleibt
+		var hash bytes.Buffer
+		fmt.Fprintf(&hash, "S|%s|%s|%d|%d|%d\n", s.ID, s.Kind, s.UpdatedAt.UnixNano(), s.Position, s.DurationSeconds)
 		if s.Kind == slideKindVorgaenge {
 			if gi == nil {
 				if gi, err = h.loadGlobalInfra(ctx); err != nil {
@@ -332,25 +344,31 @@ func (h *Handler) buildSlidesDoc(ctx context.Context, uid string) (terminalSlide
 				}
 			}
 			set := gi.infraSet(s)
+			allowed := 0
 			if s.ShowFaults {
-				ids := h.terminalPermittedInfra(gi, uid, role, "faults.view", set)
+				ids := h.terminalPermittedInfra(gi, v, "faults.view", set)
+				allowed += len(ids)
 				if js.Faults, js.FaultsTotal, err = h.slideItems(ctx, gi, "faults", terminalFaultOpenCond, ids); err != nil {
 					return doc, err
 				}
 			}
 			if s.ShowTickets {
-				ids := h.terminalPermittedInfra(gi, uid, role, "tickets.view", set)
+				ids := h.terminalPermittedInfra(gi, v, "tickets.view", set)
+				allowed += len(ids)
 				if js.Tickets, js.TicketsTotal, err = h.slideItems(ctx, gi, "tickets", terminalTicketOpenCond, ids); err != nil {
 					return doc, err
 				}
 			}
+			if v.Saver && allowed == 0 {
+				continue // keine erlaubte Anlage: leere Folie entfällt
+			}
 			for _, it := range js.Faults {
-				fmt.Fprintf(sum, "F|%s|%s|%s|%s\n", it.ID, it.Status, it.Title, it.Path)
+				fmt.Fprintf(&hash, "F|%s|%s|%s|%s\n", it.ID, it.Status, it.Title, it.Path)
 			}
 			for _, it := range js.Tickets {
-				fmt.Fprintf(sum, "T|%s|%s|%s|%s\n", it.ID, it.Status, it.Title, it.Path)
+				fmt.Fprintf(&hash, "T|%s|%s|%s|%s\n", it.ID, it.Status, it.Title, it.Path)
 			}
-			fmt.Fprintf(sum, "N|%d|%d\n", js.FaultsTotal, js.TicketsTotal)
+			fmt.Fprintf(&hash, "N|%d|%d\n", js.FaultsTotal, js.TicketsTotal)
 		}
 		if slideIsStats(s.Kind) {
 			if gi == nil {
@@ -359,40 +377,59 @@ func (h *Handler) buildSlidesDoc(ctx context.Context, uid string) (terminalSlide
 				}
 			}
 			perm := map[string]string{slideKindStatsFaults: "faults.view", slideKindStatsTickets: "tickets.view", slideKindStatsSetup: "setup.view", slideKindStatsDown: permDowntimeView}[s.Kind]
-			ids := h.terminalPermittedInfra(gi, uid, role, perm, gi.infraSet(s))
-			if js.Stats, err = h.slideStatsCached(ctx, uid, s.Kind, s.StatsDays, ids); err != nil {
+			ids := h.terminalPermittedInfra(gi, v, perm, gi.infraSet(s))
+			if v.Saver && len(ids) == 0 {
+				continue
+			}
+			if js.Stats, err = h.slideStatsCached(ctx, v.UserID, s.Kind, s.StatsDays, ids); err != nil {
 				return doc, err
 			}
 			js.Days = s.StatsDays
 		}
 		if slideIsPlan(s.Kind) {
 			// Wie bei den Statistikfolien nicht in der Version: die Folie holt ihre Daten beim Erscheinen neu.
-			if js.Plan, err = h.planSlide(ctx, uid, role, s, time.Now()); err != nil {
+			if js.Plan, err = h.planSlide(ctx, v, s, time.Now()); err != nil {
 				return doc, err
+			}
+			if js.Plan == nil {
+				continue
 			}
 		}
 		if s.Kind == slideKindTasks {
-			if js.Tasks, err = h.tasksSlide(ctx, uid, role, s, time.Now()); err != nil {
+			if js.Tasks, err = h.tasksSlide(ctx, v, s, time.Now()); err != nil {
 				return doc, err
+			}
+			if js.Tasks == nil {
+				continue
 			}
 		}
 		if s.Kind == slideKindProjectsYear {
-			if js.Year, err = h.projectsYearSlide(ctx, uid, role, s, time.Now()); err != nil {
+			if js.Year, err = h.projectsYearSlide(ctx, v, s, time.Now()); err != nil {
 				return doc, err
+			}
+			if js.Year == nil {
+				continue
 			}
 			js.Duration = js.Year.Seconds
 		}
 		if s.Kind == slideKindGrafana {
+			// Nie im Schoner (Weg 1): Er läuft ohne Sitzung – /grafana/… führte zum Leitstand –, und Grafana kennt
+			// weder Anlagen noch Abteilungen (auch externe Dashboards nicht). Eine alte Freigabe wirkt nicht.
+			if v.Saver {
+				continue
+			}
 			js.URL = slideGrafanaSrc(s.URL)
-			fmt.Fprintf(sum, "G|%s|%s\n", s.ID, js.URL)
+			fmt.Fprintf(&hash, "G|%s|%s\n", s.ID, js.URL)
 		}
 		if s.Kind == slideKindWebsite {
 			js.URL, js.Reload = s.URL, s.ReloadMinutes
-			fmt.Fprintf(sum, "W|%s|%s|%d\n", s.ID, s.URL, s.ReloadMinutes)
+			fmt.Fprintf(&hash, "W|%s|%s|%d\n", s.ID, s.URL, s.ReloadMinutes)
 		}
+		sum.Write(hash.Bytes())
+		shown = append(shown, s)
 		doc.Slides = append(doc.Slides, js)
 	}
-	doc.FrameCSP = frameCSP(slides)
+	doc.FrameCSP = frameCSP(shown)
 	doc.Version = hex.EncodeToString(sum.Sum(nil))[:16]
 	return doc, nil
 }
@@ -403,7 +440,13 @@ func (h *Handler) TerminalSlidesJSON(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	doc, err := h.buildSlidesDoc(r.Context(), uid)
+	v, err := h.terminalViewer(r.Context(), uid)
+	if err != nil {
+		componentLog("terminal").Error().Err(err).Msg("slides.json")
+		http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
+		return
+	}
+	doc, err := h.buildSlidesDoc(r.Context(), v)
 	if err != nil {
 		componentLog("terminal").Error().Err(err).Msg("slides.json")
 		http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)

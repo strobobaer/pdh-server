@@ -61,6 +61,10 @@ function lookSet(k, v) { lookDraft[k] = v; lookApply(); }
 function lookStep(d) { lookDraft.scale = Math.max(70, Math.min(160, lookEffective('scale') + d)); lookApply(); }
 function lookRowStep(d) { lookDraft.row = Math.max(70, Math.min(150, lookEffective('row') + d)); lookApply(); }
 function lookReset() { lookDraft.palette = ''; lookDraft.font = ''; lookDraft.style = ''; lookDraft.scale = 0; lookDraft.row = 0; lookApply(); }
+// Bildschirmschoner: eine nicht gespeicherte Vorschau der Darstellung zählt als nicht gespeicherte Arbeit
+(window.pdhDirtyChecks = window.pdhDirtyChecks || []).push(function() {
+  return typeof lookDraft === 'object' && !!window.PDH_LOOK_SAVED && ['palette','font','style','scale','row'].some(k => (lookDraft[k] || '') !== (window.PDH_LOOK_SAVED[k] || ''));
+});
 async function lookSave() {
   const msg = document.getElementById('look-msg');
   const body = new URLSearchParams({palette: lookDraft.palette || '', font: lookDraft.font || '', style: lookDraft.style || '', scale: String(lookDraft.scale || 0), row: String(lookDraft.row || 0)});
@@ -251,7 +255,8 @@ document.addEventListener('click', function(e){
   // Tab offen sind, nicht abmelden (admin_tool_activity.go).
   var waitForAdminTools = (PDH_BOOT.isAdmin ? !isOverride : false);
 
-  if(logoutUrl && minutes > 0){
+  // Mit Bildschirmschoner zählt pdh-saver.js den Leerlauf (Wartezeit höchstens so lang wie der Auto-Logout).
+  if(logoutUrl && minutes > 0 && !pdhSaverOn()){
     var idleTimer;
     function idleExpired(){
       if(!waitForAdminTools){ window.location = logoutUrl; return; }
@@ -800,7 +805,9 @@ function pdhErrText(status, type, text, head) {
   t = t.replace(/\s+/g, ' ').trim();
   if(/^<|^404 page not found|SQLSTATE|^(ERROR|FEHLER):/.test(t)) return '';
   if(t.length > 300) t = t.slice(0, 300) + '…';
-  return t.charAt(0).toUpperCase() + t.slice(1);
+  t = t.charAt(0).toUpperCase() + t.slice(1);
+  // Sätze, die pdh-boot (Teil "t") kennt, erscheinen in der Sprache der Oberfläche; alle anderen unverändert.
+  return typeof window.pdhT === 'function' ? window.pdhT(t) : t;
 }
 // pdhLoggedOut: Die Anfrage landete auf der Anmeldung, am Leitstand oder (am Terminal, terminal_pdh.go) auf
 // dessen Startseite – die Anmeldung ist abgelaufen. Auf den Terminalseiten selbst ist /terminal normal.
@@ -816,6 +823,11 @@ function pdhLoggedOut(url) {
 // gelungen ist: Sie sperrt nicht, verschiebt die Probe nicht und wird nicht gemeldet.
 // Rückgabe: true = diese Abmeldung gilt (dann melden).
 let pdhAuthGone = false, pdhReqSeq = 0, pdhGoneSeq = 0, pdhOkSeq = 0, pdhProbeAt = 0;
+// Bildschirmschoner eingeschaltet (pdh-boot saver.on) und pdh-saver.js geladen und gestartet (setzt pdhSaverActive
+// erst am Ende)? Dann zählt es den Leerlauf. Fehlt das Skript oder bricht es ab, bleibt der Auto-Logout an.
+function pdhSaverOn() { return !!(window.PDH_BOOT && PDH_BOOT.saver && PDH_BOOT.saver.on) && typeof window.pdhSaverActive === 'function'; }
+// Der Schoner springt gerade an oder läuft: Die Sitzung ist absichtlich weg – kein „Anmeldung abgelaufen“.
+function pdhSaverQuiet() { return pdhSaverOn() && typeof window.pdhSaverActive === 'function' && window.pdhSaverActive(); }
 function pdhAuthSeen(seq, gone, ok) {
   if(gone) {
     if(seq && seq < pdhOkSeq) return false;
@@ -1134,7 +1146,7 @@ if(pdhNativeFetch) {
       const head = response.headers.get('X-PDH-Error');
       const gone = response.redirected && pdhLoggedOut(response.url);
       const counts = pdhAuthSeen(seq, gone, response.ok);
-      if(gone) { if(counts) pdhShowRefusal(401); /* sonst alt: eine neuere Anfrage ist schon gelungen */ }
+      if(gone) { if(counts && !pdhSaverQuiet()) pdhShowRefusal(401); /* sonst alt: eine neuere Anfrage ist schon gelungen */ }
       else if(response.ok && !head) {
         const note = pdhNoticeText(response.headers.get('X-PDH-Notice'));
         if(note) pdhShowNotice(note);
@@ -1144,7 +1156,9 @@ if(pdhNativeFetch) {
         // meldet der Aufrufer selbst schneller etwas, bleibt seine Meldung stehen
         const said = pdhStatus.said, type = response.headers.get('content-type');
         pdhReadSome(response).then(text => {
-          if(pdhGone401(response.status, type, text, head) && !pdhAuthSeen(seq, true, false)) return; // alte Abmeldung
+          const gone401 = pdhGone401(response.status, type, text, head);
+          if(gone401 && !pdhAuthSeen(seq, true, false)) return; // alte Abmeldung
+          if(gone401 && pdhSaverQuiet()) return; // Bildschirmschoner: absichtlich abgemeldet
           if(pdhStatus.said === said) pdhShowRefusal(response.status, type, text, head, response.status === 409 && response.headers.get('X-PDH-Spiegel'));
         });
       }
@@ -1188,6 +1202,7 @@ document.body.addEventListener('htmx:afterRequest', (event) => {
   const gone = !!xhr && (pdhLoggedOut(xhr.responseURL) || pdhGone401(xhr.status, xhr.getResponseHeader('Content-Type'), xhr.responseText, head));
   const counts = !!xhr && pdhAuthSeen(xhr.pdhSeq || 0, gone, xhr.status >= 200 && xhr.status < 400);
   if(gone && !counts) { /* alte Abmeldung: eine neuere Anfrage ist schon gelungen – nichts melden */ }
+  else if(gone && pdhSaverQuiet()) { /* Bildschirmschoner: absichtlich abgemeldet – nichts melden */ }
   else if(xhr && xhr.status === 403 && event.detail.elt && event.detail.elt.hasAttribute && event.detail.elt.hasAttribute('data-quiet-denied')) { /* leise: Status anderer Anfragen nicht anfassen */ }
   else if(xhr && pdhLoggedOut(xhr.responseURL)) pdhShowRefusal(401);
   else if(xhr && (xhr.status >= 400 || head)) {

@@ -198,7 +198,7 @@ var historyActionLabels = map[string]string{
 var historyFieldLabels = map[string]string{
 	"time_entry": "Zeitbuchung", "due_date": "Fälligkeitsdatum", "assigned_to": "Zugewiesener Mitarbeiter", "responsible_to": "Verantwortlicher",
 	"assigned_group_id": "Zugewiesene Gruppe", "title": "Titel", "assessment": "Bewertung", "plan": "Plan",
-	"check_result": "Wirksamkeit", "act": "Ergebnis", "action": "Maßnahme", "file": "Datei",
+	"screensaver_release": "Für den Bildschirmschoner freigegeben", "check_result": "Wirksamkeit", "act": "Ergebnis", "action": "Maßnahme", "file": "Datei",
 	"nextcloud_user_id": "Nextcloud-Konto", "nextcloud_admin": "Nextcloud-Administrator",
 	"nextcloud_password": "Nextcloud-Kennwort", "must_change_password": "Kennwortwechsel",
 	"infrastructure_id": "Anlage", "parent_id": "Lage im Baum", "attachments": "Anhänge", "record_image_attachment_id": "Bild",

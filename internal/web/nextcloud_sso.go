@@ -78,7 +78,7 @@ func NextcloudSSOHandler(db *pgxpool.Pool, jwtSecret string) http.HandlerFunc {
 		}
 
 		secure := r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
-		http.SetCookie(w, &http.Cookie{Name: "pdh_token", Value: tokenStr, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode, Secure: secure, HttpOnly: true})
+		setSessionCookie(w, r, &http.Cookie{Value: tokenStr, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode, Secure: secure, HttpOnly: true})
 		http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: pdhUser.ID, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode, Secure: secure, HttpOnly: true})
 
 		next := safeLocalPath(r.URL.Query().Get("next"))

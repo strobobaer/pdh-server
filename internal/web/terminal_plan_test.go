@@ -84,7 +84,7 @@ func TestValidatePlanSlide(t *testing.T) {
 
 // Die Planungsfolien stehen nicht im Zwischenspeicher des Geräts und entfallen offline wie Website-Folien.
 func TestPlanKindsNotCacheable(t *testing.T) {
-	src := []byte(readStatic(t, "../../web/static/terminal.js"))
+	src := slidePlayerSource(t) // showableIndex im Player, CACHEABLE_KINDS und cachePayload im Terminal
 	kinds := regexp.MustCompile(`var CACHEABLE_KINDS = [^\n]*`).Find(src)
 	if kinds == nil {
 		t.Fatal("CACHEABLE_KINDS nicht gefunden")
@@ -130,7 +130,7 @@ console.log(out.join('\n'));
 
 // Der Player setzt Planungsdaten nur über textContent ein und prüft die Farbe; es gibt keine Art/Grund-Felder.
 func TestPlanPlayerSafe(t *testing.T) {
-	js := readStatic(t, "../../web/static/terminal.js")
+	js := string(slidePlayerSource(t))
 	i := strings.Index(js, "var drawPlan = function")
 	j := strings.Index(js, "var draw = function")
 	if i < 0 || j < i {

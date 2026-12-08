@@ -1,7 +1,6 @@
 package web
 
 import (
-	"bytes"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -83,7 +82,7 @@ func TestTerminalGlobalRoutesNeedDeviceSession(t *testing.T) {
 func TestTerminalScriptGlobal(t *testing.T) {
 	_, r := terminalTestHandler(t)
 	b := terminalGet(r, "/terminal/terminal.js", &users.User{ID: "x", IsSystemUser: true}).Body.String()
-	for _, s := range []string{"CARD_ORIGIN + '/api/slides/cache'", "mode: 'cors'", "cacheCall('DELETE'", "cacheCall('POST'", "/terminal/slides.json", "/terminal/events", "addEventListener('slides'", "global_screen", "/terminal/vorgang/", "cachePayload", "nextSlideIndex", "isSwipeLeft", "slideDurationMs", "outageStep(", "location.replace(CARD_ORIGIN + '/start')", "leaveVorgang", "backTarget(failed, CARD_ORIGIN)"} {
+	for _, s := range []string{"CARD_ORIGIN + '/api/slides/cache'", "mode: 'cors'", "cacheCall('DELETE'", "cacheCall('POST'", "/terminal/slides.json", "/terminal/events", "addEventListener('slides'", "global_screen", "/terminal/vorgang/", "cachePayload", "pdhSlides.mount(", "outageStep(", "location.replace(CARD_ORIGIN + '/start')", "leaveVorgang", "backTarget(failed, CARD_ORIGIN)"} {
 		if !strings.Contains(b, s) {
 			t.Errorf("Skript enthält %q nicht", s)
 		}
@@ -94,6 +93,12 @@ func TestTerminalScriptGlobal(t *testing.T) {
 	}
 	if strings.Contains(b, "innerHTML") || strings.Contains(b, "console.") {
 		t.Error("innerHTML oder console im Skript")
+	}
+	// Blättern, Dauer und Wischen stehen im gemeinsamen Player.
+	for _, s := range []string{"nextSlideIndex", "isSwipeLeft", "slideDurationMs"} {
+		if !strings.Contains(string(slidePlayerSource(t)), s) {
+			t.Errorf("Player enthält %q nicht", s)
+		}
 	}
 	// Der Bericht an /api/card/result und der Kartenstrom hängen am Attribut data-card-events, das die globale Seite nicht trägt.
 	if !strings.Contains(b, "body.dataset.cardEvents === '1'") {
@@ -106,11 +111,7 @@ func TestTerminalScriptGlobalPureFunctions(t *testing.T) {
 	if err != nil {
 		t.Skip("node fehlt")
 	}
-	src, err := os.ReadFile("../../web/static/terminal.js")
-	if err != nil {
-		t.Fatal(err)
-	}
-	src = bytes.ReplaceAll(src, []byte("\r\n"), []byte("\n"))
+	src := slidePlayerSource(t) // Folien-Helfer im Player, Zwischenspeicher und Ausfall-Helfer im Terminal
 	var fns []string
 	for _, name := range []string{"nextSlideIndex", "slideDurationMs", "isSwipeLeft", "cachePayload", "outageStep", "backTarget", "localOrigin"} {
 		m := regexp.MustCompile(`(?s)\n  function ` + name + `\(.*?\n  \}\n`).Find(src)
@@ -203,7 +204,7 @@ if (out.length) { console.log(out.join('\n')); process.exit(1); }
 // Wischen auf Touchscreens: ohne touch-action:none bricht Chromium den Zeigerstrom bei waagerechter Bewegung
 // mit pointercancel ab, und die Wischgeste käme nie an.
 func TestTerminalGlobalStageTouchAction(t *testing.T) {
-	b, err := os.ReadFile("../../web/templates/terminal.gohtml")
+	b, err := os.ReadFile("../../web/static/ui/pdh-slides.css") // Folien-CSS seit der Auslagerung hier
 	if err != nil {
 		t.Fatal(err)
 	}
