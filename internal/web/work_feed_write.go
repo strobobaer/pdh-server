@@ -3,6 +3,8 @@ package web
 import (
 	"context"
 	"errors"
+	"fmt"
+	"html"
 	"net/http"
 	"strings"
 	"time"
@@ -180,11 +182,19 @@ func (h *Handler) WorkFeedAdd(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(werr, errFeedArchivedNow), errors.Is(werr, errFeedClosedNow):
 		// frischer Stand statt des vor der Sperre geladenen: kein Eingabeformular mehr
-		if nd, err := h.loadWorkFeed(r, k, id, nil); err == nil {
-			d = nd
-		} else {
-			d.Kinds = nil
+		nd, err := h.loadWorkFeed(r, k, id, nil)
+		if err != nil {
+			// keine Sicht mehr (oder Lesefehler): nur die Meldung, nie Feed-Inhalt und kein alter Stand
+			msg, code := tr(lang, "Dafür fehlt die Berechtigung."), http.StatusForbidden
+			if r.Header.Get("HX-Request") == "true" {
+				w.Header().Set("Cache-Control", "no-store")
+				fmt.Fprintf(w, `<div class="wa-feed"><p class="wa-feed-err" role="alert">%s</p></div>`, html.EscapeString(msg))
+				return
+			}
+			http.Error(w, msg, code)
+			return
 		}
+		d = nd
 		if errors.Is(werr, errFeedArchivedNow) {
 			refuse(http.StatusLocked, h.archiveBlockMsg(r), "", art)
 		} else {

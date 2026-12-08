@@ -326,6 +326,8 @@ func TestWorkFeedCloseKeepsCauseAndResolution(t *testing.T) {
 func TestWorkFeedSchlusskorrektur(t *testing.T) {
 	e := newWFEnv(t)
 	e.h.tmpl = loadTestTemplates(t)
+	oldDir := i18nDir
+	t.Cleanup(func() { i18nDir = oldDir })
 	i18nDir = filepath.Join("..", "..", "web", "i18n")
 	u := e.roleUser("wfsk", e.deptA)
 	e.grant(u.ID, "tickets.edit", e.deptA, true)
@@ -402,7 +404,10 @@ func TestWorkFeedRefusalReloadsAfterLock(t *testing.T) {
 	} {
 		id := e.ticket("Sperre "+tc.name, "open", e.other)
 		e.exec(`UPDATE tickets SET infrastructure_id = $2::uuid WHERE id = $1::uuid`, id, e.infraA)
-		feedBeforeLock = func(string) {
+		feedBeforeLock = func(x string) {
+			if x != id {
+				return
+			}
 			feedBeforeLock = nil
 			e.exec(`UPDATE tickets SET `+tc.set+` WHERE id = $1::uuid`, id)
 		}
@@ -417,12 +422,53 @@ func TestWorkFeedRefusalReloadsAfterLock(t *testing.T) {
 		// ohne htmx: Statuscode der Ablehnung
 		id2 := e.ticket("Sperre2 "+tc.name, "open", e.other)
 		e.exec(`UPDATE tickets SET infrastructure_id = $2::uuid WHERE id = $1::uuid`, id2, e.infraA)
-		feedBeforeLock = func(string) {
+		feedBeforeLock = func(x string) {
+			if x != id2 {
+				return
+			}
 			feedBeforeLock = nil
 			e.exec(`UPDATE tickets SET `+tc.set+` WHERE id = $1::uuid`, id2)
 		}
 		if rec := feedPost(h, u, "ticket", id2, feedForm("cause", "zu spät"), nil); rec.Code != tc.code {
 			t.Errorf("%s (ohne htmx): %d, erwartet %d", tc.name, rec.Code, tc.code)
 		}
+	}
+}
+// Codex Runde 3: wird der Vorgang zwischen Prüfung und Sperre archiviert UND in eine Abteilung ohne
+// Sicht der Person verschoben, zeigt die Ablehnung keinen Feed-Inhalt (kein Titel, kein alter Stand).
+func TestWorkFeedRefusalNoSightAfterLock(t *testing.T) {
+	e := newWFEnv(t)
+	e.h.tmpl = loadTestTemplates(t)
+	u := e.roleUser("wfnosight", e.deptA)
+	e.grant(u.ID, "tickets.edit", e.deptA, true)
+	e.warm()
+	h := feedRouter(e)
+	t.Cleanup(func() { feedBeforeLock = nil })
+	title := "GeheimTitel"
+	id := e.ticket(title, "open", e.other)
+	e.exec(`UPDATE tickets SET infrastructure_id = $2::uuid, description = 'GeheimBeschreibung' WHERE id = $1::uuid`, id, e.infraA)
+	feedBeforeLock = func(x string) {
+		if x != id {
+			return
+		}
+		feedBeforeLock = nil
+		e.exec(`UPDATE tickets SET status = 'closed', archived_at = now(), infrastructure_id = $2::uuid WHERE id = $1::uuid`, id, e.infraB)
+	}
+	rec := feedPost(h, u, "ticket", id, feedForm("cause", "zu spät"), map[string]string{"HX-Request": "true"})
+	b := rec.Body.String()
+	if rec.Code != 200 || !strings.Contains(b, "wa-feed-err") || strings.Contains(b, title) || strings.Contains(b, "GeheimBeschreibung") || strings.Contains(b, "<textarea") || strings.Contains(b, "wa-feed-head") {
+		t.Errorf("htmx ohne Sicht: %d %s", rec.Code, b)
+	}
+	id2 := e.ticket(title+"2", "open", e.other)
+	e.exec(`UPDATE tickets SET infrastructure_id = $2::uuid WHERE id = $1::uuid`, id2, e.infraA)
+	feedBeforeLock = func(x string) {
+		if x != id2 {
+			return
+		}
+		feedBeforeLock = nil
+		e.exec(`UPDATE tickets SET status = 'closed', archived_at = now(), infrastructure_id = $2::uuid WHERE id = $1::uuid`, id2, e.infraB)
+	}
+	if rec := feedPost(h, u, "ticket", id2, feedForm("cause", "zu spät"), nil); rec.Code != http.StatusForbidden || strings.Contains(rec.Body.String(), title) {
+		t.Errorf("ohne htmx ohne Sicht: %d %s", rec.Code, rec.Body.String())
 	}
 }
