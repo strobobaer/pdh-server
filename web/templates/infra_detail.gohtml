@@ -108,7 +108,7 @@
       <div class="cols">
         <div class="form-group"><label class="form-label">Name *</label><input name="name" class="form-input" required maxlength="255"></div>
         <div class="form-group"><label class="form-label">Typ *</label>
-          <select name="type" class="form-input">{{range .Types}}<option value="{{.Key}}" {{if eq .Key "device"}}selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+          <select name="type" class="form-input">{{range .Types}}<option value="{{.Key}}" {{if eq .Key "device"}}selected{{end}}>{{t .Label}}</option>{{end}}</select></div>
         <div class="form-group"><label class="form-label">Standort</label><input name="location" class="form-input" maxlength="255" value="{{$n.Location}}"></div>
       </div>
       <p class="rec-sub" style="margin:2px 0 10px"><i class="ti ti-info-circle"></i> Alle weiteren Angaben ergänzt du direkt danach im Reiter „Stammdaten“ der neuen Unteranlage.</p>
@@ -173,7 +173,7 @@
     <div class="cols">
       <div class="form-group"><label class="form-label">Name *</label><input name="name" class="form-input" value="{{$n.Name}}" required maxlength="255"></div>
       <div class="form-group"><label class="form-label">Typ *</label>
-        <select name="type" class="form-input">{{range .Types}}<option value="{{.Key}}" {{if eq .Key $n.Type}}selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+        <select name="type" class="form-input">{{range .Types}}<option value="{{.Key}}" {{if eq .Key $n.Type}}selected{{end}}>{{t .Label}}</option>{{end}}</select></div>
       <div class="form-group"><label class="form-label">Standort</label><input name="location" class="form-input" value="{{$n.Location}}" maxlength="255" placeholder="z. B. Halle A"></div>
     </div>
     <div class="form-group" id="infra-parent-pick">

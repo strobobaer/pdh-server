@@ -116,8 +116,16 @@ type workTreeInput struct {
 	Kind      string // Modul der Art (workKind.Module) – bestimmt das Symbol vor dem Titel
 }
 
-// workTreeKept: Typen, die im Modus „Nur Anlagen“ Knoten bleiben.
-func workTreeKept(typ string) bool { return typ == "plant" || typ == "drying_chamber" }
+// workTreeKept: Typen, die im Modus „Nur Anlagen“ Knoten bleiben. Betriebsmittel
+// (Fahrzeuge, Druckgeräte, Gebäudeteile …) zählen wie Anlagen, Schläuche hängen an
+// der Maschine darüber.
+func workTreeKept(typ string) bool {
+	switch typ {
+	case "plant", "drying_chamber", "vehicle", "trailer", "pressure_device", "hydraulic_unit", "building_part", "building_system":
+		return true
+	}
+	return false
+}
 
 // workTreePlant: Modus „Nur Anlagen“. Je Knoten der Knoten, an dem seine Vorgänge
 // hängen: Anlagen (und Trockenkammern) sich selbst, Geräte, Linien und Gebäude der

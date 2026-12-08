@@ -71,6 +71,7 @@ ti-brush
 ti-bug
 ti-building
 ti-building-bank
+ti-building-cog
 ti-building-factory
 ti-building-factory-2
 ti-building-off
@@ -184,6 +185,7 @@ ti-device-tablet
 ti-device-tv
 ti-devices
 ti-devices-plus
+ti-door
 ti-dots
 ti-download
 ti-droplet
@@ -230,6 +232,7 @@ ti-folder-off
 ti-folder-open
 ti-folder-plus
 ti-folders
+ti-forklift
 ti-forms
 ti-gauge
 ti-gavel
@@ -392,6 +395,7 @@ ti-signature
 ti-sitemap
 ti-slideshow
 ti-sparkles
+ti-spiral
 ti-square
 ti-square-check
 ti-square-filled
@@ -436,6 +440,7 @@ ti-trending-up
 ti-trophy
 ti-truck
 ti-truck-delivery
+ti-truck-loading
 ti-truck-off
 ti-typography
 ti-unlink

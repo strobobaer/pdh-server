@@ -37,11 +37,11 @@
       {{template "infra-tree-picker" (dict "TargetID" "ib-parent-id" "SelectedLabelID" "ib-parent-label" "Label" "Übergeordnet" "Name" "parent_id" "SelectedLabel" "– oberste Ebene –")}}
       <div class="rec-sub">{{t "Leer lassen = oberste Ebene"}}</div></div>
     <div class="br-level">
-      <div class="br-level-h">Ebene 1 <select name="l1_type" class="form-input">{{range .Types}}<option value="{{.Key}}" {{if eq .Key "plant"}}selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+      <div class="br-level-h">Ebene 1 <select name="l1_type" class="form-input">{{range .Types}}<option value="{{.Key}}" {{if eq .Key "plant"}}selected{{end}}>{{t .Label}}</option>{{end}}</select></div>
       {{template "bulk-range" (dict "Key" "l1" "Placeholder" "z. B. Presse ")}}
     </div>
     <div class="br-level">
-      <div class="br-level-h">Ebene 2 <span style="font-weight:400;color:var(--muted)">(optional – unter jedem Element der Ebene 1)</span> <select name="l2_type" class="form-input">{{range .Types}}<option value="{{.Key}}" {{if eq .Key "device"}}selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+      <div class="br-level-h">Ebene 2 <span style="font-weight:400;color:var(--muted)">(optional – unter jedem Element der Ebene 1)</span> <select name="l2_type" class="form-input">{{range .Types}}<option value="{{.Key}}" {{if eq .Key "device"}}selected{{end}}>{{t .Label}}</option>{{end}}</select></div>
       {{template "bulk-range" (dict "Key" "l2" "Placeholder" "z. B. Motor ")}}
       <label style="font-size:12px;display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap"><input type="checkbox" name="l2_join" value="1"> Namen der Ebene 1 voranstellen, getrennt durch <input name="l2_sep" class="form-input" value=" " style="width:50px;padding:2px 6px"></label>
     </div>
@@ -98,7 +98,7 @@
     <div class="cols">
       <div class="form-group"><label class="form-label">Name *</label><input name="name" class="form-input" required maxlength="255" placeholder="z. B. Presse 3"></div>
       <div class="form-group"><label class="form-label">Typ *</label>
-        <select name="type" class="form-input">{{range .Types}}<option value="{{.Key}}">{{.Label}}</option>{{end}}</select></div>
+        <select name="type" class="form-input">{{range .Types}}<option value="{{.Key}}">{{t .Label}}</option>{{end}}</select></div>
       <div class="form-group"><label class="form-label">Standort</label><input name="location" class="form-input" maxlength="255" placeholder="z. B. Halle A"></div>
     </div>
     <div class="form-group">
@@ -116,10 +116,7 @@
 
 <!-- Legende -->
 <div style="display:flex;gap:16px;margin-bottom:16px;flex-wrap:wrap">
-  <div style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)"><div style="width:12px;height:12px;border-radius:3px;background:#6366F1"></div>Gebäude</div>
-  <div style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)"><div style="width:12px;height:12px;border-radius:3px;background:#4f6ef7"></div>Linie</div>
-  <div style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)"><div style="width:12px;height:12px;border-radius:3px;background:#10b981"></div>Anlage</div>
-  <div style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)"><div style="width:12px;height:12px;border-radius:3px;background:#f59e0b"></div>Gerät</div>
+  {{range .Types}}<div style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)"><div style="width:12px;height:12px;border-radius:3px;background:{{css .Bg}}"></div>{{t .Label}}</div>{{end}}
 </div>
 
 <!-- Infrastruktur-Baum -->

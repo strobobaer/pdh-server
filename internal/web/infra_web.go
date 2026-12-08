@@ -91,10 +91,28 @@ type infraTypeOption struct{ Key, Label, Icon, Bg string }
 // (Tabler-Klasse) kommt aus der Symbol-Tabelle (icons.go).
 var infraTypes = []infraTypeOption{
 	{"building", "Gebäude", "", "rgba(99,102,241,.2)"},
+	{"group", "Ordner", "", "color-mix(in srgb,var(--muted) 20%,transparent)"},
 	{"drying_chamber", "Trockenkammer", "", "rgba(234,88,12,.2)"}, // Reiter „Bauteile“ (chamber.go)
 	{"line", "Linie", "", "rgba(79,110,247,.2)"},
 	{"plant", "Anlage", "", "rgba(16,185,129,.2)"},
 	{"device", "Gerät", "", "rgba(245,158,11,.2)"},
+	{"building_part", "Gebäudeteil", "", "var(--ok-soft)"},
+	{"building_system", "Gebäudetechnik", "", "var(--info-soft)"},
+	{"vehicle", "Fahrzeug", "", "color-mix(in srgb,var(--accent) 20%,transparent)"},
+	{"trailer", "Anhänger", "", "color-mix(in srgb,var(--accent) 12%,transparent)"},
+	{"pressure_device", "Druckgerät", "", "var(--warn-soft)"},
+	{"hydraulic_unit", "Hydraulikaggregat", "", "color-mix(in srgb,var(--accent2) 20%,transparent)"},
+	{"hose", "Schlauchleitung", "", "color-mix(in srgb,var(--accent2) 12%,transparent)"},
+}
+
+// infraTypeLabel: deutsche Bezeichnung eines Typs; unbekannt → der Schlüssel.
+func infraTypeLabel(typ string) string {
+	for _, t := range infraTypes {
+		if t.Key == typ {
+			return t.Label
+		}
+	}
+	return typ
 }
 
 func infraTypeOf(key string) (infraTypeOption, bool) {

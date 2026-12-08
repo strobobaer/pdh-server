@@ -415,7 +415,7 @@ function bindContextMenu(el, itemsFn){
 const PDH_ICONS = PDH_BOOT.icons;
 function infraIcon(type){return '<i class="ti ' + (PDH_ICONS['infra.' + type] || 'ti-point') + '"></i>'}
 // Typ nur als Symbol im Baum; der Name steht im Tooltip (title) und für Screenreader im aria-label
-const INFRA_TYPE_LABEL = {building:'Gebäude', line:'Linie', plant:'Anlage', device:'Gerät'};
+const INFRA_TYPE_LABEL = PDH_BOOT.infraTypes || {};
 // Versteckte Felder melden eine Änderung nicht von selbst – Formulare mit automatischem
 // Speichern oder eigener Logik hören auf input/change.
 function infraPickerChanged(target){

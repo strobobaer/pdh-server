@@ -2762,5 +2762,16 @@
  "Funnel ist eingeschaltet: Der Server ist öffentlich im Internet erreichbar. Betroffene Ports:": "Funnel е вклучен: серверот е јавно достапен на интернет. Засегнати порти:",
  "Bitte je Port abschalten:": "Исклучете по порта:",
  "Freigaben ansehen mit „tailscale funnel status“ und dort mit denselben Angaben abschalten (Vordergrund-Sitzung: Prozess beenden).": "Погледнете ги споделувањата со „tailscale funnel status“ и таму исклучете ги со истите податоци (сесија во преден план: завршете го процесот).",
- "Zeigt die Freigabe auf das PDH, entfernt „off“ auch den privaten Zugang der Terminals über diesen Port. Wiederherstellen mit:": "Ако споделувањето покажува кон PDH, „off“ го отстранува и приватниот пристап на терминалите преку овој порт. Вратете со:"
+ "Zeigt die Freigabe auf das PDH, entfernt „off“ auch den privaten Zugang der Terminals über diesen Port. Wiederherstellen mit:": "Ако споделувањето покажува кон PDH, „off“ го отстранува и приватниот пристап на терминалите преку овој порт. Вратете со:",
+ "Ordner": "Папка",
+ "Gebäudeteil": "Дел од зграда",
+ "Gebäudetechnik": "Градежна техника",
+ "Fahrzeug": "Возило",
+ "Anhänger": "Приколка",
+ "Druckgerät": "Уред под притисок",
+ "Hydraulikaggregat": "Хидраулички агрегат",
+ "Schlauchleitung": "Црево",
+ "Fuhrpark": "Возен парк",
+ "Druckgeräte & Hydraulik": "Уреди под притисок и хидраулика",
+ "Maschinen": "Машини"
 }

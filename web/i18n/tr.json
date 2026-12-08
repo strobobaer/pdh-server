@@ -2762,5 +2762,16 @@
  "Funnel ist eingeschaltet: Der Server ist öffentlich im Internet erreichbar. Betroffene Ports:": "Funnel açık: sunucu internetten herkese açık. Etkilenen bağlantı noktaları:",
  "Bitte je Port abschalten:": "Lütfen her bağlantı noktası için kapatın:",
  "Freigaben ansehen mit „tailscale funnel status“ und dort mit denselben Angaben abschalten (Vordergrund-Sitzung: Prozess beenden).": "Paylaşımları “tailscale funnel status” ile görüntüleyin ve aynı bilgilerle orada kapatın (ön plan oturumu: işlemi sonlandırın).",
- "Zeigt die Freigabe auf das PDH, entfernt „off“ auch den privaten Zugang der Terminals über diesen Port. Wiederherstellen mit:": "Paylaşım PDH'yi gösteriyorsa „off” komutu terminallerin bu bağlantı noktası üzerinden özel erişimini de kaldırır. Geri yüklemek için:"
+ "Zeigt die Freigabe auf das PDH, entfernt „off“ auch den privaten Zugang der Terminals über diesen Port. Wiederherstellen mit:": "Paylaşım PDH'yi gösteriyorsa „off” komutu terminallerin bu bağlantı noktası üzerinden özel erişimini de kaldırır. Geri yüklemek için:",
+ "Ordner": "Klasör",
+ "Gebäudeteil": "Bina bölümü",
+ "Gebäudetechnik": "Bina tesisatı",
+ "Fahrzeug": "Araç",
+ "Anhänger": "Römork",
+ "Druckgerät": "Basınçlı cihaz",
+ "Hydraulikaggregat": "Hidrolik ünite",
+ "Schlauchleitung": "Hortum hattı",
+ "Fuhrpark": "Araç filosu",
+ "Druckgeräte & Hydraulik": "Basınçlı cihazlar ve hidrolik",
+ "Maschinen": "Makineler"
 }

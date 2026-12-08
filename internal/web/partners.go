@@ -409,7 +409,6 @@ func (h *Handler) partnerContacts(ctx context.Context, partnerID string) []Partn
 	return list
 }
 
-var infraTypeLabels = map[string]string{"building": "Gebäude", "drying_chamber": "Trockenkammer", "line": "Linie", "plant": "Anlage", "device": "Gerät"}
 
 // partnerScope: die Sicht der Person im Kontext auf Vorgänge und Anlagen im Bau (Projektmodus B1,
 // Schlusskorrektur W1); ohne Person gilt die leere Person: alles im Bau ist gesperrt.
@@ -488,7 +487,7 @@ func (h *Handler) partnerInfra(ctx context.Context, partnerID string) []PartnerI
 		if rows.Scan(&row.ID, &row.Name, &typ, &row.Location, &isM, &isS, &isSvc, &row.OpenFaults) != nil {
 			continue
 		}
-		row.TypeLabel = infraTypeLabels[typ]
+		row.TypeLabel = infraTypeLabel(typ)
 		if isM {
 			row.Roles = append(row.Roles, "manufacturer")
 		}
