@@ -28,3 +28,18 @@ func TestCfdWebRedact4d(t *testing.T) {
 		t.Errorf("--token muss stehen bleiben: %q", got)
 	}
 }
+
+// O1 (Nachtrag 4d): hinter --token wird das Zeichen als ganzes UTF-8-Zeichen gelesen, ungueltige Bytes trennen.
+func TestCfdWebRedact4dO1(t *testing.T) {
+	for _, in := range []string{
+		"token:\n--token geheim",
+		"token:\n--token\u0085geheim",
+		"token:\n--token\x85geheim",
+		"--token\u0085geheim",
+		"--token\x85geheim",
+	} {
+		if out := cfdWebRedact(in); strings.Contains(out, "geheim") {
+			t.Errorf("%q: %q", in, out)
+		}
+	}
+}

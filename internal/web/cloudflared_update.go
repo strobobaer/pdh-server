@@ -64,6 +64,11 @@ func cfdWebTokenFlag(s string) string {
 				eq = true
 			} else {
 				j = cfdWebSkipSp(s, j, false)
+				if j == k && j < n {
+					if r, w := utf8.DecodeRuneInString(s[j:]); r == utf8.RuneError && w == 1 {
+						j++ // ungültiges Byte trennt wie Leerraum
+					}
+				}
 				if j == k {
 					continue // „--tokenxyz“ ist ein anderes Flag
 				}
@@ -703,7 +708,11 @@ func cfdWebSkipSp(s string, j int, nl bool) int {
 func cfdWebKeyAt(s string, j int) bool {
 	n := len(s)
 	if j+7 <= n && s[j] == '-' && s[j+1] == '-' && strings.EqualFold(s[j+2:j+7], "token") {
-		return j+7 == n || s[j+7] == '=' || unicode.IsSpace(rune(s[j+7]))
+		if j+7 == n || s[j+7] == '=' {
+			return true
+		}
+		r, _ := utf8.DecodeRuneInString(s[j+7:])
+		return unicode.IsSpace(r) || r == utf8.RuneError
 	}
 	if j < n && (s[j] == '"' || s[j] == '\'') {
 		j++
