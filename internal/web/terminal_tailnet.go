@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"sort"
 	"strings"
+	"time"
 )
 
 // Tailnet-Name je Server (Term 3): Kiosk-Terminals verbinden sich bevorzugt über den
@@ -21,6 +23,8 @@ var (
 	errTailnetURL = errors.New("Der Tailnet-Name muss die Form https://name.tailnet.ts.net haben (nur https, Name auf .ts.net, ohne Pfad, Port und IP-Adresse)")
 	// errTailnetSave: Text für die Anzeige, die Ursache steht im Protokoll.
 	errTailnetSave = errors.New("Tailnet-Name konnte nicht gespeichert werden")
+	// errTailnetUnknown: Feld ohne bekannten Server (Name nur im Fehlertext, nie als Schlüssel).
+	errTailnetUnknown = "Unbekannter Server: "
 
 	tailnetServerNameRe = regexp.MustCompile(`^[a-z0-9-]{1,40}$`)
 )
@@ -80,9 +84,90 @@ func (h *Handler) terminalTailnetURLOf(ctx context.Context, server string) strin
 	return u
 }
 
-// terminalTailnetURL: Tailnet-Name dieses (antwortenden) Servers, "" wenn keiner eingetragen ist.
+// tailnetTopology: die Server des Verbunds unter einer Kennung. Eigener Server und Partner heißen
+// so, wie pdh-ha sie meldet (Self.ID/Peers[].ID, klein, nur [a-z0-9-]); ohne pdh-ha der Rechnername.
+// Active ist der Server, der gerade bedient (und nicht nur spiegelt): dieser Server, wenn er nicht
+// Spiegel ist, sonst der aktive Partner; "" = unbekannt.
+type tailnetTopology struct {
+	Self    string
+	Servers []string // eigener zuerst, ohne Zeugen
+	Active  string
+}
+
+const (
+	tailnetTopoTTL   = 30 * time.Second
+	tailnetTopoGrace = 5 * time.Minute
+)
+
+// tailnetNorm bringt eine pdh-ha-Kennung in die Form der Servernamen ("" = unbrauchbar).
+func tailnetNorm(id string) string {
+	n := strings.Trim(dataNetNameRe.ReplaceAllString(strings.ToLower(id), "-"), "-")
+	if !tailnetServerNameRe.MatchString(n) {
+		return ""
+	}
+	return n
+}
+
+// tailnetTopologyOf: Lage des Verbunds, 30 s zwischengespeichert.
+func (h *Handler) tailnetTopologyOf(ctx context.Context) tailnetTopology {
+	return h.tailnetTopoC.get(tailnetTopoTTL, tailnetTopoGrace, func() (tailnetTopology, bool) {
+		return h.tailnetTopologyFetch(ctx), true
+	})
+}
+
+func (h *Handler) tailnetTopologyFetch(ctx context.Context) tailnetTopology {
+	self := h.dataNetServerName()
+	t := tailnetTopology{Self: self, Servers: []string{self}}
+	mirror := h.Mirror().On
+	fetch := h.mirrorPeerFetch
+	if fetch == nil && haInstalled() {
+		fetch = h.haStatusFetch
+	}
+	var st haStatus
+	ok := false
+	if fetch != nil {
+		c, cancel := context.WithTimeout(context.WithoutCancel(ctx), haTimeout)
+		defer cancel()
+		var err error
+		st, err = fetch(c)
+		ok = err == nil && st.Configured
+	}
+	notActive := mirror
+	if ok {
+		if n := tailnetNorm(st.Self.ID); n != "" {
+			t.Self, t.Servers = n, []string{n}
+		}
+		if st.Self.Role != "" && st.Self.Role != "aktiv" {
+			notActive = true
+		}
+		for _, p := range st.Peers {
+			if p.Kind == "witness" {
+				continue
+			}
+			n := tailnetNorm(p.ID)
+			if n == "" || n == t.Self {
+				continue
+			}
+			t.Servers = append(t.Servers, n)
+			if notActive && p.Role == "aktiv" && t.Active == "" {
+				t.Active = n
+			}
+		}
+	}
+	if !notActive {
+		t.Active = t.Self
+	}
+	return t
+}
+
+// terminalTailnetURL: Tailnet-Name, den ein Terminal jetzt bekommt, "" wenn keiner eingetragen oder
+// der aktive Server unbekannt ist (dann fehlt das Feld im Gerätestatus).
 func (h *Handler) terminalTailnetURL(ctx context.Context) string {
-	return h.terminalTailnetURLOf(ctx, h.dataNetServerName())
+	t := h.tailnetTopologyOf(ctx)
+	if t.Active == "" {
+		return ""
+	}
+	return h.terminalTailnetURLOf(ctx, t.Active)
 }
 
 // tailnetServerView: eine Zeile des Formulars (Core-Einstellungen → Terminal).
@@ -92,74 +177,90 @@ type tailnetServerView struct {
 	Value string
 }
 
-// tailnetKnownServers: Servernamen des Verbunds (eigener zuerst); ohne pdh-ha nur der eigene.
-func (h *Handler) tailnetKnownServers(ctx context.Context) []string {
-	self := h.dataNetServerName()
-	names := []string{self}
-	if !haInstalled() {
-		return names
-	}
-	ctx, cancel := context.WithTimeout(ctx, haTimeout)
-	defer cancel()
-	var st haStatus
-	if err := h.haDo(ctx, http.MethodGet, "/v1/status", nil, &st); err != nil {
-		return names
-	}
-	for _, p := range st.Peers {
-		if p.Kind == "witness" {
-			continue
-		}
-		n := strings.Trim(dataNetNameRe.ReplaceAllString(strings.ToLower(p.ID), "-"), "-")
-		if tailnetServerNameRe.MatchString(n) && n != self {
-			names = append(names, n)
-		}
-	}
-	return names
-}
-
 // tailnetServerViews: Formularzeilen mit den gespeicherten Werten.
 func (h *Handler) tailnetServerViews(ctx context.Context) []tailnetServerView {
-	self := h.dataNetServerName()
+	t := h.tailnetTopologyOf(ctx)
 	var out []tailnetServerView
-	for _, n := range h.tailnetKnownServers(ctx) {
-		out = append(out, tailnetServerView{Name: n, Self: n == self, Value: h.terminalTailnetURLOf(ctx, n)})
+	for _, n := range t.Servers {
+		out = append(out, tailnetServerView{Name: n, Self: n == t.Self, Value: h.terminalTailnetURLOf(ctx, n)})
 	}
 	return out
 }
 
-// saveTailnetValues prüft alle Felder "tailnet.<Servername>" der bekannten Server und
-// speichert sie erst, wenn alle gültig sind. Leer löscht den Eintrag.
+// saveTailnetValues prüft alle Felder "tailnet.<Servername>" und schreibt sie erst, wenn alle gültig
+// und alle Server bekannt sind – dann in einer Transaktion, und nur geänderte Werte (updated_at
+// bleibt sonst stehen; der Hinweis der Kiosk-Liste rechnet damit). Leer löscht den Eintrag.
 func (h *Handler) saveTailnetValues(ctx context.Context, form url.Values, known []string) error {
+	isKnown := map[string]bool{}
+	for _, n := range known {
+		isKnown[n] = true
+	}
 	type item struct{ key, val string }
 	var items []item
-	for _, n := range known {
-		raw, ok := form["tailnet."+n]
-		if !ok || len(raw) == 0 {
-			continue
+	var names []string
+	for k := range form {
+		if strings.HasPrefix(k, "tailnet.") {
+			names = append(names, strings.TrimPrefix(k, "tailnet."))
 		}
+	}
+	sort.Strings(names)
+	for _, n := range names {
 		key := tailnetServerKey(n)
-		if key == "" {
-			continue
+		if key == "" || !isKnown[n] {
+			return errors.New(errTailnetUnknown + n)
 		}
-		v, err := validTailnetURL(raw[0])
+		v, err := validTailnetURL(form.Get("tailnet." + n))
 		if err != nil {
 			return err
 		}
 		items = append(items, item{key, v})
 	}
-	for _, it := range items {
-		if err := h.setUpdateSetting(ctx, it.key, it.val); err != nil {
-			componentLog("terminal").Error().Err(err).Str("schluessel", it.key).Msg("tailnet-name speichern")
-			return errTailnetSave
+	fail := func(err error) error {
+		componentLog("terminal").Error().Err(err).Msg("tailnet-name speichern")
+		return errTailnetSave
+	}
+	if h.db == nil { // nur Tests ohne Datenbank
+		for _, it := range items {
+			if h.getUpdateSetting(ctx, it.key, "") != it.val {
+				if err := h.setUpdateSetting(ctx, it.key, it.val); err != nil {
+					return fail(err)
+				}
+			}
 		}
+		return nil
+	}
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		return fail(err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+	for _, it := range items {
+		if it.val == "" {
+			_, err = tx.Exec(ctx, `DELETE FROM app_settings WHERE key = $1`, it.key)
+		} else {
+			_, err = tx.Exec(ctx, `INSERT INTO app_settings (key, value, updated_at) VALUES ($1, $2, NOW())
+				ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
+				WHERE app_settings.value IS DISTINCT FROM EXCLUDED.value`, it.key, it.val)
+		}
+		if err != nil {
+			return fail(err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fail(err)
 	}
 	return nil
 }
 
 // TerminalTailnetWeb: POST /core/settings/terminal/tailnet – Tailnet-Name je Server.
+// Wie die Schwesterroute hinter Spiegel- und Wartungssperre; zusätzlich nur von der eigenen Seite.
 func (h *Handler) TerminalTailnetWeb(w http.ResponseWriter, r *http.Request) {
 	if !h.coreMay(r, permManageUsers) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
+	if !kioskSameOrigin(r) {
+		http.Error(w, "fremde Seite", http.StatusForbidden)
 		return
 	}
 	back := func(msg string) {
@@ -169,7 +270,7 @@ func (h *Handler) TerminalTailnetWeb(w http.ResponseWriter, r *http.Request) {
 		back("Eingabe unlesbar")
 		return
 	}
-	if err := h.saveTailnetValues(r.Context(), r.PostForm, h.tailnetKnownServers(r.Context())); err != nil {
+	if err := h.saveTailnetValues(r.Context(), r.PostForm, h.tailnetTopologyOf(r.Context()).Servers); err != nil {
 		back(err.Error())
 		return
 	}
