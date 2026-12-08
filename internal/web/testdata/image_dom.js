@@ -26,6 +26,7 @@ function makeWin() {
   // gibt die Zielgröße zurück, wenn resizeWidth/resizeHeight verlangt sind (wie der Browser)
   w.createImageBitmap = async (f, o) => {
     if (f.broken) throw new Error('kaputt');
+    if (w.failResize && o && o.resizeWidth) { w.bitmapOpts.push(o); throw new Error('Verkleinern beim Dekodieren nicht möglich'); }
     w.bitmapOpts.push(o || null);
     const rs = o && o.resizeWidth;
     return { width: rs ? o.resizeWidth : f.w, height: rs ? o.resizeHeight : f.h, close() { w.closed++; } };
@@ -85,7 +86,7 @@ const mk = (name, type, size, wd, ht, o) => {
   if (!magic) magic = type === 'image/jpeg' || (!type && /^jpe?g$/.test(ext)) ? 'jpeg' : type === 'image/png' || ext === 'png' ? 'png'
     : type === 'image/heic' ? 'heic' : type === 'application/pdf' ? 'pdf' : 'other';
   f.head = magic === 'jpeg' ? jpegHead(wd || 1, ht || 1, o) : magic === 'png' ? bytes(0x89, 'PNG', 13, 10, 26, 10)
-    : magic === 'heic' ? bytes(0, 0, 0, 24, 'ftyp', o.brand || 'heic', 0, 0, 0, 0) : magic === 'pdf' ? bytes('%PDF-1.7') : bytes('????????');
+    : magic === 'heic' ? bytes(0, 0, 0, 16 + 4 * (o.compat || []).length, 'ftyp', o.brand || 'heic', 0, 0, 0, 0, ...(o.compat || [])) : magic === 'pdf' ? bytes('%PDF-1.7') : bytes('????????');
   return f;
 };
 const tick = () => new Promise(r => setImmediate(r));
@@ -243,26 +244,30 @@ const tick = () => new Promise(r => setImmediate(r));
 
   // --- Korrekturrunde 2 ---
   const pdfs = n => [...Array(n)].map((_, i) => mk('d' + i + '.pdf', 'application/pdf', 18 * MB));
-  // Gesamtgrenze je Feld: Anhangsdienst 60, sonstige 64 (nginx), data-max-total nach Angabe
+  // Gesamtgrenze je Feld: data-max-total-mb (Anhangsdienst 60), sonst 63 (nginx 64 minus Rumpf)
   w = load(path);
-  el = w.input({ onchange: "uploadFiles(this,'ticket','1')" }, pdfs(4));
+  el = w.input({ 'data-max-total-mb': '60' }, pdfs(4));
   el.dispatchEvent(new w.Event('change', { bubbles: true })); await tick(); await tick();
   assert.ok(w.errors.some(e => /höchstens 60 MB auf einmal/.test(e)), w.errors.join('\n'));
   w = load(path);
-  el = w.input({}, pdfs(4)); // 72 MB, Feld ohne Anhangsdienst: 64 MB
+  el = w.input({}, pdfs(4)); // 72 MB, Feld ohne Anhangsdienst: 63 MB
   el.dispatchEvent(new w.Event('change', { bubbles: true })); await tick(); await tick();
-  assert.ok(w.errors.some(e => /höchstens 64 MB auf einmal/.test(e)), w.errors.join('\n'));
+  assert.ok(w.errors.some(e => /höchstens 63 MB auf einmal/.test(e)), w.errors.join('\n'));
   assert.deepStrictEqual(el.calls, [['d0.pdf', 'd1.pdf', 'd2.pdf']]);
   w = load(path);
-  el = w.input({ 'data-max-total': '100' }, pdfs(4)); // erlaubt: ein eigener Server nimmt mehr
-  el.dispatchEvent(new w.Event('change', { bubbles: true }));
-  assert.strictEqual(el.calls.length, 1, 'keine Arbeit nötig, geht direkt durch');
-  assert.strictEqual(w.pdhImage.totalFor(w.input({}, [])), 64 * MB);
+  el = w.input({ 'data-max-total-mb': '100' }, pdfs(4)); // erlaubt: ein eigener Server nimmt mehr
+  el.dispatchEvent(new w.Event('change', { bubbles: true })); await tick(); await tick();
+  assert.strictEqual(el.calls.length, 1, 'geht nach der Inhaltsprüfung durch');
+  assert.strictEqual(w.pdhImage.totalFor(w.input({}, [])), 63 * MB);
+  // normales Formular: die Dateien der anderen Dateifelder zählen mit
+  const fa = w.input({}, [mk('a.pdf', 'application/pdf', 30 * MB)]), fb = w.input({}, [mk('b.pdf', 'application/pdf', 1 * MB)]);
+  const frm = { querySelectorAll: () => [fa, fb] }; fa.form = frm; fb.form = frm;
+  assert.strictEqual(w.pdhImage.totalFor(fb), 33 * MB, 'Rest des Formulars nach dem anderen Feld');
   // genau 60 MB zusammen: erlaubt
   w = load(path);
   const three = () => [1, 2, 3].map(i => mk('p' + i + '.pdf', 'application/pdf', 20 * MB));
-  el = w.input({}, three());
-  el.dispatchEvent(new w.Event('change', { bubbles: true }));
+  el = w.input({ 'data-max-total-mb': '60' }, three());
+  el.dispatchEvent(new w.Event('change', { bubbles: true })); await tick(); await tick();
   assert.strictEqual(el.calls.length, 1);
 
   // data-no-shrink + eigene Grenze: nicht verkleinert, aber geprüft; ohne Grenze unberührt
@@ -318,8 +323,8 @@ const tick = () => new Promise(r => setImmediate(r));
   assert.strictEqual(r.files[0], fakeJpg); assert.strictEqual(r.shrunk, 0); assert.strictEqual(w.canvases.length, 0);
   r = await w.pdhImage.prepare([mk('shot.png', 'image/png', 5 * MB, 4000, 3000, { magic: 'jpeg' })]);
   assert.strictEqual(r.shrunk, 1, 'JPEG-Inhalt zählt, auch mit falscher Endung'); assert.strictEqual(r.files[0].name, 'shot.jpg');
-  // HEIC-Marken: heic, heix, mif1, hevc ja; andere (avif) nein
-  for (const brand of ['heic', 'heix', 'mif1', 'hevc']) {
+  // HEIC-Marken: heic, heix, hevc, heim, heis ja (Haupt- oder verträgliche Marke); mif1 allein und avif nein
+  for (const brand of ['heic', 'heix', 'hevc', 'heim', 'heis']) {
     w = load(path);
     r = await w.pdhImage.prepare([mk('a.heic', 'image/heic', 4 * MB, 4000, 3000, { brand })]);
     assert.strictEqual(r.shrunk, 1, brand);
@@ -386,5 +391,72 @@ const tick = () => new Promise(r => setImmediate(r));
   el = w.input({ accept: 'image/*' }, [mk('f.jpg', 'image/jpeg', 6 * MB, 4000, 3000)]);
   el.dispatchEvent(new w.Event('change', { bubbles: true })); await tick(); await tick(); await tick();
   assert.ok(w.statuses.some(s => s === 'ok:[Bilder verkleinert]'), w.statuses.join('|'));
+
+  // --- Korrekturrunde 4 ---
+  // HEIF: mif1 allein reicht nicht; als verträgliche Marke zählt heic
+  w = load(path);
+  const mif = mk('a.heic', 'image/heic', 4 * MB, 0, 0, { brand: 'mif1' });
+  r = await w.pdhImage.prepare([mif]);
+  assert.strictEqual(r.files[0], mif, 'mif1 allein bleibt');
+  r = await w.pdhImage.prepare([mk('b.heic', 'image/heic', 4 * MB, 0, 0, { brand: 'mif1', compat: ['mif1', 'heic'] })]);
+  assert.strictEqual(r.shrunk, 1, 'heic unter den verträglichen Marken');
+  r = await w.pdhImage.prepare([mk('c.heic', 'image/heic', 4 * MB, 0, 0, { brand: 'mif1', compat: ['avif', 'miaf'] })]);
+  assert.strictEqual(r.shrunk, 0);
+  // Inhaltsprüfung unabhängig vom Typ: JPEG mit application/pdf wird verkleinert; ab 40 MB nicht geprüft
+  w = load(path);
+  r = await w.pdhImage.prepare([mk('scan.pdf', 'application/pdf', 6 * MB, 4000, 3000, { magic: 'jpeg' })]);
+  assert.strictEqual(r.shrunk, 1, 'JPEG-Inhalt trotz Typ pdf'); assert.strictEqual(r.files[0].name, 'scan.jpg');
+  r = await w.pdhImage.prepare([mk('x.bin', 'application/octet-stream', 6 * MB, 4000, 3000, { magic: 'jpeg' })]);
+  assert.strictEqual(r.shrunk, 1);
+  // Speicher ohne bekannte Abmessungen: HEIC bis 15 MB dekodieren, darüber Original
+  w = load(path);
+  let h14 = mk('k.heic', 'image/heic', 14 * MB, 4000, 3000), h16 = mk('g.heic', 'image/heic', 16 * MB, 4000, 3000);
+  r = await w.pdhImage.prepare([h14]); assert.strictEqual(r.shrunk, 1);
+  const before = w.bitmapOpts.length;
+  r = await w.pdhImage.prepare([h16]); assert.strictEqual(r.files[0], h16); assert.strictEqual(w.bitmapOpts.length, before, '16 MB ohne Maße: nicht dekodiert');
+  // JPEG ohne lesbare Maße (SOF nicht im Kopf): gleiche Regel
+  const noSof = (n) => { const f = mk('n.jpg', 'image/jpeg', n * MB, 4000, 3000); f.head = Uint8Array.from([0xFF, 0xD8, 0xFF, 0xDA]); return f; };
+  w = load(path);
+  const ns16 = noSof(16); r = await w.pdhImage.prepare([ns16]); assert.strictEqual(r.files[0], ns16); assert.strictEqual(w.bitmapOpts.length, 0);
+  r = await w.pdhImage.prepare([noSof(10)]); assert.strictEqual(r.shrunk, 1);
+  // Verkleinern beim Dekodieren scheitert: Original, kein zweiter, voller Versuch
+  w = load(path); w.failResize = true;
+  const fr = mk('r.jpg', 'image/jpeg', 6 * MB, 8000, 6000);
+  r = await w.pdhImage.prepare([fr]);
+  assert.strictEqual(r.files[0], fr); assert.strictEqual(w.bitmapOpts.length, 1, 'nur der Versuch in Zielgröße');
+  // über 50 MP mit Metadaten: Original
+  w = load(path);
+  const mpx = mk('pano.jpg', 'image/jpeg', 12 * MB, 9000, 6000, { exif: true });
+  r = await w.pdhImage.prepare([mpx]); assert.strictEqual(r.files[0], mpx); assert.strictEqual(w.bitmapOpts.length, 0);
+
+  // „Bereit“ überschreibt keine Größen- oder Verkleinert-Meldung
+  w = load(path);
+  w.pdhImage.report({ files: [], errors: ['a: zu groß'], shrunk: 0 }); w.statuses.length = 0;
+  w.pdhImage.idle(); assert.deepStrictEqual(w.statuses, [], 'nach einer Größenmeldung kein „Bereit“');
+  w = load(path);
+  w.pdhImage.report({ files: [], errors: [], shrunk: 1 }); w.statuses.length = 0;
+  w.pdhImage.idle(); assert.deepStrictEqual(w.statuses, [], 'nach „Bilder verkleinert“ kein „Bereit“');
+  await w.pdhImage.prepare([]); w.pdhImage.idle(); assert.strictEqual(w.statuses[w.statuses.length - 1], 'ok:Bereit', 'neue Arbeit hebt die Sperre auf');
+
+  // Fehler in der Aufbereitung: Feld frei (kein pdhBusy), Original geht durch
+  w = load(path);
+  w.showGlobalError = () => { throw new Error('Meldung scheitert'); };
+  el = w.input({}, [mk('riesig.pdf', 'application/pdf', 30 * MB)]);
+  const form4 = { querySelectorAll: () => [el] };
+  el.dispatchEvent(new w.Event('change', { bubbles: true })); await tick(); await tick(); await tick();
+  assert.strictEqual(w.submit(form4), false, 'Absenden nicht mehr angehalten');
+  assert.deepStrictEqual(el.calls, [['riesig.pdf']], 'Original durchgereicht');
+
+  // begin(): alte Antwort leert eine neuere Auswahl nicht
+  w = load(path);
+  el = w.input({ accept: '.pdf' }, [mk('a.pdf', 'application/pdf', 10)]);
+  el.dispatchEvent(new w.Event('change', { bubbles: true })); // pdhGen = 1
+  const tok = w.pdhImage.begin(el);
+  assert.deepStrictEqual(tok.sent.map(f => f.name), ['a.pdf']);
+  el.files = [mk('b.pdf', 'application/pdf', 10)]; el.value = 'neu';
+  el.dispatchEvent(new w.Event('change', { bubbles: true })); // neue Auswahl
+  assert.strictEqual(tok.current(), false); tok.clear(); assert.strictEqual(el.value, 'neu');
+  const tok2 = w.pdhImage.begin(el); const tok3 = w.pdhImage.begin(el);
+  assert.strictEqual(tok2.current(), false, 'neuere Anfrage überholt'); tok3.clear(); assert.strictEqual(el.value, '');
   console.log('ok');
 })().catch(e => { console.error(e); process.exit(1); });

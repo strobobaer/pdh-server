@@ -113,3 +113,41 @@ func TestNoShrinkInputsKeepTheirLimits(t *testing.T) {
 		}
 	}
 }
+
+// Jedes Dateifeld, das an den Anhangsdienst hochlädt (uploadFiles, pdUpload, mtUpload), trägt die Gesamtgrenze
+// als Attribut (data-max-total-mb="60"); die Grenze steht nicht mehr im Skript. Ohne das Attribut gälte das
+// allgemeine Formular-Limit von 63 MB und eine Auswahl über 60 MB käme erst am Server zum Scheitern.
+func TestAttachmentInputsCarryTotal(t *testing.T) {
+	root := filepath.Join("..", "..", "web")
+	seen := 0
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || strings.Contains(filepath.ToSlash(p), "/vendor/") || (!strings.HasSuffix(p, ".gohtml") && !strings.HasSuffix(p, ".js")) {
+			return err
+		}
+		b, rerr := os.ReadFile(p)
+		if rerr != nil {
+			return rerr
+		}
+		for _, tag := range fileInputRe.FindAllString(string(b), -1) {
+			if !regexp.MustCompile(`uploadFiles\(|pdUpload\(|mtUpload\(`).MatchString(tag) {
+				continue
+			}
+			seen++
+			if !strings.Contains(tag, `data-max-total-mb="60"`) {
+				t.Errorf("%s: Dateifeld für den Anhangsdienst ohne data-max-total-mb=\"60\": %s", p, tag)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if seen < 15 {
+		t.Errorf("nur %d Dateifelder des Anhangsdienstes gefunden – Suche prüfen", seen)
+	}
+	// das Skript errät die Grenze nicht mehr aus dem Text des Handlers
+	js := readStatic(t, "../../web/static/ui/pdh-image.js")
+	if strings.Contains(js, "indexOf('uploadFiles(')") || strings.Contains(js, `'data-max-total'`) {
+		t.Errorf("pdh-image.js liest die Grenze noch aus dem Handler-Text bzw. dem alten Attribut")
+	}
+}

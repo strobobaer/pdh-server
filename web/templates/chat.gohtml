@@ -565,18 +565,26 @@ $('chat-msgs').addEventListener('drop', e => { e.preventDefault(); addFiles([...
 // Gesamtgrenze einer Nachricht: was nginx je Anfrage durchlässt (kleiner als 10 × 25 MB des Servers); sie gilt
 // für alle wartenden Dateien zusammen, nicht je Auswahl
 function addFiles(files){
-  const totalMB = ((window.PDH_BOOT && PDH_BOOT.upload && PDH_BOOT.upload.requestMB) || 64) - 1; // 1 MB Zuschlag für den Multipart-Rumpf: die Dateisumme liegt knapp unter der Grenze
+  // Gesamtgrenze einer Nachricht: was nginx je Anfrage durchlässt (64 MB) minus 1 MB Rumpf der Anfrage = 63 MB;
+  // sie gilt für alle wartenden Dateien zusammen, nicht je Auswahl
+  const totalMB = ((window.PDH_BOOT && PDH_BOOT.upload && PDH_BOOT.upload.requestMB) || 64) - 1;
+  const chat = S.current, epoch = S.epoch | 0; // Chat und Entwurf zum Zeitpunkt der Auswahl
   const sum = () => S.pendingFiles.reduce((n, f) => n + f.size, 0) / 1048576;
-  const ready = window.pdhImage ? pdhImage.prepare(files, {maxFileMB: 25, maxTotalMB: Math.max(0.001, totalMB - sum()), noShrink: false}).then(r => { pdhImage.report(r); return r.files; }) : Promise.resolve(files);
+  const note = m => { if(typeof showGlobalError === 'function') showGlobalError(m, m); };
+  const T = s => window.pdhT ? pdhT(s) : s;
   S.preparing = (S.preparing || 0) + 1; // Senden wartet, bis die Fotos fertig sind
-  ready.then(fs => {
-    // zwei Auswahlen können gleichzeitig laufen: erst beim Anhängen gilt die tatsächliche Summe
+  // Auswahlen laufen nacheinander, in der Reihenfolge der Auswahl (nicht in der Reihenfolge, in der sie fertig würden)
+  S.prepTail = (S.prepTail || Promise.resolve()).then(async () => {
+    if(S.current !== chat || (S.epoch | 0) !== epoch){ note(T('Die Dateien wurden nicht angehängt, weil du inzwischen in einen anderen Chat gewechselt hast.')); return; }
+    const r = window.pdhImage ? await pdhImage.prepare(files, {maxFileMB: 25, maxTotalMB: totalMB, noShrink: false}) : {files, errors: [], shrunk: 0};
+    if(window.pdhImage) pdhImage.report(r);
+    if(S.current !== chat || (S.epoch | 0) !== epoch){ note(T('Die Dateien wurden nicht angehängt, weil du inzwischen in einen anderen Chat gewechselt hast.')); return; }
     const kept = [], over = [];
     let s = sum();
-    for(const f of fs){ if(s + f.size / 1048576 > totalMB){ over.push(f.name); } else { s += f.size / 1048576; kept.push(f); } }
+    for(const f of r.files){ if(s + f.size / 1048576 > totalMB){ over.push(f.name); } else { s += f.size / 1048576; kept.push(f); } }
     S.pendingFiles.push(...kept); renderPending();
-    if(over.length && typeof showGlobalError === 'function'){ const m = `${over.join(', ')}: ` + (window.pdhT ? pdhT('Zusammen zu groß (%s MB) – höchstens %s MB auf einmal.') : 'Zusammen zu groß (%s MB) – höchstens %s MB auf einmal.').replace('%s', s.toFixed(1).replace('.', ',')).replace('%s', String(totalMB)); showGlobalError(m, m); }
-  }).finally(() => { S.preparing--; if(!S.preparing && window.pdhImage && pdhImage.idle) pdhImage.idle(); }); // „Bilder werden verkleinert“ endet immer
+    if(over.length){ const m = `${over.join(', ')}: ` + T('Zusammen zu groß (%s MB) – höchstens %s MB auf einmal.').replace('%s', s.toFixed(1).replace('.', ',')).replace('%s', String(totalMB)); note(m); }
+  }).catch(() => {}).finally(() => { S.preparing--; if(!S.preparing && window.pdhImage && pdhImage.idle) pdhImage.idle(); }); // „Bilder werden verkleinert“ endet immer
 }
 function renderPending(){
   $('pending-files').innerHTML = S.pendingFiles.map((f, i) => `<span class="file-chip"><i class="ti ti-file"></i> ${esc(f.name)} <small>${fmtSize(f.size)}</small> <i class="ti ti-x" style="cursor:pointer" onclick="Chat.unfile(${i})"></i></span>`).join('');
@@ -610,7 +618,7 @@ async function send(){
   try {
     const m = await api('POST', `/chat/api/conversations/${S.current}/messages`, fd);
     upsertMessage(m);
-    composer.value = ''; S.pendingFiles = []; S.replyTo = null; S.mentionIds.clear();
+    composer.value = ''; S.pendingFiles = []; S.epoch = (S.epoch | 0) + 1; S.replyTo = null; S.mentionIds.clear();
     renderPending(); renderBanner(); renderMessages(true); onConvMessage(m);
   } catch(e){ toast(e.message, true); }
   finally { sending = false; $('btn-send').disabled = false; autosize(); composer.focus(); }

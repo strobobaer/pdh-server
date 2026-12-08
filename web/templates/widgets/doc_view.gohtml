@@ -127,6 +127,7 @@
     }).catch(() => draw());
     file.addEventListener('change', async () => {
       if(!file.files.length) return;
+      const tok = window.pdhImage ? pdhImage.begin(file) : null; // eine alte Antwort leert eine neuere Auswahl nicht
       const fd = new FormData(); [...file.files].forEach(f => fd.append('files', f));
       st.textContent = 'Lädt hoch …';
       try{
@@ -136,7 +137,7 @@
         if(!r.ok || !j.success) throw new Error(j.error || ('HTTP ' + r.status));
         docs = docs.concat(j.docs); sync(); st.textContent = j.docs.length + ' Datei(en) hochgeladen – zum Übernehmen speichern.';
       }catch(e){ st.textContent = '⚠ ' + e.message; }
-      file.value = '';
+      if(tok) tok.clear(); else file.value = '';
     });
   };
 })();

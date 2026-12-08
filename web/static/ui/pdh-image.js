@@ -1,19 +1,26 @@
 /* Fotos vor dem Hochladen verkleinern (0.82.127).
-   - Nur Fotos ab 1 MB: JPEG (an den Magic Bytes FF D8 FF erkannt) und HEIC/HEIF (ftyp heic/heix/mif1/hevc).
+   - Nur Fotos ab 1 MB: JPEG (an den Magic Bytes FF D8 FF erkannt) und HEIC/HEIF (ftyp mit der Marke heic, heix,
+     hevc, heim oder heis als Hauptmarke oder in der Liste der verträglichen Marken; „mif1“ allein genügt nicht).
+     Die Inhaltsprüfung läuft für jede Datei unter 40 MB, unabhängig vom gemeldeten Typ oder der Endung: ein PNG
+     namens .jpg bleibt ein PNG, ein JPEG mit Typ application/pdf wird erkannt.
      Längste Kante höchstens 2560 px, JPEG mit Qualität 85 %, Ausrichtung (EXIF) beachtet, GPS und übrige
-     Metadaten fallen weg. Maßgeblich ist der Inhalt, nicht Typ oder Endung: ein PNG namens .jpg bleibt ein PNG.
-     PNG, GIF, WebP, SVG, PDF, andere Dokumente und kleine Fotos bleiben unverändert. Wird ein JPEG beim
-     Neucodieren nicht kleiner, bleibt das Original – außer es trägt Metadaten (EXIF/GPS): dann gilt die
-     neu codierte Fassung, damit der Standort wegfällt. HEIC wird immer nach JPEG gewandelt; kann der Browser
-     es nicht lesen, geht das Original unverändert durch (der Server entscheidet).
+     Metadaten fallen weg. PNG, GIF, WebP, SVG, PDF, andere Dokumente und kleine Fotos bleiben unverändert.
+     Wird ein JPEG beim Neucodieren nicht kleiner, bleibt das Original – außer es trägt Metadaten (EXIF/GPS):
+     dann gilt die neu codierte Fassung, damit der Standort wegfällt. HEIC wird immer nach JPEG gewandelt; kann
+     der Browser es nicht lesen, geht das Original unverändert durch (der Server entscheidet).
    - Speicher: Abmessungen kommen aus dem JPEG-Kopf; der Browser dekodiert gleich in der Zielgröße
-     (createImageBitmap mit resizeWidth/resizeHeight). Fotos über 50 Megapixel oder 40 MB gehen ohne
-     Dekodieren als Original weiter.
+     (createImageBitmap mit resizeWidth/resizeHeight), schlägt das fehl, geht das Original durch (nie voll
+     dekodieren). Fotos über 50 Megapixel (auch mit Metadaten) gehen ohne Dekodieren als Original weiter. Ohne
+     lesbare Abmessungen (HEIC, JPEG ohne Kopf in den ersten 256 KB) wird nur bis 15 MB dekodiert, größere
+     Dateien gehen als Original weiter – der Server begrenzt sie.
    - Zu große Dateien (je Datei, zusammen) werden mit einer klaren Meldung ausgenommen.
    - Ein Fänger auf Dokumentebene (change, Erfassungsphase) wirkt auf jedes <input type=file>, dessen
      accept leer ist oder Bilder/PDF nennt. data-no-shrink: nie verkleinern (mit data-max-mb oder
-     data-max-total wird die Grenze trotzdem geprüft). data-max-mb ändert die Grenze je Datei (20 MB),
-     data-max-total die Gesamtgrenze (Felder mit uploadFiles: 60 MB, sonst 64 MB wie nginx).
+     data-max-total-mb wird die Grenze trotzdem geprüft). data-max-mb ändert die Grenze je Datei (20 MB),
+     data-max-total-mb die Gesamtgrenze: 60 für Ziele des Anhangsdienstes (Test: TestAttachmentInputsCarryTotal);
+     ohne Angabe 63 MB abzüglich der Dateien der anderen Dateifelder desselben Formulars (nginx lässt 64 MB je
+     Anfrage durch, 1 MB für den Rumpf).
+   - begin(input): gemeinsamer Schutz für eigene Hochlade-Handler (Auswahl und Hochladen können sich überlappen).
    Grenzen und Texte kommen aus pdh-boot (upload, t). Keine Vorlagen-Syntax in dieser Datei. */
 (function (win) {
   'use strict';
@@ -26,9 +33,13 @@
   var MAXFILE = (boot.maxFileMB || 20) * MB;
   var MAXTOTAL = (boot.maxTotalMB || 60) * MB;
   var REQUEST = (boot.requestMB || 64) * MB; // was nginx je Anfrage durchlässt
+  var FORMTOTAL = REQUEST - MB; // Dateisumme eines normalen Formulars: 1 MB bleibt für den Rumpf
   var MAX_PIXELS = 50e6; // darüber nicht dekodieren (Speicher)
-  var MAX_DECODE_BYTES = 40 * MB;
+  var MAX_DECODE_BYTES = 40 * MB; // darüber wird der Inhalt nicht geprüft
+  var BLIND_BYTES = 15 * MB; // ohne bekannte Abmessungen nur bis zu dieser Größe dekodieren
   var HEAD_BYTES = 256 * 1024; // so weit wird der JPEG-Kopf (Abmessungen, EXIF) gelesen
+  var HEIF_BRANDS = ['heic', 'heix', 'hevc', 'heim', 'heis'];
+  var noted = false; // eine Größen- oder Verkleinert-Meldung steht in der Statusleiste: „Bereit“ überschreibt sie nicht
 
   function T(s) { return typeof win.pdhT === 'function' ? win.pdhT(s) : s; }
   function fill(s, args) { var i = 0; return String(s).replace(/%s/g, function () { return args[i++]; }); }
@@ -42,8 +53,11 @@
   function sniff(b) {
     if (b.length >= 3 && b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF) return 'jpeg';
     if (b.length >= 12 && b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70) { // „ftyp“
-      var brand = String.fromCharCode(b[8], b[9], b[10], b[11]);
-      if (brand === 'heic' || brand === 'heix' || brand === 'mif1' || brand === 'hevc') return 'heic';
+      var brand = function (p) { return String.fromCharCode(b[p], b[p + 1], b[p + 2], b[p + 3]); };
+      if (HEIF_BRANDS.indexOf(brand(8)) >= 0) return 'heic';
+      var size = ((b[0] << 24) | (b[1] << 16) | (b[2] << 8) | b[3]) >>> 0;
+      var end = Math.min(size, b.length);
+      for (var p = 16; p + 4 <= end; p += 4) if (HEIF_BRANDS.indexOf(brand(p)) >= 0) return 'heic';
     }
     return 'other';
   }
@@ -90,31 +104,34 @@
     }
     return o;
   }
-  // Kann es ein Foto sein, das Arbeit macht? (ohne Inhalt zu lesen: Größe und angegebener Typ)
+  // Muss der Inhalt geprüft werden? Maßgeblich ist nur die Größe (ab 1 MB, unter 40 MB), nie der gemeldete Typ
   function candidate(f) {
-    if (f.size < SKIP) return false;
-    var t = String(f.type || '').toLowerCase();
-    return !t || t === 'application/octet-stream' || /^image\//.test(t);
+    return f.size >= SKIP && f.size < MAX_DECODE_BYTES;
   }
   function readHead(f) {
     if (!f || typeof f.slice !== 'function') return Promise.reject(new Error('slice'));
     return f.slice(0, HEAD_BYTES).arrayBuffer().then(function (buf) { return new Uint8Array(buf); });
   }
 
+  // decode: in der Zielgröße dekodieren, wenn die Abmessungen bekannt und zu groß sind (Maße nach der Drehung);
+  // schlägt das fehl, wird nicht voll dekodiert (der Aufrufer behält das Original). Nur wo der Speicher bekannt
+  // klein ist (Maße ≤ Zielkante oder Datei ≤ 15 MB ohne Maße), wird ohne Verkleinern dekodiert.
   function decode(f, info) {
     if (typeof win.createImageBitmap !== 'function') return Promise.reject(new Error('createImageBitmap'));
-    var plain = function () { return win.createImageBitmap(f, { imageOrientation: 'from-image' }).catch(function () { return win.createImageBitmap(f); }); };
     var s = info.w ? Math.min(1, EDGE / Math.max(info.w, info.h)) : 1;
-    if (s >= 1) return plain();
-    // gleich in der Zielgröße dekodieren (Maße nach der Drehung)
-    var ow = info.orient >= 5 ? info.h : info.w, oh = info.orient >= 5 ? info.w : info.h;
-    return win.createImageBitmap(f, { imageOrientation: 'from-image', resizeWidth: Math.max(1, Math.round(ow * s)),
-      resizeHeight: Math.max(1, Math.round(oh * s)), resizeQuality: 'high' }).catch(plain);
+    if (s < 1) {
+      var ow = info.orient >= 5 ? info.h : info.w, oh = info.orient >= 5 ? info.w : info.h;
+      return win.createImageBitmap(f, { imageOrientation: 'from-image', resizeWidth: Math.max(1, Math.round(ow * s)),
+        resizeHeight: Math.max(1, Math.round(oh * s)), resizeQuality: 'high' });
+    }
+    return win.createImageBitmap(f, { imageOrientation: 'from-image' }).catch(function () { return win.createImageBitmap(f); });
   }
 
   // shrink: dekodieren, zeichnen, als JPEG kodieren; das Ergebnis ist die neue oder die alte Datei
   function shrink(f, fmt, info) {
-    if (f.size > MAX_DECODE_BYTES || (info.w && info.h && info.w * info.h > MAX_PIXELS)) return Promise.resolve(f);
+    var known = !!(info.w && info.h);
+    if (f.size >= MAX_DECODE_BYTES || (known && info.w * info.h > MAX_PIXELS)) return Promise.resolve(f);
+    if (!known && f.size > BLIND_BYTES) return Promise.resolve(f);
     var reduced = !!(info.w && Math.max(info.w, info.h) > EDGE);
     return decode(f, info).then(function (bmp) {
       var c;
@@ -174,6 +191,7 @@
     var cancel = opts && typeof opts.cancel === 'function' ? opts.cancel : null;
     var out = [], errors = [], shrunk = 0, total = 0;
     var p = Promise.resolve();
+    noted = false; // neue Arbeit: die alte Meldung gilt nicht mehr
     list.forEach(function (f) {
       p = p.then(function () { return cancel && cancel() ? null : fit(f, noShrink); }).then(function (g) {
         if (!g) return;
@@ -192,9 +210,13 @@
   }
   function report(r) {
     if (r.errors.length) {
+      noted = true;
       if (typeof win.showGlobalError === 'function') win.showGlobalError(r.errors[0], r.errors.join('\n'));
       else if (typeof win.alert === 'function') win.alert(r.errors.join('\n'));
-    } else ready(r.shrunk ? T('Bilder verkleinert') : '');
+    } else {
+      if (r.shrunk) noted = true;
+      ready(r.shrunk ? T('Bilder verkleinert') : '');
+    }
   }
   // quiet: ohne vorherige „wird verkleinert“-Meldung nichts an der Statusleiste ändern
   function reportQuiet(r) {
@@ -229,15 +251,23 @@
     return !a || /image\/|\.jpe?g|\.png|\.webp|\.pdf|application\/pdf/.test(a);
   }
 
-  function idle() { ready(''); }
+  // „Bereit“ nur, wenn keine Größen- oder Verkleinert-Meldung dasteht (die bleibt bis zur nächsten Arbeit)
+  function idle() { if (!noted) ready(''); }
 
-  // Gesamtgrenze je Feld: data-max-total; Felder, die über den Anhangsdienst hochladen (uploadFiles), 60 MB;
-  // alle übrigen höchstens so viel, wie nginx durchlässt (64 MB)
+  // Gesamtgrenze je Feld: data-max-total-mb (60 für Ziele des Anhangsdienstes); sonst 63 MB abzüglich der Dateien
+  // der anderen Dateifelder desselben Formulars (sie gehen in dieselbe Anfrage)
   function totalFor(el) {
-    var t = parseFloat(el.getAttribute('data-max-total'));
+    var t = parseFloat(el.getAttribute('data-max-total-mb'));
     if (t > 0) return t * MB;
-    if (String(el.getAttribute('onchange') || '').indexOf('uploadFiles(') >= 0) return MAXTOTAL;
-    return REQUEST;
+    var others = 0, form = el.form;
+    if (form && typeof form.querySelectorAll === 'function') {
+      var all = form.querySelectorAll('input[type=file]');
+      for (var i = 0; i < all.length; i++) {
+        if (all[i] === el) continue;
+        for (var j = 0; j < (all[i].files || []).length; j++) others += all[i].files[j].size || 0;
+      }
+    }
+    return Math.max(0, FORMTOTAL - others);
   }
 
   function onChange(e) {
@@ -247,9 +277,9 @@
     var gen = el.pdhGen = (el.pdhGen || 0) + 1; // jede neue Auswahl macht laufende Aufbereitungen dieses Feldes ungültig
     var was = el.pdhBusy; // eine überholte Aufbereitung hat die Statusleiste auf „wird verkleinert“ gestellt
     el.pdhBusy = false;
-    var hasMax = parseFloat(el.getAttribute('data-max-mb')) > 0, hasTotal = parseFloat(el.getAttribute('data-max-total')) > 0;
+    var hasMax = parseFloat(el.getAttribute('data-max-mb')) > 0, hasTotal = parseFloat(el.getAttribute('data-max-total-mb')) > 0;
     var noShrink = el.hasAttribute('data-no-shrink');
-    // data-no-shrink: nie verkleinern; nur mit eigener Grenze (data-max-mb, data-max-total) wird sie trotzdem geprüft
+    // data-no-shrink: nie verkleinern; nur mit eigener Grenze (data-max-mb, data-max-total-mb) wird sie trotzdem geprüft
     if (!wanted(el) || (noShrink && !hasMax && !hasTotal)) { if (was) idle(); return; }
     var list = Array.prototype.slice.call(el.files || []);
     if (!list.length) { if (was) idle(); return; }
@@ -258,7 +288,13 @@
     if (!needsWork(list, max, maxTotal, noShrink)) { if (was) idle(); return; }
     e.stopImmediatePropagation();
     el.pdhBusy = true; // das Absenden eines Formulars wartet, bis die Dateien fertig sind
+    noted = false;
     if (typeof win.setGlobalStatus === 'function') win.setGlobalStatus('busy', T('Bilder werden verkleinert …'), 40, '');
+    // weiter mit den Dateien des Feldes (Original, wenn die Aufbereitung scheitert) – nur wenn noch aktuell
+    function pass() {
+      el.pdhPrepared = true;
+      el.dispatchEvent(new win.Event('change', { bubbles: true }));
+    }
     prepare(list, { maxFileMB: max / MB, maxTotalMB: maxTotal / MB, noShrink: noShrink, cancel: function () { return el.pdhGen !== gen; } }).then(function (r) {
       if (el.pdhGen !== gen) return; // überholt
       el.pdhBusy = false;
@@ -273,8 +309,13 @@
       if (applied) report(r);
       else if (r.errors.length) { report(r); el.value = ''; return; } // ohne DataTransfer nichts Teilweises weitergeben
       else idle(); // nichts abgelehnt: die Originale gehen unverändert durch, ohne Erfolgsmeldung
-      el.pdhPrepared = true;
-      el.dispatchEvent(new win.Event('change', { bubbles: true }));
+      pass();
+    }).catch(function () {
+      // Fehler in der Aufbereitung: das Feld wird frei, die Originale gehen durch (der Server begrenzt)
+      if (el.pdhGen !== gen) return;
+      el.pdhBusy = false;
+      idle();
+      pass();
     });
   }
 
@@ -290,7 +331,20 @@
     }
   }
 
-  win.pdhImage = { fit: fit, prepare: prepare, report: reportQuiet, failText: failText, idle: idle, skipped: skipped, needsWork: needsWork, totalFor: totalFor, sniff: sniff, parseJpeg: parseJpeg };
+  // begin(input): Schutz für eigene Hochlade-Handler. Hält die Dateien dieser Anfrage fest (für Meldungen) und
+  // merkt Auswahl und Anfrage; current() ist nur wahr, solange weder neu gewählt noch neu gesendet wurde.
+  // clear() leert das Feld nur dann – eine alte Antwort darf eine neuere Auswahl nicht löschen.
+  function begin(input) {
+    var sel = input.pdhGen, up = input.pdhUploadGen = (input.pdhUploadGen || 0) + 1;
+    var cur = function () { return input.pdhGen === sel && input.pdhUploadGen === up; };
+    return {
+      sent: Array.prototype.slice.call(input.files || []),
+      current: cur,
+      clear: function () { if (cur()) input.value = ''; }
+    };
+  }
+
+  win.pdhImage = { fit: fit, prepare: prepare, report: reportQuiet, failText: failText, idle: idle, skipped: skipped, needsWork: needsWork, totalFor: totalFor, sniff: sniff, parseJpeg: parseJpeg, begin: begin };
   doc.addEventListener('change', onChange, true);
   doc.addEventListener('submit', onSubmit, true);
 })(window);

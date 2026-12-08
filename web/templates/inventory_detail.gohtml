@@ -374,9 +374,9 @@
     <div class="card-title"><span><i class="ti ti-paperclip"></i> Fotos, Datenblätter, Zeichnungen</span></div>
     <div id="attachments-{{$p.ID}}" data-attach-ref="inventory:{{$p.ID}}" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;min-height:20px"></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-photo"></i> Galerie<input type="file" accept="image/*" multiple style="display:none" onchange="uploadFiles(this,'inventory','{{$p.ID}}')"></label>
-      <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-camera"></i> Kamera<input type="file" accept="image/*" capture="environment" style="display:none" onchange="uploadFiles(this,'inventory','{{$p.ID}}')"></label>
-      <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-file-upload"></i> Dokument<input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx" multiple style="display:none" onchange="uploadFiles(this,'inventory','{{$p.ID}}')"></label>
+      <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-photo"></i> Galerie<input type="file" accept="image/*" multiple style="display:none" onchange="uploadFiles(this,'inventory','{{$p.ID}}')" data-max-total-mb="60"></label>
+      <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-camera"></i> Kamera<input type="file" accept="image/*" capture="environment" style="display:none" onchange="uploadFiles(this,'inventory','{{$p.ID}}')" data-max-total-mb="60"></label>
+      <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-file-upload"></i> Dokument<input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx" multiple style="display:none" onchange="uploadFiles(this,'inventory','{{$p.ID}}')" data-max-total-mb="60"></label>
       {{if .CanEdit}}
       <button type="button" class="btn btn-small btn-primary" onclick="openDocPicker()"><i class="ti ti-world-search"></i> Datenblatt &amp; Handbuch suchen</button>
       <button type="button" class="btn btn-small" id="pd-refresh-all" onclick="pdhRefreshDoc('{{$p.ID}}','all',this)" title="Alle aus dem Internet übernommenen Dokumente neu laden – ersetzt sie nur, wenn der Anbieter eine neue Fassung hat"><i class="ti ti-refresh"></i> Alle aktualisieren</button>

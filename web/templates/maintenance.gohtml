@@ -375,7 +375,7 @@ function mtItemHTML(t, i, k, n){
     + '<div class="grip"><button type="button" title="nach oben" ' + (k === 0 ? 'disabled' : '') + ' onclick="mtMove(\'' + t.id + '\',' + k + ',-1)"><i class="ti ti-chevron-up"></i></button><button type="button" title="nach unten" ' + (k === n - 1 ? 'disabled' : '') + ' onclick="mtMove(\'' + t.id + '\',' + k + ',1)"><i class="ti ti-chevron-down"></i></button></div>'
     + '<div><div>' + (i.required ? '<span style="color:var(--red)" title="Pflichtpunkt">✱</span> ' : '') + mtEsc(i.label) + '</div>'
     + '<div class="mt-item-sub">' + MT_TYPES[i.item_type] + mtEsc(mtSpec(i)) + (i.description ? ' · ' + mtEsc(i.description) : '') + '</div>'
-    + '<div class="mt-item-imgs">' + imgs + '<label class="btn" style="font-size:11px;padding:3px 8px;cursor:pointer" title="Bild zur Darstellung (z. B. wo der Messpunkt sitzt)"><i class="ti ti-photo-plus"></i><input type="file" accept="image/*" multiple hidden onchange="mtUpload(\'' + i.id + '\',this)"></label></div>'
+    + '<div class="mt-item-imgs">' + imgs + '<label class="btn" style="font-size:11px;padding:3px 8px;cursor:pointer" title="Bild zur Darstellung (z. B. wo der Messpunkt sitzt)"><i class="ti ti-photo-plus"></i><input type="file" accept="image/*" multiple hidden onchange="mtUpload(\'' + i.id + '\',this)" data-max-total-mb="60"></label></div>'
     + '<div class="mt-item-edit" hidden>'
     + '<input class="form-input wide" data-f="label" value="' + mtEsc(i.label) + '">'
     + '<select class="form-input" data-f="item_type">' + Object.keys(MT_TYPES).map(k => '<option value="' + k + '"' + (k === i.item_type ? ' selected' : '') + '>' + MT_TYPES[k] + '</option>').join('') + '</select>'
