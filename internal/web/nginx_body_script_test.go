@@ -24,21 +24,35 @@ func TestNginxBodyLimitScript(t *testing.T) {
 		}
 	}
 	script, _ := filepath.Abs(filepath.Join("..", "..", "scripts", "configure-pdh-nginx-websockets.sh"))
-	run := func(site string, extra ...string) string {
+	// runDump: Datei danach und Ausgabe des Skripts; dump = Ausgabe von „nginx -T“ (leer = keine)
+	runDump := func(site, dump string, extra ...string) (string, string) {
 		t.Helper()
 		dir := filepath.Dir(site)
 		args := append([]string{filepath.ToSlash(script), "--pdh-site", filepath.ToSlash(site), "--paths", ""}, extra...)
 		cmd := exec.Command(bash, args...)
 		cmd.Env = append(os.Environ(), "PDH_NGINX_TEST=1", "PDH_NGINX_BACKUP_DIR="+filepath.ToSlash(filepath.Join(dir, "bak")),
 			"PDH_NGINX_MAP_FILE="+filepath.ToSlash(filepath.Join(dir, "map.conf")))
-		if out, err := cmd.CombinedOutput(); err != nil {
+		if dump != "" {
+			df := filepath.Join(dir, "dump.txt")
+			if werr := os.WriteFile(df, []byte(dump), 0o644); werr != nil {
+				t.Fatal(werr)
+			}
+			cmd.Env = append(cmd.Env, "PDH_NGINX_DUMP_FILE="+filepath.ToSlash(df))
+		}
+		out, err := cmd.CombinedOutput()
+		if err != nil {
 			t.Fatalf("%v\n%s", err, out)
 		}
 		b, err := os.ReadFile(site)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return string(b)
+		return string(b), string(out)
+	}
+	run := func(site string, extra ...string) string {
+		t.Helper()
+		got, _ := runDump(site, "", extra...)
+		return got
 	}
 	write := func(s string) string {
 		p := filepath.Join(t.TempDir(), "pdh")
@@ -93,5 +107,43 @@ func TestNginxBodyLimitScript(t *testing.T) {
 	quoted := strings.Replace(body, "    server_name pdh.example.test;\n", "    server_name pdh.example.test;\n    add_header X-Test \"{\";\n", 1)
 	if got := run(write(quoted)); !strings.Contains(got, "client_max_body_size 64m;") || !strings.Contains(got, "location / {") {
 		t.Errorf("Klammer in Anführungszeichen:\n%s", got)
+	}
+	// 6) zu kleine eigene Grenze: unverändert, aber eine Warnung mit dem Wert – kein stilles „Fertig“
+	got, out6 := runDump(write(own), "")
+	if got != own {
+		t.Errorf("kleine Grenze wurde angefasst:\n%s", got)
+	}
+	if !strings.Contains(out6, "WARNUNG") || !strings.Contains(out6, "nur 8m") || strings.Contains(out6, "Fertig –") {
+		t.Errorf("Warnung fehlt oder Fertig ohne Hinweis:\n%s", out6)
+	}
+	// 7) eigene Grenze, die reicht (auch unbegrenzt): keine Warnung
+	for _, v := range []string{"100m", "0", "64m"} {
+		okSite := strings.Replace(body, "    server_name pdh.example.test;\n", "    server_name pdh.example.test;\n    client_max_body_size "+v+";\n", 1)
+		got, o := runDump(write(okSite), "")
+		if got != okSite || strings.Contains(o, "WARNUNG") {
+			t.Errorf("Grenze %s: Änderung oder Warnung:\n%s\n%s", v, got, o)
+		}
+	}
+	// 8) Grenze auf http-Ebene (nginx -T): reicht -> nichts eintragen; zu klein -> eigene Grenze der Site
+	const nginxConf = "# configuration file /etc/nginx/nginx.conf:\nevents { }\nhttp {\n    client_max_body_size %s;\n    include /etc/nginx/sites-enabled/*;\n}\n"
+	for _, v := range []string{"100m", "0", "64m"} {
+		site := write(body)
+		got, o := runDump(site, strings.Replace(nginxConf, "%s", v, 1))
+		if got != body || !strings.Contains(o, "http-Ebene schon "+v) {
+			t.Errorf("http %s: Datei geändert oder Hinweis fehlt:\n%s\n%s", v, got, o)
+		}
+	}
+	if got, o := runDump(write(body), strings.Replace(nginxConf, "%s", "1m", 1)); !strings.Contains(got, "client_max_body_size 64m;") || !strings.Contains(o, "http-Ebene nur 1m") {
+		t.Errorf("http 1m: Site bekommt keine eigene Grenze:\n%s\n%s", got, o)
+	}
+	// aus einer eingebundenen Datei (conf.d), auch dort ein Wert oberhalb jedes Blocks
+	incl := "# configuration file /etc/nginx/nginx.conf:\nevents { }\nhttp {\n    include /etc/nginx/conf.d/*.conf;\n}\n# configuration file /etc/nginx/conf.d/body.conf:\nclient_max_body_size 80m;\n"
+	if got, o := runDump(write(body), incl); got != body || !strings.Contains(o, "http-Ebene schon 80m") {
+		t.Errorf("include: %s\n%s", got, o)
+	}
+	// ein Wert in einem server-Block oder location der nginx.conf zählt nicht als http-Ebene
+	nested := "# configuration file /etc/nginx/nginx.conf:\nhttp {\n    server {\n        client_max_body_size 500m;\n    }\n}\n"
+	if got, _ := runDump(write(body), nested); !strings.Contains(got, "client_max_body_size 64m;") {
+		t.Errorf("Wert im server-Block der nginx.conf als http-Ebene gezählt:\n%s", got)
 	}
 }

@@ -74,7 +74,71 @@ UPSTREAM="${UPSTREAM%/}"
 [[ -n "$UPSTREAM" ]] || { err "Kein proxy_pass in $SITE gefunden."; exit 1; }
 grep -qE '^[[:space:]]*location[[:space:]]+/[[:space:]]*\{' "$SITE" || { err "Kein „location / {“ in $SITE – Blöcke bitte von Hand eintragen (Handbuch)."; exit 1; }
 
+# --- Wirksame Grenze erkennen -------------------------------------------------------------------
+# 64m -> Bytes (0 = unbegrenzt, -1 = nicht lesbar, z. B. eine Variable)
+to_bytes() {
+  local v="${1,,}"
+  [[ "$v" =~ ^([0-9]+)([kmg]?)$ ]] || { echo -1; return; }
+  local n="${BASH_REMATCH[1]}" u="${BASH_REMATCH[2]}"
+  case "$u" in k) echo $((n * 1024)) ;; m) echo $((n * 1048576)) ;; g) echo $((n * 1073741824)) ;; *) echo "$n" ;; esac
+}
+# Werte von client_max_body_size auf Serverebene der Site (nicht in location-Blöcken)
+site_values() {
+  awk '
+    { code = $0; gsub(/"[^"]*"/, "", code); gsub(/\047[^\047]*\047/, "", code); sub(/#.*/, "", code)
+      if (depth == 0 && code ~ /^[[:space:]]*server[[:space:]]*\{/) inserver = 1
+      if (inserver && depth == 1 && code ~ /^[[:space:]]*client_max_body_size[[:space:]]/) {
+        v = code; sub(/^[[:space:]]*client_max_body_size[[:space:]]+/, "", v); sub(/[[:space:]]*;.*/, "", v); print v }
+      o = gsub(/\{/, "{", code); c = gsub(/\}/, "}", code); depth += o - c
+      if (inserver && depth == 0) inserver = 0 }' "$1"
+}
+# Ausgabe von „nginx -T“ (PDH_NGINX_DUMP_FILE ersetzt sie im Test; im Testlauf ohne Datei: leer)
+nginx_dump() {
+  if [[ -n "${PDH_NGINX_DUMP_FILE:-}" ]]; then cat "$PDH_NGINX_DUMP_FILE"
+  elif [[ -n "${PDH_NGINX_TEST:-}" ]]; then :
+  else nginx -T 2>/dev/null || true; fi
+}
+# letzter Wert von client_max_body_size auf http-Ebene (nginx.conf in „http {“, alle eingebundenen Dateien
+# oberhalb jedes Blocks) – auch aus per include geladenen Dateien
+http_value() {
+  nginx_dump | awk '
+    /^# configuration file / { f = $4; sub(/:$/, "", f); depth = 0; main = (f ~ /nginx\.conf$/); next }
+    { code = $0; gsub(/"[^"]*"/, "", code); gsub(/\047[^\047]*\047/, "", code); sub(/#.*/, "", code)
+      if (code ~ /\{/) { w = code; sub(/^[[:space:]]+/, "", w); sub(/[[:space:]{].*/, "", w); blk[depth] = w }
+      if (code ~ /^[[:space:]]*client_max_body_size[[:space:]]/ && ((main && depth == 1 && blk[0] == "http") || (!main && depth == 0))) {
+        v = code; sub(/^[[:space:]]*client_max_body_size[[:space:]]+/, "", v); sub(/[[:space:]]*;.*/, "", v); last = v }
+      o = gsub(/\{/, "{", code); c = gsub(/\}/, "}", code); depth += o - c }
+    END { if (last != "") print last }'
+}
+
+want_bytes="$(to_bytes "$BODY")"
+WARN=""
+SKIP_BODY=0
+site_vals="$(site_values "$SITE" | tr '\n' ' ')"
+if [[ -n "${site_vals// }" ]]; then
+  for v in $site_vals; do
+    b="$(to_bytes "$v")"
+    if [[ "$b" -gt 0 && "$b" -lt "$want_bytes" ]]; then
+      WARN="client_max_body_size ist in $SITE nur $v (kleiner als $BODY) – nginx lehnt größere Anfragen mit „413 Request Entity Too Large“ ab. Das Skript ändert vorhandene Werte nicht: bitte von Hand auf mindestens $BODY erhöhen."
+      err "WARNUNG: $WARN"
+    fi
+  done
+  [[ -z "$WARN" ]] && log "client_max_body_size: in der Site schon $site_vals wirksam – bleibt unverändert"
+else
+  hv="$(http_value || true)"
+  if [[ -n "$hv" ]]; then
+    hb="$(to_bytes "$hv")"
+    if [[ "$hb" -eq 0 || "$hb" -ge "$want_bytes" ]]; then
+      SKIP_BODY=1
+      log "client_max_body_size: auf http-Ebene schon $hv wirksam – nichts einzutragen"
+    elif [[ "$hb" -gt 0 ]]; then
+      log "client_max_body_size: auf http-Ebene nur $hv – die Site bekommt eine eigene Grenze von $BODY"
+    fi
+  fi
+fi
+
 # Grenze für große Uploads: je server-Block vor „location / {“, wenn dort noch keine steht
+if [[ "$SKIP_BODY" -eq 0 ]]; then
 mkdir -p "$BACKUP_DIR"
 body_backup="$BACKUP_DIR/$(basename "$SITE").body.$(date +%Y%m%d%H%M%S)"
 cp "$SITE" "$body_backup"
@@ -111,6 +175,10 @@ else
   cp "$body_backup" "$SITE"
   exit 1
 fi
+fi
+
+# Abschluss mit Hinweis, wenn eine vorhandene Grenze zu klein ist
+done_note() { [[ -z "$WARN" ]] || err "Mit Warnung beendet: $WARN"; }
 
 # Pfade ohne eigenen location-Block (auch von Hand eingetragene zählen)
 missing=""
@@ -125,6 +193,7 @@ done
 if [[ -z "${missing// }" ]]; then
   log "Nichts zu tun."
   nginx_test && nginx_reload
+  done_note
   exit 0
 fi
 log "Ziel: $UPSTREAM – neue Blöcke für:$missing"
@@ -173,7 +242,8 @@ awk -v up="$UPSTREAM" -v paths="$missing" '
 
 if nginx_test; then
   nginx_reload
-  log "Fertig – Seiten im Browser neu laden (Strg+F5)."
+  if [[ -n "$WARN" ]]; then log "Fertig, aber mit Warnung (siehe oben) – große Fotos gehen erst nach Anpassen der Grenze."; done_note
+  else log "Fertig – Seiten im Browser neu laden (Strg+F5)."; fi
 else
   err "nginx -t meldet einen Fehler – Änderung wird zurückgenommen."
   cp "$backup" "$SITE"
