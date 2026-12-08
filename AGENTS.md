@@ -316,7 +316,7 @@ und 3 drückt bis auf Weiteres der Anwender.
   Übernahmesperre weg ist), dann der aktive (Pakete, Neustart → der
   andere übernimmt) – vorher `pdh-ha update status`.
 
-### Offene Punkte (Stand 08.12.2026, 0.82.122 auf main, 0.82.123 auf Branch)
+### Offene Punkte (Stand 08.12.2026, 0.82.129 auf main, 0.82.130 auf Branch feature/betriebsmittel)
 
 1. **Netz-Abgleich im Browser mit zwei Quellen:** 0.80.25 ist auf `main`
    und dem Testverbund; die Vorschlagsliste mit zwei eingeschalteten
@@ -2634,6 +2634,7 @@ und 3 drückt bis auf Weiteres der Anwender.
     Test-Hinweis: `TestPeopleTreeSightIntegration` wird in einer wiederverwendeten Prüfdatenbank
     mit vielen Restbenutzern rot, auf frischer Datenbank grün.
 
+52. **Betriebsmittel Teil 1 = 0.82.130** (Entwurf `docs/superpowers/specs/2026-12-08-betriebsmittel-design.md`, Plan `docs/superpowers/plans/2026-12-08-betriebsmittel-teil1.md`, Branch `feature/betriebsmittel`, lokal; Migrationen 263 (Typen), 264 (Recht `fieldsets.options`, „+“ an Auswahlfeldern), 265 (`asset_links`, Feldsätze); kein weiteres neues Recht): acht neue Anlagentypen, Reiter je Typgruppe, `?new=<Typ>`, Verknüpfungen Standort/„Gehört zu“/„Versorgt“ mit Sicht je Ende, Reiter „Verknüpfungen“ mit Gegenrichtung, vier mitgelieferte Feldsätze, Handbuch mit Skizze. Offen: Merge mit origin/main (0.82.129; Migrationsnummern gegen main prüfen), Browserprüfung, Teil 2–4 und Schritt B, Umstellen aller übrigen Auswahlfelder auf das „+“.
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
 

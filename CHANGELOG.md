@@ -10,6 +10,24 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.130] – 2026-12-08
+
+### Neu
+- Neue Anlagentypen im Baum und in allen Auswahllisten: Ordner, Fahrzeug, Anhänger, Druckgerät, Hydraulikaggregat, Schlauchleitung, Gebäudeteil und Gebäudetechnik.
+- Neuer Abschnitt „Standort und Zugehörigkeit“ in den Stammdaten einer Anlage: Standort, „Gehört zu“ mit Position und „Versorgt“.
+- Im Reiter „Verknüpfungen“ steht jetzt auch die Gegenrichtung (z. B. „Zugeordnete Betriebsmittel“ an der Halle), die Zahl steht am Reiter.
+- Vier mitgelieferte Feldsätze: Fahrzeug, Druckgerät, Schlauchleitung und Brandmeldeanlage.
+- Anlegen mit vorbelegtem Typ über die Adresse `/infrastructure?new=<Typ>`.
+- Neben Auswahlfeldern der Feldsätze gibt es ein „+“, um einen neuen Eintrag anzulegen (Recht „Auswahlwerte in Auswahlfeldern ergänzen“).
+
+### Geändert
+- Bei Fahrzeugen, Anhängern, Schlauchleitungen, Gebäudeteilen und Gebäudetechnik sind die Reiter Meldetexte, Rüsttasten und Stillstandsgründe ausgeblendet.
+- Die Legende der Anlagentypen zeigt alle Typen in denselben Farben wie der Baum.
+- Der Anlagen-Picker nennt die Typbezeichnung in der gewählten Sprache.
+
+### Sicherheit
+- Verknüpfungen lassen sich nur mit Bearbeiten-Recht am Gerät und Sicht auf das Ziel in dessen Abteilung setzen; Namen fremder Abteilungen erscheinen weder in der Anzeige noch in der Historie.
+- Das „+“ an Auswahlfeldern braucht das neue Recht „Auswahlwerte in Auswahlfeldern ergänzen“; es wurde allen Rollen mit „Feldsätze verwalten“ gegeben.
 ## [0.82.127] – 2026-12-08
 
 ### Neu

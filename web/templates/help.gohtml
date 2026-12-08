@@ -956,6 +956,26 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Die Nachfrage zeigt den bisherigen und den neuen Ort. Erst <b>Verschieben</b> speichert; Esc oder daneben tippen bricht ab.</li>
     </ol>
     Die Unteranlagen wandern mit; Vorgänge, Wartungspläne, IT-Geräte und Zuordnungen bleiben an der Anlage. Die Verschiebung steht im Verlauf. Gleich danach steht über dem Baum <b>Rückgängig</b>. Verschieben darf, wer Infrastruktur bearbeiten darf – am alten und am neuen Ort; ganz nach oben nur, wer das Recht überall hat. Hat jemand anderes die Anlage inzwischen verschoben, meldet das PDH das, statt still zu überschreiben.</div>
+  <div class="hb-howto"><b><i class="ti ti-truck"></i> Betriebsmittel im Anlagenbaum</b>Neben Gebäuden, Linien und Anlagen kennt der Baum weitere Typen: <b>Ordner</b> (z. B. „Fuhrpark“ zum Sammeln), <b>Fahrzeug</b>, <b>Anhänger</b>, <b>Druckgerät</b>, <b>Hydraulikaggregat</b>, <b>Schlauchleitung</b>, <b>Gebäudeteil</b> und <b>Gebäudetechnik</b>. Die Feinheiten (Antrieb, Medium, Anschluss …) stehen in mitgelieferten <a href="#fieldsets">Feldsätzen</a>. Alle bleiben im Baum sichtbar und in allen Auswahllisten wählbar. Bei Fahrzeugen, Anhängern, Schläuchen, Gebäudeteilen und Gebäudetechnik fehlen die Reiter Meldetexte, Rüsttasten und Stillstandsgründe.
+    <b>So legst du ein Fahrzeug an und ordnest es einer Halle zu</b>
+    <ol class="hb-steps">
+      <li>Ordner „Fuhrpark“ anlegen: <b>Hinzufügen</b>, Typ <b>Ordner</b>; die Abteilung trägst du in den Stammdaten ein.</li>
+      <li>Darunter wieder <b>Hinzufügen</b>, Typ <b>Fahrzeug</b>. Die Adresse <code>/infrastructure?new=vehicle</code> öffnet das Formular schon mit diesem Typ.</li>
+      <li>Im Reiter <b>Stammdaten</b> den Abschnitt <b>Standort und Zugehörigkeit</b> öffnen, den Standort (z. B. Halle 3) wählen und <b>Speichern</b>.</li>
+      <li>An der Halle steht das Fahrzeug im Reiter <b>Verknüpfungen</b> unter <b>Zugeordnete Betriebsmittel</b>.</li>
+    </ol>
+    <p><b>Wichtig:</b> <b>Speichern</b> im Abschnitt „Standort und Zugehörigkeit“ speichert nur diesen Abschnitt – Änderungen in den Stammdaten darüber vorher speichern.</p>
+    {{template "hb-fig-standort"}}</div>
+  <div class="hb-howto"><b><i class="ti ti-link"></i> Was PDH bei Verknüpfungen prüft</b>
+    <ul>
+      <li>Am Gerät braucht es das Recht „Infrastruktur bearbeiten“, am Ziel das Ansehen-Recht – jeweils in der Abteilung des Elements.</li>
+      <li>Ein Ziel aus einer fremden Abteilung steht als „Anlage einer anderen Abteilung“ und bleibt beim Speichern erhalten.</li>
+      <li>Ein Gerät hat einen Standort, kann aber zu mehreren Anlagen „gehören“ (mit Position); ein Kreis ist nicht möglich.</li>
+      <li>„Versorgt“ gibt es nur bei Druckgeräten und Hydraulikaggregaten.</li>
+      <li>Inaktive Ziele lassen sich nicht wählen. Ist ein Standort inzwischen inaktiv, steht dort „Anlage nicht mehr aktiv“; du kannst ihn ersetzen oder leeren.</li>
+      <li>Wird eine Anlage gelöscht, verschwinden ihre Verknüpfungen; das steht in der Historie der Gegenseite, ohne Namen aus fremden Abteilungen.</li>
+      <li>Eine Kopie übernimmt keine Verknüpfungen.</li>
+    </ul></div>
   <div class="hb-howto"><b><i class="ti ti-building"></i> Anlagen im Bau</b>
     <ol class="hb-steps">
       <li>Gehört eine Anlage zu einem Bauprojekt, steht neben ihr das Schild <b>Im Bau</b>. Die Anlage samt Unteranlagen, Vorgängen und Prüfpflichten ist dann nur für die <b>Mitglieder des Projekts</b> zugänglich.</li>
@@ -2391,6 +2411,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 <section class="hb-ch" id="fieldsets" data-title="Feldsätze" data-pages="">
   <h2><i class="ti ti-forms"></i> Feldsätze</h2>
   <p>Feldsätze sind Zusatzfelder, die eure Administration festlegt – z. B. bei Motoren „Leistung“ und „Schutzart“. Sie erscheinen im Reiter <b>Feldsätze</b>; dort auf <b>Bearbeiten</b> klicken, ausfüllen, speichern.</p>
+  <p><b>Mitgeliefert:</b> Fahrzeug, Druckgerät, Schlauchleitung und Brandmeldeanlage. Die ersten drei gelten automatisch für den passenden Anlagentyp; <b>Brandmeldeanlage</b> ordnest du den betroffenen Anlagen von Hand zu. Gibt es schon einen gleichnamigen Feldsatz, bleibt er unberührt.</p>
   <p>Ein Feldsatz gilt entweder für einzelne ausgewählte Datensätze oder automatisch (für alle oder eine bestimmte Kategorie).</p>
   <p><b>Felder aus einem Fremdsystem:</b> Feldsätze, die zu einem Fremdsystem gehören (z. B. über einen Vorschlag aus dem <a href="#hb-mcp">KI-Zugang</a>), zeigen an der Anlage die Zeile <b>Felder aus …</b> mit dem Namen des Systems, z. B. „Felder aus SAP PM“. Solche Vorschläge legt erst an, wer „Feldsätze verwalten“ hat, auf der Seite <b>KI-Vorschlag</b>.</p>
   <div class="hb-howto"><b><i class="ti ti-plus"></i> So legst du einen neuen Eintrag in einem Auswahlfeld an</b>
