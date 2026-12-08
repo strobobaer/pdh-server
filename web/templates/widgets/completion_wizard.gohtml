@@ -544,7 +544,7 @@
         + (c.conflict ? '<div class="cw-ck-conflict" role="alert"><p><i class="ti ti-alert-triangle"></i><span>' + esc(c.conflict.text) + '</span></p><div>'
           + '<button type="button" class="btn btn-small" onclick="cwCkTake()">' + {{t "Übernehmen"}} + '</button>'
           + '<button type="button" class="btn btn-small btn-primary" onclick="cwCkMine()">' + {{t "Meinen Wert speichern"}} + '</button></div></div>' : '')
-        + '<div class="cw-ck-docs">' + docs + '<label class="cw-ck-photo" title="' + {{t "Foto aufnehmen oder auswählen"}} + '"><i class="ti ti-camera-plus"></i><span>' + {{t "Foto"}} + '</span><input type="file" accept="image/*" capture="environment" multiple hidden onchange="cwCkPhoto(this)"></label></div></div>';
+        + '<div class="cw-ck-docs">' + docs + '<label class="cw-ck-photo" data-needs-camera title="' + {{t "Foto aufnehmen oder auswählen"}} + '"><i class="ti ti-camera-plus"></i><span>' + {{t "Foto"}} + '</span><input type="file" accept="image/*" capture="environment" multiple hidden onchange="cwCkPhoto(this)"></label></div></div>';
     } else {
       html += '<p class="hint" style="margin:0 0 8px">' + {{t "Alle Punkte durchgegangen – zum Ändern antippen."}} + '</p><div class="cw-list cw-ck-sum">'
         + ck.items.map((c, k) => (k === 0 || ckGroup(c) !== ckGroup(ck.items[k - 1]) ? '<div class="grp">' + (c.station_name ? '<i class="ti ti-map-pin"></i> ' : '') + esc(ckGroup(c)) + '</div>' : '')
