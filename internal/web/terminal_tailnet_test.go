@@ -86,6 +86,14 @@ func TestCoreSettingsTailnetCard(t *testing.T) {
 	if page := renderPage(t, tmpl, "core_settings", CoreSettingsPageData{CanTerminalSettings: true, TerminalIdle: 120}); strings.Contains(page, "terminal/tailnet") {
 		t.Error("Karte ohne Server sichtbar")
 	}
+	// Q3: Verbundstatus nicht lesbar – statt der Felder ein Hinweis, keine Felder
+	const unreadable = "Verbundstatus gerade nicht lesbar – die Felder erscheinen, sobald beide Server antworten. Seite in einer Minute neu laden."
+	if page := renderPage(t, tmpl, "core_settings", CoreSettingsPageData{CanTerminalSettings: true, TerminalIdle: 120, TailnetUnreadable: true}); !strings.Contains(page, unreadable) || strings.Contains(page, "name=\"tailnet.") {
+		t.Error("Hinweis bei nicht lesbarem Verbundstatus fehlt oder Felder sichtbar")
+	}
+	if page := renderPage(t, tmpl, "core_settings", CoreSettingsPageData{CanTerminalSettings: true, TerminalIdle: 120}); strings.Contains(page, "Verbundstatus gerade nicht lesbar") {
+		t.Error("Hinweis ohne Fehler sichtbar")
+	}
 	page := renderPage(t, tmpl, "core_settings", CoreSettingsPageData{CanTerminalSettings: true, TerminalIdle: 120,
 		TailnetServers: []tailnetServerView{{Name: "pdh", Self: true, Value: "https://pdh.t-1.ts.net"}, {Name: "pdh-server"}}})
 	for _, want := range []string{"action=\"/core/settings/terminal/tailnet\"", "name=\"tailnet.pdh\"", "name=\"tailnet.pdh-server\"", "value=\"https://pdh.t-1.ts.net\"", "(dieser Server)"} {

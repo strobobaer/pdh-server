@@ -87,6 +87,7 @@ type CoreSettingsPageData struct {
 	TerminalIdle          int                 // globale Rückkehrzeit des Anlagenterminals (terminal_settings.go)
 	CanTerminalSettings   bool                // Karte „Anlagenterminal“: nur wer sie speichern darf (Benutzer verwalten)
 	TailnetServers        []tailnetServerView // Tailnet-Name je Server (terminal_tailnet.go)
+	TailnetUnreadable     bool                // Verbundstatus nicht lesbar: statt der Felder ein Hinweis
 	Defaults              DefaultsView        // Standards für alle (user_defaults.go)
 	IdleTimeoutMinutes    int                 // Auto-Logout (früher unter Rollen & Rechte)
 	OverrideTimeout       int
@@ -289,6 +290,7 @@ func (h *Handler) CoreSettingsPage(w http.ResponseWriter, r *http.Request) {
 	if secOK["terminal"] {
 		data.TerminalIdle = h.globalTerminalIdle(ctx)
 		data.TailnetServers = h.tailnetServerViews(ctx)
+		data.TailnetUnreadable = data.TailnetServers == nil && h.tailnetTopologyOf(ctx).Unknown
 	}
 	if secOK["vorgaben"] {
 		data.Defaults = h.defaultsView(r)

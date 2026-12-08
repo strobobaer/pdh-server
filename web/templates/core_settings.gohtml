@@ -262,6 +262,10 @@
       {{end}}
       {{if not $.NewFrame}}{{template "icon-button" (dict "Action" "save" "ShowLabel" true "Type" "submit" "Label" "Speichern")}}{{end}}
     </form>
+  </div>{{else if .TailnetUnreadable}}
+  <div class="card" id="terminal-tailnet">
+    <div class="card-title">Kiosk-Terminals: Tailnet-Name der Server</div>
+    <p style="font-size:var(--fs-xs);color:var(--muted);margin:0">Verbundstatus gerade nicht lesbar – die Felder erscheinen, sobald beide Server antworten. Seite in einer Minute neu laden.</p>
   </div>{{end}}{{end}}{{end}}
 
   {{if $.Sec "abmelden"}}<div class="card" id="autologout">
