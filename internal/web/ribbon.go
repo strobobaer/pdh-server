@@ -162,7 +162,11 @@ func ribbonFor(b *BaseData) []ribbonTab {
 	} else if !pageTab && b.Stock != nil && len(pa.Band) > 0 { // Lagerseite ohne Bereichsreiter
 		tabs = append(tabs, ribbonTab{Key: "seite", Label: tr(b.Lang, "Lager"), Band: true, Page: true, Selected: true, Groups: pa.Band})
 	} else if !pageTab && b.People != nil && len(pa.Band) > 0 { // Personenseite ohne Bereichsreiter
-		tabs = append(tabs, ribbonTab{Key: "seite", Label: tr(b.Lang, "Benutzer"), Band: true, Page: true, Selected: true, Groups: pa.Band})
+		label := "Benutzer"
+		if b.People.Kind == "roles" {
+			label = "Rollen"
+		}
+		tabs = append(tabs, ribbonTab{Key: "seite", Label: tr(b.Lang, label), Band: true, Page: true, Selected: true, Groups: pa.Band})
 	} else if !pageTab && b.Settings != nil && len(pa.Band) > 0 { // Einstellseite ohne Bereichsreiter (settings_frame.go)
 		tabs = append(tabs, ribbonTab{Key: "seite", Label: tr(b.Lang, "Einstellungen"), Band: true, Page: true, Selected: true, Groups: pa.Band})
 	}

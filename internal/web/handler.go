@@ -4346,6 +4346,7 @@ type RolesPageData struct {
 	RoleDepartments  map[string]string   // roleID -> departmentID
 	RoleTrainings    map[string][]string // roleKey -> Pflichtschulungen
 	Notice, Error    string
+	Sel              string // gewählte Rolle (?rolle=, nur neuer Rahmen): die Matrix zeigt nur ihre Spalte
 }
 
 // RoleColumn ist eine Rollen-Spalte der Berechtigungs-Matrix, angereichert
@@ -4451,6 +4452,15 @@ func (h *Handler) RolesPage(w http.ResponseWriter, r *http.Request) {
 		RoleTrainings:    h.roleTrainings(ctx),
 		Notice:           r.URL.Query().Get("notice"),
 		Error:            r.URL.Query().Get("error"),
+	}
+	if data.NewFrame && data.People != nil && data.People.Role != nil { // eine Rolle gewählt: nur ihre Spalte
+		data.Sel = data.People.Role.Key
+		for _, c := range data.Roles {
+			if c.Key == data.Sel {
+				data.Roles = []RoleColumn{c}
+				break
+			}
+		}
 	}
 	h.render(w, "roles", data)
 }

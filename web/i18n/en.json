@@ -2582,6 +2582,10 @@
  "Ohne Abteilung": "No department",
  "Personen": "People",
  "Struktur": "Structure",
+ "%d Benutzer": "%d users",
+ "%d Rollen": "%d roles",
+ "Alle Rollen": "All roles",
+ "Rang %d": "Rank %d",
  "Telefon": "Phone",
  "Vorgesetzte": "Manager"
 }

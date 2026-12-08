@@ -29,3 +29,8 @@ Tests: Git Bash, Labor-Datenbank `pdh_test_benutzer` (eigene Datenbank im Contai
 - Neu: peopleViewGroup („Ansichten“: Liste | Organigramm, gewählte Abteilung bleibt), Gruppe „Abteilung“ nur noch „Abteilungen & Gruppen“; orgchart.gohtml und org_units.gohtml ohne `<h1>` im neuen Rahmen; `?abteilung=` hebt den Kasten hervor (orgDeptNode.Sel, markOrgSel, `.od-box.on`); Tests TestPeopleViewGroup, TestOrgChartNewFrame.
 - Ruling: Die Kurzansicht tauscht nur „Person“ und „Abteilung“ aus (`[:2]`), „Ansichten“ bleibt der Seite — Grund: Bänder der Seite nicht überschreiben — Kosten: keine.
 - Ruling: Das Organigramm ist grau mit Grund, wenn der Baum das Blatt nicht zeigt (Recht Rollen verwalten) — Grund: nie mehr als die Seite.
+
+## Aufgabe 19 – Rollen & Rechte
+- Neu: roles_tree.go (buildRolesTree: Rangstufen absteigend, Rollen als Blätter; attachRolesTree nur mit Recht „Rollen verwalten“; rolesBandGroups mit Rolle anlegen, Rang ändern, Abteilung, Löschen, Speichern grau; rolesPageActs), peopleFrame.Role, RolesPageData.Sel (?rolle= → Matrix und Rollentabelle auf eine Spalte), roles.gohtml ohne `<h1>` im neuen Rahmen, ids `rl-new`, `role-dept-<id>` nur im neuen Rahmen; Tests roles_tree_test.go, TestRolesTreeIntegration; Handbuch hb-rolestree; Übersetzungen, icons_used (ti-stairs).
+- Ruling: Löschen im Band nutzt rec-post auf `/admin/roles/{id}/delete-web` (Weiterleitung auf /admin/roles) — Grund: kein neuer Skriptweg — Kosten: keine.
+- Ruling: Rang ändern und Abteilung führen per Anker zum Feld in der Tabelle; Speichern bleibt grau (Seite speichert beim Ändern) wie im Plan vorgesehen.

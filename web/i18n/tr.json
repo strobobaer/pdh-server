@@ -2582,6 +2582,10 @@
  "Ohne Abteilung": "Departmansız",
  "Personen": "Kişiler",
  "Struktur": "Yapı",
+ "%d Benutzer": "%d kullanıcı",
+ "%d Rollen": "%d rol",
+ "Alle Rollen": "Tüm roller",
+ "Rang %d": "Seviye %d",
  "Telefon": "Telefon",
  "Vorgesetzte": "Yönetici"
 }

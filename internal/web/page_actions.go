@@ -31,6 +31,9 @@ func pageActionsByPage(b *BaseData) pageActs {
 	if b.Stock != nil { // Lagerseiten mit Baum (nur neuer Rahmen, stock_ribbon.go)
 		return stockPageActs(b)
 	}
+	if b.People != nil && b.People.Kind == "roles" { // Rollenseite mit Baum (roles_tree.go)
+		return rolesPageActs(b)
+	}
 	if b.People != nil && b.People.Kind == "people" { // Personenseiten mit Baum (nur neuer Rahmen, people_ribbon.go)
 		return peoplePageActs(b)
 	}

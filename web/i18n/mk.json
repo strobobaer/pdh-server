@@ -2582,6 +2582,10 @@
  "Ohne Abteilung": "Без оддел",
  "Personen": "Лица",
  "Struktur": "Структура",
+ "%d Benutzer": "%d корисници",
+ "%d Rollen": "%d улоги",
+ "Alle Rollen": "Сите улоги",
+ "Rang %d": "Ранг %d",
  "Telefon": "Телефон",
  "Vorgesetzte": "Претпоставен"
 }

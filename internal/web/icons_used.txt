@@ -397,6 +397,7 @@ ti-square-filled
 ti-square-rounded-plus
 ti-stack-2
 ti-stack-push
+ti-stairs
 ti-star
 ti-star-filled
 ti-status-change

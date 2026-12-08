@@ -100,3 +100,33 @@ func TestUserWriteRoutesGuarded(t *testing.T) {
 		}
 	}
 }
+
+// Rollenbaum (Aufgabe 19): nur mit „Rollen verwalten“; die Auswahl kommt aus ?rolle=, die Rangregel aus Outranks.
+func TestRolesTreeIntegration(t *testing.T) {
+	e := newSREnv(t)
+	e.peopleHandler()
+	boss := e.person("rtboss", "system.manage_roles")
+	lone := e.person("rtlone")
+	e.warm()
+	if b := e.peopleBase(lone, "/admin/roles", true); b.People != nil {
+		t.Error("Rollenbaum ohne Recht")
+	}
+	if b := e.peopleBase(boss, "/admin/roles", false); b.People != nil {
+		t.Error("klassischer Rahmen bekommt den Rollenbaum")
+	}
+	b := e.peopleBase(boss, "/admin/roles?rolle=admin", true)
+	if b.People == nil || b.People.Kind != "roles" || b.People.Tree == nil || b.People.Tree.Total < 2 {
+		t.Fatalf("Rollenbaum fehlt: %+v", b.People)
+	}
+	if b.People.Role == nil || b.People.Role.Key != "admin" || b.People.Role.CanManage {
+		t.Errorf("Rolle admin: %+v", b.People.Role)
+	}
+	if gs := rolesBandGroups(b); true {
+		if lv, _ := peopleItem(gs, "role-level"); lv.Why == "" {
+			t.Error("Rang ändern bei höherem Rang nicht grau")
+		}
+	}
+	if b = e.peopleBase(boss, "/admin/roles?rolle=gibtsnicht", true); b.People == nil || b.People.Role != nil {
+		t.Errorf("unbekannte Rolle gewählt: %+v", b.People)
+	}
+}

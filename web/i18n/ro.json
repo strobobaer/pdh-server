@@ -2582,6 +2582,10 @@
  "Ohne Abteilung": "Fără departament",
  "Personen": "Persoane",
  "Struktur": "Structură",
+ "%d Benutzer": "%d utilizatori",
+ "%d Rollen": "%d roluri",
+ "Alle Rollen": "Toate rolurile",
+ "Rang %d": "Rang %d",
  "Telefon": "Telefon",
  "Vorgesetzte": "Superior"
 }
