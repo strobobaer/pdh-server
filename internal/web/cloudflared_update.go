@@ -24,16 +24,13 @@ var cfdVersionRe = regexp.MustCompile(`^20[0-9]{2}\.(1[0-2]|[1-9])\.[0-9]{1,3}$`
 // Tunnel-Token schwärzen: dieselben Muster wie der Agent (cfd_detect.go); die Karte zeigt nie eines, auch
 // wenn der Agent eines durchlässt.
 var (
-	cfdWebJWTRe       = regexp.MustCompile(`eyJ[A-Za-z0-9+/_=-]{16,}`)
-	cfdWebTokenRestRe = regexp.MustCompile(`(?im)(--token(?:\s+|=)).*?(\s--|$)`)
-	cfdWebTokenQuotRe = regexp.MustCompile(`(?i)(--token(?:\s+|=))(?:"[^"]*"|'[^']*')`)
-	cfdWebTokenRe     = regexp.MustCompile(`(?i)(--token(?:\s+|=)|"?(?:TUNNEL_TOKEN|token)"?\s*[:=]\s*"?)[^\s\]",}]+`)
+	cfdWebJWTRe   = regexp.MustCompile(`eyJ[A-Za-z0-9+/_=-]{16,}`)
+	cfdWebTokenRe = regexp.MustCompile(`(?i)("?(?:TUNNEL_TOKEN|token)"?\s*[:=]\s*"?)[^\s\]",}]+`)
 )
 
 func cfdWebRedact(s string) string {
 	s = cfdWebJWTRe.ReplaceAllString(s, "***")
-	s = cfdWebTokenRestRe.ReplaceAllString(s, "${1}***${2}")
-	s = cfdWebTokenQuotRe.ReplaceAllString(s, "${1}***")
+	s = cfdWebTokenFlag(s)
 	return cfdWebTokenRe.ReplaceAllString(s, "${1}***")
 }
 
@@ -580,4 +577,69 @@ func (h *Handler) CloudflaredAbortWeb(w http.ResponseWriter, r *http.Request) {
 	default:
 		h.cfdRender(w, r, cfdAgentError(code, rep), "error")
 	}
+}
+
+// cfdWebTokenFlag: schwärzt den Wert hinter --token (Leerzeichen oder =). Beginnt er mit " oder ', gilt er bis zum
+// passenden, nicht maskierten Anführungszeichen (fehlt es, bis zum Zeilenende), sonst bis zum nächsten
+// Leerraum. Ein unmittelbar folgendes Flag (--andere) ist kein Wert und bleibt stehen.
+func cfdWebTokenFlag(s string) string {
+	const flag = "--token"
+	var b strings.Builder
+	i := 0
+	for i < len(s) {
+		j := -1
+		for k := i; k+len(flag) <= len(s); k++ {
+			if strings.EqualFold(s[k:k+len(flag)], flag) {
+				j = k
+				break
+			}
+		}
+		if j < 0 {
+			break
+		}
+		k := j + len(flag)
+		b.WriteString(s[i:k])
+		i = k
+		sepStart, eq := k, false
+		if k < len(s) && s[k] == '=' {
+			k++
+			eq = true
+		} else {
+			for k < len(s) && (s[k] == ' ' || s[k] == '\t') {
+				k++
+			}
+			if k == sepStart {
+				continue // „--tokenxyz“ ist ein anderes Flag
+			}
+		}
+		b.WriteString(s[sepStart:k])
+		i = k
+		if k >= len(s) || s[k] == '\n' || s[k] == '\r' {
+			continue
+		}
+		if !eq && strings.HasPrefix(s[k:], "--") {
+			continue
+		}
+		end := k
+		if q := s[k]; q == '"' || q == '\'' {
+			end = k + 1
+			for end < len(s) && s[end] != q && s[end] != '\n' && s[end] != '\r' {
+				if s[end] == '\\' && end+1 < len(s) && s[end+1] != '\n' && s[end+1] != '\r' {
+					end++
+				}
+				end++
+			}
+			if end < len(s) && s[end] == q {
+				end++
+			}
+		} else {
+			for end < len(s) && s[end] != ' ' && s[end] != '\t' && s[end] != '\n' && s[end] != '\r' {
+				end++
+			}
+		}
+		b.WriteString("***")
+		i = end
+	}
+	b.WriteString(s[i:])
+	return b.String()
 }

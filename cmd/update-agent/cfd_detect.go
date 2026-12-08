@@ -267,17 +267,79 @@ func (a *updateAgent) cfdDetect(ctx context.Context) cfdInstall {
 // ── Schwärzen ─────────────────────────────────────────────────────────────
 
 var (
-	cfdJWTRe       = regexp.MustCompile(`eyJ[A-Za-z0-9+/_=-]{16,}`)
-	cfdTokenRestRe = regexp.MustCompile(`(?im)(--token(?:\s+|=)).*?(\s--|$)`) // alles bis zum nächsten " --" oder Zeilenende
-	cfdTokenQuotRe = regexp.MustCompile(`(?i)(--token(?:\s+|=))(?:"[^"]*"|'[^']*')`)
-	cfdTokenRe     = regexp.MustCompile(`(?i)(--token(?:\s+|=)|"?(?:TUNNEL_TOKEN|token)"?\s*[:=]\s*"?)[^\s\]",}]+`)
+	cfdJWTRe   = regexp.MustCompile(`eyJ[A-Za-z0-9+/_=-]{16,}`)
+	cfdTokenRe = regexp.MustCompile(`(?i)("?(?:TUNNEL_TOKEN|token)"?\s*[:=]\s*"?)[^\s\]",}]+`)
 )
 
 // cfdRedact ersetzt Tunnel-Token (JWT-Form und Werte nach --token, auch in Anführungszeichen, token:, token=,
 // TUNNEL_TOKEN=) durch ***.
 func cfdRedact(s string) string {
 	s = cfdJWTRe.ReplaceAllString(s, "***")
-	s = cfdTokenRestRe.ReplaceAllString(s, "${1}***${2}")
-	s = cfdTokenQuotRe.ReplaceAllString(s, "${1}***")
+	s = cfdTokenFlag(s)
 	return cfdTokenRe.ReplaceAllString(s, "${1}***")
+}
+
+// cfdTokenFlag: schwärzt den Wert hinter --token (Leerzeichen oder =). Beginnt er mit " oder ', gilt er bis zum
+// passenden, nicht maskierten Anführungszeichen (fehlt es, bis zum Zeilenende), sonst bis zum nächsten
+// Leerraum. Ein unmittelbar folgendes Flag (--andere) ist kein Wert und bleibt stehen.
+func cfdTokenFlag(s string) string {
+	const flag = "--token"
+	var b strings.Builder
+	i := 0
+	for i < len(s) {
+		j := -1
+		for k := i; k+len(flag) <= len(s); k++ {
+			if strings.EqualFold(s[k:k+len(flag)], flag) {
+				j = k
+				break
+			}
+		}
+		if j < 0 {
+			break
+		}
+		k := j + len(flag)
+		b.WriteString(s[i:k])
+		i = k
+		sepStart, eq := k, false
+		if k < len(s) && s[k] == '=' {
+			k++
+			eq = true
+		} else {
+			for k < len(s) && (s[k] == ' ' || s[k] == '\t') {
+				k++
+			}
+			if k == sepStart {
+				continue // „--tokenxyz“ ist ein anderes Flag
+			}
+		}
+		b.WriteString(s[sepStart:k])
+		i = k
+		if k >= len(s) || s[k] == '\n' || s[k] == '\r' {
+			continue
+		}
+		if !eq && strings.HasPrefix(s[k:], "--") {
+			continue
+		}
+		end := k
+		if q := s[k]; q == '"' || q == '\'' {
+			end = k + 1
+			for end < len(s) && s[end] != q && s[end] != '\n' && s[end] != '\r' {
+				if s[end] == '\\' && end+1 < len(s) && s[end+1] != '\n' && s[end+1] != '\r' {
+					end++
+				}
+				end++
+			}
+			if end < len(s) && s[end] == q {
+				end++
+			}
+		} else {
+			for end < len(s) && s[end] != ' ' && s[end] != '\t' && s[end] != '\n' && s[end] != '\r' {
+				end++
+			}
+		}
+		b.WriteString("***")
+		i = end
+	}
+	b.WriteString(s[i:])
+	return b.String()
 }
