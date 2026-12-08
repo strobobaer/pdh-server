@@ -2667,9 +2667,18 @@ und 3 drückt bis auf Weiteres der Anwender.
     ohne Chat), htmx-Ablehnung 200 mit Meldung (ohne htmx 423), Verlauf nach der Regel der
     Detailseite, nach einer Ablehnung unter der Sperre neu geladen mit frischer Sichtprüfung
     (`loadWorkFeed`; letzter Codex-Befund damit widerlegt). Ursache/Lösung bleiben beim Abschluss
-    erhalten (`feedtext`), kein Chat mit Token. Offen: Browserprüfung am Testverbund (Fiori/Fluent,
-    hell/dunkel, 390/1366 px, Handy), 10.10.0.202 (Anwender, mit Sicherung). Nicht umgesetzt:
-    Cockpit-Widgets (haben keine Vorgangsliste), Rüstzeiten.
+    erhalten (`feedtext`), kein Chat mit Token. **Auf `main`** (08.12.2026, Merge `26c18b7b`; ein
+    erster Merge `c9524506` nahm den veralteten Branchnamen und brachte einen halben Stand mit
+    0.82.129 – das Verbund-Update setzte sich selbst zurück, der zweite Merge berichtigte es) und dem
+    Testverbund (beide 0.82.130, Migration 263, aktiv `pdh` .14). Im Browser abgenommen zusammen
+    mit 0.82.129 (56 Ansichten, Fiori/Fluent, hell/dunkel, 390/1366 px, kein Überlauf, keine
+    Konsolenfehler; großes JPEG 11,7 MB mit EXIF-Drehung → 2,6 MB richtig gedreht; 25-MB-Datei →
+    Grenzmeldung; Testdaten entfernt, Prüfkonto gesperrt). **0.82.131**: Auswahl und Textfeld
+    „Meldung ergänzen“ im dunklen Modus nicht mehr weiß (`pdh-feed.css`). Kleinbefunde (später):
+    Liste neben offenem Lesebereich bei 1366 px nur waagrecht verschiebbar (Spalte „Termin“
+    angeschnitten); Eckdaten unter dem Board untereinander statt nebeneinander; bei 390 px öffnet
+    die Störungsliste keinen Lesebereich (so gewollt, ab 1200 px). Offen: 10.10.0.202 (Anwender,
+    mit Sicherung). Nicht umgesetzt: Cockpit-Widgets (haben keine Vorgangsliste), Rüstzeiten.
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
 
