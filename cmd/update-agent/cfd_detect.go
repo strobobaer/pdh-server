@@ -16,6 +16,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 const (
@@ -266,74 +268,109 @@ func (a *updateAgent) cfdDetect(ctx context.Context) cfdInstall {
 
 // ── Schwärzen ─────────────────────────────────────────────────────────────
 
-var (
-	cfdJWTRe   = regexp.MustCompile(`eyJ[A-Za-z0-9+/_=-]{16,}`)
-	cfdTokenRe = regexp.MustCompile(`(?i)("?(?:TUNNEL_TOKEN|token)"?\s*[:=]\s*"?)[^\s\]",}]+`)
-)
+var cfdJWTRe = regexp.MustCompile(`eyJ[A-Za-z0-9+/_=-]{16,}`)
 
-// cfdRedact ersetzt Tunnel-Token (JWT-Form und Werte nach --token, auch in Anführungszeichen, token:, token=,
-// TUNNEL_TOKEN=) durch ***.
+// cfdRedact ersetzt Tunnel-Token (JWT-Form und Werte hinter --token, token:, token=, TUNNEL_TOKEN=/: ohne
+// Unterscheidung von Groß- und Kleinschreibung) durch ***.
 func cfdRedact(s string) string {
-	s = cfdJWTRe.ReplaceAllString(s, "***")
-	s = cfdTokenFlag(s)
-	return cfdTokenRe.ReplaceAllString(s, "${1}***")
+	return cfdTokenFlag(cfdJWTRe.ReplaceAllString(s, "***"))
 }
 
-// cfdTokenFlag: schwärzt den Wert hinter --token (Leerzeichen oder =). Beginnt er mit " oder ', gilt er bis zum
-// passenden, nicht maskierten Anführungszeichen (fehlt es, bis zum Zeilenende), sonst bis zum nächsten
-// Leerraum. Ein unmittelbar folgendes Flag (--andere) ist kein Wert und bleibt stehen.
+// cfdTokenFlag ist der gemeinsame Parser für alle Schlüsselformen, nur am Wortanfang: --token (Leerraum oder =),
+// token und TUNNEL_TOKEN (mit : oder =, davor Leerraum erlaubt). Beginnt der Wert mit " oder ' (auch als \"),
+// gilt er bis zum passenden, nicht maskierten Zeichen (fehlt es: bis Zeilenende), sonst bis zum nächsten
+// Leerraum (unicode.IsSpace, auch \f und \v). Ein unmittelbar folgendes --flag ohne = ist kein Wert.
 func cfdTokenFlag(s string) string {
-	const flag = "--token"
 	var b strings.Builder
-	i := 0
-	for i < len(s) {
-		j := -1
-		for k := i; k+len(flag) <= len(s); k++ {
-			if strings.EqualFold(s[k:k+len(flag)], flag) {
-				j = k
+	i, n := 0, len(s)
+	hspace := func(c byte) bool { return c < 0x80 && c != '\n' && c != '\r' && unicode.IsSpace(rune(c)) }
+	for i < n {
+		// nächsten Schlüssel suchen
+		start, kind, k := -1, 0, 0 // kind 1 = --token, 2 = token/TUNNEL_TOKEN
+		for p := i; p < n; p++ {
+			if p+7 <= n && s[p] == '-' && s[p+1] == '-' && strings.EqualFold(s[p+2:p+7], "token") {
+				start, kind, k = p, 1, p+7
+				break
+			}
+			if p+5 <= n && strings.EqualFold(s[p:p+5], "token") && (p == 0 || !isAlnum(s[p-1])) {
+				start, kind, k = p, 2, p+5
 				break
 			}
 		}
-		if j < 0 {
+		if start < 0 {
 			break
 		}
-		k := j + len(flag)
 		b.WriteString(s[i:k])
 		i = k
-		sepStart, eq := k, false
-		if k < len(s) && s[k] == '=' {
-			k++
-			eq = true
+		j := k
+		eq := false
+		if kind == 1 {
+			if j < n && s[j] == '=' {
+				j++
+				eq = true
+			} else {
+				for j < n && hspace(s[j]) {
+					j++
+				}
+				if j == k {
+					continue // „--tokenxyz“ ist ein anderes Flag
+				}
+			}
 		} else {
-			for k < len(s) && (s[k] == ' ' || s[k] == '\t') {
-				k++
+			// optionales schließendes Anführungszeichen des Schlüssels, Leerraum, dann : oder =
+			for j < n && (s[j] == '"' || s[j] == '\'' || s[j] == '\\') {
+				j++
 			}
-			if k == sepStart {
-				continue // „--tokenxyz“ ist ein anderes Flag
+			for j < n && hspace(s[j]) {
+				j++
 			}
+			if j >= n || (s[j] != ':' && s[j] != '=') {
+				continue
+			}
+			j++
+			for j < n && hspace(s[j]) {
+				j++
+			}
+			eq = true
 		}
-		b.WriteString(s[sepStart:k])
-		i = k
-		if k >= len(s) || s[k] == '\n' || s[k] == '\r' {
+		b.WriteString(s[k:j])
+		i = j
+		if j >= n || s[j] == '\n' || s[j] == '\r' {
 			continue
 		}
-		if !eq && strings.HasPrefix(s[k:], "--") {
+		if !eq && strings.HasPrefix(s[j:], "--") {
 			continue
 		}
-		end := k
-		if q := s[k]; q == '"' || q == '\'' {
-			end = k + 1
-			for end < len(s) && s[end] != q && s[end] != '\n' && s[end] != '\r' {
-				if s[end] == '\\' && end+1 < len(s) && s[end+1] != '\n' && s[end+1] != '\r' {
+		end := j
+		switch {
+		case strings.HasPrefix(s[j:], `\"`):
+			end = j + 2
+			for end < n && s[end] != '"' && s[end] != '\n' && s[end] != '\r' {
+				end++
+			}
+			if end < n && s[end] == '"' {
+				end++
+			}
+		case s[j] == '"' || s[j] == '\'':
+			q := s[j]
+			end = j + 1
+			for end < n && s[end] != q && s[end] != '\n' && s[end] != '\r' {
+				if s[end] == '\\' && end+1 < n && s[end+1] != '\n' && s[end+1] != '\r' {
 					end++
 				}
 				end++
 			}
-			if end < len(s) && s[end] == q {
+			if end < n && s[end] == q {
 				end++
 			}
-		} else {
-			for end < len(s) && s[end] != ' ' && s[end] != '\t' && s[end] != '\n' && s[end] != '\r' {
+		default:
+			for end < n {
+				if r, _ := utf8.DecodeRuneInString(s[end:]); unicode.IsSpace(r) {
+					break
+				}
+				if kind == 2 && strings.IndexByte(`]",}`, s[end]) >= 0 {
+					break
+				}
 				end++
 			}
 		}
@@ -342,4 +379,8 @@ func cfdTokenFlag(s string) string {
 	}
 	b.WriteString(s[i:])
 	return b.String()
+}
+
+func isAlnum(c byte) bool {
+	return c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
 }
