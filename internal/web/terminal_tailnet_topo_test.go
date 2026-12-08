@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -118,9 +119,12 @@ func TestTailnetTopologyCache(t *testing.T) {
 		t.Errorf("nach Rollentausch: %q", got)
 	}
 	// Wechsel des Spiegelschalters verwirft den Eintrag sofort
+	h.SetMirror(MirrorInfo{On: true})
+	if got := h.tailnetTopologyOf(ctx).Active; got != "pdh-b" {
+		t.Errorf("Spiegel an: %q", got)
+	}
 	role["self"], role["peer"] = "aktiv", "passiv"
 	h.SetMirror(MirrorInfo{On: false})
-	h.tailnetTopoC.mirror = true
 	if got := h.tailnetTopologyOf(ctx).Active; got != "pdh-a" {
 		t.Errorf("nach Spiegelwechsel: %q", got)
 	}
@@ -170,5 +174,64 @@ func TestTailnetUnknownClusterState(t *testing.T) {
 	h.setUpdateSetting(ctx, keyTerminalTailnetPrefix+h.dataNetServerName(), "https://self.t-1.ts.net")
 	if got := h.terminalTailnetURL(ctx); got != "https://self.t-1.ts.net" {
 		t.Errorf("Einzelserver: %q", got)
+	}
+}
+
+// Q1: aktiv -> Spiegel (Fehler) -> aktiv: der alte Eintrag aus der Zeit davor darf nicht wieder gelten.
+func TestTailnetCacheNoStaleAfterMirrorError(t *testing.T) {
+	ctx := context.Background()
+	fail := false
+	h := &Handler{}
+	h.mirrorPeerFetch = func(context.Context) (haStatus, error) {
+		if fail {
+			return haStatus{}, errors.New("weg")
+		}
+		return haStatus{Configured: true, Self: haNode{ID: "pdh-a", Role: "aktiv"}, Peers: []haNode{{ID: "pdh-b", Kind: "node", Role: "passiv"}}}, nil
+	}
+	if got := h.tailnetTopologyOf(ctx).Active; got != "pdh-a" {
+		t.Fatalf("aktiv: %q", got)
+	}
+	h.SetMirror(MirrorInfo{On: true})
+	fail = true
+	if !h.tailnetTopologyOf(ctx).Unknown {
+		t.Fatal("Spiegelphase mit Fehler: nicht unbekannt")
+	}
+	h.SetMirror(MirrorInfo{On: false})
+	if got := h.tailnetTopologyOf(ctx); !got.Unknown || got.Active != "" {
+		t.Errorf("zurück auf aktiv, Fehler besteht: alter Eintrag kam zurück: %+v", got)
+	}
+}
+
+// Q1: Eine langsame ältere Abfrage überschreibt keinen neueren Eintrag.
+func TestTailnetCacheSlowFetchDiscarded(t *testing.T) {
+	ctx := context.Background()
+	release := make(chan struct{})
+	started := make(chan struct{}, 4)
+	var mu sync.Mutex
+	n := 0
+	h := &Handler{}
+	h.mirrorPeerFetch = func(context.Context) (haStatus, error) {
+		mu.Lock()
+		n++
+		first := n == 1
+		mu.Unlock()
+		if first { // alter Stand: dieser Server aktiv, kommt erst spät zurück
+			started <- struct{}{}
+			<-release
+			return haStatus{Configured: true, Self: haNode{ID: "pdh-a", Role: "aktiv"}, Peers: []haNode{{ID: "pdh-b", Kind: "node", Role: "passiv"}}}, nil
+		}
+		return haStatus{Configured: true, Self: haNode{ID: "pdh-a", Role: "passiv"}, Peers: []haNode{{ID: "pdh-b", Kind: "node", Role: "aktiv"}}}, nil
+	}
+	done := make(chan tailnetTopology)
+	go func() { done <- h.tailnetTopologyOf(ctx) }()
+	<-started
+	h.SetMirror(MirrorInfo{On: true}) // Rollentausch, neuerer Stand
+	if got := h.tailnetTopologyOf(ctx).Active; got != "pdh-b" {
+		t.Fatalf("neuer Stand: %q", got)
+	}
+	close(release)
+	<-done
+	if got := h.tailnetTopologyOf(ctx).Active; got != "pdh-b" {
+		t.Errorf("langsame alte Abfrage hat den neueren Eintrag überschrieben: %q", got)
 	}
 }

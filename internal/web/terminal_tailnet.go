@@ -106,11 +106,15 @@ const tailnetTopoTTL = 5 * time.Second
 // errTailnetUnknownState: Text für das Formular, wenn der Verbundzustand nicht lesbar ist.
 var errTailnetUnknownState = errors.New("Verbundstatus nicht lesbar – bitte später erneut")
 
-// tailnetTopoCache hält nur erfolgreich gelesene Zustände, gebunden an den Spiegelschalter.
+// tailnetTopoCache hält nur erfolgreich gelesene Zustände. Eine Generation zählt hoch bei jedem Wechsel
+// des Spiegelschalters und bei jedem Fehler; ein Eintrag gilt nur in seiner Generation, und eine Abfrage
+// schreibt ihr Ergebnis nur, wenn die Generation seit ihrem Start gleich geblieben ist.
 type tailnetTopoCache struct {
 	mu     sync.Mutex
+	gen    uint64
 	val    tailnetTopology
 	at     time.Time
+	has    bool
 	mirror bool
 }
 
@@ -128,18 +132,28 @@ func (h *Handler) tailnetTopologyOf(ctx context.Context) tailnetTopology {
 	mirror := h.Mirror().On
 	c := &h.tailnetTopoC
 	c.mu.Lock()
-	if !c.at.IsZero() && c.mirror == mirror && time.Since(c.at) < tailnetTopoTTL {
+	if c.mirror != mirror {
+		c.mirror, c.has = mirror, false
+		c.gen++
+	}
+	if c.has && time.Since(c.at) < tailnetTopoTTL {
 		v := c.val
 		c.mu.Unlock()
 		return v
 	}
+	gen := c.gen
 	c.mu.Unlock()
 	t := h.tailnetTopologyFetch(ctx)
-	if !t.Unknown {
-		c.mu.Lock()
-		c.val, c.at, c.mirror = t, time.Now(), mirror
-		c.mu.Unlock()
+	c.mu.Lock()
+	if c.gen == gen {
+		if t.Unknown {
+			c.has = false
+			c.gen++
+		} else {
+			c.val, c.at, c.has = t, time.Now(), true
+		}
 	}
+	c.mu.Unlock()
 	return t
 }
 
