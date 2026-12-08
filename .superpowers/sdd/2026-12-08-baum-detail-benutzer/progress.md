@@ -34,3 +34,6 @@ Tests: Git Bash, Labor-Datenbank `pdh_test_benutzer` (eigene Datenbank im Contai
 - Neu: roles_tree.go (buildRolesTree: Rangstufen absteigend, Rollen als Blätter; attachRolesTree nur mit Recht „Rollen verwalten“; rolesBandGroups mit Rolle anlegen, Rang ändern, Abteilung, Löschen, Speichern grau; rolesPageActs), peopleFrame.Role, RolesPageData.Sel (?rolle= → Matrix und Rollentabelle auf eine Spalte), roles.gohtml ohne `<h1>` im neuen Rahmen, ids `rl-new`, `role-dept-<id>` nur im neuen Rahmen; Tests roles_tree_test.go, TestRolesTreeIntegration; Handbuch hb-rolestree; Übersetzungen, icons_used (ti-stairs).
 - Ruling: Löschen im Band nutzt rec-post auf `/admin/roles/{id}/delete-web` (Weiterleitung auf /admin/roles) — Grund: kein neuer Skriptweg — Kosten: keine.
 - Ruling: Rang ändern und Abteilung führen per Anker zum Feld in der Tabelle; Speichern bleibt grau (Seite speichert beim Ändern) wie im Plan vorgesehen.
+
+## Aufgabe 20 – Handbuch-Skizze
+- Neu: `hb-fig-peopletree` (help_figures.gohtml), eingebunden im Howto hb-peopletree; TestHelpPeopleTreeFigure. Die Skizze nutzt die Hilfsklassen der vorhandenen Skizzen (keine festen Farben).

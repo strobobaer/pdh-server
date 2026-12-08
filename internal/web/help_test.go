@@ -222,3 +222,19 @@ func TestHelpSettingsTreeFigureNames(t *testing.T) {
 		t.Error("Skizze zeigt „Update prüfen“ im Menüband")
 	}
 }
+
+// Aufgabe 20: Skizze „Personenbaum“ – definiert und im Kapitel Benutzer eingebunden.
+func TestHelpPeopleTreeFigure(t *testing.T) {
+	figs, err := os.ReadFile(filepath.Join("..", "..", "web", "templates", "widgets", "help_figures.gohtml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(figs), `{{define "hb-fig-peopletree"}}`) {
+		t.Error("help_figures.gohtml definiert hb-fig-peopletree nicht")
+	}
+	help := readTemplate(t, "help.gohtml")
+	a := strings.Index(help, `id="hb-peopletree"`)
+	if a < 0 || !strings.Contains(help[a:a+2500], `{{template "hb-fig-peopletree"}}`) {
+		t.Error("hb-peopletree bindet die Skizze nicht ein")
+	}
+}
