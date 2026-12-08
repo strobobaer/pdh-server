@@ -682,8 +682,18 @@ func (d *CoreSettingsPageData) applyUpdateCheck(c storedUpdateCheck, build, bran
 }
 
 func (h *Handler) checkGitHubUpdate(ctx context.Context) error {
-	// Abfragegrenze von GitHub erreicht: bis zum Zeitpunkt nichts senden
+	githubCheckMu.Lock() // eine Prüfung zur Zeit: Knopf und Takt überschreiben sich nicht
+	defer githubCheckMu.Unlock()
+	// Abfragegrenze von GitHub erreicht: bis zum Zeitpunkt keine API-Abfrage; die Version
+	// kommt weiter über raw.githubusercontent.com (nicht begrenzt)
+	startRetry := h.getUpdateSetting(ctx, githubRetryKey, "")
 	if err := h.githubBlocked(ctx); err != nil {
+		var rl *githubRateLimitError
+		if errors.As(err, &rl) {
+			fresh, cancelFresh := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+			defer cancelFresh()
+			h.recordLimitHint(fresh, rl)
+		}
 		return err
 	}
 	requestCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -694,7 +704,7 @@ func (h *Handler) checkGitHubUpdate(ctx context.Context) error {
 	if err := fetchGitHubJSON(requestCtx, "https://api.github.com/repos/"+updateRepository+"/commits/"+url.PathEscape(updateBranch()), &latest); err != nil {
 		var rl *githubRateLimitError
 		if errors.As(err, &rl) {
-			return h.handleGitHubLimit(requestCtx, rl)
+			return h.handleGitHubLimit(ctx, rl)
 		}
 		h.recordUpdateCheckError(ctx, err)
 		return err
@@ -712,7 +722,7 @@ func (h *Handler) checkGitHubUpdate(ctx context.Context) error {
 		if err := fetchGitHubJSON(requestCtx, endpoint, &result); err != nil {
 			var rl *githubRateLimitError
 			if errors.As(err, &rl) {
-				return h.handleGitHubLimit(requestCtx, rl)
+				return h.handleGitHubLimit(ctx, rl)
 			}
 			h.recordUpdateCheckError(ctx, err)
 			return err
@@ -775,9 +785,12 @@ func (h *Handler) checkGitHubUpdate(ctx context.Context) error {
 	if err := h.setUpdateSetting(ctx, "update_comparison_commit_count", strconv.Itoa(commitCount)); err != nil {
 		return err
 	}
-	h.checkGitHubVersion(requestCtx)
+	_ = h.checkGitHubVersion(requestCtx)
 	_ = h.setUpdateSetting(ctx, "update_last_check_error", "")
-	_ = h.setUpdateSetting(ctx, githubRetryKey, "")
+	// Sperre nur löschen, wenn sie seit dem Start dieser Prüfung nicht neu gesetzt wurde
+	if h.getUpdateSetting(ctx, githubRetryKey, "") == startRetry {
+		_ = h.setUpdateSetting(ctx, githubRetryKey, "")
+	}
 	return h.setUpdateSetting(ctx, "update_last_checked_at", time.Now().UTC().Format(time.RFC3339))
 }
 

@@ -177,7 +177,7 @@ func fetchGitHubRawRef(ctx context.Context, ref, path string) (string, error) {
 // (PDH_UPDATE_BRANCH, Standard main) und deren Aenderungsprotokoll (als
 // Markdown; geparst und escaped wird erst bei der Anzeige). Fehler sind nicht
 // fatal: aeltere Staende haben noch keine VERSION-Datei.
-func (h *Handler) checkGitHubVersion(ctx context.Context) {
+func (h *Handler) checkGitHubVersion(ctx context.Context) bool {
 	latest, changelog := "", ""
 	v, err := fetchGitHubRawRef(ctx, updateBranch(), "VERSION")
 	if err == nil && validVersionRe.MatchString(strings.TrimSpace(v)) {
@@ -190,6 +190,7 @@ func (h *Handler) checkGitHubVersion(ctx context.Context) {
 	}
 	_ = h.setUpdateSetting(ctx, "update_latest_version", latest)
 	_ = h.setUpdateSetting(ctx, "update_latest_changelog", changelog)
+	return latest != ""
 }
 
 // availableReleases: Versionen auf dem Update-Zweig, die neuer als die installierte sind.

@@ -81,7 +81,11 @@ func TestFetchGitHubJSONLimit(t *testing.T) {
 				t.Errorf("%s: Zeitpunkt %v", c.name, rl.Reset)
 			}
 			msg := rl.Error()
-			if !strings.Contains(msg, "Grenze von 60 je Stunde") || !strings.Contains(msg, "Wieder möglich ab ") || strings.Contains(msg, "HTTP") {
+			wantTxt := "Grenze von 60 je Stunde"
+			if rl.Secondary {
+				wantTxt = "zu viele Abfragen"
+			}
+			if !strings.Contains(msg, wantTxt) || (rl.Secondary == strings.Contains(msg, "60 je Stunde")) || !strings.Contains(msg, "Wieder möglich ab ") || strings.Contains(msg, "HTTP") {
 				t.Errorf("%s: Text %q", c.name, msg)
 			}
 		} else if !strings.Contains(err.Error(), "GitHub antwortet mit HTTP") {
@@ -90,8 +94,105 @@ func TestFetchGitHubJSONLimit(t *testing.T) {
 	}
 }
 
-func itoa64(n int64) string    { return strconv.FormatInt(n, 10) }
-func formatInt(n int64) string { return strconv.FormatInt(n, 10) }
+func itoa64(n int64) string { return strconv.FormatInt(n, 10) }
+
+func limitResp(status int, hdr map[string]string) *http.Response {
+	r := &http.Response{StatusCode: status, Header: http.Header{}}
+	for k, v := range hdr {
+		r.Header.Set(k, v)
+	}
+	return r
+}
+
+// G4/G5/G6: Zeitpunkt aus Reset und Retry-After, sekundäre Grenze, Aufrunden.
+func TestGitHubLimitFrom(t *testing.T) {
+	now := time.Now()
+	// primär: der spätere Zeitpunkt gewinnt
+	e, ok := githubLimitFrom(limitResp(403, map[string]string{"X-RateLimit-Remaining": "0",
+		"X-RateLimit-Reset": itoa64(now.Add(10 * time.Minute).Unix()), "Retry-After": "1800"}), now)
+	if !ok || e.Secondary || e.Reset.Sub(now) < 29*time.Minute {
+		t.Errorf("primär: %+v", e)
+	}
+	e, _ = githubLimitFrom(limitResp(403, map[string]string{"X-RateLimit-Remaining": "0",
+		"X-RateLimit-Reset": itoa64(now.Add(40 * time.Minute).Unix()), "Retry-After": "60"}), now)
+	if e.Reset.Sub(now) < 39*time.Minute {
+		t.Errorf("Reset später als Retry-After: %v", e.Reset.Sub(now))
+	}
+	// sekundär ohne Retry-After: eine Minute, nicht der Reset des Kontingents
+	e, ok = githubLimitFrom(limitResp(429, map[string]string{"X-RateLimit-Remaining": "40",
+		"X-RateLimit-Reset": itoa64(now.Add(50 * time.Minute).Unix())}), now)
+	if !ok || !e.Secondary || e.Reset.Sub(now) != time.Minute {
+		t.Errorf("sekundär: %+v", e)
+	}
+	if strings.Contains(e.Error(), "60 je Stunde") {
+		t.Errorf("Text sekundär: %s", e.Error())
+	}
+	e, _ = githubLimitFrom(limitResp(403, map[string]string{"X-RateLimit-Remaining": "40", "Retry-After": "300"}), now)
+	if !e.Secondary || e.Reset.Sub(now) != 300*time.Second {
+		t.Errorf("sekundär mit Retry-After: %+v", e)
+	}
+	// Aufrunden auf die nächste Minute
+	loc := time.Date(2026, 12, 8, 6, 19, 1, 0, time.Local)
+	if got := githubResetLabel(loc, loc); got != "06:20 Uhr" {
+		t.Errorf("aufrunden: %s", got)
+	}
+	if got := githubResetLabel(loc.Add(-time.Second), loc); got != "06:19 Uhr" {
+		t.Errorf("volle Minute: %s", got)
+	}
+}
+
+// G1: Eine erfolgreiche, vor der Sperre gestartete Prüfung löscht eine inzwischen gesetzte Sperre nicht;
+// parallele Prüfungen laufen nacheinander.
+func TestGitHubRetryNotClearedByOlderCheck(t *testing.T) {
+	var api, raw atomic.Int32
+	h := &Handler{}
+	ctx := context.Background()
+	newer := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
+	ghTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "/commits/") {
+			// während die Prüfung läuft, setzt „jemand anders“ die Sperre
+			_ = h.setUpdateSetting(ctx, githubRetryKey, newer)
+			_, _ = w.Write([]byte(`{"sha":"abc"}`))
+			return
+		}
+		http.Error(w, "x", 500)
+	}, &api, &raw)
+	_ = h.checkGitHubUpdate(ctx) // endet mit Fehler beim Vergleich, Sperre bleibt
+	if got := h.getUpdateSetting(ctx, githubRetryKey, ""); got != newer {
+		t.Errorf("Sperre gelöscht: %q", got)
+	}
+	h2 := &Handler{buildCommit: ""}
+	ghTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		_ = h2.setUpdateSetting(ctx, githubRetryKey, newer)
+		_, _ = w.Write([]byte(`{"sha":"abc"}`))
+	}, &api, &raw)
+	if err := h2.checkGitHubUpdate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := h2.getUpdateSetting(ctx, githubRetryKey, ""); got != newer {
+		t.Errorf("erfolgreiche Prüfung hat neuere Sperre gelöscht: %q", got)
+	}
+}
+
+// G3: Kann die Version nicht gelesen werden, steht der Satz „trotzdem geprüft“ nicht im Hinweis.
+func TestGitHubLimitHintWithoutVersion(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Error(w, "x", 500) }))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL)
+	old := http.DefaultClient.Transport
+	http.DefaultClient.Transport = ghRewrite{u}
+	defer func() { http.DefaultClient.Transport = old }()
+	h := &Handler{}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel() // der Rest der Prüfung ist verbraucht – die Sperre wird trotzdem gemerkt
+	_ = h.handleGitHubLimit(ctx, &githubRateLimitError{Reset: time.Now().Add(10 * time.Minute)})
+	if h.githubRetryAt(context.Background()).IsZero() {
+		t.Error("Sperre nicht gemerkt")
+	}
+	if msg := h.getUpdateSetting(context.Background(), "update_last_check_error", ""); strings.Contains(msg, "trotzdem geprüft") || !strings.Contains(msg, "nicht geprüft") {
+		t.Errorf("Hinweis: %q", msg)
+	}
+}
 
 // Grenze erreicht: Version kommt über raw, Hinweis statt HTTP-Meldung, danach keine API-Abfrage mehr bis zum Reset.
 func TestCheckGitHubUpdateLimitFallbackAndBlock(t *testing.T) {
@@ -99,7 +200,7 @@ func TestCheckGitHubUpdateLimitFallbackAndBlock(t *testing.T) {
 	reset := time.Now().Add(30 * time.Minute)
 	ghTestServer(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-RateLimit-Remaining", "0")
-		w.Header().Set("X-RateLimit-Reset", formatInt(reset.Unix()))
+		w.Header().Set("X-RateLimit-Reset", itoa64(reset.Unix()))
 		http.Error(w, "limit", 403)
 	}, &api, &raw)
 	h := &Handler{}
@@ -127,9 +228,13 @@ func TestCheckGitHubUpdateLimitFallbackAndBlock(t *testing.T) {
 	if err := h.checkGitHubUpdate(ctx); !errors.As(err, &rl) {
 		t.Errorf("Sperre erwartet: %v", err)
 	}
+	if api.Load() != apiBefore || raw.Load() <= rawBefore {
+		t.Errorf("von Hand während der Sperre: API %d→%d (keine), raw %d→%d (weiter)", apiBefore, api.Load(), rawBefore, raw.Load())
+	}
+	rawBefore = raw.Load()
 	h.checkUpdateIfDue(ctx)
 	if api.Load() != apiBefore || raw.Load() != rawBefore {
-		t.Errorf("trotz Sperre gesendet: API %d→%d, raw %d→%d", apiBefore, api.Load(), rawBefore, raw.Load())
+		t.Errorf("automatisch trotz Sperre gesendet: API %d→%d, raw %d→%d", apiBefore, api.Load(), rawBefore, raw.Load())
 	}
 	// Sperre abgelaufen: es wird wieder gefragt
 	_ = h.setUpdateSetting(ctx, githubRetryKey, time.Now().Add(-time.Minute).UTC().Format(time.RFC3339))

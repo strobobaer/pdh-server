@@ -2,30 +2,42 @@ package web
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
-// githubRateLimitError: GitHub lässt ohne Anmeldung nur 60 Abfragen je Stunde und
-// Internet-Adresse zu (alle Rechner hinter einer Adresse teilen sich das).
+// githubCheckMu: höchstens eine GitHub-Prüfung zur Zeit (Knopf und Takt).
+var githubCheckMu sync.Mutex
+
+// githubRateLimitError: GitHub begrenzt die Abfragen. Primär: ohne Anmeldung nur 60 je Stunde und
+// Internet-Adresse (alle Rechner hinter einer Adresse teilen sich das). Sekundär: zu viele Abfragen
+// in kurzer Zeit (Remaining > 0), Wartezeit aus Retry-After, sonst eine Minute.
 type githubRateLimitError struct {
-	Reset time.Time // Zeitpunkt, ab dem es wieder geht; Null = unbekannt
+	Reset     time.Time // Zeitpunkt, ab dem es wieder geht; Null = unbekannt
+	Secondary bool
 }
 
 func (e *githubRateLimitError) Error() string {
 	msg := "GitHub lässt gerade keine weiteren Abfragen zu (Grenze von 60 je Stunde für dieses Netz erreicht)."
+	if e.Secondary {
+		msg = "GitHub bremst gerade zu viele Abfragen."
+	}
 	if !e.Reset.IsZero() {
 		msg += " Wieder möglich ab " + githubResetLabel(e.Reset, time.Now()) + "."
 	}
 	return msg
 }
 
-// githubResetLabel: Ortszeit; an einem anderen Tag mit Datum.
+// githubResetLabel: Ortszeit, auf die nächste Minute aufgerundet; an einem anderen Tag mit Datum.
 func githubResetLabel(reset, now time.Time) string {
 	reset, now = reset.Local(), now.Local()
+	if t := reset.Truncate(time.Minute); t.Before(reset) {
+		reset = t.Add(time.Minute)
+	}
 	if reset.Format("2006-01-02") == now.Format("2006-01-02") {
 		return reset.Format("15:04") + " Uhr"
 	}
@@ -33,27 +45,36 @@ func githubResetLabel(reset, now time.Time) string {
 }
 
 // githubLimitFrom erkennt die Abfragegrenze an Statuscode und Kopfzeilen:
-// 403/429 mit X-RateLimit-Remaining: 0 oder mit Retry-After.
+// 403/429 mit X-RateLimit-Remaining: 0 (primär) oder mit Retry-After bzw. 429 (sekundär).
+// Bei Remaining 0 gilt der spätere Zeitpunkt aus X-RateLimit-Reset und Retry-After.
 func githubLimitFrom(resp *http.Response, now time.Time) (*githubRateLimitError, bool) {
 	if resp.StatusCode != http.StatusForbidden && resp.StatusCode != http.StatusTooManyRequests {
 		return nil, false
 	}
-	retry := strings.TrimSpace(resp.Header.Get("Retry-After"))
-	remaining := strings.TrimSpace(resp.Header.Get("X-RateLimit-Remaining"))
-	if retry == "" && remaining != "0" && resp.StatusCode != http.StatusTooManyRequests {
+	retryHdr := strings.TrimSpace(resp.Header.Get("Retry-After"))
+	primary := strings.TrimSpace(resp.Header.Get("X-RateLimit-Remaining")) == "0"
+	if !primary && retryHdr == "" && resp.StatusCode != http.StatusTooManyRequests {
 		return nil, false
 	}
-	e := &githubRateLimitError{}
-	if retry != "" {
-		if s, err := strconv.Atoi(retry); err == nil && s >= 0 {
-			e.Reset = now.Add(time.Duration(s) * time.Second)
-		} else if t, err := http.ParseTime(retry); err == nil {
-			e.Reset = t
-		}
+	var retry, reset time.Time
+	if s, err := strconv.Atoi(retryHdr); err == nil && s >= 0 {
+		retry = now.Add(time.Duration(s) * time.Second)
+	} else if t, err := http.ParseTime(retryHdr); err == nil {
+		retry = t
 	}
-	if e.Reset.IsZero() {
-		if s, err := strconv.ParseInt(strings.TrimSpace(resp.Header.Get("X-RateLimit-Reset")), 10, 64); err == nil && s > 0 {
-			e.Reset = time.Unix(s, 0)
+	if s, err := strconv.ParseInt(strings.TrimSpace(resp.Header.Get("X-RateLimit-Reset")), 10, 64); err == nil && s > 0 {
+		reset = time.Unix(s, 0)
+	}
+	e := &githubRateLimitError{Secondary: !primary}
+	if primary {
+		e.Reset = reset
+		if retry.After(e.Reset) {
+			e.Reset = retry
+		}
+	} else {
+		e.Reset = retry
+		if e.Reset.IsZero() {
+			e.Reset = now.Add(time.Minute)
 		}
 	}
 	return e, true
@@ -75,25 +96,37 @@ func (h *Handler) githubBlocked(ctx context.Context) error {
 	return nil
 }
 
-// noteGitHubLimit merkt den Zeitpunkt (mindestens eine Minute, höchstens 2 Stunden voraus).
-func (h *Handler) noteGitHubLimit(ctx context.Context, e *githubRateLimitError) {
-	t := e.Reset
-	now := time.Now()
+// clampGitHubReset: mindestens eine Minute, höchstens 2 Stunden voraus.
+func clampGitHubReset(t, now time.Time) time.Time {
 	if t.Before(now.Add(time.Minute)) {
-		t = now.Add(time.Minute)
+		return now.Add(time.Minute)
 	}
 	if t.After(now.Add(2 * time.Hour)) {
-		t = now.Add(2 * time.Hour)
+		return now.Add(2 * time.Hour)
 	}
-	e.Reset = t
-	_ = h.setUpdateSetting(ctx, githubRetryKey, t.UTC().Format(time.RFC3339))
+	return t
 }
 
-// handleGitHubLimit: Die API ist gesperrt. Die Version (VERSION, CHANGELOG) kommt trotzdem über
-// raw.githubusercontent.com; gespeichert wird nur der Hinweis, keine rohe HTTP-Meldung.
+// handleGitHubLimit: Die API ist gesperrt. Der Zeitpunkt wird gemerkt, die Version (VERSION,
+// CHANGELOG) kommt trotzdem über raw.githubusercontent.com. Gespeichert wird nur der Hinweis, keine
+// rohe HTTP-Meldung. Eigenes, frisches Zeitbudget – nicht der Rest der Prüfung.
 func (h *Handler) handleGitHubLimit(ctx context.Context, e *githubRateLimitError) error {
-	h.noteGitHubLimit(ctx, e)
-	h.recordUpdateCheckError(ctx, fmt.Errorf("%s Die Version wurde trotzdem geprüft; die Liste der Änderungen (Commits) fehlt bis dahin.", e.Error()))
-	h.checkGitHubVersion(ctx)
+	fresh, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	e.Reset = clampGitHubReset(e.Reset, time.Now())
+	if err := h.setUpdateSetting(fresh, githubRetryKey, e.Reset.UTC().Format(time.RFC3339)); err != nil {
+		componentLog("update").Warn().Err(err).Msg("github-sperre konnte nicht gemerkt werden")
+	}
+	h.recordLimitHint(fresh, e)
 	return e
+}
+
+// recordLimitHint: Version über raw prüfen und den Hinweis speichern; der Satz „Version geprüft“
+// steht nur, wenn wirklich eine gelesen wurde.
+func (h *Handler) recordLimitHint(ctx context.Context, e *githubRateLimitError) {
+	msg := e.Error() + " Auch die Version konnte nicht geprüft werden."
+	if h.checkGitHubVersion(ctx) {
+		msg = e.Error() + " Die Version wurde trotzdem geprüft; die Liste der Änderungen (Commits) fehlt bis dahin."
+	}
+	h.recordUpdateCheckError(ctx, errors.New(msg))
 }
