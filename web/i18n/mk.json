@@ -2698,5 +2698,10 @@
  "Zuständigkeiten": "Надлежности",
  "Die Abteilungen konnten gerade nicht gelesen werden. Bitte später noch einmal versuchen.": "Одделенијата не можеа да се прочитаат во моментов. Обидете се повторно подоцна.",
  "Telefon": "Телефон",
- "Vorgesetzte": "Претпоставен"
+ "Vorgesetzte": "Претпоставен",
+ "angemeldet": "најавен",
+ "gestoppt": "запрен",
+ "nicht angemeldet": "не е најавен",
+ "startet": "се стартува",
+ "Tailnet": "Tailnet"
 }

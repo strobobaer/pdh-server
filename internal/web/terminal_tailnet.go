@@ -326,10 +326,19 @@ func (h *Handler) TerminalTailnetWeb(w http.ResponseWriter, r *http.Request) {
 		back("Eingabe unlesbar")
 		return
 	}
+	fromTailnet := wantsTailnetBack(r) // Formular der Seite Tailnet: Rückleitung dorthin
 	if err := h.saveTailnetValues(r.Context(), r.PostForm, h.tailnetTopologyOf(r.Context())); err != nil {
+		if fromTailnet {
+			http.Redirect(w, r, tailnetBackURL("", tailnetErrKey(err)), http.StatusSeeOther)
+			return
+		}
 		back(err.Error())
 		return
 	}
 	h.eventHub().publish("", "settings")
+	if fromTailnet {
+		http.Redirect(w, r, tailnetBackURL("names", ""), http.StatusSeeOther)
+		return
+	}
 	back("Tailnet-Name gespeichert")
 }

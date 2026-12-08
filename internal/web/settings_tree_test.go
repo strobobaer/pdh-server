@@ -384,7 +384,7 @@ func TestSettingsTreeGroupsLiteral(t *testing.T) {
 		{"g:sicherheit", "Anmeldung & Sicherheit", []string{"core:abmelden", "srv:passwords", "srv:security", "page:pki", "nav:mcp", "nav:mcp-proposals"}},
 		{"g:server", "Server", []string{"srv:server", "srv:database", "srv:logging", "srv:dr"}},
 		{"g:mail", "Mail & Benachrichtigungen", []string{"srv:mail", "core:push"}},
-		{"g:netzwerk", "Netzwerk & Fernzugang", []string{"nav:network", "srv:vpn", "srv:cloudflare", "srv:unifi", "srv:omada", "srv:snmp"}},
+		{"g:netzwerk", "Netzwerk & Fernzugang", []string{"nav:network", "nav:tailnet", "srv:vpn", "srv:cloudflare", "srv:unifi", "srv:omada", "srv:snmp"}},
 		{"g:anbindungen", "Anbindungen", []string{"srv:microsoft", "page:microsoft", "srv:nextcloud", "srv:copilot", "srv:translate", "page:grafana", "page:drives", "srv:esppdh", "nav:services-admin"}},
 		{"g:updates", "Updates & Sicherung", []string{"core:updates", "core:betriebssystem", "core:nextcloud", "srv:system", "nav:backup", "nav:cleanup"}},
 		{"g:betrieb", "Betrieb & Geräte", []string{"core:ruestzeiten", "core:stillstaende", "core:zeiterfassung", "core:terminal", "core:leitstand", "srv:faults", "nav:leitstaende", "nav:terminal-slides", "nav:kiosk", "nav:appdevices", "nav:printers"}},

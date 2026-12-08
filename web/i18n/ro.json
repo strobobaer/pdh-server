@@ -2698,5 +2698,10 @@
  "Zuständigkeiten": "Responsabilități",
  "Die Abteilungen konnten gerade nicht gelesen werden. Bitte später noch einmal versuchen.": "Departamentele nu au putut fi citite acum. Încearcă din nou mai târziu.",
  "Telefon": "Telefon",
- "Vorgesetzte": "Superior"
+ "Vorgesetzte": "Superior",
+ "angemeldet": "autentificat",
+ "gestoppt": "oprit",
+ "nicht angemeldet": "neautentificat",
+ "startet": "pornește",
+ "Tailnet": "Tailnet"
 }

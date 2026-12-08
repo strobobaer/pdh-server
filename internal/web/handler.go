@@ -1006,6 +1006,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/network/segments/{id}", h.NetworkSegmentSaveWeb)
 	r.Post("/admin/network/segments/{id}/delete", h.NetworkSegmentDeleteWeb)
 	r.Post("/admin/network/segments/{id}/esppdh-fw", h.NetworkESPPDHFwWeb) // Freigabe für ESPPDH-Updates in UniFi, sonst Ticket (esppdh_fw.go)
+	r.Get("/admin/network/tailnet", h.TailnetPage)                          // Seite „Tailnet“ (tailnet_page.go)
 	r.Post("/admin/network/card-mode", h.NetworkCardModeWeb)               // Karten nur über das Tailnet (auth_card_mode.go)
 	r.Post("/admin/network/wlans", h.NetworkWLANSaveWeb)
 	r.Post("/admin/network/wlans/{id}", h.NetworkWLANSaveWeb)

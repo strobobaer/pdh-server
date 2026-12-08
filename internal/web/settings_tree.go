@@ -131,6 +131,7 @@ var settingsGroups = []settingsGroupDef{
 	}},
 	{"g:netzwerk", "Netzwerk & Fernzugang", "ti-network", []settingsLeafDef{
 		navLeaf("network"),
+		navLeaf("tailnet"),
 		srvLeaf("vpn", "VPN", "ti-shield-lock", nil),
 		srvLeaf("cloudflare", "Cloudflare-Tunnel", "ti-cloud-lock", nil),
 		srvLeaf("unifi", "UniFi", "ti-router", func(c settingsCan) bool { return c.Unifi }),

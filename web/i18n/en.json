@@ -2698,5 +2698,10 @@
  "Zuständigkeiten": "Responsibilities",
  "Die Abteilungen konnten gerade nicht gelesen werden. Bitte später noch einmal versuchen.": "The departments could not be read right now. Please try again later.",
  "Telefon": "Phone",
- "Vorgesetzte": "Manager"
+ "Vorgesetzte": "Manager",
+ "angemeldet": "signed in",
+ "gestoppt": "stopped",
+ "nicht angemeldet": "not signed in",
+ "startet": "starting",
+ "Tailnet": "Tailnet"
 }

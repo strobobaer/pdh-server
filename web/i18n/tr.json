@@ -2698,5 +2698,10 @@
  "Zuständigkeiten": "Sorumluluklar",
  "Die Abteilungen konnten gerade nicht gelesen werden. Bitte später noch einmal versuchen.": "Departmanlar şu anda okunamadı. Lütfen daha sonra tekrar dene.",
  "Telefon": "Telefon",
- "Vorgesetzte": "Yönetici"
+ "Vorgesetzte": "Yönetici",
+ "angemeldet": "oturum açık",
+ "gestoppt": "durduruldu",
+ "nicht angemeldet": "oturum açık değil",
+ "startet": "başlıyor",
+ "Tailnet": "Tailnet"
 }

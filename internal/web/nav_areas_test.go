@@ -119,7 +119,7 @@ func TestBuildAreasPermissions(t *testing.T) {
 	}
 	net := &BaseData{Page: "network", navCan: func(p string) bool { return p == permNetwork }}
 	v = buildAreas(net, uiAreaPrefs{})
-	if got := strings.Join(areaItems(v, "verwaltung"), ","); got != "categories,network" && got != "network,categories" {
+	if got := strings.Join(areaItems(v, "verwaltung"), ","); got != "categories,network,tailnet" && got != "network,tailnet,categories" {
 		t.Errorf("mit system.network: %q", got)
 	}
 	if v.Current != "verwaltung" {

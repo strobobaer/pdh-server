@@ -140,15 +140,19 @@ func (h *Handler) NetworkCardModeWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = r.ParseForm()
 	on := r.PostForm.Get("on") == "1"
+	back := networkBack
+	if wantsTailnetBack(r) { // Formular der Seite Tailnet: Rückleitung dorthin
+		back = tailnetBack
+	}
 	if on {
 		via, _, err := h.tailnetTerminals(r.Context())
 		if err != nil {
 			componentLog("netzwerk").Error().Err(err).Msg("terminals für karten lesen")
-			networkBack(w, r, "", "card-read")
+			back(w, r, "", "card-read")
 			return
 		}
 		if len(via) == 0 {
-			networkBack(w, r, "", "card-none")
+			back(w, r, "", "card-none")
 			return
 		}
 	}
@@ -158,14 +162,19 @@ func (h *Handler) NetworkCardModeWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := h.setUpdateSetting(r.Context(), keyAuthCardsTailnetOnly, val); err != nil {
 		componentLog("netzwerk").Error().Err(err).Msg("karten nur im tailnet speichern")
-		networkBack(w, r, "", "save")
+		back(w, r, "", "save")
 		return
 	}
 	h.forgetAuthNets()
 	componentLog("netzwerk").Info().Str("benutzer", getUser(r).ID).Bool("tailnet_nur", on).Msg("karten nur über das tailnet geändert")
 	if on {
-		networkBack(w, r, "card-on", "")
+		back(w, r, "card-on", "")
 		return
 	}
-	networkBack(w, r, "card-off", "")
+	back(w, r, "card-off", "")
+}
+
+// tailnetBack: wie networkBack, Ziel ist die Seite Tailnet.
+func tailnetBack(w http.ResponseWriter, r *http.Request, notice, errKey string) {
+	http.Redirect(w, r, tailnetCardBackURL(notice, errKey), http.StatusSeeOther)
 }
