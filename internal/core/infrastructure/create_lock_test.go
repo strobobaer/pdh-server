@@ -3,6 +3,7 @@ package infrastructure
 import (
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -18,8 +19,12 @@ func TestCreateReleasesLockOnPanic(t *testing.T) {
 	req := httptest.NewRequest("POST", "/", strings.NewReader(`{"name":"L1","type":"plant"}`))
 	func() {
 		defer func() {
-			if recover() == nil {
+			// Erwartet: Laufzeitfehler aus dem Schreiben (Repository ohne Datenbank).
+			r := recover()
+			if r == nil {
 				t.Error("erwarteter Panic blieb aus")
+			} else if _, ok := r.(runtime.Error); !ok {
+				t.Errorf("unerwarteter Panic: %v", r)
 			}
 		}()
 		h.Create(httptest.NewRecorder(), req)
