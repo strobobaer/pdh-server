@@ -199,7 +199,8 @@ SITE_AWK='
     if (depth == 0 && code ~ /^[[:space:]]*server[[:space:]]*\{/) { inserver = 1; n = 0; locpos = 0; srvval = ""; srvinc = 0; locval = ""; locinc = 0; pp = 0; target = ""; oneline = 0; inloc = 0; delete have; anyinc = 0; st = 1 }
     if (inserver) {
       buf[++n] = $0
-      scan(code)
+      qi = $0; gsub(/"include"|\047include\047/, "include", qi) # Direktivenname in Anführungszeichen ist für nginx gültig
+      scan(clean(qi))
       if (depth == 1 && !locpos && code ~ /^[[:space:]]*location[[:space:]]+\/[[:space:]]*\{/) {
         locpos = n; inloc = 1
         if (code !~ /\{[[:space:]]*$/ || code ~ /\}/) {

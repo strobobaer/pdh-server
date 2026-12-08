@@ -11,9 +11,10 @@ function make() {
   const input = { type: 'file', name: 'avatar', disabled: false, value: 'C:\\fakepath\\a.jpg', files: [{ name: 'a.jpg', size: 1000 }],
     getAttribute() { return null; }, hasAttribute() { return false; } };
   const button = { disabled: false };
-  env.input = input; env.button = button;
+  const pre = { type: 'file', name: 'other', disabled: false, value: '', files: [], getAttribute() { return null; }, hasAttribute() { return false; } };
+  env.input = input; env.button = button; env.pre = pre;
   env.form = { action: '/users/1/avatar', method: 'post',
-    querySelectorAll(sel) { return sel === 'input[type=file]' ? [input] : sel.indexOf('submit') >= 0 ? [button] : []; } };
+    querySelectorAll(sel) { return sel === 'input[type=file]' ? [input, pre] : sel.indexOf('submit') >= 0 ? [button] : []; } };
   const win = {
     document: { addEventListener() {} },
     PDH_BOOT: {},
@@ -51,12 +52,20 @@ const html413 = () => ({ ok: false, status: 413, headers: { get: () => null } })
   // 4) Erfolg mit Weiterleitung: Wechsel auf die Zieladresse, kein Fehler
   e.resolve({ ok: true, status: 200, redirected: true, url: 'http://x/done', headers: { get: () => null } }); await tick(); await tick();
   assert.deepStrictEqual(e.nav, ['http://x/done']); assert.strictEqual(e.errors.length, 1);
-  // 5) Netzwerkfehler: Meldung, Sperre frei
-  e = make(); e.win.pdhImage.submitForm(e.form);
-  const rej = e.resolve; e.fetches.length = 0;
-  e.win.fetch = () => Promise.reject(new Error('weg'));
-  e.form.pdhUploading = false; e.input.disabled = false;
-  e.win.pdhImage.submitForm(e.form); await tick(); await tick();
-  assert.ok(e.errors.length === 1 && e.errors[0].includes('weg')); assert.strictEqual(e.form.pdhUploading, false);
+  // 5) Netzwerkfehler (ein einzelner abgelehnter fetch): Meldung, Feld, Knopf und Sperre wieder frei;
+  //    ein schon vorher deaktiviertes Feld bleibt deaktiviert (auch während des Uploads gesperrt)
+  e = make(); e.win.fetch = () => Promise.reject(new Error('weg'));
+  e.pre.disabled = true;
+  e.win.pdhImage.submitForm(e.form);
+  assert.strictEqual(e.input.disabled, true); assert.strictEqual(e.button.disabled, true);
+  await tick(); await tick();
+  assert.ok(e.errors.length === 1 && e.errors[0].includes('weg'), String(e.errors));
+  assert.strictEqual(e.form.pdhUploading, false);
+  assert.strictEqual(e.input.disabled, false); assert.strictEqual(e.button.disabled, false);
+  assert.strictEqual(e.pre.disabled, true, 'vorher deaktiviertes Feld muss deaktiviert bleiben');
+  // 6) auch nach einer 413 bleibt das vorher deaktivierte Feld deaktiviert, ein vorher deaktivierter Knopf ebenso
+  e = make(); e.pre.disabled = true; e.button.disabled = true;
+  e.win.pdhImage.submitForm(e.form); e.resolve(html413()); await tick(); await tick();
+  assert.strictEqual(e.pre.disabled, true); assert.strictEqual(e.button.disabled, true); assert.strictEqual(e.input.disabled, false);
   console.log('ok');
 })().catch(err => { console.error(err); process.exit(1); });

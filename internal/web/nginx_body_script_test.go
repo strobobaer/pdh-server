@@ -170,6 +170,9 @@ func TestNginxBodyLimitScript(t *testing.T) {
 		"location nach proxy_pass": strings.Replace(body, "        proxy_pass http://127.0.0.1:8090;\n    }\n}\n", "        proxy_pass http://127.0.0.1:8090; include snippets/pdh-limits.conf;\n    }\n}\n", 1),
 		"server nach server_name":  strings.Replace(body, "    server_name pdh.example.test;\n", "    server_name pdh.example.test; include snippets/pdh-extra.conf;\n", 1),
 		"server nach {":            strings.Replace(body, "server {\n", "server { include snippets/pdh-extra.conf;\n", 1),
+		// Direktivenname in Anführungszeichen
+		"include in doppelten Anführungszeichen": strings.Replace(body, "    server_name pdh.example.test;\n", "    server_name pdh.example.test;\n    \"include\" snippets/pdh-extra.conf;\n", 1),
+		"include in einfachen Anführungszeichen": strings.Replace(body, "    server_name pdh.example.test;\n", "    server_name pdh.example.test;\n    'include' snippets/pdh-extra.conf;\n", 1),
 		// Pfad erst in der nächsten Zeile
 		"Pfad in der nächsten Zeile": strings.Replace(body, "    server_name pdh.example.test;\n", "    server_name pdh.example.test;\n    include\n        snippets/pdh-extra.conf;\n", 1),
 		// nach einer anderen location in derselben Zeile

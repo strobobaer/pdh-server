@@ -437,10 +437,11 @@
     for (var i = 0; i < inputs.length; i++) for (var j = 0; j < (inputs[i].files || []).length; j++) names.push(inputs[i].files[j]);
     var btns = Array.prototype.slice.call(form.querySelectorAll('button[type=submit], input[type=submit]'));
     // Dateifelder und Knöpfe sind während des Uploads gesperrt: keine zweite Auswahl, kein zweiter Upload
+    // der ursprüngliche disabled-Zustand je Element wird gemerkt und beim Freigeben genau so wiederhergestellt
+    var els = btns.concat(inputs), was = els.map(function (el) { return !!el.disabled; });
     function lock(on) {
       form.pdhUploading = on;
-      for (var k = 0; k < btns.length; k++) btns[k].disabled = on;
-      for (var m = 0; m < inputs.length; m++) inputs[m].disabled = on;
+      for (var k = 0; k < els.length; k++) els[k].disabled = on ? true : was[k];
     }
     function fail(msg) {
       lock(false);
