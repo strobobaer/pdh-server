@@ -2621,7 +2621,7 @@ und 3 drückt bis auf Weiteres der Anwender.
     raw.githubusercontent.com und nennt den Grund mit Uhrzeit (`github_limit.go`); die
     cloudflared-Prüfung des Update-Agenten ebenso (`cfdLimitError`, Sperre 1 min bis 2 h).
     `install_update.sh` ruft git mit HOME des Besitzers auf (keine Warnungen über
-    `/root/.config/git/`). Codex drei Runden, Rest der dritten Runde selbst behoben.
+    `/root/.config/git/`). Codex drei Runden, Rest der dritten Runde selbst behoben. Zurückgestellt (klein): Löschen der Sperre ist Lesen-Vergleichen-Schreiben, nicht atomar über beide Server; während eines Verbund-Updates liest ein alter Server die Sperre mit „ secondary“ nicht (fragt bis zum Ende des Updates ggf. an), ein alter Wert `update_github_retry_kind` bleibt ungenutzt stehen.
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
