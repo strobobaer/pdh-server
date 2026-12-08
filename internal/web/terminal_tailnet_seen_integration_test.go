@@ -61,13 +61,16 @@ func TestTailnetSeenRaceWithDelete(t *testing.T) {
 		h.noteTerminalTailnetSeen(e.ctx, devID)
 		close(done)
 	}()
-	// warten, bis die Anweisung belegbar auf die Sperre wartet (statt fester Zeit)
+	var txPID int
+	e.must(tx.QueryRow(e.ctx, `SELECT pg_backend_pid()`).Scan(&txPID))
+	// warten, bis die Merk-Abfrage belegbar von der Löschtransaktion blockiert wird (statt fester Zeit)
 	waiting := false
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline) && !waiting; {
 		var n int
 		e.must(e.pool.QueryRow(e.ctx, `SELECT COUNT(*) FROM pg_stat_activity
-			WHERE datname = current_database() AND pid <> pg_backend_pid() AND wait_event_type = 'Lock'
-			  AND query LIKE '%FROM terminal_devices%FOR KEY SHARE%'`).Scan(&n))
+			WHERE datname = current_database() AND wait_event_type = 'Lock'
+			  AND query LIKE '%FROM terminal_devices%FOR KEY SHARE%'
+			  AND $1 = ANY(pg_blocking_pids(pid))`, txPID).Scan(&n))
 		if waiting = n > 0; !waiting {
 			select {
 			case <-done:
@@ -77,7 +80,7 @@ func TestTailnetSeenRaceWithDelete(t *testing.T) {
 		}
 	}
 	if !waiting {
-		t.Fatal("das Merken wartet nicht auf die Sperre der Löschung")
+		t.Fatal("die Merk-Abfrage wird nicht von der Löschtransaktion blockiert (Frist 5 s)")
 	}
 	select {
 	case <-done:
