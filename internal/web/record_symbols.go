@@ -106,9 +106,9 @@ func statusTone(status string) string {
 // group: "infra" (Anlagentyp) oder "storage" (Lagertyp).
 func nodeTier(group, typ string) int {
 	switch group + "." + typ {
-	case "infra.building", "infra.line", "storage.lagerort":
+	case "infra.building", "infra.line", "infra.group", "infra.building_part", "storage.lagerort":
 		return 1
-	case "infra.plant", "infra.drying_chamber", "storage.regal":
+	case "infra.plant", "infra.drying_chamber", "infra.vehicle", "infra.trailer", "infra.pressure_device", "infra.hydraulic_unit", "infra.building_system", "storage.regal":
 		return 2
 	}
 	return 0

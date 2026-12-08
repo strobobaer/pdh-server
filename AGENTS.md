@@ -316,7 +316,7 @@ und 3 drückt bis auf Weiteres der Anwender.
   Übernahmesperre weg ist), dann der aktive (Pakete, Neustart → der
   andere übernimmt) – vorher `pdh-ha update status`.
 
-### Offene Punkte (Stand 08.12.2026, 0.82.122 auf main, 0.82.123 auf Branch)
+### Offene Punkte (Stand 08.12.2026, 0.82.129 auf main, 0.82.130 auf Branch feature/betriebsmittel)
 
 1. **Netz-Abgleich im Browser mit zwei Quellen:** 0.80.25 ist auf `main`
    und dem Testverbund; die Vorschlagsliste mit zwei eingeschalteten
@@ -2679,6 +2679,7 @@ und 3 drückt bis auf Weiteres der Anwender.
     angeschnitten); Eckdaten unter dem Board untereinander statt nebeneinander; bei 390 px öffnet
     die Störungsliste keinen Lesebereich (so gewollt, ab 1200 px). Offen: 10.10.0.202 (Anwender,
     mit Sicherung). Nicht umgesetzt: Cockpit-Widgets (haben keine Vorgangsliste), Rüstzeiten.
+75. **Betriebsmittel Teil 1 = 0.82.132** (Entwurf `docs/superpowers/specs/2026-12-08-betriebsmittel-design.md`, Plan `docs/superpowers/plans/2026-12-08-betriebsmittel-teil1.md`, Branch `feature/betriebsmittel`, lokal; Migrationen 264 (Typen), 265 (Recht `fieldsets.options`, „+“ an Auswahlfeldern), 266 (`asset_links`, Feldsätze); vorher 263–265, umnummeriert weil main 263_work_comments hat; kein weiteres neues Recht): acht neue Anlagentypen, Reiter je Typgruppe, `?new=<Typ>`, Verknüpfungen Standort/„Gehört zu“/„Versorgt“ mit Sicht je Ende, Reiter „Verknüpfungen“ mit Gegenrichtung, vier mitgelieferte Feldsätze, Handbuch mit Skizze; Ersatzteile am Gerät (`uses_part` mit Menge und Einbauort, Teile-Suche `GET /infrastructure/{id}/parts-search`, `pdh-usespart.js`; Rechte `infrastructure.edit` am Gerät und Lagersicht auf das Teil) und „Verwendet in“ auf der Teileseite. origin/main (0.82.131) eingearbeitet. Schlussprüfung: je Aufgabe ein Prüfer, Codex drei Runden (Freigabe in Runde 3). Festlegungen (Ledger `.superpowers/sdd/2026-12-08-betriebsmittel-teil1/`): „verfügbar“ = `stock_qty`, weil Reservierungen schon abgebucht sind; Pfad im Picker mit Vorfahren anderer Abteilungen wie überall (Bestand); Sperren `FOR KEY SHARE` am Ziel, `FOR NO KEY UPDATE` am Gerät, Advisory-Sperre zuerst; `fieldsets.options` nur aus Rechten überall. Offen: Browserprüfung, 10.10.0.202 (Anwender, mit Sicherung), Teil 2–4 und Schritt B, Umstellen aller übrigen Auswahlfelder auf das „+“ (Bestandsaufnahme 08.12.2026: rund 15 Felder mit „+“ – Kostenstelle, Hersteller/Lieferant/Servicepartner, Feldsatz-Werte –, rund 140 Auswahlen und 50 Anlagen-Auswahlen ohne; das „+“ bei Hersteller/Lieferant/Servicepartner erscheint auch ohne Recht `directory.edit`).
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
 

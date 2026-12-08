@@ -84,6 +84,7 @@ func TestSaverScriptBehaviour(t *testing.T) {
 var dirtyMarkerExempt = map[string]string{
 	"pdh-board.js":                     "„unklar“ ist nur Meldungstext beim Ziehen, jede Karte wird sofort gespeichert",
 	"pdh-tree-drag.js":                 "returnValue des Nachfrage-Dialogs, kein Formularstand",
+	"pdh-select-add.js":                "returnValue des Dialogs „Neuen Eintrag anlegen“, kein Formularstand (der Wert wird sofort gespeichert)",
 	"frame.gohtml":                     "Anzeige „nicht gespeichert“ des Menübands, der Stand kommt aus pdh-edit.js",
 	"global_dashboard.gohtml":          "eigener Leitstand-Kopf, dort läuft kein Bildschirmschoner (saverBootFor)",
 	"help.gohtml":                      "Handbuchtext",

@@ -203,12 +203,19 @@ func (h *Handler) constructionHintCounts(r *http.Request, rootID string) (itCoun
 // App, app_scan.go) nennen eine Anlage, ohne „infra“ im Namen. Andere Werte dieser Felder (Personen,
 // Gruppen) sind nie die Kennung einer Anlage.
 var constructionWriteFields = []string{"infrastructure_id", "infra", "infra_ids", "infraId", "station_infra_id", "infrastructure",
-	"sf_infra_pick", "terminal_infrastructure_id", "target_id", "assign", "asset_id"}
+	"sf_infra_pick", "terminal_infrastructure_id", "target_id", "assign", "asset_id",
+	"located_at", "part_of_add", "supplies_add"} // Standort und Zugehörigkeit (asset_links_web.go)
 
 // constructionWriteFieldsIgnore: Felder, die nach einer Anlage klingen (mit „infra“ im Namen oder
 // nach constructionAnlageFieldRe im Wächter) bzw. in eine Prüfung an einer Anlage fließen, aber
 // keine Anlage zuordnen (Grund).
 var constructionWriteFieldsIgnore = map[string]string{"infra_name": "Text", "infrastructure_name": "Text", "infraPath": "Anzeige", "clear_infrastructure": "Ja/Nein",
+	"located_at_from": "Standort beim Öffnen der Stammdaten – nur Vergleich, ob inzwischen geändert (saveAssetLinks), ordnet nichts zu",
+	"part_of_shown":   "Kennungen von Verknüpfungen (Gehört zu), keine Anlage",
+	"part_of_keep":    "Kennungen von Verknüpfungen (Gehört zu), keine Anlage",
+	"part_of_add_pos": "Text (Position)",
+	"supplies_shown":  "Kennungen von Verknüpfungen (Versorgt), keine Anlage",
+	"supplies_keep":   "Kennungen von Verknüpfungen (Versorgt), keine Anlage",
 	"parent_from":     "Übergeordnetes beim Öffnen der Stammdaten – nur Vergleich, ob inzwischen verschoben (infraMasterParent), ordnet nichts zu",
 	"from":            "Übergeordnetes, das das Skript beim Ziehen gesehen hat – nur Vergleich (409 bei Abweichung), ordnet nichts zu",
 	"children":        "Ja/Nein (Kopieren mit Unteranlagen)",

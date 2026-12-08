@@ -10,6 +10,30 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.132] – 2026-12-08
+
+### Neu
+- Neue Anlagentypen im Baum und in allen Auswahllisten: Ordner, Fahrzeug, Anhänger, Druckgerät, Hydraulikaggregat, Schlauchleitung, Gebäudeteil und Gebäudetechnik.
+- Neuer Abschnitt „Standort und Zugehörigkeit“ in den Stammdaten einer Anlage: Standort, „Gehört zu“ mit Position und „Versorgt“.
+- Im Reiter „Verknüpfungen“ steht jetzt auch die Gegenrichtung (z. B. „Zugeordnete Betriebsmittel“ an der Halle), die Zahl steht am Reiter.
+- Vier mitgelieferte Feldsätze: Fahrzeug, Druckgerät, Schlauchleitung und Brandmeldeanlage.
+- Anlegen mit vorbelegtem Typ über die Adresse `/infrastructure?new=<Typ>`.
+- Neben Auswahlfeldern der Feldsätze gibt es ein „+“, um einen neuen Eintrag anzulegen (Recht „Auswahlwerte in Auswahlfeldern ergänzen“).
+- Ersatzteile am Gerät: In den Stammdaten einer Anlage lässt sich eintragen, welches Teil aus dem Lager das Gerät in welcher Menge und an welchem Einbauort braucht (mit verfügbarem Bestand und Hinweis „unter Mindestbestand“); auf der Teileseite steht umgekehrt „Verwendet in“.
+
+### Geändert
+- Bei Ordnern, Fahrzeugen, Anhängern, Schlauchleitungen, Gebäudeteilen und Gebäudetechnik sind die Reiter Meldetexte, Rüsttasten und Stillstandsgründe ausgeblendet.
+- Die Legende der Anlagentypen zeigt alle Typen in denselben Farben wie der Baum.
+- Der Anlagen-Picker nennt die Typbezeichnung in der gewählten Sprache.
+
+### Behoben
+- Zwei gleichzeitige Änderungen der Verknüpfungen können keine Verknüpfung ohne Ziel und keinen Kreis mehr hinterlassen; die Kreisprüfung gilt für beliebig lange Ketten, und ein veraltetes Formular überschreibt keine Positionen mehr.
+
+### Sicherheit
+- Verknüpfungen lassen sich nur mit Bearbeiten-Recht am Gerät und Sicht auf das Ziel in dessen Abteilung setzen; Namen fremder Abteilungen erscheinen weder in der Anzeige noch in der Historie.
+- Das „+“ an Auswahlfeldern braucht das neue Recht „Auswahlwerte in Auswahlfeldern ergänzen“; es wurde allen Rollen und Benutzern gegeben, die „Feldsätze verwalten“ in allen Abteilungen haben (nicht denen, die es nur in einer Abteilung haben).
+- Bei Anlagen im Bau gilt die Sperre auch für das bisherige Ziel: Standort und Verknüpfungen lassen sich dort weder leeren noch entfernen noch ändern, wenn man nicht zum Projekt gehört.
+
 ## [0.82.131] – 2026-12-08
 
 ### Behoben

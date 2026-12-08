@@ -658,6 +658,8 @@ var gateRules = []gateRule{
 	gr(wPost, "infrastructure.edit", "infrastructure", false, `^/infrastructure`+gID+`/work-times-web$`),
 	// Bäume per Ziehen umhängen (tree_move.go): Recht am Knoten hier, am Ziel prüft der Handler
 	gr(wPost, "infrastructure.edit", "infrastructure", false, `^/infrastructure`+gID+`/move$`),
+	// Standort und Zugehörigkeit (asset_links_web.go): Recht am Gerät hier, Sicht auf das Ziel prüft saveAssetLinks
+	gr(wPost, "infrastructure.edit", "infrastructure", false, `^/infrastructure`+gID+`/links$`),
 	gr(wPost, "infrastructure.admin", "infrastructure", false, `^/infrastructure`+gID+`/obligations`+gID+`/delete$`), // zweite Sperre neben dem Handler (obligationAccess)
 	gr(wPost, "inventory.edit", "storage", false, `^/storage`+gID+`/move$`),
 	gr(wPost, permCompanyEdit, "", false, `^/infrastructure/company$`), // überall: canEditCompany
@@ -685,6 +687,8 @@ var gateRules = []gateRule{
 	// ab und prüfen die Abteilung des Profils und der Anlagen; Verwerfen prüft der Handler ──
 	gr(wPost, "fieldsets.manage", "", false, `^/ki-vorschlag`+gID+`$`),
 	gr(wPost, permSyncEdit, "", false, `^/ki-vorschlag`+gID+`/uebernehmen$`),
+	// „+“ an Auswahlfeldern: Auswahlwerte gelten für alle, das Recht hat keine Abteilungsebene (fieldsets_options.go)
+	gr(wPost, permFieldsetsOptions, "", false, `^/fieldsets/fields`+gID+`/options$`),
 	gr(wPost, "edit", "*", true, `^/records/actions/([a-z_]+)`+gID+`$`),
 	gr(wPost, "done", "*", true, `^/records/([a-z_]+)`+gID+`/archive$`),
 }

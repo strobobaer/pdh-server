@@ -170,6 +170,7 @@ type historyRow struct {
 // Fremdsysteme können einen unbekannten liefern, der als „Sonstige Änderung“ erscheint.
 var historyActionLabels = map[string]string{
 	"create": "Angelegt", "created": "Angelegt", "update": "Geändert", "updated": "Geändert",
+	"option_added": "Auswahlwert ergänzt",
 	"status": "Status geändert", "resolved": "Abgeschlossen", "ended": "Beendet", "switched": "Umgestellt",
 	"fault": "Störung", "ticket": "Ticket verknüpft", "people": "Zuständigkeit geändert",
 	"category": "Kategorie geändert", "archive": "Archiviert", "work": "Arbeitsschritt erfasst",
@@ -207,6 +208,8 @@ var historyFieldLabels = map[string]string{
 	"mail_notifications": "Mail-Benachrichtigungen", "certificate": "Zertifikat",
 	"archived_at": "Archiviert am", "status": "Status (System)", "category": "Kategorie", "broker": "Vermittler",
 	"push": "Benachrichtigung", "reason_id": "Grund", "started_at": "Beginn", "ended_at": "Ende", "note": "Notiz",
+	"link_located_at": "Standort", "link_part_of": "Gehört zu", "link_supplies": "Versorgt", "link_position": "Position",
+	"linked_located_at": "Betriebsmittel am Standort", "linked_part_of": "Zugehöriges Betriebsmittel", "linked_supplies": "Versorgt von",
 	"kind": "Art", "fault_id": "Störmeldung", "comment": "Kommentar", "members": "Mitglieder", "construction": "Projektmodus",
 }
 
@@ -286,6 +289,9 @@ func (h *Handler) RecordHistoryWeb(w http.ResponseWriter, r *http.Request) {
 	if m.RefType == "user" && !h.seesAccountIDs(r, id) {
 		hideAccountIDs(rows)
 	}
+	if m.RefType == "infrastructure" {
+		h.maskAssetLinkHistory(r, rows) // Verknüpfungen: Namen je Betrachter, nie Kennungen
+	}
 	items := make([]listsort.Item, len(rows))
 	hrows := make([]historyRow, len(rows))
 	for i, hv := range rows {
@@ -322,6 +328,9 @@ func (h *Handler) RecordLinksWeb(w http.ResponseWriter, r *http.Request) {
 		if len(g.Items) > 0 || g.Empty != "" {
 			groups = append(groups, g)
 		}
+	}
+	if m.Key == "infrastructure" {
+		groups = append(groups, h.linkAssetGroups(r, id)...)
 	}
 	switch m.Key {
 	case "ticket", "fault", "task", "project", "maintenance_task", "part", setupRef:

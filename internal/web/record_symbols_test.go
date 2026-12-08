@@ -146,6 +146,7 @@ func TestNodeTier(t *testing.T) {
 		want       int
 	}{
 		{"infra", "building", 1}, {"infra", "line", 1}, {"infra", "plant", 2}, {"infra", "drying_chamber", 2}, {"infra", "device", 0},
+		{"infra", "group", 1}, {"infra", "vehicle", 2}, {"infra", "hose", 0}, {"infra", "building_part", 1}, {"infra", "building_system", 2},
 		{"storage", "lagerort", 1}, {"storage", "regal", 2}, {"storage", "fach", 0}, {"storage", "platz", 0}, {"infra", "", 0},
 	} {
 		if got := nodeTier(c.group, c.typ); got != c.want {

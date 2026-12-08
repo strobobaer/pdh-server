@@ -220,7 +220,7 @@ func (h *Handler) loadAssetInfo(ctx context.Context, kind, id string) (assetInfo
 		if err != nil {
 			return a, err
 		}
-		a.TypeLabel, a.TypeIcon = firstNonEmpty(infraTypeLabels[typ], typ), infraTypeIcon(typ)
+		a.TypeLabel, a.TypeIcon = infraTypeLabel(typ), infraTypeIcon(typ)
 		if parentID != nil && parentName != nil {
 			a.ParentID, a.ParentName = *parentID, *parentName
 		}
@@ -425,7 +425,7 @@ func (h *Handler) assetLabelItems(r *http.Request, q url.Values) ([]labelItem, e
 			}
 			parent := strings.TrimSuffix(strings.TrimSuffix(path, name), " › ")
 			items = append(items, labelItem{Asset: true, PartID: id, LocationLeaf: name,
-				Name: strings.TrimSpace(firstNonEmpty(infraTypeLabels[typ], typ) + " " + model), Category: parent,
+				Name: strings.TrimSpace(infraTypeLabel(typ) + " " + model), Category: parent,
 				PartNumber: serial, NumKey: "Serien-Nr.", RightKey: "Störung?", Right: "QR scannen", URL: base + "/a/" + id})
 		}
 		rows.Close()

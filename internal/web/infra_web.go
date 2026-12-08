@@ -39,6 +39,8 @@ type InfraPageData struct {
 	DowntimeAdmin   bool
 	// Haken „als Anlage im Bau anlegen“ (construction_switch.go; nur mit Schalter und Sonderrecht)
 	ConstructionCreate constructionCreateView
+	// ?new=<typ>&parent=<id>: Formular Infrastruktur hinzufügen vorbelegt öffnen (nur mit CanEditInfra)
+	NewType, NewParent string
 }
 
 // constructionCreateView: Haken beim Anlegen (Vorlage „construction-create“).
@@ -91,10 +93,28 @@ type infraTypeOption struct{ Key, Label, Icon, Bg string }
 // (Tabler-Klasse) kommt aus der Symbol-Tabelle (icons.go).
 var infraTypes = []infraTypeOption{
 	{"building", "Gebäude", "", "rgba(99,102,241,.2)"},
+	{"group", "Ordner", "", "color-mix(in srgb,var(--muted) 20%,transparent)"},
 	{"drying_chamber", "Trockenkammer", "", "rgba(234,88,12,.2)"}, // Reiter „Bauteile“ (chamber.go)
 	{"line", "Linie", "", "rgba(79,110,247,.2)"},
 	{"plant", "Anlage", "", "rgba(16,185,129,.2)"},
 	{"device", "Gerät", "", "rgba(245,158,11,.2)"},
+	{"building_part", "Gebäudeteil", "", "var(--ok-soft)"},
+	{"building_system", "Gebäudetechnik", "", "var(--info-soft)"},
+	{"vehicle", "Fahrzeug", "", "color-mix(in srgb,var(--accent) 20%,transparent)"},
+	{"trailer", "Anhänger", "", "color-mix(in srgb,var(--accent) 12%,transparent)"},
+	{"pressure_device", "Druckgerät", "", "var(--warn-soft)"},
+	{"hydraulic_unit", "Hydraulikaggregat", "", "color-mix(in srgb,var(--accent2) 20%,transparent)"},
+	{"hose", "Schlauchleitung", "", "color-mix(in srgb,var(--accent2) 12%,transparent)"},
+}
+
+// infraTypeLabel: deutsche Bezeichnung eines Typs; unbekannt → der Schlüssel.
+func infraTypeLabel(typ string) string {
+	for _, t := range infraTypes {
+		if t.Key == typ {
+			return t.Label
+		}
+	}
+	return typ
 }
 
 func infraTypeOf(key string) (infraTypeOption, bool) {
@@ -230,8 +250,31 @@ func (h *Handler) Infrastructure(w http.ResponseWriter, r *http.Request) {
 		data.DowntimeCatalog.Archive = h.coreMay(r, permDowntimeEdit) // wie /core/settings/downtime-web
 	}
 	data.ConstructionCreate.Show, data.ConstructionCreate.Projects = h.constructionCreateOptions(r)
+	if data.CanEditInfra {
+		visible := make(map[string]bool, len(data.AllNodes))
+		for _, n := range data.AllNodes {
+			visible[n.ID] = true
+		}
+		data.NewType, data.NewParent = infraNewFromQuery(q, func(id string) bool { return visible[id] })
+	}
 	h.render(w, "infrastructure", data)
 }
+
+// infraNewFromQuery liest ?new=<typ>&parent=<id>. Unbekannter Typ -> nichts
+// vorbelegen; parent nur, wenn es eine UUID ist und im sichtbaren Baum steht.
+func infraNewFromQuery(q url.Values, visible func(id string) bool) (typ, parent string) {
+	if _, ok := infraTypeOf(q.Get("new")); !ok {
+		return "", ""
+	}
+	typ = q.Get("new")
+	if p := q.Get("parent"); isUUIDString(p) && visible(p) {
+		parent = p
+	}
+	return typ, parent
+}
+
+// infraDetailHideTabs: true, wenn die Maschinen-Reiter beim Typ entfallen.
+func infraDetailHideTabs(typ string) bool { return !infraMachineTabs(typ) }
 
 // infraRedirect: zurueck auf eine Seite mit Hinweis (msg) oder Fehler (err).
 func infraRedirect(w http.ResponseWriter, r *http.Request, target, msg string, err error) {
@@ -403,6 +446,11 @@ func (h *Handler) infraCreateConstruction(w http.ResponseWriter, r *http.Request
 
 type InfraDetailData struct {
 	BaseData
+	HideMachineTabs  bool // Typ ohne Maschinen-Reiter (Rüsten, Meldetexte, Stillstand); Nullwert = sichtbar
+	LinkCount        int          // Zahl am Reiter „Verknüpfungen“
+	Links            assetLinkSet // Standort, „Gehört zu“, „Versorgt“ (Block in den Stammdaten)
+	LinkSupplies     bool         // „Versorgt“ ist für diesen Typ erlaubt
+	LinkErr          error        // Laden der Verknüpfungen gescheitert
 	Node             InfraNodeView
 	Children         []InfraNodeView
 	Parent           *InfraNodeView
@@ -477,6 +525,7 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 		HMI:            h.hmiPermsFor(r),
 		Message:        q.Get("msg"), Error: q.Get("err"),
 	}
+	data.HideMachineTabs = infraDetailHideTabs(string(node.Type))
 	data.PartnerLinks, data.SupplierID, data.ServiceID = h.infraPartnerLinks(ctx, id)
 	for _, l := range data.PartnerLinks {
 		if l.Role == "service" {
@@ -505,6 +554,11 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 	data.RecordKinds = h.infraRecordKindsVisible(r)
 	data.WorkTab = h.infraWorkTab(ctx, id, h.canPlannerView(r))
 	data.SetupState = h.setupPlantState(ctx, id)
+	data.Links, data.LinkErr = h.loadAssetLinks(r, id) // Zahl am Reiter „Verknüpfungen“ und Block „Standort und Zugehörigkeit“
+	data.LinkCount = data.Links.Count()
+	if data.CanEditInfra { // Block „Standort und Zugehörigkeit“ nur im Fenster Stammdaten
+		data.LinkSupplies = assetLinkSuppliesAllowed(string(node.Type))
+	}
 	if string(node.Type) == chamberType {
 		data.Chamber, data.ChamberNOK = h.chamberGroups(ctx, id)
 		if data.CanEditInfra {

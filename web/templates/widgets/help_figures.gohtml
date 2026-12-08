@@ -1582,6 +1582,19 @@
 </figure>
 {{end}}
 
+{{/* Betriebsmittel: Standort und Zugehörigkeit */}}
+{{define "hb-fig-standort"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 640 170" role="img" aria-label="Standort und Zugehörigkeit eines Betriebsmittels">
+  <rect class="acl" x="6" y="10" width="190" height="150" rx="8"/><text x="101" y="30" class="t-c t-b">Anlagenbaum</text>
+  <text x="22" y="54" class="t-m">▾ Fuhrpark</text><text x="40" y="76" class="t-b">Stapler 2</text><text x="22" y="104" class="t-m">▾ Halle 3</text><text x="40" y="126" class="t-m">Presse 1</text>
+  <rect class="bg3" x="236" y="20" width="170" height="64" rx="8"/><text x="321" y="42" class="t-c t-b">Stapler 2 · Stammdaten</text><text x="321" y="62" class="t-c t-m">Standort: Halle 3</text>
+  <rect class="am" x="440" y="86" width="190" height="64" rx="8"/><text x="535" y="108" class="t-c t-b">Halle 3 · Verknüpfungen</text><text x="535" y="128" class="t-c t-m">Zugeordnete Betriebsmittel: Stapler 2</text>
+  <path class="ar" d="M196 76 H234"/><path class="ar" d="M406 52 C425 52,425 118,438 118"/>
+</svg>
+<figcaption>Den Standort trägst du am Gerät ein; die Halle zeigt die Gegenseite von selbst.</figcaption>
+</figure>
+{{end}}
 {{define "hb-fig-lesebereich"}}
 <figure class="hb-fig">
 <svg viewBox="0 0 640 220" role="img" aria-label="Lesebereich: links die Vorgangsliste mit gewählter Zeile, rechts die Meldungen des Vorgangs mit Abschnitten und unten dem Feld Meldung ergänzen">

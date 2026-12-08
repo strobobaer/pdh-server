@@ -29,7 +29,9 @@ func (r *BulkResult) count(created bool) {
 
 func validInfraType(t InfraType) bool {
 	switch t {
-	case TypeBuilding, TypeDryingChamber, TypeLine, TypePlant, TypeDevice:
+	case TypeBuilding, TypeDryingChamber, TypeLine, TypePlant, TypeDevice,
+		TypeGroup, TypeVehicle, TypeTrailer, TypePressureDevice, TypeHydraulicUnit,
+		TypeHose, TypeBuildingPart, TypeBuildingSystem:
 		return true
 	}
 	return false

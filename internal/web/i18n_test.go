@@ -95,6 +95,12 @@ func i18nKeys(t *testing.T) map[string][]string {
 	for _, d := range navDefs {
 		add(d.Label, "navDefs")
 	}
+	for _, ty := range infraTypes { // Anlagentypen (Auswahl, Legende, Picker)
+		add(ty.Label, "infraTypes")
+	}
+	for _, g := range []string{"machines", "fleet", "pressure", "building"} {
+		add(infraTypeGroupLabel(g), "infraTypeGroups")
+	}
 	for _, g := range settingsGroups { // Einstellbaum (settings_tree.go), übersetzt mit tr
 		add(g.Label, "settingsGroups")
 		for _, l := range g.Leaves {

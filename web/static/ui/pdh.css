@@ -845,6 +845,12 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 .tree-dlg-item{display:block;width:100%;text-align:left;padding:var(--sp-2) var(--sp-3);border:0;border-bottom:1px solid var(--border);background:transparent;color:var(--text);font-size:var(--fs-sm);cursor:pointer;overflow-wrap:anywhere}
 .tree-dlg-item:hover,.tree-dlg-item.is-chosen{background:var(--info-soft)}
 .tree-dlg-actions{display:flex;justify-content:flex-end;gap:var(--sp-2);margin-top:var(--sp-3)}
+/* „+“ neben Auswahlfeldern (select_add.gohtml, pdh-select-add.js): Feld füllt die Breite, Knopf schrumpft nie */
+.sel-add{display:flex;align-items:center;gap:var(--sp-2)}
+.sel-add>select{flex:1 1 auto;min-width:0}
+.sel-add-btn{flex:0 0 auto}
+.sel-add-err{margin:var(--sp-2) 0 0;font-size:var(--fs-sm);color:var(--err)}
+.sel-add-name{margin-top:var(--sp-2)}
 .tree-note{display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap;margin-bottom:var(--sp-3);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-s);background:var(--ok-soft);font-size:var(--fs-sm)}
 /* Baustein Liste (list_block.go, pdh-list.js): Filterleiste, Werkzeuge, Gruppen, Detail daneben */
 .lb-filter{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-3);align-items:flex-end;margin-bottom:var(--sp-3);padding:var(--sp-3);background:var(--bg2);border:1px solid var(--border);border-radius:var(--r-m)}

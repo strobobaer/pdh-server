@@ -13,6 +13,7 @@
     "userKey" .UserKey
     "icons" iconMap
     "kinds" kindsBoot
+    "infraTypes" infraTypeLabelMap
     "upload" uploadBoot
     "faultID" .FaultID
     "copilotConn" .CopilotConn
@@ -143,6 +144,11 @@
       "Bisher" (t "Bisher")
       "Neu" (t "Neu")
       "Ziel suchen …" (t "Ziel suchen …")
+      "Neuen Eintrag anlegen" (t "Neuen Eintrag anlegen")
+      "Name des neuen Eintrags" (t "Name des neuen Eintrags")
+      "Bitte einen Namen eingeben" (t "Bitte einen Namen eingeben")
+      "Anlegen" (t "Anlegen")
+      "Nicht angelegt" (t "Nicht angelegt")
       "Nicht verschoben" (t "Nicht verschoben")
       "Verschiebe …" (t "Verschiebe …")
       "Verschoben." (t "Verschoben.")
@@ -479,10 +485,12 @@ table,.li,.act-item,.rec-row{zoom:var(--row-scale,1)}
 <script src="{{uiURL "pdh-image.js"}}"></script>
 <script src="{{uiURL "pdh-viewer.js"}}"></script>
 <script src="{{uiURL "pdh-tree-drag.js"}}"></script>
+<script src="{{uiURL "pdh-select-add.js"}}"></script>
 <script src="{{uiURL "pdh-board.js"}}"></script>
 <script src="{{uiURL "pdh-list.js"}}"></script>
 <script src="{{uiURL "pdh-book.js"}}"></script>
 <script src="{{uiURL "pdh-stocktake.js"}}"></script>
+<script src="{{uiURL "pdh-usespart.js"}}"></script>
 <script src="{{uiURL "pdh-sync-rules.js"}}"></script>
 <script src="{{uiURL "pdh-cfd.js"}}"></script>
 <script src="{{uiURL "pdh-proposal.js"}}"></script>
