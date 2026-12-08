@@ -136,6 +136,7 @@ func TestTailnetTopologyCache(t *testing.T) {
 		t.Error("Fehler ergab keinen unbekannten Zustand")
 	}
 	fail = false
+	h.tailnetTopoC.errAt = time.Now().Add(-2 * tailnetErrTTL) // die 1-s-Merkzeit ist um
 	if got := h.tailnetTopologyOf(ctx); got.Unknown || got.Active != "pdh-a" || calls != before+2 {
 		t.Errorf("nach dem Fehler: %+v (Aufrufe %d)", got, calls-before)
 	}
@@ -266,5 +267,60 @@ func TestTailnetUnknownWithoutActiveServer(t *testing.T) {
 		if err := h.saveTailnetValues(ctx, url.Values{}, topo); err == nil || !strings.Contains(err.Error(), "Verbundstatus nicht lesbar") {
 			t.Errorf("%s: Speichern: %v", name, err)
 		}
+	}
+}
+
+// Q6: Gleichzeitige Abrufe teilen sich eine Abfrage; ein Fehler wird 1 s gemerkt (nicht länger).
+func TestTailnetCacheSingleFlightAndErrorMemo(t *testing.T) {
+	ctx := context.Background()
+	release := make(chan struct{})
+	var mu sync.Mutex
+	calls, fail := 0, false
+	h := &Handler{}
+	h.mirrorPeerFetch = func(context.Context) (haStatus, error) {
+		mu.Lock()
+		calls++
+		f := fail
+		mu.Unlock()
+		<-release
+		if f {
+			return haStatus{}, errors.New("weg")
+		}
+		return haStatus{Configured: true, Self: haNode{ID: "pdh-a", Role: "aktiv"}, Peers: []haNode{{ID: "pdh-b", Kind: "node", Role: "passiv"}}}, nil
+	}
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if got := h.tailnetTopologyOf(ctx).Active; got != "pdh-a" {
+				t.Errorf("Abruf: %q", got)
+			}
+		}()
+	}
+	time.Sleep(100 * time.Millisecond)
+	close(release)
+	wg.Wait()
+	mu.Lock()
+	if calls != 1 {
+		t.Errorf("gleichzeitige Abrufe fragten %d-mal", calls)
+	}
+	fail = true
+	mu.Unlock()
+
+	// Fehler: innerhalb 1 s kein neuer Abruf, danach wieder
+	h.tailnetTopoC.at = time.Time{}
+	h.tailnetTopoC.has = false
+	if !h.tailnetTopologyOf(ctx).Unknown {
+		t.Fatal("Fehler nicht unbekannt")
+	}
+	before := calls
+	if !h.tailnetTopologyOf(ctx).Unknown || calls != before {
+		t.Errorf("Fehler nicht kurz gemerkt (Abrufe %d)", calls-before)
+	}
+	h.tailnetTopoC.errAt = time.Now().Add(-2 * time.Second)
+	h.tailnetTopologyOf(ctx)
+	if calls != before+1 {
+		t.Errorf("nach Ablauf kein neuer Abruf (%d)", calls-before)
 	}
 }
