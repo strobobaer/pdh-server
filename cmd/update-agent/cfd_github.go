@@ -299,9 +299,11 @@ func (a *updateAgent) cfdAPIGet(ctx context.Context, path string) ([]byte, error
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		log.Printf("cloudflared: GitHub-Abfrage: HTTP %d", resp.StatusCode)
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		secondaryText := strings.Contains(strings.ToLower(string(body)), "secondary rate limit")
 		switch {
 		case resp.StatusCode == http.StatusTooManyRequests,
-			resp.StatusCode == http.StatusForbidden && (resp.Header.Get("X-RateLimit-Remaining") == "0" || resp.Header.Get("Retry-After") != ""):
+			resp.StatusCode == http.StatusForbidden && (resp.Header.Get("X-RateLimit-Remaining") == "0" || resp.Header.Get("Retry-After") != "" || secondaryText):
 			return nil, cfdLimitFrom(resp, time.Now())
 		case resp.StatusCode == http.StatusNotFound:
 			return nil, errCfdNotFound
