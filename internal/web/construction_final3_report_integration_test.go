@@ -43,7 +43,7 @@ func TestConstructionFinal3DowntimeReport(t *testing.T) {
 		return rec.Body.String()
 	}
 	for who, uid := range map[string]string{"Nicht-Mitglied": out, "Abteilungsrolle": lim} {
-		for _, q := range []string{"", "&infra=" + e.linie, "&infra=" + e.presse} {
+		for _, q := range []string{"", "&infra=" + e.linie, "&infra=" + e.presse, "&infra=" + e.halle} {
 			b := page(uid, q)
 			if strings.Contains(b, "B5 Presse") || strings.Contains(b, "B5 Linie") || strings.Contains(b, bau) {
 				t.Errorf("%s sieht die Anlage im Bau in der Stillstand-Auswertung (%q)", who, q)
