@@ -249,6 +249,7 @@ ti-heartbeat
 ti-help
 ti-help-circle
 ti-help-hexagon
+ti-hierarchy
 ti-hierarchy-2
 ti-history
 ti-home

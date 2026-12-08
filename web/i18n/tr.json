@@ -2576,5 +2576,10 @@
  "fällig %s": "son tarih %s",
  "überfällig seit %s": "%s tarihinden beri gecikmiş",
  "Alle aufklappen": "Tümünü aç",
- "Alle zuklappen": "Tümünü kapat"
+ "Alle zuklappen": "Tümünü kapat",
+ "%d Personen": "%d kişi",
+ "Alle Personen": "Tüm kişiler",
+ "Ohne Abteilung": "Departmansız",
+ "Personen": "Kişiler",
+ "Struktur": "Yapı"
 }

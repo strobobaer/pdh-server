@@ -2576,5 +2576,10 @@
  "fällig %s": "рок %s",
  "überfällig seit %s": "задоцнето од %s",
  "Alle aufklappen": "Рашири сè",
- "Alle zuklappen": "Собери сè"
+ "Alle zuklappen": "Собери сè",
+ "%d Personen": "%d лица",
+ "Alle Personen": "Сите лица",
+ "Ohne Abteilung": "Без оддел",
+ "Personen": "Лица",
+ "Struktur": "Структура"
 }

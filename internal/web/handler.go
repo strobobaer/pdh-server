@@ -157,6 +157,9 @@ type BaseData struct {
 	// Einstellungsseiten (Core- und Server-Einstellungen): Baum links – nur im neuen Rahmen,
 	// sonst nil (settings_types.go)
 	Settings *settingsFrame
+	// Personenseiten (Benutzer, Abteilungen & Gruppen, Organigramm, Rollen & Rechte): Baum links – nur
+	// im neuen Rahmen, sonst nil (people_tree.go, roles_tree.go)
+	People *peopleFrame
 	// Zählliste einer Inventur: was die Person gerade darf – Menüband (stock_stocktake.go)
 	Stocktake *stocktakeBand
 	// Hinweis auf die Seitenvorlage, nur für system.ui_defaults (page_templates.go)
@@ -182,6 +185,9 @@ func (b BaseData) SideTree() *treeView {
 	}
 	if b.Settings != nil && b.Settings.Tree != nil {
 		return b.Settings.Tree
+	}
+	if b.People != nil && b.People.Tree != nil {
+		return b.People.Tree
 	}
 	return nil
 }
@@ -1800,6 +1806,7 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		b.quickOwn = h.ownQuick(r.Context(), areasUID)
 		b.quickFirm = h.firmQuick(r.Context())
 		h.attachSettingsTree(r, &b) // Einstellseiten: Baum links (settings_frame.go)
+		h.attachPeopleTree(r, &b)   // Personenseiten: Baum links (people_tree.go)
 		b.Ribbon = ribbonFor(&b)
 		b.TemplateTip = h.templateTipFor(r.Context(), &b)
 		b.UsersOnline, b.UsersTotal = h.presenceCounts(r.Context())
@@ -3959,6 +3966,17 @@ func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	// ?abteilung=<id>: Personen dieser Abteilung samt Unterabteilungen (nach users.department_id), "none" = ohne
+	// Abteilung; eine unbekannte Kennung liefert eine leere Liste (Baum links, people_tree.go).
+	deptSel := r.URL.Query().Get("abteilung")
+	var deptOf map[string]string
+	var deptSet map[string]bool
+	if deptSel != "" {
+		deptOf = h.userDepartmentIDs(ctx)
+		if deptSel != peopleNoneID {
+			deptSet = deptSubtree(h.loadDepartments(ctx), deptSel)
+		}
+	}
 	data := UsersPageData{
 		BaseData:        h.baseData(r, "users", "Benutzerverwaltung", "Rollen"),
 		Filter:          filter,
@@ -4000,7 +4018,8 @@ func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 			}
 			if (filter == "" || string(u.Role) == filter) &&
 				(deptFilter == "" || strings.EqualFold(strings.TrimSpace(u.Department), deptFilter)) &&
-				(groupMembers == nil || groupMembers[u.ID]) {
+				(groupMembers == nil || groupMembers[u.ID]) &&
+				(deptSel == "" || (deptSel == peopleNoneID && deptOf[u.ID] == "") || (deptSel != peopleNoneID && deptSet[deptOf[u.ID]])) {
 				data.Users = append(data.Users, h.userView(r, u, roleLabelByKey, userNames, subordinateSet))
 			}
 		}
