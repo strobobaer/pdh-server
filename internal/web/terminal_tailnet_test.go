@@ -80,7 +80,7 @@ func TestTerminalTailnetSaveLoad(t *testing.T) {
 	}
 }
 
-// Die Karte in den Core-Einstellungen ist nur noch ein Verweis auf die Seite Tailnet (0.82.128);
+// Die Karte in den Core-Einstellungen ist nur noch ein Verweis auf die Seite Tailnet (0.82.127);
 // ohne Recht „Netzwerk“ fehlt er, Felder gibt es dort nie mehr.
 func TestCoreSettingsTailnetCard(t *testing.T) {
 	tmpl := loadTestTemplates(t)

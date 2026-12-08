@@ -6,7 +6,7 @@ import (
 	"net/url"
 )
 
-// Seite „Tailnet“ (0.82.128): bündelt, was sonst an drei Orten stand – Zustand dieses Servers,
+// Seite „Tailnet“ (0.82.127): bündelt, was sonst an drei Orten stand – Zustand dieses Servers,
 // Tailnet-Namen der Server, Schalter „Karten nur über das Tailnet“, Terminals mit ihrem Weg.
 // Ansehen: system.network. Jede Änderung behält das Recht ihres alten Ortes (die Formulare senden
 // an die bisherigen Routen und tragen „back=tailnet“, damit die Rückleitung hierher führt).

@@ -52,7 +52,7 @@ func TestOriginHintRendered(t *testing.T) {
 	}
 }
 
-// Der Kartenschalter steht seit 0.82.128 auf der Seite Tailnet; die Seite Netzwerk verweist nur dorthin.
+// Der Kartenschalter steht seit 0.82.127 auf der Seite Tailnet; die Seite Netzwerk verweist nur dorthin.
 func TestNetworkCardModeRendered(t *testing.T) {
 	tmpl := loadTestTemplates(t)
 	seen := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
