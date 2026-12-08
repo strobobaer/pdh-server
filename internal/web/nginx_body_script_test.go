@@ -170,13 +170,30 @@ func TestNginxBodyLimitScript(t *testing.T) {
 		"location nach proxy_pass": strings.Replace(body, "        proxy_pass http://127.0.0.1:8090;\n    }\n}\n", "        proxy_pass http://127.0.0.1:8090; include snippets/pdh-limits.conf;\n    }\n}\n", 1),
 		"server nach server_name":  strings.Replace(body, "    server_name pdh.example.test;\n", "    server_name pdh.example.test; include snippets/pdh-extra.conf;\n", 1),
 		"server nach {":            strings.Replace(body, "server {\n", "server { include snippets/pdh-extra.conf;\n", 1),
+		// Pfad erst in der nächsten Zeile
+		"Pfad in der nächsten Zeile": strings.Replace(body, "    server_name pdh.example.test;\n", "    server_name pdh.example.test;\n    include\n        snippets/pdh-extra.conf;\n", 1),
+		// nach einer anderen location in derselben Zeile
+		"} include nach fremder location": strings.Replace(body, "        client_max_body_size 200m;\n    }\n", "        client_max_body_size 200m;\n    } include snippets/pdh-extra.conf;\n", 1),
+		// in einer anderen location
+		"include in anderer location": strings.Replace(body, "        client_max_body_size 200m;\n", "        client_max_body_size 200m;\n        include snippets/n8n.conf;\n", 1),
 	} {
 		got, o, rerr := runEnv(write(mk), nil, "--paths", "code")
 		if rerr == nil || got != mk || !strings.Contains(o, "WARNUNG") || !strings.Contains(o, "include") {
 			t.Errorf("include in der Zeile (%s): err=%v\n%s\n%s", name, rerr, got, o)
 		}
 	}
-	one :="server {\n    listen 443;\n    location / { proxy_pass http://127.0.0.1:8090; }\n}\n"
+	// ein include nur im Kommentar (oder als Wort in einem Wert) bricht nicht ab: die Grenze wird eingetragen
+	for name, mk := range map[string]string{
+		"Kommentar":         strings.Replace(body, "    server_name pdh.example.test;\n", "    server_name pdh.example.test;\n    # include snippets/pdh-extra.conf;\n", 1),
+		"Kommentar am Ende": strings.Replace(body, "    server_name pdh.example.test;\n", "    server_name pdh.example.test; # include snippets/pdh-extra.conf;\n", 1),
+		"Wort in einem Wert": strings.Replace(body, "        proxy_pass http://127.0.0.1:8090;\n    }\n}\n", "        proxy_pass http://127.0.0.1:8090;\n        proxy_set_header X-Include include;\n    }\n}\n", 1),
+	} {
+		got, _ := run(write(mk))
+		if !strings.Contains(got, "client_max_body_size 64m;") {
+			t.Errorf("include im Fall %q bricht ab:\n%s", name, got)
+		}
+	}
+	one := "server {\n    listen 443;\n    location / { proxy_pass http://127.0.0.1:8090; }\n}\n"
 	if got, o := run(write(one)); got != one || !strings.Contains(o, "in einer Zeile") {
 		t.Errorf("eine Zeile: %s\n%s", got, o)
 	}

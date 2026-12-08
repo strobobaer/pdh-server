@@ -72,6 +72,19 @@ func TestChatSendScript(t *testing.T) {
 	}
 }
 
+// Verhalten von pdhImage.submitForm mit gespielten Teilen (Node): ein Upload je Formular, 413 mit HTML wird zur
+// Meldung mit Dateiname, Feld geleert, Sperre wieder frei.
+func TestSubmitFormScript(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node nicht gefunden")
+	}
+	out, err := exec.Command(node, filepath.Join("testdata", "image_submit_form.js"), filepath.Join("..", "..", "web", "static", "ui", "pdh-image.js")).CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
 // Der Chat (Korrekturrunde 5): beim Senden merkt er sich genau die gesendeten Dateien und den Text; die Antwort
 // entfernt nur diese, leert den Text nur unverändert im selben Chat und entwertet keine laufende Aufbereitung;
 // nur ein echter Chatwechsel ändert die Epoche; die Meldung nennt die Summe samt abgelehnter Datei, formatiert

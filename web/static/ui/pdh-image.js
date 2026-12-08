@@ -431,19 +431,25 @@
   // (kein fetch/FormData): dann bleibt das normale Absenden.
   function submitForm(form, submitter) {
     if (!form || typeof win.fetch !== 'function' || typeof win.FormData !== 'function') return false;
+    if (form.pdhUploading) return true; // je Formular nur ein Upload gleichzeitig; weitere Aufrufe werden ignoriert
     if (!checkForm(form)) return true;
-    var names = [], inputs = form.querySelectorAll('input[type=file]');
+    var names = [], inputs = Array.prototype.slice.call(form.querySelectorAll('input[type=file]'));
     for (var i = 0; i < inputs.length; i++) for (var j = 0; j < (inputs[i].files || []).length; j++) names.push(inputs[i].files[j]);
-    var btns = form.querySelectorAll('button[type=submit], input[type=submit]');
-    function lock(on) { for (var k = 0; k < btns.length; k++) btns[k].disabled = on; }
+    var btns = Array.prototype.slice.call(form.querySelectorAll('button[type=submit], input[type=submit]'));
+    // Dateifelder und Knöpfe sind während des Uploads gesperrt: keine zweite Auswahl, kein zweiter Upload
+    function lock(on) {
+      form.pdhUploading = on;
+      for (var k = 0; k < btns.length; k++) btns[k].disabled = on;
+      for (var m = 0; m < inputs.length; m++) inputs[m].disabled = on;
+    }
     function fail(msg) {
       lock(false);
-      for (var k = 0; k < inputs.length; k++) { try { inputs[k].value = ''; } catch (e) { /* schreibgeschützt */ } } // dieselbe Datei lässt sich erneut wählen
+      for (var k = 0; k < inputs.length; k++) { try { inputs[k].value = ''; } catch (e) { /* schreibgeschützt */ } } // nur die Felder dieses Uploads
       showErrors([msg]);
     }
     var fd;
     try { fd = submitter ? new win.FormData(form, submitter) : new win.FormData(form); } catch (e) { fd = new win.FormData(form); }
-    lock(true);
+    lock(true); // erst nach dem FormData: gesperrte Felder würden sonst fehlen
     win.fetch(form.action, { method: String(form.method || 'post').toUpperCase(), body: fd, credentials: 'same-origin' }).then(function (res) {
       if (!res.ok) {
         var big = failText(res.status, names, res);

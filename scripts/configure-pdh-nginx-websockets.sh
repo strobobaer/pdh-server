@@ -12,8 +12,8 @@ set -Eeuo pipefail
 # (Vorgabe 8090, wie in PDH_SERVER_PORT der .env; Option --pdh-port). Gibt es keinen oder mehrere solche Blöcke
 # in der Site, ändert es nichts, warnt und endet mit Fehlercode 1. Das Ziel der WebSocket-Blöcke kommt aus
 # genau diesem proxy_pass. Fremde Blöcke derselben Datei bleiben unangetastet.
-#   - Steht im server-Block selbst (nicht in einer location) ein „include“ oder eine client_max_body_size, schreibt
-#     das Skript gar nichts (auch keine WebSocket-Blöcke), nennt den Wert und endet mit Fehlercode 1.
+#   - Steht irgendwo im server-Block (auf jeder Tiefe, auch in einer anderen location) ein „include“ oder auf
+#     server-Ebene eine client_max_body_size, schreibt das Skript gar nichts (auch keine WebSocket-Blöcke), nennt den Wert und endet mit Fehlercode 1.
 #   - Steht in „location /“ schon eine client_max_body_size, bleibt sie
 #     unverändert; ist sie kleiner als gewünscht, meldet das Skript eine Warnung (Exit 0, aber deutlich).
 #   - Ist die Site ein Symlink (sites-enabled → sites-available), wird die Zieldatei geändert, der Link bleibt;
@@ -181,15 +181,25 @@ SITE_AWK='
   # include als Direktive an beliebiger Stelle der Zeile (Zeilenanfang, nach „;“, „{“ oder „}“), nicht in Namen oder Werten;
   # fremde, in einer Zeile geschlossene Blöcke ({ … }) und alles ab einer offenen „{“ zählen nicht zu dieser Ebene
   function hasinc(s) { return s ~ /(^|[;{}])[[:space:]]*include[[:space:]]/ }
-  function incAtLevel(s) { while (sub(/\{[^{}]*\}/, "", s)); sub(/\{.*/, "", s); return hasinc(s) }
+  # Zerlegt den Text in Anweisungen (Trenner ; { }) und merkt, wenn irgendeine – gleich auf welcher Tiefe und auch mit dem
+  # Pfad erst in der nächsten Zeile – mit dem Wort include beginnt (Kommentare und Text in Anführungszeichen sind vorher weg)
+  function scan(s,  c, w) {
+    while (length(s)) {
+      c = substr(s, 1, 1)
+      if (c ~ /[;{}]/) { st = 1; s = substr(s, 2); continue }
+      if (c ~ /[[:space:]]/) { s = substr(s, 2); continue }
+      match(s, /^[^;{}[:space:]]+/); w = substr(s, 1, RLENGTH); s = substr(s, RLENGTH + 1)
+      if (st && w == "include") anyinc = 1
+      st = 0
+    }
+  }
   BEGIN { np = split(paths, want, " "); pre2 = "proxy_pass[[:space:]]+https?://[^;[:space:]]*:" port "(/[^;[:space:]]*)?[[:space:]]*;"; pre ="^[[:space:]]*proxy_pass[[:space:]]+https?://[^;[:space:]]*:" port "(/[^;[:space:]]*)?[[:space:]]*;" }
   {
     code = clean($0)
-    if (depth == 0 && code ~ /^[[:space:]]*server[[:space:]]*\{/) { inserver = 1; n = 0; locpos = 0; srvval = ""; srvinc = 0; locval = ""; locinc = 0; pp = 0; target = ""; oneline = 0; inloc = 0; delete have }
+    if (depth == 0 && code ~ /^[[:space:]]*server[[:space:]]*\{/) { inserver = 1; n = 0; locpos = 0; srvval = ""; srvinc = 0; locval = ""; locinc = 0; pp = 0; target = ""; oneline = 0; inloc = 0; delete have; anyinc = 0; st = 1 }
     if (inserver) {
       buf[++n] = $0
-      if (depth == 0) { rest = code; sub(/^[^{]*\{/, "", rest); if (incAtLevel(rest)) srvinc = 1 }
-      if (depth == 1 && incAtLevel(code)) srvinc = 1
+      scan(code)
       if (depth == 1 && !locpos && code ~ /^[[:space:]]*location[[:space:]]+\/[[:space:]]*\{/) {
         locpos = n; inloc = 1
         if (code !~ /\{[[:space:]]*$/ || code ~ /\}/) {
@@ -208,7 +218,8 @@ SITE_AWK='
     o = gsub(/\{/, "{", code); c = gsub(/\}/, "}", code); depth += o - c
     if (inloc && depth == 1 && n > locpos) inloc = 0
     if (inserver && depth == 0) {
-      q = (locpos && pp) ? 1 : 0
+      if (anyinc && !locinc) srvinc = 1 # ein include irgendwo im Block (nicht schon als include in „location /“ gemeldet)
+      q =(locpos && pp) ? 1 : 0
       # ein include oder eine client_max_body_size auf server-Ebene: der Block bleibt ganz unverändert
       mod = (q && !srvinc && srvval == "") ? 1 : 0
       st = ""
@@ -289,7 +300,7 @@ while IFS= read -r line; do
     INS) NEED_BODY=1 ;;
     INC) STOP=1; err "WARNUNG: „location /“ in $SITE bindet eine Datei ein (include) – sie kann eine eigene client_max_body_size oder Weiterleitungen enthalten. Nichts geändert (auch keine WebSocket-Blöcke und keine Map). Bitte von Hand client_max_body_size $BODY und die WebSocket-Blöcke eintragen (Handbuch)." ;;
     ONELINE) WARN="„location /“ steht in $SITE in einer Zeile – das Skript schreibt dort nichts. Bitte von Hand client_max_body_size $BODY eintragen."; err "WARNUNG: $WARN" ;;
-    SRVINC) STOP=1; err "WARNUNG: Im PDH-Server-Block von $SITE steht ein „include“ auf server-Ebene – es kann eigene location- oder Grenzen-Einträge enthalten. Nichts geändert. Bitte von Hand client_max_body_size $BODY und die WebSocket-Blöcke eintragen (Handbuch)." ;;
+    SRVINC) STOP=1; err "WARNUNG: Im PDH-Server-Block von $SITE steht ein „include“ (auf server-Ebene oder in einer anderen location) – es kann eigene location- oder Grenzen-Einträge enthalten. Nichts geändert. Bitte von Hand client_max_body_size $BODY und die WebSocket-Blöcke eintragen (Handbuch)." ;;
     SRVBODY) STOP=1; err "WARNUNG: Im PDH-Server-Block von $SITE steht auf server-Ebene client_max_body_size $v – das Skript ändert das nicht und trägt auch sonst nichts ein. Bitte von Hand auf mindestens $BODY setzen bzw. die WebSocket-Blöcke eintragen (Handbuch)." ;;
     LOC)
       b="$(to_bytes "$v")"
