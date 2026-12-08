@@ -1,11 +1,12 @@
 /* Fotos vor dem Hochladen verkleinern (0.82.127).
-   - Bilder (JPEG, PNG, WebP) ab 1 MB: längste Kante höchstens 2560 px, JPEG mit Qualität 85 %,
-     Ausrichtung (EXIF) beachtet, GPS und übrige Metadaten fallen weg. PDF, andere Dokumente, GIF/SVG
-     und kleine Bilder bleiben unverändert; ist das Ergebnis nicht kleiner, bleibt das Original.
+   - Nur Fotos (JPEG, HEIC/HEIF) ab 1 MB: längste Kante höchstens 2560 px, JPEG mit Qualität 85 %,
+     Ausrichtung (EXIF) beachtet, GPS und übrige Metadaten fallen weg. PNG, GIF, WebP, SVG, PDF, andere
+     Dokumente und kleine Fotos bleiben unverändert; ist das Ergebnis nicht kleiner, bleibt das Original.
    - Zu große Dateien (je Datei, zusammen) werden mit einer klaren Meldung ausgenommen.
    - Ein Fänger auf Dokumentebene (change, Erfassungsphase) wirkt auf jedes <input type=file>, dessen
-     accept leer ist oder Bilder/PDF nennt, außer mit data-no-shrink. Mit data-max-mb weicht die Grenze
-     je Datei von den 20 MB ab.
+     accept leer ist oder Bilder/PDF nennt. data-no-shrink: nie verkleinern (mit data-max-mb oder
+     data-max-total wird die Grenze trotzdem geprüft). data-max-mb ändert die Grenze je Datei (20 MB),
+     data-max-total die Gesamtgrenze (Felder mit uploadFiles: 60 MB, sonst 64 MB wie nginx).
    Grenzen und Texte kommen aus pdh-boot (upload, t). Keine Vorlagen-Syntax in dieser Datei. */
 (function (win) {
   'use strict';
@@ -17,6 +18,7 @@
   var SKIP = boot.skipBytes || MB;
   var MAXFILE = (boot.maxFileMB || 20) * MB;
   var MAXTOTAL = (boot.maxTotalMB || 60) * MB;
+  var REQUEST = (boot.requestMB || 64) * MB; // was nginx je Anfrage durchlässt
 
   function T(s) { return typeof win.pdhT === 'function' ? win.pdhT(s) : s; }
   function fill(s, args) { var i = 0; return String(s).replace(/%s/g, function () { return args[i++]; }); }
@@ -31,11 +33,12 @@
     if (!t || t === 'application/octet-stream') {
       var m = /\.([a-z0-9]+)$/i.exec(f.name || '');
       var ext = m ? m[1].toLowerCase() : '';
-      t = ({ jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' })[ext] || t;
+      t = ({ jpg: 'image/jpeg', jpeg: 'image/jpeg', heic: 'image/heic', heif: 'image/heif' })[ext] || t;
     }
     return t;
   }
-  function shrinkable(f) { return /^image\/(jpeg|png|webp)$/.test(kind(f)); }
+  // Nur Fotos (JPEG, HEIC/HEIF) werden verkleinert; PNG, GIF, WebP, SVG und PDF bleiben, wie sie sind
+  function shrinkable(f) { return /^image\/(jpeg|heic|heif)$/.test(kind(f)); }
   function wantsShrink(f) { return shrinkable(f) && f.size >= SKIP; }
 
   function decode(f) {
@@ -44,8 +47,8 @@
   }
 
   // fit(file): kleineres JPEG oder dieselbe Datei
-  function fit(f) {
-    if (!wantsShrink(f)) return Promise.resolve(f);
+  function fit(f, noShrink) {
+    if (noShrink || !wantsShrink(f)) return Promise.resolve(f);
     var reduced = false;
     return decode(f).then(function (bmp) {
       var s = Math.min(1, EDGE / Math.max(bmp.width, bmp.height));
@@ -68,29 +71,31 @@
   }
 
   function tooBigFile(f, max) { return fill(T('Datei zu groß (%s MB) – höchstens %s MB je Datei.'), [mb(f.size), String(Math.round(max / MB))]); }
-  function tooBigTotal(n) { return fill(T('Zusammen zu groß (%s MB) – höchstens %s MB auf einmal.'), [mb(n), String(Math.round(MAXTOTAL / MB))]); }
+  function tooBigTotal(n, maxTotal) { return fill(T('Zusammen zu groß (%s MB) – höchstens %s MB auf einmal.'), [mb(n), String(Math.round(maxTotal / MB))]); }
 
-  // needsWork(list, max): lohnt sich Arbeit (verkleinern oder ablehnen)?
-  function needsWork(list, max) {
+  // needsWork(list, max, maxTotal, noShrink): lohnt sich Arbeit (verkleinern oder ablehnen)?
+  function needsWork(list, max, maxTotal, noShrink) {
     var total = 0;
     for (var i = 0; i < list.length; i++) {
       total += list[i].size;
-      if (wantsShrink(list[i]) || list[i].size > max) return true;
+      if ((!noShrink && wantsShrink(list[i])) || list[i].size > max) return true;
     }
-    return total > MAXTOTAL;
+    return total > (maxTotal || MAXTOTAL);
   }
 
-  // prepare(files, {maxFileMB}) → Promise<{files, errors, shrunk}>
+  // prepare(files, {maxFileMB, maxTotalMB, noShrink}) → Promise<{files, errors, shrunk}>
   function prepare(files, opts) {
     var list = Array.prototype.slice.call(files || []);
     var max = opts && opts.maxFileMB ? opts.maxFileMB * MB : MAXFILE;
+    var maxTotal = opts && opts.maxTotalMB ? opts.maxTotalMB * MB : MAXTOTAL;
+    var noShrink = !!(opts && opts.noShrink);
     var out = [], errors = [], shrunk = 0, total = 0;
     var p = Promise.resolve();
     list.forEach(function (f) {
-      p = p.then(function () { return fit(f); }).then(function (g) {
+      p = p.then(function () { return fit(f, noShrink); }).then(function (g) {
         if (g !== f) shrunk++;
         if (g.size > max) { errors.push(g.name + ': ' + tooBigFile(g, max)); return; }
-        if (total + g.size > MAXTOTAL) { errors.push(g.name + ': ' + tooBigTotal(total + g.size)); return; }
+        if (total + g.size > maxTotal) { errors.push(g.name + ': ' + tooBigTotal(total + g.size, maxTotal)); return; }
         total += g.size;
         out.push(g);
       });
@@ -111,11 +116,14 @@
     if (r.errors.length || r.shrunk) report(r);
   }
 
-  // failText(status, bodyText): Satz für eine abgelehnte Antwort; '' = kein Größenproblem
-  function failText(status) {
+  // failText(status, names): übersetzter Satz für eine abgelehnte Antwort (auch von nginx), mit den Dateinamen;
+  // '' = kein Größenproblem
+  function failText(status, names) {
     if (status !== 413) return '';
-    return fill(T('Die Datei ist zu groß für den Server – höchstens %s MB je Datei, zusammen höchstens %s MB.'),
+    var s = fill(T('Die Datei ist zu groß für den Server – höchstens %s MB je Datei, zusammen höchstens %s MB.'),
       [String(Math.round(MAXFILE / MB)), String(Math.round(MAXTOTAL / MB))]);
+    var n = Array.prototype.slice.call(names || []).map(function (x) { return x && x.name ? x.name : String(x); }).filter(Boolean);
+    return n.length ? s + ' (' + n.join(', ') + ')' : s;
   }
 
   // skipped(res): Satz zu Dateien, die der Server wegen der Größe übersprungen hat (Kopfzeile X-PDH-Skipped); '' = keine
@@ -132,33 +140,52 @@
     return !a || /image\/|\.jpe?g|\.png|\.webp|\.pdf|application\/pdf/.test(a);
   }
 
+  function idle() {
+    if (typeof win.setGlobalStatus === 'function') win.setGlobalStatus('ok', 'Bereit', 100, 'Keine Fehler');
+  }
+
+  // Gesamtgrenze je Feld: data-max-total; Felder, die über den Anhangsdienst hochladen (uploadFiles), 60 MB;
+  // alle übrigen höchstens so viel, wie nginx durchlässt (64 MB)
+  function totalFor(el) {
+    var t = parseFloat(el.getAttribute('data-max-total'));
+    if (t > 0) return t * MB;
+    if (String(el.getAttribute('onchange') || '').indexOf('uploadFiles(') >= 0) return MAXTOTAL;
+    return REQUEST;
+  }
+
   function onChange(e) {
     var el = e.target;
     if (!el || el.tagName !== 'INPUT' || el.type !== 'file') return;
     if (el.pdhPrepared) { el.pdhPrepared = false; return; } // unser eigenes zweites change
     var gen = el.pdhGen = (el.pdhGen || 0) + 1; // jede neue Auswahl macht laufende Aufbereitungen dieses Feldes ungültig
+    var was = el.pdhBusy; // eine überholte Aufbereitung hat die Statusleiste auf „wird verkleinert“ gestellt
     el.pdhBusy = false;
-    if (el.hasAttribute('data-no-shrink') || !wanted(el)) return;
+    var hasMax = parseFloat(el.getAttribute('data-max-mb')) > 0, hasTotal = parseFloat(el.getAttribute('data-max-total')) > 0;
+    var noShrink = el.hasAttribute('data-no-shrink');
+    // data-no-shrink: nie verkleinern; nur mit eigener Grenze (data-max-mb, data-max-total) wird sie trotzdem geprüft
+    if (!wanted(el) || (noShrink && !hasMax && !hasTotal)) { if (was) idle(); return; }
     var list = Array.prototype.slice.call(el.files || []);
-    if (!list.length) return;
-    var max = parseFloat(el.getAttribute('data-max-mb')) > 0 ? parseFloat(el.getAttribute('data-max-mb')) * MB : MAXFILE;
-    if (!needsWork(list, max)) return;
+    if (!list.length) { if (was) idle(); return; }
+    var max = hasMax ? parseFloat(el.getAttribute('data-max-mb')) * MB : MAXFILE;
+    var maxTotal = totalFor(el);
+    if (!needsWork(list, max, maxTotal, noShrink)) { if (was) idle(); return; }
     e.stopImmediatePropagation();
     el.pdhBusy = true; // das Absenden eines Formulars wartet, bis die Dateien fertig sind
     if (typeof win.setGlobalStatus === 'function') win.setGlobalStatus('busy', T('Bilder werden verkleinert …'), 40, '');
-    prepare(list, { maxFileMB: max / MB }).then(function (r) {
+    prepare(list, { maxFileMB: max / MB, maxTotalMB: maxTotal / MB, noShrink: noShrink }).then(function (r) {
       if (el.pdhGen !== gen) return; // überholt
       el.pdhBusy = false;
-      report(r);
-      if (!r.files.length) { el.value = ''; return; }
+      if (!r.files.length) { report(r); el.value = ''; return; }
+      var applied = false;
       try {
         var dt = new win.DataTransfer();
         r.files.forEach(function (f) { dt.items.add(f); });
         el.files = dt.files;
-      } catch (err) {
-        // Browser ohne DataTransfer: unveränderte Auswahl nur weitergeben, wenn nichts abgelehnt wurde
-        if (r.errors.length || r.shrunk) { el.value = ''; return; }
-      }
+        applied = true;
+      } catch (err) { applied = false; }
+      if (applied) report(r);
+      else if (r.errors.length) { report(r); el.value = ''; return; } // ohne DataTransfer nichts Teilweises weitergeben
+      else idle(); // nichts abgelehnt: die Originale gehen unverändert durch, ohne Erfolgsmeldung
       el.pdhPrepared = true;
       el.dispatchEvent(new win.Event('change', { bubbles: true }));
     });
@@ -176,7 +203,7 @@
     }
   }
 
-  win.pdhImage = { fit: fit, prepare: prepare, report: reportQuiet, failText: failText, skipped: skipped, needsWork: needsWork };
+  win.pdhImage = { fit: fit, prepare: prepare, report: reportQuiet, failText: failText, skipped: skipped, needsWork: needsWork, totalFor: totalFor };
   doc.addEventListener('change', onChange, true);
   doc.addEventListener('submit', onSubmit, true);
 })(window);

@@ -18,5 +18,6 @@ func uploadBoot() map[string]any {
 		"skipBytes":  uploadImageSkipSize,
 		"maxFileMB":  attachments.MaxFileBytes >> 20,
 		"maxTotalMB": uploadMaxTotalMB,
+		"requestMB":  attachments.MaxRequestBytes >> 20, // so viel lässt nginx je Anfrage durch
 	}
 }

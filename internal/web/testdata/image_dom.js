@@ -89,11 +89,18 @@ const tick = () => new Promise(r => setImmediate(r));
   w = load(path);
   await w.pdhImage.prepare([mk('m.jpg', 'image/jpeg', 2 * MB, 2000, 1000)]);
   assert.strictEqual(w.canvases[0].dims, '2000x1000');
-  // PNG: weißer Grund vor dem Zeichnen, Name .jpg
+  // PNG, WebP, GIF, SVG: nie umgewandelt (kein Bild gezeichnet), auch nicht groß
   w = load(path);
-  r = await w.pdhImage.prepare([mk('shot.png', 'image/png', 3 * MB, 3000, 2000)]);
-  assert.deepStrictEqual(w.canvases[0].ops.slice(0, 2), ['fill:#fff', 'rect']);
-  assert.strictEqual(r.files[0].name, 'shot.jpg');
+  const png = mk('shot.png', 'image/png', 3 * MB, 3000, 2000), webp = mk('s.webp', 'image/webp', 3 * MB, 3000, 2000), svg = mk('a.svg', 'image/svg+xml', 3 * MB);
+  r = await w.pdhImage.prepare([png, webp, svg]);
+  assert.strictEqual(r.files[0], png); assert.strictEqual(r.files[1], webp); assert.strictEqual(r.files[2], svg);
+  assert.strictEqual(r.shrunk, 0); assert.strictEqual(w.canvases.length, 0);
+  // PNG ohne Typ, nur an der Endung: ebenfalls unverändert
+  r = await w.pdhImage.prepare([mk('x.PNG', '', 3 * MB, 3000, 2000)]);
+  assert.strictEqual(r.shrunk, 0);
+  // HEIC, das der Browser dekodiert: wie JPEG
+  r = await w.pdhImage.prepare([mk('IMG_9.HEIC', 'image/heic', 5 * MB, 4032, 3024)]);
+  assert.strictEqual(r.shrunk, 1); assert.strictEqual(r.files[0].name, 'IMG_9.jpg');
   // Typ fehlt: nach Endung erkannt
   w = load(path);
   r = await w.pdhImage.prepare([mk('IMG.JPG', '', 3 * MB, 3000, 2000)]);
@@ -195,5 +202,74 @@ const tick = () => new Promise(r => setImmediate(r));
   w = load(path); w.bigBlob = true;
   r = await w.pdhImage.prepare([mk('k.jpg', 'image/jpeg', 2 * MB, 3000, 2000)]);
   assert.strictEqual(r.shrunk, 1);
+
+  // --- Korrekturrunde 2 ---
+  const pdfs = n => [...Array(n)].map((_, i) => mk('d' + i + '.pdf', 'application/pdf', 18 * MB));
+  // Gesamtgrenze je Feld: Anhangsdienst 60, sonstige 64 (nginx), data-max-total nach Angabe
+  w = load(path);
+  el = w.input({ onchange: "uploadFiles(this,'ticket','1')" }, pdfs(4));
+  el.dispatchEvent(new w.Event('change', { bubbles: true })); await tick(); await tick();
+  assert.ok(w.errors.some(e => /höchstens 60 MB auf einmal/.test(e)), w.errors.join('\n'));
+  w = load(path);
+  el = w.input({}, pdfs(4)); // 72 MB, Feld ohne Anhangsdienst: 64 MB
+  el.dispatchEvent(new w.Event('change', { bubbles: true })); await tick(); await tick();
+  assert.ok(w.errors.some(e => /höchstens 64 MB auf einmal/.test(e)), w.errors.join('\n'));
+  assert.deepStrictEqual(el.calls, [['d0.pdf', 'd1.pdf', 'd2.pdf']]);
+  w = load(path);
+  el = w.input({ 'data-max-total': '100' }, pdfs(4)); // erlaubt: ein eigener Server nimmt mehr
+  el.dispatchEvent(new w.Event('change', { bubbles: true }));
+  assert.strictEqual(el.calls.length, 1, 'keine Arbeit nötig, geht direkt durch');
+  assert.strictEqual(w.pdhImage.totalFor(w.input({}, [])), 64 * MB);
+  // genau 60 MB zusammen: erlaubt
+  w = load(path);
+  const three = () => [1, 2, 3].map(i => mk('p' + i + '.pdf', 'application/pdf', 20 * MB));
+  el = w.input({}, three());
+  el.dispatchEvent(new w.Event('change', { bubbles: true }));
+  assert.strictEqual(el.calls.length, 1);
+
+  // data-no-shrink + eigene Grenze: nicht verkleinert, aber geprüft; ohne Grenze unberührt
+  w = load(path);
+  el = w.input({ accept: 'image/*', 'data-no-shrink': '', 'data-max-mb': '8' }, [mk('wand.jpg', 'image/jpeg', 6 * MB, 3840, 2160)]);
+  el.dispatchEvent(new w.Event('change', { bubbles: true }));
+  assert.strictEqual(el.calls.length, 1, '6 MB unter der Grenze: unverändert durch'); assert.strictEqual(el.files[0].size, 6 * MB);
+  assert.strictEqual(w.canvases.length, 0);
+  el = w.input({ accept: 'image/*', 'data-no-shrink': '', 'data-max-mb': '5' }, [mk('wand.jpg', 'image/jpeg', 6 * MB, 3840, 2160)]);
+  el.dispatchEvent(new w.Event('change', { bubbles: true })); await tick(); await tick();
+  assert.strictEqual(el.calls.length, 0); assert.strictEqual(el.value, '');
+  assert.ok(w.errors.some(e => /höchstens 5 MB/.test(e)));
+  assert.strictEqual(w.canvases.length, 0, 'auch dann nicht gezeichnet');
+
+  // failText mit Dateinamen
+  w = load(path);
+  assert.ok(/zusammen höchstens 60 MB\. \(?.*a\.jpg, b\.pdf/.test(w.pdhImage.failText(413, [{ name: 'a.jpg' }, 'b.pdf'])), w.pdhImage.failText(413, ['a.jpg', 'b.pdf']));
+
+  // ohne DataTransfer: Original durchreichen, keine Erfolgsmeldung
+  w = load(path); delete w.DataTransfer;
+  const orig6 = mk('f.jpg', 'image/jpeg', 6 * MB, 4000, 3000);
+  el = w.input({ accept: 'image/*' }, [orig6]);
+  el.dispatchEvent(new w.Event('change', { bubbles: true })); await tick(); await tick();
+  assert.strictEqual(el.calls.length, 1); assert.strictEqual(el.files[0], orig6, 'Original weitergegeben');
+  assert.ok(!w.statuses.some(s => /Bilder verkleinert/.test(s)), 'keine Erfolgsmeldung');
+  assert.strictEqual(w.statuses[w.statuses.length - 1], 'ok:Bereit', 'Statusleiste zurückgesetzt');
+  // ohne DataTransfer, aber eine Datei abgelehnt: Meldung und leeres Feld
+  el = w.input({}, [mk('riesig.pdf', 'application/pdf', 30 * MB), mk('ok.pdf', 'application/pdf', MB)]);
+  el.dispatchEvent(new w.Event('change', { bubbles: true })); await tick(); await tick();
+  assert.strictEqual(el.calls.length, 0); assert.strictEqual(el.value, '');
+  assert.ok(w.errors.some(e => /riesig\.pdf/.test(e)));
+
+  // überholte Aufbereitung: Statusleiste wird aufgeräumt (neue Auswahl ohne Arbeit / leer)
+  w = load(path);
+  el = w.input({ accept: 'image/*' }, [mk('alt.jpg', 'image/jpeg', 6 * MB, 4000, 3000)]);
+  el.dispatchEvent(new w.Event('change', { bubbles: true }));
+  el.files = [mk('neu.jpg', 'image/jpeg', 100 * 1024, 100, 100)];
+  el.dispatchEvent(new w.Event('change', { bubbles: true }));
+  assert.strictEqual(w.statuses[w.statuses.length - 1], 'ok:Bereit', 'nach neuer Auswahl ohne Arbeit nicht mehr „wird verkleinert“');
+  await tick(); await tick(); await tick();
+  w = load(path);
+  el = w.input({ accept: 'image/*' }, [mk('alt.jpg', 'image/jpeg', 6 * MB, 4000, 3000)]);
+  el.dispatchEvent(new w.Event('change', { bubbles: true }));
+  el.files = [];
+  el.dispatchEvent(new w.Event('change', { bubbles: true }));
+  assert.strictEqual(w.statuses[w.statuses.length - 1], 'ok:Bereit', 'auch bei leerer Auswahl');
   console.log('ok');
 })().catch(e => { console.error(e); process.exit(1); });
