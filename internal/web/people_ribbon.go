@@ -52,9 +52,7 @@ func (h *Handler) peopleActsFor(r *http.Request, target string) peopleActs {
 	}
 	view, editMaster, manage, self := h.userAccess(r, target, string(u.Role))
 	if !view {
-		deny := no("Diese Person darfst du nicht ansehen.")
-		a.Edit, a.Perms, a.Role, a.Deactivate, a.Password = deny, deny, deny, deny, deny
-		return a
+		return a // nicht sichtbar = unbekannt: dieselbe Antwort, kein Hinweis auf das Konto (N2)
 	}
 	rank := no("Dafür ist ein höherer Rang nötig.")
 	mu := h.canManageUsers(r)
