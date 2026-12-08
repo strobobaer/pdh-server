@@ -170,6 +170,7 @@ type historyRow struct {
 // Fremdsysteme können einen unbekannten liefern, der als „Sonstige Änderung“ erscheint.
 var historyActionLabels = map[string]string{
 	"create": "Angelegt", "created": "Angelegt", "update": "Geändert", "updated": "Geändert",
+	"option_added": "Auswahlwert ergänzt",
 	"status": "Status geändert", "resolved": "Abgeschlossen", "ended": "Beendet", "switched": "Umgestellt",
 	"fault": "Störung", "ticket": "Ticket verknüpft", "people": "Zuständigkeit geändert",
 	"category": "Kategorie geändert", "archive": "Archiviert", "work": "Arbeitsschritt erfasst",

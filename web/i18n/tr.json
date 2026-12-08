@@ -2773,5 +2773,15 @@
  "Schlauchleitung": "Hortum hattı",
  "Fuhrpark": "Araç filosu",
  "Druckgeräte & Hydraulik": "Basınçlı cihazlar ve hidrolik",
- "Maschinen": "Makineler"
+ "Maschinen": "Makineler",
+  "Neuen Eintrag anlegen": "Yeni kayıt ekle",
+  "Name des neuen Eintrags": "Yeni kaydın adı",
+  "Bitte einen Namen eingeben": "Lütfen bir ad girin",
+  "Nicht angelegt": "Oluşturulmadı",
+  "– auswählen –": "– seçin –",
+  "Keine Berechtigung, Auswahlwerte zu ergänzen": "Seçim değeri ekleme yetkiniz yok",
+  "Auswahlfeld nicht gefunden": "Seçim alanı bulunamadı",
+  "Der Name ist zu lang (höchstens 100 Zeichen)": "Ad çok uzun (en fazla 100 karakter)",
+  "Nicht angelegt – bitte erneut versuchen": "Oluşturulmadı – lütfen yeniden deneyin",
+  "Diesen Eintrag gibt es schon": "Bu kayıt zaten var"
 }

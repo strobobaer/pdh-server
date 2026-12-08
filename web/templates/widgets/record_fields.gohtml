@@ -63,10 +63,7 @@
         <label class="form-label">{{.Name}}{{if .Unit}} ({{.Unit}}){{end}}{{if .Required}} <span class="rf-req">*</span>{{end}}</label>
         {{if eq .Type "textarea"}}<textarea name="f_{{.ID}}" class="form-input" rows="3" {{if .Required}}required{{end}}>{{.Value}}</textarea>
         {{else if eq .Type "select"}}
-          <select name="f_{{.ID}}" class="form-input" {{if .Required}}required{{end}}>
-            <option value="">– auswählen –</option>
-            {{$v := .Value}}{{range .Options}}<option value="{{.Value}}" {{if eq .Value $v}}selected{{end}}>{{.Value}}</option>{{end}}
-          </select>
+          {{template "select-add" (dict "ID" .ID "CanAdd" $d.CanAddOption "Name" (printf "f_%s" .ID) "Required" .Required "Value" .Value "Options" .Options)}}
         {{else if eq .Type "checkbox"}}
           <input type="hidden" name="present_{{.ID}}" value="1">
           <label style="font-size:13px;display:flex;gap:6px;align-items:center"><input type="checkbox" name="f_{{.ID}}" value="1" {{if eq .Value "1"}}checked{{end}}> Ja</label>

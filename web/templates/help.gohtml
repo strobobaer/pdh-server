@@ -2393,6 +2393,13 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p>Feldsätze sind Zusatzfelder, die eure Administration festlegt – z. B. bei Motoren „Leistung“ und „Schutzart“. Sie erscheinen im Reiter <b>Feldsätze</b>; dort auf <b>Bearbeiten</b> klicken, ausfüllen, speichern.</p>
   <p>Ein Feldsatz gilt entweder für einzelne ausgewählte Datensätze oder automatisch (für alle oder eine bestimmte Kategorie).</p>
   <p><b>Felder aus einem Fremdsystem:</b> Feldsätze, die zu einem Fremdsystem gehören (z. B. über einen Vorschlag aus dem <a href="#hb-mcp">KI-Zugang</a>), zeigen an der Anlage die Zeile <b>Felder aus …</b> mit dem Namen des Systems, z. B. „Felder aus SAP PM“. Solche Vorschläge legt erst an, wer „Feldsätze verwalten“ hat, auf der Seite <b>KI-Vorschlag</b>.</p>
+  <div class="hb-howto"><b><i class="ti ti-plus"></i> So legst du einen neuen Eintrag in einem Auswahlfeld an</b>
+    <ol class="hb-steps">
+      <li>Im Reiter <b>Feldsätze</b> auf <b>Bearbeiten</b> klicken.</li>
+      <li>Rechts neben dem Auswahlfeld auf <b><i class="ti ti-plus"></i></b> klicken (Tooltip „Neuen Eintrag anlegen“).</li>
+      <li>Den Namen eintragen und <b>Anlegen</b> klicken. Der Eintrag ist sofort im Feld gewählt und steht danach für alle zur Auswahl.</li>
+    </ol>
+    <p>Das <b><i class="ti ti-plus"></i></b> siehst du nur mit dem Recht <b>Auswahlwerte in Auswahlfeldern ergänzen</b> (Administration → Rollen &amp; Berechtigungen, Gruppe Stammdaten); es gilt für alle Abteilungen, weil Auswahlwerte für alle gelten. Gibt es den Namen schon (egal ob groß oder klein geschrieben), meldet PDH das und legt nichts doppelt an. Wer und wann ergänzt hat, steht im Verlauf des Feldsatzes.</p></div>
   <h3>Module <i class="ti ti-refresh" title="automatisch aus dem System"></i></h3>
   <ul>{{range .FieldModules}}<li>{{.Label}}{{if .MatchLabel}} – automatisch nach {{.MatchLabel}}{{end}}</li>{{end}}</ul>
   <h3>Feldtypen <i class="ti ti-refresh" title="automatisch aus dem System"></i></h3>

@@ -2773,5 +2773,15 @@
  "Schlauchleitung": "Furtun",
  "Fuhrpark": "Parc auto",
  "Druckgeräte & Hydraulik": "Aparate sub presiune și hidraulică",
- "Maschinen": "Utilaje"
+ "Maschinen": "Utilaje",
+  "Neuen Eintrag anlegen": "Adaugă o intrare nouă",
+  "Name des neuen Eintrags": "Numele noii intrări",
+  "Bitte einen Namen eingeben": "Introduceți un nume",
+  "Nicht angelegt": "Nu a fost creat",
+  "– auswählen –": "– alegeți –",
+  "Keine Berechtigung, Auswahlwerte zu ergänzen": "Nu aveți dreptul să adăugați valori de selecție",
+  "Auswahlfeld nicht gefunden": "Câmpul de selecție nu a fost găsit",
+  "Der Name ist zu lang (höchstens 100 Zeichen)": "Numele este prea lung (maximum 100 de caractere)",
+  "Nicht angelegt – bitte erneut versuchen": "Nu a fost creat – încercați din nou",
+  "Diesen Eintrag gibt es schon": "Această intrare există deja"
 }

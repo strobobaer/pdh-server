@@ -2773,5 +2773,15 @@
  "Schlauchleitung": "Hose line",
  "Fuhrpark": "Fleet",
  "Druckgeräte & Hydraulik": "Pressure devices & hydraulics",
- "Maschinen": "Machines"
+ "Maschinen": "Machines",
+  "Neuen Eintrag anlegen": "Add a new entry",
+  "Name des neuen Eintrags": "Name of the new entry",
+  "Bitte einen Namen eingeben": "Please enter a name",
+  "Nicht angelegt": "Not created",
+  "– auswählen –": "– select –",
+  "Keine Berechtigung, Auswahlwerte zu ergänzen": "You are not allowed to add selection values",
+  "Auswahlfeld nicht gefunden": "Selection field not found",
+  "Der Name ist zu lang (höchstens 100 Zeichen)": "The name is too long (100 characters at most)",
+  "Nicht angelegt – bitte erneut versuchen": "Not created – please try again",
+  "Diesen Eintrag gibt es schon": "This entry already exists"
 }

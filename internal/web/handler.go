@@ -949,6 +949,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/records/comments/{module}/{id}", h.RecordCommentsWeb)
 	r.Post("/records/comments/{module}/{id}", h.RecordCommentsAddWeb)
 	r.Post("/records/fields/{module}/{id}", h.RecordFieldsSaveWeb)
+	r.Post("/fieldsets/fields/{fieldID}/options", h.FieldOptionQuickAddWeb) // „+“ am Auswahlfeld (fieldsets_options.go); in gateRules gesichert
 	// Kopfleiste: Kategorien (#) + Stammdaten-Status (Sperren/Deaktivieren/Loeschvormerkung)
 	r.Get("/records/meta/{module}/{id}", h.RecordMetaWeb)
 	r.Post("/records/state/{module}/{id}", h.RecordStateWeb)

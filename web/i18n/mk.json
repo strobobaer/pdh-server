@@ -2773,5 +2773,15 @@
  "Schlauchleitung": "Црево",
  "Fuhrpark": "Возен парк",
  "Druckgeräte & Hydraulik": "Уреди под притисок и хидраулика",
- "Maschinen": "Машини"
+ "Maschinen": "Машини",
+  "Neuen Eintrag anlegen": "Додај нов запис",
+  "Name des neuen Eintrags": "Име на новиот запис",
+  "Bitte einen Namen eingeben": "Внесете име",
+  "Nicht angelegt": "Не е создадено",
+  "– auswählen –": "– изберете –",
+  "Keine Berechtigung, Auswahlwerte zu ergänzen": "Немате дозвола да додавате вредности за избор",
+  "Auswahlfeld nicht gefunden": "Полето за избор не е пронајдено",
+  "Der Name ist zu lang (höchstens 100 Zeichen)": "Името е предолго (највеќе 100 знаци)",
+  "Nicht angelegt – bitte erneut versuchen": "Не е создадено – обидете се повторно",
+  "Diesen Eintrag gibt es schon": "Овој запис веќе постои"
 }
