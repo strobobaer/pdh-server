@@ -219,10 +219,13 @@ func checkSize(r *http.Request) error {
 	}
 	// alle Dateiteile aller Felder zählen; eine Einzeldatei über der Grenze lehnt die ganze Anfrage ab
 	var total int64
-	var tooBig []string
+	var tooBig, names []string
 	for _, fhs := range r.MultipartForm.File {
 		for _, fh := range fhs {
 			total += fh.Size
+			if len(names) < 10 {
+				names = append(names, fh.Filename)
+			}
 			if fh.Size > MaxFileBytes {
 				tooBig = append(tooBig, fmt.Sprintf("%s (%.1f MB)", fh.Filename, float64(fh.Size)/(1<<20)))
 			}
@@ -232,7 +235,7 @@ func checkSize(r *http.Request) error {
 		return &ErrTooLarge{Msg: fmt.Sprintf("Datei zu groß: %s – höchstens %d MB je Datei.", strings.Join(tooBig, ", "), MaxFileBytes>>20)}
 	}
 	if total > MaxTotalBytes {
-		return &ErrTooLarge{Msg: fmt.Sprintf("Die Dateien sind zusammen zu groß – höchstens %d MB auf einmal.", MaxTotalBytes>>20)}
+		return &ErrTooLarge{Msg: fmt.Sprintf("Die Dateien sind zusammen zu groß (%.1f MB: %s) – höchstens %d MB auf einmal.", float64(total)/(1<<20), strings.Join(names, ", "), MaxTotalBytes>>20)}
 	}
 	return nil
 }

@@ -51,7 +51,7 @@ func TestUploadTooLargeIs413(t *testing.T) {
 		t.Errorf("Text: %q", got.Error)
 	}
 
-	// die ganze Anfrage über 65 MB
+	// eine einzelne Datei sprengt schon den Rumpf der Anfrage (über 64 MB): Satz zur Anfragegröße
 	w = httptest.NewRecorder()
 	h.Upload(w, uploadRequest(t, MaxRequestBytes+(2<<20), "riesig.pdf"))
 	if w.Code != http.StatusRequestEntityTooLarge {
@@ -60,6 +60,27 @@ func TestUploadTooLargeIs413(t *testing.T) {
 	_ = json.Unmarshal(w.Body.Bytes(), &got)
 	if !strings.Contains(got.Error, "60 MB") {
 		t.Errorf("Text: %q", got.Error)
+	}
+
+	// vier Dateien zu je 15 MiB + 1 Byte: jede unter 20 MiB, zusammen knapp über 60 MiB (und noch im Rumpf von
+	// 61 MiB): „zusammen“ und die Namen aller Einzeldateien im Satz
+	w = httptest.NewRecorder()
+	req := multipartRequest(15728641, 15728641, 15728641, 15728641)
+	rc := chi.NewRouteContext()
+	rc.URLParams.Add("refType", "ticket")
+	rc.URLParams.Add("refID", "abc")
+	h.Upload(w, req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rc)))
+	if w.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("Status %d: %s", w.Code, w.Body)
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &got)
+	if !strings.Contains(got.Error, "zusammen zu groß") || !strings.Contains(got.Error, "60.0 MB") {
+		t.Errorf("Text: %q", got.Error)
+	}
+	for _, n := range []string{"fa.pdf", "fb.pdf", "fc.pdf", "fd.pdf"} {
+		if !strings.Contains(got.Error, n) {
+			t.Errorf("Name %s fehlt: %q", n, got.Error)
+		}
 	}
 }
 
