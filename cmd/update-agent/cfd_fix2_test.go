@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -131,5 +132,72 @@ func TestCfdCleanByRedactsAfterStripping(t *testing.T) {
 	}
 	if got := cfdRedact(`run --token "ab\"cd geheim123" --no-autoupdate`); strings.Contains(got, "geheim123") || strings.Contains(got, "cd") || !strings.Contains(got, "--no-autoupdate") {
 		t.Errorf("maskiertes Anführungszeichen: %q", got)
+	}
+}
+
+// D2: Lief der Dienst vorher und der Neustart nach dem Fehlschlag scheitert, steht das im Ergebnis – nicht „nichts geändert“.
+func TestCfdServiceRestartFailureReported(t *testing.T) {
+	failUnit := func(s *cfdSc) {
+		key := s.key("2026.12.0", false, false)
+		s.onUnit(key, "", "x", errors.New("exit status 1"))
+		s.f.on[key] = func() { cfdSetSvc(s.f, "inactive") } // das Paket hat den Dienst gestoppt, die Version blieb
+	}
+	t.Run("Start scheitert", func(t *testing.T) {
+		s := newCfdSc(t)
+		failUnit(s)
+		s.f.err["systemctl start cloudflared"] = errors.New("exit status 1")
+		s.start("2026.12.0", false)
+		j := s.run(30, 6*time.Second)
+		if j.Outcome != cfdOutBroken || strings.Contains(j.Result, "nichts geändert") || !strings.Contains(j.Result, "nicht wieder starten") {
+			t.Fatalf("%+v", j)
+		}
+		if j.ConsoleCmd != "sudo systemctl start cloudflared" {
+			t.Errorf("Konsolenbefehl %q", j.ConsoleCmd)
+		}
+		if n := s.called("systemctl start cloudflared"); n != 1 {
+			t.Errorf("Dienst %d-mal gestartet", n)
+		}
+	})
+	t.Run("lief vorher nicht", func(t *testing.T) {
+		s := newCfdSc(t)
+		cfdSetSvc(s.f, "inactive")
+		failUnit(s)
+		s.f.err["systemctl start cloudflared"] = errors.New("exit status 1")
+		s.start("2026.12.0", false)
+		j := s.run(30, 6*time.Second)
+		if j.Outcome != cfdOutFailed || !strings.Contains(j.Result, "nichts geändert") {
+			t.Fatalf("%+v", j)
+		}
+		if n := s.called("systemctl start"); n != 0 {
+			t.Errorf("gestoppter Dienst gestartet (%d)", n)
+		}
+	})
+}
+
+// D3: Eine Rücknahme (Paketquelle) von Hand festgehaltener Version merkt kein PDH-Festhalten – das nächste Update fragt.
+func TestCfdRollbackKindManualHoldNotHeld(t *testing.T) {
+	s := newCfdSc(t)
+	s.repo()
+	s.afterUpdate()
+	s.f.mu.Lock()
+	s.f.status = "hold ok installed" // von Hand festgehalten
+	s.f.mu.Unlock()
+	s.tunnel("2026.12.0", "4", 200)
+	rb := s.key("2026.11.2", true, true) // hebt das Festhalten von Hand auf, die Einheit hält danach wieder fest
+	s.onUnit(rb, "2026.11.2", "", nil)
+	if j, err := s.startKind(cfdKindRollback, true); err != nil || !j.ManualHold || j.Art != cfdArtRepo {
+		t.Fatalf("%v %+v", err, j)
+	}
+	s.tunnel("2026.11.2", "4", 200)
+	if j := s.run(30, 6*time.Second); j.Outcome != cfdOutOK {
+		t.Fatalf("%+v", j)
+	}
+	if _, st := s.a.cfdSnapshot(); st.Held {
+		t.Error("von Hand festgehalten, aber als PDH-Festhalten gemerkt")
+	}
+	_, err := s.a.startCfdJob(t.Context(), cfdUpdateReq("2026.12.0"))
+	var nc *cfdNeedConfirm
+	if !errors.As(err, &nc) || !strings.Contains(nc.Reason, "von Hand festgehalten") {
+		t.Fatalf("nächstes Update fragt nicht nach dem Festhalten: %v", err)
 	}
 }

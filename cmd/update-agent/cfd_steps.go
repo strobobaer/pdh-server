@@ -389,7 +389,11 @@ func (a *updateAgent) cfdInstallFailed(ctx context.Context, j *cfdJob, out []byt
 	cfdLogOut(out)
 	inst := a.cfdDetect(ctx)
 	if inst.Err == "" && inst.Art == j.Art && inst.Version == j.From {
-		a.cfdEnsureRunning(ctx, j)
+		if !a.cfdEnsureRunning(ctx, j) { // das Paket hat den Dienst gestoppt und er ließ sich nicht wieder starten
+			j.ConsoleCmd = cfdStartCmd
+			a.cfdFinish(j, cfdOutBroken, "Einspielen fehlgeschlagen – der Dienst cloudflared ließ sich nicht wieder starten. Tunnel gestört: bitte an der Konsole prüfen")
+			return
+		}
 		a.cfdFinish(j, cfdOutFailed, "Einspielen fehlgeschlagen – nichts geändert")
 		return
 	}
@@ -398,20 +402,27 @@ func (a *updateAgent) cfdInstallFailed(ctx context.Context, j *cfdJob, out []byt
 
 // cfdEnsureRunning: lief der Dienst vor dem Auftrag und ist er jetzt aus (das Paket hat ihn gestoppt, try-restart
 // startet keinen gestoppten Dienst), startet der Agent ihn wieder. Einen vorher gestoppten Dienst nie.
-func (a *updateAgent) cfdEnsureRunning(ctx context.Context, j *cfdJob) {
+// false = der Dienst sollte laufen, tut es aber nach dem Startversuch nicht.
+func (a *updateAgent) cfdEnsureRunning(ctx context.Context, j *cfdJob) bool {
 	if !j.WasRunning {
-		return
+		return true
 	}
 	svc, err := a.cfdServiceState(ctx)
 	if err != nil || svc.Active || svc.Activating {
-		return
+		return true
 	}
 	rctx, cancel := context.WithTimeout(ctx, cfdRestartWait)
 	defer cancel()
 	if _, err := a.cfdExecT(rctx, cfdRestartWait, "systemctl", "start", "cloudflared"); err != nil {
 		log.Printf("cloudflared: systemctl start: %s", cfdRedact(err.Error()))
+		return false
 	}
+	svc, err = a.cfdServiceState(ctx)
+	return err != nil || svc.Active || svc.Activating
 }
+
+// cfdStartCmd: Befehl für die Konsole, wenn der Agent den Dienst nicht wieder starten konnte.
+const cfdStartCmd = "sudo systemctl start cloudflared"
 
 // cfdInstalled: das Einspielen ist durch; die Version muss stimmen.
 func (a *updateAgent) cfdInstalled(ctx context.Context, j *cfdJob, out []byte, persist func() error) {
