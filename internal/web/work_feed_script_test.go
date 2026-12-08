@@ -16,7 +16,10 @@ func TestFeedScriptBehaviour(t *testing.T) {
 	if err != nil {
 		t.Skip("node nicht gefunden")
 	}
-	b, err := json.Marshal(map[string]string{"feed": feedRender(t, "wa-feed", feedTestData())})
+	ask := feedTestData()
+	ask.ID = "idA"
+	ask.CanComplete, ask.Posted = true, "resolution"
+	b, err := json.Marshal(map[string]string{"feed": feedRender(t, "wa-feed", feedTestData()), "ask": feedRender(t, "wa-feed", ask)})
 	if err != nil {
 		t.Fatal(err)
 	}

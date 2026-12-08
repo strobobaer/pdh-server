@@ -61,6 +61,29 @@ func TestWorkFeedRender(t *testing.T) {
 	}
 }
 
+// Frage „Vorgang jetzt beenden?“: nur nach einer Lösung und nur mit Recht zum Fertigstellen.
+func TestWorkFeedAskDialog(t *testing.T) {
+	d := feedTestData()
+	if out := feedRender(t, "wa-feed", d); strings.Contains(out, "wa-feed-ask") || strings.Contains(out, "data-can-complete") || strings.Contains(out, "data-posted") {
+		t.Error("ohne Recht und ohne Ergänzung keine Frage")
+	}
+	d.Posted = "resolution"
+	if out := feedRender(t, "wa-feed", d); strings.Contains(out, "wa-feed-ask") {
+		t.Error("ohne Recht zum Fertigstellen keine Frage")
+	}
+	d.CanComplete = true
+	out := feedRender(t, "wa-feed", d)
+	for _, want := range []string{`data-can-complete="1"`, `data-posted="resolution"`, `<dialog class="wa-feed-ask"`, `data-ask="yes"`, `data-ask="no"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("ohne %q", want)
+		}
+	}
+	d.Posted = "comment"
+	if out := feedRender(t, "wa-feed", d); strings.Contains(out, "wa-feed-ask") {
+		t.Error("ein Kommentar fragt nicht nach dem Beenden")
+	}
+}
+
 func TestWorkFeedEscapes(t *testing.T) {
 	out := feedRender(t, "wa-feed", feedTestData())
 	if strings.Contains(out, "<script>alert") || !strings.Contains(out, "&lt;script&gt;") {

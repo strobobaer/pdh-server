@@ -164,6 +164,7 @@ func (h *Handler) WorkFeedAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	nd.Focus = true
+	nd.Posted = art
 	w.Header().Set("Cache-Control", "no-store")
 	h.renderFragment(w, "wa-feed", nd)
 }

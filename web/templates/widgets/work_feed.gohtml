@@ -6,7 +6,7 @@
   (wa-feed-section) ersetzt sich bei „Weitere laden“ selbst.
 */}}
 {{define "wa-feed"}}
-<div class="wa-feed" data-wa-feed-for="{{.ID}}" data-wa-feed-kind="{{.Kind.Key}}" data-wa-feed-write="{{if .CanWrite}}1{{else}}0{{end}}">
+<div class="wa-feed" data-wa-feed-for="{{.ID}}" data-wa-feed-kind="{{.Kind.Key}}" data-wa-feed-write="{{if .CanWrite}}1{{else}}0{{end}}"{{if .CanComplete}} data-can-complete="1"{{end}}{{if .Posted}} data-posted="{{.Posted}}"{{end}}>
   <div class="wa-feed-head">
     <div class="wa-brief-flags">
       <span class="badge {{.StatusClass}}">{{.StatusLabel}}</span>
@@ -36,6 +36,15 @@
     <button type="submit" class="btn btn-small btn-primary"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Hinzufügen"}}</button>
   </form>
   {{else if .Archived}}<p class="rec-sub wa-feed-note">{{t "Archivierter Vorgang – nur lesen."}}</p>{{end}}
+  {{if and .CanComplete (eq .Posted "resolution")}}
+  <dialog class="wa-feed-ask" aria-label="{{t "Vorgang jetzt beenden?"}}">
+    <p class="wa-feed-ask-q">{{t "Lösung eingetragen. Vorgang jetzt beenden?"}}</p>
+    <div class="wa-feed-ask-btns">
+      <button type="button" class="btn btn-small btn-primary" data-ask="yes">{{t "Ja, beenden"}}</button>
+      <button type="button" class="btn btn-small" data-ask="no">{{t "Nein, offen lassen"}}</button>
+    </div>
+  </dialog>
+  {{end}}
   {{range .Sections}}{{template "wa-feed-section" (dict "Lang" $d.Lang "Kind" $d.Kind.Key "ID" $d.ID "S" .)}}{{end}}
 </div>
 {{end}}

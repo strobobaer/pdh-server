@@ -10,6 +10,10 @@
 .wa-feed-text{white-space:pre-wrap;overflow-wrap:anywhere}
 .wa-feed-body a{overflow-wrap:anywhere}
 .wa-feed-empty{margin:0}
+.wa-feed-ask{max-width:min(24rem,calc(100vw - 2*var(--sp-4)));padding:var(--sp-4);border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg);color:var(--text);box-shadow:var(--shadow-flyout)}
+.wa-feed-ask::backdrop{background:color-mix(in oklab,var(--text) 35%,transparent)}
+.wa-feed-ask-q{margin:0 0 var(--sp-3);font-weight:600}
+.wa-feed-ask-btns{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
 .wa-feed-open{display:inline-block;margin-top:var(--sp-2)}
 .wa-feed-more{margin-top:var(--sp-2)}
 .wa-feed-add{display:flex;flex-direction:column;gap:var(--sp-2)}

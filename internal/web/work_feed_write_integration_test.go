@@ -187,6 +187,49 @@ func TestWorkFeedAddMaintenance(t *testing.T) {
 	}
 }
 
+// Nach einer Lösung kommt die Frage „Vorgang jetzt beenden?“ nur mit Recht zum Fertigstellen
+// (Bearbeiten-Recht in der Abteilung oder beteiligt), nur bei offenem, nicht archiviertem Vorgang.
+func TestWorkFeedAskCanComplete(t *testing.T) {
+	e := newWFEnv(t)
+	e.h.tmpl = loadTestTemplates(t)
+	editor := e.roleUser("wfaske", e.deptA)
+	e.grant(editor.ID, "tickets.edit", e.deptA, true)
+	viewer := e.roleUser("wfaskv", e.deptA) // sieht nur
+	e.warm()
+	id := e.ticket("Frage beenden", "open", e.other)
+	e.exec(`UPDATE tickets SET infrastructure_id = $2::uuid WHERE id = $1::uuid`, id, e.infraA)
+	h := feedRouter(e)
+	get := func(u *users.User) string {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, withUser(httptest.NewRequest("GET", "/work/ticket/"+id+"/feed", nil), u))
+		return rec.Body.String()
+	}
+
+	rec := feedPost(h, editor, "ticket", id, feedForm("resolution", "Filter getauscht"), nil)
+	for _, want := range []string{`data-can-complete="1"`, `data-posted="resolution"`, `wa-feed-ask`} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("Lösung mit Recht: ohne %q", want)
+		}
+	}
+	if b := feedPost(h, editor, "ticket", id, feedForm("comment", "nur Kommentar"), nil).Body.String(); strings.Contains(b, "wa-feed-ask") || !strings.Contains(b, `data-can-complete="1"`) {
+		t.Error("Kommentar: keine Frage, aber Fertigstellen bleibt möglich")
+	}
+	if b := get(editor); strings.Contains(b, "data-posted") || strings.Contains(b, "wa-feed-ask") {
+		t.Error("beim Laden gibt es nie die Frage")
+	}
+	if b := get(viewer); strings.Contains(b, "data-can-complete") {
+		t.Error("Betrachter darf nicht fertig melden")
+	}
+	e.exec(`UPDATE tickets SET status = 'closed' WHERE id = $1::uuid`, id)
+	if b := get(editor); strings.Contains(b, "data-can-complete") {
+		t.Error("erledigt: keine Frage")
+	}
+	e.exec(`UPDATE tickets SET archived_at = now() WHERE id = $1::uuid`, id)
+	if b := get(editor); strings.Contains(b, "data-can-complete") || strings.Contains(b, "Meldung ergänzen") {
+		t.Error("erledigt und archiviert: keine Frage, kein Feld")
+	}
+}
+
 func TestWorkFeedAddOnce(t *testing.T) {
 	e := newWFEnv(t)
 	e.h.tmpl = loadTestTemplates(t)

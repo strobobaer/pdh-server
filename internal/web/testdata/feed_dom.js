@@ -92,6 +92,53 @@ const feedFor = id => fx.feed.replace(/data-wa-feed-for="[^"]*"/, 'data-wa-feed-
     assert.ok(p.host.textContent.includes('konnten nicht geladen werden'), 'Fehlertext');
   }
 
+  // ── Lösung eingetragen: Frage „Vorgang jetzt beenden?“ ──
+  const askIn = () => {
+    const q = load(() => true);
+    const done = [];
+    q.window.pdhComplete = (kind, id, cb, o) => done.push({ kind, id, cb, o });
+    q.host.setAttribute('data-feed-host', '');
+    q.host.innerHTML = fx.ask;
+    const feed = q.host.querySelector('.wa-feed');
+    return Object.assign(q, { done, feed, dlg: feed.querySelector('dialog.wa-feed-ask') });
+  };
+  p = askIn();
+  assert.strictEqual(p.window.pdhFeed.ask(p.feed), true, 'Frage erscheint');
+  assert.ok('open' in p.dlg.attrs, 'Dialog offen');
+  p.dlg.querySelector('[data-ask="yes"]').click();
+  assert.strictEqual(p.done.length, 1, 'Ja startet den Assistenten');
+  assert.strictEqual(p.done[0].kind, 'ticket');
+  assert.strictEqual(p.done[0].id, 'idA');
+  assert.ok(!('open' in p.dlg.attrs), 'Dialog nach Ja zu');
+  p.done[0].cb(); // Vorgang erledigt: Baustein wird neu geladen
+  assert.strictEqual(p.calls[p.calls.length - 1].url, '/work/ticket/idA/feed');
+  assert.strictEqual(p.window.pdhFeed.ask(p.feed), false, 'Frage nur einmal');
+
+  p = askIn();
+  p.window.pdhFeed.ask(p.feed);
+  p.dlg.querySelector('[data-ask="no"]').click();
+  assert.strictEqual(p.done.length, 0, 'Nein ruft nichts');
+  assert.ok(!('open' in p.dlg.attrs), 'Dialog nach Nein zu');
+  assert.strictEqual(p.calls.length, 0);
+
+  p = askIn();
+  p.window.pdhFeed.ask(p.feed);
+  p.dlg.fire('cancel'); // Esc
+  assert.strictEqual(p.done.length, 0, 'Esc = Nein');
+  assert.ok(!('open' in p.dlg.attrs), 'Dialog nach Esc zu');
+
+  // ohne data-can-complete (Recht fehlt, erledigt, archiviert) oder ohne Lösung: keine Frage
+  p = askIn();
+  p.feed.removeAttribute('data-can-complete');
+  assert.strictEqual(p.window.pdhFeed.ask(p.feed), false, 'ohne Recht keine Frage');
+  assert.ok(!('open' in p.dlg.attrs));
+  p = askIn();
+  p.feed.setAttribute('data-posted', 'comment');
+  assert.strictEqual(p.window.pdhFeed.ask(p.feed), false, 'Kommentar fragt nicht');
+  p = load(() => true); // normaler Baustein ohne Dialog
+  p.host.innerHTML = fx.feed;
+  assert.strictEqual(p.window.pdhFeed.ask(p.host.querySelector('.wa-feed')), false);
+
   // ── Adresse: nur Buchstaben, Ziffern, _ und - ──
   p = load(() => true);
   p.window.pdhFeed.open(p.host, 'ticket', '../x?y');

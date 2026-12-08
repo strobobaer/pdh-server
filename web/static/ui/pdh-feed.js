@@ -79,7 +79,42 @@
     host.hidden = true;
   }
 
-  window.pdhFeed = { open: open, close: close, wide: wide, ensureHost: ensureHost };
+  // Nach einer Lösung (Server setzt data-posted="resolution" und data-can-complete="1"):
+  // „Vorgang jetzt beenden?“. Ja öffnet den Fertigstellen-Assistenten (er prüft Recht, Material
+  // und Zeit selbst) und lädt den Baustein danach neu, Nein und Esc lassen alles, wie es ist.
+  function ask(feed) {
+    if (!feed || feed.getAttribute('data-can-complete') !== '1' || feed.getAttribute('data-posted') !== 'resolution') return false;
+    var dlg = feed.querySelector('dialog.wa-feed-ask');
+    if (!dlg || dlg.pdhAsked) return false;
+    dlg.pdhAsked = true;
+    var host = feed.closest('[data-feed-host]');
+    var kind = safe(feed.getAttribute('data-wa-feed-kind')), id = safe(feed.getAttribute('data-wa-feed-for'));
+    var token = host && host.pdhFeedToken ? host.pdhFeedToken : '';
+    function shut() {
+      if (typeof dlg.close === 'function') dlg.close();
+      dlg.removeAttribute('open');
+    }
+    var yes = dlg.querySelector('[data-ask="yes"]'), no = dlg.querySelector('[data-ask="no"]');
+    if (yes) yes.addEventListener('click', function () {
+      shut();
+      if (typeof window.pdhComplete !== 'function') return;
+      window.pdhComplete(kind, id, function () { if (host) open(host, kind, id, { token: token }); }, { token: token });
+    });
+    if (no) no.addEventListener('click', shut);
+    dlg.addEventListener('cancel', shut);
+    if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
+    if (yes && typeof yes.focus === 'function') yes.focus();
+    return true;
+  }
+
+  window.pdhFeed = { open: open, close: close, wide: wide, ensureHost: ensureHost, ask: ask };
+
+  // Antwort auf „Hinzufügen“ mit htmx: neuer Baustein im DOM
+  document.addEventListener('htmx:load', function (e) {
+    var t = e.target;
+    if (!t || !t.querySelector) return;
+    ask(t.classList && t.classList.contains('wa-feed') ? t : t.querySelector('.wa-feed[data-posted]'));
+  });
 
   // Seiten ohne htmx (Leitstand): „Hinzufügen“ und „Weitere laden“ selbst ausführen, mit
   // derselben Anmeldung wie das Laden des Bausteins. Mit htmx übernimmt dieses.
@@ -111,6 +146,7 @@
     }).then(function (res) { if (!res.ok && res.status !== 409 && res.status !== 400 && res.status !== 403 && res.status !== 423) throw new Error(String(res.status)); return res.text(); }).then(function (html) {
       var cur = form.closest('.wa-feed');
       if (!cur || !swapIn(cur, '.wa-feed', html)) form.pdhBusy = false;
+      else ask(host.querySelector('.wa-feed'));
     }).catch(function () { form.pdhBusy = false; });
   });
   document.addEventListener('click', function (e) {

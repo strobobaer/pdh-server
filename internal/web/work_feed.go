@@ -50,7 +50,8 @@ type workFeedData struct {
 	Sections    []feedSection
 	CanWrite    bool
 	Kinds       []feedWriteKind
-	CanComplete bool
+	CanComplete bool   // Fertigstellen erlaubt wie im Menüband (Bearbeiten-Recht oder beteiligt), Vorgang offen
+	Posted      string // gerade ergänzte Art (nur Antwort auf POST) für die Frage „Vorgang jetzt beenden?“
 	Archived    bool
 	Open        bool   // Vorgang offen (nur dann gibt es das Feld „Meldung ergänzen“)
 	Error       string // Abweisung der letzten Eingabe (htmx)
@@ -60,6 +61,17 @@ type workFeedData struct {
 }
 
 func (d workFeedData) Language() string { return d.Lang }
+
+// feedMayComplete: darf die Person den Vorgang fertig melden? Wie die Taste „Fertigstellen“ im
+// Menüband: Bearbeiten-Recht der Art am Datensatz (mit Abteilung) oder beteiligt laut Assistent.
+func (h *Handler) feedMayComplete(r *http.Request, k workKind, id string) bool {
+	ck, ok := completionKinds[k.Key]
+	if !ok {
+		return false
+	}
+	can, _, _ := h.workRecPermFuncs(r, k.Module, id)
+	return can(ck.EditPerm) || h.completionInvolved(r, ck, id)
+}
 
 // feedHasCause: Ursache und Lösung gibt es nur bei Störung, Ticket und Aufgabe.
 func feedHasCause(k workKind) bool {
@@ -118,7 +130,7 @@ func (h *Handler) loadWorkFeed(r *http.Request, k workKind, id string, n map[str
 	d.Archived = h.recordArchived(ctx, k.Module, id)
 	open := workStatusOpen(k, peek.Status)
 	d.CanWrite = !d.Archived && h.canWriteAction(r, k.Module, id)
-	d.CanComplete = d.CanWrite && open && !k.NoCompletion
+	d.CanComplete = open && !d.Archived && !k.NoCompletion && h.feedMayComplete(r, k, id)
 	d.Open = open
 	if d.CanWrite && open {
 		d.Kinds = append(d.Kinds, feedWriteKind{"action", "Maßnahme"}, feedWriteKind{"comment", "Kommentar"})
