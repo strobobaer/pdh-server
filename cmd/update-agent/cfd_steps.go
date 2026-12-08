@@ -505,6 +505,11 @@ func (a *updateAgent) cfdRestartStep(ctx context.Context, j *cfdJob, persist fun
 	}
 	if rollback && !a.cfdEnsureRunning(ctx, j) { // der Dienst ließ sich nicht wieder starten: nicht 2 min warten
 		j.ConsoleCmd = cfdStartCmd
+		reason := j.Reason
+		if reason == "" {
+			reason = "Rückfall: der Dienst cloudflared ließ sich nicht wieder starten"
+		}
+		a.cfdMarkFailed(j.To, reason)
 		a.cfdFinish(j, cfdOutBroken, "Rückfall: der Dienst cloudflared ließ sich nicht wieder starten. Tunnel gestört: bitte an der Konsole prüfen")
 		return
 	}

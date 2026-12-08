@@ -26,4 +26,9 @@ func TestCfdRollbackRestartBrokenImmediately(t *testing.T) {
 	if got.Outcome != cfdOutBroken || got.ConsoleCmd != cfdStartCmd {
 		t.Fatalf("erwartet sofort gestört mit Befehl: %+v", got)
 	}
+	// K4: die gescheiterte Version ist vermerkt
+	_, st := s.a.cfdSnapshot()
+	if len(st.Failed) != 1 || st.Failed[0].Version != "2026.12.0" || st.Failed[0].Reason == "" {
+		t.Fatalf("gescheiterte Version nicht vermerkt: %+v", st.Failed)
+	}
 }
