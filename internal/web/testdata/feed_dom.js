@@ -11,6 +11,7 @@ const assert = require('assert');
 function load(matches) {
   const { body, document } = dom.open('<div id="host"></div><div id="host2"></div>');
   const calls = [], processed = [];
+  if (!document.addEventListener) document.addEventListener = () => {}; // Klick-Delegation: Verdrahtung prüft der Go-Test
   const window = {
     pdhT: s => s,
     matchMedia: q => ({ matches: matches(q) }),

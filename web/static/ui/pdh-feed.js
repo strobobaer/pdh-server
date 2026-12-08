@@ -58,4 +58,23 @@
   }
 
   window.pdhFeed = { open: open, close: close, wide: wide };
+
+  // Zeilen mit data-feed-kind/-id (Reiter „Vorgänge“ der Anlage): Klick zeigt die Meldungen im
+  // Wirt [data-feed-host] des nächsten [data-feed-scope]; erneuter Klick auf dieselbe Zeile schließt.
+  // Der Verweis auf den Titel öffnet weiter die Detailseite. Die Sicht entscheidet allein das
+  // Fragment (404 → Hinweis).
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var row = t.closest('[data-feed-kind]');
+    if (!row || t.closest('a, button, input, select, label, form')) return;
+    var scope = row.closest('[data-feed-scope]');
+    var host = scope ? scope.querySelector('[data-feed-host]') : null;
+    if (!host) return;
+    var same = row.classList.contains('wa-reading');
+    scope.querySelectorAll('.wa-reading').forEach(function (r) { r.classList.remove('wa-reading'); });
+    if (same) { close(host); return; }
+    row.classList.add('wa-reading');
+    open(host, row.getAttribute('data-feed-kind'), row.getAttribute('data-feed-id'));
+  });
 })();

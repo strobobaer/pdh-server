@@ -1129,6 +1129,7 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 .wa-card.wa-reading{outline:2px solid var(--accent);outline-offset:-1px}
 .wa-board-reader{margin-top:var(--sp-3);padding:var(--sp-3);border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg2);min-width:0;max-width:100%;overflow-wrap:anywhere}
 .wa-board-reader[hidden]{display:none}
+.ir-tbl tr[data-feed-kind]{cursor:pointer}.ir-tbl tr.wa-reading{outline:2px solid var(--accent);outline-offset:-1px}
 .wa-board-reader-bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-2)}
 .wa-board-reader-n{flex:1 1 12em;min-width:0;font-size:var(--fs-sm);color:var(--text)}
 .wa-board-reader-open[hidden]{display:none}
