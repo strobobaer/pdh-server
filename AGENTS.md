@@ -2634,6 +2634,17 @@ und 3 drückt bis auf Weiteres der Anwender.
     Test-Hinweis: `TestPeopleTreeSightIntegration` wird in einer wiederverwendeten Prüfdatenbank
     mit vielen Restbenutzern rot, auf frischer Datenbank grün.
 
+73. **0.82.130 Lesebereich „Meldungen des Vorgangs“** (vorläufige Nummer, Branch
+    `feature/vorgang-lesebereich`; Entwurf `docs/superpowers/specs/2026-12-08-vorgang-lesebereich-design.md`,
+    Plan `docs/superpowers/plans/2026-12-08-vorgang-lesebereich.md`, Ledger
+    `.superpowers/sdd/2026-12-08-vorgang-lesebereich/`; Migration 263 `work_comments`, vorläufig,
+    beim Merge neu nummerieren, kein neues Recht): Baustein `GET/POST /work/{kind}/{id}/feed`
+    (`work_feed.go`, `work_feed_write.go`, `pdh-feed.js`) – Sicht wie die Detailseite (fremd = 404),
+    Schreiben wie die vorhandenen Wege, archiviert 423; Lesebereich der Liste ab 1200 px, Board,
+    Reiter „Vorgänge“, Kacheln, Leitstand (nur angemeldet oder Karte, Gast nie); Lösung eintragen →
+    „Vorgang jetzt beenden?“. Klassischer Rahmen unverändert (Goldens). Offen: Browserprüfung
+    (Fiori/Fluent, hell/dunkel, 320–1366 px, Handy), Schlussprüfung Claude und Codex, Merge mit
+    Nummern von `main`. Nicht umgesetzt: Cockpit-Widgets (haben keine Vorgangsliste), Rüstzeiten.
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
 
