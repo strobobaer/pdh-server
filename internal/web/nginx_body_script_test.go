@@ -185,3 +185,137 @@ func TestNginxBodyLimitScript(t *testing.T) {
 		t.Errorf("WebSocket-Block fehlt:\n%s", got)
 	}
 }
+
+// Port, Block und Map-Datei: nur der server-Block, dessen „location /“ auf den PDH-Port zeigt, wird geändert (auch
+// für die WebSocket-Blöcke, mit dem Ziel aus genau diesem Block); mehrere oder keine passenden Blöcke: Fehler,
+// nichts geändert; eine vorhandene Map-Datei bleibt erhalten; eine Fassung, die Zeilen entfernt, wird verworfen.
+func TestNginxScriptBlockSelection(t *testing.T) {
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("bash nicht gefunden")
+	}
+	if runtime.GOOS == "windows" && strings.Contains(strings.ToLower(bash), "system32") {
+		bash = `C:\Program Files\Git\bin\bash.exe`
+		if _, err := os.Stat(bash); err != nil {
+			t.Skip("bash ist das WSL-bash – Git Bash nötig")
+		}
+	}
+	script, _ := filepath.Abs(filepath.Join("..", "..", "scripts", "configure-pdh-nginx-websockets.sh"))
+	slash := filepath.ToSlash
+	run := func(dir, site string, env []string, args ...string) (string, string, error) {
+		t.Helper()
+		all := append([]string{slash(script), "--pdh-site", slash(site)}, args...)
+		cmd := exec.Command(bash, all...)
+		cmd.Env = append(os.Environ(), "PDH_NGINX_TEST=1", "PDH_NGINX_BACKUP_DIR="+slash(filepath.Join(dir, "bak")),
+			"PDH_NGINX_MAP_FILE="+slash(filepath.Join(dir, "map.conf")))
+		cmd.Env = append(cmd.Env, env...)
+		out, rerr := cmd.CombinedOutput()
+		b, err := os.ReadFile(site)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b), string(out), rerr
+	}
+	mkSite := func(s string) (string, string) {
+		dir := t.TempDir()
+		p := filepath.Join(dir, "pdh")
+		if err := os.WriteFile(p, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return dir, p
+	}
+	pdh := "server {\n    listen 443 ssl;\n    server_name pdh.example.test;\n    location / {\n        proxy_pass http://127.0.0.1:8090;\n    }\n}\n"
+	other := "server {\n    listen 443 ssl;\n    server_name grafana.example.test;\n    location / {\n        proxy_pass http://127.0.0.1:3000;\n    }\n}\n"
+
+	// 1) zwei Blöcke, einer zeigt auf 8090: nur dieser wird geändert, Ziel aus ihm
+	dir, site := mkSite(other + pdh)
+	got, _, err := run(dir, site, nil, "--paths", "code")
+	if err != nil {
+		t.Fatal(err)
+	}
+	i8090, iCode, iGraf := strings.Index(got, "pdh.example.test"), strings.Index(got, "location ^~ /code/ {"), strings.Index(got, "grafana.example.test")
+	if iCode < i8090 || i8090 < iGraf {
+		t.Errorf("WebSocket-Block nicht im PDH-Block:\n%s", got)
+	}
+	if strings.Count(got, "client_max_body_size 64m;") != 1 || strings.Count(got, "location ^~ /code/ {") != 1 {
+		t.Errorf("Grenze oder Block nicht genau einmal:\n%s", got)
+	}
+	if !strings.HasPrefix(got, other) {
+		t.Errorf("fremder Block verändert:\n%s", got)
+	}
+	if !strings.Contains(got[iCode:], "proxy_pass http://127.0.0.1:8090;") {
+		t.Errorf("Ziel nicht aus dem PDH-Block:\n%s", got)
+	}
+	// 2) --pdh-port wählt den anderen Block
+	dir, site = mkSite(other + pdh)
+	got, _, err = run(dir, site, nil, "--paths", "", "--pdh-port", "3000")
+	if err != nil || strings.Index(got, "client_max_body_size 64m;") > strings.Index(got, "pdh.example.test") || strings.Count(got, "client_max_body_size") != 1 {
+		t.Errorf("Port 3000: %v\n%s", err, got)
+	}
+	// 3) zwei Blöcke auf 8090: nichts ändern, Fehler
+	dir, site = mkSite(pdh + pdh)
+	got, out, err := run(dir, site, nil, "--paths", "code")
+	if err == nil || got != pdh+pdh || !strings.Contains(out, "nicht eindeutig") {
+		t.Errorf("zwei Blöcke: err=%v\n%s\n%s", err, got, out)
+	}
+	// 4) kein Block auf dem Port: Fehler, nichts geändert
+	dir, site = mkSite(other)
+	got, out, err = run(dir, site, nil, "--paths", "code")
+	if err == nil || got != other || !strings.Contains(out, "keinen server-Block") {
+		t.Errorf("kein Block: err=%v\n%s\n%s", err, got, out)
+	}
+	// 5) vorhandenes WebSocket im PDH-Block zählt, im anderen Block nicht
+	withCode := other + strings.Replace(pdh, "    location / {", "    location ^~ /code/ {\n        proxy_pass http://127.0.0.1:8090;\n    }\n    location / {", 1)
+	dir, site = mkSite(withCode)
+	got, _, err = run(dir, site, nil, "--paths", "code")
+	if err != nil || strings.Count(got, "location ^~ /code/ {") != 1 {
+		t.Errorf("vorhandener Block doppelt: %v\n%s", err, got)
+	}
+	// 6) vorhandene Map-Datei: nie überschrieben – mit Map unverändert, ohne Map ergänzt, bei Fehler wiederhergestellt
+	const mapOwn = "# eigene Datei\nmap $http_upgrade $connection_upgrade {\n    default up;\n}\n"
+	dir, site = mkSite(pdh)
+	mp := filepath.Join(dir, "map.conf")
+	os.WriteFile(mp, []byte(mapOwn), 0o644)
+	if _, _, err = run(dir, site, nil, "--paths", "code"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(mp); string(b) != mapOwn {
+		t.Errorf("Map-Datei verändert:\n%s", b)
+	}
+	const other2 = "# nichts mit map\nlog_format x '$remote_addr';\n"
+	dir, site = mkSite(pdh)
+	mp = filepath.Join(dir, "map.conf")
+	os.WriteFile(mp, []byte(other2), 0o644)
+	if _, _, err = run(dir, site, nil, "--paths", "code"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(mp); !strings.HasPrefix(string(b), other2) || !strings.Contains(string(b), "map $http_upgrade $connection_upgrade") {
+		t.Errorf("Map-Datei nicht ergänzt oder Inhalt verloren:\n%s", b)
+	}
+	dir, site = mkSite(pdh)
+	mp = filepath.Join(dir, "map.conf")
+	os.WriteFile(mp, []byte(other2), 0o644)
+	got, _, err = run(dir, site, []string{"PDH_NGINX_TEST_FAIL=1"}, "--paths", "code")
+	if err == nil || got != pdh {
+		t.Errorf("Rücknahme: err=%v\n%s", err, got)
+	}
+	if b, _ := os.ReadFile(mp); string(b) != other2 {
+		t.Errorf("Map-Datei nach Rücknahme nicht wiederhergestellt:\n%s", b)
+	}
+	// ohne vorhandene Map-Datei: angelegt, nach Fehler wieder entfernt
+	dir, site = mkSite(pdh)
+	if _, _, err = run(dir, site, []string{"PDH_NGINX_TEST_FAIL=1"}, "--paths", "code"); err == nil {
+		t.Error("Fehler erwartet")
+	}
+	if _, serr := os.Stat(filepath.Join(dir, "map.conf")); serr == nil {
+		t.Error("neu angelegte Map-Datei nach Rücknahme übrig")
+	}
+	// 7) eine Fassung, die Zeilen entfernt, wird verworfen (Hilfsprogramm statt awk entfernt die erste Zeile)
+	dir, site = mkSite(pdh)
+	fake := filepath.Join(dir, "fake-awk.sh")
+	os.WriteFile(fake, []byte("#!/usr/bin/env bash\nfor a in \"$@\"; do [[ \"$a\" == mode=report ]] && exec awk \"$@\"; done\ntail -n +2 \"${@: -1}\"\n"), 0o755)
+	got, out, err = run(dir, site, []string{"PDH_NGINX_AWK=" + slash(fake)}, "--paths", "code")
+	if err == nil || got != pdh || !strings.Contains(out, "Zeilen entfernen") {
+		t.Errorf("Löschen nicht verhindert: err=%v\n%s\n%s", err, got, out)
+	}
+}
