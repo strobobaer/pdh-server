@@ -6,7 +6,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func fakeTailscale(t *testing.T, out map[string]string, err error) {
@@ -63,10 +66,13 @@ func TestReadTailnetLocal(t *testing.T) {
 
 // Es werden nur die zwei lesenden Aufrufe gemacht – nie anmelden, nie ändern.
 func TestTailnetOnlyReadingCalls(t *testing.T) {
+	var mu sync.Mutex
 	var calls []string
 	old := tailnetRunner
 	tailnetRunner = func(ctx context.Context, args ...string) ([]byte, error) {
+		mu.Lock()
 		calls = append(calls, strings.Join(args, " "))
+		mu.Unlock()
 		return []byte(`{"BackendState":"Running"}`), nil
 	}
 	t.Cleanup(func() { tailnetRunner = old })
@@ -157,7 +163,7 @@ func TestTailnetServeTargetAndFunnel(t *testing.T) {
 		}
 	}
 	serve := `{"TCP":{"443":{"HTTPS":true}},"Web":{"pdh.x.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:3000"}}}},"AllowFunnel":{"pdh.x.ts.net:443":true}}`
-	fakeTailscale(t, map[string]string{"status --json --peers=false": `{"BackendState":"NeedsMachineAuth","Self":{"DNSName":"a.ts.net."}}`, "serve status --json": serve}, nil)
+	fakeTailscale(t, map[string]string{"status --json --peers=false": `{"BackendState":"NeedsMachineAuth","Self":{"DNSName":"pdh.x.ts.net."}}`, "serve status --json": serve}, nil)
 	l := readTailnetLocal(context.Background())
 	if l.ServeProxy != "http://127.0.0.1:3000" || l.ServeToPDH || !l.Funnel || l.LoggedIn {
 		t.Errorf("serve/funnel: %+v", l)
@@ -205,18 +211,18 @@ func TestTailnetEnvIsSlim(t *testing.T) {
 }
 
 func TestTailnetLocalCached(t *testing.T) {
-	var n int
+	var n atomic.Int32
 	old := tailnetRunner
 	tailnetRunner = func(ctx context.Context, args ...string) ([]byte, error) {
-		n++
+		n.Add(1)
 		return []byte(`{"BackendState":"Running"}`), nil
 	}
 	t.Cleanup(func() { tailnetRunner = old; resetTailnetCache() })
 	resetTailnetCache()
 	tailnetLocalCached(context.Background())
 	tailnetLocalCached(context.Background())
-	if n != 2 { // ein Abruf = zwei Aufrufe, der zweite kommt aus dem Zwischenspeicher
-		t.Errorf("Aufrufe: %d", n)
+	if n.Load() != 2 { // ein Abruf = zwei Aufrufe, der zweite kommt aus dem Zwischenspeicher
+		t.Errorf("Aufrufe: %d", n.Load())
 	}
 }
 
@@ -269,5 +275,77 @@ func TestTailnetCardTerminalsOnlyWithRight(t *testing.T) {
 	d.CanTerms = true
 	if out := renderPage(t, loadTestTemplates(t), "tailnet", d); !strings.Contains(out, "Geheim-Terminal") {
 		t.Error("Terminalname mit hmi.manage fehlt")
+	}
+}
+
+// Gleichzeitige Abrufe innerhalb der Frist: genau ein Aufruf je Befehl (singleflight, 15 s Zwischenspeicher).
+func TestTailnetConcurrentSingleCall(t *testing.T) {
+	var mu sync.Mutex
+	calls := map[string]int{}
+	old := tailnetRunner
+	tailnetRunner = func(ctx context.Context, args ...string) ([]byte, error) {
+		mu.Lock()
+		calls[strings.Join(args, " ")]++
+		mu.Unlock()
+		time.Sleep(50 * time.Millisecond)
+		return []byte(`{"BackendState":"Running"}`), nil
+	}
+	t.Cleanup(func() { tailnetRunner = old; resetTailnetCache() })
+	resetTailnetCache()
+	var wg sync.WaitGroup
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func() { defer wg.Done(); tailnetLocalCached(context.Background()) }()
+	}
+	wg.Wait()
+	tailnetLocalCached(context.Background()) // noch in der Frist
+	mu.Lock()
+	defer mu.Unlock()
+	if len(calls) != 2 || calls["status --json --peers=false"] != 1 || calls["serve status --json"] != 1 {
+		t.Errorf("Aufrufe: %v", calls)
+	}
+}
+
+// Kein Eintrag für den eigenen Namen: nie auf einen fremden Host ausweichen, auch wenn dessen Root auf den PDH-Port zeigt.
+func TestTailnetServeForeignHostNotUsed(t *testing.T) {
+	raw := []byte(`{"TCP":{"443":{"HTTPS":true}},"Web":{"fremd.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8090"}}}}}`)
+	var l tailnetLocal
+	parseTailnetServe(raw, "8090", "pdh.ts.net", &l)
+	if l.ServeToPDH || l.ServeProxy != "" || !l.ServeNoEntry || len(l.ServeOthers) != 1 || l.ServeOthers[0] != "fremd.ts.net" {
+		t.Fatalf("%+v", l)
+	}
+	l.LoggedIn = true
+	l.Readable, l.Installed, l.ServeKnown = true, true, true
+	out := renderPage(t, loadTestTemplates(t), "tailnet", tailnetPageData{Lang: "de", CanNet: true, Local: l, CardMode: cardModeView{Lang: "de"}})
+	for _, want := range []string{"kein Serve-Eintrag für diesen Server", "fremd.ts.net", "zeigt nicht auf dieses PDH"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("Seite enthält %q nicht", want)
+		}
+	}
+}
+
+func TestTailnetFunnelNamesPorts(t *testing.T) {
+	var l tailnetLocal
+	parseTailnetServe([]byte(`{"AllowFunnel":{"pdh.ts.net:8443":true,"pdh.ts.net:443":false}}`), "8090", "pdh.ts.net", &l)
+	if !l.Funnel || len(l.FunnelPorts) != 1 || l.FunnelPorts[0] != "8443" {
+		t.Fatalf("%+v", l)
+	}
+	l.Readable, l.Installed, l.LoggedIn = true, true, true
+	out := renderPage(t, loadTestTemplates(t), "tailnet", tailnetPageData{Lang: "de", CanNet: true, Local: l, CardMode: cardModeView{Lang: "de"}})
+	if !strings.Contains(out, "tailscale funnel --https=8443 off") || strings.Contains(out, "--https=443 off") {
+		t.Error("Abschaltbefehl nennt nicht den betroffenen Port")
+	}
+}
+
+func TestTailnetProxyShowsNoSecrets(t *testing.T) {
+	var l tailnetLocal
+	parseTailnetServe([]byte(`{"TCP":{"443":{"HTTPS":true}},"Web":{"pdh.ts.net:443":{"Handlers":{"/":{"Proxy":"http://user:pw@127.0.0.1:8090/x?token=abc"}}}}}`), "8090", "pdh.ts.net", &l)
+	if l.ServeProxy != "http://127.0.0.1:8090" || !l.ServeToPDH {
+		t.Fatalf("%q %v", l.ServeProxy, l.ServeToPDH)
+	}
+	for _, bad := range []string{"user", "pw", "token", "/x"} {
+		if strings.Contains(l.ServeProxy, bad) {
+			t.Errorf("Anzeige enthält %q", bad)
+		}
 	}
 }

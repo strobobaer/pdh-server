@@ -86,8 +86,8 @@ func TestTailnetOldRoutesBack(t *testing.T) {
 	if l := loc(post(allUser, url.Values{"back": {"tailnet"}, "tailnet." + self: {"https://pdh.t-1.ts.net"}})); l != "/admin/network/tailnet?n=names" {
 		t.Errorf("gültig: %s", l)
 	}
-	if l := loc(post(allUser, url.Values{"back": {"tailnet"}, "tailnet." + self: {"http://x.ts.net"}})); !strings.HasPrefix(l, "/admin/network/tailnet?") || !strings.Contains(l, "m=invalid") || !strings.Contains(l, "t."+self+"=http://x.ts.net") {
-		t.Errorf("ungültig (Eingabe bleibt): %s", l)
+	if l := loc(post(allUser, url.Values{"back": {"tailnet"}, "tailnet." + self: {"http://x.ts.net"}})); !strings.HasPrefix(l, "/admin/network/tailnet?") || !strings.Contains(l, "m=invalid") || strings.Contains(l, "x.ts.net") || strings.Contains(l, "t.") {
+		t.Errorf("ungültig (nie der Rohwert in der Adresse): %s", l)
 	}
 	if l := loc(post(allUser, url.Values{"back": {"tailnet"}, "tailnet.nirgendwo": {"https://x.t-1.ts.net"}})); !strings.Contains(l, "m=") || !strings.HasPrefix(l, "/admin/network/tailnet") {
 		t.Errorf("unbekannter Server: %s", l)
@@ -137,5 +137,28 @@ func TestTailnetCardSwitchBack(t *testing.T) {
 	h.hasPermHook = func(*http.Request, string) bool { return false }
 	if w := netAuthDo(h.NetworkCardModeWeb, "", users.RoleAdmin, url.Values{"on": {"0"}, "back": {"tailnet"}}); w.Code != http.StatusForbidden {
 		t.Errorf("ohne Recht: %d", w.Code)
+	}
+}
+
+// Am Spiegel sperrt die Middleware direkte POSTs auf beide alten Routen (Namen und Kartenschalter).
+func TestTailnetOldRoutesMirrorBlocked(t *testing.T) {
+	e := newATEnv(t)
+	allUser := e.user("tm", "viewer", false)
+	e.grant(allUser, "system.manage_users", "", true)
+	e.warm()
+	hm := &Handler{db: e.pool, rbac: e.rb, users: users.NewService(users.NewRepository(e.pool), "test-secret", 1), jwtSecret: "test-geheim"}
+	hm.hasPermHook = func(*http.Request, string) bool { return true }
+	hm.SetMirror(MirrorInfo{On: true})
+	r := chi.NewRouter()
+	r.Post("/core/settings/terminal/tailnet", hm.TerminalTailnetWeb)
+	r.Post("/admin/network/card-mode", hm.NetworkCardModeWeb)
+	for _, p := range []string{"/core/settings/terminal/tailnet", "/admin/network/card-mode"} {
+		req := withUser(httptest.NewRequest("POST", p, strings.NewReader("back=tailnet&on=0")), &users.User{ID: allUser, Role: users.RoleAdmin})
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		hm.MirrorMiddleware(r).ServeHTTP(rec, req)
+		if rec.Code != http.StatusConflict {
+			t.Errorf("Spiegel %s: %d statt der Sperrantwort 409", p, rec.Code)
+		}
 	}
 }
