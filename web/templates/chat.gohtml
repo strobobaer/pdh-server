@@ -537,11 +537,14 @@ document.addEventListener('visibilitychange', () => { if(!document.hidden) markR
 // ── Senden / Composer ───────────────────────────────────
 const composer = $('composer');
 function autosize(){ composer.style.height = 'auto'; composer.style.height = Math.min(composer.scrollHeight, 180) + 'px'; }
-composer.addEventListener('input', () => { autosize(); onMentionInput(); sendTyping(); });
+// Änderungsnummer des Entwurfs: jede Eingabe, Erwähnung, jeder Antwortbezug und jede Dateiauswahl erhöht sie;
+// eine Sendeantwort leert den Entwurf nur, wenn sie sich seit dem Absenden nicht geändert hat
+function touch(){ S.rev = (S.rev | 0) + 1; }
+composer.addEventListener('input', () => { touch(); autosize(); onMentionInput(); sendTyping(); });
 composer.addEventListener('keydown', e => {
   if(mention.open && ['ArrowDown','ArrowUp','Enter','Tab','Escape'].includes(e.key)){ mentionKey(e); return; }
   if(e.key === 'Enter' && !e.shiftKey && !e.isComposing){ e.preventDefault(); send(); }
-  if(e.key === 'Escape' && (S.replyTo || S.editing)){ S.replyTo = null; S.editing = null; composer.value = ''; renderBanner(); }
+  if(e.key === 'Escape' && (S.replyTo || S.editing)){ touch(); S.replyTo = null; S.editing = null; composer.value = ''; renderBanner(); }
   if(e.key === 'ArrowUp' && !composer.value){ const last = [...(S.msgs[S.current]||[])].reverse().find(m => m.user_id === ME && !m.deleted && m.kind === 'text'); if(last){ e.preventDefault(); edit(last.id); } }
 });
 composer.addEventListener('paste', e => {
@@ -566,6 +569,7 @@ $('chat-msgs').addEventListener('drop', e => { e.preventDefault(); addFiles([...
 // Gesamtgrenze einer Nachricht: was nginx je Anfrage durchlässt (kleiner als 10 × 25 MB des Servers); sie gilt
 // für alle wartenden Dateien zusammen, nicht je Auswahl
 function addFiles(files){
+  touch(); // eine Dateiauswahl ändert den Entwurf
   // Gesamtgrenze einer Nachricht: was nginx je Anfrage durchlässt (64 MB) minus 1 MB Rumpf der Anfrage = 63 MB;
   // sie gilt für alle wartenden Dateien zusammen, nicht je Auswahl
   const totalMB = ((window.PDH_BOOT && PDH_BOOT.upload && PDH_BOOT.upload.requestMB) || 64) - 1;
@@ -617,7 +621,8 @@ async function send(){
   fd.append('body', text);
   if(S.replyTo) fd.append('parent_id', S.replyTo);
   for(const id of S.mentionIds) if(text.includes('@' + userName(id))) fd.append('mentions', id);
-  const sentFiles = S.pendingFiles.slice(), sentText = text, sentChat = S.current; // genau das, was gesendet wird
+  const sentFiles = S.pendingFiles.slice(), sentChat = S.current; // genau das, was gesendet wird
+  const seq = S.sendSeq = (S.sendSeq | 0) + 1, rev = S.rev | 0; // laufende Nummer dieses Absendens, Stand des Entwurfs
   for(const f of sentFiles) fd.append('files', f);
   sending = true; $('btn-send').disabled = true;
   try {
@@ -626,9 +631,9 @@ async function send(){
     // nur die gesendeten Dateien fallen weg; Dateien, die inzwischen dazukamen (oder noch aufbereitet werden), bleiben
     const gone = new Set(sentFiles);
     S.pendingFiles = S.pendingFiles.filter(f => !gone.has(f));
-    if(S.current === sentChat){
-      if(composer.value.trim() === sentText) composer.value = ''; // inzwischen weitergetippt: der Text bleibt
-      S.replyTo = null; S.mentionIds.clear();
+    // Text, Erwähnungen und Antwortbezug nur leeren, wenn Chat, Absendenummer und Entwurf unverändert sind
+    if(S.current === sentChat && S.sendSeq === seq && (S.rev | 0) === rev){
+      composer.value = ''; S.replyTo = null; S.mentionIds.clear();
     }
     renderPending(); renderBanner(); if(S.current === sentChat) renderMessages(true); onConvMessage(m);
   } catch(e){ toast(e.message, true); }
@@ -679,21 +684,21 @@ function pickMention(i){
   const ins = '@' + userName(id) + ' ';
   composer.value = composer.value.slice(0, mention.start) + ins + composer.value.slice(pos);
   const np = mention.start + ins.length; composer.setSelectionRange(np, np);
-  S.mentionIds.add(id); closeMention(); composer.focus();
+  touch(); S.mentionIds.add(id); closeMention(); composer.focus();
 }
 
 // ── Aktionen ────────────────────────────────────────────
 async function react(id, emoji){
   try { const m = await api('POST', `/chat/api/messages/${id}/react`, {emoji}); upsertMessage(m); renderMessages(); } catch(e){ toast(e.message, true); }
 }
-function reply(id){ S.replyTo = id; S.editing = null; renderBanner(); composer.focus(); }
+function reply(id){ touch(); S.replyTo = id; S.editing = null; renderBanner(); composer.focus(); }
 function quote(id){
   const m = (S.msgs[S.current]||[]).find(x => x.id === id); if(!m) return;
-  composer.value = '> ' + userName(m.user_id) + ': ' + m.body.split('\n').join('\n> ') + '\n' + composer.value; autosize(); composer.focus();
+  touch(); composer.value = '> ' + userName(m.user_id) + ': ' + m.body.split('\n').join('\n> ') + '\n' + composer.value; autosize(); composer.focus();
 }
 function edit(id){
   const m = (S.msgs[S.current]||[]).find(x => x.id === id); if(!m) return;
-  S.editing = id; S.replyTo = null; composer.value = m.body; renderBanner(); autosize(); composer.focus();
+  touch(); S.editing = id; S.replyTo = null; composer.value = m.body; renderBanner(); autosize(); composer.focus();
 }
 async function del(id){
   if(!confirm('Nachricht löschen?')) return;
@@ -906,8 +911,8 @@ function connect(){
 window.Chat = { open, send, react, reply, quote, edit, del, toggleEmoji, insertEmoji, toggleMute, direct, toggleSide, jump,
   openNewChat, openNewTeam, openNewChannel, teamMembers, removeTeamMember, addToGroup, rename, leave, leaveTeam, archive, closeModal,
   pickMention, back: () => { root.classList.remove('show-main'); },
-  cancel: () => { S.replyTo = null; S.editing = null; composer.value = ''; renderBanner(); autosize(); },
-  unfile: i => { S.pendingFiles.splice(i, 1); renderPending(); },
+  cancel: () => { touch(); S.replyTo = null; S.editing = null; composer.value = ''; renderBanner(); autosize(); },
+  unfile: i => { touch(); S.pendingFiles.splice(i, 1); renderPending(); },
   older: async () => { const box = $('chat-msgs'); const h = box.scrollHeight; await loadMessages(S.current, true); renderMessages(); box.scrollTop = box.scrollHeight - h; },
 };
 $('chat-filter').addEventListener('input', renderList);

@@ -3,6 +3,7 @@ package web
 import (
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -58,6 +59,18 @@ func TestFileFormSubmitsUseCheckForm(t *testing.T) {
 	}
 }
 
+// Verhalten von send() mit gespielten Teilen (Node): Entwurf, Antwortbezug, Erwähnungen und Dateien nach der Antwort.
+func TestChatSendScript(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node nicht gefunden")
+	}
+	out, err := exec.Command(node, filepath.Join("testdata", "chat_send.js"), filepath.Join("..", "..", "web", "templates", "chat.gohtml")).CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
 // Der Chat (Korrekturrunde 5): beim Senden merkt er sich genau die gesendeten Dateien und den Text; die Antwort
 // entfernt nur diese, leert den Text nur unverändert im selben Chat und entwertet keine laufende Aufbereitung;
 // nur ein echter Chatwechsel ändert die Epoche; die Meldung nennt die Summe samt abgelehnter Datei, formatiert
@@ -74,7 +87,7 @@ func TestChatSendKeepsNewerFiles(t *testing.T) {
 	}
 	end := strings.Index(src[i:], "let lastTyping")
 	send := src[i : i+end]
-	for _, want := range []string{"const sentFiles = S.pendingFiles.slice()", "new Set(sentFiles)", "S.pendingFiles.filter(", "composer.value.trim() === sentText", "S.current === sentChat"} {
+	for _, want := range []string{"const sentFiles = S.pendingFiles.slice()", "new Set(sentFiles)", "S.pendingFiles.filter(", "S.sendSeq === seq", "(S.rev | 0) === rev", "S.current === sentChat"} {
 		if !strings.Contains(send, want) {
 			t.Errorf("send(): %q fehlt", want)
 		}
