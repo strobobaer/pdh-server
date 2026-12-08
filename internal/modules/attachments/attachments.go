@@ -211,13 +211,16 @@ func (s *Service) UploadStrict(ctx context.Context, refType, refID, userID strin
 	}
 	if perr := r.ParseMultipartForm(32 << 20); perr != nil {
 		if errors.As(perr, &big) {
-			return nil, nil, tooMany
+			return nil, nil, &ErrTooLarge{Msg: fmt.Sprintf("Die Anfrage ist zu groß – höchstens %d MB je Datei, zusammen höchstens %d MB.", MaxFileBytes>>20, MaxTotalBytes>>20)}
 		}
 	} else {
+		// Die Einzelgrenze geht vor: zu große Einzeldateien werden ohnehin übersprungen und zählen nicht zur Summe.
 		var total int64
 		for _, key := range []string{"files", "file"} {
 			for _, fh := range r.MultipartForm.File[key] {
-				total += fh.Size
+				if fh.Size <= MaxFileBytes {
+					total += fh.Size
+				}
 			}
 		}
 		if total > MaxTotalBytes {

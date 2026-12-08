@@ -62,6 +62,33 @@ func TestUploadTooLargeIs413(t *testing.T) {
 	}
 }
 
+// Zwei Dateien, beide über der Einzelgrenze, zusammen über 60 MB: es gilt der Satz zur Einzelgrenze
+// (nicht „zusammen zu groß“), mit den Namen.
+func TestUploadSingleLimitBeforeTotal(t *testing.T) {
+	t.Chdir(t.TempDir())
+	h := NewHandler(NewService(nil))
+	h.WriteAllowed = func(*http.Request, string, string) (int, string) { return 0, "" }
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	for _, n := range []string{"a.pdf", "b.pdf"} {
+		fw, _ := mw.CreateFormFile("files", n)
+		fw.Write(make([]byte, 31<<20))
+	}
+	mw.Close()
+	req := httptest.NewRequest(http.MethodPost, "/ticket/abc", &body)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	rc := chi.NewRouteContext()
+	rc.URLParams.Add("refType", "ticket")
+	rc.URLParams.Add("refID", "abc")
+	req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rc))
+	w := httptest.NewRecorder()
+	h.Upload(w, req)
+	s := w.Body.String()
+	if w.Code != http.StatusRequestEntityTooLarge || !strings.Contains(s, "a.pdf") || !strings.Contains(s, "je Datei") {
+		t.Fatalf("Status %d: %s", w.Code, s)
+	}
+}
+
 // Mehrere Dateien, je einzeln erlaubt, aber zusammen über 60 MB: 413 (nginx würde bis 64 MB durchlassen).
 func TestUploadTotalOver60MB(t *testing.T) {
 	t.Chdir(t.TempDir())
