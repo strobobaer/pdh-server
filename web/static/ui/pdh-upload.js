@@ -21,9 +21,7 @@ async function uploadFiles(input, refType, refId) {
     pdhUploadsRunning--;
   }
   if(res.status === 413 && typeof pdhImage !== 'undefined') { // zu groß: der Server nennt den Grund, nginx antwortet mit HTML
-    let why = '';
-    try { why = (await res.json()).error || ''; } catch(e) { why = ''; }
-    why = why || pdhImage.failText(413);
+    const why = pdhImage.failText(413, [...input.files]); // immer der übersetzte Satz (nginx antwortet mit HTML), mit den Namen
     if(typeof showGlobalError === 'function') showGlobalError(why, why);
     return; // gescheitert: das Feld bleibt eine offene Eingabe
   }

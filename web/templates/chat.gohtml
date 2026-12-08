@@ -294,6 +294,9 @@ async function api(method, url, body){
   else if(body !== undefined){ opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
   const res = await fetch(url, opt);
   if(res.status === 204) return null;
+  if(res.status === 413 && window.pdhImage){ // zu groß (auch nginx antwortet mit HTML): übersetzter Satz mit Dateinamen
+    throw new Error(pdhImage.failText(413, body instanceof FormData ? body.getAll('files') : []));
+  }
   const data = await res.json().catch(() => ({}));
   if(!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
   return data;
@@ -559,10 +562,21 @@ $('chat-msgs').addEventListener('drop', e => { e.preventDefault(); addFiles([...
 
 // Einfügen und Ziehen: Fotos werden vor dem Hochladen verkleinert, zu große Dateien gemeldet (pdh-image.js);
 // die Dateiauswahl übernimmt das schon über den Fänger des Skripts
+// Gesamtgrenze einer Nachricht: was nginx je Anfrage durchlässt (kleiner als 10 × 25 MB des Servers); sie gilt
+// für alle wartenden Dateien zusammen, nicht je Auswahl
 function addFiles(files){
-  const ready = window.pdhImage ? pdhImage.prepare(files, {maxFileMB: 25}).then(r => { pdhImage.report(r); return r.files; }) : Promise.resolve(files);
+  const totalMB = ((window.PDH_BOOT && PDH_BOOT.upload && PDH_BOOT.upload.requestMB) || 64);
+  const sum = () => S.pendingFiles.reduce((n, f) => n + f.size, 0) / 1048576;
+  const ready = window.pdhImage ? pdhImage.prepare(files, {maxFileMB: 25, maxTotalMB: Math.max(0.001, totalMB - sum()), noShrink: false}).then(r => { pdhImage.report(r); return r.files; }) : Promise.resolve(files);
   S.preparing = (S.preparing || 0) + 1; // Senden wartet, bis die Fotos fertig sind
-  ready.then(fs => { S.pendingFiles.push(...fs); renderPending(); }).finally(() => { S.preparing--; });
+  ready.then(fs => {
+    // zwei Auswahlen können gleichzeitig laufen: erst beim Anhängen gilt die tatsächliche Summe
+    const kept = [], over = [];
+    let s = sum();
+    for(const f of fs){ if(s + f.size / 1048576 > totalMB){ over.push(f.name); } else { s += f.size / 1048576; kept.push(f); } }
+    S.pendingFiles.push(...kept); renderPending();
+    if(over.length && typeof showGlobalError === 'function'){ const m = `${over.join(', ')}: ` + (window.pdhT ? pdhT('Zusammen zu groß (%s MB) – höchstens %s MB auf einmal.') : 'Zusammen zu groß (%s MB) – höchstens %s MB auf einmal.').replace('%s', s.toFixed(1).replace('.', ',')).replace('%s', String(totalMB)); showGlobalError(m, m); }
+  }).finally(() => { S.preparing--; });
 }
 function renderPending(){
   $('pending-files').innerHTML = S.pendingFiles.map((f, i) => `<span class="file-chip"><i class="ti ti-file"></i> ${esc(f.name)} <small>${fmtSize(f.size)}</small> <i class="ti ti-x" style="cursor:pointer" onclick="Chat.unfile(${i})"></i></span>`).join('');

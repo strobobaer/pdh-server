@@ -62,9 +62,11 @@ async function uploadFiles(input, refType, refId) {
       headers:{Authorization:'Bearer '+attachmentToken()},
       body:fd
     });
-    const big = window.pdhImage ? pdhImage.failText(res.status) : '';
-    const json = await res.json().catch(() => ({})); // nginx antwortet bei 413 mit HTML
-    if(!res.ok || !json.success) throw new Error(json.error || (res.status === 413 ? big : '') || 'Upload fehlgeschlagen');
+    // bei 413 immer der übersetzte Satz mit den Namen (nginx antwortet mit HTML, der Server nur deutsch)
+    const big = window.pdhImage && res.status === 413 ? pdhImage.failText(413, [...input.files]) : '';
+    if(big) throw new Error(big);
+    const json = await res.json().catch(() => ({}));
+    if(!res.ok || !json.success) throw new Error(json.error || 'Upload fehlgeschlagen');
     if(input.pdhUploadGen === gen) input.value = '';
     await loadAttachmentGallery(refType, refId);
     const skipped = window.pdhImage ? pdhImage.skipped(res) : '';

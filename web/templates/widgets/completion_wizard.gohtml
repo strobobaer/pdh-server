@@ -459,9 +459,11 @@
   window.cwCkPhoto = async function(input){
     const c = S && S.ck && S.ck.items[S.ck.idx]; if(!c || !input.files || !input.files.length) return;
     const lbl = input.closest('.cw-ck-photo'); lbl.classList.add('busy');
+    const names = [...input.files].map(f => f.name);
     try{
       const fd = new FormData(); [...input.files].forEach(f => fd.append('files', f));
       const res = await api('/complete/' + S.type + '/' + S.id + '/steps/' + encodeURIComponent(c.id) + '/photo', {method: 'POST', body: fd});
+      if(res.status === 413 && window.pdhImage) throw new Error(pdhImage.failText(413, names)); // zu groß, auch von nginx
       const json = await window.pdhMaterial.json(res, matT);
       if(json.step_id) c.id = json.step_id; // Vorschau-Kennung → gespeicherte Kennung
       (json.data || []).filter(a => a.is_image).forEach(a => (c.doc_images = c.doc_images || []).push({id: a.id, url: a.url, filename: a.filename}));
