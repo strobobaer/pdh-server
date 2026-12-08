@@ -1,5 +1,5 @@
 ===== manage =====
-
+|
 
 <div class="rec-head">
   <a class="btn btn-icon" href="/users" title="Zurück"><i class="ti ti-arrow-left"></i></a>
@@ -544,4 +544,112 @@ async function submitCostCenterModal(targetId){
   <div style="font-size:12px;color:var(--muted);padding:8px 0">Historie wird geladen…</div>
 </div>
 </div>
+|
+<script>
+
+async function pdhOpenDirectChat(userId){
+  try {
+    const res = await fetch('/chat/api/direct', {method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json'}, body: JSON.stringify({user_id: userId})});
+    const d = await res.json();
+    if(!res.ok) throw new Error(d.error || res.status);
+    if(window.pdhSideChat && window.pdhSideChat.open) window.pdhSideChat.open(d.id);
+    else location.href = '/chat#c=' + d.id;
+  } catch(e){ alert('Chat konnte nicht geöffnet werden: ' + e.message); }
+}
+
+async function pdhDeactivateUser(userId){
+  if(!confirm('Benutzer deaktivieren? Die Person kann sich danach nicht mehr anmelden.')) return;
+  const res = await fetch('/users/' + userId + '/deactivate-web', {method: 'DELETE', credentials: 'same-origin'});
+  if(res.ok) location.href = '/users/' + userId + '?msg=' + encodeURIComponent('Benutzer deaktiviert');
+  else alert('Deaktivieren fehlgeschlagen: ' + (await res.text()));
+}
+
+async function pdhMakeAdmin(userId, name){
+  if(!confirm(name + ' wirklich zum Administrator machen?')) return;
+  const res = await fetch('/users/' + userId + '/role-web', {method: 'POST', credentials: 'same-origin',
+    headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: 'role=admin'});
+  if(res.ok) location.href = '/users/' + userId + '?tab=perms&msg=' + encodeURIComponent('Rolle auf Administrator geändert');
+  else alert('Nicht möglich: ' + (await res.text()));
+}
+
+
+(function(){
+  const box = document.getElementById('perm-list');
+  if(!box) return;
+  const userId = box.dataset.user;
+  let loaded = false;
+  async function load(){
+    if(loaded) return; loaded = true;
+    try {
+      const res = await fetch('/users/' + userId + '/permissions', {credentials: 'same-origin'});
+      if(!res.ok) throw new Error(await res.text() || ('HTTP ' + res.status));
+      const data = await res.json() || {};
+      render(data.permissions || [], data.departments || []);
+    } catch(e){ box.innerHTML = ''; const s = document.createElement('span'); s.style.color = 'var(--red)'; s.textContent = 'Konnte nicht geladen werden: ' + e.message; box.appendChild(s); loaded = false; }
+  }
+  function render(rows, depts){
+    box.replaceChildren();
+    let cat = null;
+    rows.forEach(function(row){
+      if(row.category !== cat){
+        cat = row.category;
+        const h = document.createElement('div');
+        h.className = 'rec-sec'; h.textContent = cat;
+        box.appendChild(h);
+      }
+      const line = document.createElement('div');
+      line.className = 'rec-row';
+      const label = document.createElement('div');
+      label.className = 'grow';
+      label.textContent = row.label;
+      const hint = document.createElement('div');
+      hint.className = 'rec-sub';
+      hint.textContent = 'Rolle: ' + (row.role_granted ? 'erlaubt' + (row.role_department ? ' (nur ' + row.role_department + ')' : '') : 'nicht erlaubt');
+      label.appendChild(hint);
+      const sel = document.createElement('select');
+      sel.className = 'form-input'; sel.style.cssText = 'width:auto;font-size:12px;padding:5px 8px';
+      sel.add(new Option('Wie Rolle (' + (row.role_granted ? 'erlaubt' : 'verboten') + ')', 'clear'));
+      sel.add(new Option('Erlaubt', 'allow'));
+      sel.add(new Option('Verboten', 'deny'));
+      sel.value = row.override === true ? 'allow' : row.override === false ? 'deny' : 'clear';
+      
+      const dep = document.createElement('select');
+      dep.className = 'form-input'; dep.style.cssText = 'width:auto;max-width:180px;font-size:12px;padding:5px 8px';
+      dep.setAttribute('aria-label', 'Abteilung für ' + row.label);
+      dep.add(new Option('in allen Abteilungen', ''));
+      depts.forEach(function(d){ dep.add(new Option('nur ' + d.name, d.id)); });
+      dep.value = row.department || '';
+      const mark = function(){ line.style.background = sel.value === 'clear' ? '' : 'rgba(var(--accent-rgb),.07)'; dep.hidden = sel.value !== 'allow' || !depts.length; };
+      mark();
+      const save = async function(){
+        sel.disabled = dep.disabled = true;
+        try {
+          const res = await fetch('/users/' + userId + '/permissions', {method: 'POST', credentials: 'same-origin',
+            headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+            body: 'permission_id=' + encodeURIComponent(row.id) + '&mode=' + encodeURIComponent(sel.value) + '&department_id=' + encodeURIComponent(sel.value === 'allow' ? dep.value : '')});
+          if(!res.ok) throw new Error(await res.text() || ('HTTP ' + res.status));
+          mark();
+        } catch(e){ alert('Konnte nicht gespeichert werden: ' + e.message); }
+        finally { sel.disabled = dep.disabled = false; }
+      };
+      sel.addEventListener('change', save);
+      dep.addEventListener('change', save);
+      line.append(label, dep, sel);
+      box.appendChild(line);
+    });
+    if(!rows.length) box.textContent = 'Keine Berechtigungen definiert.';
+  }
+  
+  const obs = new IntersectionObserver(function(entries){ if(entries.some(function(e){ return e.isIntersecting; })) load(); });
+  obs.observe(box);
+})();
+</script>
+|
+
+
+
+
+
+
+
 

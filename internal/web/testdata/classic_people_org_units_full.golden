@@ -1,5 +1,5 @@
 ===== full =====
-
+|
 <div style="margin-bottom:18px">
   <h1 style="font-size:19px;font-weight:600">Abteilungen &amp; Gruppen</h1>
   <p style="font-size:12px;color:var(--muted);margin-top:3px">2 Abteilungen · 1 Gruppen</p>
@@ -149,4 +149,23 @@
     </details>
   </div>
 </div>
+|
+<style>
+.org-members{max-height:220px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;padding:6px 8px;display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:2px 10px;background:var(--bg)}
+.org-members label{display:flex;align-items:center;gap:6px;font-size:12.5px;padding:3px 0;cursor:pointer}
+</style>
+<script>
+function orgFilterMembers(input){
+  const q = input.value.trim().toLowerCase();
+  input.parentNode.querySelectorAll('.org-members label').forEach(l => { l.style.display = !q || l.textContent.toLowerCase().includes(q) ? '' : 'none'; });
+}
+</script>
+|
+
+
+
+
+
+
+
 

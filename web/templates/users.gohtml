@@ -293,8 +293,8 @@ async function submitUserForm(event){
 (function(){
   const params = new URLSearchParams(location.search);
   const permissionsID = params.get('permissions');
-  const editID = params.get('edit');
-  {{if .NewFrame}}if(params.get('neu') === '1' && typeof openNewUserModal === 'function' && document.getElementById('user-form')){ openNewUserModal(); history.replaceState({}, '', location.pathname); }{{end}}
+  const editID = params.get('edit');{{if .NewFrame}}
+  if(params.get('neu') === '1' && typeof openNewUserModal === 'function' && document.getElementById('user-form')){ openNewUserModal(); history.replaceState({}, '', location.pathname); }{{end}}
   if(permissionsID){
     location.replace('/users/' + encodeURIComponent(permissionsID) + '?tab=perms');
     return;

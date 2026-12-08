@@ -1,5 +1,5 @@
 ===== full =====
-
+|
 <div style="margin-bottom:14px">
   <h1 style="font-size:19px;font-weight:600">Rollen &amp; Berechtigungen</h1>
   <p style="font-size:12px;color:var(--muted);margin-top:3px">3 Rollen · 2 Rechte in 1 Gruppen · Ausnahmen für einzelne Personen unter Benutzer → Einzelrechte</p>
@@ -182,4 +182,133 @@
   <select id="pm-dep-sel" class="form-input"><option value="">allen Abteilungen</option><option value="d1">Instandhaltung</option></select>
   <div class="pm-dep-act"><button type="button" class="btn btn-small btn-primary" onclick="pmDeptSave()">Übernehmen</button><button type="button" class="btn btn-small" onclick="pmDeptClose()">Abbrechen</button></div>
 </div>
+|
+<script>
+async function saveRoleDepartment(sel, roleId){
+  sel.disabled = true;
+  try{
+    const res = await fetch('/admin/roles/' + roleId + '/department-web', {
+      method: 'POST', credentials: 'same-origin',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: 'department_id=' + encodeURIComponent(sel.value)
+    });
+    if(!res.ok) throw new Error((await res.text()) || ('HTTP ' + res.status));
+  }catch(e){ alert('Abteilung konnte nicht gespeichert werden: ' + e.message); location.reload(); }
+  sel.disabled = false;
+}
+async function saveRoleLevel(input, roleId){
+  const previous = input.defaultValue;
+  input.disabled = true;
+  try{
+    const res = await fetch('/admin/roles/' + roleId + '/level-web', {
+      method: 'POST', credentials: 'same-origin',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: 'level=' + encodeURIComponent(input.value)
+    });
+    if(!res.ok) throw new Error((await res.text()) || ('HTTP ' + res.status));
+    location.reload();
+  }catch(e){
+    alert('Rang konnte nicht gespeichert werden: ' + e.message);
+    input.value = previous;
+    input.disabled = false;
+  }
+}
+
+
+async function pmSave(cb){
+  const res = await fetch('/admin/roles/matrix-web', {
+    method: 'POST', credentials: 'same-origin',
+    headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+    body: 'role_id=' + encodeURIComponent(cb.dataset.role) + '&permission_id=' + encodeURIComponent(cb.dataset.perm) + '&granted=' + (cb.checked ? 'true' : 'false')
+  });
+  if(!res.ok) throw new Error((await res.text()) || ('HTTP ' + res.status));
+}
+
+let pmDepBtn = null;
+function pmDept(btn){
+  const pop = document.getElementById('pm-dep-pop'), sel = document.getElementById('pm-dep-sel');
+  pmDepBtn = btn; sel.value = btn.dataset.dep || '';
+  pop.hidden = false;
+  const r = btn.getBoundingClientRect();
+  pop.style.top = (window.scrollY + r.bottom + 4) + 'px';
+  pop.style.left = Math.max(8, Math.min(window.scrollX + r.left - 100, window.scrollX + document.documentElement.clientWidth - pop.offsetWidth - 8)) + 'px';
+  sel.focus();
+}
+function pmDeptClose(){ document.getElementById('pm-dep-pop').hidden = true; pmDepBtn = null; }
+async function pmDeptSave(){
+  const btn = pmDepBtn; if(!btn) return;
+  const cb = btn.closest('td').querySelector('.pm-cb'), sel = document.getElementById('pm-dep-sel'), dep = sel.value;
+  try{
+    const res = await fetch('/admin/roles/matrix-web', {
+      method: 'POST', credentials: 'same-origin',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: 'role_id=' + encodeURIComponent(cb.dataset.role) + '&permission_id=' + encodeURIComponent(cb.dataset.perm) + '&granted=true&department_id=' + encodeURIComponent(dep)
+    });
+    if(!res.ok) throw new Error((await res.text()) || ('HTTP ' + res.status));
+    cb.checked = true; btn.dataset.dep = dep; btn.classList.toggle('set', !!dep);
+    if(dep){ btn.textContent = sel.selectedOptions[0].textContent.trim(); btn.title = 'Gilt nur in: ' + btn.textContent + ' (mit Unterabteilungen)'; }
+    else { btn.innerHTML = '<i class="ti ti-building" aria-hidden="true"></i>'; btn.title = 'Gilt in allen Abteilungen – antippen, um auf eine Abteilung zu begrenzen'; }
+    pmSync(cb.closest('tbody'));
+  }catch(e){ alert('Konnte nicht gespeichert werden: ' + e.message); }
+  pmDeptClose();
+}
+document.addEventListener('keydown', e => { if(e.key === 'Escape') pmDeptClose(); });
+async function saveMatrixCell(cb){
+  cb.disabled = true;
+  try{ await pmSave(cb); }
+  catch(e){ alert('Konnte nicht gespeichert werden: ' + e.message); cb.checked = !cb.checked; }
+  cb.disabled = false;
+  
+  if(!cb.checked && !cb.dataset.grant){ cb.disabled = true; cb.title = 'Kannst du nicht vergeben – du hast dieses Recht selbst nicht'; }
+  const db = cb.closest('td').querySelector('.pm-dep');
+  if(db && !cb.checked && db.dataset.dep){ db.dataset.dep = ''; db.classList.remove('set'); db.innerHTML = '<i class="ti ti-building" aria-hidden="true"></i>'; }
+  pmSync(cb.closest('tbody'));
+}
+
+async function pmGroupSet(g){
+  const body = g.closest('tbody'), on = g.checked;
+  const cells = [...body.querySelectorAll('.pm-cb[data-role="' + g.dataset.role + '"]')].filter(c => c.checked !== on && (!on || c.dataset.grant));
+  g.disabled = true;
+  for(const c of cells){
+    c.checked = on;
+    try{ await pmSave(c); }catch(e){ c.checked = !on; alert('Konnte nicht gespeichert werden: ' + e.message); break; }
+    if(!c.checked && !c.dataset.grant){ c.disabled = true; c.title = 'Kannst du nicht vergeben – du hast dieses Recht selbst nicht'; }
+  }
+  g.disabled = false;
+  pmSync(body);
+}
+function pmSync(body){
+  body.querySelectorAll('.pm-gcb').forEach(g => {
+    const cells = [...body.querySelectorAll('.pm-cb[data-role="' + g.dataset.role + '"]')];
+    const n = cells.filter(c => c.checked).length;
+    g.checked = n > 0 && n === cells.length;
+    g.indeterminate = n > 0 && n < cells.length;
+  });
+}
+
+const PM_KEY = 'pdh_roles_closed';
+function pmClosed(){ try{ return JSON.parse(localStorage.getItem(PM_KEY) || '[]'); }catch(e){ return []; } }
+function pmStore(){ try{ localStorage.setItem(PM_KEY, JSON.stringify([...document.querySelectorAll('#pm tbody.closed')].map(b => b.dataset.cat))); }catch(e){} }
+function pmToggle(body, ev){ if(ev && ev.target.closest('input')) return; body.classList.toggle('closed'); pmStore(); }
+function pmAll(close){ document.querySelectorAll('#pm tbody.pm-group').forEach(b => b.classList.toggle('closed', close)); pmStore(); }
+
+function pmFilter(){
+  const q = document.getElementById('pm-search').value.trim().toLowerCase();
+  document.querySelectorAll('#pm tbody.pm-group').forEach(b => {
+    let hits = 0;
+    b.querySelectorAll('tr.pm-row').forEach(tr => { const ok = !q || tr.dataset.s.toLowerCase().includes(q); tr.classList.toggle('pm-hidden', !ok); if(ok) hits++; });
+    b.classList.toggle('pm-hidden', q && !hits);
+    if(q && hits) b.classList.remove('closed');
+  });
+  if(!q){ const c = pmClosed(); document.querySelectorAll('#pm tbody.pm-group').forEach(b => b.classList.toggle('closed', c.includes(b.dataset.cat))); }
+}
+document.addEventListener('DOMContentLoaded', () => {
+  const c = pmClosed();
+  document.querySelectorAll('#pm tbody.pm-group').forEach(b => { if(c.includes(b.dataset.cat)) b.classList.add('closed'); pmSync(b); });
+});
+</script>
+|
+
+
+
 

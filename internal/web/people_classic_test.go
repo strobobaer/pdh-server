@@ -115,12 +115,18 @@ func TestClassicPeopleContentUnchanged(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// Ein Rahmen-Ersatz setzt Kopf, Inhalt und Skripte der Seite zusammen. Der Rumpf der
+		// Datei (Text nach den Vorlagen, z. B. das Skript von users.gohtml) gehört dazu,
+		// deshalb läuft die ganze Seitendatei, nicht nur „content“ (Schlusskorrektur B6).
+		if _, err := c.New("base").Parse(`{{block "head" .}}{{end}}|{{block "content" .}}{{end}}|{{block "scripts" .}}{{end}}|`); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := c.ParseFiles(filepath.Join("..", "..", "web", "templates", page+".gohtml")); err != nil {
 			t.Fatalf("%s: %v", page, err)
 		}
 		for _, cc := range cases[page] {
 			var buf bytes.Buffer
-			if err := c.ExecuteTemplate(&buf, "content", cc.data); err != nil {
+			if err := c.ExecuteTemplate(&buf, page+".gohtml", cc.data); err != nil {
 				t.Fatalf("%s/%s: %v", page, cc.name, err)
 			}
 			got := classicVendorRe.ReplaceAllString(strings.ReplaceAll(fmt.Sprintf("===== %s =====\n%s\n", cc.name, buf.String()), "\r\n", "\n"), "/vendor/V/")

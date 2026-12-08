@@ -1,5 +1,5 @@
 ===== full =====
-
+|
 <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px">
   <div>
     <h1 style="font-size:19px;font-weight:600">Benutzerverwaltung</h1>
@@ -214,5 +214,302 @@
     </tbody>
   </table>
 </div>
+
+|
+<script>
+function toggleMenu(id){const m=document.getElementById(id);m.style.display=m.style.display==='none'?'block':'none';}
+function closeMenu(id){document.getElementById(id).style.display='none';}
+document.addEventListener('click',e=>{
+  if(!e.target.closest('[onclick*="toggleMenu"]')&&!e.target.closest('[id^="umenu-"]'))
+    document.querySelectorAll('[id^="umenu-"]').forEach(m=>m.style.display='none');
+});
+
+const PDH_CAN_PROMOTE_ADMIN = true;
+const PDH_CAN_MANAGE_ROLES = false;
+
+function userRowContextItems(row){
+  const trigger = row.querySelector('[data-id]');
+  if(!trigger) return [];
+  const data = trigger.dataset;
+  const active = row.dataset.active === 'true';
+  const canManage = row.dataset.canManage === 'true';
+  const fullName = ((data.firstName || '') + ' ' + (data.lastName || '')).trim();
+  const items = [
+    {heading: fullName},
+    {label: 'Benutzerstamm öffnen', icon: 'ti-user', onClick: function(){ location.href = '/users/' + data.id; }},
+    {label: 'Bearbeiten', icon: 'ti-edit', onClick: function(){ location.href = '/users/' + data.id + '?tab=master'; }}
+  ];
+  if(PDH_CAN_MANAGE_ROLES){
+    
+    items.push({label: 'Einzelrechte', icon: 'ti-shield-lock', onClick: function(){ location.href = '/users/' + data.id + '?tab=perms'; }});
+  }
+  if(active && canManage){
+    items.push({separator: true});
+    items.push({label: 'Deaktivieren', icon: 'ti-user-off', danger: true, onClick: async function(){
+      if(!confirm('Benutzer deaktivieren?')) return;
+      const response = await fetch('/users/' + data.id + '/deactivate-web', {method:'DELETE', credentials:'same-origin'});
+      if(response.ok) location.reload();
+    }});
+  }
+  return items;
+}
+
+
+const userForm = document.getElementById('user-form');
+const userModal = document.getElementById('user-modal');
+const userPassword = userForm.elements.namedItem('password');
+const userPasswordHelp = document.getElementById('password-help');
+
+function openNewUserModal(){
+  userForm.reset();
+  userForm.elements.namedItem('user_id').value = '';
+  userForm.elements.namedItem('role').value = userForm.elements.namedItem('role').options[0]?.value || '';
+  userForm.elements.namedItem('role').disabled = false;
+  document.getElementById('role-help').textContent = '';
+  userForm.elements.namedItem('username').readOnly = false;
+  document.getElementById('username-help').textContent = '';
+  userPassword.required = true;
+  userPasswordHelp.textContent = '(Pflichtfeld, mindestens 8 Zeichen)';
+  document.getElementById('user-modal-title').textContent = 'Benutzer anlegen';
+  document.getElementById('user-save-button').innerHTML = '<i class="ti ti-device-floppy"></i> Benutzer anlegen';
+  document.getElementById('user-form-error').style.display = 'none';
+  userModal.style.display = 'flex';
+  userForm.elements.namedItem('first_name').focus();
+}
+
+function editUser(button){
+  openNewUserModal();
+  const data = button.dataset;
+  userForm.elements.namedItem('user_id').value = data.id || '';
+  userForm.elements.namedItem('first_name').value = data.firstName || '';
+  userForm.elements.namedItem('last_name').value = data.lastName || '';
+  userForm.elements.namedItem('username').value = data.username || '';
+  userForm.elements.namedItem('username').readOnly = true;
+  document.getElementById('username-help').textContent = '(nicht änderbar)';
+  userForm.elements.namedItem('email').value = data.email || '';
+  userForm.elements.namedItem('nextcloud_user_id').value = data.nextcloudUserId || '';
+  userForm.elements.namedItem('role').value = data.role || '';
+  const canChangeRole = data.canChangeRole === 'true';
+  userForm.elements.namedItem('role').disabled = !canChangeRole;
+  document.getElementById('role-help').textContent = canChangeRole ? '' : '(nur die Benutzerverwaltung mit höherem Rang kann die Rolle ändern)';
+  userForm.elements.namedItem('manager_id').value = data.managerId || '';
+  userForm.elements.namedItem('department').value = data.department || '';
+  userForm.elements.namedItem('phone').value = data.phone || '';
+  userForm.elements.namedItem('rfid_uid').value = data.rfid || '';
+  ['is_system_user','on_call_duty','shift_locksmith_1','shift_locksmith_2','sharpening','heating_fill','shift_leader'].forEach(function(name){
+    userForm.elements.namedItem(name).checked = dataFieldFor(name, data) === 'true';
+  });
+  userPassword.required = false;
+  userPassword.value = '';
+  userPasswordHelp.textContent = '(leer lassen, um das Passwort beizubehalten)';
+  document.getElementById('user-modal-title').textContent = 'Benutzer bearbeiten';
+  document.getElementById('user-save-button').innerHTML = '<i class="ti ti-device-floppy"></i> Änderungen speichern';
+}
+
+function dataFieldFor(name, data){
+  const fields = {
+    is_system_user:'systemUser', on_call_duty:'onCall',
+    shift_locksmith_1:'shiftLocksmith1', shift_locksmith_2:'shiftLocksmith2',
+    sharpening:'sharpening', heating_fill:'heatingFill', shift_leader:'shiftLeader'
+  };
+  return data[fields[name]] || 'false';
+}
+
+function closeUserModal(){
+  userModal.style.display = 'none';
+  userForm.reset();
+}
+
+async function submitUserForm(event){
+  event.preventDefault();
+  if(!userForm.reportValidity()) return false;
+  const button = document.getElementById('user-save-button');
+  const errorBox = document.getElementById('user-form-error');
+  button.disabled = true;
+  errorBox.style.display = 'none';
+  try{
+    const response = await fetch('/users/save-web', {method:'POST',credentials:'same-origin',body:new FormData(userForm)});
+    if(!response.ok) throw new Error((await response.text()) || ('HTTP '+response.status));
+    closeUserModal();
+    location.reload();
+  }catch(error){
+    errorBox.textContent = 'Speichern fehlgeschlagen: ' + error.message;
+    errorBox.style.display = 'block';
+  }finally{
+    button.disabled = false;
+  }
+  return false;
+}
+
+
+(function(){
+  const params = new URLSearchParams(location.search);
+  const permissionsID = params.get('permissions');
+  const editID = params.get('edit');
+  if(permissionsID){
+    location.replace('/users/' + encodeURIComponent(permissionsID) + '?tab=perms');
+    return;
+  } else if(editID){
+    const trigger = document.querySelector('[data-id="' + CSS.escape(editID) + '"]');
+    if(trigger && !trigger.dataset.account){ 
+      location.replace('/users/' + encodeURIComponent(editID) + '?tab=master');
+      return;
+    }
+    if(trigger) editUser(trigger);
+  }
+  if(permissionsID || editID) history.replaceState({}, '', location.pathname);
+})();
+</script>
+|
+
+
+
+
+
+
+<script>
+function toggleMenu(id){const m=document.getElementById(id);m.style.display=m.style.display==='none'?'block':'none';}
+function closeMenu(id){document.getElementById(id).style.display='none';}
+document.addEventListener('click',e=>{
+  if(!e.target.closest('[onclick*="toggleMenu"]')&&!e.target.closest('[id^="umenu-"]'))
+    document.querySelectorAll('[id^="umenu-"]').forEach(m=>m.style.display='none');
+});
+
+const PDH_CAN_PROMOTE_ADMIN = true;
+const PDH_CAN_MANAGE_ROLES = false;
+
+function userRowContextItems(row){
+  const trigger = row.querySelector('[data-id]');
+  if(!trigger) return [];
+  const data = trigger.dataset;
+  const active = row.dataset.active === 'true';
+  const canManage = row.dataset.canManage === 'true';
+  const fullName = ((data.firstName || '') + ' ' + (data.lastName || '')).trim();
+  const items = [
+    {heading: fullName},
+    {label: 'Benutzerstamm öffnen', icon: 'ti-user', onClick: function(){ location.href = '/users/' + data.id; }},
+    {label: 'Bearbeiten', icon: 'ti-edit', onClick: function(){ location.href = '/users/' + data.id + '?tab=master'; }}
+  ];
+  if(PDH_CAN_MANAGE_ROLES){
+    
+    items.push({label: 'Einzelrechte', icon: 'ti-shield-lock', onClick: function(){ location.href = '/users/' + data.id + '?tab=perms'; }});
+  }
+  if(active && canManage){
+    items.push({separator: true});
+    items.push({label: 'Deaktivieren', icon: 'ti-user-off', danger: true, onClick: async function(){
+      if(!confirm('Benutzer deaktivieren?')) return;
+      const response = await fetch('/users/' + data.id + '/deactivate-web', {method:'DELETE', credentials:'same-origin'});
+      if(response.ok) location.reload();
+    }});
+  }
+  return items;
+}
+
+
+const userForm = document.getElementById('user-form');
+const userModal = document.getElementById('user-modal');
+const userPassword = userForm.elements.namedItem('password');
+const userPasswordHelp = document.getElementById('password-help');
+
+function openNewUserModal(){
+  userForm.reset();
+  userForm.elements.namedItem('user_id').value = '';
+  userForm.elements.namedItem('role').value = userForm.elements.namedItem('role').options[0]?.value || '';
+  userForm.elements.namedItem('role').disabled = false;
+  document.getElementById('role-help').textContent = '';
+  userForm.elements.namedItem('username').readOnly = false;
+  document.getElementById('username-help').textContent = '';
+  userPassword.required = true;
+  userPasswordHelp.textContent = '(Pflichtfeld, mindestens 8 Zeichen)';
+  document.getElementById('user-modal-title').textContent = 'Benutzer anlegen';
+  document.getElementById('user-save-button').innerHTML = '<i class="ti ti-device-floppy"></i> Benutzer anlegen';
+  document.getElementById('user-form-error').style.display = 'none';
+  userModal.style.display = 'flex';
+  userForm.elements.namedItem('first_name').focus();
+}
+
+function editUser(button){
+  openNewUserModal();
+  const data = button.dataset;
+  userForm.elements.namedItem('user_id').value = data.id || '';
+  userForm.elements.namedItem('first_name').value = data.firstName || '';
+  userForm.elements.namedItem('last_name').value = data.lastName || '';
+  userForm.elements.namedItem('username').value = data.username || '';
+  userForm.elements.namedItem('username').readOnly = true;
+  document.getElementById('username-help').textContent = '(nicht änderbar)';
+  userForm.elements.namedItem('email').value = data.email || '';
+  userForm.elements.namedItem('nextcloud_user_id').value = data.nextcloudUserId || '';
+  userForm.elements.namedItem('role').value = data.role || '';
+  const canChangeRole = data.canChangeRole === 'true';
+  userForm.elements.namedItem('role').disabled = !canChangeRole;
+  document.getElementById('role-help').textContent = canChangeRole ? '' : '(nur die Benutzerverwaltung mit höherem Rang kann die Rolle ändern)';
+  userForm.elements.namedItem('manager_id').value = data.managerId || '';
+  userForm.elements.namedItem('department').value = data.department || '';
+  userForm.elements.namedItem('phone').value = data.phone || '';
+  userForm.elements.namedItem('rfid_uid').value = data.rfid || '';
+  ['is_system_user','on_call_duty','shift_locksmith_1','shift_locksmith_2','sharpening','heating_fill','shift_leader'].forEach(function(name){
+    userForm.elements.namedItem(name).checked = dataFieldFor(name, data) === 'true';
+  });
+  userPassword.required = false;
+  userPassword.value = '';
+  userPasswordHelp.textContent = '(leer lassen, um das Passwort beizubehalten)';
+  document.getElementById('user-modal-title').textContent = 'Benutzer bearbeiten';
+  document.getElementById('user-save-button').innerHTML = '<i class="ti ti-device-floppy"></i> Änderungen speichern';
+}
+
+function dataFieldFor(name, data){
+  const fields = {
+    is_system_user:'systemUser', on_call_duty:'onCall',
+    shift_locksmith_1:'shiftLocksmith1', shift_locksmith_2:'shiftLocksmith2',
+    sharpening:'sharpening', heating_fill:'heatingFill', shift_leader:'shiftLeader'
+  };
+  return data[fields[name]] || 'false';
+}
+
+function closeUserModal(){
+  userModal.style.display = 'none';
+  userForm.reset();
+}
+
+async function submitUserForm(event){
+  event.preventDefault();
+  if(!userForm.reportValidity()) return false;
+  const button = document.getElementById('user-save-button');
+  const errorBox = document.getElementById('user-form-error');
+  button.disabled = true;
+  errorBox.style.display = 'none';
+  try{
+    const response = await fetch('/users/save-web', {method:'POST',credentials:'same-origin',body:new FormData(userForm)});
+    if(!response.ok) throw new Error((await response.text()) || ('HTTP '+response.status));
+    closeUserModal();
+    location.reload();
+  }catch(error){
+    errorBox.textContent = 'Speichern fehlgeschlagen: ' + error.message;
+    errorBox.style.display = 'block';
+  }finally{
+    button.disabled = false;
+  }
+  return false;
+}
+
+
+(function(){
+  const params = new URLSearchParams(location.search);
+  const permissionsID = params.get('permissions');
+  const editID = params.get('edit');
+  if(permissionsID){
+    location.replace('/users/' + encodeURIComponent(permissionsID) + '?tab=perms');
+    return;
+  } else if(editID){
+    const trigger = document.querySelector('[data-id="' + CSS.escape(editID) + '"]');
+    if(trigger && !trigger.dataset.account){ 
+      location.replace('/users/' + encodeURIComponent(editID) + '?tab=master');
+      return;
+    }
+    if(trigger) editUser(trigger);
+  }
+  if(permissionsID || editID) history.replaceState({}, '', location.pathname);
+})();
+</script>
 
 

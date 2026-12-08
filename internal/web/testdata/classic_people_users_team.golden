@@ -1,5 +1,5 @@
 ===== team =====
-
+|
 <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px">
   <div>
     <h1 style="font-size:19px;font-weight:600">Benutzerverwaltung</h1>
@@ -74,5 +74,130 @@
     </tbody>
   </table>
 </div>
+
+|
+<script>
+function toggleMenu(id){const m=document.getElementById(id);m.style.display=m.style.display==='none'?'block':'none';}
+function closeMenu(id){document.getElementById(id).style.display='none';}
+document.addEventListener('click',e=>{
+  if(!e.target.closest('[onclick*="toggleMenu"]')&&!e.target.closest('[id^="umenu-"]'))
+    document.querySelectorAll('[id^="umenu-"]').forEach(m=>m.style.display='none');
+});
+
+const PDH_CAN_PROMOTE_ADMIN = false;
+const PDH_CAN_MANAGE_ROLES = false;
+
+function userRowContextItems(row){
+  const trigger = row.querySelector('[data-id]');
+  if(!trigger) return [];
+  const data = trigger.dataset;
+  const active = row.dataset.active === 'true';
+  const canManage = row.dataset.canManage === 'true';
+  const fullName = ((data.firstName || '') + ' ' + (data.lastName || '')).trim();
+  const items = [
+    {heading: fullName},
+    {label: 'Benutzerstamm öffnen', icon: 'ti-user', onClick: function(){ location.href = '/users/' + data.id; }},
+    {label: 'Bearbeiten', icon: 'ti-edit', onClick: function(){ location.href = '/users/' + data.id + '?tab=master'; }}
+  ];
+  if(PDH_CAN_MANAGE_ROLES){
+    
+    items.push({label: 'Einzelrechte', icon: 'ti-shield-lock', onClick: function(){ location.href = '/users/' + data.id + '?tab=perms'; }});
+  }
+  if(active && canManage){
+    items.push({separator: true});
+    items.push({label: 'Deaktivieren', icon: 'ti-user-off', danger: true, onClick: async function(){
+      if(!confirm('Benutzer deaktivieren?')) return;
+      const response = await fetch('/users/' + data.id + '/deactivate-web', {method:'DELETE', credentials:'same-origin'});
+      if(response.ok) location.reload();
+    }});
+  }
+  return items;
+}
+
+
+
+(function(){
+  const params = new URLSearchParams(location.search);
+  const permissionsID = params.get('permissions');
+  const editID = params.get('edit');
+  if(permissionsID){
+    location.replace('/users/' + encodeURIComponent(permissionsID) + '?tab=perms');
+    return;
+  } else if(editID){
+    const trigger = document.querySelector('[data-id="' + CSS.escape(editID) + '"]');
+    if(trigger && !trigger.dataset.account){ 
+      location.replace('/users/' + encodeURIComponent(editID) + '?tab=master');
+      return;
+    }
+    if(trigger) editUser(trigger);
+  }
+  if(permissionsID || editID) history.replaceState({}, '', location.pathname);
+})();
+</script>
+|
+
+
+
+
+
+
+<script>
+function toggleMenu(id){const m=document.getElementById(id);m.style.display=m.style.display==='none'?'block':'none';}
+function closeMenu(id){document.getElementById(id).style.display='none';}
+document.addEventListener('click',e=>{
+  if(!e.target.closest('[onclick*="toggleMenu"]')&&!e.target.closest('[id^="umenu-"]'))
+    document.querySelectorAll('[id^="umenu-"]').forEach(m=>m.style.display='none');
+});
+
+const PDH_CAN_PROMOTE_ADMIN = false;
+const PDH_CAN_MANAGE_ROLES = false;
+
+function userRowContextItems(row){
+  const trigger = row.querySelector('[data-id]');
+  if(!trigger) return [];
+  const data = trigger.dataset;
+  const active = row.dataset.active === 'true';
+  const canManage = row.dataset.canManage === 'true';
+  const fullName = ((data.firstName || '') + ' ' + (data.lastName || '')).trim();
+  const items = [
+    {heading: fullName},
+    {label: 'Benutzerstamm öffnen', icon: 'ti-user', onClick: function(){ location.href = '/users/' + data.id; }},
+    {label: 'Bearbeiten', icon: 'ti-edit', onClick: function(){ location.href = '/users/' + data.id + '?tab=master'; }}
+  ];
+  if(PDH_CAN_MANAGE_ROLES){
+    
+    items.push({label: 'Einzelrechte', icon: 'ti-shield-lock', onClick: function(){ location.href = '/users/' + data.id + '?tab=perms'; }});
+  }
+  if(active && canManage){
+    items.push({separator: true});
+    items.push({label: 'Deaktivieren', icon: 'ti-user-off', danger: true, onClick: async function(){
+      if(!confirm('Benutzer deaktivieren?')) return;
+      const response = await fetch('/users/' + data.id + '/deactivate-web', {method:'DELETE', credentials:'same-origin'});
+      if(response.ok) location.reload();
+    }});
+  }
+  return items;
+}
+
+
+
+(function(){
+  const params = new URLSearchParams(location.search);
+  const permissionsID = params.get('permissions');
+  const editID = params.get('edit');
+  if(permissionsID){
+    location.replace('/users/' + encodeURIComponent(permissionsID) + '?tab=perms');
+    return;
+  } else if(editID){
+    const trigger = document.querySelector('[data-id="' + CSS.escape(editID) + '"]');
+    if(trigger && !trigger.dataset.account){ 
+      location.replace('/users/' + encodeURIComponent(editID) + '?tab=master');
+      return;
+    }
+    if(trigger) editUser(trigger);
+  }
+  if(permissionsID || editID) history.replaceState({}, '', location.pathname);
+})();
+</script>
 
 
