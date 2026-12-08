@@ -44,7 +44,7 @@ func rawInfraFindings(af *ast.File, treeRawOK bool) (found map[string]string, lo
 		if !ok || len(c.Args) != 1 {
 			return false
 		}
-		if id, ok := c.Args[0].(*ast.Ident); ok && id.Name == "nil" {
+		if id, ok := ast.Unparen(c.Args[0]).(*ast.Ident); ok && id.Name == "nil" {
 			return false
 		}
 		bad := false
@@ -66,6 +66,38 @@ func rawInfraFindings(af *ast.File, treeRawOK bool) (found map[string]string, lo
 		})
 		return hit
 	}
+	// Funktionsliterale mit einem globalInfra-Parameter (auch außerhalb von Funktionen) wie benannte
+	// Funktionen prüfen: .nodes dieses Parameters lesen heißt Rohstand benutzen.
+	ast.Inspect(af, func(n ast.Node) bool {
+		fl, ok := n.(*ast.FuncLit)
+		if !ok {
+			return true
+		}
+		vars := map[string]bool{}
+		for _, fld := range fl.Type.Params.List {
+			t := fld.Type
+			if st, ok := t.(*ast.StarExpr); ok {
+				t = st.X
+			}
+			if id, ok := t.(*ast.Ident); ok && id.Name == "globalInfra" {
+				for _, nm := range fld.Names {
+					vars[nm.Name] = true
+				}
+			}
+		}
+		if len(vars) == 0 {
+			return true
+		}
+		ast.Inspect(fl.Body, func(x ast.Node) bool {
+			if s, ok := x.(*ast.SelectorExpr); ok && s.Sel.Name == "nodes" {
+				if id, ok := s.X.(*ast.Ident); ok && vars[id.Name] {
+					found["(Funktionsliteral)"] = "liest .nodes eines globalInfra-Parameters in einem Funktionsliteral (Rohstand mit Anlagen im Bau)"
+				}
+			}
+			return true
+		})
+		return true
+	})
 	for _, d := range af.Decls {
 		fd, ok := d.(*ast.FuncDecl)
 		if !ok || fd.Body == nil || fd.Name.Name == "loadGlobalInfra" || fd.Name.Name == "infraTreeRaw" {
@@ -226,6 +258,7 @@ func TestRawInfraFindingsNegative(t *testing.T) {
 		{"infraTreeRaw ohne Erlaubnis", "t := h.infraTreeRaw(ctx)\n_ = t\n", false, true},
 		{"infraTreeRaw erlaubt", "t := h.infraTreeRaw(ctx)\n_ = t\n", true, false},
 		{"withoutBlocked(nil)", "gi, _ := h.loadGlobalInfra(ctx)\ngi.withoutBlocked(nil)\n_ = gi.nodes\n", false, true},
+		{"withoutBlocked((nil))", "gi, _ := h.loadGlobalInfra(ctx)\ngi.withoutBlocked((nil))\n_ = gi.nodes\n", false, true},
 		{"withoutBlocked(f(gi.nodes))", "gi, _ := h.loadGlobalInfra(ctx)\ngi.withoutBlocked(f(gi.nodes))\n_ = gi.nodes\n", false, true},
 	}
 	for _, c := range cases {
@@ -251,6 +284,9 @@ func TestRawInfraParamNegative(t *testing.T) {
 		{"Wert als Parameter", "package web\nfunc help(gi globalInfra) int { return len(gi.nodes) }\n", true},
 		{"Empfänger", "package web\nfunc (gi *globalInfra) help() int { return len(gi.nodes) }\n", true},
 		{"ohne .nodes", "package web\nfunc help(gi *globalInfra) int { return 1 }\n", false},
+		{"Funktionsliteral", "package web\nvar help = func(gi *globalInfra) int { return len(gi.nodes) }\n", true},
+		{"Literal in Funktion", "package web\nfunc outer() {\nhelp := func(gi globalInfra) int { return len(gi.nodes) }\n_ = help\n}\n", true},
+		{"Literal ohne .nodes", "package web\nfunc outer() {\nhelp := func(gi globalInfra) int { return 1 }\n_ = help\n}\n", false},
 		{"anderer Typ", "package web\nfunc help(gi *other) int { return len(gi.nodes) }\n", false},
 	}
 	for _, c := range cases {
