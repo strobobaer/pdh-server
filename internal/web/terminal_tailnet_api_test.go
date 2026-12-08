@@ -7,6 +7,8 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -90,6 +92,13 @@ func TestDeviceStatusTailnetTopology(t *testing.T) {
 
 	var mu sync.Mutex
 	calls, hang := 0, false
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) }) // gibt eine noch hängende Abfrage frei, auch nach t.Fatal
+	callCount := func() int {
+		mu.Lock()
+		defer mu.Unlock()
+		return calls
+	}
 	role := map[string]string{"self": "aktiv", "peer": "passiv"}
 	h.mirrorPeerFetch = func(c context.Context) (haStatus, error) {
 		mu.Lock()
@@ -97,8 +106,12 @@ func TestDeviceStatusTailnetTopology(t *testing.T) {
 		hg, sr, pr := hang, role["self"], role["peer"]
 		mu.Unlock()
 		if hg {
-			<-c.Done()
-			return haStatus{}, c.Err()
+			select {
+			case <-c.Done():
+				return haStatus{}, c.Err()
+			case <-release:
+				return haStatus{}, errors.New("freigegeben")
+			}
 		}
 		return haStatus{Configured: true, Self: haNode{ID: "pdh-a", Role: sr}, Peers: []haNode{{ID: "pdh-b", Kind: "node", Role: pr}}}, nil
 	}
@@ -109,48 +122,71 @@ func TestDeviceStatusTailnetTopology(t *testing.T) {
 	var m map[string]string
 	e.must(json.Unmarshal(rec.Body.Bytes(), &m))
 	secret := m["secret"]
-	// Statusmeldung mit eigener Frist: bei einer Regression wartet der Test nicht bis zum globalen Abbruch.
+	// Statusmeldung mit eigener Frist: die Anfrage trägt einen Kontext mit 5 s und bricht bei Ablauf ab;
+	// zusätzlich wartet der Test mit select nur so lange.
 	status := func() (map[string]any, time.Duration) {
 		type res struct {
 			out map[string]any
 			d   time.Duration
 		}
 		ch := make(chan res, 1)
+		rctx, rcancel := context.WithTimeout(e.ctx, 5*time.Second)
+		t.Cleanup(rcancel)
 		go func() {
 			s := time.Now()
-			rec := deviceReq(h, "198.51.100.72", secret)
+			req := httptest.NewRequest("GET", "/api/terminal/v1/device", nil).WithContext(rctx)
+			req.RemoteAddr = "198.51.100.72:4000"
+			req.Header.Set("Authorization", "Bearer "+secret)
+			w := httptest.NewRecorder()
+			h.TerminalDeviceAPI(w, req)
 			var out map[string]any
-			_ = json.Unmarshal(rec.Body.Bytes(), &out)
+			_ = json.Unmarshal(w.Body.Bytes(), &out)
 			ch <- res{out, time.Since(s)}
 		}()
 		select {
 		case r := <-ch:
 			return r.out, r.d
-		case <-time.After(5 * time.Second):
+		case <-time.After(6 * time.Second):
 			t.Fatal("Statusmeldung hängt über die Frist hinaus")
 			return nil, 0
 		}
 	}
-	if out, _ := status(); out["tailnet_url"] != "https://a.t-1.ts.net" || calls != 1 {
-		t.Fatalf("aktiv: %v, Abfragen %d", out["tailnet_url"], calls)
+	if out, _ := status(); out["tailnet_url"] != "https://a.t-1.ts.net" || callCount() != 1 {
+		t.Fatalf("aktiv: %v, Abfragen %d", out["tailnet_url"], callCount())
 	}
 	mu.Lock()
 	role["self"], role["peer"] = "passiv", "aktiv"
 	mu.Unlock()
-	if out, _ := status(); out["tailnet_url"] != "https://b.t-1.ts.net" || calls != 2 {
-		t.Errorf("nach Rollenwechsel: %v, Abfragen %d (genau eine je Meldung)", out["tailnet_url"], calls)
+	if out, _ := status(); out["tailnet_url"] != "https://b.t-1.ts.net" || callCount() != 2 {
+		t.Errorf("nach Rollenwechsel: %v, Abfragen %d (genau eine je Meldung)", out["tailnet_url"], callCount())
+	}
+	// Namenszeitpunkt des aktiven Servers (S3): pdh-a und pdh-b haben verschiedene updated_at; nach dem
+	// Rollenwechsel muss der Hinweis den von pdh-b nehmen (nicht den des lokalen Rechnernamens, nicht pdh-a).
+	e.exec(`UPDATE app_settings SET updated_at = NOW() - interval '10 days' WHERE key = $1`, keyA)
+	e.exec(`UPDATE app_settings SET updated_at = NOW() - interval '5 days' WHERE key = $1`, keyB)
+	var wantB time.Time
+	e.must(e.pool.QueryRow(e.ctx, `SELECT updated_at FROM app_settings WHERE key = $1`, keyB).Scan(&wantB))
+	before := callCount()
+	nameSet := h.terminalTailnetNameSetAt(e.ctx, h.tailnetTopologyOf(e.ctx))
+	if nameSet == nil || !nameSet.Equal(wantB) {
+		t.Errorf("Namenszeitpunkt: %v, erwartet der von pdh-b %v", nameSet, wantB)
+	}
+	if got := callCount() - before; got != 1 {
+		t.Errorf("Namenszeitpunkt: %d Abfragen, erwartet 1", got)
 	}
 	// Liste der Kiosk-Terminals: ebenfalls genau eine Abfrage
-	if _, err := h.loadPDHTerminals(e.ctx); err != nil || calls != 3 {
-		t.Errorf("Liste: Fehler %v, Abfragen %d (erwartet 3 = eine mehr)", err, calls)
+	before = callCount()
+	if _, err := h.loadPDHTerminals(e.ctx); err != nil || callCount()-before != 1 {
+		t.Errorf("Liste: Fehler %v, Abfragen %d (erwartet 1)", err, callCount()-before)
 	}
 	mu.Lock()
 	hang = true
 	mu.Unlock()
+	before = callCount()
 	if out, d := status(); out["tailnet_url"] != nil || d > 2500*time.Millisecond || out["device_id"] == nil {
 		t.Errorf("hängende Abfrage: %v nach %v", out, d)
 	}
-	if calls != 4 {
-		t.Errorf("Abfragen insgesamt %d, erwartet 4", calls)
+	if got := callCount() - before; got != 1 {
+		t.Errorf("hängende Abfrage: %d Abfragen, erwartet 1", got)
 	}
 }
