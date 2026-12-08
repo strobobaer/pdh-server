@@ -2783,5 +2783,17 @@
   "Auswahlfeld nicht gefunden": "Полето за избор не е пронајдено",
   "Der Name ist zu lang (höchstens 100 Zeichen)": "Името е предолго (највеќе 100 знаци)",
   "Nicht angelegt – bitte erneut versuchen": "Не е создадено – обидете се повторно",
-  "Diesen Eintrag gibt es schon": "Овој запис веќе постои"
+  "Diesen Eintrag gibt es schon": "Овој запис веќе постои",
+  "Anlage nicht gefunden": "Постројката не е пронајдена",
+  "Keine Berechtigung, diese Anlage zu bearbeiten": "Немате дозвола да ја уредувате оваа постројка",
+  "Inzwischen geändert – jemand hat die Verknüpfungen schon geändert. Bitte die Seite neu laden.": "Во меѓувреме е променето – некој веќе ги смени врските. Освежете ја страницата.",
+  "Ziel nicht gefunden oder nicht aktiv": "Целта не е пронајдена или не е активна",
+  "Eine Anlage kann nicht mit sich selbst verknüpft werden.": "Постројка не може да се поврзе сама со себе.",
+  "Keine Berechtigung für das Ziel": "Немате дозвола за целта",
+  "Der Standort liegt in einer anderen Abteilung und bleibt erhalten.": "Локацијата е во друго одделение и се задржува.",
+  "„Versorgt“ gibt es nur bei Druckgeräten und Hydraulikaggregaten.": "„Снабдува“ постои само кај уреди под притисок и хидраулични агрегати.",
+  "„Gehört zu“ würde einen Kreis bilden.": "„Припаѓа на“ би направило јамка.",
+  "Die Anlage ist schon verknüpft": "Постројката е веќе поврзана",
+  "Keine Änderung": "Нема промена",
+  "Standort und Zugehörigkeit gespeichert": "Локацијата и припадноста се зачувани"
 }

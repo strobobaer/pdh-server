@@ -2783,5 +2783,17 @@
   "Auswahlfeld nicht gefunden": "Câmpul de selecție nu a fost găsit",
   "Der Name ist zu lang (höchstens 100 Zeichen)": "Numele este prea lung (maximum 100 de caractere)",
   "Nicht angelegt – bitte erneut versuchen": "Nu a fost creat – încercați din nou",
-  "Diesen Eintrag gibt es schon": "Această intrare există deja"
+  "Diesen Eintrag gibt es schon": "Această intrare există deja",
+  "Anlage nicht gefunden": "Instalația nu a fost găsită",
+  "Keine Berechtigung, diese Anlage zu bearbeiten": "Nu aveți permisiunea de a edita această instalație",
+  "Inzwischen geändert – jemand hat die Verknüpfungen schon geändert. Bitte die Seite neu laden.": "Modificat între timp – altcineva a schimbat deja legăturile. Reîncărcați pagina.",
+  "Ziel nicht gefunden oder nicht aktiv": "Ținta nu a fost găsită sau nu este activă",
+  "Eine Anlage kann nicht mit sich selbst verknüpft werden.": "O instalație nu poate fi legată de ea însăși.",
+  "Keine Berechtigung für das Ziel": "Nu aveți permisiune pentru țintă",
+  "Der Standort liegt in einer anderen Abteilung und bleibt erhalten.": "Locația se află într-un alt departament și este păstrată.",
+  "„Versorgt“ gibt es nur bei Druckgeräten und Hydraulikaggregaten.": "„Alimentează” există doar la aparate sub presiune și agregate hidraulice.",
+  "„Gehört zu“ würde einen Kreis bilden.": "„Aparține de” ar forma o buclă.",
+  "Die Anlage ist schon verknüpft": "Instalația este deja legată",
+  "Keine Änderung": "Nicio modificare",
+  "Standort und Zugehörigkeit gespeichert": "Locația și apartenența au fost salvate"
 }

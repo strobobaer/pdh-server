@@ -1,0 +1,9 @@
+Aufgabe 1: 3749c7ff; TestValidInfraTypeCoversEnum und TestMigrationsFrozen grün, Migration 263 in pdh_test_bm1 (13 Enum-Werte); Integration pkg/database nur bekannte TestUUIDv7Policy-Ausnahmen rot; Abweichung: keine
+
+Aufgabe 2: ba416120; go test ./internal/web und ./internal/core/infrastructure grün, go vet sauber; Abweichung: Test TestInfraTypeColorsUseTokens prüft auf 'rgb(' statt 'rgb' (srgb in color-mix); Nachtrag: bootValue-Test für infraTypes nicht separat, abgedeckt über infraTypeLabelMap-TestAufgabe 2a: b5b85de4; go test ./internal/web (alles) und -tags integration TestSelectAdd/TestHistory/TestDirty grün, go vet sauber; Abweichung: CHANGELOG/VERSION bewusst erst in Aufgabe 8 (Sicherheit: Recht fieldsets.options, Neu: Plus-Knopf); Migration 264 (origin/main letzte 262); Verlauf als record_history ref_type 'field_set' action 'option_added'; Plus-Knopf bisher nur im Feldsatz-Block (record_fields), Admin-Seite fieldsets_admin unverändert
+
+Aufgabe 3: 009c38fd; go test ./internal/web (ganz) grün, go vet sauber; Abweichung: keine (Fenster easy/downtime/setup per HideMachineTabs ausgeblendet, Skript-Aufruf openNewNode nach DOMContentLoaded)
+
+Aufgabe 4: 065d0d32; TestAssetLinksMigrationIntegration, TestMigrationsFrozen grün, vet sauber, UUIDv7-Policy ohne asset_links; Abweichung: Migration 265 (origin/main letzte 262), Rolle uses_part und qty gemäß Nachtrag, Test-Env in asset_links_integration_test.go
+
+Aufgabe 5: siehe Commit (git log -1); go test ./internal/web (ganz) grün, Integration TestAssetLinks* grün, go vet (auch -tags integration) sauber; Abweichung: assetLinkHistoryTx schon hier (Task 7 nutzt sie), uses_part nicht Teil von Aufgabe 5, TestAssetLinksLocked per t.Skip bis Aufgabe 6, 12 neue uiError-Texte in en/ro/tr/mk, Test-Nutzer ohne Deny-Zeile (user_permissions_pkey)

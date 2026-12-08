@@ -2783,5 +2783,17 @@
   "Auswahlfeld nicht gefunden": "Seçim alanı bulunamadı",
   "Der Name ist zu lang (höchstens 100 Zeichen)": "Ad çok uzun (en fazla 100 karakter)",
   "Nicht angelegt – bitte erneut versuchen": "Oluşturulmadı – lütfen yeniden deneyin",
-  "Diesen Eintrag gibt es schon": "Bu kayıt zaten var"
+  "Diesen Eintrag gibt es schon": "Bu kayıt zaten var",
+  "Anlage nicht gefunden": "Tesis bulunamadı",
+  "Keine Berechtigung, diese Anlage zu bearbeiten": "Bu tesisi düzenleme yetkisi yok",
+  "Inzwischen geändert – jemand hat die Verknüpfungen schon geändert. Bitte die Seite neu laden.": "Bu arada değiştirildi – bağlantıları başka biri değiştirdi. Lütfen sayfayı yeniden yükleyin.",
+  "Ziel nicht gefunden oder nicht aktiv": "Hedef bulunamadı veya etkin değil",
+  "Eine Anlage kann nicht mit sich selbst verknüpft werden.": "Bir tesis kendisine bağlanamaz.",
+  "Keine Berechtigung für das Ziel": "Hedef için yetki yok",
+  "Der Standort liegt in einer anderen Abteilung und bleibt erhalten.": "Konum başka bir departmanda ve korunuyor.",
+  "„Versorgt“ gibt es nur bei Druckgeräten und Hydraulikaggregaten.": "„Besler” yalnızca basınçlı cihazlar ve hidrolik ünitelerde vardır.",
+  "„Gehört zu“ würde einen Kreis bilden.": "„Bağlıdır” bir döngü oluştururdu.",
+  "Die Anlage ist schon verknüpft": "Tesis zaten bağlı",
+  "Keine Änderung": "Değişiklik yok",
+  "Standort und Zugehörigkeit gespeichert": "Konum ve aidiyet kaydedildi"
 }

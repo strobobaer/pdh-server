@@ -5,12 +5,18 @@
 package web
 
 import (
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
+
+	"pdh/internal/core/users"
 )
 
 // assetLinkEnv: Umgebung der Verknüpfungs-Tests (Aufgaben 4 bis 7 erweitern den Router).
@@ -196,5 +202,276 @@ func TestAssetLinksMigrationIntegration(t *testing.T) {
 	}
 	if sets != 1 || fahrzeugDefs != 0 {
 		t.Errorf("Fahrzeug: %d Sätze, %d Felder (erwartet 1 und 0)", sets, fahrzeugDefs)
+	}
+}
+
+// ── Aufgabe 5: Laden und Speichern ──
+
+// alActor: Benutzer mit infrastructure.view/edit nur in der Abteilung dept (ohne: Administrator).
+func (e *assetLinkEnv) alActor(name, dept string) *http.Request {
+	e.t.Helper()
+	if dept == "" {
+		uid := e.user(name, "admin", false)
+		e.warm()
+		return withUser(httptest.NewRequest("POST", "/x", nil), &users.User{ID: uid, Role: users.Role("admin")})
+	}
+	uid := e.user(name, "viewer", false)
+	for _, p := range []string{"infrastructure.view", "infrastructure.edit"} {
+		e.grant(uid, p, dept, true)
+	}
+	e.warm()
+	return withUser(httptest.NewRequest("POST", "/x", nil), &users.User{ID: uid, Role: users.Role("viewer")})
+}
+
+func (e *assetLinkEnv) linkID(from, to, role string) string {
+	e.t.Helper()
+	var s string
+	_ = e.pool.QueryRow(e.ctx, `SELECT id::text FROM asset_links WHERE from_id=$1::uuid AND to_id=$2::uuid AND role=$3`, from, to, role).Scan(&s)
+	return s
+}
+
+func alStatus(err error) int {
+	var ae *assetLinkError
+	if errors.As(err, &ae) {
+		return ae.Status
+	}
+	if err != nil {
+		return -1
+	}
+	return 0
+}
+
+func TestAssetLinksSaveRights(t *testing.T) {
+	e := newAssetLinkEnv(t)
+	dA, dB := e.dept("ALA "), e.dept("ALB ")
+	stapler := e.asset("AL S1 ", "vehicle", dA, "")
+	hA := e.asset("AL HA ", "building", dA, "")
+	hB := e.asset("AL HB ", "building", dB, "")
+	ra := e.alActor("ala", dA)
+	if _, err := e.h.saveAssetLinks(ra, stapler, assetLinkInput{LocatedAt: hA}); err != nil {
+		t.Fatalf("Standort A: %v", err)
+	}
+	// Standort in B: 403 Ziel
+	st2 := e.asset("AL S2 ", "vehicle", dA, "")
+	if _, err := e.h.saveAssetLinks(ra, st2, assetLinkInput{LocatedAt: hB}); alStatus(err) != 403 || !strings.Contains(err.Error(), "Keine Berechtigung für das Ziel") {
+		t.Errorf("Standort B: %v", err)
+	}
+	// ohne Recht am Gerät (Stapler in B)
+	stB := e.asset("AL S3 ", "vehicle", dB, "")
+	if _, err := e.h.saveAssetLinks(ra, stB, assetLinkInput{LocatedAt: hA}); alStatus(err) != 403 || !strings.Contains(err.Error(), "diese Anlage zu bearbeiten") {
+		t.Errorf("ohne Recht: %v", err)
+	}
+	// Historie an beiden Enden, nur Kennungen
+	if _, nv, n := e.history(stapler, "link_located_at"); n != 1 || nv != hA {
+		t.Errorf("Historie am Gerät: n=%d new=%q", n, nv)
+	}
+	if _, nv, n := e.history(hA, "linked_located_at"); n != 1 || nv != stapler {
+		t.Errorf("Historie am Ziel: n=%d new=%q", n, nv)
+	}
+}
+
+func TestAssetLinksForeignKept(t *testing.T) {
+	e := newAssetLinkEnv(t)
+	dA, dB := e.dept("ALA "), e.dept("ALB ")
+	dev := e.asset("AL Druck ", "pressure_device", dA, "")
+	hB := e.asset("AL HB ", "building", dB, "")
+	hA := e.asset("AL HA ", "building", dA, "")
+	mA := e.asset("AL MA ", "plant", dA, "")
+	mB := e.asset("AL MB ", "plant", dB, "")
+	adm := e.alActor("adm", "")
+	if _, err := e.h.saveAssetLinks(adm, dev, assetLinkInput{LocatedAt: hB, PartOfAdd: mB}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.h.saveAssetLinks(adm, dev, assetLinkInput{LocatedAt: hB, LocatedAtFrom: hB, SuppliesAdd: mB}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.h.saveAssetLinks(adm, dev, assetLinkInput{LocatedAt: hB, LocatedAtFrom: hB, PartOfAdd: hA}); err != nil {
+		t.Fatal(err)
+	}
+	ra := e.alActor("ala", dA)
+	set, err := e.h.loadAssetLinks(ra, dev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if set.LocatedAt == nil || set.LocatedAt.Other.Visible || set.LocatedAt.Other.Name != "" || set.LocatedAt.Other.ID != hB {
+		t.Fatalf("Standort sollte unsichtbar sein: %+v", set.LocatedAt)
+	}
+	lPart := e.linkID(dev, mB, "part_of")
+	lSup := e.linkID(dev, mB, "supplies")
+	// speichern anderer Dinge: Standort bleibt
+	if _, err := e.h.saveAssetLinks(ra, dev, assetLinkInput{LocatedAt: hB, LocatedAtFrom: hB, PartOfAdd: mA}); err != nil {
+		t.Fatalf("Speichern: %v", err)
+	}
+	if e.count(`SELECT count(*) FROM asset_links WHERE from_id=$1::uuid AND to_id=$2::uuid AND role='located_at'`, dev, hB) != 1 {
+		t.Error("Standort B verändert")
+	}
+	// (a) gefälscht
+	if _, err := e.h.saveAssetLinks(ra, dev, assetLinkInput{LocatedAt: hA, LocatedAtFrom: hB}); alStatus(err) != 403 {
+		t.Errorf("(a) erwartet 403, war %v", err)
+	}
+	if e.count(`SELECT count(*) FROM asset_links WHERE from_id=$1::uuid AND to_id=$2::uuid AND role='located_at'`, dev, hB) != 1 {
+		t.Error("(a) Standort B weg")
+	}
+	// (b) und (c)
+	if _, err := e.h.saveAssetLinks(ra, dev, assetLinkInput{LocatedAt: hB, LocatedAtFrom: hB, PartOfShown: []string{lPart}, SuppliesShown: []string{lSup}}); err != nil {
+		t.Fatal(err)
+	}
+	if e.linkID(dev, mB, "part_of") != lPart || e.linkID(dev, mB, "supplies") != lSup {
+		t.Error("unsichtbare Zeilen wurden gelöscht")
+	}
+}
+
+func TestAssetLinksForeignLinkID(t *testing.T) {
+	e := newAssetLinkEnv(t)
+	dA, dB := e.dept("ALA "), e.dept("ALB ")
+	x := e.asset("AL X ", "vehicle", dA, "")
+	y := e.asset("AL Y ", "vehicle", dB, "")
+	mA := e.asset("AL MA ", "plant", dA, "")
+	adm := e.alActor("adm", "")
+	if _, err := e.h.saveAssetLinks(adm, y, assetLinkInput{PartOfAdd: mA, PartOfAddPos: "alt"}); err != nil {
+		t.Fatal(err)
+	}
+	l := e.linkID(y, mA, "part_of")
+	ra := e.alActor("ala", dA)
+	in := assetLinkInput{PartOfShown: []string{l}, PartOfKeep: []string{l}, PartOfPos: map[string]string{l: "neu"}}
+	if _, err := e.h.saveAssetLinks(ra, x, in); err != nil {
+		t.Fatal(err)
+	}
+	in = assetLinkInput{PartOfShown: []string{l}}
+	if _, err := e.h.saveAssetLinks(ra, x, in); err != nil {
+		t.Fatal(err)
+	}
+	var pos string
+	e.must(e.pool.QueryRow(e.ctx, `SELECT position FROM asset_links WHERE id=$1::uuid`, l).Scan(&pos))
+	if pos != "alt" {
+		t.Errorf("Position %q, erwartet alt", pos)
+	}
+}
+
+func TestAssetLinksStale(t *testing.T) {
+	e := newAssetLinkEnv(t)
+	dev := e.asset("AL D ", "vehicle", "", "")
+	h1 := e.asset("AL H1 ", "building", "", "")
+	h2 := e.asset("AL H2 ", "building", "", "")
+	m := e.asset("AL M ", "plant", "", "")
+	adm := e.alActor("adm", "")
+	if _, err := e.h.saveAssetLinks(adm, dev, assetLinkInput{LocatedAt: h1}); err != nil {
+		t.Fatal(err)
+	}
+	// veralteter Stand: Formular wurde mit leerem Standort geöffnet
+	if _, err := e.h.saveAssetLinks(adm, dev, assetLinkInput{LocatedAt: h2, LocatedAtFrom: ""}); alStatus(err) != 409 || !strings.Contains(err.Error(), "Inzwischen geändert") {
+		t.Errorf("erwartet 409: %v", err)
+	}
+	if e.count(`SELECT count(*) FROM asset_links WHERE from_id=$1::uuid AND to_id=$2::uuid`, dev, h2) != 0 {
+		t.Error("trotz 409 gespeichert")
+	}
+	// andere Person fügt part_of hinzu, nicht angezeigt -> bleibt
+	if _, err := e.h.saveAssetLinks(adm, dev, assetLinkInput{LocatedAt: h1, LocatedAtFrom: h1, PartOfAdd: m}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.h.saveAssetLinks(adm, dev, assetLinkInput{LocatedAt: h1, LocatedAtFrom: h1, PartOfShown: nil}); err != nil {
+		t.Fatal(err)
+	}
+	if e.linkID(dev, m, "part_of") == "" {
+		t.Error("neu hinzugekommene Zeile gelöscht")
+	}
+}
+
+func TestAssetLinksInactiveTarget(t *testing.T) {
+	e := newAssetLinkEnv(t)
+	dev := e.asset("AL D ", "vehicle", "", "")
+	h1 := e.asset("AL H1 ", "building", "", "")
+	h2 := e.asset("AL H2 ", "building", "", "")
+	m := e.asset("AL M ", "plant", "", "")
+	off := e.asset("AL Off ", "plant", "", "")
+	e.exec(`UPDATE infrastructure SET active=false WHERE id=$1::uuid`, off)
+	adm := e.alActor("adm", "")
+	if _, err := e.h.saveAssetLinks(adm, dev, assetLinkInput{PartOfAdd: off}); alStatus(err) != 400 {
+		t.Errorf("inaktives Ziel: %v", err)
+	}
+	if _, err := e.h.saveAssetLinks(adm, dev, assetLinkInput{LocatedAt: h1, PartOfAdd: m}); err != nil {
+		t.Fatal(err)
+	}
+	e.exec(`UPDATE infrastructure SET hidden_at=NOW() WHERE id=$1::uuid`, m)
+	set, err := e.h.loadAssetLinks(adm, dev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(set.PartOf) != 0 {
+		t.Errorf("ausgeblendetes Ziel angezeigt: %+v", set.PartOf)
+	}
+	if _, err := e.h.saveAssetLinks(adm, dev, assetLinkInput{LocatedAt: h1, LocatedAtFrom: h1}); err != nil {
+		t.Fatal(err)
+	}
+	if e.linkID(dev, m, "part_of") == "" {
+		t.Error("part_of zu ausgeblendetem Ziel berührt")
+	}
+	// Standort inaktiv
+	e.exec(`UPDATE infrastructure SET active=false WHERE id=$1::uuid`, h1)
+	set, _ = e.h.loadAssetLinks(adm, dev)
+	if set.LocatedAt == nil || !set.LocatedAt.Other.Inactive || !set.LocatedAt.Other.Visible {
+		t.Fatalf("Standort sollte inaktiv geladen werden: %+v", set.LocatedAt)
+	}
+	if _, err := e.h.saveAssetLinks(adm, dev, assetLinkInput{LocatedAt: h2, LocatedAtFrom: h1}); err != nil {
+		t.Fatal(err)
+	}
+	if e.count(`SELECT count(*) FROM asset_links WHERE from_id=$1::uuid AND role='located_at'`, dev) != 1 ||
+		e.linkID(dev, h2, "located_at") == "" {
+		t.Error("Standort nicht ersetzt")
+	}
+	e.exec(`UPDATE infrastructure SET active=false WHERE id=$1::uuid`, h2)
+	if _, err := e.h.saveAssetLinks(adm, dev, assetLinkInput{LocatedAt: "", LocatedAtFrom: h2}); err != nil {
+		t.Fatal(err)
+	}
+	if e.count(`SELECT count(*) FROM asset_links WHERE from_id=$1::uuid AND role='located_at'`, dev) != 0 {
+		t.Error("Standort nicht geleert")
+	}
+}
+
+func TestAssetLinksLocked(t *testing.T) {
+	t.Skip("braucht den Router mit Sperre aus Aufgabe 6")
+}
+
+func TestAssetLinksCycle(t *testing.T) {
+	e := newAssetLinkEnv(t)
+	a := e.asset("AL A ", "plant", "", "")
+	b := e.asset("AL B ", "plant", "", "")
+	c := e.asset("AL C ", "plant", "", "")
+	adm := e.alActor("adm", "")
+	if _, err := e.h.saveAssetLinks(adm, a, assetLinkInput{PartOfAdd: b}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.h.saveAssetLinks(adm, b, assetLinkInput{PartOfAdd: a}); alStatus(err) != 400 || !strings.Contains(err.Error(), "Kreis") {
+		t.Errorf("Kreis: %v", err)
+	}
+	if _, err := e.h.saveAssetLinks(adm, a, assetLinkInput{PartOfAdd: a}); alStatus(err) != 400 {
+		t.Errorf("Selbstbezug: %v", err)
+	}
+	// gleichzeitig A->C und C->A
+	var wg sync.WaitGroup
+	for _, p := range [][2]string{{a, c}, {c, a}} {
+		wg.Add(1)
+		go func(from, to string) {
+			defer wg.Done()
+			_, _ = e.h.saveAssetLinks(adm, from, assetLinkInput{PartOfAdd: to})
+		}(p[0], p[1])
+	}
+	wg.Wait()
+	if n := e.count(`SELECT count(*) FROM asset_links WHERE role='part_of' AND ((from_id=$1::uuid AND to_id=$2::uuid) OR (from_id=$2::uuid AND to_id=$1::uuid))`, a, c); n > 1 {
+		t.Errorf("Kreis über zwei Goroutinen: %d Zeilen", n)
+	}
+}
+
+func TestAssetLinksSuppliesOnlyPressure(t *testing.T) {
+	e := newAssetLinkEnv(t)
+	v := e.asset("AL V ", "vehicle", "", "")
+	p := e.asset("AL P ", "pressure_device", "", "")
+	m := e.asset("AL M ", "plant", "", "")
+	adm := e.alActor("adm", "")
+	if _, err := e.h.saveAssetLinks(adm, v, assetLinkInput{SuppliesAdd: m}); alStatus(err) != 400 {
+		t.Errorf("Fahrzeug versorgt: %v", err)
+	}
+	if _, err := e.h.saveAssetLinks(adm, p, assetLinkInput{SuppliesAdd: m}); err != nil {
+		t.Errorf("Druckgerät versorgt: %v", err)
 	}
 }
