@@ -2,7 +2,10 @@
 
 package web
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 // K2: Am Spiegel wird der Tailnet-Weg nicht gemerkt; beim Löschen des Geräts geht auch die Zeile weg.
 func TestTailnetSeenMirrorAndDelete(t *testing.T) {
@@ -35,5 +38,43 @@ func TestTailnetSeenMirrorAndDelete(t *testing.T) {
 	e.must(tx.Commit(e.ctx))
 	if count() != 0 {
 		t.Error("Zeile blieb nach dem Löschen des Geräts")
+	}
+}
+
+// R3: Das Merken hängt an der Existenz des Geräts: Eine Löschung in offener Transaktion hält das parallele
+// Merken an, nach dem Commit bleibt keine Zeile übrig.
+func TestTailnetSeenRaceWithDelete(t *testing.T) {
+	e := newATEnv(t)
+	term := e.user("tr", "viewer", true)
+	devID := e.id(`INSERT INTO terminal_devices (user_id, name, secret_sha256) VALUES ($1::uuid, 'Pi Race', $2) RETURNING id::text`, term, hashDeviceSecret("x-race"))
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(e.ctx, `DELETE FROM app_settings WHERE key = $1`, keyTerminalTailnetSeenPrefix+devID)
+		_, _ = e.pool.Exec(e.ctx, `DELETE FROM terminal_devices WHERE id = $1::uuid`, devID)
+	})
+	h := &Handler{db: e.pool}
+	tx, err := e.pool.Begin(e.ctx)
+	e.must(err)
+	t.Cleanup(func() { _ = tx.Rollback(e.ctx) }) // nach einem Fehlschlag die Sperre lösen, bevor aufgeräumt wird
+	e.must(deleteTerminalDeviceTx(e.ctx, tx, devID))
+	done := make(chan struct{})
+	go func() {
+		h.noteTerminalTailnetSeen(e.ctx, devID)
+		close(done)
+	}()
+	select {
+	case <-done:
+		t.Fatal("Merken lief an der offenen Löschung vorbei")
+	case <-time.After(400 * time.Millisecond):
+	}
+	e.must(tx.Commit(e.ctx))
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Merken hängt nach dem Commit")
+	}
+	var n int
+	e.must(e.pool.QueryRow(e.ctx, `SELECT COUNT(*) FROM app_settings WHERE key = $1`, keyTerminalTailnetSeenPrefix+devID).Scan(&n))
+	if n != 0 {
+		t.Errorf("%d Zeilen nach der Löschung", n)
 	}
 }

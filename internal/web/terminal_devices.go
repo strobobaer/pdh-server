@@ -396,10 +396,11 @@ func deleteTerminalDeviceTx(ctx context.Context, tx pgx.Tx, devID string) error 
 	if _, err := tx.Exec(ctx, `DELETE FROM terminal_pdh_sessions WHERE device_id = $1::uuid`, devID); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM app_settings WHERE key = $1`, keyTerminalTailnetSeenPrefix+devID); err != nil {
+	// erst das Gerät (hält die Sperre gegen paralleles Merken des Tailnet-Wegs), dann dessen Merkzeile
+	if _, err := tx.Exec(ctx, `DELETE FROM terminal_devices WHERE id = $1::uuid`, devID); err != nil {
 		return err
 	}
-	_, err := tx.Exec(ctx, `DELETE FROM terminal_devices WHERE id = $1::uuid`, devID)
+	_, err := tx.Exec(ctx, `DELETE FROM app_settings WHERE key = $1`, keyTerminalTailnetSeenPrefix+devID)
 	return err
 }
 

@@ -39,10 +39,12 @@ func (h *Handler) noteTerminalTailnetSeen(ctx context.Context, deviceID string) 
 	if h.db == nil || deviceID == "" || h.Mirror().On { // der Spiegel darf nicht schreiben
 		return
 	}
-	if _, err := h.db.Exec(ctx, `INSERT INTO app_settings (key, value, updated_at) VALUES ($1, 'tailnet', NOW())
+	// Nur für ein Gerät, das es noch gibt: FOR KEY SHARE wartet auf eine offene Löschung und findet danach nichts.
+	if _, err := h.db.Exec(ctx, `WITH d AS (SELECT id FROM terminal_devices WHERE id = $3::uuid FOR KEY SHARE)
+		INSERT INTO app_settings (key, value, updated_at) SELECT $1, 'tailnet', NOW() FROM d
 		ON CONFLICT (key) DO UPDATE SET updated_at = NOW()
 		WHERE app_settings.updated_at < NOW() - make_interval(secs => $2)`,
-		keyTerminalTailnetSeenPrefix+deviceID, terminalTailnetSeenEvery.Seconds()); err != nil {
+		keyTerminalTailnetSeenPrefix+deviceID, terminalTailnetSeenEvery.Seconds(), deviceID); err != nil {
 		componentLog("terminal").Warn().Err(err).Msg("tailnet-weg des geräts merken")
 	}
 }
