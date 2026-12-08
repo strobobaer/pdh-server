@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -45,5 +46,36 @@ func TestCameraMarkersAndInclude(t *testing.T) {
 	}
 	if !strings.Contains(read("web/templates/terminal.gohtml"), `<html lang="de" data-pdh-terminal`) {
 		t.Error("terminal.gohtml ohne data-pdh-terminal")
+	}
+}
+
+// T2: Im Fertigstellen-Assistenten bleibt ohne Kamera eine Bildauswahl: Nur die Taste mit „capture“ trägt
+// die Markierung, daneben gibt es eine Auswahl ohne „capture“ und ohne Markierung.
+func TestCompletionWizardPhotoPickerStays(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "web", "templates", "widgets", "completion_wizard.gohtml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	labels := regexp.MustCompile(`<label class="cw-ck-photo"[^>]*>.*?</label>`).FindAllString(string(b), -1)
+	withCapture, plain := 0, 0
+	for _, l := range labels {
+		marked := strings.Contains(l, "data-needs-camera")
+		if strings.Contains(l, `capture="`) {
+			withCapture++
+			if !marked {
+				t.Errorf("Kamera-Taste ohne Markierung: %s", l)
+			}
+		} else {
+			plain++
+			if marked {
+				t.Errorf("Bildauswahl trägt die Kamera-Markierung: %s", l)
+			}
+			if !strings.Contains(l, `type="file"`) || !strings.Contains(l, `accept="image/*"`) {
+				t.Errorf("Bildauswahl ohne Dateifeld: %s", l)
+			}
+		}
+	}
+	if withCapture != 1 || plain != 1 {
+		t.Errorf("Kamera-Tasten %d, Bildauswahlen %d", withCapture, plain)
 	}
 }
