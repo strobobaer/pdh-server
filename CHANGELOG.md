@@ -10,6 +10,14 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.128] – 2026-12-08
+
+### Behoben
+- Die Hilfe auf „Rollen & Rechte“ zeigt jetzt eine Skizze des Rollenbaums statt der des Einstellbaums.
+- Die Benutzerliste passt sich der Breite an: Wird es eng, fallen Kontakt, Status und Abteilung weg, und nichts läuft mehr seitlich über; Details stehen im aufgeklappten Eintrag.
+- Die Rollentabelle ist am Handy und bei schmaler Mitte lesbar: Rolle, Rang, Benutzer und Löschen stehen in einer Zeile, Abteilung und Pflichtschulungen darunter.
+- Reicht der Platz im Menüband nicht, zum Beispiel bei den Reitern einer Person, schieben sich die Funktionen seitlich (Rad, Wischen, Tab-Taste), und der Rand zeigt, dass es weitergeht.
+
 ## [0.82.127] – 2026-12-08
 
 ### Neu

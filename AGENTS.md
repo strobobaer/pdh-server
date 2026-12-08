@@ -2613,6 +2613,11 @@ und 3 drückt bis auf Weiteres der Anwender.
     `system.manage_roles` ohne Abteilungsebene); 3b ändert das nicht. **Nächster Schritt: Paket 4 (Rastermodus).**
     Zurückgestellt: „Deaktivieren“ im Band führt zur Übersicht der Person (Knopf dort), eigene Person nicht im Baum.
     **Auf `main`** (08.12.2026, Merge `5373a57f`) und dem Testverbund (beide Server 0.82.125, aktiv `pdh-server` 10.10.0.17), im Browser abgenommen (Reiter, Bäume, Kurzansicht, klassischer Rahmen; 140 Ansichten ohne Überlauf und Konsolenfehler; Prüfkonto gesperrt). Kleinbefunde offen: K1 Kontexthilfe Rollen zeigt die Skizze des Einstellbaums, K2 `/users` bei 768/1024 px Tabelle nur per Scrollen und Band abgeschnitten, K3 Rollenseite bei 390 px Spalte Abteilung abgeschnitten, K4 Personenseite: Band-Reiter laufen aus dem Band.
+    **0.82.128 Kleinbefunde K1–K4 behoben** (Branch `fix/benutzer-kleinbefunde`, keine Migration, kein neues Recht):
+    Rollen-Skizze `hb-fig-rolestree`, Benutzerliste und Rollentabelle per Container Queries (`frame.css`, nur
+    `html.frame-ui`), Funktionen unter dem Band schiebbar mit Auslaufrand (`pdh-frame.js`, auch Mausrad nur über dem
+    Band). Codex zwei Runden (Freigabe in Runde 2). Offen (klein): schmale Rollentabelle ohne Spaltenköpfe (Zähler
+    „Benutzer“ ohne eigenes `aria-label`), Status „inaktiv“ nur über Deckkraft, Feld „Rang“ ohne sichtbare Beschriftung.
 71. **0.82.126 GitHub-Abfragegrenze** (Meldung des Anwenders 08.12.2026: „GitHub antwortet mit
     HTTP 403“; Branch `fix/github-abfragegrenze`, keine Migration, kein neues Recht): Ursache war
     die Grenze der GitHub-Schnittstelle (60 Abfragen je Stunde und Adresse ohne Anmeldung). Die
@@ -2630,7 +2635,11 @@ und 3 drückt bis auf Weiteres der Anwender.
     überall, Terminals zusätzlich `hmi.manage`); am Spiegel nur lesen. Funnel-Warnung je Port mit
     Hinweis zum Wiederherstellen; Vordergrund vor Hintergrund je Host:Port; Proxy-Ziel nur Schema,
     Host, Port. Alte Routen bleiben (Formulare senden `back=tailnet`). Codex acht Runden (Freigabe
-    in Runde 8). Offen: Browserabnahme am Testverbund mit angemeldetem Tailscale, 202 (Anwender).
+    in Runde 8). **Auf `main`** (08.12.2026, Merge `82f0aa29`) und dem Testverbund (beide Server
+    0.82.127, aktiv jetzt `pdh-server` 10.10.0.17); im Browser abgenommen (88 Ansichten: Tailnet,
+    Netzwerk, Core-Einstellungen, Handbuch; beide Rahmen, Fiori/Fluent, hell/dunkel, 320–1366 px;
+    kein Überlauf, keine Konsolenfehler; echter Zustand „angemeldet“, `serve`-Ziel „dieses PDH“;
+    am Spiegel keine Formulare; Prüfkonto gesperrt). Offen: 202 (Anwender, mit Sicherung).
     Test-Hinweis: `TestPeopleTreeSightIntegration` wird in einer wiederverwendeten Prüfdatenbank
     mit vielen Restbenutzern rot, auf frischer Datenbank grün.
 
