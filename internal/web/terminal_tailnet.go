@@ -326,7 +326,7 @@ func (h *Handler) TerminalTailnetWeb(w http.ResponseWriter, r *http.Request) {
 	fromTailnet := r.PostForm.Get("back") == tailnetBackValue // Formular der Seite Tailnet: Rückleitung dorthin
 	if parseErr != nil {
 		if fromTailnet {
-			http.Redirect(w, r, tailnetBackURL("", "input"), http.StatusSeeOther)
+			http.Redirect(w, r, tailnetBackURL("", "input", r.PostForm), http.StatusSeeOther)
 			return
 		}
 		back("Eingabe unlesbar")
@@ -334,7 +334,7 @@ func (h *Handler) TerminalTailnetWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := h.saveTailnetValues(r.Context(), r.PostForm, h.tailnetTopologyOf(r.Context())); err != nil {
 		if fromTailnet {
-			http.Redirect(w, r, tailnetBackURL("", tailnetErrKey(err)), http.StatusSeeOther)
+			http.Redirect(w, r, tailnetBackURL("", tailnetErrKey(err), r.PostForm), http.StatusSeeOther)
 			return
 		}
 		back(err.Error())

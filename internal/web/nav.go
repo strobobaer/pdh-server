@@ -55,6 +55,9 @@ func needs(perms ...string) func(*BaseData) bool {
 	}
 }
 
+// tailnetNavShow: Seite Tailnet sehen, wer Netzwerk sieht oder die Tailnet-Namen ändern darf (wie mayViewTailnet).
+func tailnetNavShow(b *BaseData) bool { return needs(permNetwork)(b) || b.CanManageUsers }
+
 // navDefs: alle Eintraege in Vorgabe-Reihenfolge.
 var navDefs = []navDef{
 	{navItem{"dashboard", "/", "ti-dashboard", "Dashboard", "dashboard", false}, navTopKey, always},
@@ -107,7 +110,7 @@ var navDefs = []navDef{
 	{navItem{"categories", "/categories", "ti-hash", "Kategorien", "categories", false}, "admin", always},
 	{navItem{"serverconfig", "/admin/server-config", "ti-adjustments-cog", "Server-Einstellungen", "server-config", false}, "admin", func(b *BaseData) bool { return b.CanServerConfig }},
 	{navItem{"network", "/admin/network", "ti-network", "Netzwerk", "network", false}, "admin", needs(permNetwork)},
-	{navItem{"tailnet", "/admin/network/tailnet", "ti-world-share", "Tailnet", "tailnet", false}, "admin", needs(permNetwork)},
+	{navItem{"tailnet", "/admin/network/tailnet", "ti-world-share", "Tailnet", "tailnet", false}, "admin", tailnetNavShow},
 	{navItem{"terminal-slides", "/terminal-slides", "ti-slideshow", "Infobildschirm", "terminal-slides", false}, "admin", needs(permTerminalSlides)},
 	{navItem{"backup", "/admin/backup", "ti-database-export", "Datensicherung", "backup", false}, "admin", func(b *BaseData) bool { return b.CanBackup }},
 	{navItem{"cleanup", "/admin/cleanup", "ti-trash-x", "Bereinigung", "cleanup", false}, "admin", func(b *BaseData) bool { return b.CanCleanup }},

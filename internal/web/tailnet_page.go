@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strings"
 )
 
 // Seite „Tailnet“ (0.82.128): bündelt, was sonst an drei Orten stand – Zustand dieses Servers,
@@ -21,19 +22,14 @@ func wantsTailnetBack(r *http.Request) bool {
 	return r.PostFormValue("back") == tailnetBackValue
 }
 
-var tailnetNotices = map[string]string{
-	"names":    "Tailnet-Namen gespeichert.",
-	"card-on":  networkNotices["card-on"],
-	"card-off": networkNotices["card-off"],
-}
-
 type tailnetPageData struct {
 	BaseData
 	Notice, Err string
 	Local       tailnetLocal
 	Lang        string
 	Origin      string // „Du kommst gerade aus“ (widgets/origin_hint.gohtml)
-	CanNames    bool // Namen ändern (wie Core-Einstellungen › Anlagenterminal)
+	CanNet      bool   // Zustand, Kartenschalter-Text: nur mit system.network
+	CanNames    bool   // Namen ändern (wie Core-Einstellungen › Anlagenterminal)
 	Servers     []tailnetServerView
 	NamesHint   tailnetHint
 	CardMode    cardModeView
@@ -42,12 +38,37 @@ type tailnetPageData struct {
 	TermErr     bool
 }
 
-// mayViewTailnet: wer Netzwerk sieht oder die Tailnet-Namen bisher in den Core-Einstellungen ändern durfte.
-func (h *Handler) mayViewTailnet(r *http.Request) bool {
-	return h.hasPerm(r, permNetwork) || h.coreMay(r, permManageUsers)
+// tailnetNotice: Meldung zu einem festen Schlüssel der Adresse (nie Text aus der Adresse).
+func tailnetNotice(lang, key string) string {
+	switch key {
+	case "names":
+		return tr(lang, "Tailnet-Namen gespeichert.")
+	case "card-on":
+		return tr(lang, "Karten gehen jetzt nur noch über das Tailnet.")
+	case "card-off":
+		return tr(lang, "Karten gehen wieder wie in den Netzen eingestellt.")
+	}
+	return ""
 }
 
-// TailnetPage: GET /admin/network/tailnet.
+// mayViewTailnet: wer Netzwerk sieht oder die Tailnet-Namen bisher in den Core-Einstellungen ändern durfte.
+func (h *Handler) mayViewTailnet(r *http.Request) bool {
+	net, names, _ := h.tailnetRights(r)
+	return net || names
+}
+
+// tailnetRights: was die Person auf der Seite sieht. net = Zustand, Kartenschalter, Karten-Text
+// (system.network); names = Tailnet-Namen ändern (Benutzer verwalten überall – ohne das Recht
+// nur lesen); terms = Terminal-Liste (hmi.manage, nur zusammen mit system.network).
+func (h *Handler) tailnetRights(r *http.Request) (net, names, terms bool) {
+	net = h.hasPerm(r, permNetwork)
+	names = h.coreMay(r, permManageUsers)
+	terms = net && h.canManageKiosk(r)
+	return
+}
+
+// TailnetPage: GET /admin/network/tailnet. Wer nur „Benutzer verwalten“ hat, sieht nur die Namen;
+// Zustand des Servers, Kartentext und Terminals kommen mit system.network bzw. hmi.manage dazu.
 func (h *Handler) TailnetPage(w http.ResponseWriter, r *http.Request) {
 	if !h.mayViewTailnet(r) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
@@ -55,21 +76,30 @@ func (h *Handler) TailnetPage(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	lang := h.requestLang(r)
+	canNet, canNames, canTerms := h.tailnetRights(r)
 	d := tailnetPageData{
 		BaseData: h.baseData(r, "tailnet", "Tailnet", "Server"),
-		Notice:   tailnetNotices[q.Get("n")],
+		Notice:   tailnetNotice(lang, q.Get("n")),
 		Err:      networkErrText(lang, q.Get("e")),
-		Local:    readTailnetLocal(r.Context()),
 		Lang:     lang,
 		Origin:   h.requestOrigin(r).Label(lang),
-		CanNames: h.coreMay(r, permManageUsers),
-		CardMode: h.cardModeFor(r),
-		CanTerms: h.canManageKiosk(r),
+		CanNet:   canNet,
+		CanNames: canNames,
+		CanTerms: canTerms,
+	}
+	if d.CanNet {
+		d.Local = tailnetLocalCached(r.Context())
+		d.CardMode = h.cardModeFor(r)
 	}
 	if m := q.Get("m"); m != "" && d.Err == "" && d.Notice == "" {
-		d.Err = tailnetMessage(m) // Fehlertext der Namen (feste Liste, nie Freitext aus der Adresse)
+		d.Err = tailnetMessage(lang, m) // feste Liste, nie Freitext aus der Adresse
 	}
 	d.Servers, d.NamesHint = h.tailnetCard(r.Context())
+	for i := range d.Servers { // nach einem Fehler beim Speichern: die eingegebenen Werte behalten
+		if v, ok := q["t."+d.Servers[i].Name]; ok && len(v) == 1 && len(v[0]) <= 200 {
+			d.Servers[i].Value = v[0]
+		}
+	}
 	if d.CanTerms {
 		var err error
 		if d.Terminals, err = h.loadPDHTerminals(r.Context()); err != nil {
@@ -79,12 +109,11 @@ func (h *Handler) TailnetPage(w http.ResponseWriter, r *http.Request) {
 	}
 	h.render(w, "tailnet", d)
 }
-
 // tailnetMessage: Meldung der Namen-Route. Es gilt nur, was die Route selbst meldet; die Adresse
 // trägt einen Schlüssel „m“, den wir hier nicht als Text übernehmen, sondern nur wiedererkennen.
-func tailnetMessage(key string) string {
+func tailnetMessage(lang, key string) string {
 	if t, ok := tailnetErrKeys[key]; ok {
-		return t
+		return tr(lang, t)
 	}
 	return ""
 }
@@ -113,9 +142,17 @@ func tailnetErrKey(err error) string {
 	return "server"
 }
 
-// tailnetBackURL: Ziel nach dem Speichern der Namen auf der Seite Tailnet.
-func tailnetBackURL(notice, errKey string) string {
+// tailnetBackURL: Ziel nach dem Speichern der Namen auf der Seite Tailnet. Bei einem Fehler
+// kommen die eingegebenen Werte (je Server, höchstens 200 Zeichen) als t.<Server> mit zurück.
+func tailnetBackURL(notice, errKey string, form ...url.Values) string {
 	v := url.Values{}
+	if errKey != "" && len(form) == 1 {
+		for k, vals := range form[0] {
+			if n, ok := strings.CutPrefix(k, "tailnet."); ok && len(vals) == 1 && len(vals[0]) <= 200 && len(n) <= 40 {
+				v.Set("t."+n, vals[0])
+			}
+		}
+	}
 	if notice != "" {
 		v.Set("n", notice)
 	}
