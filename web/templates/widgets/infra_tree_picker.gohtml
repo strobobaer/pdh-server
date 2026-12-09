@@ -30,7 +30,7 @@ onchange). Esc schließt das Feld.
   {{/* data-initial: Ausgangswert für „geändert?“ – bei type=hidden ändert .value auch defaultValue */}}
   <input type="hidden" id="{{.TargetID}}" name="{{or .Name "infrastructure_id"}}" value="{{.Value}}" data-initial="{{.Value}}" {{if .Required}}required{{end}}>
   <div class="infra-picker"
-       data-infra-picker
+       data-infra-picker{{if .PathLabel}} data-path-label{{end}}
        data-target="{{.TargetID}}"
        data-selected-label="{{.SelectedLabelID}}">
     <div class="infra-picker-head">

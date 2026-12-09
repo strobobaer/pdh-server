@@ -10,6 +10,19 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.133] – 2026-12-09
+
+### Neu
+- Am Ersatzteil (Reiter „Verwendung“, Karte „Verwendet in“) lassen sich jetzt Anlagen wählen: mehrere nacheinander im Anlagenbaum, jede mit Menge und Einbauort, alles mit einem Knopf gespeichert. Schon eingetragene Anlagen änderst oder entfernst du direkt dort.
+- Die verbaute Stückzahl ist freiwillig: Das Feld „Menge“ darf leer bleiben (dann steht das Teil ohne Stückzahl da). Neue Zeilen sind mit 1 vorbelegt – am Teil wie an der Anlage.
+
+### Geändert
+- Im Verlauf der Anlage steht bei einer Mengenänderung ohne Stückzahl „ohne Menge“.
+
+### Sicherheit
+- Das „+“ zum Anlegen eines Herstellers, Lieferanten oder Servicepartners neben den Auswahlfeldern erscheint nur noch mit dem Recht „Hersteller & Lieferanten bearbeiten“ (der Server verlangte es schon).
+- Anlagen am Teil einzutragen verlangt „Infrastruktur bearbeiten“ an jeder betroffenen Anlage (mit Abteilung) und beachtet die Sperre für Anlagen im Bau; fehlt es an einer, wird nichts gespeichert. Es gibt kein neues Recht.
+
 ## [0.82.132] – 2026-12-08
 
 ### Neu

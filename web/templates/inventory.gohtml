@@ -37,7 +37,7 @@
     <div class="grid2">
       <div class="form-group"><label class="form-label">Teilenummer</label><div style="display:flex;gap:6px"><input id="new-part-number" name="part_number" class="form-input" required><input id="barcode-new-part-number" type="file" accept="image/*" capture="environment" style="display:none" onchange="scanBarcodeIntoInput(this,'new-part-number')"><button type="button" class="btn" onclick="document.getElementById('barcode-new-part-number').click()"><i class="ti ti-barcode"></i></button></div></div>
       <div class="form-group"><label class="form-label">Name</label><input id="new-part-name" name="name" class="form-input" required></div>
-      {{template "directory-picker" (dict "Label" "Hersteller" "TargetID" "new-part-manufacturer-id")}}
+      {{template "directory-picker" (dict "CanAdd" $.CanDirectoryEdit "Label" "Hersteller" "TargetID" "new-part-manufacturer-id")}}
       <div class="form-group"><label class="form-label">Kategorie</label><input name="category" class="form-input" list="part-categories" value="{{if ne .Category "__none"}}{{.Category}}{{end}}"><datalist id="part-categories">{{range .Categories}}<option value="{{.}}">{{end}}</datalist></div>
       <div class="form-group"><label class="form-label">Einheit</label><input name="unit" class="form-input" value="Stück"></div>
       <div class="form-group"><label class="form-label">Preis</label><input name="price" type="number" step="0.01" class="form-input" value="0"></div>

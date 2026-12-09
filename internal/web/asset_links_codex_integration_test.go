@@ -330,8 +330,8 @@ func TestAssetLinksUsesPart(t *testing.T) {
 	e.grant(getUser(ra).ID, "inventory.view", dA, true)
 	e.warm()
 
-	// Menge Pflicht und größer 0
-	for _, q := range []string{"", "0", "-1", "abc", "1,2345"} {
+	// Menge freiwillig (leer geht, siehe asset_links_part_integration_test.go), sonst größer 0
+	for _, q := range []string{"0", "-1", "abc", "1,2345"} {
 		if _, err := e.h.saveAssetLinks(adm, dev, assetLinkInput{UsesAdd: pOwn, UsesAddQty: q}); alStatus(err) != 400 {
 			t.Errorf("Menge %q: %v", q, err)
 		}
