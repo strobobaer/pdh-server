@@ -125,12 +125,14 @@ func TestSessionWaysClearSaverPass(t *testing.T) {
 	})
 
 	t.Run("Nextcloud", func(t *testing.T) {
-		_, login := account("scNc", "Richtig-123")
+		ncUID, _ := account("scNc", "Richtig-123")
+		e.exec(`UPDATE users SET nextcloud_user_id = $2 WHERE id = $1::uuid`, ncUID, "nc-"+e.sfx)
 		t.Setenv("PDH_NEXTCLOUD_SSO_SECRET", "nc-test-geheim")
 		ts := strconv.FormatInt(time.Now().Unix(), 10)
-		q := url.Values{"user": {login}, "ts": {ts}, "sig": {signNextcloudSSO("nc-test-geheim", login, ts)}}
+		ncUser := "nc-" + e.sfx
+		q := url.Values{"user": {ncUser}, "ts": {ts}, "sig": {signNextcloudSSO("nc-test-geheim", ncUser, ts)}}
 		w := httptest.NewRecorder()
-		NextcloudSSOHandler(e.pool, h.jwtSecret)(w, from(httptest.NewRequest(http.MethodGet, "/nextcloud/sso?"+q.Encode(), nil)))
+		h.NextcloudSSO(w, from(httptest.NewRequest(http.MethodGet, "/nextcloud/sso?"+q.Encode(), nil)))
 		gotSession(t, "Nextcloud", w)
 	})
 

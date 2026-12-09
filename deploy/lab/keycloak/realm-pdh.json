@@ -1,0 +1,39 @@
+{
+  "realm": "pdh",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "clients": [
+    {
+      "clientId": "pdh-sso",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "lab-secret",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["http://pdhlab/login/sso/callback/*"],
+      "attributes": { "pkce.code.challenge.method": "S256" }
+    }
+  ],
+  "users": [
+    {
+      "username": "anna",
+      "enabled": true,
+      "email": "anna@firma.test",
+      "emailVerified": true,
+      "firstName": "Anna",
+      "lastName": "Lab",
+      "credentials": [ { "type": "password", "value": "anna-lab", "temporary": false } ]
+    },
+    {
+      "username": "bert",
+      "enabled": true,
+      "email": "bert@firma.test",
+      "emailVerified": false,
+      "firstName": "Bert",
+      "lastName": "Lab",
+      "credentials": [ { "type": "password", "value": "bert-lab", "temporary": false } ]
+    }
+  ]
+}
