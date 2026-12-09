@@ -22,8 +22,8 @@ func TestMovesSort(t *testing.T) {
 		ref, typ string
 		u        *users.User
 	}{{"r1", "in", anna}, {"r2", "out", bert}, {"r3", "correction", anna}} {
-		e.exec(`INSERT INTO stock_movements (part_id, type, qty, qty_before, qty_after, reference, created_by, created_at)
-			VALUES ($1::uuid, $2::stock_movement_type, 1, 0, 1, $3, $4::uuid, $5)`, part, m.typ, m.ref, m.u.ID, logSeedAt(i))
+		e.exec(`INSERT INTO stock_movements (part_id, type, qty, qty_before, qty_after, reference, created_by, created_at, reason)
+			VALUES ($1::uuid, $2::stock_movement_type, 1, 0, 1, $3, $4::uuid, $5, 'Testgrund')`, part, m.typ, m.ref, m.u.ID, logSeedAt(i))
 	}
 	// Art als Text: correction (r3) < in (r1) < out (r2)
 	cases := []struct{ mode, want string }{{"new", "r3|r2|r1"}, {"old", "r1|r2|r3"}, {"person", "r3|r1|r2"}, {"kind", "r3|r1|r2"}}
