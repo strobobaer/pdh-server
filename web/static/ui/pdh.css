@@ -476,6 +476,9 @@ html:not(.frame-ui) .global-footer.warn .footer-progress-label{visibility:hidden
 .infra-picker-sub{font-size:11px;color:var(--muted);margin-left:4px}
 .infra-picker-tree{max-height:230px;overflow:auto;font-size:12px;color:var(--muted)}
 .infra-picker-empty{font-size:12px;color:var(--muted);padding:8px}
+/* Typfilter (data-infra-types, z. B. Fuhrpark): Vorfahren nur als Pfad, ohne Kostenstellen-Ansicht */
+[data-infra-types] .infra-picker-mode{display:none}
+.infra-picker-path{flex:1;min-width:0;padding:6px;color:var(--muted);font:inherit}
 .infra-picker-node{margin-left:var(--depth,0)}
 .infra-picker-row{display:flex;align-items:center;gap:4px}
 .infra-picker-row.is-focus .infra-picker-select{background:rgba(var(--accent-rgb),.12);box-shadow:inset 3px 0 0 var(--accent);font-weight:600}

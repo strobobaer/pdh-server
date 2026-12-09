@@ -29,9 +29,11 @@ func TemplateFuncs() template.FuncMap {
 		"gridCard":     gridTemplateCard,  // leere Kachel für die Rastervorlage (widget_grid.go)
 		"obOptions":    obligationOptions, // Auswahllisten der Angaben je Art im Reiter „Prüfungen & Nachweise“
 		"dict":         templateDict,
-		"list":         templateList,
-		"safeJS":       templateJS,
-		"hasPrefix":    strings.HasPrefix,
+		// Typen einer Typgruppe mit Leerzeichen (Anlagen-Picker data-infra-types, infra_type_groups.go)
+		"infraGroupTypes": infraGroupTypes,
+		"list":            templateList,
+		"safeJS":          templateJS,
+		"hasPrefix":       strings.HasPrefix,
 		// Download-Seite der Terminal-Software (Link auf Terminal-Seiten)
 		"terminalDownloadURL": func() string { return TerminalDownloadURL },
 		"join":                strings.Join,

@@ -562,6 +562,7 @@ async function loadInfraPicker(root){
     if(!res.ok || !json.success) throw new Error(json.error || 'Infrastruktur konnte nicht geladen werden');
     root.__infraTree=json.data||[];
     root.__infraCCView=null;
+    root.__infraTypeView=null;
     root.__infraMode=infraPickerSavedMode();
     infraPickerSyncModeButtons(root);
     infraPickerReset(root);
@@ -574,6 +575,11 @@ async function loadInfraPicker(root){
 function infraPickerSavedMode(){try{return localStorage.getItem('pdh.infraPickerMode')==='cc'?'cc':'tree'}catch(e){return 'tree'}}
 function infraPickerSyncModeButtons(root){root.querySelectorAll('[data-infra-mode]').forEach(b=>b.setAttribute('aria-pressed', String(b.dataset.infraMode===(root.__infraMode||'tree'))))}
 function infraView(root){
+  // data-infra-types (z. B. Fuhrpark): nur Knoten dieser Typen, Vorfahren als Pfad – ohne Kostenstellen-Ansicht
+  if(root.dataset && root.dataset.infraTypes){
+    if(!root.__infraTypeView) root.__infraTypeView=buildInfraTypeView(root.__infraTree||[], root.dataset.infraTypes.split(/\s+/).filter(Boolean));
+    return root.__infraTypeView;
+  }
   if((root.__infraMode||'tree')!=='cc') return root.__infraTree||[];
   if(!root.__infraCCView) root.__infraCCView=buildInfraCCView(root.__infraTree||[]);
   return root.__infraCCView;
@@ -600,6 +606,17 @@ function setInfraPickerMode(btn){
   try{localStorage.setItem('pdh.infraPickerMode', root.__infraMode)}catch(e){}
   infraPickerSyncModeButtons(root);
   if(root.__infraTree) infraPickerReset(root);
+}
+// Beschnittener Baum für data-infra-types: Knoten der Typen samt Vorfahren mit passenden Nachkommen; die
+// Vorfahren tragen pathOnly (nur Pfad, nicht wählbar), Äste ohne passenden Knoten fallen weg.
+function buildInfraTypeView(tree, types){
+  const want=new Set(types||[]);
+  const walk=nodes=>(nodes||[]).map(n=>{
+    const children=walk(n.children);
+    if(want.has(n.type)) return {...n, children};
+    return children.length ? {...n, pathOnly:true, children} : null;
+  }).filter(Boolean);
+  return walk(tree);
 }
 // Ansicht „Nach Kostenstelle“: oberste Ebene sind die Kostenstellen. Ohne
 // eigene Kostenstelle gilt die des übergeordneten Knotens; darunter bleibt
@@ -628,7 +645,7 @@ function buildInfraCCView(tree){
 function renderInfraPicker(root, nodes){
   const box=root.querySelector('[data-infra-tree]');
   if(!box) return;
-  if(!nodes.length){box.innerHTML='<div class="infra-picker-empty">Keine Infrastruktur vorhanden</div>'; return}
+  if(!nodes.length){box.innerHTML='<div class="infra-picker-empty">'+escapeHtml(root.dataset.emptyTree||'Keine Infrastruktur vorhanden')+'</div>'; return}
   box.innerHTML=renderInfraNodes(root, nodes, 0);
 }
 function findInfraPath(nodes, id){
@@ -661,6 +678,8 @@ function renderInfraNodes(root, nodes, depth){
     // ohne Unteranlagen (der Server liefert keine); n.under_construction = im Bau (Schild)
     const label=n.group
       ? `<button type="button" class="infra-picker-group" data-infra-toggle="${escapeHtml(n.id)}" onclick="toggleInfraBranch(event,this)" aria-expanded="${open}"><span class="infra-picker-ic" aria-hidden="true"><i class="ti ${n.none?'ti-circle-dashed':'ti-building-bank'}"></i></span> ${escapeHtml(n.name)}<span class="n">${n.count}</span></button>`
+      : n.pathOnly
+      ? `<span class="infra-picker-path"><span class="infra-picker-ic" aria-hidden="true">${infraIcon(n.type)}</span> ${escapeHtml(n.name)}</span>`
       : n.locked
       ? `<button type="button" class="infra-picker-select infra-locked" aria-disabled="true" tabindex="-1" aria-label="${escapeHtml(n.name+' – '+infraT('im Bau, kein Zugang'))}"><span class="infra-picker-ic" aria-hidden="true">${infraIcon(n.type)}</span> ${escapeHtml(n.name)}<span class="im-bau-badge">${escapeHtml(infraT('Im Bau'))}</span>${n.path?`<span class="infra-picker-sub">in ${escapeHtml(n.path)}</span>`:''}</button>`
       : `<button type="button" class="infra-picker-select"${filtering && infraNodeMatches(n, q) ? ' data-infra-hit' : ''} data-infra-id="${escapeHtml(n.id)}" data-infra-name="${escapeHtml(n.name)}" onclick="selectInfra(this)" aria-label="${escapeHtml((INFRA_TYPE_LABEL[n.type]||n.type)+': '+n.name)}"><span class="infra-picker-ic" title="${escapeHtml(INFRA_TYPE_LABEL[n.type]||n.type)}" aria-hidden="true">${infraIcon(n.type)}</span> ${escapeHtml(n.name)}${n.under_construction?`<span class="im-bau-badge im-bau-member">${escapeHtml(infraT('Im Bau'))}</span>`:''}${n.path?`<span class="infra-picker-sub">in ${escapeHtml(n.path)}</span>`:''}</button>`;
