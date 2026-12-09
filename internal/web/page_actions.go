@@ -157,6 +157,26 @@ func pageActionsByPage(b *BaseData) pageActs {
 				listGroupingGroup(b, base, b.reqQuery.Get("gruppe") != "keine"))
 		}
 		return a
+	case "lab": // Prüfaufträge (lab.go): Liste mit Reitern; auf der Detailseite stehen die Aktionen im Auftrag selbst
+		base := "/lab"
+		var a pageActs
+		if can("lab.test") {
+			a.Band = append(a.Band, ribbonGroup{Label: l("Labor"), Items: []ribbonItem{
+				{Key: "lab-new", Label: l("Neuer Prüfauftrag"), Icon: "ti-plus", Href: "/lab/new", Primary: true}}})
+		}
+		if !strings.HasPrefix(b.reqPath, "/lab/") {
+			a.Band = append(a.Band,
+				listBandGroup(b, listURL(base, b.reqQuery, map[string]string{"export": "csv", "sel": ""})),
+				listGroupingGroup(b, base, b.reqQuery.Get("gruppe") != "keine"))
+		}
+		return a
+	case "lab-plans": // Prüfpläne (lab_plans.go)
+		var a pageActs
+		if can("lab.edit") {
+			a.Band = append(a.Band, ribbonGroup{Label: l("Labor"), Items: []ribbonItem{
+				{Key: "lab-plan-new", Label: l("Neuer Prüfplan"), Icon: "ti-plus", Href: "/lab/plans/new", Primary: true}}})
+		}
+		return a
 	case "time": // Zeitbuchungen (time_list.go): Zeit, dann Baustein Liste
 		base := "/time"
 		var a pageActs

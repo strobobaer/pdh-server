@@ -35,6 +35,7 @@ var recordDeptSource = map[string]struct {
 	"downtime": {"downtimes", false}, // Stillstände: Abteilung über die Anlage (0.82.102, Zurückholen)
 	meterRef:   {"energy_meters", false},
 	esppdhRef:  {"esppdh_devices", false}, // ESPPDH-Geräte: Abteilung über die Anlage
+	labOrderRef: {"lab_orders", false},    // Prüfaufträge im Labor: Abteilung über die Anlage
 }
 
 // recordDepartments: Abteilungen eines Datensatzes (leer = keiner Abteilung
@@ -107,6 +108,11 @@ func recordDeptQuery(refType string) string {
 	} else if refType == "part" {
 		// Ersatzteil: Anlage ∪ Orte mit Bestand oder Reservierung (Migration 241)
 		q = `SELECT department_id::text FROM spare_part_department WHERE part_id = $1::uuid ORDER BY 1`
+	} else if refType == labPlanRef {
+		// Prüfplan: eigene Abteilung, sonst die seiner Anlage (Migration 273)
+		q = `SELECT p.department_id::text FROM lab_plans p WHERE p.id = $1::uuid AND p.department_id IS NOT NULL
+			UNION SELECT idp.department_id::text FROM lab_plans p JOIN infrastructure_department idp ON idp.infrastructure_id = p.infrastructure_id
+			WHERE p.id = $1::uuid AND p.department_id IS NULL`
 	} else if refType == gaugeRef {
 		// Messmittel: eigene Abteilung, sonst die von Einsatz- und Aufbewahrungsort (Migration 269)
 		q = `SELECT department_id::text FROM gauge_department WHERE gauge_id = $1::uuid`
@@ -413,6 +419,8 @@ var areaAdminPerm = map[string]string{
 	esppdhRef:  permESPAdmin,     // ESPPDH: Geräte endgültig löschen
 	appRef:     permAppAdmin,     // PDH-App: Geräte und Anfragen
 	gaugeRef:   permGaugesAdmin,  // Messmittel: endgültig löschen
+	labOrderRef: permLabAdmin,    // Labor: Prüfaufträge endgültig löschen
+	labPlanRef:  permLabAdmin,    // Labor: Prüfpläne endgültig löschen
 }
 
 // isAreaAdmin: Bereichsadministrator für diesen Datensatz?
@@ -477,6 +485,14 @@ var gateRules = []gateRule{
 	gr(wPost, permGaugesEdit, gaugeRef, false, `^/gauges`+gID+`/(?:edit|retire)$`),
 	gr(wPost, permGaugesCalibrate, gaugeRef, false, `^/gauges`+gID+`/(?:calibrate|ticket)$`),
 	gr(wPost, permGaugesIssue, gaugeRef, false, `^/gauges`+gID+`/(?:issue|return|send|receive)$`),
+	// ── Labor (lab*.go): Löschen nur Bereichsadministrator; Anlage und Abteilung beim Anlegen und Ändern prüft der Handler ──
+	gr(wPost, permLabAdmin, labOrderRef, false, `^/lab`+gID+`/delete$`),
+	gr(wPost, permLabAdmin, labPlanRef, false, `^/lab/plans`+gID+`/delete$`),
+	gr(wPost, permLabEdit, "", false, `^/lab/plans/?$`),
+	gr(wPost, permLabEdit, labPlanRef, false, `^/lab/plans`+gID+`/edit$`),
+	gr(wPost, permLabTest, "", false, `^/lab/?$`),
+	gr(wPost, permLabTest, labOrderRef, false, `^/lab`+gID+`/(?:values|import|import/apply|propose)$`),
+	gr(wPost, permLabRelease, labOrderRef, false, `^/lab`+gID+`/(?:evaluate|approve|reject|reopen|protocol)$`),
 	// ── Zertifikate (Let's Encrypt): Entfernen nur Bereichsadministrator, Full (strict) braucht Cloudflare ──
 	gr(wPost, permCertsAdmin, "", false, `^/admin/server-config/certs/remove$`),
 	gr(wPost, permCloudflare, "", false, `^/admin/server-config/certs/strict$`),

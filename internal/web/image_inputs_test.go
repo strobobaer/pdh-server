@@ -31,6 +31,7 @@ var (
 	// accept ohne Bilder und PDF: der Fänger fasst sie nicht an.
 	uncapturedInputs = map[string]int{
 		"backup.gohtml":        1, // Sicherung .zip
+		"lab_detail.gohtml":       1, // Labor: Import-Datei (CSV/Excel)
 		"m365.gohtml":          2, // Office-Vorlagen
 		"server_config.gohtml": 1, // YAML
 		"tia_block.gohtml":     1, // SCL/DB-Quelle

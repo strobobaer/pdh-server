@@ -226,6 +226,7 @@ ti-fingerprint
 ti-flag
 ti-flag-check
 ti-flask
+ti-flask-off
 ti-folder
 ti-folder-cog
 ti-folder-off

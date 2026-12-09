@@ -1,0 +1,772 @@
+package web
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+
+	"pdh/internal/core/lab"
+	"pdh/pkg/database"
+)
+
+// Labor: Werte erfassen (von Hand und per CSV/Excel), Rechnen und Grenzen prüfen (lab.go beschreibt das Ganze).
+
+// labQuerier: Pool und Transaktion können beide fragen.
+type labQuerier interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}
+
+// loadLabFeatures: die Merkmale eines Plans (table lab_plan_features, col plan_id) oder Auftrags
+// (lab_order_features, order_id) in der Reihenfolge des Plans.
+func loadLabFeatures(ctx context.Context, q labQuerier, table, col, id string) ([]lab.Feature, error) {
+	rows, err := q.Query(ctx, `SELECT id::text, key, name, kind, unit, nominal, lower_limit, upper_limit, decimals, formula, gauge_required, eval_mode
+		FROM `+table+` WHERE `+col+` = $1::uuid ORDER BY position, name`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []lab.Feature
+	for rows.Next() {
+		var f lab.Feature
+		if err := rows.Scan(&f.ID, &f.Key, &f.Name, &f.Kind, &f.Unit, &f.Nominal, &f.Lower, &f.Upper, &f.Decimals, &f.Formula, &f.GaugeRequired, &f.Mode); err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
+// labValueSet: gespeicherte Werte eines Auftrags, je Kürzel nach Stück (Index = Stück − 1).
+type labValueSet struct {
+	Cells map[string][]lab.Cell
+	Gauge map[string][]string
+	Count int
+}
+
+func loadLabValues(ctx context.Context, q labQuerier, orderID string, feats []lab.Feature, pieces int) (labValueSet, error) {
+	vs := labValueSet{Cells: map[string][]lab.Cell{}, Gauge: map[string][]string{}}
+	for _, f := range feats {
+		vs.Cells[f.Key] = make([]lab.Cell, pieces)
+		vs.Gauge[f.Key] = make([]string, pieces)
+	}
+	rows, err := q.Query(ctx, `SELECT f.key, v.piece, v.raw, v.num, v.ok, v.error, v.gauge_number
+		FROM lab_values v JOIN lab_order_features f ON f.id = v.feature_id WHERE v.order_id = $1::uuid`, orderID)
+	if err != nil {
+		return vs, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var key, raw, errText, gauge string
+		var piece int
+		var num *float64
+		var ok *bool
+		if err := rows.Scan(&key, &piece, &raw, &num, &ok, &errText, &gauge); err != nil {
+			return vs, err
+		}
+		if piece < 1 || piece > pieces || vs.Cells[key] == nil {
+			continue
+		}
+		vs.Cells[key][piece-1] = lab.Cell{Num: num, OK: ok, Raw: raw, Err: errText}
+		vs.Gauge[key][piece-1] = gauge
+		vs.Count++
+	}
+	return vs, rows.Err()
+}
+
+// labItem: ein einzugebender Wert (Stück, Kürzel, Text, Messmittel-Nummer). Leerer Text löscht den Wert.
+type labItem struct {
+	Piece            int
+	Key, Raw, Gauge string
+}
+
+// labGaugeOK: darf mit diesem Messmittel gemessen werden? Gesperrt (Frist abgelaufen), extern oder
+// ausgemustert nicht. Ausgegebene Messmittel schon: gemessen wird ja mit ihnen.
+func labGaugeOK(status string, next *time.Time, today time.Time) string {
+	switch {
+	case status == "retired":
+		return "ist ausgemustert"
+	case status == "external":
+		return "ist bei der Kalibrierstelle"
+	case next != nil && next.Before(today):
+		return "ist gesperrt (Kalibrierfrist am " + next.Format("02.01.2006") + " abgelaufen)"
+	}
+	return ""
+}
+
+type labGaugeRef struct{ ID, Number string }
+
+// labFindGauge: Messmittel nach Nummer (MM-00001) oder Nummer ohne Vorsatz; die Meldung ist leer, wenn es
+// benutzt werden darf.
+func labFindGauge(ctx context.Context, q labQuerier, number string, today time.Time) (labGaugeRef, string) {
+	number = strings.TrimSpace(number)
+	var g labGaugeRef
+	rows, err := q.Query(ctx, `SELECT id::text, number, status, next_due FROM gauges
+		WHERE upper(number) = upper($1) AND hidden_at IS NULL AND active`, number)
+	if err != nil {
+		componentLog("labor").Error().Err(err).Msg("messmittel suchen")
+		return g, "Das Messmittel konnte gerade nicht geprüft werden"
+	}
+	defer rows.Close()
+	if !rows.Next() {
+		return g, "Messmittel „" + number + "“ gibt es nicht"
+	}
+	var status string
+	var next *time.Time
+	if err := rows.Scan(&g.ID, &g.Number, &status, &next); err != nil {
+		return g, "Das Messmittel konnte gerade nicht geprüft werden"
+	}
+	if why := labGaugeOK(status, next, today); why != "" {
+		return labGaugeRef{}, "Messmittel " + g.Number + " " + why
+	}
+	return g, ""
+}
+
+// labWriteValues speichert Werte in der Transaktion tx und rechnet danach die berechneten Merkmale der
+// betroffenen Stücke neu. Erst werden alle Eingaben geprüft (Zahl lesen, Messmittel-Pflicht, gesperrtes
+// Messmittel); gibt es einen Fehler, wird nichts geschrieben und die Meldungen kommen zurück.
+func labWriteValues(ctx context.Context, tx pgx.Tx, orderID string, feats []lab.Feature, pieces int, items []labItem, source, uid string) (int, []string) {
+	byKey := map[string]lab.Feature{}
+	for _, f := range feats {
+		byKey[f.Key] = f
+	}
+	type pending struct {
+		item  labItem
+		f     lab.Feature
+		num   *float64
+		ok    *bool
+		raw   string
+		gauge labGaugeRef
+	}
+	var errs []string
+	addErr := func(format string, a ...any) {
+		if len(errs) < 20 {
+			errs = append(errs, fmt.Sprintf(format, a...))
+		}
+	}
+	gauges := map[string]labGaugeRef{}
+	gaugeErr := map[string]string{}
+	today := gaugeToday()
+	var write []pending
+	var del []pending
+	for _, it := range items {
+		f, ok := byKey[it.Key]
+		switch {
+		case !ok:
+			addErr("Merkmal „%s“ gibt es in diesem Auftrag nicht", it.Key)
+			continue
+		case f.Kind == lab.KindCalc:
+			addErr("„%s“ wird berechnet und kann nicht eingegeben werden", f.Name)
+			continue
+		case it.Piece < 1 || it.Piece > pieces:
+			addErr("Stück %d liegt außerhalb der %d Stücke dieses Auftrags", it.Piece, pieces)
+			continue
+		}
+		raw := strings.TrimSpace(it.Raw)
+		p := pending{item: it, f: f, raw: raw}
+		if raw == "" {
+			del = append(del, p)
+			continue
+		}
+		switch f.Kind {
+		case lab.KindMeasure:
+			v, err := lab.ParseNumber(raw)
+			if err != nil {
+				addErr("Stück %d, %s: „%s“ ist keine Zahl", it.Piece, f.Name, raw)
+				continue
+			}
+			p.num = &v
+		case lab.KindPassFail:
+			v, err := lab.ParsePassFail(raw)
+			if err != nil {
+				addErr("Stück %d, %s: „%s“ ist weder i.O. noch n.i.O.", it.Piece, f.Name, raw)
+				continue
+			}
+			p.ok = &v
+		default:
+			if len([]rune(raw)) > 500 {
+				addErr("Stück %d, %s: Der Text ist zu lang (höchstens 500 Zeichen)", it.Piece, f.Name)
+				continue
+			}
+		}
+		if f.Kind == lab.KindMeasure {
+			gn := strings.TrimSpace(it.Gauge)
+			switch {
+			case gn == "" && f.GaugeRequired:
+				addErr("Stück %d, %s: Das Messmittel fehlt", it.Piece, f.Name)
+				continue
+			case gn != "":
+				k := strings.ToUpper(gn)
+				if _, seen := gauges[k]; !seen && gaugeErr[k] == "" {
+					g, msg := labFindGauge(ctx, tx, gn, today)
+					gauges[k], gaugeErr[k] = g, msg
+				}
+				if msg := gaugeErr[k]; msg != "" {
+					addErr("Stück %d, %s: %s", it.Piece, f.Name, msg)
+					continue
+				}
+				p.gauge = gauges[k]
+			}
+		}
+		write = append(write, p)
+	}
+	if len(errs) > 0 {
+		return 0, errs
+	}
+	affected := map[int]bool{}
+	for _, p := range write {
+		var within *bool
+		if p.num != nil {
+			w := lab.Within(*p.num, p.f.Lower, p.f.Upper)
+			within = &w
+		}
+		raw := p.raw
+		if p.num != nil {
+			raw = strconv.FormatFloat(*p.num, 'f', -1, 64)
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO lab_values (order_id, feature_id, piece, raw, num, ok, within, error, gauge_id, gauge_number, source, updated_by)
+			VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, '', NULLIF($8,'')::uuid, $9, $10, NULLIF($11,'')::uuid)
+			ON CONFLICT (order_id, feature_id, piece) DO UPDATE SET raw = EXCLUDED.raw, num = EXCLUDED.num, ok = EXCLUDED.ok,
+				within = EXCLUDED.within, error = '', gauge_id = EXCLUDED.gauge_id, gauge_number = EXCLUDED.gauge_number,
+				source = EXCLUDED.source, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
+			orderID, p.f.ID, p.item.Piece, raw, p.num, p.ok, within, p.gauge.ID, p.gauge.Number, source, uid); err != nil {
+			componentLog("labor").Error().Err(err).Msg("wert speichern")
+			return 0, []string{database.UserError(err).Error()}
+		}
+		affected[p.item.Piece] = true
+	}
+	for _, p := range del {
+		tag, err := tx.Exec(ctx, `DELETE FROM lab_values WHERE order_id = $1::uuid AND feature_id = $2::uuid AND piece = $3`, orderID, p.f.ID, p.item.Piece)
+		if err != nil {
+			componentLog("labor").Error().Err(err).Msg("wert löschen")
+			return 0, []string{database.UserError(err).Error()}
+		}
+		if tag.RowsAffected() > 0 {
+			affected[p.item.Piece] = true
+		}
+	}
+	if err := labRecalc(ctx, tx, orderID, feats, pieces, affected); err != nil {
+		componentLog("labor").Error().Err(err).Msg("berechnen")
+		return 0, []string{database.UserError(err).Error()}
+	}
+	return len(write) + len(del), nil
+}
+
+// labRecalc rechnet die berechneten Merkmale der Stücke in only neu (nil = alle) und speichert die
+// Ergebnisse samt Fehlertext (Division durch 0 usw.); fehlende Eingaben ergeben keine Zeile.
+func labRecalc(ctx context.Context, tx pgx.Tx, orderID string, feats []lab.Feature, pieces int, only map[int]bool) error {
+	calcID := map[string]lab.Feature{}
+	hasCalc := false
+	for _, f := range feats {
+		if f.Kind == lab.KindCalc {
+			calcID[f.Key] = f
+			hasCalc = true
+		}
+	}
+	if !hasCalc {
+		return nil
+	}
+	vs, err := loadLabValues(ctx, tx, orderID, feats, pieces)
+	if err != nil {
+		return err
+	}
+	for piece := 1; piece <= pieces; piece++ {
+		if only != nil && !only[piece] {
+			continue
+		}
+		in := map[string]lab.Cell{}
+		for _, f := range feats {
+			if f.Kind != lab.KindCalc {
+				in[f.Key] = vs.Cells[f.Key][piece-1]
+			}
+		}
+		res := lab.Calculate(feats, in)
+		if _, err := tx.Exec(ctx, `DELETE FROM lab_values v USING lab_order_features f
+			WHERE v.feature_id = f.id AND v.order_id = $1::uuid AND v.piece = $2 AND f.kind = 'calc'`, orderID, piece); err != nil {
+			return err
+		}
+		for key, c := range res {
+			if c.Num == nil && (c.Missing || c.Err == "") {
+				continue
+			}
+			f := calcID[key]
+			var within *bool
+			if c.Num != nil {
+				w := lab.Within(*c.Num, f.Lower, f.Upper)
+				within = &w
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO lab_values (order_id, feature_id, piece, raw, num, within, error, source)
+				VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, 'calc')`, orderID, f.ID, piece, c.Raw, c.Num, within, c.Err); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// labBack: zurück zur Detailseite (Reiter, Meldung oder Fehler).
+func labBack(w http.ResponseWriter, r *http.Request, id, tab, msg, errMsg string) {
+	u := "/lab/" + id
+	sep := "?"
+	if tab != "" {
+		u += "?tab=" + url.QueryEscape(tab)
+		sep = "&"
+	}
+	switch {
+	case errMsg != "":
+		u += sep + "fehler=" + url.QueryEscape(errMsg)
+	case msg != "":
+		u += sep + "msg=" + url.QueryEscape(msg)
+	}
+	http.Redirect(w, r, u, http.StatusSeeOther)
+}
+
+// labLockOrder: Auftrag sperren und Zustand prüfen. Meldung leer = Werte dürfen geändert werden.
+func labLockOrder(ctx context.Context, tx pgx.Tx, id string) (pieces int, status, msg string, err error) {
+	err = tx.QueryRow(ctx, `SELECT pieces, status FROM lab_orders WHERE id = $1::uuid FOR UPDATE`, id).Scan(&pieces, &status)
+	if err != nil {
+		return
+	}
+	switch {
+	case status == "review":
+		msg = "Der Auftrag wartet auf die Freigabe. Erst wieder öffnen, um Werte zu ändern."
+	case status == "done":
+		msg = "Der Auftrag ist bewertet. Erst wieder öffnen, um Werte zu ändern."
+	case !labEditable(status):
+		msg = "In diesem Zustand können keine Werte erfasst werden (" + tr("de", labStatusLabels[status]) + ")."
+	}
+	return
+}
+
+// LabValuesWeb: POST /lab/{id}/values – Werte von Hand speichern (alle Felder der Tabelle).
+func (h *Handler) LabValuesWeb(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if !bareUUIDRe.MatchString(id) || h.db == nil || !h.labCan(r, permLabTest, id) {
+		http.Error(w, "Keine Berechtigung", http.StatusForbidden)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		labBack(w, r, id, "values", "", "Die Eingabe konnte nicht gelesen werden. Bitte noch einmal versuchen.")
+		return
+	}
+	ctx := r.Context()
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		labBack(w, r, id, "values", "", plainErr(err))
+		return
+	}
+	defer tx.Rollback(ctx)
+	pieces, _, msg, err := labLockOrder(ctx, tx, id)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			http.NotFound(w, r)
+			return
+		}
+		labBack(w, r, id, "values", "", plainErr(err))
+		return
+	}
+	if !h.labCan(r, permLabTest, id) { // unter der Sperre noch einmal: die Abteilung kann sich geändert haben
+		http.Error(w, "Keine Berechtigung", http.StatusForbidden)
+		return
+	}
+	if msg != "" {
+		labBack(w, r, id, "values", "", msg)
+		return
+	}
+	feats, err := loadLabFeatures(ctx, tx, "lab_order_features", "order_id", id)
+	if err != nil {
+		labBack(w, r, id, "values", "", plainErr(err))
+		return
+	}
+	old, err := loadLabValues(ctx, tx, id, feats, pieces)
+	if err != nil {
+		labBack(w, r, id, "values", "", plainErr(err))
+		return
+	}
+	var items []labItem
+	for _, f := range feats {
+		if f.Kind == lab.KindCalc {
+			continue
+		}
+		gauge := strings.TrimSpace(r.PostFormValue("g_" + f.ID))
+		for p := 1; p <= pieces; p++ {
+			raw := r.PostFormValue("v_" + strconv.Itoa(p) + "_" + f.ID)
+			g := gauge
+			if g == "" {
+				g = old.Gauge[f.Key][p-1] // unverändert lassen, was schon dort stand
+			}
+			items = append(items, labItem{Piece: p, Key: f.Key, Raw: raw, Gauge: g})
+		}
+	}
+	n, errs := labWriteValues(ctx, tx, id, feats, pieces, items, "manual", getUser(r).ID)
+	if len(errs) > 0 {
+		labBack(w, r, id, "values", "", strings.Join(errs, " · "))
+		return
+	}
+	if _, err = tx.Exec(ctx, `UPDATE lab_orders SET updated_at = NOW(), updated_by = NULLIF($2,'')::uuid WHERE id = $1::uuid`, id, getUser(r).ID); err == nil {
+		err = tx.Commit(ctx)
+	}
+	if err != nil {
+		labBack(w, r, id, "values", "", plainErr(err))
+		return
+	}
+	labBack(w, r, id, "values", fmt.Sprintf("Werte gespeichert (%d Felder)", n), "")
+}
+
+// ── Import aus CSV und Excel ──
+
+// labSavedMap: die je Plan gespeicherte Spaltenzuordnung (nach Namen der Spalten, nicht nach Nummern).
+type labSavedMap struct {
+	Piece    string            `json:"piece"`
+	Gauge    string            `json:"gauge"`
+	Features map[string]string `json:"features"`
+}
+
+// labImportMap: die Zuordnung für eine Datei (Spaltennummern ab 0, −1 = keine).
+type labImportMap struct {
+	Piece, Gauge int
+	Features     map[string]int
+}
+
+func findHeader(header []string, name string) int {
+	name = strings.ToLower(strings.TrimSpace(name))
+	if name == "" {
+		return -1
+	}
+	for i, h := range header {
+		if strings.ToLower(strings.TrimSpace(h)) == name {
+			return i
+		}
+	}
+	return -1
+}
+
+// labAutoMap schlägt die Zuordnung vor: erst die gespeicherte (nach Spaltenname), sonst Spalten, die wie
+// das Merkmal heißen. missing nennt gespeicherte Spalten, die in der Datei fehlen.
+func labAutoMap(header []string, feats []lab.Feature, saved labSavedMap) (labImportMap, []string) {
+	m := labImportMap{Piece: -1, Gauge: -1, Features: map[string]int{}}
+	var missing []string
+	try := func(savedName string, alts ...string) int {
+		if i := findHeader(header, savedName); i >= 0 {
+			return i
+		}
+		if savedName != "" {
+			missing = append(missing, savedName)
+		}
+		for _, a := range alts {
+			if i := findHeader(header, a); i >= 0 {
+				return i
+			}
+		}
+		return -1
+	}
+	m.Piece = try(saved.Piece, "Stück", "Stueck", "Stk", "Probe", "Nr", "Nr.", "Piece")
+	m.Gauge = try(saved.Gauge, "Messmittel", "Messmittel-Nr", "Gauge")
+	for _, f := range feats {
+		if f.Kind == lab.KindCalc {
+			continue
+		}
+		m.Features[f.Key] = try(saved.Features[f.Key], f.Name, f.Key)
+	}
+	return m, missing
+}
+
+// labImportItems macht aus einer Tabelle (erste Zeile = Kopf) die Werte. Fehler stehen mit der Zeile der
+// Datei da; wer das Stück nicht angibt, bekommt die Reihenfolge der Zeilen als Stück.
+func labImportItems(table [][]string, feats []lab.Feature, m labImportMap, pieces int, gaugeAll string) ([]labItem, []string) {
+	var items []labItem
+	var errs []string
+	addErr := func(format string, a ...any) {
+		if len(errs) < 20 {
+			errs = append(errs, fmt.Sprintf(format, a...))
+		}
+	}
+	if len(table) < 2 {
+		return nil, []string{"Die Datei hat keine Zeilen mit Werten"}
+	}
+	cols := len(table[0])
+	for _, idx := range m.Features {
+		if idx >= cols {
+			return nil, []string{"Eine zugeordnete Spalte gibt es in der Datei nicht"}
+		}
+	}
+	if m.Piece >= cols || m.Gauge >= cols {
+		return nil, []string{"Eine zugeordnete Spalte gibt es in der Datei nicht"}
+	}
+	cell := func(row []string, i int) string {
+		if i < 0 || i >= len(row) {
+			return ""
+		}
+		return strings.TrimSpace(row[i])
+	}
+	mapped := 0
+	for _, idx := range m.Features {
+		if idx >= 0 {
+			mapped++
+		}
+	}
+	if mapped == 0 {
+		return nil, []string{"Es ist noch keine Spalte einem Merkmal zugeordnet"}
+	}
+	for i, row := range table[1:] {
+		fileRow := i + 2
+		piece := i + 1
+		if s := cell(row, m.Piece); s != "" {
+			v, err := lab.ParseNumber(s)
+			if err != nil || v != float64(int(v)) {
+				addErr("Zeile %d: Stück „%s“ ist keine ganze Zahl", fileRow, s)
+				continue
+			}
+			piece = int(v)
+		}
+		if piece < 1 || piece > pieces {
+			addErr("Zeile %d: Stück %d liegt außerhalb der %d Stücke dieses Auftrags", fileRow, piece, pieces)
+			continue
+		}
+		gauge := cell(row, m.Gauge)
+		if gauge == "" {
+			gauge = gaugeAll
+		}
+		for _, f := range feats {
+			idx, ok := m.Features[f.Key]
+			if !ok || idx < 0 {
+				continue
+			}
+			if s := cell(row, idx); s != "" {
+				items = append(items, labItem{Piece: piece, Key: f.Key, Raw: s, Gauge: gauge})
+			}
+		}
+	}
+	if len(errs) == 0 && len(items) == 0 {
+		errs = append(errs, "In der Datei steht kein Wert in den zugeordneten Spalten")
+	}
+	return items, errs
+}
+
+// labImportView: die Vorschau zwischen Hochladen und Übernehmen.
+type labImportView struct {
+	Header     []string
+	Preview    [][]string
+	Rows       int
+	TableJSON  string
+	Source     string
+	PieceCol   int
+	GaugeCol   int
+	FeatureCol map[string]int // Feature-ID → Spalte
+	Warnings   []string
+	Features   []lab.Feature
+}
+
+const labImportMaxBytes = 8 << 20
+
+// LabImportWeb: POST /lab/{id}/import – Datei lesen und die Vorschau mit der Spaltenzuordnung zeigen.
+func (h *Handler) LabImportWeb(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if !bareUUIDRe.MatchString(id) || h.db == nil || !h.labCan(r, permLabTest, id) {
+		http.Error(w, "Keine Berechtigung", http.StatusForbidden)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, labImportMaxBytes+(1<<20))
+	if err := r.ParseMultipartForm(labImportMaxBytes); err != nil {
+		labBack(w, r, id, "import", "", "Die Datei konnte nicht gelesen werden (höchstens 8 MB).")
+		return
+	}
+	file, hdr, err := r.FormFile("file")
+	if err != nil {
+		labBack(w, r, id, "import", "", "Bitte eine Datei auswählen.")
+		return
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, labImportMaxBytes+1))
+	if err != nil || len(data) > labImportMaxBytes {
+		labBack(w, r, id, "import", "", "Die Datei ist zu groß (höchstens 8 MB).")
+		return
+	}
+	table, err := lab.ParseTable(hdr.Filename, data)
+	if err != nil {
+		labBack(w, r, id, "import", "", err.Error())
+		return
+	}
+	ctx := r.Context()
+	o, err := h.loadLabOrder(ctx, id)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if !labEditable(o.Status) {
+		labBack(w, r, id, "import", "", "Der Auftrag ist nicht mehr in Prüfung – erst wieder öffnen.")
+		return
+	}
+	feats, err := loadLabFeatures(ctx, h.db, "lab_order_features", "order_id", id)
+	if err != nil {
+		labBack(w, r, id, "import", "", plainErr(err))
+		return
+	}
+	var saved labSavedMap
+	if o.PlanID != "" {
+		var raw []byte
+		if h.db.QueryRow(ctx, `SELECT import_map FROM lab_plans WHERE id = $1::uuid`, o.PlanID).Scan(&raw) == nil {
+			_ = json.Unmarshal(raw, &saved)
+		}
+	}
+	m, missing := labAutoMap(table[0], feats, saved)
+	js, err := json.Marshal(table)
+	if err != nil {
+		labBack(w, r, id, "import", "", plainErr(err))
+		return
+	}
+	v := &labImportView{Header: table[0], Rows: len(table) - 1, TableJSON: string(js), PieceCol: m.Piece, GaugeCol: m.Gauge,
+		FeatureCol: map[string]int{}, Features: feats}
+	src := "csv"
+	if ext := strings.ToLower(hdr.Filename); strings.HasSuffix(ext, ".xlsx") || strings.HasSuffix(ext, ".xlsm") {
+		src = "excel"
+	}
+	v.Source = src
+	for _, f := range feats {
+		if idx, ok := m.Features[f.Key]; ok {
+			v.FeatureCol[f.ID] = idx
+		}
+	}
+	for i, row := range table[1:] {
+		if i >= 8 {
+			break
+		}
+		v.Preview = append(v.Preview, row)
+	}
+	for _, name := range missing {
+		v.Warnings = append(v.Warnings, "Die gespeicherte Spalte „"+name+"“ gibt es in dieser Datei nicht. Vorhandene Spalten: "+strings.Join(table[0], ", "))
+	}
+	d, ok := h.labDetailData(r, id, "import")
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	d.Import = v
+	h.render(w, "lab_detail", d)
+}
+
+// LabImportApplyWeb: POST /lab/{id}/import/apply – die Werte der Vorschau übernehmen und die
+// Spaltenzuordnung am Plan merken.
+func (h *Handler) LabImportApplyWeb(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if !bareUUIDRe.MatchString(id) || h.db == nil || !h.labCan(r, permLabTest, id) {
+		http.Error(w, "Keine Berechtigung", http.StatusForbidden)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 4<<20) // wie das Schreibnetz (constructionGuardMaxBody)
+	if err := r.ParseForm(); err != nil {
+		labBack(w, r, id, "import", "", "Die Eingabe konnte nicht gelesen werden.")
+		return
+	}
+	var table [][]string
+	if err := json.Unmarshal([]byte(r.PostFormValue("table")), &table); err != nil || len(table) < 2 || len(table) > lab.MaxImportRows+1 {
+		labBack(w, r, id, "import", "", "Die Datei ist nicht mehr da. Bitte noch einmal hochladen.")
+		return
+	}
+	ctx := r.Context()
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		labBack(w, r, id, "import", "", plainErr(err))
+		return
+	}
+	defer tx.Rollback(ctx)
+	pieces, _, msg, err := labLockOrder(ctx, tx, id)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			http.NotFound(w, r)
+			return
+		}
+		labBack(w, r, id, "import", "", plainErr(err))
+		return
+	}
+	if !h.labCan(r, permLabTest, id) {
+		http.Error(w, "Keine Berechtigung", http.StatusForbidden)
+		return
+	}
+	if msg != "" {
+		labBack(w, r, id, "import", "", msg)
+		return
+	}
+	feats, err := loadLabFeatures(ctx, tx, "lab_order_features", "order_id", id)
+	if err != nil {
+		labBack(w, r, id, "import", "", plainErr(err))
+		return
+	}
+	colOf := func(name string) int {
+		s := strings.TrimSpace(r.PostFormValue(name))
+		if s == "" {
+			return -1
+		}
+		n, err := strconv.Atoi(s)
+		if err != nil || n < 0 {
+			return -2
+		}
+		return n
+	}
+	m := labImportMap{Features: map[string]int{}}
+	m.Piece, m.Gauge = colOf("col_piece"), colOf("col_gauge")
+	bad := m.Piece == -2 || m.Gauge == -2
+	for _, f := range feats {
+		if f.Kind == lab.KindCalc {
+			continue
+		}
+		c := colOf("col_" + f.ID)
+		bad = bad || c == -2
+		m.Features[f.Key] = c
+	}
+	if bad {
+		labBack(w, r, id, "import", "", "Ungültige Spaltenauswahl")
+		return
+	}
+	items, errs := labImportItems(table, feats, m, pieces, strings.TrimSpace(r.PostFormValue("gauge_all")))
+	if len(errs) > 0 {
+		labBack(w, r, id, "import", "", strings.Join(errs, " · "))
+		return
+	}
+	src := r.PostFormValue("source")
+	if src != "excel" {
+		src = "csv"
+	}
+	n, errs := labWriteValues(ctx, tx, id, feats, pieces, items, src, getUser(r).ID)
+	if len(errs) > 0 {
+		labBack(w, r, id, "import", "", strings.Join(errs, " · "))
+		return
+	}
+	if r.PostFormValue("save_map") != "" { // Zuordnung nach Spaltennamen am Plan merken
+		head := table[0]
+		name := func(i int) string {
+			if i >= 0 && i < len(head) {
+				return head[i]
+			}
+			return ""
+		}
+		sm := labSavedMap{Piece: name(m.Piece), Gauge: name(m.Gauge), Features: map[string]string{}}
+		for k, c := range m.Features {
+			if s := name(c); s != "" {
+				sm.Features[k] = s
+			}
+		}
+		raw, _ := json.Marshal(sm)
+		if _, err = tx.Exec(ctx, `UPDATE lab_plans SET import_map = $2::jsonb WHERE id = (SELECT plan_id FROM lab_orders WHERE id = $1::uuid)`, id, string(raw)); err != nil {
+			labBack(w, r, id, "import", "", plainErr(err))
+			return
+		}
+	}
+	if _, err = tx.Exec(ctx, `UPDATE lab_orders SET updated_at = NOW(), updated_by = NULLIF($2,'')::uuid WHERE id = $1::uuid`, id, getUser(r).ID); err == nil {
+		err = tx.Commit(ctx)
+	}
+	if err != nil {
+		labBack(w, r, id, "import", "", plainErr(err))
+		return
+	}
+	labBack(w, r, id, "values", fmt.Sprintf("Import übernommen (%d Werte)", n), "")
+}

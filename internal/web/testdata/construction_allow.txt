@@ -50,3 +50,5 @@ infra_web.go	kein Vorgang	Abteilung der Anlage im Bearbeiten-Formular der Detail
 construction_switch.go	kein Vorgang	Vorschau beim Einschalten: nur Zahlen offener Vorgänge, Prüfpflichten und Import-Zuordnungen im Teilbaum und Namen beteiligter Personen – nur für wer das Sonderrecht „Anlagen im Bau“ an der Anlage hat (es hebt die Sperre auf); kein Titel, kein Inhalt
 project_members_hint.go	kein Vorgang	nur eine Zahl offener Vorgänge der entfernten Person an den Anlagen im Bau – im Hinweis an die Projektleitung (sonst wer das Projekt angelegt hat); beide stehen immer in project_people und sehen die gezählten Vorgänge selbst; kein Titel, kein Anlagenname (Entscheidung des Anwenders 05.12.2026, Antwort 3: A)
 gauges_detail.go	B2	Messmittel: Abteilung der Ziel-Anlage (Rechteprüfung) und Titel der eigenen Kalibrieraufgabe
+lab_plans.go	kein Vorgang	Labor: prüft das Ziel (Abteilung und Anlage) eines Prüfplans je Abteilung mit hasPermIn; ein Plan ist kein Vorgang
+lab.go	B2	Labor: Prüfaufträge und Pläne zeigt die Liste nach der Abteilung der Anlage (labOrderVisibleSQL/labPlanVisibleSQL); die Bau-Sperre kommt mit B2

@@ -1,0 +1,413 @@
+package web
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"pdh/internal/core/lab"
+	"pdh/internal/core/stockscope"
+)
+
+// Labor (0.82.139, Entwurf 2026-12-09-labor-design), Teil 1: Prüfpläne, Prüfaufträge LA-00001 …,
+// Werte je Stück und Merkmal, Bewertung (auch mit Vier-Augen-Freigabe) und PDF-Protokoll.
+// Diese Datei: Rechte, Zustände, Laden und die Liste. Weitere Teile:
+//
+//	lab_orders.go    Auftrag anlegen, Detailseite, Kurzansicht, Bewerten/Freigeben, Löschen
+//	lab_values.go    Werte erfassen (von Hand), Import aus CSV/Excel, Rechnen und Grenzen
+//	lab_plans.go     Prüfpläne
+//	lab_protocol.go  PDF-Protokoll, Ablage am Auftrag und auf dem Netzlaufwerk
+//	lab_palette.go   Strg+K
+//
+// Die Abteilung eines Auftrags ist die seiner Anlage, die eines Plans die eigene, sonst die seiner Anlage;
+// ohne Abteilung sieht ihn jeder mit dem Recht. Teil 2 (Antrag, Anforderung der Probe, Auslöser,
+// Folgen bei n.i.O.) hat seine Spalten in Migration 273, aber noch keine Logik.
+
+const (
+	labOrderRef = "lab_order"
+	labPlanRef  = "lab_plan"
+	// refLabOrder: Anhänge (Protokolle) eines Auftrags – privat, nur über /lab/{id}/files
+	refLabOrder = "lab_order"
+
+	permLabView    = "lab.view"
+	permLabRequest = "lab.request"
+	permLabTest    = "lab.test"
+	permLabRelease = "lab.release"
+	permLabEdit    = "lab.edit"
+	permLabAdmin   = "lab.admin"
+
+	labShowLimit = 500
+	labCSVLimit  = 20000
+)
+
+// Zustände eines Auftrags (Spalte status) und ihre Beschriftung.
+var labStatusLabels = map[string]string{
+	"applied": "Beantragt", "requested": "Probe angefordert", "delivered": "Probe geliefert",
+	"in_test": "In Prüfung", "review": "Zur Freigabe", "done": "Bewertet", "rejected": "Abgelehnt",
+}
+
+var labStatusClass = map[string]string{
+	"applied": "b-gray", "requested": "b-blue", "delivered": "b-blue", "in_test": "b-blue",
+	"review": "b-amber", "done": "b-green", "rejected": "b-gray",
+}
+
+var labResultLabels = map[string]string{"ok": "i.O.", "nok": "n.i.O."}
+
+var labModeLabels = map[string]string{
+	lab.ModeEach:  "Jedes Stück i.O.",
+	lab.ModeMean:  "Mittelwert gegen Grenzen",
+	lab.ModeStats: "Statistik (s, Cp, Cpk)",
+}
+
+var labKindLabels = map[string]string{
+	lab.KindMeasure: "Messwert", lab.KindCalc: "Berechnet", lab.KindPassFail: "i.O./n.i.O.", lab.KindText: "Text",
+}
+
+// labEditable: in diesen Zuständen dürfen Werte erfasst werden.
+func labEditable(status string) bool { return status == "in_test" || status == "delivered" }
+
+// labOrderRec: ein Prüfauftrag mit den Namen, die Liste und Detail zeigen.
+type labOrderRec struct {
+	ID, Number, Title, PlanID, PlanName           string
+	InfraID, InfraPath, InfraName, Charge, Status string
+	Result, ProposedResult                        string
+	Pieces                                        int
+	DueOn                                         *time.Time
+	FourEyes                                      bool
+	EvalMode                                      string
+	MinCpk                                        float64
+	ProposedByID, ProposedBy                      string
+	ProposedAt                                    *time.Time
+	EvaluatedByID, EvaluatedBy                    string
+	EvaluatedAt                                   *time.Time
+	RejectReason, Note, TicketID                  string
+	DriveID, DriveSub                             string
+	StatusLabel, StatusClass, ResultLabel         string
+	URLSel                                        string
+	Selected                                      bool
+}
+
+func (o labOrderRec) DueText() string        { return fmtDay(o.DueOn) }
+func (o labOrderRec) ModeLabel() string      { return labModeLabels[o.EvalMode] }
+func (o labOrderRec) ProposedText() string   { return fmtStamp(o.ProposedAt) }
+func (o labOrderRec) EvaluatedText() string  { return fmtStamp(o.EvaluatedAt) }
+func (o labOrderRec) Overdue() bool {
+	return o.DueOn != nil && o.Status != "done" && o.Status != "rejected" && o.DueOn.Before(gaugeToday())
+}
+
+func fmtStamp(t *time.Time) string {
+	if t == nil {
+		return ""
+	}
+	return t.In(workLocation).Format("02.01.2006 15:04")
+}
+
+// labSelect: Spalten und Verknüpfungen für Liste, Detail, Protokoll und Strg+K.
+const labSelect = `SELECT o.id::text, o.number, o.title, COALESCE(o.plan_id::text, ''), o.plan_name,
+		COALESCE(o.infrastructure_id::text, ''), o.charge, o.status, COALESCE(o.result, ''), COALESCE(o.proposed_result, ''),
+		o.pieces, o.due_on, o.four_eyes, o.eval_mode, o.min_cpk,
+		COALESCE(o.proposed_by::text, ''), COALESCE(TRIM(pu.first_name || ' ' || pu.last_name), ''), o.proposed_at,
+		COALESCE(o.evaluated_by::text, ''), COALESCE(TRIM(eu.first_name || ' ' || eu.last_name), ''), o.evaluated_at,
+		o.reject_reason, o.note, COALESCE(o.ticket_id::text, ''), COALESCE(o.drive_id::text, ''), o.drive_subfolder
+	FROM lab_orders o
+	LEFT JOIN users pu ON pu.id = o.proposed_by
+	LEFT JOIN users eu ON eu.id = o.evaluated_by`
+
+func scanLabOrder(row pgxRowScanner) (labOrderRec, error) {
+	var o labOrderRec
+	err := row.Scan(&o.ID, &o.Number, &o.Title, &o.PlanID, &o.PlanName, &o.InfraID, &o.Charge, &o.Status, &o.Result, &o.ProposedResult,
+		&o.Pieces, &o.DueOn, &o.FourEyes, &o.EvalMode, &o.MinCpk,
+		&o.ProposedByID, &o.ProposedBy, &o.ProposedAt, &o.EvaluatedByID, &o.EvaluatedBy, &o.EvaluatedAt,
+		&o.RejectReason, &o.Note, &o.TicketID, &o.DriveID, &o.DriveSub)
+	if err != nil {
+		return o, err
+	}
+	o.StatusLabel, o.StatusClass = labStatusLabels[o.Status], labStatusClass[o.Status]
+	o.ResultLabel = labResultLabels[o.Result]
+	if o.Status == "done" && o.Result == "nok" {
+		o.StatusClass = "b-red"
+	}
+	return o, nil
+}
+
+// labOrderVisibleSQL: Bedingung „Auftrag alias ist sichtbar“ für den Platzhalter $p (Wert:
+// Sight.Arg()). nil = überall, leer = nichts, sonst Aufträge ohne Abteilung der Anlage oder mit
+// einer Abteilung aus $p.
+func labOrderVisibleSQL(alias string, p int) string {
+	ph := "$" + strconv.Itoa(p) + "::uuid[]"
+	col := alias + ".infrastructure_id"
+	return `(` + ph + ` IS NULL OR (cardinality(` + ph + `) > 0 AND (
+		NOT EXISTS (SELECT 1 FROM infrastructure_department d WHERE d.infrastructure_id = ` + col + `) OR
+		EXISTS (SELECT 1 FROM infrastructure_department d WHERE d.infrastructure_id = ` + col + ` AND d.department_id = ANY(` + ph + `)))))`
+}
+
+// labPlanVisibleSQL: wie labOrderVisibleSQL für einen Plan (eigene Abteilung, sonst die der Anlage).
+func labPlanVisibleSQL(alias string, p int) string {
+	ph := "$" + strconv.Itoa(p) + "::uuid[]"
+	col := alias + ".infrastructure_id"
+	own := alias + ".department_id"
+	return `(` + ph + ` IS NULL OR (cardinality(` + ph + `) > 0 AND (
+		(` + own + ` IS NULL AND NOT EXISTS (SELECT 1 FROM infrastructure_department d WHERE d.infrastructure_id = ` + col + `)) OR
+		` + own + ` = ANY(` + ph + `) OR
+		(` + own + ` IS NULL AND EXISTS (SELECT 1 FROM infrastructure_department d WHERE d.infrastructure_id = ` + col + ` AND d.department_id = ANY(` + ph + `))))))`
+}
+
+// labSight: wo die Person Prüfungen sieht (lab.view samt Bereichsadministrator).
+func (h *Handler) labSight(r *http.Request) (stockscope.Sight, error) {
+	return h.stockScopeFor(r, permLabView)
+}
+
+// labCan: Recht für genau diesen Auftrag (Abteilung beachtet).
+func (h *Handler) labCan(r *http.Request, perm, id string) bool {
+	return h.hasPermRec(r, perm, labOrderRef, id)
+}
+
+// labFilter: die gelesene Auswahl der Liste.
+type labFilter struct {
+	tab, q, infra, sel string
+	infraIDs           []string
+	sight              stockscope.Sight
+}
+
+type labTabDef struct{ Key, Label, Icon, Cond string }
+
+var labTabDefs = []labTabDef{
+	{"", "Alle", "ti-list", `true`},
+	{"offen", "Offen", "ti-flask", `o.status NOT IN ('done', 'rejected')`},
+	{"freigabe", "Zur Freigabe", "ti-user-check", `o.status = 'review'`},
+	{"ok", "i.O.", "ti-circle-check", `o.status = 'done' AND o.result = 'ok'`},
+	{"nok", "n.i.O.", "ti-alert-triangle", `o.status = 'done' AND o.result = 'nok'`},
+}
+
+func labFilterFrom(q url.Values, nodes []InfraNodeView) labFilter {
+	f := labFilter{tab: q.Get("tab"), q: strings.TrimSpace(q.Get("q"))}
+	if r := []rune(f.q); len(r) > 100 {
+		f.q = string(r[:100])
+	}
+	known := f.tab == ""
+	for _, d := range labTabDefs {
+		known = known || d.Key == f.tab
+	}
+	if !known {
+		f.tab = ""
+	}
+	if v := q.Get("anlage"); isUUIDString(v) {
+		f.infra = v
+		for id := range infraSubtreeIDs(nodes, v) {
+			f.infraIDs = append(f.infraIDs, id)
+		}
+	}
+	if v := q.Get("sel"); isUUIDString(v) {
+		f.sel = v
+	}
+	return f
+}
+
+// where: Bedingungen samt Argumenten ($1 = Sicht); withTab = Reiter mitrechnen.
+func (f labFilter) where(withTab bool) (string, []any) {
+	args := []any{f.sight.Arg()}
+	conds := []string{labOrderVisibleSQL("o", 1)}
+	add := func(c string, v any) {
+		args = append(args, v)
+		conds = append(conds, strings.ReplaceAll(c, "$?", "$"+strconv.Itoa(len(args))))
+	}
+	if withTab {
+		for _, d := range labTabDefs {
+			if d.Key == f.tab {
+				conds = append(conds, "("+d.Cond+")")
+			}
+		}
+	}
+	if f.q != "" {
+		add(`(o.number ILIKE $? OR o.title ILIKE $? OR o.plan_name ILIKE $? OR o.charge ILIKE $?)`, "%"+escapeLike(f.q)+"%")
+	}
+	if len(f.infraIDs) > 0 {
+		add("o.infrastructure_id = ANY($?::uuid[])", f.infraIDs)
+	}
+	return " WHERE " + strings.Join(conds, " AND "), args
+}
+
+func (h *Handler) loadLabOrders(ctx context.Context, f labFilter, limit int) ([]labOrderRec, error) {
+	where, args := f.where(true)
+	rows, err := h.db.Query(ctx, labSelect+where+` ORDER BY o.created_at DESC, o.number DESC LIMIT `+strconv.Itoa(limit), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []labOrderRec
+	for rows.Next() {
+		o, err := scanLabOrder(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, rows.Err()
+}
+
+// loadLabOrder: ein Auftrag (ohne Sichtprüfung – die macht der Aufrufer mit hasPermRec).
+func (h *Handler) loadLabOrder(ctx context.Context, id string) (labOrderRec, error) {
+	return scanLabOrder(h.db.QueryRow(ctx, labSelect+` WHERE o.id = $1::uuid`, id))
+}
+
+func (h *Handler) labTabs(ctx context.Context, f labFilter, q url.Values) []ListTab {
+	where, args := f.where(false)
+	parts := make([]string, 0, len(labTabDefs))
+	for _, d := range labTabDefs {
+		parts = append(parts, "COUNT(*) FILTER (WHERE "+d.Cond+")")
+	}
+	counts := make([]int, len(parts))
+	dest := make([]any, len(parts))
+	for i := range counts {
+		dest[i] = &counts[i]
+	}
+	if err := h.db.QueryRow(ctx, `SELECT `+strings.Join(parts, ", ")+` FROM lab_orders o`+where, args...).Scan(dest...); err != nil {
+		componentLog("labor").Warn().Err(err).Msg("labor zählen")
+	}
+	clean := url.Values{}
+	for k, v := range q {
+		if k != "tab" && k != "sel" && k != "export" {
+			clean[k] = v
+		}
+	}
+	tabs := make([]ListTab, 0, len(labTabDefs))
+	for i, d := range labTabDefs {
+		tabs = append(tabs, ListTab{Key: d.Key, Label: d.Label, Icon: d.Icon, URL: listURL("/lab", clean, map[string]string{"tab": d.Key}), Count: counts[i], Active: f.tab == d.Key})
+	}
+	return tabs
+}
+
+// LabData: Seite „Prüfaufträge“.
+type LabData struct {
+	BaseData
+	Rows                []labOrderRec
+	Groups              []listGroup[labOrderRec]
+	Grouped             bool
+	Tabs                []ListTab
+	Search, Infra       string
+	InfraLabel          string
+	Sel                 *labOrderRec
+	SelBrief            *labBrief
+	CanCreate           bool
+	Shown, Limit        int
+	Capped              bool
+	ExportURL, ResetURL string
+	BaseURL             string
+	Error, Msg          string
+	Tools               listTools
+}
+
+// labBrief: Kurzansicht (Aside der Liste, /lab/{id}/brief) mit den erlaubten Aktionen.
+type labBrief struct {
+	O                          labOrderRec
+	Lang                       string
+	CanTest, CanRelease        bool
+	Missing                    int
+	Features                   int
+	Filled                     int
+}
+
+// Language: für Fragmente (renderFragment).
+func (b labBrief) Language() string { return b.Lang }
+
+// LabPage: GET /lab – Liste mit Reitern, Gruppen nach Anlage und Kurzansicht.
+func (h *Handler) LabPage(w http.ResponseWriter, r *http.Request) {
+	if !h.hasPerm(r, permLabView) {
+		http.Error(w, "Keine Berechtigung", http.StatusForbidden)
+		return
+	}
+	if h.db == nil {
+		http.Error(w, "Keine Datenbank", http.StatusServiceUnavailable)
+		return
+	}
+	ctx, q := r.Context(), r.URL.Query()
+	nodes := h.infraTreeFor(r)
+	f := labFilterFrom(q, nodes)
+	sight, err := h.labSight(r)
+	if err != nil {
+		componentLog("labor").Error().Err(err).Msg("abteilungen für labor")
+		http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
+		return
+	}
+	f.sight = sight
+	paths := infraPathByID(nodes)
+	fill := func(o *labOrderRec) {
+		o.InfraPath = paths[o.InfraID]
+		o.InfraName = o.InfraPath
+		if i := strings.LastIndex(o.InfraPath, " › "); i >= 0 {
+			o.InfraName = o.InfraPath[i+len(" › "):]
+		}
+	}
+
+	if q.Get("export") == "csv" {
+		rows, err := h.loadLabOrders(ctx, f, labCSVLimit+1)
+		if err != nil {
+			componentLog("labor").Error().Err(err).Msg("prüfaufträge exportieren")
+			http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
+			return
+		}
+		if len(rows) > labCSVLimit {
+			http.Error(w, fmt.Sprintf("Mehr als %d Prüfaufträge – bitte den Filter enger stellen und erneut exportieren.", labCSVLimit), http.StatusRequestEntityTooLarge)
+			return
+		}
+		recs := make([][]string, 0, len(rows))
+		for _, o := range rows {
+			fill(&o)
+			recs = append(recs, []string{o.Number, o.Title, o.PlanName, o.InfraPath, o.Charge, strconv.Itoa(o.Pieces), o.StatusLabel, o.ResultLabel, o.DueText()})
+		}
+		writeListCSV(w, "pruefauftraege_"+gaugeToday().Format("2006-01-02")+".csv",
+			[]string{"Nummer", "Bezeichnung", "Prüfplan", "Anlage", "Charge", "Stücke", "Zustand", "Ergebnis", "Fällig"}, recs)
+		return
+	}
+
+	d := LabData{
+		BaseData: h.baseData(r, "lab", "Prüfaufträge", "Labor"),
+		Grouped:  q.Get("gruppe") != "keine",
+		Search:   f.q, Infra: f.infra, Limit: labShowLimit, BaseURL: "/lab", ResetURL: "/lab",
+		CanCreate: h.hasPerm(r, permLabTest), Msg: q.Get("msg"),
+	}
+	d.InfraLabel = workInfraLabel(nodes, f.infra, nil)
+	d.ExportURL = listURL(d.BaseURL, q, map[string]string{"export": "csv", "sel": ""})
+	d.Tabs = h.labTabs(ctx, f, q)
+	rows, err := h.loadLabOrders(ctx, f, labShowLimit+1)
+	if err != nil {
+		componentLog("labor").Error().Err(err).Msg("prüfaufträge laden")
+		d.Error = "Die Prüfaufträge konnten nicht geladen werden."
+	}
+	if len(rows) > labShowLimit {
+		rows, d.Capped = rows[:labShowLimit], true
+	}
+	for i := range rows {
+		fill(&rows[i])
+		rows[i].URLSel = listURL(d.BaseURL, q, map[string]string{"sel": rows[i].ID}) + "#gl-detail"
+		if rows[i].ID == f.sel {
+			rows[i].Selected = true
+		}
+	}
+	d.Rows, d.Shown = rows, len(rows)
+	if f.sel != "" && h.labCan(r, permLabView, f.sel) {
+		if o, err := h.loadLabOrder(ctx, f.sel); err == nil {
+			fill(&o)
+			d.Sel = &o
+			d.SelBrief = h.labBriefFor(r, o)
+		}
+	}
+	info := fmt.Sprintf(tr(d.Lang, "%d Prüfaufträge"), d.Shown)
+	if d.Capped {
+		info += " · " + fmt.Sprintf(tr(d.Lang, "es werden die ersten %d gezeigt – Filter enger stellen oder exportieren"), labShowLimit)
+	}
+	d.Tools = listToolsFor(&d.BaseData, d.BaseURL, q, d.Grouped, true, d.ExportURL, info)
+	if d.Grouped {
+		d.Groups = groupRowsByInfra(rows, func(o labOrderRec) (string, string) { return o.InfraID, o.InfraName }, nodes)
+		for i := range d.Groups {
+			if k := d.Groups[i].Key; k != "" {
+				d.Groups[i].URL = listURL(d.BaseURL, q, map[string]string{"anlage": k, "sel": ""})
+			}
+		}
+	}
+	h.render(w, "lab", d)
+}
