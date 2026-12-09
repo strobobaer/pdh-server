@@ -157,8 +157,9 @@ CREATE TABLE IF NOT EXISTS lab_values (
 CREATE INDEX IF NOT EXISTS idx_lab_values_gauge ON lab_values (gauge_id) WHERE gauge_id IS NOT NULL;
 -- Abteilung ab dem Anlegen fest (auch gegenüber einer früheren Fassung dieser Migration):
 -- Rechte, Listen und Sicht nutzen nur dept_ids, nie die spätere Abteilung der Anlage.
-ALTER TABLE lab_plans  ADD COLUMN IF NOT EXISTS dept_ids UUID[] NOT NULL DEFAULT '{}';
-ALTER TABLE lab_orders ADD COLUMN IF NOT EXISTS dept_ids UUID[] NOT NULL DEFAULT '{}';
+-- Spalte zuerst ohne NOT NULL: so bleiben Zeilen einer früheren Fassung (Spalte fehlte) als NULL erkennbar.
+ALTER TABLE lab_plans  ADD COLUMN IF NOT EXISTS dept_ids UUID[];
+ALTER TABLE lab_orders ADD COLUMN IF NOT EXISTS dept_ids UUID[];
 
 -- Beim Anlegen ohne ausdrückliche Abteilungen: Abteilung(en) der Anlage, beim Auftrag sonst die des Plans.
 CREATE OR REPLACE FUNCTION lab_fill_order_depts() RETURNS trigger AS $$
@@ -190,14 +191,19 @@ END $$ LANGUAGE plpgsql;
 DROP TRIGGER IF EXISTS trg_lab_plans_depts ON lab_plans;
 CREATE TRIGGER trg_lab_plans_depts BEFORE INSERT ON lab_plans FOR EACH ROW EXECUTE FUNCTION lab_fill_plan_depts();
 
--- Nachtrag für Zeilen aus einer früheren Fassung ohne festgehaltene Abteilung (leer = bisher nur „überall“).
+-- Nachtrag nur für Zeilen ohne Eintrag (NULL, aus einer früheren Fassung). „Ohne Abteilung“ steht danach immer als
+-- leeres Feld '{}' – ein zweiter Lauf ordnet nichts mehr zu.
 UPDATE lab_plans p SET dept_ids = CASE WHEN p.department_id IS NOT NULL THEN ARRAY[p.department_id]
         ELSE COALESCE((SELECT array_agg(d.department_id) FROM infrastructure_department d WHERE d.infrastructure_id = p.infrastructure_id), '{}') END
- WHERE cardinality(p.dept_ids) = 0 AND (p.department_id IS NOT NULL OR p.infrastructure_id IS NOT NULL);
+ WHERE p.dept_ids IS NULL;
 UPDATE lab_orders o SET dept_ids = COALESCE(
         (SELECT array_agg(d.department_id) FROM infrastructure_department d WHERE d.infrastructure_id = o.infrastructure_id),
         (SELECT p.dept_ids FROM lab_plans p WHERE p.id = o.plan_id), '{}')
- WHERE cardinality(o.dept_ids) = 0 AND (o.infrastructure_id IS NOT NULL OR o.plan_id IS NOT NULL);
+ WHERE o.dept_ids IS NULL;
+ALTER TABLE lab_plans  ALTER COLUMN dept_ids SET DEFAULT '{}';
+ALTER TABLE lab_plans  ALTER COLUMN dept_ids SET NOT NULL;
+ALTER TABLE lab_orders ALTER COLUMN dept_ids SET DEFAULT '{}';
+ALTER TABLE lab_orders ALTER COLUMN dept_ids SET NOT NULL;
 
 INSERT INTO permissions (key, label, category) VALUES
     ('lab.view',   'Labor: ansehen', 'Labor'),

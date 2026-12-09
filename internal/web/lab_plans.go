@@ -418,24 +418,22 @@ func (h *Handler) LabPlanSaveWeb(w http.ResponseWriter, r *http.Request) {
 		fail("Dafür fehlt dir das Recht in dieser Abteilung.")
 		return
 	}
-	if f.drive != "" {
-		current, currentSub := "", ""
-		if !creating {
-			_ = h.db.QueryRow(ctx, `SELECT COALESCE(drive_id::text, ''), drive_subfolder FROM lab_plans WHERE id = $1::uuid`, id).Scan(&current, &currentSub)
+	// Laufwerk und Zielordner werden gegen den gesperrten Stand geprüft (nicht gegen einen früher gelesenen).
+	driveProblem := func(current, currentSub string) string {
+		if f.drive == "" {
+			return ""
 		}
 		if !h.labDriveAllowed(r, f.drive, current) {
-			fail("Ein Netzlaufwerk für die Ablage legen nur Personen fest, die Netzlaufwerke verwalten dürfen.")
-			return
+			return "Ein Netzlaufwerk für die Ablage legen nur Personen fest, die Netzlaufwerke verwalten dürfen."
 		}
 		// auch der Zielordner am schon eingetragenen Laufwerk: nur wer Netzlaufwerke verwalten darf
 		if f.drive == current && f.sub != currentSub && !h.canManageRoles(r) {
-			fail("Den Zielordner am Netzlaufwerk ändern nur Personen, die Netzlaufwerke verwalten dürfen.")
-			return
+			return "Den Zielordner am Netzlaufwerk ändern nur Personen, die Netzlaufwerke verwalten dürfen."
 		}
 		if dr, err := h.loadDrive(ctx, f.drive); err != nil || (dr.ReadOnly && f.drive != current) {
-			fail("Das Netzlaufwerk gibt es nicht oder es ist nur lesbar")
-			return
+			return "Das Netzlaufwerk gibt es nicht oder es ist nur lesbar"
 		}
+		return ""
 	}
 	uid := getUser(r).ID
 	tx, err := h.db.Begin(ctx)
@@ -446,12 +444,16 @@ func (h *Handler) LabPlanSaveWeb(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(ctx)
 	var oldDept, oldInfra string
 	if creating {
+		if msg := driveProblem("", ""); msg != "" {
+			fail(msg)
+			return
+		}
 		err = tx.QueryRow(ctx, `INSERT INTO lab_plans (name, description, infrastructure_id, department_id, drive_id, drive_subfolder, four_eyes, eval_mode, min_cpk, created_by, updated_by)
 			VALUES ($1, $2, NULLIF($3,'')::uuid, NULLIF($4,'')::uuid, NULLIF($5,'')::uuid, $6, $7, $8, $9, NULLIF($10,'')::uuid, NULLIF($10,'')::uuid) RETURNING id::text`,
 			f.name, f.desc, f.infra, f.dept, f.drive, f.sub, f.fourEyes, f.mode, f.minCpk, uid).Scan(&id)
 	} else {
-		var locked string
-		if err = tx.QueryRow(ctx, `SELECT id::text, COALESCE(department_id::text,''), COALESCE(infrastructure_id::text,'') FROM lab_plans WHERE id = $1::uuid FOR UPDATE`, id).Scan(&locked, &oldDept, &oldInfra); err != nil {
+		var locked, curDrive, curSub string
+		if err = tx.QueryRow(ctx, `SELECT id::text, COALESCE(department_id::text,''), COALESCE(infrastructure_id::text,''), COALESCE(drive_id::text,''), drive_subfolder FROM lab_plans WHERE id = $1::uuid FOR UPDATE`, id).Scan(&locked, &oldDept, &oldInfra, &curDrive, &curSub); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				http.NotFound(w, r)
 				return
@@ -461,6 +463,10 @@ func (h *Handler) LabPlanSaveWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		if !h.labPlanCan(r, permLabEdit, id) { // unter der Sperre noch einmal
 			http.Error(w, "Keine Berechtigung", http.StatusForbidden)
+			return
+		}
+		if msg := driveProblem(curDrive, curSub); msg != "" {
+			fail(msg)
 			return
 		}
 		_, err = tx.Exec(ctx, `UPDATE lab_plans SET name = $2, description = $3, infrastructure_id = NULLIF($4,'')::uuid, department_id = NULLIF($5,'')::uuid,

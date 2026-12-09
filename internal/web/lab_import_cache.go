@@ -24,9 +24,10 @@ type labImportEntry struct {
 type labImportStore struct {
 	mu      sync.Mutex
 	entries map[string]labImportEntry
+	used    map[string]time.Time // schon übernommene Kennungen (bis zum Ablauf), damit ein zweiter Versuch nichts mehr schreibt
 }
 
-var labImports = &labImportStore{entries: map[string]labImportEntry{}}
+var labImports = &labImportStore{entries: map[string]labImportEntry{}, used: map[string]time.Time{}}
 
 // put legt die Tabelle ab und liefert die Kennung. Ältere Einträge derselben Person (über dem Limit) und
 // abgelaufene fallen weg.
@@ -85,4 +86,45 @@ func (s *labImportStore) purgeLocked(now time.Time) {
 			delete(s.entries, id)
 		}
 	}
+	for id, until := range s.used {
+		if !now.Before(until) {
+			delete(s.used, id)
+		}
+	}
+}
+
+// Take-Ergebnisse
+const (
+	labTakeOK   = iota // Tabelle entnommen – der Eintrag ist jetzt für alle anderen weg
+	labTakeGone        // unbekannt, abgelaufen oder von einer anderen Person/einem anderen Auftrag
+	labTakeUsed        // wurde schon übernommen
+)
+
+// take entnimmt den Eintrag atomar: genau ein Aufruf bekommt die Tabelle, ein zweiter mit derselben Kennung
+// erfährt „schon übernommen“. Wer danach scheitert, bevor etwas geschrieben wurde, legt sie mit restore zurück.
+func (s *labImportStore) take(now time.Time, id, userID, orderID string) ([][]string, labImportEntry, int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.purgeLocked(now)
+	e, ok := s.entries[id]
+	if !ok {
+		if _, done := s.used[id]; done {
+			return nil, labImportEntry{}, labTakeUsed
+		}
+		return nil, labImportEntry{}, labTakeGone
+	}
+	if e.userID != userID || e.orderID != orderID {
+		return nil, labImportEntry{}, labTakeGone
+	}
+	delete(s.entries, id)
+	s.used[id] = e.expires
+	return e.table, e, labTakeOK
+}
+
+// restore legt einen entnommenen Eintrag zurück (nur wenn nichts geschrieben wurde).
+func (s *labImportStore) restore(id string, e labImportEntry) {
+	s.mu.Lock()
+	delete(s.used, id)
+	s.entries[id] = e
+	s.mu.Unlock()
 }

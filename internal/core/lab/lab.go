@@ -325,6 +325,11 @@ func ComputeStats(vals []float64, lower, upper *float64) Stats {
 		st.Overflow = true
 		return st
 	}
+	if s == 0 && !same { // verschiedene Werte, aber die Streuung geht im Zahlenbereich unter
+		st.Note = "Standardabweichung nicht berechenbar (Zahlenbereich unterschritten)"
+		st.Overflow = true
+		return st
+	}
 	st.S, st.HasS = s, true
 	// nur exakt identische Werte gelten als „keine Streuung“
 	if same {
@@ -449,7 +454,6 @@ func Evaluate(fs []Feature, pieces int, values map[string][]Cell, orderMode stri
 					errCells++
 				}
 			}
-			outside := v.Failed - errCells
 			v.Mode = mode
 			switch {
 			case mode == ModeMean && len(nums) > 0:
@@ -463,14 +467,10 @@ func Evaluate(fs []Feature, pieces int, values map[string][]Cell, orderMode stri
 					if v.Stats.Cpk < minCpk {
 						v.Failed++
 					}
-				} else if v.Stats.Overflow {
-					// geforderter Cpk nicht berechenbar (Zahlenbereich): nie bestanden
-					v.Failed = errCells + 1
-					v.Notes = append(v.Notes, v.Stats.Note+" – nicht bestanden")
 				} else {
-					v.Mode = ModeEach
-					v.Notes = append(v.Notes, v.Stats.Note+" – jedes Stück wurde einzeln geprüft")
-					v.Failed = errCells + outside
+					// ohne berechenbaren Cpk (ein Stück, alle Werte gleich, keine Grenze, Zahlenbereich): nie i.O.
+					v.Failed = errCells + 1
+					v.Notes = append(v.Notes, v.Stats.Note+" – nicht bewertbar (zählt als nicht bestanden)")
 				}
 			default:
 				v.Mode = ModeEach

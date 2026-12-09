@@ -462,6 +462,9 @@ func (h *Handler) LabValuesWeb(w http.ResponseWriter, r *http.Request) {
 			it := labItem{Piece: p, Key: f.Key, Raw: raw}
 			prev := old.Gauge[f.Key][p-1]
 			switch {
+			case gaugeChanged && prev != "" && !strings.EqualFold(prev, og):
+				// das Stück hat ein anderes Messmittel als die Spalte zeigte: es behält seines
+				it.Gauge, it.Keep = prev, true
 			case gaugeChanged:
 				it.Gauge = sub
 			case prev != "":
@@ -838,11 +841,23 @@ func (h *Handler) LabImportApplyWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tableID := strings.TrimSpace(r.PostFormValue("table_id"))
-	table, found := labImports.get(time.Now(), tableID, getUser(r).ID, id)
-	if !found || len(table) < 2 || len(table) > lab.MaxImportRows+1 {
+	table, entry, took := labImports.take(time.Now(), tableID, getUser(r).ID, id)
+	if took == labTakeUsed {
+		labBack(w, r, id, "import", "", "Diese Datei wurde bereits übernommen.")
+		return
+	}
+	if took != labTakeOK || len(table) < 2 || len(table) > lab.MaxImportRows+1 {
 		labBack(w, r, id, "import", "", "Die Datei ist nicht mehr da (sie wird nur 30 Minuten gehalten). Bitte noch einmal hochladen.")
 		return
 	}
+	// Die Kennung ist verbraucht, bevor etwas geschrieben wird; scheitert die Übernahme vor dem Schreiben
+	// oder wird zurückgerollt, kommt die Tabelle zurück.
+	keep := true
+	defer func() {
+		if keep {
+			labImports.restore(tableID, entry)
+		}
+	}()
 	ctx := r.Context()
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
@@ -953,13 +968,13 @@ func (h *Handler) LabImportApplyWeb(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if _, err = tx.Exec(ctx, `UPDATE lab_orders SET updated_at = NOW(), updated_by = NULLIF($2,'')::uuid WHERE id = $1::uuid`, id, getUser(r).ID); err == nil {
+		keep = false // ab dem Festschreiben bleibt die Kennung verbraucht
 		err = tx.Commit(ctx)
 	}
 	if err != nil {
 		labBack(w, r, id, "import", "", plainErr(err))
 		return
 	}
-	labImports.drop(tableID)
 	text := fmt.Sprintf("Import übernommen (%d Werte)", n)
 	if len(warns) > 0 {
 		text += " – Hinweis: " + strings.Join(warns, " · ")

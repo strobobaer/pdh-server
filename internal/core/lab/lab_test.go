@@ -204,12 +204,28 @@ func TestEvaluateStatsOnePiece(t *testing.T) {
 	fs := []Feature{{Key: "m", Name: "Maß", Kind: KindMeasure, Lower: f64(9), Upper: f64(11)}}
 	o := Evaluate(fs, 1, map[string][]Cell{"m": cells(10)}, ModeStats, 1.33)
 	v := o.Verdicts[0]
-	if o.Result != "ok" || v.Mode != ModeEach || len(v.Notes) != 1 || !strings.Contains(v.Notes[0], "nicht berechenbar") {
+	if o.Result != "nok" || v.Mode != ModeStats || len(v.Notes) != 1 || !strings.Contains(v.Notes[0], "nicht bewertbar") {
 		t.Errorf("ein Stück: %+v", o)
 	}
 	o = Evaluate(fs, 1, map[string][]Cell{"m": cells(12)}, ModeStats, 1.33)
 	if o.Result != "nok" {
 		t.Errorf("ein Stück außerhalb: %+v", o)
+	}
+	// zwei gleiche Werte: Cpk nicht berechenbar, nie i.O.
+	o = Evaluate(fs, 2, map[string][]Cell{"m": cells(10, 10)}, ModeStats, 1.33)
+	if o.Result != "nok" {
+		t.Errorf("zwei gleiche Werte: %+v", o)
+	}
+	// verschiedene Werte, aber s unterläuft (0 / 1e-200): nicht bewertbar
+	lo, up := -1.0, 1.0
+	fu := []Feature{{Key: "m", Name: "Maß", Kind: KindMeasure, Lower: &lo, Upper: &up}}
+	o = Evaluate(fu, 2, map[string][]Cell{"m": {{Num: f64(0)}, {Num: f64(1e-200)}}}, ModeStats, 1.33)
+	if o.Result != "nok" || o.Verdicts[0].Stats.HasCpk {
+		t.Errorf("0/1e-200: %+v", o)
+	}
+	// ein Stück außerhalb im Modus „jedes Stück“ bleibt n.i.O.
+	if o := Evaluate(fs, 2, map[string][]Cell{"m": cells(10, 12)}, ModeEach, 0); o.Result != "nok" {
+		t.Errorf("jedes Stück: %+v", o)
 	}
 }
 

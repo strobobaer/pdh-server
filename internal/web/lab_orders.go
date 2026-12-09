@@ -227,12 +227,8 @@ func (h *Handler) LabCreateWeb(w http.ResponseWriter, r *http.Request) {
 		FROM lab_plans p WHERE p.id = $1::uuid AND p.active RETURNING id::text, number`,
 		planID, title, infra, pieces, charge, due, uid).Scan(&id, &number)
 
-	// Abteilung festhalten: die der Anlage, sonst die des Plans (Trigger); sonst die des Anlegers, soweit er nur in Abteilungen darf
-	if err == nil {
-		if sight, serr := h.stockScopeFor(r, permLabTest); serr == nil && !sight.All && len(sight.Depts) > 0 {
-			_, err = tx.Exec(ctx, `UPDATE lab_orders SET dept_ids = $2::uuid[] WHERE id = $1::uuid AND cardinality(dept_ids) = 0`, id, sight.Depts)
-		}
-	}
+	// Abteilung festhalten: die der Anlage, sonst die des Plans (Trigger). Haben beide keine, bleibt der Auftrag
+	// ohne Abteilung (nur mit einem Recht „überall“ sichtbar) – die Abteilungen des Anlegers zählen nie.
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			fail("Den Prüfplan gibt es nicht oder er ist abgeschaltet")
