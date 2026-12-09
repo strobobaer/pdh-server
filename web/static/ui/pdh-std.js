@@ -202,16 +202,16 @@
         // die Ablage bleibt, bis der Server das Verschieben bestätigt hat; bei einem Fehler nennt die Statusleiste den Grund
         var drop;
         try { drop = Promise.resolve(window.pdhTreeDrop(c.id, s.id)); } catch (e) { drop = Promise.reject(e); }
-        drop.then(function (moved) { if (moved) clip.clear(); })
+        // nur leeren, wenn die Ablage noch dieselbe ist (inzwischen neu belegt = behalten)
+        drop.then(function (moved) { var cur = clip.get(); if (moved && cur && cur.id === c.id && cur.mode === c.mode) clip.clear(); })
           .catch(function (err) { status('error', err && err.message ? err.message : String(err)); });
         return;
       }
       if (denyInto(s, 'copy', el)) return;
-      if (reg.copyTo) { reg.copyTo(c, s.id); clip.clear(); return; }
+      if (reg.copyTo) { reg.copyTo(c, s.id); return; } // Kopieren bleibt in der Ablage (mehrfach einfügbar), Esc leert
       var a = String(arg || '');
       if (a.indexOf('url:') === 0) {
         var q = '?kopieren=' + encodeURIComponent(c.id) + (s.id ? '&ziel=' + encodeURIComponent(s.id) : '');
-        clip.clear();
         location.href = a.slice(4) + q;
       }
     },
