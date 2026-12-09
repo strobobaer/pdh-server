@@ -1657,3 +1657,30 @@
 <figcaption>① Menüband: Gruppe Rolle (anlegen, Rang ändern, Abteilung, Löschen, Speichern) · ② graue Taste – der Hinweis nennt den Grund, zum Beispiel einen zu niedrigen Rang · ③ Rangstufen von oben nach unten mit den Rollen und der Zahl ihrer Benutzer · ④ in der Mitte die Rechte der gewählten Rolle</figcaption>
 </figure>
 {{end}}
+
+{{define "hb-fig-bmkiosk"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 640 200" role="img" aria-label="Betriebsmittelausgabe in drei Schritten: Schritt 1 drei große Kacheln Ausgabe, Rückgabe, Reservierung; Schritt 2 Artikelkacheln mit Häufig genutzt und großem Suchfeld; Schritt 3 Person, Anlage mit übernommener Kostenstelle und großer Knopf Buchen">
+  <rect class="win" x="1" y="1" width="638" height="198" rx="8"/>
+  <g font-size="9" class="t-m">
+    <text x="16" y="22" class="t-b">1 Was</text><text x="226" y="22" class="t-b">2 Artikel</text><text x="436" y="22" class="t-b">3 Person &amp; Buchen</text>
+  </g>
+  <line class="ln" x1="214" y1="30" x2="214" y2="190" stroke-width="0.6"/><line class="ln" x1="424" y1="30" x2="424" y2="190" stroke-width="0.6"/>
+  <g font-size="10">
+    <rect class="sel" x="14" y="34" width="190" height="42" rx="6"/><text x="26" y="60" class="t-b">Ausgabe</text>
+    <rect class="bg3" x="14" y="82" width="190" height="42" rx="6"/><text x="26" y="108" class="t-c">Rückgabe</text>
+    <rect class="bg3" x="14" y="130" width="190" height="42" rx="6"/><text x="26" y="156" class="t-c">Reservierung</text>
+    <rect class="ctl" x="224" y="34" width="190" height="24" rx="5"/><text x="234" y="50" class="t-m" font-size="9">Suchen oder scannen …</text>
+    <text x="224" y="74" class="t-m" font-size="8">Häufig genutzt</text>
+    <rect class="bg3" x="224" y="80" width="90" height="42" rx="6"/><text x="232" y="104" class="t-c" font-size="9">Handschuh</text>
+    <rect class="sel" x="324" y="80" width="90" height="42" rx="6"/><text x="332" y="104" class="t-b" font-size="9">Schürze · 2</text>
+    <rect class="bg3" x="224" y="130" width="90" height="42" rx="6" opacity=".5"/><text x="232" y="150" class="t-m" font-size="9">Spachtel</text><text x="232" y="163" class="t-m" font-size="7.5">nicht vorrätig</text>
+    <rect class="ctl" x="434" y="34" width="190" height="24" rx="5"/><text x="444" y="50" class="t-c" font-size="9">Person: Anna Beispiel</text>
+    <rect class="ctl" x="434" y="64" width="190" height="24" rx="5"/><text x="444" y="80" class="t-c" font-size="9">Anlage: Halle A › Presse 1</text>
+    <rect class="ctl" x="434" y="94" width="190" height="24" rx="5"/><text x="444" y="110" class="t-m" font-size="9">Kostenstelle 100 (von der Anlage)</text>
+    <rect class="sel" x="434" y="130" width="190" height="42" rx="6"/><text x="529" y="156" class="t-b" text-anchor="middle">Buchen</text>
+  </g>
+</svg>
+<figcaption>Betriebsmittelausgabe: große Kacheln in drei Schritten – die Kostenstelle kommt von der Anlage.</figcaption>
+</figure>
+{{end}}

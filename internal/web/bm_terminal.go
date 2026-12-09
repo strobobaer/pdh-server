@@ -564,7 +564,7 @@ func (h *Handler) BMPersonWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Ungültige Eingabe.", http.StatusBadRequest)
 		return
 	}
-	if _, ok := h.bmActor(r); !ok || (!bmIsTerminal(r) && !h.hasPerm(r, "bm.issue")) || h.bmTerminalCardPerson(r) != "" {
+	if _, ok := h.bmActor(r); !ok || (!bmIsTerminal(r) && !h.hasPerm(r, "bm.issue") && !h.hasPerm(r, "bm.order")) || h.bmTerminalCardPerson(r) != "" {
 		http.Error(w, "Keine Berechtigung.", http.StatusForbidden)
 		return
 	}
@@ -573,7 +573,21 @@ func (h *Handler) BMPersonWeb(w http.ResponseWriter, r *http.Request) {
 	if s := strings.ToLower(strings.TrimSpace(r.FormValue("stelle"))); isUUIDString(s) {
 		keep.Set("stelle", s)
 	}
-	if karte := truncateRunes(strings.TrimSpace(r.FormValue("karte")), 60); karte != "" {
+	if keep.Get("tab") == "start" { // Kiosk: Art, Korb und Ziel bleiben erhalten, die Karte nie
+		for _, k := range []string{"mode", "kst", "anlage", "abholung"} {
+			if v := strings.TrimSpace(r.FormValue(k)); v != "" {
+				keep.Set(k, v)
+			}
+		}
+		keep.Set("step", "3")
+		if r.FormValue("step") == "2" { // Rückgabe: die Person wird vor den Artikeln gewählt
+			keep.Set("step", "2")
+		}
+		for k, v := range bmBasket(r.Form) {
+			keep.Set(k, v)
+		}
+	}
+	if karte :=truncateRunes(strings.TrimSpace(r.FormValue("karte")), 60); karte != "" {
 		// Ort, Bremse je Absender und Nachschlagen in einer Prüfung (auth_check.go)
 		out := h.checkCard(r, karte, "bm-person")
 		if !out.OK || out.User == nil || out.User.IsSystemUser {

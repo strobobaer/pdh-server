@@ -2737,7 +2737,21 @@ und 3 drückt bis auf Weiteres der Anwender.
     (Groß-/Kleinschreibung der Kennungen) trifft nicht zu: beide werden klein geschrieben und nur in
     der 36-Zeichen-Form angenommen. Offen: Merge, Testverbund, Browserprüfung, Teil 3, 10.10.0.202
     (Anwender, mit Sicherung).
-Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
+85. **Betriebsmittelausgabe im Kiosk-Stil = 0.82.140** (Entwurf
+    `docs/superpowers/specs/2026-12-09-bm-kiosk-design.md`; Branch `feature/bm-kiosk` ab 0.82.136,
+    gebaut, lokal; Migration 274 `bm_reservations`, kein neues Recht – `bm.issue`/`bm.order`/`bm.approve`/
+    `bm.admin`). Seite `/bm` Reiter „Ausgabe“ (`internal/web/bm_kiosk.go`, `web/templates/bm.gohtml`,
+    `web/static/ui/pdh-bm.css`/`pdh-bm.js`): drei Schritte als zustandsloser GET/POST-Ablauf (Korb in der
+    Adresse als `q_<Teil>`, Karte nie), Kacheln mindestens 64 px, „Häufig genutzt“ = Ausgaben der letzten
+    90 Tage an der Stelle, ohne JavaScript bedienbar. Reservierung als Lagerbewegung „reserve“ (Bestand ist
+    überall der freie Bestand; Sicht `spare_part_reservations` um Art `bm` erweitert), Abholen in `BMBook`
+    (`BMItem.ReservationID`), Stornieren `POST /bm/reservation/cancel`, Verfall stündlich
+    (`StartBMExpiry`, Einstellung `bm.reserve_days`, Vorgabe 7). Kostenstelle aus der Anlage
+    (`inventory.infraCostCenter`, auch nächste übergeordnete Anlage; Anlage geht vor Handwahl; fehlt
+    beides `ErrBMNoCostCenter`) – im Dienst, also auch für die Schnittstelle. Offen: Merge,
+    Testverbund, Browserprüfung, 10.10.0.202 (Anwender, mit Sicherung). Bekannt: Abholen nimmt die ganze
+    reservierte Menge (Rest geht frei); Verfall zählt ab Abholtag; ein Migration-274-Zusammenstoß mit
+    anderen Sitzungen (Sicht `spare_part_reservations`) beim Merge prüfen.Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
 
 ## Sprache

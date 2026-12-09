@@ -1709,17 +1709,27 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 
 <section class="hb-ch" id="bm" data-title="Betriebsmittelausgabe" data-pages="bm">
   <h2><i class="ti ti-hand-grab"></i> Betriebsmittelausgabe</h2>
-  <p>Handschuhe, Schürzen, Spachteln und anderes Verbrauchsmaterial gibst du hier an Mitarbeiter aus. Jede Ausgabe ist eine ganz normale Lagerbuchung – dazu merkt sich PDH die Person, die Kostenstelle oder Anlage und die Kosten (Menge mal Preis des Teils).</p>
+  <p>Handschuhe, Schürzen, Spachteln und anderes Verbrauchsmaterial gibst du hier an Mitarbeiter aus. Die Seite führt in <b>drei Schritten</b> durch – große Kacheln, auch mit Handschuhen am Terminal bedienbar: <b>1 Was</b> – <b>2 Artikel</b> – <b>3 Person &amp; Buchen</b>. Jede Ausgabe ist eine ganz normale Lagerbuchung – dazu merkt sich PDH die Person, die Kostenstelle oder Anlage und die Kosten (Menge mal Preis des Teils).</p>
+  {{template "hb-fig-bmkiosk"}}
   <div class="hb-howto"><b><i class="ti ti-hand-grab"></i> So gibst du etwas aus</b>
     <ol class="hb-steps">
-      <li><b>Material › Betriebsmittelausgabe</b> öffnen. Die <b>Ausgabestelle</b> wählen, dann die Person über den Namen suchen oder die Karte vorhalten bzw. die RFID-Nummer eintragen.</li>
-      <li>Eine <b>Kostenstelle</b> oder eine <b>Anlage</b> wählen – eines von beiden ist Pflicht.</li>
-      <li>Bei den Teilen die Menge eintragen und <b>Ausgeben</b> drücken. Alle Positionen werden zusammen gebucht, oder es wird nichts gebucht.</li>
-    </ol></div>
+      <li><b>Material › Betriebsmittelausgabe</b> öffnen. Oben die <b>Ausgabestelle</b> wählen – PDH merkt sie sich für dieses Gerät. Dann die große Kachel <b>Ausgabe</b> antippen. Kleine Verweise führen zu <b>Bestand</b>, <b>Auswertung</b> und <b>Einrichtung</b>.</li>
+      <li><b>Schritt 2:</b> Artikel antippen – jeder Tipp legt <b>1 Stück</b> in den Korb, mit <b>–</b> und <b>+</b> änderst du die Menge. Ganz oben steht <b>Häufig genutzt</b>: die Artikel, die an dieser Ausgabestelle in den letzten 90 Tagen am häufigsten ausgegeben wurden. Das große Suchfeld findet Name und Nummer; ein Barcode-Scanner darf direkt hineinschreiben. Ausverkaufte Artikel sind grau und tragen „nicht vorrätig“. Den Preis zeigt PDH nur mit dem passenden Recht.</li>
+      <li><b>Schritt 3:</b> die Person über den Namen suchen oder die Karte vorhalten (die Karte steht nie in der Adresse). Dann die <b>Anlage</b> wählen: Ihre <b>Kostenstelle</b> wird <b>automatisch übernommen</b>, hat die Anlage keine, die der nächsten übergeordneten Anlage. Ohne Anlage wählst du die Kostenstelle von Hand; PDH schlägt die letzte Wahl der Person vor. Fehlt beides, erscheint eine Fehlermeldung und <b>Buchen</b> bleibt gesperrt.</li>
+      <li>Die Zusammenfassung prüfen und das große <b>Buchen</b> drücken. Alle Positionen werden zusammen gebucht, oder es wird nichts gebucht. Die Bestätigung kehrt nach 8 Sekunden von selbst zu Schritt 1 zurück. Die übernommene Kostenstelle wird mit der Ausgabe gespeichert.</li>
+    </ol>
+    Ohne JavaScript funktioniert alles weiter über die Formulare der Seite.</div>
   <div class="hb-howto"><b><i class="ti ti-arrow-back-up"></i> So nimmst du etwas zurück</b>
     <ol class="hb-steps">
-      <li>Reiter <b>Rückgabe</b>, <b>Ausgabestelle</b> und Person wählen (die Karte wird nie in der Adresse mitgeschickt). Es stehen nur Teile mit dem Haken <b>Rücknahme</b> da – je Kostenstelle oder Anlage, auf die sie ausgegeben wurden – und höchstens die Menge, die die Person an <b>dieser</b> Ausgabestelle noch hat: Zurückgegeben wird dort, wo ausgegeben wurde. Die Gutschrift geht zum Preis der Ausgabe an dieselbe Kostenstelle oder Anlage.</li>
-      <li>Menge eintragen, <b>Zurücknehmen</b>. Die Gutschrift geht zum Preis der Ausgabe (älteste zuerst) an dieselbe Kostenstelle oder Anlage; die Auswertung stimmt damit netto.</li>
+      <li>Kachel <b>Rückgabe</b>, dann die Person wählen (die Karte wird nie in der Adresse mitgeschickt). Es erscheinen als Kacheln nur Teile mit dem Haken <b>Rücknahme</b> – je Kostenstelle oder Anlage, auf die sie ausgegeben wurden – und höchstens die Menge, die die Person an <b>dieser</b> Ausgabestelle noch hat: Zurückgegeben wird dort, wo ausgegeben wurde.</li>
+      <li>Menge antippen, <b>Zurücknehmen</b>. Die Gutschrift geht zum Preis der Ausgabe (älteste zuerst) an dieselbe Kostenstelle oder Anlage; die Auswertung stimmt damit netto.</li>
+    </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-calendar-event"></i> So reservierst du Material</b>
+    <ol class="hb-steps">
+      <li>Kachel <b>Reservierung</b> (Recht <b>Betriebsmittel bestellen</b>): Artikel wie bei der Ausgabe wählen, in Schritt 3 die Person und den <b>Abholtag</b> (vorbelegt mit morgen, höchstens 90 Tage voraus).</li>
+      <li>Die Menge wird <b>sofort aus dem freien Bestand genommen</b> und liegt am Lagerort bereit – niemand anderes kann sie ausgeben. Offene Reservierungen stehen in Schritt 1 an der Ausgabestelle.</li>
+      <li><b>Abholen:</b> In Schritt 3 der Ausgabe die Reservierung der Person ankreuzen; die reservierte Menge wird dann ausgegeben. <b>Stornieren</b> darf die Person selbst oder wer das Recht <b>Betriebsmittel freigeben</b> hat; die Menge geht zurück ins Lager.</li>
+      <li>Nicht abgeholte Reservierungen <b>verfallen</b> von selbst, wenn der Abholtag länger als die eingestellte Zahl Tage zurückliegt (Vorgabe 7; einstellbar unter <b>Ausgabestellen</b> › Reservierungen, 1 bis 90).</li>
     </ol></div>
   <p><b>Bestand</b> zeigt, was an der Ausgabestelle liegt, bucht Zu- und Abgang ohne Person (Wareneingang, Bruch) und listet, wer noch etwas hat. Die <b>Auswertung</b> zeigt alle Ausgaben und Rückgaben eines Zeitraums mit Kosten und lässt sich als CSV laden.</p>
   <div class="hb-howto"><b><i class="ti ti-building-warehouse"></i> So richtest du eine Ausgabestelle ein</b>

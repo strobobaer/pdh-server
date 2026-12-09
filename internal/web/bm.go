@@ -89,6 +89,9 @@ type BMData struct {
 	CanIssue, CanAdmin   bool
 	Capped               bool
 	Extra                any // Teile 2 und 3
+	CanOrder             bool
+	K                    *bmKiosk // Kiosk-Ansicht (Reiter „start“, bm_kiosk.go)
+	ReserveDays          int      // Reiter „Ausgabestellen“: Tage bis zum Verfall
 }
 
 // bmActor: wer bucht? Personen mit ihrem Konto; ein Systembenutzer (Terminal) nur dort, wo der
@@ -147,11 +150,13 @@ func (h *Handler) bmStellenFor(r *http.Request, perms ...string) ([]partnerOptio
 	return out, paths, rows.Err()
 }
 
-func bmTabsFor(canIssue, canAdmin bool, extra []bmTab) []bmTab {
+func bmTabsFor(canIssue, canOrder, canAdmin bool, extra []bmTab) []bmTab {
 	var t []bmTab
-	if canIssue {
-		t = append(t, bmTab{"ausgabe", "Ausgabe", "ti-hand-grab"}, bmTab{"rueckgabe", "Rückgabe", "ti-arrow-back-up"},
-			bmTab{"bestand", "Bestand", "ti-packages"}, bmTab{"auswertung", "Auswertung", "ti-report"})
+	if canIssue || canOrder { // Kiosk (0.82.140): Ausgabe, Rückgabe und Reservierung in drei Schritten
+		t = append(t, bmTab{"start", "Ausgabe", "ti-hand-grab"})
+	}
+	if canIssue { // „ausgabe“ und „rueckgabe“ (Tabellen) gibt es weiter unter ?tab=…, ohne Reiter
+		t = append(t, bmTab{"bestand", "Bestand", "ti-packages"}, bmTab{"auswertung", "Auswertung", "ti-report"})
 	}
 	t = append(t, extra...)
 	if canAdmin {
@@ -164,8 +169,9 @@ func bmTabsFor(canIssue, canAdmin bool, extra []bmTab) []bmTab {
 func (h *Handler) BMPage(w http.ResponseWriter, r *http.Request) {
 	canIssue := h.hasPerm(r, "bm.issue")
 	canAdmin := h.hasPerm(r, "bm.admin")
+	canOrder := h.hasPerm(r, "bm.order")
 	extra, extraOK := h.bmExtraTabs(r)
-	if !canIssue && !canAdmin && !extraOK {
+	if !canIssue && !canOrder && !canAdmin && !extraOK {
 		http.Error(w, "Keine Berechtigung für die Betriebsmittelausgabe.", http.StatusForbidden)
 		return
 	}
@@ -176,15 +182,15 @@ func (h *Handler) BMPage(w http.ResponseWriter, r *http.Request) {
 	ctx, q := r.Context(), r.URL.Query()
 	d := BMData{
 		BaseData: h.baseData(r, "bm", "Betriebsmittelausgabe", "Material"),
-		CanIssue: canIssue, CanAdmin: canAdmin, Once: newBookOnce(),
+		CanIssue: canIssue, CanAdmin: canAdmin, CanOrder: canOrder, Once: newBookOnce(),
 		Message: q.Get("msg"), Error: q.Get("err"), Q: truncateRunes(q.Get("q"), 60),
 		PartsQ: truncateRunes(q.Get("teil"), 60),
 	}
-	d.Tabs = bmTabsFor(canIssue, canAdmin, extra)
-	if bmIsTerminal(r) { // Terminal: nur Ausgabe und Rückgabe
+	d.Tabs = bmTabsFor(canIssue, canOrder, canAdmin, extra)
+	if bmIsTerminal(r) { // Terminal: nur der Kiosk-Ablauf (Ausgabe, Rückgabe, Reservierung)
 		var keep []bmTab
 		for _, t := range d.Tabs {
-			if t.Key == "ausgabe" || t.Key == "rueckgabe" {
+			if t.Key == "start" {
 				keep = append(keep, t)
 			}
 		}
@@ -199,6 +205,9 @@ func (h *Handler) BMPage(w http.ResponseWriter, r *http.Request) {
 		if t.Key == q.Get("tab") {
 			d.Tab = t.Key
 		}
+	}
+	if tb := q.Get("tab"); canIssue && !bmIsTerminal(r) && (tb == "ausgabe" || tb == "rueckgabe") { // alte Tabellen ohne Reiter
+		d.Tab = tb
 	}
 	fail := func(what string, err error) {
 		componentLog("bm").Error().Err(err).Msg(what)
@@ -234,6 +243,8 @@ func (h *Handler) BMPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	switch d.Tab {
+	case "start":
+		h.bmKioskLoad(r, &d, canIssue, canOrder, fail)
 	case "ausgabe":
 		d.CostCenters = h.bmCostCenters(ctx)
 		d.Anlagen = h.bmAnlagen(r)
@@ -291,6 +302,7 @@ func (h *Handler) BMPage(w http.ResponseWriter, r *http.Request) {
 			fail("lagerorte laden", err)
 		}
 		d.Nodes = nodes
+		d.ReserveDays = h.bmReserveDays(ctx)
 		parts, err := h.bmPartSearch(ctx, d.PartsQ)
 		if err != nil {
 			fail("teile suchen", err)
@@ -602,6 +614,9 @@ func (h *Handler) bmNodes(r *http.Request) ([]bmNodeRow, error) {
 // ── Schreibende Wege ──────────────────────────────────────────────────────────────────────────
 
 func bmBack(w http.ResponseWriter, r *http.Request, keep url.Values, msg string, err error) {
+	if err == nil && keep.Get("tab") == "start" && keep.Get("step") == "3" { // Kiosk: nach dem Buchen die Bestätigung
+		keep = bmDoneKeep(keep)
+	}
 	bookBackTo(w, r, "/bm", keep, msg, err)
 }
 
@@ -660,6 +675,7 @@ func (h *Handler) bmPrep(w http.ResponseWriter, r *http.Request, perm string) (a
 	if isUUIDString(node) {
 		keep.Set("stelle", node)
 	}
+	bmCarry(r, keep)
 	if !isUUIDString(node) || !h.hasPermRec(r, perm, "storage", node) {
 		http.Error(w, "Keine Berechtigung an dieser Ausgabestelle.", http.StatusForbidden)
 		return
@@ -724,6 +740,14 @@ func (h *Handler) BMBookWeb(kind inventory.BMKind) http.HandlerFunc {
 			fail(err)
 			return
 		}
+		if kind == inventory.BMIssue { // Reservierungen der Person abholen (Kiosk, Schritt 3)
+			pk, err := h.bmPickItems(r, node, person)
+			if err != nil {
+				fail(err)
+				return
+			}
+			items = append(items, pk...)
+		}
 		if len(items) == 0 {
 			fail(errors.New(tr(lang, "Bitte mindestens eine Menge eingeben.")))
 			return
@@ -757,6 +781,9 @@ func (h *Handler) BMBookWeb(kind inventory.BMKind) http.HandlerFunc {
 			cost += x.Cost
 		}
 		msg := tr(lang, "%d Position(en) ausgegeben, Kosten %s €", len(res), formatMoney(cost))
+		if n := h.bmCostName(r.Context(), res[0].CostCenterID); n != "" && kind == inventory.BMIssue {
+			msg += " · " + tr(lang, "Kostenstelle") + " " + n
+		}
 		if kind == inventory.BMReturn {
 			msg = tr(lang, "%d Position(en) zurückgenommen, Gutschrift %s €", len(res), formatMoney(-cost))
 		}

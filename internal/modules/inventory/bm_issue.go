@@ -32,6 +32,9 @@ type BMItem struct {
 	// Verwendungsort einer Rückgabe (Kostenstelle und/oder Anlage der offenen Ausgabe); bei der Ausgabe
 	// gilt BMTarget.
 	CostCenterID, InfraID string
+	// ReservationID (nur Ausgabe): die Position holt diese offene Reservierung der Person ab. Deren
+	// Menge geht erst zurück ins Lager und wird dann als Ausgabe gebucht (Menge der Position ≤ oder > reserviert).
+	ReservationID string
 }
 
 // BMTarget: für wen und worauf ausgegeben wird.
@@ -50,6 +53,8 @@ var ErrBMNotIssuePoint = errors.New("Der Lagerort ist keine Ausgabestelle")
 type BMResult struct {
 	Move *StockMovement
 	Cost float64
+	// CostCenterID: die gebuchte Kostenstelle (bei der Ausgabe aus der Anlage gezogen, sonst die gewählte).
+	CostCenterID string
 }
 
 // BMBook gibt aus oder nimmt zurück. claim (freiwillig) läuft als Erstes in der Transaktion
@@ -116,6 +121,22 @@ func (s *Service) BMBook(ctx context.Context, kind BMKind, items []BMItem, tg BM
 		}
 		return nil, err
 	}
+	if kind == BMIssue {
+		// Kostenstelle aus der Anlage (eigene, sonst die nächste übergeordnete); die Anlage geht vor einer
+		// von Hand gewählten Kostenstelle. Ohne Anlage zählt die gewählte, fehlt auch sie: Fehler.
+		if tg.InfraID != "" {
+			cc, err := infraCostCenter(ctx, tx, normID(tg.InfraID))
+			if err != nil {
+				return nil, err
+			}
+			if cc != "" {
+				tg.CostCenterID = cc
+			}
+		}
+		if tg.CostCenterID == "" {
+			return nil, ErrBMNoCostCenter
+		}
+	}
 	locked := map[string]bool{}
 	for _, i := range order {
 		if p := items[i].PartID; !locked[p] {
@@ -153,6 +174,24 @@ func (s *Service) BMBook(ctx context.Context, kind BMKind, items []BMItem, tg BM
 			return nil, fail(errors.New("dieser Lagerort ist aktuell durch eine laufende Inventur gesperrt"))
 		}
 		m := &StockMovement{PartID: it.PartID, Qty: it.Qty, StorageNodeID: it.NodeID, CreatedBy: actor, Notes: tg.Notes, InfrastructureID: tg.InfraID}
+		if kind == BMIssue && it.ReservationID != "" {
+			// Abholung: erst die reservierte Menge zurückbuchen, dann als Ausgabe buchen (Bewegungen bleiben nachvollziehbar)
+			var rq float64
+			err := tx.QueryRow(ctx, `UPDATE bm_reservations SET status = 'picked', closed_by = $5::uuid, closed_at = NOW()
+				WHERE id = $1::uuid AND status = 'open' AND person_id = $2::uuid AND part_id = $3::uuid AND storage_node_id = $4::uuid
+				RETURNING qty::float8`, normID(it.ReservationID), tg.PersonID, it.PartID, it.NodeID, actor).Scan(&rq)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil, fail(errors.New("Die Reservierung gibt es nicht mehr oder gehört einer anderen Person"))
+			}
+			if err != nil {
+				return nil, err
+			}
+			um := &StockMovement{PartID: it.PartID, Type: MovementUnreserve, Qty: rq, StorageNodeID: it.NodeID, CreatedBy: actor,
+				ReservationID: normID(it.ReservationID), Reference: "Reservierung abgeholt von " + personName}
+			if err := bookTx(ctx, tx, um); err != nil {
+				return nil, fail(err)
+			}
+		}
 		if kind == BMIssue {
 			m.Type, m.NoNegative = MovementOut, true
 			m.Reference = "Ausgabe an " + personName
@@ -194,7 +233,7 @@ func (s *Service) BMBook(ctx context.Context, kind BMKind, items []BMItem, tg BM
 			m.ID, string(kind), it.PartID, it.NodeID, tg.PersonID, cc, infra, it.Qty, unit, cost, actor); err != nil {
 			return nil, err
 		}
-		res[i] = BMResult{Move: m, Cost: cost}
+		res[i] = BMResult{Move: m, Cost: cost, CostCenterID: cc}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err

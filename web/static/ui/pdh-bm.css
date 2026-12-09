@@ -1,0 +1,63 @@
+/* Betriebsmittelausgabe im Kiosk-Stil (0.82.140, bm.gohtml, pdh-bm.js): drei Schritte mit großen Kacheln.
+   Für Finger gebaut: jedes Ziel mindestens 64 px hoch, kein Hover nötig. Farben, Abstände, Ecken und
+   Schatten nur aus tokens.css; der Akzent kommt aus dem Farbschema. */
+.bmk{max-width:1100px;margin:0 auto;padding-bottom:calc(88px + var(--sp-4))}
+.bmk-steps{display:flex;gap:var(--sp-2);list-style:none;margin:0 0 var(--sp-4);padding:0}
+.bmk-steps li{flex:1;min-width:0;padding:var(--sp-2) var(--sp-3);border-bottom:3px solid var(--border);color:var(--muted);font-size:var(--fs-md);overflow-wrap:anywhere}
+.bmk-steps li.on{border-bottom-color:var(--accent);color:var(--text);font-weight:600}
+.bmk-h{font-size:var(--fs-xl);margin:var(--sp-4) 0 var(--sp-3);overflow-wrap:anywhere}
+h3.bmk-h{font-size:var(--fs-lg)}
+.bmk-in{min-height:64px;font-size:var(--fs-lg);width:100%;box-sizing:border-box}
+.bmk-btn{min-height:64px;min-width:64px;font-size:var(--fs-lg);display:inline-flex;align-items:center;justify-content:center;gap:var(--sp-2);padding:0 var(--sp-6);text-decoration:none}
+.bmk-stelle{margin-bottom:var(--sp-3)}
+.bmk-stelle label,.bmk-target label,.bmk-person label,.bmk-date,.bmk-note{display:flex;flex-direction:column;gap:var(--sp-1);font-size:var(--fs-md);color:var(--muted)}
+.bmk-modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--sp-4)}
+.bmk-mode{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--sp-3);min-height:160px;padding:var(--sp-6);
+  background:var(--bg2);border:2px solid var(--border);border-radius:var(--r-m);color:var(--text);text-decoration:none;font-size:var(--fs-xl);font-weight:600;box-shadow:var(--shadow-card)}
+.bmk-mode i{font-size:48px;color:var(--accent)}
+.bmk-mode:hover,.bmk-mode:focus-visible{border-color:var(--accent);outline:none}
+.bmk-mode:active{background:var(--accent-soft,var(--info-soft))}
+.bmk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:var(--sp-3)}
+.bmk-tile{display:flex;flex-direction:column;background:var(--bg2);border:2px solid var(--border);border-radius:var(--r-m);box-shadow:var(--shadow-card);min-height:64px;overflow:hidden}
+.bmk-tile.has{border-color:var(--accent);background:var(--info-soft)}
+.bmk-tile.is-out{opacity:.55}
+.bmk-tile-main{display:flex;flex-direction:column;align-items:center;gap:var(--sp-1);padding:var(--sp-3);cursor:pointer;flex:1;text-align:center;min-height:64px}
+.bmk-img{width:96px;height:96px;object-fit:contain}
+.bmk-ico{display:flex;align-items:center;justify-content:center;width:96px;height:64px;font-size:40px;color:var(--accent)}
+.bmk-name{font-size:var(--fs-lg);font-weight:600;overflow-wrap:anywhere}
+.bmk-meta{font-size:var(--fs-sm);color:var(--muted);overflow-wrap:anywhere}
+.bmk-qty{display:flex;align-items:stretch;gap:0;border-top:1px solid var(--border)}
+.bmk-qty .bmk-in{text-align:center;border:0;border-radius:0;min-width:0;flex:1}
+.bmk-step{min-width:64px;min-height:64px;border:0;background:var(--bg3);color:var(--text);font-size:var(--fs-xl);cursor:pointer}
+.bmk-step:hover,.bmk-step:focus-visible{background:var(--fill-hover);outline:2px solid var(--accent);outline-offset:-2px}
+.bmk-step[hidden]{display:none}
+.bmk-search{display:flex;gap:var(--sp-3);margin-bottom:var(--sp-3)}
+.bmk-search .bmk-in{flex:1}
+.bmk-bar{position:sticky;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);margin-top:var(--sp-4);padding:var(--sp-3);
+  background:var(--bg2);border:1px solid var(--border);border-radius:var(--r-m);box-shadow:var(--shadow-float);z-index:5}
+.bmk-count{font-size:var(--fs-lg);white-space:nowrap}
+.bmk-sum ul{list-style:none;margin:0 0 var(--sp-4);padding:var(--sp-3);background:var(--bg2);border:1px solid var(--border);border-radius:var(--r-m);font-size:var(--fs-lg)}
+.bmk-sum li{padding:var(--sp-2) 0;border-bottom:1px solid var(--border)}
+.bmk-sum li:last-child{border-bottom:0}
+.bmk-target,.bmk-person{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:var(--sp-3);align-items:end;margin-bottom:var(--sp-3)}
+.bmk-cost{font-size:var(--fs-lg);margin:0 0 var(--sp-3)}
+.bmk-persons{list-style:none;margin:0 0 var(--sp-3);padding:0;display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.bmk-pick{display:flex;align-items:center;gap:var(--sp-3);min-height:64px;font-size:var(--fs-lg)}
+.bmk-pick input{width:32px;height:32px}
+.bmk-book{display:flex;flex-direction:column;gap:var(--sp-3)}
+.bmk-actions{display:flex;flex-wrap:wrap;gap:var(--sp-3);justify-content:space-between;margin-top:var(--sp-3)}
+.bmk-go{flex:1;min-width:200px}
+.bmk-go[disabled]{opacity:.5;cursor:not-allowed}
+.bmk-res{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--sp-2)}
+.bmk-res li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-3);min-height:64px;padding:var(--sp-2) var(--sp-3);background:var(--bg2);border:1px solid var(--border);border-radius:var(--r-m)}
+.bmk-res .btn{min-height:64px}
+.bmk-done{display:flex;flex-direction:column;align-items:center;gap:var(--sp-4);padding:var(--sp-6);text-align:center;font-size:var(--fs-xl)}
+.bmk-done i{font-size:96px;color:var(--ok)}
+@media (max-width:640px){
+  .bmk-steps li{font-size:var(--fs-sm);padding:var(--sp-2)}
+  .bmk-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .bmk-bar{flex-wrap:wrap}
+  .bmk-bar .bmk-next{flex:1}
+  .bmk-btn{padding:0 var(--sp-4)}
+  .bmk-search{flex-direction:column}
+}

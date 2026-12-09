@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.140] – 2026-12-09
+
+### Neu
+- Betriebsmittelausgabe im Kiosk-Stil: drei Schritte „Was – Artikel – Person & Buchen“ mit großen Kacheln (mindestens 64 px, am Terminal und mit Handschuhen bedienbar). Schritt 1: Ausgabe, Rückgabe oder Reservierung; die Ausgabestelle wird je Gerät gemerkt. Schritt 2: Artikelkacheln mit Bild, Bestand und – nur mit Recht – Preis, oben „Häufig genutzt“ (Ausgaben der letzten 90 Tage an dieser Stelle), großes Suchfeld auch für Scanner, ein Tipp legt 1 Stück in den Korb; Ausverkauftes ist grau mit „nicht vorrätig“. Schritt 3: Person (Karte oder Name), Anlage oder Kostenstelle, Zusammenfassung, großer Knopf „Buchen“ und eine Bestätigung, die nach 8 Sekunden zu Schritt 1 zurückkehrt. Ohne JavaScript bleibt alles über Formulare bedienbar.
+- Reservierung von Betriebsmitteln: Die Menge wird sofort aus dem freien Bestand genommen und liegt für die Person bereit (Abholtag, vorbelegt morgen). Abholen bei der Ausgabe, Stornieren durch die Person oder mit dem Recht „Betriebsmittel freigeben“; nicht abgeholte Reservierungen verfallen nach einer einstellbaren Zahl Tage (Vorgabe 7, unter Ausgabestellen). Offene Reservierungen stehen an der Ausgabestelle.
+- Die Kostenstelle kommt von der Anlage: Wählst du bei der Ausgabe eine Anlage, übernimmt PDH deren Kostenstelle, sonst die der nächsten übergeordneten Anlage; sie wird angezeigt und mit der Ausgabe gespeichert (auch über die Schnittstelle). Ohne Anlage wählst du die Kostenstelle von Hand; fehlt beides, erscheint eine Fehlermeldung.
+
+### Geändert
+- Die alten Reiter „Ausgabe“ und „Rückgabe“ der Betriebsmittelausgabe sind in den neuen Ablauf übergegangen; das Terminal zeigt denselben Ablauf mit seinem eigenen Lager.
+
 ## [0.82.136] – 2026-12-09
 
 ### Neu
