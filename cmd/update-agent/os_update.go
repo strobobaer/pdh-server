@@ -37,6 +37,7 @@ const (
 	lockESPHome     = "ESPHome-Einrichtung"
 	lockNet         = "Netzwerk-Änderung"
 	lockCloudflared = "cloudflared-Update"
+	// lockService (svc_types.go): Update eines Zusatzdienstes
 )
 
 // osActions: einzige Aktionen, die der Agent an das Skript weitergibt.
@@ -191,6 +192,8 @@ func lockBusyMsg(owner string) string {
 		return "Eine Netzwerk-Änderung läuft – bitte danach erneut versuchen"
 	case lockCloudflared:
 		return "Ein cloudflared-Update läuft – bitte danach erneut versuchen"
+	case lockService:
+		return "Das Update eines Zusatzdienstes läuft – bitte danach erneut versuchen"
 	}
 	return "Ein anderer Auftrag läuft – bitte danach erneut versuchen"
 }
@@ -209,7 +212,7 @@ func newLockBusy(owner string) *lockBusyError {
 // cloudflared-Update) –
 // das Wartungsfenster und das Verbund-Update warten darauf; ein laufender Auftrag dauert zu lange.
 func lockShort(owner string) bool {
-	return owner == "" || owner == lockOSCheck || owner == lockESPHome || owner == lockNet || owner == lockCloudflared
+	return owner == "" || owner == lockOSCheck || owner == lockESPHome || owner == lockNet || owner == lockCloudflared || owner == lockService
 }
 
 // ── Zustand ───────────────────────────────────────────────────────────────

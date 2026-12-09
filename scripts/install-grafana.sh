@@ -41,6 +41,19 @@ env_get() {
     printf '%s' "$value"
 }
 
+# Image aus dem Update der Zusatzdienste: ein vom PDH gesetzter Wert (Umgebung) wird in
+# /etc/pdh/pdh.env gemerkt; sonst gilt der dort oder in .env eingetragene Wert.
+if [[ -n "${PDH_GRAFANA_IMAGE:-}" ]]; then
+    [[ "$PDH_GRAFANA_IMAGE" =~ ^[A-Za-z0-9._/:-]{3,200}$ ]] || die "PDH_GRAFANA_IMAGE hat ein ungültiges Format."
+    if [[ -w "$pdh_env" ]]; then
+        sed -i '/^PDH_GRAFANA_IMAGE=/d' "$pdh_env"
+        printf 'PDH_GRAFANA_IMAGE=%s\n' "$PDH_GRAFANA_IMAGE" >> "$pdh_env"
+    fi
+else
+    saved_image="$(env_get PDH_GRAFANA_IMAGE "$repo_dir/.env" "$pdh_env")"
+    if [[ "$saved_image" =~ ^[A-Za-z0-9._/:-]{3,200}$ ]]; then image="$saved_image"; fi
+fi
+
 # Schlüssel in einer Datei setzen (ersetzt vorhandene Zeile)
 set_kv() {
     local file="$1" key="$2" value="$3"

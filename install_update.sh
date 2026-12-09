@@ -347,7 +347,9 @@ else
         echo "WARNING: $agent_bin konnte nicht ersetzt werden; der Update-Agent bleibt auf der alten Version." >&2
         echo "         Auf dem Server 'sudo ./install-update-agent.sh' im Repo-Verzeichnis ausfuehren (aktualisiert die systemd-Unit inkl. ReadWritePaths)." >&2
     fi
-    # code-server (/code/): nur wenn eingerichtet (scripts/install-code-server.sh); Fehler bricht das Update nicht ab
+    # code-server (/code/): nur wenn eingerichtet (scripts/install-code-server.sh); Fehler bricht das Update nicht ab.
+    # Eine über „Updates der Zusatzdienste“ gewählte Version (PDH_CODESERVER_VERSION in /etc/pdh/pdh.env oder .env)
+    # und ein gewähltes Grafana-Image (PDH_GRAFANA_IMAGE) liest install-code-server.sh bzw. install-grafana.sh selbst.
     if command -v docker >/dev/null 2>&1 && docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qx pdh-codeserver; then
         cs_port="$(sed -nE 's#^PDH_CODESERVER_INTERNAL_URL=http://127\.0\.0\.1:([0-9]+).*#\1#p' /etc/pdh/pdh.env 2>/dev/null | tail -n 1)"
         PDH_CODESERVER_PORT="${cs_port:-8443}" bash "$repo_dir/scripts/install-code-server.sh" >/dev/null \

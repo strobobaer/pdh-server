@@ -105,6 +105,15 @@ type updateAgent struct {
 	cfdPortsOf   func(pid int) ([]int, error)                                           // nil = über /proc (fd, net/tcp, tcp6)
 	cfdProcRoot  string                                                                 // "" = /proc
 	cfdExeOf     func(pid int) string                                                   // nil = Readlink(<procRoot>/<pid>/exe)
+
+	// Updates der Zusatzdienste (svc_*.go): Zustand und Nähte, alle leer = Betrieb
+	svc          svcRuntime
+	svcOps       svcOps    // nil = svcShell (Docker, systemd im Host-Namensraum)
+	svcSrc       svcSource // nil = Registries und GitHub
+	svcGoArch    string    // "" = runtime.GOARCH
+	svcBackupDir string    // "" = /var/lib/pdh/svc-backup
+	svcCacheDir  string    // "" = /var/cache/pdh-updater/svc
+	svcSync      bool      // Tests: Auftrag im Aufruf ausführen
 }
 
 type limitedBuffer struct {
@@ -154,6 +163,7 @@ func main() {
 		agent.loadSingleJob()                              // offener Auftrag (Einzelserver) läuft weiter
 		agent.loadOSJob()                                  // offener Auftrag „Betriebssystem“ läuft weiter (os_job.go)
 		agent.cfdLoad()                                    // offener cloudflared-Auftrag läuft weiter (cfd_job.go)
+		agent.svcLoad()                                    // Zusatzdienste: Zustand, offener Auftrag endet „unklar“ (svc_types.go)
 		go agent.pruneVersionOrphans(context.Background()) // verwaiste ESPHome-Kandidaten (esppdh_versions.go)
 		go agent.netResume(context.Background())           // wartende Netzwerk-Änderung nach Neustart (net.go)
 	}
@@ -216,6 +226,7 @@ func main() {
 	mux.Handle("POST /v1/window", agent.authorized(http.HandlerFunc(agent.windowPostHandler)))
 	mux.Handle("DELETE /v1/window/faulty/{commit}", agent.authorized(http.HandlerFunc(agent.windowFaultyDeleteHandler)))
 	agent.cfdRoutes(mux) // cloudflared aktuell halten (cfd_api.go)
+	agent.svcRoutes(mux) // Zusatzdienste aktuell halten (svc_api.go)
 
 	server := &http.Server{
 		Addr:              listen,

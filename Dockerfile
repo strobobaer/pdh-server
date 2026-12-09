@@ -1,3 +1,7 @@
+# Version von code-server (Stufe „codeserver“); das Update der Zusatzdienste
+# im PDH ändert sie über PDH_CODESERVER_VERSION (compose.yaml, install-code-server.sh).
+ARG CODESERVER_VERSION=4.96.4
+
 FROM golang:1.27-bookworm AS build
 
 WORKDIR /src
@@ -62,7 +66,7 @@ ENTRYPOINT ["/usr/local/bin/update-agent"]
 
 # code-server (VS Code im Browser) unter /code/ durch das PDH – mit Go, damit
 # sich das PDH direkt im Browser bauen und testen lässt (compose.yaml: codeserver).
-FROM codercom/code-server:4.96.4 AS codeserver
+FROM codercom/code-server:${CODESERVER_VERSION} AS codeserver
 USER root
 COPY --from=golang:1.27-bookworm /usr/local/go /usr/local/go
 RUN apt-get update \

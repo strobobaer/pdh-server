@@ -129,7 +129,23 @@ for p in 8443 8444; do
 done
 
 log "Baue ${image} (dauert beim ersten Mal einige Minuten)"
-docker build -q --target codeserver -t "$image" "$repo_dir" >/dev/null
+build_args=()
+# Version aus dem Update der Zusatzdienste (PDH_CODESERVER_VERSION, z. B. 4.97.2): ein vom PDH gesetzter
+# Wert wird in /etc/pdh/pdh.env gemerkt, sonst gilt der dort oder in .env eingetragene; ohne Angabe die
+# Vorgabe des Dockerfiles.
+cs_version="${PDH_CODESERVER_VERSION:-}"
+if [[ -z "$cs_version" ]]; then
+    for f in "$repo_dir/.env" "$pdh_env"; do
+        [[ -r "$f" ]] && v="$(grep -E '^PDH_CODESERVER_VERSION=' "$f" | tail -n 1 | cut -d= -f2- | tr -d "\"' " || true)" && [[ -n "$v" ]] && cs_version="$v"
+    done
+elif [[ "$cs_version" =~ ^[0-9][0-9A-Za-z._-]{0,40}$ && -w "$pdh_env" ]]; then
+    sed -i '/^PDH_CODESERVER_VERSION=/d' "$pdh_env"
+    printf 'PDH_CODESERVER_VERSION=%s\n' "$cs_version" >> "$pdh_env"
+fi
+if [[ "$cs_version" =~ ^[0-9][0-9A-Za-z._-]{0,40}$ ]]; then
+    build_args=(--build-arg "CODESERVER_VERSION=${cs_version}")
+fi
+docker build -q --target codeserver ${build_args[@]+"${build_args[@]}"} -t "$image" "$repo_dir" >/dev/null
 
 log "Starte ${name} auf 127.0.0.1:${port}"
 docker rm -f "$name" >/dev/null 2>&1 || true
