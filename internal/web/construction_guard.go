@@ -204,7 +204,8 @@ func (h *Handler) constructionHintCounts(r *http.Request, rootID string) (itCoun
 // Gruppen) sind nie die Kennung einer Anlage.
 var constructionWriteFields = []string{"infrastructure_id", "infra", "infra_ids", "infraId", "station_infra_id", "infrastructure",
 	"sf_infra_pick", "terminal_infrastructure_id", "target_id", "assign", "asset_id",
-	"located_at", "part_of_add", "supplies_add"} // Standort und Zugehörigkeit (asset_links_web.go)
+	"located_at", "part_of_add", "supplies_add",
+	"add_infra"} // Standort und Zugehörigkeit (asset_links_web.go); Anlagen am Ersatzteil (asset_links_part.go)
 
 // constructionWriteFieldsIgnore: Felder, die nach einer Anlage klingen (mit „infra“ im Namen oder
 // nach constructionAnlageFieldRe im Wächter) bzw. in eine Prüfung an einer Anlage fließen, aber

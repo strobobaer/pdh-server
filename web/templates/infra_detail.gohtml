@@ -187,7 +187,7 @@
 
     <div class="rec-sec">Technik</div>
     <input type="hidden" name="manufacturer" value="{{$n.Manufacturer}}">
-    {{template "directory-picker" (dict "Label" "Hersteller" "TargetID" "infra-edit-manufacturer-id" "Kind" "manufacturer" "Value" $n.ManufacturerID "LegacyValue" $n.Manufacturer)}}
+    {{template "directory-picker" (dict "CanAdd" $.CanDirectoryEdit "Label" "Hersteller" "TargetID" "infra-edit-manufacturer-id" "Kind" "manufacturer" "Value" $n.ManufacturerID "LegacyValue" $n.Manufacturer)}}
     <div class="cols">
       <div class="form-group"><label class="form-label">Modell / Typbezeichnung</label><input name="model" class="form-input" value="{{$n.Model}}" maxlength="100"></div>
       <div class="form-group"><label class="form-label">Seriennummer</label><input name="serial_no" class="form-input" value="{{$n.SerialNo}}" maxlength="100"></div>
@@ -196,8 +196,8 @@
 
     <div class="rec-sec">Partner</div>
     <div class="rec-compare">
-      <div>{{template "directory-picker" (dict "Label" "Lieferant" "TargetID" "infra-edit-supplier-id" "Name" "supplier_id" "Kind" "supplier" "Value" .SupplierID)}}</div>
-      <div>{{template "directory-picker" (dict "Label" "Servicepartner" "TargetID" "infra-edit-service-id" "Name" "service_partner_id" "Kind" "supplier" "Value" .ServiceID "SelectedLabel" .ServiceName)}}</div>
+      <div>{{template "directory-picker" (dict "CanAdd" $.CanDirectoryEdit "Label" "Lieferant" "TargetID" "infra-edit-supplier-id" "Name" "supplier_id" "Kind" "supplier" "Value" .SupplierID)}}</div>
+      <div>{{template "directory-picker" (dict "CanAdd" $.CanDirectoryEdit "Label" "Servicepartner" "TargetID" "infra-edit-service-id" "Name" "service_partner_id" "Kind" "supplier" "Value" .ServiceID "SelectedLabel" .ServiceName)}}</div>
     </div>
 
     <div class="rec-sec">Zuordnung</div>
