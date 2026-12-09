@@ -117,12 +117,6 @@ func TestDirectLinksRoutesRegistered(t *testing.T) {
 		if route == "" {
 			route = strings.SplitN(d.Path, "?", 2)[0]
 		}
-		if d.Optional {
-			if !strings.Contains(src, `Get("`+route+`"`) {
-				t.Logf("optionale Seite %s noch nicht im Programm – übersprungen", route)
-			}
-			continue
-		}
 		if route == "/global/" { // Unterrouter unter /global
 			main, err := os.ReadFile(filepath.Join("..", "..", "cmd", "server", "main.go"))
 			if err != nil || !strings.Contains(string(main), `Mount("/global"`) || !strings.Contains(src, `r.Get("/", h.GlobalDashboard)`) {

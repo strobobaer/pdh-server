@@ -1707,7 +1707,37 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "qrcodes") "Can" $can)}}
 </section>
 
-<section class="hb-ch" id="inventory" data-title="Ersatzteile" data-pages="inventory inventory-scan inventory-book inventory-transfer inventory-stocktake">
+<section class="hb-ch" id="bm" data-title="Betriebsmittelausgabe" data-pages="bm">
+  <h2><i class="ti ti-hand-grab"></i> Betriebsmittelausgabe</h2>
+  <p>Handschuhe, Schürzen, Spachteln und anderes Verbrauchsmaterial gibst du hier an Mitarbeiter aus. Jede Ausgabe ist eine ganz normale Lagerbuchung – dazu merkt sich PDH die Person, die Kostenstelle oder Anlage und die Kosten (Menge mal Preis des Teils).</p>
+  <div class="hb-howto"><b><i class="ti ti-hand-grab"></i> So gibst du etwas aus</b>
+    <ol class="hb-steps">
+      <li><b>Material › Betriebsmittelausgabe</b> öffnen. Die <b>Ausgabestelle</b> wählen, dann die Person über den Namen suchen oder die Karte vorhalten bzw. die RFID-Nummer eintragen.</li>
+      <li>Eine <b>Kostenstelle</b> oder eine <b>Anlage</b> wählen – eines von beiden ist Pflicht.</li>
+      <li>Bei den Teilen die Menge eintragen und <b>Ausgeben</b> drücken. Alle Positionen werden zusammen gebucht, oder es wird nichts gebucht.</li>
+    </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-arrow-back-up"></i> So nimmst du etwas zurück</b>
+    <ol class="hb-steps">
+      <li>Reiter <b>Rückgabe</b>, <b>Ausgabestelle</b> und Person wählen (die Karte wird nie in der Adresse mitgeschickt). Es stehen nur Teile mit dem Haken <b>Rücknahme</b> da – je Kostenstelle oder Anlage, auf die sie ausgegeben wurden – und höchstens die Menge, die die Person an <b>dieser</b> Ausgabestelle noch hat: Zurückgegeben wird dort, wo ausgegeben wurde. Die Gutschrift geht zum Preis der Ausgabe an dieselbe Kostenstelle oder Anlage.</li>
+      <li>Menge eintragen, <b>Zurücknehmen</b>. Die Gutschrift geht zum Preis der Ausgabe (älteste zuerst) an dieselbe Kostenstelle oder Anlage; die Auswertung stimmt damit netto.</li>
+    </ol></div>
+  <p><b>Bestand</b> zeigt, was an der Ausgabestelle liegt, bucht Zu- und Abgang ohne Person (Wareneingang, Bruch) und listet, wer noch etwas hat. Die <b>Auswertung</b> zeigt alle Ausgaben und Rückgaben eines Zeitraums mit Kosten und lässt sich als CSV laden.</p>
+  <div class="hb-howto"><b><i class="ti ti-building-warehouse"></i> So richtest du eine Ausgabestelle ein</b>
+    <ol class="hb-steps">
+      <li>Reiter <b>Ausgabestellen</b> (nur mit dem Recht <b>Betriebsmittelausgabe verwalten</b>): beim Lagerort <b>Als Ausgabestelle festlegen</b>.</li>
+      <li>Darunter einem Teil über die Suche den Haken <b>Rücknahme an</b> setzen, wenn es zurückgegeben werden darf (z. B. Schürze, Werkzeug).</li>
+    </ol>
+    Rechte gelten je Ausgabestelle in deren Abteilung: <b>ausgeben</b>, <b>bestellen</b>, <b>freigeben</b> und <b>verwalten</b>.</div>
+  <div class="hb-howto"><b><i class="ti ti-building-store"></i> So richtest du ein Terminal-Lager ein</b>
+    <ol class="hb-steps">
+      <li>Reiter <b>Terminal-Lager</b> (nur mit dem Recht <b>Betriebsmittelausgabe verwalten</b>): einen Lagerort wählen, das <b>Bezugslager</b> (eine Ausgabestelle, z. B. das Zentrallager) angeben und <b>Als Terminal-Lager festlegen</b> drücken. Mit <b>Freigabe nötig</b> wartet eine Bestellung, bis jemand sie freigibt. Die <b>Anlage des Verantwortlichen</b> bestimmt, wer bei einer Bestellung benachrichtigt wird.</li>
+      <li>Auf der Liste das Terminal-Lager anklicken und je Teil <b>Minimum</b> und <b>Maximum</b> eintragen. Beide Felder leer lassen entfernt den Eintrag.</li>
+      <li>Weiter unten bei <b>Terminals</b> dem Terminal sein Lager <b>zuordnen</b>. In der Benutzerverwaltung des Terminals muss zusätzlich die Funktion <b>Betriebsmittel-Lager</b> eingeschaltet sein.</li>
+    </ol>
+    Am Terminal erscheint dann die Kachel <b>Betriebsmittel-Lager</b>. Dort kann man aus dem eigenen Terminal-Lager ausgeben und zurücknehmen – mit Karte ist die Person mit der Karte die Buchende <b>und</b> die Empfängerin; nur in der Betriebsart „ohne Karte“ wählt man die Person per Namen. Ein Terminal ordnest du nur zu, wenn du <b>Betriebsmittelausgabe verwalten</b> am bisherigen und am neuen Lager sowie in der Abteilung des Terminals hast. Beim <b>Aufheben</b> eines Terminal-Lagers werden alle Zuordnungen gelöst und die Ausgabestelle zurückgenommen, wenn erst das Terminal-Lager sie gesetzt hat. Zugang, Abgang und Verwaltung gibt es am Terminal nicht.</div>
+  {{template "hb-shots" (dict "Ref" (index $s "bm") "Can" $can)}}
+</section>
+<section class="hb-ch" id="inventory" data-title="Ersatzteile"data-pages="inventory inventory-scan inventory-book inventory-transfer inventory-stocktake">
   <h2><i class="ti ti-package"></i> Ersatzteile</h2>
   <p>Die Ersatzteilliste hat oben Reiter je <b>Kategorie</b> und Kacheln für „unter Mindestbestand“, „kritisch“, „leer“ und „ohne Lieferant“.</p>
   <h3 id="stock-tree"><i class="ti ti-binary-tree"></i> In der neuen Oberfläche: links der Lagerortbaum, in der Mitte das Teil</h3>

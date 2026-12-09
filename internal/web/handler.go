@@ -702,6 +702,17 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/inventory/stocktake", h.StocktakeListPage)      // Inventur (stock_stocktake.go): offene Inventuren, anlegen
 	r.Post("/inventory/stocktake", h.StocktakeCreateWeb)    // ein Lagerort samt Unterorten
 	r.Get("/inventory/stocktake/{id}", h.StocktakePage)     // Zählliste
+	r.Get("/bm", h.BMPage)                                  // Betriebsmittelausgabe (bm.go)
+	r.Post("/bm/issue", h.BMBookWeb("issue"))               // Ausgabe an eine Person
+	r.Post("/bm/return", h.BMBookWeb("return"))             // Rückgabe
+	r.Post("/bm/move", h.BMMoveWeb)                         // Zugang/Abgang ohne Person
+	r.Post("/bm/point", h.BMPointWeb)                       // Ausgabestelle ein/aus
+	r.Post("/bm/part/{id}/returnable", h.BMReturnableWeb)   // Haken „Rücknahme“
+	r.Post("/bm/store", h.BMStoreWeb)                       // Terminal-Lager festlegen (bm_terminal.go)
+	r.Post("/bm/store/delete", h.BMStoreDeleteWeb)          // Terminal-Lager aufheben
+	r.Post("/bm/levels", h.BMLevelsWeb)                     // Mindest- und Höchstbestand
+	r.Post("/bm/terminal", h.BMTerminalWeb)                 // Terminal einem Terminal-Lager zuordnen
+	r.Post("/bm/person", h.BMPersonWeb)                     // Person über Namen oder Karte suchen (Karte nie in der Adresse)
 	r.Get("/inventory/lookup", h.InventoryLookupWeb)        // Barcode → Teil
 	r.Get("/scan", h.ScanWeb)                               // Widget „Scannen“: Code → Anlage, Teil, Kanban (scan.go)
 	r.Get("/inventory/booking/refs", h.BookingRefsWeb)      // offene Vorgänge für Ausbuchung/Reservierung
