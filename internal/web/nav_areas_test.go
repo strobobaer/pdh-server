@@ -33,8 +33,8 @@ func TestNavAreasCoverAllDefs(t *testing.T) {
 	for k := range seen {
 		t.Errorf("Bereiche nennen unbekannten Eintrag %s", k)
 	}
-	if len(navAreaDefs) != 9 {
-		t.Errorf("%d Bereiche statt 9", len(navAreaDefs))
+	if len(navAreaDefs) != 10 {
+		t.Errorf("%d Bereiche statt 10", len(navAreaDefs))
 	}
 }
 

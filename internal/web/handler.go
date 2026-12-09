@@ -681,6 +681,23 @@ func (h *Handler) Routes() chi.Router {
 	// Lieferschein scannen / Bauteil erkennen (part_scan.go, part_scan_web.go)
 	r.Get("/inventory/scan", h.InventoryScanPage)
 	r.Get("/inventory/movements", h.InventoryMovementsPage) // Lagerbewegungen (stock_movements_list.go)
+	// Messmittel und Kalibrierung (gauges.go, gauges_detail.go; Rechte je Route in perm_gate.go)
+	r.Get("/gauges", h.GaugesPage)
+	r.Get("/gauges/new", h.GaugeNewPage)
+	r.Post("/gauges", h.GaugeSaveWeb)
+	r.Post("/gauges/kinds", h.GaugeKindAddWeb)
+	r.Get("/gauges/{id}", h.GaugePage)
+	r.Get("/gauges/{id}/brief", h.GaugeBrief)
+	r.Post("/gauges/{id}/edit", h.GaugeSaveWeb)
+	r.Post("/gauges/{id}/delete", h.GaugeDeleteWeb)
+	r.Post("/gauges/{id}/calibrate", h.GaugeCalibrateWeb)
+	r.Post("/gauges/{id}/ticket", h.GaugeTicketWeb)
+	r.Post("/gauges/{id}/issue", h.GaugeIssueWeb)
+	r.Post("/gauges/{id}/return", h.GaugeReturnWeb)
+	r.Post("/gauges/{id}/send", h.GaugeSendWeb)
+	r.Post("/gauges/{id}/receive", h.GaugeReceiveWeb)
+	r.Post("/gauges/{id}/retire", h.GaugeRetireWeb)
+	r.Get("/gauges/{id}/files/{aid}", h.GaugeFileWeb) // Kalibrierschein (privat, nur hier)
 	r.Get("/inventory/book", h.MaterialBookPage)            // Material buchen (material_book.go)
 	r.Get("/inventory/book/part", h.MaterialBookPartWeb)    // Teil suchen oder scannen
 	r.Get("/inventory/book/once", h.MaterialBookOnceWeb)    // schon gebucht? (eigene Einmal-Kennung)
@@ -690,6 +707,17 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/inventory/stocktake", h.StocktakeListPage)      // Inventur (stock_stocktake.go): offene Inventuren, anlegen
 	r.Post("/inventory/stocktake", h.StocktakeCreateWeb)    // ein Lagerort samt Unterorten
 	r.Get("/inventory/stocktake/{id}", h.StocktakePage)     // Zählliste
+	r.Get("/bm", h.BMPage)                                  // Betriebsmittelausgabe (bm.go)
+	r.Post("/bm/issue", h.BMBookWeb("issue"))               // Ausgabe an eine Person
+	r.Post("/bm/return", h.BMBookWeb("return"))             // Rückgabe
+	r.Post("/bm/move", h.BMMoveWeb)                         // Zugang/Abgang ohne Person
+	r.Post("/bm/point", h.BMPointWeb)                       // Ausgabestelle ein/aus
+	r.Post("/bm/part/{id}/returnable", h.BMReturnableWeb)   // Haken „Rücknahme“
+	r.Post("/bm/store", h.BMStoreWeb)                       // Terminal-Lager festlegen (bm_terminal.go)
+	r.Post("/bm/store/delete", h.BMStoreDeleteWeb)          // Terminal-Lager aufheben
+	r.Post("/bm/levels", h.BMLevelsWeb)                     // Mindest- und Höchstbestand
+	r.Post("/bm/terminal", h.BMTerminalWeb)                 // Terminal einem Terminal-Lager zuordnen
+	r.Post("/bm/person", h.BMPersonWeb)                     // Person über Namen oder Karte suchen (Karte nie in der Adresse)
 	r.Get("/inventory/lookup", h.InventoryLookupWeb)        // Barcode → Teil
 	r.Get("/scan", h.ScanWeb)                               // Widget „Scannen“: Code → Anlage, Teil, Kanban (scan.go)
 	r.Get("/inventory/booking/refs", h.BookingRefsWeb)      // offene Vorgänge für Ausbuchung/Reservierung
@@ -813,6 +841,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/plant-watch/{id}/delete", h.PlantWatchDeleteWeb)
 	r.Post("/plant-watch/{id}/toggle", h.PlantWatchToggleWeb)
 	r.Get("/infrastructure/{id}", h.InfraDetail)
+	r.Get("/infrastructure/{id}/gauges", h.InfraGaugesWeb) // Reiter „Messmittel“ (gauges_detail.go)
 	r.Get("/infrastructure/{id}/esppdh", h.InfraESPPDHWeb) // Reiter „ESPPDH“ (htmx, alle 10 s)
 	r.Get("/infrastructure/company", h.CompanyPanelWeb)    // Reiter „Firma“: Firmenstammdaten
 	r.Post("/infrastructure/company", h.CompanySaveWeb)
@@ -823,6 +852,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/infrastructure/{id}/history", h.InfraHistoryWeb)
 	r.Get("/infrastructure/{id}/history.csv", h.InfraHistoryCSV)
 	r.Get("/infrastructure/{id}/records", h.InfraRecordsWeb)
+	r.Get("/infrastructure/{id}/documents", h.InfraDocsWeb)
 	r.Post("/infrastructure/{id}/comments", h.InfraCommentAddWeb)
 	r.Post("/infrastructure/{id}/comments/{commentId}/edit", h.InfraCommentEditWeb)
 	r.Post("/infrastructure/{id}/comments/{commentId}/pin", h.InfraCommentPinWeb)

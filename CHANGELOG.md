@@ -27,6 +27,39 @@ im Kapitel „Versionen & Updates“ an.
 - Das Ziel ist an den Digest des Images gebunden, das alte Image bleibt für den Rückfall erhalten, und nach dem Start muss genau das gezogene Image laufen. Ist die Sicherung nicht vollständig oder hängt der Dienst an einer Datenbank, fragt das PDH nach und nennt die ungesicherten Ordner; die Automatik rührt solche Dienste nie an.
 - Registry- und Download-Adressen müssen https und öffentlich sein (Ausnahme: Namen in `PDH_SVC_REGISTRY_ALLOW`); Fehlermeldungen der Karte sind feste Sätze, Einzelheiten stehen nur maskiert im Protokoll des Update-Agenten. Die Rückfrage („Trotzdem fortfahren“) gilt nur mit einem Einmal-Token des Agenten für genau diesen Dienst und dieses Ziel.
 
+## [0.82.136] – 2026-12-09
+
+### Neu
+- Betriebsmittelausgabe (Material › Betriebsmittelausgabe): Handschuhe, Schürzen und anderes Verbrauchsmaterial an Mitarbeiter ausgeben – Person über Namen oder RFID-Karte, dazu Kostenstelle oder Anlage; die Kosten (Menge mal Preis) werden mitgeschrieben.
+- Rückgabe für Teile mit dem neuen Haken „Rücknahme“: höchstens die Menge, die die Person noch hat; dazu die Übersicht „Wer hat noch was“.
+- Lagerorte lassen sich als Ausgabestelle festlegen; Zu- und Abgang ohne Person und eine Auswertung mit CSV-Export gehören dazu.
+- Terminal-Lager mit Mindest- und Höchstbestand je Teil, Bezugs-Ausgabestelle und Schalter „Freigabe nötig“; neue Terminalfunktion „Betriebsmittel-Lager“ (Kachel am Terminal zum Ausgeben und Zurücknehmen aus dem eigenen Lager, in der Benutzerverwaltung des Terminals einzuschalten).
+- Rückgabe je Ausgabestelle: Zurückgegeben wird dort, wo ausgegeben wurde; „Wer hat noch was“ und die Rückgabe zeigen nur Mengen der gewählten Stelle. Die Gutschrift geht zum Preis der Ausgabe (älteste zuerst) an dieselbe Kostenstelle oder Anlage; am Terminal mit Karte ist der Karteninhaber immer der Empfänger.
+- Neue Rechte „Betriebsmittel ausgeben und zurücknehmen“, „bestellen“, „freigeben“ und „verwalten“ (gelten je Ausgabestelle in deren Abteilung); wer bisher im Lager buchen, ansehen, bearbeiten oder verwalten durfte, bekommt das passende Recht.
+
+## [0.82.135] – 2026-12-09
+
+### Neu
+
+- Neuer Bereich **Messmittel**: Prüf- und Messmittel mit Nummer (MM-00001 …), Art, Seriennummer, Messbereich, Einsatzort, Aufbewahrungsort, Verantwortlichem, Kalibrierintervall und Frist – Liste mit Reitern und Gruppen nach Einsatzort, Kurzansicht, Detailseite, Export und Suche mit Strg+K.
+- An der Anlage zeigt der neue Reiter **Messmittel**, welche Messmittel dort eingesetzt sind.
+- Neue Rechte „Messmittel“ (ansehen, anlegen und pflegen, ausgeben, Kalibrierung erfassen, Bereichsadministrator) mit Abteilungsebene; Rollen mit Lager-Rechten und persönlich vergebene Lager-Rechte (auch Sperren) haben sie in derselben Abteilung bekommen.
+- Die Frist ändert sich nur durch eine Kalibrierung; ein nachgetragener älterer Kalibrierschein steht nur im Verlauf. Ein geändertes Intervall gilt ab der nächsten Kalibrierung.
+- Das Ticket zu einer Kalibrierung außerhalb der Toleranz lässt sich nur einmal anlegen, danach führt der Knopf zum Ticket.
+- Anlage, Abteilung und Lagerort eines Messmittels werden einzeln geprüft; Rechte werden beim Ausgeben, Zurücknehmen, Versenden und Ausmustern unter der Sperre erneut geprüft.
+- Kalibrierung erfassen: Datum, Ergebnis, Messwerte und Kalibrierschein (nur für Berechtigte sichtbar); die nächste Frist rechnet PDH aus dem Kalibrierintervall, bei „außerhalb der Toleranz“ bietet es ein Ticket an.
+- Rechtzeitig vor Ablauf der Frist legt PDH genau eine Aufgabe zur Kalibrierung an; das Widget „Fällige Messmittel“ zeigt abgelaufene und bald ablaufende Fristen.
+- Messmittel ausgeben (an eine Person oder per RFID-Karte), zurücknehmen, an die Kalibrierstelle versenden und ausmustern – mit Historie; gesperrte Messmittel lassen sich nicht ausgeben.
+
+## [0.82.134] – 2026-12-09
+
+### Neu
+- Der Reiter „Dokumente“ der Anlage zeigt alle Dateien der Anlage und ihrer Unteranlagen als Baum nach Art (Wartungsprotokolle, Fotos, Datenblätter, Handbücher, Sonstige), Anlage und Datum – die neueste Datei oben.
+- Dort stehen auch die Anhänge der Störungen, Tickets, Aufgaben, Wartungsaufträge und Rüstzeiten der Anlage, mit Herkunft und Verweis; filtern geht nach Art, Zeitraum und Dateiname, sortieren neueste oder älteste zuerst.
+
+### Geändert
+- Wartungsprotokolle (PDF) sind als Art „Wartungsprotokoll“ gekennzeichnet; bereits vorhandene wurden beim Update nachgetragen.
+
 ## [0.82.133] – 2026-12-09
 
 ### Neu
