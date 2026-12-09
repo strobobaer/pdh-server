@@ -208,10 +208,9 @@ func TestInfraDocsNoDedupeAndCaptionSearch(t *testing.T) {
 	}
 }
 
-// Das Paar aus maintenance_protocol.go (Auftrags- und Anlagen-Kopie) erscheint einmal, mit Herkunft
-// Wartung; fehlt die Anlagen-Kopie, zeigt der Baum die Auftrags-Kopie; zwei verschiedene Aufträge
-// mit gleichem Dateinamen bleiben zwei Einträge.
-func TestInfraDocsProtocolPairMergedOnly(t *testing.T) {
+// Die Anlagen-Kopie nennt ihren Auftrag (protocol_task_id): Auftrags-Kopie ausgeblendet, Herkunft
+// Wartung mit Link. Ohne Verknüpfung (oder ohne Anlagen-Kopie) erscheint jede Kopie einzeln.
+func TestInfraDocsProtocolLinkedPair(t *testing.T) {
 	e := newHistEnv(t)
 	maker := e.user("Mia", "Macher")
 	root := e.infra("Wurzel", "", "")
@@ -222,12 +221,16 @@ func TestInfraDocsProtocolPairMergedOnly(t *testing.T) {
 	prot := func(ref, id, name, at string) string {
 		return e.attach(ref, id, name, "application/pdf", "Wartungsprotokoll: X", "protocol", at, maker.ID)
 	}
+	link := func(att, taskID string) {
+		e.exec(`UPDATE attachments SET protocol_task_id = $2::uuid WHERE id = $1::uuid`, att, taskID)
+	}
 	u := e.recordsViewer("Alex", "maintenance.view")
 	count := func(body, name string) int { return strings.Count(body, `href="/uploads/x/`+name+`"`) }
 
 	t1 := task("Ölwechsel")
 	prot("maintenance_task", t1, "paar.pdf", "2026-05-01 10:00:00+00")
 	inf := prot("infrastructure", root, "paar.pdf", "2026-05-01 10:00:30+00")
+	link(inf, t1)
 	body := e.getDocs(u, root, "")
 	if n := count(body, "paar.pdf"); n != 1 {
 		t.Fatalf("Paar: %d Einträge statt 1: %s", n, body)
@@ -244,17 +247,73 @@ func TestInfraDocsProtocolPairMergedOnly(t *testing.T) {
 	if b := e.getDocs(u, root, ""); count(b, "paar.pdf") != 1 || !strings.Contains(b, "Ölwechsel") {
 		t.Errorf("Auftrags-Kopie erwartet: %s", b)
 	}
-	// Zeitabstand über 60 s: kein Paar
-	prot("maintenance_task", t1, "spaet.pdf", "2026-05-02 10:00:00+00")
-	prot("infrastructure", root, "spaet.pdf", "2026-05-02 10:05:00+00")
-	if b := e.getDocs(u, root, ""); count(b, "spaet.pdf") != 2 {
-		t.Errorf("kein Paar bei 5 Minuten Abstand: %s", b)
+	// Altbestand ohne Verknüpfung: beide Kopien einzeln
+	prot("maintenance_task", t1, "alt.pdf", "2026-05-02 10:00:00+00")
+	prot("infrastructure", root, "alt.pdf", "2026-05-02 10:00:00+00")
+	if b := e.getDocs(u, root, ""); count(b, "alt.pdf") != 2 {
+		t.Errorf("ohne Verknüpfung zwei Einträge: %s", b)
 	}
-	// zwei verschiedene Aufträge, gleicher Dateiname, keine Anlagen-Kopie
-	prot("maintenance_task", task("Auftrag A"), "gleich.pdf", "2026-05-03 10:00:00+00")
-	prot("maintenance_task", task("Auftrag B"), "gleich.pdf", "2026-05-03 10:00:00+00")
-	if b := e.getDocs(u, root, ""); count(b, "gleich.pdf") != 2 || !strings.Contains(b, "Auftrag A") || !strings.Contains(b, "Auftrag B") {
-		t.Errorf("zwei Aufträge, zwei Einträge: %s", b)
+	// zwei Protokolle derselben Person und Anlage, gleicher Name und Größe, gleiche Minute, beide verknüpft
+	a, b := task("Auftrag A"), task("Auftrag B")
+	prot("maintenance_task", a, "gleich.pdf", "2026-05-03 10:00:00+00")
+	prot("maintenance_task", b, "gleich.pdf", "2026-05-03 10:00:10+00")
+	link(prot("infrastructure", root, "gleich.pdf", "2026-05-03 10:00:01+00"), a)
+	link(prot("infrastructure", root, "gleich.pdf", "2026-05-03 10:00:11+00"), b)
+	body = e.getDocs(u, root, "")
+	if n := count(body, "gleich.pdf"); n != 2 {
+		t.Fatalf("zwei Einträge erwartet, %d: %s", n, body)
+	}
+	if !strings.Contains(body, `href="/maintenance/tasks/`+a) || !strings.Contains(body, `href="/maintenance/tasks/`+b) {
+		t.Errorf("je Eintrag der richtige Auftrag: %s", body)
+	}
+	// Auftrag gelöscht: Verknüpfung fällt weg (SET NULL), die Anlagen-Kopie bleibt
+	e.exec(`DELETE FROM attachments WHERE ref_type = 'maintenance_task' AND ref_id = $1::uuid`, b)
+	e.exec(`DELETE FROM maintenance_tasks WHERE id = $1::uuid`, b)
+	if n := e.id(`SELECT count(*)::text FROM attachments WHERE protocol_task_id IS NULL AND filename = 'gleich.pdf' AND ref_type = 'infrastructure' AND ref_id = $1::uuid`, root); n != "1" {
+		t.Errorf("Verknüpfung nach Löschen des Auftrags: %s", n)
+	}
+}
+
+// Nachtrag der Verknüpfung in Migration 268: nur bei eindeutigem Paar.
+func TestMigration268LinksOnlyUnambiguousPairs(t *testing.T) {
+	e := newHistEnv(t)
+	maker := e.user("Mia", "Macher")
+	root := e.infra("Wurzel", "", "")
+	other := e.infra("Andere", "", "")
+	task := func(infra string) string {
+		return e.row("maintenance_tasks", `INSERT INTO maintenance_tasks (title, type, infrastructure_id, priority, status, due_date, created_by)
+			VALUES ('M', 'inspection', $1::uuid, 'medium', 'done', CURRENT_DATE, $2::uuid) RETURNING id::text`, infra, maker.ID)
+	}
+	mk := func(ref, id, name string) string {
+		return e.attach(ref, id, name, "application/pdf", "Wartungsprotokoll: X", "protocol", "2026-05-01 10:00:00+00", maker.ID)
+	}
+	linked := func(id string) string {
+		return e.id(`SELECT COALESCE(protocol_task_id::text, '-') FROM attachments WHERE id = $1::uuid`, id)
+	}
+	// eindeutig
+	tu := task(root)
+	mk("maintenance_task", tu, "Wartungsprotokoll eindeutig.pdf")
+	iu := mk("infrastructure", root, "Wartungsprotokoll eindeutig.pdf")
+	// mehrdeutig: zwei Aufträge, zwei Anlagen-Kopien gleicher Merkmale
+	t1, t2 := task(root), task(root)
+	mk("maintenance_task", t1, "Wartungsprotokoll mehrdeutig.pdf")
+	mk("maintenance_task", t2, "Wartungsprotokoll mehrdeutig.pdf")
+	i1 := mk("infrastructure", root, "Wartungsprotokoll mehrdeutig.pdf")
+	i2 := mk("infrastructure", root, "Wartungsprotokoll mehrdeutig.pdf")
+	// Anlage des Auftrags ist eine andere: kein Paar
+	to := task(other)
+	mk("maintenance_task", to, "Wartungsprotokoll fremde-anlage.pdf")
+	ia := mk("infrastructure", root, "Wartungsprotokoll fremde-anlage.pdf")
+	b, err := os.ReadFile(filepath.Join("..", "..", "migrations", "268_attachment_protocol_kind.up.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.exec(string(b))
+	if linked(iu) != tu {
+		t.Errorf("eindeutiges Paar nicht verknüpft: %s", linked(iu))
+	}
+	if linked(i1) != "-" || linked(i2) != "-" || linked(ia) != "-" {
+		t.Errorf("mehrdeutig bzw. fremde Anlage muss leer bleiben: %s %s %s", linked(i1), linked(i2), linked(ia))
 	}
 }
 // Zeitraum nach Ortstag: eine Datei um 00:30 Ortszeit gehört zu ihrem Tag, nicht zum Vortag.
@@ -359,7 +418,8 @@ func TestMaintenanceProtocolInsertSetsKind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(b), "created_by, doc_kind)") || !strings.Contains(string(b), "NULLIF($7,'')::uuid, 'protocol')") {
+	if !strings.Contains(string(b), "created_by, doc_kind, protocol_task_id)") || !strings.Contains(string(b), "'protocol', NULLIF($8,'')::uuid)") ||
+		linkTask("infrastructure", "T") != "T" || linkTask("maintenance_task", "T") != "" {
 		t.Error("das Wartungsprotokoll muss doc_kind = 'protocol' setzen")
 	}
 }
