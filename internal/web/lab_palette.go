@@ -17,12 +17,18 @@ func (h *Handler) paletteLab(r *http.Request, q, lang string) []paletteItem {
 	if err != nil || sight.None() {
 		return nil
 	}
+	args := []any{likePattern(q), sight.Arg(), q}
+	lock, largs := sightLockCond(h.labLockScope(r), "o", len(args))
+	if lock == "" {
+		lock = "true"
+	}
+	args = append(args, largs...)
 	rows, err := h.db.Query(r.Context(), `SELECT o.id::text, o.number, o.title, o.charge
 		FROM lab_orders o
 		WHERE (o.number ILIKE $1 OR o.title ILIKE $1 OR o.plan_name ILIKE $1 OR o.charge ILIKE $1)
-		  AND `+labOrderVisibleSQL("o", 2)+`
+		  AND `+labOrderVisibleSQL("o", 2)+` AND `+lock+`
 		ORDER BY (lower(o.number) = lower($3)) DESC, o.created_at DESC
-		LIMIT 10`, likePattern(q), sight.Arg(), q)
+		LIMIT 10`, args...)
 	if err != nil {
 		componentLog("system").Warn().Err(err).Msg("strg+k prüfaufträge")
 		return nil

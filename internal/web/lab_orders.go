@@ -58,6 +58,7 @@ type LabDetailData struct {
 	MayEdit, MayPropose, MayEvaluate           bool
 	MayApprove, MayReject, MayReopen, MayProto bool
 	SameAsProposer                             bool
+	MaySaveMap                                 bool // Spaltenzuordnung am Plan merken (lab.edit am Plan)
 	Files                                      []labFile
 	Events                                     []labEvent
 	Import                                     *labImportView
@@ -185,14 +186,23 @@ func (h *Handler) LabCreateWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	if !h.hasPermRec(r, permLabView, labPlanRef, planID) {
-		http.Error(w, "Keine Berechtigung", http.StatusForbidden)
+	uid := getUser(r).ID
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		fail(plainErr(err))
 		return
 	}
+	defer tx.Rollback(ctx)
+	// Den Plan unter einer Sperre lesen: Änderungen am Plan (Abteilung, Anlage, Abschalten) warten, bis der
+	// Auftrag angelegt ist; Rechte und Abteilung werden erst danach geprüft und gelten für diesen Stand.
 	var planName, planInfra string
 	var active bool
-	if err := h.db.QueryRow(ctx, `SELECT name, COALESCE(infrastructure_id::text, ''), active FROM lab_plans WHERE id = $1::uuid`, planID).Scan(&planName, &planInfra, &active); err != nil || !active {
+	if err := tx.QueryRow(ctx, `SELECT name, COALESCE(infrastructure_id::text, ''), active FROM lab_plans WHERE id = $1::uuid FOR SHARE`, planID).Scan(&planName, &planInfra, &active); err != nil || !active {
 		fail("Den Prüfplan gibt es nicht oder er ist abgeschaltet")
+		return
+	}
+	if !h.hasPermRec(r, permLabView, labPlanRef, planID) {
+		http.Error(w, "Keine Berechtigung", http.StatusForbidden)
 		return
 	}
 	if infra == "" {
@@ -209,17 +219,12 @@ func (h *Handler) LabCreateWeb(w http.ResponseWriter, r *http.Request) {
 	if title == "" {
 		title = planName
 	}
-	uid := getUser(r).ID
-	tx, err := h.db.Begin(ctx)
-	if err != nil {
-		fail(plainErr(err))
-		return
-	}
-	defer tx.Rollback(ctx)
 	var id, number string
-	err = tx.QueryRow(ctx, `INSERT INTO lab_orders (plan_id, plan_name, title, infrastructure_id, pieces, charge, due_on, four_eyes, eval_mode, min_cpk,
+	err = tx.QueryRow(ctx, `INSERT INTO lab_orders (plan_id, plan_name, title, infrastructure_id, dept_ids, pieces, charge, due_on, four_eyes, eval_mode, min_cpk,
 			drive_id, drive_subfolder, created_by, updated_by)
-		SELECT p.id, p.name, $2, $3::uuid, $4, $5, $6, p.four_eyes, p.eval_mode, p.min_cpk, p.drive_id, p.drive_subfolder, NULLIF($7,'')::uuid, NULLIF($7,'')::uuid
+		SELECT p.id, p.name, $2, $3::uuid,
+			COALESCE((SELECT array_agg(d.department_id) FROM infrastructure_department d WHERE d.infrastructure_id = $3::uuid), p.dept_ids, '{}'),
+			$4, $5, $6, p.four_eyes, p.eval_mode, p.min_cpk, p.drive_id, p.drive_subfolder, NULLIF($7,'')::uuid, NULLIF($7,'')::uuid
 		FROM lab_plans p WHERE p.id = $1::uuid AND p.active RETURNING id::text, number`,
 		planID, title, infra, pieces, charge, due, uid).Scan(&id, &number)
 	if err != nil {
@@ -276,13 +281,16 @@ func (h *Handler) labDetailData(r *http.Request, id, tab string) (LabDetailData,
 	d.MayPropose = d.CanTest && o.FourEyes && labEditable(o.Status)
 	d.MayEvaluate = d.CanRelease && !o.FourEyes && labEditable(o.Status)
 	uid := getUser(r).ID
-	d.SameAsProposer = o.Status == "review" && o.ProposedByID == uid
+	d.SameAsProposer = o.Status == "review" && (o.ProposedByID == uid || (o.CreatedByID != "" && o.CreatedByID == uid))
 	d.MayApprove = d.CanRelease && o.Status == "review" && !d.SameAsProposer
 	d.MayReject = d.MayApprove
 	d.MayReopen = d.CanRelease && (o.Status == "done" || o.Status == "review")
 	d.MayProto = d.CanRelease && o.Status == "done"
 	if d.Tab == "import" && !d.MayEdit {
 		d.Tab = "overview"
+	}
+	if d.Tab == "import" {
+		d.MaySaveMap = h.labMayEditPlanOf(r, id)
 	}
 	feats, err := loadLabFeatures(ctx, h.db, "lab_order_features", "order_id", id)
 	if err != nil {
@@ -306,17 +314,13 @@ func (h *Handler) labDetailData(r *http.Request, id, tab string) (LabDetailData,
 		for _, f := range feats {
 			c := vs.Cells[f.Key][p]
 			cv := labCellView{FeatureID: f.ID, Kind: f.Kind, Value: c.Raw, Err: c.Err, Input: f.Kind != lab.KindCalc, Gauge: vs.Gauge[f.Key][p]}
+			cv.Value = labCellDisplay(f, c)
 			switch {
 			case c.Num != nil && f.Numeric():
 				ok := lab.Within(*c.Num, f.Lower, f.Upper)
 				cv.Within = &ok
-				cv.Value = labFmtNum(*c.Num, f.Decimals, f.Kind == lab.KindCalc)
 			case c.OK != nil:
 				cv.Within = c.OK
-				cv.Value = "0"
-				if *c.OK {
-					cv.Value = "1"
-				}
 			}
 			if cv.Gauge != "" && d.GaugeMarks[f.ID] == "" {
 				d.GaugeMarks[f.ID] = cv.Gauge
@@ -400,16 +404,28 @@ func (h *Handler) LabOrderPage(w http.ResponseWriter, r *http.Request) {
 // labTx: Auftrag sperren und Zustand lesen; leere Meldung = weiter.
 type labLocked struct {
 	Status, Result, ProposedResult, ProposedBy string
+	CreatedBy, ProposedRev                     string // ProposedRev: Zeitpunkt des Vorschlags (µs), bindet die Freigabe an diese Fassung
 	FourEyes                                   bool
 	Pieces                                     int
 	EvalMode                                   string
 	MinCpk                                     float64
 }
 
+// labRev: Fassung eines Vorschlags (Zeitpunkt in µs); leer ohne Vorschlag.
+func labRev(t *time.Time) string {
+	if t == nil {
+		return ""
+	}
+	return strconv.FormatInt(t.UnixMicro(), 10)
+}
+
 func labLock(ctx context.Context, tx pgx.Tx, id string) (labLocked, error) {
 	var l labLocked
-	err := tx.QueryRow(ctx, `SELECT status, COALESCE(result, ''), COALESCE(proposed_result, ''), COALESCE(proposed_by::text, ''), four_eyes, pieces, eval_mode, min_cpk
-		FROM lab_orders WHERE id = $1::uuid FOR UPDATE`, id).Scan(&l.Status, &l.Result, &l.ProposedResult, &l.ProposedBy, &l.FourEyes, &l.Pieces, &l.EvalMode, &l.MinCpk)
+	var at *time.Time
+	err := tx.QueryRow(ctx, `SELECT status, COALESCE(result, ''), COALESCE(proposed_result, ''), COALESCE(proposed_by::text, ''), COALESCE(created_by::text, ''),
+			proposed_at, four_eyes, pieces, eval_mode, min_cpk
+		FROM lab_orders WHERE id = $1::uuid FOR UPDATE`, id).Scan(&l.Status, &l.Result, &l.ProposedResult, &l.ProposedBy, &l.CreatedBy, &at, &l.FourEyes, &l.Pieces, &l.EvalMode, &l.MinCpk)
+	l.ProposedRev = labRev(at)
 	return l, err
 }
 
@@ -505,6 +521,12 @@ func (h *Handler) labDecide(w http.ResponseWriter, r *http.Request, step string)
 		case l.ProposedBy == uid:
 			refuse("Eine andere Person muss freigeben – du hast die Bewertung selbst vorgeschlagen.")
 			return
+		case l.CreatedBy != "" && l.CreatedBy == uid:
+			refuse("Eine andere Person muss freigeben – du hast den Prüfauftrag selbst angelegt.")
+			return
+		case r.PostFormValue("rev") == "" || r.PostFormValue("rev") != l.ProposedRev:
+			http.Error(w, "Der Vorschlag hat sich geändert, bitte die Seite neu laden und noch einmal prüfen.", http.StatusConflict)
+			return
 		}
 		if step == "approve" {
 			_, err = tx.Exec(ctx, `UPDATE lab_orders SET status = 'done', result = proposed_result, evaluated_by = NULLIF($2,'')::uuid, evaluated_at = NOW(),
@@ -544,11 +566,13 @@ func (h *Handler) labDecide(w http.ResponseWriter, r *http.Request, step string)
 	labBack(w, r, id, "", msg, "")
 }
 
-func (h *Handler) LabProposeWeb(w http.ResponseWriter, r *http.Request)  { h.labDecide(w, r, "propose") }
-func (h *Handler) LabEvaluateWeb(w http.ResponseWriter, r *http.Request) { h.labDecide(w, r, "evaluate") }
-func (h *Handler) LabApproveWeb(w http.ResponseWriter, r *http.Request)  { h.labDecide(w, r, "approve") }
-func (h *Handler) LabRejectWeb(w http.ResponseWriter, r *http.Request)   { h.labDecide(w, r, "reject") }
-func (h *Handler) LabReopenWeb(w http.ResponseWriter, r *http.Request)   { h.labDecide(w, r, "reopen") }
+func (h *Handler) LabProposeWeb(w http.ResponseWriter, r *http.Request) { h.labDecide(w, r, "propose") }
+func (h *Handler) LabEvaluateWeb(w http.ResponseWriter, r *http.Request) {
+	h.labDecide(w, r, "evaluate")
+}
+func (h *Handler) LabApproveWeb(w http.ResponseWriter, r *http.Request) { h.labDecide(w, r, "approve") }
+func (h *Handler) LabRejectWeb(w http.ResponseWriter, r *http.Request)  { h.labDecide(w, r, "reject") }
+func (h *Handler) LabReopenWeb(w http.ResponseWriter, r *http.Request)  { h.labDecide(w, r, "reopen") }
 
 // ── Dateien und Löschen ──
 

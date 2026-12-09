@@ -10,7 +10,7 @@ import (
 )
 
 func f64(v float64) *float64 { return &v }
-func bl(v bool) *bool         { return &v }
+func bl(v bool) *bool        { return &v }
 
 func TestParseNumber(t *testing.T) {
 	ok := map[string]float64{"1,5": 1.5, "1.5": 1.5, "1.234,5": 1234.5, "1,234.5": 1234.5, "-0,25": -0.25, " 7 ": 7, "1 234,5": 1234.5, "1,234": 1.234}
@@ -292,5 +292,72 @@ func TestParseTableExcel(t *testing.T) {
 	rows, err := ParseTable("w.xlsx", buf.Bytes())
 	if err != nil || len(rows) != 3 || rows[1][1] != "150.5" || rows[2][1] != "149,8" {
 		t.Fatalf("Excel: %v %v", rows, err)
+	}
+}
+
+// Korrekturrunde 1: Mischformen, Streuung ohne Rundungsfehler, keine Bewertung bei fehlenden Werten.
+func TestParseNumberMixedForms(t *testing.T) {
+	for _, in := range []string{"1.5,3", "1,5.3", "1.2,3.4", "1,2.3,4"} {
+		if v, err := ParseNumber(in); err == nil {
+			t.Errorf("ParseNumber(%q) = %v, sollte scheitern", in, v)
+		}
+	}
+}
+
+func TestComputeStatsRoundingAndOverflow(t *testing.T) {
+	// 0,1 dreimal: die Summe ist nicht exakt, es gibt trotzdem keine Streuung
+	st := ComputeStats([]float64{0.1, 0.1, 0.1}, f64(0), f64(1))
+	if st.HasCpk || st.Note == "" {
+		t.Errorf("0,1 x 3: %+v", st)
+	}
+	// Werte nahe dem Überlauf: nie Inf oder NaN als Kennzahl, nie i.O. durch NaN
+	st = ComputeStats([]float64{1e308, 1e308}, f64(0), f64(math.MaxFloat64))
+	for name, v := range map[string]float64{"mean": st.Mean, "s": st.S, "cp": st.Cp, "cpk": st.Cpk} {
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			if (name == "cp" && st.HasCp) || (name == "cpk" && st.HasCpk) || (name == "s" && st.HasS) {
+				t.Errorf("%s ist %v, gilt aber als berechnet: %+v", name, v, st)
+			}
+		}
+	}
+	fs := []Feature{{Key: "m", Name: "Maß", Kind: KindMeasure, Lower: f64(0), Upper: f64(1e300)}}
+	if o := Evaluate(fs, 2, map[string][]Cell{"m": cells(1e308, 1e308)}, ModeStats, 1.33); o.Result == "ok" {
+		t.Errorf("Überlauf als i.O. bewertet: %+v", o)
+	}
+}
+
+func TestEvaluateMeanStatsMissingNoVerdict(t *testing.T) {
+	fs := []Feature{{Key: "m", Name: "Maß", Kind: KindMeasure, Lower: f64(9), Upper: f64(11)}}
+	for _, mode := range []string{ModeMean, ModeStats} {
+		// zwei von drei Werten, einer weit außerhalb: weder i.O. noch n.i.O.
+		o := Evaluate(fs, 3, map[string][]Cell{"m": {{Num: f64(50)}, {Num: f64(10)}, {}}}, mode, 1.33)
+		if o.Result != "" || o.Missing != 1 || o.Verdicts[0].OK != nil {
+			t.Errorf("%s mit Lücke: %+v", mode, o)
+		}
+	}
+	// jedes Stück: ein Verstoß genügt auch mit Lücke
+	if o := Evaluate(fs, 3, map[string][]Cell{"m": {{Num: f64(50)}, {}, {}}}, ModeEach, 0); o.Result != "nok" {
+		t.Errorf("each mit Verstoß und Lücke: %+v", o)
+	}
+}
+
+func TestParseTableLimitsAndHeaders(t *testing.T) {
+	// Trennzeichen außerhalb von Anführungszeichen entscheidet
+	rows, err := ParseTable("a.csv", []byte("\"A;B\",C\n1,2\n"))
+	if err != nil || len(rows) != 2 || rows[0][0] != "A;B" || rows[0][1] != "C" {
+		t.Fatalf("zitiertes Trennzeichen: %v %v", rows, err)
+	}
+	// doppelte Kopfzeilen sind ein Fehler
+	if _, err := ParseTable("a.csv", []byte("Stück;Wert;Wert\n1;2;3\n")); err == nil {
+		t.Error("doppelte Kopfzeile angenommen")
+	}
+	// leere Zeilen zählen nicht zur Grenze
+	var sb strings.Builder
+	sb.WriteString("Stück;Wert\n")
+	for i := 0; i < 50; i++ {
+		sb.WriteString("\n")
+	}
+	sb.WriteString("1;2\n")
+	if rows, err := ParseTable("a.csv", []byte(sb.String())); err != nil || len(rows) != 2 {
+		t.Errorf("leere Zeilen: %v %v", len(rows), err)
 	}
 }

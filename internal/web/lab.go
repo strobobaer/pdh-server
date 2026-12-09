@@ -84,17 +84,20 @@ type labOrderRec struct {
 	ProposedAt                                    *time.Time
 	EvaluatedByID, EvaluatedBy                    string
 	EvaluatedAt                                   *time.Time
-	RejectReason, Note, TicketID                  string
+	RejectReason, Note, TicketID, CreatedByID     string
 	DriveID, DriveSub                             string
 	StatusLabel, StatusClass, ResultLabel         string
 	URLSel                                        string
 	Selected                                      bool
 }
 
-func (o labOrderRec) DueText() string        { return fmtDay(o.DueOn) }
-func (o labOrderRec) ModeLabel() string      { return labModeLabels[o.EvalMode] }
-func (o labOrderRec) ProposedText() string   { return fmtStamp(o.ProposedAt) }
-func (o labOrderRec) EvaluatedText() string  { return fmtStamp(o.EvaluatedAt) }
+// Rev: Fassung des Vorschlags für die Freigabe-Formulare.
+func (o labOrderRec) Rev() string { return labRev(o.ProposedAt) }
+
+func (o labOrderRec) DueText() string       { return fmtDay(o.DueOn) }
+func (o labOrderRec) ModeLabel() string     { return labModeLabels[o.EvalMode] }
+func (o labOrderRec) ProposedText() string  { return fmtStamp(o.ProposedAt) }
+func (o labOrderRec) EvaluatedText() string { return fmtStamp(o.EvaluatedAt) }
 func (o labOrderRec) Overdue() bool {
 	return o.DueOn != nil && o.Status != "done" && o.Status != "rejected" && o.DueOn.Before(gaugeToday())
 }
@@ -112,7 +115,8 @@ const labSelect = `SELECT o.id::text, o.number, o.title, COALESCE(o.plan_id::tex
 		o.pieces, o.due_on, o.four_eyes, o.eval_mode, o.min_cpk,
 		COALESCE(o.proposed_by::text, ''), COALESCE(TRIM(pu.first_name || ' ' || pu.last_name), ''), o.proposed_at,
 		COALESCE(o.evaluated_by::text, ''), COALESCE(TRIM(eu.first_name || ' ' || eu.last_name), ''), o.evaluated_at,
-		o.reject_reason, o.note, COALESCE(o.ticket_id::text, ''), COALESCE(o.drive_id::text, ''), o.drive_subfolder
+		o.reject_reason, o.note, COALESCE(o.ticket_id::text, ''), COALESCE(o.drive_id::text, ''), o.drive_subfolder,
+		COALESCE(o.created_by::text, '')
 	FROM lab_orders o
 	LEFT JOIN users pu ON pu.id = o.proposed_by
 	LEFT JOIN users eu ON eu.id = o.evaluated_by`
@@ -122,7 +126,7 @@ func scanLabOrder(row pgxRowScanner) (labOrderRec, error) {
 	err := row.Scan(&o.ID, &o.Number, &o.Title, &o.PlanID, &o.PlanName, &o.InfraID, &o.Charge, &o.Status, &o.Result, &o.ProposedResult,
 		&o.Pieces, &o.DueOn, &o.FourEyes, &o.EvalMode, &o.MinCpk,
 		&o.ProposedByID, &o.ProposedBy, &o.ProposedAt, &o.EvaluatedByID, &o.EvaluatedBy, &o.EvaluatedAt,
-		&o.RejectReason, &o.Note, &o.TicketID, &o.DriveID, &o.DriveSub)
+		&o.RejectReason, &o.Note, &o.TicketID, &o.DriveID, &o.DriveSub, &o.CreatedByID)
 	if err != nil {
 		return o, err
 	}
@@ -141,7 +145,8 @@ func labOrderVisibleSQL(alias string, p int) string {
 	ph := "$" + strconv.Itoa(p) + "::uuid[]"
 	col := alias + ".infrastructure_id"
 	return `(` + ph + ` IS NULL OR (cardinality(` + ph + `) > 0 AND (
-		NOT EXISTS (SELECT 1 FROM infrastructure_department d WHERE d.infrastructure_id = ` + col + `) OR
+		(cardinality(` + alias + `.dept_ids) = 0 AND NOT EXISTS (SELECT 1 FROM infrastructure_department d WHERE d.infrastructure_id = ` + col + `)) OR
+		` + alias + `.dept_ids && ` + ph + ` OR
 		EXISTS (SELECT 1 FROM infrastructure_department d WHERE d.infrastructure_id = ` + col + ` AND d.department_id = ANY(` + ph + `)))))`
 }
 
@@ -151,8 +156,8 @@ func labPlanVisibleSQL(alias string, p int) string {
 	col := alias + ".infrastructure_id"
 	own := alias + ".department_id"
 	return `(` + ph + ` IS NULL OR (cardinality(` + ph + `) > 0 AND (
-		(` + own + ` IS NULL AND NOT EXISTS (SELECT 1 FROM infrastructure_department d WHERE d.infrastructure_id = ` + col + `)) OR
-		` + own + ` = ANY(` + ph + `) OR
+		(` + own + ` IS NULL AND cardinality(` + alias + `.dept_ids) = 0 AND NOT EXISTS (SELECT 1 FROM infrastructure_department d WHERE d.infrastructure_id = ` + col + `)) OR
+		` + own + ` = ANY(` + ph + `) OR ` + alias + `.dept_ids && ` + ph + ` OR
 		(` + own + ` IS NULL AND EXISTS (SELECT 1 FROM infrastructure_department d WHERE d.infrastructure_id = ` + col + ` AND d.department_id = ANY(` + ph + `))))))`
 }
 
@@ -171,6 +176,16 @@ type labFilter struct {
 	tab, q, infra, sel string
 	infraIDs           []string
 	sight              stockscope.Sight
+	lock               *deptScope // Anlagen im Bau (nur der Sperrteil), nil = keine
+}
+
+// labLockScope: Anlagen im Bau, an denen die Person keine Prüfaufträge sieht (wie bei den anderen Vorgängen).
+func (h *Handler) labLockScope(r *http.Request) *deptScope {
+	cs := h.constructionSight(r)
+	if !cs.Active() {
+		return nil
+	}
+	return &deptScope{All: true, Blocked: idList(cs.Blocked), Broken: cs.Broken}
 }
 
 type labTabDef struct{ Key, Label, Icon, Cond string }
@@ -227,6 +242,10 @@ func (f labFilter) where(withTab bool) (string, []any) {
 	}
 	if len(f.infraIDs) > 0 {
 		add("o.infrastructure_id = ANY($?::uuid[])", f.infraIDs)
+	}
+	if c, a := sightLockCond(f.lock, "o", len(args)); c != "" {
+		conds = append(conds, c)
+		args = append(args, a...)
 	}
 	return " WHERE " + strings.Join(conds, " AND "), args
 }
@@ -303,12 +322,12 @@ type LabData struct {
 
 // labBrief: Kurzansicht (Aside der Liste, /lab/{id}/brief) mit den erlaubten Aktionen.
 type labBrief struct {
-	O                          labOrderRec
-	Lang                       string
-	CanTest, CanRelease        bool
-	Missing                    int
-	Features                   int
-	Filled                     int
+	O                   labOrderRec
+	Lang                string
+	CanTest, CanRelease bool
+	Missing             int
+	Features            int
+	Filled              int
 }
 
 // Language: für Fragmente (renderFragment).
@@ -334,6 +353,7 @@ func (h *Handler) LabPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.sight = sight
+	f.lock = h.labLockScope(r)
 	paths := infraPathByID(nodes)
 	fill := func(o *labOrderRec) {
 		o.InfraPath = paths[o.InfraID]

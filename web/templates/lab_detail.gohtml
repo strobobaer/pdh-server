@@ -6,9 +6,9 @@
   <div style="display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap">
     <a class="btn btn-small" href="/lab"><i class="ti ti-arrow-left" aria-hidden="true"></i> {{t "Prüfaufträge"}}</a>
     {{if .New}}
-      <h1 style="font-size:var(--fs-xl);margin:0">{{t "Neuer Prüfauftrag"}}</h1>
+      {{if not .NewFrame}}<h1 style="font-size:var(--fs-xl);margin:0">{{t "Neuer Prüfauftrag"}}</h1>{{end}}
     {{else}}
-      <h1 style="font-size:var(--fs-xl);margin:0">{{.O.Number}} · {{.O.Title}}</h1>
+      {{if not .NewFrame}}<h1 style="font-size:var(--fs-xl);margin:0">{{.O.Number}} · {{.O.Title}}</h1>{{end}}
       <span class="badge {{.O.StatusClass}}">{{t .O.StatusLabel}}</span>
       {{if .O.ResultLabel}}<span class="badge {{if eq .O.Result "ok"}}b-green{{else}}b-red{{end}}">{{t .O.ResultLabel}}</span>{{end}}
       {{if .CanDelete}}<form method="post" action="/lab/{{.O.ID}}/delete" style="margin-left:auto" onsubmit="return confirm({{t "Prüfauftrag endgültig löschen?"}})"><button class="btn" type="submit" title="{{t "Endgültig löschen"}}" aria-label="{{t "Endgültig löschen"}}"><i class="ti ti-trash" aria-hidden="true"></i></button></form>{{end}}
@@ -52,8 +52,8 @@
         <div style="display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:flex-start">
           {{if .MayEvaluate}}<form method="post" action="/lab/{{.O.ID}}/evaluate"><button class="btn btn-primary" type="submit"{{if .Missing}} disabled title="{{t "Es fehlen noch Werte."}}"{{end}}><i class="ti ti-check" aria-hidden="true"></i> {{t "Bewerten"}}</button></form>{{end}}
           {{if .MayPropose}}<form method="post" action="/lab/{{.O.ID}}/propose"><button class="btn btn-primary" type="submit"{{if .Missing}} disabled title="{{t "Es fehlen noch Werte."}}"{{end}}><i class="ti ti-user-check" aria-hidden="true"></i> {{t "Zur Freigabe vorschlagen"}}</button></form>{{end}}
-          {{if .MayApprove}}<form method="post" action="/lab/{{.O.ID}}/approve"><button class="btn btn-primary" type="submit"><i class="ti ti-circle-check" aria-hidden="true"></i> {{t "Freigeben"}}</button></form>
-            <form method="post" action="/lab/{{.O.ID}}/reject" style="display:flex;gap:var(--sp-1)"><input class="form-input" name="reason" placeholder="{{t "Grund der Zurückweisung"}}" maxlength="1000" required><button class="btn" type="submit"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{t "Zurückweisen"}}</button></form>{{end}}
+          {{if .MayApprove}}<form method="post" action="/lab/{{.O.ID}}/approve"><input type="hidden" name="rev" value="{{.O.Rev}}"><button class="btn btn-primary" type="submit"><i class="ti ti-circle-check" aria-hidden="true"></i> {{t "Freigeben"}}</button></form>
+            <form method="post" action="/lab/{{.O.ID}}/reject" style="display:flex;gap:var(--sp-1)"><input type="hidden" name="rev" value="{{.O.Rev}}"><input class="form-input" name="reason" placeholder="{{t "Grund der Zurückweisung"}}" maxlength="1000" required><button class="btn" type="submit"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{t "Zurückweisen"}}</button></form>{{end}}
           {{if .SameAsProposer}}<p class="rec-sub">{{t "Eine andere Person muss freigeben."}}</p>{{end}}
           {{if .MayReopen}}<form method="post" action="/lab/{{.O.ID}}/reopen"><button class="btn" type="submit"><i class="ti ti-lock-open" aria-hidden="true"></i> {{t "Wieder öffnen"}}</button></form>{{end}}
         </div>
@@ -65,11 +65,11 @@
       <div class="lb-scroll"><table class="lb-table lab-matrix">
         <thead><tr><th>{{t "Stück"}}</th>{{range .Features}}<th>{{.Name}}{{if .Unit}} [{{.Unit}}]{{end}}
           {{if or .LowerText .UpperText}}<br><span class="rec-sub">{{.LowerText}} … {{.UpperText}}</span>{{end}}</th>{{end}}</tr>
-          {{if $d.MayEdit}}<tr><th class="rec-sub">{{t "Messmittel"}}</th>{{range .Features}}<th>{{if .GaugeRequired}}<input class="form-input" name="g_{{.ID}}" value="{{index $d.GaugeMarks .ID}}" placeholder="{{t "Nummer"}}" maxlength="40" style="width:8em" required>{{end}}</th>{{end}}</tr>{{end}}
+          {{if $d.MayEdit}}<tr><th class="rec-sub">{{t "Messmittel"}}</th>{{range .Features}}<th>{{if .GaugeRequired}}<input class="form-input" name="g_{{.ID}}" value="{{index $d.GaugeMarks .ID}}" placeholder="{{t "Nummer"}}" maxlength="40" style="width:8em"><input type="hidden" name="og_{{.ID}}" value="{{index $d.GaugeMarks .ID}}">{{end}}</th>{{end}}</tr>{{end}}
         </thead>
         <tbody>{{range .Rows}}{{$row := .}}<tr><th>{{.Piece}}</th>
           {{range .Cells}}<td class="{{.CellClass}}">
-            {{if and .Input $d.MayEdit}}<input class="form-input" name="v_{{$row.Piece}}_{{.FeatureID}}" value="{{.Value}}" inputmode="{{if eq .Kind "text"}}text{{else}}decimal{{end}}" style="min-width:5em"{{if .Err}} aria-invalid="true"{{end}}>
+            {{if and .Input $d.MayEdit}}<input type="hidden" name="o_{{$row.Piece}}_{{.FeatureID}}" value="{{.Value}}"><input class="form-input" name="v_{{$row.Piece}}_{{.FeatureID}}" value="{{.Value}}" inputmode="{{if eq .Kind "text"}}text{{else}}decimal{{end}}" style="min-width:5em"{{if .Err}} aria-invalid="true"{{end}}>
             {{else}}{{.Value}}{{end}}
             {{if .Err}}<div class="rec-sub">{{.Err}}</div>{{end}}</td>{{end}}</tr>{{end}}</tbody>
       </table></div>
@@ -91,6 +91,7 @@
       </div>
       <div class="lb-scroll"><table class="lb-table"><thead><tr>{{range .Import.Header}}<th>{{.}}</th>{{end}}</tr></thead>
         <tbody>{{range .Import.Preview}}<tr>{{range .}}<td>{{.}}</td>{{end}}</tr>{{end}}</tbody></table></div>
+      {{if .MaySaveMap}}<label class="lb-f" style="flex-direction:row;gap:var(--sp-2);align-items:center"><input type="checkbox" name="save_map" value="1" checked> <span>{{t "Spaltenzuordnung am Prüfplan merken"}}</span></label>{{end}}
       <p><button class="btn btn-primary" type="submit"><i class="ti ti-check" aria-hidden="true"></i> {{t "Werte übernehmen"}}</button> <a class="btn" href="/lab/{{.O.ID}}?tab=import">{{t "Abbrechen"}}</a></p>
     </form>
     {{else}}

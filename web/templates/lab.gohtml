@@ -3,7 +3,7 @@
 {{/* Labor (lab.go, 0.82.139): Baustein Liste – Reiter nach Zustand, Gruppen nach Anlage, Kurzansicht daneben. Vorlage Liste. */}}
 <div class="lb-page" style="display:flex;flex-direction:column;gap:var(--sp-3);max-width:1400px">
   <div>
-    <h1 style="font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center"><i class="ti ti-flask" aria-hidden="true"></i> {{t "Prüfaufträge"}}</h1>
+    {{if not .NewFrame}}<h1 style="font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center"><i class="ti ti-flask" aria-hidden="true"></i> {{t "Prüfaufträge"}}</h1>{{end}}
     <p style="font-size:var(--fs-sm);color:var(--muted);margin:var(--sp-1) 0 0">{{t "Prüfaufträge im Labor: Werte je Stück und Merkmal erfassen, auswerten, freigeben und als Protokoll ablegen."}}</p>
   </div>
   {{with .Msg}}<div class="alert alert-success" role="status">{{.}}</div>{{end}}

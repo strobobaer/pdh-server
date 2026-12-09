@@ -1,7 +1,6 @@
 package web
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -20,41 +19,47 @@ import (
 
 // labPlanRec: ein Prüfplan für Liste und Formular.
 type labPlanRec struct {
-	ID, Name, Description                string
-	InfraID, InfraPath, DeptID           string
-	DriveID, DriveName, Subfolder        string
-	EvalMode                             string
-	FourEyes, Active                     bool
-	MinCpk                               float64
-	Features, Orders                     int
-	ModeLabel                            string
+	ID, Name, Description         string
+	InfraID, InfraPath, DeptID    string
+	DriveID, DriveName, Subfolder string
+	EvalMode                      string
+	FourEyes, Active              bool
+	MinCpk                        float64
+	Features, Orders              int
+	ModeLabel                     string
 }
 
 // labFeatureForm: eine Zeile des Merkmal-Formulars (Texte, wie sie im Feld stehen).
 type labFeatureForm struct {
 	Name, Key, Kind, Unit, Nominal, Lower, Upper, Decimals, Formula, Mode string
 	Gauge                                                                 bool
+	KindLabel                                                             string
 }
 
 // LabPlanData: Seite „Prüfpläne“ (Liste) und Formular eines Plans.
 type LabPlanData struct {
 	BaseData
-	Plans                []labPlanRec
-	P                    labPlanRec
-	New                  bool
-	CanEdit, CanDelete   bool
-	Rows                 []labFeatureForm
-	Drives, Depts        []partnerOption
-	Msg, Err             string
-	Search               string
-	MinCpkText           string
-	CanCreateOrder       bool
+	Plans              []labPlanRec
+	P                  labPlanRec
+	New                bool
+	CanEdit, CanDelete bool
+	Rows               []labFeatureForm
+	Drives, Depts      []partnerOption
+	Msg, Err           string
+	Search             string
+	MinCpkText         string
+	CanCreateOrder     bool
 }
 
-const labPlanSelect = `SELECT p.id::text, p.name, p.description, COALESCE(p.infrastructure_id::text, ''), COALESCE(p.department_id::text, ''),
+// labPlanSelect: Auswahl eines Plans; die Zahl der Aufträge zählt nur die für die Person sichtbaren
+// (sightPH = Nummer des Platzhalters mit Sight.Arg()).
+func labPlanSelect(sightPH int) string {
+	return `SELECT p.id::text, p.name, p.description, COALESCE(p.infrastructure_id::text, ''), COALESCE(p.department_id::text, ''),
 		COALESCE(p.drive_id::text, ''), COALESCE(d.name, ''), p.drive_subfolder, p.eval_mode, p.four_eyes, p.active, p.min_cpk,
-		(SELECT COUNT(*) FROM lab_plan_features f WHERE f.plan_id = p.id), (SELECT COUNT(*) FROM lab_orders o WHERE o.plan_id = p.id)
+		(SELECT COUNT(*) FROM lab_plan_features f WHERE f.plan_id = p.id),
+		(SELECT COUNT(*) FROM lab_orders o WHERE o.plan_id = p.id AND ` + labOrderVisibleSQL("o", sightPH) + `)
 	FROM lab_plans p LEFT JOIN network_drives d ON d.id = p.drive_id`
+}
 
 func scanLabPlan(row pgxRowScanner) (labPlanRec, error) {
 	var p labPlanRec
@@ -87,7 +92,7 @@ func (h *Handler) LabPlansPage(w http.ResponseWriter, r *http.Request) {
 	}
 	d := LabPlanData{BaseData: h.baseData(r, "lab-plans", "Prüfpläne", "Labor"), Search: q, CanEdit: h.hasPerm(r, permLabEdit),
 		CanCreateOrder: h.hasPerm(r, permLabTest), Msg: r.URL.Query().Get("msg"), Err: r.URL.Query().Get("fehler")}
-	rows, err := h.db.Query(r.Context(), labPlanSelect+` WHERE `+labPlanVisibleSQL("p", 1)+` AND ($2 = '' OR p.name ILIKE $3)
+	rows, err := h.db.Query(r.Context(), labPlanSelect(1)+` WHERE `+labPlanVisibleSQL("p", 1)+` AND ($2 = '' OR p.name ILIKE $3)
 		ORDER BY p.active DESC, lower(p.name) LIMIT 1000`, sight.Arg(), q, "%"+escapeLike(q)+"%")
 	if err != nil {
 		componentLog("labor").Error().Err(err).Msg("prüfpläne laden")
@@ -107,9 +112,16 @@ func (h *Handler) LabPlansPage(w http.ResponseWriter, r *http.Request) {
 	h.render(w, "lab_plans", d)
 }
 
-func (h *Handler) labPlanOptions2(ctx context.Context) (drives, depts []partnerOption) {
+// labDriveAllowed: Netzlaufwerke legt wie überall im PDH nur fest, wer sie verwalten darf; alle anderen
+// behalten ein schon eingetragenes Laufwerk unverändert (current).
+func (h *Handler) labDriveAllowed(r *http.Request, id, current string) bool {
+	return id == "" || id == current || h.canManageRoles(r)
+}
+
+func (h *Handler) labPlanOptions2(r *http.Request, current string) (drives, depts []partnerOption) {
+	ctx := r.Context()
 	for _, dr := range h.loadDrives(ctx) {
-		if !dr.ReadOnly {
+		if !dr.ReadOnly && h.labDriveAllowed(r, dr.ID, current) {
 			drives = append(drives, partnerOption{dr.ID, dr.Name})
 		}
 	}
@@ -145,7 +157,13 @@ func (h *Handler) LabPlanPage(w http.ResponseWriter, r *http.Request) {
 	d.P = labPlanRec{EvalMode: lab.ModeEach, MinCpk: lab.DefaultMinCpk, Active: true}
 	var feats []lab.Feature
 	if !creating {
-		p, err := scanLabPlan(h.db.QueryRow(ctx, labPlanSelect+` WHERE p.id = $1::uuid`, id))
+		sight, err := h.labSight(r)
+		if err != nil {
+			componentLog("labor").Error().Err(err).Msg("abteilungen für prüfplan")
+			http.Error(w, "Der Prüfplan konnte nicht geladen werden.", http.StatusInternalServerError)
+			return
+		}
+		p, err := scanLabPlan(h.db.QueryRow(ctx, labPlanSelect(2)+` WHERE p.id = $1::uuid`, id, sight.Arg()))
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				http.NotFound(w, r)
@@ -173,16 +191,16 @@ func (h *Handler) LabPlanPage(w http.ResponseWriter, r *http.Request) {
 		title = d.P.Name
 	}
 	d.BaseData = h.baseData(r, "lab-plans", title, "Labor")
-	d.MinCpkText = labFmtNum(d.P.MinCpk, 2, true)
+	d.MinCpkText = labFmtNum(d.P.MinCpk, 0, false)
 	for _, f := range feats {
 		d.Rows = append(d.Rows, labFeatureForm{Name: f.Name, Key: f.Key, Kind: f.Kind, Unit: f.Unit, Nominal: labFormNum(f.Nominal),
-			Lower: labFormNum(f.Lower), Upper: labFormNum(f.Upper), Decimals: strconv.Itoa(f.Decimals), Formula: f.Formula, Mode: f.Mode, Gauge: f.GaugeRequired})
+			Lower: labFormNum(f.Lower), Upper: labFormNum(f.Upper), Decimals: strconv.Itoa(f.Decimals), Formula: f.Formula, Mode: f.Mode, Gauge: f.GaugeRequired, KindLabel: labKindLabels[f.Kind]})
 	}
 	if d.CanEdit {
 		for i := 0; i < 3 && len(d.Rows) < lab.MaxFeatures; i++ { // leere Zeilen zum Ergänzen
 			d.Rows = append(d.Rows, labFeatureForm{Kind: lab.KindMeasure, Decimals: "2"})
 		}
-		d.Drives, d.Depts = h.labPlanOptions2(ctx)
+		d.Drives, d.Depts = h.labPlanOptions2(r, d.P.DriveID)
 	}
 	h.render(w, "lab_plan", d)
 }
@@ -393,8 +411,16 @@ func (h *Handler) LabPlanSaveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if f.drive != "" {
-		if _, err := h.loadDrive(ctx, f.drive); err != nil {
-			fail("Das Netzlaufwerk gibt es nicht")
+		current := ""
+		if !creating {
+			_ = h.db.QueryRow(ctx, `SELECT COALESCE(drive_id::text, '') FROM lab_plans WHERE id = $1::uuid`, id).Scan(&current)
+		}
+		if !h.labDriveAllowed(r, f.drive, current) {
+			fail("Ein Netzlaufwerk für die Ablage legen nur Personen fest, die Netzlaufwerke verwalten dürfen.")
+			return
+		}
+		if dr, err := h.loadDrive(ctx, f.drive); err != nil || (dr.ReadOnly && f.drive != current) {
+			fail("Das Netzlaufwerk gibt es nicht oder es ist nur lesbar")
 			return
 		}
 	}
@@ -438,6 +464,12 @@ func (h *Handler) LabPlanSaveWeb(w http.ResponseWriter, r *http.Request) {
 		_, err = tx.Exec(ctx, `INSERT INTO lab_plan_features (plan_id, position, key, name, kind, unit, nominal, lower_limit, upper_limit, decimals, formula, gauge_required, eval_mode)
 			VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
 			id, i, ft.Key, ft.Name, ft.Kind, ft.Unit, ft.Nominal, ft.Lower, ft.Upper, ft.Decimals, ft.Formula, ft.GaugeRequired, ft.Mode)
+	}
+	if err == nil { // Abteilungen festhalten: Löschen der Anlage erweitert die Sicht nicht
+		_, err = tx.Exec(ctx, `UPDATE lab_plans p SET dept_ids = COALESCE(
+				CASE WHEN p.department_id IS NOT NULL THEN ARRAY[p.department_id] END,
+				(SELECT array_agg(d.department_id) FROM infrastructure_department d WHERE d.infrastructure_id = p.infrastructure_id), '{}')
+			WHERE p.id = $1::uuid`, id)
 	}
 	if err == nil {
 		err = tx.Commit(ctx)

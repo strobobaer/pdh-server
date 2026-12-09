@@ -5,7 +5,7 @@
 <div class="lb-page" style="display:flex;flex-direction:column;gap:var(--sp-3);max-width:1300px">
   <div style="display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap">
     <a class="btn btn-small" href="/lab/plans"><i class="ti ti-arrow-left" aria-hidden="true"></i> {{t "Prüfpläne"}}</a>
-    <h1 style="font-size:var(--fs-xl);margin:0">{{if .New}}{{t "Neuer Prüfplan"}}{{else}}{{.P.Name}}{{end}}</h1>
+    {{if not .NewFrame}}<h1 style="font-size:var(--fs-xl);margin:0">{{if .New}}{{t "Neuer Prüfplan"}}{{else}}{{.P.Name}}{{end}}</h1>{{end}}
     {{if and (not .New) .CanCreateOrder .P.Active}}<a class="btn btn-primary" href="/lab/new?plan={{.P.ID}}"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Prüfauftrag anlegen"}}</a>{{end}}
     {{if .CanDelete}}<form method="post" action="/lab/plans/{{.P.ID}}/delete" style="margin-left:auto" onsubmit="return confirm({{t "Prüfplan endgültig löschen?"}})"><button class="btn" type="submit" title="{{t "Endgültig löschen"}}" aria-label="{{t "Endgültig löschen"}}"><i class="ti ti-trash" aria-hidden="true"></i></button></form>{{end}}
   </div>
@@ -67,7 +67,7 @@
       <dt>{{t "Vier-Augen-Freigabe"}}</dt><dd>{{if .P.FourEyes}}{{t "ja"}}{{else}}{{t "nein"}}{{end}}</dd>
     </dl>
     <table class="lb-table"><thead><tr><th>{{t "Name"}}</th><th>{{t "Art"}}</th><th>{{t "Einheit"}}</th><th>{{t "Untergrenze"}}</th><th>{{t "Obergrenze"}}</th></tr></thead>
-      <tbody>{{range .Rows}}<tr><td>{{.Name}}</td><td>{{.Kind}}</td><td>{{.Unit}}</td><td>{{.Lower}}</td><td>{{.Upper}}</td></tr>{{end}}</tbody></table>
+      <tbody>{{range .Rows}}<tr><td>{{.Name}}</td><td>{{t .KindLabel}}</td><td>{{.Unit}}</td><td>{{.Lower}}</td><td>{{.Upper}}</td></tr>{{end}}</tbody></table>
   </div>
   {{end}}
 </div>

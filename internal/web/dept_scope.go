@@ -95,6 +95,8 @@ var scopeTables = map[string]scopeTable{
 	meterRef: {"energy_meters", `r.created_by = $1::uuid`},
 	// ESPPDH-Geräte: ebenso
 	esppdhRef: {"esppdh_devices", `r.created_by = $1::uuid`},
+	// Prüfaufträge im Labor: beteiligt ist, wer sie angelegt hat; an Anlagen im Bau gesperrt wie die anderen Vorgänge
+	labOrderRef: {"lab_orders", `r.created_by = $1::uuid`},
 }
 
 // sightSQL: zusaetzliche WHERE-Bedingung (" AND …") samt Argumenten fuer eine Abfrage, die

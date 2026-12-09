@@ -21,6 +21,16 @@ im Kapitel „Versionen & Updates“ an.
 - **PDF-Protokoll** am Prüfauftrag, auf Wunsch zusätzlich auf dem Netzlaufwerk des Plans abgelegt. Strg+K findet Prüfaufträge.
 - Neue Rechte „Labor“ (ansehen, beantragen, prüfen, freigeben, Pläne pflegen, Bereichsadministrator) mit Abteilungsebene.
 - Vorbereitet für Teil 2 (Anforderung, Auslöser, Folgen bei n.i.O.): die Spalten sind da, die Abläufe noch nicht.
+- Beim Update bekommen alle Rollen außer Betrachter, Terminal und Bildschirmschoner „Labor ansehen“ und „Labor: beantragen“; Prüfen, Freigeben, Prüfpläne pflegen und Verwalten bekommen nur Administratoren. „Beantragen“ wirkt erst mit Teil 2.
+- Werte von Hand speichern schreibt nur geänderte Zellen; hat jemand anderes inzwischen denselben Wert geändert, bleibt dessen Wert stehen und PDH meldet es. Der Import meldet doppelte Stücke und Spalten sowie zu kurze Zeilen.
+
+### Sicherheit
+
+- Neue Rechte `lab.view`, `lab.request`, `lab.test`, `lab.release`, `lab.edit` und `lab.admin` (Bereichsadministrator, löscht als Einziger endgültig), jeweils überall oder nur in einer Abteilung.
+- Die Vier-Augen-Freigabe gilt nur für die Fassung des Vorschlags, die die Person gesehen hat; weder wer vorgeschlagen noch wer den Auftrag angelegt hat darf freigeben.
+- Prüfaufträge bleiben in der Abteilung, in der sie angelegt wurden, auch wenn die Anlage später gelöscht wird; an Anlagen im Bau sehen sie nur Projektmitglieder.
+- Netzlaufwerke für die Protokoll-Ablage legt nur fest, wer Netzlaufwerke verwalten darf; Messmittel kann nur angeben, wer sie sehen darf; die Spaltenzuordnung des Imports speichert nur, wer Prüfpläne pflegen darf.
+
 ## [0.82.135] – 2026-12-09
 
 ### Neu

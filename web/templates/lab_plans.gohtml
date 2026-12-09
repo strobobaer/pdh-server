@@ -3,7 +3,7 @@
 {{/* Labor: Liste der Prüfpläne (lab_plans.go). Vorlage Liste. */}}
 <div class="lb-page" style="display:flex;flex-direction:column;gap:var(--sp-3);max-width:1200px">
   <div style="display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap">
-    <h1 style="font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center"><i class="ti ti-clipboard-list" aria-hidden="true"></i> {{t "Prüfpläne"}}</h1>
+    {{if not .NewFrame}}<h1 style="font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center"><i class="ti ti-clipboard-list" aria-hidden="true"></i> {{t "Prüfpläne"}}</h1>{{end}}
     {{if .CanEdit}}<a class="btn btn-primary" style="margin-left:auto" href="/lab/plans/new"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Neuer Prüfplan"}}</a>{{end}}
   </div>
   {{with .Msg}}<div class="alert alert-success" role="status">{{.}}</div>{{end}}

@@ -281,7 +281,7 @@ func TestLabImport(t *testing.T) {
 	plan := e.plan("Plan Import ", plant, "", false, "each",
 		labFeat{key: "d", name: "Durchmesser", kind: "measure", lower: 9.0, upper: 11.0},
 		labFeat{key: "h", name: "Höhe", kind: "measure", lower: 1.0, upper: 2.0})
-	u := e.person("limp", "lab.view", "lab.test")
+	u := e.person("limp", "lab.view", "lab.test", "lab.edit")
 	e.inRepoRoot()
 	o, loc := e.createOrder(u, plan, plant, "2")
 	if o == "" {
@@ -375,7 +375,7 @@ func TestLabBlockedGauge(t *testing.T) {
 	e := newLabEnv(t)
 	plant := e.infra("LG", e.dA, "")
 	plan := e.plan("Plan Messmittel ", plant, "", false, "each", labFeat{key: "d", name: "Durchmesser", kind: "measure", lower: 9.0, upper: 11.0, gauge: true})
-	u := e.person("lgauge", "lab.view", "lab.test")
+	u := e.person("lgauge", "lab.view", "lab.test", "gauges.view")
 	e.inRepoRoot()
 	o, loc := e.createOrder(u, plan, plant, "1")
 	if o == "" {
@@ -427,6 +427,9 @@ func TestLabFourEyesAndProtocol(t *testing.T) {
 	t.Cleanup(func() { _ = os.RemoveAll(filepath.Join("uploads", "lab_order", o)) })
 	fd := e.featureID(o, "d")
 	status := func() string { return e.id(`SELECT status FROM lab_orders WHERE id = $1::uuid`, o) }
+	rev := func() string { // Fassung des Vorschlags, wie sie das Formular mitschickt
+		return e.id(`SELECT COALESCE((extract(epoch FROM date_trunc('microseconds', proposed_at)) * 1000000)::bigint::text, '') FROM lab_orders WHERE id = $1::uuid`, o)
+	}
 
 	// unvollständig: nicht vorschlagen
 	if w := e.post(e.h.LabProposeWeb, o, "propose", tester, url.Values{}); locQuery(w, "fehler") == "" || status() != "in_test" {
@@ -441,17 +444,17 @@ func TestLabFourEyesAndProtocol(t *testing.T) {
 		t.Fatalf("Vorschlag: %s, Status %s", w.Header().Get("Location"), status())
 	}
 	// dieselbe Person darf nicht freigeben
-	if w := e.post(e.h.LabApproveWeb, o, "approve", r1, url.Values{}); locQuery(w, "fehler") == "" || status() != "review" {
+	if w := e.post(e.h.LabApproveWeb, o, "approve", r1, url.Values{"rev": {rev()}}); locQuery(w, "fehler") == "" || status() != "review" {
 		t.Error("Dieselbe Person konnte freigeben")
 	}
-	if w := e.post(e.h.LabRejectWeb, o, "reject", r1, url.Values{"reason": {"selbst"}}); locQuery(w, "fehler") == "" || status() != "review" {
+	if w := e.post(e.h.LabRejectWeb, o, "reject", r1, url.Values{"reason": {"selbst"}, "rev": {rev()}}); locQuery(w, "fehler") == "" || status() != "review" {
 		t.Error("Dieselbe Person konnte zurückweisen")
 	}
 	// Zurückweisen braucht einen Grund
-	if w := e.post(e.h.LabRejectWeb, o, "reject", r2, url.Values{}); locQuery(w, "fehler") == "" || status() != "review" {
+	if w := e.post(e.h.LabRejectWeb, o, "reject", r2, url.Values{"rev": {rev()}}); locQuery(w, "fehler") == "" || status() != "review" {
 		t.Error("Zurückweisen ohne Grund angenommen")
 	}
-	if w := e.post(e.h.LabRejectWeb, o, "reject", r2, url.Values{"reason": {"Messung wiederholen"}}); locQuery(w, "fehler") != "" || status() != "in_test" {
+	if w := e.post(e.h.LabRejectWeb, o, "reject", r2, url.Values{"reason": {"Messung wiederholen"}, "rev": {rev()}}); locQuery(w, "fehler") != "" || status() != "in_test" {
 		t.Fatalf("Zurückweisen: %s %s", w.Header().Get("Location"), status())
 	}
 	if e.id(`SELECT reject_reason FROM lab_orders WHERE id = $1::uuid`, o) != "Messung wiederholen" {
@@ -462,7 +465,7 @@ func TestLabFourEyesAndProtocol(t *testing.T) {
 		t.Error("Protokoll vor der Bewertung erzeugt")
 	}
 	e.post(e.h.LabProposeWeb, o, "propose", r1, url.Values{})
-	if w := e.post(e.h.LabApproveWeb, o, "approve", r2, url.Values{}); locQuery(w, "fehler") != "" || status() != "done" {
+	if w := e.post(e.h.LabApproveWeb, o, "approve", r2, url.Values{"rev": {rev()}}); locQuery(w, "fehler") != "" || status() != "done" {
 		t.Fatalf("Freigabe: %s %s", w.Header().Get("Location"), status())
 	}
 	if e.id(`SELECT result FROM lab_orders WHERE id = $1::uuid`, o) != "ok" {

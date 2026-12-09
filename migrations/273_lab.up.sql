@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS lab_plans (
     description       TEXT NOT NULL DEFAULT '',
     infrastructure_id UUID REFERENCES infrastructure(id) ON DELETE SET NULL,
     department_id     UUID REFERENCES departments(id) ON DELETE SET NULL,
+    -- Abteilungen zur Zeit des Speicherns (eigene Abteilung, sonst die der Anlage): die Sicht bleibt, auch wenn die Anlage gelöscht wird
+    dept_ids          UUID[] NOT NULL DEFAULT '{}',
     -- Ablage der Protokolle: Netzlaufwerk und Unterordner
     drive_id          UUID REFERENCES network_drives(id) ON DELETE SET NULL,
     drive_subfolder   VARCHAR(200) NOT NULL DEFAULT '',
@@ -80,7 +82,9 @@ CREATE TABLE IF NOT EXISTS lab_orders (
     plan_name         VARCHAR(200) NOT NULL DEFAULT '',
     title             VARCHAR(200) NOT NULL,
     infrastructure_id UUID REFERENCES infrastructure(id) ON DELETE SET NULL,
-    pieces            INTEGER NOT NULL DEFAULT 1 CHECK (pieces >= 1 AND pieces <= 100),
+    -- Abteilungen der Anlage zur Zeit des Anlegens (Rückfall: die des Plans): Löschen der Anlage erweitert die Sicht nicht
+    dept_ids          UUID[] NOT NULL DEFAULT '{}',
+    pieces           INTEGER NOT NULL DEFAULT 1 CHECK (pieces >= 1 AND pieces <= 100),
     charge            VARCHAR(120) NOT NULL DEFAULT '',
     due_on            DATE,
     -- applied = beantragt, requested = Probe angefordert, delivered = Probe geliefert (Teil 2);

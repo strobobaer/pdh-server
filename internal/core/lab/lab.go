@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -51,6 +52,19 @@ type Feature struct {
 // Numeric: Merkmal mit Zahlenwert (Messwert oder berechnet).
 func (f Feature) Numeric() bool { return f.Kind == KindMeasure || f.Kind == KindCalc }
 
+var (
+	thousandsDot   = regexp.MustCompile(`^-?\d{1,3}(\.\d{3})+$`)
+	thousandsComma = regexp.MustCompile(`^-?\d{1,3}(,\d{3})+$`)
+)
+
+// thousandsRe: der Teil vor dem Dezimalzeichen besteht aus sauberen Dreiergruppen mit diesem Trenner.
+func thousandsRe(thou string) *regexp.Regexp {
+	if thou == "." {
+		return thousandsDot
+	}
+	return thousandsComma
+}
+
 // ParseNumber liest eine Zahl in deutscher oder englischer Schreibweise:
 // „1,5“, „1.5“, „1.234,5“, „1,234.5“, „-0,25“. Leerzeichen am Rand und als
 // Tausendertrenner werden ignoriert. Ein einzelnes Komma oder ein einzelner Punkt
@@ -64,12 +78,17 @@ func ParseNumber(s string) (float64, error) {
 	switch {
 	case hasComma && hasDot:
 		// das letzte Zeichen von beiden ist das Dezimalzeichen, das andere trennt Tausender
-		if strings.LastIndex(s, ",") > strings.LastIndex(s, ".") {
-			s = strings.ReplaceAll(s, ".", "")
-			s = strings.Replace(s, ",", ".", 1)
-		} else {
-			s = strings.ReplaceAll(s, ",", "")
+		// nur saubere Tausendergruppen („1.234,5“, „1,234.5“); „1.5,3“ ist keine Zahl
+		dec, thou := ",", "."
+		if strings.LastIndex(s, ",") < strings.LastIndex(s, ".") {
+			dec, thou = ".", ","
 		}
+		head := s[:strings.LastIndex(s, dec)]
+		if strings.Count(s, dec) != 1 || !thousandsRe(thou).MatchString(head) {
+			return 0, fmt.Errorf("keine Zahl: %q", s)
+		}
+		s = strings.ReplaceAll(s, thou, "")
+		s = strings.Replace(s, dec, ".", 1)
 	case hasComma:
 		if strings.Count(s, ",") > 1 {
 			return 0, fmt.Errorf("keine Zahl: %q", s)
@@ -256,12 +275,12 @@ func Calculate(fs []Feature, in map[string]Cell) map[string]Cell {
 
 // Stats sind die Kennzahlen eines Merkmals über alle Stücke.
 type Stats struct {
-	N               int
-	Mean, Min, Max  float64
-	S, Cp, Cpk      float64
-	HasS, HasCp     bool
-	HasCpk          bool
-	Note            string // warum S, Cp oder Cpk fehlen
+	N              int
+	Mean, Min, Max float64
+	S, Cp, Cpk     float64
+	HasS, HasCp    bool
+	HasCpk         bool
+	Note           string // warum S, Cp oder Cpk fehlen
 }
 
 // ComputeStats: Mittelwert, Min, Max, Standardabweichung der Stichprobe (n−1), Cp und Cpk.
@@ -273,23 +292,32 @@ func ComputeStats(vals []float64, lower, upper *float64) Stats {
 		return st
 	}
 	st.Min, st.Max = vals[0], vals[0]
-	sum := 0.0
-	for _, v := range vals {
-		sum += v
+	// Welford: stabil auch bei sehr großen oder sehr ähnlichen Werten
+	mean, m2 := 0.0, 0.0
+	for i, v := range vals {
+		d := v - mean
+		mean += d / float64(i+1)
+		m2 += d * (v - mean)
 		st.Min = math.Min(st.Min, v)
 		st.Max = math.Max(st.Max, v)
 	}
-	st.Mean = sum / float64(st.N)
+	st.Mean = mean
+	if math.IsNaN(st.Mean) || math.IsInf(st.Mean, 0) {
+		st.Note = "Mittelwert nicht berechenbar (Zahlenbereich überschritten)"
+		return st
+	}
 	if st.N < 2 {
 		st.Note = "Standardabweichung nicht berechenbar (nur 1 Stück)"
 		return st
 	}
-	ss := 0.0
-	for _, v := range vals {
-		ss += (v - st.Mean) * (v - st.Mean)
+	s := math.Sqrt(m2 / float64(st.N-1))
+	if math.IsNaN(s) || math.IsInf(s, 0) {
+		st.Note = "Standardabweichung nicht berechenbar (Zahlenbereich überschritten)"
+		return st
 	}
-	st.S, st.HasS = math.Sqrt(ss/float64(st.N-1)), true
-	if st.S == 0 {
+	st.S, st.HasS = s, true
+	// Streuung unterhalb der Rechengenauigkeit gilt als keine Streuung
+	if st.S <= 1e-12*math.Max(math.Abs(st.Mean), 1) {
 		st.Note = "Cp und Cpk nicht berechenbar (alle Werte gleich)"
 		return st
 	}
@@ -306,6 +334,15 @@ func ComputeStats(vals []float64, lower, upper *float64) Stats {
 		st.Cpk, st.HasCpk = (st.Mean-*lower)/(3*st.S), true
 	default:
 		st.Note = "Cp und Cpk nicht berechenbar (keine Grenzen)"
+	}
+	if st.HasCp && (math.IsNaN(st.Cp) || math.IsInf(st.Cp, 0)) {
+		st.Cp, st.HasCp = 0, false
+	}
+	if st.HasCpk && (math.IsNaN(st.Cpk) || math.IsInf(st.Cpk, 0)) {
+		st.Cpk, st.HasCpk = 0, false
+	}
+	if !st.HasCpk && st.Note == "" {
+		st.Note = "Cp und Cpk nicht berechenbar (Zahlenbereich überschritten)"
 	}
 	return st
 }
@@ -370,7 +407,7 @@ func Evaluate(fs []Feature, pieces int, values map[string][]Cell, orderMode stri
 				}
 			}
 			v.Checked = pieces - v.Missing
-				ok := !bad
+			ok := !bad
 			if bad || v.Missing == 0 {
 				v.OK = &ok
 			}
@@ -423,7 +460,9 @@ func Evaluate(fs []Feature, pieces int, values map[string][]Cell, orderMode stri
 			default:
 				v.Mode = ModeEach
 			}
-			if v.Failed > 0 || v.Missing == 0 {
+			// Mittelwert und Statistik gelten erst mit allen Werten; nur „jedes Stück“ darf mit
+			// Teilwerten vorzeitig n.i.O. sein (ein Stück außerhalb bleibt außerhalb).
+			if v.Missing == 0 || (v.Failed > 0 && v.Mode == ModeEach) {
 				ok := v.Failed == 0
 				v.OK = &ok
 			}

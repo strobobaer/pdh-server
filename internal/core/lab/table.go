@@ -17,6 +17,10 @@ import (
 const (
 	MaxImportRows = 5000
 	MaxImportCols = 100
+
+	// Excel-Dateien sind gepackt: entpackt höchstens so viel (Schutz vor Zip-Bomben).
+	excelUnzipLimit    = 64 << 20
+	excelUnzipXMLLimit = 24 << 20
 )
 
 // cp1252High: Zeichen 0x80–0x9F der Windows-Zeichentabelle (Rest wie Latin-1).
@@ -40,40 +44,93 @@ func decodeText(b []byte) string {
 	return sb.String()
 }
 
+// detectDelimiter zählt Semikolon, Komma und Tabulator in der ersten Zeile außerhalb von
+// Anführungszeichen (Zeilenumbrüche in Anführungszeichen gehören noch zur ersten Zeile).
+func detectDelimiter(text string) rune {
+	counts := map[rune]int{}
+	inQuote := false
+loop:
+	for _, c := range text {
+		switch {
+		case c == '"':
+			inQuote = !inQuote
+		case inQuote:
+		case c == '\n':
+			break loop
+		case c == ';' || c == ',' || c == '\t':
+			counts[c]++
+		}
+	}
+	delim, best := ';', counts[';']
+	for _, d := range []rune{',', '\t'} {
+		if counts[d] > best {
+			best, delim = counts[d], d
+		}
+	}
+	return delim
+}
+
 // ParseTable liest eine CSV- oder Excel-Datei (.xlsx) als Tabelle aus Texten; die erste Zeile ist
 // die Kopfzeile. Bei CSV erkennt es Semikolon, Komma oder Tabulator sowie UTF-8 und Windows-
 // Zeichensatz. Bei Excel zählt das erste Tabellenblatt, Zahlen kommen ohne Formatierung.
-// Zeilen ohne Inhalt entfallen. Mehr als MaxImportRows Zeilen oder MaxImportCols Spalten
-// weist es ab.
+// Zeilen ohne Inhalt entfallen und zählen nicht zur Grenze. Mehr als MaxImportRows Zeilen oder
+// MaxImportCols Spalten, doppelte Spaltenüberschriften und zu große Excel-Dateien weist es ab.
 func ParseTable(name string, data []byte) ([][]string, error) {
-	var rows [][]string
+	var out [][]string
+	tooMany := false
+	add := func(r []string) error {
+		empty := true
+		for i := range r {
+			r[i] = strings.TrimSpace(r[i])
+			if r[i] != "" {
+				empty = false
+			}
+		}
+		if empty {
+			return nil
+		}
+		if len(r) > MaxImportCols {
+			return fmt.Errorf("Mehr als %d Spalten", MaxImportCols)
+		}
+		if len(out) >= MaxImportRows+1 {
+			tooMany = true
+			return nil
+		}
+		out = append(out, r)
+		return nil
+	}
 	switch strings.ToLower(filepath.Ext(name)) {
 	case ".xlsx", ".xlsm":
-		f, err := excelize.OpenReader(bytes.NewReader(data))
+		f, err := excelize.OpenReader(bytes.NewReader(data), excelize.Options{UnzipSizeLimit: excelUnzipLimit, UnzipXMLSizeLimit: excelUnzipXMLLimit})
 		if err != nil {
-			return nil, errors.New("Die Excel-Datei lässt sich nicht lesen")
+			return nil, errors.New("Die Excel-Datei lässt sich nicht lesen (oder ist entpackt zu groß)")
 		}
 		defer f.Close()
 		sheets := f.GetSheetList()
 		if len(sheets) == 0 {
 			return nil, errors.New("Die Excel-Datei hat kein Tabellenblatt")
 		}
-		rows, err = f.GetRows(sheets[0], excelize.Options{RawCellValue: true})
+		it, err := f.Rows(sheets[0])
 		if err != nil {
 			return nil, errors.New("Das Tabellenblatt lässt sich nicht lesen")
 		}
-	case ".csv", ".txt", ".tsv":
-		text := decodeText(data)
-		first, _, _ := strings.Cut(text, "\n")
-		delim := ';'
-		best := strings.Count(first, ";")
-		for _, d := range []rune{',', '\t'} {
-			if n := strings.Count(first, string(d)); n > best {
-				best, delim = n, d
+		defer it.Close()
+		for it.Next() {
+			cols, err := it.Columns(excelize.Options{RawCellValue: true})
+			if err != nil {
+				return nil, errors.New("Das Tabellenblatt lässt sich nicht lesen")
+			}
+			if err := add(cols); err != nil {
+				return nil, err
+			}
+			if tooMany {
+				break
 			}
 		}
+	case ".csv", ".txt", ".tsv":
+		text := decodeText(data)
 		rd := csv.NewReader(strings.NewReader(text))
-		rd.Comma = delim
+		rd.Comma = detectDelimiter(text)
 		rd.FieldsPerRecord = -1
 		rd.LazyQuotes = true
 		for {
@@ -84,36 +141,40 @@ func ParseTable(name string, data []byte) ([][]string, error) {
 			if err != nil {
 				return nil, errors.New("Die CSV-Datei lässt sich nicht lesen")
 			}
-			rows = append(rows, rec)
-			if len(rows) > MaxImportRows+1 {
+			if err := add(rec); err != nil {
+				return nil, err
+			}
+			if tooMany {
 				break
 			}
 		}
 	default:
 		return nil, errors.New("Nur CSV- oder Excel-Dateien (.csv, .xlsx) können importiert werden")
 	}
-	var out [][]string
-	for _, r := range rows {
-		empty := true
-		for i := range r {
-			r[i] = strings.TrimSpace(r[i])
-			if r[i] != "" {
-				empty = false
-			}
-		}
-		if empty {
-			continue
-		}
-		if len(r) > MaxImportCols {
-			return nil, fmt.Errorf("Mehr als %d Spalten", MaxImportCols)
-		}
-		out = append(out, r)
-	}
-	if len(out) > MaxImportRows+1 {
-		return nil, fmt.Errorf("Mehr als %d Zeilen", MaxImportRows)
+	if tooMany {
+		return nil, fmt.Errorf("Mehr als %d Zeilen – die Datei bitte teilen", MaxImportRows)
 	}
 	if len(out) < 2 {
 		return nil, errors.New("Die Datei braucht eine Kopfzeile und mindestens eine Zeile mit Werten")
 	}
+	if err := checkHeader(out[0]); err != nil {
+		return nil, err
+	}
 	return out, nil
+}
+
+// checkHeader: Spaltenüberschriften dürfen nicht doppelt vorkommen (die Zuordnung hinge sonst am Zufall).
+func checkHeader(h []string) error {
+	seen := map[string]int{}
+	for i, c := range h {
+		k := strings.ToLower(strings.TrimSpace(c))
+		if k == "" {
+			continue
+		}
+		if j, dup := seen[k]; dup {
+			return fmt.Errorf("Die Spaltenüberschrift „%s“ steht doppelt (Spalte %d und %d)", c, j+1, i+1)
+		}
+		seen[k] = i
+	}
+	return nil
 }

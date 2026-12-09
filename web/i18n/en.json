@@ -3007,6 +3007,7 @@
  "Merkmale": "Features",
  "Messmittel für alle Zeilen": "Gauge for all rows",
  "Mindest-Cpk (bei Statistik)": "Minimum Cpk (for statistics)",
+ "Spaltenzuordnung am Prüfplan merken": "Remember column mapping on the test plan",
  "Mittelwert": "Mean",
  "Mittelwert gegen Grenzen": "Mean against limits",
  "Neuer Prüfauftrag": "New test order",

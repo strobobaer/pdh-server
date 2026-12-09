@@ -62,12 +62,12 @@ func labVerdictViews(o lab.Outcome) []labVerdictView {
 			if p == nil {
 				return ""
 			}
-			return labFmtNum(*p, f.Decimals, true)
+			return labFmtNum(*p, 0, false) // so, wie eingegeben (nicht auf die Anzeigestellen gerundet)
 		}
 		vv.Nominal, vv.Lower, vv.Upper = opt(f.Nominal), opt(f.Lower), opt(f.Upper)
-			if f.Kind == lab.KindPassFail {
-				vv.N = v.Checked
-			}
+		if f.Kind == lab.KindPassFail {
+			vv.N = v.Checked
+		}
 		if v.Numeric {
 			vv.ModeLabel = labModeLabels[v.Mode]
 			st := v.Stats
@@ -269,7 +269,7 @@ func renderLabProtocolPDF(p *labProtocol) ([]byte, error) {
 	pdf.Ln(1)
 	mode := labModeLabels[o.EvalMode]
 	if o.EvalMode == lab.ModeStats {
-		mode += ", Mindest-Cpk " + labFmtNum(o.MinCpk, 2, true)
+		mode += ", Mindest-Cpk " + labFmtNum(o.MinCpk, 0, false)
 	}
 	result := labResultLabels[o.Result]
 	if result == "" {
@@ -448,6 +448,22 @@ func (h *Handler) LabProtocolWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	// Zustand, Werte und Freigabe unter einer Teilsperre des Auftrags lesen: Wieder öffnen, Werte ändern
+	// und Löschen (alle mit FOR UPDATE) warten, bis das Protokoll abgelegt ist.
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		labBack(w, r, id, "protocol", "", plainErr(err))
+		return
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM lab_orders WHERE id = $1::uuid FOR SHARE`, id); err != nil {
+		labBack(w, r, id, "protocol", "", plainErr(err))
+		return
+	}
+	if !h.labCan(r, permLabRelease, id) {
+		http.Error(w, "Keine Berechtigung", http.StatusForbidden)
+		return
+	}
 	o, err := h.loadLabOrder(ctx, id)
 	if err != nil {
 		http.NotFound(w, r)
@@ -485,11 +501,17 @@ func (h *Handler) LabProtocolWeb(w http.ResponseWriter, r *http.Request) {
 		labBack(w, r, id, "protocol", "", "Das Protokoll konnte nicht abgelegt werden.")
 		return
 	}
-	if _, err := h.db.Exec(ctx, `INSERT INTO attachments (id, ref_type, ref_id, filename, filepath, mimetype, size_bytes, caption, created_by, doc_kind)
+	if _, err := tx.Exec(ctx, `INSERT INTO attachments (id, ref_type, ref_id, filename, filepath, mimetype, size_bytes, caption, created_by, doc_kind)
 		VALUES (pdh_uuid_v7(), $1, $2::uuid, $3, $4, 'application/pdf', $5, $6, NULLIF($7,'')::uuid, 'protocol')`,
 		refLabOrder, id, name, filepath.ToSlash(rel), len(data), "Prüfprotokoll "+o.Number, uid); err != nil {
 		_ = os.Remove(abs)
 		componentLog("labor").Error().Err(err).Msg("protokoll-anhang")
+		labBack(w, r, id, "protocol", "", "Das Protokoll konnte nicht abgelegt werden.")
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		_ = os.Remove(abs)
+		componentLog("labor").Error().Err(err).Msg("protokoll-anhang abschließen")
 		labBack(w, r, id, "protocol", "", "Das Protokoll konnte nicht abgelegt werden.")
 		return
 	}
