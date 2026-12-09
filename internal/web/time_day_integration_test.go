@@ -186,13 +186,29 @@ func TestTimeDayGapAfterSeconds(t *testing.T) {
 func TestTimeDayDST(t *testing.T) {
 	w := newTWEnv(t)
 	u := w.person("ztdd")
-	for _, c := range []struct{ day string }{{"2026-10-25"}, {"2026-03-29"}} {
+	utc := func(y int, mo time.Month, d, h, mi int) time.Time { return time.Date(y, mo, d, h, mi, 0, 0, time.UTC) }
+	// 25.10.2026: 02:40 MESZ (00:40 UTC) bis 02:10 MEZ (01:10 UTC) – 30 Minuten über die doppelte Stunde.
+	// 29.03.2026: 01:30 MEZ (00:30 UTC) bis 03:30 MESZ (01:30 UTC) – 1 Stunde über die fehlende Stunde.
+	for _, c := range []struct {
+		day      string
+		from, to time.Time
+	}{
+		{"2026-10-25", utc(2026, time.October, 25, 0, 40), utc(2026, time.October, 25, 1, 10)},
+		{"2026-03-29", utc(2026, time.March, 29, 0, 30), utc(2026, time.March, 29, 1, 30)},
+	} {
 		d, _ := time.ParseInLocation("2006-01-02", c.day, workLocation)
-		// 02:40 MESZ bis 02:10 MEZ (25.10.) bzw. 01:30–03:30 über die fehlende Stunde (29.03.)
-		w.entry(u, "Umstellung "+c.day, d.Add(1*time.Hour+30*time.Minute), tptr(d.Add(4*time.Hour)))
+		if c.day == "2026-10-25" && (c.from.In(workLocation).Format("15:04 MST") != "02:40 CEST" || c.to.In(workLocation).Format("15:04 MST") != "02:10 CET") {
+			t.Fatalf("Zeitpunkte falsch: %s – %s", c.from.In(workLocation), c.to.In(workLocation))
+		}
+		w.entry(u, "Umstellung "+c.day, c.from, tptr(c.to))
 		got := w.day(u, d)
 		if !got.DST || len(got.Busy) != 0 || len(got.Free) != 0 || len(got.Entries) != 1 {
 			t.Errorf("%s: dst=%v busy=%v free=%v entries=%d", c.day, got.DST, got.Busy, got.Free, len(got.Entries))
+		}
+		// eine Buchung am selben Tag, die den Eintrag nicht berührt, scheitert nicht als Überschneidung
+		rec := w.req(u, "POST", "/time/manual-web", url.Values{"target_kind": {"other"}, "description": {"x"}, "started_at": {c.day + "T10:00"}, "ended_at": {c.day + "T11:00"}})
+		if rec.Code != http.StatusNoContent {
+			t.Errorf("%s: Buchung 10:00–11:00: %d %s", c.day, rec.Code, rec.Body.String())
 		}
 	}
 	d, _ := time.ParseInLocation("2006-01-02", "2026-03-28", workLocation)

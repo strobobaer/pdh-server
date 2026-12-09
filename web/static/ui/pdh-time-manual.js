@@ -77,7 +77,9 @@
   var seq = 0, qTimer = null;
   // winSeq: Nummer des geöffneten Fensters. Antworten alter Aufrufe (anderes Fenster) ändern den Zustand des neuen
   // Fensters nie; sie merken nur pageStale (die Seite lädt beim Schließen neu, wenn gebucht wurde).
-  var winSeq = 0, pageStale = false, inflight = 0, closePending = false;
+  // pending: Zahl der offenen Aufrufe (Buchen, Rückgängig, Tag laden) über alle Fenster. Nur jobStart/jobEnd ändern
+  // sie, reset() nie. Solange pending > 0, sind Buchen, Rückgängig und Tageswechsel gesperrt.
+  var winSeq = 0, pageStale = false, pending = 0, closePending = false;
   var listSeq = { ref: 0, it: 0 };
   var treeP = null;
   function $(s) { return form ? form.querySelector(s) : null; }
@@ -89,10 +91,33 @@
   function cssq(v) { return typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(v) : String(v).replace(/["\\]/g, '\\$&'); }
   // Unveränderter Inhalt wird nicht neu geschrieben: sonst ersetzt das Neuzeichnen beim blur einer Uhrzeit den Knopf,
   // den der Finger gerade antippt (mousedown → blur → Knopf neu → kein click).
-  function rawSet(box, html) { box.__ftmHtml = null; box.innerHTML = html; }
+  // Wechselt nur die Auswahl (aria-pressed, Klassen, Lage), bleiben Knoten und Knöpfe dieselben: swap gleicht dann
+  // nur die Merkmale ab (morph) statt innerHTML zu ersetzen. Neu geschrieben wird nur, wenn sich Aufbau, data-*-Werte
+  // oder Texte ändern (anderer Tag, andere Einträge, Lücken, Liste).
+  function rawSet(box, html) { box.__ftmHtml = null; box.__ftmKey = null; box.innerHTML = html; }
+  function shape(root) {
+    return [].map.call(root.querySelectorAll('*'), function (el) {
+      var d = [].filter.call(el.attributes, function (a) { return a.name.indexOf('data-') === 0; }).map(function (a) { return a.name + '=' + a.value; }).join(',');
+      return el.tagName + '[' + d + ']' + (el.children.length ? '' : el.textContent);
+    }).join('\n');
+  }
+  function morph(box, html) {
+    var tmp = document.createElement('div');
+    tmp.innerHTML = html;
+    var key = shape(tmp);
+    if (box.__ftmKey !== key) { box.__ftmKey = key; return false; }
+    var olds = box.querySelectorAll('*'), news = tmp.querySelectorAll('*');
+    for (var i = 0; i < news.length; i++) {
+      var o = olds[i], n = news[i], j;
+      for (j = 0; j < n.attributes.length; j++) { var at = n.attributes[j]; if (o.getAttribute(at.name) !== at.value) o.setAttribute(at.name, at.value); }
+      for (j = o.attributes.length - 1; j >= 0; j--) { var nm = o.attributes[j].name; if (!n.hasAttribute(nm)) o.removeAttribute(nm); }
+    }
+    return true;
+  }
   function swap(box, html) {
     if (box.__ftmHtml === html) return;
     box.__ftmHtml = html;
+    if (morph(box, html)) return;
     var a = document.activeElement, key = null;
     if (a && box.contains(a) && a.dataset) {
       for (var i = 0; i < FOCUS_KEYS.length; i++) {
@@ -134,14 +159,13 @@
   function reset() {
     var today = todayISO();
     st = { today: today, day: today, data: null, from: 450, to: 510, gap: null, kind: 'ref',
-      sel: { ref: null, plant: null, fleet: null, it: null }, itDenied: false, last: null, lastMsg: '', booked: false, busy: false, loading: false };
+      sel: { ref: null, plant: null, fleet: null, it: null }, itDenied: false, last: null, lastMsg: '', booked: false, loading: false };
   }
-  // job: ein offener Aufruf (Buchen, Rückgängig). Solange einer läuft, sind Buchen, Rückgängig und Tageswechsel
-  // gesperrt; Schließen wartet, bis er fertig ist, und lädt dann (nach einer Buchung) neu.
-  function jobStart() { inflight++; }
+  // Schließen wartet, bis kein Aufruf mehr offen ist, und lädt dann (nach einer Buchung) neu.
+  function jobStart() { pending++; }
   function jobEnd() {
-    inflight = Math.max(0, inflight - 1);
-    if (inflight === 0 && closePending) {
+    pending = Math.max(0, pending - 1);
+    if (pending === 0 && closePending) {
       closePending = false;
       if (!(dlg && dlg.open)) reloadIfBooked();
     }
@@ -170,6 +194,7 @@
     st.loading = true;
     var rows = $('[data-ftm-rows]');
     if (rows && !st.data) rows.innerHTML = '<div class="ft-empty">' + esc(T('Lädt …')) + '</div>';
+    jobStart();
     draw();
     return fetch('/time/day?d=' + encodeURIComponent(iso), { credentials: 'same-origin', pdhQuiet: true })
       .then(function (r) {
@@ -191,8 +216,12 @@
         say(m, true);
         status('error', T('Nicht geladen'), m);
         draw();
-      });
+      })
+      .then(jobDone(), jobDone());
   }
+  // Ende eines gezählten Aufrufs: erst senken (genau einmal), dann das aktuelle Fenster neu zeichnen
+  // (auch für ein neu geöffnetes Fenster: dessen Knöpfe waren wegen pending > 0 gesperrt)
+  function jobDone() { return function () { jobEnd(); if (st && dlg && dlg.open) draw(); }; }
 
   // ── Zeichnen ──────────────────────────────────────────────────
   function drawDays() {
@@ -219,7 +248,7 @@
     return st.data.entries.filter(function (e) { return st.from < entryEnd(e) && st.to > e.from_min; });
   }
   function reason() {
-    if (st.busy) return T('Lädt …');
+    if (pending > 0) return T('Lädt …');
     if (st.loading) return T('Tag wird geladen');
     if (!st.data) return T('Nicht geladen');
     if (st.to <= st.from) return T('Bis liegt vor Von');
@@ -240,7 +269,7 @@
     var bad = d && !dst ? overlaps(d.busy, st.from, st.to) : false;
     var H = hits();
     var track = $('[data-ftm-track]');
-    if (track && dst) track.innerHTML = '';
+    if (track && dst) rawSet(track, '');
     if (track && !dst) {
       var html = '';
       gaps(d).forEach(function (g) {
@@ -252,8 +281,10 @@
         var b = H.indexOf(e) >= 0, a = pct(e.from_min), z = pct(e.to_min);
         html += '<div class="ft-blk' + (b ? ' is-bad' : '') + (e.running ? ' is-run' : '') + '" style="left:' + a + '%;width:' + Math.max(0.6, z - a) + '%" title="' + esc(e.from + '–' + e.to + ' ' + e.title) + '"><span>' + esc(e.title) + '</span></div>';
       });
-      if (st.to > st.from) html += '<div class="ft-sel' + (bad ? ' is-bad' : '') + '" style="left:' + pct(st.from) + '%;width:' + Math.max(0, pct(st.to) - pct(st.from)) + '%"></div>';
-      track.innerHTML = html;
+      // die Markierung steht immer da (bei Bis ≤ Von ohne Breite), damit der Aufbau gleich bleibt und die Lückenknöpfe
+      // beim Ändern der Auswahl dieselben Knoten bleiben
+      html += '<div class="ft-sel' + (bad ? ' is-bad' : '') + '" style="left:' + pct(st.from) + '%;width:' + Math.max(0, st.to > st.from ? pct(st.to) - pct(st.from) : 0) + '%"></div>';
+      swap(track, html);
     }
     var ax = $('[data-ftm-axis]');
     if (ax && dst) ax.innerHTML = '';
@@ -309,7 +340,7 @@
       if (why) book.title = why; else book.removeAttribute('title');
     }
     var undo = $('[data-ftm-undo]');
-    if (undo) { undo.hidden = !st.last; undo.setAttribute('aria-disabled', st.busy ? 'true' : 'false'); }
+    if (undo) { undo.hidden = !st.last; undo.setAttribute('aria-disabled', pending > 0 ? 'true' : 'false'); }
     // nach einer Buchung ist nichts mehr abzubrechen: „Schließen“ (lädt die Seite neu)
     var cancel = $('.frame-dialog-bar [data-time-close]');
     if (cancel) cancel.textContent = st.booked ? T('Schließen') : T('Abbrechen');
@@ -409,14 +440,13 @@
     if (!window.pdhFrame || typeof window.pdhFrame.formPost !== 'function') return;
     var f = fields(), from = st.from, to = st.to, label = selLabel();
     var win = winSeq, cur = st, day = st.day;
-    st.busy = true; jobStart(); draw();
+    jobStart(); draw();
     status('busy', T('Buche …'));
     window.pdhFrame.formPost('/time/manual-web', f).then(function (r) {
       // eine Buchung, die der Server angenommen hat, bleibt – auch wenn das Fenster inzwischen zu war
       pageStale = true;
       var id = r.headers.get('X-PDH-Time-Id') || null;
       if (win !== winSeq) return null;
-      cur.busy = false;
       cur.last = id;
       cur.booked = true;
       var n = typeof window.pdhNoticeText === 'function' ? window.pdhNoticeText(r.headers.get('X-PDH-Notice')) : '';
@@ -427,21 +457,19 @@
       return loadDay(cur.day);
     }).catch(function (e) {
       if (win !== winSeq) return null;
-      cur.busy = false;
       var m = String(e && e.message || e);
       say(m, true);
       status('error', T('Nicht gebucht'), m);
       return loadDay(cur.day, true);
-    }).then(function () { if (win === winSeq) cur.busy = false; jobEnd(); }, function () { jobEnd(); });
+    }).then(jobDone(), jobDone());
   }
   function undo() {
-    if (!st.last || st.busy) return;
+    if (!st.last || pending > 0) return;
     var id = st.last, win = winSeq, cur = st;
-    st.busy = true; jobStart(); draw();
+    jobStart(); draw();
     fetch('/time/' + encodeURIComponent(id) + '/delete-web', { method: 'DELETE', credentials: 'same-origin', pdhQuiet: true }).then(function (r) {
       if (!r.ok) return readErr(r).then(function (m) { throw new Error(m); });
       if (win !== winSeq) return null;
-      cur.busy = false;
       // nur dieselbe Buchung zurücknehmen lassen – eine neuere bleibt „Rückgängig“-fähig
       if (cur.last === id) cur.last = null;
       cur.lastMsg = T('Buchung zurückgenommen.');
@@ -450,21 +478,20 @@
       return loadDay(cur.day, true);
     }).catch(function (e) {
       if (win !== winSeq) return null;
-      cur.busy = false;
       var m = String(e && e.message || e); say(m, true); status('error', T('Nicht ausgeführt'), m);
-      draw();
-    }).then(function () { if (win === winSeq) { cur.busy = false; draw(); } jobEnd(); }, function () { jobEnd(); });
+    }).then(jobDone(), jobDone());
   }
   function onClose() {
     // läuft noch ein Aufruf, wartet das Schließen auf ihn (jobEnd lädt dann neu, wenn gebucht wurde)
-    if (inflight > 0) { closePending = true; return; }
+    if (pending > 0) { closePending = true; return; }
     reloadIfBooked();
   }
-  function setTime(k, m) {
+  function setTimeState(k, m) {
     st[k] = clampMin(m);
     if (st.gap && (st.from < st.gap[0] || st.from >= st.gap[1] || st.to > st.gap[1])) st.gap = null;
-    draw();
   }
+  function setTime(k, m) { setTimeState(k, m); draw(); }
+  function later(fn) { if (typeof requestAnimationFrame === 'function') requestAnimationFrame(fn); else setTimeout(fn, 0); }
 
   function bind() {
     dlg = document.getElementById('frame-time-manual');
@@ -476,9 +503,9 @@
       var b = e.target.closest('button');
       if (!b || !form.contains(b)) return;
       // Tageswechsel ist gesperrt, solange eine Buchung oder ein Rückgängig läuft
-      if (b.dataset.ftmDay) { if (!b.disabled && !st.busy && b.dataset.ftmDay !== st.day) { say(''); loadDay(b.dataset.ftmDay); } return; }
+      if (b.dataset.ftmDay) { if (!b.disabled && pending === 0 && b.dataset.ftmDay !== st.day) { say(''); loadDay(b.dataset.ftmDay); } return; }
       if (b.dataset.ftmWeek) {
-        if (b.disabled || st.busy) return;
+        if (b.disabled || pending > 0) return;
         var target = addDays(st.day, +b.dataset.ftmWeek);
         if (target > st.today) target = st.today;
         say(''); loadDay(target); return;
@@ -528,16 +555,22 @@
         if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); setTime(x[1], st[x[1]] + (e.key === 'ArrowUp' ? STEP : -STEP)); el.value = fmt(st[x[1]]); try { el.select(); } catch (er) {} }
         else if (e.key === 'Enter') { e.preventDefault(); el.blur(); }
       });
-      // nur neu zeichnen, wenn sich der Wert ändert (sonst ersetzt das Neuzeichnen den gerade angetippten Knopf)
+      // Wert sofort übernehmen, gezeichnet wird erst im nächsten Bild: so wird der Klick auf einen Knopf (pointerup) noch
+      // zugestellt. Die Knöpfe bleiben beim Neuzeichnen dieselben Knoten (swap gleicht nur Merkmale ab).
       el.addEventListener('blur', function () {
-        var m = parseTime(el.value);
-        if (m !== null && clampMin(m) !== st[x[1]]) setTime(x[1], m);
+        var m = parseTime(el.value), changed = false;
+        if (m !== null && clampMin(m) !== st[x[1]]) { setTimeState(x[1], m); changed = true; }
         el.value = fmt(st[x[1]]);
+        if (changed) later(draw);
       });
     });
     form.addEventListener('input', function (e) {
       var q = e.target.dataset && e.target.dataset.ftmQ;
-      if (q) { clearTimeout(qTimer); qTimer = setTimeout(function () { st.sel[q] = null; loadList(q); draw(); }, 250); return; }
+      if (q) {
+        // Antworten der vorigen Eingabe sofort verwerfen (nicht erst nach der Entprellzeit); bei einem Zeichen Liste leeren
+        listSeq[q]++;
+        if (q === 'ref' && (e.target.value || '').trim().length === 1) { var lb = $('[data-ftm-list="ref"]'); if (lb) { lb.__items = null; rawSet(lb, ''); } }
+        clearTimeout(qTimer); qTimer = setTimeout(function () { st.sel[q] = null; loadList(q); draw(); }, 250); return; }
       if (e.target.id === 'ftm-note') draw();
     });
     // Auswahl im Anlagen-Picker (verstecktes Feld meldet change)

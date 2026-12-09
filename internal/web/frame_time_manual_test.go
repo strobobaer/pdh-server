@@ -231,25 +231,25 @@ func TestTimeManualScriptRaces(t *testing.T) {
 		t.Error("Buchen ist während des Ladens nicht gesperrt (Grund „Tag wird geladen“)")
 	}
 	book := between(js, "function book() {", "function undo() {")
-	for _, want := range []string{"jobStart()", "win !== winSeq", "pageStale = true", "jobEnd()"} {
+	for _, want := range []string{"jobStart()", "win !== winSeq", "pageStale = true", "jobDone()"} {
 		if !strings.Contains(book, want) {
 			t.Errorf("book: %q fehlt", want)
 		}
 	}
 	undo := between(js, "function undo() {", "function onClose() {")
-	for _, want := range []string{"st.busy", "jobStart()", "win !== winSeq", "if (cur.last === id) cur.last = null;", "jobEnd()"} {
+	for _, want := range []string{"pending > 0", "jobStart()", "win !== winSeq", "if (cur.last === id) cur.last = null;", "jobDone()"} {
 		if !strings.Contains(undo, want) {
 			t.Errorf("undo: %q fehlt", want)
 		}
 	}
-	if cl := between(js, "function onClose() {", "\n  }\n"); !strings.Contains(cl, "inflight > 0") || !strings.Contains(cl, "closePending = true") {
+	if cl := between(js, "function onClose() {", "\n  }\n"); !strings.Contains(cl, "pending > 0") || !strings.Contains(cl, "closePending = true") {
 		t.Error("Schließen wartet nicht auf den offenen Aufruf")
 	}
 	if !strings.Contains(js, "winSeq++") {
 		t.Error("Öffnen zählt die Fenster-Nummer nicht hoch")
 	}
 	days := between(js, "if (b.dataset.ftmDay) {", "if (b.dataset.ftmGap)")
-	if strings.Count(days, "st.busy") < 2 {
+	if strings.Count(days, "pending") < 2 {
 		t.Error("Tages- und Wochenwechsel sind während eines Auftrags nicht gesperrt")
 	}
 	list := between(js, "function loadList(kind) {", "// ── Anlagen-Picker")
@@ -270,6 +270,49 @@ func TestTimeManualScriptRaces(t *testing.T) {
 	blur := between(js, "el.addEventListener('blur'", "});")
 	if strings.Contains(blur, "draw()") {
 		t.Error("blur zeichnet immer neu")
+	}
+	if !strings.Contains(blur, "later(draw)") {
+		t.Error("blur zeichnet nicht erst im nächsten Bild")
+	}
+}
+
+// Sperre 0.82.142 (vereinfacht): eine modulweite Zählung offener Aufrufe; reset() setzt sie nie zurück, nichts gibt sie
+// an anderer Stelle frei. Auswahlwechsel ersetzt keine Knöpfe (morph statt innerHTML).
+func TestTimeManualScriptPendingAndMorph(t *testing.T) {
+	js := readTimeManualJS(t)
+	if strings.Contains(js, "st.busy") || strings.Contains(js, "busy:") || strings.Contains(js, "inflight") {
+		t.Error("alter Sperr-Mechanismus (busy/inflight) ist noch im Skript")
+	}
+	if strings.Count(js, "pending++") != 1 || strings.Count(js, "pending = Math.max(0, pending - 1)") != 1 {
+		t.Error("pending wird nicht nur in jobStart/jobEnd geändert")
+	}
+	if rs := between(js, "function reset() {", "// Schließen wartet"); strings.Contains(rs, "pending") {
+		t.Error("reset() fasst pending an")
+	}
+	// jeder Aufruf zählt und senkt genau einmal in der letzten then-Stufe
+	if n := strings.Count(js, ".then(jobDone(), jobDone())"); n != 3 {
+		t.Errorf("Buchen, Rückgängig und Tag laden senken nicht je einmal (%d)", n)
+	}
+	if n := strings.Count(js, "jobStart();"); n != 3 {
+		t.Errorf("jobStart in %d Stellen, erwartet 3 (Buchen, Rückgängig, Tag laden)", n)
+	}
+	book := between(js, "function book() {", "function undo() {")
+	if !strings.Contains(book, "return loadDay(cur.day)") || strings.Index(book, "return loadDay(") > strings.Index(book, ".then(jobDone()") {
+		t.Error("Buchen schließt das Nachladen des Tages nicht in dieselbe Kette ein")
+	}
+	if !strings.Contains(between(js, "function reason() {", "function draw() {"), "pending > 0") {
+		t.Error("Buchen ist während offener Aufrufe nicht gesperrt")
+	}
+	if !strings.Contains(js, "function morph(box, html)") || !strings.Contains(between(js, "function swap(box, html) {", "var a = document.activeElement"), "morph(box, html)") {
+		t.Error("swap gleicht bei gleichem Aufbau nicht nur Merkmale ab")
+	}
+	draw := between(js, "function draw() {", "// ── Listen")
+	if strings.Contains(draw, "track.innerHTML = html") || !strings.Contains(draw, "swap(track, html)") {
+		t.Error("Zeitstrahl und Lückenknöpfe werden bei jeder Auswahl ersetzt")
+	}
+	in := between(js, "form.addEventListener(\x27input\x27", "// Auswahl im Anlagen-Picker")
+	if !strings.Contains(in, "listSeq[q]++") || !strings.Contains(in, "length === 1") {
+		t.Error("Suchnummer wird nicht schon beim Eintippen erhöht")
 	}
 }
 
