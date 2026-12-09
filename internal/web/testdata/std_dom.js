@@ -27,7 +27,8 @@ function build(opts) {
   const status = [];
   const calls = { drop: [], copyTo: [], post: [], run: [], href: '' };
   const group = el({ 'data-std-group': '', 'data-std-kind': opts.kind || 'infrastructure', 'data-std-sel': opts.sel || '', 'data-std-name': opts.name || '' });
-  const btn = (key, why, clip) => el({ 'data-std': key, 'data-why-idle': why, 'data-std-clip': clip || '', title: key, 'aria-label': key });
+  if (opts.into !== undefined) group.attrs['data-std-into'] = opts.into;
+  const btn = (key, why, clip) => el({ 'data-std': key, 'data-why-idle': why, 'data-std-clip': clip || '', title: key, 'aria-label': key, 'data-why-right': 'kein Recht' });
   const buttons = { save: btn('save', 'nichts zu speichern'), copy: btn('copy', 'erst markieren'), paste: btn('paste', 'erst kopieren', opts.kind || 'infrastructure'),
     cut: btn('cut', 'erst markieren'), mark: btn('mark', 'erst markieren') };
   const created = [];
@@ -63,7 +64,7 @@ function build(opts) {
       run: (k, a) => calls.run.push([k, a]),
       formPost: (u, o) => { calls.post.push([u, o]); return Promise.resolve(); },
     },
-    pdhTreeDrop: (id, target) => { calls.drop.push([id, target]); return Promise.resolve(opts.dropOK !== false); },
+    pdhTreeDrop: (id, target) => { calls.drop.push([id, target]); return opts.dropErr ? Promise.reject(new Error(opts.dropErr)) : Promise.resolve(opts.dropOK !== false); },
     confirm: () => true,
     addEventListener() {},
     setInterval() { return 1; },
@@ -105,6 +106,72 @@ function build(opts) {
   await new Promise((r) => setTimeout(r, 5));
   assert.ok(!('pdh.clip' in t.store), 'Ablage nach dem Verschieben leer');
 
+  // Verschieben nicht bestätigt (Fehler des Servers oder abgebrochen): die Ablage bleibt, bei Fehler nennt die Statusleiste den Grund
+  t = build({ sel: 'ziel', dropErr: 'Keine Berechtigung für das Ziel' });
+  t.store['pdh.clip'] = JSON.stringify({ mode: 'cut', kind: 'infrastructure', id: 'quelle', label: 'Q', parent: '' });
+  t.win.pdhStd.run('paste', '', t.buttons.paste);
+  await new Promise((r) => setTimeout(r, 5));
+  assert.ok('pdh.clip' in t.store, 'Ablage bleibt nach Fehler');
+  assert.deepStrictEqual(t.status[t.status.length - 1], ['error', 'Keine Berechtigung für das Ziel']);
+  t = build({ sel: 'ziel', dropOK: false });
+  t.store['pdh.clip'] = JSON.stringify({ mode: 'cut', kind: 'infrastructure', id: 'quelle', label: 'Q', parent: '' });
+  t.win.pdhStd.run('paste', '', t.buttons.paste);
+  await new Promise((r) => setTimeout(r, 5));
+  assert.ok('pdh.clip' in t.store, 'Ablage bleibt, wenn nicht bestätigt');
+
+  // Einfügen je Art der Ablage: der Server nennt, wohin was darf (data-std-into)
+  const clipOf = (mode) => JSON.stringify({ mode, kind: 'infrastructure', id: 'q', label: '', parent: '' });
+  t = build({ sel: 'ziel', into: 'copy' });
+  t.store['pdh.clip'] = clipOf('cut');
+  t.win.pdhStd.refresh();
+  assert.strictEqual(t.buttons.paste.attrs['aria-disabled'], 'true', 'Verschieben nicht erlaubt: Einfügen grau');
+  assert.strictEqual(t.buttons.paste.attrs.title, 'kein Recht', 'Grund ist der Rechte-Grund');
+  t.win.pdhStd.run('paste', '', t.buttons.paste);
+  assert.strictEqual(t.calls.drop.length, 0, 'ohne Recht wird nichts gesendet');
+  assert.strictEqual(t.status[t.status.length - 1][0], 'error');
+  t.store['pdh.clip'] = clipOf('copy');
+  t.win.pdhStd.refresh();
+  assert.ok(!t.buttons.paste.attrs['aria-disabled'], 'Kopieren erlaubt: Einfügen frei');
+  t = build({ sel: '', into: '-' });
+  t.store['pdh.clip'] = clipOf('copy');
+  t.win.pdhStd.refresh();
+  assert.strictEqual(t.buttons.paste.attrs['aria-disabled'], 'true', 'ganz oben nicht erlaubt');
+
+  // Markierter Knoten im Baum: Rechte je Zeile (data-std-can)
+  const pickNode = (t, can) => {
+    const row = el({});
+    const node = el({ 'data-tree-node': 'k1', 'data-tree-name': 'K', 'data-tree-parent': '', 'data-std-can': can }, { querySelector(s) { return s === '[data-tree-row]' ? row : null; } });
+    const root = el({ 'data-std-pick': 'infrastructure' });
+    const target = el({}, { closest(s) { return s.indexOf('data-std-pick') >= 0 ? root : (s === '[data-tree-node]' ? node : null); } });
+    t.doc.listeners.click.forEach((f) => f({ target }));
+    return row;
+  };
+  t = build({ sel: '' });
+  t.store['pdh.clip'] = clipOf('cut');
+  let row = pickNode(t, '-');
+  assert.strictEqual(row.attrs['aria-current'], 'true', 'Auswahl auch für Vorlesegeräte');
+  assert.strictEqual(t.buttons.cut.attrs['aria-disabled'], 'true', 'Ausschneiden grau ohne Recht am Knoten');
+  assert.strictEqual(t.buttons.mark.attrs['aria-disabled'], 'true', 'Vormerken grau ohne Recht am Knoten');
+  assert.strictEqual(t.buttons.paste.attrs['aria-disabled'], 'true', 'Einfügen grau ohne Recht am Ziel');
+  assert.ok(!t.buttons.copy.attrs['aria-disabled'], 'Kopieren merkt nur – frei');
+  t.win.pdhStd.run('mark', 'infrastructure', t.buttons.mark);
+  assert.strictEqual(t.calls.post.length, 0, 'Vormerken ohne Recht sendet nichts');
+  t = build({ sel: '' });
+  t.store['pdh.clip'] = clipOf('cut');
+  pickNode(t, 'cut mark into');
+  assert.ok(!t.buttons.cut.attrs['aria-disabled'] && !t.buttons.mark.attrs['aria-disabled'] && !t.buttons.paste.attrs['aria-disabled'], 'mit Recht alles frei');
+
+  // Dialog der Löschvormerkung: Beschriftung am Feld, Rolle und Titel
+  t = build({ sel: 'n1', name: 'Halle', reason: 'x', onDialog(d) {
+    assert.strictEqual(d.attrs.role, 'dialog');
+    assert.strictEqual(d.attrs['aria-labelledby'], 'std-mark-title');
+    const form = d.children[0];
+    const lab = form.children.find((c) => c.tag === 'label'), ta = form.children.find((c) => c.tag === 'textarea');
+    assert.ok(lab.htmlFor && lab.htmlFor === ta.id, 'Label gehört zum Textfeld');
+    d.close('cancel');
+  } });
+  t.win.pdhStd.run('mark', 'infrastructure');
+  await new Promise((r) => setTimeout(r, 5));
   // Einfügen nach Kopieren: Seite kopiert, andere Art wird ignoriert
   t = build({ sel: 'ziel' });
   let got = null;

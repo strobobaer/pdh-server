@@ -36,6 +36,7 @@ func stdKeyName(k stdKey) string { return "std-" + string(k) }
 // Ablage); Absent = Taste weglassen (nur Cockpit und Aktion).
 type stdItem struct {
 	Label, Tip, Href, Arg, Why, Idle, Clip string
+	NoRight                                string // Grund, wenn pdh-std.js die Taste wegen fehlenden Rechts am Eintrag bzw. Ziel sperrt
 	Menu                                   []ribbonItem
 	Absent                                 bool
 }
@@ -46,7 +47,10 @@ type stdEdit struct {
 	Kind    string // Art für die Zwischenablage: "infrastructure", "storage", "part", "" = keine
 	Sel     string // markierte Kennung, "" = keine
 	SelName string // Anzeigename der Markierung
-	Item    map[stdKey]stdItem
+	// Into: wohin „Einfügen“ an der Auswahl des Servers (ohne Auswahl: ganz oben) darf – Wörter
+	// „cut“ (verschieben) und „copy“ (kopieren), „-“ = nirgends, "" = unbeschränkt (der Server prüft immer)
+	Into string
+	Item map[stdKey]stdItem
 }
 
 // stdDefaults: Beschriftung und Symbol je Taste.
@@ -65,7 +69,7 @@ var stdDefaults = map[stdKey]struct{ Label, Icon string }{
 func standardEditGroup(b *BaseData, s *stdEdit) ribbonGroup {
 	g := ribbonGroup{Label: tr(b.Lang, "Bearbeiten"), Std: true, Items: stdBar(b, s)}
 	if s != nil {
-		g.StdKind, g.StdSel, g.StdName = s.Kind, s.Sel, s.SelName
+		g.StdKind, g.StdSel, g.StdName, g.StdInto = s.Kind, s.Sel, s.SelName, s.Into
 	}
 	return g
 }
@@ -86,7 +90,7 @@ func stdBar(b *BaseData, s *stdEdit) []ribbonItem {
 		if label == "" {
 			label = tr(b.Lang, d.Label)
 		}
-		it := ribbonItem{Key: stdKeyName(k), Label: label, Icon: d.Icon, Std: k, Clip: si.Clip, Idle: si.Idle,
+		it := ribbonItem{Key: stdKeyName(k), Label: label, Icon: d.Icon, Std: k, Clip: si.Clip, Idle: si.Idle, NoRight: si.NoRight,
 			Href: si.Href, Arg: si.Arg, Tip: si.Tip, Menu: si.Menu, Primary: k == stdNew}
 		if si.Why != "" {
 			it.Why = si.Why // grau mit Grund, ohne Ziel

@@ -31,7 +31,18 @@
     if (picked) return picked;
     var g = group();
     var id = g ? g.getAttribute('data-std-sel') || '' : '';
-    return { id: id, name: g ? g.getAttribute('data-std-name') || '' : '', parent: '' };
+    return { id: id, name: g ? g.getAttribute('data-std-name') || '' : '', parent: '', can: null };
+  }
+
+  // Rechte am markierten Eintrag: der Server schreibt sie je Zeile in data-std-can („cut mark into“;
+  // fehlt das Attribut, entscheidet allein der Server). Für die vom Server gewählte Auswahl (Lager)
+  // und für „ganz oben“ steht data-std-into an der Gruppe („cut copy“, „-“ = nirgends; fehlt = unbeschränkt).
+  function words(v) { return String(v || '').split(/\s+/).filter(function (x) { return x && x !== '-'; }); }
+  function mayDo(s, what) { return s.can === null || words(s.can).indexOf(what) >= 0; }
+  function mayInto(s, mode) {          // mode: 'cut' (verschieben) | 'copy' (kopieren)
+    if (s.can !== null) return words(s.can).indexOf('into') >= 0;
+    var g = group(), v = g ? g.getAttribute('data-std-into') : null;
+    return v === null || words(v).indexOf(mode) >= 0;
   }
 
   // ── Zwischenablage ─────────────────────────────────────────────
@@ -78,8 +89,8 @@
   }
 
   // Taste grau mit Grund bzw. frei – nur Tasten mit data-why-idle (die übrigen entscheidet der Server)
-  function setIdle(el, idle) {
-    var why = el.getAttribute('data-why-idle') || '';
+  function setIdle(el, idle, whyOverride) {
+    var why = whyOverride || el.getAttribute('data-why-idle') || '';
     if (el.getAttribute('data-title0') === null) el.setAttribute('data-title0', el.getAttribute('title') || '');
     var label = el.getAttribute('aria-label') || '';
     if (el.getAttribute('data-label0') === null) el.setAttribute('data-label0', label);
@@ -95,13 +106,20 @@
   function refresh() {
     var s = sel(), c = clip.get(), d = dirty(), k = kind();
     $$('.ribbon-group[data-std-group] [data-why-idle], .fbar [data-why-idle]').forEach(function (el) {
-      var key = el.getAttribute('data-std'), idle = false;
+      var key = el.getAttribute('data-std'), idle = false, why = '', right = el.getAttribute('data-why-right') || '';
       switch (key) {
         case 'save': case 'cancel': idle = !d; break;
-        case 'copy': case 'cut': case 'mark': idle = !s.id; break;
-        case 'paste': idle = !c || c.kind !== (el.getAttribute('data-std-clip') || k); break;
+        case 'copy': idle = !s.id; break;
+        case 'cut': case 'mark':
+          idle = !s.id;
+          if (!idle && !mayDo(s, key)) { idle = true; why = right; }
+          break;
+        case 'paste':
+          idle = !c || c.kind !== (el.getAttribute('data-std-clip') || k);
+          if (!idle && !mayInto(s, c.mode)) { idle = true; why = right; }
+          break;
       }
-      setIdle(el, idle);
+      setIdle(el, idle, idle ? why : '');
     });
     markCut();
   }
@@ -111,11 +129,12 @@
     return new Promise(function (resolve) {
       var d = document.createElement('dialog');
       d.className = 'frame-dialog';
+      d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-labelledby', 'std-mark-title');
       var f = document.createElement('form'); f.method = 'dialog';
-      var h = document.createElement('h3'); h.textContent = T('Zum Löschen vormerken');
+      var h = document.createElement('h3'); h.id = 'std-mark-title'; h.textContent = T('Zum Löschen vormerken');
       var p = document.createElement('p'); p.textContent = '„' + name + '“';
-      var lab = document.createElement('label'); lab.className = 'form-label'; lab.textContent = T('Grund für die Löschvormerkung');
-      var ta = document.createElement('textarea'); ta.className = 'form-input'; ta.rows = 2; ta.maxLength = 500; ta.required = true;
+      var lab = document.createElement('label'); lab.className = 'form-label'; lab.htmlFor = 'std-mark-reason'; lab.textContent = T('Grund für die Löschvormerkung');
+      var ta = document.createElement('textarea'); ta.id = 'std-mark-reason'; ta.className = 'form-input'; ta.rows = 2; ta.maxLength = 500; ta.required = true;
       var bar = document.createElement('div'); bar.className = 'frame-dialog-bar';
       var no = document.createElement('button'); no.type = 'button'; no.className = 'btn'; no.textContent = T('Abbrechen');
       var ok = document.createElement('button'); ok.type = 'submit'; ok.className = 'btn btn-primary'; ok.textContent = T('Vormerken');
@@ -140,10 +159,18 @@
     if (typeof window.pdhRememberNote === 'function') window.pdhRememberNote(msg);
   }
 
+  // fehlt das Recht am Ziel, sagt die Statusleiste warum (Grund vom Server in data-why-right)
+  function denyInto(s, mode, el) {
+    if (mayInto(s, mode)) return false;
+    status('error', el && el.getAttribute && el.getAttribute('data-why-right') || T('Erst einen Eintrag markieren.'));
+    return true;
+  }
+
   // ── Behandler ──────────────────────────────────────────────────
   var run = {
-    'new': function (arg) {
+    'new': function (arg, el) {
       var a = String(arg || ''), s = sel();
+      if (a === 'call:new' && denyInto(s, 'copy', el)) return;
       if (a.indexOf('show:') === 0) { window.pdhFrame.run('show', a.slice(5)); return; }
       if (a.indexOf('create:') === 0 && typeof window.pdhCreate === 'function') { window.pdhCreate(a.slice(7)); return; }
       if (a === 'call:new' && reg.newItem) { reg.newItem(s.id); return; }
@@ -171,9 +198,15 @@
       if (!c || c.kind !== ((el && el.getAttribute('data-std-clip')) || kind())) return;
       if (c.mode === 'cut') {
         if (typeof window.pdhTreeDrop !== 'function') return;
-        window.pdhTreeDrop(c.id, s.id).then(function (moved) { if (moved) clip.clear(); });
+        if (denyInto(s, 'cut', el)) return;
+        // die Ablage bleibt, bis der Server das Verschieben bestätigt hat; bei einem Fehler nennt die Statusleiste den Grund
+        var drop;
+        try { drop = Promise.resolve(window.pdhTreeDrop(c.id, s.id)); } catch (e) { drop = Promise.reject(e); }
+        drop.then(function (moved) { if (moved) clip.clear(); })
+          .catch(function (err) { status('error', err && err.message ? err.message : String(err)); });
         return;
       }
+      if (denyInto(s, 'copy', el)) return;
       if (reg.copyTo) { reg.copyTo(c, s.id); clip.clear(); return; }
       var a = String(arg || '');
       if (a.indexOf('url:') === 0) {
@@ -182,10 +215,11 @@
         location.href = a.slice(4) + q;
       }
     },
-    bulk: function () { if (reg.bulk) reg.bulk(sel().id); },
-    mark: function (arg) {
+    bulk: function (arg, el) { var s = sel(); if (reg.bulk && !denyInto(s, 'copy', el)) reg.bulk(s.id); },
+    mark: function (arg, el) {
       var s = sel(), module = String(arg || '');
       if (!s.id || !module) { status('error', T('Erst einen Eintrag markieren.')); return; }
+      if (!mayDo(s, 'mark')) { status('error', el && el.getAttribute && el.getAttribute('data-why-right') || T('Erst einen Eintrag markieren.')); return; }
       askReason(s.name || s.id).then(function (reason) {
         if (reason === null) return;
         var go = function () {
@@ -221,8 +255,11 @@
     var node = e.target.closest('[data-tree-node]');
     if (!node) return;
     $$('.std-sel').forEach(function (n) { n.classList.remove('std-sel'); });
-    picked = { id: node.getAttribute('data-tree-node'), name: node.getAttribute('data-tree-name') || '', parent: node.getAttribute('data-tree-parent') || '' };
-    (node.querySelector('[data-tree-row]') || node).classList.add('std-sel');
+    picked = { id: node.getAttribute('data-tree-node'), name: node.getAttribute('data-tree-name') || '', parent: node.getAttribute('data-tree-parent') || '', can: node.getAttribute('data-std-can') };
+    $$('[data-std-pick] [aria-current=true]').forEach(function (n) { n.removeAttribute('aria-current'); });
+    var prow = node.querySelector('[data-tree-row]') || node;   // Zustand auch für Vorlesegeräte
+    prow.setAttribute('aria-current', 'true');
+    prow.classList.add('std-sel');
     refresh();
   });
   // Tastatur: Zeilen der Baumauswahl fokussierbar, Enter/Leertaste wählt aus

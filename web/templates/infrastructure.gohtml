@@ -195,7 +195,7 @@ if(location.hash === '#setup-catalog'){ const d = document.getElementById('setup
   </div>
 </div>
 {{else}}
-<div class="infra-node" data-id="{{.ID}}" data-tree-node="{{.ID}}" data-tree-parent="{{.ParentID}}" data-tree-name="{{.Name}}"{{if .Construction}} data-construction{{end}} style="margin-bottom:6px">
+<div class="infra-node" data-id="{{.ID}}" data-tree-node="{{.ID}}" data-tree-parent="{{.ParentID}}" data-tree-name="{{.Name}}"{{with .StdCan}} data-std-can="{{.}}"{{end}}{{if .Construction}} data-construction{{end}} style="margin-bottom:6px">
   <div class="infra-row" data-tree-row style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;border:1px solid var(--border)"
     data-rx data-rx-title="{{.Name}}" data-rx-view="/infrastructure/{{.ID}}" data-rx-edit="/infrastructure/{{.ID}}?tab=master">
     <button type="button" class="tree-grip" data-tree-grip onclick="event.stopPropagation()" title="{{t "Zum Verschieben ziehen"}}" aria-label="{{t "Zum Verschieben ziehen"}}"><i class="ti ti-grip-vertical"></i></button>

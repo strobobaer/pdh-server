@@ -120,7 +120,9 @@
   }
 
   // ── Speichern ────────────────────────────────────────────────────────────
-  function send(root, id, parent, from, undo) {
+  // rethrow: der Aufrufer (Einfügen nach Ausschneiden, pdh-std.js) zeigt den Fehler selbst und
+  // leert die Ablage erst nach der Antwort des Servers
+  function send(root, id, parent, from, undo, rethrow) {
     var body = new URLSearchParams({ parent: parent, from: from });
     return fetch(root.getAttribute('data-tree-move') + encodeURIComponent(id) + '/move', {
       method: 'POST', body: body, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' }
@@ -133,7 +135,12 @@
         sessionStorage.setItem(KEY, JSON.stringify({ base: root.getAttribute('data-tree-move'), id: id, back: j.from || '', now: parent, msg: j.message || '', undo: !!undo }));
       } catch (e) { /* ohne Speicher: keine Meldung nach dem Neuladen */ }
       location.reload();
-    }).catch(function (err) { window.alert(err.message || String(err)); });
+      return true;
+    }).catch(function (err) {
+      if (rethrow) throw err;
+      window.alert(err.message || String(err));
+      return false;
+    });
   }
 
   function moveNode(node, target) {
@@ -154,9 +161,10 @@
     var target = targetId ? nodeByID(root, targetId) : null;
     if (targetId && !target) { window.alert(pdhT('Der Eintrag ist hier nicht zu sehen.')); return Promise.resolve(false); }
     if (!allowed(node, target)) { window.alert(pdhT('Dorthin lässt sich nicht verschieben.')); return Promise.resolve(false); }
+    // true erst, wenn der Server das Verschieben bestätigt hat; ein Fehler kommt als Ablehnung
     return ask(node, target).then(function (ok) {
-      if (ok) send(root, idOf(node), target ? idOf(target) : '', node.getAttribute('data-tree-parent') || '', false);
-      return ok;
+      if (!ok) return false;
+      return send(root, idOf(node), target ? idOf(target) : '', node.getAttribute('data-tree-parent') || '', false, true);
     });
   };
 

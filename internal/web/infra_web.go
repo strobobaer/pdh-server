@@ -70,6 +70,9 @@ type InfraNodeView struct {
 	CostCenterNumber string
 	CostCenterName   string
 	Children         []InfraNodeView
+	// StdCan: was die Person an diesem Knoten mit den Standardtasten darf (nur Seite „Infrastruktur“,
+	// infraStdRights): „cut“ ausschneiden, „mark“ zum Löschen vormerken, „into“ hier einfügen (Ziel).
+	StdCan string
 
 	// Projektmodus (markConstruction, construction_tree.go): Construction = im Bau; Locked = für
 	// die Person gesperrt (nur Name und Typ, keine Unteranlagen, kein Verweis). Projekt und
@@ -234,6 +237,10 @@ func (h *Handler) Infrastructure(w http.ResponseWriter, r *http.Request) {
 	data.AllNodes = flattenNodes(data.Tree, "", "")
 	if tagIDs := h.categoryFilterIDs(r, "infrastructure"); tagIDs != nil {
 		data.Tree = pruneInfraTree(data.Tree, tagIDs) // Pfad zu Treffern bleibt sichtbar
+	}
+	if data.NewFrame {
+		h.infraStdRights(r, data.Tree)
+		data.infraInto = h.infraStdInto(r)
 	}
 	data.Stats = infraTypeCounts(data.AllNodes) // nur Sichtbares zählen (Anlagen im Bau, Abteilungen)
 	data.DueObligations = h.dueObligationsFor(r)

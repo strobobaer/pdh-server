@@ -139,6 +139,8 @@ func (h *Handler) recordDepartmentsBatch(ctx context.Context, refType string, id
 		q = `SELECT storage_node_id::text, department_id::text FROM storage_department WHERE storage_node_id = ANY($1::uuid[])`
 	case "part":
 		q = `SELECT part_id::text, department_id::text FROM spare_part_department WHERE part_id = ANY($1::uuid[]) ORDER BY 1, 2`
+	case "infrastructure":
+		q = `SELECT infrastructure_id::text, department_id::text FROM infrastructure_department WHERE infrastructure_id = ANY($1::uuid[])`
 	case gaugeRef:
 		q = `SELECT gauge_id::text, department_id::text FROM gauge_department WHERE gauge_id = ANY($1::uuid[])`
 	case labOrderRef:

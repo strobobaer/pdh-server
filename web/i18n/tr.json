@@ -3336,5 +3336,7 @@
  "Bitte einen Grund eintragen.": "Lütfen bir gerekçe girin.",
  "Änderungen verwerfen?": "Değişiklikler silinsin mi?",
  "Erst einen Eintrag markieren.": "Önce bir kayıt seçin.",
- "Zum Löschen vorgemerkt.": "Silinmek üzere işaretlendi."
+ "Zum Löschen vorgemerkt.": "Silinmek üzere işaretlendi.",
+ "Dafür fehlt das Recht an diesem Eintrag.": "Bu kayıt için yetkiniz yok.",
+ "Dafür fehlt das Recht am Ziel.": "Hedef için yetkiniz yok."
 }

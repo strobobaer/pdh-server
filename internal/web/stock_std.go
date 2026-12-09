@@ -3,6 +3,7 @@ package web
 import (
 	"fmt"
 	"net/url"
+	"strings"
 )
 
 // Standardtasten der Lagerseiten (Entwurf 4.1, 0.82.145): ersetzt die frühere Gruppe „Neu“ und
@@ -91,7 +92,26 @@ func stockStd(b *BaseData, f *stockFrame, part, node string) *stdEdit {
 			cp.Tip = fmt.Sprintf(l("„%s“ kopieren – danach unter einem anderen Ort einfügen"), f.NodeName)
 		}
 		s.Item[stdCopy], s.Item[stdCut] = cp, cut
-		s.Item[stdPaste] = stdItem{Idle: l("Erst einen Ort kopieren oder ausschneiden."), Clip: "storage", Arg: "url:/storage"}
+		// Einfügen nach Art der Ablage: Verschieben (NodeMove, ohne Auswahl ganz oben: Bearbeiten
+		// irgendwo), Kopieren legt unter dem Ziel an (NodeAdd, ganz oben: NewNode) – getrennt, damit
+		// die Taste grau bleibt, wenn nur die andere Aktion erlaubt ist; der Server prüft beim Absenden
+		var into []string
+		moveHere, copyHere := acts.NodeMove.OK, acts.NodeAdd.OK
+		if node == "" {
+			moveHere, copyHere = acts.Bulk.OK, acts.NewNode.OK
+		}
+		if moveHere {
+			into = append(into, "cut")
+		}
+		if copyHere {
+			into = append(into, "copy")
+		}
+		s.Into = "-"
+		if len(into) > 0 {
+			s.Into = strings.Join(into, " ")
+		}
+		s.Item[stdPaste] = stdItem{Idle: l("Erst einen Ort kopieren oder ausschneiden."), Clip: "storage", Arg: "url:/storage",
+			NoRight: l("Dafür fehlt das Recht am Ziel.")}
 		if !acts.NodeMove.OK && !acts.NodeCopy.OK && !acts.NewNode.OK { // ohne jedes Recht nichts einzufügen
 			s.Item[stdPaste] = stdItem{Why: why(acts.NodeMove)}
 		}

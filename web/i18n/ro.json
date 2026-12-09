@@ -3336,5 +3336,7 @@
  "Bitte einen Grund eintragen.": "Introduceți un motiv.",
  "Änderungen verwerfen?": "Renunțați la modificări?",
  "Erst einen Eintrag markieren.": "Mai întâi selectați o intrare.",
- "Zum Löschen vorgemerkt.": "Marcat pentru ștergere."
+ "Zum Löschen vorgemerkt.": "Marcat pentru ștergere.",
+ "Dafür fehlt das Recht an diesem Eintrag.": "Nu ai dreptul pentru această intrare.",
+ "Dafür fehlt das Recht am Ziel.": "Nu ai dreptul pentru destinație."
 }

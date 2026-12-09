@@ -30,6 +30,7 @@ type ribbonItem struct {
 	Std              stdKey // Standardtaste (ribbon_std.go): data-std, pdh-std.js schaltet sie nach Stand
 	Clip             string // Art, die die Ablage haben muss, damit „Einfügen“ geht (data-std-clip)
 	Idle             string // Grund, solange pdh-std.js die Taste nicht freigibt (data-why-idle)
+	NoRight          string // Grund, wenn die Person am markierten Eintrag bzw. am Ziel kein Recht hat (data-why-right)
 }
 
 type ribbonGroup struct {
@@ -38,6 +39,7 @@ type ribbonGroup struct {
 	Std             bool   // Standardgruppe „Bearbeiten“ (ribbon_std.go): bis 1180 px als Leiste im Formular
 	StdKind, StdSel string // Art und markierte Kennung der Seite (data-std-kind, data-std-sel)
 	StdName         string // Anzeigename der Markierung (data-std-name)
+	StdInto         string // wohin „Einfügen“ an der Auswahl des Servers bzw. ganz oben darf: „cut copy“, „-“ = nirgends, "" = Attribut fehlt (data-std-into)
 }
 
 type ribbonTab struct {

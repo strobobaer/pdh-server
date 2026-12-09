@@ -3336,5 +3336,7 @@
  "Bitte einen Grund eintragen.": "Please enter a reason.",
  "Änderungen verwerfen?": "Discard changes?",
  "Erst einen Eintrag markieren.": "First select an entry.",
- "Zum Löschen vorgemerkt.": "Marked for deletion."
+ "Zum Löschen vorgemerkt.": "Marked for deletion.",
+ "Dafür fehlt das Recht an diesem Eintrag.": "You do not have the permission for this entry.",
+ "Dafür fehlt das Recht am Ziel.": "You do not have the permission for the target."
 }

@@ -3336,5 +3336,7 @@
  "Bitte einen Grund eintragen.": "Внесете причина.",
  "Änderungen verwerfen?": "Да се отфрлат ли промените?",
  "Erst einen Eintrag markieren.": "Прво означете запис.",
- "Zum Löschen vorgemerkt.": "Означено за бришење."
+ "Zum Löschen vorgemerkt.": "Означено за бришење.",
+ "Dafür fehlt das Recht an diesem Eintrag.": "Немате право за овој запис.",
+ "Dafür fehlt das Recht am Ziel.": "Немате право за целта."
 }

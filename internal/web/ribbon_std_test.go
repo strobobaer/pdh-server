@@ -1,6 +1,8 @@
 package web
 
 import (
+	"net/url"
+	"os"
 	"strings"
 	"testing"
 )
@@ -208,5 +210,74 @@ func TestStockRibbonStd(t *testing.T) {
 		if it, _ := stdByKey(b, a.Std, k); it.Why == "" {
 			t.Errorf("ohne Recht: %s nicht grau", k)
 		}
+	}
+}
+
+// Rechte am markierten Knoten bzw. am Ziel (Nachbesserung 0.82.145): der Server meldet je Knoten
+// „cut mark into“, an der Gruppe wohin Einfügen darf; ohne Recht bleiben die Tasten grau mit Grund.
+func TestInfraStdRightsAttributes(t *testing.T) {
+	if infraStdCan(true) != "cut mark into" || infraStdCan(false) != "-" {
+		t.Fatalf("infraStdCan: %q / %q", infraStdCan(true), infraStdCan(false))
+	}
+	tpl := readTemplate(t, "infrastructure.gohtml")
+	if !strings.Contains(tpl, `data-std-can="{{.}}"`) {
+		t.Error("Knoten der Infrastruktur tragen keine Rechte (data-std-can)")
+	}
+	b := &BaseData{Lang: "de", NewFrame: true, CanEditInfra: true, infraInto: "-"}
+	s := infraStd(b)
+	g := standardEditGroup(b, s)
+	if g.StdInto != "-" {
+		t.Errorf("ganz oben ohne Recht: StdInto %q", g.StdInto)
+	}
+	for _, k := range []stdKey{stdCut, stdMark, stdPaste, stdBulk, stdNew} {
+		if it, _ := stdByKey(b, s, k); it.NoRight == "" {
+			t.Errorf("%s ohne Grund für fehlendes Recht", k)
+		}
+	}
+	shell := readTemplate(t, "widgets/frame_new.gohtml")
+	for _, a := range []string{`data-std-into="{{.}}"`, `data-why-right="{{.}}"`} {
+		if !strings.Contains(shell, a) {
+			t.Errorf("Rahmen zeichnet %s nicht", a)
+		}
+	}
+}
+
+// Im Lager gilt Einfügen je Art: Verschieben (NodeMove), Kopieren legt unter dem Ziel an (NodeAdd);
+// ganz oben Bearbeiten irgendwo bzw. Anlegen irgendwo. Getrennt, damit die Taste grau bleibt, wenn
+// nur die andere Aktion erlaubt ist.
+func TestStockStdPasteByKind(t *testing.T) {
+	into := func(perms ...string) string {
+		have := map[string]bool{}
+		for _, p := range perms {
+			have[p] = true
+		}
+		can := func(p string) bool { return have[p] }
+		acts := buildStockActs(stockActInput{Page: "storage", Sel: stockSel{NodeID: srNode}, Lang: "de", Can: can, Anywhere: can, CanNode: can, BookOK: true})
+		b := &BaseData{Lang: "de", Page: "inventory", NewFrame: true, navCan: can, reqQuery: url.Values{}}
+		b.Stock = &stockFrame{Page: "storage", Sel: stockSel{NodeID: srNode}, NodeName: "Regal A", Acts: acts}
+		return standardEditGroup(b, pageActions(b).Std).StdInto
+	}
+	if got := into("inventory.edit"); got != "cut" {
+		t.Errorf("nur Bearbeiten: %q", got)
+	}
+	if got := into("inventory.create"); got != "copy" {
+		t.Errorf("nur Anlegen: %q", got)
+	}
+	if got := into("inventory.edit", "inventory.create"); got != "cut copy" {
+		t.Errorf("beides: %q", got)
+	}
+	if got := into(); got != "-" {
+		t.Errorf("nichts: %q", got)
+	}
+}
+
+// Der klassische Rahmen kennt „?ziel=“ nicht: das Ziel gilt nur im neuen Rahmen.
+func TestStorageCopyTargetNewFrameOnly(t *testing.T) {
+	src, err := os.ReadFile("handler.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(src), "data.NewFrame && data.CopyNode != nil && bareUUIDRe.MatchString(t)") {
+		t.Error("CopyTarget muss auf den neuen Rahmen begrenzt sein")
 	}
 }

@@ -64,6 +64,7 @@ type BaseData struct {
 	quickOwn      map[string][]string    // eigene Schnellstart-Auswahl je Bereich (quickstart.go)
 	quickFirm     map[string][]string    // Schnellstart-Vorgabe der Firma je Bereich
 	reqPath       string                 // aufgerufene Adresse (Seitenvorlage der Detail-, Aktions- und Druckseiten)
+	infraInto     string                 // Seite Infrastruktur: wohin „Einfügen“ ohne markierten Knoten darf (stdEdit.Into, infra_std_rights.go)
 	coreSec       map[string]bool        // Abschnitte der Core-Einstellungen (coreSectionsFor); CoreSection fragt ab
 	reqQuery      url.Values             // Abfrage der Adresse (z. B. gewählte Vorlage auf „Seitenaufbau“)
 	Title         string
@@ -3782,8 +3783,8 @@ func (h *Handler) StoragePage(w http.ResponseWriter, r *http.Request) {
 	data.NewOpen = q.Get("neu") != ""
 	if id := q.Get("kopieren"); bareUUIDRe.MatchString(id) {
 		data.CopyNode = findStorageNodeView(full, id) // nur sichtbare Orte
-		if t := q.Get("ziel"); data.CopyNode != nil && bareUUIDRe.MatchString(t) && findStorageNodeView(full, t) != nil {
-			data.CopyTarget = t // „Einfügen“ nach „Kopieren“: das Formular hat das Ziel schon gewählt (der Server prüft beim Absenden neu)
+		if t := q.Get("ziel"); data.NewFrame && data.CopyNode != nil && bareUUIDRe.MatchString(t) && findStorageNodeView(full, t) != nil {
+			data.CopyTarget = t // „Einfügen“ nach „Kopieren“ (nur neuer Rahmen; der klassische bleibt wie er war): das Formular hat das Ziel schon gewählt, der Server prüft beim Absenden neu
 		}
 	}
 	h.fillStorageRootDept(r, &data)

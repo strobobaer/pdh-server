@@ -18,6 +18,11 @@ im Kapitel „Versionen & Updates“ an.
 - Neue Oberfläche: Im Band Start stehen nur noch **Neu** (Assistent) und **Zuweisen** (als Auswahl: offene Vorgänge ohne Zuweisung, diesen Vorgang zuweisen); Speichern und Abbrechen der Startseite stehen nur noch in der Gruppe Bearbeiten, „Zuweisen“ nicht mehr zusätzlich im Band der Vorgänge.
 - Infrastruktur und Lager (Lagerorte, Ersatzteile, Lagerbewegungen) haben die Gruppe Bearbeiten: Ein Eintrag im Baum lässt sich kopieren, ausschneiden und an anderer Stelle einfügen; Ausschneiden und Einfügen verschiebt über dieselbe geprüfte Route wie das Ziehen im Baum, mit Nachfrage und Rückgängig. „Zum Löschen vormerken“ fragt nach einem Grund.
 
+### Behoben
+- Ausschneiden, Zum Löschen vormerken und Einfügen werden erst frei, wenn du am markierten Eintrag bzw. am Ziel das Recht hast – sonst grau mit Grund. Im Lager passt Einfügen zur Art der Ablage (Verschieben, Kopieren, ganz oben).
+- Einfügen nach Ausschneiden: Die Ablage bleibt, bis der Server das Verschieben bestätigt hat; bei einem Fehler nennt die Statusleiste den Grund.
+- Löschvormerkung: Das Textfeld hat seine Beschriftung, der Dialog ist für Vorlesegeräte benannt, der markierte Eintrag im Baum wird als aktuell gemeldet.
+
 ## [0.82.145] – 2026-12-09
 
 ### Neu
