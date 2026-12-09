@@ -366,7 +366,7 @@
 <div class="rec-pane" data-pane="timebook">
   <div class="card" id="infra-timebook">
     <div class="card-title"><span><i class="ti ti-clock-hour-4"></i> {{t "Zeitbuchungen"}}</span></div>
-    <div class="tt-wrap" hx-get="/time/ziel/infra/{{.Node.ID}}" hx-trigger="revealed" hx-swap="innerHTML"><p class="rec-sub">{{t "Wird geladen …"}}</p></div>
+    <div class="tt-wrap" hx-get="/time/ziel/infra/{{.Node.ID}}" hx-trigger="load" hx-swap="innerHTML"><p class="rec-sub">{{t "Wird geladen …"}}</p></div>
   </div>
 </div>
 

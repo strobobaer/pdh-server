@@ -117,7 +117,7 @@
     <!-- Gebuchte Zeit: Summe gesamt und Einzelbuchungen (time_target.go) -->
     <div class="card" id="it-timebook">
       <div class="card-title"><span><i class="ti ti-clock-hour-4"></i> Gebuchte Zeit</span></div>
-      <div class="tt-wrap tt-card" hx-get="/time/ziel/it/{{.Asset.ID}}" hx-trigger="revealed" hx-swap="innerHTML"><p class="rec-sub">Wird geladen …</p></div>
+      <div class="tt-wrap tt-card" hx-get="/time/ziel/it/{{.Asset.ID}}" hx-trigger="load" hx-swap="innerHTML"><p class="rec-sub">Wird geladen …</p></div>
     </div>
 
     <!-- Bearbeiten -->
