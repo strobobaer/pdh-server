@@ -244,7 +244,6 @@ func (a *updateAgent) windowTick(ctx context.Context, now time.Time) {
 	if cluster || !started || a.singleJobActive() {
 		a.windowUpdate(func(s *windowState) { s.LastResult = result })
 	}
-	// Zusatzdienste: Stufe 1 hat keine Automatik – im Wartungsfenster läuft für sie nichts (nur der Knopf).
 }
 
 const (

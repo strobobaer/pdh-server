@@ -1,13 +1,12 @@
 package main
 
-// Updates der Zusatzdienste: Erkennung („alle und neu dazukommende“), Abfrage neuer Versionen und Stand für die
-// Karte. Der Agent listet bei jeder Statusabfrage (Zwischenspeicher svcStatTTL) alle Docker-Container außer denen mit
-// eigenem Update und kurzlebigen, dazu Ollama als Programm.
+// Zusatzdienste: Erkennung („alle und neu dazukommende“), Abfrage neuer Versionen und Stand für die Karte. Der Agent
+// listet bei jeder Statusabfrage (Zwischenspeicher svcStatTTL) alle Docker-Container außer denen mit eigenem Update und
+// kurzlebigen, dazu Ollama als Programm. Er meldet nur – verändert wird nichts.
 
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"log"
 	"path"
 	"regexp"
@@ -89,7 +88,7 @@ func svcPortOf(s svcService, spec svcHealthSpec) int {
 	return c.Ports[spec.CPort]
 }
 
-// svcHealthURL: Adresse für die Gesundheitsprüfung; "" = keine bekannt.
+// svcHealthURL: Adresse für die Versionsabfrage beim Programm selbst; "" = keine bekannt.
 func svcHealthURL(s svcService) string {
 	spec, ok := svcSpecOf(s.Ref)
 	if s.Script == "codeserver" {
@@ -177,10 +176,7 @@ func (a *updateAgent) svcDetect(ctx context.Context, fresh bool) ([]svcService, 
 	return out, nil
 }
 
-const svcReportReason = "Dieser Container wurde nicht vom PDH angelegt (z. B. mit docker run) – das PDH zeigt nur die Version an."
-
-// svcComposeReason: Compose-Dienste werden in Stufe 1 nur gemeldet.
-const svcComposeReason = "Dieser Dienst gehört zu einem Compose-Projekt – das PDH meldet neue Versionen, das Update machen Sie von Hand (Handbuch, Kapitel „Updates der Zusatzdienste“)."
+const svcReportReason = "Dieser Container wurde nicht mit Docker Compose oder vom PDH angelegt (z. B. mit docker run) – das PDH zeigt die Version und die neueste Version an."
 
 // svcClassify setzt Art, Grund und Anzeige.
 func (a *updateAgent) svcClassify(ctx context.Context, ops svcOps, s *svcService) {
@@ -211,13 +207,11 @@ func (a *updateAgent) svcClassify(ctx context.Context, ops svcOps, s *svcService
 		return
 	}
 	if s.Ref.Registry == "localhost" || strings.HasPrefix(s.Ref.Registry, "localhost:") || s.Ref.Tag == "local" {
-		s.Reason = "Das Image wird lokal gebaut – das PDH kann es nicht aktualisieren."
+		s.Reason = "Das Image wird lokal gebaut – dafür gibt es keine Abfrage neuer Versionen."
 		return
 	}
 	if c.Project != "" && c.Service != "" {
-		// Compose-Dienste (n8n, pgAdmin, neue Dienste): Stufe 1 meldet nur neue Versionen. Der Agent liest und schreibt
-		// keine Compose-Dateien; das Update macht der Anwender von Hand (Handbuch).
-		s.Art, s.Reason = svcArtCompose, svcComposeReason
+		s.Art = svcArtCompose
 		if body := a.svcHealthBody(ctx, ops, *s); body != "" {
 			s.ProgVersion = body
 		}
@@ -249,7 +243,11 @@ func (a *updateAgent) svcHealthBody(ctx context.Context, ops svcOps, s svcServic
 
 // ── Abfrage neuer Versionen ───────────────────────────────────────────────
 
-var errSvcJustChecked = svcFixed("Gerade erst geprüft")
+// svcCheckable: Dienste, für die es eine Abfrage gibt (alle mit auswertbarem Image außer lokal gebauten und solchen mit
+// einem anderen Grund, sowie Ollama als Programm).
+func svcCheckable(s svcService) bool {
+	return s.Art == svcArtBinary || (s.RefOK && !(s.Art == svcArtReportOn && s.Reason != svcReportReason && s.Reason != ""))
+}
 
 // svcCheck fragt Registry bzw. GitHub für alle Dienste. force = Knopf (Mindestabstand svcCheckMin), sonst nur,
 // was älter als svcCheckTTL ist. Ohne Internet: Fehler im Eintrag, keine Zeile im Protokoll außer einer je Tag.
@@ -265,7 +263,7 @@ func (a *updateAgent) svcCheck(ctx context.Context, force bool) (string, error) 
 		return "", err
 	}
 	a.svc.checkAt = now
-	_, st := a.svcSnapshot()
+	st := a.svcSnapshot()
 	src := a.svcSrcOf()
 	var releases []svcRelease
 	relDone, relErr := false, error(nil)
@@ -277,11 +275,12 @@ func (a *updateAgent) svcCheck(ctx context.Context, force bool) (string, error) 
 			break
 		}
 		if !force {
-			if e := st.Services[s.Key]; e != nil && !e.Check.At.IsZero() && now.Sub(e.Check.At) < svcCheckTTL && e.Check.Err == "" {
+			if e := st.Services[s.Key]; e != nil && !e.Check.At.IsZero() && now.Sub(e.Check.At) < svcCheckTTL && e.Check.Err == "" &&
+				e.Check.ForInst == s.Installed && (!e.Check.Moving || e.Check.ForID == s.C.ImageID) {
 				continue
 			}
 		}
-		res := svcCheckRes{At: now}
+		res := svcCheckRes{At: now, ForInst: s.Installed, ForID: s.C.ImageID}
 		switch {
 		case s.Art == svcArtBinary:
 			if !relDone {
@@ -292,8 +291,12 @@ func (a *updateAgent) svcCheck(ctx context.Context, force bool) (string, error) 
 				res.Err = svcErrText(relErr)
 				break
 			}
+			if len(releases) == 0 {
+				res.Err = "Von GitHub kamen keine lesbaren Veröffentlichungen von Ollama (mit Prüfsumme)"
+				break
+			}
 			a.svcPickRelease(s, releases, &res)
-		case s.RefOK && !(s.Art == svcArtReportOn && s.Reason != svcReportReason && s.Reason != ""):
+		case svcCheckable(s):
 			if s.Moving {
 				d, err := src.ManifestDigest(ctx, s.Ref)
 				if err != nil {
@@ -301,9 +304,18 @@ func (a *updateAgent) svcCheck(ctx context.Context, force bool) (string, error) 
 					break
 				}
 				res.Moving, res.NewDigest = true, d
-				if ld, err := a.svcOpsOf().LocalDigest(ctx, s.Ref.String()); err == nil {
-					res.LocalDig = ld
+				// Verglichen wird mit dem Image, das wirklich läuft (nicht mit dem lokalen Namen, der inzwischen auf ein
+				// anderes Image zeigen kann).
+				ref := s.C.ImageID
+				if ref == "" {
+					ref = s.Ref.String()
 				}
+				ld, lerr := a.svcOpsOf().LocalDigest(ctx, ref)
+				if lerr != nil || ld == "" {
+					res.Err = "Der Stand des laufenden Images lässt sich nicht bestimmen (lokal gebaut oder nicht aus einer Registry)"
+					break
+				}
+				res.LocalDig = ld
 				break
 			}
 			k := tagKey{s.Ref.Registry, s.Ref.Repo}
@@ -318,6 +330,10 @@ func (a *updateAgent) svcCheck(ctx context.Context, force bool) (string, error) 
 			}
 			if e := tagErr[k]; e != nil {
 				res.Err = svcErrText(e)
+				break
+			}
+			if len(tags) == 0 {
+				res.Err = "Die Registry nennt keine Versionen für dieses Image"
 				break
 			}
 			p := svcPickLatest(s.Ref.Tag, tags)
@@ -342,8 +358,14 @@ func (a *updateAgent) svcCheck(ctx context.Context, force bool) (string, error) 
 					e.FirstSeen[dk] = now
 				}
 			}
-			if res.Err != "" { // eine Fehlmeldung ersetzt das letzte gute Ergebnis nicht
-				e.Check.At, e.Check.Err = res.At, res.Err
+			if res.Err != "" {
+				// Eine Fehlmeldung ersetzt das letzte gute Ergebnis nicht – solange es für dieselbe installierte Version
+				// und dasselbe laufende Image gilt; sonst bleibt nur die Fehlmeldung.
+				if e.Check.ForInst == res.ForInst && e.Check.ForID == res.ForID {
+					e.Check.At, e.Check.Err = res.At, res.Err
+				} else {
+					e.Check = svcCheckRes{At: res.At, Err: res.Err, ForInst: res.ForInst, ForID: res.ForID}
+				}
 				return
 			}
 			e.Check = res
@@ -356,12 +378,13 @@ func (a *updateAgent) svcCheck(ctx context.Context, force bool) (string, error) 
 func (a *updateAgent) svcPickRelease(s svcService, rels []svcRelease, res *svcCheckRes) {
 	rv, ok := svcParseVer(s.Installed)
 	if !ok {
+		res.Err = "Die installierte Version von Ollama ist nicht lesbar"
 		return
 	}
 	var best, bestSame svcVer
 	for _, r := range rels {
 		v, ok := svcParseVer(r.Version)
-		if !ok || r.URL == "" || r.SHA256 == "" || !svcVerLess(rv, v) {
+		if !ok || !svcSHARe.MatchString(r.SHA256) || !svcVerLess(rv, v) {
 			continue
 		}
 		if res.Latest == "" || svcVerLess(best, v) {
@@ -379,55 +402,34 @@ func (a *updateAgent) svcPickRelease(s svcService, rels []svcRelease, res *svcCh
 // ── Stand für die Karte ───────────────────────────────────────────────────
 
 const (
-	svcStAktuell     = "aktuell"
-	svcStNeu         = "neu"
-	svcStHaupt       = "hauptversion"
-	svcStGescheitert = "gescheitert"
-	svcStMelden      = "nur-melden"
-	svcStUngeprueft  = "ungeprueft"
-	svcStLaeuft      = "laeuft"
-	svcStGestoppt    = "gestoppt"
-	svcStGestoert    = "gestoert"
+	svcStAktuell    = "aktuell"
+	svcStNeu        = "neu"
+	svcStHaupt      = "hauptversion"
+	svcStMelden     = "nur-melden"
+	svcStUngeprueft = "ungeprueft"
+	svcStFehler     = "pruefung-fehlgeschlagen"
+	svcStGestoppt   = "gestoppt"
 )
 
-type svcFailedView struct {
-	Version string    `json:"version"`
-	Reason  string    `json:"reason"`
-	At      time.Time `json:"at"`
-}
-
 type svcItemView struct {
-	Key         string         `json:"key"`
-	Title       string         `json:"title"`
-	Art         string         `json:"art"`
-	Reason      string         `json:"reason"`
-	Image       string         `json:"image"`
-	Running     bool           `json:"running"`
-	Installed   string         `json:"installed"`
-	ProgVersion string         `json:"prog_version"`
-	Latest      string         `json:"latest"`
-	LatestAt    time.Time      `json:"latest_at"`
-	Target      string         `json:"target"` // Version, die der Knopf einspielt
-	Moving      bool           `json:"moving"`
-	Major       bool           `json:"major"`
-	State       string         `json:"state"`
-	Failed      *svcFailedView `json:"failed"`
-	Previous    string         `json:"previous"`
-	CheckedAt   time.Time      `json:"checked_at"`
-	CheckErr    string         `json:"check_err"`
-	LastRun     *svcLastRun    `json:"last_run"`
-}
-
-type svcJobView struct {
-	ID        string    `json:"id"`
-	Kind      string    `json:"kind"`
-	Service   string    `json:"service"`
-	Title     string    `json:"title"`
-	Step      string    `json:"step"`
-	StepText  string    `json:"step_text"`
-	From      string    `json:"from"`
-	To        string    `json:"to"`
-	StartedAt time.Time `json:"started_at"`
+	Key         string        `json:"key"`
+	Title       string        `json:"title"`
+	Art         string        `json:"art"`
+	Reason      string        `json:"reason"`
+	Image       string        `json:"image"`
+	Running     bool          `json:"running"`
+	Installed   string        `json:"installed"`
+	ProgVersion string        `json:"prog_version"`
+	Latest      string        `json:"latest"`
+	LatestAt    time.Time     `json:"latest_at"`
+	Target      string        `json:"target"` // Version, auf die der Befehl lautet
+	Moving      bool          `json:"moving"`
+	Major       bool          `json:"major"`
+	State       string        `json:"state"`
+	CheckedAt   time.Time     `json:"checked_at"`
+	CheckErr    string        `json:"check_err"`
+	Steps       []svcCmdStep  `json:"steps"`     // fertiger Befehl bzw. Schritte (nur bei neuer Version)
+	StepsErr    string        `json:"steps_err"` // z. B. „Befehl nicht sicher darstellbar“
 }
 
 type svcStatusResp struct {
@@ -437,10 +439,8 @@ type svcStatusResp struct {
 	Docker    bool          `json:"docker"`
 	Reason    string        `json:"reason"`
 	Items     []svcItemView `json:"items"`
-	Job       *svcJobView   `json:"job"`
-	LastRun   *svcLastRun   `json:"last_run"`
-	Broken    []string      `json:"broken"` // Titel der Dienste, die nach einem Update gestört sind
-	Newer     int           `json:"newer"`  // Zahl der Dienste mit neuer Version (für das Schild)
+	Newer     int           `json:"newer"`   // Zahl der Dienste mit neuer Version (für das Schild)
+	Pending   []string      `json:"pending"` // deren Titel (für den Hinweis in der Statusleiste)
 	Err       string        `json:"err"`
 	CheckedAt time.Time     `json:"checked_at"`
 }
@@ -479,18 +479,7 @@ func (a *updateAgent) svcCodeServerVersion(ctx context.Context, ops svcOps, c sv
 	return v
 }
 
-// svcReleased: Erscheinungsdatum der Version, sonst der Zeitpunkt des ersten Sehens.
-func svcReleased(e *svcEntry, version string, published time.Time) time.Time {
-	if !published.IsZero() && published.Year() > 2000 {
-		return published
-	}
-	if e != nil {
-		return e.FirstSeen[version]
-	}
-	return time.Time{}
-}
-
-func (a *updateAgent) svcView(s svcService, e *svcEntry, job svcJob) svcItemView {
+func (a *updateAgent) svcView(s svcService, e *svcEntry) svcItemView {
 	v := svcItemView{Key: s.Key, Title: s.Title, Art: s.Art, Reason: s.Reason, Image: s.Ref.String(), Running: s.C.Running,
 		Installed: s.Installed, ProgVersion: s.ProgVersion, Moving: s.Moving}
 	if !s.RefOK {
@@ -504,17 +493,12 @@ func (a *updateAgent) svcView(s svcService, e *svcEntry, job svcJob) svcItemView
 	}
 	ck := e.Check
 	v.CheckedAt, v.CheckErr = ck.At, ck.Err
-	v.LastRun = e.LastRun
-	if e.Previous != nil && svcUpdatable(s.Art) && e.Previous.To == s.Installed && e.Previous.Keep != "" || e.Previous != nil && s.Art == svcArtBinary && e.Previous.To == s.Installed && e.Previous.ProgSHA != "" {
-		v.Previous = e.Previous.Version
-	}
-	failedOf := func(ver string) *svcFailedView {
-		for _, f := range e.Failed {
-			if f.Version == ver {
-				return &svcFailedView{Version: f.Version, Reason: f.Reason, At: f.At}
-			}
-		}
-		return nil
+	// Ein Ergebnis gilt nur für das, womit verglichen wurde: lief inzwischen eine andere Version bzw. ein anderes
+	// Image, ist es veraltet (kein „aktuell“ und keine alte Anleitung).
+	stale := !ck.At.IsZero() && (ck.ForInst != s.Installed || (ck.Moving && ck.ForID != s.C.ImageID))
+	if stale {
+		ck = svcCheckRes{}
+		v.CheckedAt, v.CheckErr = time.Time{}, ""
 	}
 	switch {
 	case ck.Moving:
@@ -522,7 +506,6 @@ func (a *updateAgent) svcView(s svcService, e *svcEntry, job svcJob) svcItemView
 			v.Latest = "neuer Stand von " + s.Ref.Tag
 			v.Target = "digest:" + svcShortDigest(ck.NewDigest)
 			v.LatestAt = e.FirstSeen[v.Target]
-			v.Failed = failedOf(v.Target)
 		}
 	case ck.Latest != "":
 		v.Latest, v.LatestAt, v.Major = ck.Latest, ck.LatestAt, ck.Major
@@ -530,128 +513,89 @@ func (a *updateAgent) svcView(s svcService, e *svcEntry, job svcJob) svcItemView
 			v.LatestAt = e.FirstSeen[ck.Latest]
 		}
 		v.Target = ck.Latest
-		v.Failed = failedOf(v.Target)
 	}
 	switch {
-	case job.open() && job.Service == s.Key:
-		v.State = svcStLaeuft
-	case s.Art == svcArtReportOn && v.Target == "":
-		v.State = svcStMelden
-	case !s.C.Running && s.Art != svcArtBinary && !s.C.Restarting:
-		v.State = svcStGestoppt
-	case s.Art == svcArtBinary && !s.C.Running:
-		v.State = svcStGestoppt
-	case v.Target != "" && v.Failed != nil:
-		v.State = svcStGescheitert
 	case v.Target != "" && v.Major:
 		v.State = svcStHaupt
 	case v.Target != "":
 		v.State = svcStNeu
 	case ck.At.IsZero():
 		v.State = svcStUngeprueft
-	case s.Art == svcArtReportOn:
+		if s.Art == svcArtReportOn && !svcCheckable(s) {
+			v.State = svcStMelden
+		}
+	case ck.Err != "":
+		v.State = svcStFehler
+	case s.Art == svcArtReportOn && !svcCheckable(s):
 		v.State = svcStMelden
+	case !s.C.Running && !s.C.Restarting:
+		v.State = svcStGestoppt
 	default:
 		v.State = svcStAktuell
 	}
-	if lr := e.LastRun; lr != nil && (lr.Outcome == svcOutBroken || lr.Outcome == svcOutUnclear) && v.State != svcStLaeuft {
-		if !s.C.Running {
-			v.State = svcStGestoert
-		}
+	if v.Target != "" {
+		v.Steps, v.StepsErr = a.svcSteps(s, v.Target)
 	}
 	return v
 }
 
-func svcJobViewOf(j svcJob, title string) *svcJobView {
-	if !j.open() {
-		return nil
-	}
-	return &svcJobView{ID: j.ID, Kind: j.Kind, Service: j.Service, Title: title, Step: j.Step, StepText: svcStepTexts[j.Step],
-		From: j.From, To: j.To, StartedAt: j.StartedAt}
-}
-
-// svcAvailable: Docker-Betrieb und Verbund sind ausgeschlossen (wie cloudflared).
+// svcAvailable: im Docker-Betrieb gibt es keine Meldung (wie cloudflared); im Verbund gilt sie für diesen Server.
 func (a *updateAgent) svcAvailable(ctx context.Context) (ok bool, reason string, cluster bool) {
 	if a.mode != "systemd" {
 		return false, dockerNotAvailMsg, false
 	}
-	_, cl, err := a.haCluster(ctx)
-	switch {
-	case err != nil:
-		return false, "pdh-ha antwortet nicht – bitte später erneut", false
-	case cl:
-		return false, "Im Verbund kommt das Update der Zusatzdienste mit einer späteren Version.", true
+	if _, cl, err := a.haCluster(ctx); err == nil && cl {
+		cluster = true
 	}
-	return true, "", false
+	return true, "", cluster
 }
 
-// svcBuildStatus baut den Stand. Ohne Auftrag und bei veralteter Prüfung stößt er im Hintergrund eine Abfrage an.
+// svcBuildStatus baut den Stand. Bei veralteter Prüfung stößt er im Hintergrund eine Abfrage an.
 func (a *updateAgent) svcBuildStatus(ctx context.Context, short bool) svcStatusResp {
-	j, st := a.svcSnapshot()
-	r := svcStatusResp{OK: true, Items: []svcItemView{}, Broken: []string{}}
+	st := a.svcSnapshot()
+	r := svcStatusResp{OK: true, Items: []svcItemView{}, Pending: []string{}}
 	if a.mode != "systemd" {
 		r.Docker, r.Reason = true, dockerNotAvailMsg
 		return r
 	}
 	ok, reason, cluster := a.svcAvailable(ctx)
 	r.Available, r.Reason, r.Cluster = ok, reason, cluster
-	svcs, err := a.svcDetect(ctx, j.open())
+	svcs, err := a.svcDetect(ctx, false)
 	if err != nil {
 		r.Err = "Docker lässt sich nicht abfragen: " + svcErrText(err)
-		if j.open() {
-			r.Job = svcJobViewOf(j, j.Service)
-		}
 		return r
 	}
 	var newest time.Time
 	due := false
 	for _, s := range svcs {
 		e := st.Services[s.Key]
-		v := a.svcView(s, e, j)
-		if v.State == svcStGestoert {
-			r.Broken = append(r.Broken, s.Title)
-		}
-		if (v.State == svcStNeu || v.State == svcStHaupt) && s.Art != svcArtReportOn {
+		v := a.svcView(s, e)
+		if v.State == svcStNeu || v.State == svcStHaupt { // jedes erkannte Update zählt – auch bei „nur Anzeige“
 			r.Newer++
+			r.Pending = append(r.Pending, s.Title)
 		}
 		if v.CheckedAt.After(newest) {
 			newest = v.CheckedAt
 		}
 		// Fällig je Dienst (nicht nach dem jüngsten Zeitpunkt aller): ein frisch geprüfter Dienst hält neue oder
 		// überfällige nicht zurück.
-		if checkable := s.Art == svcArtBinary || (s.RefOK && !(s.Art == svcArtReportOn && s.Reason != svcReportReason && s.Reason != "")); checkable &&
-			(v.CheckedAt.IsZero() || a.now().Sub(v.CheckedAt) > svcCheckTTL) {
+		if svcCheckable(s) && (v.CheckedAt.IsZero() || a.now().Sub(v.CheckedAt) > svcCheckTTL) {
 			due = true
-		}
-		if j.open() && j.Service == s.Key {
-			r.Job = svcJobViewOf(j, s.Title)
 		}
 		if !short {
 			r.Items = append(r.Items, v)
 		}
 	}
-	if j.open() && r.Job == nil {
-		r.Job = svcJobViewOf(j, j.Service)
-	}
 	r.CheckedAt = newest
-	if !j.open() {
-		var last *svcLastRun
-		for _, e := range st.Services {
-			if e.LastRun != nil && (last == nil || e.LastRun.At.After(last.At)) {
-				last = e.LastRun
+	if due && a.svc.bgChecking.CompareAndSwap(false, true) {
+		go func() {
+			defer a.svc.bgChecking.Store(false)
+			cctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+			defer cancel()
+			if _, err := a.svcCheck(cctx, false); err != nil {
+				a.svcLogOnce("Abfrage fehlgeschlagen: " + svcErrText(err))
 			}
-		}
-		r.LastRun = last
-		if ok && due && a.svc.bgChecking.CompareAndSwap(false, true) {
-			go func() {
-				defer a.svc.bgChecking.Store(false)
-				cctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-				defer cancel()
-				if _, err := a.svcCheck(cctx, false); err != nil {
-					a.svcLogOnce("Abfrage fehlgeschlagen: " + svcErrText(err))
-				}
-			}()
-		}
+		}()
 	}
 	return r
 }
@@ -667,14 +611,3 @@ func (a *updateAgent) svcLogOnce(msg string) {
 		log.Printf("zusatzdienste: %s", msg)
 	}
 }
-
-func svcTitleOf(svcs []svcService, key string) string {
-	for _, s := range svcs {
-		if s.Key == key {
-			return s.Title
-		}
-	}
-	return key
-}
-
-var _ = fmt.Sprintf

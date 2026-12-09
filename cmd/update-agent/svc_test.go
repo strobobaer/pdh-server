@@ -1,11 +1,8 @@
 package main
 
 import (
-	"context"
-	"errors"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestSvcParseImage(t *testing.T) {
@@ -72,16 +69,6 @@ func TestSvcPickLatest(t *testing.T) {
 	}
 }
 
-func TestSvcAutoOK(t *testing.T) {
-	now := time.Date(2026, 12, 9, 3, 0, 0, 0, time.UTC)
-	if svcAutoOK(time.Time{}, now) {
-		t.Error("ohne Erscheinungsdatum nie")
-	}
-	if svcAutoOK(now.Add(-71*time.Hour), now) || !svcAutoOK(now.Add(-72*time.Hour), now) {
-		t.Error("Karenz genau 3 Tage")
-	}
-}
-
 func TestSvcHealthURL(t *testing.T) {
 	g := svcService{Script: "grafana", Ref: svcImageRef{"docker.io", "grafana/grafana-oss", "11.2.0"}, C: svcContainer{HostNet: true, EnvPort: 3100}}
 	if u := svcHealthURL(g); u != "http://127.0.0.1:3100/grafana/api/health" {
@@ -120,152 +107,5 @@ func TestSvcParseInspectDropsEnv(t *testing.T) {
 	if _, err := svcParseInspect([]byte("kaputt")); err == nil || strings.Contains(err.Error(), "kaputt") {
 		t.Error("Fehlertext ohne Inhalt")
 	}
-}
-
-func TestSvcParseOllama(t *testing.T) {
-	o := svcParseOllama("loaded|/usr/local/bin/ollama|active\nWarning: could not connect to a running Ollama instance\nollama version is 0.5.7\n")
-	if !o.Present || !o.Active || o.Prefix != "/usr/local" || o.Version != "0.5.7" {
-		t.Errorf("%+v", o)
-	}
-	if svcParseOllama("not-found||inactive\n").Present {
-		t.Error("ohne Einheit nicht vorhanden")
-	}
-	if o := svcParseOllama("loaded|/opt/x/bin/ollama|active\nollama version is 0.5.7"); o.Prefix != "" {
-		t.Error("fremder Ort: kein Prefix")
-	}
-}
-
-func TestSvcBackupable(t *testing.T) {
-	if ok, _ := svcBackupable(svcMount{Type: "volume", Source: "/var/lib/docker/volumes/x/_data", RW: true}, ""); !ok {
-		t.Error("Volume wird gesichert")
-	}
-	if ok, _ := svcBackupable(svcMount{Type: "bind", Source: "/home/pdh/pdh", Dest: "/workspace/pdh", RW: true}, "/home/pdh/pdh"); ok {
-		t.Error("das Repository wird nie gesichert")
-	}
-	if ok, _ := svcBackupable(svcMount{Type: "bind", Source: "/etc/x", Dest: "/c", RW: false}, ""); ok {
-		t.Error("nur lesbare Einhängungen nicht")
-	}
-	if ok, note := svcBackupable(svcMount{Type: "bind", Source: "/var", Dest: "/v", RW: true}, ""); ok || note == "" {
-		t.Error("/var zu groß, mit Hinweis")
-	}
-}
-
-// ── Aufträge ──────────────────────────────────────────────────────────────
-
-func svcSetup(t *testing.T) (*updateAgent, *svcFakeOps, *svcFakeSrc, *time.Time) {
-	a, f, src, now := newSvcAgent(t)
-	f.addCompose("pdh-admin-n8n", "n8n", "n8nio/n8n:1.70.0")
-	src.tags["n8nio/n8n"] = []svcTag{{Name: "1.70.0"}, {Name: "1.71.0", Updated: now.Add(-5 * 24 * time.Hour)}, {Name: "2.0.0", Updated: now.Add(-9 * 24 * time.Hour)}, {Name: "1.72.0-rc1"}}
-	return a, f, src, now
-}
-
-func svcView1(t *testing.T, a *updateAgent, key string) svcItemView {
-	t.Helper()
-	r := a.svcBuildStatus(context.Background(), false)
-	for _, it := range r.Items {
-		if it.Key == key {
-			return it
-		}
-	}
-	t.Fatalf("Dienst %s fehlt: %+v", key, r)
-	return svcItemView{}
-}
-
-func TestSvcDetectAndStatus(t *testing.T) {
-	a, f, _, _ := svcSetup(t)
-	// weitere Container: PDH-eigener, Nextcloud, kurzlebiger, fremder
-	f.cs["pdh-app"] = &svcContainer{Name: "pdh-app", Image: "pdh-server:local", Running: true, Project: "pdh-server", RestartPolicy: "always"}
-	f.cs["nextcloud-app"] = &svcContainer{Name: "nextcloud-app", Image: "nextcloud:29", Running: true, RestartPolicy: "always"}
-	f.cs["tmp"] = &svcContainer{Name: "tmp", Image: "busybox:1.36", Running: false, RestartPolicy: "no"}
-	f.cs["pdh-update-job"] = &svcContainer{Name: "pdh-update-job", Image: "pdh-updater:local", Running: true}
-	f.cs["whoami"] = &svcContainer{Name: "whoami", Image: "traefik/whoami:v1.10.1", Running: true, RestartPolicy: "always"}
-	r := a.svcBuildStatus(context.Background(), false)
-	keys := map[string]svcItemView{}
-	for _, it := range r.Items {
-		keys[it.Key] = it
-	}
-	if len(keys) != 2 || keys["pdh-admin-n8n"].Art != svcArtCompose || keys["whoami"].Art != svcArtReportOn || keys["whoami"].State != svcStMelden {
-		t.Errorf("Erkennung: %+v", keys)
-	}
-	if keys["whoami"].Reason == "" {
-		t.Error("nur-melden braucht einen Grund")
-	}
-}
-
-func TestSvcDetectNewContainerAfterTTL(t *testing.T) {
-	a, f, _, now := svcSetup(t)
-	svcView1(t, a, "pdh-admin-n8n")
-	f.cs["pdh-admin-pgadmin"] = &svcContainer{Name: "pdh-admin-pgadmin", Image: "dpage/pgadmin4:8.12", Running: true, RestartPolicy: "always",
-		Project: "admin", Service: "pgadmin", WorkingDir: "/srv/admin", ConfigFiles: []string{"/srv/admin/docker-compose.yml"}}
-	f.files["/srv/admin/docker-compose.yml"] = append(f.files["/srv/admin/docker-compose.yml"], []byte("  pgadmin:\n    image: dpage/pgadmin4:8.12\n")...)
-	*now = now.Add(time.Minute)
-	it := svcView1(t, a, "pdh-admin-pgadmin")
-	if it.Art != svcArtCompose {
-		t.Errorf("neu erkannt: %+v", it)
-	}
-}
-
-func TestSvcCheckAndNewer(t *testing.T) {
-	a, _, src, now := svcSetup(t)
-	if _, err := a.svcCheck(context.Background(), true); err != nil {
-		t.Fatal(err)
-	}
-	it := svcView1(t, a, "pdh-admin-n8n")
-	if it.Latest != "2.0.0" || !it.Major || it.State != svcStHaupt || it.Target != "2.0.0" {
-		t.Errorf("Stand: %+v", it)
-	}
-	// Mindestabstand des Knopfes
-	n := src.calls
-	if note, _ := a.svcCheck(context.Background(), true); note == "" || src.calls != n {
-		t.Error("Knopf zweimal hintereinander fragt nicht noch einmal")
-	}
-	*now = now.Add(2 * time.Minute)
-	// ohne Internet: Fehler im Eintrag, letztes Ergebnis bleibt
-	src.err = errors.New("Kein Zugriff auf die Registry (Internet?)")
-	if _, err := a.svcCheck(context.Background(), true); err != nil {
-		t.Fatal(err)
-	}
-	it = svcView1(t, a, "pdh-admin-n8n")
-	if it.CheckErr == "" || it.Latest != "2.0.0" {
-		t.Errorf("Fehler merken, Ergebnis behalten: %+v", it)
-	}
-}
-
-func TestSvcMovingTagDigest(t *testing.T) {
-	a, f, src, _ := newSvcAgent(t)
-	f.addCompose("pdh-admin-pgadmin", "n8n", "n8nio/n8n:latest")
-	f.localDig = "sha256:aaaaaaaaaaaaaaaaaaaa"
-	src.digests["n8nio/n8n:latest"] = "sha256:bbbbbbbbbbbbbbbbbbbb"
-	_, _ = a.svcCheck(context.Background(), true)
-	it := svcView1(t, a, "pdh-admin-pgadmin")
-	if !it.Moving || it.Target != "digest:bbbbbbbbbbbb" || it.State != svcStNeu || !strings.Contains(it.Latest, "latest") {
-		t.Errorf("beweglicher Tag: %+v", it)
-	}
-	f.localDig = "sha256:bbbbbbbbbbbbbbbbbbbb"
-	a.svc.checkAt = time.Time{}
-	_, _ = a.svcCheck(context.Background(), true)
-	if it := svcView1(t, a, "pdh-admin-pgadmin"); it.State != svcStAktuell {
-		t.Errorf("gleicher Digest = aktuell: %+v", it)
-	}
-}
-
-func svcStart(t *testing.T, a *updateAgent, req svcStartReq) (svcJob, error) {
-	t.Helper()
-	if req.Source == "" {
-		req.Source = srcButton
-	}
-	return a.svcStart(context.Background(), req)
-}
-
-// svcStartForce fragt erst, nimmt das Token der Rückfrage und bestätigt damit.
-func svcStartForce(t *testing.T, a *updateAgent, req svcStartReq) (svcJob, error) {
-	t.Helper()
-	j, err := svcStart(t, a, req)
-	var nc *svcNeedConfirm
-	if !errors.As(err, &nc) {
-		return j, err
-	}
-	req.Force, req.Token = true, nc.Token
-	return svcStart(t, a, req)
 }
 

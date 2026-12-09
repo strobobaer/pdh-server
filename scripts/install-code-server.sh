@@ -35,14 +35,12 @@ port_owner() { ss -ltnpH "( sport = :$1 )" 2>/dev/null | sed -nE 's/.*users:\(\(
 is_codeserver() { curl -fsS --max-time 3 "http://127.0.0.1:$1/healthz" 2>/dev/null | grep -q '"status"'; }
 own_port() { sed -nE 's#^PDH_CODESERVER_INTERNAL_URL=http://127\.0\.0\.1:([0-9]+).*#\1#p' "$pdh_env" 2>/dev/null | tail -n 1; }
 
-register() { # PDH auf die Adresse zeigen lassen und neu starten (PDH_SVC_NO_RESTART=1: nur, wenn sich die Adresse ändert)
+register() { # PDH auf die Adresse zeigen lassen und neu starten
     mkdir -p "$(dirname "$pdh_env")"
     touch "$pdh_env"
-    local before; before="$(grep -E '^PDH_CODESERVER_INTERNAL_URL=' "$pdh_env" 2>/dev/null | tail -n 1 || true)"
     sed -i '/^PDH_CODESERVER_INTERNAL_URL=/d' "$pdh_env"
     printf 'PDH_CODESERVER_INTERNAL_URL=%s\n' "$1" >> "$pdh_env"
     chmod 600 "$pdh_env"
-    if [[ "${PDH_SVC_NO_RESTART:-}" == "1" && "$before" == "PDH_CODESERVER_INTERNAL_URL=$1" ]]; then return 0; fi
     systemctl restart pdh
 }
 
@@ -130,32 +128,8 @@ for p in 8443 8444; do
     fi
 done
 
-build_args=()
-# Version aus dem Update der Zusatzdienste (PDH_CODESERVER_VERSION, z. B. 4.97.2): ein vom PDH gesetzter
-# Wert wird in /etc/pdh/pdh.env gemerkt, sonst gilt der dort oder in .env eingetragene; ohne Angabe die
-# Vorgabe des Dockerfiles.
-cs_version="${PDH_CODESERVER_VERSION:-}"
-if [[ -z "$cs_version" ]]; then
-    for f in "$repo_dir/.env" "$pdh_env"; do
-        [[ -r "$f" ]] && v="$(grep -E '^PDH_CODESERVER_VERSION=' "$f" | tail -n 1 | cut -d= -f2- | tr -d "\"' " || true)" && [[ -n "$v" ]] && cs_version="$v"
-    done
-elif [[ "$cs_version" =~ ^[0-9][0-9A-Za-z._-]{0,40}$ ]]; then
-    persist_version="$cs_version" # erst nach erfolgreichem Start in pdh.env schreiben
-fi
-if [[ "$cs_version" =~ ^[0-9][0-9A-Za-z._-]{0,40}$ ]]; then
-    build_args=(--build-arg "CODESERVER_VERSION=${cs_version}")
-fi
-if [[ "${PDH_SVC_NOBUILD:-}" == "1" ]]; then
-    # Update der Zusatzdienste: das Image hat der Agent schon gebaut bzw. als altes Image behalten – nichts bauen, nur die ID prüfen.
-    want_id="${PDH_SVC_WANT_ID:-}"
-    [[ "$want_id" =~ ^sha256:[0-9a-f]{64}$ ]] || die "PDH_SVC_WANT_ID fehlt oder hat ein ungültiges Format."
-    have_id="$(docker image inspect --format '{{.Id}}' "$image" 2>/dev/null || true)"
-    [[ "$have_id" == "$want_id" ]] || die "Das Image ${image} ist nicht das erwartete – es wird nicht gestartet."
-    log "Verwende das vorbereitete Image ${image}"
-else
-    log "Baue ${image} (dauert beim ersten Mal einige Minuten)"
-    docker build -q --target codeserver ${build_args[@]+"${build_args[@]}"} -t "$image" "$repo_dir" >/dev/null
-fi
+log "Baue ${image} (dauert beim ersten Mal einige Minuten)"
+docker build -q --target codeserver -t "$image" "$repo_dir" >/dev/null
 
 log "Starte ${name} auf 127.0.0.1:${port}"
 docker rm -f "$name" >/dev/null 2>&1 || true
@@ -179,11 +153,7 @@ done
 echo
 [[ "${ok:-0}" -eq 1 ]] || { docker logs --tail 40 "$name" >&2 || true; die "code-server antwortet nicht – siehe Protokoll oben (docker logs ${name})."; }
 
-if [[ -n "${persist_version:-}" && -w "$pdh_env" && "${PDH_SVC_NOPERSIST:-}" != "1" ]]; then
-    sed -i '/^PDH_CODESERVER_VERSION=/d' "$pdh_env"
-    printf 'PDH_CODESERVER_VERSION=%s\n' "$persist_version" >> "$pdh_env"
-fi
-log "Trage code-server in ${pdh_env} ein"
+log "Trage code-server in ${pdh_env} ein und starte das PDH neu"
 register "http://127.0.0.1:${port}"
 
 cat <<EOF

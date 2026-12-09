@@ -1,17 +1,13 @@
 {{/* Server-Einstellungen → Reiter „Cloudflare-Tunnel“: Karte „Zusatzdienste und Updates“ (Daten: svuView,
-     internal/web/service_update.go). htmx-Baustein: lädt sich selbst nach (GET …/services/card), alle 5 s
-     solange ein Auftrag läuft; pdh-svu.js meldet Fortschritt und Ergebnis in der Statusleiste. Rückfragen stehen
-     in der Karte (details), nicht in hx-confirm. Texte über die Funktion t (en, ro, tr, mk in web/i18n); Farben nur über die
-     Variablen aus tokens.css (--ok/--warn/--err/--info samt -soft). Je Dienst eine Zeile (am Handy untereinander). */}}
+     internal/web/service_update.go). Die Karte MELDET nur: laufende und neueste Version, bei einer neuen Version der
+     fertige Befehl zum Aktualisieren von Hand mit Kopieren-Knopf. htmx-Baustein (GET …/services/card);
+     pdh-svu.js kopiert Befehle und meldet das Ergebnis von „Jetzt prüfen“ in der Statusleiste. Texte über die
+     Funktion t (en, ro, tr, mk in web/i18n); Farben nur über die Variablen aus tokens.css
+     (--ok/--warn/--err/--info samt -soft). Je Dienst eine Zeile (am Handy untereinander). */}}
 {{define "service-update-card"}}
 {{- $k := .StateKind -}}
-{{- $lk := "ok" -}}
-{{- with .LastRun}}{{if not .OK}}{{if or (eq .Outcome "gestoert") (eq .Outcome "unklar")}}{{$lk = "error"}}{{else}}{{$lk = "warn"}}{{end}}{{end}}{{end -}}
-<div class="card svu-card" id="svu-card" tabindex="-1" data-svu-card data-svu-state="{{.State}}" data-svu-text="{{.StateText}}" data-svu-state-kind="{{if eq $k "err"}}error{{else if eq $k "warn"}}warn{{else}}ok{{end}}"
-  data-svu-label="{{with .Job}}{{.Title}}: {{.StepText}}{{end}}"
-  {{- if .Notice}} data-svu-done="{{.Notice}}" data-svu-kind="{{if eq .NoticeKind "ok"}}ok{{else if eq .NoticeKind "error"}}error{{else}}warn{{end}}"{{end}}
-  {{- with .LastRun}} data-svu-last="{{.Message}}" data-svu-last-kind="{{$lk}}"{{end}}
-  {{- if .Polling}} data-svu-poll hx-get="/admin/server-config/services/card" hx-trigger="every 5s" hx-swap="outerHTML"{{end}}>
+<div class="card svu-card" id="svu-card" tabindex="-1" data-svu-card data-svu-state="{{.State}}" data-svu-text="{{.StateText}}" data-svu-copied="{{t "Befehl kopiert."}}" data-svu-copyfail="{{t "Kopieren nicht möglich – Text markieren und mit Strg+C kopieren."}}" data-svu-state-kind="{{if eq $k "err"}}error{{else if eq $k "warn"}}warn{{else}}ok{{end}}"
+  {{- if .Notice}} data-svu-done="{{.Notice}}" data-svu-kind="{{if eq .NoticeKind "ok"}}ok{{else if eq .NoticeKind "error"}}error{{else}}warn{{end}}"{{end}}>
   <style>
     .svu-card{margin-top:var(--sp-3)}
     .svu-card .svu-state{display:flex;gap:var(--sp-2);align-items:flex-start;margin:0 0 var(--sp-3);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);font-size:var(--fs-md);font-weight:600;color:var(--text);overflow-wrap:anywhere}
@@ -35,26 +31,20 @@
     .svu-card dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:var(--sp-1) var(--sp-3);font-size:var(--fs-sm);margin:var(--sp-2) 0 0}
     .svu-card dt{color:var(--muted)}
     .svu-card dd{margin:0;min-width:0;overflow-wrap:anywhere}
-    .svu-card .svu-acts{display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:flex-start;margin-top:var(--sp-3)}
-    .svu-card .svu-acts form{margin:0}
-    .svu-card details.svu-ask{flex:1 1 100%}
-    .svu-card details.svu-ask > summary{display:inline-flex;list-style:none;cursor:pointer}
-    .svu-card details.svu-ask > summary::-webkit-details-marker{display:none}
-    .svu-card .svu-ask-body,.svu-card .svu-ask2{margin-top:var(--sp-2);padding:var(--sp-3);border:1px solid var(--border);border-radius:var(--r-m);font-size:var(--fs-sm)}
-    .svu-card .svu-ask2{border-color:var(--warn);margin-bottom:var(--sp-3)}
-    .svu-card .svu-ask-body p,.svu-card .svu-ask2 p{margin:0 0 var(--sp-2)}
-    .svu-card .svu-ask-btns{display:flex;gap:var(--sp-2);flex-wrap:wrap;margin:0}
+    .svu-card .svu-how{margin-top:var(--sp-3);padding-top:var(--sp-2);border-top:1px solid var(--border)}
+    .svu-card .svu-step{margin:var(--sp-2) 0 0;min-width:0}
+    .svu-card .svu-step-l{font-size:var(--fs-sm);font-weight:600;margin:0 0 var(--sp-1);overflow-wrap:anywhere}
+    .svu-card .svu-cmd{display:flex;gap:var(--sp-2);align-items:flex-start;flex-wrap:wrap}
+    .svu-card .svu-cmd pre{flex:1 1 16rem;min-width:0;margin:0;padding:var(--sp-2) var(--sp-3);border:1px solid var(--border);border-radius:var(--r-s);background:var(--bg2);font-size:var(--fs-sm);white-space:pre-wrap;overflow-wrap:anywhere;user-select:all}
     .svu-card .svu-top{display:flex;gap:var(--sp-2);flex-wrap:wrap;margin-top:var(--sp-3)}
     .svu-card .svu-top form{margin:0}
+    .svu-card .svu-later{color:var(--muted)}
   </style>
   <div class="card-title"><span><i class="ti ti-packages" aria-hidden="true"></i> {{t "Zusatzdienste und Updates"}}</span>{{if .CheckedAt}}<span class="sc-sub">{{t "geprüft"}} {{.CheckedAt}}</span>{{end}}</div>
 
-  <p class="svu-state svu-s-{{$k}}"><i class="ti {{if eq $k "ok"}}ti-circle-check{{else if eq $k "err"}}ti-alert-circle{{else if eq $k "info"}}ti-loader-2{{else}}ti-info-circle{{end}}" aria-hidden="true"></i> <span>{{.StateText}}</span></p>
+  <p class="svu-state svu-s-{{$k}}"><i class="ti {{if eq $k "ok"}}ti-circle-check{{else if eq $k "err"}}ti-alert-circle{{else if eq $k "info"}}ti-info-circle{{else}}ti-info-circle{{end}}" aria-hidden="true"></i> <span>{{.StateText}}</span></p>
 
   {{if .Notice}}<p class="svu-note svu-n-{{.NoticeKind}}"><i class="ti {{if eq .NoticeKind "ok"}}ti-circle-check{{else if eq .NoticeKind "error"}}ti-alert-circle{{else}}ti-info-circle{{end}}" aria-hidden="true"></i> <span>{{.Notice}}</span></p>{{end}}
-
-  {{with .Job}}<p class="svu-note"><i class="ti ti-loader-2" aria-hidden="true"></i> <span>{{.Title}}: {{.StepText}}{{if .To}} · {{if .From}}{{.From}} → {{end}}{{.To}}{{end}}{{if .Since}} · {{t "seit"}} {{.Since}}{{end}}</span></p>{{end}}
-  {{with .LastRun}}{{if and (not $.Job) (not .OK)}}<p class="svu-note svu-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <span>{{t "Letzter Lauf"}} ({{.At}}): {{.Message}}</span></p>{{end}}{{end}}
 
   {{if and .Items (not .Docker)}}
   <ul class="svu-list">
@@ -67,42 +57,32 @@
       <dl>
         <dt>{{t "Läuft"}}</dt><dd>{{if .Installed}}{{.Installed}}{{else}}{{t "unbekannt"}}{{end}}{{if and .ProgVersion (ne .ProgVersion .Installed)}} ({{t "Programm"}} {{.ProgVersion}}){{end}}{{if not .Running}} · {{t "angehalten"}}{{end}}</dd>
         {{if .TargetText}}<dt>{{t "Neueste"}}</dt><dd>{{.TargetText}}{{if .LatestAt}} ({{t "veröffentlicht"}} {{.LatestAt}}){{end}}{{if .Major}} · {{t "Hauptversion"}}{{end}}</dd>{{end}}
-        {{if .Previous}}<dt>{{t "Vorige Version"}}</dt><dd>{{.Previous}} ({{t "Rückfall vorhanden"}})</dd>{{end}}
         {{if .CheckedAt}}<dt>{{t "Zuletzt geprüft"}}</dt><dd>{{.CheckedAt}}</dd>{{end}}
-        {{with .LastRun}}<dt>{{t "Letzter Lauf"}}</dt><dd>{{.At}}{{if .Message}} – {{.Message}}{{end}}</dd>{{end}}
       </dl>
       {{if .Reason}}<p class="svu-note"><i class="ti ti-info-circle" aria-hidden="true"></i> <span>{{.Reason}}</span></p>{{end}}
       {{if .CheckErr}}<p class="svu-note svu-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <span>{{t "Die letzte Abfrage nach neuen Versionen ist fehlgeschlagen:"}} {{.CheckErr}}</span></p>{{end}}
-      {{if .Major}}{{if .TargetText}}<p class="svu-note svu-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <span>{{t "Hauptversion – Hinweise des Herstellers lesen. Das PDH spielt sie nur auf Knopfdruck ein, nie von selbst."}}</span></p>{{end}}{{end}}
-      {{with .Failed}}<p class="svu-note svu-err"><i class="ti ti-alert-circle" aria-hidden="true"></i> <span>{{.Version}} {{t "ist gescheitert"}}{{if .At}} ({{.At}}){{end}}: {{.Reason}} – {{t "das PDH spielt sie nicht von selbst wieder ein."}}</span></p>{{end}}
+      {{if .Major}}{{if .TargetText}}<p class="svu-note svu-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <span>{{t "Hauptversion – Hinweise des Herstellers lesen, bevor du aktualisierst."}}</span></p>{{end}}{{end}}
 
-      {{if $.CanAct}}
-      <div class="svu-acts">
-        {{if .CanUpdate}}
-        <details class="svu-ask"><summary class="btn btn-primary btn-small" data-svu-id="start-open-{{.Key}}"><i class="ti ti-download" aria-hidden="true"></i>&nbsp;{{t "Jetzt aktualisieren"}}</summary>
-          <div class="svu-ask-body">
-            <p>{{t "%s auf %s aktualisieren?" .Title .TargetText}} {{t "Der Dienst ist dabei einige Minuten nicht erreichbar. Das PDH kopiert vorher seine Daten (nur als Kopie, sie wird nie zurückgespielt); klappt das Update nicht, startet es die vorige Version selbst wieder."}}{{if .Major}} {{t "Das ist eine neue Hauptversion – bitte vorher die Hinweise des Herstellers lesen."}}{{end}}</p>
-            <form class="svu-ask-btns" hx-post="/admin/server-config/services/start" hx-target="closest .svu-card" hx-swap="outerHTML" hx-disabled-elt="find button">
-              <input type="hidden" name="service" value="{{.Key}}"><input type="hidden" name="version" value="{{.Target}}">
-              <button class="btn btn-primary btn-small" type="submit" data-svu-id="start-{{.Key}}">{{t "Aktualisieren"}}</button>
-              <button class="btn btn-small" type="button" onclick="this.closest('details').removeAttribute('open')">{{t "Abbrechen"}}</button>
-            </form>
+      {{if and $.CanAct .Update}}
+      <div class="svu-how" data-svu-how>
+        <p class="svu-note"><i class="ti ti-terminal-2" aria-hidden="true"></i> <span>{{t "So aktualisierst du von Hand: Öffne eine Shell auf diesem Server (als Benutzer mit sudo) und führe die Schritte der Reihe nach aus."}} <a href="{{$.HelpLink}}" target="_blank" rel="noopener">{{t "So aktualisierst du einen Dienst von Hand"}}</a></span></p>
+        {{if .StepsErr}}
+        <p class="svu-note svu-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <span>{{.StepsErr}}</span></p>
+        {{else}}
+        {{range .Steps}}
+        <div class="svu-step">
+          <p class="svu-step-l">{{.Label}}{{if .Optional}} <span class="svu-art">({{t "optional"}})</span>{{end}}</p>
+          {{if .Cmd}}
+          <div class="svu-cmd">
+            <pre data-svu-cmd{{if .Optional}} data-svu-optional{{end}}>{{.Cmd}}</pre>
+            <button class="btn btn-small" type="button" data-svu-copy data-svu-id="copy-{{$.State}}"><i class="ti ti-copy" aria-hidden="true"></i> {{t "Kopieren"}}</button>
           </div>
-        </details>
+          {{end}}
+          {{if .Text}}<p class="svu-note"><i class="ti ti-info-circle" aria-hidden="true"></i> <span>{{.Text}}</span></p>{{end}}
+        </div>
         {{end}}
-        {{if .CanRollback}}
-        <details class="svu-ask"><summary class="btn btn-small" data-svu-id="rollback-open-{{.Key}}"><i class="ti ti-arrow-back-up" aria-hidden="true"></i>&nbsp;{{t "Zurück zu %s" .Previous}}</summary>
-          <div class="svu-ask-body">
-            <p>{{t "%s auf %s zurücksetzen?" .Title .Previous}} {{t "Es startet nur die vorige Version wieder. Die Daten des Dienstes werden nicht zurückgesetzt – hat die neuere Version das Datenformat geändert, kommt die ältere damit unter Umständen nicht zurecht."}}</p>
-            <form class="svu-ask-btns" hx-post="/admin/server-config/services/rollback" hx-target="closest .svu-card" hx-swap="outerHTML" hx-disabled-elt="find button">
-              <input type="hidden" name="service" value="{{.Key}}"><input type="hidden" name="version" value="{{.Previous}}">
-              <button class="btn btn-primary btn-small" type="submit" data-svu-id="rollback-{{.Key}}">{{t "Zurücksetzen"}}</button>
-              <button class="btn btn-small" type="button" onclick="this.closest('details').removeAttribute('open')">{{t "Abbrechen"}}</button>
-            </form>
-          </div>
-        </details>
+        <div class="svu-top"><button class="btn btn-small" type="button" data-svu-copy-all><i class="ti ti-copy" aria-hidden="true"></i> {{t "Alle Befehle kopieren"}}</button></div>
         {{end}}
-        {{if and (eq .Art "compose") .Target}}<p class="svu-note"><i class="ti ti-info-circle" aria-hidden="true"></i> <span>{{t "Das PDH meldet nur, dass es eine neue Version gibt. Aktualisiere diesen Dienst von Hand – Anleitung im Handbuch, Kapitel „Updates der Zusatzdienste“."}}</span></p>{{end}}
       </div>
       {{end}}
     </li>
@@ -113,17 +93,11 @@
   {{if not .CanAct}}
   <p class="svu-note"><i class="ti ti-lock" aria-hidden="true"></i> <span>{{.NoRightHint}}</span></p>
   {{else}}
-  {{if .Ask}}
-  <div class="svu-ask2" role="alert" style="margin-top:var(--sp-3)">
-    <p><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{.Ask}}</p>
-    <form class="svu-ask-btns" hx-post="/admin/server-config/services/{{.AskAction}}" hx-target="closest .svu-card" hx-swap="outerHTML" hx-disabled-elt="find button">
-      <input type="hidden" name="force" value="1"><input type="hidden" name="token" value="{{.AskToken}}"><input type="hidden" name="service" value="{{.AskService}}"><input type="hidden" name="version" value="{{.AskVersion}}">
-      <button class="btn btn-primary btn-small" type="submit" data-svu-id="force">{{t "Trotzdem fortfahren"}}</button>
-      <button class="btn btn-small" type="button" hx-post="/admin/server-config/services/ask-cancel" hx-include="closest form" hx-target="closest .svu-card" hx-swap="outerHTML" hx-disabled-elt="closest form button" data-svu-id="ask-cancel">{{t "Abbrechen"}}</button>
-    </form>
-  </div>
+  {{if and .Items (not .Docker) (not .Gone)}}
+  <p class="svu-note svu-later"><i class="ti ti-info-circle" aria-hidden="true"></i> <span>{{t "Aktualisieren per Knopf folgt in einer späteren Version."}} <a href="{{.HelpLink}}" target="_blank" rel="noopener">{{t "So aktualisierst du einen Dienst von Hand"}}</a></span></p>
+  {{if .Cluster}}<p class="svu-note"><i class="ti ti-info-circle" aria-hidden="true"></i> <span>{{t "Im Verbund gilt die Karte nur für diesen Server. Aktualisiere zuerst den passiven Server und danach den aktiven."}}</span></p>{{end}}
   {{end}}
-  {{if and (not .Job) (not .Docker) (not .Gone)}}
+  {{if and (not .Docker) (not .Gone)}}
   <div class="svu-top">
     <form hx-post="/admin/server-config/services/check" hx-target="closest .svu-card" hx-swap="outerHTML" hx-disabled-elt="find button"><button class="btn" type="submit" data-svu-id="check"><i class="ti ti-refresh" aria-hidden="true"></i> {{t "Jetzt prüfen"}}</button></form>
   </div>

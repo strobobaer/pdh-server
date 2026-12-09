@@ -9,9 +9,9 @@ import (
 )
 
 // Wächter für die Zusatzdienste (Grafana, code-server, n8n, pgAdmin, Ollama …): fragt den Update-Agenten jede
-// Minute kurz nach dem Stand, hält die dauerhafte Warnung „Zusatzdienst gestört“ aktuell (Statusleiste beider
-// Rahmen über /wartung/status, zusammen mit der Warnung von cloudflared), merkt, für welche Dienste ein Update
-// bereitsteht (Schild auf der Seite „Dienste“) und meldet den letzten Lauf einmal im Server-Protokoll.
+// Minute kurz nach dem Stand, hält den dauerhaften Hinweis „Update verfügbar für Zusatzdienste“ aktuell (Statusleiste beider
+// Rahmen über /wartung/status, zusammen mit der Warnung von cloudflared), merkt, für welche Dienste eine neue Version
+// bereitsteht (Schild auf der Seite „Dienste“).
 
 const (
 	svuWatchFirst    = time.Minute
@@ -21,13 +21,22 @@ const (
 	svuSilentText    = "Stand der Zusatzdienste unbekannt – Update-Agent antwortet nicht"
 )
 
-// svuWarnText: die Warnung für die Statusleiste, leer wenn nichts zu melden ist. Welche Dienste „gestört“ sind,
-// berechnet der Agent (letzter Lauf „gestört“/„unklar“ und der Dienst läuft jetzt nicht).
+// svuWarnText: der Hinweis für die Statusleiste, leer wenn nichts zu melden ist. Welche Dienste eine neue Version haben,
+// berechnet der Agent.
 func svuWarnText(st *svuAgentStatus) string {
-	if st != nil && len(st.Broken) > 0 {
-		return "Zusatzdienst gestört: " + strings.Join(st.Broken, ", ") + " – Server-Einstellungen › Cloudflare-Tunnel"
+	if st == nil {
+		return ""
 	}
-	return ""
+	var names []string
+	for _, it := range st.Items {
+		if (it.State == "neu" || it.State == "hauptversion") && it.Art != svcArtReportOnWeb {
+			names = append(names, it.Title)
+		}
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	return "Update verfügbar für Zusatzdienste: " + strings.Join(names, ", ") + " – Server-Einstellungen › Cloudflare-Tunnel"
 }
 
 func (h *Handler) svuWarnGet() string {
@@ -115,7 +124,6 @@ func (h *Handler) svuWatchOnce(ctx context.Context) {
 		}
 	}
 	h.svuPending.Store(pending)
-	h.svuLogRun(st.LastRun)
 }
 
 // svuSilent: der Agent hat nicht gültig geantwortet. Eine bestehende Warnung bleibt zunächst stehen; schweigt der
@@ -127,30 +135,6 @@ func (h *Handler) svuSilent() {
 	if at := h.svuOKAt.Load(); at != 0 && time.Since(time.Unix(0, at)) > svuSilentAfter {
 		h.svuWarn.Store(svuSilentText)
 	}
-}
-
-// svuLogRun meldet den letzten Lauf einmal im Server-Protokoll (Gedächtnis nur im Arbeitsspeicher: nach einem
-// Neustart des PDH kann dieselbe Zeile noch einmal erscheinen).
-func (h *Handler) svuLogRun(lr *svuAgentLastRun) {
-	if lr == nil || lr.Outcome == "" || lr.At.IsZero() {
-		return
-	}
-	id := lr.ID
-	if id == "" {
-		id = lr.Kind + "|" + lr.From + "|" + lr.To + "|" + lr.At.UTC().Format(time.RFC3339) + "|" + lr.Outcome
-	}
-	if h.svuLogged.Swap(id) == id {
-		return
-	}
-	l := componentLog("zusatzdienste")
-	ev := l.Info()
-	switch lr.Outcome {
-	case "zurueck", "fehlgeschlagen":
-		ev = l.Warn()
-	case "gestoert", "unklar":
-		ev = l.Error()
-	}
-	ev.Str("art", lr.Kind).Str("von", lr.From).Str("nach", lr.To).Str("ausgang", lr.Outcome).Str("quelle", lr.Source).Str("meldung", lr.Message).Msg("zusatzdienste: Lauf beendet")
 }
 
 // svuNorm: Kleinbuchstaben ohne Leerraum am Rand, zum Vergleichen eines Dienstnamens mit dem Titel im Agenten.

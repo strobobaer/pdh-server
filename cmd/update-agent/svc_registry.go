@@ -5,8 +5,6 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,7 +13,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -24,14 +21,12 @@ import (
 const (
 	svcHubAPI     = "https://hub.docker.com"
 	svcGitHubAPI  = "https://api.github.com/repos/ollama/ollama"
-	svcDLMax      = 2 << 30 // Archiv von Ollama: höchstens 2 GB
 	svcHubPages   = 3
 	svcManifestAc = "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json"
 )
 
 type svcHTTPSource struct {
 	client  *http.Client
-	dl      *http.Client
 	hubBase string
 	ghBase  string
 	regBase func(registry string) string
@@ -39,10 +34,34 @@ type svcHTTPSource struct {
 	test    bool // nur Tests: Adressprüfung aus (lokale Testserver)
 }
 
-// svcPublicIP: nur öffentliche Adressen – keine privaten, Loopback-, Link-Local-, unspezifizierten und Multicast-Adressen.
+// svcBlockedNets: Bereiche, die keine öffentlichen Ziele sind, aber nicht von net.IP als „privat“ gemeldet werden:
+// gemeinsamer Adressraum von Betreibern/Tailscale (100.64.0.0/10), NAT64 (64:ff9b::/96 und 64:ff9b:1::/48),
+// Netz-Prüfungen (198.18.0.0/15), IETF-Protokollzuweisungen (192.0.0.0/24) und reservierte Adressen (240.0.0.0/4).
+var svcBlockedNets = func() []*net.IPNet {
+	var out []*net.IPNet
+	for _, c := range []string{"100.64.0.0/10", "64:ff9b::/96", "64:ff9b:1::/48", "198.18.0.0/15", "192.0.0.0/24", "240.0.0.0/4"} {
+		_, n, err := net.ParseCIDR(c)
+		if err != nil {
+			panic(err)
+		}
+		out = append(out, n)
+	}
+	return out
+}()
+
+// svcPublicIP: nur öffentliche Adressen – keine privaten, Loopback-, Link-Local-, unspezifizierten, Multicast- und die
+// Adressen aus svcBlockedNets (auch dann nicht, wenn sie als IPv4-in-IPv6 verpackt sind).
 func svcPublicIP(ip net.IP) bool {
-	return !(ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
-		ip.IsUnspecified() || ip.IsMulticast() || ip.IsInterfaceLocalMulticast())
+	if ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
+		ip.IsUnspecified() || ip.IsMulticast() || ip.IsInterfaceLocalMulticast() {
+		return false
+	}
+	for _, n := range svcBlockedNets {
+		if n.Contains(ip) {
+			return false
+		}
+	}
+	return true
 }
 
 // svcRegistryAllowed: interne Registries nur, wenn ihr Name in PDH_SVC_REGISTRY_ALLOW (kommagetrennt) steht.
@@ -91,7 +110,7 @@ func svcGuardedClient(timeout time.Duration) *http.Client {
 }
 
 func svcNewHTTPSource() *svcHTTPSource {
-	return &svcHTTPSource{client: svcGuardedClient(20 * time.Second), dl: svcGuardedClient(15 * time.Minute),
+	return &svcHTTPSource{client: svcGuardedClient(20 * time.Second),
 		hubBase: svcHubAPI, ghBase: svcGitHubAPI}
 }
 
@@ -362,15 +381,14 @@ func (s *svcHTTPSource) OllamaReleases(ctx context.Context, arch string) ([]svcR
 		if want == "" {
 			continue
 		}
-		rel := svcRelease{Version: m[1], Name: want}
+		rel := svcRelease{Version: m[1]}
 		if ts, err := time.Parse(time.RFC3339, r.PublishedAt); err == nil {
 			rel.Published = ts
 		}
 		sumURL, apiSum := "", ""
 		for _, a := range r.Assets {
 			if a.Name == want {
-				rel.URL = a.URL
-				if h, ok := strings.CutPrefix(a.Digest, "sha256:"); ok && len(h) == 64 {
+				if h, ok := strings.CutPrefix(a.Digest, "sha256:"); ok && svcSHARe.MatchString(strings.ToLower(h)) {
 					apiSum = strings.ToLower(h)
 				}
 			}
@@ -397,12 +415,12 @@ func (s *svcHTTPSource) OllamaReleases(ctx context.Context, arch string) ([]svcR
 // releaseSum liest sha256sum.txt (Zeilen „<hash>  <name>“) und liefert die Prüfsumme der Datei name; "" = nicht lesbar.
 func (s *svcHTTPSource) releaseSum(ctx context.Context, u, name string) string {
 	pu, err := url.Parse(u)
-	if err != nil || (pu.Scheme != "https" && !s.test) || !(svcDLHostOK(pu.Hostname()) || (s.allowDL != nil && s.allowDL(pu.Hostname()))) {
+	if err != nil || (pu.Scheme != "https" && !s.test) || !(githubAssetHostOK(pu.Hostname()) || (s.allowDL != nil && s.allowDL(pu.Hostname()))) {
 		return ""
 	}
 	cl := *s.client
 	cl.CheckRedirect = func(req *http.Request, via []*http.Request) error {
-		if len(via) > 5 || (req.URL.Scheme != "https" && !s.test) || !(svcDLHostOK(req.URL.Hostname()) || (s.allowDL != nil && s.allowDL(req.URL.Hostname()))) {
+		if len(via) > 5 || (req.URL.Scheme != "https" && !s.test) || !(githubAssetHostOK(req.URL.Hostname()) || (s.allowDL != nil && s.allowDL(req.URL.Hostname()))) {
 			return svcFixed("Weiterleitung nicht erlaubt")
 		}
 		return nil
@@ -423,70 +441,9 @@ func (s *svcHTTPSource) releaseSum(ctx context.Context, u, name string) string {
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	for _, ln := range strings.Split(string(b), "\n") {
 		f := strings.Fields(ln)
-		if len(f) == 2 && strings.TrimPrefix(f[1], "*") == name && len(f[0]) == 64 {
+		if len(f) == 2 && strings.TrimPrefix(f[1], "*") == name && svcSHARe.MatchString(strings.ToLower(f[0])) {
 			return strings.ToLower(f[0])
 		}
 	}
 	return ""
-}
-
-// svcDLHostOK: nur die zwei Hosts, über die GitHub die Dateien einer Veröffentlichung ausliefert.
-func svcDLHostOK(h string) bool {
-	h = strings.ToLower(h)
-	return h == "github.com" || h == "objects.githubusercontent.com"
-}
-
-func (s *svcHTTPSource) Download(ctx context.Context, u, dest, want string) error {
-	pu, err := url.Parse(u)
-	if err != nil || pu.Scheme != "https" || !svcDLHostOK(pu.Hostname()) {
-		if s.allowDL == nil || err != nil || !s.allowDL(pu.Hostname()) {
-			return svcFixed("Die Adresse der Datei ist nicht erlaubt")
-		}
-	}
-	if len(want) != 64 {
-		return svcFixed("Keine Prüfsumme – das PDH spielt nichts ohne Prüfsumme ein")
-	}
-	cl := *s.dl
-	cl.CheckRedirect = func(req *http.Request, via []*http.Request) error {
-		if len(via) > 5 || (req.URL.Scheme != "https" && !s.test) || !(svcDLHostOK(req.URL.Hostname()) || (s.allowDL != nil && s.allowDL(req.URL.Hostname()))) {
-			return svcFixed("Weiterleitung nicht erlaubt")
-		}
-		return nil
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
-	if err != nil {
-		return err
-	}
-	req.Header.Set("User-Agent", "pdh-update-agent")
-	resp, err := cl.Do(req)
-	if err != nil {
-		return svcNetErr(err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return svcFixedf("Download: HTTP %d", resp.StatusCode)
-	}
-	if err := os.MkdirAll(filepath.Dir(dest), 0o700); err != nil {
-		return err
-	}
-	tmp := dest + ".part"
-	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-	if err != nil {
-		return err
-	}
-	h := sha256.New()
-	n, err := io.Copy(io.MultiWriter(f, h), io.LimitReader(resp.Body, svcDLMax+1))
-	_ = f.Close()
-	switch {
-	case err != nil:
-		_ = os.Remove(tmp)
-		return svcNetErr(err)
-	case n > svcDLMax:
-		_ = os.Remove(tmp)
-		return svcFixed("Die Datei ist größer als erlaubt")
-	case hex.EncodeToString(h.Sum(nil)) != strings.ToLower(want):
-		_ = os.Remove(tmp)
-		return svcFixed("Die Prüfsumme der geladenen Datei stimmt nicht")
-	}
-	return os.Rename(tmp, dest)
 }

@@ -1,12 +1,11 @@
 package main
 
-// Updates der Zusatzdienste (Grafana, code-server, n8n, pgAdmin, Ollama und weitere): reine Rechenteile –
-// Image-Angaben, Tags und Versionen, Auswahl der neuesten passenden Version, Austausch der image:-Zeile in einer
-// Compose-Datei, Gesundheitsadressen. Kein Zugriff auf Docker, Netz oder Dateien (Vorbild: cfd_detect.go).
-// Inhalte von Compose- und .env-Dateien kommen nie in Antworten oder Protokoll; hier steht nur die Image-Angabe.
+// Zusatzdienste (Grafana, code-server, n8n, pgAdmin, Ollama und weitere): reine Rechenteile – Image-Angaben, Tags und
+// Versionen, Auswahl der neuesten passenden Version, Gesundheitsadressen. Kein Zugriff auf Docker, Netz oder Dateien
+// (Vorbild: cfd_detect.go). Inhalte von Compose- und .env-Dateien kommen nie in Antworten oder Protokoll; hier steht nur
+// die Image-Angabe.
 
 import (
-	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -174,14 +173,6 @@ func svcPickLatest(running string, tags []svcTag) svcPick {
 	return p
 }
 
-// svcKarenz: so lange nach Erscheinen wartet die Automatik.
-const svcKarenz = 3 * 24 * time.Hour
-
-// svcAutoOK: darf die Automatik diese Version jetzt einspielen? released = Erscheinungsdatum (oder erstes Sehen).
-func svcAutoOK(released, now time.Time) bool {
-	return !released.IsZero() && now.Sub(released) >= svcKarenz
-}
-
 // ── Gesundheitsadressen ───────────────────────────────────────────────────
 
 // svcHealthSpec: bekannte Dienste an ihrem Image-Namen (letzter Teil von Repo).
@@ -239,12 +230,4 @@ func svcShortDigest(d string) string {
 		d = d[:12]
 	}
 	return d
-}
-
-func svcFmtSize(n int64) string {
-	const g = 1 << 30
-	if n >= g {
-		return fmt.Sprintf("%.1f GB", float64(n)/g)
-	}
-	return fmt.Sprintf("%d MB", n>>20)
 }

@@ -162,8 +162,6 @@ services:
       context: .
       dockerfile: Dockerfile
       target: codeserver
-      args:
-        CODESERVER_VERSION: ${PDH_CODESERVER_VERSION:-4.96.4}
     image: pdh-codeserver:local
     restart: unless-stopped
     # root, damit Dateien im Repo (meist root gehörig) bearbeitbar sind

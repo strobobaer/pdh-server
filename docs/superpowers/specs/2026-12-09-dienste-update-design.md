@@ -1,4 +1,5 @@
 # Updates der Zusatzdienste (Grafana, code-server, n8n, pgAdmin, Ollama und weitere) – Entwurf
+> **Stand 09.12.2026 – Umfang verkleinert (Entscheidung des Anwenders: „Jetzt nur melden, Knöpfe nach 12.12.“, dazu „Melden mit kompletten Befehl für die Aktualisierung“).** Mit 0.82.137 **meldet** das PDH nur neue Versionen und zeigt je Dienst den fertigen, kopierbaren Befehl für diesen Server; es führt nichts selbst aus. Alles unten zu Aktualisieren per Knopf, Zurück, Rückfrage mit Einmal-Token, Auftragsspeicher, Sicherung, `systemd-run`, Ollama-Download, Image-Pull/Bau, Automatik und Wartungsfenster ist **Ausblick** (nach dem 12.12.2026, nicht gebaut, aus dem Code entfernt) und gilt nicht für diese Version. Die Befehle baut der Agent (`cmd/update-agent/svc_cmd.go`) mit einfachen Anführungszeichen um jeden erkannten Wert; enthält ein Wert Steuerzeichen, steht „Befehl nicht sicher darstellbar“. Das Recht heißt „Updates der Zusatzdienste sehen“.
 
 Stand 09.12.2026. Vorbild: `docs/superpowers/specs/2026-12-07-cloudflared-update-design.md`
 (cloudflared-Update, `cmd/update-agent/cfd_*.go`, `internal/web/cloudflared_update.go`,
