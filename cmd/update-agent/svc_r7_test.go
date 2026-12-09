@@ -117,7 +117,7 @@ func TestSvcCodeServerChecksBeforeStart(t *testing.T) {
 		t.Fatalf("%v %q", steps, why)
 	}
 	c := steps[0].Cmd
-	if strings.Contains(c, "install-code-server.sh") || strings.Contains(c, "|awk") || strings.Contains(c, "| awk") || !strings.Contains(c, `= '4.97.0' ]`) {
+	if strings.Contains(c, "install-code-server.sh") || strings.Contains(c, "--version |") || !strings.Contains(c, `f="$(printf '%s\n' "$v" | awk 'NR==1{print $1}')"`) || !strings.Contains(c, `[ "$f" = '4.97.0' ]`) {
 		t.Errorf("Prüfschritt: %q", c)
 	}
 	if !strings.HasSuffix(steps[1].Cmd, "install-code-server.sh") {

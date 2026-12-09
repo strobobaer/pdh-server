@@ -407,7 +407,9 @@ func (a *updateAgent) svcCheck(ctx context.Context, force bool) (string, error) 
 		aborted = true
 	}
 	if !aborted && len(done) > 0 {
-		// Alles oder nichts: gespeichert wird erst, wenn der ganze Lauf durch ist.
+		// Alles oder nichts: gespeichert wird erst, wenn der ganze Lauf durch ist; waren zur Zeit der letzten Prüfung von
+		// ctx alle Dienste geprüft, ist der Lauf vollständig und das Speichern richtig – ein Abbruch erst nach dem
+		// Prüfen unter der Sperre (unmittelbar vor writeState) zählt nicht mehr als Abbruch.
 		if !a.svcStateUpdateCtx(ctx, func(sst *svcState) {
 			for _, d := range done {
 				res := d.res

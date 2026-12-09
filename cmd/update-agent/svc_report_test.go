@@ -287,9 +287,10 @@ func TestSvcStepsPerArt(t *testing.T) {
 	for _, st := range steps {
 		if strings.Contains(st.Cmd, "sed -i ") {
 			n++
-			if strings.Contains(st.Cmd, "install-code-server.sh") || strings.Contains(st.Cmd, "| awk") ||
+			if strings.Contains(st.Cmd, "install-code-server.sh") || strings.Contains(st.Cmd, "--version |") ||
 				!strings.Contains(st.Cmd, `v="$(sudo docker run --rm --entrypoint code-server pdh-codeserver:pruefung --version)"`) ||
-				!strings.HasSuffix(st.Cmd, `[ "${v%% *}" = '4.99.0' ]`) ||
+				!strings.HasSuffix(st.Cmd, `[ "$f" = '4.99.0' ]`) || strings.Contains(st.Cmd, "${v%%") ||
+				!strings.Contains(st.Cmd, `f="$(printf '%s\n' "$v" | awk 'NR==1{print $1}')"`) ||
 				strings.Index(st.Cmd, "docker build") > strings.Index(st.Cmd, "--version") {
 				t.Errorf("code-server: Prüfschritt: %q", st.Cmd)
 			}
