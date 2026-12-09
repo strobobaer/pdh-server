@@ -92,6 +92,12 @@ func i18nKeys(t *testing.T) map[string][]string {
 	for _, g := range navDefaultGroups {
 		add(g.Label, "navDefaultGroups")
 	}
+	for _, d := range directLinkDefs { // Direktlinks (direktlinks.go): Name, Beschreibung, Zugang – mit t im Template
+		add(d.Name, "directLinkDefs")
+		add(d.Desc, "directLinkDefs")
+		lbl, _ := directLinkAccess(d.Access)
+		add(lbl, "directLinkDefs")
+	}
 	for _, d := range navDefs {
 		add(d.Label, "navDefs")
 	}
