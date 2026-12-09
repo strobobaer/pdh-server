@@ -2680,6 +2680,21 @@ und 3 drückt bis auf Weiteres der Anwender.
     die Störungsliste keinen Lesebereich (so gewollt, ab 1200 px). Offen: 10.10.0.202 (Anwender,
     mit Sicherung). Nicht umgesetzt: Cockpit-Widgets (haben keine Vorgangsliste), Rüstzeiten.
 75. **Betriebsmittel Teil 1 = 0.82.132** (Entwurf `docs/superpowers/specs/2026-12-08-betriebsmittel-design.md`, Plan `docs/superpowers/plans/2026-12-08-betriebsmittel-teil1.md`, Branch `feature/betriebsmittel`, lokal; Migrationen 264 (Typen), 265 (Recht `fieldsets.options`, „+“ an Auswahlfeldern), 266 (`asset_links`, Feldsätze); vorher 263–265, umnummeriert weil main 263_work_comments hat; kein weiteres neues Recht): acht neue Anlagentypen, Reiter je Typgruppe, `?new=<Typ>`, Verknüpfungen Standort/„Gehört zu“/„Versorgt“ mit Sicht je Ende, Reiter „Verknüpfungen“ mit Gegenrichtung, vier mitgelieferte Feldsätze, Handbuch mit Skizze; Ersatzteile am Gerät (`uses_part` mit Menge und Einbauort, Teile-Suche `GET /infrastructure/{id}/parts-search`, `pdh-usespart.js`; Rechte `infrastructure.edit` am Gerät und Lagersicht auf das Teil) und „Verwendet in“ auf der Teileseite. origin/main (0.82.131) eingearbeitet. Schlussprüfung: je Aufgabe ein Prüfer, Codex drei Runden (Freigabe in Runde 3). Festlegungen (Ledger `.superpowers/sdd/2026-12-08-betriebsmittel-teil1/`): „verfügbar“ = `stock_qty`, weil Reservierungen schon abgebucht sind; Pfad im Picker mit Vorfahren anderer Abteilungen wie überall (Bestand); Sperren `FOR KEY SHARE` am Ziel, `FOR NO KEY UPDATE` am Gerät, Advisory-Sperre zuerst; `fieldsets.options` nur aus Rechten überall. **Auf `main`** (08.12.2026, Merge `9401b769`) und dem Testverbund (beide 0.82.132, Migration 266, aktiv `pdh` .14); im Browser abgenommen (44 Ansichten, Fiori/Fluent, hell/dunkel, 390/1366 px, dazu klassisch; anlegen mit `?new=`, Standort mit Gegenseite, Kreis abgelehnt, Ersatzteil am Schlauch mit „Verwendet in“, „+“ an der Bauform; kein Überlauf, keine Konsolenfehler; Testdaten entfernt, Prüfkonto gesperrt). Kleinbefund: Reiter „Verwendung“ der Teileseite zählt nur Vorgänge, nicht „Verwendet in“. Offen: 10.10.0.202 (Anwender, mit Sicherung), Teil 2–4 und Schritt B, Umstellen aller übrigen Auswahlfelder auf das „+“ (Bestandsaufnahme 08.12.2026: rund 15 Felder mit „+“ – Kostenstelle, Hersteller/Lieferant/Servicepartner, Feldsatz-Werte –, rund 140 Auswahlen und 50 Anlagen-Auswahlen ohne; das „+“ bei Hersteller/Lieferant/Servicepartner erscheint auch ohne Recht `directory.edit`).
+77. **0.82.134 Dokumente der Anlage als Baum** (Wunsch des Anwenders 09.12.2026, Entwurf
+    `docs/superpowers/specs/2026-12-09-dokumente-baum-design.md`, „passt“; Branch
+    `feature/dokumente-baum`, Stand: gebaut, lokal; Migration 268 `268_attachment_protocol_kind`
+    – Wartungsprotokolle bekommen `attachments.doc_kind = 'protocol'`, vorhandene über die
+    Beschriftung nachgetragen; kein neues Recht): Reiter „Dokumente“ der Anlage zeigt unter der
+    Bilderleiste einen Baum Art (Protokoll, Foto, Datenblatt, Handbuch, Sonstige) › (Unter-)Anlage
+    mit Pfad › Datei, neueste zuerst; Quellen sind die Anhänge der Anlage samt Unteranlagen und
+    ihrer Störungen, Tickets, Aufgaben, Wartungsaufträge und Rüstzeiten (Sicht wie im Reiter
+    „Vorgänge“: `infraRecordsCTE`, Abteilung, Bau-Sperre, Ansichtsrecht der Art; eine Abfrage, keine
+    Prüfung je Datei). Weg `GET /infrastructure/{id}/documents` (`infra_documents.go`, Vorlage
+    `widgets/infra_documents.gohtml`), Filter Art, Von/Bis, Dateiname, Reihenfolge, „Weitere laden“
+    je Art mit Seitenmarke (200 je Schritt). Das Protokoll am Auftrag wird ausgeblendet, wenn die
+    Kopie an der Anlage sichtbar ist. Geparkt: Anhänge von Stillständen gibt es nicht; Dateiliste
+    lädt nicht nach dem Hochladen neu (Seite neu laden); Dateien öffnen über `/uploads/…` wie die
+    Bilderleiste.
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
 
