@@ -11,7 +11,8 @@ import (
 // Wächter für die Zusatzdienste (Grafana, code-server, n8n, pgAdmin, Ollama …): fragt den Update-Agenten jede
 // Minute kurz nach dem Stand, hält den dauerhaften Hinweis „Update verfügbar für Zusatzdienste“ aktuell (Statusleiste beider
 // Rahmen über /wartung/status, zusammen mit der Warnung von cloudflared), merkt, für welche Dienste eine neue Version
-// bereitsteht (Schild auf der Seite „Dienste“).
+// bereitsteht – nur als Hinweis in der Statusleiste (an den Kacheln der Seite „Dienste“ gibt es kein Schild: dort fehlt eine
+// stabile Kennung).
 
 const (
 	svuWatchFirst    = time.Minute
@@ -87,7 +88,6 @@ func (h *Handler) svuWatchOnce(ctx context.Context) {
 	// Auch am Spiegel: jeder Server meldet seine eigenen Dienste, die Karte zeigt sie dort ebenfalls.
 	if !h.driveAgentConfigured() {
 		h.svuWarn.Store("")
-		h.svuPending.Store([]string(nil))
 		return
 	}
 	cctx, cancel := context.WithTimeout(ctx, svuWatchTimeout)
@@ -100,7 +100,6 @@ func (h *Handler) svuWatchOnce(ctx context.Context) {
 	if code == http.StatusNotFound { // alter Agent ohne diese Schnittstelle
 		h.svuOKAt.Store(time.Now().UnixNano())
 		h.svuWarn.Store("")
-		h.svuPending.Store([]string(nil))
 		return
 	}
 	var st svuAgentStatus
@@ -116,47 +115,16 @@ func (h *Handler) svuWatchOnce(ctx context.Context) {
 	}
 	h.svuOKAt.Store(time.Now().UnixNano())
 	h.svuWarn.Store(svuWarnText(&st))
-	// Schilder nur über die stabile Kennung (Container-Name des Dienstes), nie über den Anzeigenamen.
-	var pending []string
-	for _, k := range st.PendingKeys {
-		pending = append(pending, svuNorm(k))
-	}
-	h.svuPending.Store(pending)
 }
 
 // svuSilent: der Agent hat nicht gültig geantwortet. Eine bestehende Warnung bleibt zunächst stehen; schweigt der
-// Agent länger als svuSilentAfter, ersetzt sie der Hinweis „Stand unbekannt“ (nie ein Alarm ohne vorherige Warnung)
-// und die Schilder auf der Seite „Dienste“ verschwinden – ein Schild für einen Stand, den niemand mehr kennt, wäre falsch.
+// Agent länger als svuSilentAfter, ersetzt sie der Hinweis „Stand unbekannt“
+// (nie ein Alarm ohne vorherige Warnung).
 func (h *Handler) svuSilent() {
 	if h.svuWarnGet() == "" {
 		return
 	}
 	if at := h.svuOKAt.Load(); at != 0 && time.Since(time.Unix(0, at)) > svuSilentAfter {
 		h.svuWarn.Store(svuSilentText)
-		h.svuPending.Store([]string(nil))
 	}
-}
-
-// svuNorm: Kleinbuchstaben ohne Leerraum am Rand, zum Vergleichen eines Dienstnamens mit dem Titel im Agenten.
-// Satzzeichen werden nicht angeglichen („Grafana-Statistik“ ist nicht „Grafana Statistik“ und nicht „grafana“).
-func svuNorm(s string) string {
-	return strings.ToLower(strings.TrimSpace(s))
-}
-
-// svuUpdateFor: steht für den eingebundenen Dienst „name“ (Seite „Dienste“) ein Update bereit? Nur Namen mit
-// mindestens drei Zeichen zählen; der Name muss genau dem Container-Namen entsprechen (bei „pdh-grafana“ auch „grafana“) –
-// keine Teiltreffer („Grafana Statistik“ ist nicht „grafana“) und kein Abgleich über den Anzeigenamen des Agenten.
-func (h *Handler) svuUpdateFor(name string) bool {
-	pending, _ := h.svuPending.Load().([]string)
-	n := svuNorm(name)
-	if len(n) < 3 {
-		return false
-	}
-	for _, p := range pending {
-		// Kennung des Dienstes; bei den vom PDH eingerichteten Diensten (pdh-grafana) gilt auch der Name ohne „pdh-“.
-		if len(p) >= 3 && (n == p || n == strings.TrimPrefix(p, "pdh-")) {
-			return true
-		}
-	}
-	return false
 }

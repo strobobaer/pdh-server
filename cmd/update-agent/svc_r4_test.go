@@ -52,11 +52,6 @@ func TestSvcStepsRejectOptionLikeValues(t *testing.T) {
 			t.Errorf("%s mit „-“ am Anfang: %q", name, why)
 		}
 	}
-	cs := svcService{Key: "pdh-codeserver", Art: svcArtScript, Script: "codeserver", Ref: svcImageRef{"docker.io", "codercom/code-server", "4.96.4"}, RefOK: true,
-		C: svcContainer{Name: "-codeserver", Image: "pdh-codeserver:local"}}
-	if _, why := a.svcSteps(cs, "4.99.0"); why != svcCmdUnsafe {
-		t.Errorf("Containername mit „-“: %q", why)
-	}
 }
 
 func TestSvcDigestForRepo(t *testing.T) {
@@ -100,15 +95,6 @@ func TestSvcUnsureSourcesNeverCurrent(t *testing.T) {
 	if it := svcView1(t, a2, "pdh-admin-x"); it.State != svcStFehler || !strings.Contains(it.CheckErr, "vergleichen") {
 		t.Errorf("nicht vergleichbarer Tag: %+v", it)
 	}
-	// Ollama: neuere Veröffentlichung ohne lesbare Prüfsumme
-	a3, f3, src3, _ := newSvcAgent(t)
-	f3.ollama = svcOllama{Present: true, Active: true}
-	f3.ollamaV = "0.5.7"
-	src3.releases = []svcRelease{{Version: "0.5.7", SHA256: strings.Repeat("c", 64)}, {Version: "0.6.0", SHA256: ""}}
-	_, _ = a3.svcCheck(context.Background(), true)
-	if it := svcView1(t, a3, "ollama"); it.State != svcStFehler || !strings.Contains(it.CheckErr, "Prüfsumme") {
-		t.Errorf("Ollama ohne Prüfsumme: %+v", it)
-	}
 }
 
 // Das Ergebnis gilt nur für das Image, mit dem verglichen wurde (Registry, Repository und Tag).
@@ -148,10 +134,10 @@ func TestSvcCheckAbortedIsReported(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	note, err := a.svcCheck(ctx, true)
-	if err != nil && ctx.Err() == nil {
-		t.Fatal(err)
+	if err != nil {
+		t.Fatalf("ein Abbruch ist kein Fehler: %v", err)
 	}
-	if err == nil && !strings.Contains(note, "abgebrochen") {
+	if !strings.Contains(note, "abgebrochen") {
 		t.Errorf("Hinweis fehlt: %q", note)
 	}
 }
@@ -166,7 +152,7 @@ func TestSvcStatusCountsUnsure(t *testing.T) {
 	_, _ = a.svcCheck(context.Background(), true)
 	a.svc.statAt = time.Time{}
 	r = a.svcBuildStatus(context.Background(), true)
-	if r.Total != 2 || r.Unsure != 1 || r.Newer != 1 || len(r.PendingKeys) != 1 || r.PendingKeys[0] != "pdh-admin-n8n" {
+	if r.Total != 2 || r.Unsure != 1 || r.Newer != 1 {
 		t.Errorf("%+v", r)
 	}
 }
@@ -251,30 +237,19 @@ func TestSvcDetectDoesNotHoldCacheLock(t *testing.T) {
 
 // ── Abrufe: Ausnahme nur für die freigegebene Registry, Weiterleitungen und Realms eng ──────────────────
 
-func TestSvcInternalRegistryExceptionIsPerRegistry(t *testing.T) {
-	t.Setenv("PDH_SVC_REGISTRY_ALLOW", "localhost")
-	// ohne Kennzeichnung: auch ein freigegebener Name bleibt auf öffentliche Adressen beschränkt
-	if _, err := svcGuardDial(context.Background(), "tcp", "localhost:1"); err == nil || !strings.Contains(err.Error(), "nicht erlaubt") {
-		t.Errorf("ohne Kennzeichnung muss abgelehnt werden: %v", err)
+// Es gibt keine Ausnahme für interne Registries: auch mit der alten Einstellung bleibt jede private Adresse gesperrt, und
+// der Dienst gilt als „nicht prüfbar (interne Registry)“.
+func TestSvcInternalRegistryHasNoException(t *testing.T) {
+	t.Setenv("PDH_SVC_REGISTRY_ALLOW", "localhost,127.0.0.1")
+	if _, err := svcGuardDial(context.Background(), "tcp", "localhost:1"); err == nil || !strings.Contains(err.Error(), "interne Registry") {
+		t.Errorf("localhost muss abgelehnt werden: %v", err)
 	}
-	// mit Kennzeichnung für genau diese Registry: die Verbindung wird versucht (und scheitert nur am Port)
-	ctx := svcInternalCtx(context.Background(), "localhost:1")
-	if _, err := svcGuardDial(ctx, "tcp", "localhost:1"); err != nil && strings.Contains(err.Error(), "nicht erlaubt") {
-		t.Errorf("freigegebene Registry: %v", err)
-	}
-	// derselbe Name, anderer Port: nicht dieselbe Authority – keine Ausnahme
-	if _, err := svcGuardDial(svcInternalCtx(context.Background(), "localhost:5000"), "tcp", "localhost:1"); err == nil || !strings.Contains(err.Error(), "nicht erlaubt") {
-		t.Errorf("anderer Port: %v", err)
-	}
-	// Kennzeichnung für einen anderen Namen gilt nicht für dieses Ziel
-	t.Setenv("PDH_SVC_REGISTRY_ALLOW", "localhost,intern.example")
-	ctx = svcInternalCtx(context.Background(), "intern.example")
-	if _, err := svcGuardDial(ctx, "tcp", "localhost:1"); err == nil || !strings.Contains(err.Error(), "nicht erlaubt") {
-		t.Errorf("anderes Ziel: %v", err)
-	}
-	// nicht freigegeben: keine Kennzeichnung
-	if svcInternalCtx(context.Background(), "fremd.example").Value(svcInternalKey{}) != nil {
-		t.Error("nicht freigegebene Registry bekommt keine Ausnahme")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(`{"tags":["1.0.0"]}`)) }))
+	defer srv.Close()
+	var v map[string]any
+	_, err := svcGetJSON(context.Background(), svcGuardedClient(2*time.Second), srv.URL+"/v2/x/tags/list", nil, &v)
+	if got := svcErrText(err); !strings.Contains(got, "nicht prüfbar (interne Registry)") {
+		t.Errorf("Text: %q", got)
 	}
 }
 
@@ -339,6 +314,28 @@ func TestSvcOCITagsFollowLink(t *testing.T) {
 	if err != nil || complete || len(tags) != 1 || hits != 1 {
 		t.Errorf("Schemawechsel: %v %v %v anfragen=%d", tags, complete, err, hits)
 	}
+	// Mit Bearer-Token: der Folgelink auf eine andere Adresse (Schema und Port) bekommt weder den Header noch eine Anfrage
+	hits2 := 0
+	second := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits2++ }))
+	defer second.Close()
+	var first *httptest.Server
+	first = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/token"):
+			_, _ = w.Write([]byte(`{"token":"GEHEIM"}`))
+		case r.Header.Get("Authorization") == "":
+			w.Header().Set("Www-Authenticate", `Bearer realm="`+first.URL+`/token",service="x"`)
+			w.WriteHeader(401)
+		default:
+			w.Header().Set("Link", `<`+second.URL+`/v2/foo/bar/tags/list?last=x>; rel="next"`)
+			_, _ = w.Write([]byte(`{"tags":["1.0.0"]}`))
+		}
+	}))
+	defer first.Close()
+	tags, complete, err = svcTestSource(first.URL).ociTags(context.Background(), svcImageRef{"reg.example", "foo/bar", "1.0.0"})
+	if err != nil || complete || len(tags) != 1 || hits2 != 0 {
+		t.Errorf("Bearer und fremder Folgelink: %v %v %v zweite-anfragen=%d", tags, complete, err, hits2)
+	}
 	// Link auf anderen Port desselben Hosts: ebenfalls nicht verfolgt
 	srv5 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Link", `<http://127.0.0.1:1/v2/foo/bar/tags/list?last=x>; rel="next"`)
@@ -347,6 +344,15 @@ func TestSvcOCITagsFollowLink(t *testing.T) {
 	defer srv5.Close()
 	if _, complete, _ = svcTestSource(srv5.URL).ociTags(context.Background(), svcImageRef{"reg.example", "foo/bar", "1.0.0"}); complete {
 		t.Error("anderer Port: darf nicht vollständig sein")
+	}
+	// Link auf einen anderen Repository-Pfad derselben Registry: nicht verfolgt
+	srv6 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Link", `</v2/anderes/repo/tags/list?last=x>; rel="next"`)
+		_, _ = w.Write([]byte(`{"tags":["1.0.0"]}`))
+	}))
+	defer srv6.Close()
+	if _, complete, _ = svcTestSource(srv6.URL).ociTags(context.Background(), svcImageRef{"reg.example", "foo/bar", "1.0.0"}); complete {
+		t.Error("anderer Repository-Pfad: darf nicht vollständig sein")
 	}
 	// endlose Seiten: nach der Grenze „gekürzt“
 	n := 0
@@ -434,15 +440,29 @@ func TestSvcGitHubRedirectOnlyToGitHubHosts(t *testing.T) {
 	}
 }
 
-// Die Prüfsummendatei fehlt: die Veröffentlichung bleibt mit leerer Prüfsumme in der Liste (der Aufrufer meldet dann
-// „nicht sicher prüfbar“ statt „aktuell“).
-func TestSvcReleasesKeepUnverified(t *testing.T) {
+// GitHub: nur /releases/latest, eine Abfrage. Vorab- oder Entwurfsstand und ein fehlender Anhang sind „nicht sicher
+// prüfbar“, nie „aktuell“.
+func TestSvcReleasesLatestOnly(t *testing.T) {
+	var paths []string
+	body := `{"tag_name":"v0.6.0","assets":[{"name":"ollama-linux-amd64.tgz"}]}`
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`[{"tag_name":"v0.6.0","assets":[{"name":"ollama-linux-amd64.tgz","browser_download_url":"https://github.com/x"}]}]`))
+		paths = append(paths, r.URL.RequestURI())
+		_, _ = w.Write([]byte(body))
 	}))
 	defer srv.Close()
 	rels, err := svcTestSource(srv.URL).OllamaReleases(context.Background(), "amd64")
-	if err != nil || len(rels) != 1 || rels[0].Version != "0.6.0" || rels[0].SHA256 != "" {
-		t.Errorf("%v %v", rels, err)
+	if err != nil || len(rels) != 1 || rels[0].Version != "0.6.0" || len(paths) != 1 || paths[0] != "/releases/latest" {
+		t.Errorf("%v %v %v", rels, err, paths)
+	}
+	for name, b := range map[string]string{
+		"Vorabstand":   `{"tag_name":"v0.6.0","prerelease":true,"assets":[{"name":"ollama-linux-amd64.tgz"}]}`,
+		"Entwurf":      `{"tag_name":"v0.6.0","draft":true,"assets":[{"name":"ollama-linux-amd64.tgz"}]}`,
+		"anderer Tag":  `{"tag_name":"nightly","assets":[{"name":"ollama-linux-amd64.tgz"}]}`,
+		"fehlt Anhang": `{"tag_name":"v0.6.0","assets":[{"name":"ollama-linux-arm64.tgz"}]}`,
+	} {
+		body = b
+		if rels, err := svcTestSource(srv.URL).OllamaReleases(context.Background(), "amd64"); err == nil || !strings.Contains(err.Error(), "nicht sicher prüfbar") {
+			t.Errorf("%s: %v %v", name, rels, err)
+		}
 	}
 }

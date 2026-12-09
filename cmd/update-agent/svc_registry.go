@@ -12,7 +12,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -22,6 +21,8 @@ const (
 	svcHubAPI     = "https://hub.docker.com"
 	svcGitHubAPI  = "https://api.github.com/repos/ollama/ollama"
 	svcHubPages   = 10
+
+	errInternalRegistry = "Die Registry liegt in einem privaten oder internen Netz – nicht prüfbar (interne Registry)"
 	svcManifestAc = "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json"
 )
 
@@ -30,7 +31,6 @@ type svcHTTPSource struct {
 	hubBase string
 	ghBase  string
 	regBase func(registry string) string
-	allowDL func(host string) bool
 	test    bool // nur Tests: Adressprüfung aus (lokale Testserver)
 }
 
@@ -64,48 +64,6 @@ func svcPublicIP(ip net.IP) bool {
 	return true
 }
 
-// svcRegistryAllowed: interne Registries nur, wenn ihr Name in PDH_SVC_REGISTRY_ALLOW (kommagetrennt) steht.
-func svcRegistryAllowed(host string) bool {
-	host = strings.ToLower(host)
-	for _, h := range strings.Split(os.Getenv("PDH_SVC_REGISTRY_ALLOW"), ",") {
-		if h = strings.ToLower(strings.TrimSpace(h)); h != "" && h == host {
-			return true
-		}
-	}
-	return false
-}
-
-// svcInternalKey: Wert im Kontext einer Abfrage – der Name der freigegebenen Registry, an die diese Abfrage geht.
-// Nur Verbindungen genau zu diesem Namen dürfen in interne Adressen; jedes andere Ziel (auch eine Weiterleitung oder
-// ein Bearer-Realm) bleibt auf öffentliche Adressen beschränkt.
-type svcInternalKey struct{}
-
-// svcRegHost: der Hostname einer Registry-Angabe („reg.intern:5000“ → „reg.intern“).
-func svcRegHost(registry string) string {
-	if h, _, err := net.SplitHostPort(registry); err == nil {
-		return strings.ToLower(h)
-	}
-	return strings.ToLower(registry)
-}
-
-// svcInternalCtx: der Kontext für Abfragen an die Registry der Image-Angabe – mit Ausnahme für interne Adressen nur,
-// wenn genau dieser Name in PDH_SVC_REGISTRY_ALLOW steht.
-func svcInternalCtx(ctx context.Context, registry string) context.Context {
-	if h := svcRegHost(registry); svcRegistryAllowed(h) {
-		return context.WithValue(ctx, svcInternalKey{}, svcRegAuthority(registry))
-	}
-	return ctx
-}
-
-// svcRegAuthority: Host und Port einer Registry-Angabe in Kleinschreibung (ohne Port: 443). Die Ausnahme für interne
-// Adressen gilt nur für genau diese Kombination.
-func svcRegAuthority(registry string) string {
-	if h, p, err := net.SplitHostPort(registry); err == nil {
-		return strings.ToLower(net.JoinHostPort(h, p))
-	}
-	return strings.ToLower(net.JoinHostPort(strings.Trim(registry, "[]"), "443"))
-}
-
 // svcRealmHostOK: darf ein Bearer-Token bei diesem Host geholt werden? Derselbe Host wie die Registry, ein Unterhost
 // davon oder ein fest bekannter Anmeldedienst der großen Registries.
 func svcRealmHostOK(regHost, realmHost string) bool {
@@ -120,8 +78,8 @@ func svcRealmHostOK(regHost, realmHost string) bool {
 	return false
 }
 
-// svcGuardDial löst den Namen auf und verbindet nur zu öffentlichen Adressen (außer der Name ist für genau diese
-// Abfrage als interne Registry freigegeben, siehe svcInternalCtx).
+// svcGuardDial löst den Namen auf und verbindet nur zu öffentlichen Adressen. Interne oder private Registries gibt es
+// nicht als Ausnahme: sie gelten als „nicht prüfbar (interne Registry)“.
 func svcGuardDial(ctx context.Context, network, addr string) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
@@ -131,11 +89,9 @@ func svcGuardDial(ctx context.Context, network, addr string) (net.Conn, error) {
 	if err != nil || len(ips) == 0 {
 		return nil, svcFixed("Adresse nicht auffindbar")
 	}
-	if v, _ := ctx.Value(svcInternalKey{}).(string); v == "" || !strings.EqualFold(v, net.JoinHostPort(host, port)) || !svcRegistryAllowed(host) {
-		for _, ip := range ips {
-			if !svcPublicIP(ip.IP) {
-				return nil, svcFixed("Adresse nicht erlaubt")
-			}
+	for _, ip := range ips {
+		if !svcPublicIP(ip.IP) {
+			return nil, svcFixed(errInternalRegistry)
 		}
 	}
 	d := net.Dialer{Timeout: 10 * time.Second}
@@ -248,6 +204,10 @@ func (e *svcHTTPErr) Error() string { return fmt.Sprintf("HTTP %d", e.Code) }
 
 // svcNetErr: kein Wortlaut des Netzes (kann Adressen enthalten) – ein kurzer Satz.
 func svcNetErr(err error) error {
+	var me *svcMsgErr
+	if errors.As(err, &me) { // fester Satz aus der Adressprüfung (z. B. interne Registry)
+		return me
+	}
 	if errors.Is(err, context.Canceled) {
 		return svcFixed("Die Abfrage wurde abgebrochen")
 	}
@@ -388,7 +348,6 @@ func svcLinkNext(h http.Header, last string) (string, bool) {
 const svcOCIPages = 10
 
 func (s *svcHTTPSource) ociTags(ctx context.Context, ref svcImageRef) ([]svcTag, bool, error) {
-	ctx = svcInternalCtx(ctx, ref.Registry)
 	base := s.regURL(ref.Registry)
 	bu, _ := url.Parse(base)
 	cl := s.sameHost(bu.Host)
@@ -399,7 +358,7 @@ func (s *svcHTTPSource) ociTags(ctx context.Context, ref svcImageRef) ([]svcTag,
 	for page := 0; page < svcOCIPages; page++ {
 		// Jede Seite nur mit Schema https und genau derselben Authority wie die erste – sonst ginge der Bearer-Header an
 		// einen anderen Ort.
-		if !s.svcSameOrigin(first, u) {
+		if pu, perr := url.Parse(u); !s.svcSameOrigin(first, u) || perr != nil || pu.Path != "/v2/"+ref.Repo+"/tags/list" {
 			return nil, false, svcFixed("Die Registry verweist auf eine andere Adresse – nicht sicher prüfbar")
 		}
 		var r struct {
@@ -442,7 +401,6 @@ func (s *svcHTTPSource) ociTags(ctx context.Context, ref svcImageRef) ([]svcTag,
 }
 
 func (s *svcHTTPSource) ManifestDigest(ctx context.Context, ref svcImageRef) (string, error) {
-	ctx = svcInternalCtx(ctx, ref.Registry)
 	base := s.regURL(ref.Registry)
 	bu, _ := url.Parse(base)
 	cl := s.sameHost(bu.Host)
@@ -512,100 +470,34 @@ func svcOllamaAsset(arch string, names []string) string {
 	return ""
 }
 
+// OllamaReleases fragt nur die neueste veröffentlichte Version (/releases/latest) – eine Abfrage, keine Liste. Ist sie ein
+// Entwurf oder Vorabstand, hat sie kein lesbares Versionsschild oder fehlt der Anhang für diese Architektur, ist der
+// Stand „nicht sicher prüfbar“ (nie „aktuell“).
 func (s *svcHTTPSource) OllamaReleases(ctx context.Context, arch string) ([]svcRelease, error) {
-	var rels []svcGHRelease
-	// Weiterleitungen der GitHub-Schnittstelle nur auf deren eigene Hosts (api.github.com und die Auslieferungshosts).
-	gh := s.clientFor(func(h string) bool {
-		return h == "api.github.com" || githubAssetHostOK(h) || (s.allowDL != nil && s.allowDL(h))
-	})
-	if _, err := svcGetJSON(ctx, gh, s.ghBase+"/releases?per_page=100", map[string]string{"Accept": "application/vnd.github+json"}, &rels); err != nil {
+	var r svcGHRelease
+	// Weiterleitungen der GitHub-Schnittstelle nur auf deren eigene Hosts.
+	gh := s.clientFor(func(h string) bool { return h == "api.github.com" || githubAssetHostOK(h) })
+	if _, err := svcGetJSON(ctx, gh, s.ghBase+"/releases/latest", map[string]string{"Accept": "application/vnd.github+json"}, &r); err != nil {
 		var he *svcHTTPErr
 		if errors.As(err, &he) && (he.Code == 403 || he.Code == 429) {
 			return nil, svcFixed("GitHub: Abfragegrenze erreicht – später erneut")
 		}
 		return nil, err
 	}
-	var out []svcRelease
-	for _, r := range rels {
-		m := svcOllamaTagRe.FindStringSubmatch(r.Tag)
-		if m == nil || r.Draft || r.Prerelease {
-			continue
-		}
-		var names []string
-		for _, a := range r.Assets {
-			names = append(names, a.Name)
-		}
-		want := svcOllamaAsset(arch, names)
-		if want == "" {
-			continue
-		}
-		rel := svcRelease{Version: m[1]}
-		if ts, err := time.Parse(time.RFC3339, r.PublishedAt); err == nil {
-			rel.Published = ts
-		}
-		sumURL, apiSum := "", ""
-		for _, a := range r.Assets {
-			if a.Name == want {
-				if h, ok := strings.CutPrefix(a.Digest, "sha256:"); ok && svcSHARe.MatchString(strings.ToLower(h)) {
-					apiSum = strings.ToLower(h)
-				}
-			}
-			if a.Name == "sha256sum.txt" {
-				sumURL = a.URL
-			}
-		}
-		// Pflicht ist die Prüfsummendatei der Veröffentlichung (sha256sum.txt) mit einem Eintrag für genau dieses Archiv.
-		// Fehlt sie oder der Eintrag, wird die Version nicht angeboten. Nennt auch die GitHub-Schnittstelle eine
-		// Prüfsumme und weicht sie ab, ebenfalls nicht. Sie bleibt aber mit leerer Prüfsumme in der Liste: Der Aufrufer
-		// darf „aktuell“ nicht melden, solange eine neuere Version nur wegen der Prüfsumme fehlt.
-		fileSum := ""
-		if sumURL != "" {
-			fileSum = s.releaseSum(ctx, sumURL, want)
-		}
-		if fileSum != "" && (apiSum == "" || fileSum == apiSum) {
-			rel.SHA256 = fileSum
-		}
-		out = append(out, rel)
+	m := svcOllamaTagRe.FindStringSubmatch(r.Tag)
+	if m == nil || r.Draft || r.Prerelease {
+		return nil, svcFixed("Die neueste Veröffentlichung von Ollama ist kein fester Stand – nicht sicher prüfbar")
 	}
-	if len(rels) >= 100 && len(out) == 0 {
-		// volle Seite ohne eine einzige verwendbare Veröffentlichung: die neueste kann dahinter liegen
-		return nil, svcFixed("Die Liste der Veröffentlichungen ist gekürzt – nicht sicher prüfbar")
+	var names []string
+	for _, a := range r.Assets {
+		names = append(names, a.Name)
 	}
-	return out, nil
-}
-
-// releaseSum liest sha256sum.txt (Zeilen „<hash>  <name>“) und liefert die Prüfsumme der Datei name; "" = nicht lesbar.
-func (s *svcHTTPSource) releaseSum(ctx context.Context, u, name string) string {
-	pu, err := url.Parse(u)
-	if err != nil || (pu.Scheme != "https" && !s.test) || !(githubAssetHostOK(pu.Hostname()) || (s.allowDL != nil && s.allowDL(pu.Hostname()))) {
-		return ""
+	if svcOllamaAsset(arch, names) == "" {
+		return nil, svcFixed("Die neueste Veröffentlichung von Ollama hat keinen Anhang für diese Architektur – nicht sicher prüfbar")
 	}
-	cl := *s.client
-	cl.CheckRedirect = func(req *http.Request, via []*http.Request) error {
-		if len(via) > 5 || (req.URL.Scheme != "https" && !s.test) || !(githubAssetHostOK(req.URL.Hostname()) || (s.allowDL != nil && s.allowDL(req.URL.Hostname()))) {
-			return svcFixed("Weiterleitung nicht erlaubt")
-		}
-		return nil
+	rel := svcRelease{Version: m[1]}
+	if ts, err := time.Parse(time.RFC3339, r.PublishedAt); err == nil {
+		rel.Published = ts
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
-	if err != nil {
-		return ""
-	}
-	req.Header.Set("User-Agent", "pdh-update-agent")
-	resp, err := cl.Do(req)
-	if err != nil {
-		return ""
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return ""
-	}
-	b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	for _, ln := range strings.Split(string(b), "\n") {
-		f := strings.Fields(ln)
-		if len(f) == 2 && strings.TrimPrefix(f[1], "*") == name && svcSHARe.MatchString(strings.ToLower(f[0])) {
-			return strings.ToLower(f[0])
-		}
-	}
-	return ""
+	return []svcRelease{rel}, nil
 }

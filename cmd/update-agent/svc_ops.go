@@ -228,8 +228,7 @@ func (s svcShell) HTTPGet(ctx context.Context, url string) (int, string, error) 
 	return resp.StatusCode, string(b), nil
 }
 
-// Ollama liest, ob Ollama als Programm mit Systemd-Einheit vorhanden ist, ob es läuft und auf welchem Port (nur aus
-// der Umgebung der Einheit). Das Programm selbst wird NIE gestartet – der Agent läuft als root, die Version fragt der
+// Ollama liest, ob Ollama als Programm mit Systemd-Einheit vorhanden ist, ob es läuft. Das Programm selbst wird NIE gestartet – der Agent läuft als root, die Version fragt der
 // Aufrufer bei der laufenden Instanz ab (GET /api/version).
 func (s svcShell) Ollama(ctx context.Context) (svcOllama, error) {
 	out, err := s.out(ctx, `LS=$(systemctl show ollama -p LoadState --value 2>/dev/null || true)
@@ -237,72 +236,11 @@ EX=$(systemctl show ollama -p ExecStart --value 2>/dev/null | sed -n 's/^{ path=
 case "$(basename -- "${EX:-x}")" in ollama) BIN="$EX" ;; *) BIN=$(command -v ollama 2>/dev/null || true) ;; esac
 ACT=$(systemctl is-active ollama 2>/dev/null || true)
 echo "$LS|$BIN|$ACT"
-systemctl show ollama -p Environment --value 2>/dev/null | head -c 4096
-echo
-systemctl show ollama -p EnvironmentFiles --value 2>/dev/null | tr ' ' '\n' | grep '^/' | head -n 8 | while IFS= read -r f; do grep -h '^OLLAMA_HOST=' -- "$f" 2>/dev/null | head -n 2; done | head -c 1024
 exit 0`, nil, nil)
 	if err != nil {
 		return svcOllama{}, err
 	}
 	return svcParseOllama(out), nil
-}
-
-var svcOllamaHostRe = regexp.MustCompile(`(?:^|\s)OLLAMA_HOST=("[^"]*"|'[^']*'|\S+)`)
-
-// svcOllamaPort: der Port aus OLLAMA_HOST in der Umgebung der Einheit („127.0.0.1:11500“, „:11500“, „11500“, „[::]:11500“,
-// „http://host:11500“); 0 = nicht gesetzt oder nicht lesbar (dann gilt 11434).
-func svcOllamaPort(env string) int {
-	_, p, _ := svcOllamaAddr(env)
-	return p
-}
-
-// svcOllamaAddr: Host und Port der Instanz aus OLLAMA_HOST (Environment und EnvironmentFile der Einheit). Abgefragt wird
-// nur diese Maschine: Loopback (127.0.0.1, ::1, localhost) und Platzhalter (leer, 0.0.0.0, ::) → 127.0.0.1. Jede andere
-// Adresse oder mehrere verschiedene Angaben → ok=false (Version bleibt unbekannt). Nicht gesetzt: 127.0.0.1, Port 0.
-func svcOllamaAddr(env string) (host string, port int, ok bool) {
-	ms := svcOllamaHostRe.FindAllStringSubmatch(env, -1)
-	if len(ms) == 0 {
-		return "127.0.0.1", 0, true
-	}
-	host, port = "", -1
-	for _, m := range ms {
-		h := strings.Trim(m[1], `"'`)
-		h = strings.TrimPrefix(strings.TrimPrefix(h, "http://"), "https://")
-		if i := strings.IndexAny(h, "/?"); i >= 0 {
-			h = h[:i]
-		}
-		hh, pp := h, ""
-		if strings.HasPrefix(h, "[") {
-			if j := strings.Index(h, "]"); j > 0 {
-				hh, pp = h[1:j], strings.TrimPrefix(h[j+1:], ":")
-			}
-		} else if strings.Count(h, ":") == 1 {
-			hh, pp, _ = strings.Cut(h, ":")
-		} else if _, err := strconv.Atoi(h); err == nil {
-			hh, pp = "", h // nur ein Port
-		}
-		n := 0
-		if pp != "" {
-			v, err := strconv.Atoi(pp)
-			if err != nil || v <= 0 || v > 65535 {
-				return "", 0, false
-			}
-			n = v
-		}
-		switch strings.ToLower(hh) {
-		case "", "0.0.0.0", "::":
-			hh = "127.0.0.1"
-		case "127.0.0.1", "::1", "localhost":
-			hh = strings.ToLower(hh)
-		default:
-			return "", 0, false
-		}
-		if port >= 0 && (hh != host || n != port) {
-			return "", 0, false // mehrere verschiedene Angaben
-		}
-		host, port = hh, n
-	}
-	return host, port, true
 }
 
 // svcParseOllama wertet die Ausgabe von Ollama() aus. Die Version steht nie darin (siehe Ollama).
@@ -316,8 +254,6 @@ func svcParseOllama(out string) svcOllama {
 		return svcOllama{}
 	}
 	o := svcOllama{Present: true, Active: f[2] == "active"}
-	h, p, ok := svcOllamaAddr(strings.Join(lines[1:], " "))
-	o.Host, o.Port, o.Bad = h, p, !ok
 	return o
 }
 

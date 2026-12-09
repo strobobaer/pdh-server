@@ -66,7 +66,6 @@ type svuAgentStatus struct {
 	Items     []svuAgentItem `json:"items"`
 	Newer     int            `json:"newer"`
 	Pending   []string       `json:"pending"`
-	PendingKeys []string     `json:"pending_keys"`
 	Total    int            `json:"total"`
 	Unsure    int            `json:"unsure"`
 	Err       string         `json:"err"`

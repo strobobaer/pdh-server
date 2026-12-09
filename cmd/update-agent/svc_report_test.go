@@ -3,17 +3,15 @@ package main
 import (
 	"context"
 	"errors"
-	"io"
 	"net"
-	"net/http"
 	"strings"
 	"testing"
 	"time"
 )
 
 func TestSvcParseOllama(t *testing.T) {
-	o := svcParseOllama("loaded|/usr/local/bin/ollama|active\nHOME=/usr/share/ollama OLLAMA_HOST=127.0.0.1:11500 PATH=/usr/bin\n")
-	if !o.Present || !o.Active || o.Version != "" || o.Port != 11500 {
+	o := svcParseOllama("loaded|/usr/local/bin/ollama|active\nHOME=/usr/share/ollama PATH=/usr/bin\n")
+	if !o.Present || !o.Active || o.Version != "" {
 		t.Errorf("%+v", o)
 	}
 	if svcParseOllama("not-found||inactive\n").Present {
@@ -22,28 +20,22 @@ func TestSvcParseOllama(t *testing.T) {
 	if svcParseOllama("loaded|/usr/bin/anderes|active\n").Present {
 		t.Error("ein Programm, das nicht ollama heißt, zählt nicht")
 	}
-	for in, want := range map[string]int{"OLLAMA_HOST=0.0.0.0": 0, "OLLAMA_HOST=:11600": 11600, "OLLAMA_HOST=\"http://127.0.0.1:11700\"": 11700, "OLLAMA_HOST=[::]:11800": 11800,
-		"X=1": 0, "OLLAMA_HOST=127.0.0.1:99999": 0, "OLLAMA_HOST=11900": 11900} {
-		if got := svcOllamaPort(in); got != want {
-			t.Errorf("%q: %d, erwartet %d", in, got, want)
-		}
-	}
 }
 
 // Die Version von Ollama kommt nur von der laufenden Instanz (HTTP) – das Programm wird nie gestartet; eine Instanz
 // auf anderem Port wird dort gefragt; ohne Antwort „Prüfung fehlgeschlagen“, nie „aktuell“.
 func TestSvcOllamaVersionFromInstanceOnly(t *testing.T) {
 	a, f, src, _ := newSvcAgent(t)
-	f.ollama = svcOllama{Present: true, Active: true, Port: 11500}
-	f.httpBody["http://127.0.0.1:11500/api/version"] = `{"version":"0.5.7"}`
-	src.releases = []svcRelease{{Version: "0.5.7", SHA256: strings.Repeat("c", 64)}}
+	f.ollama = svcOllama{Present: true, Active: true}
+	f.httpBody["http://127.0.0.1:11434/api/version"] = `{"version":"0.5.7"}`
+	src.releases = []svcRelease{{Version: "0.5.7"}}
 	_, _ = a.svcCheck(context.Background(), true)
 	it := svcView1(t, a, "ollama")
 	if it.Installed != "0.5.7" || it.State != svcStAktuell {
-		t.Errorf("Instanz auf Port 11500: %+v", it)
+		t.Errorf("Instanz auf 127.0.0.1:11434: %+v", it)
 	}
 	// keine Antwort der Instanz
-	delete(f.httpBody, "http://127.0.0.1:11500/api/version")
+	delete(f.httpBody, "http://127.0.0.1:11434/api/version")
 	a.svc.statAt = time.Time{}
 	a.svc.checkAt = time.Time{}
 	_, _ = a.svcCheck(context.Background(), true)
@@ -123,8 +115,8 @@ func TestSvcCheckAndNewer(t *testing.T) {
 		t.Fatal(err)
 	}
 	it = svcView1(t, a, "pdh-admin-n8n")
-	if it.CheckErr == "" || it.Latest != "2.0.0" {
-		t.Errorf("Fehler merken, Ergebnis behalten: %+v", it)
+	if it.CheckErr == "" || it.Latest != "" || it.Target != "" || len(it.Steps) != 0 || it.State != svcStFehler {
+		t.Errorf("nach einem Fehlschlag kein altes Ziel und keine Befehle: %+v", it)
 	}
 }
 
@@ -151,14 +143,7 @@ func TestSvcCheckFailedIsNotCurrent(t *testing.T) {
 	if it := svcView1(t, a, "ollama"); it.State != svcStFehler {
 		t.Errorf("Ollama ohne Veröffentlichungen: %+v", it)
 	}
-	// kein Ergebnis wegen fehlender Prüfsumme: Veröffentlichung mit ungültiger Prüfsumme zählt nicht
-	src.releases = []svcRelease{{Version: "0.6.1", SHA256: "xyz"}}
-	a.svc.checkAt = time.Time{}
-	_, _ = a.svcCheck(context.Background(), true)
-	if it := svcView1(t, a, "ollama"); it.Target != "" {
-		t.Errorf("Prüfsumme muss 64 Hexzeichen haben: %+v", it)
-	}
-	src.releases = []svcRelease{{Version: "0.6.1", SHA256: strings.Repeat("c", 64)}}
+	src.releases = []svcRelease{{Version: "0.6.1"}}
 	a.svc.checkAt = time.Time{}
 	_, _ = a.svcCheck(context.Background(), true)
 	it := svcView1(t, a, "ollama")
@@ -252,37 +237,8 @@ func TestSvcPublicIPRanges(t *testing.T) {
 	}
 }
 
-type svcRT func(*http.Request) (*http.Response, error)
-
-func (f svcRT) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
-
-// Die Prüfsummendatei darf über github.com und die beiden Auslieferungshosts von GitHub kommen – auch über
-// release-assets.githubusercontent.com (ohne Sondererlaubnis); andere Hosts nicht.
-func TestSvcReleaseSumHosts(t *testing.T) {
-	sum := strings.Repeat("d", 64)
-	mk := func(next string) *svcHTTPSource {
-		rt := svcRT(func(r *http.Request) (*http.Response, error) {
-			if r.URL.Host == "github.com" {
-				h := http.Header{}
-				h.Set("Location", next)
-				return &http.Response{StatusCode: 302, Header: h, Body: io.NopCloser(strings.NewReader("")), Request: r}, nil
-			}
-			return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(sum + "  ollama-linux-amd64.tgz\n")), Request: r}, nil
-		})
-		return &svcHTTPSource{client: &http.Client{Transport: rt, Timeout: 5 * time.Second}}
-	}
-	if got := mk("https://release-assets.githubusercontent.com/x").releaseSum(context.Background(), "https://github.com/ollama/ollama/releases/download/v0.6.1/sha256sum.txt", "ollama-linux-amd64.tgz"); got != sum {
-		t.Errorf("release-assets muss erlaubt sein: %q", got)
-	}
-	if got := mk("https://objects.githubusercontent.com/x").releaseSum(context.Background(), "https://github.com/ollama/ollama/releases/download/v0.6.1/sha256sum.txt", "ollama-linux-amd64.tgz"); got != sum {
-		t.Errorf("objects: %q", got)
-	}
-	if got := mk("https://evil.example/x").releaseSum(context.Background(), "https://github.com/ollama/ollama/releases/download/v0.6.1/sha256sum.txt", "ollama-linux-amd64.tgz"); got != "" {
-		t.Errorf("fremder Host muss abgelehnt werden: %q", got)
-	}
-	if got := mk("http://release-assets.githubusercontent.com/x").releaseSum(context.Background(), "https://github.com/ollama/ollama/releases/download/v0.6.1/sha256sum.txt", "ollama-linux-amd64.tgz"); got != "" {
-		t.Errorf("nur https: %q", got)
-	}
+// Die gemeinsame Hostliste der GitHub-Auslieferung (Weiterleitungen der Abfrage).
+func TestSvcGitHubAssetHosts(t *testing.T) {
 	if !githubAssetHostOK("release-assets.githubusercontent.com") || githubAssetHostOK("githubusercontent.com") {
 		t.Error("gemeinsame Hostliste")
 	}
@@ -300,20 +256,22 @@ func TestSvcStepsPerArt(t *testing.T) {
 	f.addCompose("n8n", "n8n", "n8nio/n8n:1.70.0")
 	s := svcService{Key: "n8n", Art: svcArtCompose, C: *f.cs["n8n"], Ref: svcImageRef{"docker.io", "n8nio/n8n", "1.70.0"}, RefOK: true}
 	steps, why := a.svcSteps(s, "1.71.0")
-	if why != "" || len(steps) != 4 {
+	if why != "" || len(steps) != 3 {
 		t.Fatalf("%v %q", steps, why)
 	}
-	if !strings.Contains(steps[0].Cmd, "sudo docker compose -p 'admin' --project-directory '/srv/admin' -f '/srv/admin/docker-compose.yml' stop -- 'n8n'") || !steps[0].Optional ||
-		!strings.Contains(steps[0].Cmd, "(umask 077 && sudo tar -czf ") || !strings.Contains(steps[0].Cmd, " -C / -- 'var/lib/docker/volumes/n8n_data/_data')") {
-		t.Errorf("Sicherung: %q", steps[0].Cmd)
+	// keine Sicherung, kein Stopp- oder Startschritt (das PDH hält nie einen Dienst an und startet nie einen)
+	for _, st := range steps {
+		if strings.Contains(st.Cmd, " stop -- ") || strings.Contains(st.Cmd, " start -- ") || strings.Contains(st.Cmd, "tar ") {
+			t.Errorf("Schritt mit Stopp, Start oder Sicherung: %q", st.Cmd)
+		}
 	}
-	if !steps[1].Manual || steps[1].Cmd != "" || !strings.Contains(steps[1].Text, "image: n8nio/n8n:1.71.0") || !strings.Contains(steps[1].Text, "Pflicht") {
-		t.Errorf("Eintrag: %+v", steps[1])
+	if !steps[0].Manual || steps[0].Cmd != "" || !strings.Contains(steps[0].Text, "image: n8nio/n8n:1.71.0") || !strings.Contains(steps[0].Text, "Pflicht") {
+		t.Errorf("Eintrag: %+v", steps[0])
 	}
 	cmp := "sudo docker compose -p 'admin' --project-directory '/srv/admin' -f '/srv/admin/docker-compose.yml'"
 	want := "cd '/srv/admin' && " + cmp + " pull -- 'n8n' && " + cmp + " up -d --no-deps -- 'n8n'"
-	if steps[2].Cmd != want {
-		t.Errorf("Aktualisieren:\n%q\n%q", steps[2].Cmd, want)
+	if steps[1].Cmd != want {
+		t.Errorf("Aktualisieren:\n%q\n%q", steps[1].Cmd, want)
 	}
 	// Grafana
 	g := svcService{Key: "pdh-grafana", Art: svcArtScript, Script: "grafana", Ref: svcImageRef{"docker.io", "grafana/grafana-oss", "11.2.0"}, RefOK: true,
@@ -334,13 +292,31 @@ func TestSvcStepsPerArt(t *testing.T) {
 		!strings.Contains(joined, "grep -q '^FROM codercom/code-server:[0-9.]* AS codeserver' Dockerfile && sudo sed -i ") {
 		t.Errorf("code-server: %q %q", joined, why)
 	}
+	// EIN verketteter Befehl: Dockerfile ändern, bauen, danach die Version des gebauten Images prüfen (kein eigener
+	// Schritt zwischen Ändern und Bauen)
+	n := 0
+	for _, st := range steps {
+		if strings.Contains(st.Cmd, "install-code-server.sh") {
+			n++
+			if !strings.Contains(st.Cmd, "sed -i ") || !strings.Contains(st.Cmd, " && sudo bash scripts/install-code-server.sh && ") ||
+				!strings.Contains(st.Cmd, "docker image inspect") || !strings.HasSuffix(st.Cmd, "| grep -qF -- '4.99.0'") {
+				t.Errorf("code-server: kein verketteter Befehl mit Versionsprüfung: %q", st.Cmd)
+			}
+		}
+		if strings.Contains(st.Cmd, "sed -i ") && !strings.Contains(st.Cmd, "install-code-server.sh") {
+			t.Errorf("Dockerfile ändern ohne Bauen im selben Befehl: %q", st.Cmd)
+		}
+	}
+	if n != 1 {
+		t.Errorf("genau ein Befehl zum Bauen erwartet, %d", n)
+	}
 	// Ollama
 	o := svcService{Key: "ollama", Art: svcArtBinary}
 	steps, why = a.svcSteps(o, "0.6.1")
 	if why == "" && !strings.Contains(steps[0].Text, "erst beim Ausführen geladen") {
 		t.Errorf("Hinweis zum Installationsskript fehlt: %q", steps[0].Text)
 	}
-	if why != "" || steps[0].Cmd != `f="$(mktemp)" && curl -fsSL -o "$f" https://ollama.com/install.sh && OLLAMA_VERSION='0.6.1' sh "$f" && rm -f "$f" && sudo systemctl restart ollama` || strings.Contains(steps[0].Cmd, "|") {
+	if why != "" || steps[0].Cmd != `( f="$(mktemp)" && trap 'rm -f "$f"' EXIT && curl --proto '=https' --proto-redir '=https' -fsSL -o "$f" https://ollama.com/install.sh && OLLAMA_VERSION='0.6.1' sh "$f" && sudo systemctl restart ollama )` || strings.Contains(steps[0].Cmd, "|") {
 		t.Errorf("Ollama: %v %q", steps, why)
 	}
 	if _, why := a.svcSteps(o, "0.6.1; rm -rf /"); why != svcCmdUnsafe {
@@ -359,8 +335,8 @@ func TestSvcStepsPerArt(t *testing.T) {
 			t.Errorf("beweglicher Tag braucht keinen Eintrag: %+v", st)
 		}
 	}
-	if !strings.Contains(steps[1].Text, "bei der Ausführung geladen") {
-		t.Errorf("Hinweis zum beweglichen Tag fehlt: %+v", steps[1])
+	if !strings.Contains(steps[0].Text, "bei der Ausführung geladen") {
+		t.Errorf("Hinweis zum beweglichen Tag fehlt: %+v", steps[0])
 	}
 }
 

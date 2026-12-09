@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -44,20 +45,20 @@ func svuStatus(over map[string]any, items ...map[string]any) string {
 		m[k] = v
 	}
 	// Zahlen und Namen wie in der Kurzantwort des Agenten (alle Dienste mit neuer Version, auch „nur Anzeige“)
-	pending, keys := []string{}, []string{}
+	pending := []string{}
 	total, unsure := 0, 0
 	if its, ok := m["items"].([]map[string]any); ok {
 		for _, it := range its {
 			total++
 			switch it["state"] {
 			case "neu", "hauptversion":
-				pending, keys = append(pending, it["title"].(string)), append(keys, it["key"].(string))
+				pending = append(pending, it["title"].(string))
 			case "ungeprueft", "pruefung-fehlgeschlagen", "nur-melden":
 				unsure++
 			}
 		}
 	}
-	for k, v := range map[string]any{"pending": pending, "pending_keys": keys, "total": total, "unsure": unsure} {
+	for k, v := range map[string]any{"pending": pending, "total": total, "unsure": unsure} {
 		if _, set := over[k]; !set {
 			m[k] = v
 		}
@@ -304,17 +305,9 @@ func TestServiceUpdateWarnAndPending(t *testing.T) {
 	if a.callsTo("GET /v1/services/status") == 0 {
 		t.Errorf("Wächter muss den Stand abfragen: %v", a.callList())
 	}
-	// Karte, Statusleiste und Schild zählen gleich: auch ein Dienst, der nur angezeigt wird (docker run)
+	// Karte und Statusleiste zählen gleich: auch ein Dienst, der nur angezeigt wird (docker run)
 	if w := h.svuWarnGet(); !strings.Contains(w, "n8n") || !strings.Contains(w, "Grafana") || !strings.Contains(w, "whoami") || strings.Contains(w, "pgAdmin") {
 		t.Errorf("Hinweis nicht gesetzt: %q", w)
-	}
-	// Schilder nur über die stabile Kennung (Container-Name; bei pdh-… auch ohne Vorsilbe), nie über den Anzeigenamen
-	if !h.svuUpdateFor("pdh-admin-n8n") || !h.svuUpdateFor("PDH-Admin-N8N") || !h.svuUpdateFor("grafana") || !h.svuUpdateFor("pdh-grafana") || !h.svuUpdateFor("whoami") ||
-		h.svuUpdateFor("N8N Workflows") || h.svuUpdateFor("pgAdmin") || h.svuUpdateFor("ab") {
-		t.Error("Schild für jeden Dienst mit Update, nie für andere")
-	}
-	if h.svuUpdateFor("n8n") || h.svuUpdateFor("Grafana Statistik") {
-		t.Error("der Anzeigename des Agenten ist keine Kennung")
 	}
 	// Agent antwortet nicht: der Hinweis bleibt, nach 10 Minuten wird er zum Hinweis „Stand unbekannt“
 	a.replies["GET /v1/services/status"] = fakeReply{500, "x"}
@@ -327,13 +320,10 @@ func TestServiceUpdateWarnAndPending(t *testing.T) {
 	if h.svuWarnGet() != svuSilentText {
 		t.Errorf("nach 10 Minuten Schweigen: %q", h.svuWarnGet())
 	}
-	if h.svuUpdateFor("pdh-admin-n8n") {
-		t.Error("bei „Stand unbekannt“ dürfen keine alten Schilder stehen bleiben")
-	}
-	// alter Agent (404): kein Hinweis, kein Schild
+	// alter Agent (404): kein Hinweis
 	a.replies["GET /v1/services/status"] = fakeReply{404, "x"}
 	h.svuWatchOnce(context.Background())
-	if h.svuWarnGet() != "" || h.svuUpdateFor("pdh-admin-n8n") {
+	if h.svuWarnGet() != "" {
 		t.Error("alter Agent: Zustand nicht geräumt")
 	}
 }
@@ -347,12 +337,12 @@ func TestServiceUpdateWatchAgentErrIsNotValid(t *testing.T) {
 	}
 	a.replies["GET /v1/services/status"] = fakeReply{200, svuStatus(map[string]any{"err": "Docker lässt sich nicht abfragen: x", "items": []any{}})}
 	h.svuWatchOnce(context.Background())
-	if !strings.Contains(h.svuWarnGet(), "n8n") || !h.svuUpdateFor("pdh-admin-n8n") {
+	if !strings.Contains(h.svuWarnGet(), "n8n") {
 		t.Errorf("ein Fehler des Agenten darf den Stand nicht überschreiben: %q", h.svuWarnGet())
 	}
 	h.svuOKAt.Store(time.Now().Add(-11 * time.Minute).UnixNano())
 	h.svuWatchOnce(context.Background())
-	if h.svuWarnGet() != svuSilentText || h.svuUpdateFor("pdh-admin-n8n") {
+	if h.svuWarnGet() != svuSilentText {
 		t.Errorf("nach 10 Minuten „Stand unbekannt“: %q", h.svuWarnGet())
 	}
 }
@@ -446,8 +436,26 @@ func TestServiceUpdateWarnSameCheckAsCard(t *testing.T) {
 	}
 }
 
-func TestSvuNormKeepsPunctuation(t *testing.T) {
-	if svuNorm(" Grafana ") != "grafana" || svuNorm("Grafana-Statistik") == svuNorm("Grafana Statistik") || svuNorm("n8n.") == svuNorm("n8n") {
-		t.Error("Satzzeichen dürfen nicht angeglichen werden")
+// Die Kennungen der Kopierknöpfe hängen am Dienst-Schlüssel (nicht an der Reihenfolge) und sind eindeutig; es gibt keinen
+// gemeinsamen „Alle kopieren“-Knopf und kein Schild an den Kacheln der Seite „Dienste“.
+func TestServiceUpdateCopyIDsByKey(t *testing.T) {
+	a := svuNewItem()
+	b := svuItemJSON(map[string]any{"key": "pdh-admin-b", "title": "B", "state": "neu", "target": "2.0.0", "latest": "2.0.0",
+		"steps": []map[string]any{{"label": "Eins", "cmd": "echo 1"}, {"label": "Zwei", "cmd": "echo 2"}}})
+	h, _ := svuTestHandler(t, svuStatus(map[string]any{"newer": 2}, a, b))
+	out := svuRender(t, h)
+	for _, id := range []string{`data-svu-id="copy-pdh-admin-n8n-0"`, `data-svu-id="copy-pdh-admin-b-0"`, `data-svu-id="copy-pdh-admin-b-1"`} {
+		if strings.Count(out, id) != 1 {
+			t.Errorf("%s: %d-mal", id, strings.Count(out, id))
+		}
+	}
+	for _, bad := range []string{"svu-copy-all", "Alle Befehle kopieren"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("%q darf nicht vorkommen", bad)
+		}
+	}
+	tpl, err := os.ReadFile("../../web/templates/services.gohtml")
+	if err != nil || strings.Contains(string(tpl), "svc-badge") || strings.Contains(string(tpl), "UpdateFor") {
+		t.Errorf("Seite Dienste: kein Schild an den Kacheln (%v)", err)
 	}
 }

@@ -6,7 +6,6 @@
 .svc-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--sp-2);min-height:110px;padding:var(--sp-3);border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg2);color:var(--text);text-decoration:none;text-align:center}
 .svc-tile:hover{border-color:var(--accent)}
 .svc-tile i{font-size:var(--fs-xl);color:var(--accent)}
-.svc-badge{padding:0 var(--sp-2);border-radius:var(--r-s);background:var(--warn-soft);color:var(--text);font-size:var(--fs-xs);font-weight:600}
 .svc-note{font-size:var(--fs-sm);color:var(--muted)}
 .svc-frame{display:block;width:100%;height:calc(100vh - 220px);min-height:420px;border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg2)}
 .svc-head{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;justify-content:space-between;margin-bottom:var(--sp-3)}
@@ -30,7 +29,7 @@
   {{if .CanAdmin}}<a class="btn btn-small" href="/admin/dienste"><i class="ti ti-settings"></i> {{t "Dienste verwalten"}}</a>{{end}}</div>
 {{if .Services}}
 <div class="svc-tiles">
-  {{range .Services}}<a class="svc-tile" href="{{if .Embed}}/dienste/{{.ID}}{{else}}{{.URL}}{{end}}"{{if not .Embed}} target="_blank" rel="noopener noreferrer"{{end}}><i class="ti {{.Icon}}"></i><span>{{.Name}}</span>{{if index $.UpdateFor .ID}}<span class="svc-badge">{{t "Update verfügbar"}}</span>{{end}}</a>{{end}}
+  {{range .Services}}<a class="svc-tile" href="{{if .Embed}}/dienste/{{.ID}}{{else}}{{.URL}}{{end}}"{{if not .Embed}} target="_blank" rel="noopener noreferrer"{{end}}><i class="ti {{.Icon}}"></i><span>{{.Name}}</span></a>{{end}}
 </div>
 {{else if .ReadErr}}<p class="svc-note"><i class="ti ti-alert-circle"></i> {{t "Dienste sind gerade nicht lesbar – bitte später noch einmal öffnen."}}</p>
 {{else}}<p class="svc-note">{{t "Noch kein Dienst eingetragen."}}</p>{{end}}

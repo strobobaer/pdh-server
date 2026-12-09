@@ -18,6 +18,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -55,6 +56,10 @@ func svcErrText(err error) string {
 			s = s[:300] + " …"
 		}
 		return s
+	}
+	var he *svcHTTPErr
+	if errors.As(err, &he) {
+		return "Registry antwortet mit Fehler (HTTP " + strconv.Itoa(he.Code) + ")"
 	}
 	var oe *svcOutErr
 	if errors.As(err, &oe) {
@@ -125,9 +130,6 @@ type svcOllama struct {
 	Present bool
 	Active  bool
 	Version string // nie aus dem Programm selbst – nur von der laufenden Instanz (GET /api/version)
-	Port    int    // Port der Instanz aus der Umgebung der Einheit (OLLAMA_HOST), 0 = Vorgabe 11434
-	Host    string // Loopback-Adresse der Instanz („127.0.0.1“, „::1“, „localhost“); "" = 127.0.0.1
-	Bad     bool   // OLLAMA_HOST nicht eindeutig oder nicht auf diesem Rechner – die Version bleibt unbekannt
 }
 
 // svcOps: alles, was am Rechner gelesen wird (Docker, Systemd). Die echte Fassung läuft im Host-Namensraum über
@@ -146,7 +148,6 @@ type svcOps interface {
 type svcRelease struct {
 	Version   string
 	Published time.Time
-	SHA256    string // aus sha256sum.txt der Veröffentlichung (Pflicht: ohne Prüfsumme wird die Version nicht gemeldet)
 }
 
 // svcSource: Registries und GitHub.

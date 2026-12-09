@@ -433,7 +433,6 @@ type Handler struct {
 	// Wächter für die Zusatzdienste (service_update_watch.go)
 	svuWarn    atomic.Value // string: Hinweis „Update verfügbar für Zusatzdienste“ für die Statusleiste, "" = keiner
 	svuOKAt    atomic.Int64 // Zeitpunkt (UnixNano) der letzten gültigen Antwort des Agenten
-	svuPending atomic.Value // []string: normalisierte Namen der Dienste mit bereitstehendem Update
 	// Karte „Dieser Server“ (network_server.go)
 	netAgentHook func(ctx context.Context, method, path string, body, out any) error // nur Tests; nil = agentJSON
 	netHAHook    func(ctx context.Context) (haStatus, error)                         // nur Tests; nil = haStatusFetch (ohne Socket errNetNoHA)

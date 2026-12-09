@@ -205,9 +205,6 @@ type ServicesData struct {
 	Edit     *uiService
 	Msg      string
 	ReadErr  bool // Dienste oder Rollen nicht lesbar
-	// UpdateFor: Dienst-ID → für diesen Dienst steht ein Update bereit (nur für Personen mit dem Recht
-	// „Updates der Zusatzdienste sehen“, system.service_update; Quelle ist der Wächter service_update_watch.go).
-	UpdateFor map[string]bool
 }
 
 // ServicesPage: GET /dienste – Übersicht der Dienste als Kacheln.
@@ -220,16 +217,6 @@ func (h *Handler) ServicesPage(w http.ResponseWriter, r *http.Request) {
 	var ok bool
 	d.Services, ok = h.visibleServices(r)
 	d.ReadErr = !ok
-	if h.svuMayAct(r) {
-		for _, s := range d.Services {
-			if h.svuUpdateFor(s.Name) {
-				if d.UpdateFor == nil {
-					d.UpdateFor = map[string]bool{}
-				}
-				d.UpdateFor[s.ID] = true
-			}
-		}
-	}
 	h.render(w, "services", d)
 }
 

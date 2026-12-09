@@ -86,66 +86,6 @@ func svcImageWithTag(old, oldTag, newTag string) string {
 	return old
 }
 
-// svcSaveMounts: beschreibbare Ordner und Volumes, die in der Sicherung stehen; die übrigen beschreibbaren nennt der
-// zweite Wert (Hinweis).
-func svcSaveMounts(c svcContainer, repoDir string) (save []string, skipped []string) {
-	for _, m := range c.Mounts {
-		if !m.RW || m.Dest == "/var/run/docker.sock" || strings.HasSuffix(m.Source, ".sock") {
-			continue
-		}
-		if m.Type != "volume" && m.Type != "bind" {
-			skipped = append(skipped, m.Dest)
-			continue
-		}
-		if !svcCleanAbs(m.Source) || m.Source == "/" {
-			skipped = append(skipped, m.Dest)
-			continue
-		}
-		big := false
-		for _, bad := range []string{"/etc", "/usr", "/var", "/home", "/root", "/run", "/proc", "/sys", "/dev", "/opt", "/boot", "/bin", "/lib"} {
-			if m.Source == bad {
-				big = true
-			}
-		}
-		if big {
-			skipped = append(skipped, m.Dest)
-			continue
-		}
-		if repoDir != "" && (m.Source == repoDir || strings.HasPrefix(repoDir, m.Source+"/")) {
-			continue // das PDH selbst gehört nicht in die Sicherung eines Zusatzdienstes
-		}
-		save = append(save, m.Source)
-	}
-	return save, skipped
-}
-
-// svcBackupStep: Sicherung der Daten als tar (optional). stopCmd hält den Dienst vorher an; das Update startet ihn wieder.
-func (a *updateAgent) svcBackupStep(q *svcQuoter, c svcContainer, stopCmd, startCmd string) svcCmdStep {
-	save, skipped := svcSaveMounts(c, a.repoDir)
-	st := svcCmdStep{Label: "Sicherung der Daten (empfohlen)", Optional: true}
-	if len(save) == 0 {
-		st.Text = "Der Dienst hat keine beschreibbaren Ordner oder Volumes, die sich sichern lassen – eine Sicherung ist nicht nötig."
-		return st
-	}
-	name := svcFileSafeRe.ReplaceAllString(strings.ToLower(c.Name), "-")
-	if name == "" || strings.Trim(name, "-.") == "" {
-		name = "dienst"
-	}
-	// Die Sicherung ist nur für root lesbar (umask 077 in einer Unterschale – die Shell des Anwenders bleibt unverändert);
-	// „--“ trennt die Pfade von den Optionen.
-	tar := "(umask 077 && sudo tar -czf " + q.q("/var/backups/pdh-svc-"+name+"-") + `"$(date +%F)"` + q.q(".tar.gz") + " -C / --"
-	for _, p := range save {
-		tar += " " + q.q(strings.TrimPrefix(p, "/"))
-	}
-	tar += ")"
-	st.Cmd = stopCmd + " && " + tar + " && " + startCmd
-	st.Text = "Hält den Dienst an, packt seine Daten nach /var/backups (nur für root lesbar) und startet den Dienst danach wieder. Scheitert die Sicherung, bleibt er angehalten – dann mit ‚" + startCmd + "‘ wieder starten."
-	if len(skipped) > 0 {
-		st.Text += " Nicht gesichert (zu groß oder nicht eindeutig): " + strings.Join(skipped, ", ") + "."
-	}
-	return st
-}
-
 // svcSteps liefert die Schritte für einen Dienst mit neuer Version (target = Version bzw. „digest:…“ bei beweglichem
 // Tag). Zweiter Wert: Grund, warum nichts angezeigt wird.
 func (a *updateAgent) svcSteps(s svcService, target string) ([]svcCmdStep, string) {
@@ -163,8 +103,8 @@ func (a *updateAgent) svcSteps(s svcService, target string) ([]svcCmdStep, strin
 			return nil, svcCmdUnsafe
 		}
 		steps = []svcCmdStep{
-			{Label: "Ollama auf Version " + target + " bringen und Dienst neu starten", Cmd: `f="$(mktemp)" && curl -fsSL -o "$f" https://ollama.com/install.sh && OLLAMA_VERSION=` + q.q(target) + ` sh "$f" && rm -f "$f" && sudo systemctl restart ollama`,
-				Text: "Das ist der offizielle Weg des Herstellers (ollama.com). Das Installationsskript wird erst beim Ausführen geladen – das PDH hat es nicht geprüft und kann nicht wissen, ob es sich seit dieser Meldung geändert hat. Wer das nicht möchte, lädt Archiv und Prüfsumme von GitHub selbst und prüft sie. Es wird zuerst in eine Datei geladen und nur bei Erfolg ausgeführt; der Neustart folgt nur, wenn alles davor gelungen ist. Die Modelle bleiben erhalten. Das Skript fragt bei Bedarf nach dem sudo-Kennwort."},
+			{Label: "Ollama auf Version " + target + " bringen und Dienst neu starten", Cmd: `( f="$(mktemp)" && trap 'rm -f "$f"' EXIT && curl --proto '=https' --proto-redir '=https' -fsSL -o "$f" https://ollama.com/install.sh && OLLAMA_VERSION=` + q.q(target) + ` sh "$f" && sudo systemctl restart ollama )`,
+				Text: "Das ist der offizielle Weg des Herstellers (ollama.com). Das Installationsskript wird erst beim Ausführen geladen – das PDH hat es nicht geprüft und kann nicht wissen, ob es sich seit dieser Meldung geändert hat. Wer das nicht möchte, lädt Archiv und Prüfsumme von GitHub selbst und prüft sie. Es wird nur über https in eine Datei geladen und nur bei Erfolg ausgeführt (die Datei wird in jedem Fall wieder gelöscht); der Neustart folgt nur, wenn alles davor gelungen ist – scheitert ein Teil, endet der Befehl mit einem Fehler und Ollama bleibt, wie es war. Die Modelle bleiben erhalten. Das Skript fragt bei Bedarf nach dem sudo-Kennwort."},
 			{Label: "Prüfen", Cmd: "ollama --version", Optional: true},
 		}
 	case svcArtCompose:
@@ -181,7 +121,6 @@ func (a *updateAgent) svcSteps(s svcService, target string) ([]svcCmdStep, strin
 		cmp := "sudo docker compose -p " + q.arg(c.Project) + " --project-directory " + q.q(c.WorkingDir) + composeFiles(q, c)
 		base := "cd " + q.q(c.WorkingDir) + " && " + cmp
 		svc := q.arg(c.Service)
-		steps = append(steps, a.svcBackupStep(q, c, base+" stop -- "+svc, base+" start -- "+svc))
 		pull := svcCmdStep{Label: "Neues Image laden und Dienst neu starten", Cmd: base + " pull -- " + svc + " && " + cmp + " up -d --no-deps -- " + svc}
 		if moving {
 			pull.Text = svcMovingHint(s.Ref.Tag)
@@ -209,7 +148,6 @@ func (a *updateAgent) svcSteps(s svcService, target string) ([]svcCmdStep, strin
 			if !moving {
 				img = svcImageWithTag(c.Image, s.Ref.Tag, target)
 			}
-			steps = append(steps, a.svcBackupStep(q, c, "sudo docker stop -- "+q.arg(c.Name), "sudo docker start -- "+q.arg(c.Name)))
 			grafText := "Das Installationsskript des PDH legt den Container mit dem Image " + img + " neu an. Kennwörter und Daten bleiben. Die Version gilt nur für diesen Lauf – ein späteres Installieren ohne diese Angabe nimmt wieder die Vorgabe des PDH."
 			if moving {
 				grafText += " " + svcMovingHint(s.Ref.Tag)
@@ -221,15 +159,16 @@ func (a *updateAgent) svcSteps(s svcService, target string) ([]svcCmdStep, strin
 			if moving || !svcVerStrictRe.MatchString(target) {
 				return nil, svcCmdUnsafe
 			}
-			steps = append(steps, a.svcBackupStep(q, c, "sudo docker stop -- "+q.arg(c.Name), "sudo docker start -- "+q.arg(c.Name)))
 			from := "^FROM codercom/code-server:[0-9.]* AS codeserver"
+			// EIN Befehl: jeder Teil läuft nur, wenn der davor gelungen ist; zuletzt prüft er, dass das gebaute Image die
+			// Zielversion nennt (Label des Images – dafür wird kein Container gestartet).
 			steps = append(steps,
-				svcCmdStep{Label: "Version im Dockerfile eintragen",
+				svcCmdStep{Label: "code-server auf Version " + target + " bringen",
 					Cmd: cd + "grep -q " + q.q(from) + " Dockerfile && sudo sed -i " + q.q("s|"+from+"|FROM codercom/code-server:"+target+" AS codeserver|") + " Dockerfile" +
-						" && grep -q " + q.q("^FROM codercom/code-server:"+target+" AS codeserver") + " Dockerfile",
-					Text: "Ändert nur die Zeile ‚FROM codercom/code-server:… AS codeserver‘ in der Datei Dockerfile des PDH-Ordners. Findet der Befehl diese Zeile nicht, ändert er nichts und endet mit einem Fehler – dann das Dockerfile von Hand nach dem Handbuch bearbeiten. Ist die Zeile nach der Änderung nicht wie erwartet, endet er ebenfalls mit einem Fehler. Ein späteres PDH-Update kann die Zeile wieder auf die Vorgabe des PDH setzen."},
-				svcCmdStep{Label: "code-server neu bauen und starten", Cmd: cd + "sudo bash scripts/install-code-server.sh",
-					Text: "Das Skript behält den bisherigen Port und die Einstellungen (Volume pdh_codeserver)."},
+						" && grep -q " + q.q("^FROM codercom/code-server:"+target+" AS codeserver") + " Dockerfile" +
+						" && sudo bash scripts/install-code-server.sh" +
+						` && sudo docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' pdh-codeserver:local | grep -qF -- ` + q.q(target),
+					Text: "Ändert die Zeile ‚FROM codercom/code-server:… AS codeserver‘ in der Datei Dockerfile des PDH-Ordners, baut code-server neu und startet es (das Skript behält den Port und die Einstellungen, Volume pdh_codeserver). Jeder Teil läuft nur, wenn der davor gelungen ist; am Ende prüft der Befehl, dass das gebaute Image die Version " + target + " nennt, sonst endet er mit einem Fehler. Findet er die Zeile im Dockerfile nicht, ändert er nichts. Ein späteres PDH-Update kann die Zeile wieder auf die Vorgabe des PDH setzen. Die Daten liegen im Volume und bleiben erhalten; sichere sie vorher nach dem Handbuch."},
 				svcCmdStep{Label: "Falls ein PDH-Update wegen der geänderten Datei Dockerfile meldet", Cmd: cd + "sudo git checkout -- Dockerfile", Optional: true})
 		default:
 			return nil, "Für diesen Dienst gibt es keinen fertigen Befehl – bitte nach dem Handbuch aktualisieren"

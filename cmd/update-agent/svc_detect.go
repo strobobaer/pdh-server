@@ -8,13 +8,13 @@ import (
 	"context"
 	"encoding/json"
 	"log"
-	"net"
 	"path"
 	"regexp"
 	"runtime"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -22,6 +22,7 @@ const (
 	svcStatTTL    = 5 * time.Second
 	svcCheckTTL   = 6 * time.Hour    // je Dienst höchstens so oft bei der Registry fragen
 	svcCheckMin   = 60 * time.Second // Knopf „Jetzt prüfen“: Mindestabstand
+	svcCheckWait  = 45 * time.Second // Knopf „Jetzt prüfen“: so lange auf eine laufende Prüfung warten
 	svcOllamaName = "ollama"
 )
 
@@ -173,7 +174,7 @@ func (a *updateAgent) svcDetect(ctx context.Context, fresh bool) ([]svcService, 
 				C: svcContainer{Running: o.Active}}
 			if o.Version == "" {
 				// bleibt prüfbar: „Prüfung fehlgeschlagen“ mit Grund, nie „aktuell“
-				s.Reason = "Die Version von Ollama ist nicht lesbar – die Instanz antwortet nicht (läuft Ollama?)."
+				s.Reason = "Die Version von Ollama ist nicht lesbar (erwartet wird eine Antwort auf 127.0.0.1:11434) – nicht sicher prüfbar."
 			}
 			out = append(out, s)
 		}
@@ -187,23 +188,13 @@ func (a *updateAgent) svcDetect(ctx context.Context, fresh bool) ([]svcService, 
 
 // svcOllamaVersion fragt die laufende Instanz (nur auf diesem Rechner): GET /api/version. "" = nicht lesbar.
 func (a *updateAgent) svcOllamaVersion(ctx context.Context, ops svcOps, o svcOllama) string {
-	if !o.Active || o.Bad {
+	if !o.Active {
 		return ""
 	}
-	port := o.Port
-	if port <= 0 {
-		port = 11434
-	}
-	host := o.Host
-	if host == "" {
-		host = "127.0.0.1"
-	}
-	if host != "127.0.0.1" && host != "::1" && host != "localhost" {
-		return ""
-	}
+	// Nur diese feste Adresse und der Standardport: kein Name, keine Auflösung, kein OLLAMA_HOST.
 	hctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
-	code, body, err := ops.HTTPGet(hctx, "http://"+net.JoinHostPort(host, strconv.Itoa(port))+"/api/version")
+	code, body, err := ops.HTTPGet(hctx, "http://127.0.0.1:11434/api/version")
 	if err != nil || code != 200 {
 		return ""
 	}
@@ -288,12 +279,35 @@ func svcCheckable(s svcService) bool {
 	return s.Art == svcArtBinary || (s.RefOK && !(s.Art == svcArtReportOn && s.Reason != svcReportReason && s.Reason != ""))
 }
 
+// svcWaitLock: wartet höchstens d auf den Mutex (ohne ctx-Abbruch); true = gesperrt.
+func svcWaitLock(ctx context.Context, mu *sync.Mutex, d time.Duration) bool {
+	dl := time.NewTimer(d)
+	defer dl.Stop()
+	tk := time.NewTicker(50 * time.Millisecond)
+	defer tk.Stop()
+	for {
+		if mu.TryLock() {
+			return true
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-dl.C:
+			return false
+		case <-tk.C:
+		}
+	}
+}
+
 // svcCheck fragt Registry bzw. GitHub für alle Dienste. force = Knopf (Mindestabstand svcCheckMin), sonst nur,
 // was älter als svcCheckTTL ist. Ohne Internet: Fehler im Eintrag, keine Zeile im Protokoll außer einer je Tag.
 func (a *updateAgent) svcCheck(ctx context.Context, force bool) (string, error) {
-	// Läuft schon eine Prüfung (z. B. im Hintergrund), wartet der Knopf nicht dahinter, sondern meldet das sofort.
+	// Läuft schon eine Prüfung (z. B. im Hintergrund), wartet der Knopf (mit Zeitlimit) auf deren Ende und prüft dann
+	// selbst; der Hintergrundlauf wartet nicht.
 	if !a.svc.checkMu.TryLock() {
-		return "Eine Prüfung läuft bereits – die Anzeige wird gleich aktualisiert", nil
+		if !force || !svcWaitLock(ctx, &a.svc.checkMu, svcCheckWait) {
+			return "Eine Prüfung läuft noch – die Anzeige wird gleich aktualisiert", nil
+		}
 	}
 	defer a.svc.checkMu.Unlock()
 	now := a.now()
@@ -342,7 +356,7 @@ func (a *updateAgent) svcCheck(ctx context.Context, force bool) (string, error) 
 				break
 			}
 			if len(releases) == 0 {
-				res.Err = "Von GitHub kamen keine lesbaren Veröffentlichungen von Ollama (mit Prüfsumme)"
+				res.Err = "Von GitHub kam keine lesbare Veröffentlichung von Ollama – nicht sicher prüfbar"
 				break
 			}
 			a.svcPickRelease(s, releases, &res)
@@ -399,9 +413,19 @@ func (a *updateAgent) svcCheck(ctx context.Context, force bool) (string, error) 
 		default:
 			continue
 		}
+		if ctx.Err() != nil { // Abbruch (Zeitlimit oder Aufrufer): der gespeicherte Zustand bleibt unverändert
+			aborted = true
+			break
+		}
 		key, res := s.Key, res
 		a.svcStateUpdate(func(sst *svcState) {
 			e := a.svcEntryOf(sst, key)
+			if res.Err != "" {
+				// Ein Fehlschlag ersetzt das frühere Ergebnis ganz (kein altes Ziel, kein Schild, keine Befehle) und
+				// ändert nichts an FirstSeen.
+				e.Check = svcCheckRes{At: res.At, Err: res.Err, ForInst: res.ForInst, ForID: res.ForID, ForRef: res.ForRef}
+				return
+			}
 			for _, v := range []string{res.Latest, res.SameMajor} {
 				if v != "" {
 					if _, seen := e.FirstSeen[v]; !seen {
@@ -414,16 +438,6 @@ func (a *updateAgent) svcCheck(ctx context.Context, force bool) (string, error) 
 				if _, seen := e.FirstSeen[dk]; !seen {
 					e.FirstSeen[dk] = now
 				}
-			}
-			if res.Err != "" {
-				// Eine Fehlmeldung ersetzt das letzte gute Ergebnis nicht – solange es für dieselbe installierte Version
-				// und dasselbe laufende Image gilt; sonst bleibt nur die Fehlmeldung.
-				if e.Check.ForInst == res.ForInst && e.Check.ForID == res.ForID && e.Check.ForRef == res.ForRef {
-					e.Check.At, e.Check.Err = res.At, res.Err
-				} else {
-					e.Check = svcCheckRes{At: res.At, Err: res.Err, ForInst: res.ForInst, ForID: res.ForID, ForRef: res.ForRef}
-				}
-				return
 			}
 			e.Check = res
 		})
@@ -456,19 +470,10 @@ func (a *updateAgent) svcPickRelease(s svcService, rels []svcRelease, res *svcCh
 		res.Err = "Die installierte Version von Ollama ist nicht lesbar"
 		return
 	}
-	var best, bestSame, bestSkipped svcVer
-	skipped := false
+	var best, bestSame svcVer
 	for _, r := range rels {
 		v, ok := svcParseVer(r.Version)
 		if !ok || !svcVerLess(rv, v) {
-			continue
-		}
-		if !svcSHARe.MatchString(r.SHA256) {
-			// neuere Veröffentlichung, deren Prüfsumme nicht lesbar war: wird nicht angeboten, darf aber nicht „aktuell“ heißen
-			if !skipped || svcVerLess(bestSkipped, v) {
-				bestSkipped = v
-			}
-			skipped = true
 			continue
 		}
 		if res.Latest == "" || svcVerLess(best, v) {
@@ -477,11 +482,6 @@ func (a *updateAgent) svcPickRelease(s svcService, rels []svcRelease, res *svcCh
 		if v.Parts[0] == rv.Parts[0] && (res.SameMajor == "" || svcVerLess(bestSame, v)) {
 			res.SameMajor, res.SameAt, bestSame = r.Version, r.Published, v
 		}
-	}
-	if skipped && (res.Latest == "" || svcVerLess(best, bestSkipped)) {
-		res.Latest, res.LatestAt, res.Major, res.SameMajor, res.SameAt = "", time.Time{}, false, "", time.Time{}
-		res.Err = "Eine neuere Veröffentlichung von Ollama hat keine lesbare Prüfsumme – nicht sicher prüfbar"
-		return
 	}
 	if res.Latest != "" {
 		res.Major = best.Parts[0] > rv.Parts[0]
@@ -528,9 +528,8 @@ type svcStatusResp struct {
 	Docker    bool          `json:"docker"`
 	Reason    string        `json:"reason"`
 	Items     []svcItemView `json:"items"`
-	Newer     int           `json:"newer"`   // Zahl der Dienste mit neuer Version (für das Schild)
+	Newer     int           `json:"newer"`   // Zahl der Dienste mit neuer Version (für den Hinweis)
 	Pending   []string      `json:"pending"` // deren Titel (für den Hinweis in der Statusleiste)
-	PendingKeys []string    `json:"pending_keys"` // deren Kennungen (für die Wächter-Merkung, nicht der Anzeigename)
 	Total     int           `json:"total"`   // alle erkannten Dienste
 	Unsure    int           `json:"unsure"`  // davon nicht (sicher) geprüft: ungeprüft, Prüfung fehlgeschlagen, nur Anzeige
 	Err       string        `json:"err"`
@@ -641,7 +640,7 @@ func (a *updateAgent) svcAvailable(ctx context.Context) (ok bool, reason string,
 // svcBuildStatus baut den Stand. Bei veralteter Prüfung stößt er im Hintergrund eine Abfrage an.
 func (a *updateAgent) svcBuildStatus(ctx context.Context, short bool) svcStatusResp {
 	st := a.svcSnapshot()
-	r := svcStatusResp{OK: true, Items: []svcItemView{}, Pending: []string{}, PendingKeys: []string{}}
+	r := svcStatusResp{OK: true, Items: []svcItemView{}, Pending: []string{}}
 	if a.mode != "systemd" {
 		r.Docker, r.Reason = true, dockerNotAvailMsg
 		return r
@@ -661,7 +660,6 @@ func (a *updateAgent) svcBuildStatus(ctx context.Context, short bool) svcStatusR
 		if v.State == svcStNeu || v.State == svcStHaupt { // jedes erkannte Update zählt – auch bei „nur Anzeige“
 			r.Newer++
 			r.Pending = append(r.Pending, s.Title)
-			r.PendingKeys = append(r.PendingKeys, s.Key)
 		}
 		r.Total++
 		if v.State == svcStUngeprueft || v.State == svcStFehler || v.State == svcStMelden {
