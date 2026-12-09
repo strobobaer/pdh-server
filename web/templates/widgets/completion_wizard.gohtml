@@ -100,13 +100,39 @@ html.pdh-vv .cw-overlay{bottom:auto;top:var(--pdh-vv-top,0px);height:var(--pdh-v
   .cw{width:100%;max-height:100%;height:100%;border-radius:0}
   .cw-step span{display:none}
 }
+{{/* Fuß immer in EINER Zeile: Ist er schmal (Breite des Fußes, nicht des Bildschirms – die Größe
+   zoomt den Body, Medienabfragen sehen das nicht), werden „Abbrechen“, „Zurück“ und die Zweitaktion
+   zu Symbolknöpfen (title und aria-label stehen am Knopf), der Hauptknopf bekommt den Rest. */}}
+.cw-foot{container-type:inline-size;flex-wrap:nowrap;gap:var(--sp-2,8px);padding-left:var(--sp-3,12px);padding-right:var(--sp-3,12px)}
+.cw-foot .btn{white-space:nowrap}
+.cw-foot .btn.btn-primary,.cw-foot .btn.cw-finish{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+@container (max-width:560px){
+  .cw-foot .grow{display:none}
+  .cw-foot{gap:var(--sp-1,4px);padding-left:var(--sp-2,8px);padding-right:var(--sp-2,8px)}
+  .cw-foot .btn{flex:0 0 auto;min-width:calc(var(--sp-6,24px) + var(--sp-3,12px));padding-left:var(--sp-1,4px);padding-right:var(--sp-1,4px);justify-content:center}
+  .cw-foot .cw-lbl{display:none}
+  .cw-foot .btn.btn-primary,.cw-foot .btn.cw-finish{flex:1 1 auto;min-width:0}
+}
+@container (max-width:250px){
+  .cw-foot .btn{min-width:var(--sp-6,24px)}
+  .cw-foot .btn.btn-primary i,.cw-foot .btn.cw-finish i{display:none}
+}
+@supports not (container-type:inline-size){
+  @media (max-width:560px){.cw-foot .cw-lbl{display:none}.cw-foot .btn{min-width:40px;padding-left:var(--sp-2,8px);padding-right:var(--sp-2,8px)}.cw-foot{flex-wrap:wrap}}
+}
+/* Wenig Höhe (Handy quer, große Darstellung): Schrittleiste und Untertitel weg, damit der Inhalt Platz hat */
+@media (max-height:520px){
+  .cw-steps,.cw-head .sub{display:none}
+  .cw-head{padding-top:var(--sp-2,8px);padding-bottom:var(--sp-2,8px)}
+}
 /* Handy-Tastatur offen: Fenster füllt den sichtbaren Bereich, Kopf und Inhalt scrollen gemeinsam,
    der Fuß klebt unten (auch quer, wenn kaum Höhe bleibt) */
 html.pdh-kb .cw-overlay{padding:0}
 html.pdh-kb .cw{height:100%;border-radius:0;overflow-y:auto;overscroll-behavior:contain;scroll-padding-bottom:calc(var(--sp-4,16px) * 5)}
 html.pdh-kb .cw-steps{display:none}
 html.pdh-kb .cw-body{flex:1 0 auto;overflow:visible}
-html.pdh-kb .cw-foot{position:sticky;bottom:0;z-index:1;background:var(--bg2)}
+html.pdh-kb .cw-foot{position:sticky;bottom:0;z-index:1;background:var(--bg2);box-sizing:border-box;max-height:calc(var(--pdh-vv-h,300px) / 3);padding-top:var(--sp-1,4px);padding-bottom:var(--sp-1,4px);overflow:hidden}
+html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-vv-h,300px) / 3 - 10px)));padding-top:0;padding-bottom:0}
 </style>
 {{end}}
 
@@ -182,11 +208,11 @@ html.pdh-kb .cw-foot{position:sticky;bottom:0;z-index:1;background:var(--bg2)}
       <div class="cw-msg" id="cw-msg"></div>
     </div>
     <div class="cw-foot">
-      <button type="button" class="btn" onclick="cwClose()">{{t "Abbrechen"}}</button>
+      <button type="button" class="btn" onclick="cwClose()" title="{{t "Abbrechen"}}" aria-label="{{t "Abbrechen"}}"><i class="ti ti-x"></i><span class="cw-lbl"> {{t "Abbrechen"}}</span></button>
       <span class="grow"></span>
-      <button type="button" class="btn" id="cw-back" onclick="cwGo(-1)"><i class="ti ti-arrow-left"></i> {{t "Zurück"}}</button>
+      <button type="button" class="btn" id="cw-back" onclick="cwGo(-1)" title="{{t "Zurück"}}" aria-label="{{t "Zurück"}}"><i class="ti ti-arrow-left"></i><span class="cw-lbl"> {{t "Zurück"}}</span></button>
       <button type="button" class="btn btn-primary" id="cw-next" onclick="cwGo(1)">{{t "OK – weiter"}} <i class="ti ti-arrow-right"></i></button>
-      <button type="button" class="btn cw-more" id="cw-more" onclick="cwSubmit(false)" style="display:none"><i class="ti ti-player-pause"></i> {{t "Geht noch weiter"}}</button>
+      <button type="button" class="btn cw-more" id="cw-more" onclick="cwSubmit(false)" style="display:none" title="{{t "Geht noch weiter"}}" aria-label="{{t "Geht noch weiter"}}"><i class="ti ti-player-pause"></i><span class="cw-lbl"> {{t "Geht noch weiter"}}</span></button>
       <button type="button" class="btn cw-finish" id="cw-finish" onclick="cwSubmit(true)" style="display:none"><i class="ti ti-check"></i> {{t "Fertig"}}</button>
       <button type="button" class="btn btn-primary" id="cw-move" onclick="cwSubmit(false)" style="display:none"><i class="ti ti-arrows-move"></i> {{t "Verschieben"}}</button>
     </div>

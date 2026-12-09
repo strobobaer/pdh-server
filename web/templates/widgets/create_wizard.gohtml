@@ -183,11 +183,11 @@
       <div class="cw-msg" id="crw-msg"></div>
     </div>
     <div class="cw-foot">
-      <button type="button" class="btn" onclick="crwClose()">{{t "Abbrechen"}}</button>
+      <button type="button" class="btn" onclick="crwClose()" title="{{t "Abbrechen"}}" aria-label="{{t "Abbrechen"}}"><i class="ti ti-x"></i><span class="cw-lbl"> {{t "Abbrechen"}}</span></button>
       <span class="grow"></span>
-      <button type="button" class="btn" id="crw-back" onclick="crwGo(-1)"><i class="ti ti-arrow-left"></i> {{t "Zurück"}}</button>
+      <button type="button" class="btn" id="crw-back" onclick="crwGo(-1)" title="{{t "Zurück"}}" aria-label="{{t "Zurück"}}"><i class="ti ti-arrow-left"></i><span class="cw-lbl"> {{t "Zurück"}}</span></button>
       <button type="button" class="btn btn-primary" id="crw-next" onclick="crwGo(1)">{{t "OK – weiter"}} <i class="ti ti-arrow-right"></i></button>
-      <button type="button" class="btn cw-more" id="crw-again" onclick="crwSubmit(true)" style="display:none"><i class="ti ti-repeat"></i> {{t "Anlegen & nächster"}}</button>
+      <button type="button" class="btn cw-more" id="crw-again" onclick="crwSubmit(true)" style="display:none" title="{{t "Anlegen & nächster"}}" aria-label="{{t "Anlegen & nächster"}}"><i class="ti ti-repeat"></i><span class="cw-lbl"> {{t "Anlegen & nächster"}}</span></button>
       <button type="button" class="btn cw-finish" id="crw-create" onclick="crwSubmit(false)" style="display:none"><i class="ti ti-check"></i> {{t "Anlegen"}}</button>
     </div>
   </div>
@@ -206,7 +206,7 @@
   // F: Platzhalter %s/%d der uebersetzten Texte der Reihe nach fuellen
   const F = (s, ...a) => { let n = 0; return s.replace(/%[sd]/g, () => a[n++]); };
   const LOCALE = window.PDH_LOCALE || ({de: 'de-DE', en: 'en-GB', ro: 'ro-RO', tr: 'tr-TR', mk: 'mk-MK'})[document.documentElement.lang] || 'de-DE';
-  let st = null, opts = null, simTimer = null;
+  let st = null, opts = null, simTimer = null, optsWait = false; // optsWait: ein Schritt wartet auf /create/options
 
   function chips(id, onPick){
     $(id).addEventListener('click', e => {
@@ -337,6 +337,7 @@
   function renderPeople(){
     const q = $('crw-people-q').value.trim().toLowerCase();
     const box = $('crw-people');
+    if(!opts){ optsWait = true; box.innerHTML = '<div class="cw-empty">' + {{t "Lädt…"}} + '</div>'; return; }
     const match = s => !q || s.toLowerCase().includes(q);
     const rows = [];
     (opts.groups || []).filter(g => match(g.name + ' ' + g.department)).forEach(g => rows.push(
@@ -347,6 +348,7 @@
   }
 
   function renderDue(){
+    if(!opts){ optsWait = true; return; }
     const def = (opts.due_days || {})[st.type] || 7;
     const quick = [[{{t "Heute"}}, 0], [{{t "Morgen"}}, 1], [{{t "In 3 Tagen"}}, 3], [{{t "In 1 Woche"}}, 7], [{{t "In 2 Wochen"}}, 14], [F({{t "Standard (%d Tage)"}}, def), def]];
     $('crw-due-quick').innerHTML = quick.map(q => '<button type="button" data-d="' + addDays(q[1]) + '"' + (st.due === addDays(q[1]) ? ' class="on"' : '') + '>' + q[0] + '</button>').join('');
@@ -374,6 +376,7 @@
 
   function whoLabel(){
     if(!st.who) return {{t "niemand (offen)"}};
+    if(!opts) return st.who;
     if(st.who.startsWith('g:')){ const g = opts.groups.find(x => 'g:' + x.id === st.who); return g ? F({{t "Gruppe %s"}}, g.name) : st.who; }
     const p = opts.people.find(x => x.id === st.who); return p ? p.name : st.who;
   }
@@ -402,6 +405,7 @@
     for(let n = (infraById.get(id) || {}).parent; n; n = n.parent) infraOpen.add(n.id);
   }
   function renderInfra(){
+    if(!opts){ optsWait = true; return; }
     const list = opts.infra || [];
     if(list !== infraSrc){
       buildInfraTree(list); openInfraPath($('crw-infra-id').value);
@@ -607,7 +611,7 @@
       // Rüstzeit-Kachel und Gruende stehen erst nach dem Laden fest
       const before = st.type;
       applySetupOpts();
-      if(isSetup() || before !== st.type) render();
+      if(isSetup() || before !== st.type || optsWait){ optsWait = false; render(); }
     }catch(e){ msg(e.message, 'err'); }
   };
 

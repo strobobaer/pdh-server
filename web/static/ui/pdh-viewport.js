@@ -34,5 +34,23 @@
   window.addEventListener('orientationchange', queue);
   window.addEventListener('resize', queue);
   document.addEventListener('focusin', queue);
+  // Größe (--ui-scale) im Darstellungsdialog geändert (ohne Neuladen): Werte neu berechnen.
+  // Der Beobachter am html-Stil ignoriert die eigenen Schreibzugriffe (nur bei anderer Größe).
+  let lastScale = 0;
+  new MutationObserver(function () {
+    const s = scale();
+    if (s !== lastScale) { lastScale = s; queue(); }
+  }).observe(root, { attributes: true, attributeFilter: ['style', 'class', 'data-style'] });
+  // Ein Assistent wird geöffnet oder geschlossen (.cw-overlay.open): sichtbaren Bereich neu holen.
+  function watchOverlays() {
+    if (!document.body) return;
+    new MutationObserver(function (list) {
+      for (let i = 0; i < list.length; i++) {
+        const t = list[i].target;
+        if (t.classList && t.classList.contains('cw-overlay')) { queue(); return; }
+      }
+    }).observe(document.body, { attributes: true, attributeFilter: ['class'], subtree: true });
+  }
+  if (document.body) watchOverlays(); else document.addEventListener('DOMContentLoaded', watchOverlays);
   if (document.body) apply(); else document.addEventListener('DOMContentLoaded', apply);
 })();

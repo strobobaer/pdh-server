@@ -67,11 +67,11 @@
       <div class="cw-msg" id="kw-msg"></div>
     </div>
     <div class="cw-foot">
-      <button type="button" class="btn" onclick="kwClose()">Abbrechen</button>
+      <button type="button" class="btn" onclick="kwClose()" title="Abbrechen" aria-label="Abbrechen"><i class="ti ti-x"></i><span class="cw-lbl"> Abbrechen</span></button>
       <span class="grow"></span>
-      <button type="button" class="btn" id="kw-back" onclick="kwGo(-1)"><i class="ti ti-arrow-left"></i> Zurück</button>
+      <button type="button" class="btn" id="kw-back" onclick="kwGo(-1)" title="Zurück" aria-label="Zurück"><i class="ti ti-arrow-left"></i><span class="cw-lbl"> Zurück</span></button>
       <button type="button" class="btn btn-primary" id="kw-next" onclick="kwGo(1)">OK – weiter <i class="ti ti-arrow-right"></i></button>
-      <button type="button" class="btn cw-more" id="kw-again" onclick="kwSubmit(true)" style="display:none"><i class="ti ti-repeat"></i> Einreichen &amp; nächste</button>
+      <button type="button" class="btn cw-more" id="kw-again" onclick="kwSubmit(true)" style="display:none" title="Einreichen &amp; nächste" aria-label="Einreichen &amp; nächste"><i class="ti ti-repeat"></i><span class="cw-lbl"> Einreichen &amp; nächste</span></button>
       <button type="button" class="btn cw-finish" id="kw-send" onclick="kwSubmit(false)" style="display:none"><i class="ti ti-send"></i> Einreichen</button>
     </div>
   </div>

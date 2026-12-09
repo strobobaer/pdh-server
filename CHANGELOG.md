@@ -14,7 +14,7 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Behoben
 
-- Am Handy sind beim Anlegen und Abschließen von Vorgängen „OK – weiter“ und „Anlegen“ immer sichtbar – auch bei vergrößerter Darstellung (Größe über 100 %) und bei offener Bildschirmtastatur.
+- Am Handy sind beim Anlegen und Abschließen von Vorgängen „OK – weiter“ und „Anlegen“ immer sichtbar und tippbar – auch bei vergrößerter Darstellung (Größe über 100 %) und bei offener Bildschirmtastatur: Die Knopfleiste bleibt einzeilig, „Abbrechen“, „Zurück“ und „Anlegen & nächster“ zeigen bei wenig Platz nur ihr Symbol.
 
 ## [0.82.136] – 2026-12-09
 
