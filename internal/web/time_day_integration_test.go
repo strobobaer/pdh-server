@@ -154,3 +154,53 @@ func TestTimeDayNoDatabaseText(t *testing.T) {
 		}
 	}
 }
+
+// Nachbesserung 0.82.142: Eine Buchung aus Start/Stopp endet mit Sekunden (10:15:42). Die Lücke danach beginnt
+// 10:16, die Belegung endet 10:16 – das Buchen ab Lückenbeginn geht durch, ab 10:15 lehnt der Server ab.
+func TestTimeDayGapAfterSeconds(t *testing.T) {
+	w := newTWEnv(t)
+	u := w.person("ztds")
+	w.entry(u, "Stopp", tdAt(2, 9, 0), tptr(tdAt(2, 10, 15).Add(42*time.Second)))
+	d := tdAt(2, 0, 0)
+	got := w.day(u, d)
+	if len(got.Entries) != 1 || got.Entries[0].ToMin != 616 {
+		t.Fatalf("Einträge: %+v", got.Entries)
+	}
+	if len(got.Busy) != 1 || got.Busy[0][1] == nil || *got.Busy[0][1] != 616 {
+		t.Errorf("Belegung: %+v", got.Busy)
+	}
+	if len(got.Free) != 2 || got.Free[1].From != "10:16" {
+		t.Fatalf("Lücken: %+v", got.Free)
+	}
+	at := func(clock string) string { return d.Format("2006-01-02") + "T" + clock }
+	if rec := w.req(u, "POST", "/time/manual-web", url.Values{"target_kind": {"other"}, "description": {"x"}, "started_at": {at("10:15")}, "ended_at": {at("10:30")}}); rec.Code != http.StatusConflict {
+		t.Errorf("ab 10:15: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := w.req(u, "POST", "/time/manual-web", url.Values{"target_kind": {"other"}, "description": {"x"}, "started_at": {at(got.Free[1].From)}, "ended_at": {at("10:30")}}); rec.Code != http.StatusNoContent {
+		t.Errorf("ab Lückenbeginn: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// Nachbesserung 0.82.142: Lücke bis 24:00 – das Fenster bucht bis 00:00 des Folgetags (stamp im Skript).
+func TestTimeDayGapUntilMidnightBooks(t *testing.T) {
+	w := newTWEnv(t)
+	u := w.person("ztdm")
+	w.entry(u, "Spät", tdAt(2, 22, 0), tptr(tdAt(2, 23, 30)))
+	d := tdAt(2, 0, 0)
+	got := w.day(u, d)
+	if got.Axis[1] != 1440 || len(got.Free) == 0 {
+		t.Fatalf("Achse/Lücken: %v %+v", got.Axis, got.Free)
+	}
+	last := got.Free[len(got.Free)-1]
+	if last.From != "23:30" || last.ToMin != 1440 {
+		t.Fatalf("letzte Lücke: %+v", last)
+	}
+	rec := w.req(u, "POST", "/time/manual-web", url.Values{"target_kind": {"other"}, "description": {"Nachtrag"},
+		"started_at": {d.Format("2006-01-02") + "T23:30"}, "ended_at": {d.AddDate(0, 0, 1).Format("2006-01-02") + "T00:00"}})
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("bis Mitternacht: %d %s", rec.Code, rec.Body.String())
+	}
+	if after := w.day(u, d); len(after.Free) != 0 && after.Free[len(after.Free)-1].ToMin == 1440 {
+		t.Errorf("Lücke bis 24:00 noch frei: %+v", after.Free)
+	}
+}

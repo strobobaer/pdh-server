@@ -158,22 +158,27 @@ Zielart:
 | Grobauswahl | Felder | Prüfung am Server |
 |---|---|---|
 | Vorgang | `ref_type` (fault/ticket/task/maintenance), `ref_id`, `ref_title=1`, `description` = Notiz | **neu:** Vorgang muss bestehen und sichtbar sein (`hasPermRec(appViewPerm)` oder `recordInvolved`), sonst 404 „Vorgang nicht gefunden.“; archiviert 423 (Bestand) |
-| Anlage | `target_kind=plant`, `infrastructure_id` | Bestand: Existenz, Bau-Sperre (`constructionGuardForm`) |
+| Anlage | `target_kind=plant`, `infrastructure_id` | aktiv, Recht an der Anlage (`zeitInfraAllowed`), Bau-Sperre (`constructionGuardForm`) |
 | Fuhrpark | `target_kind=plant`, `infrastructure_id` = Fahrzeug | wie Anlage |
 | IT | `target_kind=it_asset`, `it_asset_id` | Bestand: IT-Recht und Abteilung |
 | Sonstiges | `target_kind=other`, `description` Pflicht | Bestand |
 
 *Festlegung:* Die Sichtprüfung des Vorgangs steht in `timeTargetInput` und gilt damit für `/time/manual-web`
-**und** `/time/start-web` (auch das klassische Fenster). „Sehen oder beteiligt“ sperrt niemanden aus, der den
-Vorgang heute öffnen kann; ein eigenes Recht „Zeit auf Vorgang buchen“ gibt es nicht – buchen darf, wer sehen
+**und** `/time/start-web` (auch das klassische Fenster). „Sehen oder beteiligt“ heißt: Ansichtsrecht in der
+Abteilung des Vorgangs oder beteiligt. Das ist strenger als manche Detailseite (`TaskDetail` prüft keine Abteilung):
+Wer eine Aufgabe einer fremden Abteilung nur per Link öffnet, kann dort nicht mehr „Zeit starten“ (404) – gewollt
+(Nachbesserung 0.82.142); der alte Weg `/tasks/{id}/time/start` bleibt Bestand. Ein eigenes Recht „Zeit auf Vorgang buchen“ gibt es nicht – buchen darf, wer sehen
 darf (wie am Vorgang selbst). `ref_type=project` und `production` ohne `target_kind` bleiben wie heute (das
 Fenster bietet sie nicht an; Bestand, in Abschnitt 8 genannt).
 *Festlegung:* Mit `ref_title=1` setzt der Server die Beschreibung selbst aus dem geprüften Titel
 („Störung: <Titel>“ bzw. „… – <Notiz>“), nie aus einem Titel des Browsers; ohne das Feld bleibt alles wie heute.
 *Festlegung:* Fuhrpark wird als `target_kind=plant` gebucht (CHECK der Spalte erlaubt nur plant/it_asset/other);
 die gespeicherte Beschreibung bleibt „Anlage: <Pfad>“, nur das Fenster nennt die Art „Fuhrpark“.
-*Festlegung:* Das Anlagen-Ziel bleibt wie heute (jede aktive Anlage außer gesperrten Bau-Anlagen); der Baum der
-Schnittstelle ist ebenfalls ohne Abteilungsfilter (Bestand). Keine neue Lücke, die vorhandene ist genannt.
+*Festlegung (Nachbesserung 0.82.142):* Das Anlagen-Ziel (auch Fuhrpark) verlangt eine aktive, nicht ausgeblendete
+Anlage und `infrastructure.view` oder `infrastructure.edit` an ihr (`recordPermFor`: Abteilung und Bau-Sperre,
+`zeitInfraAllowed`), sonst 404 bzw. 403. Kein neues Recht: alle Rollen haben `infrastructure.view` seit Migration
+125; ausgesperrt ist nur, wer das Recht ausdrücklich nur in anderen Abteilungen hat. Der Baum der Schnittstelle
+bleibt ohne Abteilungsfilter (Bestand) – eine fremde Anlage ist dort wählbar, das Buchen lehnt sie ab.
 
 **Der Server bleibt letzte Instanz für Überschneidungen**: Vorprüfung `timecheck` (Strict) und Auslöser
 `pdh_time_hard_rules`. Die Markierung im Fenster ist Komfort; kommt es zwischen Laden und Buchen zu einer neuen

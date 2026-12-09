@@ -68,7 +68,7 @@
         <div class="ft-search"><i class="ti ti-search" aria-hidden="true"></i><input type="search" class="ft-q" data-ftm-q="ref" autocomplete="off" placeholder="{{t "Vorgang suchen (Nummer, Titel)"}}" aria-label="{{t "Vorgang suchen (Nummer, Titel)"}}"></div>
         <div class="ft-list" data-ftm-list="ref"></div>
       </div>
-      <div class="ft-pane" data-ftm-pane="plant" hidden>{{template "infra-tree-picker" (dict "TargetID" "ftm-plant-id" "SelectedLabelID" "ftm-plant-label" "Label" (t "Anlage") "Name" "ftm_plant" "Required" true "PathLabel" true "Lazy" true)}}</div>
+      <div class="ft-pane" data-ftm-pane="plant" hidden>{{template "infra-tree-picker" (dict "TargetID" "ftm-plant-id" "SelectedLabelID" "ftm-plant-label" "Label" (t "Anlage") "Name" "ftm_plant" "Required" true "PathLabel" true "Lazy" true "EmptyLabel" (t "Keine Anlage gewählt"))}}</div>
       <div class="ft-pane" data-ftm-pane="fleet" hidden>{{template "infra-tree-picker" (dict "TargetID" "ftm-fleet-id" "SelectedLabelID" "ftm-fleet-label" "Label" (t "Fuhrpark") "Name" "ftm_fleet" "Required" true "PathLabel" true "Lazy" true "Types" (infraGroupTypes "fleet") "EmptyLabel" (t "Kein Fahrzeug gewählt") "EmptyTree" (t "Kein Fahrzeug oder Anhänger angelegt."))}}</div>
       <div class="ft-pane" data-ftm-pane="it" hidden>
         <div class="ft-search"><i class="ti ti-search" aria-hidden="true"></i><input type="search" class="ft-q" data-ftm-q="it" autocomplete="off" placeholder="{{t "IT-Gerät suchen"}}" aria-label="{{t "IT-Gerät suchen"}}"></div>

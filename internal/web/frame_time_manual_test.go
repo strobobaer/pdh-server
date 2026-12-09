@@ -147,6 +147,7 @@ const f=m.firstGap([{from_min:360,to_min:600}]),g=m.firstGap([{from_min:400,to_m
 o.push([f.from,f.to,f.gap.join('-'),g.from,g.to,e.from,e.to,e.gap].join(','));
 o.push([m.addDays('2026-03-28',1),m.addDays('2026-01-01',-1),m.monday('2026-12-09'),m.monday('2026-12-13'),m.monday('2026-12-07')].join(','));
 o.push(m.fmt(975));
+const z=m.pickGap([1410,1440]);o.push([m.stamp('2026-12-08',z.from),m.stamp('2026-12-08',z.to),m.stamp('2026-12-31',1440),m.stamp('2026-12-08',0)].join(','));
 console.log(o.join('|'));
 `
 	dir := t.TempDir()
@@ -167,9 +168,51 @@ console.log(o.join('|'));
 		"360,420,360-600,400,430,450,510,",
 		"2026-03-29,2025-12-31,2026-12-07,2026-12-07,2026-12-07",
 		"16:15",
+		"2026-12-08T23:30,2026-12-09T00:00,2027-01-01T00:00,2026-12-08T00:00",
 	}, "|")
 	if got := strings.TrimSpace(string(out)); got != want {
 		t.Errorf("Ergebnis\n%s\nerwartet\n%s", got, want)
+	}
+}
+
+// Nachbesserung 0.82.142: Serverabstand einmal, Fokus bleibt, Lücken nur einmal in der Tab-Folge, Warnung nur bei
+// neuem Text, Baum lädt nach einem Fehler neu, Suche im Picker wird beim Öffnen geleert.
+func TestTimeManualScriptNachbesserung(t *testing.T) {
+	js := readTimeManualJS(t)
+	for _, want := range []string{
+		"if (clockOff === null)", "function init() { serverOffset(); bind(); }",
+		"swap(box, html);", "swap(fr, ", "swap(box, (kind === 'ref'",
+		`class="ft-free-btn" tabindex="-1" aria-hidden="true"`,
+		"if (w.__ftmText !== wt)",
+		"if (!tree && treeP === p) treeP = null;",
+		"querySelectorAll('[data-infra-filter]')",
+		"stamp(st.day, st.to)",
+	} {
+		if !strings.Contains(js, want) {
+			t.Errorf("%q fehlt im Skript", want)
+		}
+	}
+	if strings.Contains(js, "w.innerHTML = bad ?") {
+		t.Error("Warnung wird bei jedem Zeichnen neu geschrieben")
+	}
+	css, err := os.ReadFile(filepath.Join("..", "..", "web", "static", "ui", "frame.css"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := string(css)
+	// Ecken wie pdh.css: Knöpfe Fiori 8 px (--r-m), Fluent 4 px (--r-s)
+	if !strings.Contains(c, "padding:var(--sp-4) var(--sp-4) 0;--ft-r:var(--r-m)}") || !strings.Contains(c, `html[data-style="fluent"] .ft-time{--ft-r:var(--r-s)}`) {
+		t.Error("Eckenradien des Fensters passen nicht zum PDH-Stil")
+	}
+	if strings.Contains(c, ".ft-days .ft-ib,.ft-time .ft-arrow{display:none}") {
+		t.Error("Wochenpfeile sind am Handy ausgeblendet")
+	}
+	tpl, err := os.ReadFile(filepath.Join("..", "..", "web", "templates", "widgets", "frame_new.gohtml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(tpl), `"EmptyLabel" (t "Keine Anlage gewählt")`) {
+		t.Error("Anlagen-Picker im Fenster ohne übersetzten Text ohne Auswahl")
 	}
 }
 

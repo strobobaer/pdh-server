@@ -8,8 +8,11 @@ import (
 	"testing"
 	"time"
 
+	"pdh/internal/core/timecheck"
 	"pdh/internal/core/users"
 )
+
+type timecheckInterval = timecheck.Interval
 
 func TestTimeDayBoundsDST(t *testing.T) {
 	for day, want := range map[string]time.Duration{"2026-03-29": 23 * time.Hour, "2026-10-25": 25 * time.Hour, "2026-12-09": 24 * time.Hour} {
@@ -77,6 +80,49 @@ func TestTimeDayMinuteClamp(t *testing.T) {
 	}
 	if c := timeDayClock(1440); c != "24:00" {
 		t.Errorf("Uhr: %s", c)
+	}
+}
+
+// Nachbesserung 0.82.142: Sekunden aus Start/Stopp – Belegung endet aufgerundet, Lücke beginnt aufgerundet.
+func TestTimeDayGapsSeconds(t *testing.T) {
+	d, _ := time.ParseInLocation("2006-01-02", "2026-12-09", workLocation)
+	s, e := timeDayBounds(d)
+	stop := s.Add(10*time.Hour + 15*time.Minute + 42*time.Second)
+	if m := timeDayMinuteUp(stop, s, e); m != 10*60+16 {
+		t.Errorf("Ende 10:15:42 aufgerundet: %d", m)
+	}
+	if m := timeDayMinuteUp(s.Add(10*time.Hour), s, e); m != 600 {
+		t.Errorf("volle Minute bleibt: %d", m)
+	}
+	gaps := timeDayGapsOf([]timecheckInterval{{Start: stop, End: s.Add(11*time.Hour + 30*time.Second)}}, s, e)
+	if len(gaps) != 1 || gaps[0].FromMin != 616 || gaps[0].ToMin != 660 || gaps[0].Min != 44 || gaps[0].From != "10:16" {
+		t.Errorf("Lücke mit Sekunden: %+v", gaps)
+	}
+}
+
+// Nachbesserung 0.82.142: Lücke bis Tagesende endet bei 1440 (das Fenster bucht bis 00:00 des Folgetags).
+func TestTimeDayGapsDayEnd(t *testing.T) {
+	d, _ := time.ParseInLocation("2006-01-02", "2026-12-08", workLocation)
+	s, e := timeDayBounds(d)
+	gaps := timeDayGapsOf([]timecheckInterval{{Start: s.Add(23*time.Hour + 30*time.Minute), End: e}}, s, e)
+	if len(gaps) != 1 || gaps[0].ToMin != 1440 || gaps[0].To != "24:00" || gaps[0].Min != 30 {
+		t.Errorf("Lücke bis Mitternacht: %+v", gaps)
+	}
+}
+
+// Nachbesserung 0.82.142: In der doppelten Stunde der Rückstellung (25.10.2026) liegt das Ende einer Lücke in
+// Wanduhr-Minuten vor dem Anfang – sie fällt weg statt als „Bis liegt vor Von“ angeboten zu werden.
+func TestTimeDayGapsDSTFold(t *testing.T) {
+	d, _ := time.ParseInLocation("2006-01-02", "2026-10-25", workLocation)
+	s, e := timeDayBounds(d)
+	// 02:40 MESZ = 00:40 UTC, 02:10 MEZ = 01:10 UTC (30 min später)
+	from := time.Date(2026, 10, 25, 0, 40, 0, 0, time.UTC)
+	to := time.Date(2026, 10, 25, 1, 10, 0, 0, time.UTC)
+	if f, z := timeDayMinute(from, s, e), timeDayMinute(to, s, e); f <= z {
+		t.Fatalf("Testannahme: Wanduhr %d vor %d", f, z)
+	}
+	if gaps := timeDayGapsOf([]timecheckInterval{{Start: from, End: to}}, s, e); len(gaps) != 0 {
+		t.Errorf("Lücke in der doppelten Stunde: %+v", gaps)
 	}
 }
 

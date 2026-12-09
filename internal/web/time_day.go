@@ -80,6 +80,31 @@ func timeDayMinute(t, start, end time.Time) int {
 	return l.Hour()*60 + l.Minute()
 }
 
+// timeDayMinuteUp: wie timeDayMinute, eine angefangene Minute zählt aber voll. Für das Ende einer Belegung und den
+// Anfang einer Lücke: Gespeicherte Zeiten aus Start/Stopp tragen Sekunden (10:15:42) – „frei ab 10:15“ wäre falsch,
+// der Server lehnt eine Buchung ab 10:15 mit einer Überschneidung ab.
+func timeDayMinuteUp(t, start, end time.Time) int {
+	if tt := t.Truncate(time.Minute); tt.Before(t) {
+		t = tt.Add(time.Minute)
+	}
+	return timeDayMinute(t, start, end)
+}
+
+// timeDayGapsOf: freie Lücken in Wanduhr-Minuten. Anfang aufgerundet, Ende abgerundet (nie mehr als wirklich
+// frei). Eine Lücke, deren Ende in Wanduhr-Minuten nicht nach dem Anfang liegt, fällt weg – das gibt es nur in der
+// doppelten Stunde der Rückstellung auf Winterzeit oder bei Lücken unter einer Minute.
+func timeDayGapsOf(free []timecheck.Interval, start, end time.Time) []timeDayGap {
+	out := []timeDayGap{}
+	for _, g := range free {
+		f, t := timeDayMinuteUp(g.Start, start, end), timeDayMinute(g.End, start, end)
+		if t <= f {
+			continue
+		}
+		out = append(out, timeDayGap{From: timeDayClock(f), To: timeDayClock(t), FromMin: f, ToMin: t, Min: t - f})
+	}
+	return out
+}
+
 // timeDayClock: Minute als „HH:MM“ (1440 = „24:00“).
 func timeDayClock(m int) string { return fmt.Sprintf("%02d:%02d", m/60, m%60) }
 
@@ -193,7 +218,7 @@ func (h *Handler) TimeDayWeb(w http.ResponseWriter, r *http.Request) {
 				stop = now
 			}
 		}
-		e.ToMin = timeDayMinute(stop, start, end)
+		e.ToMin = timeDayMinuteUp(stop, start, end)
 		e.From, e.To = timeDayClock(e.FromMin), timeDayClock(e.ToMin)
 		resp.Entries = append(resp.Entries, e)
 	}
@@ -241,7 +266,7 @@ func (h *Handler) TimeDayWeb(w http.ResponseWriter, r *http.Request) {
 		from := timeDayMinute(b.Start, start, end)
 		pair := [2]*int{&from, nil}
 		if !b.Open {
-			to := timeDayMinute(b.End, start, end)
+			to := timeDayMinuteUp(b.End, start, end)
 			pair[1] = &to
 		}
 		resp.Busy = append(resp.Busy, pair)
@@ -255,10 +280,8 @@ func (h *Handler) TimeDayWeb(w http.ResponseWriter, r *http.Request) {
 	if today && now.Before(gTo) {
 		gTo = now
 	}
-	for _, g := range timecheck.FreeGaps(busy, gFrom, gTo, timeDayMinGap) {
-		f, t := timeDayMinute(g.Start, start, end), timeDayMinute(g.End, start, end)
-		resp.Free = append(resp.Free, timeDayGap{From: timeDayClock(f), To: timeDayClock(t), FromMin: f, ToMin: t, Min: int(g.End.Sub(g.Start).Minutes())})
-	}
+	// Eine Lücke kann um 24:00 enden (to_min 1440); das Fenster bucht sie bis 00:00 des Folgetags.
+	resp.Free = timeDayGapsOf(timecheck.FreeGaps(busy, gFrom, gTo, timeDayMinGap), start, end)
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_ = json.NewEncoder(w).Encode(resp)

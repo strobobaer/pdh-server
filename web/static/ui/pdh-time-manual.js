@@ -60,9 +60,12 @@
   }
   function weekday(iso) { var p = iso.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay(); }
   function monday(iso) { return addDays(iso, -((weekday(iso) + 6) % 7)); }
+  // stamp: Zeitpunkt für den Server („JJJJ-MM-TTTHH:MM“). Eine freie Lücke kann um 24:00 enden (to_min 1440) –
+  // das ist 00:00 des Folgetags; „T24:00“ lehnt der Server als ungültig ab.
+  function stamp(iso, min) { return min >= DAY_MIN ? addDays(iso, 1) + 'T00:00' : iso + 'T' + fmt(min); }
 
   var api = { parseTime: parseTime, fmt: fmt, durText: durText, overlaps: overlaps, pickGap: pickGap, firstGap: firstGap,
-    quickTo: quickTo, gaps: gaps, addDays: addDays, monday: monday, open: function () {} };
+    quickTo: quickTo, gaps: gaps, addDays: addDays, monday: monday, stamp: stamp, open: function () {} };
   if (typeof window !== 'undefined') window.pdhTimeManual = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof document === 'undefined') return;
@@ -75,12 +78,40 @@
   function $(s) { return form ? form.querySelector(s) : null; }
   function $$(s) { return form ? [].slice.call(form.querySelectorAll(s)) : []; }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  // Neu zeichnen ohne Fokusverlust: Lag der Fokus in box auf einem Knopf (Tag, Woche, freie Lücke, Eintrag), steht er
+  // danach auf dem Knopf mit derselben Kennung – sonst auf dem gewählten bzw. ersten Knopf der Box.
+  var FOCUS_KEYS = [['ftmDay', 'data-ftm-day'], ['ftmWeek', 'data-ftm-week'], ['ftmGap', 'data-ftm-gap'], ['ftmItem', 'data-ftm-item']];
+  function cssq(v) { return typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(v) : String(v).replace(/["\\]/g, '\\$&'); }
+  function swap(box, html) {
+    var a = document.activeElement, key = null;
+    if (a && box.contains(a) && a.dataset) {
+      for (var i = 0; i < FOCUS_KEYS.length; i++) {
+        var v = a.dataset[FOCUS_KEYS[i][0]];
+        if (v) { key = '[' + FOCUS_KEYS[i][1] + '="' + cssq(v) + '"]'; break; }
+      }
+      if (!key) key = '';
+    }
+    box.innerHTML = html;
+    if (key === null) return;
+    var n = (key && box.querySelector(key)) || null;
+    if (!n || n.disabled) n = box.querySelector('button[aria-pressed="true"]:not([disabled])') || box.querySelector('button:not([disabled]):not([tabindex="-1"])');
+    if (n) n.focus();
+  }
   function locale() { try { return typeof PDH_LOCALE !== 'undefined' && PDH_LOCALE ? PDH_LOCALE : 'de-DE'; } catch (e) { return 'de-DE'; } }
+  // Abstand Geräteuhr ↔ Serveruhr: einmal beim Laden der Seite (wie die Uhr in pdh-app.js). data-server-ms ist die
+  // Serverzeit beim Aufbau der Seite – bei jedem Öffnen neu gerechnet, bliebe „Heute“ der Tag des Seitenaufbaus.
+  var clockOff = null;
+  function serverOffset() {
+    if (clockOff === null) {
+      var c = document.getElementById('pdh-clock');
+      clockOff = c ? (parseInt(c.dataset.serverMs, 10) || Date.now()) - Date.now() : 0;
+    }
+    return clockOff;
+  }
   // heute in Europe/Berlin nach der Serverzeit der Uhr (Kopfzeile), nicht nach der Uhr des Geräts
   function todayISO() {
-    var c = document.getElementById('pdh-clock');
-    var off = c ? (parseInt(c.dataset.serverMs, 10) || Date.now()) - Date.now() : 0;
-    try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() + off)); } catch (e) { return new Date().toISOString().slice(0, 10); }
+    var off = serverOffset();
+    try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() + off)); } catch (e) { return new Date(Date.now() + off).toISOString().slice(0, 10); }
   }
   function status(kind, msg, why) { if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus(kind, msg, kind === 'error' ? null : 0, why); }
   function say(msg, bad) {
@@ -148,7 +179,7 @@
         ' aria-label="' + esc((fw ? fw.format(dt) : d) + (sub ? ' – ' + sub : '')) + '"><span>' + esc(fd ? fd.format(dt) : '') + '</span><b>' + (+p[2]) + '.</b><i>' + esc(sub) + '</i></button>';
     }
     html += '<button type="button" class="ft-ib" data-ftm-week="7" aria-label="' + esc(T('Nächste Woche')) + '" title="' + esc(T('Nächste Woche')) + '"' + (nextOff ? ' disabled' : '') + '><i class="ti ti-chevron-right" aria-hidden="true"></i></button>';
-    box.innerHTML = html;
+    swap(box, html);
   }
   function entryEnd(e) { return e.running ? Infinity : e.to_min; }
   function hits() {
@@ -176,7 +207,8 @@
     if (track) {
       var html = '';
       gaps(d).forEach(function (g) {
-        html += '<button type="button" class="ft-free-btn" data-ftm-gap="' + g[0] + '-' + g[1] + '" style="left:' + pct(g[0]) + '%;width:' + (pct(g[1]) - pct(g[0])) + '%" aria-label="' +
+        // nur für Maus und Touch: per Tastatur und Vorlesen gelten die Knöpfe „Frei …“ darunter (keine Dopplung)
+        html += '<button type="button" class="ft-free-btn" tabindex="-1" aria-hidden="true" data-ftm-gap="' + g[0] + '-' + g[1] + '" style="left:' + pct(g[0]) + '%;width:' + (pct(g[1]) - pct(g[0])) + '%" aria-label="' +
           esc(T('Frei – antippen zum Übernehmen') + ': ' + fmt(g[0]) + '–' + fmt(g[1])) + '" title="' + esc(fmt(g[0]) + '–' + fmt(g[1])) + '"><span>' + esc(T('frei')) + '</span></button>';
       });
       (d ? d.entries : []).forEach(function (e) {
@@ -203,9 +235,9 @@
     var fr = $('[data-ftm-free]');
     if (fr && d) {
       var G = gaps(d);
-      fr.innerHTML = G.length ? '<span class="ft-hint">' + esc(T('Frei – antippen zum Übernehmen')) + '</span>' + G.map(function (g) {
+      swap(fr, G.length ? '<span class="ft-hint">' + esc(T('Frei – antippen zum Übernehmen')) + '</span>' + G.map(function (g) {
         return '<button type="button" class="ft-chip is-free" data-ftm-gap="' + g[0] + '-' + g[1] + '" aria-pressed="' + (st.from === g[0] && st.to === g[1]) + '">' + fmt(g[0]) + '–' + fmt(g[1]) + ' · ' + esc(durText(g[1] - g[0])) + '</button>';
-      }).join('') : '<span class="ft-hint">' + esc(T('Kein freier Zeitraum mehr an diesem Tag.')) + '</span>';
+      }).join('') : '<span class="ft-hint">' + esc(T('Kein freier Zeitraum mehr an diesem Tag.')) + '</span>');
     }
     [['#ftm-from', 'from'], ['#ftm-to', 'to']].forEach(function (x) {
       var el = $(x[0]);
@@ -221,9 +253,11 @@
     var w = $('[data-ftm-warn]');
     if (w) {
       w.hidden = !bad;
-      w.innerHTML = bad ? '<i class="ti ti-clock-exclamation" aria-hidden="true"></i><span>' + esc(T('Überschneidet sich mit %s. Bitte Zeit anpassen oder einen freien Zeitraum wählen.').replace('%s', H.map(function (e) {
+      var wt = bad ? '<i class="ti ti-clock-exclamation" aria-hidden="true"></i><span>' + esc(T('Überschneidet sich mit %s. Bitte Zeit anpassen oder einen freien Zeitraum wählen.').replace('%s', H.map(function (e) {
         return (e.running ? T('seit') + ' ' + e.from : e.from + '–' + e.to) + ' „' + e.title + '“';
       }).join(', ') || T('einer Buchung'))) + '</span>' : '';
+      // role="alert" liest jede Änderung vor – nur schreiben, wenn sich der Text ändert (nicht bei jedem Tastendruck)
+      if (w.__ftmText !== wt) { w.innerHTML = wt; w.__ftmText = wt; }
     }
     $$('[data-ftm-kind]').forEach(function (b) { b.setAttribute('aria-checked', String(b.dataset.ftmKind === st.kind)); b.tabIndex = b.dataset.ftmKind === st.kind ? 0 : -1; });
     $$('[data-ftm-pane]').forEach(function (p) { p.hidden = p.dataset.ftmPane !== st.kind; });
@@ -250,13 +284,13 @@
   function drawList(kind, items, empty) {
     var box = $('[data-ftm-list="' + kind + '"]');
     if (!box) return;
-    if (!items.length) { box.innerHTML = '<div class="ft-empty">' + esc(empty) + '</div>'; return; }
-    box.innerHTML = (kind === 'ref' && !($('[data-ftm-q="ref"]') || {}).value ? '<div class="ft-hint ft-list-h">' + esc(T('Meine offenen Vorgänge')) + '</div>' : '') + items.map(function (o) {
+    if (!items.length) { swap(box, '<div class="ft-empty">' + esc(empty) + '</div>'); return; }
+    swap(box, (kind === 'ref' && !($('[data-ftm-q="ref"]') || {}).value ? '<div class="ft-hint ft-list-h">' + esc(T('Meine offenen Vorgänge')) + '</div>' : '') + items.map(function (o) {
       var on = st.sel[kind] && st.sel[kind].id === o.id;
       var sub, ic = '';
       if (kind === 'ref') { var ki = kindInfo(o.kind); ic = ki.icon ? '<i class="ti ' + esc(ki.icon) + '" aria-hidden="true"></i>' : ''; sub = [ki.label, o.status, o.infra].filter(Boolean).join(' · '); } else { sub = o.infra || ''; }
       return '<button type="button" class="ft-it" data-ftm-item="' + esc(o.id) + '" aria-pressed="' + !!on + '">' + ic + '<span><b>' + esc(o.title) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span></button>';
-    }).join('');
+    }).join(''));
     box.__items = items;
   }
   function loadList(kind) {
@@ -282,11 +316,17 @@
     var root = pickerRoot(kind);
     if (!root || root.__infraTree || typeof window.loadInfraPicker !== 'function') return;
     if (!treeP) {
-      treeP = window.loadInfraPicker(root).then(function () { return root.__infraTree || null; });
+      // loadInfraPicker fängt Fehler selbst ab: ohne Baum gilt der Versuch als gescheitert, der nächste lädt neu
+      var p = treeP = window.loadInfraPicker(root).then(function () {
+        var tree = root.__infraTree || null;
+        if (!tree && treeP === p) treeP = null;
+        return tree;
+      });
       return;
     }
     treeP.then(function (tree) {
-      if (!tree || root.__infraTree) return;
+      if (!tree) { if (!treeP) ensureTree(kind); return; }
+      if (root.__infraTree) return;
       root.__infraTree = tree; root.__infraTypeView = null; root.__infraCCView = null;
       if (typeof window.infraPickerReset === 'function') window.infraPickerReset(root);
     });
@@ -300,7 +340,7 @@
 
   // ── Buchen, Rückgängig, Schließen ─────────────────────────────
   function fields() {
-    var f = { started_at: st.day + 'T' + fmt(st.from), ended_at: st.day + 'T' + fmt(st.to) };
+    var f = { started_at: stamp(st.day, st.from), ended_at: stamp(st.day, st.to) };
     var note = (($('#ftm-note') || {}).value || '').trim();
     var s = st.sel[st.kind];
     switch (st.kind) {
@@ -458,11 +498,17 @@
       var r = pickerRoot(k);
       if (r && typeof window.clearInfraPicker === 'function') window.clearInfraPicker(r);
       else { var el = document.getElementById('ftm-' + k + '-id'); if (el) el.value = ''; }
+      // Suchtext und aufgeklappte Äste vom letzten Mal verwerfen (infraPickerReset klappt neu auf und zeichnet)
+      if (r) {
+        [].slice.call(r.querySelectorAll('[data-infra-filter]')).forEach(function (q) { q.value = ''; });
+        if (r.__infraTree && typeof window.infraPickerReset === 'function') window.infraPickerReset(r);
+      }
     });
     say('');
     if (typeof dlg.showModal === 'function' && !dlg.open) dlg.showModal();
     setKind('ref');
     loadDay(st.today);
   };
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
+  function init() { serverOffset(); bind(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

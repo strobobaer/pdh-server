@@ -2840,8 +2840,13 @@ selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
     (`GET /time/refs`, `time_refs.go`), Anlage, Fuhrpark (Anlagen-Picker mit `Lazy`/`Types`), IT und
     Sonstiges; ein freier Bereich übernimmt Von und Bis ganz. Buchen ohne Neuladen, „Rückgängig“ über
     `X-PDH-Time-Id`. Sicherheit: Zeit auf einen Vorgang nur mit Sicht auf ihn (`timeRefInput`, auch
-    `/time/start-web`). Mit behoben: unvollständige Skizze `hb-fig-lab` (Vorlagen luden nicht). Offen:
-    Merge, Testverbund, Browserprüfung am Testverbund, echtes Handy.
+    `/time/start-web`). Mit behoben: unvollständige Skizze `hb-fig-lab` (Vorlagen luden nicht).
+    Nachbesserung der Prüfung: Anlage/Fuhrpark nur aktiv und mit `infrastructure.view`/`.edit` an der
+    Anlage (`zeitInfraAllowed`); Lücken mit Sekunden aufgerundet, Lücke bis 24:00 bucht bis 00:00
+    (`stamp`), doppelte Stunde der Rückstellung ohne falsche Lücke; Wochenpfeile am Handy, Ecken wie
+    `.btn`, Fokus bleibt beim Neuzeichnen (`swap`), „Heute“ nach dem Serverabstand beim Laden. Offen:
+    Merge, Testverbund, Browserprüfung am Testverbund, echtes Handy; feste deutsche Texte im
+    Anlagen-Picker selbst (Platzhalter, „Lade Baum...“) sind Bestand.
 ## Sprache
 
 Antworten, Handbuch, Änderungsprotokoll, Commit-Nachrichten und

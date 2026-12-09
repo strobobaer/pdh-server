@@ -27,6 +27,8 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Sicherheit
 - Zeit auf einen Vorgang buchen geht nur noch, wenn du den Vorgang sehen darfst (auch bei „Zeit starten“ ohne Vorgangsseite).
+- Zeit auf eine Anlage oder ein Fahrzeug buchen geht nur noch, wenn du die Infrastruktur in deren Abteilung sehen darfst und die Anlage aktiv ist.
+
 ## [0.82.141] – 2026-12-09
 
 ### Neu

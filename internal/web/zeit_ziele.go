@@ -88,6 +88,20 @@ func (h *Handler) zeitAssetLookup(ctx context.Context, id string) (name, infra s
 	return name, infra, err == nil
 }
 
+// zeitInfraAllowed: darf die Person Zeit auf diese Anlage buchen? infrastructure.view oder infrastructure.edit für
+// die Anlage (Abteilung und Bau-Sperre, recordPermFor). Unit-Tests mit Rechte-Hook ohne rbac: das globale Recht.
+func (h *Handler) zeitInfraAllowed(r *http.Request, uid, role, id string) bool {
+	if h.rbac == nil {
+		return h.hasPermHook != nil && (h.hasPermHook(r, "infrastructure.view") || h.hasPermHook(r, "infrastructure.edit"))
+	}
+	for _, p := range []string{"infrastructure.view", "infrastructure.edit"} {
+		if h.recordPermFor(r.Context(), uid, role, p, "infrastructure", id) {
+			return true
+		}
+	}
+	return false
+}
+
 // ResolveTimeTarget prüft ein Ziel ohne Vorgang und füllt die Buchung (RefType production, RefID, Beschreibung,
 // Anlage, IT-Asset). uid/role: die buchende Person (Webanmeldung oder Schnittstelle). Rückgabe 0 = in Ordnung.
 func (h *Handler) ResolveTimeTarget(r *http.Request, uid, role string, in *timetracking.CreateEntryInput) (int, string) {
@@ -105,9 +119,16 @@ func (h *Handler) ResolveTimeTarget(r *http.Request, uid, role string, in *timet
 		if in.InfrastructureID == nil || !isUUIDString(*in.InfrastructureID) {
 			return http.StatusBadRequest, "Bitte eine Anlage wählen."
 		}
+		// nur aktive, nicht ausgeblendete Anlagen (wie der Picker); unbekannt und inaktiv heißen gleich
 		var n int
-		if h.db == nil || h.db.QueryRow(ctx, `SELECT COUNT(*) FROM infrastructure WHERE id = $1::uuid`, *in.InfrastructureID).Scan(&n) != nil || n == 0 {
+		if h.db == nil || h.db.QueryRow(ctx, `SELECT COUNT(*) FROM infrastructure WHERE id = $1::uuid AND active AND hidden_at IS NULL`, *in.InfrastructureID).Scan(&n) != nil || n == 0 {
 			return http.StatusNotFound, "Anlage nicht gefunden."
+		}
+		// 0.82.142: Recht an der Anlage (infrastructure.view oder .edit in ihrer Abteilung, samt Bau-Sperre).
+		// Alle Rollen haben infrastructure.view seit Migration 125 – ausgesperrt wird nur, wer das Recht
+		// ausdrücklich nur in anderen Abteilungen hat.
+		if !h.zeitInfraAllowed(r, uid, role, *in.InfrastructureID) {
+			return http.StatusForbidden, "Diese Anlage gehört zu einer anderen Abteilung."
 		}
 		in.RefID = *in.InfrastructureID
 		in.ITAssetID = nil
