@@ -827,6 +827,12 @@ func (h *Handler) LabImportWeb(w http.ResponseWriter, r *http.Request) {
 	h.render(w, "lab_detail", d)
 }
 
+// labImportRestoreOnCommitErr: nur wenn sicher nichts gespeichert wurde (Rollback beim Festschreiben),
+// kommt die Tabelle zurück; bei jedem anderen Fehler ist der Ausgang unklar.
+func labImportRestoreOnCommitErr(err error) bool {
+	return errors.Is(err, pgx.ErrTxCommitRollback)
+}
+
 // LabImportApplyWeb: POST /lab/{id}/import/apply – die Werte der Vorschau übernehmen und die
 // Spaltenzuordnung am Plan merken.
 func (h *Handler) LabImportApplyWeb(w http.ResponseWriter, r *http.Request) {
@@ -969,8 +975,12 @@ func (h *Handler) LabImportApplyWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if _, err = tx.Exec(ctx, `UPDATE lab_orders SET updated_at = NOW(), updated_by = NULLIF($2,'')::uuid WHERE id = $1::uuid`, id, getUser(r).ID); err == nil {
 		err = tx.Commit(ctx)
-		if err == nil {
-			keep = false // erst nach erfolgreichem Festschreiben bleibt die Kennung verbraucht
+		if err == nil || !labImportRestoreOnCommitErr(err) {
+			keep = false // gespeichert oder unklar: die Kennung bleibt verbraucht
+		}
+		if err != nil && !keep {
+			labBack(w, r, id, "import", "", "Übernahme unklar – bitte in den Werten prüfen, ob die Datei übernommen wurde")
+			return
 		}
 	}
 	if err != nil {

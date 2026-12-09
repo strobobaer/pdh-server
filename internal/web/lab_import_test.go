@@ -1,11 +1,16 @@
 package web
 
 import (
+	"errors"
+	"fmt"
+	"io"
 	"strings"
 	"testing"
 	"time"
 
 	"pdh/internal/core/lab"
+
+	"github.com/jackc/pgx/v5"
 )
 
 func labTestFeats() []lab.Feature {
@@ -100,5 +105,13 @@ func TestLabImportTakeRestore(t *testing.T) {
 	labImports.restore(id, e)
 	if _, _, st := labImports.take(now, id, "u", "o"); st != labTakeOK {
 		t.Errorf("nach restore: %d", st)
+	}
+}
+func TestLabImportRestoreOnCommitErr(t *testing.T) {
+	if !labImportRestoreOnCommitErr(pgx.ErrTxCommitRollback) || !labImportRestoreOnCommitErr(fmt.Errorf("x: %w", pgx.ErrTxCommitRollback)) {
+		t.Error("Rollback beim Commit muss zurücklegen")
+	}
+	if labImportRestoreOnCommitErr(io.ErrUnexpectedEOF) || labImportRestoreOnCommitErr(errors.New("conn closed")) {
+		t.Error("unklarer Commit-Fehler darf nicht zurücklegen")
 	}
 }
