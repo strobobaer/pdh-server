@@ -1,0 +1,47 @@
+{{/*
+  Dokumente der Anlage als Baum (htmx-Fragment von GET /infrastructure/{id}/documents):
+  Art › (Unter-)Anlage › Datei, neueste zuerst. Daten: InfraDocsResult. „Weitere laden“ ersetzt
+  den Knopf einer Art durch die nächsten Anlagen-Gruppen (infra-documents-more).
+*/}}
+{{define "infra-documents-results"}}
+{{if .Failed}}
+<div class="ir-err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t "Die Dokumente konnten nicht geladen werden."}}</div>
+{{else if .Kinds}}
+<div class="ir-sum" role="status"><span><b>{{.Total}}</b> {{t "Dokumente"}}</span></div>
+<div class="idoc-tree">
+{{range .Kinds}}
+  <details class="idoc-kind"{{if .Open}} open{{end}}>
+    <summary><i class="ti {{.Icon}}" aria-hidden="true"></i> <span class="idoc-kind-name">{{if eq .Key "protocol"}}{{t "Wartungsprotokolle"}}{{else if eq .Key "photo"}}{{t "Fotos"}}{{else if eq .Key "datasheet"}}{{t "Datenblätter"}}{{else if eq .Key "manual"}}{{t "Handbücher"}}{{else}}{{t "Sonstige Dokumente"}}{{end}}</span> <span class="badge b-gray">{{.Total}}</span></summary>
+    {{template "infra-documents-groups" .}}
+  </details>
+{{end}}
+</div>
+{{else}}
+<div class="li-sub idoc-empty">{{t "Keine Dokumente für diese Filter."}}</div>
+{{end}}
+{{end}}
+
+{{define "infra-documents-groups"}}
+{{range $i, $g := .Groups}}
+    <details class="idoc-group"{{if eq $i 0}} open{{end}}>
+      <summary><i class="ti ti-building-factory-2" aria-hidden="true"></i> <span class="idoc-path">{{$g.Path}}</span> <span class="li-sub">({{len $g.Rows}})</span></summary>
+      <ul class="idoc-files">
+      {{range $g.Rows}}
+        <li>
+          <span class="idoc-date">{{.Date}}</span>
+          <a class="idoc-name" href="{{.URL}}" target="_blank" rel="noopener"><i class="ti {{.Icon}}" aria-hidden="true"></i> {{.Name}}</a>
+          {{with .Size}}<span class="li-sub">{{.}}</span>{{end}}
+          <span class="idoc-origin li-sub">{{if .OriginTitle}}<span class="idoc-origin-l">{{t "Herkunft"}}:</span> {{if eq .OriginKind "fault"}}{{t "Störung"}}{{else if eq .OriginKind "ticket"}}{{t "Ticket"}}{{else if eq .OriginKind "task"}}{{t "Aufgabe"}}{{else if eq .OriginKind "maintenance_task"}}{{t "Wartung"}}{{else}}{{t "Rüstzeit"}}{{end}} {{if .OriginURL}}<a href="{{.OriginURL}}">{{.OriginTitle}}</a>{{else}}{{.OriginTitle}}{{end}}{{end}}</span>
+        </li>
+      {{end}}
+      </ul>
+    </details>
+{{end}}
+{{if .MoreURL}}<div class="idoc-more"><button type="button" class="btn btn-small" hx-get="{{.MoreURL}}" hx-target="closest .idoc-more" hx-swap="outerHTML" hx-sync="this:drop"><i class="ti ti-chevrons-down" aria-hidden="true"></i> {{t "Weitere laden"}}</button> <span class="li-sub">{{t "%d von %d" .Shown .Total}}</span></div>{{end}}
+{{end}}
+
+{{define "infra-documents-more"}}
+{{if .Failed}}<div class="idoc-more"><div class="ir-err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t "Die Dokumente konnten nicht geladen werden. Bitte noch einmal versuchen."}}</div>
+<button type="button" class="btn btn-small" hx-get="{{.More.MoreURL}}" hx-target="closest .idoc-more" hx-swap="outerHTML" hx-sync="this:drop"><i class="ti ti-refresh" aria-hidden="true"></i> {{t "Weitere laden"}}</button></div>
+{{else}}{{template "infra-documents-groups" .More}}{{end}}
+{{end}}

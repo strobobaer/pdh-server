@@ -2870,5 +2870,15 @@
  "in anderen Abteilungen": "in other departments",
  "und": "and",
  "unter Mindestbestand": "below minimum stock",
- "Braucht Teil": "Needs part"
+ "Braucht Teil": "Needs part",
+ "Dokumente nach Art und Anlage": "Documents by type and asset",
+ "Suche im Dateinamen …": "Search file name …",
+ "Sortierung": "Sort order",
+ "Dokumente werden geladen …": "Loading documents …",
+ "Die Dokumente konnten nicht geladen werden.": "The documents could not be loaded.",
+ "Die Dokumente konnten nicht geladen werden. Bitte noch einmal versuchen.": "The documents could not be loaded. Please try again.",
+ "Wartungsprotokolle": "Maintenance reports",
+ "Datenblätter": "Data sheets",
+ "Sonstige Dokumente": "Other documents",
+ "Keine Dokumente für diese Filter.": "No documents for these filters."
 }
