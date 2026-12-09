@@ -274,3 +274,5 @@ web/templates/widgets/work_board.gohtml|1|ti-alert-triangle.svg);mask-im|Warn-In
 web/templates/widgets/work_board.gohtml|1|ti-alert-triangle.svg)}|Warn-Infoleiste der Seite (CSS-Maske), keine Vorgangsart
 web/templates/widgets/cockpit_widgets.gohtml|1|ti-alert-triangle{{end}}"|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/kiosk_terminals.gohtml|1|ti-alert-triangle"></i> Seit über 3 Tagen nur über das Fir|Warnhinweis an einem Terminal, keine Vorgangsart
+web/templates/sso_admin.gohtml|2|ti-alert-triangle"></i> {{t "D|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
+web/templates/sso_admin.gohtml|1|ti-alert-triangle"></i> {{t "F|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
