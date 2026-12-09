@@ -1,0 +1,83 @@
+{{/*
+  Gebuchte Zeit am Ziel einer Buchung (0.82.143): Reiter „Zeitbuchungen“ der Anlage (auch Fahrzeug),
+  Reiter „Zeit“ von Störung, Ticket, Aufgabe und Wartungsauftrag, Karte „Gebuchte Zeit“ am IT-Gerät.
+  htmx-Fragment von GET /time/ziel/{art}/{id}; Daten: TimeTargetView. Die Summe sieht jeder, der den
+  Datensatz sehen darf; Einzelbuchungen anderer und die Aufteilung je Person nur mit dem Recht für
+  fremde Zeiten (OwnOnly = nur eigene). Am Handy stehen die Buchungen als Karten untereinander
+  (.tt-tbl in pdh.css). „Weitere laden“ ersetzt seine Zeile durch die nächsten (time-target-more).
+*/}}
+{{define "time-target-results"}}
+{{if .Failed}}
+<div class="tt-err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t "Die Zeiten konnten nicht geladen werden."}}</div>
+{{else}}
+<form class="tt-filter" hx-get="{{.BaseURL}}" hx-target="closest .tt-wrap" hx-swap="innerHTML" hx-trigger="change, submit">
+  <input type="hidden" name="filtered" value="1">
+  <div class="tt-presets" role="group" aria-label="{{t "Zeitraum"}}">
+    <button type="button" class="btn btn-small{{if eq .Range "month"}} tt-on{{end}}" hx-get="{{.BaseURL}}?range=month{{if .ShowSubtree}}{{if .Subtree}}&children=1{{else}}&filtered=1{{end}}{{end}}" hx-target="closest .tt-wrap" hx-swap="innerHTML"{{if eq .Range "month"}} aria-pressed="true"{{end}}>{{t "Dieser Monat"}}</button>
+    <button type="button" class="btn btn-small{{if eq .Range "year"}} tt-on{{end}}" hx-get="{{.BaseURL}}?range=year{{if .ShowSubtree}}{{if .Subtree}}&children=1{{else}}&filtered=1{{end}}{{end}}" hx-target="closest .tt-wrap" hx-swap="innerHTML"{{if eq .Range "year"}} aria-pressed="true"{{end}}>{{t "Dieses Jahr"}}</button>
+    <button type="button" class="btn btn-small{{if eq .Range "all"}} tt-on{{end}}" hx-get="{{.BaseURL}}?range=all{{if .ShowSubtree}}{{if .Subtree}}&children=1{{else}}&filtered=1{{end}}{{end}}" hx-target="closest .tt-wrap" hx-swap="innerHTML"{{if eq .Range "all"}} aria-pressed="true"{{end}}>{{t "Alles"}}</button>
+  </div>
+  <label class="tt-lbl">{{t "Von"}} <input type="date" name="von" class="form-input" value="{{.From}}"></label>
+  <label class="tt-lbl">{{t "Bis"}} <input type="date" name="bis" class="form-input" value="{{.To}}"></label>
+  {{if .ShowSubtree}}<label class="tt-lbl"><input type="checkbox" name="children" value="1"{{if .Subtree}} checked{{end}}> <i class="ti ti-subtask" aria-hidden="true"></i> {{t "Unteranlagen einbeziehen"}}</label>{{end}}
+</form>
+{{if or .Count .Running .Pending .Rows}}
+<div class="tt-head" role="status">
+  <div class="tt-sum"><span class="tt-big">{{.TotalStr}}</span><span class="tt-cap">{{t "Summe gesamt"}}</span></div>
+  <div class="tt-meta">{{t "%d Buchungen" .Count}} · {{t "%d Personen" .People}}{{with .FirstLast}} · {{.}}{{end}}</div>
+</div>
+{{if or .Running .Pending}}<p class="tt-hint">+ {{if .Running}}{{t "%d laufend" .Running}}{{end}}{{if and .Running .Pending}} · {{end}}{{if .Pending}}{{t "%d unbestätigt (nicht in der Summe)" .Pending}}{{end}}</p>{{end}}
+{{if .Months}}
+<div class="tt-block">
+  <h4 class="tt-h">{{t "Je Monat"}}</h4>
+  <ul class="tt-bars">{{range .Months}}<li><span class="tt-bl">{{.Label}}</span><span class="tt-bar" aria-hidden="true"><i style="width:{{.Pct}}%"></i></span><span class="tt-bv">{{.Text}}</span></li>{{end}}</ul>
+</div>
+{{end}}
+{{if .ByTarget}}
+<div class="tt-block">
+  <h4 class="tt-h">{{t "Nach Ziel"}}</h4>
+  <ul class="tt-bars">{{range .ByTarget}}<li><span class="tt-bl">{{if eq .Key "plant"}}{{t "Arbeit an der Anlage"}}{{else if eq .Key "rec"}}{{t "Vorgänge der Anlage"}}{{else}}{{t "IT-Geräte an der Anlage"}}{{end}}</span><span class="tt-bar" aria-hidden="true"><i style="width:{{.Pct}}%"></i></span><span class="tt-bv">{{.Text}}</span></li>{{end}}</ul>
+</div>
+{{end}}
+{{if .PeopleRows}}
+<div class="tt-block">
+  <h4 class="tt-h">{{t "Je Person"}}</h4>
+  <ul class="tt-bars">{{range .PeopleRows}}<li><span class="tt-bl">{{.Name}}</span><span class="tt-bar" aria-hidden="true"><i style="width:{{.Pct}}%"></i></span><span class="tt-bv">{{.Text}}</span></li>{{end}}
+  {{if .RestStr}}<li class="tt-rest"><span class="tt-bl">{{t "weitere Personen (nicht einsehbar)"}}</span><span class="tt-bar" aria-hidden="true"></span><span class="tt-bv">{{.RestStr}}</span></li>{{end}}</ul>
+</div>
+{{end}}
+<div class="tt-block">
+  <div class="tt-bar-head"><h4 class="tt-h">{{t "Einzelbuchungen"}}</h4>
+    <span class="tt-tools"><a class="btn btn-small" href="{{.OpenURL}}"><i class="ti ti-external-link" aria-hidden="true"></i> {{t "In Zeitbuchungen öffnen"}}</a>
+    <a class="btn btn-small" href="{{.CSVURL}}"><i class="ti ti-file-export" aria-hidden="true"></i> CSV</a></span></div>
+  {{if .OpenCapped}}<p class="tt-hint">{{t "Zeitbuchungen zeigt höchstens ein Jahr – es öffnet sich das laufende Jahr."}}</p>{{end}}
+  {{if .OwnOnly}}<p class="tt-hint"><i class="ti ti-lock" aria-hidden="true"></i> {{t "Du siehst nur deine eigenen Buchungen; die Summe zählt alle."}}</p>{{end}}
+  {{if .Rows}}
+  <table class="tt-tbl{{if .ShowTarget}} tt-wide{{end}}">
+    <thead><tr><th>{{t "Datum"}}</th><th>{{t "Zeit"}}</th><th>{{t "Dauer"}}</th><th>{{t "Person"}}</th>{{if .ShowTarget}}<th>{{t "Ziel"}}</th>{{end}}<th>{{t "Beschreibung"}}</th></tr></thead>
+    <tbody>
+    {{template "time-target-more" .}}
+    </tbody>
+  </table>
+  {{else}}
+  <p class="tt-empty">{{t "Keine eigenen Buchungen in diesem Zeitraum."}}</p>
+  {{end}}
+</div>
+{{else}}
+<p class="tt-empty">{{t "Noch keine Zeit gebucht."}}</p>
+{{end}}
+{{end}}
+{{end}}
+
+{{define "time-target-more"}}{{range .Rows}}
+  <tr>
+    <td class="tt-date">{{.Date}}</td>
+    <td class="tt-span">{{.Span}}</td>
+    <td class="tt-dur">{{if .Running}}<span class="badge b-amber">{{t "läuft"}}</span>{{else}}{{.Dur}}{{if .Pending}} <span class="badge b-gray">{{t "unbestätigt"}}</span>{{end}}{{end}}</td>
+    <td class="tt-who">{{.Person}}</td>
+    {{if $.ShowTarget}}<td class="tt-tgt">{{if .Kind}}{{if .TargetURL}}<a href="{{.TargetURL}}">{{.Kind}}</a>{{else}}{{.Kind}}{{end}}{{with .Path}}<span class="tt-path">{{.}}</span>{{end}}{{end}}</td>{{end}}
+    <td class="tt-text">{{.Text}}</td>
+  </tr>
+  {{end}}
+  {{if .MoreURL}}<tr class="tt-more"><td colspan="6"><button type="button" class="btn btn-small" hx-get="{{.MoreURL}}" hx-target="closest tr" hx-swap="outerHTML" hx-sync="this:drop"><i class="ti ti-chevrons-down" aria-hidden="true"></i> {{t "Weitere laden"}}</button></td></tr>{{end}}
+{{end}}

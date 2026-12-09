@@ -86,6 +86,7 @@
   <a class="rec-tab" data-tab="downtime" href="?tab=downtime"><i class="ti {{kindIcon "downtime"}}"></i> Stillstandsgründe{{if .DowntimeTab.Count}} <b>{{.DowntimeTab.Count}}</b>{{end}}</a>{{end}}
   <a class="rec-tab" data-tab="work" href="?tab=work"><i class="ti ti-clock-hour-4"></i> Arbeitszeiten{{if .WorkTab.Count}} <b>{{.WorkTab.Count}}</b>{{end}}</a>
   <a class="rec-tab" data-tab="records" href="?tab=records"><i class="ti ti-list-details"></i> Vorgänge</a>
+  <a class="rec-tab" data-tab="timebook" href="?tab=timebook"><i class="ti ti-clock-hour-4"></i> {{t "Zeitbuchungen"}}</a>
   <a class="rec-tab" data-tab="events" href="?tab=events"><i class="ti ti-timeline"></i> Anlagen-Historie</a>
   <a class="rec-tab" data-tab="fields" href="?tab=fields"><i class="ti ti-forms"></i> Feldsätze</a>
   <a class="rec-tab" data-tab="docs" href="?tab=docs"><i class="ti ti-paperclip"></i> Dokumente</a>
@@ -358,6 +359,14 @@
       <div style="font-size:12px;color:var(--muted);padding:14px 0;text-align:center">{{t "Vorgänge werden geladen …"}}</div>
     </div>
     <section class="wa-board-reader" data-feed-host aria-live="polite" aria-label="{{t "Meldungen des Vorgangs"}}" hidden></section>
+  </div>
+</div>
+
+<!-- ── Zeitbuchungen: gebuchte Zeit gesamt und einzeln (time_target.go), auch für Fahrzeuge ── -->
+<div class="rec-pane" data-pane="timebook">
+  <div class="card" id="infra-timebook">
+    <div class="card-title"><span><i class="ti ti-clock-hour-4"></i> {{t "Zeitbuchungen"}}</span></div>
+    <div class="tt-wrap" hx-get="/time/ziel/infra/{{.Node.ID}}" hx-trigger="load" hx-swap="innerHTML"><p class="rec-sub">{{t "Wird geladen …"}}</p></div>
   </div>
 </div>
 

@@ -123,7 +123,7 @@ nav{padding:12px 0;flex:1}
 .nav-edit-btn:hover{color:var(--text)}
 .nav-edit-tools{display:flex;gap:4px;flex-wrap:wrap}
 .nav-edit-tools button{flex:1;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);font:inherit;font-size:11px;padding:5px 6px;cursor:pointer;white-space:nowrap}
-.nav-edit-tools button.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent,#fff)}
+.nav-edit-tools button.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .nav-edit-hint{font-size:10.5px;color:var(--muted);margin-top:6px}
 html.nav-editing .nav-group{display:block!important;min-height:26px;border:1px dashed var(--border);border-radius:6px;margin:2px 8px 6px;padding:2px 0}
 html.nav-editing .nav-group[data-fold-group="top"]{border-style:dotted}
@@ -1140,3 +1140,50 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 .lab-matrix td.lab-ok { background: var(--ok-soft); }
 .lab-matrix td.lab-bad { background: var(--err-soft); }
 .lab-matrix td.lab-err { background: var(--warn-soft); }
+
+/* Gebuchte Zeit am Ziel (0.82.143, widgets/time_target.gohtml): Summe, Aufschlüsselung, Einzelbuchungen */
+.tt-wrap{min-width:0}
+.tt-filter{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3);margin-bottom:var(--sp-3)}
+.tt-presets{display:inline-flex;flex-wrap:wrap;gap:var(--sp-1)}
+.tt-presets .tt-on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.tt-lbl{display:inline-flex;align-items:center;gap:var(--sp-2);font-size:var(--fs-sm);color:var(--muted)}
+.tt-lbl input[type=date]{width:auto;min-width:0}
+.tt-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--sp-1) var(--sp-4);padding:var(--sp-2) 0}
+.tt-sum{display:flex;flex-direction:column;gap:0}
+.tt-big{font-size:var(--fs-xl);font-weight:600;font-variant-numeric:tabular-nums;line-height:1.2}
+.tt-cap{font-size:var(--fs-xs);color:var(--muted)}
+.tt-meta,.tt-hint{font-size:var(--fs-sm);color:var(--muted)}
+.tt-hint{margin:var(--sp-1) 0 var(--sp-2)}
+.tt-block{margin-top:var(--sp-4);min-width:0}
+.tt-h{margin:0 0 var(--sp-2);font-size:var(--fs-sm);font-weight:600;color:var(--muted)}
+.tt-bar-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-2)}
+.tt-tools{display:inline-flex;flex-wrap:wrap;gap:var(--sp-2)}
+.tt-bars{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--sp-1)}
+.tt-bars li{display:grid;grid-template-columns:minmax(6em,14em) 1fr auto;align-items:center;gap:var(--sp-3);font-size:var(--fs-sm)}
+.tt-bl{min-width:0;overflow-wrap:anywhere}
+.tt-bar{display:block;height:var(--sp-2);background:var(--border);border-radius:var(--r-s);overflow:hidden}
+.tt-bar i{display:block;height:100%;background:var(--accent)}
+.tt-bv{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.tt-rest{color:var(--muted)}
+.tt-tbl{width:100%;border-collapse:collapse}
+.tt-tbl th,.tt-tbl td{padding:var(--sp-2);font-size:var(--fs-sm);text-align:left;vertical-align:top;border-bottom:1px solid var(--border)}
+.tt-tbl th{color:var(--muted);font-weight:600}
+.tt-date,.tt-span,.tt-dur{white-space:nowrap;font-variant-numeric:tabular-nums}
+.tt-text,.tt-tgt,.tt-who{overflow-wrap:anywhere;min-width:0}
+.tt-path{display:block;font-size:var(--fs-xs);color:var(--muted)}
+.tt-more td{border-bottom:0;padding:var(--sp-3) 0}
+.tt-empty{padding:var(--sp-3) 0;text-align:center;font-size:var(--fs-sm);color:var(--muted)}
+.tt-err{padding:var(--sp-2) 0;font-size:var(--fs-sm)}.tt-err .ti{color:var(--err)}
+/* Handy und schmale Spalte (Karte am IT-Gerät): Buchungen als Karten untereinander */
+@media (max-width:760px){.tt-bars li{grid-template-columns:1fr auto}.tt-bars .tt-bar{display:none}
+.tt-tbl,.tt-tbl tbody{display:block}.tt-tbl thead{display:none}
+.tt-tbl tr{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);padding:var(--sp-2) 0;border-bottom:1px solid var(--border)}
+.tt-tbl tr td{display:block;border:0;padding:0}.tt-tbl td:empty{display:none}
+.tt-tbl tr td.tt-text{flex:1 1 100%;order:3}.tt-tbl tr td.tt-who{order:1;color:var(--muted)}.tt-tbl tr td.tt-tgt{flex:1 1 100%;order:2}
+.tt-tbl tr.tt-more{display:block}}
+.tt-card .tt-bars li{grid-template-columns:1fr auto}.tt-card .tt-bars .tt-bar{display:none}
+.tt-card .tt-tbl,.tt-card .tt-tbl tbody{display:block}.tt-card .tt-tbl thead{display:none}
+.tt-card .tt-tbl tr{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);padding:var(--sp-2) 0;border-bottom:1px solid var(--border)}
+.tt-card .tt-tbl tr td{display:block;border:0;padding:0}.tt-card .tt-tbl td:empty{display:none}
+.tt-card .tt-tbl tr td.tt-text{flex:1 1 100%;order:3}.tt-card .tt-tbl tr td.tt-who{order:1;color:var(--muted)}
+.tt-card .tt-tbl tr.tt-more{display:block}

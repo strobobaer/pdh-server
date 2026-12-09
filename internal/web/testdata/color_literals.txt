@@ -1,7 +1,7 @@
 # Feste Farbwerte je Datei (TestColorLiteralsRatchet). Darf nur sinken; neu schreiben mit
 # PDH_COLOR_BASELINE_UPDATE=1 go test ./internal/web -run TestColorLiteralsRatchet
 web/static/ui/pdh-slides.css 4
-web/static/ui/pdh.css 94
+web/static/ui/pdh.css 93
 web/templates/app_install.gohtml 1
 web/templates/app_setup.gohtml 33
 web/templates/asset_info.gohtml 3

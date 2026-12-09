@@ -1321,6 +1321,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/users/{id}/permissions", h.UserPermissionsWeb)
 	r.Post("/users/{id}/permissions", h.UserPermissionSetWeb)
 	r.Get("/time", h.TimeTracking)
+	r.Get("/time/ziel/{kind}/{id}", h.TimeTargetWeb) // gebuchte Zeit am Ziel (time_target.go)
+	r.Get("/time/ziel/{kind}/{id}/csv", h.TimeTargetCSV)
 	r.Get("/dashboard/w/{id}", h.DashboardWidgetWeb)
 	r.Get("/complete/{type}/{id}", h.CompletionInfoWeb)
 	r.Post("/complete/{type}/{id}", h.CompletionWeb)
@@ -3237,7 +3239,8 @@ type FaultDetailData struct {
 	OriginText    string          // übrige Herkunft (record_origin.go); "" = von Hand oder unbekannt
 	Fault         FaultDetailView
 	Analysis      *faults.CopilotAnalysis
-	TimeEntries   []*timetracking.TimeEntry
+	TimeEntries   []*timetracking.TimeEntry // nicht mehr befüllt: Buchungen lädt der Baustein (time_target.go)
+	TimeCount     int                       // Zahl am Reiter Zeit: beendete, bestätigte Buchungen, -1 = nicht ladbar
 	RunningTime   *timetracking.TimeEntry
 	SimilarFaults []SimilarFaultView
 	Users         []UserOption
@@ -3357,10 +3360,8 @@ func (h *Handler) FaultDetail(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	// Zeiteinträge
-	if entries, err := h.time.ListByRef(ctx, timetracking.RefFault, id); err == nil {
-		data.TimeEntries = entries
-	}
+	// Zeiten: nur die Zahl am Reiter; Summe und Buchungen lädt der Baustein (time_target.go)
+	data.TimeCount = h.timeTargetCount(r, "fault", id)
 
 	// Läuft gerade?
 	if running, err := h.time.GetRunning(ctx, u.ID); err == nil && running != nil {
@@ -3462,7 +3463,8 @@ type TicketDetailData struct {
 	AppRequestID   string          // APP-Ticket: Anfrage der PDH-App, nur wenn der Benutzer sie bearbeiten darf (app.admin)
 	Ticket         TicketView
 	CommentCount   int
-	TimeEntries    []*timetracking.TimeEntry
+	TimeEntries    []*timetracking.TimeEntry // nicht mehr befüllt: Buchungen lädt der Baustein (time_target.go)
+	TimeCount      int                       // Zahl am Reiter Zeit: beendete, bestätigte Buchungen, -1 = nicht ladbar
 	RunningTime    *timetracking.TimeEntry
 	StatusOptions  []StatusOption
 	RelatedTickets []TicketView
@@ -3536,9 +3538,7 @@ func (h *Handler) TicketDetail(w http.ResponseWriter, r *http.Request) {
 	if running, err := h.time.GetRunning(ctx, u.ID); err == nil {
 		data.RunningTime = running
 	}
-	if entries, err := h.time.ListByRef(ctx, timetracking.RefTicket, id); err == nil {
-		data.TimeEntries = entries
-	}
+	data.TimeCount = h.timeTargetCount(r, "ticket", id) // Summe und Buchungen lädt der Baustein (time_target.go)
 	if tl, err := h.tickets.List(ctx, "open"); err == nil {
 		for _, t2 := range tl {
 			if t2.ID != id && len(data.RelatedTickets) < 5 {
