@@ -114,6 +114,13 @@ func newFeedLimiter(max int, window time.Duration) *feedLimiter {
 
 // allow zählt einen Versuch; false = über der Grenze.
 func (l *feedLimiter) allow(key string, now time.Time) bool {
+	_, ok := l.charge(key, now)
+	return ok
+}
+
+// charge zählt einen Versuch und gibt den Beginn des Fensters zurück, in dem er gezählt wurde
+// (das „Ticket“ für refundAt); false = über der Grenze.
+func (l *feedLimiter) charge(key string, now time.Time) (time.Time, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if len(l.hits) > 1000 { // alte Fenster aufräumen
@@ -126,24 +133,24 @@ func (l *feedLimiter) allow(key string, now time.Time) bool {
 	w := l.hits[key]
 	if w == nil || now.Sub(w.start) >= l.window {
 		l.hits[key] = &feedWindow{start: now, n: 1}
-		return true
+		return now, true
 	}
 	if w.n >= l.max {
-		return false
+		return time.Time{}, false
 	}
 	w.n++
-	return true
+	return w.start, true
 }
 
-// refund nimmt einen gezählten Versuch zurück (die Meldung wurde doch nicht gespeichert).
-func (l *feedLimiter) refund(key string) {
+// refundAt nimmt genau den Versuch zurück, den charge mit diesem Ticket gezählt hat – nur wenn das
+// Fenster noch dasselbe ist (ein inzwischen neues Fenster hat ihn nie gezählt).
+func (l *feedLimiter) refundAt(key string, ticket time.Time) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if w := l.hits[key]; w != nil && w.n > 0 {
+	if w := l.hits[key]; w != nil && w.start.Equal(ticket) && w.n > 0 {
 		w.n--
 	}
 }
-
 // feedDeviceLimit: Gerätekonten dürfen je Gerät höchstens 30 Meldungen in der Minute eintragen.
 var feedDeviceLimit = newFeedLimiter(feedDeviceMaxPerMin, time.Minute)
 

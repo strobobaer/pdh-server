@@ -76,6 +76,38 @@ func TestGuestParentGuardTrigger(t *testing.T) {
 	}
 }
 
+// Das Gast-Konto ist in der Datenbank geschützt (Auslöser pdh_guest_account_guard): Ändern der Merkmale
+// und Löschen scheitern, normale Benutzer nicht, mit der Freigabe der Transaktion geht es.
+func TestGuestAccountProtectedInDatabase(t *testing.T) {
+	e := newWFEnv(t)
+	for _, q := range []string{
+		`UPDATE users SET active = true WHERE id = $1::uuid`,
+		`UPDATE users SET password_hash = 'x' WHERE id = $1::uuid`,
+		`UPDATE users SET role = 'admin' WHERE id = $1::uuid`,
+		`UPDATE users SET first_name = 'Anders' WHERE id = $1::uuid`,
+		`DELETE FROM users WHERE id = $1::uuid`,
+	} {
+		_, err := e.pool.Exec(e.ctx, q, pdhGuestUserID)
+		if err == nil || !strings.Contains(err.Error(), "Das Gast-Konto ist geschützt") || !strings.Contains(err.Error(), "P0001") {
+			t.Errorf("%s: %v", q, err)
+		}
+	}
+	// normale Benutzer: ändern geht
+	if _, err := e.pool.Exec(e.ctx, `UPDATE users SET first_name = 'Neu' WHERE id = $1::uuid`, e.other); err != nil {
+		t.Errorf("normaler Benutzer ändern: %v", err)
+	}
+	// Freigabe der Transaktion
+	tx, err := e.pool.Begin(e.ctx)
+	e.must(err)
+	defer tx.Rollback(e.ctx) //nolint:errcheck
+	if _, err := tx.Exec(e.ctx, `SELECT set_config('pdh.allow_guest_change', 'on', true)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(e.ctx, `UPDATE users SET first_name = 'Gast' WHERE id = $1::uuid`, pdhGuestUserID); err != nil {
+		t.Errorf("mit Freigabe: %v", err)
+	}
+}
+
 // Mengenabfrage der Bau-Sperre liefert dasselbe wie die Einzelabfrage.
 func TestRecordsLockedMany(t *testing.T) {
 	e := newWFEnv(t)

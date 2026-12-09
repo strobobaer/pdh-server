@@ -158,9 +158,10 @@ func (h *Handler) feedAdd(w http.ResponseWriter, r *http.Request, guest bool) {
 	uid := u.ID
 	// das gemeinsame Kontingent zählt nur eine gespeicherte Meldung: scheitert sie, geht der Zähler zurück
 	var guestCharged, guestSaved bool
+	var guestBooking guestTicket
 	defer func() {
 		if guestCharged && !guestSaved {
-			feedGuestHourly.refund("alle")
+			guestBooking.refund() // genau die eigene Buchung, nur im selben Fenster
 		}
 	}()
 	if guest {
@@ -170,11 +171,12 @@ func (h *Handler) feedAdd(w http.ResponseWriter, r *http.Request, guest bool) {
 		}
 		// Herkunft und Grenze je Absender prüft guestWriteGate vor jeder Abfrage; das gemeinsame
 		// Stundenkontingent zählt erst jetzt, wo die Meldung gültig ist
-		if !guestChargeAll() {
+		booking, charged := guestChargeAll()
+		if !charged {
 			refuse(http.StatusTooManyRequests, "Zu viele Meldungen – bitte kurz warten.", raw, art)
 			return
 		}
-		guestCharged = true
+		guestCharged, guestBooking = true, booking
 		uid = pdhGuestUserID
 		log.Info().Str("absender", easyClient(r)).Str("art", art).Str("datensatz", id).Msg("Meldung über Link ohne Anmeldung")
 	} else if h.feedDevice(r) {
@@ -276,12 +278,12 @@ func (h *Handler) feedAdd(w http.ResponseWriter, r *http.Request, guest bool) {
 		refuse(http.StatusInternalServerError, "Die Meldung konnte nicht gespeichert werden.", raw, art)
 		return
 	}
+	guestSaved = true // gespeichert: ab hier zählt die Meldung, auch wenn das Neuladen scheitert
 	nd, err := load()
 	if err != nil {
 		http.Error(w, plainErr(err), http.StatusInternalServerError)
 		return
 	}
-	guestSaved = true
 	nd.Focus = true
 	nd.Posted = art
 	if art == "resolution" {

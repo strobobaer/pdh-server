@@ -79,7 +79,23 @@ func (h *Handler) guestWriteGate(next http.Handler) http.Handler {
 }
 
 // guestChargeAll zählt eine gültige Meldung gegen das Stundenkontingent aller Gäste.
-func guestChargeAll() bool { return feedGuestHourly.allow("alle", time.Now()) }
+func guestChargeAll() (guestTicket, bool) {
+	l := feedGuestHourly
+	start, ok := l.charge("alle", time.Now())
+	return guestTicket{l: l, start: start}, ok
+}
+
+// guestTicket: die gezählte Buchung im Stundenkontingent; refund nimmt genau sie zurück.
+type guestTicket struct {
+	l     *feedLimiter
+	start time.Time
+}
+
+func (g guestTicket) refund() {
+	if g.l != nil {
+		g.l.refundAt("alle", g.start)
+	}
+}
 
 // guestBoardView: der Leitstand der Anfrage samt den Vorgängen, die er zeigt – einmal je Anfrage.
 type guestBoardView struct {

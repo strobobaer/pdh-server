@@ -36,6 +36,7 @@ ALTER TABLE maintenance_task_comments ADD COLUMN IF NOT EXISTS origin text;
 -- Eigenschaften gesetzt: inaktiv, gesperrter Hash, Hilfskonto, kein Systembenutzer, keine Abteilung.
 DO $$
 BEGIN
+    PERFORM set_config('pdh.allow_guest_change', 'on', true); -- erneutes Anwenden (Wiederherstellung) darf das Konto pflegen
     IF EXISTS (SELECT 1 FROM users WHERE id <> '00000000-0000-4000-8000-00000000d0d2'::uuid
                 AND (username = 'pdh-guest' OR email = 'pdh-guest@localhost')) THEN
         RAISE EXCEPTION 'Das Konto "pdh-guest" ist schon unter einer anderen Kennung vergeben';
@@ -93,3 +94,31 @@ CREATE TRIGGER trg_pdh_guest_guard BEFORE INSERT ON task_actions
 DROP TRIGGER IF EXISTS trg_pdh_guest_guard ON ticket_comments;
 CREATE TRIGGER trg_pdh_guest_guard BEFORE INSERT ON ticket_comments
     FOR EACH ROW WHEN (NEW.origin = 'guest_link') EXECUTE FUNCTION pdh_guest_parent_guard('tickets', 'ticket_id');
+-- Das Gast-Konto ist in der Datenbank geschützt: ändern (Name, Adresse, Kennwort, Rolle, Aktivierung,
+-- Hilfskonto-Merkmale, Abteilung, Karte) und löschen lehnt der Auslöser ab, egal über welchen Weg. Nur wer
+-- das Konto selbst pflegt (diese Migration, die Wiederherstellung), setzt in seiner Transaktion
+--   SELECT set_config('pdh.allow_guest_change', 'on', true);   -- wie SET LOCAL
+-- Andere Spalten (z. B. Zeitstempel) bleiben änderbar, damit Sammel-Aktualisierungen der Benutzer nicht brechen.
+CREATE OR REPLACE FUNCTION pdh_guest_account_guard() RETURNS trigger AS $$
+BEGIN
+    IF current_setting('pdh.allow_guest_change', true) = 'on' THEN
+        IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+        RETURN NEW;
+    END IF;
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'Das Gast-Konto ist geschützt';
+    END IF;
+    IF (NEW.id, NEW.username, NEW.email, NEW.password_hash, NEW.first_name, NEW.last_name, NEW.role, NEW.active,
+        NEW.is_bot, NEW.is_system_user, NEW.department_id, NEW.rfid_uid)
+       IS DISTINCT FROM
+       (OLD.id, OLD.username, OLD.email, OLD.password_hash, OLD.first_name, OLD.last_name, OLD.role, OLD.active,
+        OLD.is_bot, OLD.is_system_user, OLD.department_id, OLD.rfid_uid) THEN
+        RAISE EXCEPTION 'Das Gast-Konto ist geschützt';
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_pdh_guest_account ON users;
+CREATE TRIGGER trg_pdh_guest_account BEFORE UPDATE OR DELETE ON users
+    FOR EACH ROW WHEN (OLD.id = '00000000-0000-4000-8000-00000000d0d2'::uuid) EXECUTE FUNCTION pdh_guest_account_guard();

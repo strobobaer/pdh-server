@@ -744,6 +744,11 @@ func ensurePdhSystemUser(ctx context.Context, tx pgx.Tx) error {
 	if err != nil {
 		return err
 	}
+	// Hier pflegt das System das Gast-Konto selbst: der Datenbankschutz (Migration 272) wird für diese
+	// Transaktion freigegeben (gilt nur bis zu deren Ende).
+	if _, err := tx.Exec(ctx, `SELECT set_config('pdh.allow_guest_change', 'on', true)`); err != nil {
+		return err
+	}
 	// Gast des Direktlinks (Meldungen ohne Anmeldung): immer im gesperrten Sollzustand (wie Migration 272).
 	// Ein anderes Konto mit seinem Namen oder seiner E-Mail bricht die Wiederherstellung ab – nicht still weiter.
 	_, err = tx.Exec(ctx, `

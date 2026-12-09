@@ -207,6 +207,9 @@ func TestRestoreEnsuresGuestUser(t *testing.T) {
 	tx, err := e.pool.Begin(e.ctx)
 	e.must(err)
 	defer tx.Rollback(e.ctx) //nolint:errcheck
+	// der Test verstellt das Konto selbst: Datenbankschutz für diese Transaktion freigeben
+	_, err = tx.Exec(e.ctx, `SELECT set_config('pdh.allow_guest_change', 'on', true)`)
+	e.must(err)
 	_, err = tx.Exec(e.ctx, `UPDATE users SET active = true, password_hash = 'x', role = 'admin', is_bot = false WHERE id = $1::uuid`, pdhGuestUserID)
 	e.must(err)
 	e.must(ensurePdhSystemUser(e.ctx, tx))
