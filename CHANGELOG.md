@@ -24,6 +24,28 @@ im Kapitel „Versionen & Updates“ an.
 - Rechtzeitig vor Ablauf der Frist legt PDH genau eine Aufgabe zur Kalibrierung an; das Widget „Fällige Messmittel“ zeigt abgelaufene und bald ablaufende Fristen.
 - Messmittel ausgeben (an eine Person oder per RFID-Karte), zurücknehmen, an die Kalibrierstelle versenden und ausmustern – mit Historie; gesperrte Messmittel lassen sich nicht ausgeben.
 
+## [0.82.134] – 2026-12-09
+
+### Neu
+- Der Reiter „Dokumente“ der Anlage zeigt alle Dateien der Anlage und ihrer Unteranlagen als Baum nach Art (Wartungsprotokolle, Fotos, Datenblätter, Handbücher, Sonstige), Anlage und Datum – die neueste Datei oben.
+- Dort stehen auch die Anhänge der Störungen, Tickets, Aufgaben, Wartungsaufträge und Rüstzeiten der Anlage, mit Herkunft und Verweis; filtern geht nach Art, Zeitraum und Dateiname, sortieren neueste oder älteste zuerst.
+
+### Geändert
+- Wartungsprotokolle (PDF) sind als Art „Wartungsprotokoll“ gekennzeichnet; bereits vorhandene wurden beim Update nachgetragen.
+
+## [0.82.133] – 2026-12-09
+
+### Neu
+- Am Ersatzteil (Reiter „Verwendung“, Karte „Verwendet in“) lassen sich jetzt Anlagen wählen: mehrere nacheinander im Anlagenbaum, jede mit Menge und Einbauort, alles mit einem Knopf gespeichert. Schon eingetragene Anlagen änderst oder entfernst du direkt dort.
+- Die verbaute Stückzahl ist freiwillig: Das Feld „Menge“ darf leer bleiben (dann steht das Teil ohne Stückzahl da). Neue Zeilen sind mit 1 vorbelegt – am Teil wie an der Anlage.
+
+### Geändert
+- Im Verlauf der Anlage steht bei einer Mengenänderung ohne Stückzahl „ohne Menge“.
+
+### Sicherheit
+- Das „+“ zum Anlegen eines Herstellers, Lieferanten oder Servicepartners neben den Auswahlfeldern erscheint nur noch mit dem Recht „Hersteller & Lieferanten bearbeiten“ (der Server verlangte es schon).
+- Anlagen am Teil einzutragen verlangt „Infrastruktur bearbeiten“ an jeder betroffenen Anlage (mit Abteilung) und beachtet die Sperre für Anlagen im Bau; fehlt es an einer, wird nichts gespeichert. Es gibt kein neues Recht.
+
 ## [0.82.132] – 2026-12-08
 
 ### Neu

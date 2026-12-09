@@ -109,6 +109,7 @@ type BaseData struct {
 	HasServices            bool         // mindestens ein Dienst für die Rolle eingetragen
 	CanServicesAdmin       bool         // Dienste verwalten (services.admin)
 	CanDataNet             bool         // Nav-Link "Datennetz" anzeigen (datanet.view)
+	CanDirectoryEdit       bool         // „+“ am Hersteller-/Lieferanten-Auswahlfeld (directory.edit, directory_picker.gohtml)
 	CanExport              bool         // Nav-Link "Export" anzeigen
 	CanChat                bool         // Chat-Navigation, Ungelesen-Zaehler und "Im Chat teilen"
 	CanBackup              bool         // Nav-Link "Datensicherung"
@@ -740,6 +741,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/inventory/{id}/master", h.PartMasterSaveWeb)
 	r.Get("/inventory/{id}/booking", h.PartBookingRedirect) // alte Adresse (Etiketten-QR) → Material buchen (material_book.go)
 	r.Post("/inventory/{id}/kanban", h.PartKanbanSaveWeb)
+	r.Post("/inventory/{id}/used-in", h.PartUsedInSaveWeb) // Anlagen am Ersatzteil eintragen (asset_links_part.go)
 	// Beschaffung & Einkauf: Kanban, Bestellvorschlag, Rahmenverträge (kanban.go, procurement.go)
 	r.Get("/procurement", h.ProcurementPage)
 	r.Post("/procurement/order", h.ProcurementOrderWeb)
@@ -834,6 +836,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/infrastructure/{id}/history", h.InfraHistoryWeb)
 	r.Get("/infrastructure/{id}/history.csv", h.InfraHistoryCSV)
 	r.Get("/infrastructure/{id}/records", h.InfraRecordsWeb)
+	r.Get("/infrastructure/{id}/documents", h.InfraDocsWeb)
 	r.Post("/infrastructure/{id}/comments", h.InfraCommentAddWeb)
 	r.Post("/infrastructure/{id}/comments/{commentId}/edit", h.InfraCommentEditWeb)
 	r.Post("/infrastructure/{id}/comments/{commentId}/pin", h.InfraCommentPinWeb)
@@ -1820,6 +1823,7 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		CanServices:            h.rbac.HasPermissionForUser(u.ID, string(u.Role), permServicesView),
 		CanServicesAdmin:       h.rbac.HasPermissionForUser(u.ID, string(u.Role), permServicesAdmin),
 		CanDataNet:             h.rbac.HasPermissionForUser(u.ID, string(u.Role), permDataNetView),
+		CanDirectoryEdit:       h.rbac.HasPermissionForUser(u.ID, string(u.Role), "directory.edit"),
 		CanExport:              h.rbac.HasPermissionForUser(u.ID, string(u.Role), "export.read"),
 		CanChat:                u.ID != "" && h.rbac.HasPermissionForUser(u.ID, string(u.Role), "chat.use"),
 		Brand:                  brand,

@@ -150,7 +150,13 @@ func assetLinkHistoryText(field, oldV, newV string, label func(id string) string
 		}
 		return fmt.Sprintf("%s: %s → %s", tr(name), d(oldV), d(newV))
 	case "link_uses_qty":
-		return fmt.Sprintf("%s: %s → %s", tr("Menge"), fmtLinkQty(oldV, ""), fmtLinkQty(newV, ""))
+		q := func(s string) string { // keine Menge ist erlaubt (freiwillig)
+			if s == "" {
+				return tr("ohne Menge")
+			}
+			return fmtLinkQty(s, "")
+		}
+		return fmt.Sprintf("%s: %s → %s", tr("Menge"), q(oldV), q(newV))
 	case "linked_located_at":
 		return other("%s steht jetzt hier", "%s steht nicht mehr hier")
 	case "linked_part_of":
@@ -260,12 +266,14 @@ func (h *Handler) maskAssetLinkHistory(r *http.Request, rows []HistoryView) {
 // PartUsedInRow: ein Gerät, das ein Ersatzteil braucht („Verwendet in“ auf der Teileseite).
 type PartUsedInRow struct {
 	ID, Name, Path, Qty, Position string
+	LinkID                        string // Kennung der Verknüpfung (Formular „Verwendet in“ der Teileseite)
+	CanEdit                       bool   // die Person darf das Gerät bearbeiten (infrastructure.edit am Gerät): Zeile bearbeitbar
 }
 
 // partUsedIn: Geräte, die das Teil brauchen („braucht Teil“, Gegenrichtung). Nur Geräte, die die
 // Person sehen darf (Abteilung, Anlage im Bau); alle anderen zählt foreign, ohne Namen.
 func (h *Handler) partUsedIn(r *http.Request, partID string) (rows []PartUsedInRow, foreign int) {
-	rs, err := h.db.Query(r.Context(), `SELECT i.id::text, i.name, `+assetPathExpr("i.id")+`, l.qty::text, l.position
+	rs, err := h.db.Query(r.Context(), `SELECT i.id::text, i.name, `+assetPathExpr("i.id")+`, COALESCE(l.qty::text, ''), l.position, l.id::text
 		FROM asset_links l JOIN infrastructure i ON i.id = l.from_id
 		WHERE l.to_kind = 'spare_part' AND l.to_id = $1::uuid AND l.role = 'uses_part' AND l.from_kind = 'infrastructure'
 		  AND i.active AND i.hidden_at IS NULL
@@ -280,13 +288,14 @@ func (h *Handler) partUsedIn(r *http.Request, partID string) (rows []PartUsedInR
 	for rs.Next() {
 		var x PartUsedInRow
 		var qty string
-		if rs.Scan(&x.ID, &x.Name, &x.Path, &qty, &x.Position) != nil {
+		if rs.Scan(&x.ID, &x.Name, &x.Path, &qty, &x.Position, &x.LinkID) != nil {
 			continue
 		}
 		if !h.syncMayViewAsset(r, x.ID) || locked(x.ID) != nil {
 			foreign++
 			continue
 		}
+		x.CanEdit = h.hasPermRec(r, "infrastructure.edit", "infrastructure", x.ID)
 		x.Qty = fmtLinkQty(qty, lang)
 		rows = append(rows, x)
 	}

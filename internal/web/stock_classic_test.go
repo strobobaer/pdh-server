@@ -32,6 +32,7 @@ func classicStockCases(t *testing.T) map[string][]classicCase {
 			{ID: "s2", Name: "Dichtung", PartNumber: "0815", Stock: "0", MinQty: "5", Unit: "Stk", StatusKey: "empty", StatusLabel: "Leer", StatusClass: "b-red"},
 		}}
 	list.Title = "Ersatzteillager"
+	list.CanDirectoryEdit = true // „+“ am Herstellerfeld (0.82.133: nur mit directory.edit); die Ansicht bleibt wie gespeichert
 	ro := InventoryListData{Error: "Liste nicht lesbar"}
 	ro.Title = "Ersatzteillager"
 	cases["inventory"] = []classicCase{{"list_edit", list}, {"empty_error", ro}}
@@ -56,6 +57,7 @@ func classicStockCases(t *testing.T) map[string][]classicCase {
 		SupplierOptions: []partnerOption{{Value: "p1", Label: "ACME"}}, StorageOptions: []partnerOption{{Value: "n1", Label: "Halle 1 › Regal A"}},
 		CanKanban: true, CanKanbanView: true, CanCardActions: true, CanBook: true}
 	full.Title = p.Name
+	full.CanDirectoryEdit = true // wie oben
 	view := PartDetailData{Tab: "stock", Error: "Nicht erlaubt.", Part: p, Stock: []PartStockRow{{NodeID: "n1", Path: "Regal R", Qty: "6"}}}
 	view.Title = p.Name
 	cases["inventory_detail"] = []classicCase{{"full_edit", full}, {"readonly_stock", view}}

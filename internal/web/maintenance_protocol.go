@@ -82,9 +82,9 @@ func (h *Handler) storeMaintProtocol(ctx context.Context, p *maintProtocol, task
 			log.Warn().Err(err).Msg("datei nicht schreibbar")
 			continue
 		}
-		if _, err := h.db.Exec(ctx, `INSERT INTO attachments (id, ref_type, ref_id, filename, filepath, mimetype, size_bytes, caption, created_by)
-			VALUES (pdh_uuid_v7(), $1, $2::uuid, $3, $4, 'application/pdf', $5, $6, NULLIF($7,'')::uuid)`,
-			tg[0], tg[1], name, filepath.ToSlash(rel), len(data), "Wartungsprotokoll: "+p.Title, userID); err != nil {
+		if _, err := h.db.Exec(ctx, `INSERT INTO attachments (id, ref_type, ref_id, filename, filepath, mimetype, size_bytes, caption, created_by, doc_kind, protocol_task_id)
+			VALUES (pdh_uuid_v7(), $1, $2::uuid, $3, $4, 'application/pdf', $5, $6, NULLIF($7,'')::uuid, 'protocol', NULLIF($8,'')::uuid)`,
+			tg[0], tg[1], name, filepath.ToSlash(rel), len(data), "Wartungsprotokoll: "+p.Title, userID, linkTask(tg[0], taskID)); err != nil {
 			_ = os.Remove(abs)
 			log.Warn().Err(err).Msg("anhang nicht gespeichert")
 			continue
@@ -99,6 +99,15 @@ func (h *Handler) storeMaintProtocol(ctx context.Context, p *maintProtocol, task
 	h.addHistory(ctx, "maintenance_task", taskID, "document", "", "", "", "Wartungsprotokoll (PDF) am Auftrag und an der Anlage abgelegt", userID)
 	log.Info().Str("datei", url).Msg("wartungsprotokoll gespeichert")
 	return url
+}
+
+// linkTask: die Anlagen-Kopie des Protokolls nennt ihren Auftrag (attachments.protocol_task_id),
+// die Auftrags-Kopie nicht.
+func linkTask(refType, taskID string) string {
+	if refType == "infrastructure" {
+		return taskID
+	}
+	return ""
 }
 
 // notifyMaintenanceDone: automatische Rueckmeldung nach dem Abschluss an
