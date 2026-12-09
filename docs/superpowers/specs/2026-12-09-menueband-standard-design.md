@@ -426,6 +426,8 @@ Plan, aber vor dem Merge laufen `go vet ./...` und `go test ./internal/web`).
 
 ## 8. Fragen an den Anwender (höchstens 5, mit Empfehlung)
 
+**Bestätigt 09.12.2026: alle fünf Fragen ja**
+
 1. **Zuweisen am einzelnen Vorgang:** In Start als Auswahl „Offene Vorgänge ohne Zuweisung“ und
    „Diesen Vorgang zuweisen“ (F4), kein Zuweisen mehr im Band der Seite? *Empfehlung: ja.*
 2. **Kopieren/Einfügen bei Vorgängen** (Störung/Ticket/Aufgabe als Vorlage für einen neuen):

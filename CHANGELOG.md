@@ -10,6 +10,14 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.146] – 2026-12-09
+
+### Geändert
+- Neue Oberfläche: Im Menüband steht auf jeder umgestellten Seite als erste Gruppe **Bearbeiten** mit immer denselben acht Tasten – Plus (Neu), Speichern, Kopieren, Einfügen, Sammelanlegen, Abbrechen, Ausschneiden, Zum Löschen vormerken. Was auf der Seite nicht geht oder wofür das Recht fehlt, ist grau; der Hinweis nennt den Grund.
+- Neue Oberfläche: Bis 1180 Pixel Breite (Handy und Tablet) erscheinen dieselben Tasten als Leiste oben im Formular, die Gruppe im Band entfällt dann.
+- Neue Oberfläche: Im Band Start stehen nur noch **Neu** (Assistent) und **Zuweisen** (als Auswahl: offene Vorgänge ohne Zuweisung, diesen Vorgang zuweisen); Speichern und Abbrechen der Startseite stehen nur noch in der Gruppe Bearbeiten, „Zuweisen“ nicht mehr zusätzlich im Band der Vorgänge.
+- Infrastruktur und Lager (Lagerorte, Ersatzteile, Lagerbewegungen) haben die Gruppe Bearbeiten: Ein Eintrag im Baum lässt sich kopieren, ausschneiden und an anderer Stelle einfügen; Ausschneiden und Einfügen verschiebt über dieselbe geprüfte Route wie das Ziehen im Baum, mit Nachfrage und Rückgängig. „Zum Löschen vormerken“ fragt nach einem Grund.
+
 ## [0.82.145] – 2026-12-09
 
 ### Neu
