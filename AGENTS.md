@@ -2831,6 +2831,17 @@ Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
 
 84. **Labor Teil 1 = 0.82.140** (Entwurf `docs/superpowers/specs/2026-12-09-labor-design.md`, Branch `feature/labor`, lokal; Migration 273 `273_lab`, Rechte `lab.view/request/test/release/edit/admin`): Prüfpläne mit Merkmalen, Prüfaufträge LA-00001 mit fest kopierten Merkmalen, Werte von Hand und per CSV/Excel-Import, Auswertung je Stück/Mittelwert/Statistik (s, Cp, Cpk), Vier-Augen-Freigabe, Messmittel je Merkmal (gesperrte werden abgelehnt), PDF-Protokoll samt Kopie auf das Netzlaufwerk, Strg+K, Bereich „Labor“ in der Leiste. Spalten für Teil 2 (Auslöser, Folgen bei n.i.O., Anforderung, `ticket_id`) sind da, die Logik noch nicht.
+
+86. **0.82.142 Zeit manuell erfassen** (Entwurf `docs/superpowers/specs/2026-12-09-zeit-manuell-design.md`,
+    Plan `docs/superpowers/plans/2026-12-09-zeit-manuell.md`, Branch `feature/zeit-manuell`, lokal; keine
+    Migration, kein neues Recht): Fenster im Band Start (`frame_new.gohtml`, `pdh-time-manual.js`, CSS
+    `.ft-time` in `frame.css`) mit Tag, eigenen Einträgen und freien Bereichen (`GET /time/day`,
+    `time_day.go`, `timecheck.Busy`/`FreeGaps`), großen Uhrzeitfeldern, Grobauswahl Vorgang
+    (`GET /time/refs`, `time_refs.go`), Anlage, Fuhrpark (Anlagen-Picker mit `Lazy`/`Types`), IT und
+    Sonstiges; ein freier Bereich übernimmt Von und Bis ganz. Buchen ohne Neuladen, „Rückgängig“ über
+    `X-PDH-Time-Id`. Sicherheit: Zeit auf einen Vorgang nur mit Sicht auf ihn (`timeRefInput`, auch
+    `/time/start-web`). Mit behoben: unvollständige Skizze `hb-fig-lab` (Vorlagen luden nicht). Offen:
+    Merge, Testverbund, Browserprüfung am Testverbund, echtes Handy.
 ## Sprache
 
 Antworten, Handbuch, Änderungsprotokoll, Commit-Nachrichten und

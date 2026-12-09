@@ -172,3 +172,24 @@ console.log(o.join('|'));
 		t.Errorf("Ergebnis\n%s\nerwartet\n%s", got, want)
 	}
 }
+
+// Handbuch: Kapitel Zeitbuchungen erklärt das Fenster samt Skizze und Übernahme eines freien Bereichs.
+func TestHelpTimeManualFigure(t *testing.T) {
+	h, err := os.ReadFile(filepath.Join("..", "..", "web", "templates", "help.gohtml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ch := between(string(h), `<section class="hb-ch" id="time"`, `</section>`)
+	for _, want := range []string{`{{template "hb-fig-zeitmanuell"}}`, "freien Bereich antippen", "Fuhrpark", "Rückgängig"} {
+		if !strings.Contains(ch, want) {
+			t.Errorf("%q fehlt im Kapitel Zeitbuchungen", want)
+		}
+	}
+	f, err := os.ReadFile(filepath.Join("..", "..", "web", "templates", "widgets", "help_figures.gohtml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(f), `{{define "hb-fig-zeitmanuell"}}`) {
+		t.Error("Skizze hb-fig-zeitmanuell fehlt")
+	}
+}

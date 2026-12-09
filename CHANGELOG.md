@@ -10,6 +10,23 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.142] – 2026-12-09
+
+### Neu
+- „Manuell erfassen“ zeigt deine Einträge des gewählten Tages als Zeitstrahl und schlägt freie Zeiträume zum Antippen vor.
+- Tippst du einen freien Bereich an, passen sich Von und Bis genau an diesen Bereich an; die Schnellwahl bleibt dann darin.
+- Von und Bis lassen sich groß eintippen („730“ wird 07:30), mit −/+ um 15 Minuten verschieben oder per Schnellwahl setzen.
+- Bei „Woran gearbeitet?“ wählst du Vorgang, Anlage, Fuhrpark, IT oder Sonstiges und suchst den Eintrag direkt im Fenster; Anlage und Fuhrpark wählst du im gewohnten Anlagenbaum.
+- Nach dem Buchen bleibt das Fenster offen, der Eintrag erscheint sofort und lässt sich mit „Rückgängig“ zurücknehmen.
+
+### Geändert
+- Überschneidet sich die gewählte Zeit mit einer eigenen Buchung, ist „Buchen“ gesperrt und die Buchung rot markiert.
+
+### Behoben
+- Eine unvollständige Skizze im Handbuch (Kapitel Prüflabor) verhinderte das Laden der Vorlagen.
+
+### Sicherheit
+- Zeit auf einen Vorgang buchen geht nur noch, wenn du den Vorgang sehen darfst (auch bei „Zeit starten“ ohne Vorgangsseite).
 ## [0.82.141] – 2026-12-09
 
 ### Neu

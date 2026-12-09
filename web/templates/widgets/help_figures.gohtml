@@ -1719,3 +1719,38 @@
 <figcaption>Betriebsmittelausgabe: große Kacheln in drei Schritten – die Kostenstelle kommt von der Anlage.</figcaption>
 </figure>
 {{end}}
+
+{{/* Zeit manuell erfassen (0.82.142) */}}
+{{define "hb-fig-zeitmanuell"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 640 230" role="img" aria-label="Fenster Zeit manuell erfassen: oben die Tage der Woche, darunter der Zeitstrahl des Tages mit Einträgen und freien Bereichen, große Felder Von und Bis mit Schnellwahl, unten die Auswahl Vorgang, Anlage, Fuhrpark, IT, Sonstiges und der Knopf Buchen">
+  <rect class="win" x="1" y="1" width="638" height="228" rx="8"/>
+  <text x="16" y="22" class="t-b">Zeit manuell erfassen</text>
+  <g font-size="10">
+    <rect class="bg" x="16" y="32" width="80" height="30" rx="4"/><text x="56" y="51" class="t-c">Mo 7.</text>
+    <rect class="bg" x="102" y="32" width="80" height="30" rx="4"/><text x="142" y="51" class="t-c">Di 8.</text>
+    <rect class="acl" x="188" y="32" width="80" height="30" rx="4"/><text x="228" y="51" class="t-c t-b">Mi 9. Heute</text>
+    <rect class="bg3" x="274" y="32" width="80" height="30" rx="4"/><text x="314" y="51" class="t-c t-m">Do 10.</text>
+  </g>
+  <rect class="bg3" x="16" y="72" width="608" height="30" rx="4"/>
+  <rect class="bg" x="40" y="76" width="140" height="22" rx="3"/><text x="110" y="91" class="t-c" font-size="10">06:30–08:30 Ticket</text>
+  <rect class="gr" x="182" y="74" width="110" height="26" rx="3"/><text x="237" y="91" class="t-c t-b" font-size="10">frei – antippen</text>
+  <rect class="bg" x="294" y="76" width="160" height="22" rx="3"/><text x="374" y="91" class="t-c" font-size="10">10:00–12:00 Anlage</text>
+  <text x="16" y="116" class="t-m" font-size="10">06:00</text><text x="604" y="116" class="t-m" font-size="10">18:00</text>
+  <rect class="bg" x="16" y="124" width="120" height="40" rx="4"/><text x="76" y="150" class="t-c t-b" font-size="20">08:30</text>
+  <text x="150" y="150" class="t-m">→</text>
+  <rect class="bg" x="170" y="124" width="120" height="40" rx="4"/><text x="230" y="150" class="t-c t-b" font-size="20">10:00</text>
+  <text x="300" y="150" class="t-b">1 h 30 min</text>
+  <g font-size="10"><rect class="bg" x="400" y="132" width="44" height="24" rx="4"/><text x="422" y="148" class="t-c">15 min</text><rect class="bg" x="450" y="132" width="40" height="24" rx="4"/><text x="470" y="148" class="t-c">1 h</text><rect class="bg" x="496" y="132" width="60" height="24" rx="4"/><text x="526" y="148" class="t-c">bis jetzt</text></g>
+  <g font-size="10">
+    <rect class="acl" x="16" y="176" width="90" height="40" rx="4"/><text x="61" y="200" class="t-c t-b">Vorgang</text>
+    <rect class="bg" x="112" y="176" width="90" height="40" rx="4"/><text x="157" y="200" class="t-c">Anlage</text>
+    <rect class="bg" x="208" y="176" width="90" height="40" rx="4"/><text x="253" y="200" class="t-c">Fuhrpark</text>
+    <rect class="bg" x="304" y="176" width="70" height="40" rx="4"/><text x="339" y="200" class="t-c">IT</text>
+    <rect class="bg" x="380" y="176" width="90" height="40" rx="4"/><text x="425" y="200" class="t-c">Sonstiges</text>
+  </g>
+  <rect class="gr" x="504" y="180" width="120" height="32" rx="6"/><text x="564" y="201" class="t-c t-b">Buchen</text>
+</svg>
+<figcaption>Oben der Tag, darunter deine Einträge und die freien Bereiche. Ein Tipp auf einen freien Bereich setzt Von und Bis genau darauf. Dann wählen, woran du gearbeitet hast, und buchen.</figcaption>
+</figure>
+{{end}}

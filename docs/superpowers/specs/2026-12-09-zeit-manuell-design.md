@@ -76,6 +76,12 @@ Fenster `<dialog id="frame-time-manual">` (ein Spaltenaufbau, bis 640 px breit, 
    markiert den Inhalt. Rechts daneben die Dauer („1 h 30 min“), bei Bis ≤ Von rot „Bis liegt vor Von“.
    Schnellwahl-Chips: 15 min, 30 min, 1 h, 2 h (setzen Bis = Von + Dauer), „bis jetzt“ (nur heute).
    Beim Öffnen und bei Tageswechsel: erste freie Lücke, höchstens 1 h; ohne Lücke 07:30–08:30.
+   **Vorgabe des Anwenders (09.12.2026): „Wenn ich einen freien Bereich wähle, sollte sich die zu buchende
+   Zeit daran anpassen.“** Antippen eines freien Bereichs (Fläche im Zeitstrahl oder Chip „Frei …“) setzt Von
+   und Bis genau auf den ganzen Bereich (nicht auf 1 h gekürzt; heute endet er bei „jetzt“); Dauer und
+   Markierung folgen sofort, der Chip ist als gewählt markiert. Solange ein freier Bereich gewählt ist, bleiben
+   die Schnellwahl-Chips (15 min … 2 h) in diesem Bereich (Bis höchstens bis zu seinem Ende). Skripttest dafür
+   (Node, wie `TestBookScriptBehaviour`), Satz im Handbuch.
    Überschneidet sich die Zeit, erscheint unter den Feldern eine Warnung („Überschneidet sich mit
    10:00–11:30 „Störung …“. Bitte Zeit anpassen oder einen freien Zeitraum wählen.“), Von/Bis bekommen einen
    roten Rand und **Buchen ist gesperrt** (`aria-disabled`, Grund im `title`).
