@@ -181,7 +181,7 @@ func ribbonFor(b *BaseData) []ribbonTab {
 			tabs = append(tabs, t)
 		}
 	}
-	if b.Rail.Current == "dienste" { // je Dienst ein Band (Verweis), dazu die Update-Seiten
+	if b.Rail.Current == "dienste" || b.Page == "service" { // je Dienst ein Band (Verweis), dazu die Update-Seiten
 		for _, s := range b.ServiceList {
 			t := ribbonTab{Key: "svc-" + s.ID, Label: s.Name, Band: true, Href: "/dienste/" + s.ID}
 			if !s.Embed {
