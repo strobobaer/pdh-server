@@ -284,7 +284,9 @@ func TestGaugeTicketOnce(t *testing.T) {
 	without := e.person("gto", "gauges.view@"+e.dA, "gauges.calibrate@"+e.dA)
 	f := url.Values{"done_on": {gaugeToday().Format("2006-01-02")}, "result": {"out_of_tolerance"}}
 	e.serve("/gauges/{id}/calibrate", e.h.GaugeCalibrateWeb, e.req("POST", "/gauges/"+g+"/calibrate", with, f))
-	if w := e.serve("/gauges/{id}/ticket", e.h.GaugeTicketWeb, e.req("POST", "/gauges/"+g+"/ticket", without, url.Values{})); w.Code != http.StatusForbidden {
+	cid := e.id(`SELECT id::text FROM gauge_calibrations WHERE gauge_id = $1::uuid ORDER BY created_at DESC LIMIT 1`, g)
+	cf := url.Values{"calibration_id": {cid}}
+	if w := e.serve("/gauges/{id}/ticket", e.h.GaugeTicketWeb, e.req("POST", "/gauges/"+g+"/ticket", without, cf)); w.Code != http.StatusForbidden {
 		t.Errorf("ohne Ticketrecht: %d", w.Code)
 	}
 	body := e.serve("/gauges/{id}", e.h.GaugePage, e.req("GET", "/gauges/"+g+"?tab=calib", without, nil)).Body.String()
@@ -296,7 +298,7 @@ func TestGaugeTicketOnce(t *testing.T) {
 		t.Error("Knopf mit Recht fehlt")
 	}
 	for i := 0; i < 2; i++ { // zweimal drücken: nur ein Ticket
-		e.serve("/gauges/{id}/ticket", e.h.GaugeTicketWeb, e.req("POST", "/gauges/"+g+"/ticket", with, url.Values{}))
+		e.serve("/gauges/{id}/ticket", e.h.GaugeTicketWeb, e.req("POST", "/gauges/"+g+"/ticket", with, cf))
 	}
 	if n := e.count(`SELECT COUNT(*) FROM tickets WHERE title LIKE '%' || $1 || '%'`, e.number(g)); n != 1 {
 		t.Errorf("%d Tickets, erwartet 1", n)
@@ -305,6 +307,66 @@ func TestGaugeTicketOnce(t *testing.T) {
 	body = e.serve("/gauges/{id}", e.h.GaugePage, e.req("GET", "/gauges/"+g+"?tab=calib", with, nil)).Body.String()
 	if strings.Contains(body, `/gauges/`+g+`/ticket`) || !strings.Contains(body, `href="/tickets/`) {
 		t.Error("nach dem Anlegen: Knopf weg, Verweis da")
+	}
+}
+
+// Ohne Einsatzanlage zählt die Abteilung des Messmittels; das Ticket gehört genau zur genannten Kalibrierung.
+func TestGaugeTicketDepartmentAndCalibrationID(t *testing.T) {
+	e := newGaugeEnv(t)
+	e.inRepoRoot()
+	e.h.tickets = tickets.NewService(tickets.NewRepository(e.pool))
+	gA := e.gauge("TicketD ", e.dA, "")
+	gB := e.gauge("TicketD2 ", e.dA, "")
+	e.setDue(gA, 100, 30)
+	e.setDue(gB, 100, 30)
+	t.Cleanup(func() {
+		for _, g := range []string{gA, gB} {
+			e.exec(`DELETE FROM gauge_calibrations WHERE gauge_id = $1::uuid`, g)
+			e.exec(`DELETE FROM tickets WHERE title LIKE '%' || $1 || '%'`, e.number(g))
+		}
+	})
+	// tickets.edit nur in B, gauges.calibrate in A: ohne Anlage zählt die Abteilung des Messmittels (A)
+	wrong := e.person("gtd1", "gauges.view@"+e.dA, "gauges.calibrate@"+e.dA, "tickets.edit@"+e.dB)
+	right := e.person("gtd2", "gauges.view@"+e.dA, "gauges.calibrate@"+e.dA, "tickets.edit@"+e.dA)
+	noCal := e.person("gtd3", "gauges.view@"+e.dA, "tickets.edit@"+e.dA)
+	bad := url.Values{"done_on": {gaugeToday().Format("2006-01-02")}, "result": {"out_of_tolerance"}}
+	for _, g := range []string{gA, gB} {
+		e.serve("/gauges/{id}/calibrate", e.h.GaugeCalibrateWeb, e.req("POST", "/gauges/"+g+"/calibrate", right, bad))
+	}
+	calA := e.id(`SELECT id::text FROM gauge_calibrations WHERE gauge_id = $1::uuid LIMIT 1`, gA)
+	calB := e.id(`SELECT id::text FROM gauge_calibrations WHERE gauge_id = $1::uuid LIMIT 1`, gB)
+	post := func(p, g, cal string) int {
+		return e.serve("/gauges/{id}/ticket", e.h.GaugeTicketWeb, e.req("POST", "/gauges/"+g+"/ticket", p, url.Values{"calibration_id": {cal}})).Code
+	}
+	if c := post(wrong, gA, calA); c != http.StatusForbidden {
+		t.Errorf("tickets.edit nur in fremder Abteilung: %d", c)
+	}
+	// Knopf: nicht ohne gauges.calibrate, nicht mit falscher Abteilung, mit passender ja
+	btn := func(p string) bool {
+		return strings.Contains(e.serve("/gauges/{id}", e.h.GaugePage, e.req("GET", "/gauges/"+gA+"?tab=calib", p, nil)).Body.String(), "/gauges/"+gA+"/ticket")
+	}
+	if btn(noCal) || btn(wrong) || !btn(right) {
+		t.Errorf("Knopf: ohne calibrate=%v falsche Abteilung=%v passend=%v", btn(noCal), btn(wrong), btn(right))
+	}
+	if c := post(noCal, gA, calA); c != http.StatusForbidden {
+		t.Errorf("ohne gauges.calibrate: %d", c)
+	}
+	// Kalibrierung eines anderen Messmittels und fehlende Kennung werden abgelehnt
+	if c := post(right, gA, calB); c != http.StatusNotFound {
+		t.Errorf("fremde Kalibrierung: %d", c)
+	}
+	if c := post(right, gA, ""); c != http.StatusBadRequest {
+		t.Errorf("ohne Kalibrierung: %d", c)
+	}
+	if n := e.count(`SELECT COUNT(*) FROM gauge_calibrations WHERE ticket_id IS NOT NULL AND gauge_id IN ($1::uuid, $2::uuid)`, gA, gB); n != 0 {
+		t.Fatalf("%d Verknüpfungen nach Ablehnungen", n)
+	}
+	post(right, gA, calA)
+	if e.id(`SELECT COALESCE(ticket_id::text, '') FROM gauge_calibrations WHERE id = $1::uuid`, calA) == "" {
+		t.Error("genannte Kalibrierung nicht verknüpft")
+	}
+	if e.id(`SELECT COALESCE(ticket_id::text, '') FROM gauge_calibrations WHERE id = $1::uuid`, calB) != "" {
+		t.Error("fremde Kalibrierung verknüpft")
 	}
 }
 

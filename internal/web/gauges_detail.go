@@ -366,13 +366,18 @@ func (h *Handler) GaugePage(w http.ResponseWriter, r *http.Request) {
 	h.render(w, "gauge_detail", d)
 }
 
-// gaugeMayTicket: darf die Person zu dieser Kalibrierung ein Ticket anlegen? Mit tickets.edit am Einsatzort
-// (Abteilung der Anlage), ohne Einsatzort mit tickets.edit irgendwo.
+// gaugeMayTicket: darf die Person zu einer Kalibrierung ein Ticket anlegen? Mit tickets.edit am Einsatzort
+// (Abteilung der Anlage).
+// Ohne Einsatzort zählt die Abteilung des Messmittels (ohne Abteilung nur tickets.edit überall).
+// Eine Regel für Knopf und Handler: zusätzlich gauges.calibrate an diesem Messmittel.
 func (h *Handler) gaugeMayTicket(r *http.Request, g gaugeRec) bool {
+	if !h.gaugeCan(r, permGaugesCalibrate, g.ID) {
+		return false
+	}
 	if g.InfraID != "" {
 		return h.hasPermRec(r, "tickets.edit", "infrastructure", g.InfraID)
 	}
-	return h.hasPerm(r, "tickets.edit")
+	return h.hasPermRec(r, "tickets.edit", "gauge", g.ID)
 }
 
 // gaugeInfraData: Reiter „Messmittel“ an der Anlage (Fragment gauge-infra-list).

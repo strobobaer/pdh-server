@@ -239,15 +239,28 @@ func (h *Handler) GaugeTicketWeb(w http.ResponseWriter, r *http.Request) {
 		gaugeBack(w, r, id, "calib", "", plainErr(err))
 		return
 	}
-	if !h.gaugeCan(r, permGaugesCalibrate, id) || !h.gaugeMayTicket(r, gaugeRec{InfraID: infra}) {
+	if !h.gaugeCan(r, permGaugesCalibrate, id) || !h.gaugeMayTicket(r, gaugeRec{ID: id, InfraID: infra}) {
 		http.Error(w, "Keine Berechtigung", http.StatusForbidden)
 		return
 	}
-	var calID, result string
+	calID := r.FormValue("calibration_id")
+	if !bareUUIDRe.MatchString(calID) {
+		http.Error(w, "Kalibrierung fehlt", http.StatusBadRequest)
+		return
+	}
+	var result string
 	var done time.Time
 	var ticket *string
-	if err = tx.QueryRow(ctx, `SELECT id::text, result, done_on, ticket_id::text FROM gauge_calibrations WHERE gauge_id = $1::uuid
-		ORDER BY done_on DESC, created_at DESC LIMIT 1 FOR UPDATE`, id).Scan(&calID, &result, &done, &ticket); err != nil || result != "out_of_tolerance" {
+	if err = tx.QueryRow(ctx, `SELECT result, done_on, ticket_id::text FROM gauge_calibrations WHERE id = $1::uuid AND gauge_id = $2::uuid FOR UPDATE`,
+		calID, id).Scan(&result, &done, &ticket); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			http.NotFound(w, r)
+			return
+		}
+		gaugeBack(w, r, id, "calib", "", plainErr(err))
+		return
+	}
+	if result != "out_of_tolerance" {
 		gaugeBack(w, r, id, "calib", "", "Es gibt keine Kalibrierung außerhalb der Toleranz, zu der ein Ticket nötig wäre")
 		return
 	}

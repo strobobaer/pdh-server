@@ -128,6 +128,7 @@
   <a class="btn" href="/tickets/{{.TicketID}}"><i class="ti ti-external-link" aria-hidden="true"></i> {{t "Ticket anzeigen"}}</a>
   {{else if .MayTicket}}
   <form method="post" action="/gauges/{{.G.ID}}/ticket" style="display:inline">
+    <input type="hidden" name="calibration_id" value="{{(index .Calibrations 0).ID}}">
     <button type="submit" class="btn"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Ticket anlegen"}}</button>
   </form>
   {{end}}
