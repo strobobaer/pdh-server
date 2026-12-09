@@ -81,7 +81,7 @@ func TestBaseScriptsExternal(t *testing.T) {
 	}
 	r := iconTestRouter()
 	// Skripte, die nur Seiten mit eigenem Kopf laden (Terminal, Bildschirmschoner), nicht den Rahmen.
-	ownHeadOnly := map[string]bool{"pdh-slides.js": true, "pdh-schoner.js": true}
+	ownHeadOnly := map[string]bool{"pdh-slides.js": true, "pdh-schoner.js": true, "pdh-bm.js": true}
 	for _, f := range files {
 		name := filepath.Base(f)
 		if !ownHeadOnly[name] && !strings.Contains(src, `<script src="{{uiURL "`+name+`"}}"></script>`) {

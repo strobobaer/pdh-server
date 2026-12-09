@@ -32,6 +32,12 @@ type BMItem struct {
 	// Verwendungsort einer Rückgabe (Kostenstelle und/oder Anlage der offenen Ausgabe); bei der Ausgabe
 	// gilt BMTarget.
 	CostCenterID, InfraID string
+	// ReservationID (nur Ausgabe): die Position holt diese offene Reservierung der Person ab. Deren
+	// Menge geht erst zurück ins Lager und wird dann als Ausgabe gebucht (Menge der Position ≤ oder > reserviert).
+	ReservationID string
+	// BookNodeID: Unterort der Ausgabestelle (Regal, Fach, Platz), an dem gebucht wird; leer = automatisch
+	// (Ausgabe: Ort mit dem meisten Bestand, Rückgabe: Ort der letzten Ausgabe, sonst der Lagerort selbst).
+	BookNodeID string
 }
 
 // BMTarget: für wen und worauf ausgegeben wird.
@@ -50,6 +56,10 @@ var ErrBMNotIssuePoint = errors.New("Der Lagerort ist keine Ausgabestelle")
 type BMResult struct {
 	Move *StockMovement
 	Cost float64
+	// CostCenterID: die gebuchte Kostenstelle (bei der Ausgabe aus der Anlage gezogen, sonst die gewählte).
+	CostCenterID string
+	// More: weitere Bewegungen, wenn die Menge auf mehrere Orte verteilt wurde (Move ist die erste).
+	More []*StockMovement
 }
 
 // BMBook gibt aus oder nimmt zurück. claim (freiwillig) läuft als Erstes in der Transaktion
@@ -68,12 +78,12 @@ func (s *Service) BMBook(ctx context.Context, kind BMKind, items []BMItem, tg BM
 		return nil, errors.New("Person fehlt")
 	}
 	if kind == BMIssue && tg.CostCenterID == "" && tg.InfraID == "" {
-		return nil, errors.New("Kostenstelle oder Anlage fehlt")
+		return nil, ErrBMNoCostCenter
 	}
 	items = append([]BMItem(nil), items...)
 	for i := range items {
 		it := &items[i]
-		it.PartID, it.NodeID = normID(it.PartID), normID(it.NodeID)
+		it.PartID, it.NodeID, it.BookNodeID = normID(it.PartID), normID(it.NodeID), normID(it.BookNodeID)
 		if it.PartID == "" || it.NodeID == "" {
 			return nil, fmt.Errorf("Position %d: Teil und Ausgabestelle sind Pflicht", i+1)
 		}
@@ -116,6 +126,22 @@ func (s *Service) BMBook(ctx context.Context, kind BMKind, items []BMItem, tg BM
 		}
 		return nil, err
 	}
+	if kind == BMIssue {
+		// Kostenstelle aus der Anlage (eigene, sonst die nächste übergeordnete); die Anlage geht vor einer
+		// von Hand gewählten Kostenstelle. Hat die Anlage keine, bleibt die Handwahl (optional). Fehler nur ohne Anlage UND ohne Kostenstelle.
+		if tg.InfraID != "" {
+			cc, err := infraCostCenter(ctx, tx, normID(tg.InfraID))
+			if err != nil {
+				return nil, err
+			}
+			if cc != "" {
+				tg.CostCenterID = cc
+			}
+		}
+		if tg.CostCenterID == "" && normID(tg.InfraID) == "" {
+			return nil, ErrBMNoCostCenter
+		}
+	}
 	locked := map[string]bool{}
 	for _, i := range order {
 		if p := items[i].PartID; !locked[p] {
@@ -129,11 +155,11 @@ func (s *Service) BMBook(ctx context.Context, kind BMKind, items []BMItem, tg BM
 	for _, i := range order {
 		it := items[i]
 		var returnCost float64
-		var isPoint, active, returnable bool
+		var isPoint, isLoc, active, returnable bool
 		var price float64
 		var partNo string
-		err := tx.QueryRow(ctx, `SELECT n.issue_point AND n.active, sp.active, sp.returnable, sp.price::float8, sp.part_number
-			FROM storage_nodes n, spare_parts sp WHERE n.id = $1 AND sp.id = $2`, it.NodeID, it.PartID).Scan(&isPoint, &active, &returnable, &price, &partNo)
+		err := tx.QueryRow(ctx, `SELECT n.issue_point AND n.active, n.type = 'lagerort', sp.active, sp.returnable, sp.price::float8, sp.part_number
+			FROM storage_nodes n, spare_parts sp WHERE n.id = $1 AND sp.id = $2`, it.NodeID, it.PartID).Scan(&isPoint, &isLoc, &active, &returnable, &price, &partNo)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, fmt.Errorf("Position %d: Teil oder Ausgabestelle nicht gefunden", i+1)
 		}
@@ -144,15 +170,57 @@ func (s *Service) BMBook(ctx context.Context, kind BMKind, items []BMItem, tg BM
 		if !isPoint {
 			return nil, fail(ErrBMNotIssuePoint)
 		}
+		if !isLoc {
+			return nil, fail(ErrBMNotLocation)
+		}
 		if !active {
 			return nil, fail(errors.New("Das Teil ist nicht mehr aktiv"))
 		}
-		if busy, err := lockedTx(ctx, tx, it.NodeID); err != nil {
-			return nil, err
-		} else if busy {
-			return nil, fail(errors.New("dieser Lagerort ist aktuell durch eine laufende Inventur gesperrt"))
+		m := &StockMovement{PartID: it.PartID, Qty: it.Qty, CreatedBy: actor, Notes: tg.Notes, InfrastructureID: tg.InfraID}
+		var pickNode string // Ort der Reservierung (bei Abholung)
+		if kind == BMIssue && it.ReservationID != "" {
+			// Abholung: erst die reservierte Menge zurückbuchen, dann als Ausgabe buchen (Bewegungen bleiben nachvollziehbar)
+			var rq float64
+			err := tx.QueryRow(ctx, `UPDATE bm_reservations SET status = 'picked', closed_by = $5::uuid, closed_at = NOW()
+				WHERE id = $1::uuid AND status = 'open' AND person_id = $2::uuid AND part_id = $3::uuid AND storage_node_id = $4::uuid
+				RETURNING qty::float8, COALESCE(book_node_id, storage_node_id)::text`, normID(it.ReservationID), tg.PersonID, it.PartID, it.NodeID, actor).Scan(&rq, &pickNode)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil, fail(errors.New("Die Reservierung gibt es nicht mehr oder gehört einer anderen Person"))
+			}
+			if err != nil {
+				return nil, err
+			}
+			if busy, err := lockedTx(ctx, tx, pickNode); err != nil {
+				return nil, err
+			} else if busy {
+				return nil, fail(errors.New("dieser Lagerort ist aktuell durch eine laufende Inventur gesperrt"))
+			}
+			um := &StockMovement{PartID: it.PartID, Type: MovementUnreserve, Qty: rq, StorageNodeID: pickNode, CreatedBy: actor,
+				ReservationID: normID(it.ReservationID), Reference: "Reservierung abgeholt von " + personName}
+			if err := bookTx(ctx, tx, um); err != nil {
+				return nil, fail(err)
+			}
 		}
-		m := &StockMovement{PartID: it.PartID, Qty: it.Qty, StorageNodeID: it.NodeID, CreatedBy: actor, Notes: tg.Notes, InfrastructureID: tg.InfraID}
+		// Ort der Buchung: gewählter oder automatisch bestimmter Unterort der Ausgabestelle
+		pick := bmPick{Mode: "out", Point: it.NodeID, Part: it.PartID, Requested: it.BookNodeID, Prefer: pickNode, Qty: it.Qty}
+		if kind == BMReturn {
+			pick.Mode, pick.Person, pick.CostCenter, pick.Infra = "in", tg.PersonID, it.CostCenterID, it.InfraID
+			// die Ausgaben der Person dürfen sich bis zum Ende der Buchung nicht ändern (Orte der Rückgabe, offene Menge)
+			if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, "bm:"+tg.PersonID+":"+it.PartID); err != nil {
+				return nil, err
+			}
+		}
+		allocs, err := bmPickNodes(ctx, tx, pick)
+		if err != nil {
+			return nil, fail(err)
+		}
+		for _, a := range allocs {
+			if busy, err := lockedTx(ctx, tx, a.Node); err != nil {
+				return nil, err
+			} else if busy {
+				return nil, fail(errors.New("dieser Lagerort ist aktuell durch eine laufende Inventur gesperrt"))
+			}
+		}
 		if kind == BMIssue {
 			m.Type, m.NoNegative = MovementOut, true
 			m.Reference = "Ausgabe an " + personName
@@ -162,9 +230,6 @@ func (s *Service) BMBook(ctx context.Context, kind BMKind, items []BMItem, tg BM
 			}
 			if it.CostCenterID == "" && it.InfraID == "" {
 				return nil, fail(errors.New("Bitte den Verwendungsort der Ausgabe wählen (Kostenstelle oder Anlage)"))
-			}
-			if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, "bm:"+tg.PersonID+":"+it.PartID); err != nil {
-				return nil, err
 			}
 			// Offene Menge je Ausgabestelle, Person, Teil und Verwendungsort; die Rückgabe zehrt die
 			// ältesten Ausgaben dieser Stelle und dieses Verwendungsorts auf und kostet deren Preis.
@@ -180,27 +245,49 @@ func (s *Service) BMBook(ctx context.Context, kind BMKind, items []BMItem, tg BM
 			m.InfrastructureID = it.InfraID
 			m.Reference = "Rückgabe von " + personName
 		}
-		if err := bookTx(ctx, tx, m); err != nil {
-			return nil, fail(err)
-		}
 		cost, cc, infra, unit := roundMoney(it.Qty*price), tg.CostCenterID, tg.InfraID, price
 		if kind == BMReturn {
 			// Gutschrift zum Preis der zurückgenommenen Ausgaben, am Verwendungsort der Ausgabe
 			cost, cc, infra = -returnCost, it.CostCenterID, it.InfraID
 			unit = roundMoney(returnCost / it.Qty)
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO bm_issues (movement_id, kind, part_id, storage_node_id, person_id, cost_center_id, infrastructure_id, qty, unit_price, cost, created_by)
+		// je Ort eine Bewegung und eine Zeile; die Kosten der Teilmengen ergeben genau die Gesamtkosten
+		var doneCost float64
+		for ai, a := range allocs {
+			mm := *m
+			mm.Qty, mm.StorageNodeID = a.Qty, a.Node
+			part := cost
+			if len(allocs) > 1 {
+				if ai == len(allocs)-1 {
+					part = roundMoney(cost - doneCost)
+				} else {
+					part = roundMoney(cost * a.Qty / it.Qty)
+				}
+			}
+			doneCost += part
+			if err := bookTx(ctx, tx, &mm); err != nil {
+				return nil, fail(err)
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO bm_issues (movement_id, kind, part_id, storage_node_id, person_id, cost_center_id, infrastructure_id, qty, unit_price, cost, created_by)
 				VALUES ($1, $2, $3, $4, $5, NULLIF($6, '')::uuid, NULLIF($7, '')::uuid, $8, $9, $10, $11)`,
-			m.ID, string(kind), it.PartID, it.NodeID, tg.PersonID, cc, infra, it.Qty, unit, cost, actor); err != nil {
-			return nil, err
+				mm.ID, string(kind), it.PartID, it.NodeID, tg.PersonID, cc, infra, a.Qty, unit, part, actor); err != nil {
+				return nil, err
+			}
+			if ai == 0 {
+				res[i] = BMResult{Move: &mm, Cost: cost, CostCenterID: cc}
+			} else {
+				res[i].More = append(res[i].More, &mm)
+			}
 		}
-		res[i] = BMResult{Move: m, Cost: cost}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
 	for _, r := range res {
 		PublishBooked(r.Move)
+		for _, mm := range r.More {
+			PublishBooked(mm)
+		}
 	}
 	return res, nil
 }
@@ -226,13 +313,29 @@ func (s *Service) BMStockMove(ctx context.Context, in bool, items []BMItem, note
 			}
 		}
 		for i, it := range items {
-			var ok bool
-			if err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT issue_point AND active FROM storage_nodes WHERE id = $1), false)`, normID(it.NodeID)).Scan(&ok); err != nil {
+			var ok, loc bool
+			if err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT issue_point AND active FROM storage_nodes WHERE id = $1), false),
+				COALESCE((SELECT type = 'lagerort' FROM storage_nodes WHERE id = $1), false)`, normID(it.NodeID)).Scan(&ok, &loc); err != nil {
 				return err
 			}
 			if !ok {
 				return fmt.Errorf("Position %d: %w", i+1, ErrBMNotIssuePoint)
 			}
+			if !loc {
+				return fmt.Errorf("Position %d: %w", i+1, ErrBMNotLocation)
+			}
+			mode := "out"
+			if in {
+				mode = "in"
+			}
+			al, err := bmPickNodes(ctx, tx, bmPick{Mode: mode, Point: normID(it.NodeID), Part: normID(it.PartID), Requested: it.BookNodeID, Qty: roundQty(it.Qty)})
+			if err != nil {
+				return fmt.Errorf("Position %d: %w", i+1, err)
+			}
+			if len(al) > 1 {
+				return fmt.Errorf("Position %d: Die Menge liegt an mehreren Orten – bitte den Ort wählen oder je Ort buchen", i+1)
+			}
+			book[i].Move.StorageNodeID = al[0].Node
 		}
 		return nil
 	}})

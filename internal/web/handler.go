@@ -720,9 +720,12 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/bm/levels", h.BMLevelsWeb)                   // Mindest- und Höchstbestand
 	r.Post("/bm/terminal", h.BMTerminalWeb)               // Terminal einem Terminal-Lager zuordnen
 	r.Post("/bm/person", h.BMPersonWeb)                   // Person über Namen oder Karte suchen (Karte nie in der Adresse)
-	r.Get("/inventory/lookup", h.InventoryLookupWeb)      // Barcode → Teil
-	r.Get("/scan", h.ScanWeb)                             // Widget „Scannen“: Code → Anlage, Teil, Kanban (scan.go)
-	r.Get("/inventory/booking/refs", h.BookingRefsWeb)    // offene Vorgänge für Ausbuchung/Reservierung
+	r.Post("/bm/reserve", h.BMReserveWeb)                 // Reservierung (bm_kiosk.go, 0.82.141)
+	r.Post("/bm/reservation/cancel", h.BMReservationCancelWeb)
+	r.Post("/bm/settings", h.BMSettingsWeb)            // Tage bis zum Verfall
+	r.Get("/inventory/lookup", h.InventoryLookupWeb)   // Barcode → Teil
+	r.Get("/scan", h.ScanWeb)                          // Widget „Scannen“: Code → Anlage, Teil, Kanban (scan.go)
+	r.Get("/inventory/booking/refs", h.BookingRefsWeb) // offene Vorgänge für Ausbuchung/Reservierung
 	// Labor: Prüfpläne, Prüfaufträge, Werte, Bewertung, Protokoll (lab*.go; Rechte je Route in perm_gate.go)
 	r.Get("/lab", h.LabPage)
 	r.Get("/lab/new", h.LabNewPage)

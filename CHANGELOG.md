@@ -10,6 +10,32 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.141] – 2026-12-09
+
+### Neu
+
+- Betriebsmittelausgabe im Kiosk-Stil: drei Schritte „Was – Artikel – Person & Buchen“ mit großen Kacheln (mindestens 64 px, am Terminal und mit Handschuhen bedienbar). Schritt 1: Ausgabe, Rückgabe oder Reservierung; die Ausgabestelle wird je Gerät gemerkt. Schritt 2: Artikelkacheln mit Bild, Bestand und – nur mit Recht – Preis, oben „Häufig genutzt“ (Ausgaben der letzten 90 Tage an dieser Stelle), großes Suchfeld auch für Scanner, ein Tipp legt 1 Stück in den Korb; Ausverkauftes ist grau mit „nicht vorrätig“. Schritt 3: Person (Karte oder Name), Anlage oder Kostenstelle, Zusammenfassung, großer Knopf „Buchen“ und eine Bestätigung, die nach 8 Sekunden zu Schritt 1 zurückkehrt. Ohne JavaScript bleibt alles über Formulare bedienbar.
+- Reservierung von Betriebsmitteln: Die Menge wird sofort aus dem freien Bestand genommen und liegt für die Person bereit (Abholtag, vorbelegt morgen). Abholen bei der Ausgabe, Stornieren durch die Person oder mit dem Recht „Betriebsmittel freigeben“; nicht abgeholte Reservierungen verfallen nach einer einstellbaren Zahl Tage (Vorgabe 7, unter Ausgabestellen). Offene Reservierungen stehen an der Ausgabestelle.
+- Die Kostenstelle kommt von der Anlage: Wählst du bei der Ausgabe eine Anlage, übernimmt PDH deren Kostenstelle, sonst die der nächsten übergeordneten Anlage; sie wird angezeigt und mit der Ausgabe gespeichert (auch über die Schnittstelle). Ohne Anlage wählst du die Kostenstelle von Hand; fehlt beides, erscheint eine Fehlermeldung.
+
+- Eine Ausgabestelle ist immer ein Lagerort (kein Regal, Fach oder Platz); der Schalter ist nur dort möglich, auch beim Terminal-Lager. Ihr Bestand umfasst alle Regale, Fächer und Plätze darunter: Bei der Ausgabe wird dort gebucht, wo das Teil liegt (automatisch der Ort mit dem größten Bestand, reicht er nicht, wird die Menge auf mehrere Orte verteilt; im Korb lässt sich ein Ort ausdrücklich wählen). Ausgeben, Reservieren, Abholen und Stornieren prüfen das Recht an dem Ort, an dem wirklich gebucht wird: Regale und Fächer einer anderen Abteilung zählen weder zum Bestand noch zur Auswahl. Eine Ausgabestelle mit offenen Reservierungen lässt sich nicht aufheben, die Rückgabe geht standardmäßig an den Ort der letzten Ausgabe. Offene Mengen und Reservierungen gelten je Ausgabestelle. Eine bisher an einem Unterort festgelegte Ausgabestelle wandert beim Update zum Lagerort darüber; ohne Lagerort darüber zeigt die Verwaltung „kein Lagerort – bitte umstellen“.
+
+### Geändert
+- Rückgabe: Das Teil geht an den Ort der letzten Ausgabe an dieselbe Person, Ausgabestelle und Kostenstelle oder Anlage; die Person lässt sich auch über die Namenssuche finden. Reservierungen zum Abholen sind nicht mehr vorangekreuzt. Für andere Personen reservieren darf nur, wer an der Ausgabestelle ausgeben darf; offene Reservierungen mit Namen sehen nur Berechtigte, die Person sieht ihre eigenen, und die anlegende Person darf sie stornieren.
+- Die Anlage in Schritt 3 wird nur übernommen, wenn du sie sehen darfst; eine nicht vorhandene Kostenstelle wird abgelehnt. Reservierungen, die beim Verfall einen Fehler melden, blockieren den Lauf nicht mehr. Auf dem Handy ist die Seite bis 320 Pixel Breite und bei Schrift 110 bis 130 % bedienbar.
+- Die Reiter der Betriebsmittelausgabe haben Abstand, einen Rahmen und eine Tippfläche von mindestens 44 Pixeln; der aktive Reiter ist mit dem Akzent hervorgehoben.
+- Eine Anlage ohne hinterlegte Kostenstelle genügt für die Ausgabe; die Kostenstelle ist dann freiwillig. Die Fehlermeldung kommt nur noch, wenn weder Anlage noch Kostenstelle gewählt sind.
+- Die alten Reiter „Ausgabe“ und „Rückgabe“ der Betriebsmittelausgabe sind in den neuen Ablauf übergegangen; das Terminal zeigt denselben Ablauf mit seinem eigenen Lager.
+
+### Behoben
+- Betriebsmittelausgabe, Rückgabe: Das Teil geht nur noch an die Orte zurück, an denen es ausgegeben wurde (älteste Ausgabe zuerst, je Ort höchstens die dort ausgegebene Menge) – und nur an aktive Orte, an denen du buchen darfst. Gibt es keinen solchen Ort, lehnt PDH mit einer klaren Meldung ab, statt ins Hauptlager zu buchen.
+- Betriebsmittelausgabe: Können die Rechte der Lagerorte nicht geprüft werden, wird die Buchung abgelehnt, statt alle Orte freizugeben. Ein Ort, der erst nach der Rechteprüfung unter die Ausgabestelle verschoben wird, wird nicht mehr belastet.
+- Betriebsmittelausgabe: Wer für andere reserviert, braucht auch an dem Lagerort, an dem wirklich gebucht wird, das Ausgaberecht; „Ausgabestelle aufheben“ und gleichzeitiges Reservieren schließen sich jetzt gegenseitig aus.
+- Betriebsmittelausgabe, Schritt 3: Die Kostenstelle kommt aus der Anlage; eine andere Kostenstelle zur gewählten Anlage wird abgelehnt. Ist die Anlage der letzten Ausgabe für dich nicht sichtbar, wird auch ihre Kostenstelle nicht vorbelegt.
+
+### Sicherheit
+- Reservierungen der Betriebsmittelausgabe können nicht mehr mit ihrem Teil oder Lagerort gelöscht werden (Fremdschlüssel beschränken statt zu löschen); beim Umstellen alter Ausgabestellen bleiben Terminal-Lager und Bezugslager getrennt.
+
 ## [0.82.140] – 2026-12-09
 
 ### Neu

@@ -160,7 +160,7 @@ func TestBMTerminalAssignScope(t *testing.T) {
 	e.grant(adminA, "bm.admin", b.deptA, true)
 	e.warm()
 	store := func(name, dept string) string {
-		n := e.id(`INSERT INTO storage_nodes (name, type, created_by, department_id, issue_point) VALUES ($1, 'regal', $2::uuid, $3::uuid, true) RETURNING id::text`, name+e.sfx, b.boss, dept)
+		n := e.id(`INSERT INTO storage_nodes (name, type, created_by, department_id, issue_point) VALUES ($1, 'lagerort', $2::uuid, $3::uuid, true) RETURNING id::text`, name+e.sfx, b.boss, dept)
 		e.exec(`INSERT INTO bm_stores (storage_node_id) VALUES ($1::uuid)`, n)
 		t.Cleanup(func() {
 			_, _ = e.pool.Exec(context.Background(), `UPDATE terminal_settings SET bm_node_id = NULL WHERE bm_node_id = $1::uuid`, n)
@@ -200,7 +200,7 @@ func TestBMCardHolderIsRecipient(t *testing.T) {
 	b := newBMEnv(t)
 	e := b.e
 	h := b.ctxHandler()
-	store := e.id(`INSERT INTO storage_nodes (name, type, created_by, department_id, issue_point) VALUES ($1, 'regal', $2::uuid, $3::uuid, true) RETURNING id::text`, "BM TL K "+e.sfx, b.boss, b.deptA)
+	store := e.id(`INSERT INTO storage_nodes (name, type, created_by, department_id, issue_point) VALUES ($1, 'lagerort', $2::uuid, $3::uuid, true) RETURNING id::text`, "BM TL K "+e.sfx, b.boss, b.deptA)
 	e.exec(`INSERT INTO bm_stores (storage_node_id) VALUES ($1::uuid)`, store)
 	term := e.user("bmterk", b.role, true)
 	holder := e.user("bmholder", b.role, false)
@@ -249,7 +249,7 @@ func TestBMCardHolderIsRecipient(t *testing.T) {
 func TestBMStoreDeleteLocksAndResets(t *testing.T) {
 	b := newBMEnv(t)
 	e := b.e
-	node := e.id(`INSERT INTO storage_nodes (name, type, created_by, department_id) VALUES ($1, 'regal', $2::uuid, $3::uuid) RETURNING id::text`, "BM TL D "+e.sfx, b.boss, b.deptA)
+	node := e.id(`INSERT INTO storage_nodes (name, type, created_by, department_id) VALUES ($1, 'lagerort', $2::uuid, $3::uuid) RETURNING id::text`, "BM TL D "+e.sfx, b.boss, b.deptA)
 	term := e.user("bmterd", b.role, true)
 	e.exec(`UPDATE users SET department_id = $2::uuid WHERE id = $1::uuid`, term, b.deptA)
 	t.Cleanup(func() {
@@ -398,6 +398,10 @@ func TestBMPersonSearchAndFields(t *testing.T) {
 	if loc := post(url.Values{"tab": {"ausgabe"}, "q": {"Muster"}}); !strings.Contains(loc, "q=Muster") || strings.Contains(loc, "person=") {
 		t.Errorf("Namenssuche: %s", loc)
 	}
+	// Kiosk, Schritt 3: eine Suche ist keine Buchung – nie die Bestätigung „Gebucht“ zeigen
+	if loc := post(url.Values{"tab": {"start"}, "mode": {"ausgabe"}, "step": {"3"}, "stelle": {b.pointA}, "q": {"Muster"}}); strings.Contains(loc, "step=done") || !strings.Contains(loc, "step=3") || !strings.Contains(loc, "q=Muster") {
+		t.Errorf("Kiosk-Personensuche im Schritt 3: %s", loc)
+	}
 	// die Vorlage schickt Name und Karte per POST, ohne die bisherige Person mitzugeben
 	raw, err := os.ReadFile(filepath.Join("..", "..", "web", "templates", "bm.gohtml"))
 	if err != nil {
@@ -422,8 +426,8 @@ func TestBMPersonSearchAndFields(t *testing.T) {
 func TestBMLockOrderRound2(t *testing.T) {
 	b := newBMEnv(t)
 	e := b.e
-	node := e.id(`INSERT INTO storage_nodes (name, type, created_by, department_id) VALUES ($1, 'regal', $2::uuid, $3::uuid) RETURNING id::text`, "BM TL R2 "+e.sfx, b.boss, b.deptA)
-	src := e.id(`INSERT INTO storage_nodes (name, type, created_by, department_id, issue_point) VALUES ($1, 'regal', $2::uuid, $3::uuid, true) RETURNING id::text`, "BM Bezug R2 "+e.sfx, b.boss, b.deptA)
+	node := e.id(`INSERT INTO storage_nodes (name, type, created_by, department_id) VALUES ($1, 'lagerort', $2::uuid, $3::uuid) RETURNING id::text`, "BM TL R2 "+e.sfx, b.boss, b.deptA)
+	src := e.id(`INSERT INTO storage_nodes (name, type, created_by, department_id, issue_point) VALUES ($1, 'lagerort', $2::uuid, $3::uuid, true) RETURNING id::text`, "BM Bezug R2 "+e.sfx, b.boss, b.deptA)
 	term := e.user("bmterr2", b.role, true)
 	e.exec(`UPDATE users SET department_id = $2::uuid WHERE id = $1::uuid`, term, b.deptA)
 	t.Cleanup(func() {
@@ -534,7 +538,7 @@ func TestBMStoreCrossSourceNoDeadlock(t *testing.T) {
 	b := newBMEnv(t)
 	e := b.e
 	mk := func(n string) string {
-		return e.id(`INSERT INTO storage_nodes (name, type, created_by, department_id, issue_point) VALUES ($1, 'regal', $2::uuid, $3::uuid, true) RETURNING id::text`, n+e.sfx, b.boss, b.deptA)
+		return e.id(`INSERT INTO storage_nodes (name, type, created_by, department_id, issue_point) VALUES ($1, 'lagerort', $2::uuid, $3::uuid, true) RETURNING id::text`, n+e.sfx, b.boss, b.deptA)
 	}
 	a, c := mk("BM X A "), mk("BM X B ")
 	t.Cleanup(func() {
