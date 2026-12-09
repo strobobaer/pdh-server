@@ -927,10 +927,15 @@ func (h *Handler) InfraHistoryCSV(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte("\xef\xbb\xbf"))
 	cw := csv.NewWriter(w)
 	cw.Comma = ';'
-	cw.Write([]string{"Datum", "Modul", "Anlage", "Titel", "Bezug", "Status", "Abgeschlossen", "Menge", "Text", "Benutzer"})
+	cw.Write([]string{"Datum", "Modul", "Anlage", "Titel", "Bezug", "Status", "Abgeschlossen", "Menge", "Text", "Benutzer", "Herkunft"})
+	guests := h.infraGuestActions(r.Context(), res.Entries)
 	for _, e := range res.Entries {
+		origin, author := "", e.Author
+		if guests[e.ID] { // Massnahme eines Gastes ueber den Link des Leitstands (Entwurf Lesebereich, Abschnitt 5)
+			origin, author = "über Link, ohne Anmeldung", "Gast"
+		}
 		cw.Write([]string{e.DateLabel, e.ModuleLabel, e.InfraName, e.Title, e.ParentTitle, e.StatusLabel,
-			e.ClosedLabel, e.QtyLabel, e.Body, e.Author})
+			e.ClosedLabel, e.QtyLabel, e.Body, author, origin})
 	}
 	cw.Flush()
 }
@@ -1390,4 +1395,32 @@ func (h *Handler) infraCommentModerate(w http.ResponseWriter, r *http.Request, h
 		return
 	}
 	infraHistoryRefresh(w)
+}
+
+// infraGuestActions: welche Massnahmen der Eintraege stammen von einem Gast ueber den Link (origin).
+func (h *Handler) infraGuestActions(ctx context.Context, es []InfraHistoryEntry) map[string]bool {
+	out := map[string]bool{}
+	var ids []string
+	for _, e := range es {
+		if e.Module == "action" && bareUUIDRe.MatchString(e.ID) {
+			ids = append(ids, e.ID)
+		}
+	}
+	if len(ids) == 0 || h.db == nil {
+		return out
+	}
+	for _, at := range workActionTables {
+		rows, err := h.db.Query(ctx, `SELECT id::text FROM `+at[0]+` WHERE id = ANY($1::uuid[]) AND origin = $2`, ids, feedOriginGuest)
+		if err != nil {
+			continue
+		}
+		for rows.Next() {
+			var id string
+			if rows.Scan(&id) == nil {
+				out[id] = true
+			}
+		}
+		rows.Close()
+	}
+	return out
 }

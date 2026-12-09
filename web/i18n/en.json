@@ -2985,5 +2985,6 @@
  "Neue Meldung": "New message",
  "Ohne Anmeldung eingetragen – die Meldung wird als Gast gekennzeichnet.": "Entered without login – the message is marked as guest.",
  "Text": "Text",
- "über Link, ohne Anmeldung": "via link, without login"
+ "über Link, ohne Anmeldung": "via link, without login",
+ "Gast": "Guest"
 }

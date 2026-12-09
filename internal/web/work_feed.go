@@ -314,7 +314,7 @@ func (h *Handler) feedBlock(ctx context.Context, lang, table, fk, textCol, userC
 		return nil, 0, err
 	}
 	rows, err := h.db.Query(ctx, fmt.Sprintf(`
-		SELECT t.%s, t.created_at, COALESCE(TRIM(u.first_name || ' ' || u.last_name), '')
+		SELECT t.%s, t.created_at, COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''), COALESCE(t.origin, '')
 		  FROM %s t LEFT JOIN users u ON u.id = t.%s
 		 WHERE t.%s = $1::uuid ORDER BY t.created_at DESC, t.id DESC LIMIT $2`, textCol, table, userCol, fk), id, n)
 	if err != nil {
@@ -324,8 +324,12 @@ func (h *Handler) feedBlock(ctx context.Context, lang, table, fk, textCol, userC
 	var out []feedEntry
 	for rows.Next() {
 		e := feedEntry{Kind: kind}
-		if err := rows.Scan(&e.Text, &e.At, &e.Who); err != nil {
+		var origin string
+		if err := rows.Scan(&e.Text, &e.At, &e.Who, &origin); err != nil {
 			return nil, 0, err
+		}
+		if origin == feedOriginGuest { // Gast ueber den Link: Autor immer "Gast", nie die Person im Systemkonto
+			e.Guest, e.Who = true, tr(lang, "Gast")
 		}
 		if e.Who == "" {
 			e.Who = tr(lang, "Unbekannt")

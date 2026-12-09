@@ -4,10 +4,11 @@
    Die Spalten stehen ab 760 px Breite des Bausteins nebeneinander (Container, nicht Fenster – der
    Baustein steckt auch in schmalen Fenstern), darunter untereinander. */
 /* Neu auf Kacheln (Abschnitt 7 des Entwurfs): Hintergrund --info-soft und Textmarke, nicht nur Farbe */
-.wa-card.wa-unseen,.dw-li.wa-unseen{background:var(--info-soft)}
+.wa-card.wa-unseen,.dw-li.wa-unseen,.entry-tile.wa-unseen{background:var(--info-soft)}
 .wa-new-mark{display:inline-block;margin-left:var(--sp-2);padding:0 var(--sp-2);border:1px solid var(--info);border-radius:var(--r-s);background:var(--bg);color:var(--info);font-size:var(--fs-xs);font-weight:600;line-height:1.5;vertical-align:middle}
-.wa-card.wa-unseen{position:relative}
+.wa-card.wa-unseen,.entry-tile.wa-unseen{position:relative}
 .wa-card .wa-new-mark{position:absolute;top:var(--sp-1);right:var(--sp-1);margin:0}
+.entry-tile .wa-new-mark{position:absolute;top:calc(-1*var(--sp-1));right:var(--sp-2);margin:0}
 .wa-feed{container-type:inline-size;font-size:var(--fs-sm)}
 .wa-cols{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-4)}
 @container (min-width:760px){.wa-cols{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr)}}
@@ -24,7 +25,7 @@
 .wa-feed-empty{margin:0}
 .wa-feed-btns{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-2)}
 .wa-more{align-self:flex-start}
-.wa-feed-ask,.wa-new-dlg{max-width:min(28rem,calc(100vw - 2*var(--sp-4)));width:100%;box-sizing:border-box;padding:var(--sp-4);border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg);color:var(--text);box-shadow:var(--shadow-flyout)}
+.wa-feed-ask,.wa-new-dlg{max-width:min(28rem,calc(100vw - 2*var(--sp-4)));max-height:calc(100dvh - 2*var(--sp-4));overflow-y:auto;overscroll-behavior:contain;width:100%;box-sizing:border-box;padding:var(--sp-4);border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg);color:var(--text);box-shadow:var(--shadow-flyout)}
 .wa-feed-ask::backdrop,.wa-new-dlg::backdrop{background:color-mix(in oklab,var(--text) 35%,transparent)}
 .wa-feed-ask-q{margin:0 0 var(--sp-3);font-weight:600}
 .wa-feed-ask-btns,.wa-new-btns{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
@@ -45,3 +46,9 @@
 .wa-tag.t-link{color:var(--err);background:var(--err-soft)}
 .wa-tag.t-history{color:var(--muted);background:var(--fill-hover)}
 .wa-tag.t-guest{align-self:flex-start;color:var(--warn);background:var(--warn-soft)}
+/* Absenden bleibt sichtbar und tippbar, auch wenn die Bildschirmtastatur das Fenster verkleinert */
+.wa-new-dlg .wa-new-btns{position:sticky;bottom:calc(-1*var(--sp-4));z-index:1;margin-bottom:calc(-1*var(--sp-4));padding:var(--sp-2) 0 var(--sp-4);background:var(--bg)}
+.wa-new-dlg .wa-feed-text-in{min-height:4.5rem}
+/* Infos im Lesebereich auch dort, wo worktree.css fehlt (Leitstand) */
+.wa-feed .wa-brief-props{margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:var(--sp-1) var(--sp-3)}
+.wa-feed .wa-brief-props dt{color:var(--muted);margin:0}.wa-feed .wa-brief-props dd{margin:0;min-width:0;overflow-wrap:anywhere}

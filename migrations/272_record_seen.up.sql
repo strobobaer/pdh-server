@@ -16,3 +16,14 @@ CREATE TABLE IF NOT EXISTS record_seen (
     UNIQUE (user_id, ref_type, ref_id)
 );
 CREATE INDEX IF NOT EXISTS record_seen_ref_idx ON record_seen (ref_type, ref_id);
+
+-- Herkunft einer Meldung (0.82.138, Entwurf Abschnitt 5): 'guest_link' = Gast über den Link des
+-- Leitstands, ohne Anmeldung. NULL = normal. Die Anzeige kennzeichnet sie und nennt den Autor „Gast“.
+ALTER TABLE ticket_actions ADD COLUMN IF NOT EXISTS origin text;
+ALTER TABLE fault_actions ADD COLUMN IF NOT EXISTS origin text;
+ALTER TABLE task_actions ADD COLUMN IF NOT EXISTS origin text;
+ALTER TABLE maintenance_task_actions ADD COLUMN IF NOT EXISTS origin text;
+ALTER TABLE ticket_comments ADD COLUMN IF NOT EXISTS origin text;
+ALTER TABLE fault_comments ADD COLUMN IF NOT EXISTS origin text;
+ALTER TABLE task_comments ADD COLUMN IF NOT EXISTS origin text;
+ALTER TABLE maintenance_task_comments ADD COLUMN IF NOT EXISTS origin text;

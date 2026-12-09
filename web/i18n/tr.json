@@ -2985,5 +2985,6 @@
  "Neue Meldung": "Yeni mesaj",
  "Ohne Anmeldung eingetragen – die Meldung wird als Gast gekennzeichnet.": "Oturum açmadan girildi – mesaj misafir olarak işaretlenir.",
  "Text": "Metin",
- "über Link, ohne Anmeldung": "bağlantı üzerinden, oturum açmadan"
+ "über Link, ohne Anmeldung": "bağlantı üzerinden, oturum açmadan",
+ "Gast": "Misafir"
 }

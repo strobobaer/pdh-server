@@ -1,6 +1,8 @@
 package web
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -106,7 +108,6 @@ func (h *Handler) loadGuestFeed(r *http.Request, k workKind, id string) (workFee
 	a, cm := d.sec("actions"), d.sec("comments")
 	d.MsgTotal = a.Total + cm.Total
 	d.Msgs, d.MsgMore = feedMerge(msgRows, d.MsgTotal, a.Entries, cm.Entries)
-	feedMarkGuests(d.Msgs)
 	return d, nil
 }
 
@@ -134,3 +135,62 @@ func (h *Handler) GlobalFeed(w http.ResponseWriter, r *http.Request) {
 
 // GlobalFeedAdd: POST /global/feed/{kind}/{id}.
 func (h *Handler) GlobalFeedAdd(w http.ResponseWriter, r *http.Request) { h.feedAdd(w, r, true) }
+
+// feedOriginGuest: Herkunft einer Meldung, die ein Gast ueber den Link des Leitstands eingetragen hat
+// (Spalte origin an den Massnahmen- und Kommentartabellen, Migration 272).
+const feedOriginGuest = "guest_link"
+
+// feedTagGuest setzt die Herkunft an der soeben eingetragenen Meldung des Gastes (Systemkonto, gleicher
+// Text, noch ohne Herkunft, juengste zuerst). Fehler stoeren nichts - die Meldung steht dann ohne Kennzeichen.
+func (h *Handler) feedTagGuest(ctx context.Context, k workKind, art, id, text string) {
+	table, fk, textCol, userCol := "", "", "text", "user_id"
+	switch art {
+	case "comment":
+		cm, ok := commentModules[k.Module]
+		if !ok {
+			return
+		}
+		table, fk = cm.CommentsTable, cm.FK
+	case "action":
+		at, ok := workActionTables[k.Key]
+		if !ok {
+			return
+		}
+		table, fk, textCol, userCol = at[0], at[1], "description", "created_by"
+	default:
+		return
+	}
+	if _, err := h.db.Exec(ctx, `UPDATE `+table+` SET origin = $4 WHERE id = (SELECT id FROM `+table+`
+		WHERE `+fk+` = $1::uuid AND `+userCol+` = $2::uuid AND `+textCol+` = $3 AND origin IS NULL
+		ORDER BY created_at DESC, id DESC LIMIT 1)`, id, pdhSystemUserID, text, feedOriginGuest); err != nil {
+		log.Error().Err(err).Msg("Herkunft der Gast-Meldung")
+	}
+}
+// GlobalUnseen: GET /global/unseen?b=<Leitstand>&r=art:kennung&r=... - welche Vorgaenge der Tafel sind fuer
+// Gaeste neu (juenger als 30 Minuten, nichts wird gespeichert; Entwurf Lesebereich, Abschnitt 7)? Nur
+// Vorgaenge, die der Leitstand zeigt; angemeldete Personen fragen /work/unseen.
+func (h *Handler) GlobalUnseen(w http.ResponseWriter, r *http.Request) {
+	res := []string{}
+	n := 0
+	for _, ref := range r.URL.Query()["r"] {
+		kind, id, ok := strings.Cut(ref, ":")
+		k, valid := seenKind(kind)
+		if !ok || !valid || !bareUUIDRe.MatchString(id) {
+			continue
+		}
+		if n++; n > feedSeenMaxRefs {
+			break
+		}
+		if h.sessionUser(r) != nil || !h.feedGuestSees(r, k, id) {
+			continue
+		}
+		if m, err := h.feedUnseen(r.Context(), "", k, []string{id}); err == nil {
+			for key := range m {
+				res = append(res, key)
+			}
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(map[string]any{"new": res})
+}

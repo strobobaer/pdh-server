@@ -20,7 +20,9 @@ im Kapitel „Versionen & Updates“ an.
 - **Neue Meldung** ist jetzt ein Fenster mit Art (Maßnahme, Kommentar, Ursache, Lösung) und Text. Nach dem Speichern lädt die mittlere Spalte neu; bei einem Fehler bleibt das Fenster offen und nennt den Grund.
 - Am Leitstand und Anlagenterminal ohne Karte lassen sich Maßnahme und Kommentar eintragen (Autor: zugewiesene, sonst verantwortliche Person, sonst das Gerät, mit dem Zusatz „am Gerät“).
 - **Gäste über den Link des Leitstands** sehen Infos und Meldungen der angezeigten Vorgänge und dürfen Maßnahme und Kommentar eintragen – als „Gast“ und mit der Marke „über Link, ohne Anmeldung“. Die Firma kann das unter Verwaltung › Gestaltung › Lesebereich ausschalten.
-- Kacheln und Board-Karten mit einer **neuen Meldung von jemand anderem** (oder einem neuen Vorgang) leuchten hellblau und tragen die Marke „Neu“, bis du den Vorgang aufklappst oder öffnest.
+- Kacheln und Board-Karten mit einer **neuen Meldung von jemand anderem** (oder einem neuen Vorgang) leuchten hellblau und tragen die Marke „Neu“, bis du den Vorgang aufklappst oder öffnest. Im Leitstand gilt das auch für Gäste und Geräte (neuer als 30 Minuten, ohne Speicher).
+- Meldungen von Gästen tragen ihre Herkunft jetzt als eigenes Merkmal (nicht mehr als Textzusatz); der CSV-Export der Anlagen-Historie hat dafür die Spalte „Herkunft“.
+- Das Fenster „Neue Meldung“ bleibt auch mit Bildschirmtastatur bedienbar: „Hinzufügen“ ist immer sichtbar und antippbar.
 
 ### Geändert
 

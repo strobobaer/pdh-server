@@ -142,6 +142,10 @@ func (h *Handler) feedAdd(w http.ResponseWriter, r *http.Request, guest bool) {
 		refuse(http.StatusConflict, "Der Vorgang ist abgeschlossen.", raw, art)
 		return
 	}
+	if (art == "cause" || art == "resolution") && (guest || h.feedDevice(r)) {
+		refuse(http.StatusForbidden, feedDeviceCauseMsg, raw, art)
+		return
+	}
 	if !feedKindAllowed(d.Kinds, art) {
 		refuse(http.StatusConflict, "Diese Art von Meldung gibt es hier nicht.", raw, art)
 		return
@@ -163,7 +167,6 @@ func (h *Handler) feedAdd(w http.ResponseWriter, r *http.Request, guest bool) {
 			return
 		}
 		uid = pdhSystemUserID
-		text += feedGuestTag
 		log.Info().Str("absender", ip).Str("art", art).Str("datensatz", id).Msg("Meldung über Link ohne Anmeldung")
 	} else if h.feedDevice(r) {
 		if art == "cause" || art == "resolution" {
@@ -231,6 +234,9 @@ func (h *Handler) feedAdd(w http.ResponseWriter, r *http.Request, guest bool) {
 			col, msgKey = "resolution", "Lösung ergänzt"
 		}
 		werr = h.feedAppendCause(ctx, k, id, col, msgKey, h.feedUserName(ctx, u.ID, u.Username), text, u.ID)
+	}
+	if werr == nil && guest {
+		h.feedTagGuest(ctx, k, art, id, text)
 	}
 	switch {
 	case errors.Is(werr, errFeedArchivedNow), errors.Is(werr, errFeedClosedNow):

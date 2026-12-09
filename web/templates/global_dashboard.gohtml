@@ -985,6 +985,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     tile.type = 'button';
     tile.setAttribute('role', 'listitem');
     tile.className = 'entry-tile ' + item.type_key + (isSelected ? ' selected' : '') + (overdue ? ' is-overdue' : '');
+    tile.dataset.lsref = item.type_key + ':' + item.id;
     const top = makeEl('span', 'et-top');
     top.appendChild(makeEl('span', 'kind ' + item.type_key, item.type));
     if(item.priority) top.appendChild(makeEl('span', 'et-prio', item.priority, 'ti-flag'));
@@ -1090,6 +1091,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
         tiles[rowEnd].after(detail);
         expanded = true;
       }
+      lsMarkNew();
     }
     if(!asTiles) sorted.forEach(function(item, index){
       const tr = document.createElement('tr');
@@ -1387,6 +1389,35 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     }
   }
 
+  // „Neu“ auf den Kacheln (Entwurf Lesebereich, Abschnitt 7): Gäste und Gerätekonten – neuer als 30 Minuten,
+  // ohne Speicher; angemeldete Personen – seit ihrem letzten Öffnen (/work/unseen). Nur im neuen Rahmen.
+  let lsNewSet = {};
+  function lsApplyNew(tiles){
+    tiles.forEach(function(t){
+      const on = !!lsNewSet[t.dataset.lsref] && !t.classList.contains('selected');
+      t.classList.toggle('wa-unseen', on);
+      let m = t.querySelector('.wa-new-mark');
+      if(on && !m){ m = document.createElement('span'); m.className = 'wa-new-mark'; m.textContent = '{{t "Neu"}}'; t.appendChild(m); }
+      else if(!on && m) m.remove();
+    });
+  }
+  function lsMarkNew(){
+    if(!FEED || typeof fetch !== 'function') return;
+    const tiles = Array.prototype.slice.call(document.querySelectorAll('.entry-tile[data-lsref]'));
+    lsApplyNew(tiles); // sofort mit dem letzten Stand, dann neu fragen
+    const refs = tiles.map(function(t){ return t.dataset.lsref; }).filter(function(r){ return FEED_KINDS.indexOf(r.split(':')[0]) >= 0; }).slice(0, 200);
+    if(!refs.length) return;
+    const q = refs.map(function(r){ return 'r=' + encodeURIComponent(r); }).join('&');
+    const url = LOGGED_IN ? '/work/unseen?' + q : '/global/unseen?b=' + encodeURIComponent(FEED_BOARD) + '&' + q;
+    fetch(url, {credentials:'same-origin', headers:{'Accept':'application/json'}})
+      .then(function(r){ return r.ok ? r.json() : {'new': []}; })
+      .then(function(j){
+        const set = {};
+        (j['new'] || []).forEach(function(r){ set[r] = true; });
+        lsNewSet = set;
+        lsApplyNew(Array.prototype.slice.call(document.querySelectorAll('.entry-tile[data-lsref]')));
+      }).catch(function(){ /* nur Komfort */ });
+  }
   // Bausteine Kennzahlen, Aktuelle Störungen, Fällige Wartung (aus den Vorgängen)
   function lsRenderExtras(items){
     const todayStr = todayISO();
