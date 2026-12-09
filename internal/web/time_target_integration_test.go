@@ -318,3 +318,76 @@ func TestTimeTargetSumEqualsRowsPlusRest(t *testing.T) {
 		t.Fatalf("Personen %d + Rest = %d, Summe %d", sum-rest, sum, s.Min)
 	}
 }
+
+// --- /time: Anlagenfilter und neue Filter (it, vorgang, typgruppe) ---
+
+func (x *ttEnv) listIDs(uid, query string) map[string]bool {
+	x.t.Helper()
+	u := &users.User{ID: uid, Role: users.Role(x.role)}
+	req := withUser(httptest.NewRequest(http.MethodGet, "/time?"+query, nil), u)
+	f := timeFilterFrom(req.URL.Query(), x.h.infraTreeRaw(x.ctx))
+	x.must(x.h.timeScope(req, &f))
+	rows, err := x.h.loadTimeList(x.ctx, f, 2000)
+	x.must(err)
+	out := map[string]bool{}
+	for _, r := range rows {
+		out[r.e.ID] = true
+	}
+	return out
+}
+
+func timeListRange() string {
+	today := listToday()
+	return "von=" + today.AddDate(0, 0, -2).Format("2006-01-02") + "&bis=" + today.Format("2006-01-02")
+}
+
+func TestTimeListInfraFilterIncludesRecordTimes(t *testing.T) {
+	x := newTTEnv(t)
+	rec := x.book(x.owner, "fault", x.fault, "", "", "", "5 hours", false, false) // ohne eigene Anlage, Vorgang an der Presse
+	own := x.book(x.owner, "production", x.fault, x.presse, "", "plant", "4 hours", false, false)
+	got := x.listIDs(x.boss, timeListRange()+"&anlage="+x.presse)
+	if !got[rec] || !got[own] {
+		t.Fatalf("Anlagenfilter findet Vorgangsbuchung=%v, eigene=%v", got[rec], got[own])
+	}
+	if got := x.listIDs(x.boss, timeListRange()+"&anlage="+x.fremd); got[rec] || got[own] {
+		t.Fatal("andere Anlage darf nichts finden")
+	}
+}
+
+func TestTimeListFilterIT(t *testing.T) {
+	x := newTTEnv(t)
+	it := x.book(x.owner, "production", x.itAsset, x.presse, x.itAsset, "it_asset", "3 hours", false, false)
+	other := x.book(x.owner, "production", x.fault, x.presse, "", "plant", "4 hours", false, false)
+	got := x.listIDs(x.boss, timeListRange()+"&it="+x.itAsset)
+	if !got[it] || got[other] {
+		t.Fatalf("IT-Filter: it=%v andere=%v", got[it], got[other])
+	}
+}
+
+func TestTimeListFilterRecord(t *testing.T) {
+	x := newTTEnv(t)
+	rec := x.book(x.owner, "fault", x.fault, "", "", "", "5 hours", false, false)
+	other := x.book(x.owner, "production", x.fault, x.presse, "", "plant", "4 hours", false, false)
+	got := x.listIDs(x.boss, timeListRange()+"&vorgang=fault:"+x.fault)
+	if !got[rec] || got[other] {
+		t.Fatalf("Vorgangsfilter: vorgang=%v andere=%v", got[rec], got[other])
+	}
+	if got := x.listIDs(x.boss, timeListRange()+"&vorgang=fault:nix"); !got[rec] {
+		// ungültige Kennung fällt weg (kein Filter) – nichts darf abstürzen
+		t.Log("ungültige Kennung: Filter entfällt")
+	}
+}
+
+func TestTimeListFilterFleetGroup(t *testing.T) {
+	x := newTTEnv(t)
+	car := x.id(`INSERT INTO infrastructure (name, type) VALUES ($1, 'vehicle') RETURNING id::text`, "TT Auto "+x.sfx)
+	t.Cleanup(func() {
+		_, _ = x.pool.Exec(context.Background(), `DELETE FROM infrastructure WHERE id = $1::uuid`, car)
+	})
+	fl := x.book(x.owner, "production", x.fault, car, "", "plant", "3 hours", false, false)
+	pl := x.book(x.owner, "production", x.fault, x.presse, "", "plant", "4 hours", false, false)
+	got := x.listIDs(x.boss, timeListRange()+"&typgruppe=fleet")
+	if !got[fl] || got[pl] {
+		t.Fatalf("Fuhrpark: Auto=%v Presse=%v", got[fl], got[pl])
+	}
+}
