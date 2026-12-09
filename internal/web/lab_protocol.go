@@ -65,6 +65,9 @@ func labVerdictViews(o lab.Outcome) []labVerdictView {
 			return labFmtNum(*p, f.Decimals, true)
 		}
 		vv.Nominal, vv.Lower, vv.Upper = opt(f.Nominal), opt(f.Lower), opt(f.Upper)
+			if f.Kind == lab.KindPassFail {
+				vv.N = v.Checked
+			}
 		if v.Numeric {
 			vv.ModeLabel = labModeLabels[v.Mode]
 			st := v.Stats

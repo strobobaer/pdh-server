@@ -241,7 +241,7 @@ func TestEvaluateMissingAndErrors(t *testing.T) {
 func TestEvaluatePassFailAndText(t *testing.T) {
 	fs := []Feature{{Key: "sicht", Name: "Sicht", Kind: KindPassFail}, {Key: "n", Name: "Notiz", Kind: KindText}}
 	vals := map[string][]Cell{"sicht": {{OK: bl(true)}, {OK: bl(false)}}}
-	if o := Evaluate(fs, 2, vals, ModeEach, 0); o.Result != "nok" {
+	if o := Evaluate(fs, 2, vals, ModeEach, 0); o.Result != "nok" || o.Verdicts[0].Checked != 2 {
 		t.Errorf("passfail: %+v", o)
 	}
 	vals["sicht"] = []Cell{{OK: bl(true)}, {OK: bl(true)}}

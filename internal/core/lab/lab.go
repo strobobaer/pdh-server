@@ -317,6 +317,7 @@ type Verdict struct {
 	Stats   Stats  // nur bei Zahlenmerkmalen
 	Numeric bool
 	OK      *bool // nil = nicht zu bewerten (Text) oder unvollständig ohne Verstoß
+	Checked int   // bei i.O./n.i.O.-Merkmalen: Stücke mit Wert (für die Spalte „n“)
 	Missing int   // Stücke ohne Wert
 	Failed  int   // Stücke mit Verstoß oder Fehler
 	Notes   []string
@@ -368,7 +369,8 @@ func Evaluate(fs []Feature, pieces int, values map[string][]Cell, orderMode stri
 					bad = true
 				}
 			}
-			ok := !bad
+			v.Checked = pieces - v.Missing
+				ok := !bad
 			if bad || v.Missing == 0 {
 				v.OK = &ok
 			}
