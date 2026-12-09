@@ -6,8 +6,9 @@
 -- Logik folgt später.
 --
 -- Rechte (Kategorie „Labor“, mit Abteilungsebene): lab.view, lab.request, lab.test, lab.release,
--- lab.edit, lab.admin (Bereichsadministrator, endgültig löschen). Admin alle; Manager alle außer
--- lab.admin; übrige Rollen außer Betrachter und Systemrollen lab.view und lab.request. Nur hinzufügend.
+-- lab.edit, lab.admin (Bereichsadministrator, endgültig löschen). Admin alle; alle übrigen Rollen
+-- außer Betrachter, Terminal und Bildschirmschoner nur lab.view und lab.request (vom Anwender
+-- am 09.12.2026 bestätigt). Nur hinzufügend.
 
 CREATE SEQUENCE IF NOT EXISTS lab_number_seq START 1;
 
@@ -167,11 +168,6 @@ ON CONFLICT DO NOTHING;
 
 INSERT INTO role_permissions (role_id, permission_id)
 SELECT r.id, p.id FROM roles r CROSS JOIN permissions p
- WHERE r.key = 'manager' AND p.key LIKE 'lab.%' AND p.key <> 'lab.admin'
-ON CONFLICT DO NOTHING;
-
-INSERT INTO role_permissions (role_id, permission_id)
-SELECT r.id, p.id FROM roles r CROSS JOIN permissions p
- WHERE r.key NOT IN ('admin', 'manager', 'viewer', 'terminal', 'bildschirmschoner')
+ WHERE r.key NOT IN ('admin', 'viewer', 'terminal', 'bildschirmschoner')
    AND p.key IN ('lab.view', 'lab.request')
 ON CONFLICT DO NOTHING;

@@ -81,8 +81,11 @@ Anlagen-Historie.
 | `lab.edit` | Prüfpläne bearbeiten |
 | `lab.admin` | endgültig löschen (Bereichsadministrator) |
 
-Admin alle, Manager alle außer `lab.admin`; übrige Rollen außer Betrachter
-`lab.view` und `lab.request`. Aktionen an Datensätzen mit `hasPermRec`.
+Entscheidung des Anwenders (09.12.2026, „Alle außer Betrachter/Terminal“):
+`lab.view` und `lab.request` bekommen alle Rollen außer Betrachter, Terminal und
+Bildschirmschoner; Prüfen (`lab.test`), Freigeben (`lab.release`), Prüfpläne
+bearbeiten (`lab.edit`) und Verwalten (`lab.admin`) bekommen nur Admins (auch
+Manager nicht). Aktionen an Datensätzen mit `hasPermRec`.
 
 ## Festlegungen des Anwenders (09.12.2026, Fragen zum Labor)
 

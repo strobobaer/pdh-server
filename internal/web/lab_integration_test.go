@@ -515,12 +515,16 @@ func TestLabMigrationRights(t *testing.T) {
 		if !has("admin", p) {
 			t.Errorf("admin ohne %s", p)
 		}
-		if p != "lab.admin" && !has("manager", p) {
-			t.Errorf("manager ohne %s", p)
+		// Entscheidung des Anwenders 09.12.2026: andere Rollen nur ansehen und beantragen.
+		want := p == "lab.view" || p == "lab.request"
+		if has("manager", p) != want {
+			t.Errorf("manager und %s: erwartet %v", p, want)
 		}
 	}
-	if has("manager", "lab.admin") {
-		t.Error("manager darf nicht Bereichsadministrator sein")
+	for _, r := range []string{"terminal", "bildschirmschoner"} {
+		if has(r, "lab.view") || has(r, "lab.request") {
+			t.Errorf("%s soll das Labor nicht automatisch haben", r)
+		}
 	}
 	if has("viewer", "lab.view") {
 		t.Error("viewer soll das Labor nicht automatisch sehen")
