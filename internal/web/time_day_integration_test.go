@@ -1,0 +1,156 @@
+//go:build integration
+
+// GET /time/day (0.82.142): eigene Einträge, Belegung und freie Lücken eines Tages.
+// Aufruf: PDH_TEST_DSN=postgres://... go test -tags integration -run 'TestTimeDay' ./internal/web/
+package web
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+)
+
+// tdAt: Uhrzeit h:m am Ortstag vor offset Tagen (workLocation).
+func tdAt(offset, h, m int) time.Time {
+	n := time.Now().In(workLocation).AddDate(0, 0, -offset)
+	return time.Date(n.Year(), n.Month(), n.Day(), h, m, 0, 0, workLocation)
+}
+
+func (w *twEnv) day(uid string, d time.Time) timeDayResp {
+	w.t.Helper()
+	rec := w.req(uid, "GET", "/time/day?d="+d.Format("2006-01-02"), nil)
+	if rec.Code != http.StatusOK {
+		w.t.Fatalf("/time/day: %d %s", rec.Code, rec.Body.String())
+	}
+	var out timeDayResp
+	w.must(json.Unmarshal(rec.Body.Bytes(), &out))
+	return out
+}
+
+func TestTimeDayOwnOnly(t *testing.T) {
+	w := newTWEnv(t)
+	u, o := w.person("ztdo"), w.person("ztdo2")
+	w.entry(u, "Meins", tdAt(2, 8, 0), tptr(tdAt(2, 9, 0)))
+	w.entry(o, "Fremd", tdAt(2, 10, 0), tptr(tdAt(2, 11, 0)))
+	got := w.day(u, tdAt(2, 0, 0))
+	if len(got.Entries) != 1 || got.Entries[0].Title != "Meins" || got.Entries[0].From != "08:00" || got.Entries[0].To != "09:00" {
+		t.Fatalf("Einträge: %+v", got.Entries)
+	}
+	if got.Today || got.Axis != [2]int{360, 1080} {
+		t.Errorf("Kopf: %+v", got)
+	}
+	if len(got.Free) != 2 || got.Free[0].From != "06:00" || got.Free[0].To != "08:00" || got.Free[1].From != "09:00" || got.Free[1].To != "18:00" {
+		t.Errorf("Lücken: %+v", got.Free)
+	}
+}
+
+func TestTimeDayCrossMidnight(t *testing.T) {
+	w := newTWEnv(t)
+	u := w.person("ztdx")
+	w.entry(u, "Nacht", tdAt(3, 22, 0), tptr(tdAt(2, 2, 0)))
+	got := w.day(u, tdAt(2, 0, 0))
+	if len(got.Entries) != 1 || got.Entries[0].FromMin != 0 || got.Entries[0].ToMin != 120 {
+		t.Fatalf("Einträge: %+v", got.Entries)
+	}
+	if got.Axis[0] != 0 {
+		t.Errorf("Achse: %v", got.Axis)
+	}
+	prev := w.day(u, tdAt(3, 0, 0))
+	if len(prev.Entries) != 1 || prev.Entries[0].FromMin != 22*60 || prev.Entries[0].ToMin != 1440 {
+		t.Errorf("Vortag: %+v", prev.Entries)
+	}
+}
+
+func TestTimeDayRunningAndTerminal(t *testing.T) {
+	w := newTWEnv(t)
+	u := w.person("ztdr")
+	now := time.Now()
+	w.entry(u, "Läuft", now.Add(-2*time.Hour), nil)
+	w.exec(`INSERT INTO work_sessions (user_id, ref_type, ref_id, started_at, title) VALUES ($1::uuid, 'ticket', gen_random_uuid(), $2, 'Am Terminal')`, u, now.Add(-time.Hour))
+	got := w.day(u, now)
+	if !got.Today || got.Now == "" {
+		t.Errorf("heute: %+v", got)
+	}
+	var run, term *timeDayEntry
+	for i := range got.Entries {
+		e := &got.Entries[i]
+		if e.Terminal {
+			term = e
+		} else if e.Running {
+			run = e
+		}
+	}
+	if run == nil || term == nil || term.Title != "Am Terminal" {
+		t.Fatalf("Einträge: %+v", got.Entries)
+	}
+	for _, g := range got.Free {
+		if g.ToMin > run.FromMin {
+			t.Errorf("Lücke nach Beginn der laufenden Zeit: %+v", g)
+		}
+	}
+	open := 0
+	for _, b := range got.Busy {
+		if b[1] == nil {
+			open++
+		}
+	}
+	if open != 2 {
+		t.Errorf("offene Belegungen: %d %+v", open, got.Busy)
+	}
+}
+
+func TestTimeDayFreeMatchesCheck(t *testing.T) {
+	w := newTWEnv(t)
+	u := w.person("ztdf")
+	w.entry(u, "A", tdAt(2, 8, 0), tptr(tdAt(2, 9, 30)))
+	w.entry(u, "B", tdAt(2, 11, 0), tptr(tdAt(2, 11, 50)))
+	d := tdAt(2, 0, 0)
+	got := w.day(u, d)
+	if len(got.Free) != 3 {
+		t.Fatalf("Lücken: %+v", got.Free)
+	}
+	at := func(clock string) string { return d.Format("2006-01-02") + "T" + clock }
+	for _, g := range got.Free {
+		rec := w.req(u, "POST", "/time/manual-web", url.Values{"target_kind": {"other"}, "description": {"Lücke"}, "started_at": {at(g.From)}, "ended_at": {at(g.To)}})
+		if rec.Code != http.StatusNoContent {
+			t.Errorf("Lücke %s–%s: %d %s", g.From, g.To, rec.Code, rec.Body.String())
+		}
+	}
+	rec := w.req(u, "POST", "/time/manual-web", url.Values{"target_kind": {"other"}, "description": {"x"}, "started_at": {at("08:30")}, "ended_at": {at("08:31")}})
+	if rec.Code != http.StatusConflict {
+		t.Errorf("in Belegung: %d %s", rec.Code, rec.Body.String())
+	}
+	if after := w.day(u, d); len(after.Free) != 0 {
+		t.Errorf("nach dem Buchen noch frei: %+v", after.Free)
+	}
+}
+
+func TestTimeDayFuture400(t *testing.T) {
+	w := newTWEnv(t)
+	u := w.person("ztdz")
+	rec := w.req(u, "GET", "/time/day?d="+tdAt(-1, 0, 0).Format("2006-01-02"), nil)
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("morgen: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestTimeDayNoDatabaseText(t *testing.T) {
+	w := newTWEnv(t)
+	u := w.person("ztdn")
+	old := timeDaySQL
+	timeDaySQL = `SELECT kaputt FROM gibt_es_nicht WHERE $1::uuid IS NOT NULL AND $2::timestamptz < $3::timestamptz`
+	t.Cleanup(func() { timeDaySQL = old })
+	rec := w.req(u, "GET", "/time/day", nil)
+	body := rec.Body.String()
+	if rec.Code != http.StatusInternalServerError || !strings.Contains(body, "Daten nicht verfügbar") {
+		t.Errorf("kaputt: %d %s", rec.Code, body)
+	}
+	for _, bad := range []string{"SQLSTATE", "ERROR:", "FEHLER:", "gibt_es_nicht"} {
+		if strings.Contains(body, bad) {
+			t.Errorf("Datenbanktext %q in %s", bad, body)
+		}
+	}
+}

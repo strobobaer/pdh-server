@@ -980,6 +980,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/checklists", h.ChecklistsPage)
 	r.Post("/faults/{id}/chat-web", h.FaultChatWeb)
 	r.Get("/time/it-assets", h.TimeITAssets) // IT-Assets zum Buchen (zeit_ziele.go)
+	r.Get("/time/day", h.TimeDayWeb)   // eigene Einträge und freie Zeit eines Tages (time_day.go)
+	r.Get("/time/refs", h.TimeRefsWeb) // Vorgänge zum Buchen (time_refs.go)
 	r.Post("/time/start-web", h.TimeStartWeb)
 	r.Post("/time/manual-web", h.TimeManualWeb)
 	r.Post("/time/{id}/stop-web", h.TimeStopWeb)
@@ -2771,6 +2773,8 @@ func timeRefLabel(t timetracking.RefType) string {
 		return "Ticket"
 	case timetracking.RefMaintenance:
 		return "Wartung"
+	case timetracking.RefTask:
+		return "Aufgabe"
 	case timetracking.RefProduction:
 		return "Sonstiges"
 	default:
@@ -5047,6 +5051,10 @@ func (h *Handler) timeTargetInput(w http.ResponseWriter, r *http.Request, in *ti
 		http.Error(w, "Typ und Bezug fehlen", http.StatusBadRequest)
 		return false
 	}
+	// Vorgang (Störung, Ticket, Aufgabe, Wartung) nur, wenn die Person ihn sehen darf (time_refs.go)
+	if !h.timeRefInput(w, r, in) {
+		return false
+	}
 	if in.Description == "" {
 		in.Description = timeRefLabel(in.RefType)
 	}
@@ -5131,6 +5139,9 @@ func (h *Handler) TimeManualWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	// festgeschrieben: ab hier nie 500 (Tätigkeit nicht gespeichert → Hinweis)
 	setNoticeHead(w, joinNotes(h.timeNoteFor(r, &res), h.timeAfterStart(r, e, in, false)))
+	if e != nil { // Kennung der neuen Buchung für „Rückgängig“ im Fenster (Status bleibt 204)
+		w.Header().Set("X-PDH-Time-Id", e.ID)
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

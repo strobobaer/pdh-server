@@ -41,6 +41,8 @@ func newTWEnv(t *testing.T) *twEnv {
 	r := chi.NewRouter()
 	r.Post("/time/start-web", w.h.TimeStartWeb)
 	r.Post("/time/manual-web", w.h.TimeManualWeb)
+	r.Get("/time/day", w.h.TimeDayWeb)
+	r.Get("/time/refs", w.h.TimeRefsWeb)
 	r.Post("/time/{id}/stop-web", w.h.TimeStopWeb)
 	r.Post("/time/{id}/edit-web", w.h.TimeEditWeb)
 	r.Delete("/time/{id}/delete-web", w.h.TimeDeleteWeb)
@@ -85,6 +87,14 @@ func (w *twEnv) reqH(uid, method, target string, form url.Values, hdr map[string
 	rec := httptest.NewRecorder()
 	w.mux.ServeHTTP(rec, withUser(r, &users.User{ID: uid, Role: users.Role(w.role)}))
 	return rec
+}
+
+// ticketFor: ein Ticket, das u angelegt hat (beteiligt) – Zeit auf Vorgänge bucht nur, wer sie sehen darf.
+func (w *twEnv) ticketFor(uid string) string {
+	w.t.Helper()
+	id := w.id(`INSERT INTO tickets (title, description, created_by) VALUES ($1, '', $2::uuid) RETURNING id::text`, "Zeit-Ticket "+w.sfx, uid)
+	w.t.Cleanup(func() { _, _ = w.pool.Exec(context.Background(), `DELETE FROM tickets WHERE id = $1::uuid`, id) })
+	return id
 }
 
 // entry legt eine Buchung direkt an (end nil = läuft).
@@ -155,7 +165,7 @@ func TestTimeStartWebStopsRunning(t *testing.T) {
 	w := newTWEnv(t)
 	u := w.person("twsr")
 	old := w.entry(u, "Montage", time.Now().Add(-30*time.Minute), nil)
-	rec := w.req(u, "POST", "/time/start-web", url.Values{"ref_type": {"ticket"}, "ref_id": {newRefUUID()}, "description": {"Neu"}})
+	rec := w.req(u, "POST", "/time/start-web", url.Values{"ref_type": {"ticket"}, "ref_id": {w.ticketFor(u)}, "description": {"Neu"}})
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("Start: %d %s", rec.Code, rec.Body.String())
 	}
@@ -176,7 +186,7 @@ func TestTimeStartWebStaleRegular(t *testing.T) {
 	w.setting(appsettings.KeyTimeRegularDayMinutes, "480")
 	u := w.person("twst")
 	old := w.entry(u, "Montage", time.Now().Add(-72*time.Hour), nil)
-	rec := w.req(u, "POST", "/time/start-web", url.Values{"ref_type": {"ticket"}, "ref_id": {newRefUUID()}})
+	rec := w.req(u, "POST", "/time/start-web", url.Values{"ref_type": {"ticket"}, "ref_id": {w.ticketFor(u)}})
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("Start: %d %s", rec.Code, rec.Body.String())
 	}
@@ -192,7 +202,7 @@ func TestTimeStartWebStaleRegular(t *testing.T) {
 func TestTimeStartWebTwice(t *testing.T) {
 	w := newTWEnv(t)
 	u := w.person("twtw")
-	form := url.Values{"ref_type": {"ticket"}, "ref_id": {newRefUUID()}}
+	form := url.Values{"ref_type": {"ticket"}, "ref_id": {w.ticketFor(u)}}
 	if rec := w.req(u, "POST", "/time/start-web", form); rec.Code != http.StatusNoContent || notice(t, rec) != "" {
 		t.Fatalf("erster Start: %d %q", rec.Code, notice(t, rec))
 	}
@@ -227,7 +237,7 @@ func TestTimeManualWebOverlap(t *testing.T) {
 	b := twBase()
 	w.entry(u, "Vorher", b, tptr(b.Add(time.Hour)))
 	form := func(s, e time.Time) url.Values {
-		return url.Values{"ref_type": {"ticket"}, "ref_id": {newRefUUID()}, "started_at": {local(s)}, "ended_at": {local(e)}}
+		return url.Values{"ref_type": {"ticket"}, "ref_id": {w.ticketFor(u)}, "started_at": {local(s)}, "ended_at": {local(e)}}
 	}
 	rec := w.req(u, "POST", "/time/manual-web", form(b.Add(30*time.Minute), b.Add(90*time.Minute)))
 	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "Die Zeit überschneidet sich mit deiner Buchung von ") {
@@ -430,7 +440,7 @@ func TestTimeRefusalNeverDatabaseText(t *testing.T) {
 		{"Start ungültiger Bezug", "POST", "/time/start-web", url.Values{"ref_type": {"ticket"}, "ref_id": {bad}}},
 		{"Start unbekannte Art", "POST", "/time/start-web", url.Values{"ref_type": {"quatsch"}, "ref_id": {newRefUUID()}}},
 		{"manuell ungültiger Bezug", "POST", "/time/manual-web", url.Values{"ref_type": {"ticket"}, "ref_id": {bad}, "started_at": {local(b.Add(5 * time.Hour))}, "ended_at": {local(b.Add(6 * time.Hour))}}},
-		{"manuell Überschneidung", "POST", "/time/manual-web", url.Values{"ref_type": {"ticket"}, "ref_id": {newRefUUID()}, "started_at": {local(b)}, "ended_at": {local(b.Add(30 * time.Minute))}}},
+		{"manuell Überschneidung", "POST", "/time/manual-web", url.Values{"ref_type": {"ticket"}, "ref_id": {w.ticketFor(u)}, "started_at": {local(b)}, "ended_at": {local(b.Add(30 * time.Minute))}}},
 		{"Stopp ungültig", "POST", "/time/" + bad + "/stop-web", nil},
 		{"Stopp beendet", "POST", "/time/" + a + "/stop-web", nil},
 		{"Ändern ungültig", "POST", "/time/" + bad + "/edit-web", url.Values{"started_at": {local(b)}}},
@@ -575,7 +585,7 @@ func TestTimeStartWebActivityAfterCommit(t *testing.T) {
 		_, _ = w.pool.Exec(bg, `DELETE FROM time_entries WHERE user_id = $1::uuid`, u)
 		_, _ = w.pool.Exec(bg, `DELETE FROM cost_activities WHERE id = $1::uuid`, act)
 	})
-	ref := newRefUUID()
+	ref := w.ticketFor(u)
 	form := url.Values{"ref_type": {"ticket"}, "ref_id": {ref}}
 	if rec := w.req(u, "POST", "/time/start-web", form); rec.Code != http.StatusNoContent {
 		t.Fatalf("erster Start: %d %s", rec.Code, rec.Body.String())
@@ -594,7 +604,7 @@ func TestTimeStartWebActivityAfterCommit(t *testing.T) {
 	setTimeActivityAfter = func(*Handler, context.Context, string, string) error { return errors.New("kaputt intern") }
 	t.Cleanup(func() { setTimeActivityAfter = old })
 	b := twBase()
-	man := url.Values{"ref_type": {"ticket"}, "ref_id": {newRefUUID()}, "activity_id": {act},
+	man := url.Values{"ref_type": {"ticket"}, "ref_id": {w.ticketFor(u)}, "activity_id": {act},
 		"started_at": {b.Add(-5 * time.Hour).Format("2006-01-02T15:04")}, "ended_at": {b.Add(-4 * time.Hour).Format("2006-01-02T15:04")}}
 	rec = w.req(u, "POST", "/time/manual-web", man)
 	if rec.Code != http.StatusNoContent || !strings.Contains(notice(t, rec), "Tätigkeit nicht gespeichert") ||
@@ -604,7 +614,7 @@ func TestTimeStartWebActivityAfterCommit(t *testing.T) {
 	if n := w.n(`time_entries WHERE user_id = $1::uuid AND ended_at IS NOT NULL AND ref_id = $2::uuid`, u, man.Get("ref_id")); n != 1 {
 		t.Errorf("manuelle Buchung fehlt (%d)", n)
 	}
-	rec = w.req(u, "POST", "/time/start-web", url.Values{"ref_type": {"ticket"}, "ref_id": {newRefUUID()}, "activity_id": {act}})
+	rec = w.req(u, "POST", "/time/start-web", url.Values{"ref_type": {"ticket"}, "ref_id": {w.ticketFor(u)}, "activity_id": {act}})
 	if rec.Code != http.StatusNoContent || !strings.Contains(notice(t, rec), "Tätigkeit nicht gespeichert") ||
 		!strings.Contains(notice(t, rec), "wurde beendet") {
 		t.Errorf("Start, Tätigkeit scheitert: %d %q %s", rec.Code, notice(t, rec), rec.Body.String())
