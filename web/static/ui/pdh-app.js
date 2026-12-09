@@ -592,6 +592,8 @@ function infraPickerReset(root){
   const focus=(target && target.value) || window.PDH_TERMINAL_INFRA || '';
   const path=focus ? findInfraPath(infraView(root), focus) : null;
   if(path){ path.forEach(id=>root.__infraExpanded.add(id)); root.__infraFocus=focus; }
+  // Typ-Ansicht (Fuhrpark): Pfad-Knoten sind nicht wählbar – aufgeklappt, damit die Treffer gleich sichtbar sind
+  if(root.dataset && root.dataset.infraTypes){ const open=ns=>(ns||[]).forEach(n=>{ if(n.pathOnly){ root.__infraExpanded.add(n.id); open(n.children); } }); open(infraView(root)); }
   infraPickerRender(root);
   if(path) scrollInfraFocus(root);
 }

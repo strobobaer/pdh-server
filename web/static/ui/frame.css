@@ -354,6 +354,7 @@ html[data-style="fluent"] .ft-time{--ft-r:var(--r-m)}
 .ft-time .ft-msg.is-bad{color:var(--err)}
 .ft-time .ft-msg:empty{min-height:0;padding:0}
 .ft-time [data-ftm-book][aria-disabled="true"]{opacity:.55;cursor:not-allowed}
+.ft-time .frame-dialog-bar [hidden]{display:none}
 @media (max-width:480px){
   .frame-dialog.ft-time{width:calc(100vw / var(--ui-scale, 1) - 16px);max-height:calc(96vh / var(--ui-scale, 1));padding:var(--sp-3) var(--sp-3) 0}
   .ft-time .ft-days{grid-template-columns:repeat(7,minmax(0,1fr))}
