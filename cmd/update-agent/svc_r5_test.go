@@ -8,35 +8,6 @@ import (
 	"time"
 )
 
-// OLLAMA_HOST wird nicht mehr ausgewertet: die laufende Version kommt nur von http://127.0.0.1:11434/api/version.
-func TestSvcOllamaVersionOnlyFixedAddress(t *testing.T) {
-	o := svcParseOllama("loaded|/usr/local/bin/ollama|active\nHOME=/x\nOLLAMA_HOST=10.0.0.5:11500\n")
-	if !o.Present || !o.Active {
-		t.Errorf("%+v", o)
-	}
-	a, f, _, _ := newSvcAgent(t)
-	f.httpBody["http://[::1]:11500/api/version"] = `{"version":"0.5.7"}`
-	f.httpBody["http://192.168.1.5:11500/api/version"] = `{"version":"0.5.7"}`
-	if v := a.svcOllamaVersion(context.Background(), f, svcOllama{Active: true}); v != "" {
-		t.Errorf("andere Adresse darf nicht gefragt werden: %q", v)
-	}
-	f.httpBody["http://127.0.0.1:11434/api/version"] = `{"version":"0.5.7"}`
-	if v := a.svcOllamaVersion(context.Background(), f, svcOllama{Active: true}); v != "0.5.7" {
-		t.Errorf("feste Adresse: %q", v)
-	}
-	if v := a.svcOllamaVersion(context.Background(), f, svcOllama{Active: false}); v != "" {
-		t.Errorf("gestoppt: %q", v)
-	}
-	// eine Antwort, die nicht wie Ollama aussieht
-	f.httpBody["http://127.0.0.1:11434/api/version"] = `{"version":"0.5.7","secret":"x"}`
-	if v := a.svcOllamaVersion(context.Background(), f, svcOllama{Active: true}); v != "" {
-		t.Errorf("fremde Antwort: %q", v)
-	}
-	f.httpBody["http://127.0.0.1:11434/api/version"] = `<html>0.5.7</html>`
-	if v := a.svcOllamaVersion(context.Background(), f, svcOllama{Active: true}); v != "" {
-		t.Errorf("kein JSON: %q", v)
-	}
-}
 func TestSvcDigestForAmbiguous(t *testing.T) {
 	want := svcImageRef{"docker.io", "n8nio/n8n", "latest"}
 	d1, d2 := "sha256:"+strings.Repeat("a", 64), "sha256:"+strings.Repeat("b", 64)
@@ -216,6 +187,7 @@ func (s svcCancelErrSrc) Tags(ctx context.Context, ref svcImageRef) ([]svcTag, b
 	s.cancel()
 	return nil, false, context.Canceled
 }
+
 // Journal und Karte: bei unerwarteten Fehlern nur feste Texte nach Fehlerart, nie der Wortlaut.
 func TestSvcErrTextFixedKinds(t *testing.T) {
 	for _, e := range []error{errors.New("Get https://user:pw@host/x?token=abc: boom"), context.DeadlineExceeded} {

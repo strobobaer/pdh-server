@@ -18,12 +18,12 @@ import (
 )
 
 const (
-	svcHubAPI     = "https://hub.docker.com"
-	svcGitHubAPI  = "https://api.github.com/repos/ollama/ollama"
-	svcHubPages   = 10
+	svcHubAPI    = "https://hub.docker.com"
+	svcGitHubAPI = "https://api.github.com/repos/ollama/ollama"
+	svcHubPages  = 10
 
 	errInternalRegistry = "Die Registry liegt in einem privaten oder internen Netz – nicht prüfbar (interne Registry)"
-	svcManifestAc = "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json"
+	svcManifestAc       = "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json"
 )
 
 type svcHTTPSource struct {
@@ -100,6 +100,7 @@ func svcGuardDial(ctx context.Context, network, addr string) (net.Conn, error) {
 
 // svcRedirectOK: jede Weiterleitung nur nach https (der Zielhost wird beim Verbinden geprüft).
 func svcRedirectOK(req *http.Request, via []*http.Request) error {
+	req.Header.Del("Authorization")
 	if len(via) > 5 || req.URL.Scheme != "https" {
 		return svcFixed("Weiterleitung nicht erlaubt")
 	}
@@ -110,6 +111,7 @@ func svcRedirectOK(req *http.Request, via []*http.Request) error {
 func (s *svcHTTPSource) clientFor(allow func(host string) bool) *http.Client {
 	cl := *s.client
 	cl.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		req.Header.Del("Authorization") // bei jeder Weiterleitung fällt der Bearer weg
 		if len(via) > 5 || (req.URL.Scheme != "https" && !s.test) || !allow(strings.ToLower(req.URL.Hostname())) {
 			return svcFixed("Weiterleitung nicht erlaubt")
 		}
@@ -124,6 +126,7 @@ func (s *svcHTTPSource) sameHost(authority string) *http.Client {
 	authority = strings.ToLower(authority)
 	cl := *s.client
 	cl.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		req.Header.Del("Authorization") // bei jeder Weiterleitung fällt der Bearer weg
 		if len(via) > 5 || (req.URL.Scheme != "https" && !s.test) || strings.ToLower(req.URL.Host) != authority {
 			return svcFixed("Weiterleitung nicht erlaubt")
 		}

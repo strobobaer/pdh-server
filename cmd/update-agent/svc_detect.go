@@ -168,14 +168,10 @@ func (a *updateAgent) svcDetect(ctx context.Context, fresh bool) ([]svcService, 
 	}
 	if !haveOllamaContainer {
 		if o, err := ops.Ollama(ctx); err == nil && o.Present {
-			// Die Version kommt von der laufenden Instanz – das Programm wird nie gestartet (der Agent läuft als root).
-			o.Version = a.svcOllamaVersion(ctx, ops, o)
-			s := svcService{Key: svcOllamaName, Title: "Ollama", Art: svcArtBinary, Ollama: o, Installed: o.Version, ProgVersion: o.Version,
-				C: svcContainer{Running: o.Active}}
-			if o.Version == "" {
-				// bleibt prüfbar: „Prüfung fehlgeschlagen“ mit Grund, nie „aktuell“
-				s.Reason = "Die Version von Ollama ist nicht lesbar (erwartet wird eine Antwort auf 127.0.0.1:11434) – nicht sicher prüfbar."
-			}
+			// Die installierte Version wird nie abgefragt: Eine Antwort auf 127.0.0.1:11434 beweist nicht, dass sie von
+			// diesem Programm stammt (jeder Benutzer kann dort lauschen), und das Programm wird nie gestartet.
+			s := svcService{Key: svcOllamaName, Title: "Ollama", Art: svcArtBinary, Ollama: o, C: svcContainer{Running: o.Active}}
+			s.Reason = "Die installierte Version von Ollama wird nicht geprüft – nicht sicher prüfbar. Die neueste Version und der Befehl stehen trotzdem da."
 			out = append(out, s)
 		}
 	}
@@ -184,26 +180,6 @@ func (a *updateAgent) svcDetect(ctx context.Context, fresh bool) ([]svcService, 
 	a.svc.statSvcs, a.svc.statAt = out, now
 	a.svc.statMu.Unlock()
 	return out, nil
-}
-
-// svcOllamaVersion fragt die laufende Instanz (nur auf diesem Rechner): GET /api/version. "" = nicht lesbar.
-func (a *updateAgent) svcOllamaVersion(ctx context.Context, ops svcOps, o svcOllama) string {
-	if !o.Active {
-		return ""
-	}
-	// Nur diese feste Adresse und der Standardport: kein Name, keine Auflösung, kein OLLAMA_HOST.
-	hctx, cancel := context.WithTimeout(ctx, 4*time.Second)
-	defer cancel()
-	code, body, err := ops.HTTPGet(hctx, "http://127.0.0.1:11434/api/version")
-	if err != nil || code != 200 {
-		return ""
-	}
-	// Ollama antwortet genau mit {"version":"x.y.z"} – alles andere ist nicht Ollama (oder nicht lesbar).
-	var m map[string]string
-	if json.Unmarshal([]byte(body), &m) != nil || len(m) != 1 || !svcVerStrictRe.MatchString(m["version"]) {
-		return ""
-	}
-	return m["version"]
 }
 
 const svcReportReason = "Dieser Container wurde nicht mit Docker Compose oder vom PDH angelegt (z. B. mit docker run) – das PDH zeigt die Version und die neueste Version an."
@@ -306,6 +282,9 @@ func (a *updateAgent) svcCheck(ctx context.Context, force bool) (string, error) 
 	// selbst; der Hintergrundlauf wartet nicht.
 	if !a.svc.checkMu.TryLock() {
 		if !force || !svcWaitLock(ctx, &a.svc.checkMu, svcCheckWait) {
+			if ctx.Err() != nil {
+				return "Prüfung abgebrochen", nil
+			}
 			return "Eine Prüfung läuft noch – die Anzeige wird gleich aktualisiert", nil
 		}
 	}
@@ -332,6 +311,11 @@ func (a *updateAgent) svcCheck(ctx context.Context, force bool) (string, error) 
 	}
 	tagCache := map[tagKey]tagRes{}
 	aborted := false
+	type svcDone struct {
+		key string
+		res svcCheckRes
+	}
+	var done []svcDone
 	for _, s := range svcs {
 		if ctx.Err() != nil {
 			aborted = true
@@ -417,33 +401,39 @@ func (a *updateAgent) svcCheck(ctx context.Context, force bool) (string, error) 
 			aborted = true
 			break
 		}
-		key, res := s.Key, res
-		a.svcStateUpdate(func(sst *svcState) {
-			e := a.svcEntryOf(sst, key)
-			if res.Err != "" {
-				// Ein Fehlschlag ersetzt das frühere Ergebnis ganz (kein altes Ziel, kein Schild, keine Befehle) und
-				// ändert nichts an FirstSeen.
-				e.Check = svcCheckRes{At: res.At, Err: res.Err, ForInst: res.ForInst, ForID: res.ForID, ForRef: res.ForRef}
-				return
-			}
-			for _, v := range []string{res.Latest, res.SameMajor} {
-				if v != "" {
-					if _, seen := e.FirstSeen[v]; !seen {
-						e.FirstSeen[v] = now
-					}
-				}
-			}
-			if res.NewDigest != "" && res.NewDigest != res.LocalDig {
-				dk := "digest:" + svcShortDigest(res.NewDigest)
-				if _, seen := e.FirstSeen[dk]; !seen {
-					e.FirstSeen[dk] = now
-				}
-			}
-			e.Check = res
-		})
+		done = append(done, svcDone{s.Key, res})
 	}
 	if ctx.Err() != nil { // auch der Abbruch während der letzten Abfrage zählt
 		aborted = true
+	}
+	if !aborted && len(done) > 0 {
+		// Alles oder nichts: gespeichert wird erst, wenn der ganze Lauf durch ist.
+		a.svcStateUpdate(func(sst *svcState) {
+			for _, d := range done {
+				res := d.res
+				e := a.svcEntryOf(sst, d.key)
+				if res.Err != "" {
+					// Ein Fehlschlag ersetzt das frühere Ergebnis ganz (kein altes Ziel, kein Schild, keine Befehle) und
+					// ändert nichts an FirstSeen.
+					e.Check = svcCheckRes{At: res.At, Err: res.Err, ForInst: res.ForInst, ForID: res.ForID, ForRef: res.ForRef}
+					continue
+				}
+				for _, v := range []string{res.Latest, res.SameMajor} {
+					if v != "" {
+						if _, seen := e.FirstSeen[v]; !seen {
+							e.FirstSeen[v] = now
+						}
+					}
+				}
+				if res.NewDigest != "" && res.NewDigest != res.LocalDig {
+					dk := "digest:" + svcShortDigest(res.NewDigest)
+					if _, seen := e.FirstSeen[dk]; !seen {
+						e.FirstSeen[dk] = now
+					}
+				}
+				e.Check = res
+			}
+		})
 	}
 	if force && !aborted { // der Mindestabstand gilt nur für eine vollständige Prüfung per Knopf
 		a.svc.checkAt = now
@@ -465,6 +455,19 @@ func svcRefKey(s svcService) string {
 
 // svcPickRelease wählt die neueste Version von Ollama nach der installierten.
 func (a *updateAgent) svcPickRelease(s svcService, rels []svcRelease, res *svcCheckRes) {
+	if s.Installed == "" {
+		// Installierte Version unbekannt: nur die neueste Veröffentlichung nennen (der Zustand bleibt „nicht sicher prüfbar“).
+		var best svcVer
+		for _, r := range rels {
+			if v, ok := svcParseVer(r.Version); ok && (res.Latest == "" || svcVerLess(best, v)) {
+				res.Latest, res.LatestAt, best = r.Version, r.Published, v
+			}
+		}
+		if res.Latest == "" {
+			res.Err = "Von GitHub kam keine lesbare Veröffentlichung von Ollama – nicht sicher prüfbar"
+		}
+		return
+	}
 	rv, ok := svcParseVer(s.Installed)
 	if !ok {
 		res.Err = "Die installierte Version von Ollama ist nicht lesbar"
@@ -501,24 +504,24 @@ const (
 )
 
 type svcItemView struct {
-	Key         string        `json:"key"`
-	Title       string        `json:"title"`
-	Art         string        `json:"art"`
-	Reason      string        `json:"reason"`
-	Image       string        `json:"image"`
-	Running     bool          `json:"running"`
-	Installed   string        `json:"installed"`
-	ProgVersion string        `json:"prog_version"`
-	Latest      string        `json:"latest"`
-	LatestAt    time.Time     `json:"latest_at"`
-	Target      string        `json:"target"` // Version, auf die der Befehl lautet
-	Moving      bool          `json:"moving"`
-	Major       bool          `json:"major"`
-	State       string        `json:"state"`
-	CheckedAt   time.Time     `json:"checked_at"`
-	CheckErr    string        `json:"check_err"`
-	Steps       []svcCmdStep  `json:"steps"`     // fertiger Befehl bzw. Schritte (nur bei neuer Version)
-	StepsErr    string        `json:"steps_err"` // z. B. „Befehl nicht sicher darstellbar“
+	Key         string       `json:"key"`
+	Title       string       `json:"title"`
+	Art         string       `json:"art"`
+	Reason      string       `json:"reason"`
+	Image       string       `json:"image"`
+	Running     bool         `json:"running"`
+	Installed   string       `json:"installed"`
+	ProgVersion string       `json:"prog_version"`
+	Latest      string       `json:"latest"`
+	LatestAt    time.Time    `json:"latest_at"`
+	Target      string       `json:"target"` // Version, auf die der Befehl lautet
+	Moving      bool         `json:"moving"`
+	Major       bool         `json:"major"`
+	State       string       `json:"state"`
+	CheckedAt   time.Time    `json:"checked_at"`
+	CheckErr    string       `json:"check_err"`
+	Steps       []svcCmdStep `json:"steps"`     // fertiger Befehl bzw. Schritte (nur bei neuer Version)
+	StepsErr    string       `json:"steps_err"` // z. B. „Befehl nicht sicher darstellbar“
 }
 
 type svcStatusResp struct {
@@ -619,6 +622,9 @@ func (a *updateAgent) svcView(s svcService, e *svcEntry) svcItemView {
 		v.State = svcStGestoppt
 	default:
 		v.State = svcStAktuell
+	}
+	if s.Art == svcArtBinary && s.Installed == "" && v.Target != "" {
+		v.State = svcStMelden // neueste Version und Befehl stehen da; „aktuell“ oder „Update verfügbar“ sagt die Karte nicht
 	}
 	if v.Target != "" {
 		v.Steps, v.StepsErr = a.svcSteps(s, v.Target)

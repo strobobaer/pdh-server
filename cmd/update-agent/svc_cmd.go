@@ -24,6 +24,9 @@ type svcCmdStep struct {
 
 const svcCmdUnsafe = "Befehl nicht sicher darstellbar"
 
+// svcComposeHint: Ordner und Dateien des Befehls stammen aus den Angaben (Labels) des Containers.
+const svcComposeHint = "Ordner und Dateien stammen aus den Angaben des Containers – vor dem Ausführen prüfen."
+
 // svcQuoter setzt Werte in einfache Anführungszeichen. Steuerzeichen, Zeilenumbrüche und ungültiges UTF-8 machen den
 // ganzen Befehl unbrauchbar (bad).
 type svcQuoter struct{ bad bool }
@@ -122,8 +125,9 @@ func (a *updateAgent) svcSteps(s svcService, target string) ([]svcCmdStep, strin
 		base := "cd " + q.q(c.WorkingDir) + " && " + cmp
 		svc := q.arg(c.Service)
 		pull := svcCmdStep{Label: "Neues Image laden und Dienst neu starten", Cmd: base + " pull -- " + svc + " && " + cmp + " up -d --no-deps -- " + svc}
+		pull.Text = svcComposeHint
 		if moving {
-			pull.Text = svcMovingHint(s.Ref.Tag)
+			pull.Text += " " + svcMovingHint(s.Ref.Tag)
 		} else {
 			neu := svcImageWithTag(c.Image, s.Ref.Tag, target)
 			files := "der Compose-Datei"
@@ -160,15 +164,16 @@ func (a *updateAgent) svcSteps(s svcService, target string) ([]svcCmdStep, strin
 				return nil, svcCmdUnsafe
 			}
 			from := "^FROM codercom/code-server:[0-9.]* AS codeserver"
-			// EIN Befehl: jeder Teil läuft nur, wenn der davor gelungen ist; zuletzt prüft er, dass das gebaute Image die
-			// Zielversion nennt (Label des Images – dafür wird kein Container gestartet).
+			// EIN Befehl: jeder Teil läuft nur, wenn der davor gelungen ist; vor dem Start prüft er, dass das gebaute Image die
+			// Zielversion meldet (exakter Vergleich des ersten Feldes von code-server --version), bevor das Skript startet.
 			steps = append(steps,
 				svcCmdStep{Label: "code-server auf Version " + target + " bringen",
 					Cmd: cd + "grep -q " + q.q(from) + " Dockerfile && sudo sed -i " + q.q("s|"+from+"|FROM codercom/code-server:"+target+" AS codeserver|") + " Dockerfile" +
 						" && grep -q " + q.q("^FROM codercom/code-server:"+target+" AS codeserver") + " Dockerfile" +
-						" && sudo bash scripts/install-code-server.sh" +
-						` && sudo docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' pdh-codeserver:local | grep -qF -- ` + q.q(target),
-					Text: "Ändert die Zeile ‚FROM codercom/code-server:… AS codeserver‘ in der Datei Dockerfile des PDH-Ordners, baut code-server neu und startet es (das Skript behält den Port und die Einstellungen, Volume pdh_codeserver). Jeder Teil läuft nur, wenn der davor gelungen ist; am Ende prüft der Befehl, dass das gebaute Image die Version " + target + " nennt, sonst endet er mit einem Fehler. Findet er die Zeile im Dockerfile nicht, ändert er nichts. Ein späteres PDH-Update kann die Zeile wieder auf die Vorgabe des PDH setzen. Die Daten liegen im Volume und bleiben erhalten; sichere sie vorher nach dem Handbuch."},
+						" && sudo docker build -q --target codeserver -t pdh-codeserver:pruefung . >/dev/null" +
+						" && [ \"$(sudo docker run --rm --entrypoint code-server pdh-codeserver:pruefung --version | awk 'NR==1{print $1}')\" = " + q.q(target) + " ]" +
+						" && sudo bash scripts/install-code-server.sh",
+					Text: "Ändert die Zeile ‚FROM codercom/code-server:… AS codeserver‘ in der Datei Dockerfile des PDH-Ordners, baut code-server neu, prüft VOR dem Start, dass das neue Image genau die Version " + target + " meldet (erstes Feld von code-server --version; dafür läuft kurz ein Wegwerf-Container, das Abbild „pdh-codeserver:pruefung“ bleibt zurück), und startet es erst dann (das Skript behält den Port und die Einstellungen, Volume pdh_codeserver). Jeder Teil läuft nur, wenn der davor gelungen ist; stimmt die Version nicht, endet der Befehl vor dem Start mit einem Fehler und das laufende code-server bleibt unberührt. Findet er die Zeile im Dockerfile nicht, ändert er nichts. Ein späteres PDH-Update kann die Zeile wieder auf die Vorgabe des PDH setzen. Die Daten liegen im Volume und bleiben erhalten; sichere sie vorher nach dem Handbuch."},
 				svcCmdStep{Label: "Falls ein PDH-Update wegen der geänderten Datei Dockerfile meldet", Cmd: cd + "sudo git checkout -- Dockerfile", Optional: true})
 		default:
 			return nil, "Für diesen Dienst gibt es keinen fertigen Befehl – bitte nach dem Handbuch aktualisieren"

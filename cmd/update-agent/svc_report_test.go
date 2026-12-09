@@ -22,32 +22,21 @@ func TestSvcParseOllama(t *testing.T) {
 	}
 }
 
-// Die Version von Ollama kommt nur von der laufenden Instanz (HTTP) – das Programm wird nie gestartet; eine Instanz
-// auf anderem Port wird dort gefragt; ohne Antwort „Prüfung fehlgeschlagen“, nie „aktuell“.
-func TestSvcOllamaVersionFromInstanceOnly(t *testing.T) {
+// Die installierte Version von Ollama wird nie abgefragt (auch nicht bei einer Antwort auf 127.0.0.1:11434): „nicht
+// sicher prüfbar“, aber mit neuester Version und Befehl.
+func TestSvcOllamaInstalledNeverQueried(t *testing.T) {
 	a, f, src, _ := newSvcAgent(t)
 	f.ollama = svcOllama{Present: true, Active: true}
-	f.httpBody["http://127.0.0.1:11434/api/version"] = `{"version":"0.5.7"}`
-	src.releases = []svcRelease{{Version: "0.5.7"}}
+	f.ollamaV = "0.5.7"
+	src.releases = []svcRelease{{Version: "0.5.7"}, {Version: "0.6.1"}}
 	_, _ = a.svcCheck(context.Background(), true)
 	it := svcView1(t, a, "ollama")
-	if it.Installed != "0.5.7" || it.State != svcStAktuell {
-		t.Errorf("Instanz auf 127.0.0.1:11434: %+v", it)
+	if it.Installed != "" || it.State != svcStMelden || it.Target != "0.6.1" || len(it.Steps) == 0 || it.Reason == "" {
+		t.Errorf("Ollama: %+v", it)
 	}
-	// keine Antwort der Instanz
-	delete(f.httpBody, "http://127.0.0.1:11434/api/version")
-	a.svc.statAt = time.Time{}
-	a.svc.checkAt = time.Time{}
-	_, _ = a.svcCheck(context.Background(), true)
-	it = svcView1(t, a, "ollama")
-	if it.State != svcStFehler || it.Installed != "" {
-		t.Errorf("ohne Antwort: %+v", it)
-	}
-	// angehaltene Einheit: kein Abruf
-	f.ollama = svcOllama{Present: true, Active: false}
-	a.svc.statAt = time.Time{}
-	if it := svcView1(t, a, "ollama"); it.State == svcStAktuell || it.Installed != "" {
-		t.Errorf("angehalten: %+v", it)
+	r := a.svcBuildStatus(context.Background(), false)
+	if r.Unsure != 1 || r.Newer != 0 {
+		t.Errorf("zählt als unsicher, nicht als Update: %+v", r)
 	}
 }
 func svcSetup(t *testing.T) (*updateAgent, *svcFakeOps, *svcFakeSrc, *time.Time) {
@@ -123,8 +112,8 @@ func TestSvcCheckAndNewer(t *testing.T) {
 // Kann die Abfrage nichts lesen, steht „Prüfung fehlgeschlagen“ – nie „aktuell“.
 func TestSvcCheckFailedIsNotCurrent(t *testing.T) {
 	for name, setup := range map[string]func(*svcFakeSrc){
-		"Fehler":       func(s *svcFakeSrc) { s.err = errors.New("x") },
-		"keine Tags":   func(s *svcFakeSrc) { s.tags = map[string][]svcTag{} },
+		"Fehler":     func(s *svcFakeSrc) { s.err = errors.New("x") },
+		"keine Tags": func(s *svcFakeSrc) { s.tags = map[string][]svcTag{} },
 	} {
 		a, _, src, _ := svcSetup(t)
 		setup(src)
@@ -147,7 +136,7 @@ func TestSvcCheckFailedIsNotCurrent(t *testing.T) {
 	a.svc.checkAt = time.Time{}
 	_, _ = a.svcCheck(context.Background(), true)
 	it := svcView1(t, a, "ollama")
-	if it.Target != "0.6.1" || it.State != svcStNeu || len(it.Steps) != 2 || !strings.Contains(it.Steps[0].Cmd, "OLLAMA_VERSION='0.6.1'") {
+	if it.Target != "0.6.1" || it.State != svcStMelden || len(it.Steps) != 2 || !strings.Contains(it.Steps[0].Cmd, "OLLAMA_VERSION='0.6.1'") {
 		t.Errorf("Ollama: %+v", it)
 	}
 }
@@ -298,8 +287,9 @@ func TestSvcStepsPerArt(t *testing.T) {
 	for _, st := range steps {
 		if strings.Contains(st.Cmd, "install-code-server.sh") {
 			n++
-			if !strings.Contains(st.Cmd, "sed -i ") || !strings.Contains(st.Cmd, " && sudo bash scripts/install-code-server.sh && ") ||
-				!strings.Contains(st.Cmd, "docker image inspect") || !strings.HasSuffix(st.Cmd, "| grep -qF -- '4.99.0'") {
+			if !strings.Contains(st.Cmd, "sed -i ") || !strings.HasSuffix(st.Cmd, " && sudo bash scripts/install-code-server.sh") ||
+				!strings.Contains(st.Cmd, "--version | awk") || !strings.Contains(st.Cmd, "= '4.99.0' ]") ||
+				strings.Index(st.Cmd, "docker build") > strings.Index(st.Cmd, "--version") || strings.Index(st.Cmd, "--version") > strings.Index(st.Cmd, "install-code-server.sh") {
 				t.Errorf("code-server: kein verketteter Befehl mit Versionsprüfung: %q", st.Cmd)
 			}
 		}
@@ -348,10 +338,10 @@ func TestSvcStepsMaliciousNames(t *testing.T) {
 		c := svcContainer{Name: "d", Image: "n8nio/n8n:1.70.0", Project: "p", Service: "s", WorkingDir: "/srv/a", ConfigFiles: []string{"/srv/a/c.yml"},
 			Mounts: []svcMount{{Type: "volume", Source: "/var/lib/docker/volumes/v/_data", Dest: "/d", RW: true}}}
 		for field, set := range map[string]func(*svcContainer){
-			"Projekt":   func(c *svcContainer) { c.Project = e },
-			"Dienst":    func(c *svcContainer) { c.Service = e },
-			"Ordner":    func(c *svcContainer) { c.WorkingDir = "/srv/" + e },
-			"Datei":     func(c *svcContainer) { c.ConfigFiles = []string{"/srv/" + e} },
+			"Projekt":    func(c *svcContainer) { c.Project = e },
+			"Dienst":     func(c *svcContainer) { c.Service = e },
+			"Ordner":     func(c *svcContainer) { c.WorkingDir = "/srv/" + e },
+			"Datei":      func(c *svcContainer) { c.ConfigFiles = []string{"/srv/" + e} },
 			"Einhängung": func(c *svcContainer) { c.Mounts[0].Source = "/var/lib/docker/volumes/" + e },
 		} {
 			cc := c
