@@ -47,6 +47,24 @@ CREATE TABLE IF NOT EXISTS sso_nextcloud_used (
 );
 CREATE INDEX IF NOT EXISTS idx_sso_nextcloud_used_exp ON sso_nextcloud_used (expires_at);
 
+-- Stand des Anbieters: zählt bei jedem Wechsel von Aussteller oder Mandant hoch. Ein laufender Rückruf
+-- schreibt seine Bindung nur, wenn der Stand noch derselbe ist.
+ALTER TABLE sso_providers ADD COLUMN IF NOT EXISTS rev integer NOT NULL DEFAULT 1;
+
+-- Kartensitzung am Terminal: wurde sie mit Benutzer und Kennwort gestartet? Unter „Nur SSO“ öffnet das kein PDH.
+ALTER TABLE terminal_card_sessions ADD COLUMN IF NOT EXISTS via_password boolean NOT NULL DEFAULT false;
+
+-- Nextcloud-Benutzerkennung eindeutig (Anmeldung per SSO aus Nextcloud ordnet darüber zu). Gibt es schon Dubletten,
+-- bleibt der Index aus (Warnung im Protokoll der Migration); die Anmeldung lehnt mehrdeutige Kennungen ohnehin ab.
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM users WHERE coalesce(nextcloud_user_id, '') <> '' GROUP BY nextcloud_user_id HAVING count(*) > 1) THEN
+        RAISE WARNING 'users.nextcloud_user_id hat Dubletten – eindeutiger Index nicht angelegt; Dubletten bereinigen und Index users_nextcloud_user_id_uniq von Hand anlegen';
+    ELSE
+        CREATE UNIQUE INDEX IF NOT EXISTS users_nextcloud_user_id_uniq ON users (nextcloud_user_id) WHERE coalesce(nextcloud_user_id, '') <> '';
+    END IF;
+END $$;
+
 -- Ausnahme von „Nur SSO“ je Benutzer.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS sso_password_exempt boolean NOT NULL DEFAULT false;
 

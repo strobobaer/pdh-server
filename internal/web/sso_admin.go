@@ -50,6 +50,13 @@ func (h *Handler) ssoAdminAll(r *http.Request) bool {
 	return all
 }
 
+// ssoSystemUserMayChange: die Eigenschaft „Systembenutzer“ (eines Kontos) ändern oder beim Anlegen setzen.
+// Solange „Nur SSO“ an ist, nur mit system.sso überall – sonst wie bisher für alle, die Benutzer verwalten
+// (kein Aussperren von Benutzerverwaltern). Gilt für Oberfläche und Schnittstelle.
+func (h *Handler) ssoSystemUserMayChange(r *http.Request) bool {
+	return !h.ssoOnlyFlag(r.Context()) || h.ssoAdminAll(r)
+}
+
 type ssoProviderView struct {
 	ssoProvider
 	Complete, Checked, SecretSet, Stale bool
@@ -136,7 +143,7 @@ func (h *Handler) ssoAdminData(r *http.Request) SSOAdminData {
 	d.NCAllowed = h.appSetting(ctx, ssoSettingNCOK, "0") == "1"
 	d.Mirror = h.Mirror().On
 	holders := map[string]bool{}
-	for _, id := range h.usersWithPerm(ctx, permSSO, "") {
+	for _, id := range h.ssoHolders(ctx) {
 		holders[id] = true
 	}
 	d.Exempt, d.Candidates = h.ssoUserLists(ctx, holders)
@@ -316,16 +323,13 @@ func (h *Handler) SSOProviderSave(w http.ResponseWriter, r *http.Request) {
 		_ = h.db.QueryRow(ctx, `SELECT client_secret FROM sso_providers WHERE id = $1::uuid`, cur.ID).Scan(&encSecret)
 	}
 	changedIdentity := !have || cur.Issuer != issuer || cur.ClientID != clientID || secretChanged
-	if have && cur.Issuer != issuer {
-		var n int
-		_ = h.db.QueryRow(ctx, `SELECT count(*) FROM sso_identities WHERE provider_id = $1::uuid`, cur.ID).Scan(&n)
-		if n > 0 && r.FormValue("confirm_reset") != "1" {
+	issuerChanged := have && cur.Issuer != issuer
+	nBound := 0
+	if issuerChanged {
+		_ = h.db.QueryRow(ctx, `SELECT count(*) FROM sso_identities WHERE provider_id = $1::uuid`, cur.ID).Scan(&nBound)
+		if nBound > 0 && r.FormValue("confirm_reset") != "1" {
 			ssoAdminRedirect(w, r, "needreset")
 			return
-		}
-		if n > 0 {
-			_, _ = h.db.Exec(ctx, `DELETE FROM sso_identities WHERE provider_id = $1::uuid`, cur.ID)
-			authLog(r, true, "sso-einstellung", label, uid, "", fmt.Sprintf("issuer gewechselt: %d verbindungen gelöscht", n))
 		}
 	}
 	if enabled && (changedIdentity || !h.ssoChecked(cur)) {
@@ -341,13 +345,39 @@ func (h *Handler) SSOProviderSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if have {
-		_, err := h.db.Exec(ctx, `UPDATE sso_providers SET label=$2, issuer=$3, client_id=$4, client_secret=$5, email_match=$6, email_domains=$7,
-			prompt_login=$8, rp_logout=$9, enabled=$10, updated_at=now(), updated_by=$11::uuid,
-			checked_at = CASE WHEN $12 THEN NULL ELSE checked_at END, checked_fp = CASE WHEN $12 THEN '' ELSE checked_fp END
-			WHERE id = $1::uuid`, cur.ID, label, issuer, clientID, encSecret, emailMatch, domains, prompt, rp, enabled, uid, changedIdentity)
+		// Löschen der Bindungen und Speichern in einer Transaktion mit gesperrter Zeile; der Stand (rev) zählt bei
+		// einem Wechsel des Ausstellers hoch – ein laufender Rückruf schreibt dann keine Bindung mehr (ssoSaveBinding).
+		tx, err := h.db.Begin(ctx)
 		if err != nil {
 			ssoAdminRedirect(w, r, "invalid")
 			return
+		}
+		defer tx.Rollback(ctx) //nolint:errcheck
+		var lockedIssuer string
+		if err := tx.QueryRow(ctx, `SELECT issuer FROM sso_providers WHERE id = $1::uuid FOR UPDATE`, cur.ID).Scan(&lockedIssuer); err != nil || lockedIssuer != cur.Issuer {
+			ssoAdminRedirect(w, r, "invalid") // inzwischen von anderer Seite geändert
+			return
+		}
+		if issuerChanged && nBound > 0 {
+			if _, err := tx.Exec(ctx, `DELETE FROM sso_identities WHERE provider_id = $1::uuid`, cur.ID); err != nil {
+				ssoAdminRedirect(w, r, "invalid")
+				return
+			}
+		}
+		if _, err := tx.Exec(ctx, `UPDATE sso_providers SET label=$2, issuer=$3, client_id=$4, client_secret=$5, email_match=$6, email_domains=$7,
+			prompt_login=$8, rp_logout=$9, enabled=$10, updated_at=now(), updated_by=$11::uuid,
+			checked_at = CASE WHEN $12 THEN NULL ELSE checked_at END, checked_fp = CASE WHEN $12 THEN '' ELSE checked_fp END,
+			rev = CASE WHEN $13 THEN rev + 1 ELSE rev END
+			WHERE id = $1::uuid`, cur.ID, label, issuer, clientID, encSecret, emailMatch, domains, prompt, rp, enabled, uid, changedIdentity, issuerChanged); err != nil {
+			ssoAdminRedirect(w, r, "invalid")
+			return
+		}
+		if err := tx.Commit(ctx); err != nil {
+			ssoAdminRedirect(w, r, "invalid")
+			return
+		}
+		if issuerChanged && nBound > 0 {
+			authLog(r, true, "sso-einstellung", label, uid, "", fmt.Sprintf("issuer gewechselt: %d verbindungen gelöscht", nBound))
 		}
 	} else {
 		if _, err := h.db.Exec(ctx, `INSERT INTO sso_providers (kind, label, issuer, client_id, client_secret, email_match, email_domains, prompt_login, rp_logout, enabled, updated_by)
@@ -467,6 +497,7 @@ func (h *Handler) SSOOnlySave(w http.ResponseWriter, r *http.Request) {
 	if r.FormValue("on") != "1" {
 		_ = h.setAppSetting(ctx, ssoSettingOnly, "0")
 		_ = h.setAppSetting(ctx, ssoSettingOutageSince, "")
+	_ = h.setAppSetting(ctx, ssoSettingOutageFails, "")
 		_ = h.setAppSetting(ctx, ssoSettingOutageOpen, "")
 		authLog(r, true, "sso-einstellung", "nur-sso", uid, "", "ausgeschaltet")
 		ssoAdminRedirect(w, r, "onlyoff")
@@ -491,12 +522,63 @@ func (h *Handler) ssoLastExemptHolder(ctx context.Context, uid string) bool {
 	if !h.ssoOnlyFlag(ctx) {
 		return false
 	}
-	for _, id := range h.usersWithPerm(ctx, permSSO, "") {
+	for _, id := range h.ssoHolders(ctx) {
 		if id != uid && h.ssoExempt(ctx, id) {
 			return false
 		}
 	}
 	return h.ssoExempt(ctx, uid)
+}
+
+// ssoHolders: aktive Personen mit dem Recht system.sso in allen Abteilungen („überall“).
+func (h *Handler) ssoHolders(ctx context.Context) []string {
+	var out []string
+	if h.rbac == nil {
+		return nil
+	}
+	for _, id := range h.usersWithPerm(ctx, permSSO, "") {
+		u, err := h.userByID(ctx, id)
+		if err != nil || u == nil {
+			continue
+		}
+		if all, _ := h.rbac.Scope(id, string(u.Role), permSSO); all {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// ssoSoleHolder: bei „Nur SSO“ die einzige aktive Ausnahme mit dem Recht system.sso (id, Rolle).
+func (h *Handler) ssoSoleHolder(ctx context.Context) (id, role string, ok bool) {
+	if !h.ssoOnlyFlag(ctx) {
+		return "", "", false
+	}
+	var found []string
+	for _, hid := range h.ssoHolders(ctx) {
+		if h.ssoExempt(ctx, hid) {
+			found = append(found, hid)
+		}
+	}
+	if len(found) != 1 {
+		return "", "", false
+	}
+	u, err := h.userByID(ctx, found[0])
+	if err != nil || u == nil {
+		return "", "", false
+	}
+	return found[0], string(u.Role), true
+}
+
+// ssoRightsGuard: Änderungen an Rolle und Rechten dürfen bei „Nur SSO“ die letzte Ausnahme mit system.sso nicht
+// entziehen (sonst gibt es niemanden mehr, der den Schalter wieder ausschalten kann). Beantwortet die Anfrage selbst.
+// userID leer = Rollenänderung für die ganze Rolle roleKey.
+func (h *Handler) ssoRightsGuard(w http.ResponseWriter, ctx context.Context, userID, roleKey string) bool {
+	id, role, ok := h.ssoSoleHolder(ctx)
+	if !ok || (userID != "" && userID != id) || (userID == "" && roleKey != role) {
+		return true
+	}
+	http.Error(w, ssoAdminMsgs["lastexempt"], http.StatusConflict)
+	return false
 }
 
 // SSOExemptSave: POST /admin/sso/exempt – Ausnahme von „Nur SSO“ setzen oder entfernen.
@@ -606,6 +688,8 @@ func (h *Handler) SSOProviderCheck(w http.ResponseWriter, r *http.Request) {
 	add(true, "Discovery erreichbar", "")
 	add(d.Issuer == issuer, "Aussteller stimmt genau überein", "")
 	add(d.AuthURL != "" && d.TokenURL != "" && d.JWKSURI != "", "Endpunkte vollständig", "")
+	add(ssoEndpointOK(issuer, d.AuthURL) && ssoEndpointOK(issuer, d.TokenURL) && ssoEndpointOK(issuer, d.JWKSURI),
+		"Endpunkte nur über https und auf dem Host des Ausstellers", "")
 	if len(d.CodeChallengeMethods) > 0 {
 		s256 := false
 		for _, m := range d.CodeChallengeMethods {
@@ -635,22 +719,42 @@ func (h *Handler) SSOProviderCheck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Grün: Tenant-/Aussteller-Wechsel braucht Bestätigung, dann Ergebnis speichern.
-	if p.isEntra() && p.TenantGUID != "" && !strings.EqualFold(p.TenantGUID, newGUID) {
-		var n int
-		_ = h.db.QueryRow(ctx, `SELECT count(*) FROM sso_identities WHERE provider_id = $1::uuid`, p.ID).Scan(&n)
-		if n > 0 && r.FormValue("confirm_reset") != "1" {
+	tenantChanged := p.isEntra() && p.TenantGUID != "" && !strings.EqualFold(p.TenantGUID, newGUID)
+	nBound := 0
+	if tenantChanged {
+		_ = h.db.QueryRow(ctx, `SELECT count(*) FROM sso_identities WHERE provider_id = $1::uuid`, p.ID).Scan(&nBound)
+		if nBound > 0 && r.FormValue("confirm_reset") != "1" {
 			ssoAdminRedirect(w, r, "needreset")
 			return
-		}
-		if n > 0 {
-			_, _ = h.db.Exec(ctx, `DELETE FROM sso_identities WHERE provider_id = $1::uuid`, p.ID)
-			authLog(r, true, "sso-einstellung", p.Label, getUser(r).ID, "", fmt.Sprintf("tenant gewechselt: %d verbindungen gelöscht", n))
 		}
 	}
 	p.TenantGUID = newGUID
 	fp := h.ssoFingerprint(p)
-	if _, err := h.db.Exec(ctx, `UPDATE sso_providers SET tenant_guid = $2, checked_at = now(), checked_fp = $3, updated_at = now() WHERE id = $1::uuid`, p.ID, newGUID, fp); err != nil {
+	// Bindungen löschen, Mandant speichern und Stand hochzählen in einer Transaktion (ssoSaveBinding prüft den Stand).
+	if err := func() error {
+		tx, err := h.db.Begin(ctx)
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback(ctx) //nolint:errcheck
+		var lock string
+		if err := tx.QueryRow(ctx, `SELECT id::text FROM sso_providers WHERE id = $1::uuid FOR UPDATE`, p.ID).Scan(&lock); err != nil {
+			return err
+		}
+		if tenantChanged && nBound > 0 {
+			if _, err := tx.Exec(ctx, `DELETE FROM sso_identities WHERE provider_id = $1::uuid`, p.ID); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.Exec(ctx, `UPDATE sso_providers SET tenant_guid = $2, checked_at = now(), checked_fp = $3, updated_at = now(),
+			rev = CASE WHEN $4 THEN rev + 1 ELSE rev END WHERE id = $1::uuid`, p.ID, newGUID, fp, tenantChanged); err != nil {
+			return err
+		}
+		return tx.Commit(ctx)
+	}(); err != nil {
 		add(false, "Ergebnis speichern", "")
+	} else if tenantChanged && nBound > 0 {
+		authLog(r, true, "sso-einstellung", p.Label, getUser(r).ID, "", fmt.Sprintf("tenant gewechselt: %d verbindungen gelöscht", nBound))
 	}
 	ssoForgetCache(p.ID)
 	h.ssoRenderCheck(w, r, p.ID, items)

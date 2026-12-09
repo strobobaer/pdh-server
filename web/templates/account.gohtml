@@ -33,7 +33,7 @@
 {{if or .SSORows .SSOMsg}}
 <div class="card" style="max-width:680px;margin-bottom:14px" id="account-sso">
   <div class="card-title"><i class="ti ti-key"></i> {{t "Anmeldung per SSO"}}</div>
-  {{if .SSOMsg}}<p role="status" style="font-size:13px;margin-bottom:8px">{{.SSOMsg}}</p>{{end}}
+  {{if .SSOMsg}}<p role="status" style="font-size:13px;margin-bottom:8px">{{t .SSOMsg}}</p>{{end}}
   <p style="font-size:13px;color:var(--muted);margin-bottom:8px">{{t "Verbinde dein PDH-Konto einmal mit dem Firmenkonto. Danach meldest du dich mit einem Klick an der Anmeldeseite an."}}</p>
   {{range .SSORows}}<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0">
     <div style="flex:1 1 220px;min-width:0"><b>{{.Label}}</b>{{if .Bound}}<div style="font-size:13px;color:var(--muted)">{{.Identity}} · {{t "verbunden seit"}} {{.Since}}</div>{{end}}</div>

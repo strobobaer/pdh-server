@@ -54,7 +54,9 @@ func (h *Handler) NextcloudSSO(w http.ResponseWriter, r *http.Request) {
 		deny(http.StatusBadRequest, "invalid timestamp", "zeitstempel ungültig", "")
 		return
 	}
-	if age := time.Since(time.Unix(ts, 0)); age < -2*time.Minute || age > 2*time.Minute {
+	// Der Link kommt als Weiterleitung aus Nextcloud (anderer Ursprung): er lässt sich nicht an den
+	// anfordernden Browser binden. Deshalb nur einmal gültig und sehr kurz (höchstens 60 s alt).
+	if age := time.Since(time.Unix(ts, 0)); age < -30*time.Second || age > 60*time.Second {
 		deny(http.StatusUnauthorized, "sso request expired", "link abgelaufen", "")
 		return
 	}
@@ -77,11 +79,17 @@ func (h *Handler) NextcloudSSO(w http.ResponseWriter, r *http.Request) {
 		deny(http.StatusUnauthorized, "sso link already used", "link schon verwendet", "")
 		return
 	}
+	// Genau ein Konto: gibt es zwei mit derselben Kennung (auch inaktive oder Systembenutzer), wird abgelehnt.
 	var uid string
-	err = h.db.QueryRow(ctx, `SELECT id::text FROM users WHERE active AND NOT is_system_user AND nextcloud_user_id = $1
-		ORDER BY nextcloud_synced DESC, updated_at DESC LIMIT 1`, user).Scan(&uid)
-	if err != nil {
-		deny(http.StatusForbidden, "pdh user not found or inactive", "kein konto mit dieser nextcloud-kennung", "")
+	var n int
+	err = h.db.QueryRow(ctx, `SELECT count(*), coalesce(min(id::text) FILTER (WHERE active AND NOT is_system_user), '')
+		FROM users WHERE nextcloud_user_id = $1`, user).Scan(&n, &uid)
+	if err != nil || n != 1 || uid == "" {
+		reason := "kein konto mit dieser nextcloud-kennung"
+		if n > 1 {
+			reason = "nextcloud-kennung mehrdeutig"
+		}
+		deny(http.StatusForbidden, "pdh user not found or inactive", reason, "")
 		return
 	}
 	pdhUser, err := h.users.GetByID(ctx, uid)

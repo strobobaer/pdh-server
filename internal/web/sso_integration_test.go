@@ -130,7 +130,7 @@ func newSSOEnv(t *testing.T) *ssoEnv {
 	h := &Handler{db: e.pool, rbac: e.rb, jwtSecret: "test-geheim",
 		users: users.NewService(users.NewRepository(e.pool), "test-geheim", 1), tmpl: loadTestTemplates(t)}
 	h.authNetsFn = func(context.Context) authNetConfig { return authNetConfig{} }
-	e.setting(ssoSettingExtra, "http://pdhlab")
+	e.setting(ssoSettingExtra, "http://localhost")
 	e.setting(ssoSettingOnly, "0")
 	idp := newFakeIdP(t, "pdh-client")
 	enc, err := config.EncryptSecret("geheim")
@@ -152,7 +152,7 @@ func newSSOEnv(t *testing.T) *ssoEnv {
 }
 
 func (s *ssoEnv) get(path string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
-	r := httptest.NewRequest(http.MethodGet, "http://pdhlab"+path, nil)
+	r := httptest.NewRequest(http.MethodGet, "http://localhost"+path, nil)
 	r.RemoteAddr = "127.0.0.1:5555"
 	for _, c := range cookies {
 		r.AddCookie(c)
@@ -295,12 +295,12 @@ func TestSSOOnlyPasswords(t *testing.T) {
 		t.Fatal("ohne Nur SSO darf nichts gesperrt sein")
 	}
 	s.setting(ssoSettingOnly, "1")
-	for _, m := range []string{"passwort", "api", "wartung", "unbekannt"} {
+	for _, m := range []string{"passwort", "api", "wartung", "override", "unbekannt"} {
 		if !s.h.ssoPasswordDenied(ctx, u, m) {
 			t.Fatalf("%s müsste bei Nur SSO gesperrt sein", m)
 		}
 	}
-	for _, m := range []string{"override", "passwort-aendern", saverUnlockMethod, "terminal-kennwort", "terminal-karte"} {
+	for _, m := range []string{"passwort-aendern", saverUnlockMethod, "terminal-kennwort", "terminal-karte"} {
 		if s.h.ssoPasswordDenied(ctx, u, m) {
 			t.Fatalf("%s muss bei Nur SSO ausgenommen sein", m)
 		}
@@ -310,10 +310,10 @@ func TestSSOOnlyPasswords(t *testing.T) {
 		t.Fatal("ausgenommene Person darf sich mit Passwort anmelden")
 	}
 	s.exec(`UPDATE users SET sso_password_exempt = false WHERE id = $1::uuid`, uid)
-	// Kein Anbieter angeboten: Kennwort bleibt offen.
+	// Kein Anbieter angeboten: fail-closed, das Kennwort bleibt gesperrt (nur Ausnahmen und der Notfallschalter öffnen).
 	s.exec(`UPDATE sso_providers SET enabled = false WHERE id = $1::uuid`, s.pid)
-	if s.h.ssoPasswordDenied(ctx, u, "passwort") {
-		t.Fatal("ohne angebotenen Anbieter darf Nur SSO nicht sperren")
+	if !s.h.ssoPasswordDenied(ctx, u, "passwort") {
+		t.Fatal("ohne angebotenen Anbieter muss Nur SSO weiter sperren (fail-closed)")
 	}
 	s.exec(`UPDATE sso_providers SET enabled = true WHERE id = $1::uuid`, s.pid)
 	// Notfallschalter der Umgebung.
@@ -379,7 +379,7 @@ func TestSSONextcloudOneTime(t *testing.T) {
 		seq++
 		ts := strconv.FormatInt(time.Now().Unix()+seq, 10)
 		q := url.Values{"user": {user}, "ts": {ts}, "sig": {signNextcloudSSO("nc-test-geheim", user, ts)}}
-		r := httptest.NewRequest(http.MethodGet, "http://pdhlab/sso/nextcloud?"+q.Encode(), nil)
+		r := httptest.NewRequest(http.MethodGet, "http://localhost/sso/nextcloud?"+q.Encode(), nil)
 		r.RemoteAddr = "127.0.0.1:5555"
 		w := httptest.NewRecorder()
 		s.h.NextcloudSSO(w, r)
@@ -394,7 +394,7 @@ func TestSSONextcloudOneTime(t *testing.T) {
 	ts := strconv.FormatInt(time.Now().Unix()+seq, 10)
 	q := url.Values{"user": {ncUser}, "ts": {ts}, "sig": {signNextcloudSSO("nc-test-geheim", ncUser, ts)}}
 	one := func() *httptest.ResponseRecorder {
-		r := httptest.NewRequest(http.MethodGet, "http://pdhlab/sso/nextcloud?"+q.Encode(), nil)
+		r := httptest.NewRequest(http.MethodGet, "http://localhost/sso/nextcloud?"+q.Encode(), nil)
 		r.RemoteAddr = "127.0.0.1:5555"
 		w := httptest.NewRecorder()
 		s.h.NextcloudSSO(w, r)

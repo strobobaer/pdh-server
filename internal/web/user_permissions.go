@@ -155,6 +155,10 @@ func (h *Handler) UserPermissionSetWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Du kannst nur Rechte vergeben, die du selbst hast", http.StatusForbidden)
 		return
 	}
+	if key == permSSO && (mode == "deny" || (mode == "allow" && dept != "") || (mode == "clear" && !h.rbac.HasPermission(string(target.Role), key))) &&
+		!h.ssoRightsGuard(w, r.Context(), id, "") {
+		return // „Nur SSO“: der letzten Ausnahme bleibt system.sso überall
+	}
 	var opErr error
 	switch mode {
 	case "allow":

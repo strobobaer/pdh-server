@@ -34,7 +34,7 @@ func TestSSOKeycloakLab(t *testing.T) {
 	t.Cleanup(func() { ssoTestLoopback = false })
 	h := e.saverH()
 	h.authNetsFn = func(context.Context) authNetConfig { return authNetConfig{} }
-	e.setting(ssoSettingExtra, "http://pdhlab")
+	e.setting(ssoSettingExtra, "http://localhost")
 	enc, err := config.EncryptSecret("lab-secret")
 	e.must(err)
 	e.exec(`DELETE FROM sso_providers WHERE kind = 'oidc'`)
@@ -75,7 +75,7 @@ func TestSSOKeycloakLab(t *testing.T) {
 
 	run := func(user, pw string) *httptest.ResponseRecorder {
 		t.Helper()
-		r := httptest.NewRequest(http.MethodGet, "http://pdhlab/login/sso/start?p="+pid, nil)
+		r := httptest.NewRequest(http.MethodGet, "http://localhost/login/sso/start?p="+pid, nil)
 		r.RemoteAddr = "127.0.0.1:5555"
 		w := httptest.NewRecorder()
 		rt.ServeHTTP(w, r)
@@ -87,7 +87,7 @@ func TestSSOKeycloakLab(t *testing.T) {
 		cb := keycloakLogin(t, w.Header().Get("Location"), user, pw)
 		u, err := url.Parse(cb)
 		e.must(err)
-		r2 := httptest.NewRequest(http.MethodGet, "http://pdhlab"+u.RequestURI(), nil)
+		r2 := httptest.NewRequest(http.MethodGet, "http://localhost"+u.RequestURI(), nil)
 		r2.RemoteAddr = "127.0.0.1:5555"
 		for _, c := range ck {
 			r2.AddCookie(c)
@@ -115,7 +115,7 @@ func keycloakLogin(t *testing.T, authURL, user, pw string) string {
 	jar, _ := cookiejar.New(nil)
 	var last string
 	cl := &http.Client{Jar: jar, Timeout: 20 * time.Second, CheckRedirect: func(req *http.Request, via []*http.Request) error {
-		if strings.HasPrefix(req.URL.String(), "http://pdhlab/") {
+		if strings.HasPrefix(req.URL.String(), "http://localhost/") {
 			last = req.URL.String()
 			return http.ErrUseLastResponse
 		}

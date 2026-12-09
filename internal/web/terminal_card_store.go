@@ -20,10 +20,17 @@ const cardSessionIdle = 2 * time.Minute
 // cardSessionStart: Sitzung für das Terminal anlegen oder durch eine andere
 // Person ersetzen (setzt beide Zeiten neu).
 func (h *Handler) cardSessionStart(ctx context.Context, terminalID, personID string) error {
-	_, err := h.db.Exec(ctx, `INSERT INTO terminal_card_sessions (terminal_user_id, person_id, started_at, last_seen_at)
-		VALUES ($1::uuid, $2::uuid, now(), now())
+	return h.cardSessionStartVia(ctx, terminalID, personID, false)
+}
+
+// cardSessionStartVia: wie cardSessionStart; viaPassword merkt, dass die Person sich mit Benutzer und Kennwort
+// angemeldet hat. Unter „Nur SSO“ öffnet eine solche Sitzung kein PDH (pdhHandoffGate).
+func (h *Handler) cardSessionStartVia(ctx context.Context, terminalID, personID string, viaPassword bool) error {
+	_, err := h.db.Exec(ctx, `INSERT INTO terminal_card_sessions (terminal_user_id, person_id, started_at, last_seen_at, via_password)
+		VALUES ($1::uuid, $2::uuid, now(), now(), $3)
 		ON CONFLICT (terminal_user_id) DO UPDATE
-		SET person_id = EXCLUDED.person_id, started_at = now(), last_seen_at = now()`, terminalID, personID)
+		SET person_id = EXCLUDED.person_id, started_at = now(), last_seen_at = now(), via_password = EXCLUDED.via_password`,
+		terminalID, personID, viaPassword)
 	if err != nil {
 		return err
 	}

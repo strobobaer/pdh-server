@@ -27,6 +27,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 
 	"pdh/internal/core/users"
+	"pdh/pkg/database"
 )
 
 const (
@@ -67,6 +68,8 @@ type ssoState struct {
 	Next     string `json:"n,omitempty"`
 	Mode     string `json:"m"` // login | test | link
 	UID      string `json:"u,omitempty"`
+	Sess     string `json:"se,omitempty"` // Fingerabdruck des Sitzungs-Tokens, mit dem „verbinden“ und „testen“ begannen
+	Rev      int    `json:"rv"`           // Stand des Anbieters beim Start (Wechsel von Aussteller oder Mandant ungültig macht den Rückruf)
 	T        int64  `json:"t"`
 	State    string `json:"s"`
 	Nonce    string `json:"o"`
@@ -270,7 +273,16 @@ func (h *Handler) ssoBegin(w http.ResponseWriter, r *http.Request, providerID, m
 		return
 	}
 	st := ssoState{P: p.ID, RU: ssoCallbackURL(base, p.ID), Iss: p.Issuer, Next: next, Mode: mode, UID: uid, T: time.Now().Unix(),
-		State: ssoRandom(32), Nonce: ssoRandom(32), Verifier: oauth2.GenerateVerifier()}
+		State: ssoRandom(32), Nonce: ssoRandom(32), Verifier: oauth2.GenerateVerifier(), Rev: p.Rev}
+	if mode != "login" { // verbinden und testen laufen nur in der Sitzung, die sie begonnen hat
+		if c, err := r.Cookie("pdh_token"); err == nil && c.Value != "" {
+			st.Sess = tokenFingerprint(c.Value)
+		}
+		if st.Sess == "" {
+			back("abgelaufen")
+			return
+		}
+	}
 	sealed, err := h.ssoSeal("sso-state", st)
 	if err != nil {
 		back("fehler")
@@ -332,7 +344,9 @@ func (h *Handler) SSOCallback(w http.ResponseWriter, r *http.Request) {
 	// Cookie lesen und sofort löschen – es gilt genau einmal.
 	var st ssoState
 	have := false
-	for _, name := range []string{ssoCookieName(secure), ssoCookieName(!secure)} {
+	// Unter https gilt nur das __Host--Cookie (kein Cookie einer Nachbar-Subdomain); ohne https das einfache.
+	{
+		name := ssoCookieName(secure)
 		if c, err := r.Cookie(name); err == nil {
 			if h.ssoOpen("sso-state", c.Value, &st) == nil {
 				have = true
@@ -435,9 +449,13 @@ func (h *Handler) SSOCallback(w http.ResponseWriter, r *http.Request) {
 		fail("fehler", "kein code", true, &p, nil)
 		return
 	}
-	if st.Mode == "link" && h.sessionUserID(r) != st.UID {
-		fail("abgelaufen", "sitzung wechselte beim verbinden", false, &p, nil)
-		return
+	if st.Mode == "link" || st.Mode == "test" {
+		// dieselbe, noch gültige (nicht zurückgezogene) Sitzung wie beim Start – nicht nur dieselbe Person
+		c, cerr := r.Cookie("pdh_token")
+		if cerr != nil || c.Value == "" || st.Sess == "" || tokenFingerprint(c.Value) != st.Sess || st.UID == "" || h.sessionUserID(r) != st.UID {
+			fail("abgelaufen", "sitzung wechselte oder endete beim verbinden", false, &p, nil)
+			return
+		}
 	}
 	// Code gegen Token tauschen (PKCE) und das ID-Token prüfen.
 	cctx, cancel := context.WithTimeout(oidc.ClientContext(ctx, ssoClient()), 3*ssoHTTPTimeout)
@@ -490,8 +508,12 @@ func (h *Handler) SSOCallback(w http.ResponseWriter, r *http.Request) {
 			fail("spiegel", "erste bindung am spiegel", false, &p, claims)
 			return
 		}
-		if err := h.ssoSaveBinding(ctx, p, claims, user, res.Via); err != nil {
-			fail("bindung", "bindung nicht gespeichert: "+truncateRunes(err.Error(), 80), true, &p, claims)
+		if err := h.ssoSaveBinding(ctx, p, claims, user, res.Via, st.Rev); err != nil {
+			why := "bindung nicht gespeichert: " + truncateRunes(database.UserError(err).Error(), 80) // nie der Wortlaut der Datenbank
+			if errors.Is(err, errSSOProviderChanged) {
+				why = "anbieter während der anmeldung geändert"
+			}
+			fail("bindung", why, true, &p, claims)
 			return
 		}
 		authLog(r, true, "sso-bindung", ssoLoginLabel(p, claims), user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "sso-bindung angelegt ("+res.Via+")")
@@ -579,12 +601,19 @@ func (h *Handler) ssoVerifyIDToken(ctx context.Context, p ssoProvider, ent *ssoC
 		Tid           string          `json:"tid"`
 		Oid           string          `json:"oid"`
 		Acct          json.RawMessage `json:"acct"`
+		Nbf           *float64        `json:"nbf"`
 	}
 	if err := idt.Claims(&raws); err != nil {
 		return nil, "claims nicht lesbar", false
 	}
 	if raws.Azp != "" && raws.Azp != p.ClientID {
 		return nil, "azp fremd", false
+	}
+	if len(idt.Audience) > 1 && raws.Azp != p.ClientID { // mehrere aud: azp muss da sein und unsere Client-ID tragen (OIDC Core 3.1.3.7)
+		return nil, "azp fehlt bei mehreren aud", false
+	}
+	if raws.Nbf != nil && time.Unix(int64(*raws.Nbf), 0).Sub(now) > ssoExpSkew { // nicht vor dem Zeitpunkt nbf gültig (mit Uhrtoleranz)
+		return nil, "nbf liegt in der zukunft", true
 	}
 	c = &ssoClaims{Issuer: idt.Issuer, Subject: idt.Subject, Email: strings.TrimSpace(raws.Email), Name: raws.Name, Pref: raws.Pref,
 		Hd: raws.Hd, Tid: raws.Tid, Oid: raws.Oid, Acct: -1}
@@ -840,13 +869,32 @@ func (h *Handler) ssoEntraGraphCheck(ctx context.Context, c *ssoClaims, _ string
 	return code, why
 }
 
-func (h *Handler) ssoSaveBinding(ctx context.Context, p ssoProvider, c *ssoClaims, user *users.User, via string) error {
+var errSSOProviderChanged = errors.New("anbieter wurde während der anmeldung geändert")
+
+// ssoSaveBinding speichert die Bindung in einer Transaktion mit gesperrter Anbieter-Zeile: Ein Wechsel von
+// Aussteller oder Mandant (rev zählt hoch, die Bindungen werden gelöscht) kann nicht zwischen Prüfung und
+// Schreiben liegen. rev ist der Stand beim Start des Ablaufs.
+func (h *Handler) ssoSaveBinding(ctx context.Context, p ssoProvider, c *ssoClaims, user *users.User, via string, rev int) error {
 	issuer, subject := ssoBindingKey(p, c)
 	mail := strings.TrimSpace(user.Email)
-	_, err := h.db.Exec(ctx, `INSERT INTO sso_identities (provider_id, issuer, subject, user_id, bound_via, email_at_bind, display_name, last_login_at)
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+	var cur int
+	if err := tx.QueryRow(ctx, `SELECT rev FROM sso_providers WHERE id = $1::uuid FOR SHARE`, p.ID).Scan(&cur); err != nil {
+		return err
+	}
+	if cur != rev {
+		return errSSOProviderChanged
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO sso_identities (provider_id, issuer, subject, user_id, bound_via, email_at_bind, display_name, last_login_at)
 		VALUES ($1::uuid, $2, $3, $4::uuid, $5, $6, $7, now())`, p.ID, issuer, subject, user.ID, via, mail,
-		truncateRunes(firstNonEmpty(c.Name, c.Pref), 120))
-	return err
+		truncateRunes(firstNonEmpty(c.Name, c.Pref), 120)); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // ── Anmeldung testen (FE 7) ──────────────────────────────────
@@ -925,7 +973,7 @@ func (h *Handler) ssoLinkDone(w http.ResponseWriter, r *http.Request, p ssoProvi
 		fail("nokonto", "konto nicht verbindbar", false, &p, c)
 		return
 	}
-	if err := h.ssoSaveBinding(r.Context(), p, c, user, "self"); err != nil {
+	if err := h.ssoSaveBinding(r.Context(), p, c, user, "self", st.Rev); err != nil {
 		fail("bindung", "bindung nicht gespeichert", false, &p, c)
 		return
 	}

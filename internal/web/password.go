@@ -172,7 +172,16 @@ func (h *Handler) resetTokenUser(ctx context.Context, token string) (string, err
 	var userID string
 	err := h.db.QueryRow(ctx, `SELECT pr.user_id::text FROM password_resets pr JOIN users u ON u.id = pr.user_id
 		WHERE pr.token_hash = $1 AND pr.used_at IS NULL AND pr.expires_at > NOW() AND u.active = true`, hashResetToken(token)).Scan(&userID)
+	if err == nil && h.ssoResetDenied(ctx, userID) {
+		return "", errors.New("nur sso")
+	}
 	return userID, err
+}
+
+// ssoResetDenied: „Nur SSO“ – ein schon ausgestellter Link setzt für Personen ohne Ausnahme kein Kennwort mehr.
+func (h *Handler) ssoResetDenied(ctx context.Context, userID string) bool {
+	u, err := h.users.GetByID(ctx, userID)
+	return err == nil && h.ssoPasswordDenied(ctx, u, "passwort")
 }
 
 const resetLinkInvalid = "Der Link ist abgelaufen oder wurde schon benutzt. Fordere einfach einen neuen an."
@@ -209,6 +218,11 @@ func (h *Handler) LoginResetPost(w http.ResponseWriter, r *http.Request) {
 			h.render(w, "login", d)
 			return
 		}
+	} else {
+		d.Mode, d.Token = "forgot", ""
+		d.Error = tr(d.Lang, resetLinkInvalid)
+		h.render(w, "login", d)
+		return
 	}
 	// Link verbrauchen (atomar) – erst dann das Passwort setzen
 	var userID string

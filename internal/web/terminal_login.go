@@ -153,7 +153,7 @@ func (h *Handler) TerminalLogin(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "message": msgLoginFailed})
 		return
 	}
-	if err := h.cardSessionStart(r.Context(), term, p.ID); err != nil {
+	if err := h.cardSessionStartVia(r.Context(), term, p.ID, in.Kind == loginPassword); err != nil {
 		componentLog("terminal").Error().Err(err).Msg("kartensitzung starten")
 		cardFail(w, http.StatusInternalServerError, "Daten nicht verfügbar")
 		return

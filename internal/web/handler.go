@@ -3894,6 +3894,7 @@ type ITAssetDetailView struct {
 type UsersPageData struct {
 	BaseData
 	PasswordHint    string // Richtlinie beim Anlegen (password_policy.go)
+	SSOOnly         bool   // „Nur SSO“ gilt: Kennwort beim Anlegen freiwillig
 	Users           []UserView
 	TotalUsers      int
 	ActiveUsers     int
@@ -4172,6 +4173,7 @@ func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 		data.GroupOptions = append(data.GroupOptions, UserOption{ID: g.ID, Name: g.Name})
 	}
 	data.PasswordHint = h.passwordHint(r, true, true)
+	data.SSOOnly = h.ssoOnly(ctx)
 	h.render(w, "users", data)
 }
 
@@ -4251,14 +4253,12 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "nur Administratoren dürfen die Admin-Rolle vergeben", http.StatusForbidden)
 			return
 		}
-		if password == "" && h.ssoOnly(ctx) { // „Nur SSO“: ein Kennwort ist nicht nötig – es bekommt ein unbekanntes
-			password = ssoRandom(24)
-		}
-		if len(password) < 8 {
+		// „Nur SSO“: ein Kennwort ist nicht nötig – das Konto bleibt dann ohne Kennwort (wie bei /api/v1/users/register).
+		if !(password == "" && h.ssoOnly(ctx)) && len(password) < 8 {
 			http.Error(w, "Neues Passwort muss mindestens 8 Zeichen lang sein", http.StatusBadRequest)
 			return
 		}
-		if r.FormValue("is_system_user") == "on" && !h.ssoAdminAll(r) { // Systembenutzer sind von SSO ausgeschlossen
+		if r.FormValue("is_system_user") == "on" && !h.ssoSystemUserMayChange(r) { // solange „Nur SSO“ an ist, nur mit system.sso
 			http.Error(w, "Systembenutzer anlegen darf nur, wer die Anmeldung per SSO einrichten darf", http.StatusForbidden)
 			return
 		}
@@ -4332,9 +4332,14 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	if role != currentUser.Role {
+		if all, _ := h.rbac.Scope(currentUser.ID, string(role), permSSO); !all && !h.ssoRightsGuard(w, ctx, currentUser.ID, "") {
+			return // „Nur SSO“: die letzte Ausnahme mit system.sso behält ihre Rechte
+		}
+	}
 
 	oldEmail, wasSystem := currentUser.Email, currentUser.IsSystemUser
-	if (r.FormValue("is_system_user") == "on") != wasSystem && !h.ssoAdminAll(r) { // schaltet SSO für das Konto ein oder aus
+	if (r.FormValue("is_system_user") == "on") != wasSystem && !h.ssoSystemUserMayChange(r) { // schaltet SSO für das Konto ein oder aus (nur bei „Nur SSO“ gesperrt)
 		http.Error(w, "Die Systembenutzer-Eigenschaft ändert nur, wer die Anmeldung per SSO einrichten darf", http.StatusForbidden)
 		return
 	}
@@ -4455,6 +4460,11 @@ func (h *Handler) UserRoleWeb(w http.ResponseWriter, r *http.Request) {
 	if newRole == users.RoleAdmin && !h.actorIsAdmin(r) {
 		http.Error(w, "nur Administratoren dürfen die Admin-Rolle vergeben", http.StatusForbidden)
 		return
+	}
+	if newRole != u.Role {
+		if all, _ := h.rbac.Scope(u.ID, string(newRole), permSSO); !all && !h.ssoRightsGuard(w, r.Context(), u.ID, "") {
+			return // „Nur SSO“: die letzte Ausnahme mit system.sso behält ihre Rechte
+		}
 	}
 	u.Role = newRole
 	h.users.Update(r.Context(), u)
@@ -4687,6 +4697,9 @@ func (h *Handler) RoleDeleteWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "keine berechtigung, diese Rolle zu löschen", http.StatusForbidden)
 		return
 	}
+	if !h.ssoRightsGuard(w, r.Context(), "", role.Key) { // „Nur SSO“: nicht die Rolle der letzten Ausnahme
+		return
+	}
 	h.rbac.DeleteRole(r.Context(), id)
 	http.Redirect(w, r, "/admin/roles", http.StatusFound)
 }
@@ -4724,6 +4737,9 @@ func (h *Handler) RoleMatrixWeb(w http.ResponseWriter, r *http.Request) {
 	if granted && !h.mayGrantIn(r, key, dept) {
 		http.Error(w, "Du kannst nur Rechte vergeben, die du selbst hast – und nur in deinen Abteilungen", http.StatusForbidden)
 		return
+	}
+	if key == permSSO && (!granted || dept != "") && !h.ssoRightsGuard(w, r.Context(), "", role.Key) {
+		return // „Nur SSO“: der Rolle der letzten Ausnahme bleibt system.sso überall
 	}
 	if granted {
 		// Abteilung: "" = in allen Abteilungen

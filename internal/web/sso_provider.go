@@ -7,6 +7,8 @@ package web
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -53,7 +55,7 @@ type ssoProvider struct {
 	ID, Kind, Label, Issuer, TenantGUID, ClientID, ClientSecret, Scopes string
 	EmailMatch, PromptLogin, RPLogout, Enabled                          bool
 	EmailDomains                                                        string
-	Sort                                                                int
+	Sort, Rev                                                           int
 	CheckedAt                                                           *time.Time
 	CheckedFP                                                           string
 }
@@ -102,13 +104,13 @@ func (h *Handler) ssoChecked(p ssoProvider) bool {
 }
 
 const ssoProviderCols = `id::text, kind, label, issuer, tenant_guid, client_id, client_secret, scopes, email_match,
-	email_domains, prompt_login, rp_logout, enabled, sort, checked_at, checked_fp`
+	email_domains, prompt_login, rp_logout, enabled, sort, checked_at, checked_fp, rev`
 
 func (h *Handler) ssoScan(row interface{ Scan(...any) error }) (ssoProvider, error) {
 	var p ssoProvider
 	var secret string
 	if err := row.Scan(&p.ID, &p.Kind, &p.Label, &p.Issuer, &p.TenantGUID, &p.ClientID, &secret, &p.Scopes, &p.EmailMatch,
-		&p.EmailDomains, &p.PromptLogin, &p.RPLogout, &p.Enabled, &p.Sort, &p.CheckedAt, &p.CheckedFP); err != nil {
+		&p.EmailDomains, &p.PromptLogin, &p.RPLogout, &p.Enabled, &p.Sort, &p.CheckedAt, &p.CheckedFP, &p.Rev); err != nil {
 		return p, err
 	}
 	if secret != "" {
@@ -160,7 +162,9 @@ func (h *Handler) ssoOffered(ctx context.Context) []ssoProvider {
 	}
 	var out []ssoProvider
 	for _, p := range all {
-		if p.Enabled && h.ssoComplete(p) {
+		// Microsoft nur mit gültigem „Prüfen“: ändern sich Tenant, Client-ID oder Secret in den Server-Einstellungen,
+		// gilt der Anbieter wieder als ungeprüft und wird nicht angeboten, bis neu geprüft wurde.
+		if p.Enabled && h.ssoComplete(p) && (!p.isEntra() || h.ssoChecked(p)) {
 			out = append(out, h.ssoEffective(p))
 		}
 	}
@@ -205,16 +209,36 @@ func ssoCleanBase(raw string) string {
 	return u.Scheme + "://" + strings.ToLower(u.Host)
 }
 
-// ssoPrivateHost: Name ohne Punkt (Firmennetz) oder private/Loopback-Adresse – darf http nutzen (7.4).
+// ssoPrivateHost: nur localhost, 127.0.0.0/8 und ::1 dürfen http nutzen (Labor). Kein Sonderweg für
+// „interne“ Namen oder private Adressen – Aussteller, Token-Endpunkt, Schlüssel und Rückruf laufen sonst nur über https.
 func ssoPrivateHost(host string) bool {
 	host = strings.Trim(strings.ToLower(host), "[]")
-	if host == "localhost" || strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".lan") || strings.HasSuffix(host, ".internal") {
+	if host == "localhost" {
 		return true
 	}
-	if ip := net.ParseIP(host); ip != nil {
-		return ip.IsPrivate() || ip.IsLoopback()
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+// ssoEndpointOK: Adresse eines Endpunkts aus der Discovery – https (oder Loopback-http im Labor) und
+// auf dem Host des Ausstellers; Google nutzt für Token und Schlüssel googleapis.com.
+func ssoEndpointOK(issuer, raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || u.User != nil {
+		return false
 	}
-	return !strings.Contains(host, ".")
+	iu, err := url.Parse(issuer)
+	if err != nil {
+		return false
+	}
+	if !(u.Scheme == "https" || (u.Scheme == "http" && ssoPrivateHost(u.Hostname()))) {
+		return false
+	}
+	h, ih := strings.ToLower(u.Hostname()), strings.ToLower(iu.Hostname())
+	if h == ih {
+		return true
+	}
+	return ih == "accounts.google.com" && (h == "googleapis.com" || strings.HasSuffix(h, ".googleapis.com"))
 }
 
 // ssoBaseFor: die Basis-Adresse für diese Anfrage. local = der Host der Anfrage steht in der Liste
@@ -320,7 +344,7 @@ func ssoClient() *http.Client {
 			}
 			for _, ia := range ips {
 				if ssoBlockedIP(ia.IP) {
-					return nil, errors.New("ziel nicht erlaubt")
+					return nil, errSSOBlockedTarget
 				}
 			}
 			for _, ia := range ips {
@@ -328,7 +352,7 @@ func ssoClient() *http.Client {
 					return c, nil
 				}
 			}
-			return nil, errors.New("keine verbindung")
+			return nil, errSSONoConnect
 		},
 	}
 	return &http.Client{
@@ -410,17 +434,38 @@ func ssoNetworkErr(err error) bool {
 	if err == nil {
 		return false
 	}
-	var ne net.Error
-	if errors.As(err, &ne) {
+	// Kein Ausfall: verbotenes Ziel, Zertifikats- und TLS-Fehler, Weiterleitungs- und Protokollfehler.
+	if errors.Is(err, errSSOBlockedTarget) {
+		return false
+	}
+	var cv *tls.CertificateVerificationError
+	var ua x509.UnknownAuthorityError
+	var hn x509.HostnameError
+	var ci x509.CertificateInvalidError
+	var rh tls.RecordHeaderError
+	if errors.As(err, &cv) || errors.As(err, &ua) || errors.As(err, &hn) || errors.As(err, &ci) || errors.As(err, &rh) {
+		return false
+	}
+	if errors.Is(err, errSSONoConnect) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, os.ErrDeadlineExceeded) ||
+		errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return true
+	}
+	var de *net.DNSError
+	if errors.As(err, &de) {
 		return true
 	}
 	var op *net.OpError
 	if errors.As(err, &op) {
 		return true
 	}
-	var de *net.DNSError
-	return errors.As(err, &de) || errors.Is(err, context.DeadlineExceeded) || strings.Contains(err.Error(), "EOF")
+	var ne net.Error
+	return errors.As(err, &ne) && ne.Timeout()
 }
+
+var (
+	errSSOBlockedTarget = errors.New("ziel nicht erlaubt")
+	errSSONoConnect     = errors.New("keine verbindung")
+)
 
 type ssoCacheEntry struct {
 	disc    *ssoDiscovery
@@ -452,6 +497,9 @@ func (h *Handler) ssoEndpoints(ctx context.Context, p ssoProvider) (*ssoCacheEnt
 	}
 	if err == nil && (d.AuthURL == "" || d.TokenURL == "" || d.JWKSURI == "") {
 		err = &ssoFetchError{Msg: "discovery unvollständig"}
+	}
+	if err == nil && !(ssoEndpointOK(p.Issuer, d.AuthURL) && ssoEndpointOK(p.Issuer, d.TokenURL) && ssoEndpointOK(p.Issuer, d.JWKSURI)) {
+		err = &ssoFetchError{Msg: "discovery nennt Endpunkte ohne https oder auf fremdem Host"}
 	}
 	if err != nil {
 		if e != nil && time.Since(e.fetched) < ssoDiscStale {

@@ -12,7 +12,7 @@
       "secret": "lab-secret",
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,
-      "redirectUris": ["http://pdhlab/login/sso/callback/*", "http://localhost:8099/login/sso/callback/*"],
+      "redirectUris": ["http://localhost/login/sso/callback/*", "http://pdhlab/login/sso/callback/*", "http://localhost:8099/login/sso/callback/*"],
       "attributes": { "pkce.code.challenge.method": "S256" }
     }
   ],

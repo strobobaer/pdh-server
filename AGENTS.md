@@ -2737,6 +2737,18 @@ und 3 drückt bis auf Weiteres der Anwender.
     (Groß-/Kleinschreibung der Kennungen) trifft nicht zu: beide werden klein geschrieben und nur in
     der 36-Zeichen-Form angenommen. Offen: Merge, Testverbund, Browserprüfung, Teil 3, 10.10.0.202
     (Anwender, mit Sicherung).
+52. **0.82.143 Anmeldung per SSO (OpenID Connect)** (Entwurf
+    `docs/superpowers/specs/2026-12-09-sso-oidc-design.md`, Branch `feature/sso-oidc`
+    im Arbeitsordner `D:/pdh-sso`, Migration 276, Recht `system.sso`; noch nicht auf
+    `main`): Anbieter Microsoft (Entra, Bindung tid+oid mit Graph-Prüfung) und weitere
+    OIDC-Anbieter (iss+sub); Seite Verwaltung → Anmeldung per SSO; „Nur SSO“ zentral in
+    `verifyPassword` (`ssoPasswordRules`; Override gesperrt, Terminal-„PDH öffnen“ nach
+    Kennwort-Anmeldung gesperrt, Karte/PIN/Bildschirmsperre frei); Ausfall-Wächter
+    (`ssoWatchOnce`: nur Verbindungs-, DNS- und Zeitfehler, mindestens 3 Fehlversuche und
+    5 min); Nextcloud-Start einmalig und 60 s, Kennung eindeutig; Aussteller, JWKS und
+    Rückruf nur über https (http nur localhost). Offen: Frage an den Anwender zur Zuordnung
+    über E-Mail (Risiko: eine neu vergebene Firmenadresse übernimmt ein ungebundenes Konto;
+    Empfehlung: entfernen, nur selbst verbinden); Abnahme mit echtem Entra; Merge.
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
 

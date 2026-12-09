@@ -51,12 +51,12 @@ func TestSSOPasswordMethodsListed(t *testing.T) {
 
 // TestSSOTerminalMethodsExempt: das Anlagenterminal (Benutzer und Kennwort) ist bei „Nur SSO“ ausgenommen.
 func TestSSOTerminalMethodsExempt(t *testing.T) {
-	for _, m := range []string{"terminal-kennwort", "terminal-karte", "override", "passwort-aendern", saverUnlockMethod} {
+	for _, m := range []string{"terminal-kennwort", "terminal-karte", "passwort-aendern", saverUnlockMethod} {
 		if ssoMethodSubject(m) {
 			t.Errorf("%s müsste bei „Nur SSO“ ausgenommen sein", m)
 		}
 	}
-	for _, m := range []string{"passwort", "api", "wartung", "neu-erfunden"} {
+	for _, m := range []string{"passwort", "api", "wartung", "override", "neu-erfunden"} {
 		if !ssoMethodSubject(m) {
 			t.Errorf("%s müsste bei „Nur SSO“ gesperrt sein", m)
 		}

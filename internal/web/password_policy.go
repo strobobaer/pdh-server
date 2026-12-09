@@ -101,7 +101,8 @@ func (h *Handler) passwordRules(r *http.Request, lang string) []string {
 // LoginChangePage: GET /login/change – Pflichtwechsel.
 func (h *Handler) LoginChangePage(w http.ResponseWriter, r *http.Request) {
 	u := h.pwChangeUser(r)
-	if u == nil {
+	if u == nil || h.ssoPasswordDenied(r.Context(), u, "passwort") { // „Nur SSO“: auch ein schon ausgestelltes Wechsel-Token gilt nicht mehr
+		u = nil
 		h.render(w, "login", h.loginDataFor(r, "Die Anmeldung ist abgelaufen. Bitte melde dich erneut an."))
 		return
 	}
@@ -118,6 +119,9 @@ func (h *Handler) LoginChangePage(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) LoginChangePost(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
 	u := h.pwChangeUser(r)
+	if u != nil && h.ssoPasswordDenied(r.Context(), u, "passwort") { // „Nur SSO“: kein Token aus einem alten Wechsel
+		u = nil
+	}
 	if u == nil {
 		h.render(w, "login", h.loginDataFor(r, "Die Anmeldung ist abgelaufen. Bitte melde dich erneut an."))
 		return

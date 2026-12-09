@@ -89,6 +89,9 @@ func (h *Handler) apiUserRegister(r *http.Request, in *users.CreateUserInput) (i
 		*s = strings.TrimSpace(*s)
 	}
 	in.Role = users.Role(strings.TrimSpace(string(in.Role)))
+	if in.IsSystemUser && !h.ssoSystemUserMayChange(req) { // wie das Formular: bei „Nur SSO“ nur mit system.sso
+		return http.StatusForbidden, apiNoPerm
+	}
 	if in.Username == "" || in.Email == "" || in.FirstName == "" || in.LastName == "" {
 		return http.StatusBadRequest, "vorname, nachname, benutzername und e-mail sind pflichtfelder"
 	}
@@ -132,6 +135,9 @@ func (h *Handler) apiUserDeactivate(r *http.Request, id string) (users.Role, int
 	}
 	if !h.outranksRole(req, string(target.Role)) {
 		return "", http.StatusForbidden, "keine berechtigung, diesen benutzer zu deaktivieren"
+	}
+	if h.ssoLastExemptHolder(r.Context(), id) { // „Nur SSO“: die letzte Ausnahme mit dem Recht bleibt aktiv
+		return "", http.StatusConflict, ssoAdminMsgs["lastexempt"]
 	}
 	return target.Role, 0, ""
 }

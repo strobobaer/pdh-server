@@ -6,7 +6,9 @@ package web
 
 import (
 	"context"
+	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -17,6 +19,8 @@ import (
 const (
 	ssoSettingOutageSince = "sso_outage_since"
 	ssoSettingOutageOpen  = "sso_outage_open"
+	ssoSettingOutageFails = "sso_outage_fails"
+	ssoOutageMinFails     = 3
 	ssoOutageAfter        = 5 * time.Minute
 	ssoWatchEvery         = time.Minute
 )
@@ -28,7 +32,7 @@ var ssoPasswordRules = map[string]bool{
 	"passwort":         true,  // Anmeldeseite
 	"api":              true,  // POST /api/v1/users/login
 	"wartung":          true,  // Anmeldung während der Wartung (Inhaber müssen Ausnahme sein, 7.15)
-	"override":         false, // Anlagenterminal: Override mit Benutzer und Kennwort (F1)
+	"override":         true,  // Override mit Benutzer und Kennwort ergibt ein volles Web-Token – gesperrt (Korrekturrunde 1; Karte bleibt)
 	"passwort-aendern": false, // Mein Konto: Kennwort ändern
 	saverUnlockMethod:  false, // Bildschirmschoner entsperren (F1)
 }
@@ -73,9 +77,10 @@ func (h *Handler) ssoOnly(ctx context.Context) bool {
 	if !h.ssoOnlyFlag(ctx) {
 		return false
 	}
-	if len(h.ssoOffered(ctx)) == 0 {
-		componentLog("sso").Warn().Msg("sso: „Nur SSO“ ist an, aber kein Anbieter wird angeboten – Kennwort-Anmeldung bleibt offen")
-		return false
+	// Fail-closed: Lese- oder Entschlüsselungsfehler der Anbieter und ein fehlender Anbieter öffnen nie still.
+	// Geöffnet wird nur durch einen echten, vom Prüflauf erkannten Ausfall; sonst helfen die Ausnahmen oder PDH_AUTH_SSO_ONLY=off.
+	if !h.ssoOutageOpen(ctx) && len(h.ssoOffered(ctx)) == 0 {
+		componentLog("sso").Error().Msg("sso: „Nur SSO“ ist an, aber kein Anbieter ist nutzbar (nicht lesbar, nicht entschlüsselbar oder abgeschaltet) – Kennwort bleibt gesperrt, nur Ausnahmen kommen herein")
 	}
 	return !h.ssoOutageOpen(ctx)
 }
@@ -136,29 +141,63 @@ func (h *Handler) ssoProbe(ctx context.Context, p ssoProvider) error {
 	}
 	pctx, cancel := context.WithTimeout(ctx, ssoHTTPTimeout+2*time.Second)
 	defer cancel()
-	_, err := ssoFetchDiscovery(pctx, p.Issuer)
-	return err
+	d, err := ssoFetchDiscovery(pctx, p.Issuer)
+	if err != nil {
+		return err
+	}
+	// Auch die Schlüssel (JWKS) müssen erreichbar sein. Der Token-Endpunkt wird nicht geprüft: ohne Anmeldung
+	// ließe sich nur eine ungültige Anfrage an den Anbieter schicken, die dort als Fehlversuch gezählt würde.
+	if !ssoEndpointOK(p.Issuer, d.JWKSURI) {
+		return &ssoFetchError{Msg: "jwks-adresse nicht erlaubt"}
+	}
+	req, err := http.NewRequestWithContext(pctx, http.MethodGet, d.JWKSURI, nil)
+	if err != nil {
+		return &ssoFetchError{Msg: "adresse ungültig"}
+	}
+	resp, err := ssoClient().Do(req)
+	if err != nil {
+		return &ssoFetchError{Outage: ssoNetworkErr(err), Msg: "schlüssel nicht erreichbar"}
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 500 {
+		return &ssoFetchError{Outage: true, Msg: "schlüssel: anbieter meldet http " + strconv.Itoa(resp.StatusCode)}
+	}
+	return nil
 }
 
 // ssoWatchOnce: ein Durchlauf. Ausfall zählt nur bei Verbindungsfehler oder HTTP 5xx, und nur, wenn
 // alle angebotenen Anbieter betroffen sind; geöffnet wird nach 5 Minuten durchgehend, geschlossen sofort.
 func (h *Handler) ssoWatchOnce(ctx context.Context, now time.Time) {
-	if h.db == nil || h.Mirror().On || h.MaintLocked() {
+	if h.db == nil || h.Mirror().On {
 		return
 	}
 	ssoWatchMu.Lock()
 	defer ssoWatchMu.Unlock()
 	since := h.appSetting(ctx, ssoSettingOutageSince, "")
 	open := h.appSetting(ctx, ssoSettingOutageOpen, "") == "1"
-	if !h.ssoOnlyFlag(ctx) {
-		if since != "" || open {
+	reset := func() {
+		if since != "" {
 			_ = h.setAppSetting(ctx, ssoSettingOutageSince, "")
+		}
+		if h.appSetting(ctx, ssoSettingOutageFails, "") != "" {
+			_ = h.setAppSetting(ctx, ssoSettingOutageFails, "")
+		}
+	}
+	// Übersprungene Läufe (Wartung, Schalter aus, kein Anbieter) lassen keinen halben Ausfall stehen.
+	if h.MaintLocked() {
+		reset()
+		return
+	}
+	if !h.ssoOnlyFlag(ctx) {
+		reset()
+		if open {
 			_ = h.setAppSetting(ctx, ssoSettingOutageOpen, "")
 		}
 		return
 	}
 	offered := h.ssoOffered(ctx)
 	if len(offered) == 0 {
+		reset()
 		return
 	}
 	down := 0
@@ -168,9 +207,7 @@ func (h *Handler) ssoWatchOnce(ctx context.Context, now time.Time) {
 		}
 	}
 	if down < len(offered) { // mindestens ein Anbieter antwortet: kein Ausfall
-		if since != "" {
-			_ = h.setAppSetting(ctx, ssoSettingOutageSince, "")
-		}
+		reset()
 		if open {
 			_ = h.setAppSetting(ctx, ssoSettingOutageOpen, "")
 			componentLog("sso").Warn().Msg("sso: anbieter wieder erreichbar – kennwort-anmeldung wieder geschlossen")
@@ -178,6 +215,9 @@ func (h *Handler) ssoWatchOnce(ctx context.Context, now time.Time) {
 		}
 		return
 	}
+	fails, _ := strconv.Atoi(h.appSetting(ctx, ssoSettingOutageFails, "0"))
+	fails++
+	_ = h.setAppSetting(ctx, ssoSettingOutageFails, strconv.Itoa(fails))
 	if since == "" {
 		_ = h.setAppSetting(ctx, ssoSettingOutageSince, now.UTC().Format(time.RFC3339))
 		componentLog("sso").Warn().Msg("sso: anbieter nicht erreichbar – beobachte weiter")
@@ -188,7 +228,8 @@ func (h *Handler) ssoWatchOnce(ctx context.Context, now time.Time) {
 		_ = h.setAppSetting(ctx, ssoSettingOutageSince, now.UTC().Format(time.RFC3339))
 		return
 	}
-	if !open && h.ssoOutageEnabled(ctx) && now.Sub(t) >= ssoOutageAfter {
+	// Mindestens ssoOutageMinFails Fehlversuche in Folge und mindestens 5 Minuten – ein einzelner Aussetzer öffnet nichts.
+	if !open && h.ssoOutageEnabled(ctx) && now.Sub(t) >= ssoOutageAfter && fails >= ssoOutageMinFails {
 		_ = h.setAppSetting(ctx, ssoSettingOutageOpen, "1")
 		componentLog("sso").Warn().Time("seit", t).Msg("sso: anbieter seit über 5 minuten nicht erreichbar – kennwort-anmeldung geöffnet")
 		h.ssoOutageNotify(ctx, "Der Anmeldeanbieter ist seit mehr als 5 Minuten nicht erreichbar. Die Kennwort-Anmeldung ist deshalb wieder geöffnet. Sie schließt von selbst, sobald der Anbieter wieder antwortet.")
@@ -202,7 +243,7 @@ func (h *Handler) ssoOutageNotify(ctx context.Context, body string) {
 	}
 	nctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
-	ids := h.usersWithPerm(nctx, "system.sso", "")
+	ids := h.ssoHolders(nctx)
 	if len(ids) == 0 {
 		ids = h.adminIDs(nctx)
 	}

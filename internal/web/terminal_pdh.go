@@ -217,6 +217,14 @@ func (h *Handler) pdhHandoffGate(w http.ResponseWriter, r *http.Request) (term, 
 		http.Error(w, "Bitte zuerst mit der Karte anmelden.", http.StatusForbidden)
 		return
 	}
+	// „Nur SSO“: eine mit Kennwort begonnene Kartensitzung ergibt kein volles PDH-Token (nur für Ausnahmen).
+	var viaPW bool
+	_ = h.db.QueryRow(r.Context(), `SELECT via_password FROM terminal_card_sessions WHERE terminal_user_id = $1::uuid`, term).Scan(&viaPW)
+	if viaPW && h.ssoPasswordDenied(r.Context(), p, "passwort") {
+		authLog(r, false, "terminal-pdh", "PDH öffnen", p.ID, "", "nur sso: kennwort-sitzung öffnet kein pdh")
+		http.Error(w, "Hier ist nur die Anmeldung per SSO erlaubt. Zum Öffnen des PDH bitte mit der Karte anmelden.", http.StatusForbidden)
+		return
+	}
 	// wie die Kartenanmeldung an der PDH-Anmeldeseite: Spiegel-Regel C
 	if h.mirrorLoginRefused(w, r, p, "rfid-terminal", "PDH öffnen") {
 		return
