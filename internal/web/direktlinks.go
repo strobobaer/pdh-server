@@ -2,9 +2,7 @@ package web
 
 import (
 	"html/template"
-	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"strings"
 
@@ -80,66 +78,9 @@ type DirectLinksData struct {
 	KioskLine string
 }
 
-// directLinkHost: Host aus der eigenen Anfrage – nur wenn er wie ein Rechnername mit
-// optionalem Anschluss aussieht. Nie X-Forwarded-Host.
-func directLinkHost(r *http.Request) string {
-	h := strings.TrimSpace(r.Host)
-	if h == "" || strings.ContainsAny(h, "/\\@?#% \t\r\n\"'<>") {
-		return ""
-	}
-	if u, err := url.Parse("//" + h); err != nil || u.Host != h {
-		return ""
-	}
-	if !directLinkOwnName(h) {
-		return ""
-	}
-	return h
-}
-
-// directLinkOwnName: nur Namen, die wie die eigene Adresse im Haus aussehen (private oder lokale
-// Adresse, Name ohne Punkt, .local/.lan/.internal/.home.arpa/.intranet). Ein Host-Name aus dem Netz
-// zählt nie – dafür gibt es die eingestellte öffentliche Adresse (PDH_PUBLIC_URL) und den Cloudflare-Namen.
-func directLinkOwnName(hostport string) bool {
-	host := hostport
-	if hh, _, err := net.SplitHostPort(hostport); err == nil {
-		host = hh
-	}
-	host = strings.ToLower(strings.Trim(host, "[]"))
-	if host == "" {
-		return false
-	}
-	if a, err := netip.ParseAddr(host); err == nil {
-		cgnat := netip.MustParsePrefix("100.64.0.0/10") // Tailscale
-		return a.IsLoopback() || a.IsPrivate() || a.IsLinkLocalUnicast() || cgnat.Contains(a)
-	}
-	if !strings.Contains(host, ".") {
-		return true
-	}
-	for _, suf := range []string{".local", ".lan", ".internal", ".intranet", ".home.arpa"} {
-		if strings.HasSuffix(host, suf) {
-			return true
-		}
-	}
-	return false
-}
-
-// directLinkScheme: https, wenn die Verbindung TLS ist oder ein Proxy auf diesem Rechner (nginx,
-// Tunnel) „X-Forwarded-Proto: https“ gesetzt hat – von anderen Absendern zählt der Kopf nie.
-func directLinkScheme(r *http.Request) string {
-	if r.TLS != nil {
-		return "https"
-	}
-	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
-		if a, err := netip.ParseAddr(host); err == nil && a.IsLoopback() && strings.EqualFold(strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Proto"), ",")[0]), "https") {
-			return "https"
-		}
-	}
-	return "http"
-}
-
 // directLinkAddrs: bekannte Grundadressen in fester Reihenfolge – 1. eingestellte öffentliche
-// Adresse (PDH_PUBLIC_URL), 2. Name des Cloudflare-Tunnels (https), 3. Aufruf dieser Seite
-// (Schema aus der Verbindung, Host der Anfrage; nie X-Forwarded-*). Gleiche Adressen nur einmal.
+// Adresse (PDH_PUBLIC_URL), 2. Name des Cloudflare-Tunnels (https), (entfallen: Aufruf dieser Seite)
+// Gleiche Adressen nur einmal. Nie aus dem Host-Kopf oder X-Forwarded-*.
 // Known = eine der ersten beiden ist vorhanden.
 func directLinkAddrs(publicURL, cfHost string, r *http.Request) (addrs []directLinkAddr, known bool) {
 	seen := map[string]bool{}
@@ -157,11 +98,9 @@ func directLinkAddrs(publicURL, cfHost string, r *http.Request) (addrs []directL
 	if h := strings.ToLower(strings.TrimSpace(cfHost)); h != "" && cfHostRe.MatchString(h) {
 		add("cloudflare", "Cloudflare-Name (von außen)", "https://"+h)
 	}
-	known = len(addrs) > 0
-	if host := directLinkHost(r); host != "" {
-		add("request", "Aufruf dieser Seite", directLinkScheme(r)+"://"+host)
-	}
-	return addrs, known
+	// Nie aus dem Host-Kopf der Anfrage: den kann ein Absender frei wählen. Ohne eingestellte Adresse
+	// bleiben die Links relativ, und die Seite nennt den Weg, die Adresse einzutragen.
+	return addrs, len(addrs) > 0
 }
 
 // directLinkPick: wählt die Adresse (Schlüssel aus ?adresse=, sonst die erste) und setzt die Auswahl-Links.
@@ -229,7 +168,7 @@ func directLinkCards(base string, present func(route string) bool, boards []*lei
 
 // DirectLinksPage: GET /admin/direktlinks – Recht system.ui_defaults.
 func (h *Handler) DirectLinksPage(w http.ResponseWriter, r *http.Request) {
-	if !h.hasPerm(r, permUIDefaults) {
+	if !h.hasPermEverywhere(r, permUIDefaults) { // zeigt firmenweite Daten
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -243,11 +182,14 @@ func (h *Handler) DirectLinksPage(w http.ResponseWriter, r *http.Request) {
 	d := DirectLinksData{BaseData: h.baseData(r, "direktlinks", "Direktlinks", "Direktlinks"), Base: base, Addrs: addrs, Known: known}
 	d.Cards = directLinkCards(base, func(route string) bool { return directLinkPresent(r, route) }, h.listLeitstaende(r.Context()))
 	for i := range d.Cards {
+		if base == "" {
+			break // ohne feste Adresse taugt ein QR-Code nicht
+		}
 		if qr, err := qrSVG(d.Cards[i].URL); err == nil {
 			d.Cards[i].QR = qr
 		}
 	}
-	if len(d.Cards) > 0 {
+	if len(d.Cards) > 0 && base != "" {
 		d.KioskLine = "msedge --kiosk " + d.Cards[0].URL + " --edge-kiosk-type=fullscreen"
 	}
 	w.Header().Set("Cache-Control", "no-store")

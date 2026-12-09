@@ -4,10 +4,10 @@
 package web
 
 import (
-	"path/filepath"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -146,9 +146,18 @@ func TestWorkFeedAddRefusals(t *testing.T) {
 	if rec := feedPost(h, u, "ticket", id, feedForm("comment", " "), map[string]string{"HX-Request": "true"}); rec.Code != 200 || !strings.Contains(rec.Body.String(), "wa-feed-err") {
 		t.Errorf("htmx leer: %d %s", rec.Code, rec.Body.String())
 	}
-	if rec := feedPost(h, nobody, "ticket", id, feedForm("comment", "x"), nil); rec.Code != http.StatusForbidden || none() != 0 {
-		t.Errorf("ohne Recht: %d", rec.Code)
+	// Maßnahme und Ursache brauchen das Recht; ein Kommentar an Ticket (und Störung) darf jeder, der den Vorgang sieht –
+	// dieselbe Regel wie in der Karte „Kommentare“ der Detailseite (commentModules).
+	if rec := feedPost(h, nobody, "ticket", id, feedForm("action", "x"), nil); rec.Code != http.StatusConflict || none() != 0 {
+		t.Errorf("Maßnahme ohne Recht: %d", rec.Code)
 	}
+	if rec := feedPost(h, nobody, "ticket", id, feedForm("cause", "x"), nil); rec.Code != http.StatusConflict { // Art wird ohne Recht nicht angeboten
+		t.Errorf("Ursache ohne Recht: %d", rec.Code)
+	}
+	if rec := feedPost(h, nobody, "ticket", id, feedForm("comment", "x"), nil); rec.Code != http.StatusOK || none() != 1 {
+		t.Errorf("Kommentar der Person, die den Vorgang sieht: %d, Einträge %d", rec.Code, none())
+	}
+	e.exec(`DELETE FROM ticket_comments WHERE ticket_id = $1::uuid`, id)
 	if rec := feedPost(h, u, "ticket", inB, feedForm("comment", "x"), nil); rec.Code != http.StatusNotFound {
 		t.Errorf("fremde Abteilung: %d", rec.Code)
 	}
@@ -383,6 +392,7 @@ func TestWorkFeedSchlusskorrektur(t *testing.T) {
 		t.Errorf("archiviert beschrieben: %d", n)
 	}
 }
+
 // Codex Runde 2, Punkt 3: wird der Vorgang zwischen der Prüfung der Anfrage und der Zeilensperre
 // archiviert oder abgeschlossen, zeigt die Ablehnung den frischen Stand – ohne Eingabeformular –
 // und es wird nichts geschrieben.
@@ -434,6 +444,7 @@ func TestWorkFeedRefusalReloadsAfterLock(t *testing.T) {
 		}
 	}
 }
+
 // Codex Runde 3: wird der Vorgang zwischen Prüfung und Sperre archiviert UND in eine Abteilung ohne
 // Sicht der Person verschoben, zeigt die Ablehnung keinen Feed-Inhalt (kein Titel, kein alter Stand).
 func TestWorkFeedRefusalNoSightAfterLock(t *testing.T) {

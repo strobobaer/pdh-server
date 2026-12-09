@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"pdh/internal/core/rowtag"
 	"pdh/internal/core/synclink"
 )
 
@@ -121,13 +122,11 @@ func (r *Repository) SetStatusDirect(ctx context.Context, faultID, status, userI
 // aufgerufen, um eine im Ticket erfasste Massnahme auch bei der
 // verknuepften Stoerung einzutragen).
 func (r *Repository) AddActionDirect(ctx context.Context, faultID, description, userID string) error {
-	_, err := r.db.Exec(ctx, `
-		INSERT INTO fault_actions (id, fault_id, description, created_by)
-		VALUES (pdh_uuid_v7(), $1, $2, $3)`,
-		faultID, description, userID)
+	_, err := r.db.Exec(ctx, `INSERT INTO fault_actions (id, fault_id, description, created_by, origin)
+		VALUES (pdh_uuid_v7(), $1, $2, $3, NULLIF($4, ''))`,
+		faultID, description, userID, rowtag.Origin(ctx))
 	return err
 }
-
 func (r *Repository) GetByID(ctx context.Context, id string) (*Fault, error) {
 	f := &Fault{}
 	var symptoms []byte

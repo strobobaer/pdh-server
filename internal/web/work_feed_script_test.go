@@ -61,3 +61,30 @@ func TestFeedReaderWiring(t *testing.T) {
 		t.Error("pdh-feed.css ohne Container für die drei Spalten")
 	}
 }
+
+// Layout und Fenster in beiden Seitenköpfen mit Lesebereich (neuer Rahmen und Leitstand): drei Spalten über
+// der Containerbreite, für Gäste zwei, auf dem Handy volle Breite, Stil und Skript eingebunden.
+func TestFeedLayoutAndWindowInBothHosts(t *testing.T) {
+	css := uiFile(t, "pdh-feed.css")
+	for _, want := range []string{
+		"@container (min-width:760px){.wa-cols{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr)}",
+		".wa-feed[data-wa-guest] .wa-cols{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr)}",
+		"@media (max-width:600px){.wa-new-dlg{max-width:none;width:calc(100vw - 2*var(--sp-2));margin:auto}}",
+	} {
+		if !strings.Contains(css, want) {
+			t.Errorf("pdh-feed.css ohne %q", want)
+		}
+	}
+	for _, host := range []string{"frame.gohtml", "global_dashboard.gohtml"} {
+		src := readTemplate(t, host)
+		for _, want := range []string{`uiURL "pdh-feed.css"`, `uiURL "pdh-feed.js"`} {
+			if !strings.Contains(src, want) {
+				t.Errorf("%s ohne %s", host, want)
+			}
+		}
+	}
+	js := uiFile(t, "pdh-feed.js")
+	if !strings.Contains(js, "showModal") || !strings.Contains(js, "dialog.wa-new-dlg") {
+		t.Error("pdh-feed.js ohne Fenster „Neue Meldung“")
+	}
+}

@@ -151,16 +151,29 @@ func (h *Handler) loadWorkFeed(r *http.Request, k workKind, id string, n map[str
 	}
 	d.Archived = h.recordArchived(ctx, k.Module, id)
 	open := workStatusOpen(k, peek.Status)
-	d.CanWrite = !d.Archived && h.canWriteAction(r, k.Module, id)
+	canAct := !d.Archived && h.canWriteAction(r, k.Module, id)
+	// Kommentar: dieselbe Regel wie auf der Detailseite (Ticket und Störung: wer sie sieht, darf
+	// kommentieren; Aufgabe und Wartung wie Maßnahmen)
+	cm := commentModules[k.Module]
+	canCom := !d.Archived && cm.Add != nil && (cm.Write == nil || cm.Write(h, r, id))
+	d.CanWrite = canAct || canCom
 	d.CanComplete = open && !d.Archived && !k.NoCompletion && h.feedMayComplete(r, k, id)
 	d.Open = open
 	if d.CanWrite && open {
-		d.Kinds = append(d.Kinds, feedWriteKind{"action", "Maßnahme"}, feedWriteKind{"comment", "Kommentar"})
-		if feedHasCause(k) {
+		if canAct {
+			d.Kinds = append(d.Kinds, feedWriteKind{"action", "Maßnahme"})
+		}
+		if canCom {
+			d.Kinds = append(d.Kinds, feedWriteKind{"comment", "Kommentar"})
+		}
+		if canAct && feedHasCause(k) {
 			d.Kinds = append(d.Kinds, feedWriteKind{"cause", "Ursache"}, feedWriteKind{"resolution", "Lösung"})
 		}
 	}
 	all := r.URL.Query().Get("all") // „…“ am Gerät: msgs | hist laden alle Zeilen der Spalte
+	if all != "" && all != "msgs" && all != "hist" {
+		all = ""
+	}
 	if all != "" && n == nil {
 		n = map[string]int{"actions": feedAllRows, "comments": feedAllRows, "history": feedAllRows}
 	}

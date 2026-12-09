@@ -16,7 +16,7 @@
   <div class="li">
     <div class="li-text">
       <div class="li-title">{{.Text}}</div>
-      <div class="li-sub">{{.When}}{{if .Person}} &middot; {{.Person}}{{end}}</div>
+      <div class="li-sub">{{.When}}{{if .Person}} &middot; {{.Person}}{{end}}{{if .Guest}} &middot; <span class="wa-tag t-guest">{{t "über Link, ohne Anmeldung"}}</span>{{end}}</div>
     </div>
   </div>
 {{end}}

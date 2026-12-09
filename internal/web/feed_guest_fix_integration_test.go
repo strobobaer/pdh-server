@@ -142,11 +142,12 @@ func TestFeedGuestCSRF(t *testing.T) {
 	id := e.ticket("Gast CSRF", "open", "")
 	r := chi.NewRouter()
 	r.Mount("/global", e.h.GlobalDashboardRoutes())
-	path := "/global/feed/ticket/" + id
+	path := "/global/feed/ticket/" + id + "?b=" + guestBoardSlug(e, "gc")
 	for name, hdr := range map[string]map[string]string{
 		"fremde Herkunft":  {"Origin": "https://boese.example", "Host": "pdh.example"},
 		"Sec-Fetch-Site":   {"Sec-Fetch-Site": "cross-site"},
-		"fremder Referrer": {"Origin": "https://boese.example"},
+		"fremde Herkunft2": {"Origin": "https://boese.example"},
+		"nur Referer":      {"Referer": "https://boese.example/seite"}, // ohne Origin und ohne Sec-Fetch-Site
 	} {
 		rec := guestPostTo(r, path, hdr, "geschrieben "+name)
 		if rec.Code == 200 {
@@ -184,7 +185,7 @@ func TestFeedGuestNoSyncOutboxAndUser(t *testing.T) {
 
 // Tabellenzeilen: Anfang mit Formelzeichen wird in der CSV entschärft (writeListCSV).
 func TestListCSVCellGuards(t *testing.T) {
-	for _, in := range []string{"=1+1", "+x", "-x", "@x"} {
+	for _, in := range []string{"=1+1", "+x", "-x", "@x", "\tx", "\rx", "\nx", "\x01=1", " =1+1", " @x"} {
 		if got := listCSVCell(in); !strings.HasPrefix(got, "'") {
 			t.Errorf("%q -> %q", in, got)
 		}

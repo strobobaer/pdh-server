@@ -23,6 +23,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"pdh"
@@ -743,14 +744,20 @@ func ensurePdhSystemUser(ctx context.Context, tx pgx.Tx) error {
 	if err != nil {
 		return err
 	}
-	// Gast des Direktlinks (Meldungen ohne Anmeldung): gesperrt, nur Verfasser
+	// Gast des Direktlinks (Meldungen ohne Anmeldung): immer im gesperrten Sollzustand (wie Migration 272).
+	// Ein anderes Konto mit seinem Namen oder seiner E-Mail bricht die Wiederherstellung ab – nicht still weiter.
 	_, err = tx.Exec(ctx, `
-		INSERT INTO users (id, username, email, password_hash, first_name, last_name, role, active, is_bot)
-		VALUES ($1::uuid, 'pdh-guest', 'pdh-guest@localhost', '!', 'Gast', '', 'worker', false, true)
-		ON CONFLICT DO NOTHING`, pdhGuestUserID)
+		INSERT INTO users (id, username, email, password_hash, first_name, last_name, role, active, is_bot, is_system_user, department_id, rfid_uid)
+		VALUES ($1::uuid, 'pdh-guest', 'pdh-guest@localhost', '!', 'Gast', '', 'worker', false, true, false, NULL, NULL)
+		ON CONFLICT (id) DO UPDATE SET username = 'pdh-guest', email = 'pdh-guest@localhost', password_hash = '!',
+			first_name = 'Gast', last_name = '', role = 'worker', active = false, is_bot = true,
+			is_system_user = false, department_id = NULL, rfid_uid = NULL`, pdhGuestUserID)
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) && pe.Code == "23505" {
+		return errors.New("Wiederherstellung abgebrochen: ein anderes Konto belegt den Namen „pdh-guest“ oder die Adresse „pdh-guest@localhost“ des Gast-Kontos – bitte umbenennen und noch einmal versuchen")
+	}
 	return err
 }
-
 func restoreFiles(zr *zip.Reader, prefix, dir string) (int, error) {
 	n := 0
 	root, err := filepath.Abs(dir)

@@ -77,12 +77,38 @@ func TestFeedGuestNotVisible404(t *testing.T) {
 	}
 }
 
+// guestBoardSlug legt eine aktive Tafel ohne Abteilung an (zeigt alles Offene) und liefert ihre Kennung.
+func guestBoardSlug(e *wfEnv, prefix string) string {
+	e.t.Helper()
+	slug := strings.ToLower(prefix + e.sfx)
+	if len(slug) > 50 {
+		slug = slug[:50]
+	}
+	e.exec(`INSERT INTO leitstaende (slug, name, active) VALUES ($1, $1, true)`, slug)
+	e.t.Cleanup(func() { e.exec(`DELETE FROM leitstaende WHERE slug = $1`, slug) })
+	return slug
+}
+
+// guestRouter: wie die echte Kette (Schreibtor, Einmal-Kennung); ohne eigenes ?b= gilt eine
+// eigens angelegte Tafel – die Gast-Wege verlangen ?b= immer.
 func guestRouter(e *wfEnv) http.Handler {
+	slug := guestBoardSlug(e, "gt")
 	r := chi.NewRouter()
 	r.Get("/global/feed/{kind}/{id}", e.h.GlobalFeed)
-	r.Post("/global/feed/{kind}/{id}", e.h.GlobalFeedAdd)
+	r.With(e.h.guestWriteGate, e.h.RequestOnceMiddleware).Post("/global/feed/{kind}/{id}", e.h.GlobalFeedAdd)
 	r.Get("/global/unseen", e.h.GlobalUnseen)
-	return r
+	return withDefaultBoard(r, slug)
+}
+
+func withDefaultBoard(next http.Handler, slug string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		q := req.URL.Query()
+		if q.Get("b") == "" {
+			q.Set("b", slug)
+			req.URL.RawQuery = q.Encode()
+		}
+		next.ServeHTTP(w, req)
+	})
 }
 
 func guestPost(h http.Handler, id, art, text string) *httptest.ResponseRecorder {
@@ -215,8 +241,8 @@ func TestFeedDeviceAuthorAndLimit(t *testing.T) {
 	if rec.Code != 200 {
 		t.Fatalf("Kommentar: %d %s", rec.Code, rec.Body.String())
 	}
-	if n := e.count(`SELECT COUNT(*) FROM ticket_comments WHERE ticket_id = $1::uuid AND user_id = $2::uuid AND text LIKE 'vom Gerät (am Gerät %'`, id, e.other); n != 1 {
-		t.Errorf("Autor = zugewiesene Person mit Zusatz: %d", n)
+	if n := e.count(`SELECT COUNT(*) FROM ticket_comments WHERE ticket_id = $1::uuid AND user_id = $2::uuid AND text LIKE 'vom Gerät (am Gerät %'`, id, u.ID); n != 1 {
+		t.Errorf("Autor = das Gerät, nicht die zugewiesene Person, mit Zusatz: %d", n)
 	}
 	for _, art := range []string{"cause", "resolution"} {
 		if rec := feedPost(h, u, "ticket", id, feedForm(art, "x"), hdr); !strings.Contains(rec.Body.String(), "nur mit Anmeldung") {

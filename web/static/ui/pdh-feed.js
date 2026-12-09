@@ -186,7 +186,12 @@
       headers: heads(host, { 'Accept': 'text/html', 'HX-Request': 'true', 'Content-Type': 'application/x-www-form-urlencoded', 'X-PDH-Once': form.pdhOnce })
     }).then(function (res) {
       // Wartung (503) und Grenze (429) antworten mit einem Satz statt des Bausteins: Grund zeigen, nichts ist gespeichert
-      if (res.status === 503 || res.status === 429) return res.text().then(function (t) { refused(form, t); return null; });
+      // Kommt trotzdem ein Baustein (text/html, z. B. Hinweis des Geräts), wird er wie sonst eingesetzt.
+      if (res.status === 503 || res.status === 429) {
+        var ct = res.headers && res.headers.get ? String(res.headers.get('Content-Type') || '') : '';
+        if (ct.indexOf('text/html') >= 0) return res.text();
+        return res.text().then(function (t) { refused(form, t); return null; });
+      }
       if (!res.ok && res.status !== 409 && res.status !== 400 && res.status !== 403 && res.status !== 423) throw new Error(String(res.status));
       return res.text();
     }).then(function (html) {

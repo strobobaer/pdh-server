@@ -41,42 +41,33 @@ func TestDirectLinkBase(t *testing.T) {
 		}
 		return out, k
 	}
-	if b, k := bases("", "", req("pdh-server:8090", false)); len(b) != 1 || b[0] != "http://pdh-server:8090" || k {
-		t.Errorf("Host mit Port: %v %v", b, k)
+	// Ohne eingestellte Adresse nie ein Name aus dem Aufruf: den Host-Kopf wählt der Absender.
+	for _, host := range []string{"pdh-server:8090", "pdh-server", "10.0.0.5:8090", "boese.example", "a.example/x", "a@b.example", "a b"} {
+		if b, k := bases("", "", req(host, host == "pdh-server")); len(b) != 0 || k {
+			t.Errorf("Host %q übernommen: %v %v", host, b, k)
+		}
 	}
-	if b, _ := bases("", "", req("pdh-server", true)); len(b) != 1 || b[0] != "https://pdh-server" {
-		t.Errorf("https über Verbindung: %v", b)
-	}
-	// feste Reihenfolge: Einstellung, Cloudflare, Aufruf; gleiche nur einmal
+	// feste Reihenfolge: Einstellung, Cloudflare; gleiche nur einmal
 	b, k := bases("https://pdh.firma.example/", "PDH.firma.example", req("10.0.0.5:8090", false))
-	if !k || len(b) != 2 || b[0] != "https://pdh.firma.example" || b[1] != "http://10.0.0.5:8090" {
+	if !k || len(b) != 1 || b[0] != "https://pdh.firma.example" {
 		t.Errorf("Einstellung zuerst: %v %v", b, k)
 	}
-	b, k = bases("", "pdh.firma.example", req("intern:8090", false))
-	if !k || len(b) != 2 || b[0] != "https://pdh.firma.example" || b[1] != "http://intern:8090" {
-		t.Errorf("Cloudflare-Name: %v %v", b, k)
+	b, k = bases("http://intern:8090", "pdh.firma.example", req("boese.example", false))
+	if !k || len(b) != 2 || b[0] != "http://intern:8090" || b[1] != "https://pdh.firma.example" {
+		t.Errorf("Einstellung und Cloudflare-Name: %v %v", b, k)
 	}
-	b, _ = bases("https://pdh.firma.example", "pdh.firma.example", req("pdh.firma.example", true))
-	if len(b) != 1 {
-		t.Errorf("gleiche Adressen doppelt: %v", b)
+	b, k = bases("", "pdh.firma.example", req("intern:8090", false))
+	if !k || len(b) != 1 || b[0] != "https://pdh.firma.example" {
+		t.Errorf("Cloudflare-Name: %v %v", b, k)
 	}
 	r := req("pdh-server:8090", false)
 	r.Header.Set("X-Forwarded-Host", "boese.example")
 	r.Header.Set("X-Forwarded-Proto", "https")
-	if b, _ := bases("", "", r); len(b) != 1 || b[0] != "http://pdh-server:8090" {
+	if b, _ := bases("", "", r); len(b) != 0 {
 		t.Errorf("X-Forwarded-* darf nicht gelten: %v", b)
 	}
-	if b, k := bases("javascript:alert(1)", "bad host/x", req("pdh-server", false)); len(b) != 1 || b[0] != "http://pdh-server" || k {
+	if b, k := bases("javascript:alert(1)", "bad host/x", req("pdh-server", false)); len(b) != 0 || k {
 		t.Errorf("ungültige Einstellungen: %v %v", b, k)
-	}
-	// ein fremder Name im Aufruf (nicht eigener Name im Haus) wird nie zur Adresse
-	if b, _ := bases("", "", req("boese.example", false)); len(b) != 0 {
-		t.Errorf("fremder Name: %v", b)
-	}
-	for _, bad := range []string{"a.example/x", "a@b.example", "a b"} {
-		if b, _ := bases("", "", req(bad, false)); len(b) != 0 {
-			t.Errorf("Host %q übernommen: %v", bad, b)
-		}
 	}
 	// Auswahl
 	a, _ := directLinkAddrs("https://p.example", "x.example.com", req("i:1", false))
@@ -86,6 +77,35 @@ func TestDirectLinkBase(t *testing.T) {
 	}
 	if base, _ = directLinkPick(a, "unbekannt"); base != "https://p.example" {
 		t.Errorf("unbekannte Auswahl fällt auf die erste: %s", base)
+	}
+	// ohne Adresse: relative Links, keine Auswahl
+	if base, none := directLinkPick(nil, ""); base != "" || len(none) != 0 {
+		t.Errorf("ohne Adresse: %q %v", base, none)
+	}
+	for _, c := range directLinkCards("", func(string) bool { return true }, nil) {
+		if !strings.HasPrefix(c.URL, "/") {
+			t.Errorf("ohne Adresse muss der Link relativ sein: %s", c.URL)
+		}
+	}
+}
+
+// Ohne feste Adresse zeigt die Seite Pfade und den Hinweis, keine Adresse aus dem Aufruf, keinen Kiosk-Befehl mit Pfad.
+func TestDirectLinksPageWithoutAddress(t *testing.T) {
+	for _, newFrame := range []bool{false, true} {
+		b := BaseData{Lang: "de", Page: "direktlinks", NewFrame: newFrame}
+		b.Title = "Direktlinks"
+		b.Look = b.Brand.DefaultLook()
+		cards := directLinkCards("", func(string) bool { return true }, nil)
+		d := DirectLinksData{BaseData: b, Cards: cards, Known: false}
+		out := renderFrameForTest(t, "direktlinks", d)
+		if strings.Contains(out, "msedge --kiosk /") || strings.Contains(out, "<svg class=\"dl-qr") {
+			t.Errorf("neu=%v: Kiosk-Befehl mit Pfad oder QR ohne Adresse", newFrame)
+		}
+		for _, want := range []string{"/global/?vollbild=1", "Öffentliche Adresse", "/admin/server-config"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("neu=%v: %q fehlt", newFrame, want)
+			}
+		}
 	}
 }
 func TestDirectLinkCards(t *testing.T) {
@@ -173,7 +193,7 @@ func TestDirectLinksRenderBothFrames(t *testing.T) {
 		}
 		d := DirectLinksData{BaseData: b, Cards: cards, Base: "https://p.example", Known: false, Addrs: []directLinkAddr{{Key: "public", Label: "Öffentliche Adresse (Server-Einstellungen)", Base: "https://p.example", Selected: true}, {Key: "request", Label: "Aufruf dieser Seite", Base: "http://x:1", Href: "/admin/direktlinks?adresse=request"}}, KioskLine: "msedge --kiosk " + cards[0].URL + " --edge-kiosk-type=fullscreen"}
 		out := renderFrameForTest(t, "direktlinks", d)
-		for _, want := range []string{"Direktlinks", "https://p.example/bm", "data-dl-copy", "<svg", "So als Startseite einrichten", "--edge-kiosk-type=fullscreen", "PDH_PUBLIC_URL", "Adresse wählen", "/admin/server-config"} {
+		for _, want := range []string{"Direktlinks", "https://p.example/bm", "data-dl-copy", "<svg", "So als Startseite einrichten", "--edge-kiosk-type=fullscreen", "Öffentliche Adresse", "Adresse wählen", "/admin/server-config"} {
 			if !strings.Contains(out, want) {
 				t.Errorf("Rahmen neu=%v: %q fehlt", newFrame, want)
 			}

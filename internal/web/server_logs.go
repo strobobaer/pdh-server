@@ -265,9 +265,24 @@ func (h *Handler) ServerLogsDownloadWeb(w http.ResponseWriter, r *http.Request) 
 // csvSafe verhindert Formel-Injektion beim Oeffnen in Excel.
 func csvSafe(rec []string) []string {
 	for i, v := range rec {
-		if v != "" && strings.ContainsRune("=+-@\t\r", rune(v[0])) {
+		if csvFormulaStart(v) {
 			rec[i] = "'" + v
 		}
 	}
 	return rec
+}
+
+// csvFormulaStart: beginnt die Zelle (auch nach Leerzeichen oder Steuerzeichen) wie eine Formel,
+// oder mit einem Steuerzeichen (Tabulator, Zeilenumbruch …), das Excel/Calc überspringt?
+func csvFormulaStart(v string) bool {
+	for _, r := range v {
+		switch {
+		case r < 0x20 || r == 0x7f:
+			return true
+		case r == ' ' || r == 0xa0 || r == 0xfeff:
+			continue
+		}
+		return strings.ContainsRune("=+-@", r)
+	}
+	return false
 }

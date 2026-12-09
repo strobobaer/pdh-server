@@ -1,9 +1,11 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/netip"
 	"strings"
 	"time"
 
@@ -21,6 +23,9 @@ import (
 
 const feedGuestMaxLen = 2000 // Zeichen je Meldung eines Gastes
 
+// feedGuestMaxRefs: Verweise je Anfrage an /global/unseen (Gäste); feedSeenMaxRefs gilt für Angemeldete.
+const feedGuestMaxRefs = 50
+
 var (
 	feedGuestMinute = newFeedLimiter(10, time.Minute)  // Schreiben je Absenderadresse
 	feedGuestHourly = newFeedLimiter(200, time.Hour)   // Schreiben, alle Gäste zusammen
@@ -31,22 +36,50 @@ var (
 // Die Adresse kommt aus easyClient: X-Forwarded-For zählt nur, wenn die Anfrage vom eigenen
 // Rechner (nginx, Cloudflare-Tunnel) kommt, sonst die Verbindungsadresse.
 func guestAllowRead(w http.ResponseWriter, r *http.Request) bool {
-	if feedGuestRead.allow(easyClient(r), time.Now()) {
+	if feedGuestRead.allow(guestKey(r), time.Now()) {
 		return true
 	}
 	http.Error(w, "Zu viele Anfragen – bitte kurz warten.", http.StatusTooManyRequests)
 	return false
 }
 
-// guestAllowWrite: erst je Adresse, dann für alle Gäste. Eine je Adresse abgelehnte Anfrage zählt
-// nicht ins gemeinsame Stundenfenster (sonst sperrt ein einzelner Absender alle).
-func guestAllowWrite(r *http.Request) (string, bool) {
+// guestKey: Schlüssel der Begrenzung je Absender. IPv6 zählt je /64 (ein Anschluss hat das ganze Netz),
+// IPv4 je Adresse. Fehlt eine Adresse, teilen sich alle Unbekannten einen Schlüssel.
+func guestKey(r *http.Request) string {
 	ip := easyClient(r)
-	if !feedGuestMinute.allow(ip, time.Now()) || !feedGuestHourly.allow("alle", time.Now()) {
-		return ip, false
+	if a, err := netip.ParseAddr(ip); err == nil {
+		if a.Is4In6() {
+			a = a.Unmap()
+		}
+		if a.Is6() {
+			if p, err := a.Prefix(64); err == nil {
+				return p.String()
+			}
+		}
+		return a.String()
 	}
-	return ip, true
+	return "unbekannt"
 }
+
+// guestWriteGate: Middleware der öffentlichen Schreibroute, vor RequestOnceMiddleware und vor jeder
+// Datenbankarbeit: erst Herkunft der Anfrage (fremde Seite im Browser), dann die Grenze je Absender.
+// Das gemeinsame Stundenkontingent zählt erst, wenn die Meldung gültig ist (guestChargeAll).
+func (h *Handler) guestWriteGate(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if h.refuseForeignOrigin(w, r) {
+			return
+		}
+		if !feedGuestMinute.allow(guestKey(r), time.Now()) {
+			log.Warn().Str("absender", guestKey(r)).Msg("Meldung über Link ohne Anmeldung: zu viele")
+			http.Error(w, tr(h.requestLang(r), "Zu viele Meldungen – bitte kurz warten."), http.StatusTooManyRequests)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// guestChargeAll zählt eine gültige Meldung gegen das Stundenkontingent aller Gäste.
+func guestChargeAll() bool { return feedGuestHourly.allow("alle", time.Now()) }
 
 // guestBoardView: der Leitstand der Anfrage samt den Vorgängen, die er zeigt – einmal je Anfrage.
 type guestBoardView struct {
@@ -61,14 +94,14 @@ func (h *Handler) guestBoard(r *http.Request) *guestBoardView {
 	if h.db == nil {
 		return nil
 	}
-	var b *leitstand
-	if slug := r.URL.Query().Get("b"); slug != "" {
-		b = h.boardBySlug(r, slug)
-		if b != nil && !b.Active && !b.IsDefault {
-			b = nil
-		}
-	} else {
-		b = h.resolveLeitstand(r)
+	// ?b= ist Pflicht: kein Rückfall auf Cookie oder Standard-Leitstand (Gäste wählen eine aktive Tafel)
+	slug := r.URL.Query().Get("b")
+	if slug == "" {
+		return nil
+	}
+	b := h.boardBySlug(r, slug)
+	if b != nil && !b.Active && !b.IsDefault {
+		b = nil
 	}
 	if b == nil {
 		return nil
@@ -103,6 +136,108 @@ func (h *Handler) feedGuestSeesOn(r *http.Request, gb *guestBoardView, k workKin
 	return !h.recordLocked(ctx, "", "", k.Module, id)
 }
 
+// guestShortName kürzt einen Namen für Gäste auf „Vorname + Initiale“ („Michael Strobl“ → „Michael S.“).
+// Ein einzelnes Wort bleibt, wie es ist; bei mehreren Namen zählt das letzte Wort als Nachname.
+func guestShortName(full string) string {
+	f := strings.Fields(full)
+	if len(f) < 2 {
+		return strings.TrimSpace(full)
+	}
+	last := []rune(f[len(f)-1])
+	return f[0] + " " + strings.ToUpper(string(last[0])) + "."
+}
+
+// guestShortNames kürzt die Verfasser echter Personen (nicht „Gast“ und nicht „Unbekannt“) – der
+// Server liefert Gästen nie den vollen Namen, die Kürzung ist keine Anzeige im Browser.
+func guestShortNames(es []feedEntry) {
+	for i := range es {
+		if !es[i].Guest && es[i].Who != "Unbekannt" && es[i].Who != "" {
+			es[i].Who = guestShortName(es[i].Who)
+		}
+	}
+}
+
+// guestWho: Zuständige im Kopf des Vorgangs. Namen von Personen werden gekürzt, Gruppennamen
+// bleiben (sie werden gegen die Benutzer geprüft, nicht geraten).
+func (h *Handler) guestWho(ctx context.Context, who string) string {
+	if strings.TrimSpace(who) == "" || h.db == nil {
+		return who
+	}
+	parts := strings.Split(who, ", ")
+	rows, err := h.db.Query(ctx, `SELECT DISTINCT TRIM(first_name || ' ' || last_name) FROM users WHERE TRIM(first_name || ' ' || last_name) = ANY($1::text[])`, parts)
+	if err != nil {
+		return ""
+	}
+	defer rows.Close()
+	person := map[string]bool{}
+	for rows.Next() {
+		var n string
+		if rows.Scan(&n) == nil {
+			person[n] = true
+		}
+	}
+	if rows.Err() != nil {
+		return ""
+	}
+	for i, p := range parts {
+		if person[p] {
+			parts[i] = guestShortName(p)
+		}
+	}
+	return strings.Join(parts, ", ")
+}
+
+// feedGuestSeesBatch: wie feedGuestSeesOn für viele Vorgänge einer Art mit einer Mengenabfrage;
+// Abteilungssicht und Bau-Sperre werden je Art einmal bestimmt.
+func (h *Handler) feedGuestSeesBatch(r *http.Request, gb *guestBoardView, k workKind, ids []string) []string {
+	if h.db == nil || k.Key == "setup" || gb == nil || len(ids) == 0 {
+		return nil
+	}
+	ctx := r.Context()
+	cand := []string{}
+	for _, id := range ids {
+		if boardShowsKind(gb.board, gb.ids, k.Key, id) {
+			cand = append(cand, id)
+		}
+	}
+	if len(cand) == 0 {
+		return nil
+	}
+	rows, err := h.db.Query(ctx, `SELECT id::text FROM `+k.Table+` WHERE id = ANY($1::uuid[]) AND archived_at IS NULL
+		AND status::text = ANY($2::text[])`, cand, k.OpenStatuses)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	open := []string{}
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil {
+			open = append(open, id)
+		}
+	}
+	if rows.Err() != nil {
+		return nil
+	}
+	var sight *idSight
+	sc := h.deptScopeFor(ctx, "", "")
+	if sc != nil {
+		sight = h.allowedIDsFor(ctx, sc, k.Module)
+	}
+	lockable := constructionLockable(refAlias(k.Module)) && h.constructionSightFor(ctx, "", "").Active()
+	out := []string{}
+	for _, id := range open {
+		if sc != nil && !sight.OK(id) {
+			continue
+		}
+		if lockable && h.recordLocked(ctx, "", "", k.Module, id) {
+			continue
+		}
+		out = append(out, id)
+	}
+	return out
+}
+
 // loadGuestFeed: der Baustein für Gäste – Infos und Meldungen (Maßnahmen, Kommentare), nie Verlauf.
 func (h *Handler) loadGuestFeed(r *http.Request, k workKind, id string) (workFeedData, error) {
 	var d workFeedData
@@ -115,6 +250,7 @@ func (h *Handler) loadGuestFeed(r *http.Request, k workKind, id string) (workFee
 		return d, errFeedNotFound
 	}
 	d.workPeekData = peek
+	d.Who = h.guestWho(r.Context(), d.Who)
 	d.Lang = h.requestLang(r)
 	d.Guest, d.Reload = true, true
 	d.PostURL = "/global/feed/" + k.Key + "/" + id
@@ -141,12 +277,14 @@ func (h *Handler) loadGuestFeed(r *http.Request, k workKind, id string) (workFee
 	if err != nil {
 		return d, err
 	}
+	guestShortNames(acts)
 	d.Sections = append(d.Sections, feedSection{Key: "actions", Title: "Maßnahmen", Total: total, Entries: acts})
 	if cm, ok := commentModules[k.Module]; ok {
 		coms, total, err := h.feedBlock(ctx, d.Lang, cm.CommentsTable, cm.FK, "text", "user_id", id, "comment", n)
 		if err != nil {
 			return d, err
 		}
+		guestShortNames(coms)
 		d.Sections = append(d.Sections, feedSection{Key: "comments", Title: "Kommentare", Total: total, Entries: coms})
 	}
 	d.Rows = feedRowsResolve(0, h.feedFirmRows(ctx))
@@ -190,14 +328,6 @@ func (h *Handler) GlobalFeed(w http.ResponseWriter, r *http.Request) {
 // Gegen fremde Seiten (Anfrage eines Browsers von einer anderen Adresse) und gegen Überlast schon vor
 // jeder Abfrage geschützt: erst Herkunft der Anfrage, dann die Grenzen je Adresse und für alle Gäste.
 func (h *Handler) GlobalFeedAdd(w http.ResponseWriter, r *http.Request) {
-	if h.refuseForeignOrigin(w, r) {
-		return
-	}
-	if ip, ok := guestAllowWrite(r); !ok {
-		log.Warn().Str("absender", ip).Msg("Meldung über Link ohne Anmeldung: zu viele")
-		http.Error(w, tr(h.requestLang(r), "Zu viele Meldungen – bitte kurz warten."), http.StatusTooManyRequests)
-		return
-	}
 	h.feedAdd(w, r, true)
 }
 
@@ -213,26 +343,41 @@ func (h *Handler) GlobalUnseen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res := []string{}
-	n := 0
 	var gb *guestBoardView
 	if h.sessionUser(r) == nil {
 		gb = h.guestBoard(r) // einmal je Anfrage
 	}
+	// höchstens feedGuestMaxRefs Verweise, ohne Doppelte, je Art eine Mengenabfrage
+	byKind := map[string][]string{}
+	order := []string{}
+	seen := map[string]bool{}
+	n := 0
 	for _, ref := range r.URL.Query()["r"] {
 		kind, id, ok := strings.Cut(ref, ":")
 		k, valid := seenKind(kind)
-		if !ok || !valid || !bareUUIDRe.MatchString(id) {
+		if !ok || !valid || !bareUUIDRe.MatchString(id) || seen[ref] {
 			continue
 		}
-		if n++; n > feedSeenMaxRefs {
+		if n++; n > feedGuestMaxRefs {
 			break
 		}
-		if gb == nil || !h.feedGuestSeesOn(r, gb, k, id) {
-			continue
+		seen[ref] = true
+		if _, ok := byKind[k.Key]; !ok {
+			order = append(order, k.Key)
 		}
-		if m, err := h.feedUnseen(r.Context(), "", k, []string{id}); err == nil {
-			for key := range m {
-				res = append(res, key)
+		byKind[k.Key] = append(byKind[k.Key], id)
+	}
+	if gb != nil {
+		for _, key := range order {
+			k := workKinds[key]
+			ids := h.feedGuestSeesBatch(r, gb, k, byKind[key])
+			if len(ids) == 0 {
+				continue
+			}
+			if m, err := h.feedUnseen(r.Context(), "", k, ids); err == nil {
+				for id := range m { // Schlüssel sind schon „art:kennung“
+					res = append(res, id)
+				}
 			}
 		}
 	}

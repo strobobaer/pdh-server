@@ -30,7 +30,7 @@
     <b>{{t "Adresse wählen"}}</b>
     <div class="dl-btns">{{range .Addrs}}<a class="btn{{if .Selected}} btn-primary{{end}}" href="{{.Href}}"{{if .Selected}} aria-current="true"{{end}}>{{t .Label}}: <code>{{.Base}}</code></a>{{end}}</div>
   </nav>{{end}}
-  {{if not .Known}}<div class="card"><p class="dl-note" role="status"><i class="ti ti-info-circle"></i> {{t "Es ist keine feste Adresse des PDH bekannt. Die Adressen unten stammen aus dem Aufruf dieser Seite und gelten nur, wenn das Gerät das PDH über denselben Namen erreicht. Für feste Adressen unter Verwaltung › Server-Einstellungen das Feld „Öffentliche Adresse“ (PDH_PUBLIC_URL) ausfüllen, z. B. https://pdh.firma.de."}} <a href="/admin/server-config">{{t "Zu den Server-Einstellungen"}}</a></p></div>{{end}}
+  {{if not .Known}}<div class="card"><p class="dl-note" role="status"><i class="ti ti-info-circle"></i> {{t "Es ist keine feste Adresse des PDH bekannt, deshalb zeigt die Seite nur Pfade und keine QR-Codes. Öffentliche Adresse in den Server-Einstellungen eintragen, damit Links und QR-Codes funktionieren (Feld „Öffentliche Adresse“, z. B. https://pdh.firma.de)."}} <a href="/admin/server-config">{{t "Zu den Server-Einstellungen"}}</a></p></div>{{end}}
   <details class="card dl-how">
     <summary><i class="ti ti-list-numbers"></i> {{t "So als Startseite einrichten"}}</summary>
     <ul>

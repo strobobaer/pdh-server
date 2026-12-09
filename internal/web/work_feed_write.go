@@ -122,7 +122,7 @@ func (h *Handler) feedAdd(w http.ResponseWriter, r *http.Request, guest bool) {
 		refuse(http.StatusServiceUnavailable, "Der Server ist gerade in Wartung – bitte gleich noch einmal versuchen.", "", "")
 		return
 	}
-	if (guest && !d.CanWrite) || (!guest && !h.canWriteAction(r, k.Module, id)) {
+	if (guest && !d.CanWrite) || (!guest && !d.CanWrite) {
 		refuse(http.StatusForbidden, "Dafür fehlt die Berechtigung.", "", "")
 		return
 	}
@@ -161,7 +161,12 @@ func (h *Handler) feedAdd(w http.ResponseWriter, r *http.Request, guest bool) {
 			refuse(http.StatusForbidden, feedDeviceCauseMsg, raw, art)
 			return
 		}
-		// Grenzen und Herkunft der Anfrage prüft GlobalFeedAdd schon vor der Abfrage
+		// Herkunft und Grenze je Absender prüft guestWriteGate vor jeder Abfrage; das gemeinsame
+		// Stundenkontingent zählt erst jetzt, wo die Meldung gültig ist
+		if !guestChargeAll() {
+			refuse(http.StatusTooManyRequests, "Zu viele Meldungen – bitte kurz warten.", raw, art)
+			return
+		}
 		uid = pdhGuestUserID
 		log.Info().Str("absender", easyClient(r)).Str("art", art).Str("datensatz", id).Msg("Meldung über Link ohne Anmeldung")
 	} else if h.feedDevice(r) {
@@ -172,9 +177,6 @@ func (h *Handler) feedAdd(w http.ResponseWriter, r *http.Request, guest bool) {
 		if !feedDeviceLimit.allow(u.ID, time.Now()) {
 			refuse(http.StatusTooManyRequests, "Zu viele Meldungen von diesem Gerät – bitte kurz warten.", raw, art)
 			return
-		}
-		if aid := h.feedDeviceAuthor(r.Context(), k, id); aid != "" {
-			uid = aid
 		}
 		text += feedDeviceSuffix(displayUserName(u.FirstName, u.LastName, u.Username))
 	}
@@ -195,7 +197,9 @@ func (h *Handler) feedAdd(w http.ResponseWriter, r *http.Request, guest bool) {
 			return
 		}
 		if k.Key == "ticket" { // über den Dienst (Verknüpfung), der den Vorgang selbst prüft
-			werr = cm.Add(h, ctx, id, uid, text)
+			if werr = h.feedRecheck(ctx, k, id); werr == nil {
+				werr = cm.Add(h, ctx, id, uid, text)
+			}
 			break
 		}
 		// direkt in die Kommentartabelle: Vorgang gesperrt, offen und nicht archiviert (Wettlauf mit
@@ -212,7 +216,9 @@ func (h *Handler) feedAdd(w http.ResponseWriter, r *http.Request, guest bool) {
 				refuse(http.StatusConflict, "Hier können keine Maßnahmen eingetragen werden.", raw, art)
 				return
 			}
-			werr = am.Add(h, ctx, id, text, uid)
+			if werr = h.feedRecheck(ctx, k, id); werr == nil {
+				werr = am.Add(h, ctx, id, text, uid)
+			}
 		case am.ActionsTable != "": // Wartung: kein Dienst, Eintrag wie beim Abschließen
 			werr = h.feedLocked(ctx, k, id, func(tx pgx.Tx) error {
 				if _, err := tx.Exec(ctx, `INSERT INTO `+am.ActionsTable+` (`+am.FK+`, description, created_by, origin) VALUES ($1::uuid, $2, $3::uuid, NULLIF($4, ''))`, id, text, uid, rowtag.Origin(ctx)); err != nil {
@@ -311,6 +317,27 @@ var (
 // der Prüfung der Anfrage und dem Schreiben passiert, lässt so nichts mehr an den Vorgang.
 // feedBeforeLock: nur für Tests (Wettlauf zwischen Prüfung und Sperre).
 var feedBeforeLock func(id string)
+
+// feedRecheck: Stand des Vorgangs unmittelbar vor einem Dienstaufruf (Maßnahme, Ticket-Kommentar) noch
+// einmal lesen. Die Dienste schreiben in eigenen Transaktionen und lassen sich nicht unter die Sperre
+// von feedLocked stellen; das Fenster bis zum Schreiben bleibt klein, aber nicht null.
+func (h *Handler) feedRecheck(ctx context.Context, k workKind, id string) error {
+	if feedBeforeLock != nil {
+		feedBeforeLock(id)
+	}
+	var status string
+	var archived bool
+	if err := h.db.QueryRow(ctx, `SELECT status::text, archived_at IS NOT NULL FROM `+k.Table+` WHERE id = $1::uuid`, id).Scan(&status, &archived); err != nil {
+		return err
+	}
+	switch {
+	case archived:
+		return errFeedArchivedNow
+	case !workStatusOpen(k, status):
+		return errFeedClosedNow
+	}
+	return nil
+}
 
 func (h *Handler) feedLocked(ctx context.Context, k workKind, id string, fn func(tx pgx.Tx) error) error {
 	if feedBeforeLock != nil {

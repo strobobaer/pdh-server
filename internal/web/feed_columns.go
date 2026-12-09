@@ -166,38 +166,6 @@ func feedAuthorPick(assigned []string, responsible string, eligible map[string]b
 	return ""
 }
 
-// feedDeviceAuthor liest Zuweisung und Verantwortlichen des Vorgangs und wählt den Autor.
-func (h *Handler) feedDeviceAuthor(ctx context.Context, k workKind, id string) string {
-	st, ok := scopeTables[k.Module]
-	if !ok || h.db == nil {
-		return ""
-	}
-	var assigned []string
-	var responsible string
-	if k.Key == "task" {
-		assigned, _ = h.queryStrings(ctx, `SELECT user_id::text FROM task_assignees WHERE task_id = $1::uuid ORDER BY user_id`, id)
-		_ = h.db.QueryRow(ctx, `SELECT COALESCE(responsible_to::text, '') FROM `+st.table+` WHERE id = $1::uuid`, id).Scan(&responsible)
-	} else {
-		var a string
-		_ = h.db.QueryRow(ctx, `SELECT COALESCE(assigned_to::text, ''), COALESCE(responsible_to::text, '') FROM `+st.table+` WHERE id = $1::uuid`, id).Scan(&a, &responsible)
-		if a != "" {
-			assigned = []string{a}
-		}
-	}
-	cand := append(append([]string{}, assigned...), responsible)
-	eligible := map[string]bool{}
-	for _, c := range cand {
-		if c == "" || !bareUUIDRe.MatchString(c) {
-			continue
-		}
-		var yes bool
-		if h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE id = $1::uuid AND active AND NOT is_system_user AND NOT is_bot)`, c).Scan(&yes) == nil && yes {
-			eligible[c] = true
-		}
-	}
-	return feedAuthorPick(assigned, responsible, eligible)
-}
-
 // feedDeviceSuffix: Zusatz am Text einer Meldung vom Gerät: „ (am Gerät <Name>)“.
 func feedDeviceSuffix(name string) string {
 	name = strings.TrimSpace(strings.NewReplacer("\n", " ", "\r", " ").Replace(name))

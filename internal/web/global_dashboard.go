@@ -66,9 +66,10 @@ func (h *Handler) GlobalDashboardRoutes() chi.Router {
 	r.Post("/open", h.GlobalDashboardOpen)
 	r.Post("/create", h.GlobalDashboardCreate)
 	r.Post("/photos/{kind}/{id}", h.GlobalPhotosWeb) // Fotos zum gerade angelegten Vorgang
-	r.Get("/unseen", h.GlobalUnseen) // Neu-Markierung fuer Gaeste (30 Minuten, ohne Speicher)
-	r.Get("/feed/{kind}/{id}", h.GlobalFeed) // Meldungen für Gäste über den Link (feed_guest.go)
-	r.With(h.RequestOnceMiddleware).Post("/feed/{kind}/{id}", h.GlobalFeedAdd)
+	r.Get("/unseen", h.GlobalUnseen)                 // Neu-Markierung fuer Gaeste (30 Minuten, ohne Speicher)
+	r.Get("/feed/{kind}/{id}", h.GlobalFeed)         // Meldungen für Gäste über den Link (feed_guest.go)
+	// erst Herkunft und Grenze je Absender, dann die Einmal-Sperre (die in die Datenbank schreibt)
+	r.With(h.guestWriteGate, h.RequestOnceMiddleware).Post("/feed/{kind}/{id}", h.GlobalFeedAdd)
 	r.Post("/settings", h.GlobalDashboardSettingsWeb)
 	r.Post("/maintenance/{id}/start", h.GlobalDashboardMaintenanceStart)
 	return r

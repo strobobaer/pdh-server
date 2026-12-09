@@ -317,13 +317,11 @@ func (r *Repository) RequireRootCause(ctx context.Context, ticketID, rootCause s
 // aufgerufen, um eine bei der Stoerung erfasste Massnahme auch beim
 // verknuepften Ticket einzutragen).
 func (r *Repository) AddActionDirect(ctx context.Context, ticketID, description, userID string) error {
-	_, err := r.db.Exec(ctx, `
-		INSERT INTO ticket_actions (id, ticket_id, description, created_by)
-		VALUES (pdh_uuid_v7(), $1, $2, $3)`,
-		ticketID, description, userID)
+	_, err := r.db.Exec(ctx, `INSERT INTO ticket_actions (id, ticket_id, description, created_by, origin)
+		VALUES (pdh_uuid_v7(), $1, $2, $3, NULLIF($4, ''))`,
+		ticketID, description, userID, rowtag.Origin(ctx))
 	return err
 }
-
 // UpdateCostCenter setzt/ändert die Kostenstelle eines bestehenden Tickets.
 func (r *Repository) UpdateCostCenter(ctx context.Context, id string, costCenterID *string) error {
 	_, err := r.db.Exec(ctx,

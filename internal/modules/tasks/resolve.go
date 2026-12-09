@@ -83,13 +83,11 @@ func (r *Repository) DeleteAction(ctx context.Context, taskID, id string) error 
 // AddActionDirect wird nur vom synclink-Paket aufgerufen (keine erneute
 // Sync-Ausloesung, um Endlosschleifen zu vermeiden).
 func (r *Repository) AddActionDirect(ctx context.Context, taskID, description, userID string) error {
-	_, err := r.db.Exec(ctx, `
-		INSERT INTO task_actions (id, task_id, description, created_by)
-		VALUES (pdh_uuid_v7(), $1, $2, $3)`,
-		taskID, description, userID)
+	_, err := r.db.Exec(ctx, `INSERT INTO task_actions (id, task_id, description, created_by, origin)
+		VALUES (pdh_uuid_v7(), $1, $2, $3, NULLIF($4, ''))`,
+		taskID, description, userID, rowtag.Origin(ctx))
 	return err
 }
-
 // ── Ersatzteil-Merkliste ───────────────────────────────────────
 
 type PendingPart struct {

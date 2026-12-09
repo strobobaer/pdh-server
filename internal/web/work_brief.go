@@ -127,7 +127,7 @@ func (h *Handler) workBriefActions(ctx context.Context, k workKind, id string) [
 	if !ok {
 		return nil
 	}
-	rows, err := h.db.Query(ctx, `SELECT a.description, COALESCE(NULLIF(TRIM(u.first_name || ' ' || u.last_name), ''), ''), a.created_at
+	rows, err := h.db.Query(ctx, `SELECT a.description, CASE WHEN a.origin = 'guest_link' THEN 'Gast (über Link, ohne Anmeldung)' ELSE COALESCE(NULLIF(TRIM(u.first_name || ' ' || u.last_name), ''), '') END, a.created_at
 		  FROM `+t[0]+` a LEFT JOIN users u ON u.id = a.created_by
 		 WHERE a.`+t[1]+` = $1::uuid ORDER BY a.created_at DESC LIMIT $2`, id, workBriefActionsMax)
 	if err != nil {
