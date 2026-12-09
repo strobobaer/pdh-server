@@ -143,6 +143,7 @@ ti-clock-hour-4
 ti-clock-off
 ti-clock-pause
 ti-clock-play
+ti-clock-plus
 ti-clock-up
 ti-cloud
 ti-cloud-cog
