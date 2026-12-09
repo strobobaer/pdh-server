@@ -376,3 +376,10 @@ func ManagedInDB(key string) bool {
 	defer envMu.Unlock()
 	return dbKeys[key]
 }
+
+// EncryptSecret verschlüsselt einen Wert wie die Server-Einstellungen (PDH_SETTINGS_KEY, Präfix enc:v1:).
+// Leer bleibt leer. Für Geheimnisse außerhalb von server_settings (z. B. SSO-Anbieter).
+func EncryptSecret(plain string) (string, error) { return encryptSetting(plain) }
+
+// DecryptSecret ist das Gegenstück zu EncryptSecret; Werte ohne Präfix gelten als Klartext.
+func DecryptSecret(v string) (string, error) { return decryptSetting(v) }

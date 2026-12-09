@@ -33,6 +33,15 @@ input:focus{border-color:var(--accent)}
 .link{display:block;text-align:center;font-size:12px;color:var(--muted);margin-top:14px;text-decoration:none}
 .link:hover{color:var(--accent)}
 .error{background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.3);color:#fca5a5;padding:10px;border-radius:8px;font-size:12px;margin-bottom:14px}
+.sso-list{display:flex;flex-direction:column;gap:8px;margin:0 0 14px}
+.sso-btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg3);color:var(--text);font-size:14px;font-family:var(--font);text-decoration:none;cursor:pointer}
+.sso-btn:hover,.sso-btn:focus-visible{border-color:var(--accent)}
+.sso-btn svg{width:18px;height:18px;flex:none}
+.sso-pw>summary{cursor:pointer;font-size:12px;color:var(--muted);margin:0 0 14px;text-align:center;list-style:none}
+.sso-pw>summary::-webkit-details-marker{display:none}
+.sso-pw>summary:hover{color:var(--accent)}
+.sso-or{display:flex;align-items:center;gap:10px;margin:18px 0;color:var(--muted);font-size:11px}
+.sso-or>div{flex:1;height:1px;background:var(--border)}
 </style>
 <style>{{.Brand.ThemeCSS}}</style>
 {{with .Brand.DefaultLook.FontHref}}<link rel="stylesheet" href="{{.}}">{{end}}
@@ -51,6 +60,8 @@ html[data-style="fiori"] input:focus{border-color:var(--accent);box-shadow:0 0 0
 html[data-style="fiori"] .btn{border-radius:8px;font-weight:700}
 html[data-style="fiori"] .notice{color:#256f3a}
 html[data-style="fiori"] .error{color:#aa0808}
+html[data-style="fiori"] .sso-btn{border-color:var(--muted);border-radius:8px;font-weight:700}
+html[data-style="fiori"] .sso-btn:hover,html[data-style="fiori"] .sso-btn:focus-visible{border-color:var(--accent)}
 </style>
 </head>
 <body>
@@ -120,6 +131,8 @@ html[data-style="fiori"] .error{color:#aa0808}
   {{if .Error}}<div class="error">{{.Error}}</div>{{end}}
   {{if .Notice}}<div class="notice">{{.Notice}}</div>{{end}}
   {{if .Next}}<div class="notice">{{t "Nach der Anmeldung geht es direkt weiter zur gescannten Seite."}}</div>{{end}}
+  {{if .SSOOutage}}<div class="error" role="status">{{t "Der Anmeldeanbieter ist gerade nicht erreichbar – die Kennwort-Anmeldung ist deshalb geöffnet."}}</div>{{end}}
+  {{if and .SSO .SSOOnly}}{{template "sso-buttons" .}}<details class="sso-pw"><summary>{{t "Mit Kennwort anmelden (nur Ausnahmen)"}}</summary>{{end}}
   <form method="POST" action="/login">
     {{if .Next}}<input type="hidden" name="next" value="{{.Next}}">{{end}}
     <div class="form-group">
@@ -133,6 +146,8 @@ html[data-style="fiori"] .error{color:#aa0808}
     <button type="submit" class="btn">{{t "Anmelden"}} →</button>
   </form>
   <a class="link" href="/login/forgot">{{t "Passwort vergessen?"}}</a>
+  {{if and .SSO .SSOOnly}}</details>{{end}}
+  {{if and .SSO (not .SSOOnly)}}<div class="sso-or"><div></div>{{t "ODER"}}<div></div></div>{{template "sso-buttons" .}}{{end}}
   {{if .CardWhy}}<p class="hint-inline" style="margin:18px 0 0;font-size:12px;color:var(--muted);text-align:center">{{.CardWhy}}</p>{{else}}
   <div style="display:flex;align-items:center;gap:10px;margin:18px 0;color:var(--muted);font-size:11px">
     <div style="flex:1;height:1px;background:var(--border)"></div>{{t "ODER"}}<div style="flex:1;height:1px;background:var(--border)"></div>
@@ -176,4 +191,6 @@ html[data-style="fiori"] .error{color:#aa0808}
 </div>
 </body>
 </html>
+{{define "sso-buttons"}}<div class="sso-list">{{$n := .Next}}{{range .SSO}}<a class="sso-btn" data-sso-provider="{{.ID}}" href="/login/sso/start?p={{.ID}}{{if $n}}&amp;next={{urlquery $n}}{{end}}">{{template "sso-icon" .Kind}}<span>{{t "Mit %s anmelden" .Label}}</span></a>{{end}}</div>{{end}}
+{{define "sso-icon"}}{{if eq . "entra"}}<svg viewBox="0 0 18 18" aria-hidden="true" fill="currentColor"><rect x="1" y="1" width="7.5" height="7.5"/><rect x="9.5" y="1" width="7.5" height="7.5" opacity=".75"/><rect x="1" y="9.5" width="7.5" height="7.5" opacity=".75"/><rect x="9.5" y="9.5" width="7.5" height="7.5" opacity=".5"/></svg>{{else}}<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg>{{end}}{{end}}
 {{define "login-rules"}}{{if .}}<div class="hint-inline" style="font-size:12px;margin-bottom:4px">{{t "Das Passwort braucht:"}}</div><ul class="rules">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}{{end}}

@@ -10,6 +10,19 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.143] – 2026-12-09
+
+### Neu
+- Anmeldung per SSO (OpenID Connect): Auf der Anmeldeseite erscheint der Knopf „Mit Microsoft anmelden“ und für weitere Anbieter (zum Beispiel Keycloak) je ein eigener Knopf. Das PDH legt dabei keine Konten an – wer sich anmeldet, braucht ein bestehendes PDH-Konto mit Verbindung.
+- Neue Seite „Anmeldung per SSO“ in der Verwaltung: Anbieter einrichten, prüfen, die Anmeldung testen, zusätzliche Adressen eintragen und „Nur SSO“ einschalten.
+- „Nur SSO“: Die Anmeldung mit Passwort entfällt auch an der Schnittstelle und für die Wartung. Ausgenommene Personen bleiben als Notzugang; Karte, PIN, Anlagenterminal und Bildschirmsperre ändern sich nicht.
+- Fällt der Anbieter länger als 5 Minuten aus, öffnet das PDH bei „Nur SSO“ die Passwort-Anmeldung wieder (abschaltbar) und schließt sie von selbst, sobald der Anbieter antwortet; die Verantwortlichen werden benachrichtigt.
+- In „Mein Konto“ und im Benutzerstamm lässt sich die Verbindung zum Firmenkonto verbinden und lösen.
+
+### Sicherheit
+- Neues Recht „Anmeldung per SSO einrichten“ (nur überall, nur für Rollen mit Server-Einstellungen vorbelegt).
+- Anmeldung mit PKCE, State und Nonce; Rückkehr nur zu freigegebenen Adressen; Konten mit hohen Rechten werden nie über die E-Mail-Adresse verbunden; die Verbindung zählt nach Tenant und Objektkennung (Microsoft) bzw. Aussteller und Kennung.
+- Start aus Nextcloud: Links gelten nur noch einmal, Systembenutzer sind ausgeschlossen, Fehlversuche werden gezählt und die Weiterleitung prüft die Zieladresse.
 ## [0.82.136] – 2026-12-09
 
 ### Neu

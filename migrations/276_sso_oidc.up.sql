@@ -1,0 +1,65 @@
+-- Anmeldung per SSO (OpenID Connect), 0.82.143.
+-- kind 'entra' nimmt Tenant/Client-ID/Secret aus den Server-Einstellungen (PDH_MICROSOFT_*),
+-- kind 'oidc' hat eigene Werte (Secret verschlüsselt, enc:v1:).
+CREATE TABLE IF NOT EXISTS sso_providers (
+    id             uuid PRIMARY KEY DEFAULT pdh_uuid_v7(),
+    kind           text NOT NULL CHECK (kind IN ('entra','oidc')),
+    label          text NOT NULL,
+    issuer         text NOT NULL DEFAULT '',
+    tenant_guid    text NOT NULL DEFAULT '',
+    client_id      text NOT NULL DEFAULT '',
+    client_secret  text NOT NULL DEFAULT '',
+    scopes         text NOT NULL DEFAULT 'openid profile email',
+    email_match    boolean NOT NULL DEFAULT false,
+    email_domains  text NOT NULL DEFAULT '',
+    prompt_login   boolean NOT NULL DEFAULT true,
+    rp_logout      boolean NOT NULL DEFAULT false,
+    enabled        boolean NOT NULL DEFAULT false,
+    sort           int NOT NULL DEFAULT 0,
+    checked_at     timestamptz,
+    checked_fp     text NOT NULL DEFAULT '',
+    created_at     timestamptz NOT NULL DEFAULT now(),
+    updated_at     timestamptz NOT NULL DEFAULT now(),
+    updated_by     uuid REFERENCES users(id) ON DELETE SET NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS sso_providers_one_entra ON sso_providers (kind) WHERE kind = 'entra';
+
+-- Bindung PDH-Konto <-> Identität beim Anbieter (Entra: issuer mit Tenant-GUID, subject = oid).
+CREATE TABLE IF NOT EXISTS sso_identities (
+    id             uuid PRIMARY KEY DEFAULT pdh_uuid_v7(),
+    provider_id    uuid NOT NULL REFERENCES sso_providers(id) ON DELETE CASCADE,
+    issuer         text NOT NULL,
+    subject        text NOT NULL,
+    user_id        uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    bound_via      text NOT NULL CHECK (bound_via IN ('email','self')),
+    email_at_bind  text NOT NULL DEFAULT '',
+    display_name   text NOT NULL DEFAULT '',
+    created_at     timestamptz NOT NULL DEFAULT now(),
+    last_login_at  timestamptz,
+    UNIQUE (issuer, subject),
+    UNIQUE (provider_id, user_id)
+);
+
+-- Verbrauchte Start-Links aus Nextcloud (einmalig je Signatur, bis zum Ablauf).
+CREATE TABLE IF NOT EXISTS sso_nextcloud_used (
+    sig        text PRIMARY KEY,
+    expires_at timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sso_nextcloud_used_exp ON sso_nextcloud_used (expires_at);
+
+-- Ausnahme von „Nur SSO“ je Benutzer.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS sso_password_exempt boolean NOT NULL DEFAULT false;
+
+INSERT INTO permissions (key, label, category) VALUES
+    ('system.sso', 'Anmeldung per SSO einrichten, „Nur SSO“ schalten, Ausnahmen festlegen', 'System & Sicherheit')
+ON CONFLICT (key) DO NOTHING;
+
+INSERT INTO role_permissions (role_id, permission_id)
+SELECT DISTINCT r.id, p.id FROM roles r CROSS JOIN permissions p
+WHERE p.key = 'system.sso' AND EXISTS (
+    SELECT 1 FROM role_permissions rp JOIN permissions o ON o.id = rp.permission_id
+    WHERE rp.role_id = r.id AND rp.department_id IS NULL AND o.key = 'system.server_config')
+ON CONFLICT DO NOTHING;
+
+-- Damit niemand ausgesperrt wird: aktive Administratoren sind zunächst Ausnahme von „Nur SSO“.
+UPDATE users SET sso_password_exempt = true WHERE active AND role = 'admin';

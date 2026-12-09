@@ -2325,7 +2325,15 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Unter <b>Ansichten</b> wechselst du zwischen der <b>Liste</b> und dem <b>Organigramm</b>. Die im Baum gewählte Abteilung bleibt dabei erhalten und ist im Organigramm hervorgehoben.</li>
       <li>Auf der Personenseite wählst du die Reiter (<b>Stammdaten</b>, <b>Nachweise</b>, <b>Einzelrechte</b> …) ebenfalls im Menüband.</li>
     </ol></div>
-  <p><b>Abmelden</b> (oben rechts auf deinen Namen → <b>Abmelden</b>) beendet deine Sitzung an diesem Gerät auch am Server: Wer sich die Sitzung vorher kopiert hat, kommt damit danach nicht mehr hinein. An anderen Geräten bleibst du angemeldet. Am Arbeitsplatz, den auch andere benutzen, deshalb immer abmelden. Dasselbe gilt am Terminal für <b>Zurück zum Systemnutzer</b> und für die Rückkehr zum Leitstand nach dem Öffnen per Karte.</p>
+  <div class="hb-howto" id="hb-sso-user"><b><i class="ti ti-key"></i> Mit dem Firmenkonto anmelden (SSO)</b>
+    <ol class="hb-steps">
+      <li>Öffne <b>Mein Konto</b> und suche die Karte <b>Anmeldung per SSO</b>. Sie erscheint, sobald dein Administrator einen Anbieter eingeschaltet hat.</li>
+      <li>Klicke <b>Mit … verbinden</b> und melde dich beim Anbieter an. Danach steht die Verbindung auf der Karte.</li>
+      <li>Ab jetzt zeigt die Anmeldeseite den Knopf <b>Mit … anmelden</b>. Ein Klick genügt.</li>
+      <li>Das PDH legt über SSO keine neuen Konten an. Meldet dich der Anbieter an, aber es gibt keine Verbindung, steht auf der Anmeldeseite, dass es zu diesem Konto kein PDH-Konto gibt.</li>
+      <li><b>Verbindung lösen</b> entfernt die Verbindung wieder. Auch die Verwaltung kann sie in deinem Benutzerstamm lösen.</li>
+      <li>Ist „Nur SSO“ eingeschaltet, geht die Anmeldung mit Passwort nicht mehr. Karte, PIN und das Anlagenterminal bleiben unverändert.</li>
+    </ol></div>  <p><b>Abmelden</b> (oben rechts auf deinen Namen → <b>Abmelden</b>) beendet deine Sitzung an diesem Gerät auch am Server: Wer sich die Sitzung vorher kopiert hat, kommt damit danach nicht mehr hinein. An anderen Geräten bleibst du angemeldet. Am Arbeitsplatz, den auch andere benutzen, deshalb immer abmelden. Dasselbe gilt am Terminal für <b>Zurück zum Systemnutzer</b> und für die Rückkehr zum Leitstand nach dem Öffnen per Karte.</p>
   <div class="hb-howto"><b><i class="ti ti-user-circle"></i> So stellst du dein Profilbild ein</b>
     <ol class="hb-steps">
       <li>Oben rechts auf deinen Namen → <b>Mein Konto</b> (oder im eigenen Benutzerstamm auf das runde Bild oben links).</li>
@@ -3188,9 +3196,19 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "versions") "Can" $can)}}
 </section>
 
-<section class="hb-ch" id="admin" data-title="Administration" data-pages="roles icons ui-catalog ui-layout pki core-settings services service services-admin mcp mcp-proposals">
+<section class="hb-ch" id="admin" data-title="Administration" data-pages="roles icons ui-catalog ui-layout pki core-settings services service services-admin mcp mcp-proposals sso">
   <h2><i class="ti ti-settings"></i> Administration</h2>
-  <div class="hb-howto" id="hb-rolestree"><b><i class="ti ti-shield-lock"></i> Rollen und Rechte (neue Oberfläche)</b>
+  <div class="hb-howto" id="hb-sso-admin"><b><i class="ti ti-key"></i> Anmeldung per SSO einrichten</b>
+    <ol class="hb-steps">
+      <li>Öffne <b>Verwaltung › Anmeldung per SSO</b> (Recht <i>Anmeldung per SSO einrichten</i>, gilt nur überall). Am Spiegelserver ist die Seite nur lesbar.</li>
+      <li><b>Microsoft (Entra ID):</b> Tenant, Client-ID und Secret kommen aus den Server-Einstellungen (Microsoft 365). Trage die angezeigten <b>Rückkehradressen</b> in der Entra-App unter „Authentication“ ein (Typ „Web“) und klicke <b>Prüfen</b>. Das PDH ermittelt dabei die Tenant-Kennung. Wechselt sie später, fragt es nach, weil dann alle Verbindungen verfallen.</li>
+      <li><b>Weiterer Anbieter</b> (Keycloak, Authentik, Okta …): Name, Aussteller (Issuer), Client-ID und Secret eintragen, <b>Prüfen</b>. Das PDH prüft Adresse, Schlüssel, PKCE (S256) und die Uhrzeit. Eine Verbindung über die E-Mail-Adresse gibt es nur mit eingetragenen Domänen und bestätigter Adresse; Konten mit hohen Rechten verbinden sich nie so, sondern nur selbst über „Mit … verbinden“.</li>
+      <li><b>Anmeldung testen</b> zeigt, wer sich anmelden würde und warum ein Konto abgewiesen würde – ohne dass jemand angemeldet wird. Erst nach einer grünen Prüfung lässt sich ein Anbieter einschalten.</li>
+      <li><b>Adressen und Verhalten:</b> Unter <b>Weitere Adressen</b> trägst du zusätzliche Adressen ein, unter denen das PDH erreichbar ist (https oder Firmennetz). Der Schalter zum Ausfall öffnet die Passwort-Anmeldung wieder, wenn alle Anbieter länger als 5 Minuten nicht antworten – nur bei „Nur SSO“; sie schließt sich von selbst. Die Inhaber des Rechts werden benachrichtigt.</li>
+      <li><b>Nur SSO</b> schaltest du erst ein, wenn ein Anbieter läuft, du selbst verbunden oder ausgenommen bist und mindestens eine ausgenommene Person das Recht hat. Dann gilt das Passwort nicht mehr an der Anmeldeseite, der Schnittstelle und der Wartung. <b>Ausnahmen</b> (Notzugang) melden sich weiter mit Passwort an – auch im Benutzerstamm einstellbar. Das Anlagenterminal (Benutzer und Passwort), die Bildschirmsperre, Karte und PIN bleiben unverändert.</li>
+      <li>Der Start aus Nextcloud geht bei „Nur SSO“ nur, wenn du ihn dort erlaubst oder die Person ausgenommen ist. Links aus Nextcloud gelten jetzt nur einmal.</li>
+      <li>Ein Server-Schalter <code>PDH_AUTH_SSO_ONLY=off</code> schaltet „Nur SSO“ im Notfall von außen ab.</li>
+    </ol></div>  <div class="hb-howto" id="hb-rolestree"><b><i class="ti ti-shield-lock"></i> Rollen und Rechte (neue Oberfläche)</b>
     <ol class="hb-steps">
       <li>Öffne <b>Rollen &amp; Rechte</b>. Links stehen die <b>Rangstufen</b> von oben nach unten, darunter die Rollen mit der Zahl ihrer Benutzer.</li>
       <li>Klicke eine Rolle an: In der Mitte siehst du nur ihre Rechte. Ohne Auswahl zeigt die Seite alle Rollen nebeneinander.</li>

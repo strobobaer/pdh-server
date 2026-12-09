@@ -112,7 +112,15 @@
     {{else}}<p class="rec-sub">{{t "Noch kein App-Gerät eingerichtet."}}</p>{{end}}
   </div>
   {{end}}
-  {{if $m.Notes}}<div class="card"><div class="card-title"><span><i class="ti ti-notes"></i> Notizen</span></div><div class="rec-v" style="font-size:13px">{{$m.Notes}}</div></div>{{end}}
+  {{if $.ShowSSO}}
+  <div class="card" id="user-sso"><div class="card-title"><span><i class="ti ti-key"></i> {{t "Anmeldung per SSO"}}</span></div>
+    {{range $.SSORows}}<div class="rec-row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><div style="flex:1 1 220px;min-width:0"><b>{{.Label}}</b><div class="rec-sub">{{.Identity}} · {{t "verbunden seit"}} {{.Since}}{{if .Last}} · {{t "zuletzt angemeldet"}} {{.Last}}{{end}}</div></div>
+      {{if $.SSOCanUnlink}}<form method="post" action="/users/{{$.User.ID}}/sso/unlink" style="margin:0"><input type="hidden" name="provider" value="{{.ProviderID}}"><button class="btn btn-small" type="submit"><i class="ti ti-unlink"></i> {{t "Verbindung lösen"}}</button></form>{{end}}</div>
+    {{else}}<p class="rec-sub">{{t "Nicht mit einem SSO-Anbieter verbunden."}}</p>{{end}}
+    {{if $.SSOOnly}}<p class="rec-sub">{{if $.SSOExempt}}{{t "Ausnahme von „Nur SSO“: meldet sich weiter mit Passwort an."}}{{else}}{{t "„Nur SSO“ gilt: Anmeldung nur über SSO."}}{{end}}</p>{{end}}
+    {{if $.SSOCanExempt}}<form method="post" action="/admin/sso/exempt" style="margin:0"><input type="hidden" name="user_id" value="{{$.User.ID}}"><input type="hidden" name="back" value="/users/{{$.User.ID}}"><input type="hidden" name="on" value="{{if $.SSOExempt}}0{{else}}1{{end}}"><button class="btn btn-small" type="submit">{{if $.SSOExempt}}{{t "Ausnahme von „Nur SSO“ entfernen"}}{{else}}{{t "Von „Nur SSO“ ausnehmen"}}{{end}}</button></form>{{end}}
+  </div>
+  {{end}}  {{if $m.Notes}}<div class="card"><div class="card-title"><span><i class="ti ti-notes"></i> Notizen</span></div><div class="rec-v" style="font-size:13px">{{$m.Notes}}</div></div>{{end}}
   {{if .CanMailSettings}}
   <div class="card">
     <div class="card-title"><span><i class="ti ti-mail"></i> E-Mail</span><span class="rec-sub">{{if $u.Email}}{{$u.Email}}{{else}}keine Adresse hinterlegt{{end}}</span></div>

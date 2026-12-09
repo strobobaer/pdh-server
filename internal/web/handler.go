@@ -363,6 +363,9 @@ type PartView struct {
 // ── Handler ──────────────────────────────────────────────────
 
 type Handler struct {
+	ssoGraphHook func(ctx context.Context, oid string) (ssoGraphUser, error) // nur Tests: Microsoft Graph nachgebildet
+	ssoProbeFn   func(ctx context.Context, p ssoProvider) error             // nur Tests: Erreichbarkeit des Anbieters
+	ssoNoticeFn  func(body string)                                           // nur Tests: Meldung bei Ausfall des Anbieters
 	dataNetMu         sync.RWMutex // schützt dataNet und dataNetBridges
 	dataNet           *datanet.Manager
 	dataNetBridges    *datanet.Bridges
@@ -633,6 +636,17 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/account/terminal-pin", h.AccountTerminalPINWeb)
 	r.Post("/account/nav-layout", h.NavLayoutSaveWeb)
 	r.Post("/account/ui-frame", h.UIFrameSaveWeb) // Schalter „Neue Oberfläche“ (ui_frame.go)
+	r.Post("/account/sso/link", h.SSOAccountLink)
+	r.Post("/account/sso/unlink", h.SSOAccountUnlink)
+	r.Post("/users/{id}/sso/unlink", h.SSOUserUnlink)
+	r.Get("/admin/sso", h.SSOAdminPage) // Anmeldung per SSO einrichten (sso_admin.go)
+	r.Post("/admin/sso/provider", h.SSOProviderSave)
+	r.Post("/admin/sso/provider/{id}/check", h.SSOProviderCheck)
+	r.Post("/admin/sso/provider/{id}/test", h.SSOProviderTest)
+	r.Post("/admin/sso/provider/{id}/delete", h.SSOProviderDelete)
+	r.Post("/admin/sso/settings", h.SSOSettingsSave)
+	r.Post("/admin/sso/only", h.SSOOnlySave)
+	r.Post("/admin/sso/exempt", h.SSOExemptSave)
 	r.Post("/account/ui-areas", h.UIAreasSaveWeb) // Bereiche ordnen, Favoriten (nav_areas.go)
 	r.Get("/quickstart", h.QuickstartPage)        // Schnellstart je Bereich auswählen (quickstart.go)
 	r.Get("/dienste", h.ServicesPage)             // Dienste im Mittelrahmen (services.go)
@@ -1586,6 +1600,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/lang", h.LangSwitchWeb)
 	r.Post("/login", h.LoginPost)
 	r.Post("/login/rfid", h.LoginRFIDWeb)
+	r.Get("/login/sso/start", h.SSOStart) // Anmeldung per SSO (sso_login.go)
+	r.Get("/login/sso/callback/{id}", h.SSOCallback)
 	r.Get("/login/forgot", h.LoginForgotPage)
 	r.Post("/login/forgot", h.LoginForgotPost)
 	r.Get("/login/reset", h.LoginResetPage)
@@ -2817,6 +2833,7 @@ func (h *Handler) LoginPage(w http.ResponseWriter, r *http.Request) {
 		d.Next = n
 	}
 	d = h.mirrorLoginHint(r, d)
+	d = h.ssoLoginMessage(w, r, d)
 	h.render(w, "login", d)
 }
 

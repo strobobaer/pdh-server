@@ -1,0 +1,934 @@
+package web
+
+// Anmeldung per SSO: Start, Rückkehr, Prüfung des ID-Tokens, Zuordnung und Abschluss
+// (Entwurf docs/superpowers/specs/2026-12-09-sso-oidc-design.md, Abschnitte 5 und 7).
+
+import (
+	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/go-chi/chi/v5"
+	"golang.org/x/oauth2"
+	"golang.org/x/text/unicode/norm"
+
+	"pdh/internal/core/users"
+)
+
+const (
+	ssoCookiePlain  = "pdh_sso"
+	ssoCookieSecure = "__Host-pdh_sso"
+	ssoResultCookie = "pdh_sso_result"
+	ssoStateTTL     = 10 * time.Minute
+	ssoStartPerMin  = 20
+	ssoExpSkew      = 2 * time.Minute // Toleranz für exp und iat (7.6)
+	ssoIatMaxAge    = 10 * time.Minute
+)
+
+// Festtexte für die Anmeldeseite (Code → Text); den Grund nennt nur das Protokoll.
+var ssoMessages = map[string]string{
+	"nokonto":     "Für dieses Konto gibt es im PDH kein aktives Konto. Bitte wende dich an deinen PDH-Administrator.",
+	"abgebrochen": "Anmeldung abgebrochen.",
+	"abgelaufen":  "Anmeldung abgelaufen – bitte noch einmal.",
+	"fehler":      "Die Anmeldung konnte nicht geprüft werden. Bitte noch einmal versuchen.",
+	"gestoert":    "Anmeldung mit dem Anbieter gerade nicht erreichbar.",
+	"gestoert-pw": "Anmeldung mit dem Anbieter gerade nicht erreichbar – bitte mit Kennwort anmelden.",
+	"uhrzeit":     "Die Uhrzeit des Servers weicht ab – bitte den Administrator verständigen.",
+	"spiegel":     "Am Spiegelserver ist die erste Anmeldung per SSO nicht möglich – bitte den aktiven Server verwenden.",
+	"wartung":     "Während der Wartung nicht möglich.",
+	"zuviele":     "Zu viele Versuche. Bitte in einer Minute noch einmal.",
+	"nichteinger": "Die Anmeldung per SSO ist auf diesem Server nicht eingerichtet.",
+	"adresse":     "Diese Adresse ist für die Anmeldung per SSO nicht eingetragen.",
+	"bindung":     "Dieses Konto ist schon mit einem anderen Konto verbunden.",
+	"verbunden":   "Verbunden.",
+	"onlysso":     "Hier ist nur die Anmeldung per SSO erlaubt.",
+}
+
+// ── Cookie mit dem Zustand der Anmeldung (7.2) ───────────────
+
+type ssoState struct {
+	P        string `json:"p"`
+	RU       string `json:"ru"`
+	Iss      string `json:"iss"`
+	Next     string `json:"n,omitempty"`
+	Mode     string `json:"m"` // login | test | link
+	UID      string `json:"u,omitempty"`
+	T        int64  `json:"t"`
+	State    string `json:"s"`
+	Nonce    string `json:"o"`
+	Verifier string `json:"v"`
+}
+
+func (h *Handler) ssoKey(purpose string) []byte {
+	k := sha256.Sum256([]byte("pdh/" + purpose + "/v1/" + h.jwtSecret))
+	return k[:]
+}
+
+func (h *Handler) ssoSeal(purpose string, v any) (string, error) {
+	plain, err := json.Marshal(v)
+	if err != nil {
+		return "", err
+	}
+	block, err := aes.NewCipher(h.ssoKey(purpose))
+	if err != nil {
+		return "", err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return "", err
+	}
+	nonce := make([]byte, gcm.NonceSize())
+	if _, err := rand.Read(nonce); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(gcm.Seal(nonce, nonce, plain, []byte(purpose))), nil
+}
+
+func (h *Handler) ssoOpen(purpose, s string, v any) error {
+	raw, err := base64.RawURLEncoding.DecodeString(s)
+	if err != nil {
+		return err
+	}
+	block, err := aes.NewCipher(h.ssoKey(purpose))
+	if err != nil {
+		return err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return err
+	}
+	if len(raw) < gcm.NonceSize() {
+		return errors.New("zu kurz")
+	}
+	plain, err := gcm.Open(nil, raw[:gcm.NonceSize()], raw[gcm.NonceSize():], []byte(purpose))
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(plain, v)
+}
+
+func ssoCookieName(secure bool) string {
+	if secure {
+		return ssoCookieSecure
+	}
+	return ssoCookiePlain
+}
+
+func ssoSetCookie(w http.ResponseWriter, name, val string, secure bool, maxAge int) {
+	http.SetCookie(w, &http.Cookie{Name: name, Value: val, Path: "/", MaxAge: maxAge, HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode})
+}
+
+func ssoRandom(n int) string {
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+// ── Begrenzung der Starts (7.13) ─────────────────────────────
+
+var ssoStartRate = struct {
+	mu sync.Mutex
+	m  map[string][]time.Time
+}{m: map[string][]time.Time{}}
+
+func ssoStartAllowed(key string, now time.Time) bool {
+	ssoStartRate.mu.Lock()
+	defer ssoStartRate.mu.Unlock()
+	cut := now.Add(-time.Minute)
+	l := ssoStartRate.m[key][:0]
+	for _, t := range ssoStartRate.m[key] {
+		if t.After(cut) {
+			l = append(l, t)
+		}
+	}
+	if len(l) >= ssoStartPerMin {
+		ssoStartRate.m[key] = l
+		return false
+	}
+	ssoStartRate.m[key] = append(l, now)
+	if len(ssoStartRate.m) > 5000 {
+		for k, v := range ssoStartRate.m {
+			if len(v) == 0 || v[len(v)-1].Before(cut) {
+				delete(ssoStartRate.m, k)
+			}
+		}
+	}
+	return true
+}
+
+// ssoSenderBlocked: ist der Absender wegen Fehlversuchen gesperrt?
+func (h *Handler) ssoSenderBlocked(r *http.Request) bool {
+	if h.db == nil {
+		return false
+	}
+	store := h.authThrottle()
+	now := h.authNow()
+	for _, k := range senderKeys(h.requestOrigin(r)) {
+		if t, err := store.Blocked(r.Context(), k, now); err == nil && t.After(now) {
+			return true
+		}
+	}
+	return false
+}
+
+// ssoCountFail zählt einen gescheiterten Rückweg als Fehlversuch des Absenders.
+func (h *Handler) ssoCountFail(r *http.Request) {
+	if h.db == nil {
+		return
+	}
+	cctx, cancel := authCountCtx(r.Context())
+	defer cancel()
+	if _, _, err := h.authThrottle().FailBoth(cctx, "", senderKeys(h.requestOrigin(r)), h.authNow()); err != nil {
+		componentLog("sso").Warn().Err(err).Msg("sso: fehlversuch nicht gezählt")
+	}
+}
+
+// ── Start ────────────────────────────────────────────────────
+
+// SSOStart: GET /login/sso/start?p=<anbieter>&next=… (Anmelden).
+func (h *Handler) SSOStart(w http.ResponseWriter, r *http.Request) {
+	h.ssoBegin(w, r, r.URL.Query().Get("p"), "login", "", loginNext(r.URL.Query().Get("next")))
+}
+
+// ssoBegin leitet zum Anbieter. mode: login (Anmeldeseite), test (Anmeldung testen), link (Mein Konto).
+// uid: die startende Person bei test und link.
+func (h *Handler) ssoBegin(w http.ResponseWriter, r *http.Request, providerID, mode, uid, next string) {
+	ctx := r.Context()
+	back := func(code string) {
+		http.Redirect(w, r, ssoBackURL(mode, code), http.StatusFound)
+	}
+	if h.MaintLocked() && mode == "login" {
+		back("wartung")
+		return
+	}
+	if h.ssoSenderBlocked(r) || !ssoStartAllowed(senderKeys(h.requestOrigin(r))[0], h.authNow()) {
+		back("zuviele")
+		return
+	}
+	var p ssoProvider
+	found := false
+	for _, o := range h.ssoOffered(ctx) {
+		if o.ID == providerID {
+			p, found = o, true
+		}
+	}
+	if !found && mode == "test" { // Testen geht auch vor dem Einschalten, aber nur mit vollständigen Angaben
+		if q, err := h.ssoProviderByID(ctx, providerID); err == nil && h.ssoComplete(q) {
+			p, found = h.ssoEffective(q), true
+		}
+	}
+	if !found {
+		back("nichteinger")
+		return
+	}
+	base, local := h.ssoBaseFor(r)
+	if base == "" {
+		back("nichteinger")
+		return
+	}
+	if !local {
+		if mode != "login" {
+			back("adresse")
+			return
+		}
+		// Anmeldung immer an der öffentlichen Adresse beginnen: Cookie und Sitzung bleiben am selben Host.
+		q := url.Values{"p": {providerID}}
+		if next != "" && next != "/" {
+			q.Set("next", next)
+		}
+		http.Redirect(w, r, base+"/login/sso/start?"+q.Encode(), http.StatusFound)
+		return
+	}
+	ent, err := h.ssoEndpoints(ctx, p)
+	if err != nil {
+		componentLog("sso").Warn().Str("anbieter", p.ID).Err(err).Msg("sso: start: discovery")
+		if mode == "login" && ssoIsOutage(err) {
+			if h.ssoOnly(ctx) || h.ssoOnlyFlag(ctx) {
+				back("gestoert")
+			} else {
+				back("gestoert-pw")
+			}
+			return
+		}
+		back("fehler")
+		return
+	}
+	st := ssoState{P: p.ID, RU: ssoCallbackURL(base, p.ID), Iss: p.Issuer, Next: next, Mode: mode, UID: uid, T: time.Now().Unix(),
+		State: ssoRandom(32), Nonce: ssoRandom(32), Verifier: oauth2.GenerateVerifier()}
+	sealed, err := h.ssoSeal("sso-state", st)
+	if err != nil {
+		back("fehler")
+		return
+	}
+	secure := strings.HasPrefix(base, "https://")
+	ssoSetCookie(w, ssoCookieName(secure), sealed, secure, int(ssoStateTTL.Seconds()))
+	cfg := &oauth2.Config{ClientID: p.ClientID, ClientSecret: p.ClientSecret, RedirectURL: st.RU,
+		Endpoint: oauth2.Endpoint{AuthURL: ent.disc.AuthURL, TokenURL: ent.disc.TokenURL}, Scopes: strings.Fields(p.Scopes)}
+	opts := []oauth2.AuthCodeOption{oauth2.S256ChallengeOption(st.Verifier), oidc.Nonce(st.Nonce),
+		oauth2.SetAuthURLParam("response_mode", "query")}
+	if p.PromptLogin || mode != "login" {
+		pr := "login"
+		if p.isEntra() {
+			pr = "select_account"
+		}
+		opts = append(opts, oauth2.SetAuthURLParam("prompt", pr))
+	}
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("Cache-Control", "no-store")
+	http.Redirect(w, r, cfg.AuthCodeURL(st.State, opts...), http.StatusFound)
+}
+
+// ssoBackURL: wohin ein Fehler führt – die Seite, von der der Weg ausging.
+func ssoBackURL(mode, code string) string {
+	switch mode {
+	case "test":
+		return "/admin/sso?sso=" + url.QueryEscape(code)
+	case "link":
+		return "/account?sso=" + url.QueryEscape(code)
+	}
+	return "/login?sso=" + url.QueryEscape(code)
+}
+
+// ── Rückkehr ─────────────────────────────────────────────────
+
+// ssoClaims: die geprüften Angaben aus dem ID-Token.
+type ssoClaims struct {
+	Issuer, Subject, Email, Name, Pref, Hd, Tid, Oid string
+	EmailVerified                                    bool
+	Acct                                             int // -1 = nicht vorhanden
+}
+
+// ssoLoginLabel fürs Protokoll: Anbieter und E-Mail bzw. Kennung – nie Token, Code, state, nonce.
+func ssoLoginLabel(p ssoProvider, c *ssoClaims) string {
+	id := ""
+	if c != nil {
+		id = firstNonEmpty(c.Email, c.Pref, c.Subject)
+	}
+	return authLogLogin(p.Label + ": " + id)
+}
+
+// SSOCallback: GET /login/sso/callback/{id}. Endet immer sofort mit einer Weiterleitung (7.5).
+func (h *Handler) SSOCallback(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("Cache-Control", "no-store")
+	secure := h.ssoRequestSecure(r)
+	// Cookie lesen und sofort löschen – es gilt genau einmal.
+	var st ssoState
+	have := false
+	for _, name := range []string{ssoCookieName(secure), ssoCookieName(!secure)} {
+		if c, err := r.Cookie(name); err == nil {
+			if h.ssoOpen("sso-state", c.Value, &st) == nil {
+				have = true
+			}
+			ssoSetCookie(w, name, "", name == ssoCookieSecure, -1)
+		}
+	}
+	mode := "login"
+	if have {
+		mode = st.Mode
+	}
+	fail := func(code, reason string, count bool, p *ssoProvider, c *ssoClaims) {
+		if count {
+			h.ssoCountFail(r)
+		}
+		login := "sso"
+		if p != nil {
+			login = ssoLoginLabel(*p, c)
+		}
+		authLog(r, false, "sso", login, "", "", reason)
+		if code == "nokonto" && mode == "login" {
+			h.ssoRememberWho(w, r, c)
+		}
+		if mode == "test" {
+			h.ssoStoreTestResult(w, r, st.UID, ssoTestResult{Err: ssoMessages[code], Reason: reason})
+		}
+		http.Redirect(w, r, ssoBackURL(mode, code), http.StatusFound)
+	}
+	if !have {
+		fail("abgelaufen", "kein oder ungültiges cookie", true, nil, nil)
+		return
+	}
+	id := chi.URLParam(r, "id")
+	q := r.URL.Query()
+	if time.Since(time.Unix(st.T, 0)) > ssoStateTTL || time.Until(time.Unix(st.T, 0)) > time.Minute {
+		fail("abgelaufen", "state-cookie abgelaufen", false, nil, nil)
+		return
+	}
+	if id != st.P { // Mix-up-Schutz (RFC 9700)
+		fail("fehler", "anbieter im pfad weicht vom cookie ab", true, nil, nil)
+		return
+	}
+	if subtle.ConstantTimeCompare([]byte(q.Get("state")), []byte(st.State)) != 1 || st.State == "" {
+		fail("abgelaufen", "state falsch", true, nil, nil)
+		return
+	}
+	if h.MaintLocked() && mode == "login" {
+		fail("wartung", "wartung", false, nil, nil)
+		return
+	}
+	if h.ssoSenderBlocked(r) {
+		fail("zuviele", "absender gesperrt", false, nil, nil)
+		return
+	}
+	var p ssoProvider
+	for _, o := range h.ssoOffered(ctx) {
+		if o.ID == st.P {
+			p = o
+		}
+	}
+	if p.ID == "" && mode == "test" {
+		if qp, err := h.ssoProviderByID(ctx, st.P); err == nil && h.ssoComplete(qp) {
+			p = h.ssoEffective(qp)
+		}
+	}
+	if p.ID == "" || p.Issuer != st.Iss {
+		fail("nichteinger", "anbieter nicht mehr angeboten oder issuer geändert", false, nil, nil)
+		return
+	}
+	if !h.ssoRedirectAllowed(ctx, st.RU, p.ID) {
+		fail("adresse", "rückkehradresse nicht (mehr) erlaubt", true, &p, nil)
+		return
+	}
+	if e := q.Get("error"); e != "" {
+		code := "abgebrochen"
+		if e == "server_error" || e == "temporarily_unavailable" {
+			code = "gestoert"
+		}
+		fail(code, "anbieter meldet "+truncateRunes(e, 40), false, &p, nil)
+		return
+	}
+	ent, err := h.ssoEndpoints(ctx, p)
+	if err != nil {
+		code := "fehler"
+		if ssoIsOutage(err) {
+			code = "gestoert"
+		}
+		fail(code, "discovery: "+truncateRunes(err.Error(), 80), false, &p, nil)
+		return
+	}
+	if iss := q.Get("iss"); iss != "" && iss != st.Iss {
+		fail("fehler", "iss in der antwort weicht ab", true, &p, nil)
+		return
+	} else if iss == "" && ent.disc.IssParamSupported {
+		fail("fehler", "iss in der antwort fehlt", true, &p, nil)
+		return
+	}
+	code := q.Get("code")
+	if code == "" || len(code) > 4096 {
+		fail("fehler", "kein code", true, &p, nil)
+		return
+	}
+	if st.Mode == "link" && h.sessionUserID(r) != st.UID {
+		fail("abgelaufen", "sitzung wechselte beim verbinden", false, &p, nil)
+		return
+	}
+	// Code gegen Token tauschen (PKCE) und das ID-Token prüfen.
+	cctx, cancel := context.WithTimeout(oidc.ClientContext(ctx, ssoClient()), 3*ssoHTTPTimeout)
+	defer cancel()
+	cfg := &oauth2.Config{ClientID: p.ClientID, ClientSecret: p.ClientSecret, RedirectURL: st.RU,
+		Endpoint: oauth2.Endpoint{AuthURL: ent.disc.AuthURL, TokenURL: ent.disc.TokenURL}}
+	tok, err := cfg.Exchange(cctx, code, oauth2.VerifierOption(st.Verifier))
+	if err != nil {
+		reason := "token-abruf fehlgeschlagen"
+		var re *oauth2.RetrieveError
+		if errors.As(err, &re) && re.Response != nil {
+			reason += ": http " + strconv.Itoa(re.Response.StatusCode)
+		}
+		fail("fehler", reason, true, &p, nil)
+		return
+	}
+	raw, _ := tok.Extra("id_token").(string)
+	claims, why, timeProblem := h.ssoVerifyIDToken(cctx, p, ent, raw, st.Nonce)
+	if claims == nil {
+		code := "fehler"
+		if timeProblem {
+			code = "uhrzeit"
+			why = "uhrzeit weicht ab: " + why
+		}
+		fail(code, "id-token: "+why, true, &p, nil)
+		return
+	}
+	res := h.ssoResolve(ctx, p, claims, st.Mode, st.UID)
+	switch st.Mode {
+	case "test":
+		h.ssoStoreTestResult(w, r, st.UID, h.ssoTestFrom(ctx, p, claims, res))
+		authLog(r, true, "sso-test", ssoLoginLabel(p, claims), st.UID, "", "test ohne sitzung")
+		http.Redirect(w, r, "/admin/sso?sso=test", http.StatusFound)
+		return
+	case "link":
+		h.ssoLinkDone(w, r, p, claims, st, res, fail)
+		return
+	}
+	if res.UserID == "" {
+		fail(res.Code, res.Reason, res.Count, &p, claims)
+		return
+	}
+	user, err := h.users.GetByID(ctx, res.UserID)
+	if err != nil || user == nil || !user.Active || user.IsSystemUser {
+		fail("nokonto", "konto inaktiv oder systembenutzer", true, &p, claims)
+		return
+	}
+	if res.NewBind {
+		if h.Mirror().On {
+			fail("spiegel", "erste bindung am spiegel", false, &p, claims)
+			return
+		}
+		if err := h.ssoSaveBinding(ctx, p, claims, user, res.Via); err != nil {
+			fail("bindung", "bindung nicht gespeichert: "+truncateRunes(err.Error(), 80), true, &p, claims)
+			return
+		}
+		authLog(r, true, "sso-bindung", ssoLoginLabel(p, claims), user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "sso-bindung angelegt ("+res.Via+")")
+	}
+	if h.mirrorLoginRefused(w, r, user, "sso", ssoLoginLabel(p, claims)) {
+		return
+	}
+	if !h.Mirror().On {
+		_, _ = h.db.Exec(ctx, `UPDATE sso_identities SET last_login_at = now(), display_name = $3
+			WHERE provider_id = $1::uuid AND user_id = $2::uuid`, p.ID, user.ID, truncateRunes(firstNonEmpty(claims.Name, claims.Pref), 120))
+	}
+	h.ssoFinish(w, r, user, "sso", ssoLoginLabel(p, claims), map[string]interface{}{"sso": p.ID}, st.Next)
+}
+
+// ssoRequestSecure: kam die Rückkehr über https (Schema der Basis-Adresse, nie ungeprüft X-Forwarded-Proto).
+func (h *Handler) ssoRequestSecure(r *http.Request) bool {
+	if r.TLS != nil {
+		return true
+	}
+	base, local := h.ssoBaseFor(r)
+	if local {
+		return strings.HasPrefix(base, "https://")
+	}
+	return mcpSecure(r) && strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https")
+}
+
+// ssoRedirectAllowed: die Rückkehradresse im Cookie gehört zu den eingetragenen Basis-Adressen.
+func (h *Handler) ssoRedirectAllowed(ctx context.Context, ru, providerID string) bool {
+	for _, b := range h.ssoBases(ctx) {
+		if ru == ssoCallbackURL(b, providerID) {
+			return true
+		}
+	}
+	return false
+}
+
+// ssoFinish schließt die Anmeldung ab wie die Kennwort-Anmeldung: Sitzung, Cookie, Protokoll, Weiterleitung.
+// Gemeinsam für SSO und den Start aus Nextcloud. next wird auf lokale Pfade begrenzt.
+func (h *Handler) ssoFinish(w http.ResponseWriter, r *http.Request, user *users.User, method, login string, extra map[string]interface{}, next string) {
+	o := h.requestOrigin(r)
+	token, err := h.issueSessionWith(user, h.sessionTTL(user, o), "sso", o, extra)
+	if err != nil {
+		authLog(r, false, method, login, user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "token: "+err.Error())
+		http.Redirect(w, r, "/login?sso=fehler", http.StatusFound)
+		return
+	}
+	setSessionCookie(w, r, &http.Cookie{Value: token, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: user.ID, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
+	authLog(r, true, method, login, user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "")
+	http.Redirect(w, r, loginNext(next), http.StatusFound)
+}
+
+// ── Prüfung des ID-Tokens (7.6) ──────────────────────────────
+
+var ssoAlgs = []string{"RS256", "PS256", "ES256"}
+
+// ssoVerifyIDToken: Unterschrift, iss, aud (go-oidc), dann exp/iat/nonce/azp und bei Entra tid/acct selbst.
+// timeProblem: nur die Zeit passte nicht (eigener Protokollgrund).
+func (h *Handler) ssoVerifyIDToken(ctx context.Context, p ssoProvider, ent *ssoCacheEntry, raw, nonce string) (c *ssoClaims, why string, timeProblem bool) {
+	if raw == "" {
+		return nil, "kein id-token", false
+	}
+	v := oidc.NewVerifier(p.Issuer, ent.keys, &oidc.Config{ClientID: p.ClientID, SupportedSigningAlgs: ssoAlgs, SkipExpiryCheck: true})
+	idt, err := v.Verify(ctx, raw)
+	if err != nil {
+		return nil, truncateRunes(err.Error(), 120), false
+	}
+	now := time.Now()
+	if !idt.Expiry.Add(ssoExpSkew).After(now) {
+		return nil, "exp abgelaufen", true
+	}
+	if idt.IssuedAt.IsZero() || now.Sub(idt.IssuedAt) > ssoIatMaxAge || idt.IssuedAt.Sub(now) > ssoExpSkew {
+		return nil, "iat außerhalb", true
+	}
+	if subtle.ConstantTimeCompare([]byte(idt.Nonce), []byte(nonce)) != 1 || nonce == "" {
+		return nil, "nonce falsch", false
+	}
+	var raws struct {
+		Azp           string          `json:"azp"`
+		Email         string          `json:"email"`
+		EmailVerified json.RawMessage `json:"email_verified"`
+		Name          string          `json:"name"`
+		Pref          string          `json:"preferred_username"`
+		Hd            string          `json:"hd"`
+		Tid           string          `json:"tid"`
+		Oid           string          `json:"oid"`
+		Acct          json.RawMessage `json:"acct"`
+	}
+	if err := idt.Claims(&raws); err != nil {
+		return nil, "claims nicht lesbar", false
+	}
+	if raws.Azp != "" && raws.Azp != p.ClientID {
+		return nil, "azp fremd", false
+	}
+	c = &ssoClaims{Issuer: idt.Issuer, Subject: idt.Subject, Email: strings.TrimSpace(raws.Email), Name: raws.Name, Pref: raws.Pref,
+		Hd: raws.Hd, Tid: raws.Tid, Oid: raws.Oid, Acct: -1}
+	switch strings.Trim(strings.ToLower(string(raws.EmailVerified)), `"`) {
+	case "true":
+		c.EmailVerified = true
+	}
+	if len(raws.Acct) > 0 {
+		var n int
+		if json.Unmarshal(raws.Acct, &n) == nil {
+			c.Acct = n
+		} else if s := strings.Trim(string(raws.Acct), `"`); s == "0" || s == "1" {
+			c.Acct = int(s[0] - '0')
+		}
+	}
+	if p.isEntra() {
+		if !strings.EqualFold(c.Tid, p.TenantGUID) {
+			return nil, "tid fremd", false
+		}
+		if !ssoGUIDRe.MatchString(c.Oid) {
+			return nil, "oid fehlt", false
+		}
+		if c.Acct == 1 {
+			return nil, "gastkonto (acct=1)", false
+		}
+	}
+	if c.Subject == "" {
+		return nil, "sub fehlt", false
+	}
+	return c, "", false
+}
+
+// ── Zuordnung (5) ────────────────────────────────────────────
+
+type ssoResolution struct {
+	UserID  string
+	NewBind bool
+	Via     string // email | self
+	Code    string // bei Ablehnung: Meldung für die Person
+	Reason  string // bei Ablehnung: Grund fürs Protokoll
+	Count   bool   // zählt als Fehlversuch des Absenders
+	Note    string // für „Anmeldung testen“: wie die Zuordnung zustande kommt
+}
+
+// ssoBindingKey: die Kennung der Bindung – Entra: Aussteller mit Tenant-GUID und oid, sonst iss und sub.
+func ssoBindingKey(p ssoProvider, c *ssoClaims) (issuer, subject string) {
+	if p.isEntra() {
+		return p.Issuer, strings.ToLower(c.Oid)
+	}
+	return c.Issuer, c.Subject
+}
+
+// ssoNormEmail: Unicode NFC, ASCII-Kleinschreibung, Leerraum weg (FE 18). ok=false: Nicht-ASCII-Zeichen – nie zuordnen.
+func ssoNormEmail(s string) (string, bool) {
+	s = norm.NFC.String(strings.TrimSpace(s))
+	if s == "" || strings.ContainsAny(s, " \t\r\n") || utf8.RuneCountInString(s) != len(s) {
+		return "", false
+	}
+	at := strings.LastIndex(s, "@")
+	if at <= 0 || at == len(s)-1 {
+		return "", false
+	}
+	return strings.ToLower(s), true
+}
+
+func (h *Handler) ssoResolve(ctx context.Context, p ssoProvider, c *ssoClaims, mode, linkUID string) ssoResolution {
+	issuer, subject := ssoBindingKey(p, c)
+	// 1. Bindung vorhanden → dieses Konto.
+	var uid string
+	err := h.db.QueryRow(ctx, `SELECT user_id::text FROM sso_identities WHERE issuer = $1 AND subject = $2`, issuer, subject).Scan(&uid)
+	if err == nil {
+		if mode == "link" {
+			return ssoResolution{Code: "bindung", Reason: "identität schon gebunden", Note: "Diese Identität ist schon mit einem Konto verbunden."}
+		}
+		return ssoResolution{UserID: uid, Note: "Bindung vorhanden"}
+	}
+	if !isNoRows(err) {
+		componentLog("sso").Error().Err(err).Msg("sso: bindung lesen")
+		return ssoResolution{Code: "fehler", Reason: "bindung nicht lesbar"}
+	}
+	if mode == "link" { // selbst verbinden: die angemeldete Person, keine Suche
+		if linkUID == "" {
+			return ssoResolution{Code: "abgelaufen", Reason: "keine person"}
+		}
+		if p.isEntra() {
+			if code, why := h.ssoEntraGraphCheck(ctx, c, ""); code != "" {
+				return ssoResolution{Code: code, Reason: why}
+			}
+		}
+		return ssoResolution{UserID: linkUID, NewBind: true, Via: "self", Note: "eigene Verbindung"}
+	}
+	// 2. Entra ohne Bindung: Graph-Prüfung.
+	var email string
+	if p.isEntra() {
+		g, code, why := h.ssoEntraGraph(ctx, c)
+		if code != "" {
+			return ssoResolution{Code: code, Reason: why, Count: code == "nokonto"}
+		}
+		email = g.Mail
+		if _, ok := ssoNormEmail(email); !ok {
+			email = g.UPN
+		}
+	} else {
+		// 3. Anderer Anbieter: nur mit eingeschalteter E-Mail-Zuordnung.
+		if !p.EmailMatch {
+			return ssoResolution{Code: "nokonto", Reason: "keine bindung, e-mail-zuordnung aus", Count: true}
+		}
+		if !c.EmailVerified {
+			return ssoResolution{Code: "nokonto", Reason: "e-mail nicht bestätigt", Count: true}
+		}
+		norm, ok := ssoNormEmail(c.Email)
+		if !ok || !ssoDomainAllowed(p.EmailDomains, norm) {
+			return ssoResolution{Code: "nokonto", Reason: "e-mail-domäne nicht erlaubt", Count: true}
+		}
+		if strings.Contains(strings.ToLower(p.Issuer), "accounts.google.com") && !ssoDomainListHas(p.EmailDomains, strings.ToLower(c.Hd)) {
+			return ssoResolution{Code: "nokonto", Reason: "hd nicht erlaubt", Count: true}
+		}
+		email = norm
+	}
+	norm, ok := ssoNormEmail(email)
+	if !ok {
+		return ssoResolution{Code: "nokonto", Reason: "keine zuordenbare e-mail", Count: true}
+	}
+	rows, err := h.db.Query(ctx, `SELECT id::text, role FROM users WHERE active AND NOT is_system_user AND lower(trim(email)) = $1 LIMIT 3`, norm)
+	if err != nil {
+		return ssoResolution{Code: "fehler", Reason: "konten nicht lesbar"}
+	}
+	type cand struct{ id, role string }
+	var cands []cand
+	for rows.Next() {
+		var cd cand
+		if rows.Scan(&cd.id, &cd.role) == nil {
+			cands = append(cands, cd)
+		}
+	}
+	rows.Close()
+	if len(cands) != 1 {
+		why := "kein passendes konto"
+		if len(cands) > 1 {
+			why = "mehrere konten mit dieser e-mail"
+		}
+		return ssoResolution{Code: "nokonto", Reason: why, Count: true}
+	}
+	if h.ssoHighRights(ctx, cands[0].id, cands[0].role) { // 4. nie über E-Mail (FE 10)
+		return ssoResolution{Code: "nokonto", Reason: "konto mit hohen rechten nur über „mit … verbinden“", Count: true,
+			Note: "Konten mit hohen Rechten werden nicht über E-Mail verbunden – bitte unter Mein Konto selbst verbinden."}
+	}
+	var n int // 5. noch keine Bindung an diesen Anbieter
+	_ = h.db.QueryRow(ctx, `SELECT count(*) FROM sso_identities WHERE provider_id = $1::uuid AND user_id = $2::uuid`, p.ID, cands[0].id).Scan(&n)
+	if n > 0 {
+		return ssoResolution{Code: "bindung", Reason: "konto schon an andere identität gebunden", Count: true}
+	}
+	return ssoResolution{UserID: cands[0].id, NewBind: true, Via: "email", Note: "über die E-Mail-Adresse " + norm}
+}
+
+func ssoDomainListHas(list, dom string) bool {
+	dom = strings.ToLower(strings.TrimSpace(dom))
+	if dom == "" {
+		return false
+	}
+	for _, d := range strings.FieldsFunc(list, func(r rune) bool { return r == ',' || r == ';' || r == ' ' || r == '\n' }) {
+		if strings.EqualFold(strings.TrimPrefix(d, "@"), dom) {
+			return true
+		}
+	}
+	return false
+}
+
+// ssoDomainAllowed: die Domäne nach dem letzten @ steht genau in der Liste (kein Endungs-Treffer).
+func ssoDomainAllowed(list, email string) bool {
+	at := strings.LastIndex(email, "@")
+	return at > 0 && ssoDomainListHas(list, email[at+1:])
+}
+
+// ssoHighRights: Administratoren und Inhaber der Rechte zum Verwalten von System, Benutzern und Rollen (überall).
+func (h *Handler) ssoHighRights(ctx context.Context, uid, role string) bool {
+	if role == "admin" {
+		return true
+	}
+	if h.rbac == nil {
+		return false
+	}
+	for _, perm := range []string{"system.sso", "system.manage_roles", "system.manage_users", "system.server_config"} {
+		if all, _ := h.rbac.Scope(uid, role, perm); all {
+			return true
+		}
+	}
+	return false
+}
+
+// ssoGraphUser: die Angaben aus Microsoft Graph, die die Zuordnung braucht.
+type ssoGraphUser struct {
+	UserType, Mail, UPN string
+	Enabled             bool
+}
+
+func (h *Handler) ssoGraph(ctx context.Context, oid string) (ssoGraphUser, error) {
+	if h.ssoGraphHook != nil {
+		return h.ssoGraphHook(ctx, oid)
+	}
+	tok, err := h.microsoftDirectoryToken(ctx)
+	if err != nil {
+		return ssoGraphUser{}, err
+	}
+	u := ssoGraphBase + "/users/" + url.PathEscape(oid) + "?$select=userType,accountEnabled,mail,userPrincipalName"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return ssoGraphUser{}, err
+	}
+	req.Header.Set("Authorization", "Bearer "+tok)
+	resp, err := ssoClient().Do(req)
+	if err != nil {
+		return ssoGraphUser{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return ssoGraphUser{}, errors.New("graph: http " + strconv.Itoa(resp.StatusCode))
+	}
+	var g struct {
+		UserType string  `json:"userType"`
+		Enabled  *bool   `json:"accountEnabled"`
+		Mail     *string `json:"mail"`
+		UPN      string  `json:"userPrincipalName"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&g); err != nil {
+		return ssoGraphUser{}, err
+	}
+	out := ssoGraphUser{UserType: g.UserType, UPN: g.UPN, Enabled: g.Enabled != nil && *g.Enabled}
+	if g.Mail != nil {
+		out.Mail = *g.Mail
+	}
+	return out, nil
+}
+
+// ssoEntraGraph: Mitglied, aktiviert, kein Gast – sonst keine Zuordnung (5.2). Fehlt der App-Token: kein Rückfall.
+func (h *Handler) ssoEntraGraph(ctx context.Context, c *ssoClaims) (ssoGraphUser, string, string) {
+	g, err := h.ssoGraph(ctx, c.Oid)
+	if err != nil {
+		return g, "nokonto", "graph-prüfung nicht möglich: " + truncateRunes(err.Error(), 80)
+	}
+	if !strings.EqualFold(g.UserType, "Member") || strings.Contains(strings.ToUpper(g.UPN), "#EXT#") {
+		return g, "nokonto", "gastkonto oder kein mitglied"
+	}
+	if !g.Enabled {
+		return g, "nokonto", "konto beim anbieter deaktiviert"
+	}
+	return g, "", ""
+}
+
+// ssoEntraGraphCheck (Selbst verbinden): nur Gast- und Tenant-Prüfung, keine Suche nach E-Mail.
+func (h *Handler) ssoEntraGraphCheck(ctx context.Context, c *ssoClaims, _ string) (string, string) {
+	_, code, why := h.ssoEntraGraph(ctx, c)
+	return code, why
+}
+
+func (h *Handler) ssoSaveBinding(ctx context.Context, p ssoProvider, c *ssoClaims, user *users.User, via string) error {
+	issuer, subject := ssoBindingKey(p, c)
+	mail := strings.TrimSpace(user.Email)
+	_, err := h.db.Exec(ctx, `INSERT INTO sso_identities (provider_id, issuer, subject, user_id, bound_via, email_at_bind, display_name, last_login_at)
+		VALUES ($1::uuid, $2, $3, $4::uuid, $5, $6, $7, now())`, p.ID, issuer, subject, user.ID, via, mail,
+		truncateRunes(firstNonEmpty(c.Name, c.Pref), 120))
+	return err
+}
+
+// ── Anmeldung testen (FE 7) ──────────────────────────────────
+
+type ssoTestResult struct {
+	UID                   string
+	Err, Reason           string
+	Name, Email, Verified string
+	Tenant, Guest         string
+	Account, Why          string
+	At                    int64
+	Provider              string
+	Note                  string
+}
+
+func (h *Handler) ssoTestFrom(ctx context.Context, p ssoProvider, c *ssoClaims, res ssoResolution) ssoTestResult {
+	t := ssoTestResult{Provider: p.Label, Name: firstNonEmpty(c.Name, c.Pref), Email: c.Email, Tenant: c.Tid,
+		Verified: yesNo(c.EmailVerified), Guest: yesNo(c.Acct == 1), Note: res.Note}
+	if res.UserID != "" {
+		if u, err := h.users.GetByID(ctx, res.UserID); err == nil {
+			t.Account = strings.TrimSpace(u.FirstName+" "+u.LastName) + " (" + u.Email + ")"
+			if res.NewBind {
+				t.Why = "Beim ersten Anmelden würde die Verbindung angelegt: " + res.Note
+			} else {
+				t.Why = "Dieses Konto ist mit der Identität verbunden."
+			}
+		}
+	} else {
+		t.Why = firstNonEmpty(res.Note, ssoMessages[res.Code])
+		t.Reason = res.Reason
+	}
+	return t
+}
+
+func yesNo(b bool) string {
+	if b {
+		return "ja"
+	}
+	return "nein"
+}
+
+func (h *Handler) ssoStoreTestResult(w http.ResponseWriter, r *http.Request, uid string, t ssoTestResult) {
+	t.UID, t.At = uid, time.Now().Unix()
+	if s, err := h.ssoSeal("sso-result", t); err == nil {
+		ssoSetCookie(w, ssoResultCookie, s, h.ssoRequestSecure(r), 300)
+	}
+}
+
+// ssoTakeTestResult liest das Ergebnis genau für die startende Person und löscht es.
+func (h *Handler) ssoTakeTestResult(w http.ResponseWriter, r *http.Request, uid string) *ssoTestResult {
+	c, err := r.Cookie(ssoResultCookie)
+	if err != nil {
+		return nil
+	}
+	ssoSetCookie(w, ssoResultCookie, "", h.ssoRequestSecure(r), -1)
+	var t ssoTestResult
+	if h.ssoOpen("sso-result", c.Value, &t) != nil || t.UID != uid || time.Since(time.Unix(t.At, 0)) > 5*time.Minute {
+		return nil
+	}
+	return &t
+}
+
+// ssoLinkDone: Rückkehr beim Selbst-Verbinden (Mein Konto).
+func (h *Handler) ssoLinkDone(w http.ResponseWriter, r *http.Request, p ssoProvider, c *ssoClaims, st ssoState, res ssoResolution,
+	fail func(code, reason string, count bool, p *ssoProvider, c *ssoClaims)) {
+	if res.UserID == "" || !res.NewBind {
+		fail(firstNonEmpty(res.Code, "bindung"), firstNonEmpty(res.Reason, "verbinden nicht möglich"), false, &p, c)
+		return
+	}
+	if h.Mirror().On {
+		fail("spiegel", "verbinden am spiegel", false, &p, c)
+		return
+	}
+	user, err := h.users.GetByID(r.Context(), st.UID)
+	if err != nil || user == nil || !user.Active || user.IsSystemUser {
+		fail("nokonto", "konto nicht verbindbar", false, &p, c)
+		return
+	}
+	if err := h.ssoSaveBinding(r.Context(), p, c, user, "self"); err != nil {
+		fail("bindung", "bindung nicht gespeichert", false, &p, c)
+		return
+	}
+	authLog(r, true, "sso-bindung", ssoLoginLabel(p, c), user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "sso-bindung angelegt (self)")
+	http.Redirect(w, r, "/account?sso=verbunden", http.StatusFound)
+}

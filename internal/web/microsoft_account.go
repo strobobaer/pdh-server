@@ -61,6 +61,8 @@ type AccountPageData struct {
 	Initials, AvatarBg  string
 	PINSet              bool   // eigene Terminal-PIN gesetzt
 	PINLockedUntil      string // "HH:MM", wenn gesperrt
+	SSORows             []ssoAccountRow
+	SSOMsg              string
 }
 
 // MicrosoftAccountView beschreibt eine Microsoft-Verbindung eines Nutzers -
@@ -129,6 +131,8 @@ func (h *Handler) AccountPage(w http.ResponseWriter, r *http.Request) {
 	data.PINSet, data.PINLockedUntil = h.terminalPINView(r.Context(), u.ID)
 	data.MicrosoftWork = h.loadMicrosoftAccountView(r.Context(), getUser(r).ID, microsoftAccountWork)
 	data.MicrosoftPrivate = h.loadMicrosoftAccountView(r.Context(), getUser(r).ID, microsoftAccountPrivate)
+	data.SSORows = h.ssoAccountRows(r.Context(), u.ID)
+	data.SSOMsg = h.ssoAccountMessage(r)
 	h.render(w, "account", data)
 }
 

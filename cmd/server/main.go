@@ -381,7 +381,8 @@ func main() {
 		webHandler.StartGaugeTasks(context.Background()) // Kalibrier-Aufgaben der Messmittel (gauges_job.go)
 		webHandler.StartNextcloudAdminSync(context.Background())                         // Dienstkonto pdhNCadmin: PDH-Passwort hat Vorrang
 		webHandler.StartMailBridge(context.Background())                                 // lokales SMTP-Relais: Nextcloud versendet über den Mailweg des PDH
-		webHandler.StartNextcloudSync(context.Background())                              // Benutzer, Rollen, Gruppen, Laufwerke: PDH → Nextcloud
+		webHandler.StartSSOWatch(context.Background()) // Ausfall des SSO-Anbieters beobachten (sso_only.go)
+	webHandler.StartNextcloudSync(context.Background())                              // Benutzer, Rollen, Gruppen, Laufwerke: PDH → Nextcloud
 		webHandler.StartPushNotifier(context.Background())                               // Push aufs Handy bei neuen Störungen/Tickets
 		faultSvc.StartPendingTicketWatcher(context.Background(), webHandler.MaintLocked) // Ticket aus Störung erst nach Zuweisung
 		webHandler.StartKVPScheduler(context.Background())
@@ -543,7 +544,7 @@ func main() {
 	}
 
 	// SSO routes must be mounted before the protected web UI.
-	r.Get("/sso/nextcloud", web.NextcloudSSOHandler(db.Pool, cfg.Auth.JWTSecret))
+	r.Get("/sso/nextcloud", webHandler.NextcloudSSO)
 
 	// Öffentliche Kopplungs-API der PDH-Terminals (Einmalcode / Geräte-Geheimnis).
 	r.Post("/api/terminal/v1/pair", webHandler.TerminalPairAPI)

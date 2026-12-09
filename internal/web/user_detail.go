@@ -64,6 +64,8 @@ type userResponsibility struct {
 
 type UserDetailData struct {
 	BaseData
+	SSORows                                                   []ssoAccountRow // Anmeldung per SSO (sso_account.go)
+	SSOCanExempt, SSOCanUnlink, SSOExempt, SSOOnly, ShowSSO bool
 	Tab, Message, Error string
 	User                UserView
 	Master              userMaster
@@ -196,6 +198,7 @@ func (h *Handler) UserDetailPage(w http.ResponseWriter, r *http.Request) {
 		_ = h.db.QueryRow(ctx, `SELECT mail_notifications FROM users WHERE id = $1::uuid`, id).Scan(&d.MailNotifications)
 		d.MailReady = h.mailConfigured()
 	}
+	h.ssoUserCard(r, &d, id, manage)
 	if d.CanSetPIN {
 		d.PINSet, d.PINLockedUntil = h.terminalPINView(ctx, id)
 	}

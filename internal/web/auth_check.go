@@ -324,6 +324,11 @@ func (h *Handler) verifyPassword(r *http.Request, identifier, password, method s
 	if accept != nil && u != nil {
 		allowed, denied = accept(u)
 	}
+	// „Nur SSO“ (sso_only.go): Wie der Spiegel gilt das Kennwort einer Person ohne Ausnahme als falsch – vor dem
+	// Vergleich und unabhängig von dessen Ergebnis, damit die Laufzeit nichts verrät.
+	if allowed && u != nil && h.ssoPasswordDenied(ctx, u, method) {
+		allowed, denied = false, "nur sso"
+	}
 	match := verify(hash, password)
 	// Ab hier ist verglichen: Zählen und Zurücksetzen hängen nicht mehr an der Anfrage; ihre Frist
 	// beginnt erst jetzt.

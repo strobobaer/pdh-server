@@ -11,111 +11,97 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/golang-jwt/jwt/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// NextcloudSSOHandler accepts a short-lived HMAC-signed launch request from the
-// Nextcloud PDH app and creates the normal PDH web session cookies.
+// NextcloudSSO nimmt einen kurzlebigen, HMAC-signierten Start aus der PDH-App in Nextcloud an und meldet an
+// (seit 0.82.143 mit Anmeldeprotokoll, Bremse und über den gemeinsamen Abschluss ssoFinish).
 //
-// Query parameters:
-//   user: Nextcloud user id
-//   ts:   unix timestamp
-//   sig:  hex hmac_sha256(secret, user + "|" + ts)
-//   next: optional local PDH path, default /
-func NextcloudSSOHandler(db *pgxpool.Pool, jwtSecret string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		secret := os.Getenv("PDH_NEXTCLOUD_SSO_SECRET")
-		if strings.TrimSpace(secret) == "" {
-			http.Error(w, "nextcloud sso not configured", http.StatusServiceUnavailable)
-			return
-		}
-
-		user := strings.TrimSpace(r.URL.Query().Get("user"))
-		tsRaw := strings.TrimSpace(r.URL.Query().Get("ts"))
-		sig := strings.TrimSpace(r.URL.Query().Get("sig"))
-		if user == "" || tsRaw == "" || sig == "" {
-			http.Error(w, "missing sso parameters", http.StatusBadRequest)
-			return
-		}
-
-		ts, err := strconv.ParseInt(tsRaw, 10, 64)
-		if err != nil {
-			http.Error(w, "invalid timestamp", http.StatusBadRequest)
-			return
-		}
-		age := time.Since(time.Unix(ts, 0))
-		if age < -2*time.Minute || age > 2*time.Minute {
-			http.Error(w, "sso request expired", http.StatusUnauthorized)
-			return
-		}
-
-		expected := signNextcloudSSO(secret, user, tsRaw)
-		if subtle.ConstantTimeCompare([]byte(expected), []byte(sig)) != 1 {
-			http.Error(w, "invalid sso signature", http.StatusUnauthorized)
-			return
-		}
-
-		pdhUser, err := findUserByNextcloudID(r, db, user)
-		if err != nil {
-			http.Error(w, "pdh user not found or inactive", http.StatusForbidden)
-			return
-		}
-
-		token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
-			"sub":  pdhUser.ID,
-			"role": pdhUser.Role,
-			"sso":  "nextcloud",
-			"jti":  randomHex(12), // jedes Token einmalig, damit Abmelden nur dieses Gerät trifft (session_revoke.go)
-			"exp":  time.Now().Add(24 * time.Hour).Unix(),
-			"iat":  time.Now().Unix(),
-		})
-		tokenStr, err := token.SignedString([]byte(jwtSecret))
-		if err != nil {
-			http.Error(w, "token error", http.StatusInternalServerError)
-			return
-		}
-
-		secure := r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
-		setSessionCookie(w, r, &http.Cookie{Value: tokenStr, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode, Secure: secure, HttpOnly: true})
-		http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: pdhUser.ID, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode, Secure: secure, HttpOnly: true})
-
-		next := safeLocalPath(r.URL.Query().Get("next"))
-		http.Redirect(w, r, next, http.StatusFound)
+// Abfrage-Parameter:
+//
+//	user: Nextcloud-Benutzerkennung
+//	ts:   Unix-Zeit
+//	sig:  hex hmac_sha256(secret, user + "|" + ts)
+//	next: optional, lokaler PDH-Pfad (Standard /)
+//
+// Jeder Link gilt genau einmal. Zugeordnet wird nur über die eingetragene Nextcloud-Kennung
+// (users.nextcloud_user_id) – nicht mehr über den Benutzernamen. Systembenutzer sind ausgeschlossen. Bei
+// „Nur SSO“ geht der Start nur mit dem Schalter „Start aus Nextcloud bei Nur SSO erlauben“ oder für
+// Personen mit Ausnahme.
+func (h *Handler) NextcloudSSO(w http.ResponseWriter, r *http.Request) {
+	secret := os.Getenv("PDH_NEXTCLOUD_SSO_SECRET")
+	if strings.TrimSpace(secret) == "" {
+		http.Error(w, "nextcloud sso not configured", http.StatusServiceUnavailable)
+		return
 	}
-}
-
-type ssoUser struct {
-	ID   string
-	Role string
-}
-
-func findUserByNextcloudID(r *http.Request, db *pgxpool.Pool, nextcloudUser string) (*ssoUser, error) {
-	u := &ssoUser{}
-	err := db.QueryRow(r.Context(), `
-		SELECT id::text, role
-		FROM users
-		WHERE active=true
-		  AND (nextcloud_user_id=$1 OR username=$1)
-		ORDER BY nextcloud_synced DESC, updated_at DESC
-		LIMIT 1`, nextcloudUser).Scan(&u.ID, &u.Role)
+	ctx := r.Context()
+	q := r.URL.Query()
+	user, tsRaw, sig := strings.TrimSpace(q.Get("user")), strings.TrimSpace(q.Get("ts")), strings.TrimSpace(q.Get("sig"))
+	if user == "" || tsRaw == "" || sig == "" || len(user) > 255 || len(sig) > 128 {
+		http.Error(w, "missing sso parameters", http.StatusBadRequest)
+		return
+	}
+	if h.ssoSenderBlocked(r) {
+		http.Error(w, "too many attempts", http.StatusTooManyRequests)
+		return
+	}
+	deny := func(status int, msg, reason string, uid string) {
+		h.ssoCountFail(r)
+		authLog(r, false, "nextcloud", authLogLogin(user), uid, "", reason)
+		http.Error(w, msg, status)
+	}
+	ts, err := strconv.ParseInt(tsRaw, 10, 64)
 	if err != nil {
-		return nil, err
+		deny(http.StatusBadRequest, "invalid timestamp", "zeitstempel ungültig", "")
+		return
 	}
-	return u, nil
+	if age := time.Since(time.Unix(ts, 0)); age < -2*time.Minute || age > 2*time.Minute {
+		deny(http.StatusUnauthorized, "sso request expired", "link abgelaufen", "")
+		return
+	}
+	if subtle.ConstantTimeCompare([]byte(signNextcloudSSO(secret, user, tsRaw)), []byte(sig)) != 1 {
+		deny(http.StatusUnauthorized, "invalid sso signature", "signatur falsch", "")
+		return
+	}
+	if h.Mirror().On {
+		http.Error(w, "nextcloud sso not available on the mirror server", http.StatusServiceUnavailable)
+		return
+	}
+	// Einmalig: die Signatur wird verbraucht, bis der Link ohnehin abgelaufen wäre.
+	_, _ = h.db.Exec(ctx, `DELETE FROM sso_nextcloud_used WHERE expires_at < now()`)
+	tag, err := h.db.Exec(ctx, `INSERT INTO sso_nextcloud_used (sig, expires_at) VALUES ($1, now() + interval '5 minutes') ON CONFLICT DO NOTHING`, strings.ToLower(sig))
+	if err != nil {
+		http.Error(w, "sso not available", http.StatusServiceUnavailable)
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		deny(http.StatusUnauthorized, "sso link already used", "link schon verwendet", "")
+		return
+	}
+	var uid string
+	err = h.db.QueryRow(ctx, `SELECT id::text FROM users WHERE active AND NOT is_system_user AND nextcloud_user_id = $1
+		ORDER BY nextcloud_synced DESC, updated_at DESC LIMIT 1`, user).Scan(&uid)
+	if err != nil {
+		deny(http.StatusForbidden, "pdh user not found or inactive", "kein konto mit dieser nextcloud-kennung", "")
+		return
+	}
+	pdhUser, err := h.users.GetByID(ctx, uid)
+	if err != nil || pdhUser == nil || !pdhUser.Active || pdhUser.IsSystemUser {
+		deny(http.StatusForbidden, "pdh user not found or inactive", "konto inaktiv", uid)
+		return
+	}
+	if h.ssoOnly(ctx) && h.appSetting(ctx, ssoSettingNCOK, "0") != "1" && !h.ssoExempt(ctx, uid) {
+		authLog(r, false, "nextcloud", authLogLogin(user), uid, "", "nur sso: start aus nextcloud nicht erlaubt")
+		http.Error(w, "sso only", http.StatusForbidden)
+		return
+	}
+	if h.mirrorLoginRefused(w, r, pdhUser, "nextcloud", user) {
+		return
+	}
+	h.ssoFinish(w, r, pdhUser, "nextcloud", authLogLogin(user), map[string]interface{}{"sso": "nextcloud"}, q.Get("next"))
 }
 
 func signNextcloudSSO(secret, user, ts string) string {
 	mac := hmac.New(sha256.New, []byte(secret))
 	_, _ = mac.Write([]byte(fmt.Sprintf("%s|%s", user, ts)))
 	return hex.EncodeToString(mac.Sum(nil))
-}
-
-func safeLocalPath(v string) string {
-	v = strings.TrimSpace(v)
-	if v == "" || !strings.HasPrefix(v, "/") || strings.HasPrefix(v, "//") || strings.Contains(v, "://") {
-		return "/"
-	}
-	return v
 }
