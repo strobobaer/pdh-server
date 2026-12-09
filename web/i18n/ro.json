@@ -2901,6 +2901,8 @@
  "So aktualisierst du einen Dienst von Hand": "Cum actualizezi manual un serviciu",
  "Alle Befehle kopieren": "Copiază toate comenzile",
  "Aktualisieren per Knopf folgt in einer späteren Version.": "Actualizarea cu un buton va urma într-o versiune ulterioară.",
+ "Pflicht, von Hand": "Obligatoriu, manual",
+ "Führe zuerst den Pflichtschritt von Hand aus. Erst danach die Befehle darunter nacheinander kopieren – einen gemeinsamen Befehl gibt es hier nicht.": "Execută mai întâi pasul obligatoriu manual. Abia apoi copiază comenzile de mai jos pe rând – aici nu există o comandă comună.",
  "Im Verbund gilt die Karte nur für diesen Server. Aktualisiere zuerst den passiven Server und danach den aktiven.": "Într-un cluster, cardul se referă doar la acest server. Actualizează mai întâi serverul pasiv, apoi pe cel activ.",
  "Befehl kopiert.": "Comandă copiată.",
  "Kopieren nicht möglich – Text markieren und mit Strg+C kopieren.": "Copierea nu este posibilă – selectează textul și copiază-l cu Ctrl+C.",

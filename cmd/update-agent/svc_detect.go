@@ -131,12 +131,15 @@ func (a *updateAgent) svcArch() string {
 
 // svcDetect erkennt alle Dienste (höchstens alle svcStatTTL neu; fresh erzwingt).
 func (a *updateAgent) svcDetect(ctx context.Context, fresh bool) ([]svcService, error) {
+	// statMu schützt nur den Zwischenspeicher – nie eine Abfrage bei Docker oder dem Programm (die kann dauern).
 	a.svc.statMu.Lock()
-	defer a.svc.statMu.Unlock()
 	now := a.now()
 	if !fresh && !a.svc.statAt.IsZero() && now.Sub(a.svc.statAt) >= 0 && now.Sub(a.svc.statAt) < svcStatTTL {
-		return a.svc.statSvcs, nil
+		cached := a.svc.statSvcs
+		a.svc.statMu.Unlock()
+		return cached, nil
 	}
+	a.svc.statMu.Unlock()
 	ops := a.svcOpsOf()
 	var out []svcService
 	cs, err := ops.Containers(ctx)
@@ -163,17 +166,46 @@ func (a *updateAgent) svcDetect(ctx context.Context, fresh bool) ([]svcService, 
 	}
 	if !haveOllamaContainer {
 		if o, err := ops.Ollama(ctx); err == nil && o.Present {
+			// Die Version kommt von der laufenden Instanz – das Programm wird nie gestartet (der Agent läuft als root).
+			o.Version = a.svcOllamaVersion(ctx, ops, o)
 			s := svcService{Key: svcOllamaName, Title: "Ollama", Art: svcArtBinary, Ollama: o, Installed: o.Version, ProgVersion: o.Version,
 				C: svcContainer{Running: o.Active}}
 			if o.Version == "" {
-				s.Art, s.Reason = svcArtReportOn, "Die Version von Ollama ist nicht lesbar."
+				// bleibt prüfbar: „Prüfung fehlgeschlagen“ mit Grund, nie „aktuell“
+				s.Reason = "Die Version von Ollama ist nicht lesbar – die Instanz antwortet nicht (läuft Ollama?)."
 			}
 			out = append(out, s)
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Title) < strings.ToLower(out[j].Title) })
+	a.svc.statMu.Lock()
 	a.svc.statSvcs, a.svc.statAt = out, now
+	a.svc.statMu.Unlock()
 	return out, nil
+}
+
+// svcOllamaVersion fragt die laufende Instanz (nur auf diesem Rechner): GET /api/version. "" = nicht lesbar.
+func (a *updateAgent) svcOllamaVersion(ctx context.Context, ops svcOps, o svcOllama) string {
+	if !o.Active {
+		return ""
+	}
+	port := o.Port
+	if port <= 0 {
+		port = 11434
+	}
+	hctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	code, body, err := ops.HTTPGet(hctx, "http://127.0.0.1:"+strconv.Itoa(port)+"/api/version")
+	if err != nil || code != 200 {
+		return ""
+	}
+	var m struct {
+		Version string `json:"version"`
+	}
+	if json.Unmarshal([]byte(body), &m) != nil {
+		return ""
+	}
+	return svcFirstVersion(m.Version)
 }
 
 const svcReportReason = "Dieser Container wurde nicht mit Docker Compose oder vom PDH angelegt (z. B. mit docker run) – das PDH zeigt die Version und die neueste Version an."
@@ -195,7 +227,7 @@ func (a *updateAgent) svcClassify(ctx context.Context, ops svcOps, s *svcService
 		s.RefOK = true
 		v := a.svcCodeServerVersion(ctx, ops, c)
 		if v == "" {
-			s.Art, s.Reason = svcArtReportOn, "Die Version von code-server ist nicht lesbar."
+			s.Art, s.Reason = svcArtReportOn, "Die Version von code-server ist unbekannt – das Image nennt sie nicht (Label org.opencontainers.image.version); das PDH startet dafür keinen Container."
 			s.Installed = ""
 			return
 		}
@@ -256,31 +288,42 @@ func (a *updateAgent) svcCheck(ctx context.Context, force bool) (string, error) 
 	defer a.svc.checkMu.Unlock()
 	now := a.now()
 	if force && !a.svc.checkAt.IsZero() && now.Sub(a.svc.checkAt) >= 0 && now.Sub(a.svc.checkAt) < svcCheckMin {
-		return "Gerade erst geprüft", nil
+		return "Gerade erst geprüft (vor " + strconv.Itoa(int(now.Sub(a.svc.checkAt).Seconds())) + " s) – die Anzeige zeigt diesen Stand", nil
 	}
 	svcs, err := a.svcDetect(ctx, true)
 	if err != nil {
 		return "", err
 	}
-	a.svc.checkAt = now
+	if force { // der Mindestabstand gilt nur für den Knopf – ein Lauf im Hintergrund sperrt ihn nicht
+		a.svc.checkAt = now
+	}
 	st := a.svcSnapshot()
 	src := a.svcSrcOf()
 	var releases []svcRelease
 	relDone, relErr := false, error(nil)
-	type tagKey struct{ reg, repo string }
-	tagCache := map[tagKey][]svcTag{}
-	tagErr := map[tagKey]error{}
+	// Die Liste hängt vom laufenden Tag ab (ob sie ihn enthält, entscheidet, ob sie vollständig genug ist) – deshalb gehört
+	// er zum Schlüssel, nicht nur das Repository.
+	type tagKey struct{ reg, repo, tag string }
+	type tagRes struct {
+		tags     []svcTag
+		complete bool
+		err      error
+	}
+	tagCache := map[tagKey]tagRes{}
+	aborted := false
 	for _, s := range svcs {
 		if ctx.Err() != nil {
+			aborted = true
 			break
 		}
+		forRef := svcRefKey(s)
 		if !force {
 			if e := st.Services[s.Key]; e != nil && !e.Check.At.IsZero() && now.Sub(e.Check.At) < svcCheckTTL && e.Check.Err == "" &&
-				e.Check.ForInst == s.Installed && (!e.Check.Moving || e.Check.ForID == s.C.ImageID) {
+				e.Check.ForInst == s.Installed && e.Check.ForRef == forRef && (!e.Check.Moving || e.Check.ForID == s.C.ImageID) {
 				continue
 			}
 		}
-		res := svcCheckRes{At: now, ForInst: s.Installed, ForID: s.C.ImageID}
+		res := svcCheckRes{At: now, ForInst: s.Installed, ForID: s.C.ImageID, ForRef: forRef}
 		switch {
 		case s.Art == svcArtBinary:
 			if !relDone {
@@ -310,35 +353,42 @@ func (a *updateAgent) svcCheck(ctx context.Context, force bool) (string, error) 
 				if ref == "" {
 					ref = s.Ref.String()
 				}
-				ld, lerr := a.svcOpsOf().LocalDigest(ctx, ref)
+				// Nur der Digest des Repositorys, aus dem das Image stammt (ein Image kann mehrere RepoDigests haben).
+				ld, lerr := a.svcOpsOf().LocalDigest(ctx, ref, s.Ref)
 				if lerr != nil || ld == "" {
-					res.Err = "Der Stand des laufenden Images lässt sich nicht bestimmen (lokal gebaut oder nicht aus einer Registry)"
+					res.Err = "Der Stand des laufenden Images lässt sich nicht bestimmen (lokal gebaut oder nicht aus dieser Registry)"
 					break
 				}
 				res.LocalDig = ld
 				break
 			}
-			k := tagKey{s.Ref.Registry, s.Ref.Repo}
-			tags, ok := tagCache[k]
-			if !ok && tagErr[k] == nil {
-				tags, err = src.Tags(ctx, s.Ref)
-				if err != nil {
-					tagErr[k] = err
-				} else {
-					tagCache[k] = tags
-				}
+			k := tagKey{s.Ref.Registry, s.Ref.Repo, s.Ref.Tag}
+			tr, ok := tagCache[k]
+			if !ok {
+				tr.tags, tr.complete, tr.err = src.Tags(ctx, s.Ref)
+				tagCache[k] = tr
 			}
-			if e := tagErr[k]; e != nil {
-				res.Err = svcErrText(e)
+			if tr.err != nil {
+				res.Err = svcErrText(tr.err)
 				break
 			}
-			if len(tags) == 0 {
+			if len(tr.tags) == 0 {
 				res.Err = "Die Registry nennt keine Versionen für dieses Image"
 				break
 			}
-			p := svcPickLatest(s.Ref.Tag, tags)
+			p := svcPickLatest(s.Ref.Tag, tr.tags)
 			res.Latest, res.LatestAt, res.Major = p.Latest.Name, p.Latest.Updated, p.Major
 			res.SameMajor, res.SameAt = p.SameMajor.Name, p.SameMajor.Updated
+			// „Nichts Neueres“ gilt nur, wenn die Liste das auch belegt: vollständig (oder bis über den laufenden Tag
+			// hinaus gelesen) und mit Tags derselben Art. Sonst ist der Dienst „nicht sicher prüfbar“, nie „aktuell“.
+			if p.Latest.Name == "" {
+				switch {
+				case !p.Comparable:
+					res.Err = "Der laufende Tag ‚" + s.Ref.Tag + "‘ lässt sich nicht mit den Tags der Registry vergleichen – nicht sicher prüfbar"
+				case !tr.complete:
+					res.Err = "Die Liste der Versionen ist unvollständig (Seitengrenze erreicht) – nicht sicher prüfbar"
+				}
+			}
 		default:
 			continue
 		}
@@ -361,17 +411,29 @@ func (a *updateAgent) svcCheck(ctx context.Context, force bool) (string, error) 
 			if res.Err != "" {
 				// Eine Fehlmeldung ersetzt das letzte gute Ergebnis nicht – solange es für dieselbe installierte Version
 				// und dasselbe laufende Image gilt; sonst bleibt nur die Fehlmeldung.
-				if e.Check.ForInst == res.ForInst && e.Check.ForID == res.ForID {
+				if e.Check.ForInst == res.ForInst && e.Check.ForID == res.ForID && e.Check.ForRef == res.ForRef {
 					e.Check.At, e.Check.Err = res.At, res.Err
 				} else {
-					e.Check = svcCheckRes{At: res.At, Err: res.Err, ForInst: res.ForInst, ForID: res.ForID}
+					e.Check = svcCheckRes{At: res.At, Err: res.Err, ForInst: res.ForInst, ForID: res.ForID, ForRef: res.ForRef}
 				}
 				return
 			}
 			e.Check = res
 		})
 	}
+	if aborted {
+		// nicht alle Dienste sind geprüft – ehrlich melden (der Rest bleibt „ungeprüft“ bzw. auf altem Stand)
+		return "Die Prüfung wurde abgebrochen – nicht alle Dienste sind geprüft", nil
+	}
 	return "", nil
+}
+
+// svcRefKey: die volle Image-Angabe, auf die sich ein Ergebnis bezieht (Registry, Repository und Tag; Ollama: Programm).
+func svcRefKey(s svcService) string {
+	if s.Art == svcArtBinary {
+		return "programm:ollama"
+	}
+	return s.Ref.Registry + "/" + s.Ref.Repo + ":" + s.Ref.Tag
 }
 
 // svcPickRelease wählt die neueste Version von Ollama nach der installierten.
@@ -381,10 +443,19 @@ func (a *updateAgent) svcPickRelease(s svcService, rels []svcRelease, res *svcCh
 		res.Err = "Die installierte Version von Ollama ist nicht lesbar"
 		return
 	}
-	var best, bestSame svcVer
+	var best, bestSame, bestSkipped svcVer
+	skipped := false
 	for _, r := range rels {
 		v, ok := svcParseVer(r.Version)
-		if !ok || !svcSHARe.MatchString(r.SHA256) || !svcVerLess(rv, v) {
+		if !ok || !svcVerLess(rv, v) {
+			continue
+		}
+		if !svcSHARe.MatchString(r.SHA256) {
+			// neuere Veröffentlichung, deren Prüfsumme nicht lesbar war: wird nicht angeboten, darf aber nicht „aktuell“ heißen
+			if !skipped || svcVerLess(bestSkipped, v) {
+				bestSkipped = v
+			}
+			skipped = true
 			continue
 		}
 		if res.Latest == "" || svcVerLess(best, v) {
@@ -393,6 +464,11 @@ func (a *updateAgent) svcPickRelease(s svcService, rels []svcRelease, res *svcCh
 		if v.Parts[0] == rv.Parts[0] && (res.SameMajor == "" || svcVerLess(bestSame, v)) {
 			res.SameMajor, res.SameAt, bestSame = r.Version, r.Published, v
 		}
+	}
+	if skipped && (res.Latest == "" || svcVerLess(best, bestSkipped)) {
+		res.Latest, res.LatestAt, res.Major, res.SameMajor, res.SameAt = "", time.Time{}, false, "", time.Time{}
+		res.Err = "Eine neuere Veröffentlichung von Ollama hat keine lesbare Prüfsumme – nicht sicher prüfbar"
+		return
 	}
 	if res.Latest != "" {
 		res.Major = best.Parts[0] > rv.Parts[0]
@@ -441,41 +517,40 @@ type svcStatusResp struct {
 	Items     []svcItemView `json:"items"`
 	Newer     int           `json:"newer"`   // Zahl der Dienste mit neuer Version (für das Schild)
 	Pending   []string      `json:"pending"` // deren Titel (für den Hinweis in der Statusleiste)
+	PendingKeys []string    `json:"pending_keys"` // deren Kennungen (für die Wächter-Merkung, nicht der Anzeigename)
+	Total     int           `json:"total"`   // alle erkannten Dienste
+	Unsure    int           `json:"unsure"`  // davon nicht (sicher) geprüft: ungeprüft, Prüfung fehlgeschlagen, nur Anzeige
 	Err       string        `json:"err"`
 	CheckedAt time.Time     `json:"checked_at"`
 }
 
-// svcCodeServerVersion: die Version von code-server – aus dem laufenden Container, sonst (gestoppt) aus dem Image
-// (kurzer Lauf ohne Netz, je Image-ID nur einmal).
+// svcVerRetry: ein Fehlschlag beim Lesen der Image-Version wird so lange gemerkt, bevor der Agent noch einmal fragt.
+const svcVerRetry = 10 * time.Minute
+
+// svcCodeServerVersion: die Version von code-server aus den Labels des laufenden Images (nur „docker image inspect“,
+// kein Container wird gestartet oder befragt). Je Image-ID gemerkt; ein Fehlschlag nur svcVerRetry lang. "" = unbekannt.
 func (a *updateAgent) svcCodeServerVersion(ctx context.Context, ops svcOps, c svcContainer) string {
-	if c.Running {
-		if out, err := ops.Exec(ctx, c.Name, "code-server", "--version"); err == nil {
-			if v := svcFirstVersion(out); v != "" {
-				return v
-			}
-		}
-	}
 	if c.ImageID == "" {
 		return ""
 	}
+	now := a.now()
 	a.svc.verMu.Lock()
-	v, ok := a.svc.verCache[c.ImageID]
+	e, ok := a.svc.verCache[c.ImageID]
 	a.svc.verMu.Unlock()
-	if ok {
-		return v
+	if ok && (e.V != "" || now.Sub(e.At) < svcVerRetry) {
+		return e.V
 	}
 	out, err := ops.ImageVersion(ctx, c.ImageID)
+	v := ""
 	if err == nil {
 		v = svcFirstVersion(out)
 	}
-	if v != "" {
-		a.svc.verMu.Lock()
-		if a.svc.verCache == nil {
-			a.svc.verCache = map[string]string{}
-		}
-		a.svc.verCache[c.ImageID] = v
-		a.svc.verMu.Unlock()
+	a.svc.verMu.Lock()
+	if a.svc.verCache == nil {
+		a.svc.verCache = map[string]svcVerEntry{}
 	}
+	a.svc.verCache[c.ImageID] = svcVerEntry{V: v, At: now}
+	a.svc.verMu.Unlock()
 	return v
 }
 
@@ -495,7 +570,7 @@ func (a *updateAgent) svcView(s svcService, e *svcEntry) svcItemView {
 	v.CheckedAt, v.CheckErr = ck.At, ck.Err
 	// Ein Ergebnis gilt nur für das, womit verglichen wurde: lief inzwischen eine andere Version bzw. ein anderes
 	// Image, ist es veraltet (kein „aktuell“ und keine alte Anleitung).
-	stale := !ck.At.IsZero() && (ck.ForInst != s.Installed || (ck.Moving && ck.ForID != s.C.ImageID))
+	stale := !ck.At.IsZero() && (ck.ForInst != s.Installed || ck.ForRef != svcRefKey(s) || (ck.Moving && ck.ForID != s.C.ImageID))
 	if stale {
 		ck = svcCheckRes{}
 		v.CheckedAt, v.CheckErr = time.Time{}, ""
@@ -553,7 +628,7 @@ func (a *updateAgent) svcAvailable(ctx context.Context) (ok bool, reason string,
 // svcBuildStatus baut den Stand. Bei veralteter Prüfung stößt er im Hintergrund eine Abfrage an.
 func (a *updateAgent) svcBuildStatus(ctx context.Context, short bool) svcStatusResp {
 	st := a.svcSnapshot()
-	r := svcStatusResp{OK: true, Items: []svcItemView{}, Pending: []string{}}
+	r := svcStatusResp{OK: true, Items: []svcItemView{}, Pending: []string{}, PendingKeys: []string{}}
 	if a.mode != "systemd" {
 		r.Docker, r.Reason = true, dockerNotAvailMsg
 		return r
@@ -573,6 +648,11 @@ func (a *updateAgent) svcBuildStatus(ctx context.Context, short bool) svcStatusR
 		if v.State == svcStNeu || v.State == svcStHaupt { // jedes erkannte Update zählt – auch bei „nur Anzeige“
 			r.Newer++
 			r.Pending = append(r.Pending, s.Title)
+			r.PendingKeys = append(r.PendingKeys, s.Key)
+		}
+		r.Total++
+		if v.State == svcStUngeprueft || v.State == svcStFehler || v.State == svcStMelden {
+			r.Unsure++ // nicht (sicher) geprüft: zählt nie als „aktuell“
 		}
 		if v.CheckedAt.After(newest) {
 			newest = v.CheckedAt

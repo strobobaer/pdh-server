@@ -206,7 +206,7 @@ type ServicesData struct {
 	Msg      string
 	ReadErr  bool // Dienste oder Rollen nicht lesbar
 	// UpdateFor: Dienst-ID → für diesen Dienst steht ein Update bereit (nur für Personen mit dem Recht
-	// „Zusatzdienste aktualisieren“; Quelle ist der Wächter service_update_watch.go).
+	// „Updates der Zusatzdienste sehen“, system.service_update; Quelle ist der Wächter service_update_watch.go).
 	UpdateFor map[string]bool
 }
 

@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log"
 	"net/http"
@@ -30,8 +31,8 @@ func (s svcShell) cmd(ctx context.Context, script string, env map[string]string,
 	return cmd
 }
 
-// svcOutErr: ein Befehl auf dem Rechner ist gescheitert. Die Rohausgabe steht nur (maskiert) im Journal des Agenten;
-// nach außen geht nie ihr Wortlaut (svcErrText).
+// svcOutErr: ein Befehl auf dem Rechner ist gescheitert. Weder nach außen noch ins Journal geht die Rohausgabe – im
+// Journal steht nur ein fester Text mit dem Exit-Code (svcErrText).
 type svcOutErr struct{}
 
 func (*svcOutErr) Error() string { return "Befehl fehlgeschlagen" }
@@ -41,19 +42,19 @@ var svcSecretRe = regexp.MustCompile(`(?i)([A-Za-z0-9_.-]*(?:password|secret|tok
 // svcMask ersetzt Werte hinter Namen wie PASSWORD, SECRET, TOKEN, KEY, PASS durch ***.
 func svcMask(s string) string { return svcSecretRe.ReplaceAllString(s, "${1}***") }
 
-// out führt das Skript aus und liefert stdout. Bei einem Fehler kommt nur *svcOutErr zurück; die letzten Zeilen der
-// Fehlerausgabe gehen maskiert ins Journal.
+// out führt das Skript aus und liefert stdout. Bei einem Fehler kommt nur *svcOutErr zurück; ins Journal gehen ein
+// fester Text und der Exit-Code – nie die Fehlerausgabe (sie kann Namen, Pfade oder Zugangsdaten enthalten).
 func (s svcShell) out(ctx context.Context, script string, env map[string]string, stdin []byte) (string, error) {
 	cmd := s.cmd(ctx, script, env, stdin)
-	var stderr limitedBuffer
-	cmd.Stderr = &stderr
+	cmd.Stderr = io.Discard
 	b, err := cmd.Output()
 	if err != nil {
-		msg := osLastLines(stderr.String(), 3)
-		if msg == "" {
-			msg = err.Error()
+		code := -1
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			code = ee.ExitCode()
 		}
-		log.Printf("zusatzdienste: Befehl fehlgeschlagen: %s", svcMask(msg))
+		log.Printf("zusatzdienste: Befehl auf dem Rechner fehlgeschlagen (Exit-Code %d)", code)
 		return string(b), &svcOutErr{}
 	}
 	return string(b), nil
@@ -160,8 +161,9 @@ if [ -z "$ids" ]; then echo "[]"; else docker inspect $ids; fi`, nil, nil)
 }
 
 // LocalDigest: der Registry-Digest des lokalen Images – ref ist ein Name oder (bevorzugt) die ID des laufenden Images.
-func (s svcShell) LocalDigest(ctx context.Context, ref string) (string, error) {
-	out, err := s.out(ctx, `docker image inspect --format '{{json .RepoDigests}}' "$SVC_REF"`, map[string]string{"SVC_REF": ref}, nil)
+// Es zählt nur der Eintrag des Repositorys repo (ein Image kann mehrere RepoDigests aus verschiedenen Repositories haben).
+func (s svcShell) LocalDigest(ctx context.Context, ref string, repo svcImageRef) (string, error) {
+	out, err := s.out(ctx, `docker image inspect --format '{{json .RepoDigests}}' -- "$SVC_REF"`, map[string]string{"SVC_REF": ref}, nil)
 	if err != nil {
 		return "", err
 	}
@@ -169,31 +171,41 @@ func (s svcShell) LocalDigest(ctx context.Context, ref string) (string, error) {
 	if json.Unmarshal([]byte(strings.TrimSpace(out)), &ds) != nil {
 		return "", nil
 	}
-	for _, d := range ds {
-		if _, dg, ok := strings.Cut(d, "@"); ok && strings.HasPrefix(dg, "sha256:") {
-			return dg, nil
-		}
-	}
-	return "", nil
+	return svcDigestFor(ds, repo), nil
 }
 
-func (s svcShell) Exec(ctx context.Context, name string, args ...string) (string, error) {
-	if !svcNameRe.MatchString(name) {
-		return "", svcFixed("Ungültiger Containername")
+// svcDigestFor: der sha256-Digest des Eintrags „<repo>@sha256:…“ aus RepoDigests; "" = keiner für dieses Repository.
+func svcDigestFor(repoDigests []string, want svcImageRef) string {
+	for _, d := range repoDigests {
+		name, dg, ok := strings.Cut(d, "@")
+		if !ok || !strings.HasPrefix(dg, "sha256:") {
+			continue
+		}
+		r, ok := svcParseImage(name + ":x")
+		if ok && r.Registry == want.Registry && r.Repo == want.Repo {
+			return dg
+		}
 	}
-	return s.out(ctx, `mapfile -t a <<<"$SVC_ARGS"; docker exec "$SVC_NAME" "${a[@]}"`, map[string]string{"SVC_NAME": name, "SVC_ARGS": strings.Join(args, "\n")}, nil)
+	return ""
 }
 
 var svcImageIDRe = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
-// ImageVersion: die Version, die ein code-server-Image meldet – auch wenn der Dienst gestoppt ist (kurzer Lauf ohne
-// Netz, der Container wird sofort wieder entfernt). Nur für Image-IDs.
+// ImageVersion: die Version eines code-server-Images aus seinen Labels (org.opencontainers.image.version, sonst
+// version) – nur „docker image inspect“; es wird kein Container gestartet und keiner befragt. "" = nicht angegeben.
 func (s svcShell) ImageVersion(ctx context.Context, imageID string) (string, error) {
 	if !svcImageIDRe.MatchString(imageID) {
 		return "", svcFixed("Ungültige Image-Kennung")
 	}
-	out, err := s.out(ctx, `timeout 120 docker run --rm --network none --entrypoint code-server "$SVC_ID" --version`, map[string]string{"SVC_ID": imageID}, nil)
-	return strings.TrimSpace(out), err
+	out, err := s.out(ctx, `docker image inspect --format '{{json .Config.Labels}}' -- "$SVC_ID"`, map[string]string{"SVC_ID": imageID}, nil)
+	if err != nil {
+		return "", err
+	}
+	var l map[string]string
+	if json.Unmarshal([]byte(strings.TrimSpace(out)), &l) != nil {
+		return "", nil
+	}
+	return svcFirstVersion(firstNonEmptyStr(l["org.opencontainers.image.version"], l["version"])), nil
 }
 
 func (s svcShell) HTTPGet(ctx context.Context, url string) (int, string, error) {
@@ -211,15 +223,16 @@ func (s svcShell) HTTPGet(ctx context.Context, url string) (int, string, error) 
 	return resp.StatusCode, string(b), nil
 }
 
-// Ollama liest, ob Ollama als Programm mit Systemd-Einheit vorhanden ist. Das Programm kommt aus ExecStart der Einheit
-// (das ist, was wirklich läuft); nur wenn dort nichts Brauchbares steht, gilt „command -v ollama“.
+// Ollama liest, ob Ollama als Programm mit Systemd-Einheit vorhanden ist, ob es läuft und auf welchem Port (nur aus
+// der Umgebung der Einheit). Das Programm selbst wird NIE gestartet – der Agent läuft als root, die Version fragt der
+// Aufrufer bei der laufenden Instanz ab (GET /api/version).
 func (s svcShell) Ollama(ctx context.Context) (svcOllama, error) {
 	out, err := s.out(ctx, `LS=$(systemctl show ollama -p LoadState --value 2>/dev/null || true)
 EX=$(systemctl show ollama -p ExecStart --value 2>/dev/null | sed -n 's/^{ path=\([^ ;]*\) .*/\1/p' | head -n 1)
 case "$(basename -- "${EX:-x}")" in ollama) BIN="$EX" ;; *) BIN=$(command -v ollama 2>/dev/null || true) ;; esac
 ACT=$(systemctl is-active ollama 2>/dev/null || true)
 echo "$LS|$BIN|$ACT"
-if [ -n "$BIN" ]; then timeout 10 "$BIN" --version 2>&1 | head -n 3; fi
+systemctl show ollama -p Environment --value 2>/dev/null | head -c 4096
 exit 0`, nil, nil)
 	if err != nil {
 		return svcOllama{}, err
@@ -227,7 +240,31 @@ exit 0`, nil, nil)
 	return svcParseOllama(out), nil
 }
 
-// svcParseOllama wertet die Ausgabe von Ollama() aus.
+var svcOllamaHostRe = regexp.MustCompile(`(?:^|\s)OLLAMA_HOST=("[^"]*"|'[^']*'|\S+)`)
+
+// svcOllamaPort: der Port aus OLLAMA_HOST in der Umgebung der Einheit („127.0.0.1:11500“, „:11500“, „11500“, „[::]:11500“,
+// „http://host:11500“); 0 = nicht gesetzt oder nicht lesbar (dann gilt 11434).
+func svcOllamaPort(env string) int {
+	m := svcOllamaHostRe.FindStringSubmatch(env)
+	if m == nil {
+		return 0
+	}
+	h := strings.Trim(m[1], `"'`)
+	h = strings.TrimPrefix(strings.TrimPrefix(h, "http://"), "https://")
+	if i := strings.IndexAny(h, "/?"); i >= 0 {
+		h = h[:i]
+	}
+	if j := strings.LastIndex(h, ":"); j >= 0 && !strings.HasSuffix(h, "]") {
+		h = h[j+1:]
+	}
+	n, err := strconv.Atoi(h)
+	if err != nil || n <= 0 || n > 65535 {
+		return 0
+	}
+	return n
+}
+
+// svcParseOllama wertet die Ausgabe von Ollama() aus. Die Version steht nie darin (siehe Ollama).
 func svcParseOllama(out string) svcOllama {
 	lines := strings.Split(strings.TrimSpace(out), "\n")
 	if len(lines) == 0 {
@@ -238,12 +275,7 @@ func svcParseOllama(out string) svcOllama {
 		return svcOllama{}
 	}
 	o := svcOllama{Present: true, Active: f[2] == "active"}
-	rest := strings.Join(lines[1:], "\n")
-	if i := strings.Index(rest, "version is "); i >= 0 {
-		o.Version = svcFirstVersion(rest[i:])
-	} else {
-		o.Version = svcFirstVersion(rest)
-	}
+	o.Port = svcOllamaPort(strings.Join(lines[1:], " "))
 	return o
 }
 

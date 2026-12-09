@@ -130,6 +130,9 @@ type svcPick struct {
 	Latest    svcTag // höchste Version überhaupt (leer, wenn keine neuere)
 	SameMajor svcTag // höchste Version mit derselben ersten Zahl (leer, wenn keine neuere)
 	Major     bool   // Latest hat eine größere erste Zahl
+	// Comparable: es gibt mindestens einen Tag derselben Art (Endung, Teilezahl, „v“). Ohne ihn lässt sich der laufende
+	// Tag nicht einordnen (z. B. „-alpine3.20“, wenn die Registry nur „-alpine“ kennt) – „nichts Neueres“ ist dann kein Beleg.
+	Comparable bool
 }
 
 // svcIsMovingTag: kein Versions-Tag oder nur eine Zahl („1“, „latest“, „stable“, „alpine“).
@@ -156,6 +159,7 @@ func svcPickLatest(running string, tags []svcTag) svcPick {
 		if !runPre && svcPreRe.MatchString(v.Suffix) {
 			continue
 		}
+		p.Comparable = true
 		if !svcVerLess(rv, v) {
 			continue
 		}

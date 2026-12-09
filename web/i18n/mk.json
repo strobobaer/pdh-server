@@ -2901,6 +2901,8 @@
  "So aktualisierst du einen Dienst von Hand": "Како рачно да се ажурира услуга",
  "Alle Befehle kopieren": "Копирај ги сите команди",
  "Aktualisieren per Knopf folgt in einer späteren Version.": "Ажурирањето со копче ќе следи во подоцнежна верзија.",
+ "Pflicht, von Hand": "Задолжително, рачно",
+ "Führe zuerst den Pflichtschritt von Hand aus. Erst danach die Befehle darunter nacheinander kopieren – einen gemeinsamen Befehl gibt es hier nicht.": "Прво изврши го задолжителниот чекор рачно. Дури потоа копирај ги командите подолу една по една – овде нема една заедничка команда.",
  "Im Verbund gilt die Karte nur für diesen Server. Aktualisiere zuerst den passiven Server und danach den aktiven.": "Во кластер картичката важи само за овој сервер. Прво ажурирајте го пасивниот, потоа активниот сервер.",
  "Befehl kopiert.": "Командата е копирана.",
  "Kopieren nicht möglich – Text markieren und mit Strg+C kopieren.": "Копирањето не е можно – означете го текстот и копирајте со Ctrl+C.",

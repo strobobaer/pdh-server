@@ -21,7 +21,7 @@ import (
 const (
 	svcHubAPI     = "https://hub.docker.com"
 	svcGitHubAPI  = "https://api.github.com/repos/ollama/ollama"
-	svcHubPages   = 3
+	svcHubPages   = 10
 	svcManifestAc = "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json"
 )
 
@@ -75,7 +75,44 @@ func svcRegistryAllowed(host string) bool {
 	return false
 }
 
-// svcGuardDial löst den Namen auf und verbindet nur zu öffentlichen Adressen (außer der Name ist freigegeben).
+// svcInternalKey: Wert im Kontext einer Abfrage – der Name der freigegebenen Registry, an die diese Abfrage geht.
+// Nur Verbindungen genau zu diesem Namen dürfen in interne Adressen; jedes andere Ziel (auch eine Weiterleitung oder
+// ein Bearer-Realm) bleibt auf öffentliche Adressen beschränkt.
+type svcInternalKey struct{}
+
+// svcRegHost: der Hostname einer Registry-Angabe („reg.intern:5000“ → „reg.intern“).
+func svcRegHost(registry string) string {
+	if h, _, err := net.SplitHostPort(registry); err == nil {
+		return strings.ToLower(h)
+	}
+	return strings.ToLower(registry)
+}
+
+// svcInternalCtx: der Kontext für Abfragen an die Registry der Image-Angabe – mit Ausnahme für interne Adressen nur,
+// wenn genau dieser Name in PDH_SVC_REGISTRY_ALLOW steht.
+func svcInternalCtx(ctx context.Context, registry string) context.Context {
+	if h := svcRegHost(registry); svcRegistryAllowed(h) {
+		return context.WithValue(ctx, svcInternalKey{}, h)
+	}
+	return ctx
+}
+
+// svcRealmHostOK: darf ein Bearer-Token bei diesem Host geholt werden? Derselbe Host wie die Registry, ein Unterhost
+// davon oder ein fest bekannter Anmeldedienst der großen Registries.
+func svcRealmHostOK(regHost, realmHost string) bool {
+	regHost, realmHost = strings.ToLower(regHost), strings.ToLower(realmHost)
+	switch {
+	case realmHost == regHost, strings.HasSuffix(realmHost, "."+regHost):
+		return true
+	}
+	if regHost == "registry-1.docker.io" || regHost == "docker.io" {
+		return realmHost == "auth.docker.io"
+	}
+	return false
+}
+
+// svcGuardDial löst den Namen auf und verbindet nur zu öffentlichen Adressen (außer der Name ist für genau diese
+// Abfrage als interne Registry freigegeben, siehe svcInternalCtx).
 func svcGuardDial(ctx context.Context, network, addr string) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
@@ -85,7 +122,7 @@ func svcGuardDial(ctx context.Context, network, addr string) (net.Conn, error) {
 	if err != nil || len(ips) == 0 {
 		return nil, svcFixed("Adresse nicht auffindbar")
 	}
-	if !svcRegistryAllowed(host) {
+	if v, _ := ctx.Value(svcInternalKey{}).(string); v == "" || !strings.EqualFold(v, host) || !svcRegistryAllowed(host) {
 		for _, ip := range ips {
 			if !svcPublicIP(ip.IP) {
 				return nil, svcFixed("Adresse nicht erlaubt")
@@ -102,6 +139,25 @@ func svcRedirectOK(req *http.Request, via []*http.Request) error {
 		return svcFixed("Weiterleitung nicht erlaubt")
 	}
 	return nil
+}
+
+// clientFor: eine Kopie des Clients, deren Weiterleitungen nur nach https und nur zu Hosts gehen, die allow nennt.
+func (s *svcHTTPSource) clientFor(allow func(host string) bool) *http.Client {
+	cl := *s.client
+	cl.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) > 5 || (req.URL.Scheme != "https" && !s.test) || !allow(strings.ToLower(req.URL.Hostname())) {
+			return svcFixed("Weiterleitung nicht erlaubt")
+		}
+		return nil
+	}
+	return &cl
+}
+
+// sameHost: Weiterleitungen nur innerhalb desselben Hosts (Registry-Abfragen: ein anderer Host wäre eine neue,
+// ungeprüfte Quelle).
+func (s *svcHTTPSource) sameHost(host string) *http.Client {
+	host = strings.ToLower(host)
+	return s.clientFor(func(h string) bool { return h == host })
 }
 
 func svcGuardedClient(timeout time.Duration) *http.Client {
@@ -183,45 +239,56 @@ type svcHubTags struct {
 	} `json:"results"`
 }
 
-func (s *svcHTTPSource) Tags(ctx context.Context, ref svcImageRef) ([]svcTag, error) {
+func (s *svcHTTPSource) Tags(ctx context.Context, ref svcImageRef) ([]svcTag, bool, error) {
 	if ref.Registry == "docker.io" {
 		return s.hubTags(ctx, ref)
 	}
 	return s.ociTags(ctx, ref)
 }
 
-func (s *svcHTTPSource) hubTags(ctx context.Context, ref svcImageRef) ([]svcTag, error) {
+// hubTags liest die Tags von Docker Hub, die zuletzt geänderten zuerst. Die Liste gilt als vollständig genug, wenn es
+// keine weitere Seite gibt oder der laufende Tag (ref.Tag) schon gelesen wurde: Eine neuere Version wurde nach ihm
+// veröffentlicht und steht deshalb davor. Sonst (Seitengrenze erreicht, laufender Tag nicht gefunden) ist sie gekürzt.
+func (s *svcHTTPSource) hubTags(ctx context.Context, ref svcImageRef) ([]svcTag, bool, error) {
 	u := s.hubBase + "/v2/repositories/" + ref.Repo + "/tags?page_size=100&ordering=last_updated"
 	base, _ := url.Parse(s.hubBase)
+	cl := s.sameHost(base.Hostname())
 	var out []svcTag
-	for page := 0; page < svcHubPages && u != ""; page++ {
+	foundRunning := false
+	for page := 0; u != "" && page < svcHubPages; page++ {
 		var r svcHubTags
-		if _, err := svcGetJSON(ctx, s.client, u, nil, &r); err != nil {
+		if _, err := svcGetJSON(ctx, cl, u, nil, &r); err != nil {
 			var he *svcHTTPErr
 			if errors.As(err, &he) && he.Code == 404 {
-				return nil, svcFixed("Image bei Docker Hub nicht gefunden")
+				return nil, false, svcFixed("Image bei Docker Hub nicht gefunden")
 			}
-			return nil, err
+			return nil, false, err
 		}
 		for _, t := range r.Results {
 			tg := svcTag{Name: t.Name, Digest: t.Digest}
 			if ts, err := time.Parse(time.RFC3339Nano, t.LastUpdated); err == nil {
 				tg.Updated = ts
 			}
+			if t.Name == ref.Tag {
+				foundRunning = true
+			}
 			out = append(out, tg)
 		}
 		u = ""
-		if nx, err := url.Parse(r.Next); err == nil && r.Next != "" && nx.Host == base.Host && nx.Scheme == "https" {
+		if nx, err := url.Parse(r.Next); err == nil && r.Next != "" && nx.Host == base.Host && (nx.Scheme == "https" || s.test) {
 			u = r.Next
 		}
+		if foundRunning {
+			break // alles, was neuer ist als der laufende Tag, steht davor
+		}
 	}
-	return out, nil
+	return out, foundRunning || u == "", nil
 }
 
 var svcAuthParamRe = regexp.MustCompile(`(\w+)="([^"]*)"`)
 
 // svcToken holt ein anonymes Token nach der Kopfzeile WWW-Authenticate (Bearer realm, service, scope).
-func (s *svcHTTPSource) svcToken(ctx context.Context, www, repo string) (string, error) {
+func (s *svcHTTPSource) svcToken(ctx context.Context, regHost, www, repo string) (string, error) {
 	rest, ok := strings.CutPrefix(www, "Bearer ")
 	if !ok {
 		return "", svcFixed("Registry verlangt eine Anmeldung")
@@ -234,6 +301,11 @@ func (s *svcHTTPSource) svcToken(ctx context.Context, www, repo string) (string,
 	if err != nil || p["realm"] == "" || (realm.Scheme != "https" && !s.test) || realm.User != nil {
 		return "", svcFixed("Registry verlangt eine Anmeldung")
 	}
+	// Das Token holt der Agent nur bei der Registry selbst bzw. ihrem bekannten Anmeldedienst – nie bei einem Host, den
+	// die Antwort der Registry nennt (SSRF).
+	if !s.test && !svcRealmHostOK(regHost, realm.Hostname()) {
+		return "", svcFixed("Registry verlangt eine Anmeldung bei einem unbekannten Dienst")
+	}
 	q := realm.Query()
 	if p["service"] != "" {
 		q.Set("service", p["service"])
@@ -244,7 +316,7 @@ func (s *svcHTTPSource) svcToken(ctx context.Context, www, repo string) (string,
 		Token       string `json:"token"`
 		AccessToken string `json:"access_token"`
 	}
-	if _, err := svcGetJSON(ctx, s.client, realm.String(), nil, &tok); err != nil {
+	if _, err := svcGetJSON(ctx, s.sameHost(realm.Hostname()), realm.String(), nil, &tok); err != nil {
 		return "", svcFixed("Registry verlangt eine Anmeldung")
 	}
 	return firstNonEmptyStr(tok.Token, tok.AccessToken), nil
@@ -259,40 +331,85 @@ func firstNonEmptyStr(a ...string) string {
 	return ""
 }
 
-func (s *svcHTTPSource) ociTags(ctx context.Context, ref svcImageRef) ([]svcTag, error) {
-	u := s.regURL(ref.Registry) + "/v2/" + ref.Repo + "/tags/list?n=1000"
-	var r struct {
-		Tags []string `json:"tags"`
+// svcLinkNext: die Adresse der nächsten Seite aus dem Link-Header (rel="next"), aufgelöst gegen die letzte Adresse;
+// nur auf demselben Host.
+func svcLinkNext(h http.Header, last string) string {
+	for _, l := range h.Values("Link") {
+		for _, part := range strings.Split(l, ",") {
+			if !strings.Contains(part, `rel="next"`) && !strings.Contains(part, "rel=next") {
+				continue
+			}
+			i, j := strings.Index(part, "<"), strings.Index(part, ">")
+			if i < 0 || j <= i {
+				continue
+			}
+			lu, err1 := url.Parse(last)
+			nu, err2 := url.Parse(strings.TrimSpace(part[i+1 : j]))
+			if err1 != nil || err2 != nil {
+				return ""
+			}
+			nx := lu.ResolveReference(nu)
+			if !strings.EqualFold(nx.Host, lu.Host) {
+				return ""
+			}
+			return nx.String()
+		}
 	}
+	return ""
+}
+
+const svcOCIPages = 10
+
+func (s *svcHTTPSource) ociTags(ctx context.Context, ref svcImageRef) ([]svcTag, bool, error) {
+	ctx = svcInternalCtx(ctx, ref.Registry)
+	base := s.regURL(ref.Registry)
+	bu, _ := url.Parse(base)
+	cl := s.sameHost(bu.Hostname())
+	u := base + "/v2/" + ref.Repo + "/tags/list?n=1000"
 	hdr := map[string]string{}
-	for try := 0; try < 2; try++ {
-		_, err := svcGetJSON(ctx, s.client, u, hdr, &r)
-		var he *svcHTTPErr
-		if errors.As(err, &he) && he.Code == 401 && try == 0 {
-			tok, terr := s.svcToken(ctx, he.Header.Get("Www-Authenticate"), ref.Repo)
-			if terr != nil {
-				return nil, terr
-			}
-			hdr["Authorization"] = "Bearer " + tok
-			continue
+	out := []svcTag{}
+	for page := 0; page < svcOCIPages; page++ {
+		var r struct {
+			Tags []string `json:"tags"`
 		}
-		if err != nil {
-			if errors.As(err, &he) && he.Code == 404 {
-				return nil, svcFixed("Image bei der Registry nicht gefunden")
+		var h http.Header
+		for try := 0; try < 2; try++ {
+			var err error
+			h, err = svcGetJSON(ctx, cl, u, hdr, &r)
+			var he *svcHTTPErr
+			if errors.As(err, &he) && he.Code == 401 && try == 0 {
+				tok, terr := s.svcToken(ctx, bu.Hostname(), he.Header.Get("Www-Authenticate"), ref.Repo)
+				if terr != nil {
+					return nil, false, terr
+				}
+				hdr["Authorization"] = "Bearer " + tok
+				continue
 			}
-			return nil, err
+			if err != nil {
+				if errors.As(err, &he) && he.Code == 404 {
+					return nil, false, svcFixed("Image bei der Registry nicht gefunden")
+				}
+				return nil, false, err
+			}
+			break
 		}
-		break
+		for _, t := range r.Tags {
+			out = append(out, svcTag{Name: t})
+		}
+		u = svcLinkNext(h, u)
+		if u == "" {
+			return out, true, nil
+		}
 	}
-	out := make([]svcTag, 0, len(r.Tags))
-	for _, t := range r.Tags {
-		out = append(out, svcTag{Name: t})
-	}
-	return out, nil
+	return out, false, nil // Seitengrenze erreicht, es gäbe noch eine weitere Seite
 }
 
 func (s *svcHTTPSource) ManifestDigest(ctx context.Context, ref svcImageRef) (string, error) {
-	u := s.regURL(ref.Registry) + "/v2/" + ref.Repo + "/manifests/" + ref.Tag
+	ctx = svcInternalCtx(ctx, ref.Registry)
+	base := s.regURL(ref.Registry)
+	bu, _ := url.Parse(base)
+	cl := s.sameHost(bu.Hostname())
+	u := base + "/v2/" + ref.Repo + "/manifests/" + ref.Tag
 	hdr := map[string]string{"Accept": svcManifestAc}
 	for try := 0; try < 2; try++ {
 		req, err := http.NewRequestWithContext(ctx, http.MethodHead, u, nil)
@@ -303,14 +420,14 @@ func (s *svcHTTPSource) ManifestDigest(ctx context.Context, ref svcImageRef) (st
 		for k, v := range hdr {
 			req.Header.Set(k, v)
 		}
-		resp, err := s.client.Do(req)
+		resp, err := cl.Do(req)
 		if err != nil {
 			return "", svcNetErr(err)
 		}
 		_ = resp.Body.Close()
 		switch {
 		case resp.StatusCode == 401 && try == 0:
-			tok, terr := s.svcToken(ctx, resp.Header.Get("Www-Authenticate"), ref.Repo)
+			tok, terr := s.svcToken(ctx, bu.Hostname(), resp.Header.Get("Www-Authenticate"), ref.Repo)
 			if terr != nil {
 				return "", terr
 			}
@@ -360,7 +477,11 @@ func svcOllamaAsset(arch string, names []string) string {
 
 func (s *svcHTTPSource) OllamaReleases(ctx context.Context, arch string) ([]svcRelease, error) {
 	var rels []svcGHRelease
-	if _, err := svcGetJSON(ctx, s.client, s.ghBase+"/releases?per_page=15", map[string]string{"Accept": "application/vnd.github+json"}, &rels); err != nil {
+	// Weiterleitungen der GitHub-Schnittstelle nur auf deren eigene Hosts (api.github.com und die Auslieferungshosts).
+	gh := s.clientFor(func(h string) bool {
+		return h == "api.github.com" || githubAssetHostOK(h) || (s.allowDL != nil && s.allowDL(h))
+	})
+	if _, err := svcGetJSON(ctx, gh, s.ghBase+"/releases?per_page=15", map[string]string{"Accept": "application/vnd.github+json"}, &rels); err != nil {
 		var he *svcHTTPErr
 		if errors.As(err, &he) && (he.Code == 403 || he.Code == 429) {
 			return nil, svcFixed("GitHub: Abfragegrenze erreicht – später erneut")
@@ -398,15 +519,15 @@ func (s *svcHTTPSource) OllamaReleases(ctx context.Context, arch string) ([]svcR
 		}
 		// Pflicht ist die Prüfsummendatei der Veröffentlichung (sha256sum.txt) mit einem Eintrag für genau dieses Archiv.
 		// Fehlt sie oder der Eintrag, wird die Version nicht angeboten. Nennt auch die GitHub-Schnittstelle eine
-		// Prüfsumme und weicht sie ab, ebenfalls nicht.
+		// Prüfsumme und weicht sie ab, ebenfalls nicht. Sie bleibt aber mit leerer Prüfsumme in der Liste: Der Aufrufer
+		// darf „aktuell“ nicht melden, solange eine neuere Version nur wegen der Prüfsumme fehlt.
 		fileSum := ""
 		if sumURL != "" {
 			fileSum = s.releaseSum(ctx, sumURL, want)
 		}
-		if fileSum == "" || (apiSum != "" && fileSum != apiSum) {
-			continue
+		if fileSum != "" && (apiSum == "" || fileSum == apiSum) {
+			rel.SHA256 = fileSum
 		}
-		rel.SHA256 = fileSum
 		out = append(out, rel)
 	}
 	return out, nil

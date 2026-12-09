@@ -2901,6 +2901,8 @@
  "So aktualisierst du einen Dienst von Hand": "How to update a service by hand",
  "Alle Befehle kopieren": "Copy all commands",
  "Aktualisieren per Knopf folgt in einer späteren Version.": "Updating with a button will follow in a later version.",
+ "Pflicht, von Hand": "Required, by hand",
+ "Führe zuerst den Pflichtschritt von Hand aus. Erst danach die Befehle darunter nacheinander kopieren – einen gemeinsamen Befehl gibt es hier nicht.": "Do the required step by hand first. Only then copy the commands below one after another – there is no single combined command here.",
  "Im Verbund gilt die Karte nur für diesen Server. Aktualisiere zuerst den passiven Server und danach den aktiven.": "In a cluster the card only covers this server. Update the passive server first, then the active one.",
  "Befehl kopiert.": "Command copied.",
  "Kopieren nicht möglich – Text markieren und mit Strg+C kopieren.": "Copying is not possible – select the text and copy it with Ctrl+C.",

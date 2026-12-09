@@ -43,6 +43,25 @@ func svuStatus(over map[string]any, items ...map[string]any) string {
 	for k, v := range over {
 		m[k] = v
 	}
+	// Zahlen und Namen wie in der Kurzantwort des Agenten (alle Dienste mit neuer Version, auch „nur Anzeige“)
+	pending, keys := []string{}, []string{}
+	total, unsure := 0, 0
+	if its, ok := m["items"].([]map[string]any); ok {
+		for _, it := range its {
+			total++
+			switch it["state"] {
+			case "neu", "hauptversion":
+				pending, keys = append(pending, it["title"].(string)), append(keys, it["key"].(string))
+			case "ungeprueft", "pruefung-fehlgeschlagen", "nur-melden":
+				unsure++
+			}
+		}
+	}
+	for k, v := range map[string]any{"pending": pending, "pending_keys": keys, "total": total, "unsure": unsure} {
+		if _, set := over[k]; !set {
+			m[k] = v
+		}
+	}
 	raw, _ := json.Marshal(m)
 	return string(raw)
 }
@@ -101,8 +120,16 @@ func TestServiceUpdateCardStates(t *testing.T) {
 			[]string{"Hauptversion – Hinweise des Herstellers lesen"}, []string{"nur auf Knopfdruck"}},
 		{"Prüfung fehlgeschlagen", map[string]any{}, []map[string]any{svuItemJSON(map[string]any{"state": "pruefung-fehlgeschlagen", "check_err": "Die Registry antwortet nicht"})}, "pruefung",
 			[]string{"Prüfung fehlgeschlagen", "Bei 1 Dienst ist die Prüfung auf neue Versionen fehlgeschlagen", "Die Registry antwortet nicht"}, []string{"Alle Dienste sind aktuell", "<pre"}},
-		{"nur melden", nil, []map[string]any{svuItemJSON(map[string]any{"art": "nur-melden", "state": "nur-melden", "reason": "Dieser Container wurde nicht vom PDH angelegt"})}, "aktuell",
-			[]string{"nur Anzeige", "nicht vom PDH angelegt"}, []string{"<pre", "Alle Befehle kopieren"}},
+		{"nur melden", nil, []map[string]any{svuItemJSON(map[string]any{"art": "nur-melden", "state": "nur-melden", "reason": "Dieser Container wurde nicht vom PDH angelegt"})}, "teilweise",
+			[]string{"nur Anzeige", "nicht vom PDH angelegt", "1 Dienst lässt sich nicht prüfen"}, []string{"<pre", "Alle Befehle kopieren", "Alle Dienste sind aktuell"}},
+		{"teils ungeprüft", nil, []map[string]any{svuItemJSON(nil), svuItemJSON(map[string]any{"key": "b", "title": "pgAdmin", "state": "ungeprueft", "checked_at": "0001-01-01T00:00:00Z"})}, "ungeprueft",
+			[]string{"Bei 1 Dienst steht die Prüfung noch aus", "noch nicht geprüft"}, []string{"Alle Dienste sind aktuell"}},
+		{"alle ungeprüft", map[string]any{"checked_at": "0001-01-01T00:00:00Z"}, []map[string]any{svuItemJSON(map[string]any{"state": "ungeprueft", "checked_at": "0001-01-01T00:00:00Z"})}, "ungeprueft",
+			[]string{"Noch nicht geprüft."}, []string{"Alle Dienste sind aktuell"}},
+		{"Pflichtschritt", map[string]any{"newer": 1}, []map[string]any{svuItemJSON(map[string]any{"state": "neu", "latest": "1.71.0", "target": "1.71.0", "steps": []map[string]any{
+			{"label": "Zuerst: neue Version eintragen", "cmd": "", "text": "Pflicht, von Hand: Ändere die Zeile.", "optional": false, "manual": true},
+			{"label": "Neu starten", "cmd": "docker compose pull -- 'n8n'", "text": "", "optional": false}}})}, "neu",
+			[]string{"Pflicht, von Hand", "Führe zuerst den Pflichtschritt von Hand aus", "docker compose pull -- &#39;n8n&#39;"}, []string{"Alle Befehle kopieren", "data-svu-copy-all"}},
 		{"Befehl nicht darstellbar", map[string]any{"newer": 1}, []map[string]any{svuItemJSON(map[string]any{"state": "neu", "target": "1.71.0", "latest": "1.71.0", "steps_err": "Befehl nicht sicher darstellbar"})}, "neu",
 			[]string{"Befehl nicht sicher darstellbar"}, []string{"<pre", "Alle Befehle kopieren"}},
 		{"leer", map[string]any{"items": []any{}}, nil, "leer", []string{"keine Zusatzdienste gefunden"}, nil},
@@ -210,6 +237,18 @@ func TestServiceUpdateActionsNeedPermissionEverywhere(t *testing.T) {
 	}
 }
 
+// Am Spiegel gibt es „Jetzt prüfen“ (liest nur die Registries); andere Schreibwege der Karte gibt es nicht.
+func TestServiceUpdateCheckAllowedAtMirror(t *testing.T) {
+	if !mirrorAllowedWrite("/admin/server-config/services/check") {
+		t.Error("Jetzt prüfen muss am Spiegel gehen – sonst wäre der Knopf da, aber gesperrt")
+	}
+	for _, p := range []string{"start", "rollback", "ask-cancel", "card"} {
+		if mirrorAllowedWrite("/admin/server-config/services/" + p) {
+			t.Errorf("%s darf am Spiegel nicht gehen", p)
+		}
+	}
+}
+
 func TestServiceUpdateGateRules(t *testing.T) {
 	_, perm, refType, _, ok := matchGate("POST", "/admin/server-config/services/check")
 	if !ok || perm != permServiceUpdate || refType != gateEverywhere {
@@ -250,26 +289,27 @@ func TestServiceUpdateRoutesOnlyReport(t *testing.T) {
 }
 
 func TestServiceUpdateWarnAndPending(t *testing.T) {
-	st := &svuAgentStatus{Items: []svuAgentItem{{Title: "Grafana", State: "neu"}, {Title: "n8n", State: "hauptversion"}, {Title: "whoami", State: "neu", Art: "nur-melden"}, {Title: "pgAdmin", State: "aktuell"}}}
-	if w := svuWarnText(st); w != "Update verfügbar für Zusatzdienste: Grafana, n8n – Server-Einstellungen › Cloudflare-Tunnel" {
+	st := &svuAgentStatus{Pending: []string{"Grafana", "n8n", "whoami"}}
+	if w := svuWarnText(st); w != "Update verfügbar für Zusatzdienste: Grafana, n8n, whoami – Server-Einstellungen › Cloudflare-Tunnel" {
 		t.Errorf("Hinweis: %q", w)
 	}
 	if svuWarnText(&svuAgentStatus{}) != "" || svuWarnText(nil) != "" {
 		t.Error("ohne neue Version kein Hinweis")
 	}
-	if w := svuWarnText(&svuAgentStatus{Items: []svuAgentItem{{Title: "n8n", State: "pruefung-fehlgeschlagen"}}}); w != "" {
-		t.Errorf("fehlgeschlagene Prüfung ist kein Update: %q", w)
-	}
-	h, a := svuTestHandler(t, svuStatus(map[string]any{"newer": 1}, svuItemJSON(map[string]any{"state": "neu", "target": "1.71.0"}),
-		svuItemJSON(map[string]any{"key": "whoami", "title": "whoami", "art": "nur-melden", "state": "nur-melden", "target": "v2"}),
-		svuItemJSON(map[string]any{"key": "pdh-grafana", "title": "Grafana", "state": "hauptversion", "major": true, "target": "12.0.0"})))
+	h, a := svuTestHandler(t, svuStatus(map[string]any{"newer": 3}, svuItemJSON(map[string]any{"state": "neu", "target": "1.71.0"}),
+		svuItemJSON(map[string]any{"key": "whoami", "title": "whoami", "art": "nur-melden", "state": "neu", "target": "v2"}),
+		svuItemJSON(map[string]any{"key": "pdh-grafana", "title": "Grafana", "state": "hauptversion", "major": true, "target": "12.0.0"}),
+		svuItemJSON(map[string]any{"key": "pgadmin", "title": "pgAdmin", "state": "pruefung-fehlgeschlagen"})))
 	h.svuWatchOnce(context.Background())
-	if w := h.svuWarnGet(); !strings.Contains(w, "n8n") || !strings.Contains(w, "Grafana") || strings.Contains(w, "whoami") {
+	if a.callsTo("GET /v1/services/status") == 0 {
+		t.Errorf("Wächter muss den Stand abfragen: %v", a.callList())
+	}
+	// Karte, Statusleiste und Schild zählen gleich: auch ein Dienst, der nur angezeigt wird (docker run)
+	if w := h.svuWarnGet(); !strings.Contains(w, "n8n") || !strings.Contains(w, "Grafana") || !strings.Contains(w, "whoami") || strings.Contains(w, "pgAdmin") {
 		t.Errorf("Hinweis nicht gesetzt: %q", w)
 	}
-	// alle erkannten Updates zählen für das Schild, auch die Hauptversion; nie ein nur-melden-Container
-	if !h.svuUpdateFor("n8n") || !h.svuUpdateFor("N8N") || !h.svuUpdateFor("Grafana") || h.svuUpdateFor("N8N Workflows") || h.svuUpdateFor("whoami") || h.svuUpdateFor("ab") {
-		t.Error("Schild nur für Dienste mit Update, nie für nur-melden")
+	if !h.svuUpdateFor("n8n") || !h.svuUpdateFor("N8N") || !h.svuUpdateFor("Grafana") || !h.svuUpdateFor("whoami") || h.svuUpdateFor("N8N Workflows") || h.svuUpdateFor("pgAdmin") || h.svuUpdateFor("ab") {
+		t.Error("Schild für jeden Dienst mit Update, nie für andere")
 	}
 	// Agent antwortet nicht: der Hinweis bleibt, nach 10 Minuten wird er zum Hinweis „Stand unbekannt“
 	a.replies["GET /v1/services/status"] = fakeReply{500, "x"}
@@ -281,6 +321,9 @@ func TestServiceUpdateWarnAndPending(t *testing.T) {
 	h.svuWatchOnce(context.Background())
 	if h.svuWarnGet() != svuSilentText {
 		t.Errorf("nach 10 Minuten Schweigen: %q", h.svuWarnGet())
+	}
+	if h.svuUpdateFor("n8n") {
+		t.Error("bei „Stand unbekannt“ dürfen keine alten Schilder stehen bleiben")
 	}
 	// alter Agent (404): kein Hinweis, kein Schild
 	a.replies["GET /v1/services/status"] = fakeReply{404, "x"}

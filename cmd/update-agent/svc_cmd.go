@@ -19,6 +19,7 @@ type svcCmdStep struct {
 	Cmd      string `json:"cmd,omitempty"`
 	Text     string `json:"text,omitempty"`
 	Optional bool   `json:"optional,omitempty"`
+	Manual   bool   `json:"manual,omitempty"` // Pflichtschritt von Hand (nicht kopierbar), vor den Befehlen darunter
 }
 
 const svcCmdUnsafe = "Befehl nicht sicher darstellbar"
@@ -33,12 +34,35 @@ func (q *svcQuoter) q(s string) string {
 		return "''"
 	}
 	for _, r := range s {
-		if r < 0x20 || r == 0x7f || r == 0x85 || r == 0x2028 || r == 0x2029 {
+		if svcUnsafeRune(r) {
 			q.bad = true
 			return "''"
 		}
 	}
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// svcUnsafeRune: Zeichen, die in einem angezeigten Befehl täuschen oder umbrechen können – Steuerzeichen (auch C1),
+// Zeilen-/Absatztrenner, unsichtbare Zeichen (Zero-Width, Richtungsmarken, Bidi-Steuerung, BOM).
+func svcUnsafeRune(r rune) bool {
+	switch {
+	case r < 0x20, r >= 0x7f && r <= 0x9f:
+		return true
+	case r == 0x061C, r == 0x180E, r >= 0x200B && r <= 0x200F, r == 0x2028, r == 0x2029, r >= 0x202A && r <= 0x202E,
+		r >= 0x2060 && r <= 0x206F, r == 0xFEFF, r >= 0xFFF9 && r <= 0xFFFB:
+		return true
+	}
+	return false
+}
+
+// arg: ein Wert, der als Operand (Name, Image) hinter einem Befehl steht – darf nie mit „-“ beginnen, sonst läse der
+// Befehl ihn als Option.
+func (q *svcQuoter) arg(s string) string {
+	if strings.HasPrefix(s, "-") {
+		q.bad = true
+		return "''"
+	}
+	return q.q(s)
 }
 
 var (
@@ -102,12 +126,15 @@ func (a *updateAgent) svcBackupStep(q *svcQuoter, c svcContainer, stopCmd string
 	if name == "" || strings.Trim(name, "-.") == "" {
 		name = "dienst"
 	}
-	parts := []string{stopCmd, "sudo tar -czf " + q.q("/var/backups/pdh-svc-"+name+"-") + `"$(date +%F)"` + q.q(".tar.gz") + " -C /"}
+	// Die Sicherung ist nur für root lesbar (umask 077 in einer Unterschale – die Shell des Anwenders bleibt unverändert);
+	// „--“ trennt die Pfade von den Optionen.
+	tar := "(umask 077 && sudo tar -czf " + q.q("/var/backups/pdh-svc-"+name+"-") + `"$(date +%F)"` + q.q(".tar.gz") + " -C / --"
 	for _, p := range save {
-		parts[1] += " " + q.q(strings.TrimPrefix(p, "/"))
+		tar += " " + q.q(strings.TrimPrefix(p, "/"))
 	}
-	st.Cmd = strings.Join(parts, " && ")
-	st.Text = "Hält den Dienst an und packt seine Daten nach /var/backups. Das Update unten startet den Dienst wieder."
+	tar += ")"
+	st.Cmd = stopCmd + " && " + tar
+	st.Text = "Hält den Dienst an und packt seine Daten nach /var/backups (nur für root lesbar). Das Update unten startet den Dienst wieder."
 	if len(skipped) > 0 {
 		st.Text += " Nicht gesichert (zu groß oder nicht eindeutig): " + strings.Join(skipped, ", ") + "."
 	}
@@ -132,7 +159,7 @@ func (a *updateAgent) svcSteps(s svcService, target string) ([]svcCmdStep, strin
 		}
 		steps = []svcCmdStep{
 			{Label: "Ollama auf Version " + target + " bringen", Cmd: "curl -fsSL https://ollama.com/install.sh | OLLAMA_VERSION=" + q.q(target) + " sh",
-				Text: "Das ist der offizielle Weg des Herstellers (ollama.com). Die Modelle bleiben erhalten. Das Skript fragt bei Bedarf nach dem sudo-Kennwort."},
+				Text: "Das ist der offizielle Weg des Herstellers (ollama.com). Das Installationsskript wird erst beim Ausführen geladen – das PDH hat es nicht geprüft und kann nicht wissen, ob es sich seit dieser Meldung geändert hat. Wer das nicht möchte, lädt Archiv und Prüfsumme von GitHub selbst und prüft sie. Die Modelle bleiben erhalten. Das Skript fragt bei Bedarf nach dem sudo-Kennwort."},
 			{Label: "Dienst neu starten", Cmd: "sudo systemctl restart ollama"},
 			{Label: "Prüfen", Cmd: "ollama --version", Optional: true},
 		}
@@ -140,30 +167,32 @@ func (a *updateAgent) svcSteps(s svcService, target string) ([]svcCmdStep, strin
 		if c.WorkingDir == "" || !strings.HasPrefix(c.WorkingDir, "/") || c.Project == "" || c.Service == "" {
 			return nil, "Der Arbeitsordner des Compose-Projekts ist nicht bekannt – bitte von Hand nach dem Handbuch aktualisieren"
 		}
-		base := "cd " + q.q(c.WorkingDir) + " && sudo docker compose -p " + q.q(c.Project)
 		for _, f := range c.ConfigFiles {
 			if !strings.HasPrefix(f, "/") {
 				return nil, "Die Compose-Dateien sind nicht eindeutig bekannt – bitte von Hand nach dem Handbuch aktualisieren"
 			}
-			base += " -f " + q.q(f)
 		}
-		svc := q.q(c.Service)
-		steps = append(steps, a.svcBackupStep(q, c, base+" stop "+svc))
+		// „--project-directory“ legt fest, wo Compose relative Pfade und die .env-Datei sucht; „--“ trennt den Dienstnamen
+		// von den Optionen.
+		cmp := "sudo docker compose -p " + q.arg(c.Project) + " --project-directory " + q.q(c.WorkingDir) + composeFiles(q, c)
+		base := "cd " + q.q(c.WorkingDir) + " && " + cmp
+		svc := q.arg(c.Service)
+		steps = append(steps, a.svcBackupStep(q, c, base+" stop -- "+svc))
+		pull := svcCmdStep{Label: "Neues Image laden und Dienst neu starten", Cmd: base + " pull -- " + svc + " && " + cmp + " up -d -- " + svc}
 		if moving {
-			steps = append(steps, svcCmdStep{Label: "Neue Version eintragen",
-				Text: "Nicht nötig: das Image " + c.Image + " ist ein beweglicher Tag, ‚pull‘ holt den neuen Stand."})
+			pull.Text = "Der Tag ‚" + s.Ref.Tag + "‘ ist beweglich: ‚pull‘ lädt den Stand zum Zeitpunkt der Ausführung – das kann ein neuerer Stand sein als der gemeldete."
 		} else {
 			neu := svcImageWithTag(c.Image, s.Ref.Tag, target)
 			files := "der Compose-Datei"
 			if len(c.ConfigFiles) > 0 {
 				files = "der Compose-Datei (" + strings.Join(c.ConfigFiles, " bzw. ") + ")"
 			}
-			steps = append(steps, svcCmdStep{Label: "Neue Version eintragen",
-				Text: "Ändere in " + files + " beim Dienst " + c.Service + " die Zeile ‚image: " + c.Image + "‘ in ‚image: " + neu + "‘. Steht dort eine Variable (z. B. aus .env), ändere diese."})
+			// Die Datei ändert das PDH nicht, und der Wortlaut der Zeile ist nicht sicher bekannt (Variable, Anführungszeichen,
+			// mehrere Dateien) – deshalb ein Pflichtschritt von Hand VOR dem Neuladen, nicht Teil von „Alle Befehle kopieren“.
+			steps = append(steps, svcCmdStep{Label: "Zuerst: neue Version eintragen", Manual: true,
+				Text: "Pflicht, von Hand: Ändere in " + files + " beim Dienst " + c.Service + " die Zeile ‚image: " + c.Image + "‘ in ‚image: " + neu + "‘. Steht dort eine Variable (z. B. aus .env), ändere diese. Ohne diese Änderung lädt der Befehl darunter die alte Version wieder."})
 		}
-		steps = append(steps,
-			svcCmdStep{Label: "Neues Image laden und Dienst neu starten", Cmd: base + " pull " + svc + " && sudo docker compose -p " + q.q(c.Project) + composeFiles(q, c) + " up -d " + svc},
-			svcCmdStep{Label: "Prüfen", Cmd: base + " ps " + svc, Optional: true})
+		steps = append(steps, pull, svcCmdStep{Label: "Prüfen", Cmd: base + " ps -- " + svc, Optional: true})
 	case svcArtScript:
 		repo := a.repoDir
 		if repo == "" || !strings.HasPrefix(repo, "/") {
@@ -176,7 +205,7 @@ func (a *updateAgent) svcSteps(s svcService, target string) ([]svcCmdStep, strin
 			if !moving {
 				img = svcImageWithTag(c.Image, s.Ref.Tag, target)
 			}
-			steps = append(steps, a.svcBackupStep(q, c, "sudo docker stop "+q.q(c.Name)))
+			steps = append(steps, a.svcBackupStep(q, c, "sudo docker stop -- "+q.arg(c.Name)))
 			steps = append(steps, svcCmdStep{Label: "Grafana mit dem neuen Image neu einrichten",
 				Cmd:  cd + "sudo env PDH_GRAFANA_IMAGE=" + q.q(img) + " bash scripts/install-grafana.sh",
 				Text: "Das Installationsskript des PDH legt den Container mit dem Image " + img + " neu an. Kennwörter und Daten bleiben. Die Version gilt nur für diesen Lauf – ein späteres Installieren ohne diese Angabe nimmt wieder die Vorgabe des PDH."})
@@ -184,11 +213,13 @@ func (a *updateAgent) svcSteps(s svcService, target string) ([]svcCmdStep, strin
 			if moving || !svcVerStrictRe.MatchString(target) {
 				return nil, svcCmdUnsafe
 			}
-			steps = append(steps, a.svcBackupStep(q, c, "sudo docker stop "+q.q(c.Name)))
+			steps = append(steps, a.svcBackupStep(q, c, "sudo docker stop -- "+q.arg(c.Name)))
+			from := "^FROM codercom/code-server:[0-9.]* AS codeserver"
 			steps = append(steps,
 				svcCmdStep{Label: "Version im Dockerfile eintragen",
-					Cmd:  cd + "sudo sed -i " + q.q("s|^FROM codercom/code-server:[0-9.]* AS codeserver|FROM codercom/code-server:"+target+" AS codeserver|") + " Dockerfile",
-					Text: "Ändert nur die Zeile ‚FROM codercom/code-server:… AS codeserver‘ in der Datei Dockerfile des PDH-Ordners. Ein späteres PDH-Update kann diese Zeile wieder auf die Vorgabe des PDH setzen."},
+					Cmd: cd + "grep -q " + q.q(from) + " Dockerfile && sudo sed -i " + q.q("s|"+from+"|FROM codercom/code-server:"+target+" AS codeserver|") + " Dockerfile" +
+						" && grep -q " + q.q("^FROM codercom/code-server:"+target+" AS codeserver") + " Dockerfile",
+					Text: "Ändert nur die Zeile ‚FROM codercom/code-server:… AS codeserver‘ in der Datei Dockerfile des PDH-Ordners. Findet der Befehl diese Zeile nicht (oder ist sie danach nicht geändert), bricht die Befehlskette ab und ändert nichts – dann das Dockerfile von Hand nach dem Handbuch bearbeiten. Ein späteres PDH-Update kann die Zeile wieder auf die Vorgabe des PDH setzen."},
 				svcCmdStep{Label: "code-server neu bauen und starten", Cmd: cd + "sudo bash scripts/install-code-server.sh",
 					Text: "Das Skript behält den bisherigen Port und die Einstellungen (Volume pdh_codeserver)."},
 				svcCmdStep{Label: "Falls ein PDH-Update wegen der geänderten Datei Dockerfile meldet", Cmd: cd + "sudo git checkout -- Dockerfile", Optional: true})
@@ -201,7 +232,7 @@ func (a *updateAgent) svcSteps(s svcService, target string) ([]svcCmdStep, strin
 			img = svcImageWithTag(c.Image, s.Ref.Tag, target)
 		}
 		steps = []svcCmdStep{
-			{Label: "Neues Image laden", Cmd: "sudo docker pull " + q.q(img)},
+			{Label: "Neues Image laden", Cmd: "sudo docker pull -- " + q.arg(img)},
 			{Label: "Container neu anlegen",
 				Text: "Der Container ‚" + c.Name + "‘ wurde nicht mit Docker Compose angelegt. Das PDH kennt die Optionen seines Aufrufs (Ports, Ordner, Umgebung) nicht – lege ihn mit denselben Optionen neu an, nur mit dem neuen Image."},
 		}

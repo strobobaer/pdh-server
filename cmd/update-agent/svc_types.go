@@ -99,16 +99,18 @@ type svcContainer struct {
 type svcOllama struct {
 	Present bool
 	Active  bool
-	Version string
+	Version string // nie aus dem Programm selbst – nur von der laufenden Instanz (GET /api/version)
+	Port    int    // Port der Instanz aus der Umgebung der Einheit (OLLAMA_HOST), 0 = Vorgabe 11434
 }
 
 // svcOps: alles, was am Rechner gelesen wird (Docker, Systemd). Die echte Fassung läuft im Host-Namensraum über
 // a.hostCommandEnv (svc_ops.go) und verändert nichts.
 type svcOps interface {
 	Containers(ctx context.Context) ([]svcContainer, error)
-	LocalDigest(ctx context.Context, ref string) (string, error) // Digest aus RepoDigests des lokalen Images (Name oder ID), "" = unbekannt
-	Exec(ctx context.Context, name string, args ...string) (string, error)
-	ImageVersion(ctx context.Context, imageID string) (string, error) // Version von code-server aus dem Image (auch bei gestopptem Dienst)
+	// Digest aus RepoDigests des lokalen Images (Name oder ID) – nur der Eintrag des Repositorys repo; "" = unbekannt
+	LocalDigest(ctx context.Context, ref string, repo svcImageRef) (string, error)
+	// Version von code-server aus den Labels des Images (nur lesen: kein Container wird gestartet oder befragt)
+	ImageVersion(ctx context.Context, imageID string) (string, error)
 	HTTPGet(ctx context.Context, url string) (int, string, error)
 	Ollama(ctx context.Context) (svcOllama, error)
 }
@@ -122,7 +124,9 @@ type svcRelease struct {
 
 // svcSource: Registries und GitHub.
 type svcSource interface {
-	Tags(ctx context.Context, ref svcImageRef) ([]svcTag, error)
+	// Tags: die Tags des Repositorys. complete=false: die Liste ist gekürzt (Seitengrenze) und enthält den laufenden Tag
+	// (ref.Tag) nicht – „nichts Neueres“ ist dann nicht belegt.
+	Tags(ctx context.Context, ref svcImageRef) (tags []svcTag, complete bool, err error)
 	ManifestDigest(ctx context.Context, ref svcImageRef) (string, error)
 	OllamaReleases(ctx context.Context, arch string) ([]svcRelease, error)
 }
@@ -142,6 +146,7 @@ type svcCheckRes struct {
 	LocalDig  string    `json:"local_digest"`
 	ForID     string    `json:"for_id"`   // laufendes Image, mit dem verglichen wurde
 	ForInst   string    `json:"for_inst"` // installierte Version bzw. Tag, mit der verglichen wurde
+	ForRef    string    `json:"for_ref"`  // volle Image-Angabe (Registry/Repository:Tag), mit der verglichen wurde
 }
 
 type svcEntry struct {
@@ -164,7 +169,12 @@ type svcRuntime struct {
 	statSvcs   []svcService
 	logDay     string
 	verMu      sync.Mutex
-	verCache   map[string]string // Image-ID → Version (code-server bei gestopptem Dienst)
+	verCache   map[string]svcVerEntry // Image-ID → Version (code-server); Fehlschläge nur kurz gemerkt
+}
+
+type svcVerEntry struct {
+	V  string
+	At time.Time
 }
 
 func svcStateFile() string { return filepath.Join(drStateDir(), "svc-state.json") }

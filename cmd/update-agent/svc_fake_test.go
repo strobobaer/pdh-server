@@ -17,14 +17,13 @@ type svcFakeOps struct {
 	localDig string // Antwort von LocalDigest
 	ollama   svcOllama
 	ollamaV  string
-	exec     map[string]string
 	labels   map[string]string // Image-ID → Version (ImageVersion)
 	httpBody map[string]string
 	dlist    []string // Aufrufe von LocalDigest (Argumente)
 }
 
 func newSvcFake() *svcFakeOps {
-	return &svcFakeOps{cs: map[string]*svcContainer{}, exec: map[string]string{}, labels: map[string]string{}, httpBody: map[string]string{}}
+	return &svcFakeOps{cs: map[string]*svcContainer{}, labels: map[string]string{}, httpBody: map[string]string{}}
 }
 
 func (f *svcFakeOps) rec(name string) {
@@ -43,16 +42,11 @@ func (f *svcFakeOps) Containers(context.Context) ([]svcContainer, error) {
 	return out, nil
 }
 
-func (f *svcFakeOps) LocalDigest(_ context.Context, ref string) (string, error) {
+func (f *svcFakeOps) LocalDigest(_ context.Context, ref string, _ svcImageRef) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.dlist = append(f.dlist, ref)
 	return f.localDig, nil
-}
-
-func (f *svcFakeOps) Exec(_ context.Context, n string, _ ...string) (string, error) {
-	f.rec("Exec " + n)
-	return f.exec[n], nil
 }
 
 func (f *svcFakeOps) ImageVersion(_ context.Context, id string) (string, error) {
@@ -84,16 +78,17 @@ type svcFakeSrc struct {
 	releases []svcRelease
 	err      error
 	calls    int
+	partial  bool // Tags liefern „gekürzt“
 }
 
-func (s *svcFakeSrc) Tags(_ context.Context, ref svcImageRef) ([]svcTag, error) {
+func (s *svcFakeSrc) Tags(_ context.Context, ref svcImageRef) ([]svcTag, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.calls++
 	if s.err != nil {
-		return nil, s.err
+		return nil, false, s.err
 	}
-	return s.tags[ref.Repo], nil
+	return s.tags[ref.Repo], !s.partial, nil
 }
 
 func (s *svcFakeSrc) ManifestDigest(_ context.Context, ref svcImageRef) (string, error) {

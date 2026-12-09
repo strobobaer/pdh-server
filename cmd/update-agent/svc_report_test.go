@@ -12,18 +12,52 @@ import (
 )
 
 func TestSvcParseOllama(t *testing.T) {
-	o := svcParseOllama("loaded|/usr/local/bin/ollama|active\nWarning: could not connect to a running Ollama instance\nollama version is 0.5.7\n")
-	if !o.Present || !o.Active || o.Version != "0.5.7" {
+	o := svcParseOllama("loaded|/usr/local/bin/ollama|active\nHOME=/usr/share/ollama OLLAMA_HOST=127.0.0.1:11500 PATH=/usr/bin\n")
+	if !o.Present || !o.Active || o.Version != "" || o.Port != 11500 {
 		t.Errorf("%+v", o)
 	}
 	if svcParseOllama("not-found||inactive\n").Present {
 		t.Error("ohne Einheit nicht vorhanden")
 	}
-	if svcParseOllama("loaded|/usr/bin/anderes|active\nollama version is 0.5.7").Present {
+	if svcParseOllama("loaded|/usr/bin/anderes|active\n").Present {
 		t.Error("ein Programm, das nicht ollama heißt, zählt nicht")
+	}
+	for in, want := range map[string]int{"OLLAMA_HOST=0.0.0.0": 0, "OLLAMA_HOST=:11600": 11600, "OLLAMA_HOST=\"http://127.0.0.1:11700\"": 11700, "OLLAMA_HOST=[::]:11800": 11800,
+		"X=1": 0, "OLLAMA_HOST=127.0.0.1:99999": 0, "OLLAMA_HOST=11900": 11900} {
+		if got := svcOllamaPort(in); got != want {
+			t.Errorf("%q: %d, erwartet %d", in, got, want)
+		}
 	}
 }
 
+// Die Version von Ollama kommt nur von der laufenden Instanz (HTTP) – das Programm wird nie gestartet; eine Instanz
+// auf anderem Port wird dort gefragt; ohne Antwort „Prüfung fehlgeschlagen“, nie „aktuell“.
+func TestSvcOllamaVersionFromInstanceOnly(t *testing.T) {
+	a, f, src, _ := newSvcAgent(t)
+	f.ollama = svcOllama{Present: true, Active: true, Port: 11500}
+	f.httpBody["http://127.0.0.1:11500/api/version"] = `{"version":"0.5.7"}`
+	src.releases = []svcRelease{{Version: "0.5.7", SHA256: strings.Repeat("c", 64)}}
+	_, _ = a.svcCheck(context.Background(), true)
+	it := svcView1(t, a, "ollama")
+	if it.Installed != "0.5.7" || it.State != svcStAktuell {
+		t.Errorf("Instanz auf Port 11500: %+v", it)
+	}
+	// keine Antwort der Instanz
+	delete(f.httpBody, "http://127.0.0.1:11500/api/version")
+	a.svc.statAt = time.Time{}
+	a.svc.checkAt = time.Time{}
+	_, _ = a.svcCheck(context.Background(), true)
+	it = svcView1(t, a, "ollama")
+	if it.State != svcStFehler || it.Installed != "" {
+		t.Errorf("ohne Antwort: %+v", it)
+	}
+	// angehaltene Einheit: kein Abruf
+	f.ollama = svcOllama{Present: true, Active: false}
+	a.svc.statAt = time.Time{}
+	if it := svcView1(t, a, "ollama"); it.State == svcStAktuell || it.Installed != "" {
+		t.Errorf("angehalten: %+v", it)
+	}
+}
 func svcSetup(t *testing.T) (*updateAgent, *svcFakeOps, *svcFakeSrc, *time.Time) {
 	a, f, src, now := newSvcAgent(t)
 	f.addCompose("pdh-admin-n8n", "n8n", "n8nio/n8n:1.70.0")
@@ -110,7 +144,8 @@ func TestSvcCheckFailedIsNotCurrent(t *testing.T) {
 	}
 	// Ollama ohne lesbare Veröffentlichung
 	a, f, src, _ := newSvcAgent(t)
-	f.ollama = svcOllama{Present: true, Active: true, Version: "0.5.7"}
+	f.ollama = svcOllama{Present: true, Active: true}
+	f.ollamaV = "0.5.7"
 	src.releases = nil
 	_, _ = a.svcCheck(context.Background(), true)
 	if it := svcView1(t, a, "ollama"); it.State != svcStFehler {
@@ -177,7 +212,7 @@ func TestSvcPendingCountsReportOnly(t *testing.T) {
 	if r.Newer != 1 || len(r.Pending) != 1 || r.Pending[0] != "whoami" {
 		t.Errorf("%+v", r)
 	}
-	if it := r.Items[0]; it.Art != svcArtReportOn || len(it.Steps) == 0 || !strings.Contains(it.Steps[0].Cmd, "docker pull 'traefik/whoami:v1.11.0'") {
+	if it := r.Items[0]; it.Art != svcArtReportOn || len(it.Steps) == 0 || !strings.Contains(it.Steps[0].Cmd, "docker pull -- 'traefik/whoami:v1.11.0'") {
 		t.Errorf("%+v", it)
 	}
 }
@@ -187,7 +222,7 @@ func TestSvcNoRawOutputInStatus(t *testing.T) {
 	a, f, src, _ := newSvcAgent(t)
 	f.cs["pdh-codeserver"] = &svcContainer{Name: "pdh-codeserver", Image: "pdh-codeserver:local", ImageID: svcTID("5"), Running: true, HostNet: true,
 		Cmd: []string{"--auth", "none", "--bind-addr", "127.0.0.1:8444", "--password=GEHEIM123"}, RestartPolicy: "always"}
-	f.exec["pdh-codeserver"] = "4.96.4 abc with Code 1.96.4\n"
+	f.labels[svcTID("5")] = "4.96.4"
 	src.tags["codercom/code-server"] = []svcTag{{Name: "4.96.4"}, {Name: "4.99.0"}}
 	_, _ = a.svcCheck(context.Background(), true)
 	r := a.svcBuildStatus(context.Background(), false)
@@ -268,14 +303,15 @@ func TestSvcStepsPerArt(t *testing.T) {
 	if why != "" || len(steps) != 4 {
 		t.Fatalf("%v %q", steps, why)
 	}
-	if !strings.Contains(steps[0].Cmd, "sudo docker compose -p 'admin' -f '/srv/admin/docker-compose.yml' stop 'n8n'") || !steps[0].Optional ||
-		!strings.Contains(steps[0].Cmd, "'var/lib/docker/volumes/n8n_data/_data'") {
+	if !strings.Contains(steps[0].Cmd, "sudo docker compose -p 'admin' --project-directory '/srv/admin' -f '/srv/admin/docker-compose.yml' stop -- 'n8n'") || !steps[0].Optional ||
+		!strings.Contains(steps[0].Cmd, "(umask 077 && sudo tar -czf ") || !strings.Contains(steps[0].Cmd, " -C / -- 'var/lib/docker/volumes/n8n_data/_data')") {
 		t.Errorf("Sicherung: %q", steps[0].Cmd)
 	}
-	if !strings.Contains(steps[1].Text, "image: n8nio/n8n:1.71.0") {
-		t.Errorf("Eintrag: %q", steps[1].Text)
+	if !steps[1].Manual || steps[1].Cmd != "" || !strings.Contains(steps[1].Text, "image: n8nio/n8n:1.71.0") || !strings.Contains(steps[1].Text, "Pflicht") {
+		t.Errorf("Eintrag: %+v", steps[1])
 	}
-	want := "cd '/srv/admin' && sudo docker compose -p 'admin' -f '/srv/admin/docker-compose.yml' pull 'n8n' && sudo docker compose -p 'admin' -f '/srv/admin/docker-compose.yml' up -d 'n8n'"
+	cmp := "sudo docker compose -p 'admin' --project-directory '/srv/admin' -f '/srv/admin/docker-compose.yml'"
+	want := "cd '/srv/admin' && " + cmp + " pull -- 'n8n' && " + cmp + " up -d -- 'n8n'"
 	if steps[2].Cmd != want {
 		t.Errorf("Aktualisieren:\n%q\n%q", steps[2].Cmd, want)
 	}
@@ -294,12 +330,16 @@ func TestSvcStepsPerArt(t *testing.T) {
 	for _, st := range steps {
 		joined += st.Cmd + "\n"
 	}
-	if why != "" || !strings.Contains(joined, "FROM codercom/code-server:4.99.0 AS codeserver|' Dockerfile") || !strings.Contains(joined, "sudo bash scripts/install-code-server.sh") {
+	if why != "" || !strings.Contains(joined, "FROM codercom/code-server:4.99.0 AS codeserver|' Dockerfile") || !strings.Contains(joined, "sudo bash scripts/install-code-server.sh") ||
+		!strings.Contains(joined, "grep -q '^FROM codercom/code-server:[0-9.]* AS codeserver' Dockerfile && sudo sed -i ") {
 		t.Errorf("code-server: %q %q", joined, why)
 	}
 	// Ollama
 	o := svcService{Key: "ollama", Art: svcArtBinary}
 	steps, why = a.svcSteps(o, "0.6.1")
+	if why == "" && !strings.Contains(steps[0].Text, "erst beim Ausführen geladen") {
+		t.Errorf("Hinweis zum Installationsskript fehlt: %q", steps[0].Text)
+	}
 	if why != "" || steps[0].Cmd != "curl -fsSL https://ollama.com/install.sh | OLLAMA_VERSION='0.6.1' sh" || steps[1].Cmd != "sudo systemctl restart ollama" {
 		t.Errorf("Ollama: %v %q", steps, why)
 	}
@@ -309,13 +349,18 @@ func TestSvcStepsPerArt(t *testing.T) {
 	// docker run
 	r := svcService{Key: "whoami", Art: svcArtReportOn, Ref: svcImageRef{"docker.io", "traefik/whoami", "v1.10.1"}, RefOK: true, C: svcContainer{Name: "whoami", Image: "traefik/whoami:v1.10.1"}}
 	steps, _ = a.svcSteps(r, "v1.11.0")
-	if steps[0].Cmd != "sudo docker pull 'traefik/whoami:v1.11.0'" {
+	if steps[0].Cmd != "sudo docker pull -- 'traefik/whoami:v1.11.0'" {
 		t.Errorf("docker run: %v", steps)
 	}
-	// beweglicher Tag
+	// beweglicher Tag: kein Pflichtschritt, aber der Hinweis „Stand zum Zeitpunkt der Ausführung“
 	steps, _ = a.svcSteps(s, "digest:bbbbbbbbbbbb")
-	if strings.Contains(steps[1].Text, "Ändere") {
-		t.Errorf("beweglicher Tag braucht keinen Eintrag: %q", steps[1].Text)
+	for _, st := range steps {
+		if st.Manual {
+			t.Errorf("beweglicher Tag braucht keinen Eintrag: %+v", st)
+		}
+	}
+	if !strings.Contains(steps[1].Text, "Zeitpunkt der Ausführung") {
+		t.Errorf("Hinweis zum beweglichen Tag fehlt: %+v", steps[1])
 	}
 }
 

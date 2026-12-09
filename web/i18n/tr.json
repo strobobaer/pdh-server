@@ -2901,6 +2901,8 @@
  "So aktualisierst du einen Dienst von Hand": "Bir hizmet elle nasıl güncellenir",
  "Alle Befehle kopieren": "Tüm komutları kopyala",
  "Aktualisieren per Knopf folgt in einer späteren Version.": "Düğmeyle güncelleme sonraki bir sürümde gelecek.",
+ "Pflicht, von Hand": "Zorunlu, elle",
+ "Führe zuerst den Pflichtschritt von Hand aus. Erst danach die Befehle darunter nacheinander kopieren – einen gemeinsamen Befehl gibt es hier nicht.": "Önce zorunlu adımı elle yapın. Ancak sonra aşağıdaki komutları sırayla kopyalayın – burada ortak tek bir komut yoktur.",
  "Im Verbund gilt die Karte nur für diesen Server. Aktualisiere zuerst den passiven Server und danach den aktiven.": "Kümede kart yalnızca bu sunucu için geçerlidir. Önce pasif, sonra aktif sunucuyu güncelleyin.",
  "Befehl kopiert.": "Komut kopyalandı.",
  "Kopieren nicht möglich – Text markieren und mit Strg+C kopieren.": "Kopyalama mümkün değil – metni seçip Ctrl+C ile kopyalayın.",

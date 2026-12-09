@@ -32,6 +32,7 @@ type svuAgentStep struct {
 	Cmd      string `json:"cmd"`
 	Text     string `json:"text"`
 	Optional bool   `json:"optional"`
+	Manual   bool   `json:"manual"`
 }
 
 type svuAgentItem struct {
@@ -65,6 +66,9 @@ type svuAgentStatus struct {
 	Items     []svuAgentItem `json:"items"`
 	Newer     int            `json:"newer"`
 	Pending   []string       `json:"pending"`
+	PendingKeys []string     `json:"pending_keys"`
+	Total    int            `json:"total"`
+	Unsure    int            `json:"unsure"`
 	Err       string         `json:"err"`
 	CheckedAt time.Time      `json:"checked_at"`
 	Hint      string         `json:"hint"` // nur bei POST /check
@@ -74,7 +78,7 @@ type svuAgentStatus struct {
 
 type svuStep struct {
 	Label, Cmd, Text string
-	Optional         bool
+	Optional, Manual bool
 }
 
 // svuItem: eine Zeile der Karte.
@@ -82,6 +86,7 @@ type svuItem struct {
 	Key, Title, Art, ArtText, Reason, Image, Installed, ProgVersion, Latest, LatestAt string
 	Target, TargetText, State, StateText, Kind, CheckedAt, CheckErr                   string
 	Running, Moving, Major, Update                                                    bool
+	HasManual                                                                         bool // ein Pflichtschritt von Hand steht davor: „Alle Befehle kopieren“ gäbe es nicht
 	Steps                                                                             []svuStep
 	StepsErr                                                                          string
 }
@@ -208,7 +213,10 @@ func (h *Handler) svuFill(v *svuView, st *svuAgentStatus) {
 		it.StateText, it.Kind = svuStateText(a)
 		it.Update = a.State == "neu" || a.State == "hauptversion"
 		for _, s := range a.Steps {
-			it.Steps = append(it.Steps, svuStep{Label: s.Label, Cmd: s.Cmd, Text: s.Text, Optional: s.Optional})
+			it.Steps = append(it.Steps, svuStep{Label: s.Label, Cmd: s.Cmd, Text: s.Text, Optional: s.Optional, Manual: s.Manual})
+			if s.Manual {
+				it.HasManual = true
+			}
 		}
 		v.Items = append(v.Items, it)
 	}
@@ -216,10 +224,15 @@ func (h *Handler) svuFill(v *svuView, st *svuAgentStatus) {
 
 // svuCardState: der eine Zustand der Karte und sein Satz.
 func svuCardState(v *svuView) (state, text, kind string) {
-	failed := 0
+	failed, unchecked, reportOnly := 0, 0, 0
 	for _, it := range v.Items {
-		if it.State == "pruefung-fehlgeschlagen" {
+		switch it.State {
+		case "pruefung-fehlgeschlagen":
 			failed++
+		case "ungeprueft":
+			unchecked++
+		case svcArtReportOnWeb:
+			reportOnly++
 		}
 	}
 	switch {
@@ -243,8 +256,23 @@ func svuCardState(v *svuView) (state, text, kind string) {
 			return "pruefung", "Bei 1 Dienst ist die Prüfung auf neue Versionen fehlgeschlagen.", "err"
 		}
 		return "pruefung", "Bei " + itoa(failed) + " Diensten ist die Prüfung auf neue Versionen fehlgeschlagen.", "err"
-	case v.CheckedAt == "":
+	case unchecked > 0:
+		// „Alle aktuell“ gibt es nur, wenn jeder Dienst geprüft ist – teilweise Geprüftes steht so da.
+		if unchecked == len(v.Items) {
+			return "ungeprueft", "Noch nicht geprüft.", "warn"
+		}
+		if unchecked == 1 {
+			return "ungeprueft", "Bei 1 Dienst steht die Prüfung noch aus – die übrigen sind aktuell.", "warn"
+		}
+		return "ungeprueft", "Bei " + itoa(unchecked) + " Diensten steht die Prüfung noch aus.", "warn"
+	case v.CheckedAt == "" && reportOnly < len(v.Items):
 		return "ungeprueft", "Noch nicht geprüft.", "warn"
+	case reportOnly > 0:
+		// nichts Neues, aber nicht alles lässt sich prüfen (z. B. lokal gebaute Images): ehrlich sagen, nicht „alle aktuell“
+		if reportOnly == 1 {
+			return "teilweise", "Die prüfbaren Dienste sind aktuell. 1 Dienst lässt sich nicht prüfen (nur Anzeige).", "info"
+		}
+		return "teilweise", "Die prüfbaren Dienste sind aktuell. " + itoa(reportOnly) + " Dienste lassen sich nicht prüfen (nur Anzeige).", "info"
 	}
 	return "aktuell", "Alle Dienste sind aktuell.", "ok"
 }

@@ -6,7 +6,8 @@ Datei `VERSION` und folgt [Semantic Versioning](https://semver.org/lang/de/)
 Funktionspaket). Versionen bis 0.9.0 stammen aus den Commit-Nachrichten, 0.10.0
 bis 0.14.0 wurden nachträglich aus der Git-Historie zusammengefasst.
 
-Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
+Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geändert`,
+`### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
 ## [0.82.137] – 2026-12-09
@@ -14,15 +15,18 @@ im Kapitel „Versionen & Updates“ an.
 ### Neu
 - Neue Karte „Zusatzdienste und Updates“ in den Server-Einstellungen (Reiter „Cloudflare-Tunnel“): Sie zeigt für Grafana, code-server, n8n, pgAdmin, Ollama und weitere Dienste auf dem Server, welche Version läuft und ob eine neuere da ist. Neu dazukommende Dienste erkennt das PDH selbst.
 - Das PDH meldet nur: Es führt kein Update selbst aus. Zu jedem Dienst mit neuer Version zeigt die Karte den fertigen Befehl für diesen Server und diese Version (mit „Kopieren“ und „Alle Befehle kopieren“) und verweist auf die Anleitung „So aktualisierst du einen Dienst von Hand“ im Handbuch. Aktualisieren per Knopf folgt in einer späteren Version.
-- Kann das PDH eine Quelle nicht lesen, steht „Prüfung fehlgeschlagen“ – nie „aktuell“. Bewegliche Tags wie `latest` werden mit dem Stand des gerade laufenden Images verglichen.
+- Kann das PDH eine Quelle nicht lesen, ist ihre Liste unvollständig oder lässt sich der laufende Tag nicht mit den Tags der Registry vergleichen, steht „Prüfung fehlgeschlagen“ mit dem Grund – nie „aktuell“. „Alle Dienste sind aktuell“ sagt die Karte nur, wenn jeder Dienst geprüft ist; Ungeprüftes und nur Angezeigtes steht ehrlich dabei. Bewegliche Tags wie `latest` werden mit dem Stand des gerade laufenden Images (und nur dem Digest seines Repositorys) verglichen.
+- Die Befehle sagen, was sie nicht können: Bei Docker-Compose-Diensten steht die Änderung der Zeile `image:` als „Pflicht, von Hand“ vor dem Neuladen (dort gibt es kein „Alle Befehle kopieren“); bei beweglichen Tags und bei Ollama steht der Hinweis, dass der Stand bzw. das Installationsskript erst beim Ausführen geladen wird.
+- „Jetzt prüfen“ geht auch am Spiegel (es liest nur die Registries), und ein Lauf im Hintergrund sperrt den Knopf nicht mehr.
 - Auf der Seite „Dienste“ zeigt ein Schild „Update verfügbar“ am Dienst, dass eine neue Version bereitsteht, und die Statusleiste nennt die Dienste mit neuer Version – beides nur für Personen mit dem Recht „Updates der Zusatzdienste sehen“.
 
 ### Geändert
-- Das PDH-Update spielt auf dem Server den Prüfpfad für Ollama (Programmpfad aus dem Dienst) und die gemeinsame Liste der erlaubten GitHub-Adressen ein; mehr ändert sich für die Dienste selbst nicht.
+- Karte, Statusleiste und Schild auf der Seite „Dienste“ zählen gleich (jeder Dienst mit neuer Version, auch wenn er nur angezeigt wird); bei „Stand unbekannt“ verschwinden die Schilder. An den Diensten selbst ändert das Update nichts.
 
 ### Sicherheit
 - Neues Recht „Updates der Zusatzdienste sehen“ (`system.service_update`, nur überall gültig, mit Zugang zu den Server-Einstellungen; die Karte gibt es nur mit diesem Recht und nie am Terminal). Wer „Cloudflare verwalten“ hat, bekommt es mit dem Update – auch ausdrückliche Verweigerungen werden übernommen.
-- Das PDH schreibt keine Compose-Dateien, startet nichts neu, lädt keine Images oder Programme und baut nichts; es fragt nur die Quellen nach der neuesten Version (nur https, nur öffentliche Adressen, Weiterleitungen werden geprüft).
+- Das PDH schreibt keine Compose-Dateien, startet nichts neu, lädt keine Images oder Programme und baut nichts. Es führt auch kein fremdes Programm und keinen Container zur Versionsabfrage aus: Die Version von Ollama fragt es bei der laufenden Instanz ab (`/api/version`), die von code-server liest es aus den Angaben des Images. Es fragt nur die Quellen nach der neuesten Version (nur https, nur öffentliche Adressen; die Ausnahme für eine interne Registry gilt nur für Abfragen an genau diese Registry; Weiterleitungen, Anmeldedienste und Folgeseiten bleiben auf denselben Host bzw. die GitHub-Hosts beschränkt).
+- Die Befehle stehen mit „--“ vor Namen und Pfaden (nie als Option lesbar); Namen mit „-“ am Anfang sowie unsichtbare oder täuschende Zeichen (Richtungssteuerung, Zero-Width, C1) werden nicht dargestellt; die Datensicherung ist nur für root lesbar. Das Journal des Agenten enthält bei Fehlern nur feste Texte und den Exit-Code, nie die Ausgabe eines Befehls.
 - Die Karte zeigt nie Zugangsdaten, Inhalte von `.env`- oder Compose-Dateien, Startbefehle der Container oder rohe Ausgaben. Enthält ein Name oder Pfad Steuerzeichen oder Zeilenumbrüche, steht statt des Befehls „Befehl nicht sicher darstellbar“; alle erkannten Werte stehen in einfachen Anführungszeichen.
 - Der Hinweis in der Statusleiste sehen nur Personen, die auch die Karte sehen – nicht in der Kurzsitzung des Leitstands und nicht ohne Anmeldung.
 

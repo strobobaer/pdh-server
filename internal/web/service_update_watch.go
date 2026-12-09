@@ -22,21 +22,13 @@ const (
 )
 
 // svuWarnText: der Hinweis für die Statusleiste, leer wenn nichts zu melden ist. Welche Dienste eine neue Version haben,
-// berechnet der Agent.
+// berechnet der Agent (Kurzantwort: Titel in „pending“) – dieselbe Zählung wie die Karte, auch für Dienste, die nur
+// angezeigt werden (z. B. mit docker run angelegt).
 func svuWarnText(st *svuAgentStatus) string {
-	if st == nil {
+	if st == nil || len(st.Pending) == 0 {
 		return ""
 	}
-	var names []string
-	for _, it := range st.Items {
-		if (it.State == "neu" || it.State == "hauptversion") && it.Art != svcArtReportOnWeb {
-			names = append(names, it.Title)
-		}
-	}
-	if len(names) == 0 {
-		return ""
-	}
-	return "Update verfügbar für Zusatzdienste: " + strings.Join(names, ", ") + " – Server-Einstellungen › Cloudflare-Tunnel"
+	return "Update verfügbar für Zusatzdienste: " + strings.Join(st.Pending, ", ") + " – Server-Einstellungen › Cloudflare-Tunnel"
 }
 
 func (h *Handler) svuWarnGet() string {
@@ -92,14 +84,15 @@ func (h *Handler) StartServiceUpdateWatch(ctx context.Context) {
 
 // svuWatchOnce: ein Lauf. Schlägt die Abfrage fehl (Agent startet neu), bleibt die bisherige Warnung stehen.
 func (h *Handler) svuWatchOnce(ctx context.Context) {
-	if h.Mirror().On || !h.driveAgentConfigured() {
+	// Auch am Spiegel: jeder Server meldet seine eigenen Dienste, die Karte zeigt sie dort ebenfalls.
+	if !h.driveAgentConfigured() {
 		h.svuWarn.Store("")
 		h.svuPending.Store([]string(nil))
 		return
 	}
 	cctx, cancel := context.WithTimeout(ctx, svuWatchTimeout)
 	defer cancel()
-	code, body, err := h.agentRaw(cctx, http.MethodGet, "/v1/services/status", nil)
+	code, body, err := h.agentRaw(cctx, http.MethodGet, "/v1/services/status?kurz=1", nil) // nur Zahlen und Namen
 	if err != nil {
 		h.svuSilent()
 		return
@@ -118,22 +111,25 @@ func (h *Handler) svuWatchOnce(ctx context.Context) {
 	h.svuOKAt.Store(time.Now().UnixNano())
 	h.svuWarn.Store(svuWarnText(&st))
 	var pending []string
-	for _, it := range st.Items {
-		if (it.State == "neu" || it.State == "hauptversion") && it.Art != svcArtReportOnWeb {
-			pending = append(pending, svuNorm(it.Title), svuNorm(it.Key))
-		}
+	for _, t := range st.Pending {
+		pending = append(pending, svuNorm(t))
+	}
+	for _, k := range st.PendingKeys {
+		pending = append(pending, svuNorm(k))
 	}
 	h.svuPending.Store(pending)
 }
 
 // svuSilent: der Agent hat nicht gültig geantwortet. Eine bestehende Warnung bleibt zunächst stehen; schweigt der
-// Agent länger als svuSilentAfter, ersetzt sie der Hinweis „Stand unbekannt“ (nie ein Alarm ohne vorherige Warnung).
+// Agent länger als svuSilentAfter, ersetzt sie der Hinweis „Stand unbekannt“ (nie ein Alarm ohne vorherige Warnung)
+// und die Schilder auf der Seite „Dienste“ verschwinden – ein Schild für einen Stand, den niemand mehr kennt, wäre falsch.
 func (h *Handler) svuSilent() {
 	if h.svuWarnGet() == "" {
 		return
 	}
 	if at := h.svuOKAt.Load(); at != 0 && time.Since(time.Unix(0, at)) > svuSilentAfter {
 		h.svuWarn.Store(svuSilentText)
+		h.svuPending.Store([]string(nil))
 	}
 }
 

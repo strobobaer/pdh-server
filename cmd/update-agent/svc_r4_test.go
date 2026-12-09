@@ -1,0 +1,392 @@
+package main
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+// Operanden dürfen nie als Option gelesen werden; unsichtbare und täuschende Zeichen machen den Befehl unbrauchbar.
+func TestSvcQuoterOperandsAndInvisible(t *testing.T) {
+	q := &svcQuoter{}
+	q.arg("-rf")
+	if !q.bad {
+		t.Error("ein Name mit „-“ am Anfang muss abgelehnt werden")
+	}
+	for _, s := range []string{"a\u200bb", "a\u202eb", "a\u2066b", "a\ufeffb", "a\u0085b", "a\u009fb", "a\u200eb", "a\u2028b", "a\x7fb"} {
+		q2 := &svcQuoter{}
+		q2.q(s)
+		if !q2.bad {
+			t.Errorf("%U muss abgelehnt werden", []rune(s)[1])
+		}
+	}
+	q3 := &svcQuoter{}
+	if got := q3.q("Ünï-ço/dé"); q3.bad || got != "'Ünï-ço/dé'" {
+		t.Errorf("normale Zeichen: %q", got)
+	}
+}
+
+func TestSvcStepsRejectOptionLikeValues(t *testing.T) {
+	a, f, _, _ := newSvcAgent(t)
+	f.addCompose("n8n", "n8n", "n8nio/n8n:1.70.0")
+	for name, set := range map[string]func(*svcContainer){
+		"Projekt": func(c *svcContainer) { c.Project = "-x" },
+		"Dienst":  func(c *svcContainer) { c.Service = "--rm" },
+	} {
+		c := *f.cs["n8n"]
+		set(&c)
+		_, why := a.svcSteps(svcService{Art: svcArtCompose, C: c, Ref: svcImageRef{"docker.io", "n8nio/n8n", "1.70.0"}, RefOK: true}, "1.71.0")
+		if why != svcCmdUnsafe {
+			t.Errorf("%s mit „-“ am Anfang: %q", name, why)
+		}
+	}
+	cs := svcService{Key: "pdh-codeserver", Art: svcArtScript, Script: "codeserver", Ref: svcImageRef{"docker.io", "codercom/code-server", "4.96.4"}, RefOK: true,
+		C: svcContainer{Name: "-codeserver", Image: "pdh-codeserver:local"}}
+	if _, why := a.svcSteps(cs, "4.99.0"); why != svcCmdUnsafe {
+		t.Errorf("Containername mit „-“: %q", why)
+	}
+}
+
+func TestSvcDigestForRepo(t *testing.T) {
+	ds := []string{"ghcr.io/foo/bar@sha256:" + strings.Repeat("a", 64), "n8nio/n8n@sha256:" + strings.Repeat("b", 64), "nginx@sha256:" + strings.Repeat("c", 64)}
+	if got := svcDigestFor(ds, svcImageRef{"docker.io", "n8nio/n8n", "1"}); got != "sha256:"+strings.Repeat("b", 64) {
+		t.Errorf("Docker Hub: %q", got)
+	}
+	if got := svcDigestFor(ds, svcImageRef{"ghcr.io", "foo/bar", "1"}); got != "sha256:"+strings.Repeat("a", 64) {
+		t.Errorf("ghcr: %q", got)
+	}
+	if got := svcDigestFor(ds, svcImageRef{"docker.io", "library/nginx", "1"}); got != "sha256:"+strings.Repeat("c", 64) {
+		t.Errorf("offizielles Image: %q", got)
+	}
+	if got := svcDigestFor(ds, svcImageRef{"docker.io", "andere/sache", "1"}); got != "" {
+		t.Errorf("anderes Repository darf keinen Digest liefern: %q", got)
+	}
+}
+
+// Eine gekürzte Liste oder nicht vergleichbare Tags sind „nicht sicher prüfbar“ – nie „aktuell“; eine neuere Version
+// wird trotzdem gemeldet.
+func TestSvcUnsureSourcesNeverCurrent(t *testing.T) {
+	a, _, src, now := svcSetup(t)
+	src.tags["n8nio/n8n"] = []svcTag{{Name: "1.70.0"}}
+	src.partial = true
+	_, _ = a.svcCheck(context.Background(), true)
+	if it := svcView1(t, a, "pdh-admin-n8n"); it.State != svcStFehler || !strings.Contains(it.CheckErr, "unvollständig") {
+		t.Errorf("gekürzte Liste: %+v", it)
+	}
+	// mit einer neueren Version in der gekürzten Liste ist sie belegt
+	src.tags["n8nio/n8n"] = []svcTag{{Name: "1.70.0"}, {Name: "1.71.0"}}
+	*now = now.Add(2 * time.Minute)
+	_, _ = a.svcCheck(context.Background(), true)
+	if it := svcView1(t, a, "pdh-admin-n8n"); it.State != svcStNeu || it.Target != "1.71.0" {
+		t.Errorf("neuere Version trotz gekürzter Liste: %+v", it)
+	}
+	// nicht vergleichbarer Tag
+	a2, f, src2, _ := newSvcAgent(t)
+	f.addCompose("pdh-admin-x", "x", "foo/bar:1.2.3-alpine3.20")
+	src2.tags["foo/bar"] = []svcTag{{Name: "1.2.3"}, {Name: "1.3.0-alpine"}}
+	_, _ = a2.svcCheck(context.Background(), true)
+	if it := svcView1(t, a2, "pdh-admin-x"); it.State != svcStFehler || !strings.Contains(it.CheckErr, "vergleichen") {
+		t.Errorf("nicht vergleichbarer Tag: %+v", it)
+	}
+	// Ollama: neuere Veröffentlichung ohne lesbare Prüfsumme
+	a3, f3, src3, _ := newSvcAgent(t)
+	f3.ollama = svcOllama{Present: true, Active: true}
+	f3.ollamaV = "0.5.7"
+	src3.releases = []svcRelease{{Version: "0.5.7", SHA256: strings.Repeat("c", 64)}, {Version: "0.6.0", SHA256: ""}}
+	_, _ = a3.svcCheck(context.Background(), true)
+	if it := svcView1(t, a3, "ollama"); it.State != svcStFehler || !strings.Contains(it.CheckErr, "Prüfsumme") {
+		t.Errorf("Ollama ohne Prüfsumme: %+v", it)
+	}
+}
+
+// Das Ergebnis gilt nur für das Image, mit dem verglichen wurde (Registry, Repository und Tag).
+func TestSvcResultBoundToFullRef(t *testing.T) {
+	a, f, src, _ := svcSetup(t)
+	_, _ = a.svcCheck(context.Background(), true)
+	if it := svcView1(t, a, "pdh-admin-n8n"); it.State == svcStUngeprueft {
+		t.Fatalf("erst geprüft: %+v", it)
+	}
+	// dieselbe Tag-Nummer, anderes Repository
+	f.cs["pdh-admin-n8n"].Image = "andere/n8n:1.70.0"
+	a.svc.statAt = time.Time{}
+	src.tags["andere/n8n"] = []svcTag{{Name: "1.70.0"}}
+	if it := svcView1(t, a, "pdh-admin-n8n"); it.State != svcStUngeprueft || it.Target != "" {
+		t.Errorf("anderes Repository: das alte Ergebnis darf nicht gelten: %+v", it)
+	}
+}
+
+// Der Knopf wird nicht durch einen Lauf im Hintergrund gesperrt; die Anzeige nennt, vor wie langer Zeit geprüft wurde.
+func TestSvcCheckMinGapOnlyForButton(t *testing.T) {
+	a, _, _, now := svcSetup(t)
+	if note, err := a.svcCheck(context.Background(), false); err != nil || note != "" {
+		t.Fatalf("%q %v", note, err)
+	}
+	if note, _ := a.svcCheck(context.Background(), true); note != "" {
+		t.Errorf("Hintergrundlauf darf den Knopf nicht sperren: %q", note)
+	}
+	*now = now.Add(20 * time.Second)
+	if note, _ := a.svcCheck(context.Background(), true); !strings.Contains(note, "vor 20 s") {
+		t.Errorf("Hinweis mit Zeit: %q", note)
+	}
+}
+
+// Eine abgebrochene Prüfung wird gemeldet, nicht verschwiegen.
+func TestSvcCheckAbortedIsReported(t *testing.T) {
+	a, _, _, _ := svcSetup(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	note, err := a.svcCheck(ctx, true)
+	if err != nil && ctx.Err() == nil {
+		t.Fatal(err)
+	}
+	if err == nil && !strings.Contains(note, "abgebrochen") {
+		t.Errorf("Hinweis fehlt: %q", note)
+	}
+}
+
+func TestSvcStatusCountsUnsure(t *testing.T) {
+	a, f, _, _ := svcSetup(t)
+	f.cs["whoami"] = &svcContainer{Name: "whoami", Image: "traefik/whoami@sha256:abc", Running: true, RestartPolicy: "always"}
+	r := a.svcBuildStatus(context.Background(), true)
+	if r.Total != 2 || r.Unsure != 2 || r.Newer != 0 {
+		t.Errorf("ungeprüft zählt nie als aktuell: %+v", r)
+	}
+	_, _ = a.svcCheck(context.Background(), true)
+	a.svc.statAt = time.Time{}
+	r = a.svcBuildStatus(context.Background(), true)
+	if r.Total != 2 || r.Unsure != 1 || r.Newer != 1 || len(r.PendingKeys) != 1 || r.PendingKeys[0] != "pdh-admin-n8n" {
+		t.Errorf("%+v", r)
+	}
+}
+
+// code-server: die Version kommt aus den Labels des Images – kein Container wird gestartet oder befragt; ein
+// Fehlschlag wird nur kurz gemerkt.
+func TestSvcCodeServerVersionFromLabelsOnly(t *testing.T) {
+	a, f, _, now := newSvcAgent(t)
+	id := svcTID("5")
+	f.cs["pdh-codeserver"] = &svcContainer{Name: "pdh-codeserver", Image: "pdh-codeserver:local", ImageID: id, Running: true, RestartPolicy: "always"}
+	count := func() int {
+		n := 0
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		for _, c := range f.calls {
+			if c == "ImageVersion "+id {
+				n++
+			}
+		}
+		return n
+	}
+	for i := 0; i < 3; i++ { // unbekannt: nur einmal gefragt
+		a.svc.statAt = time.Time{}
+		_ = a.svcBuildStatus(context.Background(), false)
+	}
+	if count() != 1 {
+		t.Errorf("Fehlschlag muss gemerkt werden: %d Abfragen", count())
+	}
+	*now = now.Add(svcVerRetry + time.Second)
+	a.svc.statAt = time.Time{}
+	f.labels[id] = "4.96.4"
+	r := a.svcBuildStatus(context.Background(), false)
+	if count() != 2 || r.Items[0].Installed != "4.96.4" {
+		t.Errorf("nach der Frist erneut fragen: %d %+v", count(), r.Items)
+	}
+	for _, c := range f.calls {
+		if strings.HasPrefix(c, "Exec") {
+			t.Errorf("kein docker exec: %s", c)
+		}
+	}
+}
+
+// Die Erkennung hält statMu nicht während einer langsamen Abfrage: ein zweiter Aufruf mit frischem Zwischenspeicher
+// wartet nicht auf den ersten.
+type svcSlowOps struct {
+	*svcFakeOps
+	release chan struct{}
+	started chan struct{}
+}
+
+func (s *svcSlowOps) Containers(ctx context.Context) ([]svcContainer, error) {
+	select {
+	case s.started <- struct{}{}:
+	default:
+	}
+	<-s.release
+	return s.svcFakeOps.Containers(ctx)
+}
+
+func TestSvcDetectDoesNotHoldCacheLock(t *testing.T) {
+	a, f, _, _ := newSvcAgent(t)
+	f.addCompose("n8n", "n8n", "n8nio/n8n:1.70.0")
+	slow := &svcSlowOps{svcFakeOps: f, release: make(chan struct{}), started: make(chan struct{}, 1)}
+	a.svcOps = slow
+	done := make(chan struct{})
+	go func() { _, _ = a.svcDetect(context.Background(), true); close(done) }()
+	<-slow.started
+	got := make(chan struct{})
+	go func() {
+		a.svc.statMu.Lock() // würde blockieren, wenn die Erkennung ihn hielte
+		a.svc.statMu.Unlock()
+		close(got)
+	}()
+	select {
+	case <-got:
+	case <-time.After(2 * time.Second):
+		t.Error("statMu wird während der Abfrage gehalten")
+	}
+	close(slow.release)
+	<-done
+}
+
+// ── Abrufe: Ausnahme nur für die freigegebene Registry, Weiterleitungen und Realms eng ──────────────────
+
+func TestSvcInternalRegistryExceptionIsPerRegistry(t *testing.T) {
+	t.Setenv("PDH_SVC_REGISTRY_ALLOW", "localhost")
+	// ohne Kennzeichnung: auch ein freigegebener Name bleibt auf öffentliche Adressen beschränkt
+	if _, err := svcGuardDial(context.Background(), "tcp", "localhost:1"); err == nil || !strings.Contains(err.Error(), "nicht erlaubt") {
+		t.Errorf("ohne Kennzeichnung muss abgelehnt werden: %v", err)
+	}
+	// mit Kennzeichnung für genau diese Registry: die Verbindung wird versucht (und scheitert nur am Port)
+	ctx := svcInternalCtx(context.Background(), "localhost:5000")
+	if _, err := svcGuardDial(ctx, "tcp", "localhost:1"); err != nil && strings.Contains(err.Error(), "nicht erlaubt") {
+		t.Errorf("freigegebene Registry: %v", err)
+	}
+	// Kennzeichnung für einen anderen Namen gilt nicht für dieses Ziel
+	t.Setenv("PDH_SVC_REGISTRY_ALLOW", "localhost,intern.example")
+	ctx = svcInternalCtx(context.Background(), "intern.example")
+	if _, err := svcGuardDial(ctx, "tcp", "localhost:1"); err == nil || !strings.Contains(err.Error(), "nicht erlaubt") {
+		t.Errorf("anderes Ziel: %v", err)
+	}
+	// nicht freigegeben: keine Kennzeichnung
+	if svcInternalCtx(context.Background(), "fremd.example").Value(svcInternalKey{}) != nil {
+		t.Error("nicht freigegebene Registry bekommt keine Ausnahme")
+	}
+}
+
+func TestSvcRealmHostOK(t *testing.T) {
+	for _, c := range []struct {
+		reg, realm string
+		ok         bool
+	}{
+		{"registry-1.docker.io", "auth.docker.io", true},
+		{"ghcr.io", "ghcr.io", true},
+		{"reg.intern", "auth.reg.intern", true},
+		{"registry-1.docker.io", "evil.example", false},
+		{"ghcr.io", "169.254.169.254", false},
+		{"reg.intern", "reg.intern.evil.example", false},
+	} {
+		if got := svcRealmHostOK(c.reg, c.realm); got != c.ok {
+			t.Errorf("%s → %s: %v", c.reg, c.realm, got)
+		}
+	}
+}
+
+func svcTestSource(srvURL string) *svcHTTPSource {
+	return &svcHTTPSource{client: &http.Client{Timeout: 5 * time.Second}, test: true,
+		regBase: func(string) string { return srvURL }, hubBase: srvURL, ghBase: srvURL}
+}
+
+func TestSvcOCITagsFollowLink(t *testing.T) {
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Query().Get("last") {
+		case "":
+			w.Header().Set("Link", `</v2/foo/bar/tags/list?last=b&n=1000>; rel="next"`)
+			_, _ = w.Write([]byte(`{"tags":["1.0.0","1.1.0"]}`))
+		case "b":
+			_, _ = w.Write([]byte(`{"tags":["2.0.0"]}`))
+		}
+	}))
+	defer srv.Close()
+	tags, complete, err := svcTestSource(srv.URL).ociTags(context.Background(), svcImageRef{"reg.example", "foo/bar", "1.0.0"})
+	if err != nil || !complete || len(tags) != 3 {
+		t.Errorf("zwei Seiten: %v %v %v", tags, complete, err)
+	}
+	// Link auf einen anderen Host wird nicht verfolgt
+	srv2 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Link", `<http://evil.example/x>; rel="next"`)
+		_, _ = w.Write([]byte(`{"tags":["1.0.0"]}`))
+	}))
+	defer srv2.Close()
+	tags, complete, err = svcTestSource(srv2.URL).ociTags(context.Background(), svcImageRef{"reg.example", "foo/bar", "1.0.0"})
+	if err != nil || len(tags) != 1 {
+		t.Errorf("fremder Link: %v %v %v", tags, complete, err)
+	}
+	// endlose Seiten: nach der Grenze „gekürzt“
+	n := 0
+	srv3 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n++
+		w.Header().Set("Link", `</v2/foo/bar/tags/list?last=`+strconv.Itoa(n)+`>; rel="next"`)
+		_, _ = w.Write([]byte(`{"tags":["1.0.0"]}`))
+	}))
+	defer srv3.Close()
+	_, complete, err = svcTestSource(srv3.URL).ociTags(context.Background(), svcImageRef{"reg.example", "foo/bar", "1.0.0"})
+	if err != nil || complete || n != svcOCIPages {
+		t.Errorf("Seitengrenze: complete=%v n=%d err=%v", complete, n, err)
+	}
+}
+
+func TestSvcHubTagsCompleteness(t *testing.T) {
+	page := 0
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		page++
+		next := `"` + srv.URL + `/next` + strconv.Itoa(page) + `"`
+		body := `{"next":` + next + `,"results":[{"name":"9.9.` + strconv.Itoa(page) + `"}]}`
+		if page == 2 {
+			body = `{"next":` + next + `,"results":[{"name":"1.70.0"}]}`
+		}
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+	src := svcTestSource(srv.URL)
+	src.test = true
+	// Der laufende Tag steht auf Seite 2: alles Neuere steht davor, die Liste genügt.
+	tags, complete, err := src.hubTags(context.Background(), svcImageRef{"docker.io", "n8nio/n8n", "1.70.0"})
+	if err != nil || !complete || len(tags) != 2 || page != 2 {
+		t.Errorf("laufender Tag gefunden: %v %v %v seiten=%d", tags, complete, err, page)
+	}
+	page = 0
+	_, complete, err = src.hubTags(context.Background(), svcImageRef{"docker.io", "n8nio/n8n", "0.0.1"})
+	if err != nil || complete || page != svcHubPages {
+		t.Errorf("laufender Tag nicht gefunden: complete=%v seiten=%d err=%v", complete, page, err)
+	}
+}
+
+func TestSvcRedirectsStayOnHost(t *testing.T) {
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(`{"tags":["9.9.9"]}`)) }))
+	defer other.Close()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, strings.Replace(other.URL, "127.0.0.1", "localhost", 1)+r.URL.Path, http.StatusFound)
+	}))
+	defer srv.Close()
+	if _, _, err := svcTestSource(srv.URL).ociTags(context.Background(), svcImageRef{"reg.example", "foo/bar", "1.0.0"}); err == nil {
+		t.Error("eine Weiterleitung auf einen anderen Host muss abgelehnt werden")
+	}
+}
+
+func TestSvcGitHubRedirectOnlyToGitHubHosts(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "http://localhost:1/x", http.StatusFound)
+	}))
+	defer srv.Close()
+	if _, err := svcTestSource(srv.URL).OllamaReleases(context.Background(), "amd64"); err == nil {
+		t.Error("Weiterleitung der GitHub-Abfrage auf einen fremden Host muss abgelehnt werden")
+	}
+}
+
+// Die Prüfsummendatei fehlt: die Veröffentlichung bleibt mit leerer Prüfsumme in der Liste (der Aufrufer meldet dann
+// „nicht sicher prüfbar“ statt „aktuell“).
+func TestSvcReleasesKeepUnverified(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`[{"tag_name":"v0.6.0","assets":[{"name":"ollama-linux-amd64.tgz","browser_download_url":"https://github.com/x"}]}]`))
+	}))
+	defer srv.Close()
+	rels, err := svcTestSource(srv.URL).OllamaReleases(context.Background(), "amd64")
+	if err != nil || len(rels) != 1 || rels[0].Version != "0.6.0" || rels[0].SHA256 != "" {
+		t.Errorf("%v %v", rels, err)
+	}
+}

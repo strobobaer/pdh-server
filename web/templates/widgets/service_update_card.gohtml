@@ -71,7 +71,7 @@
         {{else}}
         {{range .Steps}}
         <div class="svu-step">
-          <p class="svu-step-l">{{.Label}}{{if .Optional}} <span class="svu-art">({{t "optional"}})</span>{{end}}</p>
+          <p class="svu-step-l">{{.Label}}{{if .Optional}} <span class="svu-art">({{t "optional"}})</span>{{end}}{{if .Manual}} <span class="svu-chip svu-c-warn">{{t "Pflicht, von Hand"}}</span>{{end}}</p>
           {{if .Cmd}}
           <div class="svu-cmd">
             <pre data-svu-cmd{{if .Optional}} data-svu-optional{{end}}>{{.Cmd}}</pre>
@@ -81,7 +81,11 @@
           {{if .Text}}<p class="svu-note"><i class="ti ti-info-circle" aria-hidden="true"></i> <span>{{.Text}}</span></p>{{end}}
         </div>
         {{end}}
+        {{if .HasManual}}
+        <p class="svu-note svu-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <span>{{t "Führe zuerst den Pflichtschritt von Hand aus. Erst danach die Befehle darunter nacheinander kopieren – einen gemeinsamen Befehl gibt es hier nicht."}}</span></p>
+        {{else}}
         <div class="svu-top"><button class="btn btn-small" type="button" data-svu-copy-all><i class="ti ti-copy" aria-hidden="true"></i> {{t "Alle Befehle kopieren"}}</button></div>
+        {{end}}
         {{end}}
       </div>
       {{end}}
