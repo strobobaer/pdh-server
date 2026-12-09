@@ -217,10 +217,7 @@ func checkTransferNodes(ctx context.Context, tx pgx.Tx, items []TransferItem, no
 	type state struct{ active, counting bool }
 	known := map[string]state{}
 	rows, err := tx.Query(ctx, `
-		SELECT n.id::text, n.active, EXISTS (
-			SELECT 1 FROM inventory_session_items isi
-			JOIN inventory_sessions s ON isi.session_id = s.id
-			WHERE isi.storage_node_id = n.id AND s.status = 'open')
+		SELECT n.id::text, n.active, pdh_open_stocktake_for(n.id) IS NOT NULL
 		FROM storage_nodes n WHERE n.id = ANY($1::uuid[])`, nodes)
 	if err != nil {
 		return -1, err

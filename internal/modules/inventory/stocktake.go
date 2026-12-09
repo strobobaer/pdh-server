@@ -352,10 +352,10 @@ func (r *Repository) CreateStocktakeSession(ctx context.Context, fromNodeID, toN
 	var locked bool
 	if err := tx.QueryRow(ctx, `
 		SELECT EXISTS(
-			SELECT 1 FROM inventory_session_items isi
-			JOIN inventory_sessions s ON isi.session_id = s.id
-			WHERE isi.storage_node_id = ANY($1::uuid[]) AND s.status = 'open'
-		)`, used).Scan(&locked); err != nil {
+			SELECT 1 FROM inventory_session_nodes n
+			JOIN inventory_sessions s ON n.session_id = s.id
+			WHERE n.node_id = ANY($1::uuid[]) AND s.status = 'open'
+		)`, ids).Scan(&locked); err != nil {
 		return nil, nil, err
 	}
 	if locked {
@@ -371,6 +371,11 @@ func (r *Repository) CreateStocktakeSession(ctx context.Context, fromNodeID, toN
 		return nil, nil, err
 	}
 
+	// Bereich der Inventur: alle Orte, auch leere Oberorte – der Bereich ist gesperrt (B9)
+	if _, err := tx.Exec(ctx, `INSERT INTO inventory_session_nodes (session_id, node_id)
+		SELECT $1::uuid, x FROM unnest($2::uuid[]) x ON CONFLICT DO NOTHING`, session.ID, ids); err != nil {
+		return nil, nil, err
+	}
 	for _, it := range items {
 		it.SessionID = session.ID
 		if err := tx.QueryRow(ctx, `
@@ -798,7 +803,7 @@ func (r *Repository) BookStocktakeSessionChecked(ctx context.Context, sessionID,
 	for _, it := range items {
 		if it.differs() {
 			moves = append(moves, &StockMovement{PartID: *it.PartID, Type: MovementInventory, Qty: *it.CountedQty,
-				StorageNodeID: it.StorageNodeID, Reference: "Inventur " + sessionID[:8], CreatedBy: userID})
+				StorageNodeID: it.StorageNodeID, Reference: "Inventur " + sessionID[:8], CreatedBy: userID, StocktakeID: sessionID})
 		}
 	}
 	sort.Slice(moves, func(a, b int) bool {
@@ -827,9 +832,14 @@ func (r *Repository) BookStocktakeSessionChecked(ctx context.Context, sessionID,
 	return nil
 }
 
+// cancelReasonLegacy: Grund für Abbrüche über Wege, die noch keinen Grund erfragen (kommt mit dem Kern
+// der Inventur, Aufgabe 4); die Datenbank verlangt für jeden Abbruch einen Grund (Migration 277).
+const cancelReasonLegacy = "Abbruch ohne Angabe eines Grundes (Altweg)"
+
 func (r *Repository) CancelStocktakeSession(ctx context.Context, sessionID, userID string) error {
 	return r.openStocktakeTx(ctx, sessionID, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `UPDATE inventory_sessions SET status='cancelled', booked_by=$1, booked_at=NOW() WHERE id=$2`, userID, sessionID)
+		_, err := tx.Exec(ctx, `UPDATE inventory_sessions SET status='cancelled', booked_by=$1, booked_at=NOW(),
+			cancelled_by=$1, cancelled_at=NOW(), cancel_reason=$3 WHERE id=$2`, userID, sessionID, cancelReasonLegacy)
 		return err
 	})
 }

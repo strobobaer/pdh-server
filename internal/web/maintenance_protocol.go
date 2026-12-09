@@ -252,10 +252,10 @@ func (h *Handler) loadMaintProtocol(ctx context.Context, taskID, userID string) 
 		}
 		rows.Close()
 	}
-	if rows, err := h.db.Query(ctx, `SELECT COALESCE(sp.part_number || ' · ', '') || sp.name, SUM(CASE WHEN sm.type = 'out' THEN sm.qty ELSE -sm.qty END)::text
+	if rows, err := h.db.Query(ctx, `SELECT COALESCE(sp.part_number || ' · ', '') || sp.name, SUM(`+consumedSQL+`)::text
 		FROM stock_movements sm JOIN spare_parts sp ON sp.id = sm.part_id
-		WHERE sm.maintenance_task_id = $1::uuid AND sm.type IN ('out', 'in') GROUP BY sp.part_number, sp.name
-		HAVING SUM(CASE WHEN sm.type = 'out' THEN sm.qty ELSE -sm.qty END) > 0 ORDER BY sp.name`, taskID); err == nil {
+		WHERE sm.maintenance_task_id = $1::uuid AND sm.type IN `+consumedTypesSQL+` GROUP BY sp.part_number, sp.name
+		HAVING SUM(`+consumedSQL+`) > 0 ORDER BY sp.name`, taskID); err == nil {
 		for rows.Next() {
 			var l maintProtocolLine
 			if rows.Scan(&l.Text, &l.Meta) == nil {

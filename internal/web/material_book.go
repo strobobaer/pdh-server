@@ -915,6 +915,7 @@ func (h *Handler) MaterialBookWeb(w http.ResponseWriter, r *http.Request) {
 			tgt.apply(in)
 		case "correct":
 			in.Type = inventory.MovementCorrect
+			in.Reason = reason // der Grund steht in reason (festgeschrieben); reference zeigt ihn an
 			in.Reference = truncateRunes("Korrektur: "+reason, 250)
 		case "reserve":
 			items = append(items, inventory.BatchItem{Reserve: &inventory.ReserveInput{Kind: tgt.Kind, RefID: tgt.ID, PartID: pid, StorageNodeID: loc, Qty: qty}})
@@ -1002,8 +1003,10 @@ func (h *Handler) InventoryBookAllowed(r *http.Request, in *inventory.BookMoveme
 	perm := "inventory.book"
 	switch in.Type {
 	case inventory.MovementIn, inventory.MovementOut, inventory.MovementTransfer:
-	case inventory.MovementCorrect, inventory.MovementInventory:
+	case inventory.MovementCorrect:
 		perm = "inventory.correct"
+	case inventory.MovementInventory:
+		return http.StatusBadRequest, inventory.ErrInventoryViaList.Error() + "."
 	default:
 		return http.StatusBadRequest, "unbekannte oder nicht erlaubte Buchungsart"
 	}

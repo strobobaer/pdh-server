@@ -147,10 +147,12 @@ func (s *Service) BMBook(ctx context.Context, kind BMKind, items []BMItem, tg BM
 		if !active {
 			return nil, fail(errors.New("Das Teil ist nicht mehr aktiv"))
 		}
-		if busy, err := lockedTx(ctx, tx, it.NodeID); err != nil {
+		if err := busyTx(ctx, tx, it.NodeID); err != nil {
+			var locked *AreaLockedError
+			if errors.As(err, &locked) {
+				return nil, fail(err)
+			}
 			return nil, err
-		} else if busy {
-			return nil, fail(errors.New("dieser Lagerort ist aktuell durch eine laufende Inventur gesperrt"))
 		}
 		m := &StockMovement{PartID: it.PartID, Qty: it.Qty, StorageNodeID: it.NodeID, CreatedBy: actor, Notes: tg.Notes, InfrastructureID: tg.InfraID}
 		if kind == BMIssue {
@@ -180,14 +182,21 @@ func (s *Service) BMBook(ctx context.Context, kind BMKind, items []BMItem, tg BM
 			m.InfrastructureID = it.InfraID
 			m.Reference = "Rückgabe von " + personName
 		}
-		if err := bookTx(ctx, tx, m); err != nil {
-			return nil, fail(err)
-		}
 		cost, cc, infra, unit := roundMoney(it.Qty*price), tg.CostCenterID, tg.InfraID, price
 		if kind == BMReturn {
 			// Gutschrift zum Preis der zurückgenommenen Ausgaben, am Verwendungsort der Ausgabe
 			cost, cc, infra = -returnCost, it.CostCenterID, it.InfraID
 			unit = roundMoney(returnCost / it.Qty)
+		}
+		// Der Preis steht vor dem Buchen fest (FE-22): Preis der Ausgabe bzw. der zurückgenommenen Ausgaben
+		if unit > 0 {
+			p := unit
+			m.UnitPrice, m.PriceSource = &p, "issue"
+		} else {
+			m.PriceSource = "none"
+		}
+		if err := bookTx(ctx, tx, m); err != nil {
+			return nil, fail(err)
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO bm_issues (movement_id, kind, part_id, storage_node_id, person_id, cost_center_id, infrastructure_id, qty, unit_price, cost, created_by)
 				VALUES ($1, $2, $3, $4, $5, NULLIF($6, '')::uuid, NULLIF($7, '')::uuid, $8, $9, $10, $11)`,

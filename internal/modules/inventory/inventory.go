@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -33,6 +34,9 @@ const (
 	MovementInventory MovementType = "inventory"
 	MovementReserve   MovementType = "reserve"   // Reservierung: vorab ausgebucht
 	MovementUnreserve MovementType = "unreserve" // Rueckbuchung einer Reservierung
+	MovementConsume   MovementType = "consume"   // Verbrauch einer Reservierung: bestandsneutrale Folgebuchung (Migration 277)
+	MovementCount     MovementType = "count"     // Zaehlung ohne Abweichung (nur beim Buchen einer Inventur)
+	MovementStorno    MovementType = "storno"    // Gegenbuchung zu einer Buchung, Grund Pflicht
 
 	StatusOK       StockStatus = "ok"
 	StatusLow      StockStatus = "low"
@@ -97,10 +101,26 @@ type StockMovement struct {
 	ReservationID     string       `json:"reservation_id,omitempty"`
 	TransferID        string       `json:"transfer_id,omitempty"` // Umbuchung: gleich für Quelle und Ziel (transfer.go)
 	NoNegative        bool         `json:"-"`                     // Abgang darf den Lagerplatz nicht ins Minus bringen
+	UnitPrice         *float64     `json:"unit_price,omitempty"`  // Stückpreis zum Buchungszeitpunkt (nil = unbekannt); bookTx liest ihn vom Teil, wenn er fehlt
+	PriceSource       string       `json:"price_source,omitempty"` // master | issue | origin | none
+	Reason            string       `json:"reason,omitempty"`       // Grund einer Korrektur oder eines Storno (Pflicht)
+	StocktakeID       string       `json:"stocktake_id,omitempty"` // nur die Inventur setzt es (Art inventory/count)
+	CancelsID         string       `json:"cancels_id,omitempty"`   // nur Storno: die stornierte Buchung
 	CreatedBy         string       `json:"created_by"`
 	CreatedAt         time.Time    `json:"created_at"`
 	PartName          string       `json:"part_name,omitempty"`
 	UserName          string       `json:"user_name,omitempty"`
+
+	stornoDelta float64 // nur Storno: Bestandsänderung der Gegenbuchung (vorzeichenbehaftet)
+	priceFixed  bool    // der Preis (auch „keiner“) ist vorgegeben – bookTx liest dann nicht den Stammpreis
+}
+
+// NegativeStockError: eine Buchung mit NoNegative würde den Lagerplatz ins Minus bringen.
+// Have ist der Bestand davor, Would der Bestand danach.
+type NegativeStockError struct{ Have, Would float64 }
+
+func (e *NegativeStockError) Error() string {
+	return fmt.Sprintf("nicht genug Bestand am Lagerplatz (vorhanden: %s)", strconv.FormatFloat(e.Have, 'f', -1, 64))
 }
 
 type CustomFieldDef struct {
@@ -198,6 +218,7 @@ type BookMovementInput struct {
 	MaintenanceTaskID string       `json:"maintenance_task_id,omitempty"`
 	TaskID            string       `json:"task_id,omitempty"`
 	InfrastructureID  string       `json:"infrastructure_id,omitempty"`
+	Reason            string       `json:"reason,omitempty"` // Grund; bei einer Korrektur Pflicht (die Schnittstelle nimmt ersatzweise notes)
 	NoNegative        bool         `json:"-"`
 }
 
@@ -393,12 +414,8 @@ func (r *Repository) bookMovementChecked(ctx context.Context, m *StockMovement) 
 		return err
 	}
 	defer tx.Rollback(ctx)
-	locked, err := lockedTx(ctx, tx, m.StorageNodeID)
-	if err != nil {
+	if err := busyTx(ctx, tx, m.StorageNodeID); err != nil {
 		return err
-	}
-	if locked {
-		return fmt.Errorf("dieser Lagerort ist aktuell durch eine laufende Inventur gesperrt")
 	}
 	if err := bookTx(ctx, tx, m); err != nil {
 		return err
@@ -413,15 +430,25 @@ func bookTx(ctx context.Context, tx pgx.Tx, m *StockMovement) error {
 	if m.Type == MovementTransfer && m.TransferID == "" {
 		return errOneSidedTransfer
 	}
+	// Bestandsneutrale Arten (Verbrauch einer Reservierung, Zählung ohne Abweichung) ändern keinen
+	// Bestand: ohne Zeilensperren, sie dürfen auch während einer Inventur und an gesperrten Teilen
+	// laufen (FE-18, FE-30).
+	neutral := m.Type == MovementConsume || m.Type == MovementCount
 	// Erst das Teil, dann den Lagerplatz sperren – überall in dieser Reihenfolge (keine
 	// Verklemmung mit Mehrfachbuchungen; die Gesamtmenge stock_qty sieht dann alle Buchungen
 	// anderer Transaktionen auf dieses Teil). Der Lagerplatz würde sonst bei zwei gleichzeitigen
 	// Buchungen vom selben Altbestand ausgehen.
-	if err := lockPart(ctx, tx, m.PartID); err != nil {
-		return err
+	if !neutral {
+		if err := lockPart(ctx, tx, m.PartID); err != nil {
+			return err
+		}
+	}
+	lock := " FOR UPDATE"
+	if neutral {
+		lock = ""
 	}
 	var current float64
-	if err := tx.QueryRow(ctx, `SELECT COALESCE(qty,0)::float8 FROM spare_part_stock WHERE part_id=$1 AND storage_node_id=$2 FOR UPDATE`,
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(qty,0)::float8 FROM spare_part_stock WHERE part_id=$1 AND storage_node_id=$2`+lock,
 		m.PartID, m.StorageNodeID).Scan(&current); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
@@ -438,18 +465,47 @@ func bookTx(ctx context.Context, tx pgx.Tx, m *StockMovement) error {
 	case MovementCorrect, MovementInventory:
 		newQty = m.Qty
 		m.Qty = newQty - current
+	case MovementStorno: // Gegenbuchung: die Wirkung der stornierten Buchung umkehren (stornoTx)
+		newQty = current + m.stornoDelta
+		m.Qty = math.Abs(m.stornoDelta)
+	case MovementConsume: // Menge = verbraucht; der Bestand war schon bei der Reservierung abgebucht
+	case MovementCount:
+		m.Qty = 0
 	}
 	if m.NoNegative && newQty < 0 && newQty < current {
-		return fmt.Errorf("nicht genug Bestand am Lagerplatz (vorhanden: %s)", strconv.FormatFloat(current, 'f', -1, 64))
+		return &NegativeStockError{Have: current, Would: newQty}
 	}
 	m.QtyAfter = newQty
 
-	if _, err := tx.Exec(ctx, `
-		INSERT INTO spare_part_stock (part_id, storage_node_id, qty, updated_at)
-		VALUES ($1, $2, $3, NOW())
-		ON CONFLICT (part_id, storage_node_id) DO UPDATE SET qty=$3, updated_at=NOW()`,
-		m.PartID, m.StorageNodeID, newQty); err != nil {
-		return err
+	// Stückpreis zum Buchungszeitpunkt (FE-22): vorgegeben (Ausgabe, Rückgabe, Storno) oder der Stammpreis
+	if m.UnitPrice == nil && m.PriceSource == "" && !m.priceFixed {
+		var price float64
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(price, 0)::float8 FROM spare_parts WHERE id = $1`, m.PartID).Scan(&price); err != nil {
+			return err
+		}
+		if price > 0 {
+			m.UnitPrice, m.PriceSource = &price, "master"
+		} else {
+			m.PriceSource = "none"
+		}
+	} else if m.UnitPrice != nil && m.PriceSource == "" {
+		m.PriceSource = "master"
+	}
+
+	if !neutral {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO spare_part_stock (part_id, storage_node_id, qty, updated_at)
+			VALUES ($1, $2, $3, NOW())
+			ON CONFLICT (part_id, storage_node_id) DO UPDATE SET qty=$3, updated_at=NOW()`,
+			m.PartID, m.StorageNodeID, newQty); err != nil {
+			return err
+		}
+	}
+	if m.StocktakeID != "" && (m.Type == MovementInventory || m.Type == MovementCount) {
+		// Freigabe für den Auslöser: Inventurbuchungen entstehen nur beim Buchen dieser Inventur (FE-29)
+		if _, err := tx.Exec(ctx, `SELECT set_config('pdh.stocktake_booking', $1, true)`, m.StocktakeID); err != nil {
+			return err
+		}
 	}
 
 	var faultIDArg, ticketIDArg, maintTaskIDArg, taskIDArg interface{}
@@ -465,7 +521,7 @@ func bookTx(ctx context.Context, tx pgx.Tx, m *StockMovement) error {
 	if m.TaskID != "" {
 		taskIDArg = m.TaskID
 	}
-	var reservationArg, infraArg, transferArg interface{}
+	var reservationArg, infraArg, transferArg, stocktakeArg, cancelsArg interface{}
 	if m.ReservationID != "" {
 		reservationArg = m.ReservationID
 	}
@@ -475,13 +531,28 @@ func bookTx(ctx context.Context, tx pgx.Tx, m *StockMovement) error {
 	if m.TransferID != "" {
 		transferArg = m.TransferID
 	}
+	if m.StocktakeID != "" {
+		stocktakeArg = m.StocktakeID
+	}
+	if m.CancelsID != "" {
+		cancelsArg = m.CancelsID
+	}
+	var priceSourceArg interface{}
+	if m.PriceSource != "" {
+		priceSourceArg = m.PriceSource
+	}
 	if err := tx.QueryRow(ctx, `
-		INSERT INTO stock_movements (id, part_id, type, qty, qty_before, qty_after, storage_node_id, reference, notes, created_by, fault_id, ticket_id, maintenance_task_id, task_id, reservation_id, infrastructure_id, transfer_id)
-		VALUES (pdh_uuid_v7(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+		INSERT INTO stock_movements (id, part_id, type, qty, qty_before, qty_after, storage_node_id, reference, notes, created_by, fault_id, ticket_id, maintenance_task_id, task_id, reservation_id, infrastructure_id, transfer_id,
+			unit_price, price_source, reason, stocktake_id, cancels_id)
+		VALUES (pdh_uuid_v7(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, NULLIF($19, ''), $20, $21)
 		RETURNING id, created_at`,
 		m.PartID, m.Type, m.Qty, m.QtyBefore, m.QtyAfter, m.StorageNodeID, m.Reference, m.Notes, m.CreatedBy, faultIDArg, ticketIDArg, maintTaskIDArg, taskIDArg, reservationArg, infraArg, transferArg,
+		m.UnitPrice, priceSourceArg, strings.TrimSpace(m.Reason), stocktakeArg, cancelsArg,
 	).Scan(&m.ID, &m.CreatedAt); err != nil {
 		return err
+	}
+	if neutral {
+		return nil
 	}
 
 	if _, err := tx.Exec(ctx, `
@@ -708,12 +779,7 @@ func (s *Service) Book(ctx context.Context, in *BookMovementInput, userID string
 	if err := checkMove(in); err != nil {
 		return nil, err
 	}
-	m := &StockMovement{
-		PartID: in.PartID, Type: in.Type, Qty: in.Qty, StorageNodeID: in.StorageNodeID,
-		Reference: in.Reference, Notes: in.Notes, FaultID: in.FaultID, TicketID: in.TicketID,
-		MaintenanceTaskID: in.MaintenanceTaskID, TaskID: in.TaskID, InfrastructureID: in.InfrastructureID,
-		NoNegative: in.NoNegative, CreatedBy: userID,
-	}
+	m := moveOf(in, userID)
 	bookErr := s.repo.bookMovementChecked(ctx, m)
 	if bookErr == nil && eventBus != nil {
 		eventBus.Publish("inventory.booked", map[string]interface{}{
@@ -1048,7 +1114,7 @@ func (h *Handler) Book(w http.ResponseWriter, r *http.Request) {
 		in = BookMovementInput{
 			PartID: r.FormValue("part_id"), Type: MovementType(r.FormValue("type")), Qty: qty,
 			StorageNodeID: r.FormValue("storage_node_id"), ToStorageNodeID: r.FormValue("to_storage_node_id"),
-			Reference: r.FormValue("reference"), Notes: r.FormValue("notes"),
+			Reference: r.FormValue("reference"), Notes: r.FormValue("notes"), Reason: r.FormValue("reason"),
 		}
 	}); err != nil {
 		response.Error(w, 400, "ungültige eingabe")
@@ -1064,6 +1130,16 @@ func (h *Handler) Book(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.Type == MovementOut {
 		in.NoNegative = true // kein Minusbestand über die Schnittstelle
+	}
+	if in.Type == MovementCorrect { // der Grund ist Pflicht (seit Migration 277): Feld reason, ersatzweise notes
+		if strings.TrimSpace(in.Reason) == "" {
+			in.Reason = in.Notes
+		}
+		if strings.TrimSpace(in.Reason) == "" {
+			response.Error(w, 400, "Eine Korrektur braucht einen Grund (Feld reason oder notes).")
+			return
+		}
+		in.Reason = string([]rune(strings.TrimSpace(in.Reason))[:min(200, len([]rune(strings.TrimSpace(in.Reason))))])
 	}
 	if len([]rune(in.Reference)) > 255 {
 		in.Reference = string([]rune(in.Reference)[:255])

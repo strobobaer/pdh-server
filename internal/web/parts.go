@@ -565,6 +565,7 @@ type PartDetailData struct {
 var movementTypeLabels = map[string]string{
 	"in": "Zugang", "out": "Abgang", "transfer": "Umlagerung", "correction": "Korrektur", "inventory": "Inventur",
 	"reserve": "Reservierung", "unreserve": "Rückbuchung Reservierung",
+	"consume": "Verbrauch aus Reservierung", "count": "Zählung ohne Abweichung", "storno": "Storno",
 }
 
 // movementLabel: Art einer Lagerbewegung; die Zielseite einer Umbuchung (Art „in“ mit
@@ -844,10 +845,10 @@ func (h *Handler) partUsage(ctx context.Context, sight movesRefSight, partID str
 		}
 		return fmt.Sprintf(`
 			SELECT '%[1]s' AS label, '%[2]s' || %[3]s.id AS url, %[3]s.%[4]s::text AS title, %[5]s AS ok,
-			       CASE WHEN sm.type = 'out' THEN sm.qty ELSE -sm.qty END AS net, sm.created_at AS at
+			       %[9]s AS net, sm.created_at AS at
 			  FROM stock_movements sm JOIN %[6]s %[3]s ON %[3]s.id = sm.%[7]s
-			 WHERE sm.part_id = $1::uuid AND sm.type IN ('out', 'in')%[8]s`,
-			d.Label, d.URL, d.alias, d.title, movesRefVisibleSQL(d, 2), d.table, d.col, more)
+			 WHERE sm.part_id = $1::uuid AND sm.type IN %[10]s%[8]s`,
+			d.Label, d.URL, d.alias, d.title, movesRefVisibleSQL(d, 2), d.table, d.col, more, consumedSQL, consumedTypesSQL)
 	})+`
 		) x GROUP BY label, url, title, ok ORDER BY MAX(at) DESC LIMIT 200`, append([]any{partID}, sight.recArgs()...)...)
 	if err != nil {

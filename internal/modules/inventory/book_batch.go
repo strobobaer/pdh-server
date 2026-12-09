@@ -84,6 +84,22 @@ func lockPart(ctx context.Context, tx pgx.Tx, partID string) error {
 // buchte die Art „transfer“ über Book und BookBatch nur die Quelle ab.
 var errOneSidedTransfer = errors.New("Umlagerungen brauchen Quell- und Ziel-Lagerort (umbuchen)")
 
+// ErrReasonRequired: eine Korrektur braucht einen Grund (Migration 277, FE-31).
+var ErrReasonRequired = errors.New("Für eine Korrektur ist ein Grund Pflicht")
+
+// ErrInventoryViaList: die Buchungsart „Inventur“ entsteht nur beim Buchen einer Zählliste (FE-29).
+var ErrInventoryViaList = errors.New("Inventurbuchungen nur über die Zählliste")
+
+// moveOf macht aus einer Eingabe die Bewegung für bookTx.
+func moveOf(in *BookMovementInput, userID string) *StockMovement {
+	return &StockMovement{
+		PartID: in.PartID, Type: in.Type, Qty: in.Qty, StorageNodeID: in.StorageNodeID,
+		Reference: in.Reference, Notes: in.Notes, Reason: in.Reason, FaultID: in.FaultID, TicketID: in.TicketID,
+		MaintenanceTaskID: in.MaintenanceTaskID, TaskID: in.TaskID, InfrastructureID: in.InfrastructureID,
+		NoNegative: in.NoNegative, CreatedBy: userID,
+	}
+}
+
 // checkMove: Prüfungen für Book, BookInTx-Aufrufer über Book und BookBatch (ohne Inventursperre,
 // die prüft die Transaktion).
 func checkMove(in *BookMovementInput) error {
@@ -103,10 +119,17 @@ func checkMove(in *BookMovementInput) error {
 		if in.Qty <= 0 {
 			return fmt.Errorf("Menge muss größer als 0 sein")
 		}
-	case MovementCorrect, MovementInventory:
+	case MovementCorrect:
 		if in.Qty < 0 {
 			return fmt.Errorf("Menge darf nicht negativ sein")
 		}
+		if strings.TrimSpace(in.Reason) == "" {
+			return ErrReasonRequired
+		}
+	case MovementInventory, MovementCount:
+		return ErrInventoryViaList
+	case MovementConsume, MovementStorno:
+		return fmt.Errorf("Verbrauch und Storno werden über den Vorgang bzw. die Lagerbewegungen gebucht")
 	default:
 		return fmt.Errorf("unbekannte Buchungsart %q", string(in.Type))
 	}
@@ -147,20 +170,33 @@ func lockStocktakeShared(ctx context.Context, tx pgx.Tx) error {
 	return err
 }
 
-// lockedTx: liegt der Lagerort in einer laufenden Inventur? Nimmt zuerst die geteilte
-// Inventursperre (siehe stocktakeLockName).
-func lockedTx(ctx context.Context, tx pgx.Tx, node string) (bool, error) {
+// AreaLockedError: der Lagerort liegt im Bereich einer offenen Inventur (er selbst oder ein
+// Oberort gehört dazu) – gebucht wird erst nach dem Buchen oder Abbrechen der Inventur.
+type AreaLockedError struct{ Node, Number string }
+
+func (e *AreaLockedError) Error() string {
+	return "Am Lagerort „" + e.Node + "“ läuft die Inventur " + e.Number + " – bitte erst buchen oder abbrechen."
+}
+
+// busyTx: liegt der Lagerort im Bereich einer laufenden Inventur (B9: der ganze Bereich, auch leere
+// Oberorte und neue Unterorte)? Ja: *AreaLockedError. Nimmt zuerst die geteilte Inventursperre
+// (siehe stocktakeLockName). Die Datenbank prüft dasselbe noch einmal (Auslöser 277).
+func busyTx(ctx context.Context, tx pgx.Tx, node string) error {
 	if err := lockStocktakeShared(ctx, tx); err != nil {
-		return false, err
+		return err
 	}
-	var locked bool
+	e := &AreaLockedError{}
 	err := tx.QueryRow(ctx, `
-		SELECT EXISTS(
-			SELECT 1 FROM inventory_session_items isi
-			JOIN inventory_sessions s ON isi.session_id = s.id
-			WHERE isi.storage_node_id = $1 AND s.status = 'open'
-		)`, node).Scan(&locked)
-	return locked, err
+		SELECT s.number, COALESCE(n.name, '')
+		  FROM inventory_sessions s, storage_nodes n
+		 WHERE s.id = pdh_open_stocktake_for($1::uuid) AND n.id = $1::uuid`, node).Scan(&e.Number, &e.Node)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return e
 }
 
 // BookBatchOpts: Zusätze für BookBatchWith.
@@ -240,12 +276,8 @@ func (s *Service) BookBatchWith(ctx context.Context, items []BatchItem, userID s
 	for _, i := range order {
 		it := items[i]
 		_, node := it.key()
-		locked, err := lockedTx(ctx, tx, node)
-		if err != nil {
-			return nil, err
-		}
-		if locked {
-			return nil, fmt.Errorf("Position %d: dieser Lagerort ist aktuell durch eine laufende Inventur gesperrt", i+1)
+		if err := busyTx(ctx, tx, node); err != nil {
+			return nil, fmt.Errorf("Position %d: %w", i+1, err)
 		}
 		if it.Reserve != nil {
 			id, m, err := reserveTx(ctx, tx, it.Reserve, userID)
@@ -256,12 +288,7 @@ func (s *Service) BookBatchWith(ctx context.Context, items []BatchItem, userID s
 			continue
 		}
 		in := it.Move
-		m := &StockMovement{
-			PartID: in.PartID, Type: in.Type, Qty: in.Qty, StorageNodeID: in.StorageNodeID,
-			Reference: in.Reference, Notes: in.Notes, FaultID: in.FaultID, TicketID: in.TicketID,
-			MaintenanceTaskID: in.MaintenanceTaskID, TaskID: in.TaskID, InfrastructureID: in.InfrastructureID,
-			NoNegative: in.NoNegative, CreatedBy: userID,
-		}
+		m := moveOf(in, userID)
 		if err := bookTx(ctx, tx, m); err != nil {
 			return nil, fmt.Errorf("Position %d: %w", i+1, err)
 		}
@@ -303,18 +330,7 @@ func reserveTx(ctx context.Context, tx pgx.Tx, in *ReserveInput, userID string) 
 	}
 	m := &StockMovement{PartID: in.PartID, Type: MovementReserve, Qty: in.Qty, StorageNodeID: in.StorageNodeID,
 		Reference: "Reservierung " + k.label + " " + in.RefID, CreatedBy: userID, ReservationID: id}
-	switch in.Kind {
-	case "fault":
-		m.FaultID = in.RefID
-	case "ticket":
-		m.TicketID = in.RefID
-	case "task":
-		m.TaskID = in.RefID
-	case "maintenance_task":
-		m.MaintenanceTaskID = in.RefID
-	case "infrastructure":
-		m.InfrastructureID = in.RefID
-	}
+	setRef(m, in.Kind, in.RefID)
 	if err := bookTx(ctx, tx, m); err != nil {
 		return "", nil, err
 	}

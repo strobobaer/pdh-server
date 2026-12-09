@@ -39,8 +39,9 @@ var movesTabDefs = []struct{ Key, Label, Icon, Cond string }{
 	{"out", "Abgang", "ti-arrow-up-from-arc", "m.type = 'out'"},
 	{"transfer", "Umlagerung", "ti-arrows-exchange", "(m.type = 'transfer' OR m.transfer_id IS NOT NULL)"},
 	{"correction", "Korrektur", "ti-adjustments", "m.type = 'correction'"},
-	{"inventory", "Inventur", "ti-clipboard-check", "m.type = 'inventory'"},
-	{"reserve", "Reservierung", "ti-bookmark", "m.type IN ('reserve', 'unreserve')"},
+	{"inventory", "Inventur", "ti-clipboard-check", "m.type IN ('inventory', 'count')"},
+	{"storno", "Storno", "ti-arrow-back-up", "m.type = 'storno'"},
+	{"reserve", "Reservierung", "ti-bookmark", "m.type IN ('reserve', 'unreserve', 'consume')"},
 }
 
 // MovementRow: eine Bewegung in der Liste.
