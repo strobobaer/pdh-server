@@ -111,9 +111,8 @@ func TestWorkFeedNewDialog(t *testing.T) {
 
 // Meldungen von Gästen tragen das Schild „über Link, ohne Anmeldung“ (Warnfarbe).
 func TestWorkFeedGuestTag(t *testing.T) {
-	es := []feedEntry{{Kind: "comment", Text: "Pumpe läuft" + feedGuestTag}, {Kind: "comment", Text: "normal"}}
-	feedMarkGuests(es)
-	if !es[0].Guest || es[0].Text != "Pumpe läuft" || es[1].Guest {
+	es := []feedEntry{{Kind: "comment", Text: "Pumpe läuft", Guest: true}, {Kind: "comment", Text: "normal"}}
+	if !es[0].Guest || es[1].Guest {
 		t.Fatalf("Kennzeichen: %+v", es)
 	}
 	d := feedTestData()
@@ -122,6 +121,7 @@ func TestWorkFeedGuestTag(t *testing.T) {
 		t.Errorf("Schild:\n%s", out)
 	}
 }
+
 // Frage „Vorgang jetzt beenden?“: nur nach einer Lösung und nur mit Recht zum Fertigstellen.
 func TestWorkFeedAskDialog(t *testing.T) {
 	d := feedTestData()

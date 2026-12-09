@@ -104,7 +104,8 @@
 {{/* „…“: Detailseite im passenden Reiter, am Gerät und Leitstand lädt es die ganze Spalte nach */}}
 {{define "wa-feed-more"}}
 {{$l := t .Label}}
-{{if .D.Reload}}<button type="button" class="btn btn-small wa-more" data-wa-all="{{.Col}}" title="{{$l}}" aria-label="{{$l}}"><i class="ti ti-dots" aria-hidden="true"></i></button>
+{{if and .D.Reload (eq .D.AllLoaded .Col)}}<p class="rec-sub wa-feed-note">{{t "Gezeigt werden die neuesten 200 Einträge."}}</p>
+{{else if .D.Reload}}<button type="button" class="btn btn-small wa-more" data-wa-all="{{.Col}}" title="{{$l}}" aria-label="{{$l}}"><i class="ti ti-dots" aria-hidden="true"></i></button>
 {{else}}<a class="btn btn-small wa-more" href="{{.Href}}" data-wa-back title="{{$l}}" aria-label="{{$l}}"><i class="ti ti-dots" aria-hidden="true"></i></a>{{end}}
 {{end}}
 

@@ -740,6 +740,14 @@ func ensurePdhSystemUser(ctx context.Context, tx pgx.Tx) error {
 		INSERT INTO users (id, username, email, password_hash, first_name, last_name, role, active, is_bot)
 		VALUES ($1::uuid, 'pdh-system', 'pdh-system@localhost', '!', 'Service', '', 'worker', false, true)
 		ON CONFLICT DO NOTHING`, pdhSystemUserID)
+	if err != nil {
+		return err
+	}
+	// Gast des Direktlinks (Meldungen ohne Anmeldung): gesperrt, nur Verfasser
+	_, err = tx.Exec(ctx, `
+		INSERT INTO users (id, username, email, password_hash, first_name, last_name, role, active, is_bot)
+		VALUES ($1::uuid, 'pdh-guest', 'pdh-guest@localhost', '!', 'Gast', '', 'worker', false, true)
+		ON CONFLICT DO NOTHING`, pdhGuestUserID)
 	return err
 }
 

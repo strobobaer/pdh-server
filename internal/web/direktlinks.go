@@ -2,14 +2,16 @@ package web
 
 import (
 	"html/template"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
 )
 
-// Direktlinks (0.82.139, Entwurf 2026-12-09-direktlinks-design.md): Verwaltung → Einstellungen →
+// Direktlinks (0.82.138, Entwurf 2026-12-09-direktlinks-design.md): Verwaltung → Einstellungen →
 // Direktlinks. Je Geräte-Seite die fertige Adresse zum Eintragen als Startseite im Browser,
 // mit Kopieren, Öffnen und QR-Code. Nur Adressen, nie ein Token oder Anmeldedaten im Link.
 // Recht: system.ui_defaults.
@@ -25,8 +27,8 @@ type directLinkDef struct {
 
 var directLinkDefs = []directLinkDef{
 	{Key: "leitstand", Name: "Leitstand (Wandbildschirm)", Icon: "ti-device-tv",
-		Desc:   "Für den Wandbildschirm: der Standard-Leitstand im Vollbild, ohne Rahmen.",
-		Path:   "/global/?vollbild=1", Route: "/global/", Access: "guest"},
+		Desc: "Für den Wandbildschirm: der Standard-Leitstand im Vollbild, ohne Rahmen.",
+		Path: "/global/?vollbild=1", Route: "/global/", Access: "guest"},
 	{Key: "bm", Name: "Betriebsmittelausgabe", Icon: "ti-hand-grab",
 		Desc: "Für den Rechner an der Ausgabe: Betriebsmittel ausgeben und zurücknehmen.",
 		Path: "/bm", Access: "card", Optional: true},
@@ -88,7 +90,51 @@ func directLinkHost(r *http.Request) string {
 	if u, err := url.Parse("//" + h); err != nil || u.Host != h {
 		return ""
 	}
+	if !directLinkOwnName(h) {
+		return ""
+	}
 	return h
+}
+
+// directLinkOwnName: nur Namen, die wie die eigene Adresse im Haus aussehen (private oder lokale
+// Adresse, Name ohne Punkt, .local/.lan/.internal/.home.arpa/.intranet). Ein Host-Name aus dem Netz
+// zählt nie – dafür gibt es die eingestellte öffentliche Adresse (PDH_PUBLIC_URL) und den Cloudflare-Namen.
+func directLinkOwnName(hostport string) bool {
+	host := hostport
+	if hh, _, err := net.SplitHostPort(hostport); err == nil {
+		host = hh
+	}
+	host = strings.ToLower(strings.Trim(host, "[]"))
+	if host == "" {
+		return false
+	}
+	if a, err := netip.ParseAddr(host); err == nil {
+		cgnat := netip.MustParsePrefix("100.64.0.0/10") // Tailscale
+		return a.IsLoopback() || a.IsPrivate() || a.IsLinkLocalUnicast() || cgnat.Contains(a)
+	}
+	if !strings.Contains(host, ".") {
+		return true
+	}
+	for _, suf := range []string{".local", ".lan", ".internal", ".intranet", ".home.arpa"} {
+		if strings.HasSuffix(host, suf) {
+			return true
+		}
+	}
+	return false
+}
+
+// directLinkScheme: https, wenn die Verbindung TLS ist oder ein Proxy auf diesem Rechner (nginx,
+// Tunnel) „X-Forwarded-Proto: https“ gesetzt hat – von anderen Absendern zählt der Kopf nie.
+func directLinkScheme(r *http.Request) string {
+	if r.TLS != nil {
+		return "https"
+	}
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		if a, err := netip.ParseAddr(host); err == nil && a.IsLoopback() && strings.EqualFold(strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Proto"), ",")[0]), "https") {
+			return "https"
+		}
+	}
+	return "http"
 }
 
 // directLinkAddrs: bekannte Grundadressen in fester Reihenfolge – 1. eingestellte öffentliche
@@ -113,11 +159,7 @@ func directLinkAddrs(publicURL, cfHost string, r *http.Request) (addrs []directL
 	}
 	known = len(addrs) > 0
 	if host := directLinkHost(r); host != "" {
-		scheme := "http"
-		if r.TLS != nil {
-			scheme = "https"
-		}
-		add("request", "Aufruf dieser Seite", scheme+"://"+host)
+		add("request", "Aufruf dieser Seite", directLinkScheme(r)+"://"+host)
 	}
 	return addrs, known
 }
@@ -139,6 +181,7 @@ func directLinkPick(addrs []directLinkAddr, want string) (string, []directLinkAd
 	}
 	return addrs[sel].Base, addrs
 }
+
 // directLinkPresent: ist die Route im Programm registriert? Über den Router der Anfrage;
 // ohne Router (Test, Rückgriff) gilt sie als nicht vorhanden.
 func directLinkPresent(r *http.Request, route string) bool {
@@ -190,6 +233,7 @@ func (h *Handler) DirectLinksPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
+	w.Header().Set("Cache-Control", "no-store")
 	cf := ""
 	if h.db != nil {
 		cf = h.cloudflareSettings(r.Context()).Host

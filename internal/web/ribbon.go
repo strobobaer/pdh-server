@@ -200,9 +200,13 @@ func ribbonFor(b *BaseData) []ribbonTab {
 		act("density-touch", "Berührung", "ti-hand-finger", "density", "115"))
 	if !b.IsSystemUser { // Zeilen je Spalte im Lesebereich (feed_columns.go); am Gerät gilt die Firmenvorgabe
 		for _, n := range feedRowsChoices {
-			look.Menu = append(look.Menu, act("feedrows-"+strconv.Itoa(n), l("Zeilen im Lesebereich")+": "+strconv.Itoa(n), "ti-list-details", "feed-rows", strconv.Itoa(n)))
+			it := act("feedrows-"+strconv.Itoa(n), l("Zeilen im Lesebereich")+": "+strconv.Itoa(n), "ti-list-details", "feed-rows", strconv.Itoa(n))
+			it.On = b.FeedRowsOwn == n // aktuelle Wahl
+			look.Menu = append(look.Menu, it)
 		}
-		look.Menu = append(look.Menu, act("feedrows-0", "Zeilen im Lesebereich wie die Firma", "ti-list-details", "feed-rows", "0"))
+		firm := act("feedrows-0", "Zeilen im Lesebereich wie die Firma", "ti-list-details", "feed-rows", "0")
+		firm.On = b.FeedRowsOwn == 0
+		look.Menu = append(look.Menu, firm)
 	}
 	viewItems := []ribbonItem{look}
 	if !b.IsSystemUser { // Terminal: Bereiche gelten für alle, dort nicht anpassbar

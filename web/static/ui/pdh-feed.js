@@ -64,7 +64,13 @@
   // frisch eingesetzter Baustein: Fenster nach abgewiesener Eingabe wieder öffnen (mit dem Grund)
   function mounted(feed) {
     if (window.htmx && typeof window.htmx.process === 'function') window.htmx.process(feed);
-    showDialog(feed.querySelector('dialog.wa-new-dlg[data-reopen]'));
+    var again = feed.querySelector('dialog.wa-new-dlg[data-reopen]');
+    showDialog(again);
+    // gespeichert: der Fokus geht zurück auf „Neue Meldung“ (sonst landet er hinter dem alten Fenster am Seitenanfang)
+    if (!again && feed.getAttribute('data-posted') !== null) {
+      var nb = feed.querySelector('[data-wa-new]');
+      if (nb && typeof nb.focus === 'function') nb.focus();
+    }
     ask(feed);
   }
 
@@ -178,11 +184,34 @@
     window.fetch(form.getAttribute('action'), {
       method: 'POST', credentials: 'same-origin', body: fields(form),
       headers: heads(host, { 'Accept': 'text/html', 'HX-Request': 'true', 'Content-Type': 'application/x-www-form-urlencoded', 'X-PDH-Once': form.pdhOnce })
-    }).then(function (res) { if (!res.ok && res.status !== 409 && res.status !== 400 && res.status !== 403 && res.status !== 423 && res.status !== 429) throw new Error(String(res.status)); return res.text(); }).then(function (html) {
+    }).then(function (res) {
+      // Wartung (503) und Grenze (429) antworten mit einem Satz statt des Bausteins: Grund zeigen, nichts ist gespeichert
+      if (res.status === 503 || res.status === 429) return res.text().then(function (t) { refused(form, t); return null; });
+      if (!res.ok && res.status !== 409 && res.status !== 400 && res.status !== 403 && res.status !== 423) throw new Error(String(res.status));
+      return res.text();
+    }).then(function (html) {
+      if (html === null) return;
       var cur = form.closest('.wa-feed');
       if (!cur || !swapIn(cur, '.wa-feed', html)) lost(form, host);
     }).catch(function () { lost(form, host); });
   });
+  // Der Server hat die Meldung abgelehnt, bevor etwas gespeichert wurde (Wartung, zu viele Meldungen):
+  // den Grund anzeigen, das Formular freigeben (neue Einmal-Kennung beim nächsten Versuch).
+  function refused(form, text) {
+    var msg = String(text || '').trim();
+    if (!msg || msg.length > 200 || msg.indexOf('<') >= 0) msg = T('Die Meldung wurde nicht gespeichert – bitte gleich noch einmal versuchen.');
+    var p = form.querySelector('.wa-feed-refused');
+    if (!p) {
+      p = document.createElement('p');
+      p.className = 'wa-feed-err wa-feed-refused';
+      p.setAttribute('role', 'alert');
+      p.setAttribute('aria-live', 'assertive');
+      form.appendChild(p);
+    }
+    p.textContent = msg;
+    form.pdhBusy = false;
+    form.pdhOnce = '';
+  }
   // Neue Einmal-Kennung (UUID); ohne https fehlt crypto.randomUUID
   function once() {
     if (typeof window.pdhOnce === 'function') return window.pdhOnce();

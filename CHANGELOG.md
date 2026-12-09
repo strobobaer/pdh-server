@@ -35,7 +35,10 @@ im Kapitel „Versionen & Updates“ an.
 
 - Gäste ohne Anmeldung können nur Maßnahme und Kommentar eintragen, nur an Vorgängen, die der Leitstand zeigt, höchstens 10 Meldungen je Absenderadresse und Minute und 200 je Stunde für alle Gäste (Text höchstens 2000 Zeichen). Geräte dürfen höchstens 30 Meldungen in der Minute eintragen; Ursache und Lösung gibt es dort nur mit Anmeldung oder Karte.
 - Die Rücksprung-Adresse („Zurück“) wird geprüft: nur eigene Pfade der Anwendung.
-- Die Adressen entstehen nur aus der eingestellten öffentlichen Adresse oder dem Namen der eigenen Anfrage; ein mitgeschickter Weiterleitungs-Name wird nicht übernommen. Im Link steht nie ein Kennwort oder Token. Die Seite braucht das Recht „Oberfläche: Vorgaben für Firma und Rollen“.
+- Die Adressen entstehen nur aus der eingestellten öffentlichen Adresse oder dem Namen der eigenen Anfrage, und nur wenn dieser ein eigener Name im Haus ist; ein mitgeschickter Weiterleitungs-Name wird nicht übernommen, „https“ nur bei verschlüsseltem Aufruf. Im Link steht nie ein Kennwort oder Token. Die Seite braucht das Recht „Oberfläche: Vorgaben für Firma und Rollen“.
+- Gäste sind an die Tafel ihres Links gebunden (unbekannte oder abgeschaltete Tafel: nicht gefunden) und sehen Störungen wie alle anderen offenen Vorgänge. Lesen ist je Absenderadresse begrenzt (120 je Minute), Schreiben zuerst je Adresse, dann für alle; Anfragen von fremden Seiten im Browser werden vor dem Speichern abgewiesen.
+- Meldungen von Gästen laufen unter einem gesperrten Benutzer „Gast“ (nicht anmeldbar, nicht in Listen) und gehen nie in die Warteliste des Abgleichs mit Fremdsystemen. Die Voreinstellung für alle (Meldungen über Link, Zeilen im Lesebereich) braucht das Recht „überall“.
+- Der CSV-Export der Anlagen-Historie schützt Zellen, die mit =, +, - oder @ beginnen, gegen Formeln.
 
 ## [0.82.136] – 2026-12-09
 

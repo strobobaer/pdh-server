@@ -138,6 +138,7 @@ type BaseData struct {
 	IsBroker               bool         // Broker fuer mind. eine Vorgangsart: Nav-Link "Zuweisung"
 	TerminalInfraID        string       // Standort des Terminals: Infra-Picker klappt bis hierhin auf
 	Look                   Appearance   // Farbschema, Schrift und Groesse dieses Benutzers
+	FeedRowsOwn            int          // eigene Zeilenzahl im Lesebereich (0 = wie die Firma)
 	Lang                   string       // Sprache der Oberflaeche (i18n.go)
 	LiveTranslate          string       // Zielsprache der Live-Uebersetzung, "" = aus (live_translate.go)
 	LiveTranslateOn        bool         // im Benutzerstamm eingeschaltet (auch ohne Dienst)
@@ -622,7 +623,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/work/{kind}/settings", h.WorkSettingsWeb) // Standard-Frist im Reiter „Regeln & Einstellungen“
 	r.Get("/work/{kind}/{id}/peek", h.WorkPeek)        // Vorschau rechts in der Liste (Entwurf 5.3)
 	r.Get("/work/{kind}/{id}/brief", h.WorkBrief)      // Kurzansicht unter der Zeile im neuen Rahmen (work_brief.go)
-	r.Get("/work/unseen", h.WorkUnseen)                 // „Neu“ auf Kacheln (feed_seen.go)
+	r.Get("/work/unseen", h.WorkUnseen)                // „Neu“ auf Kacheln (feed_seen.go)
 	r.Get("/work/{kind}/{id}/feed", h.WorkFeed)        // Meldungen des Vorgangs (work_feed.go)
 	r.Post("/work/{kind}/{id}/feed", h.WorkFeedAdd)    // Meldung ergänzen (work_feed_write.go)
 	r.Post("/work/{kind}/move", h.WorkMoveBulkWeb)     // Board: mehrere verschieben (work_move.go)
@@ -634,11 +635,11 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/account/appearance", h.AppearanceSaveWeb)
 	r.Post("/account/terminal-pin", h.AccountTerminalPINWeb)
 	r.Post("/account/nav-layout", h.NavLayoutSaveWeb)
-	r.Post("/account/ui-frame", h.UIFrameSaveWeb) // Schalter „Neue Oberfläche“ (ui_frame.go)
-	r.Post("/account/ui-areas", h.UIAreasSaveWeb) // Bereiche ordnen, Favoriten (nav_areas.go)
+	r.Post("/account/ui-frame", h.UIFrameSaveWeb)   // Schalter „Neue Oberfläche“ (ui_frame.go)
+	r.Post("/account/ui-areas", h.UIAreasSaveWeb)   // Bereiche ordnen, Favoriten (nav_areas.go)
 	r.Post("/account/feed-rows", h.FeedRowsSaveWeb) // Zeilen im Lesebereich (feed_columns.go)
-	r.Get("/quickstart", h.QuickstartPage)        // Schnellstart je Bereich auswählen (quickstart.go)
-	r.Get("/dienste", h.ServicesPage)             // Dienste im Mittelrahmen (services.go)
+	r.Get("/quickstart", h.QuickstartPage)          // Schnellstart je Bereich auswählen (quickstart.go)
+	r.Get("/dienste", h.ServicesPage)               // Dienste im Mittelrahmen (services.go)
 	r.Get("/dienste/{id}", h.ServicePage)
 	r.Get("/admin/dienste", h.ServicesAdminPage)
 	r.Post("/admin/dienste", h.ServicesSaveWeb)
@@ -695,30 +696,30 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/gauges/{id}/send", h.GaugeSendWeb)
 	r.Post("/gauges/{id}/receive", h.GaugeReceiveWeb)
 	r.Post("/gauges/{id}/retire", h.GaugeRetireWeb)
-	r.Get("/gauges/{id}/files/{aid}", h.GaugeFileWeb) // Kalibrierschein (privat, nur hier)
-	r.Get("/inventory/book", h.MaterialBookPage)            // Material buchen (material_book.go)
-	r.Get("/inventory/book/part", h.MaterialBookPartWeb)    // Teil suchen oder scannen
-	r.Get("/inventory/book/once", h.MaterialBookOnceWeb)    // schon gebucht? (eigene Einmal-Kennung)
-	r.Post("/inventory/book", h.MaterialBookWeb)            // alle Positionen in einer Transaktion
-	r.Get("/inventory/transfer", h.StockTransferPage)       // Umbuchen (stock_transfer.go)
-	r.Post("/inventory/transfer", h.StockTransferWeb)       // alle Positionen als eine Umbuchung
-	r.Get("/inventory/stocktake", h.StocktakeListPage)      // Inventur (stock_stocktake.go): offene Inventuren, anlegen
-	r.Post("/inventory/stocktake", h.StocktakeCreateWeb)    // ein Lagerort samt Unterorten
-	r.Get("/inventory/stocktake/{id}", h.StocktakePage)     // Zählliste
-	r.Get("/bm", h.BMPage)                                  // Betriebsmittelausgabe (bm.go)
-	r.Post("/bm/issue", h.BMBookWeb("issue"))               // Ausgabe an eine Person
-	r.Post("/bm/return", h.BMBookWeb("return"))             // Rückgabe
-	r.Post("/bm/move", h.BMMoveWeb)                         // Zugang/Abgang ohne Person
-	r.Post("/bm/point", h.BMPointWeb)                       // Ausgabestelle ein/aus
-	r.Post("/bm/part/{id}/returnable", h.BMReturnableWeb)   // Haken „Rücknahme“
-	r.Post("/bm/store", h.BMStoreWeb)                       // Terminal-Lager festlegen (bm_terminal.go)
-	r.Post("/bm/store/delete", h.BMStoreDeleteWeb)          // Terminal-Lager aufheben
-	r.Post("/bm/levels", h.BMLevelsWeb)                     // Mindest- und Höchstbestand
-	r.Post("/bm/terminal", h.BMTerminalWeb)                 // Terminal einem Terminal-Lager zuordnen
-	r.Post("/bm/person", h.BMPersonWeb)                     // Person über Namen oder Karte suchen (Karte nie in der Adresse)
-	r.Get("/inventory/lookup", h.InventoryLookupWeb)        // Barcode → Teil
-	r.Get("/scan", h.ScanWeb)                               // Widget „Scannen“: Code → Anlage, Teil, Kanban (scan.go)
-	r.Get("/inventory/booking/refs", h.BookingRefsWeb)      // offene Vorgänge für Ausbuchung/Reservierung
+	r.Get("/gauges/{id}/files/{aid}", h.GaugeFileWeb)     // Kalibrierschein (privat, nur hier)
+	r.Get("/inventory/book", h.MaterialBookPage)          // Material buchen (material_book.go)
+	r.Get("/inventory/book/part", h.MaterialBookPartWeb)  // Teil suchen oder scannen
+	r.Get("/inventory/book/once", h.MaterialBookOnceWeb)  // schon gebucht? (eigene Einmal-Kennung)
+	r.Post("/inventory/book", h.MaterialBookWeb)          // alle Positionen in einer Transaktion
+	r.Get("/inventory/transfer", h.StockTransferPage)     // Umbuchen (stock_transfer.go)
+	r.Post("/inventory/transfer", h.StockTransferWeb)     // alle Positionen als eine Umbuchung
+	r.Get("/inventory/stocktake", h.StocktakeListPage)    // Inventur (stock_stocktake.go): offene Inventuren, anlegen
+	r.Post("/inventory/stocktake", h.StocktakeCreateWeb)  // ein Lagerort samt Unterorten
+	r.Get("/inventory/stocktake/{id}", h.StocktakePage)   // Zählliste
+	r.Get("/bm", h.BMPage)                                // Betriebsmittelausgabe (bm.go)
+	r.Post("/bm/issue", h.BMBookWeb("issue"))             // Ausgabe an eine Person
+	r.Post("/bm/return", h.BMBookWeb("return"))           // Rückgabe
+	r.Post("/bm/move", h.BMMoveWeb)                       // Zugang/Abgang ohne Person
+	r.Post("/bm/point", h.BMPointWeb)                     // Ausgabestelle ein/aus
+	r.Post("/bm/part/{id}/returnable", h.BMReturnableWeb) // Haken „Rücknahme“
+	r.Post("/bm/store", h.BMStoreWeb)                     // Terminal-Lager festlegen (bm_terminal.go)
+	r.Post("/bm/store/delete", h.BMStoreDeleteWeb)        // Terminal-Lager aufheben
+	r.Post("/bm/levels", h.BMLevelsWeb)                   // Mindest- und Höchstbestand
+	r.Post("/bm/terminal", h.BMTerminalWeb)               // Terminal einem Terminal-Lager zuordnen
+	r.Post("/bm/person", h.BMPersonWeb)                   // Person über Namen oder Karte suchen (Karte nie in der Adresse)
+	r.Get("/inventory/lookup", h.InventoryLookupWeb)      // Barcode → Teil
+	r.Get("/scan", h.ScanWeb)                             // Widget „Scannen“: Code → Anlage, Teil, Kanban (scan.go)
+	r.Get("/inventory/booking/refs", h.BookingRefsWeb)    // offene Vorgänge für Ausbuchung/Reservierung
 	// Einmal-Kennung verbindlich verwerfen („Neue Buchung beginnen“ nach unklarem Ausgang, material_book.go)
 	r.Post("/inventory/book/once/close", h.MaterialBookOnceCloseWeb)
 	r.Post("/inventory/stocktake/{id}/counts", h.StocktakeCountsWeb)
@@ -1866,6 +1867,9 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		CanCleanup:             h.rbac.HasPermissionForUser(u.ID, string(u.Role), "system.cleanup"),
 		CanServerConfig:        u.Role == users.RoleAdmin && h.rbac.HasPermissionForUser(u.ID, string(u.Role), "system.server_config"),
 		IsBroker:               h.isBroker(r.Context(), u.ID),
+	}
+	if u.ID != "" && !u.IsSystemUser { // eigene Zeilenzahl im Lesebereich: das Menüband zeigt die Wahl (ribbon.go)
+		b.FeedRowsOwn = h.ownAreaPrefs(r.Context(), u.ID).FeedRows
 	}
 	b.navCan = func(perm string) bool { return h.rbac.HasPermissionForUser(u.ID, string(u.Role), perm) } // Navigation: Einträge ohne Recht fehlen
 	// Eintrag „Core-Einstellungen“ (nav.go): mindestens ein Abschnitt nach Einzelrecht

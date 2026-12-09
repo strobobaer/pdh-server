@@ -3070,5 +3070,9 @@
  "Aufruf dieser Seite": "Accesarea acestei pagini",
  "Adresse wählen": "Alegeți adresa",
  "Zu den Server-Einstellungen": "La setările serverului",
- "Es ist keine feste Adresse des PDH bekannt. Die Adressen unten stammen aus dem Aufruf dieser Seite und gelten nur, wenn das Gerät das PDH über denselben Namen erreicht. Für feste Adressen unter Verwaltung › Server-Einstellungen das Feld „Öffentliche Adresse“ (PDH_PUBLIC_URL) ausfüllen, z. B. https://pdh.firma.de.": "Nu este cunoscută nicio adresă fixă a PDH. Adresele de mai jos provin din accesarea acestei pagini și sunt valabile doar dacă dispozitivul ajunge la PDH sub același nume. Pentru adrese fixe, completați câmpul „Adresă publică” (PDH_PUBLIC_URL) la Administrare › Setările serverului, de ex. https://pdh.firma.ro."
+ "Es ist keine feste Adresse des PDH bekannt. Die Adressen unten stammen aus dem Aufruf dieser Seite und gelten nur, wenn das Gerät das PDH über denselben Namen erreicht. Für feste Adressen unter Verwaltung › Server-Einstellungen das Feld „Öffentliche Adresse“ (PDH_PUBLIC_URL) ausfüllen, z. B. https://pdh.firma.de.": "Nu este cunoscută nicio adresă fixă a PDH. Adresele de mai jos provin din accesarea acestei pagini și sunt valabile doar dacă dispozitivul ajunge la PDH sub același nume. Pentru adrese fixe, completați câmpul „Adresă publică” (PDH_PUBLIC_URL) la Administrare › Setările serverului, de ex. https://pdh.firma.ro.",
+ "Gezeigt werden die neuesten 200 Einträge.": "Sunt afișate ultimele 200 de intrări.",
+ "Adresse kopiert.": "Adresă copiată.",
+ "Kopieren nicht möglich – die Adresse ist markiert, bitte mit Strg+C kopieren.": "Copierea nu este posibilă – adresa este selectată, copiați-o cu Ctrl+C.",
+ "Die Meldung wurde nicht gespeichert – bitte gleich noch einmal versuchen.": "Raportul nu a fost salvat – încercați din nou imediat."
 }

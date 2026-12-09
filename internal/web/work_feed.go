@@ -74,9 +74,10 @@ type workFeedData struct {
 	MsgsHref  string // Detailseite im passenden Reiter (JS hängt den Rücksprung an)
 	HistHref  string
 	EditHref  string
-	CanEdit   bool // Bearbeiten-Recht der Art am Datensatz (nur für die Taste im Lesebereich)
-	Reload    bool // „…“ lädt die Spalte nach (Gerätekonto, Leitstand), statt die Detailseite zu öffnen
-	Guest     bool // Gast über den Link des Leitstands (nur Maßnahme und Kommentar)
+	CanEdit   bool   // Bearbeiten-Recht der Art am Datensatz (nur für die Taste im Lesebereich)
+	Reload    bool   // „…“ lädt die Spalte nach (Gerätekonto, Leitstand), statt die Detailseite zu öffnen
+	AllLoaded string // Spalte (msgs|hist), die schon bis zur Grenze feedAllRows nachgeladen ist: „…“ wäre sinnlos, die Grenze wird genannt
+	Guest     bool   // Gast über den Link des Leitstands (nur Maßnahme und Kommentar)
 }
 
 func (d workFeedData) Language() string { return d.Lang }
@@ -271,7 +272,7 @@ func (h *Handler) feedColumns(r *http.Request, d *workFeedData, all string) {
 	a, c, cm, ch := d.sec("actions"), d.sec("cause"), d.sec("comments"), d.sec("chat")
 	d.MsgTotal = a.Total + c.Total + cm.Total + ch.Total
 	d.Msgs, d.MsgMore = feedMerge(msgRows, d.MsgTotal, a.Entries, c.Entries, cm.Entries, ch.Entries)
-	feedMarkGuests(d.Msgs)
+	// Das Gast-Kennzeichen kommt aus der Spalte origin (feedBlock), nie aus dem Text der Meldung.
 	hs := d.sec("history")
 	d.HistTotal = hs.Total
 	d.Hist, d.HistMore = feedMerge(histRows, hs.Total, hs.Entries)
@@ -280,6 +281,7 @@ func (h *Handler) feedColumns(r *http.Request, d *workFeedData, all string) {
 	d.HistHref = d.URL + "?tab=" + feedDetailTab(d.Kind.Key, "history", "overview")
 	d.EditHref = d.URL + "?tab=edit"
 	d.Reload = h.feedReload(r)
+	d.AllLoaded = all
 	if ck, ok := completionKinds[d.Kind.Key]; ok {
 		can, _, _ := h.workRecPermFuncs(r, d.Kind.Module, d.ID)
 		d.CanEdit = !d.Archived && can(ck.EditPerm)

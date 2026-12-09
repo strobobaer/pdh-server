@@ -3070,5 +3070,9 @@
  "Aufruf dieser Seite": "Request to this page",
  "Adresse wählen": "Choose address",
  "Zu den Server-Einstellungen": "To the server settings",
- "Es ist keine feste Adresse des PDH bekannt. Die Adressen unten stammen aus dem Aufruf dieser Seite und gelten nur, wenn das Gerät das PDH über denselben Namen erreicht. Für feste Adressen unter Verwaltung › Server-Einstellungen das Feld „Öffentliche Adresse“ (PDH_PUBLIC_URL) ausfüllen, z. B. https://pdh.firma.de.": "No fixed address of the PDH is known. The addresses below come from the request to this page and only apply if the device reaches the PDH under the same name. For fixed addresses, fill in the field \"Public address\" (PDH_PUBLIC_URL) under Administration › Server settings, e.g. https://pdh.company.com."
+ "Es ist keine feste Adresse des PDH bekannt. Die Adressen unten stammen aus dem Aufruf dieser Seite und gelten nur, wenn das Gerät das PDH über denselben Namen erreicht. Für feste Adressen unter Verwaltung › Server-Einstellungen das Feld „Öffentliche Adresse“ (PDH_PUBLIC_URL) ausfüllen, z. B. https://pdh.firma.de.": "No fixed address of the PDH is known. The addresses below come from the request to this page and only apply if the device reaches the PDH under the same name. For fixed addresses, fill in the field \"Public address\" (PDH_PUBLIC_URL) under Administration › Server settings, e.g. https://pdh.company.com.",
+ "Gezeigt werden die neuesten 200 Einträge.": "The latest 200 entries are shown.",
+ "Adresse kopiert.": "Address copied.",
+ "Kopieren nicht möglich – die Adresse ist markiert, bitte mit Strg+C kopieren.": "Copying not possible – the address is selected, please copy it with Ctrl+C.",
+ "Die Meldung wurde nicht gespeichert – bitte gleich noch einmal versuchen.": "The report was not saved – please try again in a moment."
 }

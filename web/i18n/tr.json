@@ -3070,5 +3070,9 @@
  "Aufruf dieser Seite": "Bu sayfanın çağrısı",
  "Adresse wählen": "Adres seçin",
  "Zu den Server-Einstellungen": "Sunucu ayarlarına git",
- "Es ist keine feste Adresse des PDH bekannt. Die Adressen unten stammen aus dem Aufruf dieser Seite und gelten nur, wenn das Gerät das PDH über denselben Namen erreicht. Für feste Adressen unter Verwaltung › Server-Einstellungen das Feld „Öffentliche Adresse“ (PDH_PUBLIC_URL) ausfüllen, z. B. https://pdh.firma.de.": "PDH için bilinen sabit bir adres yok. Aşağıdaki adresler bu sayfanın çağrısından alınmıştır ve yalnızca cihaz PDH'ye aynı adla ulaşıyorsa geçerlidir. Sabit adresler için Yönetim › Sunucu ayarları altındaki „Genel adres“ (PDH_PUBLIC_URL) alanını doldurun, örn. https://pdh.firma.com."
+ "Es ist keine feste Adresse des PDH bekannt. Die Adressen unten stammen aus dem Aufruf dieser Seite und gelten nur, wenn das Gerät das PDH über denselben Namen erreicht. Für feste Adressen unter Verwaltung › Server-Einstellungen das Feld „Öffentliche Adresse“ (PDH_PUBLIC_URL) ausfüllen, z. B. https://pdh.firma.de.": "PDH için bilinen sabit bir adres yok. Aşağıdaki adresler bu sayfanın çağrısından alınmıştır ve yalnızca cihaz PDH'ye aynı adla ulaşıyorsa geçerlidir. Sabit adresler için Yönetim › Sunucu ayarları altındaki „Genel adres“ (PDH_PUBLIC_URL) alanını doldurun, örn. https://pdh.firma.com.",
+ "Gezeigt werden die neuesten 200 Einträge.": "En yeni 200 kayıt gösterilir.",
+ "Adresse kopiert.": "Adres kopyalandı.",
+ "Kopieren nicht möglich – die Adresse ist markiert, bitte mit Strg+C kopieren.": "Kopyalama olmadı – adres seçili, lütfen Ctrl+C ile kopyalayın.",
+ "Die Meldung wurde nicht gespeichert – bitte gleich noch einmal versuchen.": "Bildirim kaydedilmedi – lütfen birazdan tekrar deneyin."
 }

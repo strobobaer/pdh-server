@@ -18,13 +18,14 @@
 .dl-addr{display:flex;flex-direction:column;gap:var(--sp-2)}
 .dl-addr code{font-size:var(--fs-xs);overflow-wrap:anywhere}
 .dl-btns{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
-.dl-qr{width:112px;border:1px solid var(--border);border-radius:var(--r-s);overflow:hidden;background:white}
+.dl-qr{width:112px;border:1px solid var(--border);border-radius:var(--r-s);overflow:hidden;background:var(--on-accent)}
 .dl-qr svg{display:block;width:100%;height:auto}
 @media(max-width:480px){.dl-card{grid-template-columns:minmax(0,1fr)}.dl-qr{width:140px}}
 </style>
 <div class="dl">
   <h1><i class="ti ti-link"></i> {{t "Direktlinks"}}</h1>
   <p class="dl-note">{{t "Fertige Adressen für Geräte-Seiten. Adresse kopieren (oder den QR-Code mit dem Tablet scannen) und im Browser des Geräts als Startseite eintragen. Ob jemand die Seite benutzen darf, entscheidet die Seite selbst – im Link steht nie ein Kennwort."}}</p>
+  <p id="dl-live" class="dl-note" role="status" aria-live="polite" data-ok="{{t "Adresse kopiert."}}" data-fail="{{t "Kopieren nicht möglich – die Adresse ist markiert, bitte mit Strg+C kopieren."}}"></p>
   {{if gt (len .Addrs) 1}}<nav class="card dl-addr" aria-label="{{t "Adresse wählen"}}">
     <b>{{t "Adresse wählen"}}</b>
     <div class="dl-btns">{{range .Addrs}}<a class="btn{{if .Selected}} btn-primary{{end}}" href="{{.Href}}"{{if .Selected}} aria-current="true"{{end}}>{{t .Label}}: <code>{{.Base}}</code></a>{{end}}</div>
@@ -60,9 +61,13 @@
 <script>
 document.addEventListener('click',function(e){
   var b=e.target.closest('[data-dl-copy]'); if(!b) return;
-  var t=b.getAttribute('data-dl-copy'), done=function(){var o=b.innerHTML;b.textContent='✓';setTimeout(function(){b.innerHTML=o},1500)};
-  if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(t).then(done)}
-  else{var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');done()}catch(x){}a.remove()}
+  var t=b.getAttribute('data-dl-copy'), live=document.getElementById('dl-live'), card=b.closest('.dl-card');
+  var say=function(m){if(live) live.textContent=m};
+  var done=function(){var o=b.innerHTML;b.textContent='✓';say(live.getAttribute('data-ok'));setTimeout(function(){b.innerHTML=o},1500)};
+  // Fehlerfall: die Adresse markieren, damit sie sich von Hand kopieren lässt
+  var fail=function(){var u=card&&card.querySelector('[data-dl-url]');if(u&&window.getSelection){var r=document.createRange();r.selectNodeContents(u);var s=window.getSelection();s.removeAllRanges();s.addRange(r)}say(live.getAttribute('data-fail'))};
+  if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(t).then(done,fail)}
+  else{var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();var ok=false;try{ok=document.execCommand('copy')}catch(x){}a.remove();if(ok)done();else fail()}
 });
 </script>
 {{end}}

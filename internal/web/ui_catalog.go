@@ -49,8 +49,9 @@ type UICatalogData struct {
 	FeedRows      int
 	FeedRowsAll   []int
 	FeedGuestLink bool
+	FeedCanEdit   bool // Recht überall: die Vorgabe gilt für die ganze Firma
 	FeedSaved     bool
-	RoleDashErr bool // Rollen nicht lesbar
+	RoleDashErr   bool // Rollen nicht lesbar
 	// Bildschirmschoner (screensaver_settings.go); eigener Name, damit BaseData.Saver (pdh-boot) sichtbar bleibt.
 	SaverCard saverCardData
 }
@@ -128,6 +129,7 @@ func (h *Handler) UICatalogPage(w http.ResponseWriter, r *http.Request) {
 	d.RoleDashMsg = r.URL.Query().Get("rolle")
 	d.FeedRows, d.FeedRowsAll = feedRowsResolve(0, h.feedFirmRows(r.Context())), feedRowsChoices
 	d.FeedGuestLink, d.FeedSaved = h.feedGuestLinkOn(r.Context()), r.URL.Query().Get("saved") == "lesebereich"
+	d.FeedCanEdit = h.hasPermEverywhere(r, permUIDefaults)
 	d.SaverCard = h.saverCard(r)
 	h.render(w, "ui_catalog", d)
 }

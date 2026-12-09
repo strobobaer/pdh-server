@@ -134,9 +134,9 @@ func TestFeedMerge(t *testing.T) {
 }
 
 func TestFeedGuestTagAndSuffix(t *testing.T) {
-	es := []feedEntry{{Text: "Hallo" + feedGuestTag}, {Text: "Normal"}}
-	feedMarkGuests(es)
-	if !es[0].Guest || es[0].Text != "Hallo" || es[1].Guest || es[1].Text != "Normal" {
+	es := []feedEntry{{Text: "Hallo (Gast – über Link, ohne Anmeldung)"}, {Text: "Normal"}}
+	// ein Textzusatz macht nie zum Gast: nur die Spalte origin (feedBlock) setzt Guest
+	if es[0].Guest || es[1].Guest || es[0].Text == "Hallo" {
 		t.Errorf("Gast-Kennzeichen: %+v", es)
 	}
 	if got := feedDeviceSuffix("Terminal 3"); got != " (am Gerät Terminal 3)" {

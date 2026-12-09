@@ -41,10 +41,10 @@ func TestDirectLinkBase(t *testing.T) {
 		}
 		return out, k
 	}
-	if b, k := bases("", "", req("pdh.example:8090", false)); len(b) != 1 || b[0] != "http://pdh.example:8090" || k {
+	if b, k := bases("", "", req("pdh-server:8090", false)); len(b) != 1 || b[0] != "http://pdh-server:8090" || k {
 		t.Errorf("Host mit Port: %v %v", b, k)
 	}
-	if b, _ := bases("", "", req("pdh.example", true)); len(b) != 1 || b[0] != "https://pdh.example" {
+	if b, _ := bases("", "", req("pdh-server", true)); len(b) != 1 || b[0] != "https://pdh-server" {
 		t.Errorf("https über Verbindung: %v", b)
 	}
 	// feste Reihenfolge: Einstellung, Cloudflare, Aufruf; gleiche nur einmal
@@ -60,14 +60,18 @@ func TestDirectLinkBase(t *testing.T) {
 	if len(b) != 1 {
 		t.Errorf("gleiche Adressen doppelt: %v", b)
 	}
-	r := req("pdh.example:8090", false)
+	r := req("pdh-server:8090", false)
 	r.Header.Set("X-Forwarded-Host", "boese.example")
 	r.Header.Set("X-Forwarded-Proto", "https")
-	if b, _ := bases("", "", r); len(b) != 1 || b[0] != "http://pdh.example:8090" {
+	if b, _ := bases("", "", r); len(b) != 1 || b[0] != "http://pdh-server:8090" {
 		t.Errorf("X-Forwarded-* darf nicht gelten: %v", b)
 	}
-	if b, k := bases("javascript:alert(1)", "bad host/x", req("pdh.example", false)); len(b) != 1 || b[0] != "http://pdh.example" || k {
+	if b, k := bases("javascript:alert(1)", "bad host/x", req("pdh-server", false)); len(b) != 1 || b[0] != "http://pdh-server" || k {
 		t.Errorf("ungültige Einstellungen: %v %v", b, k)
+	}
+	// ein fremder Name im Aufruf (nicht eigener Name im Haus) wird nie zur Adresse
+	if b, _ := bases("", "", req("boese.example", false)); len(b) != 0 {
+		t.Errorf("fremder Name: %v", b)
 	}
 	for _, bad := range []string{"a.example/x", "a@b.example", "a b"} {
 		if b, _ := bases("", "", req(bad, false)); len(b) != 0 {

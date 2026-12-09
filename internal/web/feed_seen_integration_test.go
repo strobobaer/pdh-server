@@ -97,9 +97,9 @@ func guestPost(h http.Handler, id, art, text string) *httptest.ResponseRecorder 
 
 // resetGuestLimits setzt die Grenzen zurück und stellt sie nach dem Test wieder her.
 func resetGuestLimits(t *testing.T, minute, hourly int) {
-	om, oh := feedGuestMinute, feedGuestHourly
-	feedGuestMinute, feedGuestHourly = newFeedLimiter(minute, time.Minute), newFeedLimiter(hourly, time.Hour)
-	t.Cleanup(func() { feedGuestMinute, feedGuestHourly = om, oh })
+	om, oh, or := feedGuestMinute, feedGuestHourly, feedGuestRead
+	feedGuestMinute, feedGuestHourly, feedGuestRead = newFeedLimiter(minute, time.Minute), newFeedLimiter(hourly, time.Hour), newFeedLimiter(1000, time.Minute)
+	t.Cleanup(func() { feedGuestMinute, feedGuestHourly, feedGuestRead = om, oh, or })
 }
 
 func TestFeedGuestWritesAsGuest(t *testing.T) {

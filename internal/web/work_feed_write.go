@@ -1,12 +1,12 @@
 package web
 
 import (
-	"pdh/internal/core/rowtag"
 	"context"
 	"errors"
 	"fmt"
 	"html"
 	"net/http"
+	"pdh/internal/core/rowtag"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -161,14 +161,9 @@ func (h *Handler) feedAdd(w http.ResponseWriter, r *http.Request, guest bool) {
 			refuse(http.StatusForbidden, feedDeviceCauseMsg, raw, art)
 			return
 		}
-		ip := easyClient(r)
-		if !feedGuestHourly.allow("alle", time.Now()) || !feedGuestMinute.allow(ip, time.Now()) {
-			log.Warn().Str("absender", ip).Msg("Meldung über Link ohne Anmeldung: zu viele")
-			refuse(http.StatusTooManyRequests, "Zu viele Meldungen – bitte kurz warten.", raw, art)
-			return
-		}
+		// Grenzen und Herkunft der Anfrage prüft GlobalFeedAdd schon vor der Abfrage
 		uid = pdhGuestUserID
-		log.Info().Str("absender", ip).Str("art", art).Str("datensatz", id).Msg("Meldung über Link ohne Anmeldung")
+		log.Info().Str("absender", easyClient(r)).Str("art", art).Str("datensatz", id).Msg("Meldung über Link ohne Anmeldung")
 	} else if h.feedDevice(r) {
 		if art == "cause" || art == "resolution" {
 			refuse(http.StatusForbidden, feedDeviceCauseMsg, raw, art)

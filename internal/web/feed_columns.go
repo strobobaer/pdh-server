@@ -297,7 +297,7 @@ func (h *Handler) FeedRowsSaveWeb(w http.ResponseWriter, r *http.Request) {
 // FeedFirmSaveWeb: POST /admin/gestaltung/lesebereich – Vorgabe der Firma (system.ui_defaults):
 // Formularfelder rows (3, 5, 10, 20) und gastlink (Haken).
 func (h *Handler) FeedFirmSaveWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.hasPerm(r, permUIDefaults) {
+	if !h.hasPermEverywhere(r, permUIDefaults) { // firmenweit: Recht überall (das Gate prüft dasselbe)
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -321,16 +321,4 @@ func (h *Handler) FeedFirmSaveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	http.Redirect(w, r, "/admin/gestaltung?saved=lesebereich#lesebereich", http.StatusSeeOther)
 }
-// feedGuestTag: Kennzeichen am Ende einer Meldung, die ein Gast über den Link des Leitstands
-// eingetragen hat (ohne Anmeldung). Es steht im Text, damit es in Anzeige, Verlauf und Ausleitungen
-// sichtbar bleibt; die Anzeige trennt es ab und zeigt es als Schild.
-const feedGuestTag = " (Gast – über Link, ohne Anmeldung)"
 
-// feedMarkGuests: Meldungen mit dem Kennzeichen markieren und den Text ohne das Kennzeichen zeigen.
-func feedMarkGuests(es []feedEntry) {
-	for i := range es {
-		if t, ok := strings.CutSuffix(es[i].Text, feedGuestTag); ok {
-			es[i].Text, es[i].Guest = t, true
-		}
-	}
-}
