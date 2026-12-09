@@ -43,7 +43,10 @@
   // Adresse des Bausteins: Gäste des Leitstands über /global/feed/…, sonst /work/…/feed
   function feedURL(host, kind, id, all) {
     var u = host.pdhFeedGuest ? '/global/feed/' + kind + '/' + id : '/work/' + kind + '/' + id + '/feed';
-    return u + (all ? '?all=' + all : '');
+    var q = [];
+    if (host.pdhFeedGuest && host.pdhFeedBoard) q.push('b=' + encodeURIComponent(host.pdhFeedBoard));
+    if (all) q.push('all=' + encodeURIComponent(all));
+    return u + (q.length ? '?' + q.join('&') : '');
   }
 
   function showDialog(dlg) {
@@ -71,6 +74,7 @@
     if (!kind || !id) return Promise.resolve(false);
     if (opts && opts.token !== undefined) host.pdhFeedToken = opts.token || '';
     else if (!(opts && opts.keep)) host.pdhFeedToken = '';
+    if (opts && opts.board !== undefined) host.pdhFeedBoard = opts.board || '';
     if (opts && opts.guest !== undefined) host.pdhFeedGuest = !!opts.guest;
     else if (!(opts && opts.keep)) host.pdhFeedGuest = false;
     host.hidden = false;
@@ -88,6 +92,7 @@
       if (!feed || feed.getAttribute('data-wa-feed-for') !== id) throw new Error('kein Baustein');
       host.replaceChildren(feed);
       mounted(feed);
+      if (!host.pdhFeedGuest) unmarkNew(kind, id);
       return true;
     }).catch(function () {
       if (mine !== host.pdhFeedSeq) return false;
@@ -280,4 +285,64 @@
     var a = e.target && e.target.closest ? e.target.closest('a.dw-li[data-feed-kind]') : null;
     if (a && a.getAttribute('href')) window.location.href = a.getAttribute('href');
   });
+  // ── „Neu“ auf Kacheln (Entwurf 2026-12-09-lesebereich-spalten, Abschnitt 7) ──
+  // Board-Karten und Kacheln der Startseite fragen einmal /work/unseen und leuchten (--info-soft) mit
+  // der Marke „Neu“, wenn seit dem letzten Öffnen eine fremde Meldung kam. Aufklappen löscht die Marke.
+  var TILES = [['.wa-card[data-id][data-kind]', 'data-kind', 'data-id'], ['a.dw-li[data-feed-kind][data-feed-id]', 'data-feed-kind', 'data-feed-id']];
+  function tileRef(el, ka, ia) { return safe(el.getAttribute(ka)) + ':' + safe(el.getAttribute(ia)); }
+  function unmarkNew(kind, id) {
+    if (typeof document.querySelectorAll !== 'function') return;
+    var ref = safe(kind) + ':' + safe(id);
+    TILES.forEach(function (t) {
+      document.querySelectorAll(t[0]).forEach(function (el) {
+        if (tileRef(el, t[1], t[2]) !== ref) return;
+        el.classList.remove('wa-unseen');
+        var m = el.querySelector('.wa-new-mark');
+        if (m) m.remove();
+      });
+    });
+  }
+  var markBusy = false, markAgain = false;
+  function markNew() {
+    if (markBusy) { markAgain = true; return; }
+    var refs = [], els = {};
+    TILES.forEach(function (t) {
+      document.querySelectorAll(t[0]).forEach(function (el) {
+        var ref = tileRef(el, t[1], t[2]);
+        if (ref.length < 5 || refs.length >= 200) return;
+        refs.push(ref);
+        (els[ref] = els[ref] || []).push(el);
+      });
+    });
+    if (!refs.length || typeof window.fetch !== 'function') return;
+    markBusy = true;
+    window.fetch('/work/unseen?' + refs.map(function (r) { return 'r=' + encodeURIComponent(r); }).join('&'), { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+      .then(function (res) { return res.ok ? res.json() : { 'new': [] }; })
+      .then(function (j) {
+        var set = {};
+        (j['new'] || []).forEach(function (r) { set[r] = true; });
+        Object.keys(els).forEach(function (ref) {
+          els[ref].forEach(function (el) {
+            var on = !!set[ref] && !el.classList.contains('wa-reading');
+            el.classList.toggle('wa-unseen', on);
+            var m = el.querySelector('.wa-new-mark');
+            if (on && !m) {
+              m = document.createElement('span');
+              m.className = 'wa-new-mark';
+              m.textContent = T('Neu');
+              el.appendChild(m);
+            } else if (!on && m) m.remove();
+          });
+        });
+      })
+      .catch(function () { /* nur Komfort */ })
+      .then(function () { markBusy = false; if (markAgain) { markAgain = false; markNew(); } });
+  }
+  window.pdhFeed.markNew = markNew;
+  window.pdhFeed.unmarkNew = unmarkNew;
+  // nur im neuen Rahmen (Menüband da); der klassische Rahmen bleibt unverändert
+  function framed() { return typeof document.querySelector === 'function' && !!document.querySelector('.ribbon-panel'); }
+  function markIfFramed() { if (framed()) markNew(); }
+  document.addEventListener('htmx:load', markIfFramed);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', markIfFramed); else markIfFramed();
 })();

@@ -622,6 +622,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/work/{kind}/settings", h.WorkSettingsWeb) // Standard-Frist im Reiter „Regeln & Einstellungen“
 	r.Get("/work/{kind}/{id}/peek", h.WorkPeek)        // Vorschau rechts in der Liste (Entwurf 5.3)
 	r.Get("/work/{kind}/{id}/brief", h.WorkBrief)      // Kurzansicht unter der Zeile im neuen Rahmen (work_brief.go)
+	r.Get("/work/unseen", h.WorkUnseen)                 // „Neu“ auf Kacheln (feed_seen.go)
 	r.Get("/work/{kind}/{id}/feed", h.WorkFeed)        // Meldungen des Vorgangs (work_feed.go)
 	r.Post("/work/{kind}/{id}/feed", h.WorkFeedAdd)    // Meldung ergänzen (work_feed_write.go)
 	r.Post("/work/{kind}/move", h.WorkMoveBulkWeb)     // Board: mehrere verschieben (work_move.go)
@@ -661,7 +662,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/account/microsoft/calendar/sync", h.SyncMicrosoftCalendarWeb)
 	r.Get("/tickets", h.Tickets)
 	r.Post("/tickets", h.CreateTicket)
-	r.Get("/tickets/{id}", h.TicketDetail)
+	r.Get("/tickets/{id}", h.seenOnOpen("ticket", h.TicketDetail))
 	r.Post("/tickets/{id}/status-web", h.TicketStatusWeb) // FIX: war PUT, wird von Cloudflare/Nginx blockiert
 	r.Post("/tickets/{id}/resolve-web", h.TicketResolve)
 	r.Post("/tickets/{id}/infrastructure-web", h.TicketInfrastructureWeb) // war PUT, wird von Cloudflare/Nginx blockiert
@@ -669,7 +670,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/tickets/{id}/time/start", h.TicketStartTime)
 	r.Get("/faults", h.Faults)
 	r.Post("/faults", h.CreateFault)
-	r.Get("/faults/{id}", h.FaultDetail)
+	r.Get("/faults/{id}", h.seenOnOpen("fault", h.FaultDetail))
 	r.Post("/faults/{id}/analyze", h.AnalyzeFault)
 	r.Post("/faults/{id}/resolve", h.FaultResolve)
 	r.Post("/faults/{id}/infrastructure-web", h.FaultInfrastructureWeb) // war PUT, wird von Cloudflare/Nginx blockiert
@@ -764,7 +765,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/purchases/{id}/invoice", h.PurchaseInvoiceWeb)
 	r.Post("/purchases/{id}/delete", h.PurchaseDeleteWeb)
 	r.Get("/tasks", h.TasksPage)
-	r.Get("/tasks/{id}", h.TaskDetail)
+	r.Get("/tasks/{id}", h.seenOnOpen("task", h.TaskDetail))
 	r.Post("/tasks/{id}/time/start", h.TaskStartTime)
 	r.Get("/projects", h.ProjectsPage)
 	r.Get("/projects/{id}", h.ProjectDetail)

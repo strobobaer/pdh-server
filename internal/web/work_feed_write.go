@@ -73,16 +73,26 @@ func feedKindAllowed(kinds []feedWriteKind, art string) bool {
 }
 
 // WorkFeedAdd: POST /work/{kind}/{id}/feed.
-func (h *Handler) WorkFeedAdd(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) WorkFeedAdd(w http.ResponseWriter, r *http.Request) { h.feedAdd(w, r, false) }
+
+// feedAdd: gemeinsamer Weg für Personen und Geräte (guest=false) und für Gäste über den Link des
+// Leitstands (guest=true, feed_guest.go: nur Maßnahme und Kommentar, Autor „Gast“, Grenzen).
+func (h *Handler) feedAdd(w http.ResponseWriter, r *http.Request, guest bool) {
 	k, ok := workKinds[chi.URLParam(r, "kind")]
 	id := chi.URLParam(r, "id")
 	u := getUser(r)
-	if !ok || h.db == nil || !bareUUIDRe.MatchString(id) || u.ID == "" {
+	if !ok || h.db == nil || !bareUUIDRe.MatchString(id) || (!guest && u.ID == "") {
 		http.NotFound(w, r)
 		return
 	}
+	load := func() (workFeedData, error) {
+		if guest {
+			return h.loadGuestFeed(r, k, id)
+		}
+		return h.loadWorkFeed(r, k, id, nil)
+	}
 	// Sicht wie die Kurzansicht: nicht sichtbar = 404, nie ein Inhalt
-	d, err := h.loadWorkFeed(r, k, id, nil)
+	d, err := load()
 	if err != nil {
 		if errors.Is(err, errFeedNotFound) {
 			http.NotFound(w, r)
@@ -107,11 +117,19 @@ func (h *Handler) WorkFeedAdd(w http.ResponseWriter, r *http.Request) {
 		refuse(http.StatusLocked, h.archiveBlockMsg(r), "", "")
 		return
 	}
-	if !h.canWriteAction(r, k.Module, id) {
+	if guest && h.MaintLocked() {
+		refuse(http.StatusServiceUnavailable, "Der Server ist gerade in Wartung – bitte gleich noch einmal versuchen.", "", "")
+		return
+	}
+	if (guest && !d.CanWrite) || (!guest && !h.canWriteAction(r, k.Module, id)) {
 		refuse(http.StatusForbidden, "Dafür fehlt die Berechtigung.", "", "")
 		return
 	}
-	text, raw, code, msg := blockText(w, r, "text", feedMaxLen, tr(lang, "Bitte eine Meldung eingeben."), tr(lang, "Die Meldung darf höchstens %d Zeichen haben."))
+	maxLen := feedMaxLen
+	if guest {
+		maxLen = feedGuestMaxLen
+	}
+	text, raw, code, msg := blockText(w, r, "text", maxLen, tr(lang, "Bitte eine Meldung eingeben."), tr(lang, "Die Meldung darf höchstens %d Zeichen haben."))
 	art := strings.TrimSpace(r.PostFormValue("art"))
 	if art == "solution" {
 		art = "resolution"
@@ -133,7 +151,21 @@ func (h *Handler) WorkFeedAdd(w http.ResponseWriter, r *http.Request) {
 	// Maßnahme und Kommentar; als Autor trägt der Vorgang die zugewiesene, sonst die verantwortliche
 	// Person, sonst bleibt das Gerätekonto. „(am Gerät …)“ macht den Weg kenntlich.
 	uid := u.ID
-	if h.feedDevice(r) {
+	if guest {
+		if art == "cause" || art == "resolution" {
+			refuse(http.StatusForbidden, feedDeviceCauseMsg, raw, art)
+			return
+		}
+		ip := easyClient(r)
+		if !feedGuestHourly.allow("alle", time.Now()) || !feedGuestMinute.allow(ip, time.Now()) {
+			log.Warn().Str("absender", ip).Msg("Meldung über Link ohne Anmeldung: zu viele")
+			refuse(http.StatusTooManyRequests, "Zu viele Meldungen – bitte kurz warten.", raw, art)
+			return
+		}
+		uid = pdhSystemUserID
+		text += feedGuestTag
+		log.Info().Str("absender", ip).Str("art", art).Str("datensatz", id).Msg("Meldung über Link ohne Anmeldung")
+	} else if h.feedDevice(r) {
 		if art == "cause" || art == "resolution" {
 			refuse(http.StatusForbidden, feedDeviceCauseMsg, raw, art)
 			return
@@ -148,7 +180,7 @@ func (h *Handler) WorkFeedAdd(w http.ResponseWriter, r *http.Request) {
 		text += feedDeviceSuffix(displayUserName(u.FirstName, u.LastName, u.Username))
 	}
 	// am Terminal gewählt, nicht selbst angemeldet: der Eintrag nennt es (wie der Assistent)
-	if via := h.terminalViaNote(r); via != "" {
+	if via := h.terminalViaNote(r); via != "" && !guest {
 		text += " – " + via
 	}
 	ctx := r.Context()
@@ -203,7 +235,7 @@ func (h *Handler) WorkFeedAdd(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(werr, errFeedArchivedNow), errors.Is(werr, errFeedClosedNow):
 		// frischer Stand statt des vor der Sperre geladenen: kein Eingabeformular mehr
-		nd, err := h.loadWorkFeed(r, k, id, nil)
+		nd, err := load()
 		if err != nil {
 			// keine Sicht mehr (oder Lesefehler): nur die Meldung, nie Feed-Inhalt und kein alter Stand
 			msg, code := tr(lang, "Dafür fehlt die Berechtigung."), http.StatusForbidden
@@ -228,7 +260,7 @@ func (h *Handler) WorkFeedAdd(w http.ResponseWriter, r *http.Request) {
 		refuse(http.StatusInternalServerError, "Die Meldung konnte nicht gespeichert werden.", raw, art)
 		return
 	}
-	nd, err := h.loadWorkFeed(r, k, id, nil)
+	nd, err := load()
 	if err != nil {
 		http.Error(w, plainErr(err), http.StatusInternalServerError)
 		return

@@ -521,7 +521,7 @@ html.timeline-off #entries-table-wrap,html.timeline-off #entries-table-wrap.expa
       </div>
       <button type="button" class="header-button" id="edit-close">Schließen</button>
     </div>
-    {{if and .Feed .LoggedIn}}<section id="edit-feed" data-feed-host aria-live="polite" aria-label="{{t "Meldungen des Vorgangs"}}" hidden></section>{{end}}
+    {{if .Feed}}<section id="edit-feed" data-feed-host aria-live="polite" aria-label="{{t "Meldungen des Vorgangs"}}" hidden></section>{{end}}
     <div class="edit-actions" id="edit-action-buttons">
       <button type="button" class="action-button accept" data-action="accept">Annehmen</button>
       <button type="button" class="action-button finish" data-action="done">Fertig</button>
@@ -1253,15 +1253,16 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
   }
 
   // Baustein „Meldungen“ (neuer Rahmen): angemeldet mit der Anmeldung dieser Person, am Wandmonitor
-  // erst nach einer Karte (Kurzsitzung, Token der Fertigmeldung); als Gast nie.
+  // erst nach einer Karte (Kurzsitzung, Token der Fertigmeldung); als Gast über /global/feed.
   const FEED = {{if .Feed}}true{{else}}false{{end}};
   const FEED_KINDS = ['fault', 'ticket', 'task', 'maintenance'];
+  const FEED_BOARD = '{{if .Board}}{{.Board.Slug}}{{end}}';
   let feedSession = null; // {key, token} nach geprüfter Karte
   function syncFeed(item){
     if(!FEED || !window.pdhFeed) return;
     const sess = item && feedSession && feedSession.key === itemKey(item) ? feedSession : null;
     let host = document.getElementById('edit-feed');
-    if(!item || item.upcoming || FEED_KINDS.indexOf(item.type_key) < 0 || (!LOGGED_IN && !sess)){
+    if(!item || item.upcoming || FEED_KINDS.indexOf(item.type_key) < 0){
       if(host){ host.pdhFeedKey = null; window.pdhFeed.close(host); }
       return;
     }
@@ -1269,7 +1270,8 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     const key = itemKey(item) + (sess ? '#' + sess.token : '');
     if(host.pdhFeedKey === key && !host.hidden) return; // Aktualisierung desselben Vorgangs: Eingabe nicht stören
     host.pdhFeedKey = key;
-    window.pdhFeed.open(host, item.type_key, item.id, sess ? {token: sess.token} : undefined);
+    // ohne Anmeldung und ohne Karte: Gastansicht über den Link (Infos und Meldungen, Maßnahme und Kommentar)
+    window.pdhFeed.open(host, item.type_key, item.id, sess ? {token: sess.token} : (LOGGED_IN ? undefined : {guest: true, board: FEED_BOARD}));
   }
 
   function closeEditPanel(){

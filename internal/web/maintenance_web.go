@@ -40,7 +40,7 @@ func (h *Handler) maintenanceRoutes(r chi.Router) {
 	r.Post("/maintenance/visits/{id}/move", h.MaintenanceVisitMoveWeb)
 	r.Post("/maintenance/visits/{id}/staff", h.MaintenanceVisitStaffWeb)
 	r.Post("/maintenance/visits/{id}/reset", h.MaintenanceVisitResetWeb)
-	r.Get("/maintenance/tasks/{id}", h.MaintenanceTaskDetail)
+	r.Get("/maintenance/tasks/{id}", h.seenOnOpen("maintenance_task", h.MaintenanceTaskDetail))
 	r.Post("/maintenance/tasks/{id}/start-web", h.MaintenanceTaskStartWeb)
 	r.Post("/maintenance/tasks/{id}/edit-web", h.MaintenanceTaskEditWeb)
 	r.Post("/maintenance/tasks/{id}/delete-web", h.MaintenanceTaskDeleteWeb)

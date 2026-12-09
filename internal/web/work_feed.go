@@ -363,6 +363,7 @@ func (h *Handler) WorkFeed(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, plainErr(err), http.StatusInternalServerError)
 		return
 	}
+	h.markSeenRequest(r, k.Module, id) // Lesebereich aufgeklappt: „Neu“ erlischt (feed_seen.go)
 	w.Header().Set("Cache-Control", "no-store")
 	h.renderFragment(w, "wa-feed", d)
 }

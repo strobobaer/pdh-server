@@ -3,6 +3,11 @@
    Eigene Datei, weil der Leitstand (eigener Seitenkopf, nicht pdh.css) nur diese Regeln braucht.
    Die Spalten stehen ab 760 px Breite des Bausteins nebeneinander (Container, nicht Fenster – der
    Baustein steckt auch in schmalen Fenstern), darunter untereinander. */
+/* Neu auf Kacheln (Abschnitt 7 des Entwurfs): Hintergrund --info-soft und Textmarke, nicht nur Farbe */
+.wa-card.wa-unseen,.dw-li.wa-unseen{background:var(--info-soft)}
+.wa-new-mark{display:inline-block;margin-left:var(--sp-2);padding:0 var(--sp-2);border:1px solid var(--info);border-radius:var(--r-s);background:var(--bg);color:var(--info);font-size:var(--fs-xs);font-weight:600;line-height:1.5;vertical-align:middle}
+.wa-card.wa-unseen{position:relative}
+.wa-card .wa-new-mark{position:absolute;top:var(--sp-1);right:var(--sp-1);margin:0}
 .wa-feed{container-type:inline-size;font-size:var(--fs-sm)}
 .wa-cols{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-4)}
 @container (min-width:760px){.wa-cols{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr)}}

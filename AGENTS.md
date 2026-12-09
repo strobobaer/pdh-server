@@ -2720,6 +2720,28 @@ und 3 drückt bis auf Weiteres der Anwender.
     Zu klären im Entwurf: Grafana kennt keine Abteilungen (heute nur mit `statistics.view`, nie am
     Bildschirmschoner) – Bereichs-Dashboards je Abteilung filtern (Variable) oder nur für Rechte
     überall; Kennzahlen je Bereich mit dem Anwender abstimmen.
+82. **0.82.138 Lesebereich in drei Spalten, neue Meldung als Fenster** (Wunsch des Anwenders
+    09.12.2026; Entwurf `docs/superpowers/specs/2026-12-09-lesebereich-spalten-design.md`,
+    Branch `feature/lesebereich-spalten`, lokal; Migration 272 `record_seen`, kein neues Recht):
+    der Baustein „Meldungen des Vorgangs“ (`work_feed.go`, `feed_columns.go`, `widgets/work_feed.gohtml`,
+    `pdh-feed.js`/`.css`) hat drei Spalten (Infos | Meldungen | Verlauf, Container-Breite ab 760 px),
+    je höchstens x Zeilen (3/5/10/20; eigene Wahl in `users.ui_areas` Feld `feedrows`, Firmenvorgabe
+    `defaults.feed_rows` mit `system.ui_defaults` unter Gestaltung › Lesebereich, sonst 5); „…“ öffnet
+    die Detailseite im passenden Reiter mit geprüftem `?back=` (`feedBackSafe`) und „Zurück“, am
+    Gerät/Leitstand lädt es die Spalte nach (`?all=msgs|hist`); „Neue Meldung“ ist ein Fenster
+    (`dialog`) und schreibt über `POST /work/{kind}/{id}/feed`. Der rechte Lesebereich ab 1200 px, „Weitere
+    laden“ und `?link=1` sind entfallen. **Gerätekonto** (Systembenutzer ohne Personen-Token): nur Maßnahme
+    und Kommentar, Ursache/Lösung 403, Autor = zugewiesene → verantwortliche Person → Gerätekonto mit
+    „(am Gerät …)“, 30/min je Gerät. **Gast über den Link des Leitstands** (`feed_guest.go`,
+    `GET/POST /global/feed/{kind}/{id}`): Infos und Meldungen der vom Leitstand gezeigten Vorgänge, nur
+    Maßnahme und Kommentar, Autor immer „Gast“ (Systembenutzer) mit Marke „über Link, ohne Anmeldung“ im
+    Text (`feedGuestTag`), Firmenschalter `defaults.feed_guest_link` (Vorgabe an), 10/min je Absenderadresse
+    (`easyClient`) und 200/h für alle, Text bis 2000 Zeichen, Adresse nur im Server-Protokoll. **„Neu“ auf
+    Kacheln** (`feed_seen.go`, `GET /work/unseen`, Tabelle `record_seen`): fremde Meldung oder neuer
+    Vorgang seit dem letzten Öffnen (Aufklappen/Detailseite), beim ersten Mal nur jünger als 24 h, Geräte
+    30 min ohne Speicher. Bekannte Grenzen: die Marke „über Link, ohne Anmeldung“ steht nur im Text (eine
+    Spalte `origin` = `guest_link` bräuchte eine Migration); Leitstand-Kacheln für Gäste und Geräte
+    tragen noch keine „Neu“-Marke.
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
 

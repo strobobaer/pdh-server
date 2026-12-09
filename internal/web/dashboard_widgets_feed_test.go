@@ -42,10 +42,10 @@ func TestLeitstandFeed(t *testing.T) {
 		}
 	}
 	guest := renderLeitstandFeed(t, true, false)
-	if strings.Contains(guest, "data-feed") || strings.Contains(guest, `id="edit-feed"`) {
-		t.Error("Gast-Leitstand trägt Attribute des Bausteins")
+	if !strings.Contains(guest, `<section id="edit-feed" data-feed-host`) {
+		t.Error("Gast-Leitstand ohne Wirt: Gäste lesen und ergänzen über /global/feed")
 	}
-	for _, want := range []string{uiURL("pdh-feed.js"), uiURL("pdh-feed.css"), uiURL("tokens.css"), "(!LOGGED_IN && !sess)", "feedSession = {key: itemKey(item), token: result.token}", "ensureHost(editPanel)"} {
+	for _, want := range []string{uiURL("pdh-feed.js"), uiURL("pdh-feed.css"), uiURL("tokens.css"), "{guest: true, board: FEED_BOARD}", "feedSession = {key: itemKey(item), token: result.token}", "ensureHost(editPanel)"} {
 		if !strings.Contains(guest, want) {
 			t.Errorf("Gast-Leitstand ohne %q", want)
 		}

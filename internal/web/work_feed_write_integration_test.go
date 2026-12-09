@@ -337,14 +337,14 @@ func TestWorkFeedSchlusskorrektur(t *testing.T) {
 	e.exec(`UPDATE tickets SET infrastructure_id = $2::uuid WHERE id = $1::uuid`, id, e.infraA)
 	h := feedRouter(e)
 
-	// Codex 7: ?link=1 bleibt im Formular der Antwort
-	req := httptest.NewRequest("POST", "/work/ticket/"+id+"/feed?link=1", strings.NewReader(feedForm("comment", " ").Encode()))
+	// abgewiesene Eingabe: das Fenster „Neue Meldung“ bleibt (wird wieder geöffnet) und nennt den Grund
+	req := httptest.NewRequest("POST", "/work/ticket/"+id+"/feed", strings.NewReader(feedForm("comment", " ").Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("HX-Request", "true")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, withUser(req, u))
-	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "?link=1") || !strings.Contains(rec.Body.String(), "wa-feed-open") {
-		t.Errorf("Verweis bleibt: %d %s", rec.Code, rec.Body.String())
+	if b := rec.Body.String(); rec.Code != 200 || !strings.Contains(b, `data-reopen="1"`) || !strings.Contains(b, "Bitte eine Meldung eingeben.") || !strings.Contains(b, "wa-new-dlg") {
+		t.Errorf("Fenster bleibt mit Grund: %d %s", rec.Code, rec.Body.String())
 	}
 
 	// W4: englische Meldung ohne htmx
