@@ -2720,6 +2720,18 @@ und 3 drückt bis auf Weiteres der Anwender.
     Zu klären im Entwurf: Grafana kennt keine Abteilungen (heute nur mit `statistics.view`, nie am
     Bildschirmschoner) – Bereichs-Dashboards je Abteilung filtern (Variable) oder nur für Rechte
     überall; Kennzahlen je Bereich mit dem Anwender abstimmen.
+
+83. **Direktlinks (gehört zu 0.82.138, zusammen mit Punkt 82 als 0.82.138)** (Wunsch des Anwenders
+    09.12.2026: „einen directlink … als Startseite im Browser auffindbar unter Verwaltung,
+    Einstellungen“): Seite `/admin/direktlinks` (`direktlinks.go`, Register `directLinkDefs`, Vorlage
+    Einstellungen, Recht `system.ui_defaults`, keine Migration, kein neues Recht) mit fertigen
+    Adressen, Kopieren, Öffnen und QR-Code; Grundadresse aus `PDH_PUBLIC_URL`, sonst Schema aus
+    der Verbindung und `Host` der Anfrage (nie `X-Forwarded-Host`). Optionaler Eintrag Betriebsmittelausgabe
+    (`/bm`) erscheint nur, wenn die Route registriert ist (Branch `feature/bm-ausgabe`).
+    Gebaut auf Branch `feature/direktlinks` (lokal). Entwurf
+    `docs/superpowers/specs/2026-12-09-direktlinks-design.md`. Offen: Browserprüfung, Merge mit
+    Punkt 82. Abweichung vom Entwurf: `/display/docs` ist ein JSON-Weg, keine Geräte-Seite, und
+    Infobildschirm und Anlagenterminal teilen die Adresse `/terminal` – ein gemeinsamer Eintrag.
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
 

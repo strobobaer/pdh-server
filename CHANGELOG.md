@@ -10,6 +10,17 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.138] – 2026-12-09
+
+### Neu
+
+- Neue Seite **Verwaltung → Direktlinks**: fertige Adressen für Geräte-Seiten (Leitstand im Vollbild, auch je Tafel, Betriebsmittelausgabe, Anlagenterminal und Infobildschirm, Material buchen, Inventur) zum Eintragen als Startseite im Browser – mit Kopieren, Öffnen, QR-Code und Hinweis, was die Seite braucht.
+- Handbuch: „Startseite am Gerät einrichten“ im Kapitel Administration, samt Kiosk-Start für Edge.
+
+### Sicherheit
+
+- Die Adressen entstehen nur aus der eingestellten öffentlichen Adresse oder dem Namen der eigenen Anfrage; ein mitgeschickter Weiterleitungs-Name wird nicht übernommen. Im Link steht nie ein Kennwort oder Token. Die Seite braucht das Recht „Oberfläche: Vorgaben für Firma und Rollen“.
+
 ## [0.82.135] – 2026-12-09
 
 ### Neu

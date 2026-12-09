@@ -98,7 +98,7 @@ var pageTemplateOf = map[string]pageTemplate{
 	"help": tplDetail,
 	// Einstellungen
 	"core": tplEinst, "serverconfig": tplEinst, "network": tplEinst, "tailnet": tplEinst, "backup": tplEinst, "roles": tplEinst,
-	"cleanup": tplEinst, "ui-catalog": tplEinst, "saver-device": tplEinst,
+	"cleanup": tplEinst, "direktlinks": tplEinst, "ui-catalog": tplEinst, "saver-device": tplEinst,
 	// Planung
 	"shifts": tplPlanung, "calendar": tplPlanung,
 	// Baum

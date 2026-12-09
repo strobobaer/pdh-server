@@ -3158,7 +3158,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "versions") "Can" $can)}}
 </section>
 
-<section class="hb-ch" id="admin" data-title="Administration" data-pages="roles icons ui-catalog ui-layout pki core-settings services service services-admin mcp mcp-proposals">
+<section class="hb-ch" id="admin" data-title="Administration" data-pages="roles icons ui-catalog ui-layout direktlinks pki core-settings services service services-admin mcp mcp-proposals">
   <h2><i class="ti ti-settings"></i> Administration</h2>
   <div class="hb-howto" id="hb-rolestree"><b><i class="ti ti-shield-lock"></i> Rollen und Rechte (neue Oberfläche)</b>
     <ol class="hb-steps">
@@ -3379,6 +3379,15 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>In der neuen Oberfläche schaltest du im Band <b>Seitenaufbau</b> zwischen <b>Detail daneben</b> und <b>Nur Liste</b> um.</li>
     </ol>
     Der Bereich richtet sich nach <b>Menü zuordnen</b> auf der Seite <b>Gestaltung</b>. In der neuen Oberfläche zeigt der Seitentitel die Vorlage beim Darüberfahren mit der Maus (am Touchgerät nicht).</div>
+  <h3 id="direktlinks"><i class="ti ti-link"></i> Direktlinks: Startseite am Gerät einrichten</h3>
+  <p>Ein Rechner an der Ausgabe, ein Wandbildschirm oder ein Tablet soll beim Start des Browsers gleich die richtige PDH-Seite zeigen – ohne Menü und ohne Suchen. Die Seite <b>Verwaltung → Direktlinks</b> (im Einstellbaum unter <b>Betrieb &amp; Geräte</b>) listet die fertigen Adressen: Leitstand im Vollbild (auch je gespeicherter Tafel), Betriebsmittelausgabe (sobald vorhanden), Anlagenterminal und Infobildschirm, Material buchen und Inventur. Im Link steht nie ein Kennwort oder Token; ob jemand die Seite benutzen darf, entscheidet die Seite selbst.</p>
+  <div class="hb-howto"><b><i class="ti ti-link"></i> So geht's: Startseite am Gerät einrichten</b>
+    <ol class="hb-steps">
+      <li><b>Verwaltung → Direktlinks</b> öffnen (Recht „Oberfläche: Vorgaben für Firma und Rollen“).</li>
+      <li>Bei der gewünschten Seite <b>Kopieren</b> wählen – am Tablet den QR-Code scannen.</li>
+      <li>Am Gerät im Browser die Adresse als Startseite eintragen (Edge, Chrome und Firefox: Einstellungen → Start bzw. Startseite). Für einen Wandbildschirm im Vollbild: <code>msedge --kiosk &lt;Adresse&gt; --edge-kiosk-type=fullscreen</code>.</li>
+    </ol>
+    Der Hinweis an jeder Karte nennt, was die Seite braucht: keine Anmeldung (Leitstand), Anmeldung oder Karte, oder die Terminal-Kopplung. Fehlt die feste Adresse (<code>PDH_PUBLIC_URL</code>), stammt sie aus dem Aufruf der Seite – dann die Seite über die Adresse öffnen, die auch das Gerät benutzt.</div>
   <h3 id="hb-login-schutz"><i class="ti ti-shield-lock"></i> Schutz der Anmeldung</h3>
   <p>Jeder Weg, auf dem ein Passwort geprüft wird, geht durch dieselbe Prüfung: die Anmeldeseite, die Anmeldung während der Wartung, die Override-Anmeldung am Systembenutzer, „Mein Konto → Passwort ändern“ (das aktuelle Passwort), die Passwort-Anmeldung am Anlagenterminal und die Anmeldung an der Schnittstelle (<code>/api/v1/users/login</code>). So kann niemand durch einen anderen Weg ungebremst Passwörter durchprobieren.</p>
   <ul>

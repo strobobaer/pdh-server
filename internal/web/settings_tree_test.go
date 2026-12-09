@@ -158,6 +158,7 @@ func TestSettingsLeafMatch(t *testing.T) {
 		{"/core/fieldsets", "", "page:fieldsets", true},
 		{"/admin/dienste/123", "", "nav:services-admin", true},
 		{"/admin/gestaltung/seitenaufbau", "", "nav:ui-layout", true},
+		{"/admin/direktlinks", "", "nav:direktlinks", true},
 		{"/admin/gestaltung", "", "nav:ui-catalog", true},
 		{"/admin/backup", "", "nav:backup", true},
 		{"/admin/backupx", "", "", false},
@@ -387,7 +388,7 @@ func TestSettingsTreeGroupsLiteral(t *testing.T) {
 		{"g:netzwerk", "Netzwerk & Fernzugang", []string{"nav:network", "nav:tailnet", "srv:vpn", "srv:cloudflare", "srv:unifi", "srv:omada", "srv:snmp"}},
 		{"g:anbindungen", "Anbindungen", []string{"srv:microsoft", "page:microsoft", "srv:nextcloud", "srv:copilot", "srv:translate", "page:grafana", "page:drives", "srv:esppdh", "nav:services-admin"}},
 		{"g:updates", "Updates & Sicherung", []string{"core:updates", "core:betriebssystem", "core:nextcloud", "srv:system", "nav:backup", "nav:cleanup"}},
-		{"g:betrieb", "Betrieb & Geräte", []string{"core:ruestzeiten", "core:stillstaende", "core:zeiterfassung", "core:terminal", "core:leitstand", "srv:faults", "nav:leitstaende", "nav:terminal-slides", "nav:kiosk", "nav:appdevices", "nav:printers"}},
+		{"g:betrieb", "Betrieb & Geräte", []string{"core:ruestzeiten", "core:stillstaende", "core:zeiterfassung", "core:terminal", "core:leitstand", "srv:faults", "nav:leitstaende", "nav:terminal-slides", "nav:kiosk", "nav:direktlinks", "nav:appdevices", "nav:printers"}},
 		{"g:stammdaten", "Stammdaten & Gestaltung", []string{"nav:costcenters", "nav:categories", "page:fieldsets", "nav:icons", "nav:ui-catalog", "nav:ui-layout", "nav:saver-device"}},
 	}
 	if len(settingsGroups) != len(want) {
