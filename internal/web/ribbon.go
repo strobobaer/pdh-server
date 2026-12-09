@@ -166,6 +166,28 @@ func ribbonFor(b *BaseData) []ribbonTab {
 			tabs = append(tabs, t)
 		}
 	}
+	if b.Rail.Current == "dienste" { // je Dienst ein Band (Verweis), dazu die Update-Seiten
+		for _, s := range b.ServiceList {
+			t := ribbonTab{Key: "svc-" + s.ID, Label: s.Name, Band: true, Href: "/dienste/" + s.ID}
+			if !s.Embed {
+				t.Href, t.External = s.URL, true
+			}
+			if b.Page == "service" && strings.EqualFold(b.reqPath, "/dienste/"+s.ID) {
+				t.Selected, pageTab = true, true
+			}
+			tabs = append(tabs, t)
+		}
+		var upd []ribbonItem
+		for _, k := range []string{"core", "serverconfig", "backup"} {
+			if d, ok := navDefByKey(k); ok && d.show(b) {
+				it := navItemFor(b, d)
+				upd = append(upd, ribbonItem{Key: "upd-" + k, Label: it.Label, Icon: "ti-refresh", Href: it.Href})
+			}
+		}
+		if len(upd) > 0 {
+			tabs = append(tabs, ribbonTab{Key: "updates", Label: l("Updates"), Groups: []ribbonGroup{{Label: l("Updates"), Items: upd}}})
+		}
+	}
 	// Vorgangsseite ohne passenden Bereichsreiter (z. B. nur beteiligt, ohne Menüeintrag):
 	// eigener Reiter der Seite, sonst fehlte das Band – die Reiterleiste der Detailseite
 	// ist im Baum-Modus ausgeblendet (work_ribbon.go).

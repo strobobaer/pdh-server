@@ -10,10 +10,21 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.145] – 2026-12-09
+
+### Neu
+- Im Bereich „Dienste“ steht im neuen Rahmen jeder Dienst als eigenes Band im Menüband, dazu ein Band „Updates“ mit Verweisen auf Core-Einstellungen, Server-Einstellungen und Datensicherung.
+- Nextcloud erscheint in der Übersicht „Dienste“ auch dann, wenn noch kein Dienst eingetragen ist.
+
+### Geändert
+- Als eigene Dienste hinter der PDH-Anmeldung sind jetzt auch /pgadmin, /code und /n8n erlaubt (bisher nur /grafana). Sie laufen wie bisher schon beim direkten Aufruf in derselben Origin hinter der PDH-Anmeldung; neu ist nur das Einbetten im mittleren Feld.
+
 ## [0.82.144] – 2026-12-09
 
 ### Behoben
-- Der Zeit-Baustein an IT-Gerät und Vorgängen lädt jetzt auch am Handy; er blieb dort auf 
+- Der Zeit-Baustein an IT-Gerät und Vorgängen lädt jetzt auch am Handy; er blieb dort auf „Wird geladen …“ stehen.
+
+## [0.82.143] – 2026-12-09
 
 ### Neu
 - An jeder Anlage (auch Fahrzeug und Anhänger), jedem IT-Gerät und jedem Vorgang (Störung, Ticket, Aufgabe, Wartungsauftrag) siehst du die gebuchte Zeit: Summe, Verlauf je Monat, Aufteilung nach Ziel und Person, Einzelbuchungen und CSV-Export.

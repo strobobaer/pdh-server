@@ -38,7 +38,7 @@ type uiService struct {
 // serviceSelfPaths: eigene Pfade, die als Dienst erlaubt sind. Sie laufen in derselben
 // Origin wie das PDH (mit seiner Anmeldung) – deshalb nur Dienste, die das PDH selbst
 // hinter seiner Anmeldung bereitstellt (Grafana, Entwurf 10.5), keine beliebigen Pfade.
-var serviceSelfPaths = []string{"/grafana"}
+var serviceSelfPaths = []string{"/grafana", "/pgadmin", "/code", "/n8n"}
 
 // serviceURL: https- oder http-Adressen fremder Server (ohne Zugangsdaten) oder einer der
 // eigenen Pfade aus serviceSelfPaths. Leer- und Steuerzeichen sind nie erlaubt (ein Tab
@@ -217,6 +217,20 @@ func (h *Handler) ServicesPage(w http.ResponseWriter, r *http.Request) {
 	var ok bool
 	d.Services, ok = h.visibleServices(r)
 	d.ReadErr = !ok
+	// Nextcloud aus den Server-Einstellungen gehört immer in die Übersicht, auch wenn
+	// noch kein Dienst eingetragen ist (kein zweiter Eintrag, wenn dieselbe Adresse
+	// schon als Dienst steht).
+	if nc := nextcloudLink(); nc != "" && ok {
+		have := false
+		for _, s := range d.Services {
+			if s.URL == nc {
+				have = true
+			}
+		}
+		if !have {
+			d.Services = append([]uiService{{Name: "Nextcloud", URL: nc, Icon: "ti-cloud"}}, d.Services...)
+		}
+	}
 	h.render(w, "services", d)
 }
 

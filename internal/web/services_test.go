@@ -10,10 +10,10 @@ import (
 // Dienste im Mittelrahmen (0.82.90).
 
 func TestServiceURL(t *testing.T) {
-	ok := []string{"https://grafana.example.org/d/x", "/grafana", "/grafana/d/abc?x=1", "http://10.0.0.5:3000/",
+	ok := []string{"https://grafana.example.org/d/x", "/grafana", "/pgadmin/", "/code/", "/n8n/", "/n8n/workflow/1?x=1", "/grafana/d/abc?x=1", "http://10.0.0.5:3000/",
 		"/grafana/d/x?from=a/.b", "https://xn--ber-goa.example/", "http://[2001:db8::1]:3000/"}
 	bad := []string{"", "javascript:alert(1)", "//evil.example", "ftp://x", "https://user:pw@host/", "/a" + string(rune(92)) + "b", "https://",
-		"/admin/users", "/grafanax", "/" + string(rune(9)) + "/evil.example", "https://ex ample.org",
+		"/admin/users", "/grafanax", "/codex", "/n8nx/", "/pgadmin4", "/code/../admin", "/" + string(rune(9)) + "/evil.example", "https://ex ample.org",
 		"/grafana/../admin", "/grafana/%2e%2e/admin", "/grafana/x%2Fy", "https://a" + string(rune(0x2028)) + "b.org",
 		"https://" + string(rune(0xfc)) + "ber.example/", "http://0x0a.0.0.15/", "http://167772175/", "https://a..b/",
 		"https://" + string(rune(0x212a)) + "pdh.example/", "http://a.0xf/", "http://a.0x/"}

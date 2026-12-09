@@ -139,7 +139,7 @@ var navDefs = []navDef{
 
 	{navItem{"help", "/help", "ti-book", "Handbuch", "help", false}, "links", always},
 	// Dienste im Mittelrahmen (services.go): nur mit Recht und eingetragenem Dienst
-	{navItem{"services", "/dienste", "ti-apps", "Dienste", "services", false}, "links", func(b *BaseData) bool { return b.CanServices && b.HasServices }},
+	{navItem{"services", "/dienste", "ti-apps", "Dienste", "services", false}, "links", func(b *BaseData) bool { return b.CanServices && (b.HasServices || nextcloudLink() != "") }},
 	{navItem{"services-admin", "/admin/dienste", "ti-apps", "Dienste verwalten", "services-admin", false}, "admin", func(b *BaseData) bool { return b.CanServicesAdmin }},
 	// KI-Zugang (MCP, mcp_tokens.go): eigene Zugangsschlüssel bzw. alle (mcp.admin)
 	{navItem{"mcp", "/mcp-zugang", "ti-plug-connected", "KI-Zugang (MCP)", "mcp", false}, "admin", needs(permMCPUse, permMCPAdmin)},

@@ -108,6 +108,7 @@ type BaseData struct {
 	CanSync                bool         // Nav-Link "Abgleich" anzeigen (sync.view)
 	CanServices            bool         // Bereich „Dienste“ (services.view, services.go)
 	HasServices            bool         // mindestens ein Dienst für die Rolle eingetragen
+	ServiceList            []uiService  // die Dienste, die die Person sieht (Bänder im Bereich Dienste)
 	CanServicesAdmin       bool         // Dienste verwalten (services.admin)
 	CanDataNet             bool         // Nav-Link "Datennetz" anzeigen (datanet.view)
 	CanDirectoryEdit       bool         // „+“ am Hersteller-/Lieferanten-Auswahlfeld (directory.edit, directory_picker.gohtml)
@@ -1911,7 +1912,8 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 	b.coreSec = h.coreSectionsFor(r, &b)
 	b.CanCoreSettings = coreSectionsAny(b.coreSec)
 	if b.CanServices {
-		b.HasServices = h.hasVisibleServices(r.Context(), string(u.Role))
+		b.ServiceList, _ = h.visibleServices(r) // je Dienst ein Band im Menüband (ribbon.go)
+		b.HasServices = len(b.ServiceList) > 0
 	}
 	b.Nav = buildNav(&b, h.userNavLayout(r.Context(), u.ID))
 	b.Mirror = h.mirrorBanner(r)
