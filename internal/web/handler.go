@@ -109,6 +109,7 @@ type BaseData struct {
 	HasServices            bool         // mindestens ein Dienst für die Rolle eingetragen
 	CanServicesAdmin       bool         // Dienste verwalten (services.admin)
 	CanDataNet             bool         // Nav-Link "Datennetz" anzeigen (datanet.view)
+	CanDirectoryEdit       bool         // „+“ am Hersteller-/Lieferanten-Auswahlfeld (directory.edit, directory_picker.gohtml)
 	CanExport              bool         // Nav-Link "Export" anzeigen
 	CanChat                bool         // Chat-Navigation, Ungelesen-Zaehler und "Im Chat teilen"
 	CanBackup              bool         // Nav-Link "Datensicherung"
@@ -675,6 +676,23 @@ func (h *Handler) Routes() chi.Router {
 	// Lieferschein scannen / Bauteil erkennen (part_scan.go, part_scan_web.go)
 	r.Get("/inventory/scan", h.InventoryScanPage)
 	r.Get("/inventory/movements", h.InventoryMovementsPage) // Lagerbewegungen (stock_movements_list.go)
+	// Messmittel und Kalibrierung (gauges.go, gauges_detail.go; Rechte je Route in perm_gate.go)
+	r.Get("/gauges", h.GaugesPage)
+	r.Get("/gauges/new", h.GaugeNewPage)
+	r.Post("/gauges", h.GaugeSaveWeb)
+	r.Post("/gauges/kinds", h.GaugeKindAddWeb)
+	r.Get("/gauges/{id}", h.GaugePage)
+	r.Get("/gauges/{id}/brief", h.GaugeBrief)
+	r.Post("/gauges/{id}/edit", h.GaugeSaveWeb)
+	r.Post("/gauges/{id}/delete", h.GaugeDeleteWeb)
+	r.Post("/gauges/{id}/calibrate", h.GaugeCalibrateWeb)
+	r.Post("/gauges/{id}/ticket", h.GaugeTicketWeb)
+	r.Post("/gauges/{id}/issue", h.GaugeIssueWeb)
+	r.Post("/gauges/{id}/return", h.GaugeReturnWeb)
+	r.Post("/gauges/{id}/send", h.GaugeSendWeb)
+	r.Post("/gauges/{id}/receive", h.GaugeReceiveWeb)
+	r.Post("/gauges/{id}/retire", h.GaugeRetireWeb)
+	r.Get("/gauges/{id}/files/{aid}", h.GaugeFileWeb) // Kalibrierschein (privat, nur hier)
 	r.Get("/inventory/book", h.MaterialBookPage)            // Material buchen (material_book.go)
 	r.Get("/inventory/book/part", h.MaterialBookPartWeb)    // Teil suchen oder scannen
 	r.Get("/inventory/book/once", h.MaterialBookOnceWeb)    // schon gebucht? (eigene Einmal-Kennung)
@@ -734,6 +752,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/inventory/{id}/master", h.PartMasterSaveWeb)
 	r.Get("/inventory/{id}/booking", h.PartBookingRedirect) // alte Adresse (Etiketten-QR) → Material buchen (material_book.go)
 	r.Post("/inventory/{id}/kanban", h.PartKanbanSaveWeb)
+	r.Post("/inventory/{id}/used-in", h.PartUsedInSaveWeb) // Anlagen am Ersatzteil eintragen (asset_links_part.go)
 	// Beschaffung & Einkauf: Kanban, Bestellvorschlag, Rahmenverträge (kanban.go, procurement.go)
 	r.Get("/procurement", h.ProcurementPage)
 	r.Post("/procurement/order", h.ProcurementOrderWeb)
@@ -817,6 +836,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/plant-watch/{id}/delete", h.PlantWatchDeleteWeb)
 	r.Post("/plant-watch/{id}/toggle", h.PlantWatchToggleWeb)
 	r.Get("/infrastructure/{id}", h.InfraDetail)
+	r.Get("/infrastructure/{id}/gauges", h.InfraGaugesWeb) // Reiter „Messmittel“ (gauges_detail.go)
 	r.Get("/infrastructure/{id}/esppdh", h.InfraESPPDHWeb) // Reiter „ESPPDH“ (htmx, alle 10 s)
 	r.Get("/infrastructure/company", h.CompanyPanelWeb)    // Reiter „Firma“: Firmenstammdaten
 	r.Post("/infrastructure/company", h.CompanySaveWeb)
@@ -827,6 +847,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/infrastructure/{id}/history", h.InfraHistoryWeb)
 	r.Get("/infrastructure/{id}/history.csv", h.InfraHistoryCSV)
 	r.Get("/infrastructure/{id}/records", h.InfraRecordsWeb)
+	r.Get("/infrastructure/{id}/documents", h.InfraDocsWeb)
 	r.Post("/infrastructure/{id}/comments", h.InfraCommentAddWeb)
 	r.Post("/infrastructure/{id}/comments/{commentId}/edit", h.InfraCommentEditWeb)
 	r.Post("/infrastructure/{id}/comments/{commentId}/pin", h.InfraCommentPinWeb)
@@ -1813,6 +1834,7 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		CanServices:            h.rbac.HasPermissionForUser(u.ID, string(u.Role), permServicesView),
 		CanServicesAdmin:       h.rbac.HasPermissionForUser(u.ID, string(u.Role), permServicesAdmin),
 		CanDataNet:             h.rbac.HasPermissionForUser(u.ID, string(u.Role), permDataNetView),
+		CanDirectoryEdit:       h.rbac.HasPermissionForUser(u.ID, string(u.Role), "directory.edit"),
 		CanExport:              h.rbac.HasPermissionForUser(u.ID, string(u.Role), "export.read"),
 		CanChat:                u.ID != "" && h.rbac.HasPermissionForUser(u.ID, string(u.Role), "chat.use"),
 		Brand:                  brand,

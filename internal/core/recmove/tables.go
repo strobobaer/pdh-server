@@ -42,6 +42,7 @@ var fkRefs = []fkRef{
 	{"energy_threshold_state", "ticket_id", "gesperrt (Alarmzustand)"},
 	{"it_net_alarm_state", "ticket_id", "gesperrt (Alarmzustand)"},
 	{"app_requests", "ticket_id", "gesperrt (App-Anfrage)"},
+	{"gauge_calibrations", "ticket_id", "gesperrt (Ticket aus einer Kalibrierung)"},
 }
 
 // polyRef: Tabelle mit Typ- und ID-Spalte (ohne Fremdschlüssel).

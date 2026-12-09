@@ -2680,12 +2680,31 @@ und 3 drückt bis auf Weiteres der Anwender.
     die Störungsliste keinen Lesebereich (so gewollt, ab 1200 px). Offen: 10.10.0.202 (Anwender,
     mit Sicherung). Nicht umgesetzt: Cockpit-Widgets (haben keine Vorgangsliste), Rüstzeiten.
 75. **Betriebsmittel Teil 1 = 0.82.132** (Entwurf `docs/superpowers/specs/2026-12-08-betriebsmittel-design.md`, Plan `docs/superpowers/plans/2026-12-08-betriebsmittel-teil1.md`, Branch `feature/betriebsmittel`, lokal; Migrationen 264 (Typen), 265 (Recht `fieldsets.options`, „+“ an Auswahlfeldern), 266 (`asset_links`, Feldsätze); vorher 263–265, umnummeriert weil main 263_work_comments hat; kein weiteres neues Recht): acht neue Anlagentypen, Reiter je Typgruppe, `?new=<Typ>`, Verknüpfungen Standort/„Gehört zu“/„Versorgt“ mit Sicht je Ende, Reiter „Verknüpfungen“ mit Gegenrichtung, vier mitgelieferte Feldsätze, Handbuch mit Skizze; Ersatzteile am Gerät (`uses_part` mit Menge und Einbauort, Teile-Suche `GET /infrastructure/{id}/parts-search`, `pdh-usespart.js`; Rechte `infrastructure.edit` am Gerät und Lagersicht auf das Teil) und „Verwendet in“ auf der Teileseite. origin/main (0.82.131) eingearbeitet. Schlussprüfung: je Aufgabe ein Prüfer, Codex drei Runden (Freigabe in Runde 3). Festlegungen (Ledger `.superpowers/sdd/2026-12-08-betriebsmittel-teil1/`): „verfügbar“ = `stock_qty`, weil Reservierungen schon abgebucht sind; Pfad im Picker mit Vorfahren anderer Abteilungen wie überall (Bestand); Sperren `FOR KEY SHARE` am Ziel, `FOR NO KEY UPDATE` am Gerät, Advisory-Sperre zuerst; `fieldsets.options` nur aus Rechten überall. **Auf `main`** (08.12.2026, Merge `9401b769`) und dem Testverbund (beide 0.82.132, Migration 266, aktiv `pdh` .14); im Browser abgenommen (44 Ansichten, Fiori/Fluent, hell/dunkel, 390/1366 px, dazu klassisch; anlegen mit `?new=`, Standort mit Gegenseite, Kreis abgelehnt, Ersatzteil am Schlauch mit „Verwendet in“, „+“ an der Bauform; kein Überlauf, keine Konsolenfehler; Testdaten entfernt, Prüfkonto gesperrt). Kleinbefund: Reiter „Verwendung“ der Teileseite zählt nur Vorgänge, nicht „Verwendet in“. Offen: 10.10.0.202 (Anwender, mit Sicherung), Teil 2–4 und Schritt B, Umstellen aller übrigen Auswahlfelder auf das „+“ (Bestandsaufnahme 08.12.2026: rund 15 Felder mit „+“ – Kostenstelle, Hersteller/Lieferant/Servicepartner, Feldsatz-Werte –, rund 140 Auswahlen und 50 Anlagen-Auswahlen ohne; das „+“ bei Hersteller/Lieferant/Servicepartner erscheint auch ohne Recht `directory.edit`).
-76.–78. In Arbeit (09.12.2026, je eigener Branch; Einträge kommen mit dem Merge): 0.82.133 Anlagen am
-    Ersatzteil wählen, Stückzahl optional mit Vorgabe 1, „+“ bei Hersteller/Lieferant/Servicepartner nur
-    mit `directory.edit` (`feature/teil-verwendung`, Migration 267); 0.82.134 Dokumente an der Anlage als
-    Baum Art › Unteranlage › Datum (`feature/dokumente-baum`, Migration 268); 0.82.135 Messmittel und
-    Kalibrierung (`feature/messmittel`, Migration 269, Rechte `gauges.*`). Entwurf Betriebsmittelausgabe
-    (0.82.136, Migration 270, Rechte `bm.*`) wartet auf Bestätigung.
+76. **0.82.133 Anlagen am Ersatzteil wählen, Menge freiwillig, „+“ nur mit Recht** (Wunsch des Anwenders 09.12.2026: im Materialstamm unter „Verwendung“ mehrere Anlagen wählen, verbaute Stückzahl optional; Zusatz: neue Zeilen mit 1 vorbelegt, leer = ohne Menge). Gebaut auf Branch `feature/teil-verwendung` (lokal, ab 0.82.132; **Migration 267** `267_asset_links_qty_optional`: CHECK `asset_links_qty` erlaubt bei `uses_part` NULL oder > 0; kein neues Recht). Teileseite Reiter „Verwendung“: Karte „Verwendet in“ mit Anlagenbaum-Auswähler (`pdh-usedin.js`), jede Wahl wird eine Zeile (Menge 1, Einbauort), ein Speichern `POST /inventory/{id}/used-in` (`asset_links_part.go`, `savePartUses` teilt `saveAssetUses`; Recht `infrastructure.edit` je Anlage mit `hasPermRec`, Bau-Sperre, Geräte sortiert `FOR NO KEY UPDATE`, dann Teil `FOR KEY SHARE`; Rechte-Regel im Gate „irgendwo“). Menge leer = NULL überall (`parseLinkQty`, `sameNumber`, Stand-beim-Öffnen, Historie „ohne Menge“). Das „+“ des `directory-picker` erscheint nur mit `directory.edit` (`BaseData.CanDirectoryEdit`, Aufrufer übergeben `"CanAdd" $.CanDirectoryEdit`). Handbuch, Änderungsprotokoll und Übersetzungen nachgezogen. Codex eine Runde: Befund „Weiterleitung statt 409/403“ verworfen (Formular meldet wie die Anlagenseite per Weiterleitung mit Text); geparkt (klein): Zeilen-ID einer inzwischen unsichtbaren Anlage verrät deren Fortbestand; über 300 sichtbare Zuordnungen lassen sich nicht mehr speichern (Grenze `used_shown`). **Auf `main`** (09.12.2026, Merge `e892e532`) und dem Testverbund (beide Server 0.82.133, Migration 267, aktiv jetzt `pdh-server` 10.10.0.17). Im Browser abgenommen: Testteil, zwei Anlagen über den Baum gewählt (beide mit 1 vorbelegt), eine Menge geleert, gespeichert → in der Datenbank 1 und NULL; 30 Ansichten (Fiori/Fluent, hell/dunkel, 390/1366 px, klassisch) ohne Überlauf, Konsolen- oder HTTP-Fehler; Testdaten entfernt, Prüfkonto gesperrt. Kleinbefunde: Reiter heißt weiter „Verwendung 0“ (zählt nur Verbräuche, nicht die Anlagen); Platzhalter „Menge (freiwillig)“ im schmalen Feld abgeschnitten. Nicht im Browser gesehen: „+“ ohne `directory.edit` (nur automatisch getestet). Offen: 10.10.0.202 (Anwender, mit Sicherung).
+77. **0.82.134 Dokumente der Anlage als Baum** (Wunsch des Anwenders 09.12.2026, Entwurf
+    `docs/superpowers/specs/2026-12-09-dokumente-baum-design.md`, „passt“; Branch
+    `feature/dokumente-baum`, Stand: gebaut, lokal; Migration 268 `268_attachment_protocol_kind`
+    – Wartungsprotokolle bekommen `attachments.doc_kind = 'protocol'`, vorhandene über die
+    Beschriftung nachgetragen; kein neues Recht): Reiter „Dokumente“ der Anlage zeigt unter der
+    Bilderleiste einen Baum Art (Protokoll, Foto, Datenblatt, Handbuch, Sonstige) › (Unter-)Anlage
+    mit Pfad › Datei, neueste zuerst; Quellen sind die Anhänge der Anlage samt Unteranlagen und
+    ihrer Störungen, Tickets, Aufgaben, Wartungsaufträge und Rüstzeiten (Sicht wie im Reiter
+    „Vorgänge“: `infraRecordsCTE`, Abteilung, Bau-Sperre, Ansichtsrecht der Art; eine Abfrage, keine
+    Prüfung je Datei). Weg `GET /infrastructure/{id}/documents` (`infra_documents.go`, Vorlage
+    `widgets/infra_documents.gohtml`), Filter Art, Von/Bis, Dateiname, Reihenfolge, „Weitere laden“
+    je Art mit Seitenmarke (200 je Schritt). Das Protokoll am Auftrag wird ausgeblendet, wenn die
+    Kopie an der Anlage sichtbar ist (eindeutig über `attachments.protocol_task_id`, ebenfalls
+    Migration 268; ältere Protokolle nur bei eindeutigem Paar nachgetragen). Nach dem Hochladen lädt
+    der Baum neu. Codex drei Runden (keine Doppelten nach Name und Größe, Tagesgrenzen in Ortszeit,
+    „Weitere laden“ ohne Doppelte, Nachtrag der Migration eng gefasst). Geparkt: Anhänge von
+    Stillständen gibt es nicht; Dateien öffnen über `/uploads/…` wie die Bilderleiste; im Pfad einer
+    sichtbaren Unteranlage stehen Namen der Vorfahren (Bestand). **Auf `main`** (09.12.2026, Merge
+    `dcbfdfc3`) und dem Testverbund (beide 0.82.134, Migration 268, aktiv `pdh` .14). Im Browser
+    abgenommen (10 Ansichten: neuer Rahmen Fiori/Fluent, hell/dunkel, 390/1366 px, dazu klassisch):
+    Baum mit Unteranlage, Ticket-Anhang, Herkunft, neueste zuerst, Filter nach Dateiname; kein
+    Überlauf, keine Konsolen- oder HTTP-Fehler; Testdaten entfernt, Prüfkonto gesperrt. Offen:
+    10.10.0.202 (Anwender, mit Sicherung).
+78. **Messmittel und Kalibrierung = 0.82.135** (Entwurf `docs/superpowers/specs/2026-12-09-messmittel-design.md`, Branch `feature/messmittel`; Migration 269 `269_gauges`; Rechte `gauges.view`, `gauges.edit`, `gauges.issue`, `gauges.calibrate`, `gauges.admin`, Kategorie „Messmittel“; Rechte aus den Lager-Rechten der Rollen übernommen, nicht die der einzelnen Personen). Teil 1: Stamm (`gauge_kinds`, `gauges`, `gauge_calibrations`, `gauge_moves`, Sicht `gauge_department`), zehnter Bereich „Messmittel“, Liste mit Kurzansicht, Detailseite, Reiter „Messmittel“ an der Anlage, Strg+K. Teil 2: Kalibrierung mit Schein (privat, `/gauges/{id}/files/{aid}`), Frist = Datum + Intervall, Fristen-Lauf alle 6 h mit genau einer Aufgabe je Messmittel (`calib_task_id`, `gauges_job.go`), Widget „Fällige Messmittel“, Ticket bei „außerhalb der Toleranz“. Teil 3: Ausgeben (Person oder RFID-Karte), Zurücknehmen, Versenden an die Kalibrierstelle, Zurück ohne Kalibrierung, Ausmustern (`gauges_move.go`, alles unter Zeilensperre, Historie in `gauge_moves`). Handbuch-Kapitel `messmittel`. Festlegungen: gesperrt = Frist abgelaufen (ohne Frist nicht gesperrt); Versand nur aus „verfügbar“; ein von Hand geschlossener Fristen-Auftrag wird nicht neu angelegt, bis kalibriert oder ausgemustert; Löschen nur `gauges.admin` (endgültig). Codex drei Runden (Freigabe in Runde 3; dabei: Ticket aus der Kalibrierung nur mit `gauges.calibrate` und `tickets.edit` an der Anlage, ohne Anlage in der Abteilung des Messmittels, für genau die angezeigte Kalibrierung über `calibration_id`, je Kalibrierung höchstens ein Ticket über `gauge_calibrations.ticket_id`; Einzelrechte der Personen mit übernommen; Nummern `MM-00001` über `gauge_next_number()`). Ein geändertes Intervall gilt ab der nächsten Kalibrierung. Meldetexte (Erfolg/Fehler) nur deutsch. Umwandeln eines Tickets aus einer Kalibrierung ist gesperrt (`recmove`). **Auf `main`** (09.12.2026, Merge `db0d04bf`) und dem Testverbund (beide 0.82.135, Migration 269, fünf `gauges`-Rechte bei admin, aktiv `pdh-server` .17). Offen: Browserprüfung, 10.10.0.202 (Anwender, mit Sicherung).
 79. **Grafana-Statistiken für alle Bereiche** (Wunsch des Anwenders 09.12.2026: „für alle einzelnen
     bereiche brauchen wir noch grafana statistiken die wie das vorhandene auswählbar sind“; nicht
     begonnen, erst Entwurf). Bestand: Seite Statistik (`internal/web/grafana.go`, Tabelle
@@ -2702,15 +2721,22 @@ und 3 drückt bis auf Weiteres der Anwender.
     überall; Kennzahlen je Bereich mit dem Anwender abstimmen.
 80. **Betriebsmittelausgabe = 0.82.136** (Entwurf
     `docs/superpowers/specs/2026-12-09-betriebsmittelausgabe-design.md`, vom Anwender am 09.12.2026
-    bestätigt; Branch `feature/bm-ausgabe`, lokal; Migration 270, Rechte `bm.issue`, `bm.order`,
+    bestätigt; Branch `feature/bm-ausgabe`; Migration 270, Rechte `bm.issue`, `bm.order`,
     `bm.approve`, `bm.admin`). Seite `/bm` (`internal/web/bm.go`, `web/templates/bm.gohtml`), Kern
     `internal/modules/inventory/bm_issue.go` (Ausgabe/Rückgabe/Zu- und Abgang, je Position Lagerbewegung
     plus Zeile in `bm_issues`, eine Transaktion). Teil 1 Ausgabestelle (`storage_nodes.issue_point`,
     Haken `spare_parts.returnable`), Teil 2 Terminal-Lager mit Min/Max und `fn_bm`, Teil 3 Bestellung als
     Umbuchungsauftrag mit Freigabe, Min/Max-Automatik und Übersicht – Stand siehe Bericht des Baus.
     Teil 2 gebaut (`internal/web/bm_terminal.go`: Reiter „Terminal-Lager“, `/bm/store`, `/bm/levels`,
-    `/bm/terminal`; Terminal sieht nur sein Lager und nur Ausgabe/Rückgabe). Offen:
-    Merge, Testverbund, Browserprüfung, 10.10.0.202 (Anwender, mit Sicherung).
+    `/bm/terminal`; Terminal sieht nur sein Lager und nur Ausgabe/Rückgabe). **Teil 3 ist nicht
+    gebaut** (Bestellung mit Freigabe, Min/Max-Automatik). Codex vier Runden; Festlegungen: offene
+    Menge, „Wer hat noch was“ und Rückgabe je Ausgabestelle; Karteninhaber einmal je Anfrage (beendete
+    Kartensitzung = 403); Sperren in fester Reihenfolge (Terminal-Benutzer, Lagerorte nach Kennung,
+    Bezugslager `FOR SHARE`), `made_issue_point` fällt nie von wahr auf falsch; Gutschrift exakt
+    (`big.Rat`) und kumulativ gerundet, Summe nie über dem Ausgabewert. Der letzte Codex-Punkt
+    (Groß-/Kleinschreibung der Kennungen) trifft nicht zu: beide werden klein geschrieben und nur in
+    der 36-Zeichen-Form angenommen. Offen: Merge, Testverbund, Browserprüfung, Teil 3, 10.10.0.202
+    (Anwender, mit Sicherung).
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
 

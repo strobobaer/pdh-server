@@ -1,0 +1,45 @@
+{{/*
+  Kurzansicht eines Messmittels (gauges.go): Seitenfeld der Liste und Fragment /gauges/{id}/brief.
+  Daten: gaugeBrief. Die Knöpfe führen zur Detailseite; dort stehen die Formulare.
+*/}}
+{{define "gauge-infra-list"}}
+{{if .Rows}}
+<table class="lb-table"><thead><tr><th>{{t "Nummer"}}</th><th>{{t "Bezeichnung"}}</th><th>{{t "Zustand"}}</th><th>{{t "Nächste Frist"}}</th></tr></thead>
+<tbody>{{range .Rows}}<tr><td>{{.Number}}</td><td class="lb-wrap"><a href="/gauges/{{.ID}}">{{.Name}}</a></td>
+  <td><span class="badge {{.StateClass}}">{{t .StateLabel}}</span></td><td>{{or .NextDueText "–"}}</td></tr>{{end}}</tbody></table>
+{{if .Capped}}<p class="rec-sub">{{t "Weitere Messmittel in der Liste."}}</p>{{end}}
+{{else}}<p class="rec-sub">{{t "An dieser Anlage ist kein Messmittel eingesetzt."}}</p>{{end}}
+<p><a class="btn btn-small" href="/gauges?anlage={{.InfraID}}"><i class="ti ti-list" aria-hidden="true"></i> {{t "In der Liste öffnen"}}</a>
+{{if .CanEdit}} <a class="btn btn-small" href="/gauges/new"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Neues Messmittel"}}</a>{{end}}</p>
+{{end}}
+
+{{define "gauge-brief"}}
+<div class="wa-brief" data-wa-brief-for="{{.G.ID}}">
+  <div class="wa-brief-flags">
+    <span class="badge {{.G.StateClass}}">{{t .G.StateLabel}}</span>
+    {{if .G.NoResponsible}}<span class="badge b-amber"><i class="ti ti-user-off" aria-hidden="true"></i> {{t "ohne Verantwortlichen"}}</span>{{end}}
+  </div>
+  <dl class="w11-props wa-brief-props">
+    <dt>{{t "Nummer"}}</dt><dd>{{.G.Number}}</dd>
+    {{if .G.Kind}}<dt>{{t "Art"}}</dt><dd>{{.G.Kind}}</dd>{{end}}
+    {{if .G.Serial}}<dt>{{t "Seriennummer"}}</dt><dd>{{.G.Serial}}</dd>{{end}}
+    {{if .G.Manufacturer}}<dt>{{t "Hersteller"}}</dt><dd>{{.G.Manufacturer}}</dd>{{end}}
+    {{if .G.Range}}<dt>{{t "Messbereich"}}</dt><dd>{{.G.Range}}</dd>{{end}}
+    <dt>{{t "Einsatzort"}}</dt><dd>{{if .G.InfraPath}}{{.G.InfraPath}}{{else}}<span class="mt-muted">–</span>{{end}}</dd>
+    <dt>{{t "Aufbewahrung"}}</dt><dd>{{if .G.StoragePath}}{{.G.StoragePath}}{{else}}<span class="mt-muted">–</span>{{end}}</dd>
+    <dt>{{t "Letzte Kalibrierung"}}</dt><dd>{{if .G.LastCalText}}{{.G.LastCalText}}{{else}}<span class="mt-muted">–</span>{{end}}</dd>
+    <dt>{{t "Nächste Frist"}}</dt><dd>{{if .G.NextDueText}}<b>{{.G.NextDueText}}</b>{{else}}<span class="mt-muted">–</span>{{end}}</dd>
+    {{if .G.Holder}}<dt>{{t "Ausgegeben an"}}</dt><dd>{{.G.Holder}}{{if .G.IssuedText}} <span class="rec-sub">· {{.G.IssuedText}}</span>{{end}}</dd>{{end}}
+    {{if .G.ExternalText}}<dt>{{t "Extern seit"}}</dt><dd>{{.G.ExternalText}}{{if .G.CalibPartner}} <span class="rec-sub">· {{.G.CalibPartner}}</span>{{end}}</dd>{{end}}
+    <dt>{{t "Verantwortlich"}}</dt><dd>{{if .G.Responsible}}{{.G.Responsible}}{{else}}<span class="wa-brief-nobody">{{t "niemand"}}</span>{{end}}</dd>
+  </dl>
+  {{if .TaskTitle}}<p class="rec-sub"><i class="ti ti-calendar-due" aria-hidden="true"></i> {{.TaskTitle}}</p>{{end}}
+  {{if .Calibrations}}<div class="wa-brief-acts"><b>{{t "Letzte Kalibrierungen"}}</b><ul>{{range .Calibrations}}<li>{{.DoneOn}} · {{t .ResultLabel}}{{if .By}} <span class="rec-sub">· {{.By}}</span>{{end}}</li>{{end}}</ul></div>{{end}}
+  <p class="wa-brief-acts">
+    <a class="btn btn-small btn-primary" href="/gauges/{{.G.ID}}"><i class="ti ti-eye" aria-hidden="true"></i> {{t "Öffnen"}}</a>
+    {{if .MayCalibrate}}<a class="btn btn-small" href="/gauges/{{.G.ID}}?tab=calib&amp;aktion=calibrate#aktion"><i class="ti ti-ruler-measure" aria-hidden="true"></i> {{t "Kalibrierung erfassen"}}</a>{{end}}
+    {{if .MayIssue}}<a class="btn btn-small" href="/gauges/{{.G.ID}}?tab=moves&amp;aktion=issue#aktion"><i class="ti ti-user-share" aria-hidden="true"></i> {{t "Ausgeben"}}</a>{{end}}
+    {{if .MayReturn}}<a class="btn btn-small" href="/gauges/{{.G.ID}}?tab=moves&amp;aktion=return#aktion"><i class="ti ti-user-down" aria-hidden="true"></i> {{t "Zurücknehmen"}}</a>{{end}}
+  </p>
+</div>
+{{end}}

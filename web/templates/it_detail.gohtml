@@ -150,8 +150,8 @@
           </div>
         </div>
         <div class="grid2" style="gap:10px">
-          {{template "directory-picker" (dict "Label" "Hersteller" "TargetID" "it-edit-manufacturer-id" "Value" .Asset.ManufacturerID "LegacyValue" .Asset.Manufacturer)}}
-          {{template "directory-picker" (dict "Label" "Lieferant" "TargetID" "it-edit-supplier-id" "Name" "supplier_id" "Kind" "supplier" "Value" .SupplierID)}}
+          {{template "directory-picker" (dict "CanAdd" $.CanDirectoryEdit "Label" "Hersteller" "TargetID" "it-edit-manufacturer-id" "Value" .Asset.ManufacturerID "LegacyValue" .Asset.Manufacturer)}}
+          {{template "directory-picker" (dict "CanAdd" $.CanDirectoryEdit "Label" "Lieferant" "TargetID" "it-edit-supplier-id" "Name" "supplier_id" "Kind" "supplier" "Value" .SupplierID)}}
           <div class="form-group">
             <label class="form-label">Modell</label>
             <input name="model" class="form-input" value="{{.Asset.Model}}">

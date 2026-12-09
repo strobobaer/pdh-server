@@ -73,6 +73,7 @@ async function uploadFiles(input, refType, refId) {
     if(!res.ok || !json.success) throw new Error(json.error || 'Upload fehlgeschlagen');
     if(current()) input.value = '';
     await loadAttachmentGallery(refType, refId);
+    document.body.dispatchEvent(new CustomEvent('pdh:attachments-changed', {detail:{refType:refType, refId:refId}}));
     const skipped = window.pdhImage ? pdhImage.skipped(res) : '';
     if(skipped) showGlobalError(skipped, skipped); // ein Teil der Dateien war zu groß
   } catch(err) {
@@ -86,6 +87,7 @@ async function deleteAttachment(id, refType, refId) {
     const json = await res.json();
     if(!res.ok || !json.success) throw new Error(json.error || 'Loeschen fehlgeschlagen');
     await loadAttachmentGallery(refType, refId);
+    document.body.dispatchEvent(new CustomEvent('pdh:attachments-changed', {detail:{refType:refType, refId:refId}}));
   } catch(err) {
     showGlobalError('Anhang konnte nicht entfernt werden', err.message || String(err));
   }
@@ -172,3 +174,22 @@ if(document.readyState === 'loading') document.addEventListener('DOMContentLoade
 else initAttachmentGalleries();
 // Druckkopf: Datum beim Drucken eintragen
 window.addEventListener("beforeprint", function(){ document.querySelectorAll("[data-print-date]").forEach(function(el){ el.textContent = new Date().toLocaleString(PDH_LOCALE); }); });
+
+// Dokumente der Anlage als Baum (infra_documents.go): „Weitere laden“ liefert Gruppen je Anlage;
+// steht eine Anlage schon in der Art, wandern die neuen Dateien in die vorhandene Gruppe.
+function pdhMergeDocGroups(root){
+  (root || document).querySelectorAll('.idoc-kind').forEach(kind => {
+    const seen = {};
+    kind.querySelectorAll(':scope > .idoc-group').forEach(g => {
+      const id = g.getAttribute('data-infra');
+      const first = seen[id];
+      if(!first){ seen[id] = g; return; }
+      const dst = first.querySelector('.idoc-files');
+      g.querySelectorAll('.idoc-files > li').forEach(li => dst.appendChild(li));
+      g.remove();
+      const n = first.querySelector('.idoc-n');
+      if(n) n.textContent = '(' + dst.children.length + ')';
+    });
+  });
+}
+document.addEventListener('htmx:afterSettle', () => pdhMergeDocGroups(document));

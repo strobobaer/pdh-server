@@ -91,6 +91,7 @@
   <a class="rec-tab" data-tab="docs" href="?tab=docs"><i class="ti ti-paperclip"></i> Dokumente</a>
   {{if or .HMI.View .HMI.Manage .HMI.Kiosk}}<a class="rec-tab" data-tab="hmi" href="?tab=hmi"><i class="ti ti-device-desktop-analytics"></i> HMI</a>{{end}}
   {{if .ESPPDHTab}}<a class="rec-tab" data-tab="esppdh" href="?tab=esppdh"><i class="ti ti-cpu"></i> ESPPDH</a>{{end}}
+  {{if .GaugeTab}}<a class="rec-tab" data-tab="gauges" href="?tab=gauges"><i class="ti ti-ruler-measure"></i> {{t "Messmittel"}}</a>{{end}}
   {{if .CompanyTab}}<a class="rec-tab" data-tab="firma" href="?tab=firma"><i class="ti ti-building"></i> Firma</a>{{end}}
   <a class="rec-tab" data-tab="links" href="?tab=links"><i class="ti ti-link"></i> Verknüpfungen{{if .LinkCount}} <b>{{.LinkCount}}</b>{{end}}</a>
   <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Änderungen</a>
@@ -187,7 +188,7 @@
 
     <div class="rec-sec">Technik</div>
     <input type="hidden" name="manufacturer" value="{{$n.Manufacturer}}">
-    {{template "directory-picker" (dict "Label" "Hersteller" "TargetID" "infra-edit-manufacturer-id" "Kind" "manufacturer" "Value" $n.ManufacturerID "LegacyValue" $n.Manufacturer)}}
+    {{template "directory-picker" (dict "CanAdd" $.CanDirectoryEdit "Label" "Hersteller" "TargetID" "infra-edit-manufacturer-id" "Kind" "manufacturer" "Value" $n.ManufacturerID "LegacyValue" $n.Manufacturer)}}
     <div class="cols">
       <div class="form-group"><label class="form-label">Modell / Typbezeichnung</label><input name="model" class="form-input" value="{{$n.Model}}" maxlength="100"></div>
       <div class="form-group"><label class="form-label">Seriennummer</label><input name="serial_no" class="form-input" value="{{$n.SerialNo}}" maxlength="100"></div>
@@ -196,8 +197,8 @@
 
     <div class="rec-sec">Partner</div>
     <div class="rec-compare">
-      <div>{{template "directory-picker" (dict "Label" "Lieferant" "TargetID" "infra-edit-supplier-id" "Name" "supplier_id" "Kind" "supplier" "Value" .SupplierID)}}</div>
-      <div>{{template "directory-picker" (dict "Label" "Servicepartner" "TargetID" "infra-edit-service-id" "Name" "service_partner_id" "Kind" "supplier" "Value" .ServiceID "SelectedLabel" .ServiceName)}}</div>
+      <div>{{template "directory-picker" (dict "CanAdd" $.CanDirectoryEdit "Label" "Lieferant" "TargetID" "infra-edit-supplier-id" "Name" "supplier_id" "Kind" "supplier" "Value" .SupplierID)}}</div>
+      <div>{{template "directory-picker" (dict "CanAdd" $.CanDirectoryEdit "Label" "Servicepartner" "TargetID" "infra-edit-service-id" "Name" "service_partner_id" "Kind" "supplier" "Value" .ServiceID "SelectedLabel" .ServiceName)}}</div>
     </div>
 
     <div class="rec-sec">Zuordnung</div>
@@ -441,6 +442,39 @@
       <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-file-upload"></i> Dokument<input type="file" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx" multiple style="display:none" onchange="uploadFiles(this,'infrastructure','{{.Node.ID}}')" data-max-total-mb="60"></label>
     </div>
   </div>
+  <div class="card" id="infra-documents">
+    <div class="card-title"><span><i class="ti ti-folders" aria-hidden="true"></i> {{t "Dokumente nach Art und Anlage"}}</span></div>
+    <form id="infra-documents-filter" class="ih-filter"
+          hx-get="/infrastructure/{{.Node.ID}}/documents" hx-target="#infra-documents-results" hx-swap="innerHTML"
+          hx-trigger="load, input delay:350ms, submit, pdh:attachments-changed from:body" hx-indicator="#infra-documents-loading">
+      <div class="ih-filter-row">
+        <div class="search-box" style="flex:1;min-width:200px">
+          <i class="ti ti-search" style="color:var(--muted)"></i>
+          <input type="search" name="q" placeholder="{{t "Suche im Dateinamen …"}}" style="flex:1;background:none;border:0;outline:0;color:var(--text);font-size:13px;font-family:var(--font)">
+        </div>
+        <label class="ih-date">{{t "Von"}} <input type="date" name="from" class="form-input"></label>
+        <label class="ih-date">{{t "Bis"}} <input type="date" name="to" class="form-input"></label>
+        <select name="kind" class="form-input" style="width:auto" title="{{t "Art"}}">
+          <option value="">{{t "Alle Arten"}}</option>
+          <option value="protocol">{{t "Wartungsprotokolle"}}</option>
+          <option value="photo">{{t "Fotos"}}</option>
+          <option value="datasheet">{{t "Datenblätter"}}</option>
+          <option value="manual">{{t "Handbücher"}}</option>
+          <option value="other">{{t "Sonstige Dokumente"}}</option>
+        </select>
+        <select name="order" class="form-input" style="width:auto" title="{{t "Sortierung"}}">
+          <option value="">{{t "Neueste zuerst"}}</option>
+          <option value="old">{{t "Älteste zuerst"}}</option>
+        </select>
+      </div>
+      <div class="ih-filter-row" style="justify-content:flex-end">
+        <span id="infra-documents-loading" class="htmx-indicator" style="font-size:11px;color:var(--muted)"><i class="ti ti-loader-2"></i> {{t "lädt …"}}</span>
+      </div>
+    </form>
+    <div id="infra-documents-results">
+      <div class="li-sub idoc-empty">{{t "Dokumente werden geladen …"}}</div>
+    </div>
+  </div>
 </div>
 
 <!-- ── HMI-Fernzugriff (VNC) ── -->
@@ -449,6 +483,13 @@
 <div class="rec-pane" data-pane="esppdh">
   <div class="card"><div class="card-title"><span><i class="ti ti-cpu" aria-hidden="true"></i> ESPPDH-Geräte dieser Anlage</span></div>
   <div hx-get="/infrastructure/{{.Node.ID}}/esppdh" hx-trigger="load, every 10s" hx-swap="innerHTML"><p class="rec-sub">Werte werden geladen …</p></div></div>
+</div>
+{{end}}
+{{if .GaugeTab}}
+<!-- ── Messmittel: Messmittel mit diesem Einsatzort (gauges_detail.go) ── -->
+<div class="rec-pane" data-pane="gauges">
+  <div class="card"><div class="card-title"><span><i class="ti ti-ruler-measure" aria-hidden="true"></i> {{t "Messmittel an dieser Anlage"}}</span></div>
+  <div hx-get="/infrastructure/{{.Node.ID}}/gauges" hx-trigger="load" hx-swap="innerHTML"><p class="rec-sub">{{t "Wird geladen …"}}</p></div></div>
 </div>
 {{end}}
 {{if .CompanyTab}}

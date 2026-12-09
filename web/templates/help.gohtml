@@ -1001,9 +1001,9 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <ol class="hb-steps">
       <li>Im Reiter <b>Stammdaten</b> im Abschnitt <b>Standort und Zugehörigkeit</b> zu <b>Ersatzteile / Material</b> gehen.</li>
       <li>Nummer oder Namen des Teils tippen und das Teil in der Trefferliste antippen.</li>
-      <li><b>Menge</b> (größer 0) und – wenn du magst – den <b>Einbauort</b> (z. B. „vorne links“, „Anschluss A“) eintragen und <b>Speichern</b>.</li>
+      <li>Die <b>Menge</b> ist mit <b>1</b> vorbelegt – ändere sie oder lass das Feld <b>leer</b> (dann steht das Teil ohne Stückzahl da; sonst größer 0). Wenn du magst, trägst du den <b>Einbauort</b> (z. B. „vorne links“, „Anschluss A“) ein. Dann <b>Speichern</b>.</li>
     </ol>
-    Je Zeile siehst du den <b>verfügbaren Bestand</b> (freie Menge – reservierte Teile sind schon vom Lagerplatz abgebucht) und den Hinweis <b>unter Mindestbestand</b>. Menge und Einbauort änderst du direkt in der Zeile; ohne Haken bei <b>behalten</b> fällt die Zeile beim Speichern weg. Ein Teil aus einer anderen Abteilung steht als „Ersatzteil einer anderen Abteilung“ – ohne Namen und ohne Bestand – und bleibt erhalten. Am Teil selbst steht die Gegenrichtung unter <a href="#inventory">Ersatzteile</a> → <b>Verwendung</b> → <b>Verwendet in</b>. Brauchst du dafür das Recht „Infrastruktur bearbeiten“ am Gerät und die Lagersicht auf das Teil. Wird ein Teil gelöscht, verschwindet die Zeile; das steht im Verlauf des Geräts.</div>
+    Je Zeile siehst du den <b>verfügbaren Bestand</b> (freie Menge – reservierte Teile sind schon vom Lagerplatz abgebucht) und den Hinweis <b>unter Mindestbestand</b>. Menge und Einbauort änderst du direkt in der Zeile; ohne Haken bei <b>behalten</b> fällt die Zeile beim Speichern weg. Ein Teil aus einer anderen Abteilung steht als „Ersatzteil einer anderen Abteilung“ – ohne Namen und ohne Bestand – und bleibt erhalten. Am Teil selbst steht die Gegenrichtung unter <a href="#inventory">Ersatzteile</a> → <b>Verwendung</b> → <b>Verwendet in</b>. Du brauchst dafür das Recht „Infrastruktur bearbeiten“ am Gerät und die Lagersicht auf das Teil. Dasselbe geht auch am Teil selbst, siehe <a href="#inventory">Ersatzteile</a> → <b>Wo wird ein Teil gebraucht?</b>. Wird ein Teil gelöscht, verschwindet die Zeile; das steht im Verlauf des Geräts.</div>
   <div class="hb-howto"><b><i class="ti ti-link"></i> Was PDH bei Verknüpfungen prüft</b>
     <ul>
       <li>Am Gerät braucht es das Recht „Infrastruktur bearbeiten“, am Ziel das Ansehen-Recht – jeweils in der Abteilung des Elements.</li>
@@ -1065,6 +1065,15 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol>
     <p>Die Zeiten gelten auch für alle Unteranlagen ohne eigene Zeiten. Gerechnet wird in deutscher Ortszeit, die Umstellung auf Sommer- und Winterzeit ist berücksichtigt. Ändern darf, wer Infrastruktur bearbeiten darf (in der Abteilung der Anlage). Die Stillstands-Auswertung nutzt die Zeiten (<a href="#hb-downtime-eval">mehr</a>).</p></div>
   <p>Im Reiter <b>Meldetexte</b> legst du fest, welche vorformulierten Meldungen der <a href="#hb-easy-texts">Easy-Mode</a> an dieser Anlage als Tasten anbietet.</p>
+  <p>Im Reiter <b>Dokumente</b> stehen unter der Bilderleiste alle Dateien der Anlage <b>und ihrer Unteranlagen</b> als Baum: erst die <b>Art</b> (Wartungsprotokolle, Fotos, Datenblätter, Handbücher, Sonstige Dokumente), darunter die <b>Anlage</b> mit ihrem Pfad, darunter die Dateien – die neueste oben. Dazu gehören auch die Anhänge der Störungen, Tickets, Aufgaben, Wartungsaufträge und Rüstzeiten dieser Anlagen; in der Zeile steht, woher die Datei kommt (mit Verweis). Du siehst nur, was du auch sonst an der Anlage und am Vorgang sehen darfst.</p>
+  <div class="hb-howto" id="hb-docs-tree"><b><i class="ti ti-folders"></i> So findest du ein Dokument an der Anlage</b>
+    <ol class="hb-steps">
+      <li>Anlage oder Linie öffnen → Reiter <b>Dokumente</b>.</li>
+      <li>Oben nach <b>Art</b>, <b>Zeitraum</b> (Von/Bis) oder <b>Dateiname</b> filtern; <b>Älteste zuerst</b> dreht die Reihenfolge um.</li>
+      <li>Eine Art aufklappen, dann die Anlage, dann den Dateinamen anklicken – die Datei öffnet sich in einem neuen Fenster.</li>
+      <li>Je Art stehen zuerst die neuesten 200 Dateien; <b>Weitere laden</b> zeigt die nächsten.</li>
+    </ol>
+    Neue Wartungsprotokolle (PDF) erscheinen von selbst unter <b>Wartungsprotokolle</b>; ältere sind einmal beim Update nachgetragen worden. Das Hochladen geht wie bisher über die Knöpfe oben im Reiter.</div>
   <div class="hb-howto" id="hb-chamber"><b><i class="ti ti-temperature"></i> So pflegst du eine Trockenkammer</b>
     <ol class="hb-steps">
       <li>Trockenkammer anlegen wie ein Gebäude: <b>Hinzufügen</b> bzw. <b>Unteranlage hinzufügen</b> → Typ <b>Trockenkammer</b>. Eine bestehende Anlage stellst du unter <b>Stammdaten</b> → Typ um.</li>
@@ -1753,9 +1762,12 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-link"></i> Wo wird ein Teil gebraucht? („Verwendet in“)</b>
     <ol class="hb-steps">
       <li>Teil öffnen, Reiter <b>Verwendung</b>.</li>
-      <li>Unter <b>Verwendet in</b> stehen die Geräte, an denen das Teil als Ersatzteil eingetragen ist – mit Menge und Einbauort. Ein Klick öffnet das Gerät.</li>
+      <li>Unter <b>Verwendet in</b> stehen die Anlagen, an denen das Teil als Ersatzteil eingetragen ist – mit Menge und Einbauort. Ein Klick öffnet die Anlage.</li>
+      <li>Weitere Anlagen trägst du ein, indem du sie im <b>Anlagenbaum</b> wählst: Jede gewählte Anlage kommt als neue Zeile in die Liste, der Baum ist dann frei für die nächste. So wählst du <b>mehrere Anlagen</b> nacheinander. Mit dem Kreuz nimmst du eine neue Zeile wieder heraus.</li>
+      <li>Die <b>Menge</b> ist mit <b>1</b> vorbelegt; du kannst sie ändern oder <b>leer</b> lassen (ohne Stückzahl). Der <b>Einbauort</b> ist freiwillig.</li>
+      <li>Bei schon eingetragenen Anlagen änderst du Menge und Einbauort direkt in der Zeile; ohne Haken bei <b>behalten</b> fällt die Zeile weg. Zum Schluss <b>Speichern</b> – alles wird in einem Schritt gespeichert.</li>
     </ol>
-    Du siehst nur Geräte, die du sehen darfst; weitere stehen als „und N in anderen Abteilungen“, ohne Namen. Eingetragen wird es am Gerät unter <a href="#infrastructure">Infrastruktur</a> → <b>Ersatzteile am Gerät</b>.</div>  <h3><i class="ti ti-building-factory-2"></i> Hersteller und Lieferant sind zwei verschiedene Dinge</h3>
+    Dafür brauchst du die Lagersicht auf das Teil und das Recht <b>Infrastruktur bearbeiten</b> an <b>jeder</b> Anlage, die du einträgst, änderst oder entfernst. Fehlt es an einer, speichert PDH nichts und nennt die Anlage. Anlagen im Bau sind für Nicht-Mitglieder gesperrt. Siehst du eine Anlage nicht oder darfst du sie nicht bearbeiten, bleibt ihre Zeile unverändert (andere Abteilungen stehen als „und N in anderen Abteilungen“, ohne Namen). Dieselbe Zuordnung pflegst du auch an der Anlage unter <a href="#infrastructure">Infrastruktur</a> → <b>Ersatzteile am Gerät</b>.</div>  <h3><i class="ti ti-building-factory-2"></i> Hersteller und Lieferant sind zwei verschiedene Dinge</h3>
   {{template "hb-fig-partner"}}
   <div class="hb-howto"><b><i class="ti ti-photo"></i> So bekommt ein Teil ein Bild</b>
     <ol class="hb-steps">
@@ -4094,6 +4106,36 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol></div>
   <p>Über die Webseite lässt sich weder schalten noch Firmware aufspielen. ESP8266: Die Webseite braucht Internet am Browser (für die eingebaute Seite fehlt der Speicher). Der <b>Handshake</b> zeigt grün „läuft“, solange das Gerät innerhalb von 30 Sekunden einen neuen Zähler schickt, sonst rot „steht seit …“.</p>
   {{template "hb-shots" (dict "Ref" (index $s "esppdh") "Can" $can)}}
+</section>
+
+<section class="hb-ch" id="messmittel" data-title="Messmittel &amp; Kalibrierung" data-pages="gauges">
+  <h2><i class="ti ti-ruler-measure"></i> Messmittel &amp; Kalibrierung</h2>
+  <p>Unter <b>Messmittel</b> pflegst du alle Prüf- und Messmittel (Messschieber, Drehmomentschlüssel, Manometer …) mit Nummer, Seriennummer, Einsatzort und Kalibrierfrist. Jedes Messmittel bekommt automatisch eine Nummer <b>MM-00001</b>, <b>MM-00002</b> …</p>
+  <div class="hb-howto"><b><i class="ti ti-plus"></i> So legst du ein Messmittel an</b>
+    <ol class="hb-steps">
+      <li><b>Messmittel</b> öffnen und <b>Neues Messmittel</b> wählen.</li>
+      <li><b>Bezeichnung</b> eintragen. Die <b>Messmittelart</b> wählst du aus der Liste; fehlt sie, legt das Plus-Zeichen <i class="ti ti-plus"></i> daneben eine neue Art an.</li>
+      <li><b>Einsatzort</b> (Anlage), <b>Aufbewahrungsort</b> (Lagerort) und <b>Verantwortlich</b> wählen. Das <b>Kalibrierintervall</b> gilt in Monaten (Vorgabe 12), der <b>Vorlauf</b> in Tagen (Vorgabe 30): so viele Tage vor der Frist entsteht die Aufgabe zur Kalibrierung.</li>
+      <li>Trägst du die <b>letzte Kalibrierung</b> ein und lässt die <b>nächste Frist</b> leer, rechnet PDH sie aus. Beim späteren Bearbeiten ändern sich Frist und letzte Kalibrierung nur noch durch eine Kalibrierung; ein geändertes Kalibrierintervall gilt erst ab der nächsten.</li>
+    </ol>
+    Die Seite <b>Messmittel</b> zeigt die Liste mit Reitern (Verfügbar, Ausgegeben, Extern, Gesperrt, Bald fällig, Ausgemustert), gruppiert nach Einsatzort. Ein Klick auf die Nummer öffnet daneben die Kurzansicht, <b>Exportieren</b> lädt die gefilterte Liste als CSV. An der Anlage (<b>Infrastruktur</b>) zeigt der Reiter <b>Messmittel</b>, welche dort eingesetzt sind. <b>Strg+K</b> findet ein Messmittel nach Nummer, Bezeichnung oder Seriennummer.</div>
+  <p><b>Gesperrt</b> ist ein Messmittel, sobald seine Frist abgelaufen ist. Ein gesperrtes Messmittel kann nicht ausgegeben werden – das prüft PDH beim Ausgeben.</p>
+  <div class="hb-howto"><b><i class="ti ti-check"></i> So erfasst du eine Kalibrierung</b>
+    <ol class="hb-steps">
+      <li>Das Messmittel öffnen, Reiter <b>Kalibrierungen</b>.</li>
+      <li><b>Datum</b>, <b>Ergebnis</b> (in Ordnung, außerhalb der Toleranz, nicht kalibrierbar) und die ausführende Stelle eintragen. Soll, Ist und Abweichung je Messpunkt sind freiwillig; der <b>Kalibrierschein</b> lässt sich als Datei anhängen und ist nur für berechtigte Personen sichtbar.</li>
+      <li>Speichern. Die <b>nächste Frist</b> ist Datum der Kalibrierung plus Kalibrierintervall; war das Messmittel bei der Kalibrierstelle, ist es danach wieder verfügbar. „Nicht kalibrierbar“ mustert es aus. Bei „außerhalb der Toleranz“ erscheint der Knopf <b>Ticket anlegen</b> (mit dem Recht, Tickets am Einsatzort zu bearbeiten), damit die damit gemessenen Teile geprüft werden; danach steht dort der Verweis auf das Ticket. Trägst du eine ältere Kalibrierung nach (Datum vor der letzten), steht sie nur im Verlauf – Frist, Zustand und Aufgabe bleiben, wie sie sind.</li>
+    </ol>
+    Die <b>Aufgabe zur Kalibrierung</b> entsteht automatisch, sobald der Vorlauf erreicht ist (genau eine je Messmittel, an die verantwortliche Person). Mit der Kalibrierung wird sie geschlossen. Schließt jemand sie von Hand, ohne zu kalibrieren, erinnert PDH nicht noch einmal, bis kalibriert oder ausgemustert wird; das Messmittel bleibt aber gesperrt, sobald die Frist abgelaufen ist. Auf der Startseite zeigt das Widget <b>Fällige Messmittel</b> alle Messmittel mit abgelaufener oder bald ablaufender Frist.</div>
+  <div class="hb-howto"><b><i class="ti ti-user-share"></i> So gibst du ein Messmittel aus und nimmst es zurück</b>
+    <ol class="hb-steps">
+      <li>Das Messmittel öffnen, Reiter <b>Ausgaben und Verlauf</b>.</li>
+      <li><b>Ausgeben</b>: Person wählen oder die RFID-Karte auflegen, speichern. Gesperrte, externe, ausgemusterte und schon ausgegebene Messmittel lehnt PDH ab.</li>
+      <li><b>Zurücknehmen</b>, wenn es zurückkommt. <b>An Kalibrierstelle versenden</b> wählt die Kalibrierstelle aus den Partnern; <b>Zurück ohne Kalibrierung</b> bucht es zurück, die Frist bleibt. <b>Ausmustern</b> (Recht „anlegen und pflegen“) nimmt es aus dem Betrieb; war es ausgegeben oder bei der Kalibrierstelle, steht die Rücknahme davor im Verlauf.</li>
+    </ol>
+    Jede Ausgabe, Rücknahme, jeder Versand und jedes Ausmustern steht mit Person, Zeit und Notiz in der Historie.</div>
+  <p><b>Wer was darf:</b> <b>Messmittel ansehen</b> zeigt Liste und Details, <b>anlegen und pflegen</b> ändert die Stammdaten, <b>Ausgeben</b> und <b>Kalibrierung erfassen</b> sind eigene Rechte, <b>Ausmustern</b> gehört zu „anlegen und pflegen“, und nur der <b>Bereichsadministrator</b> löscht ein Messmittel endgültig. Alle Rechte gelten überall oder nur in einer Abteilung. Die Abteilung eines Messmittels ist die eigene, sonst die seines Einsatzorts und seines Aufbewahrungsorts. Ohne Abteilung sieht es jeder mit dem Recht. Rollen, die bisher Ersatzteile ansehen oder bearbeiten durften, haben die Messmittel-Rechte mit derselben Abteilung bekommen; Auch persönliche Rechte und persönliche Sperren bei Ersatzteilen wurden übernommen. Ein Aufbewahrungsort in einer anderen Abteilung erscheint ohne Pfad als „Lagerort einer anderen Abteilung“.</p>
+  {{template "hb-shots" (dict "Ref" (index $s "messmittel") "Can" $can)}}
 </section>
 
 <section class="hb-ch" id="energiedaten" data-title="Energiedaten &amp; Messstellen" data-pages="energy">

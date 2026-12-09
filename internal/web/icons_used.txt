@@ -377,6 +377,7 @@ ti-route
 ti-route-2
 ti-router
 ti-ruler-2
+ti-ruler-off
 ti-scale
 ti-scan
 ti-school
@@ -444,6 +445,7 @@ ti-truck
 ti-truck-delivery
 ti-truck-loading
 ti-truck-off
+ti-truck-return
 ti-typography
 ti-unlink
 ti-upload
@@ -453,6 +455,7 @@ ti-user-check
 ti-user-circle
 ti-user-cog
 ti-user-dollar
+ti-user-down
 ti-user-minus
 ti-user-off
 ti-user-plus

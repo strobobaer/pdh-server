@@ -72,9 +72,10 @@ func (s assetLinkSet) Count() int {
 type assetLinkError struct {
 	Status int
 	Msg    string
+	Arg    string // angehängter Name (nicht übersetzt), z. B. der Anlagenname hinter „Keine Berechtigung für die Anlage:“
 }
 
-func (e *assetLinkError) Error() string { return e.Msg }
+func (e *assetLinkError) Error() string { return e.Msg + e.Arg }
 
 func newAssetLinkError(status int, err error) error {
 	return &assetLinkError{Status: status, Msg: err.Error()}
@@ -107,16 +108,23 @@ func normLinkPos(s string) string {
 
 var linkQtyRe = regexp.MustCompile(`^\d{1,10}([.,]\d{1,3})?$`)
 
+// assetLinkQtyBad: Hinweis zur Menge (freiwillig; wenn angegeben, größer 0).
+const assetLinkQtyBad = "Die Menge muss eine Zahl größer 0 sein – oder leer bleiben (höchstens drei Nachkommastellen)."
+
 // parseLinkQty: Menge aus dem Formular (Komma oder Punkt, höchstens drei Stellen, größer 0) in der
-// Schreibweise für PostgreSQL. Sonst ein Fehler mit Status 400.
+// Schreibweise für PostgreSQL. Eine leere Menge ist erlaubt (die Stückzahl ist freiwillig) und kommt
+// als "" zurück – die Abfragen machen daraus NULL. Sonst ein Fehler mit Status 400.
 func parseLinkQty(s string) (string, error) {
 	s = strings.TrimSpace(s)
+	if s == "" {
+		return "", nil
+	}
 	if !linkQtyRe.MatchString(s) {
-		return "", newAssetLinkError(http.StatusBadRequest, uiError("Die Menge muss eine Zahl größer 0 sein (höchstens drei Nachkommastellen)."))
+		return "", newAssetLinkError(http.StatusBadRequest, uiError(assetLinkQtyBad))
 	}
 	s = strings.Replace(s, ",", ".", 1)
 	if f, err := strconv.ParseFloat(s, 64); err != nil || f <= 0 {
-		return "", newAssetLinkError(http.StatusBadRequest, uiError("Die Menge muss eine Zahl größer 0 sein (höchstens drei Nachkommastellen)."))
+		return "", newAssetLinkError(http.StatusBadRequest, uiError(assetLinkQtyBad))
 	}
 	return s, nil
 }
@@ -342,7 +350,7 @@ func (h *Handler) loadAssetUses(r *http.Request, infraID string) ([]assetLink, e
 	}
 	lang := h.requestLang(r)
 	rs, err := h.db.Query(r.Context(), `WITH `+stockPartDeptCTE+`
-		SELECT l.id::text, l.position, l.note, l.qty::text, sp.id::text, sp.part_number, sp.name, sp.unit,
+		SELECT l.id::text, l.position, l.note, COALESCE(l.qty::text, ''), sp.id::text, sp.part_number, sp.name, sp.unit,
 		       sp.stock_qty::text, sp.min_qty::text, (sp.min_qty > 0 AND sp.stock_qty <= sp.min_qty),
 		       `+stockPartVisibleSQL("sp", 2)+`
 		FROM asset_links l JOIN spare_parts sp ON sp.id = l.to_id
@@ -759,7 +767,7 @@ func (h *Handler) saveAssetUses(r *http.Request, tx pgx.Tx, infraID, userID stri
 		}
 		var newID string
 		err = tx.QueryRow(ctx, `INSERT INTO asset_links (from_kind, from_id, to_kind, to_id, role, position, qty, created_by, updated_by)
-			VALUES ('infrastructure', $1::uuid, 'spare_part', $2::uuid, 'uses_part', $3, $4::numeric, NULLIF($5, '')::uuid, NULLIF($5, '')::uuid)
+			VALUES ('infrastructure', $1::uuid, 'spare_part', $2::uuid, 'uses_part', $3, NULLIF($4, '')::numeric, NULLIF($5, '')::uuid, NULLIF($5, '')::uuid)
 			ON CONFLICT (from_kind, from_id, role, to_kind, to_id) DO NOTHING RETURNING id::text`,
 			infraID, in.UsesAdd, normLinkPos(in.UsesAddPos), qty, userID).Scan(&newID)
 		switch {
@@ -821,7 +829,7 @@ func (h *Handler) saveAssetUses(r *http.Request, tx pgx.Tx, infraID, userID stri
 			continue
 		}
 		var to, oldQty, oldPos string
-		err := tx.QueryRow(ctx, `SELECT to_id::text, qty::text, position FROM asset_links
+		err := tx.QueryRow(ctx, `SELECT to_id::text, COALESCE(qty::text, ''), position FROM asset_links
 			WHERE id = $1::uuid AND from_kind = 'infrastructure' AND from_id = $2::uuid AND role = 'uses_part' FOR UPDATE`,
 			id, infraID).Scan(&to, &oldQty, &oldPos)
 		if errors.Is(err, pgx.ErrNoRows) { // fremde oder inzwischen entfernte Zeile
@@ -861,7 +869,7 @@ func (h *Handler) saveAssetUses(r *http.Request, tx pgx.Tx, infraID, userID stri
 		if !qtyDiff && !posDiff {
 			continue
 		}
-		if _, err := tx.Exec(ctx, `UPDATE asset_links SET qty = $2::numeric, position = $3, updated_by = NULLIF($4, '')::uuid, updated_at = NOW()
+		if _, err := tx.Exec(ctx, `UPDATE asset_links SET qty = NULLIF($2, '')::numeric, position = $3, updated_by = NULLIF($4, '')::uuid, updated_at = NOW()
 			WHERE id = $1::uuid AND from_kind = 'infrastructure' AND from_id = $5::uuid AND role = 'uses_part'`,
 			id, setQty, setPos, userID, infraID); err != nil {
 			return false, nil, err
@@ -881,8 +889,12 @@ func (h *Handler) saveAssetUses(r *http.Request, tx pgx.Tx, infraID, userID stri
 	return changed, notes, nil
 }
 
-// sameNumber: gleiche Zahl, unabhängig von der Schreibweise („2“, „2.000“, „2,0“).
+// sameNumber: gleiche Zahl, unabhängig von der Schreibweise („2“, „2.000“, „2,0“). Leer (keine Menge)
+// ist nur mit leer gleich, nie mit einer Zahl.
 func sameNumber(a, b string) bool {
+	if a, b = strings.TrimSpace(a), strings.TrimSpace(b); a == "" || b == "" {
+		return a == b
+	}
 	fa, ea := strconv.ParseFloat(strings.Replace(strings.TrimSpace(a), ",", ".", 1), 64)
 	fb, eb := strconv.ParseFloat(strings.Replace(strings.TrimSpace(b), ",", ".", 1), 64)
 	return ea == nil && eb == nil && fa == fb
