@@ -968,8 +968,10 @@ func (h *Handler) LabImportApplyWeb(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if _, err = tx.Exec(ctx, `UPDATE lab_orders SET updated_at = NOW(), updated_by = NULLIF($2,'')::uuid WHERE id = $1::uuid`, id, getUser(r).ID); err == nil {
-		keep = false // ab dem Festschreiben bleibt die Kennung verbraucht
 		err = tx.Commit(ctx)
+		if err == nil {
+			keep = false // erst nach erfolgreichem Festschreiben bleibt die Kennung verbraucht
+		}
 	}
 	if err != nil {
 		labBack(w, r, id, "import", "", plainErr(err))

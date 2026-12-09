@@ -85,3 +85,20 @@ func TestLabImportStore(t *testing.T) {
 		t.Errorf("je Person %d Einträge", n)
 	}
 }
+
+// Wer vor dem Festschreiben scheitert, legt die entnommene Tabelle zurück; danach geht ein neuer Versuch.
+func TestLabImportTakeRestore(t *testing.T) {
+	now := time.Now()
+	id := labImports.put(now, "u", "o", [][]string{{"a"}, {"1"}})
+	_, e, st := labImports.take(now, id, "u", "o")
+	if st != labTakeOK {
+		t.Fatal("erste Entnahme")
+	}
+	if _, _, st := labImports.take(now, id, "u", "o"); st != labTakeUsed {
+		t.Errorf("zweite Entnahme: %d", st)
+	}
+	labImports.restore(id, e)
+	if _, _, st := labImports.take(now, id, "u", "o"); st != labTakeOK {
+		t.Errorf("nach restore: %d", st)
+	}
+}

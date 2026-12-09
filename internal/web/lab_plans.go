@@ -421,6 +421,10 @@ func (h *Handler) LabPlanSaveWeb(w http.ResponseWriter, r *http.Request) {
 	// Laufwerk und Zielordner werden gegen den gesperrten Stand geprüft (nicht gegen einen früher gelesenen).
 	driveProblem := func(current, currentSub string) string {
 		if f.drive == "" {
+			// ein eingetragenes Laufwerk zu entfernen braucht dasselbe Recht wie es zu setzen
+			if current != "" && !h.canManageRoles(r) {
+				return "Das Netzlaufwerk der Ablage entfernen nur Personen, die Netzlaufwerke verwalten dürfen."
+			}
 			return ""
 		}
 		if !h.labDriveAllowed(r, f.drive, current) {

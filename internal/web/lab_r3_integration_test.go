@@ -143,3 +143,19 @@ func TestLabR3ImportIDSingleUse(t *testing.T) {
 		t.Errorf("zweiter Versuch nach Fehler: %s", w.Header().Get("Location"))
 	}
 }
+
+// Ein eingetragenes Laufwerk entfernen darf nur, wer Netzlaufwerke verwalten darf.
+func TestLabR3DriveRemoveNeedsRight(t *testing.T) {
+	e := newLabEnv(t)
+	plant := e.infra("LR11", e.dA, "")
+	plan := e.plan("Plan Entfernen ", plant, "", false, "each", labFeat{key: "d", name: "Durchmesser", kind: "measure", lower: 9.0, upper: 11.0})
+	u := e.person("lr11", "lab.view", "lab.edit")
+	drive := e.id(`INSERT INTO network_drives (name, kind, source, key) VALUES ('Lab4 ' || $1::text, 'local', $2, 'labr4' || $1::text) RETURNING id::text`, e.sfx, t.TempDir())
+	e.exec(`UPDATE lab_plans SET drive_id = $2::uuid, drive_subfolder = 'alt' WHERE id = $1::uuid`, plan, drive)
+	e.inRepoRoot()
+	form := url.Values{"name": {"Plan Entfernen " + e.sfx}, "infrastructure_id": {plant}, "drive_id": {""}, "drive_subfolder": {""}, "f_name": {"Maß"}, "f_kind": {"measure"}}
+	w := e.serve("/lab/plans/{id}/edit", e.h.LabPlanSaveWeb, e.req("POST", "/lab/plans/"+plan+"/edit", u, form))
+	if locQuery(w, "fehler") == "" || e.id(`SELECT COALESCE(drive_id::text,'') FROM lab_plans WHERE id = $1::uuid`, plan) != drive {
+		t.Errorf("Laufwerk ohne Verwaltungsrecht entfernt: %s", w.Header().Get("Location"))
+	}
+}
