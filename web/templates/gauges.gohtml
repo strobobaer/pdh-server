@@ -1,0 +1,69 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Messmittel (gauges.go, 0.82.135): Baustein Liste – Reiter nach Zustand, Gruppen nach Einsatzort,
+     Kurzansicht daneben. Vorlage Liste. */}}
+<div class="lb-page" style="display:flex;flex-direction:column;gap:var(--sp-3);max-width:1400px">
+  <div>
+    <h1 style="font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center"><i class="ti ti-ruler-measure" aria-hidden="true"></i> {{t "Messmittel"}}</h1>
+    <p style="font-size:var(--fs-sm);color:var(--muted);margin:var(--sp-1) 0 0">{{t "Messmittel mit Kalibrierfrist, Einsatzort und Ausgabe. Wer ein Messmittel mit abgelaufener Frist ausgeben will, wird gestoppt."}}</p>
+  </div>
+  {{with .Msg}}<div class="alert alert-success" role="status">{{.}}</div>{{end}}
+
+  <form class="lb-filter" method="get" action="/gauges" aria-label="{{t "Filter"}}">
+    {{if not .Grouped}}<input type="hidden" name="gruppe" value="keine">{{end}}
+    {{range .Tabs}}{{if and .Active .Key}}<input type="hidden" name="art" value="{{.Key}}">{{end}}{{end}}
+    <label class="lb-f grow"><span>{{t "Suche"}}</span><input class="form-input" type="search" name="q" value="{{.Search}}" placeholder="{{t "Nummer, Bezeichnung, Seriennummer"}}" maxlength="100"></label>
+    <div class="lb-f"><span>{{t "Einsatzort (mit Unteranlagen)"}}</span>
+      {{template "infra-tree-picker" (dict "Compact" true "TargetID" "gl-infra" "SelectedLabelID" "gl-infra-label" "Label" (t "Anlage") "Name" "anlage" "Value" .Infra "SelectedLabel" .InfraLabel)}}</div>
+    <label class="lb-f"><span>{{t "Frist bis"}}</span><input class="form-input" type="date" name="bis" value="{{.Until}}"></label>
+    <div class="lb-btns">
+      <button type="submit" class="btn btn-primary"><i class="ti ti-filter" aria-hidden="true"></i> {{t "Anwenden"}}</button>
+      <a class="btn" href="{{.ResetURL}}"><i class="ti ti-x" aria-hidden="true"></i> {{t "Zurücksetzen"}}</a>
+    </div>
+  </form>
+
+  {{template "list-tabs" .Tabs}}
+  {{template "list-tools" .Tools}}
+  {{with .Error}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+
+  <div class="lb-grid{{if .Sel}} has-detail{{end}}">
+    <div class="lb-scroll">
+      <table class="lb-table" data-list-cols="messmittel">
+        <thead><tr>
+          <th>{{t "Nummer"}}</th><th>{{t "Bezeichnung"}}</th><th data-col="art">{{t "Art"}}</th>
+          <th data-col="serie">{{t "Seriennummer"}}</th><th>{{t "Zustand"}}</th>
+          <th data-col="frist">{{t "Nächste Frist"}}</th><th data-col="halter">{{t "Ausgegeben an"}}</th>
+          <th data-col="ort">{{t "Einsatzort"}}</th>
+        </tr></thead>
+        {{if .Grouped}}
+          {{range .Groups}}<tbody>
+            <tr class="lb-ghead"><td colspan="8" style="padding-left:calc(var(--sp-3) + {{.Pad}}px)"><i class="ti {{.Icon}}" aria-hidden="true"></i>
+              {{if .URL}}<a href="{{.URL}}" title="{{t "Nur dieser Einsatzort"}}">{{.Path}}</a>{{else}}{{t .Path}}{{end}}<span class="lb-count">{{.Count}}</span></td></tr>
+            {{range .Items}}{{template "gauge-row" .}}{{end}}
+          </tbody>{{end}}
+        {{else}}
+          <tbody>{{range .Rows}}{{template "gauge-row" .}}{{end}}</tbody>
+        {{end}}
+      </table>
+      {{if not .Rows}}<div class="lb-empty"><i class="ti ti-ruler-off" style="font-size:var(--fs-xl);display:block;opacity:.4" aria-hidden="true"></i>{{t "Keine Messmittel mit diesem Filter."}}</div>{{end}}
+    </div>
+    {{with .SelBrief}}
+    <aside class="lb-detail" id="gl-detail" aria-label="{{t "Messmittel"}}">
+      <h2>{{.G.Name}}</h2>
+      {{template "gauge-brief" .}}
+    </aside>
+    {{end}}
+  </div>
+</div>
+{{end}}
+
+{{define "gauge-row"}}<tr{{if .Selected}} class="lb-sel" aria-current="true"{{end}}>
+  <td><a class="lb-open" href="{{.URLSel}}">{{.Number}}</a></td>
+  <td class="lb-wrap"><a href="/gauges/{{.ID}}">{{.Name}}</a></td>
+  <td data-col="art">{{or .Kind "–"}}</td>
+  <td data-col="serie">{{or .Serial "–"}}</td>
+  <td><span class="badge {{.StateClass}}">{{t .StateLabel}}</span></td>
+  <td data-col="frist">{{or .NextDueText "–"}}</td>
+  <td data-col="halter">{{or .Holder "–"}}</td>
+  <td class="lb-wrap" data-col="ort">{{or .InfraPath "–"}}</td>
+</tr>{{end}}

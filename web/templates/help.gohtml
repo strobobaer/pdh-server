@@ -4066,6 +4066,36 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "esppdh") "Can" $can)}}
 </section>
 
+<section class="hb-ch" id="messmittel" data-title="Messmittel &amp; Kalibrierung" data-pages="gauges">
+  <h2><i class="ti ti-ruler-measure"></i> Messmittel &amp; Kalibrierung</h2>
+  <p>Unter <b>Messmittel</b> pflegst du alle Prüf- und Messmittel (Messschieber, Drehmomentschlüssel, Manometer …) mit Nummer, Seriennummer, Einsatzort und Kalibrierfrist. Jedes Messmittel bekommt automatisch eine Nummer <b>MM-00001</b>, <b>MM-00002</b> …</p>
+  <div class="hb-howto"><b><i class="ti ti-plus"></i> So legst du ein Messmittel an</b>
+    <ol class="hb-steps">
+      <li><b>Messmittel</b> öffnen und <b>Neues Messmittel</b> wählen.</li>
+      <li><b>Bezeichnung</b> eintragen. Die <b>Messmittelart</b> wählst du aus der Liste; fehlt sie, legt das Plus-Zeichen <i class="ti ti-plus"></i> daneben eine neue Art an.</li>
+      <li><b>Einsatzort</b> (Anlage), <b>Aufbewahrungsort</b> (Lagerort) und <b>Verantwortlich</b> wählen. Das <b>Kalibrierintervall</b> gilt in Monaten (Vorgabe 12), der <b>Vorlauf</b> in Tagen (Vorgabe 30): so viele Tage vor der Frist entsteht die Aufgabe zur Kalibrierung.</li>
+      <li>Trägst du die <b>letzte Kalibrierung</b> ein und lässt die <b>nächste Frist</b> leer, rechnet PDH sie aus.</li>
+    </ol>
+    Die Seite <b>Messmittel</b> zeigt die Liste mit Reitern (Verfügbar, Ausgegeben, Extern, Gesperrt, Bald fällig, Ausgemustert), gruppiert nach Einsatzort. Ein Klick auf die Nummer öffnet daneben die Kurzansicht, <b>Exportieren</b> lädt die gefilterte Liste als CSV. An der Anlage (<b>Infrastruktur</b>) zeigt der Reiter <b>Messmittel</b>, welche dort eingesetzt sind. <b>Strg+K</b> findet ein Messmittel nach Nummer, Bezeichnung oder Seriennummer.</div>
+  <p><b>Gesperrt</b> ist ein Messmittel, sobald seine Frist abgelaufen ist. Ein gesperrtes Messmittel kann nicht ausgegeben werden – das prüft PDH beim Ausgeben.</p>
+  <div class="hb-howto"><b><i class="ti ti-check"></i> So erfasst du eine Kalibrierung</b>
+    <ol class="hb-steps">
+      <li>Das Messmittel öffnen, Reiter <b>Kalibrierungen</b>.</li>
+      <li><b>Datum</b>, <b>Ergebnis</b> (in Ordnung, außerhalb der Toleranz, nicht kalibrierbar) und die ausführende Stelle eintragen. Soll, Ist und Abweichung je Messpunkt sind freiwillig; der <b>Kalibrierschein</b> lässt sich als Datei anhängen und ist nur für berechtigte Personen sichtbar.</li>
+      <li>Speichern. Die <b>nächste Frist</b> ist Datum der Kalibrierung plus Kalibrierintervall; war das Messmittel bei der Kalibrierstelle, ist es danach wieder verfügbar. „Nicht kalibrierbar“ mustert es aus. Bei „außerhalb der Toleranz“ bietet PDH ein Ticket an, damit die damit gemessenen Teile geprüft werden.</li>
+    </ol>
+    Die <b>Aufgabe zur Kalibrierung</b> entsteht automatisch, sobald der Vorlauf erreicht ist (genau eine je Messmittel, an die verantwortliche Person). Mit der Kalibrierung wird sie geschlossen. Auf der Startseite zeigt das Widget <b>Fällige Messmittel</b> alle Messmittel mit abgelaufener oder bald ablaufender Frist.</div>
+  <div class="hb-howto"><b><i class="ti ti-user-share"></i> So gibst du ein Messmittel aus und nimmst es zurück</b>
+    <ol class="hb-steps">
+      <li>Das Messmittel öffnen, Reiter <b>Ausgaben und Verlauf</b>.</li>
+      <li><b>Ausgeben</b>: Person wählen oder die RFID-Karte auflegen, speichern. Gesperrte, externe, ausgemusterte und schon ausgegebene Messmittel lehnt PDH ab.</li>
+      <li><b>Zurücknehmen</b>, wenn es zurückkommt. <b>An Kalibrierstelle versenden</b> wählt die Kalibrierstelle aus den Partnern; <b>Zurück ohne Kalibrierung</b> bucht es zurück, die Frist bleibt. <b>Ausmustern</b> nimmt es aus dem Betrieb.</li>
+    </ol>
+    Jede Ausgabe, Rücknahme, jeder Versand und jedes Ausmustern steht mit Person, Zeit und Notiz in der Historie.</div>
+  <p><b>Wer was darf:</b> <b>Messmittel ansehen</b> zeigt Liste und Details, <b>anlegen und pflegen</b> ändert die Stammdaten, <b>Ausgeben</b> und <b>Kalibrierung erfassen</b> sind eigene Rechte, und nur der <b>Bereichsadministrator</b> löscht ein Messmittel endgültig. Alle Rechte gelten überall oder nur in einer Abteilung. Die Abteilung eines Messmittels ist die eigene, sonst die seines Einsatzorts und seines Aufbewahrungsorts. Ohne Abteilung sieht es jeder mit dem Recht. Rollen, die bisher Ersatzteile ansehen oder bearbeiten durften, haben die Messmittel-Rechte mit derselben Abteilung bekommen; Rechte, die einzelnen Personen gegeben waren, musst du neu vergeben.</p>
+  {{template "hb-shots" (dict "Ref" (index $s "messmittel") "Can" $can)}}
+</section>
+
 <section class="hb-ch" id="energiedaten" data-title="Energiedaten &amp; Messstellen" data-pages="energy">
   <h2><i class="ti ti-gauge"></i> Energiedaten &amp; Messstellen</h2>
   <p>Unter <b>Messstellen</b> (Navigation → Daten) legst du fest, welcher importierte Wert zu welcher Anlage gehört und wie er weiterverwendet wird – zum Beispiel ein Zählerstand für Strom, Gas, Wasser oder Druckluft. Die Seite ist zugleich <b>Zuweisungstabelle</b> und <b>Übersicht</b> über alle Messstellen aller Anlagen. Sie ist ein Zusatz: Ohne Messstellen ändert sich am PDH nichts.</p>

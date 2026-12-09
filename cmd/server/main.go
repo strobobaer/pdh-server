@@ -378,6 +378,7 @@ func main() {
 		maintSvc.StartScheduler(context.Background(), webHandler.MaintLocked) // je Wartungsplan genau ein offener Auftrag (stuendlich)
 		webHandler.StartTrainingScheduler(context.Background())
 		webHandler.StartObligationReminders(context.Background())
+		webHandler.StartGaugeTasks(context.Background()) // Kalibrier-Aufgaben der Messmittel (gauges_job.go)
 		webHandler.StartNextcloudAdminSync(context.Background())                         // Dienstkonto pdhNCadmin: PDH-Passwort hat Vorrang
 		webHandler.StartMailBridge(context.Background())                                 // lokales SMTP-Relais: Nextcloud versendet über den Mailweg des PDH
 		webHandler.StartNextcloudSync(context.Background())                              // Benutzer, Rollen, Gruppen, Laufwerke: PDH → Nextcloud

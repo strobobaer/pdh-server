@@ -10,6 +10,17 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.135] – 2026-12-09
+
+### Neu
+
+- Neuer Bereich **Messmittel**: Prüf- und Messmittel mit Nummer (MM-00001 …), Art, Seriennummer, Messbereich, Einsatzort, Aufbewahrungsort, Verantwortlichem, Kalibrierintervall und Frist – Liste mit Reitern und Gruppen nach Einsatzort, Kurzansicht, Detailseite, Export und Suche mit Strg+K.
+- An der Anlage zeigt der neue Reiter **Messmittel**, welche Messmittel dort eingesetzt sind.
+- Neue Rechte „Messmittel“ (ansehen, anlegen und pflegen, ausgeben, Kalibrierung erfassen, Bereichsadministrator) mit Abteilungsebene; Rollen mit Lager-Rechten haben sie in derselben Abteilung bekommen.
+- Kalibrierung erfassen: Datum, Ergebnis, Messwerte und Kalibrierschein (nur für Berechtigte sichtbar); die nächste Frist rechnet PDH aus dem Kalibrierintervall, bei „außerhalb der Toleranz“ bietet es ein Ticket an.
+- Rechtzeitig vor Ablauf der Frist legt PDH genau eine Aufgabe zur Kalibrierung an; das Widget „Fällige Messmittel“ zeigt abgelaufene und bald ablaufende Fristen.
+- Messmittel ausgeben (an eine Person oder per RFID-Karte), zurücknehmen, an die Kalibrierstelle versenden und ausmustern – mit Historie; gesperrte Messmittel lassen sich nicht ausgeben.
+
 ## [0.82.132] – 2026-12-08
 
 ### Neu

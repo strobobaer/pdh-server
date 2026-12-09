@@ -377,5 +377,13 @@ func (h *Handler) PaletteWeb(w http.ResponseWriter, r *http.Request) {
 			items = append(items, it)
 		}
 	}
+	if len(items) < paletteMax { // Messmittel (gauges_palette.go)
+		for _, it := range h.paletteGauges(r, q, b.Lang) {
+			if len(items) >= paletteMax {
+				break
+			}
+			items = append(items, it)
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }

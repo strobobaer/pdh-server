@@ -91,6 +91,7 @@
   <a class="rec-tab" data-tab="docs" href="?tab=docs"><i class="ti ti-paperclip"></i> Dokumente</a>
   {{if or .HMI.View .HMI.Manage .HMI.Kiosk}}<a class="rec-tab" data-tab="hmi" href="?tab=hmi"><i class="ti ti-device-desktop-analytics"></i> HMI</a>{{end}}
   {{if .ESPPDHTab}}<a class="rec-tab" data-tab="esppdh" href="?tab=esppdh"><i class="ti ti-cpu"></i> ESPPDH</a>{{end}}
+  {{if .GaugeTab}}<a class="rec-tab" data-tab="gauges" href="?tab=gauges"><i class="ti ti-ruler-measure"></i> {{t "Messmittel"}}</a>{{end}}
   {{if .CompanyTab}}<a class="rec-tab" data-tab="firma" href="?tab=firma"><i class="ti ti-building"></i> Firma</a>{{end}}
   <a class="rec-tab" data-tab="links" href="?tab=links"><i class="ti ti-link"></i> Verknüpfungen{{if .LinkCount}} <b>{{.LinkCount}}</b>{{end}}</a>
   <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Änderungen</a>
@@ -449,6 +450,13 @@
 <div class="rec-pane" data-pane="esppdh">
   <div class="card"><div class="card-title"><span><i class="ti ti-cpu" aria-hidden="true"></i> ESPPDH-Geräte dieser Anlage</span></div>
   <div hx-get="/infrastructure/{{.Node.ID}}/esppdh" hx-trigger="load, every 10s" hx-swap="innerHTML"><p class="rec-sub">Werte werden geladen …</p></div></div>
+</div>
+{{end}}
+{{if .GaugeTab}}
+<!-- ── Messmittel: Messmittel mit diesem Einsatzort (gauges_detail.go) ── -->
+<div class="rec-pane" data-pane="gauges">
+  <div class="card"><div class="card-title"><span><i class="ti ti-ruler-measure" aria-hidden="true"></i> {{t "Messmittel an dieser Anlage"}}</span></div>
+  <div hx-get="/infrastructure/{{.Node.ID}}/gauges" hx-trigger="load" hx-swap="innerHTML"><p class="rec-sub">{{t "Wird geladen …"}}</p></div></div>
 </div>
 {{end}}
 {{if .CompanyTab}}

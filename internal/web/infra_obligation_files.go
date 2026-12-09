@@ -39,7 +39,7 @@ var errObligationFileUnreadable = errors.New("Die Datei konnte nicht gelesen wer
 // attachmentRefPrivate: gehört die Art zu den Anhängen der Einträge einer Anlage?
 func attachmentRefPrivate(refType string) bool {
 	t := strings.ToLower(strings.TrimSpace(refType))
-	return t == refObligation || t == refObligationLog
+	return t == refObligation || t == refObligationLog || t == refGaugeCalibration // Kalibrierscheine: nur /gauges/{id}/files/{aid}
 }
 
 // obligationUUID: Kennung aus der Adresse in der üblichen Schreibweise (klein); sonst nicht gültig.
