@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.137] – 2026-12-09
+
+### Behoben
+
+- Am Handy sind beim Anlegen und Abschließen von Vorgängen „OK – weiter“ und „Anlegen“ immer sichtbar und tippbar – auch bei vergrößerter Darstellung (Größe über 100 %) und bei offener Bildschirmtastatur: Die Knopfleiste bleibt einzeilig, „Abbrechen“, „Zurück“ und „Anlegen & nächster“ zeigen bei wenig Platz nur ihr Symbol.
+
 ## [0.82.136] – 2026-12-09
 
 ### Neu

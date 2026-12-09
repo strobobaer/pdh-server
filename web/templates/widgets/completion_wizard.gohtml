@@ -8,9 +8,13 @@
 {{/* Gemeinsame Optik der Assistenten (Abschluss, Anlegen) – auch im Leitstand */}}
 {{define "wizard-styles"}}
 <style>
-.cw-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:600;display:none;align-items:center;justify-content:center;padding:16px}
+{{/* Höhe nie aus 100dvh: der Body hat zoom (Größe, --ui-scale) – das Fenster nimmt die Höhe der
+   Überlagerung (max-height:100%), die genau den Bildschirm deckt. Mit offener Handy-Tastatur setzt
+   pdh-viewport.js die Überlagerung auf den sichtbaren Bereich (html.pdh-vv), Fuß bleibt darüber. */}}
+.cw-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:600;display:none;align-items:center;justify-content:center;padding:var(--sp-4,16px);overflow:auto;overscroll-behavior:contain}
+html.pdh-vv .cw-overlay{bottom:auto;top:var(--pdh-vv-top,0px);height:var(--pdh-vv-h,100%)}
 .cw-overlay.open{display:flex}
-.cw{background:var(--bg2);border:1px solid var(--border);border-radius:14px;width:min(640px,100%);max-height:calc(100dvh - 32px);display:flex;flex-direction:column;box-shadow:0 24px 70px rgba(0,0,0,.45)}
+.cw{background:var(--bg2);border:1px solid var(--border);border-radius:14px;width:min(640px,100%);max-height:100%;min-height:0;display:flex;flex-direction:column;box-shadow:0 24px 70px rgba(0,0,0,.45)}
 .cw-head{padding:14px 18px 10px;border-bottom:1px solid var(--border)}
 .cw-head h2{font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px}
 .cw-head h2 i{color:var(--green)}
@@ -50,7 +54,9 @@
 .cw-sum dd{white-space:pre-wrap}
 .cw-msg{font-size:12.5px;margin-top:8px;min-height:18px}
 .cw-msg.err{color:var(--red)}.cw-msg.ok{color:var(--green)}.cw-msg.warn{color:var(--amber)}
-.cw-foot{display:flex;gap:8px;padding:12px 18px;border-top:1px solid var(--border);flex-wrap:wrap}
+.cw-foot{display:flex;gap:8px;padding:12px 18px;padding-bottom:calc(12px + env(safe-area-inset-bottom, 0px));border-top:1px solid var(--border);flex-wrap:wrap;flex-shrink:0}
+.cw-head{flex-shrink:0}
+.cw-body{min-height:0}
 .cw-foot .grow{flex:1}
 .cw-foot .btn{min-height:40px}
 .cw-finish{background:var(--green)!important;border-color:var(--green)!important;color:#fff!important}
@@ -91,10 +97,34 @@
 .cw-ck-sum .v{margin-left:auto;color:var(--muted);max-width:50%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-width:760px){
   .cw-overlay{padding:0}
-  .cw{width:100%;max-height:100dvh;height:100dvh;border-radius:0}
+  .cw{width:100%;max-height:100%;height:100%;border-radius:0}
   .cw-step span{display:none}
 }
-</style>
+{{/* Fuß immer in EINER Zeile: Ist er schmal (gemessene Breite des Fußes, nicht des Bildschirms – die Größe
+   zoomt den Body, Medienabfragen sehen das nicht), setzt pdh-viewport.js die Klasse cw-narrow (bis 560 px)
+   bzw. cw-tiny (bis 250 px). Dann werden „Abbrechen“, „Zurück“ und die Zweitaktion zu Symbolknöpfen
+   (title und aria-label stehen am Knopf), der Hauptknopf bekommt den Rest und wird nie abgeschnitten. */}}
+.cw-foot{flex-wrap:nowrap}
+.cw-foot .btn{white-space:nowrap}
+.cw-foot.cw-narrow{gap:var(--sp-1,4px);padding-left:var(--sp-2,8px);padding-right:var(--sp-2,8px)}
+.cw-foot.cw-narrow .grow{display:none}
+.cw-foot.cw-narrow .btn{flex:0 0 auto;min-width:calc(var(--sp-6,24px) + var(--sp-3,12px));padding-left:var(--sp-1,4px);padding-right:var(--sp-1,4px);justify-content:center}
+.cw-foot.cw-narrow .cw-lbl{display:none}
+.cw-foot.cw-narrow .btn.btn-primary,.cw-foot.cw-narrow .btn.cw-finish{flex:1 1 auto;min-width:max-content}
+.cw-foot.cw-tiny .btn{min-width:var(--sp-6,24px)}
+.cw-foot.cw-tiny .btn.btn-primary i,.cw-foot.cw-tiny .btn.cw-finish i{display:none}/* Wenig Höhe (Handy quer, große Darstellung): Schrittleiste und Untertitel weg, damit der Inhalt Platz hat */
+@media (max-height:520px){
+  .cw-steps,.cw-head .sub{display:none}
+  .cw-head{padding-top:var(--sp-2,8px);padding-bottom:var(--sp-2,8px)}
+}
+/* Handy-Tastatur offen: Fenster füllt den sichtbaren Bereich, Kopf und Inhalt scrollen gemeinsam,
+   der Fuß klebt unten (auch quer, wenn kaum Höhe bleibt) */
+html.pdh-kb .cw-overlay{padding:0}
+html.pdh-kb .cw{height:100%;border-radius:0;overflow-y:auto;overscroll-behavior:contain;scroll-padding-bottom:calc(var(--sp-4,16px) * 5)}
+html.pdh-kb .cw-steps{display:none}
+html.pdh-kb .cw-body{flex:1 0 auto;overflow:visible}
+html.pdh-kb .cw-foot{position:sticky;bottom:0;z-index:1;background:var(--bg2);box-sizing:border-box;max-height:max(calc(var(--pdh-vv-h,300px) / 3),calc(var(--sp-6,24px) + var(--sp-3,12px)));padding-top:var(--sp-1,4px);padding-bottom:var(--sp-1,4px)}
+html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-vv-h,300px) / 3 - 10px)));padding-top:0;padding-bottom:0}</style>
 {{end}}
 
 {{define "completion-wizard"}}
@@ -169,11 +199,11 @@
       <div class="cw-msg" id="cw-msg"></div>
     </div>
     <div class="cw-foot">
-      <button type="button" class="btn" onclick="cwClose()">{{t "Abbrechen"}}</button>
+      <button type="button" class="btn" onclick="cwClose()" title="{{t "Abbrechen"}}" aria-label="{{t "Abbrechen"}}"><i class="ti ti-x"></i><span class="cw-lbl"> {{t "Abbrechen"}}</span></button>
       <span class="grow"></span>
-      <button type="button" class="btn" id="cw-back" onclick="cwGo(-1)"><i class="ti ti-arrow-left"></i> {{t "Zurück"}}</button>
+      <button type="button" class="btn" id="cw-back" onclick="cwGo(-1)" title="{{t "Zurück"}}" aria-label="{{t "Zurück"}}"><i class="ti ti-arrow-left"></i><span class="cw-lbl"> {{t "Zurück"}}</span></button>
       <button type="button" class="btn btn-primary" id="cw-next" onclick="cwGo(1)">{{t "OK – weiter"}} <i class="ti ti-arrow-right"></i></button>
-      <button type="button" class="btn cw-more" id="cw-more" onclick="cwSubmit(false)" style="display:none"><i class="ti ti-player-pause"></i> {{t "Geht noch weiter"}}</button>
+      <button type="button" class="btn cw-more" id="cw-more" onclick="cwSubmit(false)" style="display:none" title="{{t "Geht noch weiter"}}" aria-label="{{t "Geht noch weiter"}}"><i class="ti ti-player-pause"></i><span class="cw-lbl"> {{t "Geht noch weiter"}}</span></button>
       <button type="button" class="btn cw-finish" id="cw-finish" onclick="cwSubmit(true)" style="display:none"><i class="ti ti-check"></i> {{t "Fertig"}}</button>
       <button type="button" class="btn btn-primary" id="cw-move" onclick="cwSubmit(false)" style="display:none"><i class="ti ti-arrows-move"></i> {{t "Verschieben"}}</button>
     </div>

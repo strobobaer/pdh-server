@@ -1611,6 +1611,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
 </script>
 {{template "create-wizard" (dict "Board" true)}}
 <script src="{{uiURL "pdh-material.js"}}"></script>
+<script src="{{uiURL "pdh-viewport.js"}}"></script>
 {{if .Feed}}<script src="{{uiURL "pdh-feed.js"}}"></script>{{end}}
 {{template "completion-wizard"}}
 </body>
