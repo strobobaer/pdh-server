@@ -10,6 +10,32 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.140] – 2026-12-09
+
+### Neu
+
+- Neuer Bereich **Labor** (Teil 1): **Prüfpläne** mit Merkmalen (Messwert, berechnet mit Formel, i.O./n.i.O., Text; Grenzen, Messmittel-Pflicht je Merkmal) und **Prüfaufträge** LA-00001 … mit fest kopierten Merkmalen. Werte je Stück und Merkmal von Hand oder per Import aus CSV und Excel (Spaltenzuordnung wird am Plan gemerkt, Dezimalkomma wird verstanden).
+- Auswertung je Plan und überschreibbar je Merkmal: jedes Stück i.O., Mittelwert gegen die Grenzen oder Statistik mit s, Cp und Cpk (Mindest-Cpk Vorgabe 1,33). Das Protokoll zeigt Mittelwert, Minimum und Maximum, bei Statistik dazu s, Cp und Cpk.
+- Optional **Vier-Augen-Freigabe** je Prüfplan: eine Person schlägt die Bewertung vor, eine andere gibt frei oder weist mit Grund zurück.
+- Das benutzte Messmittel wird je Merkmal erfasst; ein gesperrtes Messmittel (Frist abgelaufen, extern, ausgemustert) lehnt PDH ab.
+- **PDF-Protokoll** am Prüfauftrag, auf Wunsch zusätzlich auf dem Netzlaufwerk des Plans abgelegt. Strg+K findet Prüfaufträge.
+- Neue Rechte „Labor“ (ansehen, beantragen, prüfen, freigeben, Pläne pflegen, Bereichsadministrator) mit Abteilungsebene.
+- Vorbereitet für Teil 2 (Anforderung, Auslöser, Folgen bei n.i.O.): die Spalten sind da, die Abläufe noch nicht.
+- Beim Update bekommen alle Rollen außer Betrachter, Terminal und Bildschirmschoner „Labor ansehen“ und „Labor: beantragen“; Prüfen, Freigeben, Prüfpläne pflegen und Verwalten bekommen nur Administratoren. „Beantragen“ wirkt erst mit Teil 2.
+- Werte von Hand speichern schreibt nur geänderte Zellen; hat jemand anderes inzwischen denselben Wert geändert, bleibt dessen Wert stehen und PDH meldet es. Der Import meldet doppelte Stücke und Spalten sowie zu kurze Zeilen.
+
+### Sicherheit
+
+- Neue Rechte `lab.view`, `lab.request`, `lab.test`, `lab.release`, `lab.edit` und `lab.admin` (Bereichsadministrator, löscht als Einziger endgültig), jeweils überall oder nur in einer Abteilung.
+- Die Vier-Augen-Freigabe gilt nur für die Fassung des Vorschlags, die die Person gesehen hat; weder wer vorgeschlagen noch wer den Auftrag angelegt hat darf freigeben.
+- Prüfaufträge und Prüfpläne bekommen die Abteilung der Anlage, sonst die des Plans, und behalten sie – auch wenn die Anlage später die Abteilung wechselt oder gelöscht wird. Haben beide keine, bleibt der Auftrag ohne Abteilung (die Abteilungen der anlegenden Person zählen nie); ihn sieht nur ein Recht „überall“. Die Migration ordnet vorhandene Aufträge und Pläne nur einmal zu. An Anlagen im Bau sehen sie nur Projektmitglieder.
+- Werte speichern und Import übernehmen verlangen „Labor ansehen“ und „Prüfen“ am Auftrag; die Spaltenzuordnung am Plan wird erst nach dem Sperren des Plans mit „Prüfpläne pflegen“ geprüft (Plan vor Auftrag, keine Verklemmung beim Löschen).
+- Den Zielordner am Netzlaufwerk ändert nur, wer Netzlaufwerke verwalten darf; Laufwerk und Ordner werden gegen den gesperrten Stand des Plans geprüft; auch das Entfernen eines eingetragenen Laufwerks verlangt dieses Recht.
+- Bei der Statistik ist ein Ergebnis ohne berechenbaren Cpk (ein Stück, alle Werte gleich, fehlende Grenze, Zahlenbereich unter- oder überschritten) nie i.O.: Es heißt „nicht bewertbar“ und zählt wie nicht bestanden; die Einzelbewertung springt nicht mehr ein. Statistik und Mittelwert werden nie vorzeitig bewertet; nur im Modus „jedes Stück“ macht ein Stück außerhalb der Grenzen den Auftrag sofort n.i.O.
+- Eine Wertkorrektur lässt das Messmittel des Stücks unverändert (auch wenn es inzwischen gesperrt ist); das gilt auch, wenn gleichzeitig die Messmittel-Spalte gewechselt wird und das Stück ein anderes Messmittel hat, als die Spalte zeigte. Das Protokoll nennt verschiedene Messmittel je Stück.
+- Der Import hält die gelesene Datei 30 Minuten auf dem Server (an Person und Auftrag gebunden); die Kennung wird vor dem Schreiben verbraucht, ein zweiter Versuch meldet „bereits übernommen“; scheitert das Festschreiben, bleibt die Datei für einen neuen Versuch da; Stücknummern der Zuordnung werden vollständig geprüft, Kollisionen der Spalten gemeldet, Excel-Zeilen mit leeren Zellen am Ende gelten nicht als zu kurz; die Planliste zählt nur sichtbare Aufträge.
+- Netzlaufwerke für die Protokoll-Ablage legt nur fest, wer Netzlaufwerke verwalten darf; Messmittel kann nur angeben, wer sie sehen darf; die Spaltenzuordnung des Imports speichert nur, wer Prüfpläne pflegen darf.
+
 ## [0.82.139] – 2026-12-09
 
 ### Neu

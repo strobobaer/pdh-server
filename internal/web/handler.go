@@ -433,8 +433,8 @@ type Handler struct {
 	cfdHost       func() string                                        // nur Tests: Rechnername dieses Servers
 	cfdSetSetting func(ctx context.Context, key, value string) error   // nur Tests: statt setUpdateSetting
 	// Wächter für die Zusatzdienste (service_update_watch.go)
-	svuWarn    atomic.Value // string: Hinweis „Update verfügbar für Zusatzdienste“ für die Statusleiste, "" = keiner
-	svuOKAt    atomic.Int64 // Zeitpunkt (UnixNano) der letzten gültigen Antwort des Agenten
+	svuWarn atomic.Value // string: Hinweis „Update verfügbar für Zusatzdienste“ für die Statusleiste, "" = keiner
+	svuOKAt atomic.Int64 // Zeitpunkt (UnixNano) der letzten gültigen Antwort des Agenten
 	// Karte „Dieser Server“ (network_server.go)
 	netAgentHook func(ctx context.Context, method, path string, body, out any) error // nur Tests; nil = agentJSON
 	netHAHook    func(ctx context.Context) (haStatus, error)                         // nur Tests; nil = haStatusFetch (ohne Socket errNetNoHA)
@@ -723,6 +723,29 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/inventory/lookup", h.InventoryLookupWeb)      // Barcode → Teil
 	r.Get("/scan", h.ScanWeb)                             // Widget „Scannen“: Code → Anlage, Teil, Kanban (scan.go)
 	r.Get("/inventory/booking/refs", h.BookingRefsWeb)    // offene Vorgänge für Ausbuchung/Reservierung
+	// Labor: Prüfpläne, Prüfaufträge, Werte, Bewertung, Protokoll (lab*.go; Rechte je Route in perm_gate.go)
+	r.Get("/lab", h.LabPage)
+	r.Get("/lab/new", h.LabNewPage)
+	r.Post("/lab", h.LabCreateWeb)
+	r.Get("/lab/plans", h.LabPlansPage)
+	r.Get("/lab/plans/new", h.LabPlanPage)
+	r.Post("/lab/plans", h.LabPlanSaveWeb)
+	r.Get("/lab/plans/{id}", h.LabPlanPage)
+	r.Post("/lab/plans/{id}/edit", h.LabPlanSaveWeb)
+	r.Post("/lab/plans/{id}/delete", h.LabPlanDeleteWeb)
+	r.Get("/lab/{id}", h.LabOrderPage)
+	r.Get("/lab/{id}/brief", h.LabBrief)
+	r.Post("/lab/{id}/values", h.LabValuesWeb)
+	r.Post("/lab/{id}/import", h.LabImportWeb)
+	r.Post("/lab/{id}/import/apply", h.LabImportApplyWeb)
+	r.Post("/lab/{id}/propose", h.LabProposeWeb)
+	r.Post("/lab/{id}/evaluate", h.LabEvaluateWeb)
+	r.Post("/lab/{id}/approve", h.LabApproveWeb)
+	r.Post("/lab/{id}/reject", h.LabRejectWeb)
+	r.Post("/lab/{id}/reopen", h.LabReopenWeb)
+	r.Post("/lab/{id}/protocol", h.LabProtocolWeb)
+	r.Post("/lab/{id}/delete", h.LabDeleteWeb)
+	r.Get("/lab/{id}/files/{aid}", h.LabFileWeb) // Protokoll (privat, nur hier)
 	// Einmal-Kennung verbindlich verwerfen („Neue Buchung beginnen“ nach unklarem Ausgang, material_book.go)
 	r.Post("/inventory/book/once/close", h.MaterialBookOnceCloseWeb)
 	r.Post("/inventory/stocktake/{id}/counts", h.StocktakeCountsWeb)

@@ -2802,6 +2802,7 @@ und 3 drückt bis auf Weiteres der Anwender.
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
 
+84. **Labor Teil 1 = 0.82.140** (Entwurf `docs/superpowers/specs/2026-12-09-labor-design.md`, Branch `feature/labor`, lokal; Migration 273 `273_lab`, Rechte `lab.view/request/test/release/edit/admin`): Prüfpläne mit Merkmalen, Prüfaufträge LA-00001 mit fest kopierten Merkmalen, Werte von Hand und per CSV/Excel-Import, Auswertung je Stück/Mittelwert/Statistik (s, Cp, Cpk), Vier-Augen-Freigabe, Messmittel je Merkmal (gesperrte werden abgelehnt), PDF-Protokoll samt Kopie auf das Netzlaufwerk, Strg+K, Bereich „Labor“ in der Leiste. Spalten für Teil 2 (Auslöser, Folgen bei n.i.O., Anforderung, `ticket_id`) sind da, die Logik noch nicht.
 ## Sprache
 
 Antworten, Handbuch, Änderungsprotokoll, Commit-Nachrichten und

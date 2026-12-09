@@ -43,6 +43,7 @@ var fkRefs = []fkRef{
 	{"it_net_alarm_state", "ticket_id", "gesperrt (Alarmzustand)"},
 	{"app_requests", "ticket_id", "gesperrt (App-Anfrage)"},
 	{"gauge_calibrations", "ticket_id", "gesperrt (Ticket aus einer Kalibrierung)"},
+	{"lab_orders", "ticket_id", "gesperrt (Ticket zu einem Prüfauftrag)"},
 }
 
 // polyRef: Tabelle mit Typ- und ID-Spalte (ohne Fremdschlüssel).

@@ -85,7 +85,7 @@ var pageTemplateOf = map[string]pageTemplate{
 	// Liste
 	"assignments": tplListe, "chat": tplListe, "tickets": tplListe, "faults": tplListe, "maintenance": tplListe,
 	"tasks": tplListe, "projects": tplListe, "kvp": tplListe, "setup": tplListe, "downtime": tplListe, "time": tplListe,
-	"attendance": tplListe, "inventory": tplListe, "inventory-movements": tplListe, "gauges": tplListe, "it": tplListe, "vpn": tplListe, "directory": tplListe,
+	"attendance": tplListe, "inventory": tplListe, "inventory-movements": tplListe, "gauges": tplListe, "lab": tplListe, "lab-plans": tplListe, "it": tplListe, "vpn": tplListe, "directory": tplListe,
 	"procurement": tplListe, "purchases": tplListe, "m365": tplListe, "users": tplListe, "trainings": tplListe,
 	"orgunits": tplListe, "leitstaende": tplListe, "costcenters": tplListe, "icons": tplListe, "categories": tplListe,
 	"terminal-slides": tplListe, "printers": tplListe, "appdevices": tplListe, "kiosk": tplListe, "ms": tplListe,
@@ -143,6 +143,10 @@ var pageExtraUses = []pageUse{
 	{"mcp-proposal", "KI-Vorschlag", "mcp-proposals", "/ki-vorschlag/{id}", "mcp-proposals", tplDetail},
 	{"gauge-detail", "Messmittel", "gauges", "/gauges/{id}", "gauges", tplDetail},
 	{"gauge-new", "Messmittel anlegen", "gauges", "/gauges/new", "gauges", tplDetail},
+	{"lab-detail", "Prüfauftrag", "lab", "/lab/{id}", "lab", tplDetail},
+	{"lab-new", "Prüfauftrag anlegen", "lab", "/lab/new", "lab", tplDetail},
+	{"lab-plan", "Prüfplan", "lab-plans", "/lab/plans/{id}", "lab-plans", tplDetail},
+	{"lab-plan-new", "Prüfplan anlegen", "lab-plans", "/lab/plans/new", "lab-plans", tplDetail},
 	{"scan-detail", "Gescannter Lieferschein", "inventory-scan", "/inventory/scan/{id}", "inventory", tplAktion},
 	// Aktion
 	{"part-booking", "Material buchen (alte Adresse des Etiketten-QR, leitet weiter)", "inventory-book", "/inventory/{id}/booking", "inventory-book", tplAktion},

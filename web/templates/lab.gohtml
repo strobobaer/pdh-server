@@ -1,0 +1,63 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Labor (lab.go, 0.82.140): Baustein Liste – Reiter nach Zustand, Gruppen nach Anlage, Kurzansicht daneben. Vorlage Liste. */}}
+<div class="lb-page" style="display:flex;flex-direction:column;gap:var(--sp-3);max-width:1400px">
+  <div>
+    {{if not .NewFrame}}<h1 style="font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center"><i class="ti ti-flask" aria-hidden="true"></i> {{t "Prüfaufträge"}}</h1>{{end}}
+    <p style="font-size:var(--fs-sm);color:var(--muted);margin:var(--sp-1) 0 0">{{t "Prüfaufträge im Labor: Werte je Stück und Merkmal erfassen, auswerten, freigeben und als Protokoll ablegen."}}</p>
+  </div>
+  {{with .Msg}}<div class="alert alert-success" role="status">{{.}}</div>{{end}}
+  <form class="lb-filter" method="get" action="/lab" aria-label="{{t "Filter"}}">
+    {{if not .Grouped}}<input type="hidden" name="gruppe" value="keine">{{end}}
+    {{range .Tabs}}{{if and .Active .Key}}<input type="hidden" name="tab" value="{{.Key}}">{{end}}{{end}}
+    <label class="lb-f grow"><span>{{t "Suche"}}</span><input class="form-input" type="search" name="q" value="{{.Search}}" placeholder="{{t "Nummer, Bezeichnung, Prüfplan, Charge"}}" maxlength="100"></label>
+    <div class="lb-f"><span>{{t "Anlage (mit Unteranlagen)"}}</span>
+      {{template "infra-tree-picker" (dict "Compact" true "TargetID" "lab-infra" "SelectedLabelID" "lab-infra-label" "Label" (t "Anlage") "Name" "anlage" "Value" .Infra "SelectedLabel" .InfraLabel)}}</div>
+    <div class="lb-btns">
+      <button type="submit" class="btn btn-primary"><i class="ti ti-filter" aria-hidden="true"></i> {{t "Anwenden"}}</button>
+      <a class="btn" href="{{.ResetURL}}"><i class="ti ti-x" aria-hidden="true"></i> {{t "Zurücksetzen"}}</a>
+    </div>
+  </form>
+  {{template "list-tabs" .Tabs}}
+  {{template "list-tools" .Tools}}
+  {{with .Error}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+  <div class="lb-grid{{if .Sel}} has-detail{{end}}">
+    <div class="lb-scroll">
+      <table class="lb-table" data-list-cols="labor">
+        <thead><tr>
+          <th>{{t "Nummer"}}</th><th>{{t "Bezeichnung"}}</th><th data-col="plan">{{t "Prüfplan"}}</th><th data-col="charge">{{t "Charge"}}</th>
+          <th data-col="stuecke">{{t "Stücke"}}</th><th>{{t "Zustand"}}</th><th>{{t "Ergebnis"}}</th><th data-col="faellig">{{t "Fällig"}}</th><th data-col="ort">{{t "Anlage"}}</th>
+        </tr></thead>
+        {{if .Grouped}}
+          {{range .Groups}}<tbody>
+            <tr class="lb-ghead"><td colspan="9" style="padding-left:calc(var(--sp-3) + {{.Pad}}px)"><i class="ti {{.Icon}}" aria-hidden="true"></i>
+              {{if .URL}}<a href="{{.URL}}" title="{{t "Nur diese Anlage"}}">{{.Path}}</a>{{else}}{{t .Path}}{{end}}<span class="lb-count">{{.Count}}</span></td></tr>
+            {{range .Items}}{{template "lab-row" .}}{{end}}
+          </tbody>{{end}}
+        {{else}}
+          <tbody>{{range .Rows}}{{template "lab-row" .}}{{end}}</tbody>
+        {{end}}
+      </table>
+      {{if not .Rows}}<div class="lb-empty"><i class="ti ti-flask-off" style="font-size:var(--fs-xl);display:block;opacity:.4" aria-hidden="true"></i>{{t "Keine Prüfaufträge mit diesem Filter."}}</div>{{end}}
+    </div>
+    {{with .SelBrief}}
+    <aside class="lb-detail" id="gl-detail" aria-label="{{t "Prüfauftrag"}}">
+      <h2>{{.O.Number}} · {{.O.Title}}</h2>
+      {{template "lab-brief" .}}
+    </aside>
+    {{end}}
+  </div>
+</div>
+{{end}}
+
+{{define "lab-row"}}<tr{{if .Selected}} class="lb-sel" aria-current="true"{{end}}>
+  <td><a class="lb-open" href="{{.URLSel}}">{{.Number}}</a></td>
+  <td class="lb-wrap"><a href="/lab/{{.ID}}">{{.Title}}</a></td>
+  <td class="lb-wrap" data-col="plan">{{or .PlanName "–"}}</td>
+  <td data-col="charge">{{or .Charge "–"}}</td>
+  <td data-col="stuecke">{{.Pieces}}</td>
+  <td><span class="badge {{.StatusClass}}">{{t .StatusLabel}}</span></td>
+  <td>{{if .ResultLabel}}<span class="badge {{if eq .Result "ok"}}b-green{{else}}b-red{{end}}">{{t .ResultLabel}}</span>{{else}}–{{end}}</td>
+  <td data-col="faellig">{{if .DueText}}<span{{if .Overdue}} class="badge b-red"{{end}}>{{.DueText}}</span>{{else}}–{{end}}</td>
+  <td class="lb-wrap" data-col="ort">{{or .InfraPath "–"}}</td>
+</tr>{{end}}

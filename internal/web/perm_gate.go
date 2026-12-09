@@ -35,6 +35,9 @@ var recordDeptSource = map[string]struct {
 	"downtime": {"downtimes", false}, // Stillstände: Abteilung über die Anlage (0.82.102, Zurückholen)
 	meterRef:   {"energy_meters", false},
 	esppdhRef:  {"esppdh_devices", false}, // ESPPDH-Geräte: Abteilung über die Anlage
+	// Prüfaufträge im Labor: Abteilung über die Anlage; recordDeptQuery und die Sammelabfrage nehmen
+	// zusätzlich die beim Anlegen festgehaltenen Abteilungen (lab_orders.dept_ids)
+	labOrderRef: {"lab_orders", false},
 }
 
 // recordDepartments: Abteilungen eines Datensatzes (leer = keiner Abteilung
@@ -107,6 +110,12 @@ func recordDeptQuery(refType string) string {
 	} else if refType == "part" {
 		// Ersatzteil: Anlage ∪ Orte mit Bestand oder Reservierung (Migration 241)
 		q = `SELECT department_id::text FROM spare_part_department WHERE part_id = $1::uuid ORDER BY 1`
+	} else if refType == labPlanRef {
+		// Prüfplan: die beim Speichern festgehaltene Abteilung (Migration 273), nie die spätere der Anlage
+		q = `SELECT unnest(CASE WHEN cardinality(p.dept_ids) = 0 THEN ARRAY['` + labNoDept + `'::uuid] ELSE p.dept_ids END)::text FROM lab_plans p WHERE p.id = $1::uuid`
+	} else if refType == labOrderRef {
+		// Prüfauftrag: die beim Anlegen festgehaltene Abteilung (Migration 273), nie die spätere der Anlage
+		q = `SELECT unnest(CASE WHEN cardinality(r.dept_ids) = 0 THEN ARRAY['` + labNoDept + `'::uuid] ELSE r.dept_ids END)::text FROM lab_orders r WHERE r.id = $1::uuid`
 	} else if refType == gaugeRef {
 		// Messmittel: eigene Abteilung, sonst die von Einsatz- und Aufbewahrungsort (Migration 269)
 		q = `SELECT department_id::text FROM gauge_department WHERE gauge_id = $1::uuid`
@@ -132,6 +141,8 @@ func (h *Handler) recordDepartmentsBatch(ctx context.Context, refType string, id
 		q = `SELECT part_id::text, department_id::text FROM spare_part_department WHERE part_id = ANY($1::uuid[]) ORDER BY 1, 2`
 	case gaugeRef:
 		q = `SELECT gauge_id::text, department_id::text FROM gauge_department WHERE gauge_id = ANY($1::uuid[])`
+	case labOrderRef:
+		q = `SELECT r.id::text, unnest(CASE WHEN cardinality(r.dept_ids) = 0 THEN ARRAY['` + labNoDept + `'::uuid] ELSE r.dept_ids END)::text FROM lab_orders r WHERE r.id = ANY($1::uuid[])`
 	default:
 		src, ok := recordDeptSource[refType]
 		if !ok {
@@ -405,14 +416,16 @@ var areaAdminPerm = map[string]string{
 	"ticket": "tickets.admin", "fault": "faults.admin", "maintenance_task": "maintenance.admin", "maintenance": "maintenance.admin",
 	"task": "tasks.admin", "project": "projects.admin", "kvp": "kvp.admin", "infrastructure": "infrastructure.admin", setupRef: permSetupAdmin, meterRef: permEnergyAdmin,
 	"part": "inventory.admin", "storage": "inventory.admin", "purchase_order": "procurement.admin", "business_partner": "directory.admin", "it_asset": "it.admin",
-	"certs":    permCertsAdmin,   // Zertifikate (Let's Encrypt): nur dieses Recht, nicht alle system.*
-	syncRef:    permSyncAdmin,    // Abgleich mit Fremdsystemen: Profile löschen
-	dataNetRef: permDataNetAdmin, // Datennetz: Clients endgültig entfernen
-	"snmp":     permSNMPAdmin,    // SNMP-Zugangsprofile: endgültig löschen
-	"network":  permNetworkAdmin, // Seite „Netzwerk“: VLANs und WLANs endgültig löschen
-	esppdhRef:  permESPAdmin,     // ESPPDH: Geräte endgültig löschen
-	appRef:     permAppAdmin,     // PDH-App: Geräte und Anfragen
-	gaugeRef:   permGaugesAdmin,  // Messmittel: endgültig löschen
+	"certs":     permCertsAdmin,   // Zertifikate (Let's Encrypt): nur dieses Recht, nicht alle system.*
+	syncRef:     permSyncAdmin,    // Abgleich mit Fremdsystemen: Profile löschen
+	dataNetRef:  permDataNetAdmin, // Datennetz: Clients endgültig entfernen
+	"snmp":      permSNMPAdmin,    // SNMP-Zugangsprofile: endgültig löschen
+	"network":   permNetworkAdmin, // Seite „Netzwerk“: VLANs und WLANs endgültig löschen
+	esppdhRef:   permESPAdmin,     // ESPPDH: Geräte endgültig löschen
+	appRef:      permAppAdmin,     // PDH-App: Geräte und Anfragen
+	gaugeRef:    permGaugesAdmin,  // Messmittel: endgültig löschen
+	labOrderRef: permLabAdmin,     // Labor: Prüfaufträge endgültig löschen
+	labPlanRef:  permLabAdmin,     // Labor: Prüfpläne endgültig löschen
 }
 
 // isAreaAdmin: Bereichsadministrator für diesen Datensatz?
@@ -477,6 +490,14 @@ var gateRules = []gateRule{
 	gr(wPost, permGaugesEdit, gaugeRef, false, `^/gauges`+gID+`/(?:edit|retire)$`),
 	gr(wPost, permGaugesCalibrate, gaugeRef, false, `^/gauges`+gID+`/(?:calibrate|ticket)$`),
 	gr(wPost, permGaugesIssue, gaugeRef, false, `^/gauges`+gID+`/(?:issue|return|send|receive)$`),
+	// ── Labor (lab*.go): Löschen nur Bereichsadministrator; Anlage und Abteilung beim Anlegen und Ändern prüft der Handler ──
+	gr(wPost, permLabAdmin, labOrderRef, false, `^/lab`+gID+`/delete$`),
+	gr(wPost, permLabAdmin, labPlanRef, false, `^/lab/plans`+gID+`/delete$`),
+	gr(wPost, permLabEdit, "", false, `^/lab/plans/?$`),
+	gr(wPost, permLabEdit, labPlanRef, false, `^/lab/plans`+gID+`/edit$`),
+	gr(wPost, permLabTest, "", false, `^/lab/?$`),
+	gr(wPost, permLabTest, labOrderRef, false, `^/lab`+gID+`/(?:values|import|import/apply|propose)$`),
+	gr(wPost, permLabRelease, labOrderRef, false, `^/lab`+gID+`/(?:evaluate|approve|reject|reopen|protocol)$`),
 	// ── Zertifikate (Let's Encrypt): Entfernen nur Bereichsadministrator, Full (strict) braucht Cloudflare ──
 	gr(wPost, permCertsAdmin, "", false, `^/admin/server-config/certs/remove$`),
 	gr(wPost, permCloudflare, "", false, `^/admin/server-config/certs/strict$`),

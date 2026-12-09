@@ -86,6 +86,8 @@ var navDefs = []navDef{
 	{navItem{"bm", "/bm", "ti-hand-grab", "Betriebsmittelausgabe", "bm", false}, "material", needs("bm.issue", "bm.order", "bm.approve", "bm.admin")},
 	{navItem{"inventory-movements", "/inventory/movements", "ti-arrows-exchange", "Lagerbewegungen", "inventory-movements", false}, "material", needs("inventory.view")},
 	{navItem{"gauges", "/gauges", "ti-ruler-measure", "Messmittel", "gauges", false}, "material", needs(permGaugesView)},
+	{navItem{"lab", "/lab", "ti-flask", "Prüfaufträge", "lab", false}, "material", needs(permLabView)},
+	{navItem{"lab-plans", "/lab/plans", "ti-clipboard-list", "Prüfpläne", "lab-plans", false}, "material", needs(permLabView)},
 	{navItem{"plantwatch", "/plant-watch", "ti-eye", "Anlagen-Schnellübersicht", "plant-watch", false}, "material", func(b *BaseData) bool { return b.CanViewInfra }},
 	{navItem{"infrastructure", "/infrastructure", "ti-hierarchy-2", "Infrastruktur", "infrastructure", false}, "material", func(b *BaseData) bool { return b.CanViewInfra }},
 	{navItem{"it", "/it", "ti-server-2", "IT-Assets", "it", false}, "material", needs("it.view", "it.edit")},

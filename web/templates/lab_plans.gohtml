@@ -1,0 +1,27 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Labor: Liste der Prüfpläne (lab_plans.go). Vorlage Liste. */}}
+<div class="lb-page" style="display:flex;flex-direction:column;gap:var(--sp-3);max-width:1200px">
+  <div style="display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap">
+    {{if not .NewFrame}}<h1 style="font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center"><i class="ti ti-clipboard-list" aria-hidden="true"></i> {{t "Prüfpläne"}}</h1>{{end}}
+    {{if .CanEdit}}<a class="btn btn-primary" style="margin-left:auto" href="/lab/plans/new"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Neuer Prüfplan"}}</a>{{end}}
+  </div>
+  {{with .Msg}}<div class="alert alert-success" role="status">{{.}}</div>{{end}}
+  {{with .Err}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+  <form class="lb-filter" method="get" action="/lab/plans">
+    <label class="lb-f grow"><span>{{t "Suche"}}</span><input class="form-input" type="search" name="q" value="{{.Search}}" maxlength="100"></label>
+    <div class="lb-btns"><button type="submit" class="btn btn-primary"><i class="ti ti-filter" aria-hidden="true"></i> {{t "Anwenden"}}</button></div>
+  </form>
+  <div class="lb-scroll">
+    <table class="lb-table">
+      <thead><tr><th>{{t "Name"}}</th><th>{{t "Anlage"}}</th><th>{{t "Merkmale"}}</th><th>{{t "Auswertung"}}</th><th>{{t "Aufträge"}}</th><th></th></tr></thead>
+      <tbody>{{range .Plans}}<tr>
+        <td class="lb-wrap"><a href="/lab/plans/{{.ID}}">{{.Name}}</a>{{if not .Active}} <span class="badge b-gray">{{t "abgeschaltet"}}</span>{{end}}{{if .FourEyes}} <span class="badge b-gray">{{t "Vier-Augen"}}</span>{{end}}</td>
+        <td class="lb-wrap">{{or .InfraPath "–"}}</td><td>{{.Features}}</td><td>{{t .ModeLabel}}</td><td>{{.Orders}}</td>
+        <td>{{if and $.CanCreateOrder .Active}}<a class="btn btn-small" href="/lab/new?plan={{.ID}}"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Prüfauftrag"}}</a>{{end}}</td>
+      </tr>{{end}}</tbody>
+    </table>
+    {{if not .Plans}}<div class="lb-empty">{{t "Noch keine Prüfpläne."}}</div>{{end}}
+  </div>
+</div>
+{{end}}

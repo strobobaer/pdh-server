@@ -1,0 +1,26 @@
+{{/* Kurzansicht eines Prüfauftrags (lab.go): Seitenfeld der Liste und Fragment /lab/{id}/brief. Daten: labBrief. */}}
+{{define "lab-brief"}}
+<div class="wa-brief" data-wa-brief-for="{{.O.ID}}">
+  <div class="wa-brief-flags">
+    <span class="badge {{.O.StatusClass}}">{{t .O.StatusLabel}}</span>
+    {{if .O.ResultLabel}}<span class="badge {{if eq .O.Result "ok"}}b-green{{else}}b-red{{end}}">{{t .O.ResultLabel}}</span>{{end}}
+    {{if .O.FourEyes}}<span class="badge b-gray"><i class="ti ti-users" aria-hidden="true"></i> {{t "Vier-Augen-Freigabe"}}</span>{{end}}
+  </div>
+  <dl class="w11-props wa-brief-props">
+    <dt>{{t "Nummer"}}</dt><dd>{{.O.Number}}</dd>
+    {{if .O.PlanName}}<dt>{{t "Prüfplan"}}</dt><dd>{{.O.PlanName}}</dd>{{end}}
+    {{if .O.InfraPath}}<dt>{{t "Anlage"}}</dt><dd>{{.O.InfraPath}}</dd>{{end}}
+    {{if .O.Charge}}<dt>{{t "Charge"}}</dt><dd>{{.O.Charge}}</dd>{{end}}
+    <dt>{{t "Stücke"}}</dt><dd>{{.O.Pieces}}</dd>
+    <dt>{{t "Merkmale"}}</dt><dd>{{.Features}}</dd>
+    <dt>{{t "Werte"}}</dt><dd>{{.Filled}}{{if .Missing}} · <b>{{t "es fehlen"}} {{.Missing}}</b>{{end}}</dd>
+    {{if .O.DueText}}<dt>{{t "Fällig"}}</dt><dd>{{.O.DueText}}</dd>{{end}}
+    <dt>{{t "Auswertung"}}</dt><dd>{{t .O.ModeLabel}}</dd>
+  </dl>
+  <p style="display:flex;gap:var(--sp-2);flex-wrap:wrap">
+    <a class="btn btn-small" href="/lab/{{.O.ID}}"><i class="ti ti-eye" aria-hidden="true"></i> {{t "Öffnen"}}</a>
+    {{if .CanTest}}<a class="btn btn-small" href="/lab/{{.O.ID}}?tab=values"><i class="ti ti-table" aria-hidden="true"></i> {{t "Werte"}}</a>{{end}}
+    {{if .CanRelease}}<a class="btn btn-small" href="/lab/{{.O.ID}}?tab=protocol"><i class="ti ti-file-type-pdf" aria-hidden="true"></i> {{t "Protokoll"}}</a>{{end}}
+  </p>
+</div>
+{{end}}
