@@ -997,6 +997,32 @@ Meldung sagt: „Auftrag hat Lagerbuchungen – wurde verworfen und archiviert s
 
 ---
 
+## 9a. Entscheidungen des Anwenders (09.12.2026)
+
+Die Fragen F1 bis F5 sind beantwortet; die Empfehlungen gelten mit diesen Festlegungen.
+Migrationen: nicht 275, sondern ab **277** (271–276 sind auf anderen Branches reserviert).
+
+- **F1 „Nur weiterleiten“:** Das klassische Inventurfenster zählt nicht mehr, es leitet auf die neue
+  Seite „Inventur“ weiter. Die Schnittstelle bekommt Zählverlauf und Pflichtgrund.
+- **F2 „Wie empfohlen“:** Abbrechen nur mit `inventory.correct` und Grund (Seite und Schnittstelle);
+  Ausnahme: Wer die Inventur angelegt hat, darf mit Grund abbrechen, solange nichts gezählt ist.
+  Eine gebuchte Inventur als Ganzes stornieren nur mit `inventory.admin` an allen Orten der Inventur.
+  Einzelbuchungen weiter mit `inventory.correct`.
+- **F3 „Pflicht, mit Ausnahme“:** Alle Zählenden bestätigen vor dem Buchen; wer bucht, darf mit
+  Pflichtgrund „ohne Bestätigung von …“ buchen; Protokoll und Inventurliste weisen das deutlich aus
+  („Unterschrift fehlt“), bis ein unterschriebener Scan angehängt ist.
+- **F4 „Wie empfohlen“:** Kleine Liste „Rechtsquellen“ im Bereich Wissen (Titel, Fundstelle, Link,
+  abgerufen am, Kennzeichen G/V/S/U, Art); Rechte `legal.view`, `legal.edit`, `legal.admin` per
+  Migration an Rollen, die heute Wissen verwalten bzw. sehen (niemand ausgesperrt); Startbestand =
+  Quellen aus Abschnitt 5; das Handbuch verlinkt je Quelle. Grundstein des Rechtskatasters
+  (AGENTS Punkt 43). [S]/[U]-Quellen sind als Praxisempfehlung gekennzeichnet.
+- **F5 „Wie empfohlen“:** Wartungsaufträge und Aufgaben mit Lagerbuchungen werden statt gelöscht
+  verworfen und archiviert (an der Anlage im Archiv sichtbar, Reservierungen bucht der Auslöser
+  zurück); „Plan ruhen lassen“ löscht nur Aufträge ohne Lagerbuchungen und verwirft die übrigen.
+  Meldung: „Auftrag hat Lagerbuchungen – wurde verworfen und archiviert statt gelöscht.“
+
+---
+
 ## 10. Bauaufgaben (grob)
 
 1. **Migration 275 Schema:** Geschäftsjahr-Kalender (B1), Spalten an `stock_movements` (Preis,
