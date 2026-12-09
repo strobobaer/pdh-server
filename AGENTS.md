@@ -142,6 +142,26 @@ allein in CSS über `html[data-style="fiori"]` bzw. `"fluent"`.
   Gemeinsame Teile beider Rahmen nur in `frame_shared.gohtml`; der klassische
   Rahmen (`base.gohtml`) muss unverändert aussehen (`TestClassicTopbarUnchanged`).
 
+## Alles Buchbare ist im Stamm sichtbar (Anwender 09.12.2026)
+
+**Was gebucht werden kann, muss im Stamm des Datensatzes sichtbar sein** – auch
+wenn dort nur verlinkt wird. Gilt für Zeit, Material (Lagerbewegungen),
+Betriebsmittel, Ressourcen und alles, was später dazukommt.
+
+- Neue Buchungsart oder neues Buchungsziel: im selben Paket an der Stammseite
+  des Ziels (Anlage, Fuhrpark, IT-Gerät, Vorgang, Teil, Lagerort, Person …)
+  einen Reiter oder eine Karte „Buchungen“ ergänzen: **Summe gesamt und
+  Einzelbuchungen**, oder mindestens ein Link in die gefilterte Liste
+  (z. B. `/time?anlage=<id>`).
+- Summe und Liste müssen dieselben Buchungen meinen wie die Auswertung
+  (laufende und unbestätigte zählen nicht; Vorgangsbuchungen ohne eigene Anlage
+  über die Anlage des Vorgangs; nichts doppelt zählen).
+- Sicht wie bei den Rechten: alle, die den Datensatz sehen, sehen die Summe;
+  Einzelbuchungen anderer nur mit dem Recht für fremde Buchungen
+  (`h.hasPermRec`, Abteilung des Ziels).
+- Beide Rahmen (klassisch und neu), Handbuch-Kapitel und Änderungsprotokoll
+  mitpflegen. Fehlt der Stamm-Eintrag, ist das Paket nicht fertig.
+
 ## Rechte mitpflegen
 
 - **Alles neu Hinzugefügte braucht ein Recht.** Neue Seiten, Widgets,
