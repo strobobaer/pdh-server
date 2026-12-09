@@ -208,6 +208,55 @@ func TestInfraDocsNoDedupeAndCaptionSearch(t *testing.T) {
 	}
 }
 
+// Das Paar aus maintenance_protocol.go (Auftrags- und Anlagen-Kopie) erscheint einmal, mit Herkunft
+// Wartung; fehlt die Anlagen-Kopie, zeigt der Baum die Auftrags-Kopie; zwei verschiedene Aufträge
+// mit gleichem Dateinamen bleiben zwei Einträge.
+func TestInfraDocsProtocolPairMergedOnly(t *testing.T) {
+	e := newHistEnv(t)
+	maker := e.user("Mia", "Macher")
+	root := e.infra("Wurzel", "", "")
+	task := func(title string) string {
+		return e.row("maintenance_tasks", `INSERT INTO maintenance_tasks (title, type, infrastructure_id, priority, status, due_date, created_by)
+			VALUES ($1, 'inspection', $2::uuid, 'medium', 'done', CURRENT_DATE, $3::uuid) RETURNING id::text`, title, root, maker.ID)
+	}
+	prot := func(ref, id, name, at string) string {
+		return e.attach(ref, id, name, "application/pdf", "Wartungsprotokoll: X", "protocol", at, maker.ID)
+	}
+	u := e.recordsViewer("Alex", "maintenance.view")
+	count := func(body, name string) int { return strings.Count(body, `href="/uploads/x/`+name+`"`) }
+
+	t1 := task("Ölwechsel")
+	prot("maintenance_task", t1, "paar.pdf", "2026-05-01 10:00:00+00")
+	inf := prot("infrastructure", root, "paar.pdf", "2026-05-01 10:00:30+00")
+	body := e.getDocs(u, root, "")
+	if n := count(body, "paar.pdf"); n != 1 {
+		t.Fatalf("Paar: %d Einträge statt 1: %s", n, body)
+	}
+	if !strings.Contains(body, "Ölwechsel") || !strings.Contains(body, `href="/maintenance/tasks/`+t1) {
+		t.Errorf("Herkunft Wartung mit Verweis erwartet: %s", body)
+	}
+	// ohne Ansichtsrecht für Wartung: nur die Anlagen-Kopie, ohne Herkunft
+	if b := e.getDocs(e.recordsViewer("Nora"), root, ""); count(b, "paar.pdf") != 1 || strings.Contains(b, "Ölwechsel") {
+		t.Errorf("ohne Wartungsrecht nur Anlage: %s", b)
+	}
+	// Anlagen-Kopie gelöscht: die Auftrags-Kopie erscheint
+	e.exec(`DELETE FROM attachments WHERE id = $1::uuid`, inf)
+	if b := e.getDocs(u, root, ""); count(b, "paar.pdf") != 1 || !strings.Contains(b, "Ölwechsel") {
+		t.Errorf("Auftrags-Kopie erwartet: %s", b)
+	}
+	// Zeitabstand über 60 s: kein Paar
+	prot("maintenance_task", t1, "spaet.pdf", "2026-05-02 10:00:00+00")
+	prot("infrastructure", root, "spaet.pdf", "2026-05-02 10:05:00+00")
+	if b := e.getDocs(u, root, ""); count(b, "spaet.pdf") != 2 {
+		t.Errorf("kein Paar bei 5 Minuten Abstand: %s", b)
+	}
+	// zwei verschiedene Aufträge, gleicher Dateiname, keine Anlagen-Kopie
+	prot("maintenance_task", task("Auftrag A"), "gleich.pdf", "2026-05-03 10:00:00+00")
+	prot("maintenance_task", task("Auftrag B"), "gleich.pdf", "2026-05-03 10:00:00+00")
+	if b := e.getDocs(u, root, ""); count(b, "gleich.pdf") != 2 || !strings.Contains(b, "Auftrag A") || !strings.Contains(b, "Auftrag B") {
+		t.Errorf("zwei Aufträge, zwei Einträge: %s", b)
+	}
+}
 // Zeitraum nach Ortstag: eine Datei um 00:30 Ortszeit gehört zu ihrem Tag, nicht zum Vortag.
 func TestInfraDocsDateFilterLocalDay(t *testing.T) {
 	e := newHistEnv(t)

@@ -133,6 +133,16 @@ var infraDocKindMeta = map[string][2]string{
 	"other":     {"Sonstige Dokumente", "ti-file"},
 }
 
+// infraDocPairSQL: Anlagen-Kopie i und Auftrags-Kopie t desselben Wartungsprotokolls –
+// maintenance_protocol.go legt beide in einer Schleife an (gleicher Name, gleiche Größe und
+// Beschriftung, gleicher Ersteller, Zeit praktisch gleich). Nur dieses Paar wird zusammengefasst;
+// die Anlage des Auftrags bindet der Aufrufer (h.infra bzw. d.id), alles andere bleibt einzeln.
+func infraDocPairSQL(i, t string) string {
+	return i + `.doc_kind = 'protocol' AND ` + t + `.doc_kind = 'protocol' AND ` + i + `.filename = ` + t + `.filename AND ` +
+		i + `.size_bytes = ` + t + `.size_bytes AND COALESCE(` + i + `.caption, '') = COALESCE(` + t + `.caption, '') AND ` +
+		i + `.created_by = ` + t + `.created_by AND abs(extract(epoch FROM ` + i + `.created_at - ` + t + `.created_at)) <= 60`
+}
+
 // infraDocsCTE hängt an die Vorgangs-CTE (infraRecordsCTE) die Dokumentquellen an. Parameter wie
 // dort ($1 Anlage, $2 Unteranlagen = true, $6 sichtbare Vorgangsarten); danach die Argumente der
 // Sicht. Die Filter ($n+1 …) kommen im Aufruf. Rückgabe: SQL und die Argumente der Sicht.
@@ -147,14 +157,20 @@ dvis AS MATERIALIZED (SELECT id FROM ` + visible + `),
 docs AS (
 	SELECT a.id, a.filename, COALESCE(a.caption,'') AS caption, COALESCE(a.mimetype,'') AS mimetype, a.filepath,
 	       COALESCE(a.size_bytes,0) AS size_bytes, a.created_at, ` + infraDocKindSQL + ` AS dkind,
-	       d.id AS infra, ''::text AS okind, ''::text AS otitle, ''::text AS ourl
+	       d.id AS infra, COALESCE(p.kind, '')::text AS okind, COALESCE(p.title, '')::text AS otitle, COALESCE(p.url, '')::text AS ourl
 	  FROM dvis d JOIN attachments a ON a.ref_type = 'infrastructure' AND a.ref_id = d.id
+	  LEFT JOIN LATERAL (SELECT h2.kind, h2.title, h2.url FROM hits h2
+	        JOIN attachments t ON t.ref_type = 'maintenance_task' AND t.ref_id = h2.id::uuid
+	       WHERE a.doc_kind = 'protocol' AND h2.kind = 'maintenance_task' AND h2.infra = d.id AND ` + infraDocPairSQL("a", "t") + `
+	       ORDER BY t.created_at, t.id LIMIT 1) p ON true
 	UNION ALL
 	SELECT a.id, a.filename, COALESCE(a.caption,''), COALESCE(a.mimetype,''), a.filepath,
 	       COALESCE(a.size_bytes,0), a.created_at, ` + infraDocKindSQL + `,
 	       h.infra, h.kind, h.title, h.url
 	  FROM hits h JOIN attachments a ON a.ref_type = h.kind AND a.ref_id = h.id::uuid
 	 WHERE h.kind <> 'downtime'
+	   AND NOT (a.doc_kind = 'protocol' AND h.kind = 'maintenance_task' AND EXISTS (SELECT 1 FROM attachments i
+	        WHERE i.ref_type = 'infrastructure' AND i.ref_id = h.infra AND i.ref_id IN (SELECT id FROM dvis) AND ` + infraDocPairSQL("i", "a") + `))
 )`
 	return cte, sargs
 }
