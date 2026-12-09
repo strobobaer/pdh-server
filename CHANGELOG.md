@@ -14,8 +14,8 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Neu
 - Neue Karte „Zusatzdienste und Updates“ in den Server-Einstellungen (Reiter „Cloudflare-Tunnel“): Sie zeigt für Grafana, code-server, n8n, pgAdmin, Ollama und weitere Dienste auf dem Server, welche Version läuft und ob eine neuere da ist. Neu dazukommende Dienste erkennt das PDH selbst.
-- „Jetzt aktualisieren“ sichert die Daten des Dienstes, spielt die neue Version ein und prüft, ob der Dienst läuft. Klappt das nicht, stellt das PDH die vorige Version samt Daten selbst wieder her. „Zurück zu …“ nimmt ein Update später zurück.
-- Der Schalter „Automatisch im Wartungsfenster“ je Dienst spielt Nebenversionen und Korrekturen ein, frühestens 3 Tage nach Erscheinen; Hauptversionen nur auf Knopfdruck, gescheiterte Versionen nie von selbst.
+- Umfang dieser Version (Stufe 1): „Jetzt aktualisieren“ gibt es nur für Grafana, code-server (beide vom PDH eingerichtet) und Ollama (Programm). Dienste aus einem Docker-Compose-Projekt wie n8n und pgAdmin meldet das PDH nur; das Handbuch beschreibt, wie du sie von Hand aktualisierst. Eine Automatik oder ein Wartungsfenster-Update der Dienste gibt es nicht.
+- „Jetzt aktualisieren“ kopiert die Daten des Dienstes (nur als Kopie, das PDH spielt sie nie zurück), spielt die neue Version ein und prüft, ob der Dienst läuft. Klappt das nicht, startet das PDH die vorige Version (das alte Image bzw. die alte Ollama-Version) wieder. „Zurück zu …“ setzt ein Update später genauso nur auf die vorige Version zurück; die Daten werden nicht zurückgesetzt, und hat die neuere Version das Datenformat geändert, kommt die ältere damit unter Umständen nicht zurecht.
 - Auf der Seite „Dienste“ zeigt ein Schild „Update verfügbar“, dass für einen Dienst ein Update bereitsteht; läuft ein Dienst nach einem Update nicht, warnt die Statusleiste.
 
 ### Geändert
@@ -23,9 +23,10 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Sicherheit
 - Neues Recht „Zusatzdienste aktualisieren“ (`system.service_update`, nur überall gültig, mit Zugang zu den Server-Einstellungen; die Karte gibt es nur mit diesem Recht und nie am Terminal). Wer „Cloudflare verwalten“ hat, bekommt es mit dem Update – auch ausdrückliche Verweigerungen werden übernommen.
-- Das PDH aktualisiert nur Compose-Projekte, deren Dateien und Ordner root oder dem Dienstbenutzer gehören und für niemand sonst beschreibbar sind; sonst zeigt die Karte den Grund und das Update bleibt Handarbeit. Es ändert nur die eine `image:`-Zeile des Dienstes, schreibt sicher (neue Datei, dann Austausch) und prüft vorher und nachher die wirksame Konfiguration.
-- Das Ziel ist an den Digest des Images gebunden, das alte Image bleibt für den Rückfall erhalten, und nach dem Start muss genau das gezogene Image laufen. Ist die Sicherung nicht vollständig oder hängt der Dienst an einer Datenbank, fragt das PDH nach und nennt die ungesicherten Ordner; die Automatik rührt solche Dienste nie an.
-- Registry- und Download-Adressen müssen https und öffentlich sein (Ausnahme: Namen in `PDH_SVC_REGISTRY_ALLOW`); Fehlermeldungen der Karte sind feste Sätze, Einzelheiten stehen nur maskiert im Protokoll des Update-Agenten. Die Rückfrage („Trotzdem fortfahren“) gilt nur mit einem Einmal-Token des Agenten für genau diesen Dienst und dieses Ziel.
+- Das PDH schreibt keine Compose-Dateien und startet keine Compose-Dienste neu; es meldet dort nur neue Versionen.
+- Das Ziel von Grafana und code-server ist an den Digest des Images gebunden, das alte Image bleibt für den Rückfall erhalten (die Marke „vorige Version“ wird erst nach einem erfolgreichen Update neu gesetzt), und nach dem Start muss genau das geladene Image laufen. Die Installationsskripte laufen nur in einer eigenen systemd-Einheit; vor einem Rückfall steht nachweislich still, dass sie nicht mehr läuft, und die alte Zeile in der Einstellungsdatei wird genau wiederhergestellt.
+- Ollama: Das PDH lädt nur von github.com und nur mit der Prüfsumme der Veröffentlichung (ohne Prüfsumme kein Angebot), prüft das Archiv vor dem Entpacken (keine absoluten oder ausbrechenden Pfade und Verknüpfungen, feste Besitzer und Rechte), entpackt daneben und tauscht erst nach der Prüfung; der Rückfall verwendet die vor dem Update gesicherte Programmdatei mit Prüfsumme.
+- Fehlermeldungen der Karte sind feste Sätze, Einzelheiten stehen nur maskiert im Protokoll des Update-Agenten. Die Rückfrage („Trotzdem fortfahren“) gilt nur mit einem Einmal-Token des Agenten für genau diesen Dienst und dieses Ziel (vollständiger Digest bzw. Version). Die Warnung „Zusatzdienst gestört“ in der Statusleiste sehen nur Personen, die auch die Karte sehen. Nach einem Neustart des Agenten mitten im Update bleibt der Auftrag offen und wird erneut versucht, wenn die Sperre belegt ist.
 
 ## [0.82.136] – 2026-12-09
 

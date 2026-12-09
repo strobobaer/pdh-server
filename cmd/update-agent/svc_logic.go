@@ -6,7 +6,6 @@ package main
 // Inhalte von Compose- und .env-Dateien kommen nie in Antworten oder Protokoll; hier steht nur die Image-Angabe.
 
 import (
-	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -181,107 +180,6 @@ const svcKarenz = 3 * 24 * time.Hour
 // svcAutoOK: darf die Automatik diese Version jetzt einspielen? released = Erscheinungsdatum (oder erstes Sehen).
 func svcAutoOK(released, now time.Time) bool {
 	return !released.IsZero() && now.Sub(released) >= svcKarenz
-}
-
-// ── Compose-Datei ─────────────────────────────────────────────────────────
-
-var (
-	errSvcNoImageLine  = errors.New("Im Block des Dienstes steht keine passende image:-Zeile")
-	errSvcManyImage    = errors.New("Die image:-Zeile kommt im Block des Dienstes mehrfach vor")
-	errSvcNoServiceBlk = errors.New("Der Dienst steht nicht in der Compose-Datei")
-)
-
-func svcIndent(line string) int {
-	n := 0
-	for _, c := range line {
-		if c == ' ' {
-			n++
-			continue
-		}
-		if c == '\t' {
-			n += 2
-			continue
-		}
-		break
-	}
-	return n
-}
-
-// svcReplaceImageLine ersetzt in der Compose-Datei genau die image:-Zeile des Dienstes: oldRef muss im Block des
-// Dienstes genau einmal als Wert stehen (auch in Anführungszeichen, mit Kommentar am Zeilenende). Alles andere
-// bleibt Byte für Byte erhalten. Nur der Text, nie ein Wert aus der Datei, kommt in Fehlermeldungen.
-func svcReplaceImageLine(content, service, oldRef, newRef string) (string, error) {
-	if !svcNameRe.MatchString(service) || oldRef == "" || newRef == "" || strings.ContainsAny(newRef, "\r\n\"'#$ ") {
-		return "", errors.New("Ungültige Angabe für den Austausch der image:-Zeile")
-	}
-	lines := strings.SplitAfter(content, "\n")
-	inServices := false
-	svcIndentLvl, blockStart := -1, -1
-	blockEnd := len(lines)
-	for i, ln := range lines {
-		t := strings.TrimRight(ln, "\r\n")
-		trim := strings.TrimSpace(t)
-		if trim == "" || strings.HasPrefix(trim, "#") {
-			continue
-		}
-		ind := svcIndent(t)
-		if ind == 0 {
-			inServices = strings.HasPrefix(trim, "services:")
-			if blockStart >= 0 {
-				blockEnd = i
-				break
-			}
-			continue
-		}
-		if !inServices {
-			continue
-		}
-		if blockStart >= 0 {
-			if ind <= svcIndentLvl {
-				blockEnd = i
-				break
-			}
-			continue
-		}
-		if trim == service+":" || strings.HasPrefix(trim, service+": ") || strings.HasPrefix(trim, service+":\t") {
-			svcIndentLvl, blockStart = ind, i
-		}
-	}
-	if blockStart < 0 {
-		return "", errSvcNoServiceBlk
-	}
-	hit := -1
-	for i := blockStart + 1; i < blockEnd; i++ {
-		t := strings.TrimRight(lines[i], "\r\n")
-		trim := strings.TrimSpace(t)
-		rest, ok := strings.CutPrefix(trim, "image:")
-		if !ok {
-			continue
-		}
-		val := strings.TrimSpace(rest)
-		if j := strings.Index(val, " #"); j >= 0 {
-			val = strings.TrimSpace(val[:j])
-		}
-		val = strings.Trim(val, `"'`)
-		if val != oldRef {
-			continue
-		}
-		if hit >= 0 {
-			return "", errSvcManyImage
-		}
-		hit = i
-	}
-	if hit < 0 {
-		return "", errSvcNoImageLine
-	}
-	lines[hit] = strings.Replace(lines[hit], oldRef, newRef, 1)
-	return strings.Join(lines, ""), nil
-}
-
-// svcImageLineCount: wie oft steht oldRef als image:-Wert im Block des Dienstes (für die Erkennung).
-func svcImageLineOK(content, service, ref string) bool {
-	_, err := svcReplaceImageLine(content, service, ref, ref+"x")
-	return err == nil
 }
 
 // ── Gesundheitsadressen ───────────────────────────────────────────────────

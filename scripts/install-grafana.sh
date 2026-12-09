@@ -172,7 +172,7 @@ echo
 log "Grafana läuft auf http://127.0.0.1:${port}/grafana/"
 
 # ── PDH verbinden ─────────────────────────────────────────────
-if [[ -n "${persist_image:-}" && -w "$pdh_env" ]]; then
+if [[ -n "${persist_image:-}" && -w "$pdh_env" && "${PDH_SVC_NOPERSIST:-}" != "1" ]]; then
     sed -i '/^PDH_GRAFANA_IMAGE=/d' "$pdh_env"
     printf 'PDH_GRAFANA_IMAGE=%s\n' "$persist_image" >> "$pdh_env"
 fi

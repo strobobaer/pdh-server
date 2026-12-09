@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"strings"
 	"time"
-	"unicode"
 )
 
 // Wächter für die Zusatzdienste (Grafana, code-server, n8n, pgAdmin, Ollama …): fragt den Update-Agenten jede
@@ -47,7 +46,7 @@ func (h *Handler) svuWarnFor(r *http.Request) string {
 		return ""
 	}
 	r = r.WithContext(context.WithValue(r.Context(), "user", u))
-	if !h.canServerConfig(r) {
+	if !h.svuMayAct(r) { // dieselbe Prüfung wie die Karte (Server-Einstellungen, Recht überall, coreOpen)
 		return ""
 	}
 	return w
@@ -154,15 +153,10 @@ func (h *Handler) svuLogRun(lr *svuAgentLastRun) {
 	ev.Str("art", lr.Kind).Str("von", lr.From).Str("nach", lr.To).Str("ausgang", lr.Outcome).Str("quelle", lr.Source).Str("meldung", lr.Message).Msg("zusatzdienste: Lauf beendet")
 }
 
-// svuNorm: Kleinbuchstaben ohne Satzzeichen, zum Vergleichen eines Dienstnamens mit dem Titel im Agenten.
+// svuNorm: Kleinbuchstaben ohne Leerraum am Rand, zum Vergleichen eines Dienstnamens mit dem Titel im Agenten.
+// Satzzeichen werden nicht angeglichen („Grafana-Statistik“ ist nicht „Grafana Statistik“ und nicht „grafana“).
 func svuNorm(s string) string {
-	var b strings.Builder
-	for _, r := range strings.ToLower(s) {
-		if unicode.IsLetter(r) || unicode.IsDigit(r) {
-			b.WriteRune(r)
-		}
-	}
-	return b.String()
+	return strings.ToLower(strings.TrimSpace(s))
 }
 
 // svuUpdateFor: steht für den eingebundenen Dienst „name“ (Seite „Dienste“) ein Update bereit? Nur Namen mit

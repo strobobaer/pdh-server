@@ -75,14 +75,13 @@
       {{if .CheckErr}}<p class="svu-note svu-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <span>{{t "Die letzte Abfrage nach neuen Versionen ist fehlgeschlagen:"}} {{.CheckErr}}</span></p>{{end}}
       {{if .Major}}{{if .TargetText}}<p class="svu-note svu-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <span>{{t "Hauptversion – Hinweise des Herstellers lesen. Das PDH spielt sie nur auf Knopfdruck ein, nie von selbst."}}</span></p>{{end}}{{end}}
       {{with .Failed}}<p class="svu-note svu-err"><i class="ti ti-alert-circle" aria-hidden="true"></i> <span>{{.Version}} {{t "ist gescheitert"}}{{if .At}} ({{.At}}){{end}}: {{.Reason}} – {{t "das PDH spielt sie nicht von selbst wieder ein."}}</span></p>{{end}}
-      {{if and .Auto .Waiting .AutoAt}}<p class="svu-note"><i class="ti ti-clock" aria-hidden="true"></i> <span>{{t "Die Automatik wartet noch: frühestens ab"}} {{.AutoAt}} ({{t "3 Tage nach Erscheinen"}}).</span></p>{{end}}
 
       {{if $.CanAct}}
       <div class="svu-acts">
         {{if .CanUpdate}}
         <details class="svu-ask"><summary class="btn btn-primary btn-small" data-svu-id="start-open-{{.Key}}"><i class="ti ti-download" aria-hidden="true"></i>&nbsp;{{t "Jetzt aktualisieren"}}</summary>
           <div class="svu-ask-body">
-            <p>{{t "%s auf %s aktualisieren?" .Title .TargetText}} {{t "Der Dienst ist dabei einige Minuten nicht erreichbar. Das PDH sichert vorher seine Daten; klappt das Update nicht, stellt es die vorige Version selbst wieder her."}}{{if .Major}} {{t "Das ist eine neue Hauptversion – bitte vorher die Hinweise des Herstellers lesen."}}{{end}}</p>
+            <p>{{t "%s auf %s aktualisieren?" .Title .TargetText}} {{t "Der Dienst ist dabei einige Minuten nicht erreichbar. Das PDH kopiert vorher seine Daten (nur als Kopie, sie wird nie zurückgespielt); klappt das Update nicht, startet es die vorige Version selbst wieder."}}{{if .Major}} {{t "Das ist eine neue Hauptversion – bitte vorher die Hinweise des Herstellers lesen."}}{{end}}</p>
             <form class="svu-ask-btns" hx-post="/admin/server-config/services/start" hx-target="closest .svu-card" hx-swap="outerHTML" hx-disabled-elt="find button">
               <input type="hidden" name="service" value="{{.Key}}"><input type="hidden" name="version" value="{{.Target}}">
               <button class="btn btn-primary btn-small" type="submit" data-svu-id="start-{{.Key}}">{{t "Aktualisieren"}}</button>
@@ -94,7 +93,7 @@
         {{if .CanRollback}}
         <details class="svu-ask"><summary class="btn btn-small" data-svu-id="rollback-open-{{.Key}}"><i class="ti ti-arrow-back-up" aria-hidden="true"></i>&nbsp;{{t "Zurück zu %s" .Previous}}</summary>
           <div class="svu-ask-body">
-            <p>{{t "%s auf %s zurücksetzen?" .Title .Previous}} {{t "Die Daten des Dienstes werden aus der Sicherung vor dem Update zurückgespielt – was seitdem im Dienst geändert wurde, geht verloren. Die zurückgenommene Version spielt das PDH nicht von selbst wieder ein."}}</p>
+            <p>{{t "%s auf %s zurücksetzen?" .Title .Previous}} {{t "Es startet nur die vorige Version wieder. Die Daten des Dienstes werden nicht zurückgesetzt – hat die neuere Version das Datenformat geändert, kommt die ältere damit unter Umständen nicht zurecht."}}</p>
             <form class="svu-ask-btns" hx-post="/admin/server-config/services/rollback" hx-target="closest .svu-card" hx-swap="outerHTML" hx-disabled-elt="find button">
               <input type="hidden" name="service" value="{{.Key}}"><input type="hidden" name="version" value="{{.Previous}}">
               <button class="btn btn-primary btn-small" type="submit" data-svu-id="rollback-{{.Key}}">{{t "Zurücksetzen"}}</button>
@@ -103,12 +102,7 @@
           </div>
         </details>
         {{end}}
-        {{if .CanAuto}}
-        <form hx-post="/admin/server-config/services/auto" hx-target="closest .svu-card" hx-swap="outerHTML" hx-disabled-elt="find button">
-          <input type="hidden" name="service" value="{{.Key}}"><input type="hidden" name="auto" value="{{if .Auto}}0{{else}}1{{end}}">
-          <button class="btn btn-small" type="submit" role="switch" aria-checked="{{if .Auto}}true{{else}}false{{end}}" data-svu-id="auto-{{.Key}}" title="{{t "Spielt Nebenversionen und Korrekturen im Wartungsfenster ein, frühestens 3 Tage nach Erscheinen. Hauptversionen nie."}}"><i class="ti {{if .Auto}}ti-toggle-right{{else}}ti-toggle-left{{end}}" aria-hidden="true"></i> {{t "Automatisch im Wartungsfenster:"}} {{if .Auto}}{{t "an"}}{{else}}{{t "aus"}}{{end}}</button>
-        </form>
-        {{end}}
+        {{if and (eq .Art "compose") .Target}}<p class="svu-note"><i class="ti ti-info-circle" aria-hidden="true"></i> <span>{{t "Das PDH meldet nur, dass es eine neue Version gibt. Aktualisiere diesen Dienst von Hand – Anleitung im Handbuch, Kapitel „Updates der Zusatzdienste“."}}</span></p>{{end}}
       </div>
       {{end}}
     </li>

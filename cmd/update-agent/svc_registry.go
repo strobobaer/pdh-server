@@ -60,16 +60,16 @@ func svcRegistryAllowed(host string) bool {
 func svcGuardDial(ctx context.Context, network, addr string) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
-		return nil, errors.New("Adresse nicht erlaubt")
+		return nil, svcFixed("Adresse nicht erlaubt")
 	}
 	ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
 	if err != nil || len(ips) == 0 {
-		return nil, errors.New("Adresse nicht auffindbar")
+		return nil, svcFixed("Adresse nicht auffindbar")
 	}
 	if !svcRegistryAllowed(host) {
 		for _, ip := range ips {
 			if !svcPublicIP(ip.IP) {
-				return nil, errors.New("Adresse nicht erlaubt")
+				return nil, svcFixed("Adresse nicht erlaubt")
 			}
 		}
 	}
@@ -80,7 +80,7 @@ func svcGuardDial(ctx context.Context, network, addr string) (net.Conn, error) {
 // svcRedirectOK: jede Weiterleitung nur nach https (der Zielhost wird beim Verbinden geprüft).
 func svcRedirectOK(req *http.Request, via []*http.Request) error {
 	if len(via) > 5 || req.URL.Scheme != "https" {
-		return errors.New("Weiterleitung nicht erlaubt")
+		return svcFixed("Weiterleitung nicht erlaubt")
 	}
 	return nil
 }
@@ -132,7 +132,7 @@ func svcGetJSON(ctx context.Context, cl *http.Client, u string, hdr map[string]s
 		return resp.Header, &svcHTTPErr{Code: resp.StatusCode, Header: resp.Header}
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(v); err != nil {
-		return resp.Header, errors.New("Antwort der Registry nicht lesbar")
+		return resp.Header, svcFixed("Antwort der Registry nicht lesbar")
 	}
 	return resp.Header, nil
 }
@@ -147,12 +147,12 @@ func (e *svcHTTPErr) Error() string { return fmt.Sprintf("HTTP %d", e.Code) }
 // svcNetErr: kein Wortlaut des Netzes (kann Adressen enthalten) – ein kurzer Satz.
 func svcNetErr(err error) error {
 	if errors.Is(err, context.Canceled) {
-		return err
+		return svcFixed("Die Abfrage wurde abgebrochen")
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
-		return errors.New("Zeitüberschreitung bei der Abfrage")
+		return svcFixed("Zeitüberschreitung bei der Abfrage")
 	}
-	return errors.New("Kein Zugriff auf die Registry (Internet?)")
+	return svcFixed("Kein Zugriff auf die Registry (Internet?)")
 }
 
 type svcHubTags struct {
@@ -180,7 +180,7 @@ func (s *svcHTTPSource) hubTags(ctx context.Context, ref svcImageRef) ([]svcTag,
 		if _, err := svcGetJSON(ctx, s.client, u, nil, &r); err != nil {
 			var he *svcHTTPErr
 			if errors.As(err, &he) && he.Code == 404 {
-				return nil, errors.New("Image bei Docker Hub nicht gefunden")
+				return nil, svcFixed("Image bei Docker Hub nicht gefunden")
 			}
 			return nil, err
 		}
@@ -205,7 +205,7 @@ var svcAuthParamRe = regexp.MustCompile(`(\w+)="([^"]*)"`)
 func (s *svcHTTPSource) svcToken(ctx context.Context, www, repo string) (string, error) {
 	rest, ok := strings.CutPrefix(www, "Bearer ")
 	if !ok {
-		return "", errors.New("Registry verlangt eine Anmeldung")
+		return "", svcFixed("Registry verlangt eine Anmeldung")
 	}
 	p := map[string]string{}
 	for _, m := range svcAuthParamRe.FindAllStringSubmatch(rest, -1) {
@@ -213,7 +213,7 @@ func (s *svcHTTPSource) svcToken(ctx context.Context, www, repo string) (string,
 	}
 	realm, err := url.Parse(p["realm"])
 	if err != nil || p["realm"] == "" || (realm.Scheme != "https" && !s.test) || realm.User != nil {
-		return "", errors.New("Registry verlangt eine Anmeldung")
+		return "", svcFixed("Registry verlangt eine Anmeldung")
 	}
 	q := realm.Query()
 	if p["service"] != "" {
@@ -226,7 +226,7 @@ func (s *svcHTTPSource) svcToken(ctx context.Context, www, repo string) (string,
 		AccessToken string `json:"access_token"`
 	}
 	if _, err := svcGetJSON(ctx, s.client, realm.String(), nil, &tok); err != nil {
-		return "", errors.New("Registry verlangt eine Anmeldung")
+		return "", svcFixed("Registry verlangt eine Anmeldung")
 	}
 	return firstNonEmptyStr(tok.Token, tok.AccessToken), nil
 }
@@ -259,7 +259,7 @@ func (s *svcHTTPSource) ociTags(ctx context.Context, ref svcImageRef) ([]svcTag,
 		}
 		if err != nil {
 			if errors.As(err, &he) && he.Code == 404 {
-				return nil, errors.New("Image bei der Registry nicht gefunden")
+				return nil, svcFixed("Image bei der Registry nicht gefunden")
 			}
 			return nil, err
 		}
@@ -298,17 +298,17 @@ func (s *svcHTTPSource) ManifestDigest(ctx context.Context, ref svcImageRef) (st
 			hdr["Authorization"] = "Bearer " + tok
 			continue
 		case resp.StatusCode == 404:
-			return "", errors.New("Image bei der Registry nicht gefunden")
+			return "", svcFixed("Image bei der Registry nicht gefunden")
 		case resp.StatusCode != 200:
-			return "", fmt.Errorf("HTTP %d", resp.StatusCode)
+			return "", svcFixedf("HTTP %d", resp.StatusCode)
 		}
 		d := resp.Header.Get("Docker-Content-Digest")
 		if !strings.HasPrefix(d, "sha256:") {
-			return "", errors.New("Registry nennt keinen Digest")
+			return "", svcFixed("Registry nennt keinen Digest")
 		}
 		return d, nil
 	}
-	return "", errors.New("Registry verlangt eine Anmeldung")
+	return "", svcFixed("Registry verlangt eine Anmeldung")
 }
 
 // ── GitHub (Ollama) ───────────────────────────────────────────────────────
@@ -344,7 +344,7 @@ func (s *svcHTTPSource) OllamaReleases(ctx context.Context, arch string) ([]svcR
 	if _, err := svcGetJSON(ctx, s.client, s.ghBase+"/releases?per_page=15", map[string]string{"Accept": "application/vnd.github+json"}, &rels); err != nil {
 		var he *svcHTTPErr
 		if errors.As(err, &he) && (he.Code == 403 || he.Code == 429) {
-			return nil, errors.New("GitHub: Abfragegrenze erreicht – später erneut")
+			return nil, svcFixed("GitHub: Abfragegrenze erreicht – später erneut")
 		}
 		return nil, err
 	}
@@ -378,20 +378,17 @@ func (s *svcHTTPSource) OllamaReleases(ctx context.Context, arch string) ([]svcR
 				sumURL = a.URL
 			}
 		}
-		// Maßgeblich ist die Prüfsummendatei der Veröffentlichung (sha256sum.txt); fehlt sie, gilt die Angabe der
-		// GitHub-Schnittstelle. Stehen beide da und weichen ab, wird die Version nicht angeboten.
+		// Pflicht ist die Prüfsummendatei der Veröffentlichung (sha256sum.txt) mit einem Eintrag für genau dieses Archiv.
+		// Fehlt sie oder der Eintrag, wird die Version nicht angeboten. Nennt auch die GitHub-Schnittstelle eine
+		// Prüfsumme und weicht sie ab, ebenfalls nicht.
 		fileSum := ""
 		if sumURL != "" {
 			fileSum = s.releaseSum(ctx, sumURL, want)
 		}
-		switch {
-		case fileSum != "" && apiSum != "" && fileSum != apiSum:
+		if fileSum == "" || (apiSum != "" && fileSum != apiSum) {
 			continue
-		case fileSum != "":
-			rel.SHA256 = fileSum
-		default:
-			rel.SHA256 = apiSum
 		}
+		rel.SHA256 = fileSum
 		out = append(out, rel)
 	}
 	return out, nil
@@ -406,7 +403,7 @@ func (s *svcHTTPSource) releaseSum(ctx context.Context, u, name string) string {
 	cl := *s.client
 	cl.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 		if len(via) > 5 || (req.URL.Scheme != "https" && !s.test) || !(svcDLHostOK(req.URL.Hostname()) || (s.allowDL != nil && s.allowDL(req.URL.Hostname()))) {
-			return errors.New("Weiterleitung nicht erlaubt")
+			return svcFixed("Weiterleitung nicht erlaubt")
 		}
 		return nil
 	}
@@ -433,26 +430,26 @@ func (s *svcHTTPSource) releaseSum(ctx context.Context, u, name string) string {
 	return ""
 }
 
-// svcDLHostOK: nur GitHub und dessen Ablage.
+// svcDLHostOK: nur die zwei Hosts, über die GitHub die Dateien einer Veröffentlichung ausliefert.
 func svcDLHostOK(h string) bool {
 	h = strings.ToLower(h)
-	return h == "github.com" || strings.HasSuffix(h, ".githubusercontent.com")
+	return h == "github.com" || h == "objects.githubusercontent.com"
 }
 
 func (s *svcHTTPSource) Download(ctx context.Context, u, dest, want string) error {
 	pu, err := url.Parse(u)
 	if err != nil || pu.Scheme != "https" || !svcDLHostOK(pu.Hostname()) {
 		if s.allowDL == nil || err != nil || !s.allowDL(pu.Hostname()) {
-			return errors.New("Die Adresse der Datei ist nicht erlaubt")
+			return svcFixed("Die Adresse der Datei ist nicht erlaubt")
 		}
 	}
 	if len(want) != 64 {
-		return errors.New("Keine Prüfsumme – das PDH spielt nichts ohne Prüfsumme ein")
+		return svcFixed("Keine Prüfsumme – das PDH spielt nichts ohne Prüfsumme ein")
 	}
 	cl := *s.dl
 	cl.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 		if len(via) > 5 || (req.URL.Scheme != "https" && !s.test) || !(svcDLHostOK(req.URL.Hostname()) || (s.allowDL != nil && s.allowDL(req.URL.Hostname()))) {
-			return errors.New("Weiterleitung nicht erlaubt")
+			return svcFixed("Weiterleitung nicht erlaubt")
 		}
 		return nil
 	}
@@ -467,7 +464,7 @@ func (s *svcHTTPSource) Download(ctx context.Context, u, dest, want string) erro
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
-		return fmt.Errorf("Download: HTTP %d", resp.StatusCode)
+		return svcFixedf("Download: HTTP %d", resp.StatusCode)
 	}
 	if err := os.MkdirAll(filepath.Dir(dest), 0o700); err != nil {
 		return err
@@ -486,10 +483,10 @@ func (s *svcHTTPSource) Download(ctx context.Context, u, dest, want string) erro
 		return svcNetErr(err)
 	case n > svcDLMax:
 		_ = os.Remove(tmp)
-		return errors.New("Die Datei ist größer als erlaubt")
+		return svcFixed("Die Datei ist größer als erlaubt")
 	case hex.EncodeToString(h.Sum(nil)) != strings.ToLower(want):
 		_ = os.Remove(tmp)
-		return errors.New("Die Prüfsumme der geladenen Datei stimmt nicht")
+		return svcFixed("Die Prüfsumme der geladenen Datei stimmt nicht")
 	}
 	return os.Rename(tmp, dest)
 }

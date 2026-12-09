@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"pdh/internal/ha"
 )
 
 // Karte „Zusatzdienste und Updates“ (service_update.go): Attrappe des Update-Agenten und der Rechte
@@ -17,7 +19,7 @@ import (
 
 func svuItemJSON(over map[string]any) map[string]any {
 	m := map[string]any{
-		"key": "pdh-admin-n8n", "title": "n8n", "art": "compose", "reason": "", "image": "n8nio/n8n:1.70.0", "running": true,
+		"key": "pdh-admin-n8n", "title": "n8n", "art": "pdh-script", "reason": "", "image": "n8nio/n8n:1.70.0", "running": true,
 		"installed": "1.70.0", "prog_version": "", "latest": "1.70.0", "latest_at": "0001-01-01T00:00:00Z", "target": "", "auto_target": "",
 		"moving": false, "major": false, "state": "aktuell", "auto": false, "auto_at": "0001-01-01T00:00:00Z", "waiting": false,
 		"failed": nil, "previous": "", "checked_at": cfdTestAt, "check_err": "", "last_run": nil,
@@ -78,18 +80,18 @@ func TestServiceUpdateCardStates(t *testing.T) {
 		has   []string
 		not   []string
 	}{
-		{"aktuell", nil, nil, "aktuell", []string{"Alle Dienste sind aktuell", "Jetzt prüfen", "n8n", "Automatisch im Wartungsfenster: aus"}, []string{"Jetzt aktualisieren"}},
-		{"neu", map[string]any{"newer": 1}, []map[string]any{neu}, "neu", []string{"Für 1 Dienst ist ein Update verfügbar", "Jetzt aktualisieren", `name="version" value="1.71.0"`, `name="service" value="pdh-admin-n8n"`, "Das PDH sichert vorher"}, []string{"Hauptversion – Hinweise", "neue Hauptversion"}},
+		{"aktuell", nil, nil, "aktuell", []string{"Alle Dienste sind aktuell", "Jetzt prüfen", "n8n"}, []string{"Jetzt aktualisieren"}},
+		{"neu", map[string]any{"newer": 1}, []map[string]any{neu}, "neu", []string{"Für 1 Dienst ist ein Update verfügbar", "Jetzt aktualisieren", `name="version" value="1.71.0"`, `name="service" value="pdh-admin-n8n"`, "Das PDH kopiert vorher"}, []string{"Hauptversion – Hinweise", "neue Hauptversion"}},
 		{"Hauptversion", map[string]any{"newer": 1}, []map[string]any{svuItemJSON(map[string]any{"state": "hauptversion", "major": true, "latest": "2.0.0", "target": "2.0.0"})}, "neu",
 			[]string{"Hauptversion – Hinweise des Herstellers lesen", "nur auf Knopfdruck"}, nil},
 		{"gescheitert", map[string]any{"newer": 1}, []map[string]any{svuItemJSON(map[string]any{"state": "gescheitert", "latest": "1.71.0", "target": "1.71.0",
 			"failed": map[string]any{"version": "1.71.0", "reason": "Der Dienst läuft nach 3 Minuten nicht richtig", "at": cfdTestAt}})}, "neu",
 			[]string{"1.71.0 ist gescheitert", "nicht von selbst wieder ein", "Jetzt aktualisieren"}, nil},
-		{"Zurück", nil, []map[string]any{svuItemJSON(map[string]any{"previous": "1.69.0"})}, "aktuell", []string{"Zurück zu 1.69.0", "aus der Sicherung", "Vorige Version"}, nil},
+		{"Zurück", nil, []map[string]any{svuItemJSON(map[string]any{"previous": "1.69.0"})}, "aktuell", []string{"Zurück zu 1.69.0", "nicht zurückgesetzt", "Vorige Version"}, nil},
 		{"nur melden", nil, []map[string]any{svuItemJSON(map[string]any{"art": "nur-melden", "state": "nur-melden", "reason": "Dieser Container wurde nicht vom PDH angelegt"})}, "aktuell",
 			[]string{"nur Anzeige", "nicht vom PDH angelegt"}, []string{"Jetzt aktualisieren", "Automatisch im Wartungsfenster"}},
-		{"Automatik wartet", nil, []map[string]any{svuItemJSON(map[string]any{"state": "neu", "target": "1.71.0", "latest": "1.71.0", "auto": true, "waiting": true, "auto_at": cfdTestAt})}, "aktuell",
-			[]string{"Die Automatik wartet noch", "Automatisch im Wartungsfenster: an"}, nil},
+		{"Compose nur melden", nil, []map[string]any{svuItemJSON(map[string]any{"art": "compose", "state": "neu", "target": "1.71.0", "latest": "1.71.0"})}, "aktuell",
+			[]string{"von Hand", "Docker Compose"}, []string{"Jetzt aktualisieren", "Automatisch", "Zurück zu"}},
 		{"läuft", map[string]any{"job": map[string]any{"id": "j", "kind": "update", "service": "pdh-admin-n8n", "title": "n8n", "step": "tauschen", "step_text": "Neue Version wird eingespielt", "from": "1.70.0", "to": "1.71.0", "started_at": cfdTestAt}},
 			nil, "laeuft", []string{"n8n wird aktualisiert: Neue Version wird eingespielt", `hx-trigger="every 5s"`}, []string{"Jetzt prüfen", "Jetzt aktualisieren"}},
 		{"gestört", map[string]any{"broken": []string{"n8n"}}, nil, "gestoert", []string{"Gestört nach einem Update: n8n"}, nil},
@@ -134,10 +136,10 @@ func TestServiceUpdateCardStates(t *testing.T) {
 
 func TestServiceUpdateActionsNeedPermissionEverywhere(t *testing.T) {
 	status := svuStatus(map[string]any{"newer": 1}, svuItemJSON(map[string]any{"state": "neu", "target": "1.71.0", "latest": "1.71.0", "previous": "1.69.0"}))
-	form := url.Values{"service": {"pdh-admin-n8n"}, "version": {"1.71.0"}, "auto": {"1"}}
+	form := url.Values{"service": {"pdh-admin-n8n"}, "version": {"1.71.0"}}
 	routes := func(h *Handler) map[string]http.HandlerFunc {
 		return map[string]http.HandlerFunc{"check": h.ServiceUpdateCheckWeb, "start": h.ServiceUpdateStartWeb, "rollback": h.ServiceUpdateRollbackWeb,
-			"auto": h.ServiceUpdateAutoWeb, "ask-cancel": h.ServiceUpdateAskCancelWeb}
+			"ask-cancel": h.ServiceUpdateAskCancelWeb}
 	}
 	// ohne das Recht
 	h, a := svuTestHandler(t, status, permServiceUpdate)
@@ -182,7 +184,7 @@ func TestServiceUpdateActionsNeedPermissionEverywhere(t *testing.T) {
 	h, _ = svuTestHandler(t, status, permServiceUpdate)
 	out := svuRender(t, h)
 	cfdHas(t, "ohne Recht", out, "Zusatzdienste aktualisieren", "n8n")
-	cfdHasNot(t, "ohne Recht", out, "Jetzt aktualisieren", "Jetzt prüfen", "Zurück zu", "Automatisch im Wartungsfenster")
+	cfdHasNot(t, "ohne Recht", out, "Jetzt aktualisieren", "Jetzt prüfen", "Zurück zu")
 }
 
 func TestServiceUpdateStartPassesOnly(t *testing.T) {
@@ -279,25 +281,8 @@ func TestServiceUpdateAskAndForce(t *testing.T) {
 	updateAskConsume(cfdAskPrefix+uid, "")
 }
 
-func TestServiceUpdateAutoSwitch(t *testing.T) {
-	h, a := svuTestHandler(t, svuStatus(nil))
-	a.replies["POST /v1/services/auto"] = fakeReply{200, `{"ok":true,"auto":true}`}
-	_, out := cfdPost(h.ServiceUpdateAutoWeb, "/admin/server-config/services/auto", url.Values{"service": {"pdh-admin-n8n"}, "auto": {"1"}})
-	if !strings.Contains(out, "Automatisch im Wartungsfenster: an.") {
-		t.Errorf("Meldung: %s", out)
-	}
-	if body, _ := a.called("POST /v1/services/auto"); !strings.Contains(body, `"auto":true`) || !strings.Contains(body, `"service":"pdh-admin-n8n"`) {
-		t.Errorf("Körper: %s", body)
-	}
-	a.replies["POST /v1/services/auto"] = fakeReply{400, `{"ok":false,"error":"Dieser Dienst wird vom PDH nicht aktualisiert"}`}
-	_, out = cfdPost(h.ServiceUpdateAutoWeb, "/admin/server-config/services/auto", url.Values{"service": {"x"}, "auto": {"0"}})
-	if !strings.Contains(out, "nicht aktualisiert") {
-		t.Errorf("Fehler: %s", out)
-	}
-}
-
 func TestServiceUpdateGateRules(t *testing.T) {
-	for _, p := range []string{"check", "start", "rollback", "auto", "ask-cancel"} {
+	for _, p := range []string{"check", "start", "rollback", "ask-cancel"} {
 		_, perm, refType, _, ok := matchGate("POST", "/admin/server-config/services/"+p)
 		if !ok || perm != permServiceUpdate || refType != gateEverywhere {
 			t.Errorf("%s: Gate %q %q %v", p, perm, refType, ok)
@@ -345,14 +330,14 @@ func TestServiceUpdateWarnAndPending(t *testing.T) {
 }
 
 // Router-Test: die schreibenden Routen weisen fremde Seiten ab (zusätzlich zum SameSite-Cookie) und erreichen den
-// Agenten nur mit dem Recht; der Agent selbst verlangt seinen Schlüssel (siehe svc_r1_test.go im Update-Agenten).
+// Agenten nur mit dem Recht; der Agent selbst verlangt seinen Schlüssel (siehe svc_s1_test.go im Update-Agenten).
 func TestServiceUpdateRoutesRefuseForeignSites(t *testing.T) {
 	status := svuStatus(nil)
 	h, a := svuTestHandler(t, status)
 	a.replies["POST /v1/services/job/start"] = fakeReply{200, `{"ok":true}`}
-	form := url.Values{"service": {"pdh-admin-n8n"}, "version": {"1.71.0"}, "auto": {"1"}}
+	form := url.Values{"service": {"pdh-admin-n8n"}, "version": {"1.71.0"}}
 	for name, fn := range map[string]http.HandlerFunc{"check": h.ServiceUpdateCheckWeb, "start": h.ServiceUpdateStartWeb,
-		"rollback": h.ServiceUpdateRollbackWeb, "auto": h.ServiceUpdateAutoWeb, "ask-cancel": h.ServiceUpdateAskCancelWeb} {
+		"rollback": h.ServiceUpdateRollbackWeb, "ask-cancel": h.ServiceUpdateAskCancelWeb} {
 		for _, sfs := range []string{"cross-site", "same-site"} {
 			req := mwReq("/admin/server-config/services/"+name, form)
 			req.Header.Set("Sec-Fetch-Site", sfs)
@@ -375,4 +360,39 @@ func TestServiceUpdateRoutesRefuseForeignSites(t *testing.T) {
 		t.Errorf("same-origin: %d %v", rec.Code, a.callList())
 	}
 	// die Karte am Terminal / in der Kurzsitzung (coreOpen) gibt es nie: Handler-Prüfung bleibt (svuMayAct enthält coreOpen)
+}
+
+// Stufe 1: Die Warnung in der Statusleiste sieht nur, wer auch die Karte sieht (Server-Einstellungen UND das Recht
+// überall) – dieselbe Prüfung wie svuMayAct.
+func TestServiceUpdateWarnSameCheckAsCard(t *testing.T) {
+	h, _ := maintTestHandler(t, ha.UpdateView{})
+	h.hasPermHook = func(r *http.Request, perm string) bool { return getUser(r).ID == "admin" }
+	everywhere := true
+	h.osAllHook = func(r *http.Request, perm string) bool { return everywhere && getUser(r).ID == "admin" }
+	h.svuWarn.Store("Zusatzdienst gestört: n8n")
+	if m := cfdMaintGet(h, maintToken(t, "admin", time.Now())); m["cfd_warn"] != "Zusatzdienst gestört: n8n" {
+		t.Errorf("mit Karte: %v", m)
+	}
+	if m := cfdMaintGet(h, maintToken(t, "erika", time.Now())); m["cfd_warn"] != nil {
+		t.Errorf("ohne Server-Einstellungen: %v", m)
+	}
+	everywhere = false // Recht nur in einer Abteilung: keine Karte, also auch keine Warnung
+	if m := cfdMaintGet(h, maintToken(t, "admin", time.Now())); m["cfd_warn"] != nil {
+		t.Errorf("Recht nur in einer Abteilung: %v", m)
+	}
+}
+
+func TestSvuNormKeepsPunctuation(t *testing.T) {
+	if svuNorm(" Grafana ") != "grafana" || svuNorm("Grafana-Statistik") == svuNorm("Grafana Statistik") || svuNorm("n8n.") == svuNorm("n8n") {
+		t.Error("Satzzeichen dürfen nicht angeglichen werden")
+	}
+}
+
+// Compose-Dienste werden nur gemeldet: kein Knopf, die Seite „Dienste“ bekommt trotzdem den Hinweis.
+func TestServiceUpdateComposeHasNoButtons(t *testing.T) {
+	st := svuStatus(map[string]any{"newer": 1}, svuItemJSON(map[string]any{"art": "compose", "state": "neu", "target": "1.71.0", "latest": "1.71.0", "previous": "1.69.0"}))
+	h, _ := svuTestHandler(t, st)
+	out := svuRender(t, h)
+	cfdHasNot(t, "compose", out, "Jetzt aktualisieren", "Zurück zu")
+	cfdHas(t, "compose", out, "von Hand")
 }

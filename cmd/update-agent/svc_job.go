@@ -1,21 +1,21 @@
 package main
 
-// Updates der Zusatzdienste: der Auftrag. Ein Auftrag zur Zeit je Rechner (gemeinsame Sperre lockService).
+// Updates der Zusatzdienste (Stufe 1): der Auftrag. Ein Auftrag zur Zeit je Rechner (gemeinsame Sperre lockService).
 //
-// Ablauf eines Updates: prüfen (Vertrauen in die Compose-Dateien, wirksame Konfiguration), das Ziel über seinen
-// Digest laden und lokal auf den Tag legen, das alte Image behalten, Konfiguration ändern und noch einmal prüfen,
-// sichern (Dienst anhalten, Volumes als tar mit Prüfsumme), austauschen, prüfen (Dienst läuft UND das laufende
-// Image ist das Ziel), bei einem Fehler automatisch zurück (Daten aus der Sicherung, altes Image, alte Zeile).
-// Vor dem ersten Eingriff steht der Zustand dauerhaft in svc-job.json (Phase); wird der Agent mitten im
-// Austausch beendet, stellt svcResume die vorige Version wieder her. Inhalte von Compose- und .env-Dateien kommen
-// nie ins Protokoll – nur Dienstname und Image-Angabe; nach außen gehen nur feste Meldungen (svcErrText).
+// Aktualisiert werden nur Grafana und code-server (vom PDH installiert, Installationsskript) und das Programm Ollama.
+// Ablauf eines Updates: prüfen (Ziel über seinen vollständigen Digest bzw. die Prüfsumme der Veröffentlichung), das Ziel
+// laden und gebunden verwenden, das alte Image behalten, die alte pdh.env-Zeile merken, die Daten kopieren (nur eine
+// Kopie – sie wird nie zurückgespielt), austauschen, prüfen (Dienst läuft UND das laufende Image ist das Ziel), bei einem
+// Fehler automatisch zurück auf das alte Image bzw. die alte Programmversion. Vor dem ersten Eingriff steht der Zustand
+// dauerhaft in svc-job.json (Phase); wird der Agent mitten im Austausch beendet, stellt svcResume die vorige Version
+// wieder her. Inhalte von .env-Dateien kommen nie ins Protokoll; nach außen gehen nur feste Meldungen (svcErrText).
 
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"log"
 	"path"
 	"path/filepath"
@@ -35,20 +35,18 @@ const (
 	svcJobMax      = 45 * time.Minute
 	svcRevertMax   = 15 * time.Minute // eigene Frist für Rückfall und Wiederanlauf (nicht die des Updates)
 	svcConfirmTTL  = 5 * time.Minute
-	svcWinMinLeft  = 20 * time.Minute // so viel Zeit muss im Wartungsfenster noch bleiben
+	svcResumeEvery = 30 * time.Second // Wiederanlauf bei belegter Sperre: so oft neu versuchen
+	svcResumeTries = 240              // … höchstens zwei Stunden lang
 
 	svcKindUpdate   = "update"
 	svcKindRollback = "rollback"
 
-	svcPhaseChanged = "geaendert" // Konfiguration/Dienst verändert, Sicherung noch nicht vollständig
-	svcPhaseBackup  = "gesichert" // Sicherung vollständig, Austausch läuft
-	svcVersionLabel = "org.opencontainers.image.version"
+	svcPhaseChanged = "geaendert" // es wurde etwas verändert (altes Image behalten, Dienst angehalten …)
 )
 
 type svcStartReq struct {
 	Kind, Service, Version, By, Source, Token string
 	Force                                     bool
-	Deadline                                  time.Time // Wartungsfenster: Ende (Null = keins)
 }
 
 type svcNeedConfirm struct{ Reason, Token string }
@@ -56,9 +54,11 @@ type svcNeedConfirm struct{ Reason, Token string }
 func (e *svcNeedConfirm) Error() string { return e.Reason }
 
 var (
-	errSvcRunning = errors.New("Ein Update eines Zusatzdienstes läuft bereits")
-	errSvcNoPrev  = errors.New("Es gibt keine vorige Version zum Zurückgehen")
-	errSvcTarget  = errors.New("Die Karte hat eine andere Version gezeigt – bitte neu laden")
+	errSvcRunning = svcFixed("Ein Update eines Zusatzdienstes läuft bereits")
+	errSvcNoPrev  = svcFixed("Es gibt keine vorige Version zum Zurückgehen")
+	errSvcTarget  = svcFixed("Die Karte hat eine andere Version gezeigt – bitte neu laden")
+	errSvcConfirm = svcFixed("Die Bestätigung gilt nicht (mehr) – bitte neu laden und noch einmal bestätigen")
+	errSvcManual  = svcFixed("Dieser Dienst wird vom PDH nur gemeldet, nicht aktualisiert – bitte von Hand (Handbuch, Kapitel „Updates der Zusatzdienste“)")
 )
 
 func (a *updateAgent) svcBackupBase() string {
@@ -75,7 +75,7 @@ func (a *updateAgent) svcCacheBase() string {
 	return svcCacheRoot
 }
 
-// svcImageText: die Image-Angabe mit neuem Tag (Text wie in der Datei: Registry bleibt, wie sie dort steht).
+// svcImageText: die Image-Angabe mit neuem Tag (Text wie bisher angelegt: Registry bleibt, wie sie dort steht).
 func svcImageText(old, oldTag, newTag string) string {
 	if oldTag != "" && strings.HasSuffix(old, ":"+oldTag) {
 		return strings.TrimSuffix(old, ":"+oldTag) + ":" + newTag
@@ -92,29 +92,63 @@ func svcFind(svcs []svcService, key string) (svcService, bool) {
 	return svcService{}, false
 }
 
-// svcKeepRef: Name, unter dem das alte Image behalten wird (je Dienst genau eines).
-func svcKeepRef(key string) string {
+func svcSanitize(s string) string {
 	var b strings.Builder
-	for _, r := range strings.ToLower(key) {
+	for _, r := range strings.ToLower(s) {
 		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' || r == '_' || r == '.' {
 			b.WriteRune(r)
 		} else {
 			b.WriteByte('-')
 		}
 	}
-	return "pdh-svc-keep/" + b.String() + ":prev"
+	return b.String()
 }
+
+// svcKeepRef: Name, unter dem das alte Image nach einem erfolgreichen Update bleibt (je Dienst genau eines).
+func svcKeepRef(key string) string { return "pdh-svc-keep/" + svcSanitize(key) + ":prev" }
+
+// svcKeepJobRef: Name, unter dem das alte Image während eines Updates festgehalten wird. Das :prev des vorigen Updates
+// bleibt unberührt, bis dieses Update erfolgreich zu Ende ist.
+func svcKeepJobRef(key, jobID string) string { return "pdh-svc-keep/" + svcSanitize(key) + ":job-" + svcSanitize(jobID) }
 
 // svcBase: Image-Name ohne Tag (für repo@digest).
 func svcBase(r svcImageRef) string { return strings.TrimSuffix(r.String(), ":"+r.Tag) }
 
-// svcTrustPaths: Compose-Dateien und Arbeitsordner, die vertrauenswürdig sein müssen.
-func svcTrustPaths(c svcContainer) []string {
-	out := append([]string(nil), c.ConfigFiles...)
-	if c.WorkingDir != "" {
-		out = append(out, c.WorkingDir)
+// svcEnvKeyOf: der Schlüssel in pdh.env, den das Installationsskript des Dienstes schreibt.
+func svcEnvKeyOf(s svcService) string {
+	switch s.Script {
+	case "grafana":
+		return "PDH_GRAFANA_IMAGE"
+	case "codeserver":
+		return "PDH_CODESERVER_VERSION"
 	}
-	return out
+	return ""
+}
+
+// svcErrText: ein fester Satz für die Karte. Nur Fehler mit festem Satz (svcFixed) gehen im Wortlaut durch – und auch
+// sie maskiert; Befehlsfehler und alles andere werden zu einem allgemeinen Satz, der Wortlaut steht maskiert im Protokoll.
+func svcErrText(err error) string {
+	if err == nil {
+		return ""
+	}
+	var nc *svcNeedConfirm
+	if errors.As(err, &nc) {
+		return svcMask(nc.Reason)
+	}
+	var me *svcMsgErr
+	if errors.As(err, &me) {
+		s := svcMask(strings.TrimSpace(me.msg))
+		if len(s) > 300 {
+			s = s[:300] + " …"
+		}
+		return s
+	}
+	var oe *svcOutErr
+	if errors.As(err, &oe) {
+		return "Ein Befehl auf dem Server ist fehlgeschlagen (Einzelheiten im Protokoll des Update-Agenten)"
+	}
+	log.Printf("zusatzdienste: Fehler: %s", svcMask(err.Error()))
+	return "Ein Schritt ist fehlgeschlagen (Einzelheiten im Protokoll des Update-Agenten)"
 }
 
 // ── Einmal-Token der Rückfrage ────────────────────────────────────────────
@@ -143,11 +177,17 @@ func (a *updateAgent) svcConfirmTake(tok, kind, service, target string) bool {
 	a.svc.confMu.Lock()
 	defer a.svc.confMu.Unlock()
 	c, ok := a.svc.conf[tok]
-	if !ok {
+	if !ok || tok == "" {
 		return false
 	}
 	delete(a.svc.conf, tok)
 	return a.now().Before(c.Exp) && c.Kind == kind && c.Service == service && c.Target == target
+}
+
+// svcPartsHash: Fingerabdruck der Hinweise – ändern sie sich zwischen Rückfrage und Bestätigung, gilt das Token nicht.
+func svcPartsHash(parts []string) string {
+	h := sha256.Sum256([]byte(strings.Join(parts, "\n")))
+	return hex.EncodeToString(h[:8])
 }
 
 // svcPrepare prüft alles, legt den Auftrag an und nimmt die Sperre. Der Aufrufer führt svcRun aus.
@@ -156,10 +196,10 @@ func (a *updateAgent) svcPrepare(ctx context.Context, req svcStartReq) (svcJob, 
 	defer a.svc.startMu.Unlock()
 	none := svcJob{}
 	if req.Kind != svcKindUpdate && req.Kind != svcKindRollback {
-		return none, svcService{}, nil, errors.New("Unbekannte Aktion")
+		return none, svcService{}, nil, svcFixed("Unbekannte Aktion")
 	}
 	if ok, reason, _ := a.svcAvailable(ctx); !ok {
-		return none, svcService{}, nil, errors.New(reason)
+		return none, svcService{}, nil, svcFixed(reason)
 	}
 	if cur, _ := a.svcSnapshot(); cur.open() {
 		return none, svcService{}, nil, errSvcRunning
@@ -169,39 +209,31 @@ func (a *updateAgent) svcPrepare(ctx context.Context, req svcStartReq) (svcJob, 
 	a.mu.RUnlock()
 	switch {
 	case a.singleJobActive():
-		return none, svcService{}, nil, errors.New("Ein Update-Auftrag läuft bereits")
+		return none, svcService{}, nil, svcFixed("Ein Update-Auftrag läuft bereits")
 	case running:
-		return none, svcService{}, nil, errors.New("Ein Update läuft bereits")
+		return none, svcService{}, nil, svcFixed("Ein Update läuft bereits")
 	case a.osNetBusy():
-		return none, svcService{}, nil, errors.New(osNetPendingMsg)
+		return none, svcService{}, nil, svcFixed(osNetPendingMsg)
 	}
 	if h := a.lockHolder(); h != "" {
 		return none, svcService{}, nil, newLockBusy(h)
 	}
 	svcs, err := a.svcDetect(ctx, true)
 	if err != nil {
-		return none, svcService{}, nil, errors.New("Docker lässt sich nicht abfragen – bitte später erneut versuchen")
+		return none, svcService{}, nil, svcFixed("Docker lässt sich nicht abfragen – bitte später erneut versuchen")
 	}
 	s, ok := svcFind(svcs, req.Service)
-	if !ok || s.Art == svcArtReportOn {
-		return none, svcService{}, nil, errors.New("Dieser Dienst wird vom PDH nicht aktualisiert")
+	if !ok || !svcUpdatable(s.Art) {
+		return none, svcService{}, nil, errSvcManual
 	}
 	if req.Kind == svcKindUpdate && !s.C.Running {
-		return none, svcService{}, nil, errors.New("Der Dienst läuft nicht – es gibt nichts zu aktualisieren")
+		return none, svcService{}, nil, svcFixed("Der Dienst läuft nicht – es gibt nichts zu aktualisieren")
 	}
 	ops := a.svcOpsOf()
 	_, st := a.svcSnapshot()
 	e := st.Services[s.Key]
 	if e == nil {
 		e = &svcEntry{FirstSeen: map[string]time.Time{}}
-	}
-	if req.Source == srcWindow {
-		if !svcAutoOn(e, s.Art) {
-			return none, svcService{}, nil, errors.New("Die Automatik ist für diesen Dienst ausgeschaltet")
-		}
-		if !req.Deadline.IsZero() && req.Deadline.Sub(a.now()) < svcWinMinLeft {
-			return none, svcService{}, nil, errors.New("Das Wartungsfenster endet bald – kein neuer Auftrag")
-		}
 	}
 	view := a.svcView(s, e, svcJob{})
 	j := svcJob{ID: strconv.FormatInt(a.now().UnixNano(), 36) + "-" + strconv.FormatInt(a.svc.jobSeq.Add(1), 10), Kind: req.Kind,
@@ -211,17 +243,14 @@ func (a *updateAgent) svcPrepare(ctx context.Context, req svcStartReq) (svcJob, 
 	switch req.Kind {
 	case svcKindUpdate:
 		target := strings.TrimSpace(req.Version)
-		if req.Source == srcWindow {
-			target = view.AutoTarget
-		} else if target == "" {
+		if target == "" {
 			target = view.Target
 		}
-		confTarget = target
-		if target == "" || (target != view.Target && target != view.AutoTarget) {
+		if target == "" || target != view.Target {
 			return none, svcService{}, nil, errSvcTarget
 		}
 		if target == s.Installed {
-			return none, svcService{}, nil, fmt.Errorf("%s ist schon auf Version %s", s.Title, s.Installed)
+			return none, svcService{}, nil, svcFixedf("%s ist schon auf Version %s", s.Title, s.Installed)
 		}
 		rel := svcReleased(e, target, svcCheckPublished(e.Check, target))
 		if strings.HasPrefix(target, "digest:") {
@@ -229,61 +258,43 @@ func (a *updateAgent) svcPrepare(ctx context.Context, req svcStartReq) (svcJob, 
 		}
 		for _, f := range e.Failed {
 			if f.Version == target {
-				if req.Source == srcWindow {
-					return none, svcService{}, nil, errors.New("Version schon einmal gescheitert")
-				}
-				parts = append(parts, fmt.Sprintf("Version %s ist schon einmal gescheitert (%s).", f.Version, f.Reason))
+				parts = append(parts, "Version "+f.Version+" ist schon einmal gescheitert ("+f.Reason+").")
 			}
 		}
-		if req.Source == srcWindow {
-			if !svcAutoOK(rel, a.now()) {
-				return none, svcService{}, nil, errors.New("Karenzzeit läuft noch")
-			}
-		} else {
-			if view.Major && target == view.Target && target != view.AutoTarget {
-				parts = append(parts, "Das ist ein Hauptversionssprung – Hinweise des Herstellers vorher lesen, Daten können umgebaut werden.")
-			}
-			if !svcAutoOK(rel, a.now()) {
-				parts = append(parts, "Die Version ist erst seit kurzem erschienen.")
-			}
+		if view.Major {
+			parts = append(parts, "Das ist ein Hauptversionssprung – Hinweise des Herstellers vorher lesen, Daten können umgebaut werden.")
 		}
+		if !svcAutoOK(rel, a.now()) {
+			parts = append(parts, "Die Version ist erst seit kurzem erschienen.")
+		}
+		confTarget = target
 		if s.Art == svcArtBinary {
 			if !svcOllamaPrefixOK(s.Ollama.Prefix) {
-				return none, svcService{}, nil, errors.New("Ollama liegt nicht unter /usr oder /usr/local – das PDH aktualisiert es nicht")
+				return none, svcService{}, nil, svcFixed("Ollama liegt nicht unter /usr oder /usr/local – das PDH aktualisiert es nicht")
 			}
 		} else {
-			// Vollständigkeit der Sicherung und Abhängigkeiten – vor dem ersten Eingriff.
-			var deps []string
-			if s.Art == svcArtCompose {
-				if reason, terr := ops.Trusted(ctx, svcTrustPaths(s.C)); terr != nil || reason != "" {
-					if reason == "" {
-						reason = "Die Compose-Dateien lassen sich nicht prüfen – Update nur von Hand."
-					}
-					return none, svcService{}, nil, errors.New(reason)
-				}
-				cfg, cerr := ops.ComposeConfig(ctx, s.C)
-				if cerr != nil {
-					return none, svcService{}, nil, errors.New("Die wirksame Compose-Konfiguration lässt sich nicht lesen – Update nur von Hand.")
-				}
-				deps = cfg.Deps
+			// Das Ziel wird über seinen vollständigen Digest gebunden: Prüfung, Rückfrage und Pull meinen dasselbe Image.
+			ref := s.Ref
+			moving := strings.HasPrefix(target, "digest:")
+			if !moving {
+				ref.Tag = target
 			}
+			d, derr := a.svcSrcOf().ManifestDigest(ctx, ref)
+			if derr != nil || !strings.HasPrefix(d, "sha256:") || !svcSHARe.MatchString(strings.TrimPrefix(d, "sha256:")) {
+				return none, svcService{}, nil, svcFixed("Der Stand des neuen Images ließ sich nicht von der Registry lesen – bitte später erneut versuchen")
+			}
+			if moving && "digest:"+svcShortDigest(d) != target {
+				return none, svcService{}, nil, errSvcTarget
+			}
+			j.ToDigest = d
+			confTarget += "|" + d
 			unsaved, uerr := ops.Unsaved(ctx, s.C.Mounts)
 			if uerr != nil {
-				return none, svcService{}, nil, errors.New(svcErrText(uerr))
+				return none, svcService{}, nil, svcFixed(svcErrText(uerr))
 			}
-			var note []string
 			if len(unsaved) > 0 {
-				note = append(note, "Nicht gesichert: "+strings.Join(unsaved, ", ")+". Ein Rückfall kann diese Daten nicht zurücksetzen.")
-			}
-			for _, d := range deps {
-				note = append(note, "Die Datenbank bzw. der gemeinsame Speicher "+d+" wird nicht gesichert; ein Rückfall kann ihn nicht zurücksetzen.")
-			}
-			if len(note) > 0 {
-				if req.Source == srcWindow {
-					return none, svcService{}, nil, errors.New("Die Daten lassen sich nicht vollständig sichern – nur mit dem Knopf")
-				}
-				j.Note = strings.Join(note, " ")
-				parts = append(parts, j.Note)
+				j.Note = "Nicht kopiert: " + strings.Join(unsaved, ", ") + "."
+				parts = append(parts, j.Note+" Ein Rückfall setzt ohnehin nie Daten zurück, nur die Version.")
 			}
 		}
 		j.From, j.To = s.Installed, target
@@ -293,28 +304,34 @@ func (a *updateAgent) svcPrepare(ctx context.Context, req svcStartReq) (svcJob, 
 		j.ToRef = target
 	case svcKindRollback:
 		p := e.Previous
-		if p == nil || p.Backup == "" || p.To != s.Installed {
+		if p == nil || p.To != s.Installed || (p.Keep == "" && p.ProgSHA == "") {
 			return none, svcService{}, nil, errSvcNoPrev
 		}
 		if v := strings.TrimSpace(req.Version); v == "" || v != p.Version {
 			return none, svcService{}, nil, errSvcTarget
 		}
-		confTarget = p.Version
-		parts = append(parts, "Alles, was der Dienst seit dem Update geändert oder gespeichert hat, geht dabei verloren – die Daten werden aus der Sicherung vor dem Update zurückgespielt.")
+		confTarget = p.Version + "|" + p.ImageID + "|" + p.ProgSHA
+		parts = append(parts, "Der Dienst startet wieder mit der vorigen Version. Seine Daten werden dabei nicht zurückgesetzt – hat die neuere Version das Datenformat geändert, kann die ältere damit unter Umständen nicht umgehen. Die Kopie der Daten vom Update liegt unter "+p.Backup+" (nur zum Nachsehen von Hand).")
 		j.From, j.To, j.ToRef, j.Backup = s.Installed, p.Version, p.Version, p.Backup
 		j.Step = svcStepRestore
 	}
-	if len(parts) > 0 {
-		if !req.Force || !a.svcConfirmTake(req.Token, req.Kind, s.Key, confTarget) {
+	confTarget += "|" + svcPartsHash(parts)
+	if len(parts) > 0 || req.Force {
+		switch {
+		case req.Force && a.svcConfirmTake(req.Token, req.Kind, s.Key, confTarget):
+			// gültige Bestätigung für genau diese Grundlage
+		case len(parts) > 0:
 			verb := "aktualisieren"
 			if req.Kind == svcKindRollback {
 				verb = "zurücksetzen"
 			}
 			return none, svcService{}, nil, &svcNeedConfirm{Reason: strings.Join(parts, " ") + " Trotzdem " + verb + "?", Token: a.svcConfirmIssue(req.Kind, s.Key, confTarget)}
+		default:
+			return none, svcService{}, nil, errSvcConfirm
 		}
 	}
 	if free, ok := ops.FreeSpace(a.svcBackupBase()); ok && free < svcMinFree {
-		return none, svcService{}, nil, fmt.Errorf("Zu wenig freier Platz für die Sicherung (%s frei, mindestens %s nötig)", svcFmtSize(free), svcFmtSize(svcMinFree))
+		return none, svcService{}, nil, svcFixedf("Zu wenig freier Platz für die Kopie der Daten (%s frei, mindestens %s nötig)", svcFmtSize(free), svcFmtSize(svcMinFree))
 	}
 	release, busy := a.lockTryExclusive(lockService)
 	if busy != "" {
@@ -322,7 +339,7 @@ func (a *updateAgent) svcPrepare(ctx context.Context, req svcStartReq) (svcJob, 
 	}
 	if err := a.svcPutJob(j); err != nil {
 		release()
-		return none, svcService{}, nil, errors.New("Der Auftrag ließ sich nicht speichern – nichts wurde verändert")
+		return none, svcService{}, nil, svcFixed("Der Auftrag ließ sich nicht speichern – nichts wurde verändert")
 	}
 	log.Printf("zusatzdienste: Auftrag %s für %s von %s (%s)", req.Kind, s.Key, req.By, req.Source)
 	return j, s, release, nil
@@ -361,7 +378,7 @@ func (a *updateAgent) svcStep(j *svcJob, step string) {
 }
 
 // svcFinish beendet den Auftrag und schreibt den letzten Lauf, die Zustände und die Protokollzeile. Der Hinweis auf
-// nicht gesicherte Daten steht in jeder Meldung.
+// nicht kopierte Daten steht in jeder Meldung.
 func (a *updateAgent) svcFinish(j *svcJob, s svcService, outcome, msg string, mutate func(*svcEntry)) {
 	now := a.now()
 	if j.Note != "" && !strings.Contains(msg, j.Note) {
@@ -377,7 +394,7 @@ func (a *updateAgent) svcFinish(j *svcJob, s svcService, outcome, msg string, mu
 			mutate(e)
 		}
 	})
-	_ = a.svcPutJob(*j)
+	a.svcPutJobEnd(*j)
 	a.svc.statMu.Lock()
 	a.svc.statAt = time.Time{}
 	a.svc.statMu.Unlock()
@@ -394,23 +411,6 @@ func svcMarkFailed(e *svcEntry, version, reason string, at time.Time) {
 	e.Failed = append(e.Failed, svcFailed{Version: version, Reason: reason, At: at})
 }
 
-// svcErrText: ein fester Satz. Fehler von Befehlen auf dem Server (*svcOutErr) tragen nie ihre Rohausgabe nach außen
-// (die steht maskiert im Journal des Agenten); eigene, feste Meldungen gehen unverändert durch.
-func svcErrText(err error) string {
-	if err == nil {
-		return ""
-	}
-	var oe *svcOutErr
-	if errors.As(err, &oe) {
-		return "Ein Befehl auf dem Server ist fehlgeschlagen (Einzelheiten im Protokoll des Update-Agenten)"
-	}
-	s := strings.TrimSpace(err.Error())
-	if len(s) > 300 {
-		s = s[:300] + " …"
-	}
-	return s
-}
-
 // svcRun führt den Auftrag aus und gibt die Sperre am Ende frei.
 func (a *updateAgent) svcRun(j svcJob, s svcService, release func()) {
 	defer release()
@@ -424,7 +424,7 @@ func (a *updateAgent) svcRun(j svcJob, s svcService, release func()) {
 	}
 }
 
-// svcNewRef: die Image-Angabe der Zielversion (Text) für compose und Skript.
+// svcNewRef: die Image-Angabe der Zielversion (Text) für das Skript.
 func svcNewRef(s svcService, target string) string {
 	if strings.HasPrefix(target, "digest:") {
 		return s.C.Image // gleiche Angabe, neuer Inhalt
@@ -437,51 +437,42 @@ func svcFreshCtx() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), svcRevertMax)
 }
 
-// svcPullTarget lädt das Ziel über seinen Digest (repo@sha256:…), legt es lokal auf den Tag und liefert die Image-ID.
-// Ein beweglicher Tag, der seit der Prüfung auf einen anderen Digest zeigt, lässt die Wartezeit neu beginnen.
-func (a *updateAgent) svcPullTarget(ctx context.Context, ops svcOps, s svcService, j svcJob, newText string) (id string, reason string, mark bool) {
-	src := a.svcSrcOf()
-	moving := strings.HasPrefix(j.ToRef, "digest:")
-	ref := s.Ref
-	if !moving {
-		ref.Tag = j.ToRef
+// svcCSTag: lokaler Name der Basis von code-server, die das Dockerfile verwendet.
+func svcCSBaseTag(version string) string { return "codercom/code-server:" + version }
+
+const svcCSImage = "pdh-codeserver:local"
+
+// svcPullTarget lädt das Ziel über den in der Prüfung gebundenen Digest (repo@sha256:…) und liefert die Image-ID, die
+// nach dem Austausch laufen muss. Grafana: das geladene Image bekommt den Zieltext als lokalen Namen. code-server: die
+// Basis wird über den Digest geladen und das Image darauf gebaut (Dockerfile mit „@sha256:…“).
+func (a *updateAgent) svcPullTarget(ctx context.Context, ops svcOps, s svcService, j svcJob, newText string) (id string, reason string) {
+	if !strings.HasPrefix(j.ToDigest, "sha256:") {
+		return "", "Der Stand des neuen Images ist nicht gebunden."
 	}
-	d, err := src.ManifestDigest(ctx, ref)
-	if err != nil || !strings.HasPrefix(d, "sha256:") {
-		return "", "Der Stand des neuen Images ließ sich nicht von der Registry lesen.", true
-	}
-	if moving {
-		_, st := a.svcSnapshot()
-		e := st.Services[s.Key]
-		if e == nil || e.Check.NewDigest == "" || d != e.Check.NewDigest || "digest:"+svcShortDigest(d) != j.ToRef {
-			now := a.now()
-			a.svcStateUpdate(func(st *svcState) {
-				e := a.svcEntryOf(st, s.Key)
-				e.Check.NewDigest = d
-				e.FirstSeen["digest:"+svcShortDigest(d)] = now
-			})
-			return "", "Der Tag hat sich seit der Prüfung bewegt – die Wartezeit beginnt neu.", false
-		}
-	}
-	pr := svcBase(s.Ref) + "@" + d
+	pr := svcBase(s.Ref) + "@" + j.ToDigest
 	if err := ops.Pull(ctx, pr); err != nil {
-		return "", "Das neue Image ließ sich nicht laden.", true
+		return "", "Das neue Image ließ sich nicht laden."
 	}
-	id, err = ops.ImageID(ctx, pr)
-	if err != nil || id == "" {
-		return "", "Die Kennung des geladenen Images ist nicht lesbar.", true
+	pulled, err := ops.ImageID(ctx, pr)
+	if err != nil || !svcImageIDRe.MatchString(pulled) {
+		return "", "Die Kennung des geladenen Images ist nicht lesbar."
 	}
-	if err := ops.TagImage(ctx, id, newText); err != nil {
-		return "", "Das geladene Image ließ sich nicht benennen.", true
+	if s.Script == "codeserver" {
+		built, err := ops.Build(ctx, a.repoDir, j.ToRef, j.ToDigest, svcCSImage)
+		if err != nil || !svcImageIDRe.MatchString(built) {
+			return "", "Das Image von code-server ließ sich nicht bauen."
+		}
+		return built, ""
 	}
-	return id, "", false
+	if err := ops.TagImage(ctx, pulled, newText); err != nil {
+		return "", "Das geladene Image ließ sich nicht benennen."
+	}
+	return pulled, ""
 }
 
 func (a *updateAgent) svcDoUpdate(ctx context.Context, j svcJob, s svcService) {
 	ops := a.svcOpsOf()
-	moving := strings.HasPrefix(j.ToRef, "digest:")
 	newText := svcNewRef(s, j.ToRef)
-	var archive, prefix, wantID string
 	at := a.now()
 	failed := func(msg string, mark bool) {
 		a.svcFinish(&j, s, svcOutFailed, msg+" Nichts wurde verändert.", func(e *svcEntry) {
@@ -490,153 +481,138 @@ func (a *updateAgent) svcDoUpdate(ctx context.Context, j svcJob, s svcService) {
 			}
 		})
 	}
+	dir := path.Join(a.svcBackupBase(), svcSanitize(s.Key), a.now().UTC().Format("20060102-150405"))
+	j.Backup, j.FromRef, j.FromID, j.ToText = dir, s.C.Image, s.C.ImageID, newText
+	sc := s
+	j.Svc = &sc
+
 	// 1. Prüfen und laden – noch nichts verändert
 	a.svcStep(&j, svcStepCheck)
-	var cfg0 svcComposeCfg
-	if s.Art == svcArtCompose {
-		if reason, err := ops.Trusted(ctx, svcTrustPaths(s.C)); err != nil || reason != "" {
-			failed("Die Compose-Dateien sind nicht vertrauenswürdig oder nicht prüfbar.", false)
-			return
-		}
-		var err error
-		if cfg0, err = ops.ComposeConfig(ctx, s.C); err != nil || cfg0.Image != s.C.Image {
-			failed("Die wirksame Compose-Konfiguration passt nicht zum laufenden Dienst.", false)
-			return
-		}
-	}
 	switch s.Art {
 	case svcArtBinary:
-		prefix = s.Ollama.Prefix
+		j.Prefix = s.Ollama.Prefix
 		rels, err := a.svcSrcOf().OllamaReleases(ctx, a.svcArch())
 		var rel svcRelease
 		if err == nil {
-			err = errors.New("Die Version ist bei GitHub nicht mehr zu finden")
+			err = svcFixed("Die Version ist bei GitHub nicht mehr zu finden")
 			for _, r := range rels {
 				if r.Version == j.ToRef {
 					rel, err = r, nil
 				}
 			}
 		}
-		if err == nil && !svcCacheNameOK(rel.Name) {
-			err = errors.New("Ungültiger Dateiname des Archivs")
+		if err == nil && (!svcCacheNameOK(rel.Name) || !svcSHARe.MatchString(rel.SHA256)) {
+			err = svcFixed("Ungültiger Dateiname oder fehlende Prüfsumme des Archivs")
 		}
 		if err == nil {
-			archive = filepath.ToSlash(filepath.Join(a.svcCacheBase(), "ollama-"+rel.Version+"-"+rel.Name))
-			err = a.svcSrcOf().Download(ctx, rel.URL, archive, rel.SHA256)
+			j.Archive = filepath.ToSlash(filepath.Join(a.svcCacheBase(), "ollama-"+rel.Version+"-"+rel.Name))
+			j.ArchSHA = rel.SHA256
+			err = a.svcSrcOf().Download(ctx, rel.URL, j.Archive, rel.SHA256)
 		}
 		if err != nil {
 			failed("Das Archiv ließ sich nicht laden und prüfen.", true)
 			return
 		}
-	case svcArtScript:
-		if s.Script == "grafana" {
-			id, reason, mark := a.svcPullTarget(ctx, ops, s, j, newText)
-			if reason != "" {
-				failed(reason, mark)
-				return
-			}
-			wantID = id
-		}
 	default:
-		id, reason, mark := a.svcPullTarget(ctx, ops, s, j, newText)
+		id, reason := a.svcPullTarget(ctx, ops, s, j, newText)
 		if reason != "" {
-			failed(reason, mark)
+			failed(reason, true)
 			return
 		}
-		wantID = id
-	}
-	// Bewegliche Tags automatisch nur, wenn die Hauptversion belegbar gleich bleibt (Label des Herstellers).
-	if moving && j.Source == srcWindow && wantID != "" {
-		ol, _ := ops.ImageLabel(ctx, s.C.ImageID, svcVersionLabel)
-		nl, _ := ops.ImageLabel(ctx, wantID, svcVersionLabel)
-		ov, ok1 := svcParseVer(ol)
-		nv, ok2 := svcParseVer(nl)
-		if !ok1 || !ok2 || len(ov.Parts) == 0 || len(nv.Parts) == 0 || ov.Parts[0] != nv.Parts[0] {
-			failed("Die Hauptversion lässt sich bei diesem beweglichen Tag nicht belegen – nur mit dem Knopf.", true)
-			return
-		}
+		j.WantID = id
 	}
 
-	// 2. Vorbereiten: altes Image behalten, Zustand dauerhaft schreiben, Konfiguration ändern und prüfen
+	// 2. Vorbereiten: altes Image bzw. Programm behalten, alte pdh.env-Zeile merken, Zustand dauerhaft schreiben
 	a.svcStep(&j, svcStepBackup)
-	dir := path.Join(a.svcBackupBase(), s.Key, a.now().UTC().Format("20060102-150405"))
-	j.Backup, j.FromRef, j.FromID, j.ToText, j.Prefix = dir, s.C.Image, s.C.ImageID, newText, prefix
-	sc := s
-	j.Svc = &sc
-	if s.Art != svcArtBinary {
-		j.Keep = svcKeepRef(s.Key)
+	cleanKeep := func() {
+		if j.Keep != "" {
+			if err := ops.Untag(context.Background(), j.Keep); err != nil {
+				log.Printf("zusatzdienste: Name des alten Images nicht entfernt")
+			}
+		}
+	}
+	if s.Art == svcArtBinary {
+		sum, err := ops.OllamaBackup(ctx, dir, j.Prefix)
+		if err != nil {
+			failed("Die Kopie von Ollama ist fehlgeschlagen.", true)
+			return
+		}
+		j.ProgSHA = sum
+	} else {
+		j.Keep = svcKeepJobRef(s.Key, j.ID)
 		if err := ops.TagImage(ctx, s.C.ImageID, j.Keep); err != nil {
+			j.Keep = ""
 			failed("Das alte Image ließ sich nicht behalten.", true)
 			return
 		}
-	}
-	file := ""
-	if s.Art == svcArtCompose && s.ComposeLine && !moving {
-		file = s.Compose.Files[0]
-		j.File = file
+		j.EnvKey = svcEnvKeyOf(s)
+		if err := ops.EnvSave(ctx, dir, j.EnvKey); err != nil {
+			failed("Die alte Einstellung ließ sich nicht merken.", true)
+			cleanKeep()
+			return
+		}
 	}
 	j.Phase = svcPhaseChanged
 	if err := a.svcPutJob(j); err != nil {
 		j.Phase = ""
 		failed("Der Zustand ließ sich nicht dauerhaft speichern.", false)
+		cleanKeep()
 		return
 	}
-	if file != "" {
-		if err := a.svcChangeLine(ctx, ops, s, file, s.C.Image, newText); err != nil {
-			_ = a.svcRestoreLine(ctx, ops, file, s.Compose.Service, newText, s.C.Image)
-			failed("Die image:-Zeile der Compose-Datei ließ sich nicht ändern.", true)
-			return
-		}
-		cfg1, err := ops.ComposeConfig(ctx, s.C)
-		if err != nil || cfg1.Image != newText || cfg1.Rest != cfg0.Rest {
-			_ = a.svcRestoreLine(ctx, ops, file, s.Compose.Service, newText, s.C.Image)
-			failed("Die Änderung hätte mehr als die image:-Zeile verändert.", true)
-			return
-		}
-	}
-	undo := func() { // vor vollständiger Sicherung: Zeile zurück, Dienst wieder starten
+	undo := func() error { // vor dem Austausch: den Dienst wieder starten und prüfen
 		rctx, cancel := svcFreshCtx()
 		defer cancel()
-		if file != "" {
-			_ = a.svcRestoreLine(rctx, ops, file, s.Compose.Service, newText, s.C.Image)
+		if err := a.svcStartAgain(rctx, s); err != nil {
+			return err
 		}
-		a.svcStartAgain(rctx, s)
+		return a.svcWaitHealthy(rctx, s, j.From, "")
+	}
+	// Ein Rückfall vor dem Austausch: Dienst läuft wieder, sonst „gestört“ (nie „läuft weiter“ ohne Nachweis).
+	abortBefore := func(msg string, mark bool) {
+		if uerr := undo(); uerr != nil {
+			a.svcFinish(&j, s, svcOutBroken, msg+" Und der Dienst ließ sich nicht wieder starten ("+svcErrText(uerr)+"). Die Kopie der Daten liegt unter "+dir+".",
+				func(e *svcEntry) {
+					if mark {
+						svcMarkFailed(e, j.ToRef, msg, at)
+					}
+				})
+			return
+		}
+		cleanKeep()
+		failed(msg, mark)
 	}
 
-	// 3. Sichern (Dienst anhalten, Daten als tar mit Prüfsumme)
+	// 3. Kopieren (Dienst anhalten, Daten als tar mit Prüfsumme – nur eine Kopie, nie zurückgespielt)
 	var err error
 	if s.Art == svcArtBinary {
-		if err = svcCtl(ctx, ops, "stop"); err == nil {
-			err = ops.OllamaBackup(ctx, dir, prefix)
+		err = svcCtl(ctx, ops, "stop")
+		if err == nil {
+			err = a.svcProveOllamaStopped(ctx, ops)
 		}
 	} else if err = ops.Stop(ctx, s.C.Name); err == nil {
 		var unsaved []string
 		unsaved, err = ops.Backup(ctx, dir, s.C.Mounts)
 		if err == nil && len(unsaved) > 0 && j.Note == "" {
-			err = errors.New("Die Sicherung ist nicht mehr vollständig")
+			err = svcFixed("Die Kopie ist nicht mehr vollständig")
 		}
 	}
 	if err != nil {
-		undo()
-		failed("Die Sicherung ist fehlgeschlagen – der Dienst läuft mit der alten Version weiter.", true)
+		abortBefore("Das Anhalten und Kopieren ist fehlgeschlagen – der Dienst läuft mit der alten Version weiter.", true)
 		return
 	}
-	j.Phase = svcPhaseBackup
+	j.Swapped = true
 	if err := a.svcPutJob(j); err != nil {
-		undo()
-		failed("Der Zustand ließ sich nicht dauerhaft speichern.", false)
+		j.Swapped = false
+		abortBefore("Der Zustand ließ sich nicht dauerhaft speichern.", false)
 		return
 	}
 
 	// 4. Austauschen und prüfen
 	a.svcStep(&j, svcStepSwap)
-	err = a.svcSwap(ctx, ops, s, j, archive, prefix, moving, newText)
-	if err == nil && s.Art == svcArtScript && s.Script == "codeserver" {
-		wantID, _ = ops.ImageID(ctx, s.C.Image)
-	}
+	err = a.svcSwap(ctx, ops, s, j, newText)
 	if err == nil {
 		a.svcStep(&j, svcStepVerify)
-		err = a.svcWaitHealthy(ctx, s, j.ToRef, wantID)
+		err = a.svcWaitHealthy(ctx, s, j.ToRef, j.WantID)
 	}
 	if err != nil {
 		reason := svcErrText(err)
@@ -646,49 +622,32 @@ func (a *updateAgent) svcDoUpdate(ctx context.Context, j svcJob, s svcService) {
 		cancel()
 		at = a.now()
 		if rerr == nil {
+			cleanKeep()
 			a.svcFinish(&j, s, svcOutBack, "Das Update auf "+j.To+" ist gescheitert ("+reason+"). Die vorige Version "+j.From+" läuft wieder.",
 				func(e *svcEntry) { svcMarkFailed(e, j.ToRef, reason, at) })
 			return
 		}
-		a.svcFinish(&j, s, svcOutBroken, "Das Update auf "+j.To+" ist gescheitert ("+reason+"), und der Rückfall auf "+j.From+" hat nicht geklappt ("+svcErrText(rerr)+"). Die Sicherung liegt unter "+dir+".",
+		a.svcFinish(&j, s, svcOutBroken, "Das Update auf "+j.To+" ist gescheitert ("+reason+"), und der Rückfall auf "+j.From+" hat nicht geklappt ("+svcErrText(rerr)+"). Die Kopie liegt unter "+dir+".",
 			func(e *svcEntry) { svcMarkFailed(e, j.ToRef, reason, at) })
 		return
 	}
-	msg := s.Title + " " + j.From + " → " + j.To + ", läuft"
-	prev := &svcPrev{Version: j.From, Ref: s.C.Image, ImageID: s.C.ImageID, Backup: dir, Art: s.Art, At: a.now(), To: svcInstalledAfter(j.ToRef, j.To), File: file,
-		ToKey: j.ToRef, Keep: j.Keep}
+
+	// 5. Erfolg: das alte Image wird erst jetzt zum „:prev“ (das vorige :prev bleibt bis hierher unberührt)
+	prev := &svcPrev{Version: j.From, Ref: s.C.Image, ImageID: s.C.ImageID, Backup: dir, Art: s.Art, At: a.now(), To: svcInstalledAfter(j.ToRef, j.To),
+		ToKey: j.ToRef, EnvKey: j.EnvKey, Prefix: j.Prefix, ProgSHA: j.ProgSHA}
+	extra := ""
+	if s.Art != svcArtBinary {
+		keep := svcKeepRef(s.Key)
+		if err := ops.TagImage(ctx, s.C.ImageID, keep); err != nil {
+			prev, extra = nil, " „Zurück“ ist nicht möglich: das alte Image ließ sich nicht behalten."
+		} else {
+			prev.Keep = keep
+		}
+		cleanKeep()
+	}
+	msg := s.Title + " " + j.From + " → " + j.To + ", läuft. Die Daten wurden vorher nur kopiert (" + dir + ") – das PDH spielt diese Kopie nie zurück." + extra
 	a.svcFinish(&j, s, svcOutOK, msg, func(e *svcEntry) { e.Previous = prev })
-	a.svcPrune(ctx, ops, s.Key)
-}
-
-// svcChangeLine ersetzt in der Compose-Datei genau die image:-Zeile des Dienstes.
-func (a *updateAgent) svcChangeLine(ctx context.Context, ops svcOps, s svcService, file, oldText, newText string) error {
-	orig, err := ops.ReadFile(ctx, file)
-	if err != nil {
-		return err
-	}
-	out, err := svcReplaceImageLine(string(orig), s.Compose.Service, oldText, newText)
-	if err != nil {
-		return err
-	}
-	return ops.WriteFile(ctx, file, []byte(out))
-}
-
-// svcRestoreLine stellt die alte image:-Zeile her. Steht dort etwas anderes (weder die neue noch die alte Angabe),
-// bleibt die Datei unberührt und es kommt ein Fehler.
-func (a *updateAgent) svcRestoreLine(ctx context.Context, ops svcOps, file, service, toText, fromText string) error {
-	b, err := ops.ReadFile(ctx, file)
-	if err != nil {
-		return errors.New("Die Compose-Datei ist nicht lesbar")
-	}
-	if svcImageLineOK(string(b), service, fromText) {
-		return nil // schon die alte Angabe
-	}
-	out, err := svcReplaceImageLine(string(b), service, toText, fromText)
-	if err != nil {
-		return errors.New("Die Compose-Datei wurde inzwischen geändert – sie bleibt unberührt, bitte von Hand prüfen")
-	}
-	return ops.WriteFile(ctx, file, []byte(out))
+	a.svcPrune(ctx, ops, svcSanitize(s.Key))
 }
 
 // svcInstalledAfter: was die Karte nach dem Update als „installiert“ zeigt (bei neuem Stand eines beweglichen Tags
@@ -706,47 +665,53 @@ func svcCtl(ctx context.Context, ops svcOps, verb string) error {
 	return err
 }
 
+// svcProveOllamaStopped: Ollama muss nachweislich angehalten sein (vor dem Tausch der Programmdateien).
+func (a *updateAgent) svcProveOllamaStopped(ctx context.Context, ops svcOps) error {
+	out, _ := ops.Systemctl(ctx, "is-active", "ollama")
+	switch strings.TrimSpace(out) {
+	case "active", "activating", "deactivating", "reloading":
+		return svcFixed("Ollama läuft noch")
+	}
+	return nil
+}
+
 // svcStartAgain: den Dienst nach einem Abbruch vor dem Austausch wieder starten.
-func (a *updateAgent) svcStartAgain(ctx context.Context, s svcService) {
+func (a *updateAgent) svcStartAgain(ctx context.Context, s svcService) error {
 	ops := a.svcOpsOf()
 	if s.Art == svcArtBinary {
-		_ = svcCtl(ctx, ops, "start")
-		return
+		return svcCtl(ctx, ops, "start")
 	}
-	_ = ops.Start(ctx, s.C.Name)
+	return ops.Start(ctx, s.C.Name)
 }
 
 // svcSwap tauscht die Version aus.
-func (a *updateAgent) svcSwap(ctx context.Context, ops svcOps, s svcService, j svcJob, archive, prefix string, moving bool, newText string) error {
-	switch s.Art {
-	case svcArtBinary:
-		if err := ops.OllamaInstall(ctx, archive, prefix); err != nil {
+func (a *updateAgent) svcSwap(ctx context.Context, ops svcOps, s svcService, j svcJob, newText string) error {
+	if s.Art == svcArtBinary {
+		if err := ops.OllamaInstall(ctx, j.Archive, j.Prefix, j.ArchSHA); err != nil {
 			return err
 		}
 		return svcCtl(ctx, ops, "start")
-	case svcArtScript:
-		return a.svcRunScript(ctx, ops, s, j.ToRef, newText, j.ID)
 	}
-	return ops.ComposeUp(ctx, s.C)
+	return a.svcRunScript(ctx, ops, s, j.ToRef, newText, j.ID, j.WantID, false)
 }
 
 // ── Skripte der vom PDH installierten Dienste ─────────────────────────────
 
-// Die transiente Einheit hat eine Laufzeitgrenze; der Agent hält sie nach dem Lauf auf jeden Fall an, bevor die Sperre
-// frei wird. Die Skripte schreiben die neue Version erst nach eigenem erfolgreichem Start in die Einstellungen und
+// Die Skripte laufen nur in einer transienten systemd-Einheit mit Laufzeitgrenze (ohne systemd-run gar nicht); der Agent
+// hält die Einheit nach dem Lauf an und weist ihren Stillstand nach, bevor die Sperre frei wird oder ein Rückfall beginnt.
+// Die Skripte schreiben die neue Version erst nach eigenem erfolgreichem Start in pdh.env (außer bei PDH_SVC_NOPERSIST) und
 // starten das PDH nur neu, wenn sich außer dem Image etwas ändert (PDH_SVC_NO_RESTART).
 const svcScriptWrap = `set -euo pipefail
 script="$PDH_SVC_REPO/scripts/$PDH_SVC_SCRIPT"
 [ -f "$script" ] || { echo "Skript fehlt: $PDH_SVC_SCRIPT" >&2; exit 1; }
-if command -v systemd-run >/dev/null 2>&1; then
-    exec systemd-run --wait --pipe --collect --quiet --unit="$PDH_SVC_UNIT" -p RuntimeMaxSec=1800 \
-        --setenv=PDH_SVC_REPO --setenv=PDH_GRAFANA_IMAGE --setenv=PDH_CODESERVER_VERSION --setenv=PDH_CODESERVER_PORT \
-        --setenv=PDH_SVC_NO_RESTART --setenv=PDH_SVC_NOPULL bash "$script"
-fi
-exec bash "$script"
+command -v systemd-run >/dev/null 2>&1 || { echo "systemd-run fehlt – das Skript wird nicht ohne Einheit gestartet" >&2; exit 1; }
+exec systemd-run --wait --pipe --collect --quiet --unit="$PDH_SVC_UNIT" -p RuntimeMaxSec=1800 \
+    --setenv=PDH_SVC_REPO --setenv=PDH_GRAFANA_IMAGE --setenv=PDH_CODESERVER_VERSION --setenv=PDH_CODESERVER_PORT \
+    --setenv=PDH_SVC_NO_RESTART --setenv=PDH_SVC_NOPULL --setenv=PDH_SVC_NOBUILD --setenv=PDH_SVC_WANT_ID --setenv=PDH_SVC_NOPERSIST \
+    bash "$script"
 `
 
-const svcUnitStop = `systemctl stop "$PDH_SVC_UNIT" >/dev/null 2>&1 || true`
+const svcUnitStop = `systemctl stop "$PDH_SVC_UNIT.service" >/dev/null 2>&1 || true`
 
 // svcUnitName: Name der transienten Einheit zu einem Auftrag (nur Buchstaben, Ziffern, Minus).
 func svcUnitName(id string) string {
@@ -761,11 +726,34 @@ func svcUnitName(id string) string {
 	return "pdh-svc-update-" + b.String()
 }
 
-// svcRunScript: Installationsskript mit der Zielversion (Grafana: Image-Angabe, code-server: Version der Basis).
-func (a *updateAgent) svcRunScript(ctx context.Context, ops svcOps, s svcService, version, imageText, jobID string) error {
+// svcUnitDown hält die Einheit an und weist nach, dass sie nicht mehr läuft (mehrere Versuche).
+func (a *updateAgent) svcUnitDown(ops svcOps, unit string) error {
+	sctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	_, _ = ops.RunScript(sctx, svcUnitStop, map[string]string{"PDH_SVC_UNIT": unit})
+	sleep := a.sleepFn()
+	for i := 0; i < 12; i++ {
+		active, err := ops.UnitActive(sctx, unit)
+		if err == nil && !active {
+			return nil
+		}
+		if i == 0 {
+			_, _ = ops.RunScript(sctx, svcUnitStop, map[string]string{"PDH_SVC_UNIT": unit})
+		}
+		sleep(5 * time.Second)
+	}
+	return svcFixed("Das Installationsskript läuft noch oder sein Stillstand ist nicht nachweisbar")
+}
+
+// svcRunScript: Installationsskript mit der Zielversion (Grafana: Image-Angabe, code-server: Version und fertiges Image).
+// revert = Rückfall: nichts in pdh.env schreiben, nichts laden oder bauen.
+func (a *updateAgent) svcRunScript(ctx context.Context, ops svcOps, s svcService, version, imageText, jobID, wantID string, revert bool) error {
 	unit := svcUnitName(jobID)
 	env := map[string]string{"PDH_SVC_REPO": a.repoDir, "PDH_GRAFANA_IMAGE": "", "PDH_CODESERVER_VERSION": "", "PDH_CODESERVER_PORT": "",
-		"PDH_SVC_UNIT": unit, "PDH_SVC_NO_RESTART": "1", "PDH_SVC_NOPULL": "1"}
+		"PDH_SVC_UNIT": unit, "PDH_SVC_NO_RESTART": "1", "PDH_SVC_NOPULL": "1", "PDH_SVC_NOBUILD": "", "PDH_SVC_WANT_ID": "", "PDH_SVC_NOPERSIST": ""}
+	if revert {
+		env["PDH_SVC_NOPERSIST"] = "1"
+	}
 	switch s.Script {
 	case "grafana":
 		env["PDH_SVC_SCRIPT"] = "install-grafana.sh"
@@ -773,104 +761,89 @@ func (a *updateAgent) svcRunScript(ctx context.Context, ops svcOps, s svcService
 	case "codeserver":
 		env["PDH_SVC_SCRIPT"] = "install-code-server.sh"
 		env["PDH_CODESERVER_VERSION"] = version
+		env["PDH_SVC_NOBUILD"], env["PDH_SVC_WANT_ID"] = "1", wantID
 		if p := svcPortOf(s, svcKnown["codercom/code-server"]); p > 0 && s.C.HostNet {
 			env["PDH_CODESERVER_PORT"] = strconv.Itoa(p)
 		}
 	default:
-		return errors.New("Unbekanntes Installationsskript")
+		return svcFixed("Unbekanntes Installationsskript")
 	}
 	out, err := ops.RunScript(ctx, svcScriptWrap, env)
-	// Die Einheit hält der Agent auf jeden Fall an, bevor die Sperre frei wird (eigene kurze Frist).
-	sctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	_, _ = ops.RunScript(sctx, svcUnitStop, map[string]string{"PDH_SVC_UNIT": unit})
-	cancel()
+	// Die Einheit hält der Agent auf jeden Fall an und weist ihren Stillstand nach, bevor es weitergeht.
+	downErr := a.svcUnitDown(ops, unit)
 	if err != nil {
 		log.Printf("zusatzdienste: Installationsskript fehlgeschlagen: %s", svcMask(osLastLines(out, 5)))
-		return errors.New("Das Installationsskript ist fehlgeschlagen")
+		return svcFixed("Das Installationsskript ist fehlgeschlagen")
 	}
-	return nil
+	return downErr
 }
 
 // ── Rückfall und Zurück ───────────────────────────────────────────────────
 
 // svcRevertArgs: alles, was der Rückfall braucht (steht in svc-job.json bzw. in svcPrev).
 type svcRevertArgs struct {
-	Dir, File, ToText, FromRef, Keep, Prefix, FromVer, JobID string
-	Data                                                     bool   // Daten aus der Sicherung zurückspielen
-	WantID                                                   string // erwartete Image-ID danach ("" = unbekannt)
+	Dir, FromRef, FromID, Keep, Prefix, FromVer, JobID, EnvKey, ProgSHA string
 }
 
 func svcArgsOf(j svcJob) svcRevertArgs {
-	return svcRevertArgs{Dir: j.Backup, File: j.File, ToText: j.ToText, FromRef: j.FromRef, Keep: j.Keep, Prefix: j.Prefix, FromVer: j.From, JobID: j.ID,
-		Data: j.Phase == svcPhaseBackup, WantID: j.FromID}
+	return svcRevertArgs{Dir: j.Backup, FromRef: j.FromRef, FromID: j.FromID, Keep: j.Keep, Prefix: j.Prefix, FromVer: j.From, JobID: j.ID, EnvKey: j.EnvKey, ProgSHA: j.ProgSHA}
 }
 
-// svcRevertJob: Rückfall nach den Angaben des Auftrags, danach prüfen und aufräumen.
+// svcRevertJob: Rückfall nach den Angaben des Auftrags, danach prüfen.
 func (a *updateAgent) svcRevertJob(ctx context.Context, ops svcOps, s svcService, j svcJob) error {
-	ra := svcArgsOf(j)
-	if s.Art == svcArtScript && s.Script == "codeserver" {
-		ra.WantID = "" // wird neu gebaut: die ID kann abweichen
-	}
-	return a.svcRevertAndVerify(ctx, ops, s, ra)
+	return a.svcRevertAndVerify(ctx, ops, s, svcArgsOf(j))
 }
 
 func (a *updateAgent) svcRevertAndVerify(ctx context.Context, ops svcOps, s svcService, ra svcRevertArgs) error {
 	if err := a.svcRevert(ctx, ops, s, ra); err != nil {
 		return err
 	}
-	if err := a.svcWaitHealthy(ctx, s, ra.FromVer, ra.WantID); err != nil {
-		return err
-	}
-	if ra.Data && s.Art != svcArtBinary {
-		if err := ops.RestoreDone(ctx, ra.Dir, nil); err != nil {
-			log.Printf("zusatzdienste: alte Daten von %s nicht aufgeräumt", s.Key)
-		}
-	}
-	return nil
+	return a.svcWaitHealthy(ctx, s, ra.FromVer, ra.FromID)
 }
 
-// svcRevert stellt die vorige Version her: Dienst anhalten (und nachweisen, dass er nicht läuft), Daten aus der
-// Sicherung (geprüft, vorbereitet, getauscht), altes Image/alte Zeile/altes Programm, starten.
+// svcRevert stellt die vorige Version her – nur das alte Image bzw. die alte Programmversion, nie Daten: erst
+// Stillstand der Skript-Einheit nachweisen, das behaltene Image prüfen (Kennung), dann Dienst anhalten, altes Image
+// wieder auf seinen Namen legen, Skript im Rückfall-Modus (nichts laden, nichts bauen, nichts in pdh.env schreiben),
+// die alte pdh.env-Zeile exakt wieder einsetzen.
 func (a *updateAgent) svcRevert(ctx context.Context, ops svcOps, s svcService, ra svcRevertArgs) error {
 	if s.Art == svcArtBinary {
 		if err := svcCtl(ctx, ops, "stop"); err != nil {
-			return errors.New("Ollama ließ sich nicht anhalten – es wurde nichts zurückgespielt")
+			return svcFixed("Ollama ließ sich nicht anhalten – es wurde nichts zurückgesetzt")
 		}
-		if ra.Data {
-			if err := ops.OllamaRestore(ctx, ra.Dir, ra.Prefix); err != nil {
-				return err
-			}
+		if err := a.svcProveOllamaStopped(ctx, ops); err != nil {
+			return svcFixed("Ollama ließ sich nicht anhalten – es wurde nichts zurückgesetzt")
+		}
+		if err := ops.OllamaInstall(ctx, path.Join(ra.Dir, "ollama-prog.tar"), ra.Prefix, ra.ProgSHA); err != nil {
+			return err
 		}
 		return svcCtl(ctx, ops, "start")
 	}
-	_ = ops.Stop(ctx, s.C.Name)
-	mounts := s.C.Mounts
-	if c, err := ops.Inspect(ctx, s.C.Name); err == nil {
-		if c.Running || c.Restarting {
-			return errors.New("Der Dienst läuft noch – es wurde nichts zurückgespielt")
-		}
-		mounts = c.Mounts
+	if err := a.svcUnitDown(ops, svcUnitName(ra.JobID)); err != nil {
+		return err
 	}
-	if ra.Data {
-		if err := ops.Restore(ctx, ra.Dir, mounts); err != nil {
-			return err
-		}
+	if ra.Keep == "" || ra.FromRef == "" {
+		return svcFixed("Das alte Image ist nicht bekannt")
 	}
-	if ra.Keep != "" && ra.FromRef != "" {
-		if err := ops.TagImage(ctx, ra.Keep, ra.FromRef); err != nil {
-			return errors.New("Das alte Image ließ sich nicht wiederherstellen")
-		}
+	if id, err := ops.ImageID(ctx, ra.Keep); err != nil || id != ra.FromID {
+		return svcFixed("Das alte Image ist nicht mehr vorhanden – es wurde nichts zurückgesetzt")
 	}
-	switch s.Art {
-	case svcArtScript:
-		return a.svcRunScript(ctx, ops, s, ra.FromVer, ra.FromRef, ra.JobID)
+	_ = ops.Stop(ctx, s.C.Name) // das Skript entfernt den Container ohnehin; ein Fehler hier ist kein Grund abzubrechen
+	target := ra.FromRef
+	if s.Script == "codeserver" {
+		target = svcCSImage
 	}
-	if ra.File != "" {
-		if err := a.svcRestoreLine(ctx, ops, ra.File, s.Compose.Service, ra.ToText, ra.FromRef); err != nil {
-			return err
+	if err := ops.TagImage(ctx, ra.Keep, target); err != nil {
+		return svcFixed("Das alte Image ließ sich nicht wiederherstellen")
+	}
+	if err := a.svcRunScript(ctx, ops, s, ra.FromVer, ra.FromRef, ra.JobID, ra.FromID, true); err != nil {
+		return err
+	}
+	if ra.EnvKey != "" {
+		if err := ops.EnvRestore(ctx, ra.Dir, ra.EnvKey); err != nil {
+			return svcFixed("Die alte Einstellung in pdh.env ließ sich nicht wiederherstellen")
 		}
 	}
-	return ops.ComposeUp(ctx, s.C)
+	return nil
 }
 
 func (a *updateAgent) svcDoRollback(ctx context.Context, j svcJob, s svcService) {
@@ -883,10 +856,13 @@ func (a *updateAgent) svcDoRollback(ctx context.Context, j svcJob, s svcService)
 	}
 	p := *e.Previous
 	sc := s
-	j.Svc, j.FromRef, j.FromID, j.ToText, j.Keep, j.File, j.Prefix = &sc, p.Ref, p.ImageID, s.C.Image, p.Keep, p.File, s.Ollama.Prefix
-	j.Phase = svcPhaseBackup
+	j.Svc, j.FromRef, j.FromID, j.ToText, j.Keep, j.Prefix, j.ProgSHA, j.EnvKey, j.Backup = &sc, p.Ref, p.ImageID, s.C.Image, p.Keep, p.Prefix, p.ProgSHA, p.EnvKey, p.Backup
+	if j.Prefix == "" {
+		j.Prefix = s.Ollama.Prefix
+	}
+	j.Phase, j.Swapped = svcPhaseChanged, true
 	if err := a.svcPutJob(j); err != nil {
-		j.Phase = ""
+		j.Phase, j.Swapped = "", false
 		a.svcFinish(&j, s, svcOutFailed, "Der Zustand ließ sich nicht dauerhaft speichern. Nichts wurde verändert.", nil)
 		return
 	}
@@ -895,42 +871,59 @@ func (a *updateAgent) svcDoRollback(ctx context.Context, j svcJob, s svcService)
 	defer cancel()
 	ra := svcArgsOf(j)
 	ra.FromVer = p.Version
-	if s.Art == svcArtScript && s.Script == "codeserver" {
-		ra.WantID = ""
-	}
 	a.svcStep(&j, svcStepVerify)
 	rerr := a.svcRevertAndVerify(rctx, ops, s, ra)
 	a.svcFinishRollback(&j, s, p, rerr)
 }
 
-// svcFinishRollback beendet „Zurück“ einheitlich: gescheiterte Ziele über den Digest-Schlüssel, Zurück-Ziel verbraucht.
+// svcFinishRollback beendet „Zurück“ einheitlich: gescheiterte Ziele über den Schlüssel, Zurück-Ziel verbraucht.
 func (a *updateAgent) svcFinishRollback(j *svcJob, s svcService, p svcPrev, rerr error) {
 	at := a.now()
 	if rerr != nil {
-		a.svcFinish(j, s, svcOutBroken, "Das Zurücksetzen auf "+p.Version+" hat nicht geklappt ("+svcErrText(rerr)+"). Die Sicherung liegt unter "+p.Backup+".", nil)
+		a.svcFinish(j, s, svcOutBroken, "Das Zurücksetzen auf "+p.Version+" hat nicht geklappt ("+svcErrText(rerr)+"). Die Kopie liegt unter "+p.Backup+".", nil)
 		return
 	}
 	key := p.ToKey
 	if key == "" {
 		key = s.Installed
 	}
-	a.svcFinish(j, s, svcOutRollback, s.Title+" läuft wieder mit "+p.Version+" (Daten aus der Sicherung).", func(e *svcEntry) {
+	if p.Keep != "" {
+		if err := a.svcOpsOf().Untag(context.Background(), p.Keep); err != nil {
+			log.Printf("zusatzdienste: Name des alten Images nicht entfernt")
+		}
+	}
+	a.svcFinish(j, s, svcOutRollback, s.Title+" läuft wieder mit "+p.Version+" (Daten unverändert, nur die Version wurde zurückgesetzt).", func(e *svcEntry) {
 		svcMarkFailed(e, key, "von Hand zurückgesetzt", at)
 		e.Previous = nil
 	})
 }
 
-// svcResume: der Agent wurde mitten im Austausch beendet. Die vorige Version wird wiederhergestellt (nur mit
-// vollständiger Sicherung werden Daten zurückgespielt), danach „zurück“ bzw. „gestört“ gemeldet – nicht nur „unklar“.
+// svcResume: der Agent wurde mitten im Austausch beendet. Ist die Sperre belegt, bleibt der Auftrag offen und der
+// Versuch wiederholt sich (alle 30 s, bis zu zwei Stunden) – er endet nie stillschweigend als „unklar“.
 func (a *updateAgent) svcResume() {
+	if a.svcResumeOnce() {
+		return
+	}
+	sleep := a.sleepFn()
+	for i := 0; i < svcResumeTries; i++ {
+		sleep(svcResumeEvery)
+		if a.svcResumeOnce() {
+			return
+		}
+	}
+	log.Printf("zusatzdienste: Wiederanlauf nach Neustart nicht möglich (Sperre belegt) – Auftrag bleibt offen")
+}
+
+// svcResumeOnce: ein Versuch. true = erledigt oder nichts zu tun, false = Sperre belegt (Auftrag bleibt offen).
+func (a *updateAgent) svcResumeOnce() bool {
 	j, _ := a.svcSnapshot()
 	if !j.open() || j.Phase == "" || j.Svc == nil {
-		return
+		return true
 	}
 	release, busy := a.lockTryExclusive(lockService)
 	if busy != "" {
-		a.svcFinish(&j, *j.Svc, svcOutUnclear, "Der Update-Agent wurde während des Updates neu gestartet – bitte den Dienst prüfen. Die Sicherung liegt unter "+j.Backup+".", nil)
-		return
+		a.svcLogOnce("Wiederanlauf wartet: " + busy)
+		return false
 	}
 	defer release()
 	s := *j.Svc
@@ -939,22 +932,6 @@ func (a *updateAgent) svcResume() {
 	ctx, cancel := svcFreshCtx()
 	defer cancel()
 	a.svcStep(&j, svcStepRevert)
-	if j.Phase == svcPhaseChanged && s.Art != svcArtScript { // Sicherung nicht fertig: nur Zeile zurück und starten
-		var err error
-		if j.File != "" {
-			err = a.svcRestoreLine(ctx, ops, j.File, s.Compose.Service, j.ToText, j.FromRef)
-		}
-		if err == nil {
-			a.svcStartAgain(ctx, s)
-			err = a.svcWaitHealthy(ctx, s, j.From, "")
-		}
-		if err != nil {
-			a.svcFinish(&j, s, svcOutBroken, "Der Agent wurde beim Update neu gestartet und die vorige Version ließ sich nicht wieder starten ("+svcErrText(err)+").", nil)
-			return
-		}
-		a.svcFinish(&j, s, svcOutBack, "Der Agent wurde beim Update neu gestartet. Die vorige Version "+j.From+" läuft wieder.", nil)
-		return
-	}
 	if j.Kind == svcKindRollback {
 		_, st := a.svcSnapshot()
 		p := svcPrev{Version: j.To, Backup: j.Backup}
@@ -963,20 +940,41 @@ func (a *updateAgent) svcResume() {
 		}
 		ra := svcArgsOf(j)
 		ra.FromVer = p.Version
-		if s.Art == svcArtScript && s.Script == "codeserver" {
-			ra.WantID = ""
-		}
 		a.svcFinishRollback(&j, s, p, a.svcRevertAndVerify(ctx, ops, s, ra))
-		return
+		return true
 	}
 	at := a.now()
-	if err := a.svcRevertJob(ctx, ops, s, j); err != nil {
-		a.svcFinish(&j, s, svcOutBroken, "Der Agent wurde beim Update neu gestartet; der Rückfall auf "+j.From+" hat nicht geklappt ("+svcErrText(err)+"). Die Sicherung liegt unter "+j.Backup+".",
-			func(e *svcEntry) { svcMarkFailed(e, j.ToRef, "Agent während des Updates neu gestartet", at) })
-		return
+	if !j.Swapped { // vor dem Austausch: der Dienst wurde nur angehalten
+		err := a.svcStartAgain(ctx, s)
+		if err == nil {
+			err = a.svcWaitHealthy(ctx, s, j.From, "")
+		}
+		if err != nil {
+			a.svcFinish(&j, s, svcOutBroken, "Der Agent wurde beim Update neu gestartet und die vorige Version ließ sich nicht wieder starten ("+svcErrText(err)+").", nil)
+			return true
+		}
+		a.svcDropKeep(ops, j)
+		a.svcFinish(&j, s, svcOutBack, "Der Agent wurde beim Update neu gestartet. Die vorige Version "+j.From+" läuft wieder.", nil)
+		return true
 	}
+	if err := a.svcRevertJob(ctx, ops, s, j); err != nil {
+		a.svcFinish(&j, s, svcOutBroken, "Der Agent wurde beim Update neu gestartet; der Rückfall auf "+j.From+" hat nicht geklappt ("+svcErrText(err)+"). Die Kopie liegt unter "+j.Backup+".",
+			func(e *svcEntry) { svcMarkFailed(e, j.ToRef, "Agent während des Updates neu gestartet", at) })
+		return true
+	}
+	a.svcDropKeep(ops, j)
 	a.svcFinish(&j, s, svcOutBack, "Der Agent wurde beim Update neu gestartet. Die vorige Version "+j.From+" läuft wieder.",
 		func(e *svcEntry) { svcMarkFailed(e, j.ToRef, "Agent während des Updates neu gestartet", at) })
+	return true
+}
+
+// svcDropKeep entfernt den Auftragsnamen des alten Images (das :prev des vorigen Updates bleibt).
+func (a *updateAgent) svcDropKeep(ops svcOps, j svcJob) {
+	if j.Keep != "" && j.Kind == svcKindUpdate {
+		if err := ops.Untag(context.Background(), j.Keep); err != nil {
+			log.Printf("zusatzdienste: Name des alten Images nicht entfernt")
+		}
+	}
 }
 
 // svcWaitHealthy: bis zu svcWaitStart warten, bis der Dienst läuft (Container läuft, Healthcheck gesund, bekannte
@@ -986,47 +984,47 @@ func (a *updateAgent) svcWaitHealthy(ctx context.Context, s svcService, want, wa
 	ops := a.svcOpsOf()
 	sleep := a.sleepFn()
 	url := svcHealthURL(s)
-	ready := func() (ok bool, id string, fatal error) {
+	ready := func() (ok bool, id string) {
 		if s.Art == svcArtBinary {
 			out, err := ops.Systemctl(ctx, "is-active", "ollama")
 			if err != nil || strings.TrimSpace(out) != "active" {
-				return false, "", nil
+				return false, ""
 			}
 			code, body, err := ops.HTTPGet(ctx, "http://127.0.0.1:11434/api/version")
 			if err != nil || code != 200 {
-				return false, "", nil
+				return false, ""
 			}
 			if want != "" && svcFirstVersion(body) != want {
-				return false, "", nil
+				return false, ""
 			}
-			return true, "ollama", nil
+			return true, "ollama"
 		}
 		c, err := ops.Inspect(ctx, s.C.Name)
 		if err != nil {
-			return false, "", nil
+			return false, ""
 		}
 		if !c.Running || c.Restarting || c.Health == "starting" || c.Health == "unhealthy" {
-			return false, "", nil
+			return false, ""
 		}
 		if wantID != "" && c.ImageID != wantID {
-			return false, "", nil
+			return false, ""
 		}
 		if url != "" {
 			code, _, err := ops.HTTPGet(ctx, url)
 			if err != nil || !(code >= 200 && code < 400 || (wantID != "" && (code == 401 || code == 403))) {
-				return false, "", nil
+				return false, ""
 			}
 		}
-		return true, c.StartedAt + "|" + strconv.Itoa(c.Restarts), nil
+		return true, c.StartedAt + "|" + strconv.Itoa(c.Restarts)
 	}
 	polls := int(svcWaitStart / svcPollEvery)
 	var id string
 	started := false
 	for i := 0; i < polls; i++ {
 		if ctx.Err() != nil {
-			return errors.New("Die Zeit für die Prüfung ist abgelaufen")
+			return svcFixed("Die Zeit für die Prüfung ist abgelaufen")
 		}
-		ok, cur, _ := ready()
+		ok, cur := ready()
 		if ok {
 			id, started = cur, true
 			break
@@ -1034,13 +1032,13 @@ func (a *updateAgent) svcWaitHealthy(ctx context.Context, s svcService, want, wa
 		sleep(svcPollEvery)
 	}
 	if !started {
-		return errors.New("Der Dienst läuft nach 3 Minuten nicht richtig oder startet nicht mit dem erwarteten Image")
+		return svcFixed("Der Dienst läuft nach 3 Minuten nicht richtig oder startet nicht mit dem erwarteten Image")
 	}
 	for i := 0; i < int(svcWaitStable/svcPollEvery); i++ {
 		sleep(svcPollEvery)
-		ok, cur, _ := ready()
+		ok, cur := ready()
 		if !ok || cur != id {
-			return errors.New("Der Dienst startet immer wieder neu oder antwortet nicht mehr")
+			return svcFixed("Der Dienst startet immer wieder neu oder antwortet nicht mehr")
 		}
 	}
 	return nil
@@ -1051,13 +1049,13 @@ func svcCacheNameOK(n string) bool {
 	return n != "" && !strings.ContainsAny(n, "/\\ ") && strings.HasPrefix(n, "ollama-linux-") && (strings.HasSuffix(n, ".tgz") || strings.HasSuffix(n, ".tar.zst"))
 }
 
-// svcPrune: ältere Sicherungen löschen (die letzten svcKeepBackups bleiben).
+// svcPrune: ältere Kopien löschen (die letzten svcKeepBackups bleiben).
 func (a *updateAgent) svcPrune(ctx context.Context, ops svcOps, key string) {
 	if p, ok := ops.(interface {
 		Prune(ctx context.Context, dir string, keep int) error
 	}); ok {
 		if err := p.Prune(ctx, path.Join(a.svcBackupBase(), key), svcKeepBackups); err != nil {
-			log.Printf("zusatzdienste: alte Sicherungen von %s nicht aufgeräumt", key)
+			log.Printf("zusatzdienste: alte Kopien von %s nicht aufgeräumt", key)
 		}
 	}
 }

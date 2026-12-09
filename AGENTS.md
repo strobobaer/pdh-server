@@ -2742,44 +2742,31 @@ und 3 drückt bis auf Weiteres der Anwender.
     `docs/superpowers/specs/2026-12-09-dienste-update-design.md`, Branch `feature/dienste-update` im
     Arbeitsordner `D:/pdh-dienste-update`, gebaut auf `origin/main` mit 0.82.133, **nicht gemergt, nicht
     gepusht, nicht auf dem Testverbund**; Migration 271 `271_service_update`, Recht `system.service_update`
-    nur überall, an alle Rollen und Einzelrechte mit `system.cloudflare` ohne Abteilung). Stand:
-    Agent `cmd/update-agent/svc_*.go` (Erkennung aller Docker-Container außer PDH-eigenen, Nextcloud,
-    cloudflared und ESPHome, dazu Ollama als Programm; Art `pdh-script` für `pdh-grafana`/`pdh-codeserver`,
-    `compose` mit Austausch genau einer `image:`-Zeile, `binary` für Ollama, sonst `nur-melden`; Docker und
-    Registry hinter den Schnittstellen `svcOps`/`svcSource`, Tests mit Attrappen), Web `service_update.go`
-    und `service_update_watch.go` (Karte „Zusatzdienste und Updates“ im Reiter „Cloudflare-Tunnel“, Routen
-    `/admin/server-config/services/…`, Gate-Regel, Warnung und Schild auf der Seite „Dienste“),
-    `pdh-svu.js`, Handbuch, Änderungsprotokoll. Festlegungen: Schalter „automatisch“ und Zustand liegen im
-    Agenten (`svc-state.json`, wie bei cloudflared), nicht in der Datenbank; Automatik nur
-    Nebenversionen, 3 Tage Karenz, nie eine gescheiterte Version; Hauptversion nur per Knopf mit
-    Rückfrage; bei Rückfall wird nur die eine `image:`-Zeile zurückgesetzt (steht dort etwas anderes, bleibt die Datei);
-    bewegliche Tags (`latest`) werden über den Digest verglichen und beim Rückfall wieder auf den alten
-    Stand gelegt; `install-grafana.sh` und `install-code-server.sh` merken `PDH_GRAFANA_IMAGE` und
-    `PDH_CODESERVER_VERSION` in `/etc/pdh/pdh.env`, Dockerfile-Stufe `codeserver` hat `ARG
-    CODESERVER_VERSION=4.96.4`. Tests: `go test ./cmd/update-agent -run Svc`, `go test ./internal/web
-    -run ServiceUpdate`. Offen: Prüfung gegen echtes Docker und echtes Internet (nur mit Attrappen
-    getestet), Browserprüfung der Karte und des Schilds, Verbund (nur Hinweis), Aufträge überstehen
-    keinen Neustart des Agenten unversehrt (seit Korrekturrunde 1 versucht der Wiederanlauf den Rückfall, nur ohne Sperre „unklar“), Ollama-Archive `.tar.zst` brauchen `zstd`
-    auf dem Server, Sicherung überspringt Einhängungen über 1 GiB und das Repository selbst,
-    keine Nachricht an Personen bei Fehlschlag (nur Statusleiste und Protokoll),
-    Migrationsnummer 271 vor dem Merge gegen `origin/main` prüfen.
-    **Korrekturrunde 1 (09.12.2026, Codex + Workflow, 22 Festlegungen)** eingearbeitet: nur vertrauenswürdige
-    Compose-Projekte (Besitzer root/pdh, nicht für andere beschreibbar, keine Verweise; Abgleich der wirksamen
-    Konfiguration vor und nach dem Schreiben), sicheres Schreiben (Skript mit Zufallsname, `mv -T`, fsync), Sicherung
-    mit SHA-256 und Rückspielen über `.pdh-restore`/`.pdh-old`, Zusage des laufenden Images (ID), Ziel über den
-    Digest (`repo@sha256`, `--pull never`), altes Image `pdh-svc-keep/<dienst>:prev`, Fehler sperren das Ziel einheitlich,
-    Rückfall mit eigener 15-Minuten-Frist und Wiederanlauf beim Start des Agenten (`svcResume`), Wartungsfenster prüft vor
-    jedem Auftrag neu, Registry-/Download-Wächter (`PDH_SVC_REGISTRY_ALLOW`), feste Meldungen, Einmal-Token der Rückfrage,
-    Ollama-Einbau mit Zwischenverzeichnis und Eintragsprüfung, Skripte mit Laufzeitgrenze (`RuntimeMaxSec`) und
-    Einheit-Stopp, Karte nur mit Recht und `coreOpen`, Schild nur bei genauem Namen, Übersetzungen (en, ro, tr, mk),
-    Handbuch-Skizze. Tests: `TestSvcR1*` (je Festlegung), `go test ./internal/web -run ServiceUpdate`. **Grenzen
-    (ehrlich):** Das sichere Schreiben und die Vertrauensprüfung laufen als Shell-Skript auf dem Host (der Agent
-    kann im Container laufen) und nicht mit `os.*` in Go; die Skripte sind nur unter Linux/Git-Bash geprüft, das
-    Rückspielen der Daten nur über den Inhalt der Skripte und die Attrappe, nicht mit echtem Docker; die
-    Texte, die der Agent liefert (Zustände, Meldungen), sind nur deutsch – übersetzt sind die festen Texte der
-    Karte; Docker-Ereignisse zwischen Prüfung und Auftrag (ein Dienst wird in der Zwischenzeit umgebaut) fängt nur die
-    erneute Prüfung der Konfiguration ab; ein ungesicherter Ordner kann nach einem Rückfall nicht
-    zurückgesetzt werden (steht in jeder Meldung); Verbund und Docker-Betrieb bleiben „nicht verfügbar“.
+    nur überall, an alle Rollen und Einzelrechte mit `system.cloudflare` ohne Abteilung).
+    **Stufe 1 (Entscheidung des Anwenders 09.12.2026: „Stufe 1 jetzt, Rest später“, nach Codex-Runde 2):**
+    Das PDH **meldet** neue Versionen für alle erkannten Dienste (Agent `cmd/update-agent/svc_*.go`,
+    Web `service_update.go`, `service_update_watch.go`, Karte „Zusatzdienste und Updates“ im Reiter
+    „Cloudflare-Tunnel“, Schild auf der Seite „Dienste“, Warnung nur für Personen, die auch die Karte sehen).
+    **Aktualisieren per Knopf nur** für `pdh-script` (Grafana, code-server) und `binary` (Ollama); Compose-Dienste
+    (n8n, pgAdmin, neue) nur melden, dazu im Handbuch die Anleitung „So aktualisierst du einen Compose-Dienst von
+    Hand“. Der Agent schreibt keine Compose-Dateien mehr (Code entfernt, nicht versteckt). **Keine Automatik**
+    (kein Schalter, keine Wartungsfenster-Logik; Route `/services/auto` und `window.go`-Aufruf entfernt).
+    **Rückfall nur auf das alte Image bzw. die alte Ollama-Version**, nie Daten zurückspielen oder Volumes tauschen;
+    die Kopie der Daten vor dem Update bleibt nur zum Nachsehen (Hinweis in Karte und Meldung). Gebaut: Ziel über
+    den vollständigen Digest gebunden (Grafana `repo@sha256`, code-server Dockerfile `ARG CODESERVER_DIGEST`,
+    Image-ID des fertigen Images bindend), Skripte nur über `systemd-run` mit Nachweis des Einheit-Stopps, alte
+    `pdh.env`-Zeile gemerkt und genau wiederhergestellt (`EnvSave`/`EnvRestore`), `:prev` erst nach Erfolg
+    ersetzt (Auftragsname `job-<id>`), Auftrag erst veröffentlicht, wenn er dauerhaft geschrieben ist, Wiederanlauf
+    bei belegter Sperre bleibt offen und versucht es erneut, Ollama nur von `github.com`/`objects.githubusercontent.com`
+    mit Pflicht-`sha256sum.txt`, Archivköpfe geprüft vor dem Entpacken, Rückfall entpackt daneben und tauscht nach
+    Prüfung, feste Meldungen (`svcErrText`, Zugangsdaten nie auf der Karte), Rückfrage nur mit Einmal-Token an
+    vollständigen Digest/Version und Dienst, `svuNorm` ohne Angleichen von Satzzeichen, Übersetzungen (en, ro, tr, mk).
+    Tests: `go test ./cmd/update-agent -run Svc` (`svc_s1_test.go`, `svc_fake_test.go`), `go test ./internal/web
+    -run 'ServiceUpdate|Svu'`. **Stufe 2 (nach dem 12.12.2026, nicht begonnen):** Compose-Updates durch das PDH,
+    Datenabgleich/Volume-Tausch beim Rückfall, Automatik im Wartungsfenster. Offen: Prüfung gegen echtes Docker und
+    echtes Internet (nur mit Attrappen getestet), Browserprüfung der Karte, Ollama-Archive `.tar.zst` brauchen `zstd`,
+    Migrationsnummer 271 vor dem Merge gegen `origin/main` prüfen; die Texte des Agenten (Zustände, Meldungen) sind nur
+    deutsch.
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
 

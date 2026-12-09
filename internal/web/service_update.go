@@ -14,7 +14,7 @@ import (
 
 // Server-Einstellungen → Reiter „Cloudflare-Tunnel“ → Karte „Zusatzdienste und Updates“: Grafana, code-server,
 // n8n, pgAdmin, Ollama und weitere Dienste auf diesem Server. Stand zeigen, prüfen, aktualisieren, zurück,
-// Schalter „automatisch im Wartungsfenster“. Ausgeführt vom Update-Agenten (cmd/update-agent/svc_api.go).
+// Hinweis auf neue Versionen. Aktualisieren per Knopf nur Grafana, code-server und Ollama (Stufe 1); Compose-Dienste werden nur gemeldet. Ausgeführt vom Update-Agenten (cmd/update-agent/svc_api.go).
 // Die Karte sieht, wer die Server-Einstellungen öffnen darf; jede Aktion verlangt zusätzlich das Recht
 // system.service_update überall (Gate-Regeln und Handler). Aufbau wie cloudflared_update.go; die Karte ist ein
 // htmx-Baustein (Fragment „service-update-card“), Texte nur deutsch wie der übrige Reiter. Der Agent nennt
@@ -81,13 +81,9 @@ type svuAgentItem struct {
 	Latest      string           `json:"latest"`
 	LatestAt    time.Time        `json:"latest_at"`
 	Target      string           `json:"target"`
-	AutoTarget  string           `json:"auto_target"`
 	Moving      bool             `json:"moving"`
 	Major       bool             `json:"major"`
 	State       string           `json:"state"`
-	Auto        bool             `json:"auto"`
-	AutoAt      time.Time        `json:"auto_at"`
-	Waiting     bool             `json:"waiting"`
 	Failed      *svuAgentFailed  `json:"failed"`
 	Previous    string           `json:"previous"`
 	CheckedAt   time.Time        `json:"checked_at"`
@@ -136,9 +132,9 @@ type svuFailedView struct{ Version, Reason, At string }
 // svuItem: eine Zeile der Karte.
 type svuItem struct {
 	Key, Title, Art, ArtText, Reason, Image, Installed, ProgVersion, Latest, LatestAt string
-	Target, TargetText, State, StateText, Kind, Previous, CheckedAt, CheckErr, AutoAt string
-	Running, Moving, Major, Auto, Waiting                                             bool
-	CanUpdate, CanRollback, CanAuto                                                   bool
+	Target, TargetText, State, StateText, Kind, Previous, CheckedAt, CheckErr string
+	Running, Moving, Major                                                    bool
+	CanUpdate, CanRollback                                                    bool
 	Failed                                                                            *svuFailedView
 	LastRun                                                                           *svuLastRunView
 	Busy                                                                              bool // für diesen Dienst läuft ein Auftrag
@@ -171,6 +167,9 @@ type svuView struct {
 
 const svcArtReportOnWeb = "nur-melden"
 
+// svuArtUpdatable: nur diese Arten haben Knöpfe zum Aktualisieren und Zurück (Stufe 1); Compose-Dienste werden nur gemeldet.
+func svuArtUpdatable(art string) bool { return art == "pdh-script" || art == "binary" }
+
 // Language: Sprache für renderFragment (bindLang).
 func (v *svuView) Language() string {
 	if v == nil || v.Lang == "" {
@@ -184,7 +183,7 @@ func svuArtText(art string) string {
 	case "pdh-script":
 		return "vom PDH eingerichtet"
 	case "compose":
-		return "Docker Compose"
+		return "Docker Compose (nur Hinweis)"
 	case "binary":
 		return "Programm"
 	case svcArtReportOnWeb:
@@ -326,14 +325,13 @@ func (h *Handler) svuFill(v *svuView, st *svuAgentStatus) {
 		it := svuItem{Key: a.Key, Title: a.Title, Art: a.Art, ArtText: svuArtText(a.Art), Reason: a.Reason, Image: a.Image,
 			Running: a.Running, Installed: a.Installed, ProgVersion: a.ProgVersion, Latest: a.Latest,
 			LatestAt: svuShowTime(a.LatestAt, "02.01.2006"), Target: a.Target, TargetText: svuTargetText(a), State: a.State,
-			Moving: a.Moving, Major: a.Major, Auto: a.Auto, Waiting: a.Waiting, Previous: a.Previous,
-			CheckedAt: svuShowTime(a.CheckedAt, "02.01.2006 15:04"), CheckErr: a.CheckErr, AutoAt: svuShowTime(a.AutoAt, "02.01.2006")}
+			Moving: a.Moving, Major: a.Major, Previous: a.Previous,
+			CheckedAt: svuShowTime(a.CheckedAt, "02.01.2006 15:04"), CheckErr: a.CheckErr}
 		it.StateText, it.Kind = svuStateText(a)
 		it.Busy = v.Job != nil
-		it.CanAuto = a.Art != svcArtReportOnWeb && v.Available
-		it.CanUpdate = v.Available && v.Job == nil && a.Art != svcArtReportOnWeb && a.Target != "" &&
+		it.CanUpdate = v.Available && v.Job == nil && svuArtUpdatable(a.Art) && a.Target != "" &&
 			(a.State == "neu" || a.State == "hauptversion" || a.State == "gescheitert")
-		it.CanRollback = v.Available && v.Job == nil && a.Art != svcArtReportOnWeb && a.Previous != ""
+		it.CanRollback = v.Available && v.Job == nil && svuArtUpdatable(a.Art) && a.Previous != ""
 		if a.Failed != nil {
 			it.Failed = &svuFailedView{Version: a.Failed.Version, Reason: a.Failed.Reason, At: svuShowTime(a.Failed.At, "02.01.2006 15:04")}
 		}
@@ -532,42 +530,6 @@ func (h *Handler) ServiceUpdateStartWeb(w http.ResponseWriter, r *http.Request) 
 // ServiceUpdateRollbackWeb: POST /admin/server-config/services/rollback (service, version, force, token)
 func (h *Handler) ServiceUpdateRollbackWeb(w http.ResponseWriter, r *http.Request) {
 	h.svuAct(w, r, svuActRollback, "/v1/services/rollback", "Das Zurücksetzen wurde gestartet.")
-}
-
-// ServiceUpdateAutoWeb: POST /admin/server-config/services/auto (service, auto=1|0)
-func (h *Handler) ServiceUpdateAutoWeb(w http.ResponseWriter, r *http.Request) {
-	if h.refuseForeignSite(w, r) {
-		return
-	}
-	if !h.svuMayAct(r) {
-		h.svuForbidden(w, r)
-		return
-	}
-	if !h.driveAgentConfigured() {
-		h.svuRender(w, r, cfdNoAgentMsg, "error")
-		return
-	}
-	_ = r.ParseForm()
-	service := strings.TrimSpace(r.FormValue("service"))
-	if !svuKeyRe.MatchString(service) {
-		h.svuRender(w, r, "Der Dienst fehlt oder ist ungültig – bitte die Karte neu laden.", "error")
-		return
-	}
-	on := r.FormValue("auto") == "1"
-	componentLog("zusatzdienste").Info().Str("user", getUser(r).ID).Str("aktion", "auto").Str("dienst", service).Bool("an", on).Msg("zusatzdienste-knopf")
-	code, rep, _, ok := h.svuCall(w, r, "/v1/services/auto", map[string]any{"service": service, "auto": on, "by": cfdByName(r)})
-	if !ok {
-		return
-	}
-	if code != http.StatusOK || !rep.OK {
-		h.svuRender(w, r, svuAgentError(code, rep), "error")
-		return
-	}
-	if on {
-		h.svuRender(w, r, "Automatisch im Wartungsfenster: an.", "ok")
-		return
-	}
-	h.svuRender(w, r, "Automatisch im Wartungsfenster: aus.", "ok")
 }
 
 // ServiceUpdateAskCancelWeb: POST /admin/server-config/services/ask-cancel (token) – „Abbrechen“ in der

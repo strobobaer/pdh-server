@@ -7,7 +7,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log"
 	"path"
@@ -26,14 +25,6 @@ const (
 	svcOllamaName = "ollama"
 )
 
-// svcCompose: Lage eines Compose-Dienstes.
-type svcCompose struct {
-	Files   []string
-	Project string
-	Service string
-	Dir     string
-}
-
 type svcService struct {
 	Key         string // Containername bzw. „ollama“
 	Title       string
@@ -43,12 +34,10 @@ type svcService struct {
 	Ref         svcImageRef
 	RefOK       bool
 	Script      string // grafana | codeserver
-	Compose     svcCompose
 	Ollama      svcOllama
 	Moving      bool
 	Installed   string // Anzeige: Tag bzw. Version
 	ProgVersion string // vom Programm gemeldet (falls bekannt)
-	ComposeLine bool   // image:-Zeile ließ sich eindeutig finden (nur bei festem Tag)
 }
 
 var svcComposePathRe = regexp.MustCompile(`^/[A-Za-z0-9_./+@%=, -]+$`)
@@ -190,6 +179,9 @@ func (a *updateAgent) svcDetect(ctx context.Context, fresh bool) ([]svcService, 
 
 const svcReportReason = "Dieser Container wurde nicht vom PDH angelegt (z. B. mit docker run) – das PDH zeigt nur die Version an."
 
+// svcComposeReason: Compose-Dienste werden in Stufe 1 nur gemeldet.
+const svcComposeReason = "Dieser Dienst gehört zu einem Compose-Projekt – das PDH meldet neue Versionen, das Update machen Sie von Hand (Handbuch, Kapitel „Updates der Zusatzdienste“)."
+
 // svcClassify setzt Art, Grund und Anzeige.
 func (a *updateAgent) svcClassify(ctx context.Context, ops svcOps, s *svcService) {
 	c := s.C
@@ -205,9 +197,8 @@ func (a *updateAgent) svcClassify(ctx context.Context, ops svcOps, s *svcService
 		s.Art, s.Script, s.Title = svcArtScript, "codeserver", "code-server"
 		s.Ref = svcImageRef{Registry: "docker.io", Repo: "codercom/code-server"}
 		s.RefOK = true
-		out, err := ops.Exec(ctx, c.Name, "code-server", "--version")
-		v := svcFirstVersion(out)
-		if err != nil || v == "" {
+		v := a.svcCodeServerVersion(ctx, ops, c)
+		if v == "" {
 			s.Art, s.Reason = svcArtReportOn, "Die Version von code-server ist nicht lesbar."
 			s.Installed = ""
 			return
@@ -223,46 +214,10 @@ func (a *updateAgent) svcClassify(ctx context.Context, ops svcOps, s *svcService
 		s.Reason = "Das Image wird lokal gebaut – das PDH kann es nicht aktualisieren."
 		return
 	}
-	if c.Project != "" && c.Service != "" && len(c.ConfigFiles) > 0 {
-		ok := svcCleanAbs(c.WorkingDir) || c.WorkingDir == ""
-		for _, f := range c.ConfigFiles {
-			ok = ok && svcCleanAbs(f)
-		}
-		if !svcNameRe.MatchString(c.Project) || !svcNameRe.MatchString(c.Service) {
-			ok = false
-		}
-		if !ok {
-			s.Reason = "Der Pfad der Compose-Datei ist nicht eindeutig – das PDH aktualisiert diesen Dienst nicht."
-			return
-		}
-		// Nur vertrauenswürdige Projekte: Dateien und Ordner bis „/“ gehören root oder dem Dienstbenutzer, sind
-		// für andere nicht beschreibbar und keine Verweise. Sonst nur Anzeige.
-		if reason, terr := ops.Trusted(ctx, svcTrustPaths(c)); terr != nil || reason != "" {
-			if reason == "" {
-				reason = "Die Compose-Dateien lassen sich nicht prüfen – das PDH aktualisiert diesen Dienst nicht."
-			}
-			s.Reason = reason
-			return
-		}
-		s.Compose = svcCompose{Files: c.ConfigFiles, Project: c.Project, Service: c.Service, Dir: c.WorkingDir}
-		if !s.Moving {
-			line := false
-			for _, f := range c.ConfigFiles {
-				if b, err := ops.ReadFile(ctx, f); err == nil && svcImageLineOK(string(b), c.Service, c.Image) {
-					line = true
-					s.Compose.Files = []string{f}
-					s.ComposeLine = true
-					break
-				}
-			}
-			if !line {
-				s.Reason = "Die image:-Zeile ist in der Compose-Datei nicht eindeutig zu finden (Variable oder mehrfach) – nur Anzeige."
-				return
-			}
-		} else if len(c.ConfigFiles) > 1 {
-			s.Compose.Files = c.ConfigFiles
-		}
-		s.Art = svcArtCompose
+	if c.Project != "" && c.Service != "" {
+		// Compose-Dienste (n8n, pgAdmin, neue Dienste): Stufe 1 meldet nur neue Versionen. Der Agent liest und schreibt
+		// keine Compose-Dateien; das Update macht der Anwender von Hand (Handbuch).
+		s.Art, s.Reason = svcArtCompose, svcComposeReason
 		if body := a.svcHealthBody(ctx, ops, *s); body != "" {
 			s.ProgVersion = body
 		}
@@ -294,7 +249,7 @@ func (a *updateAgent) svcHealthBody(ctx context.Context, ops svcOps, s svcServic
 
 // ── Abfrage neuer Versionen ───────────────────────────────────────────────
 
-var errSvcJustChecked = errors.New("Gerade erst geprüft")
+var errSvcJustChecked = svcFixed("Gerade erst geprüft")
 
 // svcCheck fragt Registry bzw. GitHub für alle Dienste. force = Knopf (Mindestabstand svcCheckMin), sonst nur,
 // was älter als svcCheckTTL ist. Ohne Internet: Fehler im Eintrag, keine Zeile im Protokoll außer einer je Tag.
@@ -334,7 +289,7 @@ func (a *updateAgent) svcCheck(ctx context.Context, force bool) (string, error) 
 				relDone = true
 			}
 			if relErr != nil {
-				res.Err = relErr.Error()
+				res.Err = svcErrText(relErr)
 				break
 			}
 			a.svcPickRelease(s, releases, &res)
@@ -342,7 +297,7 @@ func (a *updateAgent) svcCheck(ctx context.Context, force bool) (string, error) 
 			if s.Moving {
 				d, err := src.ManifestDigest(ctx, s.Ref)
 				if err != nil {
-					res.Err = err.Error()
+					res.Err = svcErrText(err)
 					break
 				}
 				res.Moving, res.NewDigest = true, d
@@ -362,7 +317,7 @@ func (a *updateAgent) svcCheck(ctx context.Context, force bool) (string, error) 
 				}
 			}
 			if e := tagErr[k]; e != nil {
-				res.Err = e.Error()
+				res.Err = svcErrText(e)
 				break
 			}
 			p := svcPickLatest(s.Ref.Tag, tags)
@@ -452,14 +407,10 @@ type svcItemView struct {
 	ProgVersion string         `json:"prog_version"`
 	Latest      string         `json:"latest"`
 	LatestAt    time.Time      `json:"latest_at"`
-	Target      string         `json:"target"`      // Version, die der Knopf einspielt
-	AutoTarget  string         `json:"auto_target"` // Version, die die Automatik nimmt
+	Target      string         `json:"target"` // Version, die der Knopf einspielt
 	Moving      bool           `json:"moving"`
 	Major       bool           `json:"major"`
 	State       string         `json:"state"`
-	Auto        bool           `json:"auto"`
-	AutoAt      time.Time      `json:"auto_at"` // frühestens ab
-	Waiting     bool           `json:"waiting"` // Karenz läuft noch
 	Failed      *svcFailedView `json:"failed"`
 	Previous    string         `json:"previous"`
 	CheckedAt   time.Time      `json:"checked_at"`
@@ -494,12 +445,38 @@ type svcStatusResp struct {
 	CheckedAt time.Time     `json:"checked_at"`
 }
 
-// svcAutoOn: Schalter „automatisch“ (Vorgabe: an für vom PDH installierte Dienste).
-func svcAutoOn(e *svcEntry, art string) bool {
-	if e != nil && e.AutoSet {
-		return e.Auto
+// svcCodeServerVersion: die Version von code-server – aus dem laufenden Container, sonst (gestoppt) aus dem Image
+// (kurzer Lauf ohne Netz, je Image-ID nur einmal).
+func (a *updateAgent) svcCodeServerVersion(ctx context.Context, ops svcOps, c svcContainer) string {
+	if c.Running {
+		if out, err := ops.Exec(ctx, c.Name, "code-server", "--version"); err == nil {
+			if v := svcFirstVersion(out); v != "" {
+				return v
+			}
+		}
 	}
-	return art == svcArtScript
+	if c.ImageID == "" {
+		return ""
+	}
+	a.svc.verMu.Lock()
+	v, ok := a.svc.verCache[c.ImageID]
+	a.svc.verMu.Unlock()
+	if ok {
+		return v
+	}
+	out, err := ops.ImageVersion(ctx, c.ImageID)
+	if err == nil {
+		v = svcFirstVersion(out)
+	}
+	if v != "" {
+		a.svc.verMu.Lock()
+		if a.svc.verCache == nil {
+			a.svc.verCache = map[string]string{}
+		}
+		a.svc.verCache[c.ImageID] = v
+		a.svc.verMu.Unlock()
+	}
+	return v
 }
 
 // svcReleased: Erscheinungsdatum der Version, sonst der Zeitpunkt des ersten Sehens.
@@ -527,9 +504,8 @@ func (a *updateAgent) svcView(s svcService, e *svcEntry, job svcJob) svcItemView
 	}
 	ck := e.Check
 	v.CheckedAt, v.CheckErr = ck.At, ck.Err
-	v.Auto = svcAutoOn(e, s.Art)
 	v.LastRun = e.LastRun
-	if e.Previous != nil && s.Art != svcArtReportOn && e.Previous.To == s.Installed && e.Previous.Backup != "" {
+	if e.Previous != nil && svcUpdatable(s.Art) && e.Previous.To == s.Installed && e.Previous.Keep != "" || e.Previous != nil && s.Art == svcArtBinary && e.Previous.To == s.Installed && e.Previous.ProgSHA != "" {
 		v.Previous = e.Previous.Version
 	}
 	failedOf := func(ver string) *svcFailedView {
@@ -540,13 +516,11 @@ func (a *updateAgent) svcView(s svcService, e *svcEntry, job svcJob) svcItemView
 		}
 		return nil
 	}
-	now := a.now()
 	switch {
 	case ck.Moving:
 		if ck.NewDigest != "" && ck.LocalDig != "" && ck.NewDigest != ck.LocalDig {
 			v.Latest = "neuer Stand von " + s.Ref.Tag
 			v.Target = "digest:" + svcShortDigest(ck.NewDigest)
-			v.AutoTarget = v.Target
 			v.LatestAt = e.FirstSeen[v.Target]
 			v.Failed = failedOf(v.Target)
 		}
@@ -557,17 +531,6 @@ func (a *updateAgent) svcView(s svcService, e *svcEntry, job svcJob) svcItemView
 		}
 		v.Target = ck.Latest
 		v.Failed = failedOf(v.Target)
-		if ck.SameMajor != "" && failedOf(ck.SameMajor) == nil {
-			v.AutoTarget = ck.SameMajor
-		}
-	}
-	if v.AutoTarget != "" {
-		rel := e.FirstSeen[v.AutoTarget]
-		if v.AutoTarget == ck.SameMajor {
-			rel = svcReleased(e, ck.SameMajor, ck.SameAt)
-		}
-		v.AutoAt = rel.Add(svcKarenz)
-		v.Waiting = !svcAutoOK(rel, now)
 	}
 	switch {
 	case job.open() && job.Service == s.Key:
@@ -580,7 +543,7 @@ func (a *updateAgent) svcView(s svcService, e *svcEntry, job svcJob) svcItemView
 		v.State = svcStGestoppt
 	case v.Target != "" && v.Failed != nil:
 		v.State = svcStGescheitert
-	case v.Target != "" && v.Major && v.AutoTarget == "":
+	case v.Target != "" && v.Major:
 		v.State = svcStHaupt
 	case v.Target != "":
 		v.State = svcStNeu
@@ -685,7 +648,7 @@ func (a *updateAgent) svcBuildStatus(ctx context.Context, short bool) svcStatusR
 				cctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 				defer cancel()
 				if _, err := a.svcCheck(cctx, false); err != nil {
-					a.svcLogOnce("Abfrage fehlgeschlagen: " + err.Error())
+					a.svcLogOnce("Abfrage fehlgeschlagen: " + svcErrText(err))
 				}
 			}()
 		}

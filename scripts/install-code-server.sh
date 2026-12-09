@@ -130,7 +130,6 @@ for p in 8443 8444; do
     fi
 done
 
-log "Baue ${image} (dauert beim ersten Mal einige Minuten)"
 build_args=()
 # Version aus dem Update der Zusatzdienste (PDH_CODESERVER_VERSION, z. B. 4.97.2): ein vom PDH gesetzter
 # Wert wird in /etc/pdh/pdh.env gemerkt, sonst gilt der dort oder in .env eingetragene; ohne Angabe die
@@ -146,7 +145,17 @@ fi
 if [[ "$cs_version" =~ ^[0-9][0-9A-Za-z._-]{0,40}$ ]]; then
     build_args=(--build-arg "CODESERVER_VERSION=${cs_version}")
 fi
-docker build -q --target codeserver ${build_args[@]+"${build_args[@]}"} -t "$image" "$repo_dir" >/dev/null
+if [[ "${PDH_SVC_NOBUILD:-}" == "1" ]]; then
+    # Update der Zusatzdienste: das Image hat der Agent schon gebaut bzw. als altes Image behalten – nichts bauen, nur die ID prüfen.
+    want_id="${PDH_SVC_WANT_ID:-}"
+    [[ "$want_id" =~ ^sha256:[0-9a-f]{64}$ ]] || die "PDH_SVC_WANT_ID fehlt oder hat ein ungültiges Format."
+    have_id="$(docker image inspect --format '{{.Id}}' "$image" 2>/dev/null || true)"
+    [[ "$have_id" == "$want_id" ]] || die "Das Image ${image} ist nicht das erwartete – es wird nicht gestartet."
+    log "Verwende das vorbereitete Image ${image}"
+else
+    log "Baue ${image} (dauert beim ersten Mal einige Minuten)"
+    docker build -q --target codeserver ${build_args[@]+"${build_args[@]}"} -t "$image" "$repo_dir" >/dev/null
+fi
 
 log "Starte ${name} auf 127.0.0.1:${port}"
 docker rm -f "$name" >/dev/null 2>&1 || true
@@ -170,7 +179,7 @@ done
 echo
 [[ "${ok:-0}" -eq 1 ]] || { docker logs --tail 40 "$name" >&2 || true; die "code-server antwortet nicht – siehe Protokoll oben (docker logs ${name})."; }
 
-if [[ -n "${persist_version:-}" && -w "$pdh_env" ]]; then
+if [[ -n "${persist_version:-}" && -w "$pdh_env" && "${PDH_SVC_NOPERSIST:-}" != "1" ]]; then
     sed -i '/^PDH_CODESERVER_VERSION=/d' "$pdh_env"
     printf 'PDH_CODESERVER_VERSION=%s\n' "$persist_version" >> "$pdh_env"
 fi

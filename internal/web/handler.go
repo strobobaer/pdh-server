@@ -1020,7 +1020,6 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/server-config/services/check", h.ServiceUpdateCheckWeb)
 	r.Post("/admin/server-config/services/start", h.ServiceUpdateStartWeb)
 	r.Post("/admin/server-config/services/rollback", h.ServiceUpdateRollbackWeb)
-	r.Post("/admin/server-config/services/auto", h.ServiceUpdateAutoWeb)
 	r.Post("/admin/server-config/services/ask-cancel", h.ServiceUpdateAskCancelWeb)
 	r.Get("/admin/server-config/cloudflare/panel", h.CloudflarePanelWeb) // DNS, Proxy, Tunnel-Ziele (cloudflare_api.go)
 	r.Post("/admin/server-config/cloudflare/dns", h.CloudflareDNSWeb)

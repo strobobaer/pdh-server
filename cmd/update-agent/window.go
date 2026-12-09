@@ -244,11 +244,7 @@ func (a *updateAgent) windowTick(ctx context.Context, now time.Time) {
 	if cluster || !started || a.singleJobActive() {
 		a.windowUpdate(func(s *windowState) { s.LastResult = result })
 	}
-	// Zusatzdienste (Grafana, n8n, Ollama …) mit eingeschaltetem Schalter: nur auf dem Einzelserver und nur, wenn
-	// kein PDH-Update läuft (svc_api.go).
-	if !cluster && !started && !a.singleJobActive() {
-		a.svcWindowKick(w)
-	}
+	// Zusatzdienste: Stufe 1 hat keine Automatik – im Wartungsfenster läuft für sie nichts (nur der Knopf).
 }
 
 const (
