@@ -167,6 +167,7 @@ ti-cpu-2
 ti-credit-card
 ti-crown
 ti-cup
+ti-cut
 ti-dashboard
 ti-database
 ti-database-cog
