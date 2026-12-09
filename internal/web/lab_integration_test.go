@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -314,8 +315,11 @@ func TestLabImport(t *testing.T) {
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Durchmesser") {
 		t.Fatalf("Vorschau CSV: %d", w.Code)
 	}
-	table := `[["Stück","Durchmesser","Höhe"],["1","10,5","1,5"],["2","9,0","1,25"]]`
-	apply := url.Values{"table": {table}, "source": {"csv"}, "col_piece": {"0"}, "col_" + fd: {"1"}, "col_" + fh: {"2"}, "save_map": {"1"}}
+	tid := regexp.MustCompile(`name="table_id" value="([0-9a-f]+)"`).FindStringSubmatch(w.Body.String())
+	if tid == nil {
+		t.Fatal("Kennung der Tabelle fehlt in der Vorschau")
+	}
+	apply := url.Values{"table_id": {tid[1]}, "source": {"csv"}, "col_piece": {"0"}, "col_" + fd: {"1"}, "col_" + fh: {"2"}, "save_map": {"1"}}
 	w = e.post(e.h.LabImportApplyWeb, o, "import/apply", u, apply)
 	if w.Code != http.StatusSeeOther || locQuery(w, "fehler") != "" {
 		t.Fatalf("Übernehmen: %d %s", w.Code, w.Header().Get("Location"))
@@ -351,8 +355,11 @@ func TestLabImport(t *testing.T) {
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Höhe") {
 		t.Fatalf("Vorschau Excel: %d", w.Code)
 	}
-	table = `[["Stück","Höhe","Durchmesser"],["1","1.75","10.25"],["2","1.1","10"]]`
-	apply = url.Values{"table": {table}, "source": {"excel"}, "col_piece": {"0"}, "col_" + fd: {"2"}, "col_" + fh: {"1"}}
+	tid = regexp.MustCompile(`name="table_id" value="([0-9a-f]+)"`).FindStringSubmatch(w.Body.String())
+	if tid == nil {
+		t.Fatal("Kennung der Excel-Tabelle fehlt")
+	}
+	apply = url.Values{"table_id": {tid[1]}, "source": {"excel"}, "col_piece": {"0"}, "col_" + fd: {"2"}, "col_" + fh: {"1"}}
 	if w = e.post(e.h.LabImportApplyWeb, o, "import/apply", u, apply); locQuery(w, "fehler") != "" {
 		t.Fatalf("Excel übernehmen: %s", w.Header().Get("Location"))
 	}

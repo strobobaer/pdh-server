@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"pdh/internal/core/lab"
 	"pdh/internal/core/stockscope"
 )
@@ -30,6 +32,9 @@ import (
 const (
 	labOrderRef = "lab_order"
 	labPlanRef  = "lab_plan"
+	// labNoDept: Platzhalter-Abteilung für Pläne und Aufträge ohne jede Abteilung. Keine echte Abteilung kennt sie,
+	// deshalb gilt dafür nur ein Recht „überall“ (nie die Regel „ohne Abteilung sieht jeder mit Abteilungsrecht“).
+	labNoDept = "00000000-0000-0000-0000-000000000000"
 	// refLabOrder: Anhänge (Protokolle) eines Auftrags – privat, nur über /lab/{id}/files
 	refLabOrder = "lab_order"
 
@@ -139,28 +144,18 @@ func scanLabOrder(row pgxRowScanner) (labOrderRec, error) {
 }
 
 // labOrderVisibleSQL: Bedingung „Auftrag alias ist sichtbar“ für den Platzhalter $p (Wert:
-// Sight.Arg()). nil = überall, leer = nichts, sonst Aufträge ohne Abteilung der Anlage oder mit
-// einer Abteilung aus $p.
+// Sight.Arg()). nil = überall, leer = nichts, sonst Aufträge, deren beim Anlegen festgehaltene
+// Abteilung (dept_ids) in $p liegt. Ein Auftrag ohne Abteilung sieht nur, wer das Recht überall hat;
+// die spätere Abteilung der Anlage zählt nie.
 func labOrderVisibleSQL(alias string, p int) string {
 	ph := "$" + strconv.Itoa(p) + "::uuid[]"
-	col := alias + ".infrastructure_id"
-	return `(` + ph + ` IS NULL OR (cardinality(` + ph + `) > 0 AND (
-		(cardinality(` + alias + `.dept_ids) = 0 AND NOT EXISTS (SELECT 1 FROM infrastructure_department d WHERE d.infrastructure_id = ` + col + `)) OR
-		` + alias + `.dept_ids && ` + ph + ` OR
-		EXISTS (SELECT 1 FROM infrastructure_department d WHERE d.infrastructure_id = ` + col + ` AND d.department_id = ANY(` + ph + `)))))`
+	return `(` + ph + ` IS NULL OR (cardinality(` + ph + `) > 0 AND ` + alias + `.dept_ids && ` + ph + `))`
 }
 
-// labPlanVisibleSQL: wie labOrderVisibleSQL für einen Plan (eigene Abteilung, sonst die der Anlage).
+// labPlanVisibleSQL: wie labOrderVisibleSQL für einen Plan.
 func labPlanVisibleSQL(alias string, p int) string {
-	ph := "$" + strconv.Itoa(p) + "::uuid[]"
-	col := alias + ".infrastructure_id"
-	own := alias + ".department_id"
-	return `(` + ph + ` IS NULL OR (cardinality(` + ph + `) > 0 AND (
-		(` + own + ` IS NULL AND cardinality(` + alias + `.dept_ids) = 0 AND NOT EXISTS (SELECT 1 FROM infrastructure_department d WHERE d.infrastructure_id = ` + col + `)) OR
-		` + own + ` = ANY(` + ph + `) OR ` + alias + `.dept_ids && ` + ph + ` OR
-		(` + own + ` IS NULL AND EXISTS (SELECT 1 FROM infrastructure_department d WHERE d.infrastructure_id = ` + col + ` AND d.department_id = ANY(` + ph + `))))))`
+	return labOrderVisibleSQL(alias, p)
 }
-
 // labSight: wo die Person Prüfungen sieht (lab.view samt Bereichsadministrator).
 func (h *Handler) labSight(r *http.Request) (stockscope.Sight, error) {
 	return h.stockScopeFor(r, permLabView)
@@ -271,6 +266,11 @@ func (h *Handler) loadLabOrders(ctx context.Context, f labFilter, limit int) ([]
 // loadLabOrder: ein Auftrag (ohne Sichtprüfung – die macht der Aufrufer mit hasPermRec).
 func (h *Handler) loadLabOrder(ctx context.Context, id string) (labOrderRec, error) {
 	return scanLabOrder(h.db.QueryRow(ctx, labSelect+` WHERE o.id = $1::uuid`, id))
+}
+
+// loadLabOrderTx: wie loadLabOrder, aber innerhalb der Transaktion tx (sieht deren Sperre und Stand).
+func loadLabOrderTx(ctx context.Context, tx pgx.Tx, id string) (labOrderRec, error) {
+	return scanLabOrder(tx.QueryRow(ctx, labSelect+` WHERE o.id = $1::uuid`, id))
 }
 
 func (h *Handler) labTabs(ctx context.Context, f labFilter, q url.Values) []ListTab {

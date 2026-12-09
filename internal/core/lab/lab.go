@@ -281,6 +281,7 @@ type Stats struct {
 	HasS, HasCp    bool
 	HasCpk         bool
 	Note           string // warum S, Cp oder Cpk fehlen
+	Overflow       bool   // nicht berechenbar wegen Zahlenbereich (Überlauf, NaN, Inf) – nie als bestanden werten
 }
 
 // ComputeStats: Mittelwert, Min, Max, Standardabweichung der Stichprobe (n−1), Cp und Cpk.
@@ -294,16 +295,24 @@ func ComputeStats(vals []float64, lower, upper *float64) Stats {
 	st.Min, st.Max = vals[0], vals[0]
 	// Welford: stabil auch bei sehr großen oder sehr ähnlichen Werten
 	mean, m2 := 0.0, 0.0
+	same := true // genau identische Werte: keine Streuung, ohne Rundungsrauschen
 	for i, v := range vals {
 		d := v - mean
 		mean += d / float64(i+1)
 		m2 += d * (v - mean)
 		st.Min = math.Min(st.Min, v)
 		st.Max = math.Max(st.Max, v)
+		if v != vals[0] {
+			same = false
+		}
+	}
+	if same {
+		mean, m2 = vals[0], 0
 	}
 	st.Mean = mean
 	if math.IsNaN(st.Mean) || math.IsInf(st.Mean, 0) {
 		st.Note = "Mittelwert nicht berechenbar (Zahlenbereich überschritten)"
+		st.Overflow = true
 		return st
 	}
 	if st.N < 2 {
@@ -313,11 +322,12 @@ func ComputeStats(vals []float64, lower, upper *float64) Stats {
 	s := math.Sqrt(m2 / float64(st.N-1))
 	if math.IsNaN(s) || math.IsInf(s, 0) {
 		st.Note = "Standardabweichung nicht berechenbar (Zahlenbereich überschritten)"
+		st.Overflow = true
 		return st
 	}
 	st.S, st.HasS = s, true
-	// Streuung unterhalb der Rechengenauigkeit gilt als keine Streuung
-	if st.S <= 1e-12*math.Max(math.Abs(st.Mean), 1) {
+	// nur exakt identische Werte gelten als „keine Streuung“
+	if same {
 		st.Note = "Cp und Cpk nicht berechenbar (alle Werte gleich)"
 		return st
 	}
@@ -343,6 +353,7 @@ func ComputeStats(vals []float64, lower, upper *float64) Stats {
 	}
 	if !st.HasCpk && st.Note == "" {
 		st.Note = "Cp und Cpk nicht berechenbar (Zahlenbereich überschritten)"
+		st.Overflow = true
 	}
 	return st
 }
@@ -443,7 +454,7 @@ func Evaluate(fs []Feature, pieces int, values map[string][]Cell, orderMode stri
 			switch {
 			case mode == ModeMean && len(nums) > 0:
 				v.Failed = errCells
-				if !Within(v.Stats.Mean, f.Lower, f.Upper) {
+				if math.IsNaN(v.Stats.Mean) || math.IsInf(v.Stats.Mean, 0) || !Within(v.Stats.Mean, f.Lower, f.Upper) {
 					v.Failed++
 				}
 			case mode == ModeStats && len(nums) > 0:
@@ -452,6 +463,10 @@ func Evaluate(fs []Feature, pieces int, values map[string][]Cell, orderMode stri
 					if v.Stats.Cpk < minCpk {
 						v.Failed++
 					}
+				} else if v.Stats.Overflow {
+					// geforderter Cpk nicht berechenbar (Zahlenbereich): nie bestanden
+					v.Failed = errCells + 1
+					v.Notes = append(v.Notes, v.Stats.Note+" – nicht bestanden")
 				} else {
 					v.Mode = ModeEach
 					v.Notes = append(v.Notes, v.Stats.Note+" – jedes Stück wurde einzeln geprüft")
@@ -462,7 +477,7 @@ func Evaluate(fs []Feature, pieces int, values map[string][]Cell, orderMode stri
 			}
 			// Mittelwert und Statistik gelten erst mit allen Werten; nur „jedes Stück“ darf mit
 			// Teilwerten vorzeitig n.i.O. sein (ein Stück außerhalb bleibt außerhalb).
-			if v.Missing == 0 || (v.Failed > 0 && v.Mode == ModeEach) {
+			if v.Missing == 0 || (v.Failed > 0 && mode == ModeEach) {
 				ok := v.Failed == 0
 				v.OK = &ok
 			}

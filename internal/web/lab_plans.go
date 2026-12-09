@@ -53,11 +53,11 @@ type LabPlanData struct {
 
 // labPlanSelect: Auswahl eines Plans; die Zahl der Aufträge zählt nur die für die Person sichtbaren
 // (sightPH = Nummer des Platzhalters mit Sight.Arg()).
-func labPlanSelect(sightPH int) string {
+func labPlanSelect(sightPH int, lockCond string) string {
 	return `SELECT p.id::text, p.name, p.description, COALESCE(p.infrastructure_id::text, ''), COALESCE(p.department_id::text, ''),
 		COALESCE(p.drive_id::text, ''), COALESCE(d.name, ''), p.drive_subfolder, p.eval_mode, p.four_eyes, p.active, p.min_cpk,
 		(SELECT COUNT(*) FROM lab_plan_features f WHERE f.plan_id = p.id),
-		(SELECT COUNT(*) FROM lab_orders o WHERE o.plan_id = p.id AND ` + labOrderVisibleSQL("o", sightPH) + `)
+		(SELECT COUNT(*) FROM lab_orders o WHERE o.plan_id = p.id AND ` + labOrderVisibleSQL("o", sightPH) + lockCond + `)
 	FROM lab_plans p LEFT JOIN network_drives d ON d.id = p.drive_id`
 }
 
@@ -92,8 +92,12 @@ func (h *Handler) LabPlansPage(w http.ResponseWriter, r *http.Request) {
 	}
 	d := LabPlanData{BaseData: h.baseData(r, "lab-plans", "Prüfpläne", "Labor"), Search: q, CanEdit: h.hasPerm(r, permLabEdit),
 		CanCreateOrder: h.hasPerm(r, permLabTest), Msg: r.URL.Query().Get("msg"), Err: r.URL.Query().Get("fehler")}
-	rows, err := h.db.Query(r.Context(), labPlanSelect(1)+` WHERE `+labPlanVisibleSQL("p", 1)+` AND ($2 = '' OR p.name ILIKE $3)
-		ORDER BY p.active DESC, lower(p.name) LIMIT 1000`, sight.Arg(), q, "%"+escapeLike(q)+"%")
+	lockSQL, lockArgs := sightLockCond(h.labLockScope(r), "o", 3)
+	if lockSQL != "" {
+		lockSQL = " AND " + lockSQL
+	}
+	rows, err := h.db.Query(r.Context(), labPlanSelect(1, lockSQL)+` WHERE `+labPlanVisibleSQL("p", 1)+` AND ($2 = '' OR p.name ILIKE $3)
+		ORDER BY p.active DESC, lower(p.name) LIMIT 1000`, append([]any{sight.Arg(), q, "%"+escapeLike(q)+"%"}, lockArgs...)...)
 	if err != nil {
 		componentLog("labor").Error().Err(err).Msg("prüfpläne laden")
 		d.Err = "Die Prüfpläne konnten nicht geladen werden."
@@ -163,7 +167,11 @@ func (h *Handler) LabPlanPage(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Der Prüfplan konnte nicht geladen werden.", http.StatusInternalServerError)
 			return
 		}
-		p, err := scanLabPlan(h.db.QueryRow(ctx, labPlanSelect(2)+` WHERE p.id = $1::uuid`, id, sight.Arg()))
+		lockSQL, lockArgs := sightLockCond(h.labLockScope(r), "o", 2)
+		if lockSQL != "" {
+			lockSQL = " AND " + lockSQL
+		}
+		p, err := scanLabPlan(h.db.QueryRow(ctx, labPlanSelect(2, lockSQL)+` WHERE p.id = $1::uuid`, append([]any{id, sight.Arg()}, lockArgs...)...))
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				http.NotFound(w, r)
@@ -411,12 +419,17 @@ func (h *Handler) LabPlanSaveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if f.drive != "" {
-		current := ""
+		current, currentSub := "", ""
 		if !creating {
-			_ = h.db.QueryRow(ctx, `SELECT COALESCE(drive_id::text, '') FROM lab_plans WHERE id = $1::uuid`, id).Scan(&current)
+			_ = h.db.QueryRow(ctx, `SELECT COALESCE(drive_id::text, ''), drive_subfolder FROM lab_plans WHERE id = $1::uuid`, id).Scan(&current, &currentSub)
 		}
 		if !h.labDriveAllowed(r, f.drive, current) {
 			fail("Ein Netzlaufwerk für die Ablage legen nur Personen fest, die Netzlaufwerke verwalten dürfen.")
+			return
+		}
+		// auch der Zielordner am schon eingetragenen Laufwerk: nur wer Netzlaufwerke verwalten darf
+		if f.drive == current && f.sub != currentSub && !h.canManageRoles(r) {
+			fail("Den Zielordner am Netzlaufwerk ändern nur Personen, die Netzlaufwerke verwalten dürfen.")
 			return
 		}
 		if dr, err := h.loadDrive(ctx, f.drive); err != nil || (dr.ReadOnly && f.drive != current) {
@@ -431,13 +444,14 @@ func (h *Handler) LabPlanSaveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
+	var oldDept, oldInfra string
 	if creating {
 		err = tx.QueryRow(ctx, `INSERT INTO lab_plans (name, description, infrastructure_id, department_id, drive_id, drive_subfolder, four_eyes, eval_mode, min_cpk, created_by, updated_by)
 			VALUES ($1, $2, NULLIF($3,'')::uuid, NULLIF($4,'')::uuid, NULLIF($5,'')::uuid, $6, $7, $8, $9, NULLIF($10,'')::uuid, NULLIF($10,'')::uuid) RETURNING id::text`,
 			f.name, f.desc, f.infra, f.dept, f.drive, f.sub, f.fourEyes, f.mode, f.minCpk, uid).Scan(&id)
 	} else {
 		var locked string
-		if err = tx.QueryRow(ctx, `SELECT id::text FROM lab_plans WHERE id = $1::uuid FOR UPDATE`, id).Scan(&locked); err != nil {
+		if err = tx.QueryRow(ctx, `SELECT id::text, COALESCE(department_id::text,''), COALESCE(infrastructure_id::text,'') FROM lab_plans WHERE id = $1::uuid FOR UPDATE`, id).Scan(&locked, &oldDept, &oldInfra); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				http.NotFound(w, r)
 				return
@@ -465,7 +479,9 @@ func (h *Handler) LabPlanSaveWeb(w http.ResponseWriter, r *http.Request) {
 			VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
 			id, i, ft.Key, ft.Name, ft.Kind, ft.Unit, ft.Nominal, ft.Lower, ft.Upper, ft.Decimals, ft.Formula, ft.GaugeRequired, ft.Mode)
 	}
-	if err == nil { // Abteilungen festhalten: Löschen der Anlage erweitert die Sicht nicht
+	// Abteilung festhalten: sie wird beim Anlegen gesetzt und nur geändert, wenn jemand Abteilung oder Anlage
+	// des Plans selbst ändert – ein Wechsel der Anlagenabteilung erweitert die Sicht nie.
+	if err == nil && (creating || oldDept != f.dept || oldInfra != f.infra) {
 		_, err = tx.Exec(ctx, `UPDATE lab_plans p SET dept_ids = COALESCE(
 				CASE WHEN p.department_id IS NOT NULL THEN ARRAY[p.department_id] END,
 				(SELECT array_agg(d.department_id) FROM infrastructure_department d WHERE d.infrastructure_id = p.infrastructure_id), '{}')
@@ -493,14 +509,38 @@ func (h *Handler) LabPlanDeleteWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Keine Berechtigung", http.StatusForbidden)
 		return
 	}
+	// Sperrreihenfolge überall: erst der Plan, dann seine Aufträge (die Aufträge werden hier beim Löschen
+	// des Plans von der Datenbank angefasst) – so verklemmt sich das Löschen nicht mit dem Import.
+	ctx := r.Context()
 	var name string
-	if err := h.db.QueryRow(r.Context(), `DELETE FROM lab_plans WHERE id = $1::uuid RETURNING name`, id).Scan(&name); err != nil {
+	fail := func(err error) {
+		componentLog("labor").Error().Err(err).Msg("prüfplan löschen")
+		http.Redirect(w, r, "/lab/plans/"+id+"?fehler="+url.QueryEscape(database.UserError(err).Error()), http.StatusSeeOther)
+	}
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		fail(err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	if err := tx.QueryRow(ctx, `SELECT name FROM lab_plans WHERE id = $1::uuid FOR UPDATE`, id).Scan(&name); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			http.NotFound(w, r)
 			return
 		}
-		componentLog("labor").Error().Err(err).Msg("prüfplan löschen")
-		http.Redirect(w, r, "/lab/plans/"+id+"?fehler="+url.QueryEscape(database.UserError(err).Error()), http.StatusSeeOther)
+		fail(err)
+		return
+	}
+	if !h.labPlanCan(r, permLabAdmin, id) { // unter der Sperre noch einmal
+		http.Error(w, "Keine Berechtigung", http.StatusForbidden)
+		return
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM lab_plans WHERE id = $1::uuid`, id); err != nil {
+		fail(err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		fail(err)
 		return
 	}
 	http.Redirect(w, r, "/lab/plans?msg="+url.QueryEscape(fmt.Sprintf("Prüfplan „%s“ gelöscht", name)), http.StatusSeeOther)

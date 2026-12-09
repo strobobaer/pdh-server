@@ -155,9 +155,52 @@ CREATE TABLE IF NOT EXISTS lab_values (
     UNIQUE (order_id, feature_id, piece)
 );
 CREATE INDEX IF NOT EXISTS idx_lab_values_gauge ON lab_values (gauge_id) WHERE gauge_id IS NOT NULL;
+-- Abteilung ab dem Anlegen fest (auch gegenüber einer früheren Fassung dieser Migration):
+-- Rechte, Listen und Sicht nutzen nur dept_ids, nie die spätere Abteilung der Anlage.
+ALTER TABLE lab_plans  ADD COLUMN IF NOT EXISTS dept_ids UUID[] NOT NULL DEFAULT '{}';
+ALTER TABLE lab_orders ADD COLUMN IF NOT EXISTS dept_ids UUID[] NOT NULL DEFAULT '{}';
+
+-- Beim Anlegen ohne ausdrückliche Abteilungen: Abteilung(en) der Anlage, beim Auftrag sonst die des Plans.
+CREATE OR REPLACE FUNCTION lab_fill_order_depts() RETURNS trigger AS $$
+BEGIN
+    IF cardinality(NEW.dept_ids) = 0 THEN
+        SELECT COALESCE(array_agg(d.department_id), '{}') INTO NEW.dept_ids
+          FROM infrastructure_department d WHERE d.infrastructure_id = NEW.infrastructure_id;
+    END IF;
+    IF cardinality(NEW.dept_ids) = 0 AND NEW.plan_id IS NOT NULL THEN
+        SELECT COALESCE(p.dept_ids, '{}') INTO NEW.dept_ids FROM lab_plans p WHERE p.id = NEW.plan_id;
+    END IF;
+    RETURN NEW;
+END $$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS trg_lab_orders_depts ON lab_orders;
+CREATE TRIGGER trg_lab_orders_depts BEFORE INSERT ON lab_orders FOR EACH ROW EXECUTE FUNCTION lab_fill_order_depts();
+
+CREATE OR REPLACE FUNCTION lab_fill_plan_depts() RETURNS trigger AS $$
+BEGIN
+    IF cardinality(NEW.dept_ids) = 0 THEN
+        IF NEW.department_id IS NOT NULL THEN
+            NEW.dept_ids := ARRAY[NEW.department_id];
+        ELSE
+            SELECT COALESCE(array_agg(d.department_id), '{}') INTO NEW.dept_ids
+              FROM infrastructure_department d WHERE d.infrastructure_id = NEW.infrastructure_id;
+        END IF;
+    END IF;
+    RETURN NEW;
+END $$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS trg_lab_plans_depts ON lab_plans;
+CREATE TRIGGER trg_lab_plans_depts BEFORE INSERT ON lab_plans FOR EACH ROW EXECUTE FUNCTION lab_fill_plan_depts();
+
+-- Nachtrag für Zeilen aus einer früheren Fassung ohne festgehaltene Abteilung (leer = bisher nur „überall“).
+UPDATE lab_plans p SET dept_ids = CASE WHEN p.department_id IS NOT NULL THEN ARRAY[p.department_id]
+        ELSE COALESCE((SELECT array_agg(d.department_id) FROM infrastructure_department d WHERE d.infrastructure_id = p.infrastructure_id), '{}') END
+ WHERE cardinality(p.dept_ids) = 0 AND (p.department_id IS NOT NULL OR p.infrastructure_id IS NOT NULL);
+UPDATE lab_orders o SET dept_ids = COALESCE(
+        (SELECT array_agg(d.department_id) FROM infrastructure_department d WHERE d.infrastructure_id = o.infrastructure_id),
+        (SELECT p.dept_ids FROM lab_plans p WHERE p.id = o.plan_id), '{}')
+ WHERE cardinality(o.dept_ids) = 0 AND (o.infrastructure_id IS NOT NULL OR o.plan_id IS NOT NULL);
 
 INSERT INTO permissions (key, label, category) VALUES
-    ('lab.view',    'Labor: ansehen', 'Labor'),
+    ('lab.view',   'Labor: ansehen', 'Labor'),
     ('lab.request', 'Labor: Prüfung beantragen', 'Labor'),
     ('lab.test',    'Labor: Prüfaufträge anlegen, Werte erfassen und Bewertung vorschlagen', 'Labor'),
     ('lab.release', 'Labor: bewerten, freigeben und Protokoll erzeugen', 'Labor'),

@@ -15,6 +15,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-pdf/fpdf"
+	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/lab"
 	"pdh/internal/modules/attachments"
@@ -168,12 +169,12 @@ type labProtocol struct {
 	Created                time.Time
 }
 
-func (h *Handler) loadLabProtocol(ctx context.Context, r *http.Request, o labOrderRec) (*labProtocol, error) {
-	feats, err := loadLabFeatures(ctx, h.db, "lab_order_features", "order_id", o.ID)
+func (h *Handler) loadLabProtocol(ctx context.Context, tx pgx.Tx, o labOrderRec) (*labProtocol, error) {
+	feats, err := loadLabFeatures(ctx, tx, "lab_order_features", "order_id", o.ID)
 	if err != nil {
 		return nil, err
 	}
-	vs, err := loadLabValues(ctx, h.db, o.ID, feats, o.Pieces)
+	vs, err := loadLabValues(ctx, tx, o.ID, feats, o.Pieces)
 	if err != nil {
 		return nil, err
 	}
@@ -184,7 +185,7 @@ func (h *Handler) loadLabProtocol(ctx context.Context, r *http.Request, o labOrd
 		p.Company, p.Address = cp.Name, companyAddressLine(cp)
 	}
 	p.Logo = h.exportLogoFile()
-	rows, err := h.db.Query(ctx, `SELECT DISTINCT TRIM(u.first_name || ' ' || u.last_name) FROM lab_values v JOIN users u ON u.id = v.updated_by
+	rows, err := tx.Query(ctx, `SELECT DISTINCT TRIM(u.first_name || ' ' || u.last_name) FROM lab_values v JOIN users u ON u.id = v.updated_by
 		WHERE v.order_id = $1::uuid AND v.source <> 'calc' ORDER BY 1`, o.ID)
 	if err == nil {
 		defer rows.Close()
@@ -413,16 +414,25 @@ func renderLabProtocolPDF(p *labProtocol) ([]byte, error) {
 	// ── Messmittel ──
 	var gl []string
 	for _, f := range p.Features {
-		seen := map[string]bool{}
+		seen := map[string][]string{}
 		var nums []string
-		for _, g := range p.Gauge[f.Key] {
-			if g != "" && !seen[g] {
-				seen[g] = true
-				nums = append(nums, g)
+		for i, g := range p.Gauge[f.Key] {
+			if g != "" {
+				if _, ok := seen[g]; !ok {
+					nums = append(nums, g)
+				}
+				seen[g] = append(seen[g], strconv.Itoa(i+1))
 			}
 		}
-		if len(nums) > 0 {
-			gl = append(gl, f.Name+": "+strings.Join(nums, ", "))
+		switch {
+		case len(nums) == 1:
+			gl = append(gl, f.Name+": "+nums[0])
+		case len(nums) > 1: // verschiedene Messmittel: je Stück aufführen
+			parts := make([]string, 0, len(nums))
+			for _, g := range nums {
+				parts = append(parts, g+" (Stück "+strings.Join(seen[g], ", ")+")")
+			}
+			gl = append(gl, f.Name+": "+strings.Join(parts, "; "))
 		}
 	}
 	if len(gl) > 0 {
@@ -464,7 +474,7 @@ func (h *Handler) LabProtocolWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Keine Berechtigung", http.StatusForbidden)
 		return
 	}
-	o, err := h.loadLabOrder(ctx, id)
+	o, err := loadLabOrderTx(ctx, tx, id)
 	if err != nil {
 		http.NotFound(w, r)
 		return
@@ -474,7 +484,7 @@ func (h *Handler) LabProtocolWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	o.InfraPath = infraPathByID(h.infraTreeFor(r))[o.InfraID]
-	p, err := h.loadLabProtocol(ctx, r, o)
+	p, err := h.loadLabProtocol(ctx, tx, o)
 	if err != nil {
 		componentLog("labor").Error().Err(err).Msg("protokolldaten laden")
 		labBack(w, r, id, "protocol", "", "Die Daten für das Protokoll konnten nicht geladen werden.")

@@ -340,6 +340,51 @@ func TestEvaluateMeanStatsMissingNoVerdict(t *testing.T) {
 	}
 }
 
+func TestDetectDelimiterQuotesOnlyAtFieldStart(t *testing.T) {
+	cases := map[string]rune{
+		"Stück;Maß 5\" Zoll;Wert,x\n1;2;3\n": ';',
+		"\"A,B\";C;D\n":                    ';',
+		"\"A\"\"B,C\";D;E\n":              ';',
+		"a,b,c\n":                          ',',
+	}
+	for in, want := range cases {
+		if got := detectDelimiter(in); got != want {
+			t.Errorf("%q: %q statt %q", in, got, want)
+		}
+	}
+}
+
+func TestEvaluateR2Statistics(t *testing.T) {
+	fs := []Feature{{Key: "m", Name: "Maß", Kind: KindMeasure, Lower: f64(9), Upper: f64(11)}}
+	// Statistik, 3 Stücke, erst ein Wert außerhalb: kein vorzeitiges n.i.O. (angeforderter Modus ist nicht „jedes Stück“)
+	o := Evaluate(fs, 3, map[string][]Cell{"m": {{Num: f64(50)}, {}, {}}}, ModeStats, 1.33)
+	if o.Result != "" || o.Verdicts[0].OK != nil {
+		t.Errorf("Statistik mit einem Wert: %+v", o)
+	}
+	// alle gleich 0,1 × 3: keine Streuung, s genau 0
+	st := ComputeStats([]float64{0.1, 0.1, 0.1}, nil, nil)
+	if !st.HasS || st.S != 0 || st.Mean != 0.1 {
+		t.Errorf("0,1×3: %+v", st)
+	}
+	// 0 und 1e-13 sind messbar verschieden: Cpk wird berechnet und ist zu klein
+	lo, up := 0.0, 1e-13
+	st = ComputeStats([]float64{0, 1e-13}, &lo, &up)
+	if !st.HasCpk || st.Cpk >= 1.33 {
+		t.Errorf("0/1e-13: %+v", st)
+	}
+	fs2 := []Feature{{Key: "m", Name: "Maß", Kind: KindMeasure, Lower: &lo, Upper: &up}}
+	if o := Evaluate(fs2, 2, map[string][]Cell{"m": {{Num: f64(0)}, {Num: f64(1e-13)}}}, ModeStats, 1.33); o.Result != "nok" {
+		t.Errorf("0/1e-13 muss n.i.O. sein: %+v", o)
+	}
+	// Überlauf: der geforderte Cpk ist nicht berechenbar – nie i.O.
+	big := 1e308
+	nb := -1e308
+	fs3 := []Feature{{Key: "m", Name: "Maß", Kind: KindMeasure, Lower: &nb, Upper: &big}}
+	if o := Evaluate(fs3, 2, map[string][]Cell{"m": {{Num: f64(-1e308)}, {Num: f64(1e308)}}}, ModeStats, 1.33); o.Result == "ok" {
+		t.Errorf("Überlauf darf nicht i.O. sein: %+v", o)
+	}
+}
+
 func TestParseTableLimitsAndHeaders(t *testing.T) {
 	// Trennzeichen außerhalb von Anführungszeichen entscheidet
 	rows, err := ParseTable("a.csv", []byte("\"A;B\",C\n1,2\n"))

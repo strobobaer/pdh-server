@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Der Ersteller des Auftrags gibt nicht frei (auch wenn er nicht vorgeschlagen hat); eine veraltete
@@ -162,7 +163,7 @@ func TestLabFixImportRights(t *testing.T) {
 		t.Fatal(loc)
 	}
 	fd := e.featureID(o, "d")
-	apply := url.Values{"table": {`[["Stück","Durchmesser"],["1","10"]]`}, "source": {"csv"}, "col_piece": {"0"}, "col_" + fd: {"1"}, "save_map": {"1"}}
+	apply := url.Values{"table_id": {labImports.put(time.Now(), u, o, [][]string{{"Stück", "Durchmesser"}, {"1", "10"}})}, "source": {"csv"}, "col_piece": {"0"}, "col_" + fd: {"1"}, "save_map": {"1"}}
 	if w := e.post(e.h.LabImportApplyWeb, o, "import/apply", u, apply); locQuery(w, "fehler") != "" {
 		t.Fatalf("Übernehmen: %s", w.Header().Get("Location"))
 	}

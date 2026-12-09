@@ -80,7 +80,7 @@
   {{else if eq .Tab "import"}}
     {{if .Import}}
     <form method="post" action="/lab/{{.O.ID}}/import/apply" class="card" style="display:flex;flex-direction:column;gap:var(--sp-3)">
-      <input type="hidden" name="table" value="{{.Import.TableJSON}}"><input type="hidden" name="source" value="{{.Import.Source}}">
+      <input type="hidden" name="table_id" value="{{.Import.TableID}}"><input type="hidden" name="source" value="{{.Import.Source}}">
       {{range .Import.Warnings}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
       <p>{{.Import.Rows}} {{t "Zeilen gelesen. Ordne den Merkmalen die Spalten der Datei zu."}}</p>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--sp-2)">

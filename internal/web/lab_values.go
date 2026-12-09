@@ -87,6 +87,9 @@ func loadLabValues(ctx context.Context, q labQuerier, orderID string, feats []la
 type labItem struct {
 	Piece           int
 	Key, Raw, Gauge string
+	// Keep: das Messmittel dieser Zelle bleibt, wie es gespeichert ist (reine Wertkorrektur) – es wird
+	// dann nicht neu geprüft, auch wenn es inzwischen gesperrt oder nicht mehr sichtbar ist.
+	Keep bool
 }
 
 // labGaugeOK: darf mit diesem Messmittel gemessen werden? Gesperrt (Frist abgelaufen), extern oder
@@ -104,6 +107,21 @@ func labGaugeOK(status string, next *time.Time, today time.Time) string {
 }
 
 type labGaugeRef struct{ ID, Number string }
+
+// labKeepGauge: ist gn das schon bei diesem Stück gespeicherte Messmittel? Dann kommt es unverändert
+// in out (true), sonst muss es wie ein neu gewähltes geprüft werden.
+func labKeepGauge(ctx context.Context, q pgx.Tx, orderID, featureID string, piece int, gn string, out *labGaugeRef) bool {
+	var gid, gnum string
+	if err := q.QueryRow(ctx, `SELECT COALESCE(gauge_id::text,''), gauge_number FROM lab_values
+		WHERE order_id = $1::uuid AND feature_id = $2::uuid AND piece = $3`, orderID, featureID, piece).Scan(&gid, &gnum); err != nil {
+		return false
+	}
+	if !strings.EqualFold(gnum, gn) {
+		return false
+	}
+	*out = labGaugeRef{ID: gid, Number: gnum}
+	return true
+}
 
 // labGaugeSight: darf die Person dieses Messmittel sehen (Recht und Abteilung wie die Messmittel-Seite)?
 type labGaugeSight func(gaugeID string) bool
@@ -210,6 +228,8 @@ func labWriteValues(ctx context.Context, tx pgx.Tx, orderID string, feats []lab.
 			case gn == "" && f.GaugeRequired:
 				addErr("Stück %d, %s: Das Messmittel fehlt", it.Piece, f.Name)
 				continue
+			case gn != "" && it.Keep && labKeepGauge(ctx, tx, orderID, f.ID, it.Piece, gn, &p.gauge):
+				// reine Wertkorrektur: das gespeicherte Messmittel dieses Stücks bleibt ohne neue Prüfung
 			case gn != "":
 				k := strings.ToUpper(gn)
 				if _, seen := gauges[k]; !seen && gaugeErr[k] == "" {
@@ -356,7 +376,7 @@ func labLockOrder(ctx context.Context, tx pgx.Tx, id string) (pieces int, status
 // LabValuesWeb: POST /lab/{id}/values – Werte von Hand speichern (alle Felder der Tabelle).
 func (h *Handler) LabValuesWeb(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	if !bareUUIDRe.MatchString(id) || h.db == nil || !h.labCan(r, permLabTest, id) {
+	if !bareUUIDRe.MatchString(id) || h.db == nil || !h.labCan(r, permLabTest, id) || !h.labCan(r, permLabView, id) {
 		http.Error(w, "Keine Berechtigung", http.StatusForbidden)
 		return
 	}
@@ -380,7 +400,7 @@ func (h *Handler) LabValuesWeb(w http.ResponseWriter, r *http.Request) {
 		labBack(w, r, id, "values", "", plainErr(err))
 		return
 	}
-	if !h.labCan(r, permLabTest, id) { // unter der Sperre noch einmal: die Abteilung kann sich geändert haben
+	if !h.labCan(r, permLabTest, id) || !h.labCan(r, permLabView, id) { // unter der Sperre noch einmal
 		http.Error(w, "Keine Berechtigung", http.StatusForbidden)
 		return
 	}
@@ -422,6 +442,11 @@ func (h *Handler) LabValuesWeb(w http.ResponseWriter, r *http.Request) {
 			cell := old.Cells[f.Key][p-1]
 			cur := strings.TrimSpace(labCellDisplay(f, cell))
 			if raw == shown {
+				if gaugeChanged && shown != cur {
+					// die Zelle hat inzwischen jemand anderes geändert: auch das Messmittel nicht überschreiben
+					conflicts = append(conflicts, fmt.Sprintf("Stück %d, %s (jetzt „%s“)", p, f.Name, cur))
+					continue
+				}
 				if gaugeChanged && cur != "" && (old.Gauge[f.Key][p-1] == "" || strings.EqualFold(old.Gauge[f.Key][p-1], og)) {
 					gaugeOnly[f.ID] = append(gaugeOnly[f.ID], p)
 					gaugeNew[f.ID] = sub
@@ -432,11 +457,19 @@ func (h *Handler) LabValuesWeb(w http.ResponseWriter, r *http.Request) {
 				conflicts = append(conflicts, fmt.Sprintf("Stück %d, %s (jetzt „%s“)", p, f.Name, cur))
 				continue
 			}
-			g := sub
-			if g == "" {
-				g = old.Gauge[f.Key][p-1] // unverändert lassen, was schon dort stand
+			// Das Messmittel wechselt nur, wenn die Spalte wirklich geändert wurde. Sonst bleibt
+			// das Messmittel dieses Stücks, wie es gespeichert ist (auch wenn es inzwischen gesperrt ist).
+			it := labItem{Piece: p, Key: f.Key, Raw: raw}
+			prev := old.Gauge[f.Key][p-1]
+			switch {
+			case gaugeChanged:
+				it.Gauge = sub
+			case prev != "":
+				it.Gauge, it.Keep = prev, true
+			default:
+				it.Gauge = sub
 			}
-			items = append(items, labItem{Piece: p, Key: f.Key, Raw: raw, Gauge: g})
+			items = append(items, it)
 		}
 	}
 	uid := getUser(r).ID
@@ -603,6 +636,15 @@ func labImportItems(table [][]string, feats []lab.Feature, m labImportMap, piece
 	}
 	// zwei Merkmale auf dieselbe Spalte oder Stück-/Messmittelspalte doppelt belegt: fast sicher ein Versehen
 	used := map[int]string{}
+	if m.Piece >= 0 {
+		used[m.Piece] = "Stück"
+	}
+	if m.Gauge >= 0 {
+		if other, dup := used[m.Gauge]; dup {
+			return nil, nil, []string{"Die Spalte " + strconv.Itoa(m.Gauge+1) + " ist zwei Aufgaben zugeordnet („" + other + "“ und „Messmittel“)"}
+		}
+		used[m.Gauge] = "Messmittel"
+	}
 	for _, f := range feats {
 		if idx, ok := m.Features[f.Key]; ok && idx >= 0 {
 			if other, dup := used[idx]; dup {
@@ -634,7 +676,11 @@ func labImportItems(table [][]string, feats []lab.Feature, m labImportMap, piece
 		if len(row) < cols {
 			shortRows++
 		}
-		if s := cell(row, m.Piece); s != "" {
+		if s := cell(row, m.Piece); m.Piece >= 0 && s == "" {
+			// Spalte „Stück“ gewählt: jede Zeile muss ihre Nummer angeben (sonst landet der Wert beim falschen Stück)
+			addErr("Zeile %d: Die Stücknummer fehlt", fileRow)
+			continue
+		} else if s != "" {
 			v, err := lab.ParseNumber(s)
 			if err != nil || v != float64(int(v)) {
 				addErr("Zeile %d: Stück „%s“ ist keine ganze Zahl", fileRow, s)
@@ -679,7 +725,7 @@ type labImportView struct {
 	Header     []string
 	Preview    [][]string
 	Rows       int
-	TableJSON  string
+	TableID    string // Kennung der kurz auf dem Server gehaltenen Tabelle
 	Source     string
 	PieceCol   int
 	GaugeCol   int
@@ -688,11 +734,7 @@ type labImportView struct {
 	Features   []lab.Feature
 }
 
-const (
-	labImportMaxBytes = 8 << 20
-	// labImportMaxJSON: so groß darf die gelesene Tabelle als JSON sein, damit „Übernehmen“ (4-MiB-Grenze) sie annimmt
-	labImportMaxJSON = 3 << 20
-)
+const labImportMaxBytes = 8 << 20
 
 // LabImportWeb: POST /lab/{id}/import – Datei lesen und die Vorschau mit der Spaltenzuordnung zeigen.
 func (h *Handler) LabImportWeb(w http.ResponseWriter, r *http.Request) {
@@ -745,17 +787,15 @@ func (h *Handler) LabImportWeb(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	m, missing := labAutoMap(table[0], feats, saved)
-	js, err := json.Marshal(table)
-	if err != nil {
-		labBack(w, r, id, "import", "", plainErr(err))
-		return
+	// Die Tabelle bleibt kurz auf dem Server (Person und Auftrag gebunden); „Übernehmen“ schickt nur die Kennung.
+	v := &labImportView{Header: table[0], Rows: len(table) - 1, TableID: labImports.put(time.Now(), getUser(r).ID, id, table),
+		PieceCol: m.Piece, GaugeCol: m.Gauge, FeatureCol: map[string]int{}, Features: feats}
+	// Probelauf mit der vorgeschlagenen Zuordnung: doppelte Stücknummern, zu kurze Zeilen u. Ä. schon hier melden
+	_, pw, pe := labImportItems(table, feats, m, o.Pieces, "")
+	for _, e := range pe {
+		v.Warnings = append(v.Warnings, "Mit dieser Zuordnung: "+e)
 	}
-	if len(js) > labImportMaxJSON { // das Übernehmen schickt die Tabelle zurück (Grenze des Schreibnetzes 4 MiB)
-		labBack(w, r, id, "import", "", "Die Tabelle ist für den Import zu groß – bitte die Datei teilen.")
-		return
-	}
-	v := &labImportView{Header: table[0], Rows: len(table) - 1, TableJSON: string(js), PieceCol: m.Piece, GaugeCol: m.Gauge,
-		FeatureCol: map[string]int{}, Features: feats}
+	v.Warnings = append(v.Warnings, pw...)
 	src := "csv"
 	if ext := strings.ToLower(hdr.Filename); strings.HasSuffix(ext, ".xlsx") || strings.HasSuffix(ext, ".xlsm") {
 		src = "excel"
@@ -788,18 +828,19 @@ func (h *Handler) LabImportWeb(w http.ResponseWriter, r *http.Request) {
 // Spaltenzuordnung am Plan merken.
 func (h *Handler) LabImportApplyWeb(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	if !bareUUIDRe.MatchString(id) || h.db == nil || !h.labCan(r, permLabTest, id) {
+	if !bareUUIDRe.MatchString(id) || h.db == nil || !h.labCan(r, permLabTest, id) || !h.labCan(r, permLabView, id) {
 		http.Error(w, "Keine Berechtigung", http.StatusForbidden)
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 4<<20) // wie das Schreibnetz (constructionGuardMaxBody)
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // das Formular trägt nur Spaltenwahl und Kennung
 	if err := r.ParseForm(); err != nil {
 		labBack(w, r, id, "import", "", "Die Eingabe konnte nicht gelesen werden.")
 		return
 	}
-	var table [][]string
-	if err := json.Unmarshal([]byte(r.PostFormValue("table")), &table); err != nil || len(table) < 2 || len(table) > lab.MaxImportRows+1 {
-		labBack(w, r, id, "import", "", "Die Datei ist nicht mehr da. Bitte noch einmal hochladen.")
+	tableID := strings.TrimSpace(r.PostFormValue("table_id"))
+	table, found := labImports.get(time.Now(), tableID, getUser(r).ID, id)
+	if !found || len(table) < 2 || len(table) > lab.MaxImportRows+1 {
+		labBack(w, r, id, "import", "", "Die Datei ist nicht mehr da (sie wird nur 30 Minuten gehalten). Bitte noch einmal hochladen.")
 		return
 	}
 	ctx := r.Context()
@@ -809,6 +850,19 @@ func (h *Handler) LabImportApplyWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
+	// Sperrreihenfolge überall: erst der Plan, dann der Auftrag. Wer die Zuordnung am Plan merken will,
+	// sperrt den Plan zuerst und prüft lab.edit erst danach (unter der Sperre).
+	planID := ""
+	if r.PostFormValue("save_map") != "" {
+		_ = tx.QueryRow(ctx, `SELECT COALESCE(plan_id::text, '') FROM lab_orders WHERE id = $1::uuid`, id).Scan(&planID)
+		if planID != "" {
+			var locked string
+			if err := tx.QueryRow(ctx, `SELECT id::text FROM lab_plans WHERE id = $1::uuid FOR UPDATE`, planID).Scan(&locked); err != nil {
+				planID = "" // Plan inzwischen gelöscht: nichts zu merken
+			}
+		}
+	}
+	mayMap := planID != "" && h.hasPermRec(r, permLabEdit, labPlanRef, planID)
 	pieces, _, msg, err := labLockOrder(ctx, tx, id)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -818,7 +872,13 @@ func (h *Handler) LabImportApplyWeb(w http.ResponseWriter, r *http.Request) {
 		labBack(w, r, id, "import", "", plainErr(err))
 		return
 	}
-	if !h.labCan(r, permLabTest, id) {
+	if mayMap { // der Auftrag gehört noch zu diesem Plan?
+		var cur string
+		if tx.QueryRow(ctx, `SELECT COALESCE(plan_id::text, '') FROM lab_orders WHERE id = $1::uuid`, id).Scan(&cur) != nil || cur != planID {
+			mayMap = false
+		}
+	}
+	if !h.labCan(r, permLabTest, id) || !h.labCan(r, permLabView, id) {
 		http.Error(w, "Keine Berechtigung", http.StatusForbidden)
 		return
 	}
@@ -872,7 +932,7 @@ func (h *Handler) LabImportApplyWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Zuordnung nach Spaltennamen am Plan merken – nur mit lab.edit am Plan (sonst gilt sie nur für diesen Import)
-	if r.PostFormValue("save_map") != "" && h.labMayEditPlanOf(r, id) {
+	if mayMap {
 		head := table[0]
 		name := func(i int) string {
 			if i >= 0 && i < len(head) {
@@ -887,7 +947,7 @@ func (h *Handler) LabImportApplyWeb(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		raw, _ := json.Marshal(sm)
-		if _, err = tx.Exec(ctx, `UPDATE lab_plans SET import_map = $2::jsonb WHERE id = (SELECT plan_id FROM lab_orders WHERE id = $1::uuid)`, id, string(raw)); err != nil {
+		if _, err = tx.Exec(ctx, `UPDATE lab_plans SET import_map = $2::jsonb WHERE id = $1::uuid`, planID, string(raw)); err != nil {
 			labBack(w, r, id, "import", "", plainErr(err))
 			return
 		}
@@ -899,6 +959,7 @@ func (h *Handler) LabImportApplyWeb(w http.ResponseWriter, r *http.Request) {
 		labBack(w, r, id, "import", "", plainErr(err))
 		return
 	}
+	labImports.drop(tableID)
 	text := fmt.Sprintf("Import übernommen (%d Werte)", n)
 	if len(warns) > 0 {
 		text += " – Hinweis: " + strings.Join(warns, " · ")

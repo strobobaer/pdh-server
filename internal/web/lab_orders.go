@@ -220,13 +220,19 @@ func (h *Handler) LabCreateWeb(w http.ResponseWriter, r *http.Request) {
 		title = planName
 	}
 	var id, number string
-	err = tx.QueryRow(ctx, `INSERT INTO lab_orders (plan_id, plan_name, title, infrastructure_id, dept_ids, pieces, charge, due_on, four_eyes, eval_mode, min_cpk,
+	err = tx.QueryRow(ctx, `INSERT INTO lab_orders (plan_id, plan_name, title, infrastructure_id, pieces, charge, due_on, four_eyes, eval_mode, min_cpk,
 			drive_id, drive_subfolder, created_by, updated_by)
 		SELECT p.id, p.name, $2, $3::uuid,
-			COALESCE((SELECT array_agg(d.department_id) FROM infrastructure_department d WHERE d.infrastructure_id = $3::uuid), p.dept_ids, '{}'),
 			$4, $5, $6, p.four_eyes, p.eval_mode, p.min_cpk, p.drive_id, p.drive_subfolder, NULLIF($7,'')::uuid, NULLIF($7,'')::uuid
 		FROM lab_plans p WHERE p.id = $1::uuid AND p.active RETURNING id::text, number`,
 		planID, title, infra, pieces, charge, due, uid).Scan(&id, &number)
+
+	// Abteilung festhalten: die der Anlage, sonst die des Plans (Trigger); sonst die des Anlegers, soweit er nur in Abteilungen darf
+	if err == nil {
+		if sight, serr := h.stockScopeFor(r, permLabTest); serr == nil && !sight.All && len(sight.Depts) > 0 {
+			_, err = tx.Exec(ctx, `UPDATE lab_orders SET dept_ids = $2::uuid[] WHERE id = $1::uuid AND cardinality(dept_ids) = 0`, id, sight.Depts)
+		}
+	}
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			fail("Den Prüfplan gibt es nicht oder er ist abgeschaltet")

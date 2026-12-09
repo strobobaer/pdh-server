@@ -49,16 +49,30 @@ func decodeText(b []byte) string {
 func detectDelimiter(text string) rune {
 	counts := map[rune]int{}
 	inQuote := false
+	justClosed := false // direkt nach einem schließenden Anführungszeichen („""“ = maskiertes Zeichen)
+	start := true       // am Anfang eines Feldes: nur dort öffnet ein Anführungszeichen (5" Zoll zählt nicht)
 loop:
 	for _, c := range text {
+		wasClosed := justClosed
+		justClosed = false
 		switch {
 		case c == '"':
-			inQuote = !inQuote
+			switch {
+			case inQuote:
+				inQuote, justClosed = false, true
+			case wasClosed, start:
+				inQuote = true
+			}
+			start = false
 		case inQuote:
 		case c == '\n':
 			break loop
 		case c == ';' || c == ',' || c == '\t':
 			counts[c]++
+			start = true
+		case c == ' ' && start:
+		default:
+			start = false
 		}
 	}
 	delim, best := ';', counts[';']
@@ -119,6 +133,10 @@ func ParseTable(name string, data []byte) ([][]string, error) {
 			cols, err := it.Columns(excelize.Options{RawCellValue: true})
 			if err != nil {
 				return nil, errors.New("Das Tabellenblatt lässt sich nicht lesen")
+			}
+			// Excel speichert keine leeren Zellen am Zeilenende: auf die Breite der Kopfzeile auffüllen
+			for len(out) > 0 && len(cols) < len(out[0]) {
+				cols = append(cols, "")
 			}
 			if err := add(cols); err != nil {
 				return nil, err

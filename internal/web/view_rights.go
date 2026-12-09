@@ -120,6 +120,28 @@ func (h *Handler) viewDepartments(ctx context.Context, refType, id string) ([]st
 	if h.viewDeptErr != nil {
 		return nil, h.viewDeptErr
 	}
+	if q := recordDeptQuery(refAlias(refType)); q != "" && (refAlias(refType) == labOrderRef || refAlias(refType) == labPlanRef) {
+		// Labor: die beim Anlegen festgehaltene Abteilung (dept_ids), nie die der Anlage
+		if h.db == nil {
+			return nil, errViewNoDB
+		}
+		rows, err := h.db.Query(ctx, q, id)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		var out []string
+		for rows.Next() {
+			var d string
+			if err := rows.Scan(&d); err != nil {
+				return nil, err
+			}
+			if d != "" {
+				out = append(out, d)
+			}
+		}
+		return out, rows.Err()
+	}
 	src, ok := recordDeptSource[refAlias(refType)]
 	if !ok {
 		// "part" und "storage" stehen seit 0.82.100 nicht in recordDeptSource (eigene Sichten,
@@ -161,6 +183,9 @@ func (h *Handler) allRecordDepartments(ctx context.Context, refType string) (map
 		return nil, h.viewDeptErr
 	}
 	out := map[string][]string{}
+	if a := refAlias(refType); a == labOrderRef || a == labPlanRef { // Labor: Sicht nur über dept_ids (labOrderVisibleSQL)
+		return nil, errViewDeptUnsupported
+	}
 	src, ok := recordDeptSource[refAlias(refType)]
 	if !ok {
 		if refAlias(refType) == "part" || refAlias(refType) == "storage" { // wie viewDepartments

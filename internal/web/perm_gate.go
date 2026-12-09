@@ -111,15 +111,11 @@ func recordDeptQuery(refType string) string {
 		// Ersatzteil: Anlage ∪ Orte mit Bestand oder Reservierung (Migration 241)
 		q = `SELECT department_id::text FROM spare_part_department WHERE part_id = $1::uuid ORDER BY 1`
 	} else if refType == labPlanRef {
-		// Prüfplan: eigene Abteilung, sonst die seiner Anlage; dazu die beim Speichern festgehaltenen (Migration 273)
-		q = `SELECT p.department_id::text FROM lab_plans p WHERE p.id = $1::uuid AND p.department_id IS NOT NULL
-			UNION SELECT idp.department_id::text FROM lab_plans p JOIN infrastructure_department idp ON idp.infrastructure_id = p.infrastructure_id
-			WHERE p.id = $1::uuid AND p.department_id IS NULL
-			UNION SELECT unnest(p.dept_ids)::text FROM lab_plans p WHERE p.id = $1::uuid`
+		// Prüfplan: die beim Speichern festgehaltene Abteilung (Migration 273), nie die spätere der Anlage
+		q = `SELECT unnest(CASE WHEN cardinality(p.dept_ids) = 0 THEN ARRAY['` + labNoDept + `'::uuid] ELSE p.dept_ids END)::text FROM lab_plans p WHERE p.id = $1::uuid`
 	} else if refType == labOrderRef {
-		// Prüfauftrag: die Abteilungen seiner Anlage und die beim Anlegen festgehaltenen (Migration 273)
-		q = `SELECT idp.department_id::text FROM lab_orders r JOIN infrastructure_department idp ON idp.infrastructure_id = r.infrastructure_id WHERE r.id = $1::uuid
-			UNION SELECT unnest(r.dept_ids)::text FROM lab_orders r WHERE r.id = $1::uuid`
+		// Prüfauftrag: die beim Anlegen festgehaltene Abteilung (Migration 273), nie die spätere der Anlage
+		q = `SELECT unnest(CASE WHEN cardinality(r.dept_ids) = 0 THEN ARRAY['` + labNoDept + `'::uuid] ELSE r.dept_ids END)::text FROM lab_orders r WHERE r.id = $1::uuid`
 	} else if refType == gaugeRef {
 		// Messmittel: eigene Abteilung, sonst die von Einsatz- und Aufbewahrungsort (Migration 269)
 		q = `SELECT department_id::text FROM gauge_department WHERE gauge_id = $1::uuid`
@@ -145,6 +141,8 @@ func (h *Handler) recordDepartmentsBatch(ctx context.Context, refType string, id
 		q = `SELECT part_id::text, department_id::text FROM spare_part_department WHERE part_id = ANY($1::uuid[]) ORDER BY 1, 2`
 	case gaugeRef:
 		q = `SELECT gauge_id::text, department_id::text FROM gauge_department WHERE gauge_id = ANY($1::uuid[])`
+	case labOrderRef:
+		q = `SELECT r.id::text, unnest(CASE WHEN cardinality(r.dept_ids) = 0 THEN ARRAY['` + labNoDept + `'::uuid] ELSE r.dept_ids END)::text FROM lab_orders r WHERE r.id = ANY($1::uuid[])`
 	default:
 		src, ok := recordDeptSource[refType]
 		if !ok {
