@@ -22,7 +22,10 @@ im Kapitel „Versionen & Updates“ an.
 - Die gewählte Version von Grafana und code-server bleibt nach einem PDH-Update erhalten (`PDH_GRAFANA_IMAGE`, `PDH_CODESERVER_VERSION`); die Basisversion von code-server ist im Dockerfile jetzt einstellbar.
 
 ### Sicherheit
-- Neues Recht „Zusatzdienste aktualisieren“ (`system.service_update`, nur überall gültig, mit Zugang zu den Server-Einstellungen). Wer „Cloudflare verwalten“ hat, bekommt es mit dem Update. Das PDH liest dafür keine Inhalte von Compose- oder `.env`-Dateien aus und ändert in Compose-Dateien nur die eine `image:`-Zeile des Dienstes (nach einer Sicherung der Datei).
+- Neues Recht „Zusatzdienste aktualisieren“ (`system.service_update`, nur überall gültig, mit Zugang zu den Server-Einstellungen; die Karte gibt es nur mit diesem Recht und nie am Terminal). Wer „Cloudflare verwalten“ hat, bekommt es mit dem Update – auch ausdrückliche Verweigerungen werden übernommen.
+- Das PDH aktualisiert nur Compose-Projekte, deren Dateien und Ordner root oder dem Dienstbenutzer gehören und für niemand sonst beschreibbar sind; sonst zeigt die Karte den Grund und das Update bleibt Handarbeit. Es ändert nur die eine `image:`-Zeile des Dienstes, schreibt sicher (neue Datei, dann Austausch) und prüft vorher und nachher die wirksame Konfiguration.
+- Das Ziel ist an den Digest des Images gebunden, das alte Image bleibt für den Rückfall erhalten, und nach dem Start muss genau das gezogene Image laufen. Ist die Sicherung nicht vollständig oder hängt der Dienst an einer Datenbank, fragt das PDH nach und nennt die ungesicherten Ordner; die Automatik rührt solche Dienste nie an.
+- Registry- und Download-Adressen müssen https und öffentlich sein (Ausnahme: Namen in `PDH_SVC_REGISTRY_ALLOW`); Fehlermeldungen der Karte sind feste Sätze, Einzelheiten stehen nur maskiert im Protokoll des Update-Agenten. Die Rückfrage („Trotzdem fortfahren“) gilt nur mit einem Einmal-Token des Agenten für genau diesen Dienst und dieses Ziel.
 
 ## [0.82.133] – 2026-12-09
 

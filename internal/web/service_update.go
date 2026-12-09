@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -162,12 +163,21 @@ type svuView struct {
 	// Rückfrage des Agenten („Trotzdem fortfahren?“), gemerkt je Benutzer
 	Ask, AskToken, AskAction, AskService, AskVersion string
 
+	Lang    string // Sprache der Person (Übersetzung der Kartentexte)
 	Polling bool
 	Gone    bool   // der Agent fehlt, antwortet nicht oder ist zu alt
 	errKind string // kein-agent | agent-weg | agent-alt
 }
 
 const svcArtReportOnWeb = "nur-melden"
+
+// Language: Sprache für renderFragment (bindLang).
+func (v *svuView) Language() string {
+	if v == nil || v.Lang == "" {
+		return defaultLang
+	}
+	return v.Lang
+}
 
 func svuArtText(art string) string {
 	switch art {
@@ -188,7 +198,7 @@ func svuShowTime(t time.Time, layout string) string { return cfdShowTime(t, layo
 // svuMayAct: prüfen, aktualisieren, zurück, Schalter – Server-Einstellungen und das Recht „Zusatzdienste
 // aktualisieren“, beide überall (das Update betrifft den ganzen Server).
 func (h *Handler) svuMayAct(r *http.Request) bool {
-	return h.canServerConfig(r) && h.osEverywhere(r, permServiceUpdate)
+	return coreOpen(r) && h.canServerConfig(r) && h.osEverywhere(r, permServiceUpdate)
 }
 
 // ── Rückfrage ─────────────────────────────────────────────────────────────
@@ -242,7 +252,7 @@ func svuTargetText(it *svuAgentItem) string {
 
 // svuViewFor stellt die Karte zusammen. Fehler des Agenten stehen in Err – die Karte rendert immer.
 func (h *Handler) svuViewFor(ctx context.Context, r *http.Request) *svuView {
-	v := &svuView{CanAct: h.svuMayAct(r), NoRightHint: svuNoRightHint}
+	v := &svuView{CanAct: h.svuMayAct(r), NoRightHint: tr(h.requestLang(r), svuNoRightHint), Lang: h.requestLang(r)}
 	defer func() { v.Gone = v.errKind != ""; v.State, v.StateText, v.StateKind = svuCardState(v) }()
 	if !h.driveAgentConfigured() {
 		v.Err, v.errKind = cfdNoAgentMsg, "kein-agent"
@@ -381,8 +391,9 @@ func (h *Handler) svuRender(w http.ResponseWriter, r *http.Request, notice, kind
 
 // ServiceUpdateCardWeb: GET /admin/server-config/services/card
 func (h *Handler) ServiceUpdateCardWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canServerConfig(r) {
-		h.svuForbidden(w, r)
+	if !h.svuMayAct(r) {
+		// Ohne das Recht gibt es die Karte nicht: leere Antwort, htmx entfernt den Platzhalter.
+		w.WriteHeader(http.StatusOK)
 		return
 	}
 	h.svuRender(w, r, "", "")
@@ -393,8 +404,13 @@ type svuAgentReply struct {
 	Confirm bool            `json:"confirm"`
 	Error   string          `json:"error"`
 	Reason  string          `json:"reason"`
+	Token   string          `json:"token"` // Einmal-Token der Rückfrage des Agenten (gebunden an Dienst und Ziel)
 	Job     json.RawMessage `json:"job"`
 }
+
+// svuAgentToks: Einmal-Token des Agenten zur Rückfrage der Web-Seite (Schlüssel = Token der Web-Rückfrage).
+// Ohne dieses Token nimmt der Agent „force“ nicht an.
+var svuAgentToks sync.Map
 
 // svuCall ruft den Agenten mit langer Frist; ok=false: die Antwort steht schon da.
 func (h *Handler) svuCall(w http.ResponseWriter, r *http.Request, path string, body any) (code int, rep svuAgentReply, raw []byte, ok bool) {
@@ -430,6 +446,9 @@ func svuAgentError(code int, rep svuAgentReply) string {
 
 // ServiceUpdateCheckWeb: POST /admin/server-config/services/check
 func (h *Handler) ServiceUpdateCheckWeb(w http.ResponseWriter, r *http.Request) {
+	if h.refuseForeignSite(w, r) {
+		return
+	}
 	if !h.svuMayAct(r) {
 		h.svuForbidden(w, r)
 		return
@@ -458,6 +477,9 @@ func (h *Handler) ServiceUpdateCheckWeb(w http.ResponseWriter, r *http.Request) 
 
 // svuAct: Aktualisieren oder Zurücksetzen eines Dienstes.
 func (h *Handler) svuAct(w http.ResponseWriter, r *http.Request, action, path, started string) {
+	if h.refuseForeignSite(w, r) {
+		return
+	}
 	if !h.svuMayAct(r) {
 		h.svuForbidden(w, r)
 		return
@@ -474,8 +496,17 @@ func (h *Handler) svuAct(w http.ResponseWriter, r *http.Request, action, path, s
 	}
 	uid := getUser(r).ID
 	force := r.FormValue("force") == "1" && svuAskConsume(uid, action, service, version, r.FormValue("token"))
+	agentTok := ""
+	if force {
+		if v, ok := svuAgentToks.LoadAndDelete(r.FormValue("token")); ok {
+			agentTok, _ = v.(string)
+		}
+	}
+	if force && agentTok == "" {
+		force = false // ohne das Token des Agenten gibt es keine Bestätigung
+	}
 	componentLog("zusatzdienste").Info().Str("user", uid).Str("aktion", action).Str("dienst", service).Str("version", version).Bool("force", force).Msg("zusatzdienste-knopf")
-	code, rep, _, ok := h.svuCall(w, r, path, map[string]any{"service": service, "version": version, "force": force, "by": cfdByName(r)})
+	code, rep, _, ok := h.svuCall(w, r, path, map[string]any{"service": service, "version": version, "force": force, "token": agentTok, "by": cfdByName(r)})
 	if !ok {
 		return
 	}
@@ -484,6 +515,9 @@ func (h *Handler) svuAct(w http.ResponseWriter, r *http.Request, action, path, s
 		h.svuRender(w, r, started, "ok")
 	case code == http.StatusConflict && rep.Confirm && !force:
 		svuAskPut(uid, svuAgentError(code, rep), action, service, version)
+		if ask, ok := updateAskGet(svuAskPrefix + uid); ok && rep.Token != "" {
+			svuAgentToks.Store(ask.Token, rep.Token)
+		}
 		h.svuRender(w, r, "", "")
 	default:
 		h.svuRender(w, r, svuAgentError(code, rep), "error")
@@ -502,6 +536,9 @@ func (h *Handler) ServiceUpdateRollbackWeb(w http.ResponseWriter, r *http.Reques
 
 // ServiceUpdateAutoWeb: POST /admin/server-config/services/auto (service, auto=1|0)
 func (h *Handler) ServiceUpdateAutoWeb(w http.ResponseWriter, r *http.Request) {
+	if h.refuseForeignSite(w, r) {
+		return
+	}
 	if !h.svuMayAct(r) {
 		h.svuForbidden(w, r)
 		return
@@ -536,6 +573,9 @@ func (h *Handler) ServiceUpdateAutoWeb(w http.ResponseWriter, r *http.Request) {
 // ServiceUpdateAskCancelWeb: POST /admin/server-config/services/ask-cancel (token) – „Abbrechen“ in der
 // Rückfrage verwirft sie auch hier. Ein falscher Token verwirft nichts.
 func (h *Handler) ServiceUpdateAskCancelWeb(w http.ResponseWriter, r *http.Request) {
+	if h.refuseForeignSite(w, r) {
+		return
+	}
 	if !h.svuMayAct(r) {
 		h.svuForbidden(w, r)
 		return

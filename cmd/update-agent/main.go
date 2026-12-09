@@ -163,7 +163,8 @@ func main() {
 		agent.loadSingleJob()                              // offener Auftrag (Einzelserver) läuft weiter
 		agent.loadOSJob()                                  // offener Auftrag „Betriebssystem“ läuft weiter (os_job.go)
 		agent.cfdLoad()                                    // offener cloudflared-Auftrag läuft weiter (cfd_job.go)
-		agent.svcLoad()                                    // Zusatzdienste: Zustand, offener Auftrag endet „unklar“ (svc_types.go)
+		agent.svcLoad()                                    // Zusatzdienste: Zustand, offener Auftrag (svc_types.go)
+		go agent.svcResume()                               // …mitten im Austausch beendet: vorige Version wiederherstellen (svc_job.go)
 		go agent.pruneVersionOrphans(context.Background()) // verwaiste ESPHome-Kandidaten (esppdh_versions.go)
 		go agent.netResume(context.Background())           // wartende Netzwerk-Änderung nach Neustart (net.go)
 	}

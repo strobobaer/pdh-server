@@ -35,12 +35,14 @@ port_owner() { ss -ltnpH "( sport = :$1 )" 2>/dev/null | sed -nE 's/.*users:\(\(
 is_codeserver() { curl -fsS --max-time 3 "http://127.0.0.1:$1/healthz" 2>/dev/null | grep -q '"status"'; }
 own_port() { sed -nE 's#^PDH_CODESERVER_INTERNAL_URL=http://127\.0\.0\.1:([0-9]+).*#\1#p' "$pdh_env" 2>/dev/null | tail -n 1; }
 
-register() { # PDH auf die Adresse zeigen lassen und neu starten
+register() { # PDH auf die Adresse zeigen lassen und neu starten (PDH_SVC_NO_RESTART=1: nur, wenn sich die Adresse ändert)
     mkdir -p "$(dirname "$pdh_env")"
     touch "$pdh_env"
+    local before; before="$(grep -E '^PDH_CODESERVER_INTERNAL_URL=' "$pdh_env" 2>/dev/null | tail -n 1 || true)"
     sed -i '/^PDH_CODESERVER_INTERNAL_URL=/d' "$pdh_env"
     printf 'PDH_CODESERVER_INTERNAL_URL=%s\n' "$1" >> "$pdh_env"
     chmod 600 "$pdh_env"
+    if [[ "${PDH_SVC_NO_RESTART:-}" == "1" && "$before" == "PDH_CODESERVER_INTERNAL_URL=$1" ]]; then return 0; fi
     systemctl restart pdh
 }
 
@@ -138,9 +140,8 @@ if [[ -z "$cs_version" ]]; then
     for f in "$repo_dir/.env" "$pdh_env"; do
         [[ -r "$f" ]] && v="$(grep -E '^PDH_CODESERVER_VERSION=' "$f" | tail -n 1 | cut -d= -f2- | tr -d "\"' " || true)" && [[ -n "$v" ]] && cs_version="$v"
     done
-elif [[ "$cs_version" =~ ^[0-9][0-9A-Za-z._-]{0,40}$ && -w "$pdh_env" ]]; then
-    sed -i '/^PDH_CODESERVER_VERSION=/d' "$pdh_env"
-    printf 'PDH_CODESERVER_VERSION=%s\n' "$cs_version" >> "$pdh_env"
+elif [[ "$cs_version" =~ ^[0-9][0-9A-Za-z._-]{0,40}$ ]]; then
+    persist_version="$cs_version" # erst nach erfolgreichem Start in pdh.env schreiben
 fi
 if [[ "$cs_version" =~ ^[0-9][0-9A-Za-z._-]{0,40}$ ]]; then
     build_args=(--build-arg "CODESERVER_VERSION=${cs_version}")
@@ -169,7 +170,11 @@ done
 echo
 [[ "${ok:-0}" -eq 1 ]] || { docker logs --tail 40 "$name" >&2 || true; die "code-server antwortet nicht – siehe Protokoll oben (docker logs ${name})."; }
 
-log "Trage code-server in ${pdh_env} ein und starte das PDH neu"
+if [[ -n "${persist_version:-}" && -w "$pdh_env" ]]; then
+    sed -i '/^PDH_CODESERVER_VERSION=/d' "$pdh_env"
+    printf 'PDH_CODESERVER_VERSION=%s\n' "$persist_version" >> "$pdh_env"
+fi
+log "Trage code-server in ${pdh_env} ein"
 register "http://127.0.0.1:${port}"
 
 cat <<EOF

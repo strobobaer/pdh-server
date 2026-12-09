@@ -45,10 +45,8 @@ env_get() {
 # /etc/pdh/pdh.env gemerkt; sonst gilt der dort oder in .env eingetragene Wert.
 if [[ -n "${PDH_GRAFANA_IMAGE:-}" ]]; then
     [[ "$PDH_GRAFANA_IMAGE" =~ ^[A-Za-z0-9._/:-]{3,200}$ ]] || die "PDH_GRAFANA_IMAGE hat ein ungültiges Format."
-    if [[ -w "$pdh_env" ]]; then
-        sed -i '/^PDH_GRAFANA_IMAGE=/d' "$pdh_env"
-        printf 'PDH_GRAFANA_IMAGE=%s\n' "$PDH_GRAFANA_IMAGE" >> "$pdh_env"
-    fi
+    image="$PDH_GRAFANA_IMAGE"
+    persist_image="$PDH_GRAFANA_IMAGE" # erst nach erfolgreichem Start in pdh.env schreiben
 else
     saved_image="$(env_get PDH_GRAFANA_IMAGE "$repo_dir/.env" "$pdh_env")"
     if [[ "$saved_image" =~ ^[A-Za-z0-9._/:-]{3,200}$ ]]; then image="$saved_image"; fi
@@ -155,7 +153,7 @@ chmod 600 "$grafana_env"
 
 # ── Container ─────────────────────────────────────────────────
 log "Starte Grafana (${image}) als Container ${name}"
-docker pull -q "$image" >/dev/null
+if [[ "${PDH_SVC_NOPULL:-}" != "1" ]]; then docker pull -q "$image" >/dev/null; fi
 docker rm -f "$name" >/dev/null 2>&1 || true
 docker volume create pdh_grafana >/dev/null
 docker run -d --name "$name" --restart unless-stopped --network host \
@@ -174,10 +172,22 @@ echo
 log "Grafana läuft auf http://127.0.0.1:${port}/grafana/"
 
 # ── PDH verbinden ─────────────────────────────────────────────
-log "Trage Grafana in ${pdh_env} ein und starte das PDH neu"
+if [[ -n "${persist_image:-}" && -w "$pdh_env" ]]; then
+    sed -i '/^PDH_GRAFANA_IMAGE=/d' "$pdh_env"
+    printf 'PDH_GRAFANA_IMAGE=%s\n' "$persist_image" >> "$pdh_env"
+fi
+log "Trage Grafana in ${pdh_env} ein"
+url_before="$(grep -E '^PDH_GRAFANA_INTERNAL_URL=' "$pdh_env" 2>/dev/null | tail -n 1 || true)"
+pw_before="$(grep -E '^PDH_GRAFANA_DB_PASSWORD=' "$pdh_env" 2>/dev/null | tail -n 1 || true)"
 set_kv "$pdh_env" PDH_GRAFANA_INTERNAL_URL "http://127.0.0.1:${port}"
 set_kv "$pdh_env" PDH_GRAFANA_DB_PASSWORD "$reader_pw"
 chmod 600 "$pdh_env"
+# Update der Zusatzdienste (PDH_SVC_NO_RESTART=1): das PDH startet nur neu, wenn sich Adresse oder Kennwort ändern.
+if [[ "${PDH_SVC_NO_RESTART:-}" == "1" && "$url_before" == "PDH_GRAFANA_INTERNAL_URL=http://127.0.0.1:${port}" && "$pw_before" == "PDH_GRAFANA_DB_PASSWORD=${reader_pw}" ]]; then
+    log "Das PDH muss nicht neu starten (nur das Image hat sich geändert)"
+    exit 0
+fi
+log "Starte das PDH neu"
 systemctl restart pdh
 sleep 3
 if journalctl -u pdh --since "-30s" --no-pager 2>/dev/null | grep -q "nur-lese-benutzer eingerichtet"; then

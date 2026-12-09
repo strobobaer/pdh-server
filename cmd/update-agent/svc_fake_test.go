@@ -29,11 +29,20 @@ type svcFakeOps struct {
 	exec                           map[string]string
 	freeBytes                      int64
 	restoredAt                     []string
+	unsaved                        []string          // Einhängungen, die sich nicht sichern lassen
+	untrusted                      string            // Grund, warum die Compose-Dateien nicht vertrauenswürdig sind
+	deps                           []string          // Abhängigkeiten (Datenbanken, gemeinsame Volumes)
+	cfgRest                        string            // „Rest“ der wirksamen Konfiguration
+	ids                            map[string]string // Image-Name → ID
+	labels                         map[string]string // Image-Name/ID → Hersteller-Label der Version
+	wrongID                        string            // ComposeUp startet mit dieser (falschen) Image-ID
+	cfgRest2                       string            // „Rest“ der Konfiguration nach dem Schreiben der Datei
+	wrote                          bool
 }
 
 func newSvcFake() *svcFakeOps {
 	return &svcFakeOps{cs: map[string]*svcContainer{}, files: map[string][]byte{}, failOn: map[string]error{}, httpBody: map[string]string{},
-		exec: map[string]string{}, freeBytes: 100 << 30, ollamaUp: true}
+		exec: map[string]string{}, freeBytes: 100 << 30, ollamaUp: true, ids: map[string]string{}, labels: map[string]string{}}
 }
 
 func (f *svcFakeOps) rec(name string) error {
@@ -77,7 +86,17 @@ func (f *svcFakeOps) Inspect(_ context.Context, name string) (svcContainer, erro
 func (f *svcFakeOps) LocalDigest(context.Context, string) (string, error) { return f.localDig, nil }
 func (f *svcFakeOps) Pull(_ context.Context, ref string) error            { return f.rec("Pull " + ref) }
 func (f *svcFakeOps) TagImage(_ context.Context, id, ref string) error {
-	return f.rec("TagImage " + id + " " + ref)
+	if err := f.rec("TagImage " + id + " " + ref); err != nil {
+		return err
+	}
+	src := id
+	if !strings.HasPrefix(id, "sha256:") { // ein Name: die ID dahinter
+		src = f.idOf(id)
+	}
+	f.mu.Lock()
+	f.ids[ref] = src
+	f.mu.Unlock()
+	return nil
 }
 func (f *svcFakeOps) Stop(_ context.Context, n string) error {
 	if err := f.rec("Stop " + n); err != nil {
@@ -119,11 +138,15 @@ func (f *svcFakeOps) WriteFile(_ context.Context, p string, d []byte) error {
 	}
 	f.mu.Lock()
 	f.files[p] = append([]byte(nil), d...)
+	f.wrote = true
 	f.mu.Unlock()
 	return nil
 }
-func (f *svcFakeOps) Backup(_ context.Context, dir string, _ []svcMount) (string, error) {
-	return "", f.rec("Backup " + dir)
+func (f *svcFakeOps) Unsaved(context.Context, []svcMount) ([]string, error) {
+	return f.unsaved, f.rec("Unsaved")
+}
+func (f *svcFakeOps) Backup(_ context.Context, dir string, _ []svcMount) ([]string, error) {
+	return f.unsaved, f.rec("Backup " + dir)
 }
 func (f *svcFakeOps) Restore(_ context.Context, dir string, _ []svcMount) error {
 	err := f.rec("Restore " + dir)
@@ -131,6 +154,73 @@ func (f *svcFakeOps) Restore(_ context.Context, dir string, _ []svcMount) error 
 	f.restoredAt = append(f.restoredAt, dir)
 	f.mu.Unlock()
 	return err
+}
+func (f *svcFakeOps) RestoreDone(_ context.Context, dir string, _ []svcMount) error {
+	return f.rec("RestoreDone " + dir)
+}
+func (f *svcFakeOps) Trusted(_ context.Context, files []string) (string, error) {
+	_ = f.rec("Trusted")
+	return f.untrusted, nil
+}
+
+// ComposeConfig: Image des Dienstes aus der Datei (erste image:-Zeile nach „<dienst>:“), Rest = f.cfgRest.
+func (f *svcFakeOps) ComposeConfig(_ context.Context, c svcContainer) (svcComposeCfg, error) {
+	if err := f.rec("ComposeConfig"); err != nil {
+		return svcComposeCfg{}, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	img := ""
+	for _, file := range c.ConfigFiles {
+		b, ok := f.files[file]
+		if !ok {
+			continue
+		}
+		in := false
+		for _, l := range strings.Split(string(b), "\n") {
+			t := strings.TrimSpace(l)
+			if t == c.Service+":" {
+				in = true
+				continue
+			}
+			if in {
+				if v, ok := strings.CutPrefix(t, "image:"); ok {
+					img = strings.Trim(strings.TrimSpace(v), `"'`)
+					break
+				}
+			}
+		}
+	}
+	if img == "" {
+		img = c.Image
+	}
+	rest := f.cfgRest
+	if f.wrote && f.cfgRest2 != "" {
+		rest = f.cfgRest2
+	}
+	if rest == "" {
+		rest = "R"
+	}
+	return svcComposeCfg{Image: img, Rest: rest, Deps: f.deps}, nil
+}
+func (f *svcFakeOps) idOf(ref string) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if id, ok := f.ids[ref]; ok {
+		return id
+	}
+	if strings.Contains(ref, "@") {
+		return "sha256:new"
+	}
+	return "sha256:old"
+}
+func (f *svcFakeOps) ImageID(_ context.Context, ref string) (string, error) {
+	return f.idOf(ref), f.rec("ImageID " + ref)
+}
+func (f *svcFakeOps) ImageLabel(_ context.Context, ref, _ string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.labels[ref], nil
 }
 
 // ComposeUp: startet den Container mit der Image-Angabe aus der Compose-Datei (falls vorhanden).
@@ -148,16 +238,26 @@ func (f *svcFakeOps) ComposeUp(_ context.Context, c svcContainer) error {
 				for _, l := range strings.Split(string(b), "\n") {
 					if v, ok := strings.CutPrefix(strings.TrimSpace(l), "image: "); ok {
 						cc.Image = strings.TrimSpace(v)
+						if id, ok := f.ids[cc.Image]; ok {
+							cc.ImageID = id
+						}
 						break
 					}
 				}
 			}
+		}
+		if f.wrongID != "" {
+			cc.ImageID, f.wrongID = f.wrongID, "" // nur der erste Start (nicht der Rückfall)
 		}
 		f.swapped = true
 	}
 	return nil
 }
 func (f *svcFakeOps) RunScript(_ context.Context, _ string, env map[string]string) (string, error) {
+	if env["PDH_SVC_SCRIPT"] == "" { // Anhalten der transienten Einheit
+		_ = f.rec("UnitStop " + env["PDH_SVC_UNIT"])
+		return "", nil
+	}
 	if err := f.rec("RunScript " + env["PDH_SVC_SCRIPT"] + " " + env["PDH_GRAFANA_IMAGE"] + env["PDH_CODESERVER_VERSION"]); err != nil {
 		return "", err
 	}
@@ -167,6 +267,9 @@ func (f *svcFakeOps) RunScript(_ context.Context, _ string, env map[string]strin
 		c.Running = true
 		if env["PDH_GRAFANA_IMAGE"] != "" {
 			c.Image = env["PDH_GRAFANA_IMAGE"]
+			if id, ok := f.ids[c.Image]; ok {
+				c.ImageID = id
+			}
 		}
 	}
 	f.swapped = true
@@ -268,7 +371,10 @@ func (s *svcFakeSrc) ManifestDigest(_ context.Context, ref svcImageRef) (string,
 	if s.err != nil {
 		return "", s.err
 	}
-	return s.digests[ref.Repo+":"+ref.Tag], nil
+	if d, ok := s.digests[ref.Repo+":"+ref.Tag]; ok {
+		return d, nil
+	}
+	return "sha256:" + strings.Repeat("a", 64), nil // fester Tag ohne eigene Angabe: ein beliebiger Digest
 }
 func (s *svcFakeSrc) OllamaReleases(context.Context, string) ([]svcRelease, error) {
 	s.mu.Lock()

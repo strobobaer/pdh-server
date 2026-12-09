@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -35,16 +36,76 @@ type svcHTTPSource struct {
 	ghBase  string
 	regBase func(registry string) string
 	allowDL func(host string) bool
+	test    bool // nur Tests: Adressprüfung aus (lokale Testserver)
+}
+
+// svcPublicIP: nur öffentliche Adressen – keine privaten, Loopback-, Link-Local-, unspezifizierten und Multicast-Adressen.
+func svcPublicIP(ip net.IP) bool {
+	return !(ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
+		ip.IsUnspecified() || ip.IsMulticast() || ip.IsInterfaceLocalMulticast())
+}
+
+// svcRegistryAllowed: interne Registries nur, wenn ihr Name in PDH_SVC_REGISTRY_ALLOW (kommagetrennt) steht.
+func svcRegistryAllowed(host string) bool {
+	host = strings.ToLower(host)
+	for _, h := range strings.Split(os.Getenv("PDH_SVC_REGISTRY_ALLOW"), ",") {
+		if h = strings.ToLower(strings.TrimSpace(h)); h != "" && h == host {
+			return true
+		}
+	}
+	return false
+}
+
+// svcGuardDial löst den Namen auf und verbindet nur zu öffentlichen Adressen (außer der Name ist freigegeben).
+func svcGuardDial(ctx context.Context, network, addr string) (net.Conn, error) {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, errors.New("Adresse nicht erlaubt")
+	}
+	ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+	if err != nil || len(ips) == 0 {
+		return nil, errors.New("Adresse nicht auffindbar")
+	}
+	if !svcRegistryAllowed(host) {
+		for _, ip := range ips {
+			if !svcPublicIP(ip.IP) {
+				return nil, errors.New("Adresse nicht erlaubt")
+			}
+		}
+	}
+	d := net.Dialer{Timeout: 10 * time.Second}
+	return d.DialContext(ctx, network, net.JoinHostPort(ips[0].IP.String(), port))
+}
+
+// svcRedirectOK: jede Weiterleitung nur nach https (der Zielhost wird beim Verbinden geprüft).
+func svcRedirectOK(req *http.Request, via []*http.Request) error {
+	if len(via) > 5 || req.URL.Scheme != "https" {
+		return errors.New("Weiterleitung nicht erlaubt")
+	}
+	return nil
+}
+
+func svcGuardedClient(timeout time.Duration) *http.Client {
+	return &http.Client{Timeout: timeout, CheckRedirect: svcRedirectOK,
+		Transport: &http.Transport{DialContext: svcGuardDial, TLSHandshakeTimeout: 10 * time.Second, DisableKeepAlives: true}}
 }
 
 func svcNewHTTPSource() *svcHTTPSource {
-	return &svcHTTPSource{client: &http.Client{Timeout: 20 * time.Second}, dl: &http.Client{Timeout: 15 * time.Minute},
+	return &svcHTTPSource{client: svcGuardedClient(20 * time.Second), dl: svcGuardedClient(15 * time.Minute),
 		hubBase: svcHubAPI, ghBase: svcGitHubAPI}
+}
+
+// svcRegistryOK: Registry-Host aus dem Image-Namen – nur ein Hostname ohne Zugangsdaten und Pfad.
+func svcRegistryOK(host string) bool {
+	return host != "" && !strings.ContainsAny(host, "/@\\? #") && !strings.HasPrefix(host, ".")
 }
 
 func (s *svcHTTPSource) regURL(registry string) string {
 	if s.regBase != nil {
 		return s.regBase(registry)
+	}
+	if !svcRegistryOK(registry) {
+		return "https://invalid.invalid"
 	}
 	if registry == "docker.io" {
 		return "https://registry-1.docker.io"
@@ -151,7 +212,7 @@ func (s *svcHTTPSource) svcToken(ctx context.Context, www, repo string) (string,
 		p[m[1]] = m[2]
 	}
 	realm, err := url.Parse(p["realm"])
-	if err != nil || p["realm"] == "" || (realm.Scheme != "https" && s.regBase == nil) {
+	if err != nil || p["realm"] == "" || (realm.Scheme != "https" && !s.test) || realm.User != nil {
 		return "", errors.New("Registry verlangt eine Anmeldung")
 	}
 	q := realm.Query()
@@ -305,17 +366,71 @@ func (s *svcHTTPSource) OllamaReleases(ctx context.Context, arch string) ([]svcR
 		if ts, err := time.Parse(time.RFC3339, r.PublishedAt); err == nil {
 			rel.Published = ts
 		}
+		sumURL, apiSum := "", ""
 		for _, a := range r.Assets {
 			if a.Name == want {
 				rel.URL = a.URL
 				if h, ok := strings.CutPrefix(a.Digest, "sha256:"); ok && len(h) == 64 {
-					rel.SHA256 = strings.ToLower(h)
+					apiSum = strings.ToLower(h)
 				}
 			}
+			if a.Name == "sha256sum.txt" {
+				sumURL = a.URL
+			}
+		}
+		// Maßgeblich ist die Prüfsummendatei der Veröffentlichung (sha256sum.txt); fehlt sie, gilt die Angabe der
+		// GitHub-Schnittstelle. Stehen beide da und weichen ab, wird die Version nicht angeboten.
+		fileSum := ""
+		if sumURL != "" {
+			fileSum = s.releaseSum(ctx, sumURL, want)
+		}
+		switch {
+		case fileSum != "" && apiSum != "" && fileSum != apiSum:
+			continue
+		case fileSum != "":
+			rel.SHA256 = fileSum
+		default:
+			rel.SHA256 = apiSum
 		}
 		out = append(out, rel)
 	}
 	return out, nil
+}
+
+// releaseSum liest sha256sum.txt (Zeilen „<hash>  <name>“) und liefert die Prüfsumme der Datei name; "" = nicht lesbar.
+func (s *svcHTTPSource) releaseSum(ctx context.Context, u, name string) string {
+	pu, err := url.Parse(u)
+	if err != nil || (pu.Scheme != "https" && !s.test) || !(svcDLHostOK(pu.Hostname()) || (s.allowDL != nil && s.allowDL(pu.Hostname()))) {
+		return ""
+	}
+	cl := *s.client
+	cl.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) > 5 || (req.URL.Scheme != "https" && !s.test) || !(svcDLHostOK(req.URL.Hostname()) || (s.allowDL != nil && s.allowDL(req.URL.Hostname()))) {
+			return errors.New("Weiterleitung nicht erlaubt")
+		}
+		return nil
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return ""
+	}
+	req.Header.Set("User-Agent", "pdh-update-agent")
+	resp, err := cl.Do(req)
+	if err != nil {
+		return ""
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return ""
+	}
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	for _, ln := range strings.Split(string(b), "\n") {
+		f := strings.Fields(ln)
+		if len(f) == 2 && strings.TrimPrefix(f[1], "*") == name && len(f[0]) == 64 {
+			return strings.ToLower(f[0])
+		}
+	}
+	return ""
 }
 
 // svcDLHostOK: nur GitHub und dessen Ablage.
@@ -336,7 +451,7 @@ func (s *svcHTTPSource) Download(ctx context.Context, u, dest, want string) erro
 	}
 	cl := *s.dl
 	cl.CheckRedirect = func(req *http.Request, via []*http.Request) error {
-		if len(via) > 5 || !(svcDLHostOK(req.URL.Hostname()) || (s.allowDL != nil && s.allowDL(req.URL.Hostname()))) {
+		if len(via) > 5 || (req.URL.Scheme != "https" && !s.test) || !(svcDLHostOK(req.URL.Hostname()) || (s.allowDL != nil && s.allowDL(req.URL.Hostname()))) {
 			return errors.New("Weiterleitung nicht erlaubt")
 		}
 		return nil

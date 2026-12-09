@@ -1,7 +1,7 @@
 {{/* Server-Einstellungen → Reiter „Cloudflare-Tunnel“: Karte „Zusatzdienste und Updates“ (Daten: svuView,
      internal/web/service_update.go). htmx-Baustein: lädt sich selbst nach (GET …/services/card), alle 5 s
      solange ein Auftrag läuft; pdh-svu.js meldet Fortschritt und Ergebnis in der Statusleiste. Rückfragen stehen
-     in der Karte (details), nicht in hx-confirm. Texte nur deutsch wie der übrige Reiter; Farben nur über die
+     in der Karte (details), nicht in hx-confirm. Texte über die Funktion t (en, ro, tr, mk in web/i18n); Farben nur über die
      Variablen aus tokens.css (--ok/--warn/--err/--info samt -soft). Je Dienst eine Zeile (am Handy untereinander). */}}
 {{define "service-update-card"}}
 {{- $k := .StateKind -}}
@@ -47,14 +47,14 @@
     .svu-card .svu-top{display:flex;gap:var(--sp-2);flex-wrap:wrap;margin-top:var(--sp-3)}
     .svu-card .svu-top form{margin:0}
   </style>
-  <div class="card-title"><span><i class="ti ti-packages" aria-hidden="true"></i> Zusatzdienste und Updates</span>{{if .CheckedAt}}<span class="sc-sub">geprüft {{.CheckedAt}}</span>{{end}}</div>
+  <div class="card-title"><span><i class="ti ti-packages" aria-hidden="true"></i> {{t "Zusatzdienste und Updates"}}</span>{{if .CheckedAt}}<span class="sc-sub">{{t "geprüft"}} {{.CheckedAt}}</span>{{end}}</div>
 
   <p class="svu-state svu-s-{{$k}}"><i class="ti {{if eq $k "ok"}}ti-circle-check{{else if eq $k "err"}}ti-alert-circle{{else if eq $k "info"}}ti-loader-2{{else}}ti-info-circle{{end}}" aria-hidden="true"></i> <span>{{.StateText}}</span></p>
 
   {{if .Notice}}<p class="svu-note svu-n-{{.NoticeKind}}"><i class="ti {{if eq .NoticeKind "ok"}}ti-circle-check{{else if eq .NoticeKind "error"}}ti-alert-circle{{else}}ti-info-circle{{end}}" aria-hidden="true"></i> <span>{{.Notice}}</span></p>{{end}}
 
-  {{with .Job}}<p class="svu-note"><i class="ti ti-loader-2" aria-hidden="true"></i> <span>{{.Title}}: {{.StepText}}{{if .To}} · {{if .From}}{{.From}} → {{end}}{{.To}}{{end}}{{if .Since}} · seit {{.Since}}{{end}}</span></p>{{end}}
-  {{with .LastRun}}{{if and (not $.Job) (not .OK)}}<p class="svu-note svu-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <span>Letzter Lauf ({{.At}}): {{.Message}}</span></p>{{end}}{{end}}
+  {{with .Job}}<p class="svu-note"><i class="ti ti-loader-2" aria-hidden="true"></i> <span>{{.Title}}: {{.StepText}}{{if .To}} · {{if .From}}{{.From}} → {{end}}{{.To}}{{end}}{{if .Since}} · {{t "seit"}} {{.Since}}{{end}}</span></p>{{end}}
+  {{with .LastRun}}{{if and (not $.Job) (not .OK)}}<p class="svu-note svu-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <span>{{t "Letzter Lauf"}} ({{.At}}): {{.Message}}</span></p>{{end}}{{end}}
 
   {{if and .Items (not .Docker)}}
   <ul class="svu-list">
@@ -65,40 +65,40 @@
         <span class="svu-chip svu-c-{{.Kind}}">{{.StateText}}</span>
       </div>
       <dl>
-        <dt>Läuft</dt><dd>{{if .Installed}}{{.Installed}}{{else}}unbekannt{{end}}{{if and .ProgVersion (ne .ProgVersion .Installed)}} (Programm {{.ProgVersion}}){{end}}{{if not .Running}} · angehalten{{end}}</dd>
-        {{if .TargetText}}<dt>Neueste</dt><dd>{{.TargetText}}{{if .LatestAt}} (veröffentlicht {{.LatestAt}}){{end}}{{if .Major}} · Hauptversion{{end}}</dd>{{end}}
-        {{if .Previous}}<dt>Vorige Version</dt><dd>{{.Previous}} (Rückfall vorhanden)</dd>{{end}}
-        {{if .CheckedAt}}<dt>Geprüft</dt><dd>{{.CheckedAt}}</dd>{{end}}
-        {{with .LastRun}}<dt>Letzter Lauf</dt><dd>{{.At}}{{if .Message}} – {{.Message}}{{end}}</dd>{{end}}
+        <dt>{{t "Läuft"}}</dt><dd>{{if .Installed}}{{.Installed}}{{else}}{{t "unbekannt"}}{{end}}{{if and .ProgVersion (ne .ProgVersion .Installed)}} ({{t "Programm"}} {{.ProgVersion}}){{end}}{{if not .Running}} · {{t "angehalten"}}{{end}}</dd>
+        {{if .TargetText}}<dt>{{t "Neueste"}}</dt><dd>{{.TargetText}}{{if .LatestAt}} ({{t "veröffentlicht"}} {{.LatestAt}}){{end}}{{if .Major}} · {{t "Hauptversion"}}{{end}}</dd>{{end}}
+        {{if .Previous}}<dt>{{t "Vorige Version"}}</dt><dd>{{.Previous}} ({{t "Rückfall vorhanden"}})</dd>{{end}}
+        {{if .CheckedAt}}<dt>{{t "Zuletzt geprüft"}}</dt><dd>{{.CheckedAt}}</dd>{{end}}
+        {{with .LastRun}}<dt>{{t "Letzter Lauf"}}</dt><dd>{{.At}}{{if .Message}} – {{.Message}}{{end}}</dd>{{end}}
       </dl>
       {{if .Reason}}<p class="svu-note"><i class="ti ti-info-circle" aria-hidden="true"></i> <span>{{.Reason}}</span></p>{{end}}
-      {{if .CheckErr}}<p class="svu-note svu-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <span>Die letzte Abfrage nach neuen Versionen ist fehlgeschlagen: {{.CheckErr}}</span></p>{{end}}
-      {{if .Major}}{{if .TargetText}}<p class="svu-note svu-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <span>Hauptversion – Hinweise des Herstellers lesen. Das PDH spielt sie nur auf Knopfdruck ein, nie von selbst.</span></p>{{end}}{{end}}
-      {{with .Failed}}<p class="svu-note svu-err"><i class="ti ti-alert-circle" aria-hidden="true"></i> <span>{{.Version}} ist gescheitert{{if .At}} ({{.At}}){{end}}: {{.Reason}} – das PDH spielt sie nicht von selbst wieder ein.</span></p>{{end}}
-      {{if and .Auto .Waiting .AutoAt}}<p class="svu-note"><i class="ti ti-clock" aria-hidden="true"></i> <span>Die Automatik wartet noch: frühestens ab {{.AutoAt}} (3 Tage nach Erscheinen).</span></p>{{end}}
+      {{if .CheckErr}}<p class="svu-note svu-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <span>{{t "Die letzte Abfrage nach neuen Versionen ist fehlgeschlagen:"}} {{.CheckErr}}</span></p>{{end}}
+      {{if .Major}}{{if .TargetText}}<p class="svu-note svu-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <span>{{t "Hauptversion – Hinweise des Herstellers lesen. Das PDH spielt sie nur auf Knopfdruck ein, nie von selbst."}}</span></p>{{end}}{{end}}
+      {{with .Failed}}<p class="svu-note svu-err"><i class="ti ti-alert-circle" aria-hidden="true"></i> <span>{{.Version}} {{t "ist gescheitert"}}{{if .At}} ({{.At}}){{end}}: {{.Reason}} – {{t "das PDH spielt sie nicht von selbst wieder ein."}}</span></p>{{end}}
+      {{if and .Auto .Waiting .AutoAt}}<p class="svu-note"><i class="ti ti-clock" aria-hidden="true"></i> <span>{{t "Die Automatik wartet noch: frühestens ab"}} {{.AutoAt}} ({{t "3 Tage nach Erscheinen"}}).</span></p>{{end}}
 
       {{if $.CanAct}}
       <div class="svu-acts">
         {{if .CanUpdate}}
-        <details class="svu-ask"><summary class="btn btn-primary btn-small" data-svu-id="start-open-{{.Key}}"><i class="ti ti-download" aria-hidden="true"></i>&nbsp;Jetzt aktualisieren</summary>
+        <details class="svu-ask"><summary class="btn btn-primary btn-small" data-svu-id="start-open-{{.Key}}"><i class="ti ti-download" aria-hidden="true"></i>&nbsp;{{t "Jetzt aktualisieren"}}</summary>
           <div class="svu-ask-body">
-            <p>{{.Title}} auf {{.TargetText}} aktualisieren? Der Dienst ist dabei einige Minuten nicht erreichbar. Das PDH sichert vorher seine Daten; klappt das Update nicht, stellt es die vorige Version selbst wieder her.{{if .Major}} Das ist eine neue Hauptversion – bitte vorher die Hinweise des Herstellers lesen.{{end}}</p>
+            <p>{{t "%s auf %s aktualisieren?" .Title .TargetText}} {{t "Der Dienst ist dabei einige Minuten nicht erreichbar. Das PDH sichert vorher seine Daten; klappt das Update nicht, stellt es die vorige Version selbst wieder her."}}{{if .Major}} {{t "Das ist eine neue Hauptversion – bitte vorher die Hinweise des Herstellers lesen."}}{{end}}</p>
             <form class="svu-ask-btns" hx-post="/admin/server-config/services/start" hx-target="closest .svu-card" hx-swap="outerHTML" hx-disabled-elt="find button">
               <input type="hidden" name="service" value="{{.Key}}"><input type="hidden" name="version" value="{{.Target}}">
-              <button class="btn btn-primary btn-small" type="submit" data-svu-id="start-{{.Key}}">Aktualisieren</button>
-              <button class="btn btn-small" type="button" onclick="this.closest('details').removeAttribute('open')">Abbrechen</button>
+              <button class="btn btn-primary btn-small" type="submit" data-svu-id="start-{{.Key}}">{{t "Aktualisieren"}}</button>
+              <button class="btn btn-small" type="button" onclick="this.closest('details').removeAttribute('open')">{{t "Abbrechen"}}</button>
             </form>
           </div>
         </details>
         {{end}}
         {{if .CanRollback}}
-        <details class="svu-ask"><summary class="btn btn-small" data-svu-id="rollback-open-{{.Key}}"><i class="ti ti-arrow-back-up" aria-hidden="true"></i>&nbsp;Zurück zu {{.Previous}}</summary>
+        <details class="svu-ask"><summary class="btn btn-small" data-svu-id="rollback-open-{{.Key}}"><i class="ti ti-arrow-back-up" aria-hidden="true"></i>&nbsp;{{t "Zurück zu %s" .Previous}}</summary>
           <div class="svu-ask-body">
-            <p>{{.Title}} auf {{.Previous}} zurücksetzen? Die Daten des Dienstes werden aus der Sicherung vor dem Update zurückgespielt – was seitdem im Dienst geändert wurde, geht verloren. Die zurückgenommene Version spielt das PDH nicht von selbst wieder ein.</p>
+            <p>{{t "%s auf %s zurücksetzen?" .Title .Previous}} {{t "Die Daten des Dienstes werden aus der Sicherung vor dem Update zurückgespielt – was seitdem im Dienst geändert wurde, geht verloren. Die zurückgenommene Version spielt das PDH nicht von selbst wieder ein."}}</p>
             <form class="svu-ask-btns" hx-post="/admin/server-config/services/rollback" hx-target="closest .svu-card" hx-swap="outerHTML" hx-disabled-elt="find button">
               <input type="hidden" name="service" value="{{.Key}}"><input type="hidden" name="version" value="{{.Previous}}">
-              <button class="btn btn-primary btn-small" type="submit" data-svu-id="rollback-{{.Key}}">Zurücksetzen</button>
-              <button class="btn btn-small" type="button" onclick="this.closest('details').removeAttribute('open')">Abbrechen</button>
+              <button class="btn btn-primary btn-small" type="submit" data-svu-id="rollback-{{.Key}}">{{t "Zurücksetzen"}}</button>
+              <button class="btn btn-small" type="button" onclick="this.closest('details').removeAttribute('open')">{{t "Abbrechen"}}</button>
             </form>
           </div>
         </details>
@@ -106,7 +106,7 @@
         {{if .CanAuto}}
         <form hx-post="/admin/server-config/services/auto" hx-target="closest .svu-card" hx-swap="outerHTML" hx-disabled-elt="find button">
           <input type="hidden" name="service" value="{{.Key}}"><input type="hidden" name="auto" value="{{if .Auto}}0{{else}}1{{end}}">
-          <button class="btn btn-small" type="submit" role="switch" aria-checked="{{if .Auto}}true{{else}}false{{end}}" data-svu-id="auto-{{.Key}}" title="Spielt Nebenversionen und Korrekturen im Wartungsfenster ein, frühestens 3 Tage nach Erscheinen. Hauptversionen nie."><i class="ti {{if .Auto}}ti-toggle-right{{else}}ti-toggle-left{{end}}" aria-hidden="true"></i> Automatisch im Wartungsfenster: {{if .Auto}}an{{else}}aus{{end}}</button>
+          <button class="btn btn-small" type="submit" role="switch" aria-checked="{{if .Auto}}true{{else}}false{{end}}" data-svu-id="auto-{{.Key}}" title="{{t "Spielt Nebenversionen und Korrekturen im Wartungsfenster ein, frühestens 3 Tage nach Erscheinen. Hauptversionen nie."}}"><i class="ti {{if .Auto}}ti-toggle-right{{else}}ti-toggle-left{{end}}" aria-hidden="true"></i> {{t "Automatisch im Wartungsfenster:"}} {{if .Auto}}{{t "an"}}{{else}}{{t "aus"}}{{end}}</button>
         </form>
         {{end}}
       </div>
@@ -124,14 +124,14 @@
     <p><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{.Ask}}</p>
     <form class="svu-ask-btns" hx-post="/admin/server-config/services/{{.AskAction}}" hx-target="closest .svu-card" hx-swap="outerHTML" hx-disabled-elt="find button">
       <input type="hidden" name="force" value="1"><input type="hidden" name="token" value="{{.AskToken}}"><input type="hidden" name="service" value="{{.AskService}}"><input type="hidden" name="version" value="{{.AskVersion}}">
-      <button class="btn btn-primary btn-small" type="submit" data-svu-id="force">Trotzdem fortfahren</button>
-      <button class="btn btn-small" type="button" hx-post="/admin/server-config/services/ask-cancel" hx-include="closest form" hx-target="closest .svu-card" hx-swap="outerHTML" hx-disabled-elt="closest form button" data-svu-id="ask-cancel">Abbrechen</button>
+      <button class="btn btn-primary btn-small" type="submit" data-svu-id="force">{{t "Trotzdem fortfahren"}}</button>
+      <button class="btn btn-small" type="button" hx-post="/admin/server-config/services/ask-cancel" hx-include="closest form" hx-target="closest .svu-card" hx-swap="outerHTML" hx-disabled-elt="closest form button" data-svu-id="ask-cancel">{{t "Abbrechen"}}</button>
     </form>
   </div>
   {{end}}
   {{if and (not .Job) (not .Docker) (not .Gone)}}
   <div class="svu-top">
-    <form hx-post="/admin/server-config/services/check" hx-target="closest .svu-card" hx-swap="outerHTML" hx-disabled-elt="find button"><button class="btn" type="submit" data-svu-id="check"><i class="ti ti-refresh" aria-hidden="true"></i> Jetzt prüfen</button></form>
+    <form hx-post="/admin/server-config/services/check" hx-target="closest .svu-card" hx-swap="outerHTML" hx-disabled-elt="find button"><button class="btn" type="submit" data-svu-id="check"><i class="ti ti-refresh" aria-hidden="true"></i> {{t "Jetzt prüfen"}}</button></form>
   </div>
   {{end}}
   {{end}}

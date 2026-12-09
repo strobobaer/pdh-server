@@ -15,9 +15,9 @@ SELECT DISTINCT rp.role_id, p.id, NULL::uuid FROM role_permissions rp
   CROSS JOIN permissions p WHERE p.key = 'system.service_update' AND rp.department_id IS NULL
 ON CONFLICT (role_id, permission_id) DO NOTHING;
 
--- Einzelrechte je Benutzer genauso (nur ausdrücklich erteilte, überall geltende).
+-- Einzelrechte je Benutzer genauso (überall geltende) – auch ausdrückliche Verweigerungen (granted = false).
 INSERT INTO user_permissions (user_id, permission_id, granted, department_id)
-SELECT DISTINCT up.user_id, p.id, TRUE, NULL::uuid FROM user_permissions up
+SELECT DISTINCT up.user_id, p.id, up.granted, NULL::uuid FROM user_permissions up
   JOIN permissions o ON o.id = up.permission_id AND o.key = 'system.cloudflare'
-  CROSS JOIN permissions p WHERE p.key = 'system.service_update' AND up.granted AND up.department_id IS NULL
+  CROSS JOIN permissions p WHERE p.key = 'system.service_update' AND up.department_id IS NULL
 ON CONFLICT (user_id, permission_id) DO NOTHING;

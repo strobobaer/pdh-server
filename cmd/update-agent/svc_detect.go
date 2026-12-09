@@ -235,6 +235,15 @@ func (a *updateAgent) svcClassify(ctx context.Context, ops svcOps, s *svcService
 			s.Reason = "Der Pfad der Compose-Datei ist nicht eindeutig – das PDH aktualisiert diesen Dienst nicht."
 			return
 		}
+		// Nur vertrauenswürdige Projekte: Dateien und Ordner bis „/“ gehören root oder dem Dienstbenutzer, sind
+		// für andere nicht beschreibbar und keine Verweise. Sonst nur Anzeige.
+		if reason, terr := ops.Trusted(ctx, svcTrustPaths(c)); terr != nil || reason != "" {
+			if reason == "" {
+				reason = "Die Compose-Dateien lassen sich nicht prüfen – das PDH aktualisiert diesen Dienst nicht."
+			}
+			s.Reason = reason
+			return
+		}
 		s.Compose = svcCompose{Files: c.ConfigFiles, Project: c.Project, Service: c.Service, Dir: c.WorkingDir}
 		if !s.Moving {
 			line := false
@@ -625,13 +634,14 @@ func (a *updateAgent) svcBuildStatus(ctx context.Context, short bool) svcStatusR
 	r.Available, r.Reason, r.Cluster = ok, reason, cluster
 	svcs, err := a.svcDetect(ctx, j.open())
 	if err != nil {
-		r.Err = "Docker lässt sich nicht abfragen: " + err.Error()
+		r.Err = "Docker lässt sich nicht abfragen: " + svcErrText(err)
 		if j.open() {
 			r.Job = svcJobViewOf(j, j.Service)
 		}
 		return r
 	}
 	var newest time.Time
+	due := false
 	for _, s := range svcs {
 		e := st.Services[s.Key]
 		v := a.svcView(s, e, j)
@@ -643,6 +653,12 @@ func (a *updateAgent) svcBuildStatus(ctx context.Context, short bool) svcStatusR
 		}
 		if v.CheckedAt.After(newest) {
 			newest = v.CheckedAt
+		}
+		// Fällig je Dienst (nicht nach dem jüngsten Zeitpunkt aller): ein frisch geprüfter Dienst hält neue oder
+		// überfällige nicht zurück.
+		if checkable := s.Art == svcArtBinary || (s.RefOK && !(s.Art == svcArtReportOn && s.Reason != svcReportReason && s.Reason != "")); checkable &&
+			(v.CheckedAt.IsZero() || a.now().Sub(v.CheckedAt) > svcCheckTTL) {
+			due = true
 		}
 		if j.open() && j.Service == s.Key {
 			r.Job = svcJobViewOf(j, s.Title)
@@ -663,7 +679,7 @@ func (a *updateAgent) svcBuildStatus(ctx context.Context, short bool) svcStatusR
 			}
 		}
 		r.LastRun = last
-		if ok && (newest.IsZero() || a.now().Sub(newest) > svcCheckTTL) && a.svc.bgChecking.CompareAndSwap(false, true) {
+		if ok && due && a.svc.bgChecking.CompareAndSwap(false, true) {
 			go func() {
 				defer a.svc.bgChecking.Store(false)
 				cctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)

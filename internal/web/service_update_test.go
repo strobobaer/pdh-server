@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"strings"
@@ -166,8 +167,13 @@ func TestServiceUpdateActionsNeedPermissionEverywhere(t *testing.T) {
 			t.Errorf("%s ohne server_config: %d", name, rec.Code)
 		}
 	}
-	if rec, _ := cfdPost(h.ServiceUpdateCardWeb, "/admin/server-config/services/card", nil); rec.Code != http.StatusForbidden {
-		t.Errorf("Karte ohne server_config: %d", rec.Code)
+	if rec, _ := cfdPost(h.ServiceUpdateCardWeb, "/admin/server-config/services/card", nil); rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != "" {
+		t.Errorf("Karte ohne server_config: %d %q", rec.Code, rec.Body.String())
+	}
+	// ohne das Recht Zusatzdienste aktualisieren gibt es die Karte ebenso nicht (leer, kein Knopf)
+	h2, _ := svuTestHandler(t, status, permServiceUpdate)
+	if rec, _ := cfdPost(h2.ServiceUpdateCardWeb, "/admin/server-config/services/card", nil); rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != "" {
+		t.Errorf("Karte ohne service_update: %d %q", rec.Code, rec.Body.String())
 	}
 	if len(a.callList()) != 0 {
 		t.Errorf("Agent gerufen: %v", a.callList())
@@ -216,7 +222,7 @@ func TestServiceUpdateStartPassesOnly(t *testing.T) {
 func TestServiceUpdateAskAndForce(t *testing.T) {
 	status := svuStatus(nil, svuItemJSON(map[string]any{"state": "hauptversion", "major": true, "target": "2.0.0", "latest": "2.0.0"}))
 	h, a := svuTestHandler(t, status)
-	a.replies["POST /v1/services/job/start"] = fakeReply{409, `{"ok":false,"confirm":true,"error":"Das ist eine neue Hauptversion – wirklich fortfahren?"}`}
+	a.replies["POST /v1/services/job/start"] = fakeReply{409, `{"ok":false,"confirm":true,"token":"agenttok123","error":"Das ist eine neue Hauptversion – wirklich fortfahren?"}`}
 	_, out := cfdPost(h.ServiceUpdateStartWeb, "/admin/server-config/services/start", url.Values{"service": {"pdh-admin-n8n"}, "version": {"2.0.0"}})
 	cfdHas(t, "Rückfrage", out, "Das ist eine neue Hauptversion – wirklich fortfahren?", "Trotzdem fortfahren", `name="force" value="1"`, `name="service" value="pdh-admin-n8n"`, `name="version" value="2.0.0"`,
 		`hx-post="/admin/server-config/services/start"`)
@@ -248,6 +254,8 @@ func TestServiceUpdateAskAndForce(t *testing.T) {
 	_, _ = cfdPost(h.ServiceUpdateStartWeb, "/admin/server-config/services/start", url.Values{"service": {"pdh-admin-n8n"}, "version": {"2.0.0"}, "force": {"1"}, "token": {ask.Token}})
 	if body, _ := a.called("POST /v1/services/job/start"); !strings.Contains(body, `"force":true`) {
 		t.Errorf("force mit richtigem Token: %q", body)
+	} else if !strings.Contains(body, `"token":"agenttok123"`) {
+		t.Errorf("Token des Agenten nicht weitergereicht: %q", body)
 	}
 	if svuAskConsume(uid, svuActStart, "pdh-admin-n8n", "2.0.0", ask.Token) {
 		t.Error("Token zweimal verwendbar")
@@ -314,7 +322,7 @@ func TestServiceUpdateWarnAndPending(t *testing.T) {
 	if !strings.Contains(h.svuWarnGet(), "n8n") {
 		t.Errorf("Warnung nicht gesetzt: %q", h.svuWarnGet())
 	}
-	if !h.svuUpdateFor("n8n") || !h.svuUpdateFor("N8N Workflows") || h.svuUpdateFor("whoami") || h.svuUpdateFor("ab") || h.svuUpdateFor("Grafana") {
+	if !h.svuUpdateFor("n8n") || !h.svuUpdateFor("N8N") || h.svuUpdateFor("N8N Workflows") || h.svuUpdateFor("whoami") || h.svuUpdateFor("ab") || h.svuUpdateFor("Grafana") {
 		t.Error("Schild nur für Dienste mit Update, nie für nur-melden")
 	}
 	// Agent antwortet nicht: die Warnung bleibt, nach 10 Minuten wird sie zum Hinweis
@@ -334,4 +342,37 @@ func TestServiceUpdateWarnAndPending(t *testing.T) {
 	if h.svuWarnGet() != "" || h.svuUpdateFor("n8n") {
 		t.Error("alter Agent: Zustand nicht geräumt")
 	}
+}
+
+// Router-Test: die schreibenden Routen weisen fremde Seiten ab (zusätzlich zum SameSite-Cookie) und erreichen den
+// Agenten nur mit dem Recht; der Agent selbst verlangt seinen Schlüssel (siehe svc_r1_test.go im Update-Agenten).
+func TestServiceUpdateRoutesRefuseForeignSites(t *testing.T) {
+	status := svuStatus(nil)
+	h, a := svuTestHandler(t, status)
+	a.replies["POST /v1/services/job/start"] = fakeReply{200, `{"ok":true}`}
+	form := url.Values{"service": {"pdh-admin-n8n"}, "version": {"1.71.0"}, "auto": {"1"}}
+	for name, fn := range map[string]http.HandlerFunc{"check": h.ServiceUpdateCheckWeb, "start": h.ServiceUpdateStartWeb,
+		"rollback": h.ServiceUpdateRollbackWeb, "auto": h.ServiceUpdateAutoWeb, "ask-cancel": h.ServiceUpdateAskCancelWeb} {
+		for _, sfs := range []string{"cross-site", "same-site"} {
+			req := mwReq("/admin/server-config/services/"+name, form)
+			req.Header.Set("Sec-Fetch-Site", sfs)
+			rec := httptest.NewRecorder()
+			fn(rec, req)
+			if rec.Code != http.StatusForbidden {
+				t.Errorf("%s von %s: %d", name, sfs, rec.Code)
+			}
+		}
+	}
+	if a.callsTo("POST") != 0 {
+		t.Errorf("Agent von fremder Seite gerufen: %v", a.callList())
+	}
+	// gleiche Seite geht durch
+	req := mwReq("/admin/server-config/services/start", form)
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	rec := httptest.NewRecorder()
+	h.ServiceUpdateStartWeb(rec, req)
+	if rec.Code != http.StatusOK || a.callsTo("POST /v1/services/job/start") != 1 {
+		t.Errorf("same-origin: %d %v", rec.Code, a.callList())
+	}
+	// die Karte am Terminal / in der Kurzsitzung (coreOpen) gibt es nie: Handler-Prüfung bleibt (svuMayAct enthält coreOpen)
 }

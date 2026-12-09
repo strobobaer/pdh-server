@@ -61,6 +61,7 @@ type svcMount struct {
 	Source string `json:"source"`
 	Dest   string `json:"dest"`
 	RW     bool   `json:"rw"`
+	SHA    string `json:"sha,omitempty"` // SHA-256 des Archivs (nur im Manifest der Sicherung)
 }
 
 // svcContainer: der für das Update nötige Teil von „docker inspect“. Umgebungsvariablen werden nie mitgenommen
@@ -107,8 +108,14 @@ type svcOps interface {
 	Exec(ctx context.Context, name string, args ...string) (string, error)
 	ReadFile(ctx context.Context, path string) ([]byte, error)
 	WriteFile(ctx context.Context, path string, data []byte) error
-	Backup(ctx context.Context, dir string, mounts []svcMount) (note string, err error)
-	Restore(ctx context.Context, dir string, mounts []svcMount) error
+	Unsaved(ctx context.Context, mounts []svcMount) ([]string, error)                        // beschreibbare Einhängungen, die sich nicht sichern lassen
+	Backup(ctx context.Context, dir string, mounts []svcMount) (unsaved []string, err error) // sichert alles Sicherbare, nennt den Rest
+	Restore(ctx context.Context, dir string, mounts []svcMount) error                        // prüft, bereitet vor und tauscht (altes Verzeichnis bleibt als .pdh-old)
+	RestoreDone(ctx context.Context, dir string, mounts []svcMount) error                    // räumt .pdh-old nach erfolgreichem Start auf
+	Trusted(ctx context.Context, files []string) (string, error)                             // "" = vertrauenswürdig, sonst der Grund
+	ComposeConfig(ctx context.Context, c svcContainer) (svcComposeCfg, error)
+	ImageID(ctx context.Context, ref string) (string, error)
+	ImageLabel(ctx context.Context, ref, label string) (string, error)
 	ComposeUp(ctx context.Context, c svcContainer) error
 	RunScript(ctx context.Context, script string, env map[string]string) (string, error)
 	HTTPGet(ctx context.Context, url string) (int, string, error)
@@ -118,6 +125,14 @@ type svcOps interface {
 	OllamaInstall(ctx context.Context, archive, prefix string) error
 	OllamaRestore(ctx context.Context, dir, prefix string) error
 	Systemctl(ctx context.Context, args ...string) (string, error)
+}
+
+// svcComposeCfg: Auszug aus "docker compose config": Image des Dienstes und der Rest der wirksamen Konfiguration
+// (kanonisches JSON ohne dieses Feld, nur zum Vergleichen – wird nie ausgegeben).
+type svcComposeCfg struct {
+	Image string
+	Rest  string
+	Deps  []string // Dienste, von denen dieser abhängt und die Daten halten (Datenbanken), sowie Dienste, die ein Volume teilen
 }
 
 // svcRelease: ein GitHub-Release (Ollama).
@@ -153,8 +168,10 @@ type svcPrev struct {
 	Backup  string    `json:"backup"`   // Ordner der Sicherung
 	Art     string    `json:"art"`
 	At      time.Time `json:"at"`
-	To      string    `json:"to"`   // Version, die danach lief
-	File    string    `json:"file"` // geänderte Compose-Datei (Sicherung: compose.bak)
+	To      string    `json:"to"`     // Version, die danach lief
+	File    string    `json:"file"`   // geänderte Compose-Datei (Sicherung: compose.bak)
+	ToKey   string    `json:"to_key"` // Schlüssel des Ziels (Version bzw. digest:…) – bei „Zurück“ als gescheitert vermerkt
+	Keep    string    `json:"keep"`   // pdh-svc-keep/<dienst>:prev
 }
 
 type svcCheckRes struct {
@@ -197,22 +214,31 @@ type svcState struct {
 }
 
 type svcJob struct {
-	ID        string    `json:"id"`
-	Kind      string    `json:"kind"` // update | rollback
-	Service   string    `json:"service"`
-	Art       string    `json:"art"`
-	From      string    `json:"from"`
-	To        string    `json:"to"`
-	ToRef     string    `json:"to_ref"`
-	Step      string    `json:"step"`
-	By        string    `json:"by"`
-	Source    string    `json:"source"`
-	Backup    string    `json:"backup"`
-	Outcome   string    `json:"outcome"`
-	Result    string    `json:"result"`
-	StartedAt time.Time `json:"started_at"`
-	StepAt    time.Time `json:"step_at"`
-	EndedAt   time.Time `json:"ended_at"`
+	ID        string      `json:"id"`
+	Kind      string      `json:"kind"` // update | rollback
+	Service   string      `json:"service"`
+	Art       string      `json:"art"`
+	From      string      `json:"from"`
+	To        string      `json:"to"`
+	ToRef     string      `json:"to_ref"`
+	Step      string      `json:"step"`
+	By        string      `json:"by"`
+	Source    string      `json:"source"`
+	Backup    string      `json:"backup"`
+	Phase     string      `json:"phase"`         // "" | gesichert | getauscht – ab „gesichert“ übernimmt der Wiederanlauf den Rückfall
+	FromRef   string      `json:"from_ref"`      // alte Image-Angabe (Text)
+	FromID    string      `json:"from_id"`       // alte Image-ID
+	Keep      string      `json:"keep"`          // behaltenes altes Image
+	File      string      `json:"file"`          // geänderte Compose-Datei
+	Prefix    string      `json:"prefix"`        // Ollama: Ordner des Programms
+	ToText    string      `json:"to_text"`       // Image-Text der Zielversion (so steht er in der Compose-Datei)
+	Note      string      `json:"note"`          // Hinweis auf nicht gesicherte Daten – steht in jeder Meldung
+	Svc       *svcService `json:"svc,omitempty"` // Dienst zum Zeitpunkt des Starts (für den Wiederanlauf nach einem Neustart)
+	Outcome   string      `json:"outcome"`
+	Result    string      `json:"result"`
+	StartedAt time.Time   `json:"started_at"`
+	StepAt    time.Time   `json:"step_at"`
+	EndedAt   time.Time   `json:"ended_at"`
 }
 
 func (j svcJob) open() bool { return j.ID != "" && j.Outcome == "" }
@@ -230,6 +256,14 @@ type svcRuntime struct {
 	statAt              time.Time
 	statSvcs            []svcService
 	logDay              string
+	confMu              sync.Mutex
+	conf                map[string]svcConfirm
+}
+
+// svcConfirm: ein Einmal-Token, das der Agent bei einer Rückfrage ausgibt (gebunden an Aktion, Dienst und Ziel).
+type svcConfirm struct {
+	Kind, Service, Target string
+	Exp                   time.Time
 }
 
 func svcStateFile() string { return filepath.Join(drStateDir(), "svc-state.json") }
@@ -291,15 +325,17 @@ func (a *updateAgent) svcStateUpdate(fn func(*svcState)) {
 	}
 }
 
-func (a *updateAgent) svcPutJob(j svcJob) {
+func (a *updateAgent) svcPutJob(j svcJob) error {
 	a.svc.saveMu.Lock()
 	defer a.svc.saveMu.Unlock()
 	a.svc.mu.Lock()
 	a.svc.job = j
 	a.svc.mu.Unlock()
-	if err := a.writeState(svcJobFile(), j); err != nil {
+	err := a.writeState(svcJobFile(), j)
+	if err != nil {
 		log.Printf("zusatzdienste: svc-job.json nicht gespeichert: %v", err)
 	}
+	return err
 }
 
 // svcLoad: beim Start des Agenten. Ein offener Auftrag lässt sich nicht fortsetzen (die Schritte laufen in einem
@@ -322,6 +358,13 @@ func (a *updateAgent) svcLoad() {
 	var j svcJob
 	if err := json.Unmarshal(b, &j); err != nil {
 		log.Printf("zusatzdienste: svc-job.json nicht lesbar: %v", err)
+		return
+	}
+	if j.open() && j.Phase != "" && j.Svc != nil {
+		// Der Agent wurde mitten im Austausch beendet: svcResume stellt die vorige Version wieder her.
+		a.svc.mu.Lock()
+		a.svc.job = j
+		a.svc.mu.Unlock()
 		return
 	}
 	if j.open() {

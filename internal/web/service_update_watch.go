@@ -166,7 +166,8 @@ func svuNorm(s string) string {
 }
 
 // svuUpdateFor: steht für den eingebundenen Dienst „name“ (Seite „Dienste“) ein Update bereit? Nur Namen mit
-// mindestens drei Zeichen zählen; Treffer in beide Richtungen („Grafana Statistik“ ↔ „grafana“).
+// mindestens drei Zeichen zählen; der Name muss genau dem Titel oder dem Container-Namen entsprechen
+// (keine Teiltreffer: „Grafana Statistik“ ist nicht „grafana“).
 func (h *Handler) svuUpdateFor(name string) bool {
 	pending, _ := h.svuPending.Load().([]string)
 	n := svuNorm(name)
@@ -174,7 +175,7 @@ func (h *Handler) svuUpdateFor(name string) bool {
 		return false
 	}
 	for _, p := range pending {
-		if len(p) >= 3 && (strings.Contains(n, p) || strings.Contains(p, n)) {
+		if len(p) >= 3 && n == p {
 			return true
 		}
 	}

@@ -306,6 +306,18 @@ func svcStart(t *testing.T, a *updateAgent, req svcStartReq) (svcJob, error) {
 	return a.svcStart(context.Background(), req)
 }
 
+// svcStartForce fragt erst, nimmt das Token der Rückfrage und bestätigt damit.
+func svcStartForce(t *testing.T, a *updateAgent, req svcStartReq) (svcJob, error) {
+	t.Helper()
+	j, err := svcStart(t, a, req)
+	var nc *svcNeedConfirm
+	if !errors.As(err, &nc) {
+		return j, err
+	}
+	req.Force, req.Token = true, nc.Token
+	return svcStart(t, a, req)
+}
+
 func TestSvcUpdateComposeOK(t *testing.T) {
 	a, f, _, _ := svcSetup(t)
 	_, _ = a.svcCheck(context.Background(), true)
@@ -321,7 +333,7 @@ func TestSvcUpdateComposeOK(t *testing.T) {
 	}
 	// Reihenfolge: Pull, Stop, Backup, WriteFile (compose.bak, Datei), ComposeUp
 	order := strings.Join(f.calls, "|")
-	for _, want := range []string{"Pull n8nio/n8n:1.71.0", "Stop pdh-admin-n8n", "Backup /var/lib/pdh/svc-backup/pdh-admin-n8n/", "ComposeUp pdh-admin-n8n"} {
+	for _, want := range []string{"Pull n8nio/n8n@sha256:aaaa", "Stop pdh-admin-n8n", "Backup /var/lib/pdh/svc-backup/pdh-admin-n8n/", "ComposeUp pdh-admin-n8n"} {
 		if !strings.Contains(order, want) {
 			t.Errorf("fehlt %q in %s", want, order)
 		}
@@ -333,10 +345,6 @@ func TestSvcUpdateComposeOK(t *testing.T) {
 	e := st.Services["pdh-admin-n8n"]
 	if e.Previous == nil || e.Previous.Version != "1.70.0" || e.Previous.File == "" || e.LastRun == nil || !e.LastRun.OK {
 		t.Errorf("Zustand: %+v", e)
-	}
-	// die Sicherung der Compose-Datei liegt im Sicherungsordner
-	if _, ok := f.files[e.Previous.Backup+"/compose.bak"]; !ok {
-		t.Error("compose.bak fehlt")
 	}
 	// Sperre frei
 	if h := a.lockHolder(); h != "" {
@@ -429,7 +437,7 @@ func TestSvcMajorNeedsConfirm(t *testing.T) {
 	if f.called("Stop") != 0 {
 		t.Error("vor der Bestätigung nichts tun")
 	}
-	j, err := svcStart(t, a, svcStartReq{Kind: svcKindUpdate, Service: "pdh-admin-n8n", Version: "2.0.0", By: "Test", Force: true})
+	j, err := svcStartForce(t, a, svcStartReq{Kind: svcKindUpdate, Service: "pdh-admin-n8n", Version: "2.0.0", By: "Test"})
 	if err != nil || j.Outcome != svcOutOK {
 		t.Fatalf("%v %q", err, j.Outcome)
 	}
@@ -493,7 +501,7 @@ func TestSvcRollback(t *testing.T) {
 	if _, err := svcStart(t, a, svcStartReq{Kind: svcKindRollback, Service: "pdh-admin-n8n", Version: "1.69.0", Force: true}); !errors.Is(err, errSvcTarget) {
 		t.Errorf("anderes Ziel: %v", err)
 	}
-	j, err := svcStart(t, a, svcStartReq{Kind: svcKindRollback, Service: "pdh-admin-n8n", Version: "1.70.0", Force: true})
+	j, err := svcStartForce(t, a, svcStartReq{Kind: svcKindRollback, Service: "pdh-admin-n8n", Version: "1.70.0"})
 	if err != nil || j.Outcome != svcOutRollback {
 		t.Fatalf("%v %q %s", err, j.Outcome, j.Result)
 	}
@@ -522,14 +530,14 @@ func TestSvcMovingTagUpdateAndRevert(t *testing.T) {
 	src.digests["n8nio/n8n:latest"] = "sha256:bbbbbbbbbbbbbbbbbbbb"
 	f.badUps = 1
 	_, _ = a.svcCheck(context.Background(), true)
-	j, err := svcStart(t, a, svcStartReq{Kind: svcKindUpdate, Service: "pdh-admin-n8n", Version: "digest:bbbbbbbbbbbb", Force: true})
+	j, err := svcStartForce(t, a, svcStartReq{Kind: svcKindUpdate, Service: "pdh-admin-n8n", Version: "digest:bbbbbbbbbbbb"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if j.Outcome != svcOutBack {
 		t.Fatalf("%q %s", j.Outcome, j.Result)
 	}
-	if f.called("TagImage sha256:old n8nio/n8n:latest") != 1 {
+	if f.called("TagImage pdh-svc-keep/pdh-admin-n8n:prev n8nio/n8n:latest") != 1 {
 		t.Errorf("alter Stand wieder auf den Tag legen: %v", f.calls)
 	}
 	if strings.Contains(strings.Join(f.calls, "|"), "WriteFile /srv/admin/docker-compose.yml") {
@@ -571,7 +579,7 @@ func TestSvcScriptFailsReverts(t *testing.T) {
 
 func TestSvcCodeServer(t *testing.T) {
 	a, f, src, now := newSvcAgent(t)
-	f.cs["pdh-codeserver"] = &svcContainer{Name: "pdh-codeserver", Image: "pdh-codeserver:local", Running: true, HostNet: true, RestartPolicy: "unless-stopped",
+	f.cs["pdh-codeserver"] = &svcContainer{Name: "pdh-codeserver", Image: "pdh-codeserver:local", ImageID: "sha256:old", Running: true, HostNet: true, RestartPolicy: "unless-stopped",
 		Cmd:    []string{"--bind-addr", "127.0.0.1:8443"},
 		Mounts: []svcMount{{Type: "bind", Source: "/home/pdh/pdh", Dest: "/workspace/pdh", RW: true}, {Type: "volume", Name: "pdh_codeserver", Source: "/var/lib/docker/volumes/pdh_codeserver/_data", Dest: "/data", RW: true}}}
 	f.exec["pdh-codeserver"] = "4.96.4 abc123 with Code 1.96.4\n"
@@ -654,12 +662,12 @@ func TestSvcAutoSwitchAndKarenz(t *testing.T) {
 	src.tags["n8nio/n8n"] = []svcTag{{Name: "1.70.0"}, {Name: "1.71.0", Updated: now.Add(-2 * 24 * time.Hour)}}
 	_, _ = a.svcCheck(context.Background(), true)
 	// Schalter aus (neu erkannter Container): nichts
-	if res := a.svcWindowRun(context.Background()); res != "" || f.called("ComposeUp") != 0 {
+	if res := a.svcWindowRun(context.Background(), a.now().Add(3*time.Hour)); res != "" || f.called("ComposeUp") != 0 {
 		t.Fatalf("Schalter aus: %q", res)
 	}
 	a.svcStateUpdate(func(s *svcState) { e := a.svcEntryOf(s, "pdh-admin-n8n"); e.Auto, e.AutoSet = true, true })
 	// Schalter an, aber erst 2 Tage alt: nichts
-	if res := a.svcWindowRun(context.Background()); res != "" || f.called("ComposeUp") != 0 {
+	if res := a.svcWindowRun(context.Background(), a.now().Add(3*time.Hour)); res != "" || f.called("ComposeUp") != 0 {
 		t.Fatalf("Karenz: %q", res)
 	}
 	if it := svcView1(t, a, "pdh-admin-n8n"); !it.Waiting || !it.Auto {
@@ -668,7 +676,7 @@ func TestSvcAutoSwitchAndKarenz(t *testing.T) {
 	// 1 Tag später (genau 3 Tage): einspielen
 	*now = now.Add(24 * time.Hour)
 	a.svc.checkAt = time.Time{}
-	res := a.svcWindowRun(context.Background())
+	res := a.svcWindowRun(context.Background(), a.now().Add(3*time.Hour))
 	if !strings.Contains(res, "ok") || f.called("ComposeUp") != 1 {
 		t.Fatalf("Automatik: %q %v", res, f.calls)
 	}
@@ -679,7 +687,7 @@ func TestSvcAutoNeverMajorNorFailed(t *testing.T) {
 	src.tags["n8nio/n8n"] = []svcTag{{Name: "1.70.0"}, {Name: "2.0.0", Updated: now.Add(-30 * 24 * time.Hour)}}
 	a.svcStateUpdate(func(s *svcState) { e := a.svcEntryOf(s, "pdh-admin-n8n"); e.Auto, e.AutoSet = true, true })
 	_, _ = a.svcCheck(context.Background(), true)
-	if res := a.svcWindowRun(context.Background()); res != "" || f.called("Stop") != 0 {
+	if res := a.svcWindowRun(context.Background(), a.now().Add(3*time.Hour)); res != "" || f.called("Stop") != 0 {
 		t.Fatalf("Hauptversion nur per Knopf: %q", res)
 	}
 	// Nebenversion, aber schon einmal gescheitert: nie von selbst wieder
@@ -687,7 +695,7 @@ func TestSvcAutoNeverMajorNorFailed(t *testing.T) {
 	a.svcStateUpdate(func(s *svcState) { svcMarkFailed(a.svcEntryOf(s, "pdh-admin-n8n"), "1.71.0", "Test", *now) })
 	a.svc.checkAt = time.Time{}
 	_, _ = a.svcCheck(context.Background(), true)
-	if res := a.svcWindowRun(context.Background()); res != "" || f.called("Stop") != 0 {
+	if res := a.svcWindowRun(context.Background(), a.now().Add(3*time.Hour)); res != "" || f.called("Stop") != 0 {
 		t.Fatalf("gescheiterte Version: %q", res)
 	}
 	// der Knopf darf (mit Rückfrage)
@@ -711,7 +719,7 @@ func TestSvcAutoSkipsWhenLockBusy(t *testing.T) {
 	rel, _ := a.lockTryExclusive(lockPDH)
 	defer rel()
 	_, _ = a.svcCheck(context.Background(), true)
-	if res := a.svcWindowRun(context.Background()); res != "" || f.called("Stop") != 0 {
+	if res := a.svcWindowRun(context.Background(), a.now().Add(3*time.Hour)); res != "" || f.called("Stop") != 0 {
 		t.Errorf("Sperre belegt: %q", res)
 	}
 }

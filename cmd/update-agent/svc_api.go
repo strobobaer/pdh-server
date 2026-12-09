@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"pdh/internal/ha"
 )
 
 // Prune löscht die älteren Sicherungsordner eines Dienstes (die neuesten keep bleiben).
@@ -28,6 +30,7 @@ type svcStartBody struct {
 	Service string `json:"service"`
 	Version string `json:"version"`
 	Force   bool   `json:"force"`
+	Token   string `json:"token"` // Einmal-Token aus der Rückfrage des Agenten (ohne gültiges Token gilt force nicht)
 	By      string `json:"by"`
 	Auto    bool   `json:"auto"`
 }
@@ -68,12 +71,12 @@ func (a *updateAgent) svcStartKind(w http.ResponseWriter, r *http.Request, kind 
 	defer cancel()
 	by := cfdCleanBy(body.By)
 	j, err := a.svcStart(ctx, svcStartReq{Kind: kind, Service: strings.TrimSpace(body.Service), Version: strings.TrimSpace(body.Version),
-		By: by, Source: srcButton, Force: body.Force})
+		By: by, Source: srcButton, Force: body.Force, Token: strings.TrimSpace(body.Token)})
 	var nc *svcNeedConfirm
 	var lb *lockBusyError
 	switch {
 	case errors.As(err, &nc):
-		writeUpdateJSON(w, http.StatusConflict, map[string]any{"ok": false, "confirm": true, "error": nc.Reason})
+		writeUpdateJSON(w, http.StatusConflict, map[string]any{"ok": false, "confirm": true, "error": nc.Reason, "token": nc.Token})
 	case errors.As(err, &lb):
 		cfdRefuse(w, http.StatusLocked, lb.Msg)
 	case errors.Is(err, errSvcTarget), errors.Is(err, errSvcNoPrev):
@@ -135,17 +138,30 @@ func (a *updateAgent) svcRoutes(mux *http.ServeMux) {
 
 // ── Wartungsfenster ───────────────────────────────────────────────────────
 
+// svcWindowEnd: Ende des Wartungsfensters. Die Einstellungen kennen nur „spätestens beginnen bis“ (Latest); das gilt
+// hier als Ende, solange es noch aussteht, sonst gelten 3 Stunden ab jetzt.
+func svcWindowEnd(w ha.Window, now time.Time) time.Time {
+	if t, err := time.Parse("15:04", w.Latest); err == nil {
+		end := time.Date(now.Year(), now.Month(), now.Day(), t.Hour(), t.Minute(), 0, 0, now.Location())
+		if end.After(now) {
+			return end
+		}
+	}
+	return now.Add(3 * time.Hour)
+}
+
 // svcWindowKick: im Wartungsfenster die fälligen Updates der Zusatzdienste nacheinander einspielen (im Hintergrund,
 // damit die Schleife des Ausfallschutzes nicht blockiert).
-func (a *updateAgent) svcWindowKick() {
+func (a *updateAgent) svcWindowKick(w ha.Window) {
 	if !a.svc.winRunning.CompareAndSwap(false, true) {
 		return
 	}
+	deadline := svcWindowEnd(w, a.now())
 	go func() {
 		defer a.svc.winRunning.Store(false)
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Hour)
+		ctx, cancel := context.WithDeadline(context.Background(), deadline)
 		defer cancel()
-		if res := a.svcWindowRun(ctx); res != "" {
+		if res := a.svcWindowRun(ctx, deadline); res != "" {
 			a.windowUpdate(func(s *windowState) {
 				if s.LastResult != "" {
 					s.LastResult += " · "
@@ -158,7 +174,7 @@ func (a *updateAgent) svcWindowKick() {
 
 // svcWindowRun: nur Dienste mit eingeschaltetem Schalter, nur Nebenversionen und Korrekturen, frühestens 3 Tage nach
 // Erscheinen, nie eine als gescheitert vermerkte Version. Gibt eine Zusammenfassung zurück ("" = nichts getan).
-func (a *updateAgent) svcWindowRun(ctx context.Context) string {
+func (a *updateAgent) svcWindowRun(ctx context.Context, deadline time.Time) string {
 	if ok, _, _ := a.svcAvailable(ctx); !ok {
 		return ""
 	}
@@ -175,6 +191,12 @@ func (a *updateAgent) svcWindowRun(ctx context.Context) string {
 		if ctx.Err() != nil {
 			break
 		}
+		// Vor jedem einzelnen Auftrag neu prüfen: Fenster noch offen (Restzeit), Schalter des Dienstes noch an.
+		if deadline.Sub(a.now()) < svcWinMinLeft {
+			a.svcLogOnce("Zusatzdienste im Wartungsfenster ausgelassen: das Fenster endet bald")
+			break
+		}
+		_, st = a.svcSnapshot()
 		e := st.Services[s.Key]
 		if s.Art == svcArtReportOn || !svcAutoOn(e, s.Art) || !s.C.Running {
 			continue
@@ -183,7 +205,7 @@ func (a *updateAgent) svcWindowRun(ctx context.Context) string {
 		if v.AutoTarget == "" || v.Waiting || (v.Failed != nil && v.Failed.Version == v.AutoTarget) {
 			continue
 		}
-		j, js, release, err := a.svcPrepare(ctx, svcStartReq{Kind: svcKindUpdate, Service: s.Key, Version: v.AutoTarget, By: "Wartungsfenster", Source: srcWindow})
+		j, js, release, err := a.svcPrepare(ctx, svcStartReq{Kind: svcKindUpdate, Service: s.Key, Version: v.AutoTarget, By: "Wartungsfenster", Source: srcWindow, Deadline: deadline})
 		if err != nil {
 			var lb *lockBusyError
 			if errors.As(err, &lb) {
