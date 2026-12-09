@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -162,11 +163,14 @@ func TestConstructionInfraPaths(t *testing.T) {
 			t.Errorf("%s: HTTP %d %q, erwartet %d mit %q", name, rec.Code, strings.TrimSpace(body), code, text)
 		}
 	}
+	// Der Datenblock pdh-boot trägt nur die festen Texte der Skripte (auf jeder Seite gleich, z. B.
+	// „Für IT-Geräte fehlt dir das Recht.“) und zählt nicht als Inhalt der Seite.
+	bootRe := regexp.MustCompile(`(?s)<script id="pdh-boot"[^>]*>.*?</script>`)
 	lacks := func(name string, rec *httptest.ResponseRecorder, texts ...string) {
 		t.Helper()
+		b := bootRe.ReplaceAllString(rec.Body.String(), "")
 		for _, s := range texts {
-			if i := strings.Index(rec.Body.String(), s); i >= 0 {
-				b := rec.Body.String()
+			if i := strings.Index(b, s); i >= 0 {
 				t.Errorf("%s: enthält %q (…%s…)", name, s, b[max(0, i-80):min(len(b), i+len(s)+40)])
 			}
 		}
