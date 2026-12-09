@@ -24,16 +24,61 @@
   <div id="user-menu" class="win11-menu ft-user-menu" style="display:none"><a href="#" class="menu-item" data-app-install hidden><i class="ti ti-download"></i>{{t "Als App installieren"}}</a>{{template "ui-usermenu-items" .}}<div class="ft-lang">{{template "lang-switch"}}</div></div>
 </div>{{end}}
 
-{{/* Zeit manuell erfassen (Vorlage Aktion, Entwurf 11.9): dieselben Felder wie das Formular
-     auf /time; pdh-frame.js schickt es an /time/manual-web. Nicht am Terminal. */}}
-{{define "frame-time-manual"}}{{if not .IsSystemUser}}<dialog class="frame-dialog ft-time" id="frame-time-manual" aria-label="{{t "Zeit manuell erfassen"}}" data-edit-keep>
-  <form method="dialog" class="ft-time-form" data-time-manual>
-    <h2>{{t "Zeit manuell erfassen"}}</h2>
-    <label>{{t "Von"}}<input type="datetime-local" name="started_at" required></label>
-    <label>{{t "Bis"}}<input type="datetime-local" name="ended_at" required></label>
-    <input type="hidden" name="target_kind" value="other">
-    <label>{{t "Woran gearbeitet?"}}<input type="text" name="description" maxlength="200" required placeholder="{{t "z. B. Schichtübergabe"}}"></label>
-    <div class="frame-dialog-bar"><button type="button" class="btn" data-time-close>{{t "Abbrechen"}}</button><button type="submit" class="btn btn-primary">{{t "Buchen"}}</button></div>
+{{/* Zeit manuell erfassen (Vorlage Aktion, Entwurf 11.9; 0.82.142 Entwurf 2026-12-09-zeit-manuell):
+     Tag mit eigenen Einträgen und freien Zeiten (GET /time/day), große Uhrzeitfelder, Grobauswahl
+     Vorgang/Anlage/Fuhrpark/IT/Sonstiges. pdh-time-manual.js füllt die versteckten Felder und schickt
+     sie an /time/manual-web; das Fenster bleibt danach offen. Nicht am Terminal. */}}
+{{define "frame-time-manual"}}{{if not .IsSystemUser}}<dialog class="frame-dialog ft-time" id="frame-time-manual" aria-labelledby="ftm-h" data-edit-keep>
+  <form method="dialog" class="ft-time-form" data-time-manual novalidate>
+    <div class="ft-head"><h2 id="ftm-h">{{t "Zeit manuell erfassen"}}</h2><button type="button" class="ft-x" data-time-close aria-label="{{t "Schließen"}}" title="{{t "Schließen"}}"><i class="ti ti-x" aria-hidden="true"></i></button></div>
+    <section class="ft-sec" aria-labelledby="ftm-l-day">
+      <div class="ft-lbl" id="ftm-l-day">{{t "Tag"}}</div>
+      <div class="ft-days" data-ftm-days></div>
+    </section>
+    <section class="ft-sec" aria-labelledby="ftm-l-ent">
+      <div class="ft-lbl" id="ftm-l-ent">{{t "Deine Einträge an diesem Tag"}}</div>
+      <div class="ft-track" data-ftm-track></div>
+      <div class="ft-axis" data-ftm-axis aria-hidden="true"></div>
+      <div class="ft-rows" data-ftm-rows><div class="ft-empty">{{t "Lädt …"}}</div></div>
+      <div class="ft-chips" data-ftm-free></div>
+    </section>
+    <section class="ft-sec" aria-labelledby="ftm-l-time">
+      <div class="ft-lbl" id="ftm-l-time">{{t "Zeit"}}</div>
+      <div class="ft-times">
+        <div class="ft-tf"><label for="ftm-from">{{t "Von"}}</label><div><button type="button" class="ft-st" data-ftm-step="from:-15" aria-label="{{t "Von 15 Minuten früher"}}"><i class="ti ti-minus" aria-hidden="true"></i></button><input class="ft-tb" id="ftm-from" inputmode="numeric" autocomplete="off" maxlength="5" aria-describedby="ftm-hint"><button type="button" class="ft-st" data-ftm-step="from:15" aria-label="{{t "Von 15 Minuten später"}}"><i class="ti ti-plus" aria-hidden="true"></i></button></div></div>
+        <i class="ti ti-arrow-right ft-arrow" aria-hidden="true"></i>
+        <div class="ft-tf"><label for="ftm-to">{{t "Bis"}}</label><div><button type="button" class="ft-st" data-ftm-step="to:-15" aria-label="{{t "Bis 15 Minuten früher"}}"><i class="ti ti-minus" aria-hidden="true"></i></button><input class="ft-tb" id="ftm-to" inputmode="numeric" autocomplete="off" maxlength="5" aria-describedby="ftm-hint"><button type="button" class="ft-st" data-ftm-step="to:15" aria-label="{{t "Bis 15 Minuten später"}}"><i class="ti ti-plus" aria-hidden="true"></i></button></div></div>
+        <div class="ft-dur" data-ftm-dur aria-live="polite"></div>
+      </div>
+      <div class="ft-hint" id="ftm-hint">{{t "Tippen geht auch: „730“ wird 07:30, „1615“ wird 16:15."}}</div>
+      <div class="ft-chips"><span class="ft-hint">{{t "Schnell"}}</span><button type="button" class="ft-chip" data-ftm-quick="15">15 min</button><button type="button" class="ft-chip" data-ftm-quick="30">30 min</button><button type="button" class="ft-chip" data-ftm-quick="60">1 h</button><button type="button" class="ft-chip" data-ftm-quick="120">2 h</button><button type="button" class="ft-chip" data-ftm-quick="now">{{t "bis jetzt"}}</button></div>
+      <div class="ft-warn" data-ftm-warn role="alert" hidden></div>
+    </section>
+    <input type="hidden" name="started_at"><input type="hidden" name="ended_at"><input type="hidden" name="target_kind"><input type="hidden" name="ref_type"><input type="hidden" name="ref_id"><input type="hidden" name="it_asset_id"><input type="hidden" name="infrastructure_id"><input type="hidden" name="ref_title">
+    <section class="ft-sec" aria-labelledby="ftm-l-what">
+      <div class="ft-lbl" id="ftm-l-what">{{t "Woran gearbeitet?"}}</div>
+      <div class="ft-seg" role="radiogroup" aria-labelledby="ftm-l-what">
+        <button type="button" role="radio" aria-checked="true" data-ftm-kind="ref"><i class="ti ti-stack-2" aria-hidden="true"></i><span>{{t "Vorgang"}}</span></button>
+        <button type="button" role="radio" aria-checked="false" data-ftm-kind="plant"><i class="ti ti-building-factory-2" aria-hidden="true"></i><span>{{t "Anlage"}}</span></button>
+        <button type="button" role="radio" aria-checked="false" data-ftm-kind="fleet"><i class="ti ti-forklift" aria-hidden="true"></i><span>{{t "Fuhrpark"}}</span></button>
+        <button type="button" role="radio" aria-checked="false" data-ftm-kind="it"><i class="ti ti-device-desktop" aria-hidden="true"></i><span>{{t "IT"}}</span></button>
+        <button type="button" role="radio" aria-checked="false" data-ftm-kind="other"><i class="ti ti-dots" aria-hidden="true"></i><span>{{t "Sonstiges"}}</span></button>
+      </div>
+      <div class="ft-pane" data-ftm-pane="ref">
+        <div class="ft-search"><i class="ti ti-search" aria-hidden="true"></i><input type="search" class="ft-q" data-ftm-q="ref" autocomplete="off" placeholder="{{t "Vorgang suchen (Nummer, Titel)"}}" aria-label="{{t "Vorgang suchen (Nummer, Titel)"}}"></div>
+        <div class="ft-list" data-ftm-list="ref"></div>
+      </div>
+      <div class="ft-pane" data-ftm-pane="plant" hidden>{{template "infra-tree-picker" (dict "TargetID" "ftm-plant-id" "SelectedLabelID" "ftm-plant-label" "Label" (t "Anlage") "Name" "ftm_plant" "Required" true "PathLabel" true "Lazy" true)}}</div>
+      <div class="ft-pane" data-ftm-pane="fleet" hidden>{{template "infra-tree-picker" (dict "TargetID" "ftm-fleet-id" "SelectedLabelID" "ftm-fleet-label" "Label" (t "Fuhrpark") "Name" "ftm_fleet" "Required" true "PathLabel" true "Lazy" true "Types" (infraGroupTypes "fleet") "EmptyLabel" (t "Kein Fahrzeug gewählt") "EmptyTree" (t "Kein Fahrzeug oder Anhänger angelegt."))}}</div>
+      <div class="ft-pane" data-ftm-pane="it" hidden>
+        <div class="ft-search"><i class="ti ti-search" aria-hidden="true"></i><input type="search" class="ft-q" data-ftm-q="it" autocomplete="off" placeholder="{{t "IT-Gerät suchen"}}" aria-label="{{t "IT-Gerät suchen"}}"></div>
+        <div class="ft-list" data-ftm-list="it"></div>
+      </div>
+      <label class="ft-note-l" for="ftm-note" data-ftm-note-label>{{t "Notiz (optional)"}}</label>
+      <input class="form-input ft-note" id="ftm-note" name="description" maxlength="200" autocomplete="off" placeholder="{{t "z. B. Ölwechsel, Schichtübergabe"}}">
+    </section>
+    <div class="ft-msg" data-ftm-msg aria-live="polite"></div>
+    <div class="frame-dialog-bar"><button type="button" class="btn" data-ftm-undo hidden><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{t "Rückgängig"}}</button><button type="button" class="btn" data-time-close>{{t "Abbrechen"}}</button><button type="submit" class="btn btn-primary" data-ftm-book>{{t "Buchen"}}</button></div>
   </form>
 </dialog>{{end}}{{end}}
 

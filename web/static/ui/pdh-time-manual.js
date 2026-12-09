@@ -1,0 +1,468 @@
+// Fenster „Zeit manuell erfassen“ im neuen Rahmen (0.82.142, Entwurf 2026-12-09-zeit-manuell).
+// Zeigt die eigenen Einträge des Tages und freie Zeiten (GET /time/day), große Uhrzeitfelder und die
+// Grobauswahl Vorgang / Anlage / Fuhrpark / IT / Sonstiges. Gebucht wird über POST /time/manual-web ohne
+// Neuladen; „Rückgängig“ löscht die gerade gebuchte Zeile (Kennung aus X-PDH-Time-Id). Die Seite lädt
+// erst beim Schließen neu – und nur, wenn gebucht wurde. Texte über pdhT (pdh-boot), keine festen Farben.
+(function () {
+  'use strict';
+  var T = function (k) { return typeof window !== 'undefined' && typeof window.pdhT === 'function' ? window.pdhT(k) : k; };
+  var DAY_MIN = 24 * 60;
+  var STEP = 15;
+
+  // ── Rechnen (ohne Seite; im Test mit Node geprüft) ─────────────
+  // parseTime: „730“ → 450, „7“ → 420, „1615“ → 975, „7:5“ → 425; ungültig → null
+  function parseTime(s) {
+    s = String(s == null ? '' : s).trim();
+    if (!s) return null;
+    var h, m;
+    var p = s.match(/^(\d{1,2})\s*[:.,h]\s*(\d{1,2})$/);
+    if (p) { h = +p[1]; m = +p[2]; } else {
+      var d = s.replace(/\D/g, '');
+      if (!d || d.length > 4 || d.length !== s.replace(/\s/g, '').length) return null;
+      if (d.length <= 2) { h = +d; m = 0; } else { h = +d.slice(0, -2); m = +d.slice(-2); }
+    }
+    if (h > 23 || m > 59) return null;
+    return h * 60 + m;
+  }
+  function two(n) { return (n < 10 ? '0' : '') + n; }
+  function fmt(min) { return two(Math.floor(min / 60)) + ':' + two(min % 60); }
+  function durText(min) {
+    var h = Math.floor(min / 60), m = min % 60, out = [];
+    if (h) out.push(T('%d h').replace('%d', h));
+    if (m || !h) out.push(T('%d min').replace('%d', m));
+    return out.join(' ');
+  }
+  // overlaps: halboffene Strecken [a, b); b null = offen (läuft)
+  function overlaps(busy, from, to) {
+    return (busy || []).some(function (b) { var end = b[1] == null ? Infinity : b[1]; return from < end && to > b[0]; });
+  }
+  // pickGap: Antippen eines freien Bereichs setzt Von und Bis genau auf den ganzen Bereich
+  function pickGap(gap) { return { from: gap[0], to: gap[1], gap: [gap[0], gap[1]] }; }
+  // firstGap: beim Öffnen und bei Tageswechsel die erste freie Lücke, höchstens 1 h; ohne Lücke 07:30–08:30
+  function firstGap(free) {
+    var g = (free || [])[0];
+    if (!g) return { from: 450, to: 510, gap: null };
+    return { from: g.from_min, to: Math.min(g.to_min, g.from_min + 60), gap: [g.from_min, g.to_min] };
+  }
+  // quickTo: Schnellwahl (Minuten oder 'now'); in einem gewählten freien Bereich bleibt Bis darin
+  function quickTo(from, d, gap, nowMin) {
+    var to = d === 'now' ? nowMin : from + d;
+    if (gap && from >= gap[0] && from < gap[1] && d !== 'now') to = Math.min(to, gap[1]);
+    return Math.max(0, Math.min(DAY_MIN - 1, to));
+  }
+  function clampMin(m) { return Math.max(0, Math.min(DAY_MIN - 1, m)); }
+  // gaps: freie Bereiche aus der Antwort als [von, bis]
+  function gaps(day) { return ((day && day.free) || []).map(function (g) { return [g.from_min, g.to_min]; }); }
+  // addDays: Datum „JJJJ-MM-TT“ plus n Tage (Kalender, unabhängig von der Zeitzone des Geräts)
+  function addDays(iso, n) {
+    var p = iso.split('-'), t = Date.UTC(+p[0], +p[1] - 1, +p[2]) + n * 86400000;
+    return new Date(t).toISOString().slice(0, 10);
+  }
+  function weekday(iso) { var p = iso.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay(); }
+  function monday(iso) { return addDays(iso, -((weekday(iso) + 6) % 7)); }
+
+  var api = { parseTime: parseTime, fmt: fmt, durText: durText, overlaps: overlaps, pickGap: pickGap, firstGap: firstGap,
+    quickTo: quickTo, gaps: gaps, addDays: addDays, monday: monday, open: function () {} };
+  if (typeof window !== 'undefined') window.pdhTimeManual = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (typeof document === 'undefined') return;
+
+  // ── Fenster ────────────────────────────────────────────────────
+  var dlg = null, form = null;
+  var st = null;
+  var seq = 0, qTimer = null;
+  var treeP = null;
+  function $(s) { return form ? form.querySelector(s) : null; }
+  function $$(s) { return form ? [].slice.call(form.querySelectorAll(s)) : []; }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function locale() { try { return typeof PDH_LOCALE !== 'undefined' && PDH_LOCALE ? PDH_LOCALE : 'de-DE'; } catch (e) { return 'de-DE'; } }
+  // heute in Europe/Berlin nach der Serverzeit der Uhr (Kopfzeile), nicht nach der Uhr des Geräts
+  function todayISO() {
+    var c = document.getElementById('pdh-clock');
+    var off = c ? (parseInt(c.dataset.serverMs, 10) || Date.now()) - Date.now() : 0;
+    try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() + off)); } catch (e) { return new Date().toISOString().slice(0, 10); }
+  }
+  function status(kind, msg, why) { if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus(kind, msg, kind === 'error' ? null : 0, why); }
+  function say(msg, bad) {
+    var m = $('[data-ftm-msg]');
+    if (!m) return;
+    m.textContent = msg || '';
+    m.classList.toggle('is-bad', !!bad);
+  }
+
+  function reset() {
+    var today = todayISO();
+    st = { today: today, day: today, data: null, from: 450, to: 510, gap: null, kind: 'ref',
+      sel: { ref: null, plant: null, fleet: null, it: null }, itDenied: false, last: null, lastMsg: '', booked: false, busy: false };
+  }
+
+  // ── Laden ─────────────────────────────────────────────────────
+  function readErr(r) {
+    return r.text().then(function (t) {
+      var j = null; try { j = JSON.parse(t); } catch (e) { j = null; }
+      if (j && j.error) return j.error;
+      return (typeof window.pdhErrText === 'function' && window.pdhErrText(r.status, r.headers.get('Content-Type'), t, r.headers.get('X-PDH-Error'))) || T('Nicht ausgeführt (Fehler %s)').replace('%s', r.status);
+    });
+  }
+  function loadDay(iso, keepTimes) {
+    var my = ++seq;
+    st.day = iso;
+    drawDays();
+    var rows = $('[data-ftm-rows]');
+    if (rows && !st.data) rows.innerHTML = '<div class="ft-empty">' + esc(T('Lädt …')) + '</div>';
+    return fetch('/time/day?d=' + encodeURIComponent(iso), { credentials: 'same-origin', pdhQuiet: true })
+      .then(function (r) {
+        if (!r.ok) return readErr(r).then(function (m) { throw new Error(m); });
+        return r.json();
+      })
+      .then(function (j) {
+        if (my !== seq) return;
+        st.data = j;
+        if (!keepTimes) { var g = firstGap(j.free); st.from = g.from; st.to = g.to; st.gap = g.gap; }
+        draw();
+      })
+      .catch(function (e) {
+        if (my !== seq) return;
+        st.data = null;
+        var m = String(e && e.message || e);
+        say(m, true);
+        status('error', T('Nicht geladen'), m);
+        draw();
+      });
+  }
+
+  // ── Zeichnen ──────────────────────────────────────────────────
+  function drawDays() {
+    var box = $('[data-ftm-days]');
+    if (!box) return;
+    var mon = monday(st.day), fd, fw;
+    try { fd = new Intl.DateTimeFormat(locale(), { weekday: 'short', timeZone: 'UTC' }); fw = new Intl.DateTimeFormat(locale(), { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }); } catch (e) { fd = fw = null; }
+    var yest = addDays(st.today, -1);
+    var nextOff = addDays(mon, 7) > st.today;
+    var html = '<button type="button" class="ft-ib" data-ftm-week="-7" aria-label="' + esc(T('Vorige Woche')) + '" title="' + esc(T('Vorige Woche')) + '"><i class="ti ti-chevron-left" aria-hidden="true"></i></button>';
+    for (var i = 0; i < 7; i++) {
+      var d = addDays(mon, i), p = d.split('-'), dt = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2]));
+      var sub = d === st.today ? T('Heute') : d === yest ? T('Gestern') : '';
+      var future = d > st.today;
+      html += '<button type="button" class="ft-day' + (i > 4 ? ' is-we' : '') + '" data-ftm-day="' + d + '" aria-pressed="' + (d === st.day) + '"' + (future ? ' disabled' : '') +
+        ' aria-label="' + esc((fw ? fw.format(dt) : d) + (sub ? ' – ' + sub : '')) + '"><span>' + esc(fd ? fd.format(dt) : '') + '</span><b>' + (+p[2]) + '.</b><i>' + esc(sub) + '</i></button>';
+    }
+    html += '<button type="button" class="ft-ib" data-ftm-week="7" aria-label="' + esc(T('Nächste Woche')) + '" title="' + esc(T('Nächste Woche')) + '"' + (nextOff ? ' disabled' : '') + '><i class="ti ti-chevron-right" aria-hidden="true"></i></button>';
+    box.innerHTML = html;
+  }
+  function entryEnd(e) { return e.running ? Infinity : e.to_min; }
+  function hits() {
+    if (!st.data) return [];
+    return st.data.entries.filter(function (e) { return st.from < entryEnd(e) && st.to > e.from_min; });
+  }
+  function reason() {
+    if (st.busy) return T('Lädt …');
+    if (!st.data) return T('Nicht geladen');
+    if (st.to <= st.from) return T('Bis liegt vor Von');
+    if (overlaps(st.data.busy, st.from, st.to)) return T('Überschneidung');
+    var note = ($('#ftm-note') || {}).value || '';
+    if (st.kind === 'other') { if (!note.trim()) return T('Bitte beschreiben, woran gearbeitet wurde.'); return ''; }
+    if (st.kind === 'it' && st.itDenied) return T('Für IT-Geräte fehlt dir das Recht.');
+    if (!st.sel[st.kind]) return T('Bitte einen Eintrag aus der Liste wählen.');
+    return '';
+  }
+  function draw() {
+    drawDays();
+    var d = st.data, axis = d ? d.axis : [360, 1080], span = Math.max(1, axis[1] - axis[0]);
+    var pct = function (m) { return Math.max(0, Math.min(100, (m - axis[0]) / span * 100)); };
+    var bad = d ? overlaps(d.busy, st.from, st.to) : false;
+    var H = hits();
+    var track = $('[data-ftm-track]');
+    if (track) {
+      var html = '';
+      gaps(d).forEach(function (g) {
+        html += '<button type="button" class="ft-free-btn" data-ftm-gap="' + g[0] + '-' + g[1] + '" style="left:' + pct(g[0]) + '%;width:' + (pct(g[1]) - pct(g[0])) + '%" aria-label="' +
+          esc(T('Frei – antippen zum Übernehmen') + ': ' + fmt(g[0]) + '–' + fmt(g[1])) + '" title="' + esc(fmt(g[0]) + '–' + fmt(g[1])) + '"><span>' + esc(T('frei')) + '</span></button>';
+      });
+      (d ? d.entries : []).forEach(function (e) {
+        var b = H.indexOf(e) >= 0, a = pct(e.from_min), z = pct(e.to_min);
+        html += '<div class="ft-blk' + (b ? ' is-bad' : '') + (e.running ? ' is-run' : '') + '" style="left:' + a + '%;width:' + Math.max(0.6, z - a) + '%" title="' + esc(e.from + '–' + e.to + ' ' + e.title) + '"><span>' + esc(e.title) + '</span></div>';
+      });
+      if (st.to > st.from) html += '<div class="ft-sel' + (bad ? ' is-bad' : '') + '" style="left:' + pct(st.from) + '%;width:' + Math.max(0, pct(st.to) - pct(st.from)) + '%"></div>';
+      track.innerHTML = html;
+    }
+    var ax = $('[data-ftm-axis]');
+    if (ax) {
+      var stepH = span > 12 * 60 ? 6 : 3, t = '';
+      for (var h = Math.ceil(axis[0] / 60); h * 60 <= axis[1]; h++) if (h % stepH === 0 || h * 60 === axis[0] || h * 60 === axis[1]) t += '<span style="left:' + pct(h * 60) + '%">' + two(h) + ':00</span>';
+      ax.innerHTML = t;
+    }
+    var rows = $('[data-ftm-rows]');
+    if (rows && d) {
+      rows.innerHTML = d.entries.length ? d.entries.map(function (e) {
+        var b = H.indexOf(e) >= 0;
+        var when = e.running ? T('seit') + ' ' + e.from + ' (' + (e.terminal ? T('Terminal') : T('läuft')) + ')' : e.from + '–' + e.to;
+        return '<div class="ft-row' + (b ? ' is-bad' : '') + '"><span class="ft-t">' + esc(when) + '</span><span class="ft-rx">' + esc(e.title) + (e.kind ? ' · ' + esc(e.kind) : '') + '</span>' + (b ? '<b class="ft-tag">' + esc(T('Überschneidung')) + '</b>' : '') + '</div>';
+      }).join('') : '<div class="ft-empty">' + esc(T('Keine Einträge an diesem Tag.')) + '</div>';
+    }
+    var fr = $('[data-ftm-free]');
+    if (fr && d) {
+      var G = gaps(d);
+      fr.innerHTML = G.length ? '<span class="ft-hint">' + esc(T('Frei – antippen zum Übernehmen')) + '</span>' + G.map(function (g) {
+        return '<button type="button" class="ft-chip is-free" data-ftm-gap="' + g[0] + '-' + g[1] + '" aria-pressed="' + (st.from === g[0] && st.to === g[1]) + '">' + fmt(g[0]) + '–' + fmt(g[1]) + ' · ' + esc(durText(g[1] - g[0])) + '</button>';
+      }).join('') : '<span class="ft-hint">' + esc(T('Kein freier Zeitraum mehr an diesem Tag.')) + '</span>';
+    }
+    [['#ftm-from', 'from'], ['#ftm-to', 'to']].forEach(function (x) {
+      var el = $(x[0]);
+      if (!el) return;
+      if (document.activeElement !== el) el.value = fmt(st[x[1]]);
+      el.classList.toggle('is-bad', bad || st.to <= st.from);
+      el.setAttribute('aria-invalid', bad || st.to <= st.from ? 'true' : 'false');
+    });
+    var dur = $('[data-ftm-dur]');
+    if (dur) { dur.textContent = st.to <= st.from ? T('Bis liegt vor Von') : durText(st.to - st.from); dur.classList.toggle('is-bad', st.to <= st.from); }
+    var now = $('[data-ftm-quick="now"]');
+    if (now) now.hidden = !(d && d.today);
+    var w = $('[data-ftm-warn]');
+    if (w) {
+      w.hidden = !bad;
+      w.innerHTML = bad ? '<i class="ti ti-clock-exclamation" aria-hidden="true"></i><span>' + esc(T('Überschneidet sich mit %s. Bitte Zeit anpassen oder einen freien Zeitraum wählen.').replace('%s', H.map(function (e) {
+        return (e.running ? T('seit') + ' ' + e.from : e.from + '–' + e.to) + ' „' + e.title + '“';
+      }).join(', ') || T('einer Buchung'))) + '</span>' : '';
+    }
+    $$('[data-ftm-kind]').forEach(function (b) { b.setAttribute('aria-checked', String(b.dataset.ftmKind === st.kind)); b.tabIndex = b.dataset.ftmKind === st.kind ? 0 : -1; });
+    $$('[data-ftm-pane]').forEach(function (p) { p.hidden = p.dataset.ftmPane !== st.kind; });
+    var nl = $('[data-ftm-note-label]');
+    if (nl) nl.textContent = st.kind === 'other' ? T('Beschreibung (Pflicht)') : T('Notiz (optional)');
+    var book = $('[data-ftm-book]'), why = reason();
+    if (book) {
+      book.setAttribute('aria-disabled', why ? 'true' : 'false');
+      if (why) book.title = why; else book.removeAttribute('title');
+    }
+    var undo = $('[data-ftm-undo]');
+    if (undo) undo.hidden = !st.last;
+    // nach einer Buchung ist nichts mehr abzubrechen: „Schließen“ (lädt die Seite neu)
+    var cancel = $('.frame-dialog-bar [data-time-close]');
+    if (cancel) cancel.textContent = st.booked ? T('Schließen') : T('Abbrechen');
+  }
+
+  // ── Listen (Vorgang, IT) ──────────────────────────────────────
+  function kindInfo(kind) {
+    var mod = kind === 'maintenance' ? 'maintenance_task' : kind;
+    var k = (window.PDH_BOOT && window.PDH_BOOT.kinds && window.PDH_BOOT.kinds[mod]) || {};
+    return { icon: k.icon || '', label: T(k.label || kind) };
+  }
+  function drawList(kind, items, empty) {
+    var box = $('[data-ftm-list="' + kind + '"]');
+    if (!box) return;
+    if (!items.length) { box.innerHTML = '<div class="ft-empty">' + esc(empty) + '</div>'; return; }
+    box.innerHTML = (kind === 'ref' && !($('[data-ftm-q="ref"]') || {}).value ? '<div class="ft-hint ft-list-h">' + esc(T('Meine offenen Vorgänge')) + '</div>' : '') + items.map(function (o) {
+      var on = st.sel[kind] && st.sel[kind].id === o.id;
+      var sub, ic = '';
+      if (kind === 'ref') { var ki = kindInfo(o.kind); ic = ki.icon ? '<i class="ti ' + esc(ki.icon) + '" aria-hidden="true"></i>' : ''; sub = [ki.label, o.status, o.infra].filter(Boolean).join(' · '); } else { sub = o.infra || ''; }
+      return '<button type="button" class="ft-it" data-ftm-item="' + esc(o.id) + '" aria-pressed="' + !!on + '">' + ic + '<span><b>' + esc(o.title) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span></button>';
+    }).join('');
+    box.__items = items;
+  }
+  function loadList(kind) {
+    var q = (($('[data-ftm-q="' + kind + '"]') || {}).value || '').trim();
+    var url = kind === 'ref' ? '/time/refs?q=' + encodeURIComponent(q) : '/time/it-assets?q=' + encodeURIComponent(q);
+    if (kind === 'ref' && q.length === 1) return;
+    var box = $('[data-ftm-list="' + kind + '"]');
+    if (box && !box.__items) box.innerHTML = '<div class="ft-empty">' + esc(T('Lädt …')) + '</div>';
+    fetch(url, { credentials: 'same-origin', pdhQuiet: true }).then(function (r) {
+      if (kind === 'it' && r.status === 403) { st.itDenied = true; if (box) { box.__items = null; box.innerHTML = '<div class="ft-empty is-bad">' + esc(T('Für IT-Geräte fehlt dir das Recht.')) + '</div>'; } draw(); return null; }
+      if (!r.ok) return readErr(r).then(function (m) { throw new Error(m); });
+      return r.json();
+    }).then(function (j) {
+      if (!j) return;
+      drawList(kind, j.data || [], T('Kein Treffer – oben anders suchen oder „Sonstiges“ wählen.'));
+    }).catch(function (e) {
+      if (box) box.innerHTML = '<div class="ft-empty is-bad">' + esc(String(e && e.message || e)) + '</div>';
+    });
+  }
+  // ── Anlagen-Picker: der Baum lädt einmal beim ersten Wählen und gilt für beide ──
+  function pickerRoot(kind) { return $('[data-ftm-pane="' + kind + '"] [data-infra-picker]'); }
+  function ensureTree(kind) {
+    var root = pickerRoot(kind);
+    if (!root || root.__infraTree || typeof window.loadInfraPicker !== 'function') return;
+    if (!treeP) {
+      treeP = window.loadInfraPicker(root).then(function () { return root.__infraTree || null; });
+      return;
+    }
+    treeP.then(function (tree) {
+      if (!tree || root.__infraTree) return;
+      root.__infraTree = tree; root.__infraTypeView = null; root.__infraCCView = null;
+      if (typeof window.infraPickerReset === 'function') window.infraPickerReset(root);
+    });
+  }
+  function setKind(kind) {
+    st.kind = kind;
+    if (kind === 'ref' || kind === 'it') { var box = $('[data-ftm-list="' + kind + '"]'); if (box && !box.__items) loadList(kind); }
+    if (kind === 'plant' || kind === 'fleet') ensureTree(kind);
+    draw();
+  }
+
+  // ── Buchen, Rückgängig, Schließen ─────────────────────────────
+  function fields() {
+    var f = { started_at: st.day + 'T' + fmt(st.from), ended_at: st.day + 'T' + fmt(st.to) };
+    var note = (($('#ftm-note') || {}).value || '').trim();
+    var s = st.sel[st.kind];
+    switch (st.kind) {
+      case 'ref': f.ref_type = s.kind; f.ref_id = s.id; f.ref_title = '1'; f.description = note; break;
+      case 'plant': case 'fleet': f.target_kind = 'plant'; f.infrastructure_id = s.id; f.description = note; break;
+      case 'it': f.target_kind = 'it_asset'; f.it_asset_id = s.id; f.description = note; break;
+      default: f.target_kind = 'other'; f.description = note;
+    }
+    // die versteckten Felder des Formulars zeigen, was gesendet wird
+    Object.keys(f).forEach(function (k) { var el = form.querySelector('input[type="hidden"][name="' + k + '"]'); if (el) el.value = f[k]; });
+    return f;
+  }
+  function selLabel() {
+    var s = st.sel[st.kind];
+    if (st.kind === 'other') return (($('#ftm-note') || {}).value || '').trim();
+    return s ? s.title : '';
+  }
+  function book() {
+    var why = reason();
+    if (why) { say(why, true); if (why === T('Überschneidung')) { var w = $('[data-ftm-warn]'); if (w && w.scrollIntoView) w.scrollIntoView({ block: 'nearest' }); } return; }
+    if (!window.pdhFrame || typeof window.pdhFrame.formPost !== 'function') return;
+    var f = fields(), from = st.from, to = st.to, label = selLabel();
+    st.busy = true; draw();
+    status('busy', T('Buche …'));
+    window.pdhFrame.formPost('/time/manual-web', f).then(function (r) {
+      st.busy = false;
+      st.last = r.headers.get('X-PDH-Time-Id') || null;
+      st.booked = true;
+      var n = typeof window.pdhNoticeText === 'function' ? window.pdhNoticeText(r.headers.get('X-PDH-Notice')) : '';
+      st.lastMsg = T('Gebucht: %s').replace('%s', fmt(from) + '–' + fmt(to) + ' · ' + durText(to - from) + (label ? ' · ' + label : ''));
+      say(st.lastMsg + (n ? ' ' + n : ''), false);
+      status('ok', st.lastMsg);
+      var note = $('#ftm-note'); if (note) note.value = '';
+      return loadDay(st.day);
+    }).catch(function (e) {
+      st.busy = false;
+      var m = String(e && e.message || e);
+      say(m, true);
+      status('error', T('Nicht gebucht'), m);
+      return loadDay(st.day, true);
+    });
+  }
+  function undo() {
+    if (!st.last) return;
+    var id = st.last;
+    fetch('/time/' + encodeURIComponent(id) + '/delete-web', { method: 'DELETE', credentials: 'same-origin', pdhQuiet: true }).then(function (r) {
+      if (!r.ok) return readErr(r).then(function (m) { throw new Error(m); });
+      st.last = null;
+      st.lastMsg = T('Buchung zurückgenommen.');
+      say(st.lastMsg, false);
+      status('ok', st.lastMsg);
+      return loadDay(st.day, true);
+    }).catch(function (e) { var m = String(e && e.message || e); say(m, true); status('error', T('Nicht ausgeführt'), m); });
+  }
+  function onClose() {
+    if (!st || !st.booked) return;
+    if (typeof window.pdhRememberNote === 'function') window.pdhRememberNote(st.lastMsg || T('Gebucht.'));
+    location.reload();
+  }
+  function setTime(k, m) {
+    st[k] = clampMin(m);
+    if (st.gap && (st.from < st.gap[0] || st.from >= st.gap[1] || st.to > st.gap[1])) st.gap = null;
+    draw();
+  }
+
+  function bind() {
+    dlg = document.getElementById('frame-time-manual');
+    form = dlg ? dlg.querySelector('form[data-time-manual]') : null;
+    if (!form || form.__ftm) return;
+    form.__ftm = true;
+    form.addEventListener('submit', function (e) { e.preventDefault(); e.stopPropagation(); book(); });
+    form.addEventListener('click', function (e) {
+      var b = e.target.closest('button');
+      if (!b || !form.contains(b)) return;
+      if (b.dataset.ftmDay) { if (!b.disabled && b.dataset.ftmDay !== st.day) { say(''); loadDay(b.dataset.ftmDay); } return; }
+      if (b.dataset.ftmWeek) {
+        if (b.disabled) return;
+        var target = addDays(st.day, +b.dataset.ftmWeek);
+        if (target > st.today) target = st.today;
+        say(''); loadDay(target); return;
+      }
+      if (b.dataset.ftmGap) { var g = b.dataset.ftmGap.split('-').map(Number), p = pickGap(g); st.from = p.from; st.to = p.to; st.gap = p.gap; draw(); return; }
+      if (b.dataset.ftmStep) { var s = b.dataset.ftmStep.split(':'); setTime(s[0], st[s[0]] + (+s[1])); return; }
+      if (b.dataset.ftmQuick) {
+        var q = b.dataset.ftmQuick;
+        if (q === 'now' && !(st.data && st.data.today)) return;
+        st.to = quickTo(st.from, q === 'now' ? 'now' : +q, st.gap, st.data ? st.data.now_min : st.to);
+        if (st.gap && st.to > st.gap[1]) st.gap = null;
+        draw(); return;
+      }
+      if (b.dataset.ftmKind) { setKind(b.dataset.ftmKind); return; }
+      if (b.dataset.ftmItem) {
+        var list = b.closest('[data-ftm-list]'), kind = list.dataset.ftmList;
+        var it = (list.__items || []).filter(function (o) { return o.id === b.dataset.ftmItem; })[0] || null;
+        st.sel[kind] = it;
+        drawList(kind, list.__items || [], '');
+        draw(); return;
+      }
+      if (b.hasAttribute('data-ftm-undo')) { undo(); return; }
+    });
+    // Grobauswahl als Radiogruppe: Pfeiltasten wechseln
+    form.addEventListener('keydown', function (e) {
+      // Enter in der Suche bucht nicht, sondern wählt den ersten Treffer
+      if (e.key === 'Enter' && e.target.dataset && e.target.dataset.ftmQ) {
+        e.preventDefault();
+        var first = $('[data-ftm-list="' + e.target.dataset.ftmQ + '"] [data-ftm-item]');
+        if (first) first.click();
+        return;
+      }
+      // im Anlagen-Picker fängt pdh-app.js Enter ab; sonst bucht Enter nur auf der Taste „Buchen“
+      if (e.key === 'Enter' && e.target.closest && e.target.closest('[data-infra-picker]')) return;
+      var b = e.target.closest && e.target.closest('[data-ftm-kind]');
+      if (b && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+        var all = $$('[data-ftm-kind]'), i = all.indexOf(b) + (e.key === 'ArrowRight' ? 1 : -1);
+        var n = all[(i + all.length) % all.length];
+        e.preventDefault(); setKind(n.dataset.ftmKind); n.focus();
+      }
+    });
+    [['#ftm-from', 'from'], ['#ftm-to', 'to']].forEach(function (x) {
+      var el = $(x[0]);
+      if (!el) return;
+      el.addEventListener('focus', function () { try { el.select(); } catch (e) {} });
+      el.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); setTime(x[1], st[x[1]] + (e.key === 'ArrowUp' ? STEP : -STEP)); el.value = fmt(st[x[1]]); try { el.select(); } catch (er) {} }
+        else if (e.key === 'Enter') { e.preventDefault(); el.blur(); }
+      });
+      el.addEventListener('blur', function () { var m = parseTime(el.value); if (m !== null) setTime(x[1], m); el.value = fmt(st[x[1]]); draw(); });
+    });
+    form.addEventListener('input', function (e) {
+      var q = e.target.dataset && e.target.dataset.ftmQ;
+      if (q) { clearTimeout(qTimer); qTimer = setTimeout(function () { st.sel[q] = null; loadList(q); draw(); }, 250); return; }
+      if (e.target.id === 'ftm-note') draw();
+    });
+    // Auswahl im Anlagen-Picker (verstecktes Feld meldet change)
+    [['ftm-plant-id', 'ftm-plant-label', 'plant'], ['ftm-fleet-id', 'ftm-fleet-label', 'fleet']].forEach(function (x) {
+      var el = document.getElementById(x[0]);
+      if (!el) return;
+      el.addEventListener('change', function () {
+        var lab = document.getElementById(x[1]);
+        st.sel[x[2]] = el.value ? { id: el.value, title: lab ? lab.textContent.trim() : '' } : null;
+        draw();
+      });
+    });
+    dlg.addEventListener('close', onClose);
+  }
+
+  api.open = function () {
+    bind();
+    if (!dlg || !form) return;
+    reset();
+    var note = $('#ftm-note'); if (note) note.value = '';
+    $$('[data-ftm-q]').forEach(function (q) { q.value = ''; });
+    $$('[data-ftm-list]').forEach(function (l) { l.__items = null; l.innerHTML = ''; });
+    ['plant', 'fleet'].forEach(function (k) {
+      var r = pickerRoot(k);
+      if (r && typeof window.clearInfraPicker === 'function') window.clearInfraPicker(r);
+      else { var el = document.getElementById('ftm-' + k + '-id'); if (el) el.value = ''; }
+    });
+    say('');
+    if (typeof dlg.showModal === 'function' && !dlg.open) dlg.showModal();
+    setKind('ref');
+    loadDay(st.today);
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
+})();

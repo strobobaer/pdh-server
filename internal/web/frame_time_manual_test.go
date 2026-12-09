@@ -1,0 +1,174 @@
+package web
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// Fenster „Zeit manuell erfassen“ (0.82.142, Entwurf 2026-12-09-zeit-manuell).
+
+func readTimeManualJS(t *testing.T) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("..", "..", "web", "static", "ui", "pdh-time-manual.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.ReplaceAll(string(b), "\r\n", "\n")
+}
+
+func TestTimeManualDialogParts(t *testing.T) {
+	out := renderFrameForTest(t, "server_config", frameData(t, nil))
+	dlg := between(out, `id="frame-time-manual"`, `</dialog>`)
+	if dlg == "" {
+		t.Fatal("Fenster fehlt")
+	}
+	for _, want := range []string{
+		`data-ftm-kind="ref"`, `data-ftm-kind="plant"`, `data-ftm-kind="fleet"`, `data-ftm-kind="it"`, `data-ftm-kind="other"`,
+		`id="ftm-plant-id"`, `id="ftm-fleet-id"`, `data-infra-types="trailer vehicle"`, `name="ref_title"`,
+		`data-ftm-days`, `data-ftm-track`, `data-ftm-free`, `data-ftm-quick="now"`, `data-ftm-undo`, `data-ftm-book`,
+		`id="ftm-from"`, `id="ftm-to"`,
+	} {
+		if !strings.Contains(dlg, want) {
+			t.Errorf("%s fehlt im Fenster", want)
+		}
+	}
+	if n := strings.Count(out, `id="frame-time-manual"`); n != 1 {
+		t.Errorf("Fenster %d-mal im Rahmen", n)
+	}
+	if !strings.Contains(out, `pdh-time-manual.js`) {
+		t.Error("Skript pdh-time-manual.js ist im neuen Rahmen nicht eingebunden")
+	}
+	// Abbrechen und Schließen dürfen nicht buchen
+	for _, m := range regexp.MustCompile(`<button[^>]*data-time-close[^>]*>`).FindAllString(dlg, -1) {
+		if !strings.Contains(m, `type="button"`) {
+			t.Errorf("Schließen-Knopf ohne type=button: %s", m)
+		}
+	}
+}
+
+// Der Baum lädt erst beim Wählen von „Anlage“ bzw. „Fuhrpark“, nicht mit jeder Seite.
+func TestTimeManualNoAutoLoad(t *testing.T) {
+	out := renderFrameForTest(t, "server_config", frameData(t, nil))
+	dlg := between(out, `id="frame-time-manual"`, `</dialog>`)
+	pickers := regexp.MustCompile(`<[^>]*data-infra-picker[^>]*>`).FindAllString(dlg, -1)
+	if len(pickers) != 2 {
+		t.Fatalf("%d Anlagen-Picker im Fenster, erwartet 2", len(pickers))
+	}
+	for _, p := range pickers {
+		if !strings.Contains(p, "data-infra-lazy") {
+			t.Errorf("Picker lädt mit der Seite: %s", p)
+		}
+	}
+	if strings.Contains(between(out, `<dialog class="frame-dialog ft-time"`, `>`), " open") {
+		t.Error("Fenster ist beim Laden offen")
+	}
+}
+
+// Jeder Text des Skripts steht im Datenblock pdh-boot (sonst bleibt er deutsch).
+func TestTimeManualBootTexts(t *testing.T) {
+	js := readTimeManualJS(t)
+	b, err := os.ReadFile(filepath.Join("..", "..", "web", "templates", "widgets", "frame_shared.gohtml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	boot := string(b)
+	for _, m := range regexp.MustCompile(`T\('((?:[^'\\]|\\.)*)'\)`).FindAllStringSubmatch(js, -1) {
+		if !strings.Contains(boot, `"`+m[1]+`" (t "`+m[1]+`")`) {
+			t.Errorf("Text %q fehlt im Datenblock pdh-boot", m[1])
+		}
+	}
+}
+
+// Nach dem Buchen bleibt das Fenster offen; neu geladen wird erst beim Schließen.
+func TestTimeManualScriptNoReloadOnBook(t *testing.T) {
+	js := readTimeManualJS(t)
+	book := between(js, "function book() {", "function undo() {")
+	if book == "" {
+		t.Fatal("function book fehlt")
+	}
+	if strings.Contains(book, "reload") || strings.Contains(book, "timePost") {
+		t.Error("Buchen lädt die Seite neu")
+	}
+	if !strings.Contains(book, "X-PDH-Time-Id") {
+		t.Error("Buchen merkt sich die Kennung für „Rückgängig“ nicht")
+	}
+	closeFn := between(js, "function onClose() {", "\n  }\n")
+	if !strings.Contains(closeFn, "st.booked") || !strings.Contains(closeFn, "location.reload()") {
+		t.Error("Schließen lädt nicht (nur nach einer Buchung) neu")
+	}
+	fr, err := os.ReadFile(filepath.Join("..", "..", "web", "static", "ui", "pdh-frame.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(fr), "[data-time-manual]") {
+		t.Error("pdh-frame.js schickt das Fenster noch selbst ab")
+	}
+	if !strings.Contains(string(fr), "window.pdhFrame.formPost = formPost") {
+		t.Error("formPost ist nicht freigegeben")
+	}
+}
+
+func TestTimeManualScriptEndpoints(t *testing.T) {
+	js := readTimeManualJS(t)
+	for _, want := range []string{"'/time/day?d='", "'/time/refs?q='", "'/time/it-assets?q='", "'/time/manual-web'", "'/delete-web'", "method: 'DELETE'"} {
+		if !strings.Contains(js, want) {
+			t.Errorf("%s fehlt im Skript", want)
+		}
+	}
+	src, err := os.ReadFile("handler.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`r.Get("/time/day", h.TimeDayWeb)`, `r.Get("/time/refs", h.TimeRefsWeb)`, `r.Get("/time/it-assets", h.TimeITAssets)`, `r.Delete("/time/{id}/delete-web", h.TimeDeleteWeb)`} {
+		if !strings.Contains(string(src), want) {
+			t.Errorf("Route %s fehlt", want)
+		}
+	}
+}
+
+// Rechnen des Fensters mit Node: Uhrzeit tippen, Überschneidung, Dauer, freier Bereich, Schnellwahl.
+func TestTimeManualScriptBehaviour(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node nicht vorhanden")
+	}
+	src, _ := filepath.Abs(filepath.Join("..", "..", "web", "static", "ui", "pdh-time-manual.js"))
+	script := `const m=require(` + "`" + filepath.ToSlash(src) + "`" + `);const o=[];
+o.push(['730','7','1615','7:5','07:30','2460','','abc','12345','7:60'].map(m.parseTime).join(','));
+o.push([m.overlaps([[480,540]],450,480),m.overlaps([[480,540]],450,481),m.overlaps([[600,null]],700,710),m.overlaps([[600,null]],500,600),m.overlaps([],0,10)].join(','));
+o.push([m.durText(90),m.durText(45),m.durText(120),m.durText(0)].join(','));
+const p=m.pickGap([600,690]);o.push([p.from,p.to,p.gap.join('-')].join(','));
+o.push([m.quickTo(600,60,[600,630],900),m.quickTo(600,60,null,900),m.quickTo(600,'now',[600,630],900),m.quickTo(600,15,[600,630],900),m.quickTo(500,60,[600,630],900)].join(','));
+const f=m.firstGap([{from_min:360,to_min:600}]),g=m.firstGap([{from_min:400,to_min:430}]),e=m.firstGap([]);
+o.push([f.from,f.to,f.gap.join('-'),g.from,g.to,e.from,e.to,e.gap].join(','));
+o.push([m.addDays('2026-03-28',1),m.addDays('2026-01-01',-1),m.monday('2026-12-09'),m.monday('2026-12-13'),m.monday('2026-12-07')].join(','));
+o.push(m.fmt(975));
+console.log(o.join('|'));
+`
+	dir := t.TempDir()
+	f := filepath.Join(dir, "probe.js")
+	if err := os.WriteFile(f, []byte(script), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command(node, f).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, out)
+	}
+	want := strings.Join([]string{
+		"450,420,975,425,450,,,,,",
+		"false,true,true,false,false",
+		"1 h 30 min,45 min,2 h,0 min",
+		"600,690,600-690",
+		"630,660,900,615,560",
+		"360,420,360-600,400,430,450,510,",
+		"2026-03-29,2025-12-31,2026-12-07,2026-12-07,2026-12-07",
+		"16:15",
+	}, "|")
+	if got := strings.TrimSpace(string(out)); got != want {
+		t.Errorf("Ergebnis\n%s\nerwartet\n%s", got, want)
+	}
+}

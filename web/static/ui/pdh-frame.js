@@ -165,7 +165,8 @@
       if (txt && txt.trim()) timePost('/time/start-web', { target_kind: 'other', description: txt.trim() }, T('Zeit läuft.'));
     },
     'time-stop': function (arg) { if (arg) timePost('/time/' + encodeURIComponent(arg) + '/stop-web', null, T('Zeit gestoppt und gebucht.')); },
-    'time-manual': function () { var d = document.getElementById('frame-time-manual'); if (d && typeof d.showModal === 'function') d.showModal(); },
+    // Fenster „Zeit manuell erfassen“ (pdh-time-manual.js): Tag, freie Zeiten, Grobauswahl
+    'time-manual': function () { if (window.pdhTimeManual) window.pdhTimeManual.open(); },
     'dash-standard': function () { confirmPost('/core/settings/defaults', { what: 'dashboard', action: 'set' }, T('Die jetzige Anordnung wird die Vorgabe der Firma. Wer seine Startseite schon angepasst hat, behält sie, bis er „Auf Vorgabe zurücksetzen“ drückt.'), T('Als Standard für alle gesetzt.')); },
     'leit-standard': function (arg) { if (arg) confirmPost('/leitstaende/' + encodeURIComponent(arg) + '/default', {}, T('Dieser Leitstand wird der Standard-Leitstand für alle.'), T('Als Standard für alle gesetzt.')); },
     'toggle-narrow': function () {
@@ -235,6 +236,7 @@
     withGuard(function () { formPost(url, fields).then(function () { noteAfterReload(okMsg); location.reload(); }).catch(failed); });
   }
   window.pdhFrame.timePost = timePost;
+  window.pdhFrame.formPost = formPost; // Buchen ohne Neuladen (pdh-time-manual.js)
 
   // ── Vorgang im Menüband (0.82.98) ─────────────────────────────
   // splitRef: „<art>:<id>“ (Fertigstellen, Zeit am Vorgang) – null bei falscher Form
@@ -325,16 +327,8 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', recCheck); else recCheck();
   // Die gemerkte Meldung (noteAfterReload) zeigt nach dem Neuladen pdh-app.js (für beide Rahmen).
 
-  // Zeit manuell erfassen (frame-time-manual) und laufende Dauer an „Zeit stoppen“ (Entwurf 11.9).
-  // Die Dauer zählt mit der Serverzeit der Uhr, nicht mit der Uhr des Geräts.
-  document.addEventListener('submit', function (e) {
-    var f = e.target;
-    if (!f.matches || !f.matches('[data-time-manual]')) return;
-    e.preventDefault();
-    var fd = {};
-    new FormData(f).forEach(function (v, k) { fd[k] = v; });
-    timePost('/time/manual-web', fd, T('Gebucht.'));
-  });
+  // Fenster „Zeit manuell erfassen“ schließen (Buchen: pdh-time-manual.js) und laufende Dauer an
+  // „Zeit stoppen“ (Entwurf 11.9). Die Dauer zählt mit der Serverzeit der Uhr, nicht mit der Uhr des Geräts.
   document.addEventListener('click', function (e) {
     if (!e.target.closest('[data-time-close]')) return;
     var d = document.getElementById('frame-time-manual');

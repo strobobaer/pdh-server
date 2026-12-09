@@ -59,6 +59,7 @@
 <div class="frame-log" id="frame-log" role="log" aria-label="{{t "Letzte Meldungen"}}" hidden><ol></ol></div>
 {{template "ui-scripts" .}}
 <script src="{{uiURL "pdh-frame.js"}}"></script>
+<script src="{{uiURL "pdh-time-manual.js"}}"></script>{{/* Fenster „Zeit manuell erfassen“ (Band Start) */}}
 <script src="{{uiURL "pdh-feed.js"}}"></script>{{/* Meldungen des Vorgangs: Lesebereich der Listen und des Boards */}}
 {{with .SideTree}}<script src="{{uiURL "pdh-tree.js"}}"></script>{{end}}
 <script src="{{uiURL "pdh-edit.js"}}"></script>
