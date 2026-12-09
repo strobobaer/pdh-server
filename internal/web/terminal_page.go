@@ -98,6 +98,7 @@ type terminalPage struct {
 	Zeit           terminalZeitPage  // Zeiterfassung (terminal_zeit.go)
 	ZeitTile       bool              // Neu: Kachel Zeiterfassung
 	MaterialTile   bool              // Neu: Kachel Material buchen (öffnet /inventory/book, 0.82.97)
+	BMTile         bool              // Neu: Kachel Betriebsmittel-Lager (öffnet /bm, 0.82.136)
 	Bar            leisteView        // Vorgangsleiste auf der Info-Seite (terminal_leiste.go)
 	Fn             terminalFnFlags   // Funktionen-Schalter des Terminal-Benutzers (terminal_functions.go): ausgeschaltet = Kachel und Seite entfallen
 	Scheme         string            // Farbschema: dark | light (Einstellung des Terminal-Benutzers)
@@ -522,6 +523,7 @@ func (h *Handler) TerminalNeuPage(w http.ResponseWriter, r *http.Request) {
 			p.VorgTile = p.Fn.Vorgaenge
 			p.ZeitTile = p.Fn.Zeiterfassung
 			p.MaterialTile = p.Fn.Material && h.hasPerm(r, "inventory.book")
+			p.BMTile = p.Fn.BM && (h.hasPerm(r, "bm.issue") || h.hasPerm(r, "bm.order"))
 		}
 		if d := r.URL.Query().Get("done"); d == "fault" || d == "ticket" {
 			p.Done = d
