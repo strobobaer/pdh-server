@@ -86,7 +86,7 @@ type svuItem struct {
 	Key, Title, Art, ArtText, Reason, Image, Installed, ProgVersion, Latest, LatestAt string
 	Target, TargetText, State, StateText, Kind, CheckedAt, CheckErr                   string
 	Running, Moving, Major, Update                                                    bool
-	HasManual                                                                         bool // ein Pflichtschritt von Hand steht davor: „Alle Befehle kopieren“ gäbe es nicht
+	HasManual                                                                         bool // ein Pflichtschritt von Hand steht davor (Hinweis über der Befehlsfolge)
 	Steps                                                                             []svuStep
 	StepsErr                                                                          string
 }
@@ -99,6 +99,7 @@ type svuView struct {
 	State, StateText, StateKind        string // Gesamtzustand der Karte
 	Items                              []svuItem
 	Newer                              int
+	Total, Unsure                      int // Zahlen des Agenten: alle erkannten Dienste, davon nicht (sicher) geprüft
 
 	Lang    string // Sprache der Person (Übersetzung der Kartentexte)
 	Gone    bool   // der Agent fehlt, antwortet nicht oder ist zu alt
@@ -198,7 +199,7 @@ func (h *Handler) svuViewFor(ctx context.Context, r *http.Request) *svuView {
 
 func (h *Handler) svuFill(v *svuView, st *svuAgentStatus) {
 	v.Available, v.Docker, v.Cluster, v.Reason = st.Available, st.Docker, st.Cluster, st.Reason
-	v.Newer = st.Newer
+	v.Newer, v.Total, v.Unsure = st.Newer, st.Total, st.Unsure
 	v.CheckedAt = svuShowTime(st.CheckedAt, "02.01.2006 15:04")
 	if st.Err != "" {
 		v.Err = st.Err
@@ -235,6 +236,10 @@ func svuCardState(v *svuView) (state, text, kind string) {
 			reportOnly++
 		}
 	}
+	// Meldet der Agent mehr nicht sicher Geprüfte, als die Zeilen zeigen, zählen die übrigen als nicht geprüft.
+	if extra := v.Unsure - failed - unchecked - reportOnly; extra > 0 && v.Total >= len(v.Items) {
+		unchecked += extra
+	}
 	switch {
 	case v.errKind != "":
 		return v.errKind, v.Err, "warn"
@@ -247,24 +252,28 @@ func svuCardState(v *svuView) (state, text, kind string) {
 	case len(v.Items) == 0:
 		return "leer", "Auf diesem Server wurden keine Zusatzdienste gefunden.", "info"
 	case v.Newer > 0:
-		if v.Newer == 1 {
-			return "neu", "Für 1 Dienst ist ein Update verfügbar.", "warn"
+		// Neutral: nur zählen, nichts über die übrigen Dienste behaupten („aktuell“ sagt nur der letzte Fall).
+		t := "Für 1 Dienst ist ein Update verfügbar."
+		if v.Newer != 1 {
+			t = "Für " + itoa(v.Newer) + " Dienste sind Updates verfügbar."
 		}
-		return "neu", "Für " + itoa(v.Newer) + " Dienste sind Updates verfügbar.", "warn"
+		return "neu", t + svuRestText(failed, unchecked, reportOnly), "warn"
 	case failed > 0:
-		if failed == 1 {
-			return "pruefung", "Bei 1 Dienst ist die Prüfung auf neue Versionen fehlgeschlagen.", "err"
+		t := "Bei 1 Dienst ist die Prüfung auf neue Versionen fehlgeschlagen."
+		if failed != 1 {
+			t = "Bei " + itoa(failed) + " Diensten ist die Prüfung auf neue Versionen fehlgeschlagen."
 		}
-		return "pruefung", "Bei " + itoa(failed) + " Diensten ist die Prüfung auf neue Versionen fehlgeschlagen.", "err"
+		return "pruefung", t + svuRestText(0, unchecked, reportOnly), "err"
 	case unchecked > 0:
-		// „Alle aktuell“ gibt es nur, wenn jeder Dienst geprüft ist – teilweise Geprüftes steht so da.
+		// „Alle aktuell“ gibt es nur, wenn jeder Dienst geprüft ist – teilweise Geprüftes steht neutral da.
 		if unchecked == len(v.Items) {
 			return "ungeprueft", "Noch nicht geprüft.", "warn"
 		}
-		if unchecked == 1 {
-			return "ungeprueft", "Bei 1 Dienst steht die Prüfung noch aus – die übrigen sind aktuell.", "warn"
+		t := "Bei 1 Dienst steht die Prüfung noch aus."
+		if unchecked != 1 {
+			t = "Bei " + itoa(unchecked) + " Diensten steht die Prüfung noch aus."
 		}
-		return "ungeprueft", "Bei " + itoa(unchecked) + " Diensten steht die Prüfung noch aus.", "warn"
+		return "ungeprueft", t + svuRestText(0, 0, reportOnly), "warn"
 	case v.CheckedAt == "" && reportOnly < len(v.Items):
 		return "ungeprueft", "Noch nicht geprüft.", "warn"
 	case reportOnly > 0:
@@ -275,6 +284,24 @@ func svuCardState(v *svuView) (state, text, kind string) {
 		return "teilweise", "Die prüfbaren Dienste sind aktuell. " + itoa(reportOnly) + " Dienste lassen sich nicht prüfen (nur Anzeige).", "info"
 	}
 	return "aktuell", "Alle Dienste sind aktuell.", "ok"
+}
+
+// svuRestText: was sonst nicht geprüft ist – nur als Zahlen, nie als „die übrigen sind aktuell“.
+func svuRestText(failed, unchecked, reportOnly int) string {
+	var p []string
+	if failed > 0 {
+		p = append(p, itoa(failed)+" Prüfung fehlgeschlagen")
+	}
+	if unchecked > 0 {
+		p = append(p, itoa(unchecked)+" nicht geprüft")
+	}
+	if reportOnly > 0 {
+		p = append(p, itoa(reportOnly)+" nur Anzeige")
+	}
+	if len(p) == 0 {
+		return ""
+	}
+	return " Außerdem: " + strings.Join(p, ", ") + "."
 }
 
 // ── Routen ────────────────────────────────────────────────────────────────
@@ -338,9 +365,18 @@ func (h *Handler) ServiceUpdateCheckWeb(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	var st svuAgentStatus
-	_ = json.Unmarshal(raw, &st)
+	if json.Unmarshal(raw, &st) != nil || !st.OK {
+		// keine gültige Antwort: nie „Geprüft.“ melden
+		componentLog("zusatzdienste").Warn().Msg("update-agent: Antwort auf die Prüfung nicht lesbar")
+		h.svuRender(w, r, "Die Antwort des Update-Agenten war nicht lesbar – die Prüfung ist nicht bestätigt.", "error")
+		return
+	}
 	if hint := strings.TrimSpace(st.Hint); hint != "" {
 		h.svuRender(w, r, hint, "warn")
+		return
+	}
+	if st.Err != "" {
+		h.svuRender(w, r, st.Err, "error")
 		return
 	}
 	h.svuRender(w, r, "Geprüft.", "ok")

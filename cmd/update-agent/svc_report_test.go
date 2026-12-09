@@ -162,7 +162,7 @@ func TestSvcCheckFailedIsNotCurrent(t *testing.T) {
 	a.svc.checkAt = time.Time{}
 	_, _ = a.svcCheck(context.Background(), true)
 	it := svcView1(t, a, "ollama")
-	if it.Target != "0.6.1" || it.State != svcStNeu || len(it.Steps) != 3 || !strings.Contains(it.Steps[0].Cmd, "OLLAMA_VERSION='0.6.1'") {
+	if it.Target != "0.6.1" || it.State != svcStNeu || len(it.Steps) != 2 || !strings.Contains(it.Steps[0].Cmd, "OLLAMA_VERSION='0.6.1'") {
 		t.Errorf("Ollama: %+v", it)
 	}
 }
@@ -311,7 +311,7 @@ func TestSvcStepsPerArt(t *testing.T) {
 		t.Errorf("Eintrag: %+v", steps[1])
 	}
 	cmp := "sudo docker compose -p 'admin' --project-directory '/srv/admin' -f '/srv/admin/docker-compose.yml'"
-	want := "cd '/srv/admin' && " + cmp + " pull -- 'n8n' && " + cmp + " up -d -- 'n8n'"
+	want := "cd '/srv/admin' && " + cmp + " pull -- 'n8n' && " + cmp + " up -d --no-deps -- 'n8n'"
 	if steps[2].Cmd != want {
 		t.Errorf("Aktualisieren:\n%q\n%q", steps[2].Cmd, want)
 	}
@@ -340,7 +340,7 @@ func TestSvcStepsPerArt(t *testing.T) {
 	if why == "" && !strings.Contains(steps[0].Text, "erst beim Ausführen geladen") {
 		t.Errorf("Hinweis zum Installationsskript fehlt: %q", steps[0].Text)
 	}
-	if why != "" || steps[0].Cmd != "curl -fsSL https://ollama.com/install.sh | OLLAMA_VERSION='0.6.1' sh" || steps[1].Cmd != "sudo systemctl restart ollama" {
+	if why != "" || steps[0].Cmd != `f="$(mktemp)" && curl -fsSL -o "$f" https://ollama.com/install.sh && OLLAMA_VERSION='0.6.1' sh "$f" && rm -f "$f" && sudo systemctl restart ollama` || strings.Contains(steps[0].Cmd, "|") {
 		t.Errorf("Ollama: %v %q", steps, why)
 	}
 	if _, why := a.svcSteps(o, "0.6.1; rm -rf /"); why != svcCmdUnsafe {
@@ -359,7 +359,7 @@ func TestSvcStepsPerArt(t *testing.T) {
 			t.Errorf("beweglicher Tag braucht keinen Eintrag: %+v", st)
 		}
 	}
-	if !strings.Contains(steps[1].Text, "Zeitpunkt der Ausführung") {
+	if !strings.Contains(steps[1].Text, "bei der Ausführung geladen") {
 		t.Errorf("Hinweis zum beweglichen Tag fehlt: %+v", steps[1])
 	}
 }

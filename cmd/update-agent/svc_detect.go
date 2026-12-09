@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"log"
+	"net"
 	"path"
 	"regexp"
 	"runtime"
@@ -186,26 +187,32 @@ func (a *updateAgent) svcDetect(ctx context.Context, fresh bool) ([]svcService, 
 
 // svcOllamaVersion fragt die laufende Instanz (nur auf diesem Rechner): GET /api/version. "" = nicht lesbar.
 func (a *updateAgent) svcOllamaVersion(ctx context.Context, ops svcOps, o svcOllama) string {
-	if !o.Active {
+	if !o.Active || o.Bad {
 		return ""
 	}
 	port := o.Port
 	if port <= 0 {
 		port = 11434
 	}
+	host := o.Host
+	if host == "" {
+		host = "127.0.0.1"
+	}
+	if host != "127.0.0.1" && host != "::1" && host != "localhost" {
+		return ""
+	}
 	hctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
-	code, body, err := ops.HTTPGet(hctx, "http://127.0.0.1:"+strconv.Itoa(port)+"/api/version")
+	code, body, err := ops.HTTPGet(hctx, "http://"+net.JoinHostPort(host, strconv.Itoa(port))+"/api/version")
 	if err != nil || code != 200 {
 		return ""
 	}
-	var m struct {
-		Version string `json:"version"`
-	}
-	if json.Unmarshal([]byte(body), &m) != nil {
+	// Ollama antwortet genau mit {"version":"x.y.z"} – alles andere ist nicht Ollama (oder nicht lesbar).
+	var m map[string]string
+	if json.Unmarshal([]byte(body), &m) != nil || len(m) != 1 || !svcVerStrictRe.MatchString(m["version"]) {
 		return ""
 	}
-	return svcFirstVersion(m.Version)
+	return m["version"]
 }
 
 const svcReportReason = "Dieser Container wurde nicht mit Docker Compose oder vom PDH angelegt (z. B. mit docker run) – das PDH zeigt die Version und die neueste Version an."
@@ -284,7 +291,10 @@ func svcCheckable(s svcService) bool {
 // svcCheck fragt Registry bzw. GitHub für alle Dienste. force = Knopf (Mindestabstand svcCheckMin), sonst nur,
 // was älter als svcCheckTTL ist. Ohne Internet: Fehler im Eintrag, keine Zeile im Protokoll außer einer je Tag.
 func (a *updateAgent) svcCheck(ctx context.Context, force bool) (string, error) {
-	a.svc.checkMu.Lock()
+	// Läuft schon eine Prüfung (z. B. im Hintergrund), wartet der Knopf nicht dahinter, sondern meldet das sofort.
+	if !a.svc.checkMu.TryLock() {
+		return "Eine Prüfung läuft bereits – die Anzeige wird gleich aktualisiert", nil
+	}
 	defer a.svc.checkMu.Unlock()
 	now := a.now()
 	if force && !a.svc.checkAt.IsZero() && now.Sub(a.svc.checkAt) >= 0 && now.Sub(a.svc.checkAt) < svcCheckMin {
@@ -293,9 +303,6 @@ func (a *updateAgent) svcCheck(ctx context.Context, force bool) (string, error) 
 	svcs, err := a.svcDetect(ctx, true)
 	if err != nil {
 		return "", err
-	}
-	if force { // der Mindestabstand gilt nur für den Knopf – ein Lauf im Hintergrund sperrt ihn nicht
-		a.svc.checkAt = now
 	}
 	st := a.svcSnapshot()
 	src := a.svcSrcOf()
@@ -349,14 +356,14 @@ func (a *updateAgent) svcCheck(ctx context.Context, force bool) (string, error) 
 				res.Moving, res.NewDigest = true, d
 				// Verglichen wird mit dem Image, das wirklich läuft (nicht mit dem lokalen Namen, der inzwischen auf ein
 				// anderes Image zeigen kann).
-				ref := s.C.ImageID
-				if ref == "" {
-					ref = s.Ref.String()
+				if s.C.ImageID == "" {
+					res.Err = "Das laufende Image ist nicht eindeutig bestimmbar – nicht sicher prüfbar"
+					break
 				}
-				// Nur der Digest des Repositorys, aus dem das Image stammt (ein Image kann mehrere RepoDigests haben).
-				ld, lerr := a.svcOpsOf().LocalDigest(ctx, ref, s.Ref)
+				// Nur der Digest des Repositorys, aus dem das Image stammt; mehrere verschiedene → nicht eindeutig.
+				ld, lerr := a.svcOpsOf().LocalDigest(ctx, s.C.ImageID, s.Ref)
 				if lerr != nil || ld == "" {
-					res.Err = "Der Stand des laufenden Images lässt sich nicht bestimmen (lokal gebaut oder nicht aus dieser Registry)"
+					res.Err = "Der Stand des laufenden Images lässt sich nicht eindeutig bestimmen (lokal gebaut, nicht aus dieser Registry oder mehrere Stände) – nicht sicher prüfbar"
 					break
 				}
 				res.LocalDig = ld
@@ -420,6 +427,12 @@ func (a *updateAgent) svcCheck(ctx context.Context, force bool) (string, error) 
 			}
 			e.Check = res
 		})
+	}
+	if ctx.Err() != nil { // auch der Abbruch während der letzten Abfrage zählt
+		aborted = true
+	}
+	if force && !aborted { // der Mindestabstand gilt nur für eine vollständige Prüfung per Knopf
+		a.svc.checkAt = now
 	}
 	if aborted {
 		// nicht alle Dienste sind geprüft – ehrlich melden (der Rest bleibt „ungeprüft“ bzw. auf altem Stand)

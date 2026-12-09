@@ -92,9 +92,18 @@ func svcRegHost(registry string) string {
 // wenn genau dieser Name in PDH_SVC_REGISTRY_ALLOW steht.
 func svcInternalCtx(ctx context.Context, registry string) context.Context {
 	if h := svcRegHost(registry); svcRegistryAllowed(h) {
-		return context.WithValue(ctx, svcInternalKey{}, h)
+		return context.WithValue(ctx, svcInternalKey{}, svcRegAuthority(registry))
 	}
 	return ctx
+}
+
+// svcRegAuthority: Host und Port einer Registry-Angabe in Kleinschreibung (ohne Port: 443). Die Ausnahme für interne
+// Adressen gilt nur für genau diese Kombination.
+func svcRegAuthority(registry string) string {
+	if h, p, err := net.SplitHostPort(registry); err == nil {
+		return strings.ToLower(net.JoinHostPort(h, p))
+	}
+	return strings.ToLower(net.JoinHostPort(strings.Trim(registry, "[]"), "443"))
 }
 
 // svcRealmHostOK: darf ein Bearer-Token bei diesem Host geholt werden? Derselbe Host wie die Registry, ein Unterhost
@@ -122,7 +131,7 @@ func svcGuardDial(ctx context.Context, network, addr string) (net.Conn, error) {
 	if err != nil || len(ips) == 0 {
 		return nil, svcFixed("Adresse nicht auffindbar")
 	}
-	if v, _ := ctx.Value(svcInternalKey{}).(string); v == "" || !strings.EqualFold(v, host) || !svcRegistryAllowed(host) {
+	if v, _ := ctx.Value(svcInternalKey{}).(string); v == "" || !strings.EqualFold(v, net.JoinHostPort(host, port)) || !svcRegistryAllowed(host) {
 		for _, ip := range ips {
 			if !svcPublicIP(ip.IP) {
 				return nil, svcFixed("Adresse nicht erlaubt")
@@ -155,9 +164,27 @@ func (s *svcHTTPSource) clientFor(allow func(host string) bool) *http.Client {
 
 // sameHost: Weiterleitungen nur innerhalb desselben Hosts (Registry-Abfragen: ein anderer Host wäre eine neue,
 // ungeprüfte Quelle).
-func (s *svcHTTPSource) sameHost(host string) *http.Client {
-	host = strings.ToLower(host)
-	return s.clientFor(func(h string) bool { return h == host })
+func (s *svcHTTPSource) sameHost(authority string) *http.Client {
+	authority = strings.ToLower(authority)
+	cl := *s.client
+	cl.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) > 5 || (req.URL.Scheme != "https" && !s.test) || strings.ToLower(req.URL.Host) != authority {
+			return svcFixed("Weiterleitung nicht erlaubt")
+		}
+		return nil
+	}
+	return &cl
+}
+
+// svcSameOrigin: u hat dasselbe Schema (https; http nur im Testmodus) und genau dieselbe Authority (Host und Port) wie
+// first – sonst darf keine Anfrage (und kein Bearer-Header) dorthin gehen.
+func (s *svcHTTPSource) svcSameOrigin(first, u string) bool {
+	a, err1 := url.Parse(first)
+	b, err2 := url.Parse(u)
+	if err1 != nil || err2 != nil || a.Scheme != b.Scheme || !strings.EqualFold(a.Host, b.Host) {
+		return false
+	}
+	return a.Scheme == "https" || s.test
 }
 
 func svcGuardedClient(timeout time.Duration) *http.Client {
@@ -246,15 +273,15 @@ func (s *svcHTTPSource) Tags(ctx context.Context, ref svcImageRef) ([]svcTag, bo
 	return s.ociTags(ctx, ref)
 }
 
-// hubTags liest die Tags von Docker Hub, die zuletzt geänderten zuerst. Die Liste gilt als vollständig genug, wenn es
-// keine weitere Seite gibt oder der laufende Tag (ref.Tag) schon gelesen wurde: Eine neuere Version wurde nach ihm
-// veröffentlicht und steht deshalb davor. Sonst (Seitengrenze erreicht, laufender Tag nicht gefunden) ist sie gekürzt.
+// hubTags liest die Tags von Docker Hub, die zuletzt geänderten zuerst – die ganze Liste bis zur Seitengrenze. Sie gilt
+// nur als vollständig, wenn es keine weitere Seite gibt; ist die Grenze erreicht oder wurde ein Folgelink verworfen,
+// ist sie unvollständig („nicht sicher prüfbar“).
 func (s *svcHTTPSource) hubTags(ctx context.Context, ref svcImageRef) ([]svcTag, bool, error) {
 	u := s.hubBase + "/v2/repositories/" + ref.Repo + "/tags?page_size=100&ordering=last_updated"
 	base, _ := url.Parse(s.hubBase)
-	cl := s.sameHost(base.Hostname())
+	cl := s.sameHost(base.Host)
 	var out []svcTag
-	foundRunning := false
+	complete := false
 	for page := 0; u != "" && page < svcHubPages; page++ {
 		var r svcHubTags
 		if _, err := svcGetJSON(ctx, cl, u, nil, &r); err != nil {
@@ -269,20 +296,19 @@ func (s *svcHTTPSource) hubTags(ctx context.Context, ref svcImageRef) ([]svcTag,
 			if ts, err := time.Parse(time.RFC3339Nano, t.LastUpdated); err == nil {
 				tg.Updated = ts
 			}
-			if t.Name == ref.Tag {
-				foundRunning = true
-			}
 			out = append(out, tg)
 		}
 		u = ""
-		if nx, err := url.Parse(r.Next); err == nil && r.Next != "" && nx.Host == base.Host && (nx.Scheme == "https" || s.test) {
+		switch {
+		case r.Next == "":
+			complete = true // keine weitere Seite
+		case s.svcSameOrigin(s.hubBase, r.Next):
 			u = r.Next
-		}
-		if foundRunning {
-			break // alles, was neuer ist als der laufende Tag, steht davor
+		default:
+			// Folgelink nicht erlaubt (anderer Host/Schema): die Liste bleibt unvollständig
 		}
 	}
-	return out, foundRunning || u == "", nil
+	return out, complete, nil
 }
 
 var svcAuthParamRe = regexp.MustCompile(`(\w+)="([^"]*)"`)
@@ -316,7 +342,7 @@ func (s *svcHTTPSource) svcToken(ctx context.Context, regHost, www, repo string)
 		Token       string `json:"token"`
 		AccessToken string `json:"access_token"`
 	}
-	if _, err := svcGetJSON(ctx, s.sameHost(realm.Hostname()), realm.String(), nil, &tok); err != nil {
+	if _, err := svcGetJSON(ctx, s.sameHost(realm.Host), realm.String(), nil, &tok); err != nil {
 		return "", svcFixed("Registry verlangt eine Anmeldung")
 	}
 	return firstNonEmptyStr(tok.Token, tok.AccessToken), nil
@@ -333,7 +359,8 @@ func firstNonEmptyStr(a ...string) string {
 
 // svcLinkNext: die Adresse der nächsten Seite aus dem Link-Header (rel="next"), aufgelöst gegen die letzte Adresse;
 // nur auf demselben Host.
-func svcLinkNext(h http.Header, last string) string {
+// Zweiter Wert: der Header nennt eine nächste Seite (auch wenn sie nicht erlaubt ist – dann ist die erste Angabe "").
+func svcLinkNext(h http.Header, last string) (string, bool) {
 	for _, l := range h.Values("Link") {
 		for _, part := range strings.Split(l, ",") {
 			if !strings.Contains(part, `rel="next"`) && !strings.Contains(part, "rel=next") {
@@ -341,21 +368,21 @@ func svcLinkNext(h http.Header, last string) string {
 			}
 			i, j := strings.Index(part, "<"), strings.Index(part, ">")
 			if i < 0 || j <= i {
-				continue
+				return "", true
 			}
 			lu, err1 := url.Parse(last)
 			nu, err2 := url.Parse(strings.TrimSpace(part[i+1 : j]))
 			if err1 != nil || err2 != nil {
-				return ""
+				return "", true
 			}
 			nx := lu.ResolveReference(nu)
 			if !strings.EqualFold(nx.Host, lu.Host) || nx.Scheme != lu.Scheme {
-				return ""
+				return "", true
 			}
-			return nx.String()
+			return nx.String(), true
 		}
 	}
-	return ""
+	return "", false
 }
 
 const svcOCIPages = 10
@@ -364,11 +391,17 @@ func (s *svcHTTPSource) ociTags(ctx context.Context, ref svcImageRef) ([]svcTag,
 	ctx = svcInternalCtx(ctx, ref.Registry)
 	base := s.regURL(ref.Registry)
 	bu, _ := url.Parse(base)
-	cl := s.sameHost(bu.Hostname())
-	u := base + "/v2/" + ref.Repo + "/tags/list?n=1000"
+	cl := s.sameHost(bu.Host)
+	first := base + "/v2/" + ref.Repo + "/tags/list?n=1000"
+	u := first
 	hdr := map[string]string{}
 	out := []svcTag{}
 	for page := 0; page < svcOCIPages; page++ {
+		// Jede Seite nur mit Schema https und genau derselben Authority wie die erste – sonst ginge der Bearer-Header an
+		// einen anderen Ort.
+		if !s.svcSameOrigin(first, u) {
+			return nil, false, svcFixed("Die Registry verweist auf eine andere Adresse – nicht sicher prüfbar")
+		}
 		var r struct {
 			Tags []string `json:"tags"`
 		}
@@ -396,10 +429,14 @@ func (s *svcHTTPSource) ociTags(ctx context.Context, ref svcImageRef) ([]svcTag,
 		for _, t := range r.Tags {
 			out = append(out, svcTag{Name: t})
 		}
-		u = svcLinkNext(h, u)
-		if u == "" {
+		nx, has := svcLinkNext(h, u)
+		if !has {
 			return out, true, nil
 		}
+		if nx == "" {
+			return out, false, nil // nächste Seite nicht erlaubt (anderes Schema/anderer Host): unvollständig
+		}
+		u = nx
 	}
 	return out, false, nil // Seitengrenze erreicht, es gäbe noch eine weitere Seite
 }
@@ -408,7 +445,7 @@ func (s *svcHTTPSource) ManifestDigest(ctx context.Context, ref svcImageRef) (st
 	ctx = svcInternalCtx(ctx, ref.Registry)
 	base := s.regURL(ref.Registry)
 	bu, _ := url.Parse(base)
-	cl := s.sameHost(bu.Hostname())
+	cl := s.sameHost(bu.Host)
 	u := base + "/v2/" + ref.Repo + "/manifests/" + ref.Tag
 	hdr := map[string]string{"Accept": svcManifestAc}
 	for try := 0; try < 2; try++ {
@@ -481,7 +518,7 @@ func (s *svcHTTPSource) OllamaReleases(ctx context.Context, arch string) ([]svcR
 	gh := s.clientFor(func(h string) bool {
 		return h == "api.github.com" || githubAssetHostOK(h) || (s.allowDL != nil && s.allowDL(h))
 	})
-	if _, err := svcGetJSON(ctx, gh, s.ghBase+"/releases?per_page=15", map[string]string{"Accept": "application/vnd.github+json"}, &rels); err != nil {
+	if _, err := svcGetJSON(ctx, gh, s.ghBase+"/releases?per_page=100", map[string]string{"Accept": "application/vnd.github+json"}, &rels); err != nil {
 		var he *svcHTTPErr
 		if errors.As(err, &he) && (he.Code == 403 || he.Code == 429) {
 			return nil, svcFixed("GitHub: Abfragegrenze erreicht – später erneut")
@@ -529,6 +566,10 @@ func (s *svcHTTPSource) OllamaReleases(ctx context.Context, arch string) ([]svcR
 			rel.SHA256 = fileSum
 		}
 		out = append(out, rel)
+	}
+	if len(rels) >= 100 && len(out) == 0 {
+		// volle Seite ohne eine einzige verwendbare Veröffentlichung: die neueste kann dahinter liegen
+		return nil, svcFixed("Die Liste der Veröffentlichungen ist gekürzt – nicht sicher prüfbar")
 	}
 	return out, nil
 }

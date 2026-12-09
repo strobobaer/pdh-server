@@ -112,10 +112,10 @@ func TestServiceUpdateCardStates(t *testing.T) {
 	}{
 		{"aktuell", nil, nil, "aktuell", []string{"Alle Dienste sind aktuell", "Jetzt prüfen", "n8n"}, []string{"Alle Befehle kopieren", "<pre"}},
 		{"neu", map[string]any{"newer": 1}, []map[string]any{svuNewItem()}, "neu",
-			[]string{"Für 1 Dienst ist ein Update verfügbar", "Update verfügbar", "1.71.0", "cd &#39;/opt/pdh/n8n&#39;", "Kopieren", "Alle Befehle kopieren",
+			[]string{"Für 1 Dienst ist ein Update verfügbar", "Update verfügbar", "1.71.0", "cd &#39;/opt/pdh/n8n&#39;", "Kopieren",
 				"Aktualisieren per Knopf folgt in einer späteren Version.", `href="/help#hb-svc-von-hand"`, "So aktualisierst du einen Dienst von Hand",
 				"Trage in der Compose-Datei hinter image:", "(optional)", "data-svu-optional"},
-			[]string{"Jetzt aktualisieren", "Zurück zu", "Trotzdem fortfahren", "hx-confirm", `name="version"`, "/services/start", "/services/rollback"}},
+			[]string{"Alle Befehle kopieren", "data-svu-copy-all", "Jetzt aktualisieren", "Zurück zu", "Trotzdem fortfahren", "hx-confirm", `name="version"`, "/services/start", "/services/rollback"}},
 		{"Hauptversion", map[string]any{"newer": 1}, []map[string]any{svuItemJSON(map[string]any{"state": "hauptversion", "major": true, "latest": "2.0.0", "target": "2.0.0"})}, "neu",
 			[]string{"Hauptversion – Hinweise des Herstellers lesen"}, []string{"nur auf Knopfdruck"}},
 		{"Prüfung fehlgeschlagen", map[string]any{}, []map[string]any{svuItemJSON(map[string]any{"state": "pruefung-fehlgeschlagen", "check_err": "Die Registry antwortet nicht"})}, "pruefung",
@@ -308,8 +308,13 @@ func TestServiceUpdateWarnAndPending(t *testing.T) {
 	if w := h.svuWarnGet(); !strings.Contains(w, "n8n") || !strings.Contains(w, "Grafana") || !strings.Contains(w, "whoami") || strings.Contains(w, "pgAdmin") {
 		t.Errorf("Hinweis nicht gesetzt: %q", w)
 	}
-	if !h.svuUpdateFor("n8n") || !h.svuUpdateFor("N8N") || !h.svuUpdateFor("Grafana") || !h.svuUpdateFor("whoami") || h.svuUpdateFor("N8N Workflows") || h.svuUpdateFor("pgAdmin") || h.svuUpdateFor("ab") {
+	// Schilder nur über die stabile Kennung (Container-Name; bei pdh-… auch ohne Vorsilbe), nie über den Anzeigenamen
+	if !h.svuUpdateFor("pdh-admin-n8n") || !h.svuUpdateFor("PDH-Admin-N8N") || !h.svuUpdateFor("grafana") || !h.svuUpdateFor("pdh-grafana") || !h.svuUpdateFor("whoami") ||
+		h.svuUpdateFor("N8N Workflows") || h.svuUpdateFor("pgAdmin") || h.svuUpdateFor("ab") {
 		t.Error("Schild für jeden Dienst mit Update, nie für andere")
+	}
+	if h.svuUpdateFor("n8n") || h.svuUpdateFor("Grafana Statistik") {
+		t.Error("der Anzeigename des Agenten ist keine Kennung")
 	}
 	// Agent antwortet nicht: der Hinweis bleibt, nach 10 Minuten wird er zum Hinweis „Stand unbekannt“
 	a.replies["GET /v1/services/status"] = fakeReply{500, "x"}
@@ -322,14 +327,65 @@ func TestServiceUpdateWarnAndPending(t *testing.T) {
 	if h.svuWarnGet() != svuSilentText {
 		t.Errorf("nach 10 Minuten Schweigen: %q", h.svuWarnGet())
 	}
-	if h.svuUpdateFor("n8n") {
+	if h.svuUpdateFor("pdh-admin-n8n") {
 		t.Error("bei „Stand unbekannt“ dürfen keine alten Schilder stehen bleiben")
 	}
 	// alter Agent (404): kein Hinweis, kein Schild
 	a.replies["GET /v1/services/status"] = fakeReply{404, "x"}
 	h.svuWatchOnce(context.Background())
-	if h.svuWarnGet() != "" || h.svuUpdateFor("n8n") {
+	if h.svuWarnGet() != "" || h.svuUpdateFor("pdh-admin-n8n") {
 		t.Error("alter Agent: Zustand nicht geräumt")
+	}
+}
+
+// HTTP 200 mit gesetztem Fehler des Agenten ist kein gültiger Stand: Hinweise bleiben, nach 10 Minuten „unbekannt“.
+func TestServiceUpdateWatchAgentErrIsNotValid(t *testing.T) {
+	h, a := svuTestHandler(t, svuStatus(map[string]any{"newer": 1}, svuNewItem()))
+	h.svuWatchOnce(context.Background())
+	if !strings.Contains(h.svuWarnGet(), "n8n") {
+		t.Fatalf("Ausgangslage: %q", h.svuWarnGet())
+	}
+	a.replies["GET /v1/services/status"] = fakeReply{200, svuStatus(map[string]any{"err": "Docker lässt sich nicht abfragen: x", "items": []any{}})}
+	h.svuWatchOnce(context.Background())
+	if !strings.Contains(h.svuWarnGet(), "n8n") || !h.svuUpdateFor("pdh-admin-n8n") {
+		t.Errorf("ein Fehler des Agenten darf den Stand nicht überschreiben: %q", h.svuWarnGet())
+	}
+	h.svuOKAt.Store(time.Now().Add(-11 * time.Minute).UnixNano())
+	h.svuWatchOnce(context.Background())
+	if h.svuWarnGet() != svuSilentText || h.svuUpdateFor("pdh-admin-n8n") {
+		t.Errorf("nach 10 Minuten „Stand unbekannt“: %q", h.svuWarnGet())
+	}
+}
+
+// Kartentext: neutral – „die übrigen sind aktuell“ gibt es nicht; Zahlen des Agenten (Total/Unsure) werden mitgezählt.
+func TestServiceUpdateCardNeutralText(t *testing.T) {
+	h, _ := svuTestHandler(t, svuStatus(map[string]any{"newer": 1},
+		svuNewItem(),
+		svuItemJSON(map[string]any{"key": "b", "title": "pgAdmin", "state": "ungeprueft", "checked_at": "0001-01-01T00:00:00Z"}),
+		svuItemJSON(map[string]any{"key": "c", "title": "whoami", "art": "nur-melden", "state": "nur-melden"})))
+	out := svuRender(t, h)
+	cfdHas(t, "gemischt", out, "Für 1 Dienst ist ein Update verfügbar.", "Außerdem: 1 nicht geprüft, 1 nur Anzeige.")
+	cfdHasNot(t, "gemischt", out, "übrigen sind aktuell")
+	// Der Agent zählt einen Dienst mehr als nicht sicher geprüft, als die Zeilen zeigen
+	h, _ = svuTestHandler(t, svuStatus(map[string]any{"unsure": 1, "total": 2},
+		svuItemJSON(nil), svuItemJSON(map[string]any{"key": "b", "title": "x"})))
+	if out = svuRender(t, h); strings.Contains(out, "Alle Dienste sind aktuell") {
+		t.Error("Zahlen des Agenten: nicht „alle aktuell“")
+	}
+}
+
+// „Jetzt prüfen“ meldet nie „Geprüft.“, wenn die Antwort nicht lesbar ist.
+func TestServiceUpdateCheckNoFalseSuccess(t *testing.T) {
+	h, a := svuTestHandler(t, svuStatus(nil))
+	a.replies["POST /v1/services/check"] = fakeReply{200, "kein json"}
+	rec, _ := cfdPost(h.ServiceUpdateCheckWeb, "/admin/server-config/services/check", url.Values{})
+	if body := rec.Body.String(); strings.Contains(body, "Geprüft.") || !strings.Contains(body, "nicht bestätigt") {
+		t.Errorf("unlesbare Antwort: %s", body)
+	}
+	a.replies["POST /v1/services/check"] = fakeReply{200, svuStatus(map[string]any{"hint": "Die Prüfung wurde abgebrochen – nicht alle Dienste sind geprüft"})}
+	rec, _ = cfdPost(h.ServiceUpdateCheckWeb, "/admin/server-config/services/check", url.Values{})
+	if body := rec.Body.String(); strings.Contains(body, `data-svu-done="Geprüft.`) || !strings.Contains(body, "abgebrochen") {
+		t.Errorf("Hinweis: %s", body)
 	}
 }
 

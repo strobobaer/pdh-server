@@ -25,8 +25,16 @@ func TestSvcQuoterOperandsAndInvisible(t *testing.T) {
 		}
 	}
 	q3 := &svcQuoter{}
-	if got := q3.q("Ünï-ço/dé"); q3.bad || got != "'Ünï-ço/dé'" {
+	if got := q3.q("n-ico/de"); q3.bad || got != "'n-ico/de'" {
 		t.Errorf("normale Zeichen: %q", got)
+	}
+	// nur druckbares ASCII: auch Umlaute und andere Nicht-ASCII-Zeichen gehen nicht in einen Befehl
+	for _, s := range []string{"Ünï", "café", "a b", "日本"} {
+		q4 := &svcQuoter{}
+		q4.q(s)
+		if !q4.bad {
+			t.Errorf("%q muss abgelehnt werden", s)
+		}
 	}
 }
 
@@ -250,9 +258,13 @@ func TestSvcInternalRegistryExceptionIsPerRegistry(t *testing.T) {
 		t.Errorf("ohne Kennzeichnung muss abgelehnt werden: %v", err)
 	}
 	// mit Kennzeichnung für genau diese Registry: die Verbindung wird versucht (und scheitert nur am Port)
-	ctx := svcInternalCtx(context.Background(), "localhost:5000")
+	ctx := svcInternalCtx(context.Background(), "localhost:1")
 	if _, err := svcGuardDial(ctx, "tcp", "localhost:1"); err != nil && strings.Contains(err.Error(), "nicht erlaubt") {
 		t.Errorf("freigegebene Registry: %v", err)
+	}
+	// derselbe Name, anderer Port: nicht dieselbe Authority – keine Ausnahme
+	if _, err := svcGuardDial(svcInternalCtx(context.Background(), "localhost:5000"), "tcp", "localhost:1"); err == nil || !strings.Contains(err.Error(), "nicht erlaubt") {
+		t.Errorf("anderer Port: %v", err)
 	}
 	// Kennzeichnung für einen anderen Namen gilt nicht für dieses Ziel
 	t.Setenv("PDH_SVC_REGISTRY_ALLOW", "localhost,intern.example")
@@ -312,8 +324,29 @@ func TestSvcOCITagsFollowLink(t *testing.T) {
 	}))
 	defer srv2.Close()
 	tags, complete, err = svcTestSource(srv2.URL).ociTags(context.Background(), svcImageRef{"reg.example", "foo/bar", "1.0.0"})
-	if err != nil || len(tags) != 1 {
+	if err != nil || len(tags) != 1 || complete {
 		t.Errorf("fremder Link: %v %v %v", tags, complete, err)
+	}
+	// Link mit Schemawechsel (http -> https) bei gleicher Authority: nicht verfolgt, nie „vollständig“
+	var hits int
+	srv4 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		w.Header().Set("Link", `<https://`+r.Host+`/v2/foo/bar/tags/list?last=x>; rel="next"`)
+		_, _ = w.Write([]byte(`{"tags":["1.0.0"]}`))
+	}))
+	defer srv4.Close()
+	tags, complete, err = svcTestSource(srv4.URL).ociTags(context.Background(), svcImageRef{"reg.example", "foo/bar", "1.0.0"})
+	if err != nil || complete || len(tags) != 1 || hits != 1 {
+		t.Errorf("Schemawechsel: %v %v %v anfragen=%d", tags, complete, err, hits)
+	}
+	// Link auf anderen Port desselben Hosts: ebenfalls nicht verfolgt
+	srv5 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Link", `<http://127.0.0.1:1/v2/foo/bar/tags/list?last=x>; rel="next"`)
+		_, _ = w.Write([]byte(`{"tags":["1.0.0"]}`))
+	}))
+	defer srv5.Close()
+	if _, complete, _ = svcTestSource(srv5.URL).ociTags(context.Background(), svcImageRef{"reg.example", "foo/bar", "1.0.0"}); complete {
+		t.Error("anderer Port: darf nicht vollständig sein")
 	}
 	// endlose Seiten: nach der Grenze „gekürzt“
 	n := 0
@@ -344,15 +377,38 @@ func TestSvcHubTagsCompleteness(t *testing.T) {
 	defer srv.Close()
 	src := svcTestSource(srv.URL)
 	src.test = true
-	// Der laufende Tag steht auf Seite 2: alles Neuere steht davor, die Liste genügt.
+	// Kein Frühabbruch: auch wenn der laufende Tag gefunden ist, wird bis zur Grenze gelesen – und ist sie erreicht,
+	// gilt die Liste als unvollständig.
 	tags, complete, err := src.hubTags(context.Background(), svcImageRef{"docker.io", "n8nio/n8n", "1.70.0"})
-	if err != nil || !complete || len(tags) != 2 || page != 2 {
+	if err != nil || complete || len(tags) != svcHubPages || page != svcHubPages {
 		t.Errorf("laufender Tag gefunden: %v %v %v seiten=%d", tags, complete, err, page)
 	}
-	page = 0
-	_, complete, err = src.hubTags(context.Background(), svcImageRef{"docker.io", "n8nio/n8n", "0.0.1"})
-	if err != nil || complete || page != svcHubPages {
-		t.Errorf("laufender Tag nicht gefunden: complete=%v seiten=%d err=%v", complete, page, err)
+	// Ende der Liste vor der Grenze: vollständig
+	n := 0
+	srv2 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n++
+		next := `""`
+		if n < 3 {
+			next = `"http://` + r.Host + `/n` + strconv.Itoa(n) + `"`
+		}
+		_, _ = w.Write([]byte(`{"next":` + next + `,"results":[{"name":"2.0.` + strconv.Itoa(n) + `"}]}`))
+	}))
+	defer srv2.Close()
+	src2 := svcTestSource(srv2.URL)
+	src2.test = true
+	tags, complete, err = src2.hubTags(context.Background(), svcImageRef{"docker.io", "n8nio/n8n", "1.0.0"})
+	if err != nil || !complete || len(tags) != 3 {
+		t.Errorf("letzte Seite: %v %v %v", tags, complete, err)
+	}
+	// verworfener Folgelink (anderer Host): unvollständig, nie vollständig
+	srv3 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"next":"https://evil.example/x","results":[{"name":"2.0.0"}]}`))
+	}))
+	defer srv3.Close()
+	src3 := svcTestSource(srv3.URL)
+	src3.test = true
+	if _, complete, err = src3.hubTags(context.Background(), svcImageRef{"docker.io", "n8nio/n8n", "1.0.0"}); err != nil || complete {
+		t.Errorf("verworfener Link: complete=%v err=%v", complete, err)
 	}
 }
 

@@ -13,7 +13,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -58,8 +60,31 @@ func svcErrText(err error) string {
 	if errors.As(err, &oe) {
 		return "Ein Befehl auf dem Server ist fehlgeschlagen (Einzelheiten im Protokoll des Update-Agenten)"
 	}
-	log.Printf("zusatzdienste: Fehler: %s", svcMask(err.Error()))
-	return "Ein Schritt ist fehlgeschlagen (Einzelheiten im Protokoll des Update-Agenten)"
+	// Unerwartete Fehler: nur ein fester Text nach Fehlerart – nie der Wortlaut (er kann Adressen, Pfade oder Werte nennen).
+	kind := svcErrKind(err)
+	log.Printf("zusatzdienste: Fehler (%s)", kind)
+	return "Ein Schritt ist fehlgeschlagen (" + kind + ")"
+}
+
+// svcErrKind: die Art eines unerwarteten Fehlers als fester Text.
+func svcErrKind(err error) string {
+	var ne net.Error
+	var je *json.SyntaxError
+	var jt *json.UnmarshalTypeError
+	var pe *fs.PathError
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return "Zeitüberschreitung"
+	case errors.Is(err, context.Canceled):
+		return "abgebrochen"
+	case errors.As(err, &ne):
+		return "Netzwerk"
+	case errors.As(err, &je), errors.As(err, &jt):
+		return "Antwort ungültig"
+	case errors.As(err, &pe):
+		return "Datei"
+	}
+	return "unbekannt"
 }
 
 // svcMount: ein eingehängter Ordner oder ein Volume eines Containers (nur für den Sicherungsbefehl der Anleitung).
@@ -101,6 +126,8 @@ type svcOllama struct {
 	Active  bool
 	Version string // nie aus dem Programm selbst – nur von der laufenden Instanz (GET /api/version)
 	Port    int    // Port der Instanz aus der Umgebung der Einheit (OLLAMA_HOST), 0 = Vorgabe 11434
+	Host    string // Loopback-Adresse der Instanz („127.0.0.1“, „::1“, „localhost“); "" = 127.0.0.1
+	Bad     bool   // OLLAMA_HOST nicht eindeutig oder nicht auf diesem Rechner – die Version bleibt unbekannt
 }
 
 // svcOps: alles, was am Rechner gelesen wird (Docker, Systemd). Die echte Fassung läuft im Host-Namensraum über
@@ -222,7 +249,7 @@ func (a *updateAgent) svcStateUpdate(fn func(*svcState)) {
 	st := svcCopyState(a.svc.state)
 	a.svc.mu.Unlock()
 	if err := a.writeState(svcStateFile(), st); err != nil {
-		log.Printf("zusatzdienste: svc-state.json nicht gespeichert: %s", svcMask(err.Error()))
+		log.Printf("zusatzdienste: svc-state.json nicht gespeichert (%s)", svcErrKind(err))
 	}
 }
 

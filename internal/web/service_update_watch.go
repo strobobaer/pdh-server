@@ -108,12 +108,16 @@ func (h *Handler) svuWatchOnce(ctx context.Context) {
 		h.svuSilent()
 		return
 	}
+	if !st.OK || st.Err != "" {
+		// HTTP 200, aber der Agent meldet selbst einen Fehler (z. B. Docker nicht lesbar): das ist kein gültiger Stand.
+		// Bestehende Hinweise bleiben zunächst stehen, nach svuSilentAfter gilt „Stand unbekannt“.
+		h.svuSilent()
+		return
+	}
 	h.svuOKAt.Store(time.Now().UnixNano())
 	h.svuWarn.Store(svuWarnText(&st))
+	// Schilder nur über die stabile Kennung (Container-Name des Dienstes), nie über den Anzeigenamen.
 	var pending []string
-	for _, t := range st.Pending {
-		pending = append(pending, svuNorm(t))
-	}
 	for _, k := range st.PendingKeys {
 		pending = append(pending, svuNorm(k))
 	}
@@ -140,8 +144,8 @@ func svuNorm(s string) string {
 }
 
 // svuUpdateFor: steht für den eingebundenen Dienst „name“ (Seite „Dienste“) ein Update bereit? Nur Namen mit
-// mindestens drei Zeichen zählen; der Name muss genau dem Titel oder dem Container-Namen entsprechen
-// (keine Teiltreffer: „Grafana Statistik“ ist nicht „grafana“).
+// mindestens drei Zeichen zählen; der Name muss genau dem Container-Namen entsprechen (bei „pdh-grafana“ auch „grafana“) –
+// keine Teiltreffer („Grafana Statistik“ ist nicht „grafana“) und kein Abgleich über den Anzeigenamen des Agenten.
 func (h *Handler) svuUpdateFor(name string) bool {
 	pending, _ := h.svuPending.Load().([]string)
 	n := svuNorm(name)
@@ -149,7 +153,8 @@ func (h *Handler) svuUpdateFor(name string) bool {
 		return false
 	}
 	for _, p := range pending {
-		if len(p) >= 3 && n == p {
+		// Kennung des Dienstes; bei den vom PDH eingerichteten Diensten (pdh-grafana) gilt auch der Name ohne „pdh-“.
+		if len(p) >= 3 && (n == p || n == strings.TrimPrefix(p, "pdh-")) {
 			return true
 		}
 	}

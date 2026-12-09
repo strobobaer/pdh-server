@@ -175,7 +175,9 @@ func (s svcShell) LocalDigest(ctx context.Context, ref string, repo svcImageRef)
 }
 
 // svcDigestFor: der sha256-Digest des Eintrags „<repo>@sha256:…“ aus RepoDigests; "" = keiner für dieses Repository.
+// Nennt das Image mehrere verschiedene Digests desselben Repositorys, ist der Stand nicht eindeutig: "".
 func svcDigestFor(repoDigests []string, want svcImageRef) string {
+	found := ""
 	for _, d := range repoDigests {
 		name, dg, ok := strings.Cut(d, "@")
 		if !ok || !strings.HasPrefix(dg, "sha256:") {
@@ -183,10 +185,13 @@ func svcDigestFor(repoDigests []string, want svcImageRef) string {
 		}
 		r, ok := svcParseImage(name + ":x")
 		if ok && r.Registry == want.Registry && r.Repo == want.Repo {
-			return dg
+			if found != "" && found != dg {
+				return ""
+			}
+			found = dg
 		}
 	}
-	return ""
+	return found
 }
 
 var svcImageIDRe = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
@@ -233,6 +238,8 @@ case "$(basename -- "${EX:-x}")" in ollama) BIN="$EX" ;; *) BIN=$(command -v oll
 ACT=$(systemctl is-active ollama 2>/dev/null || true)
 echo "$LS|$BIN|$ACT"
 systemctl show ollama -p Environment --value 2>/dev/null | head -c 4096
+echo
+systemctl show ollama -p EnvironmentFiles --value 2>/dev/null | tr ' ' '\n' | grep '^/' | head -n 8 | while IFS= read -r f; do grep -h '^OLLAMA_HOST=' -- "$f" 2>/dev/null | head -n 2; done | head -c 1024
 exit 0`, nil, nil)
 	if err != nil {
 		return svcOllama{}, err
@@ -245,23 +252,57 @@ var svcOllamaHostRe = regexp.MustCompile(`(?:^|\s)OLLAMA_HOST=("[^"]*"|'[^']*'|\
 // svcOllamaPort: der Port aus OLLAMA_HOST in der Umgebung der Einheit („127.0.0.1:11500“, „:11500“, „11500“, „[::]:11500“,
 // „http://host:11500“); 0 = nicht gesetzt oder nicht lesbar (dann gilt 11434).
 func svcOllamaPort(env string) int {
-	m := svcOllamaHostRe.FindStringSubmatch(env)
-	if m == nil {
-		return 0
+	_, p, _ := svcOllamaAddr(env)
+	return p
+}
+
+// svcOllamaAddr: Host und Port der Instanz aus OLLAMA_HOST (Environment und EnvironmentFile der Einheit). Abgefragt wird
+// nur diese Maschine: Loopback (127.0.0.1, ::1, localhost) und Platzhalter (leer, 0.0.0.0, ::) → 127.0.0.1. Jede andere
+// Adresse oder mehrere verschiedene Angaben → ok=false (Version bleibt unbekannt). Nicht gesetzt: 127.0.0.1, Port 0.
+func svcOllamaAddr(env string) (host string, port int, ok bool) {
+	ms := svcOllamaHostRe.FindAllStringSubmatch(env, -1)
+	if len(ms) == 0 {
+		return "127.0.0.1", 0, true
 	}
-	h := strings.Trim(m[1], `"'`)
-	h = strings.TrimPrefix(strings.TrimPrefix(h, "http://"), "https://")
-	if i := strings.IndexAny(h, "/?"); i >= 0 {
-		h = h[:i]
+	host, port = "", -1
+	for _, m := range ms {
+		h := strings.Trim(m[1], `"'`)
+		h = strings.TrimPrefix(strings.TrimPrefix(h, "http://"), "https://")
+		if i := strings.IndexAny(h, "/?"); i >= 0 {
+			h = h[:i]
+		}
+		hh, pp := h, ""
+		if strings.HasPrefix(h, "[") {
+			if j := strings.Index(h, "]"); j > 0 {
+				hh, pp = h[1:j], strings.TrimPrefix(h[j+1:], ":")
+			}
+		} else if strings.Count(h, ":") == 1 {
+			hh, pp, _ = strings.Cut(h, ":")
+		} else if _, err := strconv.Atoi(h); err == nil {
+			hh, pp = "", h // nur ein Port
+		}
+		n := 0
+		if pp != "" {
+			v, err := strconv.Atoi(pp)
+			if err != nil || v <= 0 || v > 65535 {
+				return "", 0, false
+			}
+			n = v
+		}
+		switch strings.ToLower(hh) {
+		case "", "0.0.0.0", "::":
+			hh = "127.0.0.1"
+		case "127.0.0.1", "::1", "localhost":
+			hh = strings.ToLower(hh)
+		default:
+			return "", 0, false
+		}
+		if port >= 0 && (hh != host || n != port) {
+			return "", 0, false // mehrere verschiedene Angaben
+		}
+		host, port = hh, n
 	}
-	if j := strings.LastIndex(h, ":"); j >= 0 && !strings.HasSuffix(h, "]") {
-		h = h[j+1:]
-	}
-	n, err := strconv.Atoi(h)
-	if err != nil || n <= 0 || n > 65535 {
-		return 0
-	}
-	return n
+	return host, port, true
 }
 
 // svcParseOllama wertet die Ausgabe von Ollama() aus. Die Version steht nie darin (siehe Ollama).
@@ -275,7 +316,8 @@ func svcParseOllama(out string) svcOllama {
 		return svcOllama{}
 	}
 	o := svcOllama{Present: true, Active: f[2] == "active"}
-	o.Port = svcOllamaPort(strings.Join(lines[1:], " "))
+	h, p, ok := svcOllamaAddr(strings.Join(lines[1:], " "))
+	o.Host, o.Port, o.Bad = h, p, !ok
 	return o
 }
 

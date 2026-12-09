@@ -48,7 +48,7 @@
 
   {{if and .Items (not .Docker)}}
   <ul class="svu-list">
-    {{range .Items}}
+    {{range $ii, $_ := .Items}}
     <li class="svu-row" data-svu-item="{{.Key}}">
       <div class="svu-head">
         <span class="svu-title">{{.Title}}<span class="svu-art">{{.ArtText}}{{if .Image}} · {{.Image}}{{end}}</span></span>
@@ -69,13 +69,13 @@
         {{if .StepsErr}}
         <p class="svu-note svu-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <span>{{.StepsErr}}</span></p>
         {{else}}
-        {{range .Steps}}
+        {{range $si, $_ := .Steps}}
         <div class="svu-step">
           <p class="svu-step-l">{{.Label}}{{if .Optional}} <span class="svu-art">({{t "optional"}})</span>{{end}}{{if .Manual}} <span class="svu-chip svu-c-warn">{{t "Pflicht, von Hand"}}</span>{{end}}</p>
           {{if .Cmd}}
           <div class="svu-cmd">
             <pre data-svu-cmd{{if .Optional}} data-svu-optional{{end}}>{{.Cmd}}</pre>
-            <button class="btn btn-small" type="button" data-svu-copy data-svu-id="copy-{{$.State}}"><i class="ti ti-copy" aria-hidden="true"></i> {{t "Kopieren"}}</button>
+            <button class="btn btn-small" type="button" data-svu-copy data-svu-id="copy-{{$ii}}-{{$si}}"><i class="ti ti-copy" aria-hidden="true"></i> {{t "Kopieren"}}</button>
           </div>
           {{end}}
           {{if .Text}}<p class="svu-note"><i class="ti ti-info-circle" aria-hidden="true"></i> <span>{{.Text}}</span></p>{{end}}
@@ -83,8 +83,6 @@
         {{end}}
         {{if .HasManual}}
         <p class="svu-note svu-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <span>{{t "Führe zuerst den Pflichtschritt von Hand aus. Erst danach die Befehle darunter nacheinander kopieren – einen gemeinsamen Befehl gibt es hier nicht."}}</span></p>
-        {{else}}
-        <div class="svu-top"><button class="btn btn-small" type="button" data-svu-copy-all><i class="ti ti-copy" aria-hidden="true"></i> {{t "Alle Befehle kopieren"}}</button></div>
         {{end}}
         {{end}}
       </div>

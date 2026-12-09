@@ -74,19 +74,12 @@
   }
 
   document.addEventListener('click', function (e) {
-    var t = e.target && e.target.closest ? e.target.closest('[data-svu-copy],[data-svu-copy-all]') : null;
+    // Jeder Schritt wird einzeln kopiert – es gibt keinen gemeinsamen Befehl.
+    var t = e.target && e.target.closest ? e.target.closest('[data-svu-copy]') : null;
     if (!t) return;
     e.preventDefault();
-    if (t.hasAttribute('data-svu-copy')) {
-      var pre = t.parentNode && t.parentNode.querySelector('[data-svu-cmd]');
-      if (pre) copyText(pre.textContent, function (ok) { copied(t.closest('[data-svu-card]'), ok); });
-      return;
-    }
-    var how = t.closest('[data-svu-how]');
-    if (!how) return;
-    var lines = [];
-    how.querySelectorAll('[data-svu-cmd]:not([data-svu-optional])').forEach(function (p) { lines.push(p.textContent); });
-    if (lines.length) copyText(lines.join('\n'), function (ok) { copied(t.closest('[data-svu-card]'), ok); });
+    var pre = t.parentNode && t.parentNode.querySelector('[data-svu-cmd]');
+    if (pre) copyText(pre.textContent, function (ok) { copied(t.closest('[data-svu-card]'), ok); });
   });
 
   document.addEventListener('htmx:beforeSwap', remember);
