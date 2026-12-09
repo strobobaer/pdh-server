@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -102,7 +103,7 @@ func (x *ttEnv) sums(h *Handler, uid, kind, id, query string) timeTargetSums {
 		x.t.Fatal("Ziel nicht lesbar")
 	}
 	var args []any
-	conds, err := h.timeTargetConds(x.ctx, r, tg, &args)
+	conds, err := h.timeTargetConds(x.ctx, nil, r, tg, &args)
 	x.must(err)
 	conds = append(conds, timeTargetRangeConds(parseTimeTargetRange(r.URL.Query(), listToday()), &args)...)
 	s, err := h.loadTimeTargetSums(x.ctx, x.pool, tg, conds, args)
@@ -407,11 +408,18 @@ func TestTimeTargetLimitedHidesMeta(t *testing.T) {
 	if !strings.Contains(body, "Summe gesamt") || !strings.Contains(body, "30min") {
 		t.Fatalf("Summe fehlt: %s", body)
 	}
-	// der Besitzer sieht alles
+	// auch der Besitzer ohne Einzelrecht sieht keine Zahlen (kein Vergleich eigen/gesamt)
 	_, own := x.page(x.h, x.owner, "infra", x.presse, "range=all")
+	for _, bad := range []string{"1 Personen", "1 Buchungen", "1 laufend"} {
+		if strings.Contains(own, bad) {
+			t.Fatalf("Besitzer ohne Einzelrecht sieht %q", bad)
+		}
+	}
+	// mit Einzelrecht überall sieht man alles
+	_, all := x.page(x.h, x.boss, "infra", x.presse, "range=all")
 	for _, want := range []string{"1 Personen", "1 Buchungen", "1 laufend"} {
-		if !strings.Contains(own, want) {
-			t.Fatalf("Besitzer sieht %q nicht", want)
+		if !strings.Contains(all, want) {
+			t.Fatalf("view_all sieht %q nicht", want)
 		}
 	}
 	// die Zahl am Reiter zählt ohne Recht nur eigene Buchungen
@@ -443,5 +451,38 @@ func TestTimeListFleetViaRecordAndWithoutChildren(t *testing.T) {
 	}
 	if got := x.listIDs(x.boss, timeListRange()+"&anlage="+x.linie+"&ohne_unter=1"); got[child] {
 		t.Fatal("ohne_unter zeigt Unteranlagen")
+	}
+}
+// Einzelrecht nur in Abteilung A: Buchung an einer Anlage der Abteilung B – Summe sichtbar, aber weder
+// Zähler noch Datum noch Personenzahl noch Reiterzahl.
+func TestTimeTargetDepartmentRightHidesForeignMeta(t *testing.T) {
+	x := newTTEnv(t)
+	deptB := x.dept("TTB")
+	anlageB := x.infra("TT B ", deptB, "")
+	x.book(x.other, "production", x.fault, anlageB, "", "plant", "3 hours", false, false)
+	_, body := x.page(x.h, x.lead, "infra", anlageB, "range=all")
+	if !strings.Contains(body, "30min") {
+		t.Fatalf("Summe fehlt: %s", body)
+	}
+	date := time.Now().In(workLocation).Add(-3 * time.Hour).Format("02.01.2006")
+	for _, bad := range []string{"1 Buchungen", "1 Personen", date} {
+		if strings.Contains(body, bad) {
+			t.Fatalf("fremde Abteilung sichtbar: %q", bad)
+		}
+	}
+	if !strings.Contains(body, "0 Buchungen · 0 Personen") {
+		t.Fatalf("Zähler zeigen fremde Buchungen: %s", body)
+	}
+	if strings.Contains(body, "<td class=\"tt-date\">") {
+		t.Fatal("Einzelzeile fremder Abteilung sichtbar")
+	}
+	_, r := x.req(x.h, x.lead, "infra", anlageB, "", "")
+	if n := x.h.timeTargetCount(r, "infra", anlageB); n != 0 {
+		t.Fatalf("Reiterzahl %d, erwartet 0", n)
+	}
+	// wer in B Einzelrecht hat (überall), sieht es
+	_, r = x.req(x.h, x.boss, "infra", anlageB, "", "")
+	if n := x.h.timeTargetCount(r, "infra", anlageB); n != 1 {
+		t.Fatalf("Reiterzahl boss %d, erwartet 1", n)
 	}
 }

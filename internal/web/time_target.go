@@ -142,7 +142,7 @@ func timeRecScopeSets(p int) []string { return timeRecLockSets(p) }
 // sieht – Abteilungssicht und Bau-Sperre wie „vis“ im Reiter „Vorgänge“ (infraRecordsCTE). Eine
 // Summe darf keine fremde oder gesperrte Unteranlage verraten: Sie fehlt einfach, ohne Hinweis.
 // Jeder Fehler wird zurückgegeben (nie „alles sichtbar“).
-func (h *Handler) timeVisibleScope(ctx context.Context, r *http.Request, root string, subtree bool) ([]string, error) {
+func (h *Handler) timeVisibleScope(ctx context.Context, q timeQuerier, r *http.Request, root string, subtree bool) ([]string, error) {
 	if h.db == nil {
 		return nil, errors.New("keine Datenbank")
 	}
@@ -150,7 +150,10 @@ func (h *Handler) timeVisibleScope(ctx context.Context, r *http.Request, root st
 	if cond == "" {
 		cond = "TRUE"
 	}
-	rows, err := h.db.Query(ctx, `WITH RECURSIVE`+infraScopeCTE+`
+	if q == nil {
+		q = h.db
+	}
+	rows, err := q.Query(ctx, `WITH RECURSIVE`+infraScopeCTE+`
 		SELECT x.infrastructure_id::text FROM (SELECT id AS infrastructure_id FROM scope) x WHERE `+cond,
 		append([]any{root, subtree}, sargs...)...)
 	if err != nil {
@@ -173,14 +176,14 @@ func (h *Handler) timeVisibleScope(ctx context.Context, r *http.Request, root st
 //     Vorgang, der dort liegt; „Sonstiges“ (Kostenstelle) ist keine Arbeit an der Anlage und zählt nicht.
 //   - it: das Gerät selbst (target_kind it_asset).
 //   - Vorgangsart: der Vorgang (ref_type, ref_id).
-func (h *Handler) timeTargetConds(ctx context.Context, r *http.Request, t timeTarget, args *[]any) ([]string, error) {
+func (h *Handler) timeTargetConds(ctx context.Context, q timeQuerier, r *http.Request, t timeTarget, args *[]any) ([]string, error) {
 	add := func(v any) int {
 		*args = append(*args, v)
 		return len(*args)
 	}
 	switch t.Kind {
 	case "infra":
-		ids, err := h.timeVisibleScope(ctx, r, t.ID, t.Subtree)
+		ids, err := h.timeVisibleScope(ctx, q, r, t.ID, t.Subtree)
 		if err != nil {
 			return nil, err
 		}
@@ -239,6 +242,9 @@ type timeQuerier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
+// timeTargetJoined: Quelle mit den Verknüpfungen, die die Personensicht (timeFilter.conds) braucht.
+const timeTargetJoined = "time_entries te JOIN users u ON u.id = te.user_id LEFT JOIN infrastructure i ON i.id = te.infrastructure_id LEFT JOIN cost_activities a ON a.id = te.activity_id"
+
 // timeTargetSums: Summe und Aufschlüsselung (nur beendete, bestätigte Buchungen; laufende und
 // unbestätigte als Zähler).
 type timeTargetSums struct {
@@ -253,20 +259,24 @@ type timeTargetSums struct {
 func (h *Handler) loadTimeTargetSums(ctx context.Context, q timeQuerier, t timeTarget, conds []string, args []any) (timeTargetSums, error) {
 	var s timeTargetSums
 	where := strings.Join(conds, " AND ")
+	from := "time_entries te"
+	if t.Kind == "meta" { // Zähler unter der Personensicht
+		from = timeTargetJoined
+	}
 	err := q.QueryRow(ctx, `SELECT COALESCE(SUM(te.duration_min) FILTER (WHERE `+timeTargetDoneSQL+`), 0)::int,
 		COUNT(*) FILTER (WHERE `+timeTargetDoneSQL+`)::int,
 		COUNT(DISTINCT te.user_id) FILTER (WHERE `+timeTargetDoneSQL+`)::int,
 		MIN(te.started_at) FILTER (WHERE `+timeTargetDoneSQL+`), MAX(te.started_at) FILTER (WHERE `+timeTargetDoneSQL+`),
 		COUNT(*) FILTER (WHERE te.ended_at IS NULL AND NOT te.pending)::int,
 		COUNT(*) FILTER (WHERE te.pending)::int
-		FROM time_entries te WHERE `+where, args...).
+		FROM `+from+` WHERE `+where, args...).
 		Scan(&s.Min, &s.Count, &s.People, &s.First, &s.Last, &s.Running, &s.Pending)
 	if err != nil {
 		return s, err
 	}
 	margs := append(append([]any{}, args...), workLocation.String())
 	rows, err := q.Query(ctx, `SELECT to_char(te.started_at AT TIME ZONE $`+strconv.Itoa(len(margs))+`::text, 'YYYY-MM') AS m,
-		SUM(te.duration_min)::int FROM time_entries te WHERE `+where+` AND `+timeTargetDoneSQL+` GROUP BY m ORDER BY m`, margs...)
+		SUM(te.duration_min)::int FROM `+from+` WHERE `+where+` AND `+timeTargetDoneSQL+` GROUP BY m ORDER BY m`, margs...)
 	if err != nil {
 		return s, err
 	}
@@ -346,17 +356,6 @@ func pctOf(n, max int) int {
 	return p
 }
 
-// timeTargetCounts: Zähler der Buchungen unter einer Bedingung (beendet und bestätigt, laufend, unbestätigt).
-type timeTargetCounts struct{ Done, Running, Pending int }
-
-func (h *Handler) loadTimeTargetCounts(ctx context.Context, q timeQuerier, conds []string, args []any) (c timeTargetCounts, err error) {
-	err = q.QueryRow(ctx, `SELECT COUNT(*) FILTER (WHERE `+timeTargetDoneSQL+`)::int,
-		COUNT(*) FILTER (WHERE te.ended_at IS NULL AND NOT te.pending)::int,
-		COUNT(*) FILTER (WHERE te.pending)::int
-		FROM time_entries te WHERE `+strings.Join(conds, " AND "), args...).Scan(&c.Done, &c.Running, &c.Pending)
-	return
-}
-
 // timePersonShare: Summe einer sichtbaren Person.
 type timePersonShare struct {
 	Name, Text string
@@ -367,7 +366,7 @@ type timePersonShare struct {
 // f.others()) und die Restsumme der nicht einsehbaren Personen: Gesamtsumme minus sichtbare.
 func (h *Handler) loadTimeTargetPeople(ctx context.Context, q timeQuerier, f timeFilter, t timeTarget, rg timeTargetRange, r *http.Request, total int) ([]timePersonShare, int, error) {
 	var args []any
-	conds, err := h.timeTargetConds(ctx, r, t, &args)
+	conds, err := h.timeTargetConds(ctx, q, r, t, &args)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -438,7 +437,7 @@ func parseTimeAfter(s string) timeAfter {
 // neueste zuerst, nach der Seitenmarke; limit+1 = „mehr da?“.
 func (h *Handler) loadTimeTargetRows(ctx context.Context, r *http.Request, f timeFilter, t timeTarget, rg timeTargetRange, after timeAfter, limit int) ([]timeListRow, error) {
 	var args []any
-	where, err := h.timeTargetConds(ctx, r, t, &args)
+	where, err := h.timeTargetConds(ctx, nil, r, t, &args)
 	if err != nil {
 		return nil, err
 	}
@@ -624,44 +623,7 @@ func (h *Handler) TimeTargetWeb(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 
 	if !v.Next {
-		var args []any
-		conds, err := h.timeTargetConds(ctx, r, t, &args)
-		if err == nil {
-			conds = append(conds, timeTargetRangeConds(rg, &args)...)
-			var tx pgx.Tx
-			if tx, err = h.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}); err == nil {
-				defer func() { _ = tx.Rollback(ctx) }()
-				var s timeTargetSums
-				if s, err = h.loadTimeTargetSums(ctx, tx, t, conds, args); err == nil {
-					v.fillSums(s)
-					if f.others() {
-						v.HasData = s.Count > 0 || s.Running > 0 || s.Pending > 0
-						if s.Count > 0 {
-							var rest int
-							if v.PeopleRows, rest, err = h.loadTimeTargetPeople(ctx, tx, f, t, rg, r, s.Min); err == nil && rest > 0 {
-								v.RestStr = durationText(rest)
-							}
-						}
-					} else {
-						// ohne Einzelrecht: nur die Summe und die Werte nach Zeit/Ziel; Zähler und Meta nur
-						// aus eigenen Buchungen – es sei denn, alles ist ohnehin eigen
-						oargs := append([]any{}, args...)
-						oconds := append(append([]string{}, conds...), f.conds("te", &oargs, true)...)
-						var own timeTargetCounts
-						if own, err = h.loadTimeTargetCounts(ctx, tx, oconds, oargs); err == nil {
-							v.Running, v.Pending = own.Running, own.Pending
-							v.Limited = own.Done != s.Count || own.Running != s.Running || own.Pending != s.Pending
-							if v.Limited {
-								v.Count, v.People, v.FirstLast = 0, 0, ""
-							} else {
-								v.Running, v.Pending = s.Running, s.Pending
-							}
-							v.HasData = s.Count > 0 || v.Running > 0 || v.Pending > 0
-						}
-					}
-				}
-			}
-		}
+		err := h.timeTargetSummary(ctx, r, f, t, rg, v)
 		if err != nil {
 			componentLog("zeit").Error().Err(err).Str("ziel", t.Kind).Str("id", t.ID).Msg("zeiten am ziel laden")
 			h.timeTargetFail(w, r, t)
@@ -805,20 +767,77 @@ func (h *Handler) timeTargetCount(r *http.Request, kind, id string) int {
 		return -1
 	}
 	var args []any
-	conds, err := h.timeTargetConds(r.Context(), r, t, &args)
+	conds, err := h.timeTargetConds(r.Context(), nil, r, t, &args)
 	if err == nil {
-		// ohne Einzelrecht nur die eigenen Buchungen – keine Zahl fremder Buchungen
+		// nur Buchungen, die die Person auch in den Einzelzeilen sieht – keine Zahl fremder Buchungen
 		var f timeFilter
-		if err = h.timeScope(r, &f); err == nil && !f.others() {
+		if err = h.timeScope(r, &f); err == nil {
 			conds = append(conds, f.conds("te", &args, true)...)
 		}
 	}
 	if err == nil {
 		var n int
-		if err = h.db.QueryRow(r.Context(), `SELECT COUNT(*)::int FROM time_entries te WHERE `+strings.Join(conds, " AND ")+` AND `+timeTargetDoneSQL, args...).Scan(&n); err == nil {
+		if err = h.db.QueryRow(r.Context(), `SELECT COUNT(*)::int FROM `+timeTargetJoined+` WHERE `+strings.Join(conds, " AND ")+` AND `+timeTargetDoneSQL, args...).Scan(&n); err == nil {
 			return n
 		}
 	}
 	componentLog("zeit").Warn().Err(err).Str("ziel", kind).Msg("zeiten am reiter zählen")
 	return -1
+}
+
+// timeTargetSummary: Summe, Monats- und Zielwerte für jeden mit Sicht auf den Datensatz (Regel A);
+// Buchungs- und Personenzahl, Datumsbereich, Statuszähler und die Aufteilung je Person nur mit
+// Einzelrecht (f.others()) und dann mit demselben Sichtfilter wie die Einzelzeilen (f.conds). Ohne
+// Einzelrecht bleibt es immer bei der Summe – kein Vergleich mit eigenen Zählern. Alles in einer
+// Transaktion (REPEATABLE READ).
+func (h *Handler) timeTargetSummary(ctx context.Context, r *http.Request, f timeFilter, t timeTarget, rg timeTargetRange, v *TimeTargetView) error {
+	tx, err := h.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var args []any
+	conds, err := h.timeTargetConds(ctx, tx, r, t, &args)
+	if err != nil {
+		return err
+	}
+	conds = append(conds, timeTargetRangeConds(rg, &args)...)
+	s, err := h.loadTimeTargetSums(ctx, tx, t, conds, args)
+	if err != nil {
+		return err
+	}
+	v.fillSums(s)
+	v.Limited = !f.others()
+	v.HasData = s.Count > 0
+	if v.Limited {
+		v.Count, v.People, v.FirstLast, v.Running, v.Pending = 0, 0, "", 0, 0
+		return nil
+	}
+	// sichtbare Buchungen: dieselbe Personensicht wie die Einzelzeilen
+	vargs := append([]any{}, args...)
+	vconds := append(append([]string{}, conds...), f.conds("te", &vargs, true)...)
+	vs, err := h.loadTimeTargetSums(ctx, tx, timeTarget{Kind: "meta"}, vconds, vargs)
+	if err != nil {
+		return err
+	}
+	v.Count, v.People, v.Running, v.Pending = vs.Count, vs.People, vs.Running, vs.Pending
+	v.FirstLast = ""
+	if vs.First != nil && vs.Last != nil {
+		a, b := vs.First.In(workLocation).Format("02.01.2006"), vs.Last.In(workLocation).Format("02.01.2006")
+		v.FirstLast = a
+		if a != b {
+			v.FirstLast = a + " – " + b
+		}
+	}
+	v.HasData = v.HasData || v.Running > 0 || v.Pending > 0
+	if s.Count > 0 {
+		var rest int
+		if v.PeopleRows, rest, err = h.loadTimeTargetPeople(ctx, tx, f, t, rg, r, s.Min); err != nil {
+			return err
+		}
+		if rest > 0 {
+			v.RestStr = durationText(rest)
+		}
+	}
+	return nil
 }

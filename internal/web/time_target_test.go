@@ -78,16 +78,16 @@ func TestTimeTargetCondsExcludeOther(t *testing.T) {
 	h := &Handler{}
 	// ohne Datenbank scheitert nur der Anlagenzweig – Vorgang und IT-Gerät brauchen keine
 	var args []any
-	conds, err := h.timeTargetConds(t.Context(), nil, timeTarget{Kind: "it", ID: tgtUUID}, &args)
+	conds, err := h.timeTargetConds(t.Context(), nil, nil, timeTarget{Kind: "it", ID: tgtUUID}, &args)
 	if err != nil || len(conds) != 1 || !strings.Contains(conds[0], "target_kind = 'it_asset'") || len(args) != 1 {
 		t.Errorf("IT: %v %v %v", conds, args, err)
 	}
 	args = nil
-	conds, err = h.timeTargetConds(t.Context(), nil, timeTarget{Kind: "ticket", ID: tgtUUID}, &args)
+	conds, err = h.timeTargetConds(t.Context(), nil, nil, timeTarget{Kind: "ticket", ID: tgtUUID}, &args)
 	if err != nil || len(conds) != 1 || !strings.Contains(conds[0], "te.ref_type::text = $1") || len(args) != 2 || args[0] != "ticket" {
 		t.Errorf("Ticket: %v %v %v", conds, args, err)
 	}
-	if _, err := h.timeTargetConds(t.Context(), nil, timeTarget{Kind: "infra", ID: tgtUUID}, new([]any)); err == nil {
+	if _, err := h.timeTargetConds(t.Context(), nil, nil, timeTarget{Kind: "infra", ID: tgtUUID}, new([]any)); err == nil {
 		t.Error("Anlage ohne Datenbank muss einen Fehler geben (nie „alles sichtbar“)")
 	}
 	src, err := os.ReadFile("time_target.go")
