@@ -7,7 +7,7 @@
   if (window.pdhViewportInit) return;
   window.pdhViewportInit = true;
   const vv = window.visualViewport;
-  if (!vv) return;
+  // Ohne visualViewport entfallen nur die --pdh-vv-Werte; der Fuß-Teil (cw-narrow/cw-tiny) läuft immer.
   const root = document.documentElement;
   let raf = 0;
   function scale() {
@@ -17,6 +17,7 @@
   }
   function apply() {
     raf = 0;
+    if (!vv) return;
     const s = scale();
     root.style.setProperty('--pdh-vv-top', (vv.offsetTop / s).toFixed(2) + 'px');
     root.style.setProperty('--pdh-vv-h', (vv.height / s).toFixed(2) + 'px');
@@ -45,8 +46,10 @@
     });
   }
   function queue() { if (!raf) raf = requestAnimationFrame(function () { apply(); feet(); }); }
-  vv.addEventListener('resize', queue);
-  vv.addEventListener('scroll', queue);
+  if (vv) {
+    vv.addEventListener('resize', queue);
+    vv.addEventListener('scroll', queue);
+  }
   window.addEventListener('orientationchange', queue);
   window.addEventListener('resize', queue);
   document.addEventListener('focusin', queue);

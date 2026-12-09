@@ -115,6 +115,14 @@ func TestWizardFootSingleRowAndScroll(t *testing.T) {
 			t.Errorf("schmaler Fuß ohne %q", want)
 		}
 	}
+	if strings.Contains(css, ".cw-foot .btn.btn-primary,.cw-foot .btn.cw-finish{") {
+		t.Error("Hauptknopf: flex/min-width nur unter .cw-narrow, breit bleibt der Abstandhalter wirksam")
+	}
+	vp := uiFile(t, "pdh-viewport.js")
+	if regexp.MustCompile(`const vv = window\.visualViewport;\s*(//[^\n]*\n\s*)?if \(!vv\) return;\s*(//[^\n]*\n\s*)?const root`).MatchString(vp) ||
+		!strings.Contains(vp, "if (!vv) return;") || !strings.Contains(vp, "if (vv) {") {
+		t.Error("pdh-viewport.js: nur apply() darf ohne visualViewport aussteigen, der Fuß-Teil muss immer laufen")
+	}
 	kbRule := css[strings.Index(css, "html.pdh-kb .cw-foot{"):]
 	kbRule = kbRule[:strings.Index(kbRule, "}")]
 	if strings.Contains(kbRule, "overflow:hidden") {
