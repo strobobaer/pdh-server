@@ -1,0 +1,198 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Messmittel: Detailseite mit Reitern und Formular „Neues Messmittel“ (gauges_detail.go). Vorlage Detail. */}}
+{{$d := .}}
+<div class="lb-page" style="display:flex;flex-direction:column;gap:var(--sp-3);max-width:1100px">
+  <div style="display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap">
+    <a class="btn btn-small" href="/gauges"><i class="ti ti-arrow-left" aria-hidden="true"></i> {{t "Messmittel"}}</a>
+    {{if .New}}
+      <h1 style="font-size:var(--fs-xl);margin:0">{{t "Neues Messmittel"}}</h1>
+    {{else}}
+      <h1 style="font-size:var(--fs-xl);margin:0">{{.G.Number}} · {{.G.Name}}</h1>
+      <span class="badge {{.G.StateClass}}">{{t .G.StateLabel}}</span>
+      {{if .CanDelete}}<form method="post" action="/gauges/{{.G.ID}}/delete" style="margin-left:auto" onsubmit="return confirm({{t "Messmittel endgültig löschen?"}})"><button class="btn" type="submit" title="{{t "Endgültig löschen"}}" aria-label="{{t "Endgültig löschen"}}"><i class="ti ti-trash" aria-hidden="true"></i></button></form>{{end}}
+    {{end}}
+  </div>
+  {{with .Msg}}<div class="alert alert-success" role="status">{{.}}</div>{{end}}
+  {{with .Err}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+
+  {{if not .New}}
+  <div class="list-tabs" role="tablist">
+    <a href="/gauges/{{.G.ID}}" class="{{if eq .Tab "overview"}}active{{end}}"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t "Übersicht"}}</a>
+    {{if .Brief.CanEdit}}<a href="/gauges/{{.G.ID}}?tab=master" class="{{if eq .Tab "master"}}active{{end}}"><i class="ti ti-edit" aria-hidden="true"></i> {{t "Stammdaten"}}</a>{{end}}
+    <a href="/gauges/{{.G.ID}}?tab=calib" class="{{if eq .Tab "calib"}}active{{end}}"><i class="ti ti-ruler-measure" aria-hidden="true"></i> {{t "Kalibrierungen"}}</a>
+    <a href="/gauges/{{.G.ID}}?tab=moves" class="{{if eq .Tab "moves"}}active{{end}}"><i class="ti ti-arrows-exchange" aria-hidden="true"></i> {{t "Ausgaben und Verlauf"}}</a>
+    <a href="/gauges/{{.G.ID}}?tab=docs" class="{{if eq .Tab "docs"}}active{{end}}"><i class="ti ti-files" aria-hidden="true"></i> {{t "Dokumente"}}</a>
+    <a href="/gauges/{{.G.ID}}?tab=history" class="{{if eq .Tab "history"}}active{{end}}"><i class="ti ti-history" aria-hidden="true"></i> {{t "Historie"}}</a>
+  </div>
+  {{end}}
+
+  {{if or .New (eq .Tab "master")}}
+    {{template "gauge-form" .}}
+  {{else if eq .Tab "overview"}}
+    {{template "gauge-brief" .Brief}}
+  {{else if eq .Tab "calib"}}
+    <div id="aktion">{{template "gauge-calib-tab" .}}</div>
+  {{else if eq .Tab "moves"}}
+    <div id="aktion">{{template "gauge-moves-tab" .}}</div>
+  {{else if eq .Tab "docs"}}
+    {{if .Files}}
+      <ul style="margin:0;padding-left:var(--sp-4)">
+        {{range .Files}}{{$c := .}}{{range .Files}}<li><a href="/gauges/{{$d.G.ID}}/files/{{.ID}}"><i class="ti ti-file-certificate" aria-hidden="true"></i> {{.Name}}</a> <span class="rec-sub">· {{t "Kalibrierung vom"}} {{$c.DoneOn}}</span></li>{{end}}{{end}}
+      </ul>
+    {{else}}<p class="rec-sub">{{t "Noch kein Kalibrierschein hochgeladen."}}</p>{{end}}
+  {{else if eq .Tab "history"}}
+    {{if .Events}}
+      <ul style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--sp-2)">
+        {{range .Events}}<li><i class="ti {{.Icon}}" aria-hidden="true"></i> <b>{{.When}}</b> · {{.Text}}</li>{{end}}
+      </ul>
+    {{else}}<p class="rec-sub">{{t "Noch keine Einträge."}}</p>{{end}}
+  {{end}}
+</div>
+{{end}}
+
+{{define "gauge-form"}}
+{{$d := .}}
+<form method="post" action="{{if .New}}/gauges{{else}}/gauges/{{.G.ID}}/edit{{end}}" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:var(--sp-3);align-items:start">
+  <label class="lb-f"><span>{{t "Bezeichnung"}} *</span><input class="form-input" name="name" value="{{.G.Name}}" maxlength="200" required></label>
+  <div class="lb-f"><span>{{t "Messmittelart"}}</span>
+    <div class="sel-add">
+      <select name="kind_id" class="form-input"><option value="">{{t "– auswählen –"}}</option>
+        {{range .Kinds}}<option value="{{.Value}}"{{if eq .Value $d.G.KindID}} selected{{end}}>{{.Label}}</option>{{end}}
+      </select>
+      <button type="button" class="btn btn-small sel-add-btn" data-gauge-kind-add="gauge-new-kind" aria-expanded="false" title="{{t "Neue Art anlegen"}}" aria-label="{{t "Neue Art anlegen"}}"><i class="ti ti-plus" aria-hidden="true"></i></button>
+    </div>
+    <span id="gauge-new-kind"><input class="form-input" name="new_kind" maxlength="80" placeholder="{{t "Neue Art"}}" aria-label="{{t "Neue Art"}}"></span>
+  </div>
+  <div>{{template "directory-picker" (dict "Label" "Hersteller" "TargetID" "gauge-manufacturer-id" "Name" "manufacturer_id" "Kind" "manufacturer" "Value" .G.ManufacturerID)}}</div>
+  <label class="lb-f"><span>{{t "Seriennummer"}}</span><input class="form-input" name="serial_no" value="{{.G.Serial}}" maxlength="120"></label>
+  <label class="lb-f"><span>{{t "Messbereich"}}</span><input class="form-input" name="range_text" value="{{.G.Range}}" maxlength="200" placeholder="0 – 150 mm"></label>
+  <label class="lb-f"><span>{{t "Auflösung"}}</span><input class="form-input" name="resolution_text" value="{{.G.Resolution}}" maxlength="200" placeholder="0,01 mm"></label>
+  <label class="lb-f"><span>{{t "Genauigkeit"}}</span><input class="form-input" name="accuracy_text" value="{{.G.Accuracy}}" maxlength="200" placeholder="± 0,02 mm"></label>
+  <div class="lb-f"><span>{{t "Einsatzort"}}</span>
+    {{template "infra-tree-picker" (dict "Compact" true "TargetID" "gauge-infra" "SelectedLabelID" "gauge-infra-label" "Label" (t "Anlage") "Value" .G.InfraID "SelectedLabel" .G.InfraPath)}}</div>
+  <label class="lb-f"><span>{{t "Aufbewahrungsort"}}</span>
+    <select name="storage_node_id" class="form-input"><option value="">{{t "– keiner –"}}</option>
+      {{range .Storages}}<option value="{{.Value}}"{{if eq .Value $d.G.StorageID}} selected{{end}}>{{.Label}}</option>{{end}}
+    </select></label>
+  <label class="lb-f"><span>{{t "Abteilung"}}</span>
+    <select name="department_id" class="form-input"><option value="">{{t "– aus Einsatz- oder Aufbewahrungsort –"}}</option>
+      {{range .Depts}}<option value="{{.Value}}"{{if eq .Value $d.G.DepartmentID}} selected{{end}}>{{.Label}}</option>{{end}}
+    </select></label>
+  <label class="lb-f"><span>{{t "Verantwortlich"}}</span>
+    <select name="responsible_to" class="form-input"><option value="">{{t "– niemand –"}}</option>
+      {{range .Users}}<option value="{{.ID}}"{{if eq .ID $d.G.ResponsibleID}} selected{{end}}>{{.Name}}</option>{{end}}
+    </select></label>
+  <label class="lb-f"><span>{{t "Kalibrierintervall (Monate)"}}</span><input class="form-input" type="number" name="interval_months" value="{{.G.IntervalMonths}}" min="1" max="240"></label>
+  <label class="lb-f"><span>{{t "Vorlauf der Aufgabe (Tage)"}}</span><input class="form-input" type="number" name="lead_days" value="{{.G.LeadDays}}" min="0" max="365"></label>
+  {{if .New}}
+  <label class="lb-f"><span>{{t "Letzte Kalibrierung"}}</span><input class="form-input" type="date" name="last_calibrated" value="{{.G.LastCalISO}}"></label>
+  <label class="lb-f"><span>{{t "Nächste Frist"}}</span><input class="form-input" type="date" name="next_due" value="{{.G.NextDueISO}}"></label>
+  {{else}}
+  <div class="lb-f"><span>{{t "Letzte Kalibrierung"}}</span><b>{{or .G.LastCalText "–"}}</b></div>
+  <div class="lb-f"><span>{{t "Nächste Frist"}}</span><b>{{or .G.NextDueText "–"}}</b>
+    <span class="rec-sub">{{t "Die Frist ändert sich nur durch eine Kalibrierung. Ein geändertes Intervall gilt ab der nächsten Kalibrierung."}}</span></div>
+  {{end}}
+  <div>{{template "directory-picker" (dict "Label" "Kalibrierstelle" "TargetID" "gauge-partner-id" "Name" "calib_partner_id" "Kind" "supplier" "Value" .G.CalibPartnerID "SelectedLabel" .G.CalibPartner)}}</div>
+  <label class="lb-f" style="grid-column:1/-1"><span>{{t "Notiz"}}</span><textarea class="form-input" name="notes" rows="3" maxlength="4000">{{.G.Notes}}</textarea></label>
+  <div style="grid-column:1/-1;display:flex;gap:var(--sp-2)">
+    <button type="submit" class="btn btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Speichern"}}</button>
+    <a class="btn" href="{{if .New}}/gauges{{else}}/gauges/{{.G.ID}}{{end}}">{{t "Abbrechen"}}</a>
+  </div>
+</form>
+{{end}}
+
+{{define "gauge-calib-tab"}}
+{{if .Brief.MayCalibrate}}
+<form method="post" action="/gauges/{{.G.ID}}/calibrate" enctype="multipart/form-data" class="card" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--sp-3);align-items:start;margin-bottom:var(--sp-3)">
+  <div class="card-title" style="grid-column:1/-1"><span><i class="ti ti-ruler-measure" aria-hidden="true"></i> {{t "Kalibrierung erfassen"}}</span></div>
+  <label class="lb-f"><span>{{t "Datum der Kalibrierung"}} *</span><input class="form-input" type="date" name="done_on" value="{{.Today}}" max="{{.Today}}" required></label>
+  <label class="lb-f"><span>{{t "Ergebnis"}} *</span>
+    <select class="form-input" name="result" required>{{range .ResultKeys}}<option value="{{.Value}}">{{t .Label}}</option>{{end}}</select></label>
+  <label class="lb-f"><span>{{t "Durchgeführt von"}}</span><input class="form-input" name="performed_by" maxlength="200"></label>
+  <div>{{template "directory-picker" (dict "Label" "Kalibrierstelle" "TargetID" "gauge-cal-partner" "Name" "partner_id" "Kind" "supplier" "Value" .G.CalibPartnerID "SelectedLabel" .G.CalibPartner)}}</div>
+  <fieldset style="grid-column:1/-1;border:1px solid var(--border);border-radius:var(--r-md);padding:var(--sp-2)"><legend>{{t "Messwerte"}}</legend>
+    <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--sp-2)">
+      <span class="rec-sub">{{t "Soll"}}</span><span class="rec-sub">{{t "Ist"}}</span><span class="rec-sub">{{t "Abweichung"}}</span><span class="rec-sub">{{t "Einheit"}}</span>
+      {{template "gauge-vrow" .}}{{template "gauge-vrow" .}}{{template "gauge-vrow" .}}
+    </div></fieldset>
+  <label class="lb-f"><span>{{t "Kalibrierschein"}}</span><input class="form-input" type="file" name="file"></label>
+  <label class="lb-f" style="grid-column:1/-1"><span>{{t "Notiz"}}</span><textarea class="form-input" name="note" rows="2" maxlength="4000"></textarea></label>
+  <div style="grid-column:1/-1"><button type="submit" class="btn btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Speichern"}}</button>
+    <span class="rec-sub">{{t "Die nächste Frist ergibt sich aus dem Kalibrierintervall. „Nicht kalibrierbar“ mustert das Messmittel aus."}}</span></div>
+</form>
+{{end}}
+{{if and .Calibrations (eq (index .Calibrations 0).Result "out_of_tolerance")}}
+<div class="card" style="margin-bottom:var(--sp-3)">
+  {{if .TicketID}}
+  <a class="btn" href="/tickets/{{.TicketID}}"><i class="ti ti-external-link" aria-hidden="true"></i> {{t "Ticket anzeigen"}}</a>
+  {{else if .MayTicket}}
+  <form method="post" action="/gauges/{{.G.ID}}/ticket" style="display:inline">
+    <input type="hidden" name="calibration_id" value="{{(index .Calibrations 0).ID}}">
+    <button type="submit" class="btn"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Ticket anlegen"}}</button>
+  </form>
+  {{end}}
+  <span class="rec-sub">{{t "Außerhalb der Toleranz: bereits damit gemessene Teile prüfen."}}</span>
+</div>
+{{end}}
+{{if .Calibrations}}
+<div class="lb-scroll"><table class="lb-table">
+  <thead><tr><th>{{t "Datum"}}</th><th>{{t "Ergebnis"}}</th><th>{{t "Durchgeführt von"}}</th><th>{{t "Messwerte"}}</th><th>{{t "Schein"}}</th></tr></thead>
+  <tbody>{{$d := .}}{{range .Calibrations}}<tr>
+    <td>{{.DoneOn}}</td><td>{{t .ResultLabel}}</td>
+    <td>{{or .By "–"}}{{if .Partner}} <span class="rec-sub">· {{.Partner}}</span>{{end}}</td>
+    <td class="lb-wrap">{{range .Values}}<div>{{.Soll}} → {{.Ist}} ({{.Abweichung}}) {{.Einheit}}</div>{{else}}–{{end}}</td>
+    <td>{{range .Files}}<a href="/gauges/{{$d.G.ID}}/files/{{.ID}}"><i class="ti ti-file-certificate" aria-hidden="true"></i> {{.Name}}</a><br>{{else}}–{{end}}</td>
+  </tr>{{end}}</tbody>
+</table></div>
+{{else}}<p class="rec-sub">{{t "Noch keine Kalibrierung erfasst."}}</p>{{end}}
+{{end}}
+
+{{define "gauge-vrow"}}<input class="form-input" name="soll" maxlength="40" aria-label="{{t "Soll"}}"><input class="form-input" name="ist" maxlength="40" aria-label="{{t "Ist"}}"><input class="form-input" name="abweichung" maxlength="40" aria-label="{{t "Abweichung"}}"><input class="form-input" name="einheit" maxlength="40" aria-label="{{t "Einheit"}}">{{end}}
+
+{{define "gauge-moves-tab"}}
+{{$b := .Brief}}
+<div style="display:flex;flex-wrap:wrap;gap:var(--sp-3);margin-bottom:var(--sp-3)">
+  {{if $b.MayIssue}}
+  <form method="post" action="/gauges/{{.G.ID}}/issue" class="card" style="display:flex;flex-direction:column;gap:var(--sp-2);min-width:260px;flex:1">
+    <div class="card-title"><span><i class="ti ti-user-share" aria-hidden="true"></i> {{t "Ausgeben"}}</span></div>
+    <label class="lb-f"><span>{{t "Person"}}</span>
+      <select class="form-input" name="person_id"><option value="">{{t "– auswählen –"}}</option>{{range .Users}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label>
+    <label class="lb-f"><span>{{t "oder RFID-Karte"}}</span><input class="form-input" name="card" autocomplete="off" inputmode="text" maxlength="64" placeholder="{{t "Karte auflegen"}}"></label>
+    <label class="lb-f"><span>{{t "Notiz"}}</span><input class="form-input" name="note" maxlength="1000"></label>
+    <div><button type="submit" class="btn btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Ausgeben"}}</button></div>
+  </form>{{end}}
+  {{if $b.MayReturn}}
+  <form method="post" action="/gauges/{{.G.ID}}/return" class="card" style="display:flex;flex-direction:column;gap:var(--sp-2);min-width:260px;flex:1">
+    <div class="card-title"><span><i class="ti ti-user-down" aria-hidden="true"></i> {{t "Zurücknehmen"}}</span></div>
+    <p class="rec-sub">{{t "Ausgegeben an"}}: {{.G.Holder}}</p>
+    <label class="lb-f"><span>{{t "Notiz"}}</span><input class="form-input" name="note" maxlength="1000"></label>
+    <div><button type="submit" class="btn btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Zurücknehmen"}}</button></div>
+  </form>{{end}}
+  {{if $b.MaySend}}
+  <form method="post" action="/gauges/{{.G.ID}}/send" class="card" style="display:flex;flex-direction:column;gap:var(--sp-2);min-width:260px;flex:1">
+    <div class="card-title"><span><i class="ti ti-truck-delivery" aria-hidden="true"></i> {{t "An Kalibrierstelle versenden"}}</span></div>
+    {{template "directory-picker" (dict "Label" "Kalibrierstelle" "TargetID" "gauge-send-partner" "Name" "partner_id" "Kind" "supplier" "Value" .G.CalibPartnerID "SelectedLabel" .G.CalibPartner)}}
+    <label class="lb-f"><span>{{t "Notiz"}}</span><input class="form-input" name="note" maxlength="1000"></label>
+    <div><button type="submit" class="btn btn-primary"><i class="ti ti-truck-delivery" aria-hidden="true"></i> {{t "Versenden"}}</button></div>
+  </form>{{end}}
+  {{if $b.MayReceive}}
+  <form method="post" action="/gauges/{{.G.ID}}/receive" class="card" style="display:flex;flex-direction:column;gap:var(--sp-2);min-width:260px;flex:1">
+    <div class="card-title"><span><i class="ti ti-truck-return" aria-hidden="true"></i> {{t "Zurück ohne Kalibrierung"}}</span></div>
+    <p class="rec-sub">{{t "Für eine Kalibrierung mit Schein stattdessen den Reiter Kalibrierungen nutzen."}}</p>
+    <div><button type="submit" class="btn"><i class="ti ti-check" aria-hidden="true"></i> {{t "Zurück erfassen"}}</button></div>
+  </form>{{end}}
+  {{if $b.MayRetire}}
+  <form method="post" action="/gauges/{{.G.ID}}/retire" class="card" style="display:flex;flex-direction:column;gap:var(--sp-2);min-width:260px;flex:1" onsubmit="return confirm({{t "Messmittel ausmustern?"}})">
+    <div class="card-title"><span><i class="ti ti-archive" aria-hidden="true"></i> {{t "Ausmustern"}}</span></div>
+    <label class="lb-f"><span>{{t "Grund"}}</span><input class="form-input" name="note" maxlength="1000"></label>
+    <div><button type="submit" class="btn"><i class="ti ti-archive" aria-hidden="true"></i> {{t "Ausmustern"}}</button></div>
+  </form>{{end}}
+</div>
+{{if .Moves}}
+<div class="lb-scroll"><table class="lb-table">
+  <thead><tr><th>{{t "Zeitpunkt"}}</th><th>{{t "Vorgang"}}</th><th>{{t "Person oder Stelle"}}</th><th>{{t "Notiz"}}</th><th>{{t "Gebucht von"}}</th></tr></thead>
+  <tbody>{{range .Moves}}<tr><td>{{.At}}</td><td>{{t .ActionLabel}}</td><td>{{or .Person .Partner "–"}}</td><td class="lb-wrap">{{if .Note}}{{.Note}}{{else}}–{{end}}</td><td>{{or .By "–"}}</td></tr>{{end}}</tbody>
+</table></div>
+{{else}}<p class="rec-sub">{{t "Noch keine Ausgabe oder Versendung."}}</p>{{end}}
+{{end}}

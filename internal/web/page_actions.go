@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"strings"
 	"time"
 )
 
@@ -143,6 +144,19 @@ func pageActionsByPage(b *BaseData) pageActs {
 			listBandGroup(b, listURL(base, b.reqQuery, map[string]string{"export": "csv", "sel": ""})),
 			listGroupingGroup(b, base, b.reqQuery.Get("gruppe") != "keine"),
 		}}
+	case "gauges": // Messmittel (gauges.go): Liste mit Reitern; auf der Detailseite folgen die Tasten dem Reiter
+		base := "/gauges"
+		var a pageActs
+		if can("gauges.edit") {
+			a.Band = append(a.Band, ribbonGroup{Label: l("Messmittel"), Items: []ribbonItem{
+				{Key: "gauge-new", Label: l("Neues Messmittel"), Icon: "ti-plus", Href: "/gauges/new", Primary: true}}})
+		}
+		if !strings.HasPrefix(b.reqPath, "/gauges/") {
+			a.Band = append(a.Band,
+				listBandGroup(b, listURL(base, b.reqQuery, map[string]string{"export": "csv", "sel": ""})),
+				listGroupingGroup(b, base, b.reqQuery.Get("gruppe") != "keine"))
+		}
+		return a
 	case "time": // Zeitbuchungen (time_list.go): Zeit, dann Baustein Liste
 		base := "/time"
 		var a pageActs

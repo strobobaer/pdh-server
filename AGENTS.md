@@ -2698,10 +2698,14 @@ und 3 drückt bis auf Weiteres der Anwender.
     der Baum neu. Codex drei Runden (keine Doppelten nach Name und Größe, Tagesgrenzen in Ortszeit,
     „Weitere laden“ ohne Doppelte, Nachtrag der Migration eng gefasst). Geparkt: Anhänge von
     Stillständen gibt es nicht; Dateien öffnen über `/uploads/…` wie die Bilderleiste; im Pfad einer
-    sichtbaren Unteranlage stehen Namen der Vorfahren (Bestand).
-78. In Arbeit (09.12.2026, je eigener Branch; Einträge kommen mit dem Merge): 0.82.135 Messmittel
-    und Kalibrierung (`feature/messmittel`, Migration 269, Rechte `gauges.*`); 0.82.136
-    Betriebsmittelausgabe (`feature/bm-ausgabe`, Migration 270, Rechte `bm.*`, Punkt 80).
+    sichtbaren Unteranlage stehen Namen der Vorfahren (Bestand). **Auf `main`** (09.12.2026, Merge
+    `dcbfdfc3`) und dem Testverbund (beide 0.82.134, Migration 268, aktiv `pdh` .14). Im Browser
+    abgenommen (10 Ansichten: neuer Rahmen Fiori/Fluent, hell/dunkel, 390/1366 px, dazu klassisch):
+    Baum mit Unteranlage, Ticket-Anhang, Herkunft, neueste zuerst, Filter nach Dateiname; kein
+    Überlauf, keine Konsolen- oder HTTP-Fehler; Testdaten entfernt, Prüfkonto gesperrt. Offen:
+    10.10.0.202 (Anwender, mit Sicherung).
+78. **Messmittel und Kalibrierung = 0.82.135** (Entwurf `docs/superpowers/specs/2026-12-09-messmittel-design.md`, Branch `feature/messmittel`; Migration 269 `269_gauges`; Rechte `gauges.view`, `gauges.edit`, `gauges.issue`, `gauges.calibrate`, `gauges.admin`, Kategorie „Messmittel“; Rechte aus den Lager-Rechten der Rollen übernommen, nicht die der einzelnen Personen). Teil 1: Stamm (`gauge_kinds`, `gauges`, `gauge_calibrations`, `gauge_moves`, Sicht `gauge_department`), zehnter Bereich „Messmittel“, Liste mit Kurzansicht, Detailseite, Reiter „Messmittel“ an der Anlage, Strg+K. Teil 2: Kalibrierung mit Schein (privat, `/gauges/{id}/files/{aid}`), Frist = Datum + Intervall, Fristen-Lauf alle 6 h mit genau einer Aufgabe je Messmittel (`calib_task_id`, `gauges_job.go`), Widget „Fällige Messmittel“, Ticket bei „außerhalb der Toleranz“. Teil 3: Ausgeben (Person oder RFID-Karte), Zurücknehmen, Versenden an die Kalibrierstelle, Zurück ohne Kalibrierung, Ausmustern (`gauges_move.go`, alles unter Zeilensperre, Historie in `gauge_moves`). Handbuch-Kapitel `messmittel`. Festlegungen: gesperrt = Frist abgelaufen (ohne Frist nicht gesperrt); Versand nur aus „verfügbar“; ein von Hand geschlossener Fristen-Auftrag wird nicht neu angelegt, bis kalibriert oder ausgemustert; Löschen nur `gauges.admin` (endgültig). Codex drei Runden (Freigabe in Runde 3; dabei: Ticket aus der Kalibrierung nur mit `gauges.calibrate` und `tickets.edit` an der Anlage, ohne Anlage in der Abteilung des Messmittels, für genau die angezeigte Kalibrierung über `calibration_id`, je Kalibrierung höchstens ein Ticket über `gauge_calibrations.ticket_id`; Einzelrechte der Personen mit übernommen; Nummern `MM-00001` über `gauge_next_number()`). Ein geändertes Intervall gilt ab der nächsten Kalibrierung. Meldetexte (Erfolg/Fehler) nur deutsch. Offen: Merge, Testverbund, Browserprüfung, 10.10.0.202 (Anwender, mit Sicherung).
+    Noch in Arbeit: 0.82.136 Betriebsmittelausgabe (`feature/bm-ausgabe`, Migration 270, Rechte `bm.*`, Punkt 80).
 79. **Grafana-Statistiken für alle Bereiche** (Wunsch des Anwenders 09.12.2026: „für alle einzelnen
     bereiche brauchen wir noch grafana statistiken die wie das vorhandene auswählbar sind“; nicht
     begonnen, erst Entwurf). Bestand: Seite Statistik (`internal/web/grafana.go`, Tabelle
