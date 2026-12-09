@@ -82,6 +82,9 @@ func (h *Handler) LoginForgotPost(w http.ResponseWriter, r *http.Request) {
 	}
 	// Immer dieselbe Antwort – ob es das Konto gibt, verraet die Seite nicht.
 	d.Notice = tr(d.Lang, "Wenn es ein Konto mit diesen Angaben und einer hinterlegten E-Mail-Adresse gibt, haben wir dir einen Link zum Zurücksetzen geschickt. Er gilt eine Stunde. Schau auch im Spam-Ordner nach.")
+	if h.ssoOnly(r.Context()) { // „Nur SSO“: für alle dieselbe Antwort – wer nicht ausgenommen ist, bekommt keinen Link
+		d.Notice = tr(d.Lang, "Die Anmeldung läuft über das Firmenkonto (SSO). Ein Passwort gibt es dafür nicht zurückzusetzen. Wenn du eine Ausnahme hast, haben wir dir einen Link geschickt, sonst wende dich an deinen Administrator.")
+	}
 	ip := clientIP(r)
 	lang := d.Lang
 	go h.sendPasswordReset(login, ip, lang)
@@ -115,6 +118,10 @@ func (h *Handler) sendPasswordReset(login, ip, lang string) {
 	}
 	if u.IsSystemUser || strings.TrimSpace(u.Email) == "" {
 		ev(false, u.ID, "systemnutzer oder keine e-mail-adresse")
+		return
+	}
+	if h.ssoPasswordDenied(ctx, u, "passwort") { // „Nur SSO“: kein Link an Personen ohne Ausnahme
+		ev(false, u.ID, "nur sso: kein passwort-link")
 		return
 	}
 	var userCount int

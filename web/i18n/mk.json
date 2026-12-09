@@ -3108,5 +3108,6 @@
  "zuletzt angemeldet": "последна најава",
  "„Nur SSO“ ausschalten": "Исклучи „Само SSO“",
  "„Nur SSO“ einschalten": "Вклучи „Само SSO“",
- "„Nur SSO“ gilt: Anmeldung nur über SSO.": "Важи „Само SSO“: најава само преку SSO."
+ "„Nur SSO“ gilt: Anmeldung nur über SSO.": "Важи „Само SSO“: најава само преку SSO.",
+ "Die Anmeldung läuft über das Firmenkonto (SSO). Ein Passwort gibt es dafür nicht zurückzusetzen. Wenn du eine Ausnahme hast, haben wir dir einen Link geschickt, sonst wende dich an deinen Administrator.": "Најавата е преку фирмената сметка (SSO), затоа нема лозинка за ресетирање. Ако имате исклучок, ви испративме врска; во спротивно обратете се до администраторот."
 }

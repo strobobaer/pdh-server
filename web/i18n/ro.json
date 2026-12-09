@@ -3108,5 +3108,6 @@
  "zuletzt angemeldet": "ultima autentificare",
  "„Nur SSO“ ausschalten": "Dezactivează „Doar SSO”",
  "„Nur SSO“ einschalten": "Activează „Doar SSO”",
- "„Nur SSO“ gilt: Anmeldung nur über SSO.": "Se aplică „Doar SSO”: autentificare doar prin SSO."
+ "„Nur SSO“ gilt: Anmeldung nur über SSO.": "Se aplică „Doar SSO”: autentificare doar prin SSO.",
+ "Die Anmeldung läuft über das Firmenkonto (SSO). Ein Passwort gibt es dafür nicht zurückzusetzen. Wenn du eine Ausnahme hast, haben wir dir einen Link geschickt, sonst wende dich an deinen Administrator.": "Autentificarea se face prin contul firmei (SSO), deci nu există o parolă de resetat. Dacă ai o excepție, ți-am trimis un link; altfel contactează administratorul."
 }

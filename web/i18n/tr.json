@@ -3108,5 +3108,6 @@
  "zuletzt angemeldet": "son oturum açma",
  "„Nur SSO“ ausschalten": "„Yalnızca SSO”yu kapat",
  "„Nur SSO“ einschalten": "„Yalnızca SSO”yu aç",
- "„Nur SSO“ gilt: Anmeldung nur über SSO.": "„Yalnızca SSO” geçerli: yalnızca SSO ile oturum açılır."
+ "„Nur SSO“ gilt: Anmeldung nur über SSO.": "„Yalnızca SSO” geçerli: yalnızca SSO ile oturum açılır.",
+ "Die Anmeldung läuft über das Firmenkonto (SSO). Ein Passwort gibt es dafür nicht zurückzusetzen. Wenn du eine Ausnahme hast, haben wir dir einen Link geschickt, sonst wende dich an deinen Administrator.": "Oturum açma şirket hesabı (SSO) üzerinden yapılır, bu nedenle sıfırlanacak bir parola yoktur. İstisnanız varsa size bir bağlantı gönderdik; aksi halde lütfen yöneticinize başvurun."
 }

@@ -4251,8 +4251,15 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "nur Administratoren dürfen die Admin-Rolle vergeben", http.StatusForbidden)
 			return
 		}
+		if password == "" && h.ssoOnly(ctx) { // „Nur SSO“: ein Kennwort ist nicht nötig – es bekommt ein unbekanntes
+			password = ssoRandom(24)
+		}
 		if len(password) < 8 {
 			http.Error(w, "Neues Passwort muss mindestens 8 Zeichen lang sein", http.StatusBadRequest)
+			return
+		}
+		if r.FormValue("is_system_user") == "on" && !h.ssoAdminAll(r) { // Systembenutzer sind von SSO ausgeschlossen
+			http.Error(w, "Systembenutzer anlegen darf nur, wer die Anmeldung per SSO einrichten darf", http.StatusForbidden)
 			return
 		}
 		managerID, err := h.validatedManagerID(ctx, "", r.FormValue("manager_id"))
@@ -4326,11 +4333,22 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	oldEmail, wasSystem := currentUser.Email, currentUser.IsSystemUser
+	if (r.FormValue("is_system_user") == "on") != wasSystem && !h.ssoAdminAll(r) { // schaltet SSO für das Konto ein oder aus
+		http.Error(w, "Die Systembenutzer-Eigenschaft ändert nur, wer die Anmeldung per SSO einrichten darf", http.StatusForbidden)
+		return
+	}
 	common(currentUser, managerID)
 	currentUser.Role = role
 	if err := h.users.UpdateWithPassword(ctx, currentUser, password); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
+	}
+	if currentUser.IsSystemUser != wasSystem {
+		authLog(r, true, "sso-einstellung", "systembenutzer", getUser(r).ID, "", fmt.Sprintf("systembenutzer für %s: %v", userID, currentUser.IsSystemUser))
+	}
+	if !strings.EqualFold(oldEmail, currentUser.Email) { // die E-Mail kann die erste SSO-Verbindung bestimmen
+		authLog(r, true, "konto-email", currentUser.Username, userID, "", "e-mail geändert von "+oldEmail+" auf "+currentUser.Email)
 	}
 	// Administrator in Nextcloud: Das Kennzeichen setzen nur Administratoren (nextcloud_sync.go).
 	if h.actorIsAdmin(r) && r.FormValue("nextcloud_admin_shown") == "1" {
@@ -4397,6 +4415,10 @@ func (h *Handler) UserDeactivateWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if !h.outranksRole(r, string(target.Role)) {
 		http.Error(w, "keine berechtigung, diesen Benutzer zu deaktivieren", http.StatusForbidden)
+		return
+	}
+	if h.ssoLastExemptHolder(r.Context(), id) { // „Nur SSO“: die letzte Ausnahme mit dem Recht bleibt aktiv
+		http.Error(w, ssoAdminMsgs["lastexempt"], http.StatusConflict)
 		return
 	}
 	if err := h.users.Deactivate(r.Context(), id, target.Role); errors.Is(err, users.ErrRoleChanged) {
