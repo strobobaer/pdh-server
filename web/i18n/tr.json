@@ -2879,5 +2879,15 @@
  "in anderen Abteilungen": "diğer bölümlerde",
  "und": "ve",
  "unter Mindestbestand": "asgari stokun altında",
- "Braucht Teil": "Parça gerektirir"
+ "Braucht Teil": "Parça gerektirir",
+ "Dokumente nach Art und Anlage": "Türe ve tesise göre belgeler",
+ "Suche im Dateinamen …": "Dosya adında ara …",
+ "Sortierung": "Sıralama",
+ "Dokumente werden geladen …": "Belgeler yükleniyor …",
+ "Die Dokumente konnten nicht geladen werden.": "Belgeler yüklenemedi.",
+ "Die Dokumente konnten nicht geladen werden. Bitte noch einmal versuchen.": "Belgeler yüklenemedi. Lütfen tekrar deneyin.",
+ "Wartungsprotokolle": "Bakım tutanakları",
+ "Datenblätter": "Veri sayfaları",
+ "Sonstige Dokumente": "Diğer belgeler",
+ "Keine Dokumente für diese Filter.": "Bu filtreler için belge yok."
 }

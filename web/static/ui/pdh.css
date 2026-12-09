@@ -1023,6 +1023,21 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 .ir-sum .badge{gap:var(--sp-1)}
 .ir-err{padding:0 0 var(--sp-2);font-size:var(--fs-sm)}.ir-err .ti{color:var(--err)}
 .ir-more td{padding:var(--sp-3) 0;border-bottom:0}
+/* Dokumente der Anlage als Baum (infra_documents.go): Art > Anlage > Datei */
+.idoc-tree{display:flex;flex-direction:column;gap:var(--sp-2)}
+.idoc-kind,.idoc-group{border-bottom:1px solid var(--border)}
+.idoc-kind>summary,.idoc-group>summary{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-2);padding:var(--sp-2) 0;cursor:pointer;min-height:var(--sp-6)}
+.idoc-kind>summary{font-weight:600}
+.idoc-group{margin-left:var(--sp-4);border-bottom:0}
+.idoc-path{overflow-wrap:anywhere}
+.idoc-files{list-style:none;margin:0 0 var(--sp-2) var(--sp-4);padding:0}
+.idoc-files li{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--sp-1) var(--sp-3);padding:var(--sp-1) 0;font-size:var(--fs-sm)}
+.idoc-date{color:var(--muted);min-width:5.5em;font-variant-numeric:tabular-nums}
+.idoc-name{overflow-wrap:anywhere;min-width:0}
+.idoc-origin{flex-basis:100%;padding-left:6em}
+.idoc-more{padding:var(--sp-2) 0 var(--sp-3) var(--sp-4)}
+.idoc-empty{padding:var(--sp-3) 0;text-align:center}
+@media (max-width:760px){.idoc-group{margin-left:var(--sp-2)}.idoc-files{margin-left:var(--sp-2)}.idoc-origin{padding-left:0}}
 @media (max-width:760px){.ir-tbl,.ir-tbl tbody{display:block}.ir-tbl thead{display:none}
 .ir-tbl tr{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1) var(--sp-3);padding:var(--sp-2) 0;border-bottom:1px solid var(--border)}
 .ir-tbl tr td{display:block;border:0;padding:0;background:none}

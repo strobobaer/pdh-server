@@ -2879,5 +2879,15 @@
  "in anderen Abteilungen": "во други оддели",
  "und": "и",
  "unter Mindestbestand": "под минималната залиха",
- "Braucht Teil": "Бара дел"
+ "Braucht Teil": "Бара дел",
+ "Dokumente nach Art und Anlage": "Документи по вид и постројка",
+ "Suche im Dateinamen …": "Пребарување по име на датотека …",
+ "Sortierung": "Подредување",
+ "Dokumente werden geladen …": "Документите се вчитуваат …",
+ "Die Dokumente konnten nicht geladen werden.": "Документите не можеа да се вчитаат.",
+ "Die Dokumente konnten nicht geladen werden. Bitte noch einmal versuchen.": "Документите не можеа да се вчитаат. Обидете се повторно.",
+ "Wartungsprotokolle": "Протоколи за одржување",
+ "Datenblätter": "Податочни листови",
+ "Sonstige Dokumente": "Други документи",
+ "Keine Dokumente für diese Filter.": "Нема документи за овие филтри."
 }

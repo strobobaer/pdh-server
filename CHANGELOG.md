@@ -10,6 +10,15 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.134] – 2026-12-09
+
+### Neu
+- Der Reiter „Dokumente“ der Anlage zeigt alle Dateien der Anlage und ihrer Unteranlagen als Baum nach Art (Wartungsprotokolle, Fotos, Datenblätter, Handbücher, Sonstige), Anlage und Datum – die neueste Datei oben.
+- Dort stehen auch die Anhänge der Störungen, Tickets, Aufgaben, Wartungsaufträge und Rüstzeiten der Anlage, mit Herkunft und Verweis; filtern geht nach Art, Zeitraum und Dateiname, sortieren neueste oder älteste zuerst.
+
+### Geändert
+- Wartungsprotokolle (PDF) sind als Art „Wartungsprotokoll“ gekennzeichnet; bereits vorhandene wurden beim Update nachgetragen.
+
 ## [0.82.133] – 2026-12-09
 
 ### Neu

@@ -2879,5 +2879,15 @@
  "in anderen Abteilungen": "în alte departamente",
  "und": "și",
  "unter Mindestbestand": "sub stocul minim",
- "Braucht Teil": "Necesită piesa"
+ "Braucht Teil": "Necesită piesa",
+ "Dokumente nach Art und Anlage": "Documente pe tip și instalație",
+ "Suche im Dateinamen …": "Căutare în numele fișierului …",
+ "Sortierung": "Sortare",
+ "Dokumente werden geladen …": "Se încarcă documentele …",
+ "Die Dokumente konnten nicht geladen werden.": "Documentele nu au putut fi încărcate.",
+ "Die Dokumente konnten nicht geladen werden. Bitte noch einmal versuchen.": "Documentele nu au putut fi încărcate. Vă rugăm să încercați din nou.",
+ "Wartungsprotokolle": "Procese-verbale de întreținere",
+ "Datenblätter": "Fișe tehnice",
+ "Sonstige Dokumente": "Alte documente",
+ "Keine Dokumente für diese Filter.": "Niciun document pentru aceste filtre."
 }

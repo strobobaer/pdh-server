@@ -441,6 +441,39 @@
       <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-file-upload"></i> Dokument<input type="file" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx" multiple style="display:none" onchange="uploadFiles(this,'infrastructure','{{.Node.ID}}')" data-max-total-mb="60"></label>
     </div>
   </div>
+  <div class="card" id="infra-documents">
+    <div class="card-title"><span><i class="ti ti-folders" aria-hidden="true"></i> {{t "Dokumente nach Art und Anlage"}}</span></div>
+    <form id="infra-documents-filter" class="ih-filter"
+          hx-get="/infrastructure/{{.Node.ID}}/documents" hx-target="#infra-documents-results" hx-swap="innerHTML"
+          hx-trigger="load, input delay:350ms, submit, pdh:attachments-changed from:body" hx-indicator="#infra-documents-loading">
+      <div class="ih-filter-row">
+        <div class="search-box" style="flex:1;min-width:200px">
+          <i class="ti ti-search" style="color:var(--muted)"></i>
+          <input type="search" name="q" placeholder="{{t "Suche im Dateinamen …"}}" style="flex:1;background:none;border:0;outline:0;color:var(--text);font-size:13px;font-family:var(--font)">
+        </div>
+        <label class="ih-date">{{t "Von"}} <input type="date" name="from" class="form-input"></label>
+        <label class="ih-date">{{t "Bis"}} <input type="date" name="to" class="form-input"></label>
+        <select name="kind" class="form-input" style="width:auto" title="{{t "Art"}}">
+          <option value="">{{t "Alle Arten"}}</option>
+          <option value="protocol">{{t "Wartungsprotokolle"}}</option>
+          <option value="photo">{{t "Fotos"}}</option>
+          <option value="datasheet">{{t "Datenblätter"}}</option>
+          <option value="manual">{{t "Handbücher"}}</option>
+          <option value="other">{{t "Sonstige Dokumente"}}</option>
+        </select>
+        <select name="order" class="form-input" style="width:auto" title="{{t "Sortierung"}}">
+          <option value="">{{t "Neueste zuerst"}}</option>
+          <option value="old">{{t "Älteste zuerst"}}</option>
+        </select>
+      </div>
+      <div class="ih-filter-row" style="justify-content:flex-end">
+        <span id="infra-documents-loading" class="htmx-indicator" style="font-size:11px;color:var(--muted)"><i class="ti ti-loader-2"></i> {{t "lädt …"}}</span>
+      </div>
+    </form>
+    <div id="infra-documents-results">
+      <div class="li-sub idoc-empty">{{t "Dokumente werden geladen …"}}</div>
+    </div>
+  </div>
 </div>
 
 <!-- ── HMI-Fernzugriff (VNC) ── -->
