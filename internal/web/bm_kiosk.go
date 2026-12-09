@@ -700,7 +700,7 @@ func (h *Handler) BMReserveWeb(w http.ResponseWriter, r *http.Request) {
 		person = actor
 	}
 	if person != actor { // für andere reservieren: am belasteten Unterort gilt dasselbe Recht wie an der Stelle (bm.issue)
-		if err := h.bmScope(r, node, "bm.issue"); err != nil {
+		if err := h.bmScope(r, node, "bm.order", "bm.issue"); err != nil {
 			http.Error(w, "Die Rechte der Lagerorte konnten nicht geprüft werden. Bitte später erneut versuchen.", http.StatusServiceUnavailable)
 			return
 		}

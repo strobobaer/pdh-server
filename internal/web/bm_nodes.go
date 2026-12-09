@@ -52,24 +52,56 @@ func (h *Handler) bmExcluded(r *http.Request, point, perm string) ([]string, err
 	return out, nil
 }
 
-// bmExclCtx: Anfrage-Kontext mit den ausgeschlossenen Unterorten (siehe bmExcluded) und der Rechteprüfung, die der
-// Buchungskern in der Transaktion für jeden tatsächlich belasteten Ort wiederholt (verschobene Orte, siehe
-// inventory.WithBMNodeGuard). Ein Fehler beim Laden liefert keinen Kontext: der Aufrufer muss ablehnen.
-func (h *Handler) bmExclCtx(r *http.Request, point, perm string) (context.Context, error) {
-	ex, err := h.bmExcluded(r, point, perm)
-	if err != nil {
-		return nil, err
+// bmNodeAllowed: darf die Person an dem Lagerort buchen (alle Rechte aus perms)? Anders als hasPermRec lässt ein
+// Datenbankfehler hier nie zu: Fehler → Ablehnung (die Buchung scheitert mit dem Fehler).
+func (h *Handler) bmNodeAllowed(r *http.Request, node string, perms []string) (bool, error) {
+	u := getUser(r)
+	if h.db == nil || h.rbac == nil || u == nil {
+		return false, nil
 	}
-	ctx := inventory.WithBMExcluded(r.Context(), ex)
+	for _, perm := range perms {
+		if !h.hasPerm(r, perm) {
+			return false, nil
+		}
+		if _, err := h.recordDepartmentsErr(r.Context(), "storage", node); err != nil {
+			return false, err
+		}
+		if !h.recordPermFor(r.Context(), u.ID, string(u.Role), perm, "storage", node) {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// bmExclCtx: Anfrage-Kontext mit den ausgeschlossenen Unterorten (siehe bmExcluded; mehrere Rechte: die Ausschlüsse
+// aller Rechte, die Person braucht am Ort also alle) und der Rechteprüfung, die der Buchungskern in der Transaktion für
+// jeden belasteten Ort samt Elternkette wiederholt (verschobene Orte, siehe inventory.WithBMNodeGuard). Ein Fehler beim
+// Laden liefert keinen Kontext: der Aufrufer muss ablehnen.
+func (h *Handler) bmExclCtx(r *http.Request, point string, perms ...string) (context.Context, error) {
+	seen := map[string]bool{}
+	var all []string
+	for _, perm := range perms {
+		ex, err := h.bmExcluded(r, point, perm)
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range ex {
+			if !seen[id] {
+				seen[id] = true
+				all = append(all, id)
+			}
+		}
+	}
+	ctx := inventory.WithBMExcluded(r.Context(), all)
 	return inventory.WithBMNodeGuard(ctx, func(_ context.Context, node string) (bool, error) {
-		return h.hasPermRec(r, perm, "storage", node), nil
+		return h.bmNodeAllowed(r, node, perms)
 	}), nil
 }
 
 // bmScope hängt die Ausschlüsse an die Anfrage selbst, damit alle folgenden Abfragen sie nutzen. Bei einem Fehler
 // bleibt die Anfrage unverändert und der Fehler wird zurückgegeben (nie „keine Einschränkung“).
-func (h *Handler) bmScope(r *http.Request, point, perm string) error {
-	ctx, err := h.bmExclCtx(r, point, perm)
+func (h *Handler) bmScope(r *http.Request, point string, perms ...string) error {
+	ctx, err := h.bmExclCtx(r, point, perms...)
 	if err != nil {
 		componentLog("bm").Error().Err(err).Msg("ortsrechte der ausgabestelle")
 		return err

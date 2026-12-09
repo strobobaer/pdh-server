@@ -93,7 +93,7 @@ func bmGuardAllocs(ctx context.Context, tx pgx.Tx, point string, al []bmAlloc) e
 		if !in {
 			return ErrBMOutsidePoint
 		}
-		ok, err := g(ctx, n)
+		ok, err := bmChainAllowed(ctx, tx, point, n)
 		if err != nil {
 			return err
 		}
@@ -102,6 +102,48 @@ func bmGuardAllocs(ctx context.Context, tx pgx.Tx, point string, al []bmAlloc) e
 		}
 	}
 	return nil
+}
+
+// bmChainAllowed: darf die Person an dem Ort und an jedem Ort der Kette bis unter die Ausgabestelle buchen? Ein erlaubtes
+// Fach unter einem (nach der Vorprüfung verschobenen) gesperrten Regal ist nicht erlaubt. Liegt der Ort nicht unter der
+// Ausgabestelle, ist er nicht erlaubt. Ohne Prüfung im Kontext: erlaubt. Ein Fehler der Prüfung ist ein Fehler (nie „erlaubt“).
+func bmChainAllowed(ctx context.Context, tx pgx.Tx, point, node string) (bool, error) {
+	g, _ := ctx.Value(bmGuardKey{}).(BMNodeGuard)
+	if g == nil {
+		return true, nil
+	}
+	point, node = normID(point), normID(node)
+	rows, err := tx.Query(ctx, `WITH RECURSIVE up AS (
+			SELECT id, parent_id, 0 AS d FROM storage_nodes WHERE id = $1::uuid
+			UNION ALL
+			SELECT p.id, p.parent_id, up.d + 1 FROM storage_nodes p JOIN up ON p.id = up.parent_id WHERE up.d < 50 AND up.id <> $2::uuid)
+		SELECT id::text FROM up ORDER BY d`, node, point)
+	if err != nil {
+		return false, err
+	}
+	var chain []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return false, err
+		}
+		chain = append(chain, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return false, err
+	}
+	for _, id := range chain {
+		if id == point {
+			return true, nil
+		}
+		ok, err := g(ctx, id)
+		if err != nil || !ok {
+			return false, err
+		}
+	}
+	return false, nil // die Kette endet, ohne die Ausgabestelle zu erreichen
 }
 
 // BMSubtree: SQL-Anfang „WITH RECURSIVE sub“ mit dem Lagerort ($1) samt aller aktiven, nicht ausgeschlossenen
@@ -174,6 +216,9 @@ func bmPickNodesRaw(ctx context.Context, tx pgx.Tx, p bmPick) ([]bmAlloc, error)
 		}
 		if !ok {
 			return nil, ErrBMOutsidePoint
+		}
+		if p.Mode == "in" && p.Person != "" { // Rückgabe: nur an einen Ort der Liste, mit höchstens dessen offener Menge
+			return bmReturnNodes(ctx, tx, p, BMSubtree(ctx))
 		}
 		return []bmAlloc{{p.Requested, p.Qty}}, nil
 	}
@@ -268,14 +313,17 @@ func (s *Service) BMPlaces(ctx context.Context, point, partID string) ([]BMPlace
 	return out, rows.Err()
 }
 
-// ErrBMNoReturnNode: für eine Rückgabe gibt es keinen zulässigen Ursprungsort.
-var ErrBMNoReturnNode = errors.New("Für diese Rückgabe gibt es keinen Lagerort, an den zurückgebucht werden darf (der Ort der Ausgabe ist gesperrt, nicht mehr aktiv oder fehlt Ihnen im Recht). Bitte beim Verantwortlichen der Ausgabestelle melden")
+// ErrBMNoReturnNode: für eine Rückgabe gibt es keinen zulässigen Ursprungsort (oder nicht genug offene Menge an den
+// zulässigen Orten).
+var ErrBMNoReturnNode = errors.New("Diese Rückgabe lässt sich nicht an die Orte der Ausgabe buchen (der Ort ist gesperrt, nicht mehr aktiv, fehlt Ihnen im Recht oder dort wurde nicht so viel ausgegeben). Es wird nie ins Hauptlager oder an einen anderen Ort gebucht – bitte beim Verantwortlichen der Ausgabestelle melden")
 
 // bmReturnNodes verteilt eine Rückgabe auf die Orte der ursprünglichen Ausgaben (Person, Teil, Ausgabestelle und
-// Verwendungsort wie bei der Rechnung der Gutschrift): die ältesten Ausgaben werden zuerst aufgezehrt (Zeit, dann
-// Kennung), je Ort wird höchstens die dort noch offene Menge zurückgebucht. Orte ohne Buchungsrecht, ausgeschlossene
-// und inaktive Orte zählen nicht. Reicht die Menge der zulässigen Orte nicht, scheitert die Rückgabe –
-// außer die Person hat insgesamt weniger offen als zurückgegeben wird; das lehnt die Gutschriftsrechnung ab.
+// Verwendungsort wie bei der Rechnung der Gutschrift). Offene Menge je Ort = dort ausgegeben − dort zurückgegeben; an
+// einen Ort geht höchstens seine offene Menge, nie die Menge eines anderen Ortes. Zulässig sind nur aktive Orte unter der
+// Ausgabestelle, an denen die Person (samt Elternkette) buchen darf; die Reihenfolge ist die der ersten Ausgabe je Ort
+// (Zeit, dann Kennung). Ist p.Requested gesetzt, muss dieser Ort in der Liste stehen und genug offen haben. Bleibt Menge
+// übrig, die nur an unzulässigen Orten offen ist, wird abgelehnt. Hat die Person insgesamt weniger offen, als
+// zurückgegeben wird, meldet das die Gutschriftsrechnung (hier: Buchung am Lagerort, die dort abgelehnt wird).
 func bmReturnNodes(ctx context.Context, tx pgx.Tx, p bmPick, sub string) ([]bmAlloc, error) {
 	rows, err := tx.Query(ctx, sub+` SELECT b.kind, b.qty::text, sm.storage_node_id::text, (sub.id IS NOT NULL) AS allowed
 		FROM bm_issues b JOIN stock_movements sm ON sm.id = b.movement_id LEFT JOIN sub ON sub.id = sm.storage_node_id
@@ -285,13 +333,14 @@ func bmReturnNodes(ctx context.Context, tx pgx.Tx, p bmPick, sub string) ([]bmAl
 	if err != nil {
 		return nil, err
 	}
-	type lot struct {
+	type place struct {
 		node    string
-		qty     *big.Rat
+		open    *big.Rat
 		allowed bool
 	}
-	var lots []lot
-	returned, issued := new(big.Rat), new(big.Rat)
+	byNode := map[string]*place{}
+	var order []*place // Reihenfolge der ersten Ausgabe je Ort
+	total := new(big.Rat)
 	for rows.Next() {
 		var kind, qs, node string
 		var allowed bool
@@ -305,11 +354,20 @@ func bmReturnNodes(ctx context.Context, tx pgx.Tx, p bmPick, sub string) ([]bmAl
 			return nil, errors.New("ungültige Menge in der Ausgabe")
 		}
 		q = normQtyRat(q)
+		pl := byNode[node]
+		if pl == nil {
+			pl = &place{node: node, open: new(big.Rat), allowed: allowed}
+			byNode[node] = pl
+			if kind == "issue" {
+				order = append(order, pl)
+			}
+		}
 		if kind == "issue" {
-			lots = append(lots, lot{node, q, allowed})
-			issued.Add(issued, q)
+			pl.open.Add(pl.open, q)
+			total.Add(total, q)
 		} else {
-			returned.Add(returned, q)
+			pl.open.Sub(pl.open, q)
+			total.Sub(total, q)
 		}
 	}
 	rows.Close()
@@ -317,47 +375,52 @@ func bmReturnNodes(ctx context.Context, tx pgx.Tx, p bmPick, sub string) ([]bmAl
 		return nil, err
 	}
 	need := normQtyRat(new(big.Rat).SetFloat64(p.Qty))
-	if new(big.Rat).Sub(issued, returned).Cmp(need) < 0 {
+	if total.Cmp(need) < 0 {
 		// mehr zurück als offen: die Rechnung der Gutschrift meldet es mit dem klaren Text
+		if p.Requested != "" {
+			return []bmAlloc{{p.Requested, p.Qty}}, nil
+		}
 		return []bmAlloc{{p.Point, p.Qty}}, nil
 	}
-	guard, _ := ctx.Value(bmGuardKey{}).(BMNodeGuard)
-	skip := returned // frühere Rückgaben zehren die ältesten Ausgaben auf
-	per := map[string]*big.Rat{}
-	var order []string
-	for _, l := range lots {
-		q := new(big.Rat).Set(l.qty)
-		if skip.Sign() > 0 {
-			d := ratMin(skip, q)
-			skip = new(big.Rat).Sub(skip, d)
-			q = new(big.Rat).Sub(q, d)
-		}
-		if q.Sign() <= 0 || need.Sign() <= 0 || !l.allowed {
+	// zulässige Orte mit offener Menge (Elternkette gegen die Rechte prüfen)
+	var cand []*place
+	for _, pl := range order {
+		if !pl.allowed || pl.open.Sign() <= 0 {
 			continue
 		}
-		if guard != nil && l.node != normID(p.Point) {
-			ok, err := guard(ctx, l.node)
-			if err != nil {
-				return nil, err
-			}
-			if !ok {
-				continue
+		ok, err := bmChainAllowed(ctx, tx, p.Point, pl.node)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			cand = append(cand, pl)
+		}
+	}
+	if p.Requested != "" {
+		for _, pl := range cand {
+			if pl.node == p.Requested && pl.open.Cmp(need) >= 0 {
+				return []bmAlloc{{p.Requested, p.Qty}}, nil
 			}
 		}
-		d := ratMin(need, q)
+		return nil, ErrBMNoReturnNode
+	}
+	per := map[string]*big.Rat{}
+	var nodes []string
+	for _, pl := range cand {
+		if need.Sign() <= 0 {
+			break
+		}
+		d := ratMin(need, pl.open)
 		need = new(big.Rat).Sub(need, d)
-		if per[l.node] == nil {
-			per[l.node] = new(big.Rat)
-			order = append(order, l.node)
-		}
-		per[l.node].Add(per[l.node], d)
+		per[pl.node] = d
+		nodes = append(nodes, pl.node)
 	}
 	if need.Sign() > 0 {
 		return nil, ErrBMNoReturnNode
 	}
-	sort.Strings(order)
-	out := make([]bmAlloc, 0, len(order))
-	for _, n := range order {
+	sort.Strings(nodes)
+	out := make([]bmAlloc, 0, len(nodes))
+	for _, n := range nodes {
 		f, _ := per[n].Float64()
 		out = append(out, bmAlloc{n, roundQty(f)})
 	}

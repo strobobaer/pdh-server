@@ -80,14 +80,19 @@ func TestBMPlacesReturnDefaultsToLastIssueNode(t *testing.T) {
 	if k.stock(k.partRet, shelf) != 3 || k.stock(k.partRet, bin) != 2 {
 		t.Errorf("Rückgabe ohne Wahl: Regal %v Fach %v", k.stock(k.partRet, shelf), k.stock(k.partRet, bin))
 	}
-	// gewählter Ort für die Rückgabe
+	// gewählter Ort für die Rückgabe: nur ein Ort der Ausgabe (das Fach hat nichts ausgegeben: abgelehnt, nichts umgebucht)
 	rf.Set("n_"+k.partRet, bin)
 	rf.Del("once")
-	if _, er := redirectMsg(t, k.post(k.issuer, "/bm/return", ret, rf)); er != "" {
-		t.Fatalf("Rückgabe ins Fach: %q", er)
+	if _, er := redirectMsg(t, k.post(k.issuer, "/bm/return", ret, rf)); !strings.Contains(er, "lässt sich nicht an die Orte") || k.stock(k.partRet, bin) != 2 {
+		t.Fatalf("Rückgabe ins Fach ohne Ausgabe dort: %q Fach %v", er, k.stock(k.partRet, bin))
 	}
-	if k.stock(k.partRet, bin) != 3 || k.open(k.person, k.partRet) != 0 {
-		t.Errorf("Rückgabe ins Fach: Fach %v offen %v", k.stock(k.partRet, bin), k.open(k.person, k.partRet))
+	rf.Set("n_"+k.partRet, shelf)
+	rf.Del("once")
+	if _, er := redirectMsg(t, k.post(k.issuer, "/bm/return", ret, rf)); er != "" {
+		t.Fatalf("Rückgabe ans Regal: %q", er)
+	}
+	if k.stock(k.partRet, shelf) != 4 || k.open(k.person, k.partRet) != 0 {
+		t.Errorf("Rückgabe ans Regal: Regal %v offen %v", k.stock(k.partRet, shelf), k.open(k.person, k.partRet))
 	}
 }
 

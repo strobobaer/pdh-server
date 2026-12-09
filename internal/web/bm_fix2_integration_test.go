@@ -122,7 +122,7 @@ func TestBMFix2ReturnToOriginNodes(t *testing.T) {
 	}
 	e.exec(`UPDATE storage_nodes SET active = false WHERE id = $1::uuid`, shelf)
 	before := k.stock(k.partRet, shelf)
-	if _, er := redirectMsg(t, k.post(k.issuer, "/bm/return", ret, rf("2"))); !strings.Contains(er, "zurückgebucht werden darf") {
+	if _, er := redirectMsg(t, k.post(k.issuer, "/bm/return", ret, rf("2"))); !strings.Contains(er, "lässt sich nicht an die Orte") {
 		t.Errorf("Rückgabe an inaktiven Ursprungsort: %q", er)
 	}
 	if k.stock(k.partRet, k.pointA) != 0 || k.stock(k.partRet, shelf) != before || k.open(k.person, k.partRet) != 2 {
@@ -261,6 +261,87 @@ func TestBMFix2CostCenterFromInfra(t *testing.T) {
 	}
 }
 
+// Runde 3, Punkt 1: Das Recht gilt für die ganze Kette – ein erlaubtes Fach unter einem nach der Vorprüfung unter die
+// Ausgabestelle verschobenen, gesperrten Regal wird nicht belastet.
+func TestBMFix2MovedBranchChain(t *testing.T) {
+	k := newBMKEnv(t)
+	e := k.e
+	blocked := e.id(`INSERT INTO storage_nodes (name, type, created_by, department_id) VALUES ($1, 'lagerort', $2::uuid, $3::uuid) RETURNING id::text`, "BM F3 Zweig "+e.sfx, k.boss, k.deptB)
+	bin := e.id(`INSERT INTO storage_nodes (name, type, parent_id, created_by, department_id) VALUES ($1, 'fach', $2::uuid, $3::uuid, $4::uuid) RETURNING id::text`, "BM F3 Fach "+e.sfx, blocked, k.boss, k.deptA)
+	t.Cleanup(func() { e.exec(`DELETE FROM spare_part_stock WHERE storage_node_id = $1::uuid`, bin) })
+	e.exec(`DELETE FROM spare_part_stock WHERE part_id = $1::uuid`, k.partCons) // nur das Fach unter dem Zweig hat Bestand
+	e.exec(`INSERT INTO spare_part_stock (part_id, storage_node_id, qty) VALUES ($1::uuid, $2::uuid, 9)`, k.partCons, bin)
+	req := k.getReq(k.issuer, false)
+	if err := k.ctxHandler().bmScope(req, k.pointA, "bm.issue"); err != nil {
+		t.Fatal(err)
+	}
+	e.exec(`UPDATE storage_nodes SET parent_id = $2::uuid WHERE id = $1::uuid`, blocked, k.pointA)
+	tg := inventory.BMTarget{PersonID: k.person, CostCenterID: k.kst}
+	for _, bookNode := range []string{"", bin} {
+		if _, err := k.inv.BMBook(req.Context(), inventory.BMIssue, []inventory.BMItem{{PartID: k.partCons, NodeID: k.pointA, Qty: 4, BookNodeID: bookNode}}, tg, k.issuer, nil); err == nil {
+			t.Errorf("Ausgabe (Ort %q) unter dem verschobenen gesperrten Zweig wurde gebucht", bookNode)
+		}
+	}
+	if k.stock(k.partCons, bin) != 9 {
+		t.Errorf("Fach unter gesperrtem Zweig belastet: %v", k.stock(k.partCons, bin))
+	}
+}
+
+// Runde 3, Punkt 2: Für andere reservieren braucht am belasteten Ort bm.order UND bm.issue.
+func TestBMFix2ReserveForOthersNeedsBothRights(t *testing.T) {
+	k, _, foreign := newFix1Env(t) // Regal (A) 3, Fach der Abteilung B darin 5
+	u := k.e.user("bmissall", k.role, false)
+	k.e.grant(u, "bm.issue", "", true) // bm.issue überall, bm.order nur in A
+	k.e.grant(u, "bm.order", k.deptA, true)
+	k.e.warm()
+	if _, er := redirectMsg(t, k.post(u, "/bm/reserve", k.h.BMReserveWeb, k.reserveForm(k.pointA, k.partCons, "4"))); er == "" || k.stock(k.partCons, foreign) != 5 {
+		t.Errorf("für andere am Fach ohne bm.order: %q Fach %v", er, k.stock(k.partCons, foreign))
+	}
+}
+
+// Runde 3, Punkt 3: offene Menge je Ursprungsort; ältere Ausgabe an einem gesperrten Ort, jüngere an einem erlaubten –
+// der erlaubte Ort bekommt nie mehr zurück, als dort ausgegeben wurde; ein vorgegebener Ort wird gegen die Liste geprüft.
+func TestBMFix2ReturnOpenPerOrigin(t *testing.T) {
+	k, shelf, blocked := newFix1Env(t) // Regal (A) 3, Fach der Abteilung B (gesperrt für den Ausgebenden) 5
+	both := k.e.user("bmbothr", k.role, false)
+	k.e.grant(both, "bm.issue", "", true)
+	k.e.warm()
+	issue, ret := k.h.BMBookWeb(inventory.BMIssue), k.h.BMBookWeb(inventory.BMReturn)
+	f := k.issueForm(k.pointA, k.partRet, "2") // ältere Ausgabe am gesperrten Ort
+	f.Set("n_"+k.partRet, blocked)
+	if _, er := redirectMsg(t, k.post(both, "/bm/issue", issue, f)); er != "" {
+		t.Fatal(er)
+	}
+	f = k.issueForm(k.pointA, k.partRet, "3") // jüngere am erlaubten Ort
+	f.Set("n_"+k.partRet, shelf)
+	if _, er := redirectMsg(t, k.post(k.issuer, "/bm/issue", issue, f)); er != "" {
+		t.Fatal(er)
+	}
+	rf := func(q string) url.Values {
+		return url.Values{"tab": {"start"}, "mode": {"rueckgabe"}, "stelle": {k.pointA}, "person": {k.person}, "r_" + k.partRet + "|" + k.kst + "|": {q}}
+	}
+	for i, q := range []string{"2", "1"} { // zwei Rückgaben nacheinander: zusammen genau die Ausgabe am erlaubten Ort
+		if _, er := redirectMsg(t, k.post(k.issuer, "/bm/return", ret, rf(q))); er != "" {
+			t.Fatalf("Rückgabe %d: %q", i+1, er)
+		}
+		if k.stock(k.partRet, shelf) > 3 || k.stock(k.partRet, blocked) != 3 {
+			t.Fatalf("nach Rückgabe %d: Regal %v gesperrter Ort %v", i+1, k.stock(k.partRet, shelf), k.stock(k.partRet, blocked))
+		}
+	}
+	// der Rest (2) ist nur am gesperrten Ort offen: ablehnen, nichts am Regal oder Lagerort buchen
+	if _, er := redirectMsg(t, k.post(k.issuer, "/bm/return", ret, rf("1"))); !strings.Contains(er, "lässt sich nicht an die Orte") {
+		t.Errorf("Rückgabe der Menge vom gesperrten Ort: %q", er)
+	}
+	if k.stock(k.partRet, shelf) != 3 || k.stock(k.partRet, blocked) != 3 || k.stock(k.partRet, k.pointA) != 0 {
+		t.Errorf("trotz Ablehnung gebucht: Regal %v gesperrt %v Lagerort %v", k.stock(k.partRet, shelf), k.stock(k.partRet, blocked), k.stock(k.partRet, k.pointA))
+	}
+	// vorgegebener Ort: mit mehr als dort ausgegeben wurde (2 am gesperrten Ort) wird abgelehnt
+	g := rf("3")
+	g.Set("n_"+k.partRet, blocked)
+	if _, er := redirectMsg(t, k.post(both, "/bm/return", ret, g)); er == "" || k.stock(k.partRet, blocked) != 3 {
+		t.Errorf("vorgegebener Ort mit zu großer Menge: %q gesperrter Ort %v", er, k.stock(k.partRet, blocked))
+	}
+}
 func readMigration274(t *testing.T) string {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join("..", "..", "migrations", "274_bm_reservations.up.sql"))
