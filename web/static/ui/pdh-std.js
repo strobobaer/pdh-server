@@ -208,7 +208,7 @@
     sel: sel,
     clip: clip,
     refresh: refresh,
-    run: function (key, arg, el) { if (run[key]) run[key](arg, el); }
+    run: function (key, arg, el) { if (run[key]) run[key](arg, el); window.setTimeout(refresh, 60); }
   };
 
   // ── Auswahl im Baum anklicken ([data-std-pick] an der Wurzel) ──

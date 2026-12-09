@@ -67,6 +67,7 @@ function build(opts) {
     confirm: () => true,
     addEventListener() {},
     setInterval() { return 1; },
+    setTimeout() { return 1; },
     pdhRememberNote() {},
   };
   const ctx = {

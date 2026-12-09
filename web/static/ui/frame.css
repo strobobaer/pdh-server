@@ -379,7 +379,7 @@ html[data-style="fluent"] .ft-time{--ft-r:var(--r-s)}
   .ribbon-group[data-std-group]{display:none}
 }
 @media (max-width:480px){
-  .fbar .ribbon-item{min-width:44px;padding:var(--sp-1)}
+  .fbar .ribbon-item{flex:1 1 36px;min-width:36px;min-height:44px;padding:var(--sp-1)}
   .fbar .ribbon-item span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 }
 html.pdh-embedded .fbar{display:none}
