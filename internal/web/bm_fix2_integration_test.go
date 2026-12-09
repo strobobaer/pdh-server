@@ -8,6 +8,7 @@ package web
 
 import (
 	"context"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -335,11 +336,78 @@ func TestBMFix2ReturnOpenPerOrigin(t *testing.T) {
 	if k.stock(k.partRet, shelf) != 3 || k.stock(k.partRet, blocked) != 3 || k.stock(k.partRet, k.pointA) != 0 {
 		t.Errorf("trotz Ablehnung gebucht: Regal %v gesperrt %v Lagerort %v", k.stock(k.partRet, shelf), k.stock(k.partRet, blocked), k.stock(k.partRet, k.pointA))
 	}
-	// vorgegebener Ort: mit mehr als dort ausgegeben wurde (2 am gesperrten Ort) wird abgelehnt
-	g := rf("3")
-	g.Set("n_"+k.partRet, blocked)
-	if _, er := redirectMsg(t, k.post(both, "/bm/return", ret, g)); er == "" || k.stock(k.partRet, blocked) != 3 {
-		t.Errorf("vorgegebener Ort mit zu großer Menge: %q gesperrter Ort %v", er, k.stock(k.partRet, blocked))
+}
+// Runde 4: Die Ortsgrenze allein greift – je 2 offen an Regal und Fach, Rückgabe von 3 mit vorgegebenem Fach wird abgelehnt.
+func TestBMFix2ReturnRequestedNodeCap(t *testing.T) {
+	k, shelf, bin := newPlacesEnv(t)
+	e := k.e
+	e.exec(`DELETE FROM spare_part_stock WHERE part_id = $1::uuid`, k.partRet)
+	e.exec(`INSERT INTO spare_part_stock (part_id, storage_node_id, qty) VALUES ($1::uuid, $2::uuid, 5), ($1::uuid, $3::uuid, 5)`, k.partRet, shelf, bin)
+	issue, ret := k.h.BMBookWeb(inventory.BMIssue), k.h.BMBookWeb(inventory.BMReturn)
+	for _, n := range []string{shelf, bin} {
+		f := k.issueForm(k.pointA, k.partRet, "2")
+		f.Set("n_"+k.partRet, n)
+		if _, er := redirectMsg(t, k.post(k.issuer, "/bm/issue", issue, f)); er != "" {
+			t.Fatal(er)
+		}
+	}
+	rf := func(q, node string) url.Values {
+		v := url.Values{"tab": {"start"}, "mode": {"rueckgabe"}, "stelle": {k.pointA}, "person": {k.person}, "r_" + k.partRet + "|" + k.kst + "|": {q}}
+		v.Set("n_"+k.partRet, node)
+		return v
+	}
+	if _, er := redirectMsg(t, k.post(k.issuer, "/bm/return", ret, rf("3", bin))); er == "" || k.stock(k.partRet, bin) != 3 || k.stock(k.partRet, shelf) != 3 {
+		t.Errorf("3 an das Fach mit 2 offen: %q Fach %v Regal %v", er, k.stock(k.partRet, bin), k.stock(k.partRet, shelf))
+	}
+	if _, er := redirectMsg(t, k.post(k.issuer, "/bm/return", ret, rf("2", bin))); er != "" || k.stock(k.partRet, bin) != 5 || k.stock(k.partRet, shelf) != 3 {
+		t.Errorf("2 an das Fach: %q Fach %v Regal %v", er, k.stock(k.partRet, bin), k.stock(k.partRet, shelf))
+	}
+}
+
+// Runde 4: Altdaten – an einen Ort wurde zuerst zurückgegeben und später von dort ausgegeben: seine offene Menge ist
+// rückgabefähig.
+func TestBMFix2ReturnLegacyReturnBeforeIssue(t *testing.T) {
+	k, shelf, bin := newPlacesEnv(t)
+	e := k.e
+	e.exec(`DELETE FROM spare_part_stock WHERE part_id = $1::uuid`, k.partRet)
+	e.exec(`INSERT INTO spare_part_stock (part_id, storage_node_id, qty) VALUES ($1::uuid, $2::uuid, 5), ($1::uuid, $3::uuid, 5)`, k.partRet, shelf, bin)
+	issue, ret := k.h.BMBookWeb(inventory.BMIssue), k.h.BMBookWeb(inventory.BMReturn)
+	book := func(h func(http.ResponseWriter, *http.Request), path string, f url.Values) {
+		t.Helper()
+		f.Del("once")
+		if _, er := redirectMsg(t, k.post(k.issuer, path, h, f)); er != "" {
+			t.Fatal(er)
+		}
+	}
+	f := k.issueForm(k.pointA, k.partRet, "2")
+	f.Set("n_"+k.partRet, bin)
+	book(issue, "/bm/issue", f)
+	rf := url.Values{"tab": {"start"}, "mode": {"rueckgabe"}, "stelle": {k.pointA}, "person": {k.person}, "r_" + k.partRet + "|" + k.kst + "|": {"2"}}
+	book(ret, "/bm/return", rf)
+	f = k.issueForm(k.pointA, k.partRet, "3")
+	f.Set("n_"+k.partRet, bin)
+	book(issue, "/bm/issue", f)
+	// die erste Ausgabe liegt zeitlich hinter Rückgabe und zweiter Ausgabe: die Zeilen dieses Ortes beginnen mit einer Rückgabe
+	e.exec(`UPDATE bm_issues SET created_at = created_at + interval '1 day' WHERE id = (SELECT id FROM bm_issues WHERE person_id = $1::uuid AND part_id = $2::uuid ORDER BY created_at, id LIMIT 1)`, k.person, k.partRet)
+	rf.Set("r_"+k.partRet+"|"+k.kst+"|", "3")
+	book(ret, "/bm/return", rf)
+	if k.stock(k.partRet, bin) != 5 || k.open(k.person, k.partRet) != 0 || k.stock(k.partRet, k.pointA) != 0 {
+		t.Errorf("Altdaten-Rückgabe: Fach %v offen %v Lagerort %v", k.stock(k.partRet, bin), k.open(k.person, k.partRet), k.stock(k.partRet, k.pointA))
+	}
+}
+
+// Runde 4: Fehler beim Lesen der Abteilungen ergibt Ablehnung mit Fehler (nie „erlaubt“).
+func TestBMFix2NodeAllowedFailsClosed(t *testing.T) {
+	k, shelf, _ := newPlacesEnv(t)
+	h := k.ctxHandler()
+	if ok, err := h.bmNodeAllowed(k.getReq(k.issuer, false), shelf, []string{"bm.issue"}); !ok || err != nil {
+		t.Fatalf("Normalfall: erlaubt %v Fehler %v", ok, err)
+	}
+	req := k.getReq(k.issuer, false)
+	ctx, cancel := context.WithCancel(req.Context())
+	cancel()
+	if ok, err := h.bmNodeAllowed(req.WithContext(ctx), shelf, []string{"bm.issue"}); ok || err == nil {
+		t.Errorf("bei Lesefehler: erlaubt %v Fehler %v", ok, err)
 	}
 }
 func readMigration274(t *testing.T) string {

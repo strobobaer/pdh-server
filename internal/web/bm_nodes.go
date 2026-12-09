@@ -63,10 +63,15 @@ func (h *Handler) bmNodeAllowed(r *http.Request, node string, perms []string) (b
 		if !h.hasPerm(r, perm) {
 			return false, nil
 		}
-		if _, err := h.recordDepartmentsErr(r.Context(), "storage", node); err != nil {
-			return false, err
-		}
-		if !h.recordPermFor(r.Context(), u.ID, string(u.Role), perm, "storage", node) {
+	}
+	// Abteilungen (und Sicht) werden genau einmal gelesen; recordPermCheck meldet den Lesefehler, die Entscheidung
+	// fällt aus diesen Daten – ohne zweiten, bei einem Fehler freigebenden Lesevorgang.
+	check, _, err := h.recordPermCheck(r.Context(), u.ID, string(u.Role), "storage", node)
+	if err != nil {
+		return false, err
+	}
+	for _, perm := range perms {
+		if !check(perm) {
 			return false, nil
 		}
 	}

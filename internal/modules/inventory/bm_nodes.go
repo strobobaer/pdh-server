@@ -337,11 +337,13 @@ func bmReturnNodes(ctx context.Context, tx pgx.Tx, p bmPick, sub string) ([]bmAl
 		node    string
 		open    *big.Rat
 		allowed bool
+		first   int // Zeile der ersten Ausgabe (−1: nie ausgegeben)
+		any     int // Zeile der ersten Bewegung
 	}
 	byNode := map[string]*place{}
-	var order []*place // Reihenfolge der ersten Ausgabe je Ort
+	var all []*place // alle Orte mit Bewegungen
 	total := new(big.Rat)
-	for rows.Next() {
+	for idx := 0; rows.Next(); idx++ {
 		var kind, qs, node string
 		var allowed bool
 		if err := rows.Scan(&kind, &qs, &node, &allowed); err != nil {
@@ -356,13 +358,14 @@ func bmReturnNodes(ctx context.Context, tx pgx.Tx, p bmPick, sub string) ([]bmAl
 		q = normQtyRat(q)
 		pl := byNode[node]
 		if pl == nil {
-			pl = &place{node: node, open: new(big.Rat), allowed: allowed}
+			pl = &place{node: node, open: new(big.Rat), allowed: allowed, first: -1, any: idx}
 			byNode[node] = pl
-			if kind == "issue" {
-				order = append(order, pl)
-			}
+			all = append(all, pl)
 		}
 		if kind == "issue" {
+			if pl.first < 0 {
+				pl.first = idx
+			}
 			pl.open.Add(pl.open, q)
 			total.Add(total, q)
 		} else {
@@ -383,8 +386,20 @@ func bmReturnNodes(ctx context.Context, tx pgx.Tx, p bmPick, sub string) ([]bmAl
 		return []bmAlloc{{p.Point, p.Qty}}, nil
 	}
 	// zulässige Orte mit offener Menge (Elternkette gegen die Rechte prüfen)
+	// Reihenfolge: erste Ausgabe je Ort, Orte ohne Ausgabe (nur Rückgaben davor, später ausgegeben ist eine Ausgabe)
+	// nach ihrer ersten Bewegung; die Zeilen sind nach Zeit und Kennung sortiert, die Reihenfolge ist also eindeutig
+	sort.SliceStable(all, func(i, j int) bool {
+		a, b := all[i], all[j]
+		if (a.first >= 0) != (b.first >= 0) {
+			return a.first >= 0
+		}
+		if a.first >= 0 {
+			return a.first < b.first
+		}
+		return a.any < b.any
+	})
 	var cand []*place
-	for _, pl := range order {
+	for _, pl := range all {
 		if !pl.allowed || pl.open.Sign() <= 0 {
 			continue
 		}
