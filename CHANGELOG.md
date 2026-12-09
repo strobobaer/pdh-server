@@ -10,6 +10,17 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.139] – 2026-12-09
+
+### Neu
+
+- Neuer Bereich **Labor** (Teil 1): **Prüfpläne** mit Merkmalen (Messwert, berechnet mit Formel, i.O./n.i.O., Text; Grenzen, Messmittel-Pflicht je Merkmal) und **Prüfaufträge** LA-00001 … mit fest kopierten Merkmalen. Werte je Stück und Merkmal von Hand oder per Import aus CSV und Excel (Spaltenzuordnung wird am Plan gemerkt, Dezimalkomma wird verstanden).
+- Auswertung je Plan und überschreibbar je Merkmal: jedes Stück i.O., Mittelwert gegen die Grenzen oder Statistik mit s, Cp und Cpk (Mindest-Cpk Vorgabe 1,33). Das Protokoll zeigt Mittelwert, Minimum und Maximum, bei Statistik dazu s, Cp und Cpk.
+- Optional **Vier-Augen-Freigabe** je Prüfplan: eine Person schlägt die Bewertung vor, eine andere gibt frei oder weist mit Grund zurück.
+- Das benutzte Messmittel wird je Merkmal erfasst; ein gesperrtes Messmittel (Frist abgelaufen, extern, ausgemustert) lehnt PDH ab.
+- **PDF-Protokoll** am Prüfauftrag, auf Wunsch zusätzlich auf dem Netzlaufwerk des Plans abgelegt. Strg+K findet Prüfaufträge.
+- Neue Rechte „Labor“ (ansehen, beantragen, prüfen, freigeben, Pläne pflegen, Bereichsadministrator) mit Abteilungsebene.
+- Vorbereitet für Teil 2 (Anforderung, Auslöser, Folgen bei n.i.O.): die Spalten sind da, die Abläufe noch nicht.
 ## [0.82.135] – 2026-12-09
 
 ### Neu

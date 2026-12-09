@@ -84,6 +84,33 @@ Anlagen-Historie.
 Admin alle, Manager alle außer `lab.admin`; übrige Rollen außer Betrachter
 `lab.view` und `lab.request`. Aktionen an Datensätzen mit `hasPermRec`.
 
+## Festlegungen des Anwenders (09.12.2026, Fragen zum Labor)
+
+1. **Freigabe – je Prüfplan einstellbar:** Schalter „Vier-Augen-Freigabe“ am
+   Plan. Aus: Wer `lab.release` hat, bewertet und erzeugt das Protokoll. An: Der
+   Prüfer schlägt die Bewertung vor (Status „zur Freigabe“), eine **andere**
+   Person mit `lab.release` gibt frei oder weist zurück (mit Grund); erst dann
+   entsteht das Protokoll. Beide Namen und Zeiten stehen im Protokoll.
+2. **Auswertung bei mehreren Stücken – alles auswählbar** (am Plan, je Merkmal
+   überschreibbar): „jedes Stück i.O.“ (Vorgabe), „Mittelwert gegen Grenzen“,
+   „Statistik“ mit Standardabweichung, Cp und Cpk und einstellbarem Mindest-Cpk
+   (Vorgabe 1,33). Im Protokoll je Merkmal immer Mittelwert, Min, Max, bei
+   Statistik zusätzlich s, Cp, Cpk.
+3. **Auslöser – alles möglich und anpassbar** (am Plan, mehrere zugleich): von
+   Hand; Antrag der Produktion; Intervall je Anlage (täglich, je Schicht,
+   wöchentlich, monatlich, alle N Tage; Uhrzeit); Ereignis an der Anlage (nach
+   Rüsten, nach erledigter Wartung, nach erledigter Störung, nach Anlauf aus
+   Stillstand). Automatisch entstandene Aufträge fordern die Probe gleich an.
+4. **Bei n.i.O. – alle vier:** Ticket vorschlagen (Prüfer bestätigt);
+   Warnhinweis an der Anlage in Leitstand und Schnellübersicht, bis eine
+   Nachprüfung i.O. ist; Nachprüfung automatisch anlegen (gleicher Plan, Bezug
+   zum Ursprungsauftrag); Nachricht und Mail an den Verantwortlichen der Anlage
+   und die Laborgruppe des Plans. Jede der vier Folgen ist am Plan abschaltbar
+   (Vorgabe: alle an).
+
+Zuordnung: 1 und 2 gehören zu Teil 1. 3 (Intervall, Ereignis) und 4 gehören zu
+Teil 2; die Spalten dafür legt Teil 1 schon an.
+
 ## Reihenfolge
 
 1. **Teil 1 (vor dem 12.12.):** Pläne, Aufträge, Werte von Hand und per

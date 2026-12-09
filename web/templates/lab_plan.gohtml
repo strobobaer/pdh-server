@@ -1,0 +1,74 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Labor: ein Prüfplan mit Merkmalen (lab_plans.go). Vorlage Detail. */}}
+{{$d := .}}
+<div class="lb-page" style="display:flex;flex-direction:column;gap:var(--sp-3);max-width:1300px">
+  <div style="display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap">
+    <a class="btn btn-small" href="/lab/plans"><i class="ti ti-arrow-left" aria-hidden="true"></i> {{t "Prüfpläne"}}</a>
+    <h1 style="font-size:var(--fs-xl);margin:0">{{if .New}}{{t "Neuer Prüfplan"}}{{else}}{{.P.Name}}{{end}}</h1>
+    {{if and (not .New) .CanCreateOrder .P.Active}}<a class="btn btn-primary" href="/lab/new?plan={{.P.ID}}"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Prüfauftrag anlegen"}}</a>{{end}}
+    {{if .CanDelete}}<form method="post" action="/lab/plans/{{.P.ID}}/delete" style="margin-left:auto" onsubmit="return confirm({{t "Prüfplan endgültig löschen?"}})"><button class="btn" type="submit" title="{{t "Endgültig löschen"}}" aria-label="{{t "Endgültig löschen"}}"><i class="ti ti-trash" aria-hidden="true"></i></button></form>{{end}}
+  </div>
+  {{with .Msg}}<div class="alert alert-success" role="status">{{.}}</div>{{end}}
+  {{with .Err}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+  {{if .CanEdit}}
+  <form method="post" action="{{if .New}}/lab/plans{{else}}/lab/plans/{{.P.ID}}/edit{{end}}" style="display:flex;flex-direction:column;gap:var(--sp-3)">
+    <div class="card" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:var(--sp-3);align-items:start">
+      <label class="lb-f"><span>{{t "Name"}}</span><input class="form-input" name="name" value="{{.P.Name}}" maxlength="200" required></label>
+      <label class="lb-f"><span>{{t "Beschreibung"}}</span><input class="form-input" name="description" value="{{.P.Description}}" maxlength="1000"></label>
+      <div class="lb-f"><span>{{t "Anlage"}}</span>
+        {{template "infra-tree-picker" (dict "Compact" true "TargetID" "lab-plan-infra" "SelectedLabelID" "lab-plan-infra-label" "Label" (t "Anlage") "Name" "infrastructure_id" "Value" .P.InfraID "SelectedLabel" .P.InfraPath)}}</div>
+      <label class="lb-f"><span>{{t "Abteilung"}}</span><select class="form-input" name="department_id"><option value="">{{t "wie die Anlage"}}</option>
+        {{range .Depts}}<option value="{{.Value}}"{{if eq .Value $d.P.DeptID}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+      <label class="lb-f"><span>{{t "Auswertung"}}</span><select class="form-input" name="eval_mode">
+        <option value="each"{{if eq .P.EvalMode "each"}} selected{{end}}>{{t "Jedes Stück i.O."}}</option>
+        <option value="mean"{{if eq .P.EvalMode "mean"}} selected{{end}}>{{t "Mittelwert gegen Grenzen"}}</option>
+        <option value="stats"{{if eq .P.EvalMode "stats"}} selected{{end}}>{{t "Statistik (s, Cp, Cpk)"}}</option></select></label>
+      <label class="lb-f"><span>{{t "Mindest-Cpk (bei Statistik)"}}</span><input class="form-input" name="min_cpk" value="{{.MinCpkText}}" inputmode="decimal"></label>
+      <label class="lb-f" style="flex-direction:row;gap:var(--sp-2);align-items:center"><input type="checkbox" name="four_eyes" value="1"{{if .P.FourEyes}} checked{{end}}> <span>{{t "Vier-Augen-Freigabe: eine andere Person gibt die Bewertung frei"}}</span></label>
+      <label class="lb-f"><span>{{t "Ablage des Protokolls (Netzlaufwerk)"}}</span><select class="form-input" name="drive_id"><option value="">{{t "keine Kopie"}}</option>
+        {{range .Drives}}<option value="{{.Value}}"{{if eq .Value $d.P.DriveID}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+      <label class="lb-f"><span>{{t "Unterordner auf dem Laufwerk"}}</span><input class="form-input" name="drive_subfolder" value="{{.P.Subfolder}}" maxlength="200"></label>
+    </div>
+    <div class="card">
+      <h2 style="font-size:var(--fs-lg);margin:0 0 var(--sp-2)">{{t "Merkmale"}}</h2>
+      <p class="rec-sub">{{t "Art Messwert: Zahl von Hand oder aus einer Datei. Berechnet: Formel mit den Kürzeln anderer Merkmale (zum Beispiel a-b). Leere Zeilen werden ignoriert."}}</p>
+      <div class="lb-scroll"><table class="lb-table" id="lab-features">
+        <thead><tr><th>{{t "Name"}}</th><th>{{t "Kürzel"}}</th><th>{{t "Art"}}</th><th>{{t "Einheit"}}</th><th>{{t "Soll"}}</th><th>{{t "Untergrenze"}}</th><th>{{t "Obergrenze"}}</th><th>{{t "Stellen"}}</th><th>{{t "Formel"}}</th><th>{{t "Messmittel"}}</th><th>{{t "Auswertung"}}</th></tr></thead>
+        <tbody>{{range .Rows}}<tr>
+          <td><input class="form-input" name="f_name" value="{{.Name}}" maxlength="120"></td>
+          <td><input class="form-input" name="f_key" value="{{.Key}}" maxlength="20" style="width:7em"></td>
+          <td><select class="form-input" name="f_kind">
+            <option value="measure"{{if eq .Kind "measure"}} selected{{end}}>{{t "Messwert"}}</option>
+            <option value="calc"{{if eq .Kind "calc"}} selected{{end}}>{{t "Berechnet"}}</option>
+            <option value="passfail"{{if eq .Kind "passfail"}} selected{{end}}>{{t "i.O./n.i.O."}}</option>
+            <option value="text"{{if eq .Kind "text"}} selected{{end}}>{{t "Text"}}</option></select></td>
+          <td><input class="form-input" name="f_unit" value="{{.Unit}}" maxlength="20" style="width:5em"></td>
+          <td><input class="form-input" name="f_nominal" value="{{.Nominal}}" inputmode="decimal" style="width:6em"></td>
+          <td><input class="form-input" name="f_lower" value="{{.Lower}}" inputmode="decimal" style="width:6em"></td>
+          <td><input class="form-input" name="f_upper" value="{{.Upper}}" inputmode="decimal" style="width:6em"></td>
+          <td><input class="form-input" name="f_dec" value="{{.Decimals}}" inputmode="numeric" style="width:4em"></td>
+          <td><input class="form-input" name="f_formula" value="{{.Formula}}" maxlength="300"></td>
+          <td><select class="form-input" name="f_gauge"><option value="0">{{t "nicht nötig"}}</option><option value="1"{{if .Gauge}} selected{{end}}>{{t "Pflicht"}}</option></select></td>
+          <td><select class="form-input" name="f_mode"><option value="">{{t "wie der Plan"}}</option>
+            <option value="each"{{if eq .Mode "each"}} selected{{end}}>{{t "Jedes Stück i.O."}}</option>
+            <option value="mean"{{if eq .Mode "mean"}} selected{{end}}>{{t "Mittelwert gegen Grenzen"}}</option>
+            <option value="stats"{{if eq .Mode "stats"}} selected{{end}}>{{t "Statistik (s, Cp, Cpk)"}}</option></select></td>
+        </tr>{{end}}</tbody></table></div>
+      <p><button type="button" class="btn btn-small" data-lab-add-row><i class="ti ti-plus" aria-hidden="true"></i> {{t "Zeile hinzufügen"}}</button></p>
+    </div>
+    <p><button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy" aria-hidden="true"></i> {{t "Speichern"}}</button></p>
+  </form>
+  {{else}}
+  <div class="card">
+    <dl class="w11-props">
+      <dt>{{t "Anlage"}}</dt><dd>{{or .P.InfraPath "–"}}</dd>
+      <dt>{{t "Auswertung"}}</dt><dd>{{t .P.ModeLabel}}</dd>
+      <dt>{{t "Vier-Augen-Freigabe"}}</dt><dd>{{if .P.FourEyes}}{{t "ja"}}{{else}}{{t "nein"}}{{end}}</dd>
+    </dl>
+    <table class="lb-table"><thead><tr><th>{{t "Name"}}</th><th>{{t "Art"}}</th><th>{{t "Einheit"}}</th><th>{{t "Untergrenze"}}</th><th>{{t "Obergrenze"}}</th></tr></thead>
+      <tbody>{{range .Rows}}<tr><td>{{.Name}}</td><td>{{.Kind}}</td><td>{{.Unit}}</td><td>{{.Lower}}</td><td>{{.Upper}}</td></tr>{{end}}</tbody></table>
+  </div>
+  {{end}}
+</div>
+{{end}}

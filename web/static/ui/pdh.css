@@ -1132,3 +1132,8 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 .wa-board-reader-n{flex:1 1 12em;min-width:0;font-size:var(--fs-sm);color:var(--text)}
 .wa-board-reader-open[hidden]{display:none}
 @media print{.wa-board-reader{display:none!important}}
+
+/* Labor (lab_detail.gohtml): Felder der Wertetabelle nach Ergebnis einfärben – nur Werte aus tokens.css */
+.lab-matrix td.lab-ok { background: var(--ok-soft); }
+.lab-matrix td.lab-bad { background: var(--err-soft); }
+.lab-matrix td.lab-err { background: var(--warn-soft); }

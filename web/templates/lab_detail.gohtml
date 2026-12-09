@@ -1,0 +1,131 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Labor: Prüfauftrag (lab_orders.go) und Formular „Neuer Prüfauftrag“. Vorlage Detail. */}}
+{{$d := .}}
+<div class="lb-page" style="display:flex;flex-direction:column;gap:var(--sp-3);max-width:1400px">
+  <div style="display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap">
+    <a class="btn btn-small" href="/lab"><i class="ti ti-arrow-left" aria-hidden="true"></i> {{t "Prüfaufträge"}}</a>
+    {{if .New}}
+      <h1 style="font-size:var(--fs-xl);margin:0">{{t "Neuer Prüfauftrag"}}</h1>
+    {{else}}
+      <h1 style="font-size:var(--fs-xl);margin:0">{{.O.Number}} · {{.O.Title}}</h1>
+      <span class="badge {{.O.StatusClass}}">{{t .O.StatusLabel}}</span>
+      {{if .O.ResultLabel}}<span class="badge {{if eq .O.Result "ok"}}b-green{{else}}b-red{{end}}">{{t .O.ResultLabel}}</span>{{end}}
+      {{if .CanDelete}}<form method="post" action="/lab/{{.O.ID}}/delete" style="margin-left:auto" onsubmit="return confirm({{t "Prüfauftrag endgültig löschen?"}})"><button class="btn" type="submit" title="{{t "Endgültig löschen"}}" aria-label="{{t "Endgültig löschen"}}"><i class="ti ti-trash" aria-hidden="true"></i></button></form>{{end}}
+    {{end}}
+  </div>
+  {{with .Msg}}<div class="alert alert-success" role="status">{{.}}</div>{{end}}
+  {{with .Err}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+
+  {{if .New}}
+  <form method="post" action="/lab" class="card" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:var(--sp-3);align-items:start">
+    <label class="lb-f"><span>{{t "Prüfplan"}}</span><select class="form-input" name="plan_id" required><option value="">{{t "bitte wählen"}}</option>
+      {{range .Plans}}<option value="{{.Value}}"{{if eq .Value $d.O.PlanID}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+    <label class="lb-f"><span>{{t "Bezeichnung (sonst Name des Plans)"}}</span><input class="form-input" name="title" maxlength="200"></label>
+    <div class="lb-f"><span>{{t "Anlage"}}</span>
+      {{template "infra-tree-picker" (dict "Compact" true "TargetID" "lab-new-infra" "SelectedLabelID" "lab-new-infra-label" "Label" (t "Anlage") "Name" "infrastructure_id" "Value" "" "SelectedLabel" "")}}</div>
+    <label class="lb-f"><span>{{t "Charge"}}</span><input class="form-input" name="charge" maxlength="120"></label>
+    <label class="lb-f"><span>{{t "Anzahl Stücke"}}</span><input class="form-input" type="number" name="pieces" value="1" min="1" max="100"></label>
+    <label class="lb-f"><span>{{t "Fällig am"}}</span><input class="form-input" type="date" name="due_on" min="{{.Today}}"></label>
+    <div class="lb-btns" style="grid-column:1/-1"><button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy" aria-hidden="true"></i> {{t "Anlegen"}}</button></div>
+  </form>
+  {{else}}
+
+  <div class="list-tabs" role="tablist">
+    <a href="/lab/{{.O.ID}}" class="{{if eq .Tab "overview"}}active{{end}}"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t "Übersicht"}}</a>
+    <a href="/lab/{{.O.ID}}?tab=values" class="{{if eq .Tab "values"}}active{{end}}"><i class="ti ti-table" aria-hidden="true"></i> {{t "Werte"}}</a>
+    {{if .MayEdit}}<a href="/lab/{{.O.ID}}?tab=import" class="{{if eq .Tab "import"}}active{{end}}"><i class="ti ti-file-import" aria-hidden="true"></i> {{t "Import"}}</a>{{end}}
+    <a href="/lab/{{.O.ID}}?tab=protocol" class="{{if eq .Tab "protocol"}}active{{end}}"><i class="ti ti-file-type-pdf" aria-hidden="true"></i> {{t "Protokoll"}}</a>
+    <a href="/lab/{{.O.ID}}?tab=history" class="{{if eq .Tab "history"}}active{{end}}"><i class="ti ti-history" aria-hidden="true"></i> {{t "Historie"}}</a>
+  </div>
+
+  {{if eq .Tab "overview"}}
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:var(--sp-3);align-items:start">
+      <div class="card">{{template "lab-brief" .Brief}}
+        {{if .O.RejectReason}}<p class="alert alert-error">{{t "Zuletzt zurückgewiesen:"}} {{.O.RejectReason}}</p>{{end}}
+        {{if .O.ProposedBy}}<p class="rec-sub">{{t "Vorgeschlagen von"}} {{.O.ProposedBy}} {{.O.ProposedText}}{{if .O.EvaluatedBy}} · {{t "Freigegeben von"}} {{.O.EvaluatedBy}} {{.O.EvaluatedText}}{{end}}</p>
+        {{else if .O.EvaluatedBy}}<p class="rec-sub">{{t "Bewertet von"}} {{.O.EvaluatedBy}} {{.O.EvaluatedText}}</p>{{end}}
+      </div>
+      <div class="card">
+        <h2 style="font-size:var(--fs-lg);margin:0 0 var(--sp-2)">{{t "Bewertung"}}</h2>
+        {{template "lab-verdicts" .}}
+        <div style="display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:flex-start">
+          {{if .MayEvaluate}}<form method="post" action="/lab/{{.O.ID}}/evaluate"><button class="btn btn-primary" type="submit"{{if .Missing}} disabled title="{{t "Es fehlen noch Werte."}}"{{end}}><i class="ti ti-check" aria-hidden="true"></i> {{t "Bewerten"}}</button></form>{{end}}
+          {{if .MayPropose}}<form method="post" action="/lab/{{.O.ID}}/propose"><button class="btn btn-primary" type="submit"{{if .Missing}} disabled title="{{t "Es fehlen noch Werte."}}"{{end}}><i class="ti ti-user-check" aria-hidden="true"></i> {{t "Zur Freigabe vorschlagen"}}</button></form>{{end}}
+          {{if .MayApprove}}<form method="post" action="/lab/{{.O.ID}}/approve"><button class="btn btn-primary" type="submit"><i class="ti ti-circle-check" aria-hidden="true"></i> {{t "Freigeben"}}</button></form>
+            <form method="post" action="/lab/{{.O.ID}}/reject" style="display:flex;gap:var(--sp-1)"><input class="form-input" name="reason" placeholder="{{t "Grund der Zurückweisung"}}" maxlength="1000" required><button class="btn" type="submit"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{t "Zurückweisen"}}</button></form>{{end}}
+          {{if .SameAsProposer}}<p class="rec-sub">{{t "Eine andere Person muss freigeben."}}</p>{{end}}
+          {{if .MayReopen}}<form method="post" action="/lab/{{.O.ID}}/reopen"><button class="btn" type="submit"><i class="ti ti-lock-open" aria-hidden="true"></i> {{t "Wieder öffnen"}}</button></form>{{end}}
+        </div>
+      </div>
+    </div>
+
+  {{else if eq .Tab "values"}}
+    <form method="post" action="/lab/{{.O.ID}}/values" class="card">
+      <div class="lb-scroll"><table class="lb-table lab-matrix">
+        <thead><tr><th>{{t "Stück"}}</th>{{range .Features}}<th>{{.Name}}{{if .Unit}} [{{.Unit}}]{{end}}
+          {{if or .LowerText .UpperText}}<br><span class="rec-sub">{{.LowerText}} … {{.UpperText}}</span>{{end}}</th>{{end}}</tr>
+          {{if $d.MayEdit}}<tr><th class="rec-sub">{{t "Messmittel"}}</th>{{range .Features}}<th>{{if .GaugeRequired}}<input class="form-input" name="g_{{.ID}}" value="{{index $d.GaugeMarks .ID}}" placeholder="{{t "Nummer"}}" maxlength="40" style="width:8em" required>{{end}}</th>{{end}}</tr>{{end}}
+        </thead>
+        <tbody>{{range .Rows}}{{$row := .}}<tr><th>{{.Piece}}</th>
+          {{range .Cells}}<td class="{{.CellClass}}">
+            {{if and .Input $d.MayEdit}}<input class="form-input" name="v_{{$row.Piece}}_{{.FeatureID}}" value="{{.Value}}" inputmode="{{if eq .Kind "text"}}text{{else}}decimal{{end}}" style="min-width:5em"{{if .Err}} aria-invalid="true"{{end}}>
+            {{else}}{{.Value}}{{end}}
+            {{if .Err}}<div class="rec-sub">{{.Err}}</div>{{end}}</td>{{end}}</tr>{{end}}</tbody>
+      </table></div>
+      {{if .MayEdit}}<p><button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy" aria-hidden="true"></i> {{t "Werte speichern"}}</button></p>
+      <p class="rec-sub">{{t "i.O./n.i.O.-Merkmale: 1 oder 0 (auch ja/nein). Berechnete Merkmale rechnen sich selbst. Dezimalkomma ist erlaubt."}}</p>{{end}}
+    </form>
+
+  {{else if eq .Tab "import"}}
+    {{if .Import}}
+    <form method="post" action="/lab/{{.O.ID}}/import/apply" class="card" style="display:flex;flex-direction:column;gap:var(--sp-3)">
+      <input type="hidden" name="table" value="{{.Import.TableJSON}}"><input type="hidden" name="source" value="{{.Import.Source}}">
+      {{range .Import.Warnings}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+      <p>{{.Import.Rows}} {{t "Zeilen gelesen. Ordne den Merkmalen die Spalten der Datei zu."}}</p>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--sp-2)">
+        <label class="lb-f"><span>{{t "Spalte Stück (leer: der Reihe nach)"}}</span>{{template "lab-colselect" (dict "Name" "col_piece" "Header" .Import.Header "Sel" .Import.PieceCol)}}</label>
+        <label class="lb-f"><span>{{t "Spalte Messmittel"}}</span>{{template "lab-colselect" (dict "Name" "col_gauge" "Header" .Import.Header "Sel" .Import.GaugeCol)}}</label>
+        <label class="lb-f"><span>{{t "Messmittel für alle Zeilen"}}</span><input class="form-input" name="gauge_all" maxlength="40"></label>
+        {{range .Import.Features}}{{if ne .Kind "calc"}}<label class="lb-f"><span>{{.Name}}</span>{{template "lab-colselect" (dict "Name" (print "col_" .ID) "Header" $d.Import.Header "Sel" (index $d.Import.FeatureCol .ID))}}</label>{{end}}{{end}}
+      </div>
+      <div class="lb-scroll"><table class="lb-table"><thead><tr>{{range .Import.Header}}<th>{{.}}</th>{{end}}</tr></thead>
+        <tbody>{{range .Import.Preview}}<tr>{{range .}}<td>{{.}}</td>{{end}}</tr>{{end}}</tbody></table></div>
+      <p><button class="btn btn-primary" type="submit"><i class="ti ti-check" aria-hidden="true"></i> {{t "Werte übernehmen"}}</button> <a class="btn" href="/lab/{{.O.ID}}?tab=import">{{t "Abbrechen"}}</a></p>
+    </form>
+    {{else}}
+    <form method="post" action="/lab/{{.O.ID}}/import" enctype="multipart/form-data" class="card" style="display:flex;flex-direction:column;gap:var(--sp-2)">
+      <p>{{t "CSV- oder Excel-Datei mit einer Kopfzeile und einer Zeile je Stück. Die Spaltenzuordnung wird am Prüfplan gemerkt."}}</p>
+      <input type="file" name="file" accept=".csv,.txt,.tsv,.xlsx,.xlsm" required>
+      <p><button class="btn btn-primary" type="submit"><i class="ti ti-upload" aria-hidden="true"></i> {{t "Datei lesen"}}</button></p>
+    </form>
+    {{end}}
+
+  {{else if eq .Tab "protocol"}}
+    <div class="card" style="display:flex;flex-direction:column;gap:var(--sp-2)">
+      {{if .MayProto}}<form method="post" action="/lab/{{.O.ID}}/protocol"><button class="btn btn-primary" type="submit"><i class="ti ti-file-type-pdf" aria-hidden="true"></i> {{t "Protokoll erzeugen"}}</button></form>
+      {{else if eq .O.Status "done"}}<p class="rec-sub">{{t "Das Protokoll erzeugt, wer freigeben darf."}}</p>
+      {{else}}<p class="rec-sub">{{t "Das Protokoll gibt es erst, wenn der Auftrag bewertet ist."}}</p>{{end}}
+      {{if .Files}}<ul style="margin:0;padding-left:var(--sp-4)">{{range .Files}}<li><a href="/lab/{{$d.O.ID}}/files/{{.ID}}"><i class="ti ti-file-type-pdf" aria-hidden="true"></i> {{.Name}}</a> <span class="rec-sub">· {{.At}}</span></li>{{end}}</ul>
+      {{else}}<p class="rec-sub">{{t "Noch kein Protokoll."}}</p>{{end}}
+    </div>
+
+  {{else if eq .Tab "history"}}
+    <div class="card">{{if .Events}}<ul style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--sp-2)">
+      {{range .Events}}<li><b>{{.When}}</b> · {{.Text}}{{if .By}} <span class="rec-sub">· {{.By}}</span>{{end}}</li>{{end}}</ul>
+    {{else}}<p class="rec-sub">{{t "Noch keine Einträge."}}</p>{{end}}</div>
+  {{end}}
+  {{end}}
+</div>
+{{end}}
+
+{{define "lab-colselect"}}<select class="form-input" name="{{.Name}}"><option value="">{{t "– keine –"}}</option>
+  {{$sel := .Sel}}{{range $i, $h := .Header}}<option value="{{$i}}"{{if eq $i $sel}} selected{{end}}>{{$h}}</option>{{end}}</select>{{end}}
+
+{{define "lab-verdicts"}}
+{{if .Verdicts}}<div class="lb-scroll"><table class="lb-table"><thead><tr><th>{{t "Merkmal"}}</th><th>{{t "Auswertung"}}</th><th>n</th><th>{{t "Mittelwert"}}</th><th>Min</th><th>Max</th><th>s</th><th>Cp</th><th>Cpk</th><th>{{t "Ergebnis"}}</th></tr></thead>
+  <tbody>{{range .Verdicts}}<tr><td>{{.Name}}{{if .Unit}} [{{.Unit}}]{{end}}{{range .Notes}}<div class="rec-sub">{{.}}</div>{{end}}</td><td>{{t .ModeLabel}}</td><td>{{.N}}</td>
+    <td>{{.Mean}}</td><td>{{.Min}}</td><td>{{.Max}}</td><td>{{.S}}</td><td>{{.Cp}}</td><td>{{.Cpk}}</td>
+    <td><span class="badge {{.Class}}">{{.ResultText}}</span></td></tr>{{end}}</tbody></table></div>{{end}}
+<p>{{if eq .Result "ok"}}<span class="badge b-green">{{t "Vorschlag: i.O."}}</span>{{else if eq .Result "nok"}}<span class="badge b-red">{{t "Vorschlag: n.i.O."}}</span>{{else}}<span class="badge b-amber">{{t "unvollständig – es fehlen"}} {{.Missing}}</span>{{end}}</p>
+{{end}}

@@ -4107,6 +4107,28 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p><b>Wer was darf:</b> <b>Messmittel ansehen</b> zeigt Liste und Details, <b>anlegen und pflegen</b> ändert die Stammdaten, <b>Ausgeben</b> und <b>Kalibrierung erfassen</b> sind eigene Rechte, <b>Ausmustern</b> gehört zu „anlegen und pflegen“, und nur der <b>Bereichsadministrator</b> löscht ein Messmittel endgültig. Alle Rechte gelten überall oder nur in einer Abteilung. Die Abteilung eines Messmittels ist die eigene, sonst die seines Einsatzorts und seines Aufbewahrungsorts. Ohne Abteilung sieht es jeder mit dem Recht. Rollen, die bisher Ersatzteile ansehen oder bearbeiten durften, haben die Messmittel-Rechte mit derselben Abteilung bekommen; Auch persönliche Rechte und persönliche Sperren bei Ersatzteilen wurden übernommen. Ein Aufbewahrungsort in einer anderen Abteilung erscheint ohne Pfad als „Lagerort einer anderen Abteilung“.</p>
   {{template "hb-shots" (dict "Ref" (index $s "messmittel") "Can" $can)}}
 </section>
+<section class="hb-ch" id="labor" data-title="Labor &amp; Prüfaufträge" data-pages="lab lab-plans">
+  <h2><i class="ti ti-flask"></i> Labor &amp; Prüfaufträge</h2>
+  <p>Im <b>Labor</b> legst du <b>Prüfpläne</b> mit ihren Merkmalen an und prüfst danach Teile in <b>Prüfaufträgen</b>. Jeder Auftrag bekommt eine Nummer <b>LA-00001</b>, <b>LA-00002</b> … Die Merkmale werden beim Anlegen fest in den Auftrag kopiert: ändert sich später der Plan, bleibt ein laufender Auftrag, wie er ist.</p>
+  <div class="hb-howto"><b><i class="ti ti-clipboard-list"></i> So legst du einen Prüfplan an</b>
+    <ol class="hb-steps">
+      <li><b>Labor › Prüfpläne</b> öffnen und <b>Neuer Prüfplan</b> wählen. Name und Anlage eintragen.</li>
+      <li>Je <b>Merkmal</b> eine Zeile: Name, Kürzel, Art (<b>Messwert</b>, <b>Berechnet</b> mit Formel aus den Kürzeln anderer Merkmale, <b>i.O./n.i.O.</b> oder <b>Text</b>), Einheit, Soll und Grenzen. Liegt ein Wert genau auf der Grenze, ist er in Ordnung.</li>
+      <li>Bei <b>Messmittel: Pflicht</b> muss beim Erfassen das benutzte Messmittel angegeben werden. Ein gesperrtes Messmittel lehnt PDH ab.</li>
+      <li><b>Auswertung</b>: <i>Jedes Stück i.O.</i>, <i>Mittelwert gegen Grenzen</i> oder <i>Statistik</i> (s, Cp, Cpk gegen den Mindest-Cpk, Vorgabe 1,33). Je Merkmal kann die Art abweichen. Bei nur einem Stück lässt sich s nicht berechnen; PDH weist darauf hin und prüft dann das Stück gegen die Grenzen.</li>
+      <li>Optional <b>Vier-Augen-Freigabe</b> und <b>Ablage des Protokolls</b> auf einem Netzlaufwerk.</li>
+    </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-table"></i> So prüfst du</b>
+    <ol class="hb-steps">
+      <li>Beim Prüfplan <b>Prüfauftrag</b> wählen, Anlage, Stückzahl, Charge und Fälligkeit eintragen.</li>
+      <li>Reiter <b>Werte</b>: je Stück und Merkmal den Wert eintragen (Komma oder Punkt). Berechnete Merkmale rechnen sich selbst; geteilt durch 0 zeigt einen Hinweis statt eines Werts. Oder Reiter <b>Import</b>: CSV- oder Excel-Datei hochladen, Spalten zuordnen und übernehmen – die Zuordnung merkt sich der Plan.</li>
+      <li>Reiter <b>Übersicht</b>: <b>Bewerten</b> (ohne Vier-Augen) oder <b>Zur Freigabe vorschlagen</b>. Bei Vier-Augen gibt <b>eine andere Person</b> frei oder weist mit Grund zurück; dieselbe Person darf nicht freigeben.</li>
+      <li>Reiter <b>Protokoll</b>: <b>Protokoll erzeugen</b> legt das PDF am Auftrag ab (und auf dem Netzlaufwerk des Plans). <b>Wieder öffnen</b> erlaubt Änderungen; frühere Protokolle bleiben.</li>
+    </ol>
+    <b>Strg+K</b> findet Prüfaufträge nach Nummer, Bezeichnung oder Charge.</div>
+  <p><b>Wer was darf:</b> <b>Labor ansehen</b>, <b>beantragen</b>, <b>prüfen</b> (Aufträge anlegen, Werte erfassen), <b>freigeben</b> (bewerten, freigeben, Protokoll), <b>Prüfpläne pflegen</b>; nur der <b>Bereichsadministrator</b> löscht Aufträge und Pläne endgültig. Die Rechte gelten überall oder nur in einer Abteilung – maßgeblich ist die Abteilung der Anlage (beim Plan zuerst die eigene).</p>
+  {{template "hb-shots" (dict "Ref" (index $s "labor") "Can" $can)}}
+</section>
 
 <section class="hb-ch" id="energiedaten" data-title="Energiedaten &amp; Messstellen" data-pages="energy">
   <h2><i class="ti ti-gauge"></i> Energiedaten &amp; Messstellen</h2>
