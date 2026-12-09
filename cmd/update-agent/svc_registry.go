@@ -349,7 +349,7 @@ func svcLinkNext(h http.Header, last string) string {
 				return ""
 			}
 			nx := lu.ResolveReference(nu)
-			if !strings.EqualFold(nx.Host, lu.Host) {
+			if !strings.EqualFold(nx.Host, lu.Host) || nx.Scheme != lu.Scheme {
 				return ""
 			}
 			return nx.String()
