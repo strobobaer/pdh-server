@@ -1,7 +1,7 @@
 //go:build integration
 
 // Betriebsmittelausgabe (0.82.136): Nachbesserungen nach der Codex-Prüfung (Rechte je Stelle, offene Menge
-// über alle Stellen, Kosten der Rückgabe, Terminal-Zuordnung, Karteninhaber, Aufheben, Migration).
+// je Stelle, Kosten der Rückgabe, Terminal-Zuordnung, Karteninhaber, Aufheben, Migration).
 package web
 
 import (
@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -66,13 +67,13 @@ func TestBMStellenPerRight(t *testing.T) {
 	if rows, err := b.h.bmReturnRows(b.getReq(u, false), b.person, ""); err != nil || len(rows) != 0 {
 		t.Errorf("Rückgabe ohne Stelle: %v %v", rows, err)
 	}
-	if rows, err := b.h.bmReturnRows(b.getReq(u, false), b.person, b.pointA); err != nil || len(rows) != 1 {
-		t.Errorf("Rückgabe mit Stelle: %v %v", rows, err)
+	if rows, err := b.h.bmReturnRows(b.getReq(u, false), b.person, b.pointA); err != nil || len(rows) != 0 {
+		t.Errorf("Rückgabe an A (ausgegeben wurde nur an B): %v %v", rows, err)
 	}
 }
 
-// Punkte 6 und 7: offene Menge über alle Stellen, Kosten und Verwendungsort der Rückgabe.
-func TestBMReturnAcrossStoresAtIssuePrice(t *testing.T) {
+// Punkte 1 und 2 (Runde 2): offene Menge und Rückgabe gelten je Ausgabestelle; Kosten zum Preis der Ausgabe.
+func TestBMReturnPerStoreAtIssuePrice(t *testing.T) {
 	b := newBMEnv(t)
 	issue, ret := b.h.BMBookWeb(inventory.BMIssue), b.h.BMBookWeb(inventory.BMReturn)
 	if _, er := redirectMsg(t, b.post(b.issuer, "/bm/issue", issue, b.issueForm(b.pointA, b.partRet, "2"))); er != "" {
@@ -80,6 +81,9 @@ func TestBMReturnAcrossStoresAtIssuePrice(t *testing.T) {
 	}
 	b.e.exec(`UPDATE spare_parts SET price = 4 WHERE id = $1::uuid`, b.partRet)
 	if _, er := redirectMsg(t, b.post(b.issuer, "/bm/issue", issue, b.issueForm(b.pointA, b.partRet, "2"))); er != "" {
+		t.Fatal(er)
+	}
+	if _, er := redirectMsg(t, b.post(b.issuerB, "/bm/issue", issue, b.issueForm(b.pointB, b.partRet, "1"))); er != "" {
 		t.Fatal(er)
 	}
 	retForm := func(node, qty string) url.Values {
@@ -90,33 +94,60 @@ func TestBMReturnAcrossStoresAtIssuePrice(t *testing.T) {
 	if _, er := redirectMsg(t, b.post(b.issuerB, "/bm/return", ret, f)); !strings.Contains(er, "Verwendungsort") {
 		t.Errorf("ohne Verwendungsort: %q", er)
 	}
-	// an einer anderen Stelle zurück: die ältesten Ausgaben zuerst (2 × 2,50 und 1 × 4,00 = 9,00)
-	msg, er := redirectMsg(t, b.post(b.issuerB, "/bm/return", ret, retForm(b.pointB, "3")))
-	if er != "" || !strings.Contains(msg, "9,00") {
-		t.Fatalf("Rückgabe an Stelle B: msg %q err %q", msg, er)
+	// Lesen: jede Stelle sieht nur ihre eigene offene Menge (A 4, B 1), nichts der anderen
+	for node, want := range map[string]float64{b.pointA: 4, b.pointB: 1} {
+		rows, err := b.h.bmHeld(b.getReq(b.issuerB, false), b.person, node, nil)
+		if err != nil || len(rows) != 1 || rows[0].QtyNum != want {
+			t.Fatalf("offene Menge an %s: %v %v", node, rows, err)
+		}
 	}
-	var cost float64
-	var kst string
-	b.e.must(b.e.pool.QueryRow(b.e.ctx, `SELECT cost::float8, cost_center_id::text FROM bm_issues WHERE kind = 'return' AND part_id = $1::uuid`, b.partRet).Scan(&cost, &kst))
-	if cost != -9 || kst != b.kst {
-		t.Errorf("Rückgabe: Kosten %v Kostenstelle %s", cost, kst)
+	if rows, _ := b.h.bmHeld(b.getReq(b.issuerB, false), "", "", []string{b.pointB}); len(rows) != 1 || rows[0].QtyNum != 1 {
+		t.Errorf("Wer hat noch was an B: %v", rows)
 	}
-	// Lesen und Buchen rechnen gleich: offen ist 1, an jeder Stelle
-	rows, err := b.h.bmHeld(b.getReq(b.issuerB, false), b.person, "", nil)
-	if err != nil || len(rows) != 1 || rows[0].QtyNum != 1 || rows[0].CostCenterID != b.kst {
-		t.Fatalf("offene Menge: %v %v", rows, err)
-	}
+	// Buchen rechnet gleich: an B ist nur 1 offen
 	if _, er := redirectMsg(t, b.post(b.issuerB, "/bm/return", ret, retForm(b.pointB, "2"))); !strings.Contains(er, "nur noch 1") {
-		t.Errorf("zu viel zurück: %q", er)
+		t.Errorf("zu viel an B: %q", er)
+	}
+	msg, er := redirectMsg(t, b.post(b.issuerB, "/bm/return", ret, retForm(b.pointB, "1")))
+	if er != "" || !strings.Contains(msg, "4,00") {
+		t.Fatalf("Rückgabe an B: msg %q err %q", msg, er)
+	}
+	// an A: die ältesten Ausgaben zuerst (2 × 2,50 und 1 × 4,00 = 9,00), 4 sind offen
+	msg, er = redirectMsg(t, b.post(b.issuer, "/bm/return", ret, retForm(b.pointA, "3")))
+	if er != "" || !strings.Contains(msg, "9,00") {
+		t.Fatalf("Rückgabe an A: msg %q err %q", msg, er)
+	}
+	if _, er := redirectMsg(t, b.post(b.issuer, "/bm/return", ret, retForm(b.pointA, "2"))); !strings.Contains(er, "nur noch 1") {
+		t.Errorf("zu viel an A: %q", er)
 	}
 	if _, er := redirectMsg(t, b.post(b.issuer, "/bm/return", ret, retForm(b.pointA, "1"))); er != "" {
 		t.Fatalf("letzte Rückgabe: %q", er)
 	}
-	// Auswertung je Kostenstelle netto 0: 2 × 2,50 + 2 × 4,00 = 13 Ausgaben, 13 Gutschrift
 	var net float64
 	b.e.must(b.e.pool.QueryRow(b.e.ctx, `SELECT COALESCE(SUM(cost), 0)::float8 FROM bm_issues WHERE cost_center_id = $1::uuid AND part_id = $2::uuid`, b.kst, b.partRet).Scan(&net))
 	if net != 0 {
 		t.Errorf("netto je Kostenstelle: %v", net)
+	}
+}
+
+// Punkt 7 (Runde 2): Teilrückgaben runden kumulativ, die Summe bleibt genau 0 (1 × 0,10 € in vier Viertelmengen).
+func TestBMReturnRoundingNetZero(t *testing.T) {
+	b := newBMEnv(t)
+	b.e.exec(`UPDATE spare_parts SET price = 0.10 WHERE id = $1::uuid`, b.partRet)
+	if _, er := redirectMsg(t, b.post(b.issuer, "/bm/issue", b.h.BMBookWeb(inventory.BMIssue), b.issueForm(b.pointA, b.partRet, "1"))); er != "" {
+		t.Fatal(er)
+	}
+	ret := b.h.BMBookWeb(inventory.BMReturn)
+	for i := 0; i < 4; i++ {
+		f := url.Values{"tab": {"rueckgabe"}, "stelle": {b.pointA}, "person": {b.person}, "r_" + b.partRet + "|" + b.kst + "|": {"0,25"}}
+		if _, er := redirectMsg(t, b.post(b.issuer, "/bm/return", ret, f)); er != "" {
+			t.Fatalf("Rückgabe %d: %q", i+1, er)
+		}
+	}
+	var net float64
+	b.e.must(b.e.pool.QueryRow(b.e.ctx, `SELECT COALESCE(SUM(cost), 0)::float8 FROM bm_issues WHERE cost_center_id = $1::uuid AND part_id = $2::uuid`, b.kst, b.partRet).Scan(&net))
+	if net != 0 {
+		t.Errorf("Saldo nach vollständiger Rückgabe in Teilen: %v", net)
 	}
 }
 
@@ -248,19 +279,19 @@ func TestBMStoreDeleteLocksAndResets(t *testing.T) {
 	_, err = tx.Exec(e.ctx, `SELECT 1 FROM bm_stores WHERE storage_node_id = $1::uuid FOR UPDATE`, node)
 	e.must(err)
 	var wg sync.WaitGroup
-	codes := make([]int, 2)
+	var codes [2]atomic.Int32 // gelesen und geschrieben aus verschiedenen Goroutinen
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		codes[0] = do("/bm/levels", b.h.BMLevelsWeb, url.Values{"node": {node}, "part": {b.partCons}, "min": {"2"}, "max": {"9"}})
+		codes[0].Store(int32(do("/bm/levels", b.h.BMLevelsWeb, url.Values{"node": {node}, "part": {b.partCons}, "min": {"2"}, "max": {"9"}})))
 	}()
 	go func() {
 		defer wg.Done()
-		codes[1] = do("/bm/terminal", b.h.BMTerminalWeb, url.Values{"user": {term}, "node": {node}})
+		codes[1].Store(int32(do("/bm/terminal", b.h.BMTerminalWeb, url.Values{"user": {term}, "node": {node}})))
 	}()
 	time.Sleep(400 * time.Millisecond)
-	if codes[0] != 0 || codes[1] != 0 {
-		t.Errorf("Schreiber haben nicht gewartet: %v", codes)
+	if codes[0].Load() != 0 || codes[1].Load() != 0 {
+		t.Errorf("Schreiber haben nicht gewartet: %d %d", codes[0].Load(), codes[1].Load())
 	}
 	_, err = tx.Exec(e.ctx, `UPDATE terminal_settings SET bm_node_id = NULL WHERE bm_node_id = $1::uuid`, node)
 	e.must(err)
@@ -270,8 +301,9 @@ func TestBMStoreDeleteLocksAndResets(t *testing.T) {
 	e.must(err)
 	e.must(tx.Commit(e.ctx))
 	wg.Wait()
-	if codes[0] != http.StatusSeeOther || codes[1] != http.StatusForbidden {
-		t.Logf("Antworten nach dem Aufheben: Min/Max %d, Zuordnen %d", codes[0], codes[1])
+	// Min/Max leitet mit Fehlermeldung zurück (303), Zuordnen zu einem aufgehobenen Lager ist verboten (403)
+	if codes[0].Load() != http.StatusSeeOther || codes[1].Load() != http.StatusForbidden {
+		t.Errorf("Antworten nach dem Aufheben: Min/Max %d, Zuordnen %d", codes[0].Load(), codes[1].Load())
 	}
 	var n int
 	e.must(e.pool.QueryRow(e.ctx, `SELECT (SELECT COUNT(*) FROM storage_part_levels WHERE storage_node_id = $1::uuid) + (SELECT COUNT(*) FROM terminal_settings WHERE bm_node_id = $1::uuid)`, node).Scan(&n))
@@ -350,6 +382,7 @@ func TestBMPersonSearchAndFields(t *testing.T) {
 	post := func(f url.Values) string {
 		req := withUser(httptest.NewRequest(http.MethodPost, "/bm/person", strings.NewReader(f.Encode())), &users.User{ID: b.issuer, Role: users.Role(b.role)})
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.RemoteAddr = "10.20.30.5:5000" // Kartennetz im Haus (checkCard prüft den Ort)
 		rec := httptest.NewRecorder()
 		h.BMPersonWeb(rec, req)
 		return rec.Header().Get("Location")
@@ -380,5 +413,96 @@ func TestBMPersonSearchAndFields(t *testing.T) {
 	got := bmPartsNotIn([]bmStockRow{{ID: "b"}, {ID: "c"}}, rows)
 	if len(got) != 1 || got[0].ID != "c" {
 		t.Errorf("doppelte Teile: %v", got)
+	}
+}
+
+// Runde 2, Punkte 4 bis 6: die Schreibwege warten auf die richtigen Zeilensperren (Terminal-Benutzer ohne
+// Einstellungszeile, Lagerort vor dem Lesen von issue_point, Bezugsstelle mit gemeinsamer Sperre).
+func TestBMLockOrderRound2(t *testing.T) {
+	b := newBMEnv(t)
+	e := b.e
+	node := e.id(`INSERT INTO storage_nodes (name, type, created_by, department_id) VALUES ($1, 'regal', $2::uuid, $3::uuid) RETURNING id::text`, "BM TL R2 "+e.sfx, b.boss, b.deptA)
+	src := e.id(`INSERT INTO storage_nodes (name, type, created_by, department_id, issue_point) VALUES ($1, 'regal', $2::uuid, $3::uuid, true) RETURNING id::text`, "BM Bezug R2 "+e.sfx, b.boss, b.deptA)
+	term := e.user("bmterr2", b.role, true)
+	e.exec(`UPDATE users SET department_id = $2::uuid WHERE id = $1::uuid`, term, b.deptA)
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `UPDATE terminal_settings SET bm_node_id = NULL WHERE bm_node_id IN ($1::uuid, $2::uuid)`, node, src)
+		_, _ = e.pool.Exec(bg, `DELETE FROM bm_stores WHERE storage_node_id IN ($1::uuid, $2::uuid)`, node, src)
+		_, _ = e.pool.Exec(bg, `DELETE FROM storage_nodes WHERE id IN ($1::uuid, $2::uuid)`, node, src)
+	})
+	adm := e.user("bmadmr2", b.role, false)
+	e.grant(adm, "bm.admin", "", true)
+	e.warm()
+	do := func(path string, h http.HandlerFunc, f url.Values) int { return b.post(adm, path, h, f).Code }
+	// waiter startet f, prüft, dass sie wartet, gibt die Sperre frei (nach release) und liefert den Statuscode
+	wait := func(f func() int, release func()) int {
+		var code atomic.Int32
+		var done sync.WaitGroup
+		done.Add(1)
+		go func() { defer done.Done(); code.Store(int32(f())) }()
+		time.Sleep(400 * time.Millisecond)
+		if code.Load() != 0 {
+			t.Errorf("wartete nicht auf die Sperre (HTTP %d)", code.Load())
+		}
+		release()
+		done.Wait()
+		return int(code.Load())
+	}
+
+	// Punkt 4: ohne terminal_settings-Zeile sperrt die Zeile des Terminal-Benutzers
+	e.exec(`DELETE FROM terminal_settings WHERE user_id = $1::uuid`, term)
+	e.exec(`INSERT INTO bm_stores (storage_node_id) VALUES ($1::uuid)`, src)
+	tx, err := e.pool.Begin(e.ctx)
+	e.must(err)
+	_, err = tx.Exec(e.ctx, `SELECT 1 FROM users WHERE id = $1::uuid FOR UPDATE`, term)
+	e.must(err)
+	if c := wait(func() int { return do("/bm/terminal", b.h.BMTerminalWeb, url.Values{"user": {term}, "node": {src}}) }, func() { e.must(tx.Commit(e.ctx)) }); c != http.StatusSeeOther {
+		t.Errorf("Zuordnen nach der Sperre: HTTP %d", c)
+	}
+	e.exec(`UPDATE terminal_settings SET bm_node_id = NULL WHERE user_id = $1::uuid`, term)
+	e.exec(`DELETE FROM bm_stores WHERE storage_node_id = $1::uuid`, src)
+
+	// Punkt 5: Anlegen sperrt den Lagerort vor dem Lesen; eine fremde Anlage mit gemerktem issue_point bleibt gemerkt
+	tx, err = e.pool.Begin(e.ctx)
+	e.must(err)
+	_, err = tx.Exec(e.ctx, `SELECT 1 FROM storage_nodes WHERE id = $1::uuid FOR UPDATE`, node)
+	e.must(err)
+	if c := wait(func() int { return do("/bm/store", b.h.BMStoreWeb, url.Values{"node": {node}}) }, func() {
+		_, err := tx.Exec(e.ctx, `UPDATE storage_nodes SET issue_point = true WHERE id = $1::uuid`, node)
+		e.must(err)
+		_, err = tx.Exec(e.ctx, `INSERT INTO bm_stores (storage_node_id, made_issue_point) VALUES ($1::uuid, true)`, node)
+		e.must(err)
+		e.must(tx.Commit(e.ctx))
+	}); c != http.StatusSeeOther {
+		t.Errorf("Anlegen nach der Sperre: HTTP %d", c)
+	}
+	var made bool
+	e.must(e.pool.QueryRow(e.ctx, `SELECT made_issue_point FROM bm_stores WHERE storage_node_id = $1::uuid`, node).Scan(&made))
+	if !made {
+		t.Error("made_issue_point wurde von true auf false gesetzt")
+	}
+	if c := do("/bm/store", b.h.BMStoreWeb, url.Values{"node": {node}}); c != http.StatusSeeOther { // erneut speichern
+		t.Errorf("erneut speichern: HTTP %d", c)
+	}
+	e.must(e.pool.QueryRow(e.ctx, `SELECT made_issue_point FROM bm_stores WHERE storage_node_id = $1::uuid`, node).Scan(&made))
+	if !made {
+		t.Error("erneutes Speichern verlor die Kennzeichnung")
+	}
+
+	// Punkt 6: Bezugsstelle gemeinsam gesperrt; wird sie gerade aufgehoben, scheitert das Zuordnen sauber
+	tx, err = e.pool.Begin(e.ctx)
+	e.must(err)
+	_, err = tx.Exec(e.ctx, `SELECT 1 FROM storage_nodes WHERE id = $1::uuid FOR UPDATE`, src)
+	e.must(err)
+	wait(func() int { return do("/bm/store", b.h.BMStoreWeb, url.Values{"node": {node}, "source": {src}}) }, func() {
+		_, err := tx.Exec(e.ctx, `UPDATE storage_nodes SET issue_point = false WHERE id = $1::uuid`, src)
+		e.must(err)
+		e.must(tx.Commit(e.ctx))
+	})
+	var srcSet int
+	e.must(e.pool.QueryRow(e.ctx, `SELECT COUNT(*) FROM bm_stores WHERE storage_node_id = $1::uuid AND source_node_id IS NOT NULL`, node).Scan(&srcSet))
+	if srcSet != 0 {
+		t.Error("Bezugslager gesetzt, obwohl die Stelle gleichzeitig aufgehoben wurde")
 	}
 }

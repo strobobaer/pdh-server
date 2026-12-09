@@ -282,7 +282,13 @@ func (h *Handler) BMStoreWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
-	// Zeilensperre auf dem Terminal-Lager: Aufheben, Zuordnen und Min/Max schließen sich gegenseitig aus
+	// Zuerst die Zeile des Lagerorts sperren (gleiche Reihenfolge wie Aufheben, auch ohne bm_stores-Zeile), erst
+	// dann lesen, ob er schon Terminal-Lager ist und ob er vorher Ausgabestelle war.
+	var wasPoint bool
+	if err := tx.QueryRow(ctx, `SELECT issue_point FROM storage_nodes WHERE id = $1::uuid AND active FOR UPDATE`, node).Scan(&wasPoint); err != nil {
+		bmBackLager(w, r, node, "", errors.New(tr(lang, "Der Lagerort ist kein Terminal-Lager.")))
+		return
+	}
 	var exists, made bool
 	err = tx.QueryRow(ctx, `SELECT true, made_issue_point FROM bm_stores WHERE storage_node_id = $1::uuid FOR UPDATE`, node).Scan(&exists, &made)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -290,8 +296,10 @@ func (h *Handler) BMStoreWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if source != "" {
+		// Bezugsstelle mit gemeinsamer Sperre prüfen: Aufheben (nimmt die Zeile ausschließlich) wartet, bis diese
+		// Verweisung festgeschrieben ist und lässt die Stelle dann als Bezugslager stehen.
 		var isPoint bool
-		if err := tx.QueryRow(ctx, `SELECT issue_point AND active FROM storage_nodes WHERE id = $1::uuid`, source).Scan(&isPoint); err != nil || !isPoint {
+		if err := tx.QueryRow(ctx, `SELECT issue_point AND active FROM storage_nodes WHERE id = $1::uuid FOR SHARE`, source).Scan(&isPoint); err != nil || !isPoint {
 			bmBackLager(w, r, node, "", errors.New(tr(lang, "Das Bezugslager muss eine Ausgabestelle sein.")))
 			return
 		}
@@ -304,11 +312,6 @@ func (h *Handler) BMStoreWeb(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// issue_point merken: war der Lagerort vorher keine Ausgabestelle, nimmt „Aufheben“ es wieder zurück
-	var wasPoint bool
-	if err := tx.QueryRow(ctx, `SELECT issue_point FROM storage_nodes WHERE id = $1::uuid AND active FOR UPDATE`, node).Scan(&wasPoint); err != nil {
-		bmBackLager(w, r, node, "", errors.New(tr(lang, "Der Lagerort ist kein Terminal-Lager.")))
-		return
-	}
 	made = made || (!exists && !wasPoint)
 	if _, err := tx.Exec(ctx, `UPDATE storage_nodes SET issue_point = true WHERE id = $1::uuid`, node); err != nil {
 		bmBackLager(w, r, node, "", err)
@@ -317,7 +320,7 @@ func (h *Handler) BMStoreWeb(w http.ResponseWriter, r *http.Request) {
 	if _, err := tx.Exec(ctx, `INSERT INTO bm_stores (storage_node_id, source_node_id, approval_required, infrastructure_id, made_issue_point)
 		VALUES ($1::uuid, NULLIF($2, '')::uuid, $3, NULLIF($4, '')::uuid, $5)
 		ON CONFLICT (storage_node_id) DO UPDATE SET source_node_id = EXCLUDED.source_node_id, approval_required = EXCLUDED.approval_required,
-			infrastructure_id = EXCLUDED.infrastructure_id, made_issue_point = EXCLUDED.made_issue_point`,
+			infrastructure_id = EXCLUDED.infrastructure_id, made_issue_point = bm_stores.made_issue_point OR EXCLUDED.made_issue_point`,
 		node, source, approval, infra, made); err != nil {
 		bmBackLager(w, r, node, "", err)
 		return
@@ -344,6 +347,11 @@ func (h *Handler) BMStoreDeleteWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
+	// gleiche Sperrreihenfolge wie BMStoreWeb: erst der Lagerort, dann sein Terminal-Lager
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM storage_nodes WHERE id = $1::uuid FOR UPDATE`, node); err != nil {
+		bmBackLager(w, r, node, "", err)
+		return
+	}
 	var made bool
 	if err := tx.QueryRow(ctx, `SELECT made_issue_point FROM bm_stores WHERE storage_node_id = $1::uuid FOR UPDATE`, node).Scan(&made); err != nil {
 		bmBackLager(w, r, node, "", errors.New(tr(lang, "Der Lagerort ist kein Terminal-Lager.")))
@@ -484,8 +492,15 @@ func (h *Handler) BMTerminalWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Die Zeile des Terminal-Benutzers sperren, damit auch die erste Zuordnung (noch ohne terminal_settings-Zeile)
+	// serialisiert ist; erst danach die bisherige Zuordnung lesen und prüfen.
+	var lockedUser string
+	if err := tx.QueryRow(ctx, `SELECT id::text FROM users WHERE id = $1::uuid AND is_system_user FOR UPDATE`, user).Scan(&lockedUser); err != nil {
+		bmBackLager(w, r, node, "", errors.New(tr(lang, "Das Terminal gibt es nicht.")))
+		return
+	}
 	var old string
-	_ = tx.QueryRow(ctx, `SELECT COALESCE(bm_node_id::text, '') FROM terminal_settings WHERE user_id = $1::uuid FOR UPDATE`, user).Scan(&old)
+	_ = tx.QueryRow(ctx, `SELECT COALESCE(bm_node_id::text, '') FROM terminal_settings WHERE user_id = $1::uuid`, user).Scan(&old)
 	if old != "" && !h.hasPermRec(r, "bm.admin", "storage", old) {
 		http.Error(w, "Keine Berechtigung.", http.StatusForbidden)
 		return
@@ -546,12 +561,17 @@ func (h *Handler) BMPersonWeb(w http.ResponseWriter, r *http.Request) {
 		keep.Set("stelle", s)
 	}
 	if karte := truncateRunes(strings.TrimSpace(r.FormValue("karte")), 60); karte != "" {
-		u, err := h.users.GetByRFID(r.Context(), karte)
-		if err != nil || u == nil || u.IsSystemUser {
-			bmBack(w, r, keep, "", errors.New(tr(lang, "Die Karte ist keiner Person zugeordnet.")))
+		// Ort, Bremse je Absender und Nachschlagen in einer Prüfung (auth_check.go)
+		out := h.checkCard(r, karte, "bm-person")
+		if !out.OK || out.User == nil || out.User.IsSystemUser {
+			msg := tr(lang, "Die Karte ist keiner Person zugeordnet.")
+			if out.Place() || out.Blocked() || out.Down() {
+				msg = out.Text(lang)
+			}
+			bmBack(w, r, keep, "", errors.New(msg))
 			return
 		}
-		keep.Set("person", u.ID)
+		keep.Set("person", out.User.ID)
 	} else if q := truncateRunes(strings.TrimSpace(r.FormValue("q")), 60); q != "" {
 		keep.Set("q", q)
 	}

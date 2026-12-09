@@ -165,8 +165,8 @@ func (s *Service) BMBook(ctx context.Context, kind BMKind, items []BMItem, tg BM
 			if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, "bm:"+tg.PersonID+":"+it.PartID); err != nil {
 				return nil, err
 			}
-			// Offene Menge je Person, Teil und Verwendungsort über alle Stellen; die Rückgabe zehrt die
-			// ältesten Ausgaben dieses Verwendungsorts auf und kostet deren Preis.
+			// Offene Menge je Ausgabestelle, Person, Teil und Verwendungsort; die Rückgabe zehrt die
+			// ältesten Ausgaben dieser Stelle und dieses Verwendungsorts auf und kostet deren Preis.
 			c, open, err := bmReturnCost(ctx, tx, tg.PersonID, it)
 			if err != nil {
 				return nil, err
@@ -238,13 +238,13 @@ func (s *Service) BMStockMove(ctx context.Context, in bool, items []BMItem, note
 	return err
 }
 
-// bmReturnCost: offene Menge einer Person für ein Teil an einem Verwendungsort (über alle Ausgabestellen) und
+// bmReturnCost: offene Menge einer Person für ein Teil an einem Verwendungsort einer Ausgabestelle und
 // die Kosten der nächsten it.Qty Stück: die ältesten Ausgaben werden zuerst zurückgenommen, jede zu ihrem Preis.
 func bmReturnCost(ctx context.Context, tx pgx.Tx, person string, it BMItem) (cost, open float64, err error) {
 	rows, err := tx.Query(ctx, `SELECT kind, qty::float8, unit_price::float8 FROM bm_issues
-		WHERE person_id = $1 AND part_id = $2
+		WHERE person_id = $1 AND part_id = $2 AND storage_node_id = $5::uuid
 		  AND cost_center_id IS NOT DISTINCT FROM NULLIF($3, '')::uuid AND infrastructure_id IS NOT DISTINCT FROM NULLIF($4, '')::uuid
-		ORDER BY created_at, id`, person, it.PartID, it.CostCenterID, it.InfraID)
+		ORDER BY created_at, id`, person, it.PartID, it.CostCenterID, it.InfraID, it.NodeID)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -271,16 +271,17 @@ func bmReturnCost(ctx context.Context, tx pgx.Tx, person string, it BMItem) (cos
 	}
 	skip, need := returned, it.Qty
 	for _, l := range lots {
-		q := l.qty
+		q, before := l.qty, 0.0
 		if skip > 0 {
 			d := math.Min(skip, q)
-			skip, q = skip-d, q-d
+			skip, q, before = skip-d, q-d, d
 		}
 		if q <= 0 || need <= 0 {
 			continue
 		}
 		d := math.Min(need, q)
-		cost += d * l.price
+		// kumulativ gerundet: Ausgabe minus alle Teilrückgaben ergibt genau 0
+		cost += roundMoney(roundQty(before+d)*l.price) - roundMoney(before*l.price)
 		need -= d
 	}
 	return roundMoney(cost), open, nil

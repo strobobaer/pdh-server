@@ -246,7 +246,7 @@ func (h *Handler) BMPage(w http.ResponseWriter, r *http.Request) {
 			d.Rows = rows
 		}
 	case "rueckgabe":
-		if d.Person != "" && d.Stelle != "" { // Stelle ist Pflicht; die offene Menge gilt über alle Stellen
+		if d.Person != "" && d.Stelle != "" { // Stelle ist Pflicht; die offene Menge gilt je Stelle
 			held, err := h.bmReturnRows(r, d.Person, d.Stelle)
 			if err != nil {
 				fail("offene ausgaben", err)
@@ -423,30 +423,30 @@ func bmPartsNotIn(parts, rows []bmStockRow) []bmStockRow {
 	return out
 }
 
-// bmReturnRows: was die Person zurückgeben kann – nur mit gewählter Ausgabestelle, sonst nichts. Die offene
-// Menge gilt über alle Stellen.
+// bmReturnRows: was die Person an dieser Ausgabestelle zurückgeben kann – nur mit gewählter Stelle, sonst nichts.
+// Die offene Menge gilt je Ausgabestelle (zurückgegeben wird dort, wo ausgegeben wurde).
 func (h *Handler) bmReturnRows(r *http.Request, person, stelle string) ([]bmHeldRow, error) {
 	if person == "" || stelle == "" {
 		return nil, nil
 	}
-	return h.bmHeld(r, person, "", nil)
+	return h.bmHeld(r, person, stelle, nil)
 }
 
-// bmHeld: was Personen noch haben (Ausgaben minus Rückgaben je Person, Teil und Verwendungsort, über alle
-// Ausgabestellen; nur Rücknahme-Artikel). Mit person: alles, was diese Person hat (Rückgabe an jeder Stelle).
-// Ohne person: nur, was an node (oder, ohne node, an einer der Stellen aus nodes) ausgegeben wurde.
+// bmHeld: was Personen noch haben (Ausgaben minus Rückgaben je Ausgabestelle, Person, Teil und Verwendungsort;
+// nur Rücknahme-Artikel), begrenzt auf node (oder, ohne node, die Stellen aus nodes). Mit person nur diese Person.
 func (h *Handler) bmHeld(r *http.Request, person, node string, nodes []string) ([]bmHeldRow, error) {
-	args := []any{}
-	where, having := "", ""
+	if node != "" {
+		nodes = []string{node}
+	}
+	if len(nodes) == 0 {
+		return nil, nil
+	}
+	// Nur Buchungen der betrachteten Stellen: nichts anderer Stellen fließt in Anzeige oder Summe ein.
+	args := []any{nodes}
+	where := " AND b.storage_node_id = ANY($1::uuid[])"
 	if person != "" {
 		args = append(args, person)
-		where = fmt.Sprintf(" AND b.person_id = $%d::uuid", len(args))
-	} else {
-		if node != "" {
-			nodes = []string{node}
-		}
-		args = append(args, nodes)
-		having = fmt.Sprintf(" AND bool_or(b.kind = 'issue' AND b.storage_node_id = ANY($%d::uuid[]))", len(args))
+		where += fmt.Sprintf(" AND b.person_id = $%d::uuid", len(args))
 	}
 	rows, err := h.db.Query(r.Context(), `SELECT b.person_id::text, TRIM(u.first_name || ' ' || u.last_name), sp.id::text, sp.part_number, sp.name, COALESCE(sp.unit, ''),
 		SUM(CASE b.kind WHEN 'issue' THEN b.qty ELSE -b.qty END)::float8,
@@ -454,8 +454,8 @@ func (h *Handler) bmHeld(r *http.Request, person, node string, nodes []string) (
 		FROM bm_issues b JOIN spare_parts sp ON sp.id = b.part_id JOIN users u ON u.id = b.person_id
 		LEFT JOIN cost_centers cc ON cc.id = b.cost_center_id
 		WHERE sp.returnable`+where+`
-		GROUP BY b.person_id, u.first_name, u.last_name, sp.id, sp.part_number, sp.name, sp.unit, b.cost_center_id, cc.number, cc.name, b.infrastructure_id
-		HAVING SUM(CASE b.kind WHEN 'issue' THEN b.qty ELSE -b.qty END) > 0`+having+`
+		GROUP BY b.storage_node_id, b.person_id, u.first_name, u.last_name, sp.id, sp.part_number, sp.name, sp.unit, b.cost_center_id, cc.number, cc.name, b.infrastructure_id
+		HAVING SUM(CASE b.kind WHEN 'issue' THEN b.qty ELSE -b.qty END) > 0
 		ORDER BY u.last_name, u.first_name, sp.name, cc.number LIMIT 1000`, args...)
 	if err != nil {
 		return nil, err
@@ -694,8 +694,10 @@ func (h *Handler) BMBookWeb(kind inventory.BMKind) http.HandlerFunc {
 		}
 		lang := h.requestLang(r)
 		person := strings.ToLower(strings.TrimSpace(r.FormValue("person")))
-		if card := h.bmTerminalCardPerson(r); card != "" {
-			person = card // Terminal mit Karte: der Empfänger ist immer der Karteninhaber
+		// Der Karteninhaber wird genau einmal ermittelt (bmPrep) und gilt für Buchenden und Empfänger: Am
+		// Terminal mit Karte ist der Empfänger immer der Karteninhaber, nie die Person aus dem Formular.
+		if u := getUser(r); u != nil && u.IsSystemUser && actor != u.ID {
+			person = actor
 		}
 		kst, anlage := strings.ToLower(strings.TrimSpace(r.FormValue("kst"))), strings.ToLower(strings.TrimSpace(r.FormValue("anlage")))
 		if isUUIDString(person) {
