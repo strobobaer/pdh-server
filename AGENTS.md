@@ -2737,6 +2737,31 @@ und 3 drückt bis auf Weiteres der Anwender.
     (Groß-/Kleinschreibung der Kennungen) trifft nicht zu: beide werden klein geschrieben und nur in
     der 36-Zeichen-Form angenommen. Offen: Merge, Testverbund, Browserprüfung, Teil 3, 10.10.0.202
     (Anwender, mit Sicherung).
+81. **0.82.138 Updates der Zusatzdienste: nur melden** (Wunsch des Anwenders 09.12.2026: „Baue auch eine
+    Updatefunktion für Grafana, Codeserver, n8n usw ein“; Entscheidung 09.12.2026 nach Codex Runde 3: „Jetzt nur
+    melden, Knöpfe nach 12.12.“ und „Melden mit kompletten Befehl für die Aktualisierung“; Entwurf
+    `docs/superpowers/specs/2026-12-09-dienste-update-design.md`, Branch `feature/dienste-update` im
+    Arbeitsordner `D:/pdh-dienste-update`, gebaut auf `origin/main` mit 0.82.136, **nicht gemergt, nicht
+    gepusht, nicht auf dem Testverbund**; Migration 271 `271_service_update`, Recht `system.service_update`
+    („Updates der Zusatzdienste sehen“, nur überall, an alle Rollen und Einzelrechte mit `system.cloudflare` ohne
+    Abteilung). Das PDH **meldet** neue Versionen für alle erkannten Dienste (Agent `cmd/update-agent/svc_*.go`,
+    Web `service_update.go`, `service_update_watch.go`; Karte „Zusatzdienste und Updates“ im Reiter
+    „Cloudflare-Tunnel“, Schild auf der Seite „Dienste“, Hinweis in der Statusleiste nur für Personen, die auch die
+    Karte sehen) und zeigt je Dienst mit neuer Version den **fertigen Befehl** für diesen Server (Compose: Ordner,
+    Version in der `image:`-Zeile von Hand, `pull`/`up`, optionale Sicherung; Grafana und code-server: Installationsskript
+    mit echtem Pfad und Version, code-server über `sed` auf die `FROM`-Zeile der Dockerfile; Ollama: offizielles
+    `install.sh` mit `OLLAMA_VERSION` und `systemctl restart`) mit „Kopieren“; erzeugt vom Agenten (`svc_cmd.go`,
+    alle erkannten Werte in einfachen Anführungszeichen, Steuerzeichen → „Befehl nicht sicher darstellbar“), nie
+    ausgeführt. **Entfernt, nicht versteckt:** Aktualisieren, Zurück, Rückfrage mit Einmal-Token, Auftragsspeicher,
+    Sicherung, `systemd-run`, Ollama-Download, `docker pull`/Bau/Tag, alle Wege `/services/start|rollback|ask-cancel`.
+    Behoben: gemeinsame GitHub-Hostliste (auch `release-assets.githubusercontent.com`), Prüfsummenformat, „Prüfung
+    fehlgeschlagen“ statt „aktuell“, Ollama-Pfad aus `ExecStart`, Vergleich mit der laufenden Image-ID, alle erkannten
+    Updates zählen für das Schild, nie rohe Ausgaben oder `Config.Cmd`. Tests: `go test ./cmd/update-agent -run Svc`
+    (`svc_report_test.go`, `svc_fake_test.go`), `go test ./internal/web -run 'ServiceUpdate|Svu'`. **Ausblick (nach dem
+    12.12.2026, nicht begonnen, nicht im Änderungsprotokoll):** Aktualisieren per Knopf, Compose-Updates durch das PDH,
+    Rückfall, Automatik im Wartungsfenster (Wartungsdienst). Offen: Prüfung gegen echtes Docker und echtes Internet
+    (nur mit Attrappen getestet), Browserprüfung am Testverbund, Migrationsnummer 271 vor dem Merge gegen
+    `origin/main` prüfen; die Texte des Agenten (Zustände, Meldungen) sind nur deutsch.
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
 

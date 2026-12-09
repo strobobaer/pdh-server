@@ -1,0 +1,110 @@
+{{/* Server-Einstellungen → Reiter „Cloudflare-Tunnel“: Karte „Zusatzdienste und Updates“ (Daten: svuView,
+     internal/web/service_update.go). Die Karte MELDET nur: laufende und neueste Version, bei einer neuen Version der
+     fertige Befehl zum Aktualisieren von Hand mit Kopieren-Knopf. htmx-Baustein (GET …/services/card);
+     pdh-svu.js kopiert Befehle und meldet das Ergebnis von „Jetzt prüfen“ in der Statusleiste. Texte über die
+     Funktion t (en, ro, tr, mk in web/i18n); Farben nur über die Variablen aus tokens.css
+     (--ok/--warn/--err/--info samt -soft). Je Dienst eine Zeile (am Handy untereinander). */}}
+{{define "service-update-card"}}
+{{- $k := .StateKind -}}
+<div class="card svu-card" id="svu-card" tabindex="-1" data-svu-card data-svu-state="{{.State}}" data-svu-text="{{.StateText}}" data-svu-copied="{{t "Befehl kopiert."}}" data-svu-copyfail="{{t "Kopieren nicht möglich – Text markieren und mit Strg+C kopieren."}}" data-svu-state-kind="{{if eq $k "err"}}error{{else if eq $k "warn"}}warn{{else}}ok{{end}}"
+  {{- if .Notice}} data-svu-done="{{.Notice}}" data-svu-kind="{{if eq .NoticeKind "ok"}}ok{{else if eq .NoticeKind "error"}}error{{else}}warn{{end}}"{{end}}>
+  <style>
+    .svu-card{margin-top:var(--sp-3)}
+    .svu-card .svu-state{display:flex;gap:var(--sp-2);align-items:flex-start;margin:0 0 var(--sp-3);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);font-size:var(--fs-md);font-weight:600;color:var(--text);overflow-wrap:anywhere}
+    .svu-card .svu-state i{flex:none;margin-top:2px}
+    .svu-card .svu-s-ok{background:var(--ok-soft)}.svu-card .svu-s-ok i{color:var(--ok)}
+    .svu-card .svu-s-warn{background:var(--warn-soft)}.svu-card .svu-s-warn i{color:var(--warn)}
+    .svu-card .svu-s-err{background:var(--err-soft)}.svu-card .svu-s-err i{color:var(--err)}
+    .svu-card .svu-s-info{background:var(--info-soft)}.svu-card .svu-s-info i{color:var(--info)}
+    .svu-card .svu-note{display:flex;gap:var(--sp-2);align-items:flex-start;font-size:var(--fs-sm);margin:var(--sp-2) 0 0;overflow-wrap:anywhere}
+    .svu-card .svu-note i{flex:none;margin-top:2px}
+    .svu-card .svu-n-warn i,.svu-card .svu-warn i{color:var(--warn)}
+    .svu-card .svu-n-error i,.svu-card .svu-err i{color:var(--err)}
+    .svu-card .svu-n-ok i{color:var(--ok)}
+    .svu-card .svu-list{display:grid;gap:var(--sp-3);margin:0;padding:0;list-style:none}
+    .svu-card .svu-row{border:1px solid var(--border);border-radius:var(--r-m);padding:var(--sp-3);min-width:0}
+    .svu-card .svu-head{display:flex;gap:var(--sp-2) var(--sp-3);flex-wrap:wrap;align-items:baseline;justify-content:space-between}
+    .svu-card .svu-title{font-weight:600;font-size:var(--fs-md);overflow-wrap:anywhere}
+    .svu-card .svu-art{color:var(--muted);font-size:var(--fs-xs);font-weight:400;margin-left:var(--sp-2)}
+    .svu-card .svu-chip{display:inline-flex;gap:var(--sp-1);align-items:center;padding:0 var(--sp-2);border-radius:var(--r-s);font-size:var(--fs-xs);font-weight:600;color:var(--text);white-space:nowrap}
+    .svu-card .svu-c-ok{background:var(--ok-soft)}.svu-card .svu-c-warn{background:var(--warn-soft)}.svu-card .svu-c-err{background:var(--err-soft)}.svu-card .svu-c-info{background:var(--info-soft)}
+    .svu-card dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:var(--sp-1) var(--sp-3);font-size:var(--fs-sm);margin:var(--sp-2) 0 0}
+    .svu-card dt{color:var(--muted)}
+    .svu-card dd{margin:0;min-width:0;overflow-wrap:anywhere}
+    .svu-card .svu-how{margin-top:var(--sp-3);padding-top:var(--sp-2);border-top:1px solid var(--border)}
+    .svu-card .svu-step{margin:var(--sp-2) 0 0;min-width:0}
+    .svu-card .svu-step-l{font-size:var(--fs-sm);font-weight:600;margin:0 0 var(--sp-1);overflow-wrap:anywhere}
+    .svu-card .svu-cmd{display:flex;gap:var(--sp-2);align-items:flex-start;flex-wrap:wrap}
+    .svu-card .svu-cmd pre{flex:1 1 16rem;min-width:0;margin:0;padding:var(--sp-2) var(--sp-3);border:1px solid var(--border);border-radius:var(--r-s);background:var(--bg2);font-size:var(--fs-sm);white-space:pre-wrap;overflow-wrap:anywhere;user-select:all}
+    .svu-card .svu-top{display:flex;gap:var(--sp-2);flex-wrap:wrap;margin-top:var(--sp-3)}
+    .svu-card .svu-top form{margin:0}
+    .svu-card .svu-later{color:var(--muted)}
+  </style>
+  <div class="card-title"><span><i class="ti ti-packages" aria-hidden="true"></i> {{t "Zusatzdienste und Updates"}}</span>{{if .CheckedAt}}<span class="sc-sub">{{t "geprüft"}} {{.CheckedAt}}</span>{{end}}</div>
+
+  <p class="svu-state svu-s-{{$k}}"><i class="ti {{if eq $k "ok"}}ti-circle-check{{else if eq $k "err"}}ti-alert-circle{{else if eq $k "info"}}ti-info-circle{{else}}ti-info-circle{{end}}" aria-hidden="true"></i> <span>{{.StateText}}</span></p>
+
+  {{if .Notice}}<p class="svu-note svu-n-{{.NoticeKind}}"><i class="ti {{if eq .NoticeKind "ok"}}ti-circle-check{{else if eq .NoticeKind "error"}}ti-alert-circle{{else}}ti-info-circle{{end}}" aria-hidden="true"></i> <span>{{.Notice}}</span></p>{{end}}
+
+  {{if and .Items (not .Docker)}}
+  <ul class="svu-list">
+    {{range .Items}}
+    <li class="svu-row" data-svu-item="{{.Key}}">
+      <div class="svu-head">
+        <span class="svu-title">{{.Title}}<span class="svu-art">{{.ArtText}}{{if .Image}} · {{.Image}}{{end}}</span></span>
+        <span class="svu-chip svu-c-{{.Kind}}">{{.StateText}}</span>
+      </div>
+      <dl>
+        <dt>{{t "Läuft"}}</dt><dd>{{if .Installed}}{{.Installed}}{{else}}{{t "unbekannt"}}{{end}}{{if and .ProgVersion (ne .ProgVersion .Installed)}} ({{t "Programm"}} {{.ProgVersion}}){{end}}{{if not .Running}} · {{t "angehalten"}}{{end}}</dd>
+        {{if .TargetText}}<dt>{{t "Neueste"}}</dt><dd>{{.TargetText}}{{if .LatestAt}} ({{t "veröffentlicht"}} {{.LatestAt}}){{end}}{{if .Major}} · {{t "Hauptversion"}}{{end}}</dd>{{end}}
+        {{if .CheckedAt}}<dt>{{t "Zuletzt geprüft"}}</dt><dd>{{.CheckedAt}}</dd>{{end}}
+      </dl>
+      {{if .Reason}}<p class="svu-note"><i class="ti ti-info-circle" aria-hidden="true"></i> <span>{{.Reason}}</span></p>{{end}}
+      {{if .CheckErr}}<p class="svu-note svu-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <span>{{t "Die letzte Abfrage nach neuen Versionen ist fehlgeschlagen:"}} {{.CheckErr}}</span></p>{{end}}
+      {{if .Major}}{{if .TargetText}}<p class="svu-note svu-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <span>{{t "Hauptversion – Hinweise des Herstellers lesen, bevor du aktualisierst."}}</span></p>{{end}}{{end}}
+
+      {{if and $.CanAct .Update}}
+      <div class="svu-how" data-svu-how>
+        <p class="svu-note"><i class="ti ti-terminal-2" aria-hidden="true"></i> <span>{{t "So aktualisierst du von Hand: Öffne eine Shell auf diesem Server (als Benutzer mit sudo) und führe die Schritte der Reihe nach aus."}} <a href="{{$.HelpLink}}" target="_blank" rel="noopener">{{t "So aktualisierst du einen Dienst von Hand"}}</a></span></p>
+        {{if .StepsErr}}
+        <p class="svu-note svu-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <span>{{.StepsErr}}</span></p>
+        {{else}}
+        {{$key := .Key}}
+        {{range $si, $_ := .Steps}}
+        <div class="svu-step">
+          <p class="svu-step-l">{{.Label}}{{if .Optional}} <span class="svu-art">({{t "optional"}})</span>{{end}}{{if .Manual}} <span class="svu-chip svu-c-warn">{{t "Pflicht, von Hand"}}</span>{{end}}</p>
+          {{if .Cmd}}
+          <div class="svu-cmd">
+            <pre data-svu-cmd{{if .Optional}} data-svu-optional{{end}}>{{.Cmd}}</pre>
+            <button class="btn btn-small" type="button" data-svu-copy data-svu-id="copy-{{$key}}-{{$si}}"><i class="ti ti-copy" aria-hidden="true"></i> {{t "Kopieren"}}</button>
+          </div>
+          {{end}}
+          {{if .Text}}<p class="svu-note"><i class="ti ti-info-circle" aria-hidden="true"></i> <span>{{.Text}}</span></p>{{end}}
+        </div>
+        {{end}}
+        {{if .HasManual}}
+        <p class="svu-note svu-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <span>{{t "Führe zuerst den Pflichtschritt von Hand aus. Erst danach die Befehle darunter nacheinander kopieren – einen gemeinsamen Befehl gibt es hier nicht."}}</span></p>
+        {{end}}
+        {{end}}
+      </div>
+      {{end}}
+    </li>
+    {{end}}
+  </ul>
+  {{end}}
+
+  {{if not .CanAct}}
+  <p class="svu-note"><i class="ti ti-lock" aria-hidden="true"></i> <span>{{.NoRightHint}}</span></p>
+  {{else}}
+  {{if and .Items (not .Docker) (not .Gone)}}
+  <p class="svu-note svu-later"><i class="ti ti-info-circle" aria-hidden="true"></i> <span>{{t "Aktualisieren per Knopf folgt in einer späteren Version."}} <a href="{{.HelpLink}}" target="_blank" rel="noopener">{{t "So aktualisierst du einen Dienst von Hand"}}</a></span></p>
+  {{if .Cluster}}<p class="svu-note"><i class="ti ti-info-circle" aria-hidden="true"></i> <span>{{t "Im Verbund gilt die Karte nur für diesen Server. Aktualisiere zuerst den passiven Server und danach den aktiven."}}</span></p>{{end}}
+  {{end}}
+  {{if and (not .Docker) (not .Gone)}}
+  <div class="svu-top">
+    <form hx-post="/admin/server-config/services/check" hx-target="closest .svu-card" hx-swap="outerHTML" hx-disabled-elt="find button"><button class="btn" type="submit" data-svu-id="check"><i class="ti ti-refresh" aria-hidden="true"></i> {{t "Jetzt prüfen"}}</button></form>
+  </div>
+  {{end}}
+  {{end}}
+</div>
+{{end}}
