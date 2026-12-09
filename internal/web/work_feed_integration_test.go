@@ -37,13 +37,13 @@ func TestLoadWorkFeedSections(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := feedSec(d, "actions")
-	if a.Total != 25 || len(a.Entries) != feedStep || a.MoreURL == "" {
-		t.Fatalf("Maßnahmen: Total %d, %d Einträge, More %q", a.Total, len(a.Entries), a.MoreURL)
+	if a.Total != 25 || len(a.Entries) != feedStep {
+		t.Fatalf("Maßnahmen: Total %d, %d Einträge", a.Total, len(a.Entries))
 	}
 	if a.Entries[0].Text != "Massnahme 1" { // neueste zuerst
 		t.Errorf("Reihenfolge: %q", a.Entries[0].Text)
 	}
-	if c := feedSec(d, "comments"); c.Total != 2 || len(c.Entries) != 2 || c.MoreURL != "" {
+	if c := feedSec(d, "comments"); c.Total != 2 || len(c.Entries) != 2 {
 		t.Errorf("Kommentare: %+v", c)
 	}
 	if c := feedSec(d, "cause"); len(c.Entries) != 1 || !strings.Contains(c.Entries[0].Text, "A") {
@@ -51,7 +51,7 @@ func TestLoadWorkFeedSections(t *testing.T) {
 	}
 	// mehr laden
 	d2, err := e.h.loadWorkFeed(req, workKinds["ticket"], id, map[string]int{"actions": 40})
-	if err != nil || len(feedSec(d2, "actions").Entries) != 25 || feedSec(d2, "actions").MoreURL != "" {
+	if err != nil || len(feedSec(d2, "actions").Entries) != 25 {
 		t.Errorf("n=40: %v %+v", err, feedSec(d2, "actions"))
 	}
 }

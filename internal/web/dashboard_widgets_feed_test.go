@@ -126,7 +126,7 @@ func TestFeedTilesScriptBehaviour(t *testing.T) {
 	}})
 	d := feedTestData()
 	d.CanWrite = true
-	d.URL, d.OpenLink = "/tickets/7", true // Kachel: der Baustein bringt den Verweis „Öffnen“ mit (link=1)
+	d.URL = "/tickets/7"
 	d.Kinds = []feedWriteKind{{Key: "comment", Label: "Kommentar"}}
 	b, err := json.Marshal(map[string]string{"tiles": tiles, "feed": feedRender(t, "wa-feed", d)})
 	if err != nil {

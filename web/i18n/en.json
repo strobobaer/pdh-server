@@ -2979,5 +2979,11 @@
  "Wartungsprotokolle": "Maintenance reports",
  "Datenblätter": "Data sheets",
  "Sonstige Dokumente": "Other documents",
- "Keine Dokumente für diese Filter.": "No documents for these filters."
+ "Keine Dokumente für diese Filter.": "No documents for these filters.",
+ "Infos": "Info",
+ "Meldungen": "Messages",
+ "Neue Meldung": "New message",
+ "Ohne Anmeldung eingetragen – die Meldung wird als Gast gekennzeichnet.": "Entered without login – the message is marked as guest.",
+ "Text": "Text",
+ "über Link, ohne Anmeldung": "via link, without login"
 }

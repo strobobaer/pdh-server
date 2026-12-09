@@ -1,8 +1,15 @@
-/* Baustein „Meldungen des Vorgangs“ (widgets/work_feed.gohtml): Abschnitte untereinander, Schilder nur mit Token-Farben.
-   Eigene Datei, weil der Leitstand (eigener Seitenkopf, nicht pdh.css) nur diese Regeln braucht. */
-.wa-feed{display:flex;flex-direction:column;gap:var(--sp-3);font-size:var(--fs-sm)}
+/* Baustein „Meldungen des Vorgangs“ in drei Spalten (widgets/work_feed.gohtml, 0.82.138): links Infos,
+   Mitte Meldungen, rechts Verlauf. Schilder und Flächen nur mit Token-Farben.
+   Eigene Datei, weil der Leitstand (eigener Seitenkopf, nicht pdh.css) nur diese Regeln braucht.
+   Die Spalten stehen ab 760 px Breite des Bausteins nebeneinander (Container, nicht Fenster – der
+   Baustein steckt auch in schmalen Fenstern), darunter untereinander. */
+.wa-feed{container-type:inline-size;font-size:var(--fs-sm)}
+.wa-cols{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-4)}
+@container (min-width:760px){.wa-cols{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr)}}
+.wa-col{min-width:0;display:flex;flex-direction:column;gap:var(--sp-2)}
+.wa-col-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-2)}
 .wa-feed-desc{margin:var(--sp-2) 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
-.wa-feed-title{margin:0 0 var(--sp-2);font-size:var(--fs-sm);font-weight:600;color:var(--text)}
+.wa-feed-title{margin:0;font-size:var(--fs-sm);font-weight:600;color:var(--text)}
 .wa-feed-count{margin-left:var(--sp-1);color:var(--muted);font-weight:400}
 .wa-feed-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--sp-2)}
 .wa-feed-item{display:flex;gap:var(--sp-2);align-items:flex-start}
@@ -10,20 +17,21 @@
 .wa-feed-text{white-space:pre-wrap;overflow-wrap:anywhere}
 .wa-feed-body a{overflow-wrap:anywhere}
 .wa-feed-empty{margin:0}
-.wa-feed-ask{max-width:min(24rem,calc(100vw - 2*var(--sp-4)));padding:var(--sp-4);border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg);color:var(--text);box-shadow:var(--shadow-flyout)}
-.wa-feed-ask::backdrop{background:color-mix(in oklab,var(--text) 35%,transparent)}
+.wa-feed-btns{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-2)}
+.wa-more{align-self:flex-start}
+.wa-feed-ask,.wa-new-dlg{max-width:min(28rem,calc(100vw - 2*var(--sp-4)));width:100%;box-sizing:border-box;padding:var(--sp-4);border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg);color:var(--text);box-shadow:var(--shadow-flyout)}
+.wa-feed-ask::backdrop,.wa-new-dlg::backdrop{background:color-mix(in oklab,var(--text) 35%,transparent)}
 .wa-feed-ask-q{margin:0 0 var(--sp-3);font-weight:600}
-.wa-feed-ask-btns{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
-.wa-feed-open{display:inline-block;margin-top:var(--sp-2)}
-.wa-feed-more{margin-top:var(--sp-2)}
+.wa-feed-ask-btns,.wa-new-btns{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
 .wa-feed-add{display:flex;flex-direction:column;gap:var(--sp-2)}
-.wa-feed-add-title{font-weight:600}
-.wa-feed-add-row{display:flex;gap:var(--sp-2);align-items:flex-start}
-.wa-feed-text-in{flex:1;min-width:0;resize:vertical}
+.wa-new-title{margin:0;font-size:var(--fs-md)}
+.wa-new-lbl{font-weight:600}
+.wa-feed-text-in{width:100%;box-sizing:border-box;resize:vertical}
 .wa-feed-art,.wa-feed-text-in{font:inherit;padding:var(--sp-1) var(--sp-2);border:1px solid var(--border);border-radius:var(--r-s);background:var(--bg);color:var(--text)}
 .wa-feed-art:focus-visible,.wa-feed-text-in:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .wa-feed-err{margin:0;color:var(--err)}
-.wa-feed-add .btn{align-self:flex-start}
+.wa-guest-note{margin:0}
+@media (max-width:600px){.wa-new-dlg{max-width:none;width:calc(100vw - 2*var(--sp-2));margin:auto}}
 .wa-tag{flex:none;display:inline-block;padding:1px var(--sp-2);border-radius:var(--r-s);font-size:var(--fs-xs);line-height:1.5;white-space:nowrap;color:var(--muted);background:var(--fill-hover)}
 .wa-tag.t-action{color:var(--ok);background:var(--ok-soft)}
 .wa-tag.t-cause{color:var(--warn);background:var(--warn-soft)}
@@ -31,3 +39,4 @@
 .wa-tag.t-chat{color:var(--chat);background:var(--chat-soft)}
 .wa-tag.t-link{color:var(--err);background:var(--err-soft)}
 .wa-tag.t-history{color:var(--muted);background:var(--fill-hover)}
+.wa-tag.t-guest{align-self:flex-start;color:var(--warn);background:var(--warn-soft)}

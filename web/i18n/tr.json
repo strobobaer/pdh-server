@@ -2979,5 +2979,11 @@
  "Wartungsprotokolle": "Bakım tutanakları",
  "Datenblätter": "Veri sayfaları",
  "Sonstige Dokumente": "Diğer belgeler",
- "Keine Dokumente für diese Filter.": "Bu filtreler için belge yok."
+ "Keine Dokumente für diese Filter.": "Bu filtreler için belge yok.",
+ "Infos": "Bilgi",
+ "Meldungen": "Mesajlar",
+ "Neue Meldung": "Yeni mesaj",
+ "Ohne Anmeldung eingetragen – die Meldung wird als Gast gekennzeichnet.": "Oturum açmadan girildi – mesaj misafir olarak işaretlenir.",
+ "Text": "Metin",
+ "über Link, ohne Anmeldung": "bağlantı üzerinden, oturum açmadan"
 }

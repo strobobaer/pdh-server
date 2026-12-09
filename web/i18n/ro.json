@@ -2979,5 +2979,11 @@
  "Wartungsprotokolle": "Procese-verbale de întreținere",
  "Datenblätter": "Fișe tehnice",
  "Sonstige Dokumente": "Alte documente",
- "Keine Dokumente für diese Filter.": "Niciun document pentru aceste filtre."
+ "Keine Dokumente für diese Filter.": "Niciun document pentru aceste filtre.",
+ "Infos": "Informații",
+ "Meldungen": "Mesaje",
+ "Neue Meldung": "Mesaj nou",
+ "Ohne Anmeldung eingetragen – die Meldung wird als Gast gekennzeichnet.": "Introdus fără autentificare – mesajul este marcat ca oaspete.",
+ "Text": "Text",
+ "über Link, ohne Anmeldung": "prin link, fără autentificare"
 }

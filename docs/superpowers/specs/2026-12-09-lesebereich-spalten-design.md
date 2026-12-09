@@ -62,18 +62,59 @@ Eingabefeld direkt im Lesebereich entfällt.
 - **Festes Gerätekonto ohne Person** (Leitstand, Systembenutzer des
   Anlagenterminals): nur Maßnahme und Kommentar, und nur wenn das Gerätekonto
   schreiben darf (`canWriteAction`). Ursache und Lösung werden mit 403 und
-  „Ursache und Lösung nur mit Anmeldung oder Karte.“ abgelehnt. Optionales Feld
-  „Name“ (höchstens 80 Zeichen); Autor erscheint als „<Name> (am <Gerät>)“ oder
-  als Gerätename.
-- **Gast ohne Konto** (bloßer Link, auch über die öffentliche Adresse): nie.
+  „Ursache und Lösung nur mit Anmeldung oder Karte.“ abgelehnt. **Als Autor
+  eingetragen wird die zugewiesene Person des Vorgangs, ist niemand zugewiesen,
+  die verantwortliche Person** (Anwender 09.12.2026). Ist der Vorgang einer Gruppe
+  zugewiesen, zählt die Gruppe nicht als Person – dann die verantwortliche Person.
+  Gibt es weder noch, steht das Gerätekonto als Autor. In der Anzeige und in der
+  Historie steht zusätzlich „(am <Gerät>)“, damit erkennbar bleibt, dass die
+  Meldung am Gerät eingetragen wurde. Kein freies Namensfeld.
+- **Gast mit Link ohne Konto** (Anwender 09.12.2026: „Wer den link hat darf auch
+  schreiben allerdings mit Kennzeichnung“): darf wie das Gerätekonto nur Maßnahme
+  und Kommentar eintragen, und nur an Vorgängen, die er über den Link ohnehin
+  sieht (Gastansicht des Leitstands). Autor ist **immer „Gast“** (Anwender
+  09.12.2026: „Immer dann Gast“) – nie eine Person. Jede solche Meldung trägt sichtbar das Kennzeichen
+  „über Link, ohne Anmeldung“ – in der Meldung, in der Historie und in der
+  Statistik/Export (Feld `origin` = `guest_link`), farblich als Warnhinweis
+  (`--warn-soft`). Ursache und Lösung: 403 wie am Gerät.
 
-Begründung: „ohne Anmeldung“ heißt im Betrieb „am Gerät ohne eigene Anmeldung“;
-ein offener Schreibweg für jeden mit Link wäre ein Sicherheitsloch.
+Schutz (Festlegung Claude, weil der Link auch über die öffentliche Adresse
+erreichbar ist): Schalter „Meldungen über Link ohne Anmeldung erlauben“ in der
+Firmenvorgabe (Gestaltung, `system.ui_defaults`), Vorgabe **an**; höchstens
+10 Meldungen je Absenderadresse und Minute und 200 je Stunde für alle Gäste
+zusammen (je Server, im Speicher), darüber 429; Text höchstens 2000 Zeichen;
+Spiegel/Wartung, Archiv und `X-PDH-Once` wie überall. Die Absenderadresse wird
+nur im Server-Protokoll vermerkt, nicht in der Meldung.
 
 ## 6. Rechte und Grenzen
 
-Kein neues Recht. Der freie Name wird escaped. Gerätekonten: höchstens 30
+Kein neues Recht. Gerätekonten: höchstens 30
 Meldungen je Gerät und Minute (je Server, im Speicher), darüber 429.
+
+## 7. Neu eingetroffene Meldungen in der Kachelansicht hervorheben
+
+Anwender 09.12.2026: „Neu eingetroffene Meldungen sollen in der kachelansicht
+eine Hintergrund Änderung haben“.
+
+- Eine Kachel (Board-Karte, Kachel der Vorgangsübersicht, Kachel am Leitstand)
+  bekommt einen anderen Hintergrund, wenn seit dem letzten Öffnen durch diese
+  Person **eine neue Meldung** (Maßnahme, Kommentar, Ursache, Lösung, Chat) am
+  Vorgang eingegangen ist **oder der Vorgang selbst neu** ist. Ausgenommen sind
+  eigene Meldungen.
+- Farbe: `--info-soft` mit einer kleinen Marke „Neu“ (Text, nicht nur Farbe –
+  barrierefrei), in Fiori/Fluent und hell/dunkel über die Variablen.
+- Zurückgesetzt wird die Hervorhebung, sobald die Person den Lesebereich der
+  Kachel aufklappt oder die Detailseite öffnet.
+- Gespeichert je Person am Server (gilt auf allen Geräten). Gibt es schon einen
+  Speicher für „gelesen/gesehen“, wird er genutzt; sonst neue Tabelle
+  `record_seen (user_id, kind, record_id, seen_at)` mit **Migration 272**
+  (UUIDv7-Regel beachten, Eintrag in `migrations/checksums.txt`).
+- Erstes Öffnen nach dem Update: alles älter als 24 Stunden gilt als gesehen,
+  damit nicht alle Kacheln aufleuchten.
+- Gerätekonten und Gäste (Leitstand, Terminal): „neu“ = Meldung oder Vorgang
+  jünger als 30 Minuten; kein Speichern.
+- Die Hervorhebung aktualisiert sich mit dem vorhandenen Nachladen/Live-Weg der
+  Ansicht, nicht durch eigenes Abfragen im Sekundentakt.
 
 ## Nicht enthalten
 

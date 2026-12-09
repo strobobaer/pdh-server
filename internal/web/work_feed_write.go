@@ -28,6 +28,9 @@ import (
 
 const feedMaxLen = 4000 // Zeichen je Meldung
 
+// feedDeviceCauseMsg: Ursache und Lösung gehören einer Person (Gerätekonto: 403).
+const feedDeviceCauseMsg = "Ursache und Lösung nur mit Anmeldung oder Karte."
+
 // feedCauseSep trennt Einträge in Ursache/Lösung (feedSplitCause zerlegt an Leerzeilen).
 const feedCauseSep = "\n\n"
 
@@ -126,6 +129,24 @@ func (h *Handler) WorkFeedAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	text = feedNormalize(text)
+	// Gerätekonto ohne Person (Leitstand, Systembenutzer des Terminals, Entwurf 2026-12-09): nur
+	// Maßnahme und Kommentar; als Autor trägt der Vorgang die zugewiesene, sonst die verantwortliche
+	// Person, sonst bleibt das Gerätekonto. „(am Gerät …)“ macht den Weg kenntlich.
+	uid := u.ID
+	if h.feedDevice(r) {
+		if art == "cause" || art == "resolution" {
+			refuse(http.StatusForbidden, feedDeviceCauseMsg, raw, art)
+			return
+		}
+		if !feedDeviceLimit.allow(u.ID, time.Now()) {
+			refuse(http.StatusTooManyRequests, "Zu viele Meldungen von diesem Gerät – bitte kurz warten.", raw, art)
+			return
+		}
+		if aid := h.feedDeviceAuthor(r.Context(), k, id); aid != "" {
+			uid = aid
+		}
+		text += feedDeviceSuffix(displayUserName(u.FirstName, u.LastName, u.Username))
+	}
 	// am Terminal gewählt, nicht selbst angemeldet: der Eintrag nennt es (wie der Assistent)
 	if via := h.terminalViaNote(r); via != "" {
 		text += " – " + via
@@ -140,13 +161,13 @@ func (h *Handler) WorkFeedAdd(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if k.Key == "ticket" { // über den Dienst (Verknüpfung), der den Vorgang selbst prüft
-			werr = cm.Add(h, ctx, id, u.ID, text)
+			werr = cm.Add(h, ctx, id, uid, text)
 			break
 		}
 		// direkt in die Kommentartabelle: Vorgang gesperrt, offen und nicht archiviert (Wettlauf mit
 		// dem Archivieren und dem Abschluss zwischen Prüfung und Schreiben)
 		werr = h.feedLocked(ctx, k, id, func(tx pgx.Tx) error {
-			_, err := tx.Exec(ctx, `INSERT INTO `+cm.CommentsTable+` (`+cm.FK+`, user_id, text) VALUES ($1::uuid, $2::uuid, $3)`, id, u.ID, text)
+			_, err := tx.Exec(ctx, `INSERT INTO `+cm.CommentsTable+` (`+cm.FK+`, user_id, text) VALUES ($1::uuid, $2::uuid, $3)`, id, uid, text)
 			return err
 		})
 	case "action":
@@ -157,15 +178,15 @@ func (h *Handler) WorkFeedAdd(w http.ResponseWriter, r *http.Request) {
 				refuse(http.StatusConflict, "Hier können keine Maßnahmen eingetragen werden.", raw, art)
 				return
 			}
-			werr = am.Add(h, ctx, id, text, u.ID)
+			werr = am.Add(h, ctx, id, text, uid)
 		case am.ActionsTable != "": // Wartung: kein Dienst, Eintrag wie beim Abschließen
 			werr = h.feedLocked(ctx, k, id, func(tx pgx.Tx) error {
-				if _, err := tx.Exec(ctx, `INSERT INTO `+am.ActionsTable+` (`+am.FK+`, description, created_by) VALUES ($1::uuid, $2, $3::uuid)`, id, text, u.ID); err != nil {
+				if _, err := tx.Exec(ctx, `INSERT INTO `+am.ActionsTable+` (`+am.FK+`, description, created_by) VALUES ($1::uuid, $2, $3::uuid)`, id, text, uid); err != nil {
 					return err
 				}
 				// Verlaufszeile wie bei Ursache und Lösung
 				_, err := tx.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, new_value, message, created_by)
-					VALUES ($1, $2::uuid, 'update', 'action', $3, 'Maßnahme ergänzt', $4::uuid)`, k.Module, id, text, u.ID)
+					VALUES ($1, $2::uuid, 'update', 'action', $3, 'Maßnahme ergänzt', $4::uuid)`, k.Module, id, text, uid)
 				return err
 			})
 		default:

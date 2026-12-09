@@ -10,7 +10,7 @@ import (
 )
 
 // Verhalten von pdh-feed.js (testdata/feed_dom.js) mit dem HTML der echten Vorlage: veraltete
-// Antworten werden verworfen, Fehler und fremde Seiten ergeben einen Hinweis, Umschaltpunkt 1200 px.
+// Antworten werden verworfen, Fehler und fremde Seiten ergeben einen Hinweis, drei Spalten, Fenster „Neue Meldung“.
 func TestFeedScriptBehaviour(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
@@ -40,11 +40,11 @@ func TestWizardTakesPrefilledComment(t *testing.T) {
 	}
 }
 
-// Der Lesebereich hängt an pdh-tree.js: Umschaltpunkt, Wirt, Neuaufbau beim Wechsel der Breite, Skript
+// Der Lesebereich hängt an pdh-tree.js: Wirt in der aufgeklappten Zeile, Skript
 // und Texte in beiden Rahmen.
 func TestFeedReaderWiring(t *testing.T) {
 	js := uiFile(t, "pdh-tree.js")
-	for _, want := range []string{"pdhFeed", "wa-reader", "data-feed-host", "(min-width:1200px)", "'change'", "wa-reading"} {
+	for _, want := range []string{"pdhFeed", "data-feed-host"} {
 		if !strings.Contains(js, want) {
 			t.Errorf("pdh-tree.js ohne %q", want)
 		}
@@ -57,8 +57,7 @@ func TestFeedReaderWiring(t *testing.T) {
 	if !strings.Contains(shared, `"Die Meldungen konnten nicht geladen werden."`) {
 		t.Error("pdh-boot ohne Text für den Lesebereich")
 	}
-	css := uiFile(t, "worktree.css")
-	if !strings.Contains(css, ".wa-reader") || !strings.Contains(css, "min-width:1200px") {
-		t.Error("worktree.css ohne Lesebereich ab 1200 px")
+	if css := uiFile(t, "pdh-feed.css"); !strings.Contains(css, "container-type:inline-size") {
+		t.Error("pdh-feed.css ohne Container für die drei Spalten")
 	}
 }

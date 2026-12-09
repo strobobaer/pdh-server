@@ -2979,5 +2979,11 @@
  "Wartungsprotokolle": "Протоколи за одржување",
  "Datenblätter": "Податочни листови",
  "Sonstige Dokumente": "Други документи",
- "Keine Dokumente für diese Filter.": "Нема документи за овие филтри."
+ "Keine Dokumente für diese Filter.": "Нема документи за овие филтри.",
+ "Infos": "Информации",
+ "Meldungen": "Пораки",
+ "Neue Meldung": "Нова порака",
+ "Ohne Anmeldung eingetragen – die Meldung wird als Gast gekennzeichnet.": "Внесено без најава – пораката се означува како гостин.",
+ "Text": "Текст",
+ "über Link, ohne Anmeldung": "преку врска, без најава"
 }

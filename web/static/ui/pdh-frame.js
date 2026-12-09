@@ -124,6 +124,8 @@
     'rec-time': function (arg) { var p = splitRef(arg); if (p) timePost('/time/start-web', { ref_type: p[0], ref_id: p[1] }, T('Zeit läuft.')); },
     // je Benutzer gespeichert (users.ui_areas), kein Cookie
     'tree-mode': function (arg) { if (arg === 'full' || arg === 'plant') withGuard(function () { save('/account/ui-areas', { tree: arg }, true); }); },
+    // Zeilen je Spalte im Lesebereich: je Benutzer gespeichert (users.ui_areas), 0 = wie die Firma
+    'feed-rows': function (arg) { var n = parseInt(arg, 10); if ([0, 3, 5, 10, 20].indexOf(n) >= 0) withGuard(function () { save('/account/feed-rows', { rows: n }, true); }); },
     'share-chat': function () { if (typeof window.pdhShareToChat === 'function') window.pdhShareToChat(); },
     'override-login': function () { var m = document.getElementById('override-login-modal'); if (m) m.style.display = 'flex'; },
     'undo': function () { if (window.pdhEdit) window.pdhEdit.undo(); },

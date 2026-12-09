@@ -1,6 +1,9 @@
 package web
 
-import "strings"
+import (
+	"strconv"
+	"strings"
+)
 
 // Menüband des neuen Rahmens (0.90.0, Entwurf 11.3): Start | Bänder des Bereichs |
 // Ansicht | Einstellungen | Hilfe. Start steht in jedem Bereich und wächst mit der
@@ -53,7 +56,7 @@ var ribbonActions = []string{"create", "toggle-right", "toggle-narrow", "fullscr
 	"st-save", "st-book", "st-cancel", "st-scan",
 	// Vorgangsseiten mit Baum (0.82.98, work_ribbon.go): Reiter, Feld, Bearbeiten, Assistent,
 	// Löschen, Zeit am Vorgang, Baum-Ansicht je Benutzer
-	"rec-tab", "rec-focus", "rec-edit", "complete", "rec-post", "rec-time", "tree-mode",
+	"rec-tab", "rec-focus", "rec-edit", "complete", "rec-post", "rec-time", "tree-mode", "feed-rows",
 	// Lagerseiten (Baum und Detail Paket 2, stock_ribbon.go): Element zeigen, Lagerort verschieben
 	"show", "tree-move",
 	// Einstellseiten (settings_ribbon.go, pdh-settings.js)
@@ -86,6 +89,10 @@ func ribbonFor(b *BaseData) []ribbonTab {
 	start := ribbonTab{Key: "start", Label: l("Start")}
 	undo := act("undo", "Rückgängig", "ti-arrow-back-up", "undo", "")
 	undo.Disabled, undo.Tip = true, l("Letzten Bearbeitungsschritt zurücknehmen – bis zum Speichern (Strg+Z)")
+	if b.Back != "" { // von „…“ im Lesebereich hierher gekommen (Entwurf 2026-12-09)
+		start.Groups = append(start.Groups, ribbonGroup{Label: l("Zurück"), Items: []ribbonItem{
+			{Key: "back", Label: l("Zurück"), Icon: "ti-arrow-left", Href: b.Back, Primary: true, Tip: l("Zurück zur vorigen Ansicht")}}})
+	}
 	start.Groups = append(start.Groups, ribbonGroup{Label: l("Rückgängig"), Items: []ribbonItem{undo}})
 	newItem := act("new", "Neu", "ti-plus", "create", "")
 	newItem.Primary = true
@@ -191,6 +198,12 @@ func ribbonFor(b *BaseData) []ribbonTab {
 		act("density-compact", "Kompakt", "ti-line-height", "density", "90"),
 		act("density-normal", "Normal", "ti-line-height", "density", "100"),
 		act("density-touch", "Berührung", "ti-hand-finger", "density", "115"))
+	if !b.IsSystemUser { // Zeilen je Spalte im Lesebereich (feed_columns.go); am Gerät gilt die Firmenvorgabe
+		for _, n := range feedRowsChoices {
+			look.Menu = append(look.Menu, act("feedrows-"+strconv.Itoa(n), l("Zeilen im Lesebereich")+": "+strconv.Itoa(n), "ti-list-details", "feed-rows", strconv.Itoa(n)))
+		}
+		look.Menu = append(look.Menu, act("feedrows-0", "Zeilen im Lesebereich wie die Firma", "ti-list-details", "feed-rows", "0"))
+	}
 	viewItems := []ribbonItem{look}
 	if !b.IsSystemUser { // Terminal: Bereiche gelten für alle, dort nicht anpassbar
 		adjust := act("m-adjust", "Anpassen", "ti-adjustments", "", "")

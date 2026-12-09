@@ -1,11 +1,12 @@
-// Baustein „Meldungen des Vorgangs“ im Browser (Plan 2026-12-08-vorgang-lesebereich, Aufgabe 5):
-// lädt /work/<art>/<id>/feed (internal/web/work_feed.go) in einen Wirt – den Lesebereich neben
-// der Liste (ab 1200 px) oder die aufgeklappte Zeile darunter. Antworten, die zu einer
-// inzwischen anderen Wahl gehören, werden verworfen. Keine Vorlagen-Syntax; Texte über pdhT.
+// Baustein „Meldungen des Vorgangs“ im Browser (Entwurf 2026-12-09-lesebereich-spalten, 0.82.138):
+// lädt /work/<art>/<id>/feed (internal/web/work_feed.go) – drei Spalten Infos | Meldungen | Verlauf –
+// in einen Wirt: die aufgeklappte Zeile unter der Liste, die Kachel, die Board-Karte, den Leitstand.
+// „Neue Meldung“ ist ein Fenster (dialog); „…“ öffnet die Detailseite mit Rücksprung (?back=) oder
+// lädt am Gerät die ganze Spalte nach. Antworten, die zu einer inzwischen anderen Wahl gehören,
+// werden verworfen. Keine Vorlagen-Syntax; Texte über pdhT.
 (function () {
   'use strict';
   var T = function (k) { return typeof window.pdhT === 'function' ? window.pdhT(k) : k; };
-  var WIDE = '(min-width:1200px)';
 
   function safe(s) { return String(s || '').replace(/[^a-z0-9_-]/gi, ''); }
   // Zähler je Wirt: nur die zuletzt gestartete Anfrage darf einsetzen
@@ -16,11 +17,6 @@
     d.className = 'wa-brief-load';
     d.textContent = text;
     host.replaceChildren(d);
-  }
-
-  // Ansicht breit genug für den Lesebereich neben der Liste?
-  function wide() {
-    return typeof window.matchMedia === 'function' && !!window.matchMedia(WIDE).matches;
   }
 
   // Kopfzeilen einer Anfrage aus diesem Wirt: am Wandmonitor (Leitstand, Kurzsitzung nach einer
@@ -44,16 +40,42 @@
     return h;
   }
 
+  // Adresse des Bausteins: Gäste des Leitstands über /global/feed/…, sonst /work/…/feed
+  function feedURL(host, kind, id, all) {
+    var u = host.pdhFeedGuest ? '/global/feed/' + kind + '/' + id : '/work/' + kind + '/' + id + '/feed';
+    return u + (all ? '?all=' + all : '');
+  }
+
+  function showDialog(dlg) {
+    if (!dlg) return;
+    if (typeof dlg.showModal === 'function') { if (!dlg.open) dlg.showModal(); } else dlg.setAttribute('open', '');
+    var ta = dlg.querySelector('textarea');
+    if (ta && typeof ta.focus === 'function') ta.focus();
+  }
+  function closeDialog(dlg) {
+    if (!dlg) return;
+    if (typeof dlg.close === 'function') dlg.close();
+    dlg.removeAttribute('open');
+  }
+
+  // frisch eingesetzter Baustein: Fenster nach abgewiesener Eingabe wieder öffnen (mit dem Grund)
+  function mounted(feed) {
+    if (window.htmx && typeof window.htmx.process === 'function') window.htmx.process(feed);
+    showDialog(feed.querySelector('dialog.wa-new-dlg[data-reopen]'));
+    ask(feed);
+  }
+
   function open(host, kind, id, opts) {
     var mine = bump(host);
     kind = safe(kind); id = safe(id);
     if (!kind || !id) return Promise.resolve(false);
-    host.pdhFeedToken = (opts && opts.token) || '';
-    host.pdhFeedLink = !!(opts && opts.link); // Kacheln: der Baustein bringt den Verweis „Öffnen“ selbst mit
+    if (opts && opts.token !== undefined) host.pdhFeedToken = opts.token || '';
+    else if (!(opts && opts.keep)) host.pdhFeedToken = '';
+    if (opts && opts.guest !== undefined) host.pdhFeedGuest = !!opts.guest;
+    else if (!(opts && opts.keep)) host.pdhFeedGuest = false;
     host.hidden = false;
-    note(host, T('Lädt …'));
-    var url = '/work/' + kind + '/' + id + '/feed' + (host.pdhFeedLink ? '?link=1' : '');
-    return window.fetch(url, { credentials: 'same-origin', headers: heads(host, { 'Accept': 'text/html' }) }).then(function (res) {
+    if (!(opts && opts.all)) note(host, T('Lädt …'));
+    return window.fetch(feedURL(host, kind, id, opts && opts.all), { credentials: 'same-origin', headers: heads(host, { 'Accept': 'text/html' }) }).then(function (res) {
       if (!res.ok) throw new Error(String(res.status));
       return res.text();
     }).then(function (html) {
@@ -65,7 +87,7 @@
       var feed = box.querySelector('.wa-feed');
       if (!feed || feed.getAttribute('data-wa-feed-for') !== id) throw new Error('kein Baustein');
       host.replaceChildren(feed);
-      if (window.htmx && typeof window.htmx.process === 'function') window.htmx.process(feed);
+      mounted(feed);
       return true;
     }).catch(function () {
       if (mine !== host.pdhFeedSeq) return false;
@@ -92,34 +114,30 @@
     var kind = safe(feed.getAttribute('data-wa-feed-kind')), id = safe(feed.getAttribute('data-wa-feed-for'));
     var token = host && host.pdhFeedToken ? host.pdhFeedToken : '';
     var text = dlg.getAttribute('data-text') || '';
-    function shut() {
-      if (typeof dlg.close === 'function') dlg.close();
-      dlg.removeAttribute('open');
-    }
+    function shut() { closeDialog(dlg); }
     var yes = dlg.querySelector('[data-ask="yes"]'), no = dlg.querySelector('[data-ask="no"]');
     if (yes) yes.addEventListener('click', function () {
       shut();
       if (typeof window.pdhComplete !== 'function') return;
-      window.pdhComplete(kind, id, function () { if (host) open(host, kind, id, { token: token, link: host.pdhFeedLink }); }, { token: token, comment: text });
+      window.pdhComplete(kind, id, function () { if (host) open(host, kind, id, { keep: true, token: token }); }, { token: token, comment: text });
     });
     if (no) no.addEventListener('click', shut);
     dlg.addEventListener('cancel', shut);
-    if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
+    showDialog(dlg);
     if (yes && typeof yes.focus === 'function') yes.focus();
     return true;
   }
 
-  window.pdhFeed = { open: open, close: close, wide: wide, ensureHost: ensureHost, ask: ask };
+  window.pdhFeed = { open: open, close: close, ensureHost: ensureHost, ask: ask };
 
-  // Antwort auf „Hinzufügen“ mit htmx: neuer Baustein im DOM
+  // Antwort mit htmx (z. B. Sofort-Ersetzung durch eine andere Seite): Baustein im DOM
   document.addEventListener('htmx:load', function (e) {
     var t = e.target;
     if (!t || !t.querySelector) return;
     ask(t.classList && t.classList.contains('wa-feed') ? t : t.querySelector('.wa-feed[data-posted]'));
   });
 
-  // Seiten ohne htmx (Leitstand): „Hinzufügen“ und „Weitere laden“ selbst ausführen, mit
-  // derselben Anmeldung wie das Laden des Bausteins. Mit htmx übernimmt dieses.
+  // ── „Neue Meldung“: Fenster ──
   function fields(form) {
     var p = new URLSearchParams();
     form.querySelectorAll('input, select, textarea').forEach(function (f) {
@@ -132,25 +150,32 @@
     var box = document.createElement('div');
     box.innerHTML = html;
     var fresh = box.querySelector(sel);
-    if (fresh) old.replaceWith(fresh);
+    if (fresh) { old.replaceWith(fresh); mounted(fresh); }
     return !!fresh;
   }
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var nb = t.closest('[data-wa-new]');
+    if (nb) { e.preventDefault(); showDialog(nb.closest('.wa-feed').querySelector('dialog.wa-new-dlg')); return; }
+    var cb = t.closest('[data-wa-cancel]');
+    if (cb) { e.preventDefault(); closeDialog(cb.closest('dialog')); }
+  });
   document.addEventListener('submit', function (e) {
     var form = e.target && e.target.closest ? e.target.closest('form.wa-feed-add') : null;
     var host = form ? form.closest('[data-feed-host]') : null;
-    if (!form || !host || window.htmx) return;
+    if (!form || !host) return;
     e.preventDefault();
     if (form.pdhBusy) return; // doppeltes Absenden
     form.pdhBusy = true;
-    // Einmal-Kennung wie beim Formular mit htmx: derselbe Schlüssel wird nur einmal ausgeführt
+    // Einmal-Kennung: derselbe Schlüssel wird nur einmal ausgeführt
     form.pdhOnce = form.pdhOnce || once();
-    window.fetch(form.getAttribute('hx-post') || form.getAttribute('action'), {
+    window.fetch(form.getAttribute('action'), {
       method: 'POST', credentials: 'same-origin', body: fields(form),
       headers: heads(host, { 'Accept': 'text/html', 'HX-Request': 'true', 'Content-Type': 'application/x-www-form-urlencoded', 'X-PDH-Once': form.pdhOnce })
-    }).then(function (res) { if (!res.ok && res.status !== 409 && res.status !== 400 && res.status !== 403 && res.status !== 423) throw new Error(String(res.status)); return res.text(); }).then(function (html) {
+    }).then(function (res) { if (!res.ok && res.status !== 409 && res.status !== 400 && res.status !== 403 && res.status !== 423 && res.status !== 429) throw new Error(String(res.status)); return res.text(); }).then(function (html) {
       var cur = form.closest('.wa-feed');
       if (!cur || !swapIn(cur, '.wa-feed', html)) lost(form, host);
-      else ask(host.querySelector('.wa-feed'));
     }).catch(function () { lost(form, host); });
   });
   // Neue Einmal-Kennung (UUID); ohne https fehlt crypto.randomUUID
@@ -180,24 +205,56 @@
     b.type = 'button';
     b.className = 'btn btn-small wa-feed-reload';
     b.textContent = T('Stand neu laden');
-    b.addEventListener('click', function () { if (kind && id) open(host, kind, id, { token: host.pdhFeedToken, link: host.pdhFeedLink }); });
+    b.addEventListener('click', function () { if (kind && id) open(host, kind, id, { keep: true }); });
     p.appendChild(b);
   }
+
+  // ── „…“ am Gerät und im Leitstand: die ganze Spalte nachladen; „Fertigstellen“ im Lesebereich ──
   document.addEventListener('click', function (e) {
-    var btn = e.target && e.target.closest ? e.target.closest('button.wa-feed-more') : null;
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var all = t.closest('[data-wa-all]');
+    var comp = all ? null : t.closest('[data-wa-complete]');
+    var btn = all || comp;
     var host = btn ? btn.closest('[data-feed-host]') : null;
-    if (!btn || !host || window.htmx) return;
+    var feed = btn ? btn.closest('.wa-feed') : null;
+    if (!btn || !host || !feed) return;
     e.preventDefault();
-    var sec = btn.closest('.wa-feed-sec');
-    window.fetch(btn.getAttribute('hx-get'), { credentials: 'same-origin', headers: heads(host, { 'Accept': 'text/html', 'HX-Request': 'true' }) })
-      .then(function (res) { if (!res.ok) throw new Error(String(res.status)); return res.text(); }).then(function (html) { if (sec) swapIn(sec, '.wa-feed-sec', html); })
-      .catch(function () { /* Abschnitt bleibt unverändert */ });
+    var kind = safe(feed.getAttribute('data-wa-feed-kind')), id = safe(feed.getAttribute('data-wa-feed-for'));
+    if (all) { open(host, kind, id, { keep: true, all: all.getAttribute('data-wa-all') }); return; }
+    if (typeof window.pdhComplete !== 'function') return;
+    window.pdhComplete(kind, id, function () { open(host, kind, id, { keep: true }); }, { token: host.pdhFeedToken || '' });
   });
 
-  // Zeilen mit data-feed-kind/-id (Reiter „Vorgänge“ der Anlage): Klick zeigt die Meldungen im
-  // Wirt [data-feed-host] des nächsten [data-feed-scope]; erneuter Klick auf dieselbe Zeile schließt.
-  // Der Verweis auf den Titel öffnet weiter die Detailseite. Die Sicht entscheidet allein das
-  // Fragment (404 → Hinweis).
+  // ── Sprung in die Stammdaten mit Rücksprung ──
+  // Die Adresse der Seite, von der aus „…“, „Stammdaten“ oder „Bearbeiten“ geöffnet wird, hängt als
+  // ?back= an (der Server prüft sie), samt open=<Vorgang>, damit der Vorgang beim Zurückkehren
+  // wieder aufgeklappt ist. Gesetzt wird beim Zeigen, Fokussieren, Berühren und Klicken.
+  function backfill(a) {
+    var base = a.getAttribute('data-wa-base');
+    if (base === null) { base = a.getAttribute('href') || ''; a.setAttribute('data-wa-base', base); }
+    if (!base) return;
+    var feed = a.closest('.wa-feed'), id = feed ? feed.getAttribute('data-wa-feed-for') : '';
+    var back;
+    try {
+      var u = new URL(window.location.href);
+      if (id) u.searchParams.set('open', id);
+      back = u.pathname + u.search;
+    } catch (err) { return; }
+    if (back.length > 1900) return;
+    a.setAttribute('href', base + (base.indexOf('?') < 0 ? '?' : '&') + 'back=' + encodeURIComponent(back));
+  }
+  ['mouseover', 'focusin', 'touchstart', 'mousedown', 'click', 'auxclick', 'contextmenu'].forEach(function (ev) {
+    document.addEventListener(ev, function (e) {
+      var a = e.target && e.target.closest ? e.target.closest('a[data-wa-back]') : null;
+      if (a) backfill(a);
+    }, true);
+  });
+
+  // Zeilen mit data-feed-kind/-id (Reiter „Vorgänge“ der Anlage, Kacheln der Startseite): Klick zeigt
+  // die Meldungen im Wirt [data-feed-host] des nächsten [data-feed-scope]; erneuter Klick auf dieselbe
+  // Zeile schließt. Der Verweis auf den Titel öffnet weiter die Detailseite. Die Sicht entscheidet
+  // allein das Fragment (404 → Hinweis).
   document.addEventListener('click', function (e) {
     var t = e.target;
     if (!t || !t.closest) return;
@@ -209,7 +266,7 @@
     if (tile) {
       if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
       e.preventDefault();
-    } else if (t.closest('a, button, input, select, label, form')) return;
+    } else if (t.closest('a, button, input, select, label, form, dialog')) return;
     var scope = row.closest('[data-feed-scope]');
     var host = scope ? scope.querySelector('[data-feed-host]') : null;
     if (!host) return;
@@ -217,9 +274,7 @@
     scope.querySelectorAll('.wa-reading').forEach(function (r) { r.classList.remove('wa-reading'); });
     if (same) { close(host); return; }
     row.classList.add('wa-reading');
-    // Kachel: Berührung kennt keinen Doppelklick, deshalb bringt der Baustein den Verweis „Öffnen“
-    // selbst mit (link=1) – er bleibt so auch nach dem Absenden und bei Meldungen mit Fehler
-    open(host, row.getAttribute('data-feed-kind'), row.getAttribute('data-feed-id'), { link: tile });
+    open(host, row.getAttribute('data-feed-kind'), row.getAttribute('data-feed-id'), {});
   });
   document.addEventListener('dblclick', function (e) {
     var a = e.target && e.target.closest ? e.target.closest('a.dw-li[data-feed-kind]') : null;
