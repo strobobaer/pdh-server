@@ -3,6 +3,7 @@ package inventory
 import (
 	"context"
 	"errors"
+	"math/big"
 	"sort"
 	"strings"
 
@@ -44,6 +45,63 @@ func WithBMExcluded(ctx context.Context, ids []string) context.Context {
 	}
 	sort.Strings(ok)
 	return context.WithValue(ctx, bmExclKey{}, ok)
+}
+
+// ErrBMNoNodeRight: an einem tatsächlich belasteten Ort fehlt der Person das Recht.
+var ErrBMNoNodeRight = errors.New("Für einen der betroffenen Lagerorte fehlt das Recht zum Buchen")
+
+// BMNodeGuard prüft, ob die handelnde Person an einem Lagerort buchen darf.
+type BMNodeGuard func(ctx context.Context, node string) (bool, error)
+
+type bmGuardKey struct{}
+
+// WithBMNodeGuard hängt die Rechteprüfung an den Kontext. Der Buchungskern ruft sie in der Transaktion für jeden
+// gewählten Ort auf, nachdem die Orte samt Elternkette gesperrt sind: ein Ort, der zwischen Rechteprüfung der
+// Anfrage und Buchung verschoben wurde, wird so nie belastet.
+func WithBMNodeGuard(ctx context.Context, g BMNodeGuard) context.Context {
+	return context.WithValue(ctx, bmGuardKey{}, g)
+}
+
+// bmGuardAllocs sperrt die Orte samt Elternkette (FOR SHARE: kein Verschieben bis zum Ende der Transaktion) und prüft
+// dann Lage unter der Ausgabestelle und Recht.
+func bmGuardAllocs(ctx context.Context, tx pgx.Tx, point string, al []bmAlloc) error {
+	g, _ := ctx.Value(bmGuardKey{}).(BMNodeGuard)
+	if g == nil {
+		return nil
+	}
+	nodes := make([]string, 0, len(al))
+	for _, a := range al {
+		if a.Node != normID(point) {
+			nodes = append(nodes, a.Node)
+		}
+	}
+	sort.Strings(nodes)
+	for _, n := range nodes {
+		if _, err := tx.Exec(ctx, `WITH RECURSIVE up AS (
+				SELECT id, parent_id, 0 AS d FROM storage_nodes WHERE id = $1::uuid
+				UNION ALL
+				SELECT p.id, p.parent_id, up.d + 1 FROM storage_nodes p JOIN up ON p.id = up.parent_id WHERE up.d < 50)
+			SELECT 1 FROM storage_nodes WHERE id IN (SELECT id FROM up) ORDER BY id FOR SHARE`, n); err != nil {
+			return err
+		}
+	}
+	for _, n := range nodes {
+		in, err := bmInSubtree(ctx, tx, point, n)
+		if err != nil {
+			return err
+		}
+		if !in {
+			return ErrBMOutsidePoint
+		}
+		ok, err := g(ctx, n)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return ErrBMNoNodeRight
+		}
+	}
+	return nil
 }
 
 // BMSubtree: SQL-Anfang „WITH RECURSIVE sub“ mit dem Lagerort ($1) samt aller aktiven, nicht ausgeschlossenen
@@ -91,11 +149,23 @@ type bmAlloc struct {
 //	„out“ automatisch: ein Ort, an dem die Menge reicht (zuerst Prefer, sonst der mit dem meisten Bestand); reicht kein
 //	           einzelner Ort, wird auf mehrere Orte verteilt (größter Bestand zuerst); reicht die Summe nicht,
 //	           wird der größte Ort genommen und die Buchung meldet den Mangel
-//	„in“ automatisch: Ort der letzten Ausgabe dieses Teils an die Person an dieser Stelle (passend zu Verwendungsort),
-//	           sonst der Lagerort selbst
+//	„in“ (Rückgabe, mit Person): nur an die Orte, an denen die Ausgabe gebucht wurde (älteste Ausgabe zuerst, je Ort
+//	           höchstens deren offene Menge), und nur an aktive Orte, an denen die Person buchen darf; gibt es keinen
+//	           solchen Ort, wird abgelehnt (nie stillschweigend das Hauptlager). „in“ ohne Person (Zugang): der Lagerort selbst
 //
 // Das Ergebnis ist nach Ort-Kennung sortiert (feste Sperrreihenfolge).
 func bmPickNodes(ctx context.Context, tx pgx.Tx, p bmPick) ([]bmAlloc, error) {
+	al, err := bmPickNodesRaw(ctx, tx, p)
+	if err != nil {
+		return nil, err
+	}
+	if err := bmGuardAllocs(ctx, tx, p.Point, al); err != nil {
+		return nil, err
+	}
+	return al, nil
+}
+
+func bmPickNodesRaw(ctx context.Context, tx pgx.Tx, p bmPick) ([]bmAlloc, error) {
 	p.Requested = normID(p.Requested)
 	if p.Requested != "" {
 		ok, err := bmInSubtree(ctx, tx, p.Point, p.Requested)
@@ -168,18 +238,7 @@ func bmPickNodes(ctx context.Context, tx pgx.Tx, p bmPick) ([]bmAlloc, error) {
 		return out, nil
 	}
 	if p.Person != "" {
-		var node string
-		err := tx.QueryRow(ctx, sub+` SELECT sm.storage_node_id::text FROM bm_issues b
-			JOIN stock_movements sm ON sm.id = b.movement_id JOIN sub ON sub.id = sm.storage_node_id
-			WHERE b.person_id = $3::uuid AND b.part_id = $2::uuid AND b.kind = 'issue' AND b.storage_node_id = $1::uuid
-			ORDER BY (COALESCE(b.cost_center_id::text, '') = $4 AND COALESCE(b.infrastructure_id::text, '') = $5) DESC, b.created_at DESC LIMIT 1`,
-			p.Point, p.Part, p.Person, normID(p.CostCenter), normID(p.Infra)).Scan(&node)
-		if err == nil {
-			return []bmAlloc{{node, p.Qty}}, nil
-		}
-		if !errors.Is(err, pgx.ErrNoRows) {
-			return nil, err
-		}
+		return bmReturnNodes(ctx, tx, p, sub)
 	}
 	return []bmAlloc{{p.Point, p.Qty}}, nil
 }
@@ -207,4 +266,100 @@ func (s *Service) BMPlaces(ctx context.Context, point, partID string) ([]BMPlace
 		out = append(out, p)
 	}
 	return out, rows.Err()
+}
+
+// ErrBMNoReturnNode: für eine Rückgabe gibt es keinen zulässigen Ursprungsort.
+var ErrBMNoReturnNode = errors.New("Für diese Rückgabe gibt es keinen Lagerort, an den zurückgebucht werden darf (der Ort der Ausgabe ist gesperrt, nicht mehr aktiv oder fehlt Ihnen im Recht). Bitte beim Verantwortlichen der Ausgabestelle melden")
+
+// bmReturnNodes verteilt eine Rückgabe auf die Orte der ursprünglichen Ausgaben (Person, Teil, Ausgabestelle und
+// Verwendungsort wie bei der Rechnung der Gutschrift): die ältesten Ausgaben werden zuerst aufgezehrt (Zeit, dann
+// Kennung), je Ort wird höchstens die dort noch offene Menge zurückgebucht. Orte ohne Buchungsrecht, ausgeschlossene
+// und inaktive Orte zählen nicht. Reicht die Menge der zulässigen Orte nicht, scheitert die Rückgabe –
+// außer die Person hat insgesamt weniger offen als zurückgegeben wird; das lehnt die Gutschriftsrechnung ab.
+func bmReturnNodes(ctx context.Context, tx pgx.Tx, p bmPick, sub string) ([]bmAlloc, error) {
+	rows, err := tx.Query(ctx, sub+` SELECT b.kind, b.qty::text, sm.storage_node_id::text, (sub.id IS NOT NULL) AS allowed
+		FROM bm_issues b JOIN stock_movements sm ON sm.id = b.movement_id LEFT JOIN sub ON sub.id = sm.storage_node_id
+		WHERE b.person_id = $3::uuid AND b.part_id = $2::uuid AND b.storage_node_id = $1::uuid
+		  AND b.cost_center_id IS NOT DISTINCT FROM NULLIF($4, '')::uuid AND b.infrastructure_id IS NOT DISTINCT FROM NULLIF($5, '')::uuid
+		ORDER BY b.created_at, b.id`, p.Point, p.Part, p.Person, normID(p.CostCenter), normID(p.Infra))
+	if err != nil {
+		return nil, err
+	}
+	type lot struct {
+		node    string
+		qty     *big.Rat
+		allowed bool
+	}
+	var lots []lot
+	returned, issued := new(big.Rat), new(big.Rat)
+	for rows.Next() {
+		var kind, qs, node string
+		var allowed bool
+		if err := rows.Scan(&kind, &qs, &node, &allowed); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		q, ok := new(big.Rat).SetString(qs)
+		if !ok {
+			rows.Close()
+			return nil, errors.New("ungültige Menge in der Ausgabe")
+		}
+		q = normQtyRat(q)
+		if kind == "issue" {
+			lots = append(lots, lot{node, q, allowed})
+			issued.Add(issued, q)
+		} else {
+			returned.Add(returned, q)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	need := normQtyRat(new(big.Rat).SetFloat64(p.Qty))
+	if new(big.Rat).Sub(issued, returned).Cmp(need) < 0 {
+		// mehr zurück als offen: die Rechnung der Gutschrift meldet es mit dem klaren Text
+		return []bmAlloc{{p.Point, p.Qty}}, nil
+	}
+	guard, _ := ctx.Value(bmGuardKey{}).(BMNodeGuard)
+	skip := returned // frühere Rückgaben zehren die ältesten Ausgaben auf
+	per := map[string]*big.Rat{}
+	var order []string
+	for _, l := range lots {
+		q := new(big.Rat).Set(l.qty)
+		if skip.Sign() > 0 {
+			d := ratMin(skip, q)
+			skip = new(big.Rat).Sub(skip, d)
+			q = new(big.Rat).Sub(q, d)
+		}
+		if q.Sign() <= 0 || need.Sign() <= 0 || !l.allowed {
+			continue
+		}
+		if guard != nil && l.node != normID(p.Point) {
+			ok, err := guard(ctx, l.node)
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
+				continue
+			}
+		}
+		d := ratMin(need, q)
+		need = new(big.Rat).Sub(need, d)
+		if per[l.node] == nil {
+			per[l.node] = new(big.Rat)
+			order = append(order, l.node)
+		}
+		per[l.node].Add(per[l.node], d)
+	}
+	if need.Sign() > 0 {
+		return nil, ErrBMNoReturnNode
+	}
+	sort.Strings(order)
+	out := make([]bmAlloc, 0, len(order))
+	for _, n := range order {
+		f, _ := per[n].Float64()
+		out = append(out, bmAlloc{n, roundQty(f)})
+	}
+	return out, nil
 }

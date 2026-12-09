@@ -9,7 +9,7 @@
 
 CREATE TABLE IF NOT EXISTS bm_reservations (
     id              UUID PRIMARY KEY DEFAULT pdh_uuid_v7(),
-    part_id         UUID NOT NULL REFERENCES spare_parts(id) ON DELETE CASCADE,
+    part_id         UUID NOT NULL REFERENCES spare_parts(id) ON DELETE RESTRICT,
     storage_node_id UUID NOT NULL REFERENCES storage_nodes(id) ON DELETE RESTRICT,
     person_id       UUID NOT NULL REFERENCES users(id),
     qty             NUMERIC(12,3) NOT NULL CHECK (qty > 0),
@@ -24,6 +24,22 @@ CREATE TABLE IF NOT EXISTS bm_reservations (
 -- an dem das Teil liegt: book_node_id.
 ALTER TABLE bm_reservations ADD COLUMN IF NOT EXISTS book_node_id UUID REFERENCES storage_nodes(id) ON DELETE RESTRICT;
 ALTER TABLE bm_reservations ADD COLUMN IF NOT EXISTS expire_failed_at TIMESTAMPTZ; -- letzter fehlgeschlagener Verfall: kommt im Lauf nach den anderen
+-- Fremdschlüssel auf Teil und Lagerorte beschränken immer (RESTRICT), auch wenn eine frühere Fassung dieser Migration
+-- (CASCADE) schon gelaufen ist: die Schlüssel werden ausdrücklich gelöscht und neu angelegt (wiederholbar).
+DO $$
+DECLARE c RECORD;
+BEGIN
+    FOR c IN SELECT * FROM (VALUES
+                ((SELECT attnum FROM pg_attribute WHERE attrelid = 'bm_reservations'::regclass AND attname = 'part_id'), 'part_id', 'spare_parts'),
+                ((SELECT attnum FROM pg_attribute WHERE attrelid = 'bm_reservations'::regclass AND attname = 'storage_node_id'), 'storage_node_id', 'storage_nodes'),
+                ((SELECT attnum FROM pg_attribute WHERE attrelid = 'bm_reservations'::regclass AND attname = 'book_node_id'), 'book_node_id', 'storage_nodes')
+            ) AS v(att, col, ref) LOOP
+        EXECUTE (SELECT COALESCE(string_agg(format('ALTER TABLE bm_reservations DROP CONSTRAINT %I', conname), '; '), 'SELECT 1')
+                   FROM pg_constraint WHERE conrelid = 'bm_reservations'::regclass AND contype = 'f' AND conkey = ARRAY[c.att]);
+        EXECUTE format('ALTER TABLE bm_reservations ADD CONSTRAINT %I FOREIGN KEY (%I) REFERENCES %I(id) ON DELETE RESTRICT',
+                       'bm_reservations_' || c.col || '_fkey', c.col, c.ref);
+    END LOOP;
+END $$;
 CREATE INDEX IF NOT EXISTS idx_bm_reservations_open_person ON bm_reservations (person_id, storage_node_id) WHERE status = 'open';
 CREATE INDEX IF NOT EXISTS idx_bm_reservations_open_node   ON bm_reservations (storage_node_id, pickup_on) WHERE status = 'open';
 CREATE INDEX IF NOT EXISTS idx_bm_reservations_part        ON bm_reservations (part_id) WHERE status = 'open';
@@ -56,6 +72,13 @@ CREATE OR REPLACE VIEW spare_part_reservations AS
 -- selben Abteilung gehört (vererbt) und noch kein Terminal-Lager ist; sonst bleibt alles wie es war und die
 -- Verwaltung zeigt „kein Lagerort – bitte umstellen“. Nichts wird gelöscht, ein inaktiver Lagerort wird nicht aktiviert.
 UPDATE bm_reservations SET book_node_id = storage_node_id WHERE book_node_id IS NULL;
+-- nächster Lagerort (Typ „lagerort“) eines Ortes, der Ort selbst eingeschlossen
+CREATE OR REPLACE FUNCTION pg_temp.bm_lo(UUID) RETURNS UUID LANGUAGE sql AS $f$
+    WITH RECURSIVE up AS (
+        SELECT id, parent_id, type, 0 AS d FROM storage_nodes WHERE id = $1
+        UNION ALL
+        SELECT p.id, p.parent_id, p.type, up.d + 1 FROM storage_nodes p JOIN up ON p.id = up.parent_id WHERE up.d < 50)
+    SELECT id FROM up WHERE type = 'lagerort' ORDER BY d LIMIT 1 $f$;
 DO $$
 DECLARE r RECORD; c RECORD; t UUID; cur UUID; was_ip BOOLEAN; has_store BOOLEAN;
 BEGIN
@@ -80,6 +103,12 @@ BEGIN
         has_store := EXISTS (SELECT 1 FROM bm_stores WHERE storage_node_id = r.id);
         -- zwei Terminal-Lager an einem Lagerort gibt es nicht
         CONTINUE WHEN has_store AND EXISTS (SELECT 1 FROM bm_stores WHERE storage_node_id = t);
+        -- Quelle und Ziel eines Terminal-Lagers dürfen nicht zusammenfallen (beide unter demselben Elternort): ein
+        -- Terminal-Lager bleibt, wenn sein Bezugslager am Ende derselbe Lagerort würde – und umgekehrt ein Bezugslager,
+        -- dessen Terminal-Lager am Ende dort läge.
+        CONTINUE WHEN has_store AND EXISTS (SELECT 1 FROM bm_stores WHERE storage_node_id = r.id AND source_node_id IS NOT NULL
+                                              AND pg_temp.bm_lo(source_node_id) = t);
+        CONTINUE WHEN EXISTS (SELECT 1 FROM bm_stores WHERE source_node_id = r.id AND pg_temp.bm_lo(storage_node_id) = t);
         SELECT issue_point INTO was_ip FROM storage_nodes WHERE id = t;
         UPDATE storage_nodes SET issue_point = true WHERE id = t;
         UPDATE bm_issues SET storage_node_id = t WHERE storage_node_id = r.id;

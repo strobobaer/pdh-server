@@ -255,7 +255,10 @@ func (h *Handler) BMPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if d.Tab == "bestand" && d.Stelle != "" {
-		h.bmScope(r, d.Stelle, "bm.issue")
+		if err := h.bmScope(r, d.Stelle, "bm.issue"); err != nil {
+			fail("ortsrechte der ausgabestelle", err)
+			d.Stelle, d.StelleLabel = "", "" // ohne geprüfte Ortsrechte nichts zeigen
+		}
 		ctx = r.Context()
 	}
 	switch d.Tab {
@@ -688,7 +691,10 @@ func (h *Handler) bmPrep(w http.ResponseWriter, r *http.Request, perm string) (a
 		http.Error(w, "Keine Berechtigung an dieser Ausgabestelle.", http.StatusForbidden)
 		return
 	}
-	h.bmScope(r, node, perm) // Unterorte ohne Recht nehmen keine Buchung an
+	if err := h.bmScope(r, node, perm); err != nil { // Unterorte ohne Recht nehmen keine Buchung an; ohne geprüfte Rechte keine Buchung
+		http.Error(w, "Die Rechte der Lagerorte konnten nicht geprüft werden. Bitte später erneut versuchen.", http.StatusServiceUnavailable)
+		return
+	}
 	a, aok := h.bmActor(r)
 	if !aok {
 		http.Error(w, "Die Betriebsmittelausgabe ist an diesem Terminal nicht freigeschaltet.", http.StatusForbidden)
@@ -763,21 +769,34 @@ func (h *Handler) BMBookWeb(kind inventory.BMKind) http.HandlerFunc {
 		}
 		tg := inventory.BMTarget{PersonID: person, Notes: truncateRunes(r.FormValue("notes"), 500)}
 		if kind == inventory.BMIssue {
-			switch {
-			case isUUIDString(kst):
-				var okKst bool
-				if err := h.db.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM cost_centers WHERE id = $1::uuid AND active)`, kst).Scan(&okKst); err != nil || !okKst {
-					fail(errors.New(tr(lang, "Die Kostenstelle gibt es nicht.")))
-					return
-				}
-				tg.CostCenterID = kst
-			}
 			if isUUIDString(anlage) {
 				if _, seen := infraPathByID(h.infraTreeFor(r))[anlage]; !seen {
 					fail(errors.New(tr(lang, "Die Anlage gibt es nicht.")))
 					return
 				}
 				tg.InfraID = anlage
+				// Die Kostenstelle kommt aus der Anlage (eigene, sonst die der übergeordneten): eine andere Wahl wird
+				// abgelehnt, nicht stillschweigend ersetzt. Hat die Anlage keine, bleibt die Handwahl.
+				cc, err := h.inv.InfraCostCenter(r.Context(), anlage)
+				if err != nil {
+					fail(err)
+					return
+				}
+				if cc != "" {
+					if isUUIDString(kst) && kst != cc {
+						fail(errors.New(tr(lang, "Die Kostenstelle passt nicht zur gewählten Anlage.")))
+						return
+					}
+					kst = cc
+				}
+			}
+			if isUUIDString(kst) {
+				var okKst bool
+				if err := h.db.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM cost_centers WHERE id = $1::uuid AND active)`, kst).Scan(&okKst); err != nil || !okKst {
+					fail(errors.New(tr(lang, "Die Kostenstelle gibt es nicht.")))
+					return
+				}
+				tg.CostCenterID = kst
 			}
 			if tg.CostCenterID == "" && tg.InfraID == "" {
 				fail(errors.New(tr(lang, "Bitte eine Kostenstelle oder eine Anlage wählen.")))
@@ -868,15 +887,31 @@ func (h *Handler) BMPointWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else {
+		// Zählen und Abschalten in einer Transaktion unter derselben Zeilensperre wie BMReserve (FOR SHARE):
+		// eine gleichzeitige Reservierung wird entweder gezählt oder lehnt die abgeschaltete Stelle ab.
+		tx, err := h.db.Begin(r.Context())
+		if err != nil {
+			bmBack(w, r, keep, "", err)
+			return
+		}
+		defer tx.Rollback(r.Context())
+		var lockedID string
+		if err := tx.QueryRow(r.Context(), `SELECT id::text FROM storage_nodes WHERE id = $1::uuid FOR UPDATE`, node).Scan(&lockedID); err != nil {
+			bmBack(w, r, keep, "", err)
+			return
+		}
 		// ein Terminal-Lager (Teil 2) hängt an seiner Bezugs-Ausgabestelle: erst dort lösen
 		var used int
-		_ = h.db.QueryRow(r.Context(), `SELECT COUNT(*) FROM bm_stores WHERE source_node_id = $1::uuid`, node).Scan(&used)
+		if err := tx.QueryRow(r.Context(), `SELECT COUNT(*) FROM bm_stores WHERE source_node_id = $1::uuid`, node).Scan(&used); err != nil {
+			bmBack(w, r, keep, "", err)
+			return
+		}
 		if used > 0 {
 			bmBack(w, r, keep, "", errors.New("Die Ausgabestelle ist Bezugslager eines Terminal-Lagers."))
 			return
 		}
 		var openRes int // offene Reservierungen liegen als Menge am Ort: erst abholen oder stornieren
-		if err := h.db.QueryRow(r.Context(), `SELECT COUNT(*) FROM bm_reservations WHERE storage_node_id = $1::uuid AND status = 'open'`, node).Scan(&openRes); err != nil {
+		if err := tx.QueryRow(r.Context(), `SELECT COUNT(*) FROM bm_reservations WHERE storage_node_id = $1::uuid AND status = 'open'`, node).Scan(&openRes); err != nil {
 			bmBack(w, r, keep, "", err)
 			return
 		}
@@ -884,7 +919,11 @@ func (h *Handler) BMPointWeb(w http.ResponseWriter, r *http.Request) {
 			bmBack(w, r, keep, "", errors.New(tr(h.requestLang(r), "Die Ausgabestelle hat noch offene Reservierungen. Bitte erst abholen oder stornieren.")))
 			return
 		}
-		if _, err := h.db.Exec(r.Context(), `UPDATE storage_nodes SET issue_point = false WHERE id = $1::uuid`, node); err != nil {
+		if _, err := tx.Exec(r.Context(), `UPDATE storage_nodes SET issue_point = false WHERE id = $1::uuid`, node); err != nil {
+			bmBack(w, r, keep, "", err)
+			return
+		}
+		if err := tx.Commit(r.Context()); err != nil {
 			bmBack(w, r, keep, "", err)
 			return
 		}

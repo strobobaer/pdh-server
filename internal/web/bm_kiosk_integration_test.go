@@ -329,9 +329,14 @@ func TestBMKioskCostCenterFromInfra(t *testing.T) {
 	if _, er := redirectMsg(t, k.post(k.issuer, "/bm/issue", issue, form(child, ""))); er != "" || lastCC() != ccP {
 		t.Errorf("geerbte Kostenstelle: err %q gebucht %s (erwartet %s)", er, lastCC(), ccP)
 	}
-	// Anlage geht vor der Handwahl
-	if _, er := redirectMsg(t, k.post(k.issuer, "/bm/issue", issue, form(own, k.kst))); er != "" || lastCC() != ccA {
-		t.Errorf("Anlage vor Handwahl: err %q gebucht %s", er, lastCC())
+	// die Kostenstelle kommt aus der Anlage: eine andere Wahl wird abgelehnt (nicht stillschweigend ersetzt) ...
+	beforeX := k.stock(k.partCons, k.pointA)
+	if _, er := redirectMsg(t, k.post(k.issuer, "/bm/issue", issue, form(own, k.kst))); !strings.Contains(er, "passt nicht zur gewählten Anlage") || k.stock(k.partCons, k.pointA) != beforeX {
+		t.Errorf("Anlage mit fremder Kostenstelle: err %q Bestand %v→%v", er, beforeX, k.stock(k.partCons, k.pointA))
+	}
+	// ... die zur Anlage passende Kostenstelle geht durch
+	if _, er := redirectMsg(t, k.post(k.issuer, "/bm/issue", issue, form(own, ccA))); er != "" || lastCC() != ccA {
+		t.Errorf("Anlage mit passender Kostenstelle: err %q gebucht %s", er, lastCC())
 	}
 	// Anlage ohne Kostenstelle in der ganzen Kette: die Ausgabe geht durch (ohne Kostenstelle) ...
 	bare := k.e.infra("BMK Leer ", k.deptA, "")

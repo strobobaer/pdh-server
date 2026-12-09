@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 
 	"pdh/internal/modules/inventory"
@@ -9,12 +10,12 @@ import (
 
 // bmExcluded: Unterorte der Ausgabestelle point (Lagerort), an denen die Person das Recht perm nicht hat. Ein Ort
 // ohne Recht schneidet seinen ganzen Zweig ab; die Ausgabestelle selbst ist über das Recht an ihr bereits geprüft.
-func (h *Handler) bmExcluded(r *http.Request, point, perm string) []string {
+func (h *Handler) bmExcluded(r *http.Request, point, perm string) ([]string, error) {
 	if point == "" || !isUUIDString(point) || h.db == nil {
-		return nil
+		return nil, nil
 	}
 	if h.hasPermEverywhere(r, perm) {
-		return nil
+		return nil, nil
 	}
 	rows, err := h.db.Query(r.Context(), `WITH RECURSIVE sub AS (
 			SELECT id, parent_id, 0 AS d FROM storage_nodes WHERE id = $1::uuid
@@ -22,16 +23,19 @@ func (h *Handler) bmExcluded(r *http.Request, point, perm string) []string {
 			SELECT c.id, c.parent_id, sub.d + 1 FROM storage_nodes c JOIN sub ON c.parent_id = sub.id WHERE c.active AND sub.d < 50)
 		SELECT id::text, COALESCE(parent_id::text, '') FROM sub WHERE id <> $1::uuid`, point)
 	if err != nil {
-		componentLog("bm").Error().Err(err).Msg("unterorte der ausgabestelle laden")
-		return nil // dieselbe Regel wie hasPermRec bei Datenbankfehler; die Buchung selbst scheitert dann ebenfalls
+		return nil, fmt.Errorf("unterorte der ausgabestelle laden: %w", err) // nie „keine Ausschlüsse“: der Aufrufer lehnt ab
 	}
 	defer rows.Close()
 	children := map[string][]string{}
 	for rows.Next() {
 		var id, parent string
-		if rows.Scan(&id, &parent) == nil {
-			children[parent] = append(children[parent], id)
+		if err := rows.Scan(&id, &parent); err != nil {
+			return nil, fmt.Errorf("unterorte der ausgabestelle lesen: %w", err)
 		}
+		children[parent] = append(children[parent], id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("unterorte der ausgabestelle lesen: %w", err)
 	}
 	var out []string
 	var walk func(id string)
@@ -45,15 +49,31 @@ func (h *Handler) bmExcluded(r *http.Request, point, perm string) []string {
 		}
 	}
 	walk(point)
-	return out
+	return out, nil
 }
 
-// bmExclCtx: Anfrage-Kontext mit den ausgeschlossenen Unterorten (siehe bmExcluded).
-func (h *Handler) bmExclCtx(r *http.Request, point, perm string) context.Context {
-	return inventory.WithBMExcluded(r.Context(), h.bmExcluded(r, point, perm))
+// bmExclCtx: Anfrage-Kontext mit den ausgeschlossenen Unterorten (siehe bmExcluded) und der Rechteprüfung, die der
+// Buchungskern in der Transaktion für jeden tatsächlich belasteten Ort wiederholt (verschobene Orte, siehe
+// inventory.WithBMNodeGuard). Ein Fehler beim Laden liefert keinen Kontext: der Aufrufer muss ablehnen.
+func (h *Handler) bmExclCtx(r *http.Request, point, perm string) (context.Context, error) {
+	ex, err := h.bmExcluded(r, point, perm)
+	if err != nil {
+		return nil, err
+	}
+	ctx := inventory.WithBMExcluded(r.Context(), ex)
+	return inventory.WithBMNodeGuard(ctx, func(_ context.Context, node string) (bool, error) {
+		return h.hasPermRec(r, perm, "storage", node), nil
+	}), nil
 }
 
-// bmScope hängt die Ausschlüsse an die Anfrage selbst, damit alle folgenden Abfragen sie nutzen.
-func (h *Handler) bmScope(r *http.Request, point, perm string) {
-	*r = *r.WithContext(h.bmExclCtx(r, point, perm))
+// bmScope hängt die Ausschlüsse an die Anfrage selbst, damit alle folgenden Abfragen sie nutzen. Bei einem Fehler
+// bleibt die Anfrage unverändert und der Fehler wird zurückgegeben (nie „keine Einschränkung“).
+func (h *Handler) bmScope(r *http.Request, point, perm string) error {
+	ctx, err := h.bmExclCtx(r, point, perm)
+	if err != nil {
+		componentLog("bm").Error().Err(err).Msg("ortsrechte der ausgabestelle")
+		return err
+	}
+	*r = *r.WithContext(ctx)
+	return nil
 }

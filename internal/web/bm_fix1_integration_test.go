@@ -311,6 +311,11 @@ func TestBMFix1MigrationWholeTwiceAndGuards(t *testing.T) {
 	if _, er := redirectMsg(t, k.post(k.orderer, "/bm/reserve", k.h.BMReserveWeb, k.reserveForm(k.pointA, k.partCons, "1"))); er != "" {
 		t.Fatal(er)
 	}
+	var bmRows int // die Ansicht kennt die Reservierung der Ausgabestelle (Art „bm“)
+	_ = e.pool.QueryRow(e.ctx, `SELECT COUNT(*) FROM spare_part_reservations WHERE kind = 'bm' AND part_id = $1::uuid`, k.partCons).Scan(&bmRows)
+	if bmRows != 1 {
+		t.Errorf("Ansicht spare_part_reservations zählt %d Reservierungen der Art bm (erwartet 1)", bmRows)
+	}
 	if _, err := e.pool.Exec(e.ctx, `DELETE FROM storage_nodes WHERE id = $1::uuid`, k.pointA); err == nil {
 		t.Error("Lagerort mit Reservierung ließ sich löschen (Fremdschlüssel müsste beschränken)")
 	}

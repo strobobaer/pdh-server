@@ -133,7 +133,7 @@ func (s *Service) BMReserve(ctx context.Context, items []BMItem, personID string
 		var isPoint, isLoc, active bool
 		var partNo string
 		err := tx.QueryRow(ctx, `SELECT n.issue_point AND n.active, n.type = 'lagerort', sp.active, sp.part_number
-			FROM storage_nodes n, spare_parts sp WHERE n.id = $1 AND sp.id = $2`, it.NodeID, it.PartID).Scan(&isPoint, &isLoc, &active, &partNo)
+			FROM storage_nodes n, spare_parts sp WHERE n.id = $1 AND sp.id = $2 FOR SHARE OF n`, it.NodeID, it.PartID).Scan(&isPoint, &isLoc, &active, &partNo) // geteilte Sperre: „Ausgabestelle abschalten“ wartet darauf (FOR UPDATE)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, fmt.Errorf("Position %d: Teil oder Ausgabestelle nicht gefunden", i+1)
 		}

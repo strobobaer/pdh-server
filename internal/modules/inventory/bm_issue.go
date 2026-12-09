@@ -205,6 +205,10 @@ func (s *Service) BMBook(ctx context.Context, kind BMKind, items []BMItem, tg BM
 		pick := bmPick{Mode: "out", Point: it.NodeID, Part: it.PartID, Requested: it.BookNodeID, Prefer: pickNode, Qty: it.Qty}
 		if kind == BMReturn {
 			pick.Mode, pick.Person, pick.CostCenter, pick.Infra = "in", tg.PersonID, it.CostCenterID, it.InfraID
+			// die Ausgaben der Person dürfen sich bis zum Ende der Buchung nicht ändern (Orte der Rückgabe, offene Menge)
+			if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, "bm:"+tg.PersonID+":"+it.PartID); err != nil {
+				return nil, err
+			}
 		}
 		allocs, err := bmPickNodes(ctx, tx, pick)
 		if err != nil {
@@ -226,9 +230,6 @@ func (s *Service) BMBook(ctx context.Context, kind BMKind, items []BMItem, tg BM
 			}
 			if it.CostCenterID == "" && it.InfraID == "" {
 				return nil, fail(errors.New("Bitte den Verwendungsort der Ausgabe wählen (Kostenstelle oder Anlage)"))
-			}
-			if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, "bm:"+tg.PersonID+":"+it.PartID); err != nil {
-				return nil, err
 			}
 			// Offene Menge je Ausgabestelle, Person, Teil und Verwendungsort; die Rückgabe zehrt die
 			// ältesten Ausgaben dieser Stelle und dieses Verwendungsorts auf und kostet deren Preis.

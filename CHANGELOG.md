@@ -26,6 +26,15 @@ im Kapitel „Versionen & Updates“ an.
 - Eine Anlage ohne hinterlegte Kostenstelle genügt für die Ausgabe; die Kostenstelle ist dann freiwillig. Die Fehlermeldung kommt nur noch, wenn weder Anlage noch Kostenstelle gewählt sind.
 - Die alten Reiter „Ausgabe“ und „Rückgabe“ der Betriebsmittelausgabe sind in den neuen Ablauf übergegangen; das Terminal zeigt denselben Ablauf mit seinem eigenen Lager.
 
+### Behoben
+- Betriebsmittelausgabe, Rückgabe: Das Teil geht nur noch an die Orte zurück, an denen es ausgegeben wurde (älteste Ausgabe zuerst, je Ort höchstens die dort ausgegebene Menge) – und nur an aktive Orte, an denen du buchen darfst. Gibt es keinen solchen Ort, lehnt PDH mit einer klaren Meldung ab, statt ins Hauptlager zu buchen.
+- Betriebsmittelausgabe: Können die Rechte der Lagerorte nicht geprüft werden, wird die Buchung abgelehnt, statt alle Orte freizugeben. Ein Ort, der erst nach der Rechteprüfung unter die Ausgabestelle verschoben wird, wird nicht mehr belastet.
+- Betriebsmittelausgabe: Wer für andere reserviert, braucht auch an dem Lagerort, an dem wirklich gebucht wird, das Ausgaberecht; „Ausgabestelle aufheben“ und gleichzeitiges Reservieren schließen sich jetzt gegenseitig aus.
+- Betriebsmittelausgabe, Schritt 3: Die Kostenstelle kommt aus der Anlage; eine andere Kostenstelle zur gewählten Anlage wird abgelehnt. Ist die Anlage der letzten Ausgabe für dich nicht sichtbar, wird auch ihre Kostenstelle nicht vorbelegt.
+
+### Sicherheit
+- Reservierungen der Betriebsmittelausgabe können nicht mehr mit ihrem Teil oder Lagerort gelöscht werden (Fremdschlüssel beschränken statt zu löschen); beim Umstellen alter Ausgabestellen bleiben Terminal-Lager und Bezugslager getrennt.
+
 ## [0.82.136] – 2026-12-09
 
 ### Neu

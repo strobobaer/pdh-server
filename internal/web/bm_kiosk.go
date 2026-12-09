@@ -215,7 +215,10 @@ func (h *Handler) bmKioskLoad(r *http.Request, d *BMData, canIssue, canOrder boo
 	}
 	k.ModeLabel = bmModes[k.Mode]
 	if k.Mode != "" { // Unterorte ohne Recht zählen nicht (Bestand, Ortswahl, Buchung)
-		h.bmScope(r, d.Stelle, bmKioskPerm(k.Mode))
+		if err := h.bmScope(r, d.Stelle, bmKioskPerm(k.Mode)); err != nil {
+			fail("ortsrechte der ausgabestelle", err)
+			k.Mode, k.ModeLabel = "", "" // ohne geprüfte Ortsrechte keine Buchungsansicht
+		}
 		ctx = r.Context()
 	}
 	k.Step = "1"
@@ -514,7 +517,9 @@ func (h *Handler) bmKioskStep3(r *http.Request, d *BMData, k *bmKiosk, fail func
 		d.Anlagen = h.bmAnlagen(r)
 		k.Anlage, k.Kst = strings.ToLower(q.Get("anlage")), strings.ToLower(q.Get("kst"))
 		k.TargetChecked = q.Get("ziel") != "" || q.Get("err") != ""
+		fromLast := false
 		if d.Person != "" && q.Get("ziel") == "" && k.Anlage == "" && k.Kst == "" { // letzte Wahl dieser Person
+			fromLast = true
 			_ = h.db.QueryRow(ctx, `SELECT COALESCE(cost_center_id::text, ''), COALESCE(infrastructure_id::text, '') FROM bm_issues
 				WHERE person_id = $1::uuid AND kind = 'issue' ORDER BY created_at DESC LIMIT 1`, d.Person).Scan(&k.Kst, &k.Anlage)
 		}
@@ -528,6 +533,9 @@ func (h *Handler) bmKioskStep3(r *http.Request, d *BMData, k *bmKiosk, fail func
 			}
 			if !seen {
 				k.Anlage = ""
+				if fromLast { // die Kostenstelle gehörte zu dieser Anlage: auch sie nicht vorbelegen
+					k.Kst = ""
+				}
 			}
 		}
 		if isUUIDString(k.Anlage) {
@@ -690,6 +698,12 @@ func (h *Handler) BMReserveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if person != actor && !h.hasPermRec(r, "bm.issue", "storage", node) { // für andere nur mit Ausgaberecht an der Stelle
 		person = actor
+	}
+	if person != actor { // für andere reservieren: am belasteten Unterort gilt dasselbe Recht wie an der Stelle (bm.issue)
+		if err := h.bmScope(r, node, "bm.issue"); err != nil {
+			http.Error(w, "Die Rechte der Lagerorte konnten nicht geprüft werden. Bitte später erneut versuchen.", http.StatusServiceUnavailable)
+			return
+		}
 	}
 	fail := func(err error) { bmBack(w, r, keep, "", err) }
 	once, err := bmOnce(r)
