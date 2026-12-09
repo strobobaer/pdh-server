@@ -100,6 +100,7 @@ type config struct {
 	Timeout            time.Duration
 	Mix                []weighted
 	SSE                bool
+	Material           bool // Material buchen/reservieren – nur im Labor (siehe materialAllowed)
 }
 
 // worker: ein simulierter Benutzer.

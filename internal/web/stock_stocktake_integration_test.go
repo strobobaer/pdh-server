@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"pdh/internal/modules/inventory"
+	"pdh/pkg/testdb"
 )
 
 // stWeb: die Seiten hinter der Rechte-Sperre wie im Programm.
@@ -78,10 +79,7 @@ func (x *stWeb) create(uid, loc string) string {
 	}
 	x.t.Cleanup(func() { // vor den Benutzern (person): Inventur und Buchungen verweisen auf sie
 		sid := strings.TrimPrefix(path, "/inventory/stocktake/")
-		for _, q := range []string{`DELETE FROM stock_movements WHERE storage_node_id IN (SELECT storage_node_id FROM inventory_session_items WHERE session_id = $1::uuid)`,
-			`DELETE FROM inventory_sessions WHERE id = $1::uuid`} {
-			_, _ = x.pool.Exec(context.Background(), q, sid)
-		}
+		_ = testdb.PurgeStock(context.Background(), x.pool, testdb.Scope{Sessions: []string{sid}, SessionNodes: []string{sid}})
 	})
 	return path
 }

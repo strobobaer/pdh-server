@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"pdh/pkg/testdb"
 	"sort"
 	"strings"
 	"sync"
@@ -123,7 +124,7 @@ func (e *matEnv) recordBy(k matKind, infra, assignee, by string) string {
 	e.t.Cleanup(func() { // vor Teilen, Orten und Personen
 		bg := context.Background()
 		_, _ = e.pool.Exec(bg, `UPDATE `+k.pending+` SET reserved = false WHERE `+k.ref+` = $1::uuid`, id)
-		_, _ = e.pool.Exec(bg, `DELETE FROM stock_movements WHERE part_id = ANY($1::uuid[])`, e.parts)
+		_ = testdb.PurgeStock(bg, e.pool, testdb.Scope{Parts: e.parts})
 		_, _ = e.pool.Exec(bg, `DELETE FROM record_history WHERE ref_id = $1::uuid`, id)
 		_, _ = e.pool.Exec(bg, `DELETE FROM `+k.table+` WHERE id = $1::uuid`, id)
 	})
@@ -698,7 +699,7 @@ func TestMaterialTokenTerminal(t *testing.T) {
 	node, p := s.node("TT-Ort ", "lagerort", "", ""), s.part("TT-Teil ", "")
 	t.Cleanup(func() {
 		bg := context.Background()
-		_, _ = v.e.pool.Exec(bg, `DELETE FROM stock_movements WHERE part_id = $1::uuid`, p)
+		_ = testdb.PurgeStock(bg, v.e.pool, testdb.Scope{Parts: []string{p}})
 		_, _ = v.e.pool.Exec(bg, `DELETE FROM spare_parts WHERE id = $1::uuid`, p)
 		_, _ = v.e.pool.Exec(bg, `DELETE FROM storage_nodes WHERE id = $1::uuid`, node)
 	})

@@ -10,6 +10,7 @@ import (
 	"encoding/csv"
 	"net/http"
 	"net/http/httptest"
+	"pdh/pkg/testdb"
 	"sort"
 	"strings"
 	"testing"
@@ -50,15 +51,16 @@ func TestBausteinListeMovementsScope(t *testing.T) {
 	node := e.id(`INSERT INTO storage_nodes (name, type, created_by) VALUES ('Regal BL'||$1::text, 'regal', $2::uuid) RETURNING id::text`, e.sfx, other)
 	t.Cleanup(func() {
 		bg := context.Background()
-		_, _ = e.pool.Exec(bg, `DELETE FROM stock_movements WHERE part_id = $1::uuid`, part)
+		_ = testdb.PurgeStock(bg, e.pool, testdb.Scope{Parts: []string{part}})
 		_, _ = e.pool.Exec(bg, `DELETE FROM spare_parts WHERE id = $1::uuid`, part)
 		_, _ = e.pool.Exec(bg, `DELETE FROM storage_nodes WHERE id = $1::uuid`, node)
 	})
-	move := func(by, typ, infra, ago string) string {
-		return e.id(`INSERT INTO stock_movements (part_id, type, qty, qty_before, qty_after, storage_node_id, infrastructure_id, reference, created_by, created_at)
-			VALUES ($1::uuid, $2::stock_movement_type, 1, 5, 4, $3::uuid, NULLIF($4,'')::uuid, 'BL-Test', $5::uuid, NOW() - $6::interval) RETURNING id::text`,
-			part, typ, node, infra, by, ago)
+	moveT := func(by, typ, infra, ago, transfer string) string {
+		return e.id(`INSERT INTO stock_movements (part_id, type, qty, qty_before, qty_after, storage_node_id, infrastructure_id, reference, created_by, created_at, transfer_id)
+			VALUES ($1::uuid, $2::stock_movement_type, 1, 5, 4, $3::uuid, NULLIF($4,'')::uuid, 'BL-Test', $5::uuid, NOW() - $6::interval, NULLIF($7,'')::uuid) RETURNING id::text`,
+			part, typ, node, infra, by, ago, transfer)
 	}
+	move := func(by, typ, infra, ago string) string { return moveT(by, typ, infra, ago, "") }
 	mA := move(other, "out", infraA, "1 hour")
 	mSub := move(other, "out", subA, "2 hours")
 	mB := move(other, "out", infraB, "3 hours")
@@ -104,12 +106,12 @@ func TestBausteinListeMovementsScope(t *testing.T) {
 	eq("Anlage A mit Unteranlagen (auch über den Vorgang)", load(boss, "anlage="+infraA), set(mA, mSub, mFault))
 	// Umbuchung (0.82.103): beide Seiten unter „Umlagerung“, die Zielseite nicht unter „Zugang“;
 	// eine alte einseitige Umlagerung ohne transfer_id bleibt dort
-	mFrom, mTo, mOldTr := move(other, "transfer", "", "50 minutes"), move(other, "in", "", "50 minutes"), move(other, "transfer", "", "55 minutes")
-	e.exec(`UPDATE stock_movements SET transfer_id = pdh_uuid_v7() WHERE id = ANY($1::uuid[])`, []string{mFrom, mTo})
+	tr := e.id(`SELECT pdh_uuid_v7()::text`)
+	mFrom, mTo, mOldTr := moveT(other, "transfer", "", "50 minutes", tr), moveT(other, "in", "", "50 minutes", tr), move(other, "transfer", "", "55 minutes")
 	eq("Reiter Umlagerung", load(boss, "art=transfer"), set(mFrom, mTo, mOldTr))
 	eq("Reiter Zugang ohne Umbuchungen", load(boss, "art=in"), set(mFree, mOwn))
 	eq("Umlagerung in der Abteilung: nur eigene ohne Anlage", load(lead, "art=transfer"), nil)
-	e.exec(`DELETE FROM stock_movements WHERE id = ANY($1::uuid[])`, []string{mFrom, mTo, mOldTr})
+	_ = testdb.PurgeStock(e.ctx, e.pool, testdb.Scope{Movements: []string{mFrom, mTo, mOldTr}})
 	eq("ohne Vorgang", load(boss, "vorgang=none"), set(mA, mSub, mB, mFree, mOwn))
 	eq("Vorgang Störung", load(boss, "vorgang=fault"), set(mFault))
 	eq("freier Zeitraum", load(boss, "von="+listToday().AddDate(0, 0, -41).Format("2006-01-02")), set(mA, mSub, mB, mFree, mOwn, mFault, mOld))

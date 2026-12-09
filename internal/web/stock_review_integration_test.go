@@ -6,6 +6,7 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -18,6 +19,7 @@ import (
 
 	"pdh/internal/core/users"
 	"pdh/internal/modules/inventory"
+	"pdh/pkg/testdb"
 )
 
 // Schnittstelle: Unterort nur mit inventory.create in der Abteilung des Elternknotens,
@@ -116,7 +118,7 @@ func TestStocktakeBookPartRule(t *testing.T) {
 		t.Fatalf("Inventur ohne Zeile des Teils: %s", w.Body.String())
 	}
 	t.Cleanup(func() {
-		e.exec(`UPDATE inventory_sessions SET status = 'cancelled' WHERE id = $1::uuid AND status = 'open'`, sid)
+		_ = testdb.PurgeStock(context.Background(), e.pool, testdb.Scope{Sessions: []string{sid}, SessionNodes: []string{sid}})
 	})
 	if w := call(ih.SubmitStocktakeCounts, "/stocktake/{sessionID}/count", "/stocktake/"+sid+"/count", map[string]any{"items": counts}); w.Code != http.StatusOK {
 		t.Fatalf("zählen: HTTP %d %s", w.Code, w.Body.String())

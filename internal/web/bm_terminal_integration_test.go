@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"pdh/pkg/testdb"
 	"strings"
 	"testing"
 
@@ -22,7 +23,7 @@ func TestBMTerminalStore(t *testing.T) {
 	t.Cleanup(func() {
 		_, _ = e.pool.Exec(e.ctx, `UPDATE terminal_settings SET bm_node_id = NULL WHERE bm_node_id = $1::uuid`, store)
 		_, _ = e.pool.Exec(e.ctx, `DELETE FROM bm_issues WHERE storage_node_id = $1::uuid`, store)
-		_, _ = e.pool.Exec(e.ctx, `DELETE FROM stock_movements WHERE storage_node_id = $1::uuid`, store)
+		_ = testdb.PurgeStock(e.ctx, e.pool, testdb.Scope{Nodes: []string{store}})
 		_, _ = e.pool.Exec(e.ctx, `DELETE FROM spare_part_stock WHERE storage_node_id = $1::uuid`, store)
 		_, _ = e.pool.Exec(e.ctx, `DELETE FROM storage_part_levels WHERE storage_node_id = $1::uuid`, store)
 		_, _ = e.pool.Exec(e.ctx, `DELETE FROM bm_stores WHERE storage_node_id = $1::uuid`, store)

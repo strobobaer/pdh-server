@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"pdh/pkg/testdb"
 	"strings"
 	"testing"
 	"time"
@@ -86,7 +87,7 @@ func (e *rrEnv) record(kind string) (id, res string) {
 			col = "task_id"
 		}
 		_, _ = e.pool.Exec(bg, `UPDATE `+kind+`_pending_parts SET reserved = false WHERE `+col+` = $1::uuid`, id)
-		_, _ = e.pool.Exec(bg, `DELETE FROM stock_movements WHERE part_id = $1::uuid`, e.part)
+		_ = testdb.PurgeStock(bg, e.pool, testdb.Scope{Parts: []string{e.part}})
 		_, _ = e.pool.Exec(bg, `DELETE FROM record_history WHERE ref_id = $1::uuid`, id)
 		_, _ = e.pool.Exec(bg, `DELETE FROM `+table+` WHERE id = $1::uuid`, id)
 	})

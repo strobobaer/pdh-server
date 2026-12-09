@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"pdh/pkg/testdb"
 	"regexp"
 	"slices"
 	"sort"
@@ -44,7 +45,7 @@ func newMREnv(t *testing.T) *mrEnv {
 	var bookers []string
 	t.Cleanup(func() { // die Buchenden gehen erst, wenn ihre Bewegungen weg sind
 		bg := context.Background()
-		_, _ = a.pool.Exec(bg, `DELETE FROM stock_movements WHERE part_id = $1::uuid`, e.part)
+		_ = testdb.PurgeStock(bg, a.pool, testdb.Scope{Parts: []string{e.part}})
 		_, _ = a.pool.Exec(bg, `DELETE FROM users WHERE id = ANY($1::uuid[])`, bookers)
 	})
 	e.plantName = "MR-ANLAGE " + a.sfx

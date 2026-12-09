@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"pdh/pkg/testdb"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -211,7 +212,7 @@ func TestBMCardHolderIsRecipient(t *testing.T) {
 		_, _ = e.pool.Exec(bg, `DELETE FROM terminal_card_sessions WHERE terminal_user_id = $1::uuid`, term)
 		_, _ = e.pool.Exec(bg, `UPDATE terminal_settings SET bm_node_id = NULL WHERE bm_node_id = $1::uuid`, store)
 		_, _ = e.pool.Exec(bg, `DELETE FROM bm_issues WHERE storage_node_id = $1::uuid`, store)
-		_, _ = e.pool.Exec(bg, `DELETE FROM stock_movements WHERE storage_node_id = $1::uuid`, store)
+		_ = testdb.PurgeStock(bg, e.pool, testdb.Scope{Nodes: []string{store}})
 		_, _ = e.pool.Exec(bg, `DELETE FROM spare_part_stock WHERE storage_node_id = $1::uuid`, store)
 		_, _ = e.pool.Exec(bg, `DELETE FROM bm_stores WHERE storage_node_id = $1::uuid`, store)
 		_, _ = e.pool.Exec(bg, `DELETE FROM storage_nodes WHERE id = $1::uuid`, store)

@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"pdh/pkg/testdb"
 	"strings"
 	"testing"
 	"time"
@@ -98,10 +99,7 @@ func (a *stAPI) start(uid, from, to string) (string, []*inventory.StocktakeItem)
 	}
 	a.must(json.Unmarshal(w.Body.Bytes(), &res))
 	a.t.Cleanup(func() { // vor den Benutzern (person): Inventur und Buchungen verweisen auf sie
-		for _, q := range []string{`DELETE FROM stock_movements WHERE storage_node_id IN (SELECT storage_node_id FROM inventory_session_items WHERE session_id = $1::uuid)`,
-			`DELETE FROM inventory_sessions WHERE id = $1::uuid`} {
-			_, _ = a.pool.Exec(context.Background(), q, res.Data.Session.ID)
-		}
+		_ = testdb.PurgeStock(context.Background(), a.pool, testdb.Scope{Sessions: []string{res.Data.Session.ID}, SessionNodes: []string{res.Data.Session.ID}})
 	})
 	return res.Data.Session.ID, res.Data.Items
 }
@@ -413,7 +411,7 @@ func TestInventoryBookAPIChain(t *testing.T) {
 	viewer := a.person("ibvw", "inventory.view")
 	term := a.terminal("ibterm")
 	t.Cleanup(func() { // vor den Benutzern: die Buchungen verweisen auf sie
-		_, _ = a.pool.Exec(context.Background(), `DELETE FROM stock_movements WHERE part_id = $1::uuid`, p)
+		_ = testdb.PurgeStock(context.Background(), a.pool, testdb.Scope{Parts: []string{p}})
 	})
 	a.warm()
 	body := func(typ string, qty float64, extra ...string) map[string]any {
@@ -530,7 +528,7 @@ func TestStocktakeForeignParts(t *testing.T) {
 	}
 	a.must(json.Unmarshal(w.Body.Bytes(), &res))
 	sid := res.Data.Session.ID
-	t.Cleanup(func() { a.exec(`DELETE FROM inventory_sessions WHERE id = $1::uuid`, sid) })
+	t.Cleanup(func() { _ = testdb.PurgeStock(context.Background(), a.pool, testdb.Scope{Sessions: []string{sid}}) })
 	check("Schnittstelle, anlegen", w.Body.String(), true)
 	check("Schnittstelle, öffnen", a.call(anna, "GET", "/"+sid, nil).Body.String(), true)
 	check("Schnittstelle, Recht überall", a.call(chef, "GET", "/"+sid, nil).Body.String(), false)

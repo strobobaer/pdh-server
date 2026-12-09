@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"pdh/pkg/testdb"
 	"sort"
 	"strings"
 	"testing"
@@ -55,9 +56,7 @@ func newSREnv(t *testing.T) *srEnv {
 		infra:   infrastructure.NewService(infrastructure.NewRepository(s.pool))}
 	t.Cleanup(func() { // vor den Teilen (stockEnv): Bewegungen und Inventuren der Testteile und -orte
 		bg := context.Background()
-		_, _ = s.pool.Exec(bg, `DELETE FROM stock_movements WHERE part_id = ANY($1::uuid[]) OR storage_node_id = ANY($2::uuid[])`, s.parts, s.nodes)
-		_, _ = s.pool.Exec(bg, `DELETE FROM inventory_session_items WHERE storage_node_id = ANY($1::uuid[])`, s.nodes)
-		_, _ = s.pool.Exec(bg, `DELETE FROM inventory_sessions WHERE from_node_id = ANY($1::uuid[])`, s.nodes)
+		_ = testdb.PurgeStock(bg, s.pool, testdb.Scope{Parts: s.parts, Nodes: s.nodes})
 		_, _ = s.pool.Exec(bg, `DELETE FROM record_history WHERE ref_type = 'storage' AND ref_id = ANY($1::uuid[])`, s.nodes)
 		_, _ = s.pool.Exec(bg, `UPDATE spare_parts SET infrastructure_id = NULL WHERE id = ANY($1::uuid[])`, s.parts)
 		_, _ = s.pool.Exec(bg, `DELETE FROM infrastructure WHERE id = ANY($1::uuid[])`, e.plants)

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"maps"
 	"math"
+	"pdh/pkg/testdb"
 	"slices"
 	"strings"
 	"testing"
@@ -33,7 +34,7 @@ func (e *lockEnv) stocktake(t *testing.T, from, to string) (string, []*Stocktake
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { // vor den Testteilen (addPart): die Zeilen verweisen auf sie
-		_, _ = e.pool.Exec(context.Background(), `DELETE FROM inventory_sessions WHERE id = $1::uuid`, s.ID)
+		_ = testdb.PurgeStock(context.Background(), e.pool, testdb.Scope{Sessions: []string{s.ID}})
 	})
 	return s.ID, e.items(t, s.ID)
 }
@@ -630,7 +631,7 @@ func TestStocktakeInnerNodes(t *testing.T) {
 		}
 		t.Cleanup(func() {
 			bg := context.Background()
-			_, _ = e.pool.Exec(bg, `DELETE FROM stock_movements WHERE storage_node_id = $1::uuid`, id)
+			_ = testdb.PurgeStock(bg, e.pool, testdb.Scope{Nodes: []string{id}})
 			_, _ = e.pool.Exec(bg, `DELETE FROM spare_part_stock WHERE storage_node_id = $1::uuid`, id)
 			_, _ = e.pool.Exec(bg, `DELETE FROM storage_nodes WHERE id = $1::uuid`, id)
 		})
@@ -815,7 +816,7 @@ func TestStocktakeCreateChecked(t *testing.T) {
 		}
 		if n := e.num(t, `SELECT COUNT(*)::float8 FROM inventory_sessions WHERE created_by = $1::uuid`, e.uid); n != 0 {
 			t.Errorf("%s: trotzdem angelegt", c.name)
-			_, _ = e.pool.Exec(ctx, `DELETE FROM inventory_sessions WHERE created_by = $1::uuid`, e.uid)
+			_ = testdb.PurgeStock(ctx, e.pool, testdb.Scope{SessionsBy: e.uid})
 		}
 		if _, err := e.pool.Exec(ctx, c.undo, e.n1, e.n2, e.parent); err != nil {
 			t.Fatal(err)

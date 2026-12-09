@@ -7,6 +7,7 @@ package inventory
 
 import (
 	"context"
+	"pdh/pkg/testdb"
 	"strings"
 	"testing"
 	"time"
@@ -23,7 +24,7 @@ func (e *lockEnv) task(t *testing.T) string {
 	t.Cleanup(func() {
 		bg := context.Background()
 		_, _ = e.pool.Exec(bg, `UPDATE task_pending_parts SET reserved = false WHERE task_id = $1::uuid`, id)
-		_, _ = e.pool.Exec(bg, `DELETE FROM stock_movements WHERE task_id = $1::uuid`, id)
+		_ = testdb.PurgeStock(bg, e.pool, testdb.Scope{Tasks: []string{id}})
 		_, _ = e.pool.Exec(bg, `DELETE FROM tasks WHERE id = $1::uuid`, id)
 	})
 	return id

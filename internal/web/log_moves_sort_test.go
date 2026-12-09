@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"net/http/httptest"
+	"pdh/pkg/testdb"
 	"strings"
 	"testing"
 
@@ -15,7 +16,7 @@ func TestMovesSort(t *testing.T) {
 	anna, bert := e.user("Anna", "Alpha"), e.user("Bert", "Beta")
 	part := e.row("spare_parts", `INSERT INTO spare_parts (part_number, name, created_by) VALUES ($2, 'S-Teil', $1::uuid) RETURNING id::text`, anna.ID, "S"+e.sfx)
 	e.t.Cleanup(func() {
-		_, _ = e.pool.Exec(context.Background(), `DELETE FROM stock_movements WHERE part_id = $1::uuid`, part)
+		_ = testdb.PurgeStock(context.Background(), e.pool, testdb.Scope{Parts: []string{part}})
 	})
 	for i, m := range []struct {
 		ref, typ string

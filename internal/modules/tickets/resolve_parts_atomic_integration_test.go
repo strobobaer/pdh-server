@@ -9,6 +9,7 @@ package tickets
 import (
 	"context"
 	"os"
+	"pdh/pkg/testdb"
 	"strings"
 	"testing"
 	"time"
@@ -57,11 +58,11 @@ func TestResolvePartsAtomicIntegration(t *testing.T) {
 	t.Cleanup(func() {
 		bg := context.Background()
 		if session != "" {
-			_, _ = pool.Exec(bg, `DELETE FROM inventory_sessions WHERE id = $1::uuid`, session)
+			_ = testdb.PurgeStock(bg, pool, testdb.Scope{Sessions: []string{session}})
 		}
 		_, _ = pool.Exec(bg, `DELETE FROM record_history WHERE ref_id = $1::uuid`, f)
 		_, _ = pool.Exec(bg, `DELETE FROM ticket_pending_parts WHERE ticket_id = $1::uuid`, f)
-		_, _ = pool.Exec(bg, `DELETE FROM stock_movements WHERE part_id = $1::uuid`, part)
+		_ = testdb.PurgeStock(bg, pool, testdb.Scope{Parts: []string{part}})
 		_, _ = pool.Exec(bg, `DELETE FROM tickets WHERE id = $1::uuid`, f)
 		_, _ = pool.Exec(bg, `DELETE FROM spare_part_stock WHERE part_id = $1::uuid`, part)
 		_, _ = pool.Exec(bg, `DELETE FROM spare_parts WHERE id = $1::uuid`, part)
@@ -108,7 +109,7 @@ func TestResolvePartsAtomicIntegration(t *testing.T) {
 	}
 
 	// Sperre weg: derselbe Abschluss gelingt, beide Teile einmal gebucht
-	_, err = pool.Exec(ctx, `DELETE FROM inventory_sessions WHERE id = $1::uuid`, session)
+	err = testdb.PurgeStock(ctx, pool, testdb.Scope{Sessions: []string{session}})
 	must(err)
 	session = ""
 	must(svc.Resolve(ctx, f, "Lösung", "Verschleiß", uid, false))
