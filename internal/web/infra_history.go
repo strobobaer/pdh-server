@@ -494,6 +494,7 @@ type InfraHistoryEntry struct {
 	QtyLabel    string
 	Pinned      bool
 	CanEdit     bool
+	Guest       bool
 }
 
 // InfraPartUsage ist eine Zeile der Ersatzteil-Auswertung einer Anlage.
@@ -773,6 +774,15 @@ func (h *Handler) loadInfraHistoryFor(ctx context.Context, r *http.Request, infr
 		return nil, err
 	}
 	lrows.Close()
+	// Meldungen von Gästen über den Leitstand-Link: Autor "Gast" mit Kennzeichen.
+	if guests := h.infraGuestActions(ctx, res.Entries); len(guests) > 0 {
+		for i := range res.Entries {
+			if guests[res.Entries[i].ID] {
+				res.Entries[i].Guest = true
+				res.Entries[i].Author = "Gast"
+			}
+		}
+	}
 	if limit <= 0 {
 		return res, nil
 	}

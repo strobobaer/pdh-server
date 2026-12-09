@@ -1,6 +1,7 @@
 package web
 
 import (
+	"pdh/internal/core/rowtag"
 	"context"
 	"errors"
 	"fmt"
@@ -166,7 +167,7 @@ func (h *Handler) feedAdd(w http.ResponseWriter, r *http.Request, guest bool) {
 			refuse(http.StatusTooManyRequests, "Zu viele Meldungen – bitte kurz warten.", raw, art)
 			return
 		}
-		uid = pdhSystemUserID
+		uid = pdhGuestUserID
 		log.Info().Str("absender", ip).Str("art", art).Str("datensatz", id).Msg("Meldung über Link ohne Anmeldung")
 	} else if h.feedDevice(r) {
 		if art == "cause" || art == "resolution" {
@@ -187,6 +188,9 @@ func (h *Handler) feedAdd(w http.ResponseWriter, r *http.Request, guest bool) {
 		text += " – " + via
 	}
 	ctx := r.Context()
+	if guest { // Herkunft wandert im Kontext bis in den INSERT: dieselbe Anweisung wie die Meldung
+		ctx = rowtag.WithOrigin(ctx, feedOriginGuest)
+	}
 	var werr error
 	switch art {
 	case "comment":
@@ -202,7 +206,7 @@ func (h *Handler) feedAdd(w http.ResponseWriter, r *http.Request, guest bool) {
 		// direkt in die Kommentartabelle: Vorgang gesperrt, offen und nicht archiviert (Wettlauf mit
 		// dem Archivieren und dem Abschluss zwischen Prüfung und Schreiben)
 		werr = h.feedLocked(ctx, k, id, func(tx pgx.Tx) error {
-			_, err := tx.Exec(ctx, `INSERT INTO `+cm.CommentsTable+` (`+cm.FK+`, user_id, text) VALUES ($1::uuid, $2::uuid, $3)`, id, uid, text)
+			_, err := tx.Exec(ctx, `INSERT INTO `+cm.CommentsTable+` (`+cm.FK+`, user_id, text, origin) VALUES ($1::uuid, $2::uuid, $3, NULLIF($4, ''))`, id, uid, text, rowtag.Origin(ctx))
 			return err
 		})
 	case "action":
@@ -216,7 +220,7 @@ func (h *Handler) feedAdd(w http.ResponseWriter, r *http.Request, guest bool) {
 			werr = am.Add(h, ctx, id, text, uid)
 		case am.ActionsTable != "": // Wartung: kein Dienst, Eintrag wie beim Abschließen
 			werr = h.feedLocked(ctx, k, id, func(tx pgx.Tx) error {
-				if _, err := tx.Exec(ctx, `INSERT INTO `+am.ActionsTable+` (`+am.FK+`, description, created_by) VALUES ($1::uuid, $2, $3::uuid)`, id, text, uid); err != nil {
+				if _, err := tx.Exec(ctx, `INSERT INTO `+am.ActionsTable+` (`+am.FK+`, description, created_by, origin) VALUES ($1::uuid, $2, $3::uuid, NULLIF($4, ''))`, id, text, uid, rowtag.Origin(ctx)); err != nil {
 					return err
 				}
 				// Verlaufszeile wie bei Ursache und Lösung
@@ -234,9 +238,6 @@ func (h *Handler) feedAdd(w http.ResponseWriter, r *http.Request, guest bool) {
 			col, msgKey = "resolution", "Lösung ergänzt"
 		}
 		werr = h.feedAppendCause(ctx, k, id, col, msgKey, h.feedUserName(ctx, u.ID, u.Username), text, u.ID)
-	}
-	if werr == nil && guest {
-		h.feedTagGuest(ctx, k, art, id, text)
 	}
 	switch {
 	case errors.Is(werr, errFeedArchivedNow), errors.Is(werr, errFeedClosedNow):

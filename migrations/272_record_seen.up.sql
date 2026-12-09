@@ -27,3 +27,10 @@ ALTER TABLE ticket_comments ADD COLUMN IF NOT EXISTS origin text;
 ALTER TABLE fault_comments ADD COLUMN IF NOT EXISTS origin text;
 ALTER TABLE task_comments ADD COLUMN IF NOT EXISTS origin text;
 ALTER TABLE maintenance_task_comments ADD COLUMN IF NOT EXISTS origin text;
+
+-- Benutzer "Gast" (wie 'pdh-system' aus Migration 072): inaktiv, ungueltiger Hash, kann sich nie anmelden
+-- und taucht in keiner Auswahl auf. Meldungen von Gaesten ueber den Leitstand-Link gehoeren ihm; so
+-- zeigen alle Stellen (Vorgang, Verlauf, Export, Copilot, MCP) "Gast" statt des Systemkontos.
+INSERT INTO users (id, username, email, password_hash, first_name, last_name, role, active, is_bot)
+VALUES ('00000000-0000-4000-8000-00000000d0d2', 'pdh-guest', 'pdh-guest@localhost', '!', 'Gast', '', 'worker', false, true)
+ON CONFLICT DO NOTHING;

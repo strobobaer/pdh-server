@@ -128,6 +128,19 @@ func TestFeedGuestWritesAsGuest(t *testing.T) {
 	if rec.Code != 200 || e.count(`SELECT COUNT(*) FROM ticket_actions WHERE ticket_id = $1::uuid AND origin = 'guest_link'`, id) != 1 {
 		t.Fatalf("Maßnahme: %d", rec.Code)
 	}
+	// Herkunft entsteht mit der Zeile selbst (ein Schritt): jede Zeile des Gast-Benutzers
+	// hat die Herkunft, und jede Gast-Zeile gehört dem Gast-Benutzer, nie dem System.
+	for tb, col := range map[string]string{"ticket_comments": "user_id", "ticket_actions": "created_by"} {
+		if n := e.count(`SELECT COUNT(*) FROM `+tb+` WHERE ticket_id = $1::uuid AND `+col+` = $2::uuid AND COALESCE(origin,'') <> 'guest_link'`, id, pdhGuestUserID); n != 0 {
+			t.Errorf("%s: Gast-Zeile ohne Herkunft: %d", tb, n)
+		}
+		if n := e.count(`SELECT COUNT(*) FROM `+tb+` WHERE ticket_id = $1::uuid AND origin = 'guest_link' AND `+col+` <> $2::uuid`, id, pdhGuestUserID); n != 0 {
+			t.Errorf("%s: Herkunft Gast, aber anderer Benutzer: %d", tb, n)
+		}
+		if n := e.count(`SELECT COUNT(*) FROM `+tb+` WHERE ticket_id = $1::uuid AND `+col+` = $2::uuid`, id, pdhGuestUserID); n != 1 {
+			t.Errorf("%s: Zeile des Gast-Benutzers: %d", tb, n)
+		}
+	}
 	// neu für Gäste (jünger als 30 Minuten)
 	req := httptest.NewRequest("GET", "/global/unseen?r=ticket:"+id, nil)
 	rr := httptest.NewRecorder()

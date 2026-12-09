@@ -1,6 +1,7 @@
 package tickets
 
 import (
+	"pdh/internal/core/rowtag"
 	"context"
 	"encoding/json"
 	"errors"
@@ -345,10 +346,10 @@ func (r *Repository) AddComment(ctx context.Context, c *Comment) error {
 }
 
 func insertComment(ctx context.Context, q rowQuerier, c *Comment) error {
-	query := `INSERT INTO ticket_comments (id, ticket_id, user_id, text)
-		VALUES (pdh_uuid_v7(), $1, $2, $3)
+	query := `INSERT INTO ticket_comments (id, ticket_id, user_id, text, origin)
+		VALUES (pdh_uuid_v7(), $1, $2, $3, NULLIF($4, ''))
 		RETURNING id, created_at`
-	return q.QueryRow(ctx, query, c.TicketID, c.UserID, c.Text).
+	return q.QueryRow(ctx, query, c.TicketID, c.UserID, c.Text, rowtag.Origin(ctx)).
 		Scan(&c.ID, &c.CreatedAt)
 }
 
