@@ -193,7 +193,7 @@
     st.day = iso;
     st.loading = true;
     var rows = $('[data-ftm-rows]');
-    if (rows && !st.data) rows.innerHTML = '<div class="ft-empty">' + esc(T('Lädt …')) + '</div>';
+    if (rows && !st.data) rawSet(rows, '<div class="ft-empty">' + esc(T('Lädt …')) + '</div>');
     jobStart();
     draw();
     return fetch('/time/day?d=' + encodeURIComponent(iso), { credentials: 'same-origin', pdhQuiet: true })
@@ -295,11 +295,11 @@
     }
     var rows = $('[data-ftm-rows]');
     if (rows && d) {
-      rows.innerHTML = d.entries.length ? d.entries.map(function (e) {
+      swap(rows, d.entries.length ? d.entries.map(function (e) {
         var b = H.indexOf(e) >= 0;
         var when = e.running ? T('seit') + ' ' + e.from + ' (' + (e.terminal ? T('Terminal') : T('läuft')) + ')' : e.from + '–' + e.to;
         return '<div class="ft-row' + (b ? ' is-bad' : '') + '"><span class="ft-t">' + esc(when) + '</span><span class="ft-rx">' + esc(e.title) + (e.kind ? ' · ' + esc(e.kind) : '') + '</span>' + (b ? '<b class="ft-tag">' + esc(T('Überschneidung')) + '</b>' : '') + '</div>';
-      }).join('') : '<div class="ft-empty">' + esc(T('Keine Einträge an diesem Tag.')) + '</div>';
+      }).join('') : '<div class="ft-empty">' + esc(T('Keine Einträge an diesem Tag.')) + '</div>');
     }
     var fr = $('[data-ftm-free]');
     if (fr && !d) rawSet(fr, '');
