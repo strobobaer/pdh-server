@@ -445,7 +445,7 @@
     <div class="card-title"><span><i class="ti ti-folders" aria-hidden="true"></i> {{t "Dokumente nach Art und Anlage"}}</span></div>
     <form id="infra-documents-filter" class="ih-filter"
           hx-get="/infrastructure/{{.Node.ID}}/documents" hx-target="#infra-documents-results" hx-swap="innerHTML"
-          hx-trigger="load, input delay:350ms, submit" hx-indicator="#infra-documents-loading">
+          hx-trigger="load, input delay:350ms, submit, pdh:attachments-changed from:body" hx-indicator="#infra-documents-loading">
       <div class="ih-filter-row">
         <div class="search-box" style="flex:1;min-width:200px">
           <i class="ti ti-search" style="color:var(--muted)"></i>

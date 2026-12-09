@@ -48,11 +48,14 @@ func parseInfraDocsFilter(r *http.Request) infraDocsFilter {
 	if v := strings.TrimSpace(q.Get("q")); v != "" {
 		f.Search = likePattern(v)
 	}
-	if t, err := time.Parse("2006-01-02", q.Get("from")); err == nil {
+	// Grenzen als Ortstag [von 00:00, bis + 1 Tag 00:00) in der Zeitzone des Programms – wie die
+	// Anzeige (time.Local), nicht nach der Sitzungszeitzone der Datenbank
+	if t, err := time.ParseInLocation("2006-01-02", q.Get("from"), time.Local); err == nil {
 		f.From = &t
 	}
-	if t, err := time.Parse("2006-01-02", q.Get("to")); err == nil {
-		f.To = &t
+	if t, err := time.ParseInLocation("2006-01-02", q.Get("to"), time.Local); err == nil {
+		next := t.AddDate(0, 0, 1)
+		f.To = &next
 	}
 	f.Oldest = q.Get("order") == "old"
 	return f
@@ -152,10 +155,6 @@ docs AS (
 	       h.infra, h.kind, h.title, h.url
 	  FROM hits h JOIN attachments a ON a.ref_type = h.kind AND a.ref_id = h.id::uuid
 	 WHERE h.kind <> 'downtime'
-	   AND NOT (a.doc_kind = 'protocol' AND EXISTS ( -- Kopie des Wartungsprotokolls an der Anlage zeigt es schon
-	        SELECT 1 FROM attachments b WHERE b.ref_type = 'infrastructure' AND b.ref_id = h.infra
-	           AND b.doc_kind = 'protocol' AND b.filename = a.filename AND b.size_bytes = a.size_bytes
-	           AND b.ref_id IN (SELECT id FROM dvis)))
 )`
 	return cte, sargs
 }
@@ -163,8 +162,8 @@ docs AS (
 // infraDocsWhere: Filter auf „docs“; Platzhalter ab $n+1 (Suche, von, bis, Art).
 func infraDocsWhere(n int) string {
 	return fmt.Sprintf(`($%d::text = '' OR filename ILIKE $%[1]d::text OR caption ILIKE $%[1]d::text)
-	   AND ($%d::date IS NULL OR created_at >= $%[2]d::date)
-	   AND ($%d::date IS NULL OR created_at < $%[3]d::date + 1)
+	   AND ($%d::timestamptz IS NULL OR created_at >= $%[2]d::timestamptz)
+	   AND ($%d::timestamptz IS NULL OR created_at < $%[3]d::timestamptz)
 	   AND ($%d::text = '' OR dkind = $%[4]d::text)`, n+1, n+2, n+3, n+4)
 }
 

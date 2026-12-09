@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -179,22 +180,99 @@ func TestInfraDocsMoreByMark(t *testing.T) {
 	}
 }
 
-func TestInfraDocsProtocolCopyShownOnce(t *testing.T) {
+// Keine Dublettenerkennung: zwei verschiedene Protokolle mit gleichem Namen und gleicher Größe
+// bleiben beide sichtbar; die Suche findet auch die Beschriftung.
+func TestInfraDocsNoDedupeAndCaptionSearch(t *testing.T) {
 	e := newHistEnv(t)
 	maker := e.user("Mia", "Macher")
 	root := e.infra("Wurzel", "", "")
 	mt := e.row("maintenance_tasks", `INSERT INTO maintenance_tasks (title, type, infrastructure_id, priority, status, due_date, created_by)
 		VALUES ('Ölwechsel', 'inspection', $1::uuid, 'medium', 'done', CURRENT_DATE, $2::uuid) RETURNING id::text`, root, maker.ID)
 	e.attach("maintenance_task", mt, "protokoll-gleich.pdf", "application/pdf", "Wartungsprotokoll: Ölwechsel", "protocol", "2026-05-01 10:00+01", maker.ID)
-	e.attach("infrastructure", root, "protokoll-gleich.pdf", "application/pdf", "Wartungsprotokoll: Ölwechsel", "protocol", "2026-05-01 10:00+01", maker.ID)
+	e.attach("infrastructure", root, "protokoll-gleich.pdf", "application/pdf", "Wartungsprotokoll: Schmierung", "protocol", "2026-05-01 10:00+01", maker.ID)
 	e.attach("maintenance_task", mt, "nur-am-auftrag.pdf", "application/pdf", "", "", "2026-05-02 10:00+01", maker.ID)
 	u := e.recordsViewer("Alex", "maintenance.view")
 	body := e.getDocs(u, root, "")
-	if n := strings.Count(body, `href="/uploads/x/protokoll-gleich.pdf"`); n != 1 {
-		t.Errorf("Protokoll %d-mal statt einmal: %s", n, body)
+	if n := strings.Count(body, `href="/uploads/x/protokoll-gleich.pdf"`); n != 2 {
+		t.Errorf("beide Protokolle erwartet, %d gesehen: %s", n, body)
 	}
 	if !strings.Contains(body, "nur-am-auftrag.pdf") || !strings.Contains(body, "Ölwechsel") || !strings.Contains(body, `href="/maintenance/tasks/`) {
 		t.Errorf("Anhang am Auftrag mit Herkunft erwartet: %s", body)
+	}
+	for q, want := range map[string]string{"Schmierung": "Wartungsprotokoll: Schmierung", "Ölwechsel": "protokoll-gleich.pdf"} {
+		b := e.getDocs(u, root, "q="+q)
+		if n := strings.Count(b, `href="/uploads/x/protokoll-gleich.pdf"`); n != 1 || strings.Contains(b, "nur-am-auftrag.pdf") {
+			t.Errorf("Suche %q: %d Treffer: %s", q, n, b)
+		}
+		_ = want
+	}
+}
+
+// Zeitraum nach Ortstag: eine Datei um 00:30 Ortszeit gehört zu ihrem Tag, nicht zum Vortag.
+func TestInfraDocsDateFilterLocalDay(t *testing.T) {
+	e := newHistEnv(t)
+	maker := e.user("Mia", "Macher")
+	root := e.infra("Wurzel", "", "")
+	at := time.Date(2026, 6, 15, 0, 30, 0, 0, time.Local).Format(time.RFC3339)
+	late := time.Date(2026, 6, 15, 23, 45, 0, 0, time.Local).Format(time.RFC3339)
+	e.attach("infrastructure", root, "nachts.pdf", "application/pdf", "", "", at, maker.ID)
+	e.attach("infrastructure", root, "spaet.pdf", "application/pdf", "", "", late, maker.ID)
+	u := e.recordsViewer("Alex")
+	b := e.getDocs(u, root, "from=2026-06-15&to=2026-06-15")
+	if !strings.Contains(b, "nachts.pdf") || !strings.Contains(b, "spaet.pdf") {
+		t.Errorf("beide am 15.06. erwartet: %s", b)
+	}
+	for _, q := range []string{"from=2026-06-16", "to=2026-06-14", "from=2026-06-14&to=2026-06-14"} {
+		if b := e.getDocs(u, root, q); strings.Contains(b, "nachts.pdf") || strings.Contains(b, "spaet.pdf") {
+			t.Errorf("%s: nichts erwartet: %s", q, b)
+		}
+	}
+	if b := e.getDocs(u, root, "from=2026-06-14&to=2026-06-15"); !strings.Contains(b, "nachts.pdf") {
+		t.Errorf("14.–15.06.: %s", b)
+	}
+}
+
+// „Weitere laden“: Gruppen tragen ihre Anlage, das Skript führt gleiche Gruppen zusammen; die
+// Liste lädt nach dem Hochladen neu.
+func TestInfraDocsMergeAndReloadWiring(t *testing.T) {
+	read := func(p ...string) string {
+		b, err := os.ReadFile(filepath.Join(p...))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	tpl := read("..", "..", "web", "templates", "widgets", "infra_documents.gohtml")
+	js := read("..", "..", "web", "static", "ui", "pdh-attachments.js")
+	detail := read("..", "..", "web", "templates", "infra_detail.gohtml")
+	if !strings.Contains(tpl, `data-infra="{{$g.InfraID}}"`) || !strings.Contains(tpl, "idoc-n") ||
+		!strings.Contains(js, "pdhMergeDocGroups") || !strings.Contains(js, "data-infra") {
+		t.Error("Zusammenführen der Gruppen fehlt")
+	}
+	if strings.Count(js, "pdh:attachments-changed") != 2 || !strings.Contains(detail, "pdh:attachments-changed from:body") {
+		t.Error("Neuladen der Dokumentenliste nach dem Hochladen/Löschen fehlt")
+	}
+	// zwei Schritte liefern dieselbe Anlage: je Schritt eine Gruppe mit gleicher Anlagenkennung
+	e := newHistEnv(t)
+	maker := e.user("Mia", "Macher")
+	root := e.infra("Wurzel", "", "")
+	e.exec(`INSERT INTO attachments (id, ref_type, ref_id, filename, filepath, mimetype, size_bytes, created_by, created_at)
+		SELECT pdh_uuid_v7(), 'infrastructure', $1::uuid, 'g' || i || '.jpg', 'x/g' || i, 'image/jpeg', 10, $2::uuid, '2026-01-01'::timestamptz + i * interval '1 minute'
+		  FROM generate_series(1, 201) i`, root, maker.ID)
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM attachments WHERE ref_type = 'infrastructure' AND ref_id = $1::uuid`, root)
+	})
+	u := e.recordsViewer("Alex")
+	first := e.getDocs(u, root, "")
+	m := regexp.MustCompile(`hx-get="([^"]*after=[^"]*)"`).FindStringSubmatch(first)
+	if m == nil {
+		t.Fatal("Verweis fehlt")
+	}
+	next := html.UnescapeString(m[1])
+	more := e.getDocs(u, root, next[strings.Index(next, "?")+1:])
+	want := `data-infra="` + root + `"`
+	if !strings.Contains(first, want) || !strings.Contains(more, want) {
+		t.Error("beide Schritte nennen die Anlage in der Gruppe")
 	}
 }
 
@@ -202,9 +280,15 @@ func TestMigration268MarksProtocols(t *testing.T) {
 	e := newHistEnv(t)
 	maker := e.user("Mia", "Macher")
 	root := e.infra("Wurzel", "", "")
-	old := e.attach("infrastructure", root, "p.pdf", "application/pdf", "Wartungsprotokoll: X", "", "2026-05-01 10:00+01", maker.ID)
+	mt := e.row("maintenance_tasks", `INSERT INTO maintenance_tasks (title, type, infrastructure_id, priority, status, due_date, created_by)
+		VALUES ('M', 'inspection', $1::uuid, 'medium', 'done', CURRENT_DATE, $2::uuid) RETURNING id::text`, root, maker.ID)
+	old := e.attach("infrastructure", root, "Wartungsprotokoll 2026-05-01 X.pdf", "application/pdf", "Wartungsprotokoll: X", "", "2026-05-01 10:00+01", maker.ID)
+	oldTask := e.attach("maintenance_task", mt, "Wartungsprotokoll 2026-05-01 X.pdf", "application/pdf", "Wartungsprotokoll: X", "", "2026-05-01 10:00+01", maker.ID)
 	other := e.attach("infrastructure", root, "q.pdf", "application/pdf", "Etwas anderes", "", "2026-05-01 10:00+01", maker.ID)
-	manual := e.attach("infrastructure", root, "m.pdf", "application/pdf", "Wartungsprotokoll: Handbuch", "manual", "2026-05-01 10:00+01", maker.ID)
+	foreign := e.attach("infrastructure", root, "fremd.pdf", "application/pdf", "Wartungsprotokoll: fremd", "", "2026-05-01 10:00+01", maker.ID)
+	wrongRef := e.attach("ticket", e.row("tickets", `INSERT INTO tickets (title, description, infrastructure_id, created_by) VALUES ('T', '', $1::uuid, $2::uuid) RETURNING id::text`, root, maker.ID),
+		"Wartungsprotokoll 2026-05-01 Y.pdf", "application/pdf", "Wartungsprotokoll: Y", "", "2026-05-01 10:00+01", maker.ID)
+	manual := e.attach("infrastructure", root, "Wartungsprotokoll m.pdf", "application/pdf", "Wartungsprotokoll: Handbuch", "manual", "2026-05-01 10:00+01", maker.ID)
 	b, err := os.ReadFile(filepath.Join("..", "..", "migrations", "268_attachment_protocol_kind.up.sql"))
 	if err != nil {
 		t.Fatal(err)
@@ -213,11 +297,13 @@ func TestMigration268MarksProtocols(t *testing.T) {
 	kind := func(id string) string {
 		return e.id(`SELECT COALESCE(doc_kind,'-') FROM attachments WHERE id = $1::uuid`, id)
 	}
-	if kind(old) != "protocol" || kind(other) != "-" || kind(manual) != "manual" {
-		t.Errorf("Nachtrag: %s %s %s", kind(old), kind(other), kind(manual))
+	if kind(old) != "protocol" || kind(oldTask) != "protocol" || kind(manual) != "manual" {
+		t.Errorf("Nachtrag: %s %s %s", kind(old), kind(oldTask), kind(manual))
+	}
+	if kind(other) != "-" || kind(foreign) != "-" || kind(wrongRef) != "-" {
+		t.Errorf("nicht anfassen: %s %s %s", kind(other), kind(foreign), kind(wrongRef))
 	}
 }
-
 // Neue Wartungsprotokolle bekommen die Art „protocol“ (maintenance_protocol.go).
 func TestMaintenanceProtocolInsertSetsKind(t *testing.T) {
 	b, err := os.ReadFile("maintenance_protocol.go")

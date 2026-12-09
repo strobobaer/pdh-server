@@ -23,8 +23,8 @@
 
 {{define "infra-documents-groups"}}
 {{range $i, $g := .Groups}}
-    <details class="idoc-group"{{if eq $i 0}} open{{end}}>
-      <summary><i class="ti ti-building-factory-2" aria-hidden="true"></i> <span class="idoc-path">{{$g.Path}}</span> <span class="li-sub">({{len $g.Rows}})</span></summary>
+    <details class="idoc-group" data-infra="{{$g.InfraID}}"{{if eq $i 0}} open{{end}}>
+      <summary><i class="ti ti-building-factory-2" aria-hidden="true"></i> <span class="idoc-path">{{$g.Path}}</span> <span class="li-sub idoc-n">({{len $g.Rows}})</span></summary>
       <ul class="idoc-files">
       {{range $g.Rows}}
         <li>
