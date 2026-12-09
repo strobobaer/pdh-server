@@ -2700,6 +2700,15 @@ und 3 drückt bis auf Weiteres der Anwender.
     Zu klären im Entwurf: Grafana kennt keine Abteilungen (heute nur mit `statistics.view`, nie am
     Bildschirmschoner) – Bereichs-Dashboards je Abteilung filtern (Variable) oder nur für Rechte
     überall; Kennzahlen je Bereich mit dem Anwender abstimmen.
+80. **Betriebsmittelausgabe = 0.82.136** (Entwurf
+    `docs/superpowers/specs/2026-12-09-betriebsmittelausgabe-design.md`, vom Anwender am 09.12.2026
+    bestätigt; Branch `feature/bm-ausgabe`, lokal; Migration 270, Rechte `bm.issue`, `bm.order`,
+    `bm.approve`, `bm.admin`). Seite `/bm` (`internal/web/bm.go`, `web/templates/bm.gohtml`), Kern
+    `internal/modules/inventory/bm_issue.go` (Ausgabe/Rückgabe/Zu- und Abgang, je Position Lagerbewegung
+    plus Zeile in `bm_issues`, eine Transaktion). Teil 1 Ausgabestelle (`storage_nodes.issue_point`,
+    Haken `spare_parts.returnable`), Teil 2 Terminal-Lager mit Min/Max und `fn_bm`, Teil 3 Bestellung als
+    Umbuchungsauftrag mit Freigabe, Min/Max-Automatik und Übersicht – Stand siehe Bericht des Baus. Offen:
+    Merge, Testverbund, Browserprüfung, 10.10.0.202 (Anwender, mit Sicherung).
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
 

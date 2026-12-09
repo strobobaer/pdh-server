@@ -1,0 +1,788 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"pdh/internal/modules/inventory"
+)
+
+// Betriebsmittelausgabe (0.82.136, Entwurf 2026-12-09-betriebsmittelausgabe). Eine Seite mit Reitern:
+//
+//	GET  /bm                       ?tab=ausgabe|rueckgabe|bestand|auswertung|stellen (Teil 1),
+//	                               lager|bestellungen|uebersicht (Teile 2 und 3)
+//	POST /bm/issue                 Ausgabe an eine Person (Kostenstelle oder Anlage Pflicht)
+//	POST /bm/return                Rückgabe (nur Rücknahme-Artikel, höchstens die offene Menge)
+//	POST /bm/move                  Zugang oder Abgang ohne Person an einer Ausgabestelle
+//	POST /bm/point                 Lagerort als Ausgabestelle ein- oder ausschalten (bm.admin)
+//	POST /bm/part/{id}/returnable  Haken „Rücknahme“ am Teil (bm.admin)
+//
+// Rechte (je Ausgabestelle in deren Abteilung, hasPermRec auf den Lagerort): bm.issue gibt aus, nimmt
+// zurück und bucht Zu- und Abgang; bm.admin verwaltet Ausgabestellen und Rücknahme-Artikel.
+
+const (
+	bmMaxDays   = 731
+	bmReportCap = 5000
+)
+
+type bmTab struct{ Key, Label, Icon string }
+
+// bmStockRow: ein Teil an der Ausgabestelle.
+type bmStockRow struct {
+	ID, Number, Name, Unit, Price string
+	Qty                           float64
+	QtyText                       string
+	Returnable                    bool
+}
+
+// bmHeldRow: was eine Person noch hat (Rückgabe) bzw. Übersicht „hat noch“.
+type bmHeldRow struct {
+	PersonID, Person, PartID, Number, Name, Unit, Qty string
+	QtyNum                                            float64
+}
+
+// bmReportRow: eine Zeile der Auswertung.
+type bmReportRow struct {
+	At, Kind, Person, Part, Qty, Unit, Cost, Target, Stelle string
+}
+
+// bmNodeRow: Lagerort in der Verwaltung der Ausgabestellen.
+type bmNodeRow struct {
+	ID, Path string
+	Issue    bool
+	CanEdit  bool
+}
+
+// BMData: Seite „Betriebsmittelausgabe“.
+type BMData struct {
+	BaseData
+	Tab                  string
+	Tabs                 []bmTab
+	Stellen              []partnerOption
+	Stelle, StelleLabel  string
+	Q, Karte             string
+	Persons              []UserOption
+	Person, PersonName   string
+	CostCenters, Anlagen []partnerOption
+	CostCenter, Anlage   string
+	Rows                 []bmStockRow
+	Held                 []bmHeldRow
+	Report               []bmReportRow
+	From, To             string
+	Total                string
+	ExportURL            string
+	Nodes                []bmNodeRow
+	PartsQ               string
+	Parts                []bmStockRow
+	Once                 string
+	Message, Error       string
+	CanIssue, CanAdmin   bool
+	Capped               bool
+	Extra                any // Teile 2 und 3
+}
+
+// bmActor: wer bucht? Personen mit ihrem Konto; ein Systembenutzer (Terminal) nur dort, wo der
+// Schalter „Betriebsmittel-Lager“ es erlaubt (Teil 2: bmTerminalActor).
+func (h *Handler) bmActor(r *http.Request) (string, bool) {
+	u := getUser(r)
+	if u == nil || u.ID == "" {
+		return "", false
+	}
+	if u.IsSystemUser {
+		return h.bmTerminalActor(r)
+	}
+	return u.ID, true
+}
+
+// bmStellenFor: sichtbare Ausgabestellen (Pfad), an denen perm gilt.
+func (h *Handler) bmStellenFor(r *http.Request, perms ...string) ([]partnerOption, map[string]string, error) {
+	ctx := r.Context()
+	sc, err := h.stockScopeFor(r, perms...)
+	if err != nil {
+		return nil, nil, err
+	}
+	if sc.None() || h.db == nil {
+		return nil, map[string]string{}, nil
+	}
+	list, byID, _ := h.stockVisiblePaths(ctx, sc)
+	ids := make([]string, 0, len(list))
+	for _, o := range list {
+		ids = append(ids, o.Value)
+	}
+	rows, err := h.db.Query(ctx, `SELECT id::text FROM storage_nodes WHERE issue_point AND active AND id = ANY($1::uuid[])`, ids)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	ok := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, nil, err
+		}
+		ok[id] = true
+	}
+	var out []partnerOption
+	paths := map[string]string{}
+	for _, o := range list {
+		if ok[o.Value] {
+			out = append(out, o)
+			paths[o.Value] = byID[o.Value]
+		}
+	}
+	return out, paths, rows.Err()
+}
+
+func bmTabsFor(canIssue, canAdmin bool, extra []bmTab) []bmTab {
+	var t []bmTab
+	if canIssue {
+		t = append(t, bmTab{"ausgabe", "Ausgabe", "ti-hand-grab"}, bmTab{"rueckgabe", "Rückgabe", "ti-arrow-back-up"},
+			bmTab{"bestand", "Bestand", "ti-packages"}, bmTab{"auswertung", "Auswertung", "ti-report"})
+	}
+	t = append(t, extra...)
+	if canAdmin {
+		t = append(t, bmTab{"stellen", "Ausgabestellen", "ti-building-warehouse"})
+	}
+	return t
+}
+
+// BMPage: GET /bm
+func (h *Handler) BMPage(w http.ResponseWriter, r *http.Request) {
+	canIssue := h.hasPerm(r, "bm.issue")
+	canAdmin := h.hasPerm(r, "bm.admin")
+	extra, extraOK := h.bmExtraTabs(r)
+	if !canIssue && !canAdmin && !extraOK {
+		http.Error(w, "Keine Berechtigung für die Betriebsmittelausgabe.", http.StatusForbidden)
+		return
+	}
+	if _, ok := h.bmActor(r); !ok {
+		http.Error(w, "Die Betriebsmittelausgabe ist an diesem Terminal nicht freigeschaltet.", http.StatusForbidden)
+		return
+	}
+	ctx, q := r.Context(), r.URL.Query()
+	d := BMData{
+		BaseData: h.baseData(r, "bm", "Betriebsmittelausgabe", "Material"),
+		CanIssue: canIssue, CanAdmin: canAdmin, Once: newBookOnce(),
+		Message: q.Get("msg"), Error: q.Get("err"), Q: truncateRunes(q.Get("q"), 60), Karte: truncateRunes(q.Get("karte"), 60),
+		PartsQ: truncateRunes(q.Get("teil"), 60),
+	}
+	d.Tabs = bmTabsFor(canIssue, canAdmin, extra)
+	if len(d.Tabs) == 0 {
+		http.Error(w, "Keine Berechtigung für die Betriebsmittelausgabe.", http.StatusForbidden)
+		return
+	}
+	d.Tab = d.Tabs[0].Key
+	for _, t := range d.Tabs {
+		if t.Key == q.Get("tab") {
+			d.Tab = t.Key
+		}
+	}
+	fail := func(what string, err error) {
+		componentLog("bm").Error().Err(err).Msg(what)
+		if d.Error == "" {
+			d.Error = tr(d.Lang, "Die Daten konnten nicht geladen werden.")
+		}
+	}
+	if canIssue || canAdmin {
+		stellen, paths, err := h.bmStellenFor(r, "bm.issue", "bm.admin")
+		if err != nil {
+			fail("ausgabestellen laden", err)
+		}
+		d.Stellen = stellen
+		if s := q.Get("stelle"); paths[s] != "" {
+			d.Stelle, d.StelleLabel = s, paths[s]
+		} else if len(stellen) == 1 {
+			d.Stelle, d.StelleLabel = stellen[0].Value, stellen[0].Label
+		}
+	}
+	// Person: Kennung, Karte oder Namenssuche
+	if p := q.Get("person"); isUUIDString(p) {
+		_ = h.db.QueryRow(ctx, `SELECT id::text, TRIM(first_name || ' ' || last_name) FROM users WHERE id = $1::uuid AND active AND NOT is_system_user`, p).Scan(&d.Person, &d.PersonName)
+	}
+	if d.Person == "" && d.Karte != "" {
+		if u, err := h.users.GetByRFID(ctx, d.Karte); err == nil && u != nil && !u.IsSystemUser {
+			d.Person, d.PersonName = u.ID, strings.TrimSpace(u.FirstName+" "+u.LastName)
+		} else {
+			d.Error = tr(d.Lang, "Die Karte ist keiner Person zugeordnet.")
+		}
+	}
+	if d.Person == "" && d.Q != "" {
+		d.Persons = h.bmFindPeople(ctx, d.Q)
+		if len(d.Persons) == 1 {
+			d.Person, d.PersonName = d.Persons[0].ID, d.Persons[0].Name
+			d.Persons = nil
+		}
+	}
+	switch d.Tab {
+	case "ausgabe":
+		d.CostCenters = h.bmCostCenters(ctx)
+		d.Anlagen = h.bmAnlagen(r)
+		d.CostCenter, d.Anlage = q.Get("kst"), q.Get("anlage")
+		if d.Stelle != "" {
+			rows, err := h.bmStockAt(ctx, d.Stelle, "")
+			if err != nil {
+				fail("bestand an der ausgabestelle", err)
+			}
+			d.Rows = rows
+		}
+	case "rueckgabe":
+		if d.Person != "" {
+			held, err := h.bmHeld(ctx, d.Person, d.Stelle, nil)
+			if err != nil {
+				fail("offene ausgaben", err)
+			}
+			d.Held = held
+		}
+	case "bestand":
+		var ids []string
+		for _, o := range d.Stellen {
+			ids = append(ids, o.Value)
+		}
+		if d.Stelle != "" {
+			ids = []string{d.Stelle}
+			rows, err := h.bmStockAt(ctx, d.Stelle, d.PartsQ)
+			if err != nil {
+				fail("bestand an der ausgabestelle", err)
+			}
+			d.Rows = rows
+			parts, err := h.bmPartSearch(ctx, d.PartsQ)
+			if err != nil {
+				fail("teile suchen", err)
+			}
+			d.Parts = parts
+		}
+		held, err := h.bmHeld(ctx, "", d.Stelle, ids)
+		if err != nil {
+			fail("hat noch", err)
+		}
+		d.Held = held
+	case "auswertung":
+		h.bmReport(w, r, &d, fail)
+		if w.Header().Get("Content-Disposition") != "" {
+			return
+		}
+	case "stellen":
+		if !canAdmin {
+			http.Error(w, "Keine Berechtigung.", http.StatusForbidden)
+			return
+		}
+		nodes, err := h.bmNodes(r)
+		if err != nil {
+			fail("lagerorte laden", err)
+		}
+		d.Nodes = nodes
+		parts, err := h.bmPartSearch(ctx, d.PartsQ)
+		if err != nil {
+			fail("teile suchen", err)
+		}
+		d.Parts = parts
+	default:
+		h.bmExtraLoad(r, &d, fail)
+	}
+	h.render(w, "bm", d)
+}
+
+// bmFindPeople: aktive Personen (ohne Systembenutzer) nach Namen, höchstens 20.
+func (h *Handler) bmFindPeople(ctx context.Context, q string) []UserOption {
+	rows, err := h.db.Query(ctx, `SELECT id::text, TRIM(first_name || ' ' || last_name) FROM users
+		WHERE active AND NOT is_system_user AND (first_name || ' ' || last_name) ILIKE $1 ESCAPE '\' ORDER BY last_name, first_name LIMIT 20`,
+		"%"+escapeLike(q)+"%")
+	if err != nil {
+		componentLog("bm").Warn().Err(err).Msg("personen suchen")
+		return nil
+	}
+	defer rows.Close()
+	var out []UserOption
+	for rows.Next() {
+		var u UserOption
+		if rows.Scan(&u.ID, &u.Name) == nil {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
+func (h *Handler) bmCostCenters(ctx context.Context) []partnerOption {
+	rows, err := h.db.Query(ctx, `SELECT id::text, number || ' · ' || name FROM cost_centers WHERE active ORDER BY number LIMIT 500`)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []partnerOption
+	for rows.Next() {
+		var o partnerOption
+		if rows.Scan(&o.Value, &o.Label) == nil {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+func (h *Handler) bmAnlagen(r *http.Request) []partnerOption {
+	paths := infraPathByID(h.infraTreeFor(r))
+	out := make([]partnerOption, 0, len(paths))
+	for id, p := range paths {
+		out = append(out, partnerOption{Value: id, Label: p})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Label < out[j].Label })
+	if len(out) > 2000 {
+		out = out[:2000]
+	}
+	return out
+}
+
+// bmStockAt: Teile mit Bestand an einer Ausgabestelle (optional gefiltert).
+func (h *Handler) bmStockAt(ctx context.Context, node, filter string) ([]bmStockRow, error) {
+	args := []any{node}
+	cond := ""
+	if filter != "" {
+		args = append(args, "%"+escapeLike(filter)+"%")
+		cond = ` AND (sp.part_number ILIKE $2 OR sp.name ILIKE $2)`
+	}
+	rows, err := h.db.Query(ctx, `SELECT sp.id::text, sp.part_number, sp.name, COALESCE(sp.unit, ''), sp.price::float8, s.qty::float8, sp.returnable
+		FROM spare_part_stock s JOIN spare_parts sp ON sp.id = s.part_id
+		WHERE s.storage_node_id = $1::uuid AND sp.active AND s.qty > 0`+cond+` ORDER BY sp.name LIMIT 300`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []bmStockRow
+	for rows.Next() {
+		var p bmStockRow
+		var price float64
+		if err := rows.Scan(&p.ID, &p.Number, &p.Name, &p.Unit, &price, &p.Qty, &p.Returnable); err != nil {
+			return nil, err
+		}
+		p.Price, p.QtyText = formatMoney(price), formatQty(p.Qty)
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+func formatMoney(v float64) string {
+	return strings.Replace(fmt.Sprintf("%.2f", v), ".", ",", 1)
+}
+
+// bmPartSearch: aktive Teile nach Nummer oder Name (für Zugang und Rücknahme-Haken), höchstens 30.
+func (h *Handler) bmPartSearch(ctx context.Context, q string) ([]bmStockRow, error) {
+	if strings.TrimSpace(q) == "" {
+		return nil, nil
+	}
+	rows, err := h.db.Query(ctx, `SELECT id::text, part_number, name, COALESCE(unit, ''), price::float8, returnable FROM spare_parts
+		WHERE active AND (part_number ILIKE $1 OR name ILIKE $1) ORDER BY name LIMIT 30`, "%"+escapeLike(q)+"%")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []bmStockRow
+	for rows.Next() {
+		var p bmStockRow
+		var price float64
+		if err := rows.Scan(&p.ID, &p.Number, &p.Name, &p.Unit, &price, &p.Returnable); err != nil {
+			return nil, err
+		}
+		p.Price = formatMoney(price)
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// bmHeld: was Personen noch haben (Ausgaben minus Rückgaben, nur Rücknahme-Artikel). person leer =
+// alle Personen; node: nur diese Ausgabestelle; nodes: nur diese Ausgabestellen (Sicht).
+func (h *Handler) bmHeld(ctx context.Context, person, node string, nodes []string) ([]bmHeldRow, error) {
+	args := []any{}
+	var conds []string
+	if person != "" {
+		args = append(args, person)
+		conds = append(conds, fmt.Sprintf("b.person_id = $%d::uuid", len(args)))
+	}
+	if node != "" {
+		args = append(args, node)
+		conds = append(conds, fmt.Sprintf("b.storage_node_id = $%d::uuid", len(args)))
+	} else if person == "" || nodes != nil {
+		args = append(args, nodes)
+		conds = append(conds, fmt.Sprintf("b.storage_node_id = ANY($%d::uuid[])", len(args)))
+	}
+	where := ""
+	if len(conds) > 0 {
+		where = " AND " + strings.Join(conds, " AND ")
+	}
+	rows, err := h.db.Query(ctx, `SELECT b.person_id::text, TRIM(u.first_name || ' ' || u.last_name), sp.id::text, sp.part_number, sp.name, COALESCE(sp.unit, ''),
+		SUM(CASE b.kind WHEN 'issue' THEN b.qty ELSE -b.qty END)::float8
+		FROM bm_issues b JOIN spare_parts sp ON sp.id = b.part_id JOIN users u ON u.id = b.person_id
+		WHERE sp.returnable`+where+`
+		GROUP BY b.person_id, u.first_name, u.last_name, sp.id, sp.part_number, sp.name, sp.unit
+		HAVING SUM(CASE b.kind WHEN 'issue' THEN b.qty ELSE -b.qty END) > 0
+		ORDER BY u.last_name, u.first_name, sp.name LIMIT 1000`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []bmHeldRow
+	for rows.Next() {
+		var x bmHeldRow
+		if err := rows.Scan(&x.PersonID, &x.Person, &x.PartID, &x.Number, &x.Name, &x.Unit, &x.QtyNum); err != nil {
+			return nil, err
+		}
+		x.Qty = formatQty(x.QtyNum)
+		out = append(out, x)
+	}
+	return out, rows.Err()
+}
+
+// bmReport: Auswertung im Zeitraum nach Person, Kostenstelle und Anlage; mit ?export=csv als CSV.
+func (h *Handler) bmReport(w http.ResponseWriter, r *http.Request, d *BMData, fail func(string, error)) {
+	q := r.URL.Query()
+	today := listToday()
+	from, to := listDateRange(q, today.AddDate(0, 0, -29), today, bmMaxDays)
+	d.From, d.To = from.Format("2006-01-02"), to.Format("2006-01-02")
+	ctx := r.Context()
+	_, paths, err := h.bmStellenFor(r, "bm.issue", "bm.admin")
+	if err != nil {
+		fail("ausgabestellen laden", err)
+		return
+	}
+	ids := make([]string, 0, len(paths))
+	for id := range paths {
+		ids = append(ids, id)
+	}
+	args := []any{from, to.AddDate(0, 0, 1), ids}
+	cond := ""
+	if isUUIDString(d.Person) {
+		args = append(args, d.Person)
+		cond += fmt.Sprintf(" AND b.person_id = $%d::uuid", len(args))
+	}
+	if isUUIDString(q.Get("kst")) {
+		args = append(args, q.Get("kst"))
+		cond += fmt.Sprintf(" AND b.cost_center_id = $%d::uuid", len(args))
+	}
+	if d.Stelle != "" {
+		args = append(args, d.Stelle)
+		cond += fmt.Sprintf(" AND b.storage_node_id = $%d::uuid", len(args))
+	}
+	rows, err := h.db.Query(ctx, `SELECT b.created_at, b.kind, TRIM(u.first_name || ' ' || u.last_name), sp.part_number || ' · ' || sp.name, b.qty::float8, COALESCE(sp.unit, ''),
+		b.cost::float8, COALESCE(cc.number || ' · ' || cc.name, ''), COALESCE(b.infrastructure_id::text, ''), b.storage_node_id::text
+		FROM bm_issues b JOIN spare_parts sp ON sp.id = b.part_id JOIN users u ON u.id = b.person_id
+		LEFT JOIN cost_centers cc ON cc.id = b.cost_center_id
+		WHERE b.created_at >= $1 AND b.created_at < $2 AND b.storage_node_id = ANY($3::uuid[])`+cond+`
+		ORDER BY b.created_at DESC LIMIT `+fmt.Sprint(bmReportCap+1), args...)
+	if err != nil {
+		fail("auswertung laden", err)
+		return
+	}
+	defer rows.Close()
+	var infra map[string]string // erst laden, wenn eine Zeile eine Anlage nennt
+	var total float64
+	for rows.Next() {
+		var at time.Time
+		var kind, person, part, unit, kst, infraID, node string
+		var qty, cost float64
+		if err := rows.Scan(&at, &kind, &person, &part, &qty, &unit, &cost, &kst, &infraID, &node); err != nil {
+			fail("auswertung lesen", err)
+			return
+		}
+		if len(d.Report) >= bmReportCap {
+			d.Capped = true
+			break
+		}
+		target := kst
+		if infraID != "" {
+			if infra == nil {
+				infra = infraPathByID(h.infraTreeFor(r))
+			}
+			if p := infra[infraID]; p != "" {
+				target = strings.TrimSpace(target + " " + p)
+			}
+		}
+		label := "Ausgabe"
+		if kind == "return" {
+			label = "Rückgabe"
+		}
+		total += cost
+		d.Report = append(d.Report, bmReportRow{At: at.In(workLocation).Format("02.01.2006 15:04"), Kind: label, Person: person, Part: part,
+			Qty: formatQty(qty), Unit: unit, Cost: formatMoney(cost), Target: target, Stelle: paths[node]})
+	}
+	d.Total = formatMoney(total)
+	d.ExportURL = listURL("/bm", q, map[string]string{"export": "csv"})
+	if q.Get("export") == "csv" {
+		recs := make([][]string, 0, len(d.Report))
+		for _, x := range d.Report {
+			recs = append(recs, []string{x.At, x.Kind, x.Person, x.Part, x.Qty, x.Unit, x.Cost, x.Target, x.Stelle})
+		}
+		writeListCSV(w, fmt.Sprintf("betriebsmittelausgabe_%s_%s.csv", d.From, d.To),
+			[]string{"Zeitpunkt", "Art", "Person", "Teil", "Menge", "Einheit", "Kosten", "Kostenstelle/Anlage", "Ausgabestelle"}, recs)
+	}
+}
+
+// bmNodes: Lagerorte der Verwaltung (alle sichtbaren, mit Schalter Ausgabestelle).
+func (h *Handler) bmNodes(r *http.Request) ([]bmNodeRow, error) {
+	ctx := r.Context()
+	sc, err := h.stockScopeFor(r, "bm.admin")
+	if err != nil {
+		return nil, err
+	}
+	if sc.None() {
+		return nil, nil
+	}
+	list, _, _ := h.stockVisiblePaths(ctx, sc)
+	ids := make([]string, 0, len(list))
+	for _, o := range list {
+		ids = append(ids, o.Value)
+	}
+	rows, err := h.db.Query(ctx, `SELECT id::text FROM storage_nodes WHERE issue_point AND id = ANY($1::uuid[])`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	on := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		on[id] = true
+	}
+	var out []bmNodeRow
+	for _, o := range list {
+		out = append(out, bmNodeRow{ID: o.Value, Path: o.Label, Issue: on[o.Value], CanEdit: h.hasPermRec(r, "bm.admin", "storage", o.Value)})
+	}
+	return out, rows.Err()
+}
+
+// ── Schreibende Wege ──────────────────────────────────────────────────────────────────────────
+
+func bmBack(w http.ResponseWriter, r *http.Request, keep url.Values, msg string, err error) {
+	bookBackTo(w, r, "/bm", keep, msg, err)
+}
+
+// bmParseQtys liest die Mengen „q_<Teil>“ des Formulars; Reihenfolge nach Kennung.
+func bmParseQtys(r *http.Request, node string) ([]inventory.BMItem, error) {
+	var items []inventory.BMItem
+	for k, vs := range r.Form {
+		if !strings.HasPrefix(k, "q_") || len(vs) == 0 || strings.TrimSpace(vs[0]) == "" {
+			continue
+		}
+		pid := strings.ToLower(strings.TrimPrefix(k, "q_"))
+		if !isUUIDString(pid) {
+			return nil, errors.New("Ungültiges Teil")
+		}
+		q, err := parseQty(vs[0])
+		if err != nil || !(q >= 0) {
+			return nil, errors.New("Bitte gültige Mengen eingeben")
+		}
+		if q == 0 {
+			continue
+		}
+		items = append(items, inventory.BMItem{PartID: pid, NodeID: node, Qty: q})
+	}
+	sort.Slice(items, func(i, j int) bool { return items[i].PartID < items[j].PartID })
+	return items, nil
+}
+
+// bmPrep: gemeinsame Prüfungen der Buchungswege (Form lesen, Ausgabestelle, Recht, Handelnder).
+func (h *Handler) bmPrep(w http.ResponseWriter, r *http.Request, perm string) (actor, node string, keep url.Values, ok bool) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "Ungültige Eingabe.", http.StatusBadRequest)
+		return
+	}
+	node = strings.ToLower(strings.TrimSpace(r.FormValue("stelle")))
+	keep = url.Values{"tab": {r.FormValue("tab")}}
+	if isUUIDString(node) {
+		keep.Set("stelle", node)
+	}
+	if !isUUIDString(node) || !h.hasPermRec(r, perm, "storage", node) {
+		http.Error(w, "Keine Berechtigung an dieser Ausgabestelle.", http.StatusForbidden)
+		return
+	}
+	a, aok := h.bmActor(r)
+	if !aok {
+		http.Error(w, "Die Betriebsmittelausgabe ist an diesem Terminal nicht freigeschaltet.", http.StatusForbidden)
+		return
+	}
+	return a, node, keep, true
+}
+
+func bmOnce(r *http.Request) (string, error) {
+	once := strings.TrimSpace(r.FormValue("once"))
+	if once == "" || len(once) > bookOnceMaxLen {
+		return "", errBookStale
+	}
+	return once, nil
+}
+
+// BMIssueWeb: POST /bm/issue und /bm/return
+func (h *Handler) BMBookWeb(kind inventory.BMKind) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		perm := "bm.issue"
+		actor, node, keep, ok := h.bmPrep(w, r, perm)
+		if !ok {
+			return
+		}
+		lang := h.requestLang(r)
+		person := strings.ToLower(strings.TrimSpace(r.FormValue("person")))
+		kst, anlage := strings.ToLower(strings.TrimSpace(r.FormValue("kst"))), strings.ToLower(strings.TrimSpace(r.FormValue("anlage")))
+		if isUUIDString(person) {
+			keep.Set("person", person)
+		}
+		if isUUIDString(kst) {
+			keep.Set("kst", kst)
+		}
+		if isUUIDString(anlage) {
+			keep.Set("anlage", anlage)
+		}
+		fail := func(err error) { bmBack(w, r, keep, "", err) }
+		once, err := bmOnce(r)
+		if err != nil {
+			fail(err)
+			return
+		}
+		if !isUUIDString(person) {
+			fail(errors.New(tr(lang, "Bitte zuerst eine Person wählen.")))
+			return
+		}
+		items, err := bmParseQtys(r, node)
+		if err != nil {
+			fail(err)
+			return
+		}
+		if len(items) == 0 {
+			fail(errors.New(tr(lang, "Bitte mindestens eine Menge eingeben.")))
+			return
+		}
+		tg := inventory.BMTarget{PersonID: person, Notes: truncateRunes(r.FormValue("notes"), 500)}
+		if kind == inventory.BMIssue {
+			switch {
+			case isUUIDString(kst):
+				tg.CostCenterID = kst
+			case !isUUIDString(anlage):
+			}
+			if isUUIDString(anlage) {
+				if _, seen := infraPathByID(h.infraTreeFor(r))[anlage]; !seen {
+					fail(errors.New(tr(lang, "Die Anlage gibt es nicht.")))
+					return
+				}
+				tg.InfraID = anlage
+			}
+			if tg.CostCenterID == "" && tg.InfraID == "" {
+				fail(errors.New(tr(lang, "Bitte eine Kostenstelle oder eine Anlage wählen.")))
+				return
+			}
+		}
+		res, err := h.inv.BMBook(r.Context(), kind, items, tg, actor, pageOnceClaimTx("bm", "/bm", getUser(r).ID, once))
+		if err != nil {
+			fail(err)
+			return
+		}
+		var cost float64
+		for _, x := range res {
+			cost += x.Cost
+		}
+		msg := tr(lang, "%d Position(en) ausgegeben, Kosten %s €", len(res), formatMoney(cost))
+		if kind == inventory.BMReturn {
+			msg = tr(lang, "%d Position(en) zurückgenommen, Gutschrift %s €", len(res), formatMoney(-cost))
+		}
+		componentLog("bm").Info().Str("art", string(kind)).Str("person", person).Int("positionen", len(res)).Msg("betriebsmittel gebucht")
+		bmBack(w, r, keep, msg, nil)
+	}
+}
+
+// BMMoveWeb: POST /bm/move – Zugang oder Abgang ohne Person.
+func (h *Handler) BMMoveWeb(w http.ResponseWriter, r *http.Request) {
+	actor, node, keep, ok := h.bmPrep(w, r, "bm.issue")
+	if !ok {
+		return
+	}
+	lang := h.requestLang(r)
+	fail := func(err error) { bmBack(w, r, keep, "", err) }
+	once, err := bmOnce(r)
+	if err != nil {
+		fail(err)
+		return
+	}
+	items, err := bmParseQtys(r, node)
+	if err != nil {
+		fail(err)
+		return
+	}
+	if len(items) == 0 {
+		fail(errors.New(tr(lang, "Bitte mindestens eine Menge eingeben.")))
+		return
+	}
+	in := r.FormValue("art") != "out"
+	if err := h.inv.BMStockMove(r.Context(), in, items, truncateRunes(r.FormValue("notes"), 500), actor, pageOnceClaimTx("bm", "/bm", getUser(r).ID, once)); err != nil {
+		fail(err)
+		return
+	}
+	msg := tr(lang, "%d Position(en) zugebucht", len(items))
+	if !in {
+		msg = tr(lang, "%d Position(en) abgebucht", len(items))
+	}
+	bmBack(w, r, keep, msg, nil)
+}
+
+// BMPointWeb: POST /bm/point – Lagerort zur Ausgabestelle machen oder zurücknehmen (bm.admin am Ort).
+func (h *Handler) BMPointWeb(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<16)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "Ungültige Eingabe.", http.StatusBadRequest)
+		return
+	}
+	node := strings.ToLower(strings.TrimSpace(r.FormValue("node")))
+	if !isUUIDString(node) || !h.hasPermRec(r, "bm.admin", "storage", node) {
+		http.Error(w, "Keine Berechtigung.", http.StatusForbidden)
+		return
+	}
+	on := r.FormValue("on") == "1"
+	keep := url.Values{"tab": {"stellen"}}
+	if on {
+		if _, err := h.db.Exec(r.Context(), `UPDATE storage_nodes SET issue_point = true WHERE id = $1::uuid`, node); err != nil {
+			bmBack(w, r, keep, "", err)
+			return
+		}
+	} else {
+		// ein Terminal-Lager (Teil 2) hängt an seiner Bezugs-Ausgabestelle: erst dort lösen
+		var used int
+		_ = h.db.QueryRow(r.Context(), `SELECT COUNT(*) FROM bm_stores WHERE source_node_id = $1::uuid`, node).Scan(&used)
+		if used > 0 {
+			bmBack(w, r, keep, "", errors.New("Die Ausgabestelle ist Bezugslager eines Terminal-Lagers."))
+			return
+		}
+		if _, err := h.db.Exec(r.Context(), `UPDATE storage_nodes SET issue_point = false WHERE id = $1::uuid`, node); err != nil {
+			bmBack(w, r, keep, "", err)
+			return
+		}
+	}
+	bmBack(w, r, keep, tr(h.requestLang(r), "Gespeichert."), nil)
+}
+
+// BMReturnableWeb: POST /bm/part/{id}/returnable – Haken „Rücknahme“ am Teil (bm.admin überall: das Teil
+// gehört keinem Lagerort allein).
+func (h *Handler) BMReturnableWeb(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<16)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "Ungültige Eingabe.", http.StatusBadRequest)
+		return
+	}
+	id := strings.ToLower(chi.URLParam(r, "id"))
+	if !isUUIDString(id) || !h.hasPermRec(r, "bm.admin", "part", id) {
+		http.Error(w, "Keine Berechtigung.", http.StatusForbidden)
+		return
+	}
+	on := r.FormValue("on") == "1"
+	tag, err := h.db.Exec(r.Context(), `UPDATE spare_parts SET returnable = $2 WHERE id = $1::uuid`, id, on)
+	keep := url.Values{"tab": {"stellen"}, "teil": {truncateRunes(r.FormValue("teil"), 60)}}
+	if err != nil || tag.RowsAffected() == 0 {
+		bmBack(w, r, keep, "", errors.New("Das Teil gibt es nicht."))
+		return
+	}
+	bmBack(w, r, keep, tr(h.requestLang(r), "Gespeichert."), nil)
+}
