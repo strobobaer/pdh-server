@@ -329,17 +329,21 @@ func TestBMKioskCostCenterFromInfra(t *testing.T) {
 	if _, er := redirectMsg(t, k.post(k.issuer, "/bm/issue", issue, form(own, k.kst))); er != "" || lastCC() != ccA {
 		t.Errorf("Anlage vor Handwahl: err %q gebucht %s", er, lastCC())
 	}
-	// keine Kostenstelle in der Kette: Fehlermeldung, nichts gebucht
+	// Anlage ohne Kostenstelle in der ganzen Kette: die Ausgabe geht durch (ohne Kostenstelle) ...
 	bare := k.e.infra("BMK Leer ", k.deptA, "")
 	before := k.stock(k.partCons, k.pointA)
-	if _, er := redirectMsg(t, k.post(k.issuer, "/bm/issue", issue, form(bare, ""))); !strings.Contains(er, "keine Kostenstelle hinterlegt") || k.stock(k.partCons, k.pointA) != before {
-		t.Errorf("ohne Kostenstelle: %q Bestand %v→%v", er, before, k.stock(k.partCons, k.pointA))
+	if _, er := redirectMsg(t, k.post(k.issuer, "/bm/issue", issue, form(bare, ""))); er != "" || k.stock(k.partCons, k.pointA) != before-1 || lastCC() != "" {
+		t.Errorf("Anlage ohne Kostenstelle: %q Bestand %v→%v Kostenstelle %q", er, before, k.stock(k.partCons, k.pointA), lastCC())
 	}
-	// keine Anlage, keine Kostenstelle
-	if _, er := redirectMsg(t, k.post(k.issuer, "/bm/issue", issue, form("", ""))); er == "" || k.stock(k.partCons, k.pointA) != before {
+	// ... und die Kostenstelle ist dann optional von Hand wählbar
+	if _, er := redirectMsg(t, k.post(k.issuer, "/bm/issue", issue, form(bare, k.kst))); er != "" || lastCC() != k.kst {
+		t.Errorf("Anlage ohne Kostenstelle, Handwahl: %q gebucht %s", er, lastCC())
+	}
+	// weder Anlage noch Kostenstelle: Fehlermeldung, nichts gebucht
+	before = k.stock(k.partCons, k.pointA)
+	if _, er := redirectMsg(t, k.post(k.issuer, "/bm/issue", issue, form("", ""))); !strings.Contains(er, "Kostenstelle oder eine Anlage") || k.stock(k.partCons, k.pointA) != before {
 		t.Errorf("ohne alles: %q", er)
-	}
-	// Handwahl ohne Anlage
+	}	// Handwahl ohne Anlage
 	if _, er := redirectMsg(t, k.post(k.issuer, "/bm/issue", issue, form("", k.kst))); er != "" || lastCC() != k.kst {
 		t.Errorf("Handwahl: %q gebucht %s", er, lastCC())
 	}
@@ -352,8 +356,12 @@ func TestBMKioskCostCenterFromInfra(t *testing.T) {
 	}
 	_, err := k.inv.BMBook(k.e.ctx, inventory.BMIssue, []inventory.BMItem{{PartID: k.partCons, NodeID: k.pointA, Qty: 1}},
 		inventory.BMTarget{PersonID: k.person, InfraID: bare}, k.issuer, nil)
-	if err != inventory.ErrBMNoCostCenter {
-		t.Errorf("Dienst ohne Kostenstelle: %v", err)
+	if err != nil {
+		t.Errorf("Dienst: Anlage ohne Kostenstelle darf nicht scheitern: %v", err)
+	}
+	if _, err := k.inv.BMBook(k.e.ctx, inventory.BMIssue, []inventory.BMItem{{PartID: k.partCons, NodeID: k.pointA, Qty: 1}},
+		inventory.BMTarget{PersonID: k.person}, k.issuer, nil); err != inventory.ErrBMNoCostCenter {
+		t.Errorf("Dienst ohne Anlage und Kostenstelle: %v", err)
 	}
 	res, err := k.inv.BMBook(k.e.ctx, inventory.BMIssue, []inventory.BMItem{{PartID: k.partCons, NodeID: k.pointA, Qty: 1}},
 		inventory.BMTarget{PersonID: k.person, InfraID: child}, k.issuer, nil)

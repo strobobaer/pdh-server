@@ -18,12 +18,12 @@ import (
 // („unreserve“) und bucht sie als Ausgabe, Stornieren und Verfall buchen sie zurück. Sperren wie bei
 // jeder Buchung: Inventursperre geteilt, dann Teile in fester Reihenfolge, dann Lagerplatz (bookTx).
 
-// ErrBMNoCostCenter: weder von Hand gewählt noch an der Anlage (oder einer übergeordneten) hinterlegt.
-var ErrBMNoCostCenter = errors.New("Für die Anlage ist keine Kostenstelle hinterlegt (auch nicht an einer übergeordneten Anlage). Bitte eine Kostenstelle wählen")
+// ErrBMNoCostCenter: weder eine Anlage noch eine Kostenstelle angegeben.
+var ErrBMNoCostCenter = errors.New("Bitte eine Kostenstelle oder eine Anlage wählen")
 
 // BMReservation: eine Reservierung für die Anzeige und Prüfung.
 type BMReservation struct {
-	ID, PartID, NodeID, PersonID, Status string
+	ID, PartID, NodeID, BookNodeID, PersonID, Status string
 	Qty                                  float64
 	PickupOn                             time.Time
 	CreatedBy                            string
@@ -75,7 +75,7 @@ func (s *Service) BMReserve(ctx context.Context, items []BMItem, personID string
 	items = append([]BMItem(nil), items...)
 	for i := range items {
 		it := &items[i]
-		it.PartID, it.NodeID = normID(it.PartID), normID(it.NodeID)
+		it.PartID, it.NodeID, it.BookNodeID = normID(it.PartID), normID(it.NodeID), normID(it.BookNodeID)
 		if it.PartID == "" || it.NodeID == "" {
 			return nil, fmt.Errorf("Position %d: Teil und Ausgabestelle sind Pflicht", i+1)
 		}
@@ -130,10 +130,10 @@ func (s *Service) BMReserve(ctx context.Context, items []BMItem, personID string
 	moves := make([]*StockMovement, 0, len(items))
 	for _, i := range order {
 		it := items[i]
-		var isPoint, active bool
+		var isPoint, isLoc, active bool
 		var partNo string
-		err := tx.QueryRow(ctx, `SELECT n.issue_point AND n.active, sp.active, sp.part_number
-			FROM storage_nodes n, spare_parts sp WHERE n.id = $1 AND sp.id = $2`, it.NodeID, it.PartID).Scan(&isPoint, &active, &partNo)
+		err := tx.QueryRow(ctx, `SELECT n.issue_point AND n.active, n.type = 'lagerort', sp.active, sp.part_number
+			FROM storage_nodes n, spare_parts sp WHERE n.id = $1 AND sp.id = $2`, it.NodeID, it.PartID).Scan(&isPoint, &isLoc, &active, &partNo)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, fmt.Errorf("Position %d: Teil oder Ausgabestelle nicht gefunden", i+1)
 		}
@@ -144,20 +144,27 @@ func (s *Service) BMReserve(ctx context.Context, items []BMItem, personID string
 		if !isPoint {
 			return nil, fail(ErrBMNotIssuePoint)
 		}
+		if !isLoc {
+			return nil, fail(ErrBMNotLocation)
+		}
 		if !active {
 			return nil, fail(errors.New("Das Teil ist nicht mehr aktiv"))
 		}
-		if busy, err := lockedTx(ctx, tx, it.NodeID); err != nil {
+		book, err := bmPickNode(ctx, tx, "out", it.NodeID, it.PartID, "", it.BookNodeID, it.Qty)
+		if err != nil {
+			return nil, fail(err)
+		}
+		if busy, err := lockedTx(ctx, tx, book); err != nil {
 			return nil, err
 		} else if busy {
 			return nil, fail(errors.New("dieser Lagerort ist aktuell durch eine laufende Inventur gesperrt"))
 		}
 		var id string
-		if err := tx.QueryRow(ctx, `INSERT INTO bm_reservations (part_id, storage_node_id, person_id, qty, pickup_on, created_by)
-			VALUES ($1, $2, $3, $4, $5::date, $6) RETURNING id::text`, it.PartID, it.NodeID, personID, it.Qty, pickupOn.Format("2006-01-02"), actor).Scan(&id); err != nil {
+		if err := tx.QueryRow(ctx, `INSERT INTO bm_reservations (part_id, storage_node_id, book_node_id, person_id, qty, pickup_on, created_by)
+			VALUES ($1, $2, $3, $4, $5, $6::date, $7) RETURNING id::text`, it.PartID, it.NodeID, book, personID, it.Qty, pickupOn.Format("2006-01-02"), actor).Scan(&id); err != nil {
 			return nil, err
 		}
-		m := &StockMovement{PartID: it.PartID, Type: MovementReserve, Qty: it.Qty, StorageNodeID: it.NodeID, CreatedBy: actor,
+		m := &StockMovement{PartID: it.PartID, Type: MovementReserve, Qty: it.Qty, StorageNodeID: book, CreatedBy: actor,
 			NoNegative: true, ReservationID: id, Reference: "Reservierung für " + personName}
 		if err := bookTx(ctx, tx, m); err != nil {
 			return nil, fail(err)
@@ -177,8 +184,8 @@ func (s *Service) BMReserve(ctx context.Context, items []BMItem, personID string
 // GetBMReservation liest eine Reservierung (nil, wenn es sie nicht gibt).
 func (s *Service) GetBMReservation(ctx context.Context, id string) (*BMReservation, error) {
 	r := &BMReservation{}
-	err := s.repo.db.QueryRow(ctx, `SELECT id::text, part_id::text, storage_node_id::text, person_id::text, status, qty::float8, pickup_on, created_by::text
-		FROM bm_reservations WHERE id = $1::uuid`, normID(id)).Scan(&r.ID, &r.PartID, &r.NodeID, &r.PersonID, &r.Status, &r.Qty, &r.PickupOn, &r.CreatedBy)
+	err := s.repo.db.QueryRow(ctx, `SELECT id::text, part_id::text, storage_node_id::text, COALESCE(book_node_id, storage_node_id)::text, person_id::text, status, qty::float8, pickup_on, created_by::text
+		FROM bm_reservations WHERE id = $1::uuid`, normID(id)).Scan(&r.ID, &r.PartID, &r.NodeID, &r.BookNodeID, &r.PersonID, &r.Status, &r.Qty, &r.PickupOn, &r.CreatedBy)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -216,12 +223,12 @@ func (s *Service) BMCloseReservation(ctx context.Context, id, status, actor stri
 	if err != nil {
 		return false, err
 	}
-	if busy, err := lockedTx(ctx, tx, r.NodeID); err != nil {
+	if busy, err := lockedTx(ctx, tx, r.BookNodeID); err != nil {
 		return false, err
 	} else if busy {
 		return false, errors.New("dieser Lagerort ist aktuell durch eine laufende Inventur gesperrt")
 	}
-	m := &StockMovement{PartID: r.PartID, Type: MovementUnreserve, Qty: qty, StorageNodeID: r.NodeID, CreatedBy: actor,
+	m := &StockMovement{PartID: r.PartID, Type: MovementUnreserve, Qty: qty, StorageNodeID: r.BookNodeID, CreatedBy: actor,
 		ReservationID: id, Reference: map[string]string{"cancelled": "Reservierung storniert", "expired": "Reservierung verfallen"}[status]}
 	if err := bookTx(ctx, tx, m); err != nil {
 		return false, err

@@ -19,6 +19,15 @@ h3.bmk-h{font-size:var(--fs-lg)}
 .bmk-mode:active{background:var(--accent-soft,var(--info-soft))}
 .bmk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:var(--sp-3)}
 .bmk-tile{display:flex;flex-direction:column;background:var(--bg2);border:2px solid var(--border);border-radius:var(--r-m);box-shadow:var(--shadow-card);min-height:64px;overflow:hidden}
+.bmk-place{min-height:64px;width:100%;border:0;border-top:1px solid var(--border);border-radius:0}
+/* Reiter der Betriebsmittelausgabe: Abstand, Rahmen, Tippfläche ab 44 px, aktiver Reiter mit Akzentrand */
+nav.tabs{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin:0 0 var(--sp-4);padding:0}
+nav.tabs .tab{display:inline-flex;align-items:center;gap:var(--sp-2);min-height:44px;padding:var(--sp-2) var(--sp-4);box-sizing:border-box;
+  border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg2);color:var(--text);font-size:var(--fs-md);text-decoration:none}
+nav.tabs .tab:hover,nav.tabs .tab:focus-visible{background:var(--fill-hover)}
+nav.tabs .tab:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+nav.tabs .tab.active{border-color:var(--accent);background:var(--info-soft);font-weight:600}
+.bmk-tile[hidden]{display:none}
 .bmk-tile.has{border-color:var(--accent);background:var(--info-soft)}
 .bmk-tile.is-out{opacity:.55}
 .bmk-tile-main{display:flex;flex-direction:column;align-items:center;gap:var(--sp-1);padding:var(--sp-3);cursor:pointer;flex:1;text-align:center;min-height:64px}
@@ -44,8 +53,9 @@ h3.bmk-h{font-size:var(--fs-lg)}
 .bmk-persons{list-style:none;margin:0 0 var(--sp-3);padding:0;display:flex;flex-wrap:wrap;gap:var(--sp-2)}
 .bmk-pick{display:flex;align-items:center;gap:var(--sp-3);min-height:64px;font-size:var(--fs-lg)}
 .bmk-pick input{width:32px;height:32px}
-.bmk-book{display:flex;flex-direction:column;gap:var(--sp-3)}
-.bmk-actions{display:flex;flex-wrap:wrap;gap:var(--sp-3);justify-content:space-between;margin-top:var(--sp-3)}
+.bmk-book{display:contents}
+.bmk-book>label,.bmk-book>h3,.bmk-book>p{display:block;margin:0 0 var(--sp-3)}
+.bmk-actions{position:sticky;bottom:0;z-index:5;display:flex;flex-wrap:wrap;gap:var(--sp-3);justify-content:space-between;margin-top:var(--sp-3);padding:var(--sp-3);background:var(--bg2);border:1px solid var(--border);border-radius:var(--r-m);box-shadow:var(--shadow-float)}
 .bmk-go{flex:1;min-width:200px}
 .bmk-go[disabled]{opacity:.5;cursor:not-allowed}
 .bmk-res{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--sp-2)}

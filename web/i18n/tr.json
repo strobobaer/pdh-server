@@ -1,4 +1,8 @@
 {
+ "Eine Ausgabestelle muss ein Lagerort sein (kein Regal, Fach oder Platz).": "Bir dağıtım noktası depo yeri olmalıdır (raf, göz veya bölme olamaz).",
+ "Eine Ausgabestelle ist ein Lagerort. Ihr Bestand umfasst alle Regale, Fächer und Plätze darunter.": "Bir dağıtım noktası bir depo yeridir. Stoğu altındaki tüm rafları, gözleri ve bölmeleri kapsar.",
+ "kein Lagerort – bitte umstellen": "depo yeri değil – lütfen değiştirin",
+ "automatisch (Ort der letzten Ausgabe)": "otomatik (son çıkışın yeri)",
  "Anlage nicht mehr aktiv": "Tesis artık etkin değil",
  "nächste Prüfung": "sonraki kontrol",
  "Zugeordnete Betriebsmittel": "Atanmış ekipmanlar",
@@ -3054,7 +3058,7 @@
  "Der Korb ist leer.": "Sepet boş.",
  "Die Menge wird sofort reserviert. Nicht abgeholte Reservierungen verfallen nach %d Tagen.": "Miktar hemen rezerve edilir. Teslim alınmayan rezervasyonlar %d gün sonra sona erer.",
  "Die Reservierung war schon abgeschlossen.": "Rezervasyon zaten kapatılmıştı.",
- "Für die Anlage ist keine Kostenstelle hinterlegt (auch nicht an einer übergeordneten Anlage). Bitte eine Kostenstelle wählen.": "Tesis için maliyet yeri tanımlı değil (üst tesiste de yok). Lütfen bir maliyet yeri seçin.",
+ "Für die Anlage ist keine Kostenstelle hinterlegt (auch nicht an einer übergeordneten Anlage). Du kannst optional eine Kostenstelle wählen.": "Tesis için maliyet yeri tanımlı değil (üst tesiste de yok). İsterseniz bir maliyet yeri seçebilirsiniz.",
  "Gebucht.": "Kaydedildi.",
  "Gerechnet ab dem Abholtag. Danach geht die Menge zurück in den freien Bestand.": "Teslim alma gününden itibaren sayılır. Sonrasında miktar serbest stoka döner.",
  "Häufig genutzt": "Sık kullanılanlar",

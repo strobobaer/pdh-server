@@ -1732,9 +1732,11 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Nicht abgeholte Reservierungen <b>verfallen</b> von selbst, wenn der Abholtag länger als die eingestellte Zahl Tage zurückliegt (Vorgabe 7; einstellbar unter <b>Ausgabestellen</b> › Reservierungen, 1 bis 90).</li>
     </ol></div>
   <p><b>Bestand</b> zeigt, was an der Ausgabestelle liegt, bucht Zu- und Abgang ohne Person (Wareneingang, Bruch) und listet, wer noch etwas hat. Die <b>Auswertung</b> zeigt alle Ausgaben und Rückgaben eines Zeitraums mit Kosten und lässt sich als CSV laden.</p>
-  <div class="hb-howto"><b><i class="ti ti-building-warehouse"></i> So richtest du eine Ausgabestelle ein</b>
+  <div class="hb-howto"><b><i class="ti ti-building-warehouse"></i> So legst du eine Ausgabestelle fest</b>
     <ol class="hb-steps">
-      <li>Reiter <b>Ausgabestellen</b> (nur mit dem Recht <b>Betriebsmittelausgabe verwalten</b>): beim Lagerort <b>Als Ausgabestelle festlegen</b>.</li>
+      <li>Reiter <b>Ausgabestellen</b> (nur mit dem Recht <b>Betriebsmittelausgabe verwalten</b>): beim Lagerort <b>Als Ausgabestelle festlegen</b>. Eine Ausgabestelle ist immer ein <b>Lagerort</b> – ein Regal, Fach oder Platz geht nicht (PDH weist es ab, auch beim Terminal-Lager).</li>
+      <li>Der Bestand der Ausgabestelle umfasst den Lagerort <b>und alle Unterorte</b> (Regale, Fächer, Plätze). Bei der Ausgabe bucht PDH an dem Ort, an dem das Teil liegt; liegt es an mehreren Orten, ist in Schritt 2 im Korb der Ort mit dem meisten Bestand vorgewählt und lässt sich ändern. Bei der Rückgabe gilt „automatisch“: der Ort der letzten Ausgabe. Offene Mengen und Reservierungen zählen je Ausgabestelle, nicht je Unterort.</li>
+      <li>Steht hinter einem Eintrag <b>kein Lagerort – bitte umstellen</b>, war die Ausgabestelle früher an einem Regal, Fach oder Platz festgelegt und ließ sich nicht automatisch auf einen Lagerort darüber verschieben: Ausgabestelle aufheben und beim richtigen Lagerort neu festlegen.</li>
       <li>Darunter einem Teil über die Suche den Haken <b>Rücknahme an</b> setzen, wenn es zurückgegeben werden darf (z. B. Schürze, Werkzeug).</li>
     </ol>
     Rechte gelten je Ausgabestelle in deren Abteilung: <b>ausgeben</b>, <b>bestellen</b>, <b>freigeben</b> und <b>verwalten</b>.</div>

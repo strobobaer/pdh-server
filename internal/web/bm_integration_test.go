@@ -48,7 +48,7 @@ func newBMEnv(t *testing.T) *bmEnv {
 	b.person = e.user("bmper", b.role, false)
 	e.warm()
 	node := func(name, dept string, point bool) string {
-		return e.id(`INSERT INTO storage_nodes (name, type, created_by, department_id, issue_point) VALUES ($1, 'regal', $2::uuid, NULLIF($3,'')::uuid, $4) RETURNING id::text`,
+		return e.id(`INSERT INTO storage_nodes (name, type, created_by, department_id, issue_point) VALUES ($1, 'lagerort', $2::uuid, NULLIF($3,'')::uuid, $4) RETURNING id::text`,
 			name+e.sfx, b.boss, dept, point)
 	}
 	b.pointA, b.pointB, b.plain = node("BM Stelle A ", b.deptA, true), node("BM Stelle B ", b.deptB, true), node("BM Regal ", b.deptA, false)

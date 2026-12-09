@@ -1,4 +1,8 @@
 {
+ "Eine Ausgabestelle muss ein Lagerort sein (kein Regal, Fach oder Platz).": "Un punct de eliberare trebuie să fie o locație de depozit (nu raft, cutie sau loc).",
+ "Eine Ausgabestelle ist ein Lagerort. Ihr Bestand umfasst alle Regale, Fächer und Plätze darunter.": "Un punct de eliberare este o locație de depozit. Stocul său cuprinde toate rafturile, casetele și locurile de dedesubt.",
+ "kein Lagerort – bitte umstellen": "nu este locație de depozit – vă rugăm schimbați",
+ "automatisch (Ort der letzten Ausgabe)": "automat (locul ultimei eliberări)",
  "Anlage nicht mehr aktiv": "Instalație inactivă",
  "nächste Prüfung": "următoarea inspecție",
  "Zugeordnete Betriebsmittel": "Echipamente alocate",
@@ -3054,7 +3058,7 @@
  "Der Korb ist leer.": "Coșul este gol.",
  "Die Menge wird sofort reserviert. Nicht abgeholte Reservierungen verfallen nach %d Tagen.": "Cantitatea se rezervă imediat. Rezervările neridicate expiră după %d zile.",
  "Die Reservierung war schon abgeschlossen.": "Rezervarea era deja închisă.",
- "Für die Anlage ist keine Kostenstelle hinterlegt (auch nicht an einer übergeordneten Anlage). Bitte eine Kostenstelle wählen.": "Pentru instalație nu este stocat niciun centru de cost (nici la o instalație superioară). Alegeți un centru de cost.",
+ "Für die Anlage ist keine Kostenstelle hinterlegt (auch nicht an einer übergeordneten Anlage). Du kannst optional eine Kostenstelle wählen.": "Pentru instalație nu este stocat niciun centru de cost (nici la o instalație superioară). Puteți alege opțional un centru de cost.",
  "Gebucht.": "Înregistrat.",
  "Gerechnet ab dem Abholtag. Danach geht die Menge zurück in den freien Bestand.": "Se numără de la ziua ridicării. Apoi cantitatea revine în stocul liber.",
  "Häufig genutzt": "Folosite frecvent",

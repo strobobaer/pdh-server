@@ -17,7 +17,11 @@ im Kapitel „Versionen & Updates“ an.
 - Reservierung von Betriebsmitteln: Die Menge wird sofort aus dem freien Bestand genommen und liegt für die Person bereit (Abholtag, vorbelegt morgen). Abholen bei der Ausgabe, Stornieren durch die Person oder mit dem Recht „Betriebsmittel freigeben“; nicht abgeholte Reservierungen verfallen nach einer einstellbaren Zahl Tage (Vorgabe 7, unter Ausgabestellen). Offene Reservierungen stehen an der Ausgabestelle.
 - Die Kostenstelle kommt von der Anlage: Wählst du bei der Ausgabe eine Anlage, übernimmt PDH deren Kostenstelle, sonst die der nächsten übergeordneten Anlage; sie wird angezeigt und mit der Ausgabe gespeichert (auch über die Schnittstelle). Ohne Anlage wählst du die Kostenstelle von Hand; fehlt beides, erscheint eine Fehlermeldung.
 
+- Eine Ausgabestelle ist immer ein Lagerort (kein Regal, Fach oder Platz); der Schalter ist nur dort möglich, auch beim Terminal-Lager. Ihr Bestand umfasst alle Regale, Fächer und Plätze darunter: Bei der Ausgabe wird dort gebucht, wo das Teil liegt (bei mehreren Orten ist der mit dem meisten Bestand vorgewählt, im Korb änderbar), die Rückgabe geht standardmäßig an den Ort der letzten Ausgabe. Offene Mengen und Reservierungen gelten je Ausgabestelle. Eine bisher an einem Unterort festgelegte Ausgabestelle wandert beim Update zum Lagerort darüber; ohne Lagerort darüber zeigt die Verwaltung „kein Lagerort – bitte umstellen“.
+
 ### Geändert
+- Die Reiter der Betriebsmittelausgabe haben Abstand, einen Rahmen und eine Tippfläche von mindestens 44 Pixeln; der aktive Reiter ist mit dem Akzent hervorgehoben.
+- Eine Anlage ohne hinterlegte Kostenstelle genügt für die Ausgabe; die Kostenstelle ist dann freiwillig. Die Fehlermeldung kommt nur noch, wenn weder Anlage noch Kostenstelle gewählt sind.
 - Die alten Reiter „Ausgabe“ und „Rückgabe“ der Betriebsmittelausgabe sind in den neuen Ablauf übergegangen; das Terminal zeigt denselben Ablauf mit seinem eigenen Lager.
 
 ## [0.82.136] – 2026-12-09

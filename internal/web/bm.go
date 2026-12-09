@@ -60,6 +60,8 @@ type bmNodeRow struct {
 	ID, Path string
 	Issue    bool
 	CanEdit  bool
+	// NotLocation: Altbestand – die Ausgabestelle hängt an einem Regal, Fach oder Platz (kein Lagerort).
+	NotLocation bool
 }
 
 // BMData: Seite „Betriebsmittelausgabe“.
@@ -122,7 +124,7 @@ func (h *Handler) bmStellenFor(r *http.Request, perms ...string) ([]partnerOptio
 	for _, o := range list {
 		ids = append(ids, o.Value)
 	}
-	rows, err := h.db.Query(ctx, `SELECT id::text FROM storage_nodes WHERE issue_point AND active AND id = ANY($1::uuid[])`, ids)
+	rows, err := h.db.Query(ctx, `SELECT id::text FROM storage_nodes WHERE issue_point AND active AND type = 'lagerort' AND id = ANY($1::uuid[])`, ids)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -206,8 +208,18 @@ func (h *Handler) BMPage(w http.ResponseWriter, r *http.Request) {
 			d.Tab = t.Key
 		}
 	}
-	if tb := q.Get("tab"); canIssue && !bmIsTerminal(r) && (tb == "ausgabe" || tb == "rueckgabe") { // alte Tabellen ohne Reiter
-		d.Tab = tb
+	if tb := q.Get("tab"); tb == "ausgabe" || tb == "rueckgabe" { // alte Adressen: der Kiosk hat beide Reiter ersetzt
+		nq := url.Values{"tab": {"start"}, "mode": {tb}}
+		for _, k := range []string{"stelle", "person", "kst", "anlage"} {
+			if v := strings.TrimSpace(q.Get(k)); v != "" {
+				nq.Set(k, v)
+			}
+		}
+		if nq.Get("stelle") != "" {
+			nq.Set("step", "2")
+		}
+		http.Redirect(w, r, "/bm?"+nq.Encode(), http.StatusSeeOther)
+		return
 	}
 	fail := func(what string, err error) {
 		componentLog("bm").Error().Err(err).Msg(what)
@@ -245,25 +257,6 @@ func (h *Handler) BMPage(w http.ResponseWriter, r *http.Request) {
 	switch d.Tab {
 	case "start":
 		h.bmKioskLoad(r, &d, canIssue, canOrder, fail)
-	case "ausgabe":
-		d.CostCenters = h.bmCostCenters(ctx)
-		d.Anlagen = h.bmAnlagen(r)
-		d.CostCenter, d.Anlage = q.Get("kst"), q.Get("anlage")
-		if d.Stelle != "" {
-			rows, err := h.bmStockAt(ctx, d.Stelle, "")
-			if err != nil {
-				fail("bestand an der ausgabestelle", err)
-			}
-			d.Rows = rows
-		}
-	case "rueckgabe":
-		if d.Person != "" && d.Stelle != "" { // Stelle ist Pflicht; die offene Menge gilt je Stelle
-			held, err := h.bmReturnRows(r, d.Person, d.Stelle)
-			if err != nil {
-				fail("offene ausgaben", err)
-			}
-			d.Held = held
-		}
 	case "bestand":
 		var ids []string
 		for _, o := range d.Stellen {
@@ -371,9 +364,10 @@ func (h *Handler) bmStockAt(ctx context.Context, node, filter string) ([]bmStock
 		args = append(args, "%"+escapeLike(filter)+"%")
 		cond = ` AND (sp.part_number ILIKE $2 OR sp.name ILIKE $2)`
 	}
-	rows, err := h.db.Query(ctx, `SELECT sp.id::text, sp.part_number, sp.name, COALESCE(sp.unit, ''), sp.price::float8, s.qty::float8, sp.returnable
+	rows, err := h.db.Query(ctx, bmSubSQL+` SELECT sp.id::text, sp.part_number, sp.name, COALESCE(sp.unit, ''), sp.price::float8, SUM(s.qty)::float8, sp.returnable
 		FROM spare_part_stock s JOIN spare_parts sp ON sp.id = s.part_id
-		WHERE s.storage_node_id = $1::uuid AND sp.active AND s.qty > 0`+cond+` ORDER BY sp.name LIMIT 300`, args...)
+		WHERE s.storage_node_id IN (SELECT id FROM sub) AND sp.active AND s.qty > 0`+cond+`
+		GROUP BY sp.id, sp.part_number, sp.name, sp.unit, sp.price, sp.returnable ORDER BY sp.name LIMIT 300`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -591,22 +585,28 @@ func (h *Handler) bmNodes(r *http.Request) ([]bmNodeRow, error) {
 	for _, o := range list {
 		ids = append(ids, o.Value)
 	}
-	rows, err := h.db.Query(ctx, `SELECT id::text FROM storage_nodes WHERE issue_point AND id = ANY($1::uuid[])`, ids)
+	rows, err := h.db.Query(ctx, `SELECT id::text, issue_point, type = 'lagerort' FROM storage_nodes WHERE id = ANY($1::uuid[])`, ids)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	on := map[string]bool{}
+	on, loc := map[string]bool{}, map[string]bool{}
 	for rows.Next() {
 		var id string
-		if err := rows.Scan(&id); err != nil {
+		var ip, lo bool
+		if err := rows.Scan(&id, &ip, &lo); err != nil {
 			return nil, err
 		}
-		on[id] = true
+		on[id], loc[id] = ip, lo
 	}
+	// Nur Lagerorte (Regal, Fach und Platz können keine Ausgabestelle sein); ein Altbestand, der noch an einem
+	// Unterort hängt, bleibt mit dem Hinweis „kein Lagerort“ sichtbar und kann nur aufgehoben werden.
 	var out []bmNodeRow
 	for _, o := range list {
-		out = append(out, bmNodeRow{ID: o.Value, Path: o.Label, Issue: on[o.Value], CanEdit: h.hasPermRec(r, "bm.admin", "storage", o.Value)})
+		if !loc[o.Value] && !on[o.Value] {
+			continue
+		}
+		out = append(out, bmNodeRow{ID: o.Value, Path: o.Label, Issue: on[o.Value], NotLocation: !loc[o.Value], CanEdit: h.hasPermRec(r, "bm.admin", "storage", o.Value)})
 	}
 	return out, rows.Err()
 }
@@ -648,7 +648,11 @@ func bmParseQtys(r *http.Request, node string) ([]inventory.BMItem, error) {
 		if q == 0 {
 			continue
 		}
-		items = append(items, inventory.BMItem{PartID: pid, NodeID: node, Qty: q, CostCenterID: kst, InfraID: anl})
+		bn := strings.ToLower(strings.TrimSpace(r.FormValue("n_" + pid))) // Unterort der Ausgabestelle (Regal, Fach, Platz)
+		if bn != "" && !isUUIDString(bn) {
+			return nil, errors.New("Ungültiger Lagerort")
+		}
+		items = append(items, inventory.BMItem{PartID: pid, NodeID: node, BookNodeID: bn, Qty: q, CostCenterID: kst, InfraID: anl})
 	}
 	sort.Slice(items, func(i, j int) bool {
 		a, b := items[i], items[j]
@@ -845,8 +849,13 @@ func (h *Handler) BMPointWeb(w http.ResponseWriter, r *http.Request) {
 	on := r.FormValue("on") == "1"
 	keep := url.Values{"tab": {"stellen"}}
 	if on {
-		if _, err := h.db.Exec(r.Context(), `UPDATE storage_nodes SET issue_point = true WHERE id = $1::uuid`, node); err != nil {
+		tag, err := h.db.Exec(r.Context(), `UPDATE storage_nodes SET issue_point = true WHERE id = $1::uuid AND type = 'lagerort'`, node)
+		if err != nil {
 			bmBack(w, r, keep, "", err)
+			return
+		}
+		if tag.RowsAffected() == 0 {
+			bmBack(w, r, keep, "", errors.New(tr(h.requestLang(r), "Eine Ausgabestelle muss ein Lagerort sein (kein Regal, Fach oder Platz).")))
 			return
 		}
 	} else {

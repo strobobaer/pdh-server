@@ -33,6 +33,22 @@ func bmKioskTestData(newFrame bool, step, mode string) BMData {
 	return d
 }
 
+// Ausgabestelle = Lagerort mit Unterorten: bei Bestand an mehreren Orten erscheint die Ortsauswahl im Korb.
+func TestBMKioskPlaceSelect(t *testing.T) {
+	d := bmKioskTestData(true, "2", "ausgabe")
+	d.K.Top[0].Places = []bmKPlace{{ID: "p1", Label: "Regal 1 › Fach 2", Qty: "5", Sel: true}, {ID: "p2", Label: "Regal 3", Qty: "2"}}
+	out := renderFrameForTest(t, "bm", d)
+	for _, w := range []string{`name="n_a"`, `Regal 1 › Fach 2 (5)`, `value="p1" selected`, `value="p2"`} {
+		if !strings.Contains(out, w) {
+			t.Errorf("Ortsauswahl ohne %q", w)
+		}
+	}
+	d.K.Top[0].Places, d.K.Top[0].Auto = []bmKPlace{{ID: "p1", Label: "Fach", Qty: "1"}, {ID: "p2", Label: "Regal", Qty: "2"}}, true
+	if out := renderFrameForTest(t, "bm", d); !strings.Contains(out, `<option value="">automatisch`) {
+		t.Error("Rückgabe ohne Wahl „automatisch“")
+	}
+}
+
 func TestBMKioskRendersInBothFrames(t *testing.T) {
 	for _, nf := range []bool{false, true} {
 		for _, c := range []struct{ step, mode string }{{"1", ""}, {"2", "ausgabe"}, {"2", "reservierung"}, {"2", "rueckgabe"}, {"3", "ausgabe"}, {"3", "reservierung"}, {"3", "rueckgabe"}, {"done", "ausgabe"}} {
@@ -76,23 +92,27 @@ func TestBMKioskRendersInBothFrames(t *testing.T) {
 	}
 }
 
-// Fehlen Anlage-Kostenstelle und Handwahl, steht eine echte Fehlermeldung (role=alert) da und „Buchen“ ist gesperrt.
+// Ohne Anlage UND ohne Kostenstelle steht eine echte Fehlermeldung (role=alert) da und „Buchen“ ist gesperrt;
+// eine Anlage ohne Kostenstelle ist nur ein Hinweis, „Buchen“ bleibt frei.
 func TestBMKioskNoCostCenterIsAlert(t *testing.T) {
 	d := bmKioskTestData(true, "3", "ausgabe")
-	d.K.CostID, d.K.CostFromInfra, d.K.NoCost, d.K.TargetChecked = "", false, true, true
+	d.K.CostID, d.K.CostFromInfra, d.K.NoCost, d.K.TargetChecked, d.K.Anlage = "", false, true, true, ""
 	out := renderFrameForTest(t, "bm", d)
-	if !strings.Contains(out, `class="alert alert-error" role="alert">Für die Anlage ist keine Kostenstelle hinterlegt`) {
+	if !strings.Contains(out, `class="alert alert-error" role="alert">Bitte eine Kostenstelle oder eine Anlage wählen.`) {
 		t.Error("Fehlermeldung als alert fehlt")
 	}
 	if !regexp.MustCompile(`class="btn btn-primary bmk-btn bmk-go" type="submit" disabled`).MatchString(out) {
 		t.Error("Buchen nicht gesperrt")
 	}
-	d.K.Anlage = ""
-	if out := renderFrameForTest(t, "bm", d); !strings.Contains(out, "Bitte eine Anlage oder eine Kostenstelle wählen.") {
-		t.Error("Hinweis ohne Anlage fehlt")
+	d.K.NoCost, d.K.Anlage = false, "44444444-4444-4444-8444-444444444444"
+	out = renderFrameForTest(t, "bm", d)
+	if strings.Contains(out, "alert-error") || !strings.Contains(out, "Du kannst optional eine Kostenstelle wählen") {
+		t.Error("Anlage ohne Kostenstelle: Hinweis statt Fehler erwartet")
+	}
+	if regexp.MustCompile(`bmk-go" type="submit" disabled`).MatchString(out) {
+		t.Error("Buchen bei Anlage ohne Kostenstelle gesperrt")
 	}
 }
-
 // Kacheln, Knöpfe und Eingaben sind mindestens 64 px hoch (Finger, kein Hover).
 func TestBMKioskTouchTargets(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join("..", "..", "web", "static", "ui", "pdh-bm.css"))

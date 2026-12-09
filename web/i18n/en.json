@@ -1,4 +1,8 @@
 {
+ "Eine Ausgabestelle muss ein Lagerort sein (kein Regal, Fach oder Platz).": "A pickup point must be a storage location (not a rack, shelf or bin).",
+ "Eine Ausgabestelle ist ein Lagerort. Ihr Bestand umfasst alle Regale, Fächer und Plätze darunter.": "A pickup point is a storage location. Its stock includes all racks, shelves and bins below it.",
+ "kein Lagerort – bitte umstellen": "not a storage location – please change",
+ "automatisch (Ort der letzten Ausgabe)": "automatic (place of the last issue)",
  "Anlage nicht mehr aktiv": "Asset no longer active",
  "nächste Prüfung": "next inspection",
  "Zugeordnete Betriebsmittel": "Assigned equipment",
@@ -3054,7 +3058,7 @@
  "Der Korb ist leer.": "The basket is empty.",
  "Die Menge wird sofort reserviert. Nicht abgeholte Reservierungen verfallen nach %d Tagen.": "The quantity is reserved immediately. Reservations that are not picked up expire after %d days.",
  "Die Reservierung war schon abgeschlossen.": "The reservation was already closed.",
- "Für die Anlage ist keine Kostenstelle hinterlegt (auch nicht an einer übergeordneten Anlage). Bitte eine Kostenstelle wählen.": "No cost center is stored for the asset (nor for a parent asset). Please choose a cost center.",
+ "Für die Anlage ist keine Kostenstelle hinterlegt (auch nicht an einer übergeordneten Anlage). Du kannst optional eine Kostenstelle wählen.": "No cost center is stored for the asset (nor for a parent asset). You can optionally choose a cost center.",
  "Gebucht.": "Booked.",
  "Gerechnet ab dem Abholtag. Danach geht die Menge zurück in den freien Bestand.": "Counted from the pickup day. After that the quantity returns to free stock.",
  "Häufig genutzt": "Frequently used",

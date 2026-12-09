@@ -1,4 +1,8 @@
 {
+ "Eine Ausgabestelle muss ein Lagerort sein (kein Regal, Fach oder Platz).": "Местото за издавање мора да биде магацинска локација (не полица, фиока или место).",
+ "Eine Ausgabestelle ist ein Lagerort. Ihr Bestand umfasst alle Regale, Fächer und Plätze darunter.": "Местото за издавање е магацинска локација. Неговата залиха ги опфаќа сите полици, фиоки и места под неа.",
+ "kein Lagerort – bitte umstellen": "не е магацинска локација – сменете",
+ "automatisch (Ort der letzten Ausgabe)": "автоматски (место на последното издавање)",
  "Anlage nicht mehr aktiv": "Постројката повеќе не е активна",
  "nächste Prüfung": "следна проверка",
  "Zugeordnete Betriebsmittel": "Доделена опрема",
@@ -3054,7 +3058,7 @@
  "Der Korb ist leer.": "Кошничката е празна.",
  "Die Menge wird sofort reserviert. Nicht abgeholte Reservierungen verfallen nach %d Tagen.": "Количината се резервира веднаш. Неподигнатите резервации истекуваат по %d дена.",
  "Die Reservierung war schon abgeschlossen.": "Резервацијата веќе беше затворена.",
- "Für die Anlage ist keine Kostenstelle hinterlegt (auch nicht an einer übergeordneten Anlage). Bitte eine Kostenstelle wählen.": "За постројката нема зачувано трошочно место (ниту кај надредена постројка). Изберете трошочно место.",
+ "Für die Anlage ist keine Kostenstelle hinterlegt (auch nicht an einer übergeordneten Anlage). Du kannst optional eine Kostenstelle wählen.": "За постројката нема зачувано трошочно место (ниту кај надредена постројка). По желба изберете трошочно место.",
  "Gebucht.": "Книжено.",
  "Gerechnet ab dem Abholtag. Danach geht die Menge zurück in den freien Bestand.": "Се брои од денот на подигање. Потоа количината се враќа во слободната залиха.",
  "Häufig genutzt": "Често користени",

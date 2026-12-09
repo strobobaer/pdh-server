@@ -40,6 +40,16 @@ type bmKTile struct {
 	Qty                                                               float64
 	Freq                                                              int
 	Out, Returnable                                                   bool
+	// Places: Orte unter der Ausgabestelle mit Bestand (nur bei mehr als einem Ort); Auto: Rückgabe mit
+	// Wahl „automatisch“ (Ort der letzten Ausgabe).
+	Places []bmKPlace
+	Auto   bool
+}
+
+// bmKPlace: ein Unterort (Regal, Fach, Platz) mit Bestand zur Auswahl.
+type bmKPlace struct {
+	ID, Label, Qty string
+	Sel            bool
 }
 
 // bmKLine: Zeile der Zusammenfassung in Schritt 3.
@@ -77,6 +87,22 @@ type bmKiosk struct {
 	BackHref, Done             string
 	Carry                      []bmKHidden
 	Basket                     map[string]string
+	Sel                        map[string]string // gewählte Unterorte „n_<Teil>“ → Lagerort
+}
+
+// bmPlaceSel liest die gewählten Unterorte „n_<Teil>“ (Wert: Kennung des Lagerorts) aus Adresse oder Formular.
+func bmPlaceSel(v url.Values) map[string]string {
+	out := map[string]string{}
+	for k, vs := range v {
+		if len(vs) == 0 || len(k) != 38 || !strings.HasPrefix(k, "n_") {
+			continue
+		}
+		x := strings.ToLower(strings.TrimSpace(vs[0]))
+		if isUUIDString(k[2:]) && isUUIDString(x) {
+			out[strings.ToLower(k)] = x
+		}
+	}
+	return out
 }
 
 func bmKioskPerm(mode string) string {
@@ -112,6 +138,9 @@ func bmKioskURL(v url.Values, set map[string]string) string {
 		}
 	}
 	for k, x := range bmBasket(v) {
+		o.Set(k, x)
+	}
+	for k, x := range bmPlaceSel(v) {
 		o.Set(k, x)
 	}
 	for k, x := range set {
@@ -193,7 +222,7 @@ func (h *Handler) bmKioskLoad(r *http.Request, d *BMData, canIssue, canOrder boo
 		}
 	}
 	basket := bmBasket(q)
-	k.Basket = basket
+	k.Basket, k.Sel = basket, bmPlaceSel(q)
 	k.Search = truncateRunes(strings.TrimSpace(q.Get("s")), 60)
 	k.ExpireDays = h.bmReserveDays(ctx)
 	k.BackHref = bmKioskURL(q, map[string]string{"step": "", "mode": "", "s": ""})
@@ -265,6 +294,16 @@ func (h *Handler) bmKioskStep2(r *http.Request, d *BMData, k *bmKiosk, fail func
 				k.Held = append(k.Held, bmKTile{Key: key, ID: x.PartID, Number: x.Number, Name: x.Name, Unit: x.Unit, QtyText: x.Qty, Qty: x.QtyNum,
 					Place: x.Place, Value: k.Basket[strings.ToLower(key)]})
 			}
+			var tiles []*bmKTile
+			for i := range k.Held {
+				tiles = append(tiles, &k.Held[i])
+			}
+			placed := h.bmKioskPlaces(ctx, d.Stelle, tiles, true, k.Sel, fail)
+			for key, v := range k.Sel {
+				if !placed[key] {
+					k.Hidden = append(k.Hidden, bmKHidden{key, v})
+				}
+			}
 		}
 		return
 	}
@@ -274,13 +313,18 @@ func (h *Handler) bmKioskStep2(r *http.Request, d *BMData, k *bmKiosk, fail func
 		args = append(args, "%"+escapeLike(k.Search)+"%")
 		cond = ` AND (sp.part_number ILIKE $2 OR sp.name ILIKE $2)`
 	}
-	rows, err := h.db.Query(ctx, `SELECT sp.id::text, sp.part_number, sp.name, COALESCE(sp.unit, ''), sp.price::float8, COALESCE(s.qty, 0)::float8, sp.returnable,
-			COALESCE(sp.description, ''),
+	// Bestand der Ausgabestelle = Lagerort samt allen Unterorten (Regal, Fach, Platz)
+	rows, err := h.db.Query(ctx, bmSubSQL+`
+		SELECT id, part_number, name, unit, price, qty, returnable, descr, freq FROM (
+		SELECT sp.id::text AS id, sp.part_number, sp.name, COALESCE(sp.unit, '') AS unit, sp.price::float8 AS price,
+			COALESCE((SELECT SUM(s.qty) FROM spare_part_stock s WHERE s.part_id = sp.id AND s.storage_node_id IN (SELECT id FROM sub)), 0)::float8 AS qty,
+			sp.returnable, COALESCE(sp.description, '') AS descr,
 			(SELECT COUNT(*) FROM bm_issues b WHERE b.part_id = sp.id AND b.storage_node_id = $1::uuid AND b.kind = 'issue'
-			    AND b.created_at >= NOW() - interval '`+strconv.Itoa(bmFreqDays)+` days')
-		FROM spare_parts sp LEFT JOIN spare_part_stock s ON s.part_id = sp.id AND s.storage_node_id = $1::uuid
-		WHERE sp.active AND (s.part_id IS NOT NULL OR EXISTS (SELECT 1 FROM bm_issues b WHERE b.part_id = sp.id AND b.storage_node_id = $1::uuid))`+cond+`
-		ORDER BY 9 DESC, (COALESCE(s.qty, 0) > 0) DESC, sp.name LIMIT 300`, args...)
+			    AND b.created_at >= NOW() - interval '`+strconv.Itoa(bmFreqDays)+` days') AS freq
+		FROM spare_parts sp
+		WHERE sp.active AND (EXISTS (SELECT 1 FROM spare_part_stock s WHERE s.part_id = sp.id AND s.storage_node_id IN (SELECT id FROM sub))
+			OR EXISTS (SELECT 1 FROM bm_issues b WHERE b.part_id = sp.id AND b.storage_node_id = $1::uuid))`+cond+`) t
+		ORDER BY freq DESC, (qty > 0) DESC, name LIMIT 300`, args...)
 	if err != nil {
 		fail("artikel laden", err)
 		return
@@ -306,19 +350,114 @@ func (h *Handler) bmKioskStep2(r *http.Request, d *BMData, k *bmKiosk, fail func
 			k.All = append(k.All, t)
 		}
 	}
+	rows.Close()
+	var tiles []*bmKTile
+	for i := range k.Top {
+		tiles = append(tiles, &k.Top[i])
+	}
+	for i := range k.All {
+		tiles = append(tiles, &k.All[i])
+	}
+	placed := h.bmKioskPlaces(ctx, d.Stelle, tiles, false, k.Sel, fail)
 	// Korb-Posten, die der Suchfilter nicht zeigt, bleiben als versteckte Felder erhalten
 	for key, v := range k.Basket {
 		if strings.HasPrefix(key, "q_") && !shown[key] {
 			k.Hidden = append(k.Hidden, bmKHidden{key, v})
 		}
 	}
+	for key, v := range k.Sel { // gewählte Orte von Artikeln, deren Auswahl hier nicht erscheint
+		if !placed[key] {
+			k.Hidden = append(k.Hidden, bmKHidden{key, v})
+		}
+	}
 	sort.Slice(k.Hidden, func(i, j int) bool { return k.Hidden[i].Name < k.Hidden[j].Name })
+}
+
+// bmSubSQL: Lagerort ($1) samt aller aktiven Unterorte als „sub“ (id, Tiefe).
+const bmSubSQL = `WITH RECURSIVE sub AS (
+		SELECT id, 0 AS d FROM storage_nodes WHERE id = $1::uuid
+		UNION ALL
+		SELECT c.id, sub.d + 1 FROM storage_nodes c JOIN sub ON c.parent_id = sub.id WHERE c.active AND sub.d < 50)`
+
+// bmKioskPlaces füllt bei Artikeln mit Bestand an mehreren Orten unter der Ausgabestelle die Ortsauswahl.
+// Ausgabe und Reservierung: der Ort mit dem meisten Bestand ist vorgewählt (oder die frühere Wahl sel);
+// Rückgabe (auto): „automatisch“ = Ort der letzten Ausgabe. Gibt zurück, für welche Felder „n_<Teil>“ eine Auswahl erscheint.
+func (h *Handler) bmKioskPlaces(ctx context.Context, point string, tiles []*bmKTile, auto bool, sel map[string]string, fail func(string, error)) map[string]bool {
+	placed := map[string]bool{}
+	if len(tiles) == 0 || point == "" {
+		return placed
+	}
+	ids := make([]string, 0, len(tiles))
+	for _, t := range tiles {
+		ids = append(ids, t.ID)
+	}
+	nrows, err := h.db.Query(ctx, bmSubSQL+` SELECT id::text, COALESCE(parent_id::text, ''), name::text FROM storage_nodes WHERE id IN (SELECT id FROM sub)`, point)
+	if err != nil {
+		fail("lagerorte laden", err)
+		return placed
+	}
+	parent, name := map[string]string{}, map[string]string{}
+	for nrows.Next() {
+		var id, p, n string
+		if nrows.Scan(&id, &p, &n) == nil {
+			parent[id], name[id] = p, n
+		}
+	}
+	nrows.Close()
+	label := func(id string) string {
+		var parts []string
+		for i := 0; id != "" && id != point && i < 50; i++ {
+			parts = append([]string{name[id]}, parts...)
+			id = parent[id]
+		}
+		if len(parts) == 0 {
+			return name[point]
+		}
+		return strings.Join(parts, " › ")
+	}
+	srows, err := h.db.Query(ctx, bmSubSQL+` SELECT s.part_id::text, s.storage_node_id::text, s.qty::float8 FROM spare_part_stock s
+		WHERE s.part_id = ANY($2::uuid[]) AND s.storage_node_id IN (SELECT id FROM sub) AND s.qty > 0 ORDER BY s.qty DESC, s.storage_node_id`, point, ids)
+	if err != nil {
+		fail("bestand der orte laden", err)
+		return placed
+	}
+	byPart := map[string][]bmKPlace{}
+	for srows.Next() {
+		var pid, nid string
+		var q float64
+		if srows.Scan(&pid, &nid, &q) == nil {
+			byPart[pid] = append(byPart[pid], bmKPlace{ID: nid, Label: label(nid), Qty: formatQty(q)})
+		}
+	}
+	srows.Close()
+	for _, t := range tiles {
+		pl := byPart[t.ID]
+		key := "n_" + t.ID
+		if len(pl) < 2 || placed[key] {
+			continue
+		}
+		picked := false
+		for i := range pl {
+			if sel[key] == pl[i].ID {
+				pl[i].Sel, picked = true, true
+			}
+		}
+		if !picked && !auto {
+			pl[0].Sel = true
+		}
+		t.Places, t.Auto = pl, auto
+		placed[key] = true
+	}
+	return placed
 }
 
 // bmKioskStep3: Zusammenfassung, Person, Ziel (Kostenstelle aus der Anlage) und Buchen.
 func (h *Handler) bmKioskStep3(r *http.Request, d *BMData, k *bmKiosk, fail func(string, error)) {
 	ctx, q := r.Context(), r.URL.Query()
 	for key, v := range k.Basket {
+		k.Hidden = append(k.Hidden, bmKHidden{key, v})
+	}
+	for key, v := range k.Sel {
 		k.Hidden = append(k.Hidden, bmKHidden{key, v})
 	}
 	sort.Slice(k.Hidden, func(i, j int) bool { return k.Hidden[i].Name < k.Hidden[j].Name })
@@ -397,7 +536,7 @@ func (h *Handler) bmKioskStep3(r *http.Request, d *BMData, k *bmKiosk, fail func
 					k.CostName = c.Label
 				}
 			}
-		} else {
+		} else if !isUUIDString(k.Anlage) { // eine Anlage ohne Kostenstelle genügt (Handwahl bleibt möglich)
 			k.NoCost = true
 		}
 		if d.Person != "" {
@@ -445,18 +584,24 @@ func (h *Handler) bmKioskPickList(r *http.Request, d *BMData, k *bmKiosk, fail f
 
 // bmCarry: Felder, die bei einem Fehler zurück in den Schritt 3 mitgehen (nur im Kiosk, Reiter „start“).
 func bmCarry(r *http.Request, keep url.Values) {
-	if r.FormValue("tab") != "start" {
+	tb := r.FormValue("tab")
+	if tb == "ausgabe" || tb == "rueckgabe" { // alte Formulare: Kiosk, Schritt 3
+		keep.Set("mode", tb)
+	} else if tb != "start" {
 		return
 	}
 	keep.Set("tab", "start")
 	keep.Set("step", "3")
 	for _, k := range []string{"mode", "person", "kst", "anlage", "abholung"} {
-		if v := strings.TrimSpace(r.FormValue(k)); v != "" {
+		if v := strings.TrimSpace(r.FormValue(k)); v != "" && !(k == "mode" && keep.Get("mode") != "") {
 			keep.Set(k, v)
 		}
 	}
 	keep.Set("ziel", "1")
 	for k, v := range bmBasket(r.Form) {
+		keep.Set(k, v)
+	}
+	for k, v := range bmPlaceSel(r.Form) {
 		keep.Set(k, v)
 	}
 	for k := range r.Form {

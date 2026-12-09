@@ -18,7 +18,7 @@ import (
 func TestBMTerminalStore(t *testing.T) {
 	b := newBMEnv(t)
 	e := b.e
-	store := e.id(`INSERT INTO storage_nodes (name, type, created_by, department_id) VALUES ($1, 'regal', $2::uuid, $3::uuid) RETURNING id::text`, "BM Terminal-Lager "+e.sfx, b.boss, b.deptA)
+	store := e.id(`INSERT INTO storage_nodes (name, type, created_by, department_id) VALUES ($1, 'lagerort', $2::uuid, $3::uuid) RETURNING id::text`, "BM Terminal-Lager "+e.sfx, b.boss, b.deptA)
 	t.Cleanup(func() {
 		_, _ = e.pool.Exec(e.ctx, `UPDATE terminal_settings SET bm_node_id = NULL WHERE bm_node_id = $1::uuid`, store)
 		_, _ = e.pool.Exec(e.ctx, `DELETE FROM bm_issues WHERE storage_node_id = $1::uuid`, store)

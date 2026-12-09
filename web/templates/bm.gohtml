@@ -9,7 +9,7 @@
   {{if ne .Tab "start"}}{{template "bm-nav" .}}{{else if eq .K.Step "1"}}{{template "bm-nav" .}}{{end}}
   {{if eq .Tab "start"}}{{template "bm-kiosk" .}}{{end}}
 
-  {{if or (eq .Tab "ausgabe") (eq .Tab "rueckgabe") (eq .Tab "bestand") (eq .Tab "auswertung")}}
+  {{if or (eq .Tab "bestand") (eq .Tab "auswertung")}}
   <form method="get" action="/bm" class="bm-pick" autocomplete="off">
     <input type="hidden" name="tab" value="{{.Tab}}">
     {{if .Person}}<input type="hidden" name="person" value="{{.Person}}">{{end}}
@@ -26,38 +26,6 @@
   {{end}}
   {{if .Persons}}<ul class="bm-persons">{{range .Persons}}<li><a href="/bm?tab={{$.Tab}}&amp;stelle={{$.Stelle}}&amp;person={{.ID}}">{{.Name}}</a></li>{{end}}</ul>{{end}}
   {{if .PersonName}}<p class="bm-person"><i class="ti ti-user" aria-hidden="true"></i> <strong>{{.PersonName}}</strong></p>{{end}}
-  {{end}}
-
-  {{if eq .Tab "ausgabe"}}
-  {{if and .Stelle .PersonName}}
-  <form method="post" action="/bm/issue" class="bm-form">
-    <input type="hidden" name="once" value="{{.Once}}"><input type="hidden" name="tab" value="ausgabe">
-    <input type="hidden" name="stelle" value="{{.Stelle}}"><input type="hidden" name="person" value="{{.Person}}">
-    <label>{{t "Kostenstelle"}} <select class="form-input" name="kst"><option value="">–</option>{{range .CostCenters}}<option value="{{.Value}}"{{if eq .Value $.CostCenter}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
-    <label>{{t "oder Anlage"}} <select class="form-input" name="anlage"><option value="">–</option>{{range .Anlagen}}<option value="{{.Value}}"{{if eq .Value $.Anlage}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
-    <table class="table"><thead><tr><th>{{t "Teil"}}</th><th>{{t "Bestand"}}</th><th>{{t "Preis"}}</th><th>{{t "Menge"}}</th></tr></thead><tbody>
-    {{range .Rows}}<tr><td>{{.Number}} · {{.Name}}{{if .Returnable}} <span class="badge">{{t "Rücknahme"}}</span>{{end}}</td><td>{{.QtyText}} {{.Unit}}</td><td>{{.Price}} €</td>
-      <td><input class="form-input" name="q_{{.ID}}" inputmode="decimal" size="6" aria-label="{{t "Menge"}} {{.Name}}"></td></tr>
-    {{else}}<tr><td colspan="4">{{t "An dieser Ausgabestelle liegt nichts."}}</td></tr>{{end}}
-    </tbody></table>
-    <label>{{t "Notiz (freiwillig)"}} <input class="form-input" name="notes" maxlength="500"></label>
-    <button class="btn btn-primary" type="submit"><i class="ti ti-check" aria-hidden="true"></i> {{t "Ausgeben"}}</button>
-  </form>
-  {{else}}<p class="muted">{{t "Bitte Ausgabestelle und Person wählen."}}</p>{{end}}
-  {{end}}
-
-  {{if eq .Tab "rueckgabe"}}
-  {{if and .Stelle .PersonName}}
-  <form method="post" action="/bm/return" class="bm-form">
-    <input type="hidden" name="once" value="{{.Once}}"><input type="hidden" name="tab" value="rueckgabe">
-    <input type="hidden" name="stelle" value="{{.Stelle}}"><input type="hidden" name="person" value="{{.Person}}">
-    <table class="table"><thead><tr><th>{{t "Teil"}}</th><th>{{t "Kostenstelle/Anlage"}}</th><th>{{t "hat noch"}}</th><th>{{t "Rückgabe"}}</th></tr></thead><tbody>
-    {{range .Held}}<tr><td>{{.Number}} · {{.Name}}</td><td>{{.Place}}</td><td>{{.Qty}} {{.Unit}}</td><td><input class="form-input" name="r_{{.PartID}}|{{.CostCenterID}}|{{.InfraID}}" inputmode="decimal" size="6" aria-label="{{t "Rückgabe"}} {{.Name}}"></td></tr>
-    {{else}}<tr><td colspan="4">{{t "Die Person hat nichts Zurückzugebendes."}}</td></tr>{{end}}
-    </tbody></table>
-    <button class="btn btn-primary" type="submit"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{t "Zurücknehmen"}}</button>
-  </form>
-  {{else}}<p class="muted">{{t "Bitte Ausgabestelle und Person wählen."}}</p>{{end}}
   {{end}}
 
   {{if eq .Tab "bestand"}}
@@ -108,8 +76,9 @@
   <p class="muted">{{t "Gerechnet ab dem Abholtag. Danach geht die Menge zurück in den freien Bestand."}}</p>
   {{end}}
   <h2>{{t "Ausgabestellen"}}</h2>
+  <p class="muted">{{t "Eine Ausgabestelle ist ein Lagerort. Ihr Bestand umfasst alle Regale, Fächer und Plätze darunter."}}</p>
   <table class="table"><tbody>
-  {{range .Nodes}}<tr><td>{{.Path}}</td><td>{{if .CanEdit}}<form method="post" action="/bm/point" class="inline"><input type="hidden" name="node" value="{{.ID}}"><input type="hidden" name="on" value="{{if .Issue}}0{{else}}1{{end}}">
+  {{range .Nodes}}<tr><td>{{.Path}}{{if .NotLocation}} <span class="alert alert-error" role="alert">{{t "kein Lagerort – bitte umstellen"}}</span>{{end}}</td><td>{{if .CanEdit}}<form method="post" action="/bm/point" class="inline"><input type="hidden" name="node" value="{{.ID}}"><input type="hidden" name="on" value="{{if .Issue}}0{{else}}1{{end}}">
     <button class="btn btn-small" type="submit">{{if .Issue}}{{t "Ausgabestelle aufheben"}}{{else}}{{t "Als Ausgabestelle festlegen"}}{{end}}</button></form>{{end}}</td></tr>{{end}}
   </tbody></table>
   <h2>{{t "Rücknahme-Artikel"}}</h2>
@@ -164,6 +133,7 @@
 {{end}}
 {{end}}
 {{define "bm-nav"}}
+  <link rel="stylesheet" href="{{uiURL "pdh-bm.css"}}">
   <nav class="tabs" aria-label="{{t "Betriebsmittelausgabe"}}">
     {{range .Tabs}}<a class="tab{{if eq .Key $.Tab}} active{{end}}" href="/bm?tab={{.Key}}{{if $.Stelle}}&amp;stelle={{$.Stelle}}{{end}}"><i class="ti {{.Icon}}" aria-hidden="true"></i> {{t .Label}}</a>{{end}}
   </nav>
@@ -211,13 +181,15 @@
       <p class="bm-person"><i class="ti ti-user" aria-hidden="true"></i> <strong>{{.PersonName}}</strong></p>
       <form method="get" action="/bm" class="bmk-form" data-bmk-form>
         <input type="hidden" name="tab" value="start"><input type="hidden" name="mode" value="rueckgabe"><input type="hidden" name="stelle" value="{{.Stelle}}"><input type="hidden" name="person" value="{{.Person}}">
+        {{range $k.Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
         <div class="bmk-grid">
         {{range $i, $t := $k.Held}}<div class="bmk-tile" data-bmk-tile data-name="{{$t.Number}} {{$t.Name}}">
           <label class="bmk-tile-main" for="h-{{$i}}"><span class="bmk-ico"><i class="ti ti-package" aria-hidden="true"></i></span><span class="bmk-name">{{$t.Name}}</span>
             <span class="bmk-meta">{{t "hat noch"}} {{$t.QtyText}} {{$t.Unit}}{{if $t.Place}} · {{$t.Place}}{{end}}</span></label>
           <div class="bmk-qty"><button type="button" class="bmk-step" data-bmk-dec hidden aria-label="{{t "weniger"}}">–</button>
             <input id="h-{{$i}}" class="form-input bmk-in" name="{{$t.Key}}" value="{{$t.Value}}" inputmode="decimal" aria-label="{{t "Rückgabe"}} {{$t.Name}}" data-max="{{$t.QtyText}}">
-            <button type="button" class="bmk-step" data-bmk-inc hidden aria-label="{{t "mehr"}}">+</button></div></div>
+            <button type="button" class="bmk-step" data-bmk-inc hidden aria-label="{{t "mehr"}}">+</button></div>
+          {{template "bm-place" $t}}</div>
         {{else}}<p class="muted">{{t "Die Person hat nichts Zurückzugebendes."}}</p>{{end}}
         </div>
         {{template "bm-bar" .}}
@@ -256,7 +228,8 @@
     <button class="btn bmk-btn" type="submit"><i class="ti ti-refresh" aria-hidden="true"></i> {{t "Kostenstelle übernehmen"}}</button>
   </form>
   {{if $k.CostID}}<p class="bmk-cost" role="status"><i class="ti ti-receipt" aria-hidden="true"></i> {{t "Kostenstelle"}}: <strong>{{$k.CostName}}</strong>{{if $k.CostFromInfra}} <span class="muted">({{t "von der Anlage übernommen"}})</span>{{end}}</p>
-  {{else if $k.TargetChecked}}<div class="alert alert-error" role="alert">{{if $k.Anlage}}{{t "Für die Anlage ist keine Kostenstelle hinterlegt (auch nicht an einer übergeordneten Anlage). Bitte eine Kostenstelle wählen."}}{{else}}{{t "Bitte eine Anlage oder eine Kostenstelle wählen."}}{{end}}</div>
+  {{else if $k.Anlage}}<p class="muted bmk-cost" role="status">{{t "Für die Anlage ist keine Kostenstelle hinterlegt (auch nicht an einer übergeordneten Anlage). Du kannst optional eine Kostenstelle wählen."}}</p>
+  {{else if $k.TargetChecked}}<div class="alert alert-error" role="alert">{{t "Bitte eine Kostenstelle oder eine Anlage wählen."}}</div>
   {{else}}<p class="muted">{{t "Anlage wählen – die Kostenstelle wird von der Anlage übernommen – oder eine Kostenstelle wählen."}}</p>{{end}}
   {{end}}
 
@@ -324,5 +297,7 @@
   <div class="bmk-qty"><button type="button" class="bmk-step" data-bmk-dec hidden aria-label="{{t "weniger"}}">–</button>
     <input id="f-{{$t.ID}}" class="form-input bmk-in" name="{{$t.Key}}" value="{{$t.Value}}" inputmode="decimal"{{if $t.Out}} disabled{{end}} aria-label="{{t "Menge"}} {{$t.Name}}" data-max="{{$t.QtyText}}">
     <button type="button" class="bmk-step" data-bmk-inc hidden aria-label="{{t "mehr"}}">+</button></div>
+  {{template "bm-place" $t}}
 </div>
 {{end}}
+{{define "bm-place"}}{{if .Places}}<select class="form-input bmk-in bmk-place" name="n_{{.ID}}" aria-label="{{t "Lagerort"}} {{.Name}}">{{if .Auto}}<option value="">{{t "automatisch (Ort der letzten Ausgabe)"}}</option>{{end}}{{range .Places}}<option value="{{.ID}}"{{if .Sel}} selected{{end}}>{{.Label}} ({{.Qty}})</option>{{end}}</select>{{end}}{{end}}
