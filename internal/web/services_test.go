@@ -94,4 +94,17 @@ func TestServicesTemplates(t *testing.T) {
 	if len(pa.Band) == 0 || len(pa.Band[0].Items) != 2 {
 		t.Errorf("Band Dienst: %+v", pa.Band)
 	}
+	// Auch auf der eingebetteten Dienstseite stehen die Dienst-Bänder samt Updates im Menüband.
+	base.ServiceList = []uiService{{ID: "11111111-1111-4111-8111-111111111111", Name: "Grafana", URL: "/grafana", Embed: true}}
+	base.reqPath = "/dienste/11111111-1111-4111-8111-111111111111"
+	rb := ribbonFor(&base)
+	var gotSvc bool
+	for _, tab := range rb {
+		if tab.Key == "svc-11111111-1111-4111-8111-111111111111" {
+			gotSvc = true
+		}
+	}
+	if !gotSvc {
+		t.Error("Dienstseite: Band je Dienst fehlt im Menüband")
+	}
 }

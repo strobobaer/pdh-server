@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.147] – 2026-12-09
+
+### Behoben
+
+- Auf der Seite eines eingebetteten Dienstes zeigt das Menüband jetzt auch die Bänder der Dienste und die Update-Seiten.
+
 ## [0.82.146] – 2026-12-09
 
 ### Geändert
