@@ -128,7 +128,7 @@ func (h *Handler) ResolveTimeTarget(r *http.Request, uid, role string, in *timet
 		// Alle Rollen haben infrastructure.view seit Migration 125 – ausgesperrt wird nur, wer das Recht
 		// ausdrücklich nur in anderen Abteilungen hat.
 		if !h.zeitInfraAllowed(r, uid, role, *in.InfrastructureID) {
-			return http.StatusForbidden, "Diese Anlage gehört zu einer anderen Abteilung."
+			return http.StatusNotFound, "Anlage nicht gefunden." // wie unbekannt/inaktiv: verrät nichts über fremde Anlagen
 		}
 		in.RefID = *in.InfrastructureID
 		in.ITAssetID = nil

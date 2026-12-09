@@ -45,6 +45,9 @@ type timeDayResp struct {
 	Entries []timeDayEntry `json:"entries"`
 	Busy    [][2]*int      `json:"busy"` // [von, bis|null] in Minuten ab Tagesbeginn, null = offen
 	Free    []timeDayGap   `json:"free"`
+	// DST: Tag mit Zeitumstellung (23 oder 25 Stunden). Wanduhr-Minuten sind dort nicht eindeutig: keine Belegung,
+	// keine freien Lücken – die Einträge bleiben als Liste, Überschneidungen prüft der Server beim Buchen.
+	DST bool `json:"dst"`
 }
 
 const (
@@ -67,6 +70,9 @@ func timeDayBounds(d time.Time) (start, end time.Time) {
 	start = localDayStart(d.In(workLocation))
 	return start, start.AddDate(0, 0, 1)
 }
+
+// timeDayIsDST: der Ortstag hat nicht 24 Stunden (Umstellung auf Sommer- bzw. Winterzeit).
+func timeDayIsDST(start, end time.Time) bool { return end.Sub(start) != 24*time.Hour }
 
 // timeDayMinute: Wanduhr-Minute von t im Tag [start, end) – davor 0, danach 1440.
 func timeDayMinute(t, start, end time.Time) int {
@@ -257,6 +263,14 @@ func (h *Handler) TimeDayWeb(w http.ResponseWriter, r *http.Request) {
 		fail(err, "terminal-arbeit lesen")
 		return
 	}
+	resp.Axis = timeDayAxis(resp.Entries)
+	if timeDayIsDST(start, end) {
+		resp.DST = true
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		_ = json.NewEncoder(w).Encode(resp)
+		return
+	}
 	busy, err := timecheck.Busy(ctx, h.db, u.ID, start, end)
 	if err != nil {
 		fail(err, "belegung lesen")
@@ -271,7 +285,6 @@ func (h *Handler) TimeDayWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		resp.Busy = append(resp.Busy, pair)
 	}
-	resp.Axis = timeDayAxis(resp.Entries)
 	gFrom := time.Date(start.Year(), start.Month(), start.Day(), 0, resp.Axis[0], 0, 0, workLocation)
 	gTo := time.Date(start.Year(), start.Month(), start.Day(), 0, resp.Axis[1], 0, 0, workLocation)
 	if gTo.After(end) {

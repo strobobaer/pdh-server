@@ -37,11 +37,17 @@ func TestZeitAnlageRechtAbteilung(t *testing.T) {
 	if code, body := manual(plantA); code != 204 {
 		t.Errorf("eigene Abteilung: %d %s", code, body)
 	}
-	if code, body := manual(plantB); code != 403 || !strings.Contains(body, "anderen Abteilung") {
-		t.Errorf("fremde Abteilung: %d %s", code, body)
+	if code, body := manual(plantB); code != 404 || !strings.Contains(body, "Anlage nicht gefunden") {
+		t.Errorf("fremde Abteilung muss wie unbekannt antworten (404): %d %s", code, body)
 	}
-	if code, _ := manual(off); code != 404 {
-		t.Errorf("inaktive Anlage: %d", code)
+	codeOff, bodyOff := manual(off)
+	if codeOff != 404 {
+		t.Errorf("inaktive Anlage: %d", codeOff)
+	}
+	// dieselbe Antwort für fremde, inaktive und unbekannte Anlagen – nichts verrät den Zustand
+	codeB, bodyB := manual(plantB)
+	if codeB != codeOff || bodyB != bodyOff {
+		t.Errorf("Antworten unterscheiden sich: fremd %d %q, inaktiv %d %q", codeB, bodyB, codeOff, bodyOff)
 	}
 	if n := z.count(`time_entries WHERE user_id = $1::uuid AND infrastructure_id = ANY($2::uuid[])`, u, []string{plantB, off}); n != "0" {
 		t.Errorf("Buchungen auf fremde oder inaktive Anlage: %s", n)

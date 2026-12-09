@@ -48,7 +48,8 @@
   function quickTo(from, d, gap, nowMin) {
     var to = d === 'now' ? nowMin : from + d;
     if (gap && from >= gap[0] && from < gap[1] && d !== 'now') to = Math.min(to, gap[1]);
-    return Math.max(0, Math.min(DAY_MIN - 1, to));
+    // 24:00 (1440) ist erlaubt: eine Lücke 23:30–24:00 lässt sich ganz übernehmen (stamp macht 00:00 des Folgetags)
+    return Math.max(0, Math.min(DAY_MIN, to));
   }
   function clampMin(m) { return Math.max(0, Math.min(DAY_MIN - 1, m)); }
   // gaps: freie Bereiche aus der Antwort als [von, bis]
@@ -74,6 +75,10 @@
   var dlg = null, form = null;
   var st = null;
   var seq = 0, qTimer = null;
+  // winSeq: Nummer des geöffneten Fensters. Antworten alter Aufrufe (anderes Fenster) ändern den Zustand des neuen
+  // Fensters nie; sie merken nur pageStale (die Seite lädt beim Schließen neu, wenn gebucht wurde).
+  var winSeq = 0, pageStale = false, inflight = 0, closePending = false;
+  var listSeq = { ref: 0, it: 0 };
   var treeP = null;
   function $(s) { return form ? form.querySelector(s) : null; }
   function $$(s) { return form ? [].slice.call(form.querySelectorAll(s)) : []; }
@@ -82,7 +87,12 @@
   // danach auf dem Knopf mit derselben Kennung – sonst auf dem gewählten bzw. ersten Knopf der Box.
   var FOCUS_KEYS = [['ftmDay', 'data-ftm-day'], ['ftmWeek', 'data-ftm-week'], ['ftmGap', 'data-ftm-gap'], ['ftmItem', 'data-ftm-item']];
   function cssq(v) { return typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(v) : String(v).replace(/["\\]/g, '\\$&'); }
+  // Unveränderter Inhalt wird nicht neu geschrieben: sonst ersetzt das Neuzeichnen beim blur einer Uhrzeit den Knopf,
+  // den der Finger gerade antippt (mousedown → blur → Knopf neu → kein click).
+  function rawSet(box, html) { box.__ftmHtml = null; box.innerHTML = html; }
   function swap(box, html) {
+    if (box.__ftmHtml === html) return;
+    box.__ftmHtml = html;
     var a = document.activeElement, key = null;
     if (a && box.contains(a) && a.dataset) {
       for (var i = 0; i < FOCUS_KEYS.length; i++) {
@@ -124,7 +134,22 @@
   function reset() {
     var today = todayISO();
     st = { today: today, day: today, data: null, from: 450, to: 510, gap: null, kind: 'ref',
-      sel: { ref: null, plant: null, fleet: null, it: null }, itDenied: false, last: null, lastMsg: '', booked: false, busy: false };
+      sel: { ref: null, plant: null, fleet: null, it: null }, itDenied: false, last: null, lastMsg: '', booked: false, busy: false, loading: false };
+  }
+  // job: ein offener Aufruf (Buchen, Rückgängig). Solange einer läuft, sind Buchen, Rückgängig und Tageswechsel
+  // gesperrt; Schließen wartet, bis er fertig ist, und lädt dann (nach einer Buchung) neu.
+  function jobStart() { inflight++; }
+  function jobEnd() {
+    inflight = Math.max(0, inflight - 1);
+    if (inflight === 0 && closePending) {
+      closePending = false;
+      if (!(dlg && dlg.open)) reloadIfBooked();
+    }
+  }
+  function reloadIfBooked() {
+    if (!pageStale && !(st && st.booked)) return;
+    if (typeof window.pdhRememberNote === 'function') window.pdhRememberNote((st && st.lastMsg) || T('Gebucht.'));
+    location.reload();
   }
 
   // ── Laden ─────────────────────────────────────────────────────
@@ -136,24 +161,31 @@
     });
   }
   function loadDay(iso, keepTimes) {
-    var my = ++seq;
+    var my = ++seq, win = winSeq;
+    // Tageswechsel: Einträge, Lücken und Zeiten des alten Tages sofort weg; Buchen bleibt gesperrt, bis der neue
+    // Tag da ist (sonst ließe sich eine Lücke von gestern für heute buchen). Gleicher Tag (nach Buchen/Rückgängig):
+    // Anzeige bleibt, Buchen ist trotzdem bis zur Antwort gesperrt.
+    if (iso !== st.day) { st.data = null; st.gap = null; }
     st.day = iso;
-    drawDays();
+    st.loading = true;
     var rows = $('[data-ftm-rows]');
     if (rows && !st.data) rows.innerHTML = '<div class="ft-empty">' + esc(T('Lädt …')) + '</div>';
+    draw();
     return fetch('/time/day?d=' + encodeURIComponent(iso), { credentials: 'same-origin', pdhQuiet: true })
       .then(function (r) {
         if (!r.ok) return readErr(r).then(function (m) { throw new Error(m); });
         return r.json();
       })
       .then(function (j) {
-        if (my !== seq) return;
+        if (my !== seq || win !== winSeq || iso !== st.day) return;
+        st.loading = false;
         st.data = j;
         if (!keepTimes) { var g = firstGap(j.free); st.from = g.from; st.to = g.to; st.gap = g.gap; }
         draw();
       })
       .catch(function (e) {
-        if (my !== seq) return;
+        if (my !== seq || win !== winSeq) return;
+        st.loading = false;
         st.data = null;
         var m = String(e && e.message || e);
         say(m, true);
@@ -183,11 +215,12 @@
   }
   function entryEnd(e) { return e.running ? Infinity : e.to_min; }
   function hits() {
-    if (!st.data) return [];
+    if (!st.data || st.data.dst) return [];
     return st.data.entries.filter(function (e) { return st.from < entryEnd(e) && st.to > e.from_min; });
   }
   function reason() {
     if (st.busy) return T('Lädt …');
+    if (st.loading) return T('Tag wird geladen');
     if (!st.data) return T('Nicht geladen');
     if (st.to <= st.from) return T('Bis liegt vor Von');
     if (overlaps(st.data.busy, st.from, st.to)) return T('Überschneidung');
@@ -201,10 +234,14 @@
     drawDays();
     var d = st.data, axis = d ? d.axis : [360, 1080], span = Math.max(1, axis[1] - axis[0]);
     var pct = function (m) { return Math.max(0, Math.min(100, (m - axis[0]) / span * 100)); };
-    var bad = d ? overlaps(d.busy, st.from, st.to) : false;
+    // Zeitumstellungstag: keine Belegung, keine Lücken, keine Minutenflächen – Wanduhr-Minuten sind dort nicht
+    // eindeutig. Der Server prüft Überschneidungen beim Buchen.
+    var dst = !!(d && d.dst);
+    var bad = d && !dst ? overlaps(d.busy, st.from, st.to) : false;
     var H = hits();
     var track = $('[data-ftm-track]');
-    if (track) {
+    if (track && dst) track.innerHTML = '';
+    if (track && !dst) {
       var html = '';
       gaps(d).forEach(function (g) {
         // nur für Maus und Touch: per Tastatur und Vorlesen gelten die Knöpfe „Frei …“ darunter (keine Dopplung)
@@ -219,7 +256,8 @@
       track.innerHTML = html;
     }
     var ax = $('[data-ftm-axis]');
-    if (ax) {
+    if (ax && dst) ax.innerHTML = '';
+    if (ax && !dst) {
       var stepH = span > 12 * 60 ? 6 : 3, t = '';
       for (var h = Math.ceil(axis[0] / 60); h * 60 <= axis[1]; h++) if (h % stepH === 0 || h * 60 === axis[0] || h * 60 === axis[1]) t += '<span style="left:' + pct(h * 60) + '%">' + two(h) + ':00</span>';
       ax.innerHTML = t;
@@ -233,9 +271,11 @@
       }).join('') : '<div class="ft-empty">' + esc(T('Keine Einträge an diesem Tag.')) + '</div>';
     }
     var fr = $('[data-ftm-free]');
+    if (fr && !d) rawSet(fr, '');
     if (fr && d) {
       var G = gaps(d);
-      swap(fr, G.length ? '<span class="ft-hint">' + esc(T('Frei – antippen zum Übernehmen')) + '</span>' + G.map(function (g) {
+      if (dst) swap(fr, '<span class="ft-hint">' + esc(T('An diesem Tag ist die Zeit umgestellt – Überschneidungen prüft der Server beim Buchen.')) + '</span>');
+      else swap(fr, G.length ? '<span class="ft-hint">' + esc(T('Frei – antippen zum Übernehmen')) + '</span>' + G.map(function (g) {
         return '<button type="button" class="ft-chip is-free" data-ftm-gap="' + g[0] + '-' + g[1] + '" aria-pressed="' + (st.from === g[0] && st.to === g[1]) + '">' + fmt(g[0]) + '–' + fmt(g[1]) + ' · ' + esc(durText(g[1] - g[0])) + '</button>';
       }).join('') : '<span class="ft-hint">' + esc(T('Kein freier Zeitraum mehr an diesem Tag.')) + '</span>');
     }
@@ -269,7 +309,7 @@
       if (why) book.title = why; else book.removeAttribute('title');
     }
     var undo = $('[data-ftm-undo]');
-    if (undo) undo.hidden = !st.last;
+    if (undo) { undo.hidden = !st.last; undo.setAttribute('aria-disabled', st.busy ? 'true' : 'false'); }
     // nach einer Buchung ist nichts mehr abzubrechen: „Schließen“ (lädt die Seite neu)
     var cancel = $('.frame-dialog-bar [data-time-close]');
     if (cancel) cancel.textContent = st.booked ? T('Schließen') : T('Abbrechen');
@@ -296,18 +336,23 @@
   function loadList(kind) {
     var q = (($('[data-ftm-q="' + kind + '"]') || {}).value || '').trim();
     var url = kind === 'ref' ? '/time/refs?q=' + encodeURIComponent(q) : '/time/it-assets?q=' + encodeURIComponent(q);
-    if (kind === 'ref' && q.length === 1) return;
     var box = $('[data-ftm-list="' + kind + '"]');
-    if (box && !box.__items) box.innerHTML = '<div class="ft-empty">' + esc(T('Lädt …')) + '</div>';
+    var my = ++listSeq[kind], win = winSeq;
+    // ein Zeichen reicht nicht für die Suche: Liste leeren, laufende Antwort verwerfen
+    if (kind === 'ref' && q.length === 1) { if (box) { box.__items = null; rawSet(box, ''); } return; }
+    var stale = function () { return my !== listSeq[kind] || win !== winSeq; };
+    if (box && !box.__items) rawSet(box, '<div class="ft-empty">' + esc(T('Lädt …')) + '</div>');
     fetch(url, { credentials: 'same-origin', pdhQuiet: true }).then(function (r) {
-      if (kind === 'it' && r.status === 403) { st.itDenied = true; if (box) { box.__items = null; box.innerHTML = '<div class="ft-empty is-bad">' + esc(T('Für IT-Geräte fehlt dir das Recht.')) + '</div>'; } draw(); return null; }
+      if (stale()) return null;
+      if (kind === 'it' && r.status === 403) { st.itDenied = true; if (box) { box.__items = null; rawSet(box, '<div class="ft-empty is-bad">' + esc(T('Für IT-Geräte fehlt dir das Recht.')) + '</div>'); } draw(); return null; }
       if (!r.ok) return readErr(r).then(function (m) { throw new Error(m); });
       return r.json();
     }).then(function (j) {
-      if (!j) return;
+      if (!j || stale()) return;
       drawList(kind, j.data || [], T('Kein Treffer – oben anders suchen oder „Sonstiges“ wählen.'));
     }).catch(function (e) {
-      if (box) box.innerHTML = '<div class="ft-empty is-bad">' + esc(String(e && e.message || e)) + '</div>';
+      if (stale()) return;
+      if (box) rawSet(box, '<div class="ft-empty is-bad">' + esc(String(e && e.message || e)) + '</div>');
     });
   }
   // ── Anlagen-Picker: der Baum lädt einmal beim ersten Wählen und gilt für beide ──
@@ -363,42 +408,57 @@
     if (why) { say(why, true); if (why === T('Überschneidung')) { var w = $('[data-ftm-warn]'); if (w && w.scrollIntoView) w.scrollIntoView({ block: 'nearest' }); } return; }
     if (!window.pdhFrame || typeof window.pdhFrame.formPost !== 'function') return;
     var f = fields(), from = st.from, to = st.to, label = selLabel();
-    st.busy = true; draw();
+    var win = winSeq, cur = st, day = st.day;
+    st.busy = true; jobStart(); draw();
     status('busy', T('Buche …'));
     window.pdhFrame.formPost('/time/manual-web', f).then(function (r) {
-      st.busy = false;
-      st.last = r.headers.get('X-PDH-Time-Id') || null;
-      st.booked = true;
+      // eine Buchung, die der Server angenommen hat, bleibt – auch wenn das Fenster inzwischen zu war
+      pageStale = true;
+      var id = r.headers.get('X-PDH-Time-Id') || null;
+      if (win !== winSeq) return null;
+      cur.busy = false;
+      cur.last = id;
+      cur.booked = true;
       var n = typeof window.pdhNoticeText === 'function' ? window.pdhNoticeText(r.headers.get('X-PDH-Notice')) : '';
-      st.lastMsg = T('Gebucht: %s').replace('%s', fmt(from) + '–' + fmt(to) + ' · ' + durText(to - from) + (label ? ' · ' + label : ''));
-      say(st.lastMsg + (n ? ' ' + n : ''), false);
-      status('ok', st.lastMsg);
+      cur.lastMsg = T('Gebucht: %s').replace('%s', fmt(from) + '–' + fmt(to) + ' · ' + durText(to - from) + (label ? ' · ' + label : ''));
+      say(cur.lastMsg + (n ? ' ' + n : ''), false);
+      status('ok', cur.lastMsg);
       var note = $('#ftm-note'); if (note) note.value = '';
-      return loadDay(st.day);
+      return loadDay(cur.day);
     }).catch(function (e) {
-      st.busy = false;
+      if (win !== winSeq) return null;
+      cur.busy = false;
       var m = String(e && e.message || e);
       say(m, true);
       status('error', T('Nicht gebucht'), m);
-      return loadDay(st.day, true);
-    });
+      return loadDay(cur.day, true);
+    }).then(function () { if (win === winSeq) cur.busy = false; jobEnd(); }, function () { jobEnd(); });
   }
   function undo() {
-    if (!st.last) return;
-    var id = st.last;
+    if (!st.last || st.busy) return;
+    var id = st.last, win = winSeq, cur = st;
+    st.busy = true; jobStart(); draw();
     fetch('/time/' + encodeURIComponent(id) + '/delete-web', { method: 'DELETE', credentials: 'same-origin', pdhQuiet: true }).then(function (r) {
       if (!r.ok) return readErr(r).then(function (m) { throw new Error(m); });
-      st.last = null;
-      st.lastMsg = T('Buchung zurückgenommen.');
-      say(st.lastMsg, false);
-      status('ok', st.lastMsg);
-      return loadDay(st.day, true);
-    }).catch(function (e) { var m = String(e && e.message || e); say(m, true); status('error', T('Nicht ausgeführt'), m); });
+      if (win !== winSeq) return null;
+      cur.busy = false;
+      // nur dieselbe Buchung zurücknehmen lassen – eine neuere bleibt „Rückgängig“-fähig
+      if (cur.last === id) cur.last = null;
+      cur.lastMsg = T('Buchung zurückgenommen.');
+      say(cur.lastMsg, false);
+      status('ok', cur.lastMsg);
+      return loadDay(cur.day, true);
+    }).catch(function (e) {
+      if (win !== winSeq) return null;
+      cur.busy = false;
+      var m = String(e && e.message || e); say(m, true); status('error', T('Nicht ausgeführt'), m);
+      draw();
+    }).then(function () { if (win === winSeq) { cur.busy = false; draw(); } jobEnd(); }, function () { jobEnd(); });
   }
   function onClose() {
-    if (!st || !st.booked) return;
-    if (typeof window.pdhRememberNote === 'function') window.pdhRememberNote(st.lastMsg || T('Gebucht.'));
-    location.reload();
+    // läuft noch ein Aufruf, wartet das Schließen auf ihn (jobEnd lädt dann neu, wenn gebucht wurde)
+    if (inflight > 0) { closePending = true; return; }
+    reloadIfBooked();
   }
   function setTime(k, m) {
     st[k] = clampMin(m);
@@ -415,14 +475,15 @@
     form.addEventListener('click', function (e) {
       var b = e.target.closest('button');
       if (!b || !form.contains(b)) return;
-      if (b.dataset.ftmDay) { if (!b.disabled && b.dataset.ftmDay !== st.day) { say(''); loadDay(b.dataset.ftmDay); } return; }
+      // Tageswechsel ist gesperrt, solange eine Buchung oder ein Rückgängig läuft
+      if (b.dataset.ftmDay) { if (!b.disabled && !st.busy && b.dataset.ftmDay !== st.day) { say(''); loadDay(b.dataset.ftmDay); } return; }
       if (b.dataset.ftmWeek) {
-        if (b.disabled) return;
+        if (b.disabled || st.busy) return;
         var target = addDays(st.day, +b.dataset.ftmWeek);
         if (target > st.today) target = st.today;
         say(''); loadDay(target); return;
       }
-      if (b.dataset.ftmGap) { var g = b.dataset.ftmGap.split('-').map(Number), p = pickGap(g); st.from = p.from; st.to = p.to; st.gap = p.gap; draw(); return; }
+      if (b.dataset.ftmGap) { if (st.loading || !st.data) return; var g = b.dataset.ftmGap.split('-').map(Number), p = pickGap(g); st.from = p.from; st.to = p.to; st.gap = p.gap; draw(); return; }
       if (b.dataset.ftmStep) { var s = b.dataset.ftmStep.split(':'); setTime(s[0], st[s[0]] + (+s[1])); return; }
       if (b.dataset.ftmQuick) {
         var q = b.dataset.ftmQuick;
@@ -467,7 +528,12 @@
         if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); setTime(x[1], st[x[1]] + (e.key === 'ArrowUp' ? STEP : -STEP)); el.value = fmt(st[x[1]]); try { el.select(); } catch (er) {} }
         else if (e.key === 'Enter') { e.preventDefault(); el.blur(); }
       });
-      el.addEventListener('blur', function () { var m = parseTime(el.value); if (m !== null) setTime(x[1], m); el.value = fmt(st[x[1]]); draw(); });
+      // nur neu zeichnen, wenn sich der Wert ändert (sonst ersetzt das Neuzeichnen den gerade angetippten Knopf)
+      el.addEventListener('blur', function () {
+        var m = parseTime(el.value);
+        if (m !== null && clampMin(m) !== st[x[1]]) setTime(x[1], m);
+        el.value = fmt(st[x[1]]);
+      });
     });
     form.addEventListener('input', function (e) {
       var q = e.target.dataset && e.target.dataset.ftmQ;
@@ -490,10 +556,11 @@
   api.open = function () {
     bind();
     if (!dlg || !form) return;
+    winSeq++; closePending = false; // Antworten des vorigen Fensters gelten nicht mehr
     reset();
     var note = $('#ftm-note'); if (note) note.value = '';
     $$('[data-ftm-q]').forEach(function (q) { q.value = ''; });
-    $$('[data-ftm-list]').forEach(function (l) { l.__items = null; l.innerHTML = ''; });
+    $$('[data-ftm-list]').forEach(function (l) { l.__items = null; rawSet(l, ''); });
     ['plant', 'fleet'].forEach(function (k) {
       var r = pickerRoot(k);
       if (r && typeof window.clearInfraPicker === 'function') window.clearInfraPicker(r);

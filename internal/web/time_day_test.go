@@ -30,6 +30,16 @@ func TestTimeDayBoundsDST(t *testing.T) {
 	}
 }
 
+func TestTimeDayIsDST(t *testing.T) {
+	for day, want := range map[string]bool{"2026-03-29": true, "2026-10-25": true, "2026-12-09": false, "2026-03-28": false} {
+		d, _ := time.ParseInLocation("2006-01-02", day, workLocation)
+		s, e := timeDayBounds(d.Add(13 * time.Hour))
+		if got := timeDayIsDST(s, e); got != want {
+			t.Errorf("%s: dst %v, erwartet %v", day, got, want)
+		}
+	}
+}
+
 func TestTimeDayAxis(t *testing.T) {
 	if a := timeDayAxis(nil); a != [2]int{360, 1080} {
 		t.Errorf("leer: %v", a)

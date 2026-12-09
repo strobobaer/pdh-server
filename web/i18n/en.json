@@ -3237,6 +3237,8 @@
  "Kein freier Zeitraum mehr an diesem Tag.": "No free time left on this day.",
  "Kein Treffer – oben anders suchen oder „Sonstiges“ wählen.": "No match – search differently above or choose “Other”.",
  "Keine Einträge an diesem Tag.": "No entries on this day.",
+ "Tag wird geladen": "Day is loading",
+ "An diesem Tag ist die Zeit umgestellt – Überschneidungen prüft der Server beim Buchen.": "The clocks change on this day – the server checks for overlaps when booking.",
  "Meine offenen Vorgänge": "My open records",
  "Nächste Woche": "Next week",
  "Nicht gebucht": "Not booked",

@@ -3237,6 +3237,8 @@
  "Kein freier Zeitraum mehr an diesem Tag.": "Nu mai există interval liber în această zi.",
  "Kein Treffer – oben anders suchen oder „Sonstiges“ wählen.": "Niciun rezultat – căutați altfel sus sau alegeți „Altele”.",
  "Keine Einträge an diesem Tag.": "Nicio intrare în această zi.",
+ "Tag wird geladen": "Ziua se încarcă",
+ "An diesem Tag ist die Zeit umgestellt – Überschneidungen prüft der Server beim Buchen.": "În această zi se schimbă ora – suprapunerile le verifică serverul la rezervare.",
  "Meine offenen Vorgänge": "Cazurile mele deschise",
  "Nächste Woche": "Săptămâna următoare",
  "Nicht gebucht": "Neînregistrat",

@@ -23,6 +23,11 @@ im Kapitel „Versionen & Updates“ an.
 - Überschneidet sich die gewählte Zeit mit einer eigenen Buchung, ist „Buchen“ gesperrt und die Buchung rot markiert.
 
 ### Behoben
+- „Manuell erfassen“: Beim Tageswechsel verschwinden die Einträge und freien Zeiten des alten Tages sofort, „Buchen“ ist bis zum Laden des neuen Tages gesperrt; Schließen während einer Buchung lädt die Seite danach trotzdem neu.
+- An Tagen mit Zeitumstellung zeigt „Manuell erfassen“ keine freien Zeiträume und keinen Zeitstrahl, sondern nur die Liste; Überschneidungen prüft der Server beim Buchen.
+- Die Schnellwahl bis 24:00 (Lücke 23:30–24:00) bucht jetzt bis Mitternacht statt bis 23:59.
+- Eine Anlage einer anderen Abteilung meldet beim Zeitbuchen „Anlage nicht gefunden.“ wie eine unbekannte Anlage.
+- Eine Eingabe in Von/Bis verschluckt den Klick auf einen freien Zeitraum nicht mehr; alte Suchantworten überschreiben keine neueren.
 - Eine unvollständige Skizze im Handbuch (Kapitel Prüflabor) verhinderte das Laden der Vorlagen.
 
 ### Sicherheit

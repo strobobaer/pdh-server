@@ -3237,6 +3237,8 @@
  "Kein freier Zeitraum mehr an diesem Tag.": "Нема повеќе слободно време овој ден.",
  "Kein Treffer – oben anders suchen oder „Sonstiges“ wählen.": "Нема резултат – пребарајте поинаку горе или изберете „Друго“.",
  "Keine Einträge an diesem Tag.": "Нема записи овој ден.",
+ "Tag wird geladen": "Денот се вчитува",
+ "An diesem Tag ist die Zeit umgestellt – Überschneidungen prüft der Server beim Buchen.": "Овој ден се менува часовникот – преклопувањата ги проверува серверот при книжењето.",
  "Meine offenen Vorgänge": "Мои отворени предмети",
  "Nächste Woche": "Следна недела",
  "Nicht gebucht": "Не е книжено",

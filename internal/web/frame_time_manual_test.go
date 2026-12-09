@@ -96,7 +96,7 @@ func TestTimeManualScriptNoReloadOnBook(t *testing.T) {
 	if !strings.Contains(book, "X-PDH-Time-Id") {
 		t.Error("Buchen merkt sich die Kennung für „Rückgängig“ nicht")
 	}
-	closeFn := between(js, "function onClose() {", "\n  }\n")
+	closeFn := between(js, "function onClose() {", "\n  }\n") + between(js, "function reloadIfBooked() {", "\n  }\n")
 	if !strings.Contains(closeFn, "st.booked") || !strings.Contains(closeFn, "location.reload()") {
 		t.Error("Schließen lädt nicht (nur nach einer Buchung) neu")
 	}
@@ -142,7 +142,7 @@ o.push(['730','7','1615','7:5','07:30','2460','','abc','12345','7:60'].map(m.par
 o.push([m.overlaps([[480,540]],450,480),m.overlaps([[480,540]],450,481),m.overlaps([[600,null]],700,710),m.overlaps([[600,null]],500,600),m.overlaps([],0,10)].join(','));
 o.push([m.durText(90),m.durText(45),m.durText(120),m.durText(0)].join(','));
 const p=m.pickGap([600,690]);o.push([p.from,p.to,p.gap.join('-')].join(','));
-o.push([m.quickTo(600,60,[600,630],900),m.quickTo(600,60,null,900),m.quickTo(600,'now',[600,630],900),m.quickTo(600,15,[600,630],900),m.quickTo(500,60,[600,630],900)].join(','));
+o.push([m.quickTo(600,60,[600,630],900),m.quickTo(600,60,null,900),m.quickTo(600,'now',[600,630],900),m.quickTo(600,15,[600,630],900),m.quickTo(500,60,[600,630],900),m.quickTo(1410,30,[1410,1440],900),m.quickTo(1430,60,null,900)].join(','));
 const f=m.firstGap([{from_min:360,to_min:600}]),g=m.firstGap([{from_min:400,to_min:430}]),e=m.firstGap([]);
 o.push([f.from,f.to,f.gap.join('-'),g.from,g.to,e.from,e.to,e.gap].join(','));
 o.push([m.addDays('2026-03-28',1),m.addDays('2026-01-01',-1),m.monday('2026-12-09'),m.monday('2026-12-13'),m.monday('2026-12-07')].join(','));
@@ -164,7 +164,7 @@ console.log(o.join('|'));
 		"false,true,true,false,false",
 		"1 h 30 min,45 min,2 h,0 min",
 		"600,690,600-690",
-		"630,660,900,615,560",
+		"630,660,900,615,560,1440,1440",
 		"360,420,360-600,400,430,450,510,",
 		"2026-03-29,2025-12-31,2026-12-07,2026-12-07,2026-12-07",
 		"16:15",
@@ -213,6 +213,63 @@ func TestTimeManualScriptNachbesserung(t *testing.T) {
 	}
 	if !strings.Contains(string(tpl), `"EmptyLabel" (t "Keine Anlage gewählt")`) {
 		t.Error("Anlagen-Picker im Fenster ohne übersetzten Text ohne Auswahl")
+	}
+}
+
+// Codex-Prüfung 0.82.142: Tageswechsel leert und sperrt, Antworten tragen Laufnummern (Tag, Fenster, Suche),
+// Aufträge sperren Buchen/Rückgängig/Tageswechsel und Schließen wartet; Zeitumstellungstag ohne Lücken.
+func TestTimeManualScriptRaces(t *testing.T) {
+	js := readTimeManualJS(t)
+	load := between(js, "function loadDay(iso, keepTimes) {", "// ── Zeichnen")
+	for _, want := range []string{"if (iso !== st.day) { st.data = null; st.gap = null; }", "st.loading = true;",
+		"my !== seq || win !== winSeq || iso !== st.day", "st.loading = false;"} {
+		if !strings.Contains(load, want) {
+			t.Errorf("loadDay: %q fehlt", want)
+		}
+	}
+	if !strings.Contains(js, "T('Tag wird geladen')") || !strings.Contains(between(js, "function reason() {", "function draw() {"), "st.loading") {
+		t.Error("Buchen ist während des Ladens nicht gesperrt (Grund „Tag wird geladen“)")
+	}
+	book := between(js, "function book() {", "function undo() {")
+	for _, want := range []string{"jobStart()", "win !== winSeq", "pageStale = true", "jobEnd()"} {
+		if !strings.Contains(book, want) {
+			t.Errorf("book: %q fehlt", want)
+		}
+	}
+	undo := between(js, "function undo() {", "function onClose() {")
+	for _, want := range []string{"st.busy", "jobStart()", "win !== winSeq", "if (cur.last === id) cur.last = null;", "jobEnd()"} {
+		if !strings.Contains(undo, want) {
+			t.Errorf("undo: %q fehlt", want)
+		}
+	}
+	if cl := between(js, "function onClose() {", "\n  }\n"); !strings.Contains(cl, "inflight > 0") || !strings.Contains(cl, "closePending = true") {
+		t.Error("Schließen wartet nicht auf den offenen Aufruf")
+	}
+	if !strings.Contains(js, "winSeq++") {
+		t.Error("Öffnen zählt die Fenster-Nummer nicht hoch")
+	}
+	days := between(js, "if (b.dataset.ftmDay) {", "if (b.dataset.ftmGap)")
+	if strings.Count(days, "st.busy") < 2 {
+		t.Error("Tages- und Wochenwechsel sind während eines Auftrags nicht gesperrt")
+	}
+	list := between(js, "function loadList(kind) {", "// ── Anlagen-Picker")
+	for _, want := range []string{"++listSeq[kind]", "stale()", "q.length === 1", "rawSet(box, '')"} {
+		if !strings.Contains(list, want) {
+			t.Errorf("loadList: %q fehlt", want)
+		}
+	}
+	draw := between(js, "function draw() {", "// ── Listen")
+	for _, want := range []string{"d && d.dst", "if (track && dst)", "if (ax && dst)", "An diesem Tag ist die Zeit umgestellt"} {
+		if !strings.Contains(draw, want) {
+			t.Errorf("draw: %q fehlt (Zeitumstellungstag)", want)
+		}
+	}
+	if !strings.Contains(js, "if (box.__ftmHtml === html) return;") {
+		t.Error("swap schreibt unveränderten Inhalt neu (Klick geht beim blur verloren)")
+	}
+	blur := between(js, "el.addEventListener('blur'", "});")
+	if strings.Contains(blur, "draw()") {
+		t.Error("blur zeichnet immer neu")
 	}
 }
 

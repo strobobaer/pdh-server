@@ -156,7 +156,7 @@ func (h *Handler) TimeRefsWeb(w http.ResponseWriter, r *http.Request) {
 			rows, err := h.db.Query(ctx, `SELECT r.id::text, COALESCE(r.title, ''), r.status::text, COALESCE(r.infrastructure_id::text, '')
 				FROM `+timeRefTable[k]+` r
 				WHERE (r.title ILIKE $1 OR r.id::text = lower($2)) AND r.archived_at IS NULL`+cond+`
-				ORDER BY r.updated_at DESC LIMIT 30`, args...)
+				ORDER BY r.updated_at DESC LIMIT 100`, args...)
 			if err != nil {
 				componentLog("zeit").Error().Err(err).Str("art", k).Msg("vorgänge suchen")
 				continue

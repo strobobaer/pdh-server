@@ -3237,6 +3237,8 @@
  "Kein freier Zeitraum mehr an diesem Tag.": "Bu günde boş zaman kalmadı.",
  "Kein Treffer – oben anders suchen oder „Sonstiges“ wählen.": "Sonuç yok – yukarıda farklı arayın veya „Diğer“i seçin.",
  "Keine Einträge an diesem Tag.": "Bu günde kayıt yok.",
+ "Tag wird geladen": "Gün yükleniyor",
+ "An diesem Tag ist die Zeit umgestellt – Überschneidungen prüft der Server beim Buchen.": "Bu günde saat değişiyor – çakışmaları sunucu kayıt sırasında kontrol eder.",
  "Meine offenen Vorgänge": "Açık kayıtlarım",
  "Nächste Woche": "Sonraki hafta",
  "Nicht gebucht": "Kaydedilmedi",

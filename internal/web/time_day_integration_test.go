@@ -181,6 +181,26 @@ func TestTimeDayGapAfterSeconds(t *testing.T) {
 	}
 }
 
+// Codex-Prüfung 0.82.142: An Tagen mit Zeitumstellung (23/25 h) liefert /time/day dst:true, keine Belegung und keine
+// freien Lücken (Wanduhr-Minuten sind dort nicht eindeutig); die Einträge bleiben, Normaltage haben dst:false.
+func TestTimeDayDST(t *testing.T) {
+	w := newTWEnv(t)
+	u := w.person("ztdd")
+	for _, c := range []struct{ day string }{{"2026-10-25"}, {"2026-03-29"}} {
+		d, _ := time.ParseInLocation("2006-01-02", c.day, workLocation)
+		// 02:40 MESZ bis 02:10 MEZ (25.10.) bzw. 01:30–03:30 über die fehlende Stunde (29.03.)
+		w.entry(u, "Umstellung "+c.day, d.Add(1*time.Hour+30*time.Minute), tptr(d.Add(4*time.Hour)))
+		got := w.day(u, d)
+		if !got.DST || len(got.Busy) != 0 || len(got.Free) != 0 || len(got.Entries) != 1 {
+			t.Errorf("%s: dst=%v busy=%v free=%v entries=%d", c.day, got.DST, got.Busy, got.Free, len(got.Entries))
+		}
+	}
+	d, _ := time.ParseInLocation("2006-01-02", "2026-03-28", workLocation)
+	if got := w.day(u, d); got.DST {
+		t.Errorf("Normaltag mit dst: %+v", got)
+	}
+}
+
 // Nachbesserung 0.82.142: Lücke bis 24:00 – das Fenster bucht bis 00:00 des Folgetags (stamp im Skript).
 func TestTimeDayGapUntilMidnightBooks(t *testing.T) {
 	w := newTWEnv(t)
