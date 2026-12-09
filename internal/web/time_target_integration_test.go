@@ -422,7 +422,7 @@ func TestTimeTargetLimitedHidesMeta(t *testing.T) {
 			t.Fatalf("view_all sieht %q nicht", want)
 		}
 	}
-	// die Zahl am Reiter zählt ohne Recht nur eigene Buchungen
+	// die Zahl am Reiter zählt ohne Recht nur EIGENE Buchungen (die sieht die Person immer)
 	_, r := x.req(x.h, x.other, "fault", x.fault, "", "")
 	if n := x.h.timeTargetCount(r, "fault", x.fault); n != 0 {
 		t.Fatalf("Reiterzahl ohne Recht: %d", n)
@@ -484,5 +484,15 @@ func TestTimeTargetDepartmentRightHidesForeignMeta(t *testing.T) {
 	_, r = x.req(x.h, x.boss, "infra", anlageB, "", "")
 	if n := x.h.timeTargetCount(r, "infra", anlageB); n != 1 {
 		t.Fatalf("Reiterzahl boss %d, erwartet 1", n)
+	}
+}
+// Ohne Einzelrecht verrät eine fremde Buchung ohne Minuten nichts: Summe 0, keine eigenen Buchungen → leer.
+func TestTimeTargetLimitedEmptyHasNoData(t *testing.T) {
+	x := newTTEnv(t)
+	x.exec(`INSERT INTO time_entries (user_id, ref_type, ref_id, description, started_at, ended_at, duration_min, infrastructure_id, target_kind, pending)
+		VALUES ($1::uuid, 'production', $2::uuid, 'TT0', NOW() - interval '3 hours', NOW() - interval '3 hours', 0, $3::uuid, 'plant', false)`, x.owner, x.fault, x.presse)
+	_, body := x.page(x.h, x.other, "infra", x.presse, "range=all")
+	if !strings.Contains(body, "Noch keine Zeit gebucht") || strings.Contains(body, "Summe gesamt") {
+		t.Fatalf("fremde 0-Minuten-Buchung verrät sich: %s", body)
 	}
 }

@@ -769,7 +769,8 @@ func (h *Handler) timeTargetCount(r *http.Request, kind, id string) int {
 	var args []any
 	conds, err := h.timeTargetConds(r.Context(), nil, r, t, &args)
 	if err == nil {
-		// nur Buchungen, die die Person auch in den Einzelzeilen sieht – keine Zahl fremder Buchungen
+		// nur Buchungen, die die Person auch in den Einzelzeilen sieht (ohne Einzelrecht: die EIGENEN Buchungen,
+		// die sie immer sieht) – keine Zahl fremder Buchungen
 		var f timeFilter
 		if err = h.timeScope(r, &f); err == nil {
 			conds = append(conds, f.conds("te", &args, true)...)
@@ -808,7 +809,8 @@ func (h *Handler) timeTargetSummary(ctx context.Context, r *http.Request, f time
 	}
 	v.fillSums(s)
 	v.Limited = !f.others()
-	v.HasData = s.Count > 0
+	// HasData hängt nie an der ungefilterten Zahl fremder Buchungen: Summe > 0, sonst eigene Zeilen (.Rows)
+	v.HasData = s.Min > 0
 	if v.Limited {
 		v.Count, v.People, v.FirstLast, v.Running, v.Pending = 0, 0, "", 0, 0
 		return nil
@@ -829,7 +831,7 @@ func (h *Handler) timeTargetSummary(ctx context.Context, r *http.Request, f time
 			v.FirstLast = a + " – " + b
 		}
 	}
-	v.HasData = v.HasData || v.Running > 0 || v.Pending > 0
+	v.HasData = v.HasData || v.Count > 0 || v.Running > 0 || v.Pending > 0
 	if s.Count > 0 {
 		var rest int
 		if v.PeopleRows, rest, err = h.loadTimeTargetPeople(ctx, tx, f, t, rg, r, s.Min); err != nil {
