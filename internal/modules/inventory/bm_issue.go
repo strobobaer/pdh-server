@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"math/big"
 	"sort"
 	"strings"
 
@@ -240,8 +241,11 @@ func (s *Service) BMStockMove(ctx context.Context, in bool, items []BMItem, note
 
 // bmReturnCost: offene Menge einer Person für ein Teil an einem Verwendungsort einer Ausgabestelle und
 // die Kosten der nächsten it.Qty Stück: die ältesten Ausgaben werden zuerst zurückgenommen, jede zu ihrem Preis.
+// Gerechnet wird exakt (big.Rat, Mengen auf Tausendstel normalisiert): die Gutschrift je Ausgabeposten ist
+// round(Preis × (vorher zurück + diese)) − round(Preis × vorher zurück); alle Gutschriften zusammen
+// übersteigen nie round(Preis × ausgegebene Menge).
 func bmReturnCost(ctx context.Context, tx pgx.Tx, person string, it BMItem) (cost, open float64, err error) {
-	rows, err := tx.Query(ctx, `SELECT kind, qty::float8, unit_price::float8 FROM bm_issues
+	rows, err := tx.Query(ctx, `SELECT kind, qty::text, unit_price::text FROM bm_issues
 		WHERE person_id = $1 AND part_id = $2 AND storage_node_id = $5::uuid
 		  AND cost_center_id IS NOT DISTINCT FROM NULLIF($3, '')::uuid AND infrastructure_id IS NOT DISTINCT FROM NULLIF($4, '')::uuid
 		ORDER BY created_at, id`, person, it.PartID, it.CostCenterID, it.InfraID, it.NodeID)
@@ -249,42 +253,73 @@ func bmReturnCost(ctx context.Context, tx pgx.Tx, person string, it BMItem) (cos
 		return 0, 0, err
 	}
 	defer rows.Close()
-	type lot struct{ qty, price float64 }
+	type lot struct{ qty, price *big.Rat }
 	var lots []lot
-	var returned float64
+	returned, openR := new(big.Rat), new(big.Rat)
 	for rows.Next() {
-		var k string
-		var q, p float64
-		if err := rows.Scan(&k, &q, &p); err != nil {
+		var k, qs, ps string
+		if err := rows.Scan(&k, &qs, &ps); err != nil {
 			return 0, 0, err
 		}
+		q, ok1 := new(big.Rat).SetString(qs)
+		p, ok2 := new(big.Rat).SetString(ps)
+		if !ok1 || !ok2 {
+			return 0, 0, errors.New("ungültige Menge oder Preis in der Ausgabe")
+		}
+		q = normQtyRat(q)
 		if k == "issue" {
 			lots = append(lots, lot{q, p})
-			open += q
+			openR.Add(openR, q)
 		} else {
-			returned += q
-			open -= q
+			returned.Add(returned, q)
+			openR.Sub(openR, q)
 		}
 	}
 	if err := rows.Err(); err != nil {
 		return 0, 0, err
 	}
-	skip, need := returned, it.Qty
+	skip, need := returned, normQtyRat(new(big.Rat).SetFloat64(it.Qty))
+	total := new(big.Int)
 	for _, l := range lots {
-		q, before := l.qty, 0.0
-		if skip > 0 {
-			d := math.Min(skip, q)
-			skip, q, before = skip-d, q-d, d
+		q, before := new(big.Rat).Set(l.qty), new(big.Rat)
+		if skip.Sign() > 0 {
+			d := ratMin(skip, q)
+			skip = new(big.Rat).Sub(skip, d)
+			q = new(big.Rat).Sub(q, d)
+			before = d
 		}
-		if q <= 0 || need <= 0 {
+		if q.Sign() <= 0 || need.Sign() <= 0 {
 			continue
 		}
-		d := math.Min(need, q)
-		// kumulativ gerundet: Ausgabe minus alle Teilrückgaben ergibt genau 0
-		cost += roundMoney(roundQty(before+d)*l.price) - roundMoney(before*l.price)
-		need -= d
+		d := ratMin(need, q)
+		after := new(big.Rat).Add(before, d)
+		total.Add(total, new(big.Int).Sub(ratCents(new(big.Rat).Mul(after, l.price)), ratCents(new(big.Rat).Mul(before, l.price))))
+		need = new(big.Rat).Sub(need, d)
 	}
-	return roundMoney(cost), open, nil
+	o, _ := openR.Float64()
+	return float64(total.Int64()) / 100, o, nil
 }
 
+// normQtyRat: Menge auf Tausendstel gerundet (wie gespeichert).
+func normQtyRat(q *big.Rat) *big.Rat {
+	x := new(big.Rat).Mul(q, big.NewRat(1000, 1))
+	n := ratFloorHalf(x)
+	return new(big.Rat).SetFrac(n, big.NewInt(1000))
+}
+
+// ratCents: Betrag in ganzen Cent, kaufmännisch gerundet.
+func ratCents(v *big.Rat) *big.Int { return ratFloorHalf(new(big.Rat).Mul(v, big.NewRat(100, 1))) }
+
+// ratFloorHalf: x auf die nächste ganze Zahl runden (Hälften nach oben, für negative Werte nicht benötigt).
+func ratFloorHalf(x *big.Rat) *big.Int {
+	y := new(big.Rat).Add(x, big.NewRat(1, 2))
+	return new(big.Int).Div(y.Num(), y.Denom())
+}
+
+func ratMin(a, b *big.Rat) *big.Rat {
+	if a.Cmp(b) <= 0 {
+		return new(big.Rat).Set(a)
+	}
+	return new(big.Rat).Set(b)
+}
 func roundMoney(v float64) float64 { return math.Round(v*100) / 100 }

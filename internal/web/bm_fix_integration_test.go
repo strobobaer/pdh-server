@@ -506,3 +506,59 @@ func TestBMLockOrderRound2(t *testing.T) {
 		t.Error("Bezugslager gesetzt, obwohl die Stelle gleichzeitig aufgehoben wurde")
 	}
 }
+
+// Runde 3, Punkt 2: 1 Stück zu 0,15 € in drei krummen Teilen (0,009 / 0,091 / 0,900) ergibt genau 0,15 € Gutschrift.
+func TestBMReturnRoundingBoundary(t *testing.T) {
+	b := newBMEnv(t)
+	b.e.exec(`UPDATE spare_parts SET price = 0.15 WHERE id = $1::uuid`, b.partRet)
+	if _, er := redirectMsg(t, b.post(b.issuer, "/bm/issue", b.h.BMBookWeb(inventory.BMIssue), b.issueForm(b.pointA, b.partRet, "1"))); er != "" {
+		t.Fatal(er)
+	}
+	ret := b.h.BMBookWeb(inventory.BMReturn)
+	for i, q := range []string{"0,009", "0,091", "0,9"} {
+		f := url.Values{"tab": {"rueckgabe"}, "stelle": {b.pointA}, "person": {b.person}, "r_" + b.partRet + "|" + b.kst + "|": {q}}
+		if _, er := redirectMsg(t, b.post(b.issuer, "/bm/return", ret, f)); er != "" {
+			t.Fatalf("Rückgabe %d: %q", i+1, er)
+		}
+	}
+	var credit float64
+	b.e.must(b.e.pool.QueryRow(b.e.ctx, `SELECT COALESCE(-SUM(cost), 0)::float8 FROM bm_issues WHERE kind = 'return' AND part_id = $1::uuid AND person_id = $2::uuid`, b.partRet, b.person).Scan(&credit))
+	if credit != 0.15 {
+		t.Errorf("Gutschrift gesamt %v, erwartet 0,15", credit)
+	}
+}
+
+// Runde 3, Punkt 1: Speichern A→B und B→A gleichzeitig verklemmt sich nicht (kein 40P01).
+func TestBMStoreCrossSourceNoDeadlock(t *testing.T) {
+	b := newBMEnv(t)
+	e := b.e
+	mk := func(n string) string {
+		return e.id(`INSERT INTO storage_nodes (name, type, created_by, department_id, issue_point) VALUES ($1, 'regal', $2::uuid, $3::uuid, true) RETURNING id::text`, n+e.sfx, b.boss, b.deptA)
+	}
+	a, c := mk("BM X A "), mk("BM X B ")
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `DELETE FROM bm_stores WHERE storage_node_id IN ($1::uuid, $2::uuid)`, a, c)
+		_, _ = e.pool.Exec(bg, `DELETE FROM storage_nodes WHERE id IN ($1::uuid, $2::uuid)`, a, c)
+	})
+	adm := e.user("bmadmx", b.role, false)
+	e.grant(adm, "bm.admin", "", true)
+	e.warm()
+	for i := 0; i < 40; i++ {
+		var wg sync.WaitGroup
+		locs := make([]string, 2)
+		for k, p := range [][2]string{{a, c}, {c, a}} {
+			wg.Add(1)
+			go func(k int, node, src string) {
+				defer wg.Done()
+				locs[k] = b.post(adm, "/bm/store", b.h.BMStoreWeb, url.Values{"node": {node}, "source": {src}}).Header().Get("Location")
+			}(k, p[0], p[1])
+		}
+		wg.Wait()
+		for _, l := range locs {
+			if strings.Contains(l, "err=") {
+				t.Fatalf("Durchlauf %d: Fehler beim gleichzeitigen Speichern: %s", i, l)
+			}
+		}
+	}
+}

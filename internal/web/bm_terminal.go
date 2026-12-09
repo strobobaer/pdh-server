@@ -284,8 +284,24 @@ func (h *Handler) BMStoreWeb(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(ctx)
 	// Zuerst die Zeile des Lagerorts sperren (gleiche Reihenfolge wie Aufheben, auch ohne bm_stores-Zeile), erst
 	// dann lesen, ob er schon Terminal-Lager ist und ob er vorher Ausgabestelle war.
-	var wasPoint bool
-	if err := tx.QueryRow(ctx, `SELECT issue_point FROM storage_nodes WHERE id = $1::uuid AND active FOR UPDATE`, node).Scan(&wasPoint); err != nil {
+	// Der eigene Ort (FOR UPDATE) und das Bezugslager (FOR SHARE) werden immer nach Kennung geordnet gesperrt:
+	// Speichern A→B und B→A gleichzeitig verklemmt sich so nicht.
+	var wasPoint, nodeOK, srcPoint bool
+	ids := []string{node}
+	if source != "" {
+		ids = append(ids, source)
+		sort.Strings(ids)
+	}
+	for _, id := range ids {
+		if id == node {
+			nodeOK = tx.QueryRow(ctx, `SELECT issue_point FROM storage_nodes WHERE id = $1::uuid AND active FOR UPDATE`, id).Scan(&wasPoint) == nil
+		} else {
+			// Bezugsstelle gemeinsam sperren: Aufheben (nimmt die Zeile ausschließlich) wartet, bis diese
+			// Verweisung festgeschrieben ist und lässt die Stelle dann als Bezugslager stehen.
+			_ = tx.QueryRow(ctx, `SELECT issue_point AND active FROM storage_nodes WHERE id = $1::uuid FOR SHARE`, id).Scan(&srcPoint)
+		}
+	}
+	if !nodeOK {
 		bmBackLager(w, r, node, "", errors.New(tr(lang, "Der Lagerort ist kein Terminal-Lager.")))
 		return
 	}
@@ -296,10 +312,7 @@ func (h *Handler) BMStoreWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if source != "" {
-		// Bezugsstelle mit gemeinsamer Sperre prüfen: Aufheben (nimmt die Zeile ausschließlich) wartet, bis diese
-		// Verweisung festgeschrieben ist und lässt die Stelle dann als Bezugslager stehen.
-		var isPoint bool
-		if err := tx.QueryRow(ctx, `SELECT issue_point AND active FROM storage_nodes WHERE id = $1::uuid FOR SHARE`, source).Scan(&isPoint); err != nil || !isPoint {
+		if !srcPoint {
 			bmBackLager(w, r, node, "", errors.New(tr(lang, "Das Bezugslager muss eine Ausgabestelle sein.")))
 			return
 		}
