@@ -41,9 +41,10 @@ SELECT r.id, p.id FROM roles r CROSS JOIN permissions p
  WHERE r.key = 'terminal' AND p.key IN ('bm.issue', 'bm.order')
 ON CONFLICT DO NOTHING;
 
--- Einzelrechte je Benutzer genauso (nur ausdrücklich erteilte).
+-- Einzelrechte je Benutzer genauso – auch ausdrückliche Einzelverbote (granted = false), damit
+-- niemand durch die neuen Rechte mehr darf als vorher.
 INSERT INTO user_permissions (user_id, permission_id, granted, department_id)
-SELECT up.user_id, p.id, true, up.department_id
+SELECT up.user_id, p.id, up.granted, up.department_id
   FROM user_permissions up
   JOIN permissions o ON o.id = up.permission_id
   JOIN permissions p ON (o.key, p.key) IN (
@@ -51,7 +52,6 @@ SELECT up.user_id, p.id, true, up.department_id
         ('inventory.view',  'bm.order'),
         ('inventory.edit',  'bm.approve'),
         ('inventory.admin', 'bm.admin'))
- WHERE up.granted
 ON CONFLICT DO NOTHING;
 
 -- ── Teil 1: Ausgabestellen, Rücknahme-Artikel, Ausgaben ──────────────────────────────────────
@@ -101,7 +101,9 @@ CREATE TABLE IF NOT EXISTS bm_stores (
     source_node_id    UUID REFERENCES storage_nodes(id) ON DELETE SET NULL,
     approval_required BOOLEAN NOT NULL DEFAULT true,
     infrastructure_id UUID REFERENCES infrastructure(id) ON DELETE SET NULL,
-    created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    -- true: der Lagerort wurde erst durch das Terminal-Lager zur Ausgabestelle (beim Aufheben zurücknehmen)
+    made_issue_point  BOOLEAN NOT NULL DEFAULT false,
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 -- Terminalfunktion „Betriebsmittel-Lager“ (nur in PDH einstellbar, Grundwert aus) und das

@@ -16,12 +16,15 @@
     {{if .Person}}<input type="hidden" name="person" value="{{.Person}}">{{end}}
     <label>{{t "Ausgabestelle"}}
       <select class="form-input" name="stelle" onchange="this.form.submit()"><option value="">{{t "wählen…"}}</option>{{range .Stellen}}<option value="{{.Value}}"{{if eq .Value $.Stelle}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
-    {{if ne .Tab "bestand"}}
-    <label>{{t "Person suchen"}} <input class="form-input" name="q" value="{{.Q}}" maxlength="60" placeholder="{{t "Name"}}"></label>
-    <label>{{t "oder Karte"}} <input class="form-input" name="karte" value="{{.Karte}}" maxlength="60" placeholder="RFID"></label>
-    <button class="btn" type="submit"><i class="ti ti-search" aria-hidden="true"></i> {{t "Suchen"}}</button>
-    {{end}}
   </form>
+  {{if and (ne .Tab "bestand") (not .CardLocked)}}
+  <form method="post" action="/bm/person" class="bm-pick" autocomplete="off">
+    <input type="hidden" name="tab" value="{{.Tab}}"><input type="hidden" name="stelle" value="{{.Stelle}}">
+    <label>{{t "Person suchen"}} <input class="form-input" name="q" value="{{.Q}}" maxlength="60" placeholder="{{t "Name"}}"></label>
+    <label>{{t "oder Karte"}} <input class="form-input" name="karte" maxlength="60" placeholder="RFID" autocomplete="off"></label>
+    <button class="btn" type="submit"><i class="ti ti-search" aria-hidden="true"></i> {{t "Suchen"}}</button>
+  </form>
+  {{end}}
   {{if .Persons}}<ul class="bm-persons">{{range .Persons}}<li><a href="/bm?tab={{$.Tab}}&amp;stelle={{$.Stelle}}&amp;person={{.ID}}">{{.Name}}</a></li>{{end}}</ul>{{end}}
   {{if .PersonName}}<p class="bm-person"><i class="ti ti-user" aria-hidden="true"></i> <strong>{{.PersonName}}</strong></p>{{end}}
   {{end}}
@@ -49,9 +52,9 @@
   <form method="post" action="/bm/return" class="bm-form">
     <input type="hidden" name="once" value="{{.Once}}"><input type="hidden" name="tab" value="rueckgabe">
     <input type="hidden" name="stelle" value="{{.Stelle}}"><input type="hidden" name="person" value="{{.Person}}">
-    <table class="table"><thead><tr><th>{{t "Teil"}}</th><th>{{t "hat noch"}}</th><th>{{t "Rückgabe"}}</th></tr></thead><tbody>
-    {{range .Held}}<tr><td>{{.Number}} · {{.Name}}</td><td>{{.Qty}} {{.Unit}}</td><td><input class="form-input" name="q_{{.PartID}}" inputmode="decimal" size="6" aria-label="{{t "Rückgabe"}} {{.Name}}"></td></tr>
-    {{else}}<tr><td colspan="3">{{t "Die Person hat nichts Zurückzugebendes."}}</td></tr>{{end}}
+    <table class="table"><thead><tr><th>{{t "Teil"}}</th><th>{{t "Kostenstelle/Anlage"}}</th><th>{{t "hat noch"}}</th><th>{{t "Rückgabe"}}</th></tr></thead><tbody>
+    {{range .Held}}<tr><td>{{.Number}} · {{.Name}}</td><td>{{.Place}}</td><td>{{.Qty}} {{.Unit}}</td><td><input class="form-input" name="r_{{.PartID}}|{{.CostCenterID}}|{{.InfraID}}" inputmode="decimal" size="6" aria-label="{{t "Rückgabe"}} {{.Name}}"></td></tr>
+    {{else}}<tr><td colspan="4">{{t "Die Person hat nichts Zurückzugebendes."}}</td></tr>{{end}}
     </tbody></table>
     <button class="btn btn-primary" type="submit"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{t "Zurücknehmen"}}</button>
   </form>

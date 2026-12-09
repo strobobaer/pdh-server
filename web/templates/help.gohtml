@@ -1709,8 +1709,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol></div>
   <div class="hb-howto"><b><i class="ti ti-arrow-back-up"></i> So nimmst du etwas zurück</b>
     <ol class="hb-steps">
-      <li>Reiter <b>Rückgabe</b>, Person wählen. Es stehen nur Teile mit dem Haken <b>Rücknahme</b> da, und höchstens die Menge, die die Person noch hat.</li>
-      <li>Menge eintragen, <b>Zurücknehmen</b>. Die Kosten werden gutgeschrieben.</li>
+      <li>Reiter <b>Rückgabe</b>, <b>Ausgabestelle</b> und Person wählen (die Karte wird nie in der Adresse mitgeschickt). Es stehen nur Teile mit dem Haken <b>Rücknahme</b> da – je Kostenstelle oder Anlage, auf die sie ausgegeben wurden – und höchstens die Menge, die die Person noch hat, egal an welcher Ausgabestelle sie sie bekommen hat.</li>
+      <li>Menge eintragen, <b>Zurücknehmen</b>. Die Gutschrift geht zum Preis der Ausgabe (älteste zuerst) an dieselbe Kostenstelle oder Anlage; die Auswertung stimmt damit netto.</li>
     </ol></div>
   <p><b>Bestand</b> zeigt, was an der Ausgabestelle liegt, bucht Zu- und Abgang ohne Person (Wareneingang, Bruch) und listet, wer noch etwas hat. Die <b>Auswertung</b> zeigt alle Ausgaben und Rückgaben eines Zeitraums mit Kosten und lässt sich als CSV laden.</p>
   <div class="hb-howto"><b><i class="ti ti-building-warehouse"></i> So richtest du eine Ausgabestelle ein</b>
@@ -1725,7 +1725,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Auf der Liste das Terminal-Lager anklicken und je Teil <b>Minimum</b> und <b>Maximum</b> eintragen. Beide Felder leer lassen entfernt den Eintrag.</li>
       <li>Weiter unten bei <b>Terminals</b> dem Terminal sein Lager <b>zuordnen</b>. In der Benutzerverwaltung des Terminals muss zusätzlich die Funktion <b>Betriebsmittel-Lager</b> eingeschaltet sein.</li>
     </ol>
-    Am Terminal erscheint dann die Kachel <b>Betriebsmittel-Lager</b>. Dort kann man aus dem eigenen Terminal-Lager ausgeben und zurücknehmen – mit Karte ist die Person mit der Karte die Buchende. Zugang, Abgang und Verwaltung gibt es am Terminal nicht.</div>
+    Am Terminal erscheint dann die Kachel <b>Betriebsmittel-Lager</b>. Dort kann man aus dem eigenen Terminal-Lager ausgeben und zurücknehmen – mit Karte ist die Person mit der Karte die Buchende <b>und</b> die Empfängerin; nur in der Betriebsart „ohne Karte“ wählt man die Person per Namen. Ein Terminal ordnest du nur zu, wenn du <b>Betriebsmittelausgabe verwalten</b> am bisherigen und am neuen Lager sowie in der Abteilung des Terminals hast. Beim <b>Aufheben</b> eines Terminal-Lagers werden alle Zuordnungen gelöst und die Ausgabestelle zurückgenommen, wenn erst das Terminal-Lager sie gesetzt hat. Zugang, Abgang und Verwaltung gibt es am Terminal nicht.</div>
   {{template "hb-shots" (dict "Ref" (index $s "bm") "Can" $can)}}
 </section>
 <section class="hb-ch" id="inventory" data-title="Ersatzteile"data-pages="inventory inventory-scan inventory-book inventory-transfer inventory-stocktake">

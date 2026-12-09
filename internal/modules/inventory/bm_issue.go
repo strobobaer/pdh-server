@@ -28,6 +28,9 @@ const (
 type BMItem struct {
 	PartID, NodeID string
 	Qty            float64
+	// Verwendungsort einer Rückgabe (Kostenstelle und/oder Anlage der offenen Ausgabe); bei der Ausgabe
+	// gilt BMTarget.
+	CostCenterID, InfraID string
 }
 
 // BMTarget: für wen und worauf ausgegeben wird.
@@ -124,6 +127,7 @@ func (s *Service) BMBook(ctx context.Context, kind BMKind, items []BMItem, tg BM
 	res := make([]BMResult, len(items))
 	for _, i := range order {
 		it := items[i]
+		var returnCost float64
 		var isPoint, active, returnable bool
 		var price float64
 		var partNo string
@@ -155,30 +159,38 @@ func (s *Service) BMBook(ctx context.Context, kind BMKind, items []BMItem, tg BM
 			if !returnable {
 				return nil, fail(errors.New("Das Teil ist kein Rücknahme-Artikel"))
 			}
+			if it.CostCenterID == "" && it.InfraID == "" {
+				return nil, fail(errors.New("Bitte den Verwendungsort der Ausgabe wählen (Kostenstelle oder Anlage)"))
+			}
 			if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, "bm:"+tg.PersonID+":"+it.PartID); err != nil {
 				return nil, err
 			}
-			var open float64
-			if err := tx.QueryRow(ctx, `SELECT COALESCE(SUM(CASE kind WHEN 'issue' THEN qty ELSE -qty END), 0)::float8
-				FROM bm_issues WHERE person_id = $1 AND part_id = $2`, tg.PersonID, it.PartID).Scan(&open); err != nil {
+			// Offene Menge je Person, Teil und Verwendungsort über alle Stellen; die Rückgabe zehrt die
+			// ältesten Ausgaben dieses Verwendungsorts auf und kostet deren Preis.
+			c, open, err := bmReturnCost(ctx, tx, tg.PersonID, it)
+			if err != nil {
 				return nil, err
 			}
 			if it.Qty > roundQty(open) {
 				return nil, fail(fmt.Errorf("%s hat nur noch %s ausgegeben (Rückgabe zu hoch)", personName, fmtQty(roundQty(math.Max(open, 0)))))
 			}
+			returnCost = c
 			m.Type = MovementIn
+			m.InfrastructureID = it.InfraID
 			m.Reference = "Rückgabe von " + personName
 		}
 		if err := bookTx(ctx, tx, m); err != nil {
 			return nil, fail(err)
 		}
-		cost := roundMoney(it.Qty * price)
+		cost, cc, infra, unit := roundMoney(it.Qty*price), tg.CostCenterID, tg.InfraID, price
 		if kind == BMReturn {
-			cost = -cost
+			// Gutschrift zum Preis der zurückgenommenen Ausgaben, am Verwendungsort der Ausgabe
+			cost, cc, infra = -returnCost, it.CostCenterID, it.InfraID
+			unit = roundMoney(returnCost / it.Qty)
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO bm_issues (movement_id, kind, part_id, storage_node_id, person_id, cost_center_id, infrastructure_id, qty, unit_price, cost, created_by)
-			VALUES ($1, $2, $3, $4, $5, NULLIF($6, '')::uuid, NULLIF($7, '')::uuid, $8, $9, $10, $11)`,
-			m.ID, string(kind), it.PartID, it.NodeID, tg.PersonID, tg.CostCenterID, tg.InfraID, it.Qty, price, cost, actor); err != nil {
+				VALUES ($1, $2, $3, $4, $5, NULLIF($6, '')::uuid, NULLIF($7, '')::uuid, $8, $9, $10, $11)`,
+			m.ID, string(kind), it.PartID, it.NodeID, tg.PersonID, cc, infra, it.Qty, unit, cost, actor); err != nil {
 			return nil, err
 		}
 		res[i] = BMResult{Move: m, Cost: cost}
@@ -224,6 +236,54 @@ func (s *Service) BMStockMove(ctx context.Context, in bool, items []BMItem, note
 		return nil
 	}})
 	return err
+}
+
+// bmReturnCost: offene Menge einer Person für ein Teil an einem Verwendungsort (über alle Ausgabestellen) und
+// die Kosten der nächsten it.Qty Stück: die ältesten Ausgaben werden zuerst zurückgenommen, jede zu ihrem Preis.
+func bmReturnCost(ctx context.Context, tx pgx.Tx, person string, it BMItem) (cost, open float64, err error) {
+	rows, err := tx.Query(ctx, `SELECT kind, qty::float8, unit_price::float8 FROM bm_issues
+		WHERE person_id = $1 AND part_id = $2
+		  AND cost_center_id IS NOT DISTINCT FROM NULLIF($3, '')::uuid AND infrastructure_id IS NOT DISTINCT FROM NULLIF($4, '')::uuid
+		ORDER BY created_at, id`, person, it.PartID, it.CostCenterID, it.InfraID)
+	if err != nil {
+		return 0, 0, err
+	}
+	defer rows.Close()
+	type lot struct{ qty, price float64 }
+	var lots []lot
+	var returned float64
+	for rows.Next() {
+		var k string
+		var q, p float64
+		if err := rows.Scan(&k, &q, &p); err != nil {
+			return 0, 0, err
+		}
+		if k == "issue" {
+			lots = append(lots, lot{q, p})
+			open += q
+		} else {
+			returned += q
+			open -= q
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return 0, 0, err
+	}
+	skip, need := returned, it.Qty
+	for _, l := range lots {
+		q := l.qty
+		if skip > 0 {
+			d := math.Min(skip, q)
+			skip, q = skip-d, q-d
+		}
+		if q <= 0 || need <= 0 {
+			continue
+		}
+		d := math.Min(need, q)
+		cost += d * l.price
+		need -= d
+	}
+	return roundMoney(cost), open, nil
 }
 
 func roundMoney(v float64) float64 { return math.Round(v*100) / 100 }

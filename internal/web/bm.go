@@ -47,6 +47,7 @@ type bmStockRow struct {
 type bmHeldRow struct {
 	PersonID, Person, PartID, Number, Name, Unit, Qty string
 	QtyNum                                            float64
+	CostCenterID, InfraID, Place                      string // Verwendungsort der offenen Ausgabe
 }
 
 // bmReportRow: eine Zeile der Auswertung.
@@ -68,7 +69,8 @@ type BMData struct {
 	Tabs                 []bmTab
 	Stellen              []partnerOption
 	Stelle, StelleLabel  string
-	Q, Karte             string
+	Q                    string
+	CardLocked           bool // Terminal mit Karte: der Empfänger steht fest
 	Persons              []UserOption
 	Person, PersonName   string
 	CostCenters, Anlagen []partnerOption
@@ -175,7 +177,7 @@ func (h *Handler) BMPage(w http.ResponseWriter, r *http.Request) {
 	d := BMData{
 		BaseData: h.baseData(r, "bm", "Betriebsmittelausgabe", "Material"),
 		CanIssue: canIssue, CanAdmin: canAdmin, Once: newBookOnce(),
-		Message: q.Get("msg"), Error: q.Get("err"), Q: truncateRunes(q.Get("q"), 60), Karte: truncateRunes(q.Get("karte"), 60),
+		Message: q.Get("msg"), Error: q.Get("err"), Q: truncateRunes(q.Get("q"), 60),
 		PartsQ: truncateRunes(q.Get("teil"), 60),
 	}
 	d.Tabs = bmTabsFor(canIssue, canAdmin, extra)
@@ -204,8 +206,8 @@ func (h *Handler) BMPage(w http.ResponseWriter, r *http.Request) {
 			d.Error = tr(d.Lang, "Die Daten konnten nicht geladen werden.")
 		}
 	}
-	if canIssue || canAdmin {
-		stellen, paths, err := h.bmStellenFor(r, "bm.issue", "bm.admin")
+	if canIssue { // Ausgabe, Rückgabe, Bestand, Auswertung: nur Stellen mit bm.issue (Verwaltung rechnet getrennt)
+		stellen, paths, err := h.bmStellenFor(r, "bm.issue")
 		if err != nil {
 			fail("ausgabestellen laden", err)
 		}
@@ -216,16 +218,13 @@ func (h *Handler) BMPage(w http.ResponseWriter, r *http.Request) {
 			d.Stelle, d.StelleLabel = stellen[0].Value, stellen[0].Label
 		}
 	}
-	// Person: Kennung, Karte oder Namenssuche
-	if p := q.Get("person"); isUUIDString(p) {
+	// Person: Kennung oder Namenssuche (die Karte läuft über POST /bm/person, nie über die Adresse).
+	// Am Terminal ist der Empfänger immer der Karteninhaber.
+	if cardPerson := h.bmTerminalCardPerson(r); cardPerson != "" {
+		_ = h.db.QueryRow(ctx, `SELECT id::text, TRIM(first_name || ' ' || last_name) FROM users WHERE id = $1::uuid AND active AND NOT is_system_user`, cardPerson).Scan(&d.Person, &d.PersonName)
+		d.CardLocked = true
+	} else if p := q.Get("person"); isUUIDString(p) {
 		_ = h.db.QueryRow(ctx, `SELECT id::text, TRIM(first_name || ' ' || last_name) FROM users WHERE id = $1::uuid AND active AND NOT is_system_user`, p).Scan(&d.Person, &d.PersonName)
-	}
-	if d.Person == "" && d.Karte != "" {
-		if u, err := h.users.GetByRFID(ctx, d.Karte); err == nil && u != nil && !u.IsSystemUser {
-			d.Person, d.PersonName = u.ID, strings.TrimSpace(u.FirstName+" "+u.LastName)
-		} else {
-			d.Error = tr(d.Lang, "Die Karte ist keiner Person zugeordnet.")
-		}
 	}
 	if d.Person == "" && d.Q != "" {
 		d.Persons = h.bmFindPeople(ctx, d.Q)
@@ -247,8 +246,8 @@ func (h *Handler) BMPage(w http.ResponseWriter, r *http.Request) {
 			d.Rows = rows
 		}
 	case "rueckgabe":
-		if d.Person != "" {
-			held, err := h.bmHeld(ctx, d.Person, d.Stelle, nil)
+		if d.Person != "" && d.Stelle != "" { // Stelle ist Pflicht; die offene Menge gilt über alle Stellen
+			held, err := h.bmReturnRows(r, d.Person, d.Stelle)
 			if err != nil {
 				fail("offene ausgaben", err)
 			}
@@ -270,9 +269,9 @@ func (h *Handler) BMPage(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				fail("teile suchen", err)
 			}
-			d.Parts = parts
+			d.Parts = bmPartsNotIn(parts, d.Rows)
 		}
-		held, err := h.bmHeld(ctx, "", d.Stelle, ids)
+		held, err := h.bmHeld(r, "", d.Stelle, ids)
 		if err != nil {
 			fail("hat noch", err)
 		}
@@ -408,44 +407,74 @@ func (h *Handler) bmPartSearch(ctx context.Context, q string) ([]bmStockRow, err
 	return out, rows.Err()
 }
 
-// bmHeld: was Personen noch haben (Ausgaben minus Rückgaben, nur Rücknahme-Artikel). person leer =
-// alle Personen; node: nur diese Ausgabestelle; nodes: nur diese Ausgabestellen (Sicht).
-func (h *Handler) bmHeld(ctx context.Context, person, node string, nodes []string) ([]bmHeldRow, error) {
+// bmPartsNotIn: die gefundenen Teile ohne die, die schon mit Bestand in der Tabelle stehen (jedes Teil nur
+// einmal, sonst gäbe es zwei Mengenfelder gleichen Namens).
+func bmPartsNotIn(parts, rows []bmStockRow) []bmStockRow {
+	in := map[string]bool{}
+	for _, x := range rows {
+		in[x.ID] = true
+	}
+	var out []bmStockRow
+	for _, p := range parts {
+		if !in[p.ID] {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// bmReturnRows: was die Person zurückgeben kann – nur mit gewählter Ausgabestelle, sonst nichts. Die offene
+// Menge gilt über alle Stellen.
+func (h *Handler) bmReturnRows(r *http.Request, person, stelle string) ([]bmHeldRow, error) {
+	if person == "" || stelle == "" {
+		return nil, nil
+	}
+	return h.bmHeld(r, person, "", nil)
+}
+
+// bmHeld: was Personen noch haben (Ausgaben minus Rückgaben je Person, Teil und Verwendungsort, über alle
+// Ausgabestellen; nur Rücknahme-Artikel). Mit person: alles, was diese Person hat (Rückgabe an jeder Stelle).
+// Ohne person: nur, was an node (oder, ohne node, an einer der Stellen aus nodes) ausgegeben wurde.
+func (h *Handler) bmHeld(r *http.Request, person, node string, nodes []string) ([]bmHeldRow, error) {
 	args := []any{}
-	var conds []string
+	where, having := "", ""
 	if person != "" {
 		args = append(args, person)
-		conds = append(conds, fmt.Sprintf("b.person_id = $%d::uuid", len(args)))
-	}
-	if node != "" {
-		args = append(args, node)
-		conds = append(conds, fmt.Sprintf("b.storage_node_id = $%d::uuid", len(args)))
-	} else if person == "" || nodes != nil {
+		where = fmt.Sprintf(" AND b.person_id = $%d::uuid", len(args))
+	} else {
+		if node != "" {
+			nodes = []string{node}
+		}
 		args = append(args, nodes)
-		conds = append(conds, fmt.Sprintf("b.storage_node_id = ANY($%d::uuid[])", len(args)))
+		having = fmt.Sprintf(" AND bool_or(b.kind = 'issue' AND b.storage_node_id = ANY($%d::uuid[]))", len(args))
 	}
-	where := ""
-	if len(conds) > 0 {
-		where = " AND " + strings.Join(conds, " AND ")
-	}
-	rows, err := h.db.Query(ctx, `SELECT b.person_id::text, TRIM(u.first_name || ' ' || u.last_name), sp.id::text, sp.part_number, sp.name, COALESCE(sp.unit, ''),
-		SUM(CASE b.kind WHEN 'issue' THEN b.qty ELSE -b.qty END)::float8
+	rows, err := h.db.Query(r.Context(), `SELECT b.person_id::text, TRIM(u.first_name || ' ' || u.last_name), sp.id::text, sp.part_number, sp.name, COALESCE(sp.unit, ''),
+		SUM(CASE b.kind WHEN 'issue' THEN b.qty ELSE -b.qty END)::float8,
+		COALESCE(b.cost_center_id::text, ''), COALESCE(cc.number || ' · ' || cc.name, ''), COALESCE(b.infrastructure_id::text, '')
 		FROM bm_issues b JOIN spare_parts sp ON sp.id = b.part_id JOIN users u ON u.id = b.person_id
+		LEFT JOIN cost_centers cc ON cc.id = b.cost_center_id
 		WHERE sp.returnable`+where+`
-		GROUP BY b.person_id, u.first_name, u.last_name, sp.id, sp.part_number, sp.name, sp.unit
-		HAVING SUM(CASE b.kind WHEN 'issue' THEN b.qty ELSE -b.qty END) > 0
-		ORDER BY u.last_name, u.first_name, sp.name LIMIT 1000`, args...)
+		GROUP BY b.person_id, u.first_name, u.last_name, sp.id, sp.part_number, sp.name, sp.unit, b.cost_center_id, cc.number, cc.name, b.infrastructure_id
+		HAVING SUM(CASE b.kind WHEN 'issue' THEN b.qty ELSE -b.qty END) > 0`+having+`
+		ORDER BY u.last_name, u.first_name, sp.name, cc.number LIMIT 1000`, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var out []bmHeldRow
+	var infra map[string]string // erst laden, wenn eine Zeile eine Anlage nennt
 	for rows.Next() {
 		var x bmHeldRow
-		if err := rows.Scan(&x.PersonID, &x.Person, &x.PartID, &x.Number, &x.Name, &x.Unit, &x.QtyNum); err != nil {
+		if err := rows.Scan(&x.PersonID, &x.Person, &x.PartID, &x.Number, &x.Name, &x.Unit, &x.QtyNum, &x.CostCenterID, &x.Place, &x.InfraID); err != nil {
 			return nil, err
 		}
 		x.Qty = formatQty(x.QtyNum)
+		if x.InfraID != "" {
+			if infra == nil {
+				infra = infraPathByID(h.infraTreeFor(r))
+			}
+			x.Place = strings.TrimSpace(x.Place + " " + infra[x.InfraID])
+		}
 		out = append(out, x)
 	}
 	return out, rows.Err()
@@ -458,7 +487,7 @@ func (h *Handler) bmReport(w http.ResponseWriter, r *http.Request, d *BMData, fa
 	from, to := listDateRange(q, today.AddDate(0, 0, -29), today, bmMaxDays)
 	d.From, d.To = from.Format("2006-01-02"), to.Format("2006-01-02")
 	ctx := r.Context()
-	_, paths, err := h.bmStellenFor(r, "bm.issue", "bm.admin")
+	_, paths, err := h.bmStellenFor(r, "bm.issue")
 	if err != nil {
 		fail("ausgabestellen laden", err)
 		return
@@ -576,15 +605,25 @@ func bmBack(w http.ResponseWriter, r *http.Request, keep url.Values, msg string,
 	bookBackTo(w, r, "/bm", keep, msg, err)
 }
 
-// bmParseQtys liest die Mengen „q_<Teil>“ des Formulars; Reihenfolge nach Kennung.
+// bmParseQtys liest die Mengen des Formulars: „q_<Teil>“ (Ausgabe, Zu- und Abgang; bei der Rückgabe gilt der
+// Verwendungsort aus den Feldern kst und anlage) und „r_<Teil>|<Kostenstelle>|<Anlage>“ (Rückgabe je
+// Verwendungsort der offenen Ausgabe). Reihenfolge nach Teil.
 func bmParseQtys(r *http.Request, node string) ([]inventory.BMItem, error) {
 	var items []inventory.BMItem
 	for k, vs := range r.Form {
-		if !strings.HasPrefix(k, "q_") || len(vs) == 0 || strings.TrimSpace(vs[0]) == "" {
+		isQ, isR := strings.HasPrefix(k, "q_"), strings.HasPrefix(k, "r_")
+		if (!isQ && !isR) || len(vs) == 0 || strings.TrimSpace(vs[0]) == "" {
 			continue
 		}
-		pid := strings.ToLower(strings.TrimPrefix(k, "q_"))
-		if !isUUIDString(pid) {
+		pid, kst, anl := strings.ToLower(k[2:]), strings.ToLower(strings.TrimSpace(r.FormValue("kst"))), strings.ToLower(strings.TrimSpace(r.FormValue("anlage")))
+		if isR {
+			parts := strings.Split(k[2:], "|")
+			if len(parts) != 3 {
+				return nil, errors.New("Ungültiges Teil")
+			}
+			pid, kst, anl = strings.ToLower(parts[0]), strings.ToLower(parts[1]), strings.ToLower(parts[2])
+		}
+		if !isUUIDString(pid) || (kst != "" && !isUUIDString(kst)) || (anl != "" && !isUUIDString(anl)) {
 			return nil, errors.New("Ungültiges Teil")
 		}
 		q, err := parseQty(vs[0])
@@ -594,9 +633,18 @@ func bmParseQtys(r *http.Request, node string) ([]inventory.BMItem, error) {
 		if q == 0 {
 			continue
 		}
-		items = append(items, inventory.BMItem{PartID: pid, NodeID: node, Qty: q})
+		items = append(items, inventory.BMItem{PartID: pid, NodeID: node, Qty: q, CostCenterID: kst, InfraID: anl})
 	}
-	sort.Slice(items, func(i, j int) bool { return items[i].PartID < items[j].PartID })
+	sort.Slice(items, func(i, j int) bool {
+		a, b := items[i], items[j]
+		if a.PartID != b.PartID {
+			return a.PartID < b.PartID
+		}
+		if a.CostCenterID != b.CostCenterID {
+			return a.CostCenterID < b.CostCenterID
+		}
+		return a.InfraID < b.InfraID
+	})
 	return items, nil
 }
 
@@ -646,6 +694,9 @@ func (h *Handler) BMBookWeb(kind inventory.BMKind) http.HandlerFunc {
 		}
 		lang := h.requestLang(r)
 		person := strings.ToLower(strings.TrimSpace(r.FormValue("person")))
+		if card := h.bmTerminalCardPerson(r); card != "" {
+			person = card // Terminal mit Karte: der Empfänger ist immer der Karteninhaber
+		}
 		kst, anlage := strings.ToLower(strings.TrimSpace(r.FormValue("kst"))), strings.ToLower(strings.TrimSpace(r.FormValue("anlage")))
 		if isUUIDString(person) {
 			keep.Set("person", person)
