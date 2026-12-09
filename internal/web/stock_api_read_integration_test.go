@@ -623,7 +623,7 @@ func TestStockAPIWriteAnswers(t *testing.T) {
 		for uid, named := range map[string]bool{inA: false, all: true} {
 			w := a.apiDo(uid, "DELETE", "/storage/"+shelf, nil)
 			body := w.Body.String()
-			if w.Code != http.StatusConflict || !strings.Contains(body, "läuft eine Inventur") ||
+			if w.Code != http.StatusConflict || !strings.Contains(body, "läuft die Inventur") ||
 				strings.Contains(body, "Geheim") != named || strings.Contains(body, "Lagerort einer anderen Abteilung") == named {
 				t.Errorf("%s: Ort mit Inventur darunter löschen (Name erwartet: %v): HTTP %d %s", name, named, w.Code, body)
 			}

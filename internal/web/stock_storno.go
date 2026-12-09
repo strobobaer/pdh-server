@@ -1,0 +1,79 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/url"
+	"strings"
+
+	"github.com/go-chi/chi/v5"
+
+	"pdh/internal/modules/inventory"
+)
+
+// StockStornoWeb: POST /inventory/movements/{id}/storno – Gegenbuchung zu einer Lagerbuchung
+// (Inventur Paket A, B8). Felder: reason (Pflicht), negativ=1 (die Rückfrage „Bestand würde
+// negativ“ wurde bestätigt). Recht inventory.correct je Zeile in der Abteilung des Lagerorts
+// (Teil und Ort wie beim Buchen, bookAllowedAt); bei einer Umlagerung gilt es an beiden Orten.
+// Die Antwort geht zurück auf die Liste der Lagerbewegungen (Meldung oder Fehler).
+func (h *Handler) StockStornoWeb(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<16)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "Ungültige Eingabe.", http.StatusBadRequest)
+		return
+	}
+	back := "/inventory/movements"
+	keep := url.Values{}
+	if s := strings.TrimSpace(r.FormValue("sel")); isUUIDString(s) {
+		keep.Set("sel", s)
+	}
+	fail := func(err error) { bookBackTo(w, r, back, keep, "", err) }
+	if h.inv == nil || h.rbac == nil {
+		fail(errors.New("Das Lager ist nicht verfügbar."))
+		return
+	}
+	id := strings.ToLower(strings.TrimSpace(chi.URLParam(r, "id")))
+	if !isUUIDString(id) {
+		fail(errors.New("Buchung nicht gefunden"))
+		return
+	}
+	reason := strings.TrimSpace(r.FormValue("reason"))
+	if len([]rune(reason)) > 200 {
+		reason = string([]rune(reason)[:200])
+	}
+	user := getUser(r)
+	if user == nil {
+		http.Error(w, "Bitte neu anmelden.", http.StatusUnauthorized)
+		return
+	}
+	check := func(orig []*inventory.StockMovement) error {
+		ctx, cancel := context.WithTimeout(r.Context(), stocktakeCheckTimeout)
+		defer cancel()
+		r2 := r.WithContext(ctx)
+		for _, o := range orig {
+			if !h.bookAllowedAt(r2, "inventory.correct", o.PartID, o.StorageNodeID) {
+				return errors.New("Für diese Buchung fehlt am Lagerort das Recht zum Stornieren (Korrigieren).")
+			}
+		}
+		return nil
+	}
+	moves, err := h.inv.Storno(r.Context(), id, reason, user.ID, inventory.StornoOpts{
+		AllowNegative: r.FormValue("negativ") == "1", Check: check})
+	if err != nil {
+		var neg *inventory.NegativeStockError
+		if errors.As(err, &neg) {
+			fail(errors.New("Das Storno würde den Bestand am Lagerort negativ machen (vorhanden: " +
+				formatQty(neg.Have) + "). Zum Bestätigen mit „negativ=1“ senden."))
+			return
+		}
+		fail(err)
+		return
+	}
+	componentLog("lager").Info().Str("storno", id).Int("zeilen", len(moves)).Str("von", user.ID).Msg("lagerbuchung storniert")
+	msg := "Buchung storniert."
+	if len(moves) > 1 {
+		msg = "Umlagerung storniert (beide Seiten)."
+	}
+	bookBackTo(w, r, back, keep, msg, nil)
+}

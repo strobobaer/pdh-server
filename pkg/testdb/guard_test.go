@@ -19,7 +19,7 @@ var allowed = map[string]string{
 	"pkg/testdb/guard_test.go":                           "dieser Wächter",
 	"pkg/database/inventur_nachweis_integration_test.go": "prüft gerade, dass die Festschreibung ablehnt",
 	"internal/core/recmove/recmove.go":                   "Umhängen beim Umwandeln, freigegeben mit pdh.movement_relink",
-	"internal/modules/inventory/reservations.go":         "TODO Aufgabe 3: Reservierung wird zur Buchung statt zur Änderung",
+
 	"internal/modules/inventory/stocktake.go":            "TODO Aufgabe 4: Inventur buchen über stocktake_id",
 }
 

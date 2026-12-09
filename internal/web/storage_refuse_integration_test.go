@@ -109,7 +109,7 @@ func TestStorageRefuseText(t *testing.T) {
 	e.exec(`UPDATE spare_part_stock SET qty = 0 WHERE storage_node_id = ANY($1::uuid[])`, []string{top, mine, secret})
 	s, _, err := e.h.inv.CreateStocktake(e.ctx, &inventory.CreateStocktakeInput{FromNodeID: secret, ToNodeID: secret}, e.by, stAllNodes)
 	e.must(err)
-	const open = "Am Lagerort „Lagerort einer anderen Abteilung“ läuft eine Inventur"
+	const open = "Am Lagerort „Lagerort einer anderen Abteilung“ läuft die Inventur"
 	refused("Inventur, löschen", del, url.Values{}, http.StatusConflict, open)
 	for _, a := range []string{"deactivate", "mark", "delete_now"} {
 		refused("Inventur, "+a, "/records/state/storage/"+top, url.Values{"action": {a}}, http.StatusOK, open)

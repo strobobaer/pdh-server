@@ -55,7 +55,7 @@ func TestCloseWaitsForStocktake(t *testing.T) {
 			if run.Failed != 1 || len(run.Errors) != 1 {
 				t.Fatalf("Lauf während der Inventur: %d fehlerhaft, %+v – erwartet genau eine Zeile", run.Failed, run.Errors)
 			}
-			if msg := run.Errors[0].Message; !strings.Contains(msg, "läuft eine Inventur") || strings.Contains(msg, "SQLSTATE") {
+			if msg := run.Errors[0].Message; !strings.Contains(msg, "läuft die Inventur") || strings.Contains(msg, "SQLSTATE") {
 				t.Errorf("Meldung der Zeile: %q", msg)
 			}
 			if c := f.ticketClose(id1); c.status != "open" {

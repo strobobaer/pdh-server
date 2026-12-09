@@ -326,6 +326,25 @@ func (r *Repository) DeleteTask(ctx context.Context, id string) error {
 		WHERE task_id = $1::uuid AND state = 'ordered'`, id); err != nil {
 		return err
 	}
+	// Lagerbuchungen sind festgeschrieben (Migration 277): so ein Auftrag wird verworfen und
+	// archiviert statt gelöscht; die Reservierungen gehen zurück (Auslöser).
+	var booked bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM stock_movements WHERE maintenance_task_id = $1::uuid)`, id).Scan(&booked); err != nil {
+		return database.Refused(err)
+	}
+	if booked {
+		if _, err := tx.Exec(ctx, `DELETE FROM maintenance_task_pending_parts WHERE task_id = $1::uuid`, id); err != nil {
+			return database.Refused(err)
+		}
+		if _, err := tx.Exec(ctx, `UPDATE maintenance_tasks SET status = CASE WHEN status IN ('open','in_progress','pending') THEN 'skipped' ELSE status END,
+			archived_at = COALESCE(archived_at, NOW()), updated_at = NOW() WHERE id = $1::uuid`, id); err != nil {
+			return database.Refused(err)
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return database.Refused(err)
+		}
+		return &database.ArchivedInstead{Noun: "Auftrag"}
+	}
 	if _, err := tx.Exec(ctx, `DELETE FROM maintenance_tasks WHERE id=$1::uuid`, id); err != nil {
 		return database.Refused(err)
 	}

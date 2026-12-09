@@ -171,3 +171,40 @@ func firstWords(s string) string {
 	}
 	return strings.Join(f, " ")
 }
+
+// recordTables: Vorgangstabelle -> Spalte an stock_movements, Tabelle der Reservierungen, Spalte dort.
+var recordTables = map[string][3]string{
+	"faults":            {"fault_id", "fault_pending_parts", "fault_id"},
+	"tickets":           {"ticket_id", "ticket_pending_parts", "ticket_id"},
+	"tasks":             {"task_id", "task_pending_parts", "task_id"},
+	"maintenance_tasks": {"maintenance_task_id", "maintenance_task_pending_parts", "task_id"},
+}
+
+// DropRecord löscht einen Vorgang (faults, tickets, tasks, maintenance_tasks) samt seiner
+// Reservierungen (die Rückbuchung läuft normal über den Auslöser, mit dem Vermerk „Vorgang gelöscht“) und löst die Lagerbuchungen
+// von ihm ab. Produktiv gibt es das nicht mehr: Vorgänge mit Buchungen werden verworfen und
+// archiviert (Inventur Paket A, F5). Nur für Tests, die „der Vorgang ist weg“ nachstellen.
+func DropRecord(ctx context.Context, db Beginner, table, id string) error {
+	t, ok := recordTables[table]
+	if !ok {
+		return fmt.Errorf("unbekannte Vorgangstabelle %q", table)
+	}
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `SET LOCAL session_replication_role = replica`); err != nil {
+		return fmt.Errorf("Auslöser nicht abschaltbar: %w", err)
+	}
+	if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE stock_movements SET %s = NULL WHERE %s = $1::uuid`, t[0], t[0]), id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `SET LOCAL session_replication_role = origin`); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, fmt.Sprintf(`DELETE FROM %s WHERE id = $1::uuid`, table), id); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}

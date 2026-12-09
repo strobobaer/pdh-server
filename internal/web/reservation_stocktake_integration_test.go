@@ -235,7 +235,7 @@ func TestReservationReturnLinked(t *testing.T) {
 		var status, note string
 		e.must(e.pool.QueryRow(ctx, `SELECT status::text FROM `+x.table+` WHERE id = $1::uuid`, x.id).Scan(&status))
 		err := e.pool.QueryRow(ctx, `SELECT message FROM record_history WHERE ref_type = $1 AND ref_id = $2::uuid AND action = 'still_open' LIMIT 1`, x.kind, x.id).Scan(&note)
-		if status == "resolved" || err != nil || !strings.Contains(note, "läuft eine Inventur") || strings.Contains(note, "SQLSTATE") {
+		if status == "resolved" || err != nil || !strings.Contains(note, "läuft die Inventur") || strings.Contains(note, "SQLSTATE") {
 			t.Errorf("%s: Status %s, Verlauf %q (%v)", x.kind, status, note, err)
 		}
 	}

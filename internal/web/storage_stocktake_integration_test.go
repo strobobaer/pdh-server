@@ -68,7 +68,7 @@ func TestStorageGoneStocktake(t *testing.T) {
 			{"sofort löschen", "POST", "/records/state/storage/" + id, url.Values{"action": {"delete_now"}}, 0},
 		} {
 			w := send(x.method, x.path, x.form)
-			if (x.code != 0 && w.Code != x.code) || !strings.Contains(w.Body.String(), "SG-Regal") || !strings.Contains(w.Body.String(), "läuft eine Inventur") {
+			if (x.code != 0 && w.Code != x.code) || !strings.Contains(w.Body.String(), "SG-Regal") || !strings.Contains(w.Body.String(), "läuft die Inventur") {
 				t.Errorf("%s: HTTP %d %.300s", x.name, w.Code, w.Body.String())
 			}
 			if active(top) != 1 || active(shelf) != 1 {
@@ -84,7 +84,7 @@ func TestStorageGoneStocktake(t *testing.T) {
 		}
 	}
 	// Bereinigungslauf: bleibt vorgemerkt („failed“ stellt runCleanup wieder auf „pending“)
-	if status, note := e.h.cleanupOne(ctx, "storage", shelf); status != "failed" || !strings.Contains(note, "läuft eine Inventur") || active(shelf) != 1 {
+	if status, note := e.h.cleanupOne(ctx, "storage", shelf); status != "failed" || !strings.Contains(note, "läuft die Inventur") || active(shelf) != 1 {
 		t.Errorf("Bereinigung: %s, %s", status, note)
 	}
 	e.must(e.h.inv.CancelStocktake(ctx, s.ID, uid))

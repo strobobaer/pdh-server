@@ -16,10 +16,13 @@ const StocktakeLockName = "inventory_stocktake"
 
 // StocktakeOpenError: Am Lagerort läuft eine Inventur – er darf nicht verschwinden. Node und ID nennen
 // den Ort der Inventur, auch einen Unterort des gemeinten.
-type StocktakeOpenError struct{ Node, ID string }
+type StocktakeOpenError struct{ Node, ID, Number string }
 
 func (e *StocktakeOpenError) Error() string {
-	return fmt.Sprintf("Am Lagerort „%s“ läuft eine Inventur – bitte zuerst die Inventur buchen oder abbrechen.", e.Node)
+	if e.Number == "" {
+		return fmt.Sprintf("Am Lagerort „%s“ läuft eine Inventur – bitte erst buchen oder abbrechen.", e.Node)
+	}
+	return fmt.Sprintf("Am Lagerort „%s“ läuft die Inventur %s – bitte erst buchen oder abbrechen.", e.Node, e.Number)
 }
 
 // GuardStocktake lehnt ab (*StocktakeOpenError), wenn der Knoten id oder ein Unterknoten in einer
@@ -31,11 +34,11 @@ func GuardStocktake(ctx context.Context, tx pgx.Tx, id string) error {
 		return err
 	}
 	var open StocktakeOpenError
-	err := tx.QueryRow(ctx, nodeSubtree+` SELECT n.name, n.id::text FROM sub
+	// der Knoten, ein Unterknoten oder ein Oberknoten liegt im Bereich einer offenen Inventur (seit 277)
+	err := tx.QueryRow(ctx, nodeSubtree+` SELECT n.name, n.id::text, s.number FROM sub
 		JOIN storage_nodes n ON n.id = sub.id
-		JOIN inventory_session_items isi ON isi.storage_node_id = sub.id
-		JOIN inventory_sessions s ON s.id = isi.session_id AND s.status = 'open'
-		ORDER BY n.name LIMIT 1`, id).Scan(&open.Node, &open.ID)
+		JOIN inventory_sessions s ON s.id = pdh_open_stocktake_for(sub.id)
+		ORDER BY n.name LIMIT 1`, id).Scan(&open.Node, &open.ID, &open.Number)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
@@ -51,7 +54,7 @@ func (s *Service) HideStocktakeNode(ctx context.Context, open *StocktakeOpenErro
 	if ok, err := stockscope.NodeVisible(ctx, s.repo.db, sight, open.ID); err == nil && ok {
 		return open
 	}
-	return &StocktakeOpenError{Node: stockscope.ForeignNode, ID: open.ID}
+	return &StocktakeOpenError{Node: stockscope.ForeignNode, ID: open.ID, Number: open.Number}
 }
 
 // nodeSubtree: Knoten $1 und alle darunter (auch ausgeblendete) als „sub“.
