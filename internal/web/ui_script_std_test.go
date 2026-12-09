@@ -50,3 +50,14 @@ func bootText(t *testing.T, key string) bool {
 	b := readTemplate(t, "widgets/frame_shared.gohtml")
 	return strings.Contains(b, `"`+key+`"`)
 }
+
+// Fehler gehen mit dem Zustand "error" an die Statusleiste ("err" kennt sie nicht und zeigt Erfolg).
+func TestStdScriptStatusKinds(t *testing.T) {
+	js := uiFile(t, "pdh-std.js")
+	if strings.Contains(js, "status('err'") {
+		t.Fatal("status('err', …) wird als Erfolg angezeigt – 'error' verwenden")
+	}
+	if !strings.Contains(js, "status('error'") {
+		t.Fatal("Fehlermeldungen fehlen")
+	}
+}

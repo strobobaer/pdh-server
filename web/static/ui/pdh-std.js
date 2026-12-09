@@ -125,7 +125,7 @@
       d.appendChild(f); document.body.appendChild(d);
       f.addEventListener('submit', function (e) {
         e.preventDefault();
-        if (!ta.value.trim()) { ta.focus(); status('err', T('Bitte einen Grund eintragen.')); return; }
+        if (!ta.value.trim()) { ta.focus(); status('error', T('Bitte einen Grund eintragen.')); return; }
         d.close('ok');
       });
       d.addEventListener('close', function () {
@@ -185,19 +185,22 @@
     bulk: function () { if (reg.bulk) reg.bulk(sel().id); },
     mark: function (arg) {
       var s = sel(), module = String(arg || '');
-      if (!s.id || !module) { status('err', T('Erst einen Eintrag markieren.')); return; }
+      if (!s.id || !module) { status('error', T('Erst einen Eintrag markieren.')); return; }
       askReason(s.name || s.id).then(function (reason) {
         if (reason === null) return;
-        window.pdhFrame.formPost('/records/state/' + encodeURIComponent(module) + '/' + encodeURIComponent(s.id), { action: 'mark', reason: reason })
-          .then(function () { note(T('Zum Löschen vorgemerkt.')); location.reload(); })
-          .catch(function (err) { status('err', err && err.message ? err.message : String(err)); });
+        var go = function () {
+          window.pdhFrame.formPost('/records/state/' + encodeURIComponent(module) + '/' + encodeURIComponent(s.id), { action: 'mark', reason: reason })
+            .then(function () { note(T('Zum Löschen vorgemerkt.')); location.reload(); })
+            .catch(function (err) { status('error', err && err.message ? err.message : String(err)); });
+        };
+        if (window.pdhEdit && window.pdhEdit.guard) window.pdhEdit.guard(go); else go();
       });
     }
   };
 
   function mark(mode, msg) {
     var s = sel();
-    if (!s.id) { status('err', T('Erst einen Eintrag markieren.')); return; }
+    if (!s.id) { status('error', T('Erst einen Eintrag markieren.')); return; }
     clip.set(mode, kind(), s);
     status('ok', fmt(msg, s.name || s.id));
     refresh();
@@ -222,7 +225,17 @@
     (node.querySelector('[data-tree-row]') || node).classList.add('std-sel');
     refresh();
   });
+  // Tastatur: Zeilen der Baumauswahl fokussierbar, Enter/Leertaste wählt aus
+  function makeKeyboard() {
+    $$('[data-std-pick] [data-tree-node]').forEach(function (n) {
+      var row = n.querySelector('[data-tree-row]') || n;
+      if (row.getAttribute('tabindex') === null) { row.setAttribute('tabindex', '0'); row.setAttribute('role', 'button'); }
+    });
+  }
   document.addEventListener('keydown', function (e) {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-std-pick] [data-tree-row][role=button], [data-std-pick] [data-tree-node][role=button]')) {
+      e.preventDefault(); e.target.click(); return;
+    }
     if (e.key === 'Escape' && clip.get() && !document.querySelector('dialog[open]')) { clip.clear(); refresh(); }
   });
   // Bearbeitung der Seite (pdh-edit.js) beginnt oder endet; Formulare öffnen sich
@@ -231,5 +244,6 @@
   window.addEventListener('storage', refresh);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', refresh); else refresh();
   // Karten werden mit style.display ein- und ausgeblendet: ein leichter Takt hält die Tasten aktuell
-  window.setInterval(function () { if (document.visibilityState === 'visible') refresh(); }, 1000);
+  window.setInterval(function () { if (document.visibilityState === 'visible') { makeKeyboard(); refresh(); } }, 1000);
+  makeKeyboard();
 })();

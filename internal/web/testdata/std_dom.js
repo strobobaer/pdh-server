@@ -121,7 +121,7 @@ function build(opts) {
   t.win.pdhStd.run('copy');
   t.win.pdhStd.run('mark', 'infrastructure');
   assert.strictEqual(t.status.length, 2);
-  assert.ok(t.status.every((s) => s[0] === 'err'));
+  assert.ok(t.status.every((s) => s[0] === 'error'));
   assert.strictEqual(t.calls.post.length, 0);
   assert.strictEqual(t.buttons.mark.attrs['aria-disabled'], 'true', 'Vormerken grau ohne Auswahl');
 
