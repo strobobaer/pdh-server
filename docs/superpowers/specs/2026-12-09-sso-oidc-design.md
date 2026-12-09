@@ -649,27 +649,34 @@ die Lücken aus 3.3. Nicht geeignet.
 - **Verwechslung mit der Kalender-Verbindung**: gleiche App, andere Zwecke und Routen.
 - **Neue Abhängigkeiten** (Ansatz A): Sicherheitsmeldungen verfolgen.
 
-## 12. Offene Fragen an den Anwender (je mit Empfehlung)
+## 12. Entscheidungen des Anwenders zu den offenen Fragen (09.12.2026)
 
-- **F1 Kennwort an Terminal, Bildschirmschoner und Schnittstelle bei „Nur SSO“:** Mit „Nur SSO“
-  gilt das Kennwort normaler Benutzer überall nicht mehr – auch beim Anmelden mit Benutzer und
-  Kennwort am Anlagenterminal, beim Override, beim Entsperren des Bildschirmschoners und an der
-  Schnittstelle `POST /api/v1/users/login`. Karte und PIN bleiben. Am gesperrten Bildschirm
-  kommt man dann mit Karte weiter oder über „Abmelden und mit Microsoft anmelden“ (die neue
-  Sitzung hebt die Sperre auf). Soll das so sein? *Empfehlung: ja* – sonst bleibt das Kennwort
-  doch ein Weg ins PDH. Bei „nein“ bekommen einzelne Wege eine Ausnahme.
-- **F2 Start aus Nextcloud bei „Nur SSO“:** Der Start aus Nextcloud wird in diesem Paket sicher
-  gemacht (einmalige Links, nur über die eingetragene Nextcloud-Kennung, Protokoll, Bremse). Soll
-  er bei eingeschaltetem „Nur SSO“ weiter gehen? *Empfehlung: über einen eigenen Schalter
-  „Start aus Nextcloud bei Nur SSO erlauben“, Vorgabe aus* – sonst kommt man mit einem lokalen
-  Nextcloud-Kennwort doch ins PDH. Wer Nextcloud selbst über Microsoft anmelden lässt, kann ihn
-  einschalten.
-- **F3 Ausfall des Anbieters bei „Nur SSO“:** Soll das PDH bei „Nur SSO“ die Kennwort-Anmeldung
-  von selbst wieder öffnen, wenn der Anbieter nicht erreichbar ist (mit Hinweis in Statusleiste
-  und Protokoll)? *Empfehlung: nein, nicht von selbst* – ein Angreifer könnte den Ausfall
-  herbeiführen. Stattdessen: Ausnahmen, zwischengespeicherte Schlüssel und der Notfallweg
-  `PDH_AUTH_SSO_ONLY=off`.
-
+- **F1 „Terminal ausnehmen“:** Bei „Nur SSO“ gilt das Kennwort normaler Benutzer nicht mehr
+  (Anmeldeseite, Schnittstelle `POST /api/v1/users/login`, Wartung), **außer** am
+  Anlagenterminal (Benutzer und Kennwort, Override) und beim Entsperren des Bildschirmschoners –
+  dort gilt es weiter. Karte und PIN bleiben immer. Umsetzung: die `method`-Strings dieser
+  Wege stehen in der Liste „ausgenommen“ des Wächter-Tests (7.16).
+- **F2 „Eigener Schalter, Vorgabe aus“:** Schalter „Start aus Nextcloud bei Nur SSO erlauben“
+  (`app_settings.sso_nextcloud_allowed`), Vorgabe aus.
+- **F3 „Ja, mit Hinweis“ – vorsichtig gebaut:** Bei „Nur SSO“ öffnet das PDH die
+  Kennwort-Anmeldung von selbst wieder, wenn der Anbieter nicht erreichbar ist. Festlegungen:
+  - Zählt nur ein **echter Verbindungsfehler** (Netz, Zeitlimit, TLS) oder **HTTP 5xx** bei
+    Discovery, JWKS oder Token-Endpunkt. Nie bei Prüffehlern von Tokens, nie bei 4xx, falscher
+    Signatur, falschem `state` o. Ä.
+  - Festgestellt nur durch einen **Hintergrund-Prüflauf** (alle 60 s, nur am aktiven Server,
+    je angebotenem Anbieter ein Abruf der Discovery). Anfragen von außen lösen nichts aus.
+  - Erst wenn der Ausfall **mindestens 5 Minuten durchgehend** bestätigt ist (jeder Lauf in der
+    Zeit schlägt mit Verbindungsfehler/5xx fehl); ein einziger Erfolg setzt den Zähler zurück.
+    Der Stand liegt in der Datenbank (`app_settings.sso_outage_since`, `sso_outage_open`), damit
+    beide Server dasselbe sehen.
+  - Sobald der Anbieter wieder erreichbar ist, schließt der nächste Lauf die Kennwort-Anmeldung
+    **sofort** wieder.
+  - Meldung an Inhaber von `system.sso` (Statusleiste über `/health`-Meldungen der Seite, und
+    Mail), Protokolleintrag bei Beginn und Ende.
+  - Je Firma abschaltbar: „Kennwort bei Ausfall des Anbieters öffnen“
+    (`app_settings.sso_outage_open_enabled`), **Vorgabe an**.
+  - Die Ausnahmen gelten ohnehin immer weiter.
+  - Mehrere Anbieter: offen erst, wenn **alle** angebotenen Anbieter ausgefallen sind.
 ## 13. Grobe Bauaufgaben
 
 - **B0** `git fetch`, `VERSION` und `migrations/` gegen `origin/main` prüfen.
