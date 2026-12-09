@@ -253,6 +253,15 @@ func TestInfraDocsProtocolLinkedPair(t *testing.T) {
 	if b := e.getDocs(u, root, ""); count(b, "alt.pdf") != 2 {
 		t.Errorf("ohne Verknüpfung zwei Einträge: %s", b)
 	}
+	// weitere gleichnamige Auftrags-Kopie mit anderer Größe: bleibt sichtbar (Codex r3)
+	t2 := task("Inspektion")
+	prot("maintenance_task", t2, "doppelt.pdf", "2026-05-04 10:00:00+00")
+	link(prot("infrastructure", root, "doppelt.pdf", "2026-05-04 10:00:05+00"), t2)
+	other := prot("maintenance_task", t2, "doppelt.pdf", "2026-05-04 11:00:00+00")
+	e.exec(`UPDATE attachments SET size_bytes = 4096 WHERE id = $1::uuid`, other)
+	if b := e.getDocs(u, root, ""); count(b, "doppelt.pdf") != 2 {
+		t.Errorf("Anlagen-Kopie und abweichende Auftrags-Kopie erwartet: %s", b)
+	}
 	// zwei Protokolle derselben Person und Anlage, gleicher Name und Größe, gleiche Minute, beide verknüpft
 	a, b := task("Auftrag A"), task("Auftrag B")
 	prot("maintenance_task", a, "gleich.pdf", "2026-05-03 10:00:00+00")

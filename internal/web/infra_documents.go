@@ -160,7 +160,8 @@ docs AS (
 	 WHERE h.kind <> 'downtime'
 	   AND NOT (a.doc_kind = 'protocol' AND h.kind = 'maintenance_task' AND EXISTS (SELECT 1 FROM attachments i
 	        WHERE i.ref_type = 'infrastructure' AND i.ref_id = h.infra AND i.ref_id IN (SELECT id FROM dvis)
-	          AND i.protocol_task_id = h.id::uuid AND i.doc_kind = 'protocol' AND i.filename = a.filename))
+	          AND i.protocol_task_id = h.id::uuid AND i.doc_kind = 'protocol' AND i.filename = a.filename
+          AND COALESCE(i.size_bytes,0) = COALESCE(a.size_bytes,0)))
 )`
 	return cte, sargs
 }
