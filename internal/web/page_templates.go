@@ -93,12 +93,12 @@ var pageTemplateOf = map[string]pageTemplate{
 	"datanet": tplListe, "energy": tplListe, "esppdh": tplListe, "services": tplListe, "services-admin": tplListe,
 	"mcp": tplListe, "mcp-proposals": tplListe, "ui-layout": tplListe,
 	// Aktion
-	"inventory-book": tplAktion, "inventory-transfer": tplAktion, "inventory-stocktake": tplAktion,
+	"inventory-book": tplAktion, "inventory-transfer": tplAktion, "inventory-stocktake": tplAktion, "bm": tplAktion,
 	// Detail (Handbuch: Kapitel mit Inhaltsverzeichnis)
 	"help": tplDetail,
 	// Einstellungen
 	"core": tplEinst, "serverconfig": tplEinst, "network": tplEinst, "tailnet": tplEinst, "backup": tplEinst, "roles": tplEinst,
-	"cleanup": tplEinst, "ui-catalog": tplEinst, "saver-device": tplEinst,
+	"cleanup": tplEinst, "direktlinks": tplEinst, "ui-catalog": tplEinst, "saver-device": tplEinst,
 	// Planung
 	"shifts": tplPlanung, "calendar": tplPlanung,
 	// Baum

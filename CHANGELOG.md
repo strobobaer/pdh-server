@@ -23,6 +23,9 @@ im Kapitel „Versionen & Updates“ an.
 - Kacheln und Board-Karten mit einer **neuen Meldung von jemand anderem** (oder einem neuen Vorgang) leuchten hellblau und tragen die Marke „Neu“, bis du den Vorgang aufklappst oder öffnest. Im Leitstand gilt das auch für Gäste und Geräte (neuer als 30 Minuten, ohne Speicher).
 - Meldungen von Gästen tragen ihre Herkunft jetzt als eigenes Merkmal (nicht mehr als Textzusatz); der CSV-Export der Anlagen-Historie hat dafür die Spalte „Herkunft“.
 - Das Fenster „Neue Meldung“ bleibt auch mit Bildschirmtastatur bedienbar: „Hinzufügen“ ist immer sichtbar und antippbar.
+- Neue Seite **Verwaltung → Direktlinks**: fertige Adressen für Geräte-Seiten (Leitstand im Vollbild, auch je Tafel, Betriebsmittelausgabe, Anlagenterminal und Infobildschirm, Material buchen, Inventur) zum Eintragen als Startseite im Browser – mit Kopieren, Öffnen, QR-Code und Hinweis, was die Seite braucht.
+- Die Adresse kommt aus der öffentlichen Adresse der Server-Einstellungen, dann dem Cloudflare-Namen, dann dem Aufruf der Seite; kennt das PDH mehrere, lässt sich oben die gewünschte wählen. Ist keine feste Adresse bekannt, nennt die Seite den Weg, sie einzutragen.
+- Handbuch: „Startseite am Gerät einrichten“ im Kapitel Administration, samt Kiosk-Start für Edge.
 
 ### Geändert
 
@@ -32,6 +35,19 @@ im Kapitel „Versionen & Updates“ an.
 
 - Gäste ohne Anmeldung können nur Maßnahme und Kommentar eintragen, nur an Vorgängen, die der Leitstand zeigt, höchstens 10 Meldungen je Absenderadresse und Minute und 200 je Stunde für alle Gäste (Text höchstens 2000 Zeichen). Geräte dürfen höchstens 30 Meldungen in der Minute eintragen; Ursache und Lösung gibt es dort nur mit Anmeldung oder Karte.
 - Die Rücksprung-Adresse („Zurück“) wird geprüft: nur eigene Pfade der Anwendung.
+- Die Adressen entstehen nur aus der eingestellten öffentlichen Adresse oder dem Namen der eigenen Anfrage; ein mitgeschickter Weiterleitungs-Name wird nicht übernommen. Im Link steht nie ein Kennwort oder Token. Die Seite braucht das Recht „Oberfläche: Vorgaben für Firma und Rollen“.
+
+## [0.82.136] – 2026-12-09
+
+### Neu
+- Betriebsmittelausgabe (Material › Betriebsmittelausgabe): Handschuhe, Schürzen und anderes Verbrauchsmaterial an Mitarbeiter ausgeben – Person über Namen oder RFID-Karte, dazu Kostenstelle oder Anlage; die Kosten (Menge mal Preis) werden mitgeschrieben.
+- Rückgabe für Teile mit dem neuen Haken „Rücknahme“: höchstens die Menge, die die Person noch hat; dazu die Übersicht „Wer hat noch was“.
+- Lagerorte lassen sich als Ausgabestelle festlegen; Zu- und Abgang ohne Person und eine Auswertung mit CSV-Export gehören dazu.
+- Terminal-Lager mit Mindest- und Höchstbestand je Teil, Bezugs-Ausgabestelle und Schalter „Freigabe nötig“; neue Terminalfunktion „Betriebsmittel-Lager“ (Kachel am Terminal zum Ausgeben und Zurücknehmen aus dem eigenen Lager, in der Benutzerverwaltung des Terminals einzuschalten).
+- Rückgabe je Ausgabestelle: Zurückgegeben wird dort, wo ausgegeben wurde; „Wer hat noch was“ und die Rückgabe zeigen nur Mengen der gewählten Stelle. Die Gutschrift geht zum Preis der Ausgabe (älteste zuerst) an dieselbe Kostenstelle oder Anlage; am Terminal mit Karte ist der Karteninhaber immer der Empfänger.
+- Neue Rechte „Betriebsmittel ausgeben und zurücknehmen“, „bestellen“, „freigeben“ und „verwalten“ (gelten je Ausgabestelle in deren Abteilung); wer bisher im Lager buchen, ansehen, bearbeiten oder verwalten durfte, bekommt das passende Recht.
+
+
 ## [0.82.135] – 2026-12-09
 
 ### Neu

@@ -949,10 +949,10 @@ connect();
 <div class="t-none"><i class="ti ti-lock" aria-hidden="true"></i><p>Keine Berechtigung</p><small>Dieses Terminal darf hier nichts melden oder anzeigen.</small></div>
 {{else}}
 {{if .Done}}<div class="t-rznote" role="status">{{if eq .Done "fault"}}Störung gemeldet – danke.{{else}}Ticket erstellt – danke.{{end}}</div>{{end}}
-<div class="t-new{{if or .Setup.Show .HMITile .MaintTile .VorgTile .PlanTile .ZeitTile .MaterialTile}} has-rz{{end}}{{if and .Fn.Stoerung (not .Fn.Ticket)}} one{{else if and .Fn.Ticket (not .Fn.Stoerung)}} one{{else if not .Fn.Stoerung}} nof{{end}}">
+<div class="t-new{{if or .Setup.Show .HMITile .MaintTile .VorgTile .PlanTile .ZeitTile .MaterialTile .BMTile}} has-rz{{end}}{{if and .Fn.Stoerung (not .Fn.Ticket)}} one{{else if and .Fn.Ticket (not .Fn.Stoerung)}} one{{else if not .Fn.Stoerung}} nof{{end}}">
   {{if .Fn.Stoerung}}<a class="t-tilebtn fault" href="/terminal/assistent/stoerung"><i class="ti {{kindIcon "fault"}}" aria-hidden="true"></i> Störung</a>{{end}}
   {{if .Fn.Ticket}}<a class="t-tilebtn ticket" href="/terminal/assistent/ticket"><i class="ti {{kindIcon "ticket"}}" aria-hidden="true"></i> Ticket</a>{{end}}
-  {{if or .Setup.Show .HMITile .MaintTile .VorgTile .PlanTile .ZeitTile .MaterialTile}}<div class="t-xrow">{{end}}
+  {{if or .Setup.Show .HMITile .MaintTile .VorgTile .PlanTile .ZeitTile .MaterialTile .BMTile}}<div class="t-xrow">{{end}}
   {{if .Setup.Show}}{{if .SetupCan}}<a class="t-tilebtn t-rzlink" href="/terminal/assistent/rusten"><i class="ti {{kindIcon "setup"}}" aria-hidden="true"></i><span>Rüsten{{if .Setup.Running}}<small>{{.Setup.Text}}</small>{{else if .Setup.Fault}}<small>{{.Setup.Text}}</small>{{end}}</span></a>{{else}}<span class="t-tilebtn t-rzlink off" aria-disabled="true"><i class="ti {{kindIcon "setup"}}" aria-hidden="true"></i><span>Rüsten<small>Keine Berechtigung zum Rüsten</small></span></span>{{end}}{{end}}
   {{if .HMITile}}<a class="t-tilebtn t-rzlink t-hmilink" href="/terminal/hmi"><i class="ti ti-device-desktop-analytics" aria-hidden="true"></i><span>HMI</span></a>{{end}}
   {{if .MaintTile}}<a class="t-tilebtn t-rzlink t-mlink" href="/terminal/wartung"><i class="ti {{kindIcon "maintenance_task"}}" aria-hidden="true"></i><span>Wartungen</span></a>{{end}}
@@ -960,7 +960,8 @@ connect();
   {{if .PlanTile}}<a class="t-tilebtn t-rzlink t-plink" href="/terminal/schichtplan"><i class="ti ti-calendar-week" aria-hidden="true"></i><span>Schichtplan</span></a>{{end}}
   {{if .ZeitTile}}<a class="t-tilebtn t-rzlink t-zlink" href="/terminal/zeit"><i class="ti ti-clock-play" aria-hidden="true"></i><span>Zeiterfassung</span></a>{{end}}
   {{if .MaterialTile}}<a class="t-tilebtn t-rzlink t-zlink" href="/inventory/book"><i class="ti ti-arrows-exchange-2" aria-hidden="true"></i><span>Material buchen</span></a>{{end}}
-  {{if or .Setup.Show .HMITile .MaintTile .VorgTile .PlanTile .ZeitTile .MaterialTile}}</div>{{end}}
+  {{if .BMTile}}<a class="t-tilebtn t-rzlink t-zlink" href="/bm"><i class="ti ti-hand-grab" aria-hidden="true"></i><span>Betriebsmittel-Lager</span></a>{{end}}
+  {{if or .Setup.Show .HMITile .MaintTile .VorgTile .PlanTile .ZeitTile .MaterialTile .BMTile}}</div>{{end}}
   {{if .Fn.Stillstand}}
   <div class="t-stop{{if .Down.Running}} run{{end}}">
     <h2><i class="ti {{kindIcon "downtime"}}" aria-hidden="true"></i> Stillstand</h2>

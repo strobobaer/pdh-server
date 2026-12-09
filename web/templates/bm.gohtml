@@ -1,0 +1,158 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Betriebsmittelausgabe (bm.go, Entwurf 2026-12-09): Vorlage Aktion – Reiter Ausgabe, Rückgabe, Bestand,
+     Auswertung, Ausgabestellen; Terminal-Lager und Bestellungen kommen aus bm_terminal.go. */}}
+<div class="bm" id="bm">
+  {{if not .NewFrame}}<h1><i class="ti ti-hand-grab" aria-hidden="true"></i> {{t "Betriebsmittelausgabe"}}</h1>{{end}}
+  {{if .Message}}<div class="alert alert-success" role="status">{{.Message}}</div>{{end}}
+  {{if .Error}}<div class="alert alert-error" role="alert">{{.Error}}</div>{{end}}
+  <nav class="tabs" aria-label="{{t "Betriebsmittelausgabe"}}">
+    {{range .Tabs}}<a class="tab{{if eq .Key $.Tab}} active{{end}}" href="/bm?tab={{.Key}}{{if $.Stelle}}&amp;stelle={{$.Stelle}}{{end}}"><i class="ti {{.Icon}}" aria-hidden="true"></i> {{t .Label}}</a>{{end}}
+  </nav>
+
+  {{if or (eq .Tab "ausgabe") (eq .Tab "rueckgabe") (eq .Tab "bestand") (eq .Tab "auswertung")}}
+  <form method="get" action="/bm" class="bm-pick" autocomplete="off">
+    <input type="hidden" name="tab" value="{{.Tab}}">
+    {{if .Person}}<input type="hidden" name="person" value="{{.Person}}">{{end}}
+    <label>{{t "Ausgabestelle"}}
+      <select class="form-input" name="stelle" onchange="this.form.submit()"><option value="">{{t "wählen…"}}</option>{{range .Stellen}}<option value="{{.Value}}"{{if eq .Value $.Stelle}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+  </form>
+  {{if and (ne .Tab "bestand") (not .CardLocked)}}
+  <form method="post" action="/bm/person" class="bm-pick" autocomplete="off">
+    <input type="hidden" name="tab" value="{{.Tab}}"><input type="hidden" name="stelle" value="{{.Stelle}}">
+    <label>{{t "Person suchen"}} <input class="form-input" name="q" value="{{.Q}}" maxlength="60" placeholder="{{t "Name"}}"></label>
+    <label>{{t "oder Karte"}} <input class="form-input" name="karte" maxlength="60" placeholder="RFID" autocomplete="off"></label>
+    <button class="btn" type="submit"><i class="ti ti-search" aria-hidden="true"></i> {{t "Suchen"}}</button>
+  </form>
+  {{end}}
+  {{if .Persons}}<ul class="bm-persons">{{range .Persons}}<li><a href="/bm?tab={{$.Tab}}&amp;stelle={{$.Stelle}}&amp;person={{.ID}}">{{.Name}}</a></li>{{end}}</ul>{{end}}
+  {{if .PersonName}}<p class="bm-person"><i class="ti ti-user" aria-hidden="true"></i> <strong>{{.PersonName}}</strong></p>{{end}}
+  {{end}}
+
+  {{if eq .Tab "ausgabe"}}
+  {{if and .Stelle .PersonName}}
+  <form method="post" action="/bm/issue" class="bm-form">
+    <input type="hidden" name="once" value="{{.Once}}"><input type="hidden" name="tab" value="ausgabe">
+    <input type="hidden" name="stelle" value="{{.Stelle}}"><input type="hidden" name="person" value="{{.Person}}">
+    <label>{{t "Kostenstelle"}} <select class="form-input" name="kst"><option value="">–</option>{{range .CostCenters}}<option value="{{.Value}}"{{if eq .Value $.CostCenter}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+    <label>{{t "oder Anlage"}} <select class="form-input" name="anlage"><option value="">–</option>{{range .Anlagen}}<option value="{{.Value}}"{{if eq .Value $.Anlage}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+    <table class="table"><thead><tr><th>{{t "Teil"}}</th><th>{{t "Bestand"}}</th><th>{{t "Preis"}}</th><th>{{t "Menge"}}</th></tr></thead><tbody>
+    {{range .Rows}}<tr><td>{{.Number}} · {{.Name}}{{if .Returnable}} <span class="badge">{{t "Rücknahme"}}</span>{{end}}</td><td>{{.QtyText}} {{.Unit}}</td><td>{{.Price}} €</td>
+      <td><input class="form-input" name="q_{{.ID}}" inputmode="decimal" size="6" aria-label="{{t "Menge"}} {{.Name}}"></td></tr>
+    {{else}}<tr><td colspan="4">{{t "An dieser Ausgabestelle liegt nichts."}}</td></tr>{{end}}
+    </tbody></table>
+    <label>{{t "Notiz (freiwillig)"}} <input class="form-input" name="notes" maxlength="500"></label>
+    <button class="btn btn-primary" type="submit"><i class="ti ti-check" aria-hidden="true"></i> {{t "Ausgeben"}}</button>
+  </form>
+  {{else}}<p class="muted">{{t "Bitte Ausgabestelle und Person wählen."}}</p>{{end}}
+  {{end}}
+
+  {{if eq .Tab "rueckgabe"}}
+  {{if and .Stelle .PersonName}}
+  <form method="post" action="/bm/return" class="bm-form">
+    <input type="hidden" name="once" value="{{.Once}}"><input type="hidden" name="tab" value="rueckgabe">
+    <input type="hidden" name="stelle" value="{{.Stelle}}"><input type="hidden" name="person" value="{{.Person}}">
+    <table class="table"><thead><tr><th>{{t "Teil"}}</th><th>{{t "Kostenstelle/Anlage"}}</th><th>{{t "hat noch"}}</th><th>{{t "Rückgabe"}}</th></tr></thead><tbody>
+    {{range .Held}}<tr><td>{{.Number}} · {{.Name}}</td><td>{{.Place}}</td><td>{{.Qty}} {{.Unit}}</td><td><input class="form-input" name="r_{{.PartID}}|{{.CostCenterID}}|{{.InfraID}}" inputmode="decimal" size="6" aria-label="{{t "Rückgabe"}} {{.Name}}"></td></tr>
+    {{else}}<tr><td colspan="4">{{t "Die Person hat nichts Zurückzugebendes."}}</td></tr>{{end}}
+    </tbody></table>
+    <button class="btn btn-primary" type="submit"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{t "Zurücknehmen"}}</button>
+  </form>
+  {{else}}<p class="muted">{{t "Bitte Ausgabestelle und Person wählen."}}</p>{{end}}
+  {{end}}
+
+  {{if eq .Tab "bestand"}}
+  {{if .Stelle}}
+  <h2>{{t "Bestand"}}: {{.StelleLabel}}</h2>
+  <form method="get" action="/bm" class="bm-pick"><input type="hidden" name="tab" value="bestand"><input type="hidden" name="stelle" value="{{.Stelle}}">
+    <label>{{t "Teil suchen"}} <input class="form-input" name="teil" value="{{.PartsQ}}" maxlength="60"></label><button class="btn" type="submit">{{t "Suchen"}}</button></form>
+  <form method="post" action="/bm/move" class="bm-form">
+    <input type="hidden" name="once" value="{{.Once}}"><input type="hidden" name="tab" value="bestand"><input type="hidden" name="stelle" value="{{.Stelle}}">
+    <table class="table"><thead><tr><th>{{t "Teil"}}</th><th>{{t "Bestand"}}</th><th>{{t "Menge"}}</th></tr></thead><tbody>
+    {{range .Rows}}<tr><td>{{.Number}} · {{.Name}}</td><td>{{.QtyText}} {{.Unit}}</td><td><input class="form-input" name="q_{{.ID}}" inputmode="decimal" size="6"></td></tr>{{end}}
+    {{range .Parts}}<tr><td>{{.Number}} · {{.Name}}</td><td>–</td><td><input class="form-input" name="q_{{.ID}}" inputmode="decimal" size="6"></td></tr>{{end}}
+    </tbody></table>
+    <label>{{t "Notiz (freiwillig)"}} <input class="form-input" name="notes" maxlength="500"></label>
+    <button class="btn btn-primary" name="art" value="in" type="submit"><i class="ti ti-download" aria-hidden="true"></i> {{t "Zugang buchen"}}</button>
+    <button class="btn" name="art" value="out" type="submit"><i class="ti ti-upload" aria-hidden="true"></i> {{t "Abgang buchen"}}</button>
+  </form>
+  {{end}}
+  <h2>{{t "Wer hat noch was"}}</h2>
+  <table class="table"><thead><tr><th>{{t "Person"}}</th><th>{{t "Teil"}}</th><th>{{t "hat noch"}}</th></tr></thead><tbody>
+  {{range .Held}}<tr><td><a href="/bm?tab=rueckgabe&amp;stelle={{$.Stelle}}&amp;person={{.PersonID}}">{{.Person}}</a></td><td>{{.Number}} · {{.Name}}</td><td>{{.Qty}} {{.Unit}}</td></tr>
+  {{else}}<tr><td colspan="3">{{t "Nichts offen."}}</td></tr>{{end}}
+  </tbody></table>
+  {{end}}
+
+  {{if eq .Tab "auswertung"}}
+  <form method="get" action="/bm" class="bm-pick"><input type="hidden" name="tab" value="auswertung">
+    {{if .Stelle}}<input type="hidden" name="stelle" value="{{.Stelle}}">{{end}}{{if .Person}}<input type="hidden" name="person" value="{{.Person}}">{{end}}
+    <label>{{t "von"}} <input class="form-input" type="date" name="von" value="{{.From}}"></label>
+    <label>{{t "bis"}} <input class="form-input" type="date" name="bis" value="{{.To}}"></label>
+    <button class="btn" type="submit">{{t "Anzeigen"}}</button>
+    <a class="btn" href="{{.ExportURL}}"><i class="ti ti-file-spreadsheet" aria-hidden="true"></i> CSV</a>
+  </form>
+  <p>{{t "Kosten gesamt"}}: <strong>{{.Total}} €</strong>{{if .Capped}} · {{t "gekürzt, bitte den Zeitraum enger stellen"}}{{end}}</p>
+  <table class="table"><thead><tr><th>{{t "Zeitpunkt"}}</th><th>{{t "Art"}}</th><th>{{t "Person"}}</th><th>{{t "Teil"}}</th><th>{{t "Menge"}}</th><th>{{t "Kosten"}}</th><th>{{t "Kostenstelle/Anlage"}}</th></tr></thead><tbody>
+  {{range .Report}}<tr><td>{{.At}}</td><td>{{.Kind}}</td><td>{{.Person}}</td><td>{{.Part}}</td><td>{{.Qty}} {{.Unit}}</td><td>{{.Cost}} €</td><td>{{.Target}}</td></tr>
+  {{else}}<tr><td colspan="7">{{t "Keine Buchungen im Zeitraum."}}</td></tr>{{end}}
+  </tbody></table>
+  {{end}}
+
+  {{if eq .Tab "stellen"}}
+  <h2>{{t "Ausgabestellen"}}</h2>
+  <table class="table"><tbody>
+  {{range .Nodes}}<tr><td>{{.Path}}</td><td>{{if .CanEdit}}<form method="post" action="/bm/point" class="inline"><input type="hidden" name="node" value="{{.ID}}"><input type="hidden" name="on" value="{{if .Issue}}0{{else}}1{{end}}">
+    <button class="btn btn-small" type="submit">{{if .Issue}}{{t "Ausgabestelle aufheben"}}{{else}}{{t "Als Ausgabestelle festlegen"}}{{end}}</button></form>{{end}}</td></tr>{{end}}
+  </tbody></table>
+  <h2>{{t "Rücknahme-Artikel"}}</h2>
+  <form method="get" action="/bm" class="bm-pick"><input type="hidden" name="tab" value="stellen"><label>{{t "Teil suchen"}} <input class="form-input" name="teil" value="{{.PartsQ}}" maxlength="60"></label><button class="btn" type="submit">{{t "Suchen"}}</button></form>
+  <table class="table"><tbody>
+  {{range .Parts}}<tr><td>{{.Number}} · {{.Name}}</td><td><form method="post" action="/bm/part/{{.ID}}/returnable" class="inline"><input type="hidden" name="teil" value="{{$.PartsQ}}"><input type="hidden" name="on" value="{{if .Returnable}}0{{else}}1{{end}}">
+    <button class="btn btn-small" type="submit">{{if .Returnable}}{{t "Rücknahme aus"}}{{else}}{{t "Rücknahme an"}}{{end}}</button></form></td></tr>{{end}}
+  </tbody></table>
+  {{end}}
+
+  {{template "bm-extra" .}}
+</div>
+{{end}}
+{{define "bm-extra"}}
+{{if and (eq .Tab "lager") .Extra}}
+{{with .Extra}}
+<h2>{{t "Terminal-Lager"}}</h2>
+<p class="muted">{{t "Ein Terminal-Lager ist ein kleines Lager am Terminal. Es bezieht seine Artikel aus einer Ausgabestelle (Zentrallager) und hat je Artikel einen Mindest- und Höchstbestand."}}</p>
+<form method="post" action="/bm/store" class="bm-pick">
+  <label>{{t "Lagerort"}} <select class="form-input" name="node" required>{{range .Free}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></label>
+  <label>{{t "Bezugslager"}} <select class="form-input" name="source"><option value="">–</option>{{range .Sources}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></label>
+  <label>{{t "Anlage des Verantwortlichen"}} <select class="form-input" name="anlage"><option value="">–</option>{{range $.Anlagen}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></label>
+  <label><input type="checkbox" name="approval" value="1" checked> {{t "Freigabe nötig"}}</label>
+  <button class="btn" type="submit">{{t "Als Terminal-Lager festlegen"}}</button>
+</form>
+<table class="table"><thead><tr><th>{{t "Terminal-Lager"}}</th><th>{{t "Bezugslager"}}</th><th>{{t "Freigabe nötig"}}</th><th>{{t "Anlage des Verantwortlichen"}}</th><th>{{t "Terminal"}}</th><th></th></tr></thead><tbody>
+{{range .Stores}}<tr><td><a href="/bm?tab=lager&amp;store={{.Node}}">{{.Path}}</a></td><td>{{.SourcePath}}</td><td>{{if .Approval}}{{t "ja"}}{{else}}{{t "nein"}}{{end}}</td><td>{{.InfraPath}}</td><td>{{.Terminals}}</td>
+<td><form method="post" action="/bm/store/delete" class="inline"><input type="hidden" name="node" value="{{.Node}}"><button class="btn btn-small" type="submit">{{t "Aufheben"}}</button></form></td></tr>
+{{else}}<tr><td colspan="6">{{t "Noch kein Terminal-Lager."}}</td></tr>{{end}}
+</tbody></table>
+{{if .Store}}
+<h2>{{t "Mindest- und Höchstbestand"}}: {{.Store.Path}}</h2>
+<table class="table"><thead><tr><th>{{t "Teil"}}</th><th>{{t "Bestand"}}</th><th>{{t "Minimum"}}</th><th>{{t "Maximum"}}</th><th></th></tr></thead><tbody>
+{{range .Levels}}<tr class="bm-level-{{.State}}"><td>{{.Number}} · {{.Name}}</td><td>{{.Stock}} {{.Unit}}</td>
+<td colspan="3"><form method="post" action="/bm/levels" class="inline"><input type="hidden" name="node" value="{{$.Extra.Store.Node}}"><input type="hidden" name="part" value="{{.PartID}}">
+<input class="form-input" name="min" value="{{.Min}}" size="6" inputmode="decimal"> <input class="form-input" name="max" value="{{.Max}}" size="6" inputmode="decimal">
+<button class="btn btn-small" type="submit">{{t "Speichern"}}</button></form></td></tr>
+{{else}}<tr><td colspan="5">{{t "Noch keine Mindest- und Höchstbestände."}}</td></tr>{{end}}
+</tbody></table>
+<form method="get" action="/bm" class="bm-pick"><input type="hidden" name="tab" value="lager"><input type="hidden" name="store" value="{{.Store.Node}}"><label>{{t "Teil suchen"}} <input class="form-input" name="teil" value="{{$.PartsQ}}" maxlength="60"></label><button class="btn" type="submit">{{t "Suchen"}}</button></form>
+<table class="table"><tbody>
+{{range $.Parts}}<tr><td>{{.Number}} · {{.Name}}</td><td><form method="post" action="/bm/levels" class="inline"><input type="hidden" name="node" value="{{$.Extra.Store.Node}}"><input type="hidden" name="part" value="{{.ID}}">
+<input class="form-input" name="min" size="6" placeholder="{{t "Minimum"}}" inputmode="decimal"> <input class="form-input" name="max" size="6" placeholder="{{t "Maximum"}}" inputmode="decimal"> <button class="btn btn-small" type="submit">{{t "Speichern"}}</button></form></td></tr>{{end}}
+</tbody></table>
+{{end}}
+<h2>{{t "Terminals"}}</h2>
+<table class="table"><tbody>
+{{range .Terminals}}<tr><td>{{.Name}}</td><td>{{if not .Enabled}}<span class="muted">{{t "Funktion „Betriebsmittel-Lager“ ist in der Benutzerverwaltung aus."}}</span>{{end}}</td>
+<td><form method="post" action="/bm/terminal" class="inline"><input type="hidden" name="user" value="{{.UserID}}"><select class="form-input" name="node"><option value="">–</option>{{$n := .Node}}{{range $.Extra.Stores}}<option value="{{.Node}}"{{if eq .Node $n}} selected{{end}}>{{.Path}}</option>{{end}}</select> <button class="btn btn-small" type="submit">{{t "Zuordnen"}}</button></form></td></tr>{{end}}
+</tbody></table>
+{{end}}
+{{end}}
+{{end}}

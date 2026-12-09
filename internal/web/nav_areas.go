@@ -27,12 +27,12 @@ var navAreaDefs = []struct {
 	{"start", "Start", "ti-home", []string{"time", "dashboard", "leitstand"}},
 	{"vorgaenge", "Vorgänge", "ti-list-details", []string{"faults", "tickets", "tasks", "maintenance", "setup", "downtime", "kvp", "projects"}},
 	{"anlagen", "Anlagen", "ti-building-factory-2", []string{"infrastructure", "plantwatch", "it", "vpn", "esppdh", "energy"}},
-	{"material", "Material", "ti-package", []string{"inventory", "inventory-book", "inventory-transfer", "inventory-stocktake", "storage", "inventory-movements", "procurement", "purchases", "directory"}},
+	{"material", "Material", "ti-package", []string{"inventory", "inventory-book", "inventory-transfer", "inventory-stocktake", "bm", "storage", "inventory-movements", "procurement", "purchases", "directory"}},
 	{"messmittel", "Messmittel", "ti-ruler-measure", []string{"gauges"}},
 	{"planung", "Planung", "ti-calendar", []string{"time", "shifts", "calendar", "attendance"}},
 	{"wissen", "Wissen", "ti-books", []string{"ms", "ms-handbook", "ms-process", "ms-instruction", "ms-form", "m365", "trainings"}},
 	{"daten", "Daten", "ti-chart-bar", []string{"statistics", "import", "export", "sync", "datanet"}},
-	{"verwaltung", "Verwaltung", "ti-settings", []string{"users", "orgunits", "orgchart", "roles", "core", "serverconfig", "network", "tailnet", "backup", "cleanup", "printers", "appdevices", "kiosk", "leitstaende", "terminal-slides", "costcenters", "categories", "icons", "ui-catalog", "ui-layout", "saver-device", "services-admin", "mcp", "mcp-proposals"}},
+	{"verwaltung", "Verwaltung", "ti-settings", []string{"users", "orgunits", "orgchart", "roles", "core", "serverconfig", "network", "tailnet", "backup", "cleanup", "printers", "appdevices", "kiosk", "leitstaende", "terminal-slides", "costcenters", "categories", "icons", "ui-catalog", "ui-layout", "direktlinks", "saver-device", "services-admin", "mcp", "mcp-proposals"}},
 	{"dienste", "Dienste", "ti-apps", []string{"services", "nextcloud"}},
 }
 

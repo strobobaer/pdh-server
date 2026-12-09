@@ -1,0 +1,325 @@
+package inventory
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math"
+	"math/big"
+	"sort"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// Betriebsmittelausgabe, Teil 1 (0.82.136, Entwurf 2026-12-09-betriebsmittelausgabe): Ausgabe an
+// eine Person mit Kostenstelle oder Anlage, Rückgabe nur bei Rücknahme-Artikeln und nur bis zur
+// offenen Menge. Je Position eine Lagerbewegung („out“ bzw. „in“) und eine Zeile in bm_issues,
+// alles in einer Transaktion, ganz oder gar nicht.
+
+// BMKind: Art einer Ausgabe-Zeile.
+type BMKind string
+
+const (
+	BMIssue  BMKind = "issue"
+	BMReturn BMKind = "return"
+)
+
+// BMItem: eine Position.
+type BMItem struct {
+	PartID, NodeID string
+	Qty            float64
+	// Verwendungsort einer Rückgabe (Kostenstelle und/oder Anlage der offenen Ausgabe); bei der Ausgabe
+	// gilt BMTarget.
+	CostCenterID, InfraID string
+}
+
+// BMTarget: für wen und worauf ausgegeben wird.
+type BMTarget struct {
+	PersonID, CostCenterID, InfraID string
+	Notes                           string
+}
+
+// MaxBMItems: so viele Positionen nimmt eine Ausgabe höchstens an.
+const MaxBMItems = 50
+
+// ErrBMNotIssuePoint: der Lagerort ist keine Ausgabestelle.
+var ErrBMNotIssuePoint = errors.New("Der Lagerort ist keine Ausgabestelle")
+
+// BMResult: je Position die Bewegung und die Kosten.
+type BMResult struct {
+	Move *StockMovement
+	Cost float64
+}
+
+// BMBook gibt aus oder nimmt zurück. claim (freiwillig) läuft als Erstes in der Transaktion
+// (Einmal-Kennung). Ein Fehler bricht alles ab.
+func (s *Service) BMBook(ctx context.Context, kind BMKind, items []BMItem, tg BMTarget, actor string, claim func(ctx context.Context, tx pgx.Tx) error) ([]BMResult, error) {
+	if kind != BMIssue && kind != BMReturn {
+		return nil, errors.New("unbekannte Art")
+	}
+	if len(items) == 0 {
+		return nil, errors.New("keine Position")
+	}
+	if len(items) > MaxBMItems {
+		return nil, fmt.Errorf("höchstens %d Positionen je Buchung", MaxBMItems)
+	}
+	if strings.TrimSpace(tg.PersonID) == "" {
+		return nil, errors.New("Person fehlt")
+	}
+	if kind == BMIssue && tg.CostCenterID == "" && tg.InfraID == "" {
+		return nil, errors.New("Kostenstelle oder Anlage fehlt")
+	}
+	items = append([]BMItem(nil), items...)
+	for i := range items {
+		it := &items[i]
+		it.PartID, it.NodeID = normID(it.PartID), normID(it.NodeID)
+		if it.PartID == "" || it.NodeID == "" {
+			return nil, fmt.Errorf("Position %d: Teil und Ausgabestelle sind Pflicht", i+1)
+		}
+		if err := checkQty(it.Qty); err != nil {
+			return nil, fmt.Errorf("Position %d: %w", i+1, err)
+		}
+		if it.Qty = roundQty(it.Qty); it.Qty <= 0 {
+			return nil, fmt.Errorf("Position %d: Menge muss größer als 0 sein", i+1)
+		}
+	}
+	order := make([]int, len(items))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(a, b int) bool {
+		x, y := items[order[a]], items[order[b]]
+		if x.PartID != y.PartID {
+			return x.PartID < y.PartID
+		}
+		return x.NodeID < y.NodeID
+	})
+
+	tx, err := s.repo.db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	if claim != nil {
+		if err := claim(ctx, tx); err != nil {
+			return nil, err
+		}
+	}
+	if err := lockStocktakeShared(ctx, tx); err != nil {
+		return nil, err
+	}
+	var personName string
+	if err := tx.QueryRow(ctx, `SELECT TRIM(first_name || ' ' || last_name) FROM users WHERE id = $1 AND active`, tg.PersonID).Scan(&personName); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, errors.New("Person nicht gefunden")
+		}
+		return nil, err
+	}
+	locked := map[string]bool{}
+	for _, i := range order {
+		if p := items[i].PartID; !locked[p] {
+			locked[p] = true
+			if err := lockPart(ctx, tx, p); err != nil {
+				return nil, fmt.Errorf("Position %d: %w", i+1, err)
+			}
+		}
+	}
+	res := make([]BMResult, len(items))
+	for _, i := range order {
+		it := items[i]
+		var returnCost float64
+		var isPoint, active, returnable bool
+		var price float64
+		var partNo string
+		err := tx.QueryRow(ctx, `SELECT n.issue_point AND n.active, sp.active, sp.returnable, sp.price::float8, sp.part_number
+			FROM storage_nodes n, spare_parts sp WHERE n.id = $1 AND sp.id = $2`, it.NodeID, it.PartID).Scan(&isPoint, &active, &returnable, &price, &partNo)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("Position %d: Teil oder Ausgabestelle nicht gefunden", i+1)
+		}
+		if err != nil {
+			return nil, err
+		}
+		fail := func(e error) error { return fmt.Errorf("Position %d (%s): %w", i+1, partNo, e) }
+		if !isPoint {
+			return nil, fail(ErrBMNotIssuePoint)
+		}
+		if !active {
+			return nil, fail(errors.New("Das Teil ist nicht mehr aktiv"))
+		}
+		if busy, err := lockedTx(ctx, tx, it.NodeID); err != nil {
+			return nil, err
+		} else if busy {
+			return nil, fail(errors.New("dieser Lagerort ist aktuell durch eine laufende Inventur gesperrt"))
+		}
+		m := &StockMovement{PartID: it.PartID, Qty: it.Qty, StorageNodeID: it.NodeID, CreatedBy: actor, Notes: tg.Notes, InfrastructureID: tg.InfraID}
+		if kind == BMIssue {
+			m.Type, m.NoNegative = MovementOut, true
+			m.Reference = "Ausgabe an " + personName
+		} else {
+			if !returnable {
+				return nil, fail(errors.New("Das Teil ist kein Rücknahme-Artikel"))
+			}
+			if it.CostCenterID == "" && it.InfraID == "" {
+				return nil, fail(errors.New("Bitte den Verwendungsort der Ausgabe wählen (Kostenstelle oder Anlage)"))
+			}
+			if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, "bm:"+tg.PersonID+":"+it.PartID); err != nil {
+				return nil, err
+			}
+			// Offene Menge je Ausgabestelle, Person, Teil und Verwendungsort; die Rückgabe zehrt die
+			// ältesten Ausgaben dieser Stelle und dieses Verwendungsorts auf und kostet deren Preis.
+			c, open, err := bmReturnCost(ctx, tx, tg.PersonID, it)
+			if err != nil {
+				return nil, err
+			}
+			if it.Qty > roundQty(open) {
+				return nil, fail(fmt.Errorf("%s hat nur noch %s ausgegeben (Rückgabe zu hoch)", personName, fmtQty(roundQty(math.Max(open, 0)))))
+			}
+			returnCost = c
+			m.Type = MovementIn
+			m.InfrastructureID = it.InfraID
+			m.Reference = "Rückgabe von " + personName
+		}
+		if err := bookTx(ctx, tx, m); err != nil {
+			return nil, fail(err)
+		}
+		cost, cc, infra, unit := roundMoney(it.Qty*price), tg.CostCenterID, tg.InfraID, price
+		if kind == BMReturn {
+			// Gutschrift zum Preis der zurückgenommenen Ausgaben, am Verwendungsort der Ausgabe
+			cost, cc, infra = -returnCost, it.CostCenterID, it.InfraID
+			unit = roundMoney(returnCost / it.Qty)
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO bm_issues (movement_id, kind, part_id, storage_node_id, person_id, cost_center_id, infrastructure_id, qty, unit_price, cost, created_by)
+				VALUES ($1, $2, $3, $4, $5, NULLIF($6, '')::uuid, NULLIF($7, '')::uuid, $8, $9, $10, $11)`,
+			m.ID, string(kind), it.PartID, it.NodeID, tg.PersonID, cc, infra, it.Qty, unit, cost, actor); err != nil {
+			return nil, err
+		}
+		res[i] = BMResult{Move: m, Cost: cost}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	for _, r := range res {
+		PublishBooked(r.Move)
+	}
+	return res, nil
+}
+
+// BMStockMove: Zugang oder Abgang an einer Ausgabestelle ohne Person (Wareneingang, Bruch, Schwund).
+func (s *Service) BMStockMove(ctx context.Context, in bool, items []BMItem, notes, actor string, claim func(ctx context.Context, tx pgx.Tx) error) error {
+	if len(items) == 0 || len(items) > MaxBMItems {
+		return errors.New("Positionen fehlen oder sind zu viele")
+	}
+	typ := MovementOut
+	if in {
+		typ = MovementIn
+	}
+	book := make([]BatchItem, len(items))
+	for i, it := range items {
+		book[i] = BatchItem{Move: &BookMovementInput{PartID: it.PartID, StorageNodeID: it.NodeID, Qty: roundQty(it.Qty), Type: typ,
+			Reference: "Ausgabestelle", Notes: notes, NoNegative: !in}}
+	}
+	_, err := s.BookBatchWith(ctx, book, actor, BookBatchOpts{BeforeBook: func(ctx context.Context, tx pgx.Tx) error {
+		if claim != nil {
+			if err := claim(ctx, tx); err != nil {
+				return err
+			}
+		}
+		for i, it := range items {
+			var ok bool
+			if err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT issue_point AND active FROM storage_nodes WHERE id = $1), false)`, normID(it.NodeID)).Scan(&ok); err != nil {
+				return err
+			}
+			if !ok {
+				return fmt.Errorf("Position %d: %w", i+1, ErrBMNotIssuePoint)
+			}
+		}
+		return nil
+	}})
+	return err
+}
+
+// bmReturnCost: offene Menge einer Person für ein Teil an einem Verwendungsort einer Ausgabestelle und
+// die Kosten der nächsten it.Qty Stück: die ältesten Ausgaben werden zuerst zurückgenommen, jede zu ihrem Preis.
+// Gerechnet wird exakt (big.Rat, Mengen auf Tausendstel normalisiert): die Gutschrift je Ausgabeposten ist
+// round(Preis × (vorher zurück + diese)) − round(Preis × vorher zurück); alle Gutschriften zusammen
+// übersteigen nie round(Preis × ausgegebene Menge).
+func bmReturnCost(ctx context.Context, tx pgx.Tx, person string, it BMItem) (cost, open float64, err error) {
+	rows, err := tx.Query(ctx, `SELECT kind, qty::text, unit_price::text FROM bm_issues
+		WHERE person_id = $1 AND part_id = $2 AND storage_node_id = $5::uuid
+		  AND cost_center_id IS NOT DISTINCT FROM NULLIF($3, '')::uuid AND infrastructure_id IS NOT DISTINCT FROM NULLIF($4, '')::uuid
+		ORDER BY created_at, id`, person, it.PartID, it.CostCenterID, it.InfraID, it.NodeID)
+	if err != nil {
+		return 0, 0, err
+	}
+	defer rows.Close()
+	type lot struct{ qty, price *big.Rat }
+	var lots []lot
+	returned, openR := new(big.Rat), new(big.Rat)
+	for rows.Next() {
+		var k, qs, ps string
+		if err := rows.Scan(&k, &qs, &ps); err != nil {
+			return 0, 0, err
+		}
+		q, ok1 := new(big.Rat).SetString(qs)
+		p, ok2 := new(big.Rat).SetString(ps)
+		if !ok1 || !ok2 {
+			return 0, 0, errors.New("ungültige Menge oder Preis in der Ausgabe")
+		}
+		q = normQtyRat(q)
+		if k == "issue" {
+			lots = append(lots, lot{q, p})
+			openR.Add(openR, q)
+		} else {
+			returned.Add(returned, q)
+			openR.Sub(openR, q)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return 0, 0, err
+	}
+	skip, need := returned, normQtyRat(new(big.Rat).SetFloat64(it.Qty))
+	total := new(big.Int)
+	for _, l := range lots {
+		q, before := new(big.Rat).Set(l.qty), new(big.Rat)
+		if skip.Sign() > 0 {
+			d := ratMin(skip, q)
+			skip = new(big.Rat).Sub(skip, d)
+			q = new(big.Rat).Sub(q, d)
+			before = d
+		}
+		if q.Sign() <= 0 || need.Sign() <= 0 {
+			continue
+		}
+		d := ratMin(need, q)
+		after := new(big.Rat).Add(before, d)
+		total.Add(total, new(big.Int).Sub(ratCents(new(big.Rat).Mul(after, l.price)), ratCents(new(big.Rat).Mul(before, l.price))))
+		need = new(big.Rat).Sub(need, d)
+	}
+	o, _ := openR.Float64()
+	return float64(total.Int64()) / 100, o, nil
+}
+
+// normQtyRat: Menge auf Tausendstel gerundet (wie gespeichert).
+func normQtyRat(q *big.Rat) *big.Rat {
+	x := new(big.Rat).Mul(q, big.NewRat(1000, 1))
+	n := ratFloorHalf(x)
+	return new(big.Rat).SetFrac(n, big.NewInt(1000))
+}
+
+// ratCents: Betrag in ganzen Cent, kaufmännisch gerundet.
+func ratCents(v *big.Rat) *big.Int { return ratFloorHalf(new(big.Rat).Mul(v, big.NewRat(100, 1))) }
+
+// ratFloorHalf: x auf die nächste ganze Zahl runden (Hälften nach oben, für negative Werte nicht benötigt).
+func ratFloorHalf(x *big.Rat) *big.Int {
+	y := new(big.Rat).Add(x, big.NewRat(1, 2))
+	return new(big.Int).Div(y.Num(), y.Denom())
+}
+
+func ratMin(a, b *big.Rat) *big.Rat {
+	if a.Cmp(b) <= 0 {
+		return new(big.Rat).Set(a)
+	}
+	return new(big.Rat).Set(b)
+}
+func roundMoney(v float64) float64 { return math.Round(v*100) / 100 }
