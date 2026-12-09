@@ -3057,5 +3057,11 @@
  "Ohne Anmeldung": "Без најава",
  "Anmeldung oder Karte": "Најава или картичка",
  "Terminal-Kopplung nötig": "Потребно е поврзување на терминал",
- "Anmeldung nötig": "Потребна е најава"
+ "Anmeldung nötig": "Потребна е најава",
+ "Öffentliche Adresse (Server-Einstellungen)": "Јавна адреса (поставки на серверот)",
+ "Cloudflare-Name (von außen)": "Cloudflare име (однадвор)",
+ "Aufruf dieser Seite": "Повик на оваа страница",
+ "Adresse wählen": "Изберете адреса",
+ "Zu den Server-Einstellungen": "Кон поставките на серверот",
+ "Es ist keine feste Adresse des PDH bekannt. Die Adressen unten stammen aus dem Aufruf dieser Seite und gelten nur, wenn das Gerät das PDH über denselben Namen erreicht. Für feste Adressen unter Verwaltung › Server-Einstellungen das Feld „Öffentliche Adresse“ (PDH_PUBLIC_URL) ausfüllen, z. B. https://pdh.firma.de.": "Не е позната фиксна адреса на PDH. Адресите подолу потекнуваат од повикот на оваа страница и важат само ако уредот го достигнува PDH под истото име. За фиксни адреси пополнете го полето „Јавна адреса“ (PDH_PUBLIC_URL) под Администрација › Поставки на серверот, на пр. https://pdh.firma.com."
 }

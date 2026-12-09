@@ -61,12 +61,20 @@ type directLinkCard struct {
 	QR                    template.HTML
 }
 
+// directLinkAddr: eine bekannte Grundadresse zur Auswahl.
+type directLinkAddr struct {
+	Key, Label, Base string
+	Selected         bool
+	Href             string // Auswahl-Link (?adresse=)
+}
+
 // DirectLinksData: Seite Direktlinks.
 type DirectLinksData struct {
 	BaseData
 	Cards     []directLinkCard
 	Base      string
-	FromHost  bool // Grundadresse stammt nur aus dem Aufruf dieser Seite (PDH_PUBLIC_URL fehlt)
+	Addrs     []directLinkAddr // bekannte Adressen; mehrere = Auswahl
+	Known     bool             // mindestens eine feste (eingestellte) Adresse bekannt
 	KioskLine string
 }
 
@@ -83,29 +91,54 @@ func directLinkHost(r *http.Request) string {
 	return h
 }
 
-// directLinkBase: Grundadresse – die eingestellte öffentliche Adresse (PDH_PUBLIC_URL), sonst
-// Schema aus der Verbindung und Host der eigenen Anfrage. fromHost = ohne Einstellung.
-func (h *Handler) directLinkBase(r *http.Request) (base string, fromHost bool) {
-	return directLinkBaseFrom(h.mailConfig().PublicURL, r)
+// directLinkAddrs: bekannte Grundadressen in fester Reihenfolge – 1. eingestellte öffentliche
+// Adresse (PDH_PUBLIC_URL), 2. Name des Cloudflare-Tunnels (https), 3. Aufruf dieser Seite
+// (Schema aus der Verbindung, Host der Anfrage; nie X-Forwarded-*). Gleiche Adressen nur einmal.
+// Known = eine der ersten beiden ist vorhanden.
+func directLinkAddrs(publicURL, cfHost string, r *http.Request) (addrs []directLinkAddr, known bool) {
+	seen := map[string]bool{}
+	add := func(key, label, base string) {
+		base = strings.TrimRight(strings.TrimSpace(base), "/")
+		if base == "" || seen[strings.ToLower(base)] {
+			return
+		}
+		seen[strings.ToLower(base)] = true
+		addrs = append(addrs, directLinkAddr{Key: key, Label: label, Base: base})
+	}
+	if pu, err := url.Parse(strings.TrimSpace(publicURL)); err == nil && (pu.Scheme == "http" || pu.Scheme == "https") && pu.Host != "" {
+		add("public", "Öffentliche Adresse (Server-Einstellungen)", pu.Scheme+"://"+pu.Host+strings.TrimRight(pu.Path, "/"))
+	}
+	if h := strings.ToLower(strings.TrimSpace(cfHost)); h != "" && cfHostRe.MatchString(h) {
+		add("cloudflare", "Cloudflare-Name (von außen)", "https://"+h)
+	}
+	known = len(addrs) > 0
+	if host := directLinkHost(r); host != "" {
+		scheme := "http"
+		if r.TLS != nil {
+			scheme = "https"
+		}
+		add("request", "Aufruf dieser Seite", scheme+"://"+host)
+	}
+	return addrs, known
 }
 
-func directLinkBaseFrom(configured string, r *http.Request) (string, bool) {
-	if u := strings.TrimRight(strings.TrimSpace(configured), "/"); u != "" {
-		if pu, err := url.Parse(u); err == nil && (pu.Scheme == "http" || pu.Scheme == "https") && pu.Host != "" {
-			return u, false
+// directLinkPick: wählt die Adresse (Schlüssel aus ?adresse=, sonst die erste) und setzt die Auswahl-Links.
+func directLinkPick(addrs []directLinkAddr, want string) (string, []directLinkAddr) {
+	sel := 0
+	for i, a := range addrs {
+		if a.Key == want {
+			sel = i
 		}
 	}
-	host := directLinkHost(r)
-	if host == "" {
-		return "", true
+	for i := range addrs {
+		addrs[i].Selected = i == sel
+		addrs[i].Href = "/admin/direktlinks?adresse=" + addrs[i].Key
 	}
-	scheme := "http"
-	if r.TLS != nil {
-		scheme = "https"
+	if len(addrs) == 0 {
+		return "", addrs
 	}
-	return scheme + "://" + host, true
+	return addrs[sel].Base, addrs
 }
-
 // directLinkPresent: ist die Route im Programm registriert? Über den Router der Anfrage;
 // ohne Router (Test, Rückgriff) gilt sie als nicht vorhanden.
 func directLinkPresent(r *http.Request, route string) bool {
@@ -157,8 +190,13 @@ func (h *Handler) DirectLinksPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
-	base, fromHost := h.directLinkBase(r)
-	d := DirectLinksData{BaseData: h.baseData(r, "direktlinks", "Direktlinks", "Direktlinks"), Base: base, FromHost: fromHost}
+	cf := ""
+	if h.db != nil {
+		cf = h.cloudflareSettings(r.Context()).Host
+	}
+	addrs, known := directLinkAddrs(h.mailConfig().PublicURL, cf, r)
+	base, addrs := directLinkPick(addrs, r.URL.Query().Get("adresse"))
+	d := DirectLinksData{BaseData: h.baseData(r, "direktlinks", "Direktlinks", "Direktlinks"), Base: base, Addrs: addrs, Known: known}
 	d.Cards = directLinkCards(base, func(route string) bool { return directLinkPresent(r, route) }, h.listLeitstaende(r.Context()))
 	for i := range d.Cards {
 		if qr, err := qrSVG(d.Cards[i].URL); err == nil {

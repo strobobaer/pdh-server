@@ -3057,5 +3057,11 @@
  "Ohne Anmeldung": "Fără autentificare",
  "Anmeldung oder Karte": "Autentificare sau card",
  "Terminal-Kopplung nötig": "Asociere terminal necesară",
- "Anmeldung nötig": "Autentificare necesară"
+ "Anmeldung nötig": "Autentificare necesară",
+ "Öffentliche Adresse (Server-Einstellungen)": "Adresă publică (setările serverului)",
+ "Cloudflare-Name (von außen)": "Nume Cloudflare (din exterior)",
+ "Aufruf dieser Seite": "Accesarea acestei pagini",
+ "Adresse wählen": "Alegeți adresa",
+ "Zu den Server-Einstellungen": "La setările serverului",
+ "Es ist keine feste Adresse des PDH bekannt. Die Adressen unten stammen aus dem Aufruf dieser Seite und gelten nur, wenn das Gerät das PDH über denselben Namen erreicht. Für feste Adressen unter Verwaltung › Server-Einstellungen das Feld „Öffentliche Adresse“ (PDH_PUBLIC_URL) ausfüllen, z. B. https://pdh.firma.de.": "Nu este cunoscută nicio adresă fixă a PDH. Adresele de mai jos provin din accesarea acestei pagini și sunt valabile doar dacă dispozitivul ajunge la PDH sub același nume. Pentru adrese fixe, completați câmpul „Adresă publică” (PDH_PUBLIC_URL) la Administrare › Setările serverului, de ex. https://pdh.firma.ro."
 }

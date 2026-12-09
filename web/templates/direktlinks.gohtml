@@ -15,6 +15,8 @@
 .dl-main h2{font-size:var(--fs-lg);margin:0;display:flex;gap:var(--sp-2);align-items:center}
 .dl-url{display:block;padding:var(--sp-2);background:var(--bg);border:1px solid var(--border);border-radius:var(--r-s);user-select:all}
 .dl-acc{font-size:var(--fs-xs);color:var(--muted);display:flex;gap:var(--sp-1);align-items:center}
+.dl-addr{display:flex;flex-direction:column;gap:var(--sp-2)}
+.dl-addr code{font-size:var(--fs-xs);overflow-wrap:anywhere}
 .dl-btns{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
 .dl-qr{width:112px;border:1px solid var(--border);border-radius:var(--r-s);overflow:hidden;background:white}
 .dl-qr svg{display:block;width:100%;height:auto}
@@ -23,7 +25,11 @@
 <div class="dl">
   <h1><i class="ti ti-link"></i> {{t "Direktlinks"}}</h1>
   <p class="dl-note">{{t "Fertige Adressen für Geräte-Seiten. Adresse kopieren (oder den QR-Code mit dem Tablet scannen) und im Browser des Geräts als Startseite eintragen. Ob jemand die Seite benutzen darf, entscheidet die Seite selbst – im Link steht nie ein Kennwort."}}</p>
-  {{if .FromHost}}<div class="card"><p class="dl-note" role="status"><i class="ti ti-info-circle"></i> {{t "Die Adresse stammt aus dem Aufruf dieser Seite. Für feste Adressen die öffentliche Adresse (PDH_PUBLIC_URL) in den Server-Einstellungen eintragen."}}</p></div>{{end}}
+  {{if gt (len .Addrs) 1}}<nav class="card dl-addr" aria-label="{{t "Adresse wählen"}}">
+    <b>{{t "Adresse wählen"}}</b>
+    <div class="dl-btns">{{range .Addrs}}<a class="btn{{if .Selected}} btn-primary{{end}}" href="{{.Href}}"{{if .Selected}} aria-current="true"{{end}}>{{t .Label}}: <code>{{.Base}}</code></a>{{end}}</div>
+  </nav>{{end}}
+  {{if not .Known}}<div class="card"><p class="dl-note" role="status"><i class="ti ti-info-circle"></i> {{t "Es ist keine feste Adresse des PDH bekannt. Die Adressen unten stammen aus dem Aufruf dieser Seite und gelten nur, wenn das Gerät das PDH über denselben Namen erreicht. Für feste Adressen unter Verwaltung › Server-Einstellungen das Feld „Öffentliche Adresse“ (PDH_PUBLIC_URL) ausfüllen, z. B. https://pdh.firma.de."}} <a href="/admin/server-config">{{t "Zu den Server-Einstellungen"}}</a></p></div>{{end}}
   <details class="card dl-how">
     <summary><i class="ti ti-list-numbers"></i> {{t "So als Startseite einrichten"}}</summary>
     <ul>

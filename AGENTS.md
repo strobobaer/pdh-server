@@ -2724,8 +2724,10 @@ und 3 drückt bis auf Weiteres der Anwender.
     09.12.2026: „einen directlink … als Startseite im Browser auffindbar unter Verwaltung,
     Einstellungen“): Seite `/admin/direktlinks` (`direktlinks.go`, Register `directLinkDefs`, Vorlage
     Einstellungen, Recht `system.ui_defaults`, keine Migration, kein neues Recht) mit fertigen
-    Adressen, Kopieren, Öffnen und QR-Code; Grundadresse aus `PDH_PUBLIC_URL`, sonst Schema aus
-    der Verbindung und `Host` der Anfrage (nie `X-Forwarded-Host`). Optionaler Eintrag Betriebsmittelausgabe
+    Adressen, Kopieren, Öffnen und QR-Code; Grundadresse in fester Reihenfolge `PDH_PUBLIC_URL`,
+    Cloudflare-Name (`PDH_CLOUDFLARE_HOSTNAME`), Aufruf der Seite (Schema aus der Verbindung, `Host`
+    der Anfrage; nie `X-Forwarded-*`), bei mehreren Auswahl `?adresse=`. Im Browser lokal geprüft
+    (beide Rahmen, Fiori/Fluent, hell/dunkel, 320–1366 px und 130 %, QR-Code per Decoder gelesen). Optionaler Eintrag Betriebsmittelausgabe
     (`/bm`) erscheint nur, wenn die Route registriert ist (Branch `feature/bm-ausgabe`).
     Gebaut auf Branch `feature/direktlinks` (lokal). Entwurf
     `docs/superpowers/specs/2026-12-09-direktlinks-design.md`. Offen: Browserprüfung, Merge mit

@@ -15,6 +15,7 @@ im Kapitel „Versionen & Updates“ an.
 ### Neu
 
 - Neue Seite **Verwaltung → Direktlinks**: fertige Adressen für Geräte-Seiten (Leitstand im Vollbild, auch je Tafel, Betriebsmittelausgabe, Anlagenterminal und Infobildschirm, Material buchen, Inventur) zum Eintragen als Startseite im Browser – mit Kopieren, Öffnen, QR-Code und Hinweis, was die Seite braucht.
+- Die Adresse kommt aus der öffentlichen Adresse der Server-Einstellungen, dann dem Cloudflare-Namen, dann dem Aufruf der Seite; kennt das PDH mehrere, lässt sich oben die gewünschte wählen. Ist keine feste Adresse bekannt, nennt die Seite den Weg, sie einzutragen.
 - Handbuch: „Startseite am Gerät einrichten“ im Kapitel Administration, samt Kiosk-Start für Edge.
 
 ### Sicherheit

@@ -3057,5 +3057,11 @@
  "Ohne Anmeldung": "Without login",
  "Anmeldung oder Karte": "Login or card",
  "Terminal-Kopplung nötig": "Terminal pairing required",
- "Anmeldung nötig": "Login required"
+ "Anmeldung nötig": "Login required",
+ "Öffentliche Adresse (Server-Einstellungen)": "Public address (server settings)",
+ "Cloudflare-Name (von außen)": "Cloudflare name (from outside)",
+ "Aufruf dieser Seite": "Request to this page",
+ "Adresse wählen": "Choose address",
+ "Zu den Server-Einstellungen": "To the server settings",
+ "Es ist keine feste Adresse des PDH bekannt. Die Adressen unten stammen aus dem Aufruf dieser Seite und gelten nur, wenn das Gerät das PDH über denselben Namen erreicht. Für feste Adressen unter Verwaltung › Server-Einstellungen das Feld „Öffentliche Adresse“ (PDH_PUBLIC_URL) ausfüllen, z. B. https://pdh.firma.de.": "No fixed address of the PDH is known. The addresses below come from the request to this page and only apply if the device reaches the PDH under the same name. For fixed addresses, fill in the field \"Public address\" (PDH_PUBLIC_URL) under Administration › Server settings, e.g. https://pdh.company.com."
 }
