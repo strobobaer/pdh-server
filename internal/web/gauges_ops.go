@@ -15,7 +15,9 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	recorigin "pdh/internal/core/origin"
 	"pdh/internal/modules/attachments"
+	"pdh/internal/modules/tickets"
 	"pdh/pkg/database"
 )
 
@@ -76,7 +78,8 @@ func (h *Handler) GaugeCalibrateWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Keine Berechtigung", http.StatusForbidden)
 		return
 	}
-	if err := r.ParseMultipartForm(attachments.MaxRequestBytes); err != nil && !errors.Is(err, http.ErrNotMultipart) {
+	r.Body = http.MaxBytesReader(w, r.Body, attachments.MaxTotalBytes+(1<<20)) // wie die übrigen Upload-Wege, vor dem Parsen
+	if err := r.ParseMultipartForm(32 << 20); err != nil && !errors.Is(err, http.ErrNotMultipart) {
 		gaugeBack(w, r, id, "calib", "", "Die Eingabe konnte nicht gelesen werden. Bitte noch einmal versuchen.")
 		return
 	}
@@ -129,7 +132,8 @@ func (h *Handler) GaugeCalibrateWeb(w http.ResponseWriter, r *http.Request) {
 	var status string
 	var months int
 	var taskID *string
-	if err = tx.QueryRow(ctx, `SELECT status, interval_months, calib_task_id::text FROM gauges WHERE id = $1::uuid AND hidden_at IS NULL FOR UPDATE`, id).Scan(&status, &months, &taskID); err != nil {
+	var last *time.Time
+	if err = tx.QueryRow(ctx, `SELECT status, interval_months, calib_task_id::text, last_calibrated FROM gauges WHERE id = $1::uuid AND hidden_at IS NULL FOR UPDATE`, id).Scan(&status, &months, &taskID, &last); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			http.NotFound(w, r)
 			return
@@ -137,14 +141,25 @@ func (h *Handler) GaugeCalibrateWeb(w http.ResponseWriter, r *http.Request) {
 		gaugeBack(w, r, id, "calib", "", plainErr(err))
 		return
 	}
+	if !h.gaugeCan(r, permGaugesCalibrate, id) { // unter der Sperre noch einmal: die Abteilung kann sich geändert haben
+		http.Error(w, "Keine Berechtigung", http.StatusForbidden)
+		return
+	}
+	// Eine ältere Kalibrierung (Nachtrag, z. B. ein fehlender Schein) steht nur im Verlauf: Stamm, Frist,
+	// Zustand und Aufgabe bleiben, wie sie sind.
+	older := last != nil && done.Before(*last)
 	if status == "retired" {
 		gaugeBack(w, r, id, "calib", "", "Ein ausgemustertes Messmittel wird nicht mehr kalibriert")
 		return
 	}
+	var calTask any = taskID
+	if older {
+		calTask = nil
+	}
 	var calID string
 	if err = tx.QueryRow(ctx, `INSERT INTO gauge_calibrations (gauge_id, done_on, result, performed_by, partner_id, "values", note, task_id, created_by)
 		VALUES ($1::uuid, $2, $3, $4, NULLIF($5,'')::uuid, $6::jsonb, $7, $8::uuid, NULLIF($9,'')::uuid) RETURNING id::text`,
-		id, *done, result, by, partner, string(rawVals), note, taskID, uid).Scan(&calID); err != nil {
+		id, *done, result, by, partner, string(rawVals), note, calTask, uid).Scan(&calID); err != nil {
 		gaugeBack(w, r, id, "calib", "", plainErr(err))
 		return
 	}
@@ -158,14 +173,10 @@ func (h *Handler) GaugeCalibrateWeb(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	next := gaugeAddMonths(*done, months)
-	switch result {
-	case "not_calibratable": // ausmustern, Frist bleibt
-		_, err = tx.Exec(ctx, `UPDATE gauges SET status = 'retired', last_calibrated = $2, issued_to = NULL, issued_at = NULL, external_since = NULL,
-			updated_at = NOW(), updated_by = NULLIF($3,'')::uuid WHERE id = $1::uuid`, id, *done, uid)
-		if err == nil {
-			_, err = tx.Exec(ctx, `INSERT INTO gauge_moves (gauge_id, action, note, created_by) VALUES ($1::uuid, 'retire', $2, NULLIF($3,'')::uuid)`,
-				id, "Nicht kalibrierbar am "+done.Format("02.01.2006"), uid)
-		}
+	switch {
+	case older: // nur Verlauf (und Schein): nichts am Messmittel ändern
+	case result == "not_calibratable": // ausmustern, Frist bleibt
+		err = gaugeRetireTx(ctx, tx, id, status, uid, "Nicht kalibrierbar", done)
 	default:
 		_, err = tx.Exec(ctx, `UPDATE gauges SET last_calibrated = $2, next_due = $3,
 			status = CASE WHEN status = 'external' THEN 'available' ELSE status END,
@@ -176,7 +187,7 @@ func (h *Handler) GaugeCalibrateWeb(w http.ResponseWriter, r *http.Request) {
 				VALUES ($1::uuid, 'receive', NULLIF($2,'')::uuid, 'Zurück von der Kalibrierung', NULLIF($3,'')::uuid)`, id, partner, uid)
 		}
 	}
-	if err == nil && taskID != nil { // die offene Aufgabe ist damit erledigt; calib_task_id wird frei
+	if err == nil && taskID != nil && !older { // die offene Aufgabe ist damit erledigt; calib_task_id wird frei
 		_, err = tx.Exec(ctx, `UPDATE tasks SET status = 'resolved', resolution = $2, resolved_at = NOW(), updated_at = NOW()
 			WHERE id = $1::uuid AND status NOT IN ('resolved', 'closed')`, *taskID,
 			fmt.Sprintf("Kalibriert am %s: %s.", done.Format("02.01.2006"), gaugeResultLabels[result]))
@@ -194,10 +205,80 @@ func (h *Handler) GaugeCalibrateWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	text := "Kalibrierung erfasst"
-	if result == "not_calibratable" {
+	switch {
+	case older:
+		text = "Ältere Kalibrierung nachgetragen – Frist und Zustand bleiben unverändert"
+	case result == "not_calibratable":
 		text = "Kalibrierung erfasst – das Messmittel ist ausgemustert"
 	}
 	gaugeBack(w, r, id, "calib", text, "")
+}
+
+// GaugeTicketWeb: POST /gauges/{id}/ticket – zur jüngsten Kalibrierung „außerhalb der Toleranz“ ein Ticket
+// anlegen (gauges.calibrate und tickets.edit am Einsatzort). Je Kalibrierung höchstens eines: die
+// Kennung steht an der Kalibrierung, danach zeigt die Seite einen Verweis statt des Knopfs.
+func (h *Handler) GaugeTicketWeb(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if !bareUUIDRe.MatchString(id) || !h.gaugeCan(r, permGaugesCalibrate, id) {
+		http.Error(w, "Keine Berechtigung", http.StatusForbidden)
+		return
+	}
+	ctx := r.Context()
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		gaugeBack(w, r, id, "calib", "", plainErr(err))
+		return
+	}
+	defer tx.Rollback(ctx)
+	var number, name, infra string
+	if err = tx.QueryRow(ctx, `SELECT number, name, COALESCE(infrastructure_id::text, '') FROM gauges WHERE id = $1::uuid AND hidden_at IS NULL FOR UPDATE`, id).Scan(&number, &name, &infra); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			http.NotFound(w, r)
+			return
+		}
+		gaugeBack(w, r, id, "calib", "", plainErr(err))
+		return
+	}
+	if !h.gaugeCan(r, permGaugesCalibrate, id) || !h.gaugeMayTicket(r, gaugeRec{InfraID: infra}) {
+		http.Error(w, "Keine Berechtigung", http.StatusForbidden)
+		return
+	}
+	var calID, result string
+	var done time.Time
+	var ticket *string
+	if err = tx.QueryRow(ctx, `SELECT id::text, result, done_on, ticket_id::text FROM gauge_calibrations WHERE gauge_id = $1::uuid
+		ORDER BY done_on DESC, created_at DESC LIMIT 1 FOR UPDATE`, id).Scan(&calID, &result, &done, &ticket); err != nil || result != "out_of_tolerance" {
+		gaugeBack(w, r, id, "calib", "", "Es gibt keine Kalibrierung außerhalb der Toleranz, zu der ein Ticket nötig wäre")
+		return
+	}
+	if ticket != nil {
+		gaugeBack(w, r, id, "calib", "Zu dieser Kalibrierung gibt es schon ein Ticket", "")
+		return
+	}
+	lang := h.requestLang(r)
+	in := &tickets.CreateInput{
+		Title: tr(lang, "Messmittel außerhalb der Toleranz") + ": " + number + " " + name,
+		Description: tr(lang, "Bei der Kalibrierung am") + " " + done.Format("02.01.2006") + " " +
+			tr(lang, "war das Messmittel außerhalb der Toleranz. Bitte prüfen, welche Messungen seit der letzten Kalibrierung betroffen sind.") + " /gauges/" + id,
+		Priority: tickets.PriorityHigh, Origin: recorigin.Web,
+	}
+	if infra != "" {
+		in.InfrastructureID = &infra
+	}
+	t, err := h.tickets.CreateInTx(ctx, tx, in, getUser(r).ID)
+	if err == nil {
+		_, err = tx.Exec(ctx, `UPDATE gauge_calibrations SET ticket_id = $2::uuid WHERE id = $1::uuid`, calID, t.ID)
+	}
+	if err == nil {
+		err = tx.Commit(ctx)
+	}
+	if err != nil {
+		componentLog("messmittel").Error().Err(err).Msg("ticket zur kalibrierung")
+		gaugeBack(w, r, id, "calib", "", database.UserError(err).Error())
+		return
+	}
+	h.tickets.AfterCreate(t)
+	gaugeBack(w, r, id, "calib", "Ticket angelegt", "")
 }
 
 // removeGaugeFiles: Dateien eines zurückgerollten Uploads entfernen (erst nach dem Zurückrollen).

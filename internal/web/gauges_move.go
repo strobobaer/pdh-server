@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -70,6 +71,10 @@ func (h *Handler) gaugeMoveWeb(w http.ResponseWriter, r *http.Request, perm stri
 			return
 		}
 		gaugeBack(w, r, id, "moves", "", plainErr(err))
+		return
+	}
+	if !h.gaugeCan(r, perm, id) { // unter der Sperre noch einmal: die Abteilung kann sich geändert haben
+		http.Error(w, "Keine Berechtigung", http.StatusForbidden)
 		return
 	}
 	blocked := ""
@@ -166,8 +171,8 @@ func (h *Handler) GaugeSendWeb(w http.ResponseWriter, r *http.Request) {
 		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM business_partners WHERE id = $1::uuid)`, partner).Scan(&ok); err != nil || !ok {
 			return "", "Diese Kalibrierstelle gibt es nicht", err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE gauges SET status = 'external', external_since = NOW(), calib_partner_id = $2::uuid, updated_at = NOW(), updated_by = NULLIF($3,'')::uuid
-			WHERE id = $1::uuid`, id, partner, uid); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE gauges SET status = 'external', external_since = $4::date, calib_partner_id = $2::uuid, updated_at = NOW(), updated_by = NULLIF($3,'')::uuid
+			WHERE id = $1::uuid`, id, partner, uid, gaugeToday()); err != nil {
 			return "", "", err
 		}
 		_, err := tx.Exec(ctx, `INSERT INTO gauge_moves (gauge_id, action, partner_id, note, created_by) VALUES ($1::uuid, 'send', $2::uuid, $3, NULLIF($4,'')::uuid)`, id, partner, note, uid)
@@ -210,8 +215,7 @@ func (h *Handler) GaugeRetireWeb(w http.ResponseWriter, r *http.Request) {
 		if err := tx.QueryRow(ctx, `SELECT calib_task_id::text FROM gauges WHERE id = $1::uuid`, id).Scan(&task); err != nil {
 			return "", "", err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE gauges SET status = 'retired', issued_to = NULL, issued_at = NULL, external_since = NULL, calib_task_id = NULL,
-			updated_at = NOW(), updated_by = NULLIF($2,'')::uuid WHERE id = $1::uuid`, id, uid); err != nil {
+		if err := gaugeRetireTx(ctx, tx, id, status, uid, note, nil); err != nil {
 			return "", "", err
 		}
 		if task != nil {
@@ -220,7 +224,35 @@ func (h *Handler) GaugeRetireWeb(w http.ResponseWriter, r *http.Request) {
 				return "", "", err
 			}
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO gauge_moves (gauge_id, action, note, created_by) VALUES ($1::uuid, 'retire', $2, NULLIF($3,'')::uuid)`, id, note, uid)
-		return "Messmittel ausgemustert", "", err
+		return "Messmittel ausgemustert", "", nil
 	})
+}
+
+// gaugeRetireTx: ausmustern. War das Messmittel ausgegeben, steht erst die Rücknahme im Verlauf (mit dem
+// bisherigen Inhaber), war es bei der Kalibrierstelle, der Eingang von dort; dann der Eintrag „Ausgemustert“.
+// last = Datum einer Kalibrierung, die zum Ausmustern führt (nil = letzte Kalibrierung unverändert).
+// Die Aufgabe schließt der Aufrufer.
+func gaugeRetireTx(ctx context.Context, tx pgx.Tx, id, status, uid, note string, last *time.Time) error {
+	var holder, partner string
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(issued_to::text, ''), COALESCE(calib_partner_id::text, '') FROM gauges WHERE id = $1::uuid`, id).Scan(&holder, &partner); err != nil {
+		return err
+	}
+	if status == "issued" && holder != "" {
+		if _, err := tx.Exec(ctx, `INSERT INTO gauge_moves (gauge_id, action, person_id, note, created_by, created_at)
+			VALUES ($1::uuid, 'return', $2::uuid, 'Beim Ausmustern zurückgenommen', NULLIF($3,'')::uuid, clock_timestamp())`, id, holder, uid); err != nil {
+			return err
+		}
+	}
+	if status == "external" {
+		if _, err := tx.Exec(ctx, `INSERT INTO gauge_moves (gauge_id, action, partner_id, note, created_by, created_at)
+			VALUES ($1::uuid, 'receive', NULLIF($2,'')::uuid, 'Beim Ausmustern zurück', NULLIF($3,'')::uuid, clock_timestamp())`, id, partner, uid); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(ctx, `UPDATE gauges SET status = 'retired', last_calibrated = COALESCE($3::date, last_calibrated), issued_to = NULL, issued_at = NULL,
+		external_since = NULL, calib_task_id = NULL, updated_at = NOW(), updated_by = NULLIF($2,'')::uuid WHERE id = $1::uuid`, id, uid, last); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO gauge_moves (gauge_id, action, note, created_by, created_at) VALUES ($1::uuid, 'retire', $2, NULLIF($3,'')::uuid, clock_timestamp())`, id, note, uid)
+	return err
 }

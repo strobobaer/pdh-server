@@ -10,10 +10,15 @@
 -- gauges.calibrate und gauges.admin (Bereichsadministrator, endgültig löschen). Wer bisher
 -- Ersatzteile sehen (inventory.view) bzw. bearbeiten (inventory.edit) bzw. verwalten
 -- (inventory.admin) durfte, bekommt die entsprechenden Messmittel-Rechte mit derselben
--- Abteilungsebene – niemand wird ausgesperrt, niemand bekommt mehr als bisher. Nur hinzufügend;
+-- Abteilungsebene – niemand wird ausgesperrt, niemand bekommt mehr als bisher; das gilt auch für Einzelrechte und persönliche Sperren. Nur hinzufügend;
 -- ältere Server ignorieren die Tabellen.
 
 CREATE SEQUENCE IF NOT EXISTS gauge_number_seq START 1;
+
+-- Nummer MM-00001 …: mindestens fünf Stellen, ab 100000 mehr (nie abschneiden).
+CREATE OR REPLACE FUNCTION gauge_next_number() RETURNS TEXT AS $$
+    SELECT 'MM-' || lpad(n::text, greatest(5, length(n::text)), '0') FROM (SELECT nextval('gauge_number_seq') AS n) s
+$$ LANGUAGE sql;
 
 CREATE TABLE IF NOT EXISTS gauge_kinds (
     id         UUID PRIMARY KEY DEFAULT pdh_uuid_v7(),
@@ -30,7 +35,7 @@ ON CONFLICT DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS gauges (
     id                UUID PRIMARY KEY DEFAULT pdh_uuid_v7(),
-    number            TEXT NOT NULL UNIQUE DEFAULT ('MM-' || lpad(nextval('gauge_number_seq')::text, 5, '0')),
+    number            TEXT NOT NULL UNIQUE DEFAULT gauge_next_number(),
     name              VARCHAR(200) NOT NULL,
     kind_id           UUID REFERENCES gauge_kinds(id) ON DELETE SET NULL,
     manufacturer_id   UUID REFERENCES business_partners(id) ON DELETE SET NULL,
@@ -76,6 +81,7 @@ CREATE TABLE IF NOT EXISTS gauge_calibrations (
     "values"     JSONB NOT NULL DEFAULT '[]'::jsonb,
     note         TEXT NOT NULL DEFAULT '',
     task_id      UUID REFERENCES tasks(id) ON DELETE SET NULL,
+    ticket_id    UUID REFERENCES tickets(id) ON DELETE SET NULL, -- Ticket „außerhalb der Toleranz“ (höchstens eines)
     created_by   UUID REFERENCES users(id) ON DELETE SET NULL,
     created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -143,3 +149,30 @@ SELECT rp.role_id, p.id, rp.department_id
  WHERE p.key = 'gauges.admin'
 ON CONFLICT (role_id, permission_id) DO UPDATE SET department_id = NULL
   WHERE EXCLUDED.department_id IS NULL;
+
+-- Einzelrechte je Person genauso: wer inventory.view/edit/admin als persönliches Recht hat (auch nur
+-- in einer Abteilung), bekommt die Messmittel-Rechte mit derselben Abteilung; eine persönliche Sperre
+-- (granted = false) wird mit übernommen.
+INSERT INTO user_permissions (user_id, permission_id, granted, department_id)
+SELECT up.user_id, p.id, up.granted, up.department_id
+  FROM user_permissions up
+  JOIN permissions o ON o.id = up.permission_id AND o.key = 'inventory.view'
+  CROSS JOIN permissions p
+ WHERE p.key = 'gauges.view'
+ON CONFLICT DO NOTHING;
+
+INSERT INTO user_permissions (user_id, permission_id, granted, department_id)
+SELECT up.user_id, p.id, up.granted, up.department_id
+  FROM user_permissions up
+  JOIN permissions o ON o.id = up.permission_id AND o.key = 'inventory.edit'
+  CROSS JOIN permissions p
+ WHERE p.key IN ('gauges.edit', 'gauges.issue', 'gauges.calibrate')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO user_permissions (user_id, permission_id, granted, department_id)
+SELECT up.user_id, p.id, up.granted, up.department_id
+  FROM user_permissions up
+  JOIN permissions o ON o.id = up.permission_id AND o.key = 'inventory.admin'
+  CROSS JOIN permissions p
+ WHERE p.key = 'gauges.admin'
+ON CONFLICT DO NOTHING;

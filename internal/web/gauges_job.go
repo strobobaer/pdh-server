@@ -161,8 +161,13 @@ func loadListGauges(h *Handler, ctx context.Context, uid string, _ WidgetInstanc
 		if err != nil {
 			return nil, err
 		}
+		// Farbe nach der Frist, nicht nach dem Zustand: überfällig rot (auch extern), im Vorlauf gelb (auch ausgegeben)
+		class := "b-amber"
+		if g.NextDue != nil && g.NextDue.Before(today) {
+			class = "b-red"
+		}
 		it := listItem{Icon: "ti-ruler-measure", Title: g.Number + " " + g.Name, URL: "/gauges/" + g.ID,
-			Sub: strings.TrimSpace(g.Kind + " · " + g.NextDueText()), Badge: tr(ctxLang(ctx), g.StateLabel), BadgeClass: g.StateClass}
+			Sub: strings.TrimSpace(g.Kind + " · " + g.NextDueText()), Badge: tr(ctxLang(ctx), g.StateLabel), BadgeClass: class}
 		out = append(out, it)
 	}
 	return out, rows.Err()

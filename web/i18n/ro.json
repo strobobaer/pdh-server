@@ -2953,5 +2953,12 @@
  "Zurück erfassen": "Înregistrează returnarea",
  "Zurück ohne Kalibrierung": "Înapoi fără calibrare",
  "oder RFID-Karte": "sau card RFID",
- "war das Messmittel außerhalb der Toleranz. Bitte prüfen, welche Messungen seit der letzten Kalibrierung betroffen sind.": "instrumentul a fost în afara toleranței. Verificați ce măsurători de la ultima calibrare sunt afectate."
+ "war das Messmittel außerhalb der Toleranz. Bitte prüfen, welche Messungen seit der letzten Kalibrierung betroffen sind.": "instrumentul a fost în afara toleranței. Verificați ce măsurători de la ultima calibrare sunt afectate.",
+ "Messmittel endgültig löschen?": "Ștergeți definitiv instrumentul de măsurare?",
+ "Messmittel ausmustern?": "Scoateți instrumentul de măsurare din uz?",
+ "Die Frist ändert sich nur durch eine Kalibrierung. Ein geändertes Intervall gilt ab der nächsten Kalibrierung.": "Termenul se schimbă numai printr-o calibrare. Un interval modificat se aplică de la următoarea calibrare.",
+ "Ticket anzeigen": "Afișează tichetul",
+ "Zurück von der Kalibrierung": "Înapoi de la calibrare",
+ "Beim Ausmustern zurückgenommen": "Preluat înapoi la scoaterea din uz",
+ "Beim Ausmustern zurück": "Returnat la scoaterea din uz"
 }

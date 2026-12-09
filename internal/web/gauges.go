@@ -234,10 +234,10 @@ type gaugeTabDef struct{ Key, Label, Icon, Cond string }
 var gaugeTabDefs = []gaugeTabDef{
 	{"", "Alle", "ti-list", `g.status <> 'retired'`},
 	{"verfuegbar", "Verfügbar", "ti-circle-check", `g.status = 'available' AND COALESCE(g.next_due >= $1::date, true)`},
-	{"ausgegeben", "Ausgegeben", "ti-user-check", `g.status = 'issued'`},
+	{"ausgegeben", "Ausgegeben", "ti-user-check", `g.status = 'issued' AND COALESCE(g.next_due >= $1::date, true)`},
 	{"extern", "Extern", "ti-truck-delivery", `g.status = 'external'`},
-	{"gesperrt", "Gesperrt", "ti-lock", `g.status <> 'retired' AND g.next_due < $1::date`},
-	{"faellig", "Bald fällig", "ti-alarm", `g.status <> 'retired' AND g.next_due >= $1::date AND g.next_due - g.lead_days <= $1::date`},
+	{"gesperrt", "Gesperrt", "ti-lock", `g.status IN ('available', 'issued') AND g.next_due < $1::date`},
+	{"faellig", "Bald fällig", "ti-alarm", `g.status IN ('available', 'issued') AND g.next_due >= $1::date AND g.next_due - g.lead_days <= $1::date`},
 	{"ausgemustert", "Ausgemustert", "ti-archive", `g.status = 'retired'`},
 }
 
@@ -404,7 +404,8 @@ func (h *Handler) GaugesPage(w http.ResponseWriter, r *http.Request) {
 	}
 	f.sight = sight
 	paths := infraPathByID(nodes)
-	_, storagePaths := h.storagePaths(ctx)
+	lang := h.requestLang(r)
+	_, storageByID, storageForeign := h.stockVisiblePaths(ctx, sight) // Lagerorte anderer Abteilungen ohne Pfad
 
 	fill := func(g *gaugeRec) {
 		g.InfraPath = paths[g.InfraID]
@@ -412,7 +413,7 @@ func (h *Handler) GaugesPage(w http.ResponseWriter, r *http.Request) {
 		if i := strings.LastIndex(g.InfraPath, " › "); i >= 0 {
 			g.InfraName = g.InfraPath[i+len(" › "):]
 		}
-		g.StoragePath = storagePaths[g.StorageID]
+		g.StoragePath = stockNodePath(lang, g.StorageID, storageByID, storageForeign)
 	}
 
 	if q.Get("export") == "csv" {

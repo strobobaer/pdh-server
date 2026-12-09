@@ -11,7 +11,7 @@
 
   <form class="lb-filter" method="get" action="/gauges" aria-label="{{t "Filter"}}">
     {{if not .Grouped}}<input type="hidden" name="gruppe" value="keine">{{end}}
-    {{range .Tabs}}{{if and .Active .Key}}<input type="hidden" name="art" value="{{.Key}}">{{end}}{{end}}
+    {{range .Tabs}}{{if and .Active .Key}}<input type="hidden" name="tab" value="{{.Key}}">{{end}}{{end}}
     <label class="lb-f grow"><span>{{t "Suche"}}</span><input class="form-input" type="search" name="q" value="{{.Search}}" placeholder="{{t "Nummer, Bezeichnung, Seriennummer"}}" maxlength="100"></label>
     <div class="lb-f"><span>{{t "Einsatzort (mit Unteranlagen)"}}</span>
       {{template "infra-tree-picker" (dict "Compact" true "TargetID" "gl-infra" "SelectedLabelID" "gl-infra-label" "Label" (t "Anlage") "Name" "anlage" "Value" .Infra "SelectedLabel" .InfraLabel)}}</div>

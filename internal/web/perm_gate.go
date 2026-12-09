@@ -475,7 +475,7 @@ var gateRules = []gateRule{
 	gr(wPost, permGaugesAdmin, gaugeRef, false, `^/gauges`+gID+`/delete$`),
 	gr(wPost, permGaugesEdit, "", false, `^/gauges(?:/kinds)?/?$`),
 	gr(wPost, permGaugesEdit, gaugeRef, false, `^/gauges`+gID+`/(?:edit|retire)$`),
-	gr(wPost, permGaugesCalibrate, gaugeRef, false, `^/gauges`+gID+`/calibrate$`),
+	gr(wPost, permGaugesCalibrate, gaugeRef, false, `^/gauges`+gID+`/(?:calibrate|ticket)$`),
 	gr(wPost, permGaugesIssue, gaugeRef, false, `^/gauges`+gID+`/(?:issue|return|send|receive)$`),
 	// ── Zertifikate (Let's Encrypt): Entfernen nur Bereichsadministrator, Full (strict) braucht Cloudflare ──
 	gr(wPost, permCertsAdmin, "", false, `^/admin/server-config/certs/remove$`),

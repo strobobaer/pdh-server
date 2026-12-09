@@ -685,6 +685,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/gauges/{id}/edit", h.GaugeSaveWeb)
 	r.Post("/gauges/{id}/delete", h.GaugeDeleteWeb)
 	r.Post("/gauges/{id}/calibrate", h.GaugeCalibrateWeb)
+	r.Post("/gauges/{id}/ticket", h.GaugeTicketWeb)
 	r.Post("/gauges/{id}/issue", h.GaugeIssueWeb)
 	r.Post("/gauges/{id}/return", h.GaugeReturnWeb)
 	r.Post("/gauges/{id}/send", h.GaugeSendWeb)

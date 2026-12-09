@@ -2953,5 +2953,12 @@
  "Zurück erfassen": "İadeyi kaydet",
  "Zurück ohne Kalibrierung": "Kalibrasyonsuz geri",
  "oder RFID-Karte": "veya RFID kartı",
- "war das Messmittel außerhalb der Toleranz. Bitte prüfen, welche Messungen seit der letzten Kalibrierung betroffen sind.": "ölçü aleti tolerans dışındaydı. Son kalibrasyondan bu yana hangi ölçümlerin etkilendiğini kontrol edin."
+ "war das Messmittel außerhalb der Toleranz. Bitte prüfen, welche Messungen seit der letzten Kalibrierung betroffen sind.": "ölçü aleti tolerans dışındaydı. Son kalibrasyondan bu yana hangi ölçümlerin etkilendiğini kontrol edin.",
+ "Messmittel endgültig löschen?": "Ölçü aleti kalıcı olarak silinsin mi?",
+ "Messmittel ausmustern?": "Ölçü aleti hizmet dışı bırakılsın mı?",
+ "Die Frist ändert sich nur durch eine Kalibrierung. Ein geändertes Intervall gilt ab der nächsten Kalibrierung.": "Süre yalnızca bir kalibrasyonla değişir. Değiştirilen aralık bir sonraki kalibrasyondan itibaren geçerlidir.",
+ "Ticket anzeigen": "Bileti göster",
+ "Zurück von der Kalibrierung": "Kalibrasyondan geri",
+ "Beim Ausmustern zurückgenommen": "Hizmet dışı bırakılırken geri alındı",
+ "Beim Ausmustern zurück": "Hizmet dışı bırakılırken iade edildi"
 }

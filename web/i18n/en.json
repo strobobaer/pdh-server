@@ -2953,5 +2953,12 @@
  "Zurück erfassen": "Record return",
  "Zurück ohne Kalibrierung": "Back without calibration",
  "oder RFID-Karte": "or RFID card",
- "war das Messmittel außerhalb der Toleranz. Bitte prüfen, welche Messungen seit der letzten Kalibrierung betroffen sind.": "the gauge was out of tolerance. Please check which measurements since the last calibration are affected."
+ "war das Messmittel außerhalb der Toleranz. Bitte prüfen, welche Messungen seit der letzten Kalibrierung betroffen sind.": "the gauge was out of tolerance. Please check which measurements since the last calibration are affected.",
+ "Messmittel endgültig löschen?": "Delete gauge permanently?",
+ "Messmittel ausmustern?": "Retire gauge?",
+ "Die Frist ändert sich nur durch eine Kalibrierung. Ein geändertes Intervall gilt ab der nächsten Kalibrierung.": "The deadline only changes through a calibration. A changed interval applies from the next calibration.",
+ "Ticket anzeigen": "Show ticket",
+ "Zurück von der Kalibrierung": "Back from calibration",
+ "Beim Ausmustern zurückgenommen": "Taken back when retired",
+ "Beim Ausmustern zurück": "Returned when retired"
 }

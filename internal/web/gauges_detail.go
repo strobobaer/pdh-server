@@ -39,7 +39,7 @@ type gaugeFile struct{ ID, Name string }
 
 // gaugeCalibRow: eine Kalibrierung für die Anzeige.
 type gaugeCalibRow struct {
-	ID, DoneOn, Result, ResultLabel, By, Partner, Note, TaskID, Creator string
+	ID, DoneOn, Result, ResultLabel, By, Partner, Note, TaskID, Creator, TicketID string
 	Values                                                             []gaugeValue
 	Files                                                              []gaugeFile
 }
@@ -82,6 +82,8 @@ type GaugeDetailData struct {
 	Events       []gaugeEvent
 	Files        []gaugeCalibRow // Kalibrierungen mit Schein (Reiter Dokumente)
 	TaskTitle    string
+	TicketID     string // Ticket zur jüngsten Kalibrierung „außerhalb der Toleranz“
+	MayTicket    bool   // Knopf „Ticket anlegen“ zeigen
 	Today        string
 	ResultKeys   []partnerOption
 	Form         url.Values // Eingaben nach einem Fehler
@@ -97,6 +99,13 @@ func (h *Handler) gaugeCan(r *http.Request, perm, id string) bool {
 
 // gaugeBriefFor: Kurzansicht samt der erlaubten Aktionen für die angemeldete Person.
 func (h *Handler) gaugeBriefFor(r *http.Request, g gaugeRec) *gaugeBrief {
+	b := h.gaugeBriefBase(r, g)
+	b.Calibrations = h.gaugeCalibrations(r.Context(), g.ID, 3)
+	return b
+}
+
+// gaugeBriefBase: wie gaugeBriefFor, aber ohne die jüngsten Kalibrierungen (die Detailseite lädt sie selbst).
+func (h *Handler) gaugeBriefBase(r *http.Request, g gaugeRec) *gaugeBrief {
 	b := &gaugeBrief{G: g, Lang: h.requestLang(r)}
 	b.CanEdit = h.gaugeCan(r, permGaugesEdit, g.ID)
 	b.CanIssue = h.gaugeCan(r, permGaugesIssue, g.ID)
@@ -111,8 +120,21 @@ func (h *Handler) gaugeBriefFor(r *http.Request, g gaugeRec) *gaugeBrief {
 	if g.TaskID != "" {
 		_ = h.db.QueryRow(r.Context(), `SELECT title FROM tasks WHERE id = $1::uuid AND status NOT IN ('resolved', 'closed')`, g.TaskID).Scan(&b.TaskTitle)
 	}
-	b.Calibrations = h.gaugeCalibrations(r.Context(), g.ID, 3)
 	return b
+}
+
+// gaugeStoragePath: Pfad des Aufbewahrungsorts für die Anzeige – ein Ort einer anderen Abteilung
+// erscheint ohne Pfad (Lagersicht der Person, wie im Lager).
+func (h *Handler) gaugeStoragePath(r *http.Request, id string) string {
+	if id == "" {
+		return ""
+	}
+	sight, err := h.gaugeSight(r)
+	if err != nil {
+		return ""
+	}
+	_, byID, foreign := h.stockVisiblePaths(r.Context(), sight)
+	return stockNodePath(h.requestLang(r), id, byID, foreign)
 }
 
 // GaugeBrief: GET /gauges/{id}/brief – Kurzansicht (Fragment).
@@ -129,8 +151,7 @@ func (h *Handler) GaugeBrief(w http.ResponseWriter, r *http.Request) {
 	}
 	nodes := h.infraTreeFor(r)
 	g.InfraPath = infraPathByID(nodes)[g.InfraID]
-	_, sp := h.storagePaths(r.Context())
-	g.StoragePath = sp[g.StorageID]
+	g.StoragePath = h.gaugeStoragePath(r, g.StorageID)
 	w.Header().Set("Cache-Control", "no-store")
 	h.renderFragment(w, "gauge-brief", h.gaugeBriefFor(r, g))
 }
@@ -142,7 +163,7 @@ func (h *Handler) gaugeCalibrations(ctx context.Context, id string, limit int) [
 		lim = " LIMIT " + strconv.Itoa(limit)
 	}
 	rows, err := h.db.Query(ctx, `SELECT c.id::text, c.done_on, c.result, c.performed_by, COALESCE(p.name, ''), c."values", c.note,
-			COALESCE(c.task_id::text, ''), COALESCE(TRIM(u.first_name || ' ' || u.last_name), '')
+			COALESCE(c.task_id::text, ''), COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''), COALESCE(c.ticket_id::text, '')
 		FROM gauge_calibrations c
 		LEFT JOIN business_partners p ON p.id = c.partner_id
 		LEFT JOIN users u ON u.id = c.created_by
@@ -158,7 +179,7 @@ func (h *Handler) gaugeCalibrations(ctx context.Context, id string, limit int) [
 		var c gaugeCalibRow
 		var done time.Time
 		var raw []byte
-		if rows.Scan(&c.ID, &done, &c.Result, &c.By, &c.Partner, &raw, &c.Note, &c.TaskID, &c.Creator) != nil {
+		if rows.Scan(&c.ID, &done, &c.Result, &c.By, &c.Partner, &raw, &c.Note, &c.TaskID, &c.Creator, &c.TicketID) != nil {
 			continue
 		}
 		c.DoneOn = done.Format("02.01.2006")
@@ -196,7 +217,7 @@ func (h *Handler) gaugeCalibrations(ctx context.Context, id string, limit int) [
 }
 
 // gaugeMoves: Verlauf der Ausgaben, Rücknahmen, Versendungen.
-func (h *Handler) gaugeMoves(ctx context.Context, id string) ([]gaugeMoveRow, []gaugeEvent) {
+func (h *Handler) gaugeMoves(ctx context.Context, id, lang string) ([]gaugeMoveRow, []gaugeEvent) {
 	rows, err := h.db.Query(ctx, `SELECT m.created_at, m.action, COALESCE(TRIM(pu.first_name || ' ' || pu.last_name), ''),
 			COALESCE(pp.name, ''), m.note, COALESCE(TRIM(cu.first_name || ' ' || cu.last_name), '')
 		FROM gauge_moves m
@@ -219,8 +240,9 @@ func (h *Handler) gaugeMoves(ctx context.Context, id string) ([]gaugeMoveRow, []
 		}
 		m.At = at.In(workLocation).Format("02.01.2006 15:04")
 		m.ActionLabel = gaugeActionLabels[m.Action]
+		m.Note = tr(lang, m.Note) // Vermerke des PDH selbst (z. B. „Zurück ohne Kalibrierung“) übersetzt, eigene Texte bleiben
 		out = append(out, m)
-		text := m.ActionLabel
+		text := tr(lang, m.ActionLabel)
 		if m.Person != "" {
 			text += ": " + m.Person
 		}
@@ -280,8 +302,7 @@ func (h *Handler) GaugePage(w http.ResponseWriter, r *http.Request) {
 	}
 	nodes := h.infraTreeFor(r)
 	g.InfraPath = infraPathByID(nodes)[g.InfraID]
-	_, sp := h.storagePaths(ctx)
-	g.StoragePath = sp[g.StorageID]
+	g.StoragePath = h.gaugeStoragePath(r, g.StorageID)
 	d := GaugeDetailData{BaseData: h.baseData(r, "gauges", g.Number+" · "+g.Name, "Messmittel"), G: g, Tab: q.Get("tab"), Action: q.Get("aktion"),
 		Msg: q.Get("msg"), Err: q.Get("fehler"), InfraPath: g.InfraPath, Today: gaugeToday().Format("2006-01-02")}
 	switch d.Tab {
@@ -289,7 +310,10 @@ func (h *Handler) GaugePage(w http.ResponseWriter, r *http.Request) {
 	default:
 		d.Tab = "overview"
 	}
-	d.Brief = h.gaugeBriefFor(r, g)
+	d.Brief = h.gaugeBriefBase(r, g)
+	if d.Tab == "master" && !d.Brief.CanEdit { // Stammdaten nur mit gauges.edit an diesem Messmittel
+		d.Tab = "overview"
+	}
 	d.CanDelete = h.gaugeCan(r, permGaugesAdmin, id)
 	d.TaskTitle = d.Brief.TaskTitle
 	d.ResultKeys = []partnerOption{{"ok", "In Ordnung"}, {"out_of_tolerance", "Außerhalb der Toleranz"}, {"not_calibratable", "Nicht kalibrierbar"}}
@@ -297,15 +321,25 @@ func (h *Handler) GaugePage(w http.ResponseWriter, r *http.Request) {
 	case "master":
 		h.gaugeFormOptions(r, &d)
 	case "calib", "docs", "history":
-		d.Calibrations = h.gaugeCalibrations(ctx, id, 0)
+		d.Calibrations = h.gaugeCalibrations(ctx, id, 0) // einmal, mit allen Scheinen
 		for _, c := range d.Calibrations {
 			if len(c.Files) > 0 {
 				d.Files = append(d.Files, c)
 			}
 		}
+		if d.Tab == "calib" && len(d.Calibrations) > 0 {
+			d.TicketID = d.Calibrations[0].TicketID
+			d.MayTicket = d.TicketID == "" && d.Calibrations[0].Result == "out_of_tolerance" && h.gaugeMayTicket(r, g)
+		}
+	case "moves":
+		if d.Brief.MayIssue { // Auswahl der Person nur, wenn ausgegeben werden darf
+			d.Users = h.userOptions(ctx)
+		}
+	default:
+		d.Brief.Calibrations = h.gaugeCalibrations(ctx, id, 3)
 	}
 	if d.Tab == "moves" || d.Tab == "history" {
-		d.Moves, d.Events = h.gaugeMoves(ctx, id)
+		d.Moves, d.Events = h.gaugeMoves(ctx, id, d.Lang)
 	}
 	if d.Tab == "history" {
 		for _, c := range d.Calibrations {
@@ -313,7 +347,7 @@ func (h *Handler) GaugePage(w http.ResponseWriter, r *http.Request) {
 			if t, err := time.ParseInLocation("02.01.2006", c.DoneOn, workLocation); err == nil {
 				at = t
 			}
-			text := "Kalibrierung: " + c.ResultLabel
+			text := tr(d.Lang, "Kalibrierung") + ": " + tr(d.Lang, c.ResultLabel)
 			if c.By != "" {
 				text += " (" + c.By + ")"
 			}
@@ -322,14 +356,23 @@ func (h *Handler) GaugePage(w http.ResponseWriter, r *http.Request) {
 		var created time.Time
 		var by string
 		_ = h.db.QueryRow(ctx, `SELECT g.created_at, COALESCE(TRIM(u.first_name || ' ' || u.last_name), '') FROM gauges g LEFT JOIN users u ON u.id = g.created_by WHERE g.id = $1::uuid`, id).Scan(&created, &by)
-		txt := "Angelegt"
+		txt := tr(d.Lang, "Angelegt")
 		if by != "" {
-			txt += " von " + by
+			txt += " " + tr(d.Lang, "von") + " " + by
 		}
 		d.Events = append(d.Events, gaugeEvent{At: created, When: created.In(workLocation).Format("02.01.2006 15:04"), Icon: "ti-plus", Text: txt})
 		sort.SliceStable(d.Events, func(i, j int) bool { return d.Events[i].At.After(d.Events[j].At) })
 	}
 	h.render(w, "gauge_detail", d)
+}
+
+// gaugeMayTicket: darf die Person zu dieser Kalibrierung ein Ticket anlegen? Mit tickets.edit am Einsatzort
+// (Abteilung der Anlage), ohne Einsatzort mit tickets.edit irgendwo.
+func (h *Handler) gaugeMayTicket(r *http.Request, g gaugeRec) bool {
+	if g.InfraID != "" {
+		return h.hasPermRec(r, "tickets.edit", "infrastructure", g.InfraID)
+	}
+	return h.hasPerm(r, "tickets.edit")
 }
 
 // gaugeInfraData: Reiter „Messmittel“ an der Anlage (Fragment gauge-infra-list).
@@ -352,7 +395,7 @@ func (h *Handler) infraGaugeTab(r *http.Request, infraID string) bool {
 // InfraGaugesWeb: GET /infrastructure/{id}/gauges – Messmittel dieses Einsatzorts (htmx).
 func (h *Handler) InfraGaugesWeb(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	if !bareUUIDRe.MatchString(id) || !h.infraGaugeTab(r, id) {
+	if !bareUUIDRe.MatchString(id) || !h.infraGaugeTab(r, id) || !h.hasPermRec(r, "infrastructure.view", "infrastructure", id) {
 		http.Error(w, "Keine Berechtigung", http.StatusForbidden)
 		return
 	}
@@ -361,7 +404,13 @@ func (h *Handler) InfraGaugesWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
 		return
 	}
-	f := gaugeFilter{infra: id, infraIDs: []string{id}, sight: sight, today: gaugeToday()}
+	ids := []string{id} // die Anlage und ihr ganzer Teilbaum
+	for sub := range infraSubtreeIDs(h.infraTreeFor(r), id) {
+		if sub != id {
+			ids = append(ids, sub)
+		}
+	}
+	f := gaugeFilter{infra: id, infraIDs: ids, sight: sight, today: gaugeToday()}
 	rows, err := h.loadGauges(r.Context(), f, gaugeShowLimit+1)
 	if err != nil {
 		componentLog("messmittel").Error().Err(err).Msg("messmittel der anlage laden")
@@ -377,27 +426,38 @@ func (h *Handler) InfraGaugesWeb(w http.ResponseWriter, r *http.Request) {
 	h.renderFragment(w, "gauge-infra-list", d)
 }
 
-// gaugeTargetDepts: Abteilungen, in denen ein Messmittel mit diesen Angaben liegt: die eigene,
-// sonst die seiner Anlage und seines Lagerorts.
-func (h *Handler) gaugeTargetDepts(ctx context.Context, dept, infra, node string) ([]string, error) {
+// gaugeTargetOK: darf die Person ein Messmittel mit diesen Angaben anlegen oder ändern? Abteilung,
+// Einsatzort (Anlage) und Aufbewahrungsort (Lagerort) werden einzeln geprüft (gauges.edit in jeder dieser
+// Abteilungen), nie über die Vereinigung. Ohne jede Abteilung gilt nur das Recht überall.
+func (h *Handler) gaugeTargetOK(r *http.Request, dept, infra, node string) (bool, error) {
+	ctx := r.Context()
+	var parts [][]string
 	if dept != "" {
-		return []string{dept}, nil
+		parts = append(parts, []string{dept})
 	}
-	rows, err := h.db.Query(ctx, `SELECT department_id::text FROM infrastructure_department WHERE infrastructure_id = NULLIF($1, '')::uuid
-		UNION SELECT department_id::text FROM storage_department WHERE storage_node_id = NULLIF($2, '')::uuid`, infra, node)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var d string
-		if err := rows.Scan(&d); err != nil {
-			return nil, err
+	for _, c := range [][2]string{{"infrastructure", infra}, {"storage", node}} {
+		if c[1] == "" {
+			continue
 		}
-		out = append(out, d)
+		ds, err := h.recordDepartmentsErr(ctx, c[0], c[1])
+		if err != nil {
+			return false, err
+		}
+		if len(ds) > 0 {
+			parts = append(parts, ds)
+		}
 	}
-	return out, rows.Err()
+	if len(parts) == 0 {
+		u := getUser(r)
+		all, _ := h.rbac.Scope(u.ID, string(u.Role), permGaugesEdit)
+		return all, nil
+	}
+	for _, ds := range parts {
+		if !h.hasPermIn(r, permGaugesEdit, ds) {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // gaugeForm: die gelesenen Felder des Formulars.
@@ -487,14 +547,14 @@ func (h *Handler) GaugeSaveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	// Das Recht gilt auch für das Ziel: Abteilung, Anlage und Lagerort bestimmen, wo das Messmittel liegt.
-	depts, err := h.gaugeTargetDepts(ctx, f.dept, f.infra, f.node)
+	// Das Recht gilt auch für das Ziel: Abteilung, Anlage und Lagerort einzeln (nie über die Vereinigung).
+	okTarget, err := h.gaugeTargetOK(r, f.dept, f.infra, f.node)
 	if err != nil {
 		componentLog("messmittel").Error().Err(err).Msg("abteilungen des ziels")
 		fail("Die Abteilung konnte gerade nicht geprüft werden.")
 		return
 	}
-	if !h.hasPermIn(r, permGaugesEdit, depts) {
+	if !okTarget {
 		fail("Dafür fehlt dir das Recht in dieser Abteilung.")
 		return
 	}
@@ -522,14 +582,28 @@ func (h *Handler) GaugeSaveWeb(w http.ResponseWriter, r *http.Request) {
 			f.name, kindID, f.manufacturer, f.serial, f.rng, f.resolution, f.accuracy, f.infra, f.node, f.dept, f.responsible,
 			f.interval, f.lead, f.partner, f.last, f.next, f.notes, uid).Scan(&id)
 	} else {
+		// Zeile sperren, dann das Recht noch einmal an der jetzigen Abteilung prüfen (sie kann sich geändert haben)
+		var locked string
+		if err = tx.QueryRow(ctx, `SELECT id::text FROM gauges WHERE id = $1::uuid AND hidden_at IS NULL FOR UPDATE`, id).Scan(&locked); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				http.NotFound(w, r)
+				return
+			}
+			fail(plainErr(err))
+			return
+		}
+		if !h.gaugeCan(r, permGaugesEdit, id) {
+			http.Error(w, "Keine Berechtigung", http.StatusForbidden)
+			return
+		}
 		var tag int64
 		tag, err = gaugeExec(ctx, tx, `UPDATE gauges SET name = $2, kind_id = NULLIF($3,'')::uuid, manufacturer_id = NULLIF($4,'')::uuid, serial_no = $5,
 				range_text = $6, resolution_text = $7, accuracy_text = $8, infrastructure_id = NULLIF($9,'')::uuid, storage_node_id = NULLIF($10,'')::uuid,
 				department_id = NULLIF($11,'')::uuid, responsible_to = NULLIF($12,'')::uuid, interval_months = $13, lead_days = $14,
-				calib_partner_id = NULLIF($15,'')::uuid, last_calibrated = $16, next_due = $17, notes = $18, updated_at = NOW(), updated_by = NULLIF($19,'')::uuid
+				calib_partner_id = NULLIF($15,'')::uuid, notes = $16, updated_at = NOW(), updated_by = NULLIF($17,'')::uuid
 			WHERE id = $1::uuid AND hidden_at IS NULL`,
 			id, f.name, kindID, f.manufacturer, f.serial, f.rng, f.resolution, f.accuracy, f.infra, f.node, f.dept, f.responsible,
-			f.interval, f.lead, f.partner, f.last, f.next, f.notes, uid)
+			f.interval, f.lead, f.partner, f.notes, uid) // Frist und letzte Kalibrierung ändern sich nur durch eine Kalibrierung
 		if err == nil && tag == 0 {
 			err = pgx.ErrNoRows
 		}
@@ -622,6 +696,10 @@ func (h *Handler) GaugeDeleteWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		http.Redirect(w, r, "/gauges/"+id+"?fehler="+url.QueryEscape(plainErr(err)), http.StatusSeeOther)
+		return
+	}
+	if !h.gaugeCan(r, permGaugesAdmin, id) { // unter der Sperre noch einmal: die Abteilung kann sich geändert haben
+		http.Error(w, "Keine Berechtigung", http.StatusForbidden)
 		return
 	}
 	var paths []string

@@ -16,7 +16,10 @@ im Kapitel „Versionen & Updates“ an.
 
 - Neuer Bereich **Messmittel**: Prüf- und Messmittel mit Nummer (MM-00001 …), Art, Seriennummer, Messbereich, Einsatzort, Aufbewahrungsort, Verantwortlichem, Kalibrierintervall und Frist – Liste mit Reitern und Gruppen nach Einsatzort, Kurzansicht, Detailseite, Export und Suche mit Strg+K.
 - An der Anlage zeigt der neue Reiter **Messmittel**, welche Messmittel dort eingesetzt sind.
-- Neue Rechte „Messmittel“ (ansehen, anlegen und pflegen, ausgeben, Kalibrierung erfassen, Bereichsadministrator) mit Abteilungsebene; Rollen mit Lager-Rechten haben sie in derselben Abteilung bekommen.
+- Neue Rechte „Messmittel“ (ansehen, anlegen und pflegen, ausgeben, Kalibrierung erfassen, Bereichsadministrator) mit Abteilungsebene; Rollen mit Lager-Rechten und persönlich vergebene Lager-Rechte (auch Sperren) haben sie in derselben Abteilung bekommen.
+- Die Frist ändert sich nur durch eine Kalibrierung; ein nachgetragener älterer Kalibrierschein steht nur im Verlauf. Ein geändertes Intervall gilt ab der nächsten Kalibrierung.
+- Das Ticket zu einer Kalibrierung außerhalb der Toleranz lässt sich nur einmal anlegen, danach führt der Knopf zum Ticket.
+- Anlage, Abteilung und Lagerort eines Messmittels werden einzeln geprüft; Rechte werden beim Ausgeben, Zurücknehmen, Versenden und Ausmustern unter der Sperre erneut geprüft.
 - Kalibrierung erfassen: Datum, Ergebnis, Messwerte und Kalibrierschein (nur für Berechtigte sichtbar); die nächste Frist rechnet PDH aus dem Kalibrierintervall, bei „außerhalb der Toleranz“ bietet es ein Ticket an.
 - Rechtzeitig vor Ablauf der Frist legt PDH genau eine Aufgabe zur Kalibrierung an; das Widget „Fällige Messmittel“ zeigt abgelaufene und bald ablaufende Fristen.
 - Messmittel ausgeben (an eine Person oder per RFID-Karte), zurücknehmen, an die Kalibrierstelle versenden und ausmustern – mit Historie; gesperrte Messmittel lassen sich nicht ausgeben.

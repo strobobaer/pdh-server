@@ -2953,5 +2953,12 @@
  "Zurück erfassen": "Евидентирај враќање",
  "Zurück ohne Kalibrierung": "Назад без калибрација",
  "oder RFID-Karte": "или RFID-картичка",
- "war das Messmittel außerhalb der Toleranz. Bitte prüfen, welche Messungen seit der letzten Kalibrierung betroffen sind.": "мерилото беше надвор од толеранција. Проверете кои мерења од последната калибрација се засегнати."
+ "war das Messmittel außerhalb der Toleranz. Bitte prüfen, welche Messungen seit der letzten Kalibrierung betroffen sind.": "мерилото беше надвор од толеранција. Проверете кои мерења од последната калибрација се засегнати.",
+ "Messmittel endgültig löschen?": "Дали трајно да се избрише мерилото?",
+ "Messmittel ausmustern?": "Дали да се исфрли мерилото од употреба?",
+ "Die Frist ändert sich nur durch eine Kalibrierung. Ein geändertes Intervall gilt ab der nächsten Kalibrierung.": "Рокот се менува само со калибрација. Променетиот интервал важи од следната калибрација.",
+ "Ticket anzeigen": "Прикажи тикет",
+ "Zurück von der Kalibrierung": "Назад од калибрација",
+ "Beim Ausmustern zurückgenommen": "Земено назад при исфрлање",
+ "Beim Ausmustern zurück": "Вратено при исфрлање"
 }

@@ -10,7 +10,7 @@
     {{else}}
       <h1 style="font-size:var(--fs-xl);margin:0">{{.G.Number}} · {{.G.Name}}</h1>
       <span class="badge {{.G.StateClass}}">{{t .G.StateLabel}}</span>
-      {{if .CanDelete}}<form method="post" action="/gauges/{{.G.ID}}/delete" style="margin-left:auto" onsubmit="return confirm('Messmittel endgültig löschen?')"><button class="btn" type="submit" title="{{t "Endgültig löschen"}}" aria-label="{{t "Endgültig löschen"}}"><i class="ti ti-trash" aria-hidden="true"></i></button></form>{{end}}
+      {{if .CanDelete}}<form method="post" action="/gauges/{{.G.ID}}/delete" style="margin-left:auto" onsubmit="return confirm({{t "Messmittel endgültig löschen?"}})"><button class="btn" type="submit" title="{{t "Endgültig löschen"}}" aria-label="{{t "Endgültig löschen"}}"><i class="ti ti-trash" aria-hidden="true"></i></button></form>{{end}}
     {{end}}
   </div>
   {{with .Msg}}<div class="alert alert-success" role="status">{{.}}</div>{{end}}
@@ -85,8 +85,14 @@
     </select></label>
   <label class="lb-f"><span>{{t "Kalibrierintervall (Monate)"}}</span><input class="form-input" type="number" name="interval_months" value="{{.G.IntervalMonths}}" min="1" max="240"></label>
   <label class="lb-f"><span>{{t "Vorlauf der Aufgabe (Tage)"}}</span><input class="form-input" type="number" name="lead_days" value="{{.G.LeadDays}}" min="0" max="365"></label>
+  {{if .New}}
   <label class="lb-f"><span>{{t "Letzte Kalibrierung"}}</span><input class="form-input" type="date" name="last_calibrated" value="{{.G.LastCalISO}}"></label>
   <label class="lb-f"><span>{{t "Nächste Frist"}}</span><input class="form-input" type="date" name="next_due" value="{{.G.NextDueISO}}"></label>
+  {{else}}
+  <div class="lb-f"><span>{{t "Letzte Kalibrierung"}}</span><b>{{or .G.LastCalText "–"}}</b></div>
+  <div class="lb-f"><span>{{t "Nächste Frist"}}</span><b>{{or .G.NextDueText "–"}}</b>
+    <span class="rec-sub">{{t "Die Frist ändert sich nur durch eine Kalibrierung. Ein geändertes Intervall gilt ab der nächsten Kalibrierung."}}</span></div>
+  {{end}}
   <div>{{template "directory-picker" (dict "Label" "Kalibrierstelle" "TargetID" "gauge-partner-id" "Name" "calib_partner_id" "Kind" "supplier" "Value" .G.CalibPartnerID "SelectedLabel" .G.CalibPartner)}}</div>
   <label class="lb-f" style="grid-column:1/-1"><span>{{t "Notiz"}}</span><textarea class="form-input" name="notes" rows="3" maxlength="4000">{{.G.Notes}}</textarea></label>
   <div style="grid-column:1/-1;display:flex;gap:var(--sp-2)">
@@ -117,13 +123,16 @@
 </form>
 {{end}}
 {{if and .Calibrations (eq (index .Calibrations 0).Result "out_of_tolerance")}}
-<form method="post" action="/tickets" class="card" style="margin-bottom:var(--sp-3)">
-  <input type="hidden" name="title" value="{{t "Messmittel außerhalb der Toleranz"}}: {{.G.Number}} {{.G.Name}}">
-  <input type="hidden" name="description" value="{{t "Bei der Kalibrierung am"}} {{(index .Calibrations 0).DoneOn}} {{t "war das Messmittel außerhalb der Toleranz. Bitte prüfen, welche Messungen seit der letzten Kalibrierung betroffen sind."}} /gauges/{{.G.ID}}">
-  <input type="hidden" name="priority" value="high">
-  <button type="submit" class="btn"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Ticket anlegen"}}</button>
+<div class="card" style="margin-bottom:var(--sp-3)">
+  {{if .TicketID}}
+  <a class="btn" href="/tickets/{{.TicketID}}"><i class="ti ti-external-link" aria-hidden="true"></i> {{t "Ticket anzeigen"}}</a>
+  {{else if .MayTicket}}
+  <form method="post" action="/gauges/{{.G.ID}}/ticket" style="display:inline">
+    <button type="submit" class="btn"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Ticket anlegen"}}</button>
+  </form>
+  {{end}}
   <span class="rec-sub">{{t "Außerhalb der Toleranz: bereits damit gemessene Teile prüfen."}}</span>
-</form>
+</div>
 {{end}}
 {{if .Calibrations}}
 <div class="lb-scroll"><table class="lb-table">
@@ -173,7 +182,7 @@
     <div><button type="submit" class="btn"><i class="ti ti-check" aria-hidden="true"></i> {{t "Zurück erfassen"}}</button></div>
   </form>{{end}}
   {{if $b.MayRetire}}
-  <form method="post" action="/gauges/{{.G.ID}}/retire" class="card" style="display:flex;flex-direction:column;gap:var(--sp-2);min-width:260px;flex:1" onsubmit="return confirm('Messmittel ausmustern?')">
+  <form method="post" action="/gauges/{{.G.ID}}/retire" class="card" style="display:flex;flex-direction:column;gap:var(--sp-2);min-width:260px;flex:1" onsubmit="return confirm({{t "Messmittel ausmustern?"}})">
     <div class="card-title"><span><i class="ti ti-archive" aria-hidden="true"></i> {{t "Ausmustern"}}</span></div>
     <label class="lb-f"><span>{{t "Grund"}}</span><input class="form-input" name="note" maxlength="1000"></label>
     <div><button type="submit" class="btn"><i class="ti ti-archive" aria-hidden="true"></i> {{t "Ausmustern"}}</button></div>
@@ -182,7 +191,7 @@
 {{if .Moves}}
 <div class="lb-scroll"><table class="lb-table">
   <thead><tr><th>{{t "Zeitpunkt"}}</th><th>{{t "Vorgang"}}</th><th>{{t "Person oder Stelle"}}</th><th>{{t "Notiz"}}</th><th>{{t "Gebucht von"}}</th></tr></thead>
-  <tbody>{{range .Moves}}<tr><td>{{.At}}</td><td>{{t .ActionLabel}}</td><td>{{or .Person .Partner "–"}}</td><td class="lb-wrap">{{or .Note "–"}}</td><td>{{or .By "–"}}</td></tr>{{end}}</tbody>
+  <tbody>{{range .Moves}}<tr><td>{{.At}}</td><td>{{t .ActionLabel}}</td><td>{{or .Person .Partner "–"}}</td><td class="lb-wrap">{{if .Note}}{{.Note}}{{else}}–{{end}}</td><td>{{or .By "–"}}</td></tr>{{end}}</tbody>
 </table></div>
 {{else}}<p class="rec-sub">{{t "Noch keine Ausgabe oder Versendung."}}</p>{{end}}
 {{end}}
