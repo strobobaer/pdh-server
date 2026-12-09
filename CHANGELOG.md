@@ -10,6 +10,20 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.137] – 2026-12-09
+
+### Neu
+- Neue Karte „Zusatzdienste und Updates“ in den Server-Einstellungen (Reiter „Cloudflare-Tunnel“): Sie zeigt für Grafana, code-server, n8n, pgAdmin, Ollama und weitere Dienste auf dem Server, welche Version läuft und ob eine neuere da ist. Neu dazukommende Dienste erkennt das PDH selbst.
+- „Jetzt aktualisieren“ sichert die Daten des Dienstes, spielt die neue Version ein und prüft, ob der Dienst läuft. Klappt das nicht, stellt das PDH die vorige Version samt Daten selbst wieder her. „Zurück zu …“ nimmt ein Update später zurück.
+- Der Schalter „Automatisch im Wartungsfenster“ je Dienst spielt Nebenversionen und Korrekturen ein, frühestens 3 Tage nach Erscheinen; Hauptversionen nur auf Knopfdruck, gescheiterte Versionen nie von selbst.
+- Auf der Seite „Dienste“ zeigt ein Schild „Update verfügbar“, dass für einen Dienst ein Update bereitsteht; läuft ein Dienst nach einem Update nicht, warnt die Statusleiste.
+
+### Geändert
+- Die gewählte Version von Grafana und code-server bleibt nach einem PDH-Update erhalten (`PDH_GRAFANA_IMAGE`, `PDH_CODESERVER_VERSION`); die Basisversion von code-server ist im Dockerfile jetzt einstellbar.
+
+### Sicherheit
+- Neues Recht „Zusatzdienste aktualisieren“ (`system.service_update`, nur überall gültig, mit Zugang zu den Server-Einstellungen). Wer „Cloudflare verwalten“ hat, bekommt es mit dem Update. Das PDH liest dafür keine Inhalte von Compose- oder `.env`-Dateien aus und ändert in Compose-Dateien nur die eine `image:`-Zeile des Dienstes (nach einer Sicherung der Datei).
+
 ## [0.82.133] – 2026-12-09
 
 ### Neu

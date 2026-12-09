@@ -2699,6 +2699,32 @@ und 3 drückt bis auf Weiteres der Anwender.
     Zu klären im Entwurf: Grafana kennt keine Abteilungen (heute nur mit `statistics.view`, nie am
     Bildschirmschoner) – Bereichs-Dashboards je Abteilung filtern (Variable) oder nur für Rechte
     überall; Kennzahlen je Bereich mit dem Anwender abstimmen.
+81. **0.82.137 Updates der Zusatzdienste** (Wunsch des Anwenders 09.12.2026: „Baue auch eine
+    Updatefunktion für Grafana, Codeserver, n8n usw ein“; Entwurf
+    `docs/superpowers/specs/2026-12-09-dienste-update-design.md`, Branch `feature/dienste-update` im
+    Arbeitsordner `D:/pdh-dienste-update`, gebaut auf `origin/main` mit 0.82.133, **nicht gemergt, nicht
+    gepusht, nicht auf dem Testverbund**; Migration 271 `271_service_update`, Recht `system.service_update`
+    nur überall, an alle Rollen und Einzelrechte mit `system.cloudflare` ohne Abteilung). Stand:
+    Agent `cmd/update-agent/svc_*.go` (Erkennung aller Docker-Container außer PDH-eigenen, Nextcloud,
+    cloudflared und ESPHome, dazu Ollama als Programm; Art `pdh-script` für `pdh-grafana`/`pdh-codeserver`,
+    `compose` mit Austausch genau einer `image:`-Zeile, `binary` für Ollama, sonst `nur-melden`; Docker und
+    Registry hinter den Schnittstellen `svcOps`/`svcSource`, Tests mit Attrappen), Web `service_update.go`
+    und `service_update_watch.go` (Karte „Zusatzdienste und Updates“ im Reiter „Cloudflare-Tunnel“, Routen
+    `/admin/server-config/services/…`, Gate-Regel, Warnung und Schild auf der Seite „Dienste“),
+    `pdh-svu.js`, Handbuch, Änderungsprotokoll. Festlegungen: Schalter „automatisch“ und Zustand liegen im
+    Agenten (`svc-state.json`, wie bei cloudflared), nicht in der Datenbank; Automatik nur
+    Nebenversionen, 3 Tage Karenz, nie eine gescheiterte Version; Hauptversion nur per Knopf mit
+    Rückfrage; Compose-Datei wird vor dem Ändern gesichert und bei Rückfall zurückgeschrieben;
+    bewegliche Tags (`latest`) werden über den Digest verglichen und beim Rückfall wieder auf den alten
+    Stand gelegt; `install-grafana.sh` und `install-code-server.sh` merken `PDH_GRAFANA_IMAGE` und
+    `PDH_CODESERVER_VERSION` in `/etc/pdh/pdh.env`, Dockerfile-Stufe `codeserver` hat `ARG
+    CODESERVER_VERSION=4.96.4`. Tests: `go test ./cmd/update-agent -run Svc`, `go test ./internal/web
+    -run ServiceUpdate`. Offen: Prüfung gegen echtes Docker und echtes Internet (nur mit Attrappen
+    getestet), Browserprüfung der Karte und des Schilds, Verbund (nur Hinweis), Aufträge überstehen
+    keinen Neustart des Agenten (enden als „unklar“), Ollama-Archive `.tar.zst` brauchen `zstd`
+    auf dem Server, Sicherung überspringt Einhängungen über 1 GiB und das Repository selbst,
+    keine Nachricht an Personen bei Fehlschlag (nur Statusleiste und Protokoll), keine Skizze im Handbuch,
+    Migrationsnummer 271 vor dem Merge gegen `origin/main` prüfen.
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
 
