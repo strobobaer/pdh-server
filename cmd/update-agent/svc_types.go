@@ -254,6 +254,31 @@ func (a *updateAgent) svcStateUpdate(fn func(*svcState)) {
 	}
 }
 
+// svcBeforeSave: Haken für Tests (Abbruch genau vor dem Speichern); im Betrieb nil.
+var svcBeforeSave func()
+
+// svcStateUpdateCtx wie svcStateUpdate, schreibt aber nur, wenn ctx bis zuletzt (unter den Sperren, unmittelbar vor der
+// Änderung) nicht abgebrochen ist; sonst bleibt alles wie vorher. true = gespeichert.
+func (a *updateAgent) svcStateUpdateCtx(ctx context.Context, fn func(*svcState)) bool {
+	if svcBeforeSave != nil {
+		svcBeforeSave()
+	}
+	a.svc.saveMu.Lock()
+	defer a.svc.saveMu.Unlock()
+	a.svc.mu.Lock()
+	if ctx.Err() != nil {
+		a.svc.mu.Unlock()
+		return false
+	}
+	fn(&a.svc.state)
+	st := svcCopyState(a.svc.state)
+	a.svc.mu.Unlock()
+	if err := a.writeState(svcStateFile(), st); err != nil {
+		log.Printf("zusatzdienste: svc-state.json nicht gespeichert (%s)", svcErrKind(err))
+	}
+	return true
+}
+
 // svcLoad: beim Start des Agenten den gemerkten Stand der Abfragen lesen.
 func (a *updateAgent) svcLoad() {
 	b, err := os.ReadFile(svcStateFile())

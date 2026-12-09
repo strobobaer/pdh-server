@@ -106,19 +106,42 @@ func TestSvcComposeOriginHint(t *testing.T) {
 	}
 }
 
-// code-server: gebaut und geprüft (exakter Vergleich) VOR dem Start durch das Skript.
+// code-server: gebaut und genau geprüft VOR dem Start; das Skript steht als eigener, späterer Schritt.
 func TestSvcCodeServerChecksBeforeStart(t *testing.T) {
 	a, _, _, _ := newSvcAgent(t)
 	a.repoDir = "/srv/pdh"
 	s := svcService{Key: "pdh-codeserver", Art: svcArtScript, Script: "codeserver", Ref: svcImageRef{"docker.io", "codercom/code-server", "4.96.4"}, RefOK: true,
 		C: svcContainer{Name: "pdh-codeserver", Image: "pdh-codeserver:local"}}
 	steps, why := a.svcSteps(s, "4.97.0")
-	if why != "" || len(steps) == 0 {
+	if why != "" || len(steps) < 2 {
 		t.Fatalf("%v %q", steps, why)
 	}
 	c := steps[0].Cmd
-	b, v, i := strings.Index(c, "docker build"), strings.Index(c, "--version"), strings.Index(c, "install-code-server.sh")
-	if !(b >= 0 && b < v && v < i) || !strings.Contains(c, `= '4.97.0' ]`) || strings.Contains(c, "grep -qF") {
-		t.Errorf("Reihenfolge bauen → prüfen → starten: %q", c)
+	if strings.Contains(c, "install-code-server.sh") || strings.Contains(c, "|awk") || strings.Contains(c, "| awk") || !strings.Contains(c, `= '4.97.0' ]`) {
+		t.Errorf("Prüfschritt: %q", c)
+	}
+	if !strings.HasSuffix(steps[1].Cmd, "install-code-server.sh") {
+		t.Errorf("Startschritt: %q", steps[1].Cmd)
+	}
+}
+
+// Ein Abbruch genau vor dem Speichern schreibt nichts und setzt keine Wartefrist.
+func TestSvcAbortRightBeforeSave(t *testing.T) {
+	a, f, src, _ := newSvcAgent(t)
+	f.addCompose("n8n", "n8n", "n8nio/n8n:1.70.0")
+	src.tags["n8nio/n8n"] = []svcTag{{Name: "1.70.0"}, {Name: "1.71.0"}}
+	ctx, cancel := context.WithCancel(context.Background())
+	svcBeforeSave = cancel
+	defer func() { svcBeforeSave = nil }()
+	hint, err := a.svcCheck(ctx, true)
+	if err != nil || !strings.Contains(hint, "abgebrochen") {
+		t.Errorf("Abbruch muss gemeldet werden: %q %v", hint, err)
+	}
+	if !a.svc.checkAt.IsZero() {
+		t.Error("keine Wartefrist nach einem Abbruch")
+	}
+	svcBeforeSave = nil
+	if it := svcView1(t, a, "n8n"); it.State != svcStUngeprueft {
+		t.Errorf("es darf nichts gespeichert sein: %+v", it)
 	}
 }

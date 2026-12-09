@@ -408,7 +408,7 @@ func (a *updateAgent) svcCheck(ctx context.Context, force bool) (string, error) 
 	}
 	if !aborted && len(done) > 0 {
 		// Alles oder nichts: gespeichert wird erst, wenn der ganze Lauf durch ist.
-		a.svcStateUpdate(func(sst *svcState) {
+		if !a.svcStateUpdateCtx(ctx, func(sst *svcState) {
 			for _, d := range done {
 				res := d.res
 				e := a.svcEntryOf(sst, d.key)
@@ -433,7 +433,9 @@ func (a *updateAgent) svcCheck(ctx context.Context, force bool) (string, error) 
 				}
 				e.Check = res
 			}
-		})
+		}) {
+			aborted = true
+		}
 	}
 	if force && !aborted { // der Mindestabstand gilt nur für eine vollständige Prüfung per Knopf
 		a.svc.checkAt = now

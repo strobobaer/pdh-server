@@ -281,24 +281,28 @@ func TestSvcStepsPerArt(t *testing.T) {
 		!strings.Contains(joined, "grep -q '^FROM codercom/code-server:[0-9.]* AS codeserver' Dockerfile && sudo sed -i ") {
 		t.Errorf("code-server: %q %q", joined, why)
 	}
-	// EIN verketteter Befehl: Dockerfile ändern, bauen, danach die Version des gebauten Images prüfen (kein eigener
-	// Schritt zwischen Ändern und Bauen)
-	n := 0
+	// Schritt 1: Dockerfile ändern, bauen, Version prüfen – ohne Pipe (Exit-Code von docker run geht nicht verloren);
+	// Schritt 2 (getrennt): das Skript, das erst danach gestartet wird.
+	n, m := 0, 0
 	for _, st := range steps {
-		if strings.Contains(st.Cmd, "install-code-server.sh") {
+		if strings.Contains(st.Cmd, "sed -i ") {
 			n++
-			if !strings.Contains(st.Cmd, "sed -i ") || !strings.HasSuffix(st.Cmd, " && sudo bash scripts/install-code-server.sh") ||
-				!strings.Contains(st.Cmd, "--version | awk") || !strings.Contains(st.Cmd, "= '4.99.0' ]") ||
-				strings.Index(st.Cmd, "docker build") > strings.Index(st.Cmd, "--version") || strings.Index(st.Cmd, "--version") > strings.Index(st.Cmd, "install-code-server.sh") {
-				t.Errorf("code-server: kein verketteter Befehl mit Versionsprüfung: %q", st.Cmd)
+			if strings.Contains(st.Cmd, "install-code-server.sh") || strings.Contains(st.Cmd, "| awk") ||
+				!strings.Contains(st.Cmd, `v="$(sudo docker run --rm --entrypoint code-server pdh-codeserver:pruefung --version)"`) ||
+				!strings.HasSuffix(st.Cmd, `[ "${v%% *}" = '4.99.0' ]`) ||
+				strings.Index(st.Cmd, "docker build") > strings.Index(st.Cmd, "--version") {
+				t.Errorf("code-server: Prüfschritt: %q", st.Cmd)
 			}
 		}
-		if strings.Contains(st.Cmd, "sed -i ") && !strings.Contains(st.Cmd, "install-code-server.sh") {
-			t.Errorf("Dockerfile ändern ohne Bauen im selben Befehl: %q", st.Cmd)
+		if strings.Contains(st.Cmd, "install-code-server.sh") {
+			m++
+			if strings.Contains(st.Cmd, "sed -i ") || !strings.HasSuffix(st.Cmd, "sudo bash scripts/install-code-server.sh") {
+				t.Errorf("code-server: Startschritt: %q", st.Cmd)
+			}
 		}
 	}
-	if n != 1 {
-		t.Errorf("genau ein Befehl zum Bauen erwartet, %d", n)
+	if n != 1 || m != 1 {
+		t.Errorf("je ein Prüf- und ein Startschritt erwartet: %d %d", n, m)
 	}
 	// Ollama
 	o := svcService{Key: "ollama", Art: svcArtBinary}
