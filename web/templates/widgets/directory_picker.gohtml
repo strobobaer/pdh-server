@@ -9,7 +9,9 @@ Usage:
 Optional: "Name" (Feldname, Standard manufacturer_id) und "Kind"
 (manufacturer | supplier | all - Filter der Auswahl und Art beim Neuanlegen),
 "SelectedLabel" (Name des gewählten Eintrags – bleibt sichtbar, wenn er nicht
-zur Art passt).
+zur Art passt) und "CanAdd" (das „+“ zum Neuanlegen samt Fenster erscheint nur mit
+true – Aufrufer übergeben $.CanDirectoryEdit, das Recht directory.edit; ohne die
+Angabe bleibt es aus).
 Neben der Auswahl oeffnet ein Link den gewaehlten Partner im PDH-Viewer.
 */}}
 {{define "directory-picker"}}
@@ -19,15 +21,15 @@ Neben der Auswahl oeffnet ein Link den gewaehlten Partner im PDH-Viewer.
     <select name="{{if .Name}}{{.Name}}{{else}}manufacturer_id{{end}}" id="{{.TargetID}}" class="form-input" data-directory-picker data-kind="{{if .Kind}}{{.Kind}}{{else}}manufacturer{{end}}" data-selected="{{.Value}}" data-selected-label="{{.SelectedLabel}}" style="flex:1">
       <option value="">– kein Eintrag –</option>
     </select>
-    <button type="button" class="btn" style="padding:6px 10px;flex-shrink:0" onclick="openDirectoryPickerModal('{{.TargetID}}')" title="Neu anlegen">
+    {{if .CanAdd}}<button type="button" class="btn" style="padding:6px 10px;flex-shrink:0" onclick="openDirectoryPickerModal('{{.TargetID}}')" title="Neu anlegen">
       <i class="ti ti-plus"></i>
-    </button>
+    </button>{{end}}
     <button type="button" class="btn" style="padding:6px 10px;flex-shrink:0" title="Partner ansehen" onclick="var s=document.getElementById('{{.TargetID}}');if(s.value)openPdhFrame('/directory/'+s.value,s.selectedOptions[0].text)"><i class="ti ti-eye"></i></button>
   </div>
   {{if .LegacyValue}}<p style="font-size:11px;color:var(--muted);margin:4px 0 0">Bisheriger Freitext-Wert: {{.LegacyValue}} (wird nur angezeigt, solange kein Verzeichniseintrag ausgewählt ist)</p>{{end}}
 </div>
 
-<div id="dp-modal-{{.TargetID}}" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:300;align-items:center;justify-content:center">
+{{if .CanAdd}}<div id="dp-modal-{{.TargetID}}" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:300;align-items:center;justify-content:center">
   <div style="background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:24px;width:100%;max-width:360px;margin:20px;box-shadow:0 20px 60px rgba(0,0,0,.4)">
     <div style="font-size:15px;font-weight:600;margin-bottom:14px">Neu: {{.Label}}</div>
     <div class="form-group">
@@ -40,7 +42,7 @@ Neben der Auswahl oeffnet ein Link den gewaehlten Partner im PDH-Viewer.
       <button type="button" class="btn btn-primary" onclick="submitDirectoryPickerModal('{{.TargetID}}')">Anlegen</button>
     </div>
   </div>
-</div>
+</div>{{end}}
 
 <script>
 function openDirectoryPickerModal(targetId){

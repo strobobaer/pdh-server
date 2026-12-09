@@ -123,13 +123,13 @@
     <div class="rec-compare">
       <div>
         <div class="rec-sec">Hersteller</div>
-        {{template "directory-picker" (dict "Label" "Hersteller" "TargetID" "part-manufacturer-id" "Name" "manufacturer_id" "Kind" "manufacturer" "Value" $p.ManufacturerID "LegacyValue" $p.ManufacturerLegacy)}}
+        {{template "directory-picker" (dict "CanAdd" $.CanDirectoryEdit "Label" "Hersteller" "TargetID" "part-manufacturer-id" "Name" "manufacturer_id" "Kind" "manufacturer" "Value" $p.ManufacturerID "LegacyValue" $p.ManufacturerLegacy)}}
         <div class="form-group"><label class="form-label">Hersteller-Teilenummer</label><input name="manufacturer_part" class="form-input" value="{{$p.ManufacturerPart}}" maxlength="100"></div>
         <div class="form-group"><label class="form-label">EAN / GTIN</label><div style="display:flex;gap:6px"><input id="part-ean" name="ean" class="form-input" value="{{$p.EAN}}" maxlength="20" inputmode="numeric" placeholder="Barcode auf der Verpackung"><input id="barcode-part-ean" type="file" accept="image/*" capture="environment" style="display:none" onchange="scanBarcodeIntoInput(this,'part-ean')"><button type="button" class="btn" title="Barcode fotografieren" onclick="document.getElementById('barcode-part-ean').click()"><i class="ti ti-barcode"></i></button></div></div>
       </div>
       <div>
         <div class="rec-sec">Hauptlieferant</div>
-        {{template "directory-picker" (dict "Label" "Lieferant" "TargetID" "part-supplier-id" "Name" "main_supplier_id" "Kind" "supplier" "Value" .MainSupplierID)}}
+        {{template "directory-picker" (dict "CanAdd" $.CanDirectoryEdit "Label" "Lieferant" "TargetID" "part-supplier-id" "Name" "main_supplier_id" "Kind" "supplier" "Value" .MainSupplierID)}}
         <div class="cols">
           <div class="form-group"><label class="form-label">Lieferanten-Art.-Nr.</label><input name="supplier_part_no" class="form-input" value="{{with .MainSupplier}}{{.SupplierPartNo}}{{end}}" maxlength="100"></div>
           <div class="form-group"><label class="form-label">EK-Preis (€)</label><input name="supply_price" class="form-input" inputmode="decimal" value="{{with .MainSupplier}}{{.PriceRaw}}{{end}}"></div>
@@ -366,7 +366,38 @@
       </tbody>
     </table>
   </div>
-  {{if or .UsedIn .UsedInForeign}}
+  {{if .CanUsedIn}}
+  <form class="card rec-form" method="post" action="/inventory/{{$p.ID}}/used-in" data-unit="{{$p.Unit}}">
+    <div class="card-title"><span><i class="ti ti-link"></i> {{t "Verwendet in"}}</span></div>
+    {{range .UsedIn}}
+    <div class="rec-row" data-dev="{{.ID}}" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <input type="hidden" name="used_shown" value="{{.LinkID}}">
+      <a href="/infrastructure/{{.ID}}" data-frame data-frame-title="{{.Name}}" style="flex:1 1 220px;color:var(--accent)">{{.Path}}</a>
+      {{if .CanEdit}}
+      <input type="hidden" name="used_qty_orig_{{.LinkID}}" value="{{.Qty}}">
+      <input type="hidden" name="used_pos_orig_{{.LinkID}}" value="{{.Position}}">
+      <input class="form-input" style="flex:0 0 90px" name="used_qty_{{.LinkID}}" value="{{.Qty}}" inputmode="decimal" maxlength="14" aria-label="{{t "Menge"}}" placeholder="{{t "Menge (freiwillig)"}}">
+      <span>{{$p.Unit}}</span>
+      <input class="form-input" style="flex:1 1 140px" name="used_pos_{{.LinkID}}" value="{{.Position}}" maxlength="200" aria-label="{{t "Einbauort"}}" placeholder="{{t "Einbauort"}}">
+      <label class="cp-nok"><input type="checkbox" name="used_keep" value="{{.LinkID}}" checked> {{t "behalten"}}</label>
+      {{else}}
+      <input type="hidden" name="used_keep" value="{{.LinkID}}">
+      <span>{{if .Qty}}{{.Qty}} {{$p.Unit}}{{end}}</span><span>{{.Position}}</span>
+      {{end}}
+    </div>
+    {{end}}
+    {{if .UsedInForeign}}<div class="rec-sub">{{if .UsedIn}}{{t "und"}} {{.UsedInForeign}} {{t "in anderen Abteilungen"}}{{else}}{{.UsedInForeign}} {{t "in anderen Abteilungen"}}{{end}}</div>{{end}}
+    <div data-usedin-new></div>
+    <div class="form-group" id="pu-pick">
+      {{template "infra-tree-picker" (dict "TargetID" "pu-pick-id" "SelectedLabelID" "pu-pick-label" "Label" (t "Anlage hinzufügen") "Name" "pu_pick" "Value" "" "SelectedLabel" "" "PathLabel" true)}}
+      <div class="rec-sub" data-usedin-hint aria-live="polite"></div>
+      <div class="rec-sub">{{t "Anlagen nacheinander wählen – jede kommt mit Menge 1 in die Liste. Menge und Einbauort sind freiwillig; die Menge darf leer bleiben."}}</div>
+    </div>
+    <div style="display:flex;justify-content:flex-end;margin-top:12px">
+      <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button>
+    </div>
+  </form>
+  {{else if or .UsedIn .UsedInForeign}}
   <div class="card" style="padding:0;overflow-x:auto">
     <div class="card-title" style="padding:12px 16px 0"><span><i class="ti ti-link"></i> {{t "Verwendet in"}}</span></div>
     <table>
