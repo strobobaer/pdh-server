@@ -8,9 +8,13 @@
 {{/* Gemeinsame Optik der Assistenten (Abschluss, Anlegen) – auch im Leitstand */}}
 {{define "wizard-styles"}}
 <style>
-.cw-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:600;display:none;align-items:center;justify-content:center;padding:16px}
+{{/* Höhe nie aus 100dvh: der Body hat zoom (Größe, --ui-scale) – das Fenster nimmt die Höhe der
+   Überlagerung (max-height:100%), die genau den Bildschirm deckt. Mit offener Handy-Tastatur setzt
+   pdh-viewport.js die Überlagerung auf den sichtbaren Bereich (html.pdh-vv), Fuß bleibt darüber. */}}
+.cw-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:600;display:none;align-items:center;justify-content:center;padding:var(--sp-4,16px);overflow:auto;overscroll-behavior:contain}
+html.pdh-vv .cw-overlay{bottom:auto;top:var(--pdh-vv-top,0px);height:var(--pdh-vv-h,100%)}
 .cw-overlay.open{display:flex}
-.cw{background:var(--bg2);border:1px solid var(--border);border-radius:14px;width:min(640px,100%);max-height:calc(100dvh - 32px);display:flex;flex-direction:column;box-shadow:0 24px 70px rgba(0,0,0,.45)}
+.cw{background:var(--bg2);border:1px solid var(--border);border-radius:14px;width:min(640px,100%);max-height:100%;min-height:0;display:flex;flex-direction:column;box-shadow:0 24px 70px rgba(0,0,0,.45)}
 .cw-head{padding:14px 18px 10px;border-bottom:1px solid var(--border)}
 .cw-head h2{font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px}
 .cw-head h2 i{color:var(--green)}
@@ -50,7 +54,9 @@
 .cw-sum dd{white-space:pre-wrap}
 .cw-msg{font-size:12.5px;margin-top:8px;min-height:18px}
 .cw-msg.err{color:var(--red)}.cw-msg.ok{color:var(--green)}.cw-msg.warn{color:var(--amber)}
-.cw-foot{display:flex;gap:8px;padding:12px 18px;border-top:1px solid var(--border);flex-wrap:wrap}
+.cw-foot{display:flex;gap:8px;padding:12px 18px;padding-bottom:calc(12px + env(safe-area-inset-bottom, 0px));border-top:1px solid var(--border);flex-wrap:wrap;flex-shrink:0}
+.cw-head{flex-shrink:0}
+.cw-body{min-height:0}
 .cw-foot .grow{flex:1}
 .cw-foot .btn{min-height:40px}
 .cw-finish{background:var(--green)!important;border-color:var(--green)!important;color:#fff!important}
@@ -91,9 +97,16 @@
 .cw-ck-sum .v{margin-left:auto;color:var(--muted);max-width:50%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-width:760px){
   .cw-overlay{padding:0}
-  .cw{width:100%;max-height:100dvh;height:100dvh;border-radius:0}
+  .cw{width:100%;max-height:100%;height:100%;border-radius:0}
   .cw-step span{display:none}
 }
+/* Handy-Tastatur offen: Fenster füllt den sichtbaren Bereich, Kopf und Inhalt scrollen gemeinsam,
+   der Fuß klebt unten (auch quer, wenn kaum Höhe bleibt) */
+html.pdh-kb .cw-overlay{padding:0}
+html.pdh-kb .cw{height:100%;border-radius:0;overflow-y:auto;overscroll-behavior:contain;scroll-padding-bottom:calc(var(--sp-4,16px) * 5)}
+html.pdh-kb .cw-steps{display:none}
+html.pdh-kb .cw-body{flex:1 0 auto;overflow:visible}
+html.pdh-kb .cw-foot{position:sticky;bottom:0;z-index:1;background:var(--bg2)}
 </style>
 {{end}}
 
