@@ -101,6 +101,8 @@ var Excluded = map[string]string{
 	"sync_map_entries.target_id":           "Zuordnung auf Stammdaten (Anlage, Grund …)",
 	"infrastructure_responsible.source_id": "Herkunft einer Zuständigkeit (Anlage), kein Vorgang",
 	"terminal_pick_sources.ref_id":         "Gruppe, Abteilung oder Person der Terminal-Auswahl",
+	"record_seen.ref_id":                   "Gelesen-Markierung je Benutzer, kein Verweis der beim Verschieben mitziehen muss",
+	"record_seen.ref_type":                 "Gelesen-Markierung je Benutzer, siehe record_seen.ref_id",
 	"attendance_history.ref_id":            "Anwesenheit bzw. Arbeitszeit, kein Vorgang",
 }
 

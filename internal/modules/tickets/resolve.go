@@ -1,6 +1,7 @@
 package tickets
 
 import (
+	"pdh/internal/core/rowtag"
 	"pdh/internal/core/feedtext"
 	"context"
 	"encoding/json"
@@ -33,10 +34,10 @@ type TicketAction struct {
 func (r *Repository) AddAction(ctx context.Context, ticketID, description, userID string) (*TicketAction, error) {
 	a := &TicketAction{TicketID: ticketID, Description: description, CreatedBy: userID}
 	err := r.db.QueryRow(ctx, `
-		INSERT INTO ticket_actions (id, ticket_id, description, created_by)
-		VALUES (pdh_uuid_v7(), $1, $2, $3)
+		INSERT INTO ticket_actions (id, ticket_id, description, created_by, origin)
+		VALUES (pdh_uuid_v7(), $1, $2, $3, NULLIF($4, ''))
 		RETURNING id, created_at`,
-		ticketID, description, userID,
+		ticketID, description, userID, rowtag.Origin(ctx),
 	).Scan(&a.ID, &a.CreatedAt)
 	return a, err
 }

@@ -25,10 +25,11 @@ import (
 
 // ctxHandler: Handler mit Benutzerdienst und Token-Geheimnis (Kartensitzung, Kartensuche).
 func (b *bmEnv) ctxHandler() *Handler {
-	h := *b.h
+	// derselbe Handler (Kopie wäre eine Kopie der Sperren): die Testumgebung gehört nur diesem Test
+	h := b.h
 	h.users = users.NewService(users.NewRepository(b.e.pool), "test-secret", 1)
 	h.jwtSecret = "test-geheim"
-	return &h
+	return h
 }
 
 func (b *bmEnv) getReq(uid string, system bool) *http.Request {

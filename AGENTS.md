@@ -2719,6 +2719,43 @@ und 3 drückt bis auf Weiteres der Anwender.
     Zu klären im Entwurf: Grafana kennt keine Abteilungen (heute nur mit `statistics.view`, nie am
     Bildschirmschoner) – Bereichs-Dashboards je Abteilung filtern (Variable) oder nur für Rechte
     überall; Kennzahlen je Bereich mit dem Anwender abstimmen.
+82. **0.82.139 Lesebereich in drei Spalten, neue Meldung als Fenster** (Wunsch des Anwenders
+    09.12.2026; Entwurf `docs/superpowers/specs/2026-12-09-lesebereich-spalten-design.md`,
+    Branch `feature/lesebereich-spalten`, lokal; Migration 272 `record_seen`, kein neues Recht):
+    der Baustein „Meldungen des Vorgangs“ (`work_feed.go`, `feed_columns.go`, `widgets/work_feed.gohtml`,
+    `pdh-feed.js`/`.css`) hat drei Spalten (Infos | Meldungen | Verlauf, Container-Breite ab 760 px),
+    je höchstens x Zeilen (3/5/10/20; eigene Wahl in `users.ui_areas` Feld `feedrows`, Firmenvorgabe
+    `defaults.feed_rows` mit `system.ui_defaults` unter Gestaltung › Lesebereich, sonst 5); „…“ öffnet
+    die Detailseite im passenden Reiter mit geprüftem `?back=` (`feedBackSafe`) und „Zurück“, am
+    Gerät/Leitstand lädt es die Spalte nach (`?all=msgs|hist`); „Neue Meldung“ ist ein Fenster
+    (`dialog`) und schreibt über `POST /work/{kind}/{id}/feed`. Der rechte Lesebereich ab 1200 px, „Weitere
+    laden“ und `?link=1` sind entfallen. **Gerätekonto** (Systembenutzer ohne Personen-Token): nur Maßnahme
+    und Kommentar, Ursache/Lösung 403, Autor = zugewiesene → verantwortliche Person → Gerätekonto mit
+    „(am Gerät …)“, 30/min je Gerät. **Gast über den Link des Leitstands** (`feed_guest.go`,
+    `GET/POST /global/feed/{kind}/{id}`): Infos und Meldungen der vom Leitstand gezeigten Vorgänge, nur
+    Maßnahme und Kommentar, Autor immer „Gast“ (Systembenutzer) mit Marke „über Link, ohne Anmeldung“ im
+    Text (`feedGuestTag`), Firmenschalter `defaults.feed_guest_link` (Vorgabe an), 10/min je Absenderadresse
+    (`easyClient`) und 200/h für alle, Text bis 2000 Zeichen, Adresse nur im Server-Protokoll. **„Neu“ auf
+    Kacheln** (`feed_seen.go`, `GET /work/unseen`, Tabelle `record_seen`): fremde Meldung oder neuer
+    Vorgang seit dem letzten Öffnen (Aufklappen/Detailseite), beim ersten Mal nur jünger als 24 h, Geräte
+    30 min ohne Speicher (am Leitstand `GET /global/unseen`). Gäste schreiben als eigener Benutzer „Gast“
+    (feste Kennung `pdhGuestUserID`, Migration 272) mit `origin` = `guest_link`, gesetzt in derselben
+    INSERT-Anweisung wie die Meldung (Kontext `rowtag.WithOrigin`); das Kennzeichen „über Link, ohne
+    Anmeldung“ steht in Vorgang, Lesebereich und Anlagen-Historie (Bildschirm und CSV-Spalte „Herkunft“).
+
+83. **Direktlinks (gehört zu 0.82.139, zusammen mit Punkt 82 als 0.82.139)** (Wunsch des Anwenders
+    09.12.2026: „einen directlink … als Startseite im Browser auffindbar unter Verwaltung,
+    Einstellungen“): Seite `/admin/direktlinks` (`direktlinks.go`, Register `directLinkDefs`, Vorlage
+    Einstellungen, Recht `system.ui_defaults`, keine Migration, kein neues Recht) mit fertigen
+    Adressen, Kopieren, Öffnen und QR-Code; Grundadresse in fester Reihenfolge `PDH_PUBLIC_URL`,
+    Cloudflare-Name (`PDH_CLOUDFLARE_HOSTNAME`), Aufruf der Seite (Schema aus der Verbindung, `Host`
+    der Anfrage; nie `X-Forwarded-*`), bei mehreren Auswahl `?adresse=`. Im Browser lokal geprüft
+    (beide Rahmen, Fiori/Fluent, hell/dunkel, 320–1366 px und 130 %, QR-Code per Decoder gelesen). Optionaler Eintrag Betriebsmittelausgabe
+    (`/bm`) erscheint nur, wenn die Route registriert ist (Branch `feature/bm-ausgabe`).
+    Gebaut auf Branch `feature/direktlinks` (lokal). Entwurf
+    `docs/superpowers/specs/2026-12-09-direktlinks-design.md`. Offen: Browserprüfung, Merge mit
+    Punkt 82. Abweichung vom Entwurf: `/display/docs` ist ein JSON-Weg, keine Geräte-Seite, und
+    Infobildschirm und Anlagenterminal teilen die Adresse `/terminal` – ein gemeinsamer Eintrag.
 80. **Betriebsmittelausgabe = 0.82.136** (Entwurf
     `docs/superpowers/specs/2026-12-09-betriebsmittelausgabe-design.md`, vom Anwender am 09.12.2026
     bestätigt; Branch `feature/bm-ausgabe`; Migration 270, Rechte `bm.issue`, `bm.order`,

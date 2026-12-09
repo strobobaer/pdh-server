@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"encoding/csv"
 	"fmt"
 	"net/http"
 	"sort"
@@ -494,6 +493,7 @@ type InfraHistoryEntry struct {
 	QtyLabel    string
 	Pinned      bool
 	CanEdit     bool
+	Guest       bool
 }
 
 // InfraPartUsage ist eine Zeile der Ersatzteil-Auswertung einer Anlage.
@@ -773,6 +773,15 @@ func (h *Handler) loadInfraHistoryFor(ctx context.Context, r *http.Request, infr
 		return nil, err
 	}
 	lrows.Close()
+	// Meldungen von Gästen über den Leitstand-Link: Autor "Gast" mit Kennzeichen.
+	if guests := h.infraGuestActions(ctx, res.Entries); len(guests) > 0 { // Herkunft nur aus der Spalte origin
+		for i := range res.Entries {
+			if guests[res.Entries[i].ID] {
+				res.Entries[i].Guest = true
+				res.Entries[i].Author = "Gast"
+			}
+		}
+	}
 	if limit <= 0 {
 		return res, nil
 	}
@@ -922,17 +931,18 @@ func (h *Handler) InfraHistoryCSV(w http.ResponseWriter, r *http.Request) {
 		name = node.Name
 	}
 	filename := fmt.Sprintf("historie_%s_%s.csv", sanitizeFilename(name), time.Now().Format("20060102"))
-	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
-	w.Write([]byte("\xef\xbb\xbf"))
-	cw := csv.NewWriter(w)
-	cw.Comma = ';'
-	cw.Write([]string{"Datum", "Modul", "Anlage", "Titel", "Bezug", "Status", "Abgeschlossen", "Menge", "Text", "Benutzer"})
+	// Eine Regel für alle Listen-Exporte: Zellen, die in Excel eine Formel einleiten würden (= + - @),
+	// bekommen ein ' davor (writeListCSV). Autor „Gast“ und die Herkunft kommen aus loadInfraHistory.
+	rows := make([][]string, 0, len(res.Entries))
 	for _, e := range res.Entries {
-		cw.Write([]string{e.DateLabel, e.ModuleLabel, e.InfraName, e.Title, e.ParentTitle, e.StatusLabel,
-			e.ClosedLabel, e.QtyLabel, e.Body, e.Author})
+		origin := ""
+		if e.Guest { // Maßnahme eines Gastes über den Link des Leitstands (Entwurf Lesebereich, Abschnitt 5)
+			origin = "über Link, ohne Anmeldung"
+		}
+		rows = append(rows, []string{e.DateLabel, e.ModuleLabel, e.InfraName, e.Title, e.ParentTitle, e.StatusLabel,
+			e.ClosedLabel, e.QtyLabel, e.Body, e.Author, origin})
 	}
-	cw.Flush()
+	writeListCSV(w, filename, []string{"Datum", "Modul", "Anlage", "Titel", "Bezug", "Status", "Abgeschlossen", "Menge", "Text", "Benutzer", "Herkunft"}, rows)
 }
 
 func sanitizeFilename(s string) string {
@@ -1390,4 +1400,32 @@ func (h *Handler) infraCommentModerate(w http.ResponseWriter, r *http.Request, h
 		return
 	}
 	infraHistoryRefresh(w)
+}
+
+// infraGuestActions: welche Massnahmen der Eintraege stammen von einem Gast ueber den Link (origin).
+func (h *Handler) infraGuestActions(ctx context.Context, es []InfraHistoryEntry) map[string]bool {
+	out := map[string]bool{}
+	var ids []string
+	for _, e := range es {
+		if e.Module == "action" && bareUUIDRe.MatchString(e.ID) {
+			ids = append(ids, e.ID)
+		}
+	}
+	if len(ids) == 0 || h.db == nil {
+		return out
+	}
+	for _, at := range workActionTables {
+		rows, err := h.db.Query(ctx, `SELECT id::text FROM `+at[0]+` WHERE id = ANY($1::uuid[]) AND origin = $2`, ids, feedOriginGuest)
+		if err != nil {
+			continue
+		}
+		for rows.Next() {
+			var id string
+			if rows.Scan(&id) == nil {
+				out[id] = true
+			}
+		}
+		rows.Close()
+	}
+	return out
 }

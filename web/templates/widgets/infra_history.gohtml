@@ -88,7 +88,7 @@
       {{if .StatusLabel}}<span class="badge {{.StatusClass}}">{{.StatusLabel}}</span>{{end}}
     </div>
     <div class="li-sub">
-      {{.ModuleLabel}} · {{.DateLabel}} · {{.Author}}
+      {{.ModuleLabel}} · {{.DateLabel}} · {{.Author}}{{if .Guest}} <span class="badge b-amber">über Link, ohne Anmeldung</span>{{end}}
       {{if .ClosedLabel}} · abgeschlossen {{.ClosedLabel}}{{end}}
       {{if and .ParentTitle (ne .Module "action")}} · {{.ParentTitle}}{{end}}
       {{if .FromChild}} · <a href="/infrastructure/{{.InfraID}}" style="color:var(--accent)"><i class="ti ti-subtask"></i> {{.InfraName}}</a>{{end}}

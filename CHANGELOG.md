@@ -10,6 +10,38 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.139] – 2026-12-09
+
+### Neu
+
+- Der Lesebereich eines Vorgangs hat **drei Spalten**: links Infos und Knöpfe, in der Mitte die Meldungen, rechts der Verlauf – unter der aufgeklappten Zeile, Kachel oder Board-Karte. Jede Spalte zeigt höchstens so viele Zeilen, wie du eingestellt hast.
+- **Zeilen im Lesebereich** (3, 5, 10 oder 20) stellst du im Menüband unter Ansicht › Darstellung ein; die Firma legt unter Verwaltung › Gestaltung › Lesebereich die Vorgabe fest (sonst 5).
+- Gibt es mehr Einträge, als die Spalte zeigt, öffnet der Knopf „…“ die Detailseite im passenden Reiter; **Zurück** bringt dich dorthin zurück, wo du warst, der Vorgang ist wieder aufgeklappt. Am Leitstand und am Terminal lädt „…“ die ganze Spalte nach.
+- **Neue Meldung** ist jetzt ein Fenster mit Art (Maßnahme, Kommentar, Ursache, Lösung) und Text. Nach dem Speichern lädt die mittlere Spalte neu; bei einem Fehler bleibt das Fenster offen und nennt den Grund.
+- Am Leitstand und Anlagenterminal ohne Karte lassen sich Maßnahme und Kommentar eintragen (Autor: zugewiesene, sonst verantwortliche Person, sonst das Gerät, mit dem Zusatz „am Gerät“).
+- **Gäste über den Link des Leitstands** sehen Infos, Meldungen und den Verlauf (nur die Art der Änderung, Namen gekürzt) der angezeigten Vorgänge und dürfen Maßnahme und Kommentar eintragen – als „Gast“ und mit der Marke „über Link, ohne Anmeldung“. Die Firma kann das unter Verwaltung › Gestaltung › Lesebereich ausschalten.
+- Kacheln und Board-Karten mit einer **neuen Meldung von jemand anderem** (oder einem neuen Vorgang) leuchten hellblau und tragen die Marke „Neu“, bis du den Vorgang aufklappst oder öffnest. Im Leitstand gilt das auch für Gäste und Geräte (neuer als 30 Minuten, ohne Speicher).
+- Meldungen von Gästen tragen ihre Herkunft jetzt als eigenes Merkmal (nicht mehr als Textzusatz); der CSV-Export der Anlagen-Historie hat dafür die Spalte „Herkunft“.
+- Meldungen von Gästen tragen die Marke „über Link, ohne Anmeldung“ auch in den Karten „Kommentare“ und „Durchgeführte Maßnahmen“ der Detailseite, in der Kurzansicht und im Wartungsprotokoll. auch mit Bildschirmtastatur bedienbar: „Hinzufügen“ ist immer sichtbar und antippbar.
+- Neue Seite **Verwaltung → Direktlinks**: fertige Adressen für Geräte-Seiten (Leitstand im Vollbild, auch je Tafel, Betriebsmittelausgabe, Anlagenterminal und Infobildschirm, Material buchen, Inventur) zum Eintragen als Startseite im Browser – mit Kopieren, Öffnen, QR-Code und Hinweis, was die Seite braucht.
+- Die Adresse kommt aus der öffentlichen Adresse der Server-Einstellungen oder dem Cloudflare-Namen; kennt das PDH mehrere, lässt sich oben die gewünschte wählen. Ist keine feste Adresse bekannt, zeigt die Seite nur Pfade (ohne QR-Code und Kiosk-Befehl) und nennt den Weg, die Adresse einzutragen.
+- Handbuch: „Startseite am Gerät einrichten“ im Kapitel Administration, samt Kiosk-Start für Edge.
+
+### Geändert
+
+- Der rechte Lesebereich neben der Liste ab 1200 Pixel Breite und „Weitere laden“ je Abschnitt entfallen; die drei Spalten ersetzen sie. Die klassische Oberfläche bleibt unverändert.
+
+### Sicherheit
+
+- Gäste ohne Anmeldung können nur Maßnahme und Kommentar eintragen, nur an Vorgängen, die der Leitstand ihres Links zeigt, höchstens 10 Meldungen je Absenderadresse und Minute (IPv6 je /64-Netz) und 200 je Stunde für alle Gäste, die gespeichert werden (eine abgelehnte Meldung zählt nicht mit) (Text höchstens 2000 Zeichen). Die Abfrage „Neu“ prüft höchstens 50 Vorgänge je Aufruf und zählt zum Lesekontingent. Geräte dürfen höchstens 30 Meldungen in der Minute eintragen; Ursache und Lösung gibt es dort nur mit Anmeldung oder Karte.
+- Die Rücksprung-Adresse („Zurück“) wird geprüft: nur eigene Pfade der Anwendung.
+- Die Adressen entstehen nur aus der eingestellten öffentlichen Adresse oder dem Cloudflare-Namen, nie aus dem Namen im Aufruf (den kann ein Absender frei wählen). Im Link steht nie ein Kennwort oder Token. Die Seite braucht das Recht „Oberfläche: Vorgaben für Firma und Rollen“.
+- Gäste sind an die Tafel ihres Links gebunden (ohne Tafel im Link, unbekannte oder abgeschaltete Tafel: nicht gefunden) und sehen Störungen wie alle anderen offenen Vorgänge. Was auf einer öffentlichen Tafel steht, ist samt Meldungen für jeden mit dem Link lesbar – Gästen werden Namen nur als „Vorname + Initiale“ gezeigt (z. B. „Michael S.“). Lesen ist je Absenderadresse begrenzt (120 je Minute), Schreiben zuerst je Adresse, dann für alle; Anfragen von fremden Seiten im Browser (Herkunft, Sec-Fetch-Site oder Referer) werden vor dem Speichern abgewiesen.
+- Meldungen von Gästen laufen unter einem gesperrten Benutzer „Gast“ (nicht anmeldbar, nicht in Listen) und landen nie an einem inzwischen archivierten Vorgang (die Datenbank prüft das beim Speichern selbst) und gehen nie in die Warteliste des Abgleichs mit Fremdsystemen – auch nicht als Kopie in einem verknüpften Vorgang. Das Gast-Konto lässt sich auf keinem Weg ändern oder löschen (die Datenbank selbst lehnt es ab, zusätzlich die Benutzerverwaltung und die Schnittstelle) und wird bei einer Wiederherstellung im gesperrten Zustand neu angelegt (ein fremdes Konto mit dem Namen „pdh-guest“ bricht sie klar ab). Die Voreinstellung für alle (Meldungen über Link, Zeilen im Lesebereich) braucht das Recht „Oberfläche: Vorgaben für Firma und Rollen“ überall.
+- CSV-Dateien aus Listen schützen Zellen, die mit Leerraum oder einem Steuerzeichen (Tabulator, Zeilenumbruch) beginnen, vor Formeln in Excel; eine Anfrage nur mit Referer von fremder Seite wird abgewiesen.
+- Der Kommentar im Lesebereich folgt derselben Regel wie an Ticket und Störung (wer den Vorgang sehen darf); Maßnahme und Ursache brauchen weiter das Bearbeiten-Recht.
+- Der CSV-Export der Anlagen-Historie schützt Zellen, die mit =, +, - oder @ beginnen, gegen Formeln.
+
 ## [0.82.138] – 2026-12-09
 
 ### Neu
@@ -32,6 +64,7 @@ im Kapitel „Versionen & Updates“ an.
 - Die Befehle stehen mit „--“ vor Namen und Pfaden (nie als Option lesbar); Namen mit „-“ am Anfang sowie alles außer druckbarem ASCII (auch unsichtbare oder täuschende Zeichen) werden nicht dargestellt. Das Journal des Agenten enthält bei Fehlern nur feste Texte (Art des Fehlers) und den Exit-Code, nie die Ausgabe eines Befehls oder den Wortlaut einer Fehlermeldung.
 - Die Karte zeigt nie Zugangsdaten, Inhalte von `.env`- oder Compose-Dateien, Startbefehle der Container oder rohe Ausgaben. Enthält ein Name oder Pfad Steuerzeichen oder Zeilenumbrüche, steht statt des Befehls „Befehl nicht sicher darstellbar“; alle erkannten Werte stehen in einfachen Anführungszeichen.
 - Der Hinweis in der Statusleiste sehen nur Personen, die auch die Karte sehen – nicht in der Kurzsitzung des Leitstands und nicht ohne Anmeldung.
+
 ## [0.82.137] – 2026-12-09
 
 ### Behoben
@@ -47,6 +80,7 @@ im Kapitel „Versionen & Updates“ an.
 - Terminal-Lager mit Mindest- und Höchstbestand je Teil, Bezugs-Ausgabestelle und Schalter „Freigabe nötig“; neue Terminalfunktion „Betriebsmittel-Lager“ (Kachel am Terminal zum Ausgeben und Zurücknehmen aus dem eigenen Lager, in der Benutzerverwaltung des Terminals einzuschalten).
 - Rückgabe je Ausgabestelle: Zurückgegeben wird dort, wo ausgegeben wurde; „Wer hat noch was“ und die Rückgabe zeigen nur Mengen der gewählten Stelle. Die Gutschrift geht zum Preis der Ausgabe (älteste zuerst) an dieselbe Kostenstelle oder Anlage; am Terminal mit Karte ist der Karteninhaber immer der Empfänger.
 - Neue Rechte „Betriebsmittel ausgeben und zurücknehmen“, „bestellen“, „freigeben“ und „verwalten“ (gelten je Ausgabestelle in deren Abteilung); wer bisher im Lager buchen, ansehen, bearbeiten oder verwalten durfte, bekommt das passende Recht.
+
 
 ## [0.82.135] – 2026-12-09
 

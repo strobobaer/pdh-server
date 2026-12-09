@@ -77,6 +77,7 @@ var commentModules = map[string]commentModule{
 // commentRow: ein Kommentar.
 type commentRow struct {
 	Text, When, Person, Initial string
+	Guest                       bool
 }
 
 // commentsPage: Daten der Karte (Vorlage „record-comments“).
@@ -182,7 +183,7 @@ func (h *Handler) renderComments(w http.ResponseWriter, r *http.Request, key str
 			if name == "" {
 				name = "Unbekannt"
 			}
-			return commentRow{Text: b.Text, When: timeAgo(b.At), Person: name, Initial: commentInitial(name)}
+			return commentRow{Text: b.Text, When: timeAgo(b.At), Person: name, Initial: commentInitial(name), Guest: b.Guest}
 		}),
 		Bar: h.sortBar(r, "comments", mode, base, "#rec-comments"),
 	})

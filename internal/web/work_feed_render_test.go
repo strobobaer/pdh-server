@@ -22,42 +22,103 @@ func feedRender(t *testing.T, name string, data interface{}) string {
 func feedTestData() workFeedData {
 	k := workKinds["ticket"]
 	d := workFeedData{
-		workPeekData: workPeekData{Kind: k, ID: wfID, Title: "T", StatusLabel: "Offen", HasPrio: true, PriorityLabel: "Hoch", HasDue: true, InfraName: "Halle 1", Who: "A. B.", Created: "01.12.2026"},
-		Lang:         "de", Desc: "Beschreibung",
-	}
-	d.Sections = []feedSection{
-		{Key: "actions", Title: "Maßnahmen", Total: 25, Entries: []feedEntry{{Kind: "action", Text: "Filter getauscht", Who: "A. B.", When: "08.12.2026 10:00"}}, MoreURL: "/work/ticket/" + wfID + "/feed?sec=actions&n=40"},
-		{Key: "cause", Title: "Ursache und Lösung", Total: 1, Entries: []feedEntry{{Kind: "cause", Part: "Ursache", Text: "Verschleiß"}}},
-		{Key: "comments", Title: "Kommentare", Total: 1, Entries: []feedEntry{{Kind: "comment", Text: "<script>alert(1)</script>", Who: "C. D."}}},
-		{Key: "chat", Title: "Chat"},
-		{Key: "links", Title: "Verknüpfungen", Total: 1, Entries: []feedEntry{{Kind: "link", Text: "Störung X", URL: "/faults/abc"}}},
-		{Key: "history", Title: "Verlauf"},
+		workPeekData: workPeekData{Kind: k, ID: wfID, Title: "T", StatusLabel: "Offen", HasPrio: true, PriorityLabel: "Hoch", HasDue: true, InfraName: "Halle 1", Who: "A. B.", Created: "01.12.2026", URL: "/tickets/" + wfID},
+		Lang:         "de", Desc: "Beschreibung", Rows: 5, MaxLen: feedMaxLen, PostURL: "/work/ticket/" + wfID + "/feed",
+		MsgTotal: 25, MsgMore: true,
+		Msgs: []feedEntry{
+			{Kind: "action", Text: "Filter getauscht", Who: "A. B.", When: "08.12.2026 10:00"},
+			{Kind: "cause", Part: "Ursache", Text: "Verschleiß"},
+			{Kind: "comment", Text: "<script>alert(1)</script>", Who: "C. D."},
+		},
+		Links:     []feedEntry{{Kind: "link", Text: "Störung X", URL: "/faults/abc"}},
+		MsgsHref:  "/tickets/" + wfID + "?tab=work",
+		HistHref:  "/tickets/" + wfID + "?tab=history",
+		HistTotal: 0,
 	}
 	return d
 }
 
 func TestWorkFeedRender(t *testing.T) {
 	out := feedRender(t, "wa-feed", feedTestData())
-	for _, want := range []string{`class="wa-feed" data-wa-feed-for="` + wfID + `" data-wa-feed-kind="ticket"`, "Offen", "Hoch", "Halle 1", "A. B.", "Beschreibung", "kein Termin",
-		"Filter getauscht", "Weitere laden", `hx-get="/work/ticket/` + wfID + `/feed?sec=actions&amp;n=40"`, `hx-swap="outerHTML"`,
-		`wa-tag t-action`, `wa-tag t-cause`, `wa-tag t-comment`, `wa-tag t-link`, `href="/faults/abc"`} {
+	for _, want := range []string{`class="wa-feed" data-wa-feed-for="` + wfID + `" data-wa-feed-kind="ticket"`, `data-wa-rows="5"`, "Offen", "Hoch", "Halle 1", "A. B.", "Beschreibung", "kein Termin",
+		"Filter getauscht", `wa-tag t-action`, `wa-tag t-cause`, `wa-tag t-comment`, `wa-tag t-link`, `href="/faults/abc"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("ohne %q:\n%s", want, out)
 		}
 	}
+	// drei Spalten in dieser Reihenfolge
 	pos := -1
-	for _, key := range []string{`data-sec="actions"`, `data-sec="cause"`, `data-sec="comments"`, `data-sec="chat"`, `data-sec="links"`, `data-sec="history"`} {
+	for _, key := range []string{`wa-col wa-col-info`, `wa-col wa-col-msgs`, `wa-col wa-col-hist`} {
 		i := strings.Index(out, key)
 		if i < 0 || i < pos {
-			t.Fatalf("Abschnitt %s fehlt oder steht an falscher Stelle", key)
+			t.Fatalf("Spalte %s fehlt oder steht an falscher Stelle", key)
 		}
 		pos = i
 	}
-	if strings.Count(out, `wa-feed-empty`) != 2 { // Chat und Verlauf leer
-		t.Errorf("leere Abschnitte: %d", strings.Count(out, `wa-feed-empty`))
+	if strings.Contains(out, "Weitere laden") || strings.Contains(out, `hx-get`) {
+		t.Error("kein „Weitere laden“ mehr")
 	}
-	if strings.Count(out, "Weitere laden") != 1 {
-		t.Error("„Weitere laden“ nur bei MoreURL")
+	if strings.Count(out, `wa-feed-empty`) != 1 { // der Verlauf ist leer
+		t.Errorf("leere Spalten: %d", strings.Count(out, `wa-feed-empty`))
+	}
+}
+
+// „…“ nur bei mehr Einträgen als Zeilen; Detailseite mit Rücksprung-Anker, am Gerät eine Taste zum Nachladen.
+func TestWorkFeedMoreButton(t *testing.T) {
+	d := feedTestData()
+	d.MsgMore = false
+	if out := feedRender(t, "wa-feed", d); strings.Contains(out, "wa-more") {
+		t.Error("ohne mehr Einträge kein „…“")
+	}
+	d.MsgMore, d.HistMore, d.HistTotal = true, true, 9
+	out := feedRender(t, "wa-feed", d)
+	for _, want := range []string{`class="btn btn-small wa-more" href="/tickets/` + wfID + `?tab=work" data-wa-back title="Alle Meldungen" aria-label="Alle Meldungen"`, `?tab=history" data-wa-back title="Ganzer Verlauf" aria-label="Ganzer Verlauf"`, `ti-dots`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("ohne %q:\n%s", want, out)
+		}
+	}
+	d.Reload = true
+	out = feedRender(t, "wa-feed", d)
+	if !strings.Contains(out, `data-wa-all="msgs"`) || !strings.Contains(out, `data-wa-all="hist"`) || strings.Contains(out, "data-wa-back") {
+		t.Errorf("am Gerät lädt „…“ nach, ohne Verweis:\n%s", out)
+	}
+}
+
+// „Neue Meldung“ ist ein Fenster mit Art (Vorgabe Kommentar); bei abgewiesener Eingabe öffnet es wieder.
+func TestWorkFeedNewDialog(t *testing.T) {
+	d := feedTestData()
+	if out := feedRender(t, "wa-feed", d); strings.Contains(out, "wa-new-dlg") || strings.Contains(out, "<textarea") {
+		t.Error("ohne Recht kein Fenster")
+	}
+	d.Kinds = []feedWriteKind{{"action", "Maßnahme"}, {"comment", "Kommentar"}, {"cause", "Ursache"}, {"resolution", "Lösung"}}
+	out := feedRender(t, "wa-feed", d)
+	for _, want := range []string{`data-wa-new`, `<dialog class="wa-new-dlg"`, `action="/work/ticket/` + wfID + `/feed"`, `<option value="comment" selected>`, `<option value="resolution">`, `maxlength="4000"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("ohne %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "data-reopen") {
+		t.Error("ohne Fehler bleibt das Fenster zu")
+	}
+	d.Error, d.Draft, d.DraftKind = "Bitte eine Meldung eingeben.", "Entwurf <b>", "action"
+	out = feedRender(t, "wa-feed", d)
+	for _, want := range []string{`data-reopen="1"`, `wa-feed-err`, "Bitte eine Meldung eingeben.", `<option value="action" selected>`, "Entwurf &lt;b&gt;"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("ohne %q:\n%s", want, out)
+		}
+	}
+}
+
+// Meldungen von Gästen tragen das Schild „über Link, ohne Anmeldung“ (Warnfarbe).
+func TestWorkFeedGuestTag(t *testing.T) {
+	es := []feedEntry{{Kind: "comment", Text: "Pumpe läuft", Guest: true}, {Kind: "comment", Text: "normal"}}
+	if !es[0].Guest || es[1].Guest {
+		t.Fatalf("Kennzeichen: %+v", es)
+	}
+	d := feedTestData()
+	d.Msgs = es
+	if out := feedRender(t, "wa-feed", d); strings.Count(out, "wa-tag t-guest") != 1 || !strings.Contains(out, "über Link, ohne Anmeldung") {
+		t.Errorf("Schild:\n%s", out)
 	}
 }
 
@@ -88,14 +149,6 @@ func TestWorkFeedEscapes(t *testing.T) {
 	out := feedRender(t, "wa-feed", feedTestData())
 	if strings.Contains(out, "<script>alert") || !strings.Contains(out, "&lt;script&gt;") {
 		t.Errorf("Kommentar nicht escaped:\n%s", out)
-	}
-}
-
-func TestWorkFeedSectionAlone(t *testing.T) {
-	d := feedTestData()
-	out := feedRender(t, "wa-feed-section", feedSectionView{Lang: "de", Kind: "ticket", ID: wfID, S: d.Sections[0]})
-	if !strings.HasPrefix(strings.TrimSpace(out), `<section class="wa-feed-sec" data-sec="actions"`) || strings.Contains(out, "wa-feed-head") {
-		t.Errorf("Einzelabschnitt:\n%s", out)
 	}
 }
 

@@ -39,7 +39,7 @@ func TestWorkFeedRoute(t *testing.T) {
 		t.Fatalf("eigener Vorgang: %d %v", rec.Code, rec.Header())
 	}
 	out := rec.Body.String()
-	for _, want := range []string{`data-wa-feed-for="` + inA + `"`, "Beschreibung A", `data-sec="comments"`, "&lt;script&gt;"} {
+	for _, want := range []string{`data-wa-feed-for="` + inA + `"`, "Beschreibung A", `wa-col-msgs`, "&lt;script&gt;"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("ohne %q:\n%s", want, out)
 		}
@@ -47,10 +47,10 @@ func TestWorkFeedRoute(t *testing.T) {
 	if strings.Contains(out, "<script>x") {
 		t.Error("Kommentar nicht escaped")
 	}
-	if sec := get("/work/ticket/" + inA + "/feed?sec=comments&n=20"); sec.Code != http.StatusOK || strings.Contains(sec.Body.String(), "wa-feed-head") || !strings.Contains(sec.Body.String(), `data-sec="comments"`) {
-		t.Errorf("Einzelabschnitt: %d %s", sec.Code, sec.Body.String())
+	if all := get("/work/ticket/" + inA + "/feed?all=msgs"); all.Code != http.StatusOK || !strings.Contains(all.Body.String(), "wa-col-msgs") {
+		t.Errorf("ganze Spalte: %d %s", all.Code, all.Body.String())
 	}
-	for _, p := range []string{"/work/ticket/kein-uuid/feed", "/work/nix/" + inA + "/feed", "/work/setup/" + inA + "/feed", "/work/ticket/" + inA + "/feed?sec=boese"} {
+	for _, p := range []string{"/work/ticket/kein-uuid/feed", "/work/nix/" + inA + "/feed", "/work/setup/" + inA + "/feed", "/work/ticket/" + inA + "/feed?all=boese"} {
 		if rec := get(p); rec.Code != http.StatusNotFound {
 			t.Errorf("%s: %d", p, rec.Code)
 		}

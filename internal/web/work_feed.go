@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
@@ -21,10 +20,7 @@ import (
 // Sicht wie die Kurzansicht (WorkBrief): fremde Abteilung oder ohne Ansichtsrecht = nicht
 // vorhanden (errFeedNotFound, nie ein Inhalt).
 
-const feedStep = 20 // Einträge je Abschnitt und „Weitere laden“
-
-// feedMaxShow: so viele Einträge zeigt ein Abschnitt höchstens (dann endet „Weitere laden“).
-const feedMaxShow = 1000
+const feedStep = 20 // Einträge je Abschnitt, die der Baustein liest (mehr als die größte Zeilenzahl)
 
 // errFeedNotFound: der Vorgang ist nicht sichtbar oder gibt es nicht (404, kein Inhaltsleck).
 var errFeedNotFound = errors.New("vorgang nicht sichtbar")
@@ -33,6 +29,7 @@ var errFeedNotFound = errors.New("vorgang nicht sichtbar")
 type feedEntry struct {
 	Kind, Text, When, Who, URL string
 	Part                       string // Ursache | Lösung (nur Kind cause; die Vorlage übersetzt die Beschriftung)
+	Guest                      bool   // Meldung eines Gastes über den Link (feedGuestTag)
 	At                         time.Time
 }
 
@@ -41,8 +38,6 @@ type feedSection struct {
 	Key, Title string
 	Total      int
 	Entries    []feedEntry
-	MoreURL    string
-	Capped     bool // mehr Einträge, als der Abschnitt zeigt (feedMaxShow)
 }
 
 // feedWriteKind: eine Art, die das Feld „Meldung ergänzen“ anbietet.
@@ -64,7 +59,25 @@ type workFeedData struct {
 	Draft       string // Text der abgewiesenen Eingabe
 	DraftKind   string
 	Focus       bool
-	OpenLink    bool // Verweis „Öffnen“ im Kopf (Kacheln der Startseite: Berührung kennt keinen Doppelklick); bleibt nach dem Absenden erhalten
+	MaxLen      int    // längste Meldung (maxlength des Feldes)
+	PostURL     string // Ziel von „Neue Meldung“ (Gäste: /global/feed/…)
+
+	// Drei Spalten (0.82.139, feed_columns.go): Infos | Meldungen | Verlauf, je höchstens Rows Zeilen
+	Rows      int
+	Msgs      []feedEntry // Maßnahmen, Ursache/Lösung, Kommentare und Chat, neueste zuerst
+	MsgTotal  int
+	MsgMore   bool
+	Hist      []feedEntry
+	HistTotal int
+	HistMore  bool
+	Links     []feedEntry
+	MsgsHref  string // Detailseite im passenden Reiter (JS hängt den Rücksprung an)
+	HistHref  string
+	EditHref  string
+	CanEdit   bool   // Bearbeiten-Recht der Art am Datensatz (nur für die Taste im Lesebereich)
+	Reload    bool   // „…“ lädt die Spalte nach (Gerätekonto, Leitstand), statt die Detailseite zu öffnen
+	AllLoaded string // Spalte (msgs|hist), die schon bis zur Grenze feedAllRows nachgeladen ist: „…“ wäre sinnlos, die Grenze wird genannt
+	Guest     bool   // Gast über den Link des Leitstands (nur Maßnahme und Kommentar)
 }
 
 func (d workFeedData) Language() string { return d.Lang }
@@ -130,21 +143,39 @@ func (h *Handler) loadWorkFeed(r *http.Request, k workKind, id string, n map[str
 	}
 	d.workPeekData = peek
 	d.Lang = h.requestLang(r)
-	d.OpenLink = r.URL.Query().Get("link") == "1"
+	d.PostURL = "/work/" + k.Key + "/" + id + "/feed"
+	d.MaxLen = feedMaxLen
 	var desc string
 	if err := h.db.QueryRow(ctx, `SELECT COALESCE(`+exprOr(k.DescExpr, `r.description`)+`, '') FROM `+k.Table+` r WHERE r.id = $1::uuid`, id).Scan(&desc); err == nil {
 		d.Desc = strings.TrimSpace(desc)
 	}
 	d.Archived = h.recordArchived(ctx, k.Module, id)
 	open := workStatusOpen(k, peek.Status)
-	d.CanWrite = !d.Archived && h.canWriteAction(r, k.Module, id)
+	canAct := !d.Archived && h.canWriteAction(r, k.Module, id)
+	// Kommentar: dieselbe Regel wie auf der Detailseite (Ticket und Störung: wer sie sieht, darf
+	// kommentieren; Aufgabe und Wartung wie Maßnahmen)
+	cm := commentModules[k.Module]
+	canCom := !d.Archived && cm.Add != nil && (cm.Write == nil || cm.Write(h, r, id))
+	d.CanWrite = canAct || canCom
 	d.CanComplete = open && !d.Archived && !k.NoCompletion && h.feedMayComplete(r, k, id)
 	d.Open = open
 	if d.CanWrite && open {
-		d.Kinds = append(d.Kinds, feedWriteKind{"action", "Maßnahme"}, feedWriteKind{"comment", "Kommentar"})
-		if feedHasCause(k) {
+		if canAct {
+			d.Kinds = append(d.Kinds, feedWriteKind{"action", "Maßnahme"})
+		}
+		if canCom {
+			d.Kinds = append(d.Kinds, feedWriteKind{"comment", "Kommentar"})
+		}
+		if canAct && feedHasCause(k) {
 			d.Kinds = append(d.Kinds, feedWriteKind{"cause", "Ursache"}, feedWriteKind{"resolution", "Lösung"})
 		}
+	}
+	all := r.URL.Query().Get("all") // „…“ am Gerät: msgs | hist laden alle Zeilen der Spalte
+	if all != "" && all != "msgs" && all != "hist" {
+		all = ""
+	}
+	if all != "" && n == nil {
+		n = map[string]int{"actions": feedAllRows, "comments": feedAllRows, "history": feedAllRows}
 	}
 	limit := func(key string) int {
 		if v := n[key]; v > 0 {
@@ -152,20 +183,13 @@ func (h *Handler) loadWorkFeed(r *http.Request, k workKind, id string, n map[str
 		}
 		return feedStep
 	}
-	more := func(key string, shown, total int) string {
-		// bei der Höchstzahl endet das Nachladen (WorkFeed begrenzt n darauf)
-		if shown >= total || limit(key) >= feedMaxShow {
-			return ""
-		}
-		return fmt.Sprintf("/work/%s/%s/feed?sec=%s&n=%d", k.Key, id, key, limit(key)+feedStep)
-	}
 
 	// Maßnahmen
 	acts, total, err := h.feedBlock(ctx, d.Lang, workActionTables[k.Key][0], workActionTables[k.Key][1], "description", "created_by", id, "action", limit("actions"))
 	if err != nil {
 		return d, err
 	}
-	d.Sections = append(d.Sections, feedSection{Key: "actions", Title: "Maßnahmen", Total: total, Entries: acts, MoreURL: more("actions", len(acts), total)})
+	d.Sections = append(d.Sections, feedSection{Key: "actions", Title: "Maßnahmen", Total: total, Entries: acts})
 
 	// Ursache und Lösung
 	if feedHasCause(k) {
@@ -184,7 +208,7 @@ func (h *Handler) loadWorkFeed(r *http.Request, k workKind, id string, n map[str
 		if err != nil {
 			return d, err
 		}
-		d.Sections = append(d.Sections, feedSection{Key: "comments", Title: "Kommentare", Total: total, Entries: coms, MoreURL: more("comments", len(coms), total)})
+		d.Sections = append(d.Sections, feedSection{Key: "comments", Title: "Kommentare", Total: total, Entries: coms})
 	}
 
 	// Chat: nur Unterhaltungen, in denen die Person Mitglied ist (linkChat)
@@ -233,13 +257,58 @@ func (h *Handler) loadWorkFeed(r *http.Request, k workKind, id string, n map[str
 		}
 		hs.Entries = append(hs.Entries, feedEntry{Kind: "history", Text: tr(d.Lang, txt), Who: hv.UserName, When: hv.CreatedAt, At: hv.At})
 	}
-	hs.MoreURL = more("history", len(hs.Entries), hs.Total)
 	d.Sections = append(d.Sections, hs)
-	for i := range d.Sections { // mehr Einträge, als gezeigt werden (Höchstzahl erreicht)
-		s := &d.Sections[i]
-		s.Capped = s.MoreURL == "" && s.Total > len(s.Entries)
-	}
+	h.feedColumns(r, &d, all)
 	return d, nil
+}
+
+// feedSecOf: der Abschnitt mit diesem Schlüssel (leer, wenn es ihn nicht gibt).
+func (d *workFeedData) sec(key string) feedSection {
+	for _, s := range d.Sections {
+		if s.Key == key {
+			return s
+		}
+	}
+	return feedSection{Key: key}
+}
+
+// feedColumns ordnet die gelesenen Abschnitte den drei Spalten zu.
+func (h *Handler) feedColumns(r *http.Request, d *workFeedData, all string) {
+	d.Rows = h.feedRowsFor(r)
+	msgRows, histRows := d.Rows, d.Rows
+	if all == "msgs" {
+		msgRows = feedAllRows
+	}
+	if all == "hist" {
+		histRows = feedAllRows
+	}
+	a, c, cm, ch := d.sec("actions"), d.sec("cause"), d.sec("comments"), d.sec("chat")
+	d.MsgTotal = a.Total + c.Total + cm.Total + ch.Total
+	d.Msgs, d.MsgMore = feedMerge(msgRows, d.MsgTotal, a.Entries, c.Entries, cm.Entries, ch.Entries)
+	// Das Gast-Kennzeichen kommt aus der Spalte origin (feedBlock), nie aus dem Text der Meldung.
+	hs := d.sec("history")
+	d.HistTotal = hs.Total
+	d.Hist, d.HistMore = feedMerge(histRows, hs.Total, hs.Entries)
+	d.Links, _ = feedMerge(d.Rows, 0, d.sec("links").Entries)
+	d.MsgsHref = d.URL + "?tab=" + feedDetailTab(d.Kind.Key, "work", "overview")
+	d.HistHref = d.URL + "?tab=" + feedDetailTab(d.Kind.Key, "history", "overview")
+	d.EditHref = d.URL + "?tab=edit"
+	d.Reload = h.feedReload(r)
+	d.AllLoaded = all
+	if ck, ok := completionKinds[d.Kind.Key]; ok {
+		can, _, _ := h.workRecPermFuncs(r, d.Kind.Module, d.ID)
+		d.CanEdit = !d.Archived && can(ck.EditPerm)
+	}
+}
+
+// feedDetailTab: Reiter der Detailseite dieser Art, sonst der Rückfall.
+func feedDetailTab(kind, want, fallback string) string {
+	for _, t := range workDetailTabs[kind] {
+		if t.Key == want {
+			return want
+		}
+	}
+	return fallback
 }
 
 // linkTargetOf: Art und Kennung des Vorgangs, auf den ein Verweis der Verknüpfungen zeigt.
@@ -260,7 +329,7 @@ func (h *Handler) feedBlock(ctx context.Context, lang, table, fk, textCol, userC
 		return nil, 0, err
 	}
 	rows, err := h.db.Query(ctx, fmt.Sprintf(`
-		SELECT t.%s, t.created_at, COALESCE(TRIM(u.first_name || ' ' || u.last_name), '')
+		SELECT t.%s, t.created_at, COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''), COALESCE(t.origin, '')
 		  FROM %s t LEFT JOIN users u ON u.id = t.%s
 		 WHERE t.%s = $1::uuid ORDER BY t.created_at DESC, t.id DESC LIMIT $2`, textCol, table, userCol, fk), id, n)
 	if err != nil {
@@ -270,8 +339,12 @@ func (h *Handler) feedBlock(ctx context.Context, lang, table, fk, textCol, userC
 	var out []feedEntry
 	for rows.Next() {
 		e := feedEntry{Kind: kind}
-		if err := rows.Scan(&e.Text, &e.At, &e.Who); err != nil {
+		var origin string
+		if err := rows.Scan(&e.Text, &e.At, &e.Who, &origin); err != nil {
 			return nil, 0, err
+		}
+		if origin == feedOriginGuest { // Gast ueber den Link: Autor immer "Gast", nie die Person im Systemkonto
+			e.Guest, e.Who = true, tr(lang, "Gast")
 		}
 		if e.Who == "" {
 			e.Who = tr(lang, "Unbekannt")
@@ -282,11 +355,8 @@ func (h *Handler) feedBlock(ctx context.Context, lang, table, fk, textCol, userC
 	return out, total, rows.Err()
 }
 
-// feedSectionKeys: gültige Abschnitte für ?sec=.
-var feedSectionKeys = map[string]bool{"actions": true, "cause": true, "comments": true, "chat": true, "links": true, "history": true}
-
-// WorkFeed: GET /work/{kind}/{id}/feed[?sec=&n=] – der Baustein „Meldungen des Vorgangs“.
-// Ohne sec der ganze Baustein, mit sec nur der eine Abschnitt (für „Weitere laden“).
+// WorkFeed: GET /work/{kind}/{id}/feed[?all=msgs|hist] – der Baustein „Meldungen des Vorgangs“
+// in drei Spalten. all lädt die ganze Spalte (am Gerät, wo „…“ keine Detailseite öffnet).
 // Nicht sichtbar oder unbekannt: 404, nie ein Inhalt.
 func (h *Handler) WorkFeed(w http.ResponseWriter, r *http.Request) {
 	k, ok := workKinds[chi.URLParam(r, "kind")]
@@ -298,23 +368,11 @@ func (h *Handler) WorkFeed(w http.ResponseWriter, r *http.Request) {
 	if h.movedWorkRedirect(w, r, k.Module, id, "feed") {
 		return
 	}
-	sec := r.URL.Query().Get("sec")
-	if sec != "" && !feedSectionKeys[sec] {
+	if all := r.URL.Query().Get("all"); all != "" && all != "msgs" && all != "hist" {
 		http.NotFound(w, r)
 		return
 	}
-	var n map[string]int
-	if sec != "" {
-		v, err := strconv.Atoi(r.URL.Query().Get("n"))
-		if err != nil || v < feedStep {
-			v = feedStep
-		}
-		if v > feedMaxShow {
-			v = feedMaxShow
-		}
-		n = map[string]int{sec: v}
-	}
-	d, err := h.loadWorkFeed(r, k, id, n)
+	d, err := h.loadWorkFeed(r, k, id, nil)
 	if err != nil {
 		if errors.Is(err, errFeedNotFound) {
 			http.NotFound(w, r)
@@ -324,24 +382,7 @@ func (h *Handler) WorkFeed(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, plainErr(err), http.StatusInternalServerError)
 		return
 	}
+	h.markSeenRequest(r, k.Module, id) // Lesebereich aufgeklappt: „Neu“ erlischt (feed_seen.go)
 	w.Header().Set("Cache-Control", "no-store")
-	if sec == "" {
-		h.renderFragment(w, "wa-feed", d)
-		return
-	}
-	for _, s := range d.Sections {
-		if s.Key == sec {
-			h.renderFragment(w, "wa-feed-section", feedSectionView{Lang: d.Lang, Kind: k.Key, ID: id, S: s})
-			return
-		}
-	}
-	http.NotFound(w, r)
+	h.renderFragment(w, "wa-feed", d)
 }
-
-// feedSectionView: ein einzelner Abschnitt als Fragment.
-type feedSectionView struct {
-	Lang, Kind, ID string
-	S              feedSection
-}
-
-func (d feedSectionView) Language() string { return d.Lang }

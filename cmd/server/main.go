@@ -458,6 +458,8 @@ func main() {
 	// Kennungen in ungewöhnlicher Schreibweise (32 Hexziffern, Klammern, urn:uuid:) abweisen,
 	// bevor Abteilungs- und Rechteprüfung den Pfad ansehen (uuid_path.go)
 	r.Use(web.NonCanonicalUUIDPathMiddleware)
+	// Das Konto „Gast“ der Direktlinks lässt sich nicht ändern, löschen oder aktivieren (guest_account_guard.go)
+	r.Use(web.GuestAccountGuardMiddleware)
 	// Wartungssperre während eines Updates: vor allen Routen und Schnittstellen (maint_lock.go)
 	r.Use(webHandler.MaintLockMiddleware)
 	// Dauerverbindungen (EventSource) enden beim Beenden sofort (streams.go)

@@ -32,7 +32,7 @@ var navAreaDefs = []struct {
 	{"planung", "Planung", "ti-calendar", []string{"time", "shifts", "calendar", "attendance"}},
 	{"wissen", "Wissen", "ti-books", []string{"ms", "ms-handbook", "ms-process", "ms-instruction", "ms-form", "m365", "trainings"}},
 	{"daten", "Daten", "ti-chart-bar", []string{"statistics", "import", "export", "sync", "datanet"}},
-	{"verwaltung", "Verwaltung", "ti-settings", []string{"users", "orgunits", "orgchart", "roles", "core", "serverconfig", "network", "tailnet", "backup", "cleanup", "printers", "appdevices", "kiosk", "leitstaende", "terminal-slides", "costcenters", "categories", "icons", "ui-catalog", "ui-layout", "saver-device", "services-admin", "mcp", "mcp-proposals"}},
+	{"verwaltung", "Verwaltung", "ti-settings", []string{"users", "orgunits", "orgchart", "roles", "core", "serverconfig", "network", "tailnet", "backup", "cleanup", "printers", "appdevices", "kiosk", "leitstaende", "terminal-slides", "costcenters", "categories", "icons", "ui-catalog", "ui-layout", "direktlinks", "saver-device", "services-admin", "mcp", "mcp-proposals"}},
 	{"dienste", "Dienste", "ti-apps", []string{"services", "nextcloud"}},
 }
 
@@ -61,6 +61,9 @@ type uiAreaPrefs struct {
 	// Tree: Baum der Vorgangsseiten (Ansicht › Baum, work_frame.go): "full" (Vorgabe)
 	// oder "plant" (nur Anlagen). Eigener Schreibweg setOwnTreeMode.
 	Tree string `json:"tree,omitempty"`
+	// FeedRows: Zeilen je Spalte im Lesebereich (3, 5, 10 oder 20; feed_columns.go). Eigener
+	// Schreibweg setOwnFeedRows; 0 = die Vorgabe der Firma.
+	FeedRows int `json:"feedrows,omitempty"`
 }
 
 // Home: Ziel des Bereichsknopfs – die erste Unterseite, die nicht in mehreren Bereichen
@@ -110,6 +113,9 @@ func sanitizeAreaPrefs(p uiAreaPrefs) uiAreaPrefs {
 	out.Quick = sanitizeQuick(p.Quick)
 	if p.Tree == workTreeModeFull || p.Tree == workTreeModePlant {
 		out.Tree = p.Tree
+	}
+	if feedRowsValid(p.FeedRows) {
+		out.FeedRows = p.FeedRows
 	}
 	return out
 }
@@ -286,7 +292,7 @@ func readAreaPrefs(r *http.Request) (areaPrefsRequest, bool) {
 func (h *Handler) setOwnAreaPrefs(ctx context.Context, uid string, p uiAreaPrefs) error {
 	p = sanitizeAreaPrefs(p)
 	val := ""
-	if len(p.Order) > 0 || len(p.Favorites) > 0 || len(p.Quick) > 0 || p.Tree != "" {
+	if len(p.Order) > 0 || len(p.Favorites) > 0 || len(p.Quick) > 0 || p.Tree != "" || p.FeedRows != 0 {
 		b, _ := json.Marshal(p)
 		val = string(b)
 	}
@@ -297,9 +303,9 @@ func (h *Handler) setOwnAreaPrefs(ctx context.Context, uid string, p uiAreaPrefs
 	// (Schlüssel tree) bleiben so, wie sie in der Datenbank stehen – sie haben eigene
 	// Schreibwege (updateOwnQuick in quickstart.go, setOwnTreeMode). So überschreibt
 	// das Speichern von Favoriten nie eine gleichzeitig gespeicherte Auswahl.
-	p.Quick, p.Tree = nil, ""
+	p.Quick, p.Tree, p.FeedRows = nil, "", 0
 	b, _ := json.Marshal(p)
-	_, err := h.db.Exec(ctx, `UPDATE users SET ui_areas = NULLIF(jsonb_strip_nulls($2::jsonb || jsonb_build_object('quick', ui_areas->'quick', 'tree', ui_areas->'tree')), '{}'::jsonb)
+	_, err := h.db.Exec(ctx, `UPDATE users SET ui_areas = NULLIF(jsonb_strip_nulls($2::jsonb || jsonb_build_object('quick', ui_areas->'quick', 'tree', ui_areas->'tree', 'feedrows', ui_areas->'feedrows')), '{}'::jsonb)
 		WHERE id = $1::uuid`, uid, string(b))
 	return err
 }

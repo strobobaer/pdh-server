@@ -685,6 +685,9 @@ func foreignOrigin(r *http.Request, publicURL string) bool {
 	}
 	o := r.Header.Get("Origin")
 	if o == "" {
+		o = r.Header.Get("Referer") // ohne Origin entscheidet die Herkunftsseite
+	}
+	if o == "" {
 		return false
 	}
 	u, err := url.Parse(o)
