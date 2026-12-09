@@ -45,11 +45,11 @@
     {{if .MsgMore}}{{template "wa-feed-more" (dict "D" . "Col" "msgs" "Href" .MsgsHref "Label" "Alle Meldungen")}}{{end}}
   </section>
 
-  {{if not .Guest}}<section class="wa-col wa-col-hist" aria-label="{{t "Verlauf"}}">
+  <section class="wa-col wa-col-hist" aria-label="{{t "Verlauf"}}">
     <div class="wa-col-bar"><h4 class="wa-feed-title">{{t "Verlauf"}} <span class="wa-feed-count">{{.HistTotal}}</span></h4></div>
     {{template "wa-feed-list" (dict "Es" .Hist "Empty" .HistTotal)}}
     {{if .HistMore}}{{template "wa-feed-more" (dict "D" . "Col" "hist" "Href" .HistHref "Label" "Ganzer Verlauf")}}{{end}}
-  </section>{{end}}
+  </section>
   </div>
 
   {{if .Kinds}}

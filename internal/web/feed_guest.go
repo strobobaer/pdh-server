@@ -100,7 +100,7 @@ func (h *Handler) guestBoard(r *http.Request) *guestBoardView {
 		return nil
 	}
 	b := h.boardBySlug(r, slug)
-	if b != nil && !b.Active && !b.IsDefault {
+	if b != nil && !b.Active { // nur aktive Tafeln, auch als ausdrücklich gewählte Standardtafel
 		b = nil
 	}
 	if b == nil {
@@ -163,26 +163,22 @@ func (h *Handler) guestWho(ctx context.Context, who string) string {
 	if strings.TrimSpace(who) == "" || h.db == nil {
 		return who
 	}
+	// Gruppenname (ganze Angabe) bleibt; ein Personenname – auch einer mit Komma – wird als Ganzes gekürzt
+	var group, person bool
+	if err := h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM user_groups WHERE name = $1),
+		EXISTS (SELECT 1 FROM users WHERE TRIM(first_name || ' ' || last_name) = $1)`, who).Scan(&group, &person); err != nil {
+		return ""
+	}
+	if person {
+		return guestShortName(who)
+	}
+	if group {
+		return who
+	}
+	// mehrere Zuständige (Aufgabe): jede Angabe wird gekürzt; ohne Treffer nie der volle Name
 	parts := strings.Split(who, ", ")
-	rows, err := h.db.Query(ctx, `SELECT DISTINCT TRIM(first_name || ' ' || last_name) FROM users WHERE TRIM(first_name || ' ' || last_name) = ANY($1::text[])`, parts)
-	if err != nil {
-		return ""
-	}
-	defer rows.Close()
-	person := map[string]bool{}
-	for rows.Next() {
-		var n string
-		if rows.Scan(&n) == nil {
-			person[n] = true
-		}
-	}
-	if rows.Err() != nil {
-		return ""
-	}
 	for i, p := range parts {
-		if person[p] {
-			parts[i] = guestShortName(p)
-		}
+		parts[i] = guestShortName(p)
 	}
 	return strings.Join(parts, ", ")
 }
@@ -224,16 +220,71 @@ func (h *Handler) feedGuestSeesBatch(r *http.Request, gb *guestBoardView, k work
 	if sc != nil {
 		sight = h.allowedIDsFor(ctx, sc, k.Module)
 	}
-	lockable := constructionLockable(refAlias(k.Module)) && h.constructionSightFor(ctx, "", "").Active()
+	// Bau-Sperre: eine Mengenabfrage je Art statt einer Abfrage je Vorgang
+	var locked map[string]bool
+	if constructionLockable(refAlias(k.Module)) {
+		if cs := h.constructionSightFor(ctx, "", ""); cs.Active() {
+			locked = h.recordsLockedMany(ctx, cs, refAlias(k.Module), open)
+		}
+	}
 	out := []string{}
 	for _, id := range open {
 		if sc != nil && !sight.OK(id) {
 			continue
 		}
-		if lockable && h.recordLocked(ctx, "", "", k.Module, id) {
+		if locked[id] {
 			continue
 		}
 		out = append(out, id)
+	}
+	return out
+}
+
+// recordsLockedMany: wie recordLocked für viele Datensätze einer Art mit einer Abfrage. Ein Lesefehler
+// sperrt alle (wie recordLocked). Aufrufer prüfen vorher constructionLockable und cs.Active().
+func (h *Handler) recordsLockedMany(ctx context.Context, cs constructionSight, refType string, ids []string) map[string]bool {
+	out := map[string]bool{}
+	if len(ids) == 0 || h.db == nil {
+		return out
+	}
+	lockAll := func() map[string]bool {
+		for _, id := range ids {
+			out[id] = true
+		}
+		return out
+	}
+	var q string
+	if refType == "infrastructure" {
+		q = `SELECT r.id::text, r.id::text FROM infrastructure r WHERE r.id = ANY($1::uuid[])`
+	} else if st, ok := scopeTables[refType]; ok {
+		q = `SELECT r.id::text, COALESCE(r.infrastructure_id::text, '') FROM ` + st.table + ` r WHERE r.id = ANY($1::uuid[])`
+	} else {
+		return out
+	}
+	rows, err := h.db.Query(ctx, q, ids)
+	if err != nil {
+		componentLog("rechte").Error().Err(err).Str("typ", refType).Msg("anlagen der datensätze laden")
+		return lockAll()
+	}
+	defer rows.Close()
+	seen := map[string]bool{}
+	for rows.Next() {
+		var id, infra string
+		if err := rows.Scan(&id, &infra); err != nil {
+			return lockAll()
+		}
+		seen[id] = true
+		if cs.Locked(infra) {
+			out[id] = true
+		}
+	}
+	if rows.Err() != nil {
+		return lockAll()
+	}
+	for _, id := range ids { // ohne Zeile: wie recordLocked ohne Anlage
+		if !seen[id] && cs.Locked("") {
+			out[id] = true
+		}
 	}
 	return out
 }
@@ -269,8 +320,11 @@ func (h *Handler) loadGuestFeed(r *http.Request, k workKind, id string) (workFee
 		d.Kinds = []feedWriteKind{{"action", "Maßnahme"}, {"comment", "Kommentar"}}
 	}
 	all := r.URL.Query().Get("all")
+	if all != "msgs" && all != "hist" {
+		all = ""
+	}
 	n := feedStep
-	if all != "" {
+	if all == "msgs" {
 		n = feedAllRows
 	}
 	acts, total, err := h.feedBlock(ctx, d.Lang, workActionTables[k.Key][0], workActionTables[k.Key][1], "description", "created_by", id, "action", n)
@@ -296,6 +350,32 @@ func (h *Handler) loadGuestFeed(r *http.Request, k workKind, id string) (workFee
 	a, cm := d.sec("actions"), d.sec("comments")
 	d.MsgTotal = a.Total + cm.Total
 	d.Msgs, d.MsgMore = feedMerge(msgRows, d.MsgTotal, a.Entries, cm.Entries)
+	// Verlauf: Gäste lesen die Historie sichtbarer Vorgänge (Festlegung des Anwenders), aber nur die
+	// Art der Änderung – nie Meldungstexte oder alte und neue Werte – und Namen immer gekürzt
+	hn, histRows := feedStep, d.Rows
+	if all == "hist" {
+		hn, histRows = feedAllRows, feedAllRows
+	}
+	hist := h.queryHistory(ctx, k.Module, id, hn+1)
+	var histTotal int
+	if err := h.db.QueryRow(ctx, `SELECT COUNT(*) FROM record_history WHERE ref_type = $1 AND ref_id = $2::uuid`, k.Module, id).Scan(&histTotal); err != nil || histTotal < len(hist) {
+		histTotal = len(hist)
+	}
+	var hes []feedEntry
+	for i, hv := range hist {
+		if i >= hn {
+			break
+		}
+		who := hv.UserName
+		if strings.TrimSpace(who) == "" || who == "System" {
+			who = "System"
+		} else {
+			who = guestShortName(who)
+		}
+		hes = append(hes, feedEntry{Kind: "history", Text: tr(d.Lang, historyLabel(hv.Action, hv.FieldName)), Who: who, When: hv.CreatedAt, At: hv.At})
+	}
+	d.HistTotal = histTotal
+	d.Hist, d.HistMore = feedMerge(histRows, histTotal, hes)
 	return d, nil
 }
 

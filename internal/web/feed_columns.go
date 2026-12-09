@@ -135,6 +135,15 @@ func (l *feedLimiter) allow(key string, now time.Time) bool {
 	return true
 }
 
+// refund nimmt einen gezählten Versuch zurück (die Meldung wurde doch nicht gespeichert).
+func (l *feedLimiter) refund(key string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if w := l.hits[key]; w != nil && w.n > 0 {
+		w.n--
+	}
+}
+
 // feedDeviceLimit: Gerätekonten dürfen je Gerät höchstens 30 Meldungen in der Minute eintragen.
 var feedDeviceLimit = newFeedLimiter(feedDeviceMaxPerMin, time.Minute)
 

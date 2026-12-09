@@ -62,3 +62,34 @@ CREATE TRIGGER trg_pdh_syncback AFTER INSERT ON ticket_actions
 DROP TRIGGER IF EXISTS trg_pdh_syncback ON fault_actions;
 CREATE TRIGGER trg_pdh_syncback AFTER INSERT ON fault_actions
     FOR EACH ROW WHEN (NEW.origin IS DISTINCT FROM 'guest_link') EXECUTE FUNCTION pdh_sync_feedback_action('fault');
+
+-- Eine Meldung eines Gastes darf nie an einen Vorgang gehen, der inzwischen archiviert ist. Die
+-- Prüfung läuft in derselben Transaktion wie das Schreiben: Der Auslöser sperrt die Zeile des Vorgangs
+-- (FOR SHARE) und liest den Stand. Das Archivieren (UPDATE) wartet auf das Ende der Meldung, eine
+-- bereits archivierte Zeile lehnt die Meldung mit dem Fehlercode P0423 ab. Gilt nur für origin
+-- 'guest_link'; alle anderen Wege bleiben unberührt.
+CREATE OR REPLACE FUNCTION pdh_guest_parent_guard() RETURNS trigger AS $$
+DECLARE
+    archived boolean;
+BEGIN
+    EXECUTE format('SELECT archived_at IS NOT NULL FROM %I WHERE id = $1 FOR SHARE', TG_ARGV[0])
+        INTO archived USING (to_jsonb(NEW) ->> TG_ARGV[1])::uuid;
+    IF archived IS TRUE THEN
+        RAISE EXCEPTION 'vorgang inzwischen archiviert' USING ERRCODE = 'P0423';
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_pdh_guest_guard ON fault_actions;
+CREATE TRIGGER trg_pdh_guest_guard BEFORE INSERT ON fault_actions
+    FOR EACH ROW WHEN (NEW.origin = 'guest_link') EXECUTE FUNCTION pdh_guest_parent_guard('faults', 'fault_id');
+DROP TRIGGER IF EXISTS trg_pdh_guest_guard ON ticket_actions;
+CREATE TRIGGER trg_pdh_guest_guard BEFORE INSERT ON ticket_actions
+    FOR EACH ROW WHEN (NEW.origin = 'guest_link') EXECUTE FUNCTION pdh_guest_parent_guard('tickets', 'ticket_id');
+DROP TRIGGER IF EXISTS trg_pdh_guest_guard ON task_actions;
+CREATE TRIGGER trg_pdh_guest_guard BEFORE INSERT ON task_actions
+    FOR EACH ROW WHEN (NEW.origin = 'guest_link') EXECUTE FUNCTION pdh_guest_parent_guard('tasks', 'task_id');
+DROP TRIGGER IF EXISTS trg_pdh_guest_guard ON ticket_comments;
+CREATE TRIGGER trg_pdh_guest_guard BEFORE INSERT ON ticket_comments
+    FOR EACH ROW WHEN (NEW.origin = 'guest_link') EXECUTE FUNCTION pdh_guest_parent_guard('tickets', 'ticket_id');

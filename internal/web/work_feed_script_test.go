@@ -63,12 +63,11 @@ func TestFeedReaderWiring(t *testing.T) {
 }
 
 // Layout und Fenster in beiden Seitenköpfen mit Lesebereich (neuer Rahmen und Leitstand): drei Spalten über
-// der Containerbreite, für Gäste zwei, auf dem Handy volle Breite, Stil und Skript eingebunden.
+// der Containerbreite, für Gäste ebenfalls drei (mit Verlauf), auf dem Handy volle Breite, Stil und Skript eingebunden.
 func TestFeedLayoutAndWindowInBothHosts(t *testing.T) {
 	css := uiFile(t, "pdh-feed.css")
 	for _, want := range []string{
 		"@container (min-width:760px){.wa-cols{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr)}",
-		".wa-feed[data-wa-guest] .wa-cols{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr)}",
 		"@media (max-width:600px){.wa-new-dlg{max-width:none;width:calc(100vw - 2*var(--sp-2));margin:auto}}",
 	} {
 		if !strings.Contains(css, want) {

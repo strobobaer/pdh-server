@@ -156,6 +156,13 @@ func (h *Handler) feedAdd(w http.ResponseWriter, r *http.Request, guest bool) {
 	// Maßnahme und Kommentar; als Autor trägt der Vorgang die zugewiesene, sonst die verantwortliche
 	// Person, sonst bleibt das Gerätekonto. „(am Gerät …)“ macht den Weg kenntlich.
 	uid := u.ID
+	// das gemeinsame Kontingent zählt nur eine gespeicherte Meldung: scheitert sie, geht der Zähler zurück
+	var guestCharged, guestSaved bool
+	defer func() {
+		if guestCharged && !guestSaved {
+			feedGuestHourly.refund("alle")
+		}
+	}()
 	if guest {
 		if art == "cause" || art == "resolution" {
 			refuse(http.StatusForbidden, feedDeviceCauseMsg, raw, art)
@@ -167,6 +174,7 @@ func (h *Handler) feedAdd(w http.ResponseWriter, r *http.Request, guest bool) {
 			refuse(http.StatusTooManyRequests, "Zu viele Meldungen – bitte kurz warten.", raw, art)
 			return
 		}
+		guestCharged = true
 		uid = pdhGuestUserID
 		log.Info().Str("absender", easyClient(r)).Str("art", art).Str("datensatz", id).Msg("Meldung über Link ohne Anmeldung")
 	} else if h.feedDevice(r) {
@@ -198,7 +206,7 @@ func (h *Handler) feedAdd(w http.ResponseWriter, r *http.Request, guest bool) {
 		}
 		if k.Key == "ticket" { // über den Dienst (Verknüpfung), der den Vorgang selbst prüft
 			if werr = h.feedRecheck(ctx, k, id); werr == nil {
-				werr = cm.Add(h, ctx, id, uid, text)
+				werr = feedGuardErr(cm.Add(h, ctx, id, uid, text))
 			}
 			break
 		}
@@ -217,7 +225,7 @@ func (h *Handler) feedAdd(w http.ResponseWriter, r *http.Request, guest bool) {
 				return
 			}
 			if werr = h.feedRecheck(ctx, k, id); werr == nil {
-				werr = am.Add(h, ctx, id, text, uid)
+				werr = feedGuardErr(am.Add(h, ctx, id, text, uid))
 			}
 		case am.ActionsTable != "": // Wartung: kein Dienst, Eintrag wie beim Abschließen
 			werr = h.feedLocked(ctx, k, id, func(tx pgx.Tx) error {
@@ -273,6 +281,7 @@ func (h *Handler) feedAdd(w http.ResponseWriter, r *http.Request, guest bool) {
 		http.Error(w, plainErr(err), http.StatusInternalServerError)
 		return
 	}
+	guestSaved = true
 	nd.Focus = true
 	nd.Posted = art
 	if art == "resolution" {
@@ -318,9 +327,30 @@ var (
 // feedBeforeLock: nur für Tests (Wettlauf zwischen Prüfung und Sperre).
 var feedBeforeLock func(id string)
 
+// feedAfterCheck: nur für Tests (Wettlauf zwischen Prüfung und Schreiben des Dienstes).
+var feedAfterCheck func(id string)
+
+// feedGuardErr übersetzt die Ablehnung des Datenbank-Auslösers pdh_guest_parent_guard (P0423: Vorgang
+// inzwischen archiviert) in errFeedArchivedNow.
+func feedGuardErr(err error) error {
+	if err == nil {
+		return nil
+	}
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) && pe.Code == "P0423" {
+		return errFeedArchivedNow
+	}
+	if strings.Contains(err.Error(), "SQLSTATE P0423") {
+		return errFeedArchivedNow
+	}
+	return err
+}
+
 // feedRecheck: Stand des Vorgangs unmittelbar vor einem Dienstaufruf (Maßnahme, Ticket-Kommentar) noch
 // einmal lesen. Die Dienste schreiben in eigenen Transaktionen und lassen sich nicht unter die Sperre
-// von feedLocked stellen; das Fenster bis zum Schreiben bleibt klein, aber nicht null.
+// von feedLocked stellen. Für Meldungen von Gästen schließt der Auslöser pdh_guest_parent_guard die
+// Lücke: Er sperrt die Zeile des Vorgangs in der Transaktion des Schreibens und lehnt einen
+// archivierten Vorgang ab (feedGuardErr). Für Angemeldete bleibt das Fenster klein, aber nicht null.
 func (h *Handler) feedRecheck(ctx context.Context, k workKind, id string) error {
 	if feedBeforeLock != nil {
 		feedBeforeLock(id)
@@ -335,6 +365,9 @@ func (h *Handler) feedRecheck(ctx context.Context, k workKind, id string) error 
 		return errFeedArchivedNow
 	case !workStatusOpen(k, status):
 		return errFeedClosedNow
+	}
+	if feedAfterCheck != nil {
+		feedAfterCheck(id)
 	}
 	return nil
 }

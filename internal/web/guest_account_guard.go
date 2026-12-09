@@ -27,7 +27,7 @@ func pathNamesGuestAccount(p string) bool {
 	for i, s := range segs {
 		if s == pdhGuestUserID && i > 0 {
 			switch segs[i-1] {
-			case "users", "user", "people", "persons", "accounts":
+			case "users", "user", "people", "persons", "person", "accounts", "account", "benutzer", "personen", "konten", "staff", "employees":
 				return true
 			}
 		}
