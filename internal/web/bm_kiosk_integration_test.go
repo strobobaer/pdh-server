@@ -28,6 +28,7 @@ func newBMKEnv(t *testing.T) *bmkEnv {
 	b.h.infra = infrastructure.NewService(infrastructure.NewRepository(b.e.pool))
 	k.orderer = b.e.user("bmord", b.role, false)
 	b.e.grant(k.orderer, "bm.order", b.deptA, true)
+	b.e.grant(k.orderer, "bm.issue", b.deptA, true) // für andere reservieren nur mit Ausgaberecht an der Stelle
 	k.approver = b.e.user("bmapp", b.role, false)
 	b.e.grant(k.approver, "bm.approve", b.deptA, true)
 	b.e.warm()
@@ -137,7 +138,10 @@ func TestBMKioskReservationCancelAndRights(t *testing.T) {
 	if rec := k.cancel(k.issuer, rid); rec.Code != http.StatusForbidden || k.status(rid) != "open" {
 		t.Errorf("Stornieren ohne bm.approve: HTTP %d Status %s", rec.Code, k.status(rid))
 	}
-	if rec := k.cancel(k.orderer, rid); rec.Code != http.StatusForbidden || k.status(rid) != "open" {
+	third := k.e.user("bmthird", k.role, false) // bm.order, hat sie aber weder angelegt noch ist sie für ihn
+	k.e.grant(third, "bm.order", k.deptA, true)
+	k.e.warm()
+	if rec := k.cancel(third, rid); rec.Code != http.StatusForbidden || k.status(rid) != "open" {
 		t.Errorf("fremde Reservierung mit bm.order storniert: HTTP %d Status %s", rec.Code, k.status(rid))
 	}
 	if msg, er := redirectMsg(t, k.cancel(k.approver, rid)); er != "" || !strings.Contains(msg, "storniert") {

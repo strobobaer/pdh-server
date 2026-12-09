@@ -150,27 +150,32 @@ func (s *Service) BMReserve(ctx context.Context, items []BMItem, personID string
 		if !active {
 			return nil, fail(errors.New("Das Teil ist nicht mehr aktiv"))
 		}
-		book, err := bmPickNode(ctx, tx, "out", it.NodeID, it.PartID, "", it.BookNodeID, it.Qty)
+		allocs, err := bmPickNodes(ctx, tx, bmPick{Mode: "out", Point: it.NodeID, Part: it.PartID, Requested: it.BookNodeID, Qty: it.Qty})
 		if err != nil {
 			return nil, fail(err)
 		}
-		if busy, err := lockedTx(ctx, tx, book); err != nil {
-			return nil, err
-		} else if busy {
-			return nil, fail(errors.New("dieser Lagerort ist aktuell durch eine laufende Inventur gesperrt"))
+		for _, a := range allocs { // je Ort eine Reservierung (die Menge kann auf mehrere Orte verteilt sein)
+			book := a.Node
+			if busy, err := lockedTx(ctx, tx, book); err != nil {
+				return nil, err
+			} else if busy {
+				return nil, fail(errors.New("dieser Lagerort ist aktuell durch eine laufende Inventur gesperrt"))
+			}
+			var id string
+			if err := tx.QueryRow(ctx, `INSERT INTO bm_reservations (part_id, storage_node_id, book_node_id, person_id, qty, pickup_on, created_by)
+				VALUES ($1, $2, $3, $4, $5, $6::date, $7) RETURNING id::text`, it.PartID, it.NodeID, book, personID, a.Qty, pickupOn.Format("2006-01-02"), actor).Scan(&id); err != nil {
+				return nil, err
+			}
+			m := &StockMovement{PartID: it.PartID, Type: MovementReserve, Qty: a.Qty, StorageNodeID: book, CreatedBy: actor,
+				NoNegative: true, ReservationID: id, Reference: "Reservierung für " + personName}
+			if err := bookTx(ctx, tx, m); err != nil {
+				return nil, fail(err)
+			}
+			if ids[i] == "" {
+				ids[i] = id
+			}
+			moves = append(moves, m)
 		}
-		var id string
-		if err := tx.QueryRow(ctx, `INSERT INTO bm_reservations (part_id, storage_node_id, book_node_id, person_id, qty, pickup_on, created_by)
-			VALUES ($1, $2, $3, $4, $5, $6::date, $7) RETURNING id::text`, it.PartID, it.NodeID, book, personID, it.Qty, pickupOn.Format("2006-01-02"), actor).Scan(&id); err != nil {
-			return nil, err
-		}
-		m := &StockMovement{PartID: it.PartID, Type: MovementReserve, Qty: it.Qty, StorageNodeID: book, CreatedBy: actor,
-			NoNegative: true, ReservationID: id, Reference: "Reservierung für " + personName}
-		if err := bookTx(ctx, tx, m); err != nil {
-			return nil, fail(err)
-		}
-		ids[i] = id
-		moves = append(moves, m)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
@@ -245,7 +250,7 @@ func (s *Service) BMCloseReservation(ctx context.Context, id, status, actor stri
 // verfallenen Reservierungen; der erste Fehler eines Einzelfalls wird gemeldet, der Lauf geht weiter.
 func (s *Service) BMExpireReservations(ctx context.Context, before time.Time) (int, error) {
 	rows, err := s.repo.db.Query(ctx, `SELECT id::text, created_by::text FROM bm_reservations
-		WHERE status = 'open' AND pickup_on < $1::date ORDER BY pickup_on LIMIT 500`, before.Format("2006-01-02"))
+		WHERE status = 'open' AND pickup_on < $1::date ORDER BY expire_failed_at NULLS FIRST, pickup_on, id LIMIT 500`, before.Format("2006-01-02"))
 	if err != nil {
 		return 0, err
 	}
@@ -267,8 +272,12 @@ func (s *Service) BMExpireReservations(ctx context.Context, before time.Time) (i
 	var first error
 	for _, x := range list {
 		ok, err := s.BMCloseReservation(ctx, x.id, "expired", x.by)
-		if err != nil && first == nil {
-			first = err
+		if err != nil {
+			if first == nil {
+				first = err
+			}
+			// nicht jedes Mal bei denselben hängen: der fehlgeschlagene kommt im nächsten Lauf nach den anderen
+			_, _ = s.repo.db.Exec(ctx, `UPDATE bm_reservations SET expire_failed_at = NOW() WHERE id = $1::uuid AND status = 'open'`, x.id)
 		}
 		if ok {
 			n++

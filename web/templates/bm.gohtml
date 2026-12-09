@@ -153,7 +153,7 @@
     <input type="hidden" name="tab" value="start">
     <label>{{t "Ausgabestelle"}}
       <select class="form-input bmk-in" name="stelle" data-bmk-stelle onchange="this.form.submit()"><option value="">{{t "wählen…"}}</option>{{range .Stellen}}<option value="{{.Value}}"{{if eq .Value $.Stelle}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
-    <noscript><button class="btn" type="submit">{{t "Übernehmen"}}</button></noscript>
+    <button class="btn" type="submit" data-bmk-apply hidden>{{t "Übernehmen"}}</button><noscript><button class="btn" type="submit">{{t "Übernehmen"}}</button></noscript>
   </form>
   <h2 class="bmk-h">{{t "Was möchtest du tun?"}}</h2>
   {{if .Stelle}}
@@ -244,7 +244,7 @@
     <input type="hidden" name="stelle" value="{{.Stelle}}">{{if .Person}}<input type="hidden" name="person" value="{{.Person}}">{{end}}
     {{range $k.Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
     {{if eq $k.Mode "ausgabe"}}<input type="hidden" name="anlage" value="{{$k.Anlage}}"><input type="hidden" name="kst" value="{{$k.CostID}}">
-      {{if $k.PickReservations}}<h3 class="bmk-h">{{t "Reserviert für diese Person"}}</h3>{{end}}{{range $k.PickReservations}}<label class="bmk-pick"><input type="checkbox" name="res_{{.ID}}" value="1" checked> {{t "Abholen"}}: {{.Qty}} {{.Unit}} {{.Part}} <span class="muted">({{t "Abholung am"}} {{.Pickup}})</span></label>{{end}}{{end}}
+      {{if $k.PickReservations}}<h3 class="bmk-h">{{t "Reserviert für diese Person"}}</h3>{{end}}{{range $k.PickReservations}}<label class="bmk-pick"><input type="checkbox" name="res_{{.ID}}" value="1"{{if .Checked}} checked{{end}}> {{t "Abholen"}}: {{.Qty}} {{.Unit}} {{.Part}} <span class="muted">({{t "Abholung am"}} {{.Pickup}})</span></label>{{end}}{{end}}
     {{if eq $k.Mode "reservierung"}}<label class="bmk-date">{{t "Abholung am"}} <input class="form-input bmk-in" type="date" name="abholung" value="{{$k.Pickup}}" min="{{$k.PickupMin}}" max="{{$k.PickupMax}}" required></label>
       <p class="muted">{{t "Die Menge wird sofort reserviert. Nicht abgeholte Reservierungen verfallen nach %d Tagen." $k.ExpireDays}}</p>{{end}}
     {{if ne $k.Mode "rueckgabe"}}<label class="bmk-note">{{t "Notiz (freiwillig)"}} <input class="form-input bmk-in" name="notes" maxlength="500"></label>{{end}}
@@ -300,4 +300,4 @@
   {{template "bm-place" $t}}
 </div>
 {{end}}
-{{define "bm-place"}}{{if .Places}}<select class="form-input bmk-in bmk-place" name="n_{{.ID}}" aria-label="{{t "Lagerort"}} {{.Name}}">{{if .Auto}}<option value="">{{t "automatisch (Ort der letzten Ausgabe)"}}</option>{{end}}{{range .Places}}<option value="{{.ID}}"{{if .Sel}} selected{{end}}>{{.Label}} ({{.Qty}})</option>{{end}}</select>{{end}}{{end}}
+{{define "bm-place"}}{{if .Places}}<select class="form-input bmk-in bmk-place" name="n_{{.ID}}" aria-label="{{t "Lagerort"}} {{.Name}}"><option value="">{{if .Auto}}{{t "automatisch (Ort der letzten Ausgabe)"}}{{else}}{{t "automatisch (größter Bestand, bei Bedarf mehrere Orte)"}}{{end}}</option>{{range .Places}}<option value="{{.ID}}"{{if .Sel}} selected{{end}}>{{.Label}} ({{.Qty}})</option>{{end}}</select>{{end}}{{end}}

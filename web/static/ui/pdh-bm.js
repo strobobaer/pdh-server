@@ -1,8 +1,9 @@
 /* Betriebsmittelausgabe im Kiosk-Stil (0.82.140, bm.gohtml, pdh-bm.css). Nur Verbesserungen: ohne dieses
    Skript arbeiten alle Schritte mit Formularen (Mengen tippen, „Weiter“, „Buchen“). Mit Skript: Antippen
    einer Kachel legt 1 in den Korb, „–/+“ ändern die Menge, der Korb zählt mit, das Suchfeld filtert (Scanner:
-   Enter wählt den einzigen Treffer), die Ausgabestelle wird je Gerät gemerkt, die Bestätigung springt nach
-   8 Sekunden zurück, Esc geht einen Schritt zurück. Texte kommen als data-Attribute aus der Vorlage. */
+   Enter wählt den einzigen Treffer), die Ausgabestelle wird je Gerät vorbelegt (nie von selbst gewählt), die
+   Bestätigung springt nach 8 Sekunden zurück, Esc (außerhalb von Feldern) geht einen Schritt zurück,
+   angekreuzte Abholungen stehen in der Zusammenfassung. */
 (function () {
   'use strict';
   var root = document.getElementById('bmk');
@@ -23,9 +24,9 @@
     try {
       var stored = localStorage.getItem(KEY);
       if (!sel.value && stored && Array.prototype.some.call(sel.options, function (o) { return o.value === stored; })) {
-        sel.value = stored;
-        sel.form.submit();
-        return;
+        sel.value = stored; // nur vorbelegen, nie von selbst absenden (der Benutzer bestätigt mit „Übernehmen“)
+        var ap = root.querySelector('[data-bmk-apply]');
+        if (ap) ap.hidden = false;
       }
     } catch (e) { /* kein Speicher: egal */ }
     sel.addEventListener('change', function () {
@@ -100,6 +101,24 @@
     setTimeout(function () { window.location.href = done.getAttribute('data-next') || '/bm'; }, 8000);
   }
 
+  // Abholungen (Schritt 3): angekreuzte Reservierungen stehen in der Zusammenfassung
+  var sumList = root.querySelector('.bmk-sum ul');
+  Array.prototype.forEach.call(root.querySelectorAll('.bmk-pick input[type=checkbox]'), function (cb) {
+    var li = null;
+    var sync = function () {
+      if (cb.checked && !li && sumList) {
+        li = document.createElement('li');
+        li.textContent = cb.parentNode.textContent.replace(/\s+/g, ' ').trim();
+        sumList.appendChild(li);
+      } else if (!cb.checked && li) {
+        li.remove();
+        li = null;
+      }
+    };
+    cb.addEventListener('change', sync);
+    sync();
+  });
+
   // Abbrechen leert den Korb nach Rückfrage
   var cancel = root.querySelector('[data-bmk-cancel]');
   if (cancel) {
@@ -112,7 +131,7 @@
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape' || e.defaultPrevented) return;
     var a = e.target && e.target.tagName;
-    if (a === 'SELECT') return;
+    if (a === 'SELECT' || a === 'INPUT' || a === 'TEXTAREA') return; // Esc in einem Feld gehört dem Feld
     var back = root.querySelector('[data-bmk-back]');
     if (back) window.location.href = back.getAttribute('href');
   });

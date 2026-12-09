@@ -1,4 +1,7 @@
 {
+ "Die Ausgabestelle hat noch offene Reservierungen. Bitte erst abholen oder stornieren.": "The pickup point still has open reservations. Please collect or cancel them first.",
+ "Die Kostenstelle gibt es nicht.": "The cost center does not exist.",
+ "automatisch (größter Bestand, bei Bedarf mehrere Orte)": "automatic (largest stock, several places if needed)",
  "Eine Ausgabestelle muss ein Lagerort sein (kein Regal, Fach oder Platz).": "A pickup point must be a storage location (not a rack, shelf or bin).",
  "Eine Ausgabestelle ist ein Lagerort. Ihr Bestand umfasst alle Regale, Fächer und Plätze darunter.": "A pickup point is a storage location. Its stock includes all racks, shelves and bins below it.",
  "kein Lagerort – bitte umstellen": "not a storage location – please change",

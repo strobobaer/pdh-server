@@ -59,7 +59,7 @@ type bmKHidden struct{ Name, Value string }
 
 type bmKRes struct {
 	ID, Person, Part, Qty, Unit, Pickup, Stelle string
-	Mine, CanCancel, Open                       bool
+	Mine, CanCancel, Open, Checked              bool // Checked: Abholung vorher angekreuzt (nach einem Fehler), sonst nie vorab
 }
 
 type bmKPerson struct{ Name, Href string }
@@ -214,6 +214,10 @@ func (h *Handler) bmKioskLoad(r *http.Request, d *BMData, canIssue, canOrder boo
 		k.Mode = ""
 	}
 	k.ModeLabel = bmModes[k.Mode]
+	if k.Mode != "" { // Unterorte ohne Recht zählen nicht (Bestand, Ortswahl, Buchung)
+		h.bmScope(r, d.Stelle, bmKioskPerm(k.Mode))
+		ctx = r.Context()
+	}
 	k.Step = "1"
 	switch q.Get("step") {
 	case "2", "3", "done":
@@ -255,16 +259,19 @@ func (h *Handler) bmKioskStep1(r *http.Request, d *BMData, k *bmKiosk, fail func
 		return
 	}
 	actor, _ := h.bmActor(r)
+	approve := h.hasPermRec(r, "bm.approve", "storage", d.Stelle)
+	// Reservierungen mit Namen sehen nur Berechtigte (Ausgabe oder Freigabe an der Stelle), sonst nur die eigenen
+	seeAll := approve || h.hasPermRec(r, "bm.issue", "storage", d.Stelle)
 	rows, err := h.db.Query(r.Context(), `SELECT b.id::text, b.person_id::text, TRIM(u.first_name || ' ' || u.last_name), sp.part_number || ' · ' || sp.name,
 			b.qty::float8, COALESCE(sp.unit, ''), b.pickup_on
 		FROM bm_reservations b JOIN spare_parts sp ON sp.id = b.part_id JOIN users u ON u.id = b.person_id
-		WHERE b.status = 'open' AND b.storage_node_id = $1::uuid ORDER BY b.pickup_on, u.last_name LIMIT 200`, d.Stelle)
+		WHERE b.status = 'open' AND b.storage_node_id = $1::uuid AND ($2::bool OR b.person_id = NULLIF($3, '')::uuid OR b.created_by = NULLIF($3, '')::uuid)
+		ORDER BY b.pickup_on, u.last_name LIMIT 200`, d.Stelle, seeAll, actor)
 	if err != nil {
 		fail("reservierungen laden", err)
 		return
 	}
 	defer rows.Close()
-	approve := h.hasPermRec(r, "bm.approve", "storage", d.Stelle)
 	for rows.Next() {
 		var x bmKRes
 		var pid string
@@ -284,6 +291,7 @@ func (h *Handler) bmKioskStep1(r *http.Request, d *BMData, k *bmKiosk, fail func
 func (h *Handler) bmKioskStep2(r *http.Request, d *BMData, k *bmKiosk, fail func(string, error)) {
 	ctx := r.Context()
 	if k.Mode == "rueckgabe" {
+		bmPersonLinks(d, k, r.URL.Query()) // Namenssuche: Treffer zum Auswählen
 		if d.Person != "" {
 			held, err := h.bmReturnRows(r, d.Person, d.Stelle)
 			if err != nil {
@@ -314,7 +322,7 @@ func (h *Handler) bmKioskStep2(r *http.Request, d *BMData, k *bmKiosk, fail func
 		cond = ` AND (sp.part_number ILIKE $2 OR sp.name ILIKE $2)`
 	}
 	// Bestand der Ausgabestelle = Lagerort samt allen Unterorten (Regal, Fach, Platz)
-	rows, err := h.db.Query(ctx, bmSubSQL+`
+	rows, err := h.db.Query(ctx, inventory.BMSubtree(ctx)+`
 		SELECT id, part_number, name, unit, price, qty, returnable, descr, freq FROM (
 		SELECT sp.id::text AS id, sp.part_number, sp.name, COALESCE(sp.unit, '') AS unit, sp.price::float8 AS price,
 			COALESCE((SELECT SUM(s.qty) FROM spare_part_stock s WHERE s.part_id = sp.id AND s.storage_node_id IN (SELECT id FROM sub)), 0)::float8 AS qty,
@@ -373,12 +381,6 @@ func (h *Handler) bmKioskStep2(r *http.Request, d *BMData, k *bmKiosk, fail func
 	sort.Slice(k.Hidden, func(i, j int) bool { return k.Hidden[i].Name < k.Hidden[j].Name })
 }
 
-// bmSubSQL: Lagerort ($1) samt aller aktiven Unterorte als „sub“ (id, Tiefe).
-const bmSubSQL = `WITH RECURSIVE sub AS (
-		SELECT id, 0 AS d FROM storage_nodes WHERE id = $1::uuid
-		UNION ALL
-		SELECT c.id, sub.d + 1 FROM storage_nodes c JOIN sub ON c.parent_id = sub.id WHERE c.active AND sub.d < 50)`
-
 // bmKioskPlaces füllt bei Artikeln mit Bestand an mehreren Orten unter der Ausgabestelle die Ortsauswahl.
 // Ausgabe und Reservierung: der Ort mit dem meisten Bestand ist vorgewählt (oder die frühere Wahl sel);
 // Rückgabe (auto): „automatisch“ = Ort der letzten Ausgabe. Gibt zurück, für welche Felder „n_<Teil>“ eine Auswahl erscheint.
@@ -391,7 +393,7 @@ func (h *Handler) bmKioskPlaces(ctx context.Context, point string, tiles []*bmKT
 	for _, t := range tiles {
 		ids = append(ids, t.ID)
 	}
-	nrows, err := h.db.Query(ctx, bmSubSQL+` SELECT id::text, COALESCE(parent_id::text, ''), name::text FROM storage_nodes WHERE id IN (SELECT id FROM sub)`, point)
+	nrows, err := h.db.Query(ctx, inventory.BMSubtree(ctx)+` SELECT id::text, COALESCE(parent_id::text, ''), name::text FROM storage_nodes WHERE id IN (SELECT id FROM sub)`, point)
 	if err != nil {
 		fail("lagerorte laden", err)
 		return placed
@@ -415,7 +417,7 @@ func (h *Handler) bmKioskPlaces(ctx context.Context, point string, tiles []*bmKT
 		}
 		return strings.Join(parts, " › ")
 	}
-	srows, err := h.db.Query(ctx, bmSubSQL+` SELECT s.part_id::text, s.storage_node_id::text, s.qty::float8 FROM spare_part_stock s
+	srows, err := h.db.Query(ctx, inventory.BMSubtree(ctx)+` SELECT s.part_id::text, s.storage_node_id::text, s.qty::float8 FROM spare_part_stock s
 		WHERE s.part_id = ANY($2::uuid[]) AND s.storage_node_id IN (SELECT id FROM sub) AND s.qty > 0 ORDER BY s.qty DESC, s.storage_node_id`, point, ids)
 	if err != nil {
 		fail("bestand der orte laden", err)
@@ -436,14 +438,10 @@ func (h *Handler) bmKioskPlaces(ctx context.Context, point string, tiles []*bmKT
 		if len(pl) < 2 || placed[key] {
 			continue
 		}
-		picked := false
 		for i := range pl {
 			if sel[key] == pl[i].ID {
-				pl[i].Sel, picked = true, true
+				pl[i].Sel = true
 			}
-		}
-		if !picked && !auto {
-			pl[0].Sel = true
 		}
 		t.Places, t.Auto = pl, auto
 		placed[key] = true
@@ -520,6 +518,18 @@ func (h *Handler) bmKioskStep3(r *http.Request, d *BMData, k *bmKiosk, fail func
 			_ = h.db.QueryRow(ctx, `SELECT COALESCE(cost_center_id::text, ''), COALESCE(infrastructure_id::text, '') FROM bm_issues
 				WHERE person_id = $1::uuid AND kind = 'issue' ORDER BY created_at DESC LIMIT 1`, d.Person).Scan(&k.Kst, &k.Anlage)
 		}
+		if isUUIDString(k.Anlage) { // nur eine Anlage, die die Person sehen darf (Adresse oder letzte Ausgabe)
+			seen := false
+			for _, a := range d.Anlagen {
+				if a.Value == k.Anlage {
+					seen = true
+					break
+				}
+			}
+			if !seen {
+				k.Anlage = ""
+			}
+		}
 		if isUUIDString(k.Anlage) {
 			if cc, err := h.inv.InfraCostCenter(ctx, k.Anlage); err != nil {
 				fail("kostenstelle der anlage", err)
@@ -551,7 +561,12 @@ func (h *Handler) bmKioskStep3(r *http.Request, d *BMData, k *bmKiosk, fail func
 			k.Pickup = today.AddDate(0, 0, 1).Format("2006-01-02")
 		}
 	}
-	// Personensuche: Treffer mit Adresse (Korb und Auswahl bleiben erhalten)
+	bmPersonLinks(d, k, q)
+}
+
+// bmPersonLinks: Treffer der Namenssuche mit Adresse (Korb und Auswahl bleiben erhalten); in Schritt 2 der
+// Rückgabe und in Schritt 3.
+func bmPersonLinks(d *BMData, k *bmKiosk, q url.Values) {
 	for _, p := range d.Persons {
 		k.PersonLinks = append(k.PersonLinks, bmKPerson{Name: p.Name, Href: bmKioskURL(q, map[string]string{"person": p.ID, "q": ""})})
 	}
@@ -576,6 +591,7 @@ func (h *Handler) bmKioskPickList(r *http.Request, d *BMData, k *bmKiosk, fail f
 			return
 		}
 		x.Qty, x.Pickup = formatQty(qty), on.Format("02.01.2006")
+		x.Checked = r.URL.Query().Get("res_"+x.ID) != ""
 		k.PickReservations = append(k.PickReservations, x)
 	}
 }
@@ -651,6 +667,9 @@ func (h *Handler) bmPickItems(r *http.Request, node, person string) ([]inventory
 		if res == nil || res.Status != "open" || res.NodeID != node || res.PersonID != person {
 			return nil, errors.New("Die Reservierung gibt es nicht mehr oder gehört einer anderen Person")
 		}
+		if res.BookNodeID != node && !h.hasPermRec(r, "bm.issue", "storage", res.BookNodeID) { // Ort der Reservierung: Recht dort nötig
+			return nil, errors.New("Für den Lagerort dieser Reservierung fehlt das Recht zum Ausgeben")
+		}
 		items = append(items, inventory.BMItem{PartID: res.PartID, NodeID: node, Qty: res.Qty, ReservationID: res.ID})
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].ReservationID < items[j].ReservationID })
@@ -667,6 +686,9 @@ func (h *Handler) BMReserveWeb(w http.ResponseWriter, r *http.Request) {
 	lang := h.requestLang(r)
 	person := strings.ToLower(strings.TrimSpace(r.FormValue("person")))
 	if u := getUser(r); u != nil && u.IsSystemUser && actor != u.ID {
+		person = actor
+	}
+	if person != actor && !h.hasPermRec(r, "bm.issue", "storage", node) { // für andere nur mit Ausgaberecht an der Stelle
 		person = actor
 	}
 	fail := func(err error) { bmBack(w, r, keep, "", err) }
@@ -725,8 +747,12 @@ func (h *Handler) BMReservationCancelWeb(w http.ResponseWriter, r *http.Request)
 		http.Error(w, "Die Reservierung gibt es nicht.", http.StatusNotFound)
 		return
 	}
-	mine := res.PersonID == actor && h.hasPermRec(r, "bm.order", "storage", res.NodeID)
-	if !mine && (bmIsTerminal(r) || !h.hasPermRec(r, "bm.approve", "storage", res.NodeID)) {
+	// die Person selbst oder wer die Reservierung angelegt hat (bm.order), sonst bm.approve – jeweils auch am Ort der Buchung
+	atBook := func(perm string) bool {
+		return h.hasPermRec(r, perm, "storage", res.NodeID) && (res.BookNodeID == res.NodeID || h.hasPermRec(r, perm, "storage", res.BookNodeID))
+	}
+	mine := (res.PersonID == actor || res.CreatedBy == actor) && atBook("bm.order")
+	if !mine && (bmIsTerminal(r) || !atBook("bm.approve")) {
 		http.Error(w, "Keine Berechtigung.", http.StatusForbidden)
 		return
 	}

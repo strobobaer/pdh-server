@@ -11,6 +11,8 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+
+	"pdh/internal/modules/inventory"
 )
 
 // Betriebsmittel-Lager (0.82.136, Teil 2): ein kleines Lager in der Abteilung des Terminals mit
@@ -201,7 +203,7 @@ func (h *Handler) bmExtraLoad(r *http.Request, d *BMData, fail func(string, erro
 // bmLevels: Mindest- und Höchstbestand je Artikel am Terminal-Lager, mit dem Bestand und dem Zustand
 // (low = unter Minimum, high = über Maximum, ok).
 func (h *Handler) bmLevels(ctx context.Context, node string) ([]bmLevelRow, error) {
-	rows, err := h.db.Query(ctx, bmSubSQL+` SELECT sp.id::text, sp.part_number, sp.name, COALESCE(sp.unit, ''), l.min_qty::float8, l.max_qty::float8,
+	rows, err := h.db.Query(ctx, inventory.BMSubtree(ctx)+` SELECT sp.id::text, sp.part_number, sp.name, COALESCE(sp.unit, ''), l.min_qty::float8, l.max_qty::float8,
 			COALESCE((SELECT SUM(s.qty) FROM spare_part_stock s WHERE s.part_id = l.part_id AND s.storage_node_id IN (SELECT id FROM sub)), 0)::float8
 		FROM storage_part_levels l JOIN spare_parts sp ON sp.id = l.part_id
 		WHERE l.storage_node_id = $1::uuid ORDER BY sp.name LIMIT 500`, node)

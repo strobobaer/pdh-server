@@ -2751,7 +2751,21 @@ und 3 drückt bis auf Weiteres der Anwender.
     beides `ErrBMNoCostCenter`) – im Dienst, also auch für die Schnittstelle. Offen: Merge,
     Testverbund, Browserprüfung, 10.10.0.202 (Anwender, mit Sicherung). Bekannt: Abholen nimmt die ganze
     reservierte Menge (Rest geht frei); Verfall zählt ab Abholtag; ein Migration-274-Zusammenstoß mit
-    anderen Sitzungen (Sicht `spare_part_reservations`) beim Merge prüfen.Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
+    anderen Sitzungen (Sicht `spare_part_reservations`) beim Merge prüfen.
+    **Nacharbeit der Schlussprüfung (Rechte am buchenden Unterort):** Ausgabestelle = aktiver Lagerort, Bestand =
+    Lagerort samt aktiver Unterorte (`inventory.BMSubtree`); Orte, an denen die Person das Recht nicht hat
+    (`hasPermRec` am Ort, `bm_nodes.go` `bmExcluded`/`bmScope`, Ausschlussliste per `inventory.WithBMExcluded`),
+    zählen weder zum Bestand noch zur Auswahl und werden beim Buchen, Reservieren, Abholen und Stornieren
+    nie genommen. Mengen werden auf mehrere Orte verteilt (`bmPickNodes`, je Ort eine Buchung bzw.
+    Reservierung, Reservierungen tragen `book_node_id`); Rückgabeort nach Person, Teil, Ausgabestelle und
+    Kostenstelle/Anlage. Migration 274: FK `RESTRICT`, `expire_failed_at` (Verfall hängt nicht an denselben
+    500), Terminal-Lager werden mit verschoben (gleiche Abteilung, aktiv), ganze Datei zweimal ausführbar
+    (`TestBMFix1MigrationWholeTwiceAndGuards`). Entscheidungen: Reservierungen der Art `bm` bleiben in den
+    Summen der Sicht, nicht in der Liste je Reservierung; die Kostenstellenliste bleibt für Inhaber von
+    `bm.issue` sichtbar (es gibt kein Lese-Recht, wie `time_list.go`); die Reiter-Optik bleibt in
+    `pdh-bm.css`, weil nur diese Seite sie nutzt. Tests: `bm_fix1_integration_test.go`.
+
+Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
 
 ## Sprache

@@ -71,3 +71,15 @@ nav.tabs .tab.active{border-color:var(--accent);background:var(--info-soft);font
   .bmk-btn{padding:0 var(--sp-4)}
   .bmk-search{flex-direction:column}
 }
+/* sehr schmal (320 px, auch bei 110–130 % Größe): eine Spalte, Tippflächen mindestens 44 px, die Menge bleibt mit
+   mindestens drei Ziffern lesbar */
+@media (max-width:430px){
+  .bmk-grid{grid-template-columns:minmax(0,1fr)}
+  .bmk-qty .bmk-in{min-width:5ch}
+  .bmk-step{min-width:48px}
+  .bmk-in,.bmk-btn{font-size:var(--fs-md)}
+  .bmk-btn{padding:0 var(--sp-3)}
+  .bmk-go{min-width:0;flex-basis:100%}
+  .bmk-actions>.bmk-btn{flex:1}
+  .bmk-mode{min-height:96px;padding:var(--sp-4)}
+}

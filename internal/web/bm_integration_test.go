@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"pdh/internal/core/infrastructure"
 	"pdh/internal/core/users"
 	"pdh/internal/modules/inventory"
 )
@@ -56,7 +57,7 @@ func newBMEnv(t *testing.T) *bmEnv {
 	b.partCons = e.id(`INSERT INTO spare_parts (part_number, name, unit, price, returnable, created_by) VALUES ('BMC-'||$1::text, 'Handschuh', 'Paar', 1.00, false, $2::uuid) RETURNING id::text`, e.sfx, b.boss)
 	b.kst = e.id(`INSERT INTO cost_centers (number, name, created_by) VALUES ('BM'||$1::text, 'BM Test', $2::uuid) RETURNING id::text`, e.sfx, b.boss)
 	b.inv = inventory.NewService(inventory.NewRepository(e.pool))
-	b.h = &Handler{db: e.pool, rbac: e.rb, inv: b.inv}
+	b.h = &Handler{db: e.pool, rbac: e.rb, inv: b.inv, infra: infrastructure.NewService(infrastructure.NewRepository(e.pool))}
 	for _, p := range []string{b.partRet, b.partCons} {
 		for _, n := range []string{b.pointA, b.pointB, b.plain} {
 			_, err := b.inv.Book(e.ctx, &inventory.BookMovementInput{PartID: p, Type: inventory.MovementIn, Qty: 10, StorageNodeID: n, Reference: "BM-Start"}, b.boss)
