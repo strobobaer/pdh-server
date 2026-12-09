@@ -12,6 +12,7 @@
 {{else}}
 <form class="tt-filter" hx-get="{{.BaseURL}}" hx-target="closest .tt-wrap" hx-swap="innerHTML" hx-trigger="change, submit">
   <input type="hidden" name="filtered" value="1">
+  {{if .Range}}<input type="hidden" name="range" value="{{.Range}}">{{end}}
   <div class="tt-presets" role="group" aria-label="{{t "Zeitraum"}}">
     <button type="button" class="btn btn-small{{if eq .Range "month"}} tt-on{{end}}" hx-get="{{.BaseURL}}?range=month{{if .ShowSubtree}}{{if .Subtree}}&children=1{{else}}&filtered=1{{end}}{{end}}" hx-target="closest .tt-wrap" hx-swap="innerHTML"{{if eq .Range "month"}} aria-pressed="true"{{end}}>{{t "Dieser Monat"}}</button>
     <button type="button" class="btn btn-small{{if eq .Range "year"}} tt-on{{end}}" hx-get="{{.BaseURL}}?range=year{{if .ShowSubtree}}{{if .Subtree}}&children=1{{else}}&filtered=1{{end}}{{end}}" hx-target="closest .tt-wrap" hx-swap="innerHTML"{{if eq .Range "year"}} aria-pressed="true"{{end}}>{{t "Dieses Jahr"}}</button>
@@ -21,10 +22,10 @@
   <label class="tt-lbl">{{t "Bis"}} <input type="date" name="bis" class="form-input" value="{{.To}}"></label>
   {{if .ShowSubtree}}<label class="tt-lbl"><input type="checkbox" name="children" value="1"{{if .Subtree}} checked{{end}}> <i class="ti ti-subtask" aria-hidden="true"></i> {{t "Unteranlagen einbeziehen"}}</label>{{end}}
 </form>
-{{if or .Count .Running .Pending .Rows}}
+{{if or .HasData .Rows}}
 <div class="tt-head" role="status">
   <div class="tt-sum"><span class="tt-big">{{.TotalStr}}</span><span class="tt-cap">{{t "Summe gesamt"}}</span></div>
-  <div class="tt-meta">{{t "%d Buchungen" .Count}} · {{t "%d Personen" .People}}{{with .FirstLast}} · {{.}}{{end}}</div>
+  {{if not .Limited}}<div class="tt-meta">{{t "%d Buchungen" .Count}} · {{t "%d Personen" .People}}{{with .FirstLast}} · {{.}}{{end}}</div>{{end}}
 </div>
 {{if or .Running .Pending}}<p class="tt-hint">+ {{if .Running}}{{t "%d laufend" .Running}}{{end}}{{if and .Running .Pending}} · {{end}}{{if .Pending}}{{t "%d unbestätigt (nicht in der Summe)" .Pending}}{{end}}</p>{{end}}
 {{if .Months}}

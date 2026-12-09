@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/modules/timetracking"
 )
@@ -231,6 +232,13 @@ type timeKindSum struct {
 	Pct        int
 }
 
+// timeQuerier: Pool oder Transaktion – die Abfragen des Bausteins laufen in einer Transaktion
+// (REPEATABLE READ), damit Summe, Monate, Ziele und Personen denselben Stand lesen.
+type timeQuerier interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
 // timeTargetSums: Summe und Aufschlüsselung (nur beendete, bestätigte Buchungen; laufende und
 // unbestätigte als Zähler).
 type timeTargetSums struct {
@@ -242,10 +250,10 @@ type timeTargetSums struct {
 }
 
 // loadTimeTargetSums: Summe, Zähler, je Monat und – bei Anlagen – je Ziel. Ohne Personensicht.
-func (h *Handler) loadTimeTargetSums(ctx context.Context, t timeTarget, conds []string, args []any) (timeTargetSums, error) {
+func (h *Handler) loadTimeTargetSums(ctx context.Context, q timeQuerier, t timeTarget, conds []string, args []any) (timeTargetSums, error) {
 	var s timeTargetSums
 	where := strings.Join(conds, " AND ")
-	err := h.db.QueryRow(ctx, `SELECT COALESCE(SUM(te.duration_min) FILTER (WHERE `+timeTargetDoneSQL+`), 0)::int,
+	err := q.QueryRow(ctx, `SELECT COALESCE(SUM(te.duration_min) FILTER (WHERE `+timeTargetDoneSQL+`), 0)::int,
 		COUNT(*) FILTER (WHERE `+timeTargetDoneSQL+`)::int,
 		COUNT(DISTINCT te.user_id) FILTER (WHERE `+timeTargetDoneSQL+`)::int,
 		MIN(te.started_at) FILTER (WHERE `+timeTargetDoneSQL+`), MAX(te.started_at) FILTER (WHERE `+timeTargetDoneSQL+`),
@@ -257,7 +265,7 @@ func (h *Handler) loadTimeTargetSums(ctx context.Context, t timeTarget, conds []
 		return s, err
 	}
 	margs := append(append([]any{}, args...), workLocation.String())
-	rows, err := h.db.Query(ctx, `SELECT to_char(te.started_at AT TIME ZONE $`+strconv.Itoa(len(margs))+`::text, 'YYYY-MM') AS m,
+	rows, err := q.Query(ctx, `SELECT to_char(te.started_at AT TIME ZONE $`+strconv.Itoa(len(margs))+`::text, 'YYYY-MM') AS m,
 		SUM(te.duration_min)::int FROM time_entries te WHERE `+where+` AND `+timeTargetDoneSQL+` GROUP BY m ORDER BY m`, margs...)
 	if err != nil {
 		return s, err
@@ -295,7 +303,7 @@ func (h *Handler) loadTimeTargetSums(ctx context.Context, t timeTarget, conds []
 	}
 	// nach Ziel: Arbeit an der Anlage | Vorgänge der Anlage | IT-Geräte an der Anlage – die Zeilen
 	// ergeben zusammen genau die Summe
-	trows, err := h.db.Query(ctx, `SELECT CASE WHEN te.target_kind = 'it_asset' THEN 'it' WHEN te.target_kind = 'plant' THEN 'plant' ELSE 'rec' END AS k,
+	trows, err := q.Query(ctx, `SELECT CASE WHEN te.target_kind = 'it_asset' THEN 'it' WHEN te.target_kind = 'plant' THEN 'plant' ELSE 'rec' END AS k,
 		SUM(te.duration_min)::int FROM time_entries te WHERE `+where+` AND `+timeTargetDoneSQL+` GROUP BY k`, args...)
 	if err != nil {
 		return s, err
@@ -338,6 +346,17 @@ func pctOf(n, max int) int {
 	return p
 }
 
+// timeTargetCounts: Zähler der Buchungen unter einer Bedingung (beendet und bestätigt, laufend, unbestätigt).
+type timeTargetCounts struct{ Done, Running, Pending int }
+
+func (h *Handler) loadTimeTargetCounts(ctx context.Context, q timeQuerier, conds []string, args []any) (c timeTargetCounts, err error) {
+	err = q.QueryRow(ctx, `SELECT COUNT(*) FILTER (WHERE `+timeTargetDoneSQL+`)::int,
+		COUNT(*) FILTER (WHERE te.ended_at IS NULL AND NOT te.pending)::int,
+		COUNT(*) FILTER (WHERE te.pending)::int
+		FROM time_entries te WHERE `+strings.Join(conds, " AND "), args...).Scan(&c.Done, &c.Running, &c.Pending)
+	return
+}
+
 // timePersonShare: Summe einer sichtbaren Person.
 type timePersonShare struct {
 	Name, Text string
@@ -346,7 +365,7 @@ type timePersonShare struct {
 
 // loadTimeTargetPeople: Summe je sichtbarer Person (nur mit Einzelrecht – der Aufrufer prüft
 // f.others()) und die Restsumme der nicht einsehbaren Personen: Gesamtsumme minus sichtbare.
-func (h *Handler) loadTimeTargetPeople(ctx context.Context, f timeFilter, t timeTarget, rg timeTargetRange, r *http.Request, total int) ([]timePersonShare, int, error) {
+func (h *Handler) loadTimeTargetPeople(ctx context.Context, q timeQuerier, f timeFilter, t timeTarget, rg timeTargetRange, r *http.Request, total int) ([]timePersonShare, int, error) {
 	var args []any
 	conds, err := h.timeTargetConds(ctx, r, t, &args)
 	if err != nil {
@@ -354,7 +373,7 @@ func (h *Handler) loadTimeTargetPeople(ctx context.Context, f timeFilter, t time
 	}
 	conds = append(conds, timeTargetRangeConds(rg, &args)...)
 	conds = append(conds, f.conds("te", &args, true)...)
-	rows, err := h.db.Query(ctx, `SELECT TRIM(u.first_name || ' ' || u.last_name), COALESCE(SUM(te.duration_min), 0)::int
+	rows, err := q.Query(ctx, `SELECT TRIM(u.first_name || ' ' || u.last_name), COALESCE(SUM(te.duration_min), 0)::int
 		FROM time_entries te JOIN users u ON u.id = te.user_id LEFT JOIN infrastructure i ON i.id = te.infrastructure_id
 		LEFT JOIN cost_activities a ON a.id = te.activity_id
 		WHERE `+strings.Join(conds, " AND ")+` AND `+timeTargetDoneSQL+` GROUP BY te.user_id, u.first_name, u.last_name`, args...)
@@ -471,6 +490,8 @@ type TimeTargetView struct {
 	Failed bool // Laden gescheitert: nur Meldung
 
 	TotalStr    string
+	HasData     bool // irgendeine zählende oder sichtbare laufende/unbestätigte Buchung
+	Limited     bool // nur Summe, Monats- und Zielwerte; keine Personenzahl, keine Daten, keine Fremdzähler
 	Count       int
 	People      int
 	FirstLast   string
@@ -569,7 +590,7 @@ func (h *Handler) timeTargetRows(r *http.Request, lang string, t timeTarget, row
 		}
 		if t.Kind == "infra" {
 			x.Kind = tr(lang, timeEntryTypeLabel(e))
-			x.Path = firstNonEmpty(paths[derefStr(e.InfrastructureID)], e.InfraName)
+			x.Path = paths[derefStr(e.InfrastructureID)]
 			switch {
 			case e.TargetKind != nil && *e.TargetKind == "it_asset" && e.ITAssetID != nil:
 				x.TargetURL = "/it/" + *e.ITAssetID
@@ -607,13 +628,36 @@ func (h *Handler) TimeTargetWeb(w http.ResponseWriter, r *http.Request) {
 		conds, err := h.timeTargetConds(ctx, r, t, &args)
 		if err == nil {
 			conds = append(conds, timeTargetRangeConds(rg, &args)...)
-			var s timeTargetSums
-			if s, err = h.loadTimeTargetSums(ctx, t, conds, args); err == nil {
-				v.fillSums(s)
-				if f.others() && s.Count > 0 {
-					var rest int
-					if v.PeopleRows, rest, err = h.loadTimeTargetPeople(ctx, f, t, rg, r, s.Min); err == nil && rest > 0 {
-						v.RestStr = durationText(rest)
+			var tx pgx.Tx
+			if tx, err = h.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}); err == nil {
+				defer func() { _ = tx.Rollback(ctx) }()
+				var s timeTargetSums
+				if s, err = h.loadTimeTargetSums(ctx, tx, t, conds, args); err == nil {
+					v.fillSums(s)
+					if f.others() {
+						v.HasData = s.Count > 0 || s.Running > 0 || s.Pending > 0
+						if s.Count > 0 {
+							var rest int
+							if v.PeopleRows, rest, err = h.loadTimeTargetPeople(ctx, tx, f, t, rg, r, s.Min); err == nil && rest > 0 {
+								v.RestStr = durationText(rest)
+							}
+						}
+					} else {
+						// ohne Einzelrecht: nur die Summe und die Werte nach Zeit/Ziel; Zähler und Meta nur
+						// aus eigenen Buchungen – es sei denn, alles ist ohnehin eigen
+						oargs := append([]any{}, args...)
+						oconds := append(append([]string{}, conds...), f.conds("te", &oargs, true)...)
+						var own timeTargetCounts
+						if own, err = h.loadTimeTargetCounts(ctx, tx, oconds, oargs); err == nil {
+							v.Running, v.Pending = own.Running, own.Pending
+							v.Limited = own.Done != s.Count || own.Running != s.Running || own.Pending != s.Pending
+							if v.Limited {
+								v.Count, v.People, v.FirstLast = 0, 0, ""
+							} else {
+								v.Running, v.Pending = s.Running, s.Pending
+							}
+							v.HasData = s.Count > 0 || v.Running > 0 || v.Pending > 0
+						}
 					}
 				}
 			}
@@ -686,6 +730,9 @@ func (h *Handler) timeTargetOpenURL(t timeTarget, rg timeTargetRange) (string, b
 	switch t.Kind {
 	case "infra":
 		q.Set("anlage", t.ID)
+		if !t.Subtree {
+			q.Set("ohne_unter", "1")
+		}
 	case "it":
 		q.Set("it", t.ID)
 	default:
@@ -737,7 +784,10 @@ func (h *Handler) TimeTargetCSV(w http.ResponseWriter, r *http.Request) {
 		if e.Pending {
 			pend = "ja"
 		}
-		infra := firstNonEmpty(paths[derefStr(e.InfrastructureID)], e.InfraName)
+		infra := paths[derefStr(e.InfrastructureID)]
+		if infra == "" {
+			infra = "–"
+		}
 		recs = append(recs, []string{st.Format("2006-01-02"), st.Format("15:04"), end, dur, e.UserName, timeEntryTypeLabel(e), e.DisplayTitle(), infra, pend})
 	}
 	writeListCSV(w, fmt.Sprintf("zeitbuchungen_%s_%s.csv", t.Kind, time.Now().In(workLocation).Format("2006-01-02")),
@@ -756,6 +806,13 @@ func (h *Handler) timeTargetCount(r *http.Request, kind, id string) int {
 	}
 	var args []any
 	conds, err := h.timeTargetConds(r.Context(), r, t, &args)
+	if err == nil {
+		// ohne Einzelrecht nur die eigenen Buchungen – keine Zahl fremder Buchungen
+		var f timeFilter
+		if err = h.timeScope(r, &f); err == nil && !f.others() {
+			conds = append(conds, f.conds("te", &args, true)...)
+		}
+	}
 	if err == nil {
 		var n int
 		if err = h.db.QueryRow(r.Context(), `SELECT COUNT(*)::int FROM time_entries te WHERE `+strings.Join(conds, " AND ")+` AND `+timeTargetDoneSQL, args...).Scan(&n); err == nil {

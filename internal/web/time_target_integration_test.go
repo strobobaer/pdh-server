@@ -105,7 +105,7 @@ func (x *ttEnv) sums(h *Handler, uid, kind, id, query string) timeTargetSums {
 	conds, err := h.timeTargetConds(x.ctx, r, tg, &args)
 	x.must(err)
 	conds = append(conds, timeTargetRangeConds(parseTimeTargetRange(r.URL.Query(), listToday()), &args)...)
-	s, err := h.loadTimeTargetSums(x.ctx, tg, conds, args)
+	s, err := h.loadTimeTargetSums(x.ctx, x.pool, tg, conds, args)
 	x.must(err)
 	return s
 }
@@ -186,7 +186,7 @@ func TestTimeTargetPrivacyNoOthers(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("HTTP %d", code)
 	}
-	if !strings.Contains(body, "30") && !strings.Contains(body, "0:30") {
+	if !strings.Contains(body, "30") && !strings.Contains(body, "30min") {
 		t.Logf("Summe nicht im Text gefunden (Format)")
 	}
 	rec, r := x.req(x.h, x.other, "infra", x.presse, "range=all", "/csv")
@@ -308,7 +308,7 @@ func TestTimeTargetSumEqualsRowsPlusRest(t *testing.T) {
 	var f timeFilter
 	x.must(x.h.timeScope(r, &f))
 	tg, _ := parseTimeTarget("infra", x.presse, r.URL.Query())
-	people, rest, err := x.h.loadTimeTargetPeople(x.ctx, f, tg, parseTimeTargetRange(r.URL.Query(), listToday()), r, s.Min)
+	people, rest, err := x.h.loadTimeTargetPeople(x.ctx, x.pool, f, tg, parseTimeTargetRange(r.URL.Query(), listToday()), r, s.Min)
 	x.must(err)
 	sum := rest
 	for _, p := range people {
@@ -389,5 +389,59 @@ func TestTimeListFilterFleetGroup(t *testing.T) {
 	got := x.listIDs(x.boss, timeListRange()+"&typgruppe=fleet")
 	if !got[fl] || got[pl] {
 		t.Fatalf("Fuhrpark: Auto=%v Presse=%v", got[fl], got[pl])
+	}
+}
+
+// Ohne Einzelrecht: nur Summe, Monats- und Zielwerte; keine Personenzahl, keine Daten, keine Fremdzähler.
+func TestTimeTargetLimitedHidesMeta(t *testing.T) {
+	x := newTTEnv(t)
+	x.book(x.owner, "production", x.fault, x.presse, "", "plant", "3 hours", false, false)
+	x.book(x.owner, "production", x.fault, x.presse, "", "plant", "1 hours", true, false)
+	x.book(x.owner, "production", x.fault, x.presse, "", "plant", "50 hours", false, true)
+	_, body := x.page(x.h, x.other, "infra", x.presse, "range=all")
+	for _, bad := range []string{"1 Personen", "1 Buchungen", "unbestätigt (nicht", "1 laufend", "weitere Personen"} {
+		if strings.Contains(body, bad) {
+			t.Fatalf("ohne Einzelrecht sichtbar: %q in %s", bad, body)
+		}
+	}
+	if !strings.Contains(body, "Summe gesamt") || !strings.Contains(body, "30min") {
+		t.Fatalf("Summe fehlt: %s", body)
+	}
+	// der Besitzer sieht alles
+	_, own := x.page(x.h, x.owner, "infra", x.presse, "range=all")
+	for _, want := range []string{"1 Personen", "1 Buchungen", "1 laufend"} {
+		if !strings.Contains(own, want) {
+			t.Fatalf("Besitzer sieht %q nicht", want)
+		}
+	}
+	// die Zahl am Reiter zählt ohne Recht nur eigene Buchungen
+	_, r := x.req(x.h, x.other, "fault", x.fault, "", "")
+	if n := x.h.timeTargetCount(r, "fault", x.fault); n != 0 {
+		t.Fatalf("Reiterzahl ohne Recht: %d", n)
+	}
+}
+
+// Fuhrpark-Filter findet auch Buchungen an Vorgängen eines Fahrzeugs; ohne_unter lässt Unteranlagen weg.
+func TestTimeListFleetViaRecordAndWithoutChildren(t *testing.T) {
+	x := newTTEnv(t)
+	car := x.id(`INSERT INTO infrastructure (name, type) VALUES ($1, 'vehicle') RETURNING id::text`, "TT Auto2 "+x.sfx)
+	cf := x.id(`INSERT INTO faults (title, description, severity, status, infrastructure_id, created_by)
+		VALUES ($1, '', 'low', 'detected', $2::uuid, $3::uuid) RETURNING id::text`, "TT Auto-Stoerung "+x.sfx, car, x.owner)
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = x.pool.Exec(bg, `DELETE FROM time_entries WHERE ref_id = $1::uuid`, cf)
+		_, _ = x.pool.Exec(bg, `DELETE FROM faults WHERE id = $1::uuid`, cf)
+		_, _ = x.pool.Exec(bg, `DELETE FROM infrastructure WHERE id = $1::uuid`, car)
+	})
+	via := x.book(x.owner, "fault", cf, "", "", "", "3 hours", false, false)
+	child := x.book(x.owner, "production", x.fault, x.presse, "", "plant", "4 hours", false, false)
+	if got := x.listIDs(x.boss, timeListRange()+"&typgruppe=fleet"); !got[via] || got[child] {
+		t.Fatalf("Fuhrpark über Vorgang: via=%v presse=%v", got[via], got[child])
+	}
+	if got := x.listIDs(x.boss, timeListRange()+"&anlage="+x.linie); !got[child] {
+		t.Fatal("mit Unteranlagen fehlt die Buchung an der Presse")
+	}
+	if got := x.listIDs(x.boss, timeListRange()+"&anlage="+x.linie+"&ohne_unter=1"); got[child] {
+		t.Fatal("ohne_unter zeigt Unteranlagen")
 	}
 }

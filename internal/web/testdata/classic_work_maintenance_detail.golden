@@ -219,7 +219,7 @@
 </div>
 
 
-<div class="rec-pane" data-pane="time"><div class="card"><div class="tt-wrap" hx-get="/time/ziel/maintenance/m1" hx-trigger="load" hx-swap="innerHTML"><p class="rec-sub">Wird geladen …</p></div></div></div>
+<div class="rec-pane" data-pane="time"><div class="card"><div class="tt-wrap" hx-get="/time/ziel/maintenance/m1" hx-trigger="revealed" hx-swap="innerHTML"><p class="rec-sub">Wird geladen …</p></div></div></div>
 <div class="rec-pane" data-pane="fields"><div class="card">
 <div id="rf-maintenance_task-m1" hx-get="/records/fields/maintenance_task/m1" hx-trigger="load" hx-swap="innerHTML">
   <div style="font-size:12px;color:var(--muted);padding:8px 0">Feldsätze werden geladen…</div>

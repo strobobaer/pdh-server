@@ -177,8 +177,12 @@ func timeFilterFrom(q url.Values, nodes []InfraNodeView) timeFilter {
 		f.tab = ""
 	}
 	if f.infra != "" {
-		for id := range infraSubtreeIDs(nodes, f.infra) {
-			f.infraIDs = append(f.infraIDs, id)
+		if q.Get("ohne_unter") == "1" {
+			f.infraIDs = []string{f.infra} // ohne Unteranlagen (Link aus dem Reiter der Anlage)
+		} else {
+			for id := range infraSubtreeIDs(nodes, f.infra) {
+				f.infraIDs = append(f.infraIDs, id)
+			}
 		}
 	}
 	return f
@@ -337,7 +341,7 @@ func (f timeFilter) conds(a string, args *[]any, entries bool) []string {
 		out = append(out, fmt.Sprintf("(te.ref_type::text = $%d AND te.ref_id = $%d::uuid)", kp, kp+1))
 	}
 	if f.group != "" {
-		add("te.infrastructure_id IN (SELECT ig.id FROM infrastructure ig WHERE ig.type::text = ANY($?::text[]))", strings.Fields(infraGroupTypes(f.group)))
+		add("COALESCE(te.infrastructure_id, "+timeRecInfraSQL("te")+") IN (SELECT ig.id FROM infrastructure ig WHERE ig.type::text = ANY($?::text[]))", strings.Fields(infraGroupTypes(f.group)))
 	}
 	if f.cc != "" {
 		add(timeCostCenterSQL+"::text = $?", f.cc)

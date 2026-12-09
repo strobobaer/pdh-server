@@ -284,7 +284,7 @@ async function submitCostCenterModal(targetId){
     </div>
     <div id="time-result"></div>
     <div class="w11-group">Zeiteinträge</div>
-    <div class="tt-wrap" hx-get="/time/ziel/ticket/t1" hx-trigger="load" hx-swap="innerHTML"><p class="rec-sub">Wird geladen …</p></div>
+    <div class="tt-wrap" hx-get="/time/ziel/ticket/t1" hx-trigger="revealed" hx-swap="innerHTML"><p class="rec-sub">Wird geladen …</p></div>
   </div>
 </div>
 

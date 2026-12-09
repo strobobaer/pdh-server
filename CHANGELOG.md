@@ -15,12 +15,13 @@ im Kapitel „Versionen & Updates“ an.
 ### Neu
 - An jeder Anlage (auch Fahrzeug und Anhänger), jedem IT-Gerät und jedem Vorgang (Störung, Ticket, Aufgabe, Wartungsauftrag) siehst du die gebuchte Zeit: Summe, Verlauf je Monat, Aufteilung nach Ziel und Person, Einzelbuchungen und CSV-Export.
 - Zeiten an einem Vorgang ohne eigene Anlage zählen in der Summe der Anlage des Vorgangs mit; IT-Zeiten werden nicht doppelt gezählt, „Sonstiges“ nie.
-- In „Zeitbuchungen“ findet der Anlagenfilter jetzt auch Buchungen an Vorgängen dieser Anlage; neu sind die Filter nach IT-Gerät, Vorgang und Fuhrpark.
+- In „Zeitbuchungen“ findet der Anlagenfilter jetzt auch Buchungen an Vorgängen dieser Anlage; neu sind die Filter nach IT-Gerät, Vorgang und Fuhrpark (der Fuhrparkfilter zählt auch Buchungen an Vorgängen eines Fahrzeugs). Der Link „In Zeitbuchungen öffnen“ übernimmt den ausgeschalteten Haken „Unteranlagen“, und der Haken setzt den Zeitraum nicht mehr zurück.
 
 ### Geändert
 - Die Zeitliste an Störung, Ticket und Aufgabe ist durch den neuen Baustein ersetzt; der Wartungsauftrag bekommt einen Reiter „Zeit“.
 
 ### Sicherheit
+- Ohne das Recht für fremde Zeiten zeigt der Baustein nur Summe, Monats- und Zielwerte – keine Personenzahl, keine Buchungsdaten und keine Zähler fremder Buchungen; die CSV nennt nie den Namen einer nicht sichtbaren Anlage.
 - Die Summe sieht, wer den Datensatz sehen darf; Einzelbuchungen anderer und die Aufteilung je Person sehen nur noch Personen mit „Zeiten aller sehen“ (überall oder in der Abteilung), Vorgesetzte und Zeiterfassungs-Administratoren – bisher sah jeder mit Zugriff auf den Vorgang alle Buchungen.
 
 ## [0.82.142] – 2026-12-09
