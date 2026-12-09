@@ -690,6 +690,10 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/bm/move", h.BMMoveWeb)                         // Zugang/Abgang ohne Person
 	r.Post("/bm/point", h.BMPointWeb)                       // Ausgabestelle ein/aus
 	r.Post("/bm/part/{id}/returnable", h.BMReturnableWeb)   // Haken „Rücknahme“
+	r.Post("/bm/store", h.BMStoreWeb)                       // Terminal-Lager festlegen (bm_terminal.go)
+	r.Post("/bm/store/delete", h.BMStoreDeleteWeb)          // Terminal-Lager aufheben
+	r.Post("/bm/levels", h.BMLevelsWeb)                     // Mindest- und Höchstbestand
+	r.Post("/bm/terminal", h.BMTerminalWeb)                 // Terminal einem Terminal-Lager zuordnen
 	r.Get("/inventory/lookup", h.InventoryLookupWeb)        // Barcode → Teil
 	r.Get("/scan", h.ScanWeb)                               // Widget „Scannen“: Code → Anlage, Teil, Kanban (scan.go)
 	r.Get("/inventory/booking/refs", h.BookingRefsWeb)      // offene Vorgänge für Ausbuchung/Reservierung

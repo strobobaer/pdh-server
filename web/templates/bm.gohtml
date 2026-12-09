@@ -113,4 +113,43 @@
   {{template "bm-extra" .}}
 </div>
 {{end}}
-{{define "bm-extra"}}{{end}}
+{{define "bm-extra"}}
+{{if and (eq .Tab "lager") .Extra}}
+{{with .Extra}}
+<h2>{{t "Terminal-Lager"}}</h2>
+<p class="muted">{{t "Ein Terminal-Lager ist ein kleines Lager am Terminal. Es bezieht seine Artikel aus einer Ausgabestelle (Zentrallager) und hat je Artikel einen Mindest- und Höchstbestand."}}</p>
+<form method="post" action="/bm/store" class="bm-pick">
+  <label>{{t "Lagerort"}} <select class="form-input" name="node" required>{{range .Free}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></label>
+  <label>{{t "Bezugslager"}} <select class="form-input" name="source"><option value="">–</option>{{range .Sources}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></label>
+  <label>{{t "Anlage des Verantwortlichen"}} <select class="form-input" name="anlage"><option value="">–</option>{{range $.Anlagen}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></label>
+  <label><input type="checkbox" name="approval" value="1" checked> {{t "Freigabe nötig"}}</label>
+  <button class="btn" type="submit">{{t "Als Terminal-Lager festlegen"}}</button>
+</form>
+<table class="table"><thead><tr><th>{{t "Terminal-Lager"}}</th><th>{{t "Bezugslager"}}</th><th>{{t "Freigabe nötig"}}</th><th>{{t "Anlage des Verantwortlichen"}}</th><th>{{t "Terminal"}}</th><th></th></tr></thead><tbody>
+{{range .Stores}}<tr><td><a href="/bm?tab=lager&amp;store={{.Node}}">{{.Path}}</a></td><td>{{.SourcePath}}</td><td>{{if .Approval}}{{t "ja"}}{{else}}{{t "nein"}}{{end}}</td><td>{{.InfraPath}}</td><td>{{.Terminals}}</td>
+<td><form method="post" action="/bm/store/delete" class="inline"><input type="hidden" name="node" value="{{.Node}}"><button class="btn btn-small" type="submit">{{t "Aufheben"}}</button></form></td></tr>
+{{else}}<tr><td colspan="6">{{t "Noch kein Terminal-Lager."}}</td></tr>{{end}}
+</tbody></table>
+{{if .Store}}
+<h2>{{t "Mindest- und Höchstbestand"}}: {{.Store.Path}}</h2>
+<table class="table"><thead><tr><th>{{t "Teil"}}</th><th>{{t "Bestand"}}</th><th>{{t "Minimum"}}</th><th>{{t "Maximum"}}</th><th></th></tr></thead><tbody>
+{{range .Levels}}<tr class="bm-level-{{.State}}"><td>{{.Number}} · {{.Name}}</td><td>{{.Stock}} {{.Unit}}</td>
+<td colspan="3"><form method="post" action="/bm/levels" class="inline"><input type="hidden" name="node" value="{{$.Extra.Store.Node}}"><input type="hidden" name="part" value="{{.PartID}}">
+<input class="form-input" name="min" value="{{.Min}}" size="6" inputmode="decimal"> <input class="form-input" name="max" value="{{.Max}}" size="6" inputmode="decimal">
+<button class="btn btn-small" type="submit">{{t "Speichern"}}</button></form></td></tr>
+{{else}}<tr><td colspan="5">{{t "Noch keine Mindest- und Höchstbestände."}}</td></tr>{{end}}
+</tbody></table>
+<form method="get" action="/bm" class="bm-pick"><input type="hidden" name="tab" value="lager"><input type="hidden" name="store" value="{{.Store.Node}}"><label>{{t "Teil suchen"}} <input class="form-input" name="teil" value="{{$.PartsQ}}" maxlength="60"></label><button class="btn" type="submit">{{t "Suchen"}}</button></form>
+<table class="table"><tbody>
+{{range $.Parts}}<tr><td>{{.Number}} · {{.Name}}</td><td><form method="post" action="/bm/levels" class="inline"><input type="hidden" name="node" value="{{$.Extra.Store.Node}}"><input type="hidden" name="part" value="{{.ID}}">
+<input class="form-input" name="min" size="6" placeholder="{{t "Minimum"}}" inputmode="decimal"> <input class="form-input" name="max" size="6" placeholder="{{t "Maximum"}}" inputmode="decimal"> <button class="btn btn-small" type="submit">{{t "Speichern"}}</button></form></td></tr>{{end}}
+</tbody></table>
+{{end}}
+<h2>{{t "Terminals"}}</h2>
+<table class="table"><tbody>
+{{range .Terminals}}<tr><td>{{.Name}}</td><td>{{if not .Enabled}}<span class="muted">{{t "Funktion „Betriebsmittel-Lager“ ist in der Benutzerverwaltung aus."}}</span>{{end}}</td>
+<td><form method="post" action="/bm/terminal" class="inline"><input type="hidden" name="user" value="{{.UserID}}"><select class="form-input" name="node"><option value="">–</option>{{$n := .Node}}{{range $.Extra.Stores}}<option value="{{.Node}}"{{if eq .Node $n}} selected{{end}}>{{.Path}}</option>{{end}}</select> <button class="btn btn-small" type="submit">{{t "Zuordnen"}}</button></form></td></tr>{{end}}
+</tbody></table>
+{{end}}
+{{end}}
+{{end}}

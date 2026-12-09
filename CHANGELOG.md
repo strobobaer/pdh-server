@@ -16,6 +16,7 @@ im Kapitel „Versionen & Updates“ an.
 - Betriebsmittelausgabe (Material › Betriebsmittelausgabe): Handschuhe, Schürzen und anderes Verbrauchsmaterial an Mitarbeiter ausgeben – Person über Namen oder RFID-Karte, dazu Kostenstelle oder Anlage; die Kosten (Menge mal Preis) werden mitgeschrieben.
 - Rückgabe für Teile mit dem neuen Haken „Rücknahme“: höchstens die Menge, die die Person noch hat; dazu die Übersicht „Wer hat noch was“.
 - Lagerorte lassen sich als Ausgabestelle festlegen; Zu- und Abgang ohne Person und eine Auswertung mit CSV-Export gehören dazu.
+- Terminal-Lager mit Mindest- und Höchstbestand je Teil, Bezugs-Ausgabestelle und Schalter „Freigabe nötig“; neue Terminalfunktion „Betriebsmittel-Lager“ (Kachel am Terminal zum Ausgeben und Zurücknehmen aus dem eigenen Lager, in der Benutzerverwaltung des Terminals einzuschalten).
 - Neue Rechte „Betriebsmittel ausgeben und zurücknehmen“, „bestellen“, „freigeben“ und „verwalten“ (gelten je Ausgabestelle in deren Abteilung); wer bisher im Lager buchen, ansehen, bearbeiten oder verwalten durfte, bekommt das passende Recht.
 
 ## [0.82.132] – 2026-12-08

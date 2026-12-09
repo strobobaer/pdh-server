@@ -1,14 +1,454 @@
 package web
 
-import "net/http"
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"sort"
+	"strconv"
+	"strings"
 
-// Betriebsmittelausgabe am Terminal und Bestellungen (Teile 2 und 3) hängen sich hier an die Seite.
+	"github.com/jackc/pgx/v5"
+)
 
-// bmTerminalActor: wer bucht am Terminal?
-func (h *Handler) bmTerminalActor(r *http.Request) (string, bool) { return "", false }
+// Betriebsmittel-Lager (0.82.136, Teil 2): ein kleines Lager in der Abteilung des Terminals mit
+// Mindest- und Höchstbestand je Artikel (storage_part_levels), Bezugs-Ausgabestelle (Zentrallager) und
+// dem Schalter „Freigabe nötig“ (bm_stores), dazu die Terminalfunktion „Betriebsmittel-Lager“ (fn_bm):
+// das Terminal gibt aus seinem Lager aus, nimmt zurück und bestellt (Teil 3).
+//
+//	POST /bm/store          Lagerort als Terminal-Lager festlegen oder ändern (bm.admin am Ort)
+//	POST /bm/store/delete   Terminal-Lager aufheben (nicht mit offenen Aufträgen)
+//	POST /bm/levels         Mindest- und Höchstbestand eines Artikels am Terminal-Lager (leer = löschen)
+//	POST /bm/terminal       Terminal einem Terminal-Lager zuordnen
+//
+// Am Terminal (Systembenutzer) gilt: nur mit Schalter fn_bm, nur das zugeordnete Terminal-Lager, nur
+// Ausgeben, Zurücknehmen und Bestellen; als Buchender steht die Person mit der Karte (wie „Material
+// buchen“), in der Betriebsart „nur mit Karte“ geht es nur mit Karte.
 
-// bmExtraTabs: zusätzliche Reiter (Terminal-Lager, Bestellungen, Übersicht) und ob sie allein den Zugang zur Seite erlauben.
-func (h *Handler) bmExtraTabs(r *http.Request) ([]bmTab, bool) { return nil, false }
+// bmTerminalNode: das Terminal-Lager des Terminal-Benutzers ("" = keines).
+func (h *Handler) bmTerminalNode(ctx context.Context, uid string) string {
+	var n string
+	_ = h.db.QueryRow(ctx, `SELECT COALESCE(bm_node_id::text, '') FROM terminal_settings WHERE user_id = $1::uuid`, uid).Scan(&n)
+	return n
+}
+
+// bmTerminalActor: wer bucht am Terminal? Die Person mit der Karte; ohne Karte der Terminal-Benutzer, wenn die
+// Betriebsart es erlaubt. ok=false: Funktion aus, kein Terminal-Lager oder Karte nötig.
+func (h *Handler) bmTerminalActor(r *http.Request) (string, bool) {
+	u := getUser(r)
+	if u == nil || !u.IsSystemUser || h.db == nil {
+		return "", false
+	}
+	set, _, err := h.terminalFunctions(r.Context(), u.ID)
+	if err != nil || !set["bm"].Enabled || h.bmTerminalNode(r.Context(), u.ID) == "" {
+		return "", false
+	}
+	if h.terminalDeviceSession(r) {
+		if p, err := h.cardSessionPerson(r.Context(), u.ID); err == nil && p != nil {
+			return p.ID, true
+		}
+	}
+	if h.terminalVorgaengeModus(r.Context(), u.ID) != vorgModusOhneKarte {
+		return "", false // Karte nötig
+	}
+	return u.ID, true
+}
+
+// bmIsTerminal: ein Systembenutzer (Terminal) – dort gibt es nur Ausgabe, Rückgabe und Bestellung.
+func bmIsTerminal(r *http.Request) bool {
+	u := getUser(r)
+	return u != nil && u.IsSystemUser
+}
+
+type bmStoreRow struct {
+	Node, Path, Source, SourcePath, Infra, InfraPath string
+	Approval                                         bool
+	Terminals                                        string
+}
+
+type bmLevelRow struct {
+	PartID, Number, Name, Unit, Min, Max, Stock, State string
+}
+
+type bmTerminalRow struct {
+	UserID, Name, Node string
+	Enabled            bool
+}
+
+// bmExtraTabs: zusätzliche Reiter und ob sie allein den Zugang zur Seite erlauben.
+func (h *Handler) bmExtraTabs(r *http.Request) ([]bmTab, bool) {
+	var t []bmTab
+	if bmIsTerminal(r) {
+		return t, false
+	}
+	if h.hasPerm(r, "bm.admin") {
+		t = append(t, bmTab{"lager", "Terminal-Lager", "ti-building-store"})
+	}
+	return t, len(t) > 0
+}
+
+// bmLagerData: Daten des Reiters „Terminal-Lager“ (BMData.Extra).
+type bmLagerData struct {
+	Stores    []bmStoreRow
+	Store     *bmStoreRow
+	Levels    []bmLevelRow
+	Sources   []partnerOption
+	Terminals []bmTerminalRow
+	Free      []partnerOption // Lagerorte, die noch kein Terminal-Lager sind
+}
 
 // bmExtraLoad lädt die Daten der zusätzlichen Reiter.
-func (h *Handler) bmExtraLoad(r *http.Request, d *BMData, fail func(string, error)) {}
+func (h *Handler) bmExtraLoad(r *http.Request, d *BMData, fail func(string, error)) {
+	if d.Tab != "lager" || !h.hasPerm(r, "bm.admin") {
+		return
+	}
+	ctx := r.Context()
+	x := &bmLagerData{}
+	d.Extra = x
+	nodes, err := h.bmNodes(r)
+	if err != nil {
+		fail("lagerorte laden", err)
+		return
+	}
+	paths := map[string]string{}
+	var editable []string
+	for _, n := range nodes {
+		paths[n.ID] = n.Path
+		if n.CanEdit {
+			editable = append(editable, n.ID)
+		}
+	}
+	rows, err := h.db.Query(ctx, `SELECT s.storage_node_id::text, COALESCE(s.source_node_id::text, ''), s.approval_required, COALESCE(s.infrastructure_id::text, ''),
+		COALESCE((SELECT string_agg(TRIM(u.first_name || ' ' || u.last_name), ', ' ORDER BY u.last_name) FROM terminal_settings ts JOIN users u ON u.id = ts.user_id WHERE ts.bm_node_id = s.storage_node_id), '')
+		FROM bm_stores s WHERE s.storage_node_id = ANY($1::uuid[])`, editable)
+	if err != nil {
+		fail("terminal-lager laden", err)
+		return
+	}
+	defer rows.Close()
+	isStore := map[string]bool{}
+	for rows.Next() {
+		var s bmStoreRow
+		if err := rows.Scan(&s.Node, &s.Source, &s.Approval, &s.Infra, &s.Terminals); err != nil {
+			fail("terminal-lager lesen", err)
+			return
+		}
+		s.Path = paths[s.Node]
+		isStore[s.Node] = true
+		x.Stores = append(x.Stores, s)
+	}
+	rows.Close()
+	sort.Slice(x.Stores, func(i, j int) bool { return x.Stores[i].Path < x.Stores[j].Path })
+	for _, n := range nodes {
+		if n.CanEdit && !isStore[n.ID] {
+			x.Free = append(x.Free, partnerOption{Value: n.ID, Label: n.Path})
+		}
+	}
+	d.Anlagen = h.bmAnlagen(r)
+	infra := map[string]string{}
+	for _, a := range d.Anlagen {
+		infra[a.Value] = a.Label
+	}
+	src, _, _ := h.bmStellenFor(r, "bm.admin")
+	x.Sources = src
+	srcPath := map[string]string{}
+	for _, o := range src {
+		srcPath[o.Value] = o.Label
+	}
+	for i := range x.Stores {
+		s := &x.Stores[i]
+		s.InfraPath = infra[s.Infra]
+		s.SourcePath = srcPath[s.Source]
+	}
+	sel := r.URL.Query().Get("store")
+	for i := range x.Stores {
+		if x.Stores[i].Node == sel {
+			x.Store = &x.Stores[i]
+		}
+	}
+	if x.Store == nil && len(x.Stores) > 0 {
+		x.Store = &x.Stores[0]
+	}
+	if x.Store != nil {
+		lv, err := h.bmLevels(ctx, x.Store.Node)
+		if err != nil {
+			fail("mindest- und höchstbestand laden", err)
+		}
+		x.Levels = lv
+		parts, err := h.bmPartSearch(ctx, d.PartsQ)
+		if err != nil {
+			fail("teile suchen", err)
+		}
+		d.Parts = parts
+	}
+	trs, err := h.db.Query(ctx, `SELECT u.id::text, TRIM(u.first_name || ' ' || u.last_name), COALESCE(ts.bm_node_id::text, ''), COALESCE(ts.fn_bm, false)
+		FROM users u LEFT JOIN terminal_settings ts ON ts.user_id = u.id WHERE u.is_system_user AND u.active ORDER BY 2 LIMIT 200`)
+	if err != nil {
+		fail("terminals laden", err)
+		return
+	}
+	defer trs.Close()
+	for trs.Next() {
+		var t bmTerminalRow
+		if trs.Scan(&t.UserID, &t.Name, &t.Node, &t.Enabled) == nil {
+			x.Terminals = append(x.Terminals, t)
+		}
+	}
+}
+
+// bmLevels: Mindest- und Höchstbestand je Artikel am Terminal-Lager, mit dem Bestand und dem Zustand
+// (low = unter Minimum, high = über Maximum, ok).
+func (h *Handler) bmLevels(ctx context.Context, node string) ([]bmLevelRow, error) {
+	rows, err := h.db.Query(ctx, `SELECT sp.id::text, sp.part_number, sp.name, COALESCE(sp.unit, ''), l.min_qty::float8, l.max_qty::float8, COALESCE(s.qty, 0)::float8
+		FROM storage_part_levels l JOIN spare_parts sp ON sp.id = l.part_id
+		LEFT JOIN spare_part_stock s ON s.part_id = l.part_id AND s.storage_node_id = l.storage_node_id
+		WHERE l.storage_node_id = $1::uuid ORDER BY sp.name LIMIT 500`, node)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []bmLevelRow
+	for rows.Next() {
+		var x bmLevelRow
+		var mn, mx, st float64
+		if err := rows.Scan(&x.PartID, &x.Number, &x.Name, &x.Unit, &mn, &mx, &st); err != nil {
+			return nil, err
+		}
+		x.Min, x.Max, x.Stock, x.State = formatQty(mn), formatQty(mx), formatQty(st), bmLevelState(st, mn, mx)
+		out = append(out, x)
+	}
+	return out, rows.Err()
+}
+
+// bmLevelState: low = unter dem Mindestbestand, high = über dem Höchstbestand, sonst ok.
+func bmLevelState(stock, min, max float64) string {
+	switch {
+	case stock < min:
+		return "low"
+	case stock > max:
+		return "high"
+	}
+	return "ok"
+}
+
+// ── Schreibende Wege (bm.admin am Lagerort) ────────────────────────────────────────────────────
+
+func (h *Handler) bmAdminForm(w http.ResponseWriter, r *http.Request) (node string, ok bool) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<16)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "Ungültige Eingabe.", http.StatusBadRequest)
+		return "", false
+	}
+	node = strings.ToLower(strings.TrimSpace(r.FormValue("node")))
+	if bmIsTerminal(r) || !isUUIDString(node) || !h.hasPermRec(r, "bm.admin", "storage", node) {
+		http.Error(w, "Keine Berechtigung.", http.StatusForbidden)
+		return "", false
+	}
+	return node, true
+}
+
+func bmBackLager(w http.ResponseWriter, r *http.Request, node, msg string, err error) {
+	keep := url.Values{"tab": {"lager"}}
+	if isUUIDString(node) {
+		keep.Set("store", node)
+	}
+	bmBack(w, r, keep, msg, err)
+}
+
+// BMStoreWeb: POST /bm/store
+func (h *Handler) BMStoreWeb(w http.ResponseWriter, r *http.Request) {
+	node, ok := h.bmAdminForm(w, r)
+	if !ok {
+		return
+	}
+	lang := h.requestLang(r)
+	source := strings.ToLower(strings.TrimSpace(r.FormValue("source")))
+	infra := strings.ToLower(strings.TrimSpace(r.FormValue("anlage")))
+	approval := r.FormValue("approval") == "1"
+	if source != "" && (!isUUIDString(source) || source == node) {
+		bmBackLager(w, r, node, "", errors.New(tr(lang, "Das Bezugslager ist ungültig.")))
+		return
+	}
+	if infra != "" && !isUUIDString(infra) {
+		bmBackLager(w, r, node, "", errors.New(tr(lang, "Die Anlage gibt es nicht.")))
+		return
+	}
+	ctx := r.Context()
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		bmBackLager(w, r, node, "", err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	if source != "" {
+		var isPoint bool
+		if err := tx.QueryRow(ctx, `SELECT issue_point AND active FROM storage_nodes WHERE id = $1::uuid`, source).Scan(&isPoint); err != nil || !isPoint {
+			bmBackLager(w, r, node, "", errors.New(tr(lang, "Das Bezugslager muss eine Ausgabestelle sein.")))
+			return
+		}
+	}
+	if infra != "" {
+		var n int
+		if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM infrastructure WHERE id = $1::uuid`, infra).Scan(&n); err != nil || n == 0 {
+			bmBackLager(w, r, node, "", errors.New(tr(lang, "Die Anlage gibt es nicht.")))
+			return
+		}
+	}
+	if _, err := tx.Exec(ctx, `UPDATE storage_nodes SET issue_point = true WHERE id = $1::uuid AND active`, node); err != nil {
+		bmBackLager(w, r, node, "", err)
+		return
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO bm_stores (storage_node_id, source_node_id, approval_required, infrastructure_id)
+		SELECT $1::uuid, NULLIF($2, '')::uuid, $3, NULLIF($4, '')::uuid WHERE EXISTS (SELECT 1 FROM storage_nodes WHERE id = $1::uuid AND active)
+		ON CONFLICT (storage_node_id) DO UPDATE SET source_node_id = EXCLUDED.source_node_id, approval_required = EXCLUDED.approval_required, infrastructure_id = EXCLUDED.infrastructure_id`,
+		node, source, approval, infra); err != nil {
+		bmBackLager(w, r, node, "", err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		bmBackLager(w, r, node, "", err)
+		return
+	}
+	bmBackLager(w, r, node, tr(lang, "Gespeichert."), nil)
+}
+
+// BMStoreDeleteWeb: POST /bm/store/delete – nicht mit offenen Aufträgen.
+func (h *Handler) BMStoreDeleteWeb(w http.ResponseWriter, r *http.Request) {
+	node, ok := h.bmAdminForm(w, r)
+	if !ok {
+		return
+	}
+	lang := h.requestLang(r)
+	ctx := r.Context()
+	var open int
+	_ = h.db.QueryRow(ctx, `SELECT COUNT(*) FROM bm_orders WHERE target_node_id = $1::uuid AND status IN ('pending', 'released')`, node).Scan(&open)
+	if open > 0 {
+		bmBackLager(w, r, node, "", errors.New(tr(lang, "Es gibt noch offene Aufträge für dieses Lager.")))
+		return
+	}
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		bmBackLager(w, r, node, "", err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	for _, q := range []string{
+		`UPDATE terminal_settings SET bm_node_id = NULL WHERE bm_node_id = $1::uuid`,
+		`DELETE FROM storage_part_levels WHERE storage_node_id = $1::uuid`,
+		`DELETE FROM bm_stores WHERE storage_node_id = $1::uuid`,
+	} {
+		if _, err := tx.Exec(ctx, q, node); err != nil {
+			bmBackLager(w, r, node, "", err)
+			return
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		bmBackLager(w, r, node, "", err)
+		return
+	}
+	bmBackLager(w, r, "", tr(lang, "Terminal-Lager aufgehoben."), nil)
+}
+
+// BMLevelsWeb: POST /bm/levels – Mindest- und Höchstbestand (beide leer = löschen).
+func (h *Handler) BMLevelsWeb(w http.ResponseWriter, r *http.Request) {
+	node, ok := h.bmAdminForm(w, r)
+	if !ok {
+		return
+	}
+	lang := h.requestLang(r)
+	part := strings.ToLower(strings.TrimSpace(r.FormValue("part")))
+	if !isUUIDString(part) {
+		bmBackLager(w, r, node, "", errors.New(tr(lang, "Das Teil gibt es nicht.")))
+		return
+	}
+	ctx := r.Context()
+	var isStore bool
+	_ = h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM bm_stores WHERE storage_node_id = $1::uuid)`, node).Scan(&isStore)
+	if !isStore {
+		bmBackLager(w, r, node, "", errors.New(tr(lang, "Der Lagerort ist kein Terminal-Lager.")))
+		return
+	}
+	mnS, mxS := strings.TrimSpace(r.FormValue("min")), strings.TrimSpace(r.FormValue("max"))
+	if mnS == "" && mxS == "" {
+		if _, err := h.db.Exec(ctx, `DELETE FROM storage_part_levels WHERE part_id = $1::uuid AND storage_node_id = $2::uuid`, part, node); err != nil {
+			bmBackLager(w, r, node, "", err)
+			return
+		}
+		bmBackLager(w, r, node, tr(lang, "Gespeichert."), nil)
+		return
+	}
+	mn, err1 := parseQty(mnS)
+	mx, err2 := parseQty(mxS)
+	if err1 != nil || err2 != nil || !(mn >= 0) || !(mx > 0) || mx < mn || mx > 1_000_000 {
+		bmBackLager(w, r, node, "", errors.New(tr(lang, "Bitte Mindest- und Höchstbestand angeben (Höchstbestand größer als 0 und nicht unter dem Mindestbestand).")))
+		return
+	}
+	tag, err := h.db.Exec(ctx, `INSERT INTO storage_part_levels (part_id, storage_node_id, min_qty, max_qty)
+		SELECT id, $2::uuid, $3, $4 FROM spare_parts WHERE id = $1::uuid AND active
+		ON CONFLICT (part_id, storage_node_id) DO UPDATE SET min_qty = EXCLUDED.min_qty, max_qty = EXCLUDED.max_qty, updated_at = NOW()`,
+		part, node, mn, mx)
+	if err != nil || tag.RowsAffected() == 0 {
+		bmBackLager(w, r, node, "", errors.New(tr(lang, "Das Teil gibt es nicht.")))
+		return
+	}
+	bmBackLager(w, r, node, tr(lang, "Gespeichert."), nil)
+}
+
+// BMTerminalWeb: POST /bm/terminal – ein Terminal einem Terminal-Lager zuordnen (node leer = lösen).
+func (h *Handler) BMTerminalWeb(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<16)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "Ungültige Eingabe.", http.StatusBadRequest)
+		return
+	}
+	lang := h.requestLang(r)
+	user := strings.ToLower(strings.TrimSpace(r.FormValue("user")))
+	node := strings.ToLower(strings.TrimSpace(r.FormValue("node")))
+	if bmIsTerminal(r) || !isUUIDString(user) {
+		http.Error(w, "Keine Berechtigung.", http.StatusForbidden)
+		return
+	}
+	ctx := r.Context()
+	if node != "" {
+		var isStore bool
+		_ = h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM bm_stores WHERE storage_node_id = $1::uuid)`, node).Scan(&isStore)
+		if !isUUIDString(node) || !isStore || !h.hasPermRec(r, "bm.admin", "storage", node) {
+			http.Error(w, "Keine Berechtigung.", http.StatusForbidden)
+			return
+		}
+	} else if !h.hasPerm(r, "bm.admin") {
+		http.Error(w, "Keine Berechtigung.", http.StatusForbidden)
+		return
+	}
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		bmBackLager(w, r, node, "", err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	if err := bmAssignTerminal(ctx, tx, user, node); err != nil {
+		bmBackLager(w, r, node, "", errors.New(tr(lang, "Das Terminal gibt es nicht.")))
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		bmBackLager(w, r, node, "", err)
+		return
+	}
+	bmBackLager(w, r, node, tr(lang, "Gespeichert."), nil)
+}
+
+func bmAssignTerminal(ctx context.Context, tx pgx.Tx, user, node string) error {
+	if _, err := tx.Exec(ctx, `INSERT INTO terminal_settings (user_id) SELECT id FROM users WHERE id = $1::uuid AND is_system_user ON CONFLICT (user_id) DO NOTHING`, user); err != nil {
+		return err
+	}
+	tag, err := tx.Exec(ctx, `UPDATE terminal_settings SET bm_node_id = NULLIF($2, '')::uuid, updated_at = NOW() WHERE user_id = $1::uuid`, user, node)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("terminal %s", strconv.Quote(user))
+	}
+	return nil
+}

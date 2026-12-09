@@ -1719,6 +1719,13 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Darunter einem Teil über die Suche den Haken <b>Rücknahme an</b> setzen, wenn es zurückgegeben werden darf (z. B. Schürze, Werkzeug).</li>
     </ol>
     Rechte gelten je Ausgabestelle in deren Abteilung: <b>ausgeben</b>, <b>bestellen</b>, <b>freigeben</b> und <b>verwalten</b>.</div>
+  <div class="hb-howto"><b><i class="ti ti-building-store"></i> So richtest du ein Terminal-Lager ein</b>
+    <ol class="hb-steps">
+      <li>Reiter <b>Terminal-Lager</b> (nur mit dem Recht <b>Betriebsmittelausgabe verwalten</b>): einen Lagerort wählen, das <b>Bezugslager</b> (eine Ausgabestelle, z. B. das Zentrallager) angeben und <b>Als Terminal-Lager festlegen</b> drücken. Mit <b>Freigabe nötig</b> wartet eine Bestellung, bis jemand sie freigibt. Die <b>Anlage des Verantwortlichen</b> bestimmt, wer bei einer Bestellung benachrichtigt wird.</li>
+      <li>Auf der Liste das Terminal-Lager anklicken und je Teil <b>Minimum</b> und <b>Maximum</b> eintragen. Beide Felder leer lassen entfernt den Eintrag.</li>
+      <li>Weiter unten bei <b>Terminals</b> dem Terminal sein Lager <b>zuordnen</b>. In der Benutzerverwaltung des Terminals muss zusätzlich die Funktion <b>Betriebsmittel-Lager</b> eingeschaltet sein.</li>
+    </ol>
+    Am Terminal erscheint dann die Kachel <b>Betriebsmittel-Lager</b>. Dort kann man aus dem eigenen Terminal-Lager ausgeben und zurücknehmen – mit Karte ist die Person mit der Karte die Buchende. Zugang, Abgang und Verwaltung gibt es am Terminal nicht.</div>
   {{template "hb-shots" (dict "Ref" (index $s "bm") "Can" $can)}}
 </section>
 <section class="hb-ch" id="inventory" data-title="Ersatzteile"data-pages="inventory inventory-scan inventory-book inventory-transfer inventory-stocktake">

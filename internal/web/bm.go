@@ -132,8 +132,12 @@ func (h *Handler) bmStellenFor(r *http.Request, perms ...string) ([]partnerOptio
 	}
 	var out []partnerOption
 	paths := map[string]string{}
+	only := ""
+	if u := getUser(r); u != nil && u.IsSystemUser {
+		only = h.bmTerminalNode(ctx, u.ID) // ein Terminal sieht nur sein Terminal-Lager
+	}
 	for _, o := range list {
-		if ok[o.Value] {
+		if ok[o.Value] && (only == "" || o.Value == only) {
 			out = append(out, o)
 			paths[o.Value] = byID[o.Value]
 		}
@@ -175,6 +179,15 @@ func (h *Handler) BMPage(w http.ResponseWriter, r *http.Request) {
 		PartsQ: truncateRunes(q.Get("teil"), 60),
 	}
 	d.Tabs = bmTabsFor(canIssue, canAdmin, extra)
+	if bmIsTerminal(r) { // Terminal: nur Ausgabe und Rückgabe
+		var keep []bmTab
+		for _, t := range d.Tabs {
+			if t.Key == "ausgabe" || t.Key == "rueckgabe" {
+				keep = append(keep, t)
+			}
+		}
+		d.Tabs = keep
+	}
 	if len(d.Tabs) == 0 {
 		http.Error(w, "Keine Berechtigung für die Betriebsmittelausgabe.", http.StatusForbidden)
 		return
@@ -608,6 +621,10 @@ func (h *Handler) bmPrep(w http.ResponseWriter, r *http.Request, perm string) (a
 		http.Error(w, "Die Betriebsmittelausgabe ist an diesem Terminal nicht freigeschaltet.", http.StatusForbidden)
 		return
 	}
+	if u := getUser(r); u != nil && u.IsSystemUser && h.bmTerminalNode(r.Context(), u.ID) != node {
+		http.Error(w, "Dieses Terminal gibt nur aus seinem Terminal-Lager aus.", http.StatusForbidden)
+		return
+	}
 	return a, node, keep, true
 }
 
@@ -697,6 +714,10 @@ func (h *Handler) BMBookWeb(kind inventory.BMKind) http.HandlerFunc {
 
 // BMMoveWeb: POST /bm/move – Zugang oder Abgang ohne Person.
 func (h *Handler) BMMoveWeb(w http.ResponseWriter, r *http.Request) {
+	if bmIsTerminal(r) {
+		http.Error(w, "Am Terminal nicht möglich.", http.StatusForbidden)
+		return
+	}
 	actor, node, keep, ok := h.bmPrep(w, r, "bm.issue")
 	if !ok {
 		return

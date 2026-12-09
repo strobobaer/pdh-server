@@ -2707,7 +2707,9 @@ und 3 drückt bis auf Weiteres der Anwender.
     `internal/modules/inventory/bm_issue.go` (Ausgabe/Rückgabe/Zu- und Abgang, je Position Lagerbewegung
     plus Zeile in `bm_issues`, eine Transaktion). Teil 1 Ausgabestelle (`storage_nodes.issue_point`,
     Haken `spare_parts.returnable`), Teil 2 Terminal-Lager mit Min/Max und `fn_bm`, Teil 3 Bestellung als
-    Umbuchungsauftrag mit Freigabe, Min/Max-Automatik und Übersicht – Stand siehe Bericht des Baus. Offen:
+    Umbuchungsauftrag mit Freigabe, Min/Max-Automatik und Übersicht – Stand siehe Bericht des Baus.
+    Teil 2 gebaut (`internal/web/bm_terminal.go`: Reiter „Terminal-Lager“, `/bm/store`, `/bm/levels`,
+    `/bm/terminal`; Terminal sieht nur sein Lager und nur Ausgabe/Rückgabe). Offen:
     Merge, Testverbund, Browserprüfung, 10.10.0.202 (Anwender, mit Sicherung).
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
