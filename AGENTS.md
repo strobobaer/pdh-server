@@ -2680,6 +2680,26 @@ und 3 drückt bis auf Weiteres der Anwender.
     die Störungsliste keinen Lesebereich (so gewollt, ab 1200 px). Offen: 10.10.0.202 (Anwender,
     mit Sicherung). Nicht umgesetzt: Cockpit-Widgets (haben keine Vorgangsliste), Rüstzeiten.
 75. **Betriebsmittel Teil 1 = 0.82.132** (Entwurf `docs/superpowers/specs/2026-12-08-betriebsmittel-design.md`, Plan `docs/superpowers/plans/2026-12-08-betriebsmittel-teil1.md`, Branch `feature/betriebsmittel`, lokal; Migrationen 264 (Typen), 265 (Recht `fieldsets.options`, „+“ an Auswahlfeldern), 266 (`asset_links`, Feldsätze); vorher 263–265, umnummeriert weil main 263_work_comments hat; kein weiteres neues Recht): acht neue Anlagentypen, Reiter je Typgruppe, `?new=<Typ>`, Verknüpfungen Standort/„Gehört zu“/„Versorgt“ mit Sicht je Ende, Reiter „Verknüpfungen“ mit Gegenrichtung, vier mitgelieferte Feldsätze, Handbuch mit Skizze; Ersatzteile am Gerät (`uses_part` mit Menge und Einbauort, Teile-Suche `GET /infrastructure/{id}/parts-search`, `pdh-usespart.js`; Rechte `infrastructure.edit` am Gerät und Lagersicht auf das Teil) und „Verwendet in“ auf der Teileseite. origin/main (0.82.131) eingearbeitet. Schlussprüfung: je Aufgabe ein Prüfer, Codex drei Runden (Freigabe in Runde 3). Festlegungen (Ledger `.superpowers/sdd/2026-12-08-betriebsmittel-teil1/`): „verfügbar“ = `stock_qty`, weil Reservierungen schon abgebucht sind; Pfad im Picker mit Vorfahren anderer Abteilungen wie überall (Bestand); Sperren `FOR KEY SHARE` am Ziel, `FOR NO KEY UPDATE` am Gerät, Advisory-Sperre zuerst; `fieldsets.options` nur aus Rechten überall. **Auf `main`** (08.12.2026, Merge `9401b769`) und dem Testverbund (beide 0.82.132, Migration 266, aktiv `pdh` .14); im Browser abgenommen (44 Ansichten, Fiori/Fluent, hell/dunkel, 390/1366 px, dazu klassisch; anlegen mit `?new=`, Standort mit Gegenseite, Kreis abgelehnt, Ersatzteil am Schlauch mit „Verwendet in“, „+“ an der Bauform; kein Überlauf, keine Konsolenfehler; Testdaten entfernt, Prüfkonto gesperrt). Kleinbefund: Reiter „Verwendung“ der Teileseite zählt nur Vorgänge, nicht „Verwendet in“. Offen: 10.10.0.202 (Anwender, mit Sicherung), Teil 2–4 und Schritt B, Umstellen aller übrigen Auswahlfelder auf das „+“ (Bestandsaufnahme 08.12.2026: rund 15 Felder mit „+“ – Kostenstelle, Hersteller/Lieferant/Servicepartner, Feldsatz-Werte –, rund 140 Auswahlen und 50 Anlagen-Auswahlen ohne; das „+“ bei Hersteller/Lieferant/Servicepartner erscheint auch ohne Recht `directory.edit`).
+76.–78. In Arbeit (09.12.2026, je eigener Branch; Einträge kommen mit dem Merge): 0.82.133 Anlagen am
+    Ersatzteil wählen, Stückzahl optional mit Vorgabe 1, „+“ bei Hersteller/Lieferant/Servicepartner nur
+    mit `directory.edit` (`feature/teil-verwendung`, Migration 267); 0.82.134 Dokumente an der Anlage als
+    Baum Art › Unteranlage › Datum (`feature/dokumente-baum`, Migration 268); 0.82.135 Messmittel und
+    Kalibrierung (`feature/messmittel`, Migration 269, Rechte `gauges.*`). Entwurf Betriebsmittelausgabe
+    (0.82.136, Migration 270, Rechte `bm.*`) wartet auf Bestätigung.
+79. **Grafana-Statistiken für alle Bereiche** (Wunsch des Anwenders 09.12.2026: „für alle einzelnen
+    bereiche brauchen wir noch grafana statistiken die wie das vorhandene auswählbar sind“; nicht
+    begonnen, erst Entwurf). Bestand: Seite Statistik (`internal/web/grafana.go`, Tabelle
+    `grafana_dashboards` mit Titel, Symbol, Farbe, Öffnen-Art, Aktualisierung, Kiosk; Recht
+    `statistics.view`), mitgeliefert nur `grafana/provisioning/dashboards/pdh-overview.json`;
+    Dashboards sind am Leitstand, an Infobildschirm-Folien und in der Statistik auswählbar. Ziel: je
+    Bereich ein mitgeliefertes Dashboard (Vorgänge/Störungen, Tickets, Aufgaben, Wartung und
+    Prüfpflichten, Rüstzeiten/Stillstände, Material und Lager, Betriebsmittelausgabe, Messmittel,
+    Fuhrpark/Betriebsmittel, Energie, Zeiterfassung, KVP, Projekte, IT), per Provisioning angelegt und
+    automatisch in `grafana_dashboards` eingetragen, damit es wie die vorhandenen auswählbar ist
+    (Statistik, Leitstand, Folien); möglichst auch aus dem Menüband des jeweiligen Bereichs erreichbar.
+    Zu klären im Entwurf: Grafana kennt keine Abteilungen (heute nur mit `statistics.view`, nie am
+    Bildschirmschoner) – Bereichs-Dashboards je Abteilung filtern (Variable) oder nur für Rechte
+    überall; Kennzahlen je Bereich mit dem Anwender abstimmen.
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
 
