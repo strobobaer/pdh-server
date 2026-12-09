@@ -94,7 +94,7 @@ var workDetailTabs = map[string][]workTab{
 	"task": {{"overview", "Übersicht", "ti-layout-dashboard"}, {"edit", "Bearbeiten", "ti-edit"},
 		{"work", "Maßnahmen & Ersatzteile", "ti-tool"}, {"time", "Zeit", "ti-clock"}, {"fields", "Feldsätze", "ti-forms"},
 		{"docs", "Dokumente", "ti-paperclip"}, {"links", "Verknüpfungen", "ti-link"}, {"history", "Historie", "ti-history"}},
-	"maintenance": {{"overview", "Übersicht", "ti-layout-dashboard"}, {"fields", "Feldsätze", "ti-forms"},
+	"maintenance": {{"overview", "Übersicht", "ti-layout-dashboard"}, {"time", "Zeit", "ti-clock"}, {"fields", "Feldsätze", "ti-forms"},
 		{"links", "Verknüpfungen", "ti-link"}, {"history", "Historie", "ti-history"}},
 	"setup": {{"overview", "Übersicht", "ti-layout-dashboard"}, {"edit", "Bearbeiten", "ti-edit"},
 		{"fields", "Feldsätze", "ti-forms"}, {"docs", "Dokumente", "ti-paperclip"}, {"links", "Verknüpfungen", "ti-link"},

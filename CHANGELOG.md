@@ -10,6 +10,19 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.143] – 2026-12-09
+
+### Neu
+- An jeder Anlage (auch Fahrzeug und Anhänger), jedem IT-Gerät und jedem Vorgang (Störung, Ticket, Aufgabe, Wartungsauftrag) siehst du die gebuchte Zeit: Summe, Verlauf je Monat, Aufteilung nach Ziel und Person, Einzelbuchungen und CSV-Export.
+- Zeiten an einem Vorgang ohne eigene Anlage zählen in der Summe der Anlage des Vorgangs mit; IT-Zeiten werden nicht doppelt gezählt, „Sonstiges“ nie.
+- In „Zeitbuchungen“ findet der Anlagenfilter jetzt auch Buchungen an Vorgängen dieser Anlage; neu sind die Filter nach IT-Gerät, Vorgang und Fuhrpark.
+
+### Geändert
+- Die Zeitliste an Störung, Ticket und Aufgabe ist durch den neuen Baustein ersetzt; der Wartungsauftrag bekommt einen Reiter „Zeit“.
+
+### Sicherheit
+- Die Summe sieht, wer den Datensatz sehen darf; Einzelbuchungen anderer und die Aufteilung je Person sehen nur noch Personen mit „Zeiten aller sehen“ (überall oder in der Abteilung), Vorgesetzte und Zeiterfassungs-Administratoren – bisher sah jeder mit Zugriff auf den Vorgang alle Buchungen.
+
 ## [0.82.142] – 2026-12-09
 
 ### Neu

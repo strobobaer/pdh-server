@@ -205,6 +205,10 @@ func TestTimeTargetFragmentRenders(t *testing.T) {
 	if strings.Contains(all.String(), "Du siehst nur deine eigenen") {
 		t.Error("Einzelrecht: Hinweis auf eigene Buchungen gehört nicht dazu")
 	}
+	if dir := os.Getenv("PDH_TT_DUMP"); dir != "" { // Sichtprüfung im Browser (Scratchpad)
+		_ = os.WriteFile(filepath.Join(dir, "full.html"), []byte(all.String()), 0o644)
+		_ = os.WriteFile(filepath.Join(dir, "own.html"), []byte(de.String()), 0o644)
+	}
 	// leer und Fehler
 	var empty, failed strings.Builder
 	if err := tmpl.ExecuteTemplate(&empty, "time-target-results", &TimeTargetView{Lang: "de", BaseURL: "/x"}); err != nil || !strings.Contains(empty.String(), "Noch keine Zeit gebucht.") {
