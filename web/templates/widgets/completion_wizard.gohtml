@@ -100,27 +100,20 @@ html.pdh-vv .cw-overlay{bottom:auto;top:var(--pdh-vv-top,0px);height:var(--pdh-v
   .cw{width:100%;max-height:100%;height:100%;border-radius:0}
   .cw-step span{display:none}
 }
-{{/* Fuß immer in EINER Zeile: Ist er schmal (Breite des Fußes, nicht des Bildschirms – die Größe
-   zoomt den Body, Medienabfragen sehen das nicht), werden „Abbrechen“, „Zurück“ und die Zweitaktion
-   zu Symbolknöpfen (title und aria-label stehen am Knopf), der Hauptknopf bekommt den Rest. */}}
-.cw-foot{container-type:inline-size;flex-wrap:nowrap;gap:var(--sp-2,8px);padding-left:var(--sp-3,12px);padding-right:var(--sp-3,12px)}
+{{/* Fuß immer in EINER Zeile: Ist er schmal (gemessene Breite des Fußes, nicht des Bildschirms – die Größe
+   zoomt den Body, Medienabfragen sehen das nicht), setzt pdh-viewport.js die Klasse cw-narrow (bis 560 px)
+   bzw. cw-tiny (bis 250 px). Dann werden „Abbrechen“, „Zurück“ und die Zweitaktion zu Symbolknöpfen
+   (title und aria-label stehen am Knopf), der Hauptknopf bekommt den Rest und wird nie abgeschnitten. */}}
+.cw-foot{flex-wrap:nowrap}
 .cw-foot .btn{white-space:nowrap}
-.cw-foot .btn.btn-primary,.cw-foot .btn.cw-finish{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
-@container (max-width:560px){
-  .cw-foot .grow{display:none}
-  .cw-foot{gap:var(--sp-1,4px);padding-left:var(--sp-2,8px);padding-right:var(--sp-2,8px)}
-  .cw-foot .btn{flex:0 0 auto;min-width:calc(var(--sp-6,24px) + var(--sp-3,12px));padding-left:var(--sp-1,4px);padding-right:var(--sp-1,4px);justify-content:center}
-  .cw-foot .cw-lbl{display:none}
-  .cw-foot .btn.btn-primary,.cw-foot .btn.cw-finish{flex:1 1 auto;min-width:0}
-}
-@container (max-width:250px){
-  .cw-foot .btn{min-width:var(--sp-6,24px)}
-  .cw-foot .btn.btn-primary i,.cw-foot .btn.cw-finish i{display:none}
-}
-@supports not (container-type:inline-size){
-  @media (max-width:560px){.cw-foot .cw-lbl{display:none}.cw-foot .btn{min-width:40px;padding-left:var(--sp-2,8px);padding-right:var(--sp-2,8px)}.cw-foot{flex-wrap:wrap}}
-}
-/* Wenig Höhe (Handy quer, große Darstellung): Schrittleiste und Untertitel weg, damit der Inhalt Platz hat */
+.cw-foot .btn.btn-primary,.cw-foot .btn.cw-finish{flex:1 1 auto;min-width:max-content}
+.cw-foot.cw-narrow{gap:var(--sp-1,4px);padding-left:var(--sp-2,8px);padding-right:var(--sp-2,8px)}
+.cw-foot.cw-narrow .grow{display:none}
+.cw-foot.cw-narrow .btn{flex:0 0 auto;min-width:calc(var(--sp-6,24px) + var(--sp-3,12px));padding-left:var(--sp-1,4px);padding-right:var(--sp-1,4px);justify-content:center}
+.cw-foot.cw-narrow .cw-lbl{display:none}
+.cw-foot.cw-narrow .btn.btn-primary,.cw-foot.cw-narrow .btn.cw-finish{flex:1 1 auto;min-width:max-content}
+.cw-foot.cw-tiny .btn{min-width:var(--sp-6,24px)}
+.cw-foot.cw-tiny .btn.btn-primary i,.cw-foot.cw-tiny .btn.cw-finish i{display:none}/* Wenig Höhe (Handy quer, große Darstellung): Schrittleiste und Untertitel weg, damit der Inhalt Platz hat */
 @media (max-height:520px){
   .cw-steps,.cw-head .sub{display:none}
   .cw-head{padding-top:var(--sp-2,8px);padding-bottom:var(--sp-2,8px)}
@@ -131,9 +124,8 @@ html.pdh-kb .cw-overlay{padding:0}
 html.pdh-kb .cw{height:100%;border-radius:0;overflow-y:auto;overscroll-behavior:contain;scroll-padding-bottom:calc(var(--sp-4,16px) * 5)}
 html.pdh-kb .cw-steps{display:none}
 html.pdh-kb .cw-body{flex:1 0 auto;overflow:visible}
-html.pdh-kb .cw-foot{position:sticky;bottom:0;z-index:1;background:var(--bg2);box-sizing:border-box;max-height:calc(var(--pdh-vv-h,300px) / 3);padding-top:var(--sp-1,4px);padding-bottom:var(--sp-1,4px);overflow:hidden}
-html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-vv-h,300px) / 3 - 10px)));padding-top:0;padding-bottom:0}
-</style>
+html.pdh-kb .cw-foot{position:sticky;bottom:0;z-index:1;background:var(--bg2);box-sizing:border-box;max-height:max(calc(var(--pdh-vv-h,300px) / 3),calc(var(--sp-6,24px) + var(--sp-3,12px)));padding-top:var(--sp-1,4px);padding-bottom:var(--sp-1,4px)}
+html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-vv-h,300px) / 3 - 10px)));padding-top:0;padding-bottom:0}</style>
 {{end}}
 
 {{define "completion-wizard"}}

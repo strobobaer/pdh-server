@@ -337,7 +337,7 @@
   function renderPeople(){
     const q = $('crw-people-q').value.trim().toLowerCase();
     const box = $('crw-people');
-    if(!opts){ optsWait = true; box.innerHTML = '<div class="cw-empty">' + {{t "Lädt…"}} + '</div>'; return; }
+    if(!opts){ optsWait = true; box.textContent = {{t "Lädt…"}}; return; }
     const match = s => !q || s.toLowerCase().includes(q);
     const rows = [];
     (opts.groups || []).filter(g => match(g.name + ' ' + g.department)).forEach(g => rows.push(

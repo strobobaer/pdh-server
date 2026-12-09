@@ -28,7 +28,23 @@
       try { a.scrollIntoView({ block: 'nearest' }); } catch (e) { /* alte Browser */ }
     }
   }
-  function queue() { if (!raf) raf = requestAnimationFrame(apply); }
+  // Schmaler Fuß der Assistenten: gemessene Breite (Größe zoomt den Body, Medienabfragen sehen das nicht)
+  // → Klassen cw-narrow (≤ 560) und cw-tiny (≤ 250); die Regeln stehen in wizard-styles.
+  function markFoot(f) {
+    const w = f.clientWidth;
+    if (!w) return;
+    f.classList.toggle('cw-narrow', w <= 560);
+    f.classList.toggle('cw-tiny', w <= 250);
+  }
+  const footRO = window.ResizeObserver ? new ResizeObserver(function (l) { l.forEach(function (e) { markFoot(e.target); }); }) : null;
+  const seen = new WeakSet();
+  function feet() {
+    document.querySelectorAll('.cw-foot').forEach(function (f) {
+      if (footRO && !seen.has(f)) { seen.add(f); footRO.observe(f); }
+      markFoot(f);
+    });
+  }
+  function queue() { if (!raf) raf = requestAnimationFrame(function () { apply(); feet(); }); }
   vv.addEventListener('resize', queue);
   vv.addEventListener('scroll', queue);
   window.addEventListener('orientationchange', queue);
@@ -52,5 +68,6 @@
     }).observe(document.body, { attributes: true, attributeFilter: ['class'], subtree: true });
   }
   if (document.body) watchOverlays(); else document.addEventListener('DOMContentLoaded', watchOverlays);
-  if (document.body) apply(); else document.addEventListener('DOMContentLoaded', apply);
+  function first() { apply(); feet(); }
+  if (document.body) first(); else document.addEventListener('DOMContentLoaded', first);
 })();

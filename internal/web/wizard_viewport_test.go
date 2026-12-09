@@ -98,27 +98,30 @@ func TestWizardFootSingleRowAndScroll(t *testing.T) {
 		t.Fatal("Block wizard-styles nicht gefunden")
 	}
 	css := src[start:end]
-	// Schmal = Breite des Fußes (Containerabfrage), nicht des Bildschirms: Die Größe zoomt den Body,
-	// Medienabfragen sehen das nicht.
-	cq := css[strings.Index(css, "@container (max-width:560px){"):]
-	cq = cq[:strings.Index(cq, "\n}")]
+	// Schmal = gemessene Breite des Fußes (Klasse cw-narrow/cw-tiny aus pdh-viewport.js), nicht die des
+	// Bildschirms: Die Größe zoomt den Body, Medien- und Containerabfragen greifen dort nicht sauber.
+	if strings.Contains(css, "@container") || strings.Contains(css, "container-type") {
+		t.Error("Containerabfrage am Fuß: Regeln für den Fuß selbst greifen darin nicht")
+	}
 	for _, want := range []string{
-		".cw-foot .grow{display:none",                                       // Abstandhalter weg
-		".cw-foot .cw-lbl{display:none",                                   // Beschriftung der Zweitknöpfe weg
-		".cw-foot .btn.btn-primary,.cw-foot .btn.cw-finish{flex:1 1 auto", // Hauptknopf bekommt den Platz
+		".cw-foot{flex-wrap:nowrap}",
+		".cw-foot.cw-narrow .grow{display:none",
+		".cw-foot.cw-narrow .cw-lbl{display:none",
+		".cw-foot.cw-narrow{gap:",
+		".cw-foot.cw-narrow .btn.btn-primary,.cw-foot.cw-narrow .btn.cw-finish{flex:1 1 auto;min-width:max-content",
+		".cw-foot.cw-tiny",
 	} {
-		if !strings.Contains(cq, want) {
+		if !strings.Contains(css, want) {
 			t.Errorf("schmaler Fuß ohne %q", want)
 		}
 	}
-	if !strings.Contains(css, ".cw-foot{container-type:inline-size;flex-wrap:nowrap") {
-		t.Error("Fuß bricht um (flex-wrap:nowrap mit Containerabfrage fehlt)")
+	kbRule := css[strings.Index(css, "html.pdh-kb .cw-foot{"):]
+	kbRule = kbRule[:strings.Index(kbRule, "}")]
+	if strings.Contains(kbRule, "overflow:hidden") {
+		t.Error("Tastatur offen: Fuß darf den Hauptknopf nicht abschneiden (overflow:hidden)")
 	}
-	if !strings.Contains(css, ".cw-foot{container-type:inline-size;flex-wrap:nowrap") {
-		t.Error("Fuß bricht um (flex-wrap:nowrap mit Containerabfrage fehlt)")
-	}
-	if !strings.Contains(css, "html.pdh-kb .cw-foot{") || !strings.Contains(css, "max-height:calc(var(--pdh-vv-h,300px) / 3)") {
-		t.Error("Tastatur offen: Fuß nicht auf ein Drittel des sichtbaren Bereichs begrenzt")
+	if !strings.Contains(kbRule, "max-height:max(calc(var(--pdh-vv-h,300px) / 3)") {
+		t.Error("Tastatur offen: Höchsthöhe des Fußes (ein Drittel, mindestens eine Knopfhöhe) fehlt")
 	}
 	if !strings.Contains(css, "overflow:auto;overscroll-behavior:contain") {
 		t.Error("Überlagerung nicht scrollbar (overflow:auto, overscroll-behavior:contain)")
@@ -150,7 +153,7 @@ func TestWizardFootSingleRowAndScroll(t *testing.T) {
 		}
 	}
 	js := uiFile(t, "pdh-viewport.js")
-	for _, want := range []string{"MutationObserver", "attributeFilter: ['style'", "cw-overlay"} {
+	for _, want := range []string{"MutationObserver", "attributeFilter: ['style'", "cw-overlay", "ResizeObserver", "cw-narrow", "cw-tiny"} {
 		if !strings.Contains(js, want) {
 			t.Errorf("pdh-viewport.js ohne %q (Neuberechnung bei Größe/Öffnen)", want)
 		}
