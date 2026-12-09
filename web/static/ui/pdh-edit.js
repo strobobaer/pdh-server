@@ -13,6 +13,7 @@
   function paint() {
     var n = steps.length;
     document.documentElement.classList.toggle('pdh-editing', !!cur);
+    document.dispatchEvent(new Event('pdh:edit')); // Standardtasten (pdh-std.js) nachführen
     [].forEach.call(document.querySelectorAll('[data-ribbon-action="undo"]'), function (b) {
       b.disabled = !n;
       var s = b.querySelector('span');

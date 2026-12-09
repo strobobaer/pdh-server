@@ -132,6 +132,15 @@
     // Band „Speichern“/„Abbrechen“: erst speichern bzw. verwerfen, dann die Seite neu (Bearbeiten endet)
     'save-edit': function () { if (window.pdhEdit) window.pdhEdit.save().then(function (ok) { if (ok) location.reload(); }); },
     'cancel-edit': function () { if (window.pdhEdit) { window.pdhEdit.cancel(); location.reload(); } },
+    // Standardtasten (ribbon_std.go, pdh-std.js): Behandler und Zwischenablage liegen in window.pdhStd
+    'std-new': function (arg, el) { if (window.pdhStd) window.pdhStd.run('new', arg, el); },
+    'std-save': function (arg, el) { if (window.pdhStd) window.pdhStd.run('save', arg, el); },
+    'std-copy': function (arg, el) { if (window.pdhStd) window.pdhStd.run('copy', arg, el); },
+    'std-paste': function (arg, el) { if (window.pdhStd) window.pdhStd.run('paste', arg, el); },
+    'std-bulk': function (arg, el) { if (window.pdhStd) window.pdhStd.run('bulk', arg, el); },
+    'std-cancel': function (arg, el) { if (window.pdhStd) window.pdhStd.run('cancel', arg, el); },
+    'std-cut': function (arg, el) { if (window.pdhStd) window.pdhStd.run('cut', arg, el); },
+    'std-mark': function (arg, el) { if (window.pdhStd) window.pdhStd.run('mark', arg, el); },
     'noop': function () {}, // Platzhalter (z. B. „Noch nichts geöffnet“)
     // Dienst im Mittelrahmen (services.go): Rahmen neu laden bzw. die Adresse in neuem Fenster
     'service-reload': function () { var f = document.getElementById('svc-frame'); if (f) f.src = f.src; },
@@ -793,7 +802,7 @@
     // Abmelden: die Liste der Person im Browser leeren (gemeinsam genutzte Rechner)
     if (t.closest('a[href="/logout"]')) openedStore([]);
     // ausgegraut mit Grund (aria-disabled): nichts ausführen, keinem Verweis folgen
-    var off = t.closest('.ribbon [aria-disabled="true"], .ribbon-menu [aria-disabled="true"]');
+    var off = t.closest('.ribbon [aria-disabled="true"], .fbar [aria-disabled="true"], .ribbon-menu [aria-disabled="true"]');
     if (off) { e.preventDefault(); if (!off.closest('.ribbon-menu')) menuClose(null); return; }
     if (t.closest('[data-frame-search-toggle]')) { // Handy: die Lupe klappt das Suchfeld auf bzw. zu
       if (rsBox && rsBox.classList.contains('open')) { rsCtl.reset(); rsHide(); rsCollapse(); }

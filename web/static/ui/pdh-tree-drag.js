@@ -144,6 +144,22 @@
     });
   }
 
+  // Einfügen nach „Ausschneiden“ (pdh-std.js): derselbe Weg wie das Ziehen – Nachfrage, POST
+  // .../move, danach Neuladen mit „Rückgängig“. targetId leer = ganz oben. Antwort: true, wenn
+  // der Nutzer bestätigt hat (die Seite lädt dann neu); der Server prüft Recht, Schleife, Stand.
+  window.pdhTreeDrop = function (id, targetId) {
+    var root = null, node = null, roots = document.querySelectorAll('[data-tree-move]');
+    for (var i = 0; i < roots.length && !node; i++) { node = nodeByID(roots[i], id); root = node ? roots[i] : null; }
+    if (!node) { window.alert(pdhT('Der Eintrag ist hier nicht zu sehen.')); return Promise.resolve(false); }
+    var target = targetId ? nodeByID(root, targetId) : null;
+    if (targetId && !target) { window.alert(pdhT('Der Eintrag ist hier nicht zu sehen.')); return Promise.resolve(false); }
+    if (!allowed(node, target)) { window.alert(pdhT('Dorthin lässt sich nicht verschieben.')); return Promise.resolve(false); }
+    return ask(node, target).then(function (ok) {
+      if (ok) send(root, idOf(node), target ? idOf(target) : '', node.getAttribute('data-tree-parent') || '', false);
+      return ok;
+    });
+  };
+
   window.pdhTreeMoveTo = function (btn) {
     var node = nodeOf(btn);
     if (!node && btn && btn.getAttribute('data-tree-id')) {

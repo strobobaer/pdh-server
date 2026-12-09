@@ -13,7 +13,7 @@
   <a class="btn btn-small" href="/inventory/labels?list=1&cat={{.Category}}&status={{.Status}}&q={{.Query}}" target="_blank" rel="noopener" title="Etiketten für alle Teile der aktuellen Auswahl"><i class="ti ti-printer"></i> Etiketten</a>
   {{if .CanEdit}}<a class="btn btn-small" href="/inventory/scan" title="Lieferschein fotografieren und Zugänge buchen oder ein Bauteil per Foto erkennen"><i class="ti ti-scan"></i> Scannen</a>{{end}}
   <label class="btn btn-small" style="cursor:pointer" title="Barcode (EAN, Teilenummer) fotografieren und das Teil öffnen"><i class="ti ti-barcode"></i> Barcode<input type="file" accept="image/*" capture="environment" data-no-shrink style="display:none" onchange="pdhBarcodeLookup(this)"></label>
-  {{if .CanEdit}}<button type="button" class="btn btn-small btn-primary" onclick="document.getElementById('new-part-form').style.display='block'"><i class="ti ti-plus"></i> Neues Teil</button>{{end}}
+  {{if and .CanEdit (not .NewFrame)}}<button type="button" class="btn btn-small btn-primary" onclick="document.getElementById('new-part-form').style.display='block'"><i class="ti ti-plus"></i> Neues Teil</button>{{end}}
 </div>{{end}}
 
 {{if .Error}}<div class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
@@ -315,5 +315,7 @@ function inventoryDeepLinks(){
   }
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',inventoryDeepLinks);else inventoryDeepLinks();
-</script>
+{{if .NewFrame}}// Standardtasten im Menüband (pdh-std.js, stock_std.go): Speichern/Abbrechen des offenen Formulars „Neues Ersatzteil“
+document.addEventListener('DOMContentLoaded',function(){if(window.pdhStd)window.pdhStd.register({cards:['new-part-form']});});
+{{end}}</script>
 {{end}}

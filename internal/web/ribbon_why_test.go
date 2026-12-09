@@ -199,7 +199,7 @@ func actionBody(t *testing.T, js, name string) string {
 func TestFrameJSBlocksAriaDisabled(t *testing.T) {
 	js := uiFile(t, "pdh-frame.js")
 	for _, want := range []string{
-		`t.closest('.ribbon [aria-disabled="true"], .ribbon-menu [aria-disabled="true"]')`,
+		`t.closest('.ribbon [aria-disabled="true"], .fbar [aria-disabled="true"], .ribbon-menu [aria-disabled="true"]')`,
 		"if (off) { e.preventDefault();",
 		"act.getAttribute('aria-disabled') !== 'true'",
 	} {

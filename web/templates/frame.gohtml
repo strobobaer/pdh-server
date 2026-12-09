@@ -31,6 +31,7 @@
 {{template "frame-ribbon" .}}
 {{template "ui-bands" .}}
     <main class="main">
+      {{template "form-bar" .}}
       <div class="print-brand">{{if .Brand.PrintLogo}}<img src="{{.Brand.PrintLogo}}" alt="">{{end}}<span>{{if .CompanyPrint.Name}}{{.CompanyPrint.Name}}{{else}}{{or .Brand.AppName "PDH"}}{{end}} · {{.Title}}{{with .CompanyPrint.Address}}<small class="pb-addr">{{.}}</small>{{end}}</span><span class="pb-date" data-print-date></span></div>
       {{/* Baum und Detail (0.82.98, tree_frame.go): Vorgangs- und Lagerseiten mit Baum links, Mitte = Liste bzw. Detail */}}
       {{with .SideTree}}<div class="wt" data-wt-kind="{{.Kind}}" data-wt-view="{{.View}}">{{template "work-tree" .}}<div class="wt-grip" data-wt-grip role="separator" aria-orientation="vertical" aria-valuemin="240" aria-valuemax="480" tabindex="0" aria-label="{{t "Breite des Baums ändern"}}" title="{{t "Breite des Baums ändern"}}"></div><div class="wt-main" data-block="detail"><button type="button" class="wt-ib wt-unfold" data-wt-collapse aria-expanded="false" aria-label="{{t "Baum aufklappen"}}" title="{{t "Baum aufklappen"}}"><i class="ti ti-layout-sidebar" aria-hidden="true"></i></button>{{if and (ne .View "tree") .BackURL}}<a class="wt-back" href="{{.BackURL}}"><i class="ti ti-chevron-left" aria-hidden="true"></i> {{t "Zurück"}}</a>{{end}}{{template "content" $}}</div></div>{{else}}{{template "content" .}}{{end}}
@@ -63,6 +64,7 @@
 <script src="{{uiURL "pdh-feed.js"}}"></script>{{/* Meldungen des Vorgangs: Lesebereich der Listen und des Boards */}}
 {{with .SideTree}}<script src="{{uiURL "pdh-tree.js"}}"></script>{{end}}
 <script src="{{uiURL "pdh-edit.js"}}"></script>
+<script src="{{uiURL "pdh-std.js"}}"></script>{{/* Standardtasten des Menübands und der Formularleiste */}}
 {{with .Settings}}<script src="{{uiURL "pdh-settings.js"}}"></script>{{end}}
 </body>
 </html>

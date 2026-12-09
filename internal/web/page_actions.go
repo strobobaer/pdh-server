@@ -14,6 +14,7 @@ type pageActs struct {
 	Band  []ribbonGroup
 	Start []ribbonItem
 	View  []ribbonItem
+	Std   *stdEdit // Standardtasten der Seite (ribbon_std.go); nil = die Seite ist noch nicht umgestellt
 }
 
 func pageActions(b *BaseData) pageActs {
@@ -44,19 +45,18 @@ func pageActionsByPage(b *BaseData) pageActs {
 	}
 	can := func(p string) bool { return b.navCan != nil && b.navCan(p) }
 	switch b.Page {
+	case "infrastructure": // Vorlage Baum: erstes Band der Seite, nur Standardtasten (infra_ribbon.go)
+		return infraPageActs(b)
 	case "dashboard": // Vorlage Cockpit (Entwurf 12.1): bearbeiten, speichern, als Standard
-		save := it("save-edit", "Speichern", "ti-device-floppy", "editing")
-		save.Primary = true
 		reset := ribbonItem{Key: "dash-reset", Label: l("Auf Vorgabe zurücksetzen"), Icon: "ti-restore", Action: "dash-reset", When: "idle"}
 		a := pageActs{
 			Band: []ribbonGroup{{Label: l("Startseite"), Items: []ribbonItem{
 				it("dashboard-edit", "Bearbeiten", "ti-edit", "idle"),
 				it("addw", "Widget hinzufügen", "ti-plus", "editing"),
-				save,
-				it("cancel-edit", "Abbrechen", "ti-x", "editing"),
 				reset,
 			}}},
-			Start: []ribbonItem{it("dashboard-edit", "Bearbeiten", "ti-edit", "idle"), save, it("cancel-edit", "Abbrechen", "ti-x", "editing")},
+			Start: []ribbonItem{it("dashboard-edit", "Bearbeiten", "ti-edit", "idle")},
+			Std:   defaultStd(b, tplCockpit), // Speichern/Abbrechen nur in der Standardgruppe, nie in Start (F3)
 		}
 		var firm []ribbonItem
 		if b.CoreSection("vorgaben") { // schreibt über /core/settings/defaults (Recht überall, coreMay)
@@ -74,20 +74,16 @@ func pageActionsByPage(b *BaseData) pageActs {
 		if b.Settings == nil || !b.Settings.Cockpit {
 			return pageActs{}
 		}
-		save := it("save-edit", "Speichern", "ti-device-floppy", "editing")
-		save.Primary = true
 		items := []ribbonItem{
 			it("grid-edit", "Bearbeiten", "ti-edit", "idle"),
 			it("addw", "Widget hinzufügen", "ti-plus", "editing"),
-			save,
-			it("cancel-edit", "Abbrechen", "ti-x", "editing"),
 			{Key: "dash-reset", Label: l("Auf Vorgabe zurücksetzen"), Icon: "ti-restore", Action: "dash-reset", When: "idle"},
 		}
 		if b.Settings.CockpitFirm { // schreibt über /core/settings/cockpit/default (Oberflächen-Vorgaben überall)
 			items = append(items, ribbonItem{Key: "cockpit-standard", Label: l("Als Standard für alle setzen"), Icon: "ti-users", Action: "cockpit-standard", When: "idle",
 				Tip: l("Die jetzige Zusammenstellung des Cockpits wird die Vorgabe der Firma")})
 		}
-		return pageActs{Band: []ribbonGroup{{Label: l("Cockpit"), Items: items}}}
+		return pageActs{Band: []ribbonGroup{{Label: l("Cockpit"), Items: items}}, Std: defaultStd(b, tplCockpit)}
 	case "ui-layout": // Seitenaufbau (ui_layout.go): Vorlage öffnen, ihre Seiten, Ansichten
 		base := "/admin/gestaltung/seitenaufbau"
 		sel := "" // gewählte Vorlage bleibt erhalten (nur bekannte Schlüssel)

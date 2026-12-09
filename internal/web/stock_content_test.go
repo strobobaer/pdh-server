@@ -284,10 +284,15 @@ func TestStorageDeptField(t *testing.T) {
 func TestStockRibbonTargetsExist(t *testing.T) {
 	hrefs, shows := map[string]bool{}, map[string]bool{}
 	for _, c := range srCases {
-		for _, g := range pageActions(srBase(c.page, c.sel, true, 0)).Band {
+		sb := srBase(c.page, c.sel, true, 0)
+		pa := pageActions(sb)
+		for _, g := range append(pa.Band, ribbonGroup{Items: stdBar(sb, pa.Std)}) {
 			for _, it := range g.Items {
 				if it.Href != "" {
 					hrefs[it.Href] = true
+				}
+				if strings.HasPrefix(it.Arg, "show:") {
+					shows[strings.TrimPrefix(it.Arg, "show:")] = true
 				}
 				if it.Action == "show" {
 					shows[it.Arg] = true
@@ -303,7 +308,7 @@ func TestStockRibbonTargetsExist(t *testing.T) {
 		}
 		return false
 	}
-	for _, h := range []string{"/inventory?neu=1", "/inventory/stocktake", "/storage?neu=1", "/storage?kopieren=", "?tab=edit#new-child"} {
+	for _, h := range []string{"/inventory?neu=1", "/inventory/stocktake", "?tab=edit#new-child"} {
 		if !has(h) {
 			t.Errorf("Menüband: Ziel %q nicht mehr im Band – Test anpassen", h)
 		}

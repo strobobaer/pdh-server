@@ -34,12 +34,12 @@ type srCase struct {
 }
 
 var srCases = []srCase{
-	{"parts", stockSel{}, "Neu,Buchen,Ersatzteil,Reiter,Ansichten,Liste"},
-	{"parts", stockSel{OpenID: srPart}, "Neu,Buchen,Ersatzteil,Reiter,Ansichten,Liste"},
-	{"part", stockSel{PartID: srPart}, "Neu,Buchen,Ersatzteil,Reiter,Ansichten"},
-	{"storage", stockSel{}, "Neu,Buchen,Lagerort,Ansichten"},
-	{"storage-node", stockSel{NodeID: srNode}, "Neu,Buchen,Reiter,Lagerort,Ansichten"},
-	{"moves", stockSel{}, "Neu,Buchen,Ansichten,Liste,Ansichten"},
+	{"parts", stockSel{}, "Buchen,Ersatzteil,Reiter,Ansichten,Liste"},
+	{"parts", stockSel{OpenID: srPart}, "Buchen,Ersatzteil,Reiter,Ansichten,Liste"},
+	{"part", stockSel{PartID: srPart}, "Buchen,Ersatzteil,Reiter,Ansichten"},
+	{"storage", stockSel{}, "Buchen,Lagerort,Ansichten"},
+	{"storage-node", stockSel{NodeID: srNode}, "Buchen,Reiter,Lagerort,Ansichten"},
+	{"moves", stockSel{}, "Buchen,Ansichten,Liste,Ansichten"},
 }
 
 func TestStockRibbonGroups(t *testing.T) {
@@ -53,7 +53,6 @@ func TestStockRibbonGroups(t *testing.T) {
 	}
 	a := pageActions(srBase("parts", stockSel{}, true, 0))
 	for g, want := range map[string]string{
-		"Neu":        "stock-new-part,stock-new-node,stock-bulk",
 		"Buchen":     "stock-book,stock-transfer,stock-stocktake,stock-labels",
 		"Ersatzteil": "part-open,part-edit,part-book,part-buy,part-state",
 		"Ansichten":  "view-parts,view-storage,view-moves,view-order",
@@ -87,7 +86,7 @@ func TestStockRibbonEveryButtonPresent(t *testing.T) {
 			}
 		}
 		// ohne Rechte: alles, was ein Recht braucht, grau – mindestens Neu und Buchen
-		for _, g := range []string{"Neu", "Buchen"} {
+		for _, g := range []string{"Buchen"} {
 			for _, it := range wrGroupItems(none, g) {
 				if it.Why == "" {
 					t.Errorf("%s/%s: %s ohne Recht nicht grau", c.page, g, it.Key)
@@ -156,7 +155,7 @@ func TestStockRibbonOnlyWithStock(t *testing.T) {
 		}
 	}
 	b.Stock = srBase("moves", stockSel{}, true, 0).Stock
-	if got := strings.Join(wrGroupLabels(pageActions(b)), ","); got != "Neu,Buchen,Ansichten,Liste,Ansichten" {
+	if got := strings.Join(wrGroupLabels(pageActions(b)), ","); got != "Buchen,Ansichten,Liste,Ansichten" {
 		t.Errorf("Lagerbewegungen mit Stock: %s", got)
 	}
 }
@@ -178,11 +177,11 @@ func TestStockRibbonFallbackTab(t *testing.T) {
 
 func TestStockRibbonLinks(t *testing.T) {
 	// Liste: neues Teil per show, Lagerort als Link; Etikett der Liste mit Filter
-	a := pageActions(srBase("parts", stockSel{}, true, 0))
-	np, _ := wrItemByKey(wrGroupItems(a, "Neu"), "stock-new-part")
-	nn, _ := wrItemByKey(wrGroupItems(a, "Neu"), "stock-new-node")
-	if np.Action != "show" || np.Arg != "new-part-form" || nn.Href != "/storage?neu=1" {
-		t.Errorf("Neu: %+v %+v", np, nn)
+	sb := srBase("parts", stockSel{}, true, 0)
+	a := pageActions(sb)
+	np, _ := stdByKey(sb, a.Std, stdNew)
+	if np.Arg != "show:new-part-form" || np.Label != "Neues Ersatzteil" {
+		t.Errorf("Neu: %+v", np)
 	}
 	lab, _ := wrItemByKey(wrGroupItems(a, "Buchen"), "stock-labels")
 	if !lab.Blank || !strings.HasPrefix(lab.Href, "/inventory/labels?") || !strings.Contains(lab.Href, "list=1") || !strings.Contains(lab.Href, "cat=Lager") {
@@ -193,13 +192,15 @@ func TestStockRibbonLinks(t *testing.T) {
 		t.Errorf("Inventur: %+v", st)
 	}
 	// Lagerorte-Seite: neuer Lagerort per show; Sammelanlegen mit open
-	a = pageActions(srBase("storage", stockSel{NodeID: srNode}, true, 0))
-	nn, _ = wrItemByKey(wrGroupItems(a, "Neu"), "stock-new-node")
-	bk, _ := wrItemByKey(wrGroupItems(a, "Neu"), "stock-bulk")
-	mv, _ := wrItemByKey(wrGroupItems(a, "Lagerort"), "node-move")
-	if nn.Action != "show" || nn.Arg != "new-root" || !strings.Contains(bk.Href, "bulk=1") || !strings.Contains(bk.Href, "open="+srNode) ||
-		mv.Action != "tree-move" || mv.Arg != srNode {
-		t.Errorf("Lagerorte: %+v %+v %+v", nn, bk, mv)
+	sb = srBase("storage", stockSel{NodeID: srNode}, true, 0)
+	a = pageActions(sb)
+	nn, _ := stdByKey(sb, a.Std, stdNew)
+	bk, _ := stdByKey(sb, a.Std, stdBulk)
+	if !strings.Contains(nn.Href, "#new-child") || !strings.Contains(bk.Href, "bulk=1") || !strings.Contains(bk.Href, "open="+srNode) {
+		t.Errorf("Lagerorte: %+v %+v", nn, bk)
+	}
+	if _, has := wrItemByKey(wrGroupItems(a, "Lagerort"), "node-move"); has {
+		t.Error("Verschieben steht jetzt als Ausschneiden/Einfügen in der Standardgruppe")
 	}
 	// Teil-Detail: Bearbeiten als Reiter, Material buchen mit Teil
 	a = pageActions(srBase("part", stockSel{PartID: srPart}, true, 0))

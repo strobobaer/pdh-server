@@ -301,8 +301,6 @@ func TestCockpitBand(t *testing.T) {
 	want := []struct{ key, action, label, when string }{
 		{"grid-edit", "grid-edit", "Bearbeiten", "idle"},
 		{"addw", "addw", "Widget hinzufügen", "editing"},
-		{"save-edit", "save-edit", "Speichern", "editing"},
-		{"cancel-edit", "cancel-edit", "Abbrechen", "editing"},
 		{"dash-reset", "dash-reset", "Auf Vorgabe zurücksetzen", "idle"},
 		{"cockpit-standard", "cockpit-standard", "Als Standard für alle setzen", "idle"},
 	}
@@ -313,9 +311,6 @@ func TestCockpitBand(t *testing.T) {
 		if it := items[i]; it.Key != w.key || it.Action != w.action || it.Label != w.label || it.When != w.when {
 			t.Errorf("Eintrag %d: %+v, erwartet %+v", i, it, w)
 		}
-	}
-	if !items[2].Primary {
-		t.Error("Speichern ist nicht hervorgehoben")
 	}
 	if _, ok := group(b, "Abschnitt"); ok {
 		t.Error("Cockpit mit Gruppe „Abschnitt“")

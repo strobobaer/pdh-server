@@ -12,6 +12,16 @@
     <h1 style="font-size:19px;font-weight:600">Infrastruktur-Topologie</h1>
     <p style="font-size:12px;color:var(--muted);margin-top:3px">{{.Stats.building}} Gebäude · {{.Stats.line}} Linien · {{.Stats.plant}} Anlagen · {{.Stats.device}} Geräte</p>
   </div>
+  {{if .NewFrame}}{{/* neuer Rahmen: Plus und Sammelanlegen stehen im Menüband (infra_ribbon.go), nicht doppelt hier */}}
+  {{template "icon-button-toolbar" (dict
+    "Class" "end"
+    "Label" "Infrastruktur-Aktionen"
+    "Items" (list
+      (dict "Action" "expand" "ShowLabel" true "Label" "Alle aufklappen" "OnClick" "expandAll()")
+      (dict "Action" "view" "ShowLabel" true "Label" "QR-Etiketten" "OnClick" "window.open('/a/labels?infra_all=1', '_blank')")
+    )
+  )}}
+  {{else}}
   {{template "icon-button-toolbar" (dict
     "Class" "end"
     "Label" "Infrastruktur-Aktionen"
@@ -21,13 +31,14 @@
       (dict "Action" "new" "ShowLabel" true "Label" "Hinzufügen" "OnClick" (or (and .CanEditInfra "openNewNode('')") "alert('Zum Anlegen fehlt die Berechtigung „Infrastruktur anlegen, bearbeiten & deaktivieren“.')"))
     )
   )}}
+  {{end}}
 </div>
 
 {{if .Message}}<div class="rec-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
 {{if .Error}}<div class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
-{{if .CanEditInfra}}<div style="display:flex;justify-content:flex-end;margin:0 0 12px">
+{{if .CanEditInfra}}{{if not .NewFrame}}<div style="display:flex;justify-content:flex-end;margin:0 0 12px">
   <button type="button" class="btn" onclick="openInfraBulk('')"><i class="ti ti-stack-push"></i> Sammelanlegen</button>
-</div>
+</div>{{end}}
 
 <div id="infra-bulk" style="display:none" class="card">
   <div class="card-title"><span><i class="ti ti-stack-push"></i> Sammelanlegen</span></div>
@@ -120,7 +131,7 @@
 </div>
 
 <!-- Infrastruktur-Baum -->
-<div id="infra-tree" class="card" style="padding:16px;overflow-x:auto"{{if .CanEditInfra}} data-tree-move="/infrastructure/"{{end}}>
+<div id="infra-tree" class="card" style="padding:16px;overflow-x:auto"{{if .CanEditInfra}} data-tree-move="/infrastructure/"{{end}}{{if .NewFrame}} data-std-pick="infrastructure"{{end}}>
   {{if .CanEditInfra}}<div class="tree-top" data-tree-top><i class="ti ti-arrow-bar-to-up"></i> {{t "Hier ablegen: ganz oben"}}</div>{{end}}
   {{range .Tree}}
   {{template "infra_node" .}}
@@ -308,7 +319,7 @@ function openInfraBulk(parentId) {
   if (!infraBulkUpd) infraBulkUpd = pdhRangeBind(f, infraBulkSync); else infraBulkUpd();
   box.scrollIntoView({behavior: 'smooth', block: 'start'});
 }
-function openInfraCopy(id, name, parentId) {
+function openInfraCopy(id, name, parentId, targetId) {
   const box = document.getElementById('infra-copy'), f = document.getElementById('infra-copy-form');
   if (!box) { alert(noInfraPerm); return; }
   f.action = '/infrastructure/' + id + '/copy';
@@ -319,7 +330,7 @@ function openInfraCopy(id, name, parentId) {
   document.querySelectorAll('.infra-node[data-id="' + id + '"] .infra-node').forEach(n => inside.add(n.dataset.id));
   document.getElementById('ic-target-exclude').textContent = Array.from(inside)
     .map(x => '#ic-target-box [data-infra-node="' + CSS.escape(x) + '"]').join(',') + '{display:none}';
-  setParentPicker('ic-target-id', parentId);
+  setParentPicker('ic-target-id', targetId !== undefined ? targetId : parentId); // „Einfügen“ im Menüband: Ziel = markierter Eintrag
   box.style.display = 'block';
   if (!infraCopyUpd) infraCopyUpd = pdhRangeBind(f); else infraCopyUpd();
   box.scrollIntoView({behavior: 'smooth', block: 'start'});
@@ -328,6 +339,16 @@ document.addEventListener('DOMContentLoaded', () => {
   const open = new URLSearchParams(location.search).get('open');
   if (open && document.querySelector('.infra-node[data-id="' + open + '"]')) { openBranch(open); scrollToNode(open); }
 });
-</script>
+{{if .NewFrame}}// Standardtasten im Menüband (pdh-std.js, infra_ribbon.go): Plus, Sammelanlegen, Einfügen (Kopie), Speichern/Abbrechen der offenen Karte
+document.addEventListener('DOMContentLoaded', function () {
+  if (!window.pdhStd) return;
+  window.pdhStd.register({
+    cards: ['new-node-form', 'infra-bulk', 'infra-copy'],
+    newItem: function (sel) { openNewNode(sel || ''); },
+    bulk: function (sel) { openInfraBulk(sel || ''); },
+    copyTo: function (clip, target) { openInfraCopy(clip.id, clip.label, clip.parent, target || ''); }
+  });
+});
+{{end}}</script>
 {{template "bulk-range-script"}}
 {{end}}

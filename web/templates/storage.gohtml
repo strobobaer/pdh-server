@@ -70,8 +70,8 @@
   <form method="post" id="storage-copy-form"{{with .CopyNode}} action="/storage/{{.ID}}/copy"{{end}}>
     <div class="form-group"><label class="form-label">Ziel</label>
       <select name="target_id" class="form-input">
-        <option value="" data-depth="-1"{{with .CopyNode}}{{if ne .Type "lagerort"}} hidden disabled{{else if not .ParentID}} selected{{end}}{{end}}>– als neuer Lagerort –</option>
-        {{range $t := .Targets}}<option value="{{$t.ID}}" data-depth="{{$t.Depth}}"{{with $.CopyNode}}{{if ge $t.Depth .Depth}} hidden disabled{{else if eq $t.ID .ParentID}} selected{{end}}{{end}}>{{$t.Path}}</option>{{end}}
+        <option value="" data-depth="-1"{{with .CopyNode}}{{if ne .Type "lagerort"}} hidden disabled{{else if and (not .ParentID) (not $.CopyTarget)}} selected{{end}}{{end}}>– als neuer Lagerort –</option>
+        {{range $t := .Targets}}<option value="{{$t.ID}}" data-depth="{{$t.Depth}}"{{with $.CopyNode}}{{if ge $t.Depth .Depth}} hidden disabled{{else if and $.CopyTarget (eq $t.ID $.CopyTarget)}} selected{{else if and (not $.CopyTarget) (eq $t.ID .ParentID)}} selected{{end}}{{end}}>{{$t.Path}}</option>{{end}}
       </select></div>
     <div class="br-level">
       <div class="br-level-h">Name der Kopie – oder Reihe „von–bis“ für mehrere Kopien</div>
@@ -336,7 +336,7 @@ document.addEventListener('DOMContentLoaded', function () {
   if (nr && nr.style.display === 'block') { var i = nr.querySelector('input:not([type="hidden"])'); if (i) i.focus(); }
   try {
     var u = new URL(location.href), had = u.searchParams.has('neu') || u.searchParams.has('kopieren');
-    u.searchParams.delete('neu'); u.searchParams.delete('kopieren');
+    u.searchParams.delete('neu'); u.searchParams.delete('kopieren'); u.searchParams.delete('ziel');
     if (had) history.replaceState(history.state, '', u.pathname + u.search + u.hash);
   } catch (e) { /* nur Komfort */ }
 });
@@ -354,6 +354,10 @@ function openStorageCopy(id, name, type) {
   if (!storageCopyUpd) storageCopyUpd = pdhRangeBind(f); else storageCopyUpd();
   box.scrollIntoView({behavior: 'smooth', block: 'start'});
 }
-</script>
+{{if .NewFrame}}// Standardtasten im Menüband (pdh-std.js, stock_std.go): Speichern/Abbrechen der offenen Karte
+document.addEventListener('DOMContentLoaded', function () {
+  if (window.pdhStd) window.pdhStd.register({ cards: ['new-root', 'storage-bulk', 'storage-copy'] });
+});
+{{end}}</script>
 {{template "bulk-range-script"}}
 {{end}}

@@ -1,0 +1,2 @@
+{{/* Leiste im Formular (Standardtasten, 0.82.145): dieselben Tasten wie die Gruppe „Bearbeiten“ im Menüband (stdBar, ribbon_std.go), gezeichnet vom selben Baustein frame-ribbon-item. Das CSS (frame.css) zeigt sie bis 1180 px Breite und blendet dort die Gruppe im Band aus – nie beide zugleich. Nicht im eingebetteten Rahmen. */}}
+{{define "form-bar"}}{{if .StdBar}}<div class="fbar" role="toolbar" aria-label="{{t "Bearbeiten"}}" data-fbar>{{range .StdBar}}{{template "frame-ribbon-item" .}}{{end}}</div>{{end}}{{end}}

@@ -67,23 +67,8 @@ func stockPageActs(b *BaseData) pageActs {
 
 	var a pageActs
 
-	// ── Neu ──
-	newPart := ribbonItem{Key: "stock-new-part", Label: l("Ersatzteil"), Icon: "ti-package", Primary: true}
-	if onList {
-		newPart.Action, newPart.Arg = "show", "new-part-form"
-	} else {
-		newPart.Href = "/inventory?neu=1"
-	}
-	newNode := ribbonItem{Key: "stock-new-node", Label: l("Lagerort"), Icon: "ti-building-warehouse"}
-	if onStorage {
-		newNode.Action, newNode.Arg = "show", "new-root"
-	} else {
-		newNode.Href = "/storage?neu=1"
-	}
-	bulkQ := url.Values{"bulk": {"1"}, "open": {node}}
-	bulk := ribbonItem{Key: "stock-bulk", Label: l("Sammelanlegen"), Icon: "ti-list-tree", Href: stockURL("/storage", bulkQ)}
-	a.Band = append(a.Band, ribbonGroup{Label: l("Neu"), Items: []ribbonItem{
-		gate(newPart, acts.NewPart), gate(newNode, acts.NewNode), gate(bulk, acts.Bulk)}})
+	// ── Standardtasten (ribbon_std.go, stock_std.go): ersetzen die frühere Gruppe „Neu“ ──
+	a.Std = stockStd(b, f, part, node)
 
 	// ── Buchen ──
 	bookQ := url.Values{"teil": {part}, "loc": {node}}
@@ -198,9 +183,6 @@ func stockPageActs(b *BaseData) pageActs {
 	if onStorage || onNode {
 		open := ribbonItem{Key: "node-open", Label: l("Öffnen"), Icon: "ti-arrow-right"}
 		edit := ribbonItem{Key: "node-edit", Label: l("Bearbeiten"), Icon: "ti-edit"}
-		add := ribbonItem{Key: "node-add", Label: l("Unterort anlegen"), Icon: "ti-plus"}
-		move := ribbonItem{Key: "node-move", Label: l("Verschieben"), Icon: "ti-arrows-move"}
-		cp := ribbonItem{Key: "node-copy", Label: l("Kopieren"), Icon: "ti-copy"}
 		lab := ribbonItem{Key: "node-labels", Label: l("Etiketten"), Icon: "ti-printer", Blank: true}
 		del := ribbonItem{Key: "node-delete", Label: l("Löschen"), Icon: "ti-trash", Action: "rec-post"}
 		if node != "" {
@@ -210,16 +192,13 @@ func stockPageActs(b *BaseData) pageActs {
 			} else {
 				edit.Href = nodeURL(url.Values{"tab": {"edit"}})
 			}
-			add.Href = nodeURL(url.Values{"tab": {"edit"}}) + "#new-child"
-			move.Action, move.Arg = "tree-move", node // Lager-Seiten: Auswahl des Ziels im Baum (pdh-tree-drag.js)
-			cp.Href = stockURL("/storage", url.Values{"kopieren": {node}})
 			lab.Href = stockURL("/inventory/labels", url.Values{"node": {node}})
 			del.Arg = "/storage/" + url.PathEscape(node) + "/delete-web"
 			del.Confirm = fmt.Sprintf(l("„%s“ löschen? Geht nur ohne Bestand."), f.NodeName)
 		}
 		a.Band = append(a.Band, ribbonGroup{Label: l("Lagerort"), Items: []ribbonItem{
-			gate(open, acts.NodeOpen), gate(edit, acts.NodeEdit), gate(add, acts.NodeAdd), gate(move, acts.NodeMove),
-			gate(cp, acts.NodeCopy), gate(lab, acts.NodeLabels), gate(del, acts.NodeDelete)}})
+			gate(open, acts.NodeOpen), gate(edit, acts.NodeEdit),
+			gate(lab, acts.NodeLabels), gate(del, acts.NodeDelete)}})
 	}
 
 	// ── Ansichten: Ersatzteile, Lager, Lagerbewegungen, Bestellvorschlag ──

@@ -151,8 +151,9 @@ type BaseData struct {
 	// Neuer Rahmen (ui_frame.go): eigene Wahl ('' wie Firma, classic, new) und Ergebnis
 	UIFrame  string
 	NewFrame bool
-	Rail     areaView    // Bereiche, Reiter, Favoriten – nur im neuen Rahmen gefüllt (nav_areas.go)
-	Ribbon   []ribbonTab // Menüband – nur im neuen Rahmen (ribbon.go)
+	Rail     areaView     // Bereiche, Reiter, Favoriten – nur im neuen Rahmen gefüllt (nav_areas.go)
+	Ribbon   []ribbonTab  // Menüband – nur im neuen Rahmen (ribbon.go)
+	StdBar   []ribbonItem // Standardtasten als Leiste im Formular bis 1180 px (ribbon_std.go, form_bar.gohtml)
 	// Vorgangsseiten (Störungen, Tickets, Aufgaben, Wartung, Rüstzeiten): Baum links und
 	// Menüband-Daten – nur im neuen Rahmen, sonst nil (work_frame.go, work_tree.go)
 	Work *workFrame
@@ -3681,6 +3682,7 @@ type StoragePageData struct {
 	// Kopieren und die wählbaren Abteilungen (stock_frame.go)
 	NewOpen     bool
 	CopyNode    *StorageNodeView
+	CopyTarget  string // Ziel der Kopie aus „Einfügen“ im Menüband (?ziel=<id>), nur ein sichtbarer Ort
 	DeptOptions []deptOption
 	// Formular „Neuer Lagerort“ (beide Rahmen): RootNeedsDept = ohne inventory.create
 	// überall – dann fehlt die Wahl „keine Abteilung“; RootDept = vorgewählte Abteilung
@@ -3780,6 +3782,9 @@ func (h *Handler) StoragePage(w http.ResponseWriter, r *http.Request) {
 	data.NewOpen = q.Get("neu") != ""
 	if id := q.Get("kopieren"); bareUUIDRe.MatchString(id) {
 		data.CopyNode = findStorageNodeView(full, id) // nur sichtbare Orte
+		if t := q.Get("ziel"); data.CopyNode != nil && bareUUIDRe.MatchString(t) && findStorageNodeView(full, t) != nil {
+			data.CopyTarget = t // „Einfügen“ nach „Kopieren“: das Formular hat das Ziel schon gewählt (der Server prüft beim Absenden neu)
+		}
 	}
 	h.fillStorageRootDept(r, &data)
 	h.attachStockTree(r, &data.BaseData, "storage", stockSel{}, &stockListCtx{Scope: &sc})

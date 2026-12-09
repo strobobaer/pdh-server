@@ -27,11 +27,17 @@ type ribbonItem struct {
 	Blank            bool   // Link in neuem Fenster
 	Since            string // laufende Zeit: Beginn (RFC3339 UTC) für die Dauer am Knopf
 	Confirm          string // Rückfrage vor einer Aktion mit rec-post (data-ribbon-confirm), sonst die Standardfrage
+	Std              stdKey // Standardtaste (ribbon_std.go): data-std, pdh-std.js schaltet sie nach Stand
+	Clip             string // Art, die die Ablage haben muss, damit „Einfügen“ geht (data-std-clip)
+	Idle             string // Grund, solange pdh-std.js die Taste nicht freigibt (data-why-idle)
 }
 
 type ribbonGroup struct {
-	Label string
-	Items []ribbonItem
+	Label           string
+	Items           []ribbonItem
+	Std             bool   // Standardgruppe „Bearbeiten“ (ribbon_std.go): bis 1180 px als Leiste im Formular
+	StdKind, StdSel string // Art und markierte Kennung der Seite (data-std-kind, data-std-sel)
+	StdName         string // Anzeigename der Markierung (data-std-name)
 }
 
 type ribbonTab struct {
@@ -62,7 +68,9 @@ var ribbonActions = []string{"create", "toggle-right", "toggle-narrow", "fullscr
 	// Einstellseiten (settings_ribbon.go, pdh-settings.js)
 	"settings-save", "settings-reset",
 	// Cockpit der Core-Einstellungen (cockpit.go): Raster bearbeiten, Firmenvorgabe
-	"grid-edit", "cockpit-standard"}
+	"grid-edit", "cockpit-standard",
+	// Standardtasten (ribbon_std.go, pdh-std.js)
+	"std-new", "std-save", "std-copy", "std-paste", "std-bulk", "std-cancel", "std-cut", "std-mark"}
 
 // navKeyForPage: Menüeintrag der Seite (für „Als Favorit anheften“).
 func navKeyForPage(page string) string {
@@ -84,6 +92,9 @@ func ribbonFor(b *BaseData) []ribbonTab {
 	}
 	can := func(p string) bool { return b.navCan != nil && b.navCan(p) }
 	pa := pageActions(b)
+	// Band der offenen Seite: Standardgruppe „Bearbeiten“ zuerst (ribbon_std.go), dann die Gruppen der Seite
+	pageBand := withStd(b, pa.Std, pa.Band)
+	b.StdBar = stdBar(b, pa.Std) // dieselben Tasten als Leiste im Formular (form_bar.gohtml)
 
 	// ── Start ──
 	start := ribbonTab{Key: "start", Label: l("Start")}
@@ -102,8 +113,8 @@ func ribbonFor(b *BaseData) []ribbonTab {
 		}
 	}
 	news := []ribbonItem{newItem}
-	if b.IsBroker || b.CanManageRoles {
-		news = append(news, ribbonItem{Key: "assign", Label: l("Zuweisen"), Icon: "ti-inbox", Href: "/assignments", Tip: l("Offene Vorgänge ohne Zuweisung")})
+	if it, ok := startAssign(b); ok { // „Neu“ und „Zuweisen“ stehen nur hier (Entwurf F3/F4)
+		news = append(news, it)
 	}
 	start.Groups = append(start.Groups, ribbonGroup{Label: l("Neu"), Items: news})
 	if g, ok := quickGroup(b); ok { // Schnellstart dieses Bereichs (quickstart.go)
@@ -153,13 +164,15 @@ func ribbonFor(b *BaseData) []ribbonTab {
 	// ── Bänder des Bereichs ──
 	pageTab := false
 	if b.Rail.Current == "verwaltung" { // drei Reiter statt einer je Verwaltungsseite (verwaltung_tabs.go)
-		vt, carried := verwaltungTabs(b, pa)
+		pb := pa // Verwaltung: Band samt Standardgruppe
+		pb.Band = pageBand
+		vt, carried := verwaltungTabs(b, pb)
 		tabs, pageTab = append(tabs, vt...), carried
 	} else {
 		for _, it := range b.Rail.Tabs {
 			t := ribbonTab{Key: it.Key, Label: it.Label, Href: it.Href, Band: true, External: it.External, Page: it.Page != "" && it.Page == b.Page}
 			if t.Page {
-				t.Groups = pa.Band
+				t.Groups = pageBand
 				t.Selected = true
 				pageTab = true
 			}
@@ -191,18 +204,24 @@ func ribbonFor(b *BaseData) []ribbonTab {
 	// Vorgangsseite ohne passenden Bereichsreiter (z. B. nur beteiligt, ohne Menüeintrag):
 	// eigener Reiter der Seite, sonst fehlte das Band – die Reiterleiste der Detailseite
 	// ist im Baum-Modus ausgeblendet (work_ribbon.go).
-	if !pageTab && b.Work != nil && len(pa.Band) > 0 {
-		tabs = append(tabs, ribbonTab{Key: "seite", Label: tr(b.Lang, b.Work.Kind.Plural), Band: true, Page: true, Selected: true, Groups: pa.Band})
-	} else if !pageTab && b.Stock != nil && len(pa.Band) > 0 { // Lagerseite ohne Bereichsreiter
-		tabs = append(tabs, ribbonTab{Key: "seite", Label: tr(b.Lang, "Lager"), Band: true, Page: true, Selected: true, Groups: pa.Band})
-	} else if !pageTab && b.People != nil && len(pa.Band) > 0 { // Personenseite ohne Bereichsreiter
+	if !pageTab && b.Work != nil && len(pageBand) > 0 {
+		tabs = append(tabs, ribbonTab{Key: "seite", Label: tr(b.Lang, b.Work.Kind.Plural), Band: true, Page: true, Selected: true, Groups: pageBand})
+	} else if !pageTab && b.Stock != nil && len(pageBand) > 0 { // Lagerseite ohne Bereichsreiter
+		tabs = append(tabs, ribbonTab{Key: "seite", Label: tr(b.Lang, "Lager"), Band: true, Page: true, Selected: true, Groups: pageBand})
+	} else if !pageTab && b.People != nil && len(pageBand) > 0 { // Personenseite ohne Bereichsreiter
 		label := "Benutzer"
 		if b.People.Kind == "roles" {
 			label = "Rollen"
 		}
-		tabs = append(tabs, ribbonTab{Key: "seite", Label: tr(b.Lang, label), Band: true, Page: true, Selected: true, Groups: pa.Band})
-	} else if !pageTab && b.Settings != nil && len(pa.Band) > 0 { // Einstellseite ohne Bereichsreiter (settings_frame.go)
-		tabs = append(tabs, ribbonTab{Key: "seite", Label: tr(b.Lang, "Einstellungen"), Band: true, Page: true, Selected: true, Groups: pa.Band})
+		tabs = append(tabs, ribbonTab{Key: "seite", Label: tr(b.Lang, label), Band: true, Page: true, Selected: true, Groups: pageBand})
+	} else if !pageTab && b.Settings != nil && len(pageBand) > 0 { // Einstellseite ohne Bereichsreiter (settings_frame.go)
+		tabs = append(tabs, ribbonTab{Key: "seite", Label: tr(b.Lang, "Einstellungen"), Band: true, Page: true, Selected: true, Groups: pageBand})
+	} else if !pageTab && pa.Std != nil && len(pageBand) > 0 { // umgestellte Seite ohne Bereichsreiter: die Standardgruppe darf nie fehlen
+		label := b.Title
+		if label == "" {
+			label = tr(b.Lang, "Diese Seite")
+		}
+		tabs = append(tabs, ribbonTab{Key: "seite", Label: label, Band: true, Page: true, Selected: true, Groups: pageBand})
 	}
 
 	// ── Ansicht ──

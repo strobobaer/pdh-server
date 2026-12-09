@@ -234,7 +234,7 @@ func workListOpenItems(b *BaseData, k workKind, id string, items []ribbonItem) [
 			continue
 		}
 		switch it.Key {
-		case "rec-edit", "rec-assign", "rec-status":
+		case "rec-edit", "rec-status":
 			items[i].Action, items[i].Arg = "", ""
 			items[i].Href = workDetailURL(k, id, url.Values{"tab": {"edit"}})
 			items[i].Tip = tr(b.Lang, "Auf der Detailseite im Reiter Bearbeiten")
@@ -295,9 +295,7 @@ func workEditItems(b *BaseData, k workKind, id string, rec *workRecActs, gate fu
 		out = append(out, gate(it, rec.Complete))
 	}
 	out = append(out, gate(ribbonItem{Key: "rec-edit", Label: tr(b.Lang, "Bearbeiten"), Icon: "ti-edit", Action: "rec-edit"}, rec.Edit))
-	if k.Key != setupRef {
-		out = append(out, gate(ribbonItem{Key: "rec-assign", Label: tr(b.Lang, "Zuweisen"), Icon: "ti-user-plus", Action: "rec-focus", Arg: "assign"}, rec.Assign))
-	}
+	// „Zuweisen“ steht nur im Band Start (startAssign, ribbon_std.go; Entwurf Standardtasten F4)
 	switch k.Key {
 	case "ticket":
 		out = append(out, gate(ribbonItem{Key: "rec-status", Label: tr(b.Lang, "Status"), Icon: "ti-status-change", Action: "rec-focus", Arg: "status"}, rec.Status))
