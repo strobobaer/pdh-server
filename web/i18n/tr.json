@@ -1358,6 +1358,7 @@
  "Wer sieht den Dienst? (nichts angekreuzt = alle mit Recht)": "Hizmeti kim görür? (hiçbiri işaretli değil = yetkisi olan herkes)",
  "nur in neuem Fenster": "yalnızca yeni pencerede",
  "Dienste sind gerade nicht lesbar – bitte später noch einmal öffnen.": "Hizmetler şu anda okunamıyor – lütfen daha sonra tekrar açın.",
+ "Update verfügbar": "Güncelleme mevcut",
  "KI-Zugang (MCP)": "Yapay zekâ erişimi (MCP)",
  "KI-Werkzeuge wie Claude Desktop oder Claude Code können das PDH über das Model Context Protocol (MCP) abfragen – Störungen, Tickets, Aufgaben, Wartung, Anlagen, Ersatzteile und Messwerte. Sie sehen genau das, was du im PDH sehen darfst, und können nichts ändern.": "Claude Desktop veya Claude Code gibi yapay zekâ araçları PDH'yi Model Context Protocol (MCP) üzerinden sorgulayabilir – arızalar, talepler, görevler, bakım, tesisler, yedek parçalar ve ölçüm değerleri. PDH'de görmenize izin verilenleri tam olarak görürler ve hiçbir şeyi değiştiremezler.",
  "Zugangsschlüssel sind gerade nicht lesbar – bitte später noch einmal öffnen.": "Erişim anahtarları şu anda okunamıyor – lütfen daha sonra tekrar açın.",

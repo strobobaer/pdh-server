@@ -430,6 +430,11 @@ type Handler struct {
 	cfdNotify     func(ctx context.Context, ids []string, body string) // nur Tests: statt systemNotify
 	cfdHost       func() string                                        // nur Tests: Rechnername dieses Servers
 	cfdSetSetting func(ctx context.Context, key, value string) error   // nur Tests: statt setUpdateSetting
+	// Wächter für die Zusatzdienste (service_update_watch.go)
+	svuWarn    atomic.Value // string: Warnung „Zusatzdienst gestört“ für die Statusleiste, "" = keine
+	svuOKAt    atomic.Int64 // Zeitpunkt (UnixNano) der letzten gültigen Antwort des Agenten
+	svuPending atomic.Value // []string: normalisierte Namen der Dienste mit bereitstehendem Update
+	svuLogged  atomic.Value // letzte im Protokoll gemeldete Lauf-Kennung (string)
 	// Karte „Dieser Server“ (network_server.go)
 	netAgentHook func(ctx context.Context, method, path string, body, out any) error // nur Tests; nil = agentJSON
 	netHAHook    func(ctx context.Context) (haStatus, error)                         // nur Tests; nil = haStatusFetch (ohne Socket errNetNoHA)
@@ -981,7 +986,13 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/server-config/cloudflared/restart", h.CloudflaredRestartWeb)
 	r.Post("/admin/server-config/cloudflared/abort", h.CloudflaredAbortWeb)
 	r.Post("/admin/server-config/cloudflared/ask-cancel", h.CloudflaredAskCancelWeb) // Rückfrage verwerfen
-	r.Get("/admin/server-config/cloudflare/panel", h.CloudflarePanelWeb)             // DNS, Proxy, Tunnel-Ziele (cloudflare_api.go)
+	r.Get("/admin/server-config/services/card", h.ServiceUpdateCardWeb)              // Karte „Zusatzdienste und Updates“ (service_update.go)
+	r.Post("/admin/server-config/services/check", h.ServiceUpdateCheckWeb)
+	r.Post("/admin/server-config/services/start", h.ServiceUpdateStartWeb)
+	r.Post("/admin/server-config/services/rollback", h.ServiceUpdateRollbackWeb)
+	r.Post("/admin/server-config/services/auto", h.ServiceUpdateAutoWeb)
+	r.Post("/admin/server-config/services/ask-cancel", h.ServiceUpdateAskCancelWeb)
+	r.Get("/admin/server-config/cloudflare/panel", h.CloudflarePanelWeb) // DNS, Proxy, Tunnel-Ziele (cloudflare_api.go)
 	r.Post("/admin/server-config/cloudflare/dns", h.CloudflareDNSWeb)
 	r.Post("/admin/server-config/cloudflare/zone", h.CloudflareZoneWeb)
 	r.Post("/admin/server-config/cloudflare/tunnel", h.CloudflareTunnelWeb)

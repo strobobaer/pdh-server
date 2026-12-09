@@ -1,0 +1,139 @@
+{{/* Server-Einstellungen → Reiter „Cloudflare-Tunnel“: Karte „Zusatzdienste und Updates“ (Daten: svuView,
+     internal/web/service_update.go). htmx-Baustein: lädt sich selbst nach (GET …/services/card), alle 5 s
+     solange ein Auftrag läuft; pdh-svu.js meldet Fortschritt und Ergebnis in der Statusleiste. Rückfragen stehen
+     in der Karte (details), nicht in hx-confirm. Texte nur deutsch wie der übrige Reiter; Farben nur über die
+     Variablen aus tokens.css (--ok/--warn/--err/--info samt -soft). Je Dienst eine Zeile (am Handy untereinander). */}}
+{{define "service-update-card"}}
+{{- $k := .StateKind -}}
+{{- $lk := "ok" -}}
+{{- with .LastRun}}{{if not .OK}}{{if or (eq .Outcome "gestoert") (eq .Outcome "unklar")}}{{$lk = "error"}}{{else}}{{$lk = "warn"}}{{end}}{{end}}{{end -}}
+<div class="card svu-card" id="svu-card" tabindex="-1" data-svu-card data-svu-state="{{.State}}" data-svu-text="{{.StateText}}" data-svu-state-kind="{{if eq $k "err"}}error{{else if eq $k "warn"}}warn{{else}}ok{{end}}"
+  data-svu-label="{{with .Job}}{{.Title}}: {{.StepText}}{{end}}"
+  {{- if .Notice}} data-svu-done="{{.Notice}}" data-svu-kind="{{if eq .NoticeKind "ok"}}ok{{else if eq .NoticeKind "error"}}error{{else}}warn{{end}}"{{end}}
+  {{- with .LastRun}} data-svu-last="{{.Message}}" data-svu-last-kind="{{$lk}}"{{end}}
+  {{- if .Polling}} data-svu-poll hx-get="/admin/server-config/services/card" hx-trigger="every 5s" hx-swap="outerHTML"{{end}}>
+  <style>
+    .svu-card{margin-top:var(--sp-3)}
+    .svu-card .svu-state{display:flex;gap:var(--sp-2);align-items:flex-start;margin:0 0 var(--sp-3);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);font-size:var(--fs-md);font-weight:600;color:var(--text);overflow-wrap:anywhere}
+    .svu-card .svu-state i{flex:none;margin-top:2px}
+    .svu-card .svu-s-ok{background:var(--ok-soft)}.svu-card .svu-s-ok i{color:var(--ok)}
+    .svu-card .svu-s-warn{background:var(--warn-soft)}.svu-card .svu-s-warn i{color:var(--warn)}
+    .svu-card .svu-s-err{background:var(--err-soft)}.svu-card .svu-s-err i{color:var(--err)}
+    .svu-card .svu-s-info{background:var(--info-soft)}.svu-card .svu-s-info i{color:var(--info)}
+    .svu-card .svu-note{display:flex;gap:var(--sp-2);align-items:flex-start;font-size:var(--fs-sm);margin:var(--sp-2) 0 0;overflow-wrap:anywhere}
+    .svu-card .svu-note i{flex:none;margin-top:2px}
+    .svu-card .svu-n-warn i,.svu-card .svu-warn i{color:var(--warn)}
+    .svu-card .svu-n-error i,.svu-card .svu-err i{color:var(--err)}
+    .svu-card .svu-n-ok i{color:var(--ok)}
+    .svu-card .svu-list{display:grid;gap:var(--sp-3);margin:0;padding:0;list-style:none}
+    .svu-card .svu-row{border:1px solid var(--border);border-radius:var(--r-m);padding:var(--sp-3);min-width:0}
+    .svu-card .svu-head{display:flex;gap:var(--sp-2) var(--sp-3);flex-wrap:wrap;align-items:baseline;justify-content:space-between}
+    .svu-card .svu-title{font-weight:600;font-size:var(--fs-md);overflow-wrap:anywhere}
+    .svu-card .svu-art{color:var(--muted);font-size:var(--fs-xs);font-weight:400;margin-left:var(--sp-2)}
+    .svu-card .svu-chip{display:inline-flex;gap:var(--sp-1);align-items:center;padding:0 var(--sp-2);border-radius:var(--r-s);font-size:var(--fs-xs);font-weight:600;color:var(--text);white-space:nowrap}
+    .svu-card .svu-c-ok{background:var(--ok-soft)}.svu-card .svu-c-warn{background:var(--warn-soft)}.svu-card .svu-c-err{background:var(--err-soft)}.svu-card .svu-c-info{background:var(--info-soft)}
+    .svu-card dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:var(--sp-1) var(--sp-3);font-size:var(--fs-sm);margin:var(--sp-2) 0 0}
+    .svu-card dt{color:var(--muted)}
+    .svu-card dd{margin:0;min-width:0;overflow-wrap:anywhere}
+    .svu-card .svu-acts{display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:flex-start;margin-top:var(--sp-3)}
+    .svu-card .svu-acts form{margin:0}
+    .svu-card details.svu-ask{flex:1 1 100%}
+    .svu-card details.svu-ask > summary{display:inline-flex;list-style:none;cursor:pointer}
+    .svu-card details.svu-ask > summary::-webkit-details-marker{display:none}
+    .svu-card .svu-ask-body,.svu-card .svu-ask2{margin-top:var(--sp-2);padding:var(--sp-3);border:1px solid var(--border);border-radius:var(--r-m);font-size:var(--fs-sm)}
+    .svu-card .svu-ask2{border-color:var(--warn);margin-bottom:var(--sp-3)}
+    .svu-card .svu-ask-body p,.svu-card .svu-ask2 p{margin:0 0 var(--sp-2)}
+    .svu-card .svu-ask-btns{display:flex;gap:var(--sp-2);flex-wrap:wrap;margin:0}
+    .svu-card .svu-top{display:flex;gap:var(--sp-2);flex-wrap:wrap;margin-top:var(--sp-3)}
+    .svu-card .svu-top form{margin:0}
+  </style>
+  <div class="card-title"><span><i class="ti ti-packages" aria-hidden="true"></i> Zusatzdienste und Updates</span>{{if .CheckedAt}}<span class="sc-sub">geprüft {{.CheckedAt}}</span>{{end}}</div>
+
+  <p class="svu-state svu-s-{{$k}}"><i class="ti {{if eq $k "ok"}}ti-circle-check{{else if eq $k "err"}}ti-alert-circle{{else if eq $k "info"}}ti-loader-2{{else}}ti-info-circle{{end}}" aria-hidden="true"></i> <span>{{.StateText}}</span></p>
+
+  {{if .Notice}}<p class="svu-note svu-n-{{.NoticeKind}}"><i class="ti {{if eq .NoticeKind "ok"}}ti-circle-check{{else if eq .NoticeKind "error"}}ti-alert-circle{{else}}ti-info-circle{{end}}" aria-hidden="true"></i> <span>{{.Notice}}</span></p>{{end}}
+
+  {{with .Job}}<p class="svu-note"><i class="ti ti-loader-2" aria-hidden="true"></i> <span>{{.Title}}: {{.StepText}}{{if .To}} · {{if .From}}{{.From}} → {{end}}{{.To}}{{end}}{{if .Since}} · seit {{.Since}}{{end}}</span></p>{{end}}
+  {{with .LastRun}}{{if and (not $.Job) (not .OK)}}<p class="svu-note svu-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <span>Letzter Lauf ({{.At}}): {{.Message}}</span></p>{{end}}{{end}}
+
+  {{if and .Items (not .Docker)}}
+  <ul class="svu-list">
+    {{range .Items}}
+    <li class="svu-row" data-svu-item="{{.Key}}">
+      <div class="svu-head">
+        <span class="svu-title">{{.Title}}<span class="svu-art">{{.ArtText}}{{if .Image}} · {{.Image}}{{end}}</span></span>
+        <span class="svu-chip svu-c-{{.Kind}}">{{.StateText}}</span>
+      </div>
+      <dl>
+        <dt>Läuft</dt><dd>{{if .Installed}}{{.Installed}}{{else}}unbekannt{{end}}{{if and .ProgVersion (ne .ProgVersion .Installed)}} (Programm {{.ProgVersion}}){{end}}{{if not .Running}} · angehalten{{end}}</dd>
+        {{if .TargetText}}<dt>Neueste</dt><dd>{{.TargetText}}{{if .LatestAt}} (veröffentlicht {{.LatestAt}}){{end}}{{if .Major}} · Hauptversion{{end}}</dd>{{end}}
+        {{if .Previous}}<dt>Vorige Version</dt><dd>{{.Previous}} (Rückfall vorhanden)</dd>{{end}}
+        {{if .CheckedAt}}<dt>Geprüft</dt><dd>{{.CheckedAt}}</dd>{{end}}
+        {{with .LastRun}}<dt>Letzter Lauf</dt><dd>{{.At}}{{if .Message}} – {{.Message}}{{end}}</dd>{{end}}
+      </dl>
+      {{if .Reason}}<p class="svu-note"><i class="ti ti-info-circle" aria-hidden="true"></i> <span>{{.Reason}}</span></p>{{end}}
+      {{if .CheckErr}}<p class="svu-note svu-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <span>Die letzte Abfrage nach neuen Versionen ist fehlgeschlagen: {{.CheckErr}}</span></p>{{end}}
+      {{if .Major}}{{if .TargetText}}<p class="svu-note svu-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <span>Hauptversion – Hinweise des Herstellers lesen. Das PDH spielt sie nur auf Knopfdruck ein, nie von selbst.</span></p>{{end}}{{end}}
+      {{with .Failed}}<p class="svu-note svu-err"><i class="ti ti-alert-circle" aria-hidden="true"></i> <span>{{.Version}} ist gescheitert{{if .At}} ({{.At}}){{end}}: {{.Reason}} – das PDH spielt sie nicht von selbst wieder ein.</span></p>{{end}}
+      {{if and .Auto .Waiting .AutoAt}}<p class="svu-note"><i class="ti ti-clock" aria-hidden="true"></i> <span>Die Automatik wartet noch: frühestens ab {{.AutoAt}} (3 Tage nach Erscheinen).</span></p>{{end}}
+
+      {{if $.CanAct}}
+      <div class="svu-acts">
+        {{if .CanUpdate}}
+        <details class="svu-ask"><summary class="btn btn-primary btn-small" data-svu-id="start-open-{{.Key}}"><i class="ti ti-download" aria-hidden="true"></i>&nbsp;Jetzt aktualisieren</summary>
+          <div class="svu-ask-body">
+            <p>{{.Title}} auf {{.TargetText}} aktualisieren? Der Dienst ist dabei einige Minuten nicht erreichbar. Das PDH sichert vorher seine Daten; klappt das Update nicht, stellt es die vorige Version selbst wieder her.{{if .Major}} Das ist eine neue Hauptversion – bitte vorher die Hinweise des Herstellers lesen.{{end}}</p>
+            <form class="svu-ask-btns" hx-post="/admin/server-config/services/start" hx-target="closest .svu-card" hx-swap="outerHTML" hx-disabled-elt="find button">
+              <input type="hidden" name="service" value="{{.Key}}"><input type="hidden" name="version" value="{{.Target}}">
+              <button class="btn btn-primary btn-small" type="submit" data-svu-id="start-{{.Key}}">Aktualisieren</button>
+              <button class="btn btn-small" type="button" onclick="this.closest('details').removeAttribute('open')">Abbrechen</button>
+            </form>
+          </div>
+        </details>
+        {{end}}
+        {{if .CanRollback}}
+        <details class="svu-ask"><summary class="btn btn-small" data-svu-id="rollback-open-{{.Key}}"><i class="ti ti-arrow-back-up" aria-hidden="true"></i>&nbsp;Zurück zu {{.Previous}}</summary>
+          <div class="svu-ask-body">
+            <p>{{.Title}} auf {{.Previous}} zurücksetzen? Die Daten des Dienstes werden aus der Sicherung vor dem Update zurückgespielt – was seitdem im Dienst geändert wurde, geht verloren. Die zurückgenommene Version spielt das PDH nicht von selbst wieder ein.</p>
+            <form class="svu-ask-btns" hx-post="/admin/server-config/services/rollback" hx-target="closest .svu-card" hx-swap="outerHTML" hx-disabled-elt="find button">
+              <input type="hidden" name="service" value="{{.Key}}"><input type="hidden" name="version" value="{{.Previous}}">
+              <button class="btn btn-primary btn-small" type="submit" data-svu-id="rollback-{{.Key}}">Zurücksetzen</button>
+              <button class="btn btn-small" type="button" onclick="this.closest('details').removeAttribute('open')">Abbrechen</button>
+            </form>
+          </div>
+        </details>
+        {{end}}
+        {{if .CanAuto}}
+        <form hx-post="/admin/server-config/services/auto" hx-target="closest .svu-card" hx-swap="outerHTML" hx-disabled-elt="find button">
+          <input type="hidden" name="service" value="{{.Key}}"><input type="hidden" name="auto" value="{{if .Auto}}0{{else}}1{{end}}">
+          <button class="btn btn-small" type="submit" role="switch" aria-checked="{{if .Auto}}true{{else}}false{{end}}" data-svu-id="auto-{{.Key}}" title="Spielt Nebenversionen und Korrekturen im Wartungsfenster ein, frühestens 3 Tage nach Erscheinen. Hauptversionen nie."><i class="ti {{if .Auto}}ti-toggle-right{{else}}ti-toggle-left{{end}}" aria-hidden="true"></i> Automatisch im Wartungsfenster: {{if .Auto}}an{{else}}aus{{end}}</button>
+        </form>
+        {{end}}
+      </div>
+      {{end}}
+    </li>
+    {{end}}
+  </ul>
+  {{end}}
+
+  {{if not .CanAct}}
+  <p class="svu-note"><i class="ti ti-lock" aria-hidden="true"></i> <span>{{.NoRightHint}}</span></p>
+  {{else}}
+  {{if .Ask}}
+  <div class="svu-ask2" role="alert" style="margin-top:var(--sp-3)">
+    <p><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{.Ask}}</p>
+    <form class="svu-ask-btns" hx-post="/admin/server-config/services/{{.AskAction}}" hx-target="closest .svu-card" hx-swap="outerHTML" hx-disabled-elt="find button">
+      <input type="hidden" name="force" value="1"><input type="hidden" name="token" value="{{.AskToken}}"><input type="hidden" name="service" value="{{.AskService}}"><input type="hidden" name="version" value="{{.AskVersion}}">
+      <button class="btn btn-primary btn-small" type="submit" data-svu-id="force">Trotzdem fortfahren</button>
+      <button class="btn btn-small" type="button" hx-post="/admin/server-config/services/ask-cancel" hx-include="closest form" hx-target="closest .svu-card" hx-swap="outerHTML" hx-disabled-elt="closest form button" data-svu-id="ask-cancel">Abbrechen</button>
+    </form>
+  </div>
+  {{end}}
+  {{if and (not .Job) (not .Docker) (not .Gone)}}
+  <div class="svu-top">
+    <form hx-post="/admin/server-config/services/check" hx-target="closest .svu-card" hx-swap="outerHTML" hx-disabled-elt="find button"><button class="btn" type="submit" data-svu-id="check"><i class="ti ti-refresh" aria-hidden="true"></i> Jetzt prüfen</button></form>
+  </div>
+  {{end}}
+  {{end}}
+</div>
+{{end}}

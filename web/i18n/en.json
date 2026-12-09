@@ -1358,6 +1358,7 @@
  "Wer sieht den Dienst? (nichts angekreuzt = alle mit Recht)": "Who sees the service? (nothing ticked = everyone with permission)",
  "nur in neuem Fenster": "only in a new window",
  "Dienste sind gerade nicht lesbar – bitte später noch einmal öffnen.": "Services cannot be read right now – please open again later.",
+ "Update verfügbar": "Update available",
  "KI-Zugang (MCP)": "AI access (MCP)",
  "KI-Werkzeuge wie Claude Desktop oder Claude Code können das PDH über das Model Context Protocol (MCP) abfragen – Störungen, Tickets, Aufgaben, Wartung, Anlagen, Ersatzteile und Messwerte. Sie sehen genau das, was du im PDH sehen darfst, und können nichts ändern.": "AI tools such as Claude Desktop or Claude Code can query the PDH via the Model Context Protocol (MCP) – faults, tickets, tasks, maintenance, assets, spare parts and measured values. They see exactly what you may see in the PDH and cannot change anything.",
  "Zugangsschlüssel sind gerade nicht lesbar – bitte später noch einmal öffnen.": "Access keys cannot be read right now – please open again later.",

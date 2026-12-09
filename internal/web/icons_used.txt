@@ -323,6 +323,7 @@ ti-notes
 ti-package
 ti-package-import
 ti-package-off
+ti-packages
 ti-palette
 ti-paperclip
 ti-password

@@ -1358,6 +1358,7 @@
  "Wer sieht den Dienst? (nichts angekreuzt = alle mit Recht)": "Кој ја гледа услугата? (ништо штиклирано = сите со право)",
  "nur in neuem Fenster": "само во нов прозорец",
  "Dienste sind gerade nicht lesbar – bitte später noch einmal öffnen.": "Услугите моментално не може да се прочитаат – отвори повторно подоцна.",
+ "Update verfügbar": "Достапно е ажурирање",
  "KI-Zugang (MCP)": "Пристап за ВИ (MCP)",
  "KI-Werkzeuge wie Claude Desktop oder Claude Code können das PDH über das Model Context Protocol (MCP) abfragen – Störungen, Tickets, Aufgaben, Wartung, Anlagen, Ersatzteile und Messwerte. Sie sehen genau das, was du im PDH sehen darfst, und können nichts ändern.": "Алатки за ВИ како Claude Desktop или Claude Code можат да го прашуваат PDH преку Model Context Protocol (MCP) – дефекти, тикети, задачи, одржување, постројки, резервни делови и измерени вредности. Гледаат точно она што ти смееш да го видиш во PDH и не можат ништо да менуваат.",
  "Zugangsschlüssel sind gerade nicht lesbar – bitte später noch einmal öffnen.": "Клучевите за пристап моментално не може да се прочитаат – отвори повторно подоцна.",
