@@ -127,9 +127,16 @@ type DowntimePageData struct {
 	Outside      string             // Dauer außerhalb der Arbeitszeit (nicht gezählt)
 	NoPlan       int                // Anlagen ohne Arbeitszeiten (zählen mit der ganzen Zeit)
 	PlantRows    []downtimePlantRow // je Anlage und Grund
+
+	// Neuer Rahmen (downtime_tree.go): Liste der Stillstände bzw. Auswertung (?tab=report)
+	Entries                                    []downtimeEntry
+	Groups                                     []listGroup[downtimeEntry]
+	LoadError, NodeText, Status, Q, ResetURL   string
+	Limited                                    bool
 }
 
-// DowntimePage: GET /downtime[?days=7|30|90][&infra=<Anlage>] – Stillstände je Grund.
+// DowntimePage: GET /downtime[?days=7|30|90][&infra=<Anlage>] – klassisch die Auswertung je Grund; im
+// neuen Rahmen die Liste der Stillstände, die Auswertung unter ?tab=report.
 func (h *Handler) DowntimePage(w http.ResponseWriter, r *http.Request) {
 	if !h.setupCan(r, permDowntimeView, "") && !h.setupCan(r, permDowntimeEdit, "") {
 		setupDenied(w, r)
@@ -153,6 +160,16 @@ func (h *Handler) DowntimePage(w http.ResponseWriter, r *http.Request) {
 		if o.Selected {
 			d.Period = o.Label
 		}
+	}
+	// neuer Rahmen: Liste mit Baum (downtime_tree.go); ?embed=1 bleibt die Auswertung wie bisher
+	framed := d.NewFrame && r.URL.Query().Get("embed") != "1"
+	report := !framed || r.URL.Query().Get("tab") == "report"
+	if h.db == nil && framed {
+		page := "list"
+		if report {
+			page = "report"
+		}
+		attachDowntimeFrame(&d.BaseData, h.downtimeFrameFor(r, d.Lang, page, nil))
 	}
 	if h.db != nil {
 		ctx := r.Context()
@@ -186,7 +203,20 @@ func (h *Handler) DowntimePage(w http.ResponseWriter, r *http.Request) {
 		}
 		sort.Slice(pl, func(i, j int) bool { return pl[i].Label < pl[j].Label })
 		d.Plants = append(d.Plants, pl...)
-		if ds := h.downtimeStore(); ds != nil && len(ids) > 0 {
+		label := gi.path
+		if framed {
+			var all []string // alle sichtbaren Anlagen: der Baum zeigt sie auch bei gewähltem Knoten
+			for _, p := range pl {
+				all = append(all, p.Value)
+			}
+			sort.Strings(all)
+			paths, ok := h.downtimeFramed(w, r, &d, all, ids, report)
+			if !ok {
+				return
+			}
+			label = func(id string) string { return paths[id] }
+		}
+		if ds := h.downtimeStore(); report && ds != nil && len(ids) > 0 {
 			now := time.Now()
 			since := downtimeSince(d.Days, now)
 			ivs, err := ds.IntervalsSince(ctx, ids, since)
@@ -235,7 +265,7 @@ func (h *Handler) DowntimePage(w http.ResponseWriter, r *http.Request) {
 				if i >= 200 {
 					break
 				}
-				row := downtimePlantRow{Plant: gi.path(x.Infra), Reason: x.Name, Count: x.Count, Duration: downtimeDuration(x.Minutes), Share: "–", Raw: !work[x.Infra].Has}
+				row := downtimePlantRow{Plant: label(x.Infra), Reason: x.Name, Count: x.Count, Duration: downtimeDuration(x.Minutes), Share: "–", Raw: !work[x.Infra].Has}
 				if d.WorkTime && !row.Raw {
 					row.Share = downtimeShare(x.WorkMinutes, work[x.Infra].Planned())
 				}
@@ -244,6 +274,104 @@ func (h *Handler) DowntimePage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	h.render(w, "downtime", d)
+}
+
+// downtimeFramed: Baum, Menüband und (in der Liste) die Zeilen des neuen Rahmens. all = alle
+// sichtbaren Anlagen, ids = die der gewählten Anlage samt Unteranlagen. paths: Anlagenpfade, wie die
+// Person sie lesen darf. ok = false: die Antwort ist geschrieben.
+func (h *Handler) downtimeFramed(w http.ResponseWriter, r *http.Request, d *DowntimePageData, all, ids []string, report bool) (paths map[string]string, ok bool) {
+	q := r.URL.Query()
+	d.Status, d.Q = downtimeStatusParam(q.Get("status")), strings.TrimSpace(q.Get("q"))
+	places, perr := h.downtimePlaces(r)
+	paths = places.shownPaths(d.Lang)
+	node := d.Infra
+	if node == "" && q.Get("infra") == labNodeForeign {
+		node = labNodeForeign
+	}
+	export := !report && q.Get("export") == "csv"
+	limit := downtimeLimit
+	if export {
+		limit = downtimeCSVLimit
+	}
+	entries, lerr := h.downtimeEntries(r.Context(), all, h.requestScope(r), downtimeSince(d.Days, time.Now()), limit+1)
+	if lerr != nil {
+		componentLog("stillstand").Error().Err(lerr).Msg("liste laden")
+		d.LoadError = "Die Stillstände konnten nicht geladen werden."
+	}
+	over := len(entries) > limit
+	if over {
+		entries, d.Limited = entries[:limit], true
+	}
+	for i := range entries {
+		entries[i].InfraPath = paths[entries[i].InfraID]
+	}
+	entries = downtimeSearch(entries, d.Q)
+
+	page := "list"
+	if report {
+		page = "report"
+	}
+	fr := h.downtimeFrameFor(r, d.Lang, page, nil)
+	tree := buildDowntimeTree(downtimeTreeInput{Places: places, Entries: entries, Node: node, SelID: q.Get("open"),
+		Status: d.Status, Report: report, Query: q, Lang: d.Lang})
+	tree.View = downtimeViewMode(q)
+	if lerr != nil || perr != nil {
+		labTreeFailed(&tree, d.Lang)
+	}
+	fr.Tree = &tree
+
+	d.NodeText = ""
+	if node != "" {
+		d.NodeText = paths[node]
+		if node == labNodeForeign {
+			d.NodeText = tr(d.Lang, "Anlage ohne Zugang")
+		}
+	}
+	d.ResetURL = labLink("/downtime", q, []string{"days", "work", "gruppe"}, "tab", q.Get("tab"))
+	if !report {
+		in := map[string]bool{}
+		for _, id := range ids {
+			in[id] = true
+		}
+		if node == labNodeForeign {
+			under := places.under(node, d.Lang)
+			in = map[string]bool{}
+			for _, e := range entries {
+				in[e.InfraID] = under[places.orderNode(e.InfraID)]
+			}
+		}
+		shown := []downtimeEntry{}
+		for _, e := range entries {
+			if in[e.InfraID] && downtimeMatch(e, d.Status) {
+				shown = append(shown, e)
+			}
+		}
+		d.Entries = shown
+		if export {
+			if d.LoadError != "" || perr != nil || over { // nie eine unvollständige Datei
+				http.Error(w, "Die Daten konnten nicht vollständig geladen werden.", http.StatusInternalServerError)
+				return paths, false
+			}
+			downtimeCSV(w, shown, d.Lang)
+			return paths, false
+		}
+		if fr.Grouped {
+			d.Groups = labGroups(places, shown, func(e downtimeEntry) string { return places.orderNode(e.InfraID) }, d.Lang)
+			for i := range d.Groups {
+				g := &d.Groups[i]
+				if g.Key != "" {
+					g.URL = downtimeLink(q, false, "infra", g.Key)
+				}
+				sum := 0.0
+				for _, e := range g.Items {
+					sum += e.Minutes()
+				}
+				g.Sum = downtimeDuration(sum)
+			}
+		}
+	}
+	attachDowntimeFrame(&d.BaseData, fr)
+	return paths, true
 }
 
 // setupBaseNamed: Seitenkopf wie setupBase, mit eigener Seitenkennung; nur in Tests ohne Rechtedienst leer.

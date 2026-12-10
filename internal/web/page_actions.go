@@ -42,6 +42,9 @@ func pageActionsByPage(b *BaseData) pageActs {
 	if b.KVP != nil { // KVP mit Baum (nur neuer Rahmen, kvp_tree.go)
 		return kvpPageActs(b)
 	}
+	if b.Downtime != nil { // Stillstände mit Baum (nur neuer Rahmen, downtime_tree.go)
+		return downtimePageActs(b)
+	}
 	if b.PrjFrame != nil { // Projekte mit Baum (nur neuer Rahmen, projects_tree.go)
 		return projectPageActs(b)
 	}

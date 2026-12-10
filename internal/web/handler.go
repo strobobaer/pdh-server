@@ -169,6 +169,8 @@ type BaseData struct {
 	Lab *labFrame
 	// KVP-Seiten (kvp_tree.go): Baum links und Menüband-Daten – nur im neuen Rahmen, sonst nil
 	KVP *kvpFrame
+	// Stillstände (downtime_tree.go): Baum links und Menüband-Daten – nur im neuen Rahmen, sonst nil
+	Downtime *downtimeFrame
 	// Projektseiten (projects_tree.go): Baum links und Menüband-Daten – nur im neuen Rahmen, sonst nil
 	PrjFrame *projectFrame
 	// Einstellungsseiten (Core- und Server-Einstellungen): Baum links – nur im neuen Rahmen,
@@ -208,6 +210,9 @@ func (b BaseData) SideTree() *treeView {
 	}
 	if b.KVP != nil && b.KVP.Tree != nil {
 		return b.KVP.Tree
+	}
+	if b.Downtime != nil && b.Downtime.Tree != nil {
+		return b.Downtime.Tree
 	}
 	if b.PrjFrame != nil && b.PrjFrame.Tree != nil {
 		return b.PrjFrame.Tree
@@ -950,6 +955,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/infrastructure/{id}/downtime-reasons-web", h.InfraDowntimeReasonsWeb)
 	r.Post("/infrastructure/{id}/work-times-web", h.InfraWorkTimesWeb) // Arbeitszeiten (work_times_web.go)
 	r.Get("/downtime", h.DowntimePage)
+	r.Get("/downtime/{id}/brief", h.DowntimeBriefWeb)
 	// Trockenkammer: Bauteile je Gruppe (chamber.go)
 	r.Post("/infrastructure/{id}/components/{kind}", h.ChamberSaveWeb)
 	r.Post("/infrastructure/{id}/components/{kind}/count", h.ChamberCountWeb)
