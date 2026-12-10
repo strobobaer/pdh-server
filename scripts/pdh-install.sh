@@ -721,8 +721,13 @@ ensure_repo() {
   fi
   log "PDH-Quelltext von $SCRIPT_REPO nach $TARGET kopieren"
   # der Quellordner gehoert meist einem anderen Benutzer: nur fuer diesen Aufruf erlauben
-  GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0='*' \
-    git -c core.autocrlf=false clone -q --no-hardlinks "$SCRIPT_REPO" "$TARGET"
+  # (git liest safe.directory fuer die Quelle nur aus einer Einstellungsdatei)
+  local gitcfg rc=0
+  gitcfg="$(mktemp)"
+  printf '[safe]\n\tdirectory = *\n' >"$gitcfg"
+  GIT_CONFIG_GLOBAL="$gitcfg" git -c core.autocrlf=false clone -q --no-hardlinks "$SCRIPT_REPO" "$TARGET" || rc=$?
+  rm -f "$gitcfg"
+  (( rc == 0 )) || return 1
   git -c safe.directory="$TARGET" -C "$TARGET" checkout -q -B main
   # Updates kommen spaeter von GitHub (install_update.sh prueft diese Adresse)
   git -c safe.directory="$TARGET" -C "$TARGET" remote set-url origin https://github.com/strobobaer/pdh-server.git
@@ -1093,8 +1098,23 @@ trap 'rm -f "$APT_UPDATED_FILE"' EXIT
 setup_proxy
 
 FAILED=""
+# worauf ein Bestandteil aufbaut: schlaegt das fehl, wird er uebersprungen
+needs() {
+  case "$1" in
+    grafana|code-server|n8n) echo "pdh docker" ;;
+    pgadmin) echo "docker" ;;
+    esphome) echo "pdh" ;;
+  esac
+}
 for c in $PLAN; do
   log "── $c"
+  blocked=""
+  for d in $(needs "$c"); do [[ " $FAILED " != *" $d "* ]] || blocked="$d"; done
+  if [[ -n "$blocked" ]]; then
+    warn "$c uebersprungen, weil $blocked fehlgeschlagen ist."
+    FAILED="$FAILED $c"
+    continue
+  fi
   # eigene Subshell mit set -e: ein Fehler stoppt nur diesen Bestandteil
   (
     set -Eeuo pipefail
