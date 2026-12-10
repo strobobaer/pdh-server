@@ -1,4 +1,11 @@
 {
+ "In Planung": "Planlamada",
+ "Eingereicht": "Gönderildi",
+ "In Bewertung": "Değerlendirmede",
+ "Zurückgestellt": "Ertelendi",
+ "Do": "Do",
+ "Check": "Check",
+ "Act": "Act",
  "Die Ausgabestelle hat noch offene Reservierungen. Bitte erst abholen oder stornieren.": "Alım noktasında hâlâ açık rezervasyonlar var. Lütfen önce teslim alın veya iptal edin.",
  "Die Kostenstelle gibt es nicht.": "Bu masraf yeri yok.",
  "automatisch (größter Bestand, bei Bedarf mehrere Orte)": "otomatik (en büyük stok, gerekirse birden çok yer)",

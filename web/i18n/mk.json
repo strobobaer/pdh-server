@@ -1,4 +1,11 @@
 {
+ "In Planung": "Во планирање",
+ "Eingereicht": "Поднесено",
+ "In Bewertung": "Во оценување",
+ "Zurückgestellt": "Одложено",
+ "Do": "Do",
+ "Check": "Check",
+ "Act": "Act",
  "Die Ausgabestelle hat noch offene Reservierungen. Bitte erst abholen oder stornieren.": "Местото за подигање сè уште има отворени резервации. Прво подигнете или откажете.",
  "Die Kostenstelle gibt es nicht.": "Трошочниот центар не постои.",
  "automatisch (größter Bestand, bei Bedarf mehrere Orte)": "автоматски (најголема залиха, по потреба повеќе места)",

@@ -10,6 +10,17 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.149] – 2026-12-10
+
+### Neu
+
+- Die Suche (Strg+K) findet jetzt auch Aufgaben, Wartungsaufträge, Projekte und KVP-Vorschläge, die du sehen darfst; Aufgaben nur mit dem Recht für Aufgaben oder wenn du beteiligt bist.
+
+### Behoben
+
+- Am Leitstand sehen Gäste in der neuen Oberfläche nur noch einen Anmelde-Knopf.
+- Am Ticket ist der Papierkorb-Knopf entfernt; er hatte keine Wirkung.
+
 ## [0.82.148] – 2026-12-10
 
 ### Neu

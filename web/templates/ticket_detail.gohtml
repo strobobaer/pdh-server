@@ -10,7 +10,6 @@
   <span class="badge {{$t.PriorityClass}}" style="font-size:12px;padding:4px 12px">{{$t.Priority}}</span>
   <span class="badge {{$t.StatusClass}}" style="font-size:12px;padding:4px 12px">{{$t.StatusLabel}}</span>
   {{if .AppRequestID}}<a class="btn btn-primary" href="/app/requests/{{.AppRequestID}}"><i class="ti ti-device-mobile-check"></i> App-Konfiguration öffnen</a>{{end}}
-  {{if not $.RecArchived}}<button class="btn" type="button" title="Löschen" aria-label="Löschen" hx-delete="/tickets/{{$t.ID}}" hx-confirm="Ticket endgültig löschen?" hx-target="body"><i class="ti ti-trash"></i></button>{{end}}
 </div>
 <div id="archive-result" style="margin-bottom:10px"></div>
 {{if and $t.RequiresRootCause $open}}<div role="note" style="display:flex;align-items:center;gap:8px;margin-bottom:12px;padding:8px 12px;font-size:13px;border-left:3px solid var(--amber);border-radius:4px;background:color-mix(in srgb,var(--amber) 14%,var(--bg));color:var(--text)"><i class="ti ti-alert-triangle" style="color:var(--amber)"></i> Alarm-Ticket – zum Erledigen oder Schließen bitte die Ursache beschreiben</div>{{end}}

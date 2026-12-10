@@ -112,6 +112,19 @@ func TestPaletteRecords(t *testing.T) {
 	if strings.Join(got, ",") != "/faults/f1|Störung · Offen,/tickets/t1|Ticket · Erledigt" {
 		t.Errorf("Vorgänge: %v", got)
 	}
+	var more []string
+	for _, it := range paletteItems(b, areaView{}, "pumpe", nil,
+		paletteRecord{Kind: "task", ID: "a1", Title: "Pumpe prüfen", Status: "done"},
+		paletteRecord{Kind: "maintenance", ID: "m1", Title: "Pumpe warten", Status: "open"},
+		paletteRecord{Kind: "project", ID: "p1", Title: "Pumpenhaus", Status: "paused"},
+		paletteRecord{Kind: "kvp", ID: "k1", Title: "Pumpe leiser", Status: "review"}) {
+		if it.Kind == "record" {
+			more = append(more, it.Href+"|"+it.Hint)
+		}
+	}
+	if strings.Join(more, ",") != "/tasks/a1|Aufgabe · Erledigt,/maintenance/tasks/m1|Wartung · Offen,/projects/p1|Projekt · Pausiert,/kvp/k1|KVP · In Bewertung" {
+		t.Errorf("weitere Arten: %v", more)
+	}
 	if (&Handler{}).paletteRecords(httptest.NewRequest("GET", "/", nil), "x") != nil {
 		t.Error("ein Zeichen oder ohne Datenbank: keine Vorgänge")
 	}
