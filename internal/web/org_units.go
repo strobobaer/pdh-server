@@ -20,6 +20,10 @@ type deptView struct {
 	IsGlobal                                      bool // uebergeordnet: Rollen sehen alle Vorgaenge
 	MemberCount, RoleCount                        int
 	Depth                                         int // Ebene im Baum (0 = oberste)
+
+	IsTestLab    bool            // interne Prüfstelle (Messmittel-Kalibrierung)
+	Officers     map[string]bool // Prüfverantwortliche (Benutzer-ID)
+	OfficerNames []string
 }
 
 // Indent: Einrueckung fuer Auswahllisten und Baumansicht.
@@ -84,7 +88,7 @@ func (h *Handler) loadDepartments(ctx context.Context) []deptView {
 	rows, err := h.db.Query(ctx, `
 		SELECT d.id::text, d.name, d.description, COALESCE(d.manager_id::text, ''),
 		       COALESCE(m.first_name || ' ' || m.last_name, ''),
-		       COALESCE(d.parent_id::text, ''), COALESCE(p.name, ''), d.is_global,
+		       COALESCE(d.parent_id::text, ''), COALESCE(p.name, ''), d.is_global, d.is_test_lab,
 		       (SELECT COUNT(*) FROM users u WHERE u.department_id = d.id AND u.active),
 		       (SELECT COUNT(*) FROM roles r WHERE r.department_id = d.id)
 		  FROM departments d
@@ -99,11 +103,39 @@ func (h *Handler) loadDepartments(ctx context.Context) []deptView {
 	var out []deptView
 	for rows.Next() {
 		var d deptView
-		if rows.Scan(&d.ID, &d.Name, &d.Description, &d.ManagerID, &d.ManagerName, &d.ParentID, &d.ParentName, &d.IsGlobal, &d.MemberCount, &d.RoleCount) == nil {
+		if rows.Scan(&d.ID, &d.Name, &d.Description, &d.ManagerID, &d.ManagerName, &d.ParentID, &d.ParentName, &d.IsGlobal, &d.IsTestLab, &d.MemberCount, &d.RoleCount) == nil {
 			out = append(out, d)
 		}
 	}
+	rows.Close()
+	h.loadTestOfficers(ctx, out)
 	return sortDeptTree(out)
+}
+
+// loadTestOfficers: Prüfverantwortliche je Abteilung.
+func (h *Handler) loadTestOfficers(ctx context.Context, list []deptView) {
+	idx := map[string]int{}
+	for i := range list {
+		idx[list[i].ID] = i
+		list[i].Officers = map[string]bool{}
+	}
+	rows, err := h.db.Query(ctx, `SELECT o.department_id::text, u.id::text, TRIM(u.first_name || ' ' || u.last_name)
+		FROM department_test_officers o JOIN users u ON u.id = o.user_id WHERE u.active ORDER BY u.last_name, u.first_name`)
+	if err != nil {
+		componentLog("messmittel").Warn().Err(err).Msg("prüfverantwortliche laden")
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var did, uid, name string
+		if rows.Scan(&did, &uid, &name) != nil {
+			continue
+		}
+		if i, ok := idx[did]; ok {
+			list[i].Officers[uid] = true
+			list[i].OfficerNames = append(list[i].OfficerNames, name)
+		}
+	}
 }
 
 // departmentNames: Auswahlliste fuer das Abteilungsfeld am Benutzer.
@@ -225,30 +257,54 @@ func (h *Handler) DepartmentSaveWeb(w http.ResponseWriter, r *http.Request) {
 	manager := nullID(r.FormValue("manager_id"))
 	parent := strings.TrimSpace(r.FormValue("parent_id"))
 	global := r.FormValue("is_global") != ""
-	var err error
-	if id := strings.TrimSpace(r.FormValue("id")); id != "" {
-		// keine Zyklen: die uebergeordnete Abteilung darf nicht darunter liegen
+	lab := r.FormValue("is_test_lab") != ""
+	id := strings.TrimSpace(r.FormValue("id"))
+	// keine Zyklen: die uebergeordnete Abteilung darf nicht darunter liegen
+	if id != "" && parent != "" {
 		var cycle bool
-		if parent != "" {
-			_ = h.db.QueryRow(r.Context(), `
-				WITH RECURSIVE up AS (
-					SELECT id, parent_id, 0 AS depth FROM departments WHERE id = $1::uuid
-					UNION ALL SELECT d.id, d.parent_id, up.depth + 1 FROM up JOIN departments d ON d.id = up.parent_id WHERE up.depth < 50)
-				SELECT EXISTS (SELECT 1 FROM up WHERE id = $2::uuid)`, parent, id).Scan(&cycle)
-		}
+		_ = h.db.QueryRow(r.Context(), `
+			WITH RECURSIVE up AS (
+				SELECT id, parent_id, 0 AS depth FROM departments WHERE id = $1::uuid
+				UNION ALL SELECT d.id, d.parent_id, up.depth + 1 FROM up JOIN departments d ON d.id = up.parent_id WHERE up.depth < 50)
+			SELECT EXISTS (SELECT 1 FROM up WHERE id = $2::uuid)`, parent, id).Scan(&cycle)
 		if cycle {
 			orgRedirect(w, r, "departments", "", errors.New("Eine Abteilung kann nicht unter sich selbst oder einer ihrer Unterabteilungen liegen"))
 			return
 		}
-		_, err = h.db.Exec(r.Context(), `UPDATE departments SET name=$1, description=$2, manager_id=$3, parent_id=$4, is_global=$5 WHERE id=$6::uuid`,
-			name, desc, manager, nullID(parent), global, id)
+	}
+	ctx := r.Context()
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		orgRedirect(w, r, "departments", "", err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	if id != "" {
+		_, err = tx.Exec(ctx, `UPDATE departments SET name=$1, description=$2, manager_id=$3, parent_id=$4, is_global=$5, is_test_lab=$6 WHERE id=$7::uuid`,
+			name, desc, manager, nullID(parent), global, lab, id)
 	} else {
 		// eine frueher geloeschte Abteilung gleichen Namens wird wiederbelebt
-		_, err = h.db.Exec(r.Context(), `
-			INSERT INTO departments (name, description, manager_id, parent_id, is_global) VALUES ($1, $2, $3, $4, $5)
+		err = tx.QueryRow(ctx, `
+			INSERT INTO departments (name, description, manager_id, parent_id, is_global, is_test_lab) VALUES ($1, $2, $3, $4, $5, $6)
 			ON CONFLICT ((lower(name))) DO UPDATE SET active = true, description = EXCLUDED.description, manager_id = EXCLUDED.manager_id,
-			       parent_id = EXCLUDED.parent_id, is_global = EXCLUDED.is_global`,
-			name, desc, manager, nullID(parent), global)
+			       parent_id = EXCLUDED.parent_id, is_global = EXCLUDED.is_global, is_test_lab = EXCLUDED.is_test_lab
+			RETURNING id::text`,
+			name, desc, manager, nullID(parent), global, lab).Scan(&id)
+	}
+	// Prüfverantwortliche wie angekreuzt (Recht, an die Abteilung gebunden: system.manage_users)
+	if err == nil {
+		_, err = tx.Exec(ctx, `DELETE FROM department_test_officers WHERE department_id = $1::uuid`, id)
+	}
+	for _, uid := range r.Form["officer_ids"] {
+		if err != nil {
+			break
+		}
+		if uid = strings.TrimSpace(uid); uid != "" {
+			_, err = tx.Exec(ctx, `INSERT INTO department_test_officers (department_id, user_id) VALUES ($1::uuid, $2::uuid) ON CONFLICT DO NOTHING`, id, uid)
+		}
+	}
+	if err == nil {
+		err = tx.Commit(ctx)
 	}
 	orgRedirect(w, r, "departments", "Abteilung gespeichert", err)
 }

@@ -852,6 +852,7 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 .sel-add{display:flex;align-items:center;gap:var(--sp-2)}
 .sel-add>select{flex:1 1 auto;min-width:0}
 .sel-add-btn{flex:0 0 auto}
+[data-station][hidden]{display:none}
 .sel-add-err{margin:var(--sp-2) 0 0;font-size:var(--fs-sm);color:var(--err)}
 .sel-add-name{margin-top:var(--sp-2)}
 .tree-note{display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap;margin-bottom:var(--sp-3);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-s);background:var(--ok-soft);font-size:var(--fs-sm)}

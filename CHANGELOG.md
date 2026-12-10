@@ -10,6 +10,22 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.151] – 2026-12-10
+
+### Neu
+
+- Beim Aufbewahrungsort eines Messmittels gibt es „Einsatzort (fest verbaut)“ für Messmittel, die fest an einer Anlage stehen oder in einer Abteilung verbaut sind.
+- Als Kalibrierstelle wählst du jetzt zuerst Extern oder Intern; intern sind es Abteilungen, die als „Interne Prüfstelle“ mit namentlich genannten Prüfverantwortlichen gekennzeichnet sind.
+- Im Partnerstamm gibt es den Haken „Prüfdienst“; die Liste der Messmittel zeigt zusätzlich den Aufbewahrungsort.
+
+### Geändert
+
+- Als externe Kalibrierstelle sind nur noch Firmen mit dem Haken „Prüfdienst“ wählbar; alle bisher als Kalibrierstelle verwendeten Firmen haben ihn automatisch bekommen.
+
+### Sicherheit
+
+- Eine interne Kalibrierung dürfen nur die Prüfverantwortlichen der Prüfstelle und Messmittel-Administratoren eintragen, zusätzlich zum Recht „Kalibrierung erfassen“.
+
 ## [0.82.150] – 2026-12-10
 
 ### Neu

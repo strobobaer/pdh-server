@@ -3345,5 +3345,20 @@
  "Erst einen Eintrag markieren.": "Önce bir kayıt seçin.",
  "Zum Löschen vorgemerkt.": "Silinmek üzere işaretlendi.",
  "Dafür fehlt das Recht an diesem Eintrag.": "Bu kayıt için yetkiniz yok.",
- "Dafür fehlt das Recht am Ziel.": "Hedef için yetkiniz yok."
+ "Dafür fehlt das Recht am Ziel.": "Hedef için yetkiniz yok.",
+ "intern": "dahili",
+ "extern": "harici",
+ "Intern": "Dahili",
+ "Extern oder intern": "Harici veya dahili",
+ "Kalibrierstelle": "Kalibrasyon yeri",
+ "Externe Kalibrierstelle": "Harici kalibrasyon kuruluşu",
+ "Interne Prüfstelle": "Dahili kontrol birimi",
+ "Prüfverantwortlich": "Kontrol sorumluları",
+ "Bei interner Prüfstelle": "Dahili kontrol biriminde",
+ "Bei der Prüfstelle seit": "Kontrol biriminde, tarihinden beri",
+ "Einsatzort (fest verbaut)": "Kullanım yeri (sabit monte)",
+ "fest verbaut": "sabit monte",
+ "„Einsatzort (fest verbaut)“ nur mit gewählter Anlage oder Abteilung.": "\"Kullanım yeri (sabit monte)\" yalnızca tesis veya departman seçiliyken.",
+ "Neuen Prüfdienst anlegen (danach diese Seite neu laden)": "Yeni kontrol hizmeti oluştur (ardından sayfayı yeniden yükleyin)",
+ "Eine interne Kalibrierung tragen nur die Prüfverantwortlichen der Prüfstelle und Messmittel-Administratoren ein.": "Dahili kalibrasyonu yalnızca birimin kontrol sorumluları ve ölçüm cihazı yöneticileri kaydedebilir."
 }

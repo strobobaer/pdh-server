@@ -3345,5 +3345,20 @@
  "Erst einen Eintrag markieren.": "Mai întâi selectați o intrare.",
  "Zum Löschen vorgemerkt.": "Marcat pentru ștergere.",
  "Dafür fehlt das Recht an diesem Eintrag.": "Nu ai dreptul pentru această intrare.",
- "Dafür fehlt das Recht am Ziel.": "Nu ai dreptul pentru destinație."
+ "Dafür fehlt das Recht am Ziel.": "Nu ai dreptul pentru destinație.",
+ "intern": "intern",
+ "extern": "extern",
+ "Intern": "Intern",
+ "Extern oder intern": "Extern sau intern",
+ "Kalibrierstelle": "Loc de calibrare",
+ "Externe Kalibrierstelle": "Laborator extern de calibrare",
+ "Interne Prüfstelle": "Laborator intern de verificare",
+ "Prüfverantwortlich": "Responsabili de verificare",
+ "Bei interner Prüfstelle": "La laboratorul intern",
+ "Bei der Prüfstelle seit": "La laborator din",
+ "Einsatzort (fest verbaut)": "Locul de utilizare (instalat fix)",
+ "fest verbaut": "instalat fix",
+ "„Einsatzort (fest verbaut)“ nur mit gewählter Anlage oder Abteilung.": "„Locul de utilizare (instalat fix)” numai cu instalație sau departament selectat.",
+ "Neuen Prüfdienst anlegen (danach diese Seite neu laden)": "Creează un serviciu de verificare nou (apoi reîncărcați pagina)",
+ "Eine interne Kalibrierung tragen nur die Prüfverantwortlichen der Prüfstelle und Messmittel-Administratoren ein.": "O calibrare internă poate fi înregistrată numai de responsabilii laboratorului și de administratorii mijloacelor de măsurare."
 }

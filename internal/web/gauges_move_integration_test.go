@@ -68,7 +68,7 @@ func TestGaugeIssueReturnSendStates(t *testing.T) {
 	if w := e.serve("/gauges/{id}/send", e.h.GaugeSendWeb, e.req("POST", "/gauges/"+g+"/send", issuer, send)); !strings.Contains(w.Header().Get("Location"), "fehler=") {
 		t.Error("unbekannte Kalibrierstelle nicht abgewiesen")
 	}
-	partner := e.id(`INSERT INTO business_partners (name) VALUES ('Kalibrierlabor ' || substr(gen_random_uuid()::text,1,6)) RETURNING id::text`)
+	partner := e.id(`INSERT INTO business_partners (name, is_test_service) VALUES ('Kalibrierlabor ' || substr(gen_random_uuid()::text,1,6), true) RETURNING id::text`)
 	ok := url.Values{"partner_id": {partner}}
 	if w := e.serve("/gauges/{id}/send", e.h.GaugeSendWeb, e.req("POST", "/gauges/"+g+"/send", issuer, ok)); strings.Contains(w.Header().Get("Location"), "fehler=") || e.status(g) != "external" {
 		t.Fatalf("Versand: %s %s", w.Header().Get("Location"), e.status(g))

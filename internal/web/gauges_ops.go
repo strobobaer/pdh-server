@@ -103,9 +103,9 @@ func (h *Handler) GaugeCalibrateWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	by, note := strings.TrimSpace(r.FormValue("performed_by")), strings.TrimSpace(r.FormValue("note"))
-	partner := strings.TrimSpace(r.FormValue("partner_id"))
-	if partner != "" && !isUUIDString(partner) {
-		gaugeBack(w, r, id, "calib", "", "Ungültige Auswahl")
+	station, smsg := gaugeStationFrom(r, "partner_id")
+	if smsg != "" {
+		gaugeBack(w, r, id, "calib", "", smsg)
 		return
 	}
 	if len([]rune(by)) > 200 || len([]rune(note)) > 4000 {
@@ -133,7 +133,10 @@ func (h *Handler) GaugeCalibrateWeb(w http.ResponseWriter, r *http.Request) {
 	var months int
 	var taskID *string
 	var last *time.Time
-	if err = tx.QueryRow(ctx, `SELECT status, interval_months, calib_task_id::text, last_calibrated FROM gauges WHERE id = $1::uuid AND hidden_at IS NULL FOR UPDATE`, id).Scan(&status, &months, &taskID, &last); err != nil {
+	var keep gaugeStationRef
+	if err = tx.QueryRow(ctx, `SELECT status, interval_months, calib_task_id::text, last_calibrated,
+			COALESCE(calib_partner_id::text, ''), COALESCE(calib_department_id::text, '')
+		FROM gauges WHERE id = $1::uuid AND hidden_at IS NULL FOR UPDATE`, id).Scan(&status, &months, &taskID, &last, &keep.Partner, &keep.Dept); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			http.NotFound(w, r)
 			return
@@ -144,6 +147,24 @@ func (h *Handler) GaugeCalibrateWeb(w http.ResponseWriter, r *http.Request) {
 	if !h.gaugeCan(r, permGaugesCalibrate, id) { // unter der Sperre noch einmal: die Abteilung kann sich geändert haben
 		http.Error(w, "Keine Berechtigung", http.StatusForbidden)
 		return
+	}
+	if msg, cerr := gaugeStationCheck(ctx, tx, station, keep); cerr != nil || msg != "" {
+		if cerr != nil {
+			msg = plainErr(cerr)
+		}
+		gaugeBack(w, r, id, "calib", "", msg)
+		return
+	}
+	if station.Dept != "" { // intern: nur Prüfverantwortliche dieser Prüfstelle und Messmittel-Administratoren
+		ok, perr := h.gaugeMayCalibrateInternal(r, tx, id, station.Dept)
+		if perr != nil {
+			gaugeBack(w, r, id, "calib", "", plainErr(perr))
+			return
+		}
+		if !ok {
+			gaugeBack(w, r, id, "calib", "", "Eine interne Kalibrierung tragen nur die Prüfverantwortlichen dieser Prüfstelle oder Messmittel-Administratoren ein")
+			return
+		}
 	}
 	// Eine ältere Kalibrierung (Nachtrag, z. B. ein fehlender Schein) steht nur im Verlauf: Stamm, Frist,
 	// Zustand und Aufgabe bleiben, wie sie sind.
@@ -157,9 +178,11 @@ func (h *Handler) GaugeCalibrateWeb(w http.ResponseWriter, r *http.Request) {
 		calTask = nil
 	}
 	var calID string
-	if err = tx.QueryRow(ctx, `INSERT INTO gauge_calibrations (gauge_id, done_on, result, performed_by, partner_id, "values", note, task_id, created_by)
-		VALUES ($1::uuid, $2, $3, $4, NULLIF($5,'')::uuid, $6::jsonb, $7, $8::uuid, NULLIF($9,'')::uuid) RETURNING id::text`,
-		id, *done, result, by, partner, string(rawVals), note, calTask, uid).Scan(&calID); err != nil {
+	if err = tx.QueryRow(ctx, `INSERT INTO gauge_calibrations (gauge_id, done_on, result, performed_by, partner_id, "values", note, task_id, created_by,
+			calib_department_id, calib_department_name)
+		VALUES ($1::uuid, $2, $3, $4, NULLIF($5,'')::uuid, $6::jsonb, $7, $8::uuid, NULLIF($9,'')::uuid,
+			NULLIF($10,'')::uuid, COALESCE((SELECT name FROM departments WHERE id = NULLIF($10,'')::uuid), '')) RETURNING id::text`,
+		id, *done, result, by, station.Partner, string(rawVals), note, calTask, uid, station.Dept).Scan(&calID); err != nil {
 		gaugeBack(w, r, id, "calib", "", plainErr(err))
 		return
 	}
@@ -183,8 +206,7 @@ func (h *Handler) GaugeCalibrateWeb(w http.ResponseWriter, r *http.Request) {
 			external_since = CASE WHEN status = 'external' THEN NULL ELSE external_since END,
 			updated_at = NOW(), updated_by = NULLIF($4,'')::uuid WHERE id = $1::uuid`, id, *done, next, uid)
 		if err == nil && status == "external" {
-			_, err = tx.Exec(ctx, `INSERT INTO gauge_moves (gauge_id, action, partner_id, note, created_by)
-				VALUES ($1::uuid, 'receive', NULLIF($2,'')::uuid, 'Zurück von der Kalibrierung', NULLIF($3,'')::uuid)`, id, partner, uid)
+			err = gaugeStationMoveTx(ctx, tx, id, "receive", station, "Zurück von der Kalibrierung", uid)
 		}
 	}
 	if err == nil && taskID != nil && !older { // die offene Aufgabe ist damit erledigt; calib_task_id wird frei

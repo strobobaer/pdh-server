@@ -154,29 +154,34 @@ func (h *Handler) GaugeReturnWeb(w http.ResponseWriter, r *http.Request) {
 // GaugeSendWeb: POST /gauges/{id}/send – an eine Kalibrierstelle versenden (nur ein verfügbares).
 func (h *Handler) GaugeSendWeb(w http.ResponseWriter, r *http.Request) {
 	h.gaugeMoveWeb(w, r, permGaugesIssue, func(ctx context.Context, tx pgx.Tx, id, status string, _ *string, uid string) (string, string, error) {
-		partner := strings.TrimSpace(r.FormValue("partner_id"))
+		station, smsg := gaugeStationFrom(r, "partner_id")
 		switch {
 		case status == "issued":
 			return "", "Das Messmittel ist ausgegeben – erst zurücknehmen", nil
 		case status != "available":
 			return "", "Nur ein verfügbares Messmittel lässt sich versenden", nil
-		case !isUUIDString(partner):
+		case smsg != "":
+			return "", smsg, nil
+		case station.Partner == "" && station.Dept == "":
 			return "", "Bitte die Kalibrierstelle wählen", nil
 		}
 		note := strings.TrimSpace(r.FormValue("note"))
 		if len([]rune(note)) > 1000 {
 			return "", "Die Notiz ist zu lang", nil
 		}
-		var ok bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM business_partners WHERE id = $1::uuid)`, partner).Scan(&ok); err != nil || !ok {
-			return "", "Diese Kalibrierstelle gibt es nicht", err
-		}
-		if _, err := tx.Exec(ctx, `UPDATE gauges SET status = 'external', external_since = $4::date, calib_partner_id = $2::uuid, updated_at = NOW(), updated_by = NULLIF($3,'')::uuid
-			WHERE id = $1::uuid`, id, partner, uid, gaugeToday()); err != nil {
+		keep, err := gaugeStoredStation(ctx, tx, id)
+		if err != nil {
 			return "", "", err
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO gauge_moves (gauge_id, action, partner_id, note, created_by) VALUES ($1::uuid, 'send', $2::uuid, $3, NULLIF($4,'')::uuid)`, id, partner, note, uid)
-		return "Messmittel versendet", "", err
+		if msg, err := gaugeStationCheck(ctx, tx, station, keep); err != nil || msg != "" {
+			return "", msg, err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE gauges SET status = 'external', external_since = $4::date, calib_partner_id = NULLIF($2,'')::uuid,
+			calib_department_id = NULLIF($5,'')::uuid, updated_at = NOW(), updated_by = NULLIF($3,'')::uuid
+			WHERE id = $1::uuid`, id, station.Partner, uid, gaugeToday(), station.Dept); err != nil {
+			return "", "", err
+		}
+		return "Messmittel versendet", "", gaugeStationMoveTx(ctx, tx, id, "send", station, note, uid)
 	})
 }
 
@@ -187,17 +192,15 @@ func (h *Handler) GaugeReceiveWeb(w http.ResponseWriter, r *http.Request) {
 		if status != "external" {
 			return "", "Das Messmittel ist nicht bei der Kalibrierstelle", nil
 		}
-		var partner string
-		if err := tx.QueryRow(ctx, `SELECT COALESCE(calib_partner_id::text, '') FROM gauges WHERE id = $1::uuid`, id).Scan(&partner); err != nil {
+		station, err := gaugeStoredStation(ctx, tx, id)
+		if err != nil {
 			return "", "", err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE gauges SET status = 'available', external_since = NULL, updated_at = NOW(), updated_by = NULLIF($2,'')::uuid
 			WHERE id = $1::uuid`, id, uid); err != nil {
 			return "", "", err
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO gauge_moves (gauge_id, action, partner_id, note, created_by)
-			VALUES ($1::uuid, 'receive', NULLIF($2,'')::uuid, 'Zurück ohne Kalibrierung', NULLIF($3,'')::uuid)`, id, partner, uid)
-		return "Messmittel zurück – ohne Kalibrierung", "", err
+		return "Messmittel zurück – ohne Kalibrierung", "", gaugeStationMoveTx(ctx, tx, id, "receive", station, "Zurück ohne Kalibrierung", uid)
 	})
 }
 
@@ -228,13 +231,31 @@ func (h *Handler) GaugeRetireWeb(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// gaugeStoredStation: die am Messmittel gespeicherte Kalibrierstelle (Zeile ist schon gesperrt).
+func gaugeStoredStation(ctx context.Context, tx pgx.Tx, id string) (gaugeStationRef, error) {
+	var s gaugeStationRef
+	err := tx.QueryRow(ctx, `SELECT COALESCE(calib_partner_id::text, ''), COALESCE(calib_department_id::text, '') FROM gauges WHERE id = $1::uuid`, id).Scan(&s.Partner, &s.Dept)
+	return s, err
+}
+
+// gaugeStationMoveTx: Verlaufseintrag mit Kalibrierstelle (Versand, Rückkehr); der Name der internen
+// Prüfstelle wird mitgeschrieben.
+func gaugeStationMoveTx(ctx context.Context, tx pgx.Tx, id, action string, s gaugeStationRef, note, uid string) error {
+	_, err := tx.Exec(ctx, `INSERT INTO gauge_moves (gauge_id, action, partner_id, calib_department_id, calib_department_name, note, created_by, created_at)
+		VALUES ($1::uuid, $2, NULLIF($3,'')::uuid, NULLIF($4,'')::uuid, COALESCE((SELECT name FROM departments WHERE id = NULLIF($4,'')::uuid), ''),
+			$5, NULLIF($6,'')::uuid, clock_timestamp())`, id, action, s.Partner, s.Dept, note, uid)
+	return err
+}
+
 // gaugeRetireTx: ausmustern. War das Messmittel ausgegeben, steht erst die Rücknahme im Verlauf (mit dem
 // bisherigen Inhaber), war es bei der Kalibrierstelle, der Eingang von dort; dann der Eintrag „Ausgemustert“.
 // last = Datum einer Kalibrierung, die zum Ausmustern führt (nil = letzte Kalibrierung unverändert).
 // Die Aufgabe schließt der Aufrufer.
 func gaugeRetireTx(ctx context.Context, tx pgx.Tx, id, status, uid, note string, last *time.Time) error {
-	var holder, partner string
-	if err := tx.QueryRow(ctx, `SELECT COALESCE(issued_to::text, ''), COALESCE(calib_partner_id::text, '') FROM gauges WHERE id = $1::uuid`, id).Scan(&holder, &partner); err != nil {
+	var holder string
+	var station gaugeStationRef
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(issued_to::text, ''), COALESCE(calib_partner_id::text, ''), COALESCE(calib_department_id::text, '')
+		FROM gauges WHERE id = $1::uuid`, id).Scan(&holder, &station.Partner, &station.Dept); err != nil {
 		return err
 	}
 	if status == "issued" && holder != "" {
@@ -244,8 +265,7 @@ func gaugeRetireTx(ctx context.Context, tx pgx.Tx, id, status, uid, note string,
 		}
 	}
 	if status == "external" {
-		if _, err := tx.Exec(ctx, `INSERT INTO gauge_moves (gauge_id, action, partner_id, note, created_by, created_at)
-			VALUES ($1::uuid, 'receive', NULLIF($2,'')::uuid, 'Beim Ausmustern zurück', NULLIF($3,'')::uuid, clock_timestamp())`, id, partner, uid); err != nil {
+		if err := gaugeStationMoveTx(ctx, tx, id, "receive", station, "Beim Ausmustern zurück", uid); err != nil {
 			return err
 		}
 	}

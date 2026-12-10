@@ -2089,6 +2089,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li><b>Portale &amp; Shop</b> – Links zu Kundenportalen und Onlineshops. Mit „Einbetten“ öffnen sie sich im PDH. Hinterlegte Zugangsdaten sieht nur, wer die Berechtigung hat.</li>
     <li><b>Anlagen, Ersatzteile, IT</b> – wofür die Firma Hersteller, Lieferant oder Servicepartner ist.</li>
     <li><b>Vorgänge</b> – wo die Firma als externe Firma beteiligt ist.</li>
+    <li><b>Prüfdienst</b> – dieser Haken in den Stammdaten der Firma (beim Bearbeiten) macht sie bei <a href="#messmittel">Messmitteln</a> als externe Kalibrierstelle wählbar. Er gilt für Lieferanten und Hersteller und braucht das Recht, den Partnerstamm zu bearbeiten.</li>
   </ul>
   <div class="hb-howto"><b><i class="ti ti-phone"></i> Schnell die richtige Nummer finden</b>
     Firma öffnen → <b>Übersicht</b> → Karte „Erreichbarkeit“. Für Ersatzteile gibt es eine eigene Telefonnummer und E-Mail.</div>
@@ -2359,6 +2360,12 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Ist die Mitte schmal, zeigt die Liste weniger Spalten (zuerst fallen Kontakt, dann Status und Abteilung weg). Klick auf eine Zeile klappt den Eintrag mit allen Angaben auf.</li>
     </ol>
     {{template "hb-fig-peopletree"}}</div>
+  <div class="hb-howto" id="hb-testlab"><b><i class="ti ti-ruler-measure"></i> So richtest du eine interne Prüfstelle ein</b>
+    <ol class="hb-steps">
+      <li>Öffne <b>Abteilungen &amp; Gruppen</b> (Recht <i>Benutzer verwalten</i>) und bearbeite die Abteilung oder lege sie neu an.</li>
+      <li>Setze den Haken <b>Interne Prüfstelle</b> und kreuze die <b>Prüfverantwortlichen</b> an – auch mehrere. Speichern.</li>
+      <li>Die Abteilung ist jetzt bei <a href="#messmittel">Messmitteln</a> als interne Kalibrierstelle wählbar. Eine interne Kalibrierung tragen nur diese Personen und die Messmittel-Administratoren ein.</li>
+    </ol></div>
   <div class="hb-howto" id="hb-peopleband"><b><i class="ti ti-user-cog"></i> Personen bearbeiten (neue Oberfläche)</b>
     <ol class="hb-steps">
       <li>Klicke in der Liste eine Person an: Darunter klappt eine <b>Kurzansicht</b> mit Abteilung, Vorgesetzten und Kontakt auf. Ein Doppelklick (oder <b>Öffnen</b> im Menüband) zeigt die ganze Personenseite.</li>
@@ -4217,11 +4224,19 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <ol class="hb-steps">
       <li><b>Messmittel</b> öffnen und <b>Neues Messmittel</b> wählen.</li>
       <li><b>Bezeichnung</b> eintragen. Die <b>Messmittelart</b> wählst du aus der Liste; fehlt sie, legt das Plus-Zeichen <i class="ti ti-plus"></i> daneben eine neue Art an.</li>
-      <li><b>Einsatzort</b> (Anlage), <b>Aufbewahrungsort</b> (Lagerort) und <b>Verantwortlich</b> wählen. Das <b>Kalibrierintervall</b> gilt in Monaten (Vorgabe 12), der <b>Vorlauf</b> in Tagen (Vorgabe 30): so viele Tage vor der Frist entsteht die Aufgabe zur Kalibrierung.</li>
+      <li><b>Einsatzort</b> (Anlage), <b>Aufbewahrungsort</b> (Lagerort) und <b>Verantwortlich</b> wählen. Steht das Messmittel fest an der Anlage oder ist es in einer Abteilung fest verbaut, wähle beim Aufbewahrungsort <b>Einsatzort (fest verbaut)</b>. Dafür muss eine Anlage oder eine Abteilung gewählt sein; Liste, Kurzansicht, Detailseite und Export zeigen dann „Einsatzort: …“ bzw. „fest verbaut: …“. Das <b>Kalibrierintervall</b> gilt in Monaten (Vorgabe 12), der <b>Vorlauf</b> in Tagen (Vorgabe 30): so viele Tage vor der Frist entsteht die Aufgabe zur Kalibrierung.</li>
       <li>Trägst du die <b>letzte Kalibrierung</b> ein und lässt die <b>nächste Frist</b> leer, rechnet PDH sie aus. Beim späteren Bearbeiten ändern sich Frist und letzte Kalibrierung nur noch durch eine Kalibrierung; ein geändertes Kalibrierintervall gilt erst ab der nächsten.</li>
     </ol>
     Die Seite <b>Messmittel</b> zeigt die Liste mit Reitern (Verfügbar, Ausgegeben, Extern, Gesperrt, Bald fällig, Ausgemustert), gruppiert nach Einsatzort. Ein Klick auf die Nummer öffnet daneben die Kurzansicht, <b>Exportieren</b> lädt die gefilterte Liste als CSV. An der Anlage (<b>Infrastruktur</b>) zeigt der Reiter <b>Messmittel</b>, welche dort eingesetzt sind. <b>Strg+K</b> findet ein Messmittel nach Nummer, Bezeichnung oder Seriennummer.</div>
   <p><b>Gesperrt</b> ist ein Messmittel, sobald seine Frist abgelaufen ist. Ein gesperrtes Messmittel kann nicht ausgegeben werden – das prüft PDH beim Ausgeben.</p>
+  <div class="hb-howto"><b><i class="ti ti-building"></i> Kalibrierstelle wählen: extern oder intern</b>
+    <ol class="hb-steps">
+      <li>Bei den Stammdaten, beim Eintragen einer Kalibrierung und beim Versenden wählst du zuerst <b>Extern</b> oder <b>Intern</b> und danach die Stelle.</li>
+      <li><b>Extern</b>: Lieferanten und Hersteller, die als <a href="#partners">Prüfdienst</a> gekennzeichnet sind.</li>
+      <li><b>Intern</b>: eigene Abteilungen, die als <a href="#users">Interne Prüfstelle</a> gekennzeichnet sind, mit ihren Prüfverantwortlichen.</li>
+      <li>Eine <b>interne</b> Kalibrierung tragen nur die Prüfverantwortlichen dieser Prüfstelle und Messmittel-Administratoren ein, zusätzlich zum Recht <i>Kalibrierung erfassen</i>.</li>
+    </ol>
+    Verliert eine gewählte Stelle später ihr Kennzeichen, bleibt sie am Messmittel stehen, bis du eine andere wählst. Versenden an eine interne Prüfstelle läuft wie extern; im Reiter <b>Extern</b> der Liste stehen beide.</div>
   <div class="hb-howto"><b><i class="ti ti-check"></i> So erfasst du eine Kalibrierung</b>
     <ol class="hb-steps">
       <li>Das Messmittel öffnen, Reiter <b>Kalibrierungen</b>.</li>
@@ -4233,7 +4248,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <ol class="hb-steps">
       <li>Das Messmittel öffnen, Reiter <b>Ausgaben und Verlauf</b>.</li>
       <li><b>Ausgeben</b>: Person wählen oder die RFID-Karte auflegen, speichern. Gesperrte, externe, ausgemusterte und schon ausgegebene Messmittel lehnt PDH ab.</li>
-      <li><b>Zurücknehmen</b>, wenn es zurückkommt. <b>An Kalibrierstelle versenden</b> wählt die Kalibrierstelle aus den Partnern; <b>Zurück ohne Kalibrierung</b> bucht es zurück, die Frist bleibt. <b>Ausmustern</b> (Recht „anlegen und pflegen“) nimmt es aus dem Betrieb; war es ausgegeben oder bei der Kalibrierstelle, steht die Rücknahme davor im Verlauf.</li>
+      <li><b>Zurücknehmen</b>, wenn es zurückkommt. <b>An Kalibrierstelle versenden</b> wählt eine externe oder interne Kalibrierstelle (siehe oben); <b>Zurück ohne Kalibrierung</b> bucht es zurück, die Frist bleibt. <b>Ausmustern</b> (Recht „anlegen und pflegen“) nimmt es aus dem Betrieb; war es ausgegeben oder bei der Kalibrierstelle, steht die Rücknahme davor im Verlauf.</li>
     </ol>
     Jede Ausgabe, Rücknahme, jeder Versand und jedes Ausmustern steht mit Person, Zeit und Notiz in der Historie.</div>
   <p><b>Wer was darf:</b> <b>Messmittel ansehen</b> zeigt Liste und Details, <b>anlegen und pflegen</b> ändert die Stammdaten, <b>Ausgeben</b> und <b>Kalibrierung erfassen</b> sind eigene Rechte, <b>Ausmustern</b> gehört zu „anlegen und pflegen“, und nur der <b>Bereichsadministrator</b> löscht ein Messmittel endgültig. Alle Rechte gelten überall oder nur in einer Abteilung. Die Abteilung eines Messmittels ist die eigene, sonst die seines Einsatzorts und seines Aufbewahrungsorts. Ohne Abteilung sieht es jeder mit dem Recht. Rollen, die bisher Ersatzteile ansehen oder bearbeiten durften, haben die Messmittel-Rechte mit derselben Abteilung bekommen; Auch persönliche Rechte und persönliche Sperren bei Ersatzteilen wurden übernommen. Ein Aufbewahrungsort in einer anderen Abteilung erscheint ohne Pfad als „Lagerort einer anderen Abteilung“.</p>
