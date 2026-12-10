@@ -10,6 +10,15 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.153] – 2026-12-10
+
+### Behoben
+
+- Die Übersicht eines Messmittels zeigt Feldnamen und Werte jetzt in zwei Spalten wie die Kurzansicht, und die Aufzählung der letzten Kalibrierungen ragt nicht mehr links hinaus.
+- Auf der Seite eines Messmittels entfällt der Knopf „Öffnen“, der nur auf dieselbe Seite führte.
+- Wird das Speichern eines Messmittels abgelehnt, bleiben die Eingaben im Formular stehen.
+- In der Datensicherung passt das Formular zum Wiederherstellen auch am Handy vollständig auf den Bildschirm.
+
 ## [0.82.152] – 2026-12-10
 
 ### Neu

@@ -3,7 +3,7 @@
 <style>
 .bk-msg{font-size:12px;padding:8px 12px;border-radius:8px;margin-bottom:12px}
 .bk-sub{font-size:11px;color:var(--muted)}
-.bk-comps{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px;margin-bottom:12px}
+.bk-comps{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));gap:8px;margin-bottom:12px}
 .bk-comp{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--border);border-radius:10px;padding:10px 12px;cursor:pointer}
 .bk-comp:has(input:checked){border-color:var(--accent);background:var(--bg3)}
 .bk-comp i{font-size:20px;color:var(--accent)}
@@ -58,13 +58,13 @@
 
 <div class="card">
   <div class="card-title"><span><i class="ti ti-archive"></i> Vorhandene Sicherungen</span>
-    <form method="post" action="/admin/backup/upload" enctype="multipart/form-data" style="display:flex;gap:6px;align-items:center;margin:0">
+    <form method="post" action="/admin/backup/upload" enctype="multipart/form-data" class="bk-upload" style="display:flex;gap:6px;align-items:center;margin:0">
       <input type="file" name="file" accept=".zip" required style="font-size:12px;max-width:220px">
       <button class="btn btn-small" type="submit"><i class="ti ti-upload"></i> Sicherung hochladen</button>
     </form>
   </div>
   {{if .Files}}
-  <div style="overflow-x:auto"><table class="bk-table">
+  <div style="overflow-x:auto"><table class="bk-table bk-files">
     <thead><tr><th>Erstellt</th><th>Art</th><th>Inhalt</th><th style="text-align:right">Größe</th><th></th></tr></thead>
     <tbody>
     {{range .Files}}{{$f := .}}

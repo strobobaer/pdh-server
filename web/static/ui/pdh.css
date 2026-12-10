@@ -1188,3 +1188,31 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 .tt-card .tt-tbl tr td{display:block;border:0;padding:0}.tt-card .tt-tbl td:empty{display:none}
 .tt-card .tt-tbl tr td.tt-text{flex:1 1 100%;order:3}.tt-card .tt-tbl tr td.tt-who{order:1;color:var(--muted)}
 .tt-card .tt-tbl tr.tt-more{display:block}
+
+/* Kurzansicht (Aside der Listen, Aufklappzeile und Detailseite): ueberall zweispaltig */
+.wa-brief{display:flex;flex-direction:column;gap:var(--sp-2);max-width:72ch;font-size:var(--fs-sm);color:var(--text)}
+.wa-brief-flags{display:flex;flex-wrap:wrap;gap:var(--sp-1)}
+.wa-brief-props{margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:var(--sp-1) var(--sp-3)}
+.wa-brief-props dt{color:var(--muted);margin:0}.wa-brief-props dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.wa-brief-desc{margin:0;white-space:pre-line;overflow-wrap:anywhere}
+.wa-brief-acts ul{margin:var(--sp-1) 0 0;padding-left:var(--sp-4)}
+.wa-brief-acts li{overflow-wrap:anywhere}
+.wa-brief-nobody{color:var(--warn)}
+.wa-brief-hint{margin:0}
+
+/* Datensicherung: auf schmalen Bildschirmen jede Sicherung untereinander, das Formular passt in die Breite */
+@media (max-width:700px){
+  .bk-files,.bk-files tbody,.bk-files tr,.bk-files td{display:block;width:auto}
+  .bk-files thead{display:none}
+  .bk-files tr{border-bottom:1px solid var(--border)}
+  .bk-files tr:has(+ tr .bk-restore){border-bottom:0}
+  .bk-files tr:has(.bk-restore:not(.open)){border-bottom:0}
+  .bk-files td{border:0;overflow-wrap:anywhere}
+  .bk-files td[style]{text-align:left !important;padding-left:var(--sp-2) !important;padding-right:var(--sp-2) !important}
+  .bk-files .bk-actions{justify-content:flex-start}
+  .bk-upload{flex-wrap:wrap}
+}
+/* Meldung ueber Formular und Liste (Speichern abgelehnt oder gelungen) */
+.lb-page .alert{padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);font-size:var(--fs-sm)}
+.lb-page .alert-error{background:var(--err-soft);color:var(--err)}
+.lb-page .alert-success{background:var(--ok-soft);color:var(--ok)}
