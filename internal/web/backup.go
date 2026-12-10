@@ -17,6 +17,7 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -415,8 +416,9 @@ func safeBackupPath(name string) (string, error) {
 	return filepath.Join(backupDir(), name), nil
 }
 
-// restoreBackup spielt die gewaehlten Bestandteile zurueck.
-func (h *Handler) restoreBackup(ctx context.Context, name string, comps []string, userID string) (string, error) {
+// restoreBackup spielt die gewaehlten Bestandteile zurueck. testCopy: „als Testkopie“
+// (testcopy.go) – braucht den Bestandteil Datenbank.
+func (h *Handler) restoreBackup(ctx context.Context, name string, comps []string, userID string, testCopy bool) (string, error) {
 	path, err := safeBackupPath(name)
 	if err != nil {
 		return "", err
@@ -441,6 +443,9 @@ func (h *Handler) restoreBackup(ctx context.Context, name string, comps []string
 	if len(use) == 0 {
 		return "", errors.New("die Sicherung enthält keinen der gewählten Bestandteile")
 	}
+	if testCopy && !slices.Contains(use, backupCompDatabase) {
+		return "", errors.New("„Als Testkopie“ gilt für die Datenbank – bitte auch den Bestandteil Datenbank wählen")
+	}
 	current := h.schemaVersion(ctx, h.db)
 	if man.SchemaVersion > current {
 		return "", fmt.Errorf("die Sicherung stammt von einer neueren Programmversion (Schema %d, installiert %d) – bitte zuerst PDH aktualisieren", man.SchemaVersion, current)
@@ -454,7 +459,9 @@ func (h *Handler) restoreBackup(ctx context.Context, name string, comps []string
 	var notes []string
 	for _, c := range use {
 		if c == backupCompDatabase {
-			n, err := h.restoreDatabase(ctx, &zr.Reader, man, current)
+			h.stopConnectionJobs(ctx)
+			n, err := h.restoreDatabase(ctx, &zr.Reader, man, current, testCopy)
+			h.startConnectionJobs(context.Background())
 			if err != nil {
 				return "", fmt.Errorf("Datenbank: %w", err)
 			}
@@ -516,7 +523,7 @@ func restoreForeignKeys(ctx context.Context, tx pgx.Tx, fks []restoredFK) ([]str
 	return notes, nil
 }
 
-func (h *Handler) restoreDatabase(ctx context.Context, zr *zip.Reader, man *backupManifest, currentSchema int) ([]string, error) {
+func (h *Handler) restoreDatabase(ctx context.Context, zr *zip.Reader, man *backupManifest, currentSchema int, testCopy bool) ([]string, error) {
 	var notes []string
 	conn, err := h.db.Acquire(ctx)
 	if err != nil {
@@ -539,8 +546,8 @@ func (h *Handler) restoreDatabase(ctx context.Context, zr *zip.Reader, man *back
 	}
 	var tables []string
 	for _, t := range man.Tables {
-		if backupSkipTables[t.Name] {
-			continue
+		if backupSkipTables[t.Name] || (testCopy && t.Name == "server_settings") {
+			continue // Testkopie: das Testsystem behält seine Server-Einstellungen
 		}
 		if !have[t.Name] {
 			notes = append(notes, "Tabelle "+t.Name+" gibt es nicht mehr – übersprungen")
@@ -629,6 +636,11 @@ func (h *Handler) restoreDatabase(ctx context.Context, zr *zip.Reader, man *back
 		}
 		notes = append(notes, fmt.Sprintf("Sicherung von Schema %d – %d neuere Migration(en) erneut angewendet", man.SchemaVersion, applied))
 	}
+	if testCopy { // behaltene Server-Einstellungen zeigen sonst auf ersetzte Benutzer
+		if _, err := tx.Exec(ctx, `UPDATE server_settings SET updated_by = NULL`); err != nil {
+			return nil, err
+		}
+	}
 	// 6. Fremdschluessel wieder anlegen. Verwaiste Verweise (z. B. aus nicht
 	//    gesicherten Tabellen) brechen die Wiederherstellung nicht ab.
 	fkNotes, err := restoreForeignKeys(ctx, tx, fks)
@@ -636,6 +648,12 @@ func (h *Handler) restoreDatabase(ctx context.Context, zr *zip.Reader, man *back
 		return nil, err
 	}
 	notes = append(notes, fkNotes...)
+	if testCopy { // erst jetzt, damit abhängige Zeilen mitgehen
+		if err := testCopyDisarm(ctx, tx); err != nil {
+			return nil, err
+		}
+		notes = append(notes, "Als Testkopie: Server-Einstellungen behalten; Abgleich, Verbindungen, Push, Webhooks, Netzlaufwerke, Netz- und Gerätezugänge ausgeschaltet; E-Mail-Versand gesperrt")
+	}
 	if _, err := tx.Exec(ctx, `DELETE FROM record_change_queue`); err != nil {
 		return nil, err
 	}
@@ -1002,6 +1020,7 @@ type BackupPageData struct {
 	RestoreFile   string
 	OnUpdate      bool
 	OnUpdateKeep  int
+	TestCopy      bool // Hinweis: dieses System ist eine Testkopie
 	Msg, Err      string
 }
 
@@ -1036,6 +1055,7 @@ func (h *Handler) BackupPage(w http.ResponseWriter, r *http.Request) {
 	if d.Tab == "" {
 		d.Tab = "backups"
 	}
+	d.TestCopy = h.testCopyActive(ctx)
 	d.OnUpdate = h.appSetting(ctx, keyBackupOnUpdate, "1") == "1"
 	d.OnUpdateKeep = atoiDefault(h.appSetting(ctx, keyBackupOnUpdateKeep, "5"), 5)
 	if abs, err := filepath.Abs(d.Dir); err == nil {
@@ -1266,6 +1286,11 @@ func (h *Handler) BackupRestoreWeb(w http.ResponseWriter, r *http.Request) {
 		backupRedirect(w, r, "backups", "", errors.New("Bitte mindestens einen Bestandteil zum Wiederherstellen auswählen."))
 		return
 	}
+	testCopy := r.FormValue("testcopy") == "1"
+	if testCopy && !slices.Contains(comps, backupCompDatabase) {
+		backupRedirect(w, r, "backups", "", errors.New("„Als Testkopie“ gilt für die Datenbank – bitte auch den Bestandteil Datenbank wählen."))
+		return
+	}
 	if !backupMu.TryLock() {
 		backupRedirect(w, r, "backups", "", errors.New("Es läuft bereits eine Sicherung oder Wiederherstellung."))
 		return
@@ -1282,7 +1307,7 @@ func (h *Handler) BackupRestoreWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		h.notifyAdmins(ctx, fmt.Sprintf("♻️ **Wiederherstellung gestartet** von %s\nSicherung: %s\nBestandteile: %s", who, name, strings.Join(componentLabels(comps), ", ")))
-		notes, err := h.restoreBackup(ctx, name, comps, u.ID)
+		notes, err := h.restoreBackup(ctx, name, comps, u.ID, testCopy)
 		h.finishBackupRun(runID, 0, err, notes)
 		if err != nil {
 			componentLog("backup").Error().Err(err).Str("file", name).Msg("wiederherstellung fehlgeschlagen")

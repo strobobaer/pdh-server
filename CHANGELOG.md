@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.150] – 2026-12-10
+
+### Neu
+
+- Beim Wiederherstellen einer Sicherung gibt es den Haken „Als Testkopie“: So lässt sich der echte Datenstand auf ein Testsystem holen, ohne dass dieses Mails oder Meldungen verschickt oder in Fremdsysteme schreibt.
+
+### Behoben
+
+- Nach dem Wiederherstellen einer Sicherung laufen keine Zeitpläne und Verbindungen mehr mit dem Stand von vorher weiter; ein Neustart ist dafür nicht nötig.
+
 ## [0.82.149] – 2026-12-10
 
 ### Neu
