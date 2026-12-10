@@ -30,7 +30,9 @@
     <dt>{{t "Letzte Kalibrierung"}}</dt><dd>{{if .G.LastCalText}}{{.G.LastCalText}}{{else}}<span class="mt-muted">–</span>{{end}}</dd>
     <dt>{{t "Nächste Frist"}}</dt><dd>{{if .G.NextDueText}}<b>{{.G.NextDueText}}</b>{{else}}<span class="mt-muted">–</span>{{end}}</dd>
     {{if .G.Holder}}<dt>{{t "Ausgegeben an"}}</dt><dd>{{.G.Holder}}{{if .G.IssuedText}} <span class="rec-sub">· {{.G.IssuedText}}</span>{{end}}</dd>{{end}}
-    {{if .G.ExternalText}}<dt>{{t "Extern seit"}}</dt><dd>{{.G.ExternalText}}{{if .G.CalibPartner}} <span class="rec-sub">· {{.G.CalibPartner}}</span>{{end}}</dd>{{end}}
+    {{if .G.CalibDept}}<dt>{{t "Kalibrierstelle"}}</dt><dd>{{.G.CalibDept}} ({{t "intern"}}){{if .G.Officers}} <span class="rec-sub">· {{t "Prüfverantwortlich"}}: {{.G.Officers}}</span>{{end}}</dd>
+    {{else if .G.CalibPartner}}<dt>{{t "Kalibrierstelle"}}</dt><dd>{{.G.CalibPartner}} ({{t "extern"}})</dd>{{end}}
+    {{if .G.ExternalText}}<dt>{{if .G.CalibDept}}{{t "Bei der Prüfstelle seit"}}{{else}}{{t "Extern seit"}}{{end}}</dt><dd>{{.G.ExternalText}}</dd>{{end}}
     <dt>{{t "Verantwortlich"}}</dt><dd>{{if .G.Responsible}}{{.G.Responsible}}{{else}}<span class="wa-brief-nobody">{{t "niemand"}}</span>{{end}}</dd>
   </dl>
   {{if .TaskTitle}}<p class="rec-sub"><i class="ti ti-calendar-due" aria-hidden="true"></i> {{.TaskTitle}}</p>{{end}}

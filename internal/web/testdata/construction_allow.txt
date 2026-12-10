@@ -54,3 +54,4 @@ lab_plans.go	kein Vorgang	Labor: prüft das Ziel (Abteilung und Anlage) eines Pr
 lab_orders.go	kein Vorgang	Labor: lädt und ändert einen einzelnen Prüfauftrag erst nach labCan (hasPermRec mit Bau-Sperre) und legt ihn nur mit Recht an der Ziel-Anlage an; die Liste nimmt die Sperre über sightLockCond (lab.go)
 lab_protocol.go	kein Vorgang	Labor: Protokoll eines einzelnen Prüfauftrags, nur nach labCan (hasPermRec mit Bau-Sperre)
 lab_values.go	kein Vorgang	Labor: Werte eines einzelnen Prüfauftrags, nur nach labCan (hasPermRec mit Bau-Sperre)
+gauges.go	kein Vorgang	liest nur die Abteilungskennungen der Anlage, um beim festen Einsatzort den Namen fremder Anlagen auszublenden

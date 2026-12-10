@@ -110,25 +110,29 @@ func gaugeAddMonths(done time.Time, n int) time.Time {
 
 // gaugeRec: ein Messmittel mit den Namen, die Liste und Detail zeigen.
 type gaugeRec struct {
-	ID, Number, Name                       string
-	KindID, Kind, Serial                   string
-	ManufacturerID, Manufacturer           string
-	Range, Resolution, Accuracy, Notes     string
-	InfraID, StorageID, DepartmentID       string
-	ResponsibleID, Responsible             string
-	CalibPartnerID, CalibPartner           string
-	Status, TaskID                         string
-	IssuedToID, Holder                     string
-	IntervalMonths, LeadDays               int
-	NextDue, LastCalibrated                *time.Time
-	IssuedAt                               *time.Time
-	ExternalSince                          *time.Time
-	Active                                 bool
-	InfraName, InfraPath, StoragePath      string
-	State, StateLabel, StateClass, URLSel  string
-	DaysLeft                               int
-	Selected                               bool
-	NoResponsible                          bool // Aufgabe ohne Zuständigen: Hinweis in der Liste
+	ID, Number, Name                      string
+	KindID, Kind, Serial                  string
+	ManufacturerID, Manufacturer          string
+	Range, Resolution, Accuracy, Notes    string
+	InfraID, StorageID, DepartmentID      string
+	ResponsibleID, Responsible            string
+	CalibPartnerID, CalibPartner          string
+	Status, TaskID                        string
+	IssuedToID, Holder                    string
+	IntervalMonths, LeadDays              int
+	NextDue, LastCalibrated               *time.Time
+	IssuedAt                              *time.Time
+	ExternalSince                         *time.Time
+	Active                                bool
+	InfraName, InfraPath, StoragePath     string
+	State, StateLabel, StateClass, URLSel string
+	DaysLeft                              int
+	Selected                              bool
+	NoResponsible                         bool // Aufgabe ohne Zuständigen: Hinweis in der Liste
+	Fixed                                 bool // Aufbewahrung am Einsatzort (fest verbaut)
+	DeptName                              string
+	CalibDeptID, CalibDept, Officers      string // interne Prüfstelle samt Prüfverantwortlichen
+	InfraDepts                            []string
 }
 
 func fmtDay(t *time.Time) string {
@@ -144,12 +148,14 @@ func fmtDayISO(t *time.Time) string {
 	return t.Format("2006-01-02")
 }
 
-func (g gaugeRec) NextDueText() string   { return fmtDay(g.NextDue) }
-func (g gaugeRec) NextDueISO() string    { return fmtDayISO(g.NextDue) }
-func (g gaugeRec) LastCalText() string   { return fmtDay(g.LastCalibrated) }
-func (g gaugeRec) LastCalISO() string    { return fmtDayISO(g.LastCalibrated) }
-func (g gaugeRec) ExternalText() string  { return fmtDay(g.ExternalSince) }
-func (g gaugeRec) Overdue() bool         { return g.State == gaugeStBlocked || (g.DaysLeft < 0 && g.NextDue != nil && g.State == gaugeStExternal) }
+func (g gaugeRec) NextDueText() string  { return fmtDay(g.NextDue) }
+func (g gaugeRec) NextDueISO() string   { return fmtDayISO(g.NextDue) }
+func (g gaugeRec) LastCalText() string  { return fmtDay(g.LastCalibrated) }
+func (g gaugeRec) LastCalISO() string   { return fmtDayISO(g.LastCalibrated) }
+func (g gaugeRec) ExternalText() string { return fmtDay(g.ExternalSince) }
+func (g gaugeRec) Overdue() bool {
+	return g.State == gaugeStBlocked || (g.DaysLeft < 0 && g.NextDue != nil && g.State == gaugeStExternal)
+}
 func (g gaugeRec) IssuedText() string {
 	if g.IssuedAt == nil {
 		return ""
@@ -178,8 +184,14 @@ const gaugeSelect = `SELECT g.id::text, g.number, g.name, COALESCE(g.kind_id::te
 		COALESCE(g.responsible_to::text, ''), COALESCE(TRIM(ru.first_name || ' ' || ru.last_name), ''),
 		COALESCE(g.calib_partner_id::text, ''), COALESCE(cp.name, ''), g.status, COALESCE(g.calib_task_id::text, ''),
 		COALESCE(g.issued_to::text, ''), COALESCE(TRIM(hu.first_name || ' ' || hu.last_name), ''),
-		g.interval_months, g.lead_days, g.next_due, g.last_calibrated, g.issued_at, g.external_since, g.active
+		g.interval_months, g.lead_days, g.next_due, g.last_calibrated, g.issued_at, g.external_since, g.active,
+		g.fixed_in_place, COALESCE(dp.name, ''), COALESCE(g.calib_department_id::text, ''), COALESCE(cd.name, ''),
+		COALESCE((SELECT string_agg(TRIM(ou.first_name || ' ' || ou.last_name), ', ' ORDER BY ou.last_name, ou.first_name)
+			FROM department_test_officers o JOIN users ou ON ou.id = o.user_id AND ou.active WHERE o.department_id = g.calib_department_id), ''),
+		ARRAY(SELECT idp.department_id::text FROM infrastructure_department idp WHERE idp.infrastructure_id = g.infrastructure_id AND idp.department_id IS NOT NULL)
 	FROM gauges g
+	LEFT JOIN departments dp ON dp.id = g.department_id
+	LEFT JOIN departments cd ON cd.id = g.calib_department_id
 	LEFT JOIN gauge_kinds k ON k.id = g.kind_id
 	LEFT JOIN business_partners mp ON mp.id = g.manufacturer_id
 	LEFT JOIN business_partners cp ON cp.id = g.calib_partner_id
@@ -194,12 +206,16 @@ func scanGauge(row pgxRowScanner, today time.Time) (gaugeRec, error) {
 		&g.ManufacturerID, &g.Manufacturer, &g.Range, &g.Resolution, &g.Accuracy, &g.Notes,
 		&g.InfraID, &g.StorageID, &g.DepartmentID, &g.ResponsibleID, &g.Responsible,
 		&g.CalibPartnerID, &g.CalibPartner, &g.Status, &g.TaskID, &g.IssuedToID, &g.Holder,
-		&g.IntervalMonths, &g.LeadDays, &g.NextDue, &g.LastCalibrated, &g.IssuedAt, &g.ExternalSince, &g.Active)
+		&g.IntervalMonths, &g.LeadDays, &g.NextDue, &g.LastCalibrated, &g.IssuedAt, &g.ExternalSince, &g.Active,
+		&g.Fixed, &g.DeptName, &g.CalibDeptID, &g.CalibDept, &g.Officers, &g.InfraDepts)
 	if err != nil {
 		return g, err
 	}
 	g.State, g.DaysLeft = gaugeStateOf(g.Status, g.NextDue, today, g.LeadDays)
 	g.StateLabel, g.StateClass = gaugeStateLabels[g.State], gaugeStateClass[g.State]
+	if g.State == gaugeStExternal && g.CalibDeptID != "" {
+		g.StateLabel = gaugeStateInternalLabel
+	}
 	g.NoResponsible = g.ResponsibleID == ""
 	return g, nil
 }
@@ -355,32 +371,32 @@ func (h *Handler) gaugeTabs(ctx context.Context, f gaugeFilter, q url.Values) []
 // GaugesData: Seite „Messmittel“.
 type GaugesData struct {
 	BaseData
-	Rows                  []gaugeRec
-	Groups                []listGroup[gaugeRec]
-	Grouped               bool
-	Tabs                  []ListTab
-	Search, Infra         string
-	InfraLabel, Until     string
-	Sel                   *gaugeRec
-	SelBrief              *gaugeBrief
-	CanEdit               bool
-	Shown, Limit          int
-	Capped                bool
-	ExportURL, ResetURL   string
-	BaseURL               string
-	Error, Msg            string
-	Tools                 listTools
+	Rows                []gaugeRec
+	Groups              []listGroup[gaugeRec]
+	Grouped             bool
+	Tabs                []ListTab
+	Search, Infra       string
+	InfraLabel, Until   string
+	Sel                 *gaugeRec
+	SelBrief            *gaugeBrief
+	CanEdit             bool
+	Shown, Limit        int
+	Capped              bool
+	ExportURL, ResetURL string
+	BaseURL             string
+	Error, Msg          string
+	Tools               listTools
 }
 
 // gaugeBrief: Kurzansicht (Aside der Liste, /gauges/{id}/brief) mit den erlaubten Aktionen.
 type gaugeBrief struct {
-	G                                                  gaugeRec
-	CanEdit, CanIssue, CanCalibrate                    bool
+	G                                                   gaugeRec
+	CanEdit, CanIssue, CanCalibrate                     bool
 	MayIssue, MayReturn, MaySend, MayReceive, MayRetire bool
-	MayCalibrate                                       bool
-	Calibrations                                       []gaugeCalibRow
-	TaskTitle                                          string
-	Lang                                               string
+	MayCalibrate                                        bool
+	Calibrations                                        []gaugeCalibRow
+	TaskTitle                                           string
+	Lang                                                string
 }
 
 // GaugesPage: GET /gauges – Liste mit Reitern, Gruppen nach Anlage und Kurzansicht.
@@ -409,11 +425,12 @@ func (h *Handler) GaugesPage(w http.ResponseWriter, r *http.Request) {
 
 	fill := func(g *gaugeRec) {
 		g.InfraPath = paths[g.InfraID]
+		g.StoragePath = stockNodePath(lang, g.StorageID, storageByID, storageForeign)
+		gaugePlace(g, lang, sight)
 		g.InfraName = g.InfraPath
 		if i := strings.LastIndex(g.InfraPath, " › "); i >= 0 {
 			g.InfraName = g.InfraPath[i+len(" › "):]
 		}
-		g.StoragePath = stockNodePath(lang, g.StorageID, storageByID, storageForeign)
 	}
 
 	if q.Get("export") == "csv" {
