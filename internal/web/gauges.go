@@ -435,24 +435,15 @@ func (h *Handler) GaugesPage(w http.ResponseWriter, r *http.Request) {
 	// Neuer Rahmen (gauges_tree.go): Baum links nach Einsatz- bzw. Aufbewahrungsort; Anlagen
 	// ohne Zugang erscheinen ohne Namen, auch in Liste, Gruppen und Export.
 	bd := h.baseData(r, "gauges", "Messmittel", "Messmittel")
-	// Neuer Rahmen: der Anlagenfilter (?anlage=, z. B. „In der Liste öffnen“) ist der Knoten des
-	// Baums – sonst wäre er unsichtbar und ginge beim nächsten Filtern verloren.
-	if bd.NewFrame && f.infra != "" {
-		v := r.URL.Query()
-		v.Del("anlage")
-		if v.Get("ort") == "" {
-			v.Set("ort", f.infra)
-		}
-		http.Redirect(w, r, "/gauges?"+v.Encode(), http.StatusSeeOther)
-		return
-	}
 	var places gaugePlaces
 	var treeRows []gaugeRec
 	node := ""
+	treeFailed := false
 	if bd.NewFrame {
 		places = h.gaugePlacesFor(ctx, sight, nodes)
 		if treeRows, err = h.gaugeTreeRows(ctx, f); err != nil {
 			componentLog("messmittel").Error().Err(err).Msg("messmittel-baum laden")
+			treeFailed = true
 		}
 		if node = gaugeNodeParam(q.Get("ort")); node != "" {
 			f.nodeIDs = places.idsUnder(node, treeRows, lang)
@@ -510,6 +501,9 @@ func (h *Handler) GaugesPage(w http.ResponseWriter, r *http.Request) {
 	rows, err := h.loadGauges(ctx, f, gaugeShowLimit+1)
 	if err != nil {
 		componentLog("messmittel").Error().Err(err).Msg("messmittel laden")
+		d.Error = "Die Messmittel konnten nicht geladen werden."
+	}
+	if treeFailed && node != "" { // ohne Baum ist der Ortsfilter leer: nicht als leere Liste ausgeben
 		d.Error = "Die Messmittel konnten nicht geladen werden."
 	}
 	if len(rows) > gaugeShowLimit {

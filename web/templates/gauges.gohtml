@@ -16,12 +16,13 @@
   <form class="lb-filter" method="get" action="/gauges" aria-label="{{t "Filter"}}">
     {{if not .Grouped}}<input type="hidden" name="gruppe" value="keine">{{end}}
     {{with .Node}}<input type="hidden" name="ort" value="{{.}}">{{end}}
+    {{if .Infra}}<input type="hidden" name="anlage" value="{{.Infra}}"><div class="lb-f"><span>{{t "Anlage"}}</span><strong>{{.InfraLabel}}</strong></div>{{end}}
     {{with .Search}}<input type="hidden" name="q" value="{{.}}">{{end}}
     {{range .Tabs}}{{if and .Active .Key}}<input type="hidden" name="tab" value="{{.Key}}">{{end}}{{end}}
     <label class="lb-f"><span>{{t "Frist bis"}}</span><input class="form-input" type="date" name="bis" value="{{.Until}}"></label>
     <div class="lb-btns">
       <button type="submit" class="btn"><i class="ti ti-filter" aria-hidden="true"></i> {{t "Anwenden"}}</button>
-      {{if or .Until .Search .Node}}<a class="btn" href="{{.ResetURL}}"><i class="ti ti-x" aria-hidden="true"></i> {{t "Zurücksetzen"}}</a>{{end}}
+      {{if or .Until .Search .Node .Infra}}<a class="btn" href="{{.ResetURL}}"><i class="ti ti-x" aria-hidden="true"></i> {{t "Zurücksetzen"}}</a>{{end}}
     </div>
   </form>{{else}}
   <form class="lb-filter" method="get" action="/gauges" aria-label="{{t "Filter"}}">

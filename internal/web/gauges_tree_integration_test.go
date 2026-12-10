@@ -94,7 +94,7 @@ func TestGaugeTabMatchLikeSQL(t *testing.T) {
 }
 
 // Sichtbare Anlage unter einer fremden: nirgends der Name des Vorfahren; ganz fremde Anlage auch
-// auf der Detailseite ohne Namen; ?anlage= wird zum Knoten des Baums.
+// auf der Detailseite ohne Namen; ?anlage= bleibt sichtbarer Filter.
 func TestGaugeNewFrameHidesForeignAncestors(t *testing.T) {
 	e := newGaugeEnv(t)
 	e.inRepoRoot()
@@ -153,7 +153,7 @@ func TestGaugeNewFrameHidesForeignAncestors(t *testing.T) {
 	}
 
 	w := e.serve("/gauges", e.h.GaugesPage, e.req("GET", "/gauges?anlage="+sub, uid, nil))
-	if w.Code != http.StatusSeeOther || e.loc(w) != "/gauges?ort="+sub {
-		t.Errorf("?anlage=: %d %q", w.Code, e.loc(w))
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `name="anlage" value="`+sub+`"`) {
+		t.Errorf("?anlage= nicht als Filter sichtbar: %d", w.Code)
 	}
 }
