@@ -167,9 +167,37 @@ func (h *Handler) GaugeBrief(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	h.gaugeFillPaths(r, &g, h.infraTreeFor(r))
+	b := h.baseData(r, "gauges", "Messmittel", "Messmittel")
+	nodes := h.infraTreeFor(r)
+	h.gaugeFillPaths(r, &g, nodes)
+	br := h.gaugeBriefFor(r, g)
+	if b.NewFrame { // Kurzansicht unter der Zeile: Tasten im Menüband, Anlage ohne Zugang ohne Namen
+		h.gaugeMaskInfra(r, br, nodes)
+		br.Frame = true
+		fr := h.gaugeFrameFor(r, b.Lang, "list", &g)
+		b.Gauge = fr
+		br.Groups = gaugeBriefGroups(&b)
+	}
 	w.Header().Set("Cache-Control", "no-store")
-	h.renderFragment(w, "gauge-brief", h.gaugeBriefFor(r, g))
+	h.renderFragment(w, "gauge-brief", br)
+}
+
+// gaugeMaskInfra: eine Anlage ohne Zugang erscheint in der Kurzansicht ohne Namen.
+func (h *Handler) gaugeMaskInfra(r *http.Request, br *gaugeBrief, nodes []InfraNodeView) {
+	if br.G.InfraID == "" {
+		return
+	}
+	sight, err := h.gaugeSight(r)
+	if err != nil {
+		sight = stockScope{}
+	}
+	p := h.gaugePlacesFor(r.Context(), sight, nodes)
+	if p.InfraHidden[br.G.InfraID] {
+		br.G.InfraPath, br.G.InfraName = tr(br.Lang, movesForeign), ""
+		if br.G.Fixed {
+			br.G.StoragePath = tr(br.Lang, "Einsatzort") + ": " + br.G.InfraPath
+		}
+	}
 }
 
 // gaugeCalibrations: Kalibrierungen eines Messmittels samt Scheinen, neueste zuerst (limit 0 = alle).
@@ -300,6 +328,7 @@ func (h *Handler) GaugeNewPage(w http.ResponseWriter, r *http.Request) {
 	d.Msg, d.Err = r.URL.Query().Get("msg"), r.URL.Query().Get("fehler")
 	h.gaugeFormOptions(r, &d)
 	h.gaugeApplyDraft(r, &d, "")
+	h.attachGaugeDetail(r, &d.BaseData, "new", nil)
 	h.render(w, "gauge_detail", d)
 }
 
@@ -336,6 +365,7 @@ func (h *Handler) GaugePage(w http.ResponseWriter, r *http.Request) {
 	d.HeadName = g.Name
 	d.Brief = h.gaugeBriefBase(r, g)
 	d.Brief.OnDetail = true // "Öffnen" führte auf dieselbe Seite
+	d.Brief.Frame = d.NewFrame
 	if d.Tab == "master" && !d.Brief.CanEdit { // Stammdaten nur mit gauges.edit an diesem Messmittel
 		d.Tab = "overview"
 	}
@@ -402,6 +432,7 @@ func (h *Handler) GaugePage(w http.ResponseWriter, r *http.Request) {
 		d.Events = append(d.Events, gaugeEvent{At: created, When: created.In(workLocation).Format("02.01.2006 15:04"), Icon: "ti-plus", Text: txt})
 		sort.SliceStable(d.Events, func(i, j int) bool { return d.Events[i].At.After(d.Events[j].At) })
 	}
+	h.attachGaugeDetail(r, &d.BaseData, "detail", &g)
 	h.render(w, "gauge_detail", d)
 }
 

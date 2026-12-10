@@ -3360,5 +3360,9 @@
  "fest verbaut": "permanently installed",
  "„Einsatzort (fest verbaut)“ nur mit gewählter Anlage oder Abteilung.": "\"Place of use (permanently installed)\" only with a selected asset or department.",
  "Neuen Prüfdienst anlegen (danach diese Seite neu laden)": "Create a new testing service (then reload this page)",
- "Eine interne Kalibrierung tragen nur die Prüfverantwortlichen der Prüfstelle und Messmittel-Administratoren ein.": "An internal calibration can only be recorded by the responsible inspectors of the test lab and gauge administrators."
+ "Eine interne Kalibrierung tragen nur die Prüfverantwortlichen der Prüfstelle und Messmittel-Administratoren ein.": "An internal calibration can only be recorded by the responsible inspectors of the test lab and gauge administrators.",
+ "Alle Messmittel": "All measuring equipment",
+ "Erst ein Messmittel wählen – in der Liste oder links im Baum.": "Select a measuring device first – in the list or in the tree on the left.",
+ "Ohne Ort": "No location",
+ "Ort ohne Zugang": "Location without access"
 }

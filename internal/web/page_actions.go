@@ -33,6 +33,9 @@ func pageActionsByPage(b *BaseData) pageActs {
 	if b.Stock != nil { // Lagerseiten mit Baum (nur neuer Rahmen, stock_ribbon.go)
 		return stockPageActs(b)
 	}
+	if b.Gauge != nil { // Messmittel mit Baum (nur neuer Rahmen, gauges_tree.go)
+		return gaugePageActs(b)
+	}
 	if b.People != nil && b.People.Kind == "roles" { // Rollenseite mit Baum (roles_tree.go)
 		return rolesPageActs(b)
 	}

@@ -3360,5 +3360,9 @@
  "fest verbaut": "фиксно вграден",
  "„Einsatzort (fest verbaut)“ nur mit gewählter Anlage oder Abteilung.": "„Место на употреба (фиксно вграден)“ само со избрана инсталација или оддел.",
  "Neuen Prüfdienst anlegen (danach diese Seite neu laden)": "Креирај нова служба за испитување (потоа освежете ја страницата)",
- "Eine interne Kalibrierung tragen nur die Prüfverantwortlichen der Prüfstelle und Messmittel-Administratoren ein.": "Внатрешна калибрација внесуваат само одговорните на испитната служба и администраторите за мерни средства."
+ "Eine interne Kalibrierung tragen nur die Prüfverantwortlichen der Prüfstelle und Messmittel-Administratoren ein.": "Внатрешна калибрација внесуваат само одговорните на испитната служба и администраторите за мерни средства.",
+ "Alle Messmittel": "Сите мерни средства",
+ "Erst ein Messmittel wählen – in der Liste oder links im Baum.": "Прво изберете мерно средство – во листата или во стеблото лево.",
+ "Ohne Ort": "Без локација",
+ "Ort ohne Zugang": "Локација без пристап"
 }

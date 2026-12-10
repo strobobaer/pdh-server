@@ -129,6 +129,7 @@ type gaugeRec struct {
 	DaysLeft                              int
 	Selected                              bool
 	NoResponsible                         bool // Aufgabe ohne Zuständigen: Hinweis in der Liste
+	Frame                                 bool // Zeile im neuen Rahmen (klappt die Kurzansicht auf)
 	Fixed                                 bool // Aufbewahrung am Einsatzort (fest verbaut)
 	DeptName                              string
 	CalibDeptID, CalibDept, Officers      string // interne Prüfstelle samt Prüfverantwortlichen
@@ -240,6 +241,7 @@ type gaugeFilter struct {
 	tab, q, infra, sel string
 	until              *time.Time
 	infraIDs           []string
+	nodeIDs            []string // gewählter Knoten des Baums (?ort=, nur neuer Rahmen); nil = keiner
 	sight              stockscope.Sight
 	today              time.Time
 }
@@ -310,6 +312,9 @@ func (f gaugeFilter) where(withTab bool) (string, []any) {
 	}
 	if f.until != nil {
 		add("g.next_due <= $?::date", *f.until)
+	}
+	if f.nodeIDs != nil {
+		add("g.id = ANY($?::uuid[])", f.nodeIDs)
 	}
 	return " WHERE " + strings.Join(conds, " AND "), args
 }
@@ -386,6 +391,7 @@ type GaugesData struct {
 	BaseURL             string
 	Error, Msg          string
 	Tools               listTools
+	Node                string // gewählter Knoten des Baums (?ort=)
 }
 
 // gaugeBrief: Kurzansicht (Aside der Liste, /gauges/{id}/brief) mit den erlaubten Aktionen.
@@ -397,6 +403,8 @@ type gaugeBrief struct {
 	Calibrations                                        []gaugeCalibRow
 	TaskTitle                                           string
 	OnDetail                                            bool // auf der Detailseite selbst: ohne "Öffnen"
+	Frame                                               bool // neuer Rahmen: keine Knöpfe, die stehen im Menüband
+	Groups                                              []ribbonGroup // Menüband für die aufgeklappte Zeile
 	Lang                                                string
 }
 
@@ -424,7 +432,28 @@ func (h *Handler) GaugesPage(w http.ResponseWriter, r *http.Request) {
 	lang := h.requestLang(r)
 	_, storageByID, storageForeign := h.stockVisiblePaths(ctx, sight) // Lagerorte anderer Abteilungen ohne Pfad
 
+	// Neuer Rahmen (gauges_tree.go): Baum links nach Einsatz- bzw. Aufbewahrungsort; Anlagen
+	// ohne Zugang erscheinen ohne Namen, auch in Liste, Gruppen und Export.
+	bd := h.baseData(r, "gauges", "Messmittel", "Messmittel")
+	var places gaugePlaces
+	var treeRows []gaugeRec
+	node := ""
+	if bd.NewFrame {
+		places = h.gaugePlacesFor(ctx, sight, nodes)
+		if treeRows, err = h.gaugeTreeRows(ctx, f); err != nil {
+			componentLog("messmittel").Error().Err(err).Msg("messmittel-baum laden")
+		}
+		if node = gaugeNodeParam(q.Get("ort")); node != "" {
+			f.nodeIDs = places.idsUnder(node, treeRows, lang)
+		}
+		for id := range places.InfraHidden {
+			paths[id] = tr(lang, movesForeign)
+		}
+		nodes = places.Infra
+	}
+
 	fill := func(g *gaugeRec) {
+		g.Frame = bd.NewFrame
 		g.InfraPath = paths[g.InfraID]
 		g.StoragePath = stockNodePath(lang, g.StorageID, storageByID, storageForeign)
 		gaugePlace(g, lang, sight)
@@ -458,7 +487,7 @@ func (h *Handler) GaugesPage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	d := GaugesData{
-		BaseData: h.baseData(r, "gauges", "Messmittel", "Messmittel"),
+		BaseData: bd, Node: node,
 		Grouped:  q.Get("gruppe") != "keine",
 		Search:   f.q, Infra: f.infra, Limit: gaugeShowLimit, BaseURL: "/gauges", ResetURL: "/gauges",
 		CanEdit: h.hasPerm(r, permGaugesEdit), Msg: q.Get("msg"),
@@ -480,12 +509,12 @@ func (h *Handler) GaugesPage(w http.ResponseWriter, r *http.Request) {
 	for i := range rows {
 		fill(&rows[i])
 		rows[i].URLSel = listURL(d.BaseURL, q, map[string]string{"sel": rows[i].ID}) + "#gl-detail"
-		if rows[i].ID == f.sel {
+		if rows[i].ID == f.sel && !bd.NewFrame {
 			rows[i].Selected = true
 		}
 	}
 	d.Rows, d.Shown = rows, len(rows)
-	if f.sel != "" && h.hasPermRec(r, permGaugesView, gaugeRef, f.sel) {
+	if f.sel != "" && !bd.NewFrame && h.hasPermRec(r, permGaugesView, gaugeRef, f.sel) {
 		if g, err := h.loadGauge(ctx, f.sel); err == nil {
 			fill(&g)
 			d.Sel = &g
@@ -498,12 +527,53 @@ func (h *Handler) GaugesPage(w http.ResponseWriter, r *http.Request) {
 	}
 	d.Tools = listToolsFor(&d.BaseData, d.BaseURL, q, d.Grouped, true, d.ExportURL, info)
 	if d.Grouped {
-		d.Groups = groupRowsByInfra(rows, func(g gaugeRec) (string, string) { return g.InfraID, g.InfraName }, nodes)
+		if bd.NewFrame { // Gruppen wie der Baum: Anlage, Lagerort, extern, ohne Zugang, ohne Ort
+			d.Groups = places.groups(rows, d.Lang)
+		} else {
+			d.Groups = groupRowsByInfra(rows, func(g gaugeRec) (string, string) { return g.InfraID, g.InfraName }, nodes)
+		}
 		for i := range d.Groups {
 			if k := d.Groups[i].Key; k != "" {
-				d.Groups[i].URL = listURL(d.BaseURL, q, map[string]string{"anlage": k, "sel": ""})
+				d.Groups[i].URL = listURL(d.BaseURL, q, map[string]string{d.groupParam(): k, "sel": "", "open": ""})
 			}
 		}
 	}
+	if d.NewFrame && q.Get("embed") != "1" {
+		// aufgeklappte Zeile (?open=): nur eine Zeile der Liste, also sichtbar
+		var open *gaugeRec
+		if id := q.Get("open"); bareUUIDRe.MatchString(id) {
+			for i := range rows {
+				if rows[i].ID == id {
+					open = &rows[i]
+				}
+			}
+		}
+		fr := h.gaugeFrameFor(r, d.Lang, "list", open)
+		tq := url.Values{}
+		for k, v := range q {
+			tq[k] = v
+		}
+		tq.Set("tab", f.tab)
+		tq.Set("q", f.q)
+		v := buildGaugeTree(gaugeTreeInput{Places: places, Rows: treeRows, Tab: f.tab, Node: node, SelID: fr.ID, Query: tq, Today: f.today, Lang: d.Lang})
+		v.View = "tree"
+		for _, k := range []string{"ort", "open", "q", "tab", "anlage", "bis"} {
+			if q.Get(k) != "" {
+				v.View = "list"
+			}
+		}
+		fr.Tree = &v
+		attachGaugeFrame(&d.BaseData, fr)
+	} else if d.NewFrame {
+		attachGaugeFrame(&d.BaseData, h.gaugeFrameFor(r, d.Lang, "list", nil))
+	}
 	h.render(w, "gauges", d)
+}
+
+// groupParam: Parameter des Gruppenkopfs – im neuen Rahmen der Knoten des Baums.
+func (d GaugesData) groupParam() string {
+	if d.NewFrame {
+		return "ort"
+	}
+	return "anlage"
 }

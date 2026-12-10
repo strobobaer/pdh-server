@@ -4,7 +4,7 @@
 {{$d := .}}
 <div class="lb-page" style="display:flex;flex-direction:column;gap:var(--sp-3);max-width:1100px">
   <div style="display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap">
-    <a class="btn btn-small" href="/gauges"><i class="ti ti-arrow-left" aria-hidden="true"></i> {{t "Messmittel"}}</a>
+    {{if not .NewFrame}}<a class="btn btn-small" href="/gauges"><i class="ti ti-arrow-left" aria-hidden="true"></i> {{t "Messmittel"}}</a>{{end}}
     {{if .New}}
       <h1 style="font-size:var(--fs-xl);margin:0">{{t "Neues Messmittel"}}</h1>
     {{else}}

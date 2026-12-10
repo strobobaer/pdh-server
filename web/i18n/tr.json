@@ -3360,5 +3360,9 @@
  "fest verbaut": "sabit monte",
  "„Einsatzort (fest verbaut)“ nur mit gewählter Anlage oder Abteilung.": "\"Kullanım yeri (sabit monte)\" yalnızca tesis veya departman seçiliyken.",
  "Neuen Prüfdienst anlegen (danach diese Seite neu laden)": "Yeni kontrol hizmeti oluştur (ardından sayfayı yeniden yükleyin)",
- "Eine interne Kalibrierung tragen nur die Prüfverantwortlichen der Prüfstelle und Messmittel-Administratoren ein.": "Dahili kalibrasyonu yalnızca birimin kontrol sorumluları ve ölçüm cihazı yöneticileri kaydedebilir."
+ "Eine interne Kalibrierung tragen nur die Prüfverantwortlichen der Prüfstelle und Messmittel-Administratoren ein.": "Dahili kalibrasyonu yalnızca birimin kontrol sorumluları ve ölçüm cihazı yöneticileri kaydedebilir.",
+ "Alle Messmittel": "Tüm ölçüm cihazları",
+ "Erst ein Messmittel wählen – in der Liste oder links im Baum.": "Önce bir ölçüm cihazı seçin – listede veya soldaki ağaçta.",
+ "Ohne Ort": "Konumsuz",
+ "Ort ohne Zugang": "Erişimsiz konum"
 }

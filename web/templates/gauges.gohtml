@@ -3,12 +3,27 @@
 {{/* Messmittel (gauges.go, 0.82.135): Baustein Liste – Reiter nach Zustand, Gruppen nach Einsatzort,
      Kurzansicht daneben. Vorlage Liste. */}}
 <div class="lb-page" style="display:flex;flex-direction:column;gap:var(--sp-3);max-width:1400px">
-  <div>
+  {{if not .NewFrame}}<div>
     <h1 style="font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center"><i class="ti ti-ruler-measure" aria-hidden="true"></i> {{t "Messmittel"}}</h1>
     <p style="font-size:var(--fs-sm);color:var(--muted);margin:var(--sp-1) 0 0">{{t "Messmittel mit Kalibrierfrist, Einsatzort und Ausgabe. Wer ein Messmittel mit abgelaufener Frist ausgeben will, wird gestoppt."}}</p>
-  </div>
+  </div>{{end}}
   {{with .Msg}}<div class="alert alert-success" role="status">{{.}}</div>{{end}}
 
+  {{if .NewFrame}}{{/* wie beim Material: Kennzahlen, Reiter, Liste; Suche, Zustand und Ort stehen im Baum */}}
+  <div class="kpis">
+    {{range .Tabs}}{{if ne .Key "ausgemustert"}}<a class="kpi" href="{{.URL}}"><div class="v"{{if and (eq .Key "gesperrt") .Count}} style="color:var(--err)"{{else if and (eq .Key "faellig") .Count}} style="color:var(--warn)"{{end}}>{{.Count}}</div><div class="l">{{t .Label}}</div></a>{{end}}{{end}}
+  </div>
+  <form class="lb-filter" method="get" action="/gauges" aria-label="{{t "Filter"}}">
+    {{if not .Grouped}}<input type="hidden" name="gruppe" value="keine">{{end}}
+    {{with .Node}}<input type="hidden" name="ort" value="{{.}}">{{end}}
+    {{with .Search}}<input type="hidden" name="q" value="{{.}}">{{end}}
+    {{range .Tabs}}{{if and .Active .Key}}<input type="hidden" name="tab" value="{{.Key}}">{{end}}{{end}}
+    <label class="lb-f"><span>{{t "Frist bis"}}</span><input class="form-input" type="date" name="bis" value="{{.Until}}"></label>
+    <div class="lb-btns">
+      <button type="submit" class="btn"><i class="ti ti-filter" aria-hidden="true"></i> {{t "Anwenden"}}</button>
+      {{if or .Until .Search .Node}}<a class="btn" href="{{.ResetURL}}"><i class="ti ti-x" aria-hidden="true"></i> {{t "Zurücksetzen"}}</a>{{end}}
+    </div>
+  </form>{{else}}
   <form class="lb-filter" method="get" action="/gauges" aria-label="{{t "Filter"}}">
     {{if not .Grouped}}<input type="hidden" name="gruppe" value="keine">{{end}}
     {{range .Tabs}}{{if and .Active .Key}}<input type="hidden" name="tab" value="{{.Key}}">{{end}}{{end}}
@@ -20,24 +35,28 @@
       <button type="submit" class="btn btn-primary"><i class="ti ti-filter" aria-hidden="true"></i> {{t "Anwenden"}}</button>
       <a class="btn" href="{{.ResetURL}}"><i class="ti ti-x" aria-hidden="true"></i> {{t "Zurücksetzen"}}</a>
     </div>
-  </form>
+  </form>{{end}}
 
   {{template "list-tabs" .Tabs}}
   {{template "list-tools" .Tools}}
   {{with .Error}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
 
   <div class="lb-grid{{if .Sel}} has-detail{{end}}">
-    <div class="lb-scroll">
-      <table class="lb-table" data-list-cols="messmittel">
-        <thead><tr>
+    <div class="{{if .NewFrame}}card{{else}}lb-scroll{{end}}"{{if .NewFrame}} style="padding:0;overflow-x:auto"{{end}}>
+      <table{{if not .NewFrame}} class="lb-table"{{end}} data-list-cols="messmittel">
+        {{if .NewFrame}}<thead><tr>
+          <th>{{t "Messmittel"}}</th><th data-col="art">{{t "Art"}}</th><th>{{t "Zustand"}}</th>
+          <th data-col="frist">{{t "Nächste Frist"}}</th><th data-col="halter">{{t "Ausgegeben an"}}</th>
+          <th data-col="ort">{{t "Einsatzort"}}</th><th data-col="lager">{{t "Aufbewahrungsort"}}</th>
+        </tr></thead>{{else}}<thead><tr>
           <th>{{t "Nummer"}}</th><th>{{t "Bezeichnung"}}</th><th data-col="art">{{t "Art"}}</th>
           <th data-col="serie">{{t "Seriennummer"}}</th><th>{{t "Zustand"}}</th>
           <th data-col="frist">{{t "Nächste Frist"}}</th><th data-col="halter">{{t "Ausgegeben an"}}</th>
           <th data-col="ort">{{t "Einsatzort"}}</th><th data-col="lager">{{t "Aufbewahrungsort"}}</th>
-        </tr></thead>
+        </tr></thead>{{end}}
         {{if .Grouped}}
           {{range .Groups}}<tbody>
-            <tr class="lb-ghead"><td colspan="9" style="padding-left:calc(var(--sp-3) + {{.Pad}}px)"><i class="ti {{.Icon}}" aria-hidden="true"></i>
+            <tr class="lb-ghead"><td colspan="{{if $.NewFrame}}7{{else}}9{{end}}" style="padding-left:calc(var(--sp-3) + {{.Pad}}px)"><i class="ti {{.Icon}}" aria-hidden="true"></i>
               {{if .URL}}<a href="{{.URL}}" title="{{t "Nur dieser Einsatzort"}}">{{.Path}}</a>{{else}}{{t .Path}}{{end}}<span class="lb-count">{{.Count}}</span></td></tr>
             {{range .Items}}{{template "gauge-row" .}}{{end}}
           </tbody>{{end}}
@@ -57,7 +76,17 @@
 </div>
 {{end}}
 
-{{define "gauge-row"}}<tr{{if .Selected}} class="lb-sel" aria-current="true"{{end}}>
+{{define "gauge-row"}}{{if .Frame}}<tr data-wa-row="{{.ID}}" data-wa-brief="/gauges/{{.ID}}/brief" data-wa-detail="/gauges/{{.ID}}" tabindex="0" aria-expanded="false">
+  <td class="lb-wrap"><div style="display:flex;gap:var(--sp-2);align-items:center">
+    <div style="width:38px;height:38px;border-radius:var(--r-md);background:var(--bg3);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--muted)"><i class="ti ti-ruler-measure" aria-hidden="true"></i></div>
+    <div><div style="font-weight:500"><a class="wa-title-link" href="/gauges/{{.ID}}">{{.Name}}</a></div><div class="rec-sub">{{.Number}}{{with .Serial}} · {{.}}{{end}}</div></div></div></td>
+  <td data-col="art">{{or .Kind "–"}}</td>
+  <td><span class="badge {{.StateClass}}">{{t .StateLabel}}</span></td>
+  <td data-col="frist">{{or .NextDueText "–"}}</td>
+  <td data-col="halter">{{or .Holder "–"}}</td>
+  <td class="lb-wrap" data-col="ort">{{or .InfraPath "–"}}</td>
+  <td class="lb-wrap" data-col="lager">{{or .StoragePath "–"}}</td>
+</tr>{{else}}<tr{{if .Selected}} class="lb-sel" aria-current="true"{{end}}>
   <td><a class="lb-open" href="{{.URLSel}}">{{.Number}}</a></td>
   <td class="lb-wrap"><a href="/gauges/{{.ID}}">{{.Name}}</a></td>
   <td data-col="art">{{or .Kind "–"}}</td>
@@ -67,4 +96,4 @@
   <td data-col="halter">{{or .Holder "–"}}</td>
   <td class="lb-wrap" data-col="ort">{{or .InfraPath "–"}}</td>
   <td class="lb-wrap" data-col="lager">{{or .StoragePath "–"}}</td>
-</tr>{{end}}
+</tr>{{end}}{{end}}
