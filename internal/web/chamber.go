@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"pdh/internal/modules/tickets"
+
 	"github.com/go-chi/chi/v5"
 )
 
@@ -275,13 +277,41 @@ func (h *Handler) ChamberSaveWeb(w http.ResponseWriter, r *http.Request) {
 		if partID == s.PartID && nok == s.NOK && lastISO == s.LastChangeISO && cause == s.Cause {
 			continue // unveraendert
 		}
-		if _, err := h.db.Exec(ctx, `UPDATE infra_components SET spare_part_id = NULLIF($4, '')::uuid, nok = $5, last_change = $6, cause = $7,
+		tx, err := h.db.Begin(ctx)
+		if err != nil {
+			http.Redirect(w, r, chamberBack(infraID, k.Key, "", errors.New(friendlyDBError(err))), http.StatusSeeOther)
+			return
+		}
+		defer tx.Rollback(ctx)
+		// Stand unter Zeilensperre: wer inzwischen umgeschaltet hat, bekommt seinen Vermerk.
+		var before bool
+		if err := tx.QueryRow(ctx, `SELECT nok FROM infra_components WHERE infrastructure_id = $1::uuid AND kind = $2 AND position = $3 FOR UPDATE`,
+			infraID, k.Key, s.Position).Scan(&before); err != nil {
+			http.Redirect(w, r, chamberBack(infraID, k.Key, "", errors.New(friendlyDBError(err))), http.StatusSeeOther)
+			return
+		}
+		if _, err := tx.Exec(ctx, `UPDATE infra_components SET spare_part_id = NULLIF($4, '')::uuid, nok = $5, last_change = $6, cause = $7,
 				updated_by = $8::uuid, updated_at = NOW()
 			WHERE infrastructure_id = $1::uuid AND kind = $2 AND position = $3`,
 			infraID, k.Key, s.Position, partID, nok, last, cause, nullID(getUser(r).ID)); err != nil {
 			componentLog("trockenkammer").Error().Err(err).Msg("speichern")
 			http.Redirect(w, r, chamberBack(infraID, k.Key, "", errors.New(friendlyDBError(err))), http.StatusSeeOther)
 			return
+		}
+		var created *tickets.Ticket
+		if nok != before {
+			created, err = h.nokComponentTx(ctx, tx, infraID, k, s.Position, nok, cause, getUser(r).ID)
+		}
+		if err == nil {
+			err = tx.Commit(ctx)
+		}
+		if err != nil {
+			componentLog("trockenkammer").Error().Err(err).Msg("nok-ticket")
+			http.Redirect(w, r, chamberBack(infraID, k.Key, "", errors.New(friendlyDBError(err))), http.StatusSeeOther)
+			return
+		}
+		if created != nil {
+			h.tickets.AfterCreate(created)
 		}
 		notes = append(notes, chamberChangeNote(k, s, nok, lastISO, cause, partID != s.PartID))
 	}

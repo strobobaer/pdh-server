@@ -44,6 +44,7 @@ var fkRefs = []fkRef{
 	{"app_requests", "ticket_id", "gesperrt (App-Anfrage)"},
 	{"gauge_calibrations", "ticket_id", "gesperrt (Ticket aus einer Kalibrierung)"},
 	{"lab_orders", "ticket_id", "gesperrt (Ticket zu einem Prüfauftrag)"},
+	{"infra_nok_tickets", "ticket_id", "gesperrt (nOK-Meldung der Schnellübersicht)"},
 }
 
 // polyRef: Tabelle mit Typ- und ID-Spalte (ohne Fremdschlüssel).

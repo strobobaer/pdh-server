@@ -88,9 +88,9 @@ Node.prototype.hasAttribute = function (k) { return k in this.attrs; };
 Node.prototype.insertAdjacentElement = function () {};
 
 // ── Seite laden ──
-function load() {
+function load(store = {}) {
   const { body, document } = dom.open(fx.page);
-  const store = {};
+
   const mk = () => ({ getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } });
   const window = { sessionStorage: mk(), localStorage: mk(), addEventListener() {}, setTimeout: (f, ms) => setTimeout(f, ms), pdhT: k => k };
   document.addEventListener = () => {};
@@ -108,20 +108,24 @@ const cases = {
   expand() {
     name = 'alles auf- und zuklappen';
     const p = load();
-    const key = 'pdh_wt_fault_closed';
+    const key = 'pdh_wt_fault_open';
     const exp = () => p.all('[role="treeitem"][aria-expanded]').map(li => li.getAttribute('aria-expanded'));
-    eq('anfangs alle offen', exp(), ['true', 'true', 'true']);
+    eq('beim Einstieg nur der Pfad zur Auswahl offen', exp(), ['true', 'true', 'false']);
+    p.$('[data-wt-expand="all"]').click();
     p.$('[data-wt-expand="none"]').click();
     const ids = p.all('[role="treeitem"][aria-expanded]').map(li => li.getAttribute('data-wt-node')).sort();
     eq('alle zugeklappt', p.all('[role="treeitem"][aria-expanded]').map(li => li.getAttribute('aria-expanded')), ids.map(() => 'false'));
-    eq('Speicher nach Zuklappen', JSON.parse(p.store[key] || '[]').sort(), ids);
+    eq('Speicher nach Zuklappen leer', JSON.parse(p.store[key] || 'null'), []);
     const act = p.document.activeElement;
     eq('Fokus bleibt im Baum', !!act && !!p.$('.wt-root').contains(act) && act.matches('[role="treeitem"]'), true);
     eq('Fokus auf sichtbarer Zeile (oberste Ebene)', act && act.getAttribute('aria-level'), '1');
     eq('genau ein Tabstopp', p.all('[role="treeitem"][tabindex="0"]').length, 1);
     p.$('[data-wt-expand="all"]').click();
     eq('alle aufgeklappt', p.all('[role="treeitem"][aria-expanded]').map(li => li.getAttribute('aria-expanded')), ids.map(() => 'true'));
-    eq('Speicher nach Aufklappen leer', JSON.parse(p.store[key] || 'null'), []);
+    eq('Speicher nach Aufklappen', JSON.parse(p.store[key] || '[]').sort(), ids);
+    eq('gleiche Seite neu geladen: bleibt offen', load(p.store).all('[role="treeitem"][aria-expanded="true"]').length, ids.length);
+    delete p.store.pdh_wt_page; // dazwischen eine Seite ohne Baum
+    eq('neuer Einstieg: wieder nur der Pfad zur Auswahl', load(p.store).all('[role="treeitem"][aria-expanded="true"]').length, 2);
     eq('Fokus bleibt im Baum nach Aufklappen', !!p.$('.wt-root').contains(p.document.activeElement), true);
   },
   filter() {

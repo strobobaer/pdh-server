@@ -3463,5 +3463,14 @@
 "Nur Arbeitszeit": "Working hours only",
 "7 Tage": "7 days",
 "Letzte 5 Wochen": "Last 5 weeks",
-"Keine Stillstände für diesen Filter.": "No downtimes for this filter."
+"Keine Stillstände für diesen Filter.": "No downtimes for this filter.",
+ "Anlage ist nicht Teil dieser Übersicht": "This asset is not part of this overview",
+ "Bitte kurz beschreiben, was nicht in Ordnung ist": "Please describe briefly what is not OK",
+ "Offene Aufgaben (inkl. Unteranlagen)": "Open tasks (incl. sub-assets)",
+ "Offene Tickets (inkl. Unteranlagen)": "Open tickets (incl. sub-assets)",
+ "Offene nOK-Meldungen": "Open NOK reports",
+ "Was ist nicht in Ordnung?": "What is not OK?",
+ "nOK gemeldet": "NOK reported",
+ "nOK melden": "Report NOK",
+ "Nicht gespeichert – bitte noch einmal versuchen.": "Not saved – please try again."
 }

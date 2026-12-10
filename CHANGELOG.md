@@ -10,6 +10,18 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.158] – 2026-12-10
+
+### Neu
+
+- Anlagen-Schnellübersicht: Wird ein Bauteil auf nOK gesetzt, legt das PDH ein Ticket an der Anlage an; solange es offen ist, entsteht kein zweites.
+- Anlagen-Schnellübersicht: Über „nOK melden“ meldest du an jeder Anlage und Unteranlage, was nicht in Ordnung ist – daraus wird ein Ticket.
+
+### Geändert
+
+- Anlagen-Schnellübersicht: Auch offene Tickets, Aufgaben und laufende Rüstzeiten färben eine Anlage gelb, kritische Tickets und nOK-Meldungen rot.
+- Bäume sind beim Einstieg in eine Seite zugeklappt; was du öffnest, bleibt offen, solange du auf der Seite bleibst.
+
 ## [0.82.157] – 2026-12-10
 
 ### Geändert

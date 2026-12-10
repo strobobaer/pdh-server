@@ -17,12 +17,16 @@
       <span class="pw-dot {{$c.State}}" title="{{if eq $c.State "red"}}Handlungsbedarf{{else if eq $c.State "amber"}}beobachten{{else}}in Ordnung{{end}}"></span>
       <i class="ti {{$c.TypeIcon}}" title="{{$c.TypeLabel}}"></i>
       <a href="/infrastructure/{{$c.ID}}{{if $c.Chamber}}?tab=chamber{{end}}">{{$c.Name}}</a>
+      {{if $.CanReport}}<button type="button" class="pw-rep" data-pw-nok="{{$c.ID}}" data-pw-board="{{$.BoardID}}" data-pw-name="{{$c.Name}}" title="{{t "nOK melden"}}"><i class="ti ti-circle-x"></i> {{t "nOK melden"}}</button>{{end}}
     </div>
     <div class="pw-path">{{$c.TypeLabel}} · {{$c.Path}}{{if $c.Location}} · {{$c.Location}}{{end}}</div>
     <div class="pw-kpis">
       {{if $c.Faults}}<a class="badge {{if $c.Critical}}b-red{{else}}b-amber{{end}}" href="/a/{{$c.ID}}" title="Offene Störungen (inkl. Unteranlagen)"><i class="ti {{kindIcon "fault"}}"></i> {{$c.Faults}} Störung{{if gt $c.Faults 1}}en{{end}}{{if $c.Critical}} · {{$c.Critical}} kritisch{{end}}</a>{{end}}
       {{if $c.SetupState}}<a class="badge {{if eq $c.SetupState "running"}}b-amber{{else}}b-red{{end}}" href="/infrastructure/{{$c.ID}}" title="Rüstzeit der Anlage"><i class="ti {{kindIcon "setup"}}"></i> {{if eq $c.SetupState "running"}}{{t "Rüsten"}}{{else}}{{t "Störung durch Rüsten"}}{{end}}</a>{{end}}
       {{if $c.NOK}}<span class="badge b-red"><i class="ti ti-circle-x"></i> {{$c.NOK}} NOK</span>{{end}}
+      {{if $c.Reported}}<a class="badge b-red" href="/a/{{$c.ID}}" title="{{t "Offene nOK-Meldungen"}}"><i class="ti ti-circle-x"></i> {{$c.Reported}} {{t "nOK gemeldet"}}</a>{{end}}
+      {{if $c.Tickets}}<a class="badge {{if $c.CriticalTickets}}b-red{{else}}b-amber{{end}}" href="/a/{{$c.ID}}" title="{{t "Offene Tickets (inkl. Unteranlagen)"}}"><i class="ti {{kindIcon "ticket"}}"></i> {{$c.Tickets}} Ticket{{if gt $c.Tickets 1}}s{{end}}</a>{{end}}
+      {{if $c.Tasks}}<a class="badge b-amber" href="/a/{{$c.ID}}" title="{{t "Offene Aufgaben (inkl. Unteranlagen)"}}"><i class="ti {{kindIcon "task"}}"></i> {{$c.Tasks}} Aufgabe{{if gt $c.Tasks 1}}n{{end}}</a>{{end}}
       {{if $c.MaintOverdue}}<a class="badge b-amber" href="/a/{{$c.ID}}" title="Überfällige Wartungen"><i class="ti {{kindIcon "maintenance_task"}}"></i> {{$c.MaintOverdue}} Wartung überfällig</a>{{end}}
       {{if $c.ObligOverdue}}<a class="badge b-amber" href="/infrastructure/{{$c.ID}}?tab=checks" title="Überfällige Prüfpflichten / GBU"><i class="ti ti-clipboard-check"></i> {{$c.ObligOverdue}} Prüfung überfällig</a>{{end}}
       {{if $c.HandshakeDown}}<span class="badge b-amber" title="Eine Quelle meldet sich nicht mehr"><i class="ti ti-heart-broken"></i> {{$c.HandshakeDown}} Handshake steht</span>{{end}}
@@ -51,7 +55,7 @@
     {{end}}
     {{if $c.Children}}
     <div class="pw-kids">
-      {{range $c.Children}}<a class="pw-kid" href="/infrastructure/{{.ID}}" title="{{.TypeLabel}}{{if .Faults}} · {{.Faults}} offene Störung(en){{end}}{{if .NOK}} · {{.NOK}} NOK{{end}}{{if .MaintOverdue}} · {{.MaintOverdue}} Wartung überfällig{{end}}{{if .ObligOverdue}} · {{.ObligOverdue}} Prüfung überfällig{{end}}"><span class="pw-dot {{.State}}"></span><i class="ti {{.TypeIcon}}"></i> {{.Name}}</a>{{end}}
+      {{range $c.Children}}<span class="pw-kidw"><a class="pw-kid" href="/infrastructure/{{.ID}}" title="{{.TypeLabel}}{{if .Faults}} · {{.Faults}} offene Störung(en){{end}}{{if .NOK}} · {{.NOK}} NOK{{end}}{{if .Reported}} · {{.Reported}} nOK gemeldet{{end}}{{if .Tickets}} · {{.Tickets}} Ticket(s){{end}}{{if .Tasks}} · {{.Tasks}} Aufgabe(n){{end}}{{if .MaintOverdue}} · {{.MaintOverdue}} Wartung überfällig{{end}}{{if .ObligOverdue}} · {{.ObligOverdue}} Prüfung überfällig{{end}}"><span class="pw-dot {{.State}}"></span><i class="ti {{.TypeIcon}}"></i> {{.Name}}</a>{{if $.CanReport}}<button type="button" class="pw-rep" data-pw-nok="{{.ID}}" data-pw-board="{{$.BoardID}}" data-pw-name="{{.Name}}" title="{{t "nOK melden"}}" aria-label="{{t "nOK melden"}}: {{.Name}}"><i class="ti ti-circle-x"></i></button>{{end}}</span>{{end}}
       {{if $c.MoreChildren}}<a class="pw-kid" href="/infrastructure/{{$c.ID}}">+ {{$c.MoreChildren}} weitere</a>{{end}}
     </div>
     {{end}}

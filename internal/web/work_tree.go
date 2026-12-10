@@ -317,7 +317,7 @@ func compressWorkChains(nodes []workTreeNode) []workTreeNode {
 }
 
 // finishWorkNodes: Ebene (1 = oben) und „aufgeklappt“ als Vorgabe – der Browser
-// merkt sich die zugeklappten (pdh-tree.js), neue Knoten kommen offen dazu.
+// zeigt beim Einstieg alles zu und merkt sich die geöffneten (pdh-tree.js).
 func finishWorkNodes(nodes []workTreeNode, level int) {
 	for i := range nodes {
 		nodes[i].Level = level

@@ -8,6 +8,8 @@
   var $ = function (s, el) { return (el || document).querySelector(s); };
   var $$ = function (s, el) { return [].slice.call((el || document).querySelectorAll(s)); };
   window.pdhFrame = window.pdhFrame || {};
+  // Seite ohne Baum: der nächste Baum gilt wieder als Einstieg und ist zugeklappt (pdh-tree.js)
+  try { if (!$('.wt')) sessionStorage.removeItem('pdh_wt_page'); } catch (e) {}
 
   // ── Bereichsleiste ─────────────────────────────────────────────
   function railToggle(open) {
