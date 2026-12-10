@@ -958,6 +958,10 @@ func (h *Handler) KVPPage(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
 				return
 			}
+			if len(d.Ideas) >= kvpFrameLimit {
+				http.Error(w, fmt.Sprintf("Mehr als %d Vorschläge – bitte den Filter enger stellen und erneut exportieren.", kvpFrameLimit), http.StatusRequestEntityTooLarge)
+				return
+			}
 			kvpCSV(w, d.Ideas, places.shownPaths(d.Lang), d.Lang)
 			return
 		}

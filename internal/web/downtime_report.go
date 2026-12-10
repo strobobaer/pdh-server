@@ -340,6 +340,23 @@ func (h *Handler) downtimeFramed(w http.ResponseWriter, r *http.Request, d *Down
 				in[e.InfraID] = under[places.orderNode(e.InfraID)]
 			}
 		}
+		// Gewählte Anlage und mehr Einträge als das Limit: nur für sie neu laden, sonst verdrängen
+		// neuere Stillstände anderer Anlagen die passenden.
+		if over && node != "" && node != labNodeForeign {
+			own, oerr := h.downtimeEntries(r.Context(), ids, h.requestScope(r), downtimeSince(d.Days, time.Now()), limit+1)
+			if oerr != nil {
+				componentLog("stillstand").Error().Err(oerr).Msg("liste der anlage laden")
+				d.LoadError = "Die Stillstände konnten nicht geladen werden."
+			}
+			if over = len(own) > limit; over {
+				own = own[:limit]
+			}
+			d.Limited = over
+			for i := range own {
+				own[i].InfraPath = paths[own[i].InfraID]
+			}
+			entries = downtimeSearch(own, d.Q)
+		}
 		shown := []downtimeEntry{}
 		for _, e := range entries {
 			if in[e.InfraID] && downtimeMatch(e, d.Status) {

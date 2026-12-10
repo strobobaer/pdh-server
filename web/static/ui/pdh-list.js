@@ -71,7 +71,13 @@
     done.textContent = T('Schließen');
     done.addEventListener('click', function () { closePop(); });
     pop.appendChild(done);
-    var host = document.querySelector('.lb-tools') || table.parentNode;
+    var host = document.querySelector('.lb-tools');
+    if (!host) { // Liste ohne Werkzeugzeile: Anker über der Karte, sonst liegt das Fenster unter der Fußzeile
+      var card = table.closest('.card') || table;
+      host = document.createElement('div');
+      host.className = 'lb-tools';
+      card.parentNode.insertBefore(host, card);
+    }
     host.appendChild(pop);
     var first = pop.querySelector('input');
     if (first) first.focus();
