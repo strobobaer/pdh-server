@@ -733,7 +733,10 @@ check_sources() {
       comp_bad "$u" && needed=1
     done
     (( any_selected )) || continue
-    if reach "$url"; then add quellen "$url" OK "fuer: $users"
+    local probe="$url"
+    # manche Spiegel liefern fuer den Ordner selbst 403: die Release-Datei abfragen
+    [[ "$url" != "$(apt_mirror)" || -z "${VERSION_CODENAME:-}" ]] || probe="${url%/}/dists/$VERSION_CODENAME/Release"
+    if reach "$probe"; then add quellen "$url" OK "fuer: $users"
     elif (( needed )); then add quellen "$url" FEHLT "nicht erreichbar (gebraucht fuer: $users) - Netz oder Proxy pruefen"
     else add quellen "$url" HINWEIS "nicht erreichbar (zurzeit nicht noetig; fuer: $users)"; fi
   done
