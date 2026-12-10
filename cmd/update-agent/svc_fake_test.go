@@ -20,6 +20,22 @@ type svcFakeOps struct {
 	labels   map[string]string // Image-ID → Version (ImageVersion)
 	httpBody map[string]string
 	dlist    []string // Aufrufe von LocalDigest (Argumente)
+	pkgs     map[string]string // Containername → Version aus der package.json
+	built    map[string][2]string // Image-ID → Compose-Projekt, -Dienst
+}
+
+func (f *svcFakeOps) ImageBuiltBy(_ context.Context, id string) (string, string, error) {
+	f.rec("ImageBuiltBy " + id)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.built[id][0], f.built[id][1], nil
+}
+
+func (f *svcFakeOps) CodeServerPackage(_ context.Context, name string) (string, error) {
+	f.rec("CodeServerPackage " + name)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.pkgs[name], nil
 }
 
 func newSvcFake() *svcFakeOps {
