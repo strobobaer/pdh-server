@@ -223,7 +223,11 @@ func TestConstructionTreeRender(t *testing.T) {
 			t.Errorf("work-tree-node gesperrt: %q fehlt", want)
 		}
 	}
-	for _, bad := range []string{"/infrastructure/linie", `class="wt-n"`, "data-tree-grip", `data-tree-node=`} {
+	// data-tree-node bleibt (0.82.156): sonst nähme pdh-tree-drag.js den Elternknoten als Ziel
+	if !strings.Contains(html, `data-tree-node="linie"`) {
+		t.Error("work-tree-node gesperrt: Knoten für die Zielprüfung fehlt")
+	}
+	for _, bad := range []string{"/infrastructure/linie", `class="wt-n"`, "data-tree-grip"} {
 		if strings.Contains(html, bad) {
 			t.Errorf("work-tree-node gesperrt: enthält %q", bad)
 		}

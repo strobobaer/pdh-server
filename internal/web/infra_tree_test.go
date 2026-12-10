@@ -1,6 +1,8 @@
 package web
 
 import (
+	"bytes"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -154,4 +156,70 @@ func TestInfraFrameRibbon(t *testing.T) {
 	if it, _ := infraRibbonItem(a.Band, "infra-move"); it.Href != "/infrastructure/p1?verschieben=1" {
 		t.Errorf("Verschieben: %+v", it)
 	}
+}
+
+// Hinweisseite „Anlage im Bau“: das Band bietet nichts an, was dort ins Leere liefe.
+func TestInfraFrameRibbonLocked(t *testing.T) {
+	b := infraBase(true)
+	b.CanManageRoles = true
+	b.InfraFrame = &infraFrame{Page: "detail", Locked: true}
+	a := pageActions(b)
+	why := "Diese Anlage ist im Bau."
+	items := stdBar(b, a.Std)
+	if len(items) == 0 || a.Std.Into != "-" {
+		t.Fatalf("Standardtasten: %+v", a.Std)
+	}
+	for _, it := range items {
+		if it.Why != why || it.Action != "" || it.Href != "" {
+			t.Errorf("%s muss grau mit Grund sein: %+v", it.Key, it)
+		}
+	}
+	for _, k := range []string{"infra-qr", "infra-easy", "infra-label", "infra-move", "infra-tabs"} {
+		if it, ok := infraRibbonItem(a.Band, k); !ok || it.Why != why || it.Href != "" {
+			t.Errorf("%s: %+v", k, it)
+		}
+	}
+}
+
+// pdh-tree-drag.js: Eine gesperrte Anlage im Bau ist kein Ziel (auch nicht ihr Elternknoten),
+// und ist der Baum nicht zu sehen (Handy), stehen Meldung und „Rückgängig“ in der Mitte.
+func TestInfraTreeDragLockedAndHiddenNote(t *testing.T) {
+	v := buildInfraTree(infraTreeInput{Nodes: infraTreeSample(), All: infraTreeSample(), Move: true, Lang: "de"})
+	var buf bytes.Buffer
+	if err := loadTestTemplates(t).ExecuteTemplate(&buf, "work-tree", &v); err != nil {
+		t.Fatal(err)
+	}
+	html := buf.String()
+	attrs := regexp.MustCompile(`<li[^>]*data-tree-locked[^>]*>`).FindString(html)
+	if !strings.Contains(attrs, `data-tree-node="p2"`) || !strings.Contains(attrs, `data-tree-name="Neubau"`) {
+		t.Fatalf("gesperrte Anlage ohne Knoten-Markup: %s", attrs)
+	}
+	src, err := os.ReadFile("../../web/static/ui/pdh-tree-drag.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runNode(t, `
+const handlers = {}, alerts = [], put = [];
+const node = (a) => ({ getAttribute: (k) => k in a ? a[k] : null, hasAttribute: (k) => k in a, contains: () => false,
+  parentElement: null, closest: () => null });
+const locked = node({ 'data-tree-node': 'p2', 'data-tree-locked': '', 'data-tree-name': 'Neubau' });
+const free = node({ 'data-tree-node': 'g2', 'data-tree-name': 'Halle 2' });
+const host = (name) => ({ firstChild: null, insertBefore: () => put.push(name) });
+const main = host('mitte');
+let shown = false;
+const root = Object.assign(host('baum'), { getAttribute: () => '/infrastructure/', querySelectorAll: () => [free, locked],
+  getClientRects: () => shown ? [1] : [], closest: () => ({ querySelector: () => main }) });
+const window = { alert: (m) => alerts.push(m), getComputedStyle: () => ({ visibility: 'visible' }) };
+const document = { querySelectorAll: (s) => s === '[data-tree-move]' ? [root] : [], createElement: () => ({ setAttribute() {}, appendChild() {} }),
+  addEventListener: (n, f) => { handlers[n] = f; } };
+const sessionStorage = { getItem: () => JSON.stringify({ base: '/infrastructure/', id: 'x', msg: 'Verschoben' }), removeItem() {} };
+const pdhT = (s) => s;
+`+string(src)+`
+window.pdhTreeDrop('g2', 'p2');
+if (alerts[0] !== 'Dorthin lässt sich nicht verschieben.') console.log('gesperrtes Ziel angenommen: ' + alerts);
+handlers.DOMContentLoaded();
+shown = true;
+handlers.DOMContentLoaded();
+if (put.join() !== 'mitte,baum') console.log('Meldung steht in: ' + put);
+`)
 }

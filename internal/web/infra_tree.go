@@ -27,7 +27,8 @@ type infraFrame struct {
 	// ID, Name, Parent: die gewählte Anlage (Detailseite bzw. aufgeklappte Zeile), "" = keine.
 	ID, Name string
 	Edit     bool      // Bearbeiten-Recht an genau dieser Anlage
-	Tabs     []workTab // Reiter der Anlagenseite für diese Anlage
+	Locked   bool      // Hinweisseite „Anlage im Bau“: alle Tasten grau mit Grund
+	Tabs    []workTab // Reiter der Anlagenseite für diese Anlage
 }
 
 // infraTabFlags: welche Reiter eine Anlage hat – dieselben Bedingungen wie infra_detail.gohtml.
@@ -209,7 +210,14 @@ func infraFramePageActs(b *BaseData) pageActs {
 		}
 	}
 	pick := l("Erst eine Anlage wählen – in der Liste oder links im Baum.")
-	base := "/infrastructure/" + url.PathEscape(f.ID)
+	if f.Locked { // Hinweisseite statt der Anlage: hier gibt es weder Formulare noch Auswahl
+		pick = l("Diese Anlage ist im Bau.")
+		std.Into = "-"
+		for _, k := range stdOrder {
+			std.Item[k] = stdItem{Why: pick}
+		}
+	}
+	base:= "/infrastructure/" + url.PathEscape(f.ID)
 	link := func(key, label, icon, href string, blank bool) ribbonItem {
 		it := ribbonItem{Key: key, Label: l(label), Icon: icon, Href: href, Blank: blank}
 		if f.ID == "" {

@@ -40,8 +40,8 @@
      Mit .Movable dazu das Markup zum Ziehen (data-tree-*, Griff vor dem Symbol). */}}
 {{define "work-tree-node"}}
 {{if .Locked}}{{/* Anlage im Bau, für die Person gesperrt: kein Verweis, keine Zahl, nicht aufklappbar, nicht zu ziehen */}}
-<li role="treeitem" class="wt-node infra-locked" aria-level="{{.Level}}" aria-selected="false" aria-disabled="true" aria-label="{{.Name}} – {{t "im Bau, kein Zugang"}}" data-wt-node="{{.ID}}" data-tree-locked data-construction tabindex="-1">
-  <div class="wt-row" title="{{.Path}}"><span class="wt-tw" aria-hidden="true"></span><i class="ti {{or .Icon "ti-building"}}" aria-hidden="true"></i><span class="wt-name"><span>{{.Name}}</span></span><span class="im-bau-badge">{{t "Im Bau"}}</span></div>
+<li role="treeitem" class="wt-node infra-locked" aria-level="{{.Level}}" aria-selected="false" aria-disabled="true" aria-label="{{.Name}} – {{t "im Bau, kein Zugang"}}" data-wt-node="{{.ID}}" data-tree-node="{{.ID}}" data-tree-name="{{.Name}}" data-tree-locked data-construction tabindex="-1">
+  <div class="wt-row" data-tree-row title="{{.Path}}"><span class="wt-tw" aria-hidden="true"></span><i class="ti {{or .Icon "ti-building"}}" aria-hidden="true"></i><span class="wt-name"><span>{{.Name}}</span></span><span class="im-bau-badge">{{t "Im Bau"}}</span></div>
 </li>
 {{else}}
 <li role="treeitem" class="wt-node{{if .Active}} on{{end}}{{with .Tier}} wt-t{{.}}{{end}}" aria-level="{{.Level}}"{{if .Open}} aria-expanded="true"{{end}} aria-selected="{{if .Active}}true{{else}}false{{end}}" data-wt-node="{{.ID}}"{{if .Movable}} data-tree-node="{{.ID}}" data-tree-parent="{{.ParentID}}" data-tree-name="{{.Name}}"{{end}}{{if .Construction}} data-construction{{end}} tabindex="-1">

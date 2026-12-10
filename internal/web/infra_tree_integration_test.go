@@ -6,6 +6,7 @@
 package web
 
 import (
+	"net/http"
 	"strings"
 	"testing"
 
@@ -77,6 +78,21 @@ func TestInfraTreeFramesAndRights(t *testing.T) {
 		if strings.Contains(b, `id="infra-menu"`) {
 			t.Error("Tasten der Anlagenseite doppelt (Band und Kopf)")
 		}
+	}
+
+	// Hinweisseite „Anlage im Bau“: Baum und Band, aber keine Taste frei; im Baum kein Ziel
+	proj := e.id(`INSERT INTO projects (name, created_by) VALUES ($1, $2::uuid) RETURNING id::text`, "Bau "+e.sfx, e.person("itreeboss"))
+	e.exec(`UPDATE infrastructure SET construction_project_id = $1::uuid, construction_since = NOW() WHERE id = $2::uuid`, proj, other)
+	defer func() {
+		e.exec(`UPDATE infrastructure SET construction_project_id = NULL, construction_since = NULL WHERE id = $1::uuid`, other)
+		e.exec(`DELETE FROM projects WHERE id = $1::uuid`, proj)
+	}()
+	guarded := e.h.ConstructionInfraMiddleware(http.HandlerFunc(e.h.InfraDetail))
+	w := e.serve("/infrastructure/{id}", guarded.ServeHTTP, e.req("GET", "/infrastructure/"+other, uid, nil))
+	hint := w.Body.String()
+	if w.Code != 200 || !strings.Contains(hint, `class="cn-hint"`) || !strings.Contains(hint, "data-tree-locked") ||
+		!strings.Contains(hint, `data-std-into="-"`) || strings.Contains(hint, `data-ribbon-action="std-`) {
+		t.Errorf("Hinweisseite: %d, Standardtasten nicht gesperrt: %v %v %v %v", w.Code, strings.Contains(hint, `class="cn-hint"`), strings.Contains(hint, "data-tree-locked"), strings.Contains(hint, `data-std-into="-"`), strings.Contains(hint, `data-ribbon-action="std-`))
 	}
 
 	// ohne Ansichtsrecht wie bisher: weder Liste noch Kurzansicht
