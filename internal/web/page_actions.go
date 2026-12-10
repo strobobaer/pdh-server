@@ -39,6 +39,9 @@ func pageActionsByPage(b *BaseData) pageActs {
 	if b.Lab != nil { // Labor mit Baum (nur neuer Rahmen, lab_tree.go)
 		return labPageActs(b)
 	}
+	if b.InfraFrame != nil { // Infrastruktur mit Baum (nur neuer Rahmen, infra_tree.go)
+		return infraFramePageActs(b)
+	}
 	if b.People != nil && b.People.Kind == "roles" { // Rollenseite mit Baum (roles_tree.go)
 		return rolesPageActs(b)
 	}

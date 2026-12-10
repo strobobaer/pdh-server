@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.156] – 2026-12-10
+
+### Geändert
+- Infrastruktur im neuen Rahmen: Links steht der Anlagenbaum, in der Mitte die Liste mit Kurzansicht bzw. die Anlage mit allen Reitern, und die Funktionen stehen im Menüband (ohne Recht grau mit Grund).
+- Die Anlagenliste im neuen Rahmen lässt sich als CSV exportieren, drucken und in den Spalten anpassen.
+
 ## [0.82.155] – 2026-12-10
 
 ### Geändert

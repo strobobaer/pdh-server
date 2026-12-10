@@ -52,7 +52,7 @@ func TestInfraRibbonPasteUsesMoveRoute(t *testing.T) {
 		t.Error("pdhTreeDrop ruft die Verschiebe-Route nicht")
 	}
 	page := readTemplate(t, "infrastructure.gohtml")
-	for _, want := range []string{"pdhStd.register(", "'infra-copy'", "data-std-pick"} {
+	for _, want := range []string{"pdhStd.register(", "'infra-copy'"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("infrastructure.gohtml ohne %q", want)
 		}

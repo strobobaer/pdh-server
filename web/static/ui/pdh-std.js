@@ -31,7 +31,7 @@
     if (picked) return picked;
     var g = group();
     var id = g ? g.getAttribute('data-std-sel') || '' : '';
-    return { id: id, name: g ? g.getAttribute('data-std-name') || '' : '', parent: '', can: null };
+    return { id: id, name: g ? g.getAttribute('data-std-name') || '' : '', parent: '', can: g ? g.getAttribute('data-std-can') : null };
   }
 
   // Rechte am markierten Eintrag: der Server schreibt sie je Zeile in data-std-can („cut mark into“;

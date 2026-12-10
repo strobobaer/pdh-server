@@ -276,3 +276,4 @@ web/templates/widgets/cockpit_widgets.gohtml|1|ti-alert-triangle{{end}}"|Warn- o
 web/templates/kiosk_terminals.gohtml|1|ti-alert-triangle"></i> Seit über 3 Tagen nur über das Fir|Warnhinweis an einem Terminal, keine Vorgangsart
 web/templates/widgets/service_update_card.gohtml|4|ti-alert-triangle" aria-hidden|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 internal/web/lab.go|1|ti-alert-triangle", `o.status |Reiter n.i.O. der Prüfaufträge: Warnhinweis, keine Vorgangsart
+internal/web/infra_tree.go|1|ti-timeline"}},|Zeitstrahl bzw. Historie, keine Vorgangsart

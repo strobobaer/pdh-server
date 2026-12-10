@@ -287,7 +287,11 @@
       b.onclick = function () { send(root, last.id, last.back, last.now, true); };
       box.appendChild(b);
     }
-    root.insertBefore(box, root.firstChild);
+    // Am Handy (Mitte statt Baum) und bei eingeklapptem Baum ist die Wurzel nicht zu sehen –
+    // dann stehen Meldung und „Rückgängig“ oben in der Mitte
+    var host = root, wt = root.closest && root.closest('.wt'), main = wt && wt.querySelector('.wt-main');
+    if (main && (!root.getClientRects().length || window.getComputedStyle(root).visibility === 'hidden')) host = main;
+    host.insertBefore(box, host.firstChild);
     if (nodeByID(root, last.id) && typeof window.scrollToNode === 'function') window.scrollToNode(last.id);
   });
 })();

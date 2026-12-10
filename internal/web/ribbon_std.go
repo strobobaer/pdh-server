@@ -50,6 +50,7 @@ type stdEdit struct {
 	// Into: wohin „Einfügen“ an der Auswahl des Servers (ohne Auswahl: ganz oben) darf – Wörter
 	// „cut“ (verschieben) und „copy“ (kopieren), „-“ = nirgends, "" = unbeschränkt (der Server prüft immer)
 	Into string
+	Can  string // Rechte an der Auswahl des Servers (data-std-can, wie die Zeilen im Baum); "" = Attribut fehlt
 	Item map[stdKey]stdItem
 }
 
@@ -69,7 +70,7 @@ var stdDefaults = map[stdKey]struct{ Label, Icon string }{
 func standardEditGroup(b *BaseData, s *stdEdit) ribbonGroup {
 	g := ribbonGroup{Label: tr(b.Lang, "Bearbeiten"), Std: true, Items: stdBar(b, s)}
 	if s != nil {
-		g.StdKind, g.StdSel, g.StdName, g.StdInto = s.Kind, s.Sel, s.SelName, s.Into
+		g.StdKind, g.StdSel, g.StdName, g.StdInto, g.StdCan = s.Kind, s.Sel, s.SelName, s.Into, s.Can
 	}
 	return g
 }
