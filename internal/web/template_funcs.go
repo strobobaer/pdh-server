@@ -49,6 +49,8 @@ func TemplateFuncs() template.FuncMap {
 		"uploadBoot": uploadBoot,
 		// Symbol einer Vorgangsart (Modul) aus dem Register – für Vorlagen (record_symbols.go)
 		"kindIcon": recordIcon,
+		// Verweis auf einen KVP-Vorschlag mit den Filtern der Liste (kvp_tree.go)
+		"kvpDetailURL": kvpDetailURL,
 	}
 	for k, v := range i18nFuncs() { // t, lang, langs (Sprache wird je Ausgabe gebunden)
 		m[k] = v

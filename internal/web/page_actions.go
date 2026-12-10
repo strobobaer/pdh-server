@@ -39,6 +39,9 @@ func pageActionsByPage(b *BaseData) pageActs {
 	if b.Lab != nil { // Labor mit Baum (nur neuer Rahmen, lab_tree.go)
 		return labPageActs(b)
 	}
+	if b.KVP != nil { // KVP mit Baum (nur neuer Rahmen, kvp_tree.go)
+		return kvpPageActs(b)
+	}
 	if b.InfraFrame != nil { // Infrastruktur mit Baum (nur neuer Rahmen, infra_tree.go)
 		return infraFramePageActs(b)
 	}

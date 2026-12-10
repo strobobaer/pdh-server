@@ -313,6 +313,12 @@ func (h *Handler) gaugePlacesFor(ctx context.Context, sc stockScope, nodes []Inf
 // infraPlacesFor: die für die Person sichtbaren Anlagen (visibleGaugeInfra), ihre Pfade und die
 // verborgenen – auch fürs Labor (lab_tree.go). Fehler: keine Anlage sichtbar.
 func (h *Handler) infraPlacesFor(ctx context.Context, component string, sc stockScope, nodes []InfraNodeView) (infra []InfraNodeView, paths map[string]string, hidden map[string]bool) {
+	return h.infraPlacesWith(ctx, component, sc, nodes, nil)
+}
+
+// infraPlacesWith: wie infraPlacesFor; die Anlagen aus own gelten zusätzlich als sichtbar (KVP: die
+// Anlagen der gezeigten Vorschläge), gesperrte Anlagen im Bau nie.
+func (h *Handler) infraPlacesWith(ctx context.Context, component string, sc stockScope, nodes []InfraNodeView, own map[string]bool) (infra []InfraNodeView, paths map[string]string, hidden map[string]bool) {
 	paths, hidden = map[string]string{}, map[string]bool{}
 	log := componentLog(component)
 	depts := map[string][]string{}
@@ -342,6 +348,9 @@ func (h *Handler) infraPlacesFor(ctx context.Context, component string, sc stock
 			hidden[n.ID] = true
 		}
 		return nil, paths, hidden
+	}
+	for id := range own {
+		delete(depts, id)
 	}
 	infra, hidden = visibleGaugeInfra(nodes, sc, depts)
 	for _, n := range infra {

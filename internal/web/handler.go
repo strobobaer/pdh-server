@@ -167,6 +167,8 @@ type BaseData struct {
 	InfraFrame *infraFrame
 	// Labor-Seiten (lab_tree.go): Baum links und Menüband-Daten – nur im neuen Rahmen, sonst nil
 	Lab *labFrame
+	// KVP-Seiten (kvp_tree.go): Baum links und Menüband-Daten – nur im neuen Rahmen, sonst nil
+	KVP *kvpFrame
 	// Einstellungsseiten (Core- und Server-Einstellungen): Baum links – nur im neuen Rahmen,
 	// sonst nil (settings_types.go)
 	Settings *settingsFrame
@@ -201,6 +203,9 @@ func (b BaseData) SideTree() *treeView {
 	}
 	if b.Lab != nil && b.Lab.Tree != nil {
 		return b.Lab.Tree
+	}
+	if b.KVP != nil && b.KVP.Tree != nil {
+		return b.KVP.Tree
 	}
 	if b.InfraFrame != nil && b.InfraFrame.Tree != nil {
 		return b.InfraFrame.Tree
@@ -1303,6 +1308,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/kvp/{id}", h.KVPDetailPage)
 	r.Post("/kvp/{id}", h.KVPSaveWeb)
 	r.Get("/kvp/{id}/print", h.KVPPrintPage)
+	r.Get("/kvp/{id}/brief", h.KVPBriefWeb)
 	r.Post("/kvp/{id}/assess", h.KVPAssessWeb)
 	r.Post("/kvp/{id}/plan", h.KVPPlanWeb)
 	r.Post("/kvp/{id}/check", h.KVPCheckWeb)

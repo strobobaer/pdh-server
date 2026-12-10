@@ -160,3 +160,28 @@ th{background:#eee}
 <div class="sig"><div>Ideengeber</div><div>Umsetzung</div><div>KVP-Verantwortliche/r</div></div>
 </body></html>
 {{end}}
+
+{{/* Kurzansicht eines Vorschlags (kvp_tree.go, nur neuer Rahmen): Fragment /kvp/{id}/brief. */}}
+{{define "kvp-brief"}}{{$k := .K}}
+<div class="wa-brief" data-wa-brief-for="{{$k.ID}}">
+  <div class="wa-brief-flags">
+    <span class="badge {{$k.StatusClass}}">{{t $k.StatusLabel}}</span>
+    <span class="badge {{$k.QuadrantClass}}">{{t $k.QuadrantLabel}}</span>
+    {{if or $k.FeedbackOverdue $k.DueOverdue}}<span class="badge b-red">{{t "Überfällig"}}</span>{{end}}
+  </div>
+  <dl class="w11-props wa-brief-props">
+    <dt>{{t "Nummer"}}</dt><dd>{{$k.Code}}</dd>
+    <dt>{{t "Thema"}}</dt><dd>{{t $k.CategoryLabel}}</dd>
+    {{if $k.InfraName}}<dt>{{t "Anlage"}}</dt><dd>{{$k.InfraName}}</dd>{{end}}
+    {{with $k.MemberNames}}<dt>{{t "Ideengeber"}}</dt><dd>{{.}}</dd>{{end}}
+    {{with $k.ResponsibleName}}<dt>{{t "Setzt um"}}</dt><dd>{{.}}</dd>{{end}}
+    {{with $k.DueLabel}}<dt>{{t "Umsetzung bis"}}</dt><dd>{{.}}</dd>{{end}}
+    {{with $k.FeedbackDueLabel}}<dt>{{t "Rückmeldung bis"}}</dt><dd>{{.}}</dd>{{end}}
+    {{if $k.ActionsTotal}}<dt>{{t "Maßnahmen"}}</dt><dd>{{$k.ActionsDone}}/{{$k.ActionsTotal}}</dd>{{end}}
+    <dt>{{t "Ist-Zustand"}}</dt><dd>{{$k.Problem}}</dd>
+    <dt>{{t "Vorschlag"}}</dt><dd>{{$k.Proposal}}</dd>
+  </dl>
+  {{if .Groups}}<p class="rec-sub wa-brief-hint">{{t "Doppelklick oder „Öffnen“ im Menüband zeigt die volle Detailseite."}}</p>
+  <template class="wa-brief-ribbon">{{range .Groups}}{{template "frame-ribbon-group" .}}{{end}}</template>{{end}}
+</div>
+{{end}}
