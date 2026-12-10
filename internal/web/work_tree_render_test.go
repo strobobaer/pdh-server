@@ -213,7 +213,7 @@ func TestWorkTreeLeafLinksEscaped(t *testing.T) {
 func TestTreeJSKeys(t *testing.T) {
 	js := uiFile(t, "pdh-tree.js")
 	for _, want := range []string{"'ArrowUp'", "'ArrowDown'", "'ArrowLeft'", "'ArrowRight'", "'Home'", "'End'", "'Enter'",
-		"sessionStorage", "localStorage", "'_closed'", "'_scroll'", "'pdh_wt_w'", "'pdh_wt_collapsed'", "'pdh:rectab'",
+		"sessionStorage", "localStorage", "'_open'", "'pdh_wt_page'", "'_scroll'", "'pdh_wt_w'", "'pdh_wt_collapsed'", "'pdh:rectab'",
 		"window.recTab", "pdhEdit.guard", "data-wt-chip", "data-wt-filter", "data-wt-grip", "data-wt-collapse",
 		".rec-tabs", "wt-tabsel", "T('Reiter')", "MIN_W = 240, MAX_W = 480", "try {"} {
 		if !strings.Contains(js, want) {
