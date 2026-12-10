@@ -3345,5 +3345,20 @@
  "Erst einen Eintrag markieren.": "First select an entry.",
  "Zum Löschen vorgemerkt.": "Marked for deletion.",
  "Dafür fehlt das Recht an diesem Eintrag.": "You do not have the permission for this entry.",
- "Dafür fehlt das Recht am Ziel.": "You do not have the permission for the target."
+ "Dafür fehlt das Recht am Ziel.": "You do not have the permission for the target.",
+ "intern": "internal",
+ "extern": "external",
+ "Intern": "Internal",
+ "Extern oder intern": "External or internal",
+ "Kalibrierstelle": "Calibration provider",
+ "Externe Kalibrierstelle": "External calibration provider",
+ "Interne Prüfstelle": "Internal test lab",
+ "Prüfverantwortlich": "Responsible inspectors",
+ "Bei interner Prüfstelle": "At internal test lab",
+ "Bei der Prüfstelle seit": "At the test lab since",
+ "Einsatzort (fest verbaut)": "Place of use (permanently installed)",
+ "fest verbaut": "permanently installed",
+ "„Einsatzort (fest verbaut)“ nur mit gewählter Anlage oder Abteilung.": "\"Place of use (permanently installed)\" only with a selected asset or department.",
+ "Neuen Prüfdienst anlegen (danach diese Seite neu laden)": "Create a new testing service (then reload this page)",
+ "Eine interne Kalibrierung tragen nur die Prüfverantwortlichen der Prüfstelle und Messmittel-Administratoren ein.": "An internal calibration can only be recorded by the responsible inspectors of the test lab and gauge administrators."
 }

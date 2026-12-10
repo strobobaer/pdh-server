@@ -33,11 +33,11 @@
           <th>{{t "Nummer"}}</th><th>{{t "Bezeichnung"}}</th><th data-col="art">{{t "Art"}}</th>
           <th data-col="serie">{{t "Seriennummer"}}</th><th>{{t "Zustand"}}</th>
           <th data-col="frist">{{t "Nächste Frist"}}</th><th data-col="halter">{{t "Ausgegeben an"}}</th>
-          <th data-col="ort">{{t "Einsatzort"}}</th>
+          <th data-col="ort">{{t "Einsatzort"}}</th><th data-col="lager">{{t "Aufbewahrungsort"}}</th>
         </tr></thead>
         {{if .Grouped}}
           {{range .Groups}}<tbody>
-            <tr class="lb-ghead"><td colspan="8" style="padding-left:calc(var(--sp-3) + {{.Pad}}px)"><i class="ti {{.Icon}}" aria-hidden="true"></i>
+            <tr class="lb-ghead"><td colspan="9" style="padding-left:calc(var(--sp-3) + {{.Pad}}px)"><i class="ti {{.Icon}}" aria-hidden="true"></i>
               {{if .URL}}<a href="{{.URL}}" title="{{t "Nur dieser Einsatzort"}}">{{.Path}}</a>{{else}}{{t .Path}}{{end}}<span class="lb-count">{{.Count}}</span></td></tr>
             {{range .Items}}{{template "gauge-row" .}}{{end}}
           </tbody>{{end}}
@@ -66,4 +66,5 @@
   <td data-col="frist">{{or .NextDueText "–"}}</td>
   <td data-col="halter">{{or .Holder "–"}}</td>
   <td class="lb-wrap" data-col="ort">{{or .InfraPath "–"}}</td>
+  <td class="lb-wrap" data-col="lager">{{or .StoragePath "–"}}</td>
 </tr>{{end}}

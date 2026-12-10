@@ -95,6 +95,9 @@ type Fields struct {
 	LastEvaluationAt   string `json:"last_evaluation_at"`
 
 	Notes string `json:"notes"`
+
+	// TestService: im Stamm als Prüfdienst markiert (externe Kalibrierstelle der Messmittel).
+	TestService bool `json:"is_test_service"`
 }
 
 type Partner struct {
@@ -185,7 +188,7 @@ const partnerColumns = `id, name, short_name, partner_no, kind, category, approv
 	vat_id, tax_no, commercial_register, creditor_no, customer_no, iban, bic, bank_name,
 	payment_terms, delivery_terms, currency, min_order_value::float8, lead_time_days,
 	contract_no, COALESCE(to_char(contract_valid_until, 'YYYY-MM-DD'), ''), certificates,
-	COALESCE(to_char(last_evaluation_at, 'YYYY-MM-DD'), ''), notes, active, COALESCE(created_by::text, '')`
+	COALESCE(to_char(last_evaluation_at, 'YYYY-MM-DD'), ''), notes, is_test_service, active, COALESCE(created_by::text, '')`
 
 type scanner interface {
 	Scan(dest ...interface{}) error
@@ -199,7 +202,7 @@ func scanPartner(row scanner) (*Partner, error) {
 		&p.Website, &p.PortalURL, &p.Address, &p.Street, &p.PostalCode, &p.City, &p.Country,
 		&p.VatID, &p.TaxNo, &p.CommercialRegister, &p.CreditorNo, &p.CustomerNo, &p.IBAN, &p.BIC, &p.BankName,
 		&p.PaymentTerms, &p.DeliveryTerms, &p.Currency, &p.MinOrderValue, &p.LeadTimeDays,
-		&p.ContractNo, &p.ContractValidUntil, &p.Certificates, &p.LastEvaluationAt, &p.Notes, &p.Active, &p.CreatedBy)
+		&p.ContractNo, &p.ContractValidUntil, &p.Certificates, &p.LastEvaluationAt, &p.Notes, &p.TestService, &p.Active, &p.CreatedBy)
 	if err != nil {
 		return nil, err
 	}
@@ -215,12 +218,12 @@ func fieldArgs(f *Fields) []interface{} {
 		f.Website, f.PortalURL, f.Address, f.Street, f.PostalCode, f.City, f.Country,
 		f.VatID, f.TaxNo, f.CommercialRegister, f.CreditorNo, f.CustomerNo, f.IBAN, f.BIC, f.BankName,
 		f.PaymentTerms, f.DeliveryTerms, f.Currency, f.MinOrderValue, f.LeadTimeDays,
-		f.ContractNo, f.ContractValidUntil, f.Certificates, f.LastEvaluationAt, f.Notes,
+		f.ContractNo, f.ContractValidUntil, f.Certificates, f.LastEvaluationAt, f.Notes, f.TestService,
 	}
 }
 
-// fieldCount = len(fieldArgs(...)); Parameter $1..$45.
-const fieldCount = 45
+// fieldCount = len(fieldArgs(...)); Parameter $1..$46.
+const fieldCount = 46
 
 const fieldNames = `name, short_name, kind, category, approval_status, rating,
 	contact_name, email, order_email, phone, fax, service_phone, service_email, emergency_phone,
@@ -228,7 +231,7 @@ const fieldNames = `name, short_name, kind, category, approval_status, rating,
 	website, portal_url, address, street, postal_code, city, country,
 	vat_id, tax_no, commercial_register, creditor_no, customer_no, iban, bic, bank_name,
 	payment_terms, delivery_terms, currency, min_order_value, lead_time_days,
-	contract_no, contract_valid_until, certificates, last_evaluation_at, notes`
+	contract_no, contract_valid_until, certificates, last_evaluation_at, notes, is_test_service`
 
 // fieldValue liefert den Platzhalter fuer Feld i (1-basiert) - Datumsfelder
 // werden aus Leerstrings zu NULL.
@@ -250,8 +253,8 @@ func (r *Repository) Create(ctx context.Context, p *Partner) error {
 	return r.db.QueryRow(ctx, `
 		INSERT INTO business_partners (`+fieldNames+`, partner_no, created_by)
 		VALUES (`+strings.Join(values, ", ")+`,
-		        COALESCE(NULLIF($46::text, ''), 'P-' || (SELECT lpad(v::text, greatest(5, length(v::text)), '0') FROM (SELECT nextval('business_partner_no_seq') AS v) seq)),
-		        $47)
+		        COALESCE(NULLIF($47::text, ''), 'P-' || (SELECT lpad(v::text, greatest(5, length(v::text)), '0') FROM (SELECT nextval('business_partner_no_seq') AS v) seq)),
+		        $48)
 		RETURNING id, partner_no, active`, args...,
 	).Scan(&p.ID, &p.PartnerNo, &p.Active)
 }
@@ -316,9 +319,9 @@ func (r *Repository) Update(ctx context.Context, id string, in *UpdateInput) err
 	args := append(fieldArgs(in), in.PartnerNo, id)
 	_, err := r.db.Exec(ctx, `
 		UPDATE business_partners SET `+strings.Join(sets, ", ")+`,
-		       partner_no = CASE WHEN NULLIF($46::text, '') IS NULL THEN partner_no ELSE $46::text END,
+		       partner_no = CASE WHEN NULLIF($47::text, '') IS NULL THEN partner_no ELSE $47::text END,
 		       updated_at = NOW()
-		WHERE id = $47`, args...)
+		WHERE id = $48`, args...)
 	return err
 }
 

@@ -3345,5 +3345,20 @@
  "Erst einen Eintrag markieren.": "Прво означете запис.",
  "Zum Löschen vorgemerkt.": "Означено за бришење.",
  "Dafür fehlt das Recht an diesem Eintrag.": "Немате право за овој запис.",
- "Dafür fehlt das Recht am Ziel.": "Немате право за целта."
+ "Dafür fehlt das Recht am Ziel.": "Немате право за целта.",
+ "intern": "внатрешно",
+ "extern": "надворешно",
+ "Intern": "Внатрешно",
+ "Extern oder intern": "Надворешно или внатрешно",
+ "Kalibrierstelle": "Место за калибрација",
+ "Externe Kalibrierstelle": "Надворешна калибрациска служба",
+ "Interne Prüfstelle": "Внатрешна испитна служба",
+ "Prüfverantwortlich": "Одговорни за испитување",
+ "Bei interner Prüfstelle": "Во внатрешна испитна служба",
+ "Bei der Prüfstelle seit": "Во испитната служба од",
+ "Einsatzort (fest verbaut)": "Место на употреба (фиксно вграден)",
+ "fest verbaut": "фиксно вграден",
+ "„Einsatzort (fest verbaut)“ nur mit gewählter Anlage oder Abteilung.": "„Место на употреба (фиксно вграден)“ само со избрана инсталација или оддел.",
+ "Neuen Prüfdienst anlegen (danach diese Seite neu laden)": "Креирај нова служба за испитување (потоа освежете ја страницата)",
+ "Eine interne Kalibrierung tragen nur die Prüfverantwortlichen der Prüfstelle und Messmittel-Administratoren ein.": "Внатрешна калибрација внесуваат само одговорните на испитната служба и администраторите за мерни средства."
 }

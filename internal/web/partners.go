@@ -319,6 +319,7 @@ func (h *Handler) PartnerNewPage(w http.ResponseWriter, r *http.Request) {
 	if data.Partner.Kind == "" {
 		data.Partner.Kind = directory.KindManufacturer
 	}
+	data.Partner.TestService = r.URL.Query().Get("pruefdienst") == "1"
 	data.Partner.ApprovalStatus = directory.StatusNew
 	data.Partner.Currency = "EUR"
 	data.Partner.Country = "Deutschland"
@@ -408,7 +409,6 @@ func (h *Handler) partnerContacts(ctx context.Context, partnerID string) []Partn
 	}
 	return list
 }
-
 
 // partnerScope: die Sicht der Person im Kontext auf Vorgänge und Anlagen im Bau (Projektmodus B1,
 // Schlusskorrektur W1); ohne Person gilt die leere Person: alles im Bau ist gesperrt.
@@ -794,6 +794,7 @@ func partnerFieldsFromForm(r *http.Request) (directory.Fields, error) {
 		PaymentTerms: v("payment_terms"), DeliveryTerms: v("delivery_terms"), Currency: v("currency"),
 		ContractNo: v("contract_no"), ContractValidUntil: v("contract_valid_until"),
 		Certificates: v("certificates"), LastEvaluationAt: v("last_evaluation_at"), Notes: v("notes"),
+		TestService: v("is_test_service") != "",
 	}
 	var err error
 	if f.MinOrderValue, err = parseOptFloat(v("min_order_value")); err != nil {
