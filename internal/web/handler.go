@@ -163,6 +163,8 @@ type BaseData struct {
 	Stock *stockFrame
 	// Messmittel-Seiten (gauges_tree.go): Baum links und Menüband-Daten – nur im neuen Rahmen, sonst nil
 	Gauge *gaugeFrame
+	// Labor-Seiten (lab_tree.go): Baum links und Menüband-Daten – nur im neuen Rahmen, sonst nil
+	Lab *labFrame
 	// Einstellungsseiten (Core- und Server-Einstellungen): Baum links – nur im neuen Rahmen,
 	// sonst nil (settings_types.go)
 	Settings *settingsFrame
@@ -194,6 +196,9 @@ func (b BaseData) SideTree() *treeView {
 	}
 	if b.Gauge != nil && b.Gauge.Tree != nil {
 		return b.Gauge.Tree
+	}
+	if b.Lab != nil && b.Lab.Tree != nil {
+		return b.Lab.Tree
 	}
 	if b.Settings != nil && b.Settings.Tree != nil {
 		return b.Settings.Tree
@@ -742,6 +747,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/lab/plans/new", h.LabPlanPage)
 	r.Post("/lab/plans", h.LabPlanSaveWeb)
 	r.Get("/lab/plans/{id}", h.LabPlanPage)
+	r.Get("/lab/plans/{id}/brief", h.LabPlanBrief)
 	r.Post("/lab/plans/{id}/edit", h.LabPlanSaveWeb)
 	r.Post("/lab/plans/{id}/delete", h.LabPlanDeleteWeb)
 	r.Get("/lab/{id}", h.LabOrderPage)

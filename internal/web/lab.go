@@ -94,6 +94,7 @@ type labOrderRec struct {
 	StatusLabel, StatusClass, ResultLabel         string
 	URLSel                                        string
 	Selected                                      bool
+	Frame                                         bool // Zeile im neuen Rahmen (klappt die Kurzansicht auf)
 }
 
 // Rev: Fassung des Vorschlags für die Freigabe-Formulare.
@@ -156,6 +157,7 @@ func labOrderVisibleSQL(alias string, p int) string {
 func labPlanVisibleSQL(alias string, p int) string {
 	return labOrderVisibleSQL(alias, p)
 }
+
 // labSight: wo die Person Prüfungen sieht (lab.view samt Bereichsadministrator).
 func (h *Handler) labSight(r *http.Request) (stockscope.Sight, error) {
 	return h.stockScopeFor(r, permLabView)
@@ -170,6 +172,7 @@ func (h *Handler) labCan(r *http.Request, perm, id string) bool {
 type labFilter struct {
 	tab, q, infra, sel string
 	infraIDs           []string
+	nodeIDs            []string // gewählter Knoten des Baums (?ort=, nur neuer Rahmen); nil = keiner
 	sight              stockscope.Sight
 	lock               *deptScope // Anlagen im Bau (nur der Sperrteil), nil = keine
 }
@@ -237,6 +240,9 @@ func (f labFilter) where(withTab bool) (string, []any) {
 	}
 	if len(f.infraIDs) > 0 {
 		add("o.infrastructure_id = ANY($?::uuid[])", f.infraIDs)
+	}
+	if f.nodeIDs != nil {
+		add("o.id = ANY($?::uuid[])", f.nodeIDs)
 	}
 	if c, a := sightLockCond(f.lock, "o", len(args)); c != "" {
 		conds = append(conds, c)
@@ -318,6 +324,7 @@ type LabData struct {
 	BaseURL             string
 	Error, Msg          string
 	Tools               listTools
+	Node, NodeLabel     string // gewählter Knoten des Baums (?ort=)
 }
 
 // labBrief: Kurzansicht (Aside der Liste, /lab/{id}/brief) mit den erlaubten Aktionen.
@@ -328,6 +335,8 @@ type labBrief struct {
 	Missing             int
 	Features            int
 	Filled              int
+	Frame, OnDetail     bool          // neuer Rahmen: keine Knöpfe, die stehen im Menüband
+	Groups              []ribbonGroup // Menüband für die aufgeklappte Zeile
 }
 
 // Language: für Fragmente (renderFragment).
@@ -355,7 +364,36 @@ func (h *Handler) LabPage(w http.ResponseWriter, r *http.Request) {
 	f.sight = sight
 	f.lock = h.labLockScope(r)
 	paths := infraPathByID(nodes)
+
+	// Neuer Rahmen (lab_tree.go): Baum links nach Anlage; Anlagen ohne Zugang erscheinen ohne Namen,
+	// auch in Liste, Gruppen und Export.
+	bd := h.baseData(r, "lab", "Prüfaufträge", "Labor")
+	var places labPlaces
+	var treeRows []labOrderRec
+	var filled map[string]int
+	node, nodeLabel := "", ""
+	treeFailed := false
+	if bd.NewFrame {
+		places = h.labPlacesFor(ctx, sight, nodes)
+		if treeRows, filled, err = h.labTreeOrderRows(ctx, f); err != nil {
+			componentLog("labor").Error().Err(err).Msg("labor-baum laden")
+			treeFailed = true
+		}
+		if node = labNodeParam(q.Get("ort")); node != "" {
+			f.nodeIDs = places.orderIDsUnder(node, treeRows, bd.Lang)
+			for _, n := range places.flatNodes(bd.Lang) {
+				if n.ID == node {
+					nodeLabel = n.Path
+				}
+			}
+			if node == labNodeNone {
+				nodeLabel = tr(bd.Lang, "Ohne Anlage")
+			}
+		}
+		paths = places.shownPaths(bd.Lang)
+	}
 	fill := func(o *labOrderRec) {
+		o.Frame = bd.NewFrame
 		o.InfraPath = paths[o.InfraID]
 		o.InfraName = o.InfraPath
 		if i := strings.LastIndex(o.InfraPath, " › "); i >= 0 {
@@ -385,17 +423,23 @@ func (h *Handler) LabPage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	d := LabData{
-		BaseData: h.baseData(r, "lab", "Prüfaufträge", "Labor"),
-		Grouped:  q.Get("gruppe") != "keine",
-		Search:   f.q, Infra: f.infra, Limit: labShowLimit, BaseURL: "/lab", ResetURL: "/lab",
+		BaseData: bd, Node: node, NodeLabel: nodeLabel,
+		Grouped: q.Get("gruppe") != "keine",
+		Search:  f.q, Infra: f.infra, Limit: labShowLimit, BaseURL: "/lab", ResetURL: "/lab",
 		CanCreate: h.hasPerm(r, permLabTest), Msg: q.Get("msg"),
 	}
 	d.InfraLabel = workInfraLabel(nodes, f.infra, nil)
+	if bd.NewFrame {
+		d.InfraLabel = paths[f.infra]
+	}
 	d.ExportURL = listURL(d.BaseURL, q, map[string]string{"export": "csv", "sel": ""})
 	d.Tabs = h.labTabs(ctx, f, q)
 	rows, err := h.loadLabOrders(ctx, f, labShowLimit+1)
 	if err != nil {
 		componentLog("labor").Error().Err(err).Msg("prüfaufträge laden")
+		d.Error = "Die Prüfaufträge konnten nicht geladen werden."
+	}
+	if treeFailed { // ohne Baum ist auch der Ortsfilter leer: nicht als leere Liste ausgeben
 		d.Error = "Die Prüfaufträge konnten nicht geladen werden."
 	}
 	if len(rows) > labShowLimit {
@@ -404,12 +448,12 @@ func (h *Handler) LabPage(w http.ResponseWriter, r *http.Request) {
 	for i := range rows {
 		fill(&rows[i])
 		rows[i].URLSel = listURL(d.BaseURL, q, map[string]string{"sel": rows[i].ID}) + "#gl-detail"
-		if rows[i].ID == f.sel {
+		if rows[i].ID == f.sel && !bd.NewFrame {
 			rows[i].Selected = true
 		}
 	}
 	d.Rows, d.Shown = rows, len(rows)
-	if f.sel != "" && h.labCan(r, permLabView, f.sel) {
+	if f.sel != "" && !bd.NewFrame && h.labCan(r, permLabView, f.sel) {
 		if o, err := h.loadLabOrder(ctx, f.sel); err == nil {
 			fill(&o)
 			d.Sel = &o
@@ -422,12 +466,50 @@ func (h *Handler) LabPage(w http.ResponseWriter, r *http.Request) {
 	}
 	d.Tools = listToolsFor(&d.BaseData, d.BaseURL, q, d.Grouped, true, d.ExportURL, info)
 	if d.Grouped {
-		d.Groups = groupRowsByInfra(rows, func(o labOrderRec) (string, string) { return o.InfraID, o.InfraName }, nodes)
+		param := "anlage"
+		if bd.NewFrame { // Gruppen wie der Baum
+			param = "ort"
+			d.Groups = labGroups(places, rows, func(o labOrderRec) string { return places.orderNode(o.InfraID) }, d.Lang)
+		} else {
+			d.Groups = groupRowsByInfra(rows, func(o labOrderRec) (string, string) { return o.InfraID, o.InfraName }, nodes)
+		}
 		for i := range d.Groups {
 			if k := d.Groups[i].Key; k != "" {
-				d.Groups[i].URL = listURL(d.BaseURL, q, map[string]string{"anlage": k, "sel": ""})
+				d.Groups[i].URL = listURL(d.BaseURL, q, map[string]string{param: k, "sel": "", "open": ""})
 			}
 		}
+	}
+	if bd.NewFrame {
+		// aufgeklappte Zeile (?open=): nur eine Zeile der Liste, also sichtbar
+		var open *labOrderRec
+		if id := q.Get("open"); bareUUIDRe.MatchString(id) && q.Get("embed") != "1" {
+			for i := range rows {
+				if rows[i].ID == id {
+					open = &rows[i]
+				}
+			}
+		}
+		fr := h.labOrderFrame(r, d.Lang, "list", open)
+		if q.Get("embed") != "1" {
+			tq := url.Values{}
+			for k, v := range q {
+				tq[k] = v
+			}
+			tq.Set("tab", f.tab)
+			tq.Set("q", f.q)
+			v := buildLabOrderTree(labTreeInput{Places: places, Orders: treeRows, Filled: filled, Tab: f.tab, Node: node, SelID: fr.ID, Query: tq, Lang: d.Lang})
+			v.View = "tree"
+			for _, k := range []string{"ort", "open", "q", "tab", "anlage"} {
+				if q.Get(k) != "" {
+					v.View = "list"
+				}
+			}
+			if treeFailed {
+				labTreeFailed(&v, d.Lang)
+			}
+			fr.Tree = &v
+		}
+		attachLabFrame(&d.BaseData, fr)
 	}
 	h.render(w, "lab", d)
 }

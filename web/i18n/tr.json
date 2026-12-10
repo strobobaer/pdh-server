@@ -3364,5 +3364,19 @@
  "Alle Messmittel": "Tüm ölçüm cihazları",
  "Erst ein Messmittel wählen – in der Liste oder links im Baum.": "Önce bir ölçüm cihazı seçin – listede veya soldaki ağaçta.",
  "Ohne Ort": "Konumsuz",
- "Ort ohne Zugang": "Erişimsiz konum"
+ "Ort ohne Zugang": "Erişimsiz konum",
+ "%d Merkmale": "%d özellik",
+ "%d Prüfpläne": "%d test planı",
+ "%d/%d Stück erfasst": "%d/%d parça kaydedildi",
+ "Abteilung %s": "Bölüm %s",
+ "Alle Prüfaufträge": "Tüm test emirleri",
+ "Alle Prüfpläne": "Tüm test planları",
+ "Anlage ohne Zugang": "Erişim olmayan tesis",
+ "Der Baum konnte nicht geladen werden.": "Ağaç yüklenemedi.",
+ "Erst einen Prüfauftrag wählen – in der Liste oder links im Baum.": "Önce bir test emri seçin – listede veya soldaki ağaçta.",
+ "Erst einen Prüfplan wählen – in der Liste oder links im Baum.": "Önce bir test planı seçin – listede veya soldaki ağaçta.",
+ "Es fehlen noch %d Werte – erst alle Werte erfassen.": "Hâlâ %d değer eksik – önce tüm değerleri kaydedin.",
+ "Keine Prüfpläne mit diesem Filter.": "Bu filtreyle test planı yok.",
+ "Nur dieser Knoten": "Yalnızca bu düğüm",
+ "Ort im Baum": "Ağaçtaki konum"
 }

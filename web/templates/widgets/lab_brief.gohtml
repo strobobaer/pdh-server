@@ -17,10 +17,32 @@
     {{if .O.DueText}}<dt>{{t "Fällig"}}</dt><dd>{{.O.DueText}}</dd>{{end}}
     <dt>{{t "Auswertung"}}</dt><dd>{{t .O.ModeLabel}}</dd>
   </dl>
+  {{if .Frame}}{{if not .OnDetail}}<p class="rec-sub wa-brief-hint">{{t "Doppelklick oder „Öffnen“ im Menüband zeigt die volle Detailseite."}}</p>
+  <template class="wa-brief-ribbon">{{range .Groups}}{{template "frame-ribbon-group" .}}{{end}}</template>{{end}}{{else}}
   <p style="display:flex;gap:var(--sp-2);flex-wrap:wrap">
     <a class="btn btn-small" href="/lab/{{.O.ID}}"><i class="ti ti-eye" aria-hidden="true"></i> {{t "Öffnen"}}</a>
     {{if .CanTest}}<a class="btn btn-small" href="/lab/{{.O.ID}}?tab=values"><i class="ti ti-table" aria-hidden="true"></i> {{t "Werte"}}</a>{{end}}
     {{if .CanRelease}}<a class="btn btn-small" href="/lab/{{.O.ID}}?tab=protocol"><i class="ti ti-file-type-pdf" aria-hidden="true"></i> {{t "Protokoll"}}</a>{{end}}
-  </p>
+  </p>{{end}}
+</div>
+{{end}}
+
+{{/* Kurzansicht eines Prüfplans (lab_tree.go, nur neuer Rahmen): Fragment /lab/plans/{id}/brief. */}}
+{{define "lab-plan-brief"}}
+<div class="wa-brief" data-wa-brief-for="{{.P.ID}}">
+  <div class="wa-brief-flags">
+    {{if not .P.Active}}<span class="badge b-gray">{{t "abgeschaltet"}}</span>{{end}}
+    {{if .P.FourEyes}}<span class="badge b-gray"><i class="ti ti-users" aria-hidden="true"></i> {{t "Vier-Augen-Freigabe"}}</span>{{end}}
+  </div>
+  <dl class="w11-props wa-brief-props">
+    {{if .P.InfraPath}}<dt>{{t "Anlage"}}</dt><dd>{{.P.InfraPath}}</dd>{{end}}
+    <dt>{{t "Auswertung"}}</dt><dd>{{t .P.ModeLabel}}</dd>
+    <dt>{{t "Merkmale"}}</dt><dd>{{.P.Features}}</dd>
+    <dt>{{t "Aufträge"}}</dt><dd>{{.P.Orders}}</dd>
+    {{with .P.Description}}<dt>{{t "Beschreibung"}}</dt><dd>{{.}}</dd>{{end}}
+  </dl>
+  {{if .Names}}<ul>{{range .Names}}<li>{{.}}</li>{{end}}</ul>{{end}}
+  <p class="rec-sub wa-brief-hint">{{t "Doppelklick oder „Öffnen“ im Menüband zeigt die volle Detailseite."}}</p>
+  <template class="wa-brief-ribbon">{{range .Groups}}{{template "frame-ribbon-group" .}}{{end}}</template>
 </div>
 {{end}}

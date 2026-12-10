@@ -2,12 +2,29 @@
 {{define "content"}}
 {{/* Labor: Liste der Prüfpläne (lab_plans.go). Vorlage Liste. */}}
 <div class="lb-page" style="display:flex;flex-direction:column;gap:var(--sp-3);max-width:1200px">
-  <div style="display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap">
-    {{if not .NewFrame}}<h1 style="font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center"><i class="ti ti-clipboard-list" aria-hidden="true"></i> {{t "Prüfpläne"}}</h1>{{end}}
+  {{if not .NewFrame}}<div style="display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap">
+    <h1 style="font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center"><i class="ti ti-clipboard-list" aria-hidden="true"></i> {{t "Prüfpläne"}}</h1>
     {{if .CanEdit}}<a class="btn btn-primary" style="margin-left:auto" href="/lab/plans/new"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Neuer Prüfplan"}}</a>{{end}}
-  </div>
+  </div>{{end}}
   {{with .Msg}}<div class="alert alert-success" role="status">{{.}}</div>{{end}}
   {{with .Err}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+  {{if .NewFrame}}{{/* Suche steht im Baum; hier nur die gesetzten Filter */}}
+  {{if or .Node .Search}}<form class="lb-filter" method="get" action="/lab/plans" aria-label="{{t "Filter"}}">
+    {{if .Node}}<div class="lb-f"><span>{{t "Ort im Baum"}}</span><strong>{{.NodeLabel}}</strong></div>{{end}}
+    {{with .Search}}<div class="lb-f"><span>{{t "Suche"}}</span><strong>{{.}}</strong></div>{{end}}
+    <div class="lb-btns"><a class="btn" href="{{.ResetURL}}"><i class="ti ti-x" aria-hidden="true"></i> {{t "Zurücksetzen"}}</a></div>
+  </form>{{end}}
+  <div class="card" style="padding:0;overflow-x:auto">
+    <table data-list-cols="pruefplaene">
+      <thead><tr><th>{{t "Prüfplan"}}</th><th data-col="ort">{{t "Anlage"}}</th><th data-col="merkmale">{{t "Merkmale"}}</th><th data-col="auswertung">{{t "Auswertung"}}</th><th data-col="auftraege">{{t "Aufträge"}}</th></tr></thead>
+      {{if .Grouped}}{{range .Groups}}<tbody>
+        <tr class="lb-ghead"><td colspan="5" style="padding-left:calc(var(--sp-3) + {{.Pad}}px)"><i class="ti {{.Icon}}" aria-hidden="true"></i>
+          {{if .URL}}<a href="{{.URL}}" title="{{t "Nur dieser Knoten"}}">{{.Path}}</a>{{else}}{{t .Path}}{{end}}<span class="lb-count">{{.Count}}</span></td></tr>
+        {{range .Items}}{{template "lab-plan-row" .}}{{end}}
+      </tbody>{{end}}{{else}}<tbody>{{range .Plans}}{{template "lab-plan-row" .}}{{end}}</tbody>{{end}}
+    </table>
+    {{if not .Plans}}{{if not .Err}}<div class="lb-empty">{{t "Keine Prüfpläne mit diesem Filter."}}</div>{{end}}{{end}}
+  </div>{{else}}
   <form class="lb-filter" method="get" action="/lab/plans">
     <label class="lb-f grow"><span>{{t "Suche"}}</span><input class="form-input" type="search" name="q" value="{{.Search}}" maxlength="100"></label>
     <div class="lb-btns"><button type="submit" class="btn btn-primary"><i class="ti ti-filter" aria-hidden="true"></i> {{t "Anwenden"}}</button></div>
@@ -22,6 +39,14 @@
       </tr>{{end}}</tbody>
     </table>
     {{if not .Plans}}<div class="lb-empty">{{t "Noch keine Prüfpläne."}}</div>{{end}}
-  </div>
+  </div>{{end}}
 </div>
 {{end}}
+
+{{define "lab-plan-row"}}<tr data-wa-row="{{.ID}}" data-wa-brief="/lab/plans/{{.ID}}/brief" data-wa-detail="/lab/plans/{{.ID}}" tabindex="0" aria-expanded="false">
+  <td class="lb-wrap"><a class="wa-title-link" href="/lab/plans/{{.ID}}">{{.Name}}</a>{{if not .Active}} <span class="badge b-gray">{{t "abgeschaltet"}}</span>{{end}}{{if .FourEyes}} <span class="badge b-gray">{{t "Vier-Augen"}}</span>{{end}}</td>
+  <td class="lb-wrap" data-col="ort">{{or .InfraPath "–"}}</td>
+  <td data-col="merkmale">{{.Features}}</td>
+  <td data-col="auswertung">{{t .ModeLabel}}</td>
+  <td data-col="auftraege">{{.Orders}}</td>
+</tr>{{end}}

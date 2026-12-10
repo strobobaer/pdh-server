@@ -3,17 +3,17 @@
 {{/* Labor: Prüfauftrag (lab_orders.go) und Formular „Neuer Prüfauftrag“. Vorlage Detail. */}}
 {{$d := .}}
 <div class="lb-page" style="display:flex;flex-direction:column;gap:var(--sp-3);max-width:1400px">
-  <div style="display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap">
-    <a class="btn btn-small" href="/lab"><i class="ti ti-arrow-left" aria-hidden="true"></i> {{t "Prüfaufträge"}}</a>
+  {{if not (and .NewFrame .New)}}<div style="display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap">
+    {{if not .NewFrame}}<a class="btn btn-small" href="/lab"><i class="ti ti-arrow-left" aria-hidden="true"></i> {{t "Prüfaufträge"}}</a>{{end}}
     {{if .New}}
       {{if not .NewFrame}}<h1 style="font-size:var(--fs-xl);margin:0">{{t "Neuer Prüfauftrag"}}</h1>{{end}}
     {{else}}
-      {{if not .NewFrame}}<h1 style="font-size:var(--fs-xl);margin:0">{{.O.Number}} · {{.O.Title}}</h1>{{end}}
+      {{if .NewFrame}}<h2 class="wt-dtitle">{{.O.Number}} · {{.O.Title}}</h2>{{else}}<h1 style="font-size:var(--fs-xl);margin:0">{{.O.Number}} · {{.O.Title}}</h1>{{end}}
       <span class="badge {{.O.StatusClass}}">{{t .O.StatusLabel}}</span>
       {{if .O.ResultLabel}}<span class="badge {{if eq .O.Result "ok"}}b-green{{else}}b-red{{end}}">{{t .O.ResultLabel}}</span>{{end}}
-      {{if .CanDelete}}<form method="post" action="/lab/{{.O.ID}}/delete" style="margin-left:auto" onsubmit="return confirm({{t "Prüfauftrag endgültig löschen?"}})"><button class="btn" type="submit" title="{{t "Endgültig löschen"}}" aria-label="{{t "Endgültig löschen"}}"><i class="ti ti-trash" aria-hidden="true"></i></button></form>{{end}}
+      {{if and .CanDelete (not .NewFrame)}}<form method="post" action="/lab/{{.O.ID}}/delete" style="margin-left:auto" onsubmit="return confirm({{t "Prüfauftrag endgültig löschen?"}})"><button class="btn" type="submit" title="{{t "Endgültig löschen"}}" aria-label="{{t "Endgültig löschen"}}"><i class="ti ti-trash" aria-hidden="true"></i></button></form>{{end}}
     {{end}}
-  </div>
+  </div>{{end}}
   {{with .Msg}}<div class="alert alert-success" role="status">{{.}}</div>{{end}}
   {{with .Err}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
 
@@ -31,6 +31,15 @@
   </form>
   {{else}}
 
+  {{if .NewFrame}}{{/* neuer Rahmen: Reiter im Menüband und als Auswahl, wie beim Material */}}
+  <label class="wt-tabsel"><span>{{t "Reiter"}}</span><select class="form-input" onchange="location.href=this.value">
+    <option value="/lab/{{.O.ID}}"{{if eq .Tab "overview"}} selected{{end}}>{{t "Übersicht"}}</option>
+    <option value="/lab/{{.O.ID}}?tab=values"{{if eq .Tab "values"}} selected{{end}}>{{t "Werte"}}</option>
+    {{if .MayEdit}}<option value="/lab/{{.O.ID}}?tab=import"{{if eq .Tab "import"}} selected{{end}}>{{t "Import"}}</option>{{end}}
+    <option value="/lab/{{.O.ID}}?tab=protocol"{{if eq .Tab "protocol"}} selected{{end}}>{{t "Protokoll"}}</option>
+    <option value="/lab/{{.O.ID}}?tab=history"{{if eq .Tab "history"}} selected{{end}}>{{t "Historie"}}</option>
+  </select></label>
+  {{else}}
   <div class="list-tabs" role="tablist">
     <a href="/lab/{{.O.ID}}" class="{{if eq .Tab "overview"}}active{{end}}"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t "Übersicht"}}</a>
     <a href="/lab/{{.O.ID}}?tab=values" class="{{if eq .Tab "values"}}active{{end}}"><i class="ti ti-table" aria-hidden="true"></i> {{t "Werte"}}</a>
@@ -38,6 +47,7 @@
     <a href="/lab/{{.O.ID}}?tab=protocol" class="{{if eq .Tab "protocol"}}active{{end}}"><i class="ti ti-file-type-pdf" aria-hidden="true"></i> {{t "Protokoll"}}</a>
     <a href="/lab/{{.O.ID}}?tab=history" class="{{if eq .Tab "history"}}active{{end}}"><i class="ti ti-history" aria-hidden="true"></i> {{t "Historie"}}</a>
   </div>
+  {{end}}
 
   {{if eq .Tab "overview"}}
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:var(--sp-3);align-items:start">
@@ -46,7 +56,7 @@
         {{if .O.ProposedBy}}<p class="rec-sub">{{t "Vorgeschlagen von"}} {{.O.ProposedBy}} {{.O.ProposedText}}{{if .O.EvaluatedBy}} · {{t "Freigegeben von"}} {{.O.EvaluatedBy}} {{.O.EvaluatedText}}{{end}}</p>
         {{else if .O.EvaluatedBy}}<p class="rec-sub">{{t "Bewertet von"}} {{.O.EvaluatedBy}} {{.O.EvaluatedText}}</p>{{end}}
       </div>
-      <div class="card">
+      <div class="card" id="bewertung">
         <h2 style="font-size:var(--fs-lg);margin:0 0 var(--sp-2)">{{t "Bewertung"}}</h2>
         {{template "lab-verdicts" .}}
         <div style="display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:flex-start">

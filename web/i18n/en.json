@@ -3364,5 +3364,19 @@
  "Alle Messmittel": "All measuring equipment",
  "Erst ein Messmittel wählen – in der Liste oder links im Baum.": "Select a measuring device first – in the list or in the tree on the left.",
  "Ohne Ort": "No location",
- "Ort ohne Zugang": "Location without access"
+ "Ort ohne Zugang": "Location without access",
+ "%d Merkmale": "%d features",
+ "%d Prüfpläne": "%d test plans",
+ "%d/%d Stück erfasst": "%d/%d pieces recorded",
+ "Abteilung %s": "Department %s",
+ "Alle Prüfaufträge": "All test orders",
+ "Alle Prüfpläne": "All test plans",
+ "Anlage ohne Zugang": "Asset without access",
+ "Der Baum konnte nicht geladen werden.": "The tree could not be loaded.",
+ "Erst einen Prüfauftrag wählen – in der Liste oder links im Baum.": "Select a test order first – in the list or in the tree on the left.",
+ "Erst einen Prüfplan wählen – in der Liste oder links im Baum.": "Select a test plan first – in the list or in the tree on the left.",
+ "Es fehlen noch %d Werte – erst alle Werte erfassen.": "%d values are still missing – record all values first.",
+ "Keine Prüfpläne mit diesem Filter.": "No test plans with this filter.",
+ "Nur dieser Knoten": "This node only",
+ "Ort im Baum": "Location in the tree"
 }
