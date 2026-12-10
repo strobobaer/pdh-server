@@ -242,7 +242,7 @@ func labAssemble(v *treeView, in labTreeInput, leaves map[string][]treeLeaf, non
 func buildLabOrderTree(in labTreeInput) treeView {
 	q := in.Query
 	link := func(extra ...string) string {
-		return labLink("/lab", q, []string{"tab", "q", "gruppe"}, extra...)
+		return labLink("/lab", q, []string{"tab", "q", "gruppe", "anlage"}, extra...)
 	}
 	v := treeView{Kind: labTreeOrders, Base: "/lab", Plural: tr(in.Lang, "Prüfaufträge"), Q: strings.TrimSpace(q.Get("q")),
 		ListURL: link(), RootLabel: tr(in.Lang, "Alle Prüfaufträge"), RootIcon: "ti-flask",
@@ -381,7 +381,8 @@ func (h *Handler) labPlanRows(r *http.Request, sight stockScope, q string) ([]la
 	for rows.Next() {
 		p, err := scanLabPlan(rows)
 		if err != nil {
-			return nil, err
+			componentLog("labor").Warn().Err(err).Msg("pruefplan nicht lesbar")
+			continue
 		}
 		out = append(out, p)
 	}

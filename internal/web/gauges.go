@@ -435,6 +435,13 @@ func (h *Handler) GaugesPage(w http.ResponseWriter, r *http.Request) {
 	// Neuer Rahmen (gauges_tree.go): Baum links nach Einsatz- bzw. Aufbewahrungsort; Anlagen
 	// ohne Zugang erscheinen ohne Namen, auch in Liste, Gruppen und Export.
 	bd := h.baseData(r, "gauges", "Messmittel", "Messmittel")
+	if id := q.Get("sel"); bd.NewFrame && bareUUIDRe.MatchString(id) && q.Get("open") == "" && q.Get("export") == "" {
+		v := r.URL.Query()
+		v.Del("sel")
+		v.Set("open", id)
+		http.Redirect(w, r, "/gauges?"+v.Encode(), http.StatusSeeOther)
+		return
+	}
 	var places gaugePlaces
 	var treeRows []gaugeRec
 	node := ""
@@ -543,22 +550,22 @@ func (h *Handler) GaugesPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if d.NewFrame && q.Get("embed") != "1" {
 		// aufgeklappte Zeile (?open=): nur eine Zeile der Liste, also sichtbar
-		var open *gaugeRec
+		openID := "" // Tasten der Zeile liefert die Kurzansicht, das Band bleibt ohne Auswahl
 		if id := q.Get("open"); bareUUIDRe.MatchString(id) {
 			for i := range rows {
 				if rows[i].ID == id {
-					open = &rows[i]
+					openID = id
 				}
 			}
 		}
-		fr := h.gaugeFrameFor(r, d.Lang, "list", open)
+		fr := h.gaugeFrameFor(r, d.Lang, "list", nil)
 		tq := url.Values{}
 		for k, v := range q {
 			tq[k] = v
 		}
 		tq.Set("tab", f.tab)
 		tq.Set("q", f.q)
-		v := buildGaugeTree(gaugeTreeInput{Places: places, Rows: treeRows, Tab: f.tab, Node: node, SelID: fr.ID, Query: tq, Today: f.today, Lang: d.Lang})
+		v := buildGaugeTree(gaugeTreeInput{Places: places, Rows: treeRows, Tab: f.tab, Node: node, SelID: openID, Query: tq, Today: f.today, Lang: d.Lang})
 		v.View = "tree"
 		for _, k := range []string{"ort", "open", "q", "tab", "anlage", "bis"} {
 			if q.Get(k) != "" {

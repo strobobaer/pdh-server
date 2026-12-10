@@ -368,6 +368,13 @@ func (h *Handler) LabPage(w http.ResponseWriter, r *http.Request) {
 	// Neuer Rahmen (lab_tree.go): Baum links nach Anlage; Anlagen ohne Zugang erscheinen ohne Namen,
 	// auch in Liste, Gruppen und Export.
 	bd := h.baseData(r, "lab", "Prüfaufträge", "Labor")
+	if id := q.Get("sel"); bd.NewFrame && bareUUIDRe.MatchString(id) && q.Get("open") == "" && q.Get("export") == "" {
+		v := r.URL.Query()
+		v.Del("sel")
+		v.Set("open", id)
+		http.Redirect(w, r, "/lab?"+v.Encode(), http.StatusSeeOther)
+		return
+	}
 	var places labPlaces
 	var treeRows []labOrderRec
 	var filled map[string]int
@@ -412,7 +419,7 @@ func (h *Handler) LabPage(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
 			return
 		}
-		if len(rows) > labCSVLimit {
+		if len(rows) > labCSVLimit || (node != "" && len(treeRows) >= labCSVLimit) {
 			http.Error(w, fmt.Sprintf("Mehr als %d Prüfaufträge – bitte den Filter enger stellen und erneut exportieren.", labCSVLimit), http.StatusRequestEntityTooLarge)
 			return
 		}

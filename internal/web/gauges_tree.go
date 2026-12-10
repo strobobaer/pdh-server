@@ -219,7 +219,7 @@ func buildGaugeTree(in gaugeTreeInput) treeView {
 	q := in.Query
 	link := func(extra ...string) string {
 		v := url.Values{}
-		for _, k := range []string{"tab", "q", "bis", "gruppe"} {
+		for _, k := range []string{"tab", "q", "bis", "gruppe", "anlage"} {
 			if s := q.Get(k); s != "" {
 				v.Set(k, s)
 			}
