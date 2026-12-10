@@ -248,6 +248,11 @@ func TestGaugeStationAtLabNeedsOfficer(t *testing.T) {
 	lab := e.lab("Werkslabor", officer)
 	g := e.gauge("Liegt ", e.dA, "")
 	e.exec(`UPDATE gauges SET status = 'external', external_since = CURRENT_DATE, calib_department_id = $2::uuid WHERE id = $1::uuid`, g, lab)
+	editor := e.person("gae", "gauges.view", "gauges.edit")
+	w0 := e.post("edit", e.h.GaugeSaveWeb, editor, g, url.Values{"name": {"Liegt"}, "department_id": {e.dA}, "calib_source": {"extern"}})
+	if got := e.str(`SELECT COALESCE(calib_department_id::text, '-') FROM gauges WHERE id = $1::uuid`, g); got != lab {
+		t.Errorf("Pruefstelle waehrend der Kalibrierung geaendert: %s (%s)", got, w0)
+	}
 	done := gaugeToday().Format("2006-01-02")
 	n := func() int { return e.count(`SELECT COUNT(*) FROM gauge_calibrations WHERE gauge_id = $1::uuid`, g) }
 	cal := func(uid string, f url.Values) string {

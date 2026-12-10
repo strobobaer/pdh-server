@@ -646,8 +646,9 @@ func (h *Handler) GaugeSaveWeb(w http.ResponseWriter, r *http.Request) {
 	} else {
 		// Zeile sperren, dann das Recht noch einmal an der jetzigen Abteilung prüfen (sie kann sich geändert haben)
 		var keep gaugeStationRef
-		if err = tx.QueryRow(ctx, `SELECT COALESCE(calib_partner_id::text, ''), COALESCE(calib_department_id::text, '') FROM gauges
-			WHERE id = $1::uuid AND hidden_at IS NULL FOR UPDATE`, id).Scan(&keep.Partner, &keep.Dept); err != nil {
+		var status string
+		if err = tx.QueryRow(ctx, `SELECT COALESCE(calib_partner_id::text, ''), COALESCE(calib_department_id::text, ''), status FROM gauges
+			WHERE id = $1::uuid AND hidden_at IS NULL FOR UPDATE`, id).Scan(&keep.Partner, &keep.Dept, &status); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				http.NotFound(w, r)
 				return
@@ -657,6 +658,12 @@ func (h *Handler) GaugeSaveWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		if !h.gaugeCan(r, permGaugesEdit, id) {
 			http.Error(w, "Keine Berechtigung", http.StatusForbidden)
+			return
+		}
+		// Solange es bei der internen Pruefstelle liegt, bleibt sie stehen - sonst waere die Regel
+		// "nur Pruefverantwortliche" durch Aendern der Stammdaten zu umgehen.
+		if status == "external" && keep.Dept != "" && !strings.EqualFold(f.station.Dept, keep.Dept) && !h.gaugeCan(r, permGaugesAdmin, id) {
+			fail("Das Messmittel liegt bei der internen Prüfstelle. Die Kalibrierstelle lässt sich erst nach der Rückkehr ändern.")
 			return
 		}
 		if msg := gaugeStationIgnored(r, "calib_partner_id", keep); msg != "" {
