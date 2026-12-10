@@ -142,7 +142,7 @@ func main() {
 	if mirrorOn {
 		cfg = loadServerSettingsReadOnly(db)
 		var humans int
-		if err := db.Pool.QueryRow(context.Background(), `SELECT COUNT(*) FROM users WHERE NOT is_bot`).Scan(&humans); err != nil {
+		if err := db.Pool.QueryRow(context.Background(), `SELECT COUNT(*) FROM users WHERE NOT is_bot AND NOT is_system_user`).Scan(&humans); err != nil {
 			log.Fatal().Err(err).Msg("spiegel: benutzer konnten nicht gezählt werden")
 		} else if humans == 0 {
 			log.Fatal().Msg("spiegel: keine benutzer in der datenbank – einrichtung im Spiegel nicht möglich")
@@ -183,7 +183,7 @@ func main() {
 		// Noch kein Benutzer (frische Datenbank, z. B. Docker): ersten
 		// Administrator im Browser anlegen lassen.
 		var humans int
-		if err := db.Pool.QueryRow(context.Background(), `SELECT COUNT(*) FROM users WHERE NOT is_bot`).Scan(&humans); err == nil && humans == 0 {
+		if err := db.Pool.QueryRow(context.Background(), `SELECT COUNT(*) FROM users WHERE NOT is_bot AND NOT is_system_user`).Scan(&humans); err == nil && humans == 0 {
 			log.Warn().Msg("noch kein benutzer vorhanden – starte Einrichtungsassistent")
 			if err := setup.Run(context.Background(), setup.Options{Addr: addr, Pool: db.Pool}); err != nil {
 				log.Fatal().Err(err).Msg("einrichtung")
