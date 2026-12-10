@@ -17,10 +17,11 @@ set -Eeuo pipefail
 
 NEXTCLOUD_DOMAIN=""
 NEXTCLOUD_ADMIN_USER="admin"
-NEXTCLOUD_ADMIN_PASS=""
+# Kennwörter auch aus der Umgebung (stehen dann nicht in der Prozessliste)
+NEXTCLOUD_ADMIN_PASS="${PDH_NC_ADMIN_PASS:-}"
 NEXTCLOUD_DB_NAME="nextcloud"
 NEXTCLOUD_DB_USER="nextcloud"
-NEXTCLOUD_DB_PASS=""
+NEXTCLOUD_DB_PASS="${PDH_NC_DB_PASS:-}"
 NEXTCLOUD_DIR="/var/www/nextcloud"
 NEXTCLOUD_DATA_DIR="/var/ncdata"
 PHP_VERSION=""
@@ -90,6 +91,9 @@ Optional:
   --uid-pdh UID               (--verbund passiv) uid of pdh on the active server
   --aktiv-php VERSION         (--verbund passiv) PHP version of the active server
   -h, --help                  Show this help
+
+  PDH_NC_ADMIN_PASS and PDH_NC_DB_PASS (environment) may replace --admin-pass
+  and --db-pass. HTTP_PROXY/HTTPS_PROXY are entered as Nextcloud proxy.
 
 Notes:
   - Run as root: sudo bash scripts/install-nextcloud-nginx-postgres.sh ...
@@ -641,6 +645,17 @@ sudo -u www-data php "${NEXTCLOUD_DIR}/occ" config:system:set default_phone_regi
 sudo -u www-data php "${NEXTCLOUD_DIR}/occ" config:system:set maintenance_window_start --type=integer --value=1
 sudo -u www-data php "${NEXTCLOUD_DIR}/occ" config:system:set memcache.local --value='\OC\Memcache\APCu'
 sudo -u www-data php "${NEXTCLOUD_DIR}/occ" background:cron
+
+# Nextcloud lädt Apps nur über seine eigene Proxy-Einstellung (sudo leert die Umgebung)
+NC_PROXY="${HTTPS_PROXY:-${https_proxy:-}}"
+if [[ -n "${NC_PROXY}" ]]; then
+  NC_PROXY="${NC_PROXY#*://}"
+  NC_PROXY="${NC_PROXY%/}"
+  if [[ "${NC_PROXY}" == *@* ]]; then
+    nc_occ "${NEXTCLOUD_DIR}" config:system:set proxyuserpwd --value="${NC_PROXY%@*}" >/dev/null
+  fi
+  nc_occ "${NEXTCLOUD_DIR}" config:system:set proxy --value="${NC_PROXY##*@}"
+fi
 
 if [[ -n "${NEXTCLOUD_APPS}" ]]; then
   log "Installing default apps: ${NEXTCLOUD_APPS}"
