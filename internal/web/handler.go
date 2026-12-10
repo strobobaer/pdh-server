@@ -163,6 +163,8 @@ type BaseData struct {
 	Stock *stockFrame
 	// Messmittel-Seiten (gauges_tree.go): Baum links und Menüband-Daten – nur im neuen Rahmen, sonst nil
 	Gauge *gaugeFrame
+	// Infrastrukturseiten (infra_tree.go): Anlagenbaum links und Menüband-Daten – nur im neuen Rahmen, sonst nil
+	InfraFrame *infraFrame
 	// Labor-Seiten (lab_tree.go): Baum links und Menüband-Daten – nur im neuen Rahmen, sonst nil
 	Lab *labFrame
 	// Einstellungsseiten (Core- und Server-Einstellungen): Baum links – nur im neuen Rahmen,
@@ -199,6 +201,9 @@ func (b BaseData) SideTree() *treeView {
 	}
 	if b.Lab != nil && b.Lab.Tree != nil {
 		return b.Lab.Tree
+	}
+	if b.InfraFrame != nil && b.InfraFrame.Tree != nil {
+		return b.InfraFrame.Tree
 	}
 	if b.Settings != nil && b.Settings.Tree != nil {
 		return b.Settings.Tree
@@ -883,6 +888,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/plant-watch/{id}/delete", h.PlantWatchDeleteWeb)
 	r.Post("/plant-watch/{id}/toggle", h.PlantWatchToggleWeb)
 	r.Get("/infrastructure/{id}", h.InfraDetail)
+	r.Get("/infrastructure/{id}/brief", h.InfraBrief) // Kurzansicht der Liste (infra_tree.go)
 	r.Get("/infrastructure/{id}/gauges", h.InfraGaugesWeb) // Reiter „Messmittel“ (gauges_detail.go)
 	r.Get("/infrastructure/{id}/esppdh", h.InfraESPPDHWeb) // Reiter „ESPPDH“ (htmx, alle 10 s)
 	r.Get("/infrastructure/company", h.CompanyPanelWeb)    // Reiter „Firma“: Firmenstammdaten

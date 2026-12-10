@@ -40,6 +40,7 @@ type ribbonGroup struct {
 	StdKind, StdSel string // Art und markierte Kennung der Seite (data-std-kind, data-std-sel)
 	StdName         string // Anzeigename der Markierung (data-std-name)
 	StdInto         string // wohin „Einfügen“ an der Auswahl des Servers bzw. ganz oben darf: „cut copy“, „-“ = nirgends, "" = Attribut fehlt (data-std-into)
+	StdCan          string // Rechte an der Auswahl des Servers (data-std-can)
 }
 
 type ribbonTab struct {

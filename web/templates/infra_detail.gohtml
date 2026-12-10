@@ -48,17 +48,17 @@
 </style>
 {{$n := .Node}}
 <div class="rec-head">
-  {{template "icon-button" (dict "Action" "back" "Href" (or (and .Parent (printf "/infrastructure/%s" .Parent.ID)) "/infrastructure"))}}
+  {{if not .NewFrame}}{{template "icon-button" (dict "Action" "back" "Href" (or (and .Parent (printf "/infrastructure/%s" .Parent.ID)) "/infrastructure"))}}{{end}}
   <div class="rec-img" style="display:flex;align-items:center;justify-content:center;font-size:24px;background:{{css $n.TypeBg}}" title="{{$n.TypeLabel}}"><i class="ti {{$n.TypeIcon}}"></i></div>
   <div class="t">
-    <h1>{{$n.Name}}</h1>
+    {{if .NewFrame}}<h2 class="wt-dtitle">{{$n.Name}}</h2>{{else}}<h1>{{$n.Name}}</h1>{{end}}
     <div class="sub">
       <a href="/infrastructure" style="color:var(--accent)">Infrastruktur</a>{{if .Parent}} › <a href="/infrastructure/{{.Parent.ID}}" style="color:var(--accent)">{{.Parent.Name}}</a>{{end}}
       · {{$n.TypeLabel}}{{if $n.Location}} · {{$n.Location}}{{end}}
       {{if .SetupState}}· <span class="badge {{if eq .SetupState "running"}}b-amber{{else}}b-red{{end}}" title="Rüstzeit der Anlage"><i class="ti {{kindIcon "setup"}}"></i> {{if eq .SetupState "running"}}{{t "Rüsten"}}{{else}}{{t "Störung durch Rüsten"}}{{end}}</span>{{end}}
     </div>
   </div>
-  <a class="btn btn-small" href="/a/{{$n.ID}}" title="Infoseite mit offenen Vorgängen – Ziel des QR-Codes"><i class="ti ti-qrcode"></i> QR &amp; Vorgänge</a>
+  {{if not .NewFrame}}{{/* neuer Rahmen: diese Tasten stehen im Menüband (infra_tree.go) */}}<a class="btn btn-small" href="/a/{{$n.ID}}" title="Infoseite mit offenen Vorgängen – Ziel des QR-Codes"><i class="ti ti-qrcode"></i> QR &amp; Vorgänge</a>
   {{if .CanManageRoles}}<a class="btn btn-small" href="/e/{{$n.ID}}?test=1" target="_blank" rel="noopener" title="Öffnet die Meldeseite, die Nicht-Angemeldete nach dem QR-Scan sehen (Testmeldungen beginnen mit „TEST:“)"><i class="ti ti-hand-finger"></i> Easy-Mode testen</a>{{end}}
   <a class="btn btn-small" href="/a/labels?infra={{$n.ID}}" target="_blank" rel="noopener" title="QR-Etikett drucken"><i class="ti ti-printer"></i></a>
   <div style="position:relative" oncontextmenu="toggleMenu('infra-menu'); return false;">
@@ -69,6 +69,7 @@
       {{template "icon-button" (dict "Action" "delete" "ShowLabel" true "Label" "Zum Löschen vormerken" "Class" "btn-small" "Style" "width:100%;justify-content:flex-start" "HxPost" (printf "/records/state/infrastructure/%s" $n.ID) "HxVals" "{\"action\":\"mark\"}" "HxTarget" (printf "#rmeta-%s" $n.ID) "HxConfirm" "Element zum Löschen vormerken? Es wird sofort deaktiviert; der Bereinigungslauf löscht es oder blendet es aus, falls es noch verwendet wird." "OnClick" "closeMenu('infra-menu')")}}
     </div>
   </div>
+{{end}}
 </div>
 
 {{if .Message}}<div class="rec-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
@@ -684,7 +685,17 @@
 
 {{block "scripts" .}}
 <script>
-function toggleMenu(id){const m=document.getElementById(id);m.style.display=m.style.display==='none'?'block':'none';}
+{{if .NewFrame}}// Standardtasten im Menüband (pdh-std.js): Neu = Unteranlage; Sammelanlegen und Einfügen führt die Liste aus
+document.addEventListener('DOMContentLoaded', function () {
+  if (!window.pdhStd) return;
+  window.pdhStd.register({
+    cards: ['add-child'],
+    newItem: function () { openAddChild(); },
+    bulk: function (sel) { location.href = '/infrastructure?liste=1&bulk=' + encodeURIComponent(sel || {{.Node.ID}}); },
+    copyTo: function (clip, target) { location.href = '/infrastructure?liste=1&kopieren=' + encodeURIComponent(clip.id) + '&ziel=' + encodeURIComponent(target || ''); }
+  });
+});
+{{end}}function toggleMenu(id){const m=document.getElementById(id);m.style.display=m.style.display==='none'?'block':'none';}
 function closeMenu(id){document.getElementById(id).style.display='none';}
 document.addEventListener('click',e=>{if(!e.target.closest('[onclick*="toggleMenu"]')&&!e.target.closest('[id$="-menu"]'))document.querySelectorAll('[id$="-menu"]').forEach(m=>m.style.display='none');});
 // Prüfungen & Nachweise: Unterformulare im aufgeklappten Bereich, neues Formular je Art

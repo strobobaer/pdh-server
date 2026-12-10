@@ -137,6 +137,9 @@ func (h *Handler) renderConstructionHint(w http.ResponseWriter, r *http.Request,
 		}
 	}
 	data.ITCount, data.MeterCount = h.constructionHintCounts(r, rootID)
+	if data.NewFrame && h.infra != nil { // Baum und Band wie auf jeder Anlagenseite; die gesperrte Anlage bleibt ohne Angaben
+		h.attachInfraFrame(r, &data.BaseData, &infraFrame{Page: "detail"}, h.infraTreeFor(r), rootID)
+	}
 	t, err := h.tmpl.Clone()
 	if err == nil {
 		t = bindLang(t, data.Lang)

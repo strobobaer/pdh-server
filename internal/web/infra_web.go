@@ -39,6 +39,7 @@ type InfraPageData struct {
 	DowntimeAdmin   bool
 	// Haken „als Anlage im Bau anlegen“ (construction_switch.go; nur mit Schalter und Sonderrecht)
 	ConstructionCreate constructionCreateView
+	Rows               []infraListRow // neuer Rahmen: Liste in der Mitte (infra_tree.go)
 	// ?new=<typ>&parent=<id>: Formular Infrastruktur hinzufügen vorbelegt öffnen (nur mit CanEditInfra)
 	NewType, NewParent string
 }
@@ -190,7 +191,7 @@ func flattenNodes(nodes []InfraNodeView, prefix, skipID string) []InfraNodeView 
 		if prefix != "" {
 			path = prefix + " › " + n.Name
 		}
-		flat = append(flat, InfraNodeView{ID: n.ID, Name: n.Name, Path: path, Type: n.Type, TypeIcon: n.TypeIcon, TypeLabel: n.TypeLabel})
+		flat = append(flat, InfraNodeView{ID: n.ID, ParentID: n.ParentID, Name: n.Name, Path: path, Type: n.Type, TypeIcon: n.TypeIcon, TypeLabel: n.TypeLabel})
 		flat = append(flat, flattenNodes(n.Children, path, skipID)...)
 	}
 	return flat
@@ -209,17 +210,23 @@ func infraTypeCounts(flat []InfraNodeView) map[string]int {
 // infraTreeRaw: der ganze Anlagenbaum OHNE Bau-Sperre – nur für infraTreeFor und die Ausnahmen in
 // TestInfraTreeRawCallers (Schnellübersicht, B2); Seiten nehmen infraTreeFor (construction_tree.go).
 func (h *Handler) infraTreeRaw(ctx context.Context) []InfraNodeView {
+	out, _ := h.infraTreeLoad(ctx)
+	return out
+}
+
+// infraTreeLoad: wie infraTreeRaw, aber mit Fehler (Seiten melden ihn statt einer leeren Liste).
+func (h *Handler) infraTreeLoad(ctx context.Context) ([]InfraNodeView, error) {
 	tree, err := h.infra.GetTree(ctx)
 	if err != nil {
 		componentLog("infrastruktur").Warn().Err(err).Msg("baum laden")
-		return nil
+		return nil, err
 	}
 	var out []InfraNodeView
 	for _, i := range tree {
 		out = append(out, infraNodeView(i))
 	}
 	sortInfraNodes(out)
-	return out
+	return out, nil
 }
 
 func (h *Handler) Infrastructure(w http.ResponseWriter, r *http.Request) {
@@ -233,7 +240,11 @@ func (h *Handler) Infrastructure(w http.ResponseWriter, r *http.Request) {
 		BaseData: h.baseData(r, "infrastructure", "Infrastruktur", "Schnellzugriff"),
 		Types:    infraTypes, Message: q.Get("msg"), Error: q.Get("err"),
 	}
-	data.Tree = h.infraTreeFor(r)
+	nodes, loadErr := h.infraTreeForErr(r)
+	if loadErr != nil {
+		data.Error = infraErrText(loadErr)
+	}
+	data.Tree = nodes
 	data.AllNodes = flattenNodes(data.Tree, "", "")
 	if tagIDs := h.categoryFilterIDs(r, "infrastructure"); tagIDs != nil {
 		data.Tree = pruneInfraTree(data.Tree, tagIDs) // Pfad zu Treffern bleibt sichtbar
@@ -263,6 +274,22 @@ func (h *Handler) Infrastructure(w http.ResponseWriter, r *http.Request) {
 			visible[n.ID] = true
 		}
 		data.NewType, data.NewParent = infraNewFromQuery(q, func(id string) bool { return visible[id] })
+	}
+	if data.NewFrame {
+		if sel := q.Get("sel"); bareUUIDRe.MatchString(sel) && q.Get("open") == "" { // alte Auswahl-Adresse
+			http.Redirect(w, r, "/infrastructure?open="+sel, http.StatusFound)
+			return
+		}
+		data.Rows = infraListRows(data.Tree)
+		if q.Get("export") == "csv" {
+			writeInfraCSV(w, data.Rows, data.Lang)
+			return
+		}
+		open := q.Get("open")
+		if !bareUUIDRe.MatchString(open) {
+			open = ""
+		}
+		h.attachInfraFrame(r, &data.BaseData, &infraFrame{Page: "list"}, nodes, open)
 	}
 	h.render(w, "infrastructure", data)
 }
@@ -600,27 +627,10 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 			data.KioskTerminals = h.kioskTerminalOptions(ctx, data.KioskTerminalID)
 		}
 	}
-	var effID string
-	_ = h.db.QueryRow(ctx, `SELECT COALESCE((SELECT department_id::text FROM infrastructure WHERE id = $1::uuid), ''),
-		COALESCE((SELECT d.id::text FROM infrastructure_department x JOIN departments d ON d.id = x.department_id WHERE x.infrastructure_id = $1::uuid), ''),
-		COALESCE((SELECT d.name FROM infrastructure_department x JOIN departments d ON d.id = x.department_id WHERE x.infrastructure_id = $1::uuid), '')`, id).
-		Scan(&data.DepartmentID, &effID, &data.EffectiveDept)
-	data.DeptInherited = effID != "" && effID != data.DepartmentID
-	// Verantwortliche/r – eigene oder vom nächsten übergeordneten Element (migrations/127)
-	var respSource string
-	_ = h.db.QueryRow(ctx, `SELECT COALESCE((SELECT responsible_to::text FROM infrastructure WHERE id = $1::uuid), ''),
-		COALESCE(x.responsible_to::text, ''), COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''),
-		COALESCE(x.source_id::text, ''), COALESCE(s.name, '')
-		FROM (SELECT 1) one
-		LEFT JOIN infrastructure_responsible x ON x.infrastructure_id = $1::uuid
-		LEFT JOIN users u ON u.id = x.responsible_to
-		LEFT JOIN infrastructure s ON s.id = x.source_id`, id).
-		Scan(&data.ResponsibleID, &data.EffectiveRespID, &data.EffectiveResp, &respSource, &data.RespFromName)
-	if respSource != "" && respSource != id {
-		data.RespFromID = respSource
-	} else {
-		data.RespFromName = ""
-	}
+	data.DepartmentID, data.EffectiveDept, data.DeptInherited = h.infraEffectiveDept(ctx, id)
+	resp := h.infraEffectiveResp(ctx, id)
+	data.ResponsibleID, data.EffectiveRespID, data.EffectiveResp = resp.OwnID, resp.ID, resp.Name
+	data.RespFromID, data.RespFromName = resp.FromID, resp.FromName
 	if children, err := h.infra.List(ctx, &id, ""); err == nil {
 		for _, c := range children {
 			data.Children = append(data.Children, infraNodeView(c))
@@ -640,6 +650,16 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 			pv := infraNodeView(parent)
 			data.Parent = &pv
 		}
+	}
+	if data.NewFrame {
+		nodes, loadErr := h.infraTreeForErr(r)
+		if loadErr != nil {
+			data.Error = infraErrText(loadErr)
+		}
+		h.attachInfraFrame(r, &data.BaseData, &infraFrame{Page: "detail", ID: id, Name: data.Node.Name,
+			Edit: data.CanEditInfra && h.hasPermRec(r, "infrastructure.edit", "infrastructure", id),
+			Tabs: infraDetailTabs(infraTabFlags{Type: data.Node.Type, CanEdit: data.CanEditInfra, HideMachine: data.HideMachineTabs,
+				HMI: data.HMI.View || data.HMI.Manage || data.HMI.Kiosk, ESPPDH: data.ESPPDHTab, Gauge: data.GaugeTab, Top: data.CompanyTab})}, nodes, id)
 	}
 	t, _ := h.tmpl.Clone()
 	t = bindLang(t, data.Lang)
@@ -947,4 +967,33 @@ func (h *Handler) infraHistoryFields(ctx context.Context, id string) (infraField
 		{"Lieferant", supplier}, {"Servicepartner", service}, {"Kostenstelle", cc}, {"Abteilung", dept}, {"Verantwortlich", resp},
 		{"Kiosk-Terminal", kiosk},
 	}, nil
+}
+
+// infraEffectiveDept: eigene und wirksame Abteilung (ggf. geerbt) einer Anlage.
+func (h *Handler) infraEffectiveDept(ctx context.Context, id string) (own, name string, inherited bool) {
+	var effID string
+	_ = h.db.QueryRow(ctx, `SELECT COALESCE((SELECT department_id::text FROM infrastructure WHERE id = $1::uuid), ''),
+		COALESCE((SELECT d.id::text FROM infrastructure_department x JOIN departments d ON d.id = x.department_id WHERE x.infrastructure_id = $1::uuid), ''),
+		COALESCE((SELECT d.name FROM infrastructure_department x JOIN departments d ON d.id = x.department_id WHERE x.infrastructure_id = $1::uuid), '')`, id).
+		Scan(&own, &effID, &name)
+	return own, name, effID != "" && effID != own
+}
+
+// infraResp: Verantwortliche/r – eigene Angabe, wirksame Person und woher sie geerbt ist.
+type infraResp struct{ OwnID, ID, Name, FromID, FromName string }
+
+func (h *Handler) infraEffectiveResp(ctx context.Context, id string) (x infraResp) {
+	var source, sourceName string
+	_ = h.db.QueryRow(ctx, `SELECT COALESCE((SELECT responsible_to::text FROM infrastructure WHERE id = $1::uuid), ''),
+		COALESCE(x.responsible_to::text, ''), COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''),
+		COALESCE(x.source_id::text, ''), COALESCE(s.name, '')
+		FROM (SELECT 1) one
+		LEFT JOIN infrastructure_responsible x ON x.infrastructure_id = $1::uuid
+		LEFT JOIN users u ON u.id = x.responsible_to
+		LEFT JOIN infrastructure s ON s.id = x.source_id`, id).
+		Scan(&x.OwnID, &x.ID, &x.Name, &source, &sourceName)
+	if source != "" && source != id {
+		x.FromID, x.FromName = source, sourceName
+	}
+	return x
 }
