@@ -201,11 +201,24 @@ func (a *updateAgent) svcClassify(ctx context.Context, ops svcOps, s *svcService
 		s.RefOK = true
 		v := a.svcCodeServerVersion(ctx, ops, c)
 		if v == "" {
-			s.Art, s.Reason = svcArtReportOn, "Die Version von code-server ist unbekannt – das Image nennt sie nicht (Label org.opencontainers.image.version); das PDH startet dafür keinen Container."
+			s.Art, s.Reason = svcArtReportOn, "Die Version von code-server ist unbekannt – weder das Image noch die Programmdatei im Container nennen sie; das PDH führt dafür nichts aus."
 			s.Installed = ""
 			return
 		}
 		s.Ref.Tag, s.Installed, s.ProgVersion, s.Moving = v, v, v, false
+		return
+	}
+	if a.svcBuiltByCompose(ctx, ops, c) {
+		// Selbst gebautes Image: bei keiner Registry zu finden. code-server als Basis erkennt das PDH an seiner
+		// package.json und vergleicht dann mit dem Basis-Image.
+		v := a.svcCodeServerBuiltVersion(ctx, ops, c)
+		if v == "" {
+			s.Reason = svcBuiltReason
+			return
+		}
+		s.Art, s.Script, s.Title = svcArtCompose, svcScriptCodeBuild, "code-server"
+		s.Ref = svcImageRef{Registry: "docker.io", Repo: "codercom/code-server", Tag: v}
+		s.Installed, s.ProgVersion, s.Moving = v, v, false
 		return
 	}
 	if !s.RefOK {
@@ -224,6 +237,37 @@ func (a *updateAgent) svcClassify(ctx context.Context, ops svcOps, s *svcService
 		return
 	}
 	s.Reason = svcReportReason
+}
+
+// svcScriptCodeBuild: Compose-Dienst, dessen eigenes Image auf code-server aufbaut.
+const svcScriptCodeBuild = "codeserver-build"
+
+const svcBuiltReason = "Das Image wird lokal gebaut – dafür gibt es keine Abfrage neuer Versionen."
+
+// svcBuiltByCompose: Das Image trägt die Compose-Labels genau dieses Projekts und Dienstes, wurde also hier gebaut.
+func (a *updateAgent) svcBuiltByCompose(ctx context.Context, ops svcOps, c svcContainer) bool {
+	if c.Project == "" || c.Service == "" || c.ImageID == "" {
+		return false
+	}
+	key := c.ImageID + "|" + c.Project + "|" + c.Service
+	a.svc.verMu.Lock()
+	b, ok := a.svc.builtCache[key]
+	a.svc.verMu.Unlock()
+	if ok {
+		return b
+	}
+	p, s, err := ops.ImageBuiltBy(ctx, c.ImageID)
+	if err != nil {
+		return false // nicht merken: beim nächsten Mal neu fragen
+	}
+	b = p == c.Project && s == c.Service
+	a.svc.verMu.Lock()
+	if a.svc.builtCache == nil {
+		a.svc.builtCache = map[string]bool{}
+	}
+	a.svc.builtCache[key] = b
+	a.svc.verMu.Unlock()
+	return b
 }
 
 // svcHealthBody: Version, die das Programm selbst meldet (Grafana /api/health, Ollama /api/version); "" = unbekannt.
@@ -546,35 +590,63 @@ type svcStatusResp struct {
 // svcVerRetry: ein Fehlschlag beim Lesen der Image-Version wird so lange gemerkt, bevor der Agent noch einmal fragt.
 const svcVerRetry = 10 * time.Minute
 
-// svcCodeServerVersion: die Version von code-server aus den Labels des laufenden Images (nur „docker image inspect“,
-// kein Container wird gestartet oder befragt). Je Image-ID gemerkt; ein Fehlschlag nur svcVerRetry lang. "" = unbekannt.
+// svcCodeServerVersion: die Version des vom PDH angelegten code-server – aus den Labels des laufenden Images, sonst aus
+// der package.json im Container. Es wird nichts gestartet oder ausgeführt. "" = unbekannt.
 func (a *updateAgent) svcCodeServerVersion(ctx context.Context, ops svcOps, c svcContainer) string {
+	return a.svcCachedVersion(ctx, c, "cs:"+svcContainerKey(c), func() (string, error) {
+		v, err := ops.ImageVersion(ctx, c.ImageID)
+		if err == nil && svcFirstVersion(v) != "" {
+			return v, nil
+		}
+		return ops.CodeServerPackage(ctx, c.Name)
+	})
+}
+
+// svcCodeServerBuiltVersion: wie oben für selbst gebaute Images – nur die package.json zählt (ein Versions-Label könnte
+// von einem ganz anderen Basis-Image stammen).
+func (a *updateAgent) svcCodeServerBuiltVersion(ctx context.Context, ops svcOps, c svcContainer) string {
+	return a.svcCachedVersion(ctx, c, "pkg:"+svcContainerKey(c), func() (string, error) { return ops.CodeServerPackage(ctx, c.Name) })
+}
+
+// svcContainerKey: die package.json gehört zum Container, nicht zum Image (zwei Container desselben Images können
+// verschiedene Dateien haben).
+func svcContainerKey(c svcContainer) string { return c.Name + "|" + c.ImageID + "|" + c.StartedAt }
+
+// svcCachedVersion: je Container gemerkt; ein Fehlschlag nur svcVerRetry lang, ein Abbruch der Anfrage gar nicht.
+func (a *updateAgent) svcCachedVersion(ctx context.Context, c svcContainer, key string, read func() (string, error)) string {
 	if c.ImageID == "" {
 		return ""
 	}
 	now := a.now()
 	a.svc.verMu.Lock()
-	e, ok := a.svc.verCache[c.ImageID]
+	e, ok := a.svc.verCache[key]
 	a.svc.verMu.Unlock()
 	if ok && (e.V != "" || now.Sub(e.At) < svcVerRetry) {
 		return e.V
 	}
-	out, err := ops.ImageVersion(ctx, c.ImageID)
+	out, err := read()
 	v := ""
 	if err == nil {
 		v = svcFirstVersion(out)
+	}
+	if v == "" && ctx.Err() != nil {
+		return ""
 	}
 	a.svc.verMu.Lock()
 	if a.svc.verCache == nil {
 		a.svc.verCache = map[string]svcVerEntry{}
 	}
-	a.svc.verCache[c.ImageID] = svcVerEntry{V: v, At: now}
+	a.svc.verCache[key] = svcVerEntry{V: v, At: now}
 	a.svc.verMu.Unlock()
 	return v
 }
 
 func (a *updateAgent) svcView(s svcService, e *svcEntry) svcItemView {
-	v := svcItemView{Key: s.Key, Title: s.Title, Art: s.Art, Reason: s.Reason, Image: s.Ref.String(), Running: s.C.Running,
+	image := s.Ref.String()
+	if s.Script == svcScriptCodeBuild { // anzeigen, was wirklich läuft – verglichen wird mit dem Basis-Image
+		image = s.C.Image + " (selbst gebaut, Basis code-server)"
+	}
+	v := svcItemView{Key: s.Key, Title: s.Title, Art: s.Art, Reason: s.Reason, Image: image, Running: s.C.Running,
 		Installed: s.Installed, ProgVersion: s.ProgVersion, Moving: s.Moving}
 	if !s.RefOK {
 		v.Image = ""

@@ -140,6 +140,11 @@ type svcOps interface {
 	LocalDigest(ctx context.Context, ref string, repo svcImageRef) (string, error)
 	// Version von code-server aus den Labels des Images (nur lesen: kein Container wird gestartet oder befragt)
 	ImageVersion(ctx context.Context, imageID string) (string, error)
+	// Version von code-server aus seiner package.json im Container („docker cp“: nur lesen, nichts wird ausgeführt);
+	// "" = der Container enthält kein code-server
+	CodeServerPackage(ctx context.Context, name string) (string, error)
+	// Compose-Projekt und -Dienst aus den Labels des Images; leer = nicht mit Compose gebaut
+	ImageBuiltBy(ctx context.Context, imageID string) (project, service string, err error)
 	HTTPGet(ctx context.Context, url string) (int, string, error)
 	Ollama(ctx context.Context) (svcOllama, error)
 }
@@ -197,6 +202,7 @@ type svcRuntime struct {
 	statSvcs   []svcService
 	logDay     string
 	verMu      sync.Mutex
+	builtCache map[string]bool // Image-ID|Projekt|Dienst → mit Compose gebaut
 	verCache   map[string]svcVerEntry // Image-ID → Version (code-server); Fehlschläge nur kurz gemerkt
 }
 

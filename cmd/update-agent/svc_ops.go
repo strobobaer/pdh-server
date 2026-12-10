@@ -47,6 +47,7 @@ func svcMask(s string) string { return svcSecretRe.ReplaceAllString(s, "${1}***"
 func (s svcShell) out(ctx context.Context, script string, env map[string]string, stdin []byte) (string, error) {
 	cmd := s.cmd(ctx, script, env, stdin)
 	cmd.Stderr = io.Discard
+	cmd.WaitDelay = 5 * time.Second // ein Kindprozess, der die Ausgabe offen hält, blockiert nicht endlos
 	b, err := cmd.Output()
 	if err != nil {
 		code := -1
@@ -211,6 +212,50 @@ func (s svcShell) ImageVersion(ctx context.Context, imageID string) (string, err
 		return "", nil
 	}
 	return svcFirstVersion(firstNonEmptyStr(l["org.opencontainers.image.version"], l["version"])), nil
+}
+
+// CodeServerPackage liest /usr/lib/code-server/package.json aus dem Container, ohne etwas darin auszuführen. Die Datei
+// stammt aus dem Container und gilt als fremd: Länge begrenzt, nur Name und Version werden ausgewertet.
+func (s svcShell) CodeServerPackage(ctx context.Context, name string) (string, error) {
+	if !svcNameRe.MatchString(name) {
+		return "", svcFixed("Ungültiger Containername")
+	}
+	cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	out, err := s.out(cctx, `timeout -s KILL 12 docker cp "$SVC_C:/usr/lib/code-server/package.json" - 2>/dev/null | tar -xOf - 2>/dev/null | head -c 65536`, map[string]string{"SVC_C": name}, nil)
+	if err != nil {
+		return "", err
+	}
+	return svcParseCodeServerPackage(out), nil
+}
+
+// svcParseCodeServerPackage: Version nur, wenn die Datei wirklich die von code-server ist.
+func svcParseCodeServerPackage(s string) string {
+	var p struct {
+		Name    string `json:"name"`
+		Version string `json:"version"`
+	}
+	if json.Unmarshal([]byte(strings.TrimSpace(s)), &p) != nil || p.Name != "code-server" || !svcVerStrictRe.MatchString(p.Version) {
+		return ""
+	}
+	return p.Version
+}
+
+// ImageBuiltBy: Compose-Projekt und -Dienst, mit denen das Image gebaut wurde – nur selbst gebaute Images tragen diese
+// Labels am Image (geladene Images nicht).
+func (s svcShell) ImageBuiltBy(ctx context.Context, imageID string) (string, string, error) {
+	if !svcImageIDRe.MatchString(imageID) {
+		return "", "", svcFixed("Ungültige Image-Kennung")
+	}
+	out, err := s.out(ctx, `docker image inspect --format '{{json .Config.Labels}}' -- "$SVC_ID"`, map[string]string{"SVC_ID": imageID}, nil)
+	if err != nil {
+		return "", "", err
+	}
+	var l map[string]string
+	if json.Unmarshal([]byte(strings.TrimSpace(out)), &l) != nil {
+		return "", "", nil
+	}
+	return l["com.docker.compose.project"], l["com.docker.compose.service"], nil
 }
 
 func (s svcShell) HTTPGet(ctx context.Context, url string) (int, string, error) {

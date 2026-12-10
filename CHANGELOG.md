@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.148] – 2026-12-10
+
+### Neu
+
+- Ein selbst gebauter code-server (Docker Compose mit eigener Dockerfile) wird erkannt: Das PDH zeigt die laufende und die neueste Version und den Befehl zum Neubauen.
+
+### Behoben
+
+- Andere selbst gebaute Compose-Dienste stehen als „lokal gebaut“ in der Update-Karte statt mit einer fehlgeschlagenen Prüfung.
+
 ## [0.82.147] – 2026-12-09
 
 ### Behoben

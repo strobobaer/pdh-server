@@ -124,6 +124,19 @@ func (a *updateAgent) svcSteps(s svcService, target string) ([]svcCmdStep, strin
 		cmp := "sudo docker compose -p " + q.arg(c.Project) + " --project-directory " + q.q(c.WorkingDir) + composeFiles(q, c)
 		base := "cd " + q.q(c.WorkingDir) + " && " + cmp
 		svc := q.arg(c.Service)
+		if s.Script == svcScriptCodeBuild {
+			if moving || !svcVerStrictRe.MatchString(target) {
+				return nil, svcCmdUnsafe
+			}
+			steps = []svcCmdStep{
+				{Label: "Zuerst: Dockerfile ansehen", Manual: true,
+					Text: "Der Dienst muss in der Compose-Datei noch mit ‚build:‘ gebaut werden – steht dort inzwischen nur ‚image:‘, nimm diese Befehle nicht. Steht in der Dockerfile des Dienstes eine feste Version (‚FROM codercom/code-server:x.y.z‘), trage dort ‚" + target + "‘ ein – sonst bleibt die alte. Steht dort ‚:latest‘ oder kein Tag, ist nichts zu tun. Installiert die Dockerfile code-server selbst mit einem RUN-Befehl, hänge beim Bauen ‚--no-cache‘ an."},
+				{Label: "code-server neu bauen und Dienst neu starten", Cmd: base + " build --pull -- " + svc + " && " + cmp + " up -d --no-deps -- " + svc,
+					Text: svcComposeHint + " Das Image wird aus der Dockerfile des Dienstes neu gebaut; „--pull“ holt dabei das neueste Basis-Image. Welche Version dabei herauskommt, bestimmt die Dockerfile – prüfe sie danach. Der Neustart folgt nur, wenn das Bauen gelungen ist."},
+				{Label: "Prüfen: Version muss " + target + " sein", Cmd: base + " exec -T " + svc + " code-server --version", Optional: true},
+			}
+			break
+		}
 		pull := svcCmdStep{Label: "Neues Image laden und Dienst neu starten", Cmd: base + " pull -- " + svc + " && " + cmp + " up -d --no-deps -- " + svc}
 		pull.Text = svcComposeHint
 		if moving {
