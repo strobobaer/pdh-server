@@ -30,7 +30,7 @@ func TestKVPNewFrameTree(t *testing.T) {
 		t.Fatalf("Liste: %d", w.Code)
 	}
 	for _, want := range []string{"wt-main", "KVTFREMD" + e.sfx, "KVTEIGEN" + e.sfx, "Ohne Anlage",
-		`data-wa-brief="/kvp/` + other + `/brief"`, `data-tab="dashboard"`} {
+		`data-wa-brief="/kvp/` + other + `/brief?q=`, `data-list-cols="kvp"`, `data-tab="dashboard"`} {
 		if want == `data-tab="dashboard"` {
 			if strings.Contains(body, want) {
 				t.Errorf("Liste: Reiterleiste noch auf der Seite")
@@ -69,6 +69,11 @@ func TestKVPNewFrameTree(t *testing.T) {
 	}
 	if w := e.do(e.h.KVPBriefWeb, "GET", "/kvp/"+other+"/brief", own, map[string]string{"id": other}, nil); w.Code != http.StatusForbidden {
 		t.Errorf("fremde Kurzansicht: %d", w.Code)
+	}
+
+	filtered := e.do(e.h.KVPBriefWeb, "GET", "/kvp/"+mine+"/brief?q="+e.sfx, own, map[string]string{"id": mine}, nil).Body.String()
+	if !strings.Contains(filtered, "/kvp/"+mine+"?q="+e.sfx) {
+		t.Errorf("Kurzansicht: Band verliert den Filter")
 	}
 
 	detail := e.do(e.h.KVPDetailPage, "GET", "/kvp/"+mine+"?q="+e.sfx, own, map[string]string{"id": mine}, nil)

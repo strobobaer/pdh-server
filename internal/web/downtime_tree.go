@@ -213,18 +213,15 @@ type downtimeTreeInput struct {
 }
 
 // buildDowntimeTree: der Baum der Stillstände ohne Datenbank. Knoten und Wurzel bleiben in der
-// Auswertung (sie filtern sie), ein Blatt führt immer in die Liste.
+// Auswertung (sie filtern sie). Blätter, Status-Filter und Suche führen immer in die Liste – die
+// Auswertung kennt Status und Suche nicht.
 func buildDowntimeTree(in downtimeTreeInput) treeView {
 	q := in.Query
 	link := func(extra ...string) string { return downtimeLink(q, in.Report, extra...) }
-	tab := "list"
-	if in.Report {
-		tab = "report"
-	}
 	v := treeView{Kind: downtimeTreeKind, Base: "/downtime", Plural: tr(in.Lang, "Stillstände"), Q: strings.TrimSpace(q.Get("q")),
 		ListURL: link("infra", ""), RootLabel: tr(in.Lang, "Alle Anlagen"), RootIcon: recordIcon("downtime"),
 		TreeLabel: tr(in.Lang, "Stillstände"), Infra: in.Node, Selected: in.SelID, Chip: in.Status,
-		Hidden: []treeParam{{"tab", tab}, {"days", q.Get("days")}, {"work", q.Get("work")}, {"infra", in.Node},
+		Hidden: []treeParam{{"tab", "list"}, {"days", q.Get("days")}, {"work", q.Get("work")}, {"infra", in.Node},
 			{"status", in.Status}, {"gruppe", q.Get("gruppe")}}}
 	for _, c := range []struct{ key, label string }{{"", "Alle"}, {"laufend", "Laufend"}, {"beendet", "Beendet"}} {
 		n := 0
@@ -233,7 +230,7 @@ func buildDowntimeTree(in downtimeTreeInput) treeView {
 				n++
 			}
 		}
-		v.Chips = append(v.Chips, workChip{Key: c.key, Label: tr(in.Lang, c.label), URL: link("status", c.key), Count: n, Active: c.key == in.Status})
+		v.Chips = append(v.Chips, workChip{Key: c.key, Label: tr(in.Lang, c.label), URL: downtimeLink(q, false, "status", c.key), Count: n, Active: c.key == in.Status})
 	}
 	leaves := map[string][]treeLeaf{}
 	var none []treeLeaf

@@ -3456,6 +3456,7 @@
 "Archivfrist": "Arşiv süresi",
 "Die Stillstände konnten nicht geladen werden.": "Duruşlar yüklenemedi.",
 "Gezeigt werden nur die neuesten Stillstände – bitte den Zeitraum oder die Anlage eingrenzen.": "Yalnızca en yeni duruşlar gösteriliyor – lütfen dönemi veya tesisi daraltın.",
+"Status und Suche wirken nur auf Liste und Baum. Die Auswertung zählt alle Stillstände.": "Durum ve arama yalnızca liste ve ağaç için geçerlidir. Değerlendirme tüm duruşları sayar.",
 "Zeitbasis": "Zaman tabanı",
 "Zeitbasis: nur Stillstand innerhalb der Arbeitszeit (Reiter Arbeitszeiten an der Anlage) oder die ganze Zeit": "Zaman tabanı: yalnızca çalışma saatleri içindeki duruş (tesisteki Çalışma saatleri sekmesi) veya tüm süre",
 "Gesamte Zeit (Rohsummen)": "Tüm süre (ham toplamlar)",

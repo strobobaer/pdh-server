@@ -61,6 +61,11 @@ func kvpDetailURL(id string, q url.Values, extra ...string) string {
 	return labLink("/kvp/"+url.PathEscape(id), q, kvpFilterKeys, extra...)
 }
 
+// kvpBriefURL: Kurzansicht mit den bleibenden Filtern – ihr Menüband führt sie zur Detailseite weiter.
+func kvpBriefURL(id string, q url.Values) string {
+	return kvpDetailURL(id, nil) + "/brief" + strings.TrimPrefix(labLink("/", q, kvpFilterKeys), "/")
+}
+
 // kvpKeepFilters ergänzt im Ziel einer Weiterleitung die Filter der Seite, von der das Formular kam
 // (gleicher Server, KVP-Seite) – so gehen sie beim Speichern nicht verloren.
 func kvpKeepFilters(r *http.Request, target string) string {

@@ -61,6 +61,11 @@ func (f *projectFrame) DetailURL(id string, extra ...string) string {
 	return labLink("/projects/"+url.PathEscape(id), f.Query, projectFilterKeys, extra...)
 }
 
+// BriefURL: Kurzansicht mit den bleibenden Filtern – ihr Menüband führt sie zur Detailseite weiter.
+func (f *projectFrame) BriefURL(id string) string {
+	return "/projects/" + url.PathEscape(id) + "/brief" + strings.TrimPrefix(labLink("/", f.Query, projectFilterKeys), "/")
+}
+
 // ResetURL: Liste ohne Knoten, Suche und Kategorie.
 func (f *projectFrame) ResetURL() string {
 	return labLink("/projects", f.Query, []string{"status", "gruppe"})
@@ -193,8 +198,14 @@ func (h *Handler) projectActsFor(r *http.Request, lang, id string) projectActs {
 	if gatePermOK("tasks.edit", func(p string) bool { return h.hasPerm(r, p) }) {
 		a.Task = ok
 	}
-	if h.hasPermRec(r, "projects.edit", "project", id) {
-		a.Infra, a.Assign = ok, ok
+	edit := h.hasPermRec(r, "projects.edit", "project", id)
+	if edit {
+		a.Infra = ok
+	}
+	// Beteiligte ändern dürfen wie im Gate auch Verantwortliche, Zugewiesene, Anlegende und Gruppe.
+	u := getUser(r)
+	if edit || (u != nil && h.recordInvolved(r.Context(), u.ID, "project", id)) {
+		a.Assign = ok
 		if h.projectPeopleLocked(r, id) {
 			a.Assign = workAct{Why: tr(lang, msgProjectPeopleLocked)}
 		}
@@ -224,8 +235,9 @@ func (h *Handler) attachProjectDetail(r *http.Request, b *BaseData, id string) {
 		q := r.URL.Query()
 		set, err := h.projectsShown(r, q.Get("status"))
 		var views []ProjectView
+		tags := h.categoryFilterIDs(r, "project") // wie die Liste (?tag=)
 		for _, p := range set.shown {
-			if projectMatches(p, strings.TrimSpace(q.Get("q"))) {
+			if (tags == nil || tags[p.ID]) && projectMatches(p, strings.TrimSpace(q.Get("q"))) {
 				views = append(views, p)
 			}
 		}

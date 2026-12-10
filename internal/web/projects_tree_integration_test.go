@@ -32,7 +32,7 @@ func TestProjectNewFrameTree(t *testing.T) {
 		t.Fatalf("Liste: %d", w.Code)
 	}
 	for _, want := range []string{"wt-main", "PRTFREMD" + e.sfx, "PRTEIGEN" + e.sfx, "Ohne Anlage",
-		`data-wa-brief="/projects/` + other + `/brief"`, "/tasks?view=archive"} {
+		`data-wa-brief="/projects/` + other + `/brief?q=`, "/tasks?view=archive", `data-list-cols="projekte"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("Liste ohne %q", want)
 		}
@@ -69,5 +69,25 @@ func TestProjectNewFrameTree(t *testing.T) {
 	}
 	if strings.Contains(dbody, "PRTFREMD"+e.sfx) {
 		t.Errorf("Detail: fremdes Projekt im Baum")
+	}
+
+	// Beteiligte ändern: auch ohne projects.edit, wer am Projekt beteiligt ist – sonst niemand
+	filtered := e.do(e.h.ProjectBriefWeb, "GET", "/projects/"+mine+"/brief?q="+q, own, map[string]string{"id": mine}, nil).Body.String()
+	for _, want := range []string{"#project-people-card", "q=" + q} {
+		if !strings.Contains(filtered, want) {
+			t.Errorf("Kurzansicht der beteiligten Person ohne %q", want)
+		}
+	}
+	if strings.Contains(e.do(e.h.ProjectBriefWeb, "GET", "/projects/"+mine+"/brief", viewer, map[string]string{"id": mine}, nil).Body.String(), "#project-people-card") {
+		t.Error("Beteiligte ändern ohne Recht und ohne Beteiligung")
+	}
+
+	// Detailseite: der Baum folgt dem Kategorie-Filter wie die Liste
+	leaf := `data-wt-leaf="` + other + `"`
+	for target, want := range map[string]bool{"/projects/" + mine: true, "/projects/" + mine + "?tag=00000000-0000-0000-0000-000000000001": false} {
+		got := e.do(e.h.ProjectDetail, "GET", target, viewer, map[string]string{"id": mine}, nil).Body.String()
+		if strings.Contains(got, leaf) != want {
+			t.Errorf("%s: Blatt im Baum = %v erwartet", target, want)
+		}
 	}
 }

@@ -40,10 +40,10 @@
   </form>
   <div class="card" style="padding:0">
     <table>
-      <thead>{{template "kvp-head" .}}</thead>
+      <thead>{{template "kvp-head" false}}</thead>
       <tbody>
       {{range .Ideas}}
-      <tr data-rx data-rx-title="{{.Code}} {{.Title}}" data-rx-view="/kvp/{{.ID}}" data-rx-edit="/kvp/{{.ID}}">{{template "kvp-cells" .}}</tr>
+      <tr data-rx data-rx-title="{{.Code}} {{.Title}}" data-rx-view="/kvp/{{.ID}}" data-rx-edit="/kvp/{{.ID}}">{{template "kvp-cells" (dict "K" . "Cols" false)}}</tr>
       {{else}}
       {{template "kvp-empty" $d}}
       {{end}}
@@ -135,19 +135,19 @@
 
 {{define "kvp-onlymine"}}{{if .OnlyMine}}<p class="rec-sub" style="margin-bottom:8px">{{t "Hier siehst du deine Vorschläge – eingereicht, im Team oder als Verantwortliche/r. Alle Vorschläge sieht, wer das Recht „KVP: alle Vorschläge ansehen“ hat."}}</p>{{end}}{{end}}
 {{define "kvp-chips"}}{{range .Chips}}<a class="kvp-chip{{if .Active}} on{{end}}" href="{{.URL}}"><i class="ti {{.Icon}}"></i> {{.Label}} <b>{{.Count}}</b></a>{{end}}{{end}}
-{{define "kvp-head"}}<tr><th>Vorschlag</th><th>Ideengeber</th><th>Status</th><th>Bewertung</th><th>Einsparung/Jahr</th><th>Eingereicht</th></tr>{{end}}
-{{define "kvp-cells"}}
+{{define "kvp-head"}}<tr><th>Vorschlag</th><th{{if .}} data-col="ideengeber"{{end}}>Ideengeber</th><th{{if .}} data-col="status"{{end}}>Status</th><th{{if .}} data-col="bewertung"{{end}}>Bewertung</th><th{{if .}} data-col="einsparung"{{end}}>Einsparung/Jahr</th><th{{if .}} data-col="eingereicht"{{end}}>Eingereicht</th></tr>{{end}}
+{{define "kvp-cells"}}{{$cols := .Cols}}{{with .K}}
         <td><div>
           <div style="font-weight:500"><span class="rec-sub">{{.Code}}</span> {{.Title}}</div>
           <div style="font-size:11px;color:var(--muted)"><i class="ti {{.CategoryIcon}}"></i> {{.CategoryLabel}}{{if .InfraName}} · <span style="color:var(--accent)">{{.InfraName}}</span>{{end}}</div></div></td>
-        <td style="font-size:12px">{{.MemberNames}}</td>
-        <td><span class="badge {{.StatusClass}}">{{.StatusLabel}}</span>
+        <td style="font-size:12px"{{if $cols}} data-col="ideengeber"{{end}}>{{.MemberNames}}</td>
+        <td{{if $cols}} data-col="status"{{end}}><span class="badge {{.StatusClass}}">{{.StatusLabel}}</span>
           {{if .FeedbackOverdue}}<div style="font-size:10.5px;color:var(--red)">Rückmeldung überfällig</div>{{else if .DueOverdue}}<div style="font-size:10.5px;color:var(--red)">Termin überschritten</div>{{end}}
           {{if .InPDCA}}{{if .ActionsTotal}}<div class="rec-sub">{{.ActionsDone}}/{{.ActionsTotal}} Maßnahmen</div>{{end}}{{end}}</td>
-        <td><span class="badge {{.QuadrantClass}}">{{.QuadrantLabel}}</span></td>
-        <td style="font-size:12px">{{if eq .Status "done"}}{{.ActualSavingsLabel}}{{else}}{{.EstSavingsLabel}}{{end}}</td>
-        <td style="font-size:11px;color:var(--muted)">{{.CreatedDate}}</td>
-{{end}}
+        <td{{if $cols}} data-col="bewertung"{{end}}><span class="badge {{.QuadrantClass}}">{{.QuadrantLabel}}</span></td>
+        <td style="font-size:12px"{{if $cols}} data-col="einsparung"{{end}}>{{if eq .Status "done"}}{{.ActualSavingsLabel}}{{else}}{{.EstSavingsLabel}}{{end}}</td>
+        <td style="font-size:11px;color:var(--muted)"{{if $cols}} data-col="eingereicht"{{end}}>{{.CreatedDate}}</td>
+{{end}}{{end}}
 {{define "kvp-empty"}}<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:24px">{{if .LoadError}}{{t .LoadError}}{{else}}Keine Vorschläge für diesen Filter – <a href="#" onclick="pdhKVP();return false" style="color:var(--accent)">jetzt eine Idee einreichen</a>{{end}}</td></tr>{{end}}
 
 {{define "kvp-boardcols"}}{{$d := .}}
@@ -243,9 +243,10 @@
   {{if .Filter.Query}}<span class="badge b-gray">{{t "Suche"}}: {{.Filter.Query}}</span>{{end}}
   {{if or .Node .Filter.Query .Filter.Category}}<a href="{{.ResetURL}}" style="color:var(--accent)">{{t "Filter zurücksetzen"}}</a>{{end}}
 </form>
+<div class="lb-tools"></div>{{/* Anker für das Spaltenfenster (pdh-list.js) */}}
 <div class="card" style="padding:0;overflow-x:auto">
-  <table>
-    <thead>{{template "kvp-head" .}}</thead>
+  <table data-list-cols="kvp">
+    <thead>{{template "kvp-head" true}}</thead>
     <tbody>
     {{if .Groups}}{{range .Groups}}
     <tr class="lb-ghead"><td colspan="6" style="padding-left:calc(var(--sp-3) + {{.Pad}}px)">{{if .URL}}<a href="{{.URL}}">{{if .Path}}{{.Path}}{{else}}{{.Label}}{{end}}</a>{{else}}{{t .Label}}{{end}} <span class="rec-sub">{{.Count}}</span></td></tr>
@@ -258,4 +259,4 @@
 {{end}}
 {{end}}
 
-{{define "kvp-row"}}<tr data-wa-row="{{.K.ID}}" data-wa-brief="/kvp/{{.K.ID}}/brief" data-wa-detail="{{kvpDetailURL .K.ID .Q}}" tabindex="0" aria-expanded="false">{{template "kvp-cells" .K}}</tr>{{end}}
+{{define "kvp-row"}}<tr data-wa-row="{{.K.ID}}" data-wa-brief="{{kvpBriefURL .K.ID .Q}}" data-wa-detail="{{kvpDetailURL .K.ID .Q}}" tabindex="0" aria-expanded="false">{{template "kvp-cells" (dict "K" .K "Cols" true)}}</tr>{{end}}

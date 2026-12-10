@@ -74,11 +74,13 @@
   {{if or .NodeText .Q .Status}}<a href="{{.ResetURL}}" style="color:var(--accent)">{{t "Filter zurücksetzen"}}</a>{{end}}
   <noscript><button class="btn btn-small" type="submit">{{t "Anzeigen"}}</button></noscript>
 </form>
+{{if and $report (or .Status .Q)}}<p class="rec-sub" style="margin-bottom:10px"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t "Status und Suche wirken nur auf Liste und Baum. Die Auswertung zählt alle Stillstände."}}</p>{{end}}
 {{if $report}}{{template "dt-report" .}}
 {{else}}
+<div class="lb-tools"></div>{{/* Anker für das Spaltenfenster (pdh-list.js) */}}
 <div class="card" style="padding:0;overflow-x:auto">
-  <table class="table">
-    <thead><tr><th>{{t "Beginn"}}</th><th>{{t "Grund"}}</th><th>{{t "Anlage"}}</th><th>{{t "Dauer"}}</th><th>{{t "Status"}}</th></tr></thead>
+  <table class="table" data-list-cols="stillstaende">
+    <thead><tr><th data-col="beginn">{{t "Beginn"}}</th><th>{{t "Grund"}}</th><th data-col="anlage">{{t "Anlage"}}</th><th data-col="dauer">{{t "Dauer"}}</th><th data-col="status">{{t "Status"}}</th></tr></thead>
     <tbody>
     {{if .Groups}}{{range .Groups}}
     <tr class="lb-ghead"><td colspan="5" style="padding-left:calc(var(--sp-3) + {{.Pad}}px)">{{if .URL}}<a href="{{.URL}}">{{if .Path}}{{.Path}}{{else}}{{.Label}}{{end}}</a>{{else}}{{t .Label}}{{end}}<span class="lb-count">{{.Count}}</span>{{with .Sum}}<span class="lb-sum">{{.}}</span>{{end}}</td></tr>
@@ -92,6 +94,6 @@
 {{end}}
 
 {{define "downtime-row"}}<tr data-wa-row="{{.ID}}" data-wa-brief="/downtime/{{.ID}}/brief" tabindex="0" aria-expanded="false">
-  <td style="white-space:nowrap">{{.StartText}}</td><td><b>{{.Reason}}</b></td><td>{{.InfraPath}}</td><td style="white-space:nowrap">{{.Duration}}</td><td><span class="badge {{.StateClass}}">{{t .StateKey}}</span></td></tr>{{end}}
+  <td data-col="beginn" style="white-space:nowrap">{{.StartText}}</td><td><b>{{.Reason}}</b></td><td data-col="anlage">{{.InfraPath}}</td><td data-col="dauer" style="white-space:nowrap">{{.Duration}}</td><td data-col="status"><span class="badge {{.StateClass}}">{{t .StateKey}}</span></td></tr>{{end}}
 
 {{define "scripts"}}{{if .Downtime}}{{template "work-style"}}{{end}}{{end}}

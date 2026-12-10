@@ -54,6 +54,12 @@ func TestDowntimeNewFrameTree(t *testing.T) {
 			t.Errorf("%s: eigener Stillstand fehlt", target)
 		}
 	}
+	if body := e.do(e.h.DowntimePage, "GET", "/downtime", viewer, nil, nil).Body.String(); !strings.Contains(body, `data-list-cols="stillstaende"`) {
+		t.Errorf("Liste ohne Spaltenwahl")
+	}
+	if body := e.do(e.h.DowntimePage, "GET", "/downtime?tab=report&status=beendet", viewer, nil, nil).Body.String(); !strings.Contains(body, "Status und Suche wirken nur") {
+		t.Errorf("Auswertung ohne Hinweis zu Status und Suche")
+	}
 	brief := e.do(e.h.DowntimeBriefWeb, "GET", "/downtime/"+own+"/brief", viewer, map[string]string{"id": own}, nil)
 	for _, want := range []string{`data-wa-brief-for="` + own + `"`, "wa-brief-ribbon", "DTEIGEN" + e.sfx} {
 		if !strings.Contains(brief.Body.String(), want) {

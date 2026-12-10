@@ -3456,6 +3456,7 @@
 "Archivfrist": "Archive period",
 "Die Stillstände konnten nicht geladen werden.": "The downtimes could not be loaded.",
 "Gezeigt werden nur die neuesten Stillstände – bitte den Zeitraum oder die Anlage eingrenzen.": "Only the latest downtimes are shown – please narrow the period or the asset.",
+"Status und Suche wirken nur auf Liste und Baum. Die Auswertung zählt alle Stillstände.": "Status and search only apply to the list and the tree. The analysis counts all downtimes.",
 "Zeitbasis": "Time basis",
 "Zeitbasis: nur Stillstand innerhalb der Arbeitszeit (Reiter Arbeitszeiten an der Anlage) oder die ganze Zeit": "Time basis: only downtime within working hours (tab Working hours on the asset) or the whole time",
 "Gesamte Zeit (Rohsummen)": "Whole time (raw totals)",

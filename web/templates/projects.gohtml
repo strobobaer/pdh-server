@@ -117,25 +117,26 @@ async function submitProjectForm(form){
   {{with $f.Query.Get "q"}}<span class="badge b-gray">{{t "Suche"}}: {{.}}</span>{{end}}
   <a href="{{$f.ResetURL}}" style="color:var(--accent)">{{t "Filter zurücksetzen"}}</a>
 </p>{{end}}
+<div class="lb-tools"></div>{{/* Anker für das Spaltenfenster (pdh-list.js) */}}
 <div class="card" style="padding:0;overflow-x:auto">
-  <table>
-    <thead><tr><th>{{t "Projekt"}}</th><th>{{t "Status"}}</th><th>{{t "Zeitraum"}}</th><th>{{t "Verantwortlich"}}</th><th>{{t "Aufgaben"}}</th><th>{{t "Nächster Termin"}}</th></tr></thead>
+  <table data-list-cols="projekte">
+    <thead><tr><th>{{t "Projekt"}}</th><th data-col="status">{{t "Status"}}</th><th data-col="zeitraum">{{t "Zeitraum"}}</th><th data-col="verantwortlich">{{t "Verantwortlich"}}</th><th data-col="aufgaben">{{t "Aufgaben"}}</th><th data-col="termin">{{t "Nächster Termin"}}</th></tr></thead>
     <tbody>
     {{if $f.Groups}}{{range $f.Groups}}
     <tr class="lb-ghead"><td colspan="6" style="padding-left:calc(var(--sp-3) + {{.Pad}}px)">{{if .URL}}<a href="{{.URL}}">{{if .Path}}{{.Path}}{{else}}{{.Label}}{{end}}</a>{{else}}{{t .Label}}{{end}} <span class="rec-sub">{{.Count}}</span></td></tr>
-    {{range .Items}}{{template "project-row" (dict "P" . "URL" ($f.DetailURL .ID))}}{{end}}
-    {{end}}{{else}}{{range $d.Projects}}{{template "project-row" (dict "P" . "URL" ($f.DetailURL .ID))}}{{end}}{{end}}
+    {{range .Items}}{{template "project-row" (dict "P" . "URL" ($f.DetailURL .ID) "Brief" ($f.BriefURL .ID))}}{{end}}
+    {{end}}{{else}}{{range $d.Projects}}{{template "project-row" (dict "P" . "URL" ($f.DetailURL .ID) "Brief" ($f.BriefURL .ID))}}{{end}}{{end}}
     {{if and (not $d.Projects) (not $f.LoadError)}}<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:var(--sp-5)">{{t "Keine Projekte für diesen Filter."}}</td></tr>{{end}}
     </tbody>
   </table>
 </div>
 {{end}}
 
-{{define "project-row"}}<tr data-wa-row="{{.P.ID}}" data-wa-brief="/projects/{{.P.ID}}/brief" data-wa-detail="{{.URL}}" tabindex="0" aria-expanded="false">
+{{define "project-row"}}<tr data-wa-row="{{.P.ID}}" data-wa-brief="{{.Brief}}" data-wa-detail="{{.URL}}" tabindex="0" aria-expanded="false">
   <td><a class="wa-title-link" href="{{.URL}}" style="font-weight:500">{{.P.Name}}</a>{{with .P.InfraName}}<div class="rec-sub"><i class="ti ti-building-factory-2"></i> {{.}}</div>{{end}}</td>
-  <td><span class="badge {{.P.StatusClass}}">{{t .P.StatusLabel}}</span></td>
-  <td>{{if or .P.StartDate .P.EndDate}}{{.P.StartDate}} – {{.P.EndDate}}{{else}}–{{end}}</td>
-  <td>{{if .P.ResponsibleName}}{{.P.ResponsibleName}}{{else}}–{{end}}</td>
-  <td>{{.P.TasksDone}}/{{.P.TaskCount}}{{if .P.TasksOverdue}} <span class="mt-red"><i class="ti ti-alert-triangle"></i> {{.P.TasksOverdue}}</span>{{end}}</td>
-  <td{{if .P.NextOverdue}} class="mt-red"{{end}}>{{if .P.NextDue}}{{.P.NextDue}}{{else}}–{{end}}</td>
+  <td data-col="status"><span class="badge {{.P.StatusClass}}">{{t .P.StatusLabel}}</span></td>
+  <td data-col="zeitraum">{{if or .P.StartDate .P.EndDate}}{{.P.StartDate}} – {{.P.EndDate}}{{else}}–{{end}}</td>
+  <td data-col="verantwortlich">{{if .P.ResponsibleName}}{{.P.ResponsibleName}}{{else}}–{{end}}</td>
+  <td data-col="aufgaben">{{.P.TasksDone}}/{{.P.TaskCount}}{{if .P.TasksOverdue}} <span class="mt-red"><i class="ti ti-alert-triangle"></i> {{.P.TasksOverdue}}</span>{{end}}</td>
+  <td data-col="termin"{{if .P.NextOverdue}} class="mt-red"{{end}}>{{if .P.NextDue}}{{.P.NextDue}}{{else}}–{{end}}</td>
 </tr>{{end}}

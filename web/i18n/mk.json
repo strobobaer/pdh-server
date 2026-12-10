@@ -3456,6 +3456,7 @@
 "Archivfrist": "Рок за архивирање",
 "Die Stillstände konnten nicht geladen werden.": "Застоите не можеа да се вчитаат.",
 "Gezeigt werden nur die neuesten Stillstände – bitte den Zeitraum oder die Anlage eingrenzen.": "Прикажани се само најновите застои – стеснете го периодот или постројката.",
+"Status und Suche wirken nur auf Liste und Baum. Die Auswertung zählt alle Stillstände.": "Статусот и пребарувањето важат само за листата и дрвото. Анализата ги брои сите застои.",
 "Zeitbasis": "Временска основа",
 "Zeitbasis: nur Stillstand innerhalb der Arbeitszeit (Reiter Arbeitszeiten an der Anlage) oder die ganze Zeit": "Временска основа: само застој во работно време (јазиче Работно време кај постројката) или целото време",
 "Gesamte Zeit (Rohsummen)": "Целото време (сурови збирови)",

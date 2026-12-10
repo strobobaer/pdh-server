@@ -3456,6 +3456,7 @@
 "Archivfrist": "Termen de arhivare",
 "Die Stillstände konnten nicht geladen werden.": "Opririle nu au putut fi încărcate.",
 "Gezeigt werden nur die neuesten Stillstände – bitte den Zeitraum oder die Anlage eingrenzen.": "Sunt afișate doar cele mai recente opriri – restrângeți perioada sau instalația.",
+"Status und Suche wirken nur auf Liste und Baum. Die Auswertung zählt alle Stillstände.": "Starea și căutarea se aplică doar listei și arborelui. Analiza numără toate opririle.",
 "Zeitbasis": "Bază de timp",
 "Zeitbasis: nur Stillstand innerhalb der Arbeitszeit (Reiter Arbeitszeiten an der Anlage) oder die ganze Zeit": "Bază de timp: doar oprirea din timpul de lucru (fila Program de lucru a instalației) sau tot timpul",
 "Gesamte Zeit (Rohsummen)": "Tot timpul (sume brute)",
