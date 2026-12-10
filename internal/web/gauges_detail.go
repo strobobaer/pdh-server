@@ -90,7 +90,8 @@ type GaugeDetailData struct {
 	MayTicket    bool   // Knopf „Ticket anlegen“ zeigen
 	Today        string
 	ResultKeys   []partnerOption
-	Form         url.Values // Eingaben nach einem Fehler
+	Form         url.Values // Eingaben nach einem Fehler (gauges_draft.go)
+	HeadName     string     // gespeicherte Bezeichnung für die Überschrift
 }
 
 // Language: für Fragmente (renderFragment).
@@ -298,6 +299,7 @@ func (h *Handler) GaugeNewPage(w http.ResponseWriter, r *http.Request) {
 	d.G = gaugeRec{IntervalMonths: 12, LeadDays: 30, Active: true, Status: "available"}
 	d.Msg, d.Err = r.URL.Query().Get("msg"), r.URL.Query().Get("fehler")
 	h.gaugeFormOptions(r, &d)
+	h.gaugeApplyDraft(r, &d, "")
 	h.render(w, "gauge_detail", d)
 }
 
@@ -331,7 +333,9 @@ func (h *Handler) GaugePage(w http.ResponseWriter, r *http.Request) {
 	default:
 		d.Tab = "overview"
 	}
+	d.HeadName = g.Name
 	d.Brief = h.gaugeBriefBase(r, g)
+	d.Brief.OnDetail = true // "Öffnen" führte auf dieselbe Seite
 	if d.Tab == "master" && !d.Brief.CanEdit { // Stammdaten nur mit gauges.edit an diesem Messmittel
 		d.Tab = "overview"
 	}
@@ -341,6 +345,7 @@ func (h *Handler) GaugePage(w http.ResponseWriter, r *http.Request) {
 	switch d.Tab {
 	case "master":
 		h.gaugeFormOptions(r, &d)
+		h.gaugeApplyDraft(r, &d, id)
 	case "calib", "docs", "history":
 		d.Calibrations = h.gaugeCalibrations(ctx, id, 0) // einmal, mit allen Scheinen
 		for _, c := range d.Calibrations {
@@ -572,13 +577,17 @@ func gaugeFormFrom(r *http.Request) (gaugeForm, string) {
 // GaugeSaveWeb: POST /gauges (anlegen) und POST /gauges/{id}/edit (ändern).
 func (h *Handler) GaugeSaveWeb(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	creating := id == ""
+	creating, id0 := id == "", id // id0: id wird beim Anlegen später gesetzt
 	fail := func(msg string) {
 		target := "/gauges/new"
 		if !creating {
 			target = "/gauges/" + id + "?tab=master"
 		}
-		http.Redirect(w, r, target+sepFor(target)+"fehler="+url.QueryEscape(msg), http.StatusSeeOther)
+		target += sepFor(target) + "fehler=" + url.QueryEscape(msg)
+		if r.PostForm != nil { // die Eingaben behalten
+			target += "&entwurf=" + gaugeDraftPut(getUser(r).ID, id0, r.PostForm)
+		}
+		http.Redirect(w, r, target, http.StatusSeeOther)
 	}
 	if !creating && (!bareUUIDRe.MatchString(id) || !h.gaugeCan(r, permGaugesEdit, id)) {
 		http.Error(w, "Keine Berechtigung", http.StatusForbidden)

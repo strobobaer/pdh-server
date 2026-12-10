@@ -8,7 +8,7 @@
     {{if .New}}
       <h1 style="font-size:var(--fs-xl);margin:0">{{t "Neues Messmittel"}}</h1>
     {{else}}
-      <h1 style="font-size:var(--fs-xl);margin:0">{{.G.Number}} · {{.G.Name}}</h1>
+      <h1 style="font-size:var(--fs-xl);margin:0">{{.G.Number}} · {{.HeadName}}</h1>
       <span class="badge {{.G.StateClass}}">{{t .G.StateLabel}}</span>
       {{if .CanDelete}}<form method="post" action="/gauges/{{.G.ID}}/delete" style="margin-left:auto" onsubmit="return confirm({{t "Messmittel endgültig löschen?"}})"><button class="btn" type="submit" title="{{t "Endgültig löschen"}}" aria-label="{{t "Endgültig löschen"}}"><i class="ti ti-trash" aria-hidden="true"></i></button></form>{{end}}
     {{end}}
@@ -62,7 +62,7 @@
       </select>
       <button type="button" class="btn btn-small sel-add-btn" data-gauge-kind-add="gauge-new-kind" aria-expanded="false" title="{{t "Neue Art anlegen"}}" aria-label="{{t "Neue Art anlegen"}}"><i class="ti ti-plus" aria-hidden="true"></i></button>
     </div>
-    <span id="gauge-new-kind"><input class="form-input" name="new_kind" maxlength="80" placeholder="{{t "Neue Art"}}" aria-label="{{t "Neue Art"}}"></span>
+    <span id="gauge-new-kind"><input class="form-input" name="new_kind" value="{{.Form.Get "new_kind"}}" maxlength="80" placeholder="{{t "Neue Art"}}" aria-label="{{t "Neue Art"}}"></span>
   </div>
   <div>{{template "directory-picker" (dict "Label" "Hersteller" "TargetID" "gauge-manufacturer-id" "Name" "manufacturer_id" "Kind" "manufacturer" "Value" .G.ManufacturerID)}}</div>
   <label class="lb-f"><span>{{t "Seriennummer"}}</span><input class="form-input" name="serial_no" value="{{.G.Serial}}" maxlength="120"></label>
@@ -85,17 +85,17 @@
     <select name="responsible_to" class="form-input"><option value="">{{t "– niemand –"}}</option>
       {{range .Users}}<option value="{{.ID}}"{{if eq .ID $d.G.ResponsibleID}} selected{{end}}>{{.Name}}</option>{{end}}
     </select></label>
-  <label class="lb-f"><span>{{t "Kalibrierintervall (Monate)"}}</span><input class="form-input" type="number" name="interval_months" value="{{.G.IntervalMonths}}" min="1" max="240"></label>
-  <label class="lb-f"><span>{{t "Vorlauf der Aufgabe (Tage)"}}</span><input class="form-input" type="number" name="lead_days" value="{{.G.LeadDays}}" min="0" max="365"></label>
+  <label class="lb-f"><span>{{t "Kalibrierintervall (Monate)"}}</span><input class="form-input" type="number" name="interval_months" value="{{if .Form}}{{.Form.Get "interval_months"}}{{else}}{{.G.IntervalMonths}}{{end}}" min="1" max="240"></label>
+  <label class="lb-f"><span>{{t "Vorlauf der Aufgabe (Tage)"}}</span><input class="form-input" type="number" name="lead_days" value="{{if .Form}}{{.Form.Get "lead_days"}}{{else}}{{.G.LeadDays}}{{end}}" min="0" max="365"></label>
   {{if .New}}
-  <label class="lb-f"><span>{{t "Letzte Kalibrierung"}}</span><input class="form-input" type="date" name="last_calibrated" value="{{.G.LastCalISO}}"></label>
-  <label class="lb-f"><span>{{t "Nächste Frist"}}</span><input class="form-input" type="date" name="next_due" value="{{.G.NextDueISO}}"></label>
+  <label class="lb-f"><span>{{t "Letzte Kalibrierung"}}</span><input class="form-input" type="date" name="last_calibrated" value="{{if .Form}}{{.Form.Get "last_calibrated"}}{{else}}{{.G.LastCalISO}}{{end}}"></label>
+  <label class="lb-f"><span>{{t "Nächste Frist"}}</span><input class="form-input" type="date" name="next_due" value="{{if .Form}}{{.Form.Get "next_due"}}{{else}}{{.G.NextDueISO}}{{end}}"></label>
   {{else}}
   <div class="lb-f"><span>{{t "Letzte Kalibrierung"}}</span><b>{{or .G.LastCalText "–"}}</b></div>
   <div class="lb-f"><span>{{t "Nächste Frist"}}</span><b>{{or .G.NextDueText "–"}}</b>
     <span class="rec-sub">{{t "Die Frist ändert sich nur durch eine Kalibrierung. Ein geändertes Intervall gilt ab der nächsten Kalibrierung."}}</span></div>
   {{end}}
-  {{template "gauge-station" (dict "Field" "calib_partner_id" "Partner" .G.CalibPartnerID "Dept" .G.CalibDeptID "Partners" .Partners "Labs" .Labs "CanAdd" .CanDirectoryEdit)}}
+  {{template "gauge-station" (dict "Source" (.Form.Get "calib_source") "Field" "calib_partner_id" "Partner" .G.CalibPartnerID "Dept" .G.CalibDeptID "Partners" .Partners "Labs" .Labs "CanAdd" .CanDirectoryEdit)}}
   <label class="lb-f" style="grid-column:1/-1"><span>{{t "Notiz"}}</span><textarea class="form-input" name="notes" rows="3" maxlength="4000">{{.G.Notes}}</textarea></label>
   <div style="grid-column:1/-1;display:flex;gap:var(--sp-2)">
     <button type="submit" class="btn btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Speichern"}}</button>
@@ -109,7 +109,7 @@
 <div class="lb-f" data-gauge-station><span>{{t "Kalibrierstelle"}}</span>
   <select name="calib_source" class="form-input" aria-label="{{t "Extern oder intern"}}">
     <option value="extern">{{t "Extern"}}</option>
-    <option value="intern"{{if .Dept}} selected{{end}}>{{t "Intern"}}</option>
+    <option value="intern"{{if or (eq .Source "intern") (and (ne .Source "extern") .Dept)}} selected{{end}}>{{t "Intern"}}</option>
   </select>
   {{$partner := .Partner}}{{$dept := .Dept}}
   <div class="sel-add" data-station="extern">
@@ -134,7 +134,7 @@
   <label class="lb-f"><span>{{t "Ergebnis"}} *</span>
     <select class="form-input" name="result" required>{{range .ResultKeys}}<option value="{{.Value}}">{{t .Label}}</option>{{end}}</select></label>
   <label class="lb-f"><span>{{t "Durchgeführt von"}}</span><input class="form-input" name="performed_by" maxlength="200"></label>
-  <div>{{template "gauge-station" (dict "Field" "partner_id" "Partner" .G.CalibPartnerID "Dept" .G.CalibDeptID "Partners" .Partners "Labs" .Labs "CanAdd" .CanDirectoryEdit)}}
+  <div>{{template "gauge-station" (dict "Source" "" "Field" "partner_id" "Partner" .G.CalibPartnerID "Dept" .G.CalibDeptID "Partners" .Partners "Labs" .Labs "CanAdd" .CanDirectoryEdit)}}
     <span class="rec-sub">{{t "Eine interne Kalibrierung tragen nur die Prüfverantwortlichen der Prüfstelle und Messmittel-Administratoren ein."}}</span></div>
   <fieldset style="grid-column:1/-1;border:1px solid var(--border);border-radius:var(--r-md);padding:var(--sp-2)"><legend>{{t "Messwerte"}}</legend>
     <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--sp-2)">
@@ -197,7 +197,7 @@
   {{if $b.MaySend}}
   <form method="post" action="/gauges/{{.G.ID}}/send" class="card" style="display:flex;flex-direction:column;gap:var(--sp-2);min-width:260px;flex:1">
     <div class="card-title"><span><i class="ti ti-truck-delivery" aria-hidden="true"></i> {{t "An Kalibrierstelle versenden"}}</span></div>
-    {{template "gauge-station" (dict "Field" "partner_id" "Partner" .G.CalibPartnerID "Dept" .G.CalibDeptID "Partners" .Partners "Labs" .Labs "CanAdd" .CanDirectoryEdit)}}
+    {{template "gauge-station" (dict "Source" "" "Field" "partner_id" "Partner" .G.CalibPartnerID "Dept" .G.CalibDeptID "Partners" .Partners "Labs" .Labs "CanAdd" .CanDirectoryEdit)}}
     <label class="lb-f"><span>{{t "Notiz"}}</span><input class="form-input" name="note" maxlength="1000"></label>
     <div><button type="submit" class="btn btn-primary"><i class="ti ti-truck-delivery" aria-hidden="true"></i> {{t "Versenden"}}</button></div>
   </form>{{end}}

@@ -396,6 +396,7 @@ type gaugeBrief struct {
 	MayCalibrate                                        bool
 	Calibrations                                        []gaugeCalibRow
 	TaskTitle                                           string
+	OnDetail                                            bool // auf der Detailseite selbst: ohne "Öffnen"
 	Lang                                                string
 }
 

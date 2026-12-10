@@ -116,15 +116,6 @@ html.pdh-embedded .wt-main{overflow:visible;padding:var(--sp-3)}
 .wt tr[data-wa-row]:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .wt tr[data-wa-row].wa-open > td{background:var(--fill-hover)}
 .wt tr.wa-brief-row > td{background:var(--bg2);border-bottom:1px solid var(--border);padding:var(--sp-3) var(--sp-4)}
-.wa-brief{display:flex;flex-direction:column;gap:var(--sp-2);max-width:72ch;font-size:var(--fs-sm);color:var(--text)}
-.wa-brief-flags{display:flex;flex-wrap:wrap;gap:var(--sp-1)}
-.wa-brief-props{margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:var(--sp-1) var(--sp-3)}
-.wa-brief-props dt{color:var(--muted);margin:0}.wa-brief-props dd{margin:0;min-width:0;overflow-wrap:anywhere}
-.wa-brief-desc{margin:0;white-space:pre-line;overflow-wrap:anywhere}
-.wa-brief-acts ul{margin:var(--sp-1) 0 0;padding-left:var(--sp-4)}
-.wa-brief-acts li{overflow-wrap:anywhere}
-.wa-brief-nobody{color:var(--warn)}
-.wa-brief-hint{margin:0}
 .wa-brief-load{color:var(--muted);font-size:var(--fs-sm)}
 @media print{.wt tr.wa-brief-row{display:none}}
 @media (forced-colors:active){.wt-pill{border:1px solid CanvasText}}
