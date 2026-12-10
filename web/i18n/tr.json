@@ -3429,5 +3429,19 @@
 "Umsetzung bis": "Uygulama tarihi",
 "Vorher/Nachher": "Önce/sonra",
 "Vorschlag %s endgültig löschen?": "%s önerisi kalıcı olarak silinsin mi?",
-"Vorschläge": "Öneriler"
+"Vorschläge": "Öneriler",
+"%d Projekte": "%d proje",
+"%d von %d Aufgaben erledigt": "%d / %d görev tamamlandı",
+"Alle Projekte": "Tüm projeler",
+"Anstehende Aufgaben": "Bekleyen görevler",
+"Aufgabe zuordnen": "Görev ata",
+"Aufgaben-Archiv": "Görev arşivi",
+"Beteiligte ändern": "Katılımcıları değiştir",
+"Die Projekte konnten nicht geladen werden.": "Projeler yüklenemedi.",
+"Erst ein Projekt wählen – in der Liste oder links im Baum.": "Önce bir proje seçin – listeden veya soldaki ağaçtan.",
+"Hier siehst du deine Projekte – die du angelegt hast, verantwortest oder an denen du beteiligt bist.": "Burada projelerinizi görürsünüz – oluşturduğunuz, sorumlu olduğunuz veya katıldığınız projeler.",
+"Keine Projekte für diesen Filter.": "Bu filtre için proje yok.",
+"Neue Aufgabe": "Yeni görev",
+"Neues Projekt": "Yeni proje",
+"Nächster Termin": "Sonraki tarih"
 }

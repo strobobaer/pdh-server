@@ -169,6 +169,8 @@ type BaseData struct {
 	Lab *labFrame
 	// KVP-Seiten (kvp_tree.go): Baum links und Menüband-Daten – nur im neuen Rahmen, sonst nil
 	KVP *kvpFrame
+	// Projektseiten (projects_tree.go): Baum links und Menüband-Daten – nur im neuen Rahmen, sonst nil
+	PrjFrame *projectFrame
 	// Einstellungsseiten (Core- und Server-Einstellungen): Baum links – nur im neuen Rahmen,
 	// sonst nil (settings_types.go)
 	Settings *settingsFrame
@@ -206,6 +208,9 @@ func (b BaseData) SideTree() *treeView {
 	}
 	if b.KVP != nil && b.KVP.Tree != nil {
 		return b.KVP.Tree
+	}
+	if b.PrjFrame != nil && b.PrjFrame.Tree != nil {
+		return b.PrjFrame.Tree
 	}
 	if b.InfraFrame != nil && b.InfraFrame.Tree != nil {
 		return b.InfraFrame.Tree
@@ -834,6 +839,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/tasks/{id}/time/start", h.TaskStartTime)
 	r.Get("/projects", h.ProjectsPage)
 	r.Get("/projects/{id}", h.ProjectDetail)
+	r.Get("/projects/{id}/brief", h.ProjectBriefWeb)
 	r.Post("/projects/{id}/infrastructure", h.ProjectInfraWeb) // nur die Anlage des Projekts (projects_handler.go)
 	h.maintenanceRoutes(r)                                     // Wartung (maintenance_web.go)
 	r.Get("/shifts", h.Shifts)                                 // → Planer

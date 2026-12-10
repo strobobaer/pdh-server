@@ -3429,5 +3429,19 @@
 "Umsetzung bis": "Implementare până la",
 "Vorher/Nachher": "Înainte/după",
 "Vorschlag %s endgültig löschen?": "Ștergeți definitiv propunerea %s?",
-"Vorschläge": "Propuneri"
+"Vorschläge": "Propuneri",
+"%d Projekte": "%d proiecte",
+"%d von %d Aufgaben erledigt": "%d din %d sarcini finalizate",
+"Alle Projekte": "Toate proiectele",
+"Anstehende Aufgaben": "Sarcini în așteptare",
+"Aufgabe zuordnen": "Atribuie sarcină",
+"Aufgaben-Archiv": "Arhiva sarcinilor",
+"Beteiligte ändern": "Modifică participanții",
+"Die Projekte konnten nicht geladen werden.": "Proiectele nu au putut fi încărcate.",
+"Erst ein Projekt wählen – in der Liste oder links im Baum.": "Alegeți mai întâi un proiect – din listă sau din arborele din stânga.",
+"Hier siehst du deine Projekte – die du angelegt hast, verantwortest oder an denen du beteiligt bist.": "Aici vedeți proiectele dumneavoastră – cele create de dumneavoastră, de care răspundeți sau la care participați.",
+"Keine Projekte für diesen Filter.": "Niciun proiect pentru acest filtru.",
+"Neue Aufgabe": "Sarcină nouă",
+"Neues Projekt": "Proiect nou",
+"Nächster Termin": "Următorul termen"
 }

@@ -42,6 +42,9 @@ func pageActionsByPage(b *BaseData) pageActs {
 	if b.KVP != nil { // KVP mit Baum (nur neuer Rahmen, kvp_tree.go)
 		return kvpPageActs(b)
 	}
+	if b.PrjFrame != nil { // Projekte mit Baum (nur neuer Rahmen, projects_tree.go)
+		return projectPageActs(b)
+	}
 	if b.InfraFrame != nil { // Infrastruktur mit Baum (nur neuer Rahmen, infra_tree.go)
 		return infraFramePageActs(b)
 	}

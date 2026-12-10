@@ -3429,5 +3429,19 @@
 "Umsetzung bis": "Implement by",
 "Vorher/Nachher": "Before/after",
 "Vorschlag %s endgültig löschen?": "Delete suggestion %s permanently?",
-"Vorschläge": "Suggestions"
+"Vorschläge": "Suggestions",
+"%d Projekte": "%d projects",
+"%d von %d Aufgaben erledigt": "%d of %d tasks done",
+"Alle Projekte": "All projects",
+"Anstehende Aufgaben": "Upcoming tasks",
+"Aufgabe zuordnen": "Assign task",
+"Aufgaben-Archiv": "Task archive",
+"Beteiligte ändern": "Change participants",
+"Die Projekte konnten nicht geladen werden.": "The projects could not be loaded.",
+"Erst ein Projekt wählen – in der Liste oder links im Baum.": "Choose a project first – in the list or in the tree on the left.",
+"Hier siehst du deine Projekte – die du angelegt hast, verantwortest oder an denen du beteiligt bist.": "Here you see your projects – those you created, are responsible for or take part in.",
+"Keine Projekte für diesen Filter.": "No projects for this filter.",
+"Neue Aufgabe": "New task",
+"Neues Projekt": "New project",
+"Nächster Termin": "Next due date"
 }

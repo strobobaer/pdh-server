@@ -1,18 +1,18 @@
 {{template "base" .}}
 {{define "content"}}
-<div class="mt-head">
+{{if not .PrjFrame}}<div class="mt-head">
   <div>
     <h1>{{if .Mine}}{{t "Meine Projekte"}}{{else}}{{t "Projekte"}}{{end}}</h1>
     <p>{{.Total}} Projekte – jedes bündelt seine Aufgaben mit Fortschritt und Terminen</p>
   </div>
   {{if .CanCreate}}<button type="button" class="btn btn-primary" onclick="document.getElementById('new-project-form').style.display='block'"><i class="ti ti-plus"></i> Neues Projekt</button>{{end}}
-</div>
+</div>{{end}}
 
 {{if .CanCreate}}
-<div id="new-project-form" style="display:none" class="card">
+<div id="new-project-form" style="display:{{if and .PrjFrame .PrjFrame.ShowCreate}}block{{else}}none{{end}}" class="card">
   <div class="card-title">Projekt erstellen</div>
   {{/* Enter im Suchfeld der Anlagen-Auswahl filtert nur, es legt kein Projekt an */}}
-  <form onsubmit="submitProjectForm(this); return false" onkeydown="if(event.key==='Enter'&&event.target.matches('[data-infra-filter]'))event.preventDefault()">
+  <form{{with .PrjFrame}} data-back="{{.BackURL}}"{{end}} onsubmit="submitProjectForm(this); return false" onkeydown="if(event.key==='Enter'&&event.target.matches('[data-infra-filter]'))event.preventDefault()">
     <div class="grid2">
       <div class="form-group" style="grid-column:1/-1"><label class="form-label">Name</label><input name="name" class="form-input" required></div>
       <div class="form-group"><label class="form-label">Start</label><input name="start_date" type="date" class="form-input"></div>
@@ -47,6 +47,7 @@
 </div>
 {{end}}
 
+{{if .PrjFrame}}{{template "projects-framed" .}}{{else}}
 <nav class="rec-tabs mt-tabs" aria-label="Ansicht">
   <a class="rec-tab active" href="/projects"><i class="ti {{kindIcon "project"}}"></i> Projekte</a>
   <a class="rec-tab" href="/tasks?view=due"><i class="ti ti-player-play"></i> Anstehende Aufgaben</a>
@@ -74,7 +75,7 @@
 {{else}}
 <div class="mt-empty" style="grid-column:1/-1"><i class="ti {{kindIcon "project"}}"></i><div>Noch keine Projekte vorhanden</div></div>
 {{end}}
-</div>
+</div>{{end}}
 {{end}}
 
 {{define "context-list"}}
@@ -99,11 +100,42 @@ async function submitProjectForm(form){
   try{
     const res=await fetch('/api/v1/projects/',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+pdhToken()},body:JSON.stringify(payload)});
     const json=await res.json(); if(!res.ok||!json.success) throw new Error(json.error||'Fehler');
-    window.location.href='/projects';
+    window.location.href=form.dataset.back||'/projects';
   }catch(e){result.innerHTML='<span style="color:var(--red)">Fehler: '+escapeHtml(e.message)+'</span>'}
   return false;
 }
 </script>
 {{end}}
 
+{{define "projects-framed"}}{{$d := .}}{{$f := .PrjFrame}}
+{{if .Mine}}<p class="rec-sub" style="margin-bottom:var(--sp-2)">{{t "Hier siehst du deine Projekte – die du angelegt hast, verantwortest oder an denen du beteiligt bist."}}</p>{{end}}
+{{if $f.LoadError}}<div class="mt-empty" role="alert"><i class="ti ti-alert-circle"></i><div>{{t $f.LoadError}}</div></div>{{end}}
+{{template "list-tabs" $f.Chips}}
+{{template "category-filter-slot" (dict "Module" "project")}}
+{{if or $f.NodeText ($f.Query.Get "q") ($f.Query.Get "tag")}}<p style="display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:center;margin-bottom:var(--sp-2)">
+  {{if $f.NodeText}}<span class="badge b-gray">{{t "Ort im Baum"}}: {{$f.NodeText}}</span>{{end}}
+  {{with $f.Query.Get "q"}}<span class="badge b-gray">{{t "Suche"}}: {{.}}</span>{{end}}
+  <a href="{{$f.ResetURL}}" style="color:var(--accent)">{{t "Filter zurücksetzen"}}</a>
+</p>{{end}}
+<div class="card" style="padding:0;overflow-x:auto">
+  <table>
+    <thead><tr><th>{{t "Projekt"}}</th><th>{{t "Status"}}</th><th>{{t "Zeitraum"}}</th><th>{{t "Verantwortlich"}}</th><th>{{t "Aufgaben"}}</th><th>{{t "Nächster Termin"}}</th></tr></thead>
+    <tbody>
+    {{if $f.Groups}}{{range $f.Groups}}
+    <tr class="lb-ghead"><td colspan="6" style="padding-left:calc(var(--sp-3) + {{.Pad}}px)">{{if .URL}}<a href="{{.URL}}">{{if .Path}}{{.Path}}{{else}}{{.Label}}{{end}}</a>{{else}}{{t .Label}}{{end}} <span class="rec-sub">{{.Count}}</span></td></tr>
+    {{range .Items}}{{template "project-row" (dict "P" . "URL" ($f.DetailURL .ID))}}{{end}}
+    {{end}}{{else}}{{range $d.Projects}}{{template "project-row" (dict "P" . "URL" ($f.DetailURL .ID))}}{{end}}{{end}}
+    {{if and (not $d.Projects) (not $f.LoadError)}}<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:var(--sp-5)">{{t "Keine Projekte für diesen Filter."}}</td></tr>{{end}}
+    </tbody>
+  </table>
+</div>
+{{end}}
 
+{{define "project-row"}}<tr data-wa-row="{{.P.ID}}" data-wa-brief="/projects/{{.P.ID}}/brief" data-wa-detail="{{.URL}}" tabindex="0" aria-expanded="false">
+  <td><a class="wa-title-link" href="{{.URL}}" style="font-weight:500">{{.P.Name}}</a>{{with .P.InfraName}}<div class="rec-sub"><i class="ti ti-building-factory-2"></i> {{.}}</div>{{end}}</td>
+  <td><span class="badge {{.P.StatusClass}}">{{t .P.StatusLabel}}</span></td>
+  <td>{{if or .P.StartDate .P.EndDate}}{{.P.StartDate}} – {{.P.EndDate}}{{else}}–{{end}}</td>
+  <td>{{if .P.ResponsibleName}}{{.P.ResponsibleName}}{{else}}–{{end}}</td>
+  <td>{{.P.TasksDone}}/{{.P.TaskCount}}{{if .P.TasksOverdue}} <span class="mt-red"><i class="ti ti-alert-triangle"></i> {{.P.TasksOverdue}}</span>{{end}}</td>
+  <td{{if .P.NextOverdue}} class="mt-red"{{end}}>{{if .P.NextDue}}{{.P.NextDue}}{{else}}–{{end}}</td>
+</tr>{{end}}

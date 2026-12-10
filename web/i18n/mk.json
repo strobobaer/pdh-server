@@ -3429,5 +3429,19 @@
 "Umsetzung bis": "Спроведување до",
 "Vorher/Nachher": "Пред/потоа",
 "Vorschlag %s endgültig löschen?": "Трајно да се избрише предлогот %s?",
-"Vorschläge": "Предлози"
+"Vorschläge": "Предлози",
+"%d Projekte": "%d проекти",
+"%d von %d Aufgaben erledigt": "%d од %d задачи завршени",
+"Alle Projekte": "Сите проекти",
+"Anstehende Aufgaben": "Претстојни задачи",
+"Aufgabe zuordnen": "Придружи задача",
+"Aufgaben-Archiv": "Архива на задачи",
+"Beteiligte ändern": "Промени учесници",
+"Die Projekte konnten nicht geladen werden.": "Проектите не можеа да се вчитаат.",
+"Erst ein Projekt wählen – in der Liste oder links im Baum.": "Прво изберете проект – од листата или од дрвото лево.",
+"Hier siehst du deine Projekte – die du angelegt hast, verantwortest oder an denen du beteiligt bist.": "Овде ги гледате вашите проекти – што сте ги креирале, за кои одговарате или во кои учествувате.",
+"Keine Projekte für diesen Filter.": "Нема проекти за овој филтер.",
+"Neue Aufgabe": "Нова задача",
+"Neues Projekt": "Нов проект",
+"Nächster Termin": "Следен термин"
 }
