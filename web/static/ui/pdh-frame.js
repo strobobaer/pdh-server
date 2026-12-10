@@ -427,7 +427,8 @@
     var path = location.pathname, kind = openedKind(path);
     if (!kind || !openedKey()) return;
     // Titel aus dem Inhalt, nicht aus der Kopfzeile (.ft-title zeigt den Seitentitel)
-    var h1 = document.querySelector('main h1, .content h1') || document.querySelector('h1:not(.ft-title)');
+    var h1 = document.querySelector('.wt-main .wt-dtitle') || // Baum und Detail: Überschrift ist h2
+      document.querySelector('main h1, .content h1') || document.querySelector('h1:not(.ft-title)');
     var title = ((h1 && h1.textContent) || document.title || '').replace(/\s+/g, ' ').trim().slice(0, 120);
     var list = openedLoad().filter(function (x) { return x && x.h !== path; });
     list.unshift({ h: path, t: title || T(openedKindInfo(kind).label), at: Date.now() });

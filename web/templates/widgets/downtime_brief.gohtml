@@ -1,0 +1,17 @@
+{{/* Kurzansicht eines Stillstands (downtime_tree.go, nur neuer Rahmen): Fragment /downtime/{id}/brief. */}}
+{{define "downtime-brief"}}{{$e := .E}}
+<div class="wa-brief" data-wa-brief-for="{{$e.ID}}">
+  <div class="wa-brief-flags"><span class="badge {{$e.StateClass}}">{{t $e.StateKey}}</span></div>
+  <dl class="w11-props wa-brief-props">
+    <dt>{{t "Grund"}}</dt><dd>{{$e.Reason}}</dd>
+    {{with $e.InfraPath}}<dt>{{t "Anlage"}}</dt><dd>{{.}}</dd>{{end}}
+    <dt>{{t "Beginn"}}</dt><dd>{{$e.StartText}}</dd>
+    {{with $e.EndText}}<dt>{{t "Ende"}}</dt><dd>{{.}}</dd>{{end}}
+    <dt>{{t "Dauer"}}</dt><dd>{{$e.Duration}}</dd>
+    {{with $e.Who}}<dt>{{t "Erfasst von"}}</dt><dd>{{.}}</dd>{{end}}
+    <dt>{{t "Herkunft"}}</dt><dd>{{t $e.OriginLabel}}</dd>
+    {{with $e.Note}}<dt>{{t "Notiz"}}</dt><dd>{{.}}</dd>{{end}}
+  </dl>
+  {{if .Groups}}<template class="wa-brief-ribbon">{{range .Groups}}{{template "frame-ribbon-group" .}}{{end}}</template>{{end}}
+</div>
+{{end}}

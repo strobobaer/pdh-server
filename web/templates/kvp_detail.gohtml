@@ -2,15 +2,16 @@
 {{define "content"}}
 {{$d := .}}{{$k := .Idea}}
 <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px;flex-wrap:wrap">
-  {{template "icon-button" (dict "Action" "back" "Href" "/kvp?tab=ideas")}}
+  {{if not .KVP}}{{template "icon-button" (dict "Action" "back" "Href" "/kvp?tab=ideas")}}{{end}}
   <div style="flex:1;min-width:200px">
-    <h1 style="font-size:18px;font-weight:600"><span style="color:var(--muted);font-weight:500">{{$k.Code}}</span> {{$k.Title}}</h1>
+    {{if .KVP}}<h2 class="wt-dtitle"><span style="color:var(--muted);font-weight:500">{{$k.Code}}</span> {{$k.Title}}</h2>
+    {{else}}<h1 style="font-size:18px;font-weight:600"><span style="color:var(--muted);font-weight:500">{{$k.Code}}</span> {{$k.Title}}</h1>{{end}}
     <p style="font-size:12px;color:var(--muted);margin-top:2px"><i class="ti {{$k.CategoryIcon}}"></i> {{$k.CategoryLabel}} · eingereicht {{$k.CreatedDate}} von {{if $k.MemberNames}}{{$k.MemberNames}}{{else}}–{{end}}{{if $k.InfraName}} · {{$k.InfraName}}{{end}}</p>
   </div>
   <span class="badge {{$k.QuadrantClass}}" style="font-size:12px;padding:4px 12px">{{$k.QuadrantLabel}}</span>
   <span class="badge {{$k.StatusClass}}" style="font-size:12px;padding:4px 12px"><i class="ti {{$k.StatusIcon}}"></i>&nbsp;{{$k.StatusLabel}}</span>
-  <a class="btn" href="/kvp/{{$k.ID}}/print" target="_blank" rel="noopener"><i class="ti ti-printer"></i> A3-Report</a>
-  {{if .CanDelete}}<form method="post" action="/kvp/{{$k.ID}}/delete" onsubmit="return confirm('Vorschlag {{$k.Code}} endgültig löschen?')"><button class="btn" type="submit" title="Löschen" aria-label="Löschen"><i class="ti ti-trash"></i></button></form>{{end}}
+  {{if not .KVP}}<a class="btn" href="/kvp/{{$k.ID}}/print" target="_blank" rel="noopener"><i class="ti ti-printer"></i> A3-Report</a>
+  {{if .CanDelete}}<form method="post" action="/kvp/{{$k.ID}}/delete" onsubmit="return confirm('Vorschlag {{$k.Code}} endgültig löschen?')"><button class="btn" type="submit" title="Löschen" aria-label="Löschen"><i class="ti ti-trash"></i></button></form>{{end}}{{end}}
 </div>
 {{if .Message}}<div class="kvp-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
 {{if .Error}}<div class="kvp-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
@@ -201,6 +202,9 @@
   };
   $('kf').addEventListener('change', e => { if(e.target.name === 'kf-to') syncDone(); });
   $('kf').addEventListener('keydown', e => { if(e.key === 'Escape') kfClose(); });
+  // neuer Rahmen: Taste im Menüband (data-ribbon-action) und Verweis ?weiter=1
+  document.addEventListener('click', e => { if(e.target.closest('[data-ribbon-action="kvp-next"]')) kfOpen(); });
+  if(new URLSearchParams(location.search).get('weiter') === '1') document.addEventListener('DOMContentLoaded', kfOpen);
 })();
 </script>
 {{end}}
@@ -225,7 +229,7 @@
     <div class="card"><div class="card-title"><span><i class="ti {{kindIcon "kvp"}}" style="color:var(--amber)"></i> Vorschlag</span></div><p class="kvp-text">{{$k.Proposal}}</p></div>
     <div class="card"><div class="card-title"><span><i class="ti ti-trending-up" style="color:var(--green)"></i> Nutzen</span></div><p class="kvp-text">{{if $k.Benefit}}{{$k.Benefit}}{{else}}<span class="rec-sub">nicht angegeben</span>{{end}}</p></div>
     {{if .CanEdit}}
-    <details class="card"><summary style="cursor:pointer;font-weight:600;font-size:12px"><i class="ti ti-edit"></i> Vorschlag bearbeiten</summary>
+    <details class="card"{{if $d.OpenEdit}} open{{end}}><summary style="cursor:pointer;font-weight:600;font-size:12px"><i class="ti ti-edit"></i> Vorschlag bearbeiten</summary>
       <form method="post" action="/kvp/{{$k.ID}}" style="margin-top:10px">
         <div class="form-group"><label class="form-label">Titel *</label><input name="title" class="form-input" maxlength="200" required value="{{$k.Title}}"></div>
         <div class="form-group"><label class="form-label">Thema</label><select name="category" class="form-input">{{range .Categories}}<option value="{{.Key}}" {{if eq .Key $k.Category}}selected{{end}}>{{.Label}}</option>{{end}}</select></div>

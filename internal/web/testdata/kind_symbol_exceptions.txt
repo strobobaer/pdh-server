@@ -163,6 +163,7 @@ web/templates/printers.gohtml|1|ti-alert-triangle{{else if eq |Warn- oder Fehler
 web/templates/printers.gohtml|1|ti-alert-triangle{{else}}ti-al|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/procurement.gohtml|1|ti-alert-triangle"></i> Unter |Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/projects.gohtml|1|ti-alert-triangle"></i> {{.Tas|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
+web/templates/projects.gohtml|1|ti-alert-triangle"></i> {{.P.T|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/purchase_detail.gohtml|1|ti-alert-triangle"></i> Noch n|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/purchase_detail.gohtml|1|ti-alert-triangle"></i> {{.ABW|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/purchase_detail.gohtml|1|ti-alert-triangle"></i> {{.Del|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
