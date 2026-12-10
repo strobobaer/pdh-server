@@ -4785,6 +4785,19 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><code>sudo bash pdh-vm-prepare.sh --neu --hostname pdh</code> – installiert Postgres, PDH und den Update-Agenten.</li>
       <li>Im Browser die angezeigte Adresse <code>http://…:8090/setup</code> öffnen und den Einrichtungscode eingeben.</li>
     </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-list-check"></i> So prüfst und installierst du alles mit einem Skript</b>
+    <p><b>pdh-install.sh</b> (Ordner <code>scripts</code> im Programmordner) prüft einen Server mit Debian 13 oder Ubuntu 24.04 und installiert nach, was fehlt: PDH, Datenbank, Update-Agent, nginx, Firewall, Docker, Grafana, Nextcloud, n8n, pgAdmin, code-server und ESPHome.</p>
+    <ol class="hb-steps">
+      <li>Den ganzen Programmordner samt <code>.git</code> auf den neuen Server kopieren. Ein Zugang zu GitHub ist dafür nicht nötig.</li>
+      <li>Prüfen, ohne etwas zu ändern: <code>sudo bash scripts/pdh-install.sh</code></li>
+      <li>Installieren: <code>sudo bash scripts/pdh-install.sh --installieren</code>. Das Skript zeigt zuerst den Plan und fragt einmal nach.</li>
+      <li>Eigene Namen angeben, z. B. <code>--pdh-domain pdh.firma.example --nextcloud-domain cloud.firma.example</code>.</li>
+      <li>Nur einzelne Teile: <code>--nur grafana,n8n</code>. Teile weglassen: <code>--ohne nextcloud</code>.</li>
+      <li>Hinter einem Proxy: <code>--proxy http://proxy.firma.example:3128</code></li>
+      <li>Am Ende die Liste <b>Von Hand bleibt</b> abarbeiten.</li>
+    </ol>
+    <p>Du kannst das Skript beliebig oft starten. Vorhandene Daten, Datenbanken, Einstellungen und Container bleiben. Erzeugte Kennwörter stehen nur in geschützten Dateien auf dem Server. Das Protokoll liegt in <code>/var/log/pdh-install.log</code>.</p>
+    <p>Meldet das Skript „keiner, und /setup startet nicht“, folge den Befehlen unter der Meldung. Das betrifft eine leere Datenbank in dieser Version.</p></div>
   <div class="hb-howto"><b><i class="ti ti-server"></i> VM-Sicherung</b>
     Läuft das PDH in einer VM, sollte zusätzlich der Hypervisor (z. B. Proxmox, Hyper-V) die ganze VM regelmäßig auf ein anderes Ziel sichern. Im Reiter das Datum der letzten VM-Sicherung eintragen – oder eine Datei auf dem Netzlaufwerk nennen, die die VM-Sicherung bei jedem Lauf aktualisiert. Ist sie älter als eingestellt (Standard 7 Tage), meldet das PDH es den Administratoren.</div>
   <div class="hb-howto"><b><i class="ti ti-alert-triangle"></i> Wenn etwas nicht stimmt</b>

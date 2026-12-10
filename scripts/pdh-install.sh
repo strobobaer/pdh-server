@@ -308,6 +308,23 @@ go_version() {
     return
   done
 }
+# Der Einrichtungsassistent startet nur ohne Benutzer. Migration 261 legt aber den
+# Bildschirmschoner-Benutzer als normalen Benutzer an: dann gibt es nichts zum Anmelden.
+SAVER_ONLY=0
+check_first_admin() {
+  local db q counts all real
+  db="$(env_get PDH_DATABASE_NAME "$TARGET/.env" "$PDH_ENV")"
+  q="SELECT count(*) || ' ' || count(*) FILTER (WHERE email NOT LIKE '%@schoner.invalid') FROM users WHERE NOT is_bot"
+  (( IS_ROOT )) && have psql && id postgres >/dev/null 2>&1 || return 0
+  counts="$(cd / && runuser -u postgres -- psql -p "$DB_PORT" -d "${db:-pdh}" -XAtqc "$q" 2>/dev/null)" || return 0
+  all="${counts%% *}"; real="${counts##* }"
+  SAVER_ONLY=0
+  if [[ "$all" == 0 ]]; then add pdh "Erster Administrator" INFO "noch keiner - im Browser unter /setup anlegen"
+  elif [[ "$real" == 0 ]]; then
+    SAVER_ONLY=1
+    add pdh "Erster Administrator" HINWEIS "keiner, und /setup startet nicht - Befehle siehe unten"
+  fi
+}
 env_dropin_ok() { [[ " $(systemctl show -p EnvironmentFiles --value pdh 2>/dev/null | tr '\n' ' ') " == *" $PDH_ENV "* ]]; }
 check_pdh() {
   local v g
@@ -333,6 +350,7 @@ check_pdh() {
     local h
     h="$(curl -sS --noproxy '*' --max-time 6 "http://127.0.0.1:$PDH_PORT/health" 2>/dev/null | sed -nE 's/.*"version":"([^"]*)".*/\1/p')"
     add pdh "PDH-Dienst" OK "Port $PDH_PORT${h:+, Version $h}, $TARGET"
+    if db_local; then check_first_admin; fi
   fi
   if [[ -e "$PDH_ENV" ]] && unit_exists pdh.service && ! env_dropin_ok; then
     add pdh "Dienst liest $PDH_ENV" FEHLT "systemd-Ergaenzung fehlt"
@@ -1037,12 +1055,33 @@ inst_esphome() {
   bash "$TARGET/scripts/install-esphome.sh"
 }
 
+admin_help() {
+  local db; db="$(env_get PDH_DATABASE_NAME "$TARGET/.env" "$PDH_ENV")"; db="${db:-pdh}"
+  cat <<EOF
+  * PDH - ERSTEN ADMINISTRATOR ANLEGEN (Fehler dieser PDH-Version: der Assistent startet
+    wegen des Bildschirmschoner-Benutzers nicht von selbst):
+      sudo -u postgres psql -p ${DB_PORT} -d ${db} -c "UPDATE users SET is_bot=true WHERE email LIKE '%@schoner.invalid'"
+      sudo systemctl restart pdh
+    dann ${PDH_URL}/setup durchlaufen (Code in ${TARGET}/setup-code.txt) und danach:
+      sudo -u postgres psql -p ${DB_PORT} -d ${db} -c "UPDATE users SET is_bot=false WHERE email LIKE '%@schoner.invalid'"
+    Wird stattdessen eine Sicherung zurueckgespielt, entfaellt das.
+EOF
+}
+
 manual_list() {
   cat <<EOF
 
 Von Hand bleibt:
+EOF
+  if (( SAVER_ONLY )); then
+    admin_help
+  else
+    cat <<EOF
   * PDH: ${PDH_URL} oeffnen und den Einrichtungsassistenten (/setup) durchlaufen; der
     Einrichtungscode steht in ${TARGET}/setup-code.txt (nur auf einem neuen Server).
+EOF
+  fi
+  cat <<EOF
   * Namen im DNS eintragen und Zertifikate (HTTPS) einrichten; bis dahin laeuft alles ueber HTTP.
   * Nextcloud: Anmeldung "admin", Kennwort in ${SECRETS} (PDH_NEXTCLOUD_ADMIN_PASSWORD).
     Das PDH verbindet sich innerhalb von 15 Minuten selbst mit der Nextcloud auf diesem Server.
@@ -1060,6 +1099,7 @@ add_deps
 log "PDH-Server pruefen ($OS_NAME)"
 run_checks
 print_report
+if (( SAVER_ONLY )); then admin_help; fi
 
 if [[ "$MODE" == pruefen ]]; then
   if any_bad; then
@@ -1141,6 +1181,7 @@ fi
 log "Selbstpruefung"
 run_checks
 print_report
+if (( SAVER_ONLY )); then admin_help; fi
 manual_list
 echo
 if [[ -n "$FAILED" ]]; then
