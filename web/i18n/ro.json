@@ -3463,5 +3463,14 @@
 "Nur Arbeitszeit": "Doar timpul de lucru",
 "7 Tage": "7 zile",
 "Letzte 5 Wochen": "Ultimele 5 săptămâni",
-"Keine Stillstände für diesen Filter.": "Nicio oprire pentru acest filtru."
+"Keine Stillstände für diesen Filter.": "Nicio oprire pentru acest filtru.",
+ "Anlage ist nicht Teil dieser Übersicht": "Instalația nu face parte din această vedere",
+ "Bitte kurz beschreiben, was nicht in Ordnung ist": "Descrieți pe scurt ce nu este în regulă",
+ "Offene Aufgaben (inkl. Unteranlagen)": "Sarcini deschise (incl. sub-instalații)",
+ "Offene Tickets (inkl. Unteranlagen)": "Tichete deschise (incl. sub-instalații)",
+ "Offene nOK-Meldungen": "Sesizări NOK deschise",
+ "Was ist nicht in Ordnung?": "Ce nu este în regulă?",
+ "nOK gemeldet": "NOK raportat",
+ "nOK melden": "Raportează NOK",
+ "Nicht gespeichert – bitte noch einmal versuchen.": "Nu s-a salvat – încercați din nou."
 }

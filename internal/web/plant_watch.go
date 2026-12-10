@@ -204,7 +204,7 @@ func (h *Handler) watchStatsFor(ctx context.Context, ids []string, cs constructi
 			WHERE status::text IN ('open','in_progress','pending') AND archived_at IS NULL GROUP BY 1) a ON a.infrastructure_id = s.id
 		LEFT JOIN (SELECT infrastructure_id, COUNT(*) n FROM setup_times
 			WHERE status = 'running' AND archived_at IS NULL GROUP BY 1) r ON r.infrastructure_id = s.id
-		LEFT JOIN (SELECT x.infrastructure_id, COUNT(*) n FROM infra_nok_tickets x JOIN tickets y ON y.id = x.ticket_id
+		LEFT JOIN (SELECT y.infrastructure_id, COUNT(*) n FROM infra_nok_tickets x JOIN tickets y ON y.id = x.ticket_id
 			WHERE x.kind = '' AND y.status::text IN ('open','in_progress','pending') AND y.archived_at IS NULL GROUP BY 1) k ON k.infrastructure_id = s.id
 		GROUP BY s.root`, ids, cs.blockedIDs())
 	if err != nil {

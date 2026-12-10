@@ -334,6 +334,8 @@ func blocked(ctx context.Context, q pgx.Tx, s *source, to string) (string, error
 					"Das Ticket gehört zu einem Prüfauftrag im Labor"},
 				check{`SELECT 1 FROM gauge_calibrations WHERE ticket_id = $1::uuid`,
 					"Das Ticket gehört zu einer Kalibrierung eines Messmittels"},
+				check{`SELECT 1 FROM infra_nok_tickets WHERE ticket_id = $1::uuid`,
+					"Das Ticket stammt aus einer nOK-Meldung der Schnellübersicht"},
 				check{`SELECT 1 FROM tickets WHERE id = $1::uuid AND linked_fault_id IS NOT NULL UNION ALL SELECT 1 FROM faults WHERE linked_ticket_id = $1::uuid`,
 					"Das Ticket ist mit einer Störmeldung verknüpft"})
 		} else {

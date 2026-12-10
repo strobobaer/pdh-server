@@ -223,6 +223,7 @@ var constructionWriteFieldsIgnore = map[string]string{"infra_name": "Text", "inf
 	"parent_from":     "Übergeordnetes beim Öffnen der Stammdaten – nur Vergleich, ob inzwischen verschoben (infraMasterParent), ordnet nichts zu",
 	"from":            "Übergeordnetes, das das Skript beim Ziehen gesehen hat – nur Vergleich (409 bei Abweichung), ordnet nichts zu",
 	"children":        "Ja/Nein (Kopieren mit Unteranlagen)",
+	"text":            "Text (nOK-Beschreibung aus der Schnellübersicht)",
 	"name":            "Text (Name der neuen Anlage)",
 	"anlage":          "Anlagenname in Antworten von Copilot und KI-Zugang (Ausgabe, keine Eingabe)",
 	"anlage_gefunden": "Ja/Nein in einer Antwort des KI-Zugangs (Ausgabe)",

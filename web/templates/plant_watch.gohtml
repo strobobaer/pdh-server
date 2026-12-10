@@ -157,9 +157,10 @@ button.pw-slot:hover{outline:2px solid var(--accent);outline-offset:1px}
   <form>
     <b id="pw-nok-t"></b>
     <textarea class="form-input" name="text" maxlength="500" required aria-label="{{t "Was ist nicht in Ordnung?"}}" placeholder="{{t "Was ist nicht in Ordnung?"}}"></textarea>
+    <p class="pw-msg err" role="alert" hidden></p>
     <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
       <button type="button" class="btn" data-pw-close>{{t "Abbrechen"}}</button>
-      <button type="submit" class="btn btn-primary"><i class="ti ti-ticket"></i> {{t "Ticket anlegen"}}</button>
+      <button type="submit" class="btn btn-primary"><i class="ti {{kindIcon "ticket"}}"></i> {{t "Ticket anlegen"}}</button>
     </div>
   </form>
 </dialog>
@@ -169,13 +170,16 @@ button.pw-slot:hover{outline:2px solid var(--accent);outline-offset:1px}
   var d = document.getElementById('pw-nok');
   if (!d || !d.showModal) return;
   var form = d.querySelector('form'), at = null;
+  var send = form.querySelector('[type=submit]'), err = form.querySelector('.pw-msg');
   // Die Karten laden sich neu: Klicks deshalb am Dokument abfangen.
   document.addEventListener('click', function (e) {
     var b = e.target.closest('[data-pw-nok]');
     if (b) {
       at = { infra: b.getAttribute('data-pw-nok'), board: b.getAttribute('data-pw-board') };
       document.getElementById('pw-nok-t').textContent = 'nOK: ' + b.getAttribute('data-pw-name');
-      form.reset(); d.showModal(); return;
+      // Nach einem Fehlschlag bleibt der Text für dieselbe Anlage stehen.
+      if (form.getAttribute('data-for') !== at.infra) { form.reset(); err.hidden = true; form.setAttribute('data-for', at.infra); }
+      d.showModal(); return;
     }
     if (e.target.closest('[data-pw-close]')) d.close();
   });
@@ -184,8 +188,16 @@ button.pw-slot:hover{outline:2px solid var(--accent);outline-offset:1px}
     var text = form.elements.text.value.trim();
     if (!at || !text) return;
     var only = location.search.indexOf('only=1') >= 0 ? '1' : '';
-    d.close();
-    htmx.ajax('POST', '/plant-watch/' + at.board + '/nok', { target: '#pw-body', swap: 'innerHTML', values: { infra: at.infra, text: text, only: only } });
+    send.disabled = true; err.hidden = true;
+    htmx.ajax('POST', '/plant-watch/' + at.board + '/nok', { source: form, target: '#pw-body', swap: 'innerHTML', values: { infra: at.infra, text: text, only: only } });
+  });
+  // Dialog erst schließen, wenn das Ticket angelegt ist.
+  form.addEventListener('htmx:afterRequest', function (e) {
+    send.disabled = false;
+    if (e.detail.successful) { form.reset(); form.removeAttribute('data-for'); d.close(); return; }
+    var x = e.detail.xhr;
+    err.textContent = (x && x.responseText && x.responseText.length < 300 && x.responseText.charAt(0) !== '<') ? x.responseText.trim() : '{{t "Nicht gespeichert – bitte noch einmal versuchen."}}';
+    err.hidden = false;
   });
 })();
 function pwFilter(input, id) {

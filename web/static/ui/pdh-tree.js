@@ -60,7 +60,9 @@
       var id = li.getAttribute('data-wt-node');
       if (!id || !expandable(li)) return;
       here[id] = true;
-      if (isOpen(li)) now.push(id);
+      // beim Filtern zählt der Stand davor, nicht der vom Filter geöffnete
+      var was = li.getAttribute('data-wt-was');
+      if (li.hasAttribute('data-wt-was') ? was === 'true' : isOpen(li)) now.push(id);
     });
     var keep = openList().filter(function (id) { return !here[id]; });
     put(session(), KEY_OPEN, JSON.stringify(keep.concat(now).slice(-500)));
@@ -68,6 +70,7 @@
   function setOpen(li, open) {
     if (!li || !expandable(li)) return;
     li.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (li.hasAttribute('data-wt-was')) li.setAttribute('data-wt-was', open ? 'true' : 'false'); // selbst geklickt
     saveOpen();
   }
   // Alle Knoten auf- bzw. zuklappen („Alle aufklappen“/„Alle zuklappen“ im Kopf). Aufklappen und

@@ -283,6 +283,13 @@ func (h *Handler) ChamberSaveWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		defer tx.Rollback(ctx)
+		// Stand unter Zeilensperre: wer inzwischen umgeschaltet hat, bekommt seinen Vermerk.
+		var before bool
+		if err := tx.QueryRow(ctx, `SELECT nok FROM infra_components WHERE infrastructure_id = $1::uuid AND kind = $2 AND position = $3 FOR UPDATE`,
+			infraID, k.Key, s.Position).Scan(&before); err != nil {
+			http.Redirect(w, r, chamberBack(infraID, k.Key, "", errors.New(friendlyDBError(err))), http.StatusSeeOther)
+			return
+		}
 		if _, err := tx.Exec(ctx, `UPDATE infra_components SET spare_part_id = NULLIF($4, '')::uuid, nok = $5, last_change = $6, cause = $7,
 				updated_by = $8::uuid, updated_at = NOW()
 			WHERE infrastructure_id = $1::uuid AND kind = $2 AND position = $3`,
@@ -292,7 +299,7 @@ func (h *Handler) ChamberSaveWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var created *tickets.Ticket
-		if nok != s.NOK {
+		if nok != before {
 			created, err = h.nokComponentTx(ctx, tx, infraID, k, s.Position, nok, cause, getUser(r).ID)
 		}
 		if err == nil {

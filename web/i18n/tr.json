@@ -3463,5 +3463,14 @@
 "Nur Arbeitszeit": "Yalnızca çalışma saatleri",
 "7 Tage": "7 gün",
 "Letzte 5 Wochen": "Son 5 hafta",
-"Keine Stillstände für diesen Filter.": "Bu filtre için duruş yok."
+"Keine Stillstände für diesen Filter.": "Bu filtre için duruş yok.",
+ "Anlage ist nicht Teil dieser Übersicht": "Bu tesis bu görünümde yer almıyor",
+ "Bitte kurz beschreiben, was nicht in Ordnung ist": "Lütfen neyin uygun olmadığını kısaca yazın",
+ "Offene Aufgaben (inkl. Unteranlagen)": "Açık görevler (alt tesisler dahil)",
+ "Offene Tickets (inkl. Unteranlagen)": "Açık talepler (alt tesisler dahil)",
+ "Offene nOK-Meldungen": "Açık NOK bildirimleri",
+ "Was ist nicht in Ordnung?": "Neyin sorunu var?",
+ "nOK gemeldet": "NOK bildirildi",
+ "nOK melden": "NOK bildir",
+ "Nicht gespeichert – bitte noch einmal versuchen.": "Kaydedilmedi – lütfen tekrar deneyin."
 }

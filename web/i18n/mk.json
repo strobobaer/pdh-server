@@ -3463,5 +3463,14 @@
 "Nur Arbeitszeit": "Само работно време",
 "7 Tage": "7 дена",
 "Letzte 5 Wochen": "Последни 5 недели",
-"Keine Stillstände für diesen Filter.": "Нема застои за овој филтер."
+"Keine Stillstände für diesen Filter.": "Нема застои за овој филтер.",
+ "Anlage ist nicht Teil dieser Übersicht": "Постројката не е дел од овој преглед",
+ "Bitte kurz beschreiben, was nicht in Ordnung ist": "Накратко опишете што не е во ред",
+ "Offene Aufgaben (inkl. Unteranlagen)": "Отворени задачи (вкл. подпостројки)",
+ "Offene Tickets (inkl. Unteranlagen)": "Отворени тикети (вкл. подпостројки)",
+ "Offene nOK-Meldungen": "Отворени NOK пријави",
+ "Was ist nicht in Ordnung?": "Што не е во ред?",
+ "nOK gemeldet": "Пријавено NOK",
+ "nOK melden": "Пријави NOK",
+ "Nicht gespeichert – bitte noch einmal versuchen.": "Не е зачувано – обидете се повторно."
 }
