@@ -30,6 +30,7 @@
   </div>
 </div>
 
+{{if .TestCopy}}<div class="bk-msg" role="status" style="background:var(--warn-soft);color:var(--warn)"><i class="ti ti-flask"></i> Dieses System ist eine <b>Testkopie</b>: Der E-Mail-Versand ist gesperrt.</div>{{end}}
 {{if .Msg}}<div class="bk-msg" style="background:rgba(16,185,129,.12);color:var(--green)"><i class="ti ti-check"></i> {{.Msg}}</div>{{end}}
 {{if .Err}}<div class="bk-msg" style="background:rgba(239,68,68,.12);color:var(--red)"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
 {{if .Running}}<div class="bk-msg" style="background:rgba(245,158,11,.12);color:var(--amber)"><i class="ti ti-loader-2"></i> Eine Sicherung oder Wiederherstellung läuft gerade – die Seite aktualisiert sich automatisch.</div>
@@ -91,6 +92,10 @@
           {{if $in}}<label class="bk-comp"><input type="checkbox" name="component" value="{{.Key}}" checked><i class="ti {{.Icon}}"></i><span><b>{{.Label}}</b></span></label>{{end}}
           {{end}}
         </div>
+        {{range $f.Components}}{{if eq . "database"}}
+        <label style="font-size:12.5px;display:flex;gap:8px;align-items:flex-start;margin-bottom:10px"><input type="checkbox" name="testcopy" value="1">
+          <span><b>Als Testkopie</b> – für ein Testsystem. Die Server-Einstellungen bleiben, wie sie hier sind. Abgleich, Importe und Exporte, MQTT, Push, Webhooks, Netzlaufwerke, Netz- und Gerätezugänge werden ausgeschaltet, der E-Mail-Versand wird gesperrt. Nicht auf dem echten System anhaken.</span></label>
+        {{end}}{{end}}
         <label class="bk-sub">Zur Bestätigung <b>WIEDERHERSTELLEN</b> eintippen</label>
         <div style="display:flex;gap:8px;margin-top:4px;flex-wrap:wrap">
           <input class="form-input" name="confirm" autocomplete="off" required pattern="WIEDERHERSTELLEN" style="max-width:240px">

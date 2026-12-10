@@ -2614,6 +2614,15 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>WIEDERHERSTELLEN</b> eintippen und bestätigen.</li>
     </ol>
     PDH legt vorher automatisch eine <b>Sicherheitskopie</b> des aktuellen Stands an. Die Datenbank wird in einem Schritt zurückgespielt – geht etwas schief, bleibt der bisherige Stand unverändert. Alle Administratoren werden per Chat über Beginn und Ergebnis informiert.</div>
+  <div class="hb-howto"><b><i class="ti ti-flask"></i> So holst du den echten Datenstand auf ein Testsystem</b>
+    <ol class="hb-steps">
+      <li>Auf dem echten System eine Sicherung erstellen und mit <b>Herunterladen</b> abholen.</li>
+      <li>Auf dem Testsystem (im Verbund am aktiven Server) mit <b>Sicherung hochladen</b> einspielen.</li>
+      <li><b>Wiederherstellen</b>, Haken <b>Als Testkopie</b> setzen, <b>WIEDERHERSTELLEN</b> eintippen und bestätigen.</li>
+    </ol>
+    Mit dem Haken bleiben die <b>Server-Einstellungen</b> des Testsystems erhalten. Angehalten oder ausgeschaltet werden: Abgleich mit Fremddatenbanken, alle Import- und Export-Verbindungen samt MQTT und gespeicherten Abfragen, Push, Webhooks, verbundene Microsoft-Konten, Netzlaufwerke, IT-Netzabgleich, VPN, Datennetz, Anlagen-HMI, Terminal-Kopplungen, Ausfallschutz und ESPPDH. Der <b>E-Mail-Versand ist gesperrt</b>, bis wieder eine Sicherung ohne den Haken eingespielt wird.
+    <br>Die Benutzer und Kennwörter kommen vom echten System; Konten, die es nur auf dem Testsystem gab, sind danach weg. Gespeicherte Kennwörter für Fremdsysteme kann das Testsystem nicht lesen – übertrage die Schlüssel des echten Systems <b>nicht</b>. Echte personenbezogene Daten liegen damit auch auf dem Testsystem.
+    <br>Die Zieladressen der Verbindungen stammen weiter vom echten System. Schalte auf dem Testsystem nichts davon wieder ein, ohne vorher das Ziel zu prüfen.</div>
   <div class="hb-howto"><b><i class="ti ti-refresh-alert"></i> Automatische Vollsicherung bei jedem Update</b>
     Startet das PDH nach einem Update zum ersten Mal, sichert es <b>vor</b> allen Datenbank-Änderungen den kompletten bisherigen Stand (Datenbank, Anhänge, Chat-Dateien) – egal ob über <b>Core-Einstellungen → Update installieren</b>, den Installer oder von Hand aktualisiert wurde. Die Sicherung erscheint in der Liste als <b>Vor Update</b>; aufbewahrt werden die letzten 5 (einstellbar unter <b>Zeitpläne → Automatisch bei jedem Update</b>, dort auch abschaltbar). Schlägt die Sicherung fehl (z. B. Speicher voll), wird das Update <b>nicht</b> angewendet und im Server-Protokoll steht der Grund. Nur im Notfall lässt sich das mit der Umgebungsvariablen <code>PDH_SKIP_UPDATE_BACKUP=1</code> übergehen.</div>
   <p><b>Wichtig:</b> Eine Sicherung aus einer <b>neueren</b> PDH-Version kann erst nach einem Update eingespielt werden. Ältere Sicherungen werden beim Einspielen automatisch auf den aktuellen Stand gebracht. Sicherungsprotokoll und Zeitpläne selbst werden nicht überschrieben.</p>

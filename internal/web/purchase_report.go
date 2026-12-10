@@ -384,6 +384,9 @@ func mailAddrOnly(s string) string {
 // mit und ohne Anmeldung. PDH-Mails (sendMail) und die Mail-Brücke für
 // Nextcloud nutzen genau diese Funktion, damit sie sich gleich verhalten.
 func (h *Handler) sendRawSMTP(from string, to []string, raw []byte) error {
+	if h.testCopyActive(context.Background()) {
+		return errTestCopyMail
+	}
 	if h.mailRawSMTPFn != nil {
 		return h.mailRawSMTPFn(from, to, raw)
 	}
