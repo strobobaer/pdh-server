@@ -35,13 +35,13 @@ func TestArchiveLockUI(t *testing.T) {
 	if strings.Contains(uiFile(t, "pdh-reservation.js")+uiFile(t, "pdh-material.js"), "data-archive-keep") {
 		t.Error("Zurückbuchen bleibt an archivierten Vorgängen bedienbar")
 	}
-	// Papierkorb (ohne Route) nicht an archivierten Tickets
+	// Kein Papierkorb am Ticket: Es gibt keine Lösch-Route (0.82.149)
 	b, err := os.ReadFile(filepath.Join("..", "..", "web", "templates", "ticket_detail.gohtml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(b), `{{if not $.RecArchived}}<button class="btn" type="button" title="Löschen"`) {
-		t.Error("Papierkorb erscheint auch an archivierten Tickets")
+	if strings.Contains(string(b), `hx-delete="/tickets/`) {
+		t.Error("Löschknopf ohne Route am Ticket")
 	}
 }
 

@@ -3,6 +3,7 @@ package web
 import (
 	"net/http"
 	"strconv"
+	"slices"
 	"strings"
 
 	"pdh/internal/core/infrastructure"
@@ -100,23 +101,54 @@ func (h *Handler) paletteAssetsFor(r *http.Request, q string) []paletteAsset {
 type paletteRecord struct{ Kind, ID, Title, Status string }
 
 // paletteRecordMax: höchstens so viele Vorgänge je Art (je Treffer eine Rechteprüfung).
-const paletteRecordMax = 5
+// paletteRecordTotal: höchstens so viele zusammen, damit in der Liste (paletteMax) noch
+// Platz für Seiten, Teile und Prüfaufträge bleibt.
+const (
+	paletteRecordMax   = 5
+	paletteRecordTotal = 12
+)
+
+// paletteSpread verteilt die Plätze reihum auf die Arten, damit keine Art leer ausgeht;
+// das Ergebnis bleibt nach Arten gruppiert.
+func paletteSpread(lists [][]paletteRecord, total int) []paletteRecord {
+	take := make([]int, len(lists))
+	n := 0
+	for round := 0; round < paletteRecordMax; round++ {
+		for i := range lists {
+			if n < total && round < len(lists[i]) {
+				take[i]++
+				n++
+			}
+		}
+	}
+	var out []paletteRecord
+	for i, l := range lists {
+		out = append(out, l[:take[i]]...)
+	}
+	return out
+}
 
 var paletteRecordKinds = []struct{ Kind, Table, Label, Href string }{
 	{"fault", "faults", "Störung", "/faults/"},
 	{"ticket", "tickets", "Ticket", "/tickets/"},
+	{"task", "tasks", "Aufgabe", "/tasks/"},
+	{"maintenance", "maintenance_tasks", "Wartung", "/maintenance/tasks/"},
+	{"project", "projects", "Projekt", "/projects/"},
+	{"kvp", "kvp_ideas", "KVP", "/kvp/"},
 }
 
-// paletteRecords: Störungen und Tickets, deren Titel q enthält – offene zuerst, dann
-// die neuesten; nur, was die Person am Datensatz sehen darf (Ansichtsrecht in der
-// Abteilung des Vorgangs oder beteiligt, wie bei der App).
+// paletteRecords: Vorgänge, Projekte und Vorschläge, deren Titel q enthält – offene bzw.
+// neueste zuerst; nur, was die Person am Datensatz sehen darf (Störung, Ticket, Wartung:
+// Ansichtsrecht in der Abteilung des Vorgangs oder beteiligt, Aufgaben: wie das Menü
+// „Aufgaben“ mit tasks.view bzw. tasks.edit oder beteiligt; Projekte und KVP: wie ihre
+// Listen). Zusammen höchstens paletteRecordTotal.
 func (h *Handler) paletteRecords(r *http.Request, q string) []paletteRecord {
 	if h.db == nil || len([]rune(q)) < 2 {
 		return nil
 	}
 	ctx := r.Context()
 	u := getUser(r)
-	var out []paletteRecord
+	var lists [][]paletteRecord
 	// LIKE-Platzhalter im Suchtext wörtlich nehmen (Standard-Escape ist der Backslash).
 	pat := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(q) + "%"
 	var scope *deptScope
@@ -124,6 +156,10 @@ func (h *Handler) paletteRecords(r *http.Request, q string) []paletteRecord {
 		scope = h.scopeForUserID(ctx, u.ID)
 	}
 	for _, k := range paletteRecordKinds {
+		if k.Kind == "project" || k.Kind == "kvp" {
+			lists = append(lists, h.paletteViewRecords(r, k.Kind, k.Table, pat))
+			continue
+		}
 		// Die Abteilungsbegrenzung gilt schon in der Abfrage (wie die App-Listen):
 		// gesperrte Vorgänge verdrängen keine sichtbaren, und die Rechteprüfung am
 		// Datensatz läuft nur für wenige Kandidaten.
@@ -144,19 +180,77 @@ func (h *Handler) paletteRecords(r *http.Request, q string) []paletteRecord {
 			}
 		}
 		rows.Close()
-		n := 0
+		ref := myWorkKind[k.Kind].scopeRef
+		perms := []string{appViewPerm[k.Kind]}
+		if k.Kind == "task" { // appViewPerm leer: hier gilt die Regel des Menüs
+			perms = []string{"tasks.view", "tasks.edit"}
+		}
+		var found []paletteRecord
 		for _, rec := range cand {
-			if n >= paletteRecordMax {
+			if len(found) >= paletteRecordMax {
 				break
 			}
-			ref := myWorkKind[k.Kind].scopeRef
-			if h.hasPermRec(r, appViewPerm[k.Kind], ref, rec.ID) || (u != nil && h.recordInvolved(ctx, u.ID, ref, rec.ID)) {
-				out = append(out, rec)
-				n++
+			ok := slices.ContainsFunc(perms, func(p string) bool { return h.hasPermRec(r, p, ref, rec.ID) })
+			if ok || (u != nil && h.recordInvolved(ctx, u.ID, ref, rec.ID)) {
+				found = append(found, rec)
 			}
+		}
+		lists = append(lists, found)
+	}
+	return paletteSpread(lists, paletteRecordTotal)
+}
+
+// paletteViewRecords: Projekte und KVP-Vorschläge mit den Sichtregeln ihrer Seiten (viewIDs,
+// canViewRec). Ein Fehler heißt keine Treffer.
+func (h *Handler) paletteViewRecords(r *http.Request, kind, table, pat string) []paletteRecord {
+	all, visible, _, err := h.viewIDs(r, kind)
+	if err != nil {
+		componentLog("system").Warn().Err(err).Str("art", kind).Msg("strg+k sicht")
+		return nil
+	}
+	title := "r.title"
+	if kind == "project" {
+		title = "r.name"
+	}
+	args := []any{pat}
+	cond := ""
+	if !all {
+		cond, args = " AND r.id = ANY($2::uuid[])", append(args, visible)
+	}
+	// Abteilung der Rolle und Bau-Sperre wie in der Projektliste (KVP hat keine: leer).
+	cond += h.scopeAllowedIDs(r, kind).SQL("r.id::text", &args)
+	rows, err := h.db.Query(r.Context(), `SELECT r.id::text, `+title+`::text, r.status::text FROM `+table+` r
+		WHERE `+title+` ILIKE $1`+cond+` ORDER BY r.created_at DESC LIMIT 10`, args...)
+	if err != nil {
+		componentLog("system").Warn().Err(err).Str("art", kind).Msg("strg+k vorgänge")
+		return nil
+	}
+	var cand []paletteRecord
+	for rows.Next() {
+		rec := paletteRecord{Kind: kind}
+		if rows.Scan(&rec.ID, &rec.Title, &rec.Status) == nil {
+			cand = append(cand, rec)
+		}
+	}
+	rows.Close()
+	var out []paletteRecord
+	for _, rec := range cand {
+		if len(out) < paletteRecordMax && h.canViewRec(r, kind, rec.ID) {
+			out = append(out, rec)
 		}
 	}
 	return out
+}
+
+// paletteStatus: Status als Wort je Art (Projekte und KVP haben eigene Stände).
+func paletteStatus(kind, s string) string {
+	switch kind {
+	case "project":
+		return projectStatusLabel(s)
+	case "kvp":
+		return kvpStatus(s).Label
+	}
+	return statusWordFor(s)
 }
 
 func paletteItems(b *BaseData, v areaView, q string, assets []paletteAsset, records ...paletteRecord) []paletteItem {
@@ -205,7 +299,7 @@ func paletteItems(b *BaseData, v areaView, q string, assets []paletteAsset, reco
 	for _, rec := range records { // Vorgänge (paletteRecords, schon nach Recht gefiltert)
 		for _, k := range paletteRecordKinds {
 			if k.Kind == rec.Kind {
-				push(paletteItem{Kind: "record", Label: rec.Title, Href: k.Href + rec.ID, Hint: tr(b.Lang, k.Label) + " · " + tr(b.Lang, statusWordFor(rec.Status))})
+				push(paletteItem{Kind: "record", Label: rec.Title, Href: k.Href + rec.ID, Hint: tr(b.Lang, k.Label) + " · " + tr(b.Lang, paletteStatus(rec.Kind, rec.Status))})
 			}
 		}
 	}
@@ -334,8 +428,12 @@ func statusWordFor(s string) string {
 		return "In Arbeit"
 	case "pending":
 		return "Wartet"
-	case "resolved", "closed":
+	case "resolved", "closed", "done", "completed":
 		return "Erledigt"
+	case "cancelled":
+		return "Abgebrochen"
+	case "skipped":
+		return "Übersprungen"
 	}
 	return s
 }

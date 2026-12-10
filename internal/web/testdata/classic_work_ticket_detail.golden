@@ -26,7 +26,6 @@
   <span class="badge b-amber" style="font-size:12px;padding:4px 12px">medium</span>
   <span class="badge b-amber" style="font-size:12px;padding:4px 12px">Offen</span>
   
-  <button class="btn" type="button" title="Löschen" aria-label="Löschen" hx-delete="/tickets/t1" hx-confirm="Ticket endgültig löschen?" hx-target="body"><i class="ti ti-trash"></i></button>
 </div>
 <div id="archive-result" style="margin-bottom:10px"></div>
 

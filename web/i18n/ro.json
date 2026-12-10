@@ -1,4 +1,11 @@
 {
+ "In Planung": "În planificare",
+ "Eingereicht": "Depus",
+ "In Bewertung": "În evaluare",
+ "Zurückgestellt": "Amânat",
+ "Do": "Do",
+ "Check": "Check",
+ "Act": "Act",
  "Die Ausgabestelle hat noch offene Reservierungen. Bitte erst abholen oder stornieren.": "Punctul de ridicare mai are rezervări deschise. Ridicați-le sau anulați-le mai întâi.",
  "Die Kostenstelle gibt es nicht.": "Centrul de cost nu există.",
  "automatisch (größter Bestand, bei Bedarf mehrere Orte)": "automat (cel mai mare stoc, la nevoie mai multe locuri)",

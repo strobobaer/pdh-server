@@ -399,7 +399,7 @@ html.timeline-off #entries-table-wrap,html.timeline-off #entries-table-wrap.expa
     {{if .CanManageBoards}}{{with .Board}}{{if .ID}}<a class="header-button" href="/leitstaende/{{.ID}}" target="_top" title="Bausteine, Zuordnung und Weiterblättern dieses Leitstands bearbeiten"><span aria-hidden="true">⚙</span> <span class="tb-label">Bearbeiten</span></a>{{end}}{{end}}{{end}}
     {{if .LoggedIn}}
     <a class="header-button" href="/?dash=1" target="_top" title="Zurück zum normalen PDH-Modus"><span aria-hidden="true">↩</span> Zur Startseite</a>
-    {{else}}
+    {{else if not .LoginCorner}}
     <a class="header-button" href="/login" target="_top" title="In den normalen PDH-Modus wechseln"><span aria-hidden="true">↪</span> Anmelden</a>
     {{end}}
   </div>

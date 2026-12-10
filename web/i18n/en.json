@@ -1,4 +1,11 @@
 {
+ "In Planung": "In planning",
+ "Eingereicht": "Submitted",
+ "In Bewertung": "Under review",
+ "Zurückgestellt": "Postponed",
+ "Do": "Do",
+ "Check": "Check",
+ "Act": "Act",
  "Die Ausgabestelle hat noch offene Reservierungen. Bitte erst abholen oder stornieren.": "The pickup point still has open reservations. Please collect or cancel them first.",
  "Die Kostenstelle gibt es nicht.": "The cost center does not exist.",
  "automatisch (größter Bestand, bei Bedarf mehrere Orte)": "automatic (largest stock, several places if needed)",
