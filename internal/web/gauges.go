@@ -402,8 +402,8 @@ type gaugeBrief struct {
 	MayCalibrate                                        bool
 	Calibrations                                        []gaugeCalibRow
 	TaskTitle                                           string
-	OnDetail                                            bool // auf der Detailseite selbst: ohne "Öffnen"
-	Frame                                               bool // neuer Rahmen: keine Knöpfe, die stehen im Menüband
+	OnDetail                                            bool          // auf der Detailseite selbst: ohne "Öffnen"
+	Frame                                               bool          // neuer Rahmen: keine Knöpfe, die stehen im Menüband
 	Groups                                              []ribbonGroup // Menüband für die aufgeklappte Zeile
 	Lang                                                string
 }
@@ -435,6 +435,17 @@ func (h *Handler) GaugesPage(w http.ResponseWriter, r *http.Request) {
 	// Neuer Rahmen (gauges_tree.go): Baum links nach Einsatz- bzw. Aufbewahrungsort; Anlagen
 	// ohne Zugang erscheinen ohne Namen, auch in Liste, Gruppen und Export.
 	bd := h.baseData(r, "gauges", "Messmittel", "Messmittel")
+	// Neuer Rahmen: der Anlagenfilter (?anlage=, z. B. „In der Liste öffnen“) ist der Knoten des
+	// Baums – sonst wäre er unsichtbar und ginge beim nächsten Filtern verloren.
+	if bd.NewFrame && f.infra != "" {
+		v := r.URL.Query()
+		v.Del("anlage")
+		if v.Get("ort") == "" {
+			v.Set("ort", f.infra)
+		}
+		http.Redirect(w, r, "/gauges?"+v.Encode(), http.StatusSeeOther)
+		return
+	}
 	var places gaugePlaces
 	var treeRows []gaugeRec
 	node := ""
@@ -446,9 +457,7 @@ func (h *Handler) GaugesPage(w http.ResponseWriter, r *http.Request) {
 		if node = gaugeNodeParam(q.Get("ort")); node != "" {
 			f.nodeIDs = places.idsUnder(node, treeRows, lang)
 		}
-		for id := range places.InfraHidden {
-			paths[id] = tr(lang, movesForeign)
-		}
+		paths = places.shownPaths(lang)
 		nodes = places.Infra
 	}
 
@@ -488,8 +497,8 @@ func (h *Handler) GaugesPage(w http.ResponseWriter, r *http.Request) {
 
 	d := GaugesData{
 		BaseData: bd, Node: node,
-		Grouped:  q.Get("gruppe") != "keine",
-		Search:   f.q, Infra: f.infra, Limit: gaugeShowLimit, BaseURL: "/gauges", ResetURL: "/gauges",
+		Grouped: q.Get("gruppe") != "keine",
+		Search:  f.q, Infra: f.infra, Limit: gaugeShowLimit, BaseURL: "/gauges", ResetURL: "/gauges",
 		CanEdit: h.hasPerm(r, permGaugesEdit), Msg: q.Get("msg"),
 	}
 	if f.until != nil {

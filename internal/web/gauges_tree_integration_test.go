@@ -6,9 +6,12 @@
 package web
 
 import (
+	"net/http"
 	"net/url"
 	"strings"
 	"testing"
+
+	"pdh/internal/core/users"
 )
 
 func TestGaugeTreeSightAndFrames(t *testing.T) {
@@ -87,5 +90,70 @@ func TestGaugeTabMatchLikeSQL(t *testing.T) {
 		if n != tab.Count {
 			t.Errorf("Reiter %q: Baum %d, Liste %d", tab.Key, n, tab.Count)
 		}
+	}
+}
+
+// Sichtbare Anlage unter einer fremden: nirgends der Name des Vorfahren; ganz fremde Anlage auch
+// auf der Detailseite ohne Namen; ?anlage= wird zum Knoten des Baums.
+func TestGaugeNewFrameHidesForeignAncestors(t *testing.T) {
+	e := newGaugeEnv(t)
+	e.inRepoRoot()
+	e.h.users = users.NewService(users.NewRepository(e.pool), "test", 1)
+	top := e.id(`INSERT INTO infrastructure (name, type, department_id) VALUES ('Geheim' || $1::text, 'plant', $2::uuid) RETURNING id::text`, e.sfx, e.dB)
+	sub := e.id(`INSERT INTO infrastructure (name, type, department_id, parent_id) VALUES ('Unten' || $1::text, 'plant', $2::uuid, $3::uuid) RETURNING id::text`, e.sfx, e.dA, top)
+	loose := e.gauge("Lose", e.dA, sub)
+	fixed := e.gauge("Fest", e.dA, sub)
+	hidden := e.gauge("Weg", e.dA, top)
+	e.exec(`UPDATE gauges SET fixed_in_place = true WHERE id = $1::uuid`, fixed)
+	uid := e.person("ganc", permGaugesView+"@"+e.dA, permGaugesEdit+"@"+e.dA)
+	e.exec(`UPDATE users SET ui_frame = 'new' WHERE id = $1::uuid`, uid)
+
+	get := func(pattern string, fn http.HandlerFunc, path string) string {
+		w := e.serve(pattern, fn, e.req("GET", path, uid, nil))
+		if w.Code != 200 {
+			t.Fatalf("%s: %d %s", path, w.Code, w.Body.String())
+		}
+		return w.Body.String()
+	}
+	// nur der Seiteninhalt (die Assistenten dahinter liefern den ganzen Anlagenbaum)
+	content := func(body, end string) string {
+		i := strings.Index(body, `class="lb-page"`)
+		if i < 0 {
+			t.Fatal("kein Seiteninhalt")
+		}
+		body = body[i:]
+		if j := strings.Index(body, end); j >= 0 {
+			return body[:j]
+		}
+		t.Fatalf("Ende %q fehlt", end)
+		return ""
+	}
+	check := func(what, s string) {
+		if strings.Contains(s, "Geheim"+e.sfx) {
+			t.Errorf("%s nennt die fremde Anlage", what)
+		}
+	}
+	list := content(get("/gauges", e.h.GaugesPage, "/gauges?q="+url.QueryEscape(e.sfx)), "</table>")
+	check("Liste", list)
+	if !strings.Contains(list, "Unten"+e.sfx) {
+		t.Error("sichtbare Anlage fehlt in der Liste")
+	}
+	check("Export", get("/gauges", e.h.GaugesPage, "/gauges?export=csv&q="+url.QueryEscape(e.sfx)))
+	for _, id := range []string{loose, fixed, hidden} {
+		br := get("/gauges/{id}/brief", e.h.GaugeBrief, "/gauges/"+id+"/brief")
+		check("Kurzansicht", br)
+		for _, tab := range []string{"", "?tab=master"} {
+			body := get("/gauges/{id}", e.h.GaugePage, "/gauges/"+id+tab)
+			main := content(body, "</main>")
+			check("Detail"+tab, main)
+			if strings.Contains(main, "list-tabs") || strings.Contains(main, "<h1") || !strings.Contains(main, "wt-dtitle") {
+				t.Errorf("Detail%s: doppelte Überschrift oder Reiterleiste", tab)
+			}
+		}
+	}
+
+	w := e.serve("/gauges", e.h.GaugesPage, e.req("GET", "/gauges?anlage="+sub, uid, nil))
+	if w.Code != http.StatusSeeOther || e.loc(w) != "/gauges?ort="+sub {
+		t.Errorf("?anlage=: %d %q", w.Code, e.loc(w))
 	}
 }

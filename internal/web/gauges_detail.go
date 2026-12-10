@@ -170,9 +170,11 @@ func (h *Handler) GaugeBrief(w http.ResponseWriter, r *http.Request) {
 	b := h.baseData(r, "gauges", "Messmittel", "Messmittel")
 	nodes := h.infraTreeFor(r)
 	h.gaugeFillPaths(r, &g, nodes)
+	if b.NewFrame {
+		h.gaugeMaskInfra(r, &g, nodes)
+	}
 	br := h.gaugeBriefFor(r, g)
 	if b.NewFrame { // Kurzansicht unter der Zeile: Tasten im Menüband, Anlage ohne Zugang ohne Namen
-		h.gaugeMaskInfra(r, br, nodes)
 		br.Frame = true
 		fr := h.gaugeFrameFor(r, b.Lang, "list", &g)
 		b.Gauge = fr
@@ -182,22 +184,19 @@ func (h *Handler) GaugeBrief(w http.ResponseWriter, r *http.Request) {
 	h.renderFragment(w, "gauge-brief", br)
 }
 
-// gaugeMaskInfra: eine Anlage ohne Zugang erscheint in der Kurzansicht ohne Namen.
-func (h *Handler) gaugeMaskInfra(r *http.Request, br *gaugeBrief, nodes []InfraNodeView) {
-	if br.G.InfraID == "" {
+// gaugeMaskInfra (neuer Rahmen): der Einsatzort, wie die Person ihn lesen darf – wie in der Liste
+// ohne die Namen fremder Anlagen, auch nicht als Vorfahr im Pfad.
+func (h *Handler) gaugeMaskInfra(r *http.Request, g *gaugeRec, nodes []InfraNodeView) {
+	if g.InfraID == "" {
 		return
 	}
 	sight, err := h.gaugeSight(r)
 	if err != nil {
 		sight = stockScope{}
 	}
-	p := h.gaugePlacesFor(r.Context(), sight, nodes)
-	if p.InfraHidden[br.G.InfraID] {
-		br.G.InfraPath, br.G.InfraName = tr(br.Lang, movesForeign), ""
-		if br.G.Fixed {
-			br.G.StoragePath = tr(br.Lang, "Einsatzort") + ": " + br.G.InfraPath
-		}
-	}
+	lang := h.requestLang(r)
+	g.InfraPath = h.gaugePlacesFor(r.Context(), sight, nodes).shownPaths(lang)[g.InfraID]
+	gaugePlace(g, lang, sight) // fest verbaut: Aufbewahrungsort aus dem bereinigten Pfad
 }
 
 // gaugeCalibrations: Kalibrierungen eines Messmittels samt Scheinen, neueste zuerst (limit 0 = alle).
@@ -354,8 +353,13 @@ func (h *Handler) GaugePage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Das Messmittel konnte nicht geladen werden.", http.StatusInternalServerError)
 		return
 	}
-	h.gaugeFillPaths(r, &g, h.infraTreeFor(r))
-	d := GaugeDetailData{BaseData: h.baseData(r, "gauges", g.Number+" · "+g.Name, "Messmittel"), G: g, Tab: q.Get("tab"), Action: q.Get("aktion"),
+	nodes := h.infraTreeFor(r)
+	h.gaugeFillPaths(r, &g, nodes)
+	bd := h.baseData(r, "gauges", g.Number+" · "+g.Name, "Messmittel")
+	if bd.NewFrame {
+		h.gaugeMaskInfra(r, &g, nodes)
+	}
+	d := GaugeDetailData{BaseData: bd, G: g, Tab: q.Get("tab"), Action: q.Get("aktion"),
 		Msg: q.Get("msg"), Err: q.Get("fehler"), InfraPath: g.InfraPath, Today: gaugeToday().Format("2006-01-02")}
 	switch d.Tab {
 	case "master", "calib", "moves", "docs", "history":

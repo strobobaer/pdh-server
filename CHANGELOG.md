@@ -17,7 +17,7 @@ im Kapitel „Versionen & Updates“ an.
 - Neu anlegen, Ausgeben, Zurücknehmen, Kalibrierung erfassen, Versenden, Export und Drucken stehen im Menüband; was gerade nicht geht, ist grau und nennt den Grund.
 
 ### Sicherheit
-- Baum, Liste und Kurzansicht der Messmittel in der neuen Oberfläche nennen keine Namen von Anlagen oder Lagerorten fremder Abteilungen.
+- Baum, Liste und Kurzansicht der Messmittel in der neuen Oberfläche nennen keine Namen von Anlagen oder Lagerorten fremder Abteilungen – auch nicht als übergeordnete Anlage im Pfad und nicht auf der Detailseite.
 
 ## [0.82.153] – 2026-12-10
 

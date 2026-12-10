@@ -151,6 +151,14 @@ func TestGaugeActsAndRibbon(t *testing.T) {
 	if pa.Std == nil || pa.Std.Item[stdNew].Why != "kein Recht" {
 		t.Errorf("Neu ohne Recht grau")
 	}
+	if len(pa.Start) != 0 { // Start tauscht die Kurzansicht nicht: nichts Zeilenabhängiges
+		t.Errorf("Liste: Start %+v", pa.Start)
+	}
+	b.Gauge.Page = "detail"
+	if st := pageActions(b).Start; len(st) != 1 || st[0].Key != "gauge-issue" {
+		t.Errorf("Detail: Start %+v", st)
+	}
+	b.Gauge.Page = "list"
 	if n := len(gaugeBriefGroups(b)); n != 2 {
 		t.Errorf("Gruppen der Kurzansicht: %d", n)
 	}

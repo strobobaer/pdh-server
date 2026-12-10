@@ -87,6 +87,19 @@ func visibleGaugeInfra(nodes []InfraNodeView, sc stockScope, depts map[string][]
 	return out, hidden
 }
 
+// shownPaths: Anlagenpfade, wie die Person sie lesen darf – nur über sichtbare Anlagen (kein
+// Name eines fremden Vorfahren), verborgene Anlagen ohne Namen.
+func (p gaugePlaces) shownPaths(lang string) map[string]string {
+	out := make(map[string]string, len(p.InfraPath)+len(p.InfraHidden))
+	for id, path := range p.InfraPath {
+		out[id] = path
+	}
+	for id := range p.InfraHidden {
+		out[id] = tr(lang, movesForeign)
+	}
+	return out
+}
+
 // placementOf: Knoten des Messmittels im Baum – versendet → „Extern“, sonst Einsatzort, sonst
 // Aufbewahrungsort; ein Ort ohne Zugang → „fremd“, gar keiner → „ohne“.
 func (p gaugePlaces) placementOf(g gaugeRec, storageOK map[string]bool) string {
@@ -512,7 +525,11 @@ func gaugePageActs(b *BaseData) pageActs {
 		tabs = append(tabs, gate("rtab-"+t.Key, t.Label, t.Icon, target, act))
 	}
 	a.Band = append(a.Band, ribbonGroup{Label: l("Reiter"), Items: tabs})
-	a.Start = []ribbonItem{issue}
+	// Start nur auf der Detailseite: die Kurzansicht tauscht allein die Gruppen im Band der Seite,
+	// eine Taste unter Start bliebe auf der alten (oder keiner) Zeile stehen.
+	if f.Page != "list" {
+		a.Start = []ribbonItem{issue}
+	}
 	if f.Page == "list" {
 		base := "/gauges"
 		a.Band = append(a.Band,
