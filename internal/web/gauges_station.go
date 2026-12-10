@@ -51,6 +51,23 @@ func gaugeStationFrom(r *http.Request, partnerField string) (gaugeStationRef, st
 	return s, ""
 }
 
+// gaugeStationIgnored: ohne Skript sind beide Listen sichtbar. Steht in der nicht eingestellten Liste
+// etwas anderes als der gespeicherte Wert, hat die Person dort gewählt und die Umschaltung vergessen –
+// dann wird abgelehnt, statt die Wahl still zu verwerfen. Mit Skript ist die andere Liste abgeschaltet.
+func gaugeStationIgnored(r *http.Request, partnerField string, keep gaugeStationRef) string {
+	switch r.FormValue("calib_source") {
+	case "extern":
+		if v := strings.TrimSpace(r.FormValue("calib_department_id")); v != "" && !strings.EqualFold(v, keep.Dept) {
+			return "Du hast eine interne Prüfstelle gewählt, die Umschaltung steht aber auf „Extern“. Bitte auf „Intern“ stellen oder die Auswahl der Prüfstelle leeren."
+		}
+	case "intern":
+		if v := strings.TrimSpace(r.FormValue(partnerField)); v != "" && !strings.EqualFold(v, keep.Partner) {
+			return "Du hast eine externe Firma gewählt, die Umschaltung steht aber auf „Intern“. Bitte auf „Extern“ stellen oder die Auswahl der Firma leeren."
+		}
+	}
+	return ""
+}
+
 type gaugeQuerier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }

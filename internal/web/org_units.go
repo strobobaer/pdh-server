@@ -316,7 +316,18 @@ func (h *Handler) DepartmentDeleteWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
-	_, err := h.db.Exec(r.Context(), `DELETE FROM departments WHERE id = $1::uuid`, chi.URLParam(r, "id"))
+	// Eine Prüfstelle, bei der gerade Messmittel liegen, bleibt: sonst stünden sie als „extern“ ohne
+	// Kalibrierstelle da.
+	id := chi.URLParam(r, "id")
+	tag, err := h.db.Exec(r.Context(), `DELETE FROM departments WHERE id = $1::uuid
+		AND NOT EXISTS (SELECT 1 FROM gauges WHERE calib_department_id = $1::uuid AND status = 'external' AND hidden_at IS NULL)`, id)
+	if err == nil && tag.RowsAffected() == 0 {
+		var busy bool
+		err = h.db.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM departments WHERE id = $1::uuid)`, id).Scan(&busy)
+		if err == nil && busy {
+			err = errors.New("Bei dieser Prüfstelle liegen noch Messmittel. Bitte erst zurückerfassen oder kalibrieren")
+		}
+	}
 	orgRedirect(w, r, "departments", "Abteilung entfernt", err)
 }
 

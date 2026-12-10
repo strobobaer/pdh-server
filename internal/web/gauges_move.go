@@ -173,6 +173,9 @@ func (h *Handler) GaugeSendWeb(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return "", "", err
 		}
+		if msg := gaugeStationIgnored(r, "partner_id", keep); msg != "" {
+			return "", msg, nil
+		}
 		if msg, err := gaugeStationCheck(ctx, tx, station, keep); err != nil || msg != "" {
 			return "", msg, err
 		}

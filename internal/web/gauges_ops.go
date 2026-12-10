@@ -148,12 +148,26 @@ func (h *Handler) GaugeCalibrateWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Keine Berechtigung", http.StatusForbidden)
 		return
 	}
+	if msg := gaugeStationIgnored(r, "partner_id", keep); msg != "" {
+		gaugeBack(w, r, id, "calib", "", msg)
+		return
+	}
 	if msg, cerr := gaugeStationCheck(ctx, tx, station, keep); cerr != nil || msg != "" {
 		if cerr != nil {
 			msg = plainErr(cerr)
 		}
 		gaugeBack(w, r, id, "calib", "", msg)
 		return
+	}
+	// Eine ältere Kalibrierung (Nachtrag, z. B. ein fehlender Schein) steht nur im Verlauf: Stamm, Frist,
+	// Zustand und Aufgabe bleiben, wie sie sind.
+	older := last != nil && done.Before(*last)
+	// Liegt das Messmittel bei einer internen Prüfstelle und nennt die Eingabe keine Stelle, ist es deren
+	// Kalibrierung: sonst ließe sich die Beschränkung durch Weglassen umgehen. Wurde extern kalibriert,
+	// muss die Firma genannt werden.
+	atLab := !older && status == "external" && keep.Dept != "" && station.Partner == "" && station.Dept == ""
+	if atLab {
+		station.Dept = keep.Dept
 	}
 	if station.Dept != "" { // intern: nur Prüfverantwortliche dieser Prüfstelle und Messmittel-Administratoren
 		ok, perr := h.gaugeMayCalibrateInternal(r, tx, id, station.Dept)
@@ -162,13 +176,14 @@ func (h *Handler) GaugeCalibrateWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !ok {
-			gaugeBack(w, r, id, "calib", "", "Eine interne Kalibrierung tragen nur die Prüfverantwortlichen dieser Prüfstelle oder Messmittel-Administratoren ein")
+			msg := "Eine interne Kalibrierung tragen nur die Prüfverantwortlichen dieser Prüfstelle oder Messmittel-Administratoren ein"
+			if atLab {
+				msg = "Das Messmittel liegt bei einer internen Prüfstelle: Die Kalibrierung tragen nur deren Prüfverantwortliche oder Messmittel-Administratoren ein. Wurde extern kalibriert, wähle die externe Firma."
+			}
+			gaugeBack(w, r, id, "calib", "", msg)
 			return
 		}
 	}
-	// Eine ältere Kalibrierung (Nachtrag, z. B. ein fehlender Schein) steht nur im Verlauf: Stamm, Frist,
-	// Zustand und Aufgabe bleiben, wie sie sind.
-	older := last != nil && done.Before(*last)
 	if status == "retired" {
 		gaugeBack(w, r, id, "calib", "", "Ein ausgemustertes Messmittel wird nicht mehr kalibriert")
 		return

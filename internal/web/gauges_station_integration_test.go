@@ -124,8 +124,14 @@ func TestGaugeStationSaveChecksFlag(t *testing.T) {
 	if l := save(url.Values{"calib_source": {"intern"}}); !strings.Contains(l, "fehler=") {
 		t.Errorf("intern ohne Prüfstelle angenommen: %s", l)
 	}
-	// intern gewählt: das (verdeckte) externe Feld zählt nicht – nie beides
-	if l := save(url.Values{"calib_source": {"intern"}, "calib_department_id": {lab}, "calib_partner_id": {ok}}); strings.Contains(l, "fehler=") {
+	// ohne Skript: eine Wahl in der nicht eingestellten Liste wird abgelehnt statt still verworfen
+	if l := save(url.Values{"calib_source": {"extern"}, "calib_department_id": {lab}}); !strings.Contains(l, "fehler=") {
+		t.Errorf("interne Wahl bei „Extern“ still verworfen: %s", l)
+	}
+	if l := save(url.Values{"calib_source": {"intern"}, "calib_department_id": {lab}, "calib_partner_id": {ok}}); !strings.Contains(l, "fehler=") {
+		t.Errorf("externe Wahl bei „Intern“ still verworfen: %s", l)
+	}
+	if l := save(url.Values{"calib_source": {"intern"}, "calib_department_id": {lab}}); strings.Contains(l, "fehler=") {
 		t.Fatalf("interne Prüfstelle abgelehnt: %s", l)
 	}
 	if got := station(); got != "- "+lab {
@@ -229,6 +235,53 @@ func TestGaugeStationSendInternal(t *testing.T) {
 	}
 	if n := e.count(`SELECT COUNT(*) FROM gauge_moves WHERE gauge_id = $1::uuid AND calib_department_id = $2::uuid AND action IN ('send','receive')`, g, lab); n != 2 {
 		t.Errorf("%d Verlaufseinträge mit Prüfstelle, erwartet 2", n)
+	}
+}
+
+// Liegt das Messmittel bei der internen Prüfstelle, hilft Weglassen der Stelle nicht an der Regel vorbei.
+func TestGaugeStationAtLabNeedsOfficer(t *testing.T) {
+	e := newGaugeEnv(t)
+	e.inRepoRoot()
+	officer := e.person("gal", "gauges.view", "gauges.calibrate")
+	other := e.person("gam", "gauges.view", "gauges.calibrate")
+	boss := e.person("gab", "system.manage_users")
+	lab := e.lab("Werkslabor", officer)
+	g := e.gauge("Liegt ", e.dA, "")
+	e.exec(`UPDATE gauges SET status = 'external', external_since = CURRENT_DATE, calib_department_id = $2::uuid WHERE id = $1::uuid`, g, lab)
+	done := gaugeToday().Format("2006-01-02")
+	n := func() int { return e.count(`SELECT COUNT(*) FROM gauge_calibrations WHERE gauge_id = $1::uuid`, g) }
+	cal := func(uid string, f url.Values) string {
+		f.Set("done_on", done)
+		f.Set("result", "ok")
+		return e.post("calibrate", e.h.GaugeCalibrateWeb, uid, g, f)
+	}
+	for _, f := range []url.Values{{"calib_source": {"extern"}}, {}} {
+		if r := cal(other, f); !strings.Contains(r, "fehler=") {
+			t.Errorf("an der Regel vorbei (%v): %s", f, r)
+		}
+	}
+	if n() != 0 || e.status(g) != "external" {
+		t.Fatalf("%d Kalibrierungen, Zustand %s", n(), e.status(g))
+	}
+	del := func() string {
+		w := e.serve("/admin/departments/{id}/delete", e.h.DepartmentDeleteWeb, e.req("POST", "/admin/departments/"+lab+"/delete", boss, url.Values{}))
+		return w.Header().Get("Location")
+	}
+	if l := del(); !strings.Contains(l, "err=") {
+		t.Errorf("Prüfstelle mit Messmitteln gelöscht: %s", l)
+	}
+	if r := cal(officer, url.Values{"calib_source": {"extern"}}); strings.Contains(r, "fehler=") || r == "403" {
+		t.Fatalf("Prüfverantwortlicher ohne Angabe: %s", r)
+	}
+	if c := e.count(`SELECT COUNT(*) FROM gauge_calibrations WHERE gauge_id = $1::uuid AND calib_department_id = $2::uuid`, g, lab); c != 1 {
+		t.Errorf("Prüfstelle nicht an der Kalibrierung: %d", c)
+	}
+	w := e.serve("/gauges/{id}", e.h.GaugePage, e.req("GET", "/gauges/"+g+"?tab=history", officer, nil))
+	if c := strings.Count(w.Body.String(), "Werkslabor"+e.sfx+" (intern)"); c != 2 { // Kalibrierung und Rückkehr, je einmal
+		t.Errorf("Prüfstelle %d-mal in der Historie, erwartet 2", c)
+	}
+	if l := del(); strings.Contains(l, "err=") {
+		t.Errorf("Prüfstelle ohne liegende Messmittel nicht löschbar: %s", l)
 	}
 }
 

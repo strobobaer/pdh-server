@@ -25,6 +25,7 @@ im Kapitel „Versionen & Updates“ an.
 ### Sicherheit
 
 - Eine interne Kalibrierung dürfen nur die Prüfverantwortlichen der Prüfstelle und Messmittel-Administratoren eintragen, zusätzlich zum Recht „Kalibrierung erfassen“.
+- Liegt ein Messmittel bei einer internen Prüfstelle, gilt das auch dann, wenn beim Eintragen keine Stelle genannt wird; eine Abteilung, bei der noch Messmittel liegen, lässt sich nicht entfernen.
 
 ## [0.82.150] – 2026-12-10
 

@@ -20,8 +20,9 @@
       }(btn, box));
     }
   }
-  /* Kalibrierstelle: „Extern“ oder „Intern“ zeigt nur die passende Liste; ohne Skript bleiben beide
-     sichtbar, der Server wertet die Auswahl „Extern/Intern“ aus. */
+  /* Kalibrierstelle: „Extern“ oder „Intern“ zeigt nur die passende Liste und schaltet die andere ab
+     (sie wird nicht mitgeschickt). Ohne Skript bleiben beide sichtbar; der Server lehnt eine Wahl in
+     der nicht eingestellten Liste ab. */
   function station(root) {
     var boxes = (root || document).querySelectorAll('[data-gauge-station]');
     for (var i = 0; i < boxes.length; i++) {
@@ -29,7 +30,12 @@
         var src = box.querySelector('select[name="calib_source"]');
         function show() {
           var parts = box.querySelectorAll('[data-station]');
-          for (var k = 0; k < parts.length; k++) { parts[k].hidden = parts[k].getAttribute('data-station') !== src.value; }
+          for (var k = 0; k < parts.length; k++) {
+            var off = parts[k].getAttribute('data-station') !== src.value;
+            parts[k].hidden = off;
+            var sel = parts[k].querySelector('select');
+            if (sel) { sel.disabled = off; }
+          }
         }
         if (!box.dataset.gaugeBound) {
           box.dataset.gaugeBound = '1';

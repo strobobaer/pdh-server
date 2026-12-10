@@ -385,9 +385,6 @@ func (h *Handler) GaugePage(w http.ResponseWriter, r *http.Request) {
 			if c.Internal && c.Partner != "" {
 				text += " · " + c.Partner + " (" + tr(d.Lang, "intern") + ")"
 			}
-			if c.Internal && c.Partner != "" {
-				text += " · " + c.Partner + " (" + tr(d.Lang, "intern") + ")"
-			}
 			d.Events = append(d.Events, gaugeEvent{At: at, When: c.DoneOn, Icon: "ti-ruler-measure", Text: text})
 		}
 		var created time.Time
@@ -628,6 +625,10 @@ func (h *Handler) GaugeSaveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	uid := getUser(r).ID
 	if creating {
+		if msg := gaugeStationIgnored(r, "calib_partner_id", gaugeStationRef{}); msg != "" {
+			fail(msg)
+			return
+		}
 		if msg, cerr := gaugeStationCheck(ctx, tx, f.station, gaugeStationRef{}); cerr != nil || msg != "" {
 			if cerr != nil {
 				msg = plainErr(cerr)
@@ -656,6 +657,10 @@ func (h *Handler) GaugeSaveWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		if !h.gaugeCan(r, permGaugesEdit, id) {
 			http.Error(w, "Keine Berechtigung", http.StatusForbidden)
+			return
+		}
+		if msg := gaugeStationIgnored(r, "calib_partner_id", keep); msg != "" {
+			fail(msg)
 			return
 		}
 		if msg, cerr := gaugeStationCheck(ctx, tx, f.station, keep); cerr != nil || msg != "" {
