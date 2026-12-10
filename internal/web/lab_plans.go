@@ -136,7 +136,7 @@ func (h *Handler) labPlanList(r *http.Request, d *LabPlanData, plans []labPlanRe
 			d.NodeLabel = tr(d.Lang, "Ohne Anlage")
 		}
 	}
-	var open *labPlanRec
+	open := ""
 	for i := range plans {
 		plans[i].InfraPath, plans[i].Frame = paths[plans[i].InfraID], true
 		if in != nil && !in[places.planNode(plans[i].InfraID, plans[i].DeptID)] {
@@ -144,8 +144,7 @@ func (h *Handler) labPlanList(r *http.Request, d *LabPlanData, plans []labPlanRe
 		}
 		d.Plans = append(d.Plans, plans[i])
 		if plans[i].ID == query.Get("open") && query.Get("embed") != "1" {
-			p := plans[i]
-			open = &p
+			open = plans[i].ID
 		}
 	}
 	if d.Grouped {
@@ -156,14 +155,14 @@ func (h *Handler) labPlanList(r *http.Request, d *LabPlanData, plans []labPlanRe
 			}
 		}
 	}
-	fr := h.labPlanFrame(r, d.Lang, "list", open)
+	fr := h.labPlanFrame(r, d.Lang, "list", nil) // Band ohne Auswahl, siehe LabPage
 	if query.Get("embed") != "1" {
 		tq := url.Values{}
 		for k, v := range query {
 			tq[k] = v
 		}
 		tq.Set("q", d.Search)
-		v := buildLabPlanTree(labTreeInput{Places: places, Plans: plans, Node: d.Node, SelID: fr.ID, Query: tq, Lang: d.Lang})
+		v := buildLabPlanTree(labTreeInput{Places: places, Plans: plans, Node: d.Node, SelID: open, Query: tq, Lang: d.Lang})
 		v.View = "tree"
 		for _, k := range []string{"ort", "open", "q"} {
 			if query.Get(k) != "" {

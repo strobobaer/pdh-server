@@ -40,6 +40,7 @@ type labFrame struct {
 	Plans  bool   // Seiten der Prüfpläne
 	Page   string // list | detail | new
 	ID     string // gewählter Eintrag (Detail bzw. aufgeklappte Zeile)
+	Name   string // dessen Nummer bzw. Name für die Lösch-Nachfrage
 	CanNew workAct
 	Order  labOrderActs
 	Plan   labPlanActs
@@ -463,10 +464,19 @@ func buildLabPlanActs(c labActCtx, p *labPlanRec) labPlanActs {
 		pick := workAct{Why: tr(c.lang, "Erst einen Prüfplan wählen – in der Liste oder links im Baum.")}
 		return labPlanActs{pick, pick, pick, pick}
 	}
+	// Anlegen: das Recht irgendwo, wie LabCreateWeb – dort zählt die Abteilung der gewählten Anlage,
+	// nicht die des Plans.
+	create := workAct{OK: true}
+	switch {
+	case !c.anywhere(permLabTest):
+		create = workAct{Why: permWhy(c.lang, c.label(permLabTest), false, nil)}
+	case !p.Active:
+		create = workAct{Why: tr(c.lang, "Der Prüfplan ist abgeschaltet.")}
+	}
 	return labPlanActs{
 		Open:   workAct{OK: true},
 		Edit:   c.act(permLabEdit, true, ""),
-		Create: c.act(permLabTest, p.Active, "Der Prüfplan ist abgeschaltet."),
+		Create: create,
 		Delete: c.act(permLabAdmin, true, ""),
 	}
 }
@@ -495,7 +505,7 @@ func (h *Handler) labOrderFrame(r *http.Request, lang, page string, o *labOrderR
 	f := &labFrame{Page: page, CanNew: h.labCanNew(r, lang, permLabTest)}
 	id, missing, uid := "", 0, ""
 	if o != nil {
-		id, f.ID = o.ID, o.ID
+		id, f.ID, f.Name = o.ID, o.ID, o.Number
 		missing = h.labBriefFor(r, *o).Missing
 		uid = getUser(r).ID
 	}
@@ -508,7 +518,7 @@ func (h *Handler) labPlanFrame(r *http.Request, lang, page string, p *labPlanRec
 	f := &labFrame{Plans: true, Page: page, CanNew: h.labCanNew(r, lang, permLabEdit)}
 	id := ""
 	if p != nil {
-		id, f.ID = p.ID, p.ID
+		id, f.ID, f.Name = p.ID, p.ID, p.Name
 	}
 	f.Plan = buildLabPlanActs(h.labActCtxFor(r, lang, labPlanRef, id), p)
 	return f
@@ -632,6 +642,14 @@ func labPageActs(b *BaseData) pageActs {
 	return a
 }
 
+// labConfirm: die Nachfrage nennt den Eintrag.
+func labConfirm(question, name string) string {
+	if name == "" {
+		return question
+	}
+	return question + " (" + name + ")"
+}
+
 // labBandItem: Taste des gewählten Eintrags. post = Formular (POST) statt Verweis.
 func labBandItem(b *BaseData, id, key, label, icon, href string, post bool, a workAct) ribbonItem {
 	it := ribbonItem{Key: key, Label: tr(b.Lang, label), Icon: icon}
@@ -665,7 +683,7 @@ func labOrderBand(b *BaseData, f *labFrame, a *pageActs) {
 		evaluate = item("lab-evaluate", "Zur Freigabe vorschlagen", "ti-user-check", "/propose", true, o.Evaluate)
 	}
 	del := item("lab-delete", "Endgültig löschen", "ti-trash", "/delete", true, o.Delete)
-	del.Confirm = l("Prüfauftrag endgültig löschen?")
+	del.Confirm = labConfirm(l("Prüfauftrag endgültig löschen?"), f.Name)
 	// Freigeben und Zurückweisen führen auf die Übersicht: dort stehen Werte, Vorschlag und Grund.
 	acts = append(acts, values,
 		item("lab-import", "Werte importieren", "ti-file-import", "?tab=import", false, o.Import),
@@ -702,7 +720,7 @@ func labPlanBand(b *BaseData, f *labFrame, a *pageActs) {
 	}
 	create := labBandItem(b, f.ID, "lab-plan-order", "Prüfauftrag anlegen", "ti-flask", "/lab/new?plan="+id, false, p.Create)
 	del := labBandItem(b, f.ID, "lab-plan-delete", "Endgültig löschen", "ti-trash", "/lab/plans/"+id+"/delete", true, p.Delete)
-	del.Confirm = l("Prüfplan endgültig löschen?")
+	del.Confirm = labConfirm(l("Prüfplan endgültig löschen?"), f.Name)
 	acts = append(acts, create, del)
 	a.Band = append(a.Band, ribbonGroup{Label: l(labPlanBandGroup), Items: acts})
 	if f.Page != "list" {

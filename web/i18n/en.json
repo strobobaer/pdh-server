@@ -3375,6 +3375,7 @@
  "Der Baum konnte nicht geladen werden.": "The tree could not be loaded.",
  "Erst einen Prüfauftrag wählen – in der Liste oder links im Baum.": "Select a test order first – in the list or in the tree on the left.",
  "Erst einen Prüfplan wählen – in der Liste oder links im Baum.": "Select a test plan first – in the list or in the tree on the left.",
+ "Der Prüfplan ist abgeschaltet.": "The test plan is switched off.",
  "Es fehlen noch %d Werte – erst alle Werte erfassen.": "%d values are still missing – record all values first.",
  "Keine Prüfpläne mit diesem Filter.": "No test plans with this filter.",
  "Nur dieser Knoten": "This node only",

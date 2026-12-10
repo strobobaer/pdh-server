@@ -6,10 +6,17 @@
 package web
 
 import (
+	"bytes"
+	"context"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"pdh/internal/core/users"
 )
@@ -131,6 +138,101 @@ func TestLabTreeSightAndFrames(t *testing.T) {
 	}
 	if w := e.serve("/lab/plans/{id}/brief", e.h.LabPlanBrief, e.req("GET", "/lab/plans/"+plan+"/brief", e.person("lkein"), nil)); w.Code != 404 {
 		t.Errorf("Plan-Kurzansicht ohne Recht: %d", w.Code)
+	}
+}
+
+// labFailTracer lässt genau die Abfragen mit diesem Text scheitern (abgebrochener Kontext).
+type labFailTracer struct{ sql string }
+
+func (f labFailTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, d pgx.TraceQueryStartData) context.Context {
+	if !strings.Contains(d.SQL, f.sql) {
+		return ctx
+	}
+	c, cancel := context.WithCancel(ctx)
+	cancel()
+	return c
+}
+
+func (labFailTracer) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+func TestLabTreeActionsAndFailures(t *testing.T) {
+	e := newLabEnv(t)
+	e.inRepoRoot()
+	e.h.users = users.NewService(users.NewRepository(e.pool), "test", 1)
+	plant := e.id(`INSERT INTO infrastructure (name, type, department_id) VALUES ('Halle' || $1::text, 'plant', $2::uuid) RETURNING id::text`, e.sfx, e.dA)
+	plan := e.plan("Tastenplan ", plant, "", false, "each", labFeat{key: "d", name: "Dicke", kind: "measure"})
+	freePlan := e.plan("Freiplan ", "", "", false, "each", labFeat{key: "d", name: "Dicke", kind: "measure"})
+	uid := e.person("lakt", permLabView, permLabTest+"@"+e.dA, permLabRelease, permLabAdmin)
+	e.exec(`UPDATE users SET ui_frame = 'new' WHERE id = $1::uuid`, uid)
+	o, loc := e.createOrder(uid, plan, plant, "2")
+	if o == "" {
+		t.Fatalf("Auftrag nicht angelegt: %s", loc)
+	}
+	get := func(pattern string, fn http.HandlerFunc, path string) string {
+		w := e.serve(pattern, fn, e.req("GET", path, uid, nil))
+		if w.Code != 200 {
+			t.Fatalf("%s: %d %s", path, w.Code, w.Body.String())
+		}
+		return w.Body.String()
+	}
+	// Menüband = alles vor dem Baum
+	band := func(body string) string {
+		i := strings.Index(body, `class="wt-tree"`)
+		if i < 0 || !strings.Contains(body[:i], "data-ribbon-page") {
+			t.Fatal("Menüband oder Baum fehlt")
+		}
+		return body[:i]
+	}
+
+	// Import-Vorschau behält Baum und Labor-Menüband
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	fw, _ := mw.CreateFormFile("file", "werte.csv")
+	_, _ = fw.Write([]byte("Stück;Dicke\n1;1,5\n"))
+	_ = mw.Close()
+	req := e.req("POST", "/lab/"+o+"/import", uid, nil)
+	req.Body = io.NopCloser(&buf)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.ContentLength = int64(buf.Len())
+	w := e.serve("/lab/{id}/import", e.h.LabImportWeb, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("Vorschau: %d %s", w.Code, w.Header().Get("Location"))
+	}
+	if b := band(w.Body.String()); !strings.Contains(b, "/lab/"+o+"/delete") {
+		t.Error("Import-Vorschau: Menüband ohne den Prüfauftrag")
+	}
+
+	// ?open=: Band ohne Auswahl (Ausgangszustand für pdh-tree.js), Baum markiert den Eintrag
+	page := get("/lab", e.h.LabPage, "/lab?open="+o)
+	if b := band(page); strings.Contains(b, "/lab/"+o+"/delete") || strings.Contains(b, "/lab/"+o+"?tab=values") {
+		t.Error("Liste mit ?open=: Band gehört schon zum Eintrag")
+	}
+	if !strings.Contains(page, `data-wt-leaf="`+o+`"`) {
+		t.Error("Baum ohne den gewählten Auftrag")
+	}
+	if b := band(get("/lab/plans", e.h.LabPlansPage, "/lab/plans?open="+plan)); strings.Contains(b, "/lab/plans/"+plan+"/delete") {
+		t.Error("Planliste mit ?open=: Band gehört schon zum Plan")
+	}
+	br := get("/lab/{id}/brief", e.h.LabBrief, "/lab/"+o+"/brief")
+	if !strings.Contains(br, "/lab/"+o+"/delete") || !strings.Contains(br, "löschen? (") {
+		t.Error("Kurzansicht: Löschen ohne Nennung des Eintrags")
+	}
+
+	// Plan ohne Abteilung, lab.test nur in einer Abteilung: Anlegen geht über die Anlage
+	if br := get("/lab/plans/{id}/brief", e.h.LabPlanBrief, "/lab/plans/"+freePlan+"/brief"); !strings.Contains(br, "/lab/new?plan="+freePlan) {
+		t.Error("Prüfauftrag anlegen ist ausgegraut, obwohl der Server es erlaubt")
+	}
+
+	// Baum lädt nicht, Knotenfilter gesetzt: CSV meldet den Fehler statt leer zu sein
+	cfg := e.pool.Config()
+	cfg.ConnConfig.Tracer = labFailTracer{"COUNT(DISTINCT piece) FROM lab_values"}
+	bad, err := pgxpool.NewWithConfig(e.ctx, cfg)
+	e.must(err)
+	defer bad.Close()
+	e.h.db = bad
+	defer func() { e.h.db = e.pool }()
+	if w := e.serve("/lab", e.h.LabPage, e.req("GET", "/lab?export=csv&ort="+plant, uid, nil)); w.Code != http.StatusInternalServerError {
+		t.Errorf("CSV ohne Baumdaten: %d %q", w.Code, w.Body.String())
 	}
 }
 

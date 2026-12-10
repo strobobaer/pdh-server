@@ -93,6 +93,24 @@ func TestBuildLabPlanTree(t *testing.T) {
 	}
 }
 
+// Anlegen prüft die Abteilung der gewählten Anlage, nicht die des Plans: die Taste verlangt das Recht
+// nur irgendwo (wie LabCreateWeb), Bearbeiten und Löschen weiter am Plan selbst.
+func TestLabPlanActsCreate(t *testing.T) {
+	no := func(string) bool { return false }
+	some := func(k string) bool { return k == permLabTest }
+	c := labActCtx{lang: "de", can: no, anywhere: some, label: func(k string) string { return k }}
+	if a := buildLabPlanActs(c, &labPlanRec{Active: true}); !a.Create.OK || a.Edit.OK || a.Delete.OK {
+		t.Errorf("Recht nur in einer Abteilung: %+v", a)
+	}
+	if a := buildLabPlanActs(c, &labPlanRec{}); a.Create.OK || !strings.Contains(a.Create.Why, "abgeschaltet") {
+		t.Errorf("abgeschalteter Plan: %+v", a.Create)
+	}
+	c.anywhere = no
+	if a := buildLabPlanActs(c, &labPlanRec{Active: true}); a.Create.OK || !strings.Contains(a.Create.Why, permLabTest) {
+		t.Errorf("ohne Recht: %+v", a.Create)
+	}
+}
+
 func TestLabOrderActs(t *testing.T) {
 	yes := func(string) bool { return true }
 	c := labActCtx{lang: "de", can: yes, anywhere: yes, label: func(k string) string { return k }}

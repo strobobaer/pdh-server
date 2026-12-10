@@ -402,6 +402,10 @@ func (h *Handler) LabPage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if q.Get("export") == "csv" {
+		if treeFailed { // sonst eine leere Datei: der Ortsfilter kommt aus dem Baum
+			http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
+			return
+		}
 		rows, err := h.loadLabOrders(ctx, f, labCSVLimit+1)
 		if err != nil {
 			componentLog("labor").Error().Err(err).Msg("prüfaufträge exportieren")
@@ -481,15 +485,17 @@ func (h *Handler) LabPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if bd.NewFrame {
 		// aufgeklappte Zeile (?open=): nur eine Zeile der Liste, also sichtbar
-		var open *labOrderRec
+		open := ""
 		if id := q.Get("open"); bareUUIDRe.MatchString(id) && q.Get("embed") != "1" {
 			for i := range rows {
 				if rows[i].ID == id {
-					open = &rows[i]
+					open = id
 				}
 			}
 		}
-		fr := h.labOrderFrame(r, d.Lang, "list", open)
+		// Das Band bleibt ohne Auswahl: die Tasten der aufgeklappten Zeile liefert die Kurzansicht, und
+		// pdh-tree.js stellt beim Zuklappen oder Ladefehler diesen Ausgangszustand wieder her.
+		fr := h.labOrderFrame(r, d.Lang, "list", nil)
 		if q.Get("embed") != "1" {
 			tq := url.Values{}
 			for k, v := range q {
@@ -497,7 +503,7 @@ func (h *Handler) LabPage(w http.ResponseWriter, r *http.Request) {
 			}
 			tq.Set("tab", f.tab)
 			tq.Set("q", f.q)
-			v := buildLabOrderTree(labTreeInput{Places: places, Orders: treeRows, Filled: filled, Tab: f.tab, Node: node, SelID: fr.ID, Query: tq, Lang: d.Lang})
+			v := buildLabOrderTree(labTreeInput{Places: places, Orders: treeRows, Filled: filled, Tab: f.tab, Node: node, SelID: open, Query: tq, Lang: d.Lang})
 			v.View = "tree"
 			for _, k := range []string{"ort", "open", "q", "tab", "anlage"} {
 				if q.Get(k) != "" {
