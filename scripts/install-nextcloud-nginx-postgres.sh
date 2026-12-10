@@ -475,6 +475,11 @@ apt-get install -y \
   php-gd php-intl php-bcmath php-gmp php-imagick php-apcu \
   unzip curl wget bzip2 ca-certificates acl redis-server php-redis
 
+# PHP-FPM installed but not running (e.g. a repeated run): start it, so its socket exists
+if ! find /run/php -maxdepth 1 -type s -name 'php*-fpm.sock' 2>/dev/null | grep -q .; then
+  fpm_v="${PHP_VERSION:-$(find /etc/php -mindepth 2 -maxdepth 2 -type d -name fpm 2>/dev/null | sed -E 's#/etc/php/([^/]+)/fpm#\1#' | sort -V | tail -n 1)}"
+  [[ -z "${fpm_v}" ]] || systemctl enable --now "php${fpm_v}-fpm" || true
+fi
 if [[ -z "${PHP_VERSION}" ]]; then
   PHP_SOCKET="$(find /run/php -maxdepth 1 -type s -name 'php*-fpm.sock' | sort -V | tail -n 1 || true)"
   if [[ -z "${PHP_SOCKET}" ]]; then
