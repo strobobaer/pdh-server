@@ -77,7 +77,10 @@ reader_pw="$(env_get PDH_GRAFANA_DB_PASSWORD "$grafana_env")"; reader_pw="${read
 # ── Nur-Lese-Benutzer in Postgres ─────────────────────────────
 if [[ $db_local -eq 1 ]] && id postgres >/dev/null 2>&1 && command -v psql >/dev/null; then
     log "Lege den Nur-Lese-Benutzer pdh_grafana an (als Postgres-Superuser)"
-    sudo -u postgres psql -v ON_ERROR_STOP=1 -q -d "$db_name" -v pw="$reader_pw" -v db="$db_name" -v owner="$db_user" <<'SQL'
+    # Das Kennwort geht über die Eingabe, nie als Argument (Prozessliste, Protokoll)
+    pw_sql="${reader_pw//\\/\\\\}"
+    pw_sql="${pw_sql//\'/\\\'}"
+    { printf "\\set pw '%s'\n" "$pw_sql"; cat <<'SQL'
 SELECT format('CREATE ROLE pdh_grafana LOGIN PASSWORD %L', :'pw') WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pdh_grafana') \gexec
 SELECT format('ALTER ROLE pdh_grafana LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE', :'pw') \gexec
 ALTER ROLE pdh_grafana SET default_transaction_read_only = on;
@@ -107,6 +110,7 @@ BEGIN
     END LOOP;
 END $$;
 SQL
+    } | (cd / && runuser -u postgres -- psql -v ON_ERROR_STOP=1 -q -d "$db_name" -v db="$db_name" -v owner="$db_user")
 else
     warn "Datenbank liegt nicht lokal – das PDH legt den Benutzer beim Start selbst an (braucht CREATEROLE)."
 fi
@@ -114,6 +118,8 @@ fi
 # ── Konfiguration für den Container ───────────────────────────
 log "Schreibe ${grafana_env}"
 umask 077
+old_env=""
+[[ ! -f "$grafana_env" ]] || old_env="$(cat "$grafana_env")"
 cat > "$grafana_env" <<EOF
 # Grafana für das PDH (scripts/install-grafana.sh) – nur lokal, Zugang über https://<pdh>/grafana/
 GF_SERVER_HTTP_ADDR=127.0.0.1
@@ -138,6 +144,11 @@ PDH_DATABASE_NAME=${db_name}
 PDH_GRAFANA_DB_URL=${db_url}
 PDH_GRAFANA_DB_PASSWORD=${reader_pw}
 EOF
+# eigene Einstellungen (z. B. GF_SMTP_...) bleiben erhalten
+while IFS= read -r line; do
+    [[ "$line" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || continue
+    grep -q "^${line%%=*}=" "$grafana_env" || printf '%s\n' "$line" >> "$grafana_env"
+done <<<"$old_env"
 chmod 600 "$grafana_env"
 
 # ── Container ─────────────────────────────────────────────────

@@ -27,14 +27,16 @@
 #   --log DATEI                Protokoll (Standard /var/log/pdh-install.log)
 #   -h, --hilfe                Hilfe
 #
-# Rueckgabewert: 0 = alles in Ordnung, 1 = etwas fehlt oder ging schief, 2 = Aufruf oder
-# Betriebssystem passt nicht.
+# Rueckgabewert: 0 = alles in Ordnung, 1 = etwas fehlt, ging schief oder liess sich nicht
+# pruefen (ohne root), 2 = Aufruf oder Betriebssystem passt nicht.
 
 if [ -z "${BASH_VERSION:-}" ]; then exec bash "$0" "$@"; fi
 set -uo pipefail
 export DEBIAN_FRONTEND=noninteractive
 export PYTHONDONTWRITEBYTECODE=1
 export LC_ALL=C.UTF-8
+# nach "su" (ohne "-") fehlen die sbin-Ordner: sonst sind ufw, nginx, sshd, useradd nicht da
+export PATH="${PATH:-/usr/bin:/bin}:/usr/local/sbin:/usr/sbin:/sbin"
 
 MODE=pruefen YES=0 ONLY="" SKIP=""
 PDH_DOMAIN="" PDH_URL="" NC_DOMAIN="" NC_DATA="/var/ncdata" PGA_EMAIL="admin@example.com"
@@ -100,9 +102,8 @@ HTTPS_PROXY="${HTTPS_PROXY:-${https_proxy:-$HTTP_PROXY}}"
 NO_PROXY="${NO_PROXY:-${no_proxy:-}}"
 if [[ -n "$HTTP_PROXY$HTTPS_PROXY" ]]; then
   HTTP_PROXY="${HTTP_PROXY:-$HTTPS_PROXY}"
-  NO_PROXY="${NO_PROXY:-localhost,127.0.0.1,::1,.local}"
-  export HTTP_PROXY HTTPS_PROXY NO_PROXY
-  export http_proxy="$HTTP_PROXY" https_proxy="$HTTPS_PROXY" no_proxy="$NO_PROXY"
+  export HTTP_PROXY HTTPS_PROXY
+  export http_proxy="$HTTP_PROXY" https_proxy="$HTTPS_PROXY"
 fi
 proxy_shown() { sed -E 's#(://)[^/@]*@#\1***@#' <<<"$HTTPS_PROXY"; }
 
@@ -161,6 +162,7 @@ if [[ -z "$TARGET" ]]; then TARGET="${PDH_UNIT_DIR:-/opt/pdh-server}"; fi
 PDH_PORT="$(env_get PDH_SERVER_PORT "$TARGET/.env" "$PDH_ENV")"; PDH_PORT="${PDH_PORT:-8090}"
 [[ "$PDH_PORT" =~ ^[0-9]+$ ]] || PDH_PORT=8090
 DB_PORT="$(env_get PDH_DATABASE_PORT "$TARGET/.env" "$PDH_ENV")"; DB_PORT="${DB_PORT:-5432}"
+PDH_URL_GIVEN="$PDH_URL" NC_DOMAIN_GIVEN="$NC_DOMAIN"
 [[ -n "$PDH_URL" ]] || PDH_URL="$(env_get PDH_PUBLIC_URL "$TARGET/.env" "$PDH_ENV")"
 if [[ -z "$PDH_URL" ]]; then
   if [[ -n "$PDH_DOMAIN" ]]; then PDH_URL="http://$PDH_DOMAIN"; else PDH_URL="http://$(primary_ip):$PDH_PORT"; fi
@@ -170,6 +172,24 @@ PDH_URL="${PDH_URL%/}"
 IN_CLUSTER=0
 [[ -f /etc/pdh/ha/node.json ]] && IN_CLUSTER=1
 
+# Am Proxy vorbei: immer der eigene Rechner mit allen Adressen und Namen. Ohne eigene
+# NO_PROXY-Vorgabe zusaetzlich die internen Netze.
+no_proxy_add() {
+  local e
+  for e in "$@"; do
+    [[ -n "$e" ]] || continue
+    [[ ",${NO_PROXY// /}," == *",$e,"* ]] || NO_PROXY="${NO_PROXY:+$NO_PROXY,}$e"
+  done
+}
+url_host() { sed -E 's#^[a-z]+://##; s#[/:].*##' <<<"$1"; }
+if [[ -n "$HTTP_PROXY$HTTPS_PROXY" ]]; then
+  [[ -n "$NO_PROXY" ]] || NO_PROXY=".local,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+  # shellcheck disable=SC2046
+  no_proxy_add localhost 127.0.0.1 ::1 host.docker.internal $(hostname -I 2>/dev/null) "$(hostname 2>/dev/null)" \
+    "$(url_host "$PDH_URL")" "$PDH_DOMAIN" "$NC_DOMAIN"
+  export NO_PROXY no_proxy="$NO_PROXY"
+fi
+
 selected() {
   [[ " $SKIP " != *" $1 "* ]] || return 1
   [[ -z "${ONLY// }" || " $ONLY " == *" $1 "* || " ${DEPS:-} " == *" $1 "* ]]
@@ -177,7 +197,7 @@ selected() {
 
 # ── Bericht ──────────────────────────────────────────────────────────────
 R_COMP=() R_NAME=() R_STATE=() R_DETAIL=()
-# add BESTANDTEIL NAME STATUS ERKLAERUNG   (STATUS: OK FEHLT ALT STOPP HINWEIS INFO)
+# add BESTANDTEIL NAME STATUS ERKLAERUNG   (STATUS: OK FEHLT ALT STOPP OFFEN HINWEIS INFO)
 add() { R_COMP+=("$1"); R_NAME+=("$2"); R_STATE+=("$3"); R_DETAIL+=("${4:-}"); }
 comp_bad() {
   local i
@@ -194,6 +214,7 @@ any_bad() {
   done
   return 1
 }
+any_open() { [[ " ${R_STATE[*]} " == *" OFFEN "* ]]; }
 print_report() {
   local i state color text
   echo
@@ -206,6 +227,7 @@ print_report() {
       FEHLT) color=31 text="fehlt" ;;
       ALT) color=31 text="zu alt" ;;
       STOPP) color=31 text="laeuft nicht" ;;
+      OFFEN) color=33 text="ungeprueft" ;;
       HINWEIS) color=33 text="Hinweis" ;;
       *) color=0 text="-" ;;
     esac
@@ -222,7 +244,7 @@ print_report() {
 check_machine() {
   add rechner "Betriebssystem" OK "$OS_NAME"
   if (( IS_ROOT )); then add rechner "Rechte" OK "root"
-  else add rechner "Rechte" HINWEIS "ohne root - Docker, Datenbank, Firewall nur eingeschraenkt pruefbar (sudo)"; fi
+  else add rechner "Rechte" OFFEN "ohne root - Docker, Datenbank, Firewall nur eingeschraenkt pruefbar (sudo)"; fi
   local cpu ram disk virt
   cpu="$(nproc 2>/dev/null || echo 0)"
   if (( cpu >= 2 )); then add rechner "Prozessorkerne" OK "$cpu"; else add rechner "Prozessorkerne" HINWEIS "$cpu (empfohlen: 2 oder mehr)"; fi
@@ -263,6 +285,76 @@ ssh_ports() {
   printf '%s\n' "$p" | sort -un | tr '\n' ' '
 }
 fw_ports() { printf '%s' "$(ssh_ports) 80 443 $PDH_PORT $MQTT_PORTS" | tr ' ' '\n' | grep . | sort -un | tr '\n' ' '; }
+# Zustand eines TCP-Ports in den ufw-Regeln ("ufw show added"):
+# offen = fuer alle freigegeben, beschraenkt = nur fuer Teilnetz/Schnittstelle oder gesperrt,
+# leer = keine Regel.
+fw_state() { # Port Regeln
+  awk -v p="$1" '
+    function hit(spec,   n, a, i, r) {
+      gsub(/\047/, "", spec)
+      if (spec == "OpenSSH") return p == 22
+      if (spec == "Nginx Full" || spec == "WWW Full") return p == 80 || p == 443
+      if (spec == "Nginx HTTP" || spec == "WWW") return p == 80
+      if (spec == "Nginx HTTPS" || spec == "WWW Secure") return p == 443
+      if (spec ~ /\/udp$/) return 0
+      sub(/\/tcp$/, "", spec)
+      n = split(spec, a, ",")
+      for (i = 1; i <= n; i++) {
+        if (split(a[i], r, ":") == 2) { if (p+0 >= r[1]+0 && p+0 <= r[2]+0) return 1 }
+        else if (a[i] == p) return 1
+      }
+      return 0
+    }
+    $1 != "ufw" { next }
+    {
+      line = $0; sub(/ comment .*/, "", line); n = split(line, t, " "); act = t[2]
+      if (act != "allow" && act != "limit" && act != "deny" && act != "reject") next
+      i = 3
+      if (t[i] == "out") next
+      if (t[i] == "in") i++
+      if (t[i] == "log" || t[i] == "log-all") i++
+      spec = ""; from = 0; iface = 0; udp = 0
+      if (t[i] == "from" || t[i] == "to" || t[i] == "on" || t[i] == "proto") {
+        for (j = i; j <= n; j++) {
+          if (t[j] == "from" && t[j+1] != "any") from = 1
+          if (t[j] == "on") iface = 1
+          if (t[j] == "proto" && t[j+1] == "udp") udp = 1
+          if (t[j] == "to" && (t[j+2] == "port" || t[j+2] == "app")) {
+            spec = t[j+3]
+            if (t[j+2] == "app") for (k = j + 4; k <= n && t[k] != "proto"; k++) spec = spec " " t[k]
+          }
+        }
+      } else {
+        spec = t[i]
+        for (j = i + 1; j <= n; j++) spec = spec " " t[j]
+      }
+      if (udp) next
+      # ohne Port: "alles aus diesem Teilnetz" zaehlt als Einschraenkung, eine reine Schnittstellen-Regel nicht
+      if (spec == "") { if (from) limited = 1; next }
+      if (!hit(spec)) next
+      if ((act == "allow" || act == "limit") && !from && !iface) open = 1; else limited = 1
+    }
+    END { if (open) print "offen"; else if (limited) print "beschraenkt" }
+  ' <<<"$2"
+}
+fw_rules() { ufw show added 2>/dev/null; }
+fw_active() { have ufw && ufw status 2>/dev/null | grep -q '^Status: active'; }
+# Ports, die jetzt von aussen erreichbar lauschen und nach dem Einschalten von ufw gesperrt sind
+fw_blocked() {
+  local rules="" want p out=""
+  have ss || return 0
+  have ufw && rules="$(fw_rules)"
+  want=" $(fw_ports)"
+  for p in $( { ss -ltnH 2>/dev/null | awk '{print $4 "/tcp"}'; ss -lunH 2>/dev/null | awk '{print $4 "/udp"}'; } |
+    grep -Ev '^(127\.|\[::1\])|%lo:' | sed -E 's#^.*:([0-9]+)/(tcp|udp)$#\1/\2#' | sort -t/ -k1,1n -u); do
+    case "$p" in
+      68/udp|546/udp) continue ;;
+      */tcp) [[ "$want" == *" ${p%/*} "* || -n "$(fw_state "${p%/*}" "$rules")" ]] && continue ;;
+    esac
+    out="$out $p"
+  done
+  printf '%s' "${out# }"
+}
 check_firewall() {
   if ! pkg_installed ufw; then
     if have firewall-cmd; then add firewall "Firewall" HINWEIS "firewalld vorhanden - Ports selbst freigeben: $(fw_ports)"
@@ -270,26 +362,26 @@ check_firewall() {
     add firewall "MQTT-Ports ($MQTT_PORTS)" INFO "ohne ufw nicht gesperrt"
     return
   fi
-  if (( ! IS_ROOT )); then add firewall "Firewall (ufw)" HINWEIS "installiert - Regeln nur als root lesbar"; return; fi
-  local st p missing="" mq=""
-  st="$(ufw status 2>/dev/null)"
-  if ! grep -q '^Status: active' <<<"$st"; then
+  if (( ! IS_ROOT )); then add firewall "Firewall (ufw)" OFFEN "installiert - Regeln nur als root lesbar"; return; fi
+  if ! fw_active; then
     add firewall "Firewall (ufw)" STOPP "ausgeschaltet (--ohne firewall, wenn das so bleiben soll)"
     return
   fi
   add firewall "Firewall (ufw)" OK "eingeschaltet"
-  # "OpenSSH" steht im Status als Name, nicht als Nummer
-  ssh_allowed=" "
-  grep -Eq '^OpenSSH +ALLOW' <<<"$st" && ssh_allowed=" 22 "
+  local rules p state missing="" mq="" limited=""
+  rules="$(fw_rules)"
   for p in $(fw_ports); do
-    [[ "$ssh_allowed" == *" $p "* ]] && continue
-    grep -Eq "^${p}(/tcp)? +ALLOW" <<<"$st" && continue
-    if [[ " $MQTT_PORTS " == *" $p "* ]]; then mq="$mq $p"; else missing="$missing $p"; fi
+    state="$(fw_state "$p" "$rules")"
+    if [[ "$state" == beschraenkt ]]; then limited="$limited $p"
+    elif [[ -z "$state" ]]; then
+      if [[ " $MQTT_PORTS " == *" $p "* ]]; then mq="$mq $p"; else missing="$missing $p"; fi
+    fi
   done
   if [[ -z "$missing" ]]; then add firewall "Freigaben SSH/HTTP/HTTPS/PDH" OK ""
   else add firewall "Freigaben SSH/HTTP/HTTPS/PDH" FEHLT "Port(e)$missing"; fi
-  if [[ -z "$mq" ]]; then add firewall "MQTT-Ports ($MQTT_PORTS)" OK "offen"
+  if [[ -z "$mq" ]]; then add firewall "MQTT-Ports ($MQTT_PORTS)" OK "freigegeben"
   else add firewall "MQTT-Ports ($MQTT_PORTS)" FEHLT "gesperrt:$mq"; fi
+  [[ -z "$limited" ]] || add firewall "Eingeschraenkte Freigaben" HINWEIS "Port(e)$limited nur eingeschraenkt oder gesperrt - bleibt so"
 }
 
 pg_major() {
@@ -346,6 +438,7 @@ check_pdh() {
   elif [[ ! -x "$TARGET/bin/pdh" ]]; then add pdh "PDH-Dienst" FEHLT "$TARGET/bin/pdh fehlt"
   elif ! svc_active pdh; then add pdh "PDH-Dienst" STOPP "systemctl status pdh"
   elif ! http_any "http://127.0.0.1:$PDH_PORT/health"; then add pdh "PDH-Dienst" STOPP "antwortet nicht auf Port $PDH_PORT"
+  elif ! http_ok "http://127.0.0.1:$PDH_PORT/health"; then add pdh "PDH-Dienst" STOPP "/health meldet einen Fehler (journalctl -u pdh -n 50)"
   else
     local h
     h="$(curl -sS --noproxy '*' --max-time 6 "http://127.0.0.1:$PDH_PORT/health" 2>/dev/null | sed -nE 's/.*"version":"([^"]*)".*/\1/p')"
@@ -364,11 +457,22 @@ check_pdh() {
   elif ! svc_active pdh-update-agent; then add pdh "Update-Agent" STOPP "systemctl status pdh-update-agent"
   else add pdh "Update-Agent" OK "laeuft"; fi
 
+  if [[ -n "$(env_get PDH_NEUSTART_OFFEN "$SECRETS")" ]]; then
+    add pdh "Neustart nach Einbindung" FEHLT "steht noch aus"
+  fi
+
   if [[ -x "$TARGET/bin/pdh" ]]; then :
   elif [[ -e "$SCRIPT_REPO/.git" ]]; then add pdh "Quelltext" OK "$SCRIPT_REPO"
   else add pdh "Quelltext" HINWEIS "$SCRIPT_REPO ist kein Git-Ordner - bitte den ganzen Ordner samt .git kopieren"; fi
 }
 
+nginx_pdh_taken() {
+  local f
+  for f in /etc/nginx/sites-available/pdh /etc/nginx/sites-enabled/pdh; do
+    [[ ! -e "$f" && ! -L "$f" ]] || return 0
+  done
+  return 1
+}
 check_nginx() {
   if ! pkg_installed nginx && ! have nginx; then add nginx "nginx" FEHLT "nicht installiert"
   elif ! svc_active nginx; then add nginx "nginx" STOPP "systemctl status nginx"
@@ -376,20 +480,23 @@ check_nginx() {
   if [[ -n "$PDH_DOMAIN" ]]; then
     if grep -RqsE "server_name[^;]*[[:space:]]${PDH_DOMAIN//./\\.}([[:space:];]|$)" /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null; then
       add nginx "Seite fuer $PDH_DOMAIN" OK ""
+    elif nginx_pdh_taken; then add nginx "Seite fuer $PDH_DOMAIN" FEHLT "sites-*/pdh gibt es schon - Namen dort von Hand eintragen"
     else add nginx "Seite fuer $PDH_DOMAIN" FEHLT "Weiterleitung auf Port $PDH_PORT"; fi
   fi
 }
 
 check_docker() {
   if ! have docker; then add docker "Docker" FEHLT "nicht installiert"; return; fi
-  if (( ! IS_ROOT )) && ! docker info >/dev/null 2>&1; then add docker "Docker" HINWEIS "installiert - Zustand nur als root pruefbar"; return; fi
+  if (( ! IS_ROOT )) && ! docker info >/dev/null 2>&1; then add docker "Docker" OFFEN "installiert - Zustand nur als root pruefbar"; return; fi
   if ! docker_ok; then add docker "Docker" STOPP "systemctl status docker"; return; fi
   add docker "Docker" OK "$(docker version --format '{{.Server.Version}}' 2>/dev/null)"
   if docker compose version >/dev/null 2>&1; then add docker "docker compose" OK "$(docker compose version --short 2>/dev/null)"
   else add docker "docker compose" FEHLT "Erweiterung fehlt"; fi
-  if [[ -n "$HTTPS_PROXY" ]] && ! systemctl show -p Environment --value docker 2>/dev/null | grep -qi 'proxy=' && ! grep -qs '"proxies"' /etc/docker/daemon.json; then
-    add docker "Docker-Proxy" HINWEIS "Docker ist ohne Proxy eingerichtet - Images laden ggf. nicht"
-  fi
+  if docker_needs_proxy; then add docker "Docker-Proxy" FEHLT "Docker ist ohne Proxy eingerichtet - Images laden nicht"; fi
+}
+docker_needs_proxy() {
+  [[ -n "$HTTPS_PROXY" && ! -e /etc/systemd/system/docker.service.d/40-pdh-proxy.conf ]] || return 1
+  ! systemctl show -p Environment --value docker 2>/dev/null | grep -qi 'proxy=' && ! grep -qs '"proxies"' /etc/docker/daemon.json
 }
 
 # pdh.env bzw. .env zeigt auf den Dienst?
@@ -399,7 +506,8 @@ linked() {
   [[ -n "$v" ]]
 }
 check_link() { # Bestandteil Schluessel
-  if linked "$2"; then add "$1" "im PDH eingebunden" OK "$2"
+  if (( ! IS_ROOT )) && [[ -e "$PDH_ENV" && ! -r "$PDH_ENV" ]]; then add "$1" "im PDH eingebunden" OFFEN "$PDH_ENV nur als root lesbar"
+  elif linked "$2"; then add "$1" "im PDH eingebunden" OK "$2"
   else add "$1" "im PDH eingebunden" FEHLT "$2 in $PDH_ENV"; fi
 }
 
@@ -409,13 +517,23 @@ grafana_port() {
   [[ -n "$p" ]] || p="$(url_port "$(env_get PDH_GRAFANA_INTERNAL_URL "$TARGET/.env" "$PDH_ENV")")"
   printf '%s' "${p:-3000}"
 }
+local_url() { [[ "$1" =~ ^https?://(127\.0\.0\.1|localhost|\[::1\])([:/]|$) ]]; }
 check_grafana() {
   local st p; p="$(grafana_port)"; st="$(container_state pdh-grafana)"
   if [[ "$st" == running ]] && http_ok "http://127.0.0.1:$p/grafana/api/health"; then add grafana "Grafana" OK "Container pdh-grafana, Port $p"
   elif [[ -n "$st" ]]; then add grafana "Grafana" STOPP "Container pdh-grafana: $st, Port $p"
-  elif unit_exists grafana-server.service && svc_active grafana-server; then add grafana "Grafana" OK "Paket grafana-server"
-  elif ! docker_ok && (( ! IS_ROOT )) && have docker; then add grafana "Grafana" HINWEIS "nur als root pruefbar"; return
-  else add grafana "Grafana" FEHLT "Container pdh-grafana"; return; fi
+  elif unit_exists grafana-server.service; then
+    if ! svc_active grafana-server; then add grafana "Grafana" STOPP "Paket grafana-server"
+    elif linked PDH_GRAFANA_INTERNAL_URL; then add grafana "Grafana" OK "Paket grafana-server"
+    else add grafana "Grafana" HINWEIS "Paket grafana-server bleibt - PDH_GRAFANA_INTERNAL_URL von Hand in $PDH_ENV eintragen"; fi
+    return
+  elif ! docker_ok && (( ! IS_ROOT )) && have docker; then add grafana "Grafana" OFFEN "nur als root pruefbar"; return
+  else
+    local url; url="$(env_get PDH_GRAFANA_INTERNAL_URL "$TARGET/.env" "$PDH_ENV")"
+    if [[ -n "$url" ]] && ! local_url "$url"; then add grafana "Grafana" HINWEIS "auf einem anderen Rechner ($url) - bleibt"
+    else add grafana "Grafana" FEHLT "Container pdh-grafana"; fi
+    return
+  fi
   check_link grafana PDH_GRAFANA_INTERNAL_URL
 }
 
@@ -427,16 +545,23 @@ php_fpm_unit() {
 }
 check_nextcloud() {
   local fpm phpv
-  if (( ! IS_ROOT )) && [[ -d "$NC_DIR/config" && ! -r "$NC_DIR/config/config.php" ]]; then add nextcloud "Nextcloud" HINWEIS "nur als root pruefbar"; return; fi
+  if (( ! IS_ROOT )) && [[ -d "$NC_DIR/config" && ! -r "$NC_DIR/config/config.php" ]]; then add nextcloud "Nextcloud" OFFEN "nur als root pruefbar"; return; fi
   fpm="$(php_fpm_unit)"
+  # "begonnen": eine Einrichtung durch dieses Skript wurde abgebrochen und wird fortgesetzt
+  if [[ "$(env_get PDH_NEXTCLOUD_STAND "$SECRETS")" == begonnen ]]; then
+    add nextcloud "Nextcloud" FEHLT "Einrichtung abgebrochen - wird mit --installieren fortgesetzt"; return
+  fi
   if [[ -f "$NC_DIR/config/config.php" ]] && ! nc_installed; then
-    add nextcloud "Nextcloud" HINWEIS "unvollstaendige Einrichtung in $NC_DIR - bitte von Hand ansehen"; return
+    add nextcloud "Nextcloud" STOPP "unvollstaendige Einrichtung in $NC_DIR - bitte von Hand ansehen"; return
   fi
   if ! nc_installed; then
     add nextcloud "Nextcloud" FEHLT "nicht installiert ($NC_DIR)"
     [[ -n "$fpm" ]] || add nextcloud "PHP-FPM" FEHLT "nicht installiert"
     pkg_installed redis-server || add nextcloud "Redis" FEHLT "nicht installiert"
     return
+  fi
+  if [[ -n "$NC_DOMAIN_GIVEN" ]] && ! grep -Fq "'$NC_DOMAIN_GIVEN'" "$NC_DIR/config/config.php"; then
+    add nextcloud "Name $NC_DOMAIN_GIVEN" HINWEIS "nicht in trusted_domains - bleibt so (siehe 'Von Hand bleibt')"
   fi
   add nextcloud "Nextcloud" OK "$(sed -nE "s/.*'version'[[:space:]]*=>[[:space:]]*'([^']*)'.*/Version \1/p" "$NC_DIR/config/config.php" | head -n 1)"
   if [[ -z "$fpm" ]]; then add nextcloud "PHP-FPM" FEHLT "nicht installiert"
@@ -463,7 +588,7 @@ admin_port() { # Container innerer-Port Env-Schluessel Container-Variable Standa
 }
 check_admin_tool() { # Bestandteil Container innen Env Variable Standard Pfad
   local comp="$1" name="$2" st p
-  if (( ! IS_ROOT )) && have docker && ! docker info >/dev/null 2>&1; then add "$comp" "$comp" HINWEIS "nur als root pruefbar"; return; fi
+  if (( ! IS_ROOT )) && have docker && ! docker info >/dev/null 2>&1; then add "$comp" "$comp" OFFEN "nur als root pruefbar"; return; fi
   st="$(container_state "$name")"
   if [[ -z "$st" ]]; then add "$comp" "$comp" FEHLT "Container $name"; return; fi
   p="$(admin_port "$name" "$3" "$4" "$5" "$6")"
@@ -471,7 +596,13 @@ check_admin_tool() { # Bestandteil Container innen Env Variable Standard Pfad
   else add "$comp" "$comp" STOPP "Container $name: $st, Port $p"; fi
   check_link "$comp" "$4"
 }
-check_n8n() { check_admin_tool n8n pdh-admin-n8n 5678 PDH_N8N_INTERNAL_URL N8N_PORT 5678 /healthz; }
+check_n8n() {
+  check_admin_tool n8n pdh-admin-n8n 5678 PDH_N8N_INTERNAL_URL N8N_PORT 5678 /healthz
+  local u; u="$(env_get PDH_URL "$ADMIN_DIR/.env")"
+  if [[ -n "$PDH_URL_GIVEN" && -n "$u" && "$u" != "$PDH_URL_GIVEN" ]]; then
+    add n8n "Adresse $PDH_URL_GIVEN" HINWEIS "n8n nutzt noch $u - bleibt so (siehe 'Von Hand bleibt')"
+  fi
+}
 check_pgadmin() { check_admin_tool pgadmin pdh-admin-pgadmin 80 PDH_PGADMIN_INTERNAL_URL PGADMIN_LISTEN_PORT 8444 /misc/ping; }
 
 # schon vorhandener code-server (alter Stack oder eigener Dienst) auf den ueblichen Ports
@@ -490,9 +621,13 @@ check_code_server() {
   url="$(env_get PDH_CODESERVER_INTERNAL_URL "$TARGET/.env" "$PDH_ENV")"
   p="$(url_port "$url")"
   if [[ -n "$url" ]] && http_ok "${url}/healthz"; then add code-server "code-server" OK "$url"
-  elif [[ -n "$st" ]]; then add code-server "code-server" STOPP "Container pdh-codeserver: $st${p:+, Port $p}"
+  elif [[ -n "$st" ]]; then
+    if [[ "$st" == running && -z "$url" ]]; then add code-server "code-server" FEHLT "Container pdh-codeserver laeuft, aber nicht im PDH eingebunden"
+    else add code-server "code-server" STOPP "Container pdh-codeserver: $st${p:+, Port $p}"; fi
+  elif (( ! IS_ROOT )) && have docker && ! docker info >/dev/null 2>&1; then add code-server "code-server" OFFEN "nur als root pruefbar"
+  elif [[ -n "$url" ]] && { ! local_url "$url" || { [[ -n "$p" ]] && port_listen "$p"; }; }; then
+    add code-server "code-server" HINWEIS "$url ist eingetragen und antwortet nicht - Eintrag bleibt, bitte ansehen"
   elif p="$(foreign_codeserver_port)"; then add code-server "code-server" FEHLT "laeuft auf Port $p, aber nicht im PDH eingebunden"
-  elif (( ! IS_ROOT )) && have docker && ! docker info >/dev/null 2>&1; then add code-server "code-server" HINWEIS "nur als root pruefbar"
   else add code-server "code-server" FEHLT "Container pdh-codeserver"; fi
 }
 
@@ -565,8 +700,12 @@ reach() {
   local url="$1" proxy=""
   [[ "$url" == https:* ]] && proxy="$HTTPS_PROXY"
   [[ "$url" == http:* ]] && proxy="$HTTP_PROXY"
-  if have curl; then curl -sS -o /dev/null --max-time 10 "$url" >/dev/null 2>&1
-  else tcp_reach "$url" "$proxy"; fi
+  if ! have curl; then tcp_reach "$url" "$proxy"; return; fi
+  local code
+  code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "$url" 2>/dev/null)" || return 1
+  # 407: der Proxy verlangt eine Anmeldung; bei http (apt) heisst 403/50x, dass er ablehnt
+  [[ "$code" != 000 && "$code" != 407 ]] || return 1
+  [[ "$url" != http:* || ! "$code" =~ ^(403|502|503|504)$ ]]
 }
 check_sources() {
   local entry url users u needed
@@ -575,6 +714,8 @@ check_sources() {
     "https://proxy.golang.org/|pdh"
     "https://sum.golang.org/|pdh"
     "https://registry-1.docker.io/v2/|grafana n8n pgadmin code-server"
+    "https://auth.docker.io/|grafana n8n pgadmin code-server"
+    "https://production.cloudflare.docker.com/|grafana n8n pgadmin code-server"
     "https://download.nextcloud.com/|nextcloud"
     "https://apps.nextcloud.com/|nextcloud"
     "https://pypi.org/simple/esphome/|esphome"
@@ -618,9 +759,7 @@ add_deps() {
   local c d wanted
   for c in $ONLY; do
     case "$c" in
-      grafana) wanted="system pdh docker" ;;
-      n8n) wanted="system pdh docker" ;;
-      pgadmin|code-server) wanted="system docker" ;;
+      grafana|n8n|pgadmin|code-server) wanted="system pdh docker" ;;
       esphome) wanted="system pdh" ;;
       nextcloud) wanted="system nginx" ;;
       pdh|nginx|docker|firewall) wanted="system" ;;
@@ -639,15 +778,28 @@ plan_components() {
     comp_bad "$c" && printf '%s ' "$c"
   done
 }
+firewall_plan() {
+  local rules="" p add_list="" blocked
+  have ufw && rules="$(fw_rules)"
+  for p in $(fw_ports); do [[ -n "$(fw_state "$p" "$rules")" ]] || add_list="$add_list $p"; done
+  echo "ufw installieren/einschalten, neu freigegeben:${add_list:- nichts} (vorhandene Regeln bleiben)"
+  fw_active && return 0
+  blocked="$(fw_blocked)"
+  [[ -z "$blocked" ]] || echo "                 ACHTUNG: nach dem Einschalten von aussen gesperrt (lauschen jetzt): $blocked (sonst --ohne firewall)"
+}
 plan_text() {
   case "$1" in
     system) echo "Grundpakete nachinstallieren, Zeitzone setzen" ;;
-    firewall) echo "ufw installieren/einschalten und Ports freigeben: $(fw_ports)" ;;
+    firewall) firewall_plan ;;
     pdh) echo "PostgreSQL, Go, PDH nach $TARGET, Dienst pdh und Update-Agent (nur Fehlendes)" ;;
     nginx) echo "nginx installieren/starten${PDH_DOMAIN:+, Seite fuer $PDH_DOMAIN anlegen}" ;;
-    docker) echo "Docker samt compose installieren/starten" ;;
+    docker)
+      if have docker && docker_needs_proxy; then echo "Proxy fuer Docker eintragen und Docker neu starten (laufende Container kurz unterbrochen)"
+      else echo "Docker samt compose installieren/starten"; fi ;;
     grafana) echo "Grafana (Container pdh-grafana) einrichten und im PDH eintragen" ;;
-    nextcloud) echo "Nextcloud unter $NC_DOMAIN (Daten: $NC_DATA) mit PHP, Redis, nginx bzw. Dienste starten" ;;
+    nextcloud)
+      echo "Nextcloud unter $NC_DOMAIN (Daten: $NC_DATA) mit PHP, Redis, nginx bzw. Dienste starten"
+      nc_installed || echo "                 passt die php.ini der benutzten PHP-Version an (Kopie bleibt daneben); nur die unveraenderte nginx-Standardseite wird abgeschaltet" ;;
     n8n) echo "n8n (Container pdh-admin-n8n, $N8N_IMAGE) unter $PDH_URL/n8n/" ;;
     pgadmin) echo "pgAdmin (Container pdh-admin-pgadmin, $PGADMIN_IMAGE) unter $PDH_URL/pgadmin/" ;;
     code-server) echo "code-server (Container pdh-codeserver, wird gebaut) unter $PDH_URL/code/" ;;
@@ -699,15 +851,22 @@ setup_proxy() {
     (umask 077; printf 'Acquire::http::Proxy "%s";\nAcquire::https::Proxy "%s";\n' "$HTTP_PROXY" "$HTTPS_PROXY" >/etc/apt/apt.conf.d/95pdh-proxy)
   fi
 }
+# Die Adresse (ggf. mit Kennwort) steht in einer Datei nur fuer root: Environment= in der
+# Unit koennte jeder Benutzer mit "systemctl show" lesen, und "%" waere dort ein Platzhalter.
+PROXY_ENV="/etc/pdh/proxy.env"
+env_quote() { local v="${1//\\/\\\\}"; printf '%s' "${v//\"/\\\"}"; }
 proxy_dropin() { # Dienst
   [[ -n "$HTTPS_PROXY" ]] || return 0
   local f="/etc/systemd/system/$1.service.d/40-pdh-proxy.conf"
   [[ -e "$f" ]] && return 0
-  mkdir -p "$(dirname "$f")"
-  (umask 077; printf '[Service]\nEnvironment="HTTP_PROXY=%s"\nEnvironment="HTTPS_PROXY=%s"\nEnvironment="NO_PROXY=%s"\n' \
-    "$HTTP_PROXY" "$HTTPS_PROXY" "$NO_PROXY" >"$f")
+  mkdir -p "$(dirname "$f")" "$(dirname "$PROXY_ENV")"
+  [[ -e "$PROXY_ENV" ]] || (umask 077; printf 'HTTP_PROXY="%s"\nHTTPS_PROXY="%s"\nNO_PROXY="%s"\n' \
+    "$(env_quote "$HTTP_PROXY")" "$(env_quote "$HTTPS_PROXY")" "$(env_quote "$NO_PROXY")" >"$PROXY_ENV")
+  printf '[Service]\nEnvironmentFile=-%s\n' "$PROXY_ENV" >"$f"
   systemctl daemon-reload
 }
+# PDH muss neue Eintraege noch lesen: bleibt vermerkt, bis der Neustart gelungen ist
+mark_restart() { set_kv "$SECRETS" PDH_NEUSTART_OFFEN 1; }
 
 inst_system() {
   # shellcheck disable=SC2086
@@ -724,10 +883,15 @@ inst_system() {
 
 inst_firewall() {
   apt_install ufw iproute2
-  local p
-  for p in $(fw_ports); do ufw allow "$p/tcp" >/dev/null; done
+  local p rules added=""
+  rules="$(fw_rules)"
+  for p in $(fw_ports); do
+    [[ -z "$(fw_state "$p" "$rules")" ]] || continue
+    ufw allow "$p/tcp" >/dev/null
+    added="$added $p"
+  done
   ufw --force enable >/dev/null
-  log "Firewall eingeschaltet, offen: $(fw_ports)"
+  log "Firewall eingeschaltet, neu freigegeben:${added:- nichts}"
 }
 
 ensure_repo() {
@@ -789,14 +953,14 @@ inst_pdh() {
   unit_exists pdh-update-agent.service && systemctl enable --now pdh-update-agent >/dev/null 2>&1
   systemctl enable pdh >/dev/null 2>&1
   systemctl is-active --quiet pdh || systemctl start pdh
-  wait_for 120 http_any "http://127.0.0.1:$PDH_PORT/health" || { warn "PDH antwortet nicht: journalctl -u pdh -n 50"; return 1; }
+  wait_for 120 http_ok "http://127.0.0.1:$PDH_PORT/health" || { warn "PDH antwortet nicht: journalctl -u pdh -n 50"; return 1; }
 }
 apt_install_pg() { [[ -n "$(pg_major)" ]] || apt_install postgresql postgresql-contrib; }
 
 pdh_restart() {
   unit_exists pdh.service || return 0
   systemctl restart pdh
-  wait_for 120 http_any "http://127.0.0.1:$PDH_PORT/health"
+  wait_for 120 http_ok "http://127.0.0.1:$PDH_PORT/health"
 }
 
 inst_nginx() {
@@ -804,7 +968,7 @@ inst_nginx() {
   systemctl enable --now nginx >/dev/null 2>&1 || return 1
   if [[ -n "$PDH_DOMAIN" ]] && ! grep -RqsE "server_name[^;]*[[:space:]]${PDH_DOMAIN//./\\.}([[:space:];]|$)" /etc/nginx/sites-enabled /etc/nginx/conf.d; then
     local site=/etc/nginx/sites-available/pdh
-    [[ -e "$site" ]] && { warn "$site gibt es schon (anderer Name) - nicht ueberschrieben."; return 1; }
+    nginx_pdh_taken && { warn "sites-available/pdh bzw. sites-enabled/pdh gibt es schon (anderer Name) - nichts geaendert."; return 1; }
     log "nginx-Seite $site fuer $PDH_DOMAIN"
     cat >"$site" <<NGINX
 server {
@@ -839,31 +1003,80 @@ inst_docker() {
     proxy_dropin docker
     if [[ "$OS_ID" == debian ]]; then apt_install docker.io docker-cli docker-compose
     else apt_install docker.io docker-compose-v2; fi
-  elif ! docker compose version >/dev/null 2>&1; then
-    if [[ "$OS_ID" == debian ]]; then apt_install docker-compose; else apt_install docker-compose-v2; fi
+  else
+    if docker_needs_proxy; then
+      proxy_dropin docker
+      log "Docker mit Proxy neu starten"
+      systemctl restart docker || return 1
+    fi
+    if ! docker compose version >/dev/null 2>&1; then
+      if [[ "$OS_ID" == debian ]]; then apt_install docker-compose; else apt_install docker-compose-v2; fi
+    fi
   fi
   systemctl enable --now docker >/dev/null 2>&1 || return 1
   wait_for 60 docker_ok
 }
 
+# vorhandenen Container nur starten und im PDH eintragen - nie neu anlegen
+link_grafana() {
+  local p pw
+  [[ "$(container_state pdh-grafana)" == running ]] || docker start pdh-grafana >/dev/null || return 1
+  p="$(container_env pdh-grafana GF_SERVER_HTTP_PORT)"
+  [[ -n "$p" ]] || p="$(container_port pdh-grafana 3000)"
+  [[ -n "$p" ]] || p="$(grafana_port)"
+  wait_for 120 http_ok "http://127.0.0.1:$p/grafana/api/health" || {
+    warn "Der vorhandene Container pdh-grafana antwortet nicht unter /grafana/ (Port $p). Er bleibt unveraendert (docker logs pdh-grafana; neu einrichten: scripts/install-grafana.sh)."
+    return 1
+  }
+  linked PDH_GRAFANA_INTERNAL_URL && return 0
+  set_kv "$PDH_ENV" PDH_GRAFANA_INTERNAL_URL "http://127.0.0.1:$p"
+  pw="$(container_env pdh-grafana PDH_GRAFANA_DB_PASSWORD)"
+  [[ -n "$pw" ]] || pw="$(env_get PDH_GRAFANA_DB_PASSWORD /etc/pdh/grafana.env)"
+  [[ -z "$pw" ]] || linked PDH_GRAFANA_DB_PASSWORD || set_kv "$PDH_ENV" PDH_GRAFANA_DB_PASSWORD "$pw"
+  mark_restart
+}
 inst_grafana() {
-  local st p
-  st="$(container_state pdh-grafana)"
-  if [[ -n "$st" && "$st" != running ]]; then docker start pdh-grafana >/dev/null; st=running; fi
-  if [[ -n "$st" ]] && linked PDH_GRAFANA_INTERNAL_URL; then
-    wait_for 120 http_ok "http://127.0.0.1:$(grafana_port)/grafana/api/health"; return
-  fi
+  if [[ -n "$(container_state pdh-grafana)" ]]; then link_grafana; return; fi
+  if unit_exists grafana-server.service; then systemctl enable --now grafana-server >/dev/null 2>&1; return; fi
   apt_install sudo openssl curl
+  local p
   p="$(grafana_port)"
-  if [[ -z "$st" ]]; then
-    while port_listen "$p"; do p=$((p + 1)); done
-  fi
+  while port_listen "$p"; do p=$((p + 1)); done
   PDH_GRAFANA_PORT="$p" bash "$TARGET/scripts/install-grafana.sh"
 }
 
+# Was ein abgebrochener Lauf dieses Skripts hinterlassen hat, zur Seite legen (nichts loeschen)
+nc_set_aside() {
+  local ts tables; ts="$(date +%Y%m%d%H%M%S)"
+  if [[ -f "$NC_DIR/config/config.php" ]]; then
+    mv "$NC_DIR/config/config.php" "$NC_DIR/config/config.php.pdh-abbruch-$ts" || return 1
+  fi
+  if [[ -d "$NC_DATA" && -n "$(ls -A "$NC_DATA" 2>/dev/null)" ]]; then
+    log "Angefangenen Datenordner nach $NC_DATA.pdh-abbruch-$ts legen"
+    mv "$NC_DATA" "$NC_DATA.pdh-abbruch-$ts" || return 1
+  fi
+  [[ "$(psql_q "SELECT 1 FROM pg_database WHERE datname='nextcloud'")" == 1 ]] || return 0
+  tables="$(cd / && runuser -u postgres -- psql -p "$DB_PORT" -d nextcloud -XAtqc "SELECT count(*) FROM pg_tables WHERE schemaname='public'")" || return 1
+  if [[ "$tables" != 0 ]]; then
+    log "Angefangene Datenbank in nextcloud_abbruch_$ts umbenennen"
+    psql_q "ALTER DATABASE nextcloud RENAME TO nextcloud_abbruch_$ts" >/dev/null || return 1
+  fi
+}
+nc_script() { # weitere Argumente fuer install-nextcloud-nginx-postgres.sh
+  local admin db
+  admin="$(secret PDH_NEXTCLOUD_ADMIN_PASSWORD)"
+  db="$(secret PDH_NEXTCLOUD_DB_PASSWORD)"
+  PDH_NC_ADMIN_PASS="$admin" PDH_NC_DB_PASS="$db" bash "$SCRIPT_REPO/scripts/install-nextcloud-nginx-postgres.sh" \
+    --domain "$NC_DOMAIN" --admin-user admin --data-dir "$NC_DATA" --install-dir "$NC_DIR" "$@"
+}
 inst_nextcloud() {
+  local stand u
+  stand="$(env_get PDH_NEXTCLOUD_STAND "$SECRETS")"
   if nc_installed; then
-    local u
+    if [[ "$stand" == begonnen ]]; then
+      nc_script --finish || return 1
+      set_kv "$SECRETS" PDH_NEXTCLOUD_STAND fertig
+    fi
     for u in "$(php_fpm_unit)" redis-server nginx; do
       [[ -n "$u" ]] || continue
       systemctl enable --now "$u" >/dev/null 2>&1 || return 1
@@ -871,19 +1084,25 @@ inst_nextcloud() {
     return 0
   fi
   apt_install sudo openssl curl
-  if [[ -e "$NC_DATA" && -n "$(ls -A "$NC_DATA" 2>/dev/null)" ]]; then
-    warn "Datenordner $NC_DATA ist nicht leer - Nextcloud wird nicht eingerichtet (--nextcloud-data)."
-    return 1
+  if [[ "$stand" == begonnen ]]; then
+    nc_set_aside || return 1
+  else
+    if [[ -f "$NC_DIR/config/config.php" ]]; then
+      warn "$NC_DIR/config/config.php gibt es schon (unvollstaendig) - bitte von Hand ansehen, nichts geaendert."
+      return 1
+    fi
+    if [[ -e "$NC_DATA" && -n "$(ls -A "$NC_DATA" 2>/dev/null)" ]]; then
+      warn "Datenordner $NC_DATA ist nicht leer - Nextcloud wird nicht eingerichtet (--nextcloud-data)."
+      return 1
+    fi
+    if [[ "$(psql_q "SELECT 1 FROM pg_database WHERE datname='nextcloud' UNION SELECT 1 FROM pg_roles WHERE rolname='nextcloud' LIMIT 1")" == 1 ]]; then
+      warn "Datenbank oder Datenbankbenutzer 'nextcloud' gibt es schon - Nextcloud wird nicht neu eingerichtet."
+      return 1
+    fi
+    set_kv "$SECRETS" PDH_NEXTCLOUD_STAND begonnen
   fi
-  if [[ "$(psql_q "SELECT 1 FROM pg_database WHERE datname='nextcloud'")" == 1 ]]; then
-    warn "Die Datenbank 'nextcloud' gibt es schon - Nextcloud wird nicht neu eingerichtet."
-    return 1
-  fi
-  local admin db
-  admin="$(secret PDH_NEXTCLOUD_ADMIN_PASSWORD)"
-  db="$(secret PDH_NEXTCLOUD_DB_PASSWORD)"
-  PDH_NC_ADMIN_PASS="$admin" PDH_NC_DB_PASS="$db" bash "$SCRIPT_REPO/scripts/install-nextcloud-nginx-postgres.sh" \
-    --domain "$NC_DOMAIN" --admin-user admin --data-dir "$NC_DATA" --install-dir "$NC_DIR" || return 1
+  nc_script || return 1
+  set_kv "$SECRETS" PDH_NEXTCLOUD_STAND fertig
   systemctl enable --now redis-server >/dev/null 2>&1
 }
 
@@ -932,7 +1151,7 @@ services:
       TZ: \${TZ}
       HTTP_PROXY: \${HTTP_PROXY:-}
       HTTPS_PROXY: \${HTTPS_PROXY:-}
-      NO_PROXY: localhost,127.0.0.1
+      NO_PROXY: \${NO_PROXY:-localhost,127.0.0.1,host.docker.internal}
     volumes:
       - n8n-data:/home/node/.n8n
 
@@ -976,13 +1195,14 @@ N8N_JWT_SECRET=$(random_secret)
 PGADMIN_LISTEN_PORT=${pgap}
 PGADMIN_EMAIL=${PGA_EMAIL}
 PGADMIN_PASSWORD=$(random_secret)
-HTTP_PROXY=${HTTP_PROXY}
-HTTPS_PROXY=${HTTPS_PROXY}
+HTTP_PROXY='${HTTP_PROXY}'
+HTTPS_PROXY='${HTTPS_PROXY}'
+NO_PROXY='${NO_PROXY}'
 ENV
   )
 }
 
-inst_admin_tool() { # n8n|pgadmin Container Innenport Env Variable Standard Pfad Option
+inst_admin_tool() { # n8n|pgadmin Container Innenport Env Variable Standard Pfad
   local svc="$1" name="$2" p st
   st="$(container_state "$name")"
   if [[ -z "$st" ]]; then
@@ -1005,7 +1225,7 @@ inst_admin_tool() { # n8n|pgadmin Container Innenport Env Variable Standard Pfad
   wait_for 300 http_ok "http://127.0.0.1:$p$7" || { docker logs --tail 30 "$name" 2>&1 | sed -E 's/(password|secret|key)([^ ]*)[=:].*/\1\2=***/I'; warn "$svc antwortet nicht (docker logs $name)."; return 1; }
   if ! linked "$4"; then
     set_kv "$PDH_ENV" "$4" "http://127.0.0.1:$p"
-    ADMIN_CHANGED="$ADMIN_CHANGED $8=http://127.0.0.1:$p"
+    mark_restart
   fi
 }
 create_n8n_db() {
@@ -1020,9 +1240,8 @@ create_n8n_db() {
     (cd / && runuser -u postgres -- createdb -p "$DB_PORT" -O n8n n8n) || return 1
   fi
 }
-ADMIN_CHANGED=""
-inst_n8n() { inst_admin_tool n8n pdh-admin-n8n 5678 PDH_N8N_INTERNAL_URL N8N_PORT 5678 /healthz n8n; }
-inst_pgadmin() { inst_admin_tool pgadmin pdh-admin-pgadmin 80 PDH_PGADMIN_INTERNAL_URL PGADMIN_LISTEN_PORT 8444 /misc/ping pgadmin; }
+inst_n8n() { inst_admin_tool n8n pdh-admin-n8n 5678 PDH_N8N_INTERNAL_URL N8N_PORT 5678 /healthz; }
+inst_pgadmin() { inst_admin_tool pgadmin pdh-admin-pgadmin 80 PDH_PGADMIN_INTERNAL_URL PGADMIN_LISTEN_PORT 8444 /misc/ping; }
 
 # nach n8n/pgAdmin: Eintraege pruefen lassen, WebSockets, PDH neu starten
 finish_admin_tools() {
@@ -1037,13 +1256,23 @@ finish_admin_tools() {
 inst_code_server() {
   local st p url
   st="$(container_state pdh-codeserver)"
-  url="$(env_get PDH_CODESERVER_INTERNAL_URL "$PDH_ENV")"
-  if [[ -n "$st" && -n "$url" ]]; then
-    [[ "$st" == running ]] || docker start pdh-codeserver >/dev/null
-    wait_for 90 http_ok "$url/healthz"; return
+  url="$(env_get PDH_CODESERVER_INTERNAL_URL "$TARGET/.env" "$PDH_ENV")"
+  if [[ -n "$st" ]]; then # vorhandenen Container nur starten und eintragen
+    [[ "$st" == running ]] || docker start pdh-codeserver >/dev/null || return 1
+    if [[ -n "$url" ]]; then wait_for 90 http_ok "$url/healthz"; return; fi
+    p="$(docker inspect -f '{{join .Args " "}}' pdh-codeserver 2>/dev/null | sed -nE 's/.*--bind-addr[ =][^ ]*:([0-9]+).*/\1/p')"
+    [[ -n "$p" ]] || p="$(container_port pdh-codeserver 8080)"
+    [[ -n "$p" ]] && wait_for 90 http_ok "http://127.0.0.1:$p/healthz" || {
+      warn "Der vorhandene Container pdh-codeserver antwortet nicht. Er bleibt unveraendert (docker logs pdh-codeserver)."
+      return 1
+    }
+    set_kv "$PDH_ENV" PDH_CODESERVER_INTERNAL_URL "http://127.0.0.1:$p"
+    mark_restart
+    return 0
   fi
+  [[ -f "$TARGET/scripts/install-code-server.sh" ]] || { warn "$TARGET fehlt - zuerst das PDH installieren."; return 1; }
   apt_install curl iproute2
-  if [[ -z "$st" ]] && p="$(foreign_codeserver_port)"; then
+  if p="$(foreign_codeserver_port)"; then
     bash "$TARGET/scripts/install-code-server.sh" --existing "$p"
   else
     bash "$TARGET/scripts/install-code-server.sh"
@@ -1087,6 +1316,10 @@ EOF
     Das PDH verbindet sich innerhalb von 15 Minuten selbst mit der Nextcloud auf diesem Server.
   * pgAdmin: Anmeldung und Kennwort in ${ADMIN_DIR}/.env (PGADMIN_EMAIL, PGADMIN_PASSWORD).
   * n8n: beim ersten Aufruf unter /n8n/ das Besitzerkonto anlegen.
+  * Nach dem Wechsel auf HTTPS oder einen anderen Namen: in ${ADMIN_DIR}/.env PDH_URL (und bei
+    https N8N_SECURE_COOKIE=true) aendern, dann: cd ${ADMIN_DIR} && docker compose up -d n8n
+    Nextcloud den neuen Namen erlauben (1 = naechster freier Platz der Liste):
+      sudo -u www-data php ${NC_DIR}/occ config:system:set trusted_domains 1 --value=NAME
   * Grafana: Anmeldung ueber das PDH; Notfall-Kennwort in /etc/pdh/grafana.env.
   * E-Mail, Microsoft 365, VPN, Cloudflare-Tunnel, Ausfallschutz und Datensicherung in den
     Server-Einstellungen des PDH einrichten.
@@ -1106,19 +1339,25 @@ if [[ "$MODE" == pruefen ]]; then
     echo "Es fehlt etwas. Installieren: sudo bash $0 --installieren"
     exit 1
   fi
+  if any_open; then
+    echo "Nicht alles liess sich pruefen (siehe 'ungeprueft') - bitte als root wiederholen: sudo bash $0"
+    exit 1
+  fi
   echo "Alles in Ordnung."
   exit 0
 fi
 
 (( IN_CLUSTER )) && die "Server gehoert zu einem Verbund (pdh-ha): --installieren ist dafuer nicht gedacht." 1
 PLAN="$(plan_components)"
-if [[ -z "${PLAN// }" ]]; then
+PENDING="$(env_get PDH_NEUSTART_OFFEN "$SECRETS")"
+if [[ -z "${PLAN// }" && -z "$PENDING" ]]; then
   if any_bad; then echo "Nichts zu installieren, aber es gibt offene Punkte (siehe Bericht)."; exit 1; fi
   echo "Nichts zu tun: alles Ausgewaehlte ist vorhanden und laeuft."
   exit 0
 fi
 echo "Plan (nur Fehlendes; vorhandene Daten, Datenbanken, Einstellungen und Container bleiben):"
 for c in $PLAN; do printf '  - %-12s %s\n' "$c" "$(plan_text "$c")"; done
+[[ -z "$PENDING" ]] || echo "  - PDH neu starten (Einbindung steht noch aus)"
 # Quellen, die fehlen, vor jeder Aenderung melden
 if comp_bad quellen; then die "Nicht alle benoetigten Quellen sind erreichbar (siehe Bericht) - nichts geaendert." 1; fi
 [[ -d /run/systemd/system ]] || die "systemd laeuft nicht - hier kann nichts eingerichtet werden." 1
@@ -1142,7 +1381,7 @@ FAILED=""
 needs() {
   case "$1" in
     grafana|code-server|n8n) echo "pdh docker" ;;
-    pgadmin) echo "docker" ;;
+    pgadmin) echo "pdh docker" ;;
     esphome) echo "pdh" ;;
   esac
 }
@@ -1159,23 +1398,22 @@ for c in $PLAN; do
   (
     set -Eeuo pipefail
     "inst_${c//-/_}"
-    # shellcheck disable=SC2030
-    printf '%s' "$ADMIN_CHANGED" >"$APT_UPDATED_FILE.admin"
   )
   rc=$?
   if (( rc != 0 )); then
     warn "$c ist fehlgeschlagen (Meldung oben)."
     FAILED="$FAILED $c"
-  elif [[ -s "$APT_UPDATED_FILE.admin" ]]; then
-    ADMIN_CHANGED="$ADMIN_CHANGED $(cat "$APT_UPDATED_FILE.admin")"
   fi
-  rm -f "$APT_UPDATED_FILE.admin"
 done
 
-if [[ -n "${ADMIN_CHANGED// }" ]]; then
-  log "n8n/pgAdmin im PDH bekannt machen"
-  finish_admin_tools || FAILED="$FAILED einbindung"
-  pdh_restart || FAILED="$FAILED pdh-neustart"
+if [[ -n "$(env_get PDH_NEUSTART_OFFEN "$SECRETS")" ]]; then
+  log "Neue Eintraege im PDH bekannt machen"
+  linked_ok=1
+  if [[ -n "$(env_get PDH_N8N_INTERNAL_URL "$PDH_ENV")$(env_get PDH_PGADMIN_INTERNAL_URL "$PDH_ENV")" ]]; then
+    finish_admin_tools || { FAILED="$FAILED einbindung"; linked_ok=0; }
+  fi
+  if ! pdh_restart; then FAILED="$FAILED pdh-neustart"
+  elif (( linked_ok )) && unit_exists pdh.service; then sed -i '/^PDH_NEUSTART_OFFEN=/d' "$SECRETS"; fi
 fi
 
 log "Selbstpruefung"
@@ -1188,6 +1426,6 @@ if [[ -n "$FAILED" ]]; then
   echo "Fehlgeschlagen:$FAILED - Ursache beheben und denselben Aufruf wiederholen (Protokoll: $LOG)."
   exit 1
 fi
-if any_bad; then echo "Fertig, aber es gibt noch offene Punkte (siehe Bericht)."; exit 1; fi
+if any_bad || any_open; then echo "Fertig, aber es gibt noch offene Punkte (siehe Bericht)."; exit 1; fi
 echo "Fertig: alles Ausgewaehlte ist vorhanden und laeuft."
 exit 0

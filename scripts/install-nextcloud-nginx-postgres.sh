@@ -27,6 +27,7 @@ NEXTCLOUD_DATA_DIR="/var/ncdata"
 PHP_VERSION=""
 PURGE_APACHE_MARIADB="0"
 RESTORE="0"
+FINISH="0"
 VERBUND=""
 UID_WWW_DATA=""
 UID_PDH=""
@@ -78,6 +79,9 @@ Optional:
                               already back; install packages, tune PHP, adapt the
                               Nginx site and leave maintenance mode – no new install,
                               no database/user creation, no --domain/--*-pass needed
+  --finish                    Finish an interrupted new install (config.php says
+                              installed): web server, settings, apps, cron - no new
+                              install, no database changes
   --verbund MODE              Cluster mode (needs pdh-ha, file mirroring between the
                               two servers). Leaves PostgreSQL alone: no restart, no
                               autostart. MODE is one of:
@@ -116,6 +120,7 @@ while [[ $# -gt 0 ]]; do
     --apps) NEXTCLOUD_APPS="${2:-}"; shift 2 ;;
     --purge-apache-mariadb) PURGE_APACHE_MARIADB="1"; shift ;;
     --restore) RESTORE="1"; shift ;;
+    --finish) FINISH="1"; shift ;;
     --verbund) VERBUND="${2:-}"; shift 2 ;;
     --uid-www-data) UID_WWW_DATA="${2:-}"; shift 2 ;;
     --uid-pdh) UID_PDH="${2:-}"; shift 2 ;;
@@ -149,18 +154,32 @@ nc_occ() {
   sudo -u www-data php "${dir}/occ" "$@"
 }
 
-# PHP-FPM tuning (php.ini of every installed PHP version we know).
+# occ with options that must not appear in the process list or the sudo log: one
+# "--name=value" per line on stdin. $1 = Nextcloud dir, rest = occ command and options.
+nc_occ_stdin() {
+  local dir="$1"
+  shift
+  sudo -u www-data php -r '$d = $argv[1]; $a = array_merge([$d."/occ"], array_slice($argv, 2), array_values(array_filter(explode("\n", stream_get_contents(STDIN)), "strlen"))); $_SERVER["argv"] = $argv = $a; $_SERVER["argc"] = $argc = count($a); chdir($d); require $d."/console.php";' -- "${dir}" "$@"
+}
+
+# Remove the nginx default site only while it is the untouched one from the package.
+remove_default_site() {
+  local link="/etc/nginx/sites-enabled/default" orig="/etc/nginx/sites-available/default" want
+  [[ -e "${link}" || -L "${link}" ]] || return 0
+  want="$(dpkg-query -W -f='${Conffiles}\n' nginx-common 2>/dev/null | awk -v f="${orig}" '$1 == f {print $2}')"
+  if [[ -L "${link}" && "$(readlink -f "${link}")" == "${orig}" && -n "${want}" && "$(md5sum "${orig}" | awk '{print $1}')" == "${want}" ]]; then
+    rm -f "${link}"
+  else
+    warn "${link} was changed, it stays enabled."
+  fi
+}
+
+# PHP-FPM tuning: only the php.ini of the version Nextcloud uses; a copy of the
+# previous file stays next to it.
 tune_php_ini() {
-  local ini
-  local candidates=(
-    "/etc/php/${PHP_VERSION}/fpm/php.ini"
-    "/etc/php/8.4/fpm/php.ini"
-    "/etc/php/8.3/fpm/php.ini"
-    "/etc/php/8.2/fpm/php.ini"
-    "/etc/php/8.1/fpm/php.ini"
-  )
-  for ini in "${candidates[@]}"; do
-    [[ -f "${ini}" ]] || continue
+  local ini="/etc/php/${PHP_VERSION}/fpm/php.ini"
+  if [[ -f "${ini}" ]]; then
+    [[ -e "${ini}.pdh-vorher" ]] || cp -p "${ini}" "${ini}.pdh-vorher"
     sed -i 's/^memory_limit = .*/memory_limit = 512M/' "${ini}"
     sed -i 's/^upload_max_filesize = .*/upload_max_filesize = 1024M/' "${ini}"
     sed -i 's/^post_max_size = .*/post_max_size = 1024M/' "${ini}"
@@ -170,7 +189,7 @@ tune_php_ini() {
     sed -i 's/^;opcache.max_accelerated_files=.*/opcache.max_accelerated_files=10000/' "${ini}" || true
     sed -i 's/^;opcache.memory_consumption=.*/opcache.memory_consumption=128/' "${ini}" || true
     sed -i 's/^;opcache.save_comments=.*/opcache.save_comments=1/' "${ini}" || true
-  done
+  fi
 }
 
 # ---- Cluster mode (--verbund) ------------------------------------------------
@@ -421,7 +440,7 @@ else
     usage
     exit 2
   fi
-  if [[ -e "${NEXTCLOUD_DIR}/config/config.php" ]]; then
+  if [[ -e "${NEXTCLOUD_DIR}/config/config.php" && "${FINISH}" != "1" ]]; then
     err "Nextcloud already appears to be installed at ${NEXTCLOUD_DIR}. Aborting to avoid overwrite."
     exit 1
   fi
@@ -471,9 +490,13 @@ else
 fi
 
 PHP_FPM_SERVICE="$(basename "${PHP_SOCKET}" .sock)"
+if [[ -z "${PHP_VERSION}" ]]; then
+  PHP_VERSION="${PHP_FPM_SERVICE#php}"
+  PHP_VERSION="${PHP_VERSION%-fpm}"
+fi
 log "Using PHP-FPM socket: ${PHP_SOCKET}"
 
-if [[ "${RESTORE}" != "1" ]]; then
+if [[ "${RESTORE}" != "1" ]] && [[ "${FINISH}" != "1" ]]; then
 log "Creating PostgreSQL database and user"
 sudo -u postgres psql -v ON_ERROR_STOP=1 <<SQL
 DO \$\$
@@ -494,7 +517,9 @@ else
 fi
 fi
 
-if [[ "${RESTORE}" != "1" ]]; then
+if [[ "${FINISH}" == "1" ]]; then
+log "Finishing: files and database stay"
+elif [[ "${RESTORE}" != "1" ]]; then
 log "Downloading Nextcloud"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "${TMP_DIR}"' EXIT
@@ -620,23 +645,24 @@ NGINX
 fi
 
 ln -sfn "${NGINX_SITE}" /etc/nginx/sites-enabled/nextcloud.conf
-rm -f /etc/nginx/sites-enabled/default
+remove_default_site
 ensure_mjs_mime_type
 nginx -t
 systemctl enable nginx
 systemctl reload nginx
 
 if [[ "${RESTORE}" != "1" ]]; then
+if [[ "${FINISH}" != "1" ]]; then
 log "Running Nextcloud occ installation"
-sudo -u www-data php "${NEXTCLOUD_DIR}/occ" maintenance:install \
+printf '%s\n' "--database-pass=${NEXTCLOUD_DB_PASS}" "--admin-pass=${NEXTCLOUD_ADMIN_PASS}" |
+nc_occ_stdin "${NEXTCLOUD_DIR}" maintenance:install \
   --database "pgsql" \
   --database-host "localhost" \
   --database-name "${NEXTCLOUD_DB_NAME}" \
   --database-user "${NEXTCLOUD_DB_USER}" \
-  --database-pass "${NEXTCLOUD_DB_PASS}" \
   --admin-user "${NEXTCLOUD_ADMIN_USER}" \
-  --admin-pass "${NEXTCLOUD_ADMIN_PASS}" \
   --data-dir "${NEXTCLOUD_DATA_DIR}"
+fi
 
 log "Applying Nextcloud configuration"
 sudo -u www-data php "${NEXTCLOUD_DIR}/occ" config:system:set trusted_domains 0 --value="${NEXTCLOUD_DOMAIN}"
@@ -652,7 +678,7 @@ if [[ -n "${NC_PROXY}" ]]; then
   NC_PROXY="${NC_PROXY#*://}"
   NC_PROXY="${NC_PROXY%/}"
   if [[ "${NC_PROXY}" == *@* ]]; then
-    nc_occ "${NEXTCLOUD_DIR}" config:system:set proxyuserpwd --value="${NC_PROXY%@*}" >/dev/null
+    printf '%s\n' "--value=${NC_PROXY%@*}" | nc_occ_stdin "${NEXTCLOUD_DIR}" config:system:set proxyuserpwd >/dev/null
   fi
   nc_occ "${NEXTCLOUD_DIR}" config:system:set proxy --value="${NC_PROXY##*@}"
 fi
