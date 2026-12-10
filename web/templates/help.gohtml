@@ -588,7 +588,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Ins Feld <b>In der Liste suchen</b> tippen, um den Baum einzugrenzen. <b>Enter</b> sucht in der ganzen Liste.</li>
       <li>Mit der Tastatur: Pfeil hoch/runter wandert durch den Baum, Pfeil rechts klappt auf, Pfeil links zu, <b>Enter</b> öffnet.</li>
     </ol>
-    Der Baum zeigt nur Anlagen, an denen etwas offen ist. Ketten mit nur einem Ast stehen in einer Zeile (z. B. „Halle 1 › Linie 2“). Vorgänge ohne Anlage stehen ganz unten unter <b>ohne Anlage</b>. Was du zuklappst, merkt sich der Browser bis zum Schließen. Im Menüband unter <b>Ansicht › Baum</b> wählst du <b>Vollständig</b> (Gebäude, Linien, Anlagen, Geräte) oder <b>Nur Anlagen</b> (Geräte hängen an ihrer Anlage, der Pfad steht grau darunter). Diese Wahl merkt sich das PDH für dich, auch an anderen Geräten. Am Terminal gilt immer „Vollständig“.</div>
+    Der Baum zeigt nur Anlagen, an denen etwas offen ist. Ketten mit nur einem Ast stehen in einer Zeile (z. B. „Halle 1 › Linie 2“). Vorgänge ohne Anlage stehen ganz unten unter <b>ohne Anlage</b>. Beim Einstieg in die Seite ist der Baum zugeklappt. Was du öffnest, bleibt offen, solange du auf der Seite bleibst. Im Menüband unter <b>Ansicht › Baum</b> wählst du <b>Vollständig</b> (Gebäude, Linien, Anlagen, Geräte) oder <b>Nur Anlagen</b> (Geräte hängen an ihrer Anlage, der Pfad steht grau darunter). Diese Wahl merkt sich das PDH für dich, auch an anderen Geräten. Am Terminal gilt immer „Vollständig“.</div>
   <div class="hb-howto"><b><i class="ti ti-eye"></i> So erkennst du Art, Priorität und Stand im Baum</b>
     <ul>
       <li><b>Das Symbol vorn</b> zeigt die Priorität: <b>Kritisch</b> (Achteck mit Ausrufezeichen), <b>Hoch</b> (Dreieck), <b>Mittel</b> (Strich), <b>Niedrig</b> (Pfeil nach unten). Ein Bildschirmleser liest das Wort mit. Rüstzeiten haben keine Priorität und zeigen das Symbol ihrer Art.</li>
@@ -1656,11 +1656,18 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <h2><i class="ti ti-eye"></i> Anlagen-Schnellübersicht</h2>
   <p>Die <b>Anlagen-Schnellübersicht</b> (Navigation → Material &amp; Anlagen) zeigt Anlagen, auf die ihr ein besonderes Augenmerk legt, auf einen Blick – z. B. alle Trockenkammern mit ihren Motoren, Klappenmotoren, Heizungsventilen und -pumpen. Je Anlage gibt es eine Karte mit Ampel:</p>
   <ul>
-    <li><b>Rot – Handlungsbedarf:</b> eine kritische Störung ist offen oder ein Bauteil steht auf NOK.</li>
-    <li><b>Gelb – beobachten:</b> eine Störung ist offen, eine Wartung oder eine Prüfpflicht ist überfällig.</li>
+    <li><b>Rot – Handlungsbedarf:</b> eine kritische Störung oder ein kritisches Ticket ist offen, ein Bauteil steht auf NOK oder an der Anlage ist nOK gemeldet.</li>
+    <li><b>Gelb – beobachten:</b> eine Störung, ein Ticket oder eine Aufgabe ist offen, eine Rüstzeit läuft, eine Wartung oder eine Prüfpflicht ist überfällig.</li>
     <li><b>Grün – alles OK.</b></li>
   </ul>
-  <p>Gezählt wird immer die Anlage mit allen Unteranlagen. Bei Trockenkammern steht je Bauteilgruppe eine Reihe nummerierter Kästchen: grün = OK, rot = NOK, grün ist der Standard. Mit der Maus darauf (oder lange tippen) siehst du Typ, letzten Wechsel und Ursache. Mit dem Recht <b>Infrastruktur bearbeiten</b> schaltet <b>ein Klick</b> das Bauteil von grün (OK) auf rot (NOK) und wieder zurück – die Änderung steht in der Historie der Anlage. Ohne das Recht öffnet der Klick den Reiter <b>Bauteile</b>. Bei anderen Anlagen stehen die Unteranlagen und Geräte mit eigenem Ampelpunkt darunter. Sind der Anlage oder ihren Unteranlagen <b>Energiewerte</b> zugeordnet (Import-Zuordnungen aus MQTT, Modbus, OPC-UA … mit Bezeichnungen wie Energie, kWh, Leistung, Strom, Verbrauch, Gas, Wärme, Druckluft), zeigt die Karte den letzten Messwert mit <i class="ti ti-bolt"></i>; Werte älter als ein Tag sind grau. Die Karten aktualisieren sich jede Minute von selbst. <b>Nur Auffälliges</b> blendet alle grünen Karten aus.</p>
+  <p>Gezählt wird immer die Anlage mit allen Unteranlagen. Bei Trockenkammern steht je Bauteilgruppe eine Reihe nummerierter Kästchen: grün = OK, rot = NOK, grün ist der Standard. Mit der Maus darauf (oder lange tippen) siehst du Typ, letzten Wechsel und Ursache. Mit dem Recht <b>Infrastruktur bearbeiten</b> schaltet <b>ein Klick</b> das Bauteil von grün (OK) auf rot (NOK) und wieder zurück – die Änderung steht in der Historie der Anlage. Beim Umschalten auf NOK legt das PDH ein <b>Ticket</b> an der Anlage an. Solange es offen ist, entsteht für dasselbe Bauteil kein zweites; ein Klick zurück auf OK vermerkt das im Ticket, abgeschlossen wird es wie jedes Ticket von Hand. Dasselbe gilt, wenn du <b>NOK</b> im Reiter <b>Bauteile</b> anhakst. Ohne das Recht öffnet der Klick den Reiter <b>Bauteile</b>. Bei anderen Anlagen stehen die Unteranlagen und Geräte mit eigenem Ampelpunkt darunter. Sind der Anlage oder ihren Unteranlagen <b>Energiewerte</b> zugeordnet (Import-Zuordnungen aus MQTT, Modbus, OPC-UA … mit Bezeichnungen wie Energie, kWh, Leistung, Strom, Verbrauch, Gas, Wärme, Druckluft), zeigt die Karte den letzten Messwert mit <i class="ti ti-bolt"></i>; Werte älter als ein Tag sind grau. Die Karten aktualisieren sich jede Minute von selbst. <b>Nur Auffälliges</b> blendet alle grünen Karten aus.</p>
+  <div class="hb-howto"><b><i class="ti ti-circle-x"></i> So meldest du nOK an einer Anlage</b>
+    <ol class="hb-steps">
+      <li>An der Karte oben rechts <b>nOK melden</b> antippen, bei einer Unteranlage das Symbol daneben.</li>
+      <li>Kurz beschreiben, was nicht in Ordnung ist.</li>
+      <li><b>Ticket anlegen</b>. Die Karte wird rot, bis das Ticket erledigt ist.</li>
+    </ol>
+    Melden darf jeder, der die Übersicht sieht.</div>
   <div class="hb-howto"><b><i class="ti ti-plus"></i> So legst du eine Schnellübersicht an</b>
     <ol class="hb-steps">
       <li><b>Anlagen-Schnellübersicht</b> öffnen → <b>Neue Übersicht</b>.</li>
