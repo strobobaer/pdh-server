@@ -277,10 +277,16 @@ func (h *Handler) Infrastructure(w http.ResponseWriter, r *http.Request) {
 	}
 	if data.NewFrame {
 		if sel := q.Get("sel"); bareUUIDRe.MatchString(sel) && q.Get("open") == "" { // alte Auswahl-Adresse
-			http.Redirect(w, r, "/infrastructure?open="+sel, http.StatusFound)
+			v := r.URL.Query()
+			v.Del("sel")
+			v.Set("open", sel)
+			http.Redirect(w, r, "/infrastructure?"+v.Encode(), http.StatusFound)
 			return
 		}
 		data.Rows = infraListRows(data.Tree)
+		for i := range data.Rows { // der Kategorie-Filter geht beim Oeffnen nicht verloren
+			data.Rows[i].URL = infraTreeURL(data.Rows[i].ID, q.Get("tag"))
+		}
 		if q.Get("export") == "csv" {
 			writeInfraCSV(w, data.Rows, data.Lang)
 			return

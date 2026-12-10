@@ -280,6 +280,7 @@ func infraBriefGroups(b *BaseData) []ribbonGroup {
 type infraListRow struct {
 	InfraNodeView
 	Depth int
+	URL   string // Anlagenseite samt Kategorie-Filter der Liste
 }
 
 // Pad: Einrückung in Pixeln.

@@ -190,8 +190,8 @@ if(location.hash === '#setup-catalog'){ const d = document.getElementById('setup
 {{define "infra-list-row"}}{{if .Locked}}<tr class="infra-locked">
   <td class="lb-wrap" style="padding-left:calc(var(--sp-3) + {{.Pad}}px)"><i class="ti {{.TypeIcon}}" aria-hidden="true"></i> {{.Name}} <span class="im-bau-badge">{{t "Im Bau"}}</span></td>
   <td data-col="typ">{{t .TypeLabel}}</td><td data-col="ort"></td><td data-col="hersteller"></td><td data-col="kst"></td><td data-col="serie"></td>
-</tr>{{else}}<tr data-wa-row="{{.ID}}" data-wa-brief="/infrastructure/{{.ID}}/brief" data-wa-detail="/infrastructure/{{.ID}}" tabindex="0" aria-expanded="false">
-  <td class="lb-wrap" style="padding-left:calc(var(--sp-3) + {{.Pad}}px)"><i class="ti {{.TypeIcon}}" aria-hidden="true"></i> <a class="wa-title-link" href="/infrastructure/{{.ID}}">{{.Name}}</a>{{if .Construction}} <span class="im-bau-badge im-bau-member">{{t "Im Bau"}}</span>{{end}}</td>
+</tr>{{else}}<tr data-wa-row="{{.ID}}" data-wa-brief="/infrastructure/{{.ID}}/brief" data-wa-detail="{{.URL}}" tabindex="0" aria-expanded="false">
+  <td class="lb-wrap" style="padding-left:calc(var(--sp-3) + {{.Pad}}px)"><i class="ti {{.TypeIcon}}" aria-hidden="true"></i> <a class="wa-title-link" href="{{.URL}}">{{.Name}}</a>{{if .Construction}} <span class="im-bau-badge im-bau-member">{{t "Im Bau"}}</span>{{end}}</td>
   <td data-col="typ">{{t .TypeLabel}}</td>
   <td data-col="ort">{{or .Location "–"}}</td>
   <td data-col="hersteller">{{or .ManufacturerName .Manufacturer "–"}}</td>
