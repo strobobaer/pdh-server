@@ -10,6 +10,14 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.155] – 2026-12-10
+
+### Geändert
+- Labor im neuen Rahmen: Prüfaufträge und Prüfpläne zeigen links den Baum nach Anlage mit den Einträgen darin, in der Mitte Liste oder Detail, und alle Funktionen im Menüband (ohne Recht grau mit Grund).
+
+### Sicherheit
+- Labor im neuen Rahmen: Namen von Anlagen, die man nicht sehen darf, erscheinen weder in Liste, Baum, Kurzansicht, Detailseite noch in der CSV-Datei.
+
 ## [0.82.154] – 2026-12-10
 
 ### Neu

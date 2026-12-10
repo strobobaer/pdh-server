@@ -4,10 +4,10 @@
 {{$d := .}}
 <div class="lb-page" style="display:flex;flex-direction:column;gap:var(--sp-3);max-width:1300px">
   <div style="display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap">
-    <a class="btn btn-small" href="/lab/plans"><i class="ti ti-arrow-left" aria-hidden="true"></i> {{t "Prüfpläne"}}</a>
-    {{if not .NewFrame}}<h1 style="font-size:var(--fs-xl);margin:0">{{if .New}}{{t "Neuer Prüfplan"}}{{else}}{{.P.Name}}{{end}}</h1>{{end}}
-    {{if and (not .New) .CanCreateOrder .P.Active}}<a class="btn btn-primary" href="/lab/new?plan={{.P.ID}}"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Prüfauftrag anlegen"}}</a>{{end}}
-    {{if .CanDelete}}<form method="post" action="/lab/plans/{{.P.ID}}/delete" style="margin-left:auto" onsubmit="return confirm({{t "Prüfplan endgültig löschen?"}})"><button class="btn" type="submit" title="{{t "Endgültig löschen"}}" aria-label="{{t "Endgültig löschen"}}"><i class="ti ti-trash" aria-hidden="true"></i></button></form>{{end}}
+    {{if not .NewFrame}}<a class="btn btn-small" href="/lab/plans"><i class="ti ti-arrow-left" aria-hidden="true"></i> {{t "Prüfpläne"}}</a>{{end}}
+    {{if .NewFrame}}{{if not .New}}<h2 class="wt-dtitle">{{.P.Name}}</h2>{{end}}{{else}}<h1 style="font-size:var(--fs-xl);margin:0">{{if .New}}{{t "Neuer Prüfplan"}}{{else}}{{.P.Name}}{{end}}</h1>{{end}}
+    {{if and (not .New) .CanCreateOrder .P.Active (not .NewFrame)}}<a class="btn btn-primary" href="/lab/new?plan={{.P.ID}}"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Prüfauftrag anlegen"}}</a>{{end}}
+    {{if and .CanDelete (not .NewFrame)}}<form method="post" action="/lab/plans/{{.P.ID}}/delete" style="margin-left:auto" onsubmit="return confirm({{t "Prüfplan endgültig löschen?"}})"><button class="btn" type="submit" title="{{t "Endgültig löschen"}}" aria-label="{{t "Endgültig löschen"}}"><i class="ti ti-trash" aria-hidden="true"></i></button></form>{{end}}
   </div>
   {{with .Msg}}<div class="alert alert-success" role="status">{{.}}</div>{{end}}
   {{with .Err}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}

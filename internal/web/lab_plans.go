@@ -27,6 +27,7 @@ type labPlanRec struct {
 	MinCpk                        float64
 	Features, Orders              int
 	ModeLabel                     string
+	Frame                         bool // Zeile im neuen Rahmen
 }
 
 // labFeatureForm: eine Zeile des Merkmal-Formulars (Texte, wie sie im Feld stehen).
@@ -49,6 +50,10 @@ type LabPlanData struct {
 	Search             string
 	MinCpkText         string
 	CanCreateOrder     bool
+
+	Groups                    []listGroup[labPlanRec]
+	Grouped                   bool
+	Node, NodeLabel, ResetURL string // neuer Rahmen: gewählter Knoten des Baums (?ort=)
 }
 
 // labPlanSelect: Auswahl eines Plans; die Zahl der Aufträge zählt nur die für die Person sichtbaren
@@ -92,28 +97,84 @@ func (h *Handler) LabPlansPage(w http.ResponseWriter, r *http.Request) {
 	}
 	d := LabPlanData{BaseData: h.baseData(r, "lab-plans", "Prüfpläne", "Labor"), Search: q, CanEdit: h.hasPerm(r, permLabEdit),
 		CanCreateOrder: h.hasPerm(r, permLabTest), Msg: r.URL.Query().Get("msg"), Err: r.URL.Query().Get("fehler")}
-	lockSQL, lockArgs := sightLockCond(h.labLockScope(r), "o", 3)
-	if lockSQL != "" {
-		lockSQL = " AND " + lockSQL
-	}
-	rows, err := h.db.Query(r.Context(), labPlanSelect(1, lockSQL)+` WHERE `+labPlanVisibleSQL("p", 1)+` AND ($2 = '' OR p.name ILIKE $3)
-		ORDER BY p.active DESC, lower(p.name) LIMIT 1000`, append([]any{sight.Arg(), q, "%"+escapeLike(q)+"%"}, lockArgs...)...)
+	plans, err := h.labPlanRows(r, sight, q)
 	if err != nil {
 		componentLog("labor").Error().Err(err).Msg("prüfpläne laden")
 		d.Err = "Die Prüfpläne konnten nicht geladen werden."
-	} else {
-		defer rows.Close()
-		paths := infraPathByID(h.infraTreeFor(r))
-		for rows.Next() {
-			p, err := scanLabPlan(rows)
-			if err != nil {
-				continue
+	}
+	nodes := h.infraTreeFor(r)
+	if !d.NewFrame {
+		paths := infraPathByID(nodes)
+		for i := range plans {
+			plans[i].InfraPath = paths[plans[i].InfraID]
+		}
+		d.Plans = plans
+		h.render(w, "lab_plans", d)
+		return
+	}
+	h.labPlanList(r, &d, plans, nodes, sight, err != nil)
+	h.render(w, "lab_plans", d)
+}
+
+// labPlanList (neuer Rahmen): Liste, Gruppen, Baum und Menüband der Prüfpläne.
+func (h *Handler) labPlanList(r *http.Request, d *LabPlanData, plans []labPlanRec, nodes []InfraNodeView, sight stockScope, failed bool) {
+	ctx, query := r.Context(), r.URL.Query()
+	places := h.labPlacesFor(ctx, sight, nodes)
+	places.Depts = h.labPlanDeptNames(ctx, plans)
+	paths := places.shownPaths(d.Lang)
+	d.Grouped, d.ResetURL = query.Get("gruppe") != "keine", "/lab/plans"
+	d.Node = labNodeParam(query.Get("ort"))
+	var in map[string]bool
+	if d.Node != "" {
+		in = places.under(d.Node, d.Lang)
+		for _, n := range places.flatNodes(d.Lang) {
+			if n.ID == d.Node {
+				d.NodeLabel = n.Path
 			}
-			p.InfraPath = paths[p.InfraID]
-			d.Plans = append(d.Plans, p)
+		}
+		if d.Node == labNodeNone {
+			d.NodeLabel = tr(d.Lang, "Ohne Anlage")
 		}
 	}
-	h.render(w, "lab_plans", d)
+	open := ""
+	for i := range plans {
+		plans[i].InfraPath, plans[i].Frame = paths[plans[i].InfraID], true
+		if in != nil && !in[places.planNode(plans[i].InfraID, plans[i].DeptID)] {
+			continue
+		}
+		d.Plans = append(d.Plans, plans[i])
+		if plans[i].ID == query.Get("open") && query.Get("embed") != "1" {
+			open = plans[i].ID
+		}
+	}
+	if d.Grouped {
+		d.Groups = labGroups(places, d.Plans, func(p labPlanRec) string { return places.planNode(p.InfraID, p.DeptID) }, d.Lang)
+		for i := range d.Groups {
+			if k := d.Groups[i].Key; k != "" {
+				d.Groups[i].URL = listURL("/lab/plans", query, map[string]string{"ort": k, "open": ""})
+			}
+		}
+	}
+	fr := h.labPlanFrame(r, d.Lang, "list", nil) // Band ohne Auswahl, siehe LabPage
+	if query.Get("embed") != "1" {
+		tq := url.Values{}
+		for k, v := range query {
+			tq[k] = v
+		}
+		tq.Set("q", d.Search)
+		v := buildLabPlanTree(labTreeInput{Places: places, Plans: plans, Node: d.Node, SelID: open, Query: tq, Lang: d.Lang})
+		v.View = "tree"
+		for _, k := range []string{"ort", "open", "q"} {
+			if query.Get(k) != "" {
+				v.View = "list"
+			}
+		}
+		if failed {
+			labTreeFailed(&v, d.Lang)
+		}
+		fr.Tree = &v
+	}
+	attachLabFrame(&d.BaseData, fr)
 }
 
 // labDriveAllowed: Netzlaufwerke legt wie überall im PDH nur fest, wer sie verwalten darf; alle anderen
@@ -182,7 +243,7 @@ func (h *Handler) LabPlanPage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		d.P = p
-		d.P.InfraPath = infraPathByID(h.infraTreeFor(r))[p.InfraID]
+		d.P.InfraPath = h.labShownPath(r, h.newFrameFor(r), h.infraTreeFor(r), p.InfraID, h.requestLang(r))
 		if feats, err = loadLabFeatures(ctx, h.db, "lab_plan_features", "plan_id", id); err != nil {
 			componentLog("labor").Error().Err(err).Msg("merkmale laden")
 		}
@@ -209,6 +270,13 @@ func (h *Handler) LabPlanPage(w http.ResponseWriter, r *http.Request) {
 			d.Rows = append(d.Rows, labFeatureForm{Kind: lab.KindMeasure, Decimals: "2"})
 		}
 		d.Drives, d.Depts = h.labPlanOptions2(r, d.P.DriveID)
+	}
+	if d.NewFrame {
+		if creating {
+			h.attachLabPlanDetail(r, &d.BaseData, "new", nil)
+		} else {
+			h.attachLabPlanDetail(r, &d.BaseData, "detail", &d.P)
+		}
 	}
 	h.render(w, "lab_plan", d)
 }

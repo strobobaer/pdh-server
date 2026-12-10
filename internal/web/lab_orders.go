@@ -99,9 +99,32 @@ func (h *Handler) LabBrief(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	o.InfraPath = infraPathByID(h.infraTreeFor(r))[o.InfraID]
+	b := h.baseData(r, "lab", "Prüfaufträge", "Labor")
+	o.InfraPath = h.labShownPath(r, b.NewFrame, h.infraTreeFor(r), o.InfraID, b.Lang)
+	br := h.labBriefFor(r, o)
+	if b.NewFrame { // Kurzansicht unter der Zeile: Tasten im Menüband
+		br.Frame = true
+		b.Lab = h.labOrderFrame(r, b.Lang, "list", &o)
+		br.Groups = labBriefGroups(&b)
+	}
 	w.Header().Set("Cache-Control", "no-store")
-	h.renderFragment(w, "lab-brief", h.labBriefFor(r, o))
+	h.renderFragment(w, "lab-brief", br)
+}
+
+// labShownPath: der Anlagenpfad eines Auftrags oder Plans; im neuen Rahmen ohne die Namen fremder
+// Anlagen, auch nicht als Vorfahr (lab_tree.go).
+func (h *Handler) labShownPath(r *http.Request, newFrame bool, nodes []InfraNodeView, infra, lang string) string {
+	if infra == "" {
+		return ""
+	}
+	if !newFrame {
+		return infraPathByID(nodes)[infra]
+	}
+	sight, err := h.labSight(r)
+	if err != nil {
+		sight = stockScope{}
+	}
+	return h.labPlacesFor(r.Context(), sight, nodes).shownPaths(lang)[infra]
 }
 
 // labPlanOptions: die Pläne, die die Person sehen darf (aktiv).
@@ -138,6 +161,9 @@ func (h *Handler) LabNewPage(w http.ResponseWriter, r *http.Request) {
 	d.Plans = h.labPlanOptions(r)
 	if p := r.URL.Query().Get("plan"); isUUIDString(p) {
 		d.O.PlanID = p
+	}
+	if d.NewFrame {
+		h.attachLabOrderDetail(r, &d.BaseData, "new", nil)
 	}
 	h.render(w, "lab_detail", d)
 }
@@ -268,8 +294,9 @@ func (h *Handler) labDetailData(r *http.Request, id, tab string) (LabDetailData,
 		return LabDetailData{}, false
 	}
 	nodes := h.infraTreeFor(r)
-	o.InfraPath = infraPathByID(nodes)[o.InfraID]
-	d := LabDetailData{BaseData: h.baseData(r, "lab", o.Number+" · "+o.Title, "Labor"), O: o, Tab: tab, Msg: q.Get("msg"), Err: q.Get("fehler"),
+	bd := h.baseData(r, "lab", o.Number+" · "+o.Title, "Labor")
+	o.InfraPath = h.labShownPath(r, bd.NewFrame, nodes, o.InfraID, bd.Lang)
+	d := LabDetailData{BaseData: bd, O: o, Tab: tab, Msg: q.Get("msg"), Err: q.Get("fehler"),
 		Today: gaugeToday().Format("2006-01-02"), InfraPath: o.InfraPath}
 	switch d.Tab {
 	case "values", "import", "protocol", "history":
@@ -331,7 +358,7 @@ func (h *Handler) labDetailData(r *http.Request, id, tab string) (LabDetailData,
 		}
 		d.Rows = append(d.Rows, row)
 	}
-	d.Brief = &labBrief{O: o, Lang: d.Lang, CanTest: d.CanTest, CanRelease: d.CanRelease, Missing: out.Missing, Features: len(feats), Filled: vs.Count}
+	d.Brief = &labBrief{O: o, Lang: d.Lang, Frame: d.NewFrame, OnDetail: true, CanTest: d.CanTest, CanRelease: d.CanRelease, Missing: out.Missing, Features: len(feats), Filled: vs.Count}
 	if d.Tab == "protocol" || d.Tab == "overview" {
 		d.Files = h.labFiles(ctx, id)
 	}
@@ -397,6 +424,9 @@ func (h *Handler) LabOrderPage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		http.NotFound(w, r)
 		return
+	}
+	if d.NewFrame {
+		h.attachLabOrderDetail(r, &d.BaseData, "detail", &d.O)
 	}
 	h.render(w, "lab_detail", d)
 }

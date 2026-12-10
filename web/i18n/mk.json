@@ -3364,5 +3364,20 @@
  "Alle Messmittel": "Сите мерни средства",
  "Erst ein Messmittel wählen – in der Liste oder links im Baum.": "Прво изберете мерно средство – во листата или во стеблото лево.",
  "Ohne Ort": "Без локација",
- "Ort ohne Zugang": "Локација без пристап"
+ "Ort ohne Zugang": "Локација без пристап",
+ "%d Merkmale": "%d обележја",
+ "%d Prüfpläne": "%d планови за испитување",
+ "%d/%d Stück erfasst": "%d/%d парчиња евидентирани",
+ "Abteilung %s": "Оддел %s",
+ "Alle Prüfaufträge": "Сите налози за испитување",
+ "Alle Prüfpläne": "Сите планови за испитување",
+ "Anlage ohne Zugang": "Постројка без пристап",
+ "Der Baum konnte nicht geladen werden.": "Дрвото не можеше да се вчита.",
+ "Erst einen Prüfauftrag wählen – in der Liste oder links im Baum.": "Прво изберете налог за испитување – во списокот или во дрвото лево.",
+ "Erst einen Prüfplan wählen – in der Liste oder links im Baum.": "Прво изберете план за испитување – во списокот или во дрвото лево.",
+ "Der Prüfplan ist abgeschaltet.": "Планот за испитување е исклучен.",
+ "Es fehlen noch %d Werte – erst alle Werte erfassen.": "Недостасуваат уште %d вредности – прво внесете ги сите вредности.",
+ "Keine Prüfpläne mit diesem Filter.": "Нема планови за испитување со овој филтер.",
+ "Nur dieser Knoten": "Само овој јазол",
+ "Ort im Baum": "Место во дрвото"
 }

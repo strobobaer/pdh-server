@@ -219,7 +219,7 @@ func buildGaugeTree(in gaugeTreeInput) treeView {
 	q := in.Query
 	link := func(extra ...string) string {
 		v := url.Values{}
-		for _, k := range []string{"tab", "q", "bis", "gruppe"} {
+		for _, k := range []string{"tab", "q", "bis", "gruppe", "anlage"} {
 			if s := q.Get(k); s != "" {
 				v.Set(k, s)
 			}
@@ -297,8 +297,24 @@ func buildGaugeTree(in gaugeTreeInput) treeView {
 
 // gaugePlacesFor: sichtbare Anlagen und Lagerorte für die Person. Fehler heißen „nichts sichtbar“.
 func (h *Handler) gaugePlacesFor(ctx context.Context, sc stockScope, nodes []InfraNodeView) gaugePlaces {
-	p := gaugePlaces{InfraPath: map[string]string{}, InfraHidden: map[string]bool{}, StorageForeign: map[string]bool{}}
-	log := componentLog("messmittel")
+	p := gaugePlaces{StorageForeign: map[string]bool{}}
+	p.Infra, p.InfraPath, p.InfraHidden = h.infraPlacesFor(ctx, "messmittel", sc, nodes)
+	if h.db != nil {
+		all, err := h.stockNodes(ctx)
+		if err != nil {
+			componentLog("messmittel").Error().Err(err).Msg("messmittel-baum: lagerorte")
+		}
+		p.Storage = visibleStockNodes(all, sc, deptListHas)
+		_, _, p.StorageForeign = h.stockVisiblePaths(ctx, sc)
+	}
+	return p
+}
+
+// infraPlacesFor: die für die Person sichtbaren Anlagen (visibleGaugeInfra), ihre Pfade und die
+// verborgenen – auch fürs Labor (lab_tree.go). Fehler: keine Anlage sichtbar.
+func (h *Handler) infraPlacesFor(ctx context.Context, component string, sc stockScope, nodes []InfraNodeView) (infra []InfraNodeView, paths map[string]string, hidden map[string]bool) {
+	paths, hidden = map[string]string{}, map[string]bool{}
+	log := componentLog(component)
 	depts := map[string][]string{}
 	failed := false
 	if !sc.All && h.db != nil {
@@ -317,29 +333,21 @@ func (h *Handler) gaugePlacesFor(ctx context.Context, sc stockScope, nodes []Inf
 			}
 		}
 		if err != nil {
-			log.Error().Err(err).Msg("messmittel-baum: abteilungen der anlagen")
+			log.Error().Err(err).Msg("baum: abteilungen der anlagen")
 			failed = true
 		}
 	}
 	if failed {
 		for _, n := range infraFlat(nodes) {
-			p.InfraHidden[n.ID] = true
+			hidden[n.ID] = true
 		}
-	} else {
-		p.Infra, p.InfraHidden = visibleGaugeInfra(nodes, sc, depts)
-		for _, n := range p.Infra {
-			p.InfraPath[n.ID] = n.Path
-		}
+		return nil, paths, hidden
 	}
-	if h.db != nil {
-		all, err := h.stockNodes(ctx)
-		if err != nil {
-			log.Error().Err(err).Msg("messmittel-baum: lagerorte")
-		}
-		p.Storage = visibleStockNodes(all, sc, deptListHas)
-		_, _, p.StorageForeign = h.stockVisiblePaths(ctx, sc)
+	infra, hidden = visibleGaugeInfra(nodes, sc, depts)
+	for _, n := range infra {
+		paths[n.ID] = n.Path
 	}
-	return p
+	return infra, paths, hidden
 }
 
 // gaugeTreeRows: alle sichtbaren Messmittel zur Suche und Frist, jeder Zustand (ohne Reiter,

@@ -3364,5 +3364,20 @@
  "Alle Messmittel": "Toate mijloacele de măsurare",
  "Erst ein Messmittel wählen – in der Liste oder links im Baum.": "Alegeți mai întâi un mijloc de măsurare – în listă sau în arborele din stânga.",
  "Ohne Ort": "Fără loc",
- "Ort ohne Zugang": "Loc fără acces"
+ "Ort ohne Zugang": "Loc fără acces",
+ "%d Merkmale": "%d caracteristici",
+ "%d Prüfpläne": "%d planuri de testare",
+ "%d/%d Stück erfasst": "%d/%d bucăți înregistrate",
+ "Abteilung %s": "Departament %s",
+ "Alle Prüfaufträge": "Toate comenzile de testare",
+ "Alle Prüfpläne": "Toate planurile de testare",
+ "Anlage ohne Zugang": "Instalație fără acces",
+ "Der Baum konnte nicht geladen werden.": "Arborele nu a putut fi încărcat.",
+ "Erst einen Prüfauftrag wählen – in der Liste oder links im Baum.": "Alegeți mai întâi o comandă de testare – în listă sau în arborele din stânga.",
+ "Erst einen Prüfplan wählen – in der Liste oder links im Baum.": "Alegeți mai întâi un plan de testare – în listă sau în arborele din stânga.",
+ "Der Prüfplan ist abgeschaltet.": "Planul de testare este dezactivat.",
+ "Es fehlen noch %d Werte – erst alle Werte erfassen.": "Mai lipsesc %d valori – înregistrați mai întâi toate valorile.",
+ "Keine Prüfpläne mit diesem Filter.": "Niciun plan de testare cu acest filtru.",
+ "Nur dieser Knoten": "Doar acest nod",
+ "Ort im Baum": "Loc în arbore"
 }

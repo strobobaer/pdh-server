@@ -4283,6 +4283,13 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol>
     {{template "hb-fig-lab"}}
     <b>Strg+K</b> findet Prüfaufträge nach Nummer, Bezeichnung oder Charge.</div>
+  <div class="hb-howto"><b><i class="ti ti-binary-tree"></i> Labor im neuen Rahmen (Baum)</b>
+    <ol class="hb-steps">
+      <li><b>Prüfaufträge</b> und <b>Prüfpläne</b> zeigen links den Baum nach Anlage, die Aufträge und Pläne sind die Einträge darin. Aufträge ohne Anlage stehen unter <b>Ohne Anlage</b>, Pläne ohne Anlage unter ihrer Abteilung. Liegt ein Eintrag an einer Anlage, die du nicht sehen darfst, steht er unter <b>Anlage ohne Zugang</b>; ihr Name wird nirgends genannt.</li>
+      <li>Ein Klick auf einen Knoten zeigt in der Mitte nur dessen Einträge. Der Filter bleibt oben sichtbar und lässt sich zurücksetzen.</li>
+      <li>Ein Klick auf eine Zeile oder einen Eintrag im Baum klappt eine Kurzansicht auf; <b>Doppelklick</b> oder <b>Öffnen</b> im Menüband zeigt die Detailseite.</li>
+      <li>Alle Funktionen stehen im Menüband. Grau bedeutet: Es fehlt ein Recht, oder der Auftrag ist im falschen Stand – der Grund steht am Knopf.</li>
+    </ol></div>
   <p><b>Wer was darf:</b> <b>Labor ansehen</b>, <b>beantragen</b>, <b>prüfen</b> (Aufträge anlegen, Werte erfassen), <b>freigeben</b> (bewerten, freigeben, Protokoll), <b>Prüfpläne pflegen</b>; nur der <b>Bereichsadministrator</b> löscht Aufträge und Pläne endgültig. Die Rechte gelten überall oder nur in einer Abteilung – maßgeblich ist die Abteilung der Anlage, sonst die des Plans (beim Plan zuerst die eigene); sie wird beim Anlegen festgehalten und ändert sich nicht mehr – auch nicht, wenn die Anlage später die Abteilung wechselt oder gelöscht wird. Die Abteilungen der Person, die anlegt, zählen nie. Haben weder Anlage noch Plan eine Abteilung, bleibt der Auftrag ohne Abteilung und ist nur mit einem Recht „überall“ sichtbar; für Pläne gilt dasselbe. An Anlagen im Bau sehen nur Projektmitglieder die Prüfaufträge, wie bei anderen Vorgängen. Messmittel kann nur angeben, wer sie sehen darf. <b>Beantragen</b> ist in dieser Version nur als Recht vorbereitet: der Antrags-Ablauf kommt mit dem nächsten Teil und wirkt erst dann.</p>
   {{template "hb-shots" (dict "Ref" (index $s "labor") "Can" $can)}}
 </section>

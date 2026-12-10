@@ -824,6 +824,9 @@ func (h *Handler) LabImportWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d.Import = v
+	if d.NewFrame {
+		h.attachLabOrderDetail(r, &d.BaseData, "detail", &d.O)
+	}
 	h.render(w, "lab_detail", d)
 }
 
