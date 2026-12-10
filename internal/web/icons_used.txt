@@ -308,6 +308,7 @@ ti-mail-off
 ti-map
 ti-map-2
 ti-map-pin
+ti-map-pin-off
 ti-math-function
 ti-maximize
 ti-menu-2

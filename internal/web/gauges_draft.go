@@ -104,5 +104,8 @@ func (h *Handler) gaugeApplyDraft(r *http.Request, d *GaugeDetailData, gauge str
 	g.InfraPath = ""
 	if g.InfraID != "" {
 		g.InfraPath = infraPathByID(h.infraTreeFor(r))[g.InfraID] // nur aus dem Baum, den die Person sieht
+		if d.NewFrame {
+			h.gaugeMaskInfra(r, g, h.infraTreeFor(r))
+		}
 	}
 }

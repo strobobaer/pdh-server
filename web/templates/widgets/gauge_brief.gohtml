@@ -37,11 +37,13 @@
   </dl>
   {{if .TaskTitle}}<p class="rec-sub"><i class="ti ti-calendar-due" aria-hidden="true"></i> {{.TaskTitle}}</p>{{end}}
   {{if .Calibrations}}<div class="wa-brief-acts"><b>{{t "Letzte Kalibrierungen"}}</b><ul>{{range .Calibrations}}<li>{{.DoneOn}} · {{t .ResultLabel}}{{if .By}} <span class="rec-sub">· {{.By}}</span>{{end}}</li>{{end}}</ul></div>{{end}}
+  {{if .Frame}}{{if not .OnDetail}}<p class="rec-sub wa-brief-hint">{{t "Doppelklick oder „Öffnen“ im Menüband zeigt die volle Detailseite."}}</p>
+  <template class="wa-brief-ribbon">{{range .Groups}}{{template "frame-ribbon-group" .}}{{end}}</template>{{end}}{{else}}
   <p class="wa-brief-acts">
     {{if not .OnDetail}}<a class="btn btn-small btn-primary" href="/gauges/{{.G.ID}}"><i class="ti ti-eye" aria-hidden="true"></i> {{t "Öffnen"}}</a>{{end}}
     {{if .MayCalibrate}}<a class="btn btn-small" href="/gauges/{{.G.ID}}?tab=calib&amp;aktion=calibrate#aktion"><i class="ti ti-ruler-measure" aria-hidden="true"></i> {{t "Kalibrierung erfassen"}}</a>{{end}}
     {{if .MayIssue}}<a class="btn btn-small" href="/gauges/{{.G.ID}}?tab=moves&amp;aktion=issue#aktion"><i class="ti ti-user-share" aria-hidden="true"></i> {{t "Ausgeben"}}</a>{{end}}
     {{if .MayReturn}}<a class="btn btn-small" href="/gauges/{{.G.ID}}?tab=moves&amp;aktion=return#aktion"><i class="ti ti-user-down" aria-hidden="true"></i> {{t "Zurücknehmen"}}</a>{{end}}
-  </p>
+  </p>{{end}}
 </div>
 {{end}}

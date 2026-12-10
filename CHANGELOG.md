@@ -10,6 +10,15 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.154] – 2026-12-10
+
+### Neu
+- Messmittel sehen in der neuen Oberfläche aus wie das Material: links der Baum mit den Messmitteln nach Einsatzort oder Aufbewahrungsort (dazu „Extern bei Kalibrierstelle“ und „Ohne Ort“), darüber Kennzahlen, und die Kurzansicht klappt unter der Zeile auf.
+- Neu anlegen, Ausgeben, Zurücknehmen, Kalibrierung erfassen, Versenden, Export und Drucken stehen im Menüband; was gerade nicht geht, ist grau und nennt den Grund.
+
+### Sicherheit
+- Baum, Liste und Kurzansicht der Messmittel in der neuen Oberfläche nennen keine Namen von Anlagen oder Lagerorten fremder Abteilungen – auch nicht als übergeordnete Anlage im Pfad und nicht auf der Detailseite.
+
 ## [0.82.153] – 2026-12-10
 
 ### Behoben

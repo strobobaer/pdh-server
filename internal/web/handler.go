@@ -161,6 +161,8 @@ type BaseData struct {
 	// Lagerseiten (Ersatzteile, Lagerorte, Lagerbewegungen): Baum links und Menüband-Daten –
 	// nur im neuen Rahmen, sonst nil (stock_frame.go)
 	Stock *stockFrame
+	// Messmittel-Seiten (gauges_tree.go): Baum links und Menüband-Daten – nur im neuen Rahmen, sonst nil
+	Gauge *gaugeFrame
 	// Einstellungsseiten (Core- und Server-Einstellungen): Baum links – nur im neuen Rahmen,
 	// sonst nil (settings_types.go)
 	Settings *settingsFrame
@@ -189,6 +191,9 @@ func (b BaseData) SideTree() *treeView {
 	}
 	if b.Stock != nil && b.Stock.Tree != nil {
 		return b.Stock.Tree
+	}
+	if b.Gauge != nil && b.Gauge.Tree != nil {
+		return b.Gauge.Tree
 	}
 	if b.Settings != nil && b.Settings.Tree != nil {
 		return b.Settings.Tree

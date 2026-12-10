@@ -3360,5 +3360,9 @@
  "fest verbaut": "instalat fix",
  "„Einsatzort (fest verbaut)“ nur mit gewählter Anlage oder Abteilung.": "„Locul de utilizare (instalat fix)” numai cu instalație sau departament selectat.",
  "Neuen Prüfdienst anlegen (danach diese Seite neu laden)": "Creează un serviciu de verificare nou (apoi reîncărcați pagina)",
- "Eine interne Kalibrierung tragen nur die Prüfverantwortlichen der Prüfstelle und Messmittel-Administratoren ein.": "O calibrare internă poate fi înregistrată numai de responsabilii laboratorului și de administratorii mijloacelor de măsurare."
+ "Eine interne Kalibrierung tragen nur die Prüfverantwortlichen der Prüfstelle und Messmittel-Administratoren ein.": "O calibrare internă poate fi înregistrată numai de responsabilii laboratorului și de administratorii mijloacelor de măsurare.",
+ "Alle Messmittel": "Toate mijloacele de măsurare",
+ "Erst ein Messmittel wählen – in der Liste oder links im Baum.": "Alegeți mai întâi un mijloc de măsurare – în listă sau în arborele din stânga.",
+ "Ohne Ort": "Fără loc",
+ "Ort ohne Zugang": "Loc fără acces"
 }

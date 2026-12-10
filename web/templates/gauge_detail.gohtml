@@ -3,20 +3,29 @@
 {{/* Messmittel: Detailseite mit Reitern und Formular „Neues Messmittel“ (gauges_detail.go). Vorlage Detail. */}}
 {{$d := .}}
 <div class="lb-page" style="display:flex;flex-direction:column;gap:var(--sp-3);max-width:1100px">
-  <div style="display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap">
-    <a class="btn btn-small" href="/gauges"><i class="ti ti-arrow-left" aria-hidden="true"></i> {{t "Messmittel"}}</a>
+  {{if not (and .NewFrame .New)}}<div style="display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap">
+    {{if not .NewFrame}}<a class="btn btn-small" href="/gauges"><i class="ti ti-arrow-left" aria-hidden="true"></i> {{t "Messmittel"}}</a>{{end}}
     {{if .New}}
       <h1 style="font-size:var(--fs-xl);margin:0">{{t "Neues Messmittel"}}</h1>
     {{else}}
-      <h1 style="font-size:var(--fs-xl);margin:0">{{.G.Number}} · {{.HeadName}}</h1>
+      {{if .NewFrame}}<h2 class="wt-dtitle">{{.G.Number}} · {{.HeadName}}</h2>{{else}}<h1 style="font-size:var(--fs-xl);margin:0">{{.G.Number}} · {{.HeadName}}</h1>{{end}}
       <span class="badge {{.G.StateClass}}">{{t .G.StateLabel}}</span>
       {{if .CanDelete}}<form method="post" action="/gauges/{{.G.ID}}/delete" style="margin-left:auto" onsubmit="return confirm({{t "Messmittel endgültig löschen?"}})"><button class="btn" type="submit" title="{{t "Endgültig löschen"}}" aria-label="{{t "Endgültig löschen"}}"><i class="ti ti-trash" aria-hidden="true"></i></button></form>{{end}}
     {{end}}
-  </div>
+  </div>{{end}}
   {{with .Msg}}<div class="alert alert-success" role="status">{{.}}</div>{{end}}
   {{with .Err}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
 
-  {{if not .New}}
+  {{if and .NewFrame (not .New)}}{{/* neuer Rahmen: Reiter im Menüband und als Auswahl, wie beim Material */}}
+  <label class="wt-tabsel"><span>{{t "Reiter"}}</span><select class="form-input" onchange="location.href=this.value">
+    <option value="/gauges/{{.G.ID}}"{{if eq .Tab "overview"}} selected{{end}}>{{t "Übersicht"}}</option>
+    {{if .Brief.CanEdit}}<option value="/gauges/{{.G.ID}}?tab=master"{{if eq .Tab "master"}} selected{{end}}>{{t "Stammdaten"}}</option>{{end}}
+    <option value="/gauges/{{.G.ID}}?tab=calib"{{if eq .Tab "calib"}} selected{{end}}>{{t "Kalibrierungen"}}</option>
+    <option value="/gauges/{{.G.ID}}?tab=moves"{{if eq .Tab "moves"}} selected{{end}}>{{t "Ausgaben und Verlauf"}}</option>
+    <option value="/gauges/{{.G.ID}}?tab=docs"{{if eq .Tab "docs"}} selected{{end}}>{{t "Dokumente"}}</option>
+    <option value="/gauges/{{.G.ID}}?tab=history"{{if eq .Tab "history"}} selected{{end}}>{{t "Historie"}}</option>
+  </select></label>
+  {{else if not .New}}
   <div class="list-tabs" role="tablist">
     <a href="/gauges/{{.G.ID}}" class="{{if eq .Tab "overview"}}active{{end}}"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t "Übersicht"}}</a>
     {{if .Brief.CanEdit}}<a href="/gauges/{{.G.ID}}?tab=master" class="{{if eq .Tab "master"}}active{{end}}"><i class="ti ti-edit" aria-hidden="true"></i> {{t "Stammdaten"}}</a>{{end}}
