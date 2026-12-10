@@ -129,7 +129,12 @@ for p in 8443 8444; do
 done
 
 log "Baue ${image} (dauert beim ersten Mal einige Minuten)"
-docker build -q --target codeserver -t "$image" "$repo_dir" >/dev/null
+# hinter einem Proxy braucht auch der Bau die Angaben (vordefinierte Build-Argumente)
+proxy_args=()
+for v in HTTP_PROXY HTTPS_PROXY NO_PROXY http_proxy https_proxy no_proxy; do
+    [[ -z "${!v:-}" ]] || proxy_args+=(--build-arg "$v")
+done
+docker build -q ${proxy_args[@]+"${proxy_args[@]}"} --target codeserver -t "$image" "$repo_dir" >/dev/null
 
 log "Starte ${name} auf 127.0.0.1:${port}"
 docker rm -f "$name" >/dev/null 2>&1 || true

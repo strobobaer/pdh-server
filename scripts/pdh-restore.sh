@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # PDH – Wiederaufbau aus dem Ausfallschutz (Server-Einstellungen → Ausfallschutz).
 #
-# Baut auf einem frischen Ubuntu-Server bzw. einer frischen VM das System aus dem
+# Baut auf einem frischen Server (Ubuntu oder Debian 13) bzw. einer frischen VM das System aus dem
 # Sicherungsordner auf dem Netzlaufwerk wieder auf: Postgres (inkl. Nextcloud-
 # Datenbank), PDH mit Dateien und Konfiguration, Nextcloud, n8n.
 #
@@ -45,7 +45,10 @@ done
 [[ ${EUID} -eq 0 ]] || fail "Bitte mit sudo ausführen: sudo bash $0 --from …"
 # shellcheck disable=SC1091
 . /etc/os-release
-[[ "${ID:-}" == ubuntu ]] || fail "Dieses Skript ist für Ubuntu (gefunden: ${PRETTY_NAME:-?})."
+[[ "${ID:-}" == ubuntu || "${ID:-}" == debian ]] || fail "Dieses Skript ist für Ubuntu oder Debian (gefunden: ${PRETTY_NAME:-?})."
+# Docker samt compose heißt je nach System anders
+DOCKER_PKGS=(docker.io docker-compose-v2)
+if [[ "${ID}" == debian ]]; then DOCKER_PKGS=(docker.io docker-cli docker-compose); fi
 [[ -n "$FROM" ]] || { usage; fail "--from fehlt"; }
 FROM="${FROM%/}"
 [[ -d "$FROM/base" && -d "$FROM/wal" ]] || fail "$FROM enthält keine Sicherung (base/ und wal/ fehlen)."
@@ -123,7 +126,7 @@ fi
 info "Installiere Postgres $PGVER …"
 apt-get update -qq
 if ! apt-cache show "postgresql-$PGVER" >/dev/null 2>&1; then
-  info "Postgres $PGVER fehlt in Ubuntu – richte das Paketarchiv apt.postgresql.org ein"
+  info "Postgres $PGVER fehlt in den Paketquellen – richte das Paketarchiv apt.postgresql.org ein"
   apt-get install -y -qq curl ca-certificates lsb-release
   install -d /usr/share/postgresql-common/pgdg
   curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
@@ -131,7 +134,7 @@ if ! apt-cache show "postgresql-$PGVER" >/dev/null 2>&1; then
     >/etc/apt/sources.list.d/pgdg.list
   apt-get update -qq
 fi
-apt-get install -y -qq "postgresql-$PGVER" rsync git make golang-go openssl cifs-utils nfs-common
+apt-get install -y -qq "postgresql-$PGVER" rsync git make golang-go openssl cifs-utils nfs-common sudo
 pg_lsclusters -h | awk '{print $1, $2}' | grep -qx "$PGVER main" || pg_createcluster "$PGVER" main
 DATA="/var/lib/postgresql/$PGVER/main"
 
@@ -261,7 +264,7 @@ fi
 # ── 6. n8n ───────────────────────────────────────────────────────────────
 if [[ -f "$SOURCES" ]] && python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1])).get("n8n") else 1)' "$SOURCES"; then
   info "Stelle n8n wieder her …"
-  apt-get install -y -qq docker.io docker-compose-v2
+  apt-get install -y -qq "${DOCKER_PKGS[@]}"
   systemctl enable --now docker >/dev/null 2>&1
   COMPOSE=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["n8n"].get("compose_dir") or "")' "$SOURCES")
   [[ -n "$COMPOSE" ]] && restore_dir n8n-compose "$COMPOSE"

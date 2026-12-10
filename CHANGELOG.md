@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.152] – 2026-12-10
+
+### Neu
+
+- Das Skript scripts/pdh-install.sh prüft einen neuen Server (Debian 13 oder Ubuntu 24.04) auf alle Voraussetzungen und installiert auf Wunsch Fehlendes samt Grafana, Nextcloud, n8n, pgAdmin und code-server.
+
+### Behoben
+
+- Auf einer neu installierten, leeren Datenbank startet der Einrichtungsassistent wieder.
+
 ## [0.82.151] – 2026-12-10
 
 ### Neu
