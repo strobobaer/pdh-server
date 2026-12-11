@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.163] – 2026-12-11
+
+### Neu
+
+- Unter „Mein Konto“ wählst du, ob es nach der Anmeldung zur Startseite oder zum Leitstand geht.
+
+### Geändert
+
+- Wer sich über „Anmelden“ am Leitstand anmeldet, landet auf der Startseite statt wieder auf dem Leitstand.
+
 ## [0.82.162] – 2026-12-11
 
 ### Neu
