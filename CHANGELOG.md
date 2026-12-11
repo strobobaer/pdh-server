@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.166] – 2026-12-11
+
+### Neu
+
+- E-Mail-Signaturen gestaltest du jetzt wie in Word, mit Bildern per Hochladen oder Link; das HTML bleibt über einen Knopf erreichbar.
+
+### Behoben
+
+- Checklisten (Wartung): Die Felder zum Bearbeiten eines Punkts sind erst nach Klick auf den Stift zu sehen – bisher standen sie bei jedem Punkt offen.
+
 ## [0.82.165] – 2026-12-11
 
 ### Neu

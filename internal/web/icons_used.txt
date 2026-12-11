@@ -10,6 +10,8 @@ ti-alarm-off
 ti-alert-circle
 ti-alert-octagon
 ti-alert-triangle
+ti-align-center
+ti-align-left
 ti-api
 ti-app-window
 ti-app-window-filled
@@ -46,6 +48,7 @@ ti-bell-plus
 ti-bell-ringing
 ti-binary
 ti-binary-tree
+ti-bold
 ti-bolt
 ti-book
 ti-book-2
@@ -268,16 +271,17 @@ ti-id
 ti-id-badge-2
 ti-inbox
 ti-info-circle
+ti-italic
 ti-key
 ti-key-off
 ti-keyboard
 ti-language
-ti-layout-navbar
 ti-layout-board-split
 ti-layout-dashboard
 ti-layout-grid
 ti-layout-grid-add
 ti-layout-kanban
+ti-layout-navbar
 ti-layout-rows
 ti-layout-sidebar
 ti-layout-sidebar-right
@@ -452,6 +456,7 @@ ti-truck-loading
 ti-truck-off
 ti-truck-return
 ti-typography
+ti-underline
 ti-unlink
 ti-upload
 ti-usb

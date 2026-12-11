@@ -1452,6 +1452,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/m365/templates/{id}/{action}", h.M365TemplateActionWeb)
 	r.Post("/m365/signatures", h.M365SignatureSaveWeb)
 	r.Post("/m365/signatures/preview", h.M365SignaturePreviewWeb)
+	r.Post("/m365/signatures/image", h.M365SignatureImageWeb) // Bild für die Signatur (m365_signature_image.go)
 	r.Post("/m365/signatures/push", h.M365PushEntraWeb)
 	r.Get("/m365/signatures/script", h.M365SignatureScriptWeb)
 	r.Post("/m365/signatures/{id}", h.M365SignatureSaveWeb)
