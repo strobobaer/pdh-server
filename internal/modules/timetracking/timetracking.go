@@ -765,6 +765,10 @@ type Handler struct {
 	// (gesetzt von internal/web, prüft und löscht im selben Stand). status 0 = gelöscht, sonst Code und
 	// Grund. Ohne sie lassen sich nur eigene Buchungen löschen.
 	DeleteOther func(r *http.Request, id string) (status int, err error)
+	// DeleteOwnAllowed und StartAllowed: Monatsgrenze der Zeitkorrektur (internal/web).
+	// status 0 = erlaubt, sonst Code und Grund.
+	DeleteOwnAllowed func(r *http.Request, id string) (status int, err error)
+	StartAllowed     func(r *http.Request, started time.Time) (status int, err error)
 }
 
 func NewHandler(svc *Service) *Handler {
@@ -812,6 +816,12 @@ func (h *Handler) Start(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
+	if h.StartAllowed != nil {
+		if code, err := h.StartAllowed(r, in.StartedAt); code != 0 {
+			response.Fail(w, code, err)
+			return
+		}
+	}
 	if in.TargetKind != "" { // Zeit ohne Vorgang: Anlage, IT-Asset oder Sonstiges
 		if !ValidTarget(in.TargetKind) {
 			response.Error(w, 400, "target_kind: erlaubt sind plant, it_asset, other")
@@ -1035,10 +1045,16 @@ func (h *Handler) ExportCSV(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
+	if h.DeleteOwnAllowed != nil {
+		if code, err := h.DeleteOwnAllowed(r, id); code != 0 {
+			response.Fail(w, code, err)
+			return
+		}
+	}
 	err := h.svc.Delete(r.Context(), id, userID, false)
 	if errors.Is(err, ErrEntryNotFound) { // keine eigene Buchung
 		code := http.StatusNotFound
-		if h.viewAll(r) && h.DeleteOther != nil {
+		if h.DeleteOther != nil { // DeleteOther prüft Recht bzw. Vorgesetzte selbst
 			code, err = h.DeleteOther(r, id)
 		}
 		if code != 0 {

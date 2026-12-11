@@ -10,6 +10,21 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.164] – 2026-12-11
+
+### Neu
+
+- Eigene Kommen-, Gehen- und Pausenzeiten kannst du im laufenden Monat selbst korrigieren und nachtragen, jede Änderung mit Begründung.
+- Vorgesetzte korrigieren alle Anwesenheits- und Buchungszeiten ihrer Mitarbeitenden.
+
+### Geändert
+
+- Eigene Zeitbuchungen lassen sich nur noch im laufenden Monat ändern, löschen oder nachtragen; ältere korrigiert die vorgesetzte Person oder die Verwaltung.
+
+### Sicherheit
+
+- Neues Recht „Eigene Anwesenheitszeiten im laufenden Monat korrigieren“; alle Rollen außer dem Terminal haben es.
+
 ## [0.82.163] – 2026-12-11
 
 ### Neu

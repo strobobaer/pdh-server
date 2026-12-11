@@ -146,7 +146,25 @@ func (h *Handler) attCan(r *http.Request, perm, dept string) bool {
 	return h.rbac.HasPermissionInDepartment(u.ID, string(u.Role), perm, depts)
 }
 
-// attPeople: alle Personen, die die Anfrage mit attendance.view sehen darf.
+// attFixFrom: darf die Anfrage die Zeiten der Person korrigieren, und ab wann?
+// Null-Zeit = alle (attendance.edit in ihrer Abteilung oder vorgesetzt); sonst nur die
+// eigenen ab Monatsbeginn.
+func (h *Handler) attFixFrom(r *http.Request, p attPerson, subs map[string]bool) (from time.Time, ok bool) {
+	u := getUser(r)
+	if u == nil {
+		return time.Time{}, false
+	}
+	if subs[p.ID] || (h.hasPerm(r, permAttendanceEdit) && h.attCan(r, permAttendanceEdit, p.Dept)) {
+		return time.Time{}, true
+	}
+	if p.ID == u.ID && h.hasPerm(r, permAttendanceOwn) {
+		return correctMonthStart(), true
+	}
+	return time.Time{}, false
+}
+
+// attPeople: alle Personen, deren Zeiten die Anfrage sehen darf: mit attendance.view,
+// die eigenen und die der Mitarbeitenden.
 func (h *Handler) attPeople(r *http.Request) ([]attPerson, error) {
 	rows, err := h.db.Query(r.Context(), `SELECT id::text, TRIM(first_name || ' ' || last_name), COALESCE(department_id::text, '') FROM users
 		WHERE active AND NOT is_bot AND NOT is_system_user ORDER BY lower(last_name), lower(first_name), id`)
@@ -154,13 +172,19 @@ func (h *Handler) attPeople(r *http.Request) ([]attPerson, error) {
 		return nil, err
 	}
 	defer rows.Close()
+	u := getUser(r)
+	var subs map[string]bool
+	own := h.hasPerm(r, permAttendanceOwn)
+	if u != nil {
+		subs = h.subordinateSet(r.Context(), u.ID)
+	}
 	var out []attPerson
 	for rows.Next() {
 		var p attPerson
 		if err := rows.Scan(&p.ID, &p.Name, &p.Dept); err != nil {
 			return nil, err
 		}
-		if h.attCan(r, permAttendanceView, p.Dept) {
+		if (own && u != nil && p.ID == u.ID) || subs[p.ID] || h.attCan(r, permAttendanceView, p.Dept) {
 			out = append(out, p)
 		}
 	}
@@ -215,6 +239,7 @@ type attPage struct {
 	Rows             []attRow
 	Hist             []attHistView
 	CanEdit          bool
+	Fixable          []attPerson // Personen, für die ohne Tageszeile nachgetragen werden kann
 	Notice           string
 	Kinds            []struct{ Key, Label string }
 }
@@ -224,7 +249,8 @@ var attNotices = map[string]string{
 	"time": "Bitte eine gültige Zeit eingeben.", "kind": "Unbekannte Buchung.", "future": "Die Zeit liegt in der Zukunft.",
 	"gone": "Der Eintrag existiert nicht mehr.", "running": "Laufende Arbeit kann erst nach dem Beenden korrigiert werden.",
 	"order": "Das Ende liegt vor dem Beginn.", "long": "Eine Arbeitszeit darf höchstens 24 Stunden dauern.", "overlap": "Die Zeit überschneidet sich mit einer anderen Arbeit der Person.", "err": "Das hat nicht geklappt.",
-	"fit":  "Gespeichert – die Zeit wurde in die freie Lücke eingepasst: gebucht ist %s.", // %s: attFitNotice
+	"month": msgOwnTimeMonth,
+	"fit":   "Gespeichert – die Zeit wurde in die freie Lücke eingepasst: gebucht ist %s.", // %s: attFitNotice
 	"same": "Nichts geändert – Beginn und Ende sind gleich geblieben.",
 }
 
@@ -241,6 +267,18 @@ func (h *Handler) attLoad(r *http.Request, people []attPerson, from, to time.Tim
 	for i, p := range people {
 		ids[i], pmap[p.ID] = p.ID, p
 	}
+	var subs map[string]bool
+	if u := getUser(r); u != nil {
+		subs = h.subordinateSet(ctx, u.ID)
+	}
+	fixFrom := map[string]string{} // Person → erster korrigierbarer Tag ("" = alle)
+	for _, p := range people {
+		if f, ok := h.attFixFrom(r, p, subs); !ok {
+			fixFrom[p.ID] = "9999"
+		} else if !f.IsZero() {
+			fixFrom[p.ID] = f.Format("2006-01-02")
+		}
+	}
 	type key struct{ p, d string }
 	rows := map[key]*attRow{}
 	get := func(pid string, t time.Time) *attRow {
@@ -248,7 +286,7 @@ func (h *Handler) attLoad(r *http.Request, people []attPerson, from, to time.Tim
 		k := key{pid, d}
 		if rows[k] == nil {
 			pp := pmap[pid]
-			rows[k] = &attRow{PersonID: pid, Person: pp.Name, DayKey: d, Day: t.In(workLocation).Format("02.01.2006"), CanEdit: h.attCan(r, permAttendanceEdit, pp.Dept)}
+			rows[k] = &attRow{PersonID: pid, Person: pp.Name, DayKey: d, Day: t.In(workLocation).Format("02.01.2006"), CanEdit: d >= fixFrom[pid]}
 		}
 		return rows[k]
 	}
@@ -444,7 +482,7 @@ func attSelect(people []attPerson, sel string) []attPerson {
 
 // AttendancePage: GET /attendance
 func (h *Handler) AttendancePage(w http.ResponseWriter, r *http.Request) {
-	if h.db == nil || !h.hasPerm(r, permAttendanceView) {
+	if h.db == nil || getUser(r) == nil {
 		attDenied(w, r)
 		return
 	}
@@ -452,6 +490,10 @@ func (h *Handler) AttendancePage(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		componentLog("anwesenheit").Error().Err(err).Msg("personen laden")
 		http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
+		return
+	}
+	if len(people) == 0 && !h.hasPerm(r, permAttendanceView) {
+		attDenied(w, r)
 		return
 	}
 	from, to := attRange(r)
@@ -474,9 +516,11 @@ func (h *Handler) AttendancePage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	subs := h.subordinateSet(r.Context(), getUser(r).ID)
 	for _, p := range shown {
-		if h.attCan(r, permAttendanceEdit, p.Dept) {
+		if _, ok := h.attFixFrom(r, p, subs); ok {
 			d.CanEdit = true
+			d.Fixable = append(d.Fixable, p)
 		}
 	}
 	h.render(w, "attendance", d)
@@ -637,28 +681,30 @@ func attReason(r *http.Request) (string, bool) {
 	return s, s != ""
 }
 
-// attGate: Recht attendance.edit für die Person; liefert Person und Begründung.
-func (h *Handler) attGate(w http.ResponseWriter, r *http.Request, uid string) (reason string, ok bool) {
-	if h.db == nil || !h.hasPerm(r, permAttendanceEdit) {
+// attGate: Darf die Anfrage Zeiten der Person korrigieren? Liefert die Begründung und
+// den frühesten erlaubten Zeitpunkt (Null = alle, sonst eigener laufender Monat).
+func (h *Handler) attGate(w http.ResponseWriter, r *http.Request, uid string) (reason string, from time.Time, ok bool) {
+	if h.db == nil || getUser(r) == nil {
 		attDenied(w, r)
-		return "", false
+		return "", from, false
 	}
 	_ = r.ParseForm()
 	dept, found := h.attDeptOf(r.Context(), uid)
 	if !found {
 		attDenied(w, r)
-		return "", false
+		return "", from, false
 	}
-	if !h.attCan(r, permAttendanceEdit, dept) {
+	from, ok = h.attFixFrom(r, attPerson{ID: uid, Dept: dept}, h.subordinateSet(r.Context(), getUser(r).ID))
+	if !ok {
 		attDenied(w, r)
-		return "", false
+		return "", from, false
 	}
 	rs, okR := attReason(r)
 	if !okR {
 		attBack(w, r, "reason")
-		return "", false
+		return "", from, false
 	}
-	return rs, true
+	return rs, from, true
 }
 
 // attFail: Meldung zur ungültigen Folge als Seite (der Text gehört nicht in die Adresse).
@@ -674,7 +720,7 @@ func (h *Handler) AttendanceEventAdd(w http.ResponseWriter, r *http.Request) {
 		attBack(w, r, "gone")
 		return
 	}
-	reason, ok := h.attGate(w, r, uid)
+	reason, from, ok := h.attGate(w, r, uid)
 	if !ok {
 		return
 	}
@@ -690,6 +736,10 @@ func (h *Handler) AttendanceEventAdd(w http.ResponseWriter, r *http.Request) {
 	}
 	if at.After(time.Now().Add(5 * time.Minute)) {
 		attBack(w, r, "future")
+		return
+	}
+	if at.Before(from) {
+		attBack(w, r, "month")
 		return
 	}
 	ctx := r.Context()
@@ -751,7 +801,7 @@ func (h *Handler) attEventChange(w http.ResponseWriter, r *http.Request, del boo
 		attDenied(w, r) // gleiche Antwort, ob der Eintrag existiert oder nicht
 		return
 	}
-	reason, ok := h.attGate(w, r, owner)
+	reason, from, ok := h.attGate(w, r, owner)
 	if !ok {
 		return
 	}
@@ -772,6 +822,10 @@ func (h *Handler) attEventChange(w http.ResponseWriter, r *http.Request, del boo
 		return
 	}
 	by := getUser(r).ID
+	if at.Before(from) {
+		attBack(w, r, "month")
+		return
+	}
 	if del {
 		if msg, err := h.attCheckSeq(ctx, tx, uid, id, nil, at); err != nil {
 			attBack(w, r, "err")
@@ -803,6 +857,10 @@ func (h *Handler) attEventChange(w http.ResponseWriter, r *http.Request, del boo
 	}
 	if nat.After(time.Now().Add(5 * time.Minute)) {
 		attBack(w, r, "future")
+		return
+	}
+	if nat.Before(from) {
+		attBack(w, r, "month")
 		return
 	}
 	if msg, err := h.attCheckSeq(ctx, tx, uid, id, &attEvent{ID: id, Kind: nk, At: nat}, nat); err != nil {
@@ -845,7 +903,7 @@ func (h *Handler) attWorkChange(w http.ResponseWriter, r *http.Request, del bool
 		attDenied(w, r) // gleiche Antwort, ob der Eintrag existiert oder nicht
 		return
 	}
-	reason, ok := h.attGate(w, r, owner)
+	reason, from, ok := h.attGate(w, r, owner)
 	if !ok {
 		return
 	}
@@ -871,6 +929,10 @@ func (h *Handler) attWorkChange(w http.ResponseWriter, r *http.Request, del bool
 			COALESCE(w.it_asset_id::text, ''), COALESCE(w.activity_id::text, ''), COALESCE(w.description, ''), w.user_id::text
 		FROM work_sessions w WHERE w.id = $1::uuid FOR UPDATE OF w`, id).Scan(&rt, &title, &refID, &infra, &st, &en, &entry, &forgotten, &via, &pending, &assetID, &activityID, &text, &rowOwner); err != nil || rowOwner != owner {
 		attBack(w, r, "gone")
+		return
+	}
+	if st.Before(from) { // eigene Zeit aus einem früheren Monat
+		attBack(w, r, "month")
 		return
 	}
 	// Ablehnung der Schreibstelle (Überschneidung, Zukunft …): Seite mit dem Satz, nichts gespeichert; sonst nie
@@ -961,6 +1023,10 @@ func (h *Handler) attWorkChange(w http.ResponseWriter, r *http.Request, del bool
 	// Buchung gibt es schon bzw. es ist keine Arbeit am Vorgang), ändert sich nichts – kein Einpassen, kein Verlauf.
 	ksStart, ksEnd := keepSameMinute(ns, &ne, st, en)
 	ns, ne = ksStart, *ksEnd
+	if ns.Before(from) {
+		attBack(w, r, "month")
+		return
+	}
 	if ns.Equal(st) && ne.Equal(*en) && !forgotten && (entry != nil || zeitTargetKind(rt) != "") {
 		attBack(w, r, "same")
 		return

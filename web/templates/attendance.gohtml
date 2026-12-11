@@ -11,7 +11,7 @@ details.at-more summary{cursor:pointer;color:var(--muted);font-size:12px}
 <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap">
   <div style="flex:1;min-width:220px">
     <h1 style="font-size:18px;font-weight:600"><i class="ti ti-clock-check"></i> Anwesenheit &amp; Arbeitszeit</h1>
-    <p style="font-size:12px;color:var(--muted);margin-top:2px">Kommen, Gehen, Pausen und Arbeit an Vorgängen und Anlagen je Person und Tag – aus den Terminals und aus Korrekturen. Personenbezogene Daten: Zugriff nur mit dem Recht „Anwesenheit &amp; Arbeitszeit ansehen“ in der Abteilung der Person; Abstimmung mit Betriebsrat und Datenschutz vorausgesetzt.</p>
+    <p style="font-size:12px;color:var(--muted);margin-top:2px">Kommen, Gehen, Pausen und Arbeit an Vorgängen und Anlagen je Person und Tag – aus den Terminals und aus Korrekturen. Du siehst deine eigenen Zeiten und die deiner Mitarbeitenden; weitere Personen nur mit dem Recht „Anwesenheit &amp; Arbeitszeit ansehen“ in ihrer Abteilung. Abstimmung mit Betriebsrat und Datenschutz vorausgesetzt.</p>
   </div>
   <form method="get" action="/attendance" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
     <label>Von <input class="form-input" type="date" name="von" value="{{.From}}"></label>
@@ -53,7 +53,7 @@ details.at-more summary{cursor:pointer;color:var(--muted);font-size:12px}
               <button class="btn btn-small" type="submit">Ändern</button>
               <button class="btn btn-small" type="submit" formaction="/attendance/work/{{.ID}}/delete">Löschen</button>
             </form>{{end}}</div>{{end}}
-          {{if .CanEdit}}<div class="at-ev"><form method="post" action="/attendance/event">
+          {{if $row.CanEdit}}<div class="at-ev"><form method="post" action="/attendance/event">
             <input type="hidden" name="user" value="{{.PersonID}}">
             <select name="kind" class="form-input">{{range $.Kinds}}<option value="{{.Key}}">{{.Label}}</option>{{end}}</select>
             <input class="form-input" type="datetime-local" name="at" value="{{.DayKey}}T08:00" required>
@@ -68,6 +68,18 @@ details.at-more summary{cursor:pointer;color:var(--muted);font-size:12px}
   </table></div>
   {{else}}<div class="rec-sub" style="padding:8px 0">Im gewählten Zeitraum gibt es keine Buchungen.</div>{{end}}
 </div>
+{{if .CanEdit}}<div class="card" style="margin-top:14px" id="at-add">
+  <h2 style="font-size:14px;font-weight:600;margin-bottom:4px">Zeit nachtragen</h2>
+  <p class="rec-sub" style="margin-bottom:8px">Auch für Tage ohne Buchung. Eigene Zeiten nur im laufenden Monat.</p>
+  <div class="at-ev"><form method="post" action="/attendance/event">
+    <select name="user" class="form-input" aria-label="Person" required>{{$p := .Person}}{{range .Fixable}}<option value="{{.ID}}"{{if eq .ID $p}} selected{{end}}>{{.Name}}</option>{{end}}</select>
+    <select name="kind" class="form-input" aria-label="Art">{{range .Kinds}}<option value="{{.Key}}">{{.Label}}</option>{{end}}</select>
+    <input class="form-input" type="datetime-local" name="at" aria-label="Zeitpunkt" required>
+    <input class="form-input" name="reason" placeholder="Begründung" maxlength="200" required>
+    <input type="hidden" name="back_von" value="{{.From}}"><input type="hidden" name="back_bis" value="{{.To}}"><input type="hidden" name="back_person" value="{{.Person}}">
+    <button class="btn btn-small" type="submit">Nachtragen</button>
+  </form></div>
+</div>{{end}}
 <div class="card" style="margin-top:14px">
   <h2 style="font-size:14px;font-weight:600;margin-bottom:8px">Verlauf der Korrekturen</h2>
   {{if .Hist}}<div style="overflow-x:auto"><table class="table"><thead><tr><th>Wann</th><th>Person</th><th>Art</th><th>Aktion</th><th>Vorher</th><th>Nachher</th><th>Begründung</th><th>Von</th></tr></thead><tbody>
