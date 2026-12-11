@@ -86,8 +86,43 @@ func (h *Handler) nokComponentTx(ctx context.Context, tx pgx.Tx, infraID string,
 	return h.nokCreateTx(ctx, tx, infraID, k.Key, pos, name+" – "+place+" nOK", desc, uid)
 }
 
+// watchShownName: Name der Anlage, wenn die Übersicht sie als Karte oder Unteranlage zeigt.
+func watchShownName(body watchCards, infraID string) string {
+	for _, c := range body.Cards {
+		if c.ID == infraID {
+			return c.Name
+		}
+		for _, ch := range c.Children {
+			if ch.ID == infraID {
+				return ch.Name
+			}
+		}
+	}
+	return ""
+}
+
+// mayReportNOK: Ansehen (oder Bearbeiten) in der Abteilung dieser Anlage reicht für nOK und zurück auf OK.
+func (h *Handler) mayReportNOK(r *http.Request, infraID string) bool {
+	return h.hasPermRec(r, "infrastructure.view", "infrastructure", infraID) ||
+		h.hasPermRec(r, "infrastructure.edit", "infrastructure", infraID)
+}
+
+// watchRights: Knöpfe nur an Anlagen, an denen die Person schalten und melden darf.
+func (h *Handler) watchRights(r *http.Request, body *watchCards) {
+	if getUser(r).ID == "" {
+		return
+	}
+	for i := range body.Cards {
+		c := &body.Cards[i]
+		c.CanToggle = h.mayReportNOK(r, c.ID)
+		for j := range c.Children {
+			c.Children[j].CanToggle = h.mayReportNOK(r, c.Children[j].ID)
+		}
+	}
+}
+
 // PlantWatchNOKWeb: POST /plant-watch/{id}/nok (infra, text, only) – nOK an einer Anlage der
-// Übersicht melden (auch Unteranlage). Melden darf jeder, der die Übersicht sieht.
+// Übersicht melden (auch Unteranlage). Melden darf, wer die Anlage ansehen darf (mayReportNOK).
 func (h *Handler) PlantWatchNOKWeb(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	lang := h.requestLang(r)
@@ -120,19 +155,13 @@ func (h *Handler) PlantWatchNOKWeb(w http.ResponseWriter, r *http.Request) {
 	h.loadWatchContent(ctx, b)
 	cs := h.constructionSight(r)
 	// Nur Anlagen, die diese Übersicht der Person zeigt.
-	name := ""
-	for _, c := range h.watchBody(ctx, b, false, lang, cs).Cards {
-		if c.ID == infraID {
-			name = c.Name
-		}
-		for _, ch := range c.Children {
-			if ch.ID == infraID {
-				name = ch.Name
-			}
-		}
-	}
+	name := watchShownName(h.watchBody(ctx, b, false, lang, cs), infraID)
 	if name == "" || h.tickets == nil {
 		http.Error(w, tr(lang, "Anlage ist nicht Teil dieser Übersicht"), http.StatusBadRequest)
+		return
+	}
+	if !h.mayReportNOK(r, infraID) {
+		infraForbidden(w)
 		return
 	}
 	line, _, _ := strings.Cut(text, "\n")
@@ -157,7 +186,7 @@ func (h *Handler) PlantWatchNOKWeb(w http.ResponseWriter, r *http.Request) {
 	h.tickets.AfterCreate(t)
 	h.addHistory(ctx, "infrastructure", infraID, "update", "nOK", "", text, "nOK gemeldet (Schnellübersicht)", uid)
 	body := h.watchBody(ctx, b, r.FormValue("only") == "1", lang, cs)
-	body.CanToggle, body.CanReport = h.canEditInfra(r), true
+	h.watchRights(r, &body)
 	h.watchUnmask(r, &body)
 	h.renderFragment(w, "pw-cards", body)
 }

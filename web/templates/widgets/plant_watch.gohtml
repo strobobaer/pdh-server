@@ -17,7 +17,7 @@
       <span class="pw-dot {{$c.State}}" title="{{if eq $c.State "red"}}Handlungsbedarf{{else if eq $c.State "amber"}}beobachten{{else}}in Ordnung{{end}}"></span>
       <i class="ti {{$c.TypeIcon}}" title="{{$c.TypeLabel}}"></i>
       <a href="/infrastructure/{{$c.ID}}{{if $c.Chamber}}?tab=chamber{{end}}">{{$c.Name}}</a>
-      {{if $.CanReport}}<button type="button" class="pw-rep" data-pw-nok="{{$c.ID}}" data-pw-board="{{$.BoardID}}" data-pw-name="{{$c.Name}}" title="{{t "nOK melden"}}"><i class="ti ti-circle-x"></i> {{t "nOK melden"}}</button>{{end}}
+      {{if $c.CanToggle}}<button type="button" class="pw-rep" data-pw-nok="{{$c.ID}}" data-pw-board="{{$.BoardID}}" data-pw-name="{{$c.Name}}" title="{{t "nOK melden"}}"><i class="ti ti-circle-x"></i> {{t "nOK melden"}}</button>{{end}}
     </div>
     <div class="pw-path">{{$c.TypeLabel}} · {{$c.Path}}{{if $c.Location}} · {{$c.Location}}{{end}}</div>
     <div class="pw-kpis">
@@ -45,7 +45,7 @@
         <div class="pw-gl"><i class="ti {{$g.Icon}}"></i> {{$g.Label}}{{if $g.NOKCount}} <b class="pw-nok">{{$g.NOKCount}} NOK</b>{{end}}</div>
         <div class="pw-slots">
           {{range $g.Slots}}{{$tip := printf "%s %d: %s%s%s%s" $g.One .Position (or (and .NOK "NOK") "OK") (or (and .PartLabel (printf " · %s" .PartLabel)) " · kein Typ eingetragen") (or (and .LastChange (printf " · letzter Wechsel %s" .LastChange)) "") (or (and .Cause (printf " · Ursache: %s" .Cause)) "")}}
-          {{if $.CanToggle}}<button type="button" class="pw-slot{{if .NOK}} nok{{end}}" title="{{$tip}} – Klick schaltet auf {{if .NOK}}OK{{else}}NOK{{end}}"
+          {{if $c.CanToggle}}<button type="button" class="pw-slot{{if .NOK}} nok{{end}}" title="{{$tip}} – Klick schaltet auf {{if .NOK}}OK{{else}}NOK{{end}}"
             hx-post="/plant-watch/{{$.BoardID}}/toggle" hx-vals='{"infra":"{{$c.ID}}","kind":"{{$g.Key}}","pos":"{{.Position}}","only":"{{if $.Only}}1{{end}}"}' hx-target="#pw-body" hx-swap="innerHTML">{{.Position}}</button>
           {{else}}<a class="pw-slot{{if .NOK}} nok{{end}}" href="/infrastructure/{{$c.ID}}?tab=chamber#cp-{{$g.Key}}" title="{{$tip}}">{{.Position}}</a>{{end}}{{end}}
         </div>
@@ -55,7 +55,7 @@
     {{end}}
     {{if $c.Children}}
     <div class="pw-kids">
-      {{range $c.Children}}<span class="pw-kidw"><a class="pw-kid" href="/infrastructure/{{.ID}}" title="{{.TypeLabel}}{{if .Faults}} · {{.Faults}} offene Störung(en){{end}}{{if .NOK}} · {{.NOK}} NOK{{end}}{{if .Reported}} · {{.Reported}} nOK gemeldet{{end}}{{if .Tickets}} · {{.Tickets}} Ticket(s){{end}}{{if .Tasks}} · {{.Tasks}} Aufgabe(n){{end}}{{if .MaintOverdue}} · {{.MaintOverdue}} Wartung überfällig{{end}}{{if .ObligOverdue}} · {{.ObligOverdue}} Prüfung überfällig{{end}}"><span class="pw-dot {{.State}}"></span><i class="ti {{.TypeIcon}}"></i> {{.Name}}</a>{{if $.CanReport}}<button type="button" class="pw-rep" data-pw-nok="{{.ID}}" data-pw-board="{{$.BoardID}}" data-pw-name="{{.Name}}" title="{{t "nOK melden"}}" aria-label="{{t "nOK melden"}}: {{.Name}}"><i class="ti ti-circle-x"></i></button>{{end}}</span>{{end}}
+      {{range $c.Children}}<span class="pw-kidw"><a class="pw-kid" href="/infrastructure/{{.ID}}" title="{{.TypeLabel}}{{if .Faults}} · {{.Faults}} offene Störung(en){{end}}{{if .NOK}} · {{.NOK}} NOK{{end}}{{if .Reported}} · {{.Reported}} nOK gemeldet{{end}}{{if .Tickets}} · {{.Tickets}} Ticket(s){{end}}{{if .Tasks}} · {{.Tasks}} Aufgabe(n){{end}}{{if .MaintOverdue}} · {{.MaintOverdue}} Wartung überfällig{{end}}{{if .ObligOverdue}} · {{.ObligOverdue}} Prüfung überfällig{{end}}"><span class="pw-dot {{.State}}"></span><i class="ti {{.TypeIcon}}"></i> {{.Name}}</a>{{if .CanToggle}}<button type="button" class="pw-rep" data-pw-nok="{{.ID}}" data-pw-board="{{$.BoardID}}" data-pw-name="{{.Name}}" title="{{t "nOK melden"}}" aria-label="{{t "nOK melden"}}: {{.Name}}"><i class="ti ti-circle-x"></i></button>{{end}}</span>{{end}}
       {{if $c.MoreChildren}}<a class="pw-kid" href="/infrastructure/{{$c.ID}}">+ {{$c.MoreChildren}} weitere</a>{{end}}
     </div>
     {{end}}

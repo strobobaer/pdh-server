@@ -55,6 +55,7 @@ func (s watchStats) State() string {
 
 type watchChild struct {
 	ID, Name, TypeIcon, TypeLabel string
+	CanToggle                     bool // wie watchCard.CanToggle
 	watchStats
 }
 
@@ -74,6 +75,7 @@ type watchCard struct {
 	MoreChildren int
 	Handshakes   []handshakeView // Lebenszeichen der Anlage samt Unteranlagen (watchHandshakes)
 	hsCounts     map[string]string
+	CanToggle    bool // „nOK melden“ und Bauteile OK/NOK schalten (watchRights; nicht im Widget)
 }
 
 // watchCards: Karten einer Übersicht plus Zähler je Ampelfarbe.
@@ -81,8 +83,6 @@ type watchCards struct {
 	BoardID           string
 	Cards             []watchCard
 	Only              bool // nur Auffälliges
-	CanToggle         bool // Bauteile per Klick OK/NOK schalten (infrastructure.edit)
-	CanReport         bool // 
 	Total, Red, Amber int
 	Lang              string
 }
@@ -404,8 +404,7 @@ func (h *Handler) PlantWatchWeb(w http.ResponseWriter, r *http.Request) {
 	if data.Board != nil && data.Edit == nil {
 		h.loadWatchContent(ctx, data.Board)
 		data.Body = h.watchBody(ctx, data.Board, q.Get("only") == "1", data.Lang, h.constructionSight(r))
-		data.Body.CanToggle = data.CanEditInfra
-		data.Body.CanReport = uid != ""
+		h.watchRights(r, &data.Body)
 		h.watchUnmask(r, &data.Body)
 	}
 	t, _ := h.tmpl.Clone()
@@ -426,8 +425,7 @@ func (h *Handler) PlantWatchCardsWeb(w http.ResponseWriter, r *http.Request) {
 		if b.ID == id {
 			h.loadWatchContent(ctx, &b)
 			body := h.watchBody(ctx, &b, r.URL.Query().Get("only") == "1", lang, h.constructionSight(r))
-			body.CanToggle = h.canEditInfra(r)
-			body.CanReport = getUser(r).ID != ""
+			h.watchRights(r, &body)
 			h.watchUnmask(r, &body)
 			h.renderFragment(w, "pw-cards", body)
 			return
@@ -591,13 +589,14 @@ func (h *Handler) constructionSightForUID(ctx context.Context, uid string) const
 }
 
 // PlantWatchToggleWeb: POST /plant-watch/{id}/toggle (infra, kind, pos, only) –
+// schalten darf, wer die Infrastruktur ansehen darf (an der Anlage, mayReportNOK).
 // ein Bauteil einer Trockenkammer per Klick zwischen OK (grün) und NOK (rot)
 // umschalten; liefert die Karten der Übersicht neu.
 func (h *Handler) PlantWatchToggleWeb(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	lang := h.requestLang(r)
-	if !h.canEditInfra(r) {
-		http.Error(w, "keine berechtigung (Infrastruktur bearbeiten)", http.StatusForbidden)
+	if !h.canViewInfra(r) || getUser(r).ID == "" {
+		infraForbidden(w)
 		return
 	}
 	r.ParseForm()
@@ -613,6 +612,16 @@ func (h *Handler) PlantWatchToggleWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil || !ok || b == nil {
 		http.Error(w, tr(lang, "Übersicht nicht gefunden oder nicht freigegeben"), http.StatusNotFound)
+		return
+	}
+	shown := *b
+	h.loadWatchContent(ctx, &shown)
+	if watchShownName(h.watchBody(ctx, &shown, false, lang, h.constructionSight(r)), infraID) == "" {
+		http.Error(w, tr(lang, "Anlage ist nicht Teil dieser Übersicht"), http.StatusBadRequest)
+		return
+	}
+	if !h.mayReportNOK(r, infraID) {
+		infraForbidden(w)
 		return
 	}
 	var nok bool
@@ -653,7 +662,7 @@ func (h *Handler) PlantWatchToggleWeb(w http.ResponseWriter, r *http.Request) {
 	h.addHistory(ctx, "infrastructure", infraID, "update", k.Label, "", note, note+" (Schnellübersicht)", getUser(r).ID)
 	h.loadWatchContent(ctx, b)
 	body := h.watchBody(ctx, b, r.FormValue("only") == "1", lang, h.constructionSight(r))
-	body.CanToggle, body.CanReport = true, true
+	h.watchRights(r, &body)
 	h.watchUnmask(r, &body)
 	h.renderFragment(w, "pw-cards", body)
 }
