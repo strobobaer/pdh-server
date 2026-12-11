@@ -67,6 +67,8 @@ type uiAreaPrefs struct {
 	FeedRows int `json:"feedrows,omitempty"`
 	// RibbonText: Menüband mit Text unter den Symbolen (Vorgabe: nur Symbole; ribbon_text.go).
 	RibbonText bool `json:"ribbontext,omitempty"`
+	// Start: Seite nach der Anmeldung, "leitstand" oder "" = Startseite (start_page.go).
+	Start string `json:"start,omitempty"`
 }
 
 // Home: Ziel des Bereichsknopfs – die erste Unterseite, die nicht in mehreren Bereichen
@@ -114,6 +116,9 @@ func sanitizeAreaPrefs(p uiAreaPrefs) uiAreaPrefs {
 		}
 	}
 	out.RibbonText = p.RibbonText
+	if p.Start == startPageLeitstand {
+		out.Start = p.Start
+	}
 	out.Quick = sanitizeQuick(p.Quick)
 	if p.Tree == workTreeModeFull || p.Tree == workTreeModePlant {
 		out.Tree = p.Tree
@@ -296,7 +301,7 @@ func readAreaPrefs(r *http.Request) (areaPrefsRequest, bool) {
 func (h *Handler) setOwnAreaPrefs(ctx context.Context, uid string, p uiAreaPrefs) error {
 	p = sanitizeAreaPrefs(p)
 	val := ""
-	if len(p.Order) > 0 || len(p.Favorites) > 0 || len(p.Quick) > 0 || p.Tree != "" || p.FeedRows != 0 || p.RibbonText {
+	if len(p.Order) > 0 || len(p.Favorites) > 0 || len(p.Quick) > 0 || p.Tree != "" || p.FeedRows != 0 || p.RibbonText || p.Start != "" {
 		b, _ := json.Marshal(p)
 		val = string(b)
 	}
@@ -307,9 +312,9 @@ func (h *Handler) setOwnAreaPrefs(ctx context.Context, uid string, p uiAreaPrefs
 	// (Schlüssel tree) bleiben so, wie sie in der Datenbank stehen – sie haben eigene
 	// Schreibwege (updateOwnQuick in quickstart.go, setOwnTreeMode). So überschreibt
 	// das Speichern von Favoriten nie eine gleichzeitig gespeicherte Auswahl.
-	p.Quick, p.Tree, p.FeedRows, p.RibbonText = nil, "", 0, false
+	p.Quick, p.Tree, p.FeedRows, p.RibbonText, p.Start = nil, "", 0, false, ""
 	b, _ := json.Marshal(p)
-	_, err := h.db.Exec(ctx, `UPDATE users SET ui_areas = NULLIF(jsonb_strip_nulls($2::jsonb || jsonb_build_object('quick', ui_areas->'quick', 'tree', ui_areas->'tree', 'feedrows', ui_areas->'feedrows', 'ribbontext', ui_areas->'ribbontext')), '{}'::jsonb)
+	_, err := h.db.Exec(ctx, `UPDATE users SET ui_areas = NULLIF(jsonb_strip_nulls($2::jsonb || jsonb_build_object('quick', ui_areas->'quick', 'tree', ui_areas->'tree', 'feedrows', ui_areas->'feedrows', 'ribbontext', ui_areas->'ribbontext', 'start', ui_areas->'start')), '{}'::jsonb)
 		WHERE id = $1::uuid`, uid, string(b))
 	return err
 }
