@@ -59,8 +59,11 @@ func (h *Handler) M365SignatureImageWeb(w http.ResponseWriter, r *http.Request) 
 	}
 	dir := filepath.Join(attachments.UploadDir, sigImageDir)
 	name := randomHex(16) + ext
-	if err := os.MkdirAll(dir, 0o755); err == nil {
-		err = os.WriteFile(filepath.Join(dir, name), data, 0o644)
+	if err = os.MkdirAll(dir, 0o755); err == nil {
+		path := filepath.Join(dir, name)
+		if err = os.WriteFile(path, data, 0o644); err != nil {
+			_ = os.Remove(path) // keine halbe Datei liegen lassen
+		}
 	}
 	if err != nil {
 		componentLog("microsoft").Error().Err(err).Msg("signaturbild speichern")

@@ -1,6 +1,8 @@
-// Signatur-Editor (M365): bearbeiten wie in Word. Der Text steht in einem Rahmen mit
-// sandbox="allow-same-origin" ohne Skripte – gespeichertes HTML kann nichts ausführen.
-// Gespeichert wird weiter das Textfeld #m3-html; der Rahmen hält es aktuell.
+// Signatur-Editor (M365): bearbeiten wie in Word. Der Text steht in einem eigenen Rahmen.
+// Gespeichertes HTML kann dort nichts ausführen: Es wird vor der Anzeige gesäubert, und die
+// Content-Security-Policy des Rahmens verbietet Skripte. Bewusst kein sandbox-Attribut ohne
+// allow-scripts – Safari liefert dann auch die Ereignisse an diesen Editor nicht aus.
+// Gespeichert wird weiter das Textfeld #m3-html; geschrieben wird nur, was geändert wurde.
 (function () {
   'use strict';
   var ta = document.getElementById('m3-html');
@@ -8,14 +10,36 @@
   var bar = document.getElementById('m3-bar');
   if (!ta || !frame || !bar) return;
   var doc = null, range = null, timer = null;
+  var original = '', baseline = '';   // Stand beim Laden: Textfeld und dessen Darstellung im Rahmen
+  var pt = '', oldBig = null;         // gewählte Schriftgröße; schon vorhandene <font size=7>
+  var msg = document.getElementById('m3-img-msg');
+  var FULL = /<\s*(!doctype|html|head|body)[\s>\/]/i;
 
+  function clean(html) {
+    var d = new DOMParser().parseFromString('<body>' + html, 'text/html');
+    d.querySelectorAll('script,iframe,frame,object,embed,meta,base,link,form').forEach(function (el) { el.remove(); });
+    d.querySelectorAll('*').forEach(function (el) {
+      Array.prototype.slice.call(el.attributes).forEach(function (a) {
+        if (/^on/i.test(a.name) || /^(javascript|vbscript):/i.test(a.value.replace(/[\u0000- ]/g, ''))) el.removeAttribute(a.name);
+      });
+    });
+    return d.body.innerHTML;
+  }
+  function setBody() {
+    original = ta.value;
+    doc.body.innerHTML = clean(original);
+    baseline = doc.body.innerHTML;
+    oldBig = Array.prototype.slice.call(doc.querySelectorAll('font[size="7"]'));
+    range = null;
+  }
   function changed() {
     clearTimeout(timer);
     timer = setTimeout(function () { if (window.htmx) window.htmx.trigger(ta, 'm3change'); }, 600);
   }
   function sync() {
     if (!doc || frame.hidden) return;
-    var html = doc.body.innerHTML.trim();
+    var cur = doc.body.innerHTML;
+    var html = cur === baseline ? original : cur.trim();
     if (html === '<br>') html = '';
     if (html !== ta.value) { ta.value = html; changed(); }
   }
@@ -40,34 +64,59 @@
     var w = Math.min(width || 300, 300);
     insertHTML('<img src="' + attr(url) + '" width="' + w + '" alt="" style="max-width:100%;height:auto;border:0">');
   }
-  // Schriftgröße in Punkt: execCommand kennt nur Stufen, deshalb Stufe 7 durch pt ersetzen
-  function size(pt) {
+  // Schriftgröße in Punkt: execCommand kennt nur Stufen, deshalb bekommt Stufe 7 die pt-Angabe.
+  // Das Element bleibt stehen (nur Attribute ändern), damit der Cursor beim Tippen nicht springt.
+  function applySize() {
+    if (!pt) return;
+    doc.querySelectorAll('font[size="7"]').forEach(function (f) {
+      if (oldBig.indexOf(f) >= 0) return;
+      f.removeAttribute('size');
+      f.style.fontSize = pt + 'pt';
+    });
+  }
+  function size(value) {
+    pt = value;
     restore();
     doc.execCommand('styleWithCSS', false, false);
     doc.execCommand('fontSize', false, '7');
-    doc.querySelectorAll('font[size="7"]').forEach(function (f) {
-      var s = doc.createElement('span');
-      s.style.fontSize = pt + 'pt';
-      while (f.firstChild) s.appendChild(f.firstChild);
-      f.replaceWith(s);
-    });
-    keep(); sync();
+    applySize(); keep(); sync();
+  }
+  // Eingaben im Rahmen kommen im PDH nicht von selbst an: Auto-Abmeldung und Schoner Bescheid geben
+  function activity(ev) {
+    document.dispatchEvent(new Event('mousemove'));
+    if (window.pdhSaverInput) window.pdhSaverInput(ev, ta);
+  }
+  function showSource(on) {
+    var b = bar.querySelector('[data-act="source"]');
+    frame.hidden = on; ta.hidden = !on;
+    b.setAttribute('aria-pressed', String(on));
+    bar.querySelectorAll('[data-cmd],[data-act]:not([data-act="source"]),select,input[type=color]').forEach(function (x) { x.disabled = on; });
   }
 
   function load() {
     doc = frame.contentDocument;
     doc.open();
-    doc.write('<!doctype html><meta charset="utf-8"><style>body{font-family:Calibri,Arial,sans-serif;font-size:11pt;margin:12px;min-height:200px;outline:0}img{max-width:100%}</style><body></body>');
+    doc.write('<!doctype html><meta charset="utf-8">'
+      + '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src \'self\' https: http: data:; style-src \'unsafe-inline\'; font-src https: data:; base-uri \'none\'; form-action \'none\'">'
+      + '<style>body{font-family:Calibri,Arial,sans-serif;font-size:11pt;margin:12px;min-height:200px;outline:0}img{max-width:100%}</style><body></body>');
     doc.close();
-    doc.body.innerHTML = ta.value;
+    setBody();
     doc.designMode = 'on';
-    doc.addEventListener('input', function () { keep(); sync(); });
+    doc.addEventListener('input', function (e) { applySize(); keep(); sync(); activity(e); });
     doc.addEventListener('selectionchange', keep);
+    ['keydown', 'pointerdown', 'wheel'].forEach(function (t) { doc.addEventListener(t, activity, { passive: true }); });
+    // Links im Rahmen nie öffnen
+    doc.addEventListener('click', function (e) { e.preventDefault(); });
     // Einfügen aus Word bringt sehr viel unsichtbares HTML mit (Grenze 5000 Zeichen)
     doc.addEventListener('paste', function (e) {
       e.preventDefault();
       doc.execCommand('insertText', false, (e.clipboardData || window.clipboardData).getData('text/plain'));
     });
+    // Vollständige HTML-Dokumente verlören in der Ansicht Kopf und body-Angaben: als HTML bearbeiten
+    if (FULL.test(ta.value)) {
+      showSource(true);
+      msg.textContent = 'Diese Signatur ist ein vollständiges HTML-Dokument und wird deshalb als HTML bearbeitet.';
+    }
   }
 
   bar.addEventListener('mousedown', function (e) { if (e.target.closest('button')) e.preventDefault(); });
@@ -94,17 +143,18 @@
       case 'imgurl': {
         var src = (window.prompt('Adresse des Bildes (https://…)', 'https://') || '').trim();
         if (!/^https:\/\/.+/i.test(src)) return;
-        image(src, 0);
+        var probe = new Image();
+        probe.onload = function () { image(src, probe.naturalWidth); };
+        probe.onerror = function () { image(src, 0); };
+        probe.src = src;
         break;
       }
       case 'imgfile': document.getElementById('m3-img-file').click(); break;
       case 'source': {
         var toSource = !frame.hidden;
-        if (toSource) sync();
-        frame.hidden = toSource; ta.hidden = !toSource;
-        b.setAttribute('aria-pressed', String(toSource));
-        bar.querySelectorAll('[data-cmd],[data-act]:not([data-act="source"]),select,input[type=color]').forEach(function (x) { x.disabled = toSource; });
-        if (!toSource) doc.body.innerHTML = ta.value;
+        if (toSource) { sync(); showSource(true); return; }
+        if (FULL.test(ta.value) && !window.confirm('In der Ansicht gehen <html>, <head> und <body> samt ihren Angaben verloren, sobald du etwas änderst. Trotzdem wechseln?')) return;
+        setBody(); showSource(false); msg.textContent = '';
         break;
       }
     }
@@ -113,7 +163,7 @@
   document.getElementById('m3-size').addEventListener('change', function () { if (this.value) size(this.value); this.value = ''; });
   document.getElementById('m3-color').addEventListener('input', function () { cmd('foreColor', this.value); });
   document.getElementById('m3-img-file').addEventListener('change', function () {
-    var input = this, file = input.files && input.files[0], msg = document.getElementById('m3-img-msg');
+    var input = this, file = input.files && input.files[0];
     if (!file) return;
     var fd = new FormData();
     fd.append('file', file);
@@ -122,7 +172,7 @@
       .then(function (res) { return res.json(); })
       .then(function (j) {
         if (j.error) { msg.textContent = j.error; return; }
-        msg.textContent = '';
+        msg.textContent = /^https:/i.test(j.url) ? '' : 'Achtung: Ohne öffentliche https-Adresse des PDH sehen Empfänger dieses Bild nicht.';
         image(j.url, j.width);
       })
       .catch(function () { msg.textContent = 'Hochladen nicht möglich.'; })

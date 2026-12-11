@@ -58,4 +58,14 @@ func TestM365SignatureImage(t *testing.T) {
 	if b, _ := os.ReadFile(files[0]); !bytes.Equal(b, small.Bytes()) {
 		t.Fatal("Inhalt verändert")
 	}
+	// Ordner nicht anlegbar: kein Erfolg melden
+	if err := os.RemoveAll(filepath.Join("uploads", "signatures")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join("uploads", "signatures"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if rec := send(true, "logo.png", small.Bytes()); rec.Code != http.StatusInternalServerError {
+		t.Fatalf("Schreibfehler: %d %s", rec.Code, rec.Body.String())
+	}
 }

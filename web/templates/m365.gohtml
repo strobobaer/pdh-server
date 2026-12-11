@@ -137,7 +137,7 @@
             <div class="m3-ph">{{range .Fields}}<button type="button" data-ph="{{"{"}}{{.Key}}{{"}"}}">{{"{"}}{{.Key}}{{"}"}}</button>{{end}}</div>
             <div id="m3-img-msg" class="rec-sub" aria-live="polite"></div>
           </div>
-          <iframe id="m3-wysiwyg" sandbox="allow-same-origin" title="Signatur bearbeiten"></iframe>
+          <iframe id="m3-wysiwyg" title="Signatur bearbeiten"></iframe>
           <textarea name="html" id="m3-html" class="form-input" spellcheck="false" aria-label="HTML der Signatur" hidden
             hx-post="/m365/signatures/preview" hx-trigger="keyup changed delay:600ms, m3change" hx-target="#m3-preview" hx-include="#m3-sig-form">{{.Edit.HTML}}</textarea>
           <label style="font-size:12px;display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" name="active" value="1" {{if .Edit.Active}}checked{{end}}> aktiv (wird ausgerollt)</label>
