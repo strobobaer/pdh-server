@@ -21,7 +21,7 @@ import (
 
 const (
 	sigImageDir = "signatures"
-	sigImageMax = 1 << 20 // 1 MB – jede Mail lädt das Bild
+	sigImageMax = 2 << 20 // 2 MB – jede Mail lädt das Bild
 )
 
 var sigImageExt = map[string]string{"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif"}
@@ -41,13 +41,13 @@ func (h *Handler) M365SignatureImageWeb(w http.ResponseWriter, r *http.Request) 
 	r.Body = http.MaxBytesReader(w, r.Body, sigImageMax+64<<10)
 	f, _, err := r.FormFile("file")
 	if err != nil {
-		fail(http.StatusBadRequest, "Bild fehlt oder ist größer als 1 MB.")
+		fail(http.StatusBadRequest, "Bild fehlt oder ist größer als 2 MB.")
 		return
 	}
 	defer f.Close()
 	data, err := io.ReadAll(io.LimitReader(f, sigImageMax+1))
 	if err != nil || len(data) > sigImageMax {
-		fail(http.StatusBadRequest, "Bild fehlt oder ist größer als 1 MB.")
+		fail(http.StatusBadRequest, "Bild fehlt oder ist größer als 2 MB.")
 		return
 	}
 	// Art aus dem Inhalt, nie aus Name oder Angabe (kein SVG: kann Skripte enthalten)

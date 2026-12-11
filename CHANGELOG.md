@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.167] – 2026-12-11
+
+### Geändert
+
+- E-Mail-Signaturen: Bilder dürfen beim Hochladen bis 2 MB groß sein (bisher 1 MB).
+
+### Behoben
+
+- Noch benutzte Einträge löschen (z. B. Projekt mit Anlage im Bau, SNMP-Profil, Lagerort mit Buchungen): Auf Servern mit PostgreSQL 18 kam 
+
 ## [0.82.166] – 2026-12-11
 
 ### Neu
