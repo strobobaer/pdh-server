@@ -1224,3 +1224,4 @@ tr.lb-ghead .lb-sum{float:right;font-variant-numeric:tabular-nums}
 .catf-wrap > .cat-toggle{margin:0 0 12px}
 html:not(.show-cats) .catf:not(.filtered),
 html:not(.show-cats) .rmeta .rm-chip{display:none !important}
+.pdh-drop-over{outline:2px dashed var(--accent);outline-offset:-2px}

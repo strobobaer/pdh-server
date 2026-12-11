@@ -2744,6 +2744,7 @@
  "Bilder werden verkleinert …": "Shrinking images …",
  "Bilder verkleinert": "Images shrunk",
  "Upload fehlgeschlagen": "Upload failed",
+ "Hier nicht abgelegt": "Could not be dropped here",
  "Nicht hochgeladen, weil zu groß: %s": "Not uploaded because too large: %s",
  "angemeldet": "signed in",
  "gestoppt": "stopped",
