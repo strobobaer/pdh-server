@@ -341,6 +341,10 @@ async function mtArchToggle(btn){
 .mt-add .mt-add-num{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .mt-add .mt-add-num[hidden]{display:none}
 .mt-add .mt-add-ok{grid-column:1/-1;font-size:12px;color:var(--green)}
+.mt-add .mt-add-svc{grid-column:1/-1}
+.mt-add .mt-add-svc:empty{display:none}
+.mt-svc{display:flex;gap:6px;align-items:center}
+.mt-svc .form-input{max-width:420px}
 @media(max-width:700px){.mt-cards,.mt-plans{grid-template-columns:1fr}.mt-item-edit,.mt-add{grid-template-columns:1fr}}
 </style>
 {{if eq .View "checklists"}}
@@ -349,6 +353,20 @@ async function mtArchToggle(btn){
 const MT_API = '/api/v1/maintenance';
 const mtEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const MT_TYPES = {checkbox: 'Abhaken', number: 'Messwert', text: 'Freitext'};
+// Dienste zum Verlinken (nur die, die man selbst sieht); „+“ legt einen neuen an (services.admin)
+let mtSvc = [], mtSvcAdmin = false;
+function mtSvcSelect(name, cur){
+  if(!mtSvc.length && !cur && !mtSvcAdmin) return '';
+  const known = !cur || mtSvc.some(s => s.id === cur);
+  return '<span class="mt-svc"><i class="ti ti-external-link" aria-hidden="true"></i><select class="form-input" ' + name + ' aria-label="Dienst verlinken"><option value="">Kein Dienst verlinkt</option>'
+    + (known ? '' : '<option value="' + mtEsc(cur) + '" selected>Verlinkter Dienst (für dich nicht sichtbar)</option>')
+    + mtSvc.map(s => '<option value="' + mtEsc(s.id) + '"' + (s.id === cur ? ' selected' : '') + '>Dienst: ' + mtEsc(s.name) + '</option>').join('') + '</select>'
+    + (mtSvcAdmin ? '<a class="btn" href="/admin/dienste" target="_blank" rel="noopener" title="Neuen Dienst anlegen (danach diese Seite neu laden)" aria-label="Neuen Dienst anlegen"><i class="ti ti-plus"></i></a>' : '') + '</span>';
+}
+function mtSvcLink(id){
+  const s = id && mtSvc.find(x => x.id === id);
+  return s ? ' · <a href="' + mtEsc(s.href) + '" target="_blank" rel="noopener"><i class="ti ti-external-link"></i> ' + mtEsc(s.name) + '</a>' : '';
+}
 async function mtJSON(url, opts){
   const res = await fetch(url, Object.assign({credentials:'same-origin'}, opts || {}));
   if(res.status === 413 && window.pdhImage){ // zu groß, auch von nginx (HTML): übersetzter Satz mit den Dateinamen
@@ -374,7 +392,7 @@ function mtItemHTML(t, i, k, n){
   return '<div class="mt-item" data-item="' + mtEsc(i.id) + '">'
     + '<div class="grip"><button type="button" title="nach oben" ' + (k === 0 ? 'disabled' : '') + ' onclick="mtMove(\'' + t.id + '\',' + k + ',-1)"><i class="ti ti-chevron-up"></i></button><button type="button" title="nach unten" ' + (k === n - 1 ? 'disabled' : '') + ' onclick="mtMove(\'' + t.id + '\',' + k + ',1)"><i class="ti ti-chevron-down"></i></button></div>'
     + '<div><div>' + (i.required ? '<span style="color:var(--red)" title="Pflichtpunkt">✱</span> ' : '') + mtEsc(i.label) + '</div>'
-    + '<div class="mt-item-sub">' + MT_TYPES[i.item_type] + mtEsc(mtSpec(i)) + (i.description ? ' · ' + mtEsc(i.description) : '') + '</div>'
+    + '<div class="mt-item-sub">' + MT_TYPES[i.item_type] + mtEsc(mtSpec(i)) + (i.description ? ' · ' + mtEsc(i.description) : '') + mtSvcLink(i.service_id) + '</div>'
     + '<div class="mt-item-imgs">' + imgs + '<label class="btn" style="font-size:11px;padding:3px 8px;cursor:pointer" title="Bild zur Darstellung (z. B. wo der Messpunkt sitzt)"><i class="ti ti-photo-plus"></i><input type="file" accept="image/*" multiple hidden onchange="mtUpload(\'' + i.id + '\',this)" data-max-total-mb="60"></label></div>'
     + '<div class="mt-item-edit" hidden>'
     + '<input class="form-input wide" data-f="label" value="' + mtEsc(i.label) + '">'
@@ -385,6 +403,7 @@ function mtItemHTML(t, i, k, n){
     + '<input class="form-input" data-f="min_value" placeholder="Min" value="' + fmt(i.min_value) + '">'
     + '<input class="form-input" data-f="max_value" placeholder="Max" value="' + fmt(i.max_value) + '">'
     + '<input class="form-input wide" data-f="description" placeholder="Hinweis (optional)" value="' + mtEsc(i.description) + '">'
+    + '<div class="wide">' + mtSvcSelect('data-f="service_id"', i.service_id) + '</div>'
     + '<div class="wide" style="display:flex;gap:6px;justify-content:flex-end"><button type="button" class="btn" onclick="this.closest(\'.mt-item-edit\').hidden=true">Abbrechen</button><button type="button" class="btn btn-primary" onclick="mtSaveItem(\'' + t.id + '\',\'' + i.id + '\',this)">Speichern</button></div>'
     + '</div></div>'
     + '<div style="display:flex;gap:4px"><button type="button" class="btn" title="Bearbeiten" onclick="this.closest(\'.mt-item\').querySelector(\'.mt-item-edit\').hidden=false"><i class="ti ti-edit"></i></button><button type="button" class="btn btn-danger" title="Entfernen" onclick="mtDelItem(\'' + t.id + '\',\'' + i.id + '\')"><i class="ti ti-trash"></i></button></div>'
@@ -402,12 +421,14 @@ function mtListHTML(t){
     + '<label class="mt-add-req"><input type="checkbox" name="required" checked> Pflicht</label>'
     + '<button type="submit" class="btn"><i class="ti ti-plus"></i> Punkt</button>'
     + '<div class="mt-add-num" hidden><input name="unit" class="form-input" placeholder="Einheit, z. B. bar"><input name="target_value" class="form-input" inputmode="decimal" placeholder="Soll"><input name="min_value" class="form-input" inputmode="decimal" placeholder="Min"><input name="max_value" class="form-input" inputmode="decimal" placeholder="Max"></div>'
+    + '<div class="mt-add-svc">' + mtSvcSelect('name="service_id"', '') + '</div>'
     + '<div class="mt-add-ok" aria-live="polite"></div></form></div>';
 }
 let mtCache = {};
 async function mtLoad(){
   const box = document.getElementById('mt-lists');
   try{
+    try{ const r = await mtJSON('/dienste/liste'); mtSvc = r.services || []; mtSvcAdmin = !!r.can_admin; }catch(e){ mtSvc = []; }
     const lists = await mtJSON(MT_API + '/checklists');
     if(!lists.length){ box.innerHTML = '<div class="mt-empty"><i class="ti ti-list-check"></i><div>Noch keine Checklisten.</div></div>'; return; }
     const full = await Promise.all(lists.map(l => mtJSON(MT_API + '/checklists/' + l.id).then(t => Object.assign(t, {plan_count: l.plan_count}))));
@@ -432,7 +453,7 @@ async function mtAddItem(id, f){
   const el = n => f.elements[n];
   const keep = {type: el('item_type').value, required: el('required').checked, unit: el('unit').value}, label = el('label').value.trim();
   if(!label) return false;
-  const body = {label, item_type: keep.type, required: keep.required};
+  const body = {label, item_type: keep.type, required: keep.required, service_id: el('service_id') ? el('service_id').value : ''};
   if(keep.type === 'number'){
     body.unit = keep.unit;
     ['target_value', 'min_value', 'max_value'].forEach(k => { const v = num(el(k).value); if(v !== null && !isNaN(v)) body[k] = v; });
@@ -452,7 +473,7 @@ async function mtAddItem(id, f){
 }
 async function mtSaveItem(tid, iid, btn){
   const box = btn.closest('.mt-item-edit'), v = f => box.querySelector('[data-f="' + f + '"]');
-  const body = {label: v('label').value, item_type: v('item_type').value, unit: v('unit').value, required: v('required').checked, description: v('description').value,
+  const body = {label: v('label').value, item_type: v('item_type').value, unit: v('unit').value, required: v('required').checked, description: v('description').value, service_id: v('service_id') ? v('service_id').value : ((mtCache[tid].items || []).find(i => i.id === iid) || {}).service_id || '',
     target_value: num(v('target_value').value), min_value: num(v('min_value').value), max_value: num(v('max_value').value)};
   try{ await mtSend(MT_API + '/checklist-items/' + iid, 'PUT', body); mtRedraw(await mtJSON(MT_API + '/checklists/' + tid)); }catch(e){ alert(e.message); }
 }

@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
+
+	"pdh/internal/modules/maintenance"
 )
 
 // Dienste im Mittelrahmen (0.82.90, Entwurf 5.5/10.5): Zusatzdienste (Grafana,
@@ -232,6 +235,80 @@ func (h *Handler) ServicesPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	h.render(w, "services", d)
+}
+
+// serviceHref: im PDH-Rahmen, sonst die Adresse des Dienstes.
+func serviceHref(s uiService, host string) string {
+	if s.Embed && !sameHost(s.URL, host) {
+		return "/dienste/" + s.ID
+	}
+	return s.URL
+}
+
+type serviceLink struct {
+	Name string `json:"name"`
+	Href string `json:"href"`
+}
+
+// serviceLinksFor: Verweise der Punkte auf sichtbare Dienste. direct: ohne Sitzung
+// (Karte am Leitstand oder Terminal) führt der PDH-Rahmen nur zur Anmeldung,
+// dann die Adresse des Dienstes selbst.
+func serviceLinksFor(list []uiService, steps []*maintenance.TaskStep, host string, direct bool) map[string]serviceLink {
+	want := map[string]bool{}
+	for _, st := range steps {
+		if st != nil && st.ServiceID != "" {
+			want[st.ServiceID] = true
+		}
+	}
+	out := map[string]serviceLink{}
+	for _, s := range list {
+		if !want[s.ID] {
+			continue
+		}
+		href := serviceHref(s, host)
+		if direct {
+			href = s.URL
+		}
+		out[s.ID] = serviceLink{Name: s.Name, Href: href}
+	}
+	return out
+}
+
+// stepServiceLinks: wie serviceLinksFor mit den Diensten, die die Person sieht
+// (auch die Person der Karte).
+func (h *Handler) stepServiceLinks(r *http.Request, steps []*maintenance.TaskStep) map[string]serviceLink {
+	has := false
+	for _, st := range steps {
+		has = has || (st != nil && st.ServiceID != "")
+	}
+	if !has {
+		return nil
+	}
+	list, _ := h.visibleServices(r)
+	return serviceLinksFor(list, steps, r.Host, boardCompleteFrom(r.Context()))
+}
+
+// ServicesListJSON: GET /dienste/liste – die Dienste, die die Person sieht (Recht und Rolle),
+// für Verweise in Checklisten. href: im PDH-Rahmen, sonst die Adresse des Dienstes.
+func (h *Handler) ServicesListJSON(w http.ResponseWriter, r *http.Request) {
+	list, ok := h.visibleServices(r)
+	if !ok {
+		http.Error(w, "Dienste sind gerade nicht lesbar", http.StatusServiceUnavailable)
+		return
+	}
+	type item struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+		Icon string `json:"icon"`
+		Href string `json:"href"`
+	}
+	out := []item{}
+	for _, s := range list {
+		out = append(out, item{ID: s.ID, Name: s.Name, Icon: s.Icon, Href: serviceHref(s, r.Host)})
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(map[string]any{"services": out, "can_admin": h.hasPerm(r, permServicesAdmin)})
 }
 
 // ServicePage: GET /dienste/{id} – ein Dienst im Mittelrahmen.

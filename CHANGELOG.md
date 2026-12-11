@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.161] – 2026-12-11
+
+### Neu
+
+- Checklisten: Jeder Punkt kann auf einen Eintrag aus dem Bereich „Dienste“ verweisen (z. B. ein Grafana-Dashboard). Im Fertigstellen-Assistenten öffnet ein Knopf beim Punkt den Dienst in einem neuen Fenster.
+
 ## [0.82.160] – 2026-12-11
 
 ### Geändert
