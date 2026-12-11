@@ -329,9 +329,16 @@ func TestAttendancePageRechteUndAbteilung(t *testing.T) {
 	nobody := z.e.user("attnobody", "technician", false)
 	z.e.grant(scoped, "attendance.view", z.dept, true)
 	z.e.warm()
-	// ohne Recht: Weiterleitung
-	if rec := z.pdhReq("GET", "/attendance", nil, z.pdhCookie(nobody, "technician")); rec.Code != http.StatusFound {
-		t.Fatalf("ohne Recht: %d", rec.Code)
+	// ohne Ansichtsrecht: nur die eigenen Zeiten, keine fremden – auch nicht gezielt
+	for _, path := range []string{"/attendance", "/attendance?person=" + z.carla} {
+		rec := z.pdhReq("GET", path, nil, z.pdhCookie(nobody, "technician"))
+		body := rec.Body.String()
+		if rec.Code != 200 || strings.Contains(body, "Anna VGTest</td>") || strings.Contains(body, "Carla VGTest</td>") {
+			t.Fatalf("ohne Recht %s: %d Anna=%v Carla=%v", path, rec.Code, strings.Contains(body, "Anna VGTest</td>"), strings.Contains(body, "Carla VGTest</td>"))
+		}
+		if strings.Contains(body, "/attendance/export.csv") {
+			t.Errorf("ohne Recht %s: CSV-Knopf sichtbar", path)
+		}
 	}
 	// abteilungsbezogen: Anna ja, Carla (andere Abteilung) nein
 	rec := z.pdhReq("GET", "/attendance", nil, z.pdhCookie(scoped, "technician"))

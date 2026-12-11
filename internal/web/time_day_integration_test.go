@@ -186,6 +186,9 @@ func TestTimeDayGapAfterSeconds(t *testing.T) {
 func TestTimeDayDST(t *testing.T) {
 	w := newTWEnv(t)
 	u := w.person("ztdd")
+	// die Tage liegen vor dem laufenden Monat: nur mit „Zeiten aller sehen“ noch buchbar
+	w.grant(u, "timetracking.view_all", "", true)
+	w.warm()
 	utc := func(y int, mo time.Month, d, h, mi int) time.Time { return time.Date(y, mo, d, h, mi, 0, 0, time.UTC) }
 	// 25.10.2026: 02:40 MESZ (00:40 UTC) bis 02:10 MEZ (01:10 UTC) – 30 Minuten über die doppelte Stunde.
 	// 29.03.2026: 01:30 MEZ (00:30 UTC) bis 03:30 MESZ (01:30 UTC) – 1 Stunde über die fehlende Stunde.

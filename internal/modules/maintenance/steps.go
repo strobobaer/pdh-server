@@ -123,7 +123,7 @@ func (r *Repository) deleteTemplate(ctx context.Context, id string) error {
 // TemplateItems: Punkte einer Checkliste samt Bildern zur Darstellung.
 func (r *Repository) TemplateItems(ctx context.Context, templateID string) ([]*ChecklistTemplateItem, error) {
 	rows, err := r.db.Query(ctx, `SELECT id::text, template_id::text, label, description, item_type, required, sort_order,
-			unit, target_value::float8, min_value::float8, max_value::float8, COALESCE(service_id::text,'')
+			unit, target_value::float8, min_value::float8, max_value::float8, COALESCE(service_id::text,''), group_path
 		FROM maintenance_checklist_template_items WHERE template_id=$1::uuid AND active ORDER BY sort_order, label`, templateID)
 	if err != nil {
 		return nil, err
@@ -134,7 +134,7 @@ func (r *Repository) TemplateItems(ctx context.Context, templateID string) ([]*C
 	for rows.Next() {
 		it := &ChecklistTemplateItem{}
 		if err := rows.Scan(&it.ID, &it.TemplateID, &it.Label, &it.Description, &it.ItemType, &it.Required, &it.SortOrder,
-			&it.Unit, &it.TargetValue, &it.MinValue, &it.MaxValue, &it.ServiceID); err != nil {
+			&it.Unit, &it.TargetValue, &it.MinValue, &it.MaxValue, &it.ServiceID, &it.GroupPath); err != nil {
 			return nil, err
 		}
 		out = append(out, it)
@@ -150,7 +150,37 @@ func (r *Repository) TemplateItems(ctx context.Context, templateID string) ([]*C
 	return out, err
 }
 
+const (
+	maxGroupDepth = 5
+	maxGroupName  = 60
+)
+
+// cleanGroupPath: "Antrieb/ Motor" → "Antrieb / Motor"; leere Ebenen fallen weg.
+func cleanGroupPath(s string) (string, error) {
+	var parts []string
+	for _, p := range strings.Split(s, "/") {
+		if p = strings.TrimSpace(p); p == "" {
+			continue
+		}
+		if len([]rune(p)) > maxGroupName {
+			return "", inputErr("Gruppenname höchstens 60 Zeichen")
+		}
+		parts = append(parts, p)
+	}
+	if len(parts) > maxGroupDepth {
+		return "", inputErr("Höchstens 5 Ebenen in einer Gruppe")
+	}
+	return strings.Join(parts, " / "), nil
+}
+
 func normalizeItem(in *ChecklistItemInput) error {
+	if in.GroupPath != nil {
+		p, err := cleanGroupPath(*in.GroupPath)
+		if err != nil {
+			return err
+		}
+		in.GroupPath = &p
+	}
 	in.Label = strings.TrimSpace(in.Label)
 	in.Description = strings.TrimSpace(in.Description)
 	if in.Label == "" {
@@ -187,9 +217,9 @@ func (r *Repository) AddTemplateItem(ctx context.Context, templateID string, in 
 	}
 	var id string
 	err := r.db.QueryRow(ctx, `INSERT INTO maintenance_checklist_template_items
-			(template_id, label, description, item_type, required, sort_order, unit, target_value, min_value, max_value, service_id)
-		VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, (SELECT id FROM ui_services WHERE id = NULLIF($11,'')::uuid)) RETURNING id::text`,
-		templateID, in.Label, in.Description, in.ItemType, in.Required, in.SortOrder, in.Unit, in.TargetValue, in.MinValue, in.MaxValue, in.ServiceID).Scan(&id)
+			(template_id, label, description, item_type, required, sort_order, unit, target_value, min_value, max_value, service_id, group_path)
+		VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, (SELECT id FROM ui_services WHERE id = NULLIF($11,'')::uuid), COALESCE($12,'')) RETURNING id::text`,
+		templateID, in.Label, in.Description, in.ItemType, in.Required, in.SortOrder, in.Unit, in.TargetValue, in.MinValue, in.MaxValue, in.ServiceID, in.GroupPath).Scan(&id)
 	return id, err
 }
 
@@ -198,8 +228,8 @@ func (r *Repository) UpdateTemplateItem(ctx context.Context, itemID string, in *
 		return err
 	}
 	_, err := r.db.Exec(ctx, `UPDATE maintenance_checklist_template_items SET label=$2, description=$3, item_type=$4, required=$5,
-			sort_order=CASE WHEN $6 > 0 THEN $6 ELSE sort_order END, unit=$7, target_value=$8, min_value=$9, max_value=$10, service_id=(SELECT id FROM ui_services WHERE id = NULLIF($11,'')::uuid)
-		WHERE id=$1::uuid`, itemID, in.Label, in.Description, in.ItemType, in.Required, in.SortOrder, in.Unit, in.TargetValue, in.MinValue, in.MaxValue, in.ServiceID)
+			sort_order=CASE WHEN $6 > 0 THEN $6 ELSE sort_order END, unit=$7, target_value=$8, min_value=$9, max_value=$10, service_id=(SELECT id FROM ui_services WHERE id = NULLIF($11,'')::uuid), group_path=COALESCE($12, group_path)
+		WHERE id=$1::uuid`, itemID, in.Label, in.Description, in.ItemType, in.Required, in.SortOrder, in.Unit, in.TargetValue, in.MinValue, in.MaxValue, in.ServiceID, in.GroupPath)
 	return err
 }
 
@@ -219,8 +249,8 @@ func (r *Repository) ReorderTemplateItems(ctx context.Context, templateID string
 	return nil
 }
 
-// stepServicesQ: Dienst-Verweis der Vorlagen-Punkte an die Schritte hängen (gilt wie die
-// Bilder zur Darstellung immer im Stand der Vorlage).
+// stepServicesQ: Dienst-Verweis und Gruppe der Vorlagen-Punkte an die Schritte hängen (gilt
+// wie die Bilder zur Darstellung immer im Stand der Vorlage).
 func stepServicesQ(ctx context.Context, q rowsQuerier, steps []*TaskStep) error {
 	var ids []string
 	for _, s := range steps {
@@ -231,22 +261,22 @@ func stepServicesQ(ctx context.Context, q rowsQuerier, steps []*TaskStep) error 
 	if len(ids) == 0 {
 		return nil
 	}
-	rows, err := q.Query(ctx, `SELECT id::text, service_id::text FROM maintenance_checklist_template_items
-		WHERE id = ANY($1::uuid[]) AND service_id IS NOT NULL`, ids)
+	rows, err := q.Query(ctx, `SELECT id::text, COALESCE(service_id::text,''), group_path FROM maintenance_checklist_template_items
+		WHERE id = ANY($1::uuid[]) AND (service_id IS NOT NULL OR group_path <> '')`, ids)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
-	svc := map[string]string{}
+	svc, grp := map[string]string{}, map[string]string{}
 	for rows.Next() {
-		var item, id string
-		if err := rows.Scan(&item, &id); err != nil {
+		var item, id, path string
+		if err := rows.Scan(&item, &id, &path); err != nil {
 			return err
 		}
-		svc[item] = id
+		svc[item], grp[item] = id, path
 	}
 	for _, s := range steps {
-		s.ServiceID = svc[s.TemplateItemID]
+		s.ServiceID, s.GroupPath = svc[s.TemplateItemID], grp[s.TemplateItemID]
 	}
 	return rows.Err()
 }

@@ -94,6 +94,9 @@ html.pdh-vv .cw-overlay{bottom:auto;top:var(--pdh-vv-top,0px);height:var(--pdh-v
 .cw-ck-state{font-size:12px;font-weight:600}.cw-ck-state.ok{color:var(--green)}.cw-ck-state.bad{color:var(--red)}
 .cw-ck-sum button{display:flex;gap:10px;align-items:center;width:100%;text-align:left;padding:8px 10px;border:0;border-bottom:1px solid var(--border);background:none;color:var(--text);font-size:12.5px;cursor:pointer;font-family:var(--font)}
 .cw-ck-sum button:last-child{border-bottom:0}
+.cw-ck-grp>summary{cursor:pointer;padding:8px 10px;font-size:12.5px;font-weight:600;border-bottom:1px solid var(--border)}
+.cw-ck-grp>summary small{color:var(--muted);font-weight:400;margin-left:6px}
+.cw-ck-grp>div{margin-left:14px;border-left:2px solid var(--border)}
 .cw-ck-sum .v{margin-left:auto;color:var(--muted);max-width:50%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-width:760px){
   .cw-overlay{padding:0}
@@ -559,6 +562,29 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
       $('cw').classList.add('open'); show(-1); msg('ok', F({{t "Störung zu „%s“ gemeldet – weiter im Rundgang."}}, c.station_name));
     }});
   };
+  // Übersicht als Baum: je Station/Checkliste die Gruppen, zugeklappt – offen ist nur,
+  // wo noch ein Pflichtpunkt fehlt. Jede Gruppe erscheint nur einmal, auch wenn ihre
+  // Punkte nicht direkt aufeinander folgen (ältere Aufträge behalten ihre Reihenfolge).
+  function ckTree(items){
+    const row = (c, k) => '<button type="button" data-ck="' + k + '"><i class="ti ti-' + (ckFilled(c) ? 'circle-check' : c.required ? 'alert-circle' : 'circle-dashed') + '" style="color:var(--' + (ckFilled(c) ? 'green' : c.required ? 'red' : 'muted') + ')"></i><span>' + (k + 1) + '. ' + esc(c.label) + '</span><span class="v">' + ckValue(c) + ((c.doc_images || []).length ? ' <i class="ti ti-photo"></i>' : '') + '</span></button>';
+    const node = () => ({own: [], kids: new Map(), all: []});
+    const sects = new Map();
+    items.forEach((c, k) => {
+      const s = ckGroup(c);
+      if(!sects.has(s)) sects.set(s, Object.assign(node(), {station: c.station_name}));
+      let n = sects.get(s);
+      (c.group_path ? c.group_path.split(' / ') : []).forEach(name => {
+        if(!n.kids.has(name)) n.kids.set(name, node());
+        n = n.kids.get(name); n.all.push(c);
+      });
+      n.own.push(row(c, k));
+    });
+    const render = n => n.own.join('') + [...n.kids].map(([name, kid]) => {
+      const missing = kid.all.some(x => x.required && !ckFilled(x));
+      return '<details class="cw-ck-grp"' + (missing ? ' open' : '') + '><summary><i class="ti ti-folder" aria-hidden="true"></i> ' + esc(name) + '<small>' + kid.all.filter(ckFilled).length + ' / ' + kid.all.length + '</small></summary><div>' + render(kid) + '</div></details>';
+    }).join('');
+    return [...sects].map(([s, n]) => '<div class="grp">' + (n.station ? '<i class="ti ti-map-pin"></i> ' : '') + esc(s) + '</div>' + render(n)).join('');
+  }
   function ckRender(){
     const box = $('cw-ck'), ck = S.ck; if(!ck) return;
     const n = ck.items.length, filled = ck.items.filter(ckFilled).length;
@@ -575,7 +601,8 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
       const stations = ckStations(ck.items), sn = stations.indexOf(c.station_infra_id);
       if(c.station_name) html += '<div class="cw-ck-station"><i class="ti ti-map-pin"></i><div><small>' + esc(F({{t "Station %d von %d"}}, sn + 1, stations.length)) + '</small><b>' + esc(c.station_name) + '</b></div>'
         + (!S.token && typeof pdhCreate === 'function' ? '<button type="button" class="cw-ck-defect" onclick="cwReportDefect()"><i class="ti {{kindIcon "fault"}}"></i>' + {{t "Mangel melden"}} + '</button>' : '') + '</div>';
-      html += (c.checklist_name ? '<div class="cw-ck-list"><i class="ti ti-list-check"></i>' + esc(c.checklist_name) + '</div>' : '')
+      const path = [c.checklist_name].concat(c.group_path ? c.group_path.split(' / ') : []).filter(Boolean).join(' › ');
+      html += (path ? '<div class="cw-ck-list"><i class="ti ti-list-check"></i>' + esc(path) + '</div>' : '')
         + '<div class="cw-ck-item"><div class="lbl">' + (c.required ? '<span style="color:var(--red)" title="' + {{t "Pflichtpunkt"}} + '">✱</span> ' : '') + esc(c.label) + '</div>'
         + (c.description ? '<div class="desc">' + esc(c.description) + '</div>' : '') + ckSpec(c)
         + (imgs ? '<div class="cw-ck-imgs">' + imgs + '</div>' : '') + ckService(c) + '<div class="cw-ck-in">' + input + '</div>'
@@ -585,8 +612,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
         + '<div class="cw-ck-docs">' + docs + '<label class="cw-ck-photo" data-needs-camera title="' + {{t "Foto aufnehmen oder auswählen"}} + '"><i class="ti ti-camera-plus"></i><span>' + {{t "Foto"}} + '</span><input type="file" accept="image/*" capture="environment" multiple hidden onchange="cwCkPhoto(this)"></label><label class="cw-ck-photo" title="' + {{t "Bild wählen"}} + '"><i class="ti ti-photo-plus"></i><span>' + {{t "Bild wählen"}} + '</span><input type="file" accept="image/*" multiple hidden onchange="cwCkPhoto(this)"></label></div></div>';
     } else {
       html += '<p class="hint" style="margin:0 0 8px">' + {{t "Alle Punkte durchgegangen – zum Ändern antippen."}} + '</p><div class="cw-list cw-ck-sum">'
-        + ck.items.map((c, k) => (k === 0 || ckGroup(c) !== ckGroup(ck.items[k - 1]) ? '<div class="grp">' + (c.station_name ? '<i class="ti ti-map-pin"></i> ' : '') + esc(ckGroup(c)) + '</div>' : '')
-          + '<button type="button" data-ck="' + k + '"><i class="ti ti-' + (ckFilled(c) ? 'circle-check' : c.required ? 'alert-circle' : 'circle-dashed') + '" style="color:var(--' + (ckFilled(c) ? 'green' : c.required ? 'red' : 'muted') + ')"></i><span>' + (k + 1) + '. ' + esc(c.label) + '</span><span class="v">' + ckValue(c) + ((c.doc_images || []).length ? ' <i class="ti ti-photo"></i>' : '') + '</span></button>').join('') + '</div>';
+        + ckTree(ck.items) + '</div>';
     }
     box.innerHTML = html;
     ckState();

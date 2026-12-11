@@ -5177,6 +5177,10 @@ func (h *Handler) TimeManualWeb(w http.ResponseWriter, r *http.Request) {
 	if infraID := r.FormValue("infrastructure_id"); infraID != "" {
 		in.InfrastructureID = &infraID
 	}
+	if h.ownTimeLocked(r, timeEntryCur{UserID: u.ID}, startedAt) {
+		http.Error(w, msgOwnTimeMonth, http.StatusForbidden)
+		return
+	}
 	if !h.timeTargetInput(w, r, in) {
 		return
 	}
@@ -5241,6 +5245,16 @@ func (h *Handler) TimeDeleteWeb(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, errTimeEntryHidden, http.StatusNotFound)
 			return
 		}
+	} else {
+		var started time.Time
+		if err := h.db.QueryRow(ctx, `SELECT started_at FROM time_entries WHERE id = $1::uuid`, entryID).Scan(&started); err != nil {
+			http.Error(w, errTimeEntryHidden, http.StatusNotFound)
+			return
+		}
+		if h.ownTimeLocked(r, cur, started) {
+			http.Error(w, msgOwnTimeMonth, http.StatusForbidden)
+			return
+		}
 	}
 	// Löschen über die Schreibstelle in einer Transaktion: Person sperren, geprüften Stand sperren, löschen;
 	// bei einem archivierten Vorgang samt Verlaufseintrag.
@@ -5296,6 +5310,9 @@ const errTimeEntryMoved = "Eintrag wurde inzwischen geändert. Bitte neu laden."
 // Abteilung)? need: Das Recht gilt nur in Abteilungen – dann gehen die geprüften Abteilungen (depts)
 // mit in deleteTimeEntry.
 func (h *Handler) timeDeleteScope(r *http.Request, cur timeEntryCur) (depts string, need, ok bool) {
+	if u := getUser(r); u != nil && cur.UserID != u.ID && h.isSupervisorOf(r, cur.UserID) {
+		return "", false, !h.timeEntryLocked(r, cur)
+	}
 	if !h.hasPerm(r, "timetracking.view_all") {
 		return "", false, false
 	}
@@ -5472,6 +5489,12 @@ func (h *Handler) TimeEditWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in.StartedAt, in.EndedAt = keepSameMinute(in.StartedAt, in.EndedAt, oldStart, oldEnd)
+	// ownTimeLocked fragt nur Rechte ab, wenn eine Zeit vor dem laufenden Monat liegt
+	if h.ownTimeLocked(r, cur, oldStart, in.StartedAt) {
+		setErrHead(w, msgOwnTimeMonth)
+		fail(htmxRefusalOnly(r, nil, http.StatusForbidden), msgOwnTimeMonth)
+		return
+	}
 	var desc *string
 	if in.Description != "" { // leer = Text bleibt (wie bisher)
 		desc = &in.Description
@@ -5666,6 +5689,10 @@ func (h *Handler) timeEntryDepts(ctx context.Context, cur timeEntryCur) (depts [
 // „Zeiten aller sehen“ (timetracking.view_all) in der Abteilung der Buchung gelten
 // (timeEntryDepts). Wer das Recht überall hat, darf wie bisher jede Buchung ändern.
 func (h *Handler) mayEditOtherTime(r *http.Request, cur timeEntryCur) bool {
+	// Vorgesetzte: alle Zeiten ihrer Mitarbeitenden (außer an gesperrten Anlagen im Bau)
+	if u := getUser(r); u != nil && cur.UserID != u.ID && h.isSupervisorOf(r, cur.UserID) {
+		return !h.timeEntryLocked(r, cur)
+	}
 	if !h.hasPerm(r, "timetracking.view_all") {
 		return false
 	}
@@ -5743,7 +5770,7 @@ func (h *Handler) prepareTimeInfra(r *http.Request, cur timeEntryCur, own bool, 
 		if !h.infraExists(ctx, infraID) {
 			return nil, http.StatusBadRequest, "Die gewählte Anlage oder Kostenstelle wurde nicht gefunden."
 		}
-		if !h.mayBookTimeInfra(r, own, infraID) {
+		if !h.mayBookTimeInfra(r, own || h.isSupervisorOf(r, cur.UserID), infraID) {
 			return nil, http.StatusForbidden, "Keine Berechtigung für diese Anlage."
 		}
 	}

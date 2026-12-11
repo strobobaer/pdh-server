@@ -343,6 +343,12 @@ async function mtArchToggle(btn){
 .mt-add .mt-add-ok{grid-column:1/-1;font-size:12px;color:var(--green)}
 .mt-add .mt-add-svc{grid-column:1/-1}
 .mt-add .mt-add-svc:empty{display:none}
+.mt-grp{border-bottom:1px solid var(--border)}
+.mt-grp>summary{cursor:pointer;padding:7px 12px;font-weight:600;font-size:12.5px}
+.mt-grp>summary small{color:var(--muted);font-weight:400;margin-left:6px}
+.mt-grp>.mt-kids{margin-left:18px;border-left:2px solid var(--border)}
+.mt-body[hidden]{display:none}
+.mt-add .mt-add-grp{grid-column:1/-1}
 .mt-svc{display:flex;gap:6px;align-items:center}
 .mt-svc .form-input{max-width:420px}
 @media(max-width:700px){.mt-cards,.mt-plans{grid-template-columns:1fr}.mt-item-edit,.mt-add{grid-template-columns:1fr}}
@@ -387,10 +393,55 @@ function mtSpec(i){
   if(i.max_value != null) p.push('Max ' + fmt(i.max_value) + u);
   return p.length ? ' · ' + p.join(' · ') : (i.unit ? ' · ' + i.unit : '');
 }
+// Baum: Gruppen aus group_path („Antrieb / Motor“), Reihenfolge nach erstem Vorkommen.
+// Aufgeklappt ist nur, was man selbst geöffnet hat (mtOpen: Checklisten und Gruppen).
+const mtOpen = new Set();
+function mtTree(items){
+  const root = {items: [], kids: new Map()};
+  (items || []).forEach(i => {
+    let node = root;
+    (i.group_path ? i.group_path.split(' / ') : []).forEach(name => {
+      if(!node.kids.has(name)) node.kids.set(name, {items: [], kids: new Map()});
+      node = node.kids.get(name);
+    });
+    node.items.push(i);
+  });
+  return root;
+}
+const mtOrder = node => node.items.map(i => i.id).concat(...[...node.kids.values()].map(mtOrder));
+const mtCount = node => node.items.length + [...node.kids.values()].reduce((n, k) => n + mtCount(k), 0);
+function mtNodeHTML(t, node, path){
+  return node.items.map((i, k) => mtItemHTML(t, i, k, node.items.length)).join('')
+    + [...node.kids].map(([name, kid]) => {
+      const p = path ? path + ' / ' + name : name, key = t.id + '|' + p;
+      return '<details class="mt-grp" data-key="' + mtEsc(key) + '"' + (mtOpen.has(key) ? ' open' : '') + ' ontoggle="mtToggle(this)">'
+        + '<summary><i class="ti ti-folder" aria-hidden="true"></i> ' + mtEsc(name) + '<small>' + mtCount(kid) + '</small></summary>'
+        + '<div class="mt-kids">' + mtNodeHTML(t, kid, p) + '</div></details>';
+    }).join('');
+}
+function mtToggle(el){ el.open ? mtOpen.add(el.dataset.key) : mtOpen.delete(el.dataset.key); }
+function mtToggleList(id, btn){
+  const body = btn.closest('.mt-list').querySelector('.mt-body');
+  body.hidden = !body.hidden;
+  body.hidden ? mtOpen.delete(id) : mtOpen.add(id);
+  btn.setAttribute('aria-expanded', String(!body.hidden));
+  btn.firstElementChild.className = 'ti ti-chevron-' + (body.hidden ? 'right' : 'down');
+}
+function mtGroupOptions(t){
+  const all = new Set();
+  (t.items || []).forEach(i => { const p = i.group_path ? i.group_path.split(' / ') : []; p.forEach((x, n) => all.add(p.slice(0, n + 1).join(' / '))); });
+  return '<datalist id="grp-' + t.id + '">' + [...all].map(p => '<option value="' + mtEsc(p) + '">').join('') + '</datalist>';
+}
+// Die gespeicherte Reihenfolge folgt dem Baum, damit beim Abhaken Gruppen zusammenbleiben.
+async function mtNormalize(t){
+  const ids = mtOrder(mtTree(t.items)), cur = (t.items || []).map(i => i.id);
+  if(ids.join() === cur.join()) return t;
+  return mtSend(MT_API + '/checklists/' + t.id + '/order', 'POST', {ids});
+}
 function mtItemHTML(t, i, k, n){
   const imgs = (i.images || []).map(im => '<a href="' + mtEsc(im.url) + '" target="_blank" rel="noopener"><img src="' + mtEsc(im.url) + '" alt=""></a>').join('');
   return '<div class="mt-item" data-item="' + mtEsc(i.id) + '">'
-    + '<div class="grip"><button type="button" title="nach oben" ' + (k === 0 ? 'disabled' : '') + ' onclick="mtMove(\'' + t.id + '\',' + k + ',-1)"><i class="ti ti-chevron-up"></i></button><button type="button" title="nach unten" ' + (k === n - 1 ? 'disabled' : '') + ' onclick="mtMove(\'' + t.id + '\',' + k + ',1)"><i class="ti ti-chevron-down"></i></button></div>'
+    + '<div class="grip"><button type="button" title="nach oben" ' + (k === 0 ? 'disabled' : '') + ' onclick="mtMove(\'' + t.id + '\',\'' + i.id + '\',-1)"><i class="ti ti-chevron-up"></i></button><button type="button" title="nach unten" ' + (k === n - 1 ? 'disabled' : '') + ' onclick="mtMove(\'' + t.id + '\',\'' + i.id + '\',1)"><i class="ti ti-chevron-down"></i></button></div>'
     + '<div><div>' + (i.required ? '<span style="color:var(--red)" title="Pflichtpunkt">✱</span> ' : '') + mtEsc(i.label) + '</div>'
     + '<div class="mt-item-sub">' + MT_TYPES[i.item_type] + mtEsc(mtSpec(i)) + (i.description ? ' · ' + mtEsc(i.description) : '') + mtSvcLink(i.service_id) + '</div>'
     + '<div class="mt-item-imgs">' + imgs + '<label class="btn" style="font-size:11px;padding:3px 8px;cursor:pointer" title="Bild zur Darstellung (z. B. wo der Messpunkt sitzt)"><i class="ti ti-photo-plus"></i><input type="file" accept="image/*" multiple hidden onchange="mtUpload(\'' + i.id + '\',this)" data-max-total-mb="60"></label></div>'
@@ -403,6 +454,7 @@ function mtItemHTML(t, i, k, n){
     + '<input class="form-input" data-f="min_value" placeholder="Min" value="' + fmt(i.min_value) + '">'
     + '<input class="form-input" data-f="max_value" placeholder="Max" value="' + fmt(i.max_value) + '">'
     + '<input class="form-input wide" data-f="description" placeholder="Hinweis (optional)" value="' + mtEsc(i.description) + '">'
+    + '<input class="form-input wide" data-f="group_path" list="grp-' + t.id + '" placeholder="Gruppe, z. B. „Antrieb / Motor“ (optional)" aria-label="Gruppe" value="' + mtEsc(i.group_path) + '">'
     + '<div class="wide">' + mtSvcSelect('data-f="service_id"', i.service_id) + '</div>'
     + '<div class="wide" style="display:flex;gap:6px;justify-content:flex-end"><button type="button" class="btn" onclick="this.closest(\'.mt-item-edit\').hidden=true">Abbrechen</button><button type="button" class="btn btn-primary" onclick="mtSaveItem(\'' + t.id + '\',\'' + i.id + '\',this)">Speichern</button></div>'
     + '</div></div>'
@@ -411,18 +463,22 @@ function mtItemHTML(t, i, k, n){
 }
 function mtListHTML(t){
   const items = t.items || [];
+  const open = mtOpen.has(t.id);
   return '<div class="mt-list" id="list-' + t.id + '">'
-    + '<div class="mt-list-head"><i class="ti ti-list-check" style="color:var(--accent)"></i><input class="form-input" value="' + mtEsc(t.name) + '" onchange="mtRename(\'' + t.id + '\',this.value)" aria-label="Name">'
+    + '<div class="mt-list-head"><button type="button" class="btn" title="auf- und zuklappen" aria-label="Checkliste auf- und zuklappen" aria-expanded="' + open + '" onclick="mtToggleList(\'' + t.id + '\',this)"><i class="ti ti-chevron-' + (open ? 'down' : 'right') + '"></i></button><i class="ti ti-list-check" style="color:var(--accent)"></i><input class="form-input" value="' + mtEsc(t.name) + '" onchange="mtRename(\'' + t.id + '\',this.value)" aria-label="Name">'
+    + '<span class="badge b-gray">' + items.length + ' Punkte</span>'
     + '<span class="badge b-gray" title="in aktiven Plänen">' + (t.plan_count || 0) + ' Pläne</span>'
     + '<button type="button" class="btn btn-danger" title="Checkliste löschen" onclick="mtDelList(\'' + t.id + '\',' + (t.plan_count || 0) + ')"><i class="ti ti-trash"></i></button></div>'
-    + (items.length ? items.map((i, k) => mtItemHTML(t, i, k, items.length)).join('') : '<div class="mt-item-sub" style="padding:10px 12px">Noch keine Punkte.</div>')
+    + '<div class="mt-body"' + (open ? '' : ' hidden') + '>' + mtGroupOptions(t)
+    + (items.length ? mtNodeHTML(t, mtTree(items), '') : '<div class="mt-item-sub" style="padding:10px 12px">Noch keine Punkte.</div>')
     + '<form class="mt-add" onsubmit="mtAddItem(\'' + t.id + '\',this); return false"><input name="label" class="form-input" placeholder="Neuer Punkt, z. B. „Ölstand prüfen“" required>'
     + '<select name="item_type" class="form-input" onchange="mtAddType(this.form)">' + Object.keys(MT_TYPES).map(k => '<option value="' + k + '">' + MT_TYPES[k] + '</option>').join('') + '</select>'
     + '<label class="mt-add-req"><input type="checkbox" name="required" checked> Pflicht</label>'
     + '<button type="submit" class="btn"><i class="ti ti-plus"></i> Punkt</button>'
     + '<div class="mt-add-num" hidden><input name="unit" class="form-input" placeholder="Einheit, z. B. bar"><input name="target_value" class="form-input" inputmode="decimal" placeholder="Soll"><input name="min_value" class="form-input" inputmode="decimal" placeholder="Min"><input name="max_value" class="form-input" inputmode="decimal" placeholder="Max"></div>'
+    + '<div class="mt-add-grp"><input name="group_path" class="form-input" list="grp-' + t.id + '" placeholder="Gruppe, z. B. „Antrieb / Motor“ (optional)" aria-label="Gruppe"></div>'
     + '<div class="mt-add-svc">' + mtSvcSelect('name="service_id"', '') + '</div>'
-    + '<div class="mt-add-ok" aria-live="polite"></div></form></div>';
+    + '<div class="mt-add-ok" aria-live="polite"></div></form></div></div>';
 }
 let mtCache = {};
 async function mtLoad(){
@@ -438,7 +494,7 @@ async function mtLoad(){
 }
 function mtRedraw(t){ t.plan_count = (mtCache[t.id] || {}).plan_count; mtCache[t.id] = t; const el = document.getElementById('list-' + t.id); if(el) el.outerHTML = mtListHTML(t); }
 async function mtNewList(f){
-  try{ await mtSend(MT_API + '/checklists', 'POST', {name: f.elements.name.value}); f.reset(); mtLoad(); }catch(e){ alert(e.message); }
+  try{ const t = await mtSend(MT_API + '/checklists', 'POST', {name: f.elements.name.value}); if(t && t.id) mtOpen.add(t.id); f.reset(); mtLoad(); }catch(e){ alert(e.message); }
   return false;
 }
 async function mtRename(id, name){ try{ mtRedraw(await mtSend(MT_API + '/checklists/' + id, 'PUT', {name})); }catch(e){ alert(e.message); } }
@@ -451,20 +507,22 @@ function mtAddType(f){ f.querySelector('.mt-add-num').hidden = f.elements.item_t
 // Art, Pflicht und Einheit bleiben stehen, der Cursor steht wieder im Namensfeld.
 async function mtAddItem(id, f){
   const el = n => f.elements[n];
-  const keep = {type: el('item_type').value, required: el('required').checked, unit: el('unit').value}, label = el('label').value.trim();
+  const keep = {type: el('item_type').value, required: el('required').checked, unit: el('unit').value, group: el('group_path').value}, label = el('label').value.trim();
   if(!label) return false;
-  const body = {label, item_type: keep.type, required: keep.required, service_id: el('service_id') ? el('service_id').value : ''};
+  const body = {label, item_type: keep.type, required: keep.required, group_path: keep.group, service_id: el('service_id') ? el('service_id').value : ''};
   if(keep.type === 'number'){
     body.unit = keep.unit;
     ['target_value', 'min_value', 'max_value'].forEach(k => { const v = num(el(k).value); if(v !== null && !isNaN(v)) body[k] = v; });
   }
   const y = window.scrollY;
-  try{ mtRedraw(await mtSend(MT_API + '/checklists/' + id + '/items', 'POST', body)); }
+  const parts = keep.group.split('/').map(s => s.trim()).filter(Boolean);
+  parts.forEach((x, n) => mtOpen.add(id + '|' + parts.slice(0, n + 1).join(' / ')));
+  try{ mtRedraw(await mtNormalize(await mtSend(MT_API + '/checklists/' + id + '/items', 'POST', body))); }
   catch(e){ alert(e.message); return false; }
   const nf = document.querySelector('#list-' + id + ' .mt-add');
   if(nf){
     const ne = n => nf.elements[n];
-    ne('item_type').value = keep.type; ne('required').checked = keep.required; ne('unit').value = keep.unit; mtAddType(nf);
+    ne('item_type').value = keep.type; ne('required').checked = keep.required; ne('unit').value = keep.unit; ne('group_path').value = keep.group; mtAddType(nf);
     nf.querySelector('.mt-add-ok').innerHTML = '<i class="ti ti-check"></i> „' + mtEsc(label) + '“ hinzugefügt – nächster Punkt:';
     window.scrollTo(0, y);
     ne('label').focus({preventScroll: true});
@@ -473,18 +531,23 @@ async function mtAddItem(id, f){
 }
 async function mtSaveItem(tid, iid, btn){
   const box = btn.closest('.mt-item-edit'), v = f => box.querySelector('[data-f="' + f + '"]');
-  const body = {label: v('label').value, item_type: v('item_type').value, unit: v('unit').value, required: v('required').checked, description: v('description').value, service_id: v('service_id') ? v('service_id').value : ((mtCache[tid].items || []).find(i => i.id === iid) || {}).service_id || '',
+  const body = {label: v('label').value, item_type: v('item_type').value, unit: v('unit').value, required: v('required').checked, description: v('description').value, group_path: v('group_path').value, service_id: v('service_id') ? v('service_id').value : ((mtCache[tid].items || []).find(i => i.id === iid) || {}).service_id || '',
     target_value: num(v('target_value').value), min_value: num(v('min_value').value), max_value: num(v('max_value').value)};
-  try{ await mtSend(MT_API + '/checklist-items/' + iid, 'PUT', body); mtRedraw(await mtJSON(MT_API + '/checklists/' + tid)); }catch(e){ alert(e.message); }
+  try{ await mtSend(MT_API + '/checklist-items/' + iid, 'PUT', body); mtRedraw(await mtNormalize(await mtJSON(MT_API + '/checklists/' + tid))); }catch(e){ alert(e.message); }
 }
 async function mtDelItem(tid, iid){
   if(!confirm('Punkt entfernen? Bereits erfasste Ergebnisse bleiben erhalten.')) return;
   try{ await mtJSON(MT_API + '/checklist-items/' + iid, {method:'DELETE'}); mtRedraw(await mtJSON(MT_API + '/checklists/' + tid)); }catch(e){ alert(e.message); }
 }
-async function mtMove(tid, k, d){
-  const ids = (mtCache[tid].items || []).map(i => i.id);
-  const j = k + d; if(j < 0 || j >= ids.length) return;
-  [ids[k], ids[j]] = [ids[j], ids[k]];
+async function mtMove(tid, iid, d){
+  // verschoben wird innerhalb der eigenen Gruppe
+  const items = mtCache[tid].items || [], me = items.find(i => i.id === iid);
+  if(!me) return;
+  const group = items.filter(i => (i.group_path || '') === (me.group_path || ''));
+  const other = group[group.indexOf(me) + d];
+  if(!other) return;
+  const ids = mtOrder(mtTree(items)), a = ids.indexOf(iid), b = ids.indexOf(other.id);
+  [ids[a], ids[b]] = [ids[b], ids[a]];
   try{ mtRedraw(await mtSend(MT_API + '/checklists/' + tid + '/order', 'POST', {ids})); }catch(e){ alert(e.message); }
 }
 async function mtUpload(iid, input){

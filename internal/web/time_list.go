@@ -527,20 +527,24 @@ func (f timeFilter) listWhere(args *[]any) []string {
 	return append(where, f.conds("te", args, true)...)
 }
 
-// editExpr: darf die Person die Buchung ändern? Eigene immer; fremde nur mit „Zeiten
-// aller sehen“ in der Abteilung der Buchung (wie mayEditOtherTime) – Unterstellte allein
-// reichen nicht.
+// editExpr: darf die Person die Buchung ändern? Eigene im laufenden Monat; ältere und
+// fremde nur als Vorgesetzte oder mit „Zeiten aller sehen“ in der Abteilung der Buchung
+// (wie mayEditOtherTime und ownTimeLocked).
 func (f timeFilter) editExpr(args *[]any) string {
 	if f.viewAll {
 		return "true"
 	}
-	*args = append(*args, f.uid)
-	own := fmt.Sprintf("te.user_id = $%d::uuid", len(*args))
-	if len(f.deps) == 0 {
-		return own
+	*args = append(*args, f.uid, correctMonthStart())
+	conds := []string{fmt.Sprintf("(te.user_id = $%d::uuid AND te.started_at >= $%d)", len(*args)-1, len(*args))}
+	if len(f.subs) > 0 {
+		*args = append(*args, f.subs)
+		conds = append(conds, fmt.Sprintf("te.user_id::text = ANY($%d::text[])", len(*args)))
 	}
-	*args = append(*args, f.deps)
-	return "(" + own + " OR " + timeDeptCond("te", len(*args), true) + ")"
+	if len(f.deps) > 0 {
+		*args = append(*args, f.deps)
+		conds = append(conds, timeDeptCond("te", len(*args), true))
+	}
+	return "(" + strings.Join(conds, " OR ") + ")"
 }
 
 // loadTimeList: Buchungen der Auswahl, neueste zuerst (limit+1 = „mehr da?“).
