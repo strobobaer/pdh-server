@@ -172,6 +172,88 @@ function initAttachmentGalleries(){
 }
 if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initAttachmentGalleries);
 else initAttachmentGalleries();
+// Dateien ziehen und ablegen: die Dateien kommen in das Dateifeld, das beim Ablegeort liegt –
+// danach läuft alles wie beim Auswählen (Verkleinern, Rechte, Hochladen). Auf der ganzen Seite
+// nur für Anhänge (uploadFiles); andere Felder nur in ihrer Karte oder ihrem Formular.
+(function(){
+  const AREA = '.card, form, dialog, .modal, label, .mt-item, .composer';
+  // Fenster über der Seite: ein Ablegen darin landet nie bei der Seite dahinter
+  const isOverlay = el => el.matches('dialog, [role=dialog], [aria-modal=true], .modal') ||
+    (el !== document.body && el !== document.documentElement && getComputedStyle(el).position === 'fixed' && el.offsetWidth >= innerWidth && el.offsetHeight >= innerHeight);
+  const hasFiles = e => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+  const shown = i => !!i.parentElement && i.parentElement.getClientRects().length > 0;
+  const purpose = i => [i.getAttribute('onchange'), i.dataset.mod, i.dataset.id, i.name, i.form ? [...document.forms].indexOf(i.form) : ''].join('|');
+  const isAttach = i => (i.getAttribute('onchange') || '').includes('uploadFiles(');
+  function accepts(input, file){
+    const list = (input.getAttribute('accept') || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
+    if(!list.length) return true;
+    const name = file.name.toLowerCase(), type = (file.type || '').toLowerCase();
+    return list.some(a => a[0] === '.' ? name.endsWith(a) : a.endsWith('/*') ? type.startsWith(a.slice(0, -1)) : type === a);
+  }
+  // Zone und Felder zum Ziel: das nächste Element mit Dateifeldern, die alle demselben Zweck dienen.
+  function find(from){
+    for(let el = from; el; el = el.parentElement){
+      if(el.closest && el.closest('[data-no-drop]')) return null;
+      const overlay = isOverlay(el);
+      const near = el !== document.body && el !== document.documentElement && (overlay || !!el.closest(AREA));
+      // data-no-drop am Feld selbst: Leser für Barcodes u. Ä., keine Ablage
+      const inputs = [...el.querySelectorAll('input[type=file]')].filter(i => !i.disabled && !i.hasAttribute('data-no-drop') && shown(i) && (near || isAttach(i)));
+      if(!inputs.length) { if(overlay) return null; continue; }
+      if(new Set(inputs.map(purpose)).size > 1) return null;
+      const use = inputs.filter(i => !i.hasAttribute('capture'));
+      return {zone: el === document.documentElement ? document.body : el, inputs: use.length ? use : inputs};
+    }
+    return null;
+  }
+  let zone = null;
+  function mark(el){
+    if(zone === el) return;
+    if(zone) zone.classList.remove('pdh-drop-over');
+    zone = el;
+    if(zone) zone.classList.add('pdh-drop-over');
+  }
+  const start = e => e.target.nodeType === 1 ? e.target : e.target.parentElement;
+  // Ziehen innerhalb der Seite (z. B. ein Vorschaubild) meldet auch „Files“ – nie erneut hochladen
+  let own = false;
+  document.addEventListener('dragstart', () => { own = true; }, true);
+  document.addEventListener('dragend', () => { own = false; }, true);
+  document.addEventListener('drop', () => { setTimeout(() => { own = false; }); }, true);
+  // abgebrochenes Ziehen ohne dragend (Quelle neu gezeichnet): der nächste Zeigerdruck gibt frei
+  document.addEventListener('pointerdown', () => { own = false; }, true);
+  document.addEventListener('dragover', e => {
+    if(own || e.defaultPrevented || !hasFiles(e)) { mark(null); return; }
+    const hit = find(start(e));
+    // ohne Ziel nicht die Datei anstelle der Seite öffnen, solange es hier Dateifelder gibt
+    if(!hit && !document.querySelector('input[type=file]')) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = hit ? 'copy' : 'none';
+    mark(hit ? hit.zone : null);
+  });
+  document.addEventListener('dragleave', e => { if(!e.relatedTarget) mark(null); });
+  document.addEventListener('dragend', () => mark(null));
+  document.addEventListener('drop', e => {
+    mark(null);
+    if(own || e.defaultPrevented || !hasFiles(e)) return;
+    const hit = find(start(e));
+    if(!hit) { if(document.querySelector('input[type=file]')) e.preventDefault(); return; }
+    e.preventDefault();
+    let rest = [...e.dataTransfer.files];
+    hit.inputs.forEach(input => {
+      let take = rest.filter(f => accepts(input, f));
+      if(!input.multiple) take = take.slice(0, 1);
+      if(!take.length) return;
+      const dt = new DataTransfer();
+      take.forEach(f => dt.items.add(f));
+      rest = rest.filter(f => !take.includes(f));
+      input.files = dt.files;
+      input.dispatchEvent(new Event('change', {bubbles: true}));
+    });
+    if(rest.length) {
+      const head = window.pdhT ? pdhT('Hier nicht abgelegt') : 'Hier nicht abgelegt';
+      showGlobalError(head + ': ' + rest.map(f => f.name).join(', '), head);
+    }
+  });
+})();
 // Druckkopf: Datum beim Drucken eintragen
 window.addEventListener("beforeprint", function(){ document.querySelectorAll("[data-print-date]").forEach(function(el){ el.textContent = new Date().toLocaleString(PDH_LOCALE); }); });
 
