@@ -240,6 +240,7 @@ type attPage struct {
 	Hist             []attHistView
 	CanEdit          bool
 	Fixable          []attPerson // Personen, für die ohne Tageszeile nachgetragen werden kann
+	CSV              bool        // Export nur mit attendance.view (wie AttendanceCSV)
 	Notice           string
 	Kinds            []struct{ Key, Label string }
 }
@@ -499,6 +500,7 @@ func (h *Handler) AttendancePage(w http.ResponseWriter, r *http.Request) {
 	from, to := attRange(r)
 	d := attPage{BaseData: h.baseData(r, "attendance", "Anwesenheit & Arbeitszeit", "Personal"), People: people,
 		From: from.Format("2006-01-02"), To: to.Format("2006-01-02"), Person: r.URL.Query().Get("person"), Notice: attNotices[r.URL.Query().Get("n")]}
+	d.CSV = h.hasPerm(r, permAttendanceView)
 	if r.URL.Query().Get("n") == "fit" {
 		d.Notice = attFitNotice(h.requestLang(r), r.URL.Query().Get("fs"), r.URL.Query().Get("fe"))
 	}
@@ -961,7 +963,9 @@ func (h *Handler) attWorkChange(w http.ResponseWriter, r *http.Request, del bool
 	}
 	// Zeiteintrag am Vorgang: nur solange unbestätigt oder mit dem Recht am Vorgang (Abteilung der
 	// Anlage, Bau-Sperre: recordPermFor) änderbar
-	if zeitTargetKind(rt) == "" && (entry == nil || !pending) {
+	// Eigene Arbeitszeit des laufenden Monats korrigiert die Person selbst (wie unter /time).
+	ownThisMonth := owner == by && !st.Before(correctMonthStart())
+	if zeitTargetKind(rt) == "" && !ownThisMonth && (entry == nil || !pending) {
 		u := getUser(r)
 		if h.rbac == nil || u == nil || !h.recordPermFor(ctx, u.ID, string(u.Role), zeitKindOf(rt).EditPerm, rt, refID) {
 			http.Error(w, "Diese Zeit gehört zu einem Vorgang und ist bestätigt – bitte direkt am Vorgang korrigieren (dort braucht es das Bearbeitungsrecht für den Vorgang).", http.StatusForbidden)

@@ -5770,7 +5770,7 @@ func (h *Handler) prepareTimeInfra(r *http.Request, cur timeEntryCur, own bool, 
 		if !h.infraExists(ctx, infraID) {
 			return nil, http.StatusBadRequest, "Die gewählte Anlage oder Kostenstelle wurde nicht gefunden."
 		}
-		if !h.mayBookTimeInfra(r, own, infraID) {
+		if !h.mayBookTimeInfra(r, own || h.isSupervisorOf(r, cur.UserID), infraID) {
 			return nil, http.StatusForbidden, "Keine Berechtigung für diese Anlage."
 		}
 	}

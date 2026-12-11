@@ -563,32 +563,27 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     }});
   };
   // Übersicht als Baum: je Station/Checkliste die Gruppen, zugeklappt – offen ist nur,
-  // wo noch ein Pflichtpunkt fehlt.
+  // wo noch ein Pflichtpunkt fehlt. Jede Gruppe erscheint nur einmal, auch wenn ihre
+  // Punkte nicht direkt aufeinander folgen (ältere Aufträge behalten ihre Reihenfolge).
   function ckTree(items){
-    const path = c => c.group_path ? c.group_path.split(' / ') : [];
-    const inGroup = (c, sect, p) => ckGroup(c) === sect && p.every((x, n) => path(c)[n] === x);
     const row = (c, k) => '<button type="button" data-ck="' + k + '"><i class="ti ti-' + (ckFilled(c) ? 'circle-check' : c.required ? 'alert-circle' : 'circle-dashed') + '" style="color:var(--' + (ckFilled(c) ? 'green' : c.required ? 'red' : 'muted') + ')"></i><span>' + (k + 1) + '. ' + esc(c.label) + '</span><span class="v">' + ckValue(c) + ((c.doc_images || []).length ? ' <i class="ti ti-photo"></i>' : '') + '</span></button>';
-    let html = '', sect = null, open = [];
-    const close = to => { while(open.length > to){ html += '</div></details>'; open.pop(); } };
+    const node = () => ({own: [], kids: new Map(), all: []});
+    const sects = new Map();
     items.forEach((c, k) => {
-      const s = ckGroup(c), p = path(c);
-      if(s !== sect){
-        close(0); sect = s;
-        html += '<div class="grp">' + (c.station_name ? '<i class="ti ti-map-pin"></i> ' : '') + esc(s) + '</div>';
-      }
-      let same = 0;
-      while(same < open.length && same < p.length && open[same] === p[same]) same++;
-      close(same);
-      for(let n = same; n < p.length; n++){
-        const all = items.filter(x => inGroup(x, s, p.slice(0, n + 1)));
-        const missing = all.some(x => x.required && !ckFilled(x));
-        html += '<details class="cw-ck-grp"' + (missing ? ' open' : '') + '><summary><i class="ti ti-folder" aria-hidden="true"></i> ' + esc(p[n]) + '<small>' + all.filter(ckFilled).length + ' / ' + all.length + '</small></summary><div>';
-        open.push(p[n]);
-      }
-      html += row(c, k);
+      const s = ckGroup(c);
+      if(!sects.has(s)) sects.set(s, Object.assign(node(), {station: c.station_name}));
+      let n = sects.get(s);
+      (c.group_path ? c.group_path.split(' / ') : []).forEach(name => {
+        if(!n.kids.has(name)) n.kids.set(name, node());
+        n = n.kids.get(name); n.all.push(c);
+      });
+      n.own.push(row(c, k));
     });
-    close(0);
-    return html;
+    const render = n => n.own.join('') + [...n.kids].map(([name, kid]) => {
+      const missing = kid.all.some(x => x.required && !ckFilled(x));
+      return '<details class="cw-ck-grp"' + (missing ? ' open' : '') + '><summary><i class="ti ti-folder" aria-hidden="true"></i> ' + esc(name) + '<small>' + kid.all.filter(ckFilled).length + ' / ' + kid.all.length + '</small></summary><div>' + render(kid) + '</div></details>';
+    }).join('');
+    return [...sects].map(([s, n]) => '<div class="grp">' + (n.station ? '<i class="ti ti-map-pin"></i> ' : '') + esc(s) + '</div>' + render(n)).join('');
   }
   function ckRender(){
     const box = $('cw-ck'), ck = S.ck; if(!ck) return;

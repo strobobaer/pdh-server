@@ -25,6 +25,7 @@ func TestZeitkorrekturEigenerMonatUndVorgesetzte(t *testing.T) {
 		z.e.pool.Exec(context.Background(), `UPDATE users SET manager_id = NULL WHERE id = $1::uuid`, z.berta)
 	})
 	z.e.warm()
+	z.chdirRoot(t)
 	c := z.pdhCookie(z.anna, "technician")
 	today := time.Now().In(workLocation).Format("2006-01-02") + "T00:01"
 	old := correctMonthStart().Add(-24*time.Hour).Format("2006-01-02") + "T07:00"
@@ -58,6 +59,12 @@ func TestZeitkorrekturEigenerMonatUndVorgesetzte(t *testing.T) {
 	}
 	if z.h.mayEditOtherTime(req, timeEntryCur{UserID: z.berta}) {
 		t.Error("fremde Buchung ohne Vorgesetztenverhältnis änderbar")
+	}
+
+	// Fertigstellen-Assistent: dieselbe Grenze beim Nachtragen
+	past := correctMonthStart().Add(-48*time.Hour).Format("2006-01-02") + "T07:00"
+	if rec := z.completionJSONReq("/complete/ticket/"+z.ticket, `{"comment":"nachgetragen","finish":false,"minutes":60,"start":"`+past+`"}`, c); rec.Code != http.StatusForbidden {
+		t.Fatalf("Assistent im Vormonat: %d %s", rec.Code, rec.Body.String())
 	}
 
 	_, err := z.e.pool.Exec(context.Background(), `UPDATE users SET manager_id = $2::uuid WHERE id = $1::uuid`, z.berta, z.anna)

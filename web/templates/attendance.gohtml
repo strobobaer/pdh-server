@@ -18,7 +18,7 @@ details.at-more summary{cursor:pointer;color:var(--muted);font-size:12px}
     <label>Bis <input class="form-input" type="date" name="bis" value="{{.To}}"></label>
     <select name="person" class="form-input" aria-label="Person"><option value="">Alle Personen</option>{{$p := .Person}}{{range .People}}<option value="{{.ID}}"{{if eq .ID $p}} selected{{end}}>{{.Name}}</option>{{end}}</select>
     <button class="btn btn-small" type="submit">Anzeigen</button>
-    <a class="btn btn-small" href="/attendance/export.csv?von={{.From}}&amp;bis={{.To}}&amp;person={{.Person}}"><i class="ti ti-download"></i> CSV</a>
+    {{if .CSV}}<a class="btn btn-small" href="/attendance/export.csv?von={{.From}}&amp;bis={{.To}}&amp;person={{.Person}}"><i class="ti ti-download"></i> CSV</a>{{end}}
   </form>
 </div>
 {{if .Notice}}<div class="card" role="status" style="margin-bottom:12px">{{.Notice}}</div>{{end}}

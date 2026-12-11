@@ -197,6 +197,10 @@ func (h *Handler) apiTimeDeleteOther(r *http.Request, id string) (status int, er
 	if !ok {
 		return http.StatusNotFound, timetracking.ErrEntryNotFound
 	}
+	// Archiv: Vorgesetzte ohne „Zeiten aller sehen“ löschen dort nur in der Oberfläche (mit Grund)
+	if cur.RefID != "" && zeitTargetKind(cur.RefType) == "" && !h.hasPerm(req, "timetracking.view_all") && h.recordArchived(r.Context(), cur.RefType, cur.RefID) {
+		return http.StatusLocked, errors.New("Archiviert – bitte in der Oberfläche mit Grund löschen.")
+	}
 	var gone bool
 	tw := h.timeWriter()
 	err = tw.InTx(r.Context(), func(tx pgx.Tx) error {

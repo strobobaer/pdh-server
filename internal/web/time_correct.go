@@ -25,6 +25,8 @@ func correctMonthStart() time.Time {
 
 const msgOwnTimeMonth = "Eigene Zeiten lassen sich nur im laufenden Monat ändern. Ältere korrigiert die vorgesetzte Person oder die Verwaltung."
 
+const msgOtherTimeMonth = "Zeiten vor dem laufenden Monat trägt für andere nur die vorgesetzte Person oder die Verwaltung nach."
+
 // isSupervisorOf: Ist die angemeldete Person vorgesetzt (auch mittelbar)?
 func (h *Handler) isSupervisorOf(r *http.Request, target string) bool {
 	u := getUser(r)
