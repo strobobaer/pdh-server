@@ -54,6 +54,11 @@ func TestRememberDevice(t *testing.T) {
 		t.Fatal("nach dem Entsperren nicht angemeldet")
 	}
 
+	// für Auto-Logout: nur das eigene, vorhandene Gerät zählt
+	if !h.deviceRemembered(saverHTTP("GET", "/", "", c), uid) || h.deviceRemembered(saverHTTP("GET", "/", "", c), "x") || h.deviceRemembered(saverHTTP("GET", "/", ""), uid) {
+		t.Fatal("deviceRemembered")
+	}
+
 	// Abmelden vergisst das Gerät, auch für eine Kopie des Cookies
 	h.forgetDevice(httptest.NewRecorder(), saverHTTP("GET", "/logout", "", c))
 	if ok, _ := restore(c); ok {

@@ -104,6 +104,28 @@ func (h *Handler) forgetDevice(w http.ResponseWriter, r *http.Request) {
 	clearRememberCookie(w, r)
 }
 
+// deviceRemembered: ist dieses Gerät für uid gemerkt? Datenbank nur, wenn das Cookie zu uid passt.
+func (h *Handler) deviceRemembered(r *http.Request, uid string) bool {
+	v := rememberValue(r)
+	if owner, _, _ := strings.Cut(v, "."); v == "" || owner != uid || h.db == nil {
+		return false
+	}
+	var ok bool
+	err := h.db.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM login_devices WHERE token_hash = $1 AND user_id = $2::uuid AND expires_at > now())`,
+		rememberHash(v), uid).Scan(&ok)
+	return err == nil && ok
+}
+
+// resumeOwnDevice: nach einer neuen echten Anmeldung (Karte, Nextcloud) meldet das eigene gemerkte Gerät wieder an.
+func (h *Handler) resumeOwnDevice(r *http.Request, uid string) {
+	if owner, _, _ := strings.Cut(rememberValue(r), "."); owner != uid {
+		return
+	}
+	if err := h.pauseDevice(r, false); err != nil {
+		log.Warn().Err(err).Str("bereich", "auth").Msg("gerät: bleibt angehalten")
+	}
+}
+
 // pauseDevice: solange der Bildschirmschoner läuft, meldet das gemerkte Gerät niemanden von selbst an.
 func (h *Handler) pauseDevice(r *http.Request, paused bool) error {
 	v := rememberValue(r)

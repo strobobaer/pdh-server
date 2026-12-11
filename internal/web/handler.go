@@ -2001,6 +2001,9 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		}
 	}
 	b.Saver = h.saverBootFor(r, &b) // nach Seite, Systembenutzer und Kurzsitzung; Datenbank nur über den Zwischenspeicher
+	if h.deviceRemembered(r, u.ID) {
+		b.IdleTimeoutMinutes = 0 // wer angemeldet bleiben will, wird nicht nach Leerlauf abgemeldet
+	}
 	return b
 }
 
@@ -3027,6 +3030,7 @@ func (h *Handler) LoginRFIDWeb(w http.ResponseWriter, r *http.Request) {
 	setSessionCookie(w, r, &http.Cookie{Value: token, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: user.ID, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	authLog(r, true, "rfid", "Karte "+maskUID(uid), user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "")
+	h.resumeOwnDevice(r, user.ID)
 	http.Redirect(w, r, h.afterLogin(r.Context(), user.ID, loginNext(r.FormValue("next"))), http.StatusFound)
 }
 
@@ -3253,8 +3257,11 @@ func (h *Handler) authMiddleware(next http.Handler) http.Handler {
 				h.renderDeviceError(w, http.StatusForbidden, msgDeviceLoginDenied)
 				return
 			}
+			if r.URL.Path == "/logout" {
+				h.forgetDevice(w, r) // Abmelden aus einem Fenster ohne Sitzung vergisst das Gerät trotzdem
+			}
 			// Gemerktes Gerät: neue Sitzung und dieselbe Seite noch einmal (remember_device.go)
-			if h.restoreRemembered(w, r, func(string) string { return r.URL.RequestURI() }) {
+			if h.restoreRemembered(w, r, func(string) string { return loginNext(r.URL.RequestURI()) }) {
 				return
 			}
 			// Cookie in jedem Fall loeschen - auch wenn das JWT selbst noch
