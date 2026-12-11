@@ -176,7 +176,10 @@ else initAttachmentGalleries();
 // danach läuft alles wie beim Auswählen (Verkleinern, Rechte, Hochladen). Auf der ganzen Seite
 // nur für Anhänge (uploadFiles); andere Felder nur in ihrer Karte oder ihrem Formular.
 (function(){
-  const AREA = '.card, form, dialog, .modal, label, .mt-item';
+  const AREA = '.card, form, dialog, .modal, label, .mt-item, .composer';
+  // Fenster über der Seite: ein Ablegen darin landet nie bei der Seite dahinter
+  const isOverlay = el => el.matches('dialog, [role=dialog], [aria-modal=true], .modal') ||
+    (el !== document.body && el !== document.documentElement && getComputedStyle(el).position === 'fixed' && el.offsetWidth >= innerWidth && el.offsetHeight >= innerHeight);
   const hasFiles = e => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
   const shown = i => !!i.parentElement && i.parentElement.getClientRects().length > 0;
   const purpose = i => [i.getAttribute('onchange'), i.dataset.mod, i.dataset.id, i.name, i.form ? [...document.forms].indexOf(i.form) : ''].join('|');
@@ -191,9 +194,11 @@ else initAttachmentGalleries();
   function find(from){
     for(let el = from; el; el = el.parentElement){
       if(el.closest && el.closest('[data-no-drop]')) return null;
-      const near = el !== document.body && el !== document.documentElement && !!el.closest(AREA);
-      const inputs = [...el.querySelectorAll('input[type=file]')].filter(i => !i.disabled && shown(i) && (near || isAttach(i)));
-      if(!inputs.length) continue;
+      const overlay = isOverlay(el);
+      const near = el !== document.body && el !== document.documentElement && (overlay || !!el.closest(AREA));
+      // data-no-drop am Feld selbst: Leser für Barcodes u. Ä., keine Ablage
+      const inputs = [...el.querySelectorAll('input[type=file]')].filter(i => !i.disabled && !i.hasAttribute('data-no-drop') && shown(i) && (near || isAttach(i)));
+      if(!inputs.length) { if(overlay) return null; continue; }
       if(new Set(inputs.map(purpose)).size > 1) return null;
       const use = inputs.filter(i => !i.hasAttribute('capture'));
       return {zone: el === document.documentElement ? document.body : el, inputs: use.length ? use : inputs};
@@ -208,8 +213,15 @@ else initAttachmentGalleries();
     if(zone) zone.classList.add('pdh-drop-over');
   }
   const start = e => e.target.nodeType === 1 ? e.target : e.target.parentElement;
+  // Ziehen innerhalb der Seite (z. B. ein Vorschaubild) meldet auch „Files“ – nie erneut hochladen
+  let own = false;
+  document.addEventListener('dragstart', () => { own = true; }, true);
+  document.addEventListener('dragend', () => { own = false; }, true);
+  document.addEventListener('drop', () => { setTimeout(() => { own = false; }); }, true);
+  // abgebrochenes Ziehen ohne dragend (Quelle neu gezeichnet): der nächste Zeigerdruck gibt frei
+  document.addEventListener('pointerdown', () => { own = false; }, true);
   document.addEventListener('dragover', e => {
-    if(e.defaultPrevented || !hasFiles(e)) { mark(null); return; }
+    if(own || e.defaultPrevented || !hasFiles(e)) { mark(null); return; }
     const hit = find(start(e));
     // ohne Ziel nicht die Datei anstelle der Seite öffnen, solange es hier Dateifelder gibt
     if(!hit && !document.querySelector('input[type=file]')) return;
@@ -221,7 +233,7 @@ else initAttachmentGalleries();
   document.addEventListener('dragend', () => mark(null));
   document.addEventListener('drop', e => {
     mark(null);
-    if(e.defaultPrevented || !hasFiles(e)) return;
+    if(own || e.defaultPrevented || !hasFiles(e)) return;
     const hit = find(start(e));
     if(!hit) { if(document.querySelector('input[type=file]')) e.preventDefault(); return; }
     e.preventDefault();
