@@ -963,7 +963,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
         <b>Pflicht</b> (✱) heißt: ohne diesen Punkt kein Abschluss.</li>
       <li><b>Dienst verlinken</b> (wenn es unter <b>Dienste</b> Einträge gibt): unter dem Punkt einen Dienst wählen, z. B. das Grafana-Dashboard, aus dem der Messwert abgelesen wird. Im Fertigstellen-Assistenten steht dann beim Punkt ein Knopf mit dem Namen des Dienstes; er öffnet in einem neuen Fenster, der Assistent bleibt stehen. Den Knopf sieht nur, wer den Dienst sehen darf. Über <b>+</b> neben der Auswahl legst du als Dienste-Administrator einen neuen Dienst an (danach die Seite neu laden).</li>
       <li>Mit <i class="ti ti-photo-plus"></i> <b>Bild</b> Fotos oder Skizzen zur <b>Darstellung</b> hinterlegen (z. B. wo der Messpunkt sitzt). Sie erscheinen bei der Durchführung über dem Eingabefeld.</li>
-      <li>Die Reihenfolge der Punkte lässt sich ändern. Eine Checkliste kann in mehreren Plänen stecken.</li>
+      <li><b>Gruppen (Baum):</b> im Feld <b>Gruppe</b> einen Namen eintragen, z. B. „Antrieb“. Mit Schrägstrich entsteht eine Untergruppe: „Antrieb / Motor“ (bis zu 5 Ebenen). Gruppen und Checklisten sind zunächst zugeklappt – ein Klick öffnet sie. Beim Abhaken zeigt die Übersicht denselben Baum; aufgeklappt ist, wo noch ein Pflichtpunkt fehlt.</li>
+      <li>Die Reihenfolge der Punkte lässt sich innerhalb ihrer Gruppe ändern. Eine Checkliste kann in mehreren Plänen stecken.</li>
     </ol></div>
   <p>Die <b>Maßnahmen</b> einer Wartung stehen jetzt immer im Reiter <b>Übersicht</b> – auch vor dem Abschließen, dort nur zum Lesen. Eingetragen werden sie weiter beim Abschließen. Sortieren geht wie in <a href="#sort">Listen sortieren</a> beschrieben.</p>
   {{template "hb-shots" (dict "Ref" (index $s "maintenance") "Can" $can)}}

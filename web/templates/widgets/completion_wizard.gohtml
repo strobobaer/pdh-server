@@ -94,6 +94,9 @@ html.pdh-vv .cw-overlay{bottom:auto;top:var(--pdh-vv-top,0px);height:var(--pdh-v
 .cw-ck-state{font-size:12px;font-weight:600}.cw-ck-state.ok{color:var(--green)}.cw-ck-state.bad{color:var(--red)}
 .cw-ck-sum button{display:flex;gap:10px;align-items:center;width:100%;text-align:left;padding:8px 10px;border:0;border-bottom:1px solid var(--border);background:none;color:var(--text);font-size:12.5px;cursor:pointer;font-family:var(--font)}
 .cw-ck-sum button:last-child{border-bottom:0}
+.cw-ck-grp>summary{cursor:pointer;padding:8px 10px;font-size:12.5px;font-weight:600;border-bottom:1px solid var(--border)}
+.cw-ck-grp>summary small{color:var(--muted);font-weight:400;margin-left:6px}
+.cw-ck-grp>div{margin-left:14px;border-left:2px solid var(--border)}
 .cw-ck-sum .v{margin-left:auto;color:var(--muted);max-width:50%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-width:760px){
   .cw-overlay{padding:0}
@@ -559,6 +562,34 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
       $('cw').classList.add('open'); show(-1); msg('ok', F({{t "Störung zu „%s“ gemeldet – weiter im Rundgang."}}, c.station_name));
     }});
   };
+  // Übersicht als Baum: je Station/Checkliste die Gruppen, zugeklappt – offen ist nur,
+  // wo noch ein Pflichtpunkt fehlt.
+  function ckTree(items){
+    const path = c => c.group_path ? c.group_path.split(' / ') : [];
+    const inGroup = (c, sect, p) => ckGroup(c) === sect && p.every((x, n) => path(c)[n] === x);
+    const row = (c, k) => '<button type="button" data-ck="' + k + '"><i class="ti ti-' + (ckFilled(c) ? 'circle-check' : c.required ? 'alert-circle' : 'circle-dashed') + '" style="color:var(--' + (ckFilled(c) ? 'green' : c.required ? 'red' : 'muted') + ')"></i><span>' + (k + 1) + '. ' + esc(c.label) + '</span><span class="v">' + ckValue(c) + ((c.doc_images || []).length ? ' <i class="ti ti-photo"></i>' : '') + '</span></button>';
+    let html = '', sect = null, open = [];
+    const close = to => { while(open.length > to){ html += '</div></details>'; open.pop(); } };
+    items.forEach((c, k) => {
+      const s = ckGroup(c), p = path(c);
+      if(s !== sect){
+        close(0); sect = s;
+        html += '<div class="grp">' + (c.station_name ? '<i class="ti ti-map-pin"></i> ' : '') + esc(s) + '</div>';
+      }
+      let same = 0;
+      while(same < open.length && same < p.length && open[same] === p[same]) same++;
+      close(same);
+      for(let n = same; n < p.length; n++){
+        const all = items.filter(x => inGroup(x, s, p.slice(0, n + 1)));
+        const missing = all.some(x => x.required && !ckFilled(x));
+        html += '<details class="cw-ck-grp"' + (missing ? ' open' : '') + '><summary><i class="ti ti-folder" aria-hidden="true"></i> ' + esc(p[n]) + '<small>' + all.filter(ckFilled).length + ' / ' + all.length + '</small></summary><div>';
+        open.push(p[n]);
+      }
+      html += row(c, k);
+    });
+    close(0);
+    return html;
+  }
   function ckRender(){
     const box = $('cw-ck'), ck = S.ck; if(!ck) return;
     const n = ck.items.length, filled = ck.items.filter(ckFilled).length;
@@ -575,7 +606,8 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
       const stations = ckStations(ck.items), sn = stations.indexOf(c.station_infra_id);
       if(c.station_name) html += '<div class="cw-ck-station"><i class="ti ti-map-pin"></i><div><small>' + esc(F({{t "Station %d von %d"}}, sn + 1, stations.length)) + '</small><b>' + esc(c.station_name) + '</b></div>'
         + (!S.token && typeof pdhCreate === 'function' ? '<button type="button" class="cw-ck-defect" onclick="cwReportDefect()"><i class="ti {{kindIcon "fault"}}"></i>' + {{t "Mangel melden"}} + '</button>' : '') + '</div>';
-      html += (c.checklist_name ? '<div class="cw-ck-list"><i class="ti ti-list-check"></i>' + esc(c.checklist_name) + '</div>' : '')
+      const path = [c.checklist_name].concat(c.group_path ? c.group_path.split(' / ') : []).filter(Boolean).join(' › ');
+      html += (path ? '<div class="cw-ck-list"><i class="ti ti-list-check"></i>' + esc(path) + '</div>' : '')
         + '<div class="cw-ck-item"><div class="lbl">' + (c.required ? '<span style="color:var(--red)" title="' + {{t "Pflichtpunkt"}} + '">✱</span> ' : '') + esc(c.label) + '</div>'
         + (c.description ? '<div class="desc">' + esc(c.description) + '</div>' : '') + ckSpec(c)
         + (imgs ? '<div class="cw-ck-imgs">' + imgs + '</div>' : '') + ckService(c) + '<div class="cw-ck-in">' + input + '</div>'
@@ -585,8 +617,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
         + '<div class="cw-ck-docs">' + docs + '<label class="cw-ck-photo" data-needs-camera title="' + {{t "Foto aufnehmen oder auswählen"}} + '"><i class="ti ti-camera-plus"></i><span>' + {{t "Foto"}} + '</span><input type="file" accept="image/*" capture="environment" multiple hidden onchange="cwCkPhoto(this)"></label><label class="cw-ck-photo" title="' + {{t "Bild wählen"}} + '"><i class="ti ti-photo-plus"></i><span>' + {{t "Bild wählen"}} + '</span><input type="file" accept="image/*" multiple hidden onchange="cwCkPhoto(this)"></label></div></div>';
     } else {
       html += '<p class="hint" style="margin:0 0 8px">' + {{t "Alle Punkte durchgegangen – zum Ändern antippen."}} + '</p><div class="cw-list cw-ck-sum">'
-        + ck.items.map((c, k) => (k === 0 || ckGroup(c) !== ckGroup(ck.items[k - 1]) ? '<div class="grp">' + (c.station_name ? '<i class="ti ti-map-pin"></i> ' : '') + esc(ckGroup(c)) + '</div>' : '')
-          + '<button type="button" data-ck="' + k + '"><i class="ti ti-' + (ckFilled(c) ? 'circle-check' : c.required ? 'alert-circle' : 'circle-dashed') + '" style="color:var(--' + (ckFilled(c) ? 'green' : c.required ? 'red' : 'muted') + ')"></i><span>' + (k + 1) + '. ' + esc(c.label) + '</span><span class="v">' + ckValue(c) + ((c.doc_images || []).length ? ' <i class="ti ti-photo"></i>' : '') + '</span></button>').join('') + '</div>';
+        + ckTree(ck.items) + '</div>';
     }
     box.innerHTML = html;
     ckState();

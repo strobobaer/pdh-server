@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.165] – 2026-12-11
+
+### Neu
+
+- Checklisten lassen sich als einklappbarer Baum aufbauen: Punkte bekommen eine Gruppe, mit „/“ auch Untergruppen, und beim Abhaken zeigt die Übersicht denselben Baum.
+
+### Geändert
+
+- Im Reiter Checklisten sind die Checklisten zunächst zugeklappt; „nach oben“ und „nach unten“ verschieben einen Punkt innerhalb seiner Gruppe.
+
 ## [0.82.164] – 2026-12-11
 
 ### Neu
