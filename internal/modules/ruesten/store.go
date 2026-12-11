@@ -52,7 +52,7 @@ func isUnique(err error) bool {
 
 func isFKViolation(err error) bool {
 	var pe *pgconn.PgError
-	return errors.As(err, &pe) && pe.Code == "23503"
+	return errors.As(err, &pe) && (pe.Code == "23503" || pe.Code == "23001") // 23001: RESTRICT ab PostgreSQL 18
 }
 
 // history schreibt einen Eintrag in den Verlauf der Rüstzeit.

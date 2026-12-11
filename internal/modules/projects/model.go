@@ -220,7 +220,7 @@ var ErrHasConstruction = errors.New("Das Projekt hat Anlagen im Bau – erst den
 func (r *Repository) Delete(ctx context.Context, id string) error {
 	_, err := r.db.Exec(ctx, `DELETE FROM projects WHERE id=$1`, id)
 	var pe *pgconn.PgError
-	if errors.As(err, &pe) && pe.Code == "23503" && pe.ConstraintName == "infrastructure_construction_project_id_fkey" {
+	if errors.As(err, &pe) && (pe.Code == "23503" || pe.Code == "23001") && pe.ConstraintName == "infrastructure_construction_project_id_fkey" {
 		return ErrHasConstruction
 	}
 	return err

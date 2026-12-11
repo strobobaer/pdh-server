@@ -65,6 +65,9 @@ func snmpUserText(err error) (text string, ok bool) {
 func snmpPgCode(err error) string {
 	var pe *pgconn.PgError
 	if errors.As(err, &pe) {
+		if pe.Code == "23001" { // RESTRICT ab PostgreSQL 18: wie 23503 „noch benutzt“
+			return "23503"
+		}
 		return pe.Code
 	}
 	return ""
