@@ -518,6 +518,19 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     if(c.item_type === 'checkbox'){ const cb = $('cw-ck-done'); if(cb){ c.done = cb.checked; c.value = cb.checked ? 'erledigt' : ''; } }
     else { const v = $('cw-ck-val'); if(v){ c.value = v.value.trim(); c.done = c.value !== ''; } }
   }
+  // Verweis auf einen Dienst (Bereich Dienste): nur, wenn die Person den Dienst sehen darf.
+  // Öffnet in neuem Fenster, der Assistent bleibt stehen.
+  let ckSvcList = null;
+  function ckService(c){
+    if(!c.service_id) return '';
+    if(ckSvcList === null){
+      ckSvcList = [];
+      api('/dienste/liste').then(r => r.ok ? r.json() : null).then(d => { if(d && d.services && d.services.length){ ckSvcList = d.services; if(S && S.ck) { ckRead(); ckRender(); } } }).catch(() => { ckSvcList = null; });
+      return '';
+    }
+    const s = ckSvcList.find(x => x.id === c.service_id);
+    return s ? '<a class="btn btn-small cw-ck-svc" href="' + esc(s.href) + '" target="_blank" rel="noopener"><i class="ti ti-external-link"></i> ' + esc(s.name) + '</a>' : '';
+  }
   function ckSpec(c){
     if(c.item_type !== 'number') return '';
     const u = c.unit ? ' ' + esc(c.unit) : '', p = [];
@@ -572,7 +585,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
       html += (c.checklist_name ? '<div class="cw-ck-list"><i class="ti ti-list-check"></i>' + esc(c.checklist_name) + '</div>' : '')
         + '<div class="cw-ck-item"><div class="lbl">' + (c.required ? '<span style="color:var(--red)" title="' + {{t "Pflichtpunkt"}} + '">✱</span> ' : '') + esc(c.label) + '</div>'
         + (c.description ? '<div class="desc">' + esc(c.description) + '</div>' : '') + ckSpec(c)
-        + (imgs ? '<div class="cw-ck-imgs">' + imgs + '</div>' : '') + '<div class="cw-ck-in">' + input + '</div>'
+        + (imgs ? '<div class="cw-ck-imgs">' + imgs + '</div>' : '') + ckService(c) + '<div class="cw-ck-in">' + input + '</div>'
         + (c.conflict ? '<div class="cw-ck-conflict" role="alert"><p><i class="ti ti-alert-triangle"></i><span>' + esc(c.conflict.text) + '</span></p><div>'
           + '<button type="button" class="btn btn-small" onclick="cwCkTake()">' + {{t "Übernehmen"}} + '</button>'
           + '<button type="button" class="btn btn-small btn-primary" onclick="cwCkMine()">' + {{t "Meinen Wert speichern"}} + '</button></div></div>' : '')

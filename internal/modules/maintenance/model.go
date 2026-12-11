@@ -184,6 +184,7 @@ type ChecklistTemplateItem struct {
 	MinValue    *float64         `json:"min_value"`
 	MaxValue    *float64         `json:"max_value"`
 	Images      []ChecklistImage `json:"images"`
+	ServiceID   string           `json:"service_id,omitempty"` // verlinkter Dienst (Bereich Dienste)
 }
 
 // PlanChecklist: Checkliste am Plan mit eigenem Takt.
@@ -210,6 +211,7 @@ type TaskStep struct {
 	PlanChecklistID string           `json:"plan_checklist_id,omitempty"`
 	TemplateID      string           `json:"template_id,omitempty"`
 	TemplateItemID  string           `json:"template_item_id,omitempty"`
+	ServiceID       string           `json:"service_id,omitempty"` // Dienst-Verweis des Vorlagen-Punkts
 	ChecklistName   string           `json:"checklist_name"`
 	StationInfraID  string           `json:"station_infra_id,omitempty"` // Rundgang: Anlage der Station
 	StationName     string           `json:"station_name,omitempty"`
@@ -372,4 +374,5 @@ type ChecklistItemInput struct {
 	TargetValue *float64 `json:"target_value"`
 	MinValue    *float64 `json:"min_value"`
 	MaxValue    *float64 `json:"max_value"`
+	ServiceID   string   `json:"service_id"` // leer = kein Dienst
 }

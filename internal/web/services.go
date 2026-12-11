@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
@@ -232,6 +233,33 @@ func (h *Handler) ServicesPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	h.render(w, "services", d)
+}
+
+// ServicesListJSON: GET /dienste/liste – die Dienste, die die Person sieht (Recht und Rolle),
+// für Verweise in Checklisten. href: im PDH-Rahmen, sonst die Adresse des Dienstes.
+func (h *Handler) ServicesListJSON(w http.ResponseWriter, r *http.Request) {
+	list, ok := h.visibleServices(r)
+	if !ok {
+		http.Error(w, "Dienste sind gerade nicht lesbar", http.StatusServiceUnavailable)
+		return
+	}
+	type item struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+		Icon string `json:"icon"`
+		Href string `json:"href"`
+	}
+	out := []item{}
+	for _, s := range list {
+		href := s.URL
+		if s.Embed && !sameHost(s.URL, r.Host) {
+			href = "/dienste/" + s.ID
+		}
+		out = append(out, item{ID: s.ID, Name: s.Name, Icon: s.Icon, Href: href})
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(map[string]any{"services": out, "can_admin": h.hasPerm(r, permServicesAdmin)})
 }
 
 // ServicePage: GET /dienste/{id} – ein Dienst im Mittelrahmen.

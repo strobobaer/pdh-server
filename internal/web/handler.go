@@ -679,6 +679,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/quickstart", h.QuickstartPage)          // Schnellstart je Bereich auswählen (quickstart.go)
 	r.Get("/dienste", h.ServicesPage)               // Dienste im Mittelrahmen (services.go)
 	r.Get("/dienste/{id}", h.ServicePage)
+	r.Get("/dienste/liste", h.ServicesListJSON) // Auswahl und Links in Checklisten
 	r.Get("/admin/dienste", h.ServicesAdminPage)
 	r.Post("/admin/dienste", h.ServicesSaveWeb)
 	r.Post("/admin/dienste/{id}/delete", h.ServicesDeleteWeb)

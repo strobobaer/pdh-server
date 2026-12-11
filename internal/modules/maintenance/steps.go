@@ -123,7 +123,7 @@ func (r *Repository) deleteTemplate(ctx context.Context, id string) error {
 // TemplateItems: Punkte einer Checkliste samt Bildern zur Darstellung.
 func (r *Repository) TemplateItems(ctx context.Context, templateID string) ([]*ChecklistTemplateItem, error) {
 	rows, err := r.db.Query(ctx, `SELECT id::text, template_id::text, label, description, item_type, required, sort_order,
-			unit, target_value::float8, min_value::float8, max_value::float8
+			unit, target_value::float8, min_value::float8, max_value::float8, COALESCE(service_id::text,'')
 		FROM maintenance_checklist_template_items WHERE template_id=$1::uuid AND active ORDER BY sort_order, label`, templateID)
 	if err != nil {
 		return nil, err
@@ -134,7 +134,7 @@ func (r *Repository) TemplateItems(ctx context.Context, templateID string) ([]*C
 	for rows.Next() {
 		it := &ChecklistTemplateItem{}
 		if err := rows.Scan(&it.ID, &it.TemplateID, &it.Label, &it.Description, &it.ItemType, &it.Required, &it.SortOrder,
-			&it.Unit, &it.TargetValue, &it.MinValue, &it.MaxValue); err != nil {
+			&it.Unit, &it.TargetValue, &it.MinValue, &it.MaxValue, &it.ServiceID); err != nil {
 			return nil, err
 		}
 		out = append(out, it)
@@ -165,6 +165,9 @@ func normalizeItem(in *ChecklistItemInput) error {
 	if in.ItemType != "number" {
 		in.Unit, in.TargetValue, in.MinValue, in.MaxValue = "", nil, nil, nil
 	}
+	if in.ServiceID = strings.TrimSpace(in.ServiceID); in.ServiceID != "" && !uuidRe.MatchString(in.ServiceID) {
+		return inputErr("Unbekannter Dienst")
+	}
 	in.Unit = strings.TrimSpace(in.Unit)
 	if len([]rune(in.Unit)) > 20 {
 		return inputErr("Einheit höchstens 20 Zeichen")
@@ -184,9 +187,9 @@ func (r *Repository) AddTemplateItem(ctx context.Context, templateID string, in 
 	}
 	var id string
 	err := r.db.QueryRow(ctx, `INSERT INTO maintenance_checklist_template_items
-			(template_id, label, description, item_type, required, sort_order, unit, target_value, min_value, max_value)
-		VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id::text`,
-		templateID, in.Label, in.Description, in.ItemType, in.Required, in.SortOrder, in.Unit, in.TargetValue, in.MinValue, in.MaxValue).Scan(&id)
+			(template_id, label, description, item_type, required, sort_order, unit, target_value, min_value, max_value, service_id)
+		VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, (SELECT id FROM ui_services WHERE id = NULLIF($11,'')::uuid)) RETURNING id::text`,
+		templateID, in.Label, in.Description, in.ItemType, in.Required, in.SortOrder, in.Unit, in.TargetValue, in.MinValue, in.MaxValue, in.ServiceID).Scan(&id)
 	return id, err
 }
 
@@ -195,8 +198,8 @@ func (r *Repository) UpdateTemplateItem(ctx context.Context, itemID string, in *
 		return err
 	}
 	_, err := r.db.Exec(ctx, `UPDATE maintenance_checklist_template_items SET label=$2, description=$3, item_type=$4, required=$5,
-			sort_order=CASE WHEN $6 > 0 THEN $6 ELSE sort_order END, unit=$7, target_value=$8, min_value=$9, max_value=$10
-		WHERE id=$1::uuid`, itemID, in.Label, in.Description, in.ItemType, in.Required, in.SortOrder, in.Unit, in.TargetValue, in.MinValue, in.MaxValue)
+			sort_order=CASE WHEN $6 > 0 THEN $6 ELSE sort_order END, unit=$7, target_value=$8, min_value=$9, max_value=$10, service_id=(SELECT id FROM ui_services WHERE id = NULLIF($11,'')::uuid)
+		WHERE id=$1::uuid`, itemID, in.Label, in.Description, in.ItemType, in.Required, in.SortOrder, in.Unit, in.TargetValue, in.MinValue, in.MaxValue, in.ServiceID)
 	return err
 }
 
@@ -214,6 +217,38 @@ func (r *Repository) ReorderTemplateItems(ctx context.Context, templateID string
 		}
 	}
 	return nil
+}
+
+// stepServicesQ: Dienst-Verweis der Vorlagen-Punkte an die Schritte hängen (gilt wie die
+// Bilder zur Darstellung immer im Stand der Vorlage).
+func stepServicesQ(ctx context.Context, q rowsQuerier, steps []*TaskStep) error {
+	var ids []string
+	for _, s := range steps {
+		if s.TemplateItemID != "" {
+			ids = append(ids, s.TemplateItemID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := q.Query(ctx, `SELECT id::text, service_id::text FROM maintenance_checklist_template_items
+		WHERE id = ANY($1::uuid[]) AND service_id IS NOT NULL`, ids)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	svc := map[string]string{}
+	for rows.Next() {
+		var item, id string
+		if err := rows.Scan(&item, &id); err != nil {
+			return err
+		}
+		svc[item] = id
+	}
+	for _, s := range steps {
+		s.ServiceID = svc[s.TemplateItemID]
+	}
+	return rows.Err()
 }
 
 // ── Schritte am Auftrag ──────────────────────────────────────
@@ -360,6 +395,9 @@ func (r *Repository) stepsQ(ctx context.Context, q rowsQuerier, taskID string) (
 		s.RefImages = nonNil(refs[s.TemplateItemID])
 		s.DocImages = nonNil(docs[s.ID])
 	}
+	if err := stepServicesQ(ctx, q, out); err != nil {
+		return nil, err
+	}
 	return out, nil
 }
 
@@ -487,6 +525,9 @@ func applyWanted(ctx context.Context, q rowsQuerier, taskID string, rows []*Task
 	}
 	for _, s := range added {
 		s.RefImages = nonNil(refs[s.TemplateItemID])
+	}
+	if err := stepServicesQ(ctx, q, added); err != nil {
+		return nil, err
 	}
 	out = append(out, added...)
 	// Zusatz-Checklisten rücken blockweise hinter den letzten Plan-Block (wie EnsureStepsTx)
