@@ -396,6 +396,8 @@ html.pdh-embedded .fbar{display:none}
   .ribbon:not(.ribbon-text) .ribbon-items > .ribbon-form > .ribbon-item,
   .ribbon:not(.ribbon-text) .ribbon-items > .ribbon-dd > .ribbon-ddbtn{min-width:44px}
   .ribbon:not(.ribbon-text) .ribbon-glabel{display:none}
+  /* der Menüpfeil hängt sonst am ausgeblendeten Text */
+  .ribbon:not(.ribbon-text) .ribbon-items > .ribbon-dd > .ribbon-ddbtn::after{content:"";display:inline-block;border:4px solid transparent;border-top-color:currentColor;border-bottom:0}
 }
 .ribbon-item[aria-pressed="true"]{background:var(--fill-hover);box-shadow:inset 0 -2px 0 var(--accent)}
 

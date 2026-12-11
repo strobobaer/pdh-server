@@ -197,7 +197,7 @@ func ribbonFor(b *BaseData) []ribbonTab {
 		for _, k := range []string{"core", "serverconfig", "backup"} {
 			if d, ok := navDefByKey(k); ok && d.show(b) {
 				it := navItemFor(b, d)
-				upd = append(upd, ribbonItem{Key: "upd-" + k, Label: it.Label, Icon: "ti-refresh", Href: it.Href})
+				upd = append(upd, ribbonItem{Key: "upd-" + k, Label: it.Label, Icon: it.Icon, Href: it.Href})
 			}
 		}
 		if len(upd) > 0 {

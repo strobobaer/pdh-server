@@ -113,6 +113,7 @@ func sanitizeAreaPrefs(p uiAreaPrefs) uiAreaPrefs {
 			out.Favorites = append(out.Favorites, k)
 		}
 	}
+	out.RibbonText = p.RibbonText
 	out.Quick = sanitizeQuick(p.Quick)
 	if p.Tree == workTreeModeFull || p.Tree == workTreeModePlant {
 		out.Tree = p.Tree

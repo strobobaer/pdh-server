@@ -218,6 +218,14 @@
     if (on && $('[data-ribbon-action="tree-edit"]')) treeEdit(true);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', treeEditRestore); else treeEditRestore();
+  // Nur Symbole: auch eine graue Taste nennt beim Darüberfahren ihren Namen, nicht nur den Grund
+  function nameGrey(e) {
+    var b = e.target.closest && e.target.closest('.ribbon:not(.ribbon-text) .ribbon-item[aria-disabled="true"]');
+    var sp = b && $('span', b), name = sp ? sp.textContent.trim() : '';
+    if (name && b.title && b.title.indexOf(name) !== 0) b.title = name + ' – ' + b.title;
+  }
+  document.addEventListener('mouseover', nameGrey);
+  document.addEventListener('focus', nameGrey, true); // Tastatur: Name auch bei Fokus
   window.pdhFrame.run = function (action, arg, el) { var f = ACTIONS[action]; if (f) f(arg, el); };
 
   // Formular-POST (Zeiterfassung, Firmenvorgaben): danach neu laden, Meldung über die Statusleiste
