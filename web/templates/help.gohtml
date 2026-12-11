@@ -2540,7 +2540,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-signature"></i> So richtest du E-Mail-Signaturen ein</b>
     <ol class="hb-steps">
       <li>Reiter <b>Signaturen</b> → <b>Neue Signatur</b>. Bei <b>Gilt für</b> eine Abteilung wählen oder „alle“ lassen.</li>
-      <li>Das HTML anpassen. Die Knöpfe fügen Platzhalter ein, z. B. <code>{Name}</code>, <code>{Position}</code>, <code>{Telefon}</code>, <code>{Mobil}</code>, <code>{E-Mail}</code>, <code>{Firma}</code>. Rechts siehst du die Vorschau für eine ausgewählte Person.</li>
+      <li>Die Signatur wie in Word gestalten: Schrift, Größe, fett, Farbe, Ausrichtung, Aufzählung, Trennlinie und Link über die Werkzeugleiste. <i class="ti ti-photo-plus"></i> lädt ein Bild hoch (PNG, JPG oder GIF bis 1 MB, z. B. das Logo), <i class="ti ti-world"></i> bindet ein Bild über seine Adresse ein. Hochgeladene Bilder sind ohne Anmeldung abrufbar – also nichts Vertrauliches –, und das PDH muss für die Empfänger erreichbar sein. Eingefügter Text kommt ohne Formatierung an. <i class="ti ti-code"></i> zeigt das HTML.</li>
+      <li>Die Knöpfe darunter fügen Platzhalter ein, z. B.<code>{Name}</code>, <code>{Position}</code>, <code>{Telefon}</code>, <code>{Mobil}</code>, <code>{E-Mail}</code>, <code>{Firma}</code>. Rechts siehst du die Vorschau für eine ausgewählte Person.</li>
       <li><b>Speichern</b>. Unten im Reiter zuerst <b>Werte nach Microsoft 365 übertragen</b>, dann <b>Exchange-Skript herunterladen</b>.</li>
       <li>Das Skript in PowerShell ausführen: <code>Connect-ExchangeOnline</code>, dann <code>.\pdh-signaturen.ps1</code>. Ab dann hängt Exchange die Signatur an jede ausgehende Mail.</li>
     </ol>
@@ -2552,7 +2553,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Vor dem Übertragen unter <b>Core-Einstellungen → Microsoft 365</b> einmal <b>Jetzt abgleichen</b>. Nur zugeordnete Personen werden übertragen.</li>
       <li>Personen, die aus einem lokalen Active Directory synchronisiert werden, kann PDH in Microsoft 365 nicht ändern. Diese Werte im lokalen AD pflegen.</li>
     </ul></div>
-  <p>Exchange erlaubt höchstens 5000 Zeichen je Signatur. Die Liste zeigt, wie viele eine Signatur braucht. Bilder wie das Logo nur als Link auf eine öffentlich erreichbare Adresse einbinden.</p>
+  <p>Exchange erlaubt höchstens 5000 Zeichen je Signatur. Die Liste zeigt, wie viele eine Signatur braucht. Bilder zählen nur mit ihrer Adresse, nicht mit ihrer Größe.</p>
   {{template "hb-shots" (dict "Ref" (index $s "templates") "Can" $can)}}
 </section>
 

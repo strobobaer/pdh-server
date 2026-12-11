@@ -22,6 +22,10 @@
 .m3-ph button{font-size:11px;padding:3px 8px;border:1px solid var(--border);border-radius:12px;background:var(--bg3);color:var(--text);cursor:pointer}
 .m3-edit{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .m3-edit textarea{font-family:monospace;font-size:12px;min-height:260px;width:100%}
+.m3-tools{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+.m3-tools select{width:auto}
+.m3-tools input[type=color]{width:34px;height:28px;padding:2px;border:1px solid var(--border);border-radius:var(--r-1);background:var(--bg2);cursor:pointer}
+#m3-wysiwyg{width:100%;height:280px;border:1px solid var(--border);border-radius:8px;background:Canvas;color-scheme:light}
 @media (max-width:900px){.m3-edit,.m3-form{grid-template-columns:1fr}}
 </style>
 
@@ -109,9 +113,32 @@
       </div>
       <div class="m3-edit">
         <div>
-          <label class="form-label">HTML der Signatur</label>
-          <div class="m3-ph">{{range .Fields}}<button type="button" onclick="m3Insert('{{"{"}}{{.Key}}{{"}"}}')">{{"{"}}{{.Key}}{{"}"}}</button>{{end}}</div>
-          <textarea name="html" id="m3-html" class="form-input" spellcheck="false"
+          <label class="form-label">Signatur</label>
+          <div id="m3-bar" role="toolbar" aria-label="Formatierung">
+            <div class="m3-tools">
+              <select id="m3-font" class="form-input" aria-label="Schriftart"><option value="">Schrift</option><option>Calibri</option><option>Arial</option><option>Verdana</option><option>Tahoma</option><option>Times New Roman</option><option>Georgia</option></select>
+              <select id="m3-size" class="form-input" aria-label="Schriftgröße"><option value="">Größe</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option><option>14</option><option>16</option><option>18</option><option>24</option></select>
+              <button type="button" class="btn btn-small" data-cmd="bold" title="Fett" aria-label="Fett"><i class="ti ti-bold"></i></button>
+              <button type="button" class="btn btn-small" data-cmd="italic" title="Kursiv" aria-label="Kursiv"><i class="ti ti-italic"></i></button>
+              <button type="button" class="btn btn-small" data-cmd="underline" title="Unterstrichen" aria-label="Unterstrichen"><i class="ti ti-underline"></i></button>
+              <input type="color" id="m3-color" title="Schriftfarbe" aria-label="Schriftfarbe">
+              <button type="button" class="btn btn-small" data-cmd="justifyLeft" title="Linksbündig" aria-label="Linksbündig"><i class="ti ti-align-left"></i></button>
+              <button type="button" class="btn btn-small" data-cmd="justifyCenter" title="Zentriert" aria-label="Zentriert"><i class="ti ti-align-center"></i></button>
+              <button type="button" class="btn btn-small" data-cmd="insertUnorderedList" title="Aufzählung" aria-label="Aufzählung"><i class="ti ti-list"></i></button>
+              <button type="button" class="btn btn-small" data-cmd="insertHorizontalRule" title="Trennlinie" aria-label="Trennlinie"><i class="ti ti-minus"></i></button>
+              <button type="button" class="btn btn-small" data-act="link" title="Link einfügen" aria-label="Link einfügen"><i class="ti ti-link"></i></button>
+              <button type="button" class="btn btn-small" data-act="imgfile" title="Bild hochladen" aria-label="Bild hochladen"><i class="ti ti-photo-plus"></i></button>
+              <button type="button" class="btn btn-small" data-act="imgurl" title="Bild per Adresse (https://…)" aria-label="Bild per Adresse"><i class="ti ti-world"></i></button>
+              <button type="button" class="btn btn-small" data-cmd="removeFormat" title="Formatierung entfernen" aria-label="Formatierung entfernen"><i class="ti ti-eraser"></i></button>
+              <button type="button" class="btn btn-small" data-cmd="undo" title="Rückgängig" aria-label="Rückgängig"><i class="ti ti-arrow-back-up"></i></button>
+              <button type="button" class="btn btn-small" data-act="source" aria-pressed="false" title="HTML anzeigen" aria-label="HTML anzeigen"><i class="ti ti-code"></i></button>
+              <input type="file" id="m3-img-file" accept="image/png,image/jpeg,image/gif" hidden>
+            </div>
+            <div class="m3-ph">{{range .Fields}}<button type="button" data-ph="{{"{"}}{{.Key}}{{"}"}}">{{"{"}}{{.Key}}{{"}"}}</button>{{end}}</div>
+            <div id="m3-img-msg" class="rec-sub" aria-live="polite"></div>
+          </div>
+          <iframe id="m3-wysiwyg" sandbox="allow-same-origin" title="Signatur bearbeiten"></iframe>
+          <textarea name="html" id="m3-html" class="form-input" spellcheck="false" aria-label="HTML der Signatur" hidden
             hx-post="/m365/signatures/preview" hx-trigger="keyup changed delay:600ms, m3change" hx-target="#m3-preview" hx-include="#m3-sig-form">{{.Edit.HTML}}</textarea>
           <label style="font-size:12px;display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" name="active" value="1" {{if .Edit.Active}}checked{{end}}> aktiv (wird ausgerollt)</label>
           <div style="display:flex;gap:6px;margin-top:10px"><button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button></div>
@@ -156,7 +183,7 @@
       <form method="post" action="/m365/signatures/push" style="margin:0" onsubmit="return confirm('Werte aus dem Benutzerstamm nach Microsoft 365 schreiben?')"><button class="btn" type="submit" {{if not .GraphReady}}disabled{{end}}><i class="ti ti-arrows-right-left"></i> Werte nach Microsoft 365 übertragen</button></form>
       <a class="btn btn-primary" href="/m365/signatures/script"><i class="ti ti-download"></i> Exchange-Skript herunterladen</a>
     </div>
-    <p class="rec-sub" style="margin-top:8px">Exchange hängt die Signatur beim Senden an jede Mail aus dem Unternehmen an – auch vom Handy. Im Entwurf ist sie nicht zu sehen. Antworten, in denen schon eine PDH-Signatur steht, bekommen keine zweite. Bilder nur als Link auf eine öffentliche Adresse (https://…).</p>
+    <p class="rec-sub" style="margin-top:8px">Exchange hängt die Signatur beim Senden an jede Mail aus dem Unternehmen an – auch vom Handy. Im Entwurf ist sie nicht zu sehen. Antworten, in denen schon eine PDH-Signatur steht, bekommen keine zweite. Bilder lädt der Empfänger von ihrer Adresse: Hochgeladene Bilder sind unter der öffentlichen PDH-Adresse erreichbar – dafür muss das PDH von außen erreichbar sein.</p>
   </div>
 </div>
 
@@ -191,14 +218,5 @@
 {{end}}
 
 {{define "scripts"}}
-<script>
-function m3Insert(ph){
-  const ta = document.getElementById('m3-html');
-  if(!ta) return;
-  const s = ta.selectionStart, e = ta.selectionEnd;
-  ta.value = ta.value.slice(0, s) + ph + ta.value.slice(e);
-  ta.focus(); ta.selectionStart = ta.selectionEnd = s + ph.length;
-  if(window.htmx) htmx.trigger(ta, 'm3change');
-}
-</script>
+{{if .Edit}}<script src="{{uiURL "pdh-signature.js"}}"></script>{{end}}
 {{end}}
