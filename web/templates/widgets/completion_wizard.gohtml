@@ -520,15 +520,8 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
   }
   // Verweis auf einen Dienst (Bereich Dienste): nur, wenn die Person den Dienst sehen darf.
   // Öffnet in neuem Fenster, der Assistent bleibt stehen.
-  let ckSvcList = null;
   function ckService(c){
-    if(!c.service_id) return '';
-    if(ckSvcList === null){
-      ckSvcList = [];
-      api('/dienste/liste').then(r => r.ok ? r.json() : null).then(d => { if(d && d.services && d.services.length){ ckSvcList = d.services; if(S && S.ck) { ckRead(); ckRender(); } } }).catch(() => { ckSvcList = null; });
-      return '';
-    }
-    const s = ckSvcList.find(x => x.id === c.service_id);
+    const s = c.service_id && S.info && S.info.services && S.info.services[c.service_id];
     return s ? '<a class="btn btn-small cw-ck-svc" href="' + esc(s.href) + '" target="_blank" rel="noopener"><i class="ti ti-external-link"></i> ' + esc(s.name) + '</a>' : '';
   }
   function ckSpec(c){

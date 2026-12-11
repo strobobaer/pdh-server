@@ -74,6 +74,8 @@ type completionInfo struct {
 	Colleagues                 []completionColleague `json:"colleagues"`
 	// Wartung: faellige Checklistenpunkte – der Assistent fragt sie als Erstes ab
 	Checklist []*maintenance.TaskStep `json:"checklist,omitempty"`
+	// Dienste, auf die Punkte verweisen und die die Person sehen darf (je Dienst-ID)
+	Services map[string]serviceLink `json:"services,omitempty"`
 	// Wartung: geplante Dauer laut Plan (Minuten) – Vorschlag im Schritt Zeit
 	DefaultMin int `json:"default_min,omitempty"`
 	// Verschieben auf dem Board (?target=…): Ziel-Spalte und ihr Name
@@ -235,6 +237,7 @@ func (h *Handler) CompletionInfoWeb(w http.ResponseWriter, r *http.Request) {
 		info.Checklist, _ = h.maint.Steps(ctx, id)
 		maintNeutralSteps(info.Checklist, h.constructionSight(r), tr(h.requestLang(r), constructionNeutralName))
 		info.DefaultMin = h.maint.Repo().PlannedMinutes(ctx, id)
+		info.Services = h.stepServiceLinks(r, info.Checklist)
 	}
 	completionJSON(w, http.StatusOK, map[string]any{"success": true, "data": info})
 }
