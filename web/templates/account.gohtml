@@ -34,6 +34,17 @@
   </form>
 </div>
 
+<div class="card" style="max-width:680px;margin-bottom:14px" id="account-devices">
+  <div class="card-title"><i class="ti ti-devices"></i> {{t "Angemeldete Geräte"}}</div>
+  <p style="font-size:13px;color:var(--muted);margin-bottom:8px">{{t "Geräte, auf denen du bei der Anmeldung „angemeldet bleiben“ gewählt hast. Entfernst du eines, muss man sich dort wieder anmelden, spätestens nach Ende der laufenden Sitzung."}}</p>
+  {{range .Devices}}<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--border)">
+    <div style="flex:1;min-width:180px"><b>{{if .Label}}{{.Label}}{{else}}{{t "Unbekanntes Gerät"}}{{end}}</b>{{if .Current}} · {{t "dieses Gerät"}}{{end}}
+      <div style="font-size:12px;color:var(--muted)">{{t "zuletzt genutzt"}} {{.Used}} · {{t "gemerkt seit"}} {{.Created}}</div></div>
+    <form method="post" action="/account/devices/forget" style="margin:0"><input type="hidden" name="id" value="{{.ID}}"><button class="btn" type="submit"><i class="ti ti-trash"></i> {{t "Entfernen"}}</button></form>
+  </div>{{else}}<p style="font-size:13px;margin:0">{{t "Kein Gerät gemerkt."}}</p>{{end}}
+  {{if .Devices}}<form method="post" action="/account/devices/forget" style="margin:8px 0 0"><input type="hidden" name="alle" value="1"><button class="btn" type="submit">{{t "Alle entfernen"}}</button></form>{{end}}
+</div>
+
 <div class="card" style="max-width:680px;margin-bottom:14px" id="account-terminal-pin">
   <div class="card-title"><i class="ti ti-key"></i> Terminal-PIN</div>
   <p style="font-size:13px;color:var(--muted);margin-bottom:8px">{{if .PINSet}}Eine PIN ist gesetzt.{{else}}Keine PIN gesetzt.{{end}} Mit Kartennummer und PIN meldest du dich an Anlagenterminals ohne Kartenleser an. Die PIN wird nie angezeigt. 4 bis 8 Ziffern, nicht lauter gleiche und keine Zahlenfolge wie 1234.</p>

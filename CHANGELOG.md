@@ -10,6 +10,17 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.168] – 2026-12-11
+
+### Neu
+
+- Bei der Anmeldung mit Passwort kannst du „Auf diesem Gerät angemeldet bleiben“ ankreuzen (90 Tage ab der letzten Nutzung).
+- „Mein Konto“ zeigt die angemeldeten Geräte; dort entfernst du einzelne oder alle.
+
+### Sicherheit
+
+- Abmelden vergisst das Gerät; ein neues Passwort oder ein gesperrtes Konto vergisst alle. Systembenutzer (Terminals, Wandbildschirme) werden nie gemerkt, und solange der Bildschirmschoner sperrt, meldet sich das Gerät nicht von selbst an.
+
 ## [0.82.167] – 2026-12-11
 
 ### Geändert

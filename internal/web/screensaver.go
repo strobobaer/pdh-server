@@ -499,6 +499,13 @@ func (h *Handler) SaverStart(w http.ResponseWriter, r *http.Request) {
 		saverFail(w, http.StatusConflict, "Der Bildschirmschoner ist ausgeschaltet.")
 		return
 	}
+	// Solange der Schoner läuft, darf das gemerkte Gerät niemanden von selbst anmelden – sonst wäre die Sperre
+	// umgangen. Vor der Sitzungsprüfung: Die Seite sperrt auch dann, wenn die Sitzung schon abgelaufen ist.
+	if err := h.pauseDevice(r, true); err != nil {
+		componentLog("schoner").Error().Err(err).Msg("start: gemerktes gerät nicht angehalten")
+		saverFail(w, http.StatusServiceUnavailable, msgSaverStartFail)
+		return
+	}
 	dbPath := h.db != nil && !h.Mirror().On
 	u := h.sessionUser(r)
 	if u == nil {

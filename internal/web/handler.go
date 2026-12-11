@@ -677,6 +677,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/account/ui-areas", h.UIAreasSaveWeb)   // Bereiche ordnen, Favoriten (nav_areas.go)
 	r.Post("/account/ribbon-text", h.RibbonTextSaveWeb)
 	r.Post("/account/start-page", h.StartPageSaveWeb)
+	r.Post("/account/devices/forget", h.AccountDevicesForgetWeb) // gemerkte Geräte (remember_device.go)
 	r.Post("/account/feed-rows", h.FeedRowsSaveWeb) // Zeilen im Lesebereich (feed_columns.go)
 	r.Get("/quickstart", h.QuickstartPage)          // Schnellstart je Bereich auswählen (quickstart.go)
 	r.Get("/dienste", h.ServicesPage)               // Dienste im Mittelrahmen (services.go)
@@ -2000,6 +2001,9 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		}
 	}
 	b.Saver = h.saverBootFor(r, &b) // nach Seite, Systembenutzer und Kurzsitzung; Datenbank nur über den Zwischenspeicher
+	if h.deviceRemembered(r, u.ID) {
+		b.IdleTimeoutMinutes = 0 // wer angemeldet bleiben will, wird nicht nach Leerlauf abgemeldet
+	}
 	return b
 }
 
@@ -2906,6 +2910,12 @@ func (h *Handler) simplePage(w http.ResponseWriter, r *http.Request, page, title
 // ── Auth ──────────────────────────────────────────────────────
 
 func (h *Handler) LoginPage(w http.ResponseWriter, r *http.Request) {
+	// Gemerktes Gerät: ohne Sitzung gleich weiter (remember_device.go)
+	if rememberValue(r) != "" && h.sessionUser(r) == nil && h.restoreRemembered(w, r, func(uid string) string {
+		return h.afterLogin(r.Context(), uid, loginNext(r.URL.Query().Get("next")))
+	}) {
+		return
+	}
 	d := h.loginDataFor(r, "")
 	if n := loginNext(r.URL.Query().Get("next")); n != "/" {
 		d.Next = n
@@ -2969,6 +2979,10 @@ func (h *Handler) LoginPost(w http.ResponseWriter, r *http.Request) {
 	setSessionCookie(w, r, &http.Cookie{Value: token, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: user.ID, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	authLog(r, true, "passwort", r.FormValue("email"), user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "")
+	h.forgetDevice(w, r) // der Haken entscheidet jedes Mal neu
+	if r.FormValue("merken") == "1" && !user.IsSystemUser {
+		h.rememberDevice(w, r, user.ID)
+	}
 	http.Redirect(w, r, h.afterLogin(r.Context(), user.ID, loginNext(r.FormValue("next"))), http.StatusFound)
 }
 
@@ -3016,6 +3030,7 @@ func (h *Handler) LoginRFIDWeb(w http.ResponseWriter, r *http.Request) {
 	setSessionCookie(w, r, &http.Cookie{Value: token, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: user.ID, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	authLog(r, true, "rfid", "Karte "+maskUID(uid), user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "")
+	h.resumeOwnDevice(r, user.ID)
 	http.Redirect(w, r, h.afterLogin(r.Context(), user.ID, loginNext(r.FormValue("next"))), http.StatusFound)
 }
 
@@ -3026,6 +3041,7 @@ func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
 	// genau dieses Token am Server zurückziehen – ein kopiertes Token gilt danach nicht
 	// mehr (session_revoke.go); das Rückkehr-Token des Terminals bleibt gültig
 	h.revokeRequestSession(r)
+	h.forgetDevice(w, r) // Abmelden vergisst auch das gemerkte Gerät
 	if uid != "" {
 		log.Info().Str("bereich", "auth").Str("user", uid).Str("user_name", h.cachedUserName(r.Context(), uid)).Str("ip", r.RemoteAddr).Msg("abmeldung")
 	}
@@ -3239,6 +3255,13 @@ func (h *Handler) authMiddleware(next http.Handler) http.Handler {
 			if _, _, dev := h.sessionToken(r); dev != "" {
 				clearSessionCookies(w)
 				h.renderDeviceError(w, http.StatusForbidden, msgDeviceLoginDenied)
+				return
+			}
+			if r.URL.Path == "/logout" {
+				h.forgetDevice(w, r) // Abmelden aus einem Fenster ohne Sitzung vergisst das Gerät trotzdem
+			}
+			// Gemerktes Gerät: neue Sitzung und dieselbe Seite noch einmal (remember_device.go)
+			if h.restoreRemembered(w, r, func(string) string { return loginNext(r.URL.RequestURI()) }) {
 				return
 			}
 			// Cookie in jedem Fall loeschen - auch wenn das JWT selbst noch

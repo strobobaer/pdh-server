@@ -59,8 +59,9 @@ type AccountPageData struct {
 	Notice              string
 	UserID              string // Profilbild (avatar.go)
 	Initials, AvatarBg  string
-	PINSet              bool   // eigene Terminal-PIN gesetzt
-	PINLockedUntil      string // "HH:MM", wenn gesperrt
+	PINSet              bool              // eigene Terminal-PIN gesetzt
+	PINLockedUntil      string            // "HH:MM", wenn gesperrt
+	Devices             []loginDeviceView // gemerkte Geräte (remember_device.go)
 }
 
 // MicrosoftAccountView beschreibt eine Microsoft-Verbindung eines Nutzers -
@@ -127,6 +128,7 @@ func (h *Handler) AccountPage(w http.ResponseWriter, r *http.Request) {
 	data.UserID = u.ID
 	data.Initials, data.AvatarBg = avatarFor(u.FirstName, u.LastName)
 	data.PINSet, data.PINLockedUntil = h.terminalPINView(r.Context(), u.ID)
+	data.Devices = h.loginDevices(r, u.ID)
 	data.MicrosoftWork = h.loadMicrosoftAccountView(r.Context(), getUser(r).ID, microsoftAccountWork)
 	data.MicrosoftPrivate = h.loadMicrosoftAccountView(r.Context(), getUser(r).ID, microsoftAccountPrivate)
 	h.render(w, "account", data)

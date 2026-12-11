@@ -130,6 +130,9 @@ html[data-style="fiori"] .error{color:#aa0808}
       <label>{{t "Passwort"}}</label>
       <input type="password" name="password" placeholder="••••••••" required autocomplete="current-password">
     </div>
+    <label style="display:flex;gap:8px;align-items:center;margin:0 0 14px;cursor:pointer;text-transform:none;letter-spacing:0">
+      <input type="checkbox" name="merken" value="1" style="width:auto;margin:0"> <span>{{t "Auf diesem Gerät angemeldet bleiben"}}</span>
+    </label>
     <button type="submit" class="btn">{{t "Anmelden"}} →</button>
   </form>
   <a class="link" href="/login/forgot">{{t "Passwort vergessen?"}}</a>
