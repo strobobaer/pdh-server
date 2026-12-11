@@ -59,8 +59,8 @@ type AccountPageData struct {
 	Notice              string
 	UserID              string // Profilbild (avatar.go)
 	Initials, AvatarBg  string
-	PINSet              bool   // eigene Terminal-PIN gesetzt
-	PINLockedUntil      string // "HH:MM", wenn gesperrt
+	PINSet              bool              // eigene Terminal-PIN gesetzt
+	PINLockedUntil      string            // "HH:MM", wenn gesperrt
 	Devices             []loginDeviceView // gemerkte Geräte (remember_device.go)
 }
 
