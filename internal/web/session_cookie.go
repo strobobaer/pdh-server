@@ -20,6 +20,7 @@ const sessionCookieName = "pdh_token"
 func setSessionCookie(w http.ResponseWriter, r *http.Request, c *http.Cookie) {
 	setSessionCookieKeepSaver(w, c)
 	clearSaverPassCookie(w, r)
+	dropForeignRemember(w, r, c.Value) // gemerktes Gerät eines anderen Benutzers (remember_device.go)
 }
 
 // setSessionCookieKeepSaver: wie setSessionCookie, der Ausweis bleibt – nur für SaverUnlock, das danach den Ausweis

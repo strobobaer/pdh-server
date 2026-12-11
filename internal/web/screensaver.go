@@ -557,6 +557,12 @@ func (h *Handler) SaverStart(w http.ResponseWriter, r *http.Request) {
 		saverFail(w, http.StatusBadRequest, "Die Anfrage konnte nicht gelesen werden.")
 		return
 	}
+	// Solange der Schoner läuft, darf das gemerkte Gerät niemanden von selbst anmelden – sonst wäre die Sperre umgangen.
+	if err := h.pauseDevice(r, true); err != nil {
+		componentLog("schoner").Error().Err(err).Msg("start: gemerktes gerät nicht angehalten")
+		saverFail(w, http.StatusServiceUnavailable, msgSaverStartFail)
+		return
+	}
 	_, dev := h.saverProfileFor(r)
 	now := time.Now()
 	passLife := min(time.Duration(min(max(s.PassHours, saverPassLimit.min), saverPassLimit.max))*time.Hour, saverPassMaxLife)
