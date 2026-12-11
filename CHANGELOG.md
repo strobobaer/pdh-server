@@ -10,6 +10,14 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.160] – 2026-12-11
+
+### Geändert
+
+- Das Menüband zeigt nur noch Symbole; der Text erscheint, wenn man mit der Maus darauf fährt. Wer ihn immer sehen will, stellt unter „Mein Konto“ → „Menüband“ auf „Symbole mit Text“. Auf Handy und Tablet steht der Text weiterhin da.
+- Neue Oberfläche: Im Baum lässt sich erst per Ziehen verschieben, wenn unter „Einstellungen“ der „Bearbeitungsmodus“ eingeschaltet ist – so verschiebt niemand mehr versehentlich eine Anlage oder einen Lagerort. „Verschieben nach …“ geht weiterhin immer.
+- Kategorien (#) sind ausgeblendet; der Knopf „# Kategorien“ blendet sie ein und aus. Ein laufender Filter bleibt sichtbar.
+
 ## [0.82.159] – 2026-12-11
 
 ### Geändert

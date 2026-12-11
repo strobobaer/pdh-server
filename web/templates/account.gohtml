@@ -16,6 +16,15 @@
 </div>
 
 
+<div class="card" style="max-width:680px;margin-bottom:14px" id="account-ribbon">
+  <div class="card-title"><i class="ti ti-layout-navbar"></i> {{t "Menüband"}}</div>
+  <p style="font-size:13px;color:var(--muted);margin-bottom:8px">{{t "Gilt für die neue Oberfläche. Bei „Nur Symbole“ erscheint der Text, wenn du mit der Maus darauf fährst; auf Touch-Geräten steht er immer da."}}</p>
+  <form method="post" action="/account/ribbon-text" style="display:flex;gap:8px;flex-wrap:wrap;margin:0">
+    <button class="btn{{if not .RibbonText}} btn-primary{{end}}" type="submit" name="text" value="0" aria-pressed="{{if .RibbonText}}false{{else}}true{{end}}">{{t "Nur Symbole"}}</button>
+    <button class="btn{{if .RibbonText}} btn-primary{{end}}" type="submit" name="text" value="1" aria-pressed="{{if .RibbonText}}true{{else}}false{{end}}">{{t "Symbole mit Text"}}</button>
+  </form>
+</div>
+
 <div class="card" style="max-width:680px;margin-bottom:14px" id="account-terminal-pin">
   <div class="card-title"><i class="ti ti-key"></i> Terminal-PIN</div>
   <p style="font-size:13px;color:var(--muted);margin-bottom:8px">{{if .PINSet}}Eine PIN ist gesetzt.{{else}}Keine PIN gesetzt.{{end}} Mit Kartennummer und PIN meldest du dich an Anlagenterminals ohne Kartenleser an. Die PIN wird nie angezeigt. 4 bis 8 Ziffern, nicht lauter gleiche und keine Zahlenfolge wie 1234.</p>

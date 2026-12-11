@@ -385,3 +385,22 @@ html[data-style="fluent"] .ft-time{--ft-r:var(--r-s)}
 html.pdh-embedded .fbar{display:none}
 .std-cut{opacity:.5}
 .std-sel{outline:2px solid var(--accent);outline-offset:-2px}
+
+/* Menüband nur mit Symbolen (Vorgabe, 0.82.160): Text als Tooltip; je Benutzer „mit Text“
+   (.ribbon-text). Ohne Maus (Touch) bleibt der Text stehen. Menüs und laufende Zeit behalten ihn. */
+@media (hover:hover){
+  .ribbon:not(.ribbon-text) .ribbon-items > .ribbon-item:not([data-since]) > span,
+  .ribbon:not(.ribbon-text) .ribbon-items > .ribbon-form > .ribbon-item > span,
+  .ribbon:not(.ribbon-text) .ribbon-items > .ribbon-dd > .ribbon-ddbtn > span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .ribbon:not(.ribbon-text) .ribbon-items > .ribbon-item:not([data-since]),
+  .ribbon:not(.ribbon-text) .ribbon-items > .ribbon-form > .ribbon-item,
+  .ribbon:not(.ribbon-text) .ribbon-items > .ribbon-dd > .ribbon-ddbtn{min-width:44px}
+  .ribbon:not(.ribbon-text) .ribbon-glabel{display:none}
+  /* der Menüpfeil hängt sonst am ausgeblendeten Text */
+  .ribbon:not(.ribbon-text) .ribbon-items > .ribbon-dd > .ribbon-ddbtn::after{content:"";display:inline-block;border:4px solid transparent;border-top-color:currentColor;border-bottom:0}
+}
+.ribbon-item[aria-pressed="true"]{background:var(--fill-hover);box-shadow:inset 0 -2px 0 var(--accent)}
+
+/* Ziehen im Baum nur im Bearbeitungsmodus (Menüband › Einstellungen); der klassische
+   Rahmen hat kein Menüband und lädt diese Datei nicht. */
+html:not(.tree-edit) .tree-grip{display:none !important}

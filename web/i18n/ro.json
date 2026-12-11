@@ -3472,5 +3472,10 @@
  "Was ist nicht in Ordnung?": "Ce nu este în regulă?",
  "nOK gemeldet": "NOK raportat",
  "nOK melden": "Raportează NOK",
- "Nicht gespeichert – bitte noch einmal versuchen.": "Nu s-a salvat – încercați din nou."
+ "Nicht gespeichert – bitte noch einmal versuchen.": "Nu s-a salvat – încercați din nou.",
+ "Gilt für die neue Oberfläche. Bei „Nur Symbole“ erscheint der Text, wenn du mit der Maus darauf fährst; auf Touch-Geräten steht er immer da.": "Se aplică interfeței noi. Cu „Doar pictograme” textul apare când treci cu mouse-ul peste pictogramă; pe dispozitivele tactile este afișat mereu.",
+ "Nur Symbole": "Doar pictograme",
+ "Symbole mit Text": "Pictograme cu text",
+ "Bearbeitungsmodus": "Mod de editare",
+ "Bearbeitungsmodus: Einträge im Baum per Ziehen verschieben": "Mod de editare: mută intrările din arbore prin tragere"
 }

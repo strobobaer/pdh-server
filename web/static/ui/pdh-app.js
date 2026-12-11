@@ -1667,3 +1667,22 @@ window.pdhLoadSortable = function (url, cb) {
     else window.pdhReopen(b.getAttribute('data-reopen'));
   });
 })();
+
+// Kategorien (#) ein- und ausblenden (Vorgabe aus, je Browser gemerkt). Die Leisten werden
+// nachgeladen, deshalb nach jedem htmx-Tausch den Zustand der Knöpfe nachführen.
+(function () {
+  var KEY = 'pdh_show_cats';
+  function on() { return document.documentElement.classList.contains('show-cats'); }
+  function mark() {
+    var list = document.querySelectorAll('[data-cat-toggle]');
+    for (var i = 0; i < list.length; i++) list[i].setAttribute('aria-pressed', on() ? 'true' : 'false');
+  }
+  try { if (localStorage.getItem(KEY) === '1') document.documentElement.classList.add('show-cats'); } catch (e) {}
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest || !e.target.closest('[data-cat-toggle]')) return;
+    document.documentElement.classList.toggle('show-cats');
+    try { localStorage.setItem(KEY, on() ? '1' : ''); } catch (err) {}
+    mark();
+  });
+  document.addEventListener('htmx:afterSettle', mark);
+})();

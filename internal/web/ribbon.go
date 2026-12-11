@@ -58,7 +58,7 @@ func (t ribbonTab) Panel() bool { return !t.Band || t.Page }
 
 // ribbonActions: alle Aktionen, die pdh-frame.js ausführt (Test prüft beide Seiten).
 var ribbonActions = []string{"create", "toggle-right", "toggle-narrow", "fullscreen", "fav", "areas-order",
-	"dashboard-edit", "areas-firm", "style", "mode", "palette", "density", "search", "share-chat", "override-login",
+	"dashboard-edit", "areas-firm", "tree-edit", "style", "mode", "palette", "density", "search", "share-chat", "override-login",
 	"undo", "rec-reopen", "rec-open-again", "save-edit", "cancel-edit", "time-start", "time-stop", "time-manual", "dash-standard", "leit-standard", "addw", "dash-reset", "noop", "service-reload", "service-open",
 	"list-cols", "list-print", "book-submit", "book-cancel", "book-add", "book-scan", "book-remove",
 	// Inventur (stock_stocktake.go, pdh-stocktake.js)
@@ -197,7 +197,7 @@ func ribbonFor(b *BaseData) []ribbonTab {
 		for _, k := range []string{"core", "serverconfig", "backup"} {
 			if d, ok := navDefByKey(k); ok && d.show(b) {
 				it := navItemFor(b, d)
-				upd = append(upd, ribbonItem{Key: "upd-" + k, Label: it.Label, Icon: "ti-refresh", Href: it.Href})
+				upd = append(upd, ribbonItem{Key: "upd-" + k, Label: it.Label, Icon: it.Icon, Href: it.Href})
 			}
 		}
 		if len(upd) > 0 {
@@ -279,7 +279,13 @@ func ribbonFor(b *BaseData) []ribbonTab {
 	}})
 
 	// ── Einstellungen, Hilfe ──
-	if items := areaSettings(b, b.Rail.Current); len(items) > 0 {
+	items := areaSettings(b, b.Rail.Current)
+	if treeMovable(b) { // Ziehen im Baum ist aus, bis der Schalter es einschaltet (pdh-frame.js)
+		it := act("tree-edit", "Bearbeitungsmodus", "ti-arrows-move", "tree-edit", "")
+		it.Tip = l("Bearbeitungsmodus: Einträge im Baum per Ziehen verschieben")
+		items = append([]ribbonItem{it}, items...)
+	}
+	if len(items) > 0 {
 		tabs = append(tabs, ribbonTab{Key: "einstellungen", Label: l("Einstellungen"), Groups: []ribbonGroup{{Label: l("Einstellungen"), Items: items}}})
 	}
 	tabs = append(tabs, ribbonTab{Key: "hilfe", Label: l("Hilfe"), Groups: []ribbonGroup{{Label: l("Hilfe"), Items: []ribbonItem{

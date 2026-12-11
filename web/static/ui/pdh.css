@@ -1216,3 +1216,11 @@ tr.lb-ghead .lb-sum{float:right;font-variant-numeric:tabular-nums}
 .lb-page .alert{padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);font-size:var(--fs-sm)}
 .lb-page .alert-error{background:var(--err-soft);color:var(--err)}
 .lb-page .alert-success{background:var(--ok-soft);color:var(--ok)}
+
+/* Kategorien (#): ausgeblendet, bis „# Kategorien“ gedrückt wird (0.82.160, je Browser
+   gemerkt). Ein laufender Filter bleibt sichtbar. */
+.cat-toggle{display:inline-flex;align-items:center;gap:4px;background:transparent;border:1px solid var(--border);border-radius:999px;padding:2px 10px 2px 8px;font:inherit;font-size:var(--fs-xs);line-height:20px;color:var(--muted);cursor:pointer}
+.cat-toggle[aria-pressed="true"]{color:var(--text);border-color:var(--accent)}
+.catf-wrap > .cat-toggle{margin:0 0 12px}
+html:not(.show-cats) .catf:not(.filtered),
+html:not(.show-cats) .rmeta .rm-chip{display:none !important}
