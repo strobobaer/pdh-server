@@ -107,6 +107,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Schnellstart:</b> im Band Start steht in jedem Bereich die Gruppe <b>Schnellstart</b> mit den Funktionen, die du dort am häufigsten brauchst – z. B. „Störung melden“ oder die Seite „Ersatzteile“. Welche das sind, wählst du für jeden Bereich eigens: in der Gruppe auf <b>Anpassen</b> (oder Band <b>Ansicht</b> → <b>Anpassen</b> → <b>Schnellstart anpassen</b>), oben den Bereich wählen, Funktionen ankreuzen, mit der Nummer die Reihenfolge festlegen (1 = links, höchstens acht) und <b>Speichern</b>. <b>Auf Vorgabe zurücksetzen</b> holt wieder die Auswahl der Firma. Auf der Startseite zeigt das Widget <b>Schnellstart</b> dieselben Funktionen als große Kacheln – in seinen Einstellungen wählst du, welcher Bereich.</li>
       <li><b>Vorgänge im Baum:</b> Störungen, Tickets, Aufgaben, Wartung und Rüstzeiten zeigen links den Anlagenbaum mit den offenen Vorgängen, in der Mitte Liste oder Vorgang. Die Funktionen des Vorgangs stehen im Menüband; graue Tasten nennen im Hinweis, warum sie nicht gehen. Band <b>Ansicht</b> → <b>Baum</b>: <b>Vollständig</b> oder <b>Nur Anlagen</b> (<a href="#work-tree">mehr</a>). <b>Material:</b> Ersatzteile, Lager und Lagerbewegungen zeigen links den Lagerortbaum mit den Teilen (<a href="#stock-tree">mehr</a>).</li>
       <li><b>Darstellung und Anpassen:</b> Band <b>Ansicht</b> → <b>Darstellung</b> (Stil Fiori oder Fluent, Farbschema, Hell, Dunkel, Wie System, Dichte) oder <b>Anpassen</b> (Favorit anheften, Bereiche ordnen, Startseite anpassen, Schnellstart anpassen).</li>
+      <li><b>Nur Symbole im Menüband:</b> Das Menüband zeigt nur Symbole; was eine Taste tut, liest du, wenn du mit der Maus darauf fährst. Willst du den Text immer sehen: Benutzermenü → <b>Mein Konto</b> → Karte <b>Menüband</b> → <b>Symbole mit Text</b>. Auf Handy und Tablet (ohne Maus) steht der Text immer da.</li>
       <li><b>Einstellungen und Hilfe:</b> das Band <b>Einstellungen</b> zeigt die Einstellungen des Bereichs, für die du das Recht hast; <b>Hilfe</b> öffnet die Hilfe zu dieser Seite, das Handbuch und die Versionen.</li>
       <li><b>Zurück:</b> Benutzermenü → <b>Klassische Oberfläche</b>. <b>Oberfläche wie Firmenvorgabe</b> folgt wieder dem, was die Firma eingestellt hat.</li>
     </ol>
@@ -351,9 +352,10 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 <section class="hb-ch" id="categories" data-title="Kategorien (#)" data-pages="categories">
   <h2><i class="ti ti-hash"></i> Kategorien (#)</h2>
   <p>Kategorien sind Schlagworte, die quer über alle Module gelten – zum Beispiel <b>#Energie</b>, <b>#Optimierung</b>, <b>#Zufriedenheit</b>, <b>#Versuch</b>, <b>#Produktiv</b> und <b>#Efficio</b>. So findest du z. B. alle Energie-Themen auf einen Blick: Tickets, Störungen, Aufgaben, Projekte, Wartungen, Anlagen, Ersatzteile, Lagerplätze und Firmen.</p>
+  <p>Die Schlagworte sind zunächst <b>ausgeblendet</b>. Der Knopf <b># Kategorien</b> (auf der Detailseite und über den Listen) blendet sie ein und wieder aus; dein Browser merkt sich die Wahl. Ein laufender Filter bleibt immer sichtbar.</p>
   <div class="hb-howto"><b><i class="ti ti-hash"></i> So vergibst du eine Kategorie</b>
     <ol class="hb-steps">
-      <li>Datensatz öffnen (z. B. ein Ticket).</li>
+      <li>Datensatz öffnen (z. B. ein Ticket) und <b># Kategorien</b> drücken.</li>
       <li>Oben über den Reitern auf das graue Schlagwort tippen – es wird farbig und ist gesetzt.</li>
       <li>Nochmal antippen entfernt es wieder. Mehrere Kategorien gleichzeitig sind möglich.</li>
     </ol></div>
@@ -1002,6 +1004,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     Elemente gleichen Namens werden nicht doppelt angelegt.</div>
   <div class="hb-howto"><b><i class="ti ti-arrows-move"></i> So verschiebst du eine Anlage im Baum</b>
     <ol class="hb-steps">
+      <li>Neue Oberfläche: im Menüband <b>Einstellungen</b> → <b>Bearbeitungsmodus</b> einschalten – erst dann erscheinen die Griffe im Baum. Die gleiche Taste schaltet ihn wieder aus.</li>
       <li>Den Griff <i class="ti ti-grip-vertical"></i> links an der Zeile fassen und die Anlage auf ihr neues übergeordnetes Element ziehen – mit der Maus oder dem Finger. Das Ziel leuchtet auf; was nicht geht (die Anlage selbst, ihre Unteranlagen), ist rot umrandet. Ganz nach oben geht es über die Leiste „Hier ablegen: ganz oben“, die beim Ziehen erscheint.</li>
       <li>Ohne Ziehen: die Anlage antippen und unten <b>Verschieben nach …</b> wählen, dann das Ziel suchen und antippen.</li>
       <li>Die Nachfrage zeigt den bisherigen und den neuen Ort. Erst <b>Verschieben</b> speichert; Esc oder daneben tippen bricht ab.</li>
@@ -1943,7 +1946,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>In der Nachfrage <b>Verschieben</b> wählen.</li>
     </ol>
     Alles darunter wandert mit, auch der Bestand. Die Reihenfolge der Ebenen bleibt: Ganz oben stehen nur Lagerorte, ein Regal kommt nicht in ein Fach. Gleich danach steht über dem Baum <b>Rückgängig</b>. Verschieben darf, wer das Lager bearbeiten darf.
-    <br><b>Neue Oberfläche:</b> Auf der Seite <b>Lager</b> zeigt der Baum nur die Lagerorte. Du ziehst am Griff oder wählst im Menüband <b>Verschieben</b> (Gruppe Lagerort). Jeder Lagerort hat den neuen Reiter <b>Bearbeiten</b> mit Name, Typ, „Liegt in“, Ort/Kapazität, Beschreibung, Abteilung und <b>Unterort anlegen</b>. <b>Kopieren</b> und <b>Sammelanlegen</b> stehen im Band.</div>
+    <br><b>Neue Oberfläche:</b> Auf der Seite <b>Lager</b> zeigt der Baum nur die Lagerorte. Zum Ziehen schaltest du im Menüband unter <b>Einstellungen</b> den <b>Bearbeitungsmodus</b> ein, dann erscheinen die Griffe; oder du wählst <b>Verschieben</b> (Gruppe Lagerort). Jeder Lagerort hat den neuen Reiter <b>Bearbeiten</b> mit Name, Typ, „Liegt in“, Ort/Kapazität, Beschreibung, Abteilung und <b>Unterort anlegen</b>. <b>Kopieren</b> und <b>Sammelanlegen</b> stehen im Band.</div>
   <div class="hb-howto"><b><i class="ti ti-building-warehouse"></i> So ordnest du einem Lagerort eine Abteilung zu</b>
     <ol class="hb-steps">
       <li>Lagerort öffnen → <b>Bearbeiten</b> (bzw. beim Anlegen im Formular <b>Neuer Lagerort</b>) → Feld <b>Abteilung</b>. In der Übersicht steht dann „Abteilung: X (eigene)“ oder „(geerbt)“.</li>

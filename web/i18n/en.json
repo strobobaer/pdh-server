@@ -3472,5 +3472,10 @@
  "Was ist nicht in Ordnung?": "What is not OK?",
  "nOK gemeldet": "NOK reported",
  "nOK melden": "Report NOK",
- "Nicht gespeichert – bitte noch einmal versuchen.": "Not saved – please try again."
+ "Nicht gespeichert – bitte noch einmal versuchen.": "Not saved – please try again.",
+ "Gilt für die neue Oberfläche. Bei „Nur Symbole“ erscheint der Text, wenn du mit der Maus darauf fährst; auf Touch-Geräten steht er immer da.": "Applies to the new interface. With “Icons only” the text appears when you point at an icon with the mouse; on touch devices it is always shown.",
+ "Nur Symbole": "Icons only",
+ "Symbole mit Text": "Icons with text",
+ "Bearbeitungsmodus": "Edit mode",
+ "Bearbeitungsmodus: Einträge im Baum per Ziehen verschieben": "Edit mode: move entries in the tree by dragging"
 }

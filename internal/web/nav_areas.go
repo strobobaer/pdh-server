@@ -65,6 +65,8 @@ type uiAreaPrefs struct {
 	// FeedRows: Zeilen je Spalte im Lesebereich (3, 5, 10 oder 20; feed_columns.go). Eigener
 	// Schreibweg setOwnFeedRows; 0 = die Vorgabe der Firma.
 	FeedRows int `json:"feedrows,omitempty"`
+	// RibbonText: Menüband mit Text unter den Symbolen (Vorgabe: nur Symbole; ribbon_text.go).
+	RibbonText bool `json:"ribbontext,omitempty"`
 }
 
 // Home: Ziel des Bereichsknopfs – die erste Unterseite, die nicht in mehreren Bereichen
@@ -293,7 +295,7 @@ func readAreaPrefs(r *http.Request) (areaPrefsRequest, bool) {
 func (h *Handler) setOwnAreaPrefs(ctx context.Context, uid string, p uiAreaPrefs) error {
 	p = sanitizeAreaPrefs(p)
 	val := ""
-	if len(p.Order) > 0 || len(p.Favorites) > 0 || len(p.Quick) > 0 || p.Tree != "" || p.FeedRows != 0 {
+	if len(p.Order) > 0 || len(p.Favorites) > 0 || len(p.Quick) > 0 || p.Tree != "" || p.FeedRows != 0 || p.RibbonText {
 		b, _ := json.Marshal(p)
 		val = string(b)
 	}
@@ -304,9 +306,9 @@ func (h *Handler) setOwnAreaPrefs(ctx context.Context, uid string, p uiAreaPrefs
 	// (Schlüssel tree) bleiben so, wie sie in der Datenbank stehen – sie haben eigene
 	// Schreibwege (updateOwnQuick in quickstart.go, setOwnTreeMode). So überschreibt
 	// das Speichern von Favoriten nie eine gleichzeitig gespeicherte Auswahl.
-	p.Quick, p.Tree, p.FeedRows = nil, "", 0
+	p.Quick, p.Tree, p.FeedRows, p.RibbonText = nil, "", 0, false
 	b, _ := json.Marshal(p)
-	_, err := h.db.Exec(ctx, `UPDATE users SET ui_areas = NULLIF(jsonb_strip_nulls($2::jsonb || jsonb_build_object('quick', ui_areas->'quick', 'tree', ui_areas->'tree', 'feedrows', ui_areas->'feedrows')), '{}'::jsonb)
+	_, err := h.db.Exec(ctx, `UPDATE users SET ui_areas = NULLIF(jsonb_strip_nulls($2::jsonb || jsonb_build_object('quick', ui_areas->'quick', 'tree', ui_areas->'tree', 'feedrows', ui_areas->'feedrows', 'ribbontext', ui_areas->'ribbontext')), '{}'::jsonb)
 		WHERE id = $1::uuid`, uid, string(b))
 	return err
 }

@@ -141,6 +141,7 @@ type BaseData struct {
 	TerminalInfraID        string       // Standort des Terminals: Infra-Picker klappt bis hierhin auf
 	Look                   Appearance   // Farbschema, Schrift und Groesse dieses Benutzers
 	FeedRowsOwn            int          // eigene Zeilenzahl im Lesebereich (0 = wie die Firma)
+	RibbonText             bool         // Menüband mit Text unter den Symbolen (ribbon_text.go)
 	Lang                   string       // Sprache der Oberflaeche (i18n.go)
 	LiveTranslate          string       // Zielsprache der Live-Uebersetzung, "" = aus (live_translate.go)
 	LiveTranslateOn        bool         // im Benutzerstamm eingeschaltet (auch ohne Dienst)
@@ -673,6 +674,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/account/nav-layout", h.NavLayoutSaveWeb)
 	r.Post("/account/ui-frame", h.UIFrameSaveWeb)   // Schalter „Neue Oberfläche“ (ui_frame.go)
 	r.Post("/account/ui-areas", h.UIAreasSaveWeb)   // Bereiche ordnen, Favoriten (nav_areas.go)
+	r.Post("/account/ribbon-text", h.RibbonTextSaveWeb)
 	r.Post("/account/feed-rows", h.FeedRowsSaveWeb) // Zeilen im Lesebereich (feed_columns.go)
 	r.Get("/quickstart", h.QuickstartPage)          // Schnellstart je Bereich auswählen (quickstart.go)
 	r.Get("/dienste", h.ServicesPage)               // Dienste im Mittelrahmen (services.go)
@@ -1943,7 +1945,8 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		IsBroker:               h.isBroker(r.Context(), u.ID),
 	}
 	if u.ID != "" && !u.IsSystemUser { // eigene Zeilenzahl im Lesebereich: das Menüband zeigt die Wahl (ribbon.go)
-		b.FeedRowsOwn = h.ownAreaPrefs(r.Context(), u.ID).FeedRows
+		own := h.ownAreaPrefs(r.Context(), u.ID)
+		b.FeedRowsOwn, b.RibbonText = own.FeedRows, own.RibbonText
 	}
 	b.navCan = func(perm string) bool { return h.rbac.HasPermissionForUser(u.ID, string(u.Role), perm) } // Navigation: Einträge ohne Recht fehlen
 	// Eintrag „Core-Einstellungen“ (nav.go): mindestens ein Abschnitt nach Einzelrecht

@@ -126,6 +126,8 @@
     'rec-time': function (arg) { var p = splitRef(arg); if (p) timePost('/time/start-web', { ref_type: p[0], ref_id: p[1] }, T('Zeit läuft.')); },
     // je Benutzer gespeichert (users.ui_areas), kein Cookie
     'tree-mode': function (arg) { if (arg === 'full' || arg === 'plant') withGuard(function () { save('/account/ui-areas', { tree: arg }, true); }); },
+    // Ziehen im Baum ein/aus (Vorgabe aus); gilt für diese Sitzung, übersteht das Neuladen nach einem Verschieben
+    'tree-edit': function () { treeEdit(!document.documentElement.classList.contains('tree-edit')); },
     // Zeilen je Spalte im Lesebereich: je Benutzer gespeichert (users.ui_areas), 0 = wie die Firma
     'feed-rows': function (arg) { var n = parseInt(arg, 10); if ([0, 3, 5, 10, 20].indexOf(n) >= 0) withGuard(function () { save('/account/feed-rows', { rows: n }, true); }); },
     'share-chat': function () { if (typeof window.pdhShareToChat === 'function') window.pdhShareToChat(); },
@@ -204,6 +206,18 @@
     var f = e.target, q = f && f.dataset ? f.dataset.ribbonConfirm : '';
     if (q && f.classList.contains('ribbon-form') && !window.confirm(q)) { e.preventDefault(); e.stopPropagation(); }
   }, true);
+  function treeEdit(on) {
+    document.documentElement.classList.toggle('tree-edit', on);
+    $$('[data-ribbon-action="tree-edit"]').forEach(function (b) { b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+    try { sessionStorage.setItem('pdh_tree_edit', on ? '1' : ''); } catch (e) {}
+  }
+  // nur auf Seiten mit dem Schalter (sonst gäbe es kein Zurück)
+  function treeEditRestore() {
+    var on = false;
+    try { on = sessionStorage.getItem('pdh_tree_edit') === '1'; } catch (e) {}
+    if (on && $('[data-ribbon-action="tree-edit"]')) treeEdit(true);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', treeEditRestore); else treeEditRestore();
   window.pdhFrame.run = function (action, arg, el) { var f = ACTIONS[action]; if (f) f(arg, el); };
 
   // Formular-POST (Zeiterfassung, Firmenvorgaben): danach neu laden, Meldung über die Statusleiste

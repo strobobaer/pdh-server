@@ -272,6 +272,7 @@ ti-key
 ti-key-off
 ti-keyboard
 ti-language
+ti-layout-navbar
 ti-layout-board-split
 ti-layout-dashboard
 ti-layout-grid

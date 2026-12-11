@@ -3472,5 +3472,10 @@
  "Was ist nicht in Ordnung?": "Што не е во ред?",
  "nOK gemeldet": "Пријавено NOK",
  "nOK melden": "Пријави NOK",
- "Nicht gespeichert – bitte noch einmal versuchen.": "Не е зачувано – обидете се повторно."
+ "Nicht gespeichert – bitte noch einmal versuchen.": "Не е зачувано – обидете се повторно.",
+ "Gilt für die neue Oberfläche. Bei „Nur Symbole“ erscheint der Text, wenn du mit der Maus darauf fährst; auf Touch-Geräten steht er immer da.": "Важи за новиот интерфејс. При „Само икони“ текстот се појавува кога ќе застанете со глувчето врз иконата; на уреди на допир секогаш е прикажан.",
+ "Nur Symbole": "Само икони",
+ "Symbole mit Text": "Икони со текст",
+ "Bearbeitungsmodus": "Режим на уредување",
+ "Bearbeitungsmodus: Einträge im Baum per Ziehen verschieben": "Режим на уредување: преместувајте ставки во дрвото со влечење"
 }

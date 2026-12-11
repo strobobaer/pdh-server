@@ -3472,5 +3472,10 @@
  "Was ist nicht in Ordnung?": "Neyin sorunu var?",
  "nOK gemeldet": "NOK bildirildi",
  "nOK melden": "NOK bildir",
- "Nicht gespeichert – bitte noch einmal versuchen.": "Kaydedilmedi – lütfen tekrar deneyin."
+ "Nicht gespeichert – bitte noch einmal versuchen.": "Kaydedilmedi – lütfen tekrar deneyin.",
+ "Gilt für die neue Oberfläche. Bei „Nur Symbole“ erscheint der Text, wenn du mit der Maus darauf fährst; auf Touch-Geräten steht er immer da.": "Yeni arayüz için geçerlidir. “Yalnızca simgeler” seçiliyken metin, fareyle simgenin üzerine gelince görünür; dokunmatik cihazlarda her zaman gösterilir.",
+ "Nur Symbole": "Yalnızca simgeler",
+ "Symbole mit Text": "Metinli simgeler",
+ "Bearbeitungsmodus": "Düzenleme modu",
+ "Bearbeitungsmodus: Einträge im Baum per Ziehen verschieben": "Düzenleme modu: ağaçtaki girişleri sürükleyerek taşıyın"
 }
