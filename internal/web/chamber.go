@@ -172,7 +172,7 @@ func chamberBack(infraID, kind, msg string, err error) string {
 // chamberTarget: Anlage ist eine Trockenkammer, Gruppe gueltig, Recht vorhanden.
 func (h *Handler) chamberTarget(w http.ResponseWriter, r *http.Request) (infraID string, k chamberKind, ok bool) {
 	infraID = chi.URLParam(r, "id")
-	if !h.canEditInfra(r) {
+	if !h.canEditInfra(r) || !h.hasPermRec(r, "infrastructure.edit", "infrastructure", infraID) {
 		http.Error(w, "keine berechtigung (Infrastruktur bearbeiten)", http.StatusForbidden)
 		return
 	}

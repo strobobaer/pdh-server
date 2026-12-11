@@ -6,13 +6,20 @@ package web
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"pdh/internal/core/infrastructure"
+	"pdh/internal/core/rbac"
+	"pdh/internal/core/users"
 	"pdh/internal/modules/tickets"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -39,7 +46,8 @@ func TestPlantWatchNOKTicketIntegration(t *testing.T) {
 		must(pool.QueryRow(ctx, q, args...).Scan(&v))
 		return v
 	}
-	h := &Handler{db: pool, tickets: tickets.NewService(tickets.NewRepository(pool))}
+	h := &Handler{db: pool, tickets: tickets.NewService(tickets.NewRepository(pool)),
+		infra: infrastructure.NewService(infrastructure.NewRepository(pool))}
 	sfx := strings.ReplaceAll(time.Now().Format("150405.000000"), ".", "")
 	user := id(`INSERT INTO users (username, email, password_hash, first_name, last_name, role, department, phone)
 		VALUES ($1::text, $1::text || '@x', 'x', 'Nora', 'W', 'technician', '', '') RETURNING id::text`, "nok"+sfx)
@@ -105,6 +113,56 @@ func TestPlantWatchNOKTicketIntegration(t *testing.T) {
 		t.Errorf("offene Aufgabe färbt gelb: %+v %s", s, s.State())
 	}
 
+	// „Infrastruktur ansehen“ reicht: auf NOK und zurück auf OK.
+	rb := rbac.NewService(rbac.NewRepository(pool))
+	_, err = pool.Exec(ctx, `INSERT INTO roles (key, label) VALUES ($1, 'Nur ansehen')`, "view"+sfx)
+	must(err)
+	_, err = pool.Exec(ctx, `INSERT INTO role_permissions (role_id, permission_id)
+		SELECT r.id, p.id FROM roles r, permissions p WHERE r.key = $1 AND p.key = 'infrastructure.view'`, "view"+sfx)
+	must(err)
+	_, err = pool.Exec(ctx, `UPDATE users SET role = $2 WHERE id = $1::uuid`, user, "view"+sfx)
+	must(err)
+	must(rb.Warm(ctx))
+	h.rbac = rb
+	board := id(`INSERT INTO plant_watch_boards (name, created_by) VALUES ('B '||$1::text, $2::uuid) RETURNING id::text`, sfx, user)
+	_, err = pool.Exec(ctx, `INSERT INTO plant_watch_items (board_id, infrastructure_id) VALUES ($1::uuid, $2::uuid)`, board, kammer)
+	must(err)
+	toggle := func() int {
+		r := httptest.NewRequest(http.MethodPost, "/plant-watch/"+board+"/toggle",
+			strings.NewReader(url.Values{"infra": {kammer}, "kind": {motor.Key}, "pos": {"3"}}.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		u := &users.User{ID: user}
+		u.Role = users.Role("view" + sfx)
+		rc := chi.NewRouteContext()
+		rc.URLParams.Add("id", board)
+		r = r.WithContext(context.WithValue(context.WithValue(r.Context(), chi.RouteCtxKey, rc), "user", u))
+		w := httptest.NewRecorder()
+		h.PlantWatchToggleWeb(w, r)
+		return w.Code
+	}
+	h.tmpl = loadTestTemplates(t)
+	_, err = pool.Exec(ctx, `INSERT INTO infra_components (infrastructure_id, kind, position) VALUES ($1::uuid, $2, 3)`, kammer, motor.Key)
+	must(err)
+	if c := toggle(); c != http.StatusOK {
+		t.Errorf("nOK setzen mit Ansehen-Recht: %d", c)
+	}
+	nokNow := func() int {
+		return count(`SELECT COUNT(*) FROM infra_components WHERE infrastructure_id = $1::uuid AND position = 3 AND nok`)
+	}
+	if nokNow() != 1 {
+		t.Error("Bauteil ist nicht NOK")
+	}
+	if c := toggle(); c != http.StatusOK || nokNow() != 0 {
+		t.Errorf("zurück auf OK mit Ansehen-Recht: %d, NOK %d", c, nokNow())
+	}
+
+	_, err = pool.Exec(ctx, `UPDATE plant_watch_items SET infrastructure_id = NULL, infra_type = 'building' WHERE board_id = $1::uuid`, board)
+	must(err)
+	if c := toggle(); c != http.StatusBadRequest {
+		t.Errorf("Kammer ausserhalb der Uebersicht: %d, soll 400", c)
+	}
+
+	_, _ = pool.Exec(ctx, `DELETE FROM plant_watch_boards WHERE id = $1::uuid`, board)
 	_, _ = pool.Exec(ctx, `DELETE FROM tasks WHERE infrastructure_id = $1::uuid`, kammer)
 	_, _ = pool.Exec(ctx, `DELETE FROM tickets WHERE infrastructure_id = $1::uuid`, kammer)
 	_, _ = pool.Exec(ctx, `DELETE FROM infrastructure WHERE id = $1::uuid`, kammer)

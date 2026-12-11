@@ -10,6 +10,14 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.159] – 2026-12-11
+
+### Geändert
+- Schnellübersicht: Ein Bauteil auf NOK und wieder auf OK schalten darf jetzt, wer die Infrastruktur ansehen darf; „Infrastruktur bearbeiten“ braucht es dafür nicht mehr.
+
+### Sicherheit
+- Schnellübersicht: Schalten und „nOK melden“ gehen nur an Anlagen, die die Übersicht der Person zeigt, und beachten die Abteilung des Rechts. Auch der Reiter „Bauteile“ speichert nur noch mit dem Bearbeiten-Recht in der Abteilung der Anlage.
+
 ## [0.82.158] – 2026-12-10
 
 ### Neu
