@@ -15,7 +15,8 @@
   )}}{{end}}
 </div>
 {{if .Note}}<div class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Note}}</div>{{end}}
-{{if .ScopedToOwnTeam}}<p class="rec-sub" style="margin:0 0 var(--sp-3)"><i class="ti ti-lock"></i> {{t "Anmeldedaten ändert die Benutzerverwaltung. Du änderst Name, Telefon, Abteilung, Vorgesetzte/n, die Qualifikationen für den Schichtplan und die Nachweise."}}</p>{{end}}
+{{if .ScopedToOwnTeam}}<p class="rec-sub" style="margin:0 0 var(--sp-3)"><i class="ti ti-lock"></i> {{t "Anmeldedaten ändert die Benutzerverwaltung. Du änderst Name, Telefon, Abteilung, Vorgesetzte/n, die Qualifikationen für den Schichtplan und die Nachweise."}}</p>{{end}}{{if .ExternalNew}}
+<p style="margin:0 0 var(--sp-3)"><button type="button" class="btn btn-small" onclick="openExternalModal()"><i class="ti ti-user-plus"></i> Zeitarbeitskraft anlegen</button> <span class="rec-sub">Schlanker Stamm ohne E-Mail, für Kräfte aus einer Zeitarbeitsfirma.</span></p>{{end}}
 
 {{if not .ScopedToOwnTeam}}
 <!-- Benutzer erstellen und bearbeiten (nur Benutzerverwaltung; Vorgesetzte bearbeiten im Benutzerstamm) -->
@@ -71,6 +72,40 @@
     </form>
   </div>
 </div>
+{{end}}{{if .ExternalNew}}
+<!-- Zeitarbeitskraft anlegen: schlanker Stamm ohne E-Mail (external_users.go) -->
+<dialog id="ext-modal" aria-labelledby="ext-modal-title" style="background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:12px;width:min(640px,calc(100% - 36px));max-height:calc(100dvh - 36px);overflow:auto;padding:20px">
+  <div>
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
+      <h2 id="ext-modal-title" style="font-size:17px;margin:0">Zeitarbeitskraft anlegen</h2>
+      <button type="button" class="btn-icon" aria-label="Schließen" title="Schließen" onclick="closeExternalModal()"><i class="ti ti-x"></i></button>
+    </div>
+    <form id="ext-form" onsubmit="return submitExternalForm(event)" autocomplete="off">
+      <div class="grid2">
+        <div class="form-group"><label class="form-label" for="ue-first">Vorname *</label><input id="ue-first" name="first_name" class="form-input" required maxlength="100"></div>
+        <div class="form-group"><label class="form-label" for="ue-last">Nachname *</label><input id="ue-last" name="last_name" class="form-input" required maxlength="100"></div>
+        <div class="form-group"><label class="form-label" for="ue-username">Benutzername *</label><input id="ue-username" name="username" class="form-input" required maxlength="50" autocomplete="off"></div>
+        <div class="form-group"><label class="form-label" for="ue-agency">Zeitarbeitsfirma *</label><input id="ue-agency" name="agency_name" class="form-input" required maxlength="100"></div>
+        <div class="form-group"><label class="form-label" for="ue-role">Rolle *</label>
+          <select id="ue-role" name="role" class="form-input" required>{{range .Roles}}{{if or $.CanPromoteAdmin (ne .Key "admin")}}<option value="{{.Key}}">{{.Label}}</option>{{end}}{{end}}</select></div>
+        <div class="form-group"><label class="form-label" for="ue-department">Abteilung</label><select id="ue-department" name="department" class="form-input"><option value="">– keine –</option>{{range .Departments}}<option value="{{.}}">{{.}}</option>{{end}}</select></div>
+        <div class="form-group"><label class="form-label" for="ue-valid">Einsatzende *</label><input id="ue-valid" name="valid_until" type="date" class="form-input" required>
+          <div class="rec-sub" style="font-size:11px;margin-top:3px">Nach diesem Tag ist das Konto gesperrt.</div></div>
+        <div class="form-group"><label class="form-label" for="ue-mode">Anmeldung *</label>
+          <select id="ue-mode" name="login_mode" class="form-input" onchange="externalModeChanged()">
+            <option value="password">Kennwort</option><option value="card">Karte</option><option value="both">Kennwort und Karte</option></select></div>
+        <div class="form-group" id="ue-pw-row"><label class="form-label" for="ue-password">Kennwort *</label><input id="ue-password" name="password" type="password" class="form-input" autocomplete="new-password" minlength="8">{{if .PasswordHint}}<div class="rec-sub" style="font-size:11px;margin-top:3px">{{.PasswordHint}}</div>{{end}}</div>
+        <div class="form-group" id="ue-card-row" style="display:none"><label class="form-label" for="ue-card">Karte (RFID) *</label><input id="ue-card" name="rfid_uid" class="form-input" placeholder="UID oder Karte scannen" maxlength="100"></div>
+      </div>
+      <p class="rec-sub" style="margin:8px 0 0">Eine E-Mail-Adresse, Telefon und Privatdaten gibt es bei Zeitarbeitskräften nicht.</p>
+      <p id="ext-form-error" role="alert" style="display:none;color:var(--err);font-size:12px;margin:12px 0 0"></p>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:18px">
+        <button type="button" class="btn" onclick="closeExternalModal()">Abbrechen</button>
+        <button type="submit" class="btn btn-primary" id="ext-save-button"><i class="ti ti-device-floppy"></i> Anlegen</button>
+      </div>
+    </form>
+  </div>
+</dialog>
 {{end}}
 
 <!-- Filter -->
@@ -115,7 +150,7 @@
           </div>
         </div>
       </td>
-      <td><span class="badge {{.RoleClass}}">{{.RoleLabel}}</span>{{if .IsSystemUser}} <span class="badge b-blue" title="Bleibt dauerhaft eingeloggt"><i class="ti ti-device-desktop"></i> System</span>{{end}}{{if .HasCard}} <span class="badge b-gray" title="RFID-Karte hinterlegt"><i class="ti ti-credit-card"></i></span>{{end}}</td>
+      <td><span class="badge {{.RoleClass}}">{{.RoleLabel}}</span>{{if .IsSystemUser}} <span class="badge b-blue" title="Bleibt dauerhaft eingeloggt"><i class="ti ti-device-desktop"></i> System</span>{{end}}{{if .HasCard}} <span class="badge b-gray" title="RFID-Karte hinterlegt"><i class="ti ti-credit-card"></i></span>{{end}}{{if .IsExternal}} <span class="badge b-amber" title="Zeitarbeitskraft"><i class="ti ti-clock-hour-4"></i> Zeitarbeit · {{.Agency}}</span>{{if .ExpiresText}} <span class="badge b-red">{{.ExpiresText}}</span>{{end}}{{end}}</td>
       <td style="font-size:13px;color:var(--muted)">{{.Department}}{{if .Groups}}<div style="font-size:11px" title="Gruppen"><i class="ti ti-users-group"></i> {{.Groups}}</div>{{end}}</td>
       <td style="font-size:12px">
         <div>{{.Email}}</div>
@@ -288,13 +323,53 @@ async function submitUserForm(event){
   }
   return false;
 }
+{{end}}{{if .ExternalNew}}
+const extForm = document.getElementById('ext-form');
+const extModal = document.getElementById('ext-modal');
+function externalModeChanged(){
+  const m = extForm.elements.namedItem('login_mode').value;
+  const pw = extForm.elements.namedItem('password'), card = extForm.elements.namedItem('rfid_uid');
+  document.getElementById('ue-pw-row').style.display = m === 'card' ? 'none' : '';
+  document.getElementById('ue-card-row').style.display = m === 'password' ? 'none' : '';
+  pw.required = m !== 'card'; card.required = m !== 'password';
+}
+function openExternalModal(){
+  extForm.reset();
+  const d = new Date(), pad = function(n){ return String(n).padStart(2, '0'); };
+  extForm.elements.namedItem('valid_until').min = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  externalModeChanged();
+  document.getElementById('ext-form-error').style.display = 'none';
+  extModal.showModal();
+  extForm.elements.namedItem('first_name').focus();
+}
+function closeExternalModal(){ extModal.close(); extForm.reset(); }
+async function submitExternalForm(event){
+  event.preventDefault();
+  if(!extForm.reportValidity()) return false;
+  const button = document.getElementById('ext-save-button');
+  const errorBox = document.getElementById('ext-form-error');
+  button.disabled = true;
+  errorBox.style.display = 'none';
+  try{
+    const response = await fetch('/users/external/save-web', {method:'POST',credentials:'same-origin',body:new FormData(extForm)});
+    if(!response.ok) throw new Error((await response.text()) || ('HTTP '+response.status));
+    const res = await response.json();
+    location.href = res && res.id ? '/users/' + encodeURIComponent(res.id) + '?tab=overview' : '/users';
+  }catch(error){
+    errorBox.textContent = 'Speichern fehlgeschlagen: ' + error.message;
+    errorBox.style.display = 'block';
+    button.disabled = false;
+  }
+  return false;
+}
 {{end}}
 
 (function(){
   const params = new URLSearchParams(location.search);
   const permissionsID = params.get('permissions');
   const editID = params.get('edit');{{if .NewFrame}}
-  if(params.get('neu') === '1' && typeof openNewUserModal === 'function' && document.getElementById('user-form')){ openNewUserModal(); history.replaceState({}, '', location.pathname); }{{end}}
+  if(params.get('neu') === '1' && typeof openNewUserModal === 'function' && document.getElementById('user-form')){ openNewUserModal(); history.replaceState({}, '', location.pathname); }
+  if(params.get('neu') === 'extern' && typeof openExternalModal === 'function' && document.getElementById('ext-form')){ openExternalModal(); history.replaceState({}, '', location.pathname); }{{end}}
   if(permissionsID){
     location.replace('/users/' + encodeURIComponent(permissionsID) + '?tab=perms');
     return;

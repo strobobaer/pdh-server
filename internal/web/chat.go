@@ -372,7 +372,7 @@ func (h *Handler) ChatBootstrap(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) chatUsers(ctx context.Context) ([]chatUser, error) {
 	rows, err := h.db.Query(ctx, `
-		SELECT id::text, first_name, last_name, COALESCE(department, ''), email, COALESCE(avatar_path, '')
+		SELECT id::text, first_name, last_name, COALESCE(department, ''), COALESCE(email, ''), COALESCE(avatar_path, '')
 		FROM users WHERE active OR id = $1::uuid ORDER BY first_name, last_name`, pdhSystemUserID)
 	if err != nil {
 		return nil, err

@@ -705,7 +705,7 @@ func (h *Handler) ServerConfigTestWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		u := getUser(r)
 		var to string
-		_ = h.db.QueryRow(r.Context(), `SELECT email FROM users WHERE id = $1::uuid`, u.ID).Scan(&to)
+		_ = h.db.QueryRow(r.Context(), `SELECT COALESCE(email, '') FROM users WHERE id = $1::uuid`, u.ID).Scan(&to)
 		if to == "" {
 			fail(errors.New("dein Benutzerkonto hat keine E-Mail-Adresse"))
 			return
