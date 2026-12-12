@@ -3488,5 +3488,9 @@
  "Nur Symbole": "Icons only",
  "Symbole mit Text": "Icons with text",
  "Bearbeitungsmodus": "Edit mode",
- "Bearbeitungsmodus: Einträge im Baum per Ziehen verschieben": "Edit mode: move entries in the tree by dragging"
+ "Bearbeitungsmodus: Einträge im Baum per Ziehen verschieben": "Edit mode: move entries in the tree by dragging",
+ "läuft ab am %s": "runs out on %s",
+ "Zeitarbeitskraft": "Temp worker",
+ "Schlanker Stamm ohne E-Mail für Kräfte aus einer Zeitarbeitsfirma": "Slim record without e-mail for staff from a temp agency",
+ "Konten ohne E-Mail-Adresse (z. B. Zeitarbeit) haben keinen Link: Bitte einen Administrator bitten, ein neues Kennwort zu vergeben.": "Accounts without an e-mail address (e.g. temp workers) get no link: please ask an administrator to set a new password."
 }

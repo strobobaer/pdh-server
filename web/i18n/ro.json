@@ -3488,5 +3488,9 @@
  "Nur Symbole": "Doar pictograme",
  "Symbole mit Text": "Pictograme cu text",
  "Bearbeitungsmodus": "Mod de editare",
- "Bearbeitungsmodus: Einträge im Baum per Ziehen verschieben": "Mod de editare: mută intrările din arbore prin tragere"
+ "Bearbeitungsmodus: Einträge im Baum per Ziehen verschieben": "Mod de editare: mută intrările din arbore prin tragere",
+ "läuft ab am %s": "expiră la %s",
+ "Zeitarbeitskraft": "Muncitor temporar",
+ "Schlanker Stamm ohne E-Mail für Kräfte aus einer Zeitarbeitsfirma": "Fișă simplă fără e-mail pentru personal de la o agenție de muncă temporară",
+ "Konten ohne E-Mail-Adresse (z. B. Zeitarbeit) haben keinen Link: Bitte einen Administrator bitten, ein neues Kennwort zu vergeben.": "Conturile fără adresă de e-mail (de ex. muncitori temporari) nu primesc link: rugați un administrator să seteze o parolă nouă."
 }
