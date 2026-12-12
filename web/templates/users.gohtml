@@ -339,6 +339,8 @@ function openExternalModal(){
   extForm.elements.namedItem('valid_until').min = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
   externalModeChanged();
   document.getElementById('ext-form-error').style.display = 'none';
+  // Am Handy ist der Detailbereich (.wt-main) in der Baumansicht ausgeblendet; ein darin liegender Dialog bliebe unsichtbar.
+  if(extModal.parentElement !== document.body){ document.body.appendChild(extModal); }
   extModal.showModal();
   extForm.elements.namedItem('first_name').focus();
 }
