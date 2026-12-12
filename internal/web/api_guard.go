@@ -414,7 +414,8 @@ func (h *Handler) apiAccount(r *http.Request, sub string) (role string, status i
 	e, ok := h.apiAcc.get(sub)
 	if !ok {
 		e = apiAccountEntry{checked: time.Now()}
-		err := h.db.QueryRow(r.Context(), `SELECT role FROM users WHERE id = $1::uuid AND active`, sub).Scan(&e.role)
+		err := h.db.QueryRow(r.Context(), `SELECT role FROM users WHERE id = $1::uuid AND active
+			AND NOT (is_external AND valid_until IS NOT NULL AND valid_until < $2::date)`, sub, users.Today()).Scan(&e.role)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			if !errors.Is(err, context.Canceled) {
 				componentLog("auth").Error().Err(err).Msg("schnittstelle: konto nicht prüfbar")

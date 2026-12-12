@@ -84,6 +84,9 @@ func (h *Handler) pwChangeUser(r *http.Request) *users.User {
 	if err != nil || !u.Active {
 		return nil
 	}
+	if ok, _ := externalAllows(u, false); !ok {
+		return nil // Zeitarbeitskraft: inzwischen abgelaufen oder nur noch Karte
+	}
 	return u
 }
 

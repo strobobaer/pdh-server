@@ -59,6 +59,10 @@ func (s *Service) Register(ctx context.Context, in *CreateUserInput) (*User, err
 		Sharpening:      in.Sharpening,
 		HeatingFill:     in.HeatingFill,
 		ShiftLeader:     in.ShiftLeader,
+		IsExternal:      in.IsExternal,
+		AgencyName:      in.AgencyName,
+		ValidUntil:      in.ValidUntil,
+		LoginMode:       in.LoginMode,
 	}
 
 	if err := s.repo.Create(ctx, u); err != nil {

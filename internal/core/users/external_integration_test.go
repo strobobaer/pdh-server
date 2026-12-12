@@ -26,6 +26,32 @@ func extPool(t *testing.T) *pgxpool.Pool {
 	return p
 }
 
+// Register muss die Felder der Zeitarbeitskraft speichern (sonst wäre es ein normales Konto).
+func TestExternalRegisterKeepsFields(t *testing.T) {
+	p := extPool(t)
+	ctx := context.Background()
+	svc := NewService(NewRepository(p), "test", 1)
+	tag := strings.ReplaceAll(time.Now().Format("150405.000"), ".", "")
+	name := "zz-extreg-" + tag
+	t.Cleanup(func() { p.Exec(ctx, `DELETE FROM users WHERE username = $1`, name) })
+	until := Today().AddDate(0, 0, -3)
+	u, err := svc.Register(ctx, &CreateUserInput{Username: name, Role: RoleWorker, IsExternal: true,
+		AgencyName: "AG", ValidUntil: &until, LoginMode: LoginCard})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ext bool
+	var agency, mode string
+	var valid *time.Time
+	if err := p.QueryRow(ctx, `SELECT is_external, agency_name, valid_until, login_mode FROM users WHERE id=$1`, u.ID).
+		Scan(&ext, &agency, &valid, &mode); err != nil {
+		t.Fatal(err)
+	}
+	if !ext || agency != "AG" || valid == nil || mode != LoginCard {
+		t.Errorf("gespeichert: external=%v agency=%q valid=%v mode=%q", ext, agency, valid, mode)
+	}
+}
+
 func TestExternalCreateWithoutEmail(t *testing.T) {
 	p := extPool(t)
 	ctx := context.Background()
