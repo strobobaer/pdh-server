@@ -187,6 +187,35 @@ func (s *Service) UpdateWithPassword(ctx context.Context, u *User, password stri
 	return s.repo.storePassword(ctx, u.ID, u.PasswordHash, policy.ChangeAfterAdminReset && !u.IsSystemUser)
 }
 
+// UpdateExternal speichert eine Zeitarbeitskraft; ein gesetztes Kennwort folgt der Richtlinie und muss je nach
+// Einstellung beim ersten Anmelden gewechselt werden. false: kein solches Konto.
+func (s *Service) UpdateExternal(ctx context.Context, u *User, password string) (bool, error) {
+	var hash []byte
+	policy := s.repo.LoadPolicy(ctx)
+	if password != "" {
+		if err := policy.Validate(password); err != nil {
+			return false, err
+		}
+		var err error
+		if hash, err = bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost); err != nil {
+			return false, fmt.Errorf("passwort hash: %w", err)
+		}
+	}
+	ok, err := s.repo.UpdateExternal(ctx, u)
+	if err != nil || !ok {
+		return ok, err
+	}
+	if password != "" {
+		if err := s.repo.storePassword(ctx, u.ID, string(hash), policy.ChangeAfterAdminReset); err != nil {
+			return true, fmt.Errorf("passwort speichern: %w", err)
+		}
+	}
+	return true, nil
+}
+
+// ExpireDue: siehe Repository.ExpireDue.
+func (s *Service) ExpireDue(ctx context.Context) ([]ExpiredUser, error) { return s.repo.ExpireDue(ctx) }
+
 // CheckNewPassword: Richtlinie und Wiederverwendung fuer ein selbst gewaehltes Passwort.
 func (s *Service) CheckNewPassword(ctx context.Context, id, password string) error {
 	policy := s.repo.LoadPolicy(ctx)
