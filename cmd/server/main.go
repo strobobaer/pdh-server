@@ -388,6 +388,7 @@ func main() {
 		faultSvc.StartPendingTicketWatcher(context.Background(), webHandler.MaintLocked) // Ticket aus Störung erst nach Zuweisung
 		webHandler.StartKVPScheduler(context.Background())
 		webHandler.StartArchiveScheduler(context.Background()) // erledigte Vorgänge nach den eingestellten Tagen archivieren
+		webHandler.StartExternalExpiry(context.Background())   // Zeitarbeitskräfte: Konto nach dem Einsatzende stilllegen (external_users.go)
 		webHandler.StartIconCSSRefresh(context.Background())   // Symbol-Stildatei: gewählte Symbole jede Minute abgleichen (Netz unter den Speicherwegen)
 		webHandler.StartSetupMonitor(context.Background())     // Rüstzeiten: nach Höchstdauer plus Karenz eine Störmeldung
 		webHandler.StartEnergySampler(context.Background())    // Energiedaten: Minutenwerte der Messstellen

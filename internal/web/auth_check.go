@@ -324,6 +324,13 @@ func (h *Handler) verifyPassword(r *http.Request, identifier, password, method s
 	if accept != nil && u != nil {
 		allowed, denied = accept(u)
 	}
+	// Zeitarbeitskraft: Kennwort nur bei Anmeldeart Kennwort/beides, nie nach dem Einsatzende. Gilt für jeden
+	// Weg, der ein Kennwort prüft; der Vergleich läuft trotzdem, damit die Laufzeit nichts verrät.
+	if allowed && u != nil {
+		if ok, why := externalAllows(u, false); !ok {
+			allowed, denied = false, why
+		}
+	}
 	match := verify(hash, password)
 	// Ab hier ist verglichen: Zählen und Zurücksetzen hängen nicht mehr an der Anfrage; ihre Frist
 	// beginnt erst jetzt.
@@ -534,6 +541,10 @@ func (h *Handler) checkCardAt(r *http.Request, uid, method string, accept authAc
 	}
 	if u == nil || !u.Active || u.IsSystemUser {
 		return h.authFailSender(r, store, skeys, now, unknown("karte unbekannt oder nicht zulässig"), reject)
+	}
+	// Zeitarbeitskraft: Karte nur bei Anmeldeart Karte/beides und nur bis zum Einsatzende – wie eine unbekannte Karte.
+	if ok, why := externalAllows(u, true); !ok {
+		return h.authFailSender(r, store, skeys, now, unknown(why), reject)
 	}
 	if !allowed {
 		return h.authFailSender(r, store, skeys, now, unknown(denied), reject)

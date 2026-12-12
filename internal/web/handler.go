@@ -1361,6 +1361,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/groups/{id}/delete", h.GroupDeleteWeb)
 	r.Post("/users/{id}/qualifications/{qid}/delete", h.UserQualificationDeleteWeb)
 	r.Post("/users/save-web", h.UserSaveWeb)
+	r.Post("/users/external/save-web", h.UserExternalCreateWeb) // Zeitarbeitskraft anlegen (external_users.go)
+	r.Post("/users/{id}/external", h.UserExternalSaveWeb)       // Zeitarbeitskraft ändern (external_users.go)
 	r.Post("/users/{id}/role-web", h.UserRoleWeb) // FIX: war PUT, wird von Cloudflare/Nginx blockiert
 	r.Delete("/users/{id}/deactivate-web", h.UserDeactivateWeb)
 	r.Get("/users/{id}/permissions", h.UserPermissionsWeb)
@@ -3295,10 +3297,19 @@ func (h *Handler) authMiddleware(next http.Handler) http.Handler {
 
 // userByID: Benutzer laden (Sitzung, Leitstand-Token).
 func (h *Handler) userByID(ctx context.Context, id string) (*users.User, error) {
+	var u *users.User
+	var err error
 	if h.userByIDFn != nil {
-		return h.userByIDFn(ctx, id)
+		u, err = h.userByIDFn(ctx, id)
+	} else {
+		u, err = h.users.GetByID(ctx, id)
 	}
-	return h.users.GetByID(ctx, id)
+	// Einsatzende einer Zeitarbeitskraft überschritten: wie ein gesperrtes Konto – die laufende Sitzung endet
+	// mit dem nächsten Aufruf, noch bevor der Tageslauf (external_users.go) das Konto stilllegt.
+	if err == nil && u != nil && u.IsExternal && u.Expired() {
+		return nil, pgx.ErrNoRows
+	}
+	return u, err
 }
 
 // ── Fault Detail ─────────────────────────────────────────────
@@ -4013,6 +4024,7 @@ type UsersPageData struct {
 	ShowInactive    bool         // ?inactive=1
 	InactiveUsers   int
 	Note            string // ?note= – feste Meldung aus userNotes, z. B. nach dem Speichern an einer Person, die nicht mehr unterstellt ist
+	ExternalNew     bool   // Knopf und Formular „Zeitarbeitskraft anlegen“ (external_users.go)
 }
 
 // RoleFilter: ein Rollen-Knopf über der Benutzerliste.
@@ -4046,6 +4058,13 @@ type UserView struct {
 	CanEditProfile  bool // CanAccount ODER dieser Nutzer ist ein (indirekter) Unteruser (user_team.go)
 	ManagerID       string
 	ManagerName     string
+
+	// Zeitarbeitskraft (external_users.go): abgespeckter Stamm, Anmeldeart, Einsatzende
+	IsExternal  bool
+	Agency      string
+	LoginMode   string // password | card | both
+	ValidUntil  string // JJJJ-MM-TT (Formularfeld), "" = keins
+	ExpiresText string // „läuft ab am TT.MM.JJJJ“ in den 7 Tagen davor, sonst ""
 
 	OnCallDuty      bool
 	ShiftLocksmith1 bool
@@ -4133,6 +4152,8 @@ func (h *Handler) userView(r *http.Request, u *users.User, roleLabels, userNames
 		ManagerName:    userNames[managerID],
 		OnCallDuty:     u.OnCallDuty, ShiftLocksmith1: u.ShiftLocksmith1, ShiftLocksmith2: u.ShiftLocksmith2,
 		Sharpening: u.Sharpening, HeatingFill: u.HeatingFill, ShiftLeader: u.ShiftLeader,
+		IsExternal: u.IsExternal, Agency: u.AgencyName, LoginMode: u.LoginMode,
+		ValidUntil: externalDateField(u), ExpiresText: externalExpiresText(h.requestLang(r), u),
 	}
 }
 
@@ -4190,6 +4211,7 @@ func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 		Filter:          filter,
 		CanPromoteAdmin: h.actorIsAdmin(r) && h.rbac.Outranks(actorRoleKey, "admin"),
 		ScopedToOwnTeam: !canFullyManage,
+		ExternalNew:     canFullyManage,
 		ManagerOptions:  h.userOptions(ctx),
 		Note:            note,
 	}

@@ -3488,5 +3488,9 @@
  "Nur Symbole": "Само икони",
  "Symbole mit Text": "Икони со текст",
  "Bearbeitungsmodus": "Режим на уредување",
- "Bearbeitungsmodus: Einträge im Baum per Ziehen verschieben": "Режим на уредување: преместувајте ставки во дрвото со влечење"
+ "Bearbeitungsmodus: Einträge im Baum per Ziehen verschieben": "Режим на уредување: преместувајте ставки во дрвото со влечење",
+ "läuft ab am %s": "истекува на %s",
+ "Zeitarbeitskraft": "Привремен работник",
+ "Schlanker Stamm ohne E-Mail für Kräfte aus einer Zeitarbeitsfirma": "Едноставен запис без е-пошта за персонал од агенција за привремено вработување",
+ "Konten ohne E-Mail-Adresse (z. B. Zeitarbeit) haben keinen Link: Bitte einen Administrator bitten, ein neues Kennwort zu vergeben.": "Сметките без адреса за е-пошта (на пр. привремени работници) не добиваат врска: замолете администратор да постави нова лозинка."
 }

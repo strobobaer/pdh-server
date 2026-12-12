@@ -167,7 +167,7 @@ func (h *Handler) UserDetailPage(w http.ResponseWriter, r *http.Request) {
 		CanDevices:     u.IsSystemUser && h.canManageUsers(r) && h.outranksRole(r, string(u.Role)),
 		Boards:         h.listLeitstaende(ctx),
 		CanAvatar:      self || h.canManageUsers(r),
-		CanPrivate:     h.canPrivateData(r, id),
+		CanPrivate:     h.canPrivateData(r, id) && !u.IsExternal, // Zeitarbeitskräfte haben keine Privatdaten
 		CanPermissions: !self && h.canEditUserPermissions(r, string(u.Role)),
 		CanMakeAdmin:   !self && h.actorIsAdmin(r) && u.Role != users.RoleAdmin && u.Active,
 		CanDeactivate:  !self && u.Active && h.canManageUsers(r) && h.outranksRole(r, string(u.Role)),
@@ -192,7 +192,7 @@ func (h *Handler) UserDetailPage(w http.ResponseWriter, r *http.Request) {
 			h.pkiRevealNew(ctx, d.MyCerts, q.Get("new"))
 		}
 	}
-	if d.CanMailSettings = self || manage; d.CanMailSettings && h.db != nil {
+	if d.CanMailSettings = (self || manage) && !u.IsExternal; d.CanMailSettings && h.db != nil { // ohne E-Mail keine Mail-Einstellungen
 		_ = h.db.QueryRow(ctx, `SELECT mail_notifications FROM users WHERE id = $1::uuid`, id).Scan(&d.MailNotifications)
 		d.MailReady = h.mailConfigured()
 	}
@@ -472,6 +472,10 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 	_, editMaster, manage, _ := h.userAccess(r, id, string(u.Role))
 	if !editMaster {
 		h.masterRefused(w, r, id, string(u.Role), noteNoMaster)
+		return
+	}
+	if u.IsExternal { // Zeitarbeitskraft: eigenes, schlankes Formular (external_users.go)
+		userRedirect(w, r, id, "master", "", errors.New("Zeitarbeitskräfte werden mit dem Formular auf dieser Seite geändert."))
 		return
 	}
 	if err := r.ParseMultipartForm(1 << 20); err != nil && !errors.Is(err, http.ErrNotMultipart) {
@@ -852,6 +856,10 @@ func (h *Handler) UserPrivateSaveWeb(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !h.canPrivateData(r, id) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
+	if t, err := h.users.GetByID(ctx, id); err == nil && t != nil && t.IsExternal { // keine Privatdaten bei Zeitarbeitskräften
+		http.Error(w, "Zeitarbeitskräfte haben keine Privatdaten", http.StatusForbidden)
 		return
 	}
 	r.ParseForm()

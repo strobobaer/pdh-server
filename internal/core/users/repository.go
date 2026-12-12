@@ -48,6 +48,54 @@ type User struct {
 	Sharpening      bool `json:"sharpening"`
 	HeatingFill     bool `json:"heating_fill"`
 	ShiftLeader     bool `json:"shift_leader"`
+
+	// Zeitarbeitskraft (abgespeckter Stamm, E-Mail optional). LoginMode wird nur bei IsExternal erzwungen.
+	IsExternal bool       `json:"is_external"`
+	AgencyName string     `json:"agency_name,omitempty"`
+	ValidUntil *time.Time `json:"valid_until,omitempty"` // Einsatzende (Kalendertag als Mitternacht UTC)
+	LoginMode  string     `json:"login_mode,omitempty"`  // password | card | both
+}
+
+// Anmeldearten einer Zeitarbeitskraft.
+const (
+	LoginPassword = "password"
+	LoginCard     = "card"
+	LoginBoth     = "both"
+)
+
+// ValidLoginMode: ist m eine bekannte Anmeldeart?
+func ValidLoginMode(m string) bool {
+	return m == LoginPassword || m == LoginCard || m == LoginBoth
+}
+
+// AllowsPassword: darf sich die Person mit Kennwort anmelden? Nur Zeitarbeitskräfte sind eingeschränkt.
+func (u *User) AllowsPassword() bool {
+	return u == nil || !u.IsExternal || u.LoginMode == LoginPassword || u.LoginMode == LoginBoth
+}
+
+// AllowsCard: darf sich die Person mit Karte anmelden? Nur Zeitarbeitskräfte sind eingeschränkt.
+func (u *User) AllowsCard() bool {
+	return u == nil || !u.IsExternal || u.LoginMode == LoginCard || u.LoginMode == LoginBoth
+}
+
+// today ist der heutige Ortstag als Mitternacht UTC (so liefert pgx DATE-Spalten); nur Tests ersetzen now.
+var now = time.Now
+
+func today() time.Time {
+	n := now()
+	return time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, time.UTC)
+}
+
+// Today: der heutige Ortstag als Mitternacht UTC (Vergleich mit DATE-Spalten wie valid_until).
+func Today() time.Time { return today() }
+
+// Expired: das Einsatzende liegt vor heute (Ortstag) – das Konto gilt ab dem Folgetag als gesperrt.
+func (u *User) Expired() bool {
+	if u == nil || u.ValidUntil == nil {
+		return false
+	}
+	v := u.ValidUntil
+	return time.Date(v.Year(), v.Month(), v.Day(), 0, 0, 0, 0, time.UTC).Before(today())
 }
 
 // CreateUserInput - Eingabe für neuen User
@@ -70,6 +118,11 @@ type CreateUserInput struct {
 	Sharpening      bool    `json:"sharpening"`
 	HeatingFill     bool    `json:"heating_fill"`
 	ShiftLeader     bool    `json:"shift_leader"`
+
+	IsExternal bool       `json:"-"`
+	AgencyName string     `json:"-"`
+	ValidUntil *time.Time `json:"-"`
+	LoginMode  string     `json:"-"`
 }
 
 // Repository - Datenbankzugriff
@@ -86,31 +139,39 @@ func (r *Repository) Create(ctx context.Context, u *User) error {
 	if strings.TrimSpace(u.NextcloudUserID) != "" {
 		nextcloudUserID = strings.TrimSpace(u.NextcloudUserID)
 	}
+	mode := u.LoginMode
+	if mode == "" {
+		mode = LoginBoth
+	}
+	// E-Mail: leer wird NULL gespeichert, nie ''.
 	query := `
 		INSERT INTO users (id, username, email, password_hash, first_name, last_name, role, department, phone, active, is_system_user, rfid_uid, nextcloud_user_id,
-			on_call_duty, shift_locksmith_1, shift_locksmith_2, sharpening, heating_fill, shift_leader, manager_id)
-		VALUES (pdh_uuid_v7(), $1, $2, $3, $4, $5, $6, $7, $8, true, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+			on_call_duty, shift_locksmith_1, shift_locksmith_2, sharpening, heating_fill, shift_leader, manager_id,
+			is_external, agency_name, valid_until, login_mode)
+		VALUES (pdh_uuid_v7(), $1, NULLIF(btrim($2), ''), $3, $4, $5, $6, $7, $8, true, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18,
+			$19, $20, $21, $22)
 		RETURNING id, created_at, updated_at`
 	return r.db.QueryRow(ctx, query,
 		u.Username, u.Email, u.PasswordHash,
 		u.FirstName, u.LastName, u.Role,
 		u.Department, u.Phone, u.IsSystemUser, u.RFIDUID,
 		nextcloudUserID, u.OnCallDuty, u.ShiftLocksmith1, u.ShiftLocksmith2, u.Sharpening, u.HeatingFill, u.ShiftLeader, u.ManagerID,
+		u.IsExternal, u.AgencyName, u.ValidUntil, mode,
 	).Scan(&u.ID, &u.CreatedAt, &u.UpdatedAt)
 }
 
 func (r *Repository) GetByID(ctx context.Context, id string) (*User, error) {
 	u := &User{}
-	query := `SELECT id, username, email, password_hash, first_name, last_name,
+	query := `SELECT id, username, COALESCE(email, ''), password_hash, first_name, last_name,
 		role, COALESCE(department, ''), COALESCE(phone, ''), active, is_system_user, rfid_uid, COALESCE(nextcloud_user_id, ''), created_at, updated_at,
-		on_call_duty, shift_locksmith_1, shift_locksmith_2, sharpening, heating_fill, shift_leader, manager_id
+		on_call_duty, shift_locksmith_1, shift_locksmith_2, sharpening, heating_fill, shift_leader, manager_id, is_external, agency_name, valid_until, login_mode
 		FROM users WHERE id = $1 AND active = true`
 	err := r.db.QueryRow(ctx, query, id).Scan(
 		&u.ID, &u.Username, &u.Email, &u.PasswordHash,
 		&u.FirstName, &u.LastName, &u.Role,
 		&u.Department, &u.Phone, &u.Active, &u.IsSystemUser, &u.RFIDUID, &u.NextcloudUserID,
 		&u.CreatedAt, &u.UpdatedAt,
-		&u.OnCallDuty, &u.ShiftLocksmith1, &u.ShiftLocksmith2, &u.Sharpening, &u.HeatingFill, &u.ShiftLeader, &u.ManagerID,
+		&u.OnCallDuty, &u.ShiftLocksmith1, &u.ShiftLocksmith2, &u.Sharpening, &u.HeatingFill, &u.ShiftLeader, &u.ManagerID, &u.IsExternal, &u.AgencyName, &u.ValidUntil, &u.LoginMode,
 	)
 	return u, err
 }
@@ -119,16 +180,16 @@ func (r *Repository) GetByID(ctx context.Context, id string) (*User, error) {
 // Login-Formular, das beides akzeptiert.
 func (r *Repository) GetByIdentifier(ctx context.Context, identifier string) (*User, error) {
 	u := &User{}
-	query := `SELECT id, username, email, password_hash, first_name, last_name,
+	query := `SELECT id, username, COALESCE(email, ''), password_hash, first_name, last_name,
 		role, COALESCE(department, ''), COALESCE(phone, ''), active, is_system_user, rfid_uid, created_at, updated_at,
-		on_call_duty, shift_locksmith_1, shift_locksmith_2, sharpening, heating_fill, shift_leader
+		on_call_duty, shift_locksmith_1, shift_locksmith_2, sharpening, heating_fill, shift_leader, is_external, agency_name, valid_until, login_mode
 		FROM users WHERE (email = $1 OR username = $1) AND active = true`
 	err := r.db.QueryRow(ctx, query, identifier).Scan(
 		&u.ID, &u.Username, &u.Email, &u.PasswordHash,
 		&u.FirstName, &u.LastName, &u.Role,
 		&u.Department, &u.Phone, &u.Active, &u.IsSystemUser, &u.RFIDUID,
 		&u.CreatedAt, &u.UpdatedAt,
-		&u.OnCallDuty, &u.ShiftLocksmith1, &u.ShiftLocksmith2, &u.Sharpening, &u.HeatingFill, &u.ShiftLeader,
+		&u.OnCallDuty, &u.ShiftLocksmith1, &u.ShiftLocksmith2, &u.Sharpening, &u.HeatingFill, &u.ShiftLeader, &u.IsExternal, &u.AgencyName, &u.ValidUntil, &u.LoginMode,
 	)
 	return u, err
 }
@@ -144,9 +205,9 @@ func (r *Repository) GetByRFID(ctx context.Context, uid string) (*User, error) {
 	if strings.TrimSpace(uid) == "" {
 		return nil, pgx.ErrNoRows
 	}
-	query := `SELECT id, username, email, password_hash, first_name, last_name,
+	query := `SELECT id, username, COALESCE(email, ''), password_hash, first_name, last_name,
 		role, COALESCE(department, ''), COALESCE(phone, ''), active, is_system_user, rfid_uid, created_at, updated_at,
-		on_call_duty, shift_locksmith_1, shift_locksmith_2, sharpening, heating_fill, shift_leader
+		on_call_duty, shift_locksmith_1, shift_locksmith_2, sharpening, heating_fill, shift_leader, is_external, agency_name, valid_until, login_mode
 		FROM users WHERE upper(btrim(rfid_uid)) = upper(btrim($1)) AND btrim(rfid_uid) <> '' AND active = true LIMIT 2`
 	rows, err := r.db.Query(ctx, query, uid)
 	if err != nil {
@@ -161,7 +222,7 @@ func (r *Repository) GetByRFID(ctx context.Context, uid string) (*User, error) {
 			&u.FirstName, &u.LastName, &u.Role,
 			&u.Department, &u.Phone, &u.Active, &u.IsSystemUser, &u.RFIDUID,
 			&u.CreatedAt, &u.UpdatedAt,
-			&u.OnCallDuty, &u.ShiftLocksmith1, &u.ShiftLocksmith2, &u.Sharpening, &u.HeatingFill, &u.ShiftLeader,
+			&u.OnCallDuty, &u.ShiftLocksmith1, &u.ShiftLocksmith2, &u.Sharpening, &u.HeatingFill, &u.ShiftLeader, &u.IsExternal, &u.AgencyName, &u.ValidUntil, &u.LoginMode,
 		); err != nil {
 			return nil, err
 		}
@@ -181,9 +242,9 @@ func (r *Repository) GetByRFID(ctx context.Context, uid string) (*User, error) {
 }
 
 func (r *Repository) List(ctx context.Context) ([]*User, error) {
-	query := `SELECT id, username, email, first_name, last_name,
+	query := `SELECT id, username, COALESCE(email, ''), first_name, last_name,
 		role, COALESCE(department, ''), COALESCE(phone, ''), active, is_system_user, rfid_uid, COALESCE(nextcloud_user_id, ''), created_at, updated_at,
-		on_call_duty, shift_locksmith_1, shift_locksmith_2, sharpening, heating_fill, shift_leader, manager_id
+		on_call_duty, shift_locksmith_1, shift_locksmith_2, sharpening, heating_fill, shift_leader, manager_id, is_external, agency_name, valid_until, login_mode
 		FROM users WHERE active = true ORDER BY last_name, first_name`
 	rows, err := r.db.Query(ctx, query)
 	if err != nil {
@@ -199,7 +260,7 @@ func (r *Repository) List(ctx context.Context) ([]*User, error) {
 			&u.FirstName, &u.LastName, &u.Role,
 			&u.Department, &u.Phone, &u.Active, &u.IsSystemUser, &u.RFIDUID, &u.NextcloudUserID,
 			&u.CreatedAt, &u.UpdatedAt,
-			&u.OnCallDuty, &u.ShiftLocksmith1, &u.ShiftLocksmith2, &u.Sharpening, &u.HeatingFill, &u.ShiftLeader, &u.ManagerID,
+			&u.OnCallDuty, &u.ShiftLocksmith1, &u.ShiftLocksmith2, &u.Sharpening, &u.HeatingFill, &u.ShiftLeader, &u.ManagerID, &u.IsExternal, &u.AgencyName, &u.ValidUntil, &u.LoginMode,
 		)
 		if err != nil {
 			return nil, err
@@ -227,6 +288,45 @@ func (r *Repository) Update(ctx context.Context, u *User) error {
 	return err
 }
 
+// UpdateExternal speichert die Felder einer Zeitarbeitskraft (Stamm ohne E-Mail, Telefon, Privatdaten). Die
+// E-Mail wird hier nie angefasst. false: kein solches Konto (oder keine Zeitarbeitskraft).
+func (r *Repository) UpdateExternal(ctx context.Context, u *User) (bool, error) {
+	tag, err := r.db.Exec(ctx, `UPDATE users SET first_name=$1, last_name=$2, department=$3, role=$4, rfid_uid=$5,
+		agency_name=$6, valid_until=$7, login_mode=$8, updated_at=NOW()
+		WHERE id=$9 AND is_external`,
+		u.FirstName, u.LastName, u.Department, u.Role, u.RFIDUID, u.AgencyName, u.ValidUntil, u.LoginMode, u.ID)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
+// ExpiredUser: eine wegen abgelaufenem Einsatz gesperrte Zeitarbeitskraft.
+type ExpiredUser struct {
+	ID, Username, Name, Agency string
+	ValidUntil                 time.Time
+}
+
+// ExpireDue sperrt alle aktiven Zeitarbeitskräfte, deren Einsatzende vor heute (Ortstag) liegt, und liefert
+// sie zurück. Mehrfacher Aufruf ist unschädlich.
+func (r *Repository) ExpireDue(ctx context.Context) ([]ExpiredUser, error) {
+	rows, err := r.db.Query(ctx, `UPDATE users SET active = false, updated_at = NOW()
+		WHERE is_external AND active AND valid_until IS NOT NULL AND valid_until < $1::date
+		RETURNING id::text, username, btrim(first_name || ' ' || last_name), agency_name, valid_until`, today())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ExpiredUser
+	for rows.Next() {
+		var e ExpiredUser
+		if err := rows.Scan(&e.ID, &e.Username, &e.Name, &e.Agency, &e.ValidUntil); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
 // IsSubordinate prueft, ob targetID ein direkter oder indirekter
 // Unteruser von managerID ist (rekursiv ueber manager_id) - Grundlage
 // fuer "jeder darf seine Unteruser und deren Unteruser bearbeiten",

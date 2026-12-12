@@ -160,6 +160,9 @@ func (h *Handler) restoreRemembered(w http.ResponseWriter, r *http.Request, targ
 	if err != nil || user == nil || user.IsSystemUser {
 		return false
 	}
+	if ok, _ := externalAllows(user, false); !ok {
+		return false // Zeitarbeitskraft: Anmeldeart „nur Karte“ und Einsatzende gelten auch für gemerkte Geräte
+	}
 	if due, _ := h.passwordChangeDue(r, user); due {
 		return false // erst das neue Passwort, über die Anmeldeseite
 	}

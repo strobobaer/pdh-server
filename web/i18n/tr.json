@@ -3488,5 +3488,9 @@
  "Nur Symbole": "Yalnızca simgeler",
  "Symbole mit Text": "Metinli simgeler",
  "Bearbeitungsmodus": "Düzenleme modu",
- "Bearbeitungsmodus: Einträge im Baum per Ziehen verschieben": "Düzenleme modu: ağaçtaki girişleri sürükleyerek taşıyın"
+ "Bearbeitungsmodus: Einträge im Baum per Ziehen verschieben": "Düzenleme modu: ağaçtaki girişleri sürükleyerek taşıyın",
+ "läuft ab am %s": "şu tarihte sona erer: %s",
+ "Zeitarbeitskraft": "Geçici işçi",
+ "Schlanker Stamm ohne E-Mail für Kräfte aus einer Zeitarbeitsfirma": "Geçici iş ajansından gelen personel için e-postasız basit kayıt",
+ "Konten ohne E-Mail-Adresse (z. B. Zeitarbeit) haben keinen Link: Bitte einen Administrator bitten, ein neues Kennwort zu vergeben.": "E-posta adresi olmayan hesaplar (ör. geçici işçiler) bağlantı almaz: lütfen bir yöneticiden yeni parola belirlemesini isteyin."
 }

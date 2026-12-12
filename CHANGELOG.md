@@ -10,6 +10,22 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.169] – 2026-12-12
+
+### Neu
+
+- Zeitarbeitskräfte: Unter „Benutzer“ legst du Kräfte aus einer Zeitarbeitsfirma mit einem schlanken Stamm an – Vorname, Nachname, Benutzername, Zeitarbeitsfirma, Abteilung, Rolle, Karte und Einsatzende, ohne E-Mail-Adresse, Telefon und Privatdaten.
+- Je Zeitarbeitskraft wählst du die Anmeldung: Kennwort, Karte (RFID) oder beides. Die Wahl gilt am Bildschirm, am Terminal und an der Schnittstelle.
+- Nach dem Einsatzende ist das Konto gesperrt; die Benutzerliste zeigt sieben Tage vorher „läuft ab am …“ und das Schild „Zeitarbeit · Firma“.
+
+### Geändert
+
+- Die E-Mail-Adresse eines Kontos darf fehlen. Wo PDH bisher eine Adresse voraussetzte (Benachrichtigungen, Berichte, Verzeichnisabgleich, Kennwort vergessen), werden Konten ohne Adresse übersprungen.
+
+### Sicherheit
+
+- Eine Zeitarbeitskraft kann sich nur auf dem gewählten Weg anmelden; nach dem Einsatzende wird sie überall abgewiesen und laufende Sitzungen enden.
+
 ## [0.82.168] – 2026-12-11
 
 ### Neu

@@ -7,7 +7,7 @@
   {{else if $u.AvatarURL}}<img class="rec-img" src="{{$u.AvatarURL}}" alt="" style="border-radius:50%">
   {{else}}<div class="rec-img" style="display:flex;align-items:center;justify-content:center;background:{{$u.AvatarBg}};color:#fff;font-size:20px;font-weight:600;border-radius:50%">{{$u.Initials}}</div>{{end}}
   <div class="t">
-    {{if .BaseData.People}}<h2 class="wt-dtitle">{{else}}<h1>{{end}}{{$u.FullName}} {{if .IsSelf}}<span class="badge b-blue">Mein Konto</span>{{end}} {{if not $u.Active}}<span class="badge b-gray">inaktiv</span>{{end}}{{if .BaseData.People}}</h2>{{else}}</h1>{{end}}
+    {{if .BaseData.People}}<h2 class="wt-dtitle">{{else}}<h1>{{end}}{{$u.FullName}} {{if .IsSelf}}<span class="badge b-blue">Mein Konto</span>{{end}} {{if $u.IsExternal}}<span class="badge b-amber" title="Zeitarbeitskraft"><i class="ti ti-clock-hour-4"></i> Zeitarbeit · {{$u.Agency}}</span>{{if $u.ExpiresText}} <span class="badge b-red">{{$u.ExpiresText}}</span>{{end}} {{end}}{{if not $u.Active}}<span class="badge b-gray">inaktiv</span>{{end}}{{if .BaseData.People}}</h2>{{else}}</h1>{{end}}
     <div class="sub">
       @{{$u.Username}} · <span class="badge {{$u.RoleClass}}">{{$u.RoleLabel}}</span>
       {{if $m.JobTitle}} · {{$m.JobTitle}}{{end}}{{if $u.Department}} · {{$u.Department}}{{end}}
@@ -43,10 +43,10 @@
   <div class="rec-grid">
     <div class="card" style="margin:0">
       <div class="card-title"><span><i class="ti ti-address-book"></i> Kontakt (dienstlich)</span></div>
-      <div class="rec-f"><div class="rec-l">E-Mail</div><div class="rec-v"><a href="mailto:{{$u.Email}}">{{$u.Email}}</a></div></div>
+      {{if not $u.IsExternal}}<div class="rec-f"><div class="rec-l">E-Mail</div><div class="rec-v">{{if $u.Email}}<a href="mailto:{{$u.Email}}">{{$u.Email}}</a>{{else}}—{{end}}</div></div>
       <div class="rec-f"><div class="rec-l">Telefon</div><div class="rec-v">{{if $u.Phone}}<a href="tel:{{$u.Phone}}">{{$u.Phone}}</a>{{else}}—{{end}}</div></div>
       <div class="rec-f"><div class="rec-l">Durchwahl</div><div class="rec-v">{{if $m.PhoneInternal}}{{$m.PhoneInternal}}{{else}}—{{end}}</div></div>
-      <div class="rec-f"><div class="rec-l">Mobil</div><div class="rec-v">{{if $m.PhoneMobile}}<a href="tel:{{$m.PhoneMobile}}">{{$m.PhoneMobile}}</a>{{else}}—{{end}}</div></div>
+      <div class="rec-f"><div class="rec-l">Mobil</div><div class="rec-v">{{if $m.PhoneMobile}}<a href="tel:{{$m.PhoneMobile}}">{{$m.PhoneMobile}}</a>{{else}}—{{end}}</div></div>{{end}}
       <div class="rec-f"><div class="rec-l">Standort</div><div class="rec-v">{{if $m.WorkLocation}}{{$m.WorkLocation}}{{else}}—{{end}}</div></div>
     </div>
     <div class="card" style="margin:0">
@@ -61,7 +61,10 @@
       <div class="rec-f"><div class="rec-l">Kostenstelle</div><div class="rec-v">{{if $m.CostCenterName}}{{$m.CostCenterName}}{{else}}—{{end}}</div></div>
       <div class="rec-f"><div class="rec-l">Vorgesetzte/r</div><div class="rec-v">{{if $u.ManagerID}}<a href="/users/{{$u.ManagerID}}">{{$u.ManagerName}}</a>{{else}}—{{end}}</div></div>
       <div class="rec-f"><div class="rec-l">Eintritt / Austritt</div><div class="rec-v">{{if $m.EntryDate}}{{$m.EntryDate}}{{else}}—{{end}}{{if $m.ExitDate}} / {{$m.ExitDate}}{{end}}</div></div>
-      <div class="rec-f"><div class="rec-l">Angelegt</div><div class="rec-v">{{.CreatedAt}}</div></div>
+      <div class="rec-f"><div class="rec-l">Angelegt</div><div class="rec-v">{{.CreatedAt}}</div></div>{{if $u.IsExternal}}
+      <div class="rec-f"><div class="rec-l">Zeitarbeitsfirma</div><div class="rec-v">{{$u.Agency}}</div></div>
+      <div class="rec-f"><div class="rec-l">Einsatzende</div><div class="rec-v">{{if $u.ValidUntil}}{{$u.ValidUntil}}{{else}}—{{end}}</div></div>
+      <div class="rec-f"><div class="rec-l">Anmeldung</div><div class="rec-v">{{if eq $u.LoginMode "card"}}Karte{{else if eq $u.LoginMode "both"}}Kennwort und Karte{{else}}Kennwort{{end}}</div></div>{{end}}
     </div>
     <div class="card" style="margin:0">
       <div class="card-title"><span><i class="ti ti-certificate"></i> Qualifikationen & Rollen</span></div>
@@ -131,7 +134,7 @@
 </div>
 
 <!-- ── Stammdaten (alles in einem Formular, wie bei den übrigen Modulen) ── -->
-{{if .CanEditMaster}}
+{{if .CanEditMaster}}{{if $u.IsExternal}}{{template "user-external-pane" .}}{{else}}
 <div class="rec-pane" data-pane="master">
   <form class="card rec-form" method="post" action="/users/{{$u.ID}}/master" enctype="multipart/form-data" autocomplete="off">
     <input type="hidden" name="core_submitted" value="1">
@@ -390,7 +393,7 @@
     <div style="display:flex;justify-content:flex-end;margin-top:8px"><button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Gruppen speichern</button></div>
     {{else}}<p class="rec-sub">Noch keine Gruppen angelegt{{if .CanManageUsers}} – unter <a href="/admin/org-units#groups" style="color:var(--accent)">Abteilungen &amp; Gruppen</a>{{end}}.</p>{{end}}
   </form>{{end}}
-</div>
+</div>{{end}}
 {{end}}
 
 <!-- ── Privat ── -->

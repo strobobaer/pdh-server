@@ -223,7 +223,7 @@ func (h *Handler) buildPurchaseSuggestions(ctx context.Context) ([]*PurchaseBuye
 			ids = append(ids, id)
 		}
 		brow, err := h.db.Query(ctx, `
-			SELECT id::text, TRIM(first_name || ' ' || last_name), email
+			SELECT id::text, TRIM(first_name || ' ' || last_name), COALESCE(email, '')
 			FROM users WHERE id::text = ANY($1) AND active`, ids)
 		if err == nil {
 			for brow.Next() {

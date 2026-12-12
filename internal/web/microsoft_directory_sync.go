@@ -187,7 +187,7 @@ func (h *Handler) MicrosoftAdminPage(w http.ResponseWriter, r *http.Request) {
 		data.NCRedirectURI = ncRedirectURI("")
 	}
 	rows, err := h.db.Query(r.Context(), `
-		SELECT u.id::text, u.first_name || ' ' || u.last_name, u.email,
+		SELECT u.id::text, u.first_name || ' ' || u.last_name, COALESCE(u.email, ''),
 		       COALESCE(m.microsoft_user_id, ''), COALESCE(m.email, ''), COALESCE(m.display_name, ''), COALESCE(m.department, ''),
 		       (m.pdh_user_id IS NOT NULL)
 		FROM users u
