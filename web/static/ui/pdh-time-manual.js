@@ -353,7 +353,7 @@
     $$('[data-ftm-kind]').forEach(function (b) { b.setAttribute('aria-checked', String(b.dataset.ftmKind === st.kind)); b.tabIndex = b.dataset.ftmKind === st.kind ? 0 : -1; });
     $$('[data-ftm-pane]').forEach(function (p) { p.hidden = p.dataset.ftmPane !== st.kind; });
     var nl = $('[data-ftm-note-label]');
-    if (nl) nl.textContent = st.kind === 'other' ? T('Beschreibung (Pflicht)') : T('Notiz (optional)');
+    if (nl) nl.textContent = st.kind === 'other' && !activity() ? T('Beschreibung (Pflicht)') : T('Notiz (optional)');
     var book = $('[data-ftm-book]'), why = reason();
     if (book) {
       book.setAttribute('aria-disabled', why ? 'true' : 'false');
