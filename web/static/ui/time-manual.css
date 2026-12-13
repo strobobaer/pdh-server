@@ -61,14 +61,17 @@ html[data-style="fluent"] .ft-time{--ft-r:var(--r-s)}
 .ft-time .ft-sg-day b{display:block;font-variant-numeric:tabular-nums}
 .ft-time .ft-sg-day small{display:block;color:var(--muted);font-size:var(--fs-xs)}
 .ft-time .ft-sg-day:hover b{text-decoration:underline}
-/* gelbes Feld im Zeitbalken: antippen wählt es aus, darunter Bestätigen und Ablehnen */
-.ft-time .ft-blk.is-pend{min-width:24px;border:1px solid var(--mark);background:var(--mark);color:var(--on-mark);font:inherit;font-size:var(--fs-xs);font-weight:600;text-align:left;pointer-events:auto;cursor:pointer}
-.ft-time .ft-blk.is-pend[aria-pressed="true"]{z-index:1;top:2px;bottom:2px;border:2px solid var(--accent);box-shadow:0 0 0 1px var(--accent)}
+/* gelbes Feld im Zeitbalken: wie „frei“ über die ganze Höhe, antippen übernimmt die Zeit */
+.ft-time .ft-blk.is-pend{top:0;bottom:0;min-width:24px;justify-content:center;border:0;border-radius:0;background:var(--mark);color:var(--on-mark);font:inherit;font-size:var(--fs-xs);font-weight:600;pointer-events:auto;cursor:pointer}
+.ft-time .ft-chip.is-pend{border-color:var(--mark);background:var(--mark-soft)}
+.ft-time .ft-chip.is-pend[aria-pressed="true"]{background:var(--mark);color:var(--on-mark);font-weight:600}
 .ft-time .ft-row.is-pend{background:var(--mark-soft)}
 .ft-time .ft-row.is-pend.is-bad{background:var(--err-soft)}
-.ft-time .ft-pick{margin-bottom:var(--sp-2)}
+.ft-time .ft-pick{margin-top:var(--sp-2)}
 .ft-time .ft-pick[hidden]{display:none}
-.ft-time .ft-pick > div{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
+.ft-time .ft-pick .ft-chips{margin-top:0}
+.ft-time .ft-pick .ft-sg{margin-top:var(--sp-2)}
+.ft-time .ft-pick .ft-sg > div{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
 .ft-time .ft-pick b{display:block;font-variant-numeric:tabular-nums}
 .ft-time .ft-pick small{display:block;color:var(--muted);font-size:var(--fs-xs)}
 /* Chips: freie Zeiten und Schnellwahl */
