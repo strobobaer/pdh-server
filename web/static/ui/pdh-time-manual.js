@@ -88,7 +88,7 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   // Neu zeichnen ohne Fokusverlust: Lag der Fokus in box auf einem Knopf (Tag, Woche, freie Lücke, Eintrag), steht er
   // danach auf dem Knopf mit derselben Kennung – sonst auf dem gewählten bzw. ersten Knopf der Box.
-  var FOCUS_KEYS = [['ftmDay', 'data-ftm-day'], ['ftmWeek', 'data-ftm-week'], ['ftmGap', 'data-ftm-gap'], ['ftmItem', 'data-ftm-item']];
+  var FOCUS_KEYS = [['ftmOk', 'data-ftm-ok'], ['ftmNo', 'data-ftm-no'], ['ftmSgDay', 'data-ftm-sg-day'], ['ftmDay', 'data-ftm-day'], ['ftmWeek', 'data-ftm-week'], ['ftmGap', 'data-ftm-gap'], ['ftmItem', 'data-ftm-item']];
   function cssq(v) { return typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(v) : String(v).replace(/["\\]/g, '\\$&'); }
   // Unveränderter Inhalt wird nicht neu geschrieben: sonst ersetzt das Neuzeichnen beim blur einer Uhrzeit den Knopf,
   // den der Finger gerade antippt (mousedown → blur → Knopf neu → kein click).
@@ -249,6 +249,51 @@
     if (!st.data || st.data.dst) return [];
     return st.data.entries.filter(function (e) { return st.from < entryEnd(e) && st.to > e.from_min; });
   }
+  function suggText(by) { return (by ? T('von %s').replace('%s', by) + ' · ' : '') + T('unbestätigt'); }
+  // Vorschläge aller Tage: Antippen zeigt den Tag, „Bestätigen“ und „Ablehnen“ entscheiden.
+  function drawSuggestions() {
+    var sec = $('[data-ftm-sugg]'), box = $('[data-ftm-sugg-list]');
+    if (!sec || !box) return;
+    var list = (st.data && st.data.suggestions) || [];
+    // beim Tageswechsel (st.data leer) bleibt die Liste stehen, sonst springt das Fenster
+    if (!st.data) return;
+    sec.hidden = !list.length;
+    var fd;
+    try { fd = new Intl.DateTimeFormat(locale(), { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'UTC' }); } catch (e) { fd = null; }
+    var off = pending > 0 ? ' aria-disabled="true"' : '';
+    swap(box, list.map(function (s) {
+      var p = s.day.split('-'), date = fd ? fd.format(new Date(Date.UTC(+p[0], +p[1] - 1, +p[2]))) : s.day;
+      var when = date + ' · ' + s.from + (s.to ? '–' + s.to : '');
+      return '<div class="ft-sg"><button type="button" class="ft-sg-day" data-ftm-sg-day="' + esc(s.day) + '" title="' + esc(T('Diesen Tag anzeigen')) + '"><b>' + esc(when) + '</b>' + esc(s.title) + '<small>' + esc(suggText(s.by)) + '</small></button>' +
+        '<button type="button" class="btn btn-small btn-primary" data-ftm-ok="' + esc(s.id) + '"' + off + '>' + esc(T('Bestätigen')) + '</button>' +
+        '<button type="button" class="btn btn-small" data-ftm-no="' + esc(s.id) + '"' + off + '>' + esc(T('Ablehnen')) + '</button></div>';
+    }).join(''));
+  }
+  // decide: Vorschlag bestätigen (POST /confirm) oder ablehnen (Eintrag löschen); der Tag wird neu geladen.
+  function decide(id, ok) {
+    if (pending > 0 || typeof window.pdhFormPost !== 'function') return;
+    if (!ok && !window.confirm(T('Vorschlag ablehnen? Der Eintrag wird gelöscht – du warst nicht dabei.'))) return;
+    var win = winSeq, cur = st;
+    var url = '/time/' + encodeURIComponent(id);
+    jobStart(); draw();
+    var req = ok ? window.pdhFormPost(url + '/confirm', {}) : fetch(url + '/delete-web', { method: 'DELETE', credentials: 'same-origin', pdhQuiet: true }).then(function (r) {
+      if (!r.ok) return readErr(r).then(function (m) { throw new Error(m); });
+      return r;
+    });
+    req.then(function () {
+      pageStale = true;
+      if (win !== winSeq) return null;
+      cur.booked = true;
+      cur.lastMsg = ok ? T('Vorschlag bestätigt.') : T('Vorschlag abgelehnt.');
+      say(cur.lastMsg, false);
+      status('ok', cur.lastMsg);
+      return loadDay(cur.day, true);
+    }).catch(function (e) {
+      if (win !== winSeq) return null;
+      var m = String(e && e.message || e); say(m, true); status('error', T('Nicht ausgeführt'), m);
+      return loadDay(cur.day, true);
+    }).then(jobDone(), jobDone());
+  }
   function activity() {
     var s = $('#ftm-activity');
     if (!s || !s.value) return null;
@@ -281,6 +326,7 @@
   }
   function draw() {
     drawDays();
+    drawSuggestions();
     var d = st.data, axis = d ? d.axis : [360, 1080], span = Math.max(1, axis[1] - axis[0]);
     var pct = function (m) { return Math.max(0, Math.min(100, (m - axis[0]) / span * 100)); };
     // Zeitumstellungstag: keine Belegung, keine Lücken, keine Minutenflächen – Wanduhr-Minuten sind dort nicht
@@ -299,7 +345,7 @@
       });
       (d ? d.entries : []).forEach(function (e) {
         var b = H.indexOf(e) >= 0, a = pct(e.from_min), z = pct(e.to_min);
-        html += '<div class="ft-blk' + (b ? ' is-bad' : '') + (e.running ? ' is-run' : '') + '" style="left:' + a + '%;width:' + Math.max(0.6, z - a) + '%" title="' + esc(e.from + '–' + e.to + ' ' + e.title) + '"><span>' + esc(e.title) + '</span></div>';
+        html += '<div class="ft-blk' + (b ? ' is-bad' : '') + (e.running ? ' is-run' : '') + (e.pending ? ' is-pend' : '') + '" style="left:' + a + '%;width:' + Math.max(0.6, z - a) + '%" title="' + esc(e.from + '–' + e.to + ' ' + e.title) + '"><span>' + esc(e.title) + '</span></div>';
       });
       // die Markierung steht immer da (bei Bis ≤ Von ohne Breite), damit der Aufbau gleich bleibt und die Lückenknöpfe
       // beim Ändern der Auswahl dieselben Knoten bleiben
@@ -318,7 +364,8 @@
       swap(rows, d.entries.length ? d.entries.map(function (e) {
         var b = H.indexOf(e) >= 0;
         var when = e.running ? T('seit') + ' ' + e.from + ' (' + (e.terminal ? T('Terminal') : T('läuft')) + ')' : e.from + '–' + e.to;
-        return '<div class="ft-row' + (b ? ' is-bad' : '') + '"><span class="ft-t">' + esc(when) + '</span><span class="ft-rx">' + esc(e.title) + (e.kind ? ' · ' + esc(e.kind) : '') + '</span>' + (b ? '<b class="ft-tag">' + esc(T('Überschneidung')) + '</b>' : '') + '</div>';
+        var sub = e.pending ? ' · ' + suggText(e.by) : '';
+        return '<div class="ft-row' + (b ? ' is-bad' : '') + (e.pending ? ' is-pend' : '') + '"><span class="ft-t">' + esc(when) + '</span><span class="ft-rx">' + esc(e.title) + (e.kind ? ' · ' + esc(e.kind) : '') + esc(sub) + '</span>' + (b ? '<b class="ft-tag">' + esc(T('Überschneidung')) + '</b>' : '') + '</div>';
       }).join('') : '<div class="ft-empty">' + esc(T('Keine Einträge an diesem Tag.')) + '</div>');
     }
     var fr = $('[data-ftm-free]');
@@ -531,6 +578,9 @@
       if (b.hasAttribute('data-time-close')) { if (dlg.open) dlg.close(); return; }
       // Tageswechsel ist gesperrt, solange eine Buchung oder ein Rückgängig läuft
       if (b.dataset.ftmDay) { if (!b.disabled && pending === 0 && b.dataset.ftmDay !== st.day) { say(''); loadDay(b.dataset.ftmDay); } return; }
+      if (b.dataset.ftmSgDay) { if (pending === 0 && b.dataset.ftmSgDay !== st.day) { say(''); loadDay(b.dataset.ftmSgDay); } return; }
+      if (b.dataset.ftmOk) { decide(b.dataset.ftmOk, true); return; }
+      if (b.dataset.ftmNo) { decide(b.dataset.ftmNo, false); return; }
       if (b.dataset.ftmWeek) {
         if (b.disabled || pending > 0) return;
         var target = addDays(st.day, +b.dataset.ftmWeek);
@@ -632,6 +682,7 @@
         if (r.__infraTree && typeof window.infraPickerReset === 'function') window.infraPickerReset(r);
       }
     });
+    var sg = $('[data-ftm-sugg]'); if (sg) sg.hidden = true;
     say('');
     if (typeof dlg.showModal === 'function' && !dlg.open) dlg.showModal();
     setKind('ref');

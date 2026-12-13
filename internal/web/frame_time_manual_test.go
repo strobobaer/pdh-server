@@ -290,11 +290,11 @@ func TestTimeManualScriptPendingAndMorph(t *testing.T) {
 		t.Error("reset() fasst pending an")
 	}
 	// jeder Aufruf zählt und senkt genau einmal in der letzten then-Stufe
-	if n := strings.Count(js, ".then(jobDone(), jobDone())"); n != 3 {
-		t.Errorf("Buchen, Rückgängig und Tag laden senken nicht je einmal (%d)", n)
+	if n := strings.Count(js, ".then(jobDone(), jobDone())"); n != 4 {
+		t.Errorf("Buchen, Rückgängig, Vorschlag und Tag laden senken nicht je einmal (%d)", n)
 	}
-	if n := strings.Count(js, "jobStart();"); n != 3 {
-		t.Errorf("jobStart in %d Stellen, erwartet 3 (Buchen, Rückgängig, Tag laden)", n)
+	if n := strings.Count(js, "jobStart();"); n != 4 {
+		t.Errorf("jobStart in %d Stellen, erwartet 4 (Buchen, Rückgängig, Vorschlag, Tag laden)", n)
 	}
 	book := between(js, "function book() {", "function undo() {")
 	if !strings.Contains(book, "return loadDay(cur.day)") || strings.Index(book, "return loadDay(") > strings.Index(book, ".then(jobDone()") {

@@ -31,6 +31,11 @@
 {{define "frame-time-manual"}}{{if not .IsSystemUser}}<dialog class="frame-dialog ft-time" id="frame-time-manual" aria-labelledby="ftm-h" data-edit-keep>
   <form method="dialog" class="ft-time-form" data-time-manual novalidate>
     <div class="ft-head"><h2 id="ftm-h">{{t "Zeit manuell erfassen"}}</h2><button type="button" class="ft-x" data-time-close aria-label="{{t "Schließen"}}" title="{{t "Schließen"}}"><i class="ti ti-x" aria-hidden="true"></i></button></div>
+    <section class="ft-sec ft-sugg" data-ftm-sugg hidden aria-labelledby="ftm-l-sugg">
+      <div class="ft-lbl" id="ftm-l-sugg">{{t "Zu bestätigen"}}</div>
+      <div class="ft-hint">{{t "Kollegen haben dich im Fertigstellen-Assistenten eingetragen. Erst nach dem Bestätigen zählt die Zeit."}}</div>
+      <div class="ft-rows" data-ftm-sugg-list></div>
+    </section>
     <section class="ft-sec" aria-labelledby="ftm-l-day">
       <div class="ft-lbl" id="ftm-l-day">{{t "Tag"}}</div>
       <div class="ft-days" data-ftm-days></div>
