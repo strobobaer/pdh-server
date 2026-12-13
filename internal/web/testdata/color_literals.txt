@@ -71,7 +71,7 @@ web/templates/terminal.gohtml 82
 web/templates/terminal_device_error.gohtml 16
 web/templates/terminal_slide_form.gohtml 1
 web/templates/terminal_vorgang.gohtml 17
-web/templates/timetracking.gohtml 31
+web/templates/timetracking.gohtml 28
 web/templates/training_session.gohtml 11
 web/templates/trainings.gohtml 11
 web/templates/user_detail.gohtml 6

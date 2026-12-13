@@ -10,6 +10,14 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.171] – 2026-12-13
+
+### Behoben
+- Auf der Seite „Zeitbuchungen“ öffnet „Manuell“ jetzt dasselbe Fenster wie „Manuell erfassen“ im Menüband – mit dem Zeitstrahl des Tages und den antippbaren freien Zeiten, auch in der klassischen Oberfläche.
+
+### Geändert
+- Im Fenster „Zeit manuell erfassen“ lässt sich eine Tätigkeit wählen. Eine abweichende Kostenstelle trägst du bei Bedarf nach dem Buchen unter „Eintrag bearbeiten“ ein.
+
 ## [0.82.170] – 2026-12-12
 
 ### Behoben

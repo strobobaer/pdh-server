@@ -229,21 +229,7 @@
   window.pdhFrame.run = function (action, arg, el) { var f = ACTIONS[action]; if (f) f(arg, el); };
 
   // Formular-POST (Zeiterfassung, Firmenvorgaben): danach neu laden, Meldung über die Statusleiste
-  function formPost(url, fields) {
-    var body = new URLSearchParams();
-    Object.keys(fields || {}).forEach(function (k) { body.append(k, fields[k]); });
-    return fetch(url, { method: 'POST', credentials: 'same-origin', pdhQuiet: true, body: body })
-      .then(function (r) {
-        // abgelaufene Anmeldung: fetch folgt der Weiterleitung (Anmeldung, Leitstand) – kein Erfolg
-        if (r.redirected && window.pdhLoggedOut(r.url)) throw new Error(T('Die Anmeldung ist abgelaufen. Bitte neu anmelden.'));
-        if (/nicht(%20|\+)gespeichert/.test(r.url)) throw new Error(T('Nicht gespeichert'));
-        var head = r.headers.get('X-PDH-Error');
-        if (r.ok && !head) return r;
-        return r.text().then(function (t) {
-          throw new Error(window.pdhErrText(r.status, r.headers.get('Content-Type'), t, head) || T('Nicht ausgeführt (Fehler %s)').replace('%s', r.status));
-        });
-      });
-  }
+  var formPost = window.pdhFormPost; // pdh-app.js (auch ohne neuen Rahmen)
   // offene Bearbeitung (pdh-edit.js): vor jeder Aktion, die neu lädt, nachfragen
   function withGuard(fn) { if (window.pdhEdit) window.pdhEdit.guard(fn); else fn(); }
   // gemerkter Hinweis mit Zeitpunkt (pdh-app.js zeigt ihn nach dem Neuladen nur, solange er frisch ist)
@@ -360,13 +346,8 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', recCheck); else recCheck();
   // Die gemerkte Meldung (noteAfterReload) zeigt nach dem Neuladen pdh-app.js (für beide Rahmen).
 
-  // Fenster „Zeit manuell erfassen“ schließen (Buchen: pdh-time-manual.js) und laufende Dauer an
+  // Laufende Dauer an
   // „Zeit stoppen“ (Entwurf 11.9). Die Dauer zählt mit der Serverzeit der Uhr, nicht mit der Uhr des Geräts.
-  document.addEventListener('click', function (e) {
-    if (!e.target.closest('[data-time-close]')) return;
-    var d = document.getElementById('frame-time-manual');
-    if (d && d.open) d.close();
-  });
   (function () {
     var c = document.getElementById('pdh-clock');
     var off = c ? (parseInt(c.dataset.serverMs, 10) || Date.now()) - Date.now() : 0;

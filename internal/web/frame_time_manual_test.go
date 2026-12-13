@@ -195,7 +195,7 @@ func TestTimeManualScriptNachbesserung(t *testing.T) {
 	if strings.Contains(js, "w.innerHTML = bad ?") {
 		t.Error("Warnung wird bei jedem Zeichnen neu geschrieben")
 	}
-	css, err := os.ReadFile(filepath.Join("..", "..", "web", "static", "ui", "frame.css"))
+	css, err := os.ReadFile(filepath.Join("..", "..", "web", "static", "ui", "time-manual.css"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -493,11 +493,14 @@ func (h *Handler) CostActivityActionWeb(w http.ResponseWriter, r *http.Request) 
 
 // ── Zeiterfassung: Auswahl „Tätigkeit“ ───────────────────────
 
-type activityOption struct{ ID, Label string }
+type activityOption struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+}
 
 type activityGroup struct {
-	Label string
-	Items []activityOption
+	Label string           `json:"label"`
+	Items []activityOption `json:"items"`
 }
 
 // activityGroups: aktive Tätigkeiten, zuerst die für alle, dann je Kostenstelle.
