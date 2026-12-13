@@ -713,6 +713,24 @@ document.addEventListener('input', event => {
 // Kompakte Picker (data-infra-lazy) laden erst beim Öffnen
 document.addEventListener('DOMContentLoaded',()=>document.querySelectorAll('[data-infra-picker]:not([data-infra-lazy])').forEach(loadInfraPicker));
 
+// pdhFormPost: POST ohne Neuladen; abgelaufene Anmeldung und Ablehnung des Servers werden zum Fehler.
+function pdhFormPost(url, fields) {
+  var body = new URLSearchParams();
+  Object.keys(fields || {}).forEach(function (k) { body.append(k, fields[k]); });
+  return fetch(url, { method: 'POST', credentials: 'same-origin', pdhQuiet: true, body: body })
+    .then(function (r) {
+      // abgelaufene Anmeldung: fetch folgt der Weiterleitung (Anmeldung, Leitstand) – kein Erfolg
+      if (r.redirected && window.pdhLoggedOut(r.url)) throw new Error(pdhT('Die Anmeldung ist abgelaufen. Bitte neu anmelden.'));
+      if (/nicht(%20|\+)gespeichert/.test(r.url)) throw new Error(pdhT('Nicht gespeichert'));
+      var head = r.headers.get('X-PDH-Error');
+      if (r.ok && !head) return r;
+      return r.text().then(function (t) {
+        throw new Error(window.pdhErrText(r.status, r.headers.get('Content-Type'), t, head) || pdhT('Nicht ausgeführt (Fehler %s)').replace('%s', r.status));
+      });
+    });
+}
+window.pdhFormPost = pdhFormPost;
+
 let globalStatusTimer = null;
 let selectedListItem = null;
 // Statusbalken unten: Tätigkeit und Fortschritt in %. Solange gearbeitet wird

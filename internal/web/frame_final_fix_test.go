@@ -46,10 +46,14 @@ func TestDashboardSaveForGuardNoReload(t *testing.T) {
 // Anmeldung gilt nicht als Erfolg.
 func TestFrameReloadsGuarded(t *testing.T) {
 	js := uiFile(t, "pdh-frame.js")
-	for _, s := range []string{"function withGuard(", "withGuard(function () { formPost(", `r.redirected && window.pdhLoggedOut(r.url)`} {
+	for _, s := range []string{"function withGuard(", "withGuard(function () { formPost(", "var formPost = window.pdhFormPost;"} {
 		if !strings.Contains(js, s) {
 			t.Errorf("pdh-frame.js ohne %q", s)
 		}
+	}
+	// die Anmelde-Prüfung steckt im gemeinsamen pdhFormPost (pdh-app.js, auch ohne neuen Rahmen)
+	if !strings.Contains(uiFile(t, "pdh-app.js"), `r.redirected && window.pdhLoggedOut(r.url)`) {
+		t.Error("pdh-app.js ohne Anmelde-Prüfung in pdhFormPost")
 	}
 }
 

@@ -48,6 +48,8 @@ type timeDayResp struct {
 	// DST: Tag mit Zeitumstellung (23 oder 25 Stunden). Wanduhr-Minuten sind dort nicht eindeutig: keine Belegung,
 	// keine freien Lücken – die Einträge bleiben als Liste, Überschneidungen prüft der Server beim Buchen.
 	DST bool `json:"dst"`
+	// Activities: aktive Tätigkeiten für die Auswahl im Fenster (leer: kein Feld)
+	Activities []activityGroup `json:"activities"`
 }
 
 const (
@@ -189,7 +191,8 @@ func (h *Handler) TimeDayWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	today := start.Equal(todayStart)
-	resp := timeDayResp{Day: start.Format("2006-01-02"), Today: today, Entries: []timeDayEntry{}, Busy: [][2]*int{}, Free: []timeDayGap{}}
+	resp := timeDayResp{Day: start.Format("2006-01-02"), Today: today, Entries: []timeDayEntry{}, Busy: [][2]*int{}, Free: []timeDayGap{},
+		Activities: h.activityGroups(ctx)}
 	if today {
 		resp.NowMin = timeDayMinute(now, start, end)
 		resp.Now = timeDayClock(resp.NowMin)

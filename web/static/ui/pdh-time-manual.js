@@ -1,4 +1,5 @@
-// Fenster „Zeit manuell erfassen“ im neuen Rahmen (0.82.142, Entwurf 2026-12-09-zeit-manuell).
+// Fenster „Zeit manuell erfassen“ (0.82.142, Entwurf 2026-12-09-zeit-manuell): Band Start im neuen Rahmen,
+// seit 0.82.171 auch „Manuell“ auf der Seite Zeitbuchungen (beide Oberflächen).
 // Zeigt die eigenen Einträge des Tages und freie Zeiten (GET /time/day), große Uhrzeitfelder und die
 // Grobauswahl Vorgang / Anlage / Fuhrpark / IT / Sonstiges. Gebucht wird über POST /time/manual-web ohne
 // Neuladen; „Rückgängig“ löscht die gerade gebuchte Zeile (Kennung aus X-PDH-Time-Id). Die Seite lädt
@@ -205,6 +206,7 @@
         if (my !== seq || win !== winSeq || iso !== st.day) return;
         st.loading = false;
         st.data = j;
+        fillActivities(j.activities);
         if (!keepTimes) { var g = firstGap(j.free); st.from = g.from; st.to = g.to; st.gap = g.gap; }
         draw();
       })
@@ -247,6 +249,24 @@
     if (!st.data || st.data.dst) return [];
     return st.data.entries.filter(function (e) { return st.from < entryEnd(e) && st.to > e.from_min; });
   }
+  function activity() {
+    var s = $('#ftm-activity');
+    if (!s || !s.value) return null;
+    return { id: s.value, label: s.options[s.selectedIndex].text };
+  }
+  // Auswahl „Tätigkeit“: nur, wenn es Tätigkeiten gibt; die Wahl bleibt beim Tageswechsel erhalten.
+  function fillActivities(groups) {
+    var row = $('[data-ftm-act]'), sel = $('#ftm-activity');
+    if (!row || !sel) return;
+    var keep = sel.value;
+    var html = '<option value="">' + esc(T('– keine –')) + '</option>' + (groups || []).map(function (g) {
+      return '<optgroup label="' + esc(g.label) + '">' + (g.items || []).map(function (a) { return '<option value="' + esc(a.id) + '">' + esc(a.label) + '</option>'; }).join('') + '</optgroup>';
+    }).join('');
+    rawSet(sel, html);
+    sel.value = keep;
+    if (sel.value !== keep) sel.value = '';
+    row.hidden = !(groups || []).length;
+  }
   function reason() {
     if (pending > 0) return T('Lädt …');
     if (st.loading) return T('Tag wird geladen');
@@ -254,7 +274,7 @@
     if (st.to <= st.from) return T('Bis liegt vor Von');
     if (overlaps(st.data.busy, st.from, st.to)) return T('Überschneidung');
     var note = ($('#ftm-note') || {}).value || '';
-    if (st.kind === 'other') { if (!note.trim()) return T('Bitte beschreiben, woran gearbeitet wurde.'); return ''; }
+    if (st.kind === 'other') { if (!note.trim() && !activity()) return T('Bitte beschreiben, woran gearbeitet wurde.'); return ''; }
     if (st.kind === 'it' && st.itDenied) return T('Für IT-Geräte fehlt dir das Recht.');
     if (!st.sel[st.kind]) return T('Bitte einen Eintrag aus der Liste wählen.');
     return '';
@@ -425,6 +445,12 @@
       case 'it': f.target_kind = 'it_asset'; f.it_asset_id = s.id; f.description = note; break;
       default: f.target_kind = 'other'; f.description = note;
     }
+    var act = activity();
+    if (act) {
+      f.activity_id = act.id;
+      // „Sonstiges“ ohne Text: die Tätigkeit ist die Beschreibung (wie bisher im Formular der Zeitbuchungen)
+      if (st.kind === 'other' && !note) f.description = act.label;
+    }
     // die versteckten Felder des Formulars zeigen, was gesendet wird
     Object.keys(f).forEach(function (k) { var el = form.querySelector('input[type="hidden"][name="' + k + '"]'); if (el) el.value = f[k]; });
     return f;
@@ -437,12 +463,12 @@
   function book() {
     var why = reason();
     if (why) { say(why, true); if (why === T('Überschneidung')) { var w = $('[data-ftm-warn]'); if (w && w.scrollIntoView) w.scrollIntoView({ block: 'nearest' }); } return; }
-    if (!window.pdhFrame || typeof window.pdhFrame.formPost !== 'function') return;
+    if (typeof window.pdhFormPost !== 'function') return;
     var f = fields(), from = st.from, to = st.to, label = selLabel();
     var win = winSeq, cur = st, day = st.day;
     jobStart(); draw();
     status('busy', T('Buche …'));
-    window.pdhFrame.formPost('/time/manual-web', f).then(function (r) {
+    window.pdhFormPost('/time/manual-web', f).then(function (r) {
       // eine Buchung, die der Server angenommen hat, bleibt – auch wenn das Fenster inzwischen zu war
       pageStale = true;
       var id = r.headers.get('X-PDH-Time-Id') || null;
@@ -502,6 +528,7 @@
     form.addEventListener('click', function (e) {
       var b = e.target.closest('button');
       if (!b || !form.contains(b)) return;
+      if (b.hasAttribute('data-time-close')) { if (dlg.open) dlg.close(); return; }
       // Tageswechsel ist gesperrt, solange eine Buchung oder ein Rückgängig läuft
       if (b.dataset.ftmDay) { if (!b.disabled && pending === 0 && b.dataset.ftmDay !== st.day) { say(''); loadDay(b.dataset.ftmDay); } return; }
       if (b.dataset.ftmWeek) {
@@ -571,7 +598,7 @@
         listSeq[q]++;
         if (q === 'ref' && (e.target.value || '').trim().length === 1) { var lb = $('[data-ftm-list="ref"]'); if (lb) { lb.__items = null; rawSet(lb, ''); } }
         clearTimeout(qTimer); qTimer = setTimeout(function () { st.sel[q] = null; loadList(q); draw(); }, 250); return; }
-      if (e.target.id === 'ftm-note') draw();
+      if (e.target.id === 'ftm-note' || e.target.id === 'ftm-activity') draw();
     });
     // Auswahl im Anlagen-Picker (verstecktes Feld meldet change)
     [['ftm-plant-id', 'ftm-plant-label', 'plant'], ['ftm-fleet-id', 'ftm-fleet-label', 'fleet']].forEach(function (x) {
@@ -592,6 +619,7 @@
     winSeq++; closePending = false; // Antworten des vorigen Fensters gelten nicht mehr
     reset();
     var note = $('#ftm-note'); if (note) note.value = '';
+    var act = $('#ftm-activity'); if (act) act.value = '';
     $$('[data-ftm-q]').forEach(function (q) { q.value = ''; });
     $$('[data-ftm-list]').forEach(function (l) { l.__items = null; rawSet(l, ''); });
     ['plant', 'fleet'].forEach(function (k) {
