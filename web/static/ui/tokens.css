@@ -51,6 +51,8 @@ html[data-style="fiori"][data-theme="light"]{
   --fs-xs:12px;--fs-sm:13px;--fs-md:14px;--fs-lg:16px;--fs-xl:20px;
   --r-s:4px;--r-m:8px;
   --shadow-float:var(--shadow-flyout);
+  /* Gelbes Feld: eingetragene Zeit, die noch bestätigt werden muss (in beiden Stilen gleich gelb) */
+  --mark:#facc15;--on-mark:#1f2937;--mark-soft:color-mix(in srgb,var(--mark) 26%,transparent);
   --ok:var(--green);--warn:var(--amber);--err:var(--red);--info:var(--accent);
   --ok-soft:color-mix(in srgb,var(--ok) 14%,transparent);--warn-soft:color-mix(in srgb,var(--warn) 16%,transparent);
   --err-soft:color-mix(in srgb,var(--err) 14%,transparent);--info-soft:color-mix(in srgb,var(--info) 12%,transparent);

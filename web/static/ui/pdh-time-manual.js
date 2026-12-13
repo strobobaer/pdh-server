@@ -88,7 +88,7 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   // Neu zeichnen ohne Fokusverlust: Lag der Fokus in box auf einem Knopf (Tag, Woche, freie Lücke, Eintrag), steht er
   // danach auf dem Knopf mit derselben Kennung – sonst auf dem gewählten bzw. ersten Knopf der Box.
-  var FOCUS_KEYS = [['ftmOk', 'data-ftm-ok'], ['ftmNo', 'data-ftm-no'], ['ftmSgDay', 'data-ftm-sg-day'], ['ftmDay', 'data-ftm-day'], ['ftmWeek', 'data-ftm-week'], ['ftmGap', 'data-ftm-gap'], ['ftmItem', 'data-ftm-item']];
+  var FOCUS_KEYS = [['ftmPick', 'data-ftm-pick'], ['ftmOk', 'data-ftm-ok'], ['ftmNo', 'data-ftm-no'], ['ftmSg', 'data-ftm-sg'], ['ftmDay', 'data-ftm-day'], ['ftmWeek', 'data-ftm-week'], ['ftmGap', 'data-ftm-gap'], ['ftmItem', 'data-ftm-item']];
   function cssq(v) { return typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(v) : String(v).replace(/["\\]/g, '\\$&'); }
   // Unveränderter Inhalt wird nicht neu geschrieben: sonst ersetzt das Neuzeichnen beim blur einer Uhrzeit den Knopf,
   // den der Finger gerade antippt (mousedown → blur → Knopf neu → kein click).
@@ -159,7 +159,7 @@
 
   function reset() {
     var today = todayISO();
-    st = { today: today, day: today, data: null, from: 450, to: 510, gap: null, kind: 'ref',
+    st = { today: today, day: today, data: null, pick: null, from: 450, to: 510, gap: null, kind: 'ref',
       sel: { ref: null, plant: null, fleet: null, it: null }, itDenied: false, last: null, lastMsg: '', booked: false, loading: false };
   }
   // Schließen wartet, bis kein Aufruf mehr offen ist, und lädt dann (nach einer Buchung) neu.
@@ -258,13 +258,16 @@
     // beim Tageswechsel (st.data leer) bleibt die Liste stehen, sonst springt das Fenster
     if (!st.data) return;
     sec.hidden = !list.length;
-    var fd;
-    try { fd = new Intl.DateTimeFormat(locale(), { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'UTC' }); } catch (e) { fd = null; }
+    var year = new Date().getFullYear();
+    function dayText(iso) {
+      var p = iso.split('-'), opt = { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'UTC' };
+      if (+p[0] !== year) opt.year = 'numeric';
+      try { return new Intl.DateTimeFormat(locale(), opt).format(new Date(Date.UTC(+p[0], +p[1] - 1, +p[2]))); } catch (e) { return iso; }
+    }
     var off = pending > 0 ? ' aria-disabled="true"' : '';
     swap(box, list.map(function (s) {
-      var p = s.day.split('-'), date = fd ? fd.format(new Date(Date.UTC(+p[0], +p[1] - 1, +p[2]))) : s.day;
-      var when = date + ' · ' + s.from + (s.to ? '–' + s.to : '');
-      return '<div class="ft-sg"><button type="button" class="ft-sg-day" data-ftm-sg-day="' + esc(s.day) + '" title="' + esc(T('Diesen Tag anzeigen')) + '"><b>' + esc(when) + '</b>' + esc(s.title) + '<small>' + esc(suggText(s.by)) + '</small></button>' +
+      var when = dayText(s.day) + ' · ' + s.from + (s.to ? '–' + (s.to_day ? dayText(s.to_day) + ' ' : '') + s.to : '');
+      return '<div class="ft-sg"><button type="button" class="ft-sg-day" data-ftm-sg="' + esc(s.id) + '" data-ftm-sg-day="' + esc(s.day) + '" title="' + esc(T('Diesen Tag anzeigen')) + '"><b>' + esc(when) + '</b>' + esc(s.title) + '<small>' + esc(suggText(s.by)) + '</small></button>' +
         '<button type="button" class="btn btn-small btn-primary" data-ftm-ok="' + esc(s.id) + '"' + off + '>' + esc(T('Bestätigen')) + '</button>' +
         '<button type="button" class="btn btn-small" data-ftm-no="' + esc(s.id) + '"' + off + '>' + esc(T('Ablehnen')) + '</button></div>';
     }).join(''));
@@ -324,8 +327,23 @@
     if (!st.sel[st.kind]) return T('Bitte einen Eintrag aus der Liste wählen.');
     return '';
   }
+  // drawPick: das angetippte gelbe Feld mit „Bestätigen“ und „Ablehnen“; ohne Auswahl der Hinweis dazu.
+  function drawPick() {
+    var box = $('[data-ftm-pick-box]');
+    if (!box) return;
+    var list = ((st.data && st.data.entries) || []).filter(function (e) { return e.pending; });
+    var e = list.filter(function (x) { return x.id === st.pick; })[0];
+    box.hidden = !list.length;
+    var off = pending > 0 ? ' aria-disabled="true"' : '';
+    box.className = e ? 'ft-pick ft-sg' : 'ft-pick ft-hint';
+    swap(box, !list.length ? '' : !e ? esc(T('Gelbes Feld antippen, um die Zeit zu bestätigen.')) :
+      '<div><b>' + esc(e.from + '–' + e.to) + '</b>' + esc(e.title) + '<small>' + esc(suggText(e.by)) + '</small></div>' +
+      '<button type="button" class="btn btn-small btn-primary" data-ftm-ok="' + esc(e.id) + '"' + off + '>' + esc(T('Bestätigen')) + '</button>' +
+      '<button type="button" class="btn btn-small" data-ftm-no="' + esc(e.id) + '"' + off + '>' + esc(T('Ablehnen')) + '</button>');
+  }
   function draw() {
     drawDays();
+    drawPick();
     drawSuggestions();
     var d = st.data, axis = d ? d.axis : [360, 1080], span = Math.max(1, axis[1] - axis[0]);
     var pct = function (m) { return Math.max(0, Math.min(100, (m - axis[0]) / span * 100)); };
@@ -345,7 +363,9 @@
       });
       (d ? d.entries : []).forEach(function (e) {
         var b = H.indexOf(e) >= 0, a = pct(e.from_min), z = pct(e.to_min);
-        html += '<div class="ft-blk' + (b ? ' is-bad' : '') + (e.running ? ' is-run' : '') + (e.pending ? ' is-pend' : '') + '" style="left:' + a + '%;width:' + Math.max(0.6, z - a) + '%" title="' + esc(e.from + '–' + e.to + ' ' + e.title) + '"><span>' + esc(e.title) + '</span></div>';
+        var tag = e.pending ? 'button' : 'div';
+        var pick = e.pending ? ' type="button" data-ftm-pick="' + esc(e.id) + '" aria-pressed="' + (st.pick === e.id) + '" aria-label="' + esc(e.from + '–' + e.to + ' ' + e.title + ' · ' + suggText(e.by)) + '"' : '';
+        html += '<' + tag + pick + ' class="ft-blk' + (b ? ' is-bad' : '') + (e.running ? ' is-run' : '') + (e.pending ? ' is-pend' : '') + '" style="left:' + a + '%;width:' + Math.max(0.6, z - a) + '%" title="' + esc(e.from + '–' + e.to + ' ' + e.title) + '"><span>' + esc(e.title) + '</span></' + tag + '>';
       });
       // die Markierung steht immer da (bei Bis ≤ Von ohne Breite), damit der Aufbau gleich bleibt und die Lückenknöpfe
       // beim Ändern der Auswahl dieselben Knoten bleiben
@@ -578,7 +598,8 @@
       if (b.hasAttribute('data-time-close')) { if (dlg.open) dlg.close(); return; }
       // Tageswechsel ist gesperrt, solange eine Buchung oder ein Rückgängig läuft
       if (b.dataset.ftmDay) { if (!b.disabled && pending === 0 && b.dataset.ftmDay !== st.day) { say(''); loadDay(b.dataset.ftmDay); } return; }
-      if (b.dataset.ftmSgDay) { if (pending === 0 && b.dataset.ftmSgDay !== st.day) { say(''); loadDay(b.dataset.ftmSgDay); } return; }
+      if (b.dataset.ftmSgDay) { st.pick = b.dataset.ftmSg; if (pending === 0 && b.dataset.ftmSgDay !== st.day) { say(''); loadDay(b.dataset.ftmSgDay); } else draw(); return; }
+      if (b.dataset.ftmPick) { st.pick = st.pick === b.dataset.ftmPick ? null : b.dataset.ftmPick; draw(); return; }
       if (b.dataset.ftmOk) { decide(b.dataset.ftmOk, true); return; }
       if (b.dataset.ftmNo) { decide(b.dataset.ftmNo, false); return; }
       if (b.dataset.ftmWeek) {

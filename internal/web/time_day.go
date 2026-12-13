@@ -35,6 +35,7 @@ type timeDaySuggestion struct {
 	Day   string `json:"day"`
 	From  string `json:"from"`
 	To    string `json:"to"`
+	ToDay string `json:"to_day"` // nur, wenn das Ende auf einem anderen Tag liegt
 	Title string `json:"title"`
 	By    string `json:"by"`
 }
@@ -216,12 +217,16 @@ func (h *Handler) TimeDayWeb(w http.ResponseWriter, r *http.Request) {
 		for _, p := range pend {
 			by[p.ID] = p.PendingFrom
 			st := p.StartedAt.In(workLocation)
-			to := ""
+			to, toDay := "", ""
 			if p.EndedAt != nil {
-				to = p.EndedAt.In(workLocation).Format("15:04")
+				end := p.EndedAt.In(workLocation)
+				to = end.Format("15:04")
+				if d := end.Format("2006-01-02"); d != st.Format("2006-01-02") {
+					toDay = d
+				}
 			}
 			resp.Suggestions = append(resp.Suggestions, timeDaySuggestion{ID: p.ID, Day: st.Format("2006-01-02"),
-				From: st.Format("15:04"), To: to, Title: p.DisplayTitle(), By: p.PendingFrom})
+				From: st.Format("15:04"), To: to, ToDay: toDay, Title: p.DisplayTitle(), By: p.PendingFrom})
 		}
 	}
 	if today {

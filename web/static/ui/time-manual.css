@@ -55,15 +55,22 @@ html[data-style="fluent"] .ft-time{--ft-r:var(--r-s)}
 .ft-time .ft-tag{flex:none;font-size:var(--fs-xs);color:var(--err)}
 /* Vorschläge aus dem Fertigstellen-Assistenten (unbestätigt) */
 .ft-time .ft-sugg[hidden]{display:none}
-.ft-time .ft-sg{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1) var(--sp-2);padding:var(--sp-2);border:1px dashed var(--warn);border-radius:var(--r-s);background:var(--warn-soft);font-size:var(--fs-sm)}
+.ft-time .ft-sg{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1) var(--sp-2);padding:var(--sp-2);border:1px solid var(--mark);border-radius:var(--r-s);background:var(--mark-soft);font-size:var(--fs-sm)}
 .ft-time .ft-sg + .ft-sg{margin-top:var(--sp-1)}
 .ft-time .ft-sg-day{flex:1 1 220px;min-width:0;padding:0;border:0;background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer;overflow-wrap:anywhere}
 .ft-time .ft-sg-day b{display:block;font-variant-numeric:tabular-nums}
 .ft-time .ft-sg-day small{display:block;color:var(--muted);font-size:var(--fs-xs)}
 .ft-time .ft-sg-day:hover b{text-decoration:underline}
-.ft-time .ft-blk.is-pend{background:var(--warn-soft);color:var(--text);border:1px dashed var(--warn)}
-.ft-time .ft-row.is-pend{background:var(--warn-soft)}
+/* gelbes Feld im Zeitbalken: antippen wählt es aus, darunter Bestätigen und Ablehnen */
+.ft-time .ft-blk.is-pend{min-width:24px;border:1px solid var(--mark);background:var(--mark);color:var(--on-mark);font:inherit;font-size:var(--fs-xs);font-weight:600;text-align:left;pointer-events:auto;cursor:pointer}
+.ft-time .ft-blk.is-pend[aria-pressed="true"]{top:2px;bottom:2px;border:2px solid var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.ft-time .ft-row.is-pend{background:var(--mark-soft)}
 .ft-time .ft-row.is-pend.is-bad{background:var(--err-soft)}
+.ft-time .ft-pick{margin-bottom:var(--sp-2)}
+.ft-time .ft-pick[hidden]{display:none}
+.ft-time .ft-pick > div{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
+.ft-time .ft-pick b{display:block;font-variant-numeric:tabular-nums}
+.ft-time .ft-pick small{display:block;color:var(--muted);font-size:var(--fs-xs)}
 /* Chips: freie Zeiten und Schnellwahl */
 .ft-time .ft-chips{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1) var(--sp-2);margin-top:var(--sp-2)}
 .ft-time .ft-chip{min-height:32px;padding:0 var(--sp-3);border:1px solid var(--border);border-radius:var(--ft-r);background:var(--bg);color:var(--text);font:inherit;font-size:var(--fs-sm);font-variant-numeric:tabular-nums;cursor:pointer}

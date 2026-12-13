@@ -33,4 +33,16 @@ func TestTimeDayPendingSuggestions(t *testing.T) {
 	if len(day.Entries) != 1 || !day.Entries[0].Pending || day.Entries[0].By != "T U" {
 		t.Errorf("Eintrag am Tag: %+v", day.Entries)
 	}
+	// über Mitternacht: der Endtag steht dabei
+	night := w.entry(u, "Nachts", tdAt(8, 23, 0), tptr(tdAt(9, 1, 0)))
+	w.exec(`UPDATE time_entries SET pending = true, pending_from = $2::uuid WHERE id = $1::uuid`, night, col)
+	for _, sg := range w.day(u, tdAt(2, 0, 0)).Suggestions {
+		want := ""
+		if sg.ID == night {
+			want = tdAt(9, 0, 0).Format("2006-01-02")
+		}
+		if sg.ToDay != want {
+			t.Errorf("Endtag von %s: %q, erwartet %q", sg.Title, sg.ToDay, want)
+		}
+	}
 }
