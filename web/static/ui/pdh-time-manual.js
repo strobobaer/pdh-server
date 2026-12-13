@@ -207,7 +207,9 @@
         st.loading = false;
         st.data = j;
         fillActivities(j.activities);
-        if (!keepTimes) { var g = firstGap(j.free); st.from = g.from; st.to = g.to; st.gap = g.gap; if (st.pick) st.prev = [g.from, g.to, g.gap]; applyPick(); }
+        if (!keepTimes) { var g = firstGap(j.free); st.from = g.from; st.to = g.to; st.gap = g.gap; if (st.pick) st.prev = [g.from, g.to, g.gap]; }
+        // der gewählte Vorschlag kann sich auf dem Server geändert haben oder weg sein
+        if (st.pick) { if (picked()) applyPick(); else unpick(true); }
         draw();
       })
       .catch(function (e) {
@@ -450,6 +452,7 @@
       if (book.__ftmLabel == null) book.__ftmLabel = book.textContent;
       var label = picked() ? T('Bestätigen') : book.__ftmLabel;
       if (book.textContent !== label) book.textContent = label;
+      book.__ftmConfirm = !!picked();
       book.setAttribute('aria-disabled', why ? 'true' : 'false');
       if (why) book.title = why; else book.removeAttribute('title');
     }
@@ -557,6 +560,9 @@
   function book() {
     var p = picked();
     if (p) { decide(p.id, true); return; }
+    // Stand beim Antippen noch „Bestätigen“ da (Uhrzeit gerade geändert, noch nicht neu gezeichnet): nie buchen
+    var btn = $('[data-ftm-book]');
+    if (btn && btn.__ftmConfirm) { draw(); return; }
     var why = reason();
     if (why) { say(why, true); if (why === T('Überschneidung')) { var w = $('[data-ftm-warn]'); if (w && w.scrollIntoView) w.scrollIntoView({ block: 'nearest' }); } return; }
     if (typeof window.pdhFormPost !== 'function') return;
