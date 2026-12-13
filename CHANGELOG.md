@@ -10,6 +10,11 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.172] – 2026-12-13
+
+### Neu
+- „Zeit manuell erfassen“ zeigt die Zeiten, in die dich Kollegen im Fertigstellen-Assistenten eingetragen haben: im Zeitstrahl als gelbes Feld, das sich wie „frei“ antippen lässt (Zeit wird übernommen, unten „Bestätigen“), dazu oben als Liste „Zu bestätigen“ mit allen Tagen.
+
 ## [0.82.171] – 2026-12-13
 
 ### Behoben

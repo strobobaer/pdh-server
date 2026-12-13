@@ -26,6 +26,18 @@ type timeDayEntry struct {
 	Running  bool   `json:"running"`
 	Terminal bool   `json:"terminal"`
 	Pending  bool   `json:"pending"`
+	By       string `json:"by"` // Vorschlag: wer die Zeit eingetragen hat
+}
+
+// timeDaySuggestion: eine unbestätigte Zeit (Fertigstellen-Assistent, „Wer war dabei“), gleich an welchem Tag.
+type timeDaySuggestion struct {
+	ID    string `json:"id"`
+	Day   string `json:"day"`
+	From  string `json:"from"`
+	To    string `json:"to"`
+	ToDay string `json:"to_day"` // nur, wenn das Ende auf einem anderen Tag liegt
+	Title string `json:"title"`
+	By    string `json:"by"`
 }
 
 type timeDayGap struct {
@@ -50,6 +62,8 @@ type timeDayResp struct {
 	DST bool `json:"dst"`
 	// Activities: aktive Tätigkeiten für die Auswahl im Fenster (leer: kein Feld)
 	Activities []activityGroup `json:"activities"`
+	// Suggestions: alle eigenen unbestätigten Zeiten, neueste zuerst – zum Bestätigen oder Ablehnen
+	Suggestions []timeDaySuggestion `json:"suggestions"`
 }
 
 const (
@@ -192,7 +206,29 @@ func (h *Handler) TimeDayWeb(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	today := start.Equal(todayStart)
 	resp := timeDayResp{Day: start.Format("2006-01-02"), Today: today, Entries: []timeDayEntry{}, Busy: [][2]*int{}, Free: []timeDayGap{},
-		Activities: h.activityGroups(ctx)}
+		Activities: h.activityGroups(ctx), Suggestions: []timeDaySuggestion{}}
+	by := map[string]string{}
+	if h.time != nil {
+		pend, err := h.time.ListPending(ctx, u.ID)
+		if err != nil {
+			fail(err, "vorschläge lesen")
+			return
+		}
+		for _, p := range pend {
+			by[p.ID] = p.PendingFrom
+			st := p.StartedAt.In(workLocation)
+			to, toDay := "", ""
+			if p.EndedAt != nil {
+				end := p.EndedAt.In(workLocation)
+				to = end.Format("15:04")
+				if d := end.Format("2006-01-02"); d != st.Format("2006-01-02") {
+					toDay = d
+				}
+			}
+			resp.Suggestions = append(resp.Suggestions, timeDaySuggestion{ID: p.ID, Day: st.Format("2006-01-02"),
+				From: st.Format("15:04"), To: to, ToDay: toDay, Title: p.DisplayTitle(), By: p.PendingFrom})
+		}
+	}
 	if today {
 		resp.NowMin = timeDayMinute(now, start, end)
 		resp.Now = timeDayClock(resp.NowMin)
@@ -218,6 +254,9 @@ func (h *Handler) TimeDayWeb(w http.ResponseWriter, r *http.Request) {
 		te := timetracking.TimeEntry{Description: desc, TargetKind: target}
 		e := timeDayEntry{ID: id, FromMin: timeDayMinute(st, start, end), Title: te.DisplayTitle(),
 			Kind: tr(lang, timeDayKind(refType, target, infraType)), Pending: pending}
+		if pending {
+			e.By = by[id]
+		}
 		stop := end
 		if en != nil {
 			stop = *en
