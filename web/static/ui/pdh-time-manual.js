@@ -598,7 +598,7 @@
       if (b.hasAttribute('data-time-close')) { if (dlg.open) dlg.close(); return; }
       // Tageswechsel ist gesperrt, solange eine Buchung oder ein Rückgängig läuft
       if (b.dataset.ftmDay) { if (!b.disabled && pending === 0 && b.dataset.ftmDay !== st.day) { say(''); loadDay(b.dataset.ftmDay); } return; }
-      if (b.dataset.ftmSgDay) { st.pick = b.dataset.ftmSg; if (pending === 0 && b.dataset.ftmSgDay !== st.day) { say(''); loadDay(b.dataset.ftmSgDay); } else draw(); return; }
+      if (b.dataset.ftmSgDay) { if (pending > 0) return; st.pick = b.dataset.ftmSg; if (b.dataset.ftmSgDay !== st.day) { say(''); loadDay(b.dataset.ftmSgDay); } else draw(); return; }
       if (b.dataset.ftmPick) { st.pick = st.pick === b.dataset.ftmPick ? null : b.dataset.ftmPick; draw(); return; }
       if (b.dataset.ftmOk) { decide(b.dataset.ftmOk, true); return; }
       if (b.dataset.ftmNo) { decide(b.dataset.ftmNo, false); return; }

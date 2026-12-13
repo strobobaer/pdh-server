@@ -63,7 +63,7 @@ html[data-style="fluent"] .ft-time{--ft-r:var(--r-s)}
 .ft-time .ft-sg-day:hover b{text-decoration:underline}
 /* gelbes Feld im Zeitbalken: antippen wählt es aus, darunter Bestätigen und Ablehnen */
 .ft-time .ft-blk.is-pend{min-width:24px;border:1px solid var(--mark);background:var(--mark);color:var(--on-mark);font:inherit;font-size:var(--fs-xs);font-weight:600;text-align:left;pointer-events:auto;cursor:pointer}
-.ft-time .ft-blk.is-pend[aria-pressed="true"]{top:2px;bottom:2px;border:2px solid var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.ft-time .ft-blk.is-pend[aria-pressed="true"]{z-index:1;top:2px;bottom:2px;border:2px solid var(--accent);box-shadow:0 0 0 1px var(--accent)}
 .ft-time .ft-row.is-pend{background:var(--mark-soft)}
 .ft-time .ft-row.is-pend.is-bad{background:var(--err-soft)}
 .ft-time .ft-pick{margin-bottom:var(--sp-2)}
