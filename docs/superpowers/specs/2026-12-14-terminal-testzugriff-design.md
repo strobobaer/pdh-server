@@ -8,6 +8,7 @@ Ein Terminal-Bildschirm soll sich ohne Wandgerät über einen Direktlink ansehen
 
 - Jeder Benutzer kann dieses Terminal ansehen und bedienen.
 - Die Buchungen sind echt, ausprobiert wird an einer Testanlage.
+- Es muss auf allen Terminal-Seiten funktionieren.
 
 ## Ansätze
 
@@ -33,10 +34,19 @@ Ein Terminal-Bildschirm soll sich ohne Wandgerät über einen Direktlink ansehen
 - Die Testansicht berührt die Kartenanmeldung am echten Gerät nicht: keine Abmeldung, keine Übernahme. Mehrere
   Personen können gleichzeitig testen.
 - Sie endet mit „beenden“, mit dem Abmelden, nach 8 Stunden oder sobald der Schalter ausgeschaltet wird.
-- Nicht enthalten, weil an das Gerät gebunden: Kartenleser, Bildschirmschoner, Zahnrad zur Geräteeinstellung,
-  globales Terminal (Folienschau), „PDH öffnen“.
-- **HMI bleibt in der Testansicht ausgeblendet** (Festlegung des Bauenden): Darüber ließe sich eine echte
-  Maschine bedienen.
+
+## Alle Terminal-Seiten
+
+Jede Seite, die es am Wandterminal gibt, läuft auch in der Testansicht, je nach Schaltern des Terminals:
+Bildschirmschoner samt Folien, Info mit Vorgangsleiste, Neu, Störung, Ticket, Stillstand, Rüsten, Vorgänge,
+Zeiterfassung, Wartungen, Schichtplan, Assistent, Material buchen, Betriebsmittel, HMI und beim globalen Terminal
+die Folienschau.
+
+- **HMI** bedient echte Geräte. Erreichbar sind nur die HMIs der Anlage des freigeschalteten Terminals, mit den
+  Rechten der Person wie mit Karte.
+- **„PDH öffnen“** führt direkt ins PDH, die Person ist ja schon angemeldet.
+- Die Anmeldung ersetzt die Karte. Nur was zum Gerät selbst gehört, entfällt: Kartenleser und das Zahnrad zur
+  Geräteeinstellung.
 
 ## Einrichten der Testanlage
 
@@ -53,4 +63,5 @@ gebundenes Cookie benennt dort das Test-Terminal. Die Person der Testansicht kom
 ## Prüfen
 
 Tests: ohne Recht und bei ausgeschaltetem Schalter kein Zugang; fremde oder veränderte Kennung abgewiesen; Buchung
-trägt die Person; Kartenanmeldung am Gerät bleibt bestehen; HMI-Adressen gesperrt.
+trägt die Person; Kartenanmeldung am Gerät bleibt bestehen; jede Terminal-Seite öffnet in der Testansicht
+(auch HMI und Folienschau), HMI nur für die Anlage des Test-Terminals.
