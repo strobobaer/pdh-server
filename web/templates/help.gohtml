@@ -1372,6 +1372,26 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p><b>Anderer lokaler Port:</b> Ist der Port 8080 an einem Windows-PC gesperrt, kann das Terminal ab Version 0.4.6 seine lokale Startseite auf einem anderen Port betreiben (die lokale Admin-Seite liegt dann auf dem Port + 1). Das Terminal meldet den Port von selbst, und PDH richtet die Seiten im Kiosk-Browser (Kartenleser, Bildschirmtastatur, Zahnrad) danach aus. Du musst nichts einstellen. In der Liste <b>Kiosk-Terminals</b> und in der Karte <b>Gekoppelte Geräte</b> steht dann „lokaler Port …“; bei 8080 fehlt der Hinweis. Ältere Terminals melden nichts und laufen wie bisher auf 8080.</p>
   <p><b>Herkunft und Karten:</b> Bei jeder Meldung merkt sich PDH, von welcher Adresse das Terminal kommt (Tailnet, Firmennetz oder außerhalb) – nur die Adresse zählt, nicht der oben genannte Verbindungsweg. Diese Angabe braucht der Schalter <b>Karten nur über das Tailnet</b> auf der Seite <b>Tailnet</b> (Kapitel „Tailnet“).</p>
   <p><b>Verbindungsweg:</b> Ein Terminal verbindet sich <b>zuerst über das Tailnet</b>, wenn dort ein Tailnet-Name hinterlegt und Tailscale am Terminal angemeldet ist (siehe „Terminals über das Tailnet verbinden“). Nur bei Netzfehlern weicht es auf das Firmennetz (LAN, https) aus und kehrt von dort alle paar Minuten zum Tailnet zurück. Ohne Tailnet-Namen nimmt es immer das Firmennetz. Das Terminal meldet den Weg ab PDH-Terminal 0.5.0 von selbst; in der Liste <b>Kiosk-Terminals</b> und in der Karte <b>Gekoppelte Geräte</b> steht dann „Weg LAN“ oder „Weg Tailnet“. Ältere Terminals (vor 0.5.0) melden nichts und zeigen „LAN“. Du musst nichts einstellen.</p>
+  <h3 id="terminal-testen">Ein Terminal am eigenen PC ausprobieren</h3>
+  <p>Ohne am Wandgerät zu stehen, kannst du ein Terminal mit deiner <b>eigenen Anmeldung</b> im Browser bedienen – am PC oder am Handy. Das heißt <b>Testansicht</b>.</p>
+  <div class="hb-howto"><b><i class="ti ti-eye"></i> So richtest du den Testzugriff ein</b>
+    <ol class="hb-steps">
+      <li>Auf der Seite des Terminal-Benutzers in der Karte <b>Testzugriff</b> den Haken <b>Per Direktlink ausprobieren</b> setzen und <b>Speichern</b>. Dafür brauchst du dieselben Rechte wie zum Koppeln eines Geräts.</li>
+      <li>Die Karte zeigt jetzt den <b>Direktlink</b> und einen <b>QR-Code</b>.</li>
+      <li>Link öffnen oder QR-Code scannen. Bist du nicht angemeldet, meldest du dich zuerst an und landest danach auf dem Terminal.</li>
+      <li>Zum Aufhören oben <b>Testansicht beenden</b> antippen. Sie endet sonst nach <b>8 Stunden</b> oder beim Abmelden.</li>
+    </ol>
+  </div>
+  <ul>
+    <li><b>Buchungen sind echt.</b> Störungen, Zeiten, Material und Betriebsmittel werden wirklich gebucht. Darauf weist die Leiste oben auf jeder Seite hin.</li>
+    <li>Du handelst als <b>du selbst</b> mit <b>deinen Rechten</b>, so als hättest du am Terminal deine Karte vorgehalten. Die Schalter des Terminals gelten genauso.</li>
+    <li>Am <b>Wandgerät ändert sich nichts</b>: Wer dort angemeldet ist, bleibt angemeldet.</li>
+    <li>Kartenleser und das Zahnrad für die Geräteeinstellungen gibt es in der Testansicht nicht. <b>PDH öffnen</b> beendet die Testansicht und führt direkt ins PDH.</li>
+    <li>Ein HMI-Fenster, das schon in einem anderen Tab offen ist, bleibt nach <b>Testansicht beenden</b> verbunden, bis du es schließt.</li>
+    <li>Kommst du über einen Link auf einer anderen Seite, bestätigst du zuerst mit <b>Testansicht öffnen</b>.</li>
+    <li>Solange die Testansicht läuft, zeigen <b>Material buchen</b> und <b>Betriebsmittel</b> die Sicht des Terminals.</li>
+    <li>Das Recht <b>Terminal zum Testen öffnen</b> haben zuerst alle Rollen; unter <b>Rollen &amp; Rechte</b> kannst du es wegnehmen. Es gilt nur überall, nicht je Abteilung. Ist der Haken am Terminal aus, hilft auch der Link nichts.</li>
+  </ul>
   <h3 id="terminal-tailnet">Terminals über das Tailnet verbinden</h3>
   <p>Kiosk-Terminals verbinden sich <b>zuerst über das Tailnet</b> (Tailscale) mit dem PDH. Nur wenn das Tailnet nicht erreichbar ist, nehmen sie das Firmennetz (https) – und kehren von dort alle paar Minuten von selbst zum Tailnet zurück. Ist Tailscale am Terminal nicht angemeldet, bleibt es beim Firmennetz.</p>
   <div class="hb-howto"><b>So geht's: Tailnet-Namen eintragen</b>

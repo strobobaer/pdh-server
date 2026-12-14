@@ -32,10 +32,9 @@ type terminalChoice struct {
 
 // terminalSetupActor bestimmt, wer rüstet (angemeldete Person) und ob das Terminal es darf.
 func (h *Handler) terminalSetupActor(r *http.Request, uid, infraID string) setupActor {
-	ctx := r.Context()
 	can := h.terminalUserCan(r, uid, permSetupEdit, infraID)
 	if h.db != nil {
-		if p, err := h.cardSessionPerson(ctx, uid); err != nil {
+		if p, err := h.screenPerson(r, uid); err != nil {
 			componentLog("terminal").Error().Err(err).Msg("kartensitzung lesen")
 		} else if p != nil {
 			return setupActor{ID: p.ID, Name: strings.TrimSpace(p.FirstName + " " + p.LastName), Card: true, Can: can}
@@ -43,7 +42,7 @@ func (h *Handler) terminalSetupActor(r *http.Request, uid, infraID string) setup
 	}
 	// Ohne Anmeldung rüstet der Terminal-Benutzer; wer es war, steht im freiwilligen Kürzel.
 	// Ohne Anmeldung nur in der Gerätesitzung des Terminals (wie die Kartenwege), nicht mit einer anderen Sitzung des Systembenutzers.
-	return setupActor{ID: uid, Can: can && h.terminalDeviceSession(r)}
+	return setupActor{ID: uid, Can: can && h.terminalScreen(r)}
 }
 
 // terminalSetupFill füllt die Rüsten-Angaben der Seite (Neu: Kachel für die Terminal-Anlage).
@@ -217,7 +216,7 @@ func (h *Handler) terminalSetupAct(w http.ResponseWriter, r *http.Request, act s
 	}
 	p.InfraID = infra
 	self := "/terminal/rusten?infra=" + url.QueryEscape(infra)
-	if !h.terminalDeviceSession(r) && !h.terminalSetupActor(r, uid, infra).Card {
+	if !h.terminalScreen(r) && !h.terminalSetupActor(r, uid, infra).Card {
 		http.Error(w, "Diese Seite ist nur für das Terminal selbst bestimmt.", http.StatusForbidden)
 		return
 	}
@@ -259,7 +258,7 @@ func (h *Handler) terminalSetupActJSON(w http.ResponseWriter, r *http.Request, a
 	if terminalWizNoKey(w, key) { // vor allen Fachprüfungen
 		return
 	}
-	if !h.terminalDeviceSession(r) && !h.terminalSetupActor(r, uid, p.InfraID).Card {
+	if !h.terminalScreen(r) && !h.terminalSetupActor(r, uid, p.InfraID).Card {
 		fail(http.StatusForbidden, stay, terminalReportWizTexts["device"])
 		return
 	}

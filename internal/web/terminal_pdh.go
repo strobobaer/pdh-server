@@ -226,6 +226,16 @@ func (h *Handler) pdhHandoffGate(w http.ResponseWriter, r *http.Request) (term, 
 
 // TerminalPDHStart: POST /terminal/pdh (optional next = Ziel in PDH)
 func (h *Handler) TerminalPDHStart(w http.ResponseWriter, r *http.Request) {
+	// Testansicht: man ist schon angemeldet – ohne Übergabe direkt ins PDH.
+	if h.testView(r) != nil {
+		if terminalForeignPost(w, r) {
+			return
+		}
+		_ = r.ParseForm()
+		setTestViewCookie(w, r, "", -1) // im PDH gelten die Einschränkungen des Terminals nicht mehr
+		http.Redirect(w, r, pdhHandoffNext(r.PostFormValue("next")), http.StatusSeeOther)
+		return
+	}
 	term, person, dev, ok := h.pdhHandoffGate(w, r)
 	if !ok {
 		return

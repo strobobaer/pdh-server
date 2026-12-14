@@ -34,16 +34,15 @@ type terminalDown struct {
 
 // terminalDowntimeActor: wer meldet den Stillstand (Karte, sonst Terminal-Benutzer in der Gerätesitzung).
 func (h *Handler) terminalDowntimeActor(r *http.Request, uid, infraID string) setupActor {
-	ctx := r.Context()
 	can := h.terminalUserCan(r, uid, permDowntimeEdit, infraID)
 	if h.db != nil {
-		if p, err := h.cardSessionPerson(ctx, uid); err != nil {
+		if p, err := h.screenPerson(r, uid); err != nil {
 			componentLog("terminal").Error().Err(err).Msg("kartensitzung lesen")
 		} else if p != nil {
 			return setupActor{ID: p.ID, Name: strings.TrimSpace(p.FirstName + " " + p.LastName), Card: true, Can: can}
 		}
 	}
-	return setupActor{ID: uid, Can: can && h.terminalDeviceSession(r)}
+	return setupActor{ID: uid, Can: can && h.terminalScreen(r)}
 }
 
 func downtimeNotice(code string) string {
@@ -149,7 +148,7 @@ func (h *Handler) terminalDowntimeAct(w http.ResponseWriter, r *http.Request, ac
 		return
 	}
 	self := "/terminal/stillstand?infra=" + url.QueryEscape(infra)
-	if !h.terminalDeviceSession(r) && !h.terminalDowntimeActor(r, uid, infra).Card {
+	if !h.terminalScreen(r) && !h.terminalDowntimeActor(r, uid, infra).Card {
 		http.Error(w, "Diese Seite ist nur für das Terminal selbst bestimmt.", http.StatusForbidden)
 		return
 	}
@@ -251,7 +250,7 @@ func (h *Handler) terminalDowntimeActJSON(w http.ResponseWriter, r *http.Request
 	if terminalWizNoKey(w, key) { // vor allen Fachprüfungen
 		return
 	}
-	if !h.terminalDeviceSession(r) && !h.terminalDowntimeActor(r, uid, p.InfraID).Card {
+	if !h.terminalScreen(r) && !h.terminalDowntimeActor(r, uid, p.InfraID).Card {
 		fail(http.StatusForbidden, "grund", terminalReportWizTexts["device"])
 		return
 	}
