@@ -74,3 +74,8 @@ gebundenes Cookie benennt dort das Test-Terminal. Die Person der Testansicht kom
 Tests: ohne Recht und bei ausgeschaltetem Schalter kein Zugang; fremde oder veränderte Kennung abgewiesen; Buchung
 trägt die Person; Kartenanmeldung am Gerät bleibt bestehen; jede Terminal-Seite öffnet in der Testansicht
 (auch HMI und Folienschau), HMI nur für die Anlage des Test-Terminals.
+
+## Ortsprüfung
+
+Entschieden vom Anwender am 14.12.2026 („So lassen“): Die Testansicht prüft keinen Ort. Sie geht von überall, auch
+von außen und auch für das HMI. Maßgeblich ist, welche Terminals freigeschaltet werden.
