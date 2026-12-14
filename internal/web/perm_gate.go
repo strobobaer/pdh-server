@@ -481,6 +481,9 @@ var gateRules = []gateRule{
 	gr("DELETE", "projects.admin", "project", false, apiV1+`/projects`+gID+gEnd),
 	gr(wPost, "maintenance.admin", "maintenance_task", false, `^/maintenance/tasks`+gID+`/delete-web$`),
 	gr(wPost, "kvp.admin", "kvp", false, `^/kvp`+gID+`/delete$`),
+	// Rechtsquellen haben keine Abteilung: das Recht muss überall gelten
+	gr(wPost, permLegalAdmin, gateEverywhere, false, `^/rechtsquellen`+gID+`/delete$`),
+	gr(wPost, permLegalEdit, gateEverywhere, false, `^/rechtsquellen(?:/`+uuidRe+`)?/?$`),
 	gr(wPost, permSetupAdmin, setupRef, false, `^/setup`+gID+`/delete-web$`),
 	gr(wPost, permEnergyAdmin, meterRef, false, `^/energy/meters`+gID+`/delete-web$`),
 	gr(wPost, permEnergyAdmin, "", false, `^/energy/thresholds`+gID+`/delete-web$`), // Datensatz (Anlage der Messstelle) prüft der Handler

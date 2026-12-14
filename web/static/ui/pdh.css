@@ -856,6 +856,11 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 .sel-add-err{margin:var(--sp-2) 0 0;font-size:var(--fs-sm);color:var(--err)}
 .sel-add-name{margin-top:var(--sp-2)}
 .tree-note{display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap;margin-bottom:var(--sp-3);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-s);background:var(--ok-soft);font-size:var(--fs-sm)}
+/* Rechtsquellen (legal.gohtml): Formular breit, am Handy je Eintrag untereinander */
+.lg-form .lg-wide{flex:1 1 100%}
+.lg-table td{vertical-align:top}
+.lg-table .lg-acts form{display:inline}
+@media screen and (max-width:700px){.lg-table thead{display:none}.lg-table,.lg-table tbody,.lg-table tr,.lg-table td{display:block;width:auto}.lg-table tr{border-bottom:1px solid var(--border);padding:var(--sp-2) 0}.lg-table th,.lg-table td,.lg-table td.lb-wrap{white-space:normal;min-width:0;border:0;overflow-wrap:anywhere;padding:var(--sp-1) var(--sp-3)}.lg-table td[data-label]::before{content:attr(data-label) ": ";color:var(--muted)}}
 /* Baustein Liste (list_block.go, pdh-list.js): Filterleiste, Werkzeuge, Gruppen, Detail daneben */
 .lb-filter{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-3);align-items:flex-end;margin-bottom:var(--sp-3);padding:var(--sp-3);background:var(--bg2);border:1px solid var(--border);border-radius:var(--r-m)}
 .lb-filter .lb-f{display:flex;flex-direction:column;gap:var(--sp-1);min-width:0;max-width:100%}

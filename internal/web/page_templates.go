@@ -89,7 +89,7 @@ var pageTemplateOf = map[string]pageTemplate{
 	"procurement": tplListe, "purchases": tplListe, "m365": tplListe, "users": tplListe, "trainings": tplListe,
 	"orgunits": tplListe, "leitstaende": tplListe, "costcenters": tplListe, "icons": tplListe, "categories": tplListe,
 	"terminal-slides": tplListe, "printers": tplListe, "appdevices": tplListe, "kiosk": tplListe, "ms": tplListe,
-	"ms-handbook": tplListe, "ms-process": tplListe, "ms-instruction": tplListe, "ms-form": tplListe,
+	"ms-handbook": tplListe, "ms-process": tplListe, "ms-instruction": tplListe, "ms-form": tplListe, "legal": tplListe,
 	"datanet": tplListe, "energy": tplListe, "esppdh": tplListe, "services": tplListe, "services-admin": tplListe,
 	"mcp": tplListe, "mcp-proposals": tplListe, "ui-layout": tplListe,
 	// Aktion

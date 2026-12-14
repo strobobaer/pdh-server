@@ -2360,6 +2360,20 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "ms") "Can" $can)}}
 </section>
 
+<section class="hb-ch" id="rechtsquellen" data-title="Rechtsquellen" data-pages="legal">
+  <h2><i class="ti ti-scale"></i> Rechtsquellen</h2>
+  <p>Unter <b>Navigation → Rechtsquellen</b> (Bereich <b>Wissen</b>) stehen die Rechtsgrundlagen, auf die sich PDH und seine Verfahren stützen: <b>Titel</b>, <b>Fundstelle</b>, <b>Link</b>, <b>Abgerufen am</b>, <b>Kennzeichen</b> und <b>Art</b> (Gesetz, Verwaltung, Praxisempfehlung). PDH liefert die Quellen zur <a href="#inventur-verfahren">Inventur</a> mit.</p>
+  <p>Das Kennzeichen sagt, wie sicher eine Angabe ist: <b>G</b> Gesetzestext gelesen, <b>V</b> Verwaltungsanweisung, <b>S</b> Fachquelle, <b>U</b> unsicher, das Original wurde nicht gelesen. Angaben mit <b>S</b> oder <b>U</b> sind Praxisempfehlungen. Rechtstexte ändern sich: Vor einer Entscheidung die Quelle öffnen und mit der Steuerberatung klären.</p>
+  <div class="hb-howto"><b><i class="ti ti-plus"></i> So pflegst du eine Quelle</b>
+    <ol class="hb-steps">
+      <li><b>Neue Rechtsquelle</b> (im neuen Rahmen im Menüband) oder an der Zeile <b>Bearbeiten</b>.</li>
+      <li><b>Titel</b>, <b>Fundstelle</b>, <b>Link</b> und das Datum eintragen, an dem du die Quelle gelesen hast. Kennzeichen und Art wählen.</li>
+      <li><b>Speichern</b>.</li>
+    </ol></div>
+  <p>Rechte (Rollen &amp; Rechte, Gruppe „Managementsysteme“): <b>Rechtsquellen ansehen</b>, <b>anlegen und bearbeiten</b>, <b>endgültig löschen</b>. Die Liste gilt für das ganze Unternehmen. Ändern und Löschen verlangen das Recht deshalb für alle Abteilungen.</p>
+  {{template "hb-shots" (dict "Ref" (index $s "rechtsquellen") "Can" $can)}}
+</section>
+
 <section class="hb-ch" id="costcenters" data-title="Kostenstellen &amp; Tätigkeiten" data-pages="costcenters">
   <h2><i class="ti ti-building-bank"></i> Kostenstellen &amp; Tätigkeiten</h2>
   <p>Unter <b>Navigation → Kostenstellen</b> (oder Core-Einstellungen → Kostenstellen &amp; Tätigkeiten) pflegst du Kostenstellen, ihre Unterstellen und die Tätigkeiten für die Zeiterfassung. Dafür brauchst du das Recht <i>Kostenstellen, Unterstellen &amp; Tätigkeiten verwalten</i>. Auch das Plus-Zeichen neben der Kostenstellen-Auswahl (neue Kostenstelle gleich dort anlegen) gibt es nur mit diesem Recht – ersatzweise mit „Rollen verwalten“ – und zwar an allen Stellen: in Störungen, Tickets, Anlagen, KVP-Vorschlägen, Wartungsplänen und auf der Personenseite. Ohne das Recht wählst du aus den vorhandenen.</p>

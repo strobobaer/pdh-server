@@ -150,6 +150,12 @@ func pageActionsByPage(b *BaseData) pageActs {
 				{Key: "book-moves", Label: l("Lagerbewegungen"), Icon: "ti-history", Href: "/inventory/movements"}}})
 		}
 		return a
+	case "legal": // Rechtsquellen (legal.go)
+		if !b.LegalEditAll {
+			return pageActs{}
+		}
+		add := ribbonItem{Key: "legal-new", Label: l("Neue Rechtsquelle"), Icon: "ti-plus", Href: "/rechtsquellen?neu=1", Primary: true}
+		return pageActs{Band: []ribbonGroup{{Label: l("Rechtsquellen"), Items: []ribbonItem{add}}}, Start: []ribbonItem{add}}
 	case "inventory-stock-at": // Inventar zum Stichtag (stock_audit.go)
 		return pageActs{Band: []ribbonGroup{listBandGroup(b, listURL("/inventory/stock-at", b.reqQuery, map[string]string{"export": "csv"}))}}
 	case "inventory-ledger-audit": // Lagerbuch prüfen (stock_audit.go)

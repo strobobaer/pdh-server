@@ -131,6 +131,7 @@ type BaseData struct {
 	CanPlanner             bool         // Planer: Schichten, Urlaub, Wartung (shifts.view)
 	CanVPN                 bool         // VPN ins Maschinennetz (vpn.use / vpn.manage)
 	CanMS                  bool         // Managementsysteme (ms.view)
+	LegalEditAll           bool         // Rechtsquellen ändern (legal.edit überall), nur auf deren Seite gesetzt
 	CanInfraObligations    bool         // Prüfpflichten pflegen/erledigen (infrastructure.obligations)
 	CanTrainings           bool         // Schulungen & Qualifikationen verwalten (trainings.manage)
 	CanCostCenters         bool         // Core → Kostenstellen (costcenters.manage, costcenters_web.go)
@@ -888,6 +889,10 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/planner", h.PlannerPage)
 	r.Get("/calendar", h.CalendarPage) // Kalender-Dashboard (calendar_board.go)
 	// Managementsysteme: gelenkte Dokumente (ms.go)
+	r.Get("/rechtsquellen", h.LegalPage) // Wissen › Rechtsquellen (legal.go)
+	r.Post("/rechtsquellen", h.LegalSaveWeb)
+	r.Post("/rechtsquellen/{id}", h.LegalSaveWeb)
+	r.Post("/rechtsquellen/{id}/delete", h.LegalDeleteWeb)
 	r.Get("/ms", h.MSListPage)
 	r.Post("/ms", h.MSCreateWeb)
 	r.Post("/ms/systems", h.MSSystemWeb)
