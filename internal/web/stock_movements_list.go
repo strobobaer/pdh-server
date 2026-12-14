@@ -39,8 +39,9 @@ var movesTabDefs = []struct{ Key, Label, Icon, Cond string }{
 	{"out", "Abgang", "ti-arrow-up-from-arc", "m.type = 'out'"},
 	{"transfer", "Umlagerung", "ti-arrows-exchange", "(m.type = 'transfer' OR m.transfer_id IS NOT NULL)"},
 	{"correction", "Korrektur", "ti-adjustments", "m.type = 'correction'"},
-	{"inventory", "Inventur", "ti-clipboard-check", "m.type = 'inventory'"},
-	{"reserve", "Reservierung", "ti-bookmark", "m.type IN ('reserve', 'unreserve')"},
+	{"inventory", "Inventur", "ti-clipboard-check", "m.type IN ('inventory', 'count')"},
+	{"storno", "Storno", "ti-arrow-back-up", "m.type = 'storno'"},
+	{"reserve", "Reservierung", "ti-bookmark", "m.type IN ('reserve', 'unreserve', 'consume')"},
 }
 
 // MovementRow: eine Bewegung in der Liste.
@@ -56,6 +57,7 @@ type MovementRow struct {
 	Selected                                    bool
 	URL                                         string // Liste mit dieser Bewegung im Detail
 	at                                          time.Time
+	movementProof                                      // Preis, Wert, Storno, Inventur (movement_proof.go)
 }
 
 // MovementsData: Seite „Lagerbewegungen“.
@@ -78,6 +80,11 @@ type MovementsData struct {
 	ExportURL, ResetURL, BaseURL string
 	Error                        string
 	Tools                        listTools
+	Message, Notice              string              // Rückmeldung nach „Stornieren“
+	Correction                   *movementCorrection // zur gewählten Bewegung
+	Storno                       movementStorno
+	Back                         string // Filter der Liste, für die Rückkehr nach dem Stornieren
+	SeeStocktake                 bool
 }
 
 // movesFilter: die gelesene Auswahl.
@@ -142,16 +149,16 @@ func movesFilterFrom(q url.Values, nodes []InfraNodeView) movesFilter {
 // ref_ok: Titel und Verweis des Vorgangs dürfen gezeigt werden (movement_ref.go).
 var movesBaseSQL = `WITH ` + movesDeptCTE + `, m AS (
 	SELECT sm.id, sm.created_at, sm.type::text AS type, sm.qty, sm.qty_before, sm.qty_after,
-	       sm.storage_node_id, sm.part_id, sp.part_number || ' · ' || sp.name AS part_label, sp.unit,
+	       sm.storage_node_id, sm.part_id, sp.part_number || ' · ' || sp.name AS part_label, sp.unit, sm.value_delta,
 	       COALESCE(TRIM(u.first_name || ' ' || u.last_name), '') AS user_name, sm.created_by,
-	       COALESCE(sm.reference, '') AS reference, COALESCE(sm.notes, '') AS notes,
-	       ` + movesEffSQL + ` AS eff, ` + movesInfraVisibleSQL(movesEffSQL, 3) + ` AS eff_ok, COALESCE(ei.name, '') AS eff_name,
+	       ` + movesBMRefSQL + ` AS reference, COALESCE(sm.notes, '') AS notes,
+	       ` + movesBMEffSQL + ` AS eff, ` + movesInfraVisibleSQL(movesBMEffSQL, 3) + ` AS eff_ok, COALESCE(ei.name, '') AS eff_name,
 	       ` + movesRefColsSQL(3) + `,
 	       sm.reservation_id IS NOT NULL AS reserved, sm.transfer_id
 	  FROM stock_movements sm
 	  JOIN spare_parts sp ON sp.id = sm.part_id
-	  LEFT JOIN users u ON u.id = sm.created_by` + movesRefJoins + `
-	  LEFT JOIN infrastructure ei ON ei.id = ` + movesEffSQL + `
+	  LEFT JOIN users u ON u.id = sm.created_by` + movesRefJoins + movesBMJoin + `
+	  LEFT JOIN infrastructure ei ON ei.id = ` + movesBMEffSQL + `
 	 WHERE sm.created_at >= $1 AND sm.created_at < $2
 )`
 
@@ -297,7 +304,10 @@ func (h *Handler) loadMovements(ctx context.Context, f movesFilter, limit int, p
 		mv.Reference, mv.Notes = ref.texts(mv.Reference, mv.Notes)
 		out = append(out, mv)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, h.movementProofs(ctx, out)
 }
 
 // movesTabs: Reiter mit Anzahl unter derselben Auswahl (ohne den Reiter selbst).
@@ -365,12 +375,24 @@ func (h *Handler) InventoryMovementsPage(w http.ResponseWriter, r *http.Request)
 		}
 		recs := make([][]string, 0, len(rows))
 		for _, mv := range rows {
+			state := ""
+			switch {
+			case mv.CancelledAt != "":
+				state = "storniert am " + mv.CancelledAt + " von " + mv.CancelledBy + " (" + mv.CancelReason + ")"
+			case mv.StornoOf != "":
+				state = "Storno der Buchung vom " + mv.StornoOf
+			}
+			if mv.Corrected {
+				state = strings.TrimPrefix(state+"; berichtigt", "; ")
+			}
 			recs = append(recs, []string{mv.At, mv.TypeLabel, mv.PartLabel, mv.Qty, mv.Unit, mv.Before, mv.After, mv.Path,
-				mv.InfraPath, mv.RefLabel, movesRefTitleCSV(mv), mv.User, mv.Reference, mv.Notes})
+				mv.InfraPath, mv.RefLabel, movesRefTitleCSV(mv), mv.User, mv.Reference, mv.Notes,
+				mv.Price, mv.Value, mv.StocktakeNumber, state, mv.Reason})
 		}
 		writeListCSV(w, fmt.Sprintf("lagerbewegungen_%s_%s.csv", f.from.Format("2006-01-02"), f.to.Format("2006-01-02")),
 			[]string{"Zeitpunkt", "Art", "Teil", "Menge", "Einheit", "Bestand vorher", "Bestand nachher", "Lagerort",
-				"Anlage", "Vorgang", "Vorgang Titel", "Person", "Referenz", "Notiz"}, recs)
+				"Anlage", "Vorgang", "Vorgang Titel", "Person", "Referenz", "Notiz",
+				"Stückpreis", "Wertänderung", "Inventur", "Storno/Berichtigung", "Grund"}, recs)
 		return
 	}
 
@@ -379,7 +401,10 @@ func (h *Handler) InventoryMovementsPage(w http.ResponseWriter, r *http.Request)
 		Grouped:  q.Get("gruppe") != "keine",
 		From:     f.from.Format("2006-01-02"), To: f.to.Format("2006-01-02"),
 		Search: f.search, Part: f.part, Storage: f.storage, Infra: f.infra, RefKind: f.refKind, Person: f.person,
-		People: h.userOptions(ctx), Limit: movesShowLimit,
+		People: h.userOptions(ctx), Limit: movesShowLimit, Back: r.URL.RawQuery,
+		Message:      q.Get("msg"),
+		Notice:       q.Get("err"),
+		SeeStocktake: h.hasPerm(r, "inventory.book") || h.hasPerm(r, "inventory.audit"),
 		BaseURL: "/inventory/movements", ResetURL: "/inventory/movements",
 	}
 	// Auswahl Lagerort: nur sichtbare Orte (Abteilung, 0.82.100); Fehler heißen „keine“
@@ -416,12 +441,29 @@ func (h *Handler) InventoryMovementsPage(w http.ResponseWriter, r *http.Request)
 				mv.StorageID = "" // der Pfad bleibt (Entscheidung 4), aber ohne Link auf eine gesperrte Seite
 			}
 			d.Sel = &mv
+			if mv.Corrected {
+				if d.Correction, err = h.movementCorrectionFor(ctx, mv.ID, f.movesRefSight, infraPaths); err != nil {
+					componentLog("lager").Error().Err(err).Msg("berichtigung zur bewegung laden")
+				}
+			}
+			if d.Storno, err = h.movementStornoFor(r, mv.ID, mv.TypeKey, mv.CancelledAt != ""); err != nil {
+				componentLog("lager").Error().Err(err).Msg("storno zur bewegung prüfen")
+			}
+			d.StornoField = d.Storno.Allowed
 		}
 	}
 	d.Rows, d.Shown = rows, len(rows)
 	info := fmt.Sprintf(tr(d.Lang, "%d Bewegungen vom %s bis %s"), d.Shown, f.from.Format("02.01.2006"), f.to.Format("02.01.2006"))
 	if d.Capped {
 		info += " · " + fmt.Sprintf(tr(d.Lang, "es werden die neuesten %d gezeigt – Filter enger stellen oder exportieren"), movesShowLimit)
+	}
+	if sum, noPrice, err := h.movesValueSum(ctx, f); err != nil {
+		componentLog("lager").Error().Err(err).Msg("wert der lagerbewegungen summieren")
+	} else {
+		info += " · " + tr(d.Lang, "Wertänderung %s", formatEuro(sum))
+		if noPrice > 0 {
+			info += " " + tr(d.Lang, "(%d ohne Preis)", noPrice)
+		}
 	}
 	d.Tools = listToolsFor(&d.BaseData, d.BaseURL, q, d.Grouped, true, d.ExportURL, info)
 	if d.Grouped {

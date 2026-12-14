@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"pdh/pkg/testdb"
 	"regexp"
 	"slices"
 	"sort"
@@ -44,7 +45,7 @@ func newMREnv(t *testing.T) *mrEnv {
 	var bookers []string
 	t.Cleanup(func() { // die Buchenden gehen erst, wenn ihre Bewegungen weg sind
 		bg := context.Background()
-		_, _ = a.pool.Exec(bg, `DELETE FROM stock_movements WHERE part_id = $1::uuid`, e.part)
+		_ = testdb.PurgeStock(bg, a.pool, testdb.Scope{Parts: []string{e.part}})
 		_, _ = a.pool.Exec(bg, `DELETE FROM users WHERE id = ANY($1::uuid[])`, bookers)
 	})
 	e.plantName = "MR-ANLAGE " + a.sfx
@@ -90,6 +91,7 @@ func newMREnv(t *testing.T) *mrEnv {
 	}
 	t.Cleanup(func() { // ohne Rückbuchung lösen, sonst bleiben Teil und Ort liegen
 		bg := context.Background()
+		_ = testdb.PurgeStock(bg, a.pool, testdb.Scope{Parts: []string{e.part}}) // Buchungen weg, sonst bleiben die Vorgänge stehen
 		for _, r := range append([]mrRec{e.gone}, e.recs...) {
 			if r.id == "" {
 				continue
@@ -135,7 +137,7 @@ func newMREnv(t *testing.T) *mrEnv {
 	book(other, "infrastructure", e.plant, "Entnahme · Anlage: "+e.plantName, "MR-NOTIZ Anlage")
 	reserve("infrastructure", e.plant)
 	book(other, "", "", "Freier Text MR", "Freie Notiz MR")
-	a.exec(`DELETE FROM tickets WHERE id = $1::uuid`, e.gone.id) // bucht die Reservierung zurück, löst die Verknüpfung
+	e.must(testdb.DropRecord(e.ctx, a.pool, "tickets", e.gone.id)) // bucht die Reservierung zurück, löst die Verknüpfung (nur im Test; produktiv wird verworfen)
 	e.must(a.pool.QueryRow(e.ctx, `SELECT COUNT(*) FROM stock_movements WHERE part_id = $1::uuid`, e.part).Scan(&e.total))
 	e.inRepoRoot()
 	return e

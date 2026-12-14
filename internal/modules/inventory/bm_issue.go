@@ -190,10 +190,8 @@ func (s *Service) BMBook(ctx context.Context, kind BMKind, items []BMItem, tg BM
 			if err != nil {
 				return nil, err
 			}
-			if busy, err := lockedTx(ctx, tx, pickNode); err != nil {
-				return nil, err
-			} else if busy {
-				return nil, fail(errors.New("dieser Lagerort ist aktuell durch eine laufende Inventur gesperrt"))
+			if err := busyTx(ctx, tx, pickNode); err != nil {
+				return nil, fail(err)
 			}
 			um := &StockMovement{PartID: it.PartID, Type: MovementUnreserve, Qty: rq, StorageNodeID: pickNode, CreatedBy: actor,
 				ReservationID: normID(it.ReservationID), Reference: "Reservierung abgeholt von " + personName}
@@ -215,10 +213,8 @@ func (s *Service) BMBook(ctx context.Context, kind BMKind, items []BMItem, tg BM
 			return nil, fail(err)
 		}
 		for _, a := range allocs {
-			if busy, err := lockedTx(ctx, tx, a.Node); err != nil {
-				return nil, err
-			} else if busy {
-				return nil, fail(errors.New("dieser Lagerort ist aktuell durch eine laufende Inventur gesperrt"))
+			if err := busyTx(ctx, tx, a.Node); err != nil {
+				return nil, fail(err)
 			}
 		}
 		if kind == BMIssue {
@@ -250,6 +246,13 @@ func (s *Service) BMBook(ctx context.Context, kind BMKind, items []BMItem, tg BM
 			// Gutschrift zum Preis der zurückgenommenen Ausgaben, am Verwendungsort der Ausgabe
 			cost, cc, infra = -returnCost, it.CostCenterID, it.InfraID
 			unit = roundMoney(returnCost / it.Qty)
+		}
+		// Der Preis steht vor dem Buchen fest (FE-22): Preis der Ausgabe bzw. der zurückgenommenen Ausgaben
+		if unit > 0 {
+			p := unit
+			m.UnitPrice, m.PriceSource = &p, "issue"
+		} else {
+			m.PriceSource = "none"
 		}
 		// je Ort eine Bewegung und eine Zeile; die Kosten der Teilmengen ergeben genau die Gesamtkosten
 		var doneCost float64
@@ -343,12 +346,13 @@ func (s *Service) BMStockMove(ctx context.Context, in bool, items []BMItem, note
 }
 
 // bmReturnCost: offene Menge einer Person für ein Teil an einem Verwendungsort einer Ausgabestelle und
-// die Kosten der nächsten it.Qty Stück: die ältesten Ausgaben werden zuerst zurückgenommen, jede zu ihrem Preis.
+// die Kosten der nächsten it.Qty Stück: die ältesten Ausgaben werden zuerst zurückgenommen, jede zu ihrem Preis
+// (gebuchte Kosten durch Menge). Stornierte und berichtigte Zeilen zählen nicht.
 // Gerechnet wird exakt (big.Rat, Mengen auf Tausendstel normalisiert): die Gutschrift je Ausgabeposten ist
 // round(Preis × (vorher zurück + diese)) − round(Preis × vorher zurück); alle Gutschriften zusammen
-// übersteigen nie round(Preis × ausgegebene Menge).
+// übersteigen nie die Kosten der Ausgabe.
 func bmReturnCost(ctx context.Context, tx pgx.Tx, person string, it BMItem) (cost, open float64, err error) {
-	rows, err := tx.Query(ctx, `SELECT kind, qty::text, unit_price::text FROM bm_issues
+	rows, err := tx.Query(ctx, `SELECT kind, qty::text, cost::text FROM bm_issues_valid
 		WHERE person_id = $1 AND part_id = $2 AND storage_node_id = $5::uuid
 		  AND cost_center_id IS NOT DISTINCT FROM NULLIF($3, '')::uuid AND infrastructure_id IS NOT DISTINCT FROM NULLIF($4, '')::uuid
 		ORDER BY created_at, id`, person, it.PartID, it.CostCenterID, it.InfraID, it.NodeID)
@@ -360,17 +364,22 @@ func bmReturnCost(ctx context.Context, tx pgx.Tx, person string, it BMItem) (cos
 	var lots []lot
 	returned, openR := new(big.Rat), new(big.Rat)
 	for rows.Next() {
-		var k, qs, ps string
-		if err := rows.Scan(&k, &qs, &ps); err != nil {
+		var k, qs, cs string
+		if err := rows.Scan(&k, &qs, &cs); err != nil {
 			return 0, 0, err
 		}
 		q, ok1 := new(big.Rat).SetString(qs)
-		p, ok2 := new(big.Rat).SetString(ps)
+		c, ok2 := new(big.Rat).SetString(cs)
 		if !ok1 || !ok2 {
 			return 0, 0, errors.New("ungültige Menge oder Preis in der Ausgabe")
 		}
 		q = normQtyRat(q)
 		if k == "issue" {
+			// Preis je Stück aus den gebuchten Kosten der Zeile: die volle Rücknahme schreibt genau sie gut
+			p := new(big.Rat)
+			if q.Sign() > 0 {
+				p.Quo(c, q)
+			}
 			lots = append(lots, lot{q, p})
 			openR.Add(openR, q)
 		} else {

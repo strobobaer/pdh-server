@@ -168,7 +168,8 @@ func stockTreeView(page string, q url.Values, sel stockSel) string {
 			}
 		}
 	case "moves":
-		for _, k := range []string{"lagerort", "teil", "q", "art", "vorgang", "anlage", "person"} {
+		// sel/msg: angetippte Buchung samt Storno-Formular und dessen Meldung
+		for _, k := range []string{"lagerort", "teil", "q", "art", "vorgang", "anlage", "person", "von", "bis", "sel", "msg", "err"} {
 			if q.Get(k) != "" {
 				return "list"
 			}

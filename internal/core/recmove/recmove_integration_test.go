@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"pdh/pkg/testdb"
 	"strings"
 	"testing"
 	"time"
@@ -160,7 +161,7 @@ func stockPart(t *testing.T, pool *pgxpool.Pool, qty int) (partID, nodeID string
 	must(t, err)
 	t.Cleanup(func() {
 		ctx := context.Background()
-		_, _ = pool.Exec(ctx, `DELETE FROM stock_movements WHERE part_id = $1::uuid`, partID)
+		_ = testdb.PurgeStock(ctx, pool, testdb.Scope{Parts: []string{partID}})
 		_, _ = pool.Exec(ctx, `DELETE FROM ticket_pending_parts WHERE part_id = $1::uuid`, partID)
 		_, _ = pool.Exec(ctx, `UPDATE fault_pending_parts SET reserved = false WHERE part_id = $1::uuid`, partID)
 		_, _ = pool.Exec(ctx, `DELETE FROM fault_pending_parts WHERE part_id = $1::uuid`, partID)

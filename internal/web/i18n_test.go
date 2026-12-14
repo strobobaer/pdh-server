@@ -101,6 +101,9 @@ func i18nKeys(t *testing.T) map[string][]string {
 		lbl, _ := directLinkAccess(d.Access)
 		add(lbl, "directLinkDefs")
 	}
+	for _, c := range append(append([]legalChoice{}, legalMarks...), legalKinds...) { // Rechtsquellen (legal.go)
+		add(c.Label, "legal")
+	}
 	for _, d := range navDefs {
 		add(d.Label, "navDefs")
 	}

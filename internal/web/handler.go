@@ -131,6 +131,7 @@ type BaseData struct {
 	CanPlanner             bool         // Planer: Schichten, Urlaub, Wartung (shifts.view)
 	CanVPN                 bool         // VPN ins Maschinennetz (vpn.use / vpn.manage)
 	CanMS                  bool         // Managementsysteme (ms.view)
+	LegalEditAll           bool         // Rechtsquellen ändern (legal.edit überall), nur auf deren Seite gesetzt
 	CanInfraObligations    bool         // Prüfpflichten pflegen/erledigen (infrastructure.obligations)
 	CanTrainings           bool         // Schulungen & Qualifikationen verwalten (trainings.manage)
 	CanCostCenters         bool         // Core → Kostenstellen (costcenters.manage, costcenters_web.go)
@@ -184,6 +185,12 @@ type BaseData struct {
 	People *peopleFrame
 	// Zählliste einer Inventur: was die Person gerade darf – Menüband (stock_stocktake.go)
 	Stocktake *stocktakeBand
+	// StocktakeReadOnly: Übersicht der Inventuren nur zur Einsicht (ohne inventory.book)
+	StocktakeReadOnly bool
+	// StornoField: die Seite Lagerbewegungen zeigt das Formular „Stornieren“ (Taste im Menüband)
+	StornoField bool
+	// AuditAll: inventory.audit überall – nur dann steht „Lagerbuch prüfen“ im Menü
+	AuditAll bool
 	// Hinweis auf die Seitenvorlage, nur für system.ui_defaults (page_templates.go)
 	TemplateTip string
 	// Fußzeile des neuen Rahmens: angemeldet / aktive Benutzer (presence.go)
@@ -593,6 +600,9 @@ type Handler struct {
 	// der Schalter zum Einschalten wirkt nur mit constructionSwitch (PDH_CONSTRUCTION_PREVIEW=1)
 	construction       *constructionCache
 	constructionSwitch bool
+
+	// stocktakeProtocol erzeugt die Protokolle der Inventur (ledger_jobs.go, stocktake_docs.go)
+	stocktakeProtocol stocktakeProtocolMaker
 }
 
 func NewHandler(
@@ -628,6 +638,7 @@ func NewHandler(
 		exportCron:  scheduler.NewCronManager(),
 		importPoll:  scheduler.NewIntervalManager(),
 	}
+	h.stocktakeProtocol = h.storeStocktakeDocument
 	h.construction = &constructionCache{load: h.loadConstructionSnapshot}
 	// Projektmodus schalten: bis zur Freigabe (B2) nur mit PDH_CONSTRUCTION_PREVIEW=1 (Prüfung am Testverbund)
 	h.constructionSwitch = os.Getenv("PDH_CONSTRUCTION_PREVIEW") == "1"
@@ -723,7 +734,10 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/inventory", h.Inventory)
 	// Lieferschein scannen / Bauteil erkennen (part_scan.go, part_scan_web.go)
 	r.Get("/inventory/scan", h.InventoryScanPage)
+	r.Post("/inventory/movements/{id}/storno", h.StockStornoWeb) // Storno einer Lagerbuchung (stock_storno.go)
 	r.Get("/inventory/movements", h.InventoryMovementsPage) // Lagerbewegungen (stock_movements_list.go)
+	r.Get("/inventory/stock-at", h.StockAtPage)             // Inventar zum Stichtag (stock_audit.go)
+	r.Get("/inventory/ledger-audit", h.LedgerAuditPage)     // Lagerbuch prüfen (stock_audit.go)
 	// Messmittel und Kalibrierung (gauges.go, gauges_detail.go; Rechte je Route in perm_gate.go)
 	r.Get("/gauges", h.GaugesPage)
 	r.Get("/gauges/new", h.GaugeNewPage)
@@ -747,12 +761,19 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/inventory/book", h.MaterialBookWeb)          // alle Positionen in einer Transaktion
 	r.Get("/inventory/transfer", h.StockTransferPage)     // Umbuchen (stock_transfer.go)
 	r.Post("/inventory/transfer", h.StockTransferWeb)     // alle Positionen als eine Umbuchung
-	r.Get("/inventory/stocktake", h.StocktakeListPage)    // Inventur (stock_stocktake.go): offene Inventuren, anlegen
-	r.Post("/inventory/stocktake", h.StocktakeCreateWeb)  // ein Lagerort samt Unterorten
-	r.Get("/inventory/stocktake/{id}", h.StocktakePage)   // Zählliste
+	r.Get("/inventory/stocktake", h.StocktakeListPage)   // Inventur (stock_stocktake.go): offene Inventuren, anlegen
+	r.Post("/inventory/stocktake", h.StocktakeCreateWeb) // ein Lagerort samt Unterorten
+	r.Get("/inventory/stocktake/{id}", h.StocktakePage)  // Zählliste
+
+	// Unterlagen der Inventur (stocktake_docs.go): Zählliste, Protokoll (offen als Entwurf), Ablage
+	r.Get("/inventory/stocktake/{id}/countlist", h.StocktakeCountListPDF)
+	r.Get("/inventory/stocktake/{id}/protocol", h.StocktakeProtocolPDF)
+	r.Get("/inventory/stocktake/{id}/documents/{att}", h.StocktakeDocumentFile)
+
 	r.Get("/bm", h.BMPage)                                // Betriebsmittelausgabe (bm.go)
 	r.Post("/bm/issue", h.BMBookWeb("issue"))             // Ausgabe an eine Person
 	r.Post("/bm/return", h.BMBookWeb("return"))           // Rückgabe
+	r.Post("/bm/correct", h.BMCorrectWeb)                 // Person, Kostenstelle, Anlage berichtigen (bm_correct.go)
 	r.Post("/bm/move", h.BMMoveWeb)                       // Zugang/Abgang ohne Person
 	r.Post("/bm/point", h.BMPointWeb)                     // Ausgabestelle ein/aus
 	r.Post("/bm/part/{id}/returnable", h.BMReturnableWeb) // Haken „Rücknahme“
@@ -797,6 +818,13 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/inventory/stocktake/{id}/items", h.StocktakeItemsWeb)
 	r.Post("/inventory/stocktake/{id}/book", h.StocktakeBookWeb)
 	r.Post("/inventory/stocktake/{id}/cancel", h.StocktakeCancelWeb)
+
+	// Protokoll einer Altinventur nachträglich (FE-34), unterschriebener Scan
+	r.Post("/inventory/stocktake/{id}/protocol", h.StocktakeProtocolCreate)
+	r.Post("/inventory/stocktake/{id}/scan", h.StocktakeScanUpload)
+
+		r.Post("/inventory/stocktake/{id}/confirm", h.StocktakeConfirmWeb)
+		r.Post("/inventory/stocktake/{id}/reverse", h.StocktakeReverseWeb)
 	r.Post("/inventory/scan/{kind:delivery|part}", h.InventoryScanUploadWeb)
 	r.Get("/inventory/scan/{id}", h.InventoryScanDetail)
 	r.Post("/inventory/scan/{id}/apply", h.InventoryScanApplyWeb)
@@ -863,6 +891,10 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/planner", h.PlannerPage)
 	r.Get("/calendar", h.CalendarPage) // Kalender-Dashboard (calendar_board.go)
 	// Managementsysteme: gelenkte Dokumente (ms.go)
+	r.Get("/rechtsquellen", h.LegalPage) // Wissen › Rechtsquellen (legal.go)
+	r.Post("/rechtsquellen", h.LegalSaveWeb)
+	r.Post("/rechtsquellen/{id}", h.LegalSaveWeb)
+	r.Post("/rechtsquellen/{id}/delete", h.LegalDeleteWeb)
 	r.Get("/ms", h.MSListPage)
 	r.Post("/ms", h.MSCreateWeb)
 	r.Post("/ms/systems", h.MSSystemWeb)
@@ -918,6 +950,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/infrastructure/{id}/esppdh", h.InfraESPPDHWeb) // Reiter „ESPPDH“ (htmx, alle 10 s)
 	r.Get("/infrastructure/company", h.CompanyPanelWeb)    // Reiter „Firma“: Firmenstammdaten
 	r.Post("/infrastructure/company", h.CompanySaveWeb)
+	r.Post("/infrastructure/company/fiscal", h.CompanyFiscalSaveWeb) // Geschäftsjahr-Beginn
 	h.hmiRoutes(r)                                     // HMI-Fernzugriff (VNC) aus der Anlage
 	h.kioskRoutes(r)                                   // Kiosk-Terminals: HMI am Terminal zeigen (kiosk_terminals.go)
 	h.terminalRoutes(r)                                // Anlagenterminal: Schoner, Störungsinfo, Neu (terminal_page.go)
@@ -1961,6 +1994,7 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		b.FeedRowsOwn, b.RibbonText, b.StartLeitstand = own.FeedRows, own.RibbonText, own.Start == startPageLeitstand
 	}
 	b.navCan = func(perm string) bool { return h.rbac.HasPermissionForUser(u.ID, string(u.Role), perm) } // Navigation: Einträge ohne Recht fehlen
+	b.AuditAll = b.navCan("inventory.audit") && h.stockPermAll(r, "inventory.audit")
 	// Eintrag „Core-Einstellungen“ (nav.go): mindestens ein Abschnitt nach Einzelrecht
 	b.coreSec = h.coreSectionsFor(r, &b)
 	b.CanCoreSettings = coreSectionsAny(b.coreSec)

@@ -1,0 +1,42 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Inventar zum Stichtag (stock_audit.go): Vorlage Liste */}}
+<div class="lb-page st-list-page">
+  {{if not .NewFrame}}<h1 class="st-title"><i class="ti ti-calendar-stats" aria-hidden="true"></i> {{t "Inventar zum Stichtag"}}</h1>{{end}}
+  {{with .Error}}<div class="rec-msg err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}
+  <form class="lb-filter" method="get" action="/inventory/stock-at" aria-label="{{t "Filter"}}">
+    <label class="lb-f"><span>{{t "Stichtag (Stand am Ende des Tages)"}}</span><input class="form-input" type="date" name="datum" value="{{.Date}}" max="{{.Today}}" required></label>
+    <label class="lb-f grow"><span>{{t "Lagerort (mit Unterorten)"}}</span>
+      <select class="form-input" name="lagerort"><option value="">{{t "Alle Lagerorte"}}</option>{{range .Storages}}<option value="{{.Value}}"{{if eq .Value $.Storage}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+    <label class="st-check"><input type="checkbox" name="bewerten" value="heute"{{if .UseToday}} checked{{end}}> {{t "Fehlende Preise mit dem heutigen Stammpreis bewerten"}}</label>
+    <div class="lb-btns"><button type="submit" class="btn btn-primary"><i class="ti ti-filter" aria-hidden="true"></i> {{t "Anzeigen"}}</button></div>
+  </form>
+  {{template "list-tools" .Tools}}
+  <div class="lb-sums">
+    <div class="lb-sumcard">{{t "Wert gesamt"}}<b>{{.Total}}</b></div>
+    {{if .NoPrice}}<div class="lb-sumcard">{{t "Positionen ohne Preis"}}<b>{{.NoPrice}}</b>{{if not .UseToday}}<a href="{{.TodayURL}}">{{t "mit heutigem Stammpreis bewerten (gekennzeichnet)"}}</a>{{end}}</div>{{end}}
+    {{if .NoProof}}<div class="lb-sumcard">{{t "Bestand ohne Buchungsnachweis"}}<b>{{.NoProof}}</b></div>{{end}}
+  </div>
+  <div class="lb-scroll">
+    <table class="lb-table" data-list-cols="inventar">
+      <thead><tr><th>{{t "Lagerort"}}</th><th>{{t "Teil"}}</th><th data-col="kategorie">{{t "Kategorie"}}</th>
+        <th class="lb-num">{{t "Menge"}}</th><th class="lb-num" data-col="preis">{{t "Stückpreis"}}</th><th class="lb-num">{{t "Wert"}}</th></tr></thead>
+      <tbody>{{range .Rows}}<tr>
+        <td class="lb-wrap">{{.Path}}</td>
+        <td class="lb-wrap"><a href="/inventory/{{.PartID}}">{{with .Number}}{{.}} · {{end}}{{.Name}}</a>{{if .NoProof}}<small class="st-sub st-flag">{{t "Bestand ohne Buchungsnachweis"}}</small>{{end}}</td>
+        <td data-col="kategorie">{{or .Category "–"}}</td>
+        <td class="lb-num">{{.Qty}} {{.Unit}}</td>
+        <td class="lb-num" data-col="preis">{{or .Price "–"}}{{with .PriceNote}}<small class="st-sub">{{.}}</small>{{end}}</td>
+        <td class="lb-num">{{or .Value "–"}}</td>
+      </tr>{{end}}</tbody>
+    </table>
+    {{if not .Rows}}<p class="lb-empty">{{t "Zu diesem Stichtag gibt es hier keinen Bestand."}}</p>{{end}}
+  </div>
+  {{if .Rows}}<div class="st-sumgrid">
+    <section aria-label="{{t "Summen je Lagerort"}}"><h2>{{t "Summen je Lagerort"}}</h2>
+      <div class="lb-scroll"><table class="lb-table"><tbody>{{range .ByPlace}}<tr><td class="lb-wrap">{{.Name}}</td><td class="lb-num">{{.Value}}{{if .NoPrice}}<small class="st-sub">{{t "%d ohne Preis" .NoPrice}}</small>{{end}}</td></tr>{{end}}</tbody></table></div></section>
+    <section aria-label="{{t "Summen je Kategorie"}}"><h2>{{t "Summen je Kategorie"}}</h2>
+      <div class="lb-scroll"><table class="lb-table"><tbody>{{range .ByGroup}}<tr><td class="lb-wrap">{{.Name}}</td><td class="lb-num">{{.Value}}{{if .NoPrice}}<small class="st-sub">{{t "%d ohne Preis" .NoPrice}}</small>{{end}}</td></tr>{{end}}</tbody></table></div></section>
+  </div>{{end}}
+</div>
+{{end}}

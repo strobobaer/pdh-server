@@ -22,6 +22,41 @@ im Kapitel „Versionen & Updates“ an.
 - Die Stillstandsliste im neuen Rahmen ist wie die Störungsliste gebaut: Anlagenpfad, Grund, Bemerkung und verknüpfte Störung, erfasst von, Status, Beginn, Ende und Dauer; laufende mit rotem Rand, beendete grün, wahlweise als Liste oder nach Anlage gruppiert.
 - Die Liste der Rüstzeiten im neuen Rahmen zeigt je Vorgang Beginn, Ende bzw. Laufzeit, Dauer, Bediener und Notiz.
 
+## [0.82.174] – 2026-12-14
+
+### Neu
+- Jede Inventur bekommt eine fortlaufende Nummer je Geschäftsjahr (z. B. INV-2026-0007), und die Seite „Inventur“ listet alle offenen, gebuchten, abgebrochenen und stornierten Inventuren mit Filtern, Wert der Differenzen und Export.
+- Beim Zählen bleibt jede Eingabe mit Person und Uhrzeit im Verlauf der Zeile erhalten, auch wenn sie später geändert wird.
+- Wer gezählt hat, bestätigt die eigene Zählung; gebucht wird ohne alle Bestätigungen nur noch mit Grund.
+- Zählliste (mit oder ohne Soll) und Inventurprotokoll lassen sich als PDF drucken; nach einem Storno gibt es einen Nachtrag.
+- Nur der erste Ausdruck von Protokoll und Nachtrag ist das Original, jeder weitere ist als „Kopie“ gekennzeichnet.
+- Das unterschriebene Protokoll lässt sich als Scan an der Inventur ablegen; bis dahin steht dort „Unterschrift fehlt“.
+- Protokoll und Storno-Nachtrag nennen Lagerorte, Teile und Personen mit dem Stand beim Abschluss, auch wenn sie erst später erzeugt werden.
+- Lagerbuchungen lassen sich mit Grund stornieren: Es entsteht eine Gegenbuchung, die alte Zeile bleibt stehen; auch eine ganze gebuchte Inventur lässt sich stornieren.
+- Die Lagerbewegungen zeigen Stückpreis und Wertänderung zum Zeitpunkt der Buchung.
+- Neue Seite „Inventar zum Stichtag“: Bestand und Wert zu einem Datum je Lagerort und Kategorie, mit Export.
+- Neue Seite „Lagerbuch prüfen“: Das PDH versiegelt die Buchungen jede Nacht und zeigt, ob nachträglich etwas verändert wurde.
+- Teileliste, Kurzansicht und Lagerortseite zeigen, wann zuletzt gezählt wurde.
+- In der Betriebsmittelausgabe lassen sich Person, Kostenstelle und Anlage einer Buchung mit Grund berichtigen.
+- In den Firmenstammdaten lässt sich der Beginn des Geschäftsjahrs festlegen (gilt nie rückwirkend).
+- Neue Seite Wissen › Rechtsquellen mit den Rechtsgrundlagen zur Inventur samt Fundstelle, Link, Abrufdatum und Kennzeichen.
+- Das Handbuch hat ein neues Kapitel „Inventur – Verfahrensdokumentation“, und in den Managementsystemen liegt der Entwurf „Inventurrichtlinie (Muster)“ zum Ausfüllen.
+
+### Geändert
+- Gebuchte Lagerbewegungen, Betriebsmittelausgaben und abgeschlossene Inventuren lassen sich nicht mehr ändern oder löschen; Fehler werden mit Storno oder Korrektur berichtigt.
+- Während einer Inventur ist der ganze gezählte Bereich gesperrt, auch leere und neu dazukommende Unterorte.
+- Eine Inventur abzubrechen braucht jetzt einen Grund und das Korrektur-Recht; nur wer sie angelegt hat, darf sie ohne dieses Recht abbrechen, solange nichts gezählt ist.
+- Das frühere Inventurfenster entfällt; die Taste „Inventur“ öffnet die Seite „Inventur“.
+- Der Verbrauch einer Reservierung wird als eigene Zeile „Verbrauch aus Reservierung“ gebucht, die Reservierung selbst bleibt unverändert stehen.
+- Auch eine Zählung ohne Abweichung steht als „Zählung ohne Abweichung“ in den Lagerbewegungen.
+- Wartungsaufträge und Aufgaben mit Lagerbuchungen werden statt gelöscht verworfen und archiviert.
+
+### Sicherheit
+- Neues Recht „Lager: Inventuren, Protokolle, Inventar zum Stichtag und Lagerbuch-Prüfung ansehen“ für Buchhaltung und Prüfer; Rollen mit Bestandskorrektur oder Lager-Bereichsadministrator haben es schon.
+- Stornieren darf nur, wer das neue Recht „Lager: Buchungen und Inventuren stornieren“ hat; beim Update bekommen es nur Administratoren und Lager-Bereichsadministratoren.
+- Neue Rechte „Rechtsquellen: ansehen“, „anlegen und bearbeiten“ und „endgültig löschen“, verteilt wie die Rechte der Managementsysteme.
+- Die Datenbank selbst lehnt Änderungen an festgeschriebenen Lagerdaten ab, auch von anderen Programmen.
+
 ## [0.82.173] – 2026-12-14
 
 ### Neu

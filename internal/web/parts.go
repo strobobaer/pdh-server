@@ -97,6 +97,7 @@ type PartListRow struct {
 	Locations                                                int
 	BuyerName                                                string
 	Reserved                                                 string // reservierte Menge ("" = keine)
+	LastCounted                                              string // „zuletzt gezählt“ (stock_counted.go)
 }
 
 type partCategoryTab struct {
@@ -352,6 +353,7 @@ func (h *Handler) loadInventoryList(ctx context.Context, data *InventoryListData
 		data.Error = err.Error()
 		return
 	}
+	h.addLastCounted(ctx, data.Lang, sc, rows)
 	data.Rows = rows
 	for _, p := range rows {
 		if p.StatusKey != "ok" && len(data.LowStockParts) < 15 {
@@ -411,16 +413,28 @@ func (h *Handler) inventoryRows(ctx context.Context, f partFilter, sc stockScope
 	return out, rows.Err()
 }
 
+// addLastCounted: Spalte „Zuletzt gezählt“ der Liste und des Exports.
+func (h *Handler) addLastCounted(ctx context.Context, lang string, sc stockScope, rows []PartListRow) {
+	ids := make([]string, len(rows))
+	for i := range rows {
+		ids[i] = rows[i].ID
+	}
+	counted := h.partsLastCounted(ctx, lang, sc, ids)
+	for i := range rows {
+		rows[i].LastCounted = counted[rows[i].ID]
+	}
+}
+
 // inventoryCSVHead: Spalten des Exports der Ersatzteilliste.
 var inventoryCSVHead = []string{"Teilenummer", "Name", "Kategorie", "Hersteller", "Hauptlieferant", "Bestand",
-	"Mindestbestand", "Einheit", "Status", "Lagerorte"}
+	"Mindestbestand", "Einheit", "Status", "Lagerorte", "Zuletzt gezählt"}
 
 // inventoryCSVRecords: Zeilen des Exports; locs = sichtbare Lagerorte (Pfade) je Teil.
 func inventoryCSVRecords(rows []PartListRow, locs map[string][]string) [][]string {
 	out := make([][]string, 0, len(rows))
 	for _, p := range rows {
 		out = append(out, []string{p.PartNumber, p.Name, p.Category, p.ManufacturerName, p.Supplier, p.Stock,
-			p.MinQty, p.Unit, p.StatusLabel, strings.Join(locs[p.ID], "; ")})
+			p.MinQty, p.Unit, p.StatusLabel, strings.Join(locs[p.ID], "; "), p.LastCounted})
 	}
 	return out
 }
@@ -444,6 +458,7 @@ func (h *Handler) inventoryExportCSV(w http.ResponseWriter, r *http.Request, f p
 			http.StatusRequestEntityTooLarge)
 		return
 	}
+	h.addLastCounted(ctx, h.requestLang(r), sc, rows)
 	paths := make(map[string]string, len(flat))
 	for _, n := range flat {
 		paths[n.ID] = n.Path
@@ -565,6 +580,7 @@ type PartDetailData struct {
 var movementTypeLabels = map[string]string{
 	"in": "Zugang", "out": "Abgang", "transfer": "Umlagerung", "correction": "Korrektur", "inventory": "Inventur",
 	"reserve": "Reservierung", "unreserve": "Rückbuchung Reservierung",
+	"consume": "Verbrauch aus Reservierung", "count": "Zählung ohne Abweichung", "storno": "Storno",
 }
 
 // movementLabel: Art einer Lagerbewegung; die Zielseite einer Umbuchung (Art „in“ mit
@@ -844,10 +860,10 @@ func (h *Handler) partUsage(ctx context.Context, sight movesRefSight, partID str
 		}
 		return fmt.Sprintf(`
 			SELECT '%[1]s' AS label, '%[2]s' || %[3]s.id AS url, %[3]s.%[4]s::text AS title, %[5]s AS ok,
-			       CASE WHEN sm.type = 'out' THEN sm.qty ELSE -sm.qty END AS net, sm.created_at AS at
+			       %[9]s AS net, sm.created_at AS at
 			  FROM stock_movements sm JOIN %[6]s %[3]s ON %[3]s.id = sm.%[7]s
-			 WHERE sm.part_id = $1::uuid AND sm.type IN ('out', 'in')%[8]s`,
-			d.Label, d.URL, d.alias, d.title, movesRefVisibleSQL(d, 2), d.table, d.col, more)
+			 WHERE sm.part_id = $1::uuid AND sm.type IN %[10]s%[8]s`,
+			d.Label, d.URL, d.alias, d.title, movesRefVisibleSQL(d, 2), d.table, d.col, more, consumedSQL, consumedTypesSQL)
 	})+`
 		) x GROUP BY label, url, title, ok ORDER BY MAX(at) DESC LIMIT 200`, append([]any{partID}, sight.recArgs()...)...)
 	if err != nil {

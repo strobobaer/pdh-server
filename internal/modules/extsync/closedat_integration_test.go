@@ -2,6 +2,7 @@ package extsync
 
 import (
 	"context"
+	"pdh/pkg/testdb"
 	"strings"
 	"testing"
 	"time"
@@ -86,7 +87,7 @@ func TestClosedAtResolvesWithForeignDate(t *testing.T) {
 	t.Cleanup(func() {
 		c := context.Background()
 		_, _ = pool.Exec(c, `DELETE FROM ticket_pending_parts WHERE part_id = $1::uuid`, part)
-		_, _ = pool.Exec(c, `DELETE FROM stock_movements WHERE part_id = $1::uuid`, part)
+		_ = testdb.PurgeStock(c, pool, testdb.Scope{Parts: []string{part}})
 		_, _ = pool.Exec(c, `DELETE FROM spare_part_stock WHERE part_id = $1::uuid`, part)
 		_, _ = pool.Exec(c, `DELETE FROM spare_parts WHERE id = $1::uuid`, part)
 		_, _ = pool.Exec(c, `DELETE FROM storage_nodes WHERE id = $1::uuid`, node)

@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"pdh/pkg/testdb"
 	"regexp"
 	"strconv"
 	"strings"
@@ -115,7 +116,7 @@ func TestInfraHistoryPartsFollowKind(t *testing.T) {
 	part := e.id(`INSERT INTO spare_parts (part_number, name, created_by) VALUES ($1, 'HP-Teil', $2::uuid) RETURNING id::text`, "HP"+e.sfx, maker.ID)
 	ticket := e.row("tickets", `INSERT INTO tickets (title, description, infrastructure_id, created_by) VALUES ('HT-Zwei', '', $1::uuid, $2::uuid) RETURNING id::text`, root, maker.ID)
 	t.Cleanup(func() {
-		_, _ = e.pool.Exec(context.Background(), `DELETE FROM stock_movements WHERE part_id = $1::uuid`, part)
+		_ = testdb.PurgeStock(context.Background(), e.pool, testdb.Scope{Parts: []string{part}})
 		_, _ = e.pool.Exec(context.Background(), `DELETE FROM spare_parts WHERE id = $1::uuid`, part)
 	})
 	// Der Titel der Störung sieht wie ein Ticket aus – die Art zählt aus der Spalte
@@ -531,7 +532,7 @@ func histDeptEnv(t *testing.T) (e *histEnv, root string, u *users.User) {
 		c := context.Background()
 		_, _ = e.pool.Exec(c, `DELETE FROM infrastructure_comments WHERE infrastructure_id IN ($1::uuid, $2::uuid, $3::uuid)`, inA, inB, root)
 		_, _ = e.pool.Exec(c, `DELETE FROM fault_actions WHERE fault_id = $1::uuid`, fb)
-		_, _ = e.pool.Exec(c, `DELETE FROM stock_movements WHERE part_id = $1::uuid`, part)
+		_ = testdb.PurgeStock(c, e.pool, testdb.Scope{Parts: []string{part}})
 		_, _ = e.pool.Exec(c, `DELETE FROM spare_parts WHERE id = $1::uuid`, part)
 	})
 	e.exec(`INSERT INTO stock_movements (part_id, type, qty, qty_before, qty_after, created_by, fault_id) VALUES ($1::uuid, 'out', 1, 5, 4, $2::uuid, $3::uuid)`, part, maker.ID, fb)

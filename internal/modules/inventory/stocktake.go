@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"net/http"
 	"slices"
@@ -28,12 +29,14 @@ const (
 	StocktakeOpen      StocktakeStatus = "open"
 	StocktakeBooked    StocktakeStatus = "booked"
 	StocktakeCancelled StocktakeStatus = "cancelled"
+	StocktakeReversed  StocktakeStatus = "reversed" // gebuchte Inventur als Ganzes storniert
 )
 
 // StocktakeSession: eine Inventur-Sitzung über einen Lagerort-Bereich
 // ("von"-"bis", Geschwister unter demselben Elternknoten).
 type StocktakeSession struct {
 	ID         string          `json:"id"`
+	Number     string          `json:"number"` // z. B. INV-2026-0007, vergibt die Datenbank
 	FromNodeID string          `json:"from_node_id"`
 	FromName   string          `json:"from_name,omitempty"`
 	ToNodeID   string          `json:"to_node_id"`
@@ -43,6 +46,13 @@ type StocktakeSession struct {
 	CreatedAt  time.Time       `json:"created_at"`
 	BookedBy   *string         `json:"booked_by,omitempty"` // gebucht – oder abgebrochen (bis 0.82.102 dann leer)
 	BookedAt   *time.Time      `json:"booked_at,omitempty"`
+
+	CancelledBy    *string    `json:"cancelled_by,omitempty"`
+	CancelledAt    *time.Time `json:"cancelled_at,omitempty"`
+	CancelReason   string     `json:"cancel_reason,omitempty"`
+	ReversedBy     *string    `json:"reversed_by,omitempty"`
+	ReversedAt     *time.Time `json:"reversed_at,omitempty"`
+	ReversedReason string     `json:"reversed_reason,omitempty"`
 }
 
 // StocktakeItem: eine Zeile der Zählliste (ein Lagerort + ein Ersatzteil).
@@ -82,7 +92,8 @@ type CountItemInput struct {
 }
 
 type SubmitCountsInput struct {
-	Items []CountItemInput `json:"items"`
+	Items  []CountItemInput `json:"items"`
+	Source string           `json:"-"` // CountSourcePage oder CountSourceAPI (leer)
 }
 
 type AddStocktakeItemInput struct {
@@ -349,13 +360,16 @@ func (r *Repository) CreateStocktakeSession(ctx context.Context, fromNodeID, toN
 			items, used = append(items, rows...), append(used, n.ID)
 		}
 	}
+	// Gesperrt ist, was selbst oder über einen Oberort in einer offenen Inventur liegt – auch ein
+	// Unterort, der bei deren Start ausgeblendet war; ebenso jeder Unterort des neuen Bereichs.
 	var locked bool
 	if err := tx.QueryRow(ctx, `
-		SELECT EXISTS(
-			SELECT 1 FROM inventory_session_items isi
-			JOIN inventory_sessions s ON isi.session_id = s.id
-			WHERE isi.storage_node_id = ANY($1::uuid[]) AND s.status = 'open'
-		)`, used).Scan(&locked); err != nil {
+		WITH RECURSIVE sub AS (
+			SELECT unnest($1::uuid[]) AS id
+			UNION
+			SELECT c.id FROM sub JOIN storage_nodes c ON c.parent_id = sub.id
+		)
+		SELECT EXISTS (SELECT 1 FROM sub WHERE pdh_open_stocktake_for(sub.id) IS NOT NULL)`, ids).Scan(&locked); err != nil {
 		return nil, nil, err
 	}
 	if locked {
@@ -366,11 +380,16 @@ func (r *Repository) CreateStocktakeSession(ctx context.Context, fromNodeID, toN
 	if err := tx.QueryRow(ctx, `
 		INSERT INTO inventory_sessions (id, from_node_id, to_node_id, status, created_by)
 		VALUES (pdh_uuid_v7(), $1, $2, 'open', $3)
-		RETURNING id, created_at`, fromNodeID, toNodeID, userID,
-	).Scan(&session.ID, &session.CreatedAt); err != nil {
+		RETURNING id, created_at, COALESCE(number, '')`, fromNodeID, toNodeID, userID,
+	).Scan(&session.ID, &session.CreatedAt, &session.Number); err != nil {
 		return nil, nil, err
 	}
 
+	// Bereich der Inventur: alle Orte, auch leere Oberorte – der Bereich ist gesperrt (B9)
+	if _, err := tx.Exec(ctx, `INSERT INTO inventory_session_nodes (session_id, node_id)
+		SELECT $1::uuid, x FROM unnest($2::uuid[]) x ON CONFLICT DO NOTHING`, session.ID, ids); err != nil {
+		return nil, nil, err
+	}
 	for _, it := range items {
 		it.SessionID = session.ID
 		if err := tx.QueryRow(ctx, `
@@ -387,20 +406,27 @@ func (r *Repository) CreateStocktakeSession(ctx context.Context, fromNodeID, toN
 	return session, items, nil
 }
 
-func (r *Repository) GetStocktakeSession(ctx context.Context, sessionID string) (*StocktakeSession, error) {
-	s := &StocktakeSession{}
-	err := r.db.QueryRow(ctx, `
-		SELECT ses.id, ses.from_node_id, COALESCE(fn.name,''), ses.to_node_id, COALESCE(tn.name,''),
-			ses.status, ses.created_by, ses.created_at, ses.booked_by, ses.booked_at
+const stocktakeSessionSQL = `
+		SELECT ses.id, COALESCE(ses.number, ''), ses.from_node_id, COALESCE(fn.name,''), ses.to_node_id, COALESCE(tn.name,''),
+			ses.status, ses.created_by, ses.created_at, ses.booked_by, ses.booked_at,
+			ses.cancelled_by, ses.cancelled_at, COALESCE(ses.cancel_reason, ''),
+			ses.reversed_by, ses.reversed_at, COALESCE(ses.reversed_reason, '')
 		FROM inventory_sessions ses
 		LEFT JOIN storage_nodes fn ON ses.from_node_id = fn.id
-		LEFT JOIN storage_nodes tn ON ses.to_node_id = tn.id
-		WHERE ses.id=$1`, sessionID,
-	).Scan(&s.ID, &s.FromNodeID, &s.FromName, &s.ToNodeID, &s.ToName, &s.Status, &s.CreatedBy, &s.CreatedAt, &s.BookedBy, &s.BookedAt)
+		LEFT JOIN storage_nodes tn ON ses.to_node_id = tn.id`
+
+func scanStocktakeSession(row pgx.Row) (*StocktakeSession, error) {
+	s := &StocktakeSession{}
+	err := row.Scan(&s.ID, &s.Number, &s.FromNodeID, &s.FromName, &s.ToNodeID, &s.ToName, &s.Status, &s.CreatedBy, &s.CreatedAt, &s.BookedBy, &s.BookedAt,
+		&s.CancelledBy, &s.CancelledAt, &s.CancelReason, &s.ReversedBy, &s.ReversedAt, &s.ReversedReason)
 	if err != nil {
 		return nil, err
 	}
 	return s, nil
+}
+
+func (r *Repository) GetStocktakeSession(ctx context.Context, sessionID string) (*StocktakeSession, error) {
+	return scanStocktakeSession(r.db.QueryRow(ctx, stocktakeSessionSQL+` WHERE ses.id=$1`, sessionID))
 }
 
 const stocktakeItemSQL = `
@@ -440,22 +466,15 @@ func (r *Repository) GetStocktakeItems(ctx context.Context, sessionID string) ([
 }
 
 func (r *Repository) ListOpenStocktakeSessions(ctx context.Context) ([]*StocktakeSession, error) {
-	rows, err := r.db.Query(ctx, `
-		SELECT ses.id, ses.from_node_id, COALESCE(fn.name,''), ses.to_node_id, COALESCE(tn.name,''),
-			ses.status, ses.created_by, ses.created_at, ses.booked_by, ses.booked_at
-		FROM inventory_sessions ses
-		LEFT JOIN storage_nodes fn ON ses.from_node_id = fn.id
-		LEFT JOIN storage_nodes tn ON ses.to_node_id = tn.id
-		WHERE ses.status='open'
-		ORDER BY ses.created_at DESC`)
+	rows, err := r.db.Query(ctx, stocktakeSessionSQL+` WHERE ses.status='open' ORDER BY ses.created_at DESC`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var sessions []*StocktakeSession
 	for rows.Next() {
-		s := &StocktakeSession{}
-		if err := rows.Scan(&s.ID, &s.FromNodeID, &s.FromName, &s.ToNodeID, &s.ToName, &s.Status, &s.CreatedBy, &s.CreatedAt, &s.BookedBy, &s.BookedAt); err != nil {
+		s, err := scanStocktakeSession(rows)
+		if err != nil {
 			return nil, err
 		}
 		sessions = append(sessions, s)
@@ -566,7 +585,10 @@ func stocktakeHas(items []*StocktakeItem, partID, nodeID string) bool {
 //
 // Jede Zeile darf nur einmal vorkommen: Die Menge wäre sonst nicht eindeutig, und ein zweites
 // Speichern derselben Zeile sperrte ihr Teil außer der Reihe (lockStocktakeParts).
-func (r *Repository) SubmitCounts(ctx context.Context, sessionID string, items []CountItemInput, userID string) error {
+func (r *Repository) SubmitCounts(ctx context.Context, sessionID string, items []CountItemInput, userID, source string) error {
+	if source == "" {
+		source = CountSourceAPI
+	}
 	return r.openStocktakeTx(ctx, sessionID, func(tx pgx.Tx) error {
 		rows, err := lockStocktakeItems(ctx, tx, sessionID)
 		if err != nil {
@@ -586,7 +608,7 @@ func (r *Repository) SubmitCounts(ctx context.Context, sessionID string, items [
 		if err != nil {
 			return err
 		}
-		done := map[string]bool{}
+		done, saved := map[string]bool{}, 0
 		for i, in := range items {
 			it := byID[normID(in.ItemID)]
 			var err error
@@ -597,15 +619,38 @@ func (r *Repository) SubmitCounts(ctx context.Context, sessionID string, items [
 			}
 			if err == nil && in.CountedQty != nil {
 				done[it.ID] = true
-				_, err = tx.Exec(ctx, `UPDATE inventory_session_items SET part_id=$1, counted_qty=$2, counted_by=$3, counted_at=NOW() WHERE id=$4`,
-					it.PartID, *in.CountedQty, userID, it.ID)
+				saved++
+				err = saveStocktakeCount(ctx, tx, it, in, userID, source)
 			}
 			if err != nil {
 				return &StocktakeRowError{Row: i + 1, Err: err}
 			}
 		}
-		return nil
+		if saved == 0 {
+			return nil
+		}
+		return writeStocktakeEvent(ctx, tx, sessionID, "counted", userID, "", map[string]any{"rows": saved, "source": source})
 	})
+}
+
+// saveStocktakeCount: jedes Speichern einer Zeile ist ein Zähleintrag (B6); die Spalten counted_*
+// der Zeile bleiben der letzte Stand. Zeit = jetzt, nicht Beginn der Transaktion: die Bestätigung
+// vergleicht damit.
+func saveStocktakeCount(ctx context.Context, tx pgx.Tx, it *StocktakeItem, in CountItemInput, userID, source string) error {
+	var seen *float64
+	if in.SeenCountedQty != nil { // checkSeenQty hat sie geprüft
+		if q, err := strconv.ParseFloat(strings.ReplaceAll(strings.TrimSpace(*in.SeenCountedQty), ",", "."), 64); err == nil {
+			seen = &q
+		}
+	}
+	if _, err := tx.Exec(ctx, `UPDATE inventory_session_items SET part_id=$1, counted_qty=$2, counted_by=$3, counted_at=clock_timestamp() WHERE id=$4`,
+		it.PartID, *in.CountedQty, userID, it.ID); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO inventory_count_entries (session_id, item_id, part_id, counted_qty, counted_by, counted_at, source, seen_qty)
+		SELECT session_id, id, part_id, counted_qty, counted_by, counted_at, $2, $3 FROM inventory_session_items WHERE id = $1`,
+		it.ID, source, seen)
+	return err
 }
 
 // assigns: das Teil, das diese Eingabe der Zeile zuordnen will ("" = keins; ohne Menge wird
@@ -696,7 +741,7 @@ func assignStocktakePart(rows []*StocktakeItem, it *StocktakeItem, partID string
 // AddStocktakeItem ergänzt ein Teil an einem Ort der offenen Inventur (Soll 0, noch nicht
 // gezählt). Ist der Platz leer und noch nicht gezählt, übernimmt das Teil dessen Zeile – sonst
 // bliebe „leerer Platz“ ungezählt stehen und sperrte das Buchen.
-func (r *Repository) AddStocktakeItem(ctx context.Context, sessionID, storageNodeID, partID string) (*StocktakeItem, error) {
+func (r *Repository) AddStocktakeItem(ctx context.Context, sessionID, storageNodeID, partID, userID string) (*StocktakeItem, error) {
 	var added *StocktakeItem
 	err := r.openStocktakeTx(ctx, sessionID, func(tx pgx.Tx) error {
 		rows, err := lockStocktakeItems(ctx, tx, sessionID)
@@ -740,6 +785,10 @@ func (r *Repository) AddStocktakeItem(ctx context.Context, sessionID, storageNod
 		if err != nil {
 			return err
 		}
+		if err := writeStocktakeEvent(ctx, tx, sessionID, "item_added", userID, "",
+			map[string]any{"item_id": id, "part_id": part, "storage_node_id": node}); err != nil {
+			return err
+		}
 		added, err = scanStocktakeItem(tx.QueryRow(ctx, stocktakeItemSQL+` WHERE isi.id = $1`, id))
 		return err
 	})
@@ -749,18 +798,29 @@ func (r *Repository) AddStocktakeItem(ctx context.Context, sessionID, storageNod
 	return added, nil
 }
 
-// BookStocktakeSessionChecked bucht alle Abweichungen (Ist ungleich Soll) als Inventurbuchungen
-// und schließt die Inventur – eine Transaktion, ganz oder gar nicht. Damit endet auch die
-// Buchungssperre der Orte (sie gilt nur für offene Inventuren; hier gilt sie deshalb nicht).
-// Alle Zeilen müssen gezählt sein, eine Menge größer 0 braucht ein Teil.
+// BookStocktakeOpts: WithoutConfirmationReason erlaubt das Buchen, obwohl Zählende nicht bestätigt
+// haben (Festlegung F3).
+type BookStocktakeOpts struct {
+	WithoutConfirmationReason string
+}
+
+// BookStocktakeSessionChecked bucht die Inventur und schließt sie – eine Transaktion, ganz oder gar
+// nicht: je gezählter Zeile mit Teil eine Inventurbuchung (Ist ungleich Soll) oder eine Zählung ohne
+// Abweichung, dazu der Stückpreis an der Zeile und „zuletzt gezählt“ am Lagerplatz. Damit endet auch
+// die Buchungssperre des Bereichs. Alle Zeilen müssen gezählt sein, eine Menge größer 0 braucht ein
+// Teil, und alle Zählenden haben bestätigt (oder es gibt einen Grund, BookStocktakeOpts).
 //
 // check bekommt Teil und Ort jeder Zeile mit Abweichung aus den gesperrten Zeilen, also genau
-// das, was gebucht wird; ein Fehler bricht ab und kommt unverändert zurück.
+// das, was den Bestand ändert; ein Fehler bricht ab und kommt unverändert zurück.
 //
 // Sperrreihenfolge: Inventursperre geteilt, Inventur, Zeilen, Teile sortiert, Lagerplätze.
-func (r *Repository) BookStocktakeSessionChecked(ctx context.Context, sessionID, userID string, check func([]PartAtNode) error) error {
+func (r *Repository) BookStocktakeSessionChecked(ctx context.Context, sessionID, userID string, check func([]PartAtNode) error, opts ...BookStocktakeOpts) error {
 	if check == nil {
 		return errors.New("Inventur buchen: Prüfung der Rechte fehlt")
+	}
+	var opt BookStocktakeOpts
+	if len(opts) > 0 {
+		opt = opts[0]
 	}
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
@@ -794,12 +854,24 @@ func (r *Repository) BookStocktakeSessionChecked(ctx context.Context, sessionID,
 	if err := check(StocktakeBookPairs(items)); err != nil {
 		return err
 	}
-	var moves []*StockMovement
+	if err := confirmOrExcept(ctx, tx, sessionID, userID, opt.WithoutConfirmationReason); err != nil {
+		return err
+	}
+	var number string
+	if err := tx.QueryRow(ctx, `SELECT number FROM inventory_sessions WHERE id = $1`, sessionID).Scan(&number); err != nil {
+		return err
+	}
+	var moves, changed []*StockMovement // alle Buchungen; davon die mit Abweichung
 	for _, it := range items {
-		if it.differs() {
-			moves = append(moves, &StockMovement{PartID: *it.PartID, Type: MovementInventory, Qty: *it.CountedQty,
-				StorageNodeID: it.StorageNodeID, Reference: "Inventur " + sessionID[:8], CreatedBy: userID})
+		if it.PartID == nil {
+			continue
 		}
+		m := &StockMovement{PartID: *it.PartID, Type: MovementCount, Qty: *it.CountedQty,
+			StorageNodeID: it.StorageNodeID, Reference: "Inventur " + number, CreatedBy: userID, StocktakeID: sessionID}
+		if it.differs() {
+			m.Type = MovementInventory
+		}
+		moves = append(moves, m)
 	}
 	sort.Slice(moves, func(a, b int) bool {
 		if moves[a].PartID != moves[b].PartID {
@@ -811,11 +883,27 @@ func (r *Repository) BookStocktakeSessionChecked(ctx context.Context, sessionID,
 		if err := lockPart(ctx, tx, m.PartID); err != nil {
 			return err
 		}
+		if m.Type == MovementInventory {
+			changed = append(changed, m)
+		}
+	}
+	if err := checkStocktakeLocked(ctx, tx, changed); err != nil {
+		return err
 	}
 	for _, m := range moves {
 		if err := bookTx(ctx, tx, m); err != nil {
 			return err
 		}
+	}
+	// Preise und „zuletzt gezählt“, solange die Inventur offen ist (danach sind die Zeilen fest)
+	if _, err := tx.Exec(ctx, `UPDATE inventory_session_items i
+		SET unit_price = CASE WHEN p.price > 0 THEN p.price END, price_source = CASE WHEN p.price > 0 THEN 'master' ELSE 'none' END
+		FROM spare_parts p WHERE i.session_id = $1 AND p.id = i.part_id`, sessionID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE spare_part_stock s SET last_counted_at = NOW(), last_counted_session_id = i.session_id
+		FROM inventory_session_items i WHERE i.session_id = $1 AND s.part_id = i.part_id AND s.storage_node_id = i.storage_node_id`, sessionID); err != nil {
+		return err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE inventory_sessions SET status='booked', booked_by=$1, booked_at=NOW() WHERE id=$2`, userID, sessionID); err != nil {
 		return err
@@ -823,15 +911,8 @@ func (r *Repository) BookStocktakeSessionChecked(ctx context.Context, sessionID,
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
-	PublishBooked(moves...)
+	PublishBooked(changed...)
 	return nil
-}
-
-func (r *Repository) CancelStocktakeSession(ctx context.Context, sessionID, userID string) error {
-	return r.openStocktakeTx(ctx, sessionID, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `UPDATE inventory_sessions SET status='cancelled', booked_by=$1, booked_at=NOW() WHERE id=$2`, userID, sessionID)
-		return err
-	})
 }
 
 // ── Service ──────────────────────────────────────────────────
@@ -905,13 +986,13 @@ func (s *Service) OpenStocktakesFor(ctx context.Context, allowed func(nodeIDs []
 	return out, nil
 }
 func (s *Service) SubmitCounts(ctx context.Context, sessionID string, in *SubmitCountsInput, userID string) error {
-	return s.repo.SubmitCounts(ctx, sessionID, in.Items, userID)
+	return s.repo.SubmitCounts(ctx, sessionID, in.Items, userID, in.Source)
 }
-func (s *Service) AddStocktakeItem(ctx context.Context, sessionID, storageNodeID, partID string) (*StocktakeItem, error) {
-	return s.repo.AddStocktakeItem(ctx, sessionID, storageNodeID, partID)
+func (s *Service) AddStocktakeItem(ctx context.Context, sessionID, storageNodeID, partID, userID string) (*StocktakeItem, error) {
+	return s.repo.AddStocktakeItem(ctx, sessionID, storageNodeID, partID, userID)
 }
-func (s *Service) BookStocktakeChecked(ctx context.Context, sessionID, userID string, check func([]PartAtNode) error) error {
-	return s.repo.BookStocktakeSessionChecked(ctx, sessionID, userID, check)
+func (s *Service) BookStocktakeChecked(ctx context.Context, sessionID, userID string, check func([]PartAtNode) error, opts ...BookStocktakeOpts) error {
+	return s.repo.BookStocktakeSessionChecked(ctx, sessionID, userID, check, opts...)
 }
 
 // BookRefusal: Fehler des Buchens für die Person. Lehnt die Datenbank ab, weil ein Teil oder
@@ -919,7 +1000,10 @@ func (s *Service) BookStocktakeChecked(ctx context.Context, sessionID, userID st
 // die Person irgendein Teil der Inventur nicht sehen darf (ob es eine Differenz hatte, kann sich seit
 // der Ablehnung geändert haben). hide: wie Handler.StocktakeItems.
 func (s *Service) BookRefusal(ctx context.Context, sessionID string, err error, hide func([]*StocktakeItem) error) error {
-	if !database.IsRefusal(err) {
+	var locked *StocktakeLockedError
+	if errors.As(err, &locked) {
+		err = locked.Unwrap()
+	} else if !database.IsRefusal(err) {
 		return err
 	}
 	items, lerr := s.GetStocktakeItems(ctx, sessionID)
@@ -930,9 +1014,6 @@ func (s *Service) BookRefusal(ctx context.Context, sessionID string, err error, 
 		return &StocktakeError{http.StatusConflict, "ein Ersatzteil oder Lagerplatz dieser Inventur ist gesperrt – keine Buchung möglich"}
 	}
 	return err
-}
-func (s *Service) CancelStocktake(ctx context.Context, sessionID, userID string) error {
-	return s.repo.CancelStocktakeSession(ctx, sessionID, userID)
 }
 
 // ── Handler ──────────────────────────────────────────────────
@@ -1196,7 +1277,7 @@ func (h *Handler) AddStocktakeItem(w http.ResponseWriter, r *http.Request) {
 	if !h.partsVisible(w, r, []string{in.PartID}, nil) {
 		return
 	}
-	item, err := h.svc.AddStocktakeItem(r.Context(), id, in.StorageNodeID, in.PartID)
+	item, err := h.svc.AddStocktakeItem(r.Context(), id, in.StorageNodeID, in.PartID, uid(r))
 	if err != nil {
 		stocktakeFail(w, err)
 		return
@@ -1216,28 +1297,87 @@ func (h *Handler) BookStocktake(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 503, stocktakeNotWired)
 		return
 	}
+	reason, ok := stocktakeReasonOf(w, r) // nur nötig, wenn Bestätigungen fehlen
+	if !ok {
+		return
+	}
 	var booked []PartAtNode
 	if err := h.svc.BookStocktakeChecked(r.Context(), id, uid(r), func(pairs []PartAtNode) error {
 		booked = pairs
 		return StocktakeDenied(h.StocktakeBookAllowed(r, nodes, pairs))
-	}); err != nil {
+	}, BookStocktakeOpts{WithoutConfirmationReason: reason}); err != nil {
 		stocktakeFail(w, h.svc.BookRefusal(r.Context(), id, err, func(items []*StocktakeItem) error { return h.stocktakeItems(r, items) }))
 		return
 	}
 	if h.StocktakeBooked != nil {
 		h.StocktakeBooked(r.Context(), booked)
 	}
-	response.JSON(w, 200, map[string]string{"status": "gebucht"})
+	if h.StocktakeClosed != nil {
+		h.StocktakeClosed(r.Context(), id)
+	}
+	out := map[string]any{"status": "gebucht"}
+	if n, err := h.svc.StocktakeWithoutPrice(r.Context(), id); err != nil {
+		log.Error().Err(err).Str("component", "lager").Str("inventur", id).Msg("positionen ohne preis zählen")
+	} else if n > 0 {
+		out["without_price"] = n
+	}
+	response.JSON(w, 200, out)
 }
 
-func (h *Handler) CancelStocktake(w http.ResponseWriter, r *http.Request) {
+// stocktakeReasonOf: Feld „reason“ aus JSON oder Formular; ein leerer Rumpf ist erlaubt.
+// false = Antwort geschrieben.
+func stocktakeReasonOf(w http.ResponseWriter, r *http.Request) (string, bool) {
+	if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/x-www-form-urlencoded") &&
+		!strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/") {
+		var in struct {
+			Reason string `json:"reason"`
+		}
+		if r.Body != nil {
+			if err := json.NewDecoder(r.Body).Decode(&in); err != nil && !errors.Is(err, io.EOF) {
+				response.Error(w, 400, "ungültige eingabe")
+				return "", false
+			}
+		}
+		return in.Reason, true
+	}
+	return r.FormValue("reason"), true
+}
+
+// ConfirmStocktake: POST /stocktake/{sessionID}/confirm – die eigene Zählung bestätigen.
+func (h *Handler) ConfirmStocktake(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "sessionID")
 	if _, ok := h.sessionAllowed(w, r, id); !ok {
 		return
 	}
-	if err := h.svc.CancelStocktake(r.Context(), id, uid(r)); err != nil {
+	if err := h.svc.ConfirmStocktake(r.Context(), id, uid(r)); err != nil {
 		stocktakeFail(w, err)
 		return
+	}
+	response.JSON(w, 200, map[string]string{"status": "bestätigt"})
+}
+
+func (h *Handler) CancelStocktake(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "sessionID")
+	nodes, ok := h.sessionAllowed(w, r, id)
+	if !ok {
+		return
+	}
+	if h.StocktakeCancelAllowed == nil {
+		response.Error(w, 503, stocktakeNotWired)
+		return
+	}
+	reason, ok := stocktakeReasonOf(w, r)
+	if !ok {
+		return
+	}
+	if err := h.svc.CancelStocktake(r.Context(), id, uid(r), reason, func(info StocktakeCancelInfo) error {
+		return StocktakeDenied(h.StocktakeCancelAllowed(r, nodes, info))
+	}); err != nil {
+		stocktakeFail(w, err)
+		return
+	}
+	if h.StocktakeClosed != nil {
+		h.StocktakeClosed(r.Context(), id)
 	}
 	response.JSON(w, 200, map[string]string{"status": "abgebrochen"})
 }

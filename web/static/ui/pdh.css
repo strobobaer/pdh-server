@@ -858,6 +858,11 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 .sel-add-err{margin:var(--sp-2) 0 0;font-size:var(--fs-sm);color:var(--err)}
 .sel-add-name{margin-top:var(--sp-2)}
 .tree-note{display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap;margin-bottom:var(--sp-3);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-s);background:var(--ok-soft);font-size:var(--fs-sm)}
+/* Rechtsquellen (legal.gohtml): Formular breit, am Handy je Eintrag untereinander */
+.lg-form .lg-wide{flex:1 1 100%}
+.lg-table td{vertical-align:top}
+.lg-table .lg-acts form{display:inline}
+@media screen and (max-width:700px){.lg-table thead{display:none}.lg-table,.lg-table tbody,.lg-table tr,.lg-table td{display:block;width:auto}.lg-table tr{border-bottom:1px solid var(--border);padding:var(--sp-2) 0}.lg-table th,.lg-table td,.lg-table td.lb-wrap{white-space:normal;min-width:0;border:0;overflow-wrap:anywhere;padding:var(--sp-1) var(--sp-3)}.lg-table td[data-label]::before{content:attr(data-label) ": ";color:var(--muted)}}
 /* Baustein Liste (list_block.go, pdh-list.js): Filterleiste, Werkzeuge, Gruppen, Detail daneben */
 .lb-filter{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-3);align-items:flex-end;margin-bottom:var(--sp-3);padding:var(--sp-3);background:var(--bg2);border:1px solid var(--border);border-radius:var(--r-m)}
 .lb-filter .lb-f{display:flex;flex-direction:column;gap:var(--sp-1);min-width:0;max-width:100%}
@@ -973,7 +978,25 @@ tr.lb-ghead .lb-sum{float:right;font-variant-numeric:tabular-nums}
 .st{--st-pad:var(--sp-6)} /* Innenabstand von .main: feste Leisten bis an den Rand */
 .st .mb-go{bottom:calc(-1*var(--st-pad));z-index:2}
 .mb[inert],.st>[inert]>*{opacity:.6} /* es wird gebucht oder abgebrochen; .st>: ohne Antwort, nur die Meldung bleibt bedienbar (feste Leisten bleiben deckend) */
-.st-open{text-decoration:none}
+.st-hist summary,.st-events summary{cursor:pointer;color:var(--accent);font-size:var(--fs-sm)}
+.st-hist ul,.st-events ul{margin:var(--sp-1) 0 0;padding-left:var(--sp-4);font-size:var(--fs-sm);overflow-wrap:anywhere}
+.st-events small{color:var(--muted)}
+.st-head .st-sub{font-weight:400}
+.st-sumgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:var(--sp-3);align-items:start}
+.st-sumgrid h2,.la-h{font-size:var(--fs-md);margin:0 0 var(--sp-2)}
+.la-list{margin:0;padding-left:var(--sp-4);font-size:var(--fs-md)}
+.st-title{font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center}
+.st-list-page{display:flex;flex-direction:column;gap:var(--sp-3);max-width:1400px;min-width:0}
+.st-sub{display:block;color:var(--muted);font-size:var(--fs-xs);white-space:normal}
+.st-flag,.st-sub.st-flag{color:var(--warn)}
+tr.st-stale td{background:var(--warn-soft)}
+.lb-history h3,.lb-storno h3{font-size:var(--fs-md);margin:var(--sp-3) 0 var(--sp-1)}
+.lb-history p{margin:0 0 var(--sp-1);font-size:var(--fs-sm);overflow-wrap:anywhere}
+.lb-storno{display:grid;gap:var(--sp-2)}
+.lb-storno h3{margin-bottom:0}
+.lb-storno label{display:grid;gap:var(--sp-1);font-size:var(--fs-sm)}
+.lb-storno label.st-check{display:flex}
+.lb-storno button{justify-self:start}
 .st-info{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);align-items:baseline;font-size:var(--fs-md);overflow-wrap:anywhere}
 .st-info small{color:var(--muted);font-size:var(--fs-sm);margin-left:auto}
 .st-unsaved{color:var(--warn);font-weight:600}
@@ -981,6 +1004,20 @@ tr.lb-ghead .lb-sum{float:right;font-variant-numeric:tabular-nums}
 .st-closed.ok{background:var(--ok-soft)}
 .st-closed span{flex:1 1 220px}
 .st-closed a{color:var(--accent)}
+.st-number{color:var(--muted);font-size:var(--fs-sm);white-space:nowrap}
+.st-reverse summary{cursor:pointer;color:var(--accent);font-size:var(--fs-md)}
+.st-reverse form{display:grid;gap:var(--sp-2);max-width:480px;padding-top:var(--sp-2)}
+.st-reverse button{justify-self:start}
+.st-links{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;font-size:var(--fs-md)}
+.st-docs{margin:0;padding-left:var(--sp-4);font-size:var(--fs-md);overflow-wrap:anywhere}
+.st-docs small{color:var(--muted);font-size:var(--fs-sm)}
+.st-scanbox summary{cursor:pointer;color:var(--accent);font-size:var(--fs-md)}
+.st-upload{display:grid;gap:var(--sp-2);max-width:480px;padding-top:var(--sp-2)}
+.st-upload label{font-size:var(--fs-sm);display:grid;gap:var(--sp-1)}
+.st-upload button{justify-self:start}
+tr.bm-void td{color:var(--muted)}
+.bm-fixed{display:block;color:var(--muted)}
+.bm-fix{display:grid;gap:var(--sp-2);max-width:480px}
 .st-error{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;margin:0;font-size:var(--fs-md)}
 .st-error span{flex:1 1 240px;overflow-wrap:anywhere}
 .st-error.warn{background:var(--warn-soft);color:var(--text)}
@@ -1227,3 +1264,8 @@ tr.lb-ghead .lb-sum{float:right;font-variant-numeric:tabular-nums}
 html:not(.show-cats) .catf:not(.filtered),
 html:not(.show-cats) .rmeta .rm-chip{display:none !important}
 .pdh-drop-over{outline:2px dashed var(--accent);outline-offset:-2px}
+
+/* Ersatzteilliste: die Spalte „Zuletzt gezählt“ darf am Handy den Namen nicht zerdrücken – die Tabelle rollt dann */
+#parts-table th:first-child{min-width:220px}
+/* Lagerbewegungen: der Storno-Vermerk bricht nicht Wort für Wort um */
+.lb-table small.st-flag{min-width:200px;white-space:normal}

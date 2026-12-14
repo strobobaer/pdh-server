@@ -18,11 +18,13 @@ app_work_actions.go	B2	App: Aufgabe nach Kennung übernehmen
 movement_ref.go	B2	Lager: Vorgang einer Lagerbewegung
 stock_scope.go	B2	Lager: Abteilung der Lagerorte und Anlagen
 stock_movements_list.go	B2	Lager: Lagerbewegungen
+movement_proof.go	B2	Lager: Lagerbewegungen – ursprünglicher Stand einer berichtigten Betriebsmittel-Ausgabe (dieselbe Sicht wie stock_movements_list.go)
 material_book.go	B2	Lager: Material buchen
 parts.go	B2	Lager: Ersatzteile
 palette.go	B2	Strg+K: Ersatzteile nach Abteilung (paletteParts: recordDepartmentsBatch + hasPermIn), Lagersicht wie stock_scope.go
 stock_frame.go	B2	Lager: Menüband für Teil und Lagerort (stockActsFor: recordDepartments + workPermFuncs)
 stock_rights.go	B2	Lager: Inventur an Lagerorten (stocktakeAccess: recordDepartmentsBatch + hasPermIn)
+stocktake_list.go	B2	Lager: Übersicht der Inventuren nach Abteilung der Lagerorte (stocktakeListFor: recordDepartmentsBatch + hasPermIn, wie stock_rights.go)
 mcp_io.go	B2	KI-Zugang: Import/Export-Zuordnungen
 mcp_syncmap.go	B2	KI-Zugang: Vorschlag für die Zuordnungsliste
 sync_mapentries.go	B2	Abgleich: Zuordnungslisten an Anlagen

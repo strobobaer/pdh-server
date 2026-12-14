@@ -156,10 +156,8 @@ func (s *Service) BMReserve(ctx context.Context, items []BMItem, personID string
 		}
 		for _, a := range allocs { // je Ort eine Reservierung (die Menge kann auf mehrere Orte verteilt sein)
 			book := a.Node
-			if busy, err := lockedTx(ctx, tx, book); err != nil {
-				return nil, err
-			} else if busy {
-				return nil, fail(errors.New("dieser Lagerort ist aktuell durch eine laufende Inventur gesperrt"))
+			if err := busyTx(ctx, tx, book); err != nil {
+				return nil, fail(err)
 			}
 			var id string
 			if err := tx.QueryRow(ctx, `INSERT INTO bm_reservations (part_id, storage_node_id, book_node_id, person_id, qty, pickup_on, created_by)
@@ -228,10 +226,8 @@ func (s *Service) BMCloseReservation(ctx context.Context, id, status, actor stri
 	if err != nil {
 		return false, err
 	}
-	if busy, err := lockedTx(ctx, tx, r.BookNodeID); err != nil {
+	if err := busyTx(ctx, tx, r.BookNodeID); err != nil {
 		return false, err
-	} else if busy {
-		return false, errors.New("dieser Lagerort ist aktuell durch eine laufende Inventur gesperrt")
 	}
 	m := &StockMovement{PartID: r.PartID, Type: MovementUnreserve, Qty: qty, StorageNodeID: r.BookNodeID, CreatedBy: actor,
 		ReservationID: id, Reference: map[string]string{"cancelled": "Reservierung storniert", "expired": "Reservierung verfallen"}[status]}

@@ -9,6 +9,7 @@ package tasks
 import (
 	"context"
 	"os"
+	"pdh/pkg/testdb"
 	"strings"
 	"testing"
 	"time"
@@ -57,11 +58,11 @@ func TestResolvePartsAtomicIntegration(t *testing.T) {
 	t.Cleanup(func() {
 		bg := context.Background()
 		if session != "" {
-			_, _ = pool.Exec(bg, `DELETE FROM inventory_sessions WHERE id = $1::uuid`, session)
+			_ = testdb.PurgeStock(bg, pool, testdb.Scope{Sessions: []string{session}})
 		}
 		_, _ = pool.Exec(bg, `DELETE FROM record_history WHERE ref_id = $1::uuid`, f)
 		_, _ = pool.Exec(bg, `DELETE FROM task_pending_parts WHERE task_id = $1::uuid`, f)
-		_, _ = pool.Exec(bg, `DELETE FROM stock_movements WHERE part_id = $1::uuid`, part)
+		_ = testdb.PurgeStock(bg, pool, testdb.Scope{Parts: []string{part}})
 		_, _ = pool.Exec(bg, `DELETE FROM tasks WHERE id = $1::uuid`, f)
 		_, _ = pool.Exec(bg, `DELETE FROM spare_part_stock WHERE part_id = $1::uuid`, part)
 		_, _ = pool.Exec(bg, `DELETE FROM spare_parts WHERE id = $1::uuid`, part)
@@ -90,6 +91,7 @@ func TestResolvePartsAtomicIntegration(t *testing.T) {
 	must(err)
 	session = id(`INSERT INTO inventory_sessions (from_node_id, to_node_id, status, created_by) VALUES ($1::uuid, $1::uuid, 'open', $2::uuid) RETURNING id::text`, nodeB, uid)
 	_ = id(`INSERT INTO inventory_session_items (session_id, storage_node_id) VALUES ($1::uuid, $2::uuid) RETURNING id::text`, session, nodeB)
+	_ = id(`INSERT INTO inventory_session_nodes (session_id, node_id) VALUES ($1::uuid, $2::uuid) RETURNING node_id::text`, session, nodeB)
 
 	if err := svc.Resolve(ctx, f, "Lösung", "Verschleiß", uid, false); err == nil {
 		t.Fatal("Abschluss trotz gesperrtem Lagerort")
@@ -108,7 +110,7 @@ func TestResolvePartsAtomicIntegration(t *testing.T) {
 	}
 
 	// Sperre weg: derselbe Abschluss gelingt, beide Teile einmal gebucht
-	_, err = pool.Exec(ctx, `DELETE FROM inventory_sessions WHERE id = $1::uuid`, session)
+	err = testdb.PurgeStock(ctx, pool, testdb.Scope{Sessions: []string{session}})
 	must(err)
 	session = ""
 	must(svc.Resolve(ctx, f, "Lösung", "Verschleiß", uid, false))
