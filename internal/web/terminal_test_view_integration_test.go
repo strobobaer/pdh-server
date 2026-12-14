@@ -12,6 +12,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"pdh/internal/core/users"
 )
 
 type tvEnv struct {
@@ -195,5 +199,50 @@ func TestTerminalTestViewOpen(t *testing.T) {
 	endSessionCookies(out, v.req("GET", "/logout", nil))
 	if e := find(out); e == nil || e.MaxAge >= 0 {
 		t.Error("Abmelden entfernt das Testcookie nicht")
+	}
+}
+
+func TestTerminalTestViewSwitch(t *testing.T) {
+	v := newTVEnv(t)
+	h, term := v.h, v.termNormal
+	v.e.must(h.saveTerminalTestLink(v.e.ctx, term, false))
+	admin := v.e.user("tvadm", "admin", false)
+	plain := v.e.user("tvplain", "viewer", false)
+	v.e.warm()
+	r := chi.NewRouter()
+	r.Post("/users/{id}/terminal-test", h.TerminalTestSwitchWeb)
+	post := func(actor, role, id, on string) *httptest.ResponseRecorder {
+		form := url.Values{}
+		if on != "" {
+			form.Set("on", on)
+		}
+		req := withUser(v.req("POST", "/users/"+id+"/terminal-test", form), &users.User{ID: actor, Role: users.Role(role)})
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+		return rec
+	}
+	card := func() UserDetailData {
+		var d UserDetailData
+		h.terminalTestCard(v.req("GET", "/users/"+term, nil), &d, term)
+		return d
+	}
+	if d := card(); d.TestLink || d.TestURL != "" || d.TestQR != "" {
+		t.Errorf("Karte bei ausgeschaltetem Zugriff: %+v", d.TestURL)
+	}
+	if rec := post(plain, "viewer", term, "1"); rec.Code != http.StatusForbidden || card().TestLink {
+		t.Errorf("Schalten ohne Recht: %d", rec.Code)
+	}
+	if rec := post(admin, "admin", plain, "1"); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("kein Terminal-Benutzer: %d", rec.Code)
+	}
+	if rec := post(admin, "admin", term, "1"); rec.Code != http.StatusSeeOther {
+		t.Fatalf("einschalten: %d %s", rec.Code, rec.Body.String())
+	}
+	if d := card(); !d.TestLink || !strings.HasSuffix(d.TestURL, "/terminal/test/"+term) || !strings.Contains(string(d.TestQR), "<svg") {
+		t.Errorf("Karte nach dem Einschalten: %v %q", d.TestLink, d.TestURL)
+	}
+	post(admin, "admin", term, "")
+	if card().TestLink {
+		t.Error("Ausschalten wirkt nicht")
 	}
 }
