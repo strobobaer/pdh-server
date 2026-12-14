@@ -586,6 +586,13 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql STABLE;
 
+-- Siegeln und Nachrechnen lesen je Tag nach dem Zeitpunkt (Bewegungen: idx_movement_date)
+CREATE INDEX IF NOT EXISTS idx_inv_count_entries_time   ON inventory_count_entries (counted_at);
+CREATE INDEX IF NOT EXISTS idx_inv_confirmations_time   ON inventory_confirmations (confirmed_at);
+CREATE INDEX IF NOT EXISTS idx_inv_session_events_time  ON inventory_session_events (created_at);
+CREATE INDEX IF NOT EXISTS idx_stock_movement_relinks_time ON stock_movement_relinks (created_at);
+CREATE INDEX IF NOT EXISTS idx_attachments_stocktake_time ON attachments (created_at) WHERE doc_kind LIKE 'stocktake\_%';
+
 -- Alle versiegelten Zeilen eines Zeitraums [von, bis) in fester Reihenfolge (Tabelle, Zeit, id)
 CREATE OR REPLACE FUNCTION pdh_ledger_rows(from_ts timestamptz, to_ts timestamptz)
 RETURNS TABLE(tbl text, ts timestamptz, id text, txt text) AS $$
