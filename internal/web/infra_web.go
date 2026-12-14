@@ -521,6 +521,7 @@ type InfraDetailData struct {
 	ObEditKinds      []obligationKindDef  // Arten, die die Person anlegen und ändern darf
 	Partners         []partnerOption      // Auswahl „Lieferant“ im Pflichtenheft (nur wenn eine Art bearbeitet werden darf)
 	ObligationCount  int                  // sichtbare, nicht ersetzte Einträge (Zähler am Reiter)
+	OrdersDefault    bool                 // neue Pflicht: „Wartungsauftrag erzeugen“ vorbelegt (nicht bei Maschinen)
 	ObligationDue    int                  // davon überfällig oder im Vorlauf
 	HMIBar           SortBar              // Sortierung „Letzte Zugriffe“ am HMI (Vorlage, das Skript lädt neu)
 	ObligationBar    SortBar              // Sortierung der Nachweise
@@ -579,6 +580,7 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 	data.ObligationBar = h.sortBar(r, "obligations", obMode, r.URL.Path+"?tab=checks", "")
 	data.ObligationDue, data.ObligationCount, data.ObligationHasLog = obligationSummary(data.ObKinds)
 	data.ObEditKinds = obligationEditKinds(data.ObKinds)
+	data.OrdersDefault = infraTypeGroup(data.Node.Type) != "machines"
 	for _, k := range data.ObEditKinds {
 		if k.HasStatus { // Auswahl „Lieferant“ nur, wenn ein Pflichtenheft angelegt oder geändert werden darf
 			data.Partners = h.obligationPartnerOptions(ctx)
