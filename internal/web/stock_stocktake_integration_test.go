@@ -514,6 +514,15 @@ func TestStocktakeWebNachweis(t *testing.T) {
 	if w := x.do(boss, "POST", path+"/reverse", url.Values{"reason": {"falsches Regal gezählt"}}, nil); w.Code != http.StatusForbidden {
 		t.Errorf("Storno ohne Recht: %d", w.Code)
 	}
+	// Korrigieren und Stornieren ohne Lager-Administration reichen für eine ganze Inventur nicht
+	half := x.person("inst", "inventory.book", "inventory.correct", "inventory.storno", "inventory.view")
+	x.warm()
+	if page := x.page(half, path, 200); strings.Contains(page, path+"/reverse") {
+		t.Error("Storno ohne Administration angeboten")
+	}
+	if w := x.do(half, "POST", path+"/reverse", url.Values{"reason": {"falsches Regal gezählt"}}, nil); w.Code != http.StatusForbidden {
+		t.Errorf("Storno ohne Administration: %d", w.Code)
+	}
 	w := x.do(admin, "POST", path+"/reverse", url.Values{"reason": {"kurz"}}, nil)
 	if loc, _ := url.QueryUnescape(w.Header().Get("Location")); w.Code != http.StatusSeeOther || !strings.Contains(loc, "err=") {
 		t.Errorf("kurzer Grund: %d %s", w.Code, loc)
