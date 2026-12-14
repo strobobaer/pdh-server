@@ -643,7 +643,7 @@ var gateRules = []gateRule{
 	gr(wPost, "inventory.edit", "", false, apiV1+`/inventory/(?:fields|field-sets)(?s:/.*)?$`),
 	gr(wPost, "inventory.edit", "part", false, apiV1+`/inventory`+gID+`(?:/field-sets?|/fields)?/?$`),
 	gr(wPost, "inventory.book", "", false, apiV1+`/inventory/book/?$`),
-	gr(wPost, "inventory.correct", "", false, `^/inventory/movements`+gID+`/storno/?$`), // Storno: Recht je Zeile und Ort prüft der Handler
+	gr(wPost, "inventory.storno", "", false, `^/inventory/movements`+gID+`/storno/?$`), // Storno (Sonderrecht): je Zeile und Ort prüft der Handler
 	gr(wPost, "inventory.book", "", false, `^/inventory/transfer/?$`), // Umbuchen: je Position und Ort prüft der Handler
 	// Betriebsmittelausgabe (bm.go): den Ort bzw. das Teil prüft der Handler (hasPermRec)
 	// /bm/person (bm.issue oder bm.order), /bm/reserve und /bm/reservation/cancel prüft allein der Handler

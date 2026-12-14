@@ -99,6 +99,7 @@ func TestPermissionGateRules(t *testing.T) {
 		{"POST", "/inventory/stocktake/" + id + "/book", "inventory.book", ""},
 		{"POST", "/inventory/stocktake/" + id + "/confirm", "inventory.book", ""},
 		{"POST", "/inventory/stocktake/" + id + "/reverse", "inventory.admin", ""},
+		{"POST", "/inventory/movements/" + id + "/storno", "inventory.storno", ""},
 		// Lagerorte anlegen (Schlussprüfung 0.82.100): Unterort in der Abteilung des Elternknotens,
 		// oberster Ort über die Schnittstelle (immer ohne Abteilung) nur mit Recht überall
 		{"POST", "/storage/" + id + "/children-web", "inventory.create", ""}, // Handler prüft (Meldung im Formular)

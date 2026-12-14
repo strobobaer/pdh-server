@@ -70,13 +70,17 @@ func TestCoreLagerDeleteWithBookings(t *testing.T) {
 	}
 }
 
-// Storno über die Seite: nur mit inventory.correct am Ort, Grund Pflicht, danach ist der Bestand zurück.
+// Storno über die Seite: nur mit dem Sonderrecht inventory.storno in der Abteilung des Orts
+// (inventory.correct reicht nicht), Grund Pflicht, danach ist der Bestand zurück.
 func TestCoreLagerStornoRoute(t *testing.T) {
 	e := newRREnv(t)
 	ctx := context.Background()
 	e.rt.Post("/inventory/movements/{id}/storno", e.h.StockStornoWeb)
 	booker := e.person("stbook", "inventory.book")
-	fixer := e.person("stfix", "inventory.book", "inventory.correct")
+	corrector := e.person("stcorr", "inventory.book", "inventory.correct")
+	foreign := e.person("stforeign", "inventory.book", "inventory.correct", "inventory.storno@"+e.dB)
+	fixer := e.person("stfix", "inventory.book", "inventory.storno@"+e.dA)
+	e.exec(`UPDATE storage_nodes SET department_id = $2::uuid WHERE id = $1::uuid`, e.node, e.dA)
 	e.warm()
 
 	out, err := e.h.inv.Book(ctx, &inventory.BookMovementInput{PartID: e.part, Type: inventory.MovementOut, Qty: 3, StorageNodeID: e.node, Reference: "Storno-Test"}, e.uid)
@@ -97,8 +101,10 @@ func TestCoreLagerStornoRoute(t *testing.T) {
 	loc := func(w *httptest.ResponseRecorder) string { u, _ := url.QueryUnescape(w.Header().Get("Location")); return u }
 
 	// ohne das Recht: Gate lehnt ab (403) oder der Handler meldet es – Bestand bleibt
-	if w := post(booker, url.Values{"reason": {"Falsch"}}); w.Code < 300 && !strings.Contains(loc(w), "err=") || e.qty() != 97 {
-		t.Errorf("ohne Recht: HTTP %d, Ort %q, Bestand %v", w.Code, loc(w), e.qty())
+	for name, uid := range map[string]string{"nur buchen": booker, "nur korrigieren": corrector, "Storno-Recht in fremder Abteilung": foreign} {
+		if w := post(uid, url.Values{"reason": {"Falsch"}}); w.Code < 300 && !strings.Contains(loc(w), "err=") || e.qty() != 97 {
+			t.Errorf("%s: HTTP %d, Ort %q, Bestand %v", name, w.Code, loc(w), e.qty())
+		}
 	}
 	// ohne Grund
 	if w := post(fixer, url.Values{}); !strings.Contains(loc(w), "err=") || e.qty() != 97 {

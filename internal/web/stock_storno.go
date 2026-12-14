@@ -14,8 +14,9 @@ import (
 
 // StockStornoWeb: POST /inventory/movements/{id}/storno – Gegenbuchung zu einer Lagerbuchung
 // (Inventur Paket A, B8). Felder: reason (Pflicht), negativ=1 (die Rückfrage „Bestand würde
-// negativ“ wurde bestätigt). Recht inventory.correct je Zeile in der Abteilung des Lagerorts
-// (Teil und Ort wie beim Buchen, bookAllowedAt); bei einer Umlagerung gilt es an beiden Orten.
+// negativ“ wurde bestätigt). Sonderrecht inventory.storno je Zeile in der Abteilung des Lagerorts
+// (Teil und Ort wie beim Buchen, bookAllowedAt; inventory.correct reicht nicht); bei einer Umlagerung
+// gilt es an beiden Orten. Das gilt auch für Ausgaben der Betriebsmittel.
 // Die Antwort geht zurück auf die Liste der Lagerbewegungen (Meldung oder Fehler).
 func (h *Handler) StockStornoWeb(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<16)
@@ -52,8 +53,8 @@ func (h *Handler) StockStornoWeb(w http.ResponseWriter, r *http.Request) {
 		defer cancel()
 		r2 := r.WithContext(ctx)
 		for _, o := range orig {
-			if !h.bookAllowedAt(r2, "inventory.correct", o.PartID, o.StorageNodeID) {
-				return errors.New("Für diese Buchung fehlt am Lagerort das Recht zum Stornieren (Korrigieren).")
+			if !h.bookAllowedAt(r2, "inventory.storno", o.PartID, o.StorageNodeID) {
+				return errors.New("Für diese Buchung fehlt am Lagerort das Recht zum Stornieren.")
 			}
 		}
 		return nil
