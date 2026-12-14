@@ -3644,7 +3644,7 @@
  "Unterlage abgelegt": "Belge arşivlendi",
  "seit %d Tagen offen": "%d gündür açık",
  "%d Inventuren anderer Abteilungen nicht angezeigt": "Diğer bölümlerin %d sayımı gösterilmiyor",
- "%d Inventuren": "%d sayım",
+ "Inventuren: %d": "Sayımlar: %d",
  "gebucht": "kaydedildi",
  "vorhanden": "mevcut",
  "ausstehend": "bekliyor",
@@ -3656,5 +3656,6 @@
  "Zählung ohne Abweichung": "Farksız sayım",
  "Die gewählte Buchung stornieren (mit Grund)": "Seçili kaydı iptal et (gerekçeyle)",
  "Inventurbuchungen lassen sich nur als ganze Inventur stornieren.": "Sayım kayıtları yalnızca tüm sayım olarak iptal edilebilir.",
- "Jahr": "Yıl"
+ "Jahr": "Yıl",
+ "gilt ab %s": "%s tarihinden itibaren"
 }

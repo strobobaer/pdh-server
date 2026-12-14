@@ -377,7 +377,7 @@ func (h *Handler) StocktakeListPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d.ExportURL = listURL(base, q, map[string]string{"export": "csv", "msg": "", "err": "", "loc": ""})
-	d.Tools = listToolsFor(&d.BaseData, base, q, false, false, d.ExportURL, tr(d.Lang, "%d Inventuren", len(d.Rows)))
+	d.Tools = listToolsFor(&d.BaseData, base, q, false, false, d.ExportURL, tr(d.Lang, "Inventuren: %d", len(d.Rows)))
 
 	if loc := strings.ToLower(q.Get("loc")); loc != "" {
 		for _, p := range d.Places {

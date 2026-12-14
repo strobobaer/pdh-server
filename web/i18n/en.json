@@ -3644,7 +3644,7 @@
  "Unterlage abgelegt": "Document filed",
  "seit %d Tagen offen": "open for %d days",
  "%d Inventuren anderer Abteilungen nicht angezeigt": "%d stocktakes of other departments not shown",
- "%d Inventuren": "%d stocktakes",
+ "Inventuren: %d": "Stocktakes: %d",
  "gebucht": "posted",
  "vorhanden": "available",
  "ausstehend": "pending",
@@ -3656,5 +3656,6 @@
  "Zählung ohne Abweichung": "Count without difference",
  "Die gewählte Buchung stornieren (mit Grund)": "Reverse the selected posting (with reason)",
  "Inventurbuchungen lassen sich nur als ganze Inventur stornieren.": "Stocktake postings can only be reversed as a whole stocktake.",
- "Jahr": "Year"
+ "Jahr": "Year",
+ "gilt ab %s": "effective from %s"
 }

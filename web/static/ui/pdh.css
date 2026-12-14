@@ -1257,3 +1257,8 @@ tr.bm-void td{color:var(--muted)}
 html:not(.show-cats) .catf:not(.filtered),
 html:not(.show-cats) .rmeta .rm-chip{display:none !important}
 .pdh-drop-over{outline:2px dashed var(--accent);outline-offset:-2px}
+
+/* Ersatzteilliste: die Spalte „Zuletzt gezählt“ darf am Handy den Namen nicht zerdrücken – die Tabelle rollt dann */
+#parts-table th:first-child{min-width:220px}
+/* Lagerbewegungen: der Storno-Vermerk bricht nicht Wort für Wort um */
+.lb-table small.st-flag{min-width:200px;white-space:normal}

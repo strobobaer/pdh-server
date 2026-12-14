@@ -3644,7 +3644,7 @@
  "Unterlage abgelegt": "Документот е зачуван",
  "seit %d Tagen offen": "отворено %d дена",
  "%d Inventuren anderer Abteilungen nicht angezeigt": "%d пописи од други одделенија не се прикажани",
- "%d Inventuren": "%d пописи",
+ "Inventuren: %d": "Пописи: %d",
  "gebucht": "книжено",
  "vorhanden": "достапен",
  "ausstehend": "се чека",
@@ -3656,5 +3656,6 @@
  "Zählung ohne Abweichung": "Броење без отстапување",
  "Die gewählte Buchung stornieren (mit Grund)": "Сторнирај го избраното книжење (со причина)",
  "Inventurbuchungen lassen sich nur als ganze Inventur stornieren.": "Книжењата од попис може да се сторнираат само како цел попис.",
- "Jahr": "Година"
+ "Jahr": "Година",
+ "gilt ab %s": "важи од %s"
 }

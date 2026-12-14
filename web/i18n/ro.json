@@ -3644,7 +3644,7 @@
  "Unterlage abgelegt": "Document arhivat",
  "seit %d Tagen offen": "deschis de %d zile",
  "%d Inventuren anderer Abteilungen nicht angezeigt": "%d inventare ale altor departamente nu sunt afișate",
- "%d Inventuren": "%d inventare",
+ "Inventuren: %d": "Inventare: %d",
  "gebucht": "înregistrat",
  "vorhanden": "disponibil",
  "ausstehend": "în așteptare",
@@ -3656,5 +3656,6 @@
  "Zählung ohne Abweichung": "Numărare fără diferență",
  "Die gewählte Buchung stornieren (mit Grund)": "Stornează înregistrarea selectată (cu motiv)",
  "Inventurbuchungen lassen sich nur als ganze Inventur stornieren.": "Înregistrările de inventar pot fi stornate doar ca inventar întreg.",
- "Jahr": "An"
+ "Jahr": "An",
+ "gilt ab %s": "valabil din %s"
 }

@@ -6,6 +6,7 @@
 #company-panel .co-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px;align-items:start}
 #company-panel .co-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px 12px}
 #company-panel .co-group{margin-bottom:14px}
+#company-panel .co-fiscal{margin-top:18px}
 #company-panel .co-group h4{font-size:13px;margin:0 0 6px;color:var(--text)}
 #company-panel dl{margin:0;display:grid;grid-template-columns:minmax(110px,auto) 1fr;gap:4px 12px;font-size:13px}
 #company-panel dt{color:var(--muted)}
@@ -33,7 +34,7 @@
     <dl>
       <dt>{{t "Geschäftsjahr beginnt am"}}</dt><dd>{{.Start}}</dd>
       <dt>{{t "Laufendes Geschäftsjahr"}}</dt><dd>{{.Label}} ({{.From}} – {{.To}})</dd>
-      {{if .Pending}}<dt>{{t "Vorgemerkt"}}</dt><dd>{{.Pending}}</dd>{{end}}
+      {{if .Pending}}<dt>{{t "Vorgemerkt"}}</dt><dd>{{.Pending}} {{t "gilt ab %s" .PendingFrom}}</dd>{{end}}
     </dl>
     <p class="co-note">{{t "Gilt für Inventurnummern und – ab Paket B – für die Prüfung „einmal je Geschäftsjahr gezählt“."}}</p>
     {{if $.CanEdit}}<form hx-post="/infrastructure/company/fiscal" hx-target="#company-panel" hx-swap="outerHTML" hx-disabled-elt="find button">

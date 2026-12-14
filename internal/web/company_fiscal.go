@@ -26,7 +26,8 @@ type companyFiscal struct {
 	Loaded          bool
 	Start           string // „01.01.“ – jetzt gültiger Beginn
 	Label, From, To string // laufendes Geschäftsjahr
-	Pending         string // vorgemerkte Änderung („01.07. – gilt ab 01.07.2027“) oder ""
+	Pending         string // vorgemerkter Beginn („01.07.“) oder ""
+	PendingFrom     string // ab wann er gilt
 	Day, Month      int    // Vorbelegung des Formulars
 	Year            int
 	Days, Months    []int
@@ -65,7 +66,7 @@ func (h *Handler) companyFiscalView(ctx context.Context) companyFiscal {
 		WHERE valid_from > pdh_local_day(now()) ORDER BY valid_from LIMIT 1`).Scan(&from, &pm, &pd)
 	switch {
 	case err == nil:
-		f.Pending = fiscalDayMonth(pm, pd) + " – " + from.Format("02.01.2006")
+		f.Pending, f.PendingFrom = fiscalDayMonth(pm, pd), from.Format("02.01.2006")
 		f.Day, f.Month, f.Year = pd, pm, from.Year()
 	case !errors.Is(err, pgx.ErrNoRows):
 		log(err)
@@ -139,7 +140,7 @@ func (h *Handler) saveFiscalStart(ctx context.Context, lang string, day, month, 
 	pending := err == nil
 	old := fiscalDayMonth(curM, curD)
 	if pending {
-		old = fiscalDayMonth(pm, pd) + " – " + pendingFrom.Format("02.01.2006")
+		old = fiscalDayMonth(pm, pd) + " ab " + pendingFrom.Format("02.01.2006")
 	}
 	keep := month == curM && day == curD
 	from := time.Date(year, time.Month(month), day, 0, 0, 0, 0, time.UTC)
@@ -162,7 +163,7 @@ func (h *Handler) saveFiscalStart(ctx context.Context, lang string, day, month, 
 			VALUES ($1, $2, $3)`, from, month, day); err != nil {
 			return "", err
 		}
-		next += " – " + from.Format("02.01.2006")
+		next += " ab " + from.Format("02.01.2006")
 		msg = fmt.Sprintf(tr(lang, "Gespeichert: Der neue Beginn %s gilt ab %s."), fiscalDayMonth(month, day), from.Format("02.01.2006"))
 	}
 	var by any
