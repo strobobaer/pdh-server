@@ -355,7 +355,7 @@ window.PDH_LOCALE = ({de:'de-DE', en:'en-GB', ro:'ro-RO', tr:'tr-TR', mk:'mk-MK'
 {{iconCSSLinks}}
 <link rel="stylesheet" href="{{uiURL "tokens.css"}}">
 <link rel="stylesheet" href="{{uiURL "pdh.css"}}">
-<link rel="stylesheet" href="{{uiURL "pdh-material.css"}}">
+<link rel="stylesheet" href="{{uiURL "pdh-material.css"}}">{{doneTint}}
 <style id="pdh-theme">{{.Brand.ThemeCSS}}</style>
 {{template "timeline-style" .Brand.Timeline}}
 {{with .Look.FontHref}}<link rel="stylesheet" id="pdh-font" href="{{.}}">{{end}}
@@ -572,6 +572,7 @@ document.addEventListener('click', function(e){
 <script src="{{uiURL "pdh-live-translate.js"}}"></script>
 
 <script src="{{uiURL "pdh-maint-band.js"}}"></script>
+<script src="{{uiURL "pdh-live.js"}}"></script>
 
 {{if .PushEnabled}}
 <!-- Push-Benachrichtigungen (push.go, /sw.js): Geraet anmelden und „Anlage steht“-Alarm im Vollbild -->

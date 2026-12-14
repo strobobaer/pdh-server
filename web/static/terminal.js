@@ -324,6 +324,8 @@
         .catch(function () { /* offline: alter Stand bleibt */ });
     };
     setInterval(refresh, 30000);
+    // sofort, wenn ein Anlagenstillstand beginnt oder endet (pdh-live.js)
+    if (window.pdhLive) window.pdhLive.on(function () { refresh(); });
 
     // Vorgangsleiste: alle 30 s nur die Leiste neu holen (kein Seitenwechsel, Ruhezeit bleibt unberührt); nicht
     // während ein Fenster oder der Abschluss-Assistent offen ist.

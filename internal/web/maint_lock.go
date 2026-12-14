@@ -513,6 +513,9 @@ func (h *Handler) maintStatus(w http.ResponseWriter, r *http.Request) {
 			out["countdown_until"] = v.CountdownUntil.UTC().Format(time.RFC3339)
 		}
 		h.maintStatusExtra(r, v, out)
+		if dt := h.downtimeStamp(r.Context()); dt != "" { // offene Listen frischen sich auf (live_stamp.go, pdh-live.js)
+			out["dt"] = dt
+		}
 		if warn := h.statusWarnFor(r); warn != "" { // dauerhafte Warnung „Tunnel gestört“ / „Update verfügbar für Zusatzdienste“ (cloudflared_watch.go, service_update_watch.go)
 			out["cfd_warn"] = warn
 		}

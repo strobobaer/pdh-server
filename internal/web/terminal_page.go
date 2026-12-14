@@ -431,6 +431,7 @@ func (h *Handler) terminalGate(w http.ResponseWriter, r *http.Request, mode stri
 func (h *Handler) renderTerminal(w http.ResponseWriter, d terminalPage) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
+	h.loadDefaults(context.Background()) // Farbton für Erledigtes (done_tint.go), auch nach einem Neustart
 	t, err := h.tmpl.Clone()
 	if err == nil {
 		t = bindLang(t, "de")

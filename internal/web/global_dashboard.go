@@ -275,6 +275,7 @@ func (h *Handler) renderLeitstand(w http.ResponseWriter, r *http.Request, board 
 		}
 		data.Blocks = append(data.Blocks, v)
 	}
+	h.loadDefaults(ctx) // Farbton für Erledigtes (done_tint.go)
 	if err := tmpl.ExecuteTemplate(w, "global_dashboard.gohtml", data); err != nil {
 		http.Error(w, "Dashboard konnte nicht gerendert werden", http.StatusInternalServerError)
 	}

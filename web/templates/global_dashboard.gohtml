@@ -28,7 +28,8 @@
 </script>
 <link rel="stylesheet" href="{{vendorURL "frappe-gantt/frappe-gantt.css"}}">
 {{iconCSSLinks}}
-<link rel="stylesheet" href="{{uiURL "pdh-material.css"}}">
+<link rel="stylesheet" href="{{uiURL "pdh-material.css"}}">{{doneTint}}
+<script src="{{uiURL "pdh-live.js"}}"></script>
 {{if .Feed}}{{/* Gestaltungswerte vor dem eigenen :root unten, damit dessen Farben gelten; nur --sp-/--fs-/--r-/Statusfarben kommen dazu */}}<link rel="stylesheet" href="{{uiURL "tokens.css"}}">
 <link rel="stylesheet" href="{{uiURL "pdh-feed.css"}}">
 <style>#edit-feed{margin:0 0 10px;padding:10px;border:1px solid var(--border);border-radius:6px;background:var(--bg2);min-width:0;overflow-wrap:anywhere}#edit-feed[hidden]{display:none}#edit-feed .wa-feed-text-in{padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);font:inherit}#edit-feed .wa-feed .btn{min-height:32px;padding:0 12px;border:1px solid var(--border);border-radius:6px;background:var(--bg3);color:var(--text);font:inherit;cursor:pointer}#edit-feed .wa-feed a{color:var(--accent)}#edit-feed .wa-brief-load{color:var(--muted)}</style>{{end}}
@@ -1549,6 +1550,8 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
 
   refresh();
   window.setInterval(function(){ if(editPanel.classList.contains('hidden')) refresh(); }, 30000);
+  // sofort, wenn ein Anlagenstillstand beginnt oder endet (pdh-live.js)
+  if(window.pdhLive) pdhLive.on(function(){ if(!editPanel.classList.contains('hidden')) return false; refresh(); });
 
   // Weiterblättern zum nächsten Leitstand: Bedienung startet die Zeit neu,
   // offene Formulare (Vorgang, Anlegen, Wartungsauswahl) halten an

@@ -118,7 +118,7 @@
 <title>{{if .NoInfra}}Terminal{{else}}{{.Name}} – Terminal{{end}}</title>
 <link rel="icon" href="/favicon.ico">
 <link rel="stylesheet" href="{{uiURL "pdh-material.css"}}">
-<link rel="stylesheet" href="{{uiURL "pdh-slides.css"}}">
+<link rel="stylesheet" href="{{uiURL "pdh-slides.css"}}">{{doneTint}}
 {{iconCSSLinks}}
 <style>
 /* Anlagenterminal (terminal_page.go): Vollbild für den Wandmonitor, nur Berührung.
@@ -978,6 +978,7 @@ connect();
 <script src="{{uiURL "pdh-viewport.js"}}"></script>
 <script src="{{uiURL "pdh-slides.js"}}"></script>
 <script src="{{uiURL "pdh-camera.js"}}"></script>
+<script src="{{uiURL "pdh-live.js"}}"></script>
 <script src="/terminal/terminal.js?v={{appVersion}}"></script>
 {{if and (eq .Mode "assistent") .Wiz.Can}}<script src="/terminal/terminal-wizard.js?v={{appVersion}}"></script>{{end}}
 </body>
