@@ -521,7 +521,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Der Kommentar erscheint sofort mit deinem Namen und der Uhrzeit; die Seite muss nicht neu geladen werden. Er steht auch in der Historie der Anlage.</li>
     </ol>
     Kommentare dürfen alle schreiben, die die Störung sehen – auch ohne Bearbeiten-Recht. Gespeicherte Kommentare lassen sich nicht ändern, nur lesen; korrigiere dich im nächsten Kommentar.</div>
-  <p><b>Kommentare aus dem Fremdsystem:</b> Ist ein <a href="#abgleich">Abgleich</a> eingerichtet und liest er Kommentare mit, erscheinen sie hier mit Verfasser und Zeitpunkt aus dem Fremdsystem, jeweils mit dem Vermerk <b>PDH</b> als Absender der Übertragung. Jeder Kommentar kommt genau einmal an (<a href="#hb-sync-kommentare">mehr</a>).</p>
+  <p><b>Kommentare aus dem Fremdsystem:</b> Ist ein <a href="#abgleich">Abgleich</a> eingerichtet und liest er Kommentare mit, erscheinen sie wie eure eigenen Mitteilungen und Maßnahmen – im Lesebereich, in der Kurzansicht und in der Liste. Am Verfasser steht <b>Fremdsystem</b> (bei bekannten Personen „Name (Fremdsystem)“). Jeder Kommentar kommt genau einmal an (<a href="#hb-sync-kommentare">mehr</a>).</p>
   {{template "hb-shots" (dict "Ref" (index $s "faults") "Can" $can)}}
 </section>
 
@@ -588,7 +588,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <ol class="hb-steps">
       <li>Oben im Baum die <b>Ansicht</b> wählen, z. B. <b>Alle offenen</b>, <b>Meine</b> oder <b>Überfällig</b>. Die Zahl dahinter sagt, wie viele es sind.</li>
       <li>Einen Knoten (Halle, Linie, Anlage) mit dem Pfeil aufklappen. Die Zahl am Knoten zählt alle Vorgänge darunter. Ein Klick auf den Namen zeigt in der Mitte die Liste nur dieser Anlage samt Unteranlagen.</li>
-      <li>Einen Vorgang antippen – im Baum oder in der Liste. Unter seiner Zeile in der Liste klappt die <b>Kurzansicht</b> auf: Status, Anlage, Zuständig, Termin, Beschreibung und die letzten Maßnahmen. Nochmal antippen klappt sie zu. Überfälliges ist rot, das Symbol vorn zeigt die Priorität.</li>
+      <li>Einen Vorgang antippen – im Baum oder in der Liste. Unter seiner Zeile in der Liste klappt die <b>Kurzansicht</b> auf: Status, Anlage, Zuständig, Termin, Beschreibung, Mitteilungen und Maßnahmen. Schon die Zeile selbst zeigt den <b>neuesten Eintrag</b> (Mitteilung oder Maßnahme) mit Datum und Name. Nochmal antippen klappt sie zu. Überfälliges ist rot, das Symbol vorn zeigt die Priorität.</li>
       <li>Die volle Detailseite mit allen Reitern öffnet ein <b>Doppelklick</b> auf die Zeile oder <b>Öffnen</b> im Menüband.</li>
       <li>Ins Feld <b>In der Liste suchen</b> tippen, um den Baum einzugrenzen. <b>Enter</b> sucht in der ganzen Liste.</li>
       <li>Mit der Tastatur: Pfeil hoch/runter wandert durch den Baum, Pfeil rechts klappt auf, Pfeil links zu, <b>Enter</b> öffnet.</li>
@@ -4680,6 +4680,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p>Nachschlagetabellen und Zuordnungslisten liest das PDH <b>einmal je Lauf</b>, nicht je Zeile; sie bremsen den Abgleich deshalb auch bei vielen Meldungen nicht.</p>
   <h3 id="hb-sync-kommentare"><i class="ti ti-message"></i> Kommentare mitlesen</h3>
   <p>Führt das Fremdsystem Kommentare zu einer Meldung, übernimmt sie das PDH in das Ticket bzw. die Störmeldung – mit dem Text, dem Verfasser und dem Zeitpunkt aus dem Fremdsystem. Eingetragen wird jeder Kommentar <b>genau einmal</b>; ein zweiter Lauf holt nur neue dazu.</p>
+  <p><b>Jeder Lauf schaut bei allen Vorgängen nach</b> (außer beim Trockenlauf): auch bei Meldungen, die sich sonst nicht geändert haben, und bei erledigten oder archivierten Vorgängen. Zum reinen Mitlesen braucht die Verbindung <b>kein</b> „Schreiben erlaubt“; der Datenbankbenutzer braucht nur <b>Lesen</b> auf der Kommentartabelle. Ist Schreiben aus, wird die Kommentartabelle nur zum Lesen gespeichert – sollen später Kommentare aus dem PDH ins Fremdsystem gehen, Schreiben erlauben und den Schritt <b>Kommentare</b> neu speichern.</p>
+  <p><b>Wie eigene Einträge:</b> Übernommene Mitteilungen und Maßnahmen stehen überall dort, wo auch eure eigenen stehen, und melden sich genauso. Am Verfasser erkennst du die Herkunft: <b>Fremdsystem</b> bzw. „Name (Fremdsystem)“, wenn die Person im PDH bekannt ist.</p>
   <p>Im Schritt <b>Kommentare</b> gibst du dazu die <b>Kommentartabelle</b> an: ihre Tabelle, die Spalte mit der Nummer der Meldung (der Bezug), dazu Text- und Verfasserspalte und – wenn vorhanden – die Zeitspalte. Fehlt eine Zeitspalte, steht der Kommentar ohne Zeit im PDH. Kommentare ohne Text werden übersprungen.</p>
   <div class="hb-howto"><b><i class="ti ti-git-branch"></i> So wird aus einem Kommentar eine Maßnahme oder die Ursache</b>
     <ol class="hb-steps">
@@ -4696,8 +4698,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   </ul>
   <p><b>Woran das PDH einen Kommentar wiedererkennt:</b> Hat die Kommentartabelle einen eindeutigen Schlüssel (Nummer der Kommentarzeile), ist das der Schlüssel. Sonst bildet das PDH einen Prüfwert aus Text, Verfasser und Zeit – gleicher Inhalt gilt dann als derselbe Kommentar.</p>
   <p><b>Keine Doppel:</b> Was das PDH selbst ins Fremdsystem schreibt, kommt beim Einlesen nicht zurück – das PDH erkennt es am gleichen Text an derselben Meldung (auch gekürzt) bzw. am Verfasser <b>PDH</b>. Ein eingelesener Kommentar geht umgekehrt nicht ins Fremdsystem zurück.</p>
-  <p><b>Ohne Benachrichtigung:</b> Kommentare mit einer Zeit vor dem Tag, an dem das Profil zum ersten Mal scharf geschaltet wurde, und Kommentare ohne Zeit kommen still herein – so bringt der erste Lauf nicht die ganze Geschichte als Hinweise. Bei Profilen, die schon vor dem Update auf 0.82.101 scharf waren, gilt der Zeitpunkt des Updates: Nach dem Update kommen die Kommentare erstmals herein, die älteren still. Neuere Kommentare melden sich wie gewohnt.</p>
-  <p><b>Fehler halten den Lauf nicht an:</b> Ist die Kommentartabelle nicht lesbar oder ein Kommentar nicht zu übernehmen, steht das als Hinweis im Lauf; die Meldungen selbst kommen weiter herein. Am Ende nennt der Lauf, wie viele Kommentare er übernommen hat. Gelesen wird auch hier <b>einmal je Seite</b> für alle Nummern der Seite.</p>
+  <p><b>Ohne Benachrichtigung:</b> Kommentare mit einer Zeit vor dem Tag, an dem das Profil zum ersten Mal scharf geschaltet wurde, und Kommentare ohne Zeit kommen still herein – so bringt der erste Lauf nicht die ganze Geschichte als Hinweise. Bei Profilen, die schon vor dem Update auf 0.82.101 scharf waren, gilt der Zeitpunkt des Updates: Nach dem Update kommen die Kommentare erstmals herein, die älteren still. Neuere Kommentare melden sich wie gewohnt. Auch beim Update auf 0.82.174 kommen bisher fehlende ältere Kommentare <b>einmalig still</b> nach.</p>
+  <p><b>Fehler halten den Lauf nicht an:</b> Ist die Kommentartabelle nicht lesbar oder ein Kommentar nicht zu übernehmen, steht das als Hinweis im Lauf; die Meldungen selbst kommen weiter herein. Am Ende nennt der Lauf, wie viele Kommentare er übernommen hat. Gelesen wird in <b>Blöcken zu je 1000 Vorgängen</b>, nicht je Meldung.</p>
   {{template "hb-shots" (dict "Ref" (index $s "abgleich") "Can" $can)}}
 </section>
 

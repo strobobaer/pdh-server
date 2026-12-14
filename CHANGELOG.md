@@ -10,6 +10,18 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.174] – 2026-12-14
+
+### Neu
+- Die Vorgangslisten zeigen je Zeile die neueste Mitteilung oder Maßnahme mit Datum und Name.
+
+### Geändert
+- Kommentare aus dem Fremdsystem werden wie eigene Mitteilungen und Maßnahmen behandelt; am Verfasser steht „Fremdsystem“ bzw. „Name (Fremdsystem)“.
+- Zum Mitlesen von Kommentaren braucht die Verbindung kein „Schreiben erlaubt“ mehr; ins Fremdsystem geschrieben wird dann nichts.
+
+### Behoben
+- Ein neuer Kommentar an einer sonst unveränderten Meldung kommt jetzt herein, auch bei erledigten und archivierten Vorgängen; bisher fehlende ältere Kommentare werden einmalig ohne Benachrichtigung nachgeholt.
+
 ## [0.82.173] – 2026-12-14
 
 ### Neu
