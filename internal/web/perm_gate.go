@@ -648,6 +648,7 @@ var gateRules = []gateRule{
 	// Betriebsmittelausgabe (bm.go): den Ort bzw. das Teil prüft der Handler (hasPermRec)
 	// /bm/person (bm.issue oder bm.order), /bm/reserve und /bm/reservation/cancel prüft allein der Handler
 	gr(wPost, "bm.issue", "", false, `^/bm/(?:issue|return|move)/?$`),
+	gr(wPost, "inventory.correct", "", false, `^/bm/correct/?$`), // Berichtigen: Recht je Zeile und Ort prüft der Handler
 	gr(wPost, "bm.admin", "", false, `^/bm/(?:point|store|store/delete|levels|terminal|part/[0-9a-fA-F-]{36}/returnable)/?$`),
 	// Inventur: anlegen, zählen, ergänzen, abbrechen und buchen; Orte, Zeilen und inventory.correct
 	// prüft der Handler (stock_rights.go). Lesen (GET) prüft er ebenso – diese Sperre lässt GET durch.

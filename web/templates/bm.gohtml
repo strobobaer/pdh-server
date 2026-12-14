@@ -59,10 +59,24 @@
     <button class="btn" type="submit">{{t "Anzeigen"}}</button>
     <a class="btn" href="{{.ExportURL}}"><i class="ti ti-file-spreadsheet" aria-hidden="true"></i> CSV</a>
   </form>
+  {{with .Fix}}
+  <form method="post" action="/bm/correct" class="bm-form bm-fix" id="bm-fix" autocomplete="off">
+    <h2>{{t "Buchung berichtigen"}}: {{.Label}}</h2>
+    <input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="von" value="{{.From}}"><input type="hidden" name="bis" value="{{.To}}">
+    <input type="hidden" name="stelle" value="{{.Stelle}}"><input type="hidden" name="person" value="{{.FPerson}}"><input type="hidden" name="kst" value="{{.FKst}}">
+    {{$f := .}}
+    <label>{{t "Person"}} <select class="form-input" name="neu_person" required>{{range .Persons}}<option value="{{.ID}}"{{if eq .ID $f.Person}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+    <label>{{t "Anlage"}} <select class="form-input" name="neu_anlage"><option value="">–</option>{{range .Anlagen}}<option value="{{.Value}}"{{if eq .Value $f.Anlage}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+    <label>{{t "Kostenstelle"}} <select class="form-input" name="neu_kst"><option value="">–</option>{{range .CostCenters}}<option value="{{.Value}}"{{if eq .Value $f.Kst}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+    <label>{{t "Grund"}} <input class="form-input" name="reason" required maxlength="200"></label>
+    <p>{{t "Bestand, Menge und Kosten bleiben gleich. Hat die Anlage eine Kostenstelle, gilt diese."}}</p>
+    <button class="btn btn-primary" type="submit">{{t "Speichern"}}</button> <a class="btn" href="{{.Cancel}}">{{t "Abbrechen"}}</a>
+  </form>
+  {{end}}
   <p>{{t "Kosten gesamt"}}: <strong>{{.Total}} €</strong>{{if .Capped}} · {{t "gekürzt, bitte den Zeitraum enger stellen"}}{{end}}</p>
-  <table class="table"><thead><tr><th>{{t "Zeitpunkt"}}</th><th>{{t "Art"}}</th><th>{{t "Person"}}</th><th>{{t "Teil"}}</th><th>{{t "Menge"}}</th><th>{{t "Kosten"}}</th><th>{{t "Kostenstelle/Anlage"}}</th></tr></thead><tbody>
-  {{range .Report}}<tr{{if .Void}} class="bm-void"{{end}}><td>{{.At}}</td><td>{{.Kind}}{{if .Void}} <span class="badge">{{t "storniert"}}</span>{{end}}</td><td>{{.Person}}</td><td>{{.Part}}</td><td>{{.Qty}} {{.Unit}}</td><td>{{if .Void}}<s>{{.Cost}} €</s>{{else}}{{.Cost}} €{{end}}</td><td>{{.Target}}</td></tr>
-  {{else}}<tr><td colspan="7">{{t "Keine Buchungen im Zeitraum."}}</td></tr>{{end}}
+  <table class="table"><thead><tr><th>{{t "Zeitpunkt"}}</th><th>{{t "Art"}}</th><th>{{t "Person"}}</th><th>{{t "Teil"}}</th><th>{{t "Menge"}}</th><th>{{t "Kosten"}}</th><th>{{t "Kostenstelle/Anlage"}}</th><th></th></tr></thead><tbody>
+  {{range .Report}}<tr{{if .Void}} class="bm-void"{{end}}><td>{{.At}}</td><td>{{.Kind}}{{if .Void}} <span class="badge">{{t "storniert"}}</span>{{end}}</td><td>{{.Person}}{{if .Before}}<small class="bm-fixed">{{printf (t "berichtigt: vorher %s") .Before}} · {{.Why}}</small>{{end}}</td><td>{{.Part}}</td><td>{{.Qty}} {{.Unit}}</td><td>{{if .Void}}<s>{{.Cost}} €</s>{{else}}{{.Cost}} €{{end}}</td><td>{{.Target}}</td><td>{{if .FixURL}}<a class="btn btn-small" href="{{.FixURL}}#bm-fix">{{t "Berichtigen"}}</a>{{end}}</td></tr>
+  {{else}}<tr><td colspan="8">{{t "Keine Buchungen im Zeitraum."}}</td></tr>{{end}}
   </tbody></table>
   {{end}}
 

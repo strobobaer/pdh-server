@@ -3521,5 +3521,10 @@
  "Zum Abbrechen bitte einen Grund angeben (mindestens 10 Zeichen).": "Pentru anulare indicați un motiv (cel puțin 10 caractere).",
  "Ich habe die von mir eingetragenen Mengen selbst gezählt.": "Am numărat personal cantitățile introduse de mine.",
  "Deine Zählung ist bestätigt.": "Numărătoarea ta este confirmată.",
- "storniert": "stornat"
+ "storniert": "stornat",
+ "Berichtigen": "Corectează",
+ "Bestand, Menge und Kosten bleiben gleich. Hat die Anlage eine Kostenstelle, gilt diese.": "Stocul, cantitatea și costurile rămân neschimbate. Dacă instalația are un centru de cost, se aplică acesta.",
+ "Buchung berichtigen": "Corectare înregistrare",
+ "Diese Zeile lässt sich nicht berichtigen.": "Acest rând nu poate fi corectat.",
+ "berichtigt: vorher %s": "corectat: anterior %s"
 }

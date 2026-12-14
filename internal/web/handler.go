@@ -752,6 +752,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/bm", h.BMPage)                                // Betriebsmittelausgabe (bm.go)
 	r.Post("/bm/issue", h.BMBookWeb("issue"))             // Ausgabe an eine Person
 	r.Post("/bm/return", h.BMBookWeb("return"))           // Rückgabe
+	r.Post("/bm/correct", h.BMCorrectWeb)                 // Person, Kostenstelle, Anlage berichtigen (bm_correct.go)
 	r.Post("/bm/move", h.BMMoveWeb)                       // Zugang/Abgang ohne Person
 	r.Post("/bm/point", h.BMPointWeb)                     // Ausgabestelle ein/aus
 	r.Post("/bm/part/{id}/returnable", h.BMReturnableWeb) // Haken „Rücknahme“

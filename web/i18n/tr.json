@@ -3521,5 +3521,10 @@
  "Zum Abbrechen bitte einen Grund angeben (mindestens 10 Zeichen).": "İptal etmek için bir gerekçe yazın (en az 10 karakter).",
  "Ich habe die von mir eingetragenen Mengen selbst gezählt.": "Girdiğim miktarları kendim saydım.",
  "Deine Zählung ist bestätigt.": "Sayımınız onaylandı.",
- "storniert": "iptal edildi"
+ "storniert": "iptal edildi",
+ "Berichtigen": "Düzelt",
+ "Bestand, Menge und Kosten bleiben gleich. Hat die Anlage eine Kostenstelle, gilt diese.": "Stok, miktar ve maliyet aynı kalır. Tesisin bir maliyet merkezi varsa o geçerlidir.",
+ "Buchung berichtigen": "Kaydı düzelt",
+ "Diese Zeile lässt sich nicht berichtigen.": "Bu satır düzeltilemez.",
+ "berichtigt: vorher %s": "düzeltildi: önce %s"
 }

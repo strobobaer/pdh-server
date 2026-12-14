@@ -54,6 +54,8 @@ type bmHeldRow struct {
 type bmReportRow struct {
 	At, Kind, Person, Part, Qty, Unit, Cost, Target, Stelle string
 	Void                                                    bool // storniert: sichtbar, zählt aber nicht
+	// berichtigt: Person vor der Berichtigung und Grund; FixURL nur mit dem Recht zum Korrigieren
+	Before, Why, FixURL string
 }
 
 // bmNodeRow: Lagerort in der Verwaltung der Ausgabestellen.
@@ -95,6 +97,7 @@ type BMData struct {
 	CanOrder             bool
 	K                    *bmKiosk // Kiosk-Ansicht (Reiter „start“, bm_kiosk.go)
 	ReserveDays          int      // Reiter „Ausgabestellen“: Tage bis zum Verfall
+	Fix                  *bmFix   // Reiter „Auswertung“: Zeile berichtigen (bm_correct.go)
 }
 
 // bmActor: wer bucht? Personen mit ihrem Konto; ein Systembenutzer (Terminal) nur dort, wo der
@@ -526,8 +529,10 @@ func (h *Handler) bmReport(w http.ResponseWriter, r *http.Request, d *BMData, fa
 	}
 	rows, err := h.db.Query(ctx, `SELECT b.created_at, b.kind, TRIM(u.first_name || ' ' || u.last_name), sp.part_number || ' · ' || sp.name, b.qty::float8, COALESCE(sp.unit, ''),
 		b.cost::float8, COALESCE(cc.number || ' · ' || cc.name, ''), COALESCE(b.infrastructure_id::text, ''), b.storage_node_id::text,
-		b.storno_movement_id IS NOT NULL
-		FROM bm_issues b JOIN spare_parts sp ON sp.id = b.part_id JOIN users u ON u.id = b.person_id
+		b.storno_movement_id IS NOT NULL, b.id::text, b.part_id::text, m.storage_node_id::text,
+		COALESCE(TRIM(ou.first_name || ' ' || ou.last_name), ''), COALESCE(o.superseded_reason, '')
+		FROM bm_issues b JOIN stock_movements m ON m.id = b.movement_id
+		LEFT JOIN bm_issues o ON o.id = b.replaces_id LEFT JOIN users ou ON ou.id = o.person_id JOIN spare_parts sp ON sp.id = b.part_id JOIN users u ON u.id = b.person_id
 		LEFT JOIN cost_centers cc ON cc.id = b.cost_center_id
 		WHERE b.created_at >= $1 AND b.created_at < $2 AND b.storage_node_id = ANY($3::uuid[]) AND b.superseded_at IS NULL`+cond+`
 		ORDER BY b.created_at DESC LIMIT `+fmt.Sprint(bmReportCap+1), args...)
@@ -538,12 +543,18 @@ func (h *Handler) bmReport(w http.ResponseWriter, r *http.Request, d *BMData, fa
 	defer rows.Close()
 	var infra map[string]string // erst laden, wenn eine Zeile eine Anlage nennt
 	var total float64
+	type bmFixable struct {
+		row              int
+		id, part, node string
+	}
+	var fixable []bmFixable
 	for rows.Next() {
 		var at time.Time
 		var kind, person, part, unit, kst, infraID, node string
 		var qty, cost float64
 		var void bool
-		if err := rows.Scan(&at, &kind, &person, &part, &qty, &unit, &cost, &kst, &infraID, &node, &void); err != nil {
+		var id, partID, moveNode, before, why string
+		if err := rows.Scan(&at, &kind, &person, &part, &qty, &unit, &cost, &kst, &infraID, &node, &void, &id, &partID, &moveNode, &before, &why); err != nil {
 			fail("auswertung lesen", err)
 			return
 		}
@@ -568,7 +579,33 @@ func (h *Handler) bmReport(w http.ResponseWriter, r *http.Request, d *BMData, fa
 			total += cost
 		}
 		d.Report = append(d.Report, bmReportRow{At: at.In(workLocation).Format("02.01.2006 15:04"), Kind: label, Person: person, Part: part,
-			Qty: formatQty(qty), Unit: unit, Cost: formatMoney(cost), Target: target, Stelle: paths[node], Void: void})
+			Qty: formatQty(qty), Unit: unit, Cost: formatMoney(cost), Target: target, Stelle: paths[node], Void: void,
+			Before: before, Why: why})
+		if !void { // das Recht wird nach dem Lesen geprüft (die Abfrage belegt noch eine Verbindung)
+			fixable = append(fixable, bmFixable{len(d.Report) - 1, id, partID, moveNode})
+		}
+	}
+	rows.Close()
+	may := map[string]bool{}
+	for _, f := range fixable {
+		key := f.part + "|" + f.node
+		ok, seen := may[key]
+		if !seen {
+			ok = h.bmMayCorrect(r, f.part, f.node)
+			may[key] = ok
+		}
+		if ok {
+			d.Report[f.row].FixURL = listURL("/bm", q, map[string]string{"fix": f.id, "msg": "", "err": "", "ok": ""})
+		}
+	}
+	if fix := q.Get("fix"); isUUIDString(fix) {
+		form, err := h.bmFixLoad(r, ids, fix)
+		switch {
+		case err == nil:
+			d.Fix = form
+		case d.Error == "":
+			d.Error = tr(d.Lang, "Diese Zeile lässt sich nicht berichtigen.")
+		}
 	}
 	d.Total = formatMoney(total)
 	d.ExportURL = listURL("/bm", q, map[string]string{"export": "csv"})
@@ -578,6 +615,9 @@ func (h *Handler) bmReport(w http.ResponseWriter, r *http.Request, d *BMData, fa
 			kind, cost := x.Kind, x.Cost
 			if x.Void { // in der CSV ohne Kosten, damit eine Summe der Spalte stimmt
 				kind, cost = kind+" (storniert)", ""
+			}
+			if x.Before != "" {
+				kind += " (berichtigt: vorher " + x.Before + " – " + x.Why + ")"
 			}
 			recs = append(recs, []string{x.At, kind, x.Person, x.Part, x.Qty, x.Unit, cost, x.Target, x.Stelle})
 		}

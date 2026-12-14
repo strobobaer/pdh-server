@@ -3521,5 +3521,10 @@
  "Zum Abbrechen bitte einen Grund angeben (mindestens 10 Zeichen).": "За откажување наведете причина (најмалку 10 знаци).",
  "Ich habe die von mir eingetragenen Mengen selbst gezählt.": "Количините што ги внесов ги избројав лично.",
  "Deine Zählung ist bestätigt.": "Вашето броење е потврдено.",
- "storniert": "сторнирано"
+ "storniert": "сторнирано",
+ "Berichtigen": "Исправи",
+ "Bestand, Menge und Kosten bleiben gleich. Hat die Anlage eine Kostenstelle, gilt diese.": "Залихата, количината и трошоците остануваат исти. Ако постројката има трошковно место, важи тоа.",
+ "Buchung berichtigen": "Исправка на книжење",
+ "Diese Zeile lässt sich nicht berichtigen.": "Овој ред не може да се исправи.",
+ "berichtigt: vorher %s": "исправено: претходно %s"
 }

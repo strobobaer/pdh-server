@@ -3521,5 +3521,10 @@
  "Zum Abbrechen bitte einen Grund angeben (mindestens 10 Zeichen).": "Please give a reason to cancel (at least 10 characters).",
  "Ich habe die von mir eingetragenen Mengen selbst gezählt.": "I counted the quantities I entered myself.",
  "Deine Zählung ist bestätigt.": "Your count is confirmed.",
- "storniert": "reversed"
+ "storniert": "reversed",
+ "Berichtigen": "Correct",
+ "Bestand, Menge und Kosten bleiben gleich. Hat die Anlage eine Kostenstelle, gilt diese.": "Stock, quantity and cost stay the same. If the asset has a cost center, that one applies.",
+ "Buchung berichtigen": "Correct booking",
+ "Diese Zeile lässt sich nicht berichtigen.": "This line cannot be corrected.",
+ "berichtigt: vorher %s": "corrected: previously %s"
 }

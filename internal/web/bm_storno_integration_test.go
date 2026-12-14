@@ -8,6 +8,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -53,5 +54,65 @@ func TestBMStornoReport(t *testing.T) {
 	held, err := b.h.bmHeld(withUser(httptest.NewRequest(http.MethodGet, "/bm", nil), &users.User{ID: b.issuer, Role: users.Role(b.role)}), b.person, b.pointA, nil)
 	if err != nil || len(held) != 1 || held[0].QtyNum != 1 {
 		t.Errorf("offene Menge: %+v %v", held, err)
+	}
+}
+
+// Berichtigen über die Seite: nur mit inventory.correct am Lagerort, nicht mit dem Storno-Recht.
+func TestBMCorrectRoute(t *testing.T) {
+	b := newBMEnv(t)
+	e := b.e
+	other := e.user("bmneu", b.role, false)
+	corr := e.user("bmcorr", b.role, false)
+	e.grant(corr, "bm.issue", b.deptA, true)
+	e.grant(corr, "inventory.correct", b.deptA, true)
+	foreign := e.user("bmfor", b.role, false)
+	e.grant(foreign, "bm.issue", b.deptA, true)
+	e.grant(foreign, "inventory.correct", b.deptB, true)
+	e.grant(foreign, "inventory.storno", "", true)
+	e.warm()
+	if _, er := redirectMsg(t, b.post(b.issuer, "/bm/issue", b.h.BMBookWeb(inventory.BMIssue), b.issueForm(b.pointA, b.partRet, "2"))); er != "" {
+		t.Fatal(er)
+	}
+	current := func() (id, person string) {
+		e.must(e.pool.QueryRow(e.ctx, `SELECT id::text, person_id::text FROM bm_issues_valid WHERE part_id = $1::uuid`, b.partRet).Scan(&id, &person))
+		return
+	}
+	id, _ := current()
+	report := func(uid, query string) *BMData {
+		req := withUser(httptest.NewRequest(http.MethodGet, "/bm?tab=auswertung"+query, nil), &users.User{ID: uid, Role: users.Role(b.role)})
+		d := &BMData{}
+		b.h.bmReport(httptest.NewRecorder(), req, d, func(what string, err error) { t.Fatal(what, err) })
+		return d
+	}
+	for name, uid := range map[string]string{"ohne Korrektur": b.issuer, "Recht in fremder Abteilung": foreign} {
+		if d := report(uid, "&fix="+id); d.Fix != nil || len(d.Report) != 1 || d.Report[0].FixURL != "" {
+			t.Errorf("%s: Berichtigen angeboten", name)
+		}
+	}
+	if d := report(corr, "&fix="+id); d.Fix == nil || d.Fix.Kst != b.kst || d.Report[0].FixURL == "" {
+		t.Fatalf("mit Recht: %+v", d.Fix)
+	}
+	form := func() url.Values {
+		return url.Values{"id": {id}, "neu_person": {other}, "neu_kst": {b.kst}, "reason": {"Karte verwechselt"}, "stelle": {b.pointA}}
+	}
+	for name, uid := range map[string]string{"ohne Korrektur": b.issuer, "Recht in fremder Abteilung": foreign} {
+		w := b.post(uid, "/bm/correct", b.h.BMCorrectWeb, form())
+		if _, er := redirectMsg(t, w); !strings.Contains(er, "Recht zum Korrigieren") {
+			t.Errorf("%s: %d %q", name, w.Code, er)
+		}
+	}
+	if _, p := current(); p != b.person {
+		t.Fatal("trotz Ablehnung berichtigt")
+	}
+	msg, er := redirectMsg(t, b.post(corr, "/bm/correct", b.h.BMCorrectWeb, form()))
+	if er != "" || !strings.Contains(msg, "berichtigt") {
+		t.Fatalf("Berichtigen: %q %q", msg, er)
+	}
+	if _, p := current(); p != other {
+		t.Error("Person unverändert")
+	}
+	d := report(corr, "")
+	if len(d.Report) != 1 || d.Report[0].Before == "" || d.Report[0].Why != "Karte verwechselt" || d.Total != "5,00" {
+		t.Errorf("Auswertung: %+v gesamt %s", d.Report, d.Total)
 	}
 }
