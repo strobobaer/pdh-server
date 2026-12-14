@@ -17,6 +17,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+
 	"pdh/internal/modules/inventory"
 	"pdh/pkg/testdb"
 )
@@ -332,8 +334,29 @@ func TestStocktakeDocumentsCancelAndLegacy(t *testing.T) {
 		}
 		x.scanCopy(audit, old, oid, name, data)
 	}
+	// nicht kennzeichenbar: schon beim Hochladen abgelehnt, nichts gespeichert
 	broken := []byte("%PDF-1.7\nGEHEIM, aber kaputt")
-	x.upload(counter, old+"/scan", "s.pdf", broken)
+	before := x.docs(oid)
+	for name, data := range map[string][]byte{
+		"s.pdf": broken,
+		"e.pdf": stTestEncrypted(t, stTestPDF(t, 1), ""),
+		"s.png": []byte("\x89PNG\r\n\x1a\n\x00\x00\x00"),
+	} {
+		w := x.upload(counter, old+"/scan", name, data)
+		loc, err := url.QueryUnescape(w.Header().Get("Location"))
+		x.must(err)
+		if !strings.Contains(loc, "err=") || !strings.Contains(loc, "nicht gespeichert") {
+			t.Errorf("%s hochgeladen: HTTP %d %s", name, w.Code, loc)
+		}
+	}
+	if got := x.docs(oid); got != before {
+		t.Fatalf("abgelehnte Datei gespeichert: %q", got)
+	}
+	// liegt doch eine solche Datei ab, wird sie nie ungekennzeichnet ausgegeben
+	uid := x.id(`SELECT $1::uuid::text`, counter)
+	x.must(pgx.BeginFunc(context.Background(), x.pool, func(tx pgx.Tx) error {
+		return insertStocktakeFile(context.Background(), tx, oid, stocktakeDocSigned, "scan", ".pdf", "Unterschrieben (3).pdf", "application/pdf", "Unterschriebener Scan", uid, broken)
+	}))
 	bad := x.id(`SELECT id::text FROM attachments WHERE ref_type = 'stocktake' AND ref_id = $1::uuid AND filename LIKE '%(3).pdf'`, oid)
 	w := x.do(counter, "GET", old+"/documents/"+bad, nil, nil)
 	if w.Code != http.StatusConflict || strings.Contains(w.Body.String(), "GEHEIM") || !strings.Contains(w.Body.String(), "Kopie") {

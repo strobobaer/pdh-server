@@ -3541,6 +3541,7 @@
  "Original gedruckt von %s am %s – jeder weitere Ausdruck ist eine Kopie.": "Asıl nüshayı %s, %s tarihinde yazdırdı – sonraki her çıktı bir kopyadır.",
  "Der erste Ausdruck ist das Original, jeder weitere eine Kopie.": "İlk çıktı asıldır, sonraki her çıktı kopyadır.",
  "Diese Datei ist verschlüsselt oder beschädigt und lässt sich nicht als „Kopie“ kennzeichnen. Sie wird deshalb nicht ausgegeben.": "Bu dosya şifreli veya hasarlı olduğundan „kopya” olarak işaretlenemiyor. Bu nedenle verilmiyor.",
+ "Diese Datei ist verschlüsselt, mit einem Schutz versehen oder beschädigt und wurde nicht gespeichert. Bitte ohne Kennwort und Schutz neu speichern oder neu scannen.": "Bu dosya şifreli, korumalı veya hasarlı olduğundan kaydedilmedi. Lütfen parola ve koruma olmadan yeniden kaydedin veya yeniden tarayın.",
  "Unterschriebener Scan": "İmzalı tarama",
  "Inventurprotokoll": "Sayım tutanağı",
  "Storno-Nachtrag": "İptal eki",

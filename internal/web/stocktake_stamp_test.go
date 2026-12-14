@@ -115,6 +115,18 @@ func stTestPDF(t *testing.T, n int) []byte {
 	return data
 }
 
+// stTestEncrypted: PDF mit Rechteschutz, mit userPW auch mit Kennwort zum Öffnen.
+func stTestEncrypted(t *testing.T, data []byte, userPW string) []byte {
+	t.Helper()
+	conf := stTestConf(t)
+	conf.UserPW, conf.OwnerPW = userPW, "geheim"
+	var buf bytes.Buffer
+	if err := api.Encrypt(context.Background(), bytes.NewReader(data), &buf, conf); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
 func TestStocktakeCopyStamp(t *testing.T) {
 	ctx, at := context.Background(), time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
 	original := stTestPDF(t, 3)
@@ -145,15 +157,7 @@ func TestStocktakeCopyStamp(t *testing.T) {
 	}
 
 	// verschlüsselt oder beschädigt: ablehnen, nie ungekennzeichnet liefern
-	encrypted := func(userPW string) []byte {
-		conf := stTestConf(t)
-		conf.UserPW, conf.OwnerPW = userPW, "geheim"
-		var buf bytes.Buffer
-		if err := api.Encrypt(ctx, bytes.NewReader(original), &buf, conf); err != nil {
-			t.Fatal(err)
-		}
-		return buf.Bytes()
-	}
+	encrypted := func(userPW string) []byte { return stTestEncrypted(t, original, userPW) }
 	for name, data := range map[string][]byte{
 		"mit Kennwort":     encrypted("offen"),
 		"nur Rechteschutz": encrypted(""),

@@ -32,8 +32,8 @@ Inventur so festschreiben, dass sie als Nachweis taugt. Reihenfolge des Anwender
 - **Original und Kopie** (Anwender 14.12., gebaut; Einzelheiten Entwurf 9a): ersetzt die Regel
   „nachträglich nur, wer hätte buchen dürfen“. Ein Weg für alle Ausgaben (`serveStocktakeFile`),
   Stempel mit pdfcpu (`stocktake_stamp.go`), Original im Verlauf als `printed` (keine Migration).
-  Ins Handbuch mit Aufgabe 8 (auch: verschlüsselte oder beschädigte PDF-Scans werden nicht
-  ausgegeben).
+  Ins Handbuch mit Aufgabe 8 (auch: verschlüsselte, geschützte oder beschädigte Scans werden
+  schon beim Hochladen abgelehnt).
 - Noch nicht gemacht: unabhängige Prüfung (Codex und Gegenprüfer), nichts im Browser angesehen.
 
 ## Offen

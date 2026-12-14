@@ -3541,6 +3541,7 @@
  "Original gedruckt von %s am %s – jeder weitere Ausdruck ist eine Kopie.": "Original printed by %s on %s – every further print is a copy.",
  "Der erste Ausdruck ist das Original, jeder weitere eine Kopie.": "The first print is the original, every further one a copy.",
  "Diese Datei ist verschlüsselt oder beschädigt und lässt sich nicht als „Kopie“ kennzeichnen. Sie wird deshalb nicht ausgegeben.": "This file is encrypted or damaged and cannot be marked as a “copy”. It is therefore not issued.",
+ "Diese Datei ist verschlüsselt, mit einem Schutz versehen oder beschädigt und wurde nicht gespeichert. Bitte ohne Kennwort und Schutz neu speichern oder neu scannen.": "This file is encrypted, protected or damaged and was not saved. Please save it again without password and protection, or scan it again.",
  "Unterschriebener Scan": "Signed scan",
  "Inventurprotokoll": "Stocktake log",
  "Storno-Nachtrag": "Reversal addendum",

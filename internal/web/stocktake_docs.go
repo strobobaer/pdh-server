@@ -585,6 +585,8 @@ func (h *Handler) stocktakeFileID(ctx context.Context, sessionID, docKind string
 	return id, err
 }
 
+const stocktakeBadScan = "Diese Datei ist verschlüsselt, mit einem Schutz versehen oder beschädigt und wurde nicht gespeichert. Bitte ohne Kennwort und Schutz neu speichern oder neu scannen."
+
 const stocktakeNoCopy = "Diese Datei ist verschlüsselt oder beschädigt und lässt sich nicht als „Kopie“ kennzeichnen. Sie wird deshalb nicht ausgegeben."
 
 // serveStocktakeFile liefert einen Anhang der Inventur, nur wenn er zu seiner Prüfsumme passt. Es ist
@@ -723,6 +725,13 @@ func (h *Handler) StocktakeScanUpload(w http.ResponseWriter, r *http.Request) {
 	ext, ok := stScanTypes[mimetype]
 	if !ok {
 		back("Nur PDF, JPG oder PNG sind als Scan möglich.")
+		return
+	}
+	// ein Scan wird nur als Kopie ausgegeben und lässt sich nicht löschen: was sich nicht
+	// kennzeichnen lässt, gar nicht erst ablegen
+	if _, err := stampStocktakeCopy(req.Context(), data, mimetype, time.Now()); err != nil {
+		componentLog("inventurprotokoll").Warn().Err(err).Str("inventur", id).Msg("scan abgelehnt, nicht zu kennzeichnen")
+		back(stocktakeBadScan)
 		return
 	}
 	err = pgx.BeginFunc(req.Context(), h.db, func(tx pgx.Tx) error {
