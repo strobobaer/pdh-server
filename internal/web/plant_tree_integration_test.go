@@ -78,6 +78,34 @@ func TestPlantTreeMetersAndWatch(t *testing.T) {
 	}
 	filtered := "/plant-watch?b=" + board + "&anlage=" + own
 
+	// Spalte „Anlage“ der Liste (samt Vorbelegung des Bearbeitens): wie der Baum, in beiden Rahmen
+	tableOf := func(body string) string {
+		t.Helper()
+		body = body[strings.Index(body, `<tbody id="em-body">`):]
+		return body[:strings.Index(body, "</tbody>")]
+	}
+	column := func(frame string) {
+		t.Helper()
+		rows := tableOf(meters("/energy/meters"))
+		if strings.Contains(rows, "Geheim"+e.sfx) {
+			t.Errorf("%s: Spalte Anlage nennt eine fremde Abteilung", frame)
+		}
+		for _, want := range []string{"Anlage ohne Zugang", `data-label="Anlage">Unten` + e.sfx + "<", `data-label="Anlage">Eigen` + e.sfx + "<", "PT3" + e.sfx} {
+			if !strings.Contains(rows, want) {
+				t.Errorf("%s: Spalte Anlage, fehlt: %s", frame, want)
+			}
+		}
+		// die Suche nach dem fremden Namen verrät die Zuordnung nicht
+		if body := meters("/energy/meters?q=Geheim" + e.sfx); strings.Contains(body, "PT2"+e.sfx) || strings.Contains(body, "PT3"+e.sfx) {
+			t.Errorf("%s: Suche trifft über den verborgenen Pfad", frame)
+		}
+		// der Anlagenfilter nennt die fremde Anlage nicht beim Namen
+		if body := meters("/energy/meters?infra=" + top); strings.Contains(body, "<b>Geheim"+e.sfx) {
+			t.Errorf("%s: Filter nennt die fremde Anlage", frame)
+		}
+	}
+	column("klassisch")
+
 	// klassisch: kein Baum, ?anlage= ohne Wirkung
 	for _, body := range []string{meters("/energy/meters"), watch("/plant-watch?b=" + board)} {
 		if strings.Contains(body, "wt-tree") {
@@ -89,6 +117,8 @@ func TestPlantTreeMetersAndWatch(t *testing.T) {
 	}
 
 	e.exec(`UPDATE users SET ui_frame = 'new' WHERE id = $1::uuid`, uid)
+
+	column("neu")
 
 	body := meters("/energy/meters")
 	tree := plantTreeOf(t, body)

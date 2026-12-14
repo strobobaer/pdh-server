@@ -284,6 +284,11 @@ func (h *Handler) EnergyMetersPage(w http.ResponseWriter, r *http.Request) {
 		componentLog("energiedaten").Error().Err(err).Msg("laufende neurechnung laden")
 	}
 	now := time.Now()
+	// Anlagen fremder Abteilungen wie im Anlagenbaum (plant_tree.go) nie beim Namen nennen
+	shown := h.meterInfraShown(r)
+	if shown != nil && d.Filter.Infra != "" && !d.Filter.Locked && shown[strings.ToLower(d.Filter.Infra)] == "" {
+		d.Filter.InfraLabel = tr(h.requestLang(r), meterForeignInfra)
+	}
 	// rowsOf: die Zeilen zu einer Liste – auch für den Baum (ohne Anlagenfilter).
 	rowsOf := func(list []energie.Meter) (rows []MeterRow) {
 		for _, m := range list {
@@ -292,7 +297,14 @@ func (h *Handler) EnergyMetersPage(w http.ResponseWriter, r *http.Request) {
 			if srcLocked {
 				m.SourceLabel = constructionSourceLabel
 			}
-			if m.InfraPath, locked = infraLabel(m.InfraID, m.InfraPath); (locked || srcLocked) && !meterQueryMatches(m, f.Query) {
+			raw := m.InfraPath
+			m.InfraPath, locked = infraLabel(m.InfraID, m.InfraPath)
+			if !locked && shown != nil && m.InfraID != "" {
+				if m.InfraPath = shown[m.InfraID]; m.InfraPath == "" {
+					m.InfraPath = tr(h.requestLang(r), meterForeignInfra)
+				}
+			}
+			if (locked || srcLocked || m.InfraPath != raw) && !meterQueryMatches(m, f.Query) {
 				continue // die Suche traf nur den verborgenen Pfad bzw. den Namen der gesperrten Quelle
 			}
 			row := newMeterRow(m, now)
@@ -334,6 +346,30 @@ func (h *Handler) EnergyMetersPage(w http.ResponseWriter, r *http.Request) {
 		h.attachMeterFrame(r, &d, treeRows, treeErr)
 	}
 	h.render(w, "energy_meters", d)
+}
+
+const meterForeignInfra = "Anlage ohne Zugang"
+
+// meterInfraShown: die Anlagenpfade, wie die Person sie in Liste und Filter lesen darf (nur
+// Anlagen ihrer Abteilungen nach energy.view). nil = keine Einschränkung; fehlt eine Anlage in
+// der Liste, wird sie nicht benannt. Fehler: keine Anlage sichtbar.
+func (h *Handler) meterInfraShown(r *http.Request) map[string]string {
+	if h.rbac == nil || h.db == nil {
+		return nil
+	}
+	sight, err := h.stockScopeFor(r, permEnergyView)
+	if err != nil {
+		componentLog("energiedaten").Error().Err(err).Msg("abteilungen für die spalte anlage")
+		sight = stockScope{}
+	}
+	if sight.All {
+		return nil
+	}
+	_, paths, _ := h.infraPlacesFor(r.Context(), "energiedaten", sight, h.infraTreeFor(r))
+	for id, p := range paths { // die Liste trennt Pfade mit „ / “
+		paths[id] = strings.ReplaceAll(p, " › ", " / ")
+	}
+	return paths
 }
 
 // meterQueryMatches: trifft die Suche q die Messstelle ohne den Pfad ihrer Anlage (Schlüssel, Name,

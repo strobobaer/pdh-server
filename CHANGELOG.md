@@ -19,6 +19,9 @@ im Kapitel „Versionen & Updates“ an.
 ### Behoben
 - Die Seite „Messstellen“ läuft bei schmaleren Fenstern (z. B. 1024 px) nicht mehr seitlich über.
 
+### Sicherheit
+- Die Spalte „Anlage“ und der Anlagenfilter der Messstellen nennen keine Anlagen fremder Abteilungen mehr; dort steht „Anlage ohne Zugang“.
+
 ## [0.82.173] – 2026-12-14
 
 ### Neu

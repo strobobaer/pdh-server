@@ -224,9 +224,6 @@ func (h *Handler) attachMeterFrame(r *http.Request, d *EnergyMetersData, rows []
 		visible[n.ID] = true
 	}
 	node := d.Filter.Infra
-	if node != "" && hidden[node] && !d.Filter.Locked {
-		d.Filter.InfraLabel = tr(d.Lang, "Anlage ohne Zugang") // fremde Anlage nie beim Namen nennen
-	}
 	f := &plantFrame{Kind: plantMeters, Page: "list", CanNew: workAct{OK: d.CanCreate}}
 	if d.Tab == "settings" {
 		f.Page = "settings"
