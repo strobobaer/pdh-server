@@ -1,5 +1,7 @@
 # Entwurf: Terminal per Direktlink zum Ausprobieren (14.12.2026)
 
+Vom Anwender am 14.12.2026 bestätigt („Passt“, mit Folienschau).
+
 ## Zweck
 
 Ein Terminal-Bildschirm soll sich ohne Wandgerät über einen Direktlink ansehen und bedienen lassen, zum Testen.
@@ -47,6 +49,13 @@ die Folienschau.
 - **„PDH öffnen“** führt direkt ins PDH, die Person ist ja schon angemeldet.
 - Die Anmeldung ersetzt die Karte. Nur was zum Gerät selbst gehört, entfällt: Kartenleser und das Zahnrad zur
   Geräteeinstellung.
+
+## Folienschau
+
+Die Testansicht verhält sich bei der Anzeige wie ein gekoppeltes Gerät: Ist am Terminal „Folienschau als
+Bildschirmschoner“ eingeschaltet, läuft sie nach der Ruhezeit und auf der Schonerseite; ein Berühren oder Klicken
+führt zurück. Ein globales Terminal zeigt seine Folienschau. Heute läuft beides nur in einer Gerätesitzung – das
+muss die Testansicht mit abdecken. Die Schalter werden am Terminal-Benutzer wie gewohnt gesetzt.
 
 ## Einrichten der Testanlage
 
