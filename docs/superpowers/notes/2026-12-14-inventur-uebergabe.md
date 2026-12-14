@@ -8,7 +8,7 @@ Inventur so festschreiben, dass sie als Nachweis taugt. Reihenfolge des Anwender
 - Entwurf (bindend): `docs/superpowers/specs/2026-12-09-inventur-nachweis-design.md`, Entscheidungen in Abschnitt 9a
 - Plan: `docs/superpowers/plans/2026-12-09-inventur-nachweis.md` (9 Aufgaben)
 
-## Stand (14.12.2026, Aufgabe 4 fertig)
+## Stand (14.12.2026, Aufgabe 5 fertig)
 - Arbeitsordner `D:/pdh-inventur`, Branch `feature/inventur-nachweis`, lokal, nicht gepusht.
 - Aufgaben 1–4 fertig, `origin/main` 0.82.172 eingemergt, Migration `282_inventur_nachweis`
   (bei Aufgabe 4 geändert). Die Rechtsquellen (Aufgabe 8) bekommen 283.
@@ -18,10 +18,17 @@ Inventur so festschreiben, dass sie als Nachweis taugt. Reihenfolge des Anwender
 - Tests: Labor-Datenbank `pdh_test_inv282b` (ältere `pdh_test_inv*` passen nicht mehr).
   Voller Web-Integrationslauf grün (14.12.), `go test ./...` grün, sonst nur das vorher rote
   `TestUUIDv7Policy`.
+- Aufgabe 5 fertig: Wiederherstellung (`restore_ledger.go`), Tagessiegel (`internal/core/ledger`,
+  Lauf 02:40 und nach dem Start), Nachlauf Protokolle (`ledger_jobs.go`). 282 hat neue Indizes –
+  Labor-Datenbank jetzt `pdh_test_inv282c`.
 - Noch nicht gemacht: unabhängige Prüfung (Codex und Gegenprüfer), nichts im Browser angesehen.
 
 ## Offen
-- Aufgaben 5–9 (Wiederherstellung und Siegel, PDF, Seiten, Rechtsquellen und Handbuch,
+- Aufgabe 6: `Handler.stocktakeProtocol` setzen (Anhang in der übergebenen Transaktion, `sha256`
+  gleich beim Anlegen) und nach Buchen, Abbrechen und Storno `ensureStocktakeProtocol` aufrufen.
+- Aufgabe 7: Seite „Lagerbuch prüfen“ auf `ledger.Verify` (abweichende und fehlende Tage, Lücke
+  nach Wiederherstellung).
+- Aufgaben 6–9 (PDF, Seiten, Rechtsquellen und Handbuch,
   Schlussprüfung).
 - **Aufgabe 7 mit Storno-Knopf** an den Lagerbewegungen (heute nur die Route, Anwender erreicht
   das Storno nicht).
@@ -32,7 +39,7 @@ Inventur so festschreiben, dass sie als Nachweis taugt. Reihenfolge des Anwender
   `anlagen-stueckliste`).
 
 ## Nächster Schritt
-Aufgabe 5 (Wiederherstellung, Siegel, Nachläufe).
+Aufgabe 6 (PDF).
 
 ## Regeln
 - Sparbetrieb (09.12.): ein Bauender, Prüfung mit Codex und einem günstigen Gegenprüfer.
