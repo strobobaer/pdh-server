@@ -10,6 +10,11 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.173] – 2026-12-14
+
+### Geändert
+- Auf Lagerplatz-Etiketten steht beim Feld „Lagerpfad“ der ganze Pfad mit „-“ getrennt (Lager-Regal-Fach-Platz); lange Pfade werden kleiner gedruckt statt abgeschnitten.
+
 ## [0.82.172] – 2026-12-13
 
 ### Neu

@@ -124,7 +124,7 @@ body{font-family:Arial,Helvetica,sans-serif;background:#e5e7eb;color:#111}
       <div class="txt">
         <div>
           <div class="loc">{{if .LocationLeaf}}{{.LocationLeaf}}{{else}}ohne Lagerplatz{{end}}</div>
-          {{if and .Location (ne .Location .LocationLeaf) (not $.Size.Compact)}}<div class="path">{{.Location}}</div>{{end}}
+          {{if and .Location (ne .Location .LocationLeaf) (not $.Size.Compact)}}<div class="path" style="{{.PathStyle $.Size.W $.Size.H}}">{{.PathText}}</div>{{end}}
         </div>
         <div class="name">{{.Name}}</div>
         {{if and $.ShowCat .Category (not $.Size.Compact)}}<div class="cat">{{.Category}}</div>{{end}}
