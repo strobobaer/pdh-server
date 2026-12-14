@@ -1,6 +1,7 @@
 # Entwurf: Zentraler Etiketten-Designer (14.12.2026)
 
-Vom Anwender am 14.12.2026 in dieser Form bestätigt („Das passt“).
+Vom Anwender am 14.12.2026 bestätigt („Das passt“). Nachtrag vom selben Tag: Kanban-Karten werden auch im
+Designer gestaltet und auf A4 **und Zebra** gedruckt.
 
 ## Zweck
 
@@ -58,8 +59,9 @@ mit dem kleineren Faktor (4–40 pt). Unbekannte oder gelöschte Vorlagen fallen
 - **Anlage:** QR-Code, Logo, Name, Anlagenpfad („-“ getrennt), Serien-Nr., Hinweistext, Freitext.
 - **IT:** QR-Code, Logo, Bezeichnung, Typ/Hersteller/Modell, Anlagenpfad bzw. Standort, Inventar-/Serien-Nr.,
   IP-Adresse, Hinweistext, Freitext.
-- **Kanban-Karte:** QR-Code, Logo, Kartennummer „n/N“, Bezeichnung, Teilenummer, Menge je Karte, Lagerpfad,
-  Freitext.
+- **Kanban-Karte:** QR-Code, Logo, Kartennummer „n/N“, Bezeichnung, Teilenummer, Menge je Behälter,
+  Lagerpfad, Lieferant, Rahmenvertrag, Lieferzeit, Hinweis des Regelkreises, Text „Behälter leer? …“,
+  Freitext. Jedes Feld mit seiner Beschriftung wie heute, keine Tabellen oder Rahmenelemente.
 
 Anlage und IT zeigen auch Typ/Modell und die Beschriftungen („Serien-Nr.“, „Host“, „Störung?“) wie heute.
 Der Pfad mit „-“ gilt nur in eigenen Vorlagen; die mitgelieferten bleiben unverändert. Ein Druckauftrag mit
@@ -80,6 +82,18 @@ Eigene Vorlagen für Lagerplatz, Anlage und IT zeichnen Browser, PDF (Netzwerkdr
 bei anderem Druckermaß wie heute maßstäblich. A4-Startfeld folgt der Größe der Vorlage. „Kategorie ausblenden“
 gibt es nur bei mitgelieferten Vorlagen. Wie heute gibt es das
 Logo nur im Browser-Druck. Ein langer Lagerpfad wird kleiner gesetzt (bis 3,5 pt) und erst dann gekürzt (0.82.173).
+
+**Kanban-Karten** drucken auf zwei Wegen:
+
+- **A4** aus dem Browser wie heute; es kommen so viele Karten auf das Blatt, wie bei der Größe der Vorlage
+  passen.
+- **Zebra** direkt vom Server, eine Karte je Etikett, mit Auswahl von Drucker und Anzahl wie bei den anderen
+  Etiketten (Recht `printers.use`). Das gilt auch für die mitgelieferte Karte. Ohne Logo. Ist das
+  eingestellte Etikett des Druckers kleiner als die Karte, wird maßstäblich verkleinert und die
+  Druckansicht warnt vorher.
+
+DYMO und das direkte Senden an Netzwerkdrucker gibt es für Kanban-Karten nicht (Festlegung des Bauenden,
+vom Anwender änderbar).
 
 ### Rechte
 
