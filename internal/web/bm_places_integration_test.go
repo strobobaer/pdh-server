@@ -186,8 +186,9 @@ func TestBMPlacesMigrationShiftsLegacyPoints(t *testing.T) {
 	if i < 0 {
 		t.Fatal("Verschiebung in der Migration nicht gefunden")
 	}
-	e.exec(sql[i:]) // idempotent: darf beliebig oft laufen
-	e.exec(sql[i:])
+	// 274 läuft vor 282: bm_issues ist da noch nicht festgeschrieben
+	execFrozen(t, e.pool, sql[i:]) // idempotent: darf beliebig oft laufen
+	execFrozen(t, e.pool, sql[i:])
 	var binPt, aPt bool
 	_ = e.pool.QueryRow(e.ctx, `SELECT (SELECT issue_point FROM storage_nodes WHERE id = $1::uuid), (SELECT issue_point FROM storage_nodes WHERE id = $2::uuid)`, bin, k.pointA).Scan(&binPt, &aPt)
 	if binPt || !aPt {
@@ -202,7 +203,7 @@ func TestBMPlacesMigrationShiftsLegacyPoints(t *testing.T) {
 	// ohne Lagerort darüber bleibt der Schalter
 	lone := e.id(`INSERT INTO storage_nodes (name, type, created_by, issue_point) VALUES ($1, 'regal', $2::uuid, true) RETURNING id::text`, "BM Allein "+e.sfx, k.boss)
 	t.Cleanup(func() { e.exec(`DELETE FROM storage_nodes WHERE id = $1::uuid`, lone) })
-	e.exec(sql[i:])
+	execFrozen(t, e.pool, sql[i:])
 	var lonePt bool
 	_ = e.pool.QueryRow(e.ctx, `SELECT issue_point FROM storage_nodes WHERE id = $1::uuid`, lone).Scan(&lonePt)
 	if !lonePt {

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"maps"
 	"math"
+	"pdh/pkg/testdb"
 	"slices"
 	"strings"
 	"testing"
@@ -23,6 +24,9 @@ func allowAll([]PartAtNode) error { return nil }
 
 func fp(v float64) *float64 { return &v }
 
+// noConfirm: diese Tests prüfen Buchen und Sperren, nicht die Bestätigung (stocktake_nachweis_…).
+var noConfirm = BookStocktakeOpts{WithoutConfirmationReason: "Test ohne Bestätigung"}
+
 func allowNodes([]string) error { return nil }
 
 // stocktake: Inventur über n1 bis n2 mit ihren Zeilen.
@@ -33,7 +37,7 @@ func (e *lockEnv) stocktake(t *testing.T, from, to string) (string, []*Stocktake
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { // vor den Testteilen (addPart): die Zeilen verweisen auf sie
-		_, _ = e.pool.Exec(context.Background(), `DELETE FROM inventory_sessions WHERE id = $1::uuid`, s.ID)
+		_ = testdb.PurgeStock(context.Background(), e.pool, testdb.Scope{Sessions: []string{s.ID}})
 	})
 	return s.ID, e.items(t, s.ID)
 }
@@ -114,11 +118,11 @@ func TestStocktakeBookOnce(t *testing.T) {
 			case <-time.After(700 * time.Millisecond):
 			}
 			return nil
-		})
+		}, noConfirm)
 	}()
 	<-first
 	go func() {
-		res <- e.svc.BookStocktakeChecked(ctx, sid, e.uid, func([]PartAtNode) error { close(second); return nil })
+		res <- e.svc.BookStocktakeChecked(ctx, sid, e.uid, func([]PartAtNode) error { close(second); return nil }, noConfirm)
 	}()
 	var ok, closed int
 	for range 2 {
@@ -164,7 +168,7 @@ func TestStocktakeBookAllOrNothing(t *testing.T) {
 	if err := e.count(sid, CountItemInput{ItemID: i1.ID, CountedQty: fp(3)}); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.svc.BookStocktakeChecked(ctx, sid, e.uid, allowAll); err == nil || !strings.Contains(err.Error(), "nicht alle Positionen") {
+	if err := e.svc.BookStocktakeChecked(ctx, sid, e.uid, allowAll, noConfirm); err == nil || !strings.Contains(err.Error(), "nicht alle Positionen") {
 		t.Errorf("unvollständig gezählt: %v", err)
 	}
 	untouched("unvollständig")
@@ -178,12 +182,12 @@ func TestStocktakeBookAllOrNothing(t *testing.T) {
 			t.Errorf("Paare der Prüfung: %v", pairs)
 		}
 		return denied
-	})
+	}, noConfirm)
 	if !errors.Is(err, denied) {
 		t.Errorf("Prüfung lehnt ab: %v", err)
 	}
 	untouched("abgelehnt")
-	if err := e.svc.BookStocktakeChecked(ctx, sid, e.uid, nil); err == nil {
+	if err := e.svc.BookStocktakeChecked(ctx, sid, e.uid, nil, noConfirm); err == nil {
 		t.Error("ohne Prüfung gebucht")
 	}
 	untouched("ohne Prüfung")
@@ -203,7 +207,7 @@ func TestStocktakeBookAllOrNothing(t *testing.T) {
 	stop, cancel := context.WithCancel(ctx)
 	defer cancel()
 	res := make(chan error, 1)
-	go func() { res <- e.svc.BookStocktakeChecked(stop, sid, e.uid, allowAll) }()
+	go func() { res <- e.svc.BookStocktakeChecked(stop, sid, e.uid, allowAll, noConfirm) }()
 	if q := e.blockedBy(t, tx); !strings.Contains(q, "FROM spare_part_stock") {
 		t.Errorf("die Buchung wartet nicht am Lagerplatz des zweiten Teils: %s", q)
 	}
@@ -214,13 +218,13 @@ func TestStocktakeBookAllOrNothing(t *testing.T) {
 	_ = tx.Rollback(ctx)
 	untouched("mittendrin abgebrochen")
 	// danach geht es
-	if err := e.svc.BookStocktakeChecked(ctx, sid, e.uid, allowAll); err != nil {
+	if err := e.svc.BookStocktakeChecked(ctx, sid, e.uid, allowAll, noConfirm); err != nil {
 		t.Fatalf("buchen: %v", err)
 	}
 	e.wantStatus(t, sid, StocktakeBooked)
 	e.wantStock(t, "gebucht", e.part, e.n1, 3)
 	e.wantStock(t, "gebucht", p2, e.n2, 1)
-	if err := e.svc.BookStocktakeChecked(ctx, uuid.NewString(), e.uid, allowAll); err == nil || errors.Is(err, ErrStocktakeClosed) {
+	if err := e.svc.BookStocktakeChecked(ctx, uuid.NewString(), e.uid, allowAll, noConfirm); err == nil || errors.Is(err, ErrStocktakeClosed) {
 		t.Errorf("unbekannte Inventur: %v", err)
 	}
 }
@@ -246,7 +250,7 @@ func TestStocktakeCountWaitsForBooking(t *testing.T) {
 		case <-time.After(500 * time.Millisecond):
 		}
 		return nil
-	})
+	}, noConfirm)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -264,8 +268,8 @@ func TestStocktakeCountClosed(t *testing.T) {
 	ctx := context.Background()
 	e.put(t, e.part, e.n1, 5)
 	closers := map[string]func(string) error{
-		"gebucht":     func(sid string) error { return e.svc.BookStocktakeChecked(ctx, sid, e.uid, allowAll) },
-		"abgebrochen": func(sid string) error { return e.svc.CancelStocktake(ctx, sid, e.uid) },
+		"gebucht":     func(sid string) error { return e.svc.BookStocktakeChecked(ctx, sid, e.uid, allowAll, noConfirm) },
+		"abgebrochen": func(sid string) error { return e.svc.CancelStocktake(ctx, sid, e.uid, "nur zum Testen angelegt", allowCancel) },
 	}
 	for name, end := range closers {
 		sid, items := e.stocktake(t, e.n1, e.n1)
@@ -285,10 +289,10 @@ func TestStocktakeCountClosed(t *testing.T) {
 		if got := e.items(t, sid)[0]; got.CountedQty == nil || *got.CountedQty != 5 {
 			t.Errorf("%s: Zeile geändert: %+v", name, got)
 		}
-		if err := e.svc.CancelStocktake(ctx, sid, e.uid); !errors.Is(err, ErrStocktakeClosed) {
+		if err := e.svc.CancelStocktake(ctx, sid, e.uid, "nur zum Testen angelegt", allowCancel); !errors.Is(err, ErrStocktakeClosed) {
 			t.Errorf("%s, abbrechen: %v", name, err)
 		}
-		if err := e.svc.BookStocktakeChecked(ctx, sid, e.uid, allowAll); !errors.Is(err, ErrStocktakeClosed) {
+		if err := e.svc.BookStocktakeChecked(ctx, sid, e.uid, allowAll, noConfirm); !errors.Is(err, ErrStocktakeClosed) {
 			t.Errorf("%s, buchen: %v", name, err)
 		}
 	}
@@ -359,7 +363,7 @@ func TestStocktakeCountAssign(t *testing.T) {
 		itemOf(t, e.items(t, sid), p, e.n2)
 	}
 	// dasselbe Teil steht am Ort schon
-	extra, err := e.svc.AddStocktakeItem(ctx, sid, e.n2, p2)
+	extra, err := e.svc.AddStocktakeItem(ctx, sid, e.n2, p2, e.uid)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -369,7 +373,7 @@ func TestStocktakeCountAssign(t *testing.T) {
 	if err := e.count(sid, CountItemInput{ItemID: extra.ID, CountedQty: fp(0)}); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.svc.BookStocktakeChecked(ctx, sid, e.uid, allowAll); err != nil {
+	if err := e.svc.BookStocktakeChecked(ctx, sid, e.uid, allowAll, noConfirm); err != nil {
 		t.Fatal(err)
 	}
 	e.wantStock(t, "zugeordnet", p3, e.n2, 2)
@@ -429,7 +433,7 @@ func TestStocktakeAddItemWaitsForBooking(t *testing.T) {
 		t.Fatal(err)
 	}
 	res := make(chan error, 1)
-	go func() { _, err := e.svc.AddStocktakeItem(ctx, sid, e.n1, min(e.part, p2)); res <- err }()
+	go func() { _, err := e.svc.AddStocktakeItem(ctx, sid, e.n1, min(e.part, p2), e.uid); res <- err }()
 	e.blockedBy(t, tx)
 	if err := lockPart(ctx, tx, max(e.part, p2)); err != nil {
 		t.Errorf("Buchung: %v", err)
@@ -448,7 +452,7 @@ func TestStocktakeCountSeenPart(t *testing.T) {
 	e.put(t, e.part, e.n1, 5)
 	sid, items := e.stocktake(t, e.n1, e.n2)
 	row, empty := itemOf(t, items, e.part, e.n1), itemOf(t, items, "", e.n2)
-	if it, err := e.svc.AddStocktakeItem(ctx, sid, e.n2, p2); err != nil || it.ID != empty.ID {
+	if it, err := e.svc.AddStocktakeItem(ctx, sid, e.n2, p2, e.uid); err != nil || it.ID != empty.ID {
 		t.Fatalf("ergänzen am leeren Platz: %+v %v", it, err)
 	}
 	none, up, other := "", strings.ToUpper(e.part), e.part
@@ -507,7 +511,7 @@ func TestStocktakeBookQtyWithoutPart(t *testing.T) {
 		}
 	}
 	count(4, nil)
-	err := e.svc.BookStocktakeChecked(ctx, sid, e.uid, allowAll)
+	err := e.svc.BookStocktakeChecked(ctx, sid, e.uid, allowAll, noConfirm)
 	want := "am Lagerort " + empty.StorageName + " wurde eine Menge ohne Ersatzteil gezählt – bitte ein Teil zuordnen oder 0 eintragen"
 	var se *StocktakeError
 	if !errors.As(err, &se) || se.Status != 400 || err.Error() != want {
@@ -517,7 +521,7 @@ func TestStocktakeBookQtyWithoutPart(t *testing.T) {
 	e.wantStock(t, "Menge ohne Teil", e.part, e.n1, 5)
 	// 0 eingetragen: geht
 	count(0, nil)
-	if err := e.svc.BookStocktakeChecked(ctx, sid, e.uid, allowAll); err != nil {
+	if err := e.svc.BookStocktakeChecked(ctx, sid, e.uid, allowAll, noConfirm); err != nil {
 		t.Errorf("leerer Platz mit 0: %v", err)
 	}
 	e.wantStock(t, "gebucht", e.part, e.n1, 3)
@@ -530,7 +534,7 @@ func TestStocktakeAddItem(t *testing.T) {
 	p3, _ := e.addPart(t, "INVC")
 	e.put(t, e.part, e.n1, 5)
 	sid, _ := e.stocktake(t, e.n1, e.n1)
-	it, err := e.svc.AddStocktakeItem(ctx, sid, strings.ToUpper(e.n1), p2)
+	it, err := e.svc.AddStocktakeItem(ctx, sid, strings.ToUpper(e.n1), p2, e.uid)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -548,7 +552,7 @@ func TestStocktakeAddItem(t *testing.T) {
 		"unbekanntes Teil":   {e.n1, uuid.NewString(), "Ersatzteil nicht gefunden"},
 		"Teil keine Kennung": {e.n1, "teil", "Ersatzteil nicht gefunden"},
 	} {
-		if _, err := e.svc.AddStocktakeItem(ctx, sid, c[0], c[1]); err == nil || !strings.Contains(err.Error(), c[2]) {
+		if _, err := e.svc.AddStocktakeItem(ctx, sid, c[0], c[1], e.uid); err == nil || !strings.Contains(err.Error(), c[2]) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -561,12 +565,12 @@ func TestStocktakeAddItem(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := e.svc.BookStocktakeChecked(ctx, sid, e.uid, allowAll); err != nil {
+	if err := e.svc.BookStocktakeChecked(ctx, sid, e.uid, allowAll, noConfirm); err != nil {
 		t.Fatal(err)
 	}
 	e.wantStock(t, "Soll-Teil", e.part, e.n1, 7)
 	e.wantStock(t, "ergänzt", p2, e.n1, 2)
-	if _, err := e.svc.AddStocktakeItem(ctx, sid, e.n1, p3); !errors.Is(err, ErrStocktakeClosed) {
+	if _, err := e.svc.AddStocktakeItem(ctx, sid, e.n1, p3, e.uid); !errors.Is(err, ErrStocktakeClosed) {
 		t.Errorf("nach dem Buchen: %v", err)
 	}
 }
@@ -581,14 +585,14 @@ func TestStocktakeAddItemEmptyPlace(t *testing.T) {
 	if len(items) != 1 || items[0].PartID != nil {
 		t.Fatalf("leerer Platz: %+v", items)
 	}
-	it, err := e.svc.AddStocktakeItem(ctx, sid, e.n1, e.part)
+	it, err := e.svc.AddStocktakeItem(ctx, sid, e.n1, e.part, e.uid)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if it.ID != items[0].ID || len(e.items(t, sid)) != 1 {
 		t.Errorf("leerer Platz nicht übernommen: %+v", it)
 	}
-	if it, err = e.svc.AddStocktakeItem(ctx, sid, e.n1, p2); err != nil || len(e.items(t, sid)) != 2 || it.ID == items[0].ID {
+	if it, err = e.svc.AddStocktakeItem(ctx, sid, e.n1, p2, e.uid); err != nil || len(e.items(t, sid)) != 2 || it.ID == items[0].ID {
 		t.Errorf("zweites Teil am Platz: %+v %v", it, err)
 	}
 }
@@ -598,12 +602,12 @@ func TestStocktakeClosedBy(t *testing.T) {
 	e := newLockEnv(t)
 	ctx := context.Background()
 	for want, end := range map[StocktakeStatus]func(sid string) error{
-		StocktakeCancelled: func(sid string) error { return e.svc.CancelStocktake(ctx, sid, e.uid) },
+		StocktakeCancelled: func(sid string) error { return e.svc.CancelStocktake(ctx, sid, e.uid, "nur zum Testen angelegt", allowCancel) },
 		StocktakeBooked: func(sid string) error {
 			if err := e.count(sid, CountItemInput{ItemID: e.items(t, sid)[0].ID, CountedQty: fp(0)}); err != nil {
 				return err
 			}
-			return e.svc.BookStocktakeChecked(ctx, sid, e.uid, allowAll)
+			return e.svc.BookStocktakeChecked(ctx, sid, e.uid, allowAll, noConfirm)
 		},
 	} {
 		sid, _ := e.stocktake(t, e.n1, e.n1)
@@ -630,7 +634,7 @@ func TestStocktakeInnerNodes(t *testing.T) {
 		}
 		t.Cleanup(func() {
 			bg := context.Background()
-			_, _ = e.pool.Exec(bg, `DELETE FROM stock_movements WHERE storage_node_id = $1::uuid`, id)
+			_ = testdb.PurgeStock(bg, e.pool, testdb.Scope{Nodes: []string{id}})
 			_, _ = e.pool.Exec(bg, `DELETE FROM spare_part_stock WHERE storage_node_id = $1::uuid`, id)
 			_, _ = e.pool.Exec(bg, `DELETE FROM storage_nodes WHERE id = $1::uuid`, id)
 		})
@@ -682,7 +686,7 @@ func TestStocktakeInnerNodes(t *testing.T) {
 			t.Errorf("%s: zweite Inventur %v", c.name, err)
 		}
 		if c.from == e.n1 {
-			if err := e.svc.CancelStocktake(ctx, sid, e.uid); err != nil {
+			if err := e.svc.CancelStocktake(ctx, sid, e.uid, "nur zum Testen angelegt", allowCancel); err != nil {
 				t.Fatal(err)
 			}
 			continue
@@ -694,7 +698,7 @@ func TestStocktakeInnerNodes(t *testing.T) {
 		if err := e.count(sid, in...); err != nil {
 			t.Fatal(err)
 		}
-		if err := e.svc.BookStocktakeChecked(ctx, sid, e.uid, allowAll); err != nil {
+		if err := e.svc.BookStocktakeChecked(ctx, sid, e.uid, allowAll, noConfirm); err != nil {
 			t.Fatal(err)
 		}
 		e.wantStock(t, "gewählter Ort", e.part, e.parent, 3)
@@ -815,7 +819,7 @@ func TestStocktakeCreateChecked(t *testing.T) {
 		}
 		if n := e.num(t, `SELECT COUNT(*)::float8 FROM inventory_sessions WHERE created_by = $1::uuid`, e.uid); n != 0 {
 			t.Errorf("%s: trotzdem angelegt", c.name)
-			_, _ = e.pool.Exec(ctx, `DELETE FROM inventory_sessions WHERE created_by = $1::uuid`, e.uid)
+			_ = testdb.PurgeStock(ctx, e.pool, testdb.Scope{SessionsBy: e.uid})
 		}
 		if _, err := e.pool.Exec(ctx, c.undo, e.n1, e.n2, e.parent); err != nil {
 			t.Fatal(err)

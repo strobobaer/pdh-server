@@ -72,6 +72,39 @@ func Fit(data []byte, maxEdge, maxBytes int) (out []byte, mediaType string, chan
 	return data, mt, false, nil // nicht erreichbar
 }
 
+// Upright liefert das Bild immer als neues JPEG: aufrecht nach den EXIF-Daten, Durchsichtiges auf
+// Weiß, die lange Seite höchstens maxEdge Pixel. size: Breite und Höhe des Ergebnisses.
+func Upright(data []byte, maxEdge int) (out []byte, size image.Point, err error) {
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return nil, size, ErrUnsupported
+	}
+	if cfg.Width*cfg.Height > maxPixels {
+		return nil, size, errors.New("Bild hat zu viele Pixel")
+	}
+	src, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, size, ErrUnsupported
+	}
+	w, h := cfg.Width, cfg.Height
+	if long := max(w, h); long > maxEdge {
+		w, h = max(1, w*maxEdge/long), max(1, h*maxEdge/long)
+	}
+	dst := image.NewRGBA(image.Rect(0, 0, w, h))
+	draw.Draw(dst, dst.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
+	draw.CatmullRom.Scale(dst, dst.Bounds(), src, src.Bounds(), draw.Over, nil)
+	orient := 1
+	if format == "jpeg" {
+		orient = exifOrientation(data)
+	}
+	img := orientImage(dst, orient)
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 90}); err != nil {
+		return nil, size, err
+	}
+	return buf.Bytes(), img.Bounds().Size(), nil
+}
+
 // exifOrientation liest den Orientation-Tag (0x0112) aus dem APP1-Block; 1 = normal.
 func exifOrientation(b []byte) int {
 	if len(b) < 4 || b[0] != 0xFF || b[1] != 0xD8 {

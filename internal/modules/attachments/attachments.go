@@ -28,9 +28,9 @@ const UploadDir = "uploads"
 
 // Mirrored: wird ein Anhang dieser Art auch nach Nextcloud gespiegelt? Nicht die Dokumente und
 // Nachweise der Einträge einer Anlage (Cybersecurity, Pflichtenhefte): Sie gibt nur der geprüfte
-// Weg an der Anlage heraus, in Nextcloud gälten andere Rechte.
+// Weg an der Anlage heraus, in Nextcloud gälten andere Rechte. Ebenso die Unterlagen der Inventur.
 func Mirrored(refType string) bool {
-	return refType != "obligation" && refType != "obligation_log" && refType != "gauge_calibration" && refType != "lab_order"
+	return refType != "obligation" && refType != "obligation_log" && refType != "gauge_calibration" && refType != "lab_order" && refType != "stocktake"
 }
 
 type Attachment struct {
@@ -162,7 +162,7 @@ func (r *Repository) Delete(ctx context.Context, id, userID string) (*Attachment
 	a := &Attachment{}
 	err := r.db.QueryRow(ctx, `
 		DELETE FROM attachments
-		WHERE id=$1 AND created_by=$2
+		WHERE id=$1 AND created_by=$2 AND COALESCE(doc_kind, '') NOT LIKE 'stocktake\_%'
 		RETURNING id, ref_type, ref_id, filename, filepath, mimetype, size_bytes, COALESCE(caption,''), created_by, created_at`, id, userID).
 		Scan(&a.ID, &a.RefType, &a.RefID, &a.Filename, &a.Filepath, &a.Mimetype, &a.SizeBytes, &a.Caption, &a.CreatedBy, &a.CreatedAt)
 	if err == nil {
@@ -400,7 +400,15 @@ func (s *Service) List(ctx context.Context, refType, refID string) ([]*Attachmen
 	return s.repo.List(ctx, refType, refID)
 }
 
+// ErrStocktakeProof: Nachweise einer Inventur (Foto, Protokoll, doc_kind stocktake_…) bleiben
+// erhalten – sie gehören zum Nachweis der Inventur und werden nicht gelöscht (FE-11).
+var ErrStocktakeProof = errors.New("Dieser Anhang gehört zum Nachweis einer Inventur und kann nicht gelöscht werden.")
+
 func (s *Service) Delete(ctx context.Context, id, userID string) error {
+	var proof bool
+	if err := s.repo.db.QueryRow(ctx, `SELECT COALESCE(doc_kind, '') LIKE 'stocktake\_%' FROM attachments WHERE id = $1`, id).Scan(&proof); err == nil && proof {
+		return ErrStocktakeProof
+	}
 	a, err := s.repo.Delete(ctx, id, userID)
 	if err != nil {
 		log.Warn().Err(err).Str("attachment_id", id).Str("user_id", userID).Msg("attachment löschen: datensatz nicht gefunden oder nicht erlaubt")
@@ -525,7 +533,10 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
-	h.svc.Delete(r.Context(), chi.URLParam(r, "id"), userID)
+	if err := h.svc.Delete(r.Context(), chi.URLParam(r, "id"), userID); errors.Is(err, ErrStocktakeProof) {
+		response.Error(w, http.StatusConflict, err.Error())
+		return
+	}
 	response.JSON(w, 200, map[string]string{"status": "gelöscht"})
 }
 

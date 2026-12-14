@@ -40,6 +40,7 @@
       <div class="card-title"><span><i class="ti ti-info-circle"></i> Stammdaten</span></div>
       <div class="rec-f"><div class="rec-l">Typ</div><div class="rec-v">{{.TypeLabel}}</div></div>
       <div class="rec-f"><div class="rec-l">{{t "Abteilung"}}</div><div class="rec-v">{{if .DeptEff}}{{.DeptName}} ({{if .DeptOwn}}{{t "eigene"}}{{else}}{{t "geerbt"}}{{end}}){{else}}{{t "keine – sichtbar für alle mit Lager-Recht"}}{{end}}</div></div>
+      {{if .LastCounted}}<div class="rec-f"><div class="rec-l">{{t "Zuletzt gezählt"}}</div><div class="rec-v">{{.LastCounted}}</div></div>{{end}}
       {{if .Location}}<div class="rec-f"><div class="rec-l">Standort</div><div class="rec-v">{{.Location}}</div></div>{{end}}
       {{if .Capacity}}<div class="rec-f"><div class="rec-l">Kapazität</div><div class="rec-v">{{.Capacity}}</div></div>{{end}}
       <div class="rec-f"><div class="rec-l">Beschreibung</div><div class="rec-v">{{if .Description}}{{.Description}}{{else}}—{{end}}</div></div>

@@ -584,16 +584,21 @@ func (h *Handler) restoreDatabase(ctx context.Context, zr *zip.Reader, man *back
 			return nil, fmt.Errorf("fremdschlüssel %s: %w", f.name, err)
 		}
 	}
-	// 2. Trigger (z. B. Aenderungshinweise) waehrend des Ladens aus
+	// 2. Trigger (z. B. Aenderungshinweise) waehrend des Ladens aus; die Festschreibung des
+	//    Lagerbuchs bleibt aus, bis alles geladen und nachgezogen ist (restore_ledger.go)
+	extra, err := ledgerBeforeLoad(ctx, tx, have, tables, man.SchemaVersion)
+	if err != nil {
+		return nil, fmt.Errorf("lagerbuch: %w", err)
+	}
 	for _, t := range tables {
 		if _, err := tx.Exec(ctx, fmt.Sprintf(`ALTER TABLE %s DISABLE TRIGGER USER`, pgx.Identifier{t}.Sanitize())); err != nil {
 			return nil, err
 		}
 	}
 	// 3. Leeren und laden
-	quoted := make([]string, len(tables))
-	for i, t := range tables {
-		quoted[i] = pgx.Identifier{t}.Sanitize()
+	var quoted []string
+	for _, t := range append(slices.Clone(tables), extra...) {
+		quoted = append(quoted, pgx.Identifier{t}.Sanitize())
 	}
 	if _, err := tx.Exec(ctx, `TRUNCATE `+strings.Join(quoted, ", ")); err != nil {
 		return nil, err
@@ -605,6 +610,9 @@ func (h *Handler) restoreDatabase(ctx context.Context, zr *zip.Reader, man *back
 			return nil, fmt.Errorf("%s: %w", t, err)
 		}
 		total += n
+	}
+	if err := ledgerAfterLoad(ctx, tx, tables); err != nil {
+		return nil, fmt.Errorf("lagerbuch: %w", err)
 	}
 	// 4. Sequenzen
 	for name, v := range man.Sequences {
@@ -626,6 +634,9 @@ func (h *Handler) restoreDatabase(ctx context.Context, zr *zip.Reader, man *back
 		if _, err := tx.Exec(ctx, fmt.Sprintf(`ALTER TABLE %s ENABLE TRIGGER USER`, pgx.Identifier{t}.Sanitize())); err != nil {
 			return nil, err
 		}
+	}
+	if err := setFrozenTriggers(ctx, tx, false); err != nil { // ENABLE TRIGGER USER schaltet sie mit ein
+		return nil, err
 	}
 	// 5. Aeltere Sicherung: neuere Migrationen erneut anwenden (Rechte,
 	//    Standardwerte, Systembenutzer ...). Alle Migrationen sind idempotent.
@@ -654,6 +665,14 @@ func (h *Handler) restoreDatabase(ctx context.Context, zr *zip.Reader, man *back
 		}
 		notes = append(notes, "Als Testkopie: Server-Einstellungen behalten; Abgleich, Verbindungen, Push, Webhooks, Netzlaufwerke, Netz- und Gerätezugänge ausgeschaltet; E-Mail-Versand gesperrt")
 	}
+	if err := setFrozenTriggers(ctx, tx, true); err != nil {
+		return nil, err
+	}
+	sealNote, err := ledgerRestoreEvent(ctx, tx, man)
+	if err != nil {
+		return nil, fmt.Errorf("lagerbuch: %w", err)
+	}
+	notes = append(notes, sealNote)
 	if _, err := tx.Exec(ctx, `DELETE FROM record_change_queue`); err != nil {
 		return nil, err
 	}

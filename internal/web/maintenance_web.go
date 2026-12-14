@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/modules/maintenance"
+	"pdh/pkg/database"
 )
 
 // Wartung (v2): Seiten der Weboberflaeche.
@@ -885,6 +887,11 @@ func deptsWithin(inner, outer []string) bool {
 
 func (h *Handler) MaintenanceTaskDeleteWeb(w http.ResponseWriter, r *http.Request) {
 	if err := h.maint.DeleteTask(r.Context(), chi.URLParam(r, "id")); err != nil {
+		var ai *database.ArchivedInstead
+		if errors.As(err, &ai) { // Lagerbuchungen: verworfen und archiviert statt gelöscht (kein Fehler)
+			http.Redirect(w, r, "/maintenance?msg="+url.QueryEscape(ai.Error()), http.StatusFound)
+			return
+		}
 		http.Error(w, err.Error(), refusedCode(err, http.StatusInternalServerError))
 		return
 	}

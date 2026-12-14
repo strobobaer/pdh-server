@@ -237,8 +237,10 @@ func TestDoneTintEverywhere(t *testing.T) {
 		t.Errorf("Board „Erledigt“ ohne is-done:\n%s", html)
 	}
 	css := sourceText(t, "../../web/static/ui/pdh.css")
-	if !strings.Contains(css, "var(--done-tint, var(--ok-soft))") || !strings.Contains(css, ".is-done") {
-		t.Error("pdh.css: Klasse .is-done mit var(--done-tint, var(--ok-soft)) fehlt")
+	// Gleichlautend mit feature/stillstand-liste (Ton --done-tint setzt dort die Einstellung).
+	const tint = "var(--done-tint,var(--ok-soft,color-mix(in srgb,var(--green) 14%,transparent)))"
+	if !strings.Contains(css, tint) || !strings.Contains(css, ".is-done") {
+		t.Errorf("pdh.css: Klasse .is-done mit %s fehlt", tint)
 	}
 	for _, file := range []string{"../../web/static/ui/pdh.css", "../../web/static/ui/tokens.css"} {
 		if strings.Contains(sourceText(t, file), "--done-tint:") {

@@ -176,7 +176,7 @@ function waToggleGroup(btn){
 {{define "wa-items"}}
 {{$a := .}}{{$k := .Kind}}
 {{template "wa-grp-script"}}
-<div class="wa-split">
+<div class="wa-split{{if and (not .TreeMode) (not .InfraTree)}} wa-notree{{end}}">
 {{if not .TreeMode}}{{if .InfraTree}}<aside class="wa-tree" aria-label="Anlagen">
   <div class="wa-tree-head"><i class="ti ti-building-factory-2"></i> Anlagen</div>
   <a class="wa-tree-row{{if not .Infra}} on{{end}}" href="{{.AllURL}}"><i class="ti ti-list"></i> <span class="n">Alle Anlagen</span></a>
@@ -432,6 +432,10 @@ a.wa-grp-n:hover{color:var(--accent);border-color:var(--accent)}
 @media (max-width:600px){.wa-sel{min-width:32px;min-height:32px}.wa-sel input{width:22px;height:22px}.wa-bulk .form-input{max-width:none;flex:1 1 100%}}
 .wa-done-col{opacity:.85}.wa-peek{display:none}
 @media (min-width:1400px){.wa-split{grid-template-columns:230px minmax(0,1fr) 340px}.wa-peek{display:block;position:sticky;top:8px;border:1px solid var(--border);border-radius:12px;background:var(--bg2);padding:14px}}
+/* Ohne Anlagenbaum (kein Vorgang mit Anlage) bekommt die Liste die ganze Breite, nicht die Baumspalte. */
+.wa-split.wa-notree{grid-template-columns:minmax(0,1fr)}
+/* Die Vorschau steht im HTML vor der Liste: ohne order bekäme sie die breite Mitte und die Liste nur 340 px. */
+@media (min-width:1400px){.wa-split>.wa-peek{order:2}.wa-split.wa-notree{grid-template-columns:minmax(0,1fr) 340px}}
 .wa-peek-empty{font-size:12.5px;color:var(--muted);display:flex;gap:8px;align-items:flex-start}
 .wa-peek-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .wa-peek-kind{font-size:11px;text-transform:uppercase;letter-spacing:.7px;color:var(--muted)}

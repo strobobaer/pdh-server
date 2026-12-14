@@ -1308,6 +1308,13 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Speichern</b>. Rechts zeigt die Vorschau Briefkopf und Mail-Fußzeile.</li>
     </ol>
   </div>
+  <div class="hb-howto" id="hb-geschaeftsjahr"><b><i class="ti ti-calendar-event"></i> So geht's: Beginn des Geschäftsjahrs festlegen</b>
+    <ol class="hb-steps">
+      <li>Im Reiter <b>Firma</b> zur Gruppe <b>Geschäftsjahr</b> gehen. Sie zeigt den Beginn und das laufende Jahr.</li>
+      <li><b>Tag</b> (1 bis 28), <b>Monat</b> und <b>Gilt ab (Jahr)</b> wählen.</li>
+      <li><b>Geschäftsjahr speichern</b>.</li>
+    </ol>
+    <p>Ohne Eingabe beginnt das Geschäftsjahr am 01.01. Die Änderung gilt nie rückwirkend; die Zeit bis zum neuen Beginn ist ein Rumpfgeschäftsjahr. Das Geschäftsjahr steht in der Inventurnummer. Steuerlich ist die Umstellung auf ein abweichendes Wirtschaftsjahr nur im Einvernehmen mit dem Finanzamt wirksam (<a href="/rechtsquellen#q-estg-4a">§4a Abs. 1 Satz 2 Nr. 2 EStG</a>).</p></div>
   <h3>Wo die Angaben erscheinen</h3>
   <ul>
     <li><b>Mails des PDH</b> – Absender ist der Firmenname (außer in den Server-Einstellungen ist beim Absender schon ein eigener Name eingetragen; beim Versand über Microsoft 365 bestimmt das Postfach den Namen). Darunter steht eine Fußzeile mit Ansprechpartner, Anschrift und Pflichtangaben.</li>
@@ -1799,6 +1806,12 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Nicht abgeholte Reservierungen <b>verfallen</b> von selbst, wenn der Abholtag länger als die eingestellte Zahl Tage zurückliegt (Vorgabe 7; einstellbar unter <b>Ausgabestellen</b> › Reservierungen, 1 bis 90).</li>
     </ol></div>
   <p><b>Bestand</b> zeigt, was an der Ausgabestelle liegt, bucht Zu- und Abgang ohne Person (Wareneingang, Bruch) und listet, wer noch etwas hat. Die <b>Auswertung</b> zeigt alle Ausgaben und Rückgaben eines Zeitraums mit Kosten und lässt sich als CSV laden.</p>
+  <div class="hb-howto" id="bm-berichtigen"><b><i class="ti ti-edit"></i> So berichtigst oder stornierst du eine Ausgabe</b>
+    <ol class="hb-steps">
+      <li><b>Falsche Person, Kostenstelle oder Anlage:</b> Reiter <b>Auswertung</b>, an der Zeile <b>Berichtigen</b>. Richtig wählen, <b>Grund</b> eintragen, speichern.</li>
+      <li><b>Falsche Menge oder falsches Teil:</b> Die Buchung unter <a href="#lager-storno">Lagerbewegungen stornieren</a> und neu ausgeben.</li>
+    </ol>
+    <p>Berichtigen verlangt „Bestandskorrekturen und sonstige Buchungen“ am Lagerort der Buchung, Stornieren das eigene Storno-Recht. Berichtigen geht nicht an einem Terminal. Die Auswertung zeigt bei berichtigten Zeilen den früheren Stand und den Grund, stornierte Zeilen durchgestrichen. Ändern oder löschen lässt sich eine gebuchte Ausgabe nicht.</p></div>
   <div class="hb-howto"><b><i class="ti ti-building-warehouse"></i> So legst du eine Ausgabestelle fest</b>
     <ol class="hb-steps">
       <li>Reiter <b>Ausgabestellen</b> (nur mit dem Recht <b>Betriebsmittelausgabe verwalten</b>): beim Lagerort <b>Als Ausgabestelle festlegen</b>. Eine Ausgabestelle ist immer ein <b>Lagerort</b> – ein Regal, Fach oder Platz geht nicht (PDH weist es ab, auch beim Terminal-Lager).</li>
@@ -1908,21 +1921,46 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol>
     <p>Du brauchst das Recht „Ersatzteile ein-/ausbuchen und reservieren“ in der Abteilung <b>beider</b> Lagerorte (Ort ohne Abteilung: Abteilung der Anlage des Teils). Zur Wahl stehen nur Orte, an denen du buchen darfst. Steht ein Lagerort auf der Zählliste einer offenen <a href="#inventur">Inventur</a>, lässt sich dort nicht umbuchen. In den <b>Lagerbewegungen</b> stehen beide Seiten unter <b>Umlagerung</b>. Am Terminal gelten der Schalter und die Karte wie bei <b>Material buchen</b>; die Seite steht dort im Menü unter Material. Kommt nach dem Umbuchen keine Antwort, gehst du vor wie bei <a href="#material-buchen">Material buchen</a> beschrieben.</p></div>
   <h3 id="inventur"><i class="ti ti-list-check"></i> Inventur</h3>
-  <p>Mit der <b>Inventur</b> (Bereich Material oder im Menüband des Lagers in der Gruppe <b>Buchen</b>) zählst du den Bestand eines Lagerorts samt allen Unterorten. Solange sie offen ist, kann an den Lagerorten der Zählliste niemand buchen oder umbuchen. Erst beim <b>Buchen</b> der Inventur ändert PDH den Bestand.</p>
+  <p>Mit der <b>Inventur</b> (Bereich Material oder im Menüband des Lagers in der Gruppe <b>Buchen</b>) zählst du den Bestand eines Lagerorts samt allen Unterorten. Solange sie offen ist, kann im ganzen Bereich niemand buchen oder umbuchen. Erst beim <b>Buchen</b> der Inventur ändert PDH den Bestand. Was die Inventur nachweist und was dafür gilt, steht unter <a href="#inventur-verfahren">Inventur – Verfahrensdokumentation</a>.</p>
   {{template "hb-fig-stocktake"}}
   <div class="hb-howto"><b><i class="ti ti-list-check"></i> So machst du eine Inventur</b>
     <ol class="hb-steps">
-      <li><b>Anlegen:</b> Unter <b>Neue Inventur</b> den Lagerort wählen, dann <b>Zählliste anlegen</b>. Die Liste zeigt je Lagerort die Teile mit dem <b>Soll</b> und eine Zeile „kein Teil“ für jeden leeren Platz. Bestand, der direkt an einem Ort mit Unterorten liegt (z. B. am Regal selbst), steht als eigener Abschnitt mit in der Liste.</li>
-      <li><b>Zählen:</b> Je Zeile die gezählte Menge unter <b>Ist</b> eintragen, am leeren Platz <b>0</b>. <b>Reservierte Teile nicht mitzählen</b> – sie sind schon abgebucht und stehen nicht im Soll; wie viele es am Lagerort sind, steht unter dem Soll („reserviert: 2“). Mit Enter geht es zur nächsten Zeile. Die <b>Differenz</b> steht daneben. Mit dem Scanner: Etikett, Teilenummer oder EAN ins Suchfeld scannen. PDH springt auf die Zeile; nach der Menge führt Enter zurück ins Suchfeld. Trägt das Etikett einen Lagerort, der nicht zu dieser Inventur gehört, hält PDH an. Liegt das Teil wirklich hier, gib die Teilenummer ein. Bei langen Listen oben einen Lagerort wählen oder <b>Nur noch nicht gezählte</b> ankreuzen.</li>
+      <li><b>Anlegen:</b> Unter <b>Neue Inventur</b> den Lagerort wählen, dann <b>Zählliste anlegen</b>. Die Inventur bekommt sofort eine <b>Nummer</b> (z. B. INV-2026-0007). Die Liste zeigt je Lagerort die Teile mit dem <b>Soll</b> und eine Zeile „kein Teil“ für jeden leeren Platz. Bestand, der direkt an einem Ort mit Unterorten liegt (z. B. am Regal selbst), steht als eigener Abschnitt mit in der Liste.</li>
+      <li><b>Zählen:</b> Je Zeile die gezählte Menge unter <b>Ist</b> eintragen, am leeren Platz <b>0</b>. <b>Reservierte Teile nicht mitzählen</b> – sie sind schon abgebucht und stehen nicht im Soll; wie viele es am Lagerort sind, steht unter dem Soll („reserviert: 2“). Mit Enter geht es zur nächsten Zeile. Die <b>Differenz</b> steht daneben. Jede Eingabe bleibt im <b>Verlauf</b> der Zeile erhalten (Menge, Person, Uhrzeit) – auch die, die später geändert wurde. Mit dem Scanner: Etikett, Teilenummer oder EAN ins Suchfeld scannen. PDH springt auf die Zeile; nach der Menge führt Enter zurück ins Suchfeld. Trägt das Etikett einen Lagerort, der nicht zu dieser Inventur gehört, hält PDH an. Liegt das Teil wirklich hier, gib die Teilenummer ein. Bei langen Listen oben einen Lagerort wählen oder <b>Nur noch nicht gezählte</b> ankreuzen.</li>
       <li><b>Teil gefunden, das nicht in der Liste steht:</b> Teil scannen oder suchen und <b>Teil ergänzen</b> antippen. An einem leeren Platz geht es auch über <b>Teil zuordnen</b>. Eine Menge ohne Teil ist rot markiert und lässt sich nicht buchen.</li>
       <li><b>Speichern:</b> Farbig hinterlegte Zeilen sind noch nicht gespeichert, ihre Zahl steht am Knopf. Wer die Seite so verlässt, wird gefragt. Du kannst jederzeit speichern und später weiterzählen. Beginnt eine Meldung mit „Gespeichert.“, ist deine Zählung sicher, auch wenn sich die Liste nicht auffrischen ließ oder jemand die Inventur inzwischen abgeschlossen hat.</li>
       <li><b>Zu zweit zählen:</b> Die zweite Person öffnet dieselbe Inventur unter <b>Offene Inventuren</b>. Gespeichert werden nur die eigenen geänderten Zeilen; danach siehst du auch, was die anderen gezählt haben, mit Name und Uhrzeit. Hat jemand an derselben Zeile inzwischen etwas anderes gezählt oder ein anderes Teil zugeordnet, speichert PDH nichts und nennt die Zeile, den Wert und die Person. <b>Zählliste neu laden</b> holt den neuen Stand: Deine Eingaben bleiben stehen, der andere Wert steht daneben. <b>Speichern</b> ersetzt ihn durch deinen; willst du den anderen behalten, trage ihn ein.</li>
-      <li><b>Buchen:</b> Sind alle Zeilen gezählt, bucht <b>Buchen</b> alle Differenzen auf einmal und schließt die Inventur. PDH speichert vorher offene Eingaben und fragt nach. Tippst du währenddessen weiter oder steht an einer Zeile inzwischen ein anderes Teil, bucht PDH nicht und nennt die Zeile – dann prüfen und noch einmal <b>Buchen</b>. Antwortet der Server beim Buchen nicht, ist offen, ob gebucht wurde: <b>Stand ansehen</b> lädt die Inventur neu. Danach steht oben in der Inventur, wer sie wann gebucht hat; die Korrekturen findest du in den <b>Lagerbewegungen</b> unter <b>Inventur</b>.</li>
+      <li><b>Bestätigen:</b> Jede Person, die gezählt hat, tippt <b>Meine Zählung bestätigen</b> und bestätigt, dass sie die eingetragenen Mengen selbst gezählt hat. Ändert sie danach etwas, muss sie neu bestätigen.</li>
+      <li><b>Buchen:</b> Sind alle Zeilen gezählt, bucht <b>Buchen</b> alle Differenzen auf einmal und schließt die Inventur. Fehlt noch eine Bestätigung, nennt PDH die Personen und fragt nach einem <b>Grund</b> (mindestens 10 Zeichen). Er steht im Verlauf und im Protokoll. PDH speichert vorher offene Eingaben und fragt nach. Tippst du währenddessen weiter oder steht an einer Zeile inzwischen ein anderes Teil, bucht PDH nicht und nennt die Zeile – dann prüfen und noch einmal <b>Buchen</b>. Antwortet der Server beim Buchen nicht, ist offen, ob gebucht wurde: <b>Stand ansehen</b> lädt die Inventur neu. Danach steht oben in der Inventur, wer sie wann gebucht hat; die Korrekturen findest du in den <b>Lagerbewegungen</b> unter <b>Inventur</b>.</li>
     </ol>
-    <p><b>Abbrechen</b> beendet eine Inventur, ohne etwas zu buchen. Die Lagerorte sind dann wieder frei.</p>
-    <p><b>Solange die Inventur läuft</b>, geht auch reserviertes Material nicht an diese Lagerorte zurück (<a href="#reservation">Reservierung</a>), und die Lagerorte lassen sich nicht löschen. Vorgänge normal abschließen kannst du weiter.</p>
-    <p><b>Rechte:</b> Anlegen, zählen und abbrechen darfst du mit dem Recht „Ersatzteile ein-/ausbuchen und reservieren“ in der Abteilung jedes Lagerorts der Inventur. Zum <b>Buchen</b> brauchst du zusätzlich „Bestandskorrekturen und sonstige Buchungen“ – ohne das Recht ist die Taste grau und nennt den Grund. Zur Wahl stehen nur Lagerorte, an denen du samt allen Unterorten buchen darfst. Am Anlagenterminal gibt es keine Inventur. Liegt an einem Lagerort ohne Abteilung ein Teil einer anderen Abteilung, steht es als „Ersatzteil einer anderen Abteilung“ in der Liste; zählen kannst du es trotzdem, auch mit seinem Etikett.</p>
-    <p>In der klassischen Oberfläche öffnet die Taste <b>Inventur</b> über der Ersatzteilliste weiter das Inventurfenster. Dort wählst du einen Bereich <b>Von</b> – <b>Bis</b> unter demselben übergeordneten Lagerort. Beide Wege zeigen dieselben offenen Inventuren. Nutzt in einer Inventur trotzdem alle dieselbe Oberfläche: Das Fenster speichert immer alle ausgefüllten Zeilen und kann überschreiben, was andere gleichzeitig gezählt haben.</p></div>
+    <p><b>Abbrechen</b> beendet eine Inventur, ohne etwas zu buchen. PDH fragt nach einem <b>Grund</b> (mindestens 10 Zeichen). Die Lagerorte sind dann wieder frei, die Inventur bleibt mit Nummer und Grund in der Liste.</p>
+    <p><b>Solange die Inventur läuft</b>, ist der ganze Bereich gesperrt – auch Unterorte, die noch leer sind oder neu dazukommen. Lagerorte lassen sich dort nicht anlegen, kopieren, hinein- oder herausschieben und nicht löschen. Reserviertes Material geht nicht an diese Lagerorte zurück (<a href="#reservation">Reservierung</a>). Vorgänge normal abschließen kannst du weiter.</p>
+    <p><b>Rechte:</b> Anlegen und zählen darfst du mit dem Recht „Ersatzteile ein-/ausbuchen und reservieren“ in der Abteilung jedes Lagerorts der Inventur. Zum <b>Buchen</b> brauchst du zusätzlich „Bestandskorrekturen und sonstige Buchungen“ – ohne das Recht ist die Taste grau und nennt den Grund. <b>Abbrechen</b> verlangt das Korrektur-Recht an allen Lagerorten; ausgenommen ist, wer die Inventur angelegt hat, solange nichts gezählt ist. Zur Wahl stehen nur Lagerorte, an denen du samt allen Unterorten buchen darfst. Am Anlagenterminal gibt es keine Inventur. Liegt an einem Lagerort ohne Abteilung ein Teil einer anderen Abteilung, steht es als „Ersatzteil einer anderen Abteilung“ in der Liste; zählen kannst du es trotzdem, auch mit seinem Etikett.</p>
+    <p>Das frühere Inventurfenster gibt es nicht mehr. Die Taste <b>Inventur</b> über der Ersatzteilliste öffnet in beiden Oberflächen die Seite <b>Inventur</b>.</p></div>
+  <div class="hb-howto" id="inventur-nachweis"><b><i class="ti ti-file-text"></i> So druckst du Zählliste und Protokoll</b>
+    <ol class="hb-steps">
+      <li>Inventur öffnen. Unter <b>Nachweis</b> druckt <b>Zählliste drucken</b> die Liste mit dem Soll, <b>Zählliste ohne Soll</b> eine Liste zum blinden Zählen auf Papier.</li>
+      <li>Solange die Inventur offen ist, zeigt <b>Protokoll ansehen (Entwurf)</b> den Stand. Er wird nicht gespeichert.</li>
+      <li>Nach dem Buchen oder Abbrechen legt PDH das <b>Protokoll</b> als PDF an der Inventur ab; wird die Inventur storniert, kommt ein <b>Storno-Nachtrag</b> dazu. Beide nennen Lagerorte, Teile und Personen so, wie sie beim Abschluss hießen. Öffnen mit <b>Protokoll ansehen</b> oder über die Liste unter <b>Nachweis</b>.</li>
+      <li><b>Original und Kopie:</b> Nur der erste Ausdruck nach dem Abschluss ist das Original, jeder weitere trägt auf jeder Seite <b>Kopie</b>. Wer das Original wann geholt hat, steht im Verlauf. Also gleich richtig drucken.</li>
+      <li>Protokoll ausdrucken, von allen Zählenden unterschreiben lassen und unter <b>Unterschriebenen Scan hochladen …</b> ablegen (PDF, JPG oder PNG). Verschlüsselte, geschützte oder beschädigte Dateien nimmt PDH nicht an – ohne Kennwort und Schutz neu speichern oder neu scannen. Ein hochgeladener Scan lässt sich nicht mehr löschen.</li>
+    </ol>
+    <p>Solange kein Scan abgelegt ist, steht <b>Unterschrift fehlt</b> an der Inventur und in der Liste. Protokoll und Scan sieht, wer an allen Lagerorten der Inventur buchen oder die Lager-Nachweise einsehen darf. Sind darin Teile einer Abteilung, die du nicht sehen darfst, gibt PDH dir das Protokoll nicht heraus; in der Zählliste stehen diese Teile ohne Namen. Vom nur lesenden Spiegel ist jeder Ausdruck eine Kopie; neue Protokolle legt er nicht an. Für Inventuren von vor dem Update gibt es <b>Protokoll nachträglich erstellen</b> – Wert und Bestätigung sind dort unbekannt.</p></div>
+  <div class="hb-howto" id="inventur-liste"><b><i class="ti ti-clipboard-check"></i> So findest du frühere Inventuren</b>
+    <ol class="hb-steps">
+      <li>Seite <b>Inventur</b> öffnen. Die Reiter zeigen <b>Offen</b>, <b>Gebucht</b>, <b>Abgebrochen</b>, <b>Storniert</b> und <b>Alle</b>.</li>
+      <li>Bei Bedarf nach <b>Geschäftsjahr</b> und <b>Lagerort</b> filtern und <b>Anwenden</b>.</li>
+      <li>Die Liste nennt Nummer, Bereich, Stand, wann und von wem angelegt und abgeschlossen wurde (samt Grund), wie viele Zeilen gezählt sind, den Wert der Differenzen und das Protokoll. Ein Klick auf die Nummer öffnet die Inventur; dort steht unten der <b>Verlauf der Inventur</b>.</li>
+    </ol>
+    <p>Offene Inventuren, die älter als 14 Tage sind, sind hervorgehoben. Du siehst eine Inventur, wenn du an allen ihren Lagerorten buchen oder die Lager-Nachweise einsehen darfst.</p></div>
+  <div class="hb-howto" id="inventur-storno"><b><i class="ti ti-arrow-back-up"></i> So stornierst du eine gebuchte Inventur</b>
+    <ol class="hb-steps">
+      <li>Gebuchte Inventur öffnen und <b>Inventur stornieren …</b> aufklappen.</li>
+      <li><b>Grund</b> eintragen (mindestens 10 Zeichen). Würde ein Bestand ins Minus gehen, zusätzlich den Haken setzen.</li>
+      <li><b>Stornieren</b>. PDH bucht alle Korrekturen der Inventur auf einmal zurück und erstellt den Storno-Nachtrag. Das lässt sich nicht zurücknehmen.</li>
+    </ol>
+    <p>Dafür brauchst du an allen Lagerorten der Inventur das Recht „Lager: Bereichsadministrator“ <b>und</b> das Recht „Lager: Buchungen und Inventuren stornieren“. Solange an einem der Lagerorte eine andere Inventur läuft, geht es nicht.</p></div>
+  <p><b>Zuletzt gezählt:</b> Teileliste, Kurzansicht und die Seite eines Lagerorts zeigen, wann dort zuletzt gezählt wurde (Datum und Inventurnummer), auch wenn sich nichts geändert hat. Ein Storno der Inventur nimmt die Angabe wieder zurück.</p>
   <h3 id="reservation"><i class="ti ti-bookmark"></i> Ersatzteile reservieren</h3>
   <p>Teile für eine Störung, ein Ticket, eine Aufgabe oder eine Wartung werden <b>reserviert</b>: Die Menge wird sofort vom gewählten Lagerplatz <b>abgebucht</b>. So kann sie niemand anderes mehr verplanen. Der Bestand zeigt dann nur noch die freie Menge, die reservierte steht <b>in Klammern</b> daneben – z. B. <b>6 <span class="res-q">(4)</span></b> / 2 Stk: 6 frei, 4 reserviert, Mindestbestand 2. Das gilt in der Ersatzteilliste, beim Teil und je Lagerplatz.</p>
   <div class="hb-howto"><b><i class="ti ti-bookmark"></i> So reservierst du und buchst zurück</b>
@@ -1937,9 +1975,9 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol>
     <p id="material-vorgang"><b>Welche Teile und Lagerorte du am Vorgang findest:</b> Ein Lager-Recht brauchst du nicht. Es genügt, dass du den Vorgang bearbeiten oder fertig melden darfst – auch am Leitstand und am Anlagenterminal, dort zählt die gewählte Person oder die Karte. PDH zeigt nur Teile mit freier Menge, ohne Preise, und nur an diesen Lagerorten: Orte ohne Abteilung; Orte der Abteilung des Vorgangs (über seine Anlage) und deiner eigenen Abteilung, jeweils samt über- und untergeordneten Abteilungen; und Orte, an denen du ohnehin buchen darfst. Steht „Kein Teil mit Bestand gefunden, das du hier nehmen darfst.“, liegt das Teil nirgends oder nur im Lager einer anderen Abteilung. Wer nur ansehen darf (Betrachter), nimmt kein Material.</p>
     <p id="material-erledigt"><b>Erledigte und archivierte Vorgänge:</b> Reservieren geht nur, solange der Vorgang offen ist. Zum Nachtragen den Vorgang erst <a href="#wieder-oeffnen">wieder öffnen</a>. Öffnest du <b>Material buchen</b> an einem erledigten Vorgang, steht dieser Hinweis auch dort; eine <b>Rückgabe</b> geht bis 90 Tage nach dem Abschluss ohne Öffnen. Ist an einem erledigten Vorgang noch etwas reserviert, kannst du es dort entfernen oder zurückbuchen. An archivierten Vorgängen geht beides erst, wenn du sie aus dem Archiv zurückgeholt hast.</p>
-    Wird ein Vorgang <b>verworfen, gelöscht</b> oder vom Abgleich geschlossen, ohne dass das Material verbucht wurde, gehen offene Reservierungen automatisch an ihren Lagerplatz zurück.
+    Wird ein Vorgang <b>verworfen, gelöscht</b> oder vom Abgleich geschlossen, ohne dass das Material verbucht wurde, gehen offene Reservierungen automatisch an ihren Lagerplatz zurück. Wartungsaufträge und Aufgaben mit Lagerbuchungen werden nicht gelöscht, sondern verworfen und archiviert.
     <p><b>Läuft am Lagerplatz eine <a href="#inventur">Inventur</a></b>, geht das erst danach: Zurückbuchen, Verwerfen und Löschen lehnt PDH ab und nennt den Lagerort. <b>Fertig</b> im Abschluss-Assistenten geht weiter. Der Abgleich holt den Vorgang beim nächsten Lauf nach. Ein verknüpfter Vorgang mit so einer Reservierung bleibt offen, der Grund steht in seinem Verlauf – schließe ihn nach der Inventur selbst.</p></div>
-  <p>Beim Teil zeigt der Reiter <b>Lager &amp; Bewegungen</b> die Karte <b>Reservierungen</b>: für welchen Vorgang, an welchem Lagerplatz, von wem. Mit <b>Zurückbuchen</b> lässt sich dort direkt zurückbuchen, wenn du am Vorgang Material entfernen und an diesen Lagerort darfst (am Vorgang selbst geht es immer). Ist der Vorgang archiviert, steht statt der Taste ein Hinweis. In den Bewegungen erscheinen <span class="badge b-amber">Reservierung</span> und <span class="badge b-blue">Rückbuchung Reservierung</span>. Nach dem Abschluss wird daraus <i>Abgang</i>, eine vorherige Teil-Rückbuchung zählt als <i>Zugang</i>. Reservierungen entstehen über Vorgänge oder auf der Seite <b>Material buchen</b> (Art Reservierung). Vor dieser Version vorgemerkte Teile sind noch nicht abgebucht und werden wie bisher erst beim Abschluss gebucht.</p>
+  <p>Beim Teil zeigt der Reiter <b>Lager &amp; Bewegungen</b> die Karte <b>Reservierungen</b>: für welchen Vorgang, an welchem Lagerplatz, von wem. Mit <b>Zurückbuchen</b> lässt sich dort direkt zurückbuchen, wenn du am Vorgang Material entfernen und an diesen Lagerort darfst (am Vorgang selbst geht es immer). Ist der Vorgang archiviert, steht statt der Taste ein Hinweis. In den Bewegungen erscheinen <span class="badge b-amber">Reservierung</span> und <span class="badge b-blue">Rückbuchung Reservierung</span>. Beim Abschluss kommt als zweite Buchung <i>Verbrauch aus Reservierung</i> dazu. Sie ändert den Bestand nicht; die Reservierung und eine Teil-Rückbuchung bleiben unverändert stehen. Reservierungen entstehen über Vorgänge oder auf der Seite <b>Material buchen</b> (Art Reservierung). Vor dieser Version vorgemerkte Teile sind noch nicht abgebucht und werden wie bisher erst beim Abschluss gebucht.</p>
   <div class="hb-howto"><b><i class="ti ti-truck-delivery"></i> So buchst du einen Lieferschein mit dem Smartphone</b>
     <ol class="hb-steps">
       <li><b>Ersatzteile</b> → <b>Scannen</b> → Reiter <b>Lieferschein</b>.</li>
@@ -1998,6 +2036,14 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Auf den Zeitpunkt einer Zeile tippen: Daneben (am schmalen Bildschirm darunter) stehen alle Angaben der Buchung mit Verweisen auf Teil, Lagerort, Anlage und Vorgang. Darfst du den Vorgang selbst nicht sehen, steht dort nur seine Art mit „kein Zugriff“. Die <b>Referenz</b> ist dann ebenso gekürzt (z. B. „Entnahme · Störung“), und eine <b>Notiz</b> siehst du nur an deinen eigenen Buchungen.</li>
     </ol>
     Die Liste ist nach Anlage gruppiert, in der Reihenfolge des Anlagenbaums; Buchungen ohne Anlage stehen zuletzt. <b>Gruppieren: keine</b> zeigt alles in zeitlicher Folge. <b>Exportieren</b> lädt genau die gefilterte Liste als CSV, <b>Spalten</b> blendet Spalten aus, <b>Drucken</b> druckt die Liste. In der neuen Oberfläche stehen die Tasten im Menüband, und ein Knoten im Lagerortbaum filtert nach Lagerort (mit Unterorten), ein Teil im Baum nach diesem Teil. Aus einem Ersatzteil (Reiter <b>Lager &amp; Bewegungen</b>) kommst du mit <b>Alle Bewegungen dieses Teils</b> direkt in die gefilterte Liste. Mehr als 50 000 Zeilen exportiert PDH nicht auf einmal – dann den Zeitraum enger stellen.</div>
+  <div class="hb-howto" id="lager-storno"><b><i class="ti ti-arrow-back-up"></i> So stornierst du eine Buchung</b>
+    <ol class="hb-steps">
+      <li><b>Lagerbewegungen</b> öffnen und auf den Zeitpunkt der Buchung tippen.</li>
+      <li>Im Detail unter <b>Stornieren</b> den <b>Grund</b> eintragen. Würde der Bestand ins Minus gehen, zusätzlich den Haken setzen.</li>
+      <li><b>Stornieren</b> und bestätigen.</li>
+    </ol>
+    <p>PDH löscht nichts: Es bucht eine <b>Gegenbuchung</b> mit Grund, die alte Zeile bleibt stehen und ist als storniert gekennzeichnet. Jede Buchung lässt sich einmal stornieren, eine Umlagerung immer auf beiden Seiten – auch eine Ausgabe von Betriebsmitteln. Nicht stornierbar sind Reservierungen, Verbrauch, Zählungen und Stornos; eine Inventur nur als Ganzes (<a href="#inventur-storno">Inventur stornieren</a>). Bei manchen Sammel-Umlagerungen von vor dem Update lässt sich die Gegenseite nicht eindeutig zuordnen; dann lehnt PDH das Storno ab, und du buchst mit einer neuen Umbuchung zurück. Läuft am Lagerort eine Inventur, geht es erst danach. Dafür brauchst du das Recht „Lager: Buchungen und Inventuren stornieren“ in der Abteilung des Lagerorts (bei Umlagerung an beiden); das Korrektur-Recht genügt nicht.</p></div>
+  <p><b>Preis und Wert:</b> Jede Buchung merkt sich den Stückpreis vom Zeitpunkt der Buchung; die Spalten <b>Stückpreis</b> und <b>Wertänderung</b> zeigen ihn. Spätere Preisänderungen am Teil ändern das nicht. Bei Buchungen ohne Preis steht „Preis zum Buchungszeitpunkt unbekannt“. Gebuchte Zeilen lassen sich nicht ändern oder löschen; Fehler berichtigst du mit Storno oder Korrektur. Wurde eine Betriebsmittel-Ausgabe berichtigt, zeigt die Zeile <b>berichtigt</b>, das Detail dazu den alten Stand.</p>
   <p><b>Wer was sieht:</b> Die Seite braucht das Recht <b>Lager ansehen</b>. Eine Buchung gehört zur Anlage, auf die sie gebucht ist (sonst zur Anlage ihres Vorgangs), und zu ihrem Lagerort. Gilt dein Recht nur in einer Abteilung, siehst du deine eigenen Buchungen, Buchungen auf Anlagen dieser Abteilung oder ohne Abteilung und Buchungen an Lagerorten dieser Abteilung. Buchungen ohne Anlage (z. B. Wareneingang, Umlagerung, Inventur) an einem Lagerort ohne deine Abteilung sieht sonst nur, wer das Recht überall hat. Titel, Verweis und Notiz eines Vorgangs stehen hier, im Export, beim Ersatzteil (Bewegungen, Reservierungen, Verwendung), beim Lagerort und an der Schnittstelle nur, wenn du den Vorgang sehen darfst. Auch die Suche findet die Buchung sonst nicht darüber. Bei einer Anlage genügt ein Lager-Recht in ihrer Abteilung oder das Recht, sie anzusehen. Sonst steht auf den Lagerbewegungen, in den Gruppen, im Export und beim Ersatzteil „Anlage einer anderen Abteilung“, und der Filter <b>Anlage</b> findet die Buchung nicht. Beim Ersatzteil fehlen an so einer Reservierung auch <b>Verbraucht</b> und <b>Zurückbuchen</b>. Den <b>Lagerort</b> einer Buchung nennen die Lagerbewegungen immer mit Pfad, auch wenn er zu einer anderen Abteilung gehört; ein Verweis dorthin steht nur, wenn du den Lagerort sehen darfst. Auf der Teileseite, in der Kurzansicht und am Etikett steht für so einen Ort nur „Lagerort einer anderen Abteilung“.</p>
   <h3><i class="ti ti-printer"></i> Etiketten</h3>
   <p>So sieht ein Etikett im Standard aus – der QR-Code öffnet mit dem Handy direkt <b>Material buchen</b> mit dem Teil an diesem Lagerplatz:</p>
@@ -2066,6 +2112,121 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol></div>
   <p>Die <b>Lagerbewegungen</b> eines Lagerorts lassen sich sortieren (<a href="#sort">mehr</a>). Die Historie eines Lagerorts sieht, wer den Lagerort sehen darf.</p>
   {{template "hb-shots" (dict "Ref" (index $s "storage") "Can" $can)}}
+</section>
+
+<section class="hb-ch" id="inventur-verfahren" data-title="Inventur – Verfahrensdokumentation" data-pages="inventory-stock-at inventory-ledger-audit inventory-stocktake inventory-movements">
+  <h2><i class="ti ti-shield-check"></i> Inventur – Verfahrensdokumentation</h2>
+  <p>Dieses Kapitel beschreibt, wie PDH eine Inventur führt und nachweist. Es ist die <b>Verfahrensdokumentation</b> zum Programmteil (<a href="/rechtsquellen#q-gobd-verfahrensdokumentation">GoBD Rz. 151 ff.</a> [V]). Eure eigenen Regeln – wer zählt, wann, was nicht erfasst wird – stehen in der <a href="#inventur-richtlinie">Inventurrichtlinie</a>. Die Kennzeichen in eckigen Klammern sind bei den <a href="#inventur-rechtsgrundlagen">Rechtsgrundlagen</a> erklärt.</p>
+
+  <h3>Muss das für euer Lager gelten?</h3>
+  <p>Die gesetzlichen Pflichten treffen das Lager im PDH nur, wenn es Teil eurer Buchführung ist (Nebenbuch des Vorratsvermögens). Werden Ersatzteile schon beim Kauf als Aufwand gebucht, ist es das nicht. <b>Praxisempfehlung</b> [S/U]: Klärt das mit der Steuerberatung. Gehört das Lager zur Buchführung, stimmt den Lagerwert je Stichtag mit dem Bestandskonto der Finanzbuchhaltung ab.</p>
+
+  <h3>Ablauf</h3>
+  <p><b>Anlegen</b> → <b>Zählen</b> → <b>Bestätigen</b> → <b>Buchen</b> oder <b>Abbrechen</b> → <b>Protokoll</b>. Die Bedienung steht unter <a href="#inventur">Ersatzteile › Inventur</a>.</p>
+  {{template "hb-fig-stocktake"}}
+  <div class="hb-howto"><b><i class="ti ti-clipboard-check"></i> So geht's: Zählen</b>
+    <ol class="hb-steps">
+      <li>Inventur anlegen. Sie bekommt eine Nummer, der Bereich ist gesperrt.</li>
+      <li>Jede Zeile zählen und <b>Speichern</b>. Auch eine Zählung ohne Abweichung wird mit Datum im Lagerbuch festgehalten (<a href="/rechtsquellen#q-esth-5-3">H 5.3 EStH</a> [V]).</li>
+      <li>Jede Eingabe bleibt im Verlauf der Zeile stehen. Nachzählen überschreibt nichts (<a href="/rechtsquellen#q-gobd-unveraenderbarkeit">GoBD Rz. 108–109</a> [V]).</li>
+    </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-signature"></i> So geht's: Bestätigen und unterschreiben</b>
+    <ol class="hb-steps">
+      <li>Jede zählende Person tippt <b>Meine Zählung bestätigen</b>.</li>
+      <li>Nach dem Buchen das <b>Protokoll</b> drucken – der erste Ausdruck ist das Original.</li>
+      <li>Alle Zählenden unterschreiben. Den Scan an der Inventur hochladen.</li>
+    </ol>
+    <p>Die Finanzverwaltung verlangt, dass die aufnehmenden Personen das Protokoll unterzeichnen (H 5.3 EStH) [V]. Ob eine elektronische Bestätigung genügt, ist dort nicht geregelt. Praxisempfehlung: Protokoll drucken, unterschreiben lassen und den Scan an der Inventur ablegen.</p></div>
+
+  <h3>Inventurnummer</h3>
+  <p>Jede Inventur bekommt beim Anlegen eine fortlaufende Nummer je Geschäftsjahr, z. B. <b>INV-2026-0007</b> (bei abweichendem Geschäftsjahr INV-2026-27-0007, im Rumpfjahr INV-2026R-0001). Abgebrochene und stornierte Inventuren behalten ihre Nummer. Inventuren werden nie gelöscht, so bleibt die Reihe nachvollziehbar (<a href="/rechtsquellen#q-hgb-239">§239 Abs. 2 HGB</a> [G]). Den Beginn des Geschäftsjahrs legt ihr in den <a href="#hb-geschaeftsjahr">Firmenstammdaten</a> fest (<a href="/rechtsquellen#q-hgb-240">§240 Abs. 2 HGB</a> [G]).</p>
+
+  <h3>Was festgeschrieben ist</h3>
+  <p>Eine Eintragung darf nicht so verändert werden, dass der ursprüngliche Inhalt nicht mehr erkennbar ist (<a href="/rechtsquellen#q-hgb-239">§239 Abs. 3 HGB</a> [G], <a href="/rechtsquellen#q-ao-146">§146 Abs. 4 AO</a> [G]). Deshalb lehnt die Datenbank selbst Änderungen ab – auch von anderen Programmen mit normalem Datenbankzugang:</p>
+  <ul>
+    <li><b>Lagerbuchungen</b> werden nicht geändert und nicht gelöscht. Einzige Ausnahme: Wird ein Ticket in eine Störung umgewandelt (oder umgekehrt), wandert die Zuordnung mit und wird eigens protokolliert.</li>
+    <li><b>Inventuren</b> werden nicht gelöscht. Nach dem Buchen oder Abbrechen bleiben Zählliste und Angaben unverändert; nur das Storno kommt dazu.</li>
+    <li><b>Zähleingaben, Bestätigungen und der Verlauf</b> werden nur ergänzt.</li>
+    <li><b>Protokolle und Scans</b> lassen sich nicht ändern oder löschen. Ihre Prüfsumme wird beim Öffnen kontrolliert.</li>
+    <li>Diese Tabellen lassen sich nicht als Ganzes leeren.</li>
+  </ul>
+  <p><b>Grenze:</b> Wer Administratorrechte an der Datenbank hat, kann diese Sperren abschalten (die Wiederherstellung einer Datensicherung tut das bewusst). Dafür gibt es das <b>Tagessiegel</b>: Jede Nacht bildet PDH eine verkettete Prüfsumme über Buchungen, Zähleingaben, Bestätigungen, Verlauf, Umhängungen, Protokolle und Betriebsmittelausgaben. Eine spätere Änderung an einem versiegelten Tag zeigt die Prüfung.</p>
+  <div class="hb-howto"><b><i class="ti ti-shield-check"></i> So geht's: Lagerbuch prüfen</b>
+    <ol class="hb-steps">
+      <li><b>Material › Lagerbuch prüfen</b> öffnen.</li>
+      <li><b>Jetzt prüfen</b>. PDH rechnet alle Siegel nach und ändert nichts.</li>
+      <li>Das Ergebnis lautet „Unverändert seit …“ oder nennt die abweichenden bzw. fehlenden Tage. Wiederherstellungen und die dadurch erklärten Lücken stehen getrennt dabei.</li>
+    </ol></div>
+
+  <h3>Korrigieren: Storno</h3>
+  <p>Fehler werden nicht überschrieben, sondern mit einer Gegenbuchung samt Grund berichtigt: <a href="#lager-storno">einzelne Buchung stornieren</a>, <a href="#inventur-storno">gebuchte Inventur stornieren</a>.</p>
+
+  <h3>Sperre während der Zählung</h3>
+  <p>Solange eine Inventur offen ist, sind alle Lagerorte des gezählten Bereichs gesperrt, auch leere und neue Unterorte: keine Buchung, keine Umlagerung, keine Rückbuchung einer Reservierung, kein Anlegen, Verschieben oder Löschen von Lagerorten. <b>Praxisempfehlung</b> [S] nach der <a href="/rechtsquellen#q-muster-inventuranweisung">Muster-Inventuranweisung</a>: Bereich sperren, Zählliste drucken, Abbrüche begründen.</p>
+
+  <h3>Bewertung</h3>
+  <p>Ein Inventar muss die Vermögensgegenstände genau verzeichnen und ihren Wert angeben (<a href="/rechtsquellen#q-hgb-240">§240 Abs. 1 HGB</a> [G]). PDH hält an jeder Buchung und jeder gebuchten Zählzeile den <b>Stückpreis vom Zeitpunkt der Buchung</b> fest. Positionen ohne Preis sind gekennzeichnet, der Wert ist dann unvollständig. Das ist keine Bilanzbewertung: Abschläge und die Wahl des Bewertungsverfahrens bleiben bei der Buchhaltung.</p>
+  <div class="hb-howto"><b><i class="ti ti-calendar-stats"></i> So geht's: Inventar zum Stichtag</b>
+    <ol class="hb-steps">
+      <li><b>Material › Inventar zum Stichtag</b> öffnen.</li>
+      <li><b>Stichtag</b> wählen (Stand am Ende des Tages), bei Bedarf einen Lagerort, dann <b>Anzeigen</b>.</li>
+      <li>PDH zeigt Menge, Stückpreis und Wert je Position und die Summen je Lagerort und Kategorie. Mit <b>Fehlende Preise mit dem heutigen Stammpreis bewerten</b> werden diese Positionen bewertet und so gekennzeichnet.</li>
+      <li>Über <b>Exportieren</b> als CSV sichern.</li>
+    </ol>
+    <p><b>Bestand ohne Buchungsnachweis</b> heißt: Bis zum Stichtag gibt es zu dieser Position keine Buchung, die Menge ist nicht aus dem Lagerbuch belegt.</p></div>
+  <p><b>Zuletzt gezählt</b> steht am Teil und am Lagerort. So seht ihr, was im Geschäftsjahr noch nicht gezählt ist.</p>
+
+  <h3>Aufbewahrung</h3>
+  <p>Inventare, Handelsbücher und Organisationsunterlagen sind 10 Jahre aufzubewahren, Buchungsbelege 8 Jahre. Die Frist beginnt mit dem Schluss des Kalenderjahrs (<a href="/rechtsquellen#q-hgb-257">§257 Abs. 4 und 5 HGB</a> [G]) und läuft nicht ab, solange Steuerfestsetzungen offen sind (<a href="/rechtsquellen#q-ao-147">§147 Abs. 3 und 4 AO</a> [G]). PDH löscht diese Daten nicht. Eine <b>Datensicherung allein genügt dafür nicht</b>: Ältere Sicherungen werden ersetzt. <b>Praxisempfehlung:</b> Nach jedem Jahresabschluss eine Sicherung als Archiv beiseitelegen (<a href="#backup">Datensicherung</a>).</p>
+
+  <h3>Auswertbarkeit</h3>
+  <p>Die Unterlagen müssen lesbar und maschinell auswertbar bleiben (<a href="/rechtsquellen#q-ao-147">§147 Abs. 2 AO</a> [G]). Für die Prüfung gibt es CSV-Exporte der <b>Lagerbewegungen</b>, der <b>Inventurliste</b> und des <b>Inventars zum Stichtag</b>. Ein eigener Prüferexport ist noch nicht enthalten. Was der Datenzugriff der Finanzverwaltung im Einzelnen verlangt (§147 Abs. 6 AO), ist hier nicht geprüft [U].</p>
+
+  <h3>Rollen und Rechte</h3>
+  <table>
+    <tr><td><b>Anlegen, zählen, bestätigen</b></td><td>„Ersatzteile ein-/ausbuchen und reservieren“ an allen Lagerorten der Inventur</td></tr>
+    <tr><td><b>Buchen, abbrechen</b></td><td>zusätzlich „Bestandskorrekturen und sonstige Buchungen“</td></tr>
+    <tr><td><b>Buchung stornieren</b></td><td>„Lager: Buchungen und Inventuren stornieren“</td></tr>
+    <tr><td><b>Ganze Inventur stornieren</b></td><td>Storno-Recht und „Lager: Bereichsadministrator“</td></tr>
+    <tr><td><b>Nur ansehen und prüfen</b></td><td>„Lager: Inventuren, Protokolle, Inventar zum Stichtag und Lagerbuch-Prüfung ansehen“</td></tr>
+  </table>
+
+  <h3>Grenzen</h3>
+  <ul>
+    <li>Einen <b>Inventurplan</b>, der prüft, ob jedes Teil einmal je Geschäftsjahr gezählt wurde, gibt es noch nicht.</li>
+    <li>Die permanente Inventur ist nach <a href="/rechtsquellen#q-estr-5-3">R 5.3 Abs. 3 EStR</a> [V] unzulässig für Bestände mit unkontrollierbarem Schwund und für besonders wertvolle Güter. Zählt diese zum Stichtag.</li>
+    <li>Wesentliche Mängel bei der Bestandsaufnahme können dazu führen, dass die Buchführung nicht als ordnungsmäßig gilt (R 5.3 Abs. 4 EStR [V]).</li>
+  </ul>
+
+  <h3 id="inventur-richtlinie">Muster-Inventurrichtlinie</h3>
+  <p>Unter <a href="#ms">Managementsysteme</a> liegt der Entwurf <b>Inventurrichtlinie (Muster)</b> (Arbeitsanweisung). Organisationsunterlagen gehören zu den aufzubewahrenden Unterlagen (<a href="/rechtsquellen#q-hgb-257">§257 Abs. 1 Nr. 1 HGB</a> [G]).</p>
+  <div class="hb-howto"><b><i class="ti ti-file-check"></i> So geht's: Richtlinie in Kraft setzen</b>
+    <ol class="hb-steps">
+      <li>Den Entwurf öffnen und die Lücken (____) ausfüllen. Er hat die Abschnitte Zweck, Geltungsbereich, Rechtsgrundlagen, Inventurart, Zuständigkeiten, Ablauf, Bewertung, Aufbewahrung und Gültigkeit.</li>
+      <li><b>Zur Prüfung geben</b> und von einer zweiten Person freigeben lassen.</li>
+      <li>Festlegen, wer sie lesen muss (Kenntnisnahme).</li>
+    </ol>
+    <p>Das Muster ersetzt keine Beratung durch Steuerberatung oder Wirtschaftsprüfung.</p></div>
+
+  <h3 id="inventur-rechtsgrundlagen">Rechtsgrundlagen</h3>
+  <p>Stand der Quellen: abgerufen am 09.12.2026. <b>[G]</b> Gesetzestext gelesen · <b>[V]</b> Verwaltungsanweisung (auch über Wiedergabe gelesen) · <b>[S]</b> Fachquelle · <b>[U]</b> unsicher, Original nicht gelesen. Angaben mit [S] oder [U] sind Praxisempfehlungen. Die Liste pflegt ihr unter <a href="/rechtsquellen">Rechtsquellen</a>.</p>
+  <div style="overflow-x:auto"><table>
+    <tr><th>Quelle</th><th>Fundstelle</th><th>Kz.</th><th>Wofür</th></tr>
+    <tr><td><a href="https://www.gesetze-im-internet.de/hgb/__239.html" target="_blank" rel="noopener">HGB §239</a><br><a href="/rechtsquellen#q-hgb-239">im PDH</a></td><td>Abs. 2 (vollständig, richtig, zeitgerecht, geordnet), Abs. 3 (keine Veränderung, die den ursprünglichen Inhalt nicht erkennen lässt), Abs. 4 (Datenträger, Lesbarkeit)</td><td>G</td><td>Zählverlauf, Festschreibung, Storno, Nummern</td></tr>
+    <tr><td><a href="https://www.gesetze-im-internet.de/hgb/__240.html" target="_blank" rel="noopener">HGB §240</a><br><a href="/rechtsquellen#q-hgb-240">im PDH</a></td><td>Abs. 1 (genaues Verzeichnis, Wert der einzelnen Gegenstände), Abs. 2 (Inventar je Geschäftsjahr, höchstens 12 Monate); Hinweis Abs. 3 (Festwert, i. d. R. alle drei Jahre körperliche Aufnahme)</td><td>G</td><td>Wert je Position, Inventar zum Stichtag, Geschäftsjahr</td></tr>
+    <tr><td><a href="https://www.gesetze-im-internet.de/hgb/__241.html" target="_blank" rel="noopener">HGB §241</a><br><a href="/rechtsquellen#q-hgb-241">im PDH</a></td><td>Abs. 2 (anderes, den GoB entsprechendes Verfahren statt körperlicher Aufnahme zum Stichtag); Verweis Abs. 3 (vor- oder nachverlegte Inventur)</td><td>G</td><td>Grundlage der permanenten Inventur</td></tr>
+    <tr><td><a href="https://www.gesetze-im-internet.de/hgb/__257.html" target="_blank" rel="noopener">HGB §257</a><br><a href="/rechtsquellen#q-hgb-257">im PDH</a></td><td>Abs. 1 Nr. 1 (Inventare, Handelsbücher, Arbeitsanweisungen und Organisationsunterlagen), Abs. 3 (Datenträger), Abs. 4 (10 Jahre; Belege 8 Jahre), Abs. 5 (Fristbeginn: Schluss des Kalenderjahrs)</td><td>G</td><td>Löschsperre, Aufbewahrung, Richtlinie</td></tr>
+    <tr><td><a href="https://www.gesetze-im-internet.de/ao_1977/__146.html" target="_blank" rel="noopener">AO §146</a><br><a href="/rechtsquellen#q-ao-146">im PDH</a></td><td>Abs. 1 (vollständig, zeitgerecht, geordnet), Abs. 4 (Unveränderbarkeit)</td><td>G</td><td>Festschreibung, Storno, Nummern</td></tr>
+    <tr><td><a href="https://www.gesetze-im-internet.de/ao_1977/__147.html" target="_blank" rel="noopener">AO §147</a><br><a href="/rechtsquellen#q-ao-147">im PDH</a></td><td>Abs. 1 (Aufbewahrung), Abs. 2 (verfügbar, lesbar, maschinell auswertbar), Abs. 3 (Fristen, Ablaufhemmung), Abs. 4 (Fristbeginn); Abs. 6 (Datenzugriff) [U]</td><td>G</td><td>Löschsperre, Auswertbarkeit</td></tr>
+    <tr><td><a href="https://www.gesetze-im-internet.de/estg/__4a.html" target="_blank" rel="noopener">EStG §4a</a><br><a href="/rechtsquellen#q-estg-4a">im PDH</a></td><td>Abs. 1 Satz 2 Nr. 2 (Umstellung des Wirtschaftsjahrs nur im Einvernehmen mit dem Finanzamt)</td><td>G</td><td>Geschäftsjahr</td></tr>
+    <tr><td><a href="https://www.steuerschroeder.de/steuergesetze/estr/5.3" target="_blank" rel="noopener">EStR 2025 R 5.3</a><br><a href="/rechtsquellen#q-estr-5-3">im PDH</a></td><td>Abs. 1 (zeitnahe Inventur, i. d. R. 10 Tage vor oder nach dem Stichtag), Abs. 3 (permanente Inventur unzulässig bei unkontrollierbarem Schwund und besonders wertvollen Gütern), Abs. 4 (wesentliche Mängel: Buchführung nicht ordnungsmäßig)</td><td>V</td><td>Grenzen</td></tr>
+    <tr><td><a href="https://www.steuerschroeder.de/steuergesetze/esth/5.3" target="_blank" rel="noopener">EStH 2025 H 5.3</a><br><a href="/rechtsquellen#q-esth-5-3">im PDH</a></td><td>„Permanente Inventur“ (Zu- und Abgänge einzeln nach Tag, Art, Menge mit Beleg; Zähltag im Lagerbuch; Protokoll mit Zeitpunkt der Aufnahme, von den Aufnehmenden unterzeichnet; 10 Jahre)</td><td>V</td><td>Zählung ohne Abweichung, „zuletzt gezählt“, Protokoll, Bestätigung, Bestand ohne Buchungsnachweis</td></tr>
+    <tr><td><a href="https://www.haufe.de/id/norm/grundsaetze-zur-ordnungsmaessigen-fuehrung-und-aufbewahrung-8-unveraenderbarkeit-protokollierung-von-aenderungen-HI16886309_p8.html" target="_blank" rel="noopener">GoBD Rz. 107–110</a><br><a href="/rechtsquellen#q-gobd-unveraenderbarkeit">im PDH</a></td><td>Rz. 107 (entspricht §146 Abs. 4 AO), Rz. 108 (keine Änderung ohne Kenntlichmachung), Rz. 109 (u. a. Vorerfassungen und Stapel), Rz. 110 (Unveränderbarkeit durch Sperren, Protokollierung, Berechtigungskonzept). BMF 28.11.2019; Änderungsdaten 2024/2025 [U]</td><td>V</td><td>Festschreibung, Zählverlauf, Siegel, Storno</td></tr>
+    <tr><td><a href="https://www.ihk.de/wiesbaden/recht/rechtsberatung/steuern/gobd-was-ist-zu-tun--5277818" target="_blank" rel="noopener">GoBD Rz. 151 ff.</a><br><a href="/rechtsquellen#q-gobd-verfahrensdokumentation">im PDH</a></td><td>Verfahrensdokumentation</td><td>V</td><td>Dieses Kapitel, Inventurrichtlinie</td></tr>
+    <tr><td><a href="https://www.iww.de/bbp/archiv/muster-fuer-eine-inventuranweisung-inventuranweisung-fuer-die-stichtagsinventur-des-vorratsvermoegens-f24147" target="_blank" rel="noopener">Muster-Inventuranweisung (IWW)</a><br><a href="/rechtsquellen#q-muster-inventuranweisung">im PDH</a></td><td>Sperre des Bereichs, Zählliste, Protokoll, Unterschriften</td><td>S</td><td>Praxisempfehlung: Sperre, Zählliste, Abbruch mit Grund</td></tr>
+  </table></div>
+  {{template "hb-fig-stocktake-list"}}
+  {{template "hb-shots" (dict "Ref" (index $s "inventur-verfahren") "Can" $can)}}
 </section>
 
 <section class="hb-ch" id="printers" data-title="Drucker" data-pages="printers">
@@ -2382,6 +2543,20 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "ms") "Can" $can)}}
 </section>
 
+<section class="hb-ch" id="rechtsquellen" data-title="Rechtsquellen" data-pages="legal">
+  <h2><i class="ti ti-scale"></i> Rechtsquellen</h2>
+  <p>Unter <b>Navigation → Rechtsquellen</b> (Bereich <b>Wissen</b>) stehen die Rechtsgrundlagen, auf die sich PDH und seine Verfahren stützen: <b>Titel</b>, <b>Fundstelle</b>, <b>Link</b>, <b>Abgerufen am</b>, <b>Kennzeichen</b> und <b>Art</b> (Gesetz, Verwaltung, Praxisempfehlung). PDH liefert die Quellen zur <a href="#inventur-verfahren">Inventur</a> mit.</p>
+  <p>Das Kennzeichen sagt, wie sicher eine Angabe ist: <b>G</b> Gesetzestext gelesen, <b>V</b> Verwaltungsanweisung, <b>S</b> Fachquelle, <b>U</b> unsicher, das Original wurde nicht gelesen. Angaben mit <b>S</b> oder <b>U</b> sind Praxisempfehlungen. Rechtstexte ändern sich: Vor einer Entscheidung die Quelle öffnen und mit der Steuerberatung klären.</p>
+  <div class="hb-howto"><b><i class="ti ti-plus"></i> So pflegst du eine Quelle</b>
+    <ol class="hb-steps">
+      <li><b>Neue Rechtsquelle</b> (im neuen Rahmen im Menüband) oder an der Zeile <b>Bearbeiten</b>.</li>
+      <li><b>Titel</b>, <b>Fundstelle</b>, <b>Link</b> und das Datum eintragen, an dem du die Quelle gelesen hast. Kennzeichen und Art wählen.</li>
+      <li><b>Speichern</b>.</li>
+    </ol></div>
+  <p>Rechte (Rollen &amp; Rechte, Gruppe „Managementsysteme“): <b>Rechtsquellen ansehen</b>, <b>anlegen und bearbeiten</b>, <b>endgültig löschen</b>. Die Liste gilt für das ganze Unternehmen. Ändern und Löschen verlangen das Recht deshalb für alle Abteilungen.</p>
+  {{template "hb-shots" (dict "Ref" (index $s "rechtsquellen") "Can" $can)}}
+</section>
+
 <section class="hb-ch" id="costcenters" data-title="Kostenstellen &amp; Tätigkeiten" data-pages="costcenters">
   <h2><i class="ti ti-building-bank"></i> Kostenstellen &amp; Tätigkeiten</h2>
   <p>Unter <b>Navigation → Kostenstellen</b> (oder Core-Einstellungen → Kostenstellen &amp; Tätigkeiten) pflegst du Kostenstellen, ihre Unterstellen und die Tätigkeiten für die Zeiterfassung. Dafür brauchst du das Recht <i>Kostenstellen, Unterstellen &amp; Tätigkeiten verwalten</i>. Auch das Plus-Zeichen neben der Kostenstellen-Auswahl (neue Kostenstelle gleich dort anlegen) gibt es nur mit diesem Recht – ersatzweise mit „Rollen verwalten“ – und zwar an allen Stellen: in Störungen, Tickets, Anlagen, KVP-Vorschlägen, Wartungsplänen und auf der Personenseite. Ohne das Recht wählst du aus den vorhandenen.</p>
@@ -2640,6 +2815,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <tr><td><b><i class="ti ti-trash-x"></i> Zum Löschen vormerken</b></td><td>Wird sofort deaktiviert. Beim nächsten <b>Bereinigungslauf</b> prüft PDH, ob er noch verwendet wird.</td></tr>
   </table>
   {{template "hb-fig-cleanup"}}
+  <p><b>Lagerbuchungen und Inventuren werden nie gelöscht.</b> Ein Vorgang, eine Anlage oder ein Teil mit Buchungen bleibt deshalb erhalten: Wartungsaufträge und Aufgaben werden statt gelöscht <b>verworfen und archiviert</b> (PDH meldet das; an der Anlage stehen sie im Archiv), Stammdaten werden ausgeblendet. „Plan ruhen lassen“ löscht nur Aufträge ohne Lagerbuchungen.</p>
   <p>Läuft an einem Lagerort oder einem seiner Unterorte eine <a href="#inventur">Inventur</a>, lässt er sich weder deaktivieren noch zum Löschen vormerken oder löschen. PDH nennt den Lagerort; nach dem Buchen oder Abbrechen der Inventur geht es wieder. Liegt noch Bestand dort, lässt sich der Lagerort nicht löschen, und PDH zählt auf, was wo liegt. Teile und Orte einer anderen Abteilung stehen dabei ohne Namen, z. B. „2 Ersatzteile an einem Lagerort einer anderen Abteilung“.</p>
   <div class="hb-howto"><b><i class="ti ti-trash-x"></i> So merkst du einen Datensatz zum Löschen vor</b>
     <ol class="hb-steps">
@@ -3507,6 +3683,12 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>„Cloudflare verwalten (DNS, Proxy, Tunnel)“</b> (<code>system.cloudflare</code>): DNS-Einträge, Proxy, Verschlüsselung der Domain und Ziele im Tunnel bei Cloudflare ändern (<a href="#hb-cloudflare-api">mehr</a>) und cloudflared auf dem Server aktualisieren (überall vergeben, mit Zugang zu den Server-Einstellungen; <a href="#server">mehr</a>).</li>
     </ul>
     Alle fünf stehen in der Kategorie „System &amp; Sicherheit“. Mit dem Update bekommen sie die Rollen, die überall die Server-Einstellungen pflegen dürfen – „Updates der Zusatzdienste sehen“ die Rollen mit „Cloudflare verwalten“. Das Kennzeichen <b>Administrator in Nextcloud</b> in der Benutzerkarte setzen nur Administratoren.</div>
+  <div class="hb-howto" id="hb-rechte-nachweis"><b><i class="ti ti-clipboard-check"></i> Rechte für Inventur-Nachweise, Storno und Rechtsquellen</b>
+    <ul>
+      <li><b>Lager: Inventuren, Protokolle, Inventar zum Stichtag und Lagerbuch-Prüfung ansehen</b> (<code>inventory.audit</code>) – für Buchhaltung und Prüfung, ohne Buchen. Das Inventar zum Stichtag zeigt die Lagerorte der Abteilungen, in denen das Recht gilt; das Lagerbuch prüfen darf nur, wer es überall hat. Beim Update bekamen es Rollen mit „Bestandskorrekturen“ oder „Lager: Bereichsadministrator“.</li>
+      <li><b>Lager: Buchungen und Inventuren stornieren</b> (<code>inventory.storno</code>) – beim Update nur an die Administratoren und an Rollen bzw. Personen mit „Lager: Bereichsadministrator“. Allen anderen gibst du es bewusst.</li>
+      <li><b>Rechtsquellen: ansehen, anlegen und bearbeiten, endgültig löschen</b> (<code>legal.view</code>, <code>legal.edit</code>, <code>legal.admin</code>, Gruppe „Managementsysteme“) – beim Update so verteilt wie die Rechte „ansehen“, „bearbeiten“ und „verwalten“ der Managementsysteme.</li>
+    </ul></div>
   <div class="hb-howto"><b><i class="ti ti-certificate"></i> Rechte für Zertifikate</b>
     <ul>
       <li><b>„Zertifikate verwalten (Let's Encrypt)“</b> (<code>system.certs</code>): Karte über <b>Zertifikate laden</b> öffnen, Namen eintragen, Zertifikate holen und erneuern, Full (strict) ein- und ausschalten (dafür zusätzlich „Cloudflare verwalten (DNS, Proxy, Tunnel)“) (<a href="#hb-zertifikate">mehr</a>).</li>

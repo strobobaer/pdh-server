@@ -10,6 +10,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"pdh/internal/modules/inventory"
 	"pdh/pkg/appsettings"
+	"pdh/pkg/database"
 	"pdh/pkg/middleware"
 	"pdh/pkg/response"
 )
@@ -184,6 +185,11 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	if err := h.svc.Delete(r.Context(), chi.URLParam(r, "id")); err != nil {
+		var ai *database.ArchivedInstead
+		if errors.As(err, &ai) { // Lagerbuchungen: verworfen und archiviert statt gelöscht (kein Fehler)
+			response.JSON(w, 200, map[string]string{"status": "archiviert", "message": ai.Error()})
+			return
+		}
 		response.Fail(w, 500, err)
 		return
 	}

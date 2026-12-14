@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -38,7 +39,11 @@ func TestStocktakeNav(t *testing.T) {
 		}
 	}
 	for _, p := range []string{"/inventory/stocktake", "/inventory/stocktake/" + srPart} {
-		if tpl, _ := templateForRequest(p, "inventory-stocktake"); tpl != tplAktion {
+		want := tplAktion
+		if p == "/inventory/stocktake" {
+			want = tplListe // Übersicht: Reiter, Filter, Export
+		}
+		if tpl, _ := templateForRequest(p, "inventory-stocktake"); tpl != want {
 			t.Errorf("%s: Vorlage %s", p, tpl)
 		}
 	}
@@ -58,10 +63,10 @@ func TestStocktakeRibbon(t *testing.T) {
 		start string
 		grey  string
 	}{
-		"Übersicht":        {nil, "Aktion,Verlauf", "st-new", ""},
-		"mit Korrektur":    {&stocktakeBand{Count: ok, Book: ok}, "Aktion,Zählen,Verlauf", "st-save", ""},
-		"ohne Korrektur":   {&stocktakeBand{Count: ok, Book: no}, "Aktion,Zählen,Verlauf", "st-save", "st-book"},
-		"nicht mehr offen": {&stocktakeBand{Count: no, Book: no}, "Aktion,Zählen,Verlauf", "st-save", "st-save,st-book,st-cancel,st-scan"},
+		"Übersicht":        {nil, "Aktion,Liste,Verlauf", "st-new", ""},
+		"mit Korrektur":    {&stocktakeBand{Count: ok, Book: ok, Cancel: ok}, "Aktion,Zählen,Drucken,Verlauf", "st-save", ""},
+		"ohne Korrektur":   {&stocktakeBand{Count: ok, Book: no, Cancel: ok}, "Aktion,Zählen,Drucken,Verlauf", "st-save", "st-book"},
+		"nicht mehr offen": {&stocktakeBand{Count: no, Book: no, Cancel: no}, "Aktion,Zählen,Drucken,Verlauf", "st-save", "st-save,st-book,st-cancel,st-scan"},
 	} {
 		acts := pageActions(&BaseData{Lang: "de", Page: "inventory-stocktake", Stocktake: c.band, navCan: view})
 		if got := strings.Join(wrGroupLabels(acts), ","); got != c.want {
@@ -86,7 +91,7 @@ func TestStocktakeRibbon(t *testing.T) {
 		}
 	}
 	// ohne „Lager ansehen“ kein Verweis auf die Lagerbewegungen
-	if acts := pageActions(&BaseData{Lang: "de", Page: "inventory-stocktake", navCan: func(string) bool { return false }}); len(acts.Band) != 1 {
+	if acts := pageActions(&BaseData{Lang: "de", Page: "inventory-stocktake", navCan: func(string) bool { return false }}); len(acts.Band) != 2 {
 		t.Errorf("Übersicht ohne inventory.view: %+v", acts.Band)
 	}
 }
@@ -202,6 +207,7 @@ func TestStocktakeCountRender(t *testing.T) {
 	}
 	// Buchen ist ohne Recht grau und nennt den Grund, mit Recht frei
 	d := stocktakeTestPage(false, true)
+	d.Cancel = workAct{OK: true}
 	if out := workContentRender(t, "inventory_stocktake_count", d); !strings.Contains(out, `aria-disabled="true" title="Dafür fehlt das Recht`) {
 		t.Error("Buchen ohne Recht ist nicht grau")
 	}
@@ -218,6 +224,8 @@ func TestStocktakeCountRender(t *testing.T) {
 		if !strings.Contains(out, want) || !strings.Contains(out, "Eva Muster, 03.12.2026 14:00") || !strings.Contains(out, "−2,5") {
 			t.Errorf("geschlossen (gebucht %v): Stand oder Differenz fehlt", booked)
 		}
+		// Abschnitt „Nachweis“ (Scan hochladen) gibt es auch geschlossen – der Rest ist nur zum Lesen
+		out = proofSectionRe.ReplaceAllString(out, "")
 		for _, bad := range []string{"<input", `data-st=`, "<button"} {
 			if strings.Contains(out, bad) {
 				t.Errorf("geschlossen (gebucht %v): %q auf der Seite", booked, bad)
@@ -226,28 +234,31 @@ func TestStocktakeCountRender(t *testing.T) {
 	}
 }
 
+var proofSectionRe = regexp.MustCompile(`(?s)<section class="mb-sec st-proof".*?</section>`)
+
 func TestStocktakeListRender(t *testing.T) {
 	for _, newFrame := range []bool{true, false} {
 		d := StocktakeListData{BaseData: BaseData{Lang: "de", Page: "inventory-stocktake", Title: "Inventur"},
-			Open:   []stocktakeSummary{{ID: srPart, Place: "Halle › Regal 1", Started: "Max Muster, 03.12.2026 08:00", Counted: 3, Total: 12}},
+			Rows: []stocktakeListRow{{ID: srPart, Number: "INV-2026-0001", Place: "Halle › Regal 1", Created: "Max Muster, 03.12.2026 08:00",
+				Counted: 3, Total: 12, StatusLabel: "Offen", Stale: "seit 16 Tagen offen"}}, Status: "offen",
 			Places: []partnerOption{{Value: "n1", Label: "Halle"}, {Value: "n2", Label: "Halle › Regal 1"}}, Place: "n2"}
 		d.NewFrame, d.Look = newFrame, d.Brand.DefaultLook()
 		out := renderFrameForTest(t, "inventory_stocktake", d)
-		for _, want := range []string{`href="/inventory/stocktake/` + srPart + `"`, "Halle › Regal 1", "3 von 12 gezählt", "Max Muster", `id="st-new"`,
+		for _, want := range []string{`href="/inventory/stocktake/` + srPart + `"`, "Halle › Regal 1", "3 von 12", "INV-2026-0001", "seit 16 Tagen offen", "Max Muster", `id="st-new"`,
 			`action="/inventory/stocktake"`, `<option value="n2" selected>Halle › Regal 1</option>`} {
 			if !strings.Contains(out, want) {
 				t.Errorf("neuer Rahmen %v: %q fehlt", newFrame, want)
 			}
 		}
-		d.Open, d.Places = nil, nil
-		if out = renderFrameForTest(t, "inventory_stocktake", d); !strings.Contains(out, "Keine offene Inventur") || strings.Contains(out, `action="/inventory/stocktake"`) {
+		d.Rows, d.Places = nil, nil
+		if out = renderFrameForTest(t, "inventory_stocktake", d); !strings.Contains(out, "Keine offene Inventur") || strings.Contains(out, `name="loc"`) {
 			t.Errorf("neuer Rahmen %v: leere Übersicht", newFrame)
 		}
 	}
 }
 
 func TestStocktakeNeedsRight(t *testing.T) {
-	correct := &Handler{hasPermHook: func(_ *http.Request, p string) bool { return p != "inventory.book" }}
+	correct := &Handler{hasPermHook: func(_ *http.Request, p string) bool { return p != "inventory.book" && p != "inventory.audit" }}
 	all := &Handler{hasPermHook: func(*http.Request, string) bool { return true }}
 	term := &users.User{ID: srPart, IsSystemUser: true}
 	for name, c := range map[string]struct {
@@ -336,6 +347,20 @@ func TestStocktakeScriptBehaviour(t *testing.T) {
 	js := filepath.Join("..", "..", "web", "static", "ui", "pdh-stocktake.js")
 	if out, err := exec.Command(node, filepath.Join("testdata", "stocktake_dom.js"), js, f).CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
+// Liste „Nachweis“: die Art steht nur einmal da, nicht noch einmal vor dem Dateinamen.
+func TestStocktakeDocName(t *testing.T) {
+	for _, c := range [][3]string{
+		{stocktakeDocProtocol, "Inventurprotokoll INV-2026-0007.pdf", "INV-2026-0007.pdf"},
+		{stocktakeDocReversal, "Storno-Nachtrag INV-2026-0007.pdf", "INV-2026-0007.pdf"},
+		{stocktakeDocSigned, "Unterschrieben INV-2026-0007 (2).pdf", "INV-2026-0007 (2).pdf"},
+		{stocktakeDocSigned, "Scan vom Flur.pdf", "Scan vom Flur.pdf"},
+	} {
+		if got := stDocName(c[0], c[1]); got != c[2] {
+			t.Errorf("stDocName(%q, %q) = %q, erwartet %q", c[0], c[1], got, c[2])
+		}
 	}
 }
 
