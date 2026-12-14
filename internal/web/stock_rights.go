@@ -459,7 +459,12 @@ func (h *Handler) stocktakeRightsFor(r *http.Request, items []*inventory.Stockta
 	}
 	ok, why, err := check(h.InventoryStocktakeAllowed(r, nodes))
 	if !ok {
-		return stocktakeRights{BookWhy: why}, err
+		if err != nil {
+			return stocktakeRights{}, err
+		}
+		// Nur Einsicht (inventory.audit an allen Orten): sehen, aber nicht zählen oder buchen
+		audit, err := h.stocktakeAuditAll(r, nodes)
+		return stocktakeRights{See: audit, BookWhy: why}, err
 	}
 	book, why, err := check(h.InventoryStocktakeBookAllowed(r, nodes, inventory.StocktakeBookPairs(items)))
 	if err != nil {

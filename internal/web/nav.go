@@ -82,7 +82,7 @@ var navDefs = []navDef{
 	{navItem{"storage", "/storage", "ti-building-warehouse", "Lager", "storage", false}, "material", needs("inventory.view", "inventory.edit", "inventory.book", "inventory.correct", "inventory.create")},
 	{navItem{"inventory-book", "/inventory/book", "ti-arrows-exchange-2", "Material buchen", "inventory-book", false}, "material", needs("inventory.book", "inventory.correct")},
 	{navItem{"inventory-transfer", "/inventory/transfer", "ti-replace", "Umbuchen", "inventory-transfer", false}, "material", needs("inventory.book")},
-	{navItem{"inventory-stocktake", "/inventory/stocktake", "ti-list-check", "Inventur", "inventory-stocktake", false}, "material", func(b *BaseData) bool { return !b.IsSystemUser && needs("inventory.book")(b) }}, // nicht am Terminal
+	{navItem{"inventory-stocktake", "/inventory/stocktake", "ti-list-check", "Inventur", "inventory-stocktake", false}, "material", func(b *BaseData) bool { return !b.IsSystemUser && needs("inventory.book", "inventory.audit")(b) }}, // nicht am Terminal
 	{navItem{"bm", "/bm", "ti-hand-grab", "Betriebsmittelausgabe", "bm", false}, "material", needs("bm.issue", "bm.order", "bm.approve", "bm.admin")},
 	{navItem{"inventory-movements", "/inventory/movements", "ti-arrows-exchange", "Lagerbewegungen", "inventory-movements", false}, "material", needs("inventory.view")},
 	{navItem{"gauges", "/gauges", "ti-ruler-measure", "Messmittel", "gauges", false}, "material", needs(permGaugesView)},

@@ -39,7 +39,11 @@ func TestStocktakeNav(t *testing.T) {
 		}
 	}
 	for _, p := range []string{"/inventory/stocktake", "/inventory/stocktake/" + srPart} {
-		if tpl, _ := templateForRequest(p, "inventory-stocktake"); tpl != tplAktion {
+		want := tplAktion
+		if p == "/inventory/stocktake" {
+			want = tplListe // Übersicht: Reiter, Filter, Export
+		}
+		if tpl, _ := templateForRequest(p, "inventory-stocktake"); tpl != want {
 			t.Errorf("%s: Vorlage %s", p, tpl)
 		}
 	}
@@ -59,7 +63,7 @@ func TestStocktakeRibbon(t *testing.T) {
 		start string
 		grey  string
 	}{
-		"Übersicht":        {nil, "Aktion,Verlauf", "st-new", ""},
+		"Übersicht":        {nil, "Aktion,Liste,Verlauf", "st-new", ""},
 		"mit Korrektur":    {&stocktakeBand{Count: ok, Book: ok, Cancel: ok}, "Aktion,Zählen,Drucken,Verlauf", "st-save", ""},
 		"ohne Korrektur":   {&stocktakeBand{Count: ok, Book: no, Cancel: ok}, "Aktion,Zählen,Drucken,Verlauf", "st-save", "st-book"},
 		"nicht mehr offen": {&stocktakeBand{Count: no, Book: no, Cancel: no}, "Aktion,Zählen,Drucken,Verlauf", "st-save", "st-save,st-book,st-cancel,st-scan"},
@@ -87,7 +91,7 @@ func TestStocktakeRibbon(t *testing.T) {
 		}
 	}
 	// ohne „Lager ansehen“ kein Verweis auf die Lagerbewegungen
-	if acts := pageActions(&BaseData{Lang: "de", Page: "inventory-stocktake", navCan: func(string) bool { return false }}); len(acts.Band) != 1 {
+	if acts := pageActions(&BaseData{Lang: "de", Page: "inventory-stocktake", navCan: func(string) bool { return false }}); len(acts.Band) != 2 {
 		t.Errorf("Übersicht ohne inventory.view: %+v", acts.Band)
 	}
 }
@@ -235,25 +239,26 @@ var proofSectionRe = regexp.MustCompile(`(?s)<section class="mb-sec st-proof".*?
 func TestStocktakeListRender(t *testing.T) {
 	for _, newFrame := range []bool{true, false} {
 		d := StocktakeListData{BaseData: BaseData{Lang: "de", Page: "inventory-stocktake", Title: "Inventur"},
-			Open:   []stocktakeSummary{{ID: srPart, Place: "Halle › Regal 1", Started: "Max Muster, 03.12.2026 08:00", Counted: 3, Total: 12}},
+			Rows: []stocktakeListRow{{ID: srPart, Number: "INV-2026-0001", Place: "Halle › Regal 1", Created: "Max Muster, 03.12.2026 08:00",
+				Counted: 3, Total: 12, StatusLabel: "Offen", Stale: "seit 16 Tagen offen"}}, Status: "offen",
 			Places: []partnerOption{{Value: "n1", Label: "Halle"}, {Value: "n2", Label: "Halle › Regal 1"}}, Place: "n2"}
 		d.NewFrame, d.Look = newFrame, d.Brand.DefaultLook()
 		out := renderFrameForTest(t, "inventory_stocktake", d)
-		for _, want := range []string{`href="/inventory/stocktake/` + srPart + `"`, "Halle › Regal 1", "3 von 12 gezählt", "Max Muster", `id="st-new"`,
+		for _, want := range []string{`href="/inventory/stocktake/` + srPart + `"`, "Halle › Regal 1", "3 von 12", "INV-2026-0001", "seit 16 Tagen offen", "Max Muster", `id="st-new"`,
 			`action="/inventory/stocktake"`, `<option value="n2" selected>Halle › Regal 1</option>`} {
 			if !strings.Contains(out, want) {
 				t.Errorf("neuer Rahmen %v: %q fehlt", newFrame, want)
 			}
 		}
-		d.Open, d.Places = nil, nil
-		if out = renderFrameForTest(t, "inventory_stocktake", d); !strings.Contains(out, "Keine offene Inventur") || strings.Contains(out, `action="/inventory/stocktake"`) {
+		d.Rows, d.Places = nil, nil
+		if out = renderFrameForTest(t, "inventory_stocktake", d); !strings.Contains(out, "Keine offene Inventur") || strings.Contains(out, `name="loc"`) {
 			t.Errorf("neuer Rahmen %v: leere Übersicht", newFrame)
 		}
 	}
 }
 
 func TestStocktakeNeedsRight(t *testing.T) {
-	correct := &Handler{hasPermHook: func(_ *http.Request, p string) bool { return p != "inventory.book" }}
+	correct := &Handler{hasPermHook: func(_ *http.Request, p string) bool { return p != "inventory.book" && p != "inventory.audit" }}
 	all := &Handler{hasPermHook: func(*http.Request, string) bool { return true }}
 	term := &users.User{ID: srPart, IsSystemUser: true}
 	for name, c := range map[string]struct {

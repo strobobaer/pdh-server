@@ -1,17 +1,47 @@
 {{template "base" .}}
 {{define "content"}}
-{{/* Inventur, Übersicht (stock_stocktake.go, 0.82.103): offene Inventuren und „Neue Inventur“ */}}
-<div class="mb st">
-  {{if not .NewFrame}}<div class="mb-head"><h1><i class="ti ti-list-check" aria-hidden="true"></i> {{t "Inventur"}}</h1></div>{{end}}{{/* neuer Rahmen: Titel steht oben (ft-title) */}}
+{{/* Inventur, Übersicht (stocktake_list.go): alle Inventuren mit Filtern und „Neue Inventur“ */}}
+<div class="lb-page st-list-page">
+  {{if not .NewFrame}}<h1 class="st-title"><i class="ti ti-list-check" aria-hidden="true"></i> {{t "Inventur"}}</h1>{{end}}{{/* neuer Rahmen: Titel steht oben (ft-title) */}}
   {{with .Message}}<div class="rec-msg ok" role="status"><i class="ti ti-circle-check" aria-hidden="true"></i> {{.}}</div>{{end}}
   {{with .Error}}<div class="rec-msg err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}
 
-  <section class="mb-sec" aria-labelledby="st-open-h">
-    <h2 id="st-open-h">{{t "Offene Inventuren"}}</h2>
-    {{range .Open}}<a class="mb-hit st-open" href="/inventory/stocktake/{{.ID}}">{{with .Number}}<span class="st-number">{{.}}</span> {{end}}<b>{{.Place}}</b><span>{{t "%d von %d gezählt" .Counted .Total}}</span><small>{{t "angelegt: %s" .Started}}</small></a>
-    {{else}}<p class="mb-empty">{{t "Keine offene Inventur."}}</p>{{end}}
-  </section>
+  <form class="lb-filter" method="get" action="/inventory/stocktake" aria-label="{{t "Filter"}}">
+    <input type="hidden" name="status" value="{{.Status}}">
+    <label class="lb-f"><span>{{t "Geschäftsjahr"}}</span>
+      <select class="form-input" name="jahr"><option value="">{{t "Alle"}}</option>{{range .Years}}<option value="{{.}}"{{if eq . $.Year}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+    <label class="lb-f grow"><span>{{t "Lagerort (mit Unterorten)"}}</span>
+      <select class="form-input" name="lagerort"><option value="">{{t "Alle Lagerorte"}}</option>{{range .Storages}}<option value="{{.Value}}"{{if eq .Value $.Storage}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+    <div class="lb-btns">
+      <button type="submit" class="btn btn-primary"><i class="ti ti-filter" aria-hidden="true"></i> {{t "Anwenden"}}</button>
+      <a class="btn" href="/inventory/stocktake"><i class="ti ti-x" aria-hidden="true"></i> {{t "Zurücksetzen"}}</a>
+    </div>
+  </form>
+  {{template "list-tabs" .Tabs}}
+  {{template "list-tools" .Tools}}
+  <div class="lb-scroll">
+    <table class="lb-table" data-list-cols="inventuren">
+      <thead><tr>
+        <th>{{t "Nummer"}}</th><th>{{t "Bereich"}}</th><th data-col="stand">{{t "Stand"}}</th><th data-col="angelegt">{{t "Angelegt"}}</th>
+        <th class="lb-num" data-col="gezaehlt">{{t "Gezählt"}}</th><th data-col="abschluss">{{t "Abschluss"}}</th>
+        <th class="lb-num" data-col="wert">{{t "Wert der Differenzen"}}</th><th data-col="protokoll">{{t "Protokoll"}}</th>
+      </tr></thead>
+      <tbody>{{range .Rows}}<tr{{if .Stale}} class="st-stale"{{end}}>
+        <td><a href="/inventory/stocktake/{{.ID}}">{{or .Number "–"}}</a></td>
+        <td class="lb-wrap">{{.Place}}</td>
+        <td data-col="stand">{{t .StatusLabel}}{{with .Stale}} <span class="st-flag">{{.}}</span>{{end}}</td>
+        <td class="lb-wrap" data-col="angelegt">{{.Created}}</td>
+        <td class="lb-num" data-col="gezaehlt">{{t "%d von %d" .Counted .Total}}</td>
+        <td class="lb-wrap" data-col="abschluss">{{or .Closed "–"}}{{with .Reason}}<small class="st-sub">{{t "Grund: %s" .}}</small>{{end}}</td>
+        <td class="lb-num" data-col="wert">{{or .Value "–"}}{{if .NoPrice}}<small class="st-sub">{{t "%d ohne Preis" .NoPrice}}</small>{{end}}</td>
+        <td class="lb-wrap" data-col="protokoll">{{if .Protocol}}<a href="{{.Protocol}}" target="_blank" rel="noopener">{{t .ProtocolLabel}}</a>{{else if .ProtocolLabel}}{{t .ProtocolLabel}}{{else}}–{{end}}{{if .SignatureMissing}}<small class="st-sub st-flag">{{t "Unterschrift fehlt"}}</small>{{end}}</td>
+      </tr>{{end}}</tbody>
+    </table>
+    {{if not .Rows}}<p class="lb-empty">{{if eq .Status "offen"}}{{t "Keine offene Inventur."}}{{else}}{{t "Keine Inventur mit diesem Filter."}}{{end}}</p>{{end}}
+  </div>
+  {{with .Hidden}}<p class="mb-hint">{{.}}</p>{{end}}
 
+  {{if not .ReadOnly}}<div class="mb st">
   <section class="mb-sec" id="st-new" aria-labelledby="st-new-h">
     <h2 id="st-new-h">{{t "Neue Inventur"}}</h2>
     {{if .Places}}<form method="post" action="/inventory/stocktake">
@@ -21,5 +51,6 @@
       <div><button type="submit" class="btn btn-primary mb-big"><i class="ti ti-list-check" aria-hidden="true"></i> {{t "Zählliste anlegen"}}</button></div>
     </form>{{else}}<p class="mb-empty">{{t "Es gibt keinen Lagerort, an dem du mit allen Unterorten buchen darfst."}}</p>{{end}}
   </section>
+  </div>{{end}}
 </div>
 {{end}}

@@ -183,6 +183,8 @@ type BaseData struct {
 	People *peopleFrame
 	// Zählliste einer Inventur: was die Person gerade darf – Menüband (stock_stocktake.go)
 	Stocktake *stocktakeBand
+	// StocktakeReadOnly: Übersicht der Inventuren nur zur Einsicht (ohne inventory.book)
+	StocktakeReadOnly bool
 	// Hinweis auf die Seitenvorlage, nur für system.ui_defaults (page_templates.go)
 	TemplateTip string
 	// Fußzeile des neuen Rahmens: angemeldet / aktive Benutzer (presence.go)

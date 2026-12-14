@@ -85,6 +85,8 @@ type StocktakePageData struct {
 	Place          string
 	Started        string // angelegt: Person, Zeit
 	Closed         string // gebucht oder abgebrochen: Person, Zeit („–“ = nicht bekannt)
+	Open           bool   // noch offen
+	ReadOnly       bool   // nur Einsicht (inventory.audit): nichts zählen, buchen, hochladen
 	Booked         bool   // gebucht (auch: später storniert)
 	Reversed       string // storniert: Person, Zeit ("" = nicht storniert)
 	Reason         string // Grund des Abbruchs bzw. Stornos
@@ -96,22 +98,6 @@ type StocktakePageData struct {
 	CanMovements   bool
 	Message, Error string
 	Proof          stocktakeProofData // Unterlagen (stocktake_docs.go)
-}
-
-// stocktakeSummary: eine offene Inventur in der Übersicht.
-type stocktakeSummary struct {
-	ID, Number, Place  string
-	Started            string
-	Counted, Total     int
-}
-
-// StocktakeListData: Übersicht der Inventuren.
-type StocktakeListData struct {
-	BaseData
-	Open           []stocktakeSummary
-	Places         []partnerOption // Orte, an denen samt allen Unterorten gezählt werden darf
-	Place          string
-	Message, Error string
 }
 
 // stocktakeNoPlace: neutral – ein fremder Ort klingt wie ein fehlender.
@@ -245,7 +231,7 @@ func (h *Handler) InventoryStocktakeItems(r *http.Request, items []*inventory.St
 	if code != 0 {
 		return inventory.StocktakeDenied(code, msg)
 	}
-	sc, err := h.stockScopeFor(req)
+	sc, err := h.stockScopeFor(req, append([]string{"inventory.audit"}, inventoryPagePerms...)...)
 	if err != nil || sc.All {
 		return err
 	}
@@ -311,82 +297,6 @@ func stocktakeByAt(people map[string]string, id *string, at *time.Time, layout s
 		p = append(p, at.In(workLocation).Format(layout))
 	}
 	return strings.Join(p, ", ")
-}
-
-// StocktakeListPage: GET /inventory/stocktake
-func (h *Handler) StocktakeListPage(w http.ResponseWriter, r *http.Request) {
-	if !h.stocktakeAccessOK(w, r) {
-		return
-	}
-	q := r.URL.Query()
-	d := StocktakeListData{BaseData: h.baseData(r, "inventory-stocktake", "Inventur", "Material"), Message: q.Get("msg"), Error: q.Get("err")}
-	var err error
-	if d.Open, err = h.openStocktakes(r); err == nil {
-		d.Places, err = h.stocktakePlaces(r)
-	}
-	if err != nil {
-		componentLog("lager").Error().Err(err).Msg("inventuren laden")
-		http.Error(w, tr(d.Lang, "Die Inventuren konnten nicht geladen werden. Bitte erneut versuchen."), http.StatusInternalServerError)
-		return
-	}
-	if loc := strings.ToLower(q.Get("loc")); loc != "" {
-		for _, p := range d.Places {
-			if p.Value == loc {
-				d.Place = loc
-			}
-		}
-		if d.Place == "" && d.Error == "" && d.Message == "" {
-			d.Error = tr(d.Lang, stocktakeNoPlace)
-		}
-	}
-	w.Header().Set("Cache-Control", "no-store")
-	h.render(w, "inventory_stocktake", d)
-}
-
-// openStocktakes: die offenen Inventuren, an deren Orten die Person zählen darf.
-func (h *Handler) openStocktakes(r *http.Request) ([]stocktakeSummary, error) {
-	ctx, lang := r.Context(), h.requestLang(r)
-	list, err := h.inv.OpenStocktakesFor(ctx, func(nodes []string) (int, string) { return h.InventoryStocktakeAllowed(r, nodes) })
-	if err != nil || len(list) == 0 {
-		return nil, err
-	}
-	sc, err := h.stockScopeFor(r, "inventory.book")
-	if err != nil {
-		return nil, err
-	}
-	_, paths, foreign := h.stockVisiblePaths(ctx, sc)
-	ids, users := make([]string, len(list)), make([]string, len(list))
-	for i, s := range list {
-		ids[i], users[i] = s.ID, s.CreatedBy
-	}
-	people, err := h.stocktakePeople(ctx, users)
-	if err != nil {
-		return nil, err
-	}
-	counts := map[string][2]int{}
-	rows, err := h.db.Query(ctx, `SELECT session_id::text, COUNT(counted_qty), COUNT(*) FROM inventory_session_items
-		WHERE session_id = ANY($1::uuid[]) GROUP BY session_id`, ids)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id string
-		var c [2]int
-		if err := rows.Scan(&id, &c[0], &c[1]); err != nil {
-			return nil, err
-		}
-		counts[id] = c
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	out := make([]stocktakeSummary, len(list))
-	for i, s := range list {
-		out[i] = stocktakeSummary{ID: s.ID, Number: s.Number, Place: stocktakePlaceName(lang, s, sc, paths, foreign),
-			Started: stocktakeByAt(people, &s.CreatedBy, &s.CreatedAt, stocktakeTime), Counted: counts[s.ID][0], Total: counts[s.ID][1]}
-	}
-	return out, nil
 }
 
 // StocktakeCreateWeb: POST /inventory/stocktake – Inventur über einen Lagerort samt Unterorten.
@@ -489,6 +399,9 @@ func (h *Handler) loadStocktake(r *http.Request, id string) (*stocktakeLoaded, e
 	switch d.Session.Status {
 	case inventory.StocktakeOpen:
 		d.Band.Count, d.Band.Book = workAct{OK: rights.Count}, workAct{OK: rights.Book}
+		if !rights.Count {
+			d.Band.Count.Why = h.stocktakeText(r, rights.BookWhy)
+		}
 		if !rights.Book {
 			d.Band.Book.Why = h.stocktakeText(r, rights.BookWhy)
 		}
@@ -552,7 +465,7 @@ func (h *Handler) stocktakeDetails(r *http.Request, d *stocktakeLoaded) error {
 	if err := h.InventoryStocktakeItems(r, d.Items); err != nil {
 		return err
 	}
-	sc, err := h.stockScopeFor(r, "inventory.book")
+	sc, err := h.stockScopeFor(r, stocktakeViewPerms...)
 	if err != nil {
 		return err
 	}
@@ -592,7 +505,8 @@ func (h *Handler) stocktakeDetails(r *http.Request, d *stocktakeLoaded) error {
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	d.View = buildStocktakeView(lang, d.open(), d.Items, paths, info, d.People)
+	// Eingabefelder nur, wenn die Person zählen darf (Einsicht: nur lesen)
+	d.View = buildStocktakeView(lang, d.open() && d.Band.Count.OK, d.Items, paths, info, d.People)
 	return nil
 }
 
@@ -676,7 +590,7 @@ func (h *Handler) stocktakeText(r *http.Request, msg string) string {
 
 // StocktakePage: GET /inventory/stocktake/{id}
 func (h *Handler) StocktakePage(w http.ResponseWriter, r *http.Request) {
-	if !h.stocktakeAccessOK(w, r) {
+	if !h.stocktakeViewOK(w, r) {
 		return
 	}
 	id, q := strings.ToLower(chi.URLParam(r, "id")), r.URL.Query()
@@ -707,6 +621,7 @@ func (h *Handler) StocktakePage(w http.ResponseWriter, r *http.Request) {
 		Started: stocktakeByAt(s.People, &s.Session.CreatedBy, &s.Session.CreatedAt, stocktakeTime),
 		Booked:  status == inventory.StocktakeBooked || status == inventory.StocktakeReversed,
 		View:    s.View, Book: s.Band.Book, Cancel: s.Band.Cancel, Confirm: s.Confirm,
+		Open: s.open(), ReadOnly: !s.Band.Count.OK && !h.hasPerm(r, "inventory.book"),
 		CanMovements: h.hasPerm(r, "inventory.view"), Message: q.Get("msg"), Error: q.Get("err")}
 	if !s.open() {
 		by, at := s.Session.BookedBy, s.Session.BookedAt
@@ -1118,9 +1033,12 @@ func stocktakeActs(b *BaseData) pageActs {
 	var a pageActs
 	var log []ribbonItem
 	if s := b.Stocktake; s == nil {
-		neu := ribbonItem{Key: "st-new", Label: l("Neue Inventur"), Icon: "ti-plus", Action: "show", Arg: "st-new", Primary: true}
-		a.Band = []ribbonGroup{{Label: l("Aktion"), Items: []ribbonItem{neu}}}
-		a.Start = []ribbonItem{neu}
+		if !b.StocktakeReadOnly {
+			neu := ribbonItem{Key: "st-new", Label: l("Neue Inventur"), Icon: "ti-plus", Action: "show", Arg: "st-new", Primary: true}
+			a.Band = []ribbonGroup{{Label: l("Aktion"), Items: []ribbonItem{neu}}}
+			a.Start = []ribbonItem{neu}
+		}
+		a.Band = append(a.Band, listBandGroup(b, listURL("/inventory/stocktake", b.reqQuery, map[string]string{"export": "csv", "msg": "", "err": "", "loc": ""})))
 	} else {
 		gate := func(it ribbonItem, x workAct) ribbonItem { return stockGate(b.Lang, it, x) }
 		save := gate(ribbonItem{Key: "st-save", Label: l("Speichern"), Icon: "ti-device-floppy", Action: "st-save", Primary: true, Tip: l("Gezählte Mengen speichern")}, s.Count)
