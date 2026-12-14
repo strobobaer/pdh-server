@@ -10,6 +10,18 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.178] – 2026-12-14
+
+### Neu
+
+- Stillstände und Störungen: Beginnt oder endet ein Anlagenstillstand, frischen sich die Liste Stillstände, die Liste Störungen, der Leitstand und die Infoseite am Terminal innerhalb von etwa 20 Sekunden von selbst auf, ohne laufende Eingaben zu verlieren.
+- Unter Verwaltung → Gestaltung lässt sich der Grünton einstellen, mit dem Erledigtes hinterlegt ist.
+
+### Geändert
+
+- Die Stillstandsliste im neuen Rahmen ist wie die Störungsliste gebaut: Anlagenpfad, Grund, Bemerkung und verknüpfte Störung, erfasst von, Status, Beginn, Ende und Dauer; laufende mit rotem Rand, beendete grün, wahlweise als Liste oder nach Anlage gruppiert.
+- Die Liste der Rüstzeiten im neuen Rahmen zeigt je Vorgang Beginn, Ende bzw. Laufzeit, Dauer, Bediener und Notiz.
+
 ## [0.82.173] – 2026-12-14
 
 ### Neu

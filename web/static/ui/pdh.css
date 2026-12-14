@@ -1,4 +1,6 @@
 *{box-sizing:border-box;margin:0;padding:0}
+/* Erledigtes (beendete Stillstände, erledigte Vorgänge): grün hinterlegt, Ton unter Verwaltung › Gestaltung (done_tint.go) */
+.is-done{background:var(--done-tint,var(--ok-soft,color-mix(in srgb,var(--green) 14%,transparent)))}
 /* Breite der Seitenleisten (Layout, keine Gestaltungswerte) */
 :root{
   --left-open-w:200px;--right-open-w:260px;

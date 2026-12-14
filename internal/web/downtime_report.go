@@ -129,10 +129,11 @@ type DowntimePageData struct {
 	PlantRows    []downtimePlantRow // je Anlage und Grund
 
 	// Neuer Rahmen (downtime_tree.go): Liste der Stillstände bzw. Auswertung (?tab=report)
-	Entries                                    []downtimeEntry
-	Groups                                     []listGroup[downtimeEntry]
-	LoadError, NodeText, Status, Q, ResetURL   string
-	Limited                                    bool
+	Entries                                  []downtimeEntry
+	Groups                                   []listGroup[downtimeEntry]
+	LoadError, NodeText, Status, Q, ResetURL string
+	FlatURL, GroupURL                        string // Umschalter Liste | Infrastruktur
+	Limited                                  bool
 }
 
 // DowntimePage: GET /downtime[?days=7|30|90][&infra=<Anlage>] – klassisch die Auswertung je Grund; im
@@ -305,6 +306,7 @@ func (h *Handler) downtimeFramed(w http.ResponseWriter, r *http.Request, d *Down
 	for i := range entries {
 		entries[i].InfraPath = paths[entries[i].InfraID]
 	}
+	h.downtimeLinkFaults(r, entries) // vor der Suche: nur sichtbare Titel sind durchsuchbar
 	entries = downtimeSearch(entries, d.Q)
 
 	page := "list"
@@ -328,6 +330,7 @@ func (h *Handler) downtimeFramed(w http.ResponseWriter, r *http.Request, d *Down
 		}
 	}
 	d.ResetURL = labLink("/downtime", q, []string{"days", "work", "gruppe"}, "tab", q.Get("tab"))
+	d.FlatURL, d.GroupURL = downtimeLink(q, false, "gruppe", "keine"), downtimeLink(q, false, "gruppe", "")
 	if !report {
 		in := map[string]bool{}
 		for _, id := range ids {
@@ -355,6 +358,7 @@ func (h *Handler) downtimeFramed(w http.ResponseWriter, r *http.Request, d *Down
 			for i := range own {
 				own[i].InfraPath = paths[own[i].InfraID]
 			}
+			h.downtimeLinkFaults(r, own)
 			entries = downtimeSearch(own, d.Q)
 		}
 		shown := []downtimeEntry{}

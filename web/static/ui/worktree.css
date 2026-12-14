@@ -122,3 +122,6 @@ html.pdh-embedded .wt-main{overflow:visible;padding:var(--sp-3)}
 
 /* Lesebereich „Meldungen des Vorgangs“ (pdh-feed.js, widgets/work_feed.gohtml): klappt unter der Zeile auf, drei Spalten (pdh-feed.css) */
 .wt tr.wa-brief-row > td .wa-feed{max-width:none}
+
+/* Stillstandsliste (downtime.gohtml): Notiz höchstens zwei Zeilen */
+.dt-note{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}

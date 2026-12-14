@@ -3513,5 +3513,8 @@
  "Testansicht": "Test view",
  "Testzugriff": "Test access",
  "Wer das Recht „Terminal zum Testen öffnen“ hat, kann dieses Terminal mit der eigenen Anmeldung im Browser bedienen. Buchungen sind echt.": "Anyone with the right “Open terminal for testing” can use this terminal in the browser with their own sign-in. Bookings are real.",
- "Zum Terminal": "To the terminal"
+ "Zum Terminal": "To the terminal",
+ "Gruppe zu- oder aufklappen": "Collapse or expand group",
+ "Gruppieren": "Group",
+ "Nur diese Anlage zeigen": "Show only this asset"
 }

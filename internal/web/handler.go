@@ -401,6 +401,7 @@ type PartView struct {
 // ── Handler ──────────────────────────────────────────────────
 
 type Handler struct {
+	dtStamp           liveStamp    // Stillstand-Kennung für das Auffrischen (live_stamp.go)
 	dataNetMu         sync.RWMutex // schützt dataNet und dataNetBridges
 	dataNet           *datanet.Manager
 	dataNetBridges    *datanet.Bridges
@@ -1397,6 +1398,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/admin/gestaltung", h.UICatalogPage)                             // Bausteinkatalog (ui_catalog.go)
 	r.Get("/admin/gestaltung/seitenaufbau", h.UILayoutPage)                 // Seitenvorlagen und ihre Seiten (ui_layout.go)
 	r.Post("/admin/gestaltung/frame", h.UIFrameDefaultSaveWeb)              // Firmenvorgabe des Rahmens (ui_frame.go)
+	r.Post("/admin/gestaltung/erledigt", h.DoneTintSaveWeb)                // Farbton für Erledigtes (done_tint.go)
 	r.Post("/admin/gestaltung/lesebereich", h.FeedFirmSaveWeb)              // Firmenvorgabe des Lesebereichs (feed_columns.go)
 	r.Get("/admin/direktlinks", h.DirectLinksPage)                          // Direktlinks für Geräte-Seiten (direktlinks.go)
 	r.Post("/admin/gestaltung/areas", h.UIAreasDefaultSaveWeb)              // Firmenvorgabe der Bereiche (nav_areas.go)
