@@ -293,7 +293,11 @@ func (h *Handler) StocktakeListPage(w http.ResponseWriter, r *http.Request) {
 		fail(err)
 		return
 	}
-	d.Storages, _, _ = h.stockVisiblePaths(ctx, sc)
+	all, _, _ := h.stockVisiblePaths(ctx, sc)
+	if d.Storages, err = h.stocktakeFilterPlaces(ctx, list, all); err != nil {
+		fail(err)
+		return
+	}
 	sort.SliceStable(d.Storages, func(a, b int) bool { return naturalLess(d.Storages[a].Label, d.Storages[b].Label) })
 	if years[q.Get("jahr")] {
 		d.Year = q.Get("jahr")
@@ -387,6 +391,34 @@ func (h *Handler) StocktakeListPage(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	h.render(w, "inventory_stocktake", d)
+}
+
+// stocktakeFilterPlaces: Orte für den Filter – nur die, an denen (oder unter denen) eine der
+// gezeigten Inventuren gezählt hat, und nur mit sichtbarem Namen.
+func (h *Handler) stocktakeFilterPlaces(ctx context.Context, list []stocktakeListRow, visible []partnerOption) ([]partnerOption, error) {
+	nodes, err := h.stockNodes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	parent := make(map[string]string, len(nodes))
+	for _, n := range nodes {
+		parent[n.ID] = n.ParentID
+	}
+	used := map[string]bool{}
+	for _, x := range list {
+		for _, n := range x.nodes {
+			for id := n; id != "" && !used[id]; id = parent[id] {
+				used[id] = true
+			}
+		}
+	}
+	var out []partnerOption
+	for _, p := range visible {
+		if used[p.Value] {
+			out = append(out, p)
+		}
+	}
+	return out, nil
 }
 
 // stocktakeViewOK: gibt es die Inventurseiten für diese Person (Buchen oder Einsicht irgendwo,

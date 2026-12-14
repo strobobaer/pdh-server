@@ -185,6 +185,8 @@ type BaseData struct {
 	Stocktake *stocktakeBand
 	// StocktakeReadOnly: Übersicht der Inventuren nur zur Einsicht (ohne inventory.book)
 	StocktakeReadOnly bool
+	// StornoField: die Seite Lagerbewegungen zeigt das Formular „Stornieren“ (Taste im Menüband)
+	StornoField bool
 	// Hinweis auf die Seitenvorlage, nur für system.ui_defaults (page_templates.go)
 	TemplateTip string
 	// Fußzeile des neuen Rahmens: angemeldet / aktive Benutzer (presence.go)

@@ -971,7 +971,18 @@ tr.lb-ghead .lb-sum{float:right;font-variant-numeric:tabular-nums}
 .st{--st-pad:var(--sp-6)} /* Innenabstand von .main: feste Leisten bis an den Rand */
 .st .mb-go{bottom:calc(-1*var(--st-pad));z-index:2}
 .mb[inert],.st>[inert]>*{opacity:.6} /* es wird gebucht oder abgebrochen; .st>: ohne Antwort, nur die Meldung bleibt bedienbar (feste Leisten bleiben deckend) */
-.st-open{text-decoration:none}
+.st-title{font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center}
+.st-list-page{display:flex;flex-direction:column;gap:var(--sp-3);max-width:1400px;min-width:0}
+.st-sub{display:block;color:var(--muted);font-size:var(--fs-xs);white-space:normal}
+.st-flag,.st-sub.st-flag{color:var(--warn)}
+tr.st-stale td{background:var(--warn-soft)}
+.lb-history h3,.lb-storno h3{font-size:var(--fs-md);margin:var(--sp-3) 0 var(--sp-1)}
+.lb-history p{margin:0 0 var(--sp-1);font-size:var(--fs-sm);overflow-wrap:anywhere}
+.lb-storno{display:grid;gap:var(--sp-2)}
+.lb-storno h3{margin-bottom:0}
+.lb-storno label{display:grid;gap:var(--sp-1);font-size:var(--fs-sm)}
+.lb-storno label.st-check{display:flex}
+.lb-storno button{justify-self:start}
 .st-info{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);align-items:baseline;font-size:var(--fs-md);overflow-wrap:anywhere}
 .st-info small{color:var(--muted);font-size:var(--fs-sm);margin-left:auto}
 .st-unsaved{color:var(--warn);font-weight:600}

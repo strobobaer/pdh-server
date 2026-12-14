@@ -25,7 +25,15 @@ func (h *Handler) StockStornoWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	back := "/inventory/movements"
+	// die Filter der Liste behalten (back = ihre Abfrage; der Pfad steht fest)
 	keep := url.Values{}
+	if q, err := url.ParseQuery(r.FormValue("back")); err == nil {
+		for _, k := range []string{"von", "bis", "art", "q", "teil", "lagerort", "anlage", "vorgang", "person", "gruppe"} {
+			if v := q.Get(k); v != "" {
+				keep.Set(k, v)
+			}
+		}
+	}
 	if s := strings.TrimSpace(r.FormValue("sel")); isUUIDString(s) {
 		keep.Set("sel", s)
 	}
@@ -65,7 +73,7 @@ func (h *Handler) StockStornoWeb(w http.ResponseWriter, r *http.Request) {
 		var neg *inventory.NegativeStockError
 		if errors.As(err, &neg) {
 			fail(errors.New("Das Storno würde den Bestand am Lagerort negativ machen (vorhanden: " +
-				formatQty(neg.Have) + "). Zum Bestätigen mit „negativ=1“ senden."))
+				formatQty(neg.Have) + "). Zum Bestätigen bitte „Auch wenn der Bestand ins Minus geht“ ankreuzen."))
 			return
 		}
 		fail(err)
