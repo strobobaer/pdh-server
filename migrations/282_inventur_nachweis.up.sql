@@ -109,7 +109,7 @@ ALTER TABLE inventory_sessions ADD COLUMN IF NOT EXISTS fiscal_year     text;
 ALTER TABLE inventory_sessions ADD COLUMN IF NOT EXISTS fiscal_year_end date;
 ALTER TABLE inventory_sessions ADD COLUMN IF NOT EXISTS seq             integer;
 ALTER TABLE inventory_sessions ADD COLUMN IF NOT EXISTS number text
-    GENERATED ALWAYS AS ('INV-' || fiscal_year || '-' || lpad(seq::text, 4, '0')) STORED;
+    GENERATED ALWAYS AS ('INV-' || fiscal_year || '-' || lpad(seq::text, greatest(4, length(seq::text)), '0')) STORED;
 ALTER TABLE inventory_sessions ADD COLUMN IF NOT EXISTS cancelled_by   uuid REFERENCES users(id);
 ALTER TABLE inventory_sessions ADD COLUMN IF NOT EXISTS cancelled_at   timestamptz;
 ALTER TABLE inventory_sessions ADD COLUMN IF NOT EXISTS cancel_reason  text;

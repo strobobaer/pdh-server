@@ -877,3 +877,14 @@ func TestInventurMigrationAltdaten(t *testing.T) {
 	}
 	_ = uuidRe
 }
+
+// Ab der 10000. Inventur eines Jahres bleibt die Nummer vollständig (lpad kürzt längere Werte).
+func TestInventurNummerUeber9999(t *testing.T) {
+	e := newInvEnv(t)
+	node := e.node("Regal", nil)
+	got := e.str(`INSERT INTO inventory_sessions (from_node_id, to_node_id, status, created_by, fiscal_year, seq)
+		VALUES ($1::uuid, $1::uuid, 'open', $2::uuid, '1999', 12345) RETURNING number`, node, e.user)
+	if got != "INV-1999-12345" {
+		t.Fatalf("Nummer %q, erwartet INV-1999-12345", got)
+	}
+}
