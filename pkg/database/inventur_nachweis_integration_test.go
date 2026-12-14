@@ -622,6 +622,20 @@ func TestInventurAnhaenge(t *testing.T) {
 	other := ins("protocol")
 	e.exec(`DELETE FROM attachments WHERE id = $1::uuid`, other)
 	e.exec(`DELETE FROM attachments WHERE id = $1::uuid`, e.str(`INSERT INTO attachments (ref_type, ref_id, filename, filepath, created_by) VALUES ('ticket', $1::uuid, 'a.jpg', '/a', $2::uuid) RETURNING id::text`, sess, e.user))
+
+	// Der Zeitpunkt geht in die Prüfsumme ein; ein gewöhnlicher Anhang wird nicht nachträglich Nachweis
+	e.refused("Protokolle und Scans", `UPDATE attachments SET created_at = created_at - interval '1 day' WHERE id = $1::uuid`, prot)
+	e.refused("Protokolle und Scans", `UPDATE attachments SET doc_kind = 'stocktake_scan' WHERE id = $1::uuid`, ins("protocol"))
+	e.refused("kann nicht geleert werden", `TRUNCATE attachments CASCADE`)
+
+	// versiegelter Tag: kein neuer Nachweis, keine nachgetragene Prüfsumme; andere Anhänge wie bisher
+	open := ins("stocktake_scan")
+	e.exec(`INSERT INTO ledger_seals (day, kind, rows, hash) VALUES (pdh_local_day(now()), 'day', 0, '\x00')`)
+	e.refused("bereits versiegelt", `INSERT INTO attachments (ref_type, ref_id, filename, filepath, created_by, doc_kind)
+		VALUES ('stocktake', $1::uuid, 's.pdf', '/x/s.pdf', $2::uuid, 'stocktake_scan')`, sess, e.user)
+	e.refused("bereits versiegelt", `UPDATE attachments SET sha256 = repeat('c', 64) WHERE id = $1::uuid`, open)
+	e.exec(`UPDATE attachments SET caption = 'x' WHERE id = $1::uuid`, open)
+	ins("protocol")
 }
 
 func TestInventurRecht(t *testing.T) {

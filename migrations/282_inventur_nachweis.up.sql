@@ -710,6 +710,10 @@ $$ LANGUAGE plpgsql;
 -- TRUNCATE (zeilenbezogene Auslöser greifen dort nicht)
 CREATE OR REPLACE FUNCTION pdh_frozen_truncate() RETURNS trigger AS $$
 BEGIN
+    -- Anhänge sind nur festgeschrieben, soweit es Nachweise einer Inventur gibt
+    IF TG_TABLE_NAME = 'attachments' AND NOT EXISTS (SELECT 1 FROM attachments WHERE doc_kind LIKE 'stocktake\_%') THEN
+        RETURN NULL;
+    END IF;
     RAISE EXCEPTION 'Die Tabelle „%“ ist festgeschrieben und kann nicht geleert werden.', TG_TABLE_NAME USING ERRCODE = 'P0001';
 END;
 $$ LANGUAGE plpgsql;
@@ -812,6 +816,8 @@ DECLARE ts timestamptz; d date;
 BEGIN
     ts := (to_jsonb(NEW) ->> TG_ARGV[0])::timestamptz;
     IF ts IS NULL THEN RETURN NEW; END IF;
+    -- von den Anhängen sind nur die Nachweise der Inventur versiegelt
+    IF TG_TABLE_NAME = 'attachments' AND COALESCE(to_jsonb(NEW) ->> 'doc_kind', '') NOT LIKE 'stocktake\_%' THEN RETURN NEW; END IF;
     PERFORM pg_advisory_xact_lock_shared(hashtext('ledger_seal'));
     d := pdh_local_day(ts);
     IF EXISTS (SELECT 1 FROM ledger_seals ls WHERE (ls.kind = 'day' AND ls.day = d) OR (ls.kind = 'base' AND ls.day >= d)) THEN
@@ -822,11 +828,15 @@ END;
 $$ LANGUAGE plpgsql;
 
 -- Anhänge der Inventur (Protokoll, Storno-Nachtrag, Scan): nicht löschbar, Datei und Zuordnung
--- unveränderbar (FE-11). Die Prüfsumme darf einmal nachgetragen werden, wenn sie noch fehlt.
+-- unveränderbar (FE-11). Die Prüfsumme darf einmal nachgetragen werden, wenn sie noch fehlt und
+-- der Tag des Anhangs noch nicht versiegelt ist (sie geht in das Siegel ein, wie created_at).
 CREATE OR REPLACE FUNCTION pdh_frozen_attachments() RETURNS trigger AS $$
 BEGIN
     IF OLD.doc_kind IS NULL OR OLD.doc_kind NOT LIKE 'stocktake\_%' THEN
         IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+        IF NEW.doc_kind LIKE 'stocktake\_%' THEN
+            RAISE EXCEPTION 'Protokolle und Scans der Inventur sind festgeschrieben – ein vorhandener Anhang wird nicht nachträglich dazu.' USING ERRCODE = 'P0001';
+        END IF;
         RETURN NEW;
     END IF;
     IF TG_OP = 'DELETE' THEN
@@ -834,9 +844,17 @@ BEGIN
     END IF;
     IF NEW.filepath IS DISTINCT FROM OLD.filepath OR NEW.size_bytes IS DISTINCT FROM OLD.size_bytes
        OR NEW.ref_type IS DISTINCT FROM OLD.ref_type OR NEW.ref_id IS DISTINCT FROM OLD.ref_id
-       OR NEW.doc_kind IS DISTINCT FROM OLD.doc_kind
+       OR NEW.doc_kind IS DISTINCT FROM OLD.doc_kind OR NEW.created_at IS DISTINCT FROM OLD.created_at
        OR (OLD.sha256 IS NOT NULL AND NEW.sha256 IS DISTINCT FROM OLD.sha256) THEN
         RAISE EXCEPTION 'Protokolle und Scans der Inventur sind festgeschrieben und können nicht geändert werden.' USING ERRCODE = 'P0001';
+    END IF;
+    IF NEW.sha256 IS DISTINCT FROM OLD.sha256 THEN
+        PERFORM pg_advisory_xact_lock_shared(hashtext('ledger_seal'));
+        IF EXISTS (SELECT 1 FROM ledger_seals ls WHERE (ls.kind = 'day' AND ls.day = pdh_local_day(OLD.created_at))
+                                                    OR (ls.kind = 'base' AND ls.day >= pdh_local_day(OLD.created_at))) THEN
+            RAISE EXCEPTION 'Der Tag % ist bereits versiegelt – die Prüfsumme kann nicht mehr nachgetragen werden.',
+                to_char(pdh_local_day(OLD.created_at), 'DD.MM.YYYY') USING ERRCODE = 'P0001';
+        END IF;
     END IF;
     RETURN NEW;
 END;
@@ -1126,9 +1144,11 @@ SELECT pdh_ensure_trigger('trg_pdh_frozen_sealed_movements',     'stock_movement
 SELECT pdh_ensure_trigger('trg_pdh_frozen_sealed_count_entries', 'inventory_count_entries',  'BEFORE INSERT', 'pdh_frozen_sealed_day(''counted_at'')');
 SELECT pdh_ensure_trigger('trg_pdh_frozen_sealed_confirmations', 'inventory_confirmations',  'BEFORE INSERT', 'pdh_frozen_sealed_day(''confirmed_at'')');
 SELECT pdh_ensure_trigger('trg_pdh_frozen_sealed_events',        'inventory_session_events', 'BEFORE INSERT', 'pdh_frozen_sealed_day(''created_at'')');
+SELECT pdh_ensure_trigger('trg_pdh_frozen_sealed_attachments',   'attachments',              'BEFORE INSERT', 'pdh_frozen_sealed_day(''created_at'')');
 SELECT pdh_ensure_trigger('trg_pdh_frozen_sealed_relinks',       'stock_movement_relinks',   'BEFORE INSERT', 'pdh_frozen_sealed_day(''created_at'')');
 
 -- TRUNCATE (FE-7)
+SELECT pdh_ensure_trigger('trg_pdh_frozen_truncate_attachments',     'attachments',              'BEFORE TRUNCATE', 'pdh_frozen_truncate()', false);
 SELECT pdh_ensure_trigger('trg_pdh_frozen_truncate_stock_movements',  'stock_movements',          'BEFORE TRUNCATE', 'pdh_frozen_truncate()', false);
 SELECT pdh_ensure_trigger('trg_pdh_frozen_truncate_sessions',         'inventory_sessions',       'BEFORE TRUNCATE', 'pdh_frozen_truncate()', false);
 SELECT pdh_ensure_trigger('trg_pdh_frozen_truncate_items',            'inventory_session_items',  'BEFORE TRUNCATE', 'pdh_frozen_truncate()', false);
