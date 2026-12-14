@@ -189,3 +189,46 @@ func TestTransferStornoAmbiguousLegacy(t *testing.T) {
 	e.wantStock(t, "unverändert", e.part, e.n2, 2)
 	e.wantStock(t, "unverändert", e.part, e.parent, 2)
 }
+
+// Ein Storno ist die genaue Gegenbuchung, und eine Umbuchung wird nur beidseitig storniert –
+// auch wenn jemand an der Anwendung vorbei in die Datenbank schreibt.
+func TestStornoMustBeInverse(t *testing.T) {
+	e := newLockEnv(t)
+	ctx := context.Background()
+	e.put(t, e.part, e.n1, 10)
+	in, _, _, _, _, _ := e.movementOf(t, "in")
+	const raw = `INSERT INTO stock_movements (part_id, type, qty, qty_before, qty_after, created_by, storage_node_id, cancels_id, reason)
+		VALUES ($1::uuid, 'storno', 1, $2, $3, $4::uuid, $5::uuid, $6::uuid, 'an der Anwendung vorbei')`
+	for name, q := range map[string][2]int{"falsche Menge": {10, 9}, "gleiche Richtung": {10, 20}} {
+		if _, err := e.pool.Exec(ctx, raw, e.part, q[0], q[1], e.uid, e.n1, in); err == nil || !strings.Contains(err.Error(), "Gegenbuchung") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	_, moves, err := e.svc.Transfer(ctx, []TransferItem{{PartID: e.part, FromNodeID: e.n1, ToNodeID: e.n2, Qty: 4}}, e.uid, TransferOpts{Reference: "Umbuchung"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, raw, e.part, 6, 10, e.uid, e.n1, moves[0].ID); err == nil || !strings.Contains(err.Error(), "beide Seiten") {
+		t.Errorf("Storno nur der Abgangsseite: %v", err)
+	}
+	if _, err := e.svc.Storno(ctx, moves[0].ID, "beide Seiten", e.uid, StornoOpts{}); err != nil {
+		t.Errorf("Storno der Umbuchung: %v", err)
+	}
+}
+
+// Die Rechteprüfung des Inventur-Stornos läuft in der Buchungstransaktion.
+func TestReverseStocktakeChecksInsideTx(t *testing.T) {
+	e := newLockEnv(t)
+	ctx := context.Background()
+	e.put(t, e.part, e.n1, 3)
+	sid := e.booked(t, 5)
+	var seen []string
+	_, err := e.svc.ReverseStocktake(ctx, sid, e.uid, "falsches Regal gezählt", ReverseStocktakeOpts{Check: func(nodes []string) error {
+		seen = nodes
+		return StocktakeDenied(403, "nicht erlaubt")
+	}})
+	if stocktakeStatusOf(err) != 403 || len(seen) != 1 || seen[0] != e.n1 {
+		t.Fatalf("Storno trotz fehlenden Rechts: %v (Orte %v)", err, seen)
+	}
+	e.wantStatus(t, sid, StocktakeBooked)
+}

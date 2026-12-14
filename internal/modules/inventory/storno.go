@@ -170,12 +170,15 @@ func counterMovement(o *StockMovement, reason, userID string, allowNegative bool
 // ReverseStocktakeOpts steuert ReverseStocktake.
 type ReverseStocktakeOpts struct {
 	AllowNegative bool // wie StornoOpts.AllowNegative
+	// Check prüft die Rechte an den Lagerorten der Inventur innerhalb der Transaktion; ein
+	// Fehler bricht ab.
+	Check func(nodeIDs []string) error
 }
 
 // ReverseStocktake storniert eine gebuchte Inventur als Ganzes (B8): alle ihre Abweichungen werden
 // gegengebucht, die Inventur steht danach auf „storniert“ – eine Transaktion, ganz oder gar nicht.
 // Nicht, solange an einem ihrer Lagerorte eine andere Inventur läuft, und nicht bei älteren
-// Inventuren, deren Buchungen nicht zugeordnet sind (FE-33). Die Rechte prüft der Aufrufer.
+// Inventuren, deren Buchungen nicht zugeordnet sind (FE-33). Die Rechte prüft opts.Check.
 func (s *Service) ReverseStocktake(ctx context.Context, sessionID, userID, reason string, opts ReverseStocktakeOpts) ([]*StockMovement, error) {
 	reason, ok := stocktakeReason(reason)
 	if !ok {
@@ -204,6 +207,19 @@ func (s *Service) ReverseStocktake(ctx context.Context, sessionID, userID, reaso
 		return nil, &StocktakeError{http.StatusConflict, "die Inventur ist schon storniert"}
 	case status != StocktakeBooked:
 		return nil, &StocktakeError{http.StatusConflict, "nur eine gebuchte Inventur lässt sich stornieren"}
+	}
+	if opts.Check != nil {
+		rows, err := tx.Query(ctx, `SELECT DISTINCT storage_node_id::text FROM inventory_session_items WHERE session_id = $1`, sessionID)
+		if err != nil {
+			return nil, err
+		}
+		nodes, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return nil, err
+		}
+		if err := opts.Check(nodes); err != nil {
+			return nil, err
+		}
 	}
 	if err := checkReversalArea(ctx, tx, sessionID); err != nil {
 		return nil, err

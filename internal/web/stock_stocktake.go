@@ -589,7 +589,8 @@ func (h *Handler) stocktakeText(r *http.Request, msg string) string {
 	case stocktakeNoCancel:
 		return permWhy(lang, h.workPermLabels(r)("inventory.correct"), false, nil)
 	case stocktakeNoReverse:
-		return permWhy(lang, h.workPermLabels(r)("inventory.admin"), false, nil)
+		label := h.workPermLabels(r)
+		return tr(lang, "Dafür braucht es an allen Lagerorten der Inventur die Rechte ‚%s‘ und ‚%s‘.", label("inventory.admin"), label("inventory.storno"))
 	case stocktakeNoPerm:
 		return permWhy(lang, h.workPermLabels(r)("inventory.book"), false, nil)
 	case stocktakeNoBook:
@@ -990,22 +991,23 @@ func (h *Handler) StocktakeConfirmWeb(w http.ResponseWriter, r *http.Request) {
 // StocktakeReverseWeb: POST /inventory/stocktake/{id}/reverse – die gebuchte Inventur als Ganzes
 // stornieren (Formular der Seite). negativ=1: auch ins Minus.
 func (h *Handler) StocktakeReverseWeb(w http.ResponseWriter, r *http.Request) {
-	id, nodes, ok := h.stocktakeWrite(w, r)
+	id, _, ok := h.stocktakeWrite(w, r)
 	if !ok {
-		return
-	}
-	if code, msg := h.InventoryStocktakeReverseAllowed(r, nodes); code != 0 {
-		http.Error(w, h.stocktakeText(r, msg), code)
 		return
 	}
 	lang := h.requestLang(r)
 	moves, err := h.inv.ReverseStocktake(r.Context(), id, getUser(r).ID, r.FormValue("reason"),
-		inventory.ReverseStocktakeOpts{AllowNegative: r.FormValue("negativ") == "1"})
+		inventory.ReverseStocktakeOpts{AllowNegative: r.FormValue("negativ") == "1", Check: func(nodes []string) error {
+			return inventory.StocktakeDenied(h.InventoryStocktakeReverseAllowed(r, nodes))
+		}})
 	v := url.Values{}
 	if err != nil {
 		var se *inventory.StocktakeError
 		var neg *inventory.NegativeStockError
 		switch {
+		case errors.As(err, &se) && se.Status == http.StatusForbidden:
+			http.Error(w, h.stocktakeText(r, se.Msg), se.Status)
+			return
 		case errors.As(err, &neg):
 			v.Set("err", tr(lang, "Ein Bestand würde dadurch %s. Zum Stornieren bitte den Haken „auch ins Minus“ setzen.", formatQty(neg.Would)))
 		case errors.As(err, &se):

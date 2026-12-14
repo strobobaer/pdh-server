@@ -950,10 +950,30 @@ BEGIN
         IF orig.part_id IS DISTINCT FROM NEW.part_id OR orig.storage_node_id IS DISTINCT FROM NEW.storage_node_id THEN
             RAISE EXCEPTION 'Ein Storno gilt für dasselbe Teil am selben Lagerort wie die stornierte Buchung.' USING ERRCODE = 'P0001';
         END IF;
+        IF NEW.qty_after - NEW.qty_before IS DISTINCT FROM orig.qty_before - orig.qty_after THEN
+            RAISE EXCEPTION 'Ein Storno ist die genaue Gegenbuchung: Es macht die Bestandsänderung der stornierten Buchung vollständig rückgängig.' USING ERRCODE = 'P0001';
+        END IF;
     ELSIF NEW.cancels_id IS NOT NULL THEN
         RAISE EXCEPTION 'Nur ein Storno darf auf eine andere Buchung verweisen.' USING ERRCODE = 'P0001';
     END IF;
     RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+-- Eine Umbuchung wird nur als Ganzes storniert: Am Ende der Transaktion sind je Position gleich
+-- viele Abgangs- wie Zugangszeilen storniert.
+CREATE OR REPLACE FUNCTION pdh_storno_transfer_pair() RETURNS trigger AS $$
+DECLARE orig stock_movements%ROWTYPE; lopsided boolean;
+BEGIN
+    SELECT * INTO orig FROM stock_movements WHERE id = NEW.cancels_id;
+    IF orig.transfer_id IS NULL THEN RETURN NULL; END IF;
+    SELECT count(*) FILTER (WHERE o.type::text = 'transfer') <> count(*) FILTER (WHERE o.type::text = 'in') INTO lopsided
+      FROM stock_movements o JOIN stock_movements c ON c.cancels_id = o.id
+     WHERE o.transfer_id = orig.transfer_id AND o.part_id = orig.part_id AND o.transfer_pos IS NOT DISTINCT FROM orig.transfer_pos;
+    IF lopsided THEN
+        RAISE EXCEPTION 'Eine Umbuchung wird nur als Ganzes storniert – beide Seiten gemeinsam.' USING ERRCODE = 'P0001';
+    END IF;
+    RETURN NULL;
 END;
 $$ LANGUAGE plpgsql;
 
@@ -1123,6 +1143,15 @@ SELECT pdh_ensure_trigger('trg_pdh_session_events', 'inventory_sessions', 'AFTER
 SELECT pdh_ensure_trigger('trg_pdh_stock_rules',     'stock_movements', 'BEFORE INSERT', 'pdh_stock_movement_rules()');
 SELECT pdh_ensure_trigger('trg_pdh_stock_area_lock', 'stock_movements', 'BEFORE INSERT', 'pdh_stock_area_lock()');
 SELECT pdh_ensure_trigger('trg_pdh_storage_area_lock', 'storage_nodes', 'BEFORE INSERT OR UPDATE OF parent_id', 'pdh_storage_area_lock()');
+
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_pdh_storno_pair' AND tgrelid = 'stock_movements'::regclass) THEN
+        CREATE CONSTRAINT TRIGGER trg_pdh_storno_pair AFTER INSERT ON stock_movements
+            DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.cancels_id IS NOT NULL)
+            EXECUTE FUNCTION pdh_storno_transfer_pair();
+    END IF;
+END $$;
 
 -- Festschreibung: Namen beginnen mit trg_pdh_frozen_ (die Wiederherstellung schaltet sie gesondert)
 SELECT pdh_ensure_trigger('trg_pdh_frozen_stock_movements', 'stock_movements', 'BEFORE UPDATE OR DELETE', 'pdh_frozen_stock_movements()');
