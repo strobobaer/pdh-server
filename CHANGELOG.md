@@ -19,6 +19,7 @@ im Kapitel „Versionen & Updates“ an.
 - Zählliste (mit oder ohne Soll) und Inventurprotokoll lassen sich als PDF drucken; nach einem Storno gibt es einen Nachtrag.
 - Nur der erste Ausdruck von Protokoll und Nachtrag ist das Original, jeder weitere ist als „Kopie“ gekennzeichnet.
 - Das unterschriebene Protokoll lässt sich als Scan an der Inventur ablegen; bis dahin steht dort „Unterschrift fehlt“.
+- Protokoll und Storno-Nachtrag nennen Lagerorte, Teile und Personen mit dem Stand beim Abschluss, auch wenn sie erst später erzeugt werden.
 - Lagerbuchungen lassen sich mit Grund stornieren: Es entsteht eine Gegenbuchung, die alte Zeile bleibt stehen; auch eine ganze gebuchte Inventur lässt sich stornieren.
 - Die Lagerbewegungen zeigen Stückpreis und Wertänderung zum Zeitpunkt der Buchung.
 - Neue Seite „Inventar zum Stichtag“: Bestand und Wert zu einem Datum je Lagerort und Kategorie, mit Export.
@@ -30,7 +31,7 @@ im Kapitel „Versionen & Updates“ an.
 - Das Handbuch hat ein neues Kapitel „Inventur – Verfahrensdokumentation“, und in den Managementsystemen liegt der Entwurf „Inventurrichtlinie (Muster)“ zum Ausfüllen.
 
 ### Geändert
-- Gebuchte Lagerbewegungen und abgeschlossene Inventuren lassen sich nicht mehr ändern oder löschen; Fehler werden mit Storno oder Korrektur berichtigt.
+- Gebuchte Lagerbewegungen, Betriebsmittelausgaben und abgeschlossene Inventuren lassen sich nicht mehr ändern oder löschen; Fehler werden mit Storno oder Korrektur berichtigt.
 - Während einer Inventur ist der ganze gezählte Bereich gesperrt, auch leere und neu dazukommende Unterorte.
 - Eine Inventur abzubrechen braucht jetzt einen Grund und das Korrektur-Recht; nur wer sie angelegt hat, darf sie ohne dieses Recht abbrechen, solange nichts gezählt ist.
 - Das frühere Inventurfenster entfällt; die Taste „Inventur“ öffnet die Seite „Inventur“.
