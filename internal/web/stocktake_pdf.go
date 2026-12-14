@@ -234,7 +234,8 @@ func (p *stPDF) tableHead(cols []stColumn) {
 }
 
 // row: Tabellenzeile; jede Zelle darf umbrechen, die Höhe richtet sich nach der längsten.
-// note: kleine Zeile darunter über die ganze Breite ("" = keine). minH: Mindesthöhe.
+// note: kleine Zeile darunter über die ganze Breite ("" = keine). minH: Mindesthöhe. Passt die
+// note auf keine Seite, läuft sie auf den folgenden weiter.
 func (p *stPDF) row(cols []stColumn, cells []string, note string, minH float64, again func()) {
 	p.font("", 8.5)
 	split := make([][]string, len(cols))
@@ -251,7 +252,11 @@ func (p *stPDF) row(cols []stColumn, cells []string, note string, minH float64, 
 		notes = p.lines(note, p.w)
 		noteH = float64(len(notes))*3.8 + 1
 	}
-	p.need(height+noteH, again)
+	if noteH <= p.bottom/2 {
+		p.need(height+noteH, again) // zusammenhalten
+	} else {
+		p.need(height+10, again)
+	}
 	x, y := stMargin, p.GetY()
 	p.SetDrawColor(180, 180, 180)
 	p.font("", 8.5)
@@ -267,17 +272,32 @@ func (p *stPDF) row(cols []stColumn, cells []string, note string, minH float64, 
 		}
 		x += c.W
 	}
-	if note != "" {
-		p.Rect(stMargin, y+height, p.w, noteH, "D")
+	y += height
+	for len(notes) > 0 {
+		room := int((p.bottom - y - 1) / 3.8)
+		if room < 1 {
+			p.AddPage()
+			if again != nil {
+				again()
+			}
+			y = p.GetY()
+			room = max(1, int((p.bottom-y-1)/3.8))
+		}
+		part := notes[:min(room, len(notes))]
+		notes = notes[len(part):]
+		h := float64(len(part))*3.8 + 1
+		p.SetDrawColor(180, 180, 180)
+		p.Rect(stMargin, y, p.w, h, "D")
 		p.font("", 7.5)
 		p.SetTextColor(90, 90, 90)
-		for j, l := range notes {
-			p.SetXY(stMargin, y+height+0.5+float64(j)*3.8)
+		for j, l := range part {
+			p.SetXY(stMargin, y+0.5+float64(j)*3.8)
 			p.CellFormat(p.w, 3.8, l, "", 0, "L", false, 0, "")
 		}
 		p.SetTextColor(20, 20, 20)
+		y += h
 	}
-	p.SetXY(stMargin, y+height+noteH)
+	p.SetXY(stMargin, y)
 }
 
 // group: Zwischenzeile je Lagerort.
