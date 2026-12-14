@@ -1,7 +1,8 @@
 # Entwurf: Zentraler Etiketten-Designer (14.12.2026)
 
 Vom Anwender am 14.12.2026 bestätigt („Das passt“). Nachtrag vom selben Tag: Kanban-Karten werden auch im
-Designer gestaltet und auf A4 **und Zebra** gedruckt.
+Designer gestaltet und auf A4 **und Zebra** gedruckt. Zweiter Nachtrag: Kanban auch auf DYMO, Zebra und DYMO
+direkt oder über den Browser, Inhalte je Vorlage mit Haken wählbar, dazu die Zugehörigkeit zur Infrastruktur.
 
 ## Zweck
 
@@ -55,6 +56,12 @@ mit dem kleineren Faktor (4–40 pt). Unbekannte oder gelöschte Vorlagen fallen
 
 ### Felder je Art
 
+Jedes Feld der Art hat in der Vorlage einen **Haken** (anzeigen oder nicht); Freitext kommt dazu.
+
+**Anlage (Zugehörigkeit)** gibt es neu bei Lagerplatz und Kanban-Karte: die im Teilestamm eingetragene Anlage
+mit ganzem Pfad, „-“ getrennt. Ohne Eintrag bleibt das Feld leer. Lange Pfade werden wie der Lagerpfad
+kleiner gesetzt. Mitgelieferte Vorlagen bleiben ohne dieses Feld.
+
 - **Lagerplatz:** wie heute (`labelFields`).
 - **Anlage:** QR-Code, Logo, Name, Anlagenpfad („-“ getrennt), Serien-Nr., Hinweistext, Freitext.
 - **IT:** QR-Code, Logo, Bezeichnung, Typ/Hersteller/Modell, Anlagenpfad bzw. Standort, Inventar-/Serien-Nr.,
@@ -83,17 +90,18 @@ bei anderem Druckermaß wie heute maßstäblich. A4-Startfeld folgt der Größe 
 gibt es nur bei mitgelieferten Vorlagen. Wie heute gibt es das
 Logo nur im Browser-Druck. Ein langer Lagerpfad wird kleiner gesetzt (bis 3,5 pt) und erst dann gekürzt (0.82.173).
 
-**Kanban-Karten** drucken auf zwei Wegen:
+**Kanban-Karten** drucken auf drei Wegen:
 
 - **A4** aus dem Browser wie heute; es kommen so viele Karten auf das Blatt, wie bei der Größe der Vorlage
   passen.
-- **Zebra** direkt vom Server, eine Karte je Etikett, mit Auswahl von Drucker und Anzahl wie bei den anderen
-  Etiketten (Recht `printers.use`). Das gilt auch für die mitgelieferte Karte. Ohne Logo. Ist das
-  eingestellte Etikett des Druckers kleiner als die Karte, wird maßstäblich verkleinert und die
-  Druckansicht warnt vorher.
+- **Zebra** direkt vom Server oder über den Browser, eine Karte je Etikett. Ohne Logo beim Direktdruck.
+- **DYMO** direkt (über DYMO Connect am PC) oder über den Browser, eine Karte je Etikett. Ohne Logo beim
+  Direktdruck.
 
-DYMO und das direkte Senden an Netzwerkdrucker gibt es für Kanban-Karten nicht (Festlegung des Bauenden,
-vom Anwender änderbar).
+Drucker und Anzahl werden wie bei den anderen Etiketten gewählt (Direktdruck: Recht `printers.use`); das gilt
+auch für die mitgelieferte Karte. Ist das Etikett des Druckers kleiner als die Karte, wird maßstäblich
+verkleinert und die Druckansicht warnt vorher. Das direkte Senden an Netzwerkdrucker gibt es für
+Kanban-Karten nicht (Festlegung des Bauenden, vom Anwender änderbar).
 
 ### Rechte
 
