@@ -10,13 +10,13 @@
   </span>
 </div>
 <style>
-.pdh-testbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding:8px 12px;
-  background:var(--bg2);border:2px solid var(--warn,var(--amber));color:var(--text);font-size:15px;line-height:1.3;margin-bottom:12px;border-radius:10px}
+.pdh-testbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-2,8px) var(--sp-4,16px);padding:var(--sp-2,8px) var(--sp-3,12px);
+  background:var(--bg2);border:2px solid var(--warn,var(--amber));color:var(--text);font-size:var(--fs-md,14px);line-height:1.3;margin-bottom:var(--sp-3,12px);border-radius:var(--r-m,8px)}
 .pdh-testbar .tb-text{min-width:0;flex:1 1 16em}
 .pdh-testbar .tb-name{color:var(--muted)}
-.pdh-testbar .tb-acts{display:flex;gap:8px;flex-wrap:wrap}
+.pdh-testbar .tb-acts{display:flex;gap:var(--sp-2,8px);flex-wrap:wrap}
 .pdh-testbar .tb-acts form{margin:0}
-.pdh-testbar .tb-btn{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border:2px solid var(--border);border-radius:10px;
+.pdh-testbar .tb-btn{display:inline-flex;align-items:center;min-height:40px;padding:0 var(--sp-3,12px);border:2px solid var(--border);border-radius:var(--r-m,8px);
   background:var(--bg);color:var(--text);font:inherit;font-weight:700;text-decoration:none;cursor:pointer}
 body.is-test-view{--testbar:64px;padding-top:calc(var(--testbar) + max(2vh,12px))}
 body.is-test-view .pdh-testbar{position:fixed;top:0;left:0;right:0;z-index:60;height:var(--testbar);overflow:hidden;margin:0;border-width:0 0 3px;border-radius:0}
