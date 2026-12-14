@@ -1,5 +1,7 @@
 # Entwurf: Gesamtinventur mit Abteilungsteilen und Stichprobe (14.12.2026)
 
+Vom Anwender am 14.12.2026 freigegeben („Passt“). Gebaut wird nach der Freigabe des Inventur-Nachweises.
+
 Baut auf „Inventur Paket A – Nachweis“ (`2026-12-09-inventur-nachweis-design.md`) auf. Alle Regeln von dort gelten
 weiter (festgeschriebenes Lagerbuch, Nummern, Bestätigung der Zählenden, Protokoll, Original und Kopie).
 
