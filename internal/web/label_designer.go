@@ -52,7 +52,7 @@ var labelFields = []struct{ Key, Label, Sample string }{
 	{"qr", "QR-Code (Buchung)", ""},
 	{"logo", "Logo", ""},
 	{"loc", "Lagerplatz", "Fach 3"},
-	{"path", "Lagerpfad", "Halle 1 › Regal A › Fach 3"},
+	{"path", "Lagerpfad", "Halle 1-Regal A-Fach 3-Platz 2"},
 	{"name", "Bezeichnung", "Rillenkugellager 6205-2RSH"},
 	{"cat", "Kategorie", "Wälzlager"},
 	{"pn", "Teilenummer", "4711-6205-2RSH-C3"},
@@ -180,7 +180,7 @@ func (e labelElement) text(it labelItem) string {
 	case "loc":
 		v = it.headText()
 	case "path":
-		v = it.Location
+		v = it.pathText()
 	case "name":
 		v = it.Name
 	case "cat":
@@ -239,7 +239,11 @@ func (l *labelLayout) parts(it labelItem, logo string) []labelPart {
 			if t == "" {
 				continue
 			}
-			css += fmt.Sprintf("font-size:%.1fpt;text-align:%s;-webkit-line-clamp:%d;", e.Size, e.Align, e.Lines)
+			size := e.Size
+			if e.Key == "path" { // der Pfad soll ganz zu lesen sein
+				size = fitPt(t, e.W, size)
+			}
+			css += fmt.Sprintf("font-size:%.1fpt;text-align:%s;-webkit-line-clamp:%d;", size, e.Align, e.Lines)
 			if e.Bold {
 				css += "font-weight:700;"
 			}
@@ -287,6 +291,11 @@ func drawLayoutPDF(p *fpdf.Fpdf, l *labelLayout, it labelItem, x0, y0 float64) {
 			style = "B"
 		}
 		p.SetFont(family, style, e.Size)
+		if e.Key == "path" { // der Pfad soll ganz zu lesen sein
+			for size := e.Size; size > 3.5 && p.GetStringWidth(pdfText(p, t)) > e.W; size -= 0.25 {
+				p.SetFontSize(size - 0.25)
+			}
+		}
 		lh := e.Size * 0.3528 * 1.15 // pt → mm, Zeilenabstand
 		align := map[string]string{"left": "L", "center": "C", "right": "R"}[e.Align]
 		border := ""
