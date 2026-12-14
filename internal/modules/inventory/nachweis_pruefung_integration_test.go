@@ -232,3 +232,23 @@ func TestReverseStocktakeChecksInsideTx(t *testing.T) {
 	}
 	e.wantStatus(t, sid, StocktakeBooked)
 }
+
+// Ein Unterort, der beim Anlegen einer Inventur ausgeblendet war, gehört trotzdem zu ihrem
+// gesperrten Bereich: Wird er wieder eingeblendet, beginnt dort keine zweite Inventur.
+func TestNoOverlappingStocktakeOnRevivedSubplace(t *testing.T) {
+	e := newLockEnv(t)
+	ctx := context.Background()
+	hide := func(active bool) {
+		t.Helper()
+		if _, err := e.pool.Exec(ctx, `UPDATE storage_nodes SET active = $2 WHERE id = $1::uuid`, e.n2, active); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hide(false)
+	sid, _ := e.stocktake(t, e.parent, e.parent)
+	hide(true)
+	_, _, err := e.svc.CreateStocktake(ctx, &CreateStocktakeInput{FromNodeID: e.n2, ToNodeID: e.n2}, e.uid, allowNodes)
+	if err == nil || !strings.Contains(err.Error(), "laufende Inventur") {
+		t.Fatalf("zweite Inventur über %s neben %s: %v", e.n2, sid, err)
+	}
+}

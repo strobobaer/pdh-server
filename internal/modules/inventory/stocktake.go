@@ -360,13 +360,16 @@ func (r *Repository) CreateStocktakeSession(ctx context.Context, fromNodeID, toN
 			items, used = append(items, rows...), append(used, n.ID)
 		}
 	}
+	// Gesperrt ist, was selbst oder über einen Oberort in einer offenen Inventur liegt – auch ein
+	// Unterort, der bei deren Start ausgeblendet war; ebenso jeder Unterort des neuen Bereichs.
 	var locked bool
 	if err := tx.QueryRow(ctx, `
-		SELECT EXISTS(
-			SELECT 1 FROM inventory_session_nodes n
-			JOIN inventory_sessions s ON n.session_id = s.id
-			WHERE n.node_id = ANY($1::uuid[]) AND s.status = 'open'
-		)`, ids).Scan(&locked); err != nil {
+		WITH RECURSIVE sub AS (
+			SELECT unnest($1::uuid[]) AS id
+			UNION
+			SELECT c.id FROM sub JOIN storage_nodes c ON c.parent_id = sub.id
+		)
+		SELECT EXISTS (SELECT 1 FROM sub WHERE pdh_open_stocktake_for(sub.id) IS NOT NULL)`, ids).Scan(&locked); err != nil {
 		return nil, nil, err
 	}
 	if locked {
