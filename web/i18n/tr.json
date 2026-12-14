@@ -3513,5 +3513,10 @@
  "Testansicht": "Test görünümü",
  "Testzugriff": "Test erişimi",
  "Wer das Recht „Terminal zum Testen öffnen“ hat, kann dieses Terminal mit der eigenen Anmeldung im Browser bedienen. Buchungen sind echt.": "“Terminali test için açma” yetkisi olan herkes bu terminali kendi oturumuyla tarayıcıda kullanabilir. Kayıtlar gerçektir.",
- "Zum Terminal": "Terminale git"
+ "Zum Terminal": "Terminale git",
+ "%d Messstellen": "%d ölçüm noktası",
+ "Alarm": "Alarm",
+ "Alle Messstellen": "Tüm ölçüm noktaları",
+ "kein Wert": "değer yok",
+ "veraltet": "güncel değil"
 }

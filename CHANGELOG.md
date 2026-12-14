@@ -10,6 +10,15 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.177] – 2026-12-14
+
+### Neu
+- Im neuen Rahmen zeigen die Seiten „Messstellen“ und „Anlagen-Schnellübersicht“ links den Anlagenbaum; ein Klick auf eine Anlage oder Messstelle grenzt die Anzeige darauf ein.
+- Die Tasten beider Seiten (neu, bearbeiten, Schwellwerte, Fassungen, löschen, Übersicht wechseln, nur Auffälliges) stehen im neuen Rahmen im Menüband.
+
+### Behoben
+- Die Seite „Messstellen“ läuft bei schmaleren Fenstern (z. B. 1024 px) nicht mehr seitlich über.
+
 ## [0.82.173] – 2026-12-14
 
 ### Neu

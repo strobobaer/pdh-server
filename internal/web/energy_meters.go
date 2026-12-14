@@ -75,6 +75,7 @@ type MeterRow struct {
 	ThrAlarms            int
 	EditJSON             string // Vorbelegung des Bearbeiten-Formulars
 	Recalculating        bool   // in einer laufenden Neurechnung (Fassungen)
+	URL                  string // nur neuer Rahmen: diese Messstelle allein zeigen
 }
 
 // MeterFilterView: Filter so, wie das Formular sie wieder anzeigt.
@@ -107,6 +108,9 @@ type EnergyMetersData struct {
 	Desc              bool
 	SortURL, SortMark map[string]string
 	Err               string
+	// Nur neuer Rahmen (plant_tree.go): gewählte Messstelle und zurück zur Liste der Anlage
+	Selected *MeterRow
+	ListURL  string
 
 	// Reiter „Einstellungen“ (energy_settings.go)
 	Tab               string
@@ -280,34 +284,55 @@ func (h *Handler) EnergyMetersPage(w http.ResponseWriter, r *http.Request) {
 		componentLog("energiedaten").Error().Err(err).Msg("laufende neurechnung laden")
 	}
 	now := time.Now()
-	for _, m := range list {
-		var locked bool
-		srcLocked := lockedSrc[strings.ToLower(m.SourceID)]
-		if srcLocked {
-			m.SourceLabel = constructionSourceLabel
-		}
-		if m.InfraPath, locked = infraLabel(m.InfraID, m.InfraPath); (locked || srcLocked) && !meterQueryMatches(m, f.Query) {
-			continue // die Suche traf nur den verborgenen Pfad bzw. den Namen der gesperrten Quelle
-		}
-		row := newMeterRow(m, now)
-		row.Stale = m.LastAt == nil || now.Sub(*m.LastAt) > d.Set.StaleAfter()
-		if locked {
-			// Anlage im Bau: das Recht an der Messstelle zählt (constructionExempt, Abteilung der Anlage)
-			row.CanEdit, row.CanDelete = h.energyCan(r, permEnergyEdit, m.ID), h.energyCan(r, permEnergyAdmin, m.ID)
-		} else {
-			if _, ok := canEdit[m.InfraID]; !ok {
-				canEdit[m.InfraID] = h.energyCanInfra(r, permEnergyEdit, m.InfraID)
-				canDel[m.InfraID] = h.energyCanInfra(r, permEnergyAdmin, m.InfraID)
+	// rowsOf: die Zeilen zu einer Liste – auch für den Baum (ohne Anlagenfilter).
+	rowsOf := func(list []energie.Meter) (rows []MeterRow) {
+		for _, m := range list {
+			var locked bool
+			srcLocked := lockedSrc[strings.ToLower(m.SourceID)]
+			if srcLocked {
+				m.SourceLabel = constructionSourceLabel
 			}
-			row.CanEdit, row.CanDelete = canEdit[m.InfraID], canDel[m.InfraID]
+			if m.InfraPath, locked = infraLabel(m.InfraID, m.InfraPath); (locked || srcLocked) && !meterQueryMatches(m, f.Query) {
+				continue // die Suche traf nur den verborgenen Pfad bzw. den Namen der gesperrten Quelle
+			}
+			row := newMeterRow(m, now)
+			row.Stale = m.LastAt == nil || now.Sub(*m.LastAt) > d.Set.StaleAfter()
+			if locked {
+				// Anlage im Bau: das Recht an der Messstelle zählt (constructionExempt, Abteilung der Anlage)
+				row.CanEdit, row.CanDelete = h.energyCan(r, permEnergyEdit, m.ID), h.energyCan(r, permEnergyAdmin, m.ID)
+			} else {
+				if _, ok := canEdit[m.InfraID]; !ok {
+					canEdit[m.InfraID] = h.energyCanInfra(r, permEnergyEdit, m.InfraID)
+					canDel[m.InfraID] = h.energyCanInfra(r, permEnergyAdmin, m.InfraID)
+				}
+				row.CanEdit, row.CanDelete = canEdit[m.InfraID], canDel[m.InfraID]
+			}
+			row.ThrText, row.ThrAlarms = thresholdCountText(counts[m.ID])
+			row.Recalculating = running != nil && slicesContains(running.MeterKeys, m.Key)
+			rows = append(rows, row)
 		}
-		row.ThrText, row.ThrAlarms = thresholdCountText(counts[m.ID])
-		row.Recalculating = running != nil && slicesContains(running.MeterKeys, m.Key)
-		d.Rows = append(d.Rows, row)
+		return rows
 	}
+	d.Rows = rowsOf(list)
 	d.Total = len(d.Rows)
 	d.CanCreate = h.energyCan(r, permEnergyEdit, "")
 	d.BaseData = h.energyBase(r)
+	if d.NewFrame {
+		treeRows := d.Rows
+		var treeErr error
+		if d.Err != "" {
+			treeErr = errors.New(d.Err)
+		}
+		if f.InfraID != "" {
+			all, aerr := st.List(ctx, meterRowsList(f))
+			if aerr != nil {
+				componentLog("energiedaten").Error().Err(aerr).Msg("messstellen für den baum laden")
+				treeErr = aerr
+			}
+			treeRows = rowsOf(all)
+		}
+		h.attachMeterFrame(r, &d, treeRows, treeErr)
+	}
 	h.render(w, "energy_meters", d)
 }
 
@@ -387,21 +412,21 @@ func (h *Handler) energyMeterInfraOK(r *http.Request, meterID, infraID string) b
 
 // meterSaveInput: Eingabe von POST /energy/meters/save-web.
 type meterSaveInput struct {
-	ID       string  `json:"id"`
-	Key      string  `json:"key"`
-	Name     string  `json:"name"`
-	InfraID  string  `json:"infrastructure_id"`
-	SourceID string  `json:"source_id"`
-	Formula  string  `json:"formula"`
+	ID       string `json:"id"`
+	Key      string `json:"key"`
+	Name     string `json:"name"`
+	InfraID  string `json:"infrastructure_id"`
+	SourceID string `json:"source_id"`
+	Formula  string `json:"formula"`
 	// FormulaOrig: Formel, wie das Formular sie beim Öffnen zeigte. Ist die
 	// Formel unverändert, bleibt die jetzt geltende – auch wenn inzwischen eine
 	// geplante Fassung gegriffen hat.
 	FormulaOrig *string `json:"formula_orig"`
 	Unit        string  `json:"unit"`
-	Kind     string  `json:"kind"`
-	Factor   float64 `json:"factor"`
-	Export   bool    `json:"export"`
-	Active   bool    `json:"active"`
+	Kind        string  `json:"kind"`
+	Factor      float64 `json:"factor"`
+	Export      bool    `json:"export"`
+	Active      bool    `json:"active"`
 }
 
 func meterJSON(w http.ResponseWriter, v any) {

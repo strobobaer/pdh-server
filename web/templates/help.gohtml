@@ -1696,6 +1696,12 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li><b>Grün – alles OK.</b></li>
   </ul>
   <p>Gezählt wird immer die Anlage mit allen Unteranlagen. Bei Trockenkammern steht je Bauteilgruppe eine Reihe nummerierter Kästchen: grün = OK, rot = NOK, grün ist der Standard. Mit der Maus darauf (oder lange tippen) siehst du Typ, letzten Wechsel und Ursache. <b>Ein Klick</b> schaltet das Bauteil von grün (OK) auf rot (NOK) und wieder zurück – dafür reicht das Recht, die Infrastruktur anzusehen (angemeldet, in der Abteilung der Anlage). Die Änderung steht in der Historie der Anlage. Beim Umschalten auf NOK legt das PDH ein <b>Ticket</b> an der Anlage an. Solange es offen ist, entsteht für dasselbe Bauteil kein zweites; ein Klick zurück auf OK vermerkt das im Ticket, abgeschlossen wird es wie jedes Ticket von Hand. Dasselbe gilt, wenn du <b>NOK</b> im Reiter <b>Bauteile</b> anhakst. Bei anderen Anlagen stehen die Unteranlagen und Geräte mit eigenem Ampelpunkt darunter. Sind der Anlage oder ihren Unteranlagen <b>Energiewerte</b> zugeordnet (Import-Zuordnungen aus MQTT, Modbus, OPC-UA … mit Bezeichnungen wie Energie, kWh, Leistung, Strom, Verbrauch, Gas, Wärme, Druckluft), zeigt die Karte den letzten Messwert mit <i class="ti ti-bolt"></i>; Werte älter als ein Tag sind grau. Die Karten aktualisieren sich jede Minute von selbst. <b>Nur Auffälliges</b> blendet alle grünen Karten aus.</p>
+  <div class="hb-howto"><b><i class="ti ti-hierarchy-2"></i> Im neuen Rahmen: links der Anlagenbaum</b>
+    <ul>
+      <li>Links stehen die Anlagen der Übersicht im <b>Anlagenbaum</b>. Über dem Baum wählst du die Übersicht. Ein Klick auf eine Anlage zeigt nur die Karten darunter, <b>Alle Anlagen der Übersicht anzeigen</b> hebt das auf.</li>
+      <li>Im Menüband: <b>+</b> (neue Übersicht), <b>Bearbeiten</b>, <b>Übersicht wechseln</b>, <b>Nur Auffälliges</b> und <b>Anlage öffnen</b> (für die im Baum gewählte Anlage).</li>
+      <li>Übergeordnete Anlagen anderer Abteilungen nennt der Baum nicht.</li>
+    </ul></div>
   <div class="hb-howto"><b><i class="ti ti-circle-x"></i> So meldest du nOK an einer Anlage</b>
     <ol class="hb-steps">
       <li>An der Karte oben rechts <b>nOK melden</b> antippen, bei einer Unteranlage das Symbol daneben.</li>
@@ -4417,6 +4423,13 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Eine Messstelle, die bisher eine Quelle hatte, behält ihre gemessenen Werte bis zum Tag, ab dem sie mit einer Formel rechnet.</li>
       <li>Es läuft höchstens eine Neurechnung gleichzeitig. Solange sie läuft, lassen sich die betroffenen Messstellen und die Messstellen, die in ihren Formeln stehen, nicht ändern oder löschen. Am Spiegelserver und während einer Wartung startet keine Neurechnung.</li>
       <li>Bricht ein Lauf ab (Neustart), macht er am ersten nicht fertig gerechneten Tag weiter; jeder Tag steht ganz alt oder ganz neu da. Nach fünf Fehlversuchen steht er als <b>abgebrochen</b> in der Liste und die Messstellen rechnen wieder wie gewohnt.</li>
+    </ul></div>
+  <div class="hb-howto"><b><i class="ti ti-hierarchy-2"></i> Im neuen Rahmen: links der Anlagenbaum</b>
+    <ul>
+      <li>Links stehen die Messstellen im <b>Anlagenbaum</b>. Ein Klick auf eine Anlage zeigt ihre Messstellen samt Unteranlagen, ein Klick auf eine Messstelle nur diese.</li>
+      <li>Im Menüband: <b>+</b> (neue Messstelle) und, zur ausgewählten Messstelle, <b>Bearbeiten</b>, <b>Schwellwerte</b>, <b>Fassungen</b> und <b>Löschen</b>. Was dein Recht oder die Messstelle nicht zulässt, ist grau.</li>
+      <li>Unter <b>Ansichten</b> wechselst du zwischen der Liste und den <b>Einstellungen</b>.</li>
+      <li>Anlagen anderer Abteilungen nennt der Baum nicht. Ihre Messstellen stehen unter <b>Anlage ohne Zugang</b>.</li>
     </ul></div>
   <div class="hb-howto"><b><i class="ti ti-filter"></i> So findest du Messstellen</b>
     <p>Über der Tabelle filterst du nach <b>Anlage</b> (mit Unteranlagen), echt oder berechnet, exportieren, aktiv, Einheit, Art, Verbindung und Suchtext. <b>Nur ohne aktuellen Wert</b> zeigt Messstellen, deren letzter Wert älter als die eingestellte Frist (Vorgabe 15 Minuten) ist oder fehlt – der schnelle Weg zu Messstellen, deren Quelle nicht mehr liefert. Ein Klick auf eine Spaltenüberschrift sortiert, ein zweiter dreht die Reihenfolge um. Filter und Sortierung stehen in der Adresse; du kannst die Seite so als Lesezeichen speichern oder weitergeben.</p></div>

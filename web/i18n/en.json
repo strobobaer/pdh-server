@@ -3513,5 +3513,10 @@
  "Testansicht": "Test view",
  "Testzugriff": "Test access",
  "Wer das Recht „Terminal zum Testen öffnen“ hat, kann dieses Terminal mit der eigenen Anmeldung im Browser bedienen. Buchungen sind echt.": "Anyone with the right “Open terminal for testing” can use this terminal in the browser with their own sign-in. Bookings are real.",
- "Zum Terminal": "To the terminal"
+ "Zum Terminal": "To the terminal",
+ "%d Messstellen": "%d metering points",
+ "Alarm": "Alarm",
+ "Alle Messstellen": "All metering points",
+ "kein Wert": "no value",
+ "veraltet": "stale"
 }

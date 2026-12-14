@@ -51,6 +51,9 @@ func pageActionsByPage(b *BaseData) pageActs {
 	if b.InfraFrame != nil { // Infrastruktur mit Baum (nur neuer Rahmen, infra_tree.go)
 		return infraFramePageActs(b)
 	}
+	if b.Plant != nil { // Messstellen und Schnellübersicht mit Anlagenbaum (nur neuer Rahmen, plant_tree.go)
+		return plantPageActs(b)
+	}
 	if b.People != nil && b.People.Kind == "roles" { // Rollenseite mit Baum (roles_tree.go)
 		return rolesPageActs(b)
 	}

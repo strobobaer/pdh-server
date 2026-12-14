@@ -3513,5 +3513,10 @@
  "Testansicht": "Тест-приказ",
  "Testzugriff": "Пристап за тестирање",
  "Wer das Recht „Terminal zum Testen öffnen“ hat, kann dieses Terminal mit der eigenen Anmeldung im Browser bedienen. Buchungen sind echt.": "Секој што има право „Отворање терминал за тестирање“ може да го користи овој терминал во прелистувач со сопствената најава. Книжењата се вистински.",
- "Zum Terminal": "Кон терминалот"
+ "Zum Terminal": "Кон терминалот",
+ "%d Messstellen": "%d мерни места",
+ "Alarm": "Аларм",
+ "Alle Messstellen": "Сите мерни места",
+ "kein Wert": "нема вредност",
+ "veraltet": "застарено"
 }

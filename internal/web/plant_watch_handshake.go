@@ -132,8 +132,11 @@ func (h *Handler) PlantWatchHandshakesWeb(w http.ResponseWriter, r *http.Request
 		h.loadWatchContent(ctx, &b)
 		var roots []string
 		cs := h.constructionSight(r)
-		walkInfra(h.infraTreeRaw(ctx), "", func(n InfraNodeView, _ string) {
-			if !cs.Locked(n.ID) && (b.Items[n.ID] || b.Types[n.Type]) {
+		tree := h.infraTreeRaw(ctx)
+		node := h.watchNodeFor(r) // sonst sucht htmx Zeilen, die die gefilterte Seite nicht hat
+		under := infraSubtreeIDs(tree, node)
+		walkInfra(tree, "", func(n InfraNodeView, _ string) {
+			if !cs.Locked(n.ID) && (b.Items[n.ID] || b.Types[n.Type]) && (node == "" || under[n.ID]) {
 				roots = append(roots, n.ID)
 			}
 		})
