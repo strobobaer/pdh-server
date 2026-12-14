@@ -10,6 +10,22 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.179] – 2026-12-14
+
+### Neu
+- Die Vorgangslisten zeigen je Zeile die neueste Mitteilung oder Maßnahme mit Datum und Name.
+- Gelöste Tickets und Störungen bleiben 24 Stunden in der offenen Liste und im Baum stehen, als gelöst gekennzeichnet; sie zählen nicht mehr als offen.
+- Erledigte und gelöste Vorgänge sind in Listen, Baum und Board grün hinterlegt.
+
+### Geändert
+- „Erledigt“ und „Archiv“ sehen aus wie die offene Liste, mit denselben Spalten (statt Termin „Gelöst am“), Lösung, Ursache und neuestem Eintrag in der Zeile; dazu Filter nach Priorität und Gruppieren nach Infrastruktur.
+- Kommentare aus dem Fremdsystem werden wie eigene Mitteilungen und Maßnahmen behandelt; am Verfasser steht „Fremdsystem“ bzw. „Name (Fremdsystem)“.
+- Zum Mitlesen von Kommentaren braucht die Verbindung kein „Schreiben erlaubt“ mehr; ins Fremdsystem geschrieben wird dann nichts.
+
+### Behoben
+- Ein neuer Kommentar an einer sonst unveränderten Meldung kommt jetzt herein, auch bei erledigten und archivierten Vorgängen; bisher fehlende ältere Kommentare werden einmalig ohne Benachrichtigung nachgeholt.
+- Die Vorgangsliste ist nicht mehr schmal zusammengedrückt: Ohne Anlagenbaum nutzt sie die ganze Breite, und an breiten Bildschirmen steht die Vorschau rechts neben der Liste statt in ihrer Mitte.
+
 ## [0.82.178] – 2026-12-14
 
 ### Neu

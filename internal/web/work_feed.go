@@ -329,9 +329,10 @@ func (h *Handler) feedBlock(ctx context.Context, lang, table, fk, textCol, userC
 		return nil, 0, err
 	}
 	rows, err := h.db.Query(ctx, fmt.Sprintf(`
-		SELECT t.%s, t.created_at, COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''), COALESCE(t.origin, '')
-		  FROM %s t LEFT JOIN users u ON u.id = t.%s
-		 WHERE t.%s = $1::uuid ORDER BY t.created_at DESC, t.id DESC LIMIT $2`, textCol, table, userCol, fk), id, n)
+		SELECT t.%[1]s, t.created_at, COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''), COALESCE(t.origin, ''),
+		       COALESCE(t.%[3]s = $3::uuid, false)
+		  FROM %[2]s t LEFT JOIN users u ON u.id = t.%[3]s
+		 WHERE t.%[4]s = $1::uuid ORDER BY t.created_at DESC, t.id DESC LIMIT $2`, textCol, table, userCol, fk), id, n, pdhSystemUserID)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -340,8 +341,12 @@ func (h *Handler) feedBlock(ctx context.Context, lang, table, fk, textCol, userC
 	for rows.Next() {
 		e := feedEntry{Kind: kind}
 		var origin string
-		if err := rows.Scan(&e.Text, &e.At, &e.Who, &origin); err != nil {
+		var system bool
+		if err := rows.Scan(&e.Text, &e.At, &e.Who, &origin, &system); err != nil {
 			return nil, 0, err
+		}
+		if origin == feedOriginSync { // aus dem Abgleich übernommen
+			e.Who = syncWho(lang, e.Who, system)
 		}
 		if origin == feedOriginGuest { // Gast ueber den Link: Autor immer "Gast", nie die Person im Systemkonto
 			e.Guest, e.Who = true, tr(lang, "Gast")

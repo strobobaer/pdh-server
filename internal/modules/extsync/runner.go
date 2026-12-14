@@ -716,6 +716,23 @@ type outStats struct {
 	errs            []RunError
 }
 
+// dropReadOnlyComments erledigt Kommentare für Profile, deren Kommentartabelle
+// nur zum Lesen gespeichert ist – sie gingen nie hinaus. Die übrigen Einträge
+// kommen zurück.
+func (r *Runner) dropReadOnlyComments(ctx context.Context, jobs []outJob) []outJob {
+	rest := jobs[:0:0]
+	for _, j := range jobs {
+		if ct := j.p.CommentTable; j.item.Kind != KindComment || ct == nil || !ct.ReadOnly {
+			rest = append(rest, j)
+			continue
+		}
+		if err := r.c.Store.OutboxDone(ctx, j.item.ID); err != nil {
+			log.Error().Err(err).Int64("eintrag", j.item.ID).Msg("abgleich: eintrag nicht als erledigt gespeichert")
+		}
+	}
+	return rest
+}
+
 // outConnection schreibt die Einträge einer Verbindung der Reihe nach.
 func (r *Runner) outConnection(ctx context.Context, connectionID string, jobs []outJob) {
 	f, d, db, cfg, closeFn, reason := r.connect(ctx, connectionID)
@@ -729,6 +746,7 @@ func (r *Runner) outConnection(ctx context.Context, connectionID string, jobs []
 	r.mu.Unlock()
 	allowWrite := cfg["allow_write"] == "true"
 	if !allowWrite {
+		jobs = r.dropReadOnlyComments(ctx, jobs)
 		// Schalter „Schreiben erlaubt“ ist aus: nichts versuchen, die Einträge
 		// bleiben unverändert. Kurze feste Pause, damit es nach dem Einschalten
 		// gleich weitergeht.

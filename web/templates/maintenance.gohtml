@@ -123,7 +123,7 @@
 {{if .Done}}
 <div class="card" style="padding:0">
   {{range .Done}}
-  <div class="mt-done mt-arch" data-task="{{.Task.ID}}">
+  <div class="mt-done mt-arch{{if ne .Task.Status "skipped"}} is-done{{end}}" data-task="{{.Task.ID}}">
     <div class="mt-done-row" data-rx data-rx-title="{{.Task.Title}}" data-rx-view="/maintenance/tasks/{{.Task.ID}}" data-rx-edit="/maintenance/tasks/{{.Task.ID}}">
       <button type="button" class="mt-arch-toggle" onclick="mtArchToggle(this)" aria-expanded="false" title="Checkliste ansehen"{{if not .Points}} disabled{{end}}><i class="ti ti-chevron-right"></i></button>
       <div class="mt-done-main">

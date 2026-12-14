@@ -19,10 +19,12 @@ type SyncCommentsView struct {
 	Tables      []string // Tabellen der Fremddatenbank (ohne die Quelle)
 	Comments    extsync.CommentTable
 	HasComments bool
-	CommentsOff string   // Grund, warum Kommentare nicht möglich sind
-	Columns     []string // Spalten der Kommentartabelle (Auswahl der Felder)
-	ReadErr     string   // Kommentartabelle nicht lesbar
-	Rule        *syncRuleEditView
+	CommentsOff string // Grund, warum Kommentare nicht möglich sind
+	// ReadOnlyNote: Kommentare werden nur gelesen (0.82.174) – warum.
+	ReadOnlyNote string
+	Columns      []string // Spalten der Kommentartabelle (Auswahl der Felder)
+	ReadErr      string   // Kommentartabelle nicht lesbar
+	Rule         *syncRuleEditView
 	// Resolving: gespeicherte Spalte für „Lösung“ (0.82.109); ResolvingLocked: Der Schritt
 	// „Rückmeldung“ ist nie gespeichert – das Feld ist gesperrt, weil die Spalte zu ihm gehört.
 	// ResolvingSuggest: Vorschlag IsResolvingComment in diesem Fall – nur als Platzhalter und
@@ -63,10 +65,12 @@ func syncCommentsView(ctx context.Context, rd syncReader, p *extsync.Profile, ta
 		}
 	}
 	switch {
-	case !allowWrite:
-		cv.CommentsOff = "Schreiben ist an der Verbindung nicht erlaubt – Kommentare können nicht übertragen werden."
 	case len(p.KeyColumns) != 1:
 		cv.CommentsOff = "Kommentare gehen nur bei genau einer Schlüsselspalte."
+	case !allowWrite:
+		cv.ReadOnlyNote = "Schreiben ist an der Verbindung nicht erlaubt – die Kommentare werden nur gelesen. Kommentare aus dem PDH gehen nicht ins Fremdsystem."
+	case p.CommentTable != nil && p.CommentTable.ReadOnly:
+		cv.ReadOnlyNote = "Die Kommentartabelle ist nur zum Lesen gespeichert. Damit Kommentare aus dem PDH ins Fremdsystem gehen, diesen Schritt neu speichern."
 	}
 	ev := &syncRuleEditView{NoSource: child == nil, Kinds: syncCommentTargetOptions(), Default: extsync.CommentToComment,
 		ValuesSrc: "comments"}
@@ -169,6 +173,9 @@ func (h *Handler) SyncCommentsWeb(w http.ResponseWriter, r *http.Request) {
 		p.CommentRules = syncCommentRulesFromForm(r)
 	}
 	allowWrite := cfg["allow_write"] == "true"
+	if p.CommentTable != nil {
+		p.CommentTable.ReadOnly = !allowWrite // ohne Schreiberlaubnis: nur lesen
+	}
 	errs := extsync.CheckCommentTable(t, comments, p, allowWrite)
 	if len(errs) == 0 {
 		// Die Rückmeldung hängt an der Kommentartabelle (Maßnahmen brauchen eine).

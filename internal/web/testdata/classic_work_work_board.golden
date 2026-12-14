@@ -266,7 +266,7 @@ function waToggleGroup(btn){
   btn.setAttribute('aria-expanded', closed ? 'false' : 'true');
 }
 </script>
-<div class="wa-split">
+<div class="wa-split wa-notree">
 <aside class="wa-peek" id="wa-peek" aria-live="polite"><div class="wa-peek-empty"><i class="ti ti-pointer"></i> Vorgang im Titel anklicken – die Vorschau erscheint hier.</div></aside>
 <div class="wa-list">
 <form class="mt-filter" method="get" action="/faults">
@@ -430,9 +430,27 @@ function waToggleGroup(btn){
 </div>
 
 
-<form class="mt-arch-filter" method="get" action="/faults">
+<script>
+
+function waToggleGroup(btn){
+  var set = btn.closest('tbody.wa-grp-set'); if(!set) return;
+  var closed = set.classList.toggle('wa-closed');
+  btn.setAttribute('aria-expanded', closed ? 'false' : 'true');
+}
+</script>
+<form class="mt-filter" method="get" action="/faults">
   <input type="hidden" name="tab" value="items"><input type="hidden" name="chip" value="archive">
-  <input type="search" name="q" class="form-input mt-arch-q" value="" placeholder="Suche: Titel, Beschreibung, Anlage, Lösung" aria-label="Suche">
+  
+  <input type="search" name="q" class="form-input wa-q" value="" placeholder="Suche: Titel, Beschreibung, Anlage, Lösung" aria-label="Suche">
+  
+  <select name="prio" class="form-input" onchange="this.form.submit()" aria-label="Schweregrad">
+    <option value="">Jeder Schweregrad</option>
+    <option value="critical" >kritisch</option>
+    <option value="high" >hoch</option>
+    <option value="medium" >mittel</option>
+    <option value="low" >niedrig</option>
+  </select>
+  
   
 
 
@@ -474,28 +492,43 @@ function waToggleGroup(btn){
   
   <button type="submit" class="btn btn-primary"><i class="ti ti-filter"></i> Filtern</button>
   
+  
+<div class="catf-wrap" hx-get="/categories/filter/fault" hx-trigger="load" hx-swap="innerHTML"
+     hx-vals='js:{url: location.pathname + location.search}'></div>
+
+  <span class="wa-grp-switch" role="group" aria-label="Gruppieren">
+    <a class="wa-grp-btn on" href="" title="Eine Liste ohne Gruppierung"><i class="ti ti-list"></i> Liste</a>
+    <a class="wa-grp-btn" href="" title="Nach Infrastruktur gruppieren"><i class="ti ti-building-factory-2"></i> Infrastruktur</a>
+  </span>
 </form>
-<p class="rec-sub" style="margin:-4px 0 8px">1 archiviert</p>
+<p class="rec-sub" style="margin:8px 0">1 archiviert</p>
 
 <div class="card" style="padding:0">
-  
-  <div class="mt-done">
-    <div class="mt-done-row" data-rx data-rx-title="Filter tauschen" data-rx-view="/faults/a1" data-rx-edit="/faults/a1">
-      <i class="ti ti-circle-check" style="font-size:18px;color:var(--green)"></i>
-      <div class="mt-done-main">
-        <b>Filter tauschen</b>
-        <small>Presse 3 · Gelöst 01.10.2026 · <i class="ti ti-user"></i> Tim Technik</small>
-      </div>
-      <div class="mt-done-flags"><span class="badge b-red">Hoch</span></div>
-    </div>
+  <table class="wa-table">
+    <thead><tr><th>Störung</th><th>Zuständig</th><th>Status</th><th>Schweregrad</th><th>Gelöst am</th></tr></thead>
     
-    <details><summary>Lösung &amp; Ursache</summary>
-      <div class="res"><b>Ursache:</b> verschlissen</div>
-      <div class="res"><b>Lösung:</b> getauscht</div>
-    </details>
+    <tbody>
     
-  </div>
+
+<tr class="is-done" data-rx data-rx-title="Filter tauschen" data-rx-desc="
+Ursache: verschlissen
+Lösung: getauscht"
+    data-rx-view="/faults/a1" data-rx-edit="/faults/a1">
+  <td><div class="wa-main">
+    
+    <div class="rec-sub wa-row-top"><span class="act-dot " title="Prioritaet: Hoch"></span></div>
+    <div class="wa-title"><a class="wa-title-link" href="/faults/a1">Filter tauschen</a></div>
+    <div class="rec-sub"></div><div class="rec-sub wa-last" title="verschlissen"><b>Ursache:</b> verschlissen</div><div class="rec-sub wa-last" title="getauscht"><b>Lösung:</b> getauscht</div></div></td>
+  <td style="font-size:12px">Tim Technik</td>
+  <td><span class="badge ">Gelöst</span></td>
+  <td><span class="badge b-red">Hoch</span></td>
+  <td style="font-size:12px;white-space:nowrap">01.10.2026</td>
   
+</tr>
+
+    </tbody>
+    
+  </table>
 </div>
 
 
@@ -536,9 +569,27 @@ function waToggleGroup(btn){
 </div>
 
 
-<form class="mt-arch-filter" method="get" action="/faults">
+<script>
+
+function waToggleGroup(btn){
+  var set = btn.closest('tbody.wa-grp-set'); if(!set) return;
+  var closed = set.classList.toggle('wa-closed');
+  btn.setAttribute('aria-expanded', closed ? 'false' : 'true');
+}
+</script>
+<form class="mt-filter" method="get" action="/faults">
   <input type="hidden" name="tab" value="items"><input type="hidden" name="chip" value="done">
-  <input type="search" name="q" class="form-input mt-arch-q" value="" placeholder="Suche: Titel, Beschreibung, Anlage, Lösung" aria-label="Suche">
+  
+  <input type="search" name="q" class="form-input wa-q" value="" placeholder="Suche: Titel, Beschreibung, Anlage, Lösung" aria-label="Suche">
+  
+  <select name="prio" class="form-input" onchange="this.form.submit()" aria-label="Schweregrad">
+    <option value="">Jeder Schweregrad</option>
+    <option value="critical" >kritisch</option>
+    <option value="high" >hoch</option>
+    <option value="medium" >mittel</option>
+    <option value="low" >niedrig</option>
+  </select>
+  
   
 
 
@@ -580,28 +631,42 @@ function waToggleGroup(btn){
   
   <button type="submit" class="btn btn-primary"><i class="ti ti-filter"></i> Filtern</button>
   
+  
+<div class="catf-wrap" hx-get="/categories/filter/fault" hx-trigger="load" hx-swap="innerHTML"
+     hx-vals='js:{url: location.pathname + location.search}'></div>
+
+  <span class="wa-grp-switch" role="group" aria-label="Gruppieren">
+    <a class="wa-grp-btn on" href="" title="Eine Liste ohne Gruppierung"><i class="ti ti-list"></i> Liste</a>
+    <a class="wa-grp-btn" href="" title="Nach Infrastruktur gruppieren"><i class="ti ti-building-factory-2"></i> Infrastruktur</a>
+  </span>
 </form>
-<p class="rec-sub" style="margin:-4px 0 8px">1 erledigt, noch nicht archiviert</p>
+<p class="rec-sub" style="margin:8px 0">1 erledigt, noch nicht archiviert</p>
 
 <div class="card" style="padding:0">
-  
-  <div class="mt-done">
-    <div class="mt-done-row" data-rx data-rx-title="Lager geschmiert" data-rx-view="/faults/d1" data-rx-edit="/faults/d1">
-      <i class="ti ti-circle-check" style="font-size:18px;color:var(--green)"></i>
-      <div class="mt-done-main">
-        <b>Lager geschmiert</b>
-        <small>Presse 3 · Gelöst 28.11.2026 · <i class="ti ti-user"></i> Tim Technik</small>
-      </div>
-      <div class="mt-done-flags"><span class="badge b-amber">Mittel</span></div>
-    </div>
+  <table class="wa-table">
+    <thead><tr><th>Störung</th><th>Zuständig</th><th>Status</th><th>Schweregrad</th><th>Gelöst am</th></tr></thead>
     
-    <details><summary>Lösung &amp; Ursache</summary>
-      
-      <div class="res"><b>Lösung:</b> geschmiert</div>
-    </details>
+    <tbody>
     
-  </div>
+
+<tr class="is-done" data-rx data-rx-title="Lager geschmiert" data-rx-desc="
+Lösung: geschmiert"
+    data-rx-view="/faults/d1" data-rx-edit="/faults/d1">
+  <td><div class="wa-main">
+    
+    <div class="rec-sub wa-row-top"><span class="act-dot " title="Prioritaet: Mittel"></span></div>
+    <div class="wa-title"><a class="wa-title-link" href="/faults/d1">Lager geschmiert</a></div>
+    <div class="rec-sub"></div><div class="rec-sub wa-last" title="geschmiert"><b>Lösung:</b> geschmiert</div></div></td>
+  <td style="font-size:12px">Tim Technik</td>
+  <td><span class="badge ">Gelöst</span></td>
+  <td><span class="badge b-amber">Mittel</span></td>
+  <td style="font-size:12px;white-space:nowrap">28.11.2026</td>
   
+</tr>
+
+    </tbody>
+    
+  </table>
 </div>
 
 
@@ -717,7 +782,7 @@ function waToggleGroup(btn){
   <div class="col wa-done-col" data-col="done" data-label="Erledigt">
     <div class="ch"><i class="ti ti-circle-check"></i> Erledigt <b class="wa-col-n" data-more="0">1</b><div class="rec-sub">letzte 7 Tage</div></div>
     
-    <a class="kvp-card" href="/faults/c2"><div class="t">Band läuft wieder</div><div class="rec-sub">Gelöst 12.10.</div></a>
+    <a class="kvp-card is-done" href="/faults/c2"><div class="t">Band läuft wieder</div><div class="rec-sub">Gelöst 12.10.</div></a>
     <div class="rec-sub wa-empty" style="padding:8px" hidden>–</div>
   </div>
 </div>
@@ -1054,7 +1119,7 @@ function waToggleGroup(btn){
   btn.setAttribute('aria-expanded', closed ? 'false' : 'true');
 }
 </script>
-<div class="wa-split">
+<div class="wa-split wa-notree">
 <aside class="wa-peek" id="wa-peek" aria-live="polite"><div class="wa-peek-empty"><i class="ti ti-pointer"></i> Vorgang im Titel anklicken – die Vorschau erscheint hier.</div></aside>
 <div class="wa-list">
 <form class="mt-filter" method="get" action="/tickets">
@@ -1218,9 +1283,27 @@ function waToggleGroup(btn){
 </div>
 
 
-<form class="mt-arch-filter" method="get" action="/tickets">
+<script>
+
+function waToggleGroup(btn){
+  var set = btn.closest('tbody.wa-grp-set'); if(!set) return;
+  var closed = set.classList.toggle('wa-closed');
+  btn.setAttribute('aria-expanded', closed ? 'false' : 'true');
+}
+</script>
+<form class="mt-filter" method="get" action="/tickets">
   <input type="hidden" name="tab" value="items"><input type="hidden" name="chip" value="archive">
-  <input type="search" name="q" class="form-input mt-arch-q" value="" placeholder="Suche: Titel, Beschreibung, Anlage, Lösung" aria-label="Suche">
+  
+  <input type="search" name="q" class="form-input wa-q" value="" placeholder="Suche: Titel, Beschreibung, Anlage, Lösung" aria-label="Suche">
+  
+  <select name="prio" class="form-input" onchange="this.form.submit()" aria-label="Priorität">
+    <option value="">Jede Priorität</option>
+    <option value="critical" >kritisch</option>
+    <option value="high" >hoch</option>
+    <option value="medium" >mittel</option>
+    <option value="low" >niedrig</option>
+  </select>
+  
   
 
 
@@ -1262,28 +1345,43 @@ function waToggleGroup(btn){
   
   <button type="submit" class="btn btn-primary"><i class="ti ti-filter"></i> Filtern</button>
   
+  
+<div class="catf-wrap" hx-get="/categories/filter/ticket" hx-trigger="load" hx-swap="innerHTML"
+     hx-vals='js:{url: location.pathname + location.search}'></div>
+
+  <span class="wa-grp-switch" role="group" aria-label="Gruppieren">
+    <a class="wa-grp-btn on" href="" title="Eine Liste ohne Gruppierung"><i class="ti ti-list"></i> Liste</a>
+    <a class="wa-grp-btn" href="" title="Nach Infrastruktur gruppieren"><i class="ti ti-building-factory-2"></i> Infrastruktur</a>
+  </span>
 </form>
-<p class="rec-sub" style="margin:-4px 0 8px">1 archiviert</p>
+<p class="rec-sub" style="margin:8px 0">1 archiviert</p>
 
 <div class="card" style="padding:0">
-  
-  <div class="mt-done">
-    <div class="mt-done-row" data-rx data-rx-title="Filter tauschen" data-rx-view="/tickets/a1" data-rx-edit="/tickets/a1">
-      <i class="ti ti-circle-check" style="font-size:18px;color:var(--green)"></i>
-      <div class="mt-done-main">
-        <b>Filter tauschen</b>
-        <small>Presse 3 · Gelöst 01.10.2026 · <i class="ti ti-user"></i> Tim Technik</small>
-      </div>
-      <div class="mt-done-flags"><span class="badge b-red">Hoch</span></div>
-    </div>
+  <table class="wa-table">
+    <thead><tr><th>Ticket</th><th>Zuständig</th><th>Status</th><th>Priorität</th><th>Gelöst am</th></tr></thead>
     
-    <details><summary>Lösung &amp; Ursache</summary>
-      <div class="res"><b>Ursache:</b> verschlissen</div>
-      <div class="res"><b>Lösung:</b> getauscht</div>
-    </details>
+    <tbody>
     
-  </div>
+
+<tr class="is-done" data-rx data-rx-title="Filter tauschen" data-rx-desc="
+Ursache: verschlissen
+Lösung: getauscht"
+    data-rx-view="/tickets/a1" data-rx-edit="/tickets/a1">
+  <td><div class="wa-main">
+    
+    <div class="rec-sub wa-row-top"><span class="act-dot " title="Prioritaet: Hoch"></span></div>
+    <div class="wa-title"><a class="wa-title-link" href="/tickets/a1">Filter tauschen</a></div>
+    <div class="rec-sub"></div><div class="rec-sub wa-last" title="verschlissen"><b>Ursache:</b> verschlissen</div><div class="rec-sub wa-last" title="getauscht"><b>Lösung:</b> getauscht</div></div></td>
+  <td style="font-size:12px">Tim Technik</td>
+  <td><span class="badge ">Gelöst</span></td>
+  <td><span class="badge b-red">Hoch</span></td>
+  <td style="font-size:12px;white-space:nowrap">01.10.2026</td>
   
+</tr>
+
+    </tbody>
+    
+  </table>
 </div>
 
 
@@ -1324,9 +1422,27 @@ function waToggleGroup(btn){
 </div>
 
 
-<form class="mt-arch-filter" method="get" action="/tickets">
+<script>
+
+function waToggleGroup(btn){
+  var set = btn.closest('tbody.wa-grp-set'); if(!set) return;
+  var closed = set.classList.toggle('wa-closed');
+  btn.setAttribute('aria-expanded', closed ? 'false' : 'true');
+}
+</script>
+<form class="mt-filter" method="get" action="/tickets">
   <input type="hidden" name="tab" value="items"><input type="hidden" name="chip" value="done">
-  <input type="search" name="q" class="form-input mt-arch-q" value="" placeholder="Suche: Titel, Beschreibung, Anlage, Lösung" aria-label="Suche">
+  
+  <input type="search" name="q" class="form-input wa-q" value="" placeholder="Suche: Titel, Beschreibung, Anlage, Lösung" aria-label="Suche">
+  
+  <select name="prio" class="form-input" onchange="this.form.submit()" aria-label="Priorität">
+    <option value="">Jede Priorität</option>
+    <option value="critical" >kritisch</option>
+    <option value="high" >hoch</option>
+    <option value="medium" >mittel</option>
+    <option value="low" >niedrig</option>
+  </select>
+  
   
 
 
@@ -1368,28 +1484,42 @@ function waToggleGroup(btn){
   
   <button type="submit" class="btn btn-primary"><i class="ti ti-filter"></i> Filtern</button>
   
+  
+<div class="catf-wrap" hx-get="/categories/filter/ticket" hx-trigger="load" hx-swap="innerHTML"
+     hx-vals='js:{url: location.pathname + location.search}'></div>
+
+  <span class="wa-grp-switch" role="group" aria-label="Gruppieren">
+    <a class="wa-grp-btn on" href="" title="Eine Liste ohne Gruppierung"><i class="ti ti-list"></i> Liste</a>
+    <a class="wa-grp-btn" href="" title="Nach Infrastruktur gruppieren"><i class="ti ti-building-factory-2"></i> Infrastruktur</a>
+  </span>
 </form>
-<p class="rec-sub" style="margin:-4px 0 8px">1 erledigt, noch nicht archiviert</p>
+<p class="rec-sub" style="margin:8px 0">1 erledigt, noch nicht archiviert</p>
 
 <div class="card" style="padding:0">
-  
-  <div class="mt-done">
-    <div class="mt-done-row" data-rx data-rx-title="Lager geschmiert" data-rx-view="/tickets/d1" data-rx-edit="/tickets/d1">
-      <i class="ti ti-circle-check" style="font-size:18px;color:var(--green)"></i>
-      <div class="mt-done-main">
-        <b>Lager geschmiert</b>
-        <small>Presse 3 · Gelöst 28.11.2026 · <i class="ti ti-user"></i> Tim Technik</small>
-      </div>
-      <div class="mt-done-flags"><span class="badge b-amber">Mittel</span></div>
-    </div>
+  <table class="wa-table">
+    <thead><tr><th>Ticket</th><th>Zuständig</th><th>Status</th><th>Priorität</th><th>Gelöst am</th></tr></thead>
     
-    <details><summary>Lösung &amp; Ursache</summary>
-      
-      <div class="res"><b>Lösung:</b> geschmiert</div>
-    </details>
+    <tbody>
     
-  </div>
+
+<tr class="is-done" data-rx data-rx-title="Lager geschmiert" data-rx-desc="
+Lösung: geschmiert"
+    data-rx-view="/tickets/d1" data-rx-edit="/tickets/d1">
+  <td><div class="wa-main">
+    
+    <div class="rec-sub wa-row-top"><span class="act-dot " title="Prioritaet: Mittel"></span></div>
+    <div class="wa-title"><a class="wa-title-link" href="/tickets/d1">Lager geschmiert</a></div>
+    <div class="rec-sub"></div><div class="rec-sub wa-last" title="geschmiert"><b>Lösung:</b> geschmiert</div></div></td>
+  <td style="font-size:12px">Tim Technik</td>
+  <td><span class="badge ">Gelöst</span></td>
+  <td><span class="badge b-amber">Mittel</span></td>
+  <td style="font-size:12px;white-space:nowrap">28.11.2026</td>
   
+</tr>
+
+    </tbody>
+    
+  </table>
 </div>
 
 
@@ -1505,7 +1635,7 @@ function waToggleGroup(btn){
   <div class="col wa-done-col" data-col="done" data-label="Erledigt">
     <div class="ch"><i class="ti ti-circle-check"></i> Erledigt <b class="wa-col-n" data-more="0">1</b><div class="rec-sub">letzte 7 Tage</div></div>
     
-    <a class="kvp-card" href="/tickets/c2"><div class="t">Band läuft wieder</div><div class="rec-sub">Gelöst 12.10.</div></a>
+    <a class="kvp-card is-done" href="/tickets/c2"><div class="t">Band läuft wieder</div><div class="rec-sub">Gelöst 12.10.</div></a>
     <div class="rec-sub wa-empty" style="padding:8px" hidden>–</div>
   </div>
 </div>
@@ -1847,7 +1977,7 @@ function waToggleGroup(btn){
   btn.setAttribute('aria-expanded', closed ? 'false' : 'true');
 }
 </script>
-<div class="wa-split">
+<div class="wa-split wa-notree">
 <aside class="wa-peek" id="wa-peek" aria-live="polite"><div class="wa-peek-empty"><i class="ti ti-pointer"></i> Vorgang im Titel anklicken – die Vorschau erscheint hier.</div></aside>
 <div class="wa-list">
 <form class="mt-filter" method="get" action="/tasks">
@@ -2016,9 +2146,27 @@ function waToggleGroup(btn){
 </div>
 
 
-<form class="mt-arch-filter" method="get" action="/tasks">
+<script>
+
+function waToggleGroup(btn){
+  var set = btn.closest('tbody.wa-grp-set'); if(!set) return;
+  var closed = set.classList.toggle('wa-closed');
+  btn.setAttribute('aria-expanded', closed ? 'false' : 'true');
+}
+</script>
+<form class="mt-filter" method="get" action="/tasks">
   <input type="hidden" name="tab" value="items"><input type="hidden" name="chip" value="archive">
-  <input type="search" name="q" class="form-input mt-arch-q" value="" placeholder="Suche: Titel, Beschreibung, Anlage, Lösung" aria-label="Suche">
+  
+  <input type="search" name="q" class="form-input wa-q" value="" placeholder="Suche: Titel, Beschreibung, Anlage, Lösung" aria-label="Suche">
+  
+  <select name="prio" class="form-input" onchange="this.form.submit()" aria-label="Priorität">
+    <option value="">Jede Priorität</option>
+    <option value="critical" >kritisch</option>
+    <option value="high" >hoch</option>
+    <option value="medium" >mittel</option>
+    <option value="low" >niedrig</option>
+  </select>
+  
   
 
 
@@ -2060,28 +2208,43 @@ function waToggleGroup(btn){
   
   <button type="submit" class="btn btn-primary"><i class="ti ti-filter"></i> Filtern</button>
   
+  
+<div class="catf-wrap" hx-get="/categories/filter/task" hx-trigger="load" hx-swap="innerHTML"
+     hx-vals='js:{url: location.pathname + location.search}'></div>
+
+  <span class="wa-grp-switch" role="group" aria-label="Gruppieren">
+    <a class="wa-grp-btn on" href="" title="Eine Liste ohne Gruppierung"><i class="ti ti-list"></i> Liste</a>
+    <a class="wa-grp-btn" href="" title="Nach Infrastruktur gruppieren"><i class="ti ti-building-factory-2"></i> Infrastruktur</a>
+  </span>
 </form>
-<p class="rec-sub" style="margin:-4px 0 8px">1 archiviert</p>
+<p class="rec-sub" style="margin:8px 0">1 archiviert</p>
 
 <div class="card" style="padding:0">
-  
-  <div class="mt-done">
-    <div class="mt-done-row" data-rx data-rx-title="Filter tauschen" data-rx-view="/tasks/a1" data-rx-edit="/tasks/a1">
-      <i class="ti ti-circle-check" style="font-size:18px;color:var(--green)"></i>
-      <div class="mt-done-main">
-        <b>Filter tauschen</b>
-        <small>Presse 3 · Gelöst 01.10.2026 · <i class="ti ti-user"></i> Tim Technik</small>
-      </div>
-      <div class="mt-done-flags"><span class="badge b-red">Hoch</span></div>
-    </div>
+  <table class="wa-table">
+    <thead><tr><th>Aufgabe</th><th>Zuständig</th><th>Status</th><th>Priorität</th><th>Erledigt am</th></tr></thead>
     
-    <details><summary>Lösung &amp; Ursache</summary>
-      <div class="res"><b>Ursache:</b> verschlissen</div>
-      <div class="res"><b>Lösung:</b> getauscht</div>
-    </details>
+    <tbody>
     
-  </div>
+
+<tr class="is-done" data-rx data-rx-title="Filter tauschen" data-rx-desc="
+Ursache: verschlissen
+Lösung: getauscht"
+    data-rx-view="/tasks/a1" data-rx-edit="/tasks/a1">
+  <td><div class="wa-main">
+    
+    <div class="rec-sub wa-row-top"><span class="act-dot " title="Prioritaet: Hoch"></span></div>
+    <div class="wa-title"><a class="wa-title-link" href="/tasks/a1">Filter tauschen</a></div>
+    <div class="rec-sub"></div><div class="rec-sub wa-last" title="verschlissen"><b>Ursache:</b> verschlissen</div><div class="rec-sub wa-last" title="getauscht"><b>Lösung:</b> getauscht</div></div></td>
+  <td style="font-size:12px">Tim Technik</td>
+  <td><span class="badge ">Gelöst</span></td>
+  <td><span class="badge b-red">Hoch</span></td>
+  <td style="font-size:12px;white-space:nowrap">01.10.2026</td>
   
+</tr>
+
+    </tbody>
+    
+  </table>
 </div>
 
 
@@ -2122,9 +2285,27 @@ function waToggleGroup(btn){
 </div>
 
 
-<form class="mt-arch-filter" method="get" action="/tasks">
+<script>
+
+function waToggleGroup(btn){
+  var set = btn.closest('tbody.wa-grp-set'); if(!set) return;
+  var closed = set.classList.toggle('wa-closed');
+  btn.setAttribute('aria-expanded', closed ? 'false' : 'true');
+}
+</script>
+<form class="mt-filter" method="get" action="/tasks">
   <input type="hidden" name="tab" value="items"><input type="hidden" name="chip" value="done">
-  <input type="search" name="q" class="form-input mt-arch-q" value="" placeholder="Suche: Titel, Beschreibung, Anlage, Lösung" aria-label="Suche">
+  
+  <input type="search" name="q" class="form-input wa-q" value="" placeholder="Suche: Titel, Beschreibung, Anlage, Lösung" aria-label="Suche">
+  
+  <select name="prio" class="form-input" onchange="this.form.submit()" aria-label="Priorität">
+    <option value="">Jede Priorität</option>
+    <option value="critical" >kritisch</option>
+    <option value="high" >hoch</option>
+    <option value="medium" >mittel</option>
+    <option value="low" >niedrig</option>
+  </select>
+  
   
 
 
@@ -2166,28 +2347,42 @@ function waToggleGroup(btn){
   
   <button type="submit" class="btn btn-primary"><i class="ti ti-filter"></i> Filtern</button>
   
+  
+<div class="catf-wrap" hx-get="/categories/filter/task" hx-trigger="load" hx-swap="innerHTML"
+     hx-vals='js:{url: location.pathname + location.search}'></div>
+
+  <span class="wa-grp-switch" role="group" aria-label="Gruppieren">
+    <a class="wa-grp-btn on" href="" title="Eine Liste ohne Gruppierung"><i class="ti ti-list"></i> Liste</a>
+    <a class="wa-grp-btn" href="" title="Nach Infrastruktur gruppieren"><i class="ti ti-building-factory-2"></i> Infrastruktur</a>
+  </span>
 </form>
-<p class="rec-sub" style="margin:-4px 0 8px">1 erledigt, noch nicht archiviert</p>
+<p class="rec-sub" style="margin:8px 0">1 erledigt, noch nicht archiviert</p>
 
 <div class="card" style="padding:0">
-  
-  <div class="mt-done">
-    <div class="mt-done-row" data-rx data-rx-title="Lager geschmiert" data-rx-view="/tasks/d1" data-rx-edit="/tasks/d1">
-      <i class="ti ti-circle-check" style="font-size:18px;color:var(--green)"></i>
-      <div class="mt-done-main">
-        <b>Lager geschmiert</b>
-        <small>Presse 3 · Gelöst 28.11.2026 · <i class="ti ti-user"></i> Tim Technik</small>
-      </div>
-      <div class="mt-done-flags"><span class="badge b-amber">Mittel</span></div>
-    </div>
+  <table class="wa-table">
+    <thead><tr><th>Aufgabe</th><th>Zuständig</th><th>Status</th><th>Priorität</th><th>Erledigt am</th></tr></thead>
     
-    <details><summary>Lösung &amp; Ursache</summary>
-      
-      <div class="res"><b>Lösung:</b> geschmiert</div>
-    </details>
+    <tbody>
     
-  </div>
+
+<tr class="is-done" data-rx data-rx-title="Lager geschmiert" data-rx-desc="
+Lösung: geschmiert"
+    data-rx-view="/tasks/d1" data-rx-edit="/tasks/d1">
+  <td><div class="wa-main">
+    
+    <div class="rec-sub wa-row-top"><span class="act-dot " title="Prioritaet: Mittel"></span></div>
+    <div class="wa-title"><a class="wa-title-link" href="/tasks/d1">Lager geschmiert</a></div>
+    <div class="rec-sub"></div><div class="rec-sub wa-last" title="geschmiert"><b>Lösung:</b> geschmiert</div></div></td>
+  <td style="font-size:12px">Tim Technik</td>
+  <td><span class="badge ">Gelöst</span></td>
+  <td><span class="badge b-amber">Mittel</span></td>
+  <td style="font-size:12px;white-space:nowrap">28.11.2026</td>
   
+</tr>
+
+    </tbody>
+    
+  </table>
 </div>
 
 
@@ -2308,7 +2503,7 @@ function waToggleGroup(btn){
   <div class="col wa-done-col" data-col="done" data-label="Erledigt">
     <div class="ch"><i class="ti ti-circle-check"></i> Erledigt <b class="wa-col-n" data-more="0">1</b><div class="rec-sub">letzte 7 Tage</div></div>
     
-    <a class="kvp-card" href="/tasks/c2"><div class="t">Band läuft wieder</div><div class="rec-sub">Gelöst 12.10.</div></a>
+    <a class="kvp-card is-done" href="/tasks/c2"><div class="t">Band läuft wieder</div><div class="rec-sub">Gelöst 12.10.</div></a>
     <div class="rec-sub wa-empty" style="padding:8px" hidden>–</div>
   </div>
 </div>
@@ -2632,7 +2827,7 @@ function waToggleGroup(btn){
   btn.setAttribute('aria-expanded', closed ? 'false' : 'true');
 }
 </script>
-<div class="wa-split">
+<div class="wa-split wa-notree">
 <aside class="wa-peek" id="wa-peek" aria-live="polite"><div class="wa-peek-empty"><i class="ti ti-pointer"></i> Vorgang im Titel anklicken – die Vorschau erscheint hier.</div></aside>
 <div class="wa-list">
 <form class="mt-filter" method="get" action="/setup">
@@ -2789,9 +2984,19 @@ function waToggleGroup(btn){
 </div>
 
 
-<form class="mt-arch-filter" method="get" action="/setup">
+<script>
+
+function waToggleGroup(btn){
+  var set = btn.closest('tbody.wa-grp-set'); if(!set) return;
+  var closed = set.classList.toggle('wa-closed');
+  btn.setAttribute('aria-expanded', closed ? 'false' : 'true');
+}
+</script>
+<form class="mt-filter" method="get" action="/setup">
   <input type="hidden" name="tab" value="items"><input type="hidden" name="chip" value="archive">
-  <input type="search" name="q" class="form-input mt-arch-q" value="" placeholder="Suche: Titel, Beschreibung, Anlage, Lösung" aria-label="Suche">
+  
+  <input type="search" name="q" class="form-input wa-q" value="" placeholder="Suche: Titel, Beschreibung, Anlage, Lösung" aria-label="Suche">
+  
   
 
 
@@ -2833,28 +3038,43 @@ function waToggleGroup(btn){
   
   <button type="submit" class="btn btn-primary"><i class="ti ti-filter"></i> Filtern</button>
   
+  
+<div class="catf-wrap" hx-get="/categories/filter/setup" hx-trigger="load" hx-swap="innerHTML"
+     hx-vals='js:{url: location.pathname + location.search}'></div>
+
+  <span class="wa-grp-switch" role="group" aria-label="Gruppieren">
+    <a class="wa-grp-btn on" href="" title="Eine Liste ohne Gruppierung"><i class="ti ti-list"></i> Liste</a>
+    <a class="wa-grp-btn" href="" title="Nach Infrastruktur gruppieren"><i class="ti ti-building-factory-2"></i> Infrastruktur</a>
+  </span>
 </form>
-<p class="rec-sub" style="margin:-4px 0 8px">1 archiviert</p>
+<p class="rec-sub" style="margin:8px 0">1 archiviert</p>
 
 <div class="card" style="padding:0">
-  
-  <div class="mt-done">
-    <div class="mt-done-row" data-rx data-rx-title="Filter tauschen" data-rx-view="/setup/a1" data-rx-edit="/setup/a1">
-      <i class="ti ti-circle-check" style="font-size:18px;color:var(--green)"></i>
-      <div class="mt-done-main">
-        <b>Filter tauschen</b>
-        <small>Presse 3 · Gelöst 01.10.2026 · <i class="ti ti-user"></i> Tim Technik</small>
-      </div>
-      
-    </div>
+  <table class="wa-table">
+    <thead><tr><th>Rüstzeit</th><th>Zuständig</th><th>Status</th><th>Erledigt am</th></tr></thead>
     
-    <details><summary>Lösung &amp; Ursache</summary>
-      <div class="res"><b>Ursache:</b> verschlissen</div>
-      <div class="res"><b>Lösung:</b> getauscht</div>
-    </details>
+    <tbody>
     
-  </div>
+
+<tr class="is-done" data-rx data-rx-title="Filter tauschen" data-rx-desc="
+Ursache: verschlissen
+Lösung: getauscht"
+    data-rx-view="/setup/a1" data-rx-edit="/setup/a1">
+  <td><div class="wa-main">
+    
+    <div class="rec-sub wa-row-top"></div>
+    <div class="wa-title"><a class="wa-title-link" href="/setup/a1">Filter tauschen</a></div>
+    <div class="rec-sub"></div><div class="rec-sub wa-last" title="verschlissen"><b>Ursache:</b> verschlissen</div><div class="rec-sub wa-last" title="getauscht"><b>Lösung:</b> getauscht</div></div></td>
+  <td style="font-size:12px">Tim Technik</td>
+  <td><span class="badge ">Gelöst</span></td>
   
+  <td style="font-size:12px;white-space:nowrap">01.10.2026</td>
+  
+</tr>
+
+    </tbody>
+    
+  </table>
 </div>
 
 
@@ -2896,9 +3116,19 @@ function waToggleGroup(btn){
 </div>
 
 
-<form class="mt-arch-filter" method="get" action="/setup">
+<script>
+
+function waToggleGroup(btn){
+  var set = btn.closest('tbody.wa-grp-set'); if(!set) return;
+  var closed = set.classList.toggle('wa-closed');
+  btn.setAttribute('aria-expanded', closed ? 'false' : 'true');
+}
+</script>
+<form class="mt-filter" method="get" action="/setup">
   <input type="hidden" name="tab" value="items"><input type="hidden" name="chip" value="done">
-  <input type="search" name="q" class="form-input mt-arch-q" value="" placeholder="Suche: Titel, Beschreibung, Anlage, Lösung" aria-label="Suche">
+  
+  <input type="search" name="q" class="form-input wa-q" value="" placeholder="Suche: Titel, Beschreibung, Anlage, Lösung" aria-label="Suche">
+  
   
 
 
@@ -2940,28 +3170,42 @@ function waToggleGroup(btn){
   
   <button type="submit" class="btn btn-primary"><i class="ti ti-filter"></i> Filtern</button>
   
+  
+<div class="catf-wrap" hx-get="/categories/filter/setup" hx-trigger="load" hx-swap="innerHTML"
+     hx-vals='js:{url: location.pathname + location.search}'></div>
+
+  <span class="wa-grp-switch" role="group" aria-label="Gruppieren">
+    <a class="wa-grp-btn on" href="" title="Eine Liste ohne Gruppierung"><i class="ti ti-list"></i> Liste</a>
+    <a class="wa-grp-btn" href="" title="Nach Infrastruktur gruppieren"><i class="ti ti-building-factory-2"></i> Infrastruktur</a>
+  </span>
 </form>
-<p class="rec-sub" style="margin:-4px 0 8px">1 erledigt, noch nicht archiviert</p>
+<p class="rec-sub" style="margin:8px 0">1 erledigt, noch nicht archiviert</p>
 
 <div class="card" style="padding:0">
-  
-  <div class="mt-done">
-    <div class="mt-done-row" data-rx data-rx-title="Lager geschmiert" data-rx-view="/setup/d1" data-rx-edit="/setup/d1">
-      <i class="ti ti-circle-check" style="font-size:18px;color:var(--green)"></i>
-      <div class="mt-done-main">
-        <b>Lager geschmiert</b>
-        <small>Presse 3 · Gelöst 28.11.2026 · <i class="ti ti-user"></i> Tim Technik</small>
-      </div>
-      
-    </div>
+  <table class="wa-table">
+    <thead><tr><th>Rüstzeit</th><th>Zuständig</th><th>Status</th><th>Erledigt am</th></tr></thead>
     
-    <details><summary>Lösung &amp; Ursache</summary>
-      
-      <div class="res"><b>Lösung:</b> geschmiert</div>
-    </details>
+    <tbody>
     
-  </div>
+
+<tr class="is-done" data-rx data-rx-title="Lager geschmiert" data-rx-desc="
+Lösung: geschmiert"
+    data-rx-view="/setup/d1" data-rx-edit="/setup/d1">
+  <td><div class="wa-main">
+    
+    <div class="rec-sub wa-row-top"></div>
+    <div class="wa-title"><a class="wa-title-link" href="/setup/d1">Lager geschmiert</a></div>
+    <div class="rec-sub"></div><div class="rec-sub wa-last" title="geschmiert"><b>Lösung:</b> geschmiert</div></div></td>
+  <td style="font-size:12px">Tim Technik</td>
+  <td><span class="badge ">Gelöst</span></td>
   
+  <td style="font-size:12px;white-space:nowrap">28.11.2026</td>
+  
+</tr>
+
+    </tbody>
+    
+  </table>
 </div>
 
 
@@ -3070,7 +3314,7 @@ function waToggleGroup(btn){
   <div class="col wa-done-col" data-col="done" data-label="Erledigt">
     <div class="ch"><i class="ti ti-circle-check"></i> Erledigt <b class="wa-col-n" data-more="0">1</b><div class="rec-sub">letzte 7 Tage</div></div>
     
-    <a class="kvp-card" href="/setup/c2"><div class="t">Band läuft wieder</div><div class="rec-sub">Gelöst 12.10.</div></a>
+    <a class="kvp-card is-done" href="/setup/c2"><div class="t">Band läuft wieder</div><div class="rec-sub">Gelöst 12.10.</div></a>
     <div class="rec-sub wa-empty" style="padding:8px" hidden>–</div>
   </div>
 </div>
@@ -3159,7 +3403,7 @@ function waToggleGroup(btn){
   btn.setAttribute('aria-expanded', closed ? 'false' : 'true');
 }
 </script>
-<div class="wa-split">
+<div class="wa-split wa-notree">
 <aside class="wa-peek" id="wa-peek" aria-live="polite"><div class="wa-peek-empty"><i class="ti ti-pointer"></i> Vorgang im Titel anklicken – die Vorschau erscheint hier.</div></aside>
 <div class="wa-list">
 <form class="mt-filter" method="get" action="/setup">

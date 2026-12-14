@@ -161,7 +161,7 @@
   <h2><i class="ti {{.Icon}}"></i> {{.Label}} <span>{{len .Tasks}}</span></h2>
   <div class="mt-cards">
     {{range .Tasks}}
-    <article class="mt-card">
+    <article class="mt-card{{if not .CanResolve}} is-done{{end}}">
       <a class="mt-card-main" href="/tasks/{{.ID}}">
         <div class="mt-card-title"><span class="act-dot {{.PriorityDot}}"></span>{{.Title}}</div>
         {{if .InfraName}}<div class="mt-card-sub"><i class="ti ti-building-factory-2"></i> {{.InfraName}}</div>{{end}}

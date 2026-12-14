@@ -560,7 +560,7 @@ func writtenBack(t *TableInfo, d Dialect, fieldMaps []FieldMap, fields []PDHFiel
 
 // resolvingComment ist der Lösungskommentar für die Warteliste (nil ohne Kommentartabelle).
 func resolvingComment(p *Profile, rec FeedbackRecord) *CommentPayload {
-	if ct := p.CommentTable; ct == nil || ct.Table == "" || ct.FKColumn == "" || ct.TextColumn == "" {
+	if ct := p.EffectiveCommentTable(); ct == nil || ct.Table == "" || ct.FKColumn == "" || ct.TextColumn == "" {
 		return nil
 	}
 	return resolvingPayload(rec)

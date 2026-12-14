@@ -428,8 +428,12 @@ func TestSyncMapsLocksOutboundWithoutWrite(t *testing.T) {
 			t.Errorf("Richtung %s ohne Schreiben angenommen: %s", dir, loc)
 		}
 	}
-	if loc := syncLocation(t, syncDo(h.SyncCommentsWeb, "POST", "/sync/"+id+"/comments-web", id, url.Values{"ct_table": {"dbo.MeldungKommentare"}, "ct_fk": {"MeldungNr"}, "ct_text": {"Text"}}, false)); !strings.Contains(loc, "Kommentare: Schreiben") {
-		t.Errorf("Kommentartabelle ohne Schreiben angenommen: %s", loc)
+	// Kommentare nur holen braucht kein Schreiben (0.82.174): gespeichert, aber nur zum Lesen.
+	if loc := syncLocation(t, syncDo(h.SyncCommentsWeb, "POST", "/sync/"+id+"/comments-web", id, url.Values{"ct_table": {"dbo.MeldungKommentare"}, "ct_fk": {"MeldungNr"}, "ct_text": {"Text"}}, false)); !strings.Contains(loc, "Kommentare gespeichert") {
+		t.Errorf("Kommentartabelle zum Lesen abgelehnt: %s", loc)
+	}
+	if ct := syncGet(t, h, id).CommentTable; ct == nil || !ct.ReadOnly || syncGet(t, h, id).EffectiveCommentTable() != nil {
+		t.Errorf("ohne Schreiben nicht nur zum Lesen gespeichert: %+v", ct)
 	}
 	if maps, _ := h.syncStore().ListMaps(context.Background(), id); len(maps) != 0 {
 		t.Fatalf("abgelehnte Zuordnung gespeichert: %+v", maps)

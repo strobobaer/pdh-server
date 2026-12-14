@@ -168,7 +168,11 @@ func guestShortName(full string) string {
 func guestShortNames(es []feedEntry) {
 	for i := range es {
 		if !es[i].Guest && es[i].Who != "Unbekannt" && es[i].Who != "" {
-			es[i].Who = guestShortName(es[i].Who)
+			name, mark := es[i].Who, ""
+			if j := strings.LastIndex(name, " ("); j > 0 && strings.HasSuffix(name, ")") { // Kennzeichnung „(Fremdsystem)“ bleibt ganz
+				name, mark = name[:j], name[j:]
+			}
+			es[i].Who = guestShortName(name) + mark
 		}
 	}
 }
@@ -430,6 +434,9 @@ func (h *Handler) GlobalFeedAdd(w http.ResponseWriter, r *http.Request) {
 // feedOriginGuest: Herkunft einer Meldung, die ein Gast ueber den Link des Leitstands eingetragen hat
 // (Spalte origin an den Massnahmen- und Kommentartabellen, Migration 272).
 const feedOriginGuest = "guest_link"
+
+// feedOriginSync: vom Abgleich aus dem Fremdsystem übernommen (0.82.174).
+const feedOriginSync = "sync"
 
 // GlobalUnseen: GET /global/unseen?b=<Leitstand>&r=art:kennung&r=... - welche Vorgaenge der Tafel sind fuer
 // Gaeste neu (juenger als 30 Minuten, nichts wird gespeichert; Entwurf Lesebereich, Abschnitt 7)? Nur

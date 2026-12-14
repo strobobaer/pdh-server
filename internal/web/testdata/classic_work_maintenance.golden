@@ -39,7 +39,7 @@ function waToggleGroup(btn){
   btn.setAttribute('aria-expanded', closed ? 'false' : 'true');
 }
 </script>
-<div class="wa-split">
+<div class="wa-split wa-notree">
 <aside class="wa-peek" id="wa-peek" aria-live="polite"><div class="wa-peek-empty"><i class="ti ti-pointer"></i> Vorgang im Titel anklicken – die Vorschau erscheint hier.</div></aside>
 <div class="wa-list">
 <form class="mt-filter" method="get" action="/maintenance">
