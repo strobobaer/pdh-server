@@ -1225,3 +1225,7 @@ tr.lb-ghead .lb-sum{float:right;font-variant-numeric:tabular-nums}
 html:not(.show-cats) .catf:not(.filtered),
 html:not(.show-cats) .rmeta .rm-chip{display:none !important}
 .pdh-drop-over{outline:2px dashed var(--accent);outline-offset:-2px}
+
+/* Tabellen mit eigenem Rollbalken: ohne Bezugspunkt ragen die unsichtbaren Beschriftungen
+   (.sr-only) aus dem Rollbereich und machen die ganze Seite breiter (Messstellen bei 1024 px) */
+.em-scroll,.et-scroll{position:relative}
