@@ -52,8 +52,11 @@ func (h *Handler) bmFixLoad(r *http.Request, stellen []string, id string) (*bmFi
 		return nil, errors.New(bmCorrectNoPerm)
 	}
 	f.Label = partName + " – " + name
-	rows, err := h.db.Query(ctx, `SELECT id::text, TRIM(last_name || ', ' || first_name) FROM users
-		WHERE (active AND NOT is_system_user) OR id = $1::uuid ORDER BY last_name, first_name LIMIT 2000`, f.Person)
+	// die jetzige Person kommt eigens dazu: sonst fiele sie bei voller Liste aus dem Formular
+	rows, err := h.db.Query(ctx, `SELECT x.id::text, TRIM(x.last_name || ', ' || x.first_name) FROM (
+			(SELECT id, first_name, last_name FROM users WHERE active AND NOT is_system_user ORDER BY last_name, first_name LIMIT 2000)
+			UNION SELECT id, first_name, last_name FROM users WHERE id = $1::uuid) x
+		ORDER BY x.last_name, x.first_name`, f.Person)
 	if err != nil {
 		return nil, err
 	}
