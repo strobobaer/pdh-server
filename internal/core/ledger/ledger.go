@@ -72,6 +72,7 @@ type Restore struct {
 	At                    time.Time
 	Message               string
 	BackupDay, RestoreDay string // JJJJ-MM-TT, leer wenn unbekannt
+	SealedUntil           string // letztes Siegel der Sicherung; bis hier erklärt sie keine Lücke
 }
 
 // Report ist das Ergebnis des Nachrechnens. Tage als JJJJ-MM-TT; das Ur-Siegel trägt den Tag
@@ -147,14 +148,15 @@ func Verify(ctx context.Context, db DB) (Report, error) {
 		}
 	}
 
-	rows, err = tx.Query(ctx, `SELECT created_at, message, COALESCE(details->>'backup_day', ''), COALESCE(details->>'restore_day', '')
+	rows, err = tx.Query(ctx, `SELECT created_at, message, COALESCE(details->>'backup_day', ''), COALESCE(details->>'restore_day', ''),
+		COALESCE(details->>'sealed_until', '')
 		FROM ledger_seal_events WHERE kind = 'restore' ORDER BY created_at, id`)
 	if err != nil {
 		return r, err
 	}
 	r.Restores, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (Restore, error) {
 		var x Restore
-		err := row.Scan(&x.At, &x.Message, &x.BackupDay, &x.RestoreDay)
+		err := row.Scan(&x.At, &x.Message, &x.BackupDay, &x.RestoreDay, &x.SealedUntil)
 		return x, err
 	})
 	return r, err

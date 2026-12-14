@@ -172,7 +172,7 @@ func TestRestoreFrozenLedger(t *testing.T) {
 	e.want("INV-"+e.str(`SELECT pdh_fiscal_year(now())`)+"-0001 cancelled", `SELECT number || ' ' || status::text FROM inventory_sessions`)
 	r := e.checkFrozen()
 	today := e.str(`SELECT pdh_local_day(now())::text`)
-	if len(r.Restores) != 1 || r.Restores[0].BackupDay != today || r.Restores[0].RestoreDay != today || r.Until != today {
+	if len(r.Restores) != 1 || r.Restores[0].BackupDay != today || r.Restores[0].RestoreDay != today || r.Restores[0].SealedUntil != today || r.Until != today {
 		t.Fatalf("Ereignis: %+v", r)
 	}
 

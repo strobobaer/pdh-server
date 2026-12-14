@@ -298,13 +298,14 @@ func germanDay(day string) string {
 }
 
 // ledgerView: Ergebnis der Prüfung in Sätzen. Ein fehlendes Siegel zwischen Sicherungstag und
-// Wiederherstellungstag ist eine erklärte Lücke, keine Veränderung.
+// Wiederherstellungstag ist eine erklärte Lücke, keine Veränderung – nicht aber für Tage, deren
+// Siegel schon in der Sicherung standen.
 func ledgerView(lang string, rep ledger.Report, d *LedgerAuditData) {
 	d.Checked, d.NoBase = true, rep.NoBase
 	d.Since, d.Until = germanDay(rep.Since), germanDay(rep.Until)
 	restoreOf := func(day string) string {
 		for _, x := range rep.Restores {
-			if x.BackupDay != "" && day >= x.BackupDay && (x.RestoreDay == "" || day <= x.RestoreDay) {
+			if x.BackupDay != "" && day >= x.BackupDay && day > x.SealedUntil && (x.RestoreDay == "" || day <= x.RestoreDay) {
 				return x.At.In(workLocation).Format("02.01.2006")
 			}
 		}
