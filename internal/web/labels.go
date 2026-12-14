@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"html/template"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -126,6 +127,25 @@ func (it labelItem) rightText() string {
 // headText: oberste Zeile – Lagerplatz bzw. Name der Anlage.
 func (it labelItem) headText() string {
 	return firstNonEmpty(it.LocationLeaf, "ohne Lagerplatz")
+}
+
+// pathText: der ganze Lagerpfad fürs Etikett, mit „-“ getrennt (Lager-Regal-Fach-Platz).
+func (it labelItem) pathText() string { return strings.ReplaceAll(it.Location, " › ", "-") }
+
+// PathText und PathStyle: Lagerpfad im Standard-Etikett, lange Pfade kleiner statt abgeschnitten.
+func (it labelItem) PathText() string { return it.pathText() }
+
+func (it labelItem) PathStyle(labelW, labelH float64) template.CSS {
+	w := labelW - (labelH - 3) - 5 // Breite neben dem QR-Code
+	return template.CSS(fmt.Sprintf("font-size:%.1fpt", fitPt(it.pathText(), w, 5.5)))
+}
+
+// fitPt: Schriftgröße (pt), bei der t etwa in w mm passt – höchstens size, mindestens 3,5 pt.
+func fitPt(t string, w, size float64) float64 {
+	if n := len([]rune(t)); n > 0 {
+		size = math.Min(size, math.Max(3.5, w/(float64(n)*0.19)))
+	}
+	return size
 }
 
 type LabelsPageData struct {

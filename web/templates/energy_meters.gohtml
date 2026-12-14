@@ -5,25 +5,25 @@
      damit Fiori und Fluent, hell und dunkel passen. */}}
 <div class="em-head">
   <div class="em-head-main">
-    <h1>Messstellen</h1>
+    {{if not .NewFrame}}<h1>Messstellen</h1>{{end}}
     <p>{{.Total}} {{if eq .Total 1}}Messstelle{{else}}Messstellen{{end}}{{if .FilterOn}} nach Filter{{end}} · jeder importierte Wert lässt sich einer Anlage zuweisen</p>
   </div>
 </div>
 {{if .Err}}<div class="w11-infobar error" role="alert">{{.Err}}</div>{{end}}
 <div id="em-flash" class="w11-infobar error" role="alert" hidden></div>
-<nav class="em-tabs" aria-label="Bereiche der Energiedaten">
+{{if not .NewFrame}}<nav class="em-tabs" aria-label="Bereiche der Energiedaten">
   <a class="em-tab{{if ne .Tab "settings"}} is-on{{end}}" href="/energy/meters"{{if ne .Tab "settings"}} aria-current="page"{{end}}><i class="ti ti-gauge" aria-hidden="true"></i> Messstellen</a>
   <a class="em-tab{{if eq .Tab "settings"}} is-on{{end}}" href="/energy/meters?tab=settings"{{if eq .Tab "settings"}} aria-current="page"{{end}}><i class="ti ti-settings" aria-hidden="true"></i> Einstellungen</a>
-</nav>
+</nav>{{end}}
 {{if eq .Tab "settings"}}{{template "energy-settings" .}}{{else}}
 
 <form class="card em-filter" method="get" action="/energy/meters">
   {{if ne .Sort "key"}}<input type="hidden" name="sort" value="{{.Sort}}">{{end}}
   {{if .Desc}}<input type="hidden" name="dir" value="desc">{{end}}
-  <details class="em-infra-filter"{{if .Filter.Infra}} open{{end}}>
+  {{if .NewFrame}}<input type="hidden" name="infra" value="{{.Filter.Infra}}">{{else}}<details class="em-infra-filter"{{if .Filter.Infra}} open{{end}}>
     <summary><i class="ti ti-hierarchy-2" aria-hidden="true"></i> Anlage: <b>{{if .Filter.InfraLabel}}{{.Filter.InfraLabel}}{{else}}alle{{end}}</b></summary>
     {{template "infra-tree-picker" (dict "TargetID" "emf-infra-id" "SelectedLabelID" "emf-infra-selected" "Label" "Anlage (mit Unteranlagen)" "Name" "infra" "Value" .Filter.Infra "SelectedLabel" .Filter.InfraLabel)}}
-  </details>
+  </details>{{end}}
   <div class="em-filter-grid">
     <div class="form-group"><label class="form-label" for="emf-virtual">Messstelle</label>
       <select id="emf-virtual" name="virtual" class="form-input">
@@ -72,7 +72,7 @@
   </div>
 </form>
 
-{{template "energy-meter-table" .}}
+{{with .Selected}}<p class="em-hint">Messstelle „{{.Name}}“ – <a href="{{$.ListURL}}">Alle Messstellen der Anlage anzeigen</a></p>{{end}}{{template "energy-meter-table" .}}
 {{end}}
 
 <style>
@@ -338,7 +338,19 @@
     }catch(e){
       box.querySelector('.ev-error').textContent = e.message;
     }
+  };{{if .NewFrame}}
+  // Menüband (plant_tree.go): den Knopf in der Zeile der ausgewählten Messstelle drücken
+  window.pdhMeter = function(arg){
+    const i = arg.indexOf(':'), what = arg.slice(0, i), id = arg.slice(i + 1);
+    const row = Array.from(document.querySelectorAll('#em-body tr.em-row')).find(r => r.dataset.id === id);
+    const sel = {edit: '[onclick^="emEdit("]', delete: '[onclick^="emDelete("]', thr: '.em-thr-btn', ver: '.em-ver-btn'}[what];
+    const btn = row && sel && row.querySelector(sel);
+    if(btn){ btn.click(); btn.scrollIntoView({block: 'nearest'}); }
   };
+  // „Neue Messstelle“ aus dem Menüband (?new=1): Eingabezeile gleich öffnen
+  window.addEventListener('load', function(){
+    if(new URLSearchParams(location.search).get('new') === '1' && $('em-new-row')) emNew();
+  });{{end}}
   if(!edit) return;
   window.emSave = async function(){
     const err = $('em-error');

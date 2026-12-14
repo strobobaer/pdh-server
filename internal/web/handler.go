@@ -169,6 +169,8 @@ type BaseData struct {
 	Gauge *gaugeFrame
 	// Infrastrukturseiten (infra_tree.go): Anlagenbaum links und Menüband-Daten – nur im neuen Rahmen, sonst nil
 	InfraFrame *infraFrame
+	// Messstellen und Schnellübersicht (plant_tree.go): Baum links und Menüband-Daten – nur im neuen Rahmen, sonst nil
+	Plant *plantFrame
 	// Labor-Seiten (lab_tree.go): Baum links und Menüband-Daten – nur im neuen Rahmen, sonst nil
 	Lab *labFrame
 	// KVP-Seiten (kvp_tree.go): Baum links und Menüband-Daten – nur im neuen Rahmen, sonst nil
@@ -229,6 +231,9 @@ func (b BaseData) SideTree() *treeView {
 	}
 	if b.InfraFrame != nil && b.InfraFrame.Tree != nil {
 		return b.InfraFrame.Tree
+	}
+	if b.Plant != nil && b.Plant.Tree != nil {
+		return b.Plant.Tree
 	}
 	if b.Settings != nil && b.Settings.Tree != nil {
 		return b.Settings.Tree
@@ -686,14 +691,14 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/account/appearance", h.AppearanceSaveWeb)
 	r.Post("/account/terminal-pin", h.AccountTerminalPINWeb)
 	r.Post("/account/nav-layout", h.NavLayoutSaveWeb)
-	r.Post("/account/ui-frame", h.UIFrameSaveWeb)   // Schalter „Neue Oberfläche“ (ui_frame.go)
-	r.Post("/account/ui-areas", h.UIAreasSaveWeb)   // Bereiche ordnen, Favoriten (nav_areas.go)
+	r.Post("/account/ui-frame", h.UIFrameSaveWeb) // Schalter „Neue Oberfläche“ (ui_frame.go)
+	r.Post("/account/ui-areas", h.UIAreasSaveWeb) // Bereiche ordnen, Favoriten (nav_areas.go)
 	r.Post("/account/ribbon-text", h.RibbonTextSaveWeb)
 	r.Post("/account/start-page", h.StartPageSaveWeb)
 	r.Post("/account/devices/forget", h.AccountDevicesForgetWeb) // gemerkte Geräte (remember_device.go)
-	r.Post("/account/feed-rows", h.FeedRowsSaveWeb) // Zeilen im Lesebereich (feed_columns.go)
-	r.Get("/quickstart", h.QuickstartPage)          // Schnellstart je Bereich auswählen (quickstart.go)
-	r.Get("/dienste", h.ServicesPage)               // Dienste im Mittelrahmen (services.go)
+	r.Post("/account/feed-rows", h.FeedRowsSaveWeb)              // Zeilen im Lesebereich (feed_columns.go)
+	r.Get("/quickstart", h.QuickstartPage)                       // Schnellstart je Bereich auswählen (quickstart.go)
+	r.Get("/dienste", h.ServicesPage)                            // Dienste im Mittelrahmen (services.go)
 	r.Get("/dienste/{id}", h.ServicePage)
 	r.Get("/dienste/liste", h.ServicesListJSON) // Auswahl und Links in Checklisten
 	r.Get("/admin/dienste", h.ServicesAdminPage)
@@ -945,7 +950,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/plant-watch/{id}/toggle", h.PlantWatchToggleWeb)
 	r.Post("/plant-watch/{id}/nok", h.PlantWatchNOKWeb) // nOK melden → Ticket (plant_watch_nok.go)
 	r.Get("/infrastructure/{id}", h.InfraDetail)
-	r.Get("/infrastructure/{id}/brief", h.InfraBrief) // Kurzansicht der Liste (infra_tree.go)
+	r.Get("/infrastructure/{id}/brief", h.InfraBrief)      // Kurzansicht der Liste (infra_tree.go)
 	r.Get("/infrastructure/{id}/gauges", h.InfraGaugesWeb) // Reiter „Messmittel“ (gauges_detail.go)
 	r.Get("/infrastructure/{id}/esppdh", h.InfraESPPDHWeb) // Reiter „ESPPDH“ (htmx, alle 10 s)
 	r.Get("/infrastructure/company", h.CompanyPanelWeb)    // Reiter „Firma“: Firmenstammdaten
@@ -969,6 +974,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/infrastructure/{id}/move", h.InfraMoveWeb)               // per Ziehen umhängen (tree_move.go)
 	r.Get("/infrastructure/{id}/parts-search", h.InfraPartsSearchWeb) // Ersatzteile am Gerät eintragen (asset_links_web.go)
 	r.Post("/infrastructure/{id}/links", h.InfraLinksWeb)             // Standort und Zugehörigkeit (asset_links_web.go)
+	r.Post("/infrastructure/{id}/hoses", h.InfraHosesCreateWeb)       // Schläuche erfassen (hoses.go)
+	r.Post("/infrastructure/{id}/hose-successor", h.InfraHoseSuccessorWeb)
 	// Projektmodus schalten (construction_switch.go): ohne PDH_CONSTRUCTION_PREVIEW=1 alle drei 404
 	r.Get("/infrastructure/{id}/construction/preview", h.InfraConstructionPreviewWeb)
 	r.Post("/infrastructure/{id}/construction", h.InfraConstructionOnWeb)
@@ -1399,7 +1406,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/users/save-web", h.UserSaveWeb)
 	r.Post("/users/external/save-web", h.UserExternalCreateWeb) // Zeitarbeitskraft anlegen (external_users.go)
 	r.Post("/users/{id}/external", h.UserExternalSaveWeb)       // Zeitarbeitskraft ändern (external_users.go)
-	r.Post("/users/{id}/role-web", h.UserRoleWeb) // FIX: war PUT, wird von Cloudflare/Nginx blockiert
+	r.Post("/users/{id}/role-web", h.UserRoleWeb)               // FIX: war PUT, wird von Cloudflare/Nginx blockiert
 	r.Delete("/users/{id}/deactivate-web", h.UserDeactivateWeb)
 	r.Get("/users/{id}/permissions", h.UserPermissionsWeb)
 	r.Post("/users/{id}/permissions", h.UserPermissionSetWeb)
@@ -1411,6 +1418,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/complete/{type}/{id}", h.CompletionWeb)
 	r.Post("/complete/{type}/{id}/steps/{stepID}", h.CompletionStepWeb)
 	r.Post("/complete/{type}/{id}/steps/{stepID}/photo", h.CompletionStepPhotoWeb)
+	r.Post("/complete/{type}/{id}/proof-files", h.CompletionProofFilesWeb)
 	r.Post("/time/{id}/confirm", h.TimeConfirmWeb)
 	r.Post("/dashboard/widgets", h.DashboardWidgetsSaveWeb)
 	r.Post("/dashboard/w/{id}/note", h.DashboardNoteSaveWeb)

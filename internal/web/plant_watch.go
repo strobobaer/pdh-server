@@ -82,7 +82,8 @@ type watchCard struct {
 type watchCards struct {
 	BoardID           string
 	Cards             []watchCard
-	Only              bool // nur Auffälliges
+	Only              bool   // nur Auffälliges
+	Node              string // Anlagenbaum (neuer Rahmen): nur Karten unter dieser Anlage
 	Total, Red, Amber int
 	Lang              string
 }
@@ -270,11 +271,18 @@ func (h *Handler) watchEnergyFor(ctx context.Context, ids []string, cs construct
 // watchBody: Karten einer Übersicht (Baumreihenfolge; only = nur rot/gelb).
 // cs: Bau-Sicht der Person – Anlagen im Bau, die sie nicht sehen darf, fehlen samt Unteranlagen.
 func (h *Handler) watchBody(ctx context.Context, b *watchBoard, only bool, lang string, cs constructionSight) watchCards {
-	body := watchCards{BoardID: b.ID, Only: only, Lang: lang}
+	return h.watchBodyUnder(ctx, b, only, lang, cs, "")
+}
+
+// watchBodyUnder: wie watchBody, mit node nur die Karten der Anlage node samt Unteranlagen.
+func (h *Handler) watchBodyUnder(ctx context.Context, b *watchBoard, only bool, lang string, cs constructionSight, node string) watchCards {
+	body := watchCards{BoardID: b.ID, Only: only, Lang: lang, Node: node}
 	var cards []watchCard
 	var ids []string
-	walkInfra(h.infraTreeRaw(ctx), "", func(n InfraNodeView, path string) {
-		if cs.Locked(n.ID) || (!b.Items[n.ID] && !b.Types[n.Type]) {
+	tree := h.infraTreeRaw(ctx)
+	under := infraSubtreeIDs(tree, node)
+	walkInfra(tree, "", func(n InfraNodeView, path string) {
+		if cs.Locked(n.ID) || (!b.Items[n.ID] && !b.Types[n.Type]) || (node != "" && !under[n.ID]) {
 			return
 		}
 		c := watchCard{ID: n.ID, Name: n.Name, Path: path, Type: n.Type, TypeLabel: n.TypeLabel, TypeIcon: n.TypeIcon, Location: n.Location}
@@ -353,6 +361,29 @@ func watchBack(id, msg string, err error) string {
 	return u
 }
 
+// watchNode: die im Anlagenbaum gewählte Anlage (?anlage=). Beim Nachladen und Schalten
+// der Karten steht sie in der Adresse der Seite, die htmx mitschickt.
+func watchNode(r *http.Request) string {
+	v := r.URL.Query().Get("anlage")
+	if v == "" {
+		if u, err := url.Parse(r.Header.Get("HX-Current-URL")); err == nil {
+			v = u.Query().Get("anlage")
+		}
+	}
+	if !bareUUIDRe.MatchString(v) {
+		return ""
+	}
+	return v
+}
+
+// watchNodeFor: watchNode nur im neuen Rahmen – der klassische hat keinen Baum.
+func (h *Handler) watchNodeFor(r *http.Request) string {
+	if n := watchNode(r); n != "" && h.newFrameFor(r) {
+		return n
+	}
+	return ""
+}
+
 // PlantWatchWeb: GET /plant-watch (?b=Übersicht, ?only=1, ?edit=new|ID).
 func (h *Handler) PlantWatchWeb(w http.ResponseWriter, r *http.Request) {
 	if !h.canViewInfra(r) {
@@ -403,9 +434,16 @@ func (h *Handler) PlantWatchWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if data.Board != nil && data.Edit == nil {
 		h.loadWatchContent(ctx, data.Board)
-		data.Body = h.watchBody(ctx, data.Board, q.Get("only") == "1", data.Lang, h.constructionSight(r))
+		node := ""
+		if data.NewFrame {
+			node = watchNode(r)
+		}
+		data.Body = h.watchBodyUnder(ctx, data.Board, q.Get("only") == "1", data.Lang, h.constructionSight(r), node)
 		h.watchRights(r, &data.Body)
 		h.watchUnmask(r, &data.Body)
+	}
+	if data.NewFrame {
+		h.attachWatchFrame(r, &data, watchNode(r), q.Get("only") == "1")
 	}
 	t, _ := h.tmpl.Clone()
 	t = bindLang(t, data.Lang)
@@ -424,7 +462,7 @@ func (h *Handler) PlantWatchCardsWeb(w http.ResponseWriter, r *http.Request) {
 	for _, b := range h.watchBoards(ctx, getUser(r).ID, h.canManageWatch(r)) {
 		if b.ID == id {
 			h.loadWatchContent(ctx, &b)
-			body := h.watchBody(ctx, &b, r.URL.Query().Get("only") == "1", lang, h.constructionSight(r))
+			body := h.watchBodyUnder(ctx, &b, r.URL.Query().Get("only") == "1", lang, h.constructionSight(r), h.watchNodeFor(r))
 			h.watchRights(r, &body)
 			h.watchUnmask(r, &body)
 			h.renderFragment(w, "pw-cards", body)
@@ -661,7 +699,7 @@ func (h *Handler) PlantWatchToggleWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	h.addHistory(ctx, "infrastructure", infraID, "update", k.Label, "", note, note+" (Schnellübersicht)", getUser(r).ID)
 	h.loadWatchContent(ctx, b)
-	body := h.watchBody(ctx, b, r.FormValue("only") == "1", lang, h.constructionSight(r))
+	body := h.watchBodyUnder(ctx, b, r.FormValue("only") == "1", lang, h.constructionSight(r), h.watchNodeFor(r))
 	h.watchRights(r, &body)
 	h.watchUnmask(r, &body)
 	h.renderFragment(w, "pw-cards", body)

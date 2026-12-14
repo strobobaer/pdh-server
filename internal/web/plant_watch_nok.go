@@ -185,7 +185,7 @@ func (h *Handler) PlantWatchNOKWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	h.tickets.AfterCreate(t)
 	h.addHistory(ctx, "infrastructure", infraID, "update", "nOK", "", text, "nOK gemeldet (Schnellübersicht)", uid)
-	body := h.watchBody(ctx, b, r.FormValue("only") == "1", lang, cs)
+	body := h.watchBodyUnder(ctx, b, r.FormValue("only") == "1", lang, cs, h.watchNodeFor(r))
 	h.watchRights(r, &body)
 	h.watchUnmask(r, &body)
 	h.renderFragment(w, "pw-cards", body)

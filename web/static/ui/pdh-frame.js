@@ -118,6 +118,8 @@
     'rec-open-again': function (arg, el) { withGuard(function () { if (typeof window.pdhOpenAgain === 'function') window.pdhOpenAgain(arg, el); }); },
     // Lagerseiten (stock_ribbon.go): Formular per Kennung zeigen, Lagerort verschieben
     'show': function (arg) { showEl(arg); },
+    // Messstellen (plant_tree.go): Knopf in der Zeile der ausgewählten Messstelle drücken
+    'meter-row': function (arg) { if (typeof window.pdhMeter === 'function') window.pdhMeter(arg); },
     'tree-move': function (arg) {
       if (!arg || typeof window.pdhTreeMoveTo !== 'function') return;
       var b = document.createElement('button'); b.setAttribute('data-tree-id', arg); window.pdhTreeMoveTo(b);

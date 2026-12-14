@@ -71,7 +71,7 @@ button.pw-slot:hover{outline:2px solid var(--accent);outline-offset:1px}
 .pw-hint{font-size:12px;color:var(--muted);margin-bottom:6px}
 </style>
 
-<div class="pw-head">
+{{if not .NewFrame}}<div class="pw-head">
   <div>
     <h1><i class="ti ti-eye"></i> Anlagen-Schnellübersicht</h1>
     <p>Anlagen mit besonderem Augenmerk – Status von Störungen, Wartungen, Prüfungen und Bauteilen auf einen Blick.</p>
@@ -80,7 +80,7 @@ button.pw-slot:hover{outline:2px solid var(--accent);outline-offset:1px}
     {{if and .Board .Board.CanEdit}}<a class="btn btn-small" href="/plant-watch?b={{.Board.ID}}&edit={{.Board.ID}}"><i class="ti ti-edit"></i> Bearbeiten</a>{{end}}
     <a class="btn btn-primary btn-small" href="/plant-watch?edit=new"><i class="ti ti-plus"></i> Neue Übersicht</a>
   </div>{{end}}
-</div>
+</div>{{end}}
 {{if .Message}}<div class="pw-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
 {{if .Error}}<div class="pw-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
 
@@ -129,16 +129,17 @@ button.pw-slot:hover{outline:2px solid var(--accent);outline-offset:1px}
 </form>
 
 {{else if .Boards}}
-<div class="pw-tabs">
+{{if not .NewFrame}}<div class="pw-tabs">
   {{range .Boards}}<a class="pw-tab{{if and $.Board (eq .ID $.Board.ID)}} on{{end}}" href="/plant-watch?b={{.ID}}" title="{{.Description}}{{if .OwnerName}} – angelegt von {{.OwnerName}}{{end}}"><i class="ti {{.Icon}}"></i> {{.Name}}{{if .Shares}} <i class="ti ti-users" title="freigegeben"></i>{{end}}</a>{{end}}
-</div>
+</div>{{end}}
 {{with .Board}}
 <div class="pw-bar">
   <div class="rec-sub">{{if .Description}}{{.Description}} · {{end}}aktualisiert sich jede Minute{{if .OwnerName}} · angelegt von {{.OwnerName}}{{end}}</div>
   <label style="display:inline-flex;gap:6px;align-items:center;font-size:13px;cursor:pointer">
-    <input type="checkbox" {{if $.Body.Only}}checked{{end}} onchange="location.href='/plant-watch?b={{.ID}}'+(this.checked?'&only=1':'')"> Nur Auffälliges
+    <input type="checkbox" {{if $.Body.Only}}checked{{end}} onchange="location.href='/plant-watch?b={{.ID}}'+(this.checked?'&only=1':''){{if $.Body.Node}}+'&anlage={{$.Body.Node}}'{{end}}"> Nur Auffälliges
   </label>
-</div>
+</div>{{if $.Body.Node}}
+<p class="rec-sub">Nur die Karten unter der gewählten Anlage. <a href="/plant-watch?b={{.ID}}{{if $.Body.Only}}&only=1{{end}}">Alle Anlagen der Übersicht anzeigen</a></p>{{end}}
 <div id="pw-body" hx-get="/plant-watch/{{.ID}}/cards{{if $.Body.Only}}?only=1{{end}}" hx-trigger="every 60s" hx-swap="innerHTML">
   {{template "pw-cards" $.Body}}
 </div>
