@@ -498,3 +498,31 @@ func TestStocktakeReversalWaitsForProtocol(t *testing.T) {
 		t.Errorf("nach dem Nachholen: %q", got)
 	}
 }
+
+// stBrokenWriter: die Verbindung bricht beim Ausliefern ab.
+type stBrokenWriter struct{ *httptest.ResponseRecorder }
+
+func (stBrokenWriter) Write([]byte) (int, error) { return 0, errors.New("verbindung weg") }
+
+// Das Original gilt erst als gezogen, wenn die Datei ohne Fehler hinausging.
+func TestStocktakeOriginalOnlyWhenDelivered(t *testing.T) {
+	x := newSTDocs(t)
+	root := x.node("IO-Halle ", "lagerort", "", x.dA)
+	p1 := x.part("IO-P1 ", "")
+	x.stock(p1, root, 5)
+	boss := x.person("iobo", "inventory.book", "inventory.correct", "inventory.view")
+	x.warm()
+	path := x.createDocs(boss, root)
+	sid := strings.TrimPrefix(path, "/inventory/stocktake/")
+	x.json("abbrechen", boss, path+"/cancel", map[string]any{"reason": "Falscher Lagerort gewählt"}, 200)
+
+	x.rt.ServeHTTP(stBrokenWriter{httptest.NewRecorder()}, x.req("GET", path+"/protocol", boss, nil))
+	if got := x.printed(sid); got != "" {
+		t.Fatalf("Original verbraucht, obwohl nichts ankam: %q", got)
+	}
+	x.pdf(boss, path+"/protocol")
+	if got := x.printed(sid); got != "stocktake_protocol:"+boss {
+		t.Errorf("Ausdruck des Originals: %q", got)
+	}
+	x.copied("zweiter Ausdruck", x.pdf(boss, path+"/protocol"))
+}

@@ -560,12 +560,19 @@ func (h *Handler) stocktakeDocFail(w http.ResponseWriter, r *http.Request, id st
 
 // ── Ansehen und Hochladen ────────────────────────────────────
 
-func stServe(w http.ResponseWriter, filename, mimetype string, data []byte) {
+// stServe liefert die Datei aus; der Fehler sagt, dass sie nicht (ganz) hinausging.
+func stServe(w http.ResponseWriter, filename, mimetype string, data []byte) error {
 	w.Header().Set("Content-Type", mimetype)
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("inline", map[string]string{"filename": filename}))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "private, no-store")
-	_, _ = w.Write(data)
+	if _, err := w.Write(data); err != nil {
+		return err
+	}
+	if err := http.NewResponseController(w).Flush(); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		return err
+	}
+	return nil
 }
 
 // stocktakeDocSnapshot: Daten in einem Stand lesen (nur lesend).
@@ -613,7 +620,7 @@ func (h *Handler) StocktakeCountListPDF(w http.ResponseWriter, r *http.Request) 
 		h.stocktakeDocFail(w, r, id, err)
 		return
 	}
-	stServe(w, "Zählliste "+d.Number+".pdf", "application/pdf", data)
+	_ = stServe(w, "Zählliste "+d.Number+".pdf", "application/pdf", data)
 }
 
 // StocktakeProtocolPDF: GET /inventory/stocktake/{id}/protocol – offen: Entwurf (nicht
@@ -640,7 +647,7 @@ func (h *Handler) StocktakeProtocolPDF(w http.ResponseWriter, r *http.Request) {
 			h.stocktakeDocFail(w, r, id, err)
 			return
 		}
-		stServe(w, "Entwurf Inventurprotokoll "+d.Number+".pdf", "application/pdf", data)
+		_ = stServe(w, "Entwurf Inventurprotokoll "+d.Number+".pdf", "application/pdf", data)
 		return
 	}
 	att, err := h.stocktakeFileID(ctx, id, stocktakeDocProtocol)
@@ -710,13 +717,13 @@ func (h *Handler) serveStocktakeFile(w http.ResponseWriter, r *http.Request, ses
 		return
 	}
 	isCopy := docKind == stocktakeDocSigned || (docKind == stocktakeDocProtocol && legacy) || !stDelivers(r) || h.Mirror().On
+	var original pgx.Tx // das Original ist vorgemerkt, bis die Datei hinausging
 	if !isCopy {
-		original, err := h.takeStocktakeOriginal(r.Context(), sessionID, docKind, getUser(r).ID)
-		if err != nil {
+		if original, err = h.takeStocktakeOriginal(r.Context(), sessionID, docKind, getUser(r).ID); err != nil {
 			h.stocktakeDocFail(w, r, sessionID, err)
 			return
 		}
-		isCopy = !original
+		isCopy = original == nil
 	}
 	if isCopy {
 		if data, err = stampStocktakeCopy(r.Context(), data, mimetype, created); err != nil {
@@ -726,7 +733,22 @@ func (h *Handler) serveStocktakeFile(w http.ResponseWriter, r *http.Request, ses
 		}
 		filename, mimetype = strings.TrimSuffix(filename, filepath.Ext(filename))+" ("+stCopyMark+").pdf", "application/pdf"
 	}
-	stServe(w, filename, mimetype, data)
+	if original == nil {
+		_ = stServe(w, filename, mimetype, data)
+		return
+	}
+	ctx := context.WithoutCancel(r.Context())
+	defer original.Rollback(ctx) //nolint:errcheck
+	if err := stServe(w, filename, mimetype, data); err != nil {
+		componentLog("inventurprotokoll").Warn().Err(err).Str("inventur", sessionID).Str("anhang", attID).Msg("original nicht ausgeliefert")
+		return
+	}
+	if r.Context().Err() != nil {
+		return
+	}
+	if err := original.Commit(ctx); err != nil {
+		componentLog("inventurprotokoll").Error().Err(err).Str("inventur", sessionID).Str("anhang", attID).Msg("ausgabe des originals nicht festgehalten")
+	}
 }
 
 // StocktakeDocumentFile: GET /inventory/stocktake/{id}/documents/{att}
