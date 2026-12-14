@@ -37,12 +37,22 @@ in `migrations/checksums.txt` nachgezogen); 282/283 nicht umnummeriert.
 | W11 | behoben | Ein langer Zählverlauf läuft auf der nächsten Seite weiter. |
 | W12 | trifft nicht zu | Migration 282 kopiert bei alten abgebrochenen Inventuren `booked_by/booked_at` nach `cancelled_by/cancelled_at`, auch beim Zurückspielen alter Sicherungen (Test in `pkg/database/inventur_nachweis_integration_test.go`). „unbekannt“ erscheint nur, wenn auch `booked_*` leer ist. |
 
+## Nachtrag: Stichtagsbestand bei gleichzeitigen Buchungen (behoben)
+
+`pdh_stock_at` ordnet nach `created_at`, und das war der Beginn der Transaktion
+(`now()`). Schrieb eine früher begonnene Buchung erst nach einer später
+begonnenen, fehlte sie im Stichtagsbestand (Test
+`TestStockAtCountsEarlierStartedLaterBooking`: 15 statt 17). Migration 282 setzt
+die Vorgabe von `stock_movements.created_at` jetzt auf `clock_timestamp()`. Die
+Vorgabe wird erst beim Schreiben ausgewertet, also nach der Sperre des Teils;
+die Zeiten folgen damit der Reihenfolge der Bestände. Das gilt für alle
+Schreibwege (Buchen, Rückbuchung per Auslöser). Bestandszeilen bleiben
+unverändert. Datenbanken, die einen früheren Stand von 282 schon eingespielt
+haben (nur Labor, 282 ist nicht veröffentlicht), bekommen die Vorgabe nicht
+nachträglich.
+
 ## Zusätzlich beobachtet, nicht geändert
 
-- `pdh_stock_at` ordnet nach `created_at` (Beginn der Transaktion). Buchen zwei
-  Personen gleichzeitig dasselbe Teil am selben Ort, kann die zuerst begonnene,
-  aber später geschriebene Buchung beim Stichtagsbestand übergangen werden.
-  Aus dem Code gelesen, nicht per Test nachgestellt.
 - Wird eine Sicherung von vor 282 zurückgespielt, bekommen die
   Betriebsmittelausgaben als `recorded_at` den Zeitpunkt der
   Wiederherstellung; sie werden dann mit diesem Tag versiegelt.

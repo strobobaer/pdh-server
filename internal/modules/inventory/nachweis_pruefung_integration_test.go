@@ -252,3 +252,43 @@ func TestNoOverlappingStocktakeOnRevivedSubplace(t *testing.T) {
 		t.Fatalf("zweite Inventur über %s neben %s: %v", e.n2, sid, err)
 	}
 }
+
+// Der Stichtagsbestand folgt der Reihenfolge, in der gebucht wurde, nicht dem Beginn der
+// Transaktion: Die früher begonnene Buchung schreibt hier als zweite fest.
+func TestStockAtCountsEarlierStartedLaterBooking(t *testing.T) {
+	e := newLockEnv(t)
+	e.put(t, e.part, e.n1, 10)
+	ctx := context.Background()
+	begin := func() pgx.Tx {
+		t.Helper()
+		tx, err := e.pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = tx.Rollback(context.Background()) })
+		return tx
+	}
+	book := func(tx pgx.Tx, qty float64) {
+		t.Helper()
+		m := &StockMovement{PartID: e.part, StorageNodeID: e.n1, Type: MovementIn, Qty: qty, CreatedBy: e.uid}
+		if err := bookTx(ctx, tx, m); err != nil {
+			t.Fatal(err)
+		}
+		if err := tx.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	early := begin() // ihr now() liegt vor dem der zweiten
+	time.Sleep(20 * time.Millisecond)
+	book(begin(), 5) // später begonnen, zuerst gebucht: 10 -> 15
+	book(early, 2)   // 15 -> 17
+
+	var got float64
+	if err := e.pool.QueryRow(ctx, `SELECT qty::float8 FROM pdh_stock_at(clock_timestamp(), ARRAY[$1::uuid]) WHERE part_id = $2::uuid`,
+		e.n1, e.part).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if got != 17 {
+		t.Errorf("Stichtagsbestand = %v, gebucht sind 17", got)
+	}
+}

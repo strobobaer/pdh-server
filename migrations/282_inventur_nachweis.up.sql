@@ -147,6 +147,10 @@ END $$;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_stock_movements_cancels ON stock_movements (cancels_id) WHERE cancels_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_stock_movements_stocktake ON stock_movements (stocktake_id) WHERE stocktake_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_stock_movements_part_node_time ON stock_movements (part_id, storage_node_id, created_at DESC);
+-- Die Zeit einer Buchung ist der Augenblick des Schreibens, nicht der Beginn ihrer Transaktion
+-- (now()): Jede Buchung sperrt vorher das Teil, so folgt created_at der Reihenfolge der Bestände,
+-- und der Stichtagsbestand (pdh_stock_at) übergeht keine gleichzeitige Buchung.
+ALTER TABLE stock_movements ALTER COLUMN created_at SET DEFAULT clock_timestamp();
 
 -- Prüfsumme der Dateien (Protokolle, Scans)
 ALTER TABLE attachments ADD COLUMN IF NOT EXISTS sha256 varchar(64);
