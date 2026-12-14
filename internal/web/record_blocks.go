@@ -66,14 +66,14 @@ type blockRow struct {
 	Guest  bool // über den Link ohne Anmeldung eingetragen
 }
 
-// originExpr: Spaltenausdruck „über den Gästelink eingetragen“; nur Tabellen mit Spalte origin.
+// originExpr: Spaltenausdruck für die Herkunft (Gästelink, Abgleich); nur Tabellen mit Spalte origin.
 func originExpr(table string) string {
 	switch table {
 	case "ticket_comments", "fault_comments", "task_comments", "maintenance_task_comments",
 		"ticket_actions", "fault_actions", "task_actions", "maintenance_task_actions":
-		return "COALESCE(t.origin, '') = 'guest_link'"
+		return "COALESCE(t.origin, '')"
 	}
-	return "false"
+	return "''"
 }
 
 // arrangeBlockRows baut aus den Zeilen die Einträge der Karte; conv macht aus einer Zeile die Anzeigezeile.
@@ -130,9 +130,10 @@ func (h *Handler) loadBlockRows(w http.ResponseWriter, r *http.Request, comp, ke
 		return nil, false
 	}
 	rows, err := h.db.Query(r.Context(), fmt.Sprintf(`
-		SELECT t.%s, t.created_at, COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''), %s
-		FROM %s t LEFT JOIN users u ON u.id = t.%s
-		WHERE t.%s = $1::uuid ORDER BY t.created_at, t.id`, textCol, originExpr(table), table, userCol, fk), id)
+		SELECT t.%[1]s, t.created_at, COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''), %[2]s,
+		       COALESCE(t.%[4]s = $2::uuid, false)
+		FROM %[3]s t LEFT JOIN users u ON u.id = t.%[4]s
+		WHERE t.%[5]s = $1::uuid ORDER BY t.created_at, t.id`, textCol, originExpr(table), table, userCol, fk), id, pdhSystemUserID)
 	if err != nil {
 		return fail(err, "einträge laden")
 	}
@@ -140,8 +141,14 @@ func (h *Handler) loadBlockRows(w http.ResponseWriter, r *http.Request, comp, ke
 	var out []blockRow
 	for rows.Next() {
 		var b blockRow
-		if err := rows.Scan(&b.Text, &b.At, &b.Person, &b.Guest); err != nil {
+		var origin string
+		var system bool
+		if err := rows.Scan(&b.Text, &b.At, &b.Person, &origin, &system); err != nil {
 			return fail(err, "eintrag lesen")
+		}
+		b.Guest = origin == feedOriginGuest
+		if origin == feedOriginSync {
+			b.Person = syncWho(h.requestLang(r), b.Person, system)
 		}
 		out = append(out, b)
 	}

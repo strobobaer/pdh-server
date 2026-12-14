@@ -1225,3 +1225,8 @@ tr.lb-ghead .lb-sum{float:right;font-variant-numeric:tabular-nums}
 html:not(.show-cats) .catf:not(.filtered),
 html:not(.show-cats) .rmeta .rm-chip{display:none !important}
 .pdh-drop-over{outline:2px dashed var(--accent);outline-offset:-2px}
+
+/* Vorgangsliste: neueste Mitteilung oder Maßnahme, eine Zeile (0.82.174). width:0 + min-width:100%: verbreitert die Spalte nicht. */
+.wa-last{width:0;min-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Am Handy steht die Angabe (Art, Datum, Name) über dem Text, sonst bliebe vom Text nichts sichtbar. */
+@media (max-width:600px){.wa-last-meta{display:block;overflow:hidden;text-overflow:ellipsis}}

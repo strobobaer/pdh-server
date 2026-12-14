@@ -166,6 +166,7 @@ type workCard struct {
 	// MoveDirect = ohne Abfrage verschieben (Recht work.board_move am Vorgang).
 	// Movable ohne MoveDirect: eigener Vorgang, der Assistent fragt nach.
 	Movable, MoveDirect bool
+	Last                *workLast // neueste Mitteilung oder Maßnahme (work_last.go)
 }
 
 type workChip struct {
@@ -207,6 +208,7 @@ type workLink struct{ Key, Href, Icon, Label string }
 type workArchiveRow struct {
 	ID, Title, InfraName, ProjectName, Status, StatusLabel, StatusClass string
 	Closed, Who, Resolution, RootCause, Priority, PriorityClass         string
+	Last                                                                *workLast
 }
 
 type workArchive struct {
@@ -400,6 +402,14 @@ func (h *Handler) buildWorkAreaFrame(r *http.Request, k workKind, tab string, ne
 		} else {
 			a.Items = a.filterItems(open)
 			applyInfraPaths(a.Items, tree) // Anlagenpfad fuer die Zeile (5.3)
+			ids := make([]string, len(a.Items))
+			for i := range a.Items {
+				ids[i] = a.Items[i].ID
+			}
+			last := h.workLastEntries(r, k, ids) // eine Abfrage für alle Zeilen
+			for i := range a.Items {
+				a.Items[i].Last = last[a.Items[i].ID]
+			}
 			a.InfraTree = infraTreeRows(tree, infraCounts(a.Items), a.Infra)
 			for i := range a.InfraTree { // Adresse je Anlage (Vorlage braucht keine Methoden)
 				a.InfraTree[i].URL = a.infraURL(a.InfraTree[i].ID)
@@ -1295,6 +1305,14 @@ func (h *Handler) workArchiveRows(r *http.Request, area *workArea, archived bool
 			x.Priority = severityWord(x.Priority)
 		}
 		a.Rows = append(a.Rows, x)
+	}
+	ids := make([]string, len(a.Rows))
+	for i := range a.Rows {
+		ids[i] = a.Rows[i].ID
+	}
+	last := h.workLastEntries(r, k, ids)
+	for i := range a.Rows {
+		a.Rows[i].Last = last[a.Rows[i].ID]
 	}
 	a.Pages = (a.Total + workArchivePageSize - 1) / workArchivePageSize
 	page := func(n int) string {
