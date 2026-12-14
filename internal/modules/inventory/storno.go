@@ -3,6 +3,8 @@ package inventory
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/http"
 	"sort"
 	"strings"
 
@@ -121,21 +123,7 @@ func (s *Service) Storno(ctx context.Context, id, reason, userID string, opts St
 		if err := busyTx(ctx, tx, o.StorageNodeID); err != nil {
 			return nil, err
 		}
-		m := &StockMovement{
-			PartID: o.PartID, Type: MovementStorno, StorageNodeID: o.StorageNodeID,
-			Reference: "Storno von " + o.Reference, Reason: reason, CancelsID: o.ID, CreatedBy: userID,
-			// Bezug erben (FE-37): der Vorgang sieht das Storno in seiner Materialliste
-			FaultID: o.FaultID, TicketID: o.TicketID, MaintenanceTaskID: o.MaintenanceTaskID,
-			TaskID: o.TaskID, InfrastructureID: o.InfrastructureID,
-			NoNegative:  !opts.AllowNegative,
-			stornoDelta: -(o.QtyAfter - o.QtyBefore),
-			priceFixed:  true, UnitPrice: o.UnitPrice, PriceSource: o.PriceSource,
-		}
-		if m.UnitPrice != nil {
-			m.PriceSource = "origin"
-		} else {
-			m.PriceSource = "none"
-		}
+		m := counterMovement(o, reason, userID, opts.AllowNegative)
 		if strings.TrimSpace(o.Reference) == "" {
 			m.Reference = "Storno"
 		}
@@ -162,6 +150,168 @@ func (s *Service) Storno(ctx context.Context, id, reason, userID string, opts St
 	}
 	PublishBooked(moves...)
 	return moves, nil
+}
+
+// counterMovement: die Gegenbuchung zur Zeile o.
+func counterMovement(o *StockMovement, reason, userID string, allowNegative bool) *StockMovement {
+	m := &StockMovement{
+		PartID: o.PartID, Type: MovementStorno, StorageNodeID: o.StorageNodeID,
+		Reference: "Storno von " + o.Reference, Reason: reason, CancelsID: o.ID, CreatedBy: userID,
+		// Bezug erben (FE-37): der Vorgang sieht das Storno in seiner Materialliste
+		FaultID: o.FaultID, TicketID: o.TicketID, MaintenanceTaskID: o.MaintenanceTaskID,
+		TaskID: o.TaskID, InfrastructureID: o.InfrastructureID,
+		NoNegative:  !allowNegative,
+		stornoDelta: -(o.QtyAfter - o.QtyBefore),
+		priceFixed:  true, UnitPrice: o.UnitPrice, PriceSource: "none",
+	}
+	if m.UnitPrice != nil {
+		m.PriceSource = "origin"
+	}
+	return m
+}
+
+// ReverseStocktakeOpts steuert ReverseStocktake.
+type ReverseStocktakeOpts struct {
+	AllowNegative bool // wie StornoOpts.AllowNegative
+}
+
+// ReverseStocktake storniert eine gebuchte Inventur als Ganzes (B8): alle ihre Abweichungen werden
+// gegengebucht, die Inventur steht danach auf „storniert“ – eine Transaktion, ganz oder gar nicht.
+// Nicht, solange an einem ihrer Lagerorte eine andere Inventur läuft, und nicht bei älteren
+// Inventuren, deren Buchungen nicht zugeordnet sind (FE-33). Die Rechte prüft der Aufrufer.
+func (s *Service) ReverseStocktake(ctx context.Context, sessionID, userID, reason string, opts ReverseStocktakeOpts) ([]*StockMovement, error) {
+	reason, ok := stocktakeReason(reason)
+	if !ok {
+		return nil, stocktakeBad(fmt.Sprintf("zum Stornieren bitte einen Grund angeben (mindestens %d Zeichen)", stocktakeReasonMin))
+	}
+	if _, err := uuid.Parse(sessionID); err != nil {
+		return nil, errStocktakeNotFound
+	}
+	tx, err := s.repo.db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	if err := lockStocktakeShared(ctx, tx); err != nil {
+		return nil, err
+	}
+	var status StocktakeStatus
+	var number string
+	err = tx.QueryRow(ctx, `SELECT status::text, COALESCE(number, '') FROM inventory_sessions WHERE id = $1 FOR UPDATE`, sessionID).Scan(&status, &number)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return nil, errStocktakeNotFound
+	case err != nil:
+		return nil, err
+	case status == StocktakeReversed:
+		return nil, &StocktakeError{http.StatusConflict, "die Inventur ist schon storniert"}
+	case status != StocktakeBooked:
+		return nil, &StocktakeError{http.StatusConflict, "nur eine gebuchte Inventur lässt sich stornieren"}
+	}
+	if err := checkReversalArea(ctx, tx, sessionID); err != nil {
+		return nil, err
+	}
+	var unproven int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM inventory_session_items i
+		WHERE i.session_id = $1 AND i.part_id IS NOT NULL AND i.counted_qty IS DISTINCT FROM i.expected_qty
+		  AND NOT EXISTS (SELECT 1 FROM stock_movements m WHERE m.stocktake_id = i.session_id
+		      AND m.part_id = i.part_id AND m.storage_node_id = i.storage_node_id AND m.type = 'inventory')`, sessionID).Scan(&unproven); err != nil {
+		return nil, err
+	}
+	if unproven > 0 {
+		return nil, &StocktakeError{http.StatusConflict, "diese ältere Inventur lässt sich nicht als Ganzes stornieren: ihre Buchungen sind nicht eindeutig zugeordnet – bitte über Korrekturbuchungen berichtigen"}
+	}
+	origs, err := stocktakeDifferences(ctx, tx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	moves := make([]*StockMovement, 0, len(origs))
+	for _, o := range origs { // nach Teil sortiert: alle Teile vor dem ersten Lagerplatz
+		if err := lockPart(ctx, tx, o.PartID); err != nil {
+			return nil, err
+		}
+		m := counterMovement(o, reason, userID, opts.AllowNegative)
+		m.Reference, m.StocktakeID = "Storno Inventur "+number, sessionID
+		moves = append(moves, m)
+	}
+	if err := checkStocktakeLocked(ctx, tx, moves); err != nil {
+		return nil, err
+	}
+	// Freigabe für den Auslöser: Inventurbuchungen storniert nur das Storno der ganzen Inventur
+	if _, err := tx.Exec(ctx, `SELECT set_config('pdh.stocktake_reversal', $1, true)`, sessionID); err != nil {
+		return nil, err
+	}
+	for _, m := range moves {
+		if err := bookTx(ctx, tx, m); err != nil {
+			return nil, err
+		}
+	}
+	if _, err := tx.Exec(ctx, `UPDATE inventory_sessions SET status='reversed', reversed_by=$1, reversed_at=NOW(), reversed_reason=$3 WHERE id=$2`,
+		userID, sessionID, reason); err != nil {
+		return nil, err
+	}
+	// „zuletzt gezählt“: die letzte noch gültige Inventur, sonst nie
+	if _, err := tx.Exec(ctx, `UPDATE spare_part_stock s SET (last_counted_at, last_counted_session_id) = (
+			SELECT x.booked_at, x.id FROM inventory_session_items i JOIN inventory_sessions x ON x.id = i.session_id
+			WHERE i.part_id = s.part_id AND i.storage_node_id = s.storage_node_id AND x.status = 'booked'
+			ORDER BY x.booked_at DESC LIMIT 1)
+		WHERE s.last_counted_session_id = $1`, sessionID); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	PublishBooked(moves...)
+	return moves, nil
+}
+
+// checkReversalArea: an keinem Lagerort der Inventur läuft eine andere.
+func checkReversalArea(ctx context.Context, tx pgx.Tx, sessionID string) error {
+	rows, err := tx.Query(ctx, `SELECT node_id::text FROM inventory_session_nodes WHERE session_id = $1
+		UNION SELECT storage_node_id::text FROM inventory_session_items WHERE session_id = $1`, sessionID)
+	if err != nil {
+		return err
+	}
+	nodes, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	for _, n := range nodes {
+		err := busyTx(ctx, tx, n)
+		var locked *AreaLockedError
+		if errors.As(err, &locked) {
+			return &StocktakeError{http.StatusConflict, locked.Error()}
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// stocktakeDifferences: die noch nicht stornierten Inventurbuchungen der Inventur, gesperrt.
+func stocktakeDifferences(ctx context.Context, tx pgx.Tx, sessionID string) ([]*StockMovement, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT sm.id::text, sm.part_id::text, sm.qty_before::float8, sm.qty_after::float8, sm.storage_node_id::text,
+		       COALESCE(sm.infrastructure_id::text, ''), sm.unit_price::float8
+		  FROM stock_movements sm
+		 WHERE sm.stocktake_id = $1 AND sm.type = 'inventory'
+		   AND NOT EXISTS (SELECT 1 FROM stock_movements c WHERE c.cancels_id = sm.id)
+		 ORDER BY sm.part_id, sm.storage_node_id, sm.id
+		   FOR UPDATE OF sm`, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*StockMovement
+	for rows.Next() {
+		m := &StockMovement{Type: MovementInventory}
+		if err := rows.Scan(&m.ID, &m.PartID, &m.QtyBefore, &m.QtyAfter, &m.StorageNodeID, &m.InfrastructureID, &m.UnitPrice); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
 }
 
 // loadStornoOrigs lädt die Zeile und – bei einer Umlagerung – die zweite Seite, gesperrt.

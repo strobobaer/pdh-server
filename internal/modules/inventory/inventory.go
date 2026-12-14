@@ -829,6 +829,8 @@ type Handler struct {
 	BookAllowed           func(r *http.Request, in *BookMovementInput) (status int, msg string)
 	StocktakeAllowed      func(r *http.Request, nodeIDs []string) (status int, msg string)
 	StocktakeBookAllowed  func(r *http.Request, nodeIDs []string, pairs []PartAtNode) (status int, msg string)
+	// StocktakeCancelAllowed: Abbrechen (Festlegung F2) – unter der Sperre mit dem Stand der Inventur.
+	StocktakeCancelAllowed func(r *http.Request, nodeIDs []string, info StocktakeCancelInfo) (status int, msg string)
 	StocktakePartsAllowed func(r *http.Request, partIDs []string) (bad, status int, msg string)
 	StocktakeNames        func(r *http.Request, sessions []*StocktakeSession) error // FromName/ToName nicht sichtbarer Orte neutral; nil = keine Namen
 	StocktakeItems        func(r *http.Request, items []*StocktakeItem) error       // Teile neutral, die die Person nicht sehen darf; nil = keine Teile beim Namen
@@ -881,6 +883,7 @@ func (h *Handler) Routes(jwtSecret string) chi.Router {
 	r.Post("/stocktake/{sessionID}/items", h.AddStocktakeItem)
 	r.Post("/stocktake/{sessionID}/book", h.BookStocktake)
 	r.Post("/stocktake/{sessionID}/cancel", h.CancelStocktake)
+		r.Post("/stocktake/{sessionID}/confirm", h.ConfirmStocktake)
 	return r
 }
 

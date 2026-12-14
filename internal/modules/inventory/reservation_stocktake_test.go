@@ -84,7 +84,7 @@ func TestReservationReturnDuringStocktake(t *testing.T) {
 	if err := e.count(sid, CountItemInput{ItemID: items[0].ID, CountedQty: fp(4)}); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.svc.BookStocktakeChecked(ctx, sid, e.uid, allowAll); err != nil {
+	if err := e.svc.BookStocktakeChecked(ctx, sid, e.uid, allowAll, noConfirm); err != nil {
 		t.Fatal(err)
 	}
 	e.wantStock(t, "nach der Inventur", e.part, e.n1, 4)
