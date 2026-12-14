@@ -398,6 +398,10 @@ func main() {
 		webHandler.StartITNetsync(context.Background())        // IT-Assets: Netzabgleich mit UniFi, Ausfall-Tickets
 		webHandler.StartEnergyExporter(context.Background())   // Energiedaten: Efficio-CSV erzeugen und ablegen
 		webHandler.StartEnergyRecalc(context.Background())     // Energiedaten: rückwirkende Neurechnung nach einer Fassung bis heute
+
+		// Inventur: Tagessiegel des Lagerbuchs und fehlende Protokolle (ledger_jobs.go)
+		webHandler.StartLedgerSeals(context.Background())
+		webHandler.StartStocktakeProtocols(context.Background())
 		webHandler.StartDriveMonitor(context.Background())
 		// Terminal: „Macht jemand weiter?“ ohne Antwort nach 5 min wie „Nein“ (Zeit 1, 7a)
 		webHandler.StartZeitAskExpiry(context.Background())

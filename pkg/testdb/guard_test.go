@@ -18,6 +18,8 @@ var allowed = map[string]string{
 	"pkg/testdb/purge.go":                                "der Helfer selbst",
 	"pkg/testdb/guard_test.go":                           "dieser Wächter",
 	"pkg/database/inventur_nachweis_integration_test.go": "prüft gerade, dass die Festschreibung ablehnt",
+	"internal/core/ledger/ledger_integration_test.go":    "Eingriff in eigener Wegwerf-Datenbank: das Siegel muss ihn erkennen",
+	"internal/web/restore_ledger_integration_test.go":    "prüft in eigener Wegwerf-Datenbank, dass nach der Wiederherstellung abgelehnt wird",
 	"internal/core/recmove/recmove.go":                   "Umhängen beim Umwandeln, freigegeben mit pdh.movement_relink",
 
 	"internal/modules/inventory/stocktake.go":            "TODO Aufgabe 4: Inventur buchen über stocktake_id",

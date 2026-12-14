@@ -591,6 +591,9 @@ type Handler struct {
 	// der Schalter zum Einschalten wirkt nur mit constructionSwitch (PDH_CONSTRUCTION_PREVIEW=1)
 	construction       *constructionCache
 	constructionSwitch bool
+
+	// stocktakeProtocol erzeugt die Protokolle der Inventur (ledger_jobs.go); nil = noch keine PDF
+	stocktakeProtocol stocktakeProtocolMaker
 }
 
 func NewHandler(
