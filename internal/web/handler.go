@@ -968,6 +968,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/infrastructure/{id}/move", h.InfraMoveWeb)               // per Ziehen umhängen (tree_move.go)
 	r.Get("/infrastructure/{id}/parts-search", h.InfraPartsSearchWeb) // Ersatzteile am Gerät eintragen (asset_links_web.go)
 	r.Post("/infrastructure/{id}/links", h.InfraLinksWeb)             // Standort und Zugehörigkeit (asset_links_web.go)
+	r.Post("/infrastructure/{id}/hoses", h.InfraHosesCreateWeb)       // Schläuche erfassen (hoses.go)
+	r.Post("/infrastructure/{id}/hose-successor", h.InfraHoseSuccessorWeb)
 	// Projektmodus schalten (construction_switch.go): ohne PDH_CONSTRUCTION_PREVIEW=1 alle drei 404
 	r.Get("/infrastructure/{id}/construction/preview", h.InfraConstructionPreviewWeb)
 	r.Post("/infrastructure/{id}/construction", h.InfraConstructionOnWeb)
@@ -1410,6 +1412,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/complete/{type}/{id}", h.CompletionWeb)
 	r.Post("/complete/{type}/{id}/steps/{stepID}", h.CompletionStepWeb)
 	r.Post("/complete/{type}/{id}/steps/{stepID}/photo", h.CompletionStepPhotoWeb)
+	r.Post("/complete/{type}/{id}/proof-files", h.CompletionProofFilesWeb)
 	r.Post("/time/{id}/confirm", h.TimeConfirmWeb)
 	r.Post("/dashboard/widgets", h.DashboardWidgetsSaveWeb)
 	r.Post("/dashboard/w/{id}/note", h.DashboardNoteSaveWeb)

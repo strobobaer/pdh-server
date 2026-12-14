@@ -67,7 +67,7 @@ func obligationReq(t *testing.T, kind string, kv ...string) *http.Request {
 }
 
 func TestObligationKindDefs(t *testing.T) {
-	want := []string{"inspection", "risk_assessment", "cybersecurity", "specification"}
+	want := []string{"inspection", "replacement", "risk_assessment", "cybersecurity", "specification"}
 	if len(obligationKindDefs) != len(want) {
 		t.Fatalf("Arten: %d", len(obligationKindDefs))
 	}

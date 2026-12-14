@@ -380,6 +380,7 @@ ti-replace
 ti-report
 ti-report-analytics
 ti-restore
+ti-ripple
 ti-rocket
 ti-rosette-discount-check
 ti-route

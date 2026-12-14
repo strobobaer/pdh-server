@@ -1,0 +1,109 @@
+{{/* Schlauchliste im Reiter „Verknüpfungen“ (internal/web/hoses.go). Daten: *hoseView, NodeID. */}}
+{{define "hose-list"}}{{$id := .NodeID}}{{$v := .V}}
+<div class="card hose-card" style="margin-bottom:var(--sp-3)">
+  {{if $v.Successor}}
+  <details {{if $v.Open}}open{{end}}>
+    <summary><i class="ti ti-refresh"></i> {{t "Nachfolger anlegen (Schlauch gewechselt)"}}</summary>
+    <form class="rec-form" method="post" action="/infrastructure/{{$id}}/hose-successor">
+      <input type="hidden" name="token" value="{{$v.Token}}">
+      <div class="cols">
+        <div class="form-group"><label class="form-label">{{t "Kennung"}} *</label><input name="name" class="form-input" required maxlength="200" value="{{$v.Name}}"></div>
+        <div class="form-group"><label class="form-label">{{t "Einbaudatum"}}</label><input type="date" name="installed" class="form-input" value="{{$v.Today}}"></div>
+        <div class="form-group"><label class="form-label">{{t "Herstelldatum"}}</label><input type="date" name="made" class="form-input"></div>
+        <div class="form-group"><label class="form-label">{{t "Hersteller-/Chargennummer"}}</label><input name="charge" class="form-input" maxlength="200"></div>
+      </div>
+      <p class="rec-sub">{{t "Stammdaten, Anschlüsse, Lagerartikel und Fristen werden übernommen. Der alte Schlauch wird inaktiv, seine offenen Wartungsaufträge entfallen."}}</p>
+      <button class="btn btn-primary btn-small" type="submit"><i class="ti ti-device-floppy"></i> {{t "Nachfolger anlegen"}}</button>
+    </form>
+  </details>
+  {{else}}
+  <h3 style="margin:0 0 var(--sp-2)"><i class="ti ti-ripple"></i> {{t "Schläuche"}}{{if $v.Rows}} ({{len $v.Rows}}){{end}}</h3>
+  {{if $v.LabelsURL}}<p><a class="btn btn-small" href="{{$v.LabelsURL}}"><i class="ti ti-qrcode"></i> {{t "Etiketten für die neuen Schläuche drucken"}}</a></p>{{end}}
+  {{if $v.Rows}}
+  <div style="overflow-x:auto">
+    <table class="table">
+      <thead><tr><th>{{t "Position"}}</th><th>{{t "Kennung"}}</th><th>{{t "Material"}}</th><th>{{t "Einbaudatum"}}</th><th>{{t "Nächste Prüfung"}}</th><th>{{t "Nächster Wechsel"}}</th><th>{{t "Stand"}}</th></tr></thead>
+      <tbody>{{range $v.Rows}}
+        <tr><td>{{.Position}}</td><td><a href="/infrastructure/{{.ID}}">{{.Name}}</a></td><td>{{.Article}}</td><td>{{.Installed}}</td><td>{{.Inspection}}</td><td>{{.Replacement}}</td>
+          <td>{{if .StateLabel}}<span class="badge {{.StateClass}}">{{.StateLabel}}</span>{{end}}</td></tr>{{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}<p class="rec-sub">{{t "Noch keine Schläuche erfasst."}}</p>{{end}}
+  {{if $v.Hidden}}<p class="rec-sub">{{$v.Hidden}} {{t "weitere in Bereichen ohne Ansichtsrecht"}}</p>{{end}}
+  {{if $v.CanAdd}}
+  <details class="hose-new">
+    <summary><i class="ti ti-plus"></i> {{t "Schläuche erfassen"}}</summary>
+    <form class="rec-form" method="post" action="/infrastructure/{{$id}}/hoses" data-hose-search="/infrastructure/{{$id}}/parts-search">
+      <input type="hidden" name="token" value="{{$v.Token}}">
+      <div class="cols">
+        <div class="form-group"><label class="form-label">{{t "Sichtprüfung alle … Monate (0 = keine)"}}</label><input type="number" name="insp_months" min="0" max="240" class="form-input" value="{{$v.InspMonths}}"></div>
+        <div class="form-group"><label class="form-label">{{t "Wechsel alle … Monate (0 = keiner)"}}</label><input type="number" name="replace_months" min="0" max="240" class="form-input" value="{{$v.ReplaceMonths}}"></div>
+        <div class="form-group"><label class="form-label">{{t "Verantwortlich"}}</label>
+          <select name="responsible_to" class="form-input"><option value="">– Admins –</option>{{range $v.Users}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></div>
+      </div>
+      <label class="ih-check"><input type="checkbox" name="create_task" value="1" checked> {{t "Wartungsauftrag erzeugen (im Erinnerungsvorlauf)"}}</label>
+      <datalist id="hose-parts"></datalist>
+      <div class="hose-rows">
+        {{template "hose-row" $v}}{{template "hose-row" $v}}{{template "hose-row" $v}}
+      </div>
+      <template class="hose-row-tpl">{{template "hose-row" $v}}</template>
+      <div style="display:flex;gap:var(--sp-2);flex-wrap:wrap;margin-top:var(--sp-2)">
+        <button type="button" class="btn btn-small" data-hose-add><i class="ti ti-plus"></i> {{t "Zeile hinzufügen"}}</button>
+        <button type="submit" class="btn btn-primary btn-small"><i class="ti ti-device-floppy"></i> {{t "Schläuche anlegen"}}</button>
+      </div>
+    </form>
+  </details>
+  <script>
+  (function () {
+    var form = document.querySelector('form[data-hose-search]');
+    if (!form || form.dataset.ready) return;
+    form.dataset.ready = '1';
+    var list = form.querySelector('#hose-parts'), found = {}, timer;
+    form.querySelector('[data-hose-add]').addEventListener('click', function () {
+      form.querySelector('.hose-rows').appendChild(form.querySelector('.hose-row-tpl').content.cloneNode(true));
+    });
+    form.addEventListener('input', function (e) {
+      var box = e.target;
+      if (!box.matches('[data-hose-part]')) return;
+      var id = box.parentNode.querySelector('input[name="part_id"]');
+      id.value = found[box.value] || '';
+      box.setCustomValidity(box.value && !id.value ? box.dataset.missing : '');
+      if (id.value || box.value.trim().length < 2) return;
+      clearTimeout(timer);
+      timer = setTimeout(function () {
+        fetch(form.dataset.hoseSearch + '?q=' + encodeURIComponent(box.value.trim()), { credentials: 'same-origin' })
+          .then(function (r) { return r.ok ? r.json() : { results: [] }; })
+          .then(function (d) {
+            list.textContent = '';
+            (d.results || []).forEach(function (p) {
+              var label = p.number + ' ' + p.name;
+              found[label] = p.id;
+              var o = document.createElement('option');
+              o.value = label;
+              list.appendChild(o);
+            });
+          });
+      }, 250);
+    });
+  })();
+  </script>
+  {{end}}
+  {{end}}
+</div>
+{{end}}
+
+{{define "hose-row"}}
+<fieldset class="cols hose-row" style="border:0;border-top:1px solid var(--border);padding:var(--sp-2) 0 0;margin:var(--sp-2) 0 0;min-width:0">
+  <div class="form-group"><label class="form-label">{{t "Kennung"}}</label><input name="name" class="form-input" maxlength="200"></div>
+  <div class="form-group"><label class="form-label">{{t "Position"}}</label><input name="position" class="form-input" maxlength="200"></div>
+  <div class="form-group"><label class="form-label">{{t "Lagerartikel"}}</label><input class="form-input" list="hose-parts" data-hose-part data-missing="{{t "Bitte ein Teil aus der Liste wählen oder das Feld leeren."}}" autocomplete="off" placeholder="{{t "Nummer oder Name"}}"><input type="hidden" name="part_id"></div>
+  <div class="form-group"><label class="form-label">{{t "Herstelldatum"}}</label><input type="date" name="made" class="form-input"></div>
+  <div class="form-group"><label class="form-label">{{t "Einbaudatum"}}</label><input type="date" name="installed" class="form-input"></div>
+  <div class="form-group"><label class="form-label">{{t "Hersteller-/Chargennummer"}}</label><input name="charge" class="form-input" maxlength="200"></div>
+  <div class="form-group"><label class="form-label">{{t "Anschluss A Bauform"}}</label><select name="a_form" class="form-input"><option value=""></option>{{range .Forms}}<option>{{.}}</option>{{end}}</select></div>
+  <div class="form-group"><label class="form-label">{{t "Anschluss A Größe/Gewinde"}}</label><input name="a_size" class="form-input" maxlength="200"></div>
+  <div class="form-group"><label class="form-label">{{t "Anschluss B Bauform"}}</label><select name="b_form" class="form-input"><option value=""></option>{{range .Forms}}<option>{{.}}</option>{{end}}</select></div>
+  <div class="form-group"><label class="form-label">{{t "Anschluss B Größe/Gewinde"}}</label><input name="b_size" class="form-input" maxlength="200"></div>
+</fieldset>
+{{end}}

@@ -10,6 +10,21 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.176] – 2026-12-14
+
+### Neu
+- Aus einer Prüfpflicht entsteht auf Wunsch im Erinnerungsvorlauf ein Wartungsauftrag; je Eintrag gibt es nur einen offenen.
+- Beim Fertigstellen dieses Auftrags wählst du „ohne Mängel“ oder „mit Mängeln“ und kannst den Prüfbericht anhängen; der Nachweis an der Anlage und die nächste Fälligkeit werden dabei erfasst.
+- Neue Art „Wechselfrist“ unter „Prüfungen & Nachweise“, z. B. für Schlauchleitungen.
+- Fälligkeiten lassen sich auf das Monatsende legen (z. B. TÜV).
+- Maschinen haben im Reiter „Verknüpfungen“ eine Schlauchliste mit Material, Einbaudatum, nächster Prüfung und nächstem Wechsel.
+- „Schläuche erfassen“ legt mehrere Schläuche samt Lagerartikel, Anschlüssen und Fristen auf einmal an.
+- Nach einem Wechsel legt „Nachfolger anlegen“ den neuen Schlauch aus den Daten des alten an.
+
+### Geändert
+- Ein Wartungsauftrag aus einer Prüfpflicht lässt sich nur mit Ergebnis der Prüfung abschließen.
+- „Erledigt erfassen“ am Eintrag schließt den offenen Wartungsauftrag mit, wenn die Durchführung den Termin abdeckt.
+
 ## [0.82.175] – 2026-12-14
 
 ### Geändert
@@ -488,7 +503,6 @@ im Kapitel „Versionen & Updates“ an.
 - Rückgabe je Ausgabestelle: Zurückgegeben wird dort, wo ausgegeben wurde; „Wer hat noch was“ und die Rückgabe zeigen nur Mengen der gewählten Stelle. Die Gutschrift geht zum Preis der Ausgabe (älteste zuerst) an dieselbe Kostenstelle oder Anlage; am Terminal mit Karte ist der Karteninhaber immer der Empfänger.
 - Neue Rechte „Betriebsmittel ausgeben und zurücknehmen“, „bestellen“, „freigeben“ und „verwalten“ (gelten je Ausgabestelle in deren Abteilung); wer bisher im Lager buchen, ansehen, bearbeiten oder verwalten durfte, bekommt das passende Recht.
 
-
 ## [0.82.135] – 2026-12-09
 
 ### Neu
@@ -584,6 +598,7 @@ im Kapitel „Versionen & Updates“ an.
 - Zu große Anhänge wurden bisher ohne Meldung übersprungen; jetzt kommt eine klare Antwort („413“) mit dem Grund.
 - Teilebild, Profilbild und Logo werden ohne Seitenwechsel hochgeladen: Lehnt der Server die Datei als zu groß ab, steht der Grund mit dem Dateinamen in der Statusleiste statt einer nackten Fehlerseite.
 - Im Chat bleibt der gesendete Text nicht mehr im Eingabefeld stehen, wenn du während des Sendens nur einen Anhang gewählt oder entfernt hast.
+
 ## [0.82.128] – 2026-12-08
 
 ### Behoben
@@ -630,6 +645,7 @@ im Kapitel „Versionen & Updates“ an.
 - Die Seiten Benutzer, Abteilungen & Gruppen, Organigramm und Rollen & Rechte haben im neuen Rahmen keine zweite Überschrift mehr; der klassische Rahmen bleibt unverändert.
 - Die Gruppe „Oberfläche“ unter „Ansicht“ im Menüband entfällt: Gestaltung und Seitenaufbau stehen im Einstellbaum unter „Stammdaten & Gestaltung“. Die übrigen Verwaltungsseiten bleiben im Bereich (Bereichsleiste, Favoriten, Strg+K), haben aber keinen eigenen Reiter mehr.
 - „Bildschirmschoner dieses Geräts“ (PC einem Schoner-Profil zuordnen) steht jetzt ebenfalls im Einstellbaum unter „Stammdaten & Gestaltung“; sichtbar nur mit dem Recht zum Zuordnen.
+
 ## [0.82.124] – 2026-12-08
 
 ### Neu
@@ -1487,6 +1503,7 @@ im Kapitel „Versionen & Updates“ an.
 ### Geändert
 
 - Die Zeile der Vorgangsliste ist umgebaut: der Anlagenname stand vorher klein unter dem Titel, jetzt steht er mit Pfad über dem Titel. Der Zuständige, der Status und der Termin bleiben eigene Spalten.
+
 ## [0.82.77] – 2026-11-29
 
 ### Neu
@@ -1637,6 +1654,7 @@ im Kapitel „Versionen & Updates“ an.
 ### Sicherheit
 
 - **Keine neuen Rechte:** Die Vorgaben für alle brauchen das vorhandene Recht „Oberfläche: Vorgaben für Firma und Rollen“.
+
 ## [0.82.64] – 2026-11-25
 
 ### Neu
