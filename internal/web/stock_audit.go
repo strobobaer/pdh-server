@@ -55,34 +55,66 @@ type StockAtData struct {
 	Error            string
 }
 
-// stockAuditNodes: aktive Lagerorte, an denen die Person Nachweise einsehen darf.
-func (h *Handler) stockAuditNodes(r *http.Request) ([]partnerOption, map[string]string, error) {
+// stockAuditNodes: die Lagerorte, an denen die Person Nachweise einsehen darf – auch ausgeblendete,
+// denn zum Stichtag kann dort Bestand gelegen haben. Pfade wie loadStockPaths (ohne unsichtbare Ebenen).
+func (h *Handler) stockAuditNodes(r *http.Request) ([]partnerOption, map[string]string, []stockNode, error) {
 	sc, err := h.stockScopeFor(r, "inventory.audit")
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	nodes, err := h.stockNodes(r.Context())
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	list, paths, _, err := h.loadStockPaths(r.Context(), sc)
-	if err != nil {
-		return nil, nil, err
-	}
-	allowed := map[string]string{} // Kennung -> Pfad; auch ohne Abteilung nur mit dem Recht
+	byID := make(map[string]stockNode, len(nodes))
 	for _, n := range nodes {
-		if paths[n.ID] != "" && h.hasPermIn(r, "inventory.audit", deptOne(n.DeptEff)) {
-			allowed[n.ID] = paths[n.ID]
-		}
+		byID[n.ID] = n
 	}
+	visible := func(n stockNode) bool { return !sc.None() && sc.Sees(deptOne(n.DeptEff), deptListHas) }
+	allowed := map[string]string{} // Kennung -> Pfad; auch ohne Abteilung nur mit dem Recht
 	var out []partnerOption
-	for _, p := range list {
-		if allowed[p.Value] != "" {
-			out = append(out, p)
+	for _, n := range nodes {
+		if !visible(n) || !h.hasPermIn(r, "inventory.audit", deptOne(n.DeptEff)) {
+			continue
 		}
+		path := n.Name
+		seen := map[string]bool{n.ID: true}
+		for cur := n.ParentID; cur != "" && !seen[cur]; {
+			p, ok := byID[cur]
+			if !ok {
+				break
+			}
+			seen[cur] = true
+			if visible(p) {
+				path = p.Name + " › " + path
+			}
+			cur = p.ParentID
+		}
+		allowed[n.ID] = path
+		out = append(out, partnerOption{Value: n.ID, Label: path})
 	}
 	sort.SliceStable(out, func(a, b int) bool { return naturalLess(out[a].Label, out[b].Label) })
-	return out, allowed, nil
+	return out, allowed, nodes, nil
+}
+
+// stockAuditSubtree: der Lagerort root und alles darunter, soweit erlaubt.
+func stockAuditSubtree(nodes []stockNode, allowed map[string]string, root string) []string {
+	parent := make(map[string]string, len(nodes))
+	for _, n := range nodes {
+		parent[n.ID] = n.ParentID
+	}
+	var out []string
+	for id := range allowed {
+		seen := map[string]bool{}
+		for cur := id; cur != "" && !seen[cur]; cur = parent[cur] {
+			if cur == root {
+				out = append(out, id)
+				break
+			}
+			seen[cur] = true
+		}
+	}
+	return out
 }
 
 // stockAtRows: pdh_stock_at für die Orte, mit Teiledaten. todayPrice: Zeilen ohne Buchungspreis mit
@@ -187,7 +219,7 @@ func (h *Handler) StockAtPage(w http.ResponseWriter, r *http.Request) {
 		componentLog("lager").Error().Err(err).Msg("inventar zum stichtag laden")
 		http.Error(w, tr(lang, "Das Inventar konnte nicht geladen werden. Bitte erneut versuchen."), http.StatusInternalServerError)
 	}
-	options, allowed, err := h.stockAuditNodes(r)
+	options, allowed, all, err := h.stockAuditNodes(r)
 	if err != nil {
 		fail(err)
 		return
@@ -196,21 +228,7 @@ func (h *Handler) StockAtPage(w http.ResponseWriter, r *http.Request) {
 	var nodes []string
 	if v := strings.ToLower(q.Get("lagerort")); isUUIDString(v) && allowed[v] != "" {
 		d.Storage = v
-		sc, err := h.stockScopeFor(r, "inventory.audit")
-		if err != nil {
-			fail(err)
-			return
-		}
-		ids, err := h.stockSubtreeIDs(ctx, sc, v)
-		if err != nil {
-			fail(err)
-			return
-		}
-		for _, id := range ids {
-			if allowed[strings.ToLower(id)] != "" {
-				nodes = append(nodes, id)
-			}
-		}
+		nodes = stockAuditSubtree(all, allowed, v)
 	} else {
 		for id := range allowed {
 			nodes = append(nodes, id)
