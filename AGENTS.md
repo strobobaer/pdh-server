@@ -2888,6 +2888,16 @@ selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
     stornieren; das Zurückspielen einer Sicherung von vor 282 datiert Betriebsmittel-Ausgaben auf den
     Tag des Zurückspielens. Wer nur prüfen darf, verbraucht beim Abruf das „Original“ (so gewollt).
     Offen: 10.10.0.202 (Anwender, mit Sicherung).
+90. **0.82.175 bis 0.82.177** (14.12.2026): Lagerpfad auf Lagerplatz-Etiketten; Prüfpflicht mit
+    Auftrag und Schlauchliste (Fuhrpark Teil 2, Migration 300); Messstellen und Schnellübersicht
+    mit Anlagenbaum. Offen (klein): Auf kleinen Etiketten und beim Standarddruck über Zebra oder
+    Netzwerkdrucker ohne eigenes Layout steht nur der Lagerplatz (Anwender gefragt); am Leitstand
+    und in der App bleibt eine Maßnahme stehen, wenn das Abschließen am fehlenden Prüfergebnis
+    scheitert; Material wird vor dem Nachweis gebucht; die Quellen-Auswahl im
+    Messstellen-Formular und die Kartenpfade der Schnellübersicht nennen fremde Anlagen.
+    Entscheidungen Fuhrpark Teil 2 sind vom Anwender noch nicht bestätigt (verantwortliche Person
+    bekommt den Auftrag, Haken „Auftrag“ an außer bei Maschinen, Schlauch 12/72 Monate und
+    30 Tage, ohne Ergebnis kein Abschluss, alter Schlauch beim Tausch inaktiv).
 
 ## Sprache
 
