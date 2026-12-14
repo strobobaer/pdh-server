@@ -1230,3 +1230,15 @@ html:not(.show-cats) .rmeta .rm-chip{display:none !important}
 .wa-last{width:0;min-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* Am Handy steht die Angabe (Art, Datum, Name) über dem Text, sonst bliebe vom Text nichts sichtbar. */
 @media (max-width:600px){.wa-last-meta{display:block;overflow:hidden;text-overflow:ellipsis}}
+
+/* Erledigtes bzw. Gelöstes ist grün hinterlegt: Listen, Baum, Board, „Erledigt“, Archiv.
+   Den Farbton --done-tint setzt die Einstellung; ohne sie gilt der Ton der Grundlage.
+   Die angeklickte Zeile bzw. der gewählte Eintrag behält die Auswahlfarbe. */
+.is-done:not(tr):not(li),
+tr.is-done:not(.wa-open) > td,
+li.wt-leaf.is-done:not(.on) > .wt-row,
+.wa-done-col .kvp-card{background:var(--done-tint, var(--ok-soft))}
+.mt-done.is-done,.kvp-card.is-done{background:var(--done-tint, var(--ok-soft))}
+/* Reiter „Vorgänge“ der Anlage: am Handy stehen die Zellen untereinander – dort trägt die Zeile die Farbe. */
+.ir-tbl tr.is-done{background:var(--done-tint, var(--ok-soft))}
+.ir-tbl tr.is-done:not(.wa-open) > td{background:none}

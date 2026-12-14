@@ -93,14 +93,14 @@ func workGoldenAreas(key string) map[string]workArea {
 			RecentDone: []workCard{{ID: "c2", Title: "Band läuft wieder", Status: "resolved", StatusLabel: "Gelöst", Due: "12.10."}}},
 		"rules": {Kind: k, Tab: "rules", DueDays: 7, Brokers: "Vera Verantwortlich", CanSettings: true},
 		"archive": {Kind: k, Tab: "items", Chip: "archive", Chips: chips,
-			Archive: workArchive{Total: 1, Pages: 1, Page: 1, Rows: []workArchiveRow{{ID: "a1", Title: "Filter tauschen", InfraName: "Presse 3",
+			Archive: workArchive{Total: 1, Pages: 1, Page: 1, Rows: []workCard{{ID: "a1", Title: "Filter tauschen", InfraName: "Presse 3",
 				Status: "resolved", StatusLabel: "Gelöst", Closed: "01.10.2026", Who: "Tim Technik", Resolution: "getauscht", RootCause: "verschlissen",
-				Priority: "Hoch", PriorityClass: "b-red"}}}},
+				Priority: "high", PriorityLabel: "Hoch", PriorityClass: "b-red", Done: true}}}},
 		// Chip „Erledigt“ (0.82.102): erledigt, noch nicht archiviert – dieselbe Liste
 		"done": {Kind: k, Tab: "items", Chip: "done", Chips: chips,
-			Archive: workArchive{Total: 1, Pages: 1, Page: 1, Rows: []workArchiveRow{{ID: "d1", Title: "Lager geschmiert", InfraName: "Presse 3",
+			Archive: workArchive{Total: 1, Pages: 1, Page: 1, Rows: []workCard{{ID: "d1", Title: "Lager geschmiert", InfraName: "Presse 3",
 				Status: "resolved", StatusLabel: "Gelöst", Closed: "28.11.2026", Who: "Tim Technik", Resolution: "geschmiert",
-				Priority: "Mittel", PriorityClass: "b-amber"}}}},
+				Priority: "medium", PriorityLabel: "Mittel", PriorityClass: "b-amber", Done: true}}}},
 	}
 }
 

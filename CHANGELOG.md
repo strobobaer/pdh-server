@@ -14,8 +14,11 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Neu
 - Die Vorgangslisten zeigen je Zeile die neueste Mitteilung oder Maßnahme mit Datum und Name.
+- Gelöste Tickets und Störungen bleiben 24 Stunden in der offenen Liste und im Baum stehen, als gelöst gekennzeichnet; sie zählen nicht mehr als offen.
+- Erledigte und gelöste Vorgänge sind in Listen, Baum und Board grün hinterlegt.
 
 ### Geändert
+- „Erledigt“ und „Archiv“ sehen aus wie die offene Liste, mit denselben Spalten (statt Termin „Gelöst am“), Lösung, Ursache und neuestem Eintrag in der Zeile; dazu Filter nach Priorität und Gruppieren nach Infrastruktur.
 - Kommentare aus dem Fremdsystem werden wie eigene Mitteilungen und Maßnahmen behandelt; am Verfasser steht „Fremdsystem“ bzw. „Name (Fremdsystem)“.
 - Zum Mitlesen von Kommentaren braucht die Verbindung kein „Schreiben erlaubt“ mehr; ins Fremdsystem geschrieben wird dann nichts.
 

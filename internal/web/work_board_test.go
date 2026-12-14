@@ -111,9 +111,9 @@ func TestWorkBoardRenders(t *testing.T) {
 
 	arch := renderPage(t, tmpl, "work_board", WorkBoardData{Area: workArea{Kind: workKinds["task"], Tab: "items", Chip: "archive",
 		Extra: []workLink{{"projects", "/projects", "ti-timeline", "Projekte"}},
-		Archive: workArchive{Total: 1, Pages: 1, Page: 1, Rows: []workArchiveRow{{ID: "t1", Title: "Filter tauschen", ProjectName: "Umbau Halle 2",
+		Archive: workArchive{Total: 1, Pages: 1, Page: 1, Rows: []workCard{{ID: "t1", Title: "Filter tauschen", ProjectName: "Umbau Halle 2",
 			Status: "resolved", StatusLabel: "Gelöst", Resolution: "getauscht"}}}}})
-	for _, want := range []string{"Filter tauschen", "Umbau Halle 2", "Lösung &amp; Ursache", "getauscht", "Projekte"} {
+	for _, want := range []string{"Filter tauschen", "Umbau Halle 2", "Lösung:", "getauscht", "Projekte"} {
 		if !strings.Contains(arch, want) {
 			t.Errorf("Archiv enthält %q nicht", want)
 		}
