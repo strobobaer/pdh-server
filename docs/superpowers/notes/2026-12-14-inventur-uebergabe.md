@@ -8,22 +8,31 @@ Inventur so festschreiben, dass sie als Nachweis taugt. Reihenfolge des Anwender
 - Entwurf (bindend): `docs/superpowers/specs/2026-12-09-inventur-nachweis-design.md`, Entscheidungen in Abschnitt 9a
 - Plan: `docs/superpowers/plans/2026-12-09-inventur-nachweis.md` (9 Aufgaben)
 
-## Stand (14.12.2026, erster Schritt erledigt)
+## Stand (14.12.2026, Aufgabe 4 fertig)
 - Arbeitsordner `D:/pdh-inventur`, Branch `feature/inventur-nachweis`, lokal, nicht gepusht.
-- Aufgaben 1–3 fertig, `origin/main` 0.82.172 (0617d6a4) eingemergt, Migration jetzt
-  `282_inventur_nachweis`. Die Rechtsquellen (Aufgabe 8) bekommen 283.
-- Tests gegen die Labor-Datenbank `pdh_test_inv282` (Container `pdh-lab-mssql-postgres-1`,
-  Port 54330): `go test ./...` grün, Integrationstests grün bis auf das schon vorher rote
-  `TestUUIDv7Policy` (alte Tabellen). `pdh_test_inv` hat noch die alte Nummer 277 – nicht benutzen.
-- Neu gegenüber dem Entwurf: Buchungen der Betriebsmittelausgabe lassen sich nicht stornieren
-  (`ErrStornoBM`), sonst blieben offene Menge und Kosten stehen. Entscheidung des Anwenders offen,
-  ob ein Storno auch die Ausgabe zurücknehmen soll.
-- Wer in Tests eine Inventur von Hand anlegt, muss auch `inventory_session_nodes` füllen.
-- Offen: Aufgaben 4–9 (Kern Inventur, Wiederherstellung und Siegel, PDF, Seiten, Rechtsquellen
-  und Handbuch, Schlussprüfung). Version: nächste Korrekturversion über `main` (heute 0.82.173).
+- Aufgaben 1–4 fertig, `origin/main` 0.82.172 eingemergt, Migration `282_inventur_nachweis`
+  (bei Aufgabe 4 geändert). Die Rechtsquellen (Aufgabe 8) bekommen 283.
+- Zusätzlich auf Wunsch des Anwenders gebaut: Sonderrecht `inventory.storno` (nur admin und
+  `inventory.admin`), Storno nimmt Betriebsmittelausgaben samt Kosten zurück, Berichtigen von
+  Person, Kostenstelle und Anlage (`inventory.correct`).
+- Tests: Labor-Datenbank `pdh_test_inv282b` (ältere `pdh_test_inv*` passen nicht mehr).
+  Voller Web-Integrationslauf grün (14.12.), `go test ./...` grün, sonst nur das vorher rote
+  `TestUUIDv7Policy`.
+- Noch nicht gemacht: unabhängige Prüfung (Codex und Gegenprüfer), nichts im Browser angesehen.
+
+## Offen
+- Aufgaben 5–9 (Wiederherstellung und Siegel, PDF, Seiten, Rechtsquellen und Handbuch,
+  Schlussprüfung).
+- **Aufgabe 7 mit Storno-Knopf** an den Lagerbewegungen (heute nur die Route, Anwender erreicht
+  das Storno nicht).
+- Aufgabe 8: Handbuch zu Sonderrecht, Betriebsmittel-Storno, Berichtigen; altes Inventur-Fenster
+  ist entfallen. Nach dem Berichtigen zeigen die Lagerbewegungen weiter die alte Person/Anlage.
+- Eigene Pakete danach (Wünsche 14.12.): Betriebsmittel mit Rückgabedatum; Reiter „Ersatzteile“
+  mit Stückliste am Anlagenstamm (Einzelheiten im Gedächtnis `bm-rueckgabedatum`,
+  `anlagen-stueckliste`).
 
 ## Nächster Schritt
-Aufgabe 4 des Plans (Kern Inventur).
+Aufgabe 5 (Wiederherstellung, Siegel, Nachläufe).
 
 ## Regeln
 - Sparbetrieb (09.12.): ein Bauender, Prüfung mit Codex und einem günstigen Gegenprüfer.
