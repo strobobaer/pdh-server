@@ -108,7 +108,7 @@ func (e *NotTestedError) Is(target error) bool { return target == ErrNotTested }
 // writesComments: der Ausgang hängt Kommentare an (Kommentartabelle vollständig
 // und einspaltiger Schlüssel, siehe Outbound.comment).
 func writesComments(p *Profile) bool {
-	ct := p.CommentTable
+	ct := p.EffectiveCommentTable()
 	return ct != nil && ct.Table != "" && ct.FKColumn != "" && ct.TextColumn != "" && len(p.KeyColumns) == 1
 }
 

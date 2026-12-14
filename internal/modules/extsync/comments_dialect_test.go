@@ -23,12 +23,36 @@ func TestSelectCommentsForm(t *testing.T) {
 			t.Errorf("SQL ohne %q: %s", want, st.SQL)
 		}
 	}
-	// Der Fremdschlüsselvergleich läuft über Text, damit Zahl und Text passen.
-	if !strings.Contains(st.SQL, "CAST([MeldungNr] AS nvarchar(4000))") {
-		t.Errorf("Fremdschlüssel wird nicht als Text verglichen: %s", st.SQL)
+	// Zahlenspalte und Zahlen: ohne CAST, damit ein Index greift (der Lauf
+	// fragt alle Verknüpfungen ab).
+	if !strings.Contains(st.SQL, "WHERE [MeldungNr] IN (@p1,@p2)") {
+		t.Errorf("Fremdschlüssel nicht als Zahl verglichen: %s", st.SQL)
 	}
-	if len(st.Args) != 2 || st.Args[0] != "17" || st.Args[1] != "18" {
-		t.Errorf("Parameter %v, erwartet die beiden Nummern", st.Args)
+	if len(st.Args) != 2 || st.Args[0] != int32(17) || st.Args[1] != int32(18) {
+		t.Errorf("Parameter %v, erwartet die beiden Zahlen", st.Args)
+	}
+}
+
+// Passt eine Nummer nicht zur Zahlenspalte, wird als Text verglichen.
+func TestSelectCommentsAlsText(t *testing.T) {
+	d := &mssqlDialect{}
+	for _, key := range []string{"A-17", "017", ""} {
+		st, err := d.SelectComments(kommentarInfo(true), kommentarTabelle(), []string{"18", key}, nil)
+		if err != nil {
+			t.Fatalf("SelectComments: %v", err)
+		}
+		if !strings.Contains(st.SQL, "CAST([MeldungNr] AS nvarchar(4000))") || len(st.Args) != 2 || st.Args[1] != key {
+			t.Errorf("%q: %s %v", key, st.SQL, st.Args)
+		}
+	}
+	info := kommentarInfo(true)
+	info.Columns[0].Type = "nvarchar"
+	st, err := d.SelectComments(info, kommentarTabelle(), []string{"A-17"}, nil)
+	if err != nil {
+		t.Fatalf("SelectComments: %v", err)
+	}
+	if !strings.Contains(st.SQL, "WHERE [MeldungNr] IN (@p1)") || st.Args[0] != "A-17" {
+		t.Errorf("Textspalte: %s %v", st.SQL, st.Args)
 	}
 }
 

@@ -143,6 +143,9 @@ func (p *Profile) SavedCommentTable() *CommentTable {
 // danach nicht an einer Pflichtspalte des Fremdsystems scheitern. Lösungskommentare
 // („ja“) gehen bei ausgeschalteter Rückmeldung nie hinaus (Outbound.comment).
 func (p *Profile) EffectiveCommentTable() *CommentTable {
+	if p.CommentTable != nil && p.CommentTable.ReadOnly {
+		return nil // nur zum Lesen: es geht nichts hinaus
+	}
 	return p.SavedCommentTable()
 }
 
@@ -233,6 +236,9 @@ func checkFeedback(t *TableInfo, p *Profile, maps []FieldMap, allowWrite, commen
 	}
 	if comments && f.Actions && (p.CommentTable == nil || p.CommentTable.Table == "") {
 		bad("Maßnahmen brauchen eine Kommentartabelle")
+	}
+	if ct := p.CommentTable; ct != nil && ct.ReadOnly && (f.Actions || f.Close && ct.ResolvingColumn != "") {
+		bad("Die Kommentartabelle ist nur zum Lesen gespeichert – bitte den Schritt „Kommentare“ neu speichern")
 	}
 	return errs
 }

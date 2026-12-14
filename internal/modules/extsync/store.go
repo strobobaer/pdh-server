@@ -305,6 +305,12 @@ func saveProfileTx(ctx context.Context, tx pgx.Tx, p *Profile, userID string) er
 			row_target_rule = $22::jsonb,
 			row_target_rules = $23::jsonb, row_target_default = $24,
 			comment_rules = $25::jsonb, feedback = $26::jsonb,
+			-- Neue oder umgestellte Kommentartabelle an einem schon einmal scharfen Profil:
+			-- ihre Geschichte kommt still herein (commentCutoff).
+			comments_from = CASE WHEN notify_from IS NOT NULL AND $13::jsonb IS NOT NULL AND (comment_table IS NULL
+				OR jsonb_build_array(comment_table->'Schema', comment_table->'Table', comment_table->'FKColumn', comment_table->'TextColumn')
+				<> jsonb_build_array($13::jsonb->'Schema', $13::jsonb->'Table', $13::jsonb->'FKColumn', $13::jsonb->'TextColumn'))
+				THEN now() ELSE comments_from END,
 			feedback_from = CASE WHEN $27::boolean THEN COALESCE(feedback_from, now()) END,
 			updated_at = now()
 		WHERE id = $1`,
@@ -418,7 +424,7 @@ func loadTestState(ctx context.Context, tx pgx.Tx, id string) (*testState, error
 		return nil, err
 	}
 	ts.needsWrite = NeedsWriteTest(maps, &p)
-	ts.actionsNoComments = p.Feedback != nil && p.Feedback.Actions && (p.CommentTable == nil || p.CommentTable.Table == "")
+	ts.actionsNoComments = p.Feedback != nil && p.Feedback.Actions && (p.CommentTable == nil || p.CommentTable.Table == "" || p.CommentTable.ReadOnly)
 	return &ts, nil
 }
 
