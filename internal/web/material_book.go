@@ -328,6 +328,14 @@ func (h *Handler) canBookMaterial(r *http.Request) (book, correct bool) {
 // bookTerminalFor: Terminal-Sicht, wenn ein Systembenutzer bucht; ok=false = am Terminal nicht
 // freigeschaltet (Schalter aus) – dann gibt es die Seite dort nicht.
 func (h *Handler) bookTerminalFor(r *http.Request) (*bookTerminal, *users.User, bool) {
+	// Testansicht: wie am Terminal mit Karte – Schalter des Terminals, Person ist die angemeldete (mit ihren Rechten).
+	if v := h.testView(r); v != nil {
+		set, _, err := h.terminalFunctions(r.Context(), v.TermID)
+		if err != nil || !set["material"].Enabled {
+			return nil, nil, false
+		}
+		return &bookTerminal{Name: v.TermName, Person: strings.TrimSpace(v.Person.FirstName + " " + v.Person.LastName)}, v.Person, true
+	}
 	u := getUser(r)
 	if u == nil || !u.IsSystemUser {
 		return nil, nil, true
@@ -915,6 +923,7 @@ func (h *Handler) MaterialBookWeb(w http.ResponseWriter, r *http.Request) {
 			tgt.apply(in)
 		case "correct":
 			in.Type = inventory.MovementCorrect
+			in.Reason = reason // der Grund steht in reason (festgeschrieben); reference zeigt ihn an
 			in.Reference = truncateRunes("Korrektur: "+reason, 250)
 		case "reserve":
 			items = append(items, inventory.BatchItem{Reserve: &inventory.ReserveInput{Kind: tgt.Kind, RefID: tgt.ID, PartID: pid, StorageNodeID: loc, Qty: qty}})
@@ -1002,8 +1011,10 @@ func (h *Handler) InventoryBookAllowed(r *http.Request, in *inventory.BookMoveme
 	perm := "inventory.book"
 	switch in.Type {
 	case inventory.MovementIn, inventory.MovementOut, inventory.MovementTransfer:
-	case inventory.MovementCorrect, inventory.MovementInventory:
+	case inventory.MovementCorrect:
 		perm = "inventory.correct"
+	case inventory.MovementInventory:
+		return http.StatusBadRequest, inventory.ErrInventoryViaList.Error() + "."
 	default:
 		return http.StatusBadRequest, "unbekannte oder nicht erlaubte Buchungsart"
 	}

@@ -77,7 +77,7 @@ func TestPartBriefNeedsSight(t *testing.T) {
 func TestInventoryExportCSV(t *testing.T) {
 	rows := []PartListRow{
 		{ID: "p1", PartNumber: "4711", Name: "Kugellager", Category: "Lager", ManufacturerName: "SKF", Supplier: "ACME",
-			Stock: "6,5", MinQty: "2", Unit: "Stk", StatusLabel: "OK"},
+			Stock: "6,5", MinQty: "2", Unit: "Stk", StatusLabel: "OK", LastCounted: "03.12.2026 (INV-2026-0007)"},
 		{ID: "p2", PartNumber: "0815", Name: "=HYPERLINK(1)", Unit: "Stk", Stock: "0", MinQty: "5", StatusLabel: "Leer"},
 	}
 	rec := httptest.NewRecorder()
@@ -90,11 +90,11 @@ func TestInventoryExportCSV(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "Teilenummer,Name,Kategorie,Hersteller,Hauptlieferant,Bestand,Mindestbestand,Einheit,Status,Lagerorte"
+	want := "Teilenummer,Name,Kategorie,Hersteller,Hauptlieferant,Bestand,Mindestbestand,Einheit,Status,Lagerorte,Zuletzt gezählt"
 	if len(recs) != 3 || strings.Join(recs[0], ",") != want {
 		t.Fatalf("Kopf/Zeilen: %v", recs)
 	}
-	if got := strings.Join(recs[1], "|"); got != "4711|Kugellager|Lager|SKF|ACME|6,5|2|Stk|OK|Halle 1 › Regal A; Halle 2" {
+	if got := strings.Join(recs[1], "|"); got != "4711|Kugellager|Lager|SKF|ACME|6,5|2|Stk|OK|Halle 1 › Regal A; Halle 2|03.12.2026 (INV-2026-0007)" {
 		t.Errorf("Zeile 1: %s", got)
 	}
 	if recs[2][1] == "=HYPERLINK(1)" || recs[2][9] != "" {

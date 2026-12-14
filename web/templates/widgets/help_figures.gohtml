@@ -316,7 +316,7 @@
 
 {{define "hb-fig-stocktake"}}
 <figure class="hb-fig">
-<svg viewBox="0 0 640 216" role="img" aria-label="Zählliste einer Inventur: Suchfeld, Lagerort, Zeilen mit Soll, Ist und Differenz, Speichern, Buchen, Abbrechen">
+<svg viewBox="0 0 640 268" role="img" aria-label="Zählliste einer Inventur: Suchfeld, Lagerort, Zeilen mit Soll, Ist, Differenz und Verlauf, Bestätigen, Speichern, Buchen, Abbrechen">
   <text x="10" y="20" class="t-b">Hauptlager › Regal 2</text><text x="180" y="20" class="t-m">2 von 3 gezählt</text>
   <rect class="bg3" x="10" y="32" width="400" height="30" rx="8"/><text x="20" y="51" class="t-m">Code scannen oder Teil suchen</text>
   <rect class="bg" x="420" y="32" width="210" height="30" rx="8"/><text x="430" y="51">Alle Lagerorte ▾</text>
@@ -324,11 +324,26 @@
   <rect class="bg" x="10" y="92" width="620" height="24" rx="6"/><text x="20" y="108" class="t-b">6205-2RS</text><text x="110" y="108">Rillenkugellager</text><text x="360" y="108">4</text><text x="440" y="108" class="t-b">3</text><text x="540" y="108" class="t-b">−1</text>
   <rect class="bg" x="10" y="120" width="620" height="24" rx="6"/><text x="20" y="136" class="t-b">HTD-5M</text><text x="110" y="136">Zahnriemen</text><text x="360" y="136">2</text><text x="374" y="136" class="t-m" font-size="9">reserviert: 1</text><text x="440" y="136" class="t-b">2</text><text x="540" y="136">0</text>
   <rect class="bg" x="10" y="148" width="620" height="24" rx="6"/><text x="20" y="164" class="t-m">kein Teil</text><text x="110" y="164">+ Teil zuordnen</text><text x="360" y="164">0</text><text x="440" y="164" class="t-m">…</text>
-  <rect class="gr" x="10" y="182" width="330" height="26" rx="6"/><text x="175" y="200" class="t-c t-b">Speichern (1)</text>
-  <rect class="bg" x="350" y="182" width="135" height="26" rx="6"/><text x="417" y="200" class="t-c">Buchen</text>
-  <rect class="bg" x="495" y="182" width="135" height="26" rx="6"/><text x="562" y="200" class="t-c">Abbrechen</text>
+  <rect class="bg3" x="10" y="178" width="620" height="24" rx="6"/><text x="20" y="194" class="t-m">Verlauf 6205-2RS: 4 – A. Muster, 03.12. 14:05 · 3 – B. Beispiel, 03.12. 14:20</text>
+  <rect class="bg" x="10" y="208" width="240" height="24" rx="6"/><text x="130" y="224" class="t-c">Meine Zählung bestätigen</text>
+  <rect class="gr" x="10" y="238" width="330" height="26" rx="6"/><text x="175" y="256" class="t-c t-b">Speichern (1)</text>
+  <rect class="bg" x="350" y="238" width="135" height="26" rx="6"/><text x="417" y="256" class="t-c">Buchen</text>
+  <rect class="bg" x="495" y="238" width="135" height="26" rx="6"/><text x="562" y="256" class="t-c">Abbrechen</text>
 </svg>
-<figcaption>Oben scannen oder den Lagerort wählen, darunter je Lagerort die Teile mit Soll, gezählter Menge und Differenz. Gebucht wird erst, wenn alle Zeilen gezählt sind.</figcaption>
+<figcaption>Oben scannen oder den Lagerort wählen, darunter je Lagerort die Teile mit Soll, gezählter Menge und Differenz. Jede Eingabe bleibt im Verlauf. Gebucht wird erst, wenn alle Zeilen gezählt sind.</figcaption>
+</figure>
+{{end}}
+
+{{define "hb-fig-stocktake-list"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 640 150" role="img" aria-label="Liste aller Inventuren mit Nummer, Bereich, Stand, Wert der Differenzen und Protokoll">
+  <rect class="bg3" x="10" y="8" width="90" height="26" rx="8"/><text x="55" y="26" class="t-c">Offen</text><rect class="acl" x="106" y="8" width="90" height="26" rx="8"/><text x="151" y="26" class="t-c t-b">Alle</text>
+  <text x="20" y="56" class="t-m">Nummer</text><text x="150" y="56" class="t-m">Bereich</text><text x="300" y="56" class="t-m">Stand</text><text x="420" y="56" class="t-m">Differenzen</text><text x="520" y="56" class="t-m">Protokoll</text>
+  <rect class="bg" x="10" y="64" width="620" height="24" rx="6"/><text x="20" y="80" class="t-b">INV-2026-0003</text><text x="150" y="80">Regal 2</text><text x="300" y="80">Offen</text><text x="420" y="80">–</text><text x="520" y="80">–</text>
+  <rect class="bg" x="10" y="92" width="620" height="24" rx="6"/><text x="20" y="108" class="t-b">INV-2026-0002</text><text x="150" y="108">Hauptlager</text><text x="300" y="108">Gebucht</text><text x="420" y="108">−12,40 €</text><text x="520" y="108">vorhanden</text>
+  <rect class="bg" x="10" y="120" width="620" height="24" rx="6"/><text x="20" y="136" class="t-b">INV-2026-0001</text><text x="150" y="136">Regal 1</text><text x="300" y="136">Abgebrochen</text><text x="420" y="136">–</text><text x="520" y="136">vorhanden</text>
+</svg>
+<figcaption>Alle Inventuren bleiben mit Nummer in der Liste, auch abgebrochene und stornierte.</figcaption>
 </figure>
 {{end}}
 

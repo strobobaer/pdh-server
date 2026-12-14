@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"pdh/pkg/testdb"
 	"strings"
 	"testing"
 	"time"
@@ -86,7 +87,7 @@ func (e *rrEnv) record(kind string) (id, res string) {
 			col = "task_id"
 		}
 		_, _ = e.pool.Exec(bg, `UPDATE `+kind+`_pending_parts SET reserved = false WHERE `+col+` = $1::uuid`, id)
-		_, _ = e.pool.Exec(bg, `DELETE FROM stock_movements WHERE part_id = $1::uuid`, e.part)
+		_ = testdb.PurgeStock(bg, e.pool, testdb.Scope{Parts: []string{e.part}})
 		_, _ = e.pool.Exec(bg, `DELETE FROM record_history WHERE ref_id = $1::uuid`, id)
 		_, _ = e.pool.Exec(bg, `DELETE FROM `+table+` WHERE id = $1::uuid`, id)
 	})
@@ -200,7 +201,7 @@ func TestReservationReturnWays(t *testing.T) {
 	if q := e.qty(); q != before {
 		t.Errorf("Bestand während der Inventur %v, erwartet %v", q, before)
 	}
-	e.must(e.h.inv.CancelStocktake(ctx, s.ID, e.uid))
+	e.must(e.h.inv.CancelStocktake(ctx, s.ID, e.uid, "nur zum Testen angelegt", func(inventory.StocktakeCancelInfo) error { return nil }))
 	for _, w := range ways {
 		if err := w.do(); err != nil {
 			t.Errorf("%s nach der Inventur: %v", w.name, err)
@@ -234,11 +235,11 @@ func TestReservationReturnLinked(t *testing.T) {
 		var status, note string
 		e.must(e.pool.QueryRow(ctx, `SELECT status::text FROM `+x.table+` WHERE id = $1::uuid`, x.id).Scan(&status))
 		err := e.pool.QueryRow(ctx, `SELECT message FROM record_history WHERE ref_type = $1 AND ref_id = $2::uuid AND action = 'still_open' LIMIT 1`, x.kind, x.id).Scan(&note)
-		if status == "resolved" || err != nil || !strings.Contains(note, "läuft eine Inventur") || strings.Contains(note, "SQLSTATE") {
+		if status == "resolved" || err != nil || !strings.Contains(note, "läuft die Inventur") || strings.Contains(note, "SQLSTATE") {
 			t.Errorf("%s: Status %s, Verlauf %q (%v)", x.kind, status, note, err)
 		}
 	}
-	e.must(e.h.inv.CancelStocktake(ctx, s.ID, e.uid))
+	e.must(e.h.inv.CancelStocktake(ctx, s.ID, e.uid, "nur zum Testen angelegt", func(inventory.StocktakeCancelInfo) error { return nil }))
 	link.OnFaultStatusChanged(ctx, fault, "resolved", e.uid)
 	var n int
 	e.must(e.pool.QueryRow(ctx, `SELECT COUNT(*) FROM tasks t, tickets k WHERE t.id = $1::uuid AND k.id = $2::uuid AND t.status = 'resolved' AND k.status = 'resolved'`, task, ticket).Scan(&n))
@@ -268,7 +269,7 @@ func TestReservationInCountList(t *testing.T) {
 	if html := x.page(e.uid, "/inventory/stocktake/"+s.ID, 200); !strings.Contains(html, hint) || !strings.Contains(html, "reserviert: 2</small>") || !strings.Contains(html, `data-soll="98"`) {
 		t.Error("Zählliste ohne Hinweis, reservierte Menge oder mit falschem Soll")
 	}
-	e.must(e.h.inv.CancelStocktake(context.Background(), s.ID, e.uid))
+	e.must(e.h.inv.CancelStocktake(context.Background(), s.ID, e.uid, "nur zum Testen angelegt", func(inventory.StocktakeCancelInfo) error { return nil }))
 	if html := x.page(e.uid, "/inventory/stocktake/"+s.ID, 200); strings.Contains(html, "reserviert: 2</small>") { // heutige Reservierungen sagen nichts über damals
 		t.Error("geschlossene Inventur zeigt heutige Reservierungen")
 	}

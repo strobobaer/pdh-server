@@ -188,7 +188,8 @@
     all('tbody.st-group', t.content).forEach(function (ng) {
       var g = all('tbody.st-group').filter(function (x) { return x.dataset.node === ng.dataset.node; })[0];
       if (!g) return;
-      var prev = g.querySelector('tr.st-head');
+      var prev = g.querySelector('tr.st-head'), head = ng.querySelector('tr.st-head');
+      if (prev && head) prev.innerHTML = head.innerHTML; // Summen des Lagerorts
       all('tr.st-row', ng).forEach(function (n) {
         var o = byID[n.dataset.id], x = o ? stateOf(o) : null;
         if (o && o.dataset.part === n.dataset.part) {
@@ -196,6 +197,10 @@
           o.dataset.ist = n.dataset.ist;
           o.querySelector('.st-meta').textContent = meta;
           o.querySelector('.st-res').textContent = n.querySelector('.st-res').textContent;
+          [ '.st-value', '.st-hist' ].forEach(function (s) { // Wert und Verlauf der Zeile
+            var a = o.querySelector(s), b = n.querySelector(s);
+            if (a && b) { if (a.open) b.open = true; a.replaceWith(b); } else if (b) o.querySelector('.st-part').appendChild(b);
+          });
           if (!open) { inp(o).value = inp(n).value; delete o.dataset.note; } // auch „4.25“ → „4,25“
           else if (seen && parse(n.dataset.ist) !== parse(o.dataset.seen)) o.dataset.note = fill(T('Hier steht inzwischen %s (%s). „Speichern“ ersetzt das durch deine Eingabe.'), n.dataset.ist, meta);
           if (!open || seen) o.dataset.seen = n.dataset.ist;
@@ -222,6 +227,8 @@
       hits.textContent = '';
       hint(T('Die Zuordnung ist beendet: An diesem Platz steht inzwischen ein Teil.'));
     }
+    var total = $('st-total'); // Werte der ganzen Inventur
+    if (total && d.value !== undefined) { total.querySelector('span').textContent = d.value; total.hidden = !d.value; }
     setBook(d);
     summary();
     filter();
@@ -238,13 +245,26 @@
     errBox.scrollIntoView({ block: 'nearest' });
     return false;
   }
+  function off(b) { return b && b.getAttribute('aria-disabled') === 'true' ? b.title : ''; }
+  function gateBtn(b, ok, why) {
+    if (ok) { b.removeAttribute('aria-disabled'); b.removeAttribute('title'); }
+    else { b.setAttribute('aria-disabled', 'true'); b.title = why; }
+  }
+  function setConfirm(d) {
+    var p = $('st-conf'), b = $('st-confirm');
+    if (p && d.confirm !== undefined) { p.textContent = d.confirm; p.hidden = !d.confirm; }
+    if (b && d.confirmMine !== undefined) b.hidden = !d.confirmMine;
+  }
   function setBook(d) {
-    var was = bookBtn.getAttribute('aria-disabled') === 'true' ? bookBtn.title : '', now = d.book ? '' : d.why;
+    var cancelBtn = $('st-cancel');
+    var was = off(bookBtn) + '|' + off(cancelBtn), now = (d.book ? '' : d.why) + '|' + (d.cancel === false ? d.cancelWhy : '');
+    if (cancelBtn && d.cancel !== undefined) gateBtn(cancelBtn, d.cancel, d.cancelWhy);
+    setConfirm(d);
     if (d.book) { bookBtn.removeAttribute('aria-disabled'); bookBtn.removeAttribute('title'); }
     else { bookBtn.setAttribute('aria-disabled', 'true'); bookBtn.title = d.why; }
     $('st-why').textContent = d.why || '';
     $('st-why').hidden = !!d.book;
-    // Gruppe „Aktion“ im Menüband: sie ändert sich nur mit „Buchen“ – sonst ginge dort der Fokus verloren
+    // Gruppe „Aktion“ im Menüband: sie ändert sich nur mit „Buchen“ und „Abbrechen“ – sonst ginge dort der Fokus verloren
     var sel = '.ribbon-panel[data-ribbon-page] .ribbon-group', g = document.querySelector(sel);
     if (was === now || !g || !d.band) return;
     var i = all('button', g).indexOf(document.activeElement);
@@ -343,17 +363,40 @@
       if (typed()) return;
       lock(true);
       say('busy', T('Buche …'));
-      call('/book', {}).then(leave).catch(function (e) { if (e.unsure) unsure(); else unlock(e); });
+      call('/book', {}).then(leave).catch(function (e) {
+        // es fehlen Bestätigungen: mit Grund lässt sich trotzdem buchen (steht dann im Protokoll)
+        var why = e.unconfirmed ? String(window.prompt(e.error) || '').trim() : '';
+        if (why.length >= 10) { call('/book', { reason: why }).then(leave).catch(failed); return; }
+        failed(e);
+      });
     });
   }
+  function failed(e) { if (e.unsure) unsure(); else unlock(e); }
   function cancel() {
     if (locked || booking) return;
+    var b = $('st-cancel');
+    if (off(b)) { say('warn', b.title); return; }
     var q = T('Inventur abbrechen? Es wird nichts gebucht, und an den Lagerorten kann wieder gebucht werden.');
-    if (!window.confirm(q + (dirtyRows().length ? ' ' + T('Nicht gespeicherte Eingaben gehen verloren.') : ''))) return;
+    if (dirtyRows().length) q += ' ' + T('Nicht gespeicherte Eingaben gehen verloren.');
+    var why = window.prompt(q + ' ' + T('Grund (mindestens 10 Zeichen):'));
+    if (why === null) return;
+    why = String(why).trim();
+    if (why.length < 10) { say('warn', T('Zum Abbrechen bitte einen Grund angeben (mindestens 10 Zeichen).')); return; }
     lock(true);
     idle(function () {
       say('busy', T('Breche ab …'));
-      call('/cancel', {}).then(leave).catch(unlock);
+      call('/cancel', { reason: why }).then(leave).catch(unlock);
+    });
+  }
+  // confirmMine: die eigene Zählung bestätigen – vorher ist alles gespeichert
+  function confirmMine() {
+    if (locked || booking) return;
+    if (busy) { idle(confirmMine); return; }
+    save().then(function (ok) {
+      if (!ok || typed()) return;
+      if (!window.confirm(T('Ich habe die von mir eingetragenen Mengen selbst gezählt.'))) return;
+      say('busy', T('Speichere …'));
+      call('/confirm', {}).then(function (d) { if (take(d)) say('ok', T('Deine Zählung ist bestätigt.')); }).catch(fail);
     });
   }
 
@@ -561,6 +604,7 @@
       case 'save': save(); break;
       case 'book': book(); break;
       case 'cancel': cancel(); break;
+      case 'confirm': confirmMine(); break;
       case 'reload': reload(); break;
       case 'reopen': leaving = true; location.reload(); break;
       case 'assign': setAssign(b.closest('tr')); break;

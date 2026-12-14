@@ -808,12 +808,23 @@ func (m *mover) children(ctx context.Context) error {
 			// Teile mit gleicher Kennung: Bewegungen (reservation_id) zeigen weiter darauf.
 			`INSERT INTO ` + to + `_pending_parts (id, ` + tc + `, part_id, storage_node_id, qty, created_by, created_at, reserved)
 				SELECT id, $2::uuid, part_id, storage_node_id, qty, created_by, created_at, reserved FROM ` + from + `_pending_parts WHERE ` + fc + ` = $1::uuid`,
-			`UPDATE stock_movements SET ` + tc + ` = $2::uuid, ` + fc + ` = NULL WHERE ` + fc + ` = $1::uuid`,
 			`UPDATE tasks SET linked_` + tc + ` = $2::uuid, linked_` + fc + ` = NULL WHERE linked_` + fc + ` = $1::uuid`,
 		} {
 			if err := m.exec(ctx, sql, m.s.id, m.newID); err != nil {
 				return err
 			}
+		}
+		// Lagerbuchungen sind festgeschrieben (Migration 282); das Umhängen ist die einzige
+		// Ausnahme: Freigabe samt Person nur für diese eine Anweisung (FE-6), den
+		// Protokolleintrag schreibt der Auslöser.
+		if err := m.exec(ctx, `SELECT set_config('pdh.movement_relink', 'on', true), set_config('pdh.actor', $1::text, true)`, m.req.ActorID); err != nil {
+			return err
+		}
+		if err := m.exec(ctx, `UPDATE stock_movements SET `+tc+` = $2::uuid, `+fc+` = NULL WHERE `+fc+` = $1::uuid`, m.s.id, m.newID); err != nil {
+			return err
+		}
+		if err := m.exec(ctx, `SELECT set_config('pdh.movement_relink', 'off', true), set_config('pdh.actor', '', true)`); err != nil {
+			return err
 		}
 		// reserved = false vor dem Löschen: der Auslöser bucht dann nichts zurück
 		if err := m.exec(ctx, `UPDATE `+from+`_pending_parts SET reserved = false WHERE `+fc+` = $1::uuid AND reserved`, m.s.id); err != nil {

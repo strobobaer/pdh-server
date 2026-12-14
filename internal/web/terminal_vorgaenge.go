@@ -165,9 +165,9 @@ func (a vorgActor) via() string {
 
 func (h *Handler) vorgActorFor(r *http.Request, uid string) (vorgActor, error) {
 	a := vorgActor{TermUID: uid, Modus: h.terminalVorgaengeModus(r.Context(), uid)}
-	if h.db != nil && h.terminalDeviceSession(r) { // Kartenrechte nur in der Gerätesitzung
+	if h.db != nil && h.terminalScreen(r) { // Kartenrechte nur am Terminalbildschirm
 		var err error
-		a.Card, err = h.cardSessionPerson(r.Context(), uid)
+		a.Card, err = h.screenPerson(r, uid)
 		a.Free = err == nil && a.Card == nil && h.terminalFreeActive(r, uid) // ohne Karte
 		return a, err
 	}
@@ -313,7 +313,7 @@ func (h *Handler) TerminalVorgaengePage(w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		componentLog("terminal").Error().Err(err).Msg("kartensitzung lesen")
 	}
-	device := h.terminalDeviceSession(r)
+	device := h.terminalScreen(r)
 	v := terminalVorgPage{Modus: act.Modus, Notice: vorgNotices[r.URL.Query().Get("n")]}
 	if act.Card != nil {
 		v.LoggedIn, v.Person = true, strings.TrimSpace(act.Card.FirstName+" "+act.Card.LastName)
@@ -430,7 +430,7 @@ func (h *Handler) vorgGate(w http.ResponseWriter, r *http.Request, perm func(vor
 	if !ok {
 		return nil, false
 	}
-	if !h.terminalDeviceSession(r) {
+	if !h.terminalScreen(r) {
 		http.Error(w, "Vorgänge bearbeitet nur das Terminal selbst.", http.StatusForbidden)
 		return nil, false
 	}
@@ -767,7 +767,7 @@ func (h *Handler) TerminalVorgaengeBeenden(w http.ResponseWriter, r *http.Reques
 }
 
 // terminalTokenValid prüft ein Abschluss-Token des Terminals (Claim tv): Die Anfrage muss die Gerätesitzung genau
-// dieses Terminals tragen (tt), bei „mit Karte“ muss die Kartenperson noch angemeldet sein, und die Einmal-Kennung
+// dieses Terminals tragen (tt) oder die Testansicht dieser Person an diesem Terminal sein, bei „mit Karte“ muss die Kartenperson noch angemeldet sein, und die Einmal-Kennung
 // (jti) muss die neueste, unverbrauchte dieses Vorgangs sein. Prüft nur, verbraucht nicht.
 func (h *Handler) terminalTokenValid(r *http.Request, claims map[string]interface{}) bool {
 	if h.db == nil {
@@ -783,13 +783,24 @@ func (h *Handler) terminalTokenValid(r *http.Request, claims map[string]interfac
 		return false
 	}
 	uid, _, dev := h.sessionToken(r)
-	if uid == "" || uid != tt || dev == "" || !terminalDevices.active(r.Context(), dev, uid, h.deviceByID) {
-		return false
-	}
-	if via == vorgViaKarte {
-		p, err := h.cardSessionPerson(r.Context(), tt)
-		if err != nil || p == nil || p.ID != sub {
+	if dev == "" && via == vorgViaKarte && uid != "" && uid == sub {
+		// Testansicht: die angemeldete Person selbst, das Testcookie nennt das Terminal des Tokens.
+		person, term, ok := h.testViewClaims(r)
+		if !ok || person != sub || term != tt {
 			return false
+		}
+		if _, ok := h.testViewAllowed(r, term); !ok {
+			return false
+		}
+	} else {
+		if uid == "" || uid != tt || dev == "" || !terminalDevices.active(r.Context(), dev, uid, h.deviceByID) {
+			return false
+		}
+		if via == vorgViaKarte {
+			p, err := h.cardSessionPerson(r.Context(), tt)
+			if err != nil || p == nil || p.ID != sub {
+				return false
+			}
 		}
 	}
 	var cur string

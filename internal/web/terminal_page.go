@@ -72,6 +72,7 @@ type terminalPage struct {
 	Name           string
 	Path           string
 	Info           terminalInfo
+	Test           string       // Testansicht: Name des Terminals (Hinweisleiste), sonst leer
 	DeviceSession  bool         // Gerätesitzung (alle Modi): kleines Zahnrad zur lokalen Admin-Seite des Terminals
 	AdminURL       string       // Ziel des Zahnrads (terminalLocalAdminURL)
 	LocalPort      int          // lokaler Port des Geräts (0 = 8080): data-local-port am body, Ziel des Zahnrads = Port + 1
@@ -118,6 +119,9 @@ func (p terminalPage) TicketsMore() int { return max(0, p.Info.TicketsTotal-len(
 
 func (h *Handler) terminalRoutes(r chi.Router) {
 	r.Post("/terminal/geraet", h.TerminalDeviceLogin) // Geräteanmeldung (terminal_devices.go), ohne Sitzung erreichbar
+	r.Get("/terminal/test/{id}", h.TerminalTestOpen)  // Direktlink zum Ausprobieren (terminal_test_view.go)
+	r.Post("/terminal/test/{id}", h.TerminalTestConfirm)
+	r.Post("/terminal/test/beenden", h.TerminalTestEnd)
 	r.Get("/terminal", h.TerminalSchoner)
 	r.Get("/terminal/info", h.TerminalInfoPage)
 	r.Get("/terminal/neu", h.TerminalNeuPage)
@@ -351,8 +355,12 @@ func (h *Handler) terminalGate(w http.ResponseWriter, r *http.Request, mode stri
 		p.LocalPort = h.terminalDeviceLocalPort(r)
 		p.AdminURL = terminalLocalAdminURLFor(p.LocalPort)
 	}
-	// Globales Terminal (nur Gerätesitzung): Folienschau statt Schoner, Info und Neu – ohne Anlage, Karten und Anmeldung.
-	if h.terminalDeviceSession(r) {
+	test := h.testView(r)
+	if test != nil {
+		p.Test = test.TermName
+	}
+	// Globales Terminal (nur am Terminalbildschirm): Folienschau statt Schoner, Info und Neu – ohne Anlage, Karten und Anmeldung.
+	if h.terminalScreen(r) {
 		g, err := h.terminalIsGlobal(r.Context(), uid)
 		if err != nil {
 			componentLog("terminal").Error().Err(err).Msg("globales terminal prüfen")
@@ -369,8 +377,8 @@ func (h *Handler) terminalGate(w http.ResponseWriter, r *http.Request, mode stri
 	// Gerätesitzung (nicht global): Einstellungsstrom auch auf Schoner und Seite „keine Anlage“, damit ein
 	// später als global gekennzeichnetes Terminal sofort zur Folienschau wechselt.
 	p.SettingsEvents = h.terminalDeviceSession(r)
-	// Folienschau als Bildschirmschoner (nur Gerätesitzung, nur die Schonerseite): derselbe Player wie beim globalen Terminal.
-	if mode == "schoner" && p.DeviceSession {
+	// Folienschau als Bildschirmschoner (nur am Terminalbildschirm, nur die Schonerseite): derselbe Player wie beim globalen Terminal.
+	if mode == "schoner" && (p.DeviceSession || test != nil) {
 		s, err := h.terminalSaverSlides(r.Context(), uid)
 		if err != nil {
 			componentLog("terminal").Error().Err(err).Msg("folienschau-schoner prüfen")
@@ -456,7 +464,8 @@ func (h *Handler) TerminalSchoner(w http.ResponseWriter, r *http.Request) {
 	if p, ok := h.terminalGate(w, r, "schoner"); ok {
 		// Schoner = Ruhezustand: laufende Kartensitzung beenden (auch beim globalen Terminal: eine Sitzung aus der
 		// Zeit vor der Umstellung darf nicht weiterlaufen).
-		if uid := h.terminalUserID(r); uid != "" && h.db != nil {
+		// In der Testansicht nie (terminalOwnID kennt sie nicht): die Sitzung gehört dem Wandgerät.
+		if uid := h.terminalOwnID(r); uid != "" && h.db != nil {
 			if err := h.cardSessionEnd(r.Context(), uid); err != nil {
 				componentLog("terminal").Error().Err(err).Msg("kartensitzung beenden")
 			}
@@ -506,8 +515,8 @@ func (h *Handler) TerminalNeuPage(w http.ResponseWriter, r *http.Request) {
 				h.terminalDowntimeFill(r, &p, uid)
 			}
 			var person *users.User
-			if h.db != nil && h.terminalDeviceSession(r) {
-				person, _ = h.cardSessionPerson(r.Context(), uid)
+			if h.db != nil && h.terminalScreen(r) {
+				person, _ = h.screenPerson(r, uid)
 			}
 			if p.Fn.HMI {
 				h.terminalHMIFill(r, &p, uid, person)

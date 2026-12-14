@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	"pdh/pkg/testdb"
+
 	"pdh/internal/core/infrastructure"
 	"pdh/internal/core/users"
 	"pdh/internal/modules/inventory"
@@ -263,7 +265,7 @@ func TestBMKioskFrequencySorting(t *testing.T) {
 		t.Fatal(er)
 	}
 	// älter als 90 Tage zählt nicht
-	k.e.exec(`UPDATE bm_issues SET created_at = NOW() - interval '120 days' WHERE part_id = $1::uuid AND storage_node_id = $2::uuid`, k.partRet, k.pointA)
+	execFrozen(t, k.e.pool, `UPDATE bm_issues SET created_at = NOW() - interval '120 days' WHERE part_id = $1::uuid AND storage_node_id = $2::uuid`, k.partRet, k.pointA)
 	req := withUser(httptest.NewRequest(http.MethodGet, "/bm?tab=start", nil), &users.User{ID: k.issuer, Role: users.Role(k.role)})
 	d := &BMData{Stelle: k.pointA}
 	kk := &bmKiosk{Mode: "ausgabe", Step: "2", Basket: map[string]string{}}
@@ -295,7 +297,7 @@ func TestBMKioskCostCenterFromInfra(t *testing.T) {
 	ccA := k.e.id(`INSERT INTO cost_centers (number, name, created_by) VALUES ('BMA'||$1::text, 'BM Anlage', $2::uuid) RETURNING id::text`, k.e.sfx, k.boss)
 	ccP := k.e.id(`INSERT INTO cost_centers (number, name, created_by) VALUES ('BMP'||$1::text, 'BM Eltern', $2::uuid) RETURNING id::text`, k.e.sfx, k.boss)
 	t.Cleanup(func() {
-		_, _ = k.e.pool.Exec(k.e.ctx, `DELETE FROM bm_issues WHERE cost_center_id = ANY($1::uuid[])`, []string{ccA, ccP})
+		_ = testdb.ExecFrozen(k.e.ctx, k.e.pool, `DELETE FROM bm_issues WHERE cost_center_id = ANY($1::uuid[])`, []string{ccA, ccP})
 		_, _ = k.e.pool.Exec(k.e.ctx, `UPDATE infrastructure SET cost_center_id = NULL WHERE cost_center_id = ANY($1::uuid[])`, []string{ccA, ccP})
 		_, _ = k.e.pool.Exec(k.e.ctx, `DELETE FROM cost_centers WHERE id = ANY($1::uuid[])`, []string{ccA, ccP})
 	})

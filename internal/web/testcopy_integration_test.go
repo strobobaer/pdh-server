@@ -205,7 +205,7 @@ func TestRestoreAsTestCopy(t *testing.T) {
 		}
 		out := map[string]int{}
 		for _, name := range names {
-			if backupSkipTables[name] || name == "app_settings" {
+			if backupSkipTables[name] || name == "app_settings" || name == sealEventsTable { // Siegelverlauf wächst je Wiederherstellung
 				continue
 			}
 			var n int

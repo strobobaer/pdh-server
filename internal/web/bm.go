@@ -53,6 +53,9 @@ type bmHeldRow struct {
 // bmReportRow: eine Zeile der Auswertung.
 type bmReportRow struct {
 	At, Kind, Person, Part, Qty, Unit, Cost, Target, Stelle string
+	Void                                                    bool // storniert: sichtbar, zählt aber nicht
+	// berichtigt: Person vor der Berichtigung und Grund; FixURL nur mit dem Recht zum Korrigieren
+	Before, Why, FixURL string
 }
 
 // bmNodeRow: Lagerort in der Verwaltung der Ausgabestellen.
@@ -94,6 +97,7 @@ type BMData struct {
 	CanOrder             bool
 	K                    *bmKiosk // Kiosk-Ansicht (Reiter „start“, bm_kiosk.go)
 	ReserveDays          int      // Reiter „Ausgabestellen“: Tage bis zum Verfall
+	Fix                  *bmFix   // Reiter „Auswertung“: Zeile berichtigen (bm_correct.go)
 }
 
 // bmActor: wer bucht? Personen mit ihrem Konto; ein Systembenutzer (Terminal) nur dort, wo der
@@ -105,6 +109,9 @@ func (h *Handler) bmActor(r *http.Request) (string, bool) {
 	}
 	if u.IsSystemUser {
 		return h.bmTerminalActor(r)
+	}
+	if v := h.testView(r); v != nil && !h.bmTerminalOpen(r.Context(), v.TermID) {
+		return "", false
 	}
 	return u.ID, true
 }
@@ -140,8 +147,8 @@ func (h *Handler) bmStellenFor(r *http.Request, perms ...string) ([]partnerOptio
 	var out []partnerOption
 	paths := map[string]string{}
 	only := ""
-	if u := getUser(r); u != nil && u.IsSystemUser {
-		only = h.bmTerminalNode(ctx, u.ID) // ein Terminal sieht nur sein Terminal-Lager
+	if t := h.bmTerminalUID(r); t != "" {
+		only = h.bmTerminalNode(ctx, t) // ein Terminal sieht nur sein Terminal-Lager
 	}
 	for _, o := range list {
 		if ok[o.Value] && (only == "" || o.Value == only) {
@@ -189,7 +196,7 @@ func (h *Handler) BMPage(w http.ResponseWriter, r *http.Request) {
 		PartsQ: truncateRunes(q.Get("teil"), 60),
 	}
 	d.Tabs = bmTabsFor(canIssue, canOrder, canAdmin, extra)
-	if bmIsTerminal(r) { // Terminal: nur der Kiosk-Ablauf (Ausgabe, Rückgabe, Reservierung)
+	if h.bmIsTerminal(r) { // Terminal: nur der Kiosk-Ablauf (Ausgabe, Rückgabe, Reservierung)
 		var keep []bmTab
 		for _, t := range d.Tabs {
 			if t.Key == "start" {
@@ -464,7 +471,7 @@ func (h *Handler) bmHeld(r *http.Request, person, node string, nodes []string) (
 	rows, err := h.db.Query(r.Context(), `SELECT b.person_id::text, TRIM(u.first_name || ' ' || u.last_name), sp.id::text, sp.part_number, sp.name, COALESCE(sp.unit, ''),
 		SUM(CASE b.kind WHEN 'issue' THEN b.qty ELSE -b.qty END)::float8,
 		COALESCE(b.cost_center_id::text, ''), COALESCE(cc.number || ' · ' || cc.name, ''), COALESCE(b.infrastructure_id::text, '')
-		FROM bm_issues b JOIN spare_parts sp ON sp.id = b.part_id JOIN users u ON u.id = b.person_id
+		FROM bm_issues_valid b JOIN spare_parts sp ON sp.id = b.part_id JOIN users u ON u.id = b.person_id
 		LEFT JOIN cost_centers cc ON cc.id = b.cost_center_id
 		WHERE sp.returnable`+where+`
 		GROUP BY b.storage_node_id, b.person_id, u.first_name, u.last_name, sp.id, sp.part_number, sp.name, sp.unit, b.cost_center_id, cc.number, cc.name, b.infrastructure_id
@@ -524,10 +531,13 @@ func (h *Handler) bmReport(w http.ResponseWriter, r *http.Request, d *BMData, fa
 		cond += fmt.Sprintf(" AND b.storage_node_id = $%d::uuid", len(args))
 	}
 	rows, err := h.db.Query(ctx, `SELECT b.created_at, b.kind, TRIM(u.first_name || ' ' || u.last_name), sp.part_number || ' · ' || sp.name, b.qty::float8, COALESCE(sp.unit, ''),
-		b.cost::float8, COALESCE(cc.number || ' · ' || cc.name, ''), COALESCE(b.infrastructure_id::text, ''), b.storage_node_id::text
-		FROM bm_issues b JOIN spare_parts sp ON sp.id = b.part_id JOIN users u ON u.id = b.person_id
+		b.cost::float8, COALESCE(cc.number || ' · ' || cc.name, ''), COALESCE(b.infrastructure_id::text, ''), b.storage_node_id::text,
+		b.storno_movement_id IS NOT NULL, b.id::text, b.part_id::text, m.storage_node_id::text,
+		COALESCE(TRIM(ou.first_name || ' ' || ou.last_name), ''), COALESCE(o.superseded_reason, '')
+		FROM bm_issues b JOIN stock_movements m ON m.id = b.movement_id
+		LEFT JOIN bm_issues o ON o.id = b.replaces_id LEFT JOIN users ou ON ou.id = o.person_id JOIN spare_parts sp ON sp.id = b.part_id JOIN users u ON u.id = b.person_id
 		LEFT JOIN cost_centers cc ON cc.id = b.cost_center_id
-		WHERE b.created_at >= $1 AND b.created_at < $2 AND b.storage_node_id = ANY($3::uuid[])`+cond+`
+		WHERE b.created_at >= $1 AND b.created_at < $2 AND b.storage_node_id = ANY($3::uuid[]) AND b.superseded_at IS NULL`+cond+`
 		ORDER BY b.created_at DESC LIMIT `+fmt.Sprint(bmReportCap+1), args...)
 	if err != nil {
 		fail("auswertung laden", err)
@@ -536,11 +546,18 @@ func (h *Handler) bmReport(w http.ResponseWriter, r *http.Request, d *BMData, fa
 	defer rows.Close()
 	var infra map[string]string // erst laden, wenn eine Zeile eine Anlage nennt
 	var total float64
+	type bmFixable struct {
+		row              int
+		id, part, node string
+	}
+	var fixable []bmFixable
 	for rows.Next() {
 		var at time.Time
 		var kind, person, part, unit, kst, infraID, node string
 		var qty, cost float64
-		if err := rows.Scan(&at, &kind, &person, &part, &qty, &unit, &cost, &kst, &infraID, &node); err != nil {
+		var void bool
+		var id, partID, moveNode, before, why string
+		if err := rows.Scan(&at, &kind, &person, &part, &qty, &unit, &cost, &kst, &infraID, &node, &void, &id, &partID, &moveNode, &before, &why); err != nil {
 			fail("auswertung lesen", err)
 			return
 		}
@@ -561,16 +578,51 @@ func (h *Handler) bmReport(w http.ResponseWriter, r *http.Request, d *BMData, fa
 		if kind == "return" {
 			label = "Rückgabe"
 		}
-		total += cost
+		if !void {
+			total += cost
+		}
 		d.Report = append(d.Report, bmReportRow{At: at.In(workLocation).Format("02.01.2006 15:04"), Kind: label, Person: person, Part: part,
-			Qty: formatQty(qty), Unit: unit, Cost: formatMoney(cost), Target: target, Stelle: paths[node]})
+			Qty: formatQty(qty), Unit: unit, Cost: formatMoney(cost), Target: target, Stelle: paths[node], Void: void,
+			Before: before, Why: why})
+		if !void { // das Recht wird nach dem Lesen geprüft (die Abfrage belegt noch eine Verbindung)
+			fixable = append(fixable, bmFixable{len(d.Report) - 1, id, partID, moveNode})
+		}
+	}
+	rows.Close()
+	may := map[string]bool{}
+	for _, f := range fixable {
+		key := f.part + "|" + f.node
+		ok, seen := may[key]
+		if !seen {
+			ok = h.bmMayCorrect(r, f.part, f.node)
+			may[key] = ok
+		}
+		if ok {
+			d.Report[f.row].FixURL = listURL("/bm", q, map[string]string{"fix": f.id, "msg": "", "err": "", "ok": ""})
+		}
+	}
+	if fix := q.Get("fix"); isUUIDString(fix) {
+		form, err := h.bmFixLoad(r, ids, fix)
+		switch {
+		case err == nil:
+			d.Fix = form
+		case d.Error == "":
+			d.Error = tr(d.Lang, "Diese Zeile lässt sich nicht berichtigen.")
+		}
 	}
 	d.Total = formatMoney(total)
 	d.ExportURL = listURL("/bm", q, map[string]string{"export": "csv"})
 	if q.Get("export") == "csv" {
 		recs := make([][]string, 0, len(d.Report))
 		for _, x := range d.Report {
-			recs = append(recs, []string{x.At, x.Kind, x.Person, x.Part, x.Qty, x.Unit, x.Cost, x.Target, x.Stelle})
+			kind, cost := x.Kind, x.Cost
+			if x.Void { // in der CSV ohne Kosten, damit eine Summe der Spalte stimmt
+				kind, cost = kind+" (storniert)", ""
+			}
+			if x.Before != "" {
+				kind += " (berichtigt: vorher " + x.Before + " – " + x.Why + ")"
+			}
+			recs = append(recs, []string{x.At, kind, x.Person, x.Part, x.Qty, x.Unit, cost, x.Target, x.Stelle})
 		}
 		writeListCSV(w, fmt.Sprintf("betriebsmittelausgabe_%s_%s.csv", d.From, d.To),
 			[]string{"Zeitpunkt", "Art", "Person", "Teil", "Menge", "Einheit", "Kosten", "Kostenstelle/Anlage", "Ausgabestelle"}, recs)
@@ -700,7 +752,7 @@ func (h *Handler) bmPrep(w http.ResponseWriter, r *http.Request, perm string) (a
 		http.Error(w, "Die Betriebsmittelausgabe ist an diesem Terminal nicht freigeschaltet.", http.StatusForbidden)
 		return
 	}
-	if u := getUser(r); u != nil && u.IsSystemUser && h.bmTerminalNode(r.Context(), u.ID) != node {
+	if t := h.bmTerminalUID(r); t != "" && h.bmTerminalNode(r.Context(), t) != node {
 		http.Error(w, "Dieses Terminal gibt nur aus seinem Terminal-Lager aus.", http.StatusForbidden)
 		return
 	}
@@ -727,7 +779,7 @@ func (h *Handler) BMBookWeb(kind inventory.BMKind) http.HandlerFunc {
 		person := strings.ToLower(strings.TrimSpace(r.FormValue("person")))
 		// Der Karteninhaber wird genau einmal ermittelt (bmPrep) und gilt für Buchenden und Empfänger: Am
 		// Terminal mit Karte ist der Empfänger immer der Karteninhaber, nie die Person aus dem Formular.
-		if u := getUser(r); u != nil && u.IsSystemUser && actor != u.ID {
+		if t := h.bmTerminalUID(r); t != "" && actor != t {
 			person = actor
 		}
 		kst, anlage := strings.ToLower(strings.TrimSpace(r.FormValue("kst"))), strings.ToLower(strings.TrimSpace(r.FormValue("anlage")))
@@ -826,7 +878,7 @@ func (h *Handler) BMBookWeb(kind inventory.BMKind) http.HandlerFunc {
 
 // BMMoveWeb: POST /bm/move – Zugang oder Abgang ohne Person.
 func (h *Handler) BMMoveWeb(w http.ResponseWriter, r *http.Request) {
-	if bmIsTerminal(r) {
+	if h.bmIsTerminal(r) {
 		http.Error(w, "Am Terminal nicht möglich.", http.StatusForbidden)
 		return
 	}

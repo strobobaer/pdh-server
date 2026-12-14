@@ -82,9 +82,11 @@ var navDefs = []navDef{
 	{navItem{"storage", "/storage", "ti-building-warehouse", "Lager", "storage", false}, "material", needs("inventory.view", "inventory.edit", "inventory.book", "inventory.correct", "inventory.create")},
 	{navItem{"inventory-book", "/inventory/book", "ti-arrows-exchange-2", "Material buchen", "inventory-book", false}, "material", needs("inventory.book", "inventory.correct")},
 	{navItem{"inventory-transfer", "/inventory/transfer", "ti-replace", "Umbuchen", "inventory-transfer", false}, "material", needs("inventory.book")},
-	{navItem{"inventory-stocktake", "/inventory/stocktake", "ti-list-check", "Inventur", "inventory-stocktake", false}, "material", func(b *BaseData) bool { return !b.IsSystemUser && needs("inventory.book")(b) }}, // nicht am Terminal
+	{navItem{"inventory-stocktake", "/inventory/stocktake", "ti-list-check", "Inventur", "inventory-stocktake", false}, "material", func(b *BaseData) bool { return !b.IsSystemUser && needs("inventory.book", "inventory.audit")(b) }}, // nicht am Terminal
 	{navItem{"bm", "/bm", "ti-hand-grab", "Betriebsmittelausgabe", "bm", false}, "material", needs("bm.issue", "bm.order", "bm.approve", "bm.admin")},
 	{navItem{"inventory-movements", "/inventory/movements", "ti-arrows-exchange", "Lagerbewegungen", "inventory-movements", false}, "material", needs("inventory.view")},
+	{navItem{"inventory-stock-at", "/inventory/stock-at", "ti-calendar-stats", "Inventar zum Stichtag", "inventory-stock-at", false}, "material", func(b *BaseData) bool { return !b.IsSystemUser && needs("inventory.audit")(b) }},
+	{navItem{"inventory-ledger-audit", "/inventory/ledger-audit", "ti-shield-check", "Lagerbuch prüfen", "inventory-ledger-audit", false}, "material", func(b *BaseData) bool { return !b.IsSystemUser && b.AuditAll }},
 	{navItem{"gauges", "/gauges", "ti-ruler-measure", "Messmittel", "gauges", false}, "material", needs(permGaugesView)},
 	{navItem{"lab", "/lab", "ti-flask", "Prüfaufträge", "lab", false}, "material", needs(permLabView)},
 	{navItem{"lab-plans", "/lab/plans", "ti-clipboard-list", "Prüfpläne", "lab-plans", false}, "material", needs(permLabView)},
@@ -128,6 +130,9 @@ var navDefs = []navDef{
 	{navItem{"ms-process", "/ms?type=process", "ti-route", "Prozessbeschreibungen", "ms-process", false}, "ms", func(b *BaseData) bool { return b.CanMS }},
 	{navItem{"ms-instruction", "/ms?type=instruction", "ti-clipboard-text", "Arbeitsanweisungen", "ms-instruction", false}, "ms", func(b *BaseData) bool { return b.CanMS }},
 	{navItem{"ms-form", "/ms?type=form", "ti-file-text", "Formblätter & Vorlagen", "ms-form", false}, "ms", func(b *BaseData) bool { return b.CanMS }},
+
+	// Rechtsquellen (legal.go): Grundlagen mit Fundstelle und Link
+	{navItem{"legal", "/rechtsquellen", "ti-scale", "Rechtsquellen", "legal", false}, "ms", needs(permLegalView, permLegalEdit)},
 
 	{navItem{"statistics", "/statistics", "ti-chart-histogram", "Statistik", "statistics", false}, "data", func(b *BaseData) bool { return b.CanStatistics }},
 	{navItem{"import", "/import", "ti-database-import", "Import", "import", false}, "data", func(b *BaseData) bool { return b.CanImport }},

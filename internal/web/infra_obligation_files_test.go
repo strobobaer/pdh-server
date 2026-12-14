@@ -53,7 +53,7 @@ func TestObligationLockErr(t *testing.T) {
 // Die Arten der Anhänge, die nicht nach Nextcloud gespiegelt werden, und die gesperrten Ordner
 // unter /uploads sind dieselben.
 func TestObligationPrivateRefsConsistent(t *testing.T) {
-	for _, ref := range []string{refObligation, refObligationLog} {
+	for _, ref := range []string{refObligation, refObligationLog, refStocktake} {
 		if attachments.Mirrored(ref) {
 			t.Errorf("%s: wird gespiegelt", ref)
 		}

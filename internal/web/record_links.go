@@ -497,15 +497,15 @@ func (h *Handler) linkParts(ctx context.Context, module, id string) linkGroup {
 	g := linkGroup{Title: "Ersatzteile", Icon: "ti-package"}
 	g.Items = h.queryLinks(ctx, fmt.Sprintf(`
 		SELECT sp.part_number || ' · ' || sp.name,
-		       'gebucht: ' || rtrim(to_char(SUM(CASE WHEN sm.type = 'out' THEN sm.qty ELSE -sm.qty END), 'FM999999990.###'), '.') || ' ' || sp.unit,
+		       'gebucht: ' || rtrim(to_char(SUM(%s), 'FM999999990.###'), '.') || ' ' || sp.unit,
 		       '/inventory/' || sp.id, '', 'ti-package'
 		FROM stock_movements sm JOIN spare_parts sp ON sp.id = sm.part_id
-		WHERE sm.%s = $1::uuid AND sm.type IN ('out', 'in')
+		WHERE sm.%s = $1::uuid AND sm.type IN %s
 		GROUP BY sp.id, sp.part_number, sp.name, sp.unit
 		UNION ALL
 		SELECT sp.part_number || ' · ' || sp.name, CASE WHEN pp.reserved THEN 'reserviert: ' ELSE 'vorgemerkt: ' END || rtrim(to_char(pp.qty, 'FM999999990.###'), '.') || ' ' || sp.unit,
 		       '/inventory/' || sp.id, '', 'ti-bookmark'
-		FROM %s pp JOIN spare_parts sp ON sp.id = pp.part_id WHERE pp.%s = $1::uuid`, col, pending, pendingCol), id)
+		FROM %s pp JOIN spare_parts sp ON sp.id = pp.part_id WHERE pp.%s = $1::uuid`, consumedSQL, col, consumedTypesSQL, pending, pendingCol), id)
 	return g
 }
 

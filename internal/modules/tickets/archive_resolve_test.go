@@ -183,7 +183,6 @@ func (e *rcEnv) cleanup() {
 	for _, q := range []string{
 		`DELETE FROM record_history WHERE ref_id IN (SELECT id FROM tickets WHERE created_by = $1::uuid)`,
 		`DELETE FROM ticket_pending_parts WHERE ticket_id IN (SELECT id FROM tickets WHERE created_by = $1::uuid)`,
-		`DELETE FROM stock_movements WHERE part_id IN (SELECT id FROM spare_parts WHERE created_by = $1::uuid)`,
 		`DELETE FROM tickets WHERE created_by = $1::uuid`,
 		`DELETE FROM spare_part_stock WHERE part_id IN (SELECT id FROM spare_parts WHERE created_by = $1::uuid)`,
 		`DELETE FROM spare_parts WHERE created_by = $1::uuid`,

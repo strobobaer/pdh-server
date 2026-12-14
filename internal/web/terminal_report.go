@@ -238,7 +238,7 @@ func (h *Handler) TerminalReportPage(typ string) http.HandlerFunc {
 		}
 		a := h.terminalSetupActor(r, uid, p.InfraID)
 		rep := terminalReport{Type: typ, Title: terminalReportTitle(typ), LoggedIn: a.Card, Person: a.Name,
-			Can: (a.Card || h.terminalDeviceSession(r)) && h.terminalReportPerm(r, uid, typ, permInfra), Pick: pk, Notice: terminalReportNotices[r.URL.Query().Get("m")]}
+			Can: (a.Card || h.terminalScreen(r)) && h.terminalReportPerm(r, uid, typ, permInfra), Pick: pk, Notice: terminalReportNotices[r.URL.Query().Get("m")]}
 		if rep.Can && pk.Sel != "" {
 			for _, t := range h.easyTextOptions(r.Context(), "de", h.easyTextsFor(r.Context(), pk.Sel)) {
 				if t.Type == "both" || t.Type == typ {
@@ -288,7 +288,7 @@ func (h *Handler) TerminalReportSubmit(typ string) http.HandlerFunc {
 			return
 		}
 		a := h.terminalSetupActor(r, uid, p.InfraID)
-		if !a.Card && !h.terminalDeviceSession(r) {
+		if !a.Card && !h.terminalScreen(r) {
 			http.Error(w, "Diese Seite ist nur für das Terminal selbst bestimmt.", http.StatusForbidden)
 			return
 		}
@@ -386,7 +386,7 @@ func (h *Handler) terminalReportSubmitJSON(w http.ResponseWriter, r *http.Reques
 		}
 	}
 	ctx := r.Context()
-	device := h.terminalDeviceSession(r)
+	device := h.terminalScreen(r)
 	if a := h.terminalSetupActor(r, uid, p.InfraID); !a.Card && !device {
 		fail("device", nil)
 		return

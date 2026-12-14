@@ -5,6 +5,7 @@ package web
 import (
 	"context"
 	"net/http"
+	"pdh/pkg/testdb"
 	"strings"
 	"testing"
 
@@ -125,8 +126,9 @@ func TestPlantReservationTerminal(t *testing.T) {
 	e.exec(`INSERT INTO spare_part_stock (part_id, storage_node_id, qty) VALUES ($1::uuid, $2::uuid, 100)`, part, node)
 	t.Cleanup(func() {
 		bg := context.Background()
+		_ = testdb.PurgeStock(bg, e.pool, testdb.Scope{Parts: []string{part}})
 		for _, q := range []string{`UPDATE infrastructure_pending_parts SET reserved = false WHERE part_id = $1::uuid`, `DELETE FROM infrastructure_pending_parts WHERE part_id = $1::uuid`,
-			`DELETE FROM stock_movements WHERE part_id = $1::uuid`, `DELETE FROM spare_part_stock WHERE part_id = $1::uuid`, `DELETE FROM spare_parts WHERE id = $1::uuid`} {
+			`DELETE FROM spare_part_stock WHERE part_id = $1::uuid`, `DELETE FROM spare_parts WHERE id = $1::uuid`} {
 			_, _ = e.pool.Exec(bg, q, part)
 		}
 		_, _ = e.pool.Exec(bg, `DELETE FROM storage_nodes WHERE id = $1::uuid`, node)

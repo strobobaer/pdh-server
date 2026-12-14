@@ -10,6 +10,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/bcrypt"
+
+	"pdh/pkg/testdb"
 )
 
 // Markierungen: Alles, was die Lastprüfung anlegt, ist daran zu erkennen und
@@ -468,6 +470,12 @@ func doCleanup(ctx context.Context, pool *pgxpool.Pool, out io.Writer) error {
 			return fmt.Errorf("auswahl %s: %w", s.name, err)
 		}
 	}
+	if purgeMaterialAllowed() {
+		// Lagerbuchungen sind festgeschrieben: nur im Labor, nie gegen den Testverbund
+		if err := purgeLabStock(ctx, tx); err != nil {
+			return err
+		}
+	}
 	for _, s := range cleanSteps() {
 		if s.table != "" && !tableExists(ctx, tx, s.table) {
 			continue
@@ -495,4 +503,27 @@ func doCleanup(ctx context.Context, pool *pgxpool.Pool, out io.Writer) error {
 	}
 	fmt.Fprintln(out, "übrig: 0")
 	return nil
+}
+
+// purgeLabStock räumt Lagerbuchungen der Vorgänge und Anlagen der Lastprüfung weg (nur Labor).
+func purgeLabStock(ctx context.Context, tx pgx.Tx) error {
+	var sc testdb.Scope
+	for _, q := range []struct {
+		dst *[]string
+		sql string
+	}{
+		{&sc.Tickets, `SELECT COALESCE(array_agg(id::text), '{}') FROM lp_tickets`},
+		{&sc.Faults, `SELECT COALESCE(array_agg(id::text), '{}') FROM lp_faults`},
+		{&sc.Infra, `SELECT COALESCE(array_agg(id::text), '{}') FROM lp_infra`},
+	} {
+		if err := tx.QueryRow(ctx, q.sql).Scan(q.dst); err != nil {
+			return fmt.Errorf("lagerbuchungen (%s): %w", q.sql, err)
+		}
+	}
+	if tableExists(ctx, tx, "maintenance_tasks") {
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(array_agg(id::text), '{}') FROM lp_mt`).Scan(&sc.MaintTasks); err != nil {
+			return err
+		}
+	}
+	return testdb.PurgeStockTx(ctx, tx, sc)
 }

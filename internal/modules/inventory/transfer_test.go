@@ -9,6 +9,7 @@ package inventory
 import (
 	"context"
 	"errors"
+	"pdh/pkg/testdb"
 	"strings"
 	"sync"
 	"testing"
@@ -31,7 +32,7 @@ func (e *lockEnv) addPart(t *testing.T, number string) (id, partNumber string) {
 	}
 	t.Cleanup(func() {
 		bg := context.Background()
-		_, _ = e.pool.Exec(bg, `DELETE FROM stock_movements WHERE part_id = $1::uuid`, id)
+		_ = testdb.PurgeStock(bg, e.pool, testdb.Scope{Parts: []string{id}})
 		_, _ = e.pool.Exec(bg, `DELETE FROM spare_part_stock WHERE part_id = $1::uuid`, id)
 		_, _ = e.pool.Exec(bg, `DELETE FROM spare_parts WHERE id = $1::uuid`, id)
 	})
@@ -326,7 +327,7 @@ func TestTransferRejects(t *testing.T) {
 			t.Fatal(err)
 		}
 		check("Ort in laufender Inventur", []TransferItem{ok}, "Position 1", no, "laufende Inventur")
-		if _, err := e.pool.Exec(ctx, `UPDATE inventory_sessions SET status = 'cancelled' WHERE id = $1::uuid`, sess.ID); err != nil {
+		if _, err := e.pool.Exec(ctx, `UPDATE inventory_sessions SET status = 'cancelled', cancelled_by = $2::uuid, cancelled_at = now(), cancel_reason = 'Test: Inventur abgebrochen' WHERE id = $1::uuid`, sess.ID, e.uid); err != nil {
 			t.Fatal(err)
 		}
 	}
