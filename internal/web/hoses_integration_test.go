@@ -108,7 +108,8 @@ func TestHoseCaptureAndSuccessor(t *testing.T) {
 		_, _ = env.pool.Exec(ctx, `DELETE FROM infrastructure WHERE parent_id = $1::uuid`, machine)
 	})
 
-	viewer := getUser(env.alActor("hlfremd", env.dept("HLfremd"))).ID
+	viewer := env.user("hlfremd", "viewer", false)
+	env.warm()
 	admin := actor
 	actor = &users.User{ID: viewer, Role: users.Role("viewer")}
 	req := withUser(httptest.NewRequest("POST", "/infrastructure/"+machine+"/hoses", strings.NewReader(hoseForm(uuid.NewString(), "X").Encode())), actor)
