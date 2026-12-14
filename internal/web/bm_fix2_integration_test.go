@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"pdh/internal/modules/inventory"
+	"pdh/pkg/testdb"
 )
 
 // Punkt 1a: Scheitert die Abfrage der Unterorte, gibt es keine leere Ausschlussliste, sondern einen Fehler.
@@ -249,6 +250,11 @@ func TestBMFix2CostCenterFromInfra(t *testing.T) {
 	})
 	anl := e.infra("BMF2 Anlage ", k.deptA, "")
 	e.exec(`UPDATE infrastructure SET cost_center_id = $2::uuid WHERE id = $1::uuid`, anl, cc)
+	t.Cleanup(func() { // zuerst die Buchungen: eine Anlage mit Lagerbuchungen lässt sich nicht löschen
+		if err := testdb.PurgeStock(context.Background(), e.pool, testdb.Scope{Parts: []string{k.partCons}}); err != nil {
+			t.Error(err)
+		}
+	})
 	issue := k.h.BMBookWeb(inventory.BMIssue)
 	f := k.issueForm(k.pointA, k.partCons, "1")
 	f.Set("anlage", anl) // Kostenstelle der Anfrage ist k.kst, die der Anlage cc
