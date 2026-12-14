@@ -53,6 +53,7 @@ type bmHeldRow struct {
 // bmReportRow: eine Zeile der Auswertung.
 type bmReportRow struct {
 	At, Kind, Person, Part, Qty, Unit, Cost, Target, Stelle string
+	Void                                                    bool // storniert: sichtbar, zählt aber nicht
 }
 
 // bmNodeRow: Lagerort in der Verwaltung der Ausgabestellen.
@@ -464,7 +465,7 @@ func (h *Handler) bmHeld(r *http.Request, person, node string, nodes []string) (
 	rows, err := h.db.Query(r.Context(), `SELECT b.person_id::text, TRIM(u.first_name || ' ' || u.last_name), sp.id::text, sp.part_number, sp.name, COALESCE(sp.unit, ''),
 		SUM(CASE b.kind WHEN 'issue' THEN b.qty ELSE -b.qty END)::float8,
 		COALESCE(b.cost_center_id::text, ''), COALESCE(cc.number || ' · ' || cc.name, ''), COALESCE(b.infrastructure_id::text, '')
-		FROM bm_issues b JOIN spare_parts sp ON sp.id = b.part_id JOIN users u ON u.id = b.person_id
+		FROM bm_issues_valid b JOIN spare_parts sp ON sp.id = b.part_id JOIN users u ON u.id = b.person_id
 		LEFT JOIN cost_centers cc ON cc.id = b.cost_center_id
 		WHERE sp.returnable`+where+`
 		GROUP BY b.storage_node_id, b.person_id, u.first_name, u.last_name, sp.id, sp.part_number, sp.name, sp.unit, b.cost_center_id, cc.number, cc.name, b.infrastructure_id
@@ -524,10 +525,11 @@ func (h *Handler) bmReport(w http.ResponseWriter, r *http.Request, d *BMData, fa
 		cond += fmt.Sprintf(" AND b.storage_node_id = $%d::uuid", len(args))
 	}
 	rows, err := h.db.Query(ctx, `SELECT b.created_at, b.kind, TRIM(u.first_name || ' ' || u.last_name), sp.part_number || ' · ' || sp.name, b.qty::float8, COALESCE(sp.unit, ''),
-		b.cost::float8, COALESCE(cc.number || ' · ' || cc.name, ''), COALESCE(b.infrastructure_id::text, ''), b.storage_node_id::text
+		b.cost::float8, COALESCE(cc.number || ' · ' || cc.name, ''), COALESCE(b.infrastructure_id::text, ''), b.storage_node_id::text,
+		b.storno_movement_id IS NOT NULL
 		FROM bm_issues b JOIN spare_parts sp ON sp.id = b.part_id JOIN users u ON u.id = b.person_id
 		LEFT JOIN cost_centers cc ON cc.id = b.cost_center_id
-		WHERE b.created_at >= $1 AND b.created_at < $2 AND b.storage_node_id = ANY($3::uuid[])`+cond+`
+		WHERE b.created_at >= $1 AND b.created_at < $2 AND b.storage_node_id = ANY($3::uuid[]) AND b.superseded_at IS NULL`+cond+`
 		ORDER BY b.created_at DESC LIMIT `+fmt.Sprint(bmReportCap+1), args...)
 	if err != nil {
 		fail("auswertung laden", err)
@@ -540,7 +542,8 @@ func (h *Handler) bmReport(w http.ResponseWriter, r *http.Request, d *BMData, fa
 		var at time.Time
 		var kind, person, part, unit, kst, infraID, node string
 		var qty, cost float64
-		if err := rows.Scan(&at, &kind, &person, &part, &qty, &unit, &cost, &kst, &infraID, &node); err != nil {
+		var void bool
+		if err := rows.Scan(&at, &kind, &person, &part, &qty, &unit, &cost, &kst, &infraID, &node, &void); err != nil {
 			fail("auswertung lesen", err)
 			return
 		}
@@ -561,16 +564,22 @@ func (h *Handler) bmReport(w http.ResponseWriter, r *http.Request, d *BMData, fa
 		if kind == "return" {
 			label = "Rückgabe"
 		}
-		total += cost
+		if !void {
+			total += cost
+		}
 		d.Report = append(d.Report, bmReportRow{At: at.In(workLocation).Format("02.01.2006 15:04"), Kind: label, Person: person, Part: part,
-			Qty: formatQty(qty), Unit: unit, Cost: formatMoney(cost), Target: target, Stelle: paths[node]})
+			Qty: formatQty(qty), Unit: unit, Cost: formatMoney(cost), Target: target, Stelle: paths[node], Void: void})
 	}
 	d.Total = formatMoney(total)
 	d.ExportURL = listURL("/bm", q, map[string]string{"export": "csv"})
 	if q.Get("export") == "csv" {
 		recs := make([][]string, 0, len(d.Report))
 		for _, x := range d.Report {
-			recs = append(recs, []string{x.At, x.Kind, x.Person, x.Part, x.Qty, x.Unit, x.Cost, x.Target, x.Stelle})
+			kind, cost := x.Kind, x.Cost
+			if x.Void { // in der CSV ohne Kosten, damit eine Summe der Spalte stimmt
+				kind, cost = kind+" (storniert)", ""
+			}
+			recs = append(recs, []string{x.At, kind, x.Person, x.Part, x.Qty, x.Unit, cost, x.Target, x.Stelle})
 		}
 		writeListCSV(w, fmt.Sprintf("betriebsmittelausgabe_%s_%s.csv", d.From, d.To),
 			[]string{"Zeitpunkt", "Art", "Person", "Teil", "Menge", "Einheit", "Kosten", "Kostenstelle/Anlage", "Ausgabestelle"}, recs)

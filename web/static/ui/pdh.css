@@ -983,6 +983,7 @@ tr.lb-ghead .lb-sum{float:right;font-variant-numeric:tabular-nums}
 .st-reverse summary{cursor:pointer;color:var(--accent);font-size:var(--fs-md)}
 .st-reverse form{display:grid;gap:var(--sp-2);max-width:480px;padding-top:var(--sp-2)}
 .st-reverse button{justify-self:start}
+tr.bm-void td{color:var(--muted)}
 .st-error{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;margin:0;font-size:var(--fs-md)}
 .st-error span{flex:1 1 240px;overflow-wrap:anywhere}
 .st-error.warn{background:var(--warn-soft);color:var(--text)}

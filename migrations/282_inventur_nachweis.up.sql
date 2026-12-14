@@ -272,6 +272,58 @@ BEGIN
 END $$;
 
 ------------------------------------------------------------------------------------------
+-- 3b. Sonderrecht Stornieren (Vorgabe des Anwenders: „Storno darf nicht jeder“)
+------------------------------------------------------------------------------------------
+-- Beim ersten Anlegen NUR an die Rolle admin und an Rollen und Personen mit inventory.admin (mit
+-- derselben Abteilungsebene) – nicht an alle mit inventory.correct.
+DO $$
+DECLARE pid uuid;
+BEGIN
+    INSERT INTO permissions (key, label, category)
+    VALUES ('inventory.storno', 'Lager: Buchungen und Inventuren stornieren', 'Lager')
+    ON CONFLICT (key) DO NOTHING
+    RETURNING id INTO pid;
+    IF pid IS NULL THEN RETURN; END IF;
+
+    INSERT INTO role_permissions (role_id, permission_id, department_id)
+    SELECT rp.role_id, pid, rp.department_id
+      FROM role_permissions rp
+      JOIN permissions o ON o.id = rp.permission_id AND o.key = 'inventory.admin'
+    ON CONFLICT (role_id, permission_id) DO NOTHING;
+
+    INSERT INTO role_permissions (role_id, permission_id)
+    SELECT r.id, pid FROM roles r WHERE r.key = 'admin'
+    ON CONFLICT (role_id, permission_id) DO UPDATE SET department_id = NULL;
+
+    INSERT INTO user_permissions (user_id, permission_id, granted, department_id)
+    SELECT up.user_id, pid, up.granted, up.department_id
+      FROM user_permissions up
+      JOIN permissions o ON o.id = up.permission_id AND o.key = 'inventory.admin'
+     WHERE up.granted
+    ON CONFLICT (user_id, permission_id) DO NOTHING;
+END $$;
+
+------------------------------------------------------------------------------------------
+-- 3c. Betriebsmittelausgabe: Storno und erweiterte Korrektur (nichts wird gelöscht)
+------------------------------------------------------------------------------------------
+-- storno_movement_id: die Bewegung wurde storniert, die Zeile zählt nicht mehr.
+-- superseded_*: die Zeile wurde berichtigt (Person, Kostenstelle, Anlage); replaces_id der neuen
+-- Zeile zeigt auf sie. Zu einer Bewegung gibt es höchstens eine nicht ersetzte Zeile.
+ALTER TABLE bm_issues ADD COLUMN IF NOT EXISTS storno_movement_id UUID REFERENCES stock_movements(id);
+ALTER TABLE bm_issues ADD COLUMN IF NOT EXISTS superseded_at      TIMESTAMPTZ;
+ALTER TABLE bm_issues ADD COLUMN IF NOT EXISTS superseded_by      UUID REFERENCES users(id);
+ALTER TABLE bm_issues ADD COLUMN IF NOT EXISTS superseded_reason  TEXT;
+ALTER TABLE bm_issues ADD COLUMN IF NOT EXISTS replaces_id        UUID REFERENCES bm_issues(id);
+ALTER TABLE bm_issues DROP CONSTRAINT IF EXISTS bm_issues_one_movement;
+CREATE UNIQUE INDEX IF NOT EXISTS bm_issues_one_current ON bm_issues (movement_id) WHERE superseded_at IS NULL;
+CREATE INDEX IF NOT EXISTS bm_issues_replaces ON bm_issues (replaces_id) WHERE replaces_id IS NOT NULL;
+-- Was zählt: weder storniert noch ersetzt. Mengen, Kosten und offene Posten lesen nur diese Sicht.
+CREATE OR REPLACE VIEW bm_issues_valid AS
+SELECT id, movement_id, kind, part_id, storage_node_id, person_id, cost_center_id, infrastructure_id,
+       qty, unit_price, cost, created_by, created_at
+  FROM bm_issues WHERE storno_movement_id IS NULL AND superseded_at IS NULL;
+
+------------------------------------------------------------------------------------------
 -- 4. Hilfsfunktion: Bereich einer Inventur (aus resolveRange nachgebaut)
 ------------------------------------------------------------------------------------------
 -- Alle aktiven Orte von „von“ bis „bis“ (Geschwister unter demselben Elternort, nach Name) samt

@@ -225,24 +225,3 @@ func TestCoreLagerAreaLock(t *testing.T) {
 		t.Errorf("Buchen: kein *AreaLockedError: %v", err)
 	}
 }
-
-// Ausgaben der Betriebsmittelausgabe führen eine offene Menge und Kosten je Person: kein Storno.
-func TestCoreLagerStornoBMRefused(t *testing.T) {
-	e := newLockEnv(t)
-	ctx := context.Background()
-	e.put(t, e.part, e.n1, 5)
-	out := e.in(e.n1)
-	out.Type, out.Qty = MovementOut, 2
-	m, err := e.svc.Book(ctx, out, e.uid)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.pool.Exec(ctx, `INSERT INTO bm_issues (movement_id, kind, part_id, storage_node_id, person_id, qty, unit_price, cost, created_by)
-		VALUES ($1::uuid, 'issue', $2::uuid, $3::uuid, $4::uuid, 2, 0, 0, $4::uuid)`, m.ID, e.part, e.n1, e.uid); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.svc.Storno(ctx, m.ID, "Falsche Person", e.uid, StornoOpts{}); !errors.Is(err, ErrStornoBM) {
-		t.Errorf("Storno einer Ausgabe: %v", err)
-	}
-	e.wantStock(t, "nach der Ablehnung", e.part, e.n1, 3)
-}

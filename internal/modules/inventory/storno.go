@@ -24,10 +24,6 @@ var ErrNotStornable = errors.New("Diese Buchung lässt sich nicht stornieren (Re
 // ErrAlreadyStorniert: zu der Buchung gibt es schon ein Storno.
 var ErrAlreadyStorniert = errors.New("Diese Buchung wurde bereits storniert.")
 
-// ErrStornoBM: Ausgabe und Rückgabe der Betriebsmittelausgabe führen eine eigene offene Menge und
-// Kosten je Person; ein Storno der Bewegung allein ließe sie stehen.
-var ErrStornoBM = errors.New("Diese Buchung gehört zur Betriebsmittelausgabe und lässt sich nicht stornieren. Bitte über Rückgabe oder Ausgabe berichtigen.")
-
 // ErrStornoReason: ohne Grund kein Storno.
 var ErrStornoReason = errors.New("Für ein Storno ist ein Grund Pflicht")
 
@@ -87,15 +83,6 @@ func (s *Service) Storno(ctx context.Context, id, reason, userID string, opts St
 			return nil, err
 		}
 	}
-	for _, o := range origs {
-		var bm bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM bm_issues WHERE movement_id = $1::uuid)`, o.ID).Scan(&bm); err != nil {
-			return nil, err
-		}
-		if bm {
-			return nil, ErrStornoBM
-		}
-	}
 	// Teile in fester Reihenfolge sperren (wie überall: erst Teil, dann Lagerplatz)
 	parts := map[string]bool{}
 	for _, o := range origs {
@@ -110,6 +97,9 @@ func (s *Service) Storno(ctx context.Context, id, reason, userID string, opts St
 		if err := lockPart(ctx, tx, p); err != nil {
 			return nil, err
 		}
+	}
+	if err := lockBMRows(ctx, tx, origs); err != nil {
+		return nil, err
 	}
 	moves := make([]*StockMovement, 0, len(origs))
 	for _, o := range origs {
@@ -144,6 +134,9 @@ func (s *Service) Storno(ctx context.Context, id, reason, userID string, opts St
 		if err := bookTx(ctx, tx, m); err != nil {
 			return nil, err
 		}
+	}
+	if err := markBMStorno(ctx, tx, moves); err != nil {
+		return nil, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err

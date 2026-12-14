@@ -330,11 +330,11 @@ func (h *Handler) bmKioskStep2(r *http.Request, d *BMData, k *bmKiosk, fail func
 		SELECT sp.id::text AS id, sp.part_number, sp.name, COALESCE(sp.unit, '') AS unit, sp.price::float8 AS price,
 			COALESCE((SELECT SUM(s.qty) FROM spare_part_stock s WHERE s.part_id = sp.id AND s.storage_node_id IN (SELECT id FROM sub)), 0)::float8 AS qty,
 			sp.returnable, COALESCE(sp.description, '') AS descr,
-			(SELECT COUNT(*) FROM bm_issues b WHERE b.part_id = sp.id AND b.storage_node_id = $1::uuid AND b.kind = 'issue'
+			(SELECT COUNT(*) FROM bm_issues_valid b WHERE b.part_id = sp.id AND b.storage_node_id = $1::uuid AND b.kind = 'issue'
 			    AND b.created_at >= NOW() - interval '`+strconv.Itoa(bmFreqDays)+` days') AS freq
 		FROM spare_parts sp
 		WHERE sp.active AND (EXISTS (SELECT 1 FROM spare_part_stock s WHERE s.part_id = sp.id AND s.storage_node_id IN (SELECT id FROM sub))
-			OR EXISTS (SELECT 1 FROM bm_issues b WHERE b.part_id = sp.id AND b.storage_node_id = $1::uuid))`+cond+`) t
+			OR EXISTS (SELECT 1 FROM bm_issues_valid b WHERE b.part_id = sp.id AND b.storage_node_id = $1::uuid))`+cond+`) t
 		ORDER BY freq DESC, (qty > 0) DESC, name LIMIT 300`, args...)
 	if err != nil {
 		fail("artikel laden", err)
@@ -520,7 +520,7 @@ func (h *Handler) bmKioskStep3(r *http.Request, d *BMData, k *bmKiosk, fail func
 		fromLast := false
 		if d.Person != "" && q.Get("ziel") == "" && k.Anlage == "" && k.Kst == "" { // letzte Wahl dieser Person
 			fromLast = true
-			_ = h.db.QueryRow(ctx, `SELECT COALESCE(cost_center_id::text, ''), COALESCE(infrastructure_id::text, '') FROM bm_issues
+			_ = h.db.QueryRow(ctx, `SELECT COALESCE(cost_center_id::text, ''), COALESCE(infrastructure_id::text, '') FROM bm_issues_valid
 				WHERE person_id = $1::uuid AND kind = 'issue' ORDER BY created_at DESC LIMIT 1`, d.Person).Scan(&k.Kst, &k.Anlage)
 		}
 		if isUUIDString(k.Anlage) { // nur eine Anlage, die die Person sehen darf (Adresse oder letzte Ausgabe)

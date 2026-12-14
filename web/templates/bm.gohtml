@@ -61,7 +61,7 @@
   </form>
   <p>{{t "Kosten gesamt"}}: <strong>{{.Total}} €</strong>{{if .Capped}} · {{t "gekürzt, bitte den Zeitraum enger stellen"}}{{end}}</p>
   <table class="table"><thead><tr><th>{{t "Zeitpunkt"}}</th><th>{{t "Art"}}</th><th>{{t "Person"}}</th><th>{{t "Teil"}}</th><th>{{t "Menge"}}</th><th>{{t "Kosten"}}</th><th>{{t "Kostenstelle/Anlage"}}</th></tr></thead><tbody>
-  {{range .Report}}<tr><td>{{.At}}</td><td>{{.Kind}}</td><td>{{.Person}}</td><td>{{.Part}}</td><td>{{.Qty}} {{.Unit}}</td><td>{{.Cost}} €</td><td>{{.Target}}</td></tr>
+  {{range .Report}}<tr{{if .Void}} class="bm-void"{{end}}><td>{{.At}}</td><td>{{.Kind}}{{if .Void}} <span class="badge">{{t "storniert"}}</span>{{end}}</td><td>{{.Person}}</td><td>{{.Part}}</td><td>{{.Qty}} {{.Unit}}</td><td>{{if .Void}}<s>{{.Cost}} €</s>{{else}}{{.Cost}} €{{end}}</td><td>{{.Target}}</td></tr>
   {{else}}<tr><td colspan="7">{{t "Keine Buchungen im Zeitraum."}}</td></tr>{{end}}
   </tbody></table>
   {{end}}
