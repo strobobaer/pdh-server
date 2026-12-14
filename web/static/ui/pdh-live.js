@@ -1,11 +1,13 @@
 // Auffrischen bei Anlagenstillstand: /wartung/status liefert mit „dt“ eine Kennung ohne Inhalt, die sich mit jedem
 // Beginn und Ende ändert (live_stamp.go). Rahmenseiten bekommen sie über pdh:maint (pdh-maint-band.js), Leitstand und
 // Terminal fragen selbst. Eingaben gehen nicht verloren: solange ein Fenster offen ist, ein Feld den Cursor hat, etwas
-// getippt oder eine Zeile aufgeklappt ist, wird das Auffrischen zurückgestellt und nachgeholt.
+// getippt, eine Zeile aufgeklappt oder im Board eine Karte gewählt ist, wird das Auffrischen zurückgestellt und nachgeholt.
 (function(){
   if(window.pdhLive) return;
   const PAGES = /^\/(downtime|faults)\/?$/; // ganze Seite neu laden: Stillstands- und Störungsliste
   const OPEN = 'dialog[open],[role="dialog"],.cw-overlay.open,.te-modal,.chat-modal,.pl-modal,.ip-modal,.cd-modal';
+  // aufgeklappte Zeile; Board: ausgewählte, gelesene oder gerade verschobene Karte; Vorschau rechts (klassisch)
+  const HELD = '.wa-open,.wa-card.wa-selected,.wa-card.wa-reading,.wa-card.wa-moving,#wa-peek>:not(.wa-peek-empty)';
   const handlers = [];
   let seen = null, waiting = false, touched = [];
   const shown = el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
@@ -20,7 +22,7 @@
     const a = document.activeElement;
     if(a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return true;
     if(Array.prototype.some.call(document.querySelectorAll(OPEN), shown)) return true;
-    if(document.querySelector('.wa-open')) return true;
+    if(document.querySelector(HELD)) return true;
     return touched.some(edited);
   }
   // Getipptes und Angaben in Formularen merken; Anzeigeschalter (Spaltenwahl) halten das Auffrischen nicht auf.

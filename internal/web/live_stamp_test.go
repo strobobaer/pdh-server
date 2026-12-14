@@ -27,7 +27,7 @@ func TestLiveScriptBehaviour(t *testing.T) {
 	if err != nil {
 		t.Fatalf("node: %v\n%s", err, out)
 	}
-	want := `{"erstes":0,"gleich":0,"neu":1,"leer":0,"fenster":0,"fensterZu":1,"cursor":0,"zeile":0,"getippt":0,"andereSeite":0,"eigene":["a"]}`
+	want := `{"erstes":0,"gleich":0,"neu":1,"leer":0,"fenster":0,"fensterZu":1,"cursor":0,"zeile":0,"auswahl":0,"auswahlWeg":1,"lesen":0,"verschieben":0,"vorschau":0,"getippt":0,"andereSeite":0,"eigene":["a"]}`
 	if got := strings.TrimSpace(string(out)); got != want {
 		t.Errorf("Verhalten:\n %s\nerwartet\n %s", got, want)
 	}
@@ -42,7 +42,7 @@ function page(path) {
     hidden: false, documentElement: { classList: { contains: () => false } },
     get activeElement() { return s.active; },
     getElementById: id => id === 'maint-band' ? {} : null,
-    querySelector: sel => sel === '.wa-open' ? s.waOpen : null,
+    querySelector: sel => sel.split(',').indexOf(s.waOpen) >= 0 ? {} : null,
     querySelectorAll: () => s.open,
     addEventListener: (t, f) => { s.listeners[t] = f; },
   };
@@ -66,7 +66,13 @@ p = page('/faults'); p.feed('a'); p.feed(undefined); out.leer = p.reloads;
 p = page('/faults'); p.open = [{ getClientRects: () => [1] }]; p.feed('a'); p.feed('b'); p.tick(); out.fenster = p.reloads;
 p.open = []; p.tick(); out.fensterZu = p.reloads;
 p = page('/downtime'); p.active = { tagName: 'INPUT' }; p.feed('a'); p.feed('b'); out.cursor = p.reloads;
-p = page('/downtime'); p.waOpen = {}; p.feed('a'); p.feed('b'); out.zeile = p.reloads;
+p = page('/downtime'); p.waOpen = '.wa-open'; p.feed('a'); p.feed('b'); out.zeile = p.reloads;
+// Board: ausgewählte, gelesene oder gerade verschobene Karte und die Vorschau rechts halten das Neuladen auf
+p = page('/faults'); p.waOpen = '.wa-card.wa-selected'; p.feed('a'); p.feed('b'); p.tick(); out.auswahl = p.reloads;
+p.waOpen = null; p.tick(); out.auswahlWeg = p.reloads;
+p = page('/faults'); p.waOpen = '.wa-card.wa-reading'; p.feed('a'); p.feed('b'); out.lesen = p.reloads;
+p = page('/faults'); p.waOpen = '.wa-card.wa-moving'; p.feed('a'); p.feed('b'); out.verschieben = p.reloads;
+p = page('/faults'); p.waOpen = '#wa-peek>:not(.wa-peek-empty)'; p.feed('a'); p.feed('b'); out.vorschau = p.reloads;
 p = page('/downtime');
 const field = { tagName: 'TEXTAREA', isConnected: true, value: 'halb getippt', defaultValue: '' };
 p.listeners.input({ target: field }); p.feed('a'); p.feed('b'); out.getippt = p.reloads;
