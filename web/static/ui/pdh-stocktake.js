@@ -227,6 +227,8 @@
       hits.textContent = '';
       hint(T('Die Zuordnung ist beendet: An diesem Platz steht inzwischen ein Teil.'));
     }
+    var total = $('st-total'); // Werte der ganzen Inventur
+    if (total && d.value !== undefined) { total.querySelector('span').textContent = d.value; total.hidden = !d.value; }
     setBook(d);
     summary();
     filter();

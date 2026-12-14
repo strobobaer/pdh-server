@@ -791,6 +791,17 @@ type stPrint struct {
 	At time.Time
 }
 
+// stDocName: Dateiname ohne die Art davor – die Liste „Nachweis“ nennt sie schon als Überschrift.
+func stDocName(kind, filename string) string {
+	switch kind {
+	case stocktakeDocProtocol:
+		return strings.TrimPrefix(filename, "Inventurprotokoll ")
+	case stocktakeDocReversal:
+		return strings.TrimPrefix(filename, "Storno-Nachtrag ")
+	}
+	return strings.TrimPrefix(filename, "Unterschrieben ")
+}
+
 func (h *Handler) stocktakeProof(r *http.Request, sessionID string, open bool) (stocktakeProofData, error) {
 	out, lang := stocktakeProofData{Open: open}, h.requestLang(r)
 	var legacy bool
@@ -834,7 +845,7 @@ func (h *Handler) stocktakeProof(r *http.Request, sessionID string, open bool) (
 		case stocktakeDocReversal:
 			label = tr(lang, "Storno-Nachtrag")
 		}
-		out.Docs = append(out.Docs, stDocLink{Label: label, Name: name, When: stTime(at), Note: note(kind),
+		out.Docs = append(out.Docs, stDocLink{Label: label, Name: stDocName(kind, name), When: stTime(at), Note: note(kind),
 			URL: "/inventory/stocktake/" + sessionID + "/documents/" + id})
 	}
 	if err := rows.Err(); err != nil || open || hasProtocol {

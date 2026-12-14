@@ -58,7 +58,7 @@
     </form></details>{{end}}
 
   <section class="mb-sec" aria-label="{{t "Zählliste"}}">
-    {{with .View.Value}}<p class="mb-hint" id="st-total">{{t "Werte dieser Inventur"}}: {{.}}</p>{{end}}
+    <p class="mb-hint" id="st-total"{{if not .View.Value}} hidden{{end}}>{{t "Werte dieser Inventur"}}: <span>{{.View.Value}}</span></p>
     <table class="st-tbl" id="st-list">
       <thead><tr><th>{{t "Teil"}}</th><th class="mb-num">{{t "Soll"}}</th><th class="mb-num">{{t "Ist"}}</th><th class="mb-num">{{t "Differenz"}}</th><th><span class="sr-only">{{t "Hinweis"}}</span></th></tr></thead>
       {{template "st-list" .View}}

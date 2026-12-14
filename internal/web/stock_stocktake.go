@@ -695,7 +695,7 @@ func (h *Handler) stocktakeState(r *http.Request, id, row string) (map[string]an
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"html": list, "band": band, "book": s.Band.Book.OK, "why": s.Band.Book.Why, "row": row,
+	return map[string]any{"html": list, "value": s.View.Value, "band": band, "book": s.Band.Book.OK, "why": s.Band.Book.Why, "row": row,
 		"cancel": s.Band.Cancel.OK, "cancelWhy": s.Band.Cancel.Why, "confirm": s.Confirm.Text, "confirmMine": s.Confirm.Mine}, nil
 }
 

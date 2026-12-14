@@ -350,6 +350,20 @@ func TestStocktakeScriptBehaviour(t *testing.T) {
 	}
 }
 
+// Liste „Nachweis“: die Art steht nur einmal da, nicht noch einmal vor dem Dateinamen.
+func TestStocktakeDocName(t *testing.T) {
+	for _, c := range [][3]string{
+		{stocktakeDocProtocol, "Inventurprotokoll INV-2026-0007.pdf", "INV-2026-0007.pdf"},
+		{stocktakeDocReversal, "Storno-Nachtrag INV-2026-0007.pdf", "INV-2026-0007.pdf"},
+		{stocktakeDocSigned, "Unterschrieben INV-2026-0007 (2).pdf", "INV-2026-0007 (2).pdf"},
+		{stocktakeDocSigned, "Scan vom Flur.pdf", "Scan vom Flur.pdf"},
+	} {
+		if got := stDocName(c[0], c[1]); got != c[2] {
+			t.Errorf("stDocName(%q, %q) = %q, erwartet %q", c[0], c[1], got, c[2])
+		}
+	}
+}
+
 // Negativer Bestand als Soll: Differenz, Zahl der Korrekturen und Anzeige der Vorlage.
 func TestStocktakeNegativeExpected(t *testing.T) {
 	p, q := "p1", 2.0
