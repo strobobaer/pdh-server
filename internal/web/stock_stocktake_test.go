@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -59,9 +60,9 @@ func TestStocktakeRibbon(t *testing.T) {
 		grey  string
 	}{
 		"Übersicht":        {nil, "Aktion,Verlauf", "st-new", ""},
-		"mit Korrektur":    {&stocktakeBand{Count: ok, Book: ok, Cancel: ok}, "Aktion,Zählen,Verlauf", "st-save", ""},
-		"ohne Korrektur":   {&stocktakeBand{Count: ok, Book: no, Cancel: ok}, "Aktion,Zählen,Verlauf", "st-save", "st-book"},
-		"nicht mehr offen": {&stocktakeBand{Count: no, Book: no, Cancel: no}, "Aktion,Zählen,Verlauf", "st-save", "st-save,st-book,st-cancel,st-scan"},
+		"mit Korrektur":    {&stocktakeBand{Count: ok, Book: ok, Cancel: ok}, "Aktion,Zählen,Drucken,Verlauf", "st-save", ""},
+		"ohne Korrektur":   {&stocktakeBand{Count: ok, Book: no, Cancel: ok}, "Aktion,Zählen,Drucken,Verlauf", "st-save", "st-book"},
+		"nicht mehr offen": {&stocktakeBand{Count: no, Book: no, Cancel: no}, "Aktion,Zählen,Drucken,Verlauf", "st-save", "st-save,st-book,st-cancel,st-scan"},
 	} {
 		acts := pageActions(&BaseData{Lang: "de", Page: "inventory-stocktake", Stocktake: c.band, navCan: view})
 		if got := strings.Join(wrGroupLabels(acts), ","); got != c.want {
@@ -219,6 +220,8 @@ func TestStocktakeCountRender(t *testing.T) {
 		if !strings.Contains(out, want) || !strings.Contains(out, "Eva Muster, 03.12.2026 14:00") || !strings.Contains(out, "−2,5") {
 			t.Errorf("geschlossen (gebucht %v): Stand oder Differenz fehlt", booked)
 		}
+		// Abschnitt „Nachweis“ (Scan hochladen) gibt es auch geschlossen – der Rest ist nur zum Lesen
+		out = proofSectionRe.ReplaceAllString(out, "")
 		for _, bad := range []string{"<input", `data-st=`, "<button"} {
 			if strings.Contains(out, bad) {
 				t.Errorf("geschlossen (gebucht %v): %q auf der Seite", booked, bad)
@@ -226,6 +229,8 @@ func TestStocktakeCountRender(t *testing.T) {
 		}
 	}
 }
+
+var proofSectionRe = regexp.MustCompile(`(?s)<section class="mb-sec st-proof".*?</section>`)
 
 func TestStocktakeListRender(t *testing.T) {
 	for _, newFrame := range []bool{true, false} {

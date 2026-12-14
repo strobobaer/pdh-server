@@ -14,6 +14,26 @@
     <span>{{if .Booked}}<b>{{t "Gebucht"}}</b>: {{.Closed}}. {{t "Korrekturen: %d" .View.Diffs}}.{{with .Reversed}} <b>{{t "Storniert"}}</b>: {{.}}. {{t "Grund: %s" $.Reason}}{{end}}{{else}}<b>{{t "Abgebrochen"}}</b>: {{.Closed}}. {{t "Es wurde nichts gebucht."}}{{with .Reason}} {{t "Grund: %s" .}}{{end}}{{end}}</span>
     {{if and .Booked .CanMovements}}<a href="/inventory/movements?art=inventory">{{t "Lagerbewegungen"}}</a>{{end}}</div>{{end}}
 
+  <section class="mb-sec st-proof" aria-label="{{t "Nachweis"}}">
+    <div class="st-links">
+      <b>{{t "Nachweis"}}</b>
+      <a class="btn btn-small" href="/inventory/stocktake/{{.ID}}/countlist" target="_blank" rel="noopener"><i class="ti ti-printer" aria-hidden="true"></i> {{t "Zählliste drucken"}}</a>
+      <a class="btn btn-small" href="/inventory/stocktake/{{.ID}}/countlist?ohne_soll=1" target="_blank" rel="noopener"><i class="ti ti-printer" aria-hidden="true"></i> {{t "Zählliste ohne Soll"}}</a>
+      {{if .Proof.Open}}<a class="btn btn-small" href="/inventory/stocktake/{{.ID}}/protocol" target="_blank" rel="noopener"><i class="ti ti-file-text" aria-hidden="true"></i> {{t "Protokoll ansehen (Entwurf)"}}</a>{{end}}
+      {{if .Proof.Make}}<a class="btn btn-small" href="/inventory/stocktake/{{.ID}}/protocol" target="_blank" rel="noopener"><i class="ti ti-file-text" aria-hidden="true"></i> {{t "Protokoll ansehen"}}</a>{{end}}
+    </div>
+    {{with .Proof.Docs}}<ul class="st-docs">{{range .}}<li><a href="{{.URL}}" target="_blank" rel="noopener">{{.Label}}</a> <small>{{.Name}} · {{.When}}</small></li>{{end}}</ul>{{end}}
+    {{if .Proof.Late}}<form method="post" action="/inventory/stocktake/{{.ID}}/protocol" class="st-upload">
+      <p class="mb-hint">{{t "Diese Inventur ist älter als die Festschreibung. Ein Protokoll lässt sich nachträglich erstellen; Wert und Bestätigung sind dann unbekannt."}}</p>
+      <button type="submit" class="btn btn-small">{{t "Protokoll nachträglich erstellen"}}</button></form>{{end}}
+    <details class="st-scanbox"><summary>{{t "Unterschriebenen Scan hochladen …"}}</summary>
+      <form method="post" action="/inventory/stocktake/{{.ID}}/scan" enctype="multipart/form-data" class="st-upload">
+        <label>{{t "Datei (PDF, JPG oder PNG)"}}<input type="file" class="form-input" name="file" required accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"></label>
+        <p class="mb-hint">{{t "Ein hochgeladener Scan lässt sich nicht mehr löschen."}}</p>
+        <button type="submit" class="btn btn-small"><i class="ti ti-upload" aria-hidden="true"></i> {{t "Hochladen"}}</button>
+      </form></details>
+  </section>
+
   {{if .View.Open}}<div class="rec-msg err st-error" role="alert" id="st-error" hidden><span></span>
     <button type="button" class="btn btn-small" data-st="reload" hidden><i class="ti ti-refresh" aria-hidden="true"></i> {{t "Zählliste neu laden"}}</button>
     <button type="button" class="btn btn-small" data-st="reopen" hidden><i class="ti ti-refresh" aria-hidden="true"></i> {{t "Stand ansehen"}}</button></div>

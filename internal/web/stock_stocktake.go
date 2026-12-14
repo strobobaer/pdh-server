@@ -66,6 +66,7 @@ func (v stocktakeView) Language() string { return v.Lang }
 
 // stocktakeBand: was die Person gerade darf (Menüband und Knöpfe der Zählliste).
 type stocktakeBand struct {
+	ID     string  // für die Drucktasten
 	Count  workAct // Speichern, Scannen
 	Book   workAct
 	Cancel workAct
@@ -94,6 +95,7 @@ type StocktakePageData struct {
 	Book           workAct
 	CanMovements   bool
 	Message, Error string
+	Proof          stocktakeProofData // Unterlagen (stocktake_docs.go)
 }
 
 // stocktakeSummary: eine offene Inventur in der Übersicht.
@@ -726,6 +728,10 @@ func (h *Handler) StocktakePage(w http.ResponseWriter, r *http.Request) {
 		code, _ := h.InventoryStocktakeReverseAllowed(r, nodes)
 		d.CanReverse = code == 0
 	}
+	if d.Proof, err = h.stocktakeProof(r, id, s.open(), s.Items); err != nil {
+		componentLog("lager").Error().Err(err).Str("inventur", id).Msg("unterlagen der inventur laden")
+	}
+	s.Band.ID = id
 	d.Stocktake = &s.Band
 	if d.NewFrame {
 		d.Ribbon = ribbonFor(&d.BaseData) // baseData kennt den Stand der Inventur noch nicht
@@ -1007,6 +1013,7 @@ func (h *Handler) StocktakeBookWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.StocktakeBooked(r.Context(), booked)
+	h.stocktakeDocuments(r.Context(), id)
 	lang := h.requestLang(r)
 	msg := tr(lang, "Inventur gebucht: %d Korrektur(en).", len(booked))
 	if len(booked) == 0 {
@@ -1080,6 +1087,7 @@ func (h *Handler) StocktakeReverseWeb(w http.ResponseWriter, r *http.Request) {
 			pairs[i] = inventory.PartAtNode{PartID: m.PartID, NodeID: m.StorageNodeID}
 		}
 		h.StocktakeBooked(r.Context(), pairs)
+		h.stocktakeDocuments(r.Context(), id)
 		componentLog("lager").Info().Str("inventur", id).Int("buchungen", len(moves)).Str("von", getUser(r).ID).Msg("inventur storniert")
 		v.Set("msg", tr(lang, "Inventur storniert: %d Gegenbuchung(en).", len(moves)))
 	}
@@ -1098,6 +1106,7 @@ func (h *Handler) StocktakeCancelWeb(w http.ResponseWriter, r *http.Request) {
 		h.stocktakeFail(w, r, id, nil, err)
 		return
 	}
+	h.stocktakeDocuments(r.Context(), id)
 	componentLog("lager").Info().Str("inventur", id).Str("von", getUser(r).ID).Msg("inventur abgebrochen")
 	msg := tr(h.requestLang(r), "Inventur abgebrochen. Es wurde nichts gebucht, die Lagerorte sind wieder frei.")
 	completionJSON(w, http.StatusOK, map[string]any{"url": "/inventory/stocktake?" + url.Values{"msg": {msg}}.Encode()})
@@ -1122,6 +1131,10 @@ func stocktakeActs(b *BaseData) pageActs {
 			{Label: l("Zählen"), Items: []ribbonItem{
 				gate(ribbonItem{Key: "st-scan", Label: l("Scannen"), Icon: "ti-scan", Action: "st-scan", Tip: l("Code mit dem Scanner lesen")}, s.Count)}},
 		}
+		base := "/inventory/stocktake/" + s.ID
+		a.Band = append(a.Band, ribbonGroup{Label: l("Drucken"), Items: []ribbonItem{
+			{Key: "st-countlist", Label: l("Zählliste drucken"), Icon: "ti-printer", Href: base + "/countlist", Blank: true},
+			{Key: "st-protocol", Label: l("Protokoll ansehen"), Icon: "ti-file-text", Href: base + "/protocol", Blank: true}}})
 		a.Start = []ribbonItem{save}
 		log = []ribbonItem{{Key: "st-all", Label: l("Alle Inventuren"), Icon: "ti-list-check", Href: "/inventory/stocktake"}}
 	}

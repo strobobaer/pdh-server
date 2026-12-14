@@ -116,6 +116,7 @@ SELECT id::text FROM stock_movements
 		{`DELETE FROM stock_movement_relinks WHERE movement_id = ANY($1::uuid[])`, []any{u(mv)}},
 		{`DELETE FROM stock_movements WHERE id = ANY($1::uuid[])`, []any{u(mv)}},
 		{`UPDATE spare_part_stock SET last_counted_session_id = NULL WHERE last_counted_session_id = ANY($1::uuid[])`, []any{u(sess)}},
+		{`DELETE FROM attachments WHERE ref_type = 'stocktake' AND ref_id = ANY($1::uuid[])`, []any{u(sess)}},
 		{`DELETE FROM inventory_count_entries WHERE session_id = ANY($1::uuid[])`, []any{u(sess)}},
 		{`DELETE FROM inventory_confirmations WHERE session_id = ANY($1::uuid[])`, []any{u(sess)}},
 		{`DELETE FROM inventory_session_events WHERE session_id = ANY($1::uuid[])`, []any{u(sess)}},

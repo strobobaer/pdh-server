@@ -1309,6 +1309,9 @@ func (h *Handler) BookStocktake(w http.ResponseWriter, r *http.Request) {
 	if h.StocktakeBooked != nil {
 		h.StocktakeBooked(r.Context(), booked)
 	}
+	if h.StocktakeClosed != nil {
+		h.StocktakeClosed(r.Context(), id)
+	}
 	out := map[string]any{"status": "gebucht"}
 	if n, err := h.svc.StocktakeWithoutPrice(r.Context(), id); err != nil {
 		log.Error().Err(err).Str("component", "lager").Str("inventur", id).Msg("positionen ohne preis zählen")
@@ -1369,6 +1372,9 @@ func (h *Handler) CancelStocktake(w http.ResponseWriter, r *http.Request) {
 	}); err != nil {
 		stocktakeFail(w, err)
 		return
+	}
+	if h.StocktakeClosed != nil {
+		h.StocktakeClosed(r.Context(), id)
 	}
 	response.JSON(w, 200, map[string]string{"status": "abgebrochen"})
 }

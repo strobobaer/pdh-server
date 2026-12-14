@@ -836,6 +836,7 @@ type Handler struct {
 	StocktakeItems        func(r *http.Request, items []*StocktakeItem) error       // Teile neutral, die die Person nicht sehen darf; nil = keine Teile beim Namen
 	MovementTexts         func(r *http.Request, moves []*StockMovement) error       // Referenz und Notiz, wie die Person sie sehen darf (Vorgänge, 0.82.106); nil = beide leer
 	StocktakeBooked       func(ctx context.Context, pairs []PartAtNode)             // nach dem Buchen: Folgen je Teil (Kanban); nil = keine
+	StocktakeClosed       func(ctx context.Context, sessionID string)             // nach Buchen oder Abbrechen: Protokoll (B6); nil = erst der Nachlauf
 }
 
 // PartAtNode: ein Teil an einem Lagerort (Zeile einer Inventur, die gebucht wird).

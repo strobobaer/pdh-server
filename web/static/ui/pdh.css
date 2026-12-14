@@ -983,6 +983,13 @@ tr.lb-ghead .lb-sum{float:right;font-variant-numeric:tabular-nums}
 .st-reverse summary{cursor:pointer;color:var(--accent);font-size:var(--fs-md)}
 .st-reverse form{display:grid;gap:var(--sp-2);max-width:480px;padding-top:var(--sp-2)}
 .st-reverse button{justify-self:start}
+.st-links{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;font-size:var(--fs-md)}
+.st-docs{margin:0;padding-left:var(--sp-4);font-size:var(--fs-md);overflow-wrap:anywhere}
+.st-docs small{color:var(--muted);font-size:var(--fs-sm)}
+.st-scanbox summary{cursor:pointer;color:var(--accent);font-size:var(--fs-md)}
+.st-upload{display:grid;gap:var(--sp-2);max-width:480px;padding-top:var(--sp-2)}
+.st-upload label{font-size:var(--fs-sm);display:grid;gap:var(--sp-1)}
+.st-upload button{justify-self:start}
 tr.bm-void td{color:var(--muted)}
 .bm-fixed{display:block;color:var(--muted)}
 .bm-fix{display:grid;gap:var(--sp-2);max-width:480px}

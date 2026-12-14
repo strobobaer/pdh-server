@@ -592,7 +592,7 @@ type Handler struct {
 	construction       *constructionCache
 	constructionSwitch bool
 
-	// stocktakeProtocol erzeugt die Protokolle der Inventur (ledger_jobs.go); nil = noch keine PDF
+	// stocktakeProtocol erzeugt die Protokolle der Inventur (ledger_jobs.go, stocktake_docs.go)
 	stocktakeProtocol stocktakeProtocolMaker
 }
 
@@ -629,6 +629,7 @@ func NewHandler(
 		exportCron:  scheduler.NewCronManager(),
 		importPoll:  scheduler.NewIntervalManager(),
 	}
+	h.stocktakeProtocol = h.storeStocktakeDocument
 	h.construction = &constructionCache{load: h.loadConstructionSnapshot}
 	// Projektmodus schalten: bis zur Freigabe (B2) nur mit PDH_CONSTRUCTION_PREVIEW=1 (Prüfung am Testverbund)
 	h.constructionSwitch = os.Getenv("PDH_CONSTRUCTION_PREVIEW") == "1"
@@ -749,9 +750,15 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/inventory/book", h.MaterialBookWeb)          // alle Positionen in einer Transaktion
 	r.Get("/inventory/transfer", h.StockTransferPage)     // Umbuchen (stock_transfer.go)
 	r.Post("/inventory/transfer", h.StockTransferWeb)     // alle Positionen als eine Umbuchung
-	r.Get("/inventory/stocktake", h.StocktakeListPage)    // Inventur (stock_stocktake.go): offene Inventuren, anlegen
-	r.Post("/inventory/stocktake", h.StocktakeCreateWeb)  // ein Lagerort samt Unterorten
-	r.Get("/inventory/stocktake/{id}", h.StocktakePage)   // Zählliste
+	r.Get("/inventory/stocktake", h.StocktakeListPage)   // Inventur (stock_stocktake.go): offene Inventuren, anlegen
+	r.Post("/inventory/stocktake", h.StocktakeCreateWeb) // ein Lagerort samt Unterorten
+	r.Get("/inventory/stocktake/{id}", h.StocktakePage)  // Zählliste
+
+	// Unterlagen der Inventur (stocktake_docs.go): Zählliste, Protokoll (offen als Entwurf), Ablage
+	r.Get("/inventory/stocktake/{id}/countlist", h.StocktakeCountListPDF)
+	r.Get("/inventory/stocktake/{id}/protocol", h.StocktakeProtocolPDF)
+	r.Get("/inventory/stocktake/{id}/documents/{att}", h.StocktakeDocumentFile)
+
 	r.Get("/bm", h.BMPage)                                // Betriebsmittelausgabe (bm.go)
 	r.Post("/bm/issue", h.BMBookWeb("issue"))             // Ausgabe an eine Person
 	r.Post("/bm/return", h.BMBookWeb("return"))           // Rückgabe
@@ -800,6 +807,11 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/inventory/stocktake/{id}/items", h.StocktakeItemsWeb)
 	r.Post("/inventory/stocktake/{id}/book", h.StocktakeBookWeb)
 	r.Post("/inventory/stocktake/{id}/cancel", h.StocktakeCancelWeb)
+
+	// Protokoll einer Altinventur nachträglich (FE-34), unterschriebener Scan
+	r.Post("/inventory/stocktake/{id}/protocol", h.StocktakeProtocolCreate)
+	r.Post("/inventory/stocktake/{id}/scan", h.StocktakeScanUpload)
+
 		r.Post("/inventory/stocktake/{id}/confirm", h.StocktakeConfirmWeb)
 		r.Post("/inventory/stocktake/{id}/reverse", h.StocktakeReverseWeb)
 	r.Post("/inventory/scan/{kind:delivery|part}", h.InventoryScanUploadWeb)

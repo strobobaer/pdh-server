@@ -89,6 +89,11 @@ func stocktakeCounters(ctx context.Context, q rangeQuerier, sessionID string) ([
 	return out, rows.Err()
 }
 
+// StocktakeCountersTx: wie StocktakeCounters, in der Transaktion des Aufrufers (Protokoll).
+func StocktakeCountersTx(ctx context.Context, tx pgx.Tx, sessionID string) ([]StocktakeCounter, error) {
+	return stocktakeCounters(ctx, tx, sessionID)
+}
+
 // StocktakeCounters: wer gezählt hat und wer davon bestätigt hat.
 func (s *Service) StocktakeCounters(ctx context.Context, sessionID string) ([]StocktakeCounter, error) {
 	if _, err := uuid.Parse(sessionID); err != nil {

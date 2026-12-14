@@ -28,9 +28,9 @@ const UploadDir = "uploads"
 
 // Mirrored: wird ein Anhang dieser Art auch nach Nextcloud gespiegelt? Nicht die Dokumente und
 // Nachweise der Einträge einer Anlage (Cybersecurity, Pflichtenhefte): Sie gibt nur der geprüfte
-// Weg an der Anlage heraus, in Nextcloud gälten andere Rechte.
+// Weg an der Anlage heraus, in Nextcloud gälten andere Rechte. Ebenso die Unterlagen der Inventur.
 func Mirrored(refType string) bool {
-	return refType != "obligation" && refType != "obligation_log" && refType != "gauge_calibration" && refType != "lab_order"
+	return refType != "obligation" && refType != "obligation_log" && refType != "gauge_calibration" && refType != "lab_order" && refType != "stocktake"
 }
 
 type Attachment struct {
