@@ -40,3 +40,5 @@ auf `feature/inventur-nachweis`, und auf der Quellensammlung
 
 ## Nicht-Ziele
 Normtexte (DIN/VDE) speichern; Rechtsberatung; Änderungen am Inhalt automatisch zusammenfassen.
+
+Ergebnis der Quellenpruefung 14.12.2026: automatisch nur gesetze-im-internet.de; DGUV, VdS, BGN, KomNet, BAuA nur verlinken und von Hand pruefen.
