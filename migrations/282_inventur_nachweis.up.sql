@@ -779,7 +779,9 @@ BEGIN
     IF TG_OP = 'UPDATE' AND NEW.session_id IS DISTINCT FROM OLD.session_id THEN
         RAISE EXCEPTION 'Eine Zeile gehört fest zu ihrer Inventur.' USING ERRCODE = 'P0001';
     END IF;
-    SELECT s.status::text, s.number INTO st, num FROM inventory_sessions s WHERE s.id = NEW.session_id;
+    -- FOR SHARE: ein laufender Abschluss (Buchen, Abbrechen) wird abgewartet, sonst käme die
+    -- Zeile noch nach dem Abschluss in die festgeschriebene Inventur.
+    SELECT s.status::text, s.number INTO st, num FROM inventory_sessions s WHERE s.id = NEW.session_id FOR SHARE;
     IF st IS DISTINCT FROM 'open' THEN
         RAISE EXCEPTION 'Die Inventur % ist abgeschlossen – die Zählliste bleibt unverändert.', COALESCE(num, '') USING ERRCODE = 'P0001';
     END IF;
@@ -791,7 +793,9 @@ $$ LANGUAGE plpgsql;
 CREATE OR REPLACE FUNCTION pdh_frozen_session_insert() RETURNS trigger AS $$
 DECLARE st text; num text;
 BEGIN
-    SELECT s.status::text, s.number INTO st, num FROM inventory_sessions s WHERE s.id = NEW.session_id;
+    -- FOR SHARE: ein laufender Abschluss (Buchen, Abbrechen) wird abgewartet, sonst käme die
+    -- Zeile noch nach dem Abschluss in die festgeschriebene Inventur.
+    SELECT s.status::text, s.number INTO st, num FROM inventory_sessions s WHERE s.id = NEW.session_id FOR SHARE;
     IF st IS DISTINCT FROM 'open' THEN
         RAISE EXCEPTION 'Die Inventur % ist abgeschlossen – es kann nichts mehr hinzugefügt werden.', COALESCE(num, '') USING ERRCODE = 'P0001';
     END IF;
@@ -897,7 +901,7 @@ BEGIN
            OR COALESCE(current_setting('pdh.stocktake_booking', true), '') <> NEW.stocktake_id::text THEN
             RAISE EXCEPTION 'Inventurbuchungen entstehen nur beim Buchen einer Zählliste (Inventur).' USING ERRCODE = 'P0001';
         END IF;
-        IF NOT EXISTS (SELECT 1 FROM inventory_sessions s WHERE s.id = NEW.stocktake_id AND s.status::text = 'open') THEN
+        IF NOT EXISTS (SELECT 1 FROM inventory_sessions s WHERE s.id = NEW.stocktake_id AND s.status::text = 'open' FOR SHARE) THEN
             RAISE EXCEPTION 'Die Inventur ist nicht mehr offen – es kann nichts mehr gebucht werden.' USING ERRCODE = 'P0001';
         END IF;
     END IF;
