@@ -8,7 +8,7 @@ Inventur so festschreiben, dass sie als Nachweis taugt. Reihenfolge des Anwender
 - Entwurf (bindend): `docs/superpowers/specs/2026-12-09-inventur-nachweis-design.md`, Entscheidungen in Abschnitt 9a
 - Plan: `docs/superpowers/plans/2026-12-09-inventur-nachweis.md` (9 Aufgaben)
 
-## Stand (14.12.2026, Aufgabe 7 fertig)
+## Stand (14.12.2026, Aufgabe 8 fertig)
 - Arbeitsordner `D:/pdh-inventur`, Branch `feature/inventur-nachweis`, lokal, nicht gepusht.
 - Aufgaben 1–4 fertig, `origin/main` 0.82.172 eingemergt, Migration `282_inventur_nachweis`
   (bei Aufgabe 4 geändert). Die Rechtsquellen (Aufgabe 8) bekommen 283.
@@ -48,21 +48,26 @@ Inventur so festschreiben, dass sie als Nachweis taugt. Reihenfolge des Anwender
 - Noch nicht gemacht: unabhängige Prüfung (Codex und Gegenprüfer), voller Web-Integrationslauf nach
   Aufgabe 7 (macht die Hauptsitzung).
 
+- Aufgabe 8 fertig: Seite Wissen › Rechtsquellen (`internal/web/legal.go`, `web/templates/legal.gohtml`,
+  Migration `283_legal_sources` mit den Quellen aus Entwurf Abschnitt 5 und der Muster-Inventurrichtlinie,
+  Rechte `legal.view`, `legal.edit`, `legal.admin`), Handbuch-Kapitel „Inventur – Verfahrensdokumentation“
+  und „Rechtsquellen“ samt nachgezogenen Kapiteln, Änderungsprotokoll, Version 0.82.173. Die beiden
+  Kleinigkeiten (Art doppelt im Nachweis, Gesamtwert der Zählliste) sind behoben.
+
 ## Offen
-- **Aufgabe 8:** Handbuch zu Zählliste, Protokoll, Nachtrag, Scan und den neuen Seiten (Übersicht,
-  Storno an den Lagerbewegungen, Inventar zum Stichtag, Lagerbuch prüfen, „zuletzt gezählt“,
-  Geschäftsjahr, Anzeige nach dem Berichtigen); Sonderrecht `inventory.storno` (der Entwurf nennt
-  `inventory.correct`), Betriebsmittel-Storno, Berichtigen; das alte Inventur-Fenster ist entfallen.
-  Rechtsquellen als Migration 283; CHANGELOG und VERSION.
-- Aufgabe 9: Schlussprüfung.
-- Kleinigkeiten: Gesamtwert der Zählliste rechnet im Browser nicht mit (die Summen je Lagerort schon);
-  im Nachweis steht „Inventurprotokoll Inventurprotokoll …“ doppelt (aus Aufgabe 6).
+- **Aufgabe 9:** Schlussprüfung (unabhängige Prüfung, voller Web-Integrationslauf).
+- Vom Anwender noch zu bestätigen: Scan hochladen mit `inventory.book` an allen Orten.
+- Rechtsquellen: Die GoBD-Links zeigen auf Zweitquellen (haufe.de, ihk.de), EStR/EStH auf
+  steuerschroeder.de; Änderungsstände der GoBD und AO §147 Abs. 6 sind als ungeprüft gekennzeichnet.
+  Vor der Vorstellung gegen amtliche Fundstellen prüfen.
+- Eine Meldung beim Storno einer Inventur nennt nur das Recht „Lager-Administration“, verlangt werden
+  `inventory.admin` und `inventory.storno`.
 - Eigene Pakete danach (Wünsche 14.12.): Betriebsmittel mit Rückgabedatum; Reiter „Ersatzteile“
   mit Stückliste am Anlagenstamm (Einzelheiten im Gedächtnis `bm-rueckgabedatum`,
   `anlagen-stueckliste`).
 
 ## Nächster Schritt
-Aufgabe 8 (Rechtsquellen, Handbuch, Änderungsprotokoll, Version).
+Aufgabe 9 (Schlussprüfung).
 
 ## Regeln
 - Sparbetrieb (09.12.): ein Bauender, Prüfung mit Codex und einem günstigen Gegenprüfer.
