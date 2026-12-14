@@ -704,6 +704,8 @@ var gateRules = []gateRule{
 	gr(wPost, "infrastructure.edit", "infrastructure", false, `^/infrastructure`+gID+`/move$`),
 	// Standort und Zugehörigkeit (asset_links_web.go): Recht am Gerät hier, Sicht auf das Ziel prüft saveAssetLinks
 	gr(wPost, "infrastructure.edit", "infrastructure", false, `^/infrastructure`+gID+`/links$`),
+	// Schläuche erfassen und Nachfolger (hoses.go); übergeordnete Anlage und Projektmodus prüft der Handler
+	gr(wPost, "infrastructure.edit", "infrastructure", false, `^/infrastructure`+gID+`/(hoses|hose-successor)$`),
 	// Anlagen am Ersatzteil (asset_links_part.go): das Recht muss irgendwo vorhanden sein; je Anlage und
 	// die Sicht auf das Teil prüft savePartUses
 	gr(wPost, "infrastructure.edit", "", false, `^/inventory`+gID+`/used-in$`),

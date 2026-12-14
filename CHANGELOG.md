@@ -10,6 +10,21 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.176] – 2026-12-14
+
+### Neu
+- Aus einer Prüfpflicht entsteht auf Wunsch im Erinnerungsvorlauf ein Wartungsauftrag; je Eintrag gibt es nur einen offenen.
+- Beim Fertigstellen dieses Auftrags wählst du „ohne Mängel“ oder „mit Mängeln“ und kannst den Prüfbericht anhängen; der Nachweis an der Anlage und die nächste Fälligkeit werden dabei erfasst.
+- Neue Art „Wechselfrist“ unter „Prüfungen & Nachweise“, z. B. für Schlauchleitungen.
+- Fälligkeiten lassen sich auf das Monatsende legen (z. B. TÜV).
+- Maschinen haben im Reiter „Verknüpfungen“ eine Schlauchliste mit Material, Einbaudatum, nächster Prüfung und nächstem Wechsel.
+- „Schläuche erfassen“ legt mehrere Schläuche samt Lagerartikel, Anschlüssen und Fristen auf einmal an.
+- Nach einem Wechsel legt „Nachfolger anlegen“ den neuen Schlauch aus den Daten des alten an.
+
+### Geändert
+- Ein Wartungsauftrag aus einer Prüfpflicht lässt sich nur mit Ergebnis der Prüfung abschließen.
+- „Erledigt erfassen“ am Eintrag schließt den offenen Wartungsauftrag mit, wenn die Durchführung den Termin abdeckt.
+
 ## [0.82.173] – 2026-12-14
 
 ### Neu

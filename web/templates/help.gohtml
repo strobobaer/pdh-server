@@ -1081,7 +1081,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol>
     Eine Anlage kann nicht unter sich selbst oder unter eine ihrer eigenen Unteranlagen gehängt werden. Speicherst du nur andere Stammdaten, bleibt die Anlage dort, wo sie gerade ist – auch wenn jemand sie inzwischen verschoben hat. Änderst du <b>Übergeordnet</b> und die Anlage wurde inzwischen verschoben, meldet PDH „Inzwischen geändert – bitte neu laden“. Der einzige oberste Knoten bleibt oben.</div>
   <h3 id="obligations"><i class="ti ti-clipboard-check"></i> Prüfungen &amp; Nachweise</h3>
-  <p>Im Reiter <b>Prüfungen &amp; Nachweise</b> jeder Anlage stehen vier Arten von Einträgen: <b>Prüfpflichten</b> (z. B. DGUV V3, UVV, Druckbehälter, Leitern), <b>Gefährdungsbeurteilungen</b> nach ArbSchG §5, <b>Cybersecurity</b> (z. B. Bewertung nach IEC 62443) und <b>Pflichtenhefte</b>. Bald Fälliges ist gelb, Überfälliges rot; die Zahl am Reiter zeigt, wie viele anstehen. Oben auf der Seite <b>Infrastruktur</b> stehen alle fälligen Einträge über alle Anlagen. Überblick, Kalender und Planer zeigen nur Einträge aus Abteilungen, in denen du ein Infrastruktur-Recht hast.</p>
+  <p>Im Reiter <b>Prüfungen &amp; Nachweise</b> jeder Anlage stehen fünf Arten von Einträgen: <b>Prüfpflichten</b> (z. B. DGUV V3, UVV, Druckbehälter, Leitern), <b>Wechselfristen</b> (z. B. Schlauchleitungen), <b>Gefährdungsbeurteilungen</b> nach ArbSchG §5, <b>Cybersecurity</b> (z. B. Bewertung nach IEC 62443) und <b>Pflichtenhefte</b>. Bald Fälliges ist gelb, Überfälliges rot; die Zahl am Reiter zeigt, wie viele anstehen. Oben auf der Seite <b>Infrastruktur</b> stehen alle fälligen Einträge über alle Anlagen. Überblick, Kalender und Planer zeigen nur Einträge aus Abteilungen, in denen du ein Infrastruktur-Recht hast.</p>
   <p><b>Cybersecurity</b> siehst du nur mit dem Recht <b>Cybersecurity-Einträge ansehen und pflegen</b> an der Anlage – im Reiter, im Überblick, im Kalender, im Planer und in „Mein Kalender“. Sie färben den Kasten der Schnellübersicht nie. Bei einem <b>Pflichtenheft</b> gibt es zusätzlich Dokumentart, Fassung, Lieferant und einen Status: <b>Entwurf</b>, <b>Freigegeben</b>, <b>Abgenommen</b> oder <b>Ersetzt</b>. Ein Pflichtenheft im Status Entwurf lässt sich ändern. Freigegeben oder abgenommen ist es gesperrt: Du kannst nur noch Durchführungen erfassen, aber weder Felder ändern noch Dateien am Eintrag hochladen oder löschen. Auch Dateien an den Nachweisen lassen sich in diesem Zustand nicht löschen. Mit <b>Zurück auf Entwurf</b> öffnest du es wieder. Eine ersetzte Fassung ist nur noch zum Lesen da; sie steht unter <b>Frühere Fassungen</b> und ist nirgends mehr fällig.</p>
   <div class="hb-howto"><b><i class="ti ti-clock-hour-4"></i> So pflegst du die Arbeitszeiten einer Anlage</b>
     <ol class="hb-steps">
@@ -1111,6 +1111,23 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>In jeder Kachel: <b>Typ (Ersatzteil)</b> – Teilenummer oder Bezeichnung tippen und aus der Liste wählen –, <b>NOK</b> anhaken, wenn das Bauteil defekt ist, <b>Letzter Wechsel</b> und <b>Ursache</b> eintragen. Dann <b>… speichern</b> unter der Karte.</li>
     </ol>
     NOK-Kacheln sind rot; am Reiter steht, wie viele Bauteile NOK sind. Wird die Anzahl verringert, fallen die hinteren Kacheln mit ihren Angaben weg (PDH fragt vorher nach). Jede Änderung steht in der Historie der Anlage, z. B. „Motor 2: NOK, Wechsel 01.10.2026, Ursache: Lagerschaden“.</div>
+  <div class="hb-howto" id="hb-ob-orders"><b><i class="ti ti-tool"></i> So wird aus einer Prüfpflicht ein Wartungsauftrag</b>
+    <ol class="hb-steps">
+      <li>Bei der Prüfpflicht oder Wechselfrist den Haken <b>Wartungsauftrag erzeugen</b> setzen. Bei neuen Einträgen ist er außer an Maschinen vorbelegt; vorhandene Einträge bleiben, wie sie sind.</li>
+      <li>Sobald der Erinnerungsvorlauf beginnt, legt PDH den Auftrag an (<b>Prüfung: …</b> bzw. <b>Wechsel: …</b>). Er ist der verantwortlichen Person zugewiesen. Je Eintrag gibt es immer nur einen offenen Auftrag; am Eintrag steht der Verweis darauf.</li>
+      <li>Den Auftrag mit <b>Fertigstellen</b> abschließen: <b>ohne Mängel</b> oder <b>mit Mängeln</b> wählen, Bemerkung und bei Bedarf den Prüfbericht als Datei mitgeben. Damit ist der Nachweis an der Anlage erfasst und die nächste Fälligkeit gesetzt. Ohne Ergebnis lässt sich der Auftrag nicht abschließen – auch nicht am Leitstand oder per Ziehen im Board.</li>
+      <li>Bei Mängeln bietet PDH an, gleich ein Ticket anzulegen; nach dem Wechsel eines Schlauchs den Nachfolger.</li>
+    </ol>
+    <p>Erfasst du die Durchführung stattdessen direkt am Eintrag (<b>Erledigt erfassen</b>) und deckt sie den Termin ab, schließt PDH den offenen Auftrag mit. Ist an ihm noch Material reserviert, bleibt er offen. Mit <b>Fälligkeit zum Monatsende</b> rückt der Termin auf den letzten Tag des Monats (z. B. TÜV).</p></div>
+  <div class="hb-howto" id="hb-hoses"><b><i class="ti ti-ripple"></i> So führst du die Schlauchliste einer Maschine</b>
+    <ol class="hb-steps">
+      <li>Maschine öffnen → Reiter <b>Verknüpfungen</b>. Die Liste zeigt je Schlauch Position, Kennung, Material, Einbaudatum, nächste Prüfung, nächsten Wechsel und den Stand.</li>
+      <li><b>Schläuche erfassen</b> aufklappen und oben Intervalle (Vorlage: Sichtprüfung 12, Wechsel 72 Monate; 0 = keine Frist) und die verantwortliche Person wählen.</li>
+      <li>Je Zeile Kennung, Position, Lagerartikel (Nummer oder Name tippen und aus der Liste wählen), Herstell- und Einbaudatum, Charge und die Anschlüsse eintragen; <b>Zeile hinzufügen</b> für weitere, dann <b>Schläuche anlegen</b>.</li>
+      <li>Die Fristen zählen ab dem Einbaudatum, sonst ab dem Herstelldatum, sonst ab heute. Danach kannst du die <b>Etiketten</b> der neuen Schläuche drucken.</li>
+      <li>Nach einem Wechsel: alten Schlauch öffnen → Reiter <b>Verknüpfungen</b> → <b>Nachfolger anlegen</b>. Angaben, Lagerartikel und Fristen werden übernommen, der alte Schlauch wird inaktiv.</li>
+    </ol>
+    <p>Erfassen darf, wer die Infrastruktur an dieser Anlage bearbeiten darf.</p></div>
   <div class="hb-howto"><b><i class="ti ti-plus"></i> So legst du eine Prüfpflicht oder GBU an</b>
     <ol class="hb-steps">
       <li>Anlage öffnen → Reiter <b>Prüfungen &amp; Nachweise</b> → bei Prüfpflichten bzw. Gefährdungsbeurteilungen <b>Hinzufügen</b>.</li>

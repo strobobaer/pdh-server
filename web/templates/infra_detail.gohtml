@@ -554,7 +554,7 @@
 {{end}}
 
 <!-- ── Verknüpfungen ── -->
-<div class="rec-pane" data-pane="links">{{template "record-links-slot" (dict "Module" "infrastructure" "ID" .Node.ID)}}</div>
+<div class="rec-pane" data-pane="links">{{if .Hoses}}{{template "hose-list" (dict "V" .Hoses "NodeID" .Node.ID)}}{{end}}{{template "record-links-slot" (dict "Module" "infrastructure" "ID" .Node.ID)}}</div>
 
 <!-- ── Änderungen ── -->
 <div class="rec-pane" data-pane="history">{{template "record-history-slot" (dict "Module" "infrastructure" "ID" .Node.ID)}}</div>

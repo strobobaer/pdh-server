@@ -53,7 +53,7 @@ func (h *Handler) completionCheckFollowUp(r *http.Request, ob *completionObligat
 	out := map[string]any{"infra_id": ob.InfraID, "infra_name": ob.InfraName, "defects": result == maintenance.CheckDefects}
 	// Gewechselter Schlauch: Nachfolger anbieten, wenn die Person ihn anlegen darf
 	if ob.Replacement && ob.infraType == "hose" && !boardCompleteFrom(r.Context()) && h.hasPermRec(r, "infrastructure.edit", "infrastructure", ob.InfraID) {
-		out["successor_url"] = "/infrastructure/" + ob.InfraID + "/hose-successor"
+		out["successor_url"] = "/infrastructure/" + ob.InfraID + "?tab=links&nachfolger=1"
 	}
 	return out
 }

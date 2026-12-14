@@ -521,6 +521,7 @@ type InfraDetailData struct {
 	ObEditKinds      []obligationKindDef  // Arten, die die Person anlegen und ändern darf
 	Partners         []partnerOption      // Auswahl „Lieferant“ im Pflichtenheft (nur wenn eine Art bearbeitet werden darf)
 	ObligationCount  int                  // sichtbare, nicht ersetzte Einträge (Zähler am Reiter)
+	Hoses            *hoseView            // Schlauchliste im Reiter „Verknüpfungen“ (hoses.go); nil = nicht zeigen
 	OrdersDefault    bool                 // neue Pflicht: „Wartungsauftrag erzeugen“ vorbelegt (nicht bei Maschinen)
 	ObligationDue    int                  // davon überfällig oder im Vorlauf
 	HMIBar           SortBar              // Sortierung „Letzte Zugriffe“ am HMI (Vorlage, das Skript lädt neu)
@@ -600,6 +601,9 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 	data.SetupState = h.setupPlantState(ctx, id)
 	data.Links, data.LinkErr = h.loadAssetLinks(r, id) // Zahl am Reiter „Verknüpfungen“ und Block „Standort und Zugehörigkeit“
 	data.LinkCount = data.Links.Count()
+	if data.Hoses, err = h.loadHoses(r, id, string(node.Type), data.Node.ParentID); err != nil {
+		componentLog("infrastruktur").Warn().Err(err).Msg("schlauchliste")
+	}
 	if data.CanEditInfra { // Block „Standort und Zugehörigkeit“ nur im Fenster Stammdaten
 		data.LinkSupplies = assetLinkSuppliesAllowed(string(node.Type))
 	}
@@ -616,6 +620,14 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	if data.CanEditInfra || data.CanInfraObligations || len(data.ObEditKinds) > 0 { // Verantwortliche (Stammdaten, Prüfpflichten)
 		data.Users = h.userOptions(ctx)
+	}
+	if v := data.Hoses; v != nil {
+		v.Name = data.Node.Name
+		if v.CanAdd {
+			if v.Users = data.Users; v.Users == nil {
+				v.Users = h.userOptions(ctx)
+			}
+		}
 	}
 	if data.CanEditInfra {
 		data.Departments = h.loadDepartments(ctx)
