@@ -5,7 +5,7 @@
 <div class="pdh-testbar" role="region" aria-label="{{t "Testansicht"}}">
   <span class="tb-text"><i class="ti ti-flask" aria-hidden="true"></i> <b>{{t "Testansicht – Buchungen sind echt"}}</b> <span class="tb-name">{{.Name}}</span></span>
   <span class="tb-acts">
-    {{if .Screen}}<a class="tb-btn" href="/">{{t "PDH öffnen"}}</a>{{else}}<a class="tb-btn" href="/terminal/neu">{{t "Zum Terminal"}}</a>{{end}}
+    {{if .Screen}}<form method="post" action="/terminal/test/beenden"><button type="submit" class="tb-btn">{{t "PDH öffnen"}}</button></form>{{else}}<a class="tb-btn" href="/terminal/neu">{{t "Zum Terminal"}}</a>{{end}}
     <form method="post" action="/terminal/test/beenden"><button type="submit" class="tb-btn">{{t "Testansicht beenden"}}</button></form>
   </span>
 </div>

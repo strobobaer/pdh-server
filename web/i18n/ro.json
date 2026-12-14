@@ -3506,6 +3506,8 @@
  "PDH öffnen": "Deschide PDH",
  "Per Direktlink ausprobieren": "Testare prin link direct",
  "QR-Code zum Direktlink": "Cod QR pentru linkul direct",
+ "Testansicht öffnen": "Deschide vizualizarea de test",
+ "Du kommst von einer anderen Seite. Die Testansicht öffnet erst, wenn du es hier bestätigst.": "Vii de pe alt site. Vizualizarea de test se deschide doar după ce confirmi aici.",
  "Testansicht beenden": "Încheie vizualizarea de test",
  "Testansicht – Buchungen sind echt": "Vizualizare de test – înregistrările sunt reale",
  "Testansicht": "Vizualizare de test",

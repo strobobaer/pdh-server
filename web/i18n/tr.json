@@ -3506,6 +3506,8 @@
  "PDH öffnen": "PDH’yi aç",
  "Per Direktlink ausprobieren": "Doğrudan bağlantıyla dene",
  "QR-Code zum Direktlink": "Doğrudan bağlantı için QR kodu",
+ "Testansicht öffnen": "Test görünümünü aç",
+ "Du kommst von einer anderen Seite. Die Testansicht öffnet erst, wenn du es hier bestätigst.": "Başka bir siteden geliyorsunuz. Test görünümü ancak burada onayladıktan sonra açılır.",
  "Testansicht beenden": "Test görünümünü bitir",
  "Testansicht – Buchungen sind echt": "Test görünümü – kayıtlar gerçektir",
  "Testansicht": "Test görünümü",

@@ -119,7 +119,8 @@ func (p terminalPage) TicketsMore() int { return max(0, p.Info.TicketsTotal-len(
 
 func (h *Handler) terminalRoutes(r chi.Router) {
 	r.Post("/terminal/geraet", h.TerminalDeviceLogin) // Geräteanmeldung (terminal_devices.go), ohne Sitzung erreichbar
-	r.Get("/terminal/test/{id}", h.TerminalTestOpen) // Direktlink zum Ausprobieren (terminal_test_view.go)
+	r.Get("/terminal/test/{id}", h.TerminalTestOpen)  // Direktlink zum Ausprobieren (terminal_test_view.go)
+	r.Post("/terminal/test/{id}", h.TerminalTestConfirm)
 	r.Post("/terminal/test/beenden", h.TerminalTestEnd)
 	r.Get("/terminal", h.TerminalSchoner)
 	r.Get("/terminal/info", h.TerminalInfoPage)
@@ -463,8 +464,8 @@ func (h *Handler) TerminalSchoner(w http.ResponseWriter, r *http.Request) {
 	if p, ok := h.terminalGate(w, r, "schoner"); ok {
 		// Schoner = Ruhezustand: laufende Kartensitzung beenden (auch beim globalen Terminal: eine Sitzung aus der
 		// Zeit vor der Umstellung darf nicht weiterlaufen).
-		// In der Testansicht nie: die Sitzung gehört dem Wandgerät.
-		if uid := h.terminalUserID(r); uid != "" && h.db != nil && h.testView(r) == nil {
+		// In der Testansicht nie (terminalOwnID kennt sie nicht): die Sitzung gehört dem Wandgerät.
+		if uid := h.terminalOwnID(r); uid != "" && h.db != nil {
 			if err := h.cardSessionEnd(r.Context(), uid); err != nil {
 				componentLog("terminal").Error().Err(err).Msg("kartensitzung beenden")
 			}

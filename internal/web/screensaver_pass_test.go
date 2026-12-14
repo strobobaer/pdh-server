@@ -635,7 +635,7 @@ var jwtCheckSites = map[string]jwtCheckSite{
 	"internal/web/handler.go:parseSessionToken":                     {1, "Teil 1 und 2"},
 	"internal/web/handler.go:OverrideLogoutWeb":                     {1, "Teil 6"},
 	"internal/web/password_policy.go:pwChangeUser":                  {1, "Teil 7"},
-	"internal/web/terminal_location.go:terminalUserID":              {1, "Teil 6"},
+	"internal/web/terminal_location.go:terminalOwnID":               {1, "Teil 6"},
 	"internal/web/terminal_test_view.go:testViewClaims":            {1, "Teil 8"},
 	"pkg/middleware/middleware.go:Auth":                             {1, "Teil 5"},
 	"internal/web/screensaver_pass.go:parseSaverPass":               {2, "der Ausweis selbst"},

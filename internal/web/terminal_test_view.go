@@ -1,12 +1,15 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"errors"
+	"html"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -106,11 +109,31 @@ func (h *Handler) testViewAllowed(r *http.Request, termID string) (*testView, bo
 	return &testView{TermID: strings.ToLower(termID), TermName: displayUserName(first, last, uname), Person: u}, true
 }
 
-// testView: die Testansicht dieser Anfrage oder nil.
+type testViewMemoKey struct{}
+
+// testViewMemo: die Entscheidung einer Anfrage, ob sie eine Testansicht ist.
+type testViewMemo struct {
+	once sync.Once
+	v    *testView
+}
+
+// testView: die Testansicht dieser Anfrage oder nil. Entschieden wird je Anfrage genau einmal: Wird Recht oder
+// Schalter währenddessen entzogen, antwortet jede spätere Prüfung derselben Anfrage trotzdem gleich. r wird dafür
+// an Ort und Stelle ersetzt (wie terminalFreeMemoAttach).
 func (h *Handler) testView(r *http.Request) *testView {
 	if !testViewPath(r.URL.Path) {
 		return nil
 	}
+	m, ok := r.Context().Value(testViewMemoKey{}).(*testViewMemo)
+	if !ok {
+		m = &testViewMemo{}
+		*r = *r.WithContext(context.WithValue(r.Context(), testViewMemoKey{}, m))
+	}
+	m.once.Do(func() { m.v = h.testViewDecide(r) })
+	return m.v
+}
+
+func (h *Handler) testViewDecide(r *http.Request) *testView {
 	person, term, ok := h.testViewClaims(r)
 	if !ok {
 		return nil
@@ -174,6 +197,9 @@ func (h *Handler) terminalTestCard(r *http.Request, d *UserDetailData, id string
 
 // TerminalTestSwitchWeb: POST /users/{id}/terminal-test (on=1) – ändern darf, wer dort Geräte koppeln darf.
 func (h *Handler) TerminalTestSwitchWeb(w http.ResponseWriter, r *http.Request) {
+	if terminalForeignPost(w, r) {
+		return
+	}
 	ctx := r.Context()
 	id := chi.URLParam(r, "id")
 	u, err := h.users.GetByID(ctx, id)
@@ -211,12 +237,21 @@ func setTestViewCookie(w http.ResponseWriter, r *http.Request, value string, max
 // testViewDenied: ein Text für alle Fälle – unbekannte Kennung und ausgeschalteter Schalter sehen gleich aus.
 const testViewDenied = "Dieses Terminal kann nicht zum Testen geöffnet werden. Der Zugang muss am Terminal eingeschaltet sein, und du brauchst das Recht „Terminal zum Testen öffnen“."
 
-// TerminalTestOpen: GET /terminal/test/{id} – der Direktlink.
+// TerminalTestOpen: GET /terminal/test/{id} – der Direktlink. Kommt der Aufruf von einer fremden Seite, setzt erst
+// ein Knopf auf der eigenen Seite das Cookie (sonst könnte jede Seite jemanden unbemerkt in die Testansicht schicken).
+// QR-Code, Lesezeichen und Rücksprung nach der Anmeldung öffnen direkt.
 func (h *Handler) TerminalTestOpen(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	v, ok := h.testViewAllowed(r, chi.URLParam(r, "id"))
 	if !ok {
 		http.Error(w, testViewDenied, http.StatusForbidden)
+		return
+	}
+	if r.Method == http.MethodGet && foreignSite(r) {
+		lang := h.requestLang(r)
+		w.Header().Set("X-Frame-Options", "DENY")
+		testViewPlainPage(w, http.StatusOK, lang, v.TermName, tr(lang, "Du kommst von einer anderen Seite. Die Testansicht öffnet erst, wenn du es hier bestätigst."),
+			testViewButton("/terminal/test/"+v.TermID, tr(lang, "Testansicht öffnen")))
 		return
 	}
 	token, err := h.testViewSigned(v.Person.ID, v.TermID, testViewTTL)
@@ -230,6 +265,14 @@ func (h *Handler) TerminalTestOpen(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/terminal", http.StatusSeeOther)
 }
 
+// TerminalTestConfirm: POST /terminal/test/{id} – der Knopf der Zwischenseite.
+func (h *Handler) TerminalTestConfirm(w http.ResponseWriter, r *http.Request) {
+	if terminalForeignPost(w, r) {
+		return
+	}
+	h.TerminalTestOpen(w, r)
+}
+
 // TerminalTestEnd: POST /terminal/test/beenden
 func (h *Handler) TerminalTestEnd(w http.ResponseWriter, r *http.Request) {
 	if terminalForeignPost(w, r) {
@@ -238,3 +281,76 @@ func (h *Handler) TerminalTestEnd(w http.ResponseWriter, r *http.Request) {
 	setTestViewCookie(w, r, "", -1)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
+
+// testViewButton: Formular mit einem Knopf für testViewPlainPage.
+func testViewButton(action, label string) string {
+	return `<form method="post" action="` + html.EscapeString(action) + `"><button type="submit">` + html.EscapeString(label) + `</button></form>`
+}
+
+// testViewPlainPage: kleine eigenständige Seite (Zwischenseite des Direktlinks, Ablehnungen in der Testansicht).
+func testViewPlainPage(w http.ResponseWriter, status int, lang, title, text, actions string) {
+	w.Header().Del("Content-Length")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_, _ = w.Write([]byte(`<!DOCTYPE html><html lang="` + html.EscapeString(lang) + `"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">` +
+		`<title>` + html.EscapeString(title) + `</title><style>:root{color-scheme:light dark}body{font-family:system-ui,sans-serif;max-width:32em;margin:3em auto;padding:0 1em;line-height:1.4}` +
+		`form{margin:1em 0}button{min-height:44px;padding:0 1.2em;font:inherit;font-weight:700;cursor:pointer}</style></head><body>` +
+		`<h1>` + html.EscapeString(title) + `</h1><p>` + html.EscapeString(text) + `</p>` + actions + `</body></html>`))
+}
+
+// testViewExit: Jede Ablehnung (403/404) unter „Material buchen“ und Betriebsmittel bietet in der Testansicht
+// „Testansicht beenden“ an – dort gelten die Einschränkungen des Terminals, und die Leiste fehlt auf Fehlerseiten.
+// Liegt außen um die Rechte-Sperre (PermissionGateMiddleware); hier wird auch die Testansicht der Anfrage entschieden.
+func (h *Handler) testViewExit(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if c, err := r.Cookie(testViewCookie); err != nil || c.Value == "" || h.testView(r) == nil ||
+			strings.HasPrefix(r.URL.Path, "/terminal") || strings.HasPrefix(r.URL.Path, "/complete/") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		x := &testExitWriter{ResponseWriter: w, document: r.Header.Get("Sec-Fetch-Dest") == "document"}
+		next.ServeHTTP(x, r)
+		if x.held == 0 {
+			return
+		}
+		lang := h.requestLang(r)
+		testViewPlainPage(w, x.held, lang, tr(lang, "Testansicht"), strings.TrimSpace(x.body.String()),
+			testViewButton("/terminal/test/beenden", tr(lang, "Testansicht beenden"))+
+				`<p><a href="/terminal/neu">`+html.EscapeString(tr(lang, "Zum Terminal"))+`</a></p>`)
+	})
+}
+
+// testExitWriter hält eine 403/404-Antwort zurück. Abfragen der Seite (JSON) gehen unverändert durch – dort steht
+// die Hinweisleiste schon auf der Seite.
+type testExitWriter struct {
+	http.ResponseWriter
+	document, wrote bool
+	held            int
+	body            bytes.Buffer
+}
+
+func (x *testExitWriter) WriteHeader(code int) {
+	if x.wrote {
+		return
+	}
+	x.wrote = true
+	if (code == http.StatusForbidden || code == http.StatusNotFound) &&
+		(x.document || !strings.Contains(x.Header().Get("Content-Type"), "json")) {
+		x.held = code
+		return
+	}
+	x.ResponseWriter.WriteHeader(code)
+}
+
+func (x *testExitWriter) Write(b []byte) (int, error) {
+	if !x.wrote {
+		x.WriteHeader(http.StatusOK)
+	}
+	if x.held != 0 {
+		return x.body.Write(b)
+	}
+	return x.ResponseWriter.Write(b)
+}
+
+func (x *testExitWriter) Unwrap() http.ResponseWriter { return x.ResponseWriter }

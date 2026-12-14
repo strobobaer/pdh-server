@@ -232,6 +232,7 @@ func (h *Handler) TerminalPDHStart(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_ = r.ParseForm()
+		setTestViewCookie(w, r, "", -1) // im PDH gelten die Einschränkungen des Terminals nicht mehr
 		http.Redirect(w, r, pdhHandoffNext(r.PostFormValue("next")), http.StatusSeeOther)
 		return
 	}

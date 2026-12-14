@@ -3506,6 +3506,8 @@
  "PDH öffnen": "Open PDH",
  "Per Direktlink ausprobieren": "Try out via direct link",
  "QR-Code zum Direktlink": "QR code for the direct link",
+ "Testansicht öffnen": "Open test view",
+ "Du kommst von einer anderen Seite. Die Testansicht öffnet erst, wenn du es hier bestätigst.": "You are coming from another site. The test view only opens after you confirm here.",
  "Testansicht beenden": "End test view",
  "Testansicht – Buchungen sind echt": "Test view – bookings are real",
  "Testansicht": "Test view",
