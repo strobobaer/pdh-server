@@ -716,7 +716,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
         reload();
       };
       if(S !== cur){ finishUp(); return; } // Assistent ist schon zu: Ergebnis trotzdem weitergeben
-      if(json.warning || fileErr){ msg('warn', json.warning || fileErr); }
+      if(json.warning || fileErr){ msg('warn', [json.warning, fileErr].filter(Boolean).join(' ')); }
       else { msg('ok', json.message); }
       // Erfolg kurz stehen lassen – mit „Nächster Termin“ etwas laenger zum Lesen
       setTimeout(finishUp, json.warning || fileErr ? 3500 : (json.closed && /\d\d\.\d\d\.\d{4}/.test(json.message || '') ? 2500 : 900));

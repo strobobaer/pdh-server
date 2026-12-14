@@ -156,6 +156,21 @@ func TestHoseCaptureAndSuccessor(t *testing.T) {
 	}
 
 	f := url.Values{"token": {uuid.NewString()}, "name": {"HL-1b"}, "installed": {"2026-12-01"}, "made": {""}, "charge": {"NEU"}}
+	// inzwischen umgehängt (zwischen Lesen und Sperre): abgelehnt, nichts geändert
+	other := env.asset("HL-Andere", "device", "", "")
+	infraBeforeCreateWrite = func() {
+		_, _ = env.pool.Exec(ctx, `UPDATE infrastructure SET parent_id = $2::uuid WHERE id = $1::uuid`, old, other)
+	}
+	loc = post("/infrastructure/"+old+"/hose-successor", f)
+	infraBeforeCreateWrite = nil
+	if !strings.Contains(loc, "err=") || count(`SELECT count(*) FROM infrastructure WHERE id = $1::uuid AND active`, old) != 1 ||
+		count(`SELECT count(*) FROM infrastructure WHERE name = 'HL-1b' AND parent_id IN ($1::uuid, $2::uuid)`, machine, other) != 0 {
+		t.Fatalf("umgehängter Schlauch: %s", loc)
+	}
+	if _, err := env.pool.Exec(ctx, `UPDATE infrastructure SET parent_id = $2::uuid WHERE id = $1::uuid`, old, machine); err != nil {
+		t.Fatal(err)
+	}
+	f.Set("token", uuid.NewString())
 	loc = post("/infrastructure/"+old+"/hose-successor", f)
 	if !strings.Contains(loc, "msg=") {
 		t.Fatalf("Nachfolger: %s", loc)

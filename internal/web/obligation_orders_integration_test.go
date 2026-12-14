@@ -164,6 +164,45 @@ func TestObligationOrderCompleteRecordsProof(t *testing.T) {
 	}
 }
 
+// Ein nachgetragener alter Nachweis einer einmaligen Pflicht lässt den Auftrag stehen; ein
+// Nachweis, der den Termin nicht vorschiebt, auch (Sommertermin, im Winter geprüft).
+func TestObligationOrderKeptByOldProof(t *testing.T) {
+	e := newOOEnv(t)
+	infra := e.infra("OOE-Anlage", "", "")
+	uid := e.user("ooe", "viewer", false)
+	e.grant(uid, "infrastructure.view", "", true)
+	e.grant(uid, "infrastructure.obligations", "", true)
+	e.warm()
+	e.cleanupObligations(infra)
+	e.cleanupOrders(infra)
+	once := e.due(infra, "inspection", "OOE-einmal", uid, true)
+	e.exec(`UPDATE infra_obligations SET interval_months = 0 WHERE id = $1::uuid`, once)
+	summer := e.due(infra, "inspection", "OOE-sommer", uid, true)
+	e.generate()
+
+	em, _ := e.post(uid, "/infrastructure/"+infra+"/obligations/"+once+"/done",
+		url.Values{"done_on": {time.Now().AddDate(-1, 0, 0).Format("2006-01-02")}})
+	if em != "" {
+		t.Fatalf("erledigen: %s", em)
+	}
+	if n := e.count(`SELECT count(*) FROM maintenance_tasks WHERE obligation_id = $1::uuid AND status = 'open'`, once); n != 1 {
+		t.Errorf("alter Nachweis hat den Auftrag geschlossen")
+	}
+
+	e.exec(`UPDATE infra_obligations SET next_due = DATE '2027-06-15' WHERE id = $1::uuid`, summer)
+	e.exec(`UPDATE maintenance_tasks SET due_date = $2 WHERE obligation_id = $1::uuid`, summer,
+		time.Date(2027, 6, 15, 0, 0, 0, 0, time.Local))
+	logID := e.id(`INSERT INTO infra_obligation_log (obligation_id, done_on, result) VALUES ($1::uuid, CURRENT_DATE, 'ok') RETURNING id::text`, summer)
+	tx, err := e.pool.Begin(e.ctx)
+	e.must(err)
+	defer tx.Rollback(e.ctx)
+	task, _, err := closeObligationOrder(e.ctx, tx, summer, logID)
+	e.must(err)
+	if task != "" {
+		t.Errorf("Auftrag zum selben Termin geschlossen")
+	}
+}
+
 func TestObligationOrderClosedByDirectDone(t *testing.T) {
 	e := newOOEnv(t)
 	infra := e.infra("OOD-Anlage", "", "")

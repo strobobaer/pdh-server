@@ -506,11 +506,16 @@ func (h *Handler) createHoseSuccessor(r *http.Request, oldID, token string, x ho
 		return "", errHoseAlreadySaved
 	}
 	var active bool
-	var oldName, location, description string
+	var oldName, location, description, parentNow string
 	var manufacturer, costCenter *string
-	if err := tx.QueryRow(ctx, `SELECT active, name, COALESCE(location, ''), COALESCE(description, ''), manufacturer_id::text, cost_center_id::text
-		FROM infrastructure WHERE id = $1::uuid FOR UPDATE`, oldID).Scan(&active, &oldName, &location, &description, &manufacturer, &costCenter); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT active, name, COALESCE(location, ''), COALESCE(description, ''), manufacturer_id::text, cost_center_id::text,
+			COALESCE(parent_id::text, '')
+		FROM infrastructure WHERE id = $1::uuid FOR UPDATE`, oldID).Scan(&active, &oldName, &location, &description, &manufacturer, &costCenter, &parentNow); err != nil {
 		return "", err
+	}
+	// die Rechteprüfung galt der vorher gelesenen Maschine
+	if parentNow != parent {
+		return "", errors.New("Der Schlauch wurde inzwischen umgehängt – bitte die Seite neu laden")
 	}
 	if !active {
 		return "", errors.New("Der Schlauch ist schon außer Betrieb")

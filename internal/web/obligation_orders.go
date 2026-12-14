@@ -130,23 +130,30 @@ func (h *Handler) notifyObligationOrder(ctx context.Context, infraID, responsibl
 
 // closeObligationOrder: nach einem direkten „Erledigt“ den offenen Auftrag der Pflicht schließen
 // (in der Transaktion des Nachweises). Nur, wenn der Nachweis den Termin des Auftrags abdeckt –
-// ein nachgetragener alter Nachweis lässt ihn stehen.
+// ein nachgetragener alter Nachweis lässt ihn stehen. Ohne nächste Fälligkeit (einmalig) zählt
+// eine Durchführung ab dem Tag, an dem der Auftrag entstanden ist.
 func closeObligationOrder(ctx context.Context, tx pgx.Tx, oid, logID string) (taskID string, blocked bool, err error) {
-	var covered bool
-	err = tx.QueryRow(ctx, `SELECT o.next_due IS NULL OR o.next_due > (t.due_date AT TIME ZONE 'UTC' + make_interval(secs => $2))::date
-		FROM infra_obligations o JOIN maintenance_tasks t ON t.obligation_id = o.id AND t.status IN ('open', 'in_progress', 'pending')
-		WHERE o.id = $1::uuid`, oid, localOffsetSeconds()).Scan(&covered)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !covered) {
+	var next, created *time.Time
+	var done, due time.Time
+	err = tx.QueryRow(ctx, `SELECT o.next_due, l.done_on, t.due_date, t.upcoming_from
+		FROM infra_obligations o
+		JOIN maintenance_tasks t ON t.obligation_id = o.id AND t.status IN ('open', 'in_progress', 'pending')
+		JOIN infra_obligation_log l ON l.id = $2::uuid AND l.obligation_id = o.id
+		WHERE o.id = $1::uuid`, oid, logID).Scan(&next, &done, &due, &created)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return "", false, nil
 	}
 	if err != nil {
 		return "", false, err
 	}
+	// Kalendertage vergleichen: der Termin ist ein Zeitpunkt, sein Ortstag zählt (Sommerzeit)
+	day := func(t time.Time) string { return t.Format("2006-01-02") }
+	covered := next != nil && day(*next) > day(due.In(time.Local))
+	if next == nil {
+		covered = created == nil || day(done) >= day(*created)
+	}
+	if !covered {
+		return "", false, nil
+	}
 	return maintenance.CloseObligationTaskTx(ctx, tx, oid, logID)
-}
-
-// localOffsetSeconds: Abstand der Ortszeit zu UTC (für den Ortstag eines timestamptz in SQL).
-func localOffsetSeconds() int {
-	_, off := time.Now().Zone()
-	return off
 }
