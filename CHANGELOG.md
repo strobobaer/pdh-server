@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.173] – 2026-12-14
+
+### Neu
+- Ein Anlagenterminal lässt sich per Direktlink oder QR-Code mit der eigenen Anmeldung im Browser ausprobieren (Testansicht). Der Zugang wird je Terminal auf der Benutzerseite eingeschaltet; Buchungen sind echt.
+- Neues Recht „Terminal zum Testen öffnen“, zunächst bei allen Rollen.
+
 ## [0.82.172] – 2026-12-13
 
 ### Neu

@@ -3502,5 +3502,14 @@
  "läuft ab am %s": "runs out on %s",
  "Zeitarbeitskraft": "Temp worker",
  "Schlanker Stamm ohne E-Mail für Kräfte aus einer Zeitarbeitsfirma": "Slim record without e-mail for staff from a temp agency",
- "Konten ohne E-Mail-Adresse (z. B. Zeitarbeit) haben keinen Link: Bitte einen Administrator bitten, ein neues Kennwort zu vergeben.": "Accounts without an e-mail address (e.g. temp workers) get no link: please ask an administrator to set a new password."
+ "Konten ohne E-Mail-Adresse (z. B. Zeitarbeit) haben keinen Link: Bitte einen Administrator bitten, ein neues Kennwort zu vergeben.": "Accounts without an e-mail address (e.g. temp workers) get no link: please ask an administrator to set a new password.",
+ "PDH öffnen": "Open PDH",
+ "Per Direktlink ausprobieren": "Try out via direct link",
+ "QR-Code zum Direktlink": "QR code for the direct link",
+ "Testansicht beenden": "End test view",
+ "Testansicht – Buchungen sind echt": "Test view – bookings are real",
+ "Testansicht": "Test view",
+ "Testzugriff": "Test access",
+ "Wer das Recht „Terminal zum Testen öffnen“ hat, kann dieses Terminal mit der eigenen Anmeldung im Browser bedienen. Buchungen sind echt.": "Anyone with the right “Open terminal for testing” can use this terminal in the browser with their own sign-in. Bookings are real.",
+ "Zum Terminal": "To the terminal"
 }
