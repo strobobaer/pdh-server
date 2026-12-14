@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -462,5 +463,38 @@ func TestStocktakeDocumentKeepsNamesOfClose(t *testing.T) {
 	rename(" SPÄTER")
 	if got := lines(load(true)); got != lines(atReversal) {
 		t.Errorf("Nachtrag nach dem Umbenennen:\n%s\nerwartet\n%s", got, lines(atReversal))
+	}
+}
+
+// Ohne Protokoll entsteht kein Storno-Nachtrag (er stünde dauerhaft mit „kein Protokoll“ da);
+// der Nachlauf legt beide an.
+func TestStocktakeReversalWaitsForProtocol(t *testing.T) {
+	x := newSTDocs(t)
+	root := x.node("IW-Halle ", "lagerort", "", x.dA)
+	p1 := x.part("IW-P1 ", "")
+	x.stock(p1, root, 5)
+	boss := x.person("iwbo", "inventory.book", "inventory.correct", "inventory.storno", "inventory.admin", "inventory.view")
+	x.warm()
+	path := x.createDocs(boss, root)
+	sid := strings.TrimPrefix(path, "/inventory/stocktake/")
+	item := x.rowOf(x.page(boss, path, 200), p1)
+	x.json("zählen", boss, path+"/counts", stItems(stocktakeCount{ID: item, Seen: p1, Qty: "3"}), 200)
+	x.h.stocktakeProtocol = func(ctx context.Context, tx pgx.Tx, id, kind string) error {
+		if kind == stocktakeDocProtocol {
+			return errors.New("kein Platz")
+		}
+		return x.h.storeStocktakeDocument(ctx, tx, id, kind)
+	}
+	x.json("buchen", boss, path+"/book", map[string]any{"reason": "Zähler ist schon gegangen"}, 200)
+	if w := x.do(boss, "POST", path+"/reverse", url.Values{"reason": {"Zum Prüfen wieder zurück"}}, nil); w.Code != http.StatusSeeOther {
+		t.Fatalf("stornieren: HTTP %d %s", w.Code, w.Body.String())
+	}
+	if got := x.docs(sid); got != "" {
+		t.Fatalf("ohne Protokoll angelegt: %q", got)
+	}
+	x.h.stocktakeProtocol = x.h.storeStocktakeDocument
+	x.h.ensureStocktakeProtocol(context.Background(), sid, stocktakeDocReversal) //nolint:errcheck
+	if got := x.docs(sid); got != "stocktake_protocol,stocktake_reversal" {
+		t.Errorf("nach dem Nachholen: %q", got)
 	}
 }

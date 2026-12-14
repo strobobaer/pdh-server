@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -87,10 +88,24 @@ const missingStocktakeDocs = `
 
 // ensureStocktakeProtocol erzeugt das Dokument, falls es fehlt – auch gleichzeitige Aufrufe
 // (direkt nach dem Buchen und im Nachlauf) legen es nur einmal an; löschen ließe sich ein
-// doppeltes nicht. made: in diesem Aufruf erzeugt.
+// doppeltes nicht. Der Storno-Nachtrag nennt das Protokoll mit Prüfsumme: erst dieses, sonst kein
+// Nachtrag. made: in diesem Aufruf erzeugt.
 func (h *Handler) ensureStocktakeProtocol(ctx context.Context, sessionID, docKind string) (made bool, err error) {
 	if h.stocktakeProtocol == nil {
 		return false, nil
+	}
+	if docKind == stocktakeDocReversal {
+		// Inventuren von vor der Festschreibung bekommen ihr Protokoll nur auf Knopfdruck
+		var legacy bool
+		if err := h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM inventory_session_events
+			WHERE session_id = $1::uuid AND kind IN ('booked', 'cancelled') AND details ? 'legacy')`, sessionID).Scan(&legacy); err != nil {
+			return false, err
+		}
+		if !legacy {
+			if _, err := h.ensureStocktakeProtocol(ctx, sessionID, stocktakeDocProtocol); err != nil {
+				return false, fmt.Errorf("protokoll zum nachtrag: %w", err)
+			}
+		}
 	}
 	tx, err := h.db.Begin(ctx)
 	if err != nil {

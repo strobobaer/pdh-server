@@ -400,6 +400,9 @@ func (h *Handler) storeStocktakeDocument(ctx context.Context, tx pgx.Tx, session
 			WHERE ref_type = $1 AND ref_id = $2::uuid AND doc_kind = $3`, refStocktake, sessionID, stocktakeDocProtocol).Scan(&file, &sum)
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
+			if !meta.Legacy { // der Nachtrag ließe sich nicht mehr ändern
+				return errors.New("das Protokoll fehlt noch")
+			}
 			d.Original = "kein Protokoll vorhanden"
 		case err != nil:
 			return err
