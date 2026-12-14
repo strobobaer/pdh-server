@@ -140,6 +140,7 @@ type BaseData struct {
 	CanESPPDH              bool         // Import → ESPPDH: Navigation und Verweis auf der Import-Seite (esppdh.view / esppdh.edit, esppdh.go)
 	IsBroker               bool         // Broker fuer mind. eine Vorgangsart: Nav-Link "Zuweisung"
 	TerminalInfraID        string       // Standort des Terminals: Infra-Picker klappt bis hierhin auf
+	TestTerminal           string       // Testansicht eines Terminals: dessen Name (Hinweisleiste), sonst leer
 	Look                   Appearance   // Farbschema, Schrift und Groesse dieses Benutzers
 	FeedRowsOwn            int          // eigene Zeilenzahl im Lesebereich (0 = wie die Firma)
 	RibbonText             bool         // Menüband mit Text unter den Symbolen (ribbon_text.go)
@@ -1319,6 +1320,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/users/{id}/qualifications", h.UserQualificationSaveWeb)
 	r.Post("/users/{id}/groups", h.UserGroupsSaveWeb)
 	r.Post("/users/{id}/terminal-code", h.TerminalPairCodeWeb)
+	r.Post("/users/{id}/terminal-test", h.TerminalTestSwitchWeb) // Testzugriff per Direktlink
 	r.Get("/app/requests/{id}", h.AppRequestPage)
 	r.Post("/app/requests/{id}/approve", h.AppRequestApproveWeb)
 	r.Post("/app/requests/{id}/reject", h.AppRequestRejectWeb)
@@ -1975,6 +1977,7 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		CanEnergy:              h.rbac.HasPermissionForUser(u.ID, string(u.Role), permEnergyView) || h.rbac.HasPermissionForUser(u.ID, string(u.Role), permEnergyEdit),
 		CanESPPDH:              h.rbac.HasPermissionForUser(u.ID, string(u.Role), permESPView) || h.rbac.HasPermissionForUser(u.ID, string(u.Role), permESPEdit),
 		TerminalInfraID:        h.terminalInfraID(r),
+		TestTerminal:           h.testViewName(r),
 		CanBackup:              h.rbac.HasPermissionForUser(u.ID, string(u.Role), "system.backup"),
 		CanPrinters:            h.rbac.HasPermissionForUser(u.ID, string(u.Role), "printers.manage"),
 		CanKioskTerminals:      h.canManageKiosk(r),
@@ -3311,8 +3314,8 @@ func (h *Handler) authMiddleware(next http.Handler) http.Handler {
 				http.Redirect(w, r, "/e/"+id, http.StatusFound)
 				return
 			}
-			// … sonst erst anmelden, dann zurueck auf die Infoseite
-			if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/a/") {
+			// … sonst erst anmelden, dann zurueck auf die Infoseite bzw. zum Terminal (Direktlink zum Ausprobieren)
+			if r.Method == http.MethodGet && (strings.HasPrefix(r.URL.Path, "/a/") || strings.HasPrefix(r.URL.Path, "/terminal/test/")) {
 				http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound)
 				return
 			}

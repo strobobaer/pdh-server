@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.173] – 2026-12-14
+## [0.82.174] – 2026-12-14
 
 ### Neu
 - Jede Inventur bekommt eine fortlaufende Nummer je Geschäftsjahr (z. B. INV-2026-0007), und die Seite „Inventur“ listet alle offenen, gebuchten, abgebrochenen und stornierten Inventuren mit Filtern, Wert der Differenzen und Export.
@@ -44,6 +44,12 @@ im Kapitel „Versionen & Updates“ an.
 - Stornieren darf nur, wer das neue Recht „Lager: Buchungen und Inventuren stornieren“ hat; beim Update bekommen es nur Administratoren und Lager-Bereichsadministratoren.
 - Neue Rechte „Rechtsquellen: ansehen“, „anlegen und bearbeiten“ und „endgültig löschen“, verteilt wie die Rechte der Managementsysteme.
 - Die Datenbank selbst lehnt Änderungen an festgeschriebenen Lagerdaten ab, auch von anderen Programmen.
+
+## [0.82.173] – 2026-12-14
+
+### Neu
+- Ein Anlagenterminal lässt sich per Direktlink oder QR-Code mit der eigenen Anmeldung im Browser ausprobieren (Testansicht). Der Zugang wird je Terminal auf der Benutzerseite eingeschaltet; Buchungen sind echt.
+- Neues Recht „Terminal zum Testen öffnen“, zunächst bei allen Rollen.
 
 ## [0.82.172] – 2026-12-13
 

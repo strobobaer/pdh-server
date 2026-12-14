@@ -752,6 +752,10 @@ var gateRules = []gateRule{
 // eingehängt (main.go): alle Schreib-Routen aus gateRules brauchen ihr Recht –
 // für einen Datensatz in seiner Abteilung (Rechte auf Abteilungsebene).
 func (h *Handler) PermissionGateMiddleware(next http.Handler) http.Handler {
+	return h.testViewExit(h.permissionGate(next))
+}
+
+func (h *Handler) permissionGate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions || h.rbac == nil {
 			next.ServeHTTP(w, r)

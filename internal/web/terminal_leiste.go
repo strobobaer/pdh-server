@@ -58,7 +58,7 @@ func (h *Handler) terminalLeisteFill(r *http.Request, p *terminalPage, uid strin
 	if err != nil {
 		componentLog("terminal").Error().Err(err).Msg("kartensitzung lesen")
 	}
-	device := h.terminalDeviceSession(r)
+	device := h.terminalScreen(r)
 	b := leisteView{Modus: act.Modus, Notice: vorgNotices[r.URL.Query().Get("n")]}
 	if act.Card != nil {
 		b.LoggedIn, b.Person = true, strings.TrimSpace(act.Card.FirstName+" "+act.Card.LastName)

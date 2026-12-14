@@ -2869,6 +2869,13 @@ selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
     `.btn`, Fokus bleibt beim Neuzeichnen (`swap`), „Heute“ nach dem Serverabstand beim Laden. Offen:
     Merge, Testverbund, Browserprüfung am Testverbund, echtes Handy; feste deutsche Texte im
     Anlagen-Picker selbst (Platzhalter, „Lade Baum...“) sind Bestand.
+88. **0.82.173 Terminal-Testzugriff per Direktlink** (Anwender 14.12.2026: „jeder User“, echte
+    Buchungen an einer Testanlage, keine Ortsprüfung; Entwurf
+    `docs/superpowers/specs/2026-12-14-terminal-testzugriff-design.md`, Migration 285, Recht
+    `terminal.test`): Seite `/terminal/test/{id}` samt Karte „Testzugriff“ (Link und QR) am
+    Terminal-Benutzer, Hinweisleiste auf allen Terminalseiten. Auf `main` (14.12.2026).
+    Offen: Browserprüfung am Testverbund, 10.10.0.202 (Anwender, mit Sicherung).
+
 ## Sprache
 
 Antworten, Handbuch, Änderungsprotokoll, Commit-Nachrichten und

@@ -58,10 +58,26 @@ func (h *Handler) bmTerminalActor(r *http.Request) (string, bool) {
 	return u.ID, true
 }
 
-// bmIsTerminal: ein Systembenutzer (Terminal) – dort gibt es nur Ausgabe, Rückgabe und Bestellung.
-func bmIsTerminal(r *http.Request) bool {
-	u := getUser(r)
-	return u != nil && u.IsSystemUser
+// bmTerminalUID: das Terminal, an dem gebucht wird (Systembenutzer oder Testansicht), sonst "".
+func (h *Handler) bmTerminalUID(r *http.Request) string {
+	if u := getUser(r); u != nil && u.IsSystemUser {
+		return u.ID
+	}
+	if v := h.testView(r); v != nil {
+		return v.TermID
+	}
+	return ""
+}
+
+// bmIsTerminal: Terminal (oder seine Testansicht) – dort gibt es nur Ausgabe, Rückgabe und Bestellung.
+func (h *Handler) bmIsTerminal(r *http.Request) bool {
+	return h.bmTerminalUID(r) != ""
+}
+
+// bmTerminalOpen: Schalter „Betriebsmittel-Lager“ an und ein Terminal-Lager zugeordnet.
+func (h *Handler) bmTerminalOpen(ctx context.Context, uid string) bool {
+	set, _, err := h.terminalFunctions(ctx, uid)
+	return err == nil && set["bm"].Enabled && h.bmTerminalNode(ctx, uid) != ""
 }
 
 type bmStoreRow struct {
@@ -82,7 +98,7 @@ type bmTerminalRow struct {
 // bmExtraTabs: zusätzliche Reiter und ob sie allein den Zugang zur Seite erlauben.
 func (h *Handler) bmExtraTabs(r *http.Request) ([]bmTab, bool) {
 	var t []bmTab
-	if bmIsTerminal(r) {
+	if h.bmIsTerminal(r) {
 		return t, false
 	}
 	if h.hasPerm(r, "bm.admin") {
@@ -244,7 +260,7 @@ func (h *Handler) bmAdminForm(w http.ResponseWriter, r *http.Request) (node stri
 		return "", false
 	}
 	node = strings.ToLower(strings.TrimSpace(r.FormValue("node")))
-	if bmIsTerminal(r) || !isUUIDString(node) || !h.hasPermRec(r, "bm.admin", "storage", node) {
+	if h.bmIsTerminal(r) || !isUUIDString(node) || !h.hasPermRec(r, "bm.admin", "storage", node) {
 		http.Error(w, "Keine Berechtigung.", http.StatusForbidden)
 		return "", false
 	}
@@ -489,7 +505,7 @@ func (h *Handler) BMTerminalWeb(w http.ResponseWriter, r *http.Request) {
 	lang := h.requestLang(r)
 	user := strings.ToLower(strings.TrimSpace(r.FormValue("user")))
 	node := strings.ToLower(strings.TrimSpace(r.FormValue("node")))
-	if bmIsTerminal(r) || !isUUIDString(user) || (node != "" && !isUUIDString(node)) || !h.hasPerm(r, "bm.admin") || !h.bmMayAdminTerminal(r, user) {
+	if h.bmIsTerminal(r) || !isUUIDString(user) || (node != "" && !isUUIDString(node)) || !h.hasPerm(r, "bm.admin") || !h.bmMayAdminTerminal(r, user) {
 		http.Error(w, "Keine Berechtigung.", http.StatusForbidden)
 		return
 	}
@@ -552,6 +568,12 @@ func bmAssignTerminal(ctx context.Context, tx pgx.Tx, user, node string) error {
 // bmTerminalCardPerson: am Terminal mit Kartensitzung die Person mit der Karte (der Empfänger steht dann fest),
 // sonst "".
 func (h *Handler) bmTerminalCardPerson(r *http.Request) string {
+	if v := h.testView(r); v != nil { // Testansicht: die angemeldete Person ist die Karteninhaberin
+		if h.bmTerminalOpen(r.Context(), v.TermID) {
+			return v.Person.ID
+		}
+		return ""
+	}
 	u := getUser(r)
 	if u == nil || !u.IsSystemUser {
 		return ""
@@ -570,7 +592,7 @@ func (h *Handler) BMPersonWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Ungültige Eingabe.", http.StatusBadRequest)
 		return
 	}
-	if _, ok := h.bmActor(r); !ok || (!bmIsTerminal(r) && !h.hasPerm(r, "bm.issue") && !h.hasPerm(r, "bm.order")) || h.bmTerminalCardPerson(r) != "" {
+	if _, ok := h.bmActor(r); !ok || (!h.bmIsTerminal(r) && !h.hasPerm(r, "bm.issue") && !h.hasPerm(r, "bm.order")) || h.bmTerminalCardPerson(r) != "" {
 		http.Error(w, "Keine Berechtigung.", http.StatusForbidden)
 		return
 	}
