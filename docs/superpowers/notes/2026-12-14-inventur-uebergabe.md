@@ -8,7 +8,7 @@ Inventur so festschreiben, dass sie als Nachweis taugt. Reihenfolge des Anwender
 - Entwurf (bindend): `docs/superpowers/specs/2026-12-09-inventur-nachweis-design.md`, Entscheidungen in Abschnitt 9a
 - Plan: `docs/superpowers/plans/2026-12-09-inventur-nachweis.md` (9 Aufgaben)
 
-## Stand (14.12.2026, Aufgabe 5 fertig)
+## Stand (14.12.2026, Aufgabe 6 fertig)
 - Arbeitsordner `D:/pdh-inventur`, Branch `feature/inventur-nachweis`, lokal, nicht gepusht.
 - Aufgaben 1–4 fertig, `origin/main` 0.82.172 eingemergt, Migration `282_inventur_nachweis`
   (bei Aufgabe 4 geändert). Die Rechtsquellen (Aufgabe 8) bekommen 283.
@@ -21,25 +21,34 @@ Inventur so festschreiben, dass sie als Nachweis taugt. Reihenfolge des Anwender
 - Aufgabe 5 fertig: Wiederherstellung (`restore_ledger.go`), Tagessiegel (`internal/core/ledger`,
   Lauf 02:40 und nach dem Start), Nachlauf Protokolle (`ledger_jobs.go`). 282 hat neue Indizes –
   Labor-Datenbank jetzt `pdh_test_inv282c`.
+- Aufgabe 6 fertig: Zählliste, Protokoll, Storno-Nachtrag und Scan-Upload
+  (`internal/web/stocktake_pdf.go`, `stocktake_docs.go`; Abschnitt „Nachweis“ auf der Seite der
+  Zählliste, Menüband-Gruppe „Drucken“). PDF mit fpdf und den Go-Schriften aus `golang.org/x/image`
+  (ș, ğ, Kyrillisch), keine neue Abhängigkeit. Dateien unter `uploads/stocktake` (unter `/uploads`
+  gesperrt, nicht nach Nextcloud). Keine Migration, kein neues Recht. Die im PDF gedruckte Prüfsumme
+  geht über die Protokolldaten (eine Datei kann ihre eigene nicht enthalten); die der Datei steht am
+  Anhang und wird beim Ansehen geprüft. PDF nur deutsch.
+- Entscheidungen dabei, noch vom Anwender zu bestätigen: Protokoll einer Altinventur nachträglich
+  erstellt, wer sie hätte buchen dürfen (`inventory.book` an allen Orten, `inventory.correct`);
+  Scan hochladen mit `inventory.book` an allen Orten, in jedem Stand der Inventur.
 - Noch nicht gemacht: unabhängige Prüfung (Codex und Gegenprüfer), nichts im Browser angesehen.
 
 ## Offen
-- Aufgabe 6: `Handler.stocktakeProtocol` setzen (Anhang in der übergebenen Transaktion, `sha256`
-  gleich beim Anlegen) und nach Buchen, Abbrechen und Storno `ensureStocktakeProtocol` aufrufen.
+- Wer nur `inventory.audit` hat, darf die Unterlagen über ihre Adresse ansehen, erreicht die Seite
+  der Inventur aber noch nicht (FE-27) – mit Aufgabe 7 lösen.
 - Aufgabe 7: Seite „Lagerbuch prüfen“ auf `ledger.Verify` (abweichende und fehlende Tage, Lücke
   nach Wiederherstellung).
-- Aufgaben 6–9 (PDF, Seiten, Rechtsquellen und Handbuch,
-  Schlussprüfung).
+- Aufgaben 7–9 (Seiten, Rechtsquellen und Handbuch, Schlussprüfung).
 - **Aufgabe 7 mit Storno-Knopf** an den Lagerbewegungen (heute nur die Route, Anwender erreicht
   das Storno nicht).
-- Aufgabe 8: Handbuch zu Sonderrecht, Betriebsmittel-Storno, Berichtigen; altes Inventur-Fenster
+- Aufgabe 8: Handbuch zu Zählliste, Protokoll, Nachtrag und Scan; Sonderrecht, Betriebsmittel-Storno, Berichtigen; altes Inventur-Fenster
   ist entfallen. Nach dem Berichtigen zeigen die Lagerbewegungen weiter die alte Person/Anlage.
 - Eigene Pakete danach (Wünsche 14.12.): Betriebsmittel mit Rückgabedatum; Reiter „Ersatzteile“
   mit Stückliste am Anlagenstamm (Einzelheiten im Gedächtnis `bm-rueckgabedatum`,
   `anlagen-stueckliste`).
 
 ## Nächster Schritt
-Aufgabe 6 (PDF).
+Aufgabe 7 (Seiten), darin der Storno-Knopf an den Lagerbewegungen.
 
 ## Regeln
 - Sparbetrieb (09.12.): ein Bauender, Prüfung mit Codex und einem günstigen Gegenprüfer.
