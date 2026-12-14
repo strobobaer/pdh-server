@@ -207,6 +207,11 @@ liegen daneben.
 | Atkinson Hyperlegible | SIL Open Font License 1.1 | `web/static/vendor/fonts/OFL-atkinson.txt` | <https://github.com/google/fonts/tree/main/ofl/atkinsonhyperlegible> (Google Fonts, v12) |
 | Source Sans 3 | SIL Open Font License 1.1 | `web/static/vendor/fonts/OFL-source-sans.txt` | <https://github.com/google/fonts/tree/main/ofl/sourcesans3> (Google Fonts, v20) |
 
+Die PDF der Inventur (Zählliste, Protokoll, Storno-Nachtrag) betten die **Go-Schriften**
+(Go Regular, Go Bold; Bigelow & Holmes) als Teilmenge ein. Sie stecken im Modul `golang.org/x/image`
+(`font/gofont`) und stehen unter derselben BSD-3-Clause-Lizenz wie Go; der Lizenzhinweis steht
+in den Dateien des Moduls.
+
 ## 5. Programme, die PDH nicht mitliefert
 
 - **ESPHome** (Version laut `scripts/esphome.version`): PDH installiert es bei
