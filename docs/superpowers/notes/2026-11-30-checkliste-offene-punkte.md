@@ -439,3 +439,17 @@ Buchung“ 4–8 (**Frage 8**).
 10. **Nachtragsfrist** für vor 0.82.102 erledigte Vorgänge: streichen (Vorschlag)?
 11. **Content-Security-Policy** (für die Dienste, AGENTS.md Punkt 13): Teil von 0.90.0 oder danach
     (Vorschlag: danach)?
+
+## Entscheidungen des Anwenders vom 14.12.2026 zum Paketschnitt
+
+1. Betriebsmittel: keine neuen Bereiche in der linken Leiste; Fuhrpark, Gebäude und Prüfpflichtiges bekommen **unter Infrastruktur je einen eigenen Baum** (Wortlaut: „unter Infrastruktur je ein eigener Baum“). Ersetzt die drei Bereiche aus dem Betriebsmittel-Entwurf (Festlegung 10).
+2. Bestellungen/Hersteller: Baum nach Lieferanten, darunter Bestellungen und Rahmenverträge.
+3. IT: Baum nach Standort, Netzplan später.
+4. Rechtskataster: erst Inventur mergen; bearbeiten darf, wer Prüfpflichten pflegt.
+5. Übersichtsseiten zuerst: Vorgänge, Anlagen, Material.
+6. Stammdaten: zuerst Hersteller nur aus der Partnerliste, dann Pflegeseite für Auswahlwerte.
+7. Abschluss: eine Version lang neuer Rahmen als Vorgabe mit Schalter, dann klassisch entfernen.
+8. „Vorlagen und Buchung“ 4–8 erst nach 0.90.0.
+9. Fuhrpark Teil 2–4 parallel.
+10. Nachtragsfrist Archiv: offen (Rückfrage; durch Zeitablauf vermutlich gegenstandslos).
+11. Content-Security-Policy erst nach 0.90.0.
