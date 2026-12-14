@@ -431,24 +431,19 @@ func bookTx(ctx context.Context, tx pgx.Tx, m *StockMovement) error {
 		return errOneSidedTransfer
 	}
 	// Bestandsneutrale Arten (Verbrauch einer Reservierung, Zählung ohne Abweichung) ändern keinen
-	// Bestand: ohne Zeilensperren, sie dürfen auch während einer Inventur und an gesperrten Teilen
-	// laufen (FE-18, FE-30).
+	// Bestand; sie dürfen auch während einer Inventur und an gesperrten Teilen laufen (FE-18, FE-30).
+	// Die Zeilensperren nehmen sie trotzdem: Ihr Bestand vorher/nachher ist ein Nachweis und darf
+	// keine gleichzeitige Buchung verpassen.
 	neutral := m.Type == MovementConsume || m.Type == MovementCount
 	// Erst das Teil, dann den Lagerplatz sperren – überall in dieser Reihenfolge (keine
 	// Verklemmung mit Mehrfachbuchungen; die Gesamtmenge stock_qty sieht dann alle Buchungen
 	// anderer Transaktionen auf dieses Teil). Der Lagerplatz würde sonst bei zwei gleichzeitigen
 	// Buchungen vom selben Altbestand ausgehen.
-	if !neutral {
-		if err := lockPart(ctx, tx, m.PartID); err != nil {
-			return err
-		}
-	}
-	lock := " FOR UPDATE"
-	if neutral {
-		lock = ""
+	if err := lockPart(ctx, tx, m.PartID); err != nil {
+		return err
 	}
 	var current float64
-	if err := tx.QueryRow(ctx, `SELECT COALESCE(qty,0)::float8 FROM spare_part_stock WHERE part_id=$1 AND storage_node_id=$2`+lock,
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(qty,0)::float8 FROM spare_part_stock WHERE part_id=$1 AND storage_node_id=$2 FOR UPDATE`,
 		m.PartID, m.StorageNodeID).Scan(&current); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}

@@ -82,3 +82,55 @@ func TestNoWriteAfterConcurrentClose(t *testing.T) {
 		t.Errorf("Zähleintrag nach dem Abschluss: %v", err)
 	}
 }
+
+// Ein Verbrauch während einer laufenden Buchung hält deren neuen Bestand fest, nicht den alten
+// (sonst zeigte der Bestand zum Stichtag den Stand vor der Buchung).
+func TestConsumeSeesRunningBooking(t *testing.T) {
+	e := newLockEnv(t)
+	e.put(t, e.part, e.n1, 10)
+	task := e.task(t)
+	res := e.reserve(t, task, e.n1, 2) // Bestand 8
+	tx, err := e.pool.Begin(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(context.Background()) //nolint:errcheck
+	err = e.afterCommit(t, func(ctx context.Context) func() error {
+		out := &BookMovementInput{PartID: e.part, Type: MovementOut, Qty: 3, StorageNodeID: e.n1, Reference: "Sperrtest"}
+		if _, err := e.svc.BookInTx(ctx, tx, out, e.uid); err != nil {
+			t.Fatal(err)
+		}
+		return func() error { return tx.Commit(ctx) }
+	}, func(ctx context.Context) error { return e.svc.ConsumeReservation(ctx, "task", task, res) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, before, after, _, _ := e.movementOf(t, "consume"); before != 5 || after != 5 {
+		t.Errorf("Verbrauch mit Bestand %v/%v, erwartet 5/5", before, after)
+	}
+}
+
+// Kommt während des Wartens eine Teil-Rückgabe dazwischen, zählt nur der Rest als verbraucht.
+func TestConsumeAfterConcurrentReturn(t *testing.T) {
+	e := newLockEnv(t)
+	e.put(t, e.part, e.n1, 10)
+	task := e.task(t)
+	res := e.reserve(t, task, e.n1, 5)
+	tx, err := e.pool.Begin(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(context.Background()) //nolint:errcheck
+	err = e.afterCommit(t, func(ctx context.Context) func() error {
+		if _, err := tx.Exec(ctx, `UPDATE task_pending_parts SET qty = 3 WHERE id = $1::uuid`, res); err != nil {
+			t.Fatal(err)
+		}
+		return func() error { return tx.Commit(ctx) }
+	}, func(ctx context.Context) error { return e.svc.ConsumeReservation(ctx, "task", task, res) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, qty, _, _, _, _ := e.movementOf(t, "consume"); qty != 3 {
+		t.Errorf("verbraucht %v, erwartet 3", qty)
+	}
+}
