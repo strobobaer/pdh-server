@@ -191,6 +191,15 @@ func Replica(ctx context.Context, db Beginner, fn func(pgx.Tx) error) error {
 	return tx.Commit(ctx)
 }
 
+// ExecFrozen ist Replica für eine einzelne Anweisung (z. B. Testdaten an festgeschriebenen
+// Zeilen entfernen oder zurückdatieren).
+func ExecFrozen(ctx context.Context, db Beginner, q string, args ...any) error {
+	return Replica(ctx, db, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, q, args...)
+		return err
+	})
+}
+
 // recordTables: Vorgangstabelle -> Spalte an stock_movements, Tabelle der Reservierungen, Spalte dort.
 var recordTables = map[string][3]string{
 	"faults":            {"fault_id", "fault_pending_parts", "fault_id"},

@@ -317,6 +317,15 @@ ALTER TABLE bm_issues ADD COLUMN IF NOT EXISTS superseded_by      UUID REFERENCE
 ALTER TABLE bm_issues ADD COLUMN IF NOT EXISTS superseded_reason  TEXT;
 ALTER TABLE bm_issues ADD COLUMN IF NOT EXISTS replaces_id        UUID REFERENCES bm_issues(id);
 ALTER TABLE bm_issues DROP CONSTRAINT IF EXISTS bm_issues_one_movement;
+-- recorded_at: wann die Zeile geschrieben wurde (created_at bleibt bei einer Berichtigung der
+-- Zeitpunkt der Buchung). Nach ihm wird versiegelt.
+ALTER TABLE bm_issues ADD COLUMN IF NOT EXISTS recorded_at TIMESTAMPTZ;
+UPDATE bm_issues SET recorded_at = created_at WHERE recorded_at IS NULL;
+ALTER TABLE bm_issues ALTER COLUMN recorded_at SET DEFAULT now();
+ALTER TABLE bm_issues ALTER COLUMN recorded_at SET NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_bm_issues_recorded   ON bm_issues (recorded_at);
+CREATE INDEX IF NOT EXISTS idx_bm_issues_superseded ON bm_issues (superseded_at) WHERE superseded_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_bm_issues_storno     ON bm_issues (storno_movement_id) WHERE storno_movement_id IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS bm_issues_one_current ON bm_issues (movement_id) WHERE superseded_at IS NULL;
 CREATE INDEX IF NOT EXISTS bm_issues_replaces ON bm_issues (replaces_id) WHERE replaces_id IS NOT NULL;
 -- Was zählt: weder storniert noch ersetzt. Mengen, Kosten und offene Posten lesen nur diese Sicht.
@@ -562,6 +571,12 @@ BEGIN
         WHEN 'stock_movement_relinks' THEN
             'id:s,movement_id:s,old_fault_id:s,old_ticket_id:s,new_fault_id:s,new_ticket_id:s,user_id:s,created_at:t'
         WHEN 'attachments' THEN 'id:s,ref_type:s,ref_id:s,doc_kind:s,size_bytes:n,sha256:s,created_at:t'
+        -- Betriebsmittelausgabe: die Zeile und, je für sich, ihre später gesetzten Kennzeichen
+        WHEN 'bm_issues' THEN
+            'id:s,movement_id:s,kind:s,part_id:s,storage_node_id:s,person_id:s,cost_center_id:s,infrastructure_id:s,'
+            || 'qty:n,unit_price:n,cost:n,created_by:s,created_at:t,replaces_id:s,recorded_at:t'
+        WHEN 'bm_issues_superseded' THEN 'id:s,superseded_at:t,superseded_by:s,superseded_reason:s'
+        WHEN 'bm_issues_storno' THEN 'id:s,storno_movement_id:s'
         ELSE NULL END;
     IF spec IS NULL THEN RAISE EXCEPTION 'pdh_ledger_row_text: unbekannte Tabelle %', tbl; END IF;
     FOREACH part IN ARRAY string_to_array(spec, ',') LOOP
@@ -615,6 +630,16 @@ RETURNS TABLE(tbl text, ts timestamptz, id text, txt text) AS $$
     UNION ALL
     SELECT 'attachments', a.created_at, a.id::text, pdh_ledger_row_text('attachments', to_jsonb(a))
       FROM attachments a WHERE a.doc_kind LIKE 'stocktake\_%' AND a.created_at >= from_ts AND a.created_at < to_ts
+    UNION ALL
+    SELECT 'bm_issues', b.recorded_at, b.id::text, pdh_ledger_row_text('bm_issues', to_jsonb(b))
+      FROM bm_issues b WHERE b.recorded_at >= from_ts AND b.recorded_at < to_ts
+    UNION ALL
+    SELECT 'bm_issues_superseded', b.superseded_at, b.id::text, pdh_ledger_row_text('bm_issues_superseded', to_jsonb(b))
+      FROM bm_issues b WHERE b.superseded_at >= from_ts AND b.superseded_at < to_ts
+    UNION ALL
+    SELECT 'bm_issues_storno', s.created_at, b.id::text, pdh_ledger_row_text('bm_issues_storno', to_jsonb(b))
+      FROM bm_issues b JOIN stock_movements s ON s.id = b.storno_movement_id
+     WHERE s.created_at >= from_ts AND s.created_at < to_ts
 $$ LANGUAGE sql STABLE;
 
 -- Prüfsumme eines Zeitraums, verkettet mit dem vorigen Siegel (algo_version 1):
@@ -671,7 +696,9 @@ BEGIN
                 (con.conrelid = 'stock_movements'::regclass AND con.confrelid IN
                     ('faults'::regclass, 'tickets'::regclass, 'tasks'::regclass,
                      'maintenance_tasks'::regclass, 'infrastructure'::regclass))
-             OR (con.conrelid = 'bm_issues'::regclass AND con.confrelid = 'stock_movements'::regclass)
+             OR (con.conrelid = 'bm_issues'::regclass AND con.confrelid IN
+                    ('stock_movements'::regclass, 'spare_parts'::regclass, 'storage_nodes'::regclass,
+                     'cost_centers'::regclass, 'infrastructure'::regclass))
              OR (con.conrelid = 'inventory_session_items'::regclass AND con.confrelid = 'inventory_sessions'::regclass)
            )
     LOOP
@@ -706,6 +733,25 @@ BEGIN
         RETURN NEW;
     END IF;
     RAISE EXCEPTION 'Lagerbuchungen sind festgeschrieben – Korrekturen bitte als Storno oder Korrektur buchen.' USING ERRCODE = 'P0001';
+END;
+$$ LANGUAGE plpgsql;
+
+-- Betriebsmittelausgabe: nichts löschen; nachträglich nur je einmal das Storno-Kennzeichen oder
+-- die Angaben „ersetzt durch eine Berichtigung“.
+CREATE OR REPLACE FUNCTION pdh_frozen_bm_issues() RETURNS trigger AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        IF OLD.storno_movement_id IS NULL AND NEW.storno_movement_id IS NOT NULL
+           AND (to_jsonb(NEW) - 'storno_movement_id') = (to_jsonb(OLD) - 'storno_movement_id') THEN
+            RETURN NEW;
+        END IF;
+        IF OLD.superseded_at IS NULL AND NEW.superseded_at IS NOT NULL
+           AND (to_jsonb(NEW) - 'superseded_at' - 'superseded_by' - 'superseded_reason')
+             = (to_jsonb(OLD) - 'superseded_at' - 'superseded_by' - 'superseded_reason') THEN
+            RETURN NEW;
+        END IF;
+    END IF;
+    RAISE EXCEPTION 'Betriebsmittelausgaben sind festgeschrieben – bitte stornieren oder berichtigen.' USING ERRCODE = 'P0001';
 END;
 $$ LANGUAGE plpgsql;
 
@@ -1176,6 +1222,10 @@ SELECT pdh_ensure_trigger('trg_pdh_frozen_sealed_count_entries', 'inventory_coun
 SELECT pdh_ensure_trigger('trg_pdh_frozen_sealed_confirmations', 'inventory_confirmations',  'BEFORE INSERT', 'pdh_frozen_sealed_day(''confirmed_at'')');
 SELECT pdh_ensure_trigger('trg_pdh_frozen_sealed_events',        'inventory_session_events', 'BEFORE INSERT', 'pdh_frozen_sealed_day(''created_at'')');
 SELECT pdh_ensure_trigger('trg_pdh_frozen_sealed_attachments',   'attachments',              'BEFORE INSERT', 'pdh_frozen_sealed_day(''created_at'')');
+SELECT pdh_ensure_trigger('trg_pdh_frozen_bm_issues',            'bm_issues', 'BEFORE UPDATE OR DELETE', 'pdh_frozen_bm_issues()');
+SELECT pdh_ensure_trigger('trg_pdh_frozen_sealed_bm_issues',     'bm_issues', 'BEFORE INSERT', 'pdh_frozen_sealed_day(''recorded_at'')');
+SELECT pdh_ensure_trigger('trg_pdh_frozen_sealed_bm_superseded', 'bm_issues', 'BEFORE UPDATE OF superseded_at', 'pdh_frozen_sealed_day(''superseded_at'')');
+SELECT pdh_ensure_trigger('trg_pdh_frozen_truncate_bm_issues',   'bm_issues', 'BEFORE TRUNCATE', 'pdh_frozen_truncate()', false);
 SELECT pdh_ensure_trigger('trg_pdh_frozen_sealed_relinks',       'stock_movement_relinks',   'BEFORE INSERT', 'pdh_frozen_sealed_day(''created_at'')');
 
 -- TRUNCATE (FE-7)
