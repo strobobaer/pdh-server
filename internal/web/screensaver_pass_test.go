@@ -460,6 +460,14 @@ func TestSaverPassRejectedByEveryChecker(t *testing.T) {
 			}
 		}
 	}
+	// 8. Testansicht eines Terminals: eigener Schlüssel, der Ausweis öffnet sie nie
+	{
+		r := req("GET", "/terminal", "")
+		r.AddCookie(&http.Cookie{Name: testViewCookie, Value: raw})
+		if _, _, ok := h.testViewClaims(r); ok {
+			t.Error("testViewClaims: Schoner-Ausweis angenommen")
+		}
+	}
 	// 3. Fertigmeldung am Leitstand/Terminal (Bearer mit Zweck)
 	for _, via := range vias {
 		r := req("POST", "/complete/ticket/"+rid, via)
@@ -628,6 +636,7 @@ var jwtCheckSites = map[string]jwtCheckSite{
 	"internal/web/handler.go:OverrideLogoutWeb":                     {1, "Teil 6"},
 	"internal/web/password_policy.go:pwChangeUser":                  {1, "Teil 7"},
 	"internal/web/terminal_location.go:terminalUserID":              {1, "Teil 6"},
+	"internal/web/terminal_test_view.go:testViewClaims":            {1, "Teil 8"},
 	"pkg/middleware/middleware.go:Auth":                             {1, "Teil 5"},
 	"internal/web/screensaver_pass.go:parseSaverPass":               {2, "der Ausweis selbst"},
 	// keine Anmeldung: liest nur sub aus dem selbst ausgestellten Token und löscht höchstens das gemerkte Cookie
