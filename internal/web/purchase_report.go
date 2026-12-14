@@ -223,7 +223,7 @@ func (h *Handler) buildPurchaseSuggestions(ctx context.Context) ([]*PurchaseBuye
 			ids = append(ids, id)
 		}
 		brow, err := h.db.Query(ctx, `
-			SELECT id::text, TRIM(first_name || ' ' || last_name), email
+			SELECT id::text, TRIM(first_name || ' ' || last_name), COALESCE(email, '')
 			FROM users WHERE id::text = ANY($1) AND active`, ids)
 		if err == nil {
 			for brow.Next() {
@@ -384,6 +384,9 @@ func mailAddrOnly(s string) string {
 // mit und ohne Anmeldung. PDH-Mails (sendMail) und die Mail-Brücke für
 // Nextcloud nutzen genau diese Funktion, damit sie sich gleich verhalten.
 func (h *Handler) sendRawSMTP(from string, to []string, raw []byte) error {
+	if h.testCopyActive(context.Background()) {
+		return errTestCopyMail
+	}
 	if h.mailRawSMTPFn != nil {
 		return h.mailRawSMTPFn(from, to, raw)
 	}

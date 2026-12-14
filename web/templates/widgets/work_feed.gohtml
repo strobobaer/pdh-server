@@ -1,13 +1,17 @@
 {{/*
-  Baustein „Meldungen des Vorgangs“ (work_feed.go, Plan 2026-12-08-vorgang-lesebereich).
-  Geladen von /work/{kind}/{id}/feed. Kopf mit den Eckdaten, darunter die Abschnitte
-  Maßnahmen, Ursache und Lösung, Kommentare, Chat, Verknüpfungen und Verlauf (neueste
-  zuerst). Farben nur über Tokens (pdh.css, Regeln .wa-feed*). Ein Abschnitt allein
-  (wa-feed-section) ersetzt sich bei „Weitere laden“ selbst.
+  Baustein „Meldungen des Vorgangs“ in drei Spalten (work_feed.go, feed_columns.go, 0.82.139,
+  Entwurf 2026-12-09-lesebereich-spalten): links Infos und Knöpfe, Mitte Meldungen (Maßnahmen,
+  Ursache/Lösung, Kommentare, Chat), rechts Verlauf, je höchstens .Rows Zeilen, neueste zuerst.
+  „…“ öffnet die Detailseite im passenden Reiter (JS hängt ?back= an) oder lädt am Gerät die
+  ganze Spalte nach. „Neue Meldung“ ist ein Fenster (dialog). Geladen von /work/{kind}/{id}/feed.
+  Farben nur über Tokens (pdh-feed.css).
 */}}
 {{define "wa-feed"}}
-<div class="wa-feed" data-wa-feed-for="{{.ID}}" data-wa-feed-kind="{{.Kind.Key}}" data-wa-feed-write="{{if .CanWrite}}1{{else}}0{{end}}"{{if .CanComplete}} data-can-complete="1"{{end}}{{if .Posted}} data-posted="{{.Posted}}"{{end}}>
-  <div class="wa-feed-head">
+{{$d := .}}
+<div class="wa-feed" data-wa-feed-for="{{.ID}}" data-wa-feed-kind="{{.Kind.Key}}" data-wa-feed-write="{{if .CanWrite}}1{{else}}0{{end}}" data-wa-rows="{{.Rows}}"{{if .CanComplete}} data-can-complete="1"{{end}}{{if .Posted}} data-posted="{{.Posted}}"{{end}}{{if .Guest}} data-wa-guest="1"{{end}}>
+  <div class="wa-cols">
+  <section class="wa-col wa-col-info" aria-label="{{t "Infos"}}">
+    <h4 class="wa-feed-title">{{t "Infos"}}</h4>
     <div class="wa-brief-flags">
       <span class="badge {{.StatusClass}}">{{.StatusLabel}}</span>
       {{if .HasPrio}}<span class="badge {{.PriorityClass}}">{{.PriorityLabel}}</span>{{end}}
@@ -20,23 +24,53 @@
       <dt>{{t "Gemeldet"}}</dt><dd>{{.Created}}</dd>
       {{if .HasDue}}<dt>{{t "Termin"}}</dt><dd{{if .Overdue}} class="mt-red"{{end}}>{{if .Due}}{{.Due}}{{else}}<span class="mt-muted">{{t "kein Termin"}}</span>{{end}}</dd>{{end}}
     </dl>
-    {{if .OpenLink}}<a class="wa-feed-open" href="{{.URL}}">{{t "Öffnen"}}</a>{{end}}
     {{if .Desc}}<p class="wa-feed-desc">{{.Desc}}</p>{{else}}<p class="rec-sub wa-feed-desc">{{t "Keine Beschreibung"}}</p>{{end}}
-  </div>
-  {{$d := .}}
-  {{if .Kinds}}
-  <form class="wa-feed-add" method="post" action="/work/{{.Kind.Key}}/{{.ID}}/feed{{if .OpenLink}}?link=1{{end}}" hx-post="/work/{{.Kind.Key}}/{{.ID}}/feed{{if .OpenLink}}?link=1{{end}}" hx-target="closest .wa-feed" hx-swap="outerHTML">
-    <label class="wa-feed-add-title" for="wa-feed-text-{{.ID}}">{{t "Meldung ergänzen"}}</label>
-    <div class="wa-feed-add-row">
-      <select name="art" class="wa-feed-art" aria-label="{{t "Art der Meldung"}}">
-        {{range .Kinds}}<option value="{{.Key}}"{{if eq .Key $d.DraftKind}} selected{{end}}>{{t .Label}}</option>{{end}}
-      </select>
-      <textarea id="wa-feed-text-{{.ID}}" name="text" class="wa-feed-text-in" rows="2" maxlength="4000" required{{if .Focus}} autofocus{{end}}>{{.Draft}}</textarea>
+    {{if .Links}}<ul class="wa-feed-list wa-feed-links" aria-label="{{t "Verknüpfungen"}}">{{range .Links}}<li class="wa-feed-item"><span class="wa-tag t-{{.Kind}}">{{template "wa-feed-tag" .Kind}}</span><div class="wa-feed-body">{{if .URL}}<a href="{{.URL}}">{{.Text}}</a>{{else}}<span class="wa-feed-text">{{.Text}}</span>{{end}}{{if .Who}}<span class="rec-sub wa-feed-meta">{{.Who}}</span>{{end}}</div></li>{{end}}</ul>{{end}}
+    <div class="wa-feed-btns">
+      {{if not .Reload}}<a class="btn btn-small" href="{{.URL}}" data-wa-back><i class="ti ti-external-link" aria-hidden="true"></i> {{t "Stammdaten"}}</a>
+      {{if .CanEdit}}<a class="btn btn-small" href="{{.EditHref}}" data-wa-back><i class="ti ti-edit" aria-hidden="true"></i> {{t "Bearbeiten"}}</a>
+      {{else if not .Archived}}<button type="button" class="btn btn-small" disabled aria-disabled="true" title="{{t "Dafür fehlt die Berechtigung."}}"><i class="ti ti-edit" aria-hidden="true"></i> {{t "Bearbeiten"}}</button>{{end}}{{end}}
+      {{if .CanComplete}}<button type="button" class="btn btn-small btn-primary" data-wa-complete><i class="ti ti-circle-check" aria-hidden="true"></i> {{t "Fertigstellen"}}</button>
+      {{else if and .Open (not .Archived) (not .Kind.NoCompletion) (not .Guest)}}<button type="button" class="btn btn-small" disabled aria-disabled="true" title="{{t "Dafür fehlt die Berechtigung."}}"><i class="ti ti-circle-check" aria-hidden="true"></i> {{t "Fertigstellen"}}</button>{{end}}
     </div>
-    {{if .Error}}<p class="wa-feed-err" role="alert">{{t .Error}}</p>{{end}}
-    <button type="submit" class="btn btn-small btn-primary"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Hinzufügen"}}</button>
-  </form>
-  {{else}}{{if .Error}}<p class="wa-feed-err" role="alert">{{t .Error}}</p>{{end}}{{if .Archived}}<p class="rec-sub wa-feed-note">{{t "Archivierter Vorgang – nur lesen."}}</p>{{end}}{{end}}
+  </section>
+
+  <section class="wa-col wa-col-msgs" aria-label="{{t "Meldungen"}}">
+    <div class="wa-col-bar">
+      <h4 class="wa-feed-title">{{t "Meldungen"}} <span class="wa-feed-count">{{.MsgTotal}}</span></h4>
+      {{if .Kinds}}<button type="button" class="btn btn-small btn-primary wa-new-btn" data-wa-new><i class="ti ti-plus" aria-hidden="true"></i> {{t "Neue Meldung"}}</button>{{end}}
+    </div>
+    {{if not .Kinds}}{{if .Error}}<p class="wa-feed-err" role="alert">{{t .Error}}</p>{{end}}{{if .Archived}}<p class="rec-sub wa-feed-note">{{t "Archivierter Vorgang – nur lesen."}}</p>{{end}}{{end}}
+    {{template "wa-feed-list" (dict "Es" .Msgs "Empty" .MsgTotal)}}
+    {{if .MsgMore}}{{template "wa-feed-more" (dict "D" . "Col" "msgs" "Href" .MsgsHref "Label" "Alle Meldungen")}}{{end}}
+  </section>
+
+  <section class="wa-col wa-col-hist" aria-label="{{t "Verlauf"}}">
+    <div class="wa-col-bar"><h4 class="wa-feed-title">{{t "Verlauf"}} <span class="wa-feed-count">{{.HistTotal}}</span></h4></div>
+    {{template "wa-feed-list" (dict "Es" .Hist "Empty" .HistTotal)}}
+    {{if .HistMore}}{{template "wa-feed-more" (dict "D" . "Col" "hist" "Href" .HistHref "Label" "Ganzer Verlauf")}}{{end}}
+  </section>
+  </div>
+
+  {{if .Kinds}}
+  <dialog class="wa-new-dlg" aria-label="{{t "Neue Meldung"}}"{{if .Error}} data-reopen="1"{{end}}>
+    <form class="wa-feed-add" method="post" action="{{.PostURL}}">
+      <h3 class="wa-new-title">{{t "Neue Meldung"}}</h3>
+      <label class="wa-new-lbl" for="wa-feed-art-{{.ID}}">{{t "Art der Meldung"}}</label>
+      <select id="wa-feed-art-{{.ID}}" name="art" class="wa-feed-art">
+        {{range .Kinds}}<option value="{{.Key}}"{{if eq .Key $d.DraftKind}} selected{{else if and (eq $d.DraftKind "") (eq .Key "comment")}} selected{{end}}>{{t .Label}}</option>{{end}}
+      </select>
+      <label class="wa-new-lbl" for="wa-feed-text-{{.ID}}">{{t "Text"}}</label>
+      <textarea id="wa-feed-text-{{.ID}}" name="text" class="wa-feed-text-in" rows="5" maxlength="{{.MaxLen}}" required>{{.Draft}}</textarea>
+      {{if .Guest}}<p class="rec-sub wa-guest-note">{{t "Ohne Anmeldung eingetragen – die Meldung wird als Gast gekennzeichnet."}}</p>{{end}}
+      {{if .Error}}<p class="wa-feed-err" role="alert">{{t .Error}}</p>{{end}}
+      <div class="wa-new-btns">
+        <button type="submit" class="btn btn-small btn-primary"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Hinzufügen"}}</button>
+        <button type="button" class="btn btn-small" data-wa-cancel>{{t "Abbrechen"}}</button>
+      </div>
+    </form>
+  </dialog>
+  {{end}}
   {{if and .CanComplete (eq .Posted "resolution")}}
   <dialog class="wa-feed-ask" data-text="{{.PostedText}}" aria-label="{{t "Vorgang jetzt beenden?"}}">
     <p class="wa-feed-ask-q">{{t "Lösung eingetragen. Vorgang jetzt beenden?"}}</p>
@@ -46,32 +80,33 @@
     </div>
   </dialog>
   {{end}}
-  {{range .Sections}}{{template "wa-feed-section" (dict "Lang" $d.Lang "Kind" $d.Kind.Key "ID" $d.ID "S" .)}}{{end}}
 </div>
 {{end}}
 
-{{define "wa-feed-section"}}
-{{$s := .S}}
-<section class="wa-feed-sec" data-sec="{{$s.Key}}" aria-label="{{template "wa-feed-title" $s.Key}}">
-  <h4 class="wa-feed-title">{{template "wa-feed-title" $s.Key}} <span class="wa-feed-count">{{$s.Total}}</span></h4>
-  {{if $s.Entries}}
-  <ul class="wa-feed-list">
-    {{range $s.Entries}}
-    <li class="wa-feed-item">
-      <span class="wa-tag t-{{.Kind}}">{{template "wa-feed-tag" .Kind}}</span>
-      <div class="wa-feed-body">
-        {{if .Part}}<span class="wa-feed-part">{{t .Part}}:</span> {{end}}{{if .URL}}<a href="{{.URL}}">{{.Text}}</a>{{else}}<span class="wa-feed-text">{{.Text}}</span>{{end}}
-        {{if or .Who .When}}<span class="rec-sub wa-feed-meta">{{if .Who}}{{.Who}}{{end}}{{if and .Who .When}} · {{end}}{{if .When}}{{.When}}{{end}}</span>{{end}}
-      </div>
-    </li>
-    {{end}}
-  </ul>
-  {{else}}<p class="rec-sub wa-feed-empty">{{t "keine"}}</p>{{end}}
-  {{if $s.Capped}}<p class="rec-sub wa-feed-capped">{{t "Gezeigt werden die neuesten 1000 Einträge."}}</p>{{end}}
-  {{if $s.MoreURL}}<button type="button" class="btn btn-small wa-feed-more" hx-get="{{$s.MoreURL}}" hx-target="closest .wa-feed-sec" hx-swap="outerHTML"><i class="ti ti-chevron-down" aria-hidden="true"></i> {{t "Weitere laden"}}</button>{{end}}
-</section>
+{{/* Liste einer Spalte: Es = Einträge, Empty = Gesamtzahl (0 = „keine“) */}}
+{{define "wa-feed-list"}}
+{{if .Es}}
+<ul class="wa-feed-list">
+  {{range .Es}}
+  <li class="wa-feed-item">
+    <span class="wa-tag t-{{.Kind}}">{{template "wa-feed-tag" .Kind}}</span>
+    <div class="wa-feed-body">
+      {{if .Part}}<span class="wa-feed-part">{{t .Part}}:</span> {{end}}{{if .URL}}<a href="{{.URL}}">{{.Text}}</a>{{else}}<span class="wa-feed-text">{{.Text}}</span>{{end}}
+      {{if .Guest}}<span class="wa-tag t-guest">{{t "über Link, ohne Anmeldung"}}</span>{{end}}
+      {{if or .Who .When}}<span class="rec-sub wa-feed-meta">{{if .Who}}{{.Who}}{{end}}{{if and .Who .When}} · {{end}}{{if .When}}{{.When}}{{end}}</span>{{end}}
+    </div>
+  </li>
+  {{end}}
+</ul>
+{{else}}<p class="rec-sub wa-feed-empty">{{t "keine"}}</p>{{end}}
 {{end}}
 
-{{define "wa-feed-title"}}{{if eq . "actions"}}{{t "Maßnahmen"}}{{else if eq . "cause"}}{{t "Ursache und Lösung"}}{{else if eq . "comments"}}{{t "Kommentare"}}{{else if eq . "chat"}}{{t "Chat"}}{{else if eq . "links"}}{{t "Verknüpfungen"}}{{else}}{{t "Verlauf"}}{{end}}{{end}}
+{{/* „…“: Detailseite im passenden Reiter, am Gerät und Leitstand lädt es die ganze Spalte nach */}}
+{{define "wa-feed-more"}}
+{{$l := t .Label}}
+{{if and .D.Reload (eq .D.AllLoaded .Col)}}<p class="rec-sub wa-feed-note">{{t "Gezeigt werden die neuesten 200 Einträge."}}</p>
+{{else if .D.Reload}}<button type="button" class="btn btn-small wa-more" data-wa-all="{{.Col}}" title="{{$l}}" aria-label="{{$l}}"><i class="ti ti-dots" aria-hidden="true"></i></button>
+{{else}}<a class="btn btn-small wa-more" href="{{.Href}}" data-wa-back title="{{$l}}" aria-label="{{$l}}"><i class="ti ti-dots" aria-hidden="true"></i></a>{{end}}
+{{end}}
 
 {{define "wa-feed-tag"}}{{if eq . "action"}}{{t "Maßnahme"}}{{else if eq . "cause"}}{{t "Ursache/Lösung"}}{{else if eq . "comment"}}{{t "Kommentar"}}{{else if eq . "chat"}}{{t "Chat"}}{{else if eq . "link"}}{{t "Verknüpfung"}}{{else}}{{t "Verlauf"}}{{end}}{{end}}

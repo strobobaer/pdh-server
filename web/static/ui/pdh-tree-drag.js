@@ -120,7 +120,9 @@
   }
 
   // ── Speichern ────────────────────────────────────────────────────────────
-  function send(root, id, parent, from, undo) {
+  // rethrow: der Aufrufer (Einfügen nach Ausschneiden, pdh-std.js) zeigt den Fehler selbst und
+  // leert die Ablage erst nach der Antwort des Servers
+  function send(root, id, parent, from, undo, rethrow) {
     var body = new URLSearchParams({ parent: parent, from: from });
     return fetch(root.getAttribute('data-tree-move') + encodeURIComponent(id) + '/move', {
       method: 'POST', body: body, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' }
@@ -133,7 +135,12 @@
         sessionStorage.setItem(KEY, JSON.stringify({ base: root.getAttribute('data-tree-move'), id: id, back: j.from || '', now: parent, msg: j.message || '', undo: !!undo }));
       } catch (e) { /* ohne Speicher: keine Meldung nach dem Neuladen */ }
       location.reload();
-    }).catch(function (err) { window.alert(err.message || String(err)); });
+      return true;
+    }).catch(function (err) {
+      if (rethrow) throw err;
+      window.alert(err.message || String(err));
+      return false;
+    });
   }
 
   function moveNode(node, target) {
@@ -143,6 +150,23 @@
       if (ok) send(root, idOf(node), target ? idOf(target) : '', node.getAttribute('data-tree-parent') || '', false);
     });
   }
+
+  // Einfügen nach „Ausschneiden“ (pdh-std.js): derselbe Weg wie das Ziehen – Nachfrage, POST
+  // .../move, danach Neuladen mit „Rückgängig“. targetId leer = ganz oben. Antwort: true, wenn
+  // der Nutzer bestätigt hat (die Seite lädt dann neu); der Server prüft Recht, Schleife, Stand.
+  window.pdhTreeDrop = function (id, targetId) {
+    var root = null, node = null, roots = document.querySelectorAll('[data-tree-move]');
+    for (var i = 0; i < roots.length && !node; i++) { node = nodeByID(roots[i], id); root = node ? roots[i] : null; }
+    if (!node) { window.alert(pdhT('Der Eintrag ist hier nicht zu sehen.')); return Promise.resolve(false); }
+    var target = targetId ? nodeByID(root, targetId) : null;
+    if (targetId && !target) { window.alert(pdhT('Der Eintrag ist hier nicht zu sehen.')); return Promise.resolve(false); }
+    if (!allowed(node, target)) { window.alert(pdhT('Dorthin lässt sich nicht verschieben.')); return Promise.resolve(false); }
+    // true erst, wenn der Server das Verschieben bestätigt hat; ein Fehler kommt als Ablehnung
+    return ask(node, target).then(function (ok) {
+      if (!ok) return false;
+      return send(root, idOf(node), target ? idOf(target) : '', node.getAttribute('data-tree-parent') || '', false, true);
+    });
+  };
 
   window.pdhTreeMoveTo = function (btn) {
     var node = nodeOf(btn);
@@ -263,7 +287,11 @@
       b.onclick = function () { send(root, last.id, last.back, last.now, true); };
       box.appendChild(b);
     }
-    root.insertBefore(box, root.firstChild);
+    // Am Handy (Mitte statt Baum) und bei eingeklapptem Baum ist die Wurzel nicht zu sehen –
+    // dann stehen Meldung und „Rückgängig“ oben in der Mitte
+    var host = root, wt = root.closest && root.closest('.wt'), main = wt && wt.querySelector('.wt-main');
+    if (main && (!root.getClientRects().length || window.getComputedStyle(root).visibility === 'hidden')) host = main;
+    host.insertBefore(box, host.firstChild);
     if (nodeByID(root, last.id) && typeof window.scrollToNode === 'function') window.scrollToNode(last.id);
   });
 })();

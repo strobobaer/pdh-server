@@ -32,7 +32,8 @@
 </style>
 <div class="rmeta">
   {{$d := .}}
-  {{if .Categories}}<i class="ti ti-hash" style="color:var(--muted)" title="Kategorien"></i>{{end}}
+  {{$any := .CanEdit}}{{range .Categories}}{{if .On}}{{$any = true}}{{end}}{{end}}
+  {{if and .Categories $any}}<button type="button" class="cat-toggle" data-cat-toggle aria-pressed="false" title="Kategorien ein- oder ausblenden"><i class="ti ti-hash"></i> Kategorien</button>{{end}}
   {{range .Categories}}
     {{if $d.CanEdit}}
     <button type="button" class="rm-chip {{if .On}}on{{end}}" style="--c:{{css .Color}}" title="{{if .On}}Kategorie entfernen{{else}}Kategorie setzen{{end}}"

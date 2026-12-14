@@ -630,6 +630,8 @@ var jwtCheckSites = map[string]jwtCheckSite{
 	"internal/web/terminal_location.go:terminalUserID":              {1, "Teil 6"},
 	"pkg/middleware/middleware.go:Auth":                             {1, "Teil 5"},
 	"internal/web/screensaver_pass.go:parseSaverPass":               {2, "der Ausweis selbst"},
+	// keine Anmeldung: liest nur sub aus dem selbst ausgestellten Token und löscht höchstens das gemerkte Cookie
+	"internal/web/remember_device.go:dropForeignRemember": {2, "nimmt nichts als Anmeldung an"},
 }
 
 // jwtCheckCalls zählt in einer Datei die Aufrufe, die ein JWT prüfen (jwtName.Parse*, jwtName.NewParser,

@@ -26,7 +26,6 @@
   <span class="badge b-amber" style="font-size:12px;padding:4px 12px">medium</span>
   <span class="badge b-amber" style="font-size:12px;padding:4px 12px">Offen</span>
   
-  <button class="btn" type="button" title="Löschen" aria-label="Löschen" hx-delete="/tickets/t1" hx-confirm="Ticket endgültig löschen?" hx-target="body"><i class="ti ti-trash"></i></button>
 </div>
 <div id="archive-result" style="margin-bottom:10px"></div>
 
@@ -284,9 +283,7 @@ async function submitCostCenterModal(targetId){
     </div>
     <div id="time-result"></div>
     <div class="w11-group">Zeiteinträge</div>
-    
-    <div class="w11-infobar">Noch keine Zeiteinträge.</div>
-    
+    <div class="tt-wrap" hx-get="/time/ziel/ticket/t1" hx-trigger="load" hx-swap="innerHTML"><p class="rec-sub">Wird geladen …</p></div>
   </div>
 </div>
 

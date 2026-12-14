@@ -34,7 +34,7 @@ const (
 	MovementInventory MovementType = "inventory"
 	MovementReserve   MovementType = "reserve"   // Reservierung: vorab ausgebucht
 	MovementUnreserve MovementType = "unreserve" // Rueckbuchung einer Reservierung
-	MovementConsume   MovementType = "consume"   // Verbrauch einer Reservierung: bestandsneutrale Folgebuchung (Migration 277)
+	MovementConsume   MovementType = "consume"   // Verbrauch einer Reservierung: bestandsneutrale Folgebuchung (Migration 282)
 	MovementCount     MovementType = "count"     // Zaehlung ohne Abweichung (nur beim Buchen einer Inventur)
 	MovementStorno    MovementType = "storno"    // Gegenbuchung zu einer Buchung, Grund Pflicht
 
@@ -1131,7 +1131,7 @@ func (h *Handler) Book(w http.ResponseWriter, r *http.Request) {
 	if in.Type == MovementOut {
 		in.NoNegative = true // kein Minusbestand über die Schnittstelle
 	}
-	if in.Type == MovementCorrect { // der Grund ist Pflicht (seit Migration 277): Feld reason, ersatzweise notes
+	if in.Type == MovementCorrect { // der Grund ist Pflicht (seit Migration 282): Feld reason, ersatzweise notes
 		if strings.TrimSpace(in.Reason) == "" {
 			in.Reason = in.Notes
 		}

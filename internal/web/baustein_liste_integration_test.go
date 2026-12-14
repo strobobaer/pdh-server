@@ -258,7 +258,7 @@ func TestBausteinListeTimeScope(t *testing.T) {
 	eq("freier Zeitraum", load(lead, wide), set(onA, freeA, oldA))
 	eq("Vorgesetzter sieht die Zeiten seiner Mitarbeiter", load(chief, twoDays), set(onA, freeB))
 
-	// Bearbeiten nur, wo die Abteilung passt (Unterstellte allein reichen nicht)
+	// Bearbeiten: die Leitung nur, wo die Abteilung passt; Vorgesetzte alle Zeiten ihrer Mitarbeiter
 	edit := map[string]bool{}
 	for _, uid := range []string{lead, chief} {
 		rows, err := h.loadTimeList(e.ctx, filter(uid, twoDays), 2000)
@@ -269,7 +269,7 @@ func TestBausteinListeTimeScope(t *testing.T) {
 			}
 		}
 	}
-	if !edit[lead+onA] || !edit[lead+freeA] || edit[chief+onA] || edit[chief+freeB] {
+	if !edit[lead+onA] || !edit[lead+freeA] || !edit[chief+onA] || !edit[chief+freeB] {
 		t.Errorf("Bearbeiten: %v", edit)
 	}
 

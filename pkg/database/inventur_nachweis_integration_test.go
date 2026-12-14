@@ -21,7 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Migration 277 (Inventur Paket A – Nachweis): Festschreibung, Nummern, Bereichssperre,
+// Migration 282 (Inventur Paket A – Nachweis): Festschreibung, Nummern, Bereichssperre,
 // Siegel, Sicht und Funktionen auf SQL-Ebene. Alle Tests laufen in einer Transaktion, die nie
 // festgeschrieben wird (die Auslöser lassen Testdaten sonst nie wieder löschen).
 
@@ -623,12 +623,12 @@ func TestInventurRecht(t *testing.T) {
 	}
 }
 
-// Migration 277 lässt sich in einer Transaktion noch einmal ausführen, auch mit eingeschalteten
+// Migration 282 lässt sich in einer Transaktion noch einmal ausführen, auch mit eingeschalteten
 // Auslösern (Wiederherstellung älterer Sicherungen) – und ändert dabei nichts.
 func TestInventurMigrationWiederholbar(t *testing.T) {
 	pool := invPool(t)
 	ctx := context.Background()
-	sqlText, err := os.ReadFile(filepath.Join(migrationsDir, "277_inventur_nachweis.up.sql"))
+	sqlText, err := os.ReadFile(filepath.Join(migrationsDir, "282_inventur_nachweis.up.sql"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -766,7 +766,7 @@ func TestInventurMigrationAltdaten(t *testing.T) {
 	exec(`INSERT INTO stock_movements (part_id, type, qty, qty_before, qty_after, created_by, created_at, storage_node_id)
 		VALUES ($1::uuid, 'in', 2, 0, 2, $2::uuid, '2026-11-21 08:00+01', $3::uuid)`, p2, user, r2)
 
-	copyUpTo(277)
+	copyUpTo(282)
 	if err := RunMigrations(ctx, pool, dir); err != nil {
 		t.Fatal(err)
 	}

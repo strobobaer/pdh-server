@@ -1,6 +1,6 @@
 // Package testdb enthält Hilfen für Tests gegen die Labor-Datenbank.
 //
-// Seit Migration 277 sind Lagerbuchungen und Inventuren festgeschrieben: Löschen und Ändern
+// Seit Migration 282 sind Lagerbuchungen und Inventuren festgeschrieben: Löschen und Ändern
 // scheitert mit „festgeschrieben“. Tests, die ihre Testdaten wieder aufräumen müssen, tun das
 // ausschließlich über PurgeStock (nie mit eigenem DELETE auf diese Tabellen – das prüft
 // TestNoFrozenStockSQLOutsideHelper). Nie gegen eine Produktions-Datenbank verwenden.

@@ -170,7 +170,7 @@ func (s *Service) ReturnReservation(ctx context.Context, kind, refID, id string,
 // Verbrauch. Die Reservierung bleibt als Bewegung „reserve“ stehen; je Reservierung kommt eine
 // Folgebuchung „consume“ dazu (Menge = reserviert minus zurückgebucht, Bestand vorher = nachher –
 // das Material war schon abgebucht, FE-18, B3). Nichts Vorhandenes wird geändert (festgeschrieben,
-// Migration 277). Die Folgebuchung ändert keinen Bestand und läuft deshalb auch während einer
+// Migration 282). Die Folgebuchung ändert keinen Bestand und läuft deshalb auch während einer
 // Inventur und bei gesperrten Teilen. Alte, noch nicht abgebuchte Vormerkungen bleiben stehen und
 // werden vom Modul wie bisher gebucht.
 func (s *Service) ConsumeReservations(ctx context.Context, kind, refID string) error {

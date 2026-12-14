@@ -30,7 +30,7 @@ const UploadDir = "uploads"
 // Nachweise der Einträge einer Anlage (Cybersecurity, Pflichtenhefte): Sie gibt nur der geprüfte
 // Weg an der Anlage heraus, in Nextcloud gälten andere Rechte.
 func Mirrored(refType string) bool {
-	return refType != "obligation" && refType != "obligation_log" && refType != "gauge_calibration"
+	return refType != "obligation" && refType != "obligation_log" && refType != "gauge_calibration" && refType != "lab_order"
 }
 
 type Attachment struct {

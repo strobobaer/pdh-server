@@ -86,6 +86,8 @@ var navDefs = []navDef{
 	{navItem{"bm", "/bm", "ti-hand-grab", "Betriebsmittelausgabe", "bm", false}, "material", needs("bm.issue", "bm.order", "bm.approve", "bm.admin")},
 	{navItem{"inventory-movements", "/inventory/movements", "ti-arrows-exchange", "Lagerbewegungen", "inventory-movements", false}, "material", needs("inventory.view")},
 	{navItem{"gauges", "/gauges", "ti-ruler-measure", "Messmittel", "gauges", false}, "material", needs(permGaugesView)},
+	{navItem{"lab", "/lab", "ti-flask", "Prüfaufträge", "lab", false}, "material", needs(permLabView)},
+	{navItem{"lab-plans", "/lab/plans", "ti-clipboard-list", "Prüfpläne", "lab-plans", false}, "material", needs(permLabView)},
 	{navItem{"plantwatch", "/plant-watch", "ti-eye", "Anlagen-Schnellübersicht", "plant-watch", false}, "material", func(b *BaseData) bool { return b.CanViewInfra }},
 	{navItem{"infrastructure", "/infrastructure", "ti-hierarchy-2", "Infrastruktur", "infrastructure", false}, "material", func(b *BaseData) bool { return b.CanViewInfra }},
 	{navItem{"it", "/it", "ti-server-2", "IT-Assets", "it", false}, "material", needs("it.view", "it.edit")},
@@ -97,7 +99,7 @@ var navDefs = []navDef{
 
 	{navItem{"users", "/users", "ti-users", "Benutzer", "users", false}, "people", func(b *BaseData) bool { return b.CanManageUsers }},
 	{navItem{"trainings", "/trainings", "ti-school", "Schulungen", "trainings", false}, "people", always},
-	{navItem{"attendance", "/attendance", "ti-clock-check", "Anwesenheit & Arbeitszeit", "attendance", false}, "people", needs(permAttendanceView, permAttendanceEdit)},
+	{navItem{"attendance", "/attendance", "ti-clock-check", "Anwesenheit & Arbeitszeit", "attendance", false}, "people", needs(permAttendanceView, permAttendanceEdit, permAttendanceOwn)},
 	{navItem{"orgunits", "/admin/org-units", "ti-users-group", "Abteilungen & Gruppen", "org_units", false}, "people", func(b *BaseData) bool { return b.CanManageUsers }},
 	{navItem{"orgchart", "/admin/orgchart", "ti-sitemap", "Organigramm", "orgchart", false}, "people", func(b *BaseData) bool { return b.CanManageRoles }},
 
@@ -108,7 +110,8 @@ var navDefs = []navDef{
 	{navItem{"icons", "/admin/icons", "ti-icons", "Symbole", "icons", false}, "admin", func(b *BaseData) bool { return b.CanManageRoles }},
 	{navItem{"ui-catalog", "/admin/gestaltung", "ti-palette", "Gestaltung", "ui-catalog", false}, "admin", needs(permUIDefaults)},
 	{navItem{"ui-layout", "/admin/gestaltung/seitenaufbau", "ti-layout", "Seitenaufbau", "ui-layout", false}, "admin", needs(permUIDefaults)},
-	{navItem{"saver-device", "/schoner/geraet", "ti-device-desktop", "Bildschirmschoner dieses Geräts", "saver-device", false}, "admin", needs(permSaverAssign)},
+	{navItem{"direktlinks", "/admin/direktlinks", "ti-link", "Direktlinks", "direktlinks", false}, "admin", needs(permUIDefaults)},
+	{navItem{"saver-device","/schoner/geraet", "ti-device-desktop", "Bildschirmschoner dieses Geräts", "saver-device", false}, "admin", needs(permSaverAssign)},
 	{navItem{"categories", "/categories", "ti-hash", "Kategorien", "categories", false}, "admin", always},
 	{navItem{"serverconfig", "/admin/server-config", "ti-adjustments-cog", "Server-Einstellungen", "server-config", false}, "admin", func(b *BaseData) bool { return b.CanServerConfig }},
 	{navItem{"network", "/admin/network", "ti-network", "Netzwerk", "network", false}, "admin", needs(permNetwork)},
@@ -136,7 +139,7 @@ var navDefs = []navDef{
 
 	{navItem{"help", "/help", "ti-book", "Handbuch", "help", false}, "links", always},
 	// Dienste im Mittelrahmen (services.go): nur mit Recht und eingetragenem Dienst
-	{navItem{"services", "/dienste", "ti-apps", "Dienste", "services", false}, "links", func(b *BaseData) bool { return b.CanServices && b.HasServices }},
+	{navItem{"services", "/dienste", "ti-apps", "Dienste", "services", false}, "links", func(b *BaseData) bool { return b.CanServices && (b.HasServices || nextcloudLink() != "") }},
 	{navItem{"services-admin", "/admin/dienste", "ti-apps", "Dienste verwalten", "services-admin", false}, "admin", func(b *BaseData) bool { return b.CanServicesAdmin }},
 	// KI-Zugang (MCP, mcp_tokens.go): eigene Zugangsschlüssel bzw. alle (mcp.admin)
 	{navItem{"mcp", "/mcp-zugang", "ti-plug-connected", "KI-Zugang (MCP)", "mcp", false}, "admin", needs(permMCPUse, permMCPAdmin)},

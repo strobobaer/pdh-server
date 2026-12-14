@@ -30,6 +30,7 @@ terminal_*.go	B2	Terminals: Abteilung, Vorgänge und Kennzahlen am Terminal
 leitstand_boards.go	B2	Leitstand: Tafeln mit Vorgängen
 global_dashboard_actions.go	B2	Leitstand: Zustand eines Vorgangs nach Kennung
 plant_watch.go	B2	Schnellübersicht: der Baum läuft seit W11 über die Bau-Sicht der Person (watchBody, cs); die Kennzahlen zählen offene Störungen und Wartungen nur der dann sichtbaren Anlagen; dieselbe Abfrage speist das Startseiten-Widget loadPlantWatch; Summen, Energiewerte und Handshakes laufen seit R5 ohne die gesperrten Unteranlagen (cs in watchStatsFor, watchEnergyFor, watchSubtrees)
+plant_watch_nok.go	kein Vorgang	sucht nur die Kennung des offenen nOK-Tickets eines Bauteils (Vermerk statt zweitem Ticket); der Meldeweg selbst ist über das Formularfeld infra und die Bau-Sicht (watchBody, cs) gesperrt
 setup_easy.go	B2	Terminal und Easy-Modus: Störung einer Rüstzeit bzw. offene Störung der Anlage; die Web-Wege InfraSetupStartWeb/FinishWeb an der Anlage deckt das Schreibnetz von Aufgabe 5
 esppdh_store.go	B2	Speicherschicht der ESPPDH-Geräte (gesperrter Typ, Festlegung 14): die Web-Liste filtert esppdh.go mit scopeAllowedIDs, ein Gerät prüft hasPermRec; Teilbaum-Wege über Schnellübersicht und Terminal
 infra_esppdh.go	B2	ESPPDH-Geräte an Anlagen: der Web-Reiter fragt nur die eine Anlage ab (geschützt über die Pfad-Sperren, Aufgaben 4 und 5); Teilbäume kommen aus Schnellübersicht (plant_watch_handshake.go) und Terminal (terminal_sensors.go)
@@ -50,3 +51,9 @@ infra_web.go	kein Vorgang	Abteilung der Anlage im Bearbeiten-Formular der Detail
 construction_switch.go	kein Vorgang	Vorschau beim Einschalten: nur Zahlen offener Vorgänge, Prüfpflichten und Import-Zuordnungen im Teilbaum und Namen beteiligter Personen – nur für wer das Sonderrecht „Anlagen im Bau“ an der Anlage hat (es hebt die Sperre auf); kein Titel, kein Inhalt
 project_members_hint.go	kein Vorgang	nur eine Zahl offener Vorgänge der entfernten Person an den Anlagen im Bau – im Hinweis an die Projektleitung (sonst wer das Projekt angelegt hat); beide stehen immer in project_people und sehen die gezählten Vorgänge selbst; kein Titel, kein Anlagenname (Entscheidung des Anwenders 05.12.2026, Antwort 3: A)
 gauges_detail.go	B2	Messmittel: Abteilung der Ziel-Anlage (Rechteprüfung) und Titel der eigenen Kalibrieraufgabe
+lab_plans.go	kein Vorgang	Labor: prüft das Ziel (Abteilung und Anlage) eines Prüfplans je Abteilung mit hasPermIn; ein Plan ist kein Vorgang
+lab_orders.go	kein Vorgang	Labor: lädt und ändert einen einzelnen Prüfauftrag erst nach labCan (hasPermRec mit Bau-Sperre) und legt ihn nur mit Recht an der Ziel-Anlage an; die Liste nimmt die Sperre über sightLockCond (lab.go)
+lab_protocol.go	kein Vorgang	Labor: Protokoll eines einzelnen Prüfauftrags, nur nach labCan (hasPermRec mit Bau-Sperre)
+lab_values.go	kein Vorgang	Labor: Werte eines einzelnen Prüfauftrags, nur nach labCan (hasPermRec mit Bau-Sperre)
+gauges.go	kein Vorgang	liest nur die Abteilungskennungen der Anlage, um beim festen Einsatzort den Namen fremder Anlagen auszublenden
+gauges_tree.go	kein Vorgang	liest nur die Abteilungskennungen der Anlagen, um fremde aus Baum und Pfaden auszublenden; die Bau-Sperre kommt aus infraTreeFor (Locked)

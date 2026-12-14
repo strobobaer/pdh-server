@@ -90,6 +90,13 @@ func (h *Handler) infraTreeFor(r *http.Request) []InfraNodeView {
 	return markConstruction(nodes, cs, project)
 }
 
+// infraTreeForErr: wie infraTreeFor, mit dem Ladefehler.
+func (h *Handler) infraTreeForErr(r *http.Request) ([]InfraNodeView, error) {
+	nodes, err := h.infraTreeLoad(r.Context())
+	cs, project := h.constructionTreeSight(r)
+	return markConstruction(nodes, cs, project), err
+}
+
 // InfraAPITree: GET /api/v1/infrastructure/tree (Anlagen-Auswahl) mit derselben Regel wie
 // markConstruction; die Person kommt aus middleware.UserIDKey (apiReq). Ist sie nicht lesbar,
 // gilt die Sicht ohne Person: alles im Bau gesperrt.

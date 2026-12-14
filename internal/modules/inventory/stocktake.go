@@ -833,7 +833,7 @@ func (r *Repository) BookStocktakeSessionChecked(ctx context.Context, sessionID,
 }
 
 // cancelReasonLegacy: Grund für Abbrüche über Wege, die noch keinen Grund erfragen (kommt mit dem Kern
-// der Inventur, Aufgabe 4); die Datenbank verlangt für jeden Abbruch einen Grund (Migration 277).
+// der Inventur, Aufgabe 4); die Datenbank verlangt für jeden Abbruch einen Grund (Migration 282).
 const cancelReasonLegacy = "Abbruch ohne Angabe eines Grundes (Altweg)"
 
 func (r *Repository) CancelStocktakeSession(ctx context.Context, sessionID, userID string) error {

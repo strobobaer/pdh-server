@@ -11,7 +11,7 @@
   <a class="btn btn-small" href="/core/fieldsets?module=part"><i class="ti ti-forms"></i> Feldsätze</a>
   <a class="btn btn-small" href="/inventory/labels?list=1&cat=Lager&status=low&q=lager" target="_blank" rel="noopener" title="Etiketten für alle Teile der aktuellen Auswahl"><i class="ti ti-printer"></i> Etiketten</a>
   <a class="btn btn-small" href="/inventory/scan" title="Lieferschein fotografieren und Zugänge buchen oder ein Bauteil per Foto erkennen"><i class="ti ti-scan"></i> Scannen</a>
-  <label class="btn btn-small" style="cursor:pointer" title="Barcode (EAN, Teilenummer) fotografieren und das Teil öffnen"><i class="ti ti-barcode"></i> Barcode<input type="file" accept="image/*" capture="environment" data-no-shrink style="display:none" onchange="pdhBarcodeLookup(this)"></label>
+  <label class="btn btn-small" style="cursor:pointer" title="Barcode (EAN, Teilenummer) fotografieren und das Teil öffnen"><i class="ti ti-barcode"></i> Barcode<input type="file" data-no-drop accept="image/*" capture="environment" data-no-shrink style="display:none" onchange="pdhBarcodeLookup(this)"></label>
   <button type="button" class="btn btn-small btn-primary" onclick="document.getElementById('new-part-form').style.display='block'"><i class="ti ti-plus"></i> Neues Teil</button>
 </div>
 
@@ -51,7 +51,7 @@
   <div class="card-title">Teil anlegen</div>
   <form hx-post="/api/v1/inventory" onsubmit="embedImageUrlIntoDescription(this)" hx-on::after-request="if(event.detail.successful){try{const d=JSON.parse(event.detail.xhr.responseText);location.href='/inventory/'+(d.data&&d.data.id)+'?tab=master';}catch(e){location.reload();}}">
     <div class="grid2">
-      <div class="form-group"><label class="form-label">Teilenummer</label><div style="display:flex;gap:6px"><input id="new-part-number" name="part_number" class="form-input" required><input id="barcode-new-part-number" type="file" accept="image/*" capture="environment" style="display:none" onchange="scanBarcodeIntoInput(this,'new-part-number')"><button type="button" class="btn" onclick="document.getElementById('barcode-new-part-number').click()"><i class="ti ti-barcode"></i></button></div></div>
+      <div class="form-group"><label class="form-label">Teilenummer</label><div style="display:flex;gap:6px"><input id="new-part-number" name="part_number" class="form-input" required><input id="barcode-new-part-number" type="file" data-no-drop accept="image/*" capture="environment" style="display:none" onchange="scanBarcodeIntoInput(this,'new-part-number')"><button type="button" class="btn" onclick="document.getElementById('barcode-new-part-number').click()"><i class="ti ti-barcode"></i></button></div></div>
       <div class="form-group"><label class="form-label">Name</label><input id="new-part-name" name="name" class="form-input" required></div>
       
 <div class="widget-field directory-picker-widget form-group">
@@ -343,7 +343,7 @@ if(!window.__directoryPickerInitialized){
   <a class="btn btn-small" href="/core/fieldsets?module=part"><i class="ti ti-forms"></i> Feldsätze</a>
   <a class="btn btn-small" href="/inventory/labels?list=1&cat=&status=&q=" target="_blank" rel="noopener" title="Etiketten für alle Teile der aktuellen Auswahl"><i class="ti ti-printer"></i> Etiketten</a>
   
-  <label class="btn btn-small" style="cursor:pointer" title="Barcode (EAN, Teilenummer) fotografieren und das Teil öffnen"><i class="ti ti-barcode"></i> Barcode<input type="file" accept="image/*" capture="environment" data-no-shrink style="display:none" onchange="pdhBarcodeLookup(this)"></label>
+  <label class="btn btn-small" style="cursor:pointer" title="Barcode (EAN, Teilenummer) fotografieren und das Teil öffnen"><i class="ti ti-barcode"></i> Barcode<input type="file" data-no-drop accept="image/*" capture="environment" data-no-shrink style="display:none" onchange="pdhBarcodeLookup(this)"></label>
   
 </div>
 
@@ -383,7 +383,7 @@ if(!window.__directoryPickerInitialized){
   <div class="card-title">Teil anlegen</div>
   <form hx-post="/api/v1/inventory" onsubmit="embedImageUrlIntoDescription(this)" hx-on::after-request="if(event.detail.successful){try{const d=JSON.parse(event.detail.xhr.responseText);location.href='/inventory/'+(d.data&&d.data.id)+'?tab=master';}catch(e){location.reload();}}">
     <div class="grid2">
-      <div class="form-group"><label class="form-label">Teilenummer</label><div style="display:flex;gap:6px"><input id="new-part-number" name="part_number" class="form-input" required><input id="barcode-new-part-number" type="file" accept="image/*" capture="environment" style="display:none" onchange="scanBarcodeIntoInput(this,'new-part-number')"><button type="button" class="btn" onclick="document.getElementById('barcode-new-part-number').click()"><i class="ti ti-barcode"></i></button></div></div>
+      <div class="form-group"><label class="form-label">Teilenummer</label><div style="display:flex;gap:6px"><input id="new-part-number" name="part_number" class="form-input" required><input id="barcode-new-part-number" type="file" data-no-drop accept="image/*" capture="environment" style="display:none" onchange="scanBarcodeIntoInput(this,'new-part-number')"><button type="button" class="btn" onclick="document.getElementById('barcode-new-part-number').click()"><i class="ti ti-barcode"></i></button></div></div>
       <div class="form-group"><label class="form-label">Name</label><input id="new-part-name" name="name" class="form-input" required></div>
       
 <div class="widget-field directory-picker-widget form-group">

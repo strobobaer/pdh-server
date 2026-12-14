@@ -60,6 +60,8 @@ type bmNodeRow struct {
 	ID, Path string
 	Issue    bool
 	CanEdit  bool
+	// NotLocation: Altbestand – die Ausgabestelle hängt an einem Regal, Fach oder Platz (kein Lagerort).
+	NotLocation bool
 }
 
 // BMData: Seite „Betriebsmittelausgabe“.
@@ -89,6 +91,9 @@ type BMData struct {
 	CanIssue, CanAdmin   bool
 	Capped               bool
 	Extra                any // Teile 2 und 3
+	CanOrder             bool
+	K                    *bmKiosk // Kiosk-Ansicht (Reiter „start“, bm_kiosk.go)
+	ReserveDays          int      // Reiter „Ausgabestellen“: Tage bis zum Verfall
 }
 
 // bmActor: wer bucht? Personen mit ihrem Konto; ein Systembenutzer (Terminal) nur dort, wo der
@@ -119,7 +124,7 @@ func (h *Handler) bmStellenFor(r *http.Request, perms ...string) ([]partnerOptio
 	for _, o := range list {
 		ids = append(ids, o.Value)
 	}
-	rows, err := h.db.Query(ctx, `SELECT id::text FROM storage_nodes WHERE issue_point AND active AND id = ANY($1::uuid[])`, ids)
+	rows, err := h.db.Query(ctx, `SELECT id::text FROM storage_nodes WHERE issue_point AND active AND type = 'lagerort' AND id = ANY($1::uuid[])`, ids)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -147,11 +152,13 @@ func (h *Handler) bmStellenFor(r *http.Request, perms ...string) ([]partnerOptio
 	return out, paths, rows.Err()
 }
 
-func bmTabsFor(canIssue, canAdmin bool, extra []bmTab) []bmTab {
+func bmTabsFor(canIssue, canOrder, canAdmin bool, extra []bmTab) []bmTab {
 	var t []bmTab
-	if canIssue {
-		t = append(t, bmTab{"ausgabe", "Ausgabe", "ti-hand-grab"}, bmTab{"rueckgabe", "Rückgabe", "ti-arrow-back-up"},
-			bmTab{"bestand", "Bestand", "ti-packages"}, bmTab{"auswertung", "Auswertung", "ti-report"})
+	if canIssue || canOrder { // Kiosk (0.82.141): Ausgabe, Rückgabe und Reservierung in drei Schritten
+		t = append(t, bmTab{"start", "Ausgabe", "ti-hand-grab"})
+	}
+	if canIssue { // „ausgabe“ und „rueckgabe“ (Tabellen) gibt es weiter unter ?tab=…, ohne Reiter
+		t = append(t, bmTab{"bestand", "Bestand", "ti-packages"}, bmTab{"auswertung", "Auswertung", "ti-report"})
 	}
 	t = append(t, extra...)
 	if canAdmin {
@@ -164,8 +171,9 @@ func bmTabsFor(canIssue, canAdmin bool, extra []bmTab) []bmTab {
 func (h *Handler) BMPage(w http.ResponseWriter, r *http.Request) {
 	canIssue := h.hasPerm(r, "bm.issue")
 	canAdmin := h.hasPerm(r, "bm.admin")
+	canOrder := h.hasPerm(r, "bm.order")
 	extra, extraOK := h.bmExtraTabs(r)
-	if !canIssue && !canAdmin && !extraOK {
+	if !canIssue && !canOrder && !canAdmin && !extraOK {
 		http.Error(w, "Keine Berechtigung für die Betriebsmittelausgabe.", http.StatusForbidden)
 		return
 	}
@@ -176,15 +184,15 @@ func (h *Handler) BMPage(w http.ResponseWriter, r *http.Request) {
 	ctx, q := r.Context(), r.URL.Query()
 	d := BMData{
 		BaseData: h.baseData(r, "bm", "Betriebsmittelausgabe", "Material"),
-		CanIssue: canIssue, CanAdmin: canAdmin, Once: newBookOnce(),
+		CanIssue: canIssue, CanAdmin: canAdmin, CanOrder: canOrder, Once: newBookOnce(),
 		Message: q.Get("msg"), Error: q.Get("err"), Q: truncateRunes(q.Get("q"), 60),
 		PartsQ: truncateRunes(q.Get("teil"), 60),
 	}
-	d.Tabs = bmTabsFor(canIssue, canAdmin, extra)
-	if bmIsTerminal(r) { // Terminal: nur Ausgabe und Rückgabe
+	d.Tabs = bmTabsFor(canIssue, canOrder, canAdmin, extra)
+	if bmIsTerminal(r) { // Terminal: nur der Kiosk-Ablauf (Ausgabe, Rückgabe, Reservierung)
 		var keep []bmTab
 		for _, t := range d.Tabs {
-			if t.Key == "ausgabe" || t.Key == "rueckgabe" {
+			if t.Key == "start" {
 				keep = append(keep, t)
 			}
 		}
@@ -199,6 +207,19 @@ func (h *Handler) BMPage(w http.ResponseWriter, r *http.Request) {
 		if t.Key == q.Get("tab") {
 			d.Tab = t.Key
 		}
+	}
+	if tb := q.Get("tab"); tb == "ausgabe" || tb == "rueckgabe" { // alte Adressen: der Kiosk hat beide Reiter ersetzt
+		nq := url.Values{"tab": {"start"}, "mode": {tb}}
+		for _, k := range []string{"stelle", "person", "kst", "anlage"} {
+			if v := strings.TrimSpace(q.Get(k)); v != "" {
+				nq.Set(k, v)
+			}
+		}
+		if nq.Get("stelle") != "" {
+			nq.Set("step", "2")
+		}
+		http.Redirect(w, r, "/bm?"+nq.Encode(), http.StatusSeeOther)
+		return
 	}
 	fail := func(what string, err error) {
 		componentLog("bm").Error().Err(err).Msg(what)
@@ -233,26 +254,16 @@ func (h *Handler) BMPage(w http.ResponseWriter, r *http.Request) {
 			d.Persons = nil
 		}
 	}
+	if d.Tab == "bestand" && d.Stelle != "" {
+		if err := h.bmScope(r, d.Stelle, "bm.issue"); err != nil {
+			fail("ortsrechte der ausgabestelle", err)
+			d.Stelle, d.StelleLabel = "", "" // ohne geprüfte Ortsrechte nichts zeigen
+		}
+		ctx = r.Context()
+	}
 	switch d.Tab {
-	case "ausgabe":
-		d.CostCenters = h.bmCostCenters(ctx)
-		d.Anlagen = h.bmAnlagen(r)
-		d.CostCenter, d.Anlage = q.Get("kst"), q.Get("anlage")
-		if d.Stelle != "" {
-			rows, err := h.bmStockAt(ctx, d.Stelle, "")
-			if err != nil {
-				fail("bestand an der ausgabestelle", err)
-			}
-			d.Rows = rows
-		}
-	case "rueckgabe":
-		if d.Person != "" && d.Stelle != "" { // Stelle ist Pflicht; die offene Menge gilt je Stelle
-			held, err := h.bmReturnRows(r, d.Person, d.Stelle)
-			if err != nil {
-				fail("offene ausgaben", err)
-			}
-			d.Held = held
-		}
+	case "start":
+		h.bmKioskLoad(r, &d, canIssue, canOrder, fail)
 	case "bestand":
 		var ids []string
 		for _, o := range d.Stellen {
@@ -291,6 +302,7 @@ func (h *Handler) BMPage(w http.ResponseWriter, r *http.Request) {
 			fail("lagerorte laden", err)
 		}
 		d.Nodes = nodes
+		d.ReserveDays = h.bmReserveDays(ctx)
 		parts, err := h.bmPartSearch(ctx, d.PartsQ)
 		if err != nil {
 			fail("teile suchen", err)
@@ -359,9 +371,10 @@ func (h *Handler) bmStockAt(ctx context.Context, node, filter string) ([]bmStock
 		args = append(args, "%"+escapeLike(filter)+"%")
 		cond = ` AND (sp.part_number ILIKE $2 OR sp.name ILIKE $2)`
 	}
-	rows, err := h.db.Query(ctx, `SELECT sp.id::text, sp.part_number, sp.name, COALESCE(sp.unit, ''), sp.price::float8, s.qty::float8, sp.returnable
+	rows, err := h.db.Query(ctx, inventory.BMSubtree(ctx)+` SELECT sp.id::text, sp.part_number, sp.name, COALESCE(sp.unit, ''), sp.price::float8, SUM(s.qty)::float8, sp.returnable
 		FROM spare_part_stock s JOIN spare_parts sp ON sp.id = s.part_id
-		WHERE s.storage_node_id = $1::uuid AND sp.active AND s.qty > 0`+cond+` ORDER BY sp.name LIMIT 300`, args...)
+		WHERE s.storage_node_id IN (SELECT id FROM sub) AND sp.active AND s.qty > 0`+cond+`
+		GROUP BY sp.id, sp.part_number, sp.name, sp.unit, sp.price, sp.returnable ORDER BY sp.name LIMIT 300`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -579,22 +592,28 @@ func (h *Handler) bmNodes(r *http.Request) ([]bmNodeRow, error) {
 	for _, o := range list {
 		ids = append(ids, o.Value)
 	}
-	rows, err := h.db.Query(ctx, `SELECT id::text FROM storage_nodes WHERE issue_point AND id = ANY($1::uuid[])`, ids)
+	rows, err := h.db.Query(ctx, `SELECT id::text, issue_point, type = 'lagerort' FROM storage_nodes WHERE id = ANY($1::uuid[])`, ids)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	on := map[string]bool{}
+	on, loc := map[string]bool{}, map[string]bool{}
 	for rows.Next() {
 		var id string
-		if err := rows.Scan(&id); err != nil {
+		var ip, lo bool
+		if err := rows.Scan(&id, &ip, &lo); err != nil {
 			return nil, err
 		}
-		on[id] = true
+		on[id], loc[id] = ip, lo
 	}
+	// Nur Lagerorte (Regal, Fach und Platz können keine Ausgabestelle sein); ein Altbestand, der noch an einem
+	// Unterort hängt, bleibt mit dem Hinweis „kein Lagerort“ sichtbar und kann nur aufgehoben werden.
 	var out []bmNodeRow
 	for _, o := range list {
-		out = append(out, bmNodeRow{ID: o.Value, Path: o.Label, Issue: on[o.Value], CanEdit: h.hasPermRec(r, "bm.admin", "storage", o.Value)})
+		if !loc[o.Value] && !on[o.Value] {
+			continue
+		}
+		out = append(out, bmNodeRow{ID: o.Value, Path: o.Label, Issue: on[o.Value], NotLocation: !loc[o.Value], CanEdit: h.hasPermRec(r, "bm.admin", "storage", o.Value)})
 	}
 	return out, rows.Err()
 }
@@ -602,6 +621,9 @@ func (h *Handler) bmNodes(r *http.Request) ([]bmNodeRow, error) {
 // ── Schreibende Wege ──────────────────────────────────────────────────────────────────────────
 
 func bmBack(w http.ResponseWriter, r *http.Request, keep url.Values, msg string, err error) {
+	if err == nil && keep.Get("tab") == "start" && keep.Get("step") == "3" { // Kiosk: nach dem Buchen die Bestätigung
+		keep = bmDoneKeep(keep)
+	}
 	bookBackTo(w, r, "/bm", keep, msg, err)
 }
 
@@ -633,7 +655,11 @@ func bmParseQtys(r *http.Request, node string) ([]inventory.BMItem, error) {
 		if q == 0 {
 			continue
 		}
-		items = append(items, inventory.BMItem{PartID: pid, NodeID: node, Qty: q, CostCenterID: kst, InfraID: anl})
+		bn := strings.ToLower(strings.TrimSpace(r.FormValue("n_" + pid))) // Unterort der Ausgabestelle (Regal, Fach, Platz)
+		if bn != "" && !isUUIDString(bn) {
+			return nil, errors.New("Ungültiger Lagerort")
+		}
+		items = append(items, inventory.BMItem{PartID: pid, NodeID: node, BookNodeID: bn, Qty: q, CostCenterID: kst, InfraID: anl})
 	}
 	sort.Slice(items, func(i, j int) bool {
 		a, b := items[i], items[j]
@@ -660,8 +686,13 @@ func (h *Handler) bmPrep(w http.ResponseWriter, r *http.Request, perm string) (a
 	if isUUIDString(node) {
 		keep.Set("stelle", node)
 	}
+	bmCarry(r, keep)
 	if !isUUIDString(node) || !h.hasPermRec(r, perm, "storage", node) {
 		http.Error(w, "Keine Berechtigung an dieser Ausgabestelle.", http.StatusForbidden)
+		return
+	}
+	if err := h.bmScope(r, node, perm); err != nil { // Unterorte ohne Recht nehmen keine Buchung an; ohne geprüfte Rechte keine Buchung
+		http.Error(w, "Die Rechte der Lagerorte konnten nicht geprüft werden. Bitte später erneut versuchen.", http.StatusServiceUnavailable)
 		return
 	}
 	a, aok := h.bmActor(r)
@@ -724,23 +755,48 @@ func (h *Handler) BMBookWeb(kind inventory.BMKind) http.HandlerFunc {
 			fail(err)
 			return
 		}
+		if kind == inventory.BMIssue { // Reservierungen der Person abholen (Kiosk, Schritt 3)
+			pk, err := h.bmPickItems(r, node, person)
+			if err != nil {
+				fail(err)
+				return
+			}
+			items = append(items, pk...)
+		}
 		if len(items) == 0 {
 			fail(errors.New(tr(lang, "Bitte mindestens eine Menge eingeben.")))
 			return
 		}
 		tg := inventory.BMTarget{PersonID: person, Notes: truncateRunes(r.FormValue("notes"), 500)}
 		if kind == inventory.BMIssue {
-			switch {
-			case isUUIDString(kst):
-				tg.CostCenterID = kst
-			case !isUUIDString(anlage):
-			}
 			if isUUIDString(anlage) {
 				if _, seen := infraPathByID(h.infraTreeFor(r))[anlage]; !seen {
 					fail(errors.New(tr(lang, "Die Anlage gibt es nicht.")))
 					return
 				}
 				tg.InfraID = anlage
+				// Die Kostenstelle kommt aus der Anlage (eigene, sonst die der übergeordneten): eine andere Wahl wird
+				// abgelehnt, nicht stillschweigend ersetzt. Hat die Anlage keine, bleibt die Handwahl.
+				cc, err := h.inv.InfraCostCenter(r.Context(), anlage)
+				if err != nil {
+					fail(err)
+					return
+				}
+				if cc != "" {
+					if isUUIDString(kst) && kst != cc {
+						fail(errors.New(tr(lang, "Die Kostenstelle passt nicht zur gewählten Anlage.")))
+						return
+					}
+					kst = cc
+				}
+			}
+			if isUUIDString(kst) {
+				var okKst bool
+				if err := h.db.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM cost_centers WHERE id = $1::uuid AND active)`, kst).Scan(&okKst); err != nil || !okKst {
+					fail(errors.New(tr(lang, "Die Kostenstelle gibt es nicht.")))
+					return
+				}
+				tg.CostCenterID = kst
 			}
 			if tg.CostCenterID == "" && tg.InfraID == "" {
 				fail(errors.New(tr(lang, "Bitte eine Kostenstelle oder eine Anlage wählen.")))
@@ -757,6 +813,9 @@ func (h *Handler) BMBookWeb(kind inventory.BMKind) http.HandlerFunc {
 			cost += x.Cost
 		}
 		msg := tr(lang, "%d Position(en) ausgegeben, Kosten %s €", len(res), formatMoney(cost))
+		if n := h.bmCostName(r.Context(), res[0].CostCenterID); n != "" && kind == inventory.BMIssue {
+			msg += " · " + tr(lang, "Kostenstelle") + " " + n
+		}
 		if kind == inventory.BMReturn {
 			msg = tr(lang, "%d Position(en) zurückgenommen, Gutschrift %s €", len(res), formatMoney(-cost))
 		}
@@ -818,19 +877,53 @@ func (h *Handler) BMPointWeb(w http.ResponseWriter, r *http.Request) {
 	on := r.FormValue("on") == "1"
 	keep := url.Values{"tab": {"stellen"}}
 	if on {
-		if _, err := h.db.Exec(r.Context(), `UPDATE storage_nodes SET issue_point = true WHERE id = $1::uuid`, node); err != nil {
+		tag, err := h.db.Exec(r.Context(), `UPDATE storage_nodes SET issue_point = true WHERE id = $1::uuid AND type = 'lagerort'`, node)
+		if err != nil {
 			bmBack(w, r, keep, "", err)
 			return
 		}
+		if tag.RowsAffected() == 0 {
+			bmBack(w, r, keep, "", errors.New(tr(h.requestLang(r), "Eine Ausgabestelle muss ein Lagerort sein (kein Regal, Fach oder Platz).")))
+			return
+		}
 	} else {
+		// Zählen und Abschalten in einer Transaktion unter derselben Zeilensperre wie BMReserve (FOR SHARE):
+		// eine gleichzeitige Reservierung wird entweder gezählt oder lehnt die abgeschaltete Stelle ab.
+		tx, err := h.db.Begin(r.Context())
+		if err != nil {
+			bmBack(w, r, keep, "", err)
+			return
+		}
+		defer tx.Rollback(r.Context())
+		var lockedID string
+		if err := tx.QueryRow(r.Context(), `SELECT id::text FROM storage_nodes WHERE id = $1::uuid FOR UPDATE`, node).Scan(&lockedID); err != nil {
+			bmBack(w, r, keep, "", err)
+			return
+		}
 		// ein Terminal-Lager (Teil 2) hängt an seiner Bezugs-Ausgabestelle: erst dort lösen
 		var used int
-		_ = h.db.QueryRow(r.Context(), `SELECT COUNT(*) FROM bm_stores WHERE source_node_id = $1::uuid`, node).Scan(&used)
+		if err := tx.QueryRow(r.Context(), `SELECT COUNT(*) FROM bm_stores WHERE source_node_id = $1::uuid`, node).Scan(&used); err != nil {
+			bmBack(w, r, keep, "", err)
+			return
+		}
 		if used > 0 {
 			bmBack(w, r, keep, "", errors.New("Die Ausgabestelle ist Bezugslager eines Terminal-Lagers."))
 			return
 		}
-		if _, err := h.db.Exec(r.Context(), `UPDATE storage_nodes SET issue_point = false WHERE id = $1::uuid`, node); err != nil {
+		var openRes int // offene Reservierungen liegen als Menge am Ort: erst abholen oder stornieren
+		if err := tx.QueryRow(r.Context(), `SELECT COUNT(*) FROM bm_reservations WHERE storage_node_id = $1::uuid AND status = 'open'`, node).Scan(&openRes); err != nil {
+			bmBack(w, r, keep, "", err)
+			return
+		}
+		if openRes > 0 {
+			bmBack(w, r, keep, "", errors.New(tr(h.requestLang(r), "Die Ausgabestelle hat noch offene Reservierungen. Bitte erst abholen oder stornieren.")))
+			return
+		}
+		if _, err := tx.Exec(r.Context(), `UPDATE storage_nodes SET issue_point = false WHERE id = $1::uuid`, node); err != nil {
+			bmBack(w, r, keep, "", err)
+			return
+		}
+		if err := tx.Commit(r.Context()); err != nil {
 			bmBack(w, r, keep, "", err)
 			return
 		}

@@ -63,6 +63,17 @@ type blockRow struct {
 	Text   string
 	At     time.Time
 	Person string
+	Guest  bool // über den Link ohne Anmeldung eingetragen
+}
+
+// originExpr: Spaltenausdruck „über den Gästelink eingetragen“; nur Tabellen mit Spalte origin.
+func originExpr(table string) string {
+	switch table {
+	case "ticket_comments", "fault_comments", "task_comments", "maintenance_task_comments",
+		"ticket_actions", "fault_actions", "task_actions", "maintenance_task_actions":
+		return "COALESCE(t.origin, '') = 'guest_link'"
+	}
+	return "false"
 }
 
 // arrangeBlockRows baut aus den Zeilen die Einträge der Karte; conv macht aus einer Zeile die Anzeigezeile.
@@ -119,9 +130,9 @@ func (h *Handler) loadBlockRows(w http.ResponseWriter, r *http.Request, comp, ke
 		return nil, false
 	}
 	rows, err := h.db.Query(r.Context(), fmt.Sprintf(`
-		SELECT t.%s, t.created_at, COALESCE(TRIM(u.first_name || ' ' || u.last_name), '')
+		SELECT t.%s, t.created_at, COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''), %s
 		FROM %s t LEFT JOIN users u ON u.id = t.%s
-		WHERE t.%s = $1::uuid ORDER BY t.created_at, t.id`, textCol, table, userCol, fk), id)
+		WHERE t.%s = $1::uuid ORDER BY t.created_at, t.id`, textCol, originExpr(table), table, userCol, fk), id)
 	if err != nil {
 		return fail(err, "einträge laden")
 	}
@@ -129,7 +140,7 @@ func (h *Handler) loadBlockRows(w http.ResponseWriter, r *http.Request, comp, ke
 	var out []blockRow
 	for rows.Next() {
 		var b blockRow
-		if err := rows.Scan(&b.Text, &b.At, &b.Person); err != nil {
+		if err := rows.Scan(&b.Text, &b.At, &b.Person, &b.Guest); err != nil {
 			return fail(err, "eintrag lesen")
 		}
 		out = append(out, b)

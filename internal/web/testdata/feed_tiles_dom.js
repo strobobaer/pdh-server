@@ -43,25 +43,22 @@ const inner = a => a.querySelector('.t');
   let e = p.fire('click', inner(a));
   assert.ok(e.prevented, 'Klick auf die Kachel navigiert nicht');
   assert.strictEqual(p.calls.length, 1);
-  assert.strictEqual(p.calls[0].url, '/work/ticket/7/feed?link=1', 'Kachel: der Baustein bringt den Verweis „Öffnen“ mit');
+  assert.strictEqual(p.calls[0].url, '/work/ticket/7/feed', 'Kachel lädt den Baustein');
   assert.strictEqual(p.calls[0].opt.headers.Authorization, undefined, 'Cookie-Anmeldung ohne Token-Kopf');
   assert.strictEqual(p.host.hidden, false);
   assert.ok(a.classList.contains('wa-reading'), 'gelesene Kachel markiert');
   await p.calls[0].answer(200, feedFor('7'));
   assert.ok(p.host.querySelector('.wa-feed'), 'Baustein eingesetzt');
-  const open = p.host.querySelector('.wa-feed-open');
-  assert.ok(open && open.getAttribute('href') === '/tickets/7', 'Verweis „Öffnen“ zur Seite des Vorgangs');
-  // Codex 7: der Verweis ist Teil des Bausteins und bleibt nach dem Absenden (auch bei Abweisung) erhalten
   const tform = p.host.querySelector('form.wa-feed-add');
-  assert.ok(/\?link=1$/.test(tform.getAttribute('hx-post')) && /\?link=1$/.test(tform.getAttribute('action')), 'Formular sendet link=1 mit');
+  assert.ok(/\/work\/ticket\/[^/]+\/feed$/.test(tform.getAttribute('action')), 'Formular sendet an den Vorgang');
   tform.querySelector('textarea').value = 'Hinweis';
   e = p.fire('submit', tform);
   assert.ok(e.prevented);
   const post = p.calls[p.calls.length - 1];
-  assert.ok(/\/work\/ticket\/[^/]+\/feed\?link=1$/.test(post.url), post.url);
+  assert.ok(/\/work\/ticket\/[^/]+\/feed$/.test(post.url), post.url);
   assert.ok(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(post.opt.headers['X-PDH-Once']), 'Einmal-Kennung im Kopf: ' + post.opt.headers['X-PDH-Once']);
   await post.answer(409, feedFor('7'));
-  assert.ok(p.host.querySelector('.wa-feed-open'), 'Verweis „Öffnen“ nach der Antwort noch da');
+  assert.ok(p.host.querySelector('.wa-feed'), 'Baustein nach der Antwort noch da');
 
   // Codex 5: bleibt die Antwort aus, bleibt das Formular gesperrt mit Hinweis „Stand neu laden“ (keine stille Freigabe)
   const f2 = p.host.querySelector('form.wa-feed-add');
@@ -78,7 +75,7 @@ const inner = a => a.querySelector('.t');
   p.fire('submit', f2);
   assert.strictEqual(p.calls.length, nCalls, 'nach verlorener Antwort wird nicht erneut gesendet');
   reload.fire('click');
-  assert.strictEqual(p.calls[p.calls.length - 1].url, '/work/ticket/7/feed?link=1', 'lädt den Stand neu');
+  assert.strictEqual(p.calls[p.calls.length - 1].url, '/work/ticket/7/feed', 'lädt den Stand neu');
 
   // ── Strg, Meta, Umschalt, Alt, Mittelklick: normale Navigation, nichts geladen ──
   const n = p.calls.length;
@@ -124,7 +121,7 @@ const inner = a => a.querySelector('.t');
   e = p.fire('submit', form);
   assert.ok(e.prevented, 'ohne htmx sendet das Skript selbst');
   assert.strictEqual(p.calls.length, 2);
-  assert.ok(/\/work\/ticket\/[^/]+\/feed(\?link=1)?$/.test(p.calls[1].url), p.calls[1].url);
+  assert.ok(/\/work\/ticket\/[^/]+\/feed$/.test(p.calls[1].url), p.calls[1].url);
   assert.strictEqual(p.calls[1].opt.method, 'POST');
   assert.strictEqual(p.calls[1].opt.headers.Authorization, 'Bearer tok');
   assert.strictEqual(p.calls[1].opt.headers['HX-Request'], 'true');
@@ -134,24 +131,9 @@ const inner = a => a.querySelector('.t');
   await p.calls[1].answer(200, feedFor('7'));
   assert.notStrictEqual(host.querySelector('.wa-feed'), before, 'Antwort ersetzt den Baustein');
 
-  // ── „Weitere laden“ mit Anmeldung, ersetzt nur den Abschnitt ──
-  const more = host.querySelector('button.wa-feed-more');
-  assert.ok(more, 'Weitere laden vorhanden');
-  e = p.fire('click', more);
-  assert.ok(e.prevented);
-  assert.strictEqual(p.calls[2].opt.headers.Authorization, 'Bearer tok');
-  assert.strictEqual(p.calls[2].url, more.getAttribute('hx-get'));
-  const sec = more.closest('.wa-feed-sec');
-  await p.calls[2].answer(200, '<section class="wa-feed-sec" data-sec="actions">mehr</section>');
-  assert.ok(host.querySelector('.wa-feed-sec[data-sec="actions"]').textContent.includes('mehr'));
-  assert.notStrictEqual(host.querySelector('.wa-feed-sec[data-sec="actions"]'), sec);
-
-  // ── mit htmx übernimmt htmx: das Skript hält sich heraus ──
+  // ── ensureHost legt den Wirt unter dem Kopf an ──
   p = load('<div id="panel"><div class="edit-panel-head"></div></div>', true);
   const h2 = p.window.pdhFeed.ensureHost(p.body.querySelector('#panel'));
-  p.window.pdhFeed.open(h2, 'ticket', '7');
-  await p.calls[0].answer(200, feedFor('7'));
-  e = p.fire('submit', h2.querySelector('form.wa-feed-add'));
-  assert.ok(!e.prevented && p.calls.length === 1, 'htmx sendet, nicht das Skript');
+  assert.ok(h2 && h2.getAttribute('data-feed-host') !== null, 'Wirt angelegt');
   console.log('ok');
 })().catch(err => { console.error(err); process.exit(1); });

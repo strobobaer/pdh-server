@@ -71,6 +71,7 @@
 
 <div class="rec-tabs" role="tablist">
   <a class="rec-tab" data-tab="overview" href="?tab=overview"><i class="ti ti-layout-dashboard"></i> Übersicht</a>
+  <a class="rec-tab" data-tab="time" href="?tab=time"><i class="ti ti-clock"></i> Zeit</a>
   <a class="rec-tab" data-tab="fields" href="?tab=fields"><i class="ti ti-forms"></i> Feldsätze</a>
   <a class="rec-tab" data-tab="links" href="?tab=links"><i class="ti ti-link"></i> Verknüpfungen</a>
   <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Historie</a>
@@ -217,6 +218,8 @@
 </div>
 </div>
 
+
+<div class="rec-pane" data-pane="time"><div class="card"><div class="tt-wrap" hx-get="/time/ziel/maintenance/m1" hx-trigger="load" hx-swap="innerHTML"><p class="rec-sub">Wird geladen …</p></div></div></div>
 <div class="rec-pane" data-pane="fields"><div class="card">
 <div id="rf-maintenance_task-m1" hx-get="/records/fields/maintenance_task/m1" hx-trigger="load" hx-swap="innerHTML">
   <div style="font-size:12px;color:var(--muted);padding:8px 0">Feldsätze werden geladen…</div>

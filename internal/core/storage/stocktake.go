@@ -34,7 +34,7 @@ func GuardStocktake(ctx context.Context, tx pgx.Tx, id string) error {
 		return err
 	}
 	var open StocktakeOpenError
-	// der Knoten, ein Unterknoten oder ein Oberknoten liegt im Bereich einer offenen Inventur (seit 277)
+	// der Knoten, ein Unterknoten oder ein Oberknoten liegt im Bereich einer offenen Inventur (seit 282)
 	err := tx.QueryRow(ctx, nodeSubtree+` SELECT n.name, n.id::text, s.number FROM sub
 		JOIN storage_nodes n ON n.id = sub.id
 		JOIN inventory_sessions s ON s.id = pdh_open_stocktake_for(sub.id)

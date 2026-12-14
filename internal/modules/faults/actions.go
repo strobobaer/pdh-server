@@ -1,6 +1,7 @@
 package faults
 
 import (
+	"pdh/internal/core/rowtag"
 	"context"
 	"encoding/json"
 	"errors"
@@ -29,10 +30,10 @@ type FaultAction struct {
 func (r *Repository) AddAction(ctx context.Context, faultID, description, userID string) (*FaultAction, error) {
 	a := &FaultAction{FaultID: faultID, Description: description, CreatedBy: userID}
 	err := r.db.QueryRow(ctx, `
-		INSERT INTO fault_actions (id, fault_id, description, created_by)
-		VALUES (pdh_uuid_v7(), $1, $2, $3)
+		INSERT INTO fault_actions (id, fault_id, description, created_by, origin)
+		VALUES (pdh_uuid_v7(), $1, $2, $3, NULLIF($4, ''))
 		RETURNING id, created_at`,
-		faultID, description, userID,
+		faultID, description, userID, rowtag.Origin(ctx),
 	).Scan(&a.ID, &a.CreatedAt)
 	return a, err
 }

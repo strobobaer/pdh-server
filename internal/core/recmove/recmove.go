@@ -330,8 +330,12 @@ func blocked(ctx context.Context, q pgx.Tx, s *source, to string) (string, error
 					"Das Ticket gehört zu einer App-Anfrage"},
 				check{`SELECT 1 FROM energy_threshold_state WHERE ticket_id = $1::uuid UNION ALL SELECT 1 FROM it_net_alarm_state WHERE ticket_id = $1::uuid`,
 					"Das Ticket gehört zu einem Alarm"},
+				check{`SELECT 1 FROM lab_orders WHERE ticket_id = $1::uuid`,
+					"Das Ticket gehört zu einem Prüfauftrag im Labor"},
 				check{`SELECT 1 FROM gauge_calibrations WHERE ticket_id = $1::uuid`,
 					"Das Ticket gehört zu einer Kalibrierung eines Messmittels"},
+				check{`SELECT 1 FROM infra_nok_tickets WHERE ticket_id = $1::uuid`,
+					"Das Ticket stammt aus einer nOK-Meldung der Schnellübersicht"},
 				check{`SELECT 1 FROM tickets WHERE id = $1::uuid AND linked_fault_id IS NOT NULL UNION ALL SELECT 1 FROM faults WHERE linked_ticket_id = $1::uuid`,
 					"Das Ticket ist mit einer Störmeldung verknüpft"})
 		} else {
@@ -810,7 +814,7 @@ func (m *mover) children(ctx context.Context) error {
 				return err
 			}
 		}
-		// Lagerbuchungen sind festgeschrieben (Migration 277); das Umhängen ist die einzige
+		// Lagerbuchungen sind festgeschrieben (Migration 282); das Umhängen ist die einzige
 		// Ausnahme: Freigabe samt Person nur für diese eine Anweisung (FE-6), den
 		// Protokolleintrag schreibt der Auslöser.
 		if err := m.exec(ctx, `SELECT set_config('pdh.movement_relink', 'on', true), set_config('pdh.actor', $1::text, true)`, m.req.ActorID); err != nil {

@@ -1,4 +1,4 @@
--- 277_inventur_nachweis.up.sql
+-- 282_inventur_nachweis.up.sql
 -- Inventur Paket A – Nachweis (Datenbankteil der Bausteine B1 bis B9, Entwurf
 -- docs/superpowers/specs/2026-12-09-inventur-nachweis-design.md).
 --
@@ -871,7 +871,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
--- Teile-/Platzsperre (073), seit 277: bestandsneutrale Arten (Verbrauch, Zählung ohne
+-- Teile-/Platzsperre (073), seit 282: bestandsneutrale Arten (Verbrauch, Zählung ohne
 -- Abweichung) sind ausgenommen (FE-18, FE-30) – Vorgänge lassen sich weiter abschließen.
 CREATE OR REPLACE FUNCTION pdh_block_locked_stock() RETURNS trigger AS $$
 DECLARE
@@ -933,7 +933,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
--- Rückbuchung einer Reservierung (zuletzt 250), seit 277 (FE-23): Kennung mit pdh_uuid_v7(),
+-- Rückbuchung einer Reservierung (zuletzt 250), seit 282 (FE-23): Kennung mit pdh_uuid_v7(),
 -- Stückpreis aus dem Stammpreis, Bereichssperre über den ganzen Bereich einer offenen Inventur.
 CREATE OR REPLACE FUNCTION pdh_reservation_return() RETURNS trigger AS $$
 DECLARE

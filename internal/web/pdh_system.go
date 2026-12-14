@@ -21,6 +21,10 @@ import (
 // sich daher nie anmelden.
 const pdhSystemUserID = "00000000-0000-4000-8000-00000000d0d1"
 
+// pdhGuestUserID: Benutzer "Gast" (Migration 272) - Autor der Meldungen, die jemand ueber den Link des
+// Leitstands ohne Anmeldung eintraegt.
+const pdhGuestUserID = "00000000-0000-4000-8000-00000000d0d2"
+
 // recordModuleInfo: Anzeigename, Detail-URL und Titel-Ausdruck je Modul.
 type recordModuleInfo struct {
 	Label, Path, Table, TitleExpr, Icon string // Icon leer bei Vorgangsarten: ihr Symbol steht im Register (recordModuleIcon)

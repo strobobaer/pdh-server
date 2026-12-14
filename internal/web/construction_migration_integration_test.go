@@ -130,7 +130,7 @@ func TestConstructionMigration(t *testing.T) {
 
 	// Projekt mit Kennzeichen lässt sich nicht löschen
 	_, err = pool.Exec(ctx, `DELETE FROM projects WHERE id = $1::uuid`, project)
-	if c := code(err); c != "23503" {
+	if c := code(err); c != "23503" && c != "23001" { // 23001: PostgreSQL 18
 		t.Errorf("Projekt mit Anlage im Bau löschen: %s, erwartet 23503", c)
 	}
 

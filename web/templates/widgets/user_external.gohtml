@@ -1,0 +1,39 @@
+{{/* Zeitarbeitskraft: abgespecktes Stammformular (external_users.go). Ohne E-Mail, Telefon, Privatdaten
+     und Urlaub. Wird auf der Personenseite statt des normalen Stammformulars gezeigt. */}}
+{{define "user-external-pane"}}
+{{$u := .User}}
+<div class="rec-pane" data-pane="master">
+  {{if .CanAccount}}
+  <form class="card rec-form" method="post" action="/users/{{$u.ID}}/external" autocomplete="off">
+    <div class="rec-sec" style="margin-top:0"><i class="ti ti-user-check"></i> Zeitarbeitskraft</div>
+    <div class="cols">
+      <div class="form-group"><label class="form-label" for="ux-first">Vorname *</label><input id="ux-first" name="first_name" class="form-input" value="{{$u.FirstName}}" required maxlength="100"></div>
+      <div class="form-group"><label class="form-label" for="ux-last">Nachname *</label><input id="ux-last" name="last_name" class="form-input" value="{{$u.LastName}}" required maxlength="100"></div>
+      <div class="form-group"><label class="form-label" for="ux-user">Benutzername</label><input id="ux-user" class="form-input" value="{{$u.Username}}" disabled title="nicht änderbar"></div>
+      <div class="form-group"><label class="form-label" for="ux-agency">Zeitarbeitsfirma *</label><input id="ux-agency" name="agency_name" class="form-input" value="{{$u.Agency}}" required maxlength="100"></div>
+      <div class="form-group"><label class="form-label" for="ux-role">Rolle *</label>
+        <select id="ux-role" name="role" class="form-input" required>{{range .Roles}}<option value="{{.Key}}" {{if eq .Key $u.RoleValue}}selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+      <div class="form-group"><label class="form-label" for="ux-dept">Abteilung</label>
+        <select id="ux-dept" name="department" class="form-input"><option value="">– keine –</option>{{range .Departments}}<option value="{{.}}" {{if eq . $u.Department}}selected{{end}}>{{.}}</option>{{end}}</select></div>
+      <div class="form-group"><label class="form-label" for="ux-valid">Einsatzende *</label><input id="ux-valid" name="valid_until" type="date" class="form-input" value="{{$u.ValidUntil}}" required>
+        <div class="rec-sub" style="font-size:11px;margin-top:3px">Nach diesem Tag ist das Konto gesperrt.</div></div>
+      <div class="form-group"><label class="form-label" for="ux-mode">Anmeldung *</label>
+        <select id="ux-mode" name="login_mode" class="form-input"
+          onchange="var m=this.value;document.getElementById('ux-pw-row').style.display=m==='card'?'none':'';document.getElementById('ux-card-row').style.display=m==='password'?'none':''">
+          <option value="password" {{if eq $u.LoginMode "password"}}selected{{end}}>Kennwort</option>
+          <option value="card" {{if eq $u.LoginMode "card"}}selected{{end}}>Karte</option>
+          <option value="both" {{if eq $u.LoginMode "both"}}selected{{end}}>Kennwort und Karte</option></select></div>
+      <div class="form-group" id="ux-pw-row"{{if eq $u.LoginMode "card"}} style="display:none"{{end}}><label class="form-label" for="ux-pw">Neues Kennwort <span class="rec-sub">(leer = unverändert)</span></label>
+        <input id="ux-pw" type="password" name="password" class="form-input" autocomplete="new-password" minlength="8">
+        {{if .AdminPasswordHint}}<div class="rec-sub" style="font-size:11px;margin-top:3px">{{.AdminPasswordHint}}</div>{{end}}</div>
+      <div class="form-group" id="ux-card-row"{{if eq $u.LoginMode "password"}} style="display:none"{{end}}><label class="form-label" for="ux-card">Karte (RFID)</label>
+        <input id="ux-card" name="rfid_uid" class="form-input" value="{{$u.RFIDUID}}" maxlength="100"></div>
+    </div>
+    <p class="rec-sub" style="margin:8px 0 0"><i class="ti ti-info-circle"></i> Zeitarbeitskräfte haben keine E-Mail-Adresse, kein Telefon, keine Privatdaten und keinen Urlaubsanspruch.</p>
+    <div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button></div>
+  </form>
+  {{else}}
+  <div class="card"><p class="rec-sub"><i class="ti ti-lock"></i> Zeitarbeitskräfte ändert die Benutzerverwaltung.</p></div>
+  {{end}}
+</div>
+{{end}}

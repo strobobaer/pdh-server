@@ -91,6 +91,7 @@ func TestResolvePartsAtomicIntegration(t *testing.T) {
 	must(err)
 	session = id(`INSERT INTO inventory_sessions (from_node_id, to_node_id, status, created_by) VALUES ($1::uuid, $1::uuid, 'open', $2::uuid) RETURNING id::text`, nodeB, uid)
 	_ = id(`INSERT INTO inventory_session_items (session_id, storage_node_id) VALUES ($1::uuid, $2::uuid) RETURNING id::text`, session, nodeB)
+	_ = id(`INSERT INTO inventory_session_nodes (session_id, node_id) VALUES ($1::uuid, $2::uuid) RETURNING node_id::text`, session, nodeB)
 
 	if err := svc.Resolve(ctx, f, "Lösung", "Verschleiß", uid, false); err == nil {
 		t.Fatal("Abschluss trotz gesperrtem Lagerort")

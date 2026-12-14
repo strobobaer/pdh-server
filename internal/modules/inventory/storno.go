@@ -22,6 +22,10 @@ var ErrNotStornable = errors.New("Diese Buchung lässt sich nicht stornieren (Re
 // ErrAlreadyStorniert: zu der Buchung gibt es schon ein Storno.
 var ErrAlreadyStorniert = errors.New("Diese Buchung wurde bereits storniert.")
 
+// ErrStornoBM: Ausgabe und Rückgabe der Betriebsmittelausgabe führen eine eigene offene Menge und
+// Kosten je Person; ein Storno der Bewegung allein ließe sie stehen.
+var ErrStornoBM = errors.New("Diese Buchung gehört zur Betriebsmittelausgabe und lässt sich nicht stornieren. Bitte über Rückgabe oder Ausgabe berichtigen.")
+
 // ErrStornoReason: ohne Grund kein Storno.
 var ErrStornoReason = errors.New("Für ein Storno ist ein Grund Pflicht")
 
@@ -79,6 +83,15 @@ func (s *Service) Storno(ctx context.Context, id, reason, userID string, opts St
 	if opts.Check != nil {
 		if err := opts.Check(origs); err != nil {
 			return nil, err
+		}
+	}
+	for _, o := range origs {
+		var bm bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM bm_issues WHERE movement_id = $1::uuid)`, o.ID).Scan(&bm); err != nil {
+			return nil, err
+		}
+		if bm {
+			return nil, ErrStornoBM
 		}
 	}
 	// Teile in fester Reihenfolge sperren (wie überall: erst Teil, dann Lagerplatz)

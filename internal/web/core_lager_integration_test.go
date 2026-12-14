@@ -1,6 +1,6 @@
 //go:build integration
 
-// Kern Lager der Inventur Paket A (Migration 277) über die Wege der Anwender: Löschen eines
+// Kern Lager der Inventur Paket A (Migration 282) über die Wege der Anwender: Löschen eines
 // Vorgangs mit Lagerbuchungen (verworfen und archiviert statt gelöscht), Storno-Route mit Recht,
 // Anhänge der Inventur.
 // Aufruf: PDH_TEST_DSN=postgres://... go test -tags integration -run CoreLager ./internal/web/

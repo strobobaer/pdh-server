@@ -20,10 +20,36 @@
       }(btn, box));
     }
   }
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', function () { init(); });
-  } else {
-    init();
+  /* Kalibrierstelle: „Extern“ oder „Intern“ zeigt nur die passende Liste und schaltet die andere ab
+     (sie wird nicht mitgeschickt). Ohne Skript bleiben beide sichtbar; der Server lehnt eine Wahl in
+     der nicht eingestellten Liste ab. */
+  function station(root) {
+    var boxes = (root || document).querySelectorAll('[data-gauge-station]');
+    for (var i = 0; i < boxes.length; i++) {
+      (function (box) {
+        var src = box.querySelector('select[name="calib_source"]');
+        function show() {
+          var parts = box.querySelectorAll('[data-station]');
+          for (var k = 0; k < parts.length; k++) {
+            var off = parts[k].getAttribute('data-station') !== src.value;
+            parts[k].hidden = off;
+            var sel = parts[k].querySelector('select');
+            if (sel) { sel.disabled = off; }
+          }
+        }
+        if (!box.dataset.gaugeBound) {
+          box.dataset.gaugeBound = '1';
+          src.addEventListener('change', show);
+        }
+        show();
+      }(boxes[i]));
+    }
   }
-  document.addEventListener('htmx:afterSwap', function (e) { init(e.target); });
+  function all(root) { init(root); station(root); }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function () { all(); });
+  } else {
+    all();
+  }
+  document.addEventListener('htmx:afterSwap', function (e) { all(e.target); });
 })();

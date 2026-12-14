@@ -79,7 +79,7 @@ func (h *Handler) peopleActsFor(r *http.Request, target string) peopleActs {
 	set(&a.Deactivate, !self && u.Active && mu && h.outranksRole(r, string(u.Role)), deact)
 	set(&a.Password, mu && (self || h.outranksRole(r, string(u.Role))), roleWhy)
 	_ = manage
-	a.Self, a.Private, a.Fields = self, h.canPrivateData(r, target), h.userFieldsViewable(r, target)
+	a.Self, a.Private, a.Fields = self, h.canPrivateData(r, target) && !u.IsExternal, h.userFieldsViewable(r, target)
 	return a
 }
 
@@ -154,7 +154,9 @@ func peopleBandGroups(b *BaseData) []ribbonGroup {
 	pw := pick(ribbonItem{Key: "person-password", Label: l("Kennwortwechsel verlangen"), Icon: "ti-key",
 		Tip: l("Auf der Detailseite im Reiter Stammdaten")}, "master", acts.Password)
 	open := ribbonItem{Key: "person-open", Label: l("Öffnen"), Icon: "ti-arrow-right", Tip: l("Volle Detailseite öffnen (Doppelklick auf die Zeile)")}
-	items := []ribbonItem{gate(nu, acts.NewUser)}
+	nx := ribbonItem{Key: "person-new-external", Label: l("Zeitarbeitskraft"), Icon: "ti-user-check",
+		Tip: l("Schlanker Stamm ohne E-Mail für Kräfte aus einer Zeitarbeitsfirma"), Href: "/users?neu=extern"}
+	items := []ribbonItem{gate(nu, acts.NewUser), gate(nx, acts.NewUser)}
 	if !onUser {
 		if person == "" {
 			open = gate(open, workAct{Why: l("Erst eine Person wählen.")})

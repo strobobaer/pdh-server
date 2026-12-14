@@ -3,20 +3,29 @@
 {{/* Messmittel: Detailseite mit Reitern und Formular „Neues Messmittel“ (gauges_detail.go). Vorlage Detail. */}}
 {{$d := .}}
 <div class="lb-page" style="display:flex;flex-direction:column;gap:var(--sp-3);max-width:1100px">
-  <div style="display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap">
-    <a class="btn btn-small" href="/gauges"><i class="ti ti-arrow-left" aria-hidden="true"></i> {{t "Messmittel"}}</a>
+  {{if not (and .NewFrame .New)}}<div style="display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap">
+    {{if not .NewFrame}}<a class="btn btn-small" href="/gauges"><i class="ti ti-arrow-left" aria-hidden="true"></i> {{t "Messmittel"}}</a>{{end}}
     {{if .New}}
       <h1 style="font-size:var(--fs-xl);margin:0">{{t "Neues Messmittel"}}</h1>
     {{else}}
-      <h1 style="font-size:var(--fs-xl);margin:0">{{.G.Number}} · {{.G.Name}}</h1>
+      {{if .NewFrame}}<h2 class="wt-dtitle">{{.G.Number}} · {{.HeadName}}</h2>{{else}}<h1 style="font-size:var(--fs-xl);margin:0">{{.G.Number}} · {{.HeadName}}</h1>{{end}}
       <span class="badge {{.G.StateClass}}">{{t .G.StateLabel}}</span>
       {{if .CanDelete}}<form method="post" action="/gauges/{{.G.ID}}/delete" style="margin-left:auto" onsubmit="return confirm({{t "Messmittel endgültig löschen?"}})"><button class="btn" type="submit" title="{{t "Endgültig löschen"}}" aria-label="{{t "Endgültig löschen"}}"><i class="ti ti-trash" aria-hidden="true"></i></button></form>{{end}}
     {{end}}
-  </div>
+  </div>{{end}}
   {{with .Msg}}<div class="alert alert-success" role="status">{{.}}</div>{{end}}
   {{with .Err}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
 
-  {{if not .New}}
+  {{if and .NewFrame (not .New)}}{{/* neuer Rahmen: Reiter im Menüband und als Auswahl, wie beim Material */}}
+  <label class="wt-tabsel"><span>{{t "Reiter"}}</span><select class="form-input" onchange="location.href=this.value">
+    <option value="/gauges/{{.G.ID}}"{{if eq .Tab "overview"}} selected{{end}}>{{t "Übersicht"}}</option>
+    {{if .Brief.CanEdit}}<option value="/gauges/{{.G.ID}}?tab=master"{{if eq .Tab "master"}} selected{{end}}>{{t "Stammdaten"}}</option>{{end}}
+    <option value="/gauges/{{.G.ID}}?tab=calib"{{if eq .Tab "calib"}} selected{{end}}>{{t "Kalibrierungen"}}</option>
+    <option value="/gauges/{{.G.ID}}?tab=moves"{{if eq .Tab "moves"}} selected{{end}}>{{t "Ausgaben und Verlauf"}}</option>
+    <option value="/gauges/{{.G.ID}}?tab=docs"{{if eq .Tab "docs"}} selected{{end}}>{{t "Dokumente"}}</option>
+    <option value="/gauges/{{.G.ID}}?tab=history"{{if eq .Tab "history"}} selected{{end}}>{{t "Historie"}}</option>
+  </select></label>
+  {{else if not .New}}
   <div class="list-tabs" role="tablist">
     <a href="/gauges/{{.G.ID}}" class="{{if eq .Tab "overview"}}active{{end}}"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t "Übersicht"}}</a>
     {{if .Brief.CanEdit}}<a href="/gauges/{{.G.ID}}?tab=master" class="{{if eq .Tab "master"}}active{{end}}"><i class="ti ti-edit" aria-hidden="true"></i> {{t "Stammdaten"}}</a>{{end}}
@@ -62,7 +71,7 @@
       </select>
       <button type="button" class="btn btn-small sel-add-btn" data-gauge-kind-add="gauge-new-kind" aria-expanded="false" title="{{t "Neue Art anlegen"}}" aria-label="{{t "Neue Art anlegen"}}"><i class="ti ti-plus" aria-hidden="true"></i></button>
     </div>
-    <span id="gauge-new-kind"><input class="form-input" name="new_kind" maxlength="80" placeholder="{{t "Neue Art"}}" aria-label="{{t "Neue Art"}}"></span>
+    <span id="gauge-new-kind"><input class="form-input" name="new_kind" value="{{.Form.Get "new_kind"}}" maxlength="80" placeholder="{{t "Neue Art"}}" aria-label="{{t "Neue Art"}}"></span>
   </div>
   <div>{{template "directory-picker" (dict "Label" "Hersteller" "TargetID" "gauge-manufacturer-id" "Name" "manufacturer_id" "Kind" "manufacturer" "Value" .G.ManufacturerID)}}</div>
   <label class="lb-f"><span>{{t "Seriennummer"}}</span><input class="form-input" name="serial_no" value="{{.G.Serial}}" maxlength="120"></label>
@@ -73,8 +82,10 @@
     {{template "infra-tree-picker" (dict "Compact" true "TargetID" "gauge-infra" "SelectedLabelID" "gauge-infra-label" "Label" (t "Anlage") "Value" .G.InfraID "SelectedLabel" .G.InfraPath)}}</div>
   <label class="lb-f"><span>{{t "Aufbewahrungsort"}}</span>
     <select name="storage_node_id" class="form-input"><option value="">{{t "– keiner –"}}</option>
+      <option value="einsatzort"{{if .G.Fixed}} selected{{end}}>{{t "Einsatzort (fest verbaut)"}}</option>
       {{range .Storages}}<option value="{{.Value}}"{{if eq .Value $d.G.StorageID}} selected{{end}}>{{.Label}}</option>{{end}}
-    </select></label>
+    </select>
+    <span class="rec-sub">{{t "„Einsatzort (fest verbaut)“ nur mit gewählter Anlage oder Abteilung."}}</span></label>
   <label class="lb-f"><span>{{t "Abteilung"}}</span>
     <select name="department_id" class="form-input"><option value="">{{t "– aus Einsatz- oder Aufbewahrungsort –"}}</option>
       {{range .Depts}}<option value="{{.Value}}"{{if eq .Value $d.G.DepartmentID}} selected{{end}}>{{.Label}}</option>{{end}}
@@ -83,23 +94,45 @@
     <select name="responsible_to" class="form-input"><option value="">{{t "– niemand –"}}</option>
       {{range .Users}}<option value="{{.ID}}"{{if eq .ID $d.G.ResponsibleID}} selected{{end}}>{{.Name}}</option>{{end}}
     </select></label>
-  <label class="lb-f"><span>{{t "Kalibrierintervall (Monate)"}}</span><input class="form-input" type="number" name="interval_months" value="{{.G.IntervalMonths}}" min="1" max="240"></label>
-  <label class="lb-f"><span>{{t "Vorlauf der Aufgabe (Tage)"}}</span><input class="form-input" type="number" name="lead_days" value="{{.G.LeadDays}}" min="0" max="365"></label>
+  <label class="lb-f"><span>{{t "Kalibrierintervall (Monate)"}}</span><input class="form-input" type="number" name="interval_months" value="{{if .Form}}{{.Form.Get "interval_months"}}{{else}}{{.G.IntervalMonths}}{{end}}" min="1" max="240"></label>
+  <label class="lb-f"><span>{{t "Vorlauf der Aufgabe (Tage)"}}</span><input class="form-input" type="number" name="lead_days" value="{{if .Form}}{{.Form.Get "lead_days"}}{{else}}{{.G.LeadDays}}{{end}}" min="0" max="365"></label>
   {{if .New}}
-  <label class="lb-f"><span>{{t "Letzte Kalibrierung"}}</span><input class="form-input" type="date" name="last_calibrated" value="{{.G.LastCalISO}}"></label>
-  <label class="lb-f"><span>{{t "Nächste Frist"}}</span><input class="form-input" type="date" name="next_due" value="{{.G.NextDueISO}}"></label>
+  <label class="lb-f"><span>{{t "Letzte Kalibrierung"}}</span><input class="form-input" type="date" name="last_calibrated" value="{{if .Form}}{{.Form.Get "last_calibrated"}}{{else}}{{.G.LastCalISO}}{{end}}"></label>
+  <label class="lb-f"><span>{{t "Nächste Frist"}}</span><input class="form-input" type="date" name="next_due" value="{{if .Form}}{{.Form.Get "next_due"}}{{else}}{{.G.NextDueISO}}{{end}}"></label>
   {{else}}
   <div class="lb-f"><span>{{t "Letzte Kalibrierung"}}</span><b>{{or .G.LastCalText "–"}}</b></div>
   <div class="lb-f"><span>{{t "Nächste Frist"}}</span><b>{{or .G.NextDueText "–"}}</b>
     <span class="rec-sub">{{t "Die Frist ändert sich nur durch eine Kalibrierung. Ein geändertes Intervall gilt ab der nächsten Kalibrierung."}}</span></div>
   {{end}}
-  <div>{{template "directory-picker" (dict "Label" "Kalibrierstelle" "TargetID" "gauge-partner-id" "Name" "calib_partner_id" "Kind" "supplier" "Value" .G.CalibPartnerID "SelectedLabel" .G.CalibPartner)}}</div>
+  {{template "gauge-station" (dict "Source" (.Form.Get "calib_source") "Field" "calib_partner_id" "Partner" .G.CalibPartnerID "Dept" .G.CalibDeptID "Partners" .Partners "Labs" .Labs "CanAdd" .CanDirectoryEdit)}}
   <label class="lb-f" style="grid-column:1/-1"><span>{{t "Notiz"}}</span><textarea class="form-input" name="notes" rows="3" maxlength="4000">{{.G.Notes}}</textarea></label>
   <div style="grid-column:1/-1;display:flex;gap:var(--sp-2)">
     <button type="submit" class="btn btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Speichern"}}</button>
     <a class="btn" href="{{if .New}}/gauges{{else}}/gauges/{{.G.ID}}{{end}}">{{t "Abbrechen"}}</a>
   </div>
 </form>
+{{end}}
+
+{{/* Kalibrierstelle: erst Extern oder Intern, danach die passende Liste (pdh-gauges.js blendet die andere aus). */}}
+{{define "gauge-station"}}
+<div class="lb-f" data-gauge-station><span>{{t "Kalibrierstelle"}}</span>
+  <select name="calib_source" class="form-input" aria-label="{{t "Extern oder intern"}}">
+    <option value="extern">{{t "Extern"}}</option>
+    <option value="intern"{{if or (eq .Source "intern") (and (ne .Source "extern") .Dept)}} selected{{end}}>{{t "Intern"}}</option>
+  </select>
+  {{$partner := .Partner}}{{$dept := .Dept}}
+  <div class="sel-add" data-station="extern">
+    <select name="{{.Field}}" class="form-input" aria-label="{{t "Externe Kalibrierstelle"}}"><option value="">{{t "– auswählen –"}}</option>
+      {{range .Partners}}<option value="{{.Value}}"{{if eq .Value $partner}} selected{{end}}>{{.Label}}</option>{{end}}
+    </select>
+    {{if .CanAdd}}<a class="btn btn-small sel-add-btn" href="/directory/new?kind=supplier&amp;pruefdienst=1" target="_blank" rel="noopener" title="{{t "Neuen Prüfdienst anlegen (danach diese Seite neu laden)"}}" aria-label="{{t "Neuen Prüfdienst anlegen (danach diese Seite neu laden)"}}"><i class="ti ti-plus" aria-hidden="true"></i></a>{{end}}
+  </div>
+  <div data-station="intern">
+    <select name="calib_department_id" class="form-input" aria-label="{{t "Interne Prüfstelle"}}"><option value="">{{t "– auswählen –"}}</option>
+      {{range .Labs}}<option value="{{.Value}}"{{if eq .Value $dept}} selected{{end}}>{{.Label}}</option>{{end}}
+    </select>
+  </div>
+</div>
 {{end}}
 
 {{define "gauge-calib-tab"}}
@@ -110,7 +143,8 @@
   <label class="lb-f"><span>{{t "Ergebnis"}} *</span>
     <select class="form-input" name="result" required>{{range .ResultKeys}}<option value="{{.Value}}">{{t .Label}}</option>{{end}}</select></label>
   <label class="lb-f"><span>{{t "Durchgeführt von"}}</span><input class="form-input" name="performed_by" maxlength="200"></label>
-  <div>{{template "directory-picker" (dict "Label" "Kalibrierstelle" "TargetID" "gauge-cal-partner" "Name" "partner_id" "Kind" "supplier" "Value" .G.CalibPartnerID "SelectedLabel" .G.CalibPartner)}}</div>
+  <div>{{template "gauge-station" (dict "Source" "" "Field" "partner_id" "Partner" .G.CalibPartnerID "Dept" .G.CalibDeptID "Partners" .Partners "Labs" .Labs "CanAdd" .CanDirectoryEdit)}}
+    <span class="rec-sub">{{t "Eine interne Kalibrierung tragen nur die Prüfverantwortlichen der Prüfstelle und Messmittel-Administratoren ein."}}</span></div>
   <fieldset style="grid-column:1/-1;border:1px solid var(--border);border-radius:var(--r-md);padding:var(--sp-2)"><legend>{{t "Messwerte"}}</legend>
     <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--sp-2)">
       <span class="rec-sub">{{t "Soll"}}</span><span class="rec-sub">{{t "Ist"}}</span><span class="rec-sub">{{t "Abweichung"}}</span><span class="rec-sub">{{t "Einheit"}}</span>
@@ -140,7 +174,7 @@
   <thead><tr><th>{{t "Datum"}}</th><th>{{t "Ergebnis"}}</th><th>{{t "Durchgeführt von"}}</th><th>{{t "Messwerte"}}</th><th>{{t "Schein"}}</th></tr></thead>
   <tbody>{{$d := .}}{{range .Calibrations}}<tr>
     <td>{{.DoneOn}}</td><td>{{t .ResultLabel}}</td>
-    <td>{{or .By "–"}}{{if .Partner}} <span class="rec-sub">· {{.Partner}}</span>{{end}}</td>
+    <td>{{or .By "–"}}{{if .Partner}} <span class="rec-sub">· {{.Partner}}{{if .Internal}} ({{t "intern"}}){{end}}</span>{{end}}</td>
     <td class="lb-wrap">{{range .Values}}<div>{{.Soll}} → {{.Ist}} ({{.Abweichung}}) {{.Einheit}}</div>{{else}}–{{end}}</td>
     <td>{{range .Files}}<a href="/gauges/{{$d.G.ID}}/files/{{.ID}}"><i class="ti ti-file-certificate" aria-hidden="true"></i> {{.Name}}</a><br>{{else}}–{{end}}</td>
   </tr>{{end}}</tbody>
@@ -172,7 +206,7 @@
   {{if $b.MaySend}}
   <form method="post" action="/gauges/{{.G.ID}}/send" class="card" style="display:flex;flex-direction:column;gap:var(--sp-2);min-width:260px;flex:1">
     <div class="card-title"><span><i class="ti ti-truck-delivery" aria-hidden="true"></i> {{t "An Kalibrierstelle versenden"}}</span></div>
-    {{template "directory-picker" (dict "Label" "Kalibrierstelle" "TargetID" "gauge-send-partner" "Name" "partner_id" "Kind" "supplier" "Value" .G.CalibPartnerID "SelectedLabel" .G.CalibPartner)}}
+    {{template "gauge-station" (dict "Source" "" "Field" "partner_id" "Partner" .G.CalibPartnerID "Dept" .G.CalibDeptID "Partners" .Partners "Labs" .Labs "CanAdd" .CanDirectoryEdit)}}
     <label class="lb-f"><span>{{t "Notiz"}}</span><input class="form-input" name="note" maxlength="1000"></label>
     <div><button type="submit" class="btn btn-primary"><i class="ti ti-truck-delivery" aria-hidden="true"></i> {{t "Versenden"}}</button></div>
   </form>{{end}}

@@ -76,7 +76,7 @@ func TestPlantWatchPageRenders(t *testing.T) {
 
 func TestPlantWatchToggleAndEnergy(t *testing.T) {
 	tmpl := loadTestTemplates(t)
-	body := watchCards{BoardID: "b1", CanToggle: true, Total: 1, Cards: []watchCard{{ID: "k1", Name: "Kammer 1", Type: chamberType,
+	body := watchCards{BoardID: "b1", Total: 1, Cards: []watchCard{{CanToggle: true, ID: "k1", Name: "Kammer 1", Type: chamberType,
 		Energy:  []watchEnergy{{Name: "Energie gesamt", Value: "1234 kWh", Age: "vor 2 Min."}, {Name: "Leistung", Value: "12 kW", Infra: "Motor 1", Stale: true}},
 		Chamber: []chamberGroup{{chamberKind: chamberKinds[2], Slots: []chamberSlot{{Position: 1}, {Position: 2, NOK: true}}}}}}}
 	out := renderPage(t, tmpl, "plant_watch", PlantWatchData{Board: &watchBoard{ID: "b1"}, Boards: []watchBoard{{ID: "b1"}}, Body: body})
@@ -86,10 +86,10 @@ func TestPlantWatchToggleAndEnergy(t *testing.T) {
 			t.Errorf("Seite enthält %q nicht", want)
 		}
 	}
-	body.CanToggle = false
+	body.Cards[0].CanToggle = false
 	out = renderPage(t, tmpl, "plant_watch", PlantWatchData{Board: &watchBoard{ID: "b1"}, Boards: []watchBoard{{ID: "b1"}}, Body: body})
 	if strings.Contains(out, "/plant-watch/b1/toggle") || !strings.Contains(out, `href="/infrastructure/k1?tab=chamber#cp-heating_valve"`) {
-		t.Error("ohne Bearbeiten-Recht: Link statt Umschalten erwartet")
+		t.Error("ohne Recht an der Anlage: Link statt Umschalten erwartet")
 	}
 }
 

@@ -10,6 +10,8 @@ ti-alarm-off
 ti-alert-circle
 ti-alert-octagon
 ti-alert-triangle
+ti-align-center
+ti-align-left
 ti-api
 ti-app-window
 ti-app-window-filled
@@ -46,6 +48,7 @@ ti-bell-plus
 ti-bell-ringing
 ti-binary
 ti-binary-tree
+ti-bold
 ti-bolt
 ti-book
 ti-book-2
@@ -143,6 +146,7 @@ ti-clock-hour-4
 ti-clock-off
 ti-clock-pause
 ti-clock-play
+ti-clock-plus
 ti-clock-up
 ti-cloud
 ti-cloud-cog
@@ -166,6 +170,7 @@ ti-cpu-2
 ti-credit-card
 ti-crown
 ti-cup
+ti-cut
 ti-dashboard
 ti-database
 ti-database-cog
@@ -226,6 +231,7 @@ ti-fingerprint
 ti-flag
 ti-flag-check
 ti-flask
+ti-flask-off
 ti-folder
 ti-folder-cog
 ti-folder-off
@@ -265,6 +271,7 @@ ti-id
 ti-id-badge-2
 ti-inbox
 ti-info-circle
+ti-italic
 ti-key
 ti-key-off
 ti-keyboard
@@ -274,6 +281,7 @@ ti-layout-dashboard
 ti-layout-grid
 ti-layout-grid-add
 ti-layout-kanban
+ti-layout-navbar
 ti-layout-rows
 ti-layout-sidebar
 ti-layout-sidebar-right
@@ -305,6 +313,7 @@ ti-mail-off
 ti-map
 ti-map-2
 ti-map-pin
+ti-map-pin-off
 ti-math-function
 ti-maximize
 ti-menu-2
@@ -447,6 +456,7 @@ ti-truck-loading
 ti-truck-off
 ti-truck-return
 ti-typography
+ti-underline
 ti-unlink
 ti-upload
 ti-usb

@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// Seit Migration 277 sind Lagerbuchungen und Inventuren festgeschrieben. Aufräumen in Tests
+// Seit Migration 282 sind Lagerbuchungen und Inventuren festgeschrieben. Aufräumen in Tests
 // geht nur über PurgeStock; Produktivcode darf Buchungen nie löschen oder ändern.
 var frozenSQL = regexp.MustCompile("(?i)\\b(DELETE\\s+FROM\\s+(stock_movements|inventory_sessions)\\b|UPDATE\\s+stock_movements\\b)")
 

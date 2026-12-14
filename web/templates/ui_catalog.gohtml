@@ -58,6 +58,18 @@
       <button type="submit" class="btn btn-primary">Speichern</button>
     </form>
   </section>
+  <section class="card" id="lesebereich">
+    <h2>Lesebereich</h2>
+    <p class="rule">Die aufgeklappte Zeile eines Vorgangs zeigt Infos, Meldungen und Verlauf in drei Spalten, je höchstens so viele Zeilen. Wer im Menüband unter Ansicht nichts Eigenes gewählt hat, sieht die Vorgabe. Am Gerät (Leitstand, Anlagenterminal) gilt immer diese Vorgabe.</p>
+    {{if .FeedSaved}}<p class="uc-saved"><i class="ti ti-check"></i> Gespeichert.</p>{{end}}
+    {{if not .FeedCanEdit}}<p class="rule">Die Vorgabe gilt für die ganze Firma und lässt sich nur mit dem Recht „Oberfläche: Vorgaben für Firma und Rollen“ in allen Abteilungen ändern.</p>{{end}}
+    <form method="post" action="/admin/gestaltung/lesebereich" class="uc-demo"{{if not .FeedCanEdit}} inert{{end}}>
+      <label for="feed-rows">Zeilen im Lesebereich</label>
+      <select id="feed-rows" name="rows" class="form-input">{{$cur := .FeedRows}}{{range .FeedRowsAll}}<option value="{{.}}"{{if eq . $cur}} selected{{end}}>{{.}}</option>{{end}}</select>
+      <label><input type="checkbox" name="gastlink" value="1"{{if .FeedGuestLink}} checked{{end}}> Meldungen über Link ohne Anmeldung erlauben (nur Maßnahme und Kommentar, als „Gast“ gekennzeichnet)</label>
+      <button type="submit" class="btn btn-primary">Speichern</button>
+    </form>
+  </section>
   <section class="card" id="startseite-rollen">
     <h2>Startseite je Rolle</h2>
     <p class="rule">Wer seine Startseite nicht selbst angepasst hat, sieht die Vorgabe seiner Rolle – ohne Vorgabe der Rolle die der Firma (Core-Einstellungen → Standards für alle). „Übernehmen“ macht deine jetzige Startseite zur Vorgabe der Rolle. Wer seine Startseite schon angepasst hat, behält sie, bis er im Band Dashboard „Auf Vorgabe zurücksetzen“ drückt.</p>

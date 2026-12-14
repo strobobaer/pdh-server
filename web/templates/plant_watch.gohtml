@@ -53,6 +53,12 @@ button.pw-slot:hover{outline:2px solid var(--accent);outline-offset:1px}
 .pw-kids{display:flex;flex-wrap:wrap;gap:5px;border-top:1px dashed var(--border);padding-top:8px}
 .pw-kid{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:4px 8px;border-radius:7px;background:var(--bg3);color:var(--text);text-decoration:none;max-width:100%}
 .pw-kid:hover{outline:1px solid var(--accent)}
+.pw-kidw{display:inline-flex;align-items:center;gap:2px;max-width:100%;min-width:0}
+.pw-rep{display:inline-flex;align-items:center;gap:4px;flex:none;min-height:28px;min-width:28px;justify-content:center;padding:0 6px;border:1px solid var(--border);border-radius:7px;background:var(--bg2);color:var(--muted);font:inherit;font-size:12px;font-weight:400;cursor:pointer}
+.pw-rep:hover{color:var(--red);border-color:var(--red)}
+.pw-ch .pw-rep{margin-left:auto}
+#pw-nok{margin:auto;width:min(420px,calc(100vw - 32px));padding:16px;border:1px solid var(--border);border-radius:12px;background:var(--bg2);color:var(--text)}
+#pw-nok textarea{width:100%;min-height:90px;margin:10px 0}
 .pw-form .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
 .pw-pick{max-height:320px;overflow:auto;border:1px solid var(--border);border-radius:8px;padding:6px;background:var(--bg3)}
 .pw-pick label{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:13px;cursor:pointer}
@@ -147,7 +153,53 @@ button.pw-slot:hover{outline:2px solid var(--accent);outline-offset:1px}
 </div>
 {{end}}
 
+<dialog id="pw-nok" aria-labelledby="pw-nok-t">
+  <form>
+    <b id="pw-nok-t"></b>
+    <textarea class="form-input" name="text" maxlength="500" required aria-label="{{t "Was ist nicht in Ordnung?"}}" placeholder="{{t "Was ist nicht in Ordnung?"}}"></textarea>
+    <p class="pw-msg err" role="alert" hidden></p>
+    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
+      <button type="button" class="btn" data-pw-close>{{t "Abbrechen"}}</button>
+      <button type="submit" class="btn btn-primary"><i class="ti {{kindIcon "ticket"}}"></i> {{t "Ticket anlegen"}}</button>
+    </div>
+  </form>
+</dialog>
+
 <script>
+(function () {
+  var d = document.getElementById('pw-nok');
+  if (!d || !d.showModal) return;
+  var form = d.querySelector('form'), at = null;
+  var send = form.querySelector('[type=submit]'), err = form.querySelector('.pw-msg');
+  // Die Karten laden sich neu: Klicks deshalb am Dokument abfangen.
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-pw-nok]');
+    if (b) {
+      at = { infra: b.getAttribute('data-pw-nok'), board: b.getAttribute('data-pw-board') };
+      document.getElementById('pw-nok-t').textContent = 'nOK: ' + b.getAttribute('data-pw-name');
+      // Nach einem Fehlschlag bleibt der Text für dieselbe Anlage stehen.
+      if (form.getAttribute('data-for') !== at.infra) { form.reset(); err.hidden = true; form.setAttribute('data-for', at.infra); }
+      d.showModal(); return;
+    }
+    if (e.target.closest('[data-pw-close]')) d.close();
+  });
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var text = form.elements.text.value.trim();
+    if (!at || !text) return;
+    var only = location.search.indexOf('only=1') >= 0 ? '1' : '';
+    send.disabled = true; err.hidden = true;
+    htmx.ajax('POST', '/plant-watch/' + at.board + '/nok', { source: form, target: '#pw-body', swap: 'innerHTML', values: { infra: at.infra, text: text, only: only } });
+  });
+  // Dialog erst schließen, wenn das Ticket angelegt ist.
+  form.addEventListener('htmx:afterRequest', function (e) {
+    send.disabled = false;
+    if (e.detail.successful) { form.reset(); form.removeAttribute('data-for'); d.close(); return; }
+    var x = e.detail.xhr;
+    err.textContent = (x && x.responseText && x.responseText.length < 300 && x.responseText.charAt(0) !== '<') ? x.responseText.trim() : '{{t "Nicht gespeichert – bitte noch einmal versuchen."}}';
+    err.hidden = false;
+  });
+})();
 function pwFilter(input, id) {
   const q = input.value.trim().toLowerCase();
   document.querySelectorAll('#' + id + ' label').forEach(function (l) {

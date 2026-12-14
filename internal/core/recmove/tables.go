@@ -43,6 +43,8 @@ var fkRefs = []fkRef{
 	{"it_net_alarm_state", "ticket_id", "gesperrt (Alarmzustand)"},
 	{"app_requests", "ticket_id", "gesperrt (App-Anfrage)"},
 	{"gauge_calibrations", "ticket_id", "gesperrt (Ticket aus einer Kalibrierung)"},
+	{"lab_orders", "ticket_id", "gesperrt (Ticket zu einem Prüfauftrag)"},
+	{"infra_nok_tickets", "ticket_id", "gesperrt (nOK-Meldung der Schnellübersicht)"},
 }
 
 // polyRef: Tabelle mit Typ- und ID-Spalte (ohne Fremdschlüssel).
@@ -101,6 +103,8 @@ var Excluded = map[string]string{
 	"sync_map_entries.target_id":           "Zuordnung auf Stammdaten (Anlage, Grund …)",
 	"infrastructure_responsible.source_id": "Herkunft einer Zuständigkeit (Anlage), kein Vorgang",
 	"terminal_pick_sources.ref_id":         "Gruppe, Abteilung oder Person der Terminal-Auswahl",
+	"record_seen.ref_id":                   "Gelesen-Markierung je Benutzer, kein Verweis der beim Verschieben mitziehen muss",
+	"record_seen.ref_type":                 "Gelesen-Markierung je Benutzer, siehe record_seen.ref_id",
 	"attendance_history.ref_id":            "Anwesenheit bzw. Arbeitszeit, kein Vorgang",
 }
 

@@ -21,6 +21,7 @@
 {{template "rec-archived" $}}{{template "record-meta-slot" (dict "Module" "maintenance_task" "ID" .Task.ID)}}
 <div class="rec-tabs" role="tablist">
   <a class="rec-tab" data-tab="overview" href="?tab=overview"><i class="ti ti-layout-dashboard"></i> Übersicht</a>
+  <a class="rec-tab" data-tab="time" href="?tab=time"><i class="ti ti-clock"></i> Zeit</a>
   <a class="rec-tab" data-tab="fields" href="?tab=fields"><i class="ti ti-forms"></i> Feldsätze</a>
   <a class="rec-tab" data-tab="links" href="?tab=links"><i class="ti ti-link"></i> Verknüpfungen</a>
   <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Historie</a>
@@ -154,6 +155,8 @@
 </div>
 </div>
 
+<!-- ── Zeit: gebuchte Zeit am Auftrag (gebucht wird im Fertigstellen-Assistenten) ── -->
+<div class="rec-pane" data-pane="time"><div class="card"><div class="tt-wrap" hx-get="/time/ziel/maintenance/{{.Task.ID}}" hx-trigger="load" hx-swap="innerHTML"><p class="rec-sub">Wird geladen …</p></div></div></div>
 <div class="rec-pane" data-pane="fields"><div class="card">{{template "record-fields-slot" (dict "Module" "maintenance_task" "ID" .Task.ID)}}</div></div>
 <div class="rec-pane" data-pane="links">{{template "record-links-slot" (dict "Module" "maintenance_task" "ID" .Task.ID)}}</div>
 <div class="rec-pane" data-pane="history">{{template "record-history-slot" (dict "Module" "maintenance_task" "ID" .Task.ID)}}</div>

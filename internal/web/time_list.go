@@ -82,6 +82,7 @@ type timeFilter struct {
 	tab                                                string
 	person, team, dept, infra, target, cc, act, origin string
 	infraIDs, deptIDs                                  []string
+	it, recKind, recID, group                          string // IT-Gerät, Vorgang (Art, Kennung), Typgruppe der Anlage
 
 	uid     string
 	viewAll bool       // Zeiten aller überall
@@ -157,6 +158,17 @@ func timeFilterFrom(q url.Values, nodes []InfraNodeView) timeFilter {
 	if v := q.Get("herkunft"); optionKnown(timeOrigins, v) {
 		f.origin = v
 	}
+	if v := q.Get("it"); isUUIDString(v) {
+		f.it = v
+	}
+	if kind, id, ok := strings.Cut(q.Get("vorgang"), ":"); ok && isUUIDString(id) {
+		if _, known := timeTargetRecKinds[kind]; known {
+			f.recKind, f.recID = kind, id
+		}
+	}
+	if g := q.Get("typgruppe"); g == "fleet" || g == "pressure" || g == "building" {
+		f.group = g
+	}
 	known := false
 	for _, d := range timeTabDefs {
 		known = known || d.Key == f.tab
@@ -165,8 +177,12 @@ func timeFilterFrom(q url.Values, nodes []InfraNodeView) timeFilter {
 		f.tab = ""
 	}
 	if f.infra != "" {
-		for id := range infraSubtreeIDs(nodes, f.infra) {
-			f.infraIDs = append(f.infraIDs, id)
+		if q.Get("ohne_unter") == "1" {
+			f.infraIDs = []string{f.infra} // ohne Unteranlagen (Link aus dem Reiter der Anlage)
+		} else {
+			for id := range infraSubtreeIDs(nodes, f.infra) {
+				f.infraIDs = append(f.infraIDs, id)
+			}
 		}
 	}
 	return f
@@ -288,7 +304,16 @@ func (f timeFilter) conds(a string, args *[]any, entries bool) []string {
 		out = append(out, timeDeptCond(a, len(*args), false))
 	}
 	if f.infra != "" {
-		add(a+".infrastructure_id::text = ANY($?::text[])", f.infraIDs)
+		if entries {
+			// auch Buchungen an Vorgängen dieser Anlagen, die selbst keine Anlage tragen
+			*args = append(*args, f.infraIDs)
+			p := len(*args)
+			*args = append(*args, f.infraIDs)
+			out = append(out, fmt.Sprintf(`(%[1]s.infrastructure_id::text = ANY($%[2]d::text[]) OR (%[1]s.infrastructure_id IS NULL
+				AND (%[1]s.ref_type::text, %[1]s.ref_id) IN (%[4]s)))`, a, p, p+1, strings.Join(timeRecScopeSets(p+1), " UNION ALL ")))
+		} else {
+			add(a+".infrastructure_id::text = ANY($?::text[])", f.infraIDs)
+		}
 	}
 	switch f.origin {
 	case "pdh":
@@ -305,6 +330,18 @@ func (f timeFilter) conds(a string, args *[]any, entries bool) []string {
 		} else {
 			add("COALESCE(te.target_kind, '') = '' AND te.ref_type::text = $?", f.target)
 		}
+	}
+	if f.it != "" {
+		add("(te.it_asset_id = $?::uuid AND te.target_kind = 'it_asset')", f.it)
+	}
+	if f.recKind != "" {
+		*args = append(*args, timeTargetRecKinds[f.recKind].RefType)
+		kp := len(*args)
+		*args = append(*args, f.recID)
+		out = append(out, fmt.Sprintf("(te.ref_type::text = $%d AND te.ref_id = $%d::uuid)", kp, kp+1))
+	}
+	if f.group != "" {
+		add("COALESCE(te.infrastructure_id, "+timeRecInfraSQL("te")+") IN (SELECT ig.id FROM infrastructure ig WHERE ig.type::text = ANY($?::text[]))", strings.Fields(infraGroupTypes(f.group)))
 	}
 	if f.cc != "" {
 		add(timeCostCenterSQL+"::text = $?", f.cc)
@@ -490,20 +527,24 @@ func (f timeFilter) listWhere(args *[]any) []string {
 	return append(where, f.conds("te", args, true)...)
 }
 
-// editExpr: darf die Person die Buchung ändern? Eigene immer; fremde nur mit „Zeiten
-// aller sehen“ in der Abteilung der Buchung (wie mayEditOtherTime) – Unterstellte allein
-// reichen nicht.
+// editExpr: darf die Person die Buchung ändern? Eigene im laufenden Monat; ältere und
+// fremde nur als Vorgesetzte oder mit „Zeiten aller sehen“ in der Abteilung der Buchung
+// (wie mayEditOtherTime und ownTimeLocked).
 func (f timeFilter) editExpr(args *[]any) string {
 	if f.viewAll {
 		return "true"
 	}
-	*args = append(*args, f.uid)
-	own := fmt.Sprintf("te.user_id = $%d::uuid", len(*args))
-	if len(f.deps) == 0 {
-		return own
+	*args = append(*args, f.uid, correctMonthStart())
+	conds := []string{fmt.Sprintf("(te.user_id = $%d::uuid AND te.started_at >= $%d)", len(*args)-1, len(*args))}
+	if len(f.subs) > 0 {
+		*args = append(*args, f.subs)
+		conds = append(conds, fmt.Sprintf("te.user_id::text = ANY($%d::text[])", len(*args)))
 	}
-	*args = append(*args, f.deps)
-	return "(" + own + " OR " + timeDeptCond("te", len(*args), true) + ")"
+	if len(f.deps) > 0 {
+		*args = append(*args, f.deps)
+		conds = append(conds, timeDeptCond("te", len(*args), true))
+	}
+	return "(" + strings.Join(conds, " OR ") + ")"
 }
 
 // loadTimeList: Buchungen der Auswahl, neueste zuerst (limit+1 = „mehr da?“).

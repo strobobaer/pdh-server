@@ -10,7 +10,11 @@ Usage:
 }}
 
 Optional: "Name" (Feldname, Standard infrastructure_id), "Value"/"SelectedLabel"
-(Vorbelegung), "Required". Der Baum klappt bis zur Auswahl auf – ohne Auswahl
+(Vorbelegung), "Required". "Lazy" true lädt den Baum erst auf Anstoß
+(loadInfraPicker), "Types" (Typen mit Leerzeichen, z. B. infraGroupTypes "fleet")
+zeigt nur Knoten dieser Typen – Vorfahren stehen als Pfad, sind aber nicht
+wählbar. "EmptyLabel": Text ohne Auswahl, "EmptyTree": Text bei leerem Baum.
+Ohne diese Parameter bleibt die Ausgabe gleich. Der Baum klappt bis zur Auswahl auf – ohne Auswahl
 bis zum Terminal-Standort (BaseData.TerminalInfraID), sonst ganz.
 
 The widget is configured via data attributes so it can be embedded in tickets,
@@ -30,12 +34,12 @@ onchange). Esc schließt das Feld.
   {{/* data-initial: Ausgangswert für „geändert?“ – bei type=hidden ändert .value auch defaultValue */}}
   <input type="hidden" id="{{.TargetID}}" name="{{or .Name "infrastructure_id"}}" value="{{.Value}}" data-initial="{{.Value}}" {{if .Required}}required{{end}}>
   <div class="infra-picker"
-       data-infra-picker{{if .PathLabel}} data-path-label{{end}}
+       data-infra-picker{{if .PathLabel}} data-path-label{{end}}{{if .Lazy}} data-infra-lazy{{end}}{{with .Types}} data-infra-types="{{.}}"{{end}}{{with .EmptyLabel}} data-empty-label="{{.}}"{{end}}{{with .EmptyTree}} data-empty-tree="{{.}}"{{end}}
        data-target="{{.TargetID}}"
        data-selected-label="{{.SelectedLabelID}}">
     <div class="infra-picker-head">
       <div id="{{.SelectedLabelID}}" class="infra-picker-selected">
-        {{if .SelectedLabel}}{{.SelectedLabel}}{{else}}Keine Infrastruktur ausgewählt{{end}}
+        {{if .SelectedLabel}}{{.SelectedLabel}}{{else}}{{or .EmptyLabel "Keine Infrastruktur ausgewählt"}}{{end}}
       </div>
       {{if not .Required}}{{template "icon-button" (dict "Action" "cancel" "ShowLabel" true "Label" "Leeren" "Class" "btn-small" "OnClick" "clearInfraPicker(this.closest('[data-infra-picker]'))")}}{{end}}
     </div>

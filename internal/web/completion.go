@@ -74,6 +74,8 @@ type completionInfo struct {
 	Colleagues                 []completionColleague `json:"colleagues"`
 	// Wartung: faellige Checklistenpunkte – der Assistent fragt sie als Erstes ab
 	Checklist []*maintenance.TaskStep `json:"checklist,omitempty"`
+	// Dienste, auf die Punkte verweisen und die die Person sehen darf (je Dienst-ID)
+	Services map[string]serviceLink `json:"services,omitempty"`
 	// Wartung: geplante Dauer laut Plan (Minuten) – Vorschlag im Schritt Zeit
 	DefaultMin int `json:"default_min,omitempty"`
 	// Verschieben auf dem Board (?target=…): Ziel-Spalte und ihr Name
@@ -235,6 +237,7 @@ func (h *Handler) CompletionInfoWeb(w http.ResponseWriter, r *http.Request) {
 		info.Checklist, _ = h.maint.Steps(ctx, id)
 		maintNeutralSteps(info.Checklist, h.constructionSight(r), tr(h.requestLang(r), constructionNeutralName))
 		info.DefaultMin = h.maint.Repo().PlannedMinutes(ctx, id)
+		info.Services = h.stepServiceLinks(r, info.Checklist)
 	}
 	completionJSON(w, http.StatusOK, map[string]any{"success": true, "data": info})
 }
@@ -520,6 +523,20 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 			start = t
 		}
 		end = start.Add(time.Duration(in.Minutes) * time.Minute)
+		// Nachtragen vor dem laufenden Monat (0.82.164): dieselbe Grenze wie bei /time.
+		// Die letzten 24 h bleiben offen (Nachtschicht am Monatsersten).
+		if start.Before(correctMonthStart()) && now.Sub(start) > 24*time.Hour {
+			if h.ownTimeLocked(r, timeEntryCur{UserID: u.ID, RefType: k.RefType, RefID: id}, start) {
+				fail(http.StatusForbidden, uiError(msgOwnTimeMonth))
+				return
+			}
+			for _, c := range colleagues {
+				if !h.mayEditOtherTime(r, timeEntryCur{UserID: c, RefType: k.RefType, RefID: id}) {
+					fail(http.StatusForbidden, uiError(msgOtherTimeMonth))
+					return
+				}
+			}
+		}
 		if err := tw.Check(ctx, h.db, timecheck.Entry{UserID: u.ID, RefType: k.RefType, RefID: id, StartedAt: start, EndedAt: &end},
 			timecheck.Opts{Mode: timecheck.Strict, ActorID: u.ID}); err != nil {
 			fail(timeWriteStatus(err), err)

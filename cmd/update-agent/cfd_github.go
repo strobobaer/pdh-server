@@ -201,6 +201,12 @@ func (a *updateAgent) cfdHostAllowed(host string) bool {
 	if a.cfdAllowHost != nil {
 		return a.cfdAllowHost(host)
 	}
+	return githubAssetHostOK(host)
+}
+
+// githubAssetHostOK: die Hosts, über die GitHub Dateien einer Veröffentlichung ausliefert (gemeinsam für cloudflared
+// und die Abfrage der Zusatzdienste).
+func githubAssetHostOK(host string) bool {
 	switch strings.ToLower(host) {
 	case "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com":
 		return true

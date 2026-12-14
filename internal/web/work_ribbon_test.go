@@ -88,10 +88,10 @@ func TestWorkRibbonGroups(t *testing.T) {
 // Ohne gewählten Vorgang sind alle Tasten da – grau mit Grund.
 func TestWorkRibbonDisabledWithoutSelection(t *testing.T) {
 	wantEdit := map[string]string{
-		"fault":       "rec-open,rec-complete,rec-edit,rec-assign,rec-status,rec-time,rec-material,rec-print",
-		"ticket":      "rec-open,rec-complete,rec-edit,rec-assign,rec-status,rec-time,rec-material,rec-print",
-		"task":        "rec-open,rec-complete,rec-edit,rec-assign,rec-status,rec-time,rec-material,rec-print",
-		"maintenance": "rec-open,rec-complete,rec-edit,rec-assign,rec-material,rec-print,rec-delete",
+		"fault":       "rec-open,rec-complete,rec-edit,rec-status,rec-time,rec-material,rec-print",
+		"ticket":      "rec-open,rec-complete,rec-edit,rec-status,rec-time,rec-material,rec-print",
+		"task":        "rec-open,rec-complete,rec-edit,rec-status,rec-time,rec-material,rec-print",
+		"maintenance": "rec-open,rec-complete,rec-edit,rec-material,rec-print,rec-delete",
 		"setup":       "rec-open,rec-finish,rec-edit,rec-print,rec-delete",
 	}
 	for _, kind := range wrKinds {
@@ -134,8 +134,8 @@ func TestWorkRibbonWhyFromRec(t *testing.T) {
 	if c.Why != "" || c.Action != "complete" || c.Arg != "fault:"+wrTestID || !c.Primary || c.Label != "Beheben" {
 		t.Errorf("Beheben: %+v", c)
 	}
-	if as, _ := wrItemByKey(edit, "rec-assign"); as.Why != rec.Assign.Why || as.Arg != "assign" {
-		t.Errorf("Zuweisen: %+v", as)
+	if _, ok := wrItemByKey(edit, "rec-assign"); ok {
+		t.Error("Zuweisen steht nur noch im Band Start")
 	}
 	if m, _ := wrItemByKey(edit, "rec-material"); m.Why != "Dafür fehlt das Recht." {
 		t.Errorf("Material ohne OK und Grund muss grau sein: %+v", m)

@@ -6,11 +6,10 @@
   {{if not .NewFrame}}<h1><i class="ti ti-hand-grab" aria-hidden="true"></i> {{t "Betriebsmittelausgabe"}}</h1>{{end}}
   {{if .Message}}<div class="alert alert-success" role="status">{{.Message}}</div>{{end}}
   {{if .Error}}<div class="alert alert-error" role="alert">{{.Error}}</div>{{end}}
-  <nav class="tabs" aria-label="{{t "Betriebsmittelausgabe"}}">
-    {{range .Tabs}}<a class="tab{{if eq .Key $.Tab}} active{{end}}" href="/bm?tab={{.Key}}{{if $.Stelle}}&amp;stelle={{$.Stelle}}{{end}}"><i class="ti {{.Icon}}" aria-hidden="true"></i> {{t .Label}}</a>{{end}}
-  </nav>
+  {{if ne .Tab "start"}}{{template "bm-nav" .}}{{else if eq .K.Step "1"}}{{template "bm-nav" .}}{{end}}
+  {{if eq .Tab "start"}}{{template "bm-kiosk" .}}{{end}}
 
-  {{if or (eq .Tab "ausgabe") (eq .Tab "rueckgabe") (eq .Tab "bestand") (eq .Tab "auswertung")}}
+  {{if or (eq .Tab "bestand") (eq .Tab "auswertung")}}
   <form method="get" action="/bm" class="bm-pick" autocomplete="off">
     <input type="hidden" name="tab" value="{{.Tab}}">
     {{if .Person}}<input type="hidden" name="person" value="{{.Person}}">{{end}}
@@ -27,38 +26,6 @@
   {{end}}
   {{if .Persons}}<ul class="bm-persons">{{range .Persons}}<li><a href="/bm?tab={{$.Tab}}&amp;stelle={{$.Stelle}}&amp;person={{.ID}}">{{.Name}}</a></li>{{end}}</ul>{{end}}
   {{if .PersonName}}<p class="bm-person"><i class="ti ti-user" aria-hidden="true"></i> <strong>{{.PersonName}}</strong></p>{{end}}
-  {{end}}
-
-  {{if eq .Tab "ausgabe"}}
-  {{if and .Stelle .PersonName}}
-  <form method="post" action="/bm/issue" class="bm-form">
-    <input type="hidden" name="once" value="{{.Once}}"><input type="hidden" name="tab" value="ausgabe">
-    <input type="hidden" name="stelle" value="{{.Stelle}}"><input type="hidden" name="person" value="{{.Person}}">
-    <label>{{t "Kostenstelle"}} <select class="form-input" name="kst"><option value="">–</option>{{range .CostCenters}}<option value="{{.Value}}"{{if eq .Value $.CostCenter}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
-    <label>{{t "oder Anlage"}} <select class="form-input" name="anlage"><option value="">–</option>{{range .Anlagen}}<option value="{{.Value}}"{{if eq .Value $.Anlage}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
-    <table class="table"><thead><tr><th>{{t "Teil"}}</th><th>{{t "Bestand"}}</th><th>{{t "Preis"}}</th><th>{{t "Menge"}}</th></tr></thead><tbody>
-    {{range .Rows}}<tr><td>{{.Number}} · {{.Name}}{{if .Returnable}} <span class="badge">{{t "Rücknahme"}}</span>{{end}}</td><td>{{.QtyText}} {{.Unit}}</td><td>{{.Price}} €</td>
-      <td><input class="form-input" name="q_{{.ID}}" inputmode="decimal" size="6" aria-label="{{t "Menge"}} {{.Name}}"></td></tr>
-    {{else}}<tr><td colspan="4">{{t "An dieser Ausgabestelle liegt nichts."}}</td></tr>{{end}}
-    </tbody></table>
-    <label>{{t "Notiz (freiwillig)"}} <input class="form-input" name="notes" maxlength="500"></label>
-    <button class="btn btn-primary" type="submit"><i class="ti ti-check" aria-hidden="true"></i> {{t "Ausgeben"}}</button>
-  </form>
-  {{else}}<p class="muted">{{t "Bitte Ausgabestelle und Person wählen."}}</p>{{end}}
-  {{end}}
-
-  {{if eq .Tab "rueckgabe"}}
-  {{if and .Stelle .PersonName}}
-  <form method="post" action="/bm/return" class="bm-form">
-    <input type="hidden" name="once" value="{{.Once}}"><input type="hidden" name="tab" value="rueckgabe">
-    <input type="hidden" name="stelle" value="{{.Stelle}}"><input type="hidden" name="person" value="{{.Person}}">
-    <table class="table"><thead><tr><th>{{t "Teil"}}</th><th>{{t "Kostenstelle/Anlage"}}</th><th>{{t "hat noch"}}</th><th>{{t "Rückgabe"}}</th></tr></thead><tbody>
-    {{range .Held}}<tr><td>{{.Number}} · {{.Name}}</td><td>{{.Place}}</td><td>{{.Qty}} {{.Unit}}</td><td><input class="form-input" name="r_{{.PartID}}|{{.CostCenterID}}|{{.InfraID}}" inputmode="decimal" size="6" aria-label="{{t "Rückgabe"}} {{.Name}}"></td></tr>
-    {{else}}<tr><td colspan="4">{{t "Die Person hat nichts Zurückzugebendes."}}</td></tr>{{end}}
-    </tbody></table>
-    <button class="btn btn-primary" type="submit"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{t "Zurücknehmen"}}</button>
-  </form>
-  {{else}}<p class="muted">{{t "Bitte Ausgabestelle und Person wählen."}}</p>{{end}}
   {{end}}
 
   {{if eq .Tab "bestand"}}
@@ -100,9 +67,18 @@
   {{end}}
 
   {{if eq .Tab "stellen"}}
+  {{if .CanAdmin}}
+  <h2>{{t "Reservierungen"}}</h2>
+  <form method="post" action="/bm/settings" class="bm-pick">
+    <label>{{t "Nicht abgeholte Reservierungen verfallen nach (Tage)"}} <input class="form-input" name="days" type="number" min="1" max="90" value="{{.ReserveDays}}"></label>
+    <button class="btn" type="submit">{{t "Speichern"}}</button>
+  </form>
+  <p class="muted">{{t "Gerechnet ab dem Abholtag. Danach geht die Menge zurück in den freien Bestand."}}</p>
+  {{end}}
   <h2>{{t "Ausgabestellen"}}</h2>
+  <p class="muted">{{t "Eine Ausgabestelle ist ein Lagerort. Ihr Bestand umfasst alle Regale, Fächer und Plätze darunter."}}</p>
   <table class="table"><tbody>
-  {{range .Nodes}}<tr><td>{{.Path}}</td><td>{{if .CanEdit}}<form method="post" action="/bm/point" class="inline"><input type="hidden" name="node" value="{{.ID}}"><input type="hidden" name="on" value="{{if .Issue}}0{{else}}1{{end}}">
+  {{range .Nodes}}<tr><td>{{.Path}}{{if .NotLocation}} <span class="alert alert-error" role="alert">{{t "kein Lagerort – bitte umstellen"}}</span>{{end}}</td><td>{{if .CanEdit}}<form method="post" action="/bm/point" class="inline"><input type="hidden" name="node" value="{{.ID}}"><input type="hidden" name="on" value="{{if .Issue}}0{{else}}1{{end}}">
     <button class="btn btn-small" type="submit">{{if .Issue}}{{t "Ausgabestelle aufheben"}}{{else}}{{t "Als Ausgabestelle festlegen"}}{{end}}</button></form>{{end}}</td></tr>{{end}}
   </tbody></table>
   <h2>{{t "Rücknahme-Artikel"}}</h2>
@@ -156,3 +132,172 @@
 {{end}}
 {{end}}
 {{end}}
+{{define "bm-nav"}}
+  <link rel="stylesheet" href="{{uiURL "pdh-bm.css"}}">
+  <nav class="tabs" aria-label="{{t "Betriebsmittelausgabe"}}">
+    {{range .Tabs}}<a class="tab{{if eq .Key $.Tab}} active{{end}}" href="/bm?tab={{.Key}}{{if $.Stelle}}&amp;stelle={{$.Stelle}}{{end}}"><i class="ti {{.Icon}}" aria-hidden="true"></i> {{t .Label}}</a>{{end}}
+  </nav>
+{{end}}
+{{define "bm-kiosk"}}
+{{$k := .K}}
+<link rel="stylesheet" href="{{uiURL "pdh-bm.css"}}">
+<div class="bmk" id="bmk" data-bmk-step="{{$k.Step}}" data-bmk-mode="{{$k.Mode}}">
+  <ol class="bmk-steps" aria-label="{{t "Schritte"}}">
+    <li{{if eq $k.Step "1"}} class="on" aria-current="step"{{end}}>1 {{t "Was"}}</li>
+    <li{{if eq $k.Step "2"}} class="on" aria-current="step"{{end}}>2 {{t "Artikel"}}</li>
+    <li{{if or (eq $k.Step "3") (eq $k.Step "done")}} class="on" aria-current="step"{{end}}>3 {{t "Person & Buchen"}}</li>
+  </ol>
+
+  {{if eq $k.Step "1"}}
+  <form method="get" action="/bm" class="bmk-stelle" autocomplete="off">
+    <input type="hidden" name="tab" value="start">
+    <label>{{t "Ausgabestelle"}}
+      <select class="form-input bmk-in" name="stelle" data-bmk-stelle onchange="this.form.submit()"><option value="">{{t "wählen…"}}</option>{{range .Stellen}}<option value="{{.Value}}"{{if eq .Value $.Stelle}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+    <button class="btn" type="submit" data-bmk-apply hidden>{{t "Übernehmen"}}</button><noscript><button class="btn" type="submit">{{t "Übernehmen"}}</button></noscript>
+  </form>
+  <h2 class="bmk-h">{{t "Was möchtest du tun?"}}</h2>
+  {{if .Stelle}}
+  <div class="bmk-modes">
+    {{if $k.CanIssue}}<a class="bmk-mode" href="/bm?tab=start&amp;mode=ausgabe&amp;step=2&amp;stelle={{.Stelle}}"><i class="ti ti-hand-grab" aria-hidden="true"></i><span>{{t "Ausgabe"}}</span></a>
+    <a class="bmk-mode" href="/bm?tab=start&amp;mode=rueckgabe&amp;step=2&amp;stelle={{.Stelle}}"><i class="ti ti-arrow-back-up" aria-hidden="true"></i><span>{{t "Rückgabe"}}</span></a>{{end}}
+    {{if $k.CanOrder}}<a class="bmk-mode" href="/bm?tab=start&amp;mode=reservierung&amp;step=2&amp;stelle={{.Stelle}}"><i class="ti ti-calendar-event" aria-hidden="true"></i><span>{{t "Reservierung"}}</span></a>{{end}}
+  </div>
+  {{if $k.OpenReservations}}
+  <h2 class="bmk-h">{{t "Offene Reservierungen"}}</h2>
+  <ul class="bmk-res">
+    {{range $k.OpenReservations}}<li><span><strong>{{.Person}}</strong> · {{.Qty}} {{.Unit}} {{.Part}} · {{t "Abholung am"}} {{.Pickup}}</span>
+      {{if .CanCancel}}<form method="post" action="/bm/reservation/cancel" class="inline"><input type="hidden" name="id" value="{{.ID}}"><button class="btn" type="submit"><i class="ti ti-x" aria-hidden="true"></i> {{t "Stornieren"}}</button></form>{{end}}</li>{{end}}
+  </ul>
+  {{end}}
+  {{else}}<p class="muted">{{t "Bitte Ausgabestelle wählen."}}</p>{{end}}
+  {{end}}
+
+  {{if eq $k.Step "2"}}
+  <h2 class="bmk-h">{{$k.ModeLabel}} · {{.StelleLabel}}</h2>
+  {{if eq $k.Mode "rueckgabe"}}
+    {{if not .PersonName}}
+      {{template "bm-person" .}}
+    {{else}}
+      <p class="bm-person"><i class="ti ti-user" aria-hidden="true"></i> <strong>{{.PersonName}}</strong></p>
+      <form method="get" action="/bm" class="bmk-form" data-bmk-form>
+        <input type="hidden" name="tab" value="start"><input type="hidden" name="mode" value="rueckgabe"><input type="hidden" name="stelle" value="{{.Stelle}}"><input type="hidden" name="person" value="{{.Person}}">
+        {{range $k.Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
+        <div class="bmk-grid">
+        {{range $i, $t := $k.Held}}<div class="bmk-tile" data-bmk-tile data-name="{{$t.Number}} {{$t.Name}}">
+          <label class="bmk-tile-main" for="h-{{$i}}"><span class="bmk-ico"><i class="ti ti-package" aria-hidden="true"></i></span><span class="bmk-name">{{$t.Name}}</span>
+            <span class="bmk-meta">{{t "hat noch"}} {{$t.QtyText}} {{$t.Unit}}{{if $t.Place}} · {{$t.Place}}{{end}}</span></label>
+          <div class="bmk-qty"><button type="button" class="bmk-step" data-bmk-dec hidden aria-label="{{t "weniger"}}">–</button>
+            <input id="h-{{$i}}" class="form-input bmk-in" name="{{$t.Key}}" value="{{$t.Value}}" inputmode="decimal" aria-label="{{t "Rückgabe"}} {{$t.Name}}" data-max="{{$t.QtyText}}">
+            <button type="button" class="bmk-step" data-bmk-inc hidden aria-label="{{t "mehr"}}">+</button></div>
+          {{template "bm-place" $t}}</div>
+        {{else}}<p class="muted">{{t "Die Person hat nichts Zurückzugebendes."}}</p>{{end}}
+        </div>
+        {{template "bm-bar" .}}
+      </form>
+    {{end}}
+  {{else}}
+  <form method="get" action="/bm" class="bmk-form" data-bmk-form>
+    <input type="hidden" name="tab" value="start"><input type="hidden" name="mode" value="{{$k.Mode}}"><input type="hidden" name="stelle" value="{{.Stelle}}">
+    {{range $k.Carry}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
+    {{range $k.Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
+    <div class="bmk-search"><input class="form-input bmk-in" type="search" name="s" value="{{$k.Search}}" maxlength="60" placeholder="{{t "Suchen oder Barcode scannen …"}}" aria-label="{{t "Artikel suchen"}}" data-bmk-search autocomplete="off">
+      <button class="btn bmk-btn" type="submit" name="step" value="2"><i class="ti ti-search" aria-hidden="true"></i> {{t "Suchen"}}</button></div>
+    {{if $k.Top}}<h3 class="bmk-h">{{t "Häufig genutzt"}}</h3>
+    <div class="bmk-grid">{{range $k.Top}}{{template "bm-tile" (dict "T" . "K" $k)}}{{end}}</div>{{end}}
+    {{if $k.All}}<h3 class="bmk-h">{{if $k.Top}}{{t "Alle Artikel"}}{{else}}{{t "Artikel"}}{{end}}</h3>
+    <div class="bmk-grid">{{range $k.All}}{{template "bm-tile" (dict "T" . "K" $k)}}{{end}}</div>{{end}}
+    {{if and (not $k.Top) (not $k.All)}}<p class="muted">{{t "An dieser Ausgabestelle liegt nichts."}}</p>{{end}}
+    {{template "bm-bar" .}}
+  </form>
+  {{end}}
+  {{end}}
+
+  {{if eq $k.Step "3"}}
+  <h2 class="bmk-h">{{$k.ModeLabel}} · {{.StelleLabel}}</h2>
+  <section class="bmk-sum" aria-label="{{t "Zusammenfassung"}}">
+    <ul>{{range $k.Lines}}<li><strong>{{.Qty}} {{.Unit}}</strong> {{.Name}}{{if .Place}} <span class="muted">· {{.Place}}</span>{{end}}</li>{{else}}<li class="muted">{{t "Der Korb ist leer."}}</li>{{end}}</ul>
+  </section>
+
+  {{if eq $k.Mode "ausgabe"}}
+  <form method="get" action="/bm" class="bmk-target" autocomplete="off">
+    <input type="hidden" name="tab" value="start"><input type="hidden" name="mode" value="ausgabe"><input type="hidden" name="step" value="3"><input type="hidden" name="stelle" value="{{.Stelle}}"><input type="hidden" name="ziel" value="1">
+    {{if .Person}}<input type="hidden" name="person" value="{{.Person}}">{{end}}
+    {{range $k.Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
+    <label>{{t "Anlage"}} <select class="form-input bmk-in" name="anlage"><option value="">–</option>{{range .Anlagen}}<option value="{{.Value}}"{{if eq .Value $k.Anlage}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+    <label>{{t "oder Kostenstelle"}} <select class="form-input bmk-in" name="kst"><option value="">–</option>{{range .CostCenters}}<option value="{{.Value}}"{{if eq .Value $k.Kst}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+    <button class="btn bmk-btn" type="submit"><i class="ti ti-refresh" aria-hidden="true"></i> {{t "Kostenstelle übernehmen"}}</button>
+  </form>
+  {{if $k.CostID}}<p class="bmk-cost" role="status"><i class="ti ti-receipt" aria-hidden="true"></i> {{t "Kostenstelle"}}: <strong>{{$k.CostName}}</strong>{{if $k.CostFromInfra}} <span class="muted">({{t "von der Anlage übernommen"}})</span>{{end}}</p>
+  {{else if $k.Anlage}}<p class="muted bmk-cost" role="status">{{t "Für die Anlage ist keine Kostenstelle hinterlegt (auch nicht an einer übergeordneten Anlage). Du kannst optional eine Kostenstelle wählen."}}</p>
+  {{else if $k.TargetChecked}}<div class="alert alert-error" role="alert">{{t "Bitte eine Kostenstelle oder eine Anlage wählen."}}</div>
+  {{else}}<p class="muted">{{t "Anlage wählen – die Kostenstelle wird von der Anlage übernommen – oder eine Kostenstelle wählen."}}</p>{{end}}
+  {{end}}
+
+  {{if .CardLocked}}<p class="bm-person"><i class="ti ti-user" aria-hidden="true"></i> <strong>{{.PersonName}}</strong></p>
+  {{else if .PersonName}}<p class="bm-person"><i class="ti ti-user" aria-hidden="true"></i> <strong>{{.PersonName}}</strong> <a class="btn" href="{{$k.BackHref}}">{{t "Andere Person"}}</a></p>
+  {{else}}{{template "bm-person" .}}{{end}}
+
+
+
+  <form method="post" action="{{if eq $k.Mode "rueckgabe"}}/bm/return{{else if eq $k.Mode "reservierung"}}/bm/reserve{{else}}/bm/issue{{end}}" class="bmk-book">
+    <input type="hidden" name="once" value="{{.Once}}"><input type="hidden" name="tab" value="start"><input type="hidden" name="mode" value="{{$k.Mode}}">
+    <input type="hidden" name="stelle" value="{{.Stelle}}">{{if .Person}}<input type="hidden" name="person" value="{{.Person}}">{{end}}
+    {{range $k.Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
+    {{if eq $k.Mode "ausgabe"}}<input type="hidden" name="anlage" value="{{$k.Anlage}}"><input type="hidden" name="kst" value="{{$k.CostID}}">
+      {{if $k.PickReservations}}<h3 class="bmk-h">{{t "Reserviert für diese Person"}}</h3>{{end}}{{range $k.PickReservations}}<label class="bmk-pick"><input type="checkbox" name="res_{{.ID}}" value="1"{{if .Checked}} checked{{end}}> {{t "Abholen"}}: {{.Qty}} {{.Unit}} {{.Part}} <span class="muted">({{t "Abholung am"}} {{.Pickup}})</span></label>{{end}}{{end}}
+    {{if eq $k.Mode "reservierung"}}<label class="bmk-date">{{t "Abholung am"}} <input class="form-input bmk-in" type="date" name="abholung" value="{{$k.Pickup}}" min="{{$k.PickupMin}}" max="{{$k.PickupMax}}" required></label>
+      <p class="muted">{{t "Die Menge wird sofort reserviert. Nicht abgeholte Reservierungen verfallen nach %d Tagen." $k.ExpireDays}}</p>{{end}}
+    {{if ne $k.Mode "rueckgabe"}}<label class="bmk-note">{{t "Notiz (freiwillig)"}} <input class="form-input bmk-in" name="notes" maxlength="500"></label>{{end}}
+    <div class="bmk-actions">
+      <a class="btn bmk-btn" href="{{$k.BackHref}}" data-bmk-back><i class="ti ti-arrow-left" aria-hidden="true"></i> {{t "Zurück"}}</a>
+      <a class="btn bmk-btn" href="/bm?tab=start&amp;stelle={{.Stelle}}" data-bmk-cancel data-confirm="{{t "Abbrechen? Der Korb wird geleert."}}"><i class="ti ti-x" aria-hidden="true"></i> {{t "Abbrechen"}}</a>
+      <button class="btn btn-primary bmk-btn bmk-go" type="submit"{{if or (not .Person) (and (eq $k.Mode "ausgabe") $k.NoCost)}} disabled{{end}}><i class="ti ti-check" aria-hidden="true"></i> {{t "Buchen"}}</button>
+    </div>
+  </form>
+  {{end}}
+
+  {{if eq $k.Step "done"}}
+  <div class="bmk-done" role="status" data-bmk-done data-next="/bm?tab=start&amp;stelle={{.Stelle}}">
+    <i class="ti ti-circle-check" aria-hidden="true"></i>
+    <p>{{if .Message}}{{.Message}}{{else}}{{t "Gebucht."}}{{end}}</p>
+    <a class="btn btn-primary bmk-btn" href="/bm?tab=start&amp;stelle={{.Stelle}}">{{t "Fertig"}}</a>
+  </div>
+  {{end}}
+</div>
+<script src="{{uiURL "pdh-bm.js"}}"></script>
+{{end}}
+{{define "bm-person"}}
+{{$k := .K}}
+<form method="post" action="/bm/person" class="bmk-person" autocomplete="off">
+  <input type="hidden" name="tab" value="start"><input type="hidden" name="mode" value="{{$k.Mode}}"><input type="hidden" name="stelle" value="{{.Stelle}}"><input type="hidden" name="step" value="{{$k.Step}}">
+  {{if $k.Kst}}<input type="hidden" name="kst" value="{{$k.Kst}}">{{end}}{{if $k.Anlage}}<input type="hidden" name="anlage" value="{{$k.Anlage}}">{{end}}
+  {{range $k.Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
+  <label>{{t "Person suchen"}} <input class="form-input bmk-in" name="q" value="{{.Q}}" maxlength="60" placeholder="{{t "Name"}}"></label>
+  <label>{{t "oder Karte vorhalten"}} <input class="form-input bmk-in" name="karte" maxlength="60" placeholder="RFID" autocomplete="off"></label>
+  <button class="btn bmk-btn" type="submit"><i class="ti ti-search" aria-hidden="true"></i> {{t "Suchen"}}</button>
+</form>
+{{if $k.PersonLinks}}<ul class="bmk-persons">{{range $k.PersonLinks}}<li><a class="btn bmk-btn" href="{{.Href}}">{{.Name}}</a></li>{{end}}</ul>{{end}}
+{{end}}
+{{define "bm-bar"}}
+{{$k := .K}}
+<div class="bmk-bar">
+  <a class="btn bmk-btn" href="{{$k.BackHref}}" data-bmk-back><i class="ti ti-arrow-left" aria-hidden="true"></i> {{t "Zurück"}}</a>
+  <span class="bmk-count" aria-live="polite"><i class="ti ti-shopping-cart" aria-hidden="true"></i> {{t "Korb"}}: <strong data-bmk-count>0</strong></span>
+  <button class="btn btn-primary bmk-btn bmk-next" type="submit" name="step" value="3">{{t "Weiter"}} <i class="ti ti-arrow-right" aria-hidden="true"></i></button>
+</div>
+{{end}}
+{{define "bm-tile"}}
+{{$t := .T}}{{$k := .K}}
+<div class="bmk-tile{{if $t.Out}} is-out{{end}}" data-bmk-tile data-name="{{$t.Number}} {{$t.Name}}">
+  <label class="bmk-tile-main" for="f-{{$t.ID}}">
+    {{if $t.Image}}<img class="bmk-img" src="{{$t.Image}}" alt="" loading="lazy">{{else}}<span class="bmk-ico"><i class="ti ti-package" aria-hidden="true"></i></span>{{end}}
+    <span class="bmk-name">{{$t.Name}}</span>
+    <span class="bmk-meta">{{$t.Number}} · {{if $t.Out}}{{t "nicht vorrätig"}}{{else}}{{$t.QtyText}} {{$t.Unit}}{{end}}{{if $k.ShowPrice}} · {{$t.Price}} €{{end}}{{if $t.Returnable}} · {{t "Rücknahme"}}{{end}}</span>
+  </label>
+  <div class="bmk-qty"><button type="button" class="bmk-step" data-bmk-dec hidden aria-label="{{t "weniger"}}">–</button>
+    <input id="f-{{$t.ID}}" class="form-input bmk-in" name="{{$t.Key}}" value="{{$t.Value}}" inputmode="decimal"{{if $t.Out}} disabled{{end}} aria-label="{{t "Menge"}} {{$t.Name}}" data-max="{{$t.QtyText}}">
+    <button type="button" class="bmk-step" data-bmk-inc hidden aria-label="{{t "mehr"}}">+</button></div>
+  {{template "bm-place" $t}}
+</div>
+{{end}}
+{{define "bm-place"}}{{if .Places}}<select class="form-input bmk-in bmk-place" name="n_{{.ID}}" aria-label="{{t "Lagerort"}} {{.Name}}"><option value="">{{if .Auto}}{{t "automatisch (Ort der letzten Ausgabe)"}}{{else}}{{t "automatisch (größter Bestand, bei Bedarf mehrere Orte)"}}{{end}}</option>{{range .Places}}<option value="{{.ID}}"{{if .Sel}} selected{{end}}>{{.Label}} ({{.Qty}})</option>{{end}}</select>{{end}}{{end}}

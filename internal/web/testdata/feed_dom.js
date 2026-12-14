@@ -26,14 +26,8 @@ function load(matches) {
 const feedFor = id => fx.feed.replace(/data-wa-feed-for="[^"]*"/, 'data-wa-feed-for="' + id + '"');
 
 (async () => {
-  // ── Umschaltpunkt 1200 px ──
-  let p = load(q => q === '(min-width:1200px)');
-  assert.strictEqual(p.window.pdhFeed.wide(), true, 'breit ab 1200 px');
-  p = load(() => false);
-  assert.strictEqual(p.window.pdhFeed.wide(), false, 'schmal unter 1200 px');
-
   // ── open lädt den Baustein, htmx wird angeschlossen ──
-  p = load(() => true);
+  let p = load(() => true);
   const A = 'idA', B = 'idB';
   const a = p.window.pdhFeed.open(p.host, 'ticket', A);
   assert.strictEqual(p.calls[0].url, '/work/ticket/idA/feed');

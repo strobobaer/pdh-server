@@ -8,6 +8,8 @@
   var $ = function (s, el) { return (el || document).querySelector(s); };
   var $$ = function (s, el) { return [].slice.call((el || document).querySelectorAll(s)); };
   window.pdhFrame = window.pdhFrame || {};
+  // Seite ohne Baum: der nächste Baum gilt wieder als Einstieg und ist zugeklappt (pdh-tree.js)
+  try { if (!$('.wt')) sessionStorage.removeItem('pdh_wt_page'); } catch (e) {}
 
   // ── Bereichsleiste ─────────────────────────────────────────────
   function railToggle(open) {
@@ -124,12 +126,25 @@
     'rec-time': function (arg) { var p = splitRef(arg); if (p) timePost('/time/start-web', { ref_type: p[0], ref_id: p[1] }, T('Zeit läuft.')); },
     // je Benutzer gespeichert (users.ui_areas), kein Cookie
     'tree-mode': function (arg) { if (arg === 'full' || arg === 'plant') withGuard(function () { save('/account/ui-areas', { tree: arg }, true); }); },
+    // Ziehen im Baum ein/aus (Vorgabe aus); gilt für diese Sitzung, übersteht das Neuladen nach einem Verschieben
+    'tree-edit': function () { treeEdit(!document.documentElement.classList.contains('tree-edit')); },
+    // Zeilen je Spalte im Lesebereich: je Benutzer gespeichert (users.ui_areas), 0 = wie die Firma
+    'feed-rows': function (arg) { var n = parseInt(arg, 10); if ([0, 3, 5, 10, 20].indexOf(n) >= 0) withGuard(function () { save('/account/feed-rows', { rows: n }, true); }); },
     'share-chat': function () { if (typeof window.pdhShareToChat === 'function') window.pdhShareToChat(); },
     'override-login': function () { var m = document.getElementById('override-login-modal'); if (m) m.style.display = 'flex'; },
     'undo': function () { if (window.pdhEdit) window.pdhEdit.undo(); },
     // Band „Speichern“/„Abbrechen“: erst speichern bzw. verwerfen, dann die Seite neu (Bearbeiten endet)
     'save-edit': function () { if (window.pdhEdit) window.pdhEdit.save().then(function (ok) { if (ok) location.reload(); }); },
     'cancel-edit': function () { if (window.pdhEdit) { window.pdhEdit.cancel(); location.reload(); } },
+    // Standardtasten (ribbon_std.go, pdh-std.js): Behandler und Zwischenablage liegen in window.pdhStd
+    'std-new': function (arg, el) { if (window.pdhStd) window.pdhStd.run('new', arg, el); },
+    'std-save': function (arg, el) { if (window.pdhStd) window.pdhStd.run('save', arg, el); },
+    'std-copy': function (arg, el) { if (window.pdhStd) window.pdhStd.run('copy', arg, el); },
+    'std-paste': function (arg, el) { if (window.pdhStd) window.pdhStd.run('paste', arg, el); },
+    'std-bulk': function (arg, el) { if (window.pdhStd) window.pdhStd.run('bulk', arg, el); },
+    'std-cancel': function (arg, el) { if (window.pdhStd) window.pdhStd.run('cancel', arg, el); },
+    'std-cut': function (arg, el) { if (window.pdhStd) window.pdhStd.run('cut', arg, el); },
+    'std-mark': function (arg, el) { if (window.pdhStd) window.pdhStd.run('mark', arg, el); },
     'noop': function () {}, // Platzhalter (z. B. „Noch nichts geöffnet“)
     // Dienst im Mittelrahmen (services.go): Rahmen neu laden bzw. die Adresse in neuem Fenster
     'service-reload': function () { var f = document.getElementById('svc-frame'); if (f) f.src = f.src; },
@@ -163,7 +178,8 @@
       if (txt && txt.trim()) timePost('/time/start-web', { target_kind: 'other', description: txt.trim() }, T('Zeit läuft.'));
     },
     'time-stop': function (arg) { if (arg) timePost('/time/' + encodeURIComponent(arg) + '/stop-web', null, T('Zeit gestoppt und gebucht.')); },
-    'time-manual': function () { var d = document.getElementById('frame-time-manual'); if (d && typeof d.showModal === 'function') d.showModal(); },
+    // Fenster „Zeit manuell erfassen“ (pdh-time-manual.js): Tag, freie Zeiten, Grobauswahl
+    'time-manual': function () { if (window.pdhTimeManual) window.pdhTimeManual.open(); },
     'dash-standard': function () { confirmPost('/core/settings/defaults', { what: 'dashboard', action: 'set' }, T('Die jetzige Anordnung wird die Vorgabe der Firma. Wer seine Startseite schon angepasst hat, behält sie, bis er „Auf Vorgabe zurücksetzen“ drückt.'), T('Als Standard für alle gesetzt.')); },
     'leit-standard': function (arg) { if (arg) confirmPost('/leitstaende/' + encodeURIComponent(arg) + '/default', {}, T('Dieser Leitstand wird der Standard-Leitstand für alle.'), T('Als Standard für alle gesetzt.')); },
     'toggle-narrow': function () {
@@ -190,24 +206,30 @@
     var f = e.target, q = f && f.dataset ? f.dataset.ribbonConfirm : '';
     if (q && f.classList.contains('ribbon-form') && !window.confirm(q)) { e.preventDefault(); e.stopPropagation(); }
   }, true);
+  function treeEdit(on) {
+    document.documentElement.classList.toggle('tree-edit', on);
+    $$('[data-ribbon-action="tree-edit"]').forEach(function (b) { b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+    try { sessionStorage.setItem('pdh_tree_edit', on ? '1' : ''); } catch (e) {}
+  }
+  // nur auf Seiten mit dem Schalter (sonst gäbe es kein Zurück)
+  function treeEditRestore() {
+    var on = false;
+    try { on = sessionStorage.getItem('pdh_tree_edit') === '1'; } catch (e) {}
+    if (on && $('[data-ribbon-action="tree-edit"]')) treeEdit(true);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', treeEditRestore); else treeEditRestore();
+  // Nur Symbole: auch eine graue Taste nennt beim Darüberfahren ihren Namen, nicht nur den Grund
+  function nameGrey(e) {
+    var b = e.target.closest && e.target.closest('.ribbon:not(.ribbon-text) .ribbon-item[aria-disabled="true"]');
+    var sp = b && $('span', b), name = sp ? sp.textContent.trim() : '';
+    if (name && b.title && b.title.indexOf(name) !== 0) b.title = name + ' – ' + b.title;
+  }
+  document.addEventListener('mouseover', nameGrey);
+  document.addEventListener('focus', nameGrey, true); // Tastatur: Name auch bei Fokus
   window.pdhFrame.run = function (action, arg, el) { var f = ACTIONS[action]; if (f) f(arg, el); };
 
   // Formular-POST (Zeiterfassung, Firmenvorgaben): danach neu laden, Meldung über die Statusleiste
-  function formPost(url, fields) {
-    var body = new URLSearchParams();
-    Object.keys(fields || {}).forEach(function (k) { body.append(k, fields[k]); });
-    return fetch(url, { method: 'POST', credentials: 'same-origin', pdhQuiet: true, body: body })
-      .then(function (r) {
-        // abgelaufene Anmeldung: fetch folgt der Weiterleitung (Anmeldung, Leitstand) – kein Erfolg
-        if (r.redirected && window.pdhLoggedOut(r.url)) throw new Error(T('Die Anmeldung ist abgelaufen. Bitte neu anmelden.'));
-        if (/nicht(%20|\+)gespeichert/.test(r.url)) throw new Error(T('Nicht gespeichert'));
-        var head = r.headers.get('X-PDH-Error');
-        if (r.ok && !head) return r;
-        return r.text().then(function (t) {
-          throw new Error(window.pdhErrText(r.status, r.headers.get('Content-Type'), t, head) || T('Nicht ausgeführt (Fehler %s)').replace('%s', r.status));
-        });
-      });
-  }
+  var formPost = window.pdhFormPost; // pdh-app.js (auch ohne neuen Rahmen)
   // offene Bearbeitung (pdh-edit.js): vor jeder Aktion, die neu lädt, nachfragen
   function withGuard(fn) { if (window.pdhEdit) window.pdhEdit.guard(fn); else fn(); }
   // gemerkter Hinweis mit Zeitpunkt (pdh-app.js zeigt ihn nach dem Neuladen nur, solange er frisch ist)
@@ -233,6 +255,7 @@
     withGuard(function () { formPost(url, fields).then(function () { noteAfterReload(okMsg); location.reload(); }).catch(failed); });
   }
   window.pdhFrame.timePost = timePost;
+  window.pdhFrame.formPost = formPost; // Buchen ohne Neuladen (pdh-time-manual.js)
 
   // ── Vorgang im Menüband (0.82.98) ─────────────────────────────
   // splitRef: „<art>:<id>“ (Fertigstellen, Zeit am Vorgang) – null bei falscher Form
@@ -323,21 +346,8 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', recCheck); else recCheck();
   // Die gemerkte Meldung (noteAfterReload) zeigt nach dem Neuladen pdh-app.js (für beide Rahmen).
 
-  // Zeit manuell erfassen (frame-time-manual) und laufende Dauer an „Zeit stoppen“ (Entwurf 11.9).
-  // Die Dauer zählt mit der Serverzeit der Uhr, nicht mit der Uhr des Geräts.
-  document.addEventListener('submit', function (e) {
-    var f = e.target;
-    if (!f.matches || !f.matches('[data-time-manual]')) return;
-    e.preventDefault();
-    var fd = {};
-    new FormData(f).forEach(function (v, k) { fd[k] = v; });
-    timePost('/time/manual-web', fd, T('Gebucht.'));
-  });
-  document.addEventListener('click', function (e) {
-    if (!e.target.closest('[data-time-close]')) return;
-    var d = document.getElementById('frame-time-manual');
-    if (d && d.open) d.close();
-  });
+  // Laufende Dauer an
+  // „Zeit stoppen“ (Entwurf 11.9). Die Dauer zählt mit der Serverzeit der Uhr, nicht mit der Uhr des Geräts.
   (function () {
     var c = document.getElementById('pdh-clock');
     var off = c ? (parseInt(c.dataset.serverMs, 10) || Date.now()) - Date.now() : 0;
@@ -422,7 +432,8 @@
     var path = location.pathname, kind = openedKind(path);
     if (!kind || !openedKey()) return;
     // Titel aus dem Inhalt, nicht aus der Kopfzeile (.ft-title zeigt den Seitentitel)
-    var h1 = document.querySelector('main h1, .content h1') || document.querySelector('h1:not(.ft-title)');
+    var h1 = document.querySelector('.wt-main .wt-dtitle') || // Baum und Detail: Überschrift ist h2
+      document.querySelector('main h1, .content h1') || document.querySelector('h1:not(.ft-title)');
     var title = ((h1 && h1.textContent) || document.title || '').replace(/\s+/g, ' ').trim().slice(0, 120);
     var list = openedLoad().filter(function (x) { return x && x.h !== path; });
     list.unshift({ h: path, t: title || T(openedKindInfo(kind).label), at: Date.now() });
@@ -797,8 +808,12 @@
     // Abmelden: die Liste der Person im Browser leeren (gemeinsam genutzte Rechner)
     if (t.closest('a[href="/logout"]')) openedStore([]);
     // ausgegraut mit Grund (aria-disabled): nichts ausführen, keinem Verweis folgen
-    var off = t.closest('.ribbon [aria-disabled="true"], .ribbon-menu [aria-disabled="true"]');
-    if (off) { e.preventDefault(); if (!off.closest('.ribbon-menu')) menuClose(null); return; }
+    var off = t.closest('.ribbon [aria-disabled="true"], .fbar [aria-disabled="true"], .ribbon-menu [aria-disabled="true"]');
+    if (off) { e.preventDefault(); if (!off.closest('.ribbon-menu')) menuClose(null);
+      // Handy: Beschriftung ist ausgeblendet - der Grund erscheint in der Statusleiste
+      var why = off.getAttribute('data-why-idle') || (off.getAttribute('title') || '').trim();
+      if (why && off.closest('.fbar') && typeof window.setGlobalStatus === 'function') window.setGlobalStatus('warn', why);
+      return; }
     if (t.closest('[data-frame-search-toggle]')) { // Handy: die Lupe klappt das Suchfeld auf bzw. zu
       if (rsBox && rsBox.classList.contains('open')) { rsCtl.reset(); rsHide(); rsCollapse(); }
       else searchFocus();

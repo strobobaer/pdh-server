@@ -4,10 +4,10 @@
 package web
 
 import (
-	"path/filepath"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -146,9 +146,18 @@ func TestWorkFeedAddRefusals(t *testing.T) {
 	if rec := feedPost(h, u, "ticket", id, feedForm("comment", " "), map[string]string{"HX-Request": "true"}); rec.Code != 200 || !strings.Contains(rec.Body.String(), "wa-feed-err") {
 		t.Errorf("htmx leer: %d %s", rec.Code, rec.Body.String())
 	}
-	if rec := feedPost(h, nobody, "ticket", id, feedForm("comment", "x"), nil); rec.Code != http.StatusForbidden || none() != 0 {
-		t.Errorf("ohne Recht: %d", rec.Code)
+	// Maßnahme und Ursache brauchen das Recht; ein Kommentar an Ticket (und Störung) darf jeder, der den Vorgang sieht –
+	// dieselbe Regel wie in der Karte „Kommentare“ der Detailseite (commentModules).
+	if rec := feedPost(h, nobody, "ticket", id, feedForm("action", "x"), nil); rec.Code != http.StatusConflict || none() != 0 {
+		t.Errorf("Maßnahme ohne Recht: %d", rec.Code)
 	}
+	if rec := feedPost(h, nobody, "ticket", id, feedForm("cause", "x"), nil); rec.Code != http.StatusConflict { // Art wird ohne Recht nicht angeboten
+		t.Errorf("Ursache ohne Recht: %d", rec.Code)
+	}
+	if rec := feedPost(h, nobody, "ticket", id, feedForm("comment", "x"), nil); rec.Code != http.StatusOK || none() != 1 {
+		t.Errorf("Kommentar der Person, die den Vorgang sieht: %d, Einträge %d", rec.Code, none())
+	}
+	e.exec(`DELETE FROM ticket_comments WHERE ticket_id = $1::uuid`, id)
 	if rec := feedPost(h, u, "ticket", inB, feedForm("comment", "x"), nil); rec.Code != http.StatusNotFound {
 		t.Errorf("fremde Abteilung: %d", rec.Code)
 	}
@@ -337,14 +346,14 @@ func TestWorkFeedSchlusskorrektur(t *testing.T) {
 	e.exec(`UPDATE tickets SET infrastructure_id = $2::uuid WHERE id = $1::uuid`, id, e.infraA)
 	h := feedRouter(e)
 
-	// Codex 7: ?link=1 bleibt im Formular der Antwort
-	req := httptest.NewRequest("POST", "/work/ticket/"+id+"/feed?link=1", strings.NewReader(feedForm("comment", " ").Encode()))
+	// abgewiesene Eingabe: das Fenster „Neue Meldung“ bleibt (wird wieder geöffnet) und nennt den Grund
+	req := httptest.NewRequest("POST", "/work/ticket/"+id+"/feed", strings.NewReader(feedForm("comment", " ").Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("HX-Request", "true")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, withUser(req, u))
-	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "?link=1") || !strings.Contains(rec.Body.String(), "wa-feed-open") {
-		t.Errorf("Verweis bleibt: %d %s", rec.Code, rec.Body.String())
+	if b := rec.Body.String(); rec.Code != 200 || !strings.Contains(b, `data-reopen="1"`) || !strings.Contains(b, "Bitte eine Meldung eingeben.") || !strings.Contains(b, "wa-new-dlg") {
+		t.Errorf("Fenster bleibt mit Grund: %d %s", rec.Code, rec.Body.String())
 	}
 
 	// W4: englische Meldung ohne htmx
@@ -383,6 +392,7 @@ func TestWorkFeedSchlusskorrektur(t *testing.T) {
 		t.Errorf("archiviert beschrieben: %d", n)
 	}
 }
+
 // Codex Runde 2, Punkt 3: wird der Vorgang zwischen der Prüfung der Anfrage und der Zeilensperre
 // archiviert oder abgeschlossen, zeigt die Ablehnung den frischen Stand – ohne Eingabeformular –
 // und es wird nichts geschrieben.
@@ -434,6 +444,7 @@ func TestWorkFeedRefusalReloadsAfterLock(t *testing.T) {
 		}
 	}
 }
+
 // Codex Runde 3: wird der Vorgang zwischen Prüfung und Sperre archiviert UND in eine Abteilung ohne
 // Sicht der Person verschoben, zeigt die Ablehnung keinen Feed-Inhalt (kein Titel, kein alter Stand).
 func TestWorkFeedRefusalNoSightAfterLock(t *testing.T) {

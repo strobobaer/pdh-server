@@ -40,6 +40,9 @@ func (h *Handler) microsoftAppConfigured() bool {
 // Fehlermeldung nennt Graphs Code und Text; wer sie weitergibt, entscheidet,
 // wie viel davon Anwender sehen (die Mail-Brücke zeigt nur feste Texte).
 func (h *Handler) graphSendMail(ctx context.Context, contentType string, body []byte) error {
+	if h.testCopyActive(ctx) {
+		return errTestCopyMail
+	}
 	from := mailAddrOnly(h.mailConfig().From)
 	if from == "" || !h.microsoftAppConfigured() {
 		return errors.New("Microsoft 365 ist nicht konfiguriert (Absender sowie Tenant-ID, Client-ID und Client-Secret im Reiter Microsoft 365)")

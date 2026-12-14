@@ -240,7 +240,7 @@ func (h *Handler) loadMaintProtocol(ctx context.Context, taskID, userID string) 
 		}
 		rows.Close()
 	}
-	if rows, err := h.db.Query(ctx, `SELECT a.description, a.created_at, COALESCE(TRIM(u.first_name || ' ' || u.last_name), '')
+	if rows, err := h.db.Query(ctx, `SELECT a.description, a.created_at, CASE WHEN a.origin = 'guest_link' THEN 'Gast (über Link, ohne Anmeldung)' ELSE COALESCE(TRIM(u.first_name || ' ' || u.last_name), '') END
 		FROM maintenance_task_actions a LEFT JOIN users u ON u.id = a.created_by WHERE a.task_id = $1::uuid ORDER BY a.created_at`, taskID); err == nil {
 		for rows.Next() {
 			var l maintProtocolLine

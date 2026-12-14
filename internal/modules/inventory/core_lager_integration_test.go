@@ -1,6 +1,6 @@
 //go:build integration
 
-// Kern Lager der Inventur Paket A (Migration 277): Preis an der Buchung, Folgebuchung „consume“
+// Kern Lager der Inventur Paket A (Migration 282): Preis an der Buchung, Folgebuchung „consume“
 // statt Änderung der Reservierung, Storno, Bereichssperre.
 // Aufruf: PDH_TEST_DSN=postgres://... go test -tags integration -run CoreLager ./internal/modules/inventory/
 package inventory

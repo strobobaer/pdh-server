@@ -246,7 +246,7 @@ func nullDate(s string) interface{} {
 	return s
 }
 
-// Delete löscht eine Aufgabe. Hat sie Lagerbuchungen (festgeschrieben, Migration 277), wird sie
+// Delete löscht eine Aufgabe. Hat sie Lagerbuchungen (festgeschrieben, Migration 282), wird sie
 // stattdessen verworfen und archiviert; die Reservierungen gehen zurück (Auslöser). Ergebnis dann
 // *database.ArchivedInstead – kein Fehler, sondern die Meldung für die Person.
 func (r *Repository) Delete(ctx context.Context, id string) error {

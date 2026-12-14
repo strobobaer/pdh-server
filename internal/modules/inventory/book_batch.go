@@ -84,7 +84,7 @@ func lockPart(ctx context.Context, tx pgx.Tx, partID string) error {
 // buchte die Art „transfer“ über Book und BookBatch nur die Quelle ab.
 var errOneSidedTransfer = errors.New("Umlagerungen brauchen Quell- und Ziel-Lagerort (umbuchen)")
 
-// ErrReasonRequired: eine Korrektur braucht einen Grund (Migration 277, FE-31).
+// ErrReasonRequired: eine Korrektur braucht einen Grund (Migration 282, FE-31).
 var ErrReasonRequired = errors.New("Für eine Korrektur ist ein Grund Pflicht")
 
 // ErrInventoryViaList: die Buchungsart „Inventur“ entsteht nur beim Buchen einer Zählliste (FE-29).
@@ -156,7 +156,7 @@ func checkReserve(in *ReserveInput) error {
 }
 
 // stocktakeLockName: Name der gemeinsamen Sperre zwischen Buchungen und Inventurstart.
-// Jede Buchung nimmt sie in ihrer Transaktion geteilt (lockedTx, vor der Inventurprüfung),
+// Jede Buchung nimmt sie in ihrer Transaktion geteilt (busyTx, vor der Inventurprüfung),
 // der Inventurstart exklusiv (CreateStocktakeSession). So kann keine Inventur zwischen der
 // Prüfung „Lagerort in laufender Inventur?“ und dem Commit einer Buchung beginnen: der
 // Inventurstart wartet auf laufende Buchungen, eine Buchung nach dem Start sieht die Inventur.
@@ -180,7 +180,7 @@ func (e *AreaLockedError) Error() string {
 
 // busyTx: liegt der Lagerort im Bereich einer laufenden Inventur (B9: der ganze Bereich, auch leere
 // Oberorte und neue Unterorte)? Ja: *AreaLockedError. Nimmt zuerst die geteilte Inventursperre
-// (siehe stocktakeLockName). Die Datenbank prüft dasselbe noch einmal (Auslöser 277).
+// (siehe stocktakeLockName). Die Datenbank prüft dasselbe noch einmal (Auslöser 282).
 func busyTx(ctx context.Context, tx pgx.Tx, node string) error {
 	if err := lockStocktakeShared(ctx, tx); err != nil {
 		return err

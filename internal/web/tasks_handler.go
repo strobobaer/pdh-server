@@ -100,7 +100,8 @@ type TaskDetailData struct {
 	Task           TaskView
 	Users          []UserOption
 	ProjectOptions []ProjectOption
-	TimeEntries    []*timetracking.TimeEntry
+	TimeEntries    []*timetracking.TimeEntry // nicht mehr befüllt: Buchungen lädt der Baustein (time_target.go)
+	TimeCount      int                       // Zahl am Reiter Zeit: beendete, bestätigte Buchungen, -1 = nicht ladbar
 	RunningTime    *timetracking.TimeEntry
 }
 
@@ -140,9 +141,7 @@ func (h *Handler) TaskDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	data.ProjectOptions = h.projectOptions(r, data.Task.ProjectID)
 
-	if entries, err := h.time.ListByRef(ctx, timetracking.RefTask, id); err == nil {
-		data.TimeEntries = entries
-	}
+	data.TimeCount = h.timeTargetCount(r, "task", id) // Summe und Buchungen lädt der Baustein (time_target.go)
 	if running, err := h.time.GetRunning(ctx, getUser(r).ID); err == nil && running != nil {
 		data.RunningTime = running
 	}

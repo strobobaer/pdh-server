@@ -10,7 +10,8 @@
   var aside = wt.querySelector('.wt-tree');
   var tree = wt.querySelector('.wt-root');
   var kind = (wt.getAttribute('data-wt-kind') || 'x').replace(/[^a-z0-9_-]/gi, '');
-  var KEY_CLOSED = 'pdh_wt_' + kind + '_closed';
+  var KEY_OPEN = 'pdh_wt_' + kind + '_open';
+  var KEY_PAGE = 'pdh_wt_page'; // Baum der vorigen Seite; Seiten ohne Baum leeren ihn (pdh-frame.js)
   var KEY_SCROLL = 'pdh_wt_' + kind + '_scroll';
   var MIN_W = 240, MAX_W = 480;
 
@@ -48,28 +49,32 @@
   function visItems() { return items().filter(visible); }
   function link(li) { return li.querySelector(':scope > a.wt-row, :scope > .wt-row a'); }
 
-  // zugeklappte Knoten je Art; Knoten, die gerade nicht im Baum stehen, bleiben gemerkt
-  function closedList() {
-    try { var a = JSON.parse(get(session(), KEY_CLOSED) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+  // Beim Einstieg ist alles zu; gemerkt wird, was geöffnet wurde (je Art, solange man auf der Seite
+  // bleibt). Knoten, die gerade nicht im Baum stehen, bleiben gemerkt.
+  function openList() {
+    try { var a = JSON.parse(get(session(), KEY_OPEN) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
   }
-  function saveClosed() {
+  function saveOpen() {
     var here = {}, now = [];
     items().forEach(function (li) {
       var id = li.getAttribute('data-wt-node');
       if (!id || !expandable(li)) return;
       here[id] = true;
-      if (!isOpen(li)) now.push(id);
+      // beim Filtern zählt der Stand davor, nicht der vom Filter geöffnete
+      var was = li.getAttribute('data-wt-was');
+      if (li.hasAttribute('data-wt-was') ? was === 'true' : isOpen(li)) now.push(id);
     });
-    var keep = closedList().filter(function (id) { return !here[id]; });
-    put(session(), KEY_CLOSED, JSON.stringify(keep.concat(now).slice(-500)));
+    var keep = openList().filter(function (id) { return !here[id]; });
+    put(session(), KEY_OPEN, JSON.stringify(keep.concat(now).slice(-500)));
   }
   function setOpen(li, open) {
     if (!li || !expandable(li)) return;
     li.setAttribute('aria-expanded', open ? 'true' : 'false');
-    saveClosed();
+    if (li.hasAttribute('data-wt-was')) li.setAttribute('data-wt-was', open ? 'true' : 'false'); // selbst geklickt
+    saveOpen();
   }
-  // Alle Knoten auf- bzw. zuklappen („Alle aufklappen“/„Alle zuklappen“ im Kopf). Aufklappen leert
-  // die gemerkte Liste der zugeklappten, Zuklappen schreibt alle; der Fokus bleibt im Baum.
+  // Alle Knoten auf- bzw. zuklappen („Alle aufklappen“/„Alle zuklappen“ im Kopf). Aufklappen und
+  // Zuklappen merken den neuen Stand; der Fokus bleibt im Baum.
   function setAll(open) {
     if (!tree) return;
     items().forEach(function (li) {
@@ -77,7 +82,7 @@
       li.setAttribute('aria-expanded', open ? 'true' : 'false');
       if (li.hasAttribute('data-wt-was')) li.setAttribute('data-wt-was', open ? 'true' : 'false'); // beim Filtern
     });
-    if (open) put(session(), KEY_CLOSED, '[]'); else saveClosed();
+    saveOpen();
     var cur = tree.querySelector('[role="treeitem"][tabindex="0"]') || selected();
     while (cur && !visible(cur)) cur = parentItem(cur);
     setCurrent(cur || visItems()[0], true);
@@ -96,12 +101,14 @@
   }
 
   if (tree) {
-    // Zustand anwenden: gemerkte zugeklappt, der Pfad zum gewählten Eintrag immer offen
-    var closed = {};
-    closedList().forEach(function (id) { closed[id] = true; });
+    // Zustand anwenden: alles zu außer dem Gemerkten; der Pfad zum gewählten Eintrag immer offen
+    if (get(session(), KEY_PAGE) !== kind) put(session(), KEY_OPEN, null);
+    put(session(), KEY_PAGE, kind);
+    var opened = {};
+    openList().forEach(function (id) { opened[id] = true; });
     items().forEach(function (li) {
       var id = li.getAttribute('data-wt-node');
-      if (id && closed[id] && expandable(li)) li.setAttribute('aria-expanded', 'false');
+      if (expandable(li)) li.setAttribute('aria-expanded', id && opened[id] ? 'true' : 'false');
     });
     var act = selected();
     for (var p = act && parentItem(act); p; p = parentItem(p)) {
@@ -364,24 +371,11 @@
   // Liste sichtbar? Am Handy zeigt die Baum-Ansicht nur den Baum – dann lädt ein Blatt die
   // Seite mit ?open= (der Server stellt auf die Liste um), statt unsichtbar aufzuklappen.
   function listShown() { return !!(main && main.getClientRects().length); }
-  // Lesebereich „Meldungen des Vorgangs“ (pdh-feed.js): ab 1200 px neben der Liste, darunter in
-  // der aufgeklappten Zeile. Die Kurzansicht liefert dann nur noch die Gruppen des Menübands.
+  // „Meldungen des Vorgangs“ (pdh-feed.js): drei Spalten in der aufgeklappten Zeile
+  // (Infos | Meldungen | Verlauf). Die Kurzansicht liefert dann nur noch die Gruppen des Menübands.
   var FEED_BRIEF = /^\/work\/([a-z_-]+)\/([^/?]+)\/brief/;
-  var reader = null;
-  function readerHost() {
-    if (reader) return reader;
-    reader = document.createElement('aside');
-    reader.className = 'wa-reader';
-    reader.setAttribute('data-feed-host', '');
-    reader.setAttribute('aria-live', 'polite');
-    reader.setAttribute('aria-label', T('Meldungen des Vorgangs'));
-    reader.hidden = true;
-    wt.appendChild(reader);
-    return reader;
-  }
   function closeRow() {
     if (!main) return;
-    if (reader && window.pdhFeed) { window.pdhFeed.close(reader); wt.classList.remove('wa-reading'); }
     arr(main.querySelectorAll('tr.wa-brief-row')).forEach(function (p) { p.remove(); });
     arr(main.querySelectorAll('tr[data-wa-row].wa-open')).forEach(function (r) {
       r.classList.remove('wa-open');
@@ -398,23 +392,19 @@
     seq++;
     if (was) { setOpenParam(''); return; }
     var mine = seq;
-    var fm = FEED_BRIEF.exec(url || ''), feed = !!(fm && window.pdhFeed), inReader = feed && window.pdhFeed.wide();
+    var fm = FEED_BRIEF.exec(url || ''), feed = !!(fm && window.pdhFeed);
     var panel = document.createElement('tr'), td = document.createElement('td');
     var wait = document.createElement('div');
-    if (inReader) {
-      wt.classList.add('wa-reading');
-      window.pdhFeed.open(readerHost(), fm[1], fm[2]);
-    } else {
-      panel.className = 'wa-brief-row';
-      td.colSpan = arr(row.cells).reduce(function (n, c) { return n + (c.colSpan || 1); }, 0);
-      td.setAttribute('aria-live', 'polite');
-      wait.className = 'wa-brief-load';
-      wait.textContent = T('Lädt …');
-      td.appendChild(wait);
-      panel.appendChild(td);
-      row.after(panel);
-      if (feed) window.pdhFeed.open(td, fm[1], fm[2]);
-    }
+    panel.className = 'wa-brief-row';
+    td.colSpan = arr(row.cells).reduce(function (n, c) { return n + (c.colSpan || 1); }, 0);
+    td.setAttribute('aria-live', 'polite');
+    td.setAttribute('data-feed-host', '');
+    wait.className = 'wa-brief-load';
+    wait.textContent = T('Lädt …');
+    td.appendChild(wait);
+    panel.appendChild(td);
+    row.after(panel);
+    if (feed) window.pdhFeed.open(td, fm[1], fm[2]);
     row.classList.add('wa-open');
     row.setAttribute('aria-expanded', 'true');
     markLeaf(id);
@@ -440,17 +430,6 @@
       if (mine !== seq || feed) return; // der Lesebereich meldet seine Fehler selbst
       wait.textContent = T('Die Kurzansicht konnte nicht geladen werden.');
     });
-  }
-  // Breite wechselt über 1200 px: offene Zeile neu aufbauen (Lesebereich ↔ unter der Zeile)
-  if (main && window.matchMedia) {
-    var mq = window.matchMedia('(min-width:1200px)');
-    var rebuild = function () {
-      var open = main.querySelector('tr[data-wa-row].wa-open');
-      if (!open || !window.pdhFeed) return;
-      closeRow();
-      openRow(open, false);
-    };
-    if (mq.addEventListener) mq.addEventListener('change', rebuild); else if (mq.addListener) mq.addListener(rebuild);
   }
   if (main) {
     main.addEventListener('click', function (e) {

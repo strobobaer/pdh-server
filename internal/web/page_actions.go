@@ -14,6 +14,7 @@ type pageActs struct {
 	Band  []ribbonGroup
 	Start []ribbonItem
 	View  []ribbonItem
+	Std   *stdEdit // Standardtasten der Seite (ribbon_std.go); nil = die Seite ist noch nicht umgestellt
 }
 
 func pageActions(b *BaseData) pageActs {
@@ -32,6 +33,24 @@ func pageActionsByPage(b *BaseData) pageActs {
 	if b.Stock != nil { // Lagerseiten mit Baum (nur neuer Rahmen, stock_ribbon.go)
 		return stockPageActs(b)
 	}
+	if b.Gauge != nil { // Messmittel mit Baum (nur neuer Rahmen, gauges_tree.go)
+		return gaugePageActs(b)
+	}
+	if b.Lab != nil { // Labor mit Baum (nur neuer Rahmen, lab_tree.go)
+		return labPageActs(b)
+	}
+	if b.KVP != nil { // KVP mit Baum (nur neuer Rahmen, kvp_tree.go)
+		return kvpPageActs(b)
+	}
+	if b.Downtime != nil { // Stillstände mit Baum (nur neuer Rahmen, downtime_tree.go)
+		return downtimePageActs(b)
+	}
+	if b.PrjFrame != nil { // Projekte mit Baum (nur neuer Rahmen, projects_tree.go)
+		return projectPageActs(b)
+	}
+	if b.InfraFrame != nil { // Infrastruktur mit Baum (nur neuer Rahmen, infra_tree.go)
+		return infraFramePageActs(b)
+	}
 	if b.People != nil && b.People.Kind == "roles" { // Rollenseite mit Baum (roles_tree.go)
 		return rolesPageActs(b)
 	}
@@ -44,19 +63,18 @@ func pageActionsByPage(b *BaseData) pageActs {
 	}
 	can := func(p string) bool { return b.navCan != nil && b.navCan(p) }
 	switch b.Page {
+	case "infrastructure": // Vorlage Baum: erstes Band der Seite, nur Standardtasten (infra_ribbon.go)
+		return infraPageActs(b)
 	case "dashboard": // Vorlage Cockpit (Entwurf 12.1): bearbeiten, speichern, als Standard
-		save := it("save-edit", "Speichern", "ti-device-floppy", "editing")
-		save.Primary = true
 		reset := ribbonItem{Key: "dash-reset", Label: l("Auf Vorgabe zurücksetzen"), Icon: "ti-restore", Action: "dash-reset", When: "idle"}
 		a := pageActs{
 			Band: []ribbonGroup{{Label: l("Startseite"), Items: []ribbonItem{
 				it("dashboard-edit", "Bearbeiten", "ti-edit", "idle"),
 				it("addw", "Widget hinzufügen", "ti-plus", "editing"),
-				save,
-				it("cancel-edit", "Abbrechen", "ti-x", "editing"),
 				reset,
 			}}},
-			Start: []ribbonItem{it("dashboard-edit", "Bearbeiten", "ti-edit", "idle"), save, it("cancel-edit", "Abbrechen", "ti-x", "editing")},
+			Start: []ribbonItem{it("dashboard-edit", "Bearbeiten", "ti-edit", "idle")},
+			Std:   defaultStd(b, tplCockpit), // Speichern/Abbrechen nur in der Standardgruppe, nie in Start (F3)
 		}
 		var firm []ribbonItem
 		if b.CoreSection("vorgaben") { // schreibt über /core/settings/defaults (Recht überall, coreMay)
@@ -74,20 +92,16 @@ func pageActionsByPage(b *BaseData) pageActs {
 		if b.Settings == nil || !b.Settings.Cockpit {
 			return pageActs{}
 		}
-		save := it("save-edit", "Speichern", "ti-device-floppy", "editing")
-		save.Primary = true
 		items := []ribbonItem{
 			it("grid-edit", "Bearbeiten", "ti-edit", "idle"),
 			it("addw", "Widget hinzufügen", "ti-plus", "editing"),
-			save,
-			it("cancel-edit", "Abbrechen", "ti-x", "editing"),
 			{Key: "dash-reset", Label: l("Auf Vorgabe zurücksetzen"), Icon: "ti-restore", Action: "dash-reset", When: "idle"},
 		}
 		if b.Settings.CockpitFirm { // schreibt über /core/settings/cockpit/default (Oberflächen-Vorgaben überall)
 			items = append(items, ribbonItem{Key: "cockpit-standard", Label: l("Als Standard für alle setzen"), Icon: "ti-users", Action: "cockpit-standard", When: "idle",
 				Tip: l("Die jetzige Zusammenstellung des Cockpits wird die Vorgabe der Firma")})
 		}
-		return pageActs{Band: []ribbonGroup{{Label: l("Cockpit"), Items: items}}}
+		return pageActs{Band: []ribbonGroup{{Label: l("Cockpit"), Items: items}}, Std: defaultStd(b, tplCockpit)}
 	case "ui-layout": // Seitenaufbau (ui_layout.go): Vorlage öffnen, ihre Seiten, Ansichten
 		base := "/admin/gestaltung/seitenaufbau"
 		sel := "" // gewählte Vorlage bleibt erhalten (nur bekannte Schlüssel)
@@ -155,6 +169,26 @@ func pageActionsByPage(b *BaseData) pageActs {
 			a.Band = append(a.Band,
 				listBandGroup(b, listURL(base, b.reqQuery, map[string]string{"export": "csv", "sel": ""})),
 				listGroupingGroup(b, base, b.reqQuery.Get("gruppe") != "keine"))
+		}
+		return a
+	case "lab": // Prüfaufträge (lab.go): Liste mit Reitern; auf der Detailseite stehen die Aktionen im Auftrag selbst
+		base := "/lab"
+		var a pageActs
+		if can("lab.test") {
+			a.Band = append(a.Band, ribbonGroup{Label: l("Labor"), Items: []ribbonItem{
+				{Key: "lab-new", Label: l("Neuer Prüfauftrag"), Icon: "ti-plus", Href: "/lab/new", Primary: true}}})
+		}
+		if !strings.HasPrefix(b.reqPath, "/lab/") {
+			a.Band = append(a.Band,
+				listBandGroup(b, listURL(base, b.reqQuery, map[string]string{"export": "csv", "sel": ""})),
+				listGroupingGroup(b, base, b.reqQuery.Get("gruppe") != "keine"))
+		}
+		return a
+	case "lab-plans": // Prüfpläne (lab_plans.go)
+		var a pageActs
+		if can("lab.edit") {
+			a.Band = append(a.Band, ribbonGroup{Label: l("Labor"), Items: []ribbonItem{
+				{Key: "lab-plan-new", Label: l("Neuer Prüfplan"), Icon: "ti-plus", Href: "/lab/plans/new", Primary: true}}})
 		}
 		return a
 	case "time": // Zeitbuchungen (time_list.go): Zeit, dann Baustein Liste

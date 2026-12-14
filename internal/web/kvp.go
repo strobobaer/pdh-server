@@ -342,7 +342,16 @@ type kvpFilter struct {
 	IDs      []string
 }
 
+// listKVP: wie listKVPErr; ein Ladefehler wird protokolliert und ergibt eine leere Liste.
 func (h *Handler) listKVP(ctx context.Context, f kvpFilter, limit int) []kvpIdea {
+	out, err := h.listKVPErr(ctx, f, limit)
+	if err != nil {
+		componentLog("kvp").Error().Err(err).Msg("vorschlaege laden")
+	}
+	return out
+}
+
+func (h *Handler) listKVPErr(ctx context.Context, f kvpFilter, limit int) ([]kvpIdea, error) {
 	where := []string{"true"}
 	var args []any
 	arg := func(v any) string { args = append(args, v); return fmt.Sprintf("$%d", len(args)) }
@@ -380,8 +389,7 @@ func (h *Handler) listKVP(ctx context.Context, f kvpFilter, limit int) []kvpIdea
 		         k.created_at DESC LIMIT ` + arg(limit)
 	rows, err := h.db.Query(ctx, q, args...)
 	if err != nil {
-		componentLog("kvp").Error().Err(err).Msg("vorschlaege laden")
-		return nil
+		return nil, err
 	}
 	defer rows.Close()
 	var out []kvpIdea
@@ -390,7 +398,7 @@ func (h *Handler) listKVP(ctx context.Context, f kvpFilter, limit int) []kvpIdea
 			out = append(out, k)
 		}
 	}
-	return out
+	return out, rows.Err()
 }
 
 func (h *Handler) canManageKVP(r *http.Request) bool { return h.hasPerm(r, kvpPerm) }
@@ -398,20 +406,27 @@ func (h *Handler) canManageKVP(r *http.Request) bool { return h.hasPerm(r, kvpPe
 // visibleKVPIDs: alle Vorschläge, die die Person sehen darf (Recht für die Abteilung oder
 // beteiligt, view_rights.go). Bei einem Fehler: leer (nie "alle").
 func (h *Handler) visibleKVPIDs(r *http.Request) []string {
-	all, visible, _, err := h.viewIDs(r, "kvp")
+	ids, err := h.visibleKVPIDsErr(r)
 	if err != nil {
 		componentLog("kvp").Error().Err(err).Msg("sichtbare vorschlaege laden")
-		return []string{}
+	}
+	return ids
+}
+
+// visibleKVPIDsErr: wie visibleKVPIDs mit dem Ladefehler (die Kennungen sind dann leer).
+func (h *Handler) visibleKVPIDsErr(r *http.Request) ([]string, error) {
+	all, visible, _, err := h.viewIDs(r, "kvp")
+	if err != nil {
+		return []string{}, err
 	}
 	if all { // Recht überall: alle Vorschläge (die Aufrufer schränken dann nicht ein)
 		ids, err := h.tableIDs(r.Context(), "kvp_ideas")
 		if err != nil {
-			componentLog("kvp").Error().Err(err).Msg("sichtbare vorschlaege laden")
-			return []string{}
+			return []string{}, err
 		}
-		return append([]string{}, ids...)
+		return append([]string{}, ids...), nil
 	}
-	return visible
+	return visible, nil
 }
 
 // kvpViewable lädt den Vorschlag der Adresse und prüft das Ansehen: nicht gefunden = 404,
@@ -463,6 +478,7 @@ func kvpRedirect(w http.ResponseWriter, r *http.Request, target, msg string, err
 	} else if msg != "" {
 		target += sep + "msg=" + url.QueryEscape(msg)
 	}
+	target = kvpKeepFilters(r, target)
 	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 
@@ -819,6 +835,10 @@ type KVPPageData struct {
 	FeedbackDays                  int
 	MyUserID                      string
 	BoardCols                     []kvpStatusDef
+	// Neuer Rahmen (kvp_tree.go)
+	Groups              []listGroup[kvpIdea]
+	LoadError, NodeText string
+	Node, ResetURL      string
 }
 
 // KVPPage: GET /kvp – Dashboard, Vorschlagsliste, PDCA-Board, Regeln.
@@ -841,8 +861,13 @@ func (h *Handler) KVPPage(w http.ResponseWriter, r *http.Request) {
 		MyUserID:     getUser(r).ID,
 		Filter:       kvpFilter{Status: q.Get("status"), Category: q.Get("category"), Query: strings.TrimSpace(q.Get("q"))},
 	}
+	// neuer Rahmen: die Liste ist Standard, Baum links (kvp_tree.go); ?embed=1 bleibt wie bisher
+	framed := d.NewFrame && q.Get("embed") != "1"
 	if d.Tab == "" {
 		d.Tab = "dashboard"
+		if framed {
+			d.Tab = "ideas"
+		}
 	}
 	for _, s := range kvpStatuses {
 		if s.Key == "plan" || s.Key == "do" || s.Key == "check" || s.Key == "act" {
@@ -852,8 +877,13 @@ func (h *Handler) KVPPage(w http.ResponseWriter, r *http.Request) {
 	all, anyView := h.viewsAll(r, "kvp"), h.mayViewAny(r, "kvp")
 	d.ShowDash, d.ShowBoard, d.OnlyMine = all, anyView, !anyView
 	var visible []string
+	var loadErr error
 	if !all {
-		visible = h.visibleKVPIDs(r)
+		visible, loadErr = h.visibleKVPIDsErr(r)
+	}
+	if framed && ((d.Tab == "dashboard" && !d.ShowDash) || (d.Tab == "board" && !d.ShowBoard) ||
+		(d.Tab != "dashboard" && d.Tab != "board" && d.Tab != "rules")) {
+		d.Tab = "ideas"
 	}
 	switch {
 	case all:
@@ -869,63 +899,132 @@ func (h *Handler) KVPPage(w http.ResponseWriter, r *http.Request) {
 
 	listF := d.Filter
 	listF.Restrict, listF.IDs = !all, visible
-	switch listF.Status {
-	case "all": // alle offenen (Kategorie-Links aus dem Dashboard)
-		listF.Status = ""
-		d.Ideas = h.listKVP(ctx, listF, 500)
-	case "mine": // eigene, inkl. Archiv
-		listF.Status, listF.Mine = "", d.MyUserID
-		d.Ideas = h.listKVPAll(ctx, listF)
-	default:
-		d.Ideas = h.listKVP(ctx, listF, 500)
+	limit := 500
+	if framed {
+		limit = kvpFrameLimit
+	}
+	if loadErr == nil {
+		d.Ideas, loadErr = h.kvpShown(ctx, listF, d.MyUserID, limit)
+	}
+	if loadErr != nil {
+		componentLog("kvp").Error().Err(loadErr).Msg("vorschlaege laden")
+		d.Ideas, d.LoadError = nil, "Die Vorschläge konnten nicht geladen werden."
 	}
 
 	// Filter-Chips mit Anzahl
+	d.Chips = h.kvpChips(ctx, d.Filter.Status, d.MyUserID, all, visible)
+	if !framed {
+		h.render(w, "kvp", d)
+		return
+	}
+
+	// neuer Rahmen: Baum, Knoten des Baums (?ort=), Gruppen nach Anlage, Export
+	for i := range d.Chips {
+		d.Chips[i].URL = kvpListURL(q, "status", d.Chips[i].Key)
+	}
+	fr := h.kvpFrameFor(r, d.Lang, "view", d.Tab, nil)
+	if d.Tab == "ideas" {
+		fr = h.kvpFrameFor(r, d.Lang, "list", d.Tab, nil)
+		places, perr := h.kvpPlaces(r, d.Ideas)
+		d.Node = labNodeParam(q.Get("ort"))
+		tree := buildKVPTree(kvpTreeInput{Places: places, Ideas: d.Ideas, Chips: d.Chips, Status: d.Filter.Status,
+			Node: d.Node, SelID: q.Get("open"), Query: q, Lang: d.Lang})
+		tree.View = kvpViewMode(q)
+		if d.LoadError != "" || perr != nil {
+			labTreeFailed(&tree, d.Lang)
+		}
+		fr.Tree = &tree
+		if d.Node != "" {
+			in := places.under(d.Node, d.Lang)
+			shown := []kvpIdea{}
+			for _, k := range d.Ideas {
+				if in[places.orderNode(k.InfraID)] {
+					shown = append(shown, k)
+				}
+			}
+			d.Ideas = shown
+			for _, n := range places.flatNodes(d.Lang) {
+				if n.ID == d.Node {
+					d.NodeText = n.Path
+				}
+			}
+			if d.Node == labNodeNone {
+				d.NodeText = tr(d.Lang, "Ohne Anlage")
+			}
+		}
+		d.ResetURL = labLink("/kvp", q, []string{"status", "gruppe"}, "tab", "ideas")
+		if q.Get("export") == "csv" {
+			if d.LoadError != "" || (d.Node != "" && perr != nil) { // nie eine unvollständige Datei
+				http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
+				return
+			}
+			if len(d.Ideas) >= kvpFrameLimit {
+				http.Error(w, fmt.Sprintf("Mehr als %d Vorschläge – bitte den Filter enger stellen und erneut exportieren.", kvpFrameLimit), http.StatusRequestEntityTooLarge)
+				return
+			}
+			kvpCSV(w, d.Ideas, places.shownPaths(d.Lang), d.Lang)
+			return
+		}
+		if fr.Grouped {
+			d.Groups = labGroups(places, d.Ideas, func(k kvpIdea) string { return places.orderNode(k.InfraID) }, d.Lang)
+			for i := range d.Groups {
+				if d.Groups[i].Key != "" {
+					d.Groups[i].URL = kvpListURL(q, "ort", d.Groups[i].Key)
+				}
+			}
+		}
+	}
+	attachKVPFrame(&d.BaseData, fr)
+	h.render(w, "kvp", d)
+}
+
+// kvpChips: die Filter der Liste mit Anzahl; status = gewählter Filter, uid = „Meine“.
+func (h *Handler) kvpChips(ctx context.Context, status, uid string, all bool, visible []string) []kvpChip {
 	cnt := map[string]int{}
 	var nAll, overdue, archive, mine int
 	ids := visible
 	if ids == nil {
 		ids = []string{}
 	}
-	_ = h.db.QueryRow(ctx, `SELECT COUNT(*) FILTER (WHERE archived_at IS NULL),
-		COUNT(*) FILTER (WHERE archived_at IS NULL AND ((status IN ('submitted','review') AND feedback_due < CURRENT_DATE) OR (status IN ('plan','do','check','act') AND due_date < CURRENT_DATE))),
-		COUNT(*) FILTER (WHERE archived_at IS NOT NULL),
-		COUNT(*) FILTER (WHERE `+kvpPeopleSQL("kvp_ideas", "$1")+`)
-		FROM kvp_ideas WHERE (NOT $2::bool OR id::text = ANY($3::text[]))`, d.MyUserID, !all, ids).Scan(&nAll, &overdue, &archive, &mine)
-	if rows, err := h.db.Query(ctx, `SELECT status, COUNT(*)::int FROM kvp_ideas WHERE archived_at IS NULL AND (NOT $1::bool OR id::text = ANY($2::text[])) GROUP BY status`, !all, ids); err == nil {
-		for rows.Next() {
-			var s string
-			var n int
-			if rows.Scan(&s, &n) == nil {
-				cnt[s] = n
-			}
+	if h.db != nil {
+		if err := h.db.QueryRow(ctx, `SELECT COUNT(*) FILTER (WHERE archived_at IS NULL),
+			COUNT(*) FILTER (WHERE archived_at IS NULL AND ((status IN ('submitted','review') AND feedback_due < CURRENT_DATE) OR (status IN ('plan','do','check','act') AND due_date < CURRENT_DATE))),
+			COUNT(*) FILTER (WHERE archived_at IS NOT NULL),
+			COUNT(*) FILTER (WHERE `+kvpPeopleSQL("kvp_ideas", "$1")+`)
+			FROM kvp_ideas WHERE (NOT $2::bool OR id::text = ANY($3::text[]))`, uid, !all, ids).Scan(&nAll, &overdue, &archive, &mine); err != nil {
+			componentLog("kvp").Warn().Err(err).Msg("vorschlaege zaehlen")
 		}
-		rows.Close()
+		if rows, err := h.db.Query(ctx, `SELECT status, COUNT(*)::int FROM kvp_ideas WHERE archived_at IS NULL AND (NOT $1::bool OR id::text = ANY($2::text[])) GROUP BY status`, !all, ids); err == nil {
+			for rows.Next() {
+				var s string
+				var n int
+				if rows.Scan(&s, &n) == nil {
+					cnt[s] = n
+				}
+			}
+			rows.Close()
+		}
 	}
-	chip := func(key, label, icon string, n int) kvpChip {
+	var out []kvpChip
+	chip := func(key, label, icon string, n int) {
 		u := "/kvp?tab=ideas"
 		if key != "" {
 			u += "&status=" + key
 		}
-		active := d.Filter.Status == key || (key == "" && d.Filter.Status == "all")
-		return kvpChip{key, label, icon, u, n, active}
+		active := status == key || (key == "" && status == "all")
+		out = append(out, kvpChip{key, label, icon, u, n, active})
 	}
-	d.Chips = append(d.Chips, chip("", "Alle offenen", "ti-list", nAll), chip("mine", "Meine", "ti-user", mine))
+	chip("", "Alle offenen", "ti-list", nAll)
+	chip("mine", "Meine", "ti-user", mine)
 	for _, s := range kvpStatuses {
 		if s.Key == "done" || s.Key == "rejected" {
 			continue
 		}
-		d.Chips = append(d.Chips, chip(s.Key, s.Label, s.Icon, cnt[s.Key]))
+		chip(s.Key, s.Label, s.Icon, cnt[s.Key])
 	}
-	d.Chips = append(d.Chips, chip("overdue", "Überfällig", "ti-alarm", overdue), chip("archive", "Archiv", "ti-archive", archive))
-	h.render(w, "kvp", d)
-}
-
-// listKVPAll: ohne Archiv-Einschraenkung (fuer "Meine").
-func (h *Handler) listKVPAll(ctx context.Context, f kvpFilter) []kvpIdea {
-	open := h.listKVP(ctx, f, 500)
-	f.Status = "archive"
-	return append(open, h.listKVP(ctx, f, 500)...)
+	chip("overdue", "Überfällig", "ti-alarm", overdue)
+	chip("archive", "Archiv", "ti-archive", archive)
+	return out
 }
 
 // KVPCreateWeb: POST /kvp – neuen Vorschlag einreichen.
@@ -1044,6 +1143,7 @@ type KVPDetailData struct {
 	PDCA          []kvpStatusDef
 	Scores        []int
 	MyUserID      string
+	OpenEdit      bool // ?edit=1 (Menüband „Bearbeiten“)
 }
 
 type kvpTransition struct {
@@ -1171,6 +1271,8 @@ func (h *Handler) KVPDetailPage(w http.ResponseWriter, r *http.Request) {
 	if !k.Final() {
 		d.Next = h.kvpTransitions(ctx, r, k)
 	}
+	h.attachKVPDetail(r, &d.BaseData, k)
+	d.OpenEdit = d.KVP != nil && r.URL.Query().Get("edit") == "1"
 	h.render(w, "kvp_detail", d)
 }
 

@@ -1,6 +1,9 @@
 package web
 
-import "strings"
+import (
+	"strconv"
+	"strings"
+)
 
 // Menüband des neuen Rahmens (0.90.0, Entwurf 11.3): Start | Bänder des Bereichs |
 // Ansicht | Einstellungen | Hilfe. Start steht in jedem Bereich und wächst mit der
@@ -24,11 +27,20 @@ type ribbonItem struct {
 	Blank            bool   // Link in neuem Fenster
 	Since            string // laufende Zeit: Beginn (RFC3339 UTC) für die Dauer am Knopf
 	Confirm          string // Rückfrage vor einer Aktion mit rec-post (data-ribbon-confirm), sonst die Standardfrage
+	Std              stdKey // Standardtaste (ribbon_std.go): data-std, pdh-std.js schaltet sie nach Stand
+	Clip             string // Art, die die Ablage haben muss, damit „Einfügen“ geht (data-std-clip)
+	Idle             string // Grund, solange pdh-std.js die Taste nicht freigibt (data-why-idle)
+	NoRight          string // Grund, wenn die Person am markierten Eintrag bzw. am Ziel kein Recht hat (data-why-right)
 }
 
 type ribbonGroup struct {
-	Label string
-	Items []ribbonItem
+	Label           string
+	Items           []ribbonItem
+	Std             bool   // Standardgruppe „Bearbeiten“ (ribbon_std.go): bis 1180 px als Leiste im Formular
+	StdKind, StdSel string // Art und markierte Kennung der Seite (data-std-kind, data-std-sel)
+	StdName         string // Anzeigename der Markierung (data-std-name)
+	StdInto         string // wohin „Einfügen“ an der Auswahl des Servers bzw. ganz oben darf: „cut copy“, „-“ = nirgends, "" = Attribut fehlt (data-std-into)
+	StdCan          string // Rechte an der Auswahl des Servers (data-std-can)
 }
 
 type ribbonTab struct {
@@ -46,20 +58,22 @@ func (t ribbonTab) Panel() bool { return !t.Band || t.Page }
 
 // ribbonActions: alle Aktionen, die pdh-frame.js ausführt (Test prüft beide Seiten).
 var ribbonActions = []string{"create", "toggle-right", "toggle-narrow", "fullscreen", "fav", "areas-order",
-	"dashboard-edit", "areas-firm", "style", "mode", "palette", "density", "search", "share-chat", "override-login",
+	"dashboard-edit", "areas-firm", "tree-edit", "style", "mode", "palette", "density", "search", "share-chat", "override-login",
 	"undo", "rec-reopen", "rec-open-again", "save-edit", "cancel-edit", "time-start", "time-stop", "time-manual", "dash-standard", "leit-standard", "addw", "dash-reset", "noop", "service-reload", "service-open",
 	"list-cols", "list-print", "book-submit", "book-cancel", "book-add", "book-scan", "book-remove",
 	// Inventur (stock_stocktake.go, pdh-stocktake.js)
 	"st-save", "st-book", "st-cancel", "st-scan",
 	// Vorgangsseiten mit Baum (0.82.98, work_ribbon.go): Reiter, Feld, Bearbeiten, Assistent,
 	// Löschen, Zeit am Vorgang, Baum-Ansicht je Benutzer
-	"rec-tab", "rec-focus", "rec-edit", "complete", "rec-post", "rec-time", "tree-mode",
+	"rec-tab", "rec-focus", "rec-edit", "complete", "rec-post", "rec-time", "tree-mode", "feed-rows",
 	// Lagerseiten (Baum und Detail Paket 2, stock_ribbon.go): Element zeigen, Lagerort verschieben
 	"show", "tree-move",
 	// Einstellseiten (settings_ribbon.go, pdh-settings.js)
 	"settings-save", "settings-reset",
 	// Cockpit der Core-Einstellungen (cockpit.go): Raster bearbeiten, Firmenvorgabe
-	"grid-edit", "cockpit-standard"}
+	"grid-edit", "cockpit-standard",
+	// Standardtasten (ribbon_std.go, pdh-std.js)
+	"std-new", "std-save", "std-copy", "std-paste", "std-bulk", "std-cancel", "std-cut", "std-mark"}
 
 // navKeyForPage: Menüeintrag der Seite (für „Als Favorit anheften“).
 func navKeyForPage(page string) string {
@@ -81,11 +95,18 @@ func ribbonFor(b *BaseData) []ribbonTab {
 	}
 	can := func(p string) bool { return b.navCan != nil && b.navCan(p) }
 	pa := pageActions(b)
+	// Band der offenen Seite: Standardgruppe „Bearbeiten“ zuerst (ribbon_std.go), dann die Gruppen der Seite
+	pageBand := withStd(b, pa.Std, pa.Band)
+	b.StdBar = stdBar(b, pa.Std) // dieselben Tasten als Leiste im Formular (form_bar.gohtml)
 
 	// ── Start ──
 	start := ribbonTab{Key: "start", Label: l("Start")}
 	undo := act("undo", "Rückgängig", "ti-arrow-back-up", "undo", "")
 	undo.Disabled, undo.Tip = true, l("Letzten Bearbeitungsschritt zurücknehmen – bis zum Speichern (Strg+Z)")
+	if b.Back != "" { // von „…“ im Lesebereich hierher gekommen (Entwurf 2026-12-09)
+		start.Groups = append(start.Groups, ribbonGroup{Label: l("Zurück"), Items: []ribbonItem{
+			{Key: "back", Label: l("Zurück"), Icon: "ti-arrow-left", Href: b.Back, Primary: true, Tip: l("Zurück zur vorigen Ansicht")}}})
+	}
 	start.Groups = append(start.Groups, ribbonGroup{Label: l("Rückgängig"), Items: []ribbonItem{undo}})
 	newItem := act("new", "Neu", "ti-plus", "create", "")
 	newItem.Primary = true
@@ -95,8 +116,8 @@ func ribbonFor(b *BaseData) []ribbonTab {
 		}
 	}
 	news := []ribbonItem{newItem}
-	if b.IsBroker || b.CanManageRoles {
-		news = append(news, ribbonItem{Key: "assign", Label: l("Zuweisen"), Icon: "ti-inbox", Href: "/assignments", Tip: l("Offene Vorgänge ohne Zuweisung")})
+	if it, ok := startAssign(b); ok { // „Neu“ und „Zuweisen“ stehen nur hier (Entwurf F3/F4)
+		news = append(news, it)
 	}
 	start.Groups = append(start.Groups, ribbonGroup{Label: l("Neu"), Items: news})
 	if g, ok := quickGroup(b); ok { // Schnellstart dieses Bereichs (quickstart.go)
@@ -146,34 +167,64 @@ func ribbonFor(b *BaseData) []ribbonTab {
 	// ── Bänder des Bereichs ──
 	pageTab := false
 	if b.Rail.Current == "verwaltung" { // drei Reiter statt einer je Verwaltungsseite (verwaltung_tabs.go)
-		vt, carried := verwaltungTabs(b, pa)
+		pb := pa // Verwaltung: Band samt Standardgruppe
+		pb.Band = pageBand
+		vt, carried := verwaltungTabs(b, pb)
 		tabs, pageTab = append(tabs, vt...), carried
 	} else {
 		for _, it := range b.Rail.Tabs {
 			t := ribbonTab{Key: it.Key, Label: it.Label, Href: it.Href, Band: true, External: it.External, Page: it.Page != "" && it.Page == b.Page}
 			if t.Page {
-				t.Groups = pa.Band
+				t.Groups = pageBand
 				t.Selected = true
 				pageTab = true
 			}
 			tabs = append(tabs, t)
 		}
 	}
+	if b.Rail.Current == "dienste" || b.Page == "service" { // je Dienst ein Band (Verweis), dazu die Update-Seiten
+		for _, s := range b.ServiceList {
+			t := ribbonTab{Key: "svc-" + s.ID, Label: s.Name, Band: true, Href: "/dienste/" + s.ID}
+			if !s.Embed {
+				t.Href, t.External = s.URL, true
+			}
+			if b.Page == "service" && strings.EqualFold(b.reqPath, "/dienste/"+s.ID) {
+				t.Selected, pageTab = true, true
+			}
+			tabs = append(tabs, t)
+		}
+		var upd []ribbonItem
+		for _, k := range []string{"core", "serverconfig", "backup"} {
+			if d, ok := navDefByKey(k); ok && d.show(b) {
+				it := navItemFor(b, d)
+				upd = append(upd, ribbonItem{Key: "upd-" + k, Label: it.Label, Icon: it.Icon, Href: it.Href})
+			}
+		}
+		if len(upd) > 0 {
+			tabs = append(tabs, ribbonTab{Key: "updates", Label: l("Updates"), Groups: []ribbonGroup{{Label: l("Updates"), Items: upd}}})
+		}
+	}
 	// Vorgangsseite ohne passenden Bereichsreiter (z. B. nur beteiligt, ohne Menüeintrag):
 	// eigener Reiter der Seite, sonst fehlte das Band – die Reiterleiste der Detailseite
 	// ist im Baum-Modus ausgeblendet (work_ribbon.go).
-	if !pageTab && b.Work != nil && len(pa.Band) > 0 {
-		tabs = append(tabs, ribbonTab{Key: "seite", Label: tr(b.Lang, b.Work.Kind.Plural), Band: true, Page: true, Selected: true, Groups: pa.Band})
-	} else if !pageTab && b.Stock != nil && len(pa.Band) > 0 { // Lagerseite ohne Bereichsreiter
-		tabs = append(tabs, ribbonTab{Key: "seite", Label: tr(b.Lang, "Lager"), Band: true, Page: true, Selected: true, Groups: pa.Band})
-	} else if !pageTab && b.People != nil && len(pa.Band) > 0 { // Personenseite ohne Bereichsreiter
+	if !pageTab && b.Work != nil && len(pageBand) > 0 {
+		tabs = append(tabs, ribbonTab{Key: "seite", Label: tr(b.Lang, b.Work.Kind.Plural), Band: true, Page: true, Selected: true, Groups: pageBand})
+	} else if !pageTab && b.Stock != nil && len(pageBand) > 0 { // Lagerseite ohne Bereichsreiter
+		tabs = append(tabs, ribbonTab{Key: "seite", Label: tr(b.Lang, "Lager"), Band: true, Page: true, Selected: true, Groups: pageBand})
+	} else if !pageTab && b.People != nil && len(pageBand) > 0 { // Personenseite ohne Bereichsreiter
 		label := "Benutzer"
 		if b.People.Kind == "roles" {
 			label = "Rollen"
 		}
-		tabs = append(tabs, ribbonTab{Key: "seite", Label: tr(b.Lang, label), Band: true, Page: true, Selected: true, Groups: pa.Band})
-	} else if !pageTab && b.Settings != nil && len(pa.Band) > 0 { // Einstellseite ohne Bereichsreiter (settings_frame.go)
-		tabs = append(tabs, ribbonTab{Key: "seite", Label: tr(b.Lang, "Einstellungen"), Band: true, Page: true, Selected: true, Groups: pa.Band})
+		tabs = append(tabs, ribbonTab{Key: "seite", Label: tr(b.Lang, label), Band: true, Page: true, Selected: true, Groups: pageBand})
+	} else if !pageTab && b.Settings != nil && len(pageBand) > 0 { // Einstellseite ohne Bereichsreiter (settings_frame.go)
+		tabs = append(tabs, ribbonTab{Key: "seite", Label: tr(b.Lang, "Einstellungen"), Band: true, Page: true, Selected: true, Groups: pageBand})
+	} else if !pageTab && pa.Std != nil && len(pageBand) > 0 { // umgestellte Seite ohne Bereichsreiter: die Standardgruppe darf nie fehlen
+		label := b.Title
+		if label == "" {
+			label = tr(b.Lang, "Diese Seite")
+		}
+		tabs = append(tabs, ribbonTab{Key: "seite", Label: label, Band: true, Page: true, Selected: true, Groups: pageBand})
 	}
 
 	// ── Ansicht ──
@@ -191,6 +242,16 @@ func ribbonFor(b *BaseData) []ribbonTab {
 		act("density-compact", "Kompakt", "ti-line-height", "density", "90"),
 		act("density-normal", "Normal", "ti-line-height", "density", "100"),
 		act("density-touch", "Berührung", "ti-hand-finger", "density", "115"))
+	if !b.IsSystemUser { // Zeilen je Spalte im Lesebereich (feed_columns.go); am Gerät gilt die Firmenvorgabe
+		for _, n := range feedRowsChoices {
+			it := act("feedrows-"+strconv.Itoa(n), l("Zeilen im Lesebereich")+": "+strconv.Itoa(n), "ti-list-details", "feed-rows", strconv.Itoa(n))
+			it.On = b.FeedRowsOwn == n // aktuelle Wahl
+			look.Menu = append(look.Menu, it)
+		}
+		firm := act("feedrows-0", "Zeilen im Lesebereich wie die Firma", "ti-list-details", "feed-rows", "0")
+		firm.On = b.FeedRowsOwn == 0
+		look.Menu = append(look.Menu, firm)
+	}
 	viewItems := []ribbonItem{look}
 	if !b.IsSystemUser { // Terminal: Bereiche gelten für alle, dort nicht anpassbar
 		adjust := act("m-adjust", "Anpassen", "ti-adjustments", "", "")
@@ -218,7 +279,13 @@ func ribbonFor(b *BaseData) []ribbonTab {
 	}})
 
 	// ── Einstellungen, Hilfe ──
-	if items := areaSettings(b, b.Rail.Current); len(items) > 0 {
+	items := areaSettings(b, b.Rail.Current)
+	if treeMovable(b) { // Ziehen im Baum ist aus, bis der Schalter es einschaltet (pdh-frame.js)
+		it := act("tree-edit", "Bearbeitungsmodus", "ti-arrows-move", "tree-edit", "")
+		it.Tip = l("Bearbeitungsmodus: Einträge im Baum per Ziehen verschieben")
+		items = append([]ribbonItem{it}, items...)
+	}
+	if len(items) > 0 {
 		tabs = append(tabs, ribbonTab{Key: "einstellungen", Label: l("Einstellungen"), Groups: []ribbonGroup{{Label: l("Einstellungen"), Items: items}}})
 	}
 	tabs = append(tabs, ribbonTab{Key: "hilfe", Label: l("Hilfe"), Groups: []ribbonGroup{{Label: l("Hilfe"), Items: []ribbonItem{

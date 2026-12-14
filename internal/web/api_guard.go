@@ -32,6 +32,7 @@ func (h *Handler) GuardAPI(u *users.Handler, i *infrastructure.Handler, t *timet
 	i.ParentAllowed, i.LockParent = h.apiInfraParent, h.apiInfraLock
 	i.TreeFor = h.InfraAPITree // Anlagen im Bau in der Anlagen-Auswahl (construction_tree.go)
 	t.DeleteOther = h.apiTimeDeleteOther
+	t.DeleteOwnAllowed, t.StartAllowed = h.apiTimeOwnDelete, h.apiTimeStart
 	a.WriteAllowed, a.ListAllowed, a.DeleteAllowed = h.apiAttachmentWrite, h.apiAttachmentList, h.apiAttachmentDelete
 	middleware.SetAccountCheck(h.apiAccount)
 }
@@ -195,6 +196,10 @@ func (h *Handler) apiTimeDeleteOther(r *http.Request, id string) (status int, er
 	depts, need, ok := h.timeDeleteScope(req, cur)
 	if !ok {
 		return http.StatusNotFound, timetracking.ErrEntryNotFound
+	}
+	// Archiv: Vorgesetzte ohne „Zeiten aller sehen“ löschen dort nur in der Oberfläche (mit Grund)
+	if cur.RefID != "" && zeitTargetKind(cur.RefType) == "" && !h.hasPerm(req, "timetracking.view_all") && h.recordArchived(r.Context(), cur.RefType, cur.RefID) {
+		return http.StatusLocked, errors.New("Archiviert – bitte in der Oberfläche mit Grund löschen.")
 	}
 	var gone bool
 	tw := h.timeWriter()
@@ -409,7 +414,8 @@ func (h *Handler) apiAccount(r *http.Request, sub string) (role string, status i
 	e, ok := h.apiAcc.get(sub)
 	if !ok {
 		e = apiAccountEntry{checked: time.Now()}
-		err := h.db.QueryRow(r.Context(), `SELECT role FROM users WHERE id = $1::uuid AND active`, sub).Scan(&e.role)
+		err := h.db.QueryRow(r.Context(), `SELECT role FROM users WHERE id = $1::uuid AND active
+			AND NOT (is_external AND valid_until IS NOT NULL AND valid_until < $2::date)`, sub, users.Today()).Scan(&e.role)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			if !errors.Is(err, context.Canceled) {
 				componentLog("auth").Error().Err(err).Msg("schnittstelle: konto nicht prüfbar")

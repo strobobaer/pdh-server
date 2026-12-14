@@ -444,6 +444,7 @@ func TestMaterialBookEdgeCases(t *testing.T) {
 	// Lagerort in laufender Inventur: gesperrt, nichts gebucht
 	sess := e.id(`INSERT INTO inventory_sessions (from_node_id, to_node_id, created_by) VALUES ($1::uuid, $1::uuid, $2::uuid) RETURNING id::text`, m.n2, m.boss)
 	e.exec(`INSERT INTO inventory_session_items (session_id, storage_node_id) VALUES ($1::uuid, $2::uuid)`, sess, m.n2)
+	e.exec(`INSERT INTO inventory_session_nodes (session_id, node_id) VALUES ($1::uuid, $2::uuid)`, sess, m.n2)
 	t.Cleanup(func() {
 		_ = testdb.PurgeStock(context.Background(), e.pool, testdb.Scope{Sessions: []string{sess}})
 	})

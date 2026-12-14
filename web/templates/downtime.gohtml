@@ -7,10 +7,11 @@
 .dt-kpi{background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:10px 16px;min-width:140px}
 .dt-kpi b{display:block;font-size:20px}.dt-kpi span{font-size:12px;color:var(--muted)}
 </style>
+{{if .Downtime}}{{template "downtime-framed" .}}{{else}}
 <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap">
   <div style="flex:1;min-width:200px">
     <h1 style="font-size:18px;font-weight:600"><i class="ti {{kindIcon "downtime"}}"></i> Stillstände</h1>
-    <p style="font-size:12px;color:var(--muted);margin-top:2px">Anzahl und Dauer je Stillstandsgrund · {{.Period}} · {{if .WorkTime}}nur innerhalb der Arbeitszeit, ohne Pausen{{else}}gesamte Zeit{{end}} · Gründe pflegen unter <a href="/infrastructure#downtime-catalog">Infrastruktur</a></p>
+    <p style="font-size:12px;color:var(--muted);margin-top:2px">{{template "dt-sub" .}}</p>
   </div>
   <form method="get" action="/downtime" style="display:flex;gap:8px;flex-wrap:wrap">
     <select name="days" class="form-input" aria-label="Zeitraum" onchange="this.form.submit()">{{range .DayOpts}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
@@ -19,6 +20,13 @@
     <noscript><button class="btn btn-small" type="submit">Anzeigen</button></noscript>
   </form>
 </div>
+{{template "dt-report" .}}
+{{end}}
+{{end}}
+
+{{define "dt-sub"}}Anzahl und Dauer je Stillstandsgrund · {{.Period}} · {{if .WorkTime}}nur innerhalb der Arbeitszeit, ohne Pausen{{else}}gesamte Zeit{{end}} · Gründe pflegen unter <a href="/infrastructure#downtime-catalog">Infrastruktur</a>{{end}}
+
+{{define "dt-report"}}
 <div class="dt-kpis">
   <div class="dt-kpi"><b>{{.Total}}</b><span>Stillstände</span></div>
   <div class="dt-kpi"><b>{{if .Duration}}{{.Duration}}{{else}}–{{end}}</b><span>Gesamtdauer</span></div>
@@ -45,3 +53,47 @@
 </div>
 {{end}}
 {{end}}
+
+{{define "downtime-framed"}}
+{{$report := eq .Downtime.Page "report"}}
+{{if .LoadError}}<div class="card" role="alert" style="border-color:var(--err);margin-bottom:10px"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t .LoadError}}</div>{{end}}
+{{if .Limited}}<p class="rec-sub" style="margin-bottom:10px">{{t "Gezeigt werden nur die neuesten Stillstände – bitte den Zeitraum oder die Anlage eingrenzen."}}</p>{{end}}
+{{if $report}}<p class="rec-sub" style="margin-bottom:10px">{{template "dt-sub" .}}</p>{{end}}
+<form method="get" action="/downtime" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+  {{if $report}}<input type="hidden" name="tab" value="report">{{end}}
+  {{with .Downtime.Query.Get "infra"}}<input type="hidden" name="infra" value="{{.}}">{{end}}
+  {{if .Status}}<input type="hidden" name="status" value="{{.Status}}">{{end}}
+  {{if .Q}}<input type="hidden" name="q" value="{{.Q}}">{{end}}
+  {{if not .Downtime.Grouped}}<input type="hidden" name="gruppe" value="keine">{{end}}
+  <select name="days" class="form-input" style="width:auto" aria-label="{{t "Zeitraum"}}" onchange="this.form.submit()">{{range .DayOpts}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{t .Label}}</option>{{end}}</select>
+  {{if $report}}<select name="work" class="form-input" style="width:auto;max-width:100%" aria-label="{{t "Zeitbasis"}}" title="{{t "Zeitbasis: nur Stillstand innerhalb der Arbeitszeit (Reiter Arbeitszeiten an der Anlage) oder die ganze Zeit"}}" onchange="this.form.submit()">{{range .BasisOpts}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{t .Label}}</option>{{end}}</select>
+  {{else if not .WorkTime}}<input type="hidden" name="work" value="0"><span class="badge b-gray">{{t "Zeitbasis"}}: {{t "Gesamte Zeit (Rohsummen)"}}</span>{{end}}
+  {{if .NodeText}}<span class="badge b-gray">{{t "Anlage"}}: {{.NodeText}}</span>{{end}}
+  {{if .Q}}<span class="badge b-gray">{{t "Suche"}}: {{.Q}}</span>{{end}}
+  {{if .Status}}<span class="badge b-gray">{{t "Status"}}: {{if eq .Status "laufend"}}{{t "Laufend"}}{{else}}{{t "Beendet"}}{{end}}</span>{{end}}
+  {{if or .NodeText .Q .Status}}<a href="{{.ResetURL}}" style="color:var(--accent)">{{t "Filter zurücksetzen"}}</a>{{end}}
+  <noscript><button class="btn btn-small" type="submit">{{t "Anzeigen"}}</button></noscript>
+</form>
+{{if and $report (or .Status .Q)}}<p class="rec-sub" style="margin-bottom:10px"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t "Status und Suche wirken nur auf Liste und Baum. Die Auswertung zählt alle Stillstände."}}</p>{{end}}
+{{if $report}}{{template "dt-report" .}}
+{{else}}
+<div class="lb-tools"></div>{{/* Anker für das Spaltenfenster (pdh-list.js) */}}
+<div class="card" style="padding:0;overflow-x:auto">
+  <table class="table" data-list-cols="stillstaende">
+    <thead><tr><th data-col="beginn">{{t "Beginn"}}</th><th>{{t "Grund"}}</th><th data-col="anlage">{{t "Anlage"}}</th><th data-col="dauer">{{t "Dauer"}}</th><th data-col="status">{{t "Status"}}</th></tr></thead>
+    <tbody>
+    {{if .Groups}}{{range .Groups}}
+    <tr class="lb-ghead"><td colspan="5" style="padding-left:calc(var(--sp-3) + {{.Pad}}px)">{{if .URL}}<a href="{{.URL}}">{{if .Path}}{{.Path}}{{else}}{{.Label}}{{end}}</a>{{else}}{{t .Label}}{{end}}<span class="lb-count">{{.Count}}</span>{{with .Sum}}<span class="lb-sum">{{.}}</span>{{end}}</td></tr>
+    {{range .Items}}{{template "downtime-row" .}}{{end}}
+    {{end}}{{else}}{{range .Entries}}{{template "downtime-row" .}}{{end}}{{end}}
+    {{if and (not .Entries) (not .LoadError)}}<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:24px">{{t "Keine Stillstände für diesen Filter."}}</td></tr>{{end}}
+    </tbody>
+  </table>
+</div>
+{{end}}
+{{end}}
+
+{{define "downtime-row"}}<tr data-wa-row="{{.ID}}" data-wa-brief="/downtime/{{.ID}}/brief" tabindex="0" aria-expanded="false">
+  <td data-col="beginn" style="white-space:nowrap">{{.StartText}}</td><td><b>{{.Reason}}</b></td><td data-col="anlage">{{.InfraPath}}</td><td data-col="dauer" style="white-space:nowrap">{{.Duration}}</td><td data-col="status"><span class="badge {{.StateClass}}">{{t .StateKey}}</span></td></tr>{{end}}
+
+{{define "scripts"}}{{if .Downtime}}{{template "work-style"}}{{end}}{{end}}

@@ -1,9 +1,9 @@
 {{template "base" .}}
 {{define "content"}}
 <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px">
-  <a href="/projects" class="btn btn-icon"><i class="ti ti-arrow-left"></i></a>
+  {{if not .PrjFrame}}<a href="/projects" class="btn btn-icon"><i class="ti ti-arrow-left"></i></a>{{end}}
   <div style="flex:1">
-    <h1 style="font-size:18px;font-weight:600">{{.Project.Name}}</h1>
+    {{if .PrjFrame}}<h2 class="wt-dtitle">{{.Project.Name}}</h2>{{else}}<h1 style="font-size:18px;font-weight:600">{{.Project.Name}}</h1>{{end}}
     <p style="font-size:12px;color:var(--muted);margin-top:2px">
       {{if .Project.StartDate}}{{.Project.StartDate}} – {{.Project.EndDate}}{{end}}
     </p>
@@ -22,7 +22,7 @@
 <!-- ── Übersicht ── -->
 <div class="rec-pane" data-pane="overview">
 
-<div class="card">
+<div class="card" id="project-people-card">
   <div class="card-title">Beteiligte</div>
   <div id="record-parties" hx-get="/records/project/{{.Project.ID}}/parties" hx-trigger="load" hx-swap="innerHTML"></div>
   <form hx-post="/records/project/{{.Project.ID}}/people" hx-target="#people-result-project" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
@@ -144,7 +144,7 @@
   <button type="button" class="btn btn-primary md-do-btn" onclick="pdhCreate('task', {project_id: PROJECT_ID, project_label: {{.Project.Name}}, stay: true})"><i class="ti ti-plus"></i> Neue Aufgabe</button>
 </div>
 
-<div class="card">
+<div class="card" id="project-assign-card">
   <div class="card-title">Bestehende Aufgabe zuordnen</div>
 
   <div style="display:flex;gap:8px;margin-bottom:12px">
@@ -450,6 +450,12 @@ async function assignExistingTask(){
   }catch(e){ result.innerHTML = '<span style="color:var(--red)">Fehler: '+escapeHtml(e.message)+'</span>'; }
 }
 
+{{if .PrjFrame}}
+// neuer Rahmen: Taste im Menüband (data-ribbon-action) und Verweis ?aufgabe=neu
+function projectNewTask(){ pdhCreate('task', {project_id: PROJECT_ID, project_label: {{.Project.Name}}, stay: true}); }
+document.addEventListener('click', function(e){ if(e.target.closest('[data-ribbon-action="prj-task"]')) projectNewTask(); });
+if(new URLSearchParams(location.search).get('aufgabe') === 'neu') window.addEventListener('load', projectNewTask);
+{{end}}
 if(document.readyState !== 'loading'){ renderGantt(); loadUnassignedTasks(); }
 else document.addEventListener('DOMContentLoaded', function(){ renderGantt(); loadUnassignedTasks(); });
 

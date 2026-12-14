@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# PDH – frische Ubuntu-VM bzw. frischen Ubuntu-Server vorbereiten.
+# PDH – frische VM bzw. frischen Server (Ubuntu oder Debian 13) vorbereiten.
 #
 #   sudo bash pdh-vm-prepare.sh --neu
 #       Grundeinrichtung + neue PDH-Installation (Postgres, PDH, Update-Agent);
@@ -21,13 +21,14 @@
 #   --repo DIR        PDH-Ordner bei --neu (Standard /opt/pdh-server)
 #   --branch NAME     Git-Branch bei --neu (Standard main)
 #   --yes             ohne Rückfragen
+#   --nur-pdh         bei --neu: ohne Grundeinrichtung (für scripts/pdh-install.sh)
 
 if [ -z "${BASH_VERSION:-}" ]; then exec bash "$0" "$@"; fi
 set -Eeuo pipefail
 export DEBIAN_FRONTEND=noninteractive
 
 MODE="" HOSTNAME_NEW="" TZONE="Europe/Berlin" SHARE="" SUSER="" SDOMAIN="" SERVER=""
-RESTORE=0 TIME="" REPO="/opt/pdh-server" BRANCH="main" YES=0
+RESTORE=0 TIME="" REPO="/opt/pdh-server" BRANCH="main" YES=0 NUR_PDH=0
 REPO_URL="https://github.com/strobobaer/pdh-server.git"
 MNT="/mnt/sicherung"
 CRED="/root/.pdh-share-cred"
@@ -36,7 +37,7 @@ ok()   { printf '\033[1;32m✔ %s\033[0m\n' "$*"; }
 info() { printf '\033[1;34m==> %s\033[0m\n' "$*"; }
 warn() { printf '\033[1;33m! %s\033[0m\n' "$*"; }
 fail() { printf '\033[1;31m✘ %s\033[0m\n' "$*" >&2; exit 1; }
-usage() { sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; }
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -53,6 +54,7 @@ while [[ $# -gt 0 ]]; do
     --repo) REPO="${2:-}"; shift 2 ;;
     --branch) BRANCH="${2:-}"; shift 2 ;;
     --yes) YES=1; shift ;;
+    --nur-pdh) NUR_PDH=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) usage; fail "Unbekannte Option: $1" ;;
   esac
@@ -62,10 +64,13 @@ done
 [[ ${EUID} -eq 0 ]] || fail "Bitte mit sudo ausführen: sudo bash $0 …"
 # shellcheck disable=SC1091
 . /etc/os-release
-[[ "${ID:-}" == ubuntu ]] || fail "Dieses Skript ist für Ubuntu (gefunden: ${PRETTY_NAME:-?})."
-case "${VERSION_ID:-}" in 22.04|24.04|26.04) ;; *) warn "Getestet mit Ubuntu 22.04/24.04/26.04, hier ${VERSION_ID:-?}." ;; esac
+[[ "${ID:-}" == ubuntu || "${ID:-}" == debian ]] || fail "Dieses Skript ist für Ubuntu oder Debian (gefunden: ${PRETTY_NAME:-?})."
+case "${ID}-${VERSION_ID:-}" in ubuntu-22.04|ubuntu-24.04|ubuntu-26.04|debian-13) ;; *) warn "Getestet mit Ubuntu 22.04/24.04/26.04 und Debian 13, hier ${PRETTY_NAME:-?}." ;; esac
 [[ "$MODE" != wiederaufbau || -n "$SHARE" ]] || fail "--share fehlt (z. B. --share //nas/sicherung)."
 [[ "$REPO" == /* ]] || fail "--repo braucht einen absoluten Pfad."
+(( ! NUR_PDH )) || [[ "$MODE" == neu ]] || fail "--nur-pdh gilt nur mit --neu."
+
+if (( ! NUR_PDH )); then # Abschnitte 1 und 2
 
 # ── 1. Prüfen ───────────────────────────────────────────────────────────
 info "Prüfe Internet und Speicherplatz …"
@@ -107,10 +112,12 @@ ufw allow 443/tcp >/dev/null
 ufw allow 8090/tcp >/dev/null
 ufw --force enable >/dev/null
 ok "Grundeinrichtung fertig"
+fi
 
 # ── 3a. Neue PDH-Installation ───────────────────────────────────────────
 if [[ "$MODE" == neu ]]; then
   info "Installiere Postgres, Go und PDH nach $REPO …"
+  (( ! NUR_PDH )) || apt-get update -qq
   apt-get install -y -qq postgresql postgresql-contrib make golang-go
   id pdh >/dev/null 2>&1 || useradd --system --home-dir "$REPO" --shell /usr/sbin/nologin pdh
   if [[ ! -d "$REPO/.git" ]]; then
@@ -183,6 +190,8 @@ UNIT
   ip=$(hostname -I | awk '{print $1}')
   echo
   ok "PDH läuft (systemctl status pdh)."
+  # aus pdh-install.sh (mit Protokolldatei): den Einrichtungscode nicht ausgeben
+  (( ! NUR_PDH )) || exit 0
   echo "  Weiter im Browser: http://${ip}:8090/setup"
   if [[ -f "$REPO/setup-code.txt" ]]; then
     echo "  Einrichtungscode:  $(cat "$REPO/setup-code.txt")"

@@ -137,6 +137,9 @@ func (h *Handler) renderConstructionHint(w http.ResponseWriter, r *http.Request,
 		}
 	}
 	data.ITCount, data.MeterCount = h.constructionHintCounts(r, rootID)
+	if data.NewFrame && h.infra != nil { // Baum und Band wie auf jeder Anlagenseite; die gesperrte Anlage bleibt ohne Angaben
+		h.attachInfraFrame(r, &data.BaseData, &infraFrame{Page: "detail", Locked: true}, h.infraTreeFor(r), rootID)
+	}
 	t, err := h.tmpl.Clone()
 	if err == nil {
 		t = bindLang(t, data.Lang)
@@ -220,6 +223,7 @@ var constructionWriteFieldsIgnore = map[string]string{"infra_name": "Text", "inf
 	"parent_from":     "Übergeordnetes beim Öffnen der Stammdaten – nur Vergleich, ob inzwischen verschoben (infraMasterParent), ordnet nichts zu",
 	"from":            "Übergeordnetes, das das Skript beim Ziehen gesehen hat – nur Vergleich (409 bei Abweichung), ordnet nichts zu",
 	"children":        "Ja/Nein (Kopieren mit Unteranlagen)",
+	"text":            "Text (nOK-Beschreibung aus der Schnellübersicht)",
 	"name":            "Text (Name der neuen Anlage)",
 	"anlage":          "Anlagenname in Antworten von Copilot und KI-Zugang (Ausgabe, keine Eingabe)",
 	"anlage_gefunden": "Ja/Nein in einer Antwort des KI-Zugangs (Ausgabe)",

@@ -142,7 +142,7 @@ func main() {
 	if mirrorOn {
 		cfg = loadServerSettingsReadOnly(db)
 		var humans int
-		if err := db.Pool.QueryRow(context.Background(), `SELECT COUNT(*) FROM users WHERE NOT is_bot`).Scan(&humans); err != nil {
+		if err := db.Pool.QueryRow(context.Background(), `SELECT COUNT(*) FROM users WHERE NOT is_bot AND NOT is_system_user`).Scan(&humans); err != nil {
 			log.Fatal().Err(err).Msg("spiegel: benutzer konnten nicht gezählt werden")
 		} else if humans == 0 {
 			log.Fatal().Msg("spiegel: keine benutzer in der datenbank – einrichtung im Spiegel nicht möglich")
@@ -183,7 +183,7 @@ func main() {
 		// Noch kein Benutzer (frische Datenbank, z. B. Docker): ersten
 		// Administrator im Browser anlegen lassen.
 		var humans int
-		if err := db.Pool.QueryRow(context.Background(), `SELECT COUNT(*) FROM users WHERE NOT is_bot`).Scan(&humans); err == nil && humans == 0 {
+		if err := db.Pool.QueryRow(context.Background(), `SELECT COUNT(*) FROM users WHERE NOT is_bot AND NOT is_system_user`).Scan(&humans); err == nil && humans == 0 {
 			log.Warn().Msg("noch kein benutzer vorhanden – starte Einrichtungsassistent")
 			if err := setup.Run(context.Background(), setup.Options{Addr: addr, Pool: db.Pool}); err != nil {
 				log.Fatal().Err(err).Msg("einrichtung")
@@ -373,12 +373,14 @@ func main() {
 		webHandler.StartPurchaseReportSchedule(context.Background())
 		webHandler.StartBackupSystem(context.Background())
 		webHandler.StartCloudflaredWatch(context.Background()) // cloudflared: Warnung „Tunnel gestört“, Lauf im Protokoll
+		webHandler.StartServiceUpdateWatch(context.Background()) // Zusatzdienste: Warnung „gestört“, Schild „Update verfügbar“, Lauf im Protokoll
 		webHandler.StartChangeNotifier(context.Background())
 		webHandler.StartSync(context.Background())                            // Abgleich mit Fremdsystemen (optional): ohne scharfes Profil geschieht nichts
 		maintSvc.StartScheduler(context.Background(), webHandler.MaintLocked) // je Wartungsplan genau ein offener Auftrag (stuendlich)
 		webHandler.StartTrainingScheduler(context.Background())
 		webHandler.StartObligationReminders(context.Background())
 		webHandler.StartGaugeTasks(context.Background()) // Kalibrier-Aufgaben der Messmittel (gauges_job.go)
+		webHandler.StartBMExpiry(context.Background())   // nicht abgeholte Reservierungen der Ausgabestellen verfallen lassen (bm_kiosk.go)
 		webHandler.StartNextcloudAdminSync(context.Background())                         // Dienstkonto pdhNCadmin: PDH-Passwort hat Vorrang
 		webHandler.StartMailBridge(context.Background())                                 // lokales SMTP-Relais: Nextcloud versendet über den Mailweg des PDH
 		webHandler.StartNextcloudSync(context.Background())                              // Benutzer, Rollen, Gruppen, Laufwerke: PDH → Nextcloud
@@ -386,6 +388,7 @@ func main() {
 		faultSvc.StartPendingTicketWatcher(context.Background(), webHandler.MaintLocked) // Ticket aus Störung erst nach Zuweisung
 		webHandler.StartKVPScheduler(context.Background())
 		webHandler.StartArchiveScheduler(context.Background()) // erledigte Vorgänge nach den eingestellten Tagen archivieren
+		webHandler.StartExternalExpiry(context.Background())   // Zeitarbeitskräfte: Konto nach dem Einsatzende stilllegen (external_users.go)
 		webHandler.StartIconCSSRefresh(context.Background())   // Symbol-Stildatei: gewählte Symbole jede Minute abgleichen (Netz unter den Speicherwegen)
 		webHandler.StartSetupMonitor(context.Background())     // Rüstzeiten: nach Höchstdauer plus Karenz eine Störmeldung
 		webHandler.StartEnergySampler(context.Background())    // Energiedaten: Minutenwerte der Messstellen
@@ -457,6 +460,8 @@ func main() {
 	// Kennungen in ungewöhnlicher Schreibweise (32 Hexziffern, Klammern, urn:uuid:) abweisen,
 	// bevor Abteilungs- und Rechteprüfung den Pfad ansehen (uuid_path.go)
 	r.Use(web.NonCanonicalUUIDPathMiddleware)
+	// Das Konto „Gast“ der Direktlinks lässt sich nicht ändern, löschen oder aktivieren (guest_account_guard.go)
+	r.Use(web.GuestAccountGuardMiddleware)
 	// Wartungssperre während eines Updates: vor allen Routen und Schnittstellen (maint_lock.go)
 	r.Use(webHandler.MaintLockMiddleware)
 	// Dauerverbindungen (EventSource) enden beim Beenden sofort (streams.go)

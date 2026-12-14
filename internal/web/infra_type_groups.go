@@ -1,5 +1,10 @@
 package web
 
+import (
+	"sort"
+	"strings"
+)
+
 // Typgruppen der Anlagentypen: einzige Stelle „Typ → Bereich“. Schritt B
 // ersetzt sie durch eine Tabelle (Entwurf Betriebsmittel, Abschnitt 4).
 // Ein Typ ohne Eintrag gehört zu den Maschinen.
@@ -20,6 +25,19 @@ func infraTypeGroup(typ string) string {
 		return g
 	}
 	return "machines"
+}
+
+// infraGroupTypes: alle Typen einer Typgruppe, sortiert und mit Leerzeichen getrennt (Anlagen-Picker
+// data-infra-types); unbekannte Gruppe oder „machines“ (ohne Einträge) → "".
+func infraGroupTypes(group string) string {
+	var out []string
+	for typ, g := range infraTypeGroups {
+		if g == group {
+			out = append(out, typ)
+		}
+	}
+	sort.Strings(out)
+	return strings.Join(out, " ")
 }
 
 // infraTypeGroupLabel: Bezeichnung einer Typgruppe (deutsch, wird mit tr übersetzt).

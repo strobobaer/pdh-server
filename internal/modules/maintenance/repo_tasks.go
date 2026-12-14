@@ -326,7 +326,7 @@ func (r *Repository) DeleteTask(ctx context.Context, id string) error {
 		WHERE task_id = $1::uuid AND state = 'ordered'`, id); err != nil {
 		return err
 	}
-	// Lagerbuchungen sind festgeschrieben (Migration 277): so ein Auftrag wird verworfen und
+	// Lagerbuchungen sind festgeschrieben (Migration 282): so ein Auftrag wird verworfen und
 	// archiviert statt gelöscht; die Reservierungen gehen zurück (Auslöser).
 	var booked bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM stock_movements WHERE maintenance_task_id = $1::uuid)`, id).Scan(&booked); err != nil {

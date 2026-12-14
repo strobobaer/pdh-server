@@ -234,9 +234,7 @@
     </div>
     <div id="task-time-result" style="font-size:12px"></div>
     <div class="w11-group">Zeiteinträge</div>
-    
-    <div class="w11-infobar">Noch keine Zeiteinträge.</div>
-    
+    <div class="tt-wrap" hx-get="/time/ziel/task/a1" hx-trigger="load" hx-swap="innerHTML"><p class="rec-sub">Wird geladen …</p></div>
   </div>
 </div>
 

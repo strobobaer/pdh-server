@@ -280,7 +280,7 @@ func memberDone(w http.ResponseWriter, r *http.Request, projectID, msg string) {
 		projectInfraMsg(w, r, http.StatusOK, true, msg)
 		return
 	}
-	http.Redirect(w, r, "/projects/"+projectID, http.StatusSeeOther)
+	http.Redirect(w, r, projectKeepFilters(r, "/projects/"+projectID), http.StatusSeeOther)
 }
 
 // memberHistory: Eintrag in der Historie des Projekts und jeder seiner Anlagen im Bau.

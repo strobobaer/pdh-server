@@ -7,7 +7,7 @@
 .infra-fold:hover{background:var(--bg2);color:var(--text)}
 .infra-fold i{font-size:14px;transition:transform .2s}
 </style>
-<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px">
+{{if not .NewFrame}}{{/* neuer Rahmen: Titel steht oben, Zahlen im Baum, Tasten im Menüband (infra_tree.go) */}}<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px">
   <div>
     <h1 style="font-size:19px;font-weight:600">Infrastruktur-Topologie</h1>
     <p style="font-size:12px;color:var(--muted);margin-top:3px">{{.Stats.building}} Gebäude · {{.Stats.line}} Linien · {{.Stats.plant}} Anlagen · {{.Stats.device}} Geräte</p>
@@ -22,12 +22,12 @@
     )
   )}}
 </div>
-
+{{end}}
 {{if .Message}}<div class="rec-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
 {{if .Error}}<div class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
-{{if .CanEditInfra}}<div style="display:flex;justify-content:flex-end;margin:0 0 12px">
+{{if .CanEditInfra}}{{if not .NewFrame}}<div style="display:flex;justify-content:flex-end;margin:0 0 12px">
   <button type="button" class="btn" onclick="openInfraBulk('')"><i class="ti ti-stack-push"></i> Sammelanlegen</button>
-</div>
+</div>{{end}}
 
 <div id="infra-bulk" style="display:none" class="card">
   <div class="card-title"><span><i class="ti ti-stack-push"></i> Sammelanlegen</span></div>
@@ -119,6 +119,19 @@
   {{range .Types}}<div style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)"><div style="width:12px;height:12px;border-radius:3px;background:{{css .Bg}}"></div>{{t .Label}}</div>{{end}}
 </div>
 
+{{if .NewFrame}}
+<!-- Liste in Baumreihenfolge; Klick klappt die Kurzansicht auf (pdh-tree.js), der Baum steht links -->
+<div class="card" id="infra-list" style="padding:0;overflow-x:auto">
+  <table data-list-cols="anlagen">
+    <thead><tr>
+      <th>{{t "Name"}}</th><th data-col="typ">{{t "Typ"}}</th><th data-col="ort">{{t "Standort"}}</th>
+      <th data-col="hersteller">{{t "Hersteller"}}</th><th data-col="kst">{{t "Kostenstelle"}}</th><th data-col="serie">{{t "Seriennummer"}}</th>
+    </tr></thead>
+    <tbody>{{range .Rows}}{{template "infra-list-row" .}}{{end}}</tbody>
+  </table>
+  {{if not .Rows}}{{if not .Error}}<div class="lb-empty"><i class="ti ti-hierarchy-2" style="font-size:var(--fs-xl);display:block;opacity:.4" aria-hidden="true"></i>{{t "Noch keine Infrastruktur vorhanden"}}</div>{{end}}{{end}}
+</div>
+{{else}}
 <!-- Infrastruktur-Baum -->
 <div id="infra-tree" class="card" style="padding:16px;overflow-x:auto"{{if .CanEditInfra}} data-tree-move="/infrastructure/"{{end}}>
   {{if .CanEditInfra}}<div class="tree-top" data-tree-top><i class="ti ti-arrow-bar-to-up"></i> {{t "Hier ablegen: ganz oben"}}</div>{{end}}
@@ -131,6 +144,7 @@
   </div>
   {{end}}
 </div>
+{{end}}
 
 <!-- Easy-Mode-Meldetexte: zentraler Katalog, Zuordnung im Reiter „Meldetexte“ der Anlage (easy_texts.go) -->
 <details class="card" id="easy-texts"{{if not .EasyTexts}} open{{end}}>
@@ -173,6 +187,18 @@ if(location.hash === '#setup-catalog'){ const d = document.getElementById('setup
 </script>
 {{end}}
 
+{{define "infra-list-row"}}{{if .Locked}}<tr class="infra-locked">
+  <td class="lb-wrap" style="padding-left:calc(var(--sp-3) + {{.Pad}}px)"><i class="ti {{.TypeIcon}}" aria-hidden="true"></i> {{.Name}} <span class="im-bau-badge">{{t "Im Bau"}}</span></td>
+  <td data-col="typ">{{t .TypeLabel}}</td><td data-col="ort"></td><td data-col="hersteller"></td><td data-col="kst"></td><td data-col="serie"></td>
+</tr>{{else}}<tr data-wa-row="{{.ID}}" data-wa-brief="/infrastructure/{{.ID}}/brief" data-wa-detail="{{.URL}}" tabindex="0" aria-expanded="false">
+  <td class="lb-wrap" style="padding-left:calc(var(--sp-3) + {{.Pad}}px)"><i class="ti {{.TypeIcon}}" aria-hidden="true"></i> <a class="wa-title-link" href="{{.URL}}">{{.Name}}</a>{{if .Construction}} <span class="im-bau-badge im-bau-member">{{t "Im Bau"}}</span>{{end}}</td>
+  <td data-col="typ">{{t .TypeLabel}}</td>
+  <td data-col="ort">{{or .Location "–"}}</td>
+  <td data-col="hersteller">{{or .ManufacturerName .Manufacturer "–"}}</td>
+  <td data-col="kst">{{if .CostCenterName}}{{.CostCenterNumber}} - {{.CostCenterName}}{{else}}–{{end}}</td>
+  <td data-col="serie">{{or .SerialNo "–"}}</td>
+</tr>{{end}}{{end}}
+
 {{define "infra_node"}}
 {{if .Locked}}{{/* Anlage im Bau, für die Person gesperrt (construction_tree.go): ausgegraut, ohne Verweis, Griff und Unteranlagen; kein Ziel beim Ziehen */}}
 <div class="infra-node" data-id="{{.ID}}" data-tree-node="{{.ID}}" data-tree-parent="{{.ParentID}}" data-tree-name="{{.Name}}" data-tree-locked data-construction style="margin-bottom:6px">
@@ -184,7 +210,7 @@ if(location.hash === '#setup-catalog'){ const d = document.getElementById('setup
   </div>
 </div>
 {{else}}
-<div class="infra-node" data-id="{{.ID}}" data-tree-node="{{.ID}}" data-tree-parent="{{.ParentID}}" data-tree-name="{{.Name}}"{{if .Construction}} data-construction{{end}} style="margin-bottom:6px">
+<div class="infra-node" data-id="{{.ID}}" data-tree-node="{{.ID}}" data-tree-parent="{{.ParentID}}" data-tree-name="{{.Name}}"{{with .StdCan}} data-std-can="{{.}}"{{end}}{{if .Construction}} data-construction{{end}} style="margin-bottom:6px">
   <div class="infra-row" data-tree-row style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;border:1px solid var(--border)"
     data-rx data-rx-title="{{.Name}}" data-rx-view="/infrastructure/{{.ID}}" data-rx-edit="/infrastructure/{{.ID}}?tab=master">
     <button type="button" class="tree-grip" data-tree-grip onclick="event.stopPropagation()" title="{{t "Zum Verschieben ziehen"}}" aria-label="{{t "Zum Verschieben ziehen"}}"><i class="ti ti-grip-vertical"></i></button>
@@ -308,7 +334,7 @@ function openInfraBulk(parentId) {
   if (!infraBulkUpd) infraBulkUpd = pdhRangeBind(f, infraBulkSync); else infraBulkUpd();
   box.scrollIntoView({behavior: 'smooth', block: 'start'});
 }
-function openInfraCopy(id, name, parentId) {
+function openInfraCopy(id, name, parentId, targetId) {
   const box = document.getElementById('infra-copy'), f = document.getElementById('infra-copy-form');
   if (!box) { alert(noInfraPerm); return; }
   f.action = '/infrastructure/' + id + '/copy';
@@ -317,9 +343,10 @@ function openInfraCopy(id, name, parentId) {
   // Quelle und ihre Unteranlagen sind als Ziel nicht möglich – im Picker ausgeblendet (der Server prüft auch)
   const inside = new Set([id]);
   document.querySelectorAll('.infra-node[data-id="' + id + '"] .infra-node').forEach(n => inside.add(n.dataset.id));
-  document.getElementById('ic-target-exclude').textContent = Array.from(inside)
+  {{if .NewFrame}}for (let more = true; more;) { more = false; for (const x in infraParent) if (inside.has(infraParent[x]) && !inside.has(x)) { inside.add(x); more = true; } }
+  {{end}}  document.getElementById('ic-target-exclude').textContent = Array.from(inside)
     .map(x => '#ic-target-box [data-infra-node="' + CSS.escape(x) + '"]').join(',') + '{display:none}';
-  setParentPicker('ic-target-id', parentId);
+  setParentPicker('ic-target-id', targetId !== undefined ? targetId : parentId); // „Einfügen“ im Menüband: Ziel = markierter Eintrag
   box.style.display = 'block';
   if (!infraCopyUpd) infraCopyUpd = pdhRangeBind(f); else infraCopyUpd();
   box.scrollIntoView({behavior: 'smooth', block: 'start'});
@@ -328,6 +355,39 @@ document.addEventListener('DOMContentLoaded', () => {
   const open = new URLSearchParams(location.search).get('open');
   if (open && document.querySelector('.infra-node[data-id="' + open + '"]')) { openBranch(open); scrollToNode(open); }
 });
-</script>
+{{if .NewFrame}}// Standardtasten im Menüband (pdh-std.js, infra_ribbon.go): Plus, Sammelanlegen, Einfügen (Kopie), Speichern/Abbrechen der offenen Karte
+document.addEventListener('DOMContentLoaded', function () {
+  if (!window.pdhStd) return;
+  window.pdhStd.register({
+    cards: ['new-node-form', 'infra-bulk', 'infra-copy'],
+    newItem: function (sel) { openNewNode(sel || ''); },
+    bulk: function (sel) { openInfraBulk(sel || ''); },
+    copyTo: function (clip, target) { openInfraCopy(clip.id, clip.label, clip.parent, target || ''); }
+  });
+});
+// Namen und Eltern aller Anlagen: „Kopieren“ von der Anlagenseite aus und die Unteranlagen der Quelle
+const infraName = { {{range $i, $n := .AllNodes}}{{if $i}},{{end}}{{$n.ID}}: {{$n.Name}}{{end}} };
+const infraParent = { {{range $i, $n := .AllNodes}}{{if $i}},{{end}}{{$n.ID}}: {{$n.ParentID}}{{end}} };
+// Schnellzugriff und „Rückgängig“ nach dem Verschieben: Zeile zeigen und aufklappen
+scrollToNode = function (id) {
+  const row = document.querySelector('tr[data-wa-row="' + CSS.escape(id) + '"]');
+  if (!row) return;
+  row.scrollIntoView({behavior: 'smooth', block: 'center'});
+  if (window.pdhWorkOpenRow) window.pdhWorkOpenRow(id);
+};
+document.addEventListener('DOMContentLoaded', function () {
+  // am Handy zu den Katalogen unten (#…): die Mitte zeigen, nicht den Baum
+  const wt = document.querySelector('.wt');
+  if (wt && /^#(easy-texts|downtime-catalog|setup-catalog)$/.test(location.hash)) {
+    wt.setAttribute('data-wt-view', 'list');
+    const d = document.getElementById(location.hash.slice(1)); if (d) d.scrollIntoView({block: 'start'});
+  }
+  // Menüband der Anlagenseite: Sammelanlegen und Einfügen (Kopie) laufen hier weiter
+  const q = new URLSearchParams(location.search), bulk = q.get('bulk'), src = q.get('kopieren');
+  if (bulk && infraName[bulk]) openInfraBulk(bulk);
+  if (src && infraName[src]) openInfraCopy(src, infraName[src], infraParent[src], q.get('ziel') || '');
+  if (bulk || src) { q.delete('bulk'); q.delete('kopieren'); q.delete('ziel'); history.replaceState(history.state, '', location.pathname + '?' + q); }
+});
+{{end}}</script>
 {{template "bulk-range-script"}}
 {{end}}

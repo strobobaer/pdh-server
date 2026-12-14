@@ -11,6 +11,8 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+
+	"pdh/internal/modules/inventory"
 )
 
 // Betriebsmittel-Lager (0.82.136, Teil 2): ein kleines Lager in der Abteilung des Terminals mit
@@ -201,9 +203,9 @@ func (h *Handler) bmExtraLoad(r *http.Request, d *BMData, fail func(string, erro
 // bmLevels: Mindest- und Höchstbestand je Artikel am Terminal-Lager, mit dem Bestand und dem Zustand
 // (low = unter Minimum, high = über Maximum, ok).
 func (h *Handler) bmLevels(ctx context.Context, node string) ([]bmLevelRow, error) {
-	rows, err := h.db.Query(ctx, `SELECT sp.id::text, sp.part_number, sp.name, COALESCE(sp.unit, ''), l.min_qty::float8, l.max_qty::float8, COALESCE(s.qty, 0)::float8
+	rows, err := h.db.Query(ctx, inventory.BMSubtree(ctx)+` SELECT sp.id::text, sp.part_number, sp.name, COALESCE(sp.unit, ''), l.min_qty::float8, l.max_qty::float8,
+			COALESCE((SELECT SUM(s.qty) FROM spare_part_stock s WHERE s.part_id = l.part_id AND s.storage_node_id IN (SELECT id FROM sub)), 0)::float8
 		FROM storage_part_levels l JOIN spare_parts sp ON sp.id = l.part_id
-		LEFT JOIN spare_part_stock s ON s.part_id = l.part_id AND s.storage_node_id = l.storage_node_id
 		WHERE l.storage_node_id = $1::uuid ORDER BY sp.name LIMIT 500`, node)
 	if err != nil {
 		return nil, err
@@ -286,7 +288,7 @@ func (h *Handler) BMStoreWeb(w http.ResponseWriter, r *http.Request) {
 	// dann lesen, ob er schon Terminal-Lager ist und ob er vorher Ausgabestelle war.
 	// Der eigene Ort (FOR UPDATE) und das Bezugslager (FOR SHARE) werden immer nach Kennung geordnet gesperrt:
 	// Speichern A→B und B→A gleichzeitig verklemmt sich so nicht.
-	var wasPoint, nodeOK, srcPoint bool
+	var wasPoint, nodeOK, srcPoint, nodeLoc bool
 	ids := []string{node}
 	if source != "" {
 		ids = append(ids, source)
@@ -294,15 +296,19 @@ func (h *Handler) BMStoreWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, id := range ids {
 		if id == node {
-			nodeOK = tx.QueryRow(ctx, `SELECT issue_point FROM storage_nodes WHERE id = $1::uuid AND active FOR UPDATE`, id).Scan(&wasPoint) == nil
+			nodeOK = tx.QueryRow(ctx, `SELECT issue_point, type = 'lagerort' FROM storage_nodes WHERE id = $1::uuid AND active FOR UPDATE`, id).Scan(&wasPoint, &nodeLoc) == nil
 		} else {
 			// Bezugsstelle gemeinsam sperren: Aufheben (nimmt die Zeile ausschließlich) wartet, bis diese
 			// Verweisung festgeschrieben ist und lässt die Stelle dann als Bezugslager stehen.
-			_ = tx.QueryRow(ctx, `SELECT issue_point AND active FROM storage_nodes WHERE id = $1::uuid FOR SHARE`, id).Scan(&srcPoint)
+			_ = tx.QueryRow(ctx, `SELECT issue_point AND active AND type = 'lagerort' FROM storage_nodes WHERE id = $1::uuid FOR SHARE`, id).Scan(&srcPoint)
 		}
 	}
 	if !nodeOK {
 		bmBackLager(w, r, node, "", errors.New(tr(lang, "Der Lagerort ist kein Terminal-Lager.")))
+		return
+	}
+	if !nodeLoc { // das Terminal-Lager ist eine Ausgabestelle und muss wie jede ein Lagerort sein
+		bmBackLager(w, r, node, "", errors.New(tr(lang, "Eine Ausgabestelle muss ein Lagerort sein (kein Regal, Fach oder Platz).")))
 		return
 	}
 	var exists, made bool
@@ -564,7 +570,7 @@ func (h *Handler) BMPersonWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Ungültige Eingabe.", http.StatusBadRequest)
 		return
 	}
-	if _, ok := h.bmActor(r); !ok || (!bmIsTerminal(r) && !h.hasPerm(r, "bm.issue")) || h.bmTerminalCardPerson(r) != "" {
+	if _, ok := h.bmActor(r); !ok || (!bmIsTerminal(r) && !h.hasPerm(r, "bm.issue") && !h.hasPerm(r, "bm.order")) || h.bmTerminalCardPerson(r) != "" {
 		http.Error(w, "Keine Berechtigung.", http.StatusForbidden)
 		return
 	}
@@ -573,7 +579,24 @@ func (h *Handler) BMPersonWeb(w http.ResponseWriter, r *http.Request) {
 	if s := strings.ToLower(strings.TrimSpace(r.FormValue("stelle"))); isUUIDString(s) {
 		keep.Set("stelle", s)
 	}
-	if karte := truncateRunes(strings.TrimSpace(r.FormValue("karte")), 60); karte != "" {
+	if keep.Get("tab") == "start" { // Kiosk: Art, Korb und Ziel bleiben erhalten, die Karte nie
+		for _, k := range []string{"mode", "kst", "anlage", "abholung"} {
+			if v := strings.TrimSpace(r.FormValue(k)); v != "" {
+				keep.Set(k, v)
+			}
+		}
+		keep.Set("step", "3")
+		if r.FormValue("step") == "2" { // Rückgabe: die Person wird vor den Artikeln gewählt
+			keep.Set("step", "2")
+		}
+		for k, v := range bmBasket(r.Form) {
+			keep.Set(k, v)
+		}
+		for k, v := range bmPlaceSel(r.Form) {
+			keep.Set(k, v)
+		}
+	}
+	if karte :=truncateRunes(strings.TrimSpace(r.FormValue("karte")), 60); karte != "" {
 		// Ort, Bremse je Absender und Nachschlagen in einer Prüfung (auth_check.go)
 		out := h.checkCard(r, karte, "bm-person")
 		if !out.OK || out.User == nil || out.User.IsSystemUser {
@@ -588,5 +611,6 @@ func (h *Handler) BMPersonWeb(w http.ResponseWriter, r *http.Request) {
 	} else if q := truncateRunes(strings.TrimSpace(r.FormValue("q")), 60); q != "" {
 		keep.Set("q", q)
 	}
-	bmBack(w, r, keep, "", nil)
+	// Kein bmBack: das würde im Schritt 3 die Bestätigung „Gebucht“ zeigen. Hier wird nur gesucht.
+	bookBackTo(w, r, "/bm", keep, "", nil)
 }
