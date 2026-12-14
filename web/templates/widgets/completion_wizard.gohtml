@@ -39,6 +39,8 @@ html.pdh-vv .cw-overlay{bottom:auto;top:var(--pdh-vv-top,0px);height:var(--pdh-v
 .cw-check{display:flex;gap:10px;align-items:center;padding:10px;border:1px solid var(--border);border-radius:10px;cursor:pointer;font-weight:500}
 .cw-check input{width:18px;height:18px;accent-color:var(--accent)}
 .cw-info{padding:10px 12px;border-radius:10px;background:var(--bg3);border:1px solid var(--border);margin-bottom:12px;font-size:12.5px}
+.cw-check-row{display:flex;gap:var(--sp-2);margin-bottom:var(--sp-2)}
+.cw-check-row .cw-check{flex:1;background:var(--bg2)}
 .cw-info.run{border-color:var(--green);background:rgba(16,185,129,.1)}
 .cw-time{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
 .cw-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
@@ -195,6 +197,16 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
       <!-- 5 Abschluss -->
       <div class="cw-pane" data-step="4">
         <h3><i class="ti ti-flag-check"></i> <span id="cw-last-h">{{t "Fertig – oder geht's noch weiter?"}}</span></h3>
+        <div id="cw-check" class="cw-info" hidden>
+          <div class="form-label">{{t "Ergebnis der Prüfung"}} <span id="cw-check-title"></span></div>
+          <div class="cw-check-row">
+            <label class="cw-check"><input type="radio" name="cw-result" value="ok"> {{t "in Ordnung"}}</label>
+            <label class="cw-check"><input type="radio" name="cw-result" value="defects"> {{t "Mängel"}}</label>
+          </div>
+          <label class="form-label" for="cw-check-note">{{t "Notiz zum Nachweis"}}</label>
+          <input class="form-input" id="cw-check-note" maxlength="500">
+          <div id="cw-check-files"><label class="form-label" for="cw-check-file">{{t "Prüfbericht (Datei, optional)"}}</label><input class="form-input" id="cw-check-file" type="file" multiple></div>
+        </div>
         <dl class="cw-sum" id="cw-sum"></dl>
         <p class="hint" id="cw-hint-finish">{{th "<b>Fertig</b> bucht das Material und schließt den Vorgang ab. <b>Geht noch weiter</b> speichert Zeit und Kommentar, der Vorgang bleibt in Bearbeitung."}}</p>
         <p class="hint" id="cw-hint-move" style="display:none">{{th "<b>Verschieben</b> speichert Zeit, Mitwirkende und Kommentar und setzt den Vorgang in die gewählte Spalte."}}</p>
@@ -272,6 +284,8 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     $('cw-msg').textContent = ''; $('cw-msg').className = 'cw-msg';
     $('cw-noparts').checked = false; $('cw-comment').value = typeof opts.comment === 'string' ? opts.comment : ''; $('cw-cause').value = '';
     $('cw-min').value = '0'; $('cw-people-q').value = ''; $('cw-all-depts').checked = false;
+    document.querySelectorAll('input[name=cw-result]').forEach(x => x.checked = false);
+    $('cw-check-note').value = ''; $('cw-check-file').value = ''; $('cw-check').hidden = true;
     $('cw-parts').innerHTML = '<div class="cw-empty">' + {{t "Lädt…"}} + '</div>'; $('cw-mat').hidden = $('cw-mat-note').hidden = true;
     $('cw-sub').textContent = {{t "Lädt…"}};
     $('cw').classList.add('open');
@@ -300,6 +314,10 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     $('cw-cause-label').textContent = i.root_cause_required ? {{t "Ursache (Pflicht bei Alarm-Tickets)"}} : {{t "Ursache (optional)"}};
     $('cw-cause').required = !!i.root_cause_required;
     $('cw-start').value = i.suggest_start;
+    // Auftrag aus einer Prüfpflicht: Ergebnis abfragen; Dateien nur mit Anmeldung (nicht per Karte)
+    $('cw-check').hidden = !i.obligation || isMove();
+    $('cw-check-title').textContent = i.obligation ? '– ' + i.obligation.title : '';
+    $('cw-check-files').hidden = !!cur.token;
     $('cw-booked').innerHTML = i.booked_min > 0 ? '<i class="ti ti-history"></i> ' + F({{t "Von dir bereits erfasst: %s – weitere Zeit ist optional."}}, '<b>' + hm(i.booked_min) + '</b>')
       : (i.record_booked_min > 0 ? '<i class="ti ti-history"></i> ' + F({{t "Auf dem Vorgang ist schon Zeit erfasst (%s) – weitere Zeit ist optional."}}, '<b>' + hm(i.record_booked_min) + '</b>')
       : '<i class="ti ti-info-circle"></i> ' + {{t "Für diesen Vorgang hast du noch keine Zeit erfasst."}});
@@ -664,22 +682,44 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     }
     for(let s = 0; s < 4; s++){ const err = check(s); if(err && !(s === 0 && !finish)){ show(s); msg('err', err); return; } }
     if(finish && S.info.root_cause_required && !$('cw-cause').value.trim()){ show(3); msg('err', {{t "Bitte beschreiben, warum der Alarm kam (Feld Ursache)."}}); $('cw-cause').focus(); return; }
+    const result = (document.querySelector('input[name=cw-result]:checked') || {}).value || '';
+    if(finish && S.info.obligation && !result){ show(4); msg('err', {{t "Bitte das Ergebnis der Prüfung wählen (in Ordnung oder Mängel)."}}); return; }
+    const files = S.info.obligation && !S.token ? [...$('cw-check-file').files] : [];
     const cur = S; // nach dem await nur cur verwenden (S kann inzwischen ein anderer sein)
     cur.busy = true; $('cw-finish').disabled = true; $('cw-more').disabled = true; $('cw-move').disabled = true; msg('', {{t "Speichere…"}});
     const body = {no_parts: $('cw-noparts').checked, start: $('cw-start').value, minutes: S.info.running_since ? 0 : (+$('cw-min').value || 0),
-      colleagues: picked(), comment: $('cw-comment').value, root_cause: $('cw-cause').value, finish, target: cur.target};
+      colleagues: picked(), comment: $('cw-comment').value, root_cause: $('cw-cause').value, finish, target: cur.target,
+      check_result: result, check_note: $('cw-check-note').value};
     try{
       const res = await api('/complete/' + cur.type + '/' + cur.id, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
       const json = await window.pdhMaterial.json(res, matT);
       // gespeichert: kein onCancel mehr; Board bekommt das Ergebnis (auch „gespeichert, nicht verschoben“)
       cur.ok = true;
       const done = cur.onDone || cur.done;
-      const finishUp = () => { if(S === cur) cwClose(); if(typeof done === 'function') done(json); else location.reload(); };
+      const reload = () => { if(typeof done === 'function') done(json); else location.reload(); };
+      let fileErr = '';
+      if(json.check && files.length){
+        try{
+          const fd = new FormData(); files.forEach(f => fd.append('file', f));
+          await window.pdhMaterial.json(await api('/complete/' + cur.type + '/' + cur.id + '/proof-files', {method: 'POST', body: fd}), matT);
+        }catch(e){ fileErr = F({{t "Abgeschlossen, aber die Datei wurde nicht gespeichert: %s"}}, e.message); }
+      }
+      // Folgen der Prüfung: Ticket zu Mängeln, Nachfolger für den gewechselten Schlauch
+      const finishUp = () => {
+        if(S === cur) cwClose();
+        const c = json.check;
+        if(c && c.successor_url && confirm({{t "Neuer Schlauch eingebaut? Dann jetzt den Nachfolger anlegen."}})){ location.href = c.successor_url; return; }
+        if(c && c.defects && !cur.token && typeof pdhCreate === 'function' && confirm({{t "Mängel gefunden – gleich ein Ticket anlegen?"}})){
+          pdhCreate('ticket', {infra_id: c.infra_id, infra_label: c.infra_name, onDone: reload});
+          return;
+        }
+        reload();
+      };
       if(S !== cur){ finishUp(); return; } // Assistent ist schon zu: Ergebnis trotzdem weitergeben
-      if(json.warning){ msg('warn', json.warning); }
+      if(json.warning || fileErr){ msg('warn', json.warning || fileErr); }
       else { msg('ok', json.message); }
       // Erfolg kurz stehen lassen – mit „Nächster Termin“ etwas laenger zum Lesen
-      setTimeout(finishUp, json.warning ? 3500 : (json.closed && /\d\d\.\d\d\.\d{4}/.test(json.message || '') ? 2500 : 900));
+      setTimeout(finishUp, json.warning || fileErr ? 3500 : (json.closed && /\d\d\.\d\d\.\d{4}/.test(json.message || '') ? 2500 : 900));
     }catch(e){
       cur.busy = false;
       if(S !== cur) return;
