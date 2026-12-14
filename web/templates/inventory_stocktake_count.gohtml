@@ -22,7 +22,7 @@
       {{if .Proof.Open}}<a class="btn btn-small" href="/inventory/stocktake/{{.ID}}/protocol" target="_blank" rel="noopener"><i class="ti ti-file-text" aria-hidden="true"></i> {{t "Protokoll ansehen (Entwurf)"}}</a>{{end}}
       {{if .Proof.Make}}<a class="btn btn-small" href="/inventory/stocktake/{{.ID}}/protocol" target="_blank" rel="noopener"><i class="ti ti-file-text" aria-hidden="true"></i> {{t "Protokoll ansehen"}}</a>{{end}}
     </div>
-    {{with .Proof.Docs}}<ul class="st-docs">{{range .}}<li><a href="{{.URL}}" target="_blank" rel="noopener">{{.Label}}</a> <small>{{.Name}} · {{.When}}</small></li>{{end}}</ul>{{end}}
+    {{with .Proof.Docs}}<ul class="st-docs">{{range .}}<li><a href="{{.URL}}" target="_blank" rel="noopener">{{.Label}}</a> <small>{{.Name}} · {{.When}}</small>{{with .Note}} <small class="st-copynote">{{.}}</small>{{end}}</li>{{end}}</ul>{{end}}
     {{if .Proof.Late}}<form method="post" action="/inventory/stocktake/{{.ID}}/protocol" class="st-upload">
       <p class="mb-hint">{{t "Diese Inventur ist älter als die Festschreibung. Ein Protokoll lässt sich nachträglich erstellen; Wert und Bestätigung sind dann unbekannt."}}</p>
       <button type="submit" class="btn btn-small">{{t "Protokoll nachträglich erstellen"}}</button></form>{{end}}

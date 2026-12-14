@@ -5,6 +5,8 @@ package web
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"pdh/internal/modules/inventory"
@@ -70,6 +73,35 @@ func (x *stWeb) docs(sid string) string {
 		WHERE ref_type = 'stocktake' AND ref_id = $1::uuid`, sid)
 }
 
+// printed: wessen Originale im Verlauf stehen (Dokumentart:Benutzer).
+func (x *stWeb) printed(sid string) string {
+	return x.id(`SELECT COALESCE(string_agg(details ->> 'doc' || ':' || user_id::text, ',' ORDER BY details ->> 'doc'), '')
+		FROM inventory_session_events WHERE session_id = $1::uuid AND kind = 'printed'`, sid)
+}
+
+// copied: jede Seite trägt „Kopie“.
+func (x *stWeb) copied(what string, pdf []byte) {
+	x.t.Helper()
+	if pages, marked := stCopyPages(x.t, pdf); pages == 0 || marked != pages {
+		x.t.Errorf("%s: %d von %d Seiten mit „Kopie“", what, marked, pages)
+	}
+}
+
+// scanCopy: der abgelegte Scan kommt als gekennzeichnetes PDF, die Datei und ihre Prüfsumme bleiben.
+func (x *stWeb) scanCopy(uid, path, sid, like string, data []byte) {
+	x.t.Helper()
+	var id, file, sum string
+	x.must(x.pool.QueryRow(context.Background(), `SELECT id::text, filepath, sha256 FROM attachments
+		WHERE ref_type = 'stocktake' AND ref_id = $1::uuid AND filename LIKE $2`, sid, like).Scan(&id, &file, &sum))
+	out := x.pdf(uid, path+"/documents/"+id)
+	x.copied("Scan "+like, out)
+	stored, err := os.ReadFile(file)
+	x.must(err)
+	if h := sha256.Sum256(stored); !bytes.Equal(stored, data) || hex.EncodeToString(h[:]) != sum || bytes.Equal(out, stored) {
+		x.t.Errorf("Scan %s: Datei verändert oder ungekennzeichnet ausgegeben", like)
+	}
+}
+
 func TestStocktakeDocuments(t *testing.T) {
 	x := newSTDocs(t)
 	root := x.node("ID-Halle ", "lagerort", "", x.dA)
@@ -118,36 +150,93 @@ func TestStocktakeDocuments(t *testing.T) {
 		AND length(sha256) = 64 AND mimetype = 'application/pdf' AND size_bytes > 5000`, sid); n != "1" {
 		t.Errorf("Anhang ohne Prüfsumme oder Größe: %s", n)
 	}
-	stored := x.pdf(audit, path+"/protocol")
 	att := x.id(`SELECT id::text FROM attachments WHERE ref_type = 'stocktake' AND ref_id = $1::uuid`, sid)
-	if !bytes.Equal(stored, x.pdf(counter, path+"/documents/"+att)) {
-		t.Error("Protokoll und Unterlage unterscheiden sich")
-	}
+	file := x.id(`SELECT filepath FROM attachments WHERE id = $1::uuid`, att)
+	stored, err := os.ReadFile(file)
+	x.must(err)
+	// das automatische Erzeugen, Vorabladen und abgelehnte Zugriffe zählen nicht als Ausdruck
 	x.page(foreign, path+"/documents/"+att, http.StatusForbidden)
+	x.page(viewer, path+"/protocol", http.StatusForbidden)
+	pre := x.req("GET", path+"/protocol", counter, nil)
+	pre.Header.Set("Sec-Purpose", "prefetch")
+	w := httptest.NewRecorder()
+	x.rt.ServeHTTP(w, pre)
+	x.copied("Vorabladen", w.Body.Bytes())
+	if got := x.printed(sid); got != "" {
+		t.Fatalf("Original schon verbraucht: %q", got)
+	}
+	if html := x.page(counter, path, 200); !strings.Contains(html, "Der erste Ausdruck ist das Original") {
+		t.Error("Seite ohne Hinweis auf das noch freie Original")
+	}
+	// erster Ausdruck: das Original, unverändert; jeder weitere auf beiden Wegen mit „Kopie“
+	if !bytes.Equal(stored, x.pdf(audit, path+"/protocol")) {
+		t.Error("der erste Ausdruck ist nicht das Original")
+	}
+	if got := x.printed(sid); got != "stocktake_protocol:"+audit {
+		t.Fatalf("Ausdruck des Originals: %q", got)
+	}
+	for _, u := range []string{counter, audit} {
+		x.copied("zweiter Ausdruck", x.pdf(u, path+"/documents/"+att))
+		x.copied("zweiter Ausdruck", x.pdf(u, path+"/protocol"))
+	}
+	if got := x.printed(sid); got != "stocktake_protocol:"+audit {
+		t.Errorf("zweites Original: %q", got)
+	}
+	if html := x.page(counter, path, 200); !strings.Contains(html, "Original gedruckt von ") {
+		t.Error("Seite nennt nicht, wer das Original gezogen hat")
+	}
 
 	// gespeichert = nicht löschbar, und eine veränderte Datei wird nicht angezeigt
 	if _, err := x.pool.Exec(context.Background(), `DELETE FROM attachments WHERE id = $1::uuid`, att); err == nil {
 		t.Error("Protokoll ließ sich löschen")
 	}
-	file := x.id(`SELECT filepath FROM attachments WHERE id = $1::uuid`, att)
 	x.must(os.WriteFile(file, append(append([]byte(nil), stored...), 'x'), 0o644))
 	x.page(counter, path+"/protocol", http.StatusConflict)
 	x.must(os.WriteFile(file, stored, 0o644))
 
 	// Storno: eigener Nachtrag, das Protokoll bleibt
-	w := x.do(boss, "POST", path+"/reverse", url.Values{"reason": {"Zum Prüfen wieder zurück"}}, nil)
+	w = x.do(boss, "POST", path+"/reverse", url.Values{"reason": {"Zum Prüfen wieder zurück"}}, nil)
 	if w.Code != http.StatusSeeOther || strings.Contains(w.Header().Get("Location"), "err=") {
 		t.Fatalf("stornieren: HTTP %d %s", w.Code, w.Header().Get("Location"))
 	}
 	if got := x.docs(sid); got != "stocktake_protocol,stocktake_reversal" {
 		t.Errorf("nach dem Storno: %q", got)
 	}
-	if !bytes.Equal(stored, x.pdf(counter, path+"/protocol")) {
-		t.Error("Protokoll durch das Storno verändert")
+	if now, err := os.ReadFile(file); err != nil || !bytes.Equal(stored, now) {
+		t.Errorf("Protokoll durch Ausdrucke oder Storno verändert: %v", err)
+	}
+	// Storno-Nachtrag: eigenes Original. Am Spiegel nur Kopie, ohne es zu verbrauchen.
+	rev := path + "/documents/" + x.id(`SELECT id::text FROM attachments WHERE ref_type = 'stocktake' AND ref_id = $1::uuid AND doc_kind = 'stocktake_reversal'`, sid)
+	x.h.SetMirror(MirrorInfo{On: true})
+	x.copied("Spiegel", x.pdf(counter, rev))
+	x.h.SetMirror(MirrorInfo{})
+	if got := x.printed(sid); got != "stocktake_protocol:"+audit {
+		t.Errorf("Spiegel hat verbraucht: %q", got)
+	}
+	// gleichzeitige Ausdrucke: genau ein Original
+	var wg sync.WaitGroup
+	bodies := make([][]byte, 6)
+	for i := range bodies {
+		r := x.req("GET", rev, counter, nil)
+		wg.Go(func() {
+			w := httptest.NewRecorder()
+			x.rt.ServeHTTP(w, r)
+			bodies[i] = w.Body.Bytes()
+		})
+	}
+	wg.Wait()
+	originals := 0
+	for _, b := range bodies {
+		if _, marked := stCopyPages(t, b); marked == 0 {
+			originals++
+		}
+	}
+	if originals != 1 {
+		t.Errorf("gleichzeitige Ausdrucke: %d Originale", originals)
 	}
 
 	// Scan: nur mit Zählrecht, nur PDF/JPG/PNG, am Inhalt erkannt
-	png := append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte{0}, 32)...)
+	png := stTestImage(t, 400, 600, true)
 	for _, u := range []string{audit, foreign, viewer} {
 		if w := x.upload(u, path+"/scan", "s.png", png); w.Code != http.StatusForbidden {
 			t.Errorf("Scan ohne Recht: HTTP %d", w.Code)
@@ -162,22 +251,27 @@ func TestStocktakeDocuments(t *testing.T) {
 	if got := x.docs(sid); got != "stocktake_protocol,stocktake_reversal,stocktake_signed" {
 		t.Errorf("nach dem Scan: %q", got)
 	}
+	// Scan: immer Kopie, die abgelegte Datei bleibt
+	x.scanCopy(counter, path, sid, "Unterschrieben % (1).png", png)
 	html = x.page(counter, path, 200)
-	for _, want := range []string{"Inventurprotokoll", "Storno-Nachtrag", "Unterschriebener Scan", "/documents/"} {
+	for _, want := range []string{"Inventurprotokoll", "Storno-Nachtrag", "Unterschriebener Scan", "/documents/", "das Original ist das Papier"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("Seite nennt %q nicht", want)
 		}
 	}
 }
 
-// Abbrechen erzeugt das Protokoll; Altinventuren bekommen es nur auf Knopfdruck.
+// Abbrechen erzeugt das Protokoll; Altinventuren bekommen es nur auf Knopfdruck und nur als Kopie.
 func TestStocktakeDocumentsCancelAndLegacy(t *testing.T) {
 	x := newSTDocs(t)
-	root := x.node("IL-Halle ", "lagerort", "", "")
+	root := x.node("IL-Halle ", "lagerort", "", x.dA)
 	p1 := x.part("IL-P1 ", "")
 	x.stock(p1, root, 5)
 	boss := x.person("ilbo", "inventory.book", "inventory.correct", "inventory.view")
 	counter := x.person("ilco", "inventory.book")
+	audit := x.person("ilau", "inventory.audit")
+	foreign := x.person("ilfo", "inventory.book@"+x.dB, "inventory.audit@"+x.dB)
+	viewer := x.person("ilvi", "inventory.view")
 	x.warm()
 	reason := map[string]any{"reason": "Falscher Lagerort gewählt"}
 
@@ -205,22 +299,46 @@ func TestStocktakeDocumentsCancelAndLegacy(t *testing.T) {
 	x.must(tx.Commit(ctx))
 
 	x.page(counter, old+"/protocol", http.StatusNotFound)
-	if html := x.page(counter, old, 200); strings.Contains(html, "Protokoll nachträglich erstellen") {
-		t.Error("Knopf ohne Korrektur-Recht")
+	for _, u := range []string{counter, boss} {
+		if html := x.page(u, old, 200); !strings.Contains(html, "Protokoll nachträglich erstellen") {
+			t.Error("Knopf für die Altinventur fehlt")
+		}
 	}
-	if html := x.page(boss, old, 200); !strings.Contains(html, "Protokoll nachträglich erstellen") {
-		t.Error("Knopf für die Altinventur fehlt")
-	}
-	if w := x.do(counter, "POST", old+"/protocol", url.Values{}, nil); w.Code != http.StatusForbidden {
-		t.Errorf("nachträglich ohne Recht: HTTP %d", w.Code)
+	for _, u := range []string{foreign, viewer} {
+		if w := x.do(u, "POST", old+"/protocol", url.Values{}, nil); w.Code != http.StatusForbidden {
+			t.Errorf("nachträglich ohne Recht: HTTP %d", w.Code)
+		}
 	}
 	if got := x.docs(oid); got != "" {
 		t.Fatalf("Altinventur bekam von selbst: %q", got)
 	}
-	if w := x.do(boss, "POST", old+"/protocol", url.Values{}, nil); w.Code != http.StatusSeeOther {
+	// wer nur prüft, darf erstellen und ansehen – immer als Kopie, ein Original gibt es nicht
+	if w := x.do(audit, "POST", old+"/protocol", url.Values{}, nil); w.Code != http.StatusSeeOther {
 		t.Fatalf("nachträglich: HTTP %d %s", w.Code, w.Body.String())
 	}
-	x.pdf(counter, old+"/protocol")
+	att := x.id(`SELECT id::text FROM attachments WHERE ref_type = 'stocktake' AND ref_id = $1::uuid`, oid)
+	for _, p := range []string{"/protocol", "/documents/" + att, "/protocol"} {
+		x.copied("Altinventur", x.pdf(audit, old+p))
+	}
+	if got := x.printed(oid); got != "" {
+		t.Errorf("Altinventur hat ein Original: %q", got)
+	}
+
+	// Scans der Altinventur: PDF und JPG nur gekennzeichnet; beschädigt = gar nicht
+	for i, data := range [][]byte{stTestPDF(t, 2), stTestImage(t, 900, 600, false)} {
+		name := []string{"Unterschrieben % (1).pdf", "Unterschrieben % (2).jpg"}[i]
+		if w := x.upload(counter, old+"/scan", "s", data); !strings.Contains(w.Header().Get("Location"), "msg=") {
+			t.Fatalf("Scan: HTTP %d %s", w.Code, w.Header().Get("Location"))
+		}
+		x.scanCopy(audit, old, oid, name, data)
+	}
+	broken := []byte("%PDF-1.7\nGEHEIM, aber kaputt")
+	x.upload(counter, old+"/scan", "s.pdf", broken)
+	bad := x.id(`SELECT id::text FROM attachments WHERE ref_type = 'stocktake' AND ref_id = $1::uuid AND filename LIKE '%(3).pdf'`, oid)
+	w := x.do(counter, "GET", old+"/documents/"+bad, nil, nil)
+	if w.Code != http.StatusConflict || strings.Contains(w.Body.String(), "GEHEIM") || !strings.Contains(w.Body.String(), "Kopie") {
+		t.Errorf("beschädigter Scan: HTTP %d %s", w.Code, w.Body.String())
+	}
 }
 
 // Auch Abbrechen über die Schnittstelle erzeugt gleich das Protokoll.

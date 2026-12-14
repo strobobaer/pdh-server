@@ -653,6 +653,8 @@ var gateRules = []gateRule{
 	// Inventur: anlegen, zählen, ergänzen, abbrechen und buchen; Orte, Zeilen und inventory.correct
 	// prüft der Handler (stock_rights.go). Lesen (GET) prüft er ebenso – diese Sperre lässt GET durch.
 	gr(wPost, "inventory.admin", "", false, `^/inventory/stocktake`+gID+`/reverse/?$`), // Inventur stornieren: alle Orte prüft der Handler
+	// Protokoll einer alten Inventur erstellen: auch nur prüfend (gateAltPerms); der Handler prüft je Ort
+	gr(wPost, "inventory.audit", "", false, `^/inventory/stocktake`+gID+`/protocol/?$`),
 	gr(wPost, "inventory.book", "", false, apiV1+`/inventory/stocktake(?s:/.*)?$`),
 	gr(wPost, "inventory.book", "", false, `^/inventory/stocktake(?s:/.*)?$`), // Seiten (stock_stocktake.go)
 	// Lagerorte anlegen über die Schnittstelle: Unterort mit inventory.create in der Abteilung des
@@ -857,9 +859,10 @@ func gateDeny(w http.ResponseWriter, r *http.Request, jsonMsg, textMsg string) {
 // gateAltPerms: Rechte, die ein Gate-Recht ersetzen (eines von beiden genügt). Nur für
 // Regeln ohne Datensatz-ID – die Abteilungsprüfung danach gilt dem Gate-Recht.
 var gateAltPerms = map[string][]string{
-	permCerts:       {permCertsAdmin},        // Bereichsadministrator der Zertifikate darf auch alles andere der Karte
-	permSNMP:        {permSNMPAdmin},         // ebenso: Bereichsadministrator der SNMP-Zugangsprofile
-	permCostCenters: {"system.manage_roles"}, // wie canManageCostCenters
+	permCerts:         {permCertsAdmin},        // Bereichsadministrator der Zertifikate darf auch alles andere der Karte
+	permSNMP:          {permSNMPAdmin},         // ebenso: Bereichsadministrator der SNMP-Zugangsprofile
+	permCostCenters:   {"system.manage_roles"}, // wie canManageCostCenters
+	"inventory.audit": {"inventory.book"},      // Protokoll einer alten Inventur erstellen
 }
 
 // gatePermOK: hat jemand das Gate-Recht oder eines seiner Ersatzrechte?

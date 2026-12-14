@@ -1020,6 +1020,14 @@ Migrationen: nicht 275, sondern ab **277** (271–276 sind auf anderen Branches 
   verworfen und archiviert (an der Anlage im Archiv sichtbar, Reservierungen bucht der Auslöser
   zurück); „Plan ruhen lassen“ löscht nur Aufträge ohne Lagerbuchungen und verwirft die übrigen.
   Meldung: „Auftrag hat Lagerbuchungen – wurde verworfen und archiviert statt gelöscht.“
+- **Original und Kopie (14.12.2026, „ja so bauen“):** Von Protokoll und Storno-Nachtrag ist nur der
+  erste Ausdruck nach dem Abschluss das Original (je Dokument einmal; wer und wann steht im Verlauf
+  als `printed` und auf der Seite), jeder weitere trägt auf jeder Seite „Kopie“. Immer „Kopie“:
+  Protokoll einer Inventur von vor der Festschreibung (es gibt kein Original), jeder
+  unterschriebene Scan (Original ist das Papier) und alles vom nur lesenden Spiegel. Offene
+  Inventur: „Entwurf“. Automatisches Erzeugen zählt nicht als Ausdruck. Erstellen und ansehen darf
+  das Protokoll, wer die Unterlagen der Inventur sehen darf (`inventory.book` oder
+  `inventory.audit` an allen Orten). Gespeicherte Datei und Prüfsumme bleiben unverändert.
 
 ---
 

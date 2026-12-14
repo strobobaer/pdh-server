@@ -585,12 +585,19 @@ func (h *Handler) stocktakeFileID(ctx context.Context, sessionID, docKind string
 	return id, err
 }
 
-// serveStocktakeFile liefert einen Anhang der Inventur, nur wenn er zu seiner Prüfsumme passt.
+const stocktakeNoCopy = "Diese Datei ist verschlüsselt oder beschädigt und lässt sich nicht als „Kopie“ kennzeichnen. Sie wird deshalb nicht ausgegeben."
+
+// serveStocktakeFile liefert einen Anhang der Inventur, nur wenn er zu seiner Prüfsumme passt. Es ist
+// der einzige Weg zu diesen Dateien und entscheidet über Original oder „Kopie“ (stocktake_stamp.go).
 func (h *Handler) serveStocktakeFile(w http.ResponseWriter, r *http.Request, sessionID, attID string) {
-	var filename, path, mimetype, want string
-	err := h.db.QueryRow(r.Context(), `SELECT filename, filepath, mimetype, COALESCE(sha256, '') FROM attachments
+	var filename, path, mimetype, want, docKind string
+	var created time.Time
+	var legacy bool
+	err := h.db.QueryRow(r.Context(), `SELECT filename, filepath, mimetype, COALESCE(sha256, ''), doc_kind, created_at,
+			EXISTS (SELECT 1 FROM inventory_session_events e WHERE e.session_id = a.ref_id AND e.kind IN ('booked', 'cancelled') AND e.details ? 'legacy')
+		FROM attachments a
 		WHERE id = $1::uuid AND ref_type = $2 AND ref_id = $3::uuid AND starts_with(COALESCE(doc_kind, ''), 'stocktake_')`,
-		attID, refStocktake, sessionID).Scan(&filename, &path, &mimetype, &want)
+		attID, refStocktake, sessionID).Scan(&filename, &path, &mimetype, &want, &docKind, &created, &legacy)
 	if errors.Is(err, pgx.ErrNoRows) {
 		h.stocktakeDocError(w, r, http.StatusNotFound, "Unterlage nicht gefunden.")
 		return
@@ -609,6 +616,23 @@ func (h *Handler) serveStocktakeFile(w http.ResponseWriter, r *http.Request, ses
 		componentLog("inventurprotokoll").Error().Str("inventur", sessionID).Str("anhang", attID).Msg("prüfsumme der unterlage stimmt nicht")
 		h.stocktakeDocError(w, r, http.StatusConflict, "Die gespeicherte Datei passt nicht mehr zu ihrer Prüfsumme und wird nicht angezeigt.")
 		return
+	}
+	isCopy := docKind == stocktakeDocSigned || (docKind == stocktakeDocProtocol && legacy) || !stDelivers(r) || h.Mirror().On
+	if !isCopy {
+		original, err := h.takeStocktakeOriginal(r.Context(), sessionID, docKind, getUser(r).ID)
+		if err != nil {
+			h.stocktakeDocFail(w, r, sessionID, err)
+			return
+		}
+		isCopy = !original
+	}
+	if isCopy {
+		if data, err = stampStocktakeCopy(r.Context(), data, mimetype, created); err != nil {
+			componentLog("inventurprotokoll").Warn().Err(err).Str("inventur", sessionID).Str("anhang", attID).Msg("unterlage nicht als kopie zu kennzeichnen")
+			h.stocktakeDocError(w, r, http.StatusConflict, stocktakeNoCopy)
+			return
+		}
+		filename, mimetype = strings.TrimSuffix(filename, filepath.Ext(filename))+" ("+stCopyMark+").pdf", "application/pdf"
 	}
 	stServe(w, filename, mimetype, data)
 }
@@ -630,23 +654,13 @@ func (h *Handler) StocktakeDocumentFile(w http.ResponseWriter, r *http.Request) 
 	h.serveStocktakeFile(w, req, id, att)
 }
 
-// stocktakeLateAllowed: ein Protokoll nachträglich erstellen darf, wer die Inventur so hätte
-// buchen dürfen: inventory.book an allen Orten und inventory.correct an mindestens einem.
-func (h *Handler) stocktakeLateAllowed(r *http.Request, items []*inventory.StocktakeItem) (int, string) {
-	nodes := make([]string, len(items))
-	for i, it := range items {
-		nodes[i] = it.StorageNodeID
-	}
-	return h.InventoryStocktakeBookAllowed(r, nodes, nil)
-}
-
 // StocktakeProtocolCreate: POST /inventory/stocktake/{id}/protocol – für Inventuren von vor der
-// Festschreibung (FE-34).
+// Festschreibung (FE-34). Erstellen darf, wer das Protokoll auch sehen darf; es trägt „Kopie“.
 func (h *Handler) StocktakeProtocolCreate(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	req, items, _, code, msg := h.stocktakeDocAccess(r, id)
-	if code == 0 {
-		code, msg = h.stocktakeLateAllowed(req, items)
+	req, _, hidden, code, msg := h.stocktakeDocAccess(r, id)
+	if code == 0 && hidden {
+		code, msg = http.StatusForbidden, stocktakeDocForeign
 	}
 	if code != 0 {
 		h.stocktakeDocError(w, r, code, msg)
@@ -734,6 +748,7 @@ func (h *Handler) StocktakeScanUpload(w http.ResponseWriter, r *http.Request) {
 
 type stDocLink struct {
 	Label, URL, Name, When string
+	Note                   string // Original oder Kopie
 }
 
 // stocktakeProofData: der Abschnitt „Nachweis“ auf der Seite der Zählliste.
@@ -744,8 +759,52 @@ type stocktakeProofData struct {
 	Make bool // abgeschlossen, noch ohne Protokoll: der Link erzeugt es
 }
 
-func (h *Handler) stocktakeProof(r *http.Request, sessionID string, open bool, items []*inventory.StocktakeItem) (stocktakeProofData, error) {
+// stocktakeOriginals: wer die Originale gezogen hat, je Dokumentart.
+func (h *Handler) stocktakeOriginals(ctx context.Context, sessionID string) (map[string]stPrint, error) {
+	rows, err := h.db.Query(ctx, `SELECT COALESCE(e.details ->> 'doc', ''), `+stUser("u")+`, e.created_at
+		FROM inventory_session_events e LEFT JOIN users u ON u.id = e.user_id
+		WHERE e.session_id = $1::uuid AND e.kind = $2`, sessionID, stocktakePrinted)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]stPrint{}
+	var kind string
+	var p stPrint
+	_, err = pgx.ForEachRow(rows, []any{&kind, &p.By, &p.At}, func() error {
+		out[kind] = p
+		return nil
+	})
+	return out, err
+}
+
+type stPrint struct {
+	By string
+	At time.Time
+}
+
+func (h *Handler) stocktakeProof(r *http.Request, sessionID string, open bool) (stocktakeProofData, error) {
 	out, lang := stocktakeProofData{Open: open}, h.requestLang(r)
+	var legacy bool
+	if err := h.db.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM inventory_session_events
+		WHERE session_id = $1::uuid AND kind IN ('booked', 'cancelled') AND details ? 'legacy')`, sessionID).Scan(&legacy); err != nil {
+		return out, err
+	}
+	printed, err := h.stocktakeOriginals(r.Context(), sessionID)
+	if err != nil {
+		return out, err
+	}
+	note := func(kind string) string {
+		switch {
+		case kind == stocktakeDocSigned:
+			return tr(lang, "Wird immer als Kopie ausgegeben – das Original ist das Papier.")
+		case kind == stocktakeDocProtocol && legacy:
+			return tr(lang, "Wird immer als Kopie ausgegeben – die Inventur ist älter als die Festschreibung.")
+		}
+		if p, ok := printed[kind]; ok {
+			return fmt.Sprintf(tr(lang, "Original gedruckt von %s am %s – jeder weitere Ausdruck ist eine Kopie."), p.By, stTime(p.At))
+		}
+		return tr(lang, "Der erste Ausdruck ist das Original, jeder weitere eine Kopie.")
+	}
 	rows, err := h.db.Query(r.Context(), `SELECT id::text, COALESCE(doc_kind, ''), filename, created_at FROM attachments
 		WHERE ref_type = $1 AND ref_id = $2::uuid AND starts_with(COALESCE(doc_kind, ''), 'stocktake_') ORDER BY created_at, id`, refStocktake, sessionID)
 	if err != nil {
@@ -766,20 +825,15 @@ func (h *Handler) stocktakeProof(r *http.Request, sessionID string, open bool, i
 		case stocktakeDocReversal:
 			label = tr(lang, "Storno-Nachtrag")
 		}
-		out.Docs = append(out.Docs, stDocLink{Label: label, Name: name, When: stTime(at),
+		out.Docs = append(out.Docs, stDocLink{Label: label, Name: name, When: stTime(at), Note: note(kind),
 			URL: "/inventory/stocktake/" + sessionID + "/documents/" + id})
 	}
 	if err := rows.Err(); err != nil || open || hasProtocol {
 		return out, err
 	}
-	var legacy bool
-	if err := h.db.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM inventory_session_events
-		WHERE session_id = $1::uuid AND kind IN ('booked', 'cancelled') AND details ? 'legacy')`, sessionID).Scan(&legacy); err != nil {
-		return out, err
-	}
 	if legacy {
-		code, _ := h.stocktakeLateAllowed(r, items)
-		out.Late = code == 0
+		_, _, hidden, code, _ := h.stocktakeDocAccess(r, sessionID)
+		out.Late = code == 0 && !hidden
 	}
 	out.Make = !legacy
 	return out, nil

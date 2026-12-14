@@ -28,9 +28,12 @@ Inventur so festschreiben, dass sie als Nachweis taugt. Reihenfolge des Anwender
   gesperrt, nicht nach Nextcloud). Keine Migration, kein neues Recht. Die im PDF gedruckte Prüfsumme
   geht über die Protokolldaten (eine Datei kann ihre eigene nicht enthalten); die der Datei steht am
   Anhang und wird beim Ansehen geprüft. PDF nur deutsch.
-- Entscheidungen dabei, noch vom Anwender zu bestätigen: Protokoll einer Altinventur nachträglich
-  erstellt, wer sie hätte buchen dürfen (`inventory.book` an allen Orten, `inventory.correct`);
-  Scan hochladen mit `inventory.book` an allen Orten, in jedem Stand der Inventur.
+- Entscheidung dabei, noch vom Anwender zu bestätigen: Scan hochladen mit `inventory.book` an allen Orten, in jedem Stand der Inventur.
+- **Original und Kopie** (Anwender 14.12., gebaut; Einzelheiten Entwurf 9a): ersetzt die Regel
+  „nachträglich nur, wer hätte buchen dürfen“. Ein Weg für alle Ausgaben (`serveStocktakeFile`),
+  Stempel mit pdfcpu (`stocktake_stamp.go`), Original im Verlauf als `printed` (keine Migration).
+  Ins Handbuch mit Aufgabe 8 (auch: verschlüsselte oder beschädigte PDF-Scans werden nicht
+  ausgegeben).
 - Noch nicht gemacht: unabhängige Prüfung (Codex und Gegenprüfer), nichts im Browser angesehen.
 
 ## Offen

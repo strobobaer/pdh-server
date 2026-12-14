@@ -728,7 +728,7 @@ func (h *Handler) StocktakePage(w http.ResponseWriter, r *http.Request) {
 		code, _ := h.InventoryStocktakeReverseAllowed(r, nodes)
 		d.CanReverse = code == 0
 	}
-	if d.Proof, err = h.stocktakeProof(r, id, s.open(), s.Items); err != nil {
+	if d.Proof, err = h.stocktakeProof(r, id, s.open()); err != nil {
 		componentLog("lager").Error().Err(err).Str("inventur", id).Msg("unterlagen der inventur laden")
 	}
 	s.Band.ID = id
