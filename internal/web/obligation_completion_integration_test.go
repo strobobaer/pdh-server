@@ -45,7 +45,7 @@ func TestObligationOrderAssistantAsksResult(t *testing.T) {
 	code, info := call(http.MethodGet, "")
 	data, _ := info["data"].(map[string]any)
 	ob, _ := data["obligation"].(map[string]any)
-	if code != 200 || ob == nil || ob["title"] != "OOA"+e.sfx || ob["infra_id"] != infra {
+	if code != 200 || ob == nil || ob["title"] != "OOA"+e.sfx {
 		t.Fatalf("Angaben: %d %v", code, info)
 	}
 	body := `{"comment":"geprüft","minutes":15,"no_parts":true,"finish":true`

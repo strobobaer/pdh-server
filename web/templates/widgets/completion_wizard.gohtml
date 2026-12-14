@@ -284,7 +284,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     $('cw-msg').textContent = ''; $('cw-msg').className = 'cw-msg';
     $('cw-noparts').checked = false; $('cw-comment').value = typeof opts.comment === 'string' ? opts.comment : ''; $('cw-cause').value = '';
     $('cw-min').value = '0'; $('cw-people-q').value = ''; $('cw-all-depts').checked = false;
-    document.querySelectorAll('input[name=cw-result]').forEach(x => x.checked = false);
+    document.querySelectorAll('input[name="cw-result"]').forEach(x => x.checked = false);
     $('cw-check-note').value = ''; $('cw-check-file').value = ''; $('cw-check').hidden = true;
     $('cw-parts').innerHTML = '<div class="cw-empty">' + {{t "Lädt…"}} + '</div>'; $('cw-mat').hidden = $('cw-mat-note').hidden = true;
     $('cw-sub').textContent = {{t "Lädt…"}};
@@ -682,7 +682,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     }
     for(let s = 0; s < 4; s++){ const err = check(s); if(err && !(s === 0 && !finish)){ show(s); msg('err', err); return; } }
     if(finish && S.info.root_cause_required && !$('cw-cause').value.trim()){ show(3); msg('err', {{t "Bitte beschreiben, warum der Alarm kam (Feld Ursache)."}}); $('cw-cause').focus(); return; }
-    const result = (document.querySelector('input[name=cw-result]:checked') || {}).value || '';
+    const result = (document.querySelector('input[name="cw-result"]:checked') || {}).value || '';
     if(finish && S.info.obligation && !result){ show(4); msg('err', {{t "Bitte das Ergebnis der Prüfung wählen (in Ordnung oder Mängel)."}}); return; }
     const files = S.info.obligation && !S.token ? [...$('cw-check-file').files] : [];
     const cur = S; // nach dem await nur cur verwenden (S kann inzwischen ein anderer sein)

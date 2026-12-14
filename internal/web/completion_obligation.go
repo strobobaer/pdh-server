@@ -19,8 +19,8 @@ import (
 type completionObligation struct {
 	Title       string `json:"title"`
 	Replacement bool   `json:"replacement"`
-	InfraID     string `json:"infra_id"`
-	InfraName   string `json:"infra_name"`
+	InfraID     string `json:"-"`
+	InfraName   string `json:"-"`
 	infraType   string
 }
 
