@@ -29,7 +29,11 @@ type companyPanelData struct {
 	UpdatedByName string
 	Message       string
 	Error         string
+	Fiscal        companyFiscal // Geschäftsjahr (company_fiscal.go)
+	Lang          string
 }
+
+func (d companyPanelData) Language() string { return d.Lang }
 
 // companyGroupDefs: Gruppen des Formulars (Spaltennamen aus companyFields).
 var companyGroupDefs = []struct {
@@ -89,6 +93,8 @@ func (h *Handler) companyPanel(r *http.Request, p companyProfile, msg, errText s
 	ctx := r.Context()
 	d := companyPanelData{P: p, Groups: companyGroupsFor(p), CanEdit: h.canEditCompany(r),
 		CanBranding: h.hasPerm(r, "system.server_config"), Print: companyPrintFor(p), Message: msg, Error: errText}
+	d.Lang = h.requestLang(r)
+	d.Fiscal = h.companyFiscalView(ctx)
 	var actor *contactPerson
 	if u := getUser(r); u != nil {
 		actor = h.contactPersonFor(ctx, u.ID)

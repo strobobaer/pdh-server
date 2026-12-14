@@ -29,6 +29,25 @@
     {{range .Groups}}<div class="co-group"><h4>{{.Title}}</h4><dl>{{range .Fields}}{{if .Value}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>{{end}}{{end}}</dl></div>{{end}}
     {{if not .P.Name}}<p class="co-note">Noch keine Firmenstammdaten eingetragen.</p>{{end}}
   {{end}}
+  {{with .Fiscal}}{{if .Loaded}}<div class="co-group co-fiscal"><h4>{{t "Geschäftsjahr"}}</h4>
+    <dl>
+      <dt>{{t "Geschäftsjahr beginnt am"}}</dt><dd>{{.Start}}</dd>
+      <dt>{{t "Laufendes Geschäftsjahr"}}</dt><dd>{{.Label}} ({{.From}} – {{.To}})</dd>
+      {{if .Pending}}<dt>{{t "Vorgemerkt"}}</dt><dd>{{.Pending}}</dd>{{end}}
+    </dl>
+    <p class="co-note">{{t "Gilt für Inventurnummern und – ab Paket B – für die Prüfung „einmal je Geschäftsjahr gezählt“."}}</p>
+    {{if $.CanEdit}}<form hx-post="/infrastructure/company/fiscal" hx-target="#company-panel" hx-swap="outerHTML" hx-disabled-elt="find button">
+      <div class="co-fields">
+        <div class="form-group"><label class="form-label" for="co-fy-day">{{t "Tag"}}</label><select id="co-fy-day" name="day" class="form-input">{{$d := .Day}}{{range .Days}}<option value="{{.}}"{{if eq . $d}} selected{{end}}>{{printf "%02d" .}}</option>{{end}}</select></div>
+        <div class="form-group"><label class="form-label" for="co-fy-month">{{t "Monat"}}</label><select id="co-fy-month" name="month" class="form-input">{{$m := .Month}}{{range .Months}}<option value="{{.}}"{{if eq . $m}} selected{{end}}>{{printf "%02d" .}}</option>{{end}}</select></div>
+        <div class="form-group"><label class="form-label" for="co-fy-year">{{t "Gilt ab (Jahr)"}}</label><select id="co-fy-year" name="year" class="form-input">{{$y := .Year}}{{range .Years}}<option value="{{.}}"{{if eq . $y}} selected{{end}}>{{.}}</option>{{end}}</select></div>
+      </div>
+      <p class="co-note">{{t "Die Änderung gilt nie rückwirkend. Die Zeit bis zum neuen Beginn ist ein Rumpfgeschäftsjahr."}}
+        {{t "Ein Geschäftsjahr dauert höchstens 12 Monate (§240 Abs. 2 HGB). Steuerlich ist die Umstellung auf ein abweichendes Wirtschaftsjahr nur im Einvernehmen mit dem Finanzamt wirksam (§4a Abs. 1 Satz 2 Nr. 2 EStG)."}}</p>
+      <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy" aria-hidden="true"></i> {{t "Geschäftsjahr speichern"}}</button>
+    </form>{{end}}
+    {{if .History}}<details class="co-history"><summary>{{t "Verlauf"}}</summary><ul>{{range .History}}<li>{{.Old}} → {{.New}} <span class="co-note">· {{if .By}}{{.By}} · {{end}}{{.At}}</span></li>{{end}}</ul></details>{{end}}
+  </div>{{end}}{{end}}
   </div>
   <div>
     <div class="co-group"><h4>Vorschau Briefkopf</h4><div class="co-preview">{{if .Print.Name}}<b>{{.Print.Name}}</b>{{with .Print.Address}}<div style="font-size:12px;color:var(--muted)">{{.}}</div>{{end}}{{else}}<span style="color:var(--muted)">ohne Firmennamen wie bisher (App-Name)</span>{{end}}</div></div>

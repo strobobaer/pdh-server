@@ -714,7 +714,7 @@ var gateRules = []gateRule{
 	gr(wPost, "infrastructure.edit", "", false, `^/inventory`+gID+`/used-in$`),
 	gr(wPost, "infrastructure.admin", "infrastructure", false, `^/infrastructure`+gID+`/obligations`+gID+`/delete$`), // zweite Sperre neben dem Handler (obligationAccess)
 	gr(wPost, "inventory.edit", "storage", false, `^/storage`+gID+`/move$`),
-	gr(wPost, permCompanyEdit, "", false, `^/infrastructure/company$`), // überall: canEditCompany
+	gr(wPost, permCompanyEdit, "", false, `^/infrastructure/company(/fiscal)?$`), // überall: canEditCompany
 	// ── Vorgänge-Board per Ziehen (work_move.go): einzeln wie Bearbeiten (Beteiligte dürfen –
 	// ohne work.board_move öffnet dann der Assistent), mehrere nur mit work.board_move;
 	// der Handler prüft je Vorgang Sicht, Status und das Recht in der Abteilung ──
