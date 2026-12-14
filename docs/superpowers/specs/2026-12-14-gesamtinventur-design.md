@@ -25,23 +25,41 @@ gebucht, beendet der Prüfer die Inventur und legt den nächsten Termin fest.
 
 ## Ablauf
 
-1. **Anlegen** (Prüfer): Bezeichnung, Stichtag des Anlegens, Wertgrenze (€) und Anteil (%). PDH zeigt die Vorschau
-   der Teile: je Abteilung alle Lagerorte, die ihr heute zugeordnet sind (vererbt; ein Unterort mit eigener anderer
-   Abteilung gehört zu jener). Lagerorte ohne Abteilung bilden den Teil „ohne Abteilung“. Einzelne Teile lassen sich
-   abwählen. Ist ein Lagerort schon in einer offenen Inventur, wird nichts angelegt und der Ort genannt.
-2. **Zählen** wie heute, je Teil; die Lagerorte des Teils sind gesperrt.
+1. **Anlegen** (Prüfer): Bezeichnung, **Stichtag** (Vorgabe heute), Wertgrenze (€) und Anteil (%). PDH zeigt die
+   Teile: je Abteilung alle Lagerorte, die ihr heute zugeordnet sind (vererbt; ein Unterort mit eigener anderer
+   Abteilung gehört zu jener). Lagerorte ohne Abteilung bilden den Teil „ohne Abteilung“. Noch ist nichts gesperrt.
+2. **Teil starten und zählen** (Abteilung): Jede Abteilung startet ihren Teil selbst. Erst dann wird das Soll
+   festgehalten und sind die Lagerorte des Teils gesperrt; gezählt wird wie heute. Ist ein Lagerort schon in einer
+   offenen Inventur, startet der Teil nicht und der Ort wird genannt.
 3. **Teil abgeben** (Abteilung): wenn alles gezählt ist und die Zählenden bestätigt haben. Ein unterschriebener Scan
    kann angehängt werden. Danach lässt sich nicht mehr zählen.
 4. **Prüfen** (Prüfer): PDH lost beim Abgeben die Stichprobe aus. Der Prüfer zählt jede ausgeloste Position selbst
-   und kann weitere Positionen von Hand dazunehmen. Er kann den Teil mit Begründung **zurückgeben** (die Abteilung
+   – **blind**: Er sieht weder den Sollbestand noch die Menge der Abteilung – und kann weitere Positionen von Hand
+   dazunehmen. Er kann den Teil mit Begründung **zurückgeben** (die Abteilung
    zählt nach und gibt erneut ab).
 5. **Buchen**: erst möglich, wenn alle ausgelosten Positionen geprüft sind. Die Differenzen werden gebucht, die
    Sperre dieses Teils endet, das Protokoll des Teils entsteht – auch wenn andere Teile noch zählen.
-6. **Beenden** (Prüfer): erst, wenn jeder Teil gebucht oder mit Begründung abgebrochen ist. Er trägt den
+6. **Beenden** (Prüfer): ab dem Stichtag, wenn jeder Teil gebucht oder mit Begründung ausgelassen ist (auch nie
+   gestartete Teile). Er trägt den
    **nächsten Termin** ein. Danach entsteht das Gesamtprotokoll (Teile, Werte, Differenzen, Stichproben,
    Abbrüche) mit Prüfsumme, nach der Regel Original/Kopie.
 
+## Stichtag
+
+- Zeitnah gezählt ist höchstens **10 Tage vor oder nach dem Stichtag** (R 5.3 Abs. 1 EStR, „in der Regel“). Wird
+  außerhalb gestartet oder gezählt, warnt PDH und verlangt eine Begründung; das Protokoll kennzeichnet den Teil.
+- Das Gesamtprotokoll rechnet je Position den **Bestand zum Stichtag**: gezählte Menge, bereinigt um die
+  Bewegungen aus dem Lagerbuch zwischen Zählung und Stichtag.
+
+## Vollständigkeit
+
+Das Gesamtprotokoll listet jeden nicht gezählten Lagerort mit Grund und ist dann deutlich als **„unvollständig“**
+gekennzeichnet. Es nennt, was die Inventur nicht erfasst: ausgegebene Betriebsmittel und an Anlagen gebuchte Teile.
+
 ## Stichprobe
+
+- Sie ist eine **Kontrolle der Zählung**, keine Stichprobeninventur nach § 241 Abs. 1 HGB: Gezählt wird immer
+  alles. Protokoll und Handbuch sagen das so.
 
 - **Positionswert** = Menge × Preis, dabei die größere Menge aus Soll und gezählt, damit ein Fehlbestand die
   Position nicht aus der Prüfung nimmt (Festlegung des Bauenden). Teile ohne Preis haben den Wert 0 € und sind nur
@@ -52,6 +70,7 @@ gebucht, beendet der Prüfer die Inventur und legt den nächsten Termin fest.
   Zeitpunkt festgeschrieben. Nach Zurückgeben bleiben die gezogenen Positionen; neue Ziehung gibt es nicht.
 - Wertgrenze und Anteil ändert der Prüfer, solange noch kein Teil abgegeben ist; jede Änderung steht im Verlauf.
 - Vor dem Abgeben ist nicht zu sehen, was geprüft wird.
+- Der Prüfer zählt blind.
 - **Abweichung:** Zählt der Prüfer etwas anderes, gilt seine Menge beim Buchen; beide Werte stehen im Protokoll.
 - Wer eine Position selbst gezählt hat, darf sie nicht prüfen.
 
