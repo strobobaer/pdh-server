@@ -1,5 +1,6 @@
 {{template "base" .}}
 {{define "content"}}
+{{if .TestTerminal}}{{template "terminal-testbar" (dict "Name" .TestTerminal "Screen" false)}}{{end}}
 {{/* Betriebsmittelausgabe (bm.go, Entwurf 2026-12-09): Vorlage Aktion – Reiter Ausgabe, Rückgabe, Bestand,
      Auswertung, Ausgabestellen; Terminal-Lager und Bestellungen kommen aus bm_terminal.go. */}}
 <div class="bm" id="bm">

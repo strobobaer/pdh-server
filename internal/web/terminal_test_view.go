@@ -4,12 +4,14 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/users"
 )
@@ -120,6 +122,14 @@ func (h *Handler) testView(r *http.Request) *testView {
 	return v
 }
 
+// testViewName: Name des Terminals der Testansicht (für die Hinweisleiste), sonst "".
+func (h *Handler) testViewName(r *http.Request) string {
+	if v := h.testView(r); v != nil {
+		return v.TermName
+	}
+	return ""
+}
+
 // terminalScreen: zeigt diese Anfrage den Bildschirm eines Terminals (Gerätesitzung oder Testansicht)? Zahnrad,
 // Kartenleser, Einstellungsstrom und PDH-Übergabe bleiben an terminalDeviceSession.
 func (h *Handler) terminalScreen(r *http.Request) bool {
@@ -145,6 +155,52 @@ func (h *Handler) saveTerminalTestLink(ctx context.Context, uid string, on bool)
 	}
 	_, err := h.db.Exec(ctx, `UPDATE terminal_settings SET test_link = $2, updated_at = NOW() WHERE user_id = $1::uuid`, uid, on)
 	return err
+}
+
+// terminalTestCard: Karte „Testzugriff“ auf der Seite des Terminal-Benutzers (Schalter, Link, QR-Code).
+func (h *Handler) terminalTestCard(r *http.Request, d *UserDetailData, id string) {
+	err := h.db.QueryRow(r.Context(), `SELECT test_link FROM terminal_settings WHERE user_id = $1::uuid`, id).Scan(&d.TestLink)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		componentLog("terminal").Error().Err(err).Str("user", id).Msg("testzugriff laden")
+	}
+	if !d.TestLink {
+		return
+	}
+	d.TestURL = h.publicBaseURL(r) + "/terminal/test/" + id
+	if svg, err := qrSVG(d.TestURL); err == nil {
+		d.TestQR = svg
+	}
+}
+
+// TerminalTestSwitchWeb: POST /users/{id}/terminal-test (on=1) – ändern darf, wer dort Geräte koppeln darf.
+func (h *Handler) TerminalTestSwitchWeb(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id := chi.URLParam(r, "id")
+	u, err := h.users.GetByID(ctx, id)
+	if err != nil || u == nil {
+		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
+		return
+	}
+	if !h.canManageUsers(r) || !h.outranksRole(r, string(u.Role)) {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
+	if !u.IsSystemUser {
+		http.Error(w, "Nur für Terminal-Benutzer", http.StatusUnprocessableEntity)
+		return
+	}
+	on := r.FormValue("on") == "1"
+	if err := h.saveTerminalTestLink(ctx, id, on); err != nil {
+		componentLog("terminal").Error().Err(err).Str("user", id).Msg("testzugriff speichern")
+		userRedirect(w, r, id, "", "", errors.New("Der Testzugriff konnte nicht gespeichert werden"))
+		return
+	}
+	msg := "Testzugriff per Direktlink ausgeschaltet"
+	if on {
+		msg = "Testzugriff per Direktlink eingeschaltet"
+	}
+	h.addHistory(ctx, "user", id, "update", "Testzugriff", "", "", msg, getUser(r).ID)
+	userRedirect(w, r, id, "", msg, nil)
 }
 
 func setTestViewCookie(w http.ResponseWriter, r *http.Request, value string, maxAge int) {

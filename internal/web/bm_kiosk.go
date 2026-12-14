@@ -693,7 +693,7 @@ func (h *Handler) BMReserveWeb(w http.ResponseWriter, r *http.Request) {
 	bmCarry(r, keep)
 	lang := h.requestLang(r)
 	person := strings.ToLower(strings.TrimSpace(r.FormValue("person")))
-	if u := getUser(r); u != nil && u.IsSystemUser && actor != u.ID {
+	if t := h.bmTerminalUID(r); t != "" && actor != t {
 		person = actor
 	}
 	if person != actor && !h.hasPermRec(r, "bm.issue", "storage", node) { // für andere nur mit Ausgaberecht an der Stelle
@@ -766,11 +766,11 @@ func (h *Handler) BMReservationCancelWeb(w http.ResponseWriter, r *http.Request)
 		return h.hasPermRec(r, perm, "storage", res.NodeID) && (res.BookNodeID == res.NodeID || h.hasPermRec(r, perm, "storage", res.BookNodeID))
 	}
 	mine := (res.PersonID == actor || res.CreatedBy == actor) && atBook("bm.order")
-	if !mine && (bmIsTerminal(r) || !atBook("bm.approve")) {
+	if !mine && (h.bmIsTerminal(r) || !atBook("bm.approve")) {
 		http.Error(w, "Keine Berechtigung.", http.StatusForbidden)
 		return
 	}
-	if u := getUser(r); u != nil && u.IsSystemUser && h.bmTerminalNode(r.Context(), u.ID) != res.NodeID {
+	if t := h.bmTerminalUID(r); t != "" && h.bmTerminalNode(r.Context(), t) != res.NodeID {
 		http.Error(w, "Dieses Terminal gibt nur aus seinem Terminal-Lager aus.", http.StatusForbidden)
 		return
 	}
@@ -790,7 +790,7 @@ func (h *Handler) BMReservationCancelWeb(w http.ResponseWriter, r *http.Request)
 // BMSettingsWeb: POST /bm/settings – Tage bis zum Verfall nicht abgeholter Reservierungen.
 func (h *Handler) BMSettingsWeb(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<16)
-	if err := r.ParseForm(); err != nil || bmIsTerminal(r) || !h.hasPermEverywhere(r, "bm.admin") {
+	if err := r.ParseForm(); err != nil || h.bmIsTerminal(r) || !h.hasPermEverywhere(r, "bm.admin") {
 		http.Error(w, "Keine Berechtigung.", http.StatusForbidden)
 		return
 	}

@@ -1,0 +1,26 @@
+{{/* Hinweisleiste der Testansicht eines Terminals (terminal_test_view.go). Daten: Name (Terminal) und
+     Screen (true = Terminalseite, false = PDH-Seite wie „Material buchen“ und Betriebsmittel). Auf den
+     Terminalseiten (body.is-test-view) steht die Leiste fest oben, sonst im Fluss der Seite. */}}
+{{define "terminal-testbar"}}
+<div class="pdh-testbar" role="region" aria-label="{{t "Testansicht"}}">
+  <span class="tb-text"><i class="ti ti-flask" aria-hidden="true"></i> <b>{{t "Testansicht – Buchungen sind echt"}}</b> <span class="tb-name">{{.Name}}</span></span>
+  <span class="tb-acts">
+    {{if .Screen}}<a class="tb-btn" href="/">{{t "PDH öffnen"}}</a>{{else}}<a class="tb-btn" href="/terminal/neu">{{t "Zum Terminal"}}</a>{{end}}
+    <form method="post" action="/terminal/test/beenden"><button type="submit" class="tb-btn">{{t "Testansicht beenden"}}</button></form>
+  </span>
+</div>
+<style>
+.pdh-testbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding:8px 12px;
+  background:var(--bg2);border:2px solid var(--warn,var(--amber));color:var(--text);font-size:15px;line-height:1.3;margin-bottom:12px;border-radius:10px}
+.pdh-testbar .tb-text{min-width:0;flex:1 1 16em}
+.pdh-testbar .tb-name{color:var(--muted)}
+.pdh-testbar .tb-acts{display:flex;gap:8px;flex-wrap:wrap}
+.pdh-testbar .tb-acts form{margin:0}
+.pdh-testbar .tb-btn{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border:2px solid var(--border);border-radius:10px;
+  background:var(--bg);color:var(--text);font:inherit;font-weight:700;text-decoration:none;cursor:pointer}
+body.is-test-view{--testbar:64px;padding-top:calc(var(--testbar) + max(2vh,12px))}
+body.is-test-view .pdh-testbar{position:fixed;top:0;left:0;right:0;z-index:60;height:var(--testbar);overflow:hidden;margin:0;border-width:0 0 3px;border-radius:0}
+body.is-test-view .t-saver,body.is-test-view .g-stage,body.is-test-view .t-dialog,body.is-test-view .tw-over{top:var(--testbar)}
+@media (max-width:700px){body.is-test-view{--testbar:112px}}
+</style>
+{{end}}

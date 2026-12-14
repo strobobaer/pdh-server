@@ -87,9 +87,15 @@ func (h *Handler) cardTerminalLocked(w http.ResponseWriter, r *http.Request) (st
 	return uid, true
 }
 
-// globalTerminal: Gerätesitzung eines globalen Terminals (oder mit Folienschau als Schoner); sonst 403 (schon geschrieben).
+// globalTerminal: Bildschirm (Gerätesitzung oder Testansicht) eines globalen Terminals (oder mit Folienschau als
+// Schoner); sonst 403 (schon geschrieben).
 func (h *Handler) globalTerminal(w http.ResponseWriter, r *http.Request) (string, bool) {
-	uid, ok := h.cardTerminal(w, r)
+	uid, ok := "", false
+	if v := h.testView(r); v != nil {
+		uid, ok = v.TermID, true
+	} else {
+		uid, ok = h.cardTerminal(w, r)
+	}
 	if !ok {
 		return "", false
 	}
@@ -513,6 +519,7 @@ type terminalVorgang struct {
 	Created     string
 	Updated     string
 	History     []terminalVorgangHist
+	Test        string // Testansicht: Name des Terminals (Hinweisleiste)
 }
 
 // LocalPortAttr: siehe terminalPage.LocalPortAttr.
@@ -580,8 +587,9 @@ func (h *Handler) TerminalVorgang(w http.ResponseWriter, r *http.Request) {
 	idle := h.terminalIdleSeconds(r.Context(), uid)
 	_, scheme := h.terminalFnFlagsFor(r.Context(), uid)
 	lport := h.terminalDeviceLocalPort(r)
+	test := h.testViewName(r)
 	missing := func() {
-		h.renderTerminalVorgang(w, http.StatusNotFound, terminalVorgang{NotFound: true, Idle: idle, Scheme: scheme, LocalPort: lport})
+		h.renderTerminalVorgang(w, http.StatusNotFound, terminalVorgang{NotFound: true, Idle: idle, Scheme: scheme, LocalPort: lport, Test: test})
 	}
 	kind, id := chi.URLParam(r, "kind"), chi.URLParam(r, "id")
 	table, cond, label := "faults", terminalFaultOpenCond, "Störung"

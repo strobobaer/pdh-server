@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html/template"
 	"net/http"
 	"net/url"
 	"strings"
@@ -81,6 +82,9 @@ type UserDetailData struct {
 	CanSetPIN           bool                // PIN setzen/entfernen (Benutzerverwaltung, Rang über dem Ziel)
 	CanDevices          bool                // Terminal-Geräte koppeln (System-Benutzer, Benutzerverwaltung, höherer Rang)
 	Devices             []terminalDeviceRow // gekoppelte Terminal-Geräte (nur bei CanDevices)
+	TestLink            bool                // Terminal per Direktlink ausprobieren (Karte „Testzugriff“, bei CanDevices)
+	TestURL             string
+	TestQR              template.HTML
 	ShowAppDevices      bool                // Abschnitt „App-Geräte“ (app.admin in der Abteilung des Benutzers)
 	AppDevices          []appDeviceRow      // App-Geräte des Benutzers
 	Boards              []*leitstand        // Auswahl „Leitstand“ für Terminals
@@ -224,6 +228,7 @@ func (h *Handler) UserDetailPage(w http.ResponseWriter, r *http.Request) {
 			componentLog("terminal").Error().Err(derr).Str("user", id).Msg("geräteliste laden fehlgeschlagen")
 			d.Error = "Die gekoppelten Geräte konnten nicht geladen werden"
 		}
+		h.terminalTestCard(r, &d, id)
 	}
 	h.loadUserAppDevices(r, &d, id)
 	d.Responsibilities = h.userResponsibilities(r, id)

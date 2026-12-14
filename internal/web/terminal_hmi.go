@@ -41,7 +41,7 @@ type terminalHMIPage struct {
 // Maßgebend für „everyone“ sind die Rechte des Terminal-Benutzers (nur in der Gerätesitzung), für „card“ die der
 // Kartenperson – jeweils für die Abteilung der Anlage.
 func (h *Handler) terminalHMIAccess(r *http.Request, uid string, person *users.User, infraID string, allowControl bool, tview, tcontrol string) (view, control bool) {
-	dev := h.terminalDeviceSession(r)
+	dev := h.terminalScreen(r)
 	ctx := r.Context()
 	// einmal je Anlage und Recht fragen (Zwischenspeicher des Aufrufers über can)
 	can := func(perm string, card bool) bool {
@@ -125,9 +125,9 @@ func (h *Handler) terminalHMIGate(w http.ResponseWriter, r *http.Request, mode s
 		return p, "", nil, false
 	}
 	var person *users.User
-	if h.db != nil && h.terminalDeviceSession(r) { // Kartenrechte nur in der Gerätesitzung
+	if h.db != nil && h.terminalScreen(r) { // Kartenrechte nur am Terminalbildschirm
 		var err error
-		if person, err = h.cardSessionPerson(r.Context(), uid); err != nil {
+		if person, err = h.screenPerson(r, uid); err != nil {
 			componentLog("terminal").Error().Err(err).Msg("kartensitzung lesen")
 		}
 	}
@@ -206,13 +206,15 @@ func (h *Handler) TerminalHMIWebSocket(w http.ResponseWriter, r *http.Request) {
 		actor = person.ID // Zugriffsprotokoll: wer vor dem Terminal stand
 	}
 	valid := func() bool {
-		if h.sessionUser(r) == nil || !h.terminalDeviceSession(r) {
+		// jedes Mal frisch prüfen: Abmelden, Schalter und Recht beenden auch die laufende Verbindung
+		rr := r.WithContext(context.Background())
+		if h.sessionUser(rr) == nil || !h.terminalScreen(rr) {
 			return false
 		}
 		if person == nil {
 			return true
 		}
-		p, err := h.cardSessionPerson(context.Background(), uid)
+		p, err := h.screenPerson(rr, uid)
 		return err == nil && p != nil && p.ID == person.ID
 	}
 	h.hmiProxy(w, r, t, hmiMode(r.URL.Query().Get("mode"), hmiPerms{View: true, Control: ctl}, t), actor, valid)

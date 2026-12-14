@@ -361,7 +361,7 @@ func (h *Handler) zeitGate(w http.ResponseWriter, r *http.Request) (*zeitCtx, bo
 	if !ok {
 		return nil, false
 	}
-	c := &zeitCtx{P: p, Device: h.terminalDeviceSession(r)}
+	c := &zeitCtx{P: p, Device: h.terminalScreen(r)}
 	if post && !c.Device {
 		http.Error(w, "Die Zeiterfassung bedient nur das Terminal selbst.", http.StatusForbidden)
 		return nil, false

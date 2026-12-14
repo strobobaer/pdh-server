@@ -106,6 +106,9 @@ func (h *Handler) bmActor(r *http.Request) (string, bool) {
 	if u.IsSystemUser {
 		return h.bmTerminalActor(r)
 	}
+	if v := h.testView(r); v != nil && !h.bmTerminalOpen(r.Context(), v.TermID) {
+		return "", false
+	}
 	return u.ID, true
 }
 
@@ -140,8 +143,8 @@ func (h *Handler) bmStellenFor(r *http.Request, perms ...string) ([]partnerOptio
 	var out []partnerOption
 	paths := map[string]string{}
 	only := ""
-	if u := getUser(r); u != nil && u.IsSystemUser {
-		only = h.bmTerminalNode(ctx, u.ID) // ein Terminal sieht nur sein Terminal-Lager
+	if t := h.bmTerminalUID(r); t != "" {
+		only = h.bmTerminalNode(ctx, t) // ein Terminal sieht nur sein Terminal-Lager
 	}
 	for _, o := range list {
 		if ok[o.Value] && (only == "" || o.Value == only) {
@@ -189,7 +192,7 @@ func (h *Handler) BMPage(w http.ResponseWriter, r *http.Request) {
 		PartsQ: truncateRunes(q.Get("teil"), 60),
 	}
 	d.Tabs = bmTabsFor(canIssue, canOrder, canAdmin, extra)
-	if bmIsTerminal(r) { // Terminal: nur der Kiosk-Ablauf (Ausgabe, Rückgabe, Reservierung)
+	if h.bmIsTerminal(r) { // Terminal: nur der Kiosk-Ablauf (Ausgabe, Rückgabe, Reservierung)
 		var keep []bmTab
 		for _, t := range d.Tabs {
 			if t.Key == "start" {
@@ -700,7 +703,7 @@ func (h *Handler) bmPrep(w http.ResponseWriter, r *http.Request, perm string) (a
 		http.Error(w, "Die Betriebsmittelausgabe ist an diesem Terminal nicht freigeschaltet.", http.StatusForbidden)
 		return
 	}
-	if u := getUser(r); u != nil && u.IsSystemUser && h.bmTerminalNode(r.Context(), u.ID) != node {
+	if t := h.bmTerminalUID(r); t != "" && h.bmTerminalNode(r.Context(), t) != node {
 		http.Error(w, "Dieses Terminal gibt nur aus seinem Terminal-Lager aus.", http.StatusForbidden)
 		return
 	}
@@ -727,7 +730,7 @@ func (h *Handler) BMBookWeb(kind inventory.BMKind) http.HandlerFunc {
 		person := strings.ToLower(strings.TrimSpace(r.FormValue("person")))
 		// Der Karteninhaber wird genau einmal ermittelt (bmPrep) und gilt für Buchenden und Empfänger: Am
 		// Terminal mit Karte ist der Empfänger immer der Karteninhaber, nie die Person aus dem Formular.
-		if u := getUser(r); u != nil && u.IsSystemUser && actor != u.ID {
+		if t := h.bmTerminalUID(r); t != "" && actor != t {
 			person = actor
 		}
 		kst, anlage := strings.ToLower(strings.TrimSpace(r.FormValue("kst"))), strings.ToLower(strings.TrimSpace(r.FormValue("anlage")))
@@ -826,7 +829,7 @@ func (h *Handler) BMBookWeb(kind inventory.BMKind) http.HandlerFunc {
 
 // BMMoveWeb: POST /bm/move – Zugang oder Abgang ohne Person.
 func (h *Handler) BMMoveWeb(w http.ResponseWriter, r *http.Request) {
-	if bmIsTerminal(r) {
+	if h.bmIsTerminal(r) {
 		http.Error(w, "Am Terminal nicht möglich.", http.StatusForbidden)
 		return
 	}
