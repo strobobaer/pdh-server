@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"pdh/internal/modules/inventory"
 	"pdh/pkg/database"
@@ -290,7 +291,16 @@ func (r *Repository) Assign(ctx context.Context, id, userID string) error {
 
 // markDone / markSkipped: Abschluss-Zeile (Pruefungen im Service).
 func (r *Repository) markDone(ctx context.Context, id, notes string, durationMin int, noParts bool) error {
-	tag, err := r.db.Exec(ctx, `UPDATE maintenance_tasks SET status='done', completed_at=NOW(), notes=$2,
+	return markDoneTx(ctx, r.db, id, notes, durationMin, noParts)
+}
+
+// execer: Pool oder Transaktion.
+type execer interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
+func markDoneTx(ctx context.Context, db execer, id, notes string, durationMin int, noParts bool) error {
+	tag, err := db.Exec(ctx, `UPDATE maintenance_tasks SET status='done', completed_at=NOW(), notes=$2,
 			duration_min=NULLIF($3, 0), no_parts_needed=$4, updated_at=NOW()
 		WHERE id=$1::uuid AND status IN ('open','in_progress','pending')`, id, notes, durationMin, noParts)
 	if err != nil {
