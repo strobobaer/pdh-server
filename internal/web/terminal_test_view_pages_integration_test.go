@@ -17,6 +17,7 @@ import (
 
 	"pdh/internal/core/users"
 	"pdh/internal/modules/inventory"
+	"pdh/pkg/testdb"
 )
 
 // tvTerm: Anlagenterminal mit gekoppeltem Gerät, Personen und offenen Vorgängen (vgEnv); die Person Karla testet.
@@ -326,8 +327,8 @@ func TestTerminalTestViewMaterialBM(t *testing.T) {
 	t.Cleanup(func() {
 		bg := context.Background()
 		e.pool.Exec(bg, `DELETE FROM terminal_settings WHERE user_id = $1::uuid`, term)
-		e.pool.Exec(bg, `DELETE FROM bm_issues WHERE part_id = $1::uuid`, b.partCons)
-		e.pool.Exec(bg, `DELETE FROM stock_movements WHERE storage_node_id = $1::uuid`, store)
+		_ = testdb.ExecFrozen(bg, e.pool, `DELETE FROM bm_issues WHERE storage_node_id = $1::uuid`, store)
+		_ = testdb.PurgeStock(bg, e.pool, testdb.Scope{Nodes: []string{store}})
 		e.pool.Exec(bg, `DELETE FROM spare_part_stock WHERE storage_node_id = $1::uuid`, store)
 		e.pool.Exec(bg, `DELETE FROM bm_stores WHERE storage_node_id = $1::uuid`, store)
 		e.pool.Exec(bg, `DELETE FROM storage_nodes WHERE id = $1::uuid`, store)
