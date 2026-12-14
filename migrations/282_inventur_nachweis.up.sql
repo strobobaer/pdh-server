@@ -125,6 +125,8 @@ ALTER TABLE inventory_session_items ADD COLUMN IF NOT EXISTS price_source text;
 ALTER TABLE spare_part_stock ADD COLUMN IF NOT EXISTS last_counted_at timestamptz;
 
 -- Lagerbewegungen: Preis, Wert, Inventurbezug, Storno, Grund
+-- Position innerhalb einer Umbuchung: Quelle und Ziel derselben Zeile tragen dieselbe Zahl
+ALTER TABLE stock_movements ADD COLUMN IF NOT EXISTS transfer_pos integer;
 ALTER TABLE stock_movements ADD COLUMN IF NOT EXISTS unit_price   numeric(12,4);
 ALTER TABLE stock_movements ADD COLUMN IF NOT EXISTS price_source text;
 ALTER TABLE stock_movements ADD COLUMN IF NOT EXISTS value_delta numeric(14,2)
@@ -552,7 +554,7 @@ BEGIN
         WHEN 'stock_movements' THEN
             'id:s,part_id:s,type:s,qty:n,qty_before:n,qty_after:n,reference:s,notes:s,created_by:s,created_at:t,'
             || 'storage_node_id:s,maintenance_task_id:s,task_id:s,reservation_id:s,infrastructure_id:s,transfer_id:s,'
-            || 'unit_price:n,price_source:s,value_delta:n,stocktake_id:s,cancels_id:s,reason:s'
+            || 'unit_price:n,price_source:s,value_delta:n,stocktake_id:s,cancels_id:s,reason:s,transfer_pos:n'
         WHEN 'inventory_count_entries' THEN
             'id:s,session_id:s,item_id:s,part_id:s,counted_qty:n,counted_by:s,counted_at:t,source:s,seen_qty:n,note:s'
         WHEN 'inventory_confirmations' THEN 'id:s,session_id:s,user_id:s,confirmed_at:t,text_version:s'

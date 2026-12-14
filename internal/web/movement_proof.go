@@ -201,7 +201,7 @@ func (h *Handler) movementStornoFor(r *http.Request, id, typ string, cancelled b
 		  JOIN stock_movements x ON x.id = $1::uuid
 		  LEFT JOIN spare_part_stock st ON st.part_id = sm.part_id AND st.storage_node_id = sm.storage_node_id
 		 WHERE sm.id = x.id
-		    OR (sm.transfer_id = x.transfer_id AND sm.part_id = x.part_id AND sm.qty = x.qty AND sm.type <> x.type
+		    OR (sm.transfer_id = x.transfer_id AND sm.part_id = x.part_id AND sm.qty = x.qty AND sm.type <> x.type AND sm.transfer_pos IS NOT DISTINCT FROM x.transfer_pos
 		        AND NOT EXISTS (SELECT 1 FROM stock_movements c WHERE c.cancels_id = sm.id))
 		 ORDER BY (sm.id = x.id) DESC, sm.id LIMIT 2`, id)
 	if err != nil {

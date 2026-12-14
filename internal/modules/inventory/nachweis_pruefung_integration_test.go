@@ -8,6 +8,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"pdh/pkg/testdb"
 )
 
 // blocks führt write in zweiter Verbindung aus, während first noch offen ist: write muss warten
@@ -133,4 +137,55 @@ func TestConsumeAfterConcurrentReturn(t *testing.T) {
 	if _, qty, _, _, _, _ := e.movementOf(t, "consume"); qty != 3 {
 		t.Errorf("verbraucht %v, erwartet 3", qty)
 	}
+}
+
+// Umbuchung mit zwei gleichen Mengen desselben Teils von einem Ort in zwei Ziele: Das Storno der
+// Abgangszeile nimmt die Menge aus genau deren Ziel zurück.
+func TestTransferStornoPairsSamePosition(t *testing.T) {
+	for _, storno := range []int{0, 1} {
+		e := newLockEnv(t)
+		ctx := context.Background()
+		e.put(t, e.part, e.n1, 10)
+		targets := []string{e.n2, e.parent}
+		_, moves, err := e.svc.Transfer(ctx, []TransferItem{
+			{PartID: e.part, FromNodeID: e.n1, ToNodeID: targets[0], Qty: 2},
+			{PartID: e.part, FromNodeID: e.n1, ToNodeID: targets[1], Qty: 2},
+		}, e.uid, TransferOpts{Reference: "Zwei Ziele"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.svc.Storno(ctx, moves[2*storno].ID, "falsche Position", e.uid, StornoOpts{}); err != nil {
+			t.Fatal(err)
+		}
+		e.wantStock(t, "Ziel der stornierten Position", e.part, targets[storno], 0)
+		e.wantStock(t, "Ziel der anderen Position", e.part, targets[1-storno], 2)
+		e.wantStock(t, "Quelle", e.part, e.n1, 8)
+	}
+}
+
+// Umbuchungen von vor dem Update tragen keine Positionsnummer: Ist die Gegenseite nicht
+// eindeutig, wird nicht geraten.
+func TestTransferStornoAmbiguousLegacy(t *testing.T) {
+	e := newLockEnv(t)
+	ctx := context.Background()
+	e.put(t, e.part, e.n1, 10)
+	_, moves, err := e.svc.Transfer(ctx, []TransferItem{
+		{PartID: e.part, FromNodeID: e.n1, ToNodeID: e.n2, Qty: 2},
+		{PartID: e.part, FromNodeID: e.n1, ToNodeID: e.parent, Qty: 2},
+	}, e.uid, TransferOpts{Reference: "Altbestand"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := testdb.Replica(ctx, e.pool, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE stock_movements SET transfer_pos = NULL WHERE part_id = $1::uuid`, e.part)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_, err = e.svc.Storno(ctx, moves[0].ID, "falsche Position", e.uid, StornoOpts{})
+	if err == nil || !strings.Contains(err.Error(), "nicht eindeutig") {
+		t.Fatalf("Storno einer mehrdeutigen alten Umbuchung: %v", err)
+	}
+	e.wantStock(t, "unverändert", e.part, e.n2, 2)
+	e.wantStock(t, "unverändert", e.part, e.parent, 2)
 }

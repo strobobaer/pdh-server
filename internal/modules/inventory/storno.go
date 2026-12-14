@@ -21,6 +21,10 @@ import (
 // ErrNotStornable: die Art der Buchung lässt kein Storno zu (FE-39).
 var ErrNotStornable = errors.New("Diese Buchung lässt sich nicht stornieren (Reservierungen, Verbrauch, Zählungen, Stornos und Inventuren nicht).")
 
+// ErrTransferAmbiguous: eine Umbuchung von vor dem Update (ohne Positionsnummer) mit mehreren
+// gleichen Mengen desselben Teils – welche Gegenseite dazugehört, ist nicht zu erkennen.
+var ErrTransferAmbiguous = errors.New("Diese Umbuchung enthält mehrere gleiche Mengen desselben Teils – welche Gegenbuchung dazugehört, ist nicht eindeutig. Bitte mit einer neuen Umbuchung zurückbuchen.")
+
 // ErrAlreadyStorniert: zu der Buchung gibt es schon ein Storno.
 var ErrAlreadyStorniert = errors.New("Diese Buchung wurde bereits storniert.")
 
@@ -307,20 +311,21 @@ func stocktakeDifferences(ctx context.Context, tx pgx.Tx, sessionID string) ([]*
 	return out, rows.Err()
 }
 
-// loadStornoOrigs lädt die Zeile und – bei einer Umlagerung – die zweite Seite, gesperrt.
+// loadStornoOrigs lädt die Zeile und – bei einer Umlagerung – die zweite Seite derselben
+// Position, gesperrt.
 func loadStornoOrigs(ctx context.Context, tx pgx.Tx, id string) ([]*StockMovement, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT sm.id::text, sm.part_id::text, sm.type::text, sm.qty::float8, sm.qty_before::float8, sm.qty_after::float8,
 		       COALESCE(sm.storage_node_id::text, ''), COALESCE(sm.reference, ''),
 		       COALESCE(sm.fault_id::text, ''), COALESCE(sm.ticket_id::text, ''), COALESCE(sm.maintenance_task_id::text, ''),
 		       COALESCE(sm.task_id::text, ''), COALESCE(sm.infrastructure_id::text, ''), COALESCE(sm.transfer_id::text, ''),
-		       sm.unit_price::float8
+		       sm.unit_price::float8, COALESCE(sm.transfer_pos, 0),
+		       EXISTS (SELECT 1 FROM stock_movements c WHERE c.cancels_id = sm.id)
 		  FROM stock_movements sm
-		 WHERE sm.id = $1::uuid
-		    OR (sm.transfer_id = (SELECT transfer_id FROM stock_movements WHERE id = $1::uuid)
-		        AND sm.part_id = (SELECT part_id FROM stock_movements WHERE id = $1::uuid)
-		        AND sm.qty = (SELECT qty FROM stock_movements WHERE id = $1::uuid)
-		        AND sm.type::text <> (SELECT type::text FROM stock_movements WHERE id = $1::uuid)
+		  JOIN stock_movements x ON x.id = $1::uuid
+		 WHERE sm.id = x.id
+		    OR (sm.transfer_id = x.transfer_id AND sm.part_id = x.part_id AND sm.qty = x.qty
+		        AND sm.transfer_pos IS NOT DISTINCT FROM x.transfer_pos AND sm.type::text <> x.type::text
 		        AND NOT EXISTS (SELECT 1 FROM stock_movements c WHERE c.cancels_id = sm.id))
 		 ORDER BY sm.id
 		   FOR UPDATE OF sm`, id)
@@ -328,37 +333,49 @@ func loadStornoOrigs(ctx context.Context, tx pgx.Tx, id string) ([]*StockMovemen
 		return nil, err
 	}
 	defer rows.Close()
-	var out []*StockMovement
+	var target *StockMovement
+	var targetDone bool
+	var others []*StockMovement
 	for rows.Next() {
 		m := &StockMovement{}
 		var typ string
+		var done bool
 		if err := rows.Scan(&m.ID, &m.PartID, &typ, &m.Qty, &m.QtyBefore, &m.QtyAfter, &m.StorageNodeID, &m.Reference,
-			&m.FaultID, &m.TicketID, &m.MaintenanceTaskID, &m.TaskID, &m.InfrastructureID, &m.TransferID, &m.UnitPrice); err != nil {
+			&m.FaultID, &m.TicketID, &m.MaintenanceTaskID, &m.TaskID, &m.InfrastructureID, &m.TransferID, &m.UnitPrice,
+			&m.TransferPos, &done); err != nil {
 			return nil, err
 		}
 		m.Type = MovementType(typ)
-		out = append(out, m)
+		if m.ID == id {
+			target, targetDone = m, done
+		} else {
+			others = append(others, m)
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	if len(out) == 0 {
+	if target == nil {
 		return nil, errors.New("Buchung nicht gefunden")
 	}
-	// Umlagerung: die Gegenseite desselben Teils und derselben Menge – mehrere gleiche
-	// Positionen einer Umbuchung stornieren sich der Reihe nach (die erste freie Gegenseite)
-	if len(out) > 2 {
-		first := out[0]
-		for _, m := range out {
-			if m.ID == id {
-				first = m
-			}
-		}
-		for _, m := range out {
-			if m.ID != id {
-				return []*StockMovement{first, m}, nil
+	if len(others) == 0 {
+		return []*StockMovement{target}, nil
+	}
+	// Alte Umbuchungen ohne Positionsnummer: mehrere mögliche Gegenseiten sind nur dann
+	// gleichwertig, wenn Lagerort und Preis übereinstimmen
+	if !targetDone {
+		for _, o := range others[1:] {
+			if o.StorageNodeID != others[0].StorageNodeID || !samePrice(o.UnitPrice, others[0].UnitPrice) {
+				return nil, ErrTransferAmbiguous
 			}
 		}
 	}
-	return out, nil
+	return []*StockMovement{target, others[0]}, nil
+}
+
+func samePrice(a, b *float64) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
 }
