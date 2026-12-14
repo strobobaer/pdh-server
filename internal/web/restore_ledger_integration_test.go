@@ -183,6 +183,17 @@ func TestRestoreFrozenLedger(t *testing.T) {
 	}
 }
 
+// Der Verlauf dieses Servers gewinnt: eine Zeile der Sicherung mit derselben Kennung überschreibt ihn nicht.
+func TestRestoreKeepsLocalSealEvents(t *testing.T) {
+	e := newRestoreEnv(t, 0)
+	id := e.str(`INSERT INTO ledger_seal_events (kind, message) VALUES ('restore', 'aus der Sicherung') RETURNING id::text`)
+	file := e.backup()
+	execFrozen(t, e.pool, `UPDATE ledger_seal_events SET message = 'Stand dieses Servers' WHERE id = $1::uuid`, id)
+
+	e.restore(file)
+	e.want("Stand dieses Servers", `SELECT message FROM ledger_seal_events WHERE id = $1::uuid`, id)
+}
+
 // Sicherung von vor Migration 282 (ohne Nummern, Zähleinträge, Siegel) zurückspielen.
 func TestRestoreBackupFromBeforeLedger(t *testing.T) {
 	e := newRestoreEnv(t, 281)
