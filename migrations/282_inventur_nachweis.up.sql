@@ -932,6 +932,38 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+-- Was Protokoll und Nachtrag aus den Stammdaten drucken (Pfade, Teile, Namen), mit dem Stand des
+-- Abschlusses. Es liegt im Ereignis, ist damit mitversiegelt, und ein später erzeugtes Dokument
+-- sieht aus wie ein gleich erzeugtes.
+CREATE OR REPLACE FUNCTION pdh_inventory_snapshot(sid uuid) RETURNS jsonb AS $$
+    WITH RECURSIVE up AS (
+        SELECT n.id AS leaf, n.parent_id, ARRAY[n.name::text] AS path, 1 AS depth
+          FROM storage_nodes n
+         WHERE n.id IN (SELECT i.storage_node_id FROM inventory_session_items i WHERE i.session_id = sid
+                        UNION SELECT unnest(ARRAY[s.from_node_id, s.to_node_id, s.root_node_id])
+                                FROM inventory_sessions s WHERE s.id = sid)
+        UNION ALL
+        SELECT up.leaf, n.parent_id, n.name::text || up.path, up.depth + 1
+          FROM up JOIN storage_nodes n ON n.id = up.parent_id WHERE up.depth < 50
+    ), paths AS (
+        SELECT DISTINCT ON (leaf) leaf, path FROM up ORDER BY leaf, depth DESC
+    )
+    SELECT jsonb_build_object(
+        'nodes', (SELECT COALESCE(jsonb_object_agg(leaf, to_jsonb(path)), '{}'::jsonb) FROM paths),
+        'parts', (SELECT COALESCE(jsonb_object_agg(p.id, jsonb_build_array(
+                          COALESCE(p.part_number, ''), COALESCE(p.name, ''), COALESCE(p.unit, ''))), '{}'::jsonb)
+                    FROM spare_parts p
+                   WHERE p.id IN (SELECT i.part_id FROM inventory_session_items i WHERE i.session_id = sid)),
+        'users', (SELECT COALESCE(jsonb_object_agg(u.id,
+                          COALESCE(NULLIF(btrim(concat_ws(' ', u.first_name, u.last_name)), ''), u.username, '')), '{}'::jsonb)
+                    FROM users u
+                   WHERE u.id IN (SELECT unnest(ARRAY[s.created_by, s.booked_by, s.cancelled_by, s.reversed_by])
+                                    FROM inventory_sessions s WHERE s.id = sid
+                                  UNION SELECT e.counted_by FROM inventory_count_entries e WHERE e.session_id = sid
+                                  UNION SELECT c.user_id FROM inventory_confirmations c WHERE c.session_id = sid
+                                  UNION SELECT v.user_id FROM inventory_session_events v WHERE v.session_id = sid)))
+$$ LANGUAGE sql STABLE;
+
 -- Verlauf: Anlegen und Statuswechsel schreibt die Datenbank selbst (Go schreibt nur die übrigen
 -- Ereignisse: gezählt, Teil ergänzt, bestätigt, Protokoll erzeugt)
 CREATE OR REPLACE FUNCTION pdh_inventory_session_events() RETURNS trigger AS $$
@@ -941,14 +973,17 @@ BEGIN
         VALUES (NEW.id, 'created', NEW.created_by, NEW.created_at, jsonb_build_object('number', NEW.number));
     ELSIF NEW.status IS DISTINCT FROM OLD.status THEN
         IF NEW.status::text = 'booked' THEN
-            INSERT INTO inventory_session_events (session_id, kind, user_id, created_at)
-            VALUES (NEW.id, 'booked', NEW.booked_by, COALESCE(NEW.booked_at, now()));
+            INSERT INTO inventory_session_events (session_id, kind, user_id, created_at, details)
+            VALUES (NEW.id, 'booked', NEW.booked_by, COALESCE(NEW.booked_at, now()),
+                    jsonb_build_object('snapshot', pdh_inventory_snapshot(NEW.id)));
         ELSIF NEW.status::text = 'cancelled' THEN
-            INSERT INTO inventory_session_events (session_id, kind, user_id, created_at, reason)
-            VALUES (NEW.id, 'cancelled', NEW.cancelled_by, COALESCE(NEW.cancelled_at, now()), NEW.cancel_reason);
+            INSERT INTO inventory_session_events (session_id, kind, user_id, created_at, reason, details)
+            VALUES (NEW.id, 'cancelled', NEW.cancelled_by, COALESCE(NEW.cancelled_at, now()), NEW.cancel_reason,
+                    jsonb_build_object('snapshot', pdh_inventory_snapshot(NEW.id)));
         ELSIF NEW.status::text = 'reversed' THEN
-            INSERT INTO inventory_session_events (session_id, kind, user_id, created_at, reason)
-            VALUES (NEW.id, 'reversed', NEW.reversed_by, COALESCE(NEW.reversed_at, now()), NEW.reversed_reason);
+            INSERT INTO inventory_session_events (session_id, kind, user_id, created_at, reason, details)
+            VALUES (NEW.id, 'reversed', NEW.reversed_by, COALESCE(NEW.reversed_at, now()), NEW.reversed_reason,
+                    jsonb_build_object('snapshot', pdh_inventory_snapshot(NEW.id)));
         END IF;
     END IF;
     RETURN NULL;

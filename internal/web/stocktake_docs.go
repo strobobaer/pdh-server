@@ -43,6 +43,58 @@ type stDocMeta struct {
 	Undoer  string
 }
 
+// stSnapshot: die Stammdaten zum Abschluss (pdh_inventory_snapshot). Ohne Stand – offene
+// Inventuren und solche von vor der Festschreibung – gelten die heutigen.
+type stSnapshot struct {
+	Nodes map[string][]string `json:"nodes"` // Lagerort -> Pfad
+	Parts map[string][]string `json:"parts"` // Teil -> Nummer, Name, Einheit
+	Users map[string]string   `json:"users"`
+}
+
+// loadStocktakeSnapshot: der Stand aus dem jüngsten Ereignis dieser Arten.
+func loadStocktakeSnapshot(ctx context.Context, tx pgx.Tx, sessionID string, kinds ...string) (stSnapshot, error) {
+	var out stSnapshot
+	var raw []byte
+	err := tx.QueryRow(ctx, `SELECT details -> 'snapshot' FROM inventory_session_events
+		WHERE session_id = $1::uuid AND kind = ANY($2) AND details ? 'snapshot' ORDER BY created_at DESC, id DESC LIMIT 1`,
+		sessionID, kinds).Scan(&raw)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return out, nil
+	}
+	if err != nil {
+		return out, err
+	}
+	return out, json.Unmarshal(raw, &out)
+}
+
+func (s stSnapshot) user(id, live string) string {
+	if n, ok := s.Users[id]; ok {
+		return n
+	}
+	return live
+}
+
+func (s stSnapshot) path(node string, live []string) []string {
+	if p, ok := s.Nodes[node]; ok && len(p) > 0 {
+		return p
+	}
+	return live
+}
+
+// name: Name des Lagerorts selbst (letzter Teil des Pfads).
+func (s stSnapshot) name(node, live string) string {
+	if p, ok := s.Nodes[node]; ok && len(p) > 0 {
+		return p[len(p)-1]
+	}
+	return live
+}
+
+func (s stSnapshot) part(id string, number, name, unit *string) {
+	if p, ok := s.Parts[id]; ok && len(p) == 3 {
+		*number, *name, *unit = p[0], p[1], p[2]
+	}
+}
+
 const stPathCTE = `WITH RECURSIVE p AS (
 	SELECT id, ARRAY[name::text] AS path, 1 AS depth FROM storage_nodes WHERE parent_id IS NULL
 	UNION ALL
@@ -83,13 +135,15 @@ func (h *Handler) loadStocktakeDocument(ctx context.Context, tx pgx.Tx, sessionI
 	var createdAt time.Time
 	var bookedAt, cancelledAt, reversedAt *time.Time
 	var bookedBy, cancelledBy, bookedID, cancelledID, reversedID, cancelReason, reversedReason string
+	var fromID, toID, rootID string
 	err := tx.QueryRow(ctx, stPathCTE+`
 		SELECT s.status::text, COALESCE(s.number, ''), COALESCE(s.fiscal_year, ''), COALESCE(f.name, ''), COALESCE(t.name, ''),
 		       r.path, s.created_at, `+stUser("cu")+`, s.created_by::text,
 		       s.booked_at, `+stUser("bu")+`, COALESCE(s.booked_by::text, ''),
 		       s.cancelled_at, `+stUser("au")+`, COALESCE(s.cancelled_by::text, ''), COALESCE(s.cancel_reason, ''),
 		       s.reversed_at, `+stUser("ru")+`, COALESCE(s.reversed_by::text, ''), COALESCE(s.reversed_reason, ''),
-		       EXISTS (SELECT 1 FROM inventory_session_events e WHERE e.session_id = s.id AND e.kind IN ('booked', 'cancelled') AND e.details ? 'legacy')
+		       EXISTS (SELECT 1 FROM inventory_session_events e WHERE e.session_id = s.id AND e.kind IN ('booked', 'cancelled') AND e.details ? 'legacy'),
+		       COALESCE(s.from_node_id::text, ''), COALESCE(s.to_node_id::text, ''), COALESCE(s.root_node_id::text, '')
 		  FROM inventory_sessions s
 		  LEFT JOIN storage_nodes f ON f.id = s.from_node_id
 		  LEFT JOIN storage_nodes t ON t.id = s.to_node_id
@@ -101,10 +155,17 @@ func (h *Handler) loadStocktakeDocument(ctx context.Context, tx pgx.Tx, sessionI
 		 WHERE s.id = $1::uuid`, sessionID).Scan(
 		&d.Status, &d.Number, &d.FiscalYear, &from, &to, &root, &createdAt, &d.CreatedBy, &meta.Creator,
 		&bookedAt, &bookedBy, &bookedID, &cancelledAt, &cancelledBy, &cancelledID, &cancelReason,
-		&reversedAt, &d.ReversedBy, &reversedID, &reversedReason, &meta.Legacy)
+		&reversedAt, &d.ReversedBy, &reversedID, &reversedReason, &meta.Legacy, &fromID, &toID, &rootID)
 	if err != nil {
 		return nil, meta, err
 	}
+	snap, err := loadStocktakeSnapshot(ctx, tx, sessionID, "booked", "cancelled")
+	if err != nil {
+		return nil, meta, err
+	}
+	from, to, root = snap.name(fromID, from), snap.name(toID, to), snap.path(rootID, root)
+	d.CreatedBy, d.ReversedBy = snap.user(meta.Creator, d.CreatedBy), snap.user(reversedID, d.ReversedBy)
+	bookedBy, cancelledBy = snap.user(bookedID, bookedBy), snap.user(cancelledID, cancelledBy)
 	d.CreatedAt = createdAt.UTC()
 	switch {
 	case len(root) > 0:
@@ -122,7 +183,7 @@ func (h *Handler) loadStocktakeDocument(ctx context.Context, tx pgx.Tx, sessionI
 	}
 	d.ReversedAt, d.ReversedReason, meta.Undoer = utcPtr(reversedAt), reversedReason, reversedID
 
-	if err := stLoadRows(ctx, tx, sessionID, d); err != nil {
+	if err := stLoadRows(ctx, tx, sessionID, snap, d); err != nil {
 		return nil, meta, err
 	}
 	counters, err := inventory.StocktakeCountersTx(ctx, tx, sessionID)
@@ -130,17 +191,18 @@ func (h *Handler) loadStocktakeDocument(ctx context.Context, tx pgx.Tx, sessionI
 		return nil, meta, err
 	}
 	for _, c := range counters {
-		d.Counters = append(d.Counters, stDocCounter{Name: c.Name, Confirmed: c.Confirmed, ConfirmedAt: utcPtr(c.ConfirmedAt)})
+		d.Counters = append(d.Counters, stDocCounter{Name: snap.user(c.UserID, c.Name), Confirmed: c.Confirmed, ConfirmedAt: utcPtr(c.ConfirmedAt)})
 	}
 	if err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT text_version FROM inventory_confirmations WHERE session_id = $1::uuid ORDER BY confirmed_at DESC, id DESC LIMIT 1), '')`,
 		sessionID).Scan(&d.ConfirmVersion); err != nil {
 		return nil, meta, err
 	}
 	var details []byte
-	err = tx.QueryRow(ctx, `SELECT COALESCE(e.reason, ''), e.details, `+stUser("u")+`
+	var exceptionID string
+	err = tx.QueryRow(ctx, `SELECT COALESCE(e.reason, ''), e.details, COALESCE(e.user_id::text, ''), `+stUser("u")+`
 		  FROM inventory_session_events e LEFT JOIN users u ON u.id = e.user_id
 		 WHERE e.session_id = $1::uuid AND e.kind = 'booked_unconfirmed' ORDER BY e.created_at DESC, e.id DESC LIMIT 1`, sessionID).
-		Scan(&d.ExceptionReason, &details, &d.ExceptionBy)
+		Scan(&d.ExceptionReason, &details, &exceptionID, &d.ExceptionBy)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 	case err != nil:
@@ -153,19 +215,21 @@ func (h *Handler) loadStocktakeDocument(ctx context.Context, tx pgx.Tx, sessionI
 			return nil, meta, err
 		}
 		d.ExceptionMissing = x.Names
+		d.ExceptionBy = snap.user(exceptionID, d.ExceptionBy)
 	}
 	return d, meta, nil
 }
 
 // stLoadRows: Zeilen der Zählliste mit allen Zähleinträgen, in Baumreihenfolge.
-func stLoadRows(ctx context.Context, tx pgx.Tx, sessionID string, d *stDocument) error {
+func stLoadRows(ctx context.Context, tx pgx.Tx, sessionID string, snap stSnapshot, d *stDocument) error {
 	rows, err := tx.Query(ctx, stPathCTE+`
 		SELECT i.id::text, p.path, COALESCE(sp.part_number, ''), COALESCE(sp.name, ''), COALESCE(sp.unit, ''), sp.id IS NOT NULL,
 		       i.expected_qty::float8, i.counted_qty::float8,
 		       CASE WHEN s.status::text = 'open' THEN CASE WHEN sp.price > 0 THEN sp.price END ELSE i.unit_price END::float8,
 		       s.status::text = 'open' OR i.price_source IS NOT NULL,
 		       CASE WHEN s.status::text = 'open' THEN COALESCE((SELECT sum(r.qty) FROM spare_part_reservations r
-		                 WHERE r.part_id = i.part_id AND r.storage_node_id = i.storage_node_id), 0) ELSE 0 END::float8
+		                 WHERE r.part_id = i.part_id AND r.storage_node_id = i.storage_node_id), 0) ELSE 0 END::float8,
+		       COALESCE(i.part_id::text, ''), i.storage_node_id::text
 		  FROM inventory_session_items i
 		  JOIN inventory_sessions s ON s.id = i.session_id
 		  JOIN p ON p.id = i.storage_node_id
@@ -184,10 +248,13 @@ func stLoadRows(ctx context.Context, tx pgx.Tx, sessionID string, d *stDocument)
 	for rows.Next() {
 		x := &item{}
 		r := &x.row
-		if err := rows.Scan(&x.id, &x.path, &r.Number, &r.Name, &r.Unit, &r.HasPart, &r.Expected, &r.Counted, &r.Price, &r.PriceKnown, &r.Reserved); err != nil {
+		var partID, nodeID string
+		if err := rows.Scan(&x.id, &x.path, &r.Number, &r.Name, &r.Unit, &r.HasPart, &r.Expected, &r.Counted, &r.Price, &r.PriceKnown, &r.Reserved, &partID, &nodeID); err != nil {
 			rows.Close()
 			return err
 		}
+		snap.part(partID, &r.Number, &r.Name, &r.Unit)
+		x.path = snap.path(nodeID, x.path)
 		r.Path = strings.Join(x.path, " › ")
 		items, byID[x.id] = append(items, x), x
 	}
@@ -196,7 +263,7 @@ func stLoadRows(ctx context.Context, tx pgx.Tx, sessionID string, d *stDocument)
 		return err
 	}
 	entries, err := tx.Query(ctx, `SELECT e.item_id::text, e.counted_qty::float8, `+stUser("u")+`, e.counted_at, e.source = 'legacy',
-		       e.counted_by IS NULL
+		       e.counted_by IS NULL, COALESCE(e.counted_by::text, '')
 		  FROM inventory_count_entries e LEFT JOIN users u ON u.id = e.counted_by
 		 WHERE e.session_id = $1::uuid ORDER BY e.counted_at, e.id`, sessionID)
 	if err != nil {
@@ -204,12 +271,13 @@ func stLoadRows(ctx context.Context, tx pgx.Tx, sessionID string, d *stDocument)
 	}
 	defer entries.Close()
 	for entries.Next() {
-		var id string
+		var id, userID string
 		var e stDocEntry
 		var unnamed bool
-		if err := entries.Scan(&id, &e.Qty, &e.By, &e.At, &e.Legacy, &unnamed); err != nil {
+		if err := entries.Scan(&id, &e.Qty, &e.By, &e.At, &e.Legacy, &unnamed, &userID); err != nil {
 			return err
 		}
+		e.By = snap.user(userID, e.By)
 		e.At = e.At.UTC()
 		d.Unnamed = d.Unnamed || e.Legacy || unnamed
 		if x := byID[id]; x != nil {
@@ -232,10 +300,11 @@ func stLoadRows(ctx context.Context, tx pgx.Tx, sessionID string, d *stDocument)
 }
 
 // stLoadStorno: die Gegenbuchungen eines Stornos.
-func stLoadStorno(ctx context.Context, tx pgx.Tx, sessionID string, d *stDocument) error {
+func stLoadStorno(ctx context.Context, tx pgx.Tx, sessionID string, snap stSnapshot, d *stDocument) error {
 	rows, err := tx.Query(ctx, stPathCTE+`
 		SELECT p.path, COALESCE(sp.part_number, ''), COALESCE(sp.name, ''), COALESCE(sp.unit, ''),
-		       (m.qty_after - m.qty_before)::float8, m.unit_price::float8, m.value_delta::float8
+		       (m.qty_after - m.qty_before)::float8, m.unit_price::float8, m.value_delta::float8,
+		       COALESCE(m.part_id::text, ''), m.storage_node_id::text
 		  FROM stock_movements m
 		  JOIN p ON p.id = m.storage_node_id
 		  LEFT JOIN spare_parts sp ON sp.id = m.part_id
@@ -252,9 +321,12 @@ func stLoadStorno(ctx context.Context, tx pgx.Tx, sessionID string, d *stDocumen
 	var lines []line
 	for rows.Next() {
 		var l line
-		if err := rows.Scan(&l.path, &l.s.Number, &l.s.Name, &l.s.Unit, &l.s.Qty, &l.s.Price, &l.s.Value); err != nil {
+		var partID, nodeID string
+		if err := rows.Scan(&l.path, &l.s.Number, &l.s.Name, &l.s.Unit, &l.s.Qty, &l.s.Price, &l.s.Value, &partID, &nodeID); err != nil {
 			return err
 		}
+		snap.part(partID, &l.s.Number, &l.s.Name, &l.s.Unit)
+		l.path = snap.path(nodeID, l.path)
 		l.s.Path = strings.Join(l.path, " › ")
 		lines = append(lines, l)
 	}
@@ -279,6 +351,20 @@ func (h *Handler) stocktakeHeader(ctx context.Context, d *stDocument) {
 }
 
 // ── Ablegen ──────────────────────────────────────────────────
+
+// loadStocktakeReversal: die Daten des Storno-Nachtrags – Stammdaten mit dem Stand des Stornos.
+func (h *Handler) loadStocktakeReversal(ctx context.Context, tx pgx.Tx, sessionID string) (*stDocument, stDocMeta, error) {
+	d, meta, err := h.loadStocktakeDocument(ctx, tx, sessionID)
+	if err != nil {
+		return nil, meta, err
+	}
+	snap, err := loadStocktakeSnapshot(ctx, tx, sessionID, "reversed")
+	if err != nil {
+		return nil, meta, err
+	}
+	d.ReversedBy = snap.user(meta.Undoer, d.ReversedBy)
+	return d, meta, stLoadStorno(ctx, tx, sessionID, snap, d)
+}
 
 // storeStocktakeDocument erzeugt Protokoll oder Storno-Nachtrag und legt den Anhang samt Prüfsumme
 // in tx an (stocktakeProtocolMaker). Geändert oder gelöscht werden kann er danach nicht mehr.
@@ -305,9 +391,10 @@ func (h *Handler) storeStocktakeDocument(ctx context.Context, tx pgx.Tx, session
 		if d.ReversedAt == nil {
 			return errors.New("die Inventur ist nicht storniert")
 		}
-		if err := stLoadStorno(ctx, tx, sessionID, d); err != nil {
+		if d, meta, err = h.loadStocktakeReversal(ctx, tx, sessionID); err != nil {
 			return err
 		}
+		h.stocktakeHeader(ctx, d)
 		var file, sum string
 		err = tx.QueryRow(ctx, `SELECT filename, COALESCE(sha256, '') FROM attachments
 			WHERE ref_type = $1 AND ref_id = $2::uuid AND doc_kind = $3`, refStocktake, sessionID, stocktakeDocProtocol).Scan(&file, &sum)
