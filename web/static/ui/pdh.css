@@ -971,6 +971,13 @@ tr.lb-ghead .lb-sum{float:right;font-variant-numeric:tabular-nums}
 .st{--st-pad:var(--sp-6)} /* Innenabstand von .main: feste Leisten bis an den Rand */
 .st .mb-go{bottom:calc(-1*var(--st-pad));z-index:2}
 .mb[inert],.st>[inert]>*{opacity:.6} /* es wird gebucht oder abgebrochen; .st>: ohne Antwort, nur die Meldung bleibt bedienbar (feste Leisten bleiben deckend) */
+.st-hist summary,.st-events summary{cursor:pointer;color:var(--accent);font-size:var(--fs-sm)}
+.st-hist ul,.st-events ul{margin:var(--sp-1) 0 0;padding-left:var(--sp-4);font-size:var(--fs-sm);overflow-wrap:anywhere}
+.st-events small{color:var(--muted)}
+.st-head .st-sub{font-weight:400}
+.st-sumgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:var(--sp-3);align-items:start}
+.st-sumgrid h2,.la-h{font-size:var(--fs-md);margin:0 0 var(--sp-2)}
+.la-list{margin:0;padding-left:var(--sp-4);font-size:var(--fs-md)}
 .st-title{font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center}
 .st-list-page{display:flex;flex-direction:column;gap:var(--sp-3);max-width:1400px;min-width:0}
 .st-sub{display:block;color:var(--muted);font-size:var(--fs-xs);white-space:normal}

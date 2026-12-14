@@ -187,6 +187,8 @@ type BaseData struct {
 	StocktakeReadOnly bool
 	// StornoField: die Seite Lagerbewegungen zeigt das Formular „Stornieren“ (Taste im Menüband)
 	StornoField bool
+	// AuditAll: inventory.audit überall – nur dann steht „Lagerbuch prüfen“ im Menü
+	AuditAll bool
 	// Hinweis auf die Seitenvorlage, nur für system.ui_defaults (page_templates.go)
 	TemplateTip string
 	// Fußzeile des neuen Rahmens: angemeldet / aktive Benutzer (presence.go)
@@ -731,6 +733,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/inventory/scan", h.InventoryScanPage)
 	r.Post("/inventory/movements/{id}/storno", h.StockStornoWeb) // Storno einer Lagerbuchung (stock_storno.go)
 	r.Get("/inventory/movements", h.InventoryMovementsPage) // Lagerbewegungen (stock_movements_list.go)
+	r.Get("/inventory/stock-at", h.StockAtPage)             // Inventar zum Stichtag (stock_audit.go)
+	r.Get("/inventory/ledger-audit", h.LedgerAuditPage)     // Lagerbuch prüfen (stock_audit.go)
 	// Messmittel und Kalibrierung (gauges.go, gauges_detail.go; Rechte je Route in perm_gate.go)
 	r.Get("/gauges", h.GaugesPage)
 	r.Get("/gauges/new", h.GaugeNewPage)
@@ -1979,6 +1983,7 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		b.FeedRowsOwn, b.RibbonText, b.StartLeitstand = own.FeedRows, own.RibbonText, own.Start == startPageLeitstand
 	}
 	b.navCan = func(perm string) bool { return h.rbac.HasPermissionForUser(u.ID, string(u.Role), perm) } // Navigation: Einträge ohne Recht fehlen
+	b.AuditAll = b.navCan("inventory.audit") && h.stockPermAll(r, "inventory.audit")
 	// Eintrag „Core-Einstellungen“ (nav.go): mindestens ein Abschnitt nach Einzelrecht
 	b.coreSec = h.coreSectionsFor(r, &b)
 	b.CanCoreSettings = coreSectionsAny(b.coreSec)

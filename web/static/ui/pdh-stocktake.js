@@ -188,7 +188,8 @@
     all('tbody.st-group', t.content).forEach(function (ng) {
       var g = all('tbody.st-group').filter(function (x) { return x.dataset.node === ng.dataset.node; })[0];
       if (!g) return;
-      var prev = g.querySelector('tr.st-head');
+      var prev = g.querySelector('tr.st-head'), head = ng.querySelector('tr.st-head');
+      if (prev && head) prev.innerHTML = head.innerHTML; // Summen des Lagerorts
       all('tr.st-row', ng).forEach(function (n) {
         var o = byID[n.dataset.id], x = o ? stateOf(o) : null;
         if (o && o.dataset.part === n.dataset.part) {
@@ -196,6 +197,10 @@
           o.dataset.ist = n.dataset.ist;
           o.querySelector('.st-meta').textContent = meta;
           o.querySelector('.st-res').textContent = n.querySelector('.st-res').textContent;
+          [ '.st-value', '.st-hist' ].forEach(function (s) { // Wert und Verlauf der Zeile
+            var a = o.querySelector(s), b = n.querySelector(s);
+            if (a && b) { if (a.open) b.open = true; a.replaceWith(b); } else if (b) o.querySelector('.st-part').appendChild(b);
+          });
           if (!open) { inp(o).value = inp(n).value; delete o.dataset.note; } // auch „4.25“ → „4,25“
           else if (seen && parse(n.dataset.ist) !== parse(o.dataset.seen)) o.dataset.note = fill(T('Hier steht inzwischen %s (%s). „Speichern“ ersetzt das durch deine Eingabe.'), n.dataset.ist, meta);
           if (!open || seen) o.dataset.seen = n.dataset.ist;

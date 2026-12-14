@@ -22,6 +22,7 @@
       {{if .Proof.Open}}<a class="btn btn-small" href="/inventory/stocktake/{{.ID}}/protocol" target="_blank" rel="noopener"><i class="ti ti-file-text" aria-hidden="true"></i> {{t "Protokoll ansehen (Entwurf)"}}</a>{{end}}
       {{if .Proof.Make}}<a class="btn btn-small" href="/inventory/stocktake/{{.ID}}/protocol" target="_blank" rel="noopener"><i class="ti ti-file-text" aria-hidden="true"></i> {{t "Protokoll ansehen"}}</a>{{end}}
     </div>
+    {{if .Unsigned}}<p class="mb-hint st-flag"><i class="ti ti-signature" aria-hidden="true"></i> {{t "Unterschrift fehlt"}} – {{t "Protokoll drucken, unterschreiben lassen und als Scan hochladen."}}</p>{{end}}
     {{with .Proof.Docs}}<ul class="st-docs">{{range .}}<li><a href="{{.URL}}" target="_blank" rel="noopener">{{.Label}}</a> <small>{{.Name}} · {{.When}}</small>{{with .Note}} <small class="st-copynote">{{.}}</small>{{end}}</li>{{end}}</ul>{{end}}
     {{if .Proof.Late}}<form method="post" action="/inventory/stocktake/{{.ID}}/protocol" class="st-upload">
       <p class="mb-hint">{{t "Diese Inventur ist älter als die Festschreibung. Ein Protokoll lässt sich nachträglich erstellen; Wert und Bestätigung sind dann unbekannt."}}</p>
@@ -57,6 +58,7 @@
     </form></details>{{end}}
 
   <section class="mb-sec" aria-label="{{t "Zählliste"}}">
+    {{with .View.Value}}<p class="mb-hint" id="st-total">{{t "Werte dieser Inventur"}}: {{.}}</p>{{end}}
     <table class="st-tbl" id="st-list">
       <thead><tr><th>{{t "Teil"}}</th><th class="mb-num">{{t "Soll"}}</th><th class="mb-num">{{t "Ist"}}</th><th class="mb-num">{{t "Differenz"}}</th><th><span class="sr-only">{{t "Hinweis"}}</span></th></tr></thead>
       {{template "st-list" .View}}
@@ -72,5 +74,6 @@
     <button type="button" class="btn" id="st-book" data-st="book"{{if not .Book.OK}} aria-disabled="true" title="{{.Book.Why}}"{{end}}><i class="ti ti-check" aria-hidden="true"></i> {{t "Buchen"}}</button>
     <button type="button" class="btn" id="st-cancel" data-st="cancel"{{if not .Cancel.OK}} aria-disabled="true" title="{{.Cancel.Why}}"{{end}}><i class="ti ti-x" aria-hidden="true"></i> {{t "Abbrechen"}}</button>
   </div>{{end}}
+  {{with .History}}<details class="st-events"><summary>{{t "Verlauf der Inventur"}}</summary><ul>{{range .}}<li>{{.At}} · {{.What}}{{with .Who}} · {{.}}{{end}}{{with .Note}} <small>{{.}}</small>{{end}}</li>{{end}}</ul></details>{{end}}
 </div>
 {{end}}

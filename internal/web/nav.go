@@ -85,6 +85,8 @@ var navDefs = []navDef{
 	{navItem{"inventory-stocktake", "/inventory/stocktake", "ti-list-check", "Inventur", "inventory-stocktake", false}, "material", func(b *BaseData) bool { return !b.IsSystemUser && needs("inventory.book", "inventory.audit")(b) }}, // nicht am Terminal
 	{navItem{"bm", "/bm", "ti-hand-grab", "Betriebsmittelausgabe", "bm", false}, "material", needs("bm.issue", "bm.order", "bm.approve", "bm.admin")},
 	{navItem{"inventory-movements", "/inventory/movements", "ti-arrows-exchange", "Lagerbewegungen", "inventory-movements", false}, "material", needs("inventory.view")},
+	{navItem{"inventory-stock-at", "/inventory/stock-at", "ti-calendar-stats", "Inventar zum Stichtag", "inventory-stock-at", false}, "material", func(b *BaseData) bool { return !b.IsSystemUser && needs("inventory.audit")(b) }},
+	{navItem{"inventory-ledger-audit", "/inventory/ledger-audit", "ti-shield-check", "Lagerbuch prüfen", "inventory-ledger-audit", false}, "material", func(b *BaseData) bool { return !b.IsSystemUser && b.AuditAll }},
 	{navItem{"gauges", "/gauges", "ti-ruler-measure", "Messmittel", "gauges", false}, "material", needs(permGaugesView)},
 	{navItem{"lab", "/lab", "ti-flask", "Prüfaufträge", "lab", false}, "material", needs(permLabView)},
 	{navItem{"lab-plans", "/lab/plans", "ti-clipboard-list", "Prüfpläne", "lab-plans", false}, "material", needs(permLabView)},

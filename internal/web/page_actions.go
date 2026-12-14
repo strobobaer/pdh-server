@@ -150,6 +150,11 @@ func pageActionsByPage(b *BaseData) pageActs {
 				{Key: "book-moves", Label: l("Lagerbewegungen"), Icon: "ti-history", Href: "/inventory/movements"}}})
 		}
 		return a
+	case "inventory-stock-at": // Inventar zum Stichtag (stock_audit.go)
+		return pageActs{Band: []ribbonGroup{listBandGroup(b, listURL("/inventory/stock-at", b.reqQuery, map[string]string{"export": "csv"}))}}
+	case "inventory-ledger-audit": // Lagerbuch prüfen (stock_audit.go)
+		check := ribbonItem{Key: "la-check", Label: tr(b.Lang, "Jetzt prüfen"), Icon: "ti-shield-check", Href: "/inventory/ledger-audit?pruefen=1", Primary: true}
+		return pageActs{Band: []ribbonGroup{{Label: tr(b.Lang, "Aktion"), Items: []ribbonItem{check}}}, Start: []ribbonItem{check}}
 	case "inventory-stocktake": // Inventur (stock_stocktake.go): Vorlage Aktion
 		return stocktakeActs(b)
 	case "inventory-movements": // Lagerbewegungen (stock_movements_list.go): Baustein Liste

@@ -45,12 +45,16 @@ type stocktakeRow struct {
 	Diff, DiffClass                   string // ok | warn (mehr) | err (weniger)
 	Meta                              string // gezählt von … am …
 	NoPart                            bool   // Menge ohne Teil: so lässt sich nicht buchen
+	Hidden                            bool   // Teil einer anderen Abteilung: kein Preis
+	Value                             string // Preis, Wert, Differenz (stocktake_history.go)
+	History                           []stocktakeEntry
 }
 
 // stocktakeGroup: die Zeilen eines Lagerorts.
 type stocktakeGroup struct {
 	Node, Path string
 	Rows       []stocktakeRow
+	Sum        string // Werte des Lagerorts
 }
 
 // stocktakeView: die Zählliste (Vorlage „st-list“).
@@ -59,7 +63,8 @@ type stocktakeView struct {
 	Open           bool
 	Groups         []stocktakeGroup
 	Counted, Total int
-	Diffs          int // Zeilen, die beim Buchen eine Korrektur ergeben
+	Diffs          int    // Zeilen, die beim Buchen eine Korrektur ergeben
+	Value          string // Werte der ganzen Inventur
 }
 
 func (v stocktakeView) Language() string { return v.Lang }
@@ -98,6 +103,8 @@ type StocktakePageData struct {
 	CanMovements   bool
 	Message, Error string
 	Proof          stocktakeProofData // Unterlagen (stocktake_docs.go)
+	History        []stocktakeEvent   // Verlauf der Inventur
+	Unsigned       bool               // abgeschlossen, aber kein unterschriebener Scan
 }
 
 // stocktakeNoPlace: neutral – ein fremder Ort klingt wie ein fehlender.
@@ -507,6 +514,9 @@ func (h *Handler) stocktakeDetails(r *http.Request, d *stocktakeLoaded) error {
 	}
 	// Eingabefelder nur, wenn die Person zählen darf (Einsicht: nur lesen)
 	d.View = buildStocktakeView(lang, d.open() && d.Band.Count.OK, d.Items, paths, info, d.People)
+	if err := h.stocktakeValues(ctx, d.Session.ID, d.Session.Status, &d.View); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -530,7 +540,7 @@ func buildStocktakeView(lang string, open bool, items []*inventory.StocktakeItem
 		if it.PartID != nil {
 			row.Part, row.Unit, row.EAN = *it.PartID, info[*it.PartID][0], info[*it.PartID][1]
 			if it.PartHidden {
-				row.EAN = ""
+				row.EAN, row.Hidden = "", true
 			}
 		}
 		if it.ReservedQty > 0 { // nur an offenen Inventuren
@@ -642,6 +652,16 @@ func (h *Handler) StocktakePage(w http.ResponseWriter, r *http.Request) {
 		}
 		code, _ := h.InventoryStocktakeReverseAllowed(r, nodes)
 		d.CanReverse = code == 0
+	}
+	if d.History, err = h.stocktakeHistory(r.Context(), d.Lang, id); err != nil {
+		componentLog("lager").Error().Err(err).Str("inventur", id).Msg("verlauf der inventur laden")
+	}
+	if status == inventory.StocktakeBooked || status == inventory.StocktakeReversed {
+		if signed, err := h.stocktakeSigned(r.Context(), id); err != nil {
+			componentLog("lager").Error().Err(err).Str("inventur", id).Msg("scan der inventur prüfen")
+		} else {
+			d.Unsigned = !signed
+		}
 	}
 	if d.Proof, err = h.stocktakeProof(r, id, s.open()); err != nil {
 		componentLog("lager").Error().Err(err).Str("inventur", id).Msg("unterlagen der inventur laden")
