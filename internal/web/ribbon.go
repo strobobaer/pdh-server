@@ -73,7 +73,9 @@ var ribbonActions = []string{"create", "toggle-right", "toggle-narrow", "fullscr
 	// Cockpit der Core-Einstellungen (cockpit.go): Raster bearbeiten, Firmenvorgabe
 	"grid-edit", "cockpit-standard",
 	// Standardtasten (ribbon_std.go, pdh-std.js)
-	"std-new", "std-save", "std-copy", "std-paste", "std-bulk", "std-cancel", "std-cut", "std-mark"}
+	"std-new", "std-save", "std-copy", "std-paste", "std-bulk", "std-cancel", "std-cut", "std-mark",
+	// Messstellen (plant_tree.go): Knopf der ausgewählten Zeile drücken
+	"meter-row"}
 
 // navKeyForPage: Menüeintrag der Seite (für „Als Favorit anheften“).
 func navKeyForPage(page string) string {

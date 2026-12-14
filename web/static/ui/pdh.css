@@ -1267,3 +1267,6 @@ html:not(.show-cats) .rmeta .rm-chip{display:none !important}
 #parts-table th:first-child{min-width:220px}
 /* Lagerbewegungen: der Storno-Vermerk bricht nicht Wort für Wort um */
 .lb-table small.st-flag{min-width:200px;white-space:normal}
+/* Tabellen mit eigenem Rollbalken: ohne Bezugspunkt ragen die unsichtbaren Beschriftungen
+   (.sr-only) aus dem Rollbereich und machen die ganze Seite breiter (Messstellen bei 1024 px) */
+.em-scroll,.et-scroll{position:relative}
