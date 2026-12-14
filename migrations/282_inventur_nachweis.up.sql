@@ -799,15 +799,18 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
--- Versiegelter Ortstag: nichts mehr einfügen, was in einen schon versiegelten Tag fiele.
--- Spalte mit dem Zeitpunkt als Argument (TG_ARGV[0]); das Ur-Siegel (kind 'base') zählt nicht.
+-- Versiegelter Ortstag: nichts mehr einfügen, was in einen schon versiegelten Tag oder in den
+-- Zeitraum des Ur-Siegels fiele. Spalte mit dem Zeitpunkt als Argument (TG_ARGV[0]).
+-- Jeder Schreiber hält die Siegelsperre (ledger.LockName) bis zum Ende seiner Transaktion
+-- geteilt: Der Siegellauf (exklusiv) wartet so auf offene Buchungen und rechnet sie mit.
 CREATE OR REPLACE FUNCTION pdh_frozen_sealed_day() RETURNS trigger AS $$
 DECLARE ts timestamptz; d date;
 BEGIN
     ts := (to_jsonb(NEW) ->> TG_ARGV[0])::timestamptz;
     IF ts IS NULL THEN RETURN NEW; END IF;
+    PERFORM pg_advisory_xact_lock_shared(hashtext('ledger_seal'));
     d := pdh_local_day(ts);
-    IF EXISTS (SELECT 1 FROM ledger_seals ls WHERE ls.kind = 'day' AND ls.day = d) THEN
+    IF EXISTS (SELECT 1 FROM ledger_seals ls WHERE (ls.kind = 'day' AND ls.day = d) OR (ls.kind = 'base' AND ls.day >= d)) THEN
         RAISE EXCEPTION 'Der Tag % ist bereits versiegelt – dazu kann nichts mehr hinzugefügt werden.', to_char(d, 'DD.MM.YYYY') USING ERRCODE = 'P0001';
     END IF;
     RETURN NEW;
