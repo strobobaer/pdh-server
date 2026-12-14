@@ -277,6 +277,8 @@ const (
 	stocktakeNoPerm    = "keine Berechtigung (Lager buchen)"
 	stocktakeNoBook    = "für einen Lagerort dieser Inventur fehlt das Recht zum Buchen"
 	stocktakeNoCorrect = "für das Buchen der Inventur fehlt das Recht Bestandskorrektur"
+	stocktakeNoCancel  = "zum Abbrechen dieser Inventur fehlt das Recht Bestandskorrektur"
+	stocktakeNoReverse = "zum Stornieren einer Inventur fehlt das Recht Lager-Administration"
 )
 
 // stocktakeAccess: Person der Anfrage und Abteilungen der Lagerorte einer Inventur – samt
@@ -355,6 +357,43 @@ func (h *Handler) InventoryStocktakeBookAllowed(r *http.Request, nodeIDs []strin
 		}
 		if !h.hasPermIn(req, "inventory.book", pairDepts[p]) {
 			return http.StatusForbidden, "für ein Teil dieser Inventur fehlt das Recht zum Buchen"
+		}
+	}
+	return 0, ""
+}
+
+// InventoryStocktakeCancelAllowed: darf die Person die Inventur abbrechen (main.go,
+// inventory.Handler.StocktakeCancelAllowed; Festlegung F2)? Wer sie angelegt hat, solange nichts
+// gezählt ist – sonst nur mit inventory.correct an allen Orten. Läuft unter der Sperre der Inventur.
+func (h *Handler) InventoryStocktakeCancelAllowed(r *http.Request, nodeIDs []string, info inventory.StocktakeCancelInfo) (int, string) {
+	ctx, cancel := context.WithTimeout(r.Context(), stocktakeCheckTimeout)
+	defer cancel()
+	req, depts, code, msg := h.stocktakeAccess(r.WithContext(ctx), nodeIDs)
+	if code != 0 {
+		return code, msg
+	}
+	if !info.Counted && info.CreatedBy != "" && strings.EqualFold(info.CreatedBy, getUser(req).ID) {
+		return 0, ""
+	}
+	for _, id := range nodeIDs {
+		if !h.hasPermIn(req, "inventory.correct", depts[strings.ToLower(id)]) {
+			return http.StatusForbidden, stocktakeNoCancel
+		}
+	}
+	return 0, ""
+}
+
+// InventoryStocktakeReverseAllowed: darf die Person die gebuchte Inventur als Ganzes stornieren?
+// An allen Orten Lager-Administration und das Storno-Recht.
+func (h *Handler) InventoryStocktakeReverseAllowed(r *http.Request, nodeIDs []string) (int, string) {
+	req, depts, code, msg := h.stocktakeAccess(r, nodeIDs)
+	if code != 0 {
+		return code, msg
+	}
+	for _, id := range nodeIDs {
+		d := depts[strings.ToLower(id)]
+		if !h.hasPermIn(req, "inventory.admin", d) || !h.hasPermIn(req, "inventory.storno", d) {
+			return http.StatusForbidden, stocktakeNoReverse
 		}
 	}
 	return 0, ""

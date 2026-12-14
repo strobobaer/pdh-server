@@ -34,14 +34,14 @@ func TestStockListNewFrameNoHeadNoSearch(t *testing.T) {
 		t.Errorf("%d <h1> – erwartet genau eine (ft-title)", n)
 	}
 	c := workContentRender(t, "inventory", d)
-	for _, bad := range []string{`class="rec-head"`, `type="search"`, `<select name="status"`, `onclick="openStocktakeModal()"`, "Ersatzteillager</h1>"} {
+	for _, bad := range []string{`class="rec-head"`, `type="search"`, `<select name="status"`, `href="/inventory/stocktake"><i`, "Ersatzteillager</h1>"} {
 		if strings.Contains(c, bad) {
 			t.Errorf("Baum-Modus: %q im Inhalt", bad)
 		}
 	}
 	for _, want := range []string{`<input type="hidden" name="q" value="lager">`, `<input type="hidden" name="status" value="low">`,
 		`<input type="hidden" name="lagerort" value="r1">`, `<input type="hidden" name="cat" value="Lager">`,
-		`class="kpis"`, `class="list-tabs"`, `<a href="/inventory?status=low&q=lager&lagerort=r1"`, `id="stocktake-modal"`} {
+		`class="kpis"`, `class="list-tabs"`, `<a href="/inventory?status=low&q=lager&lagerort=r1"`} {
 		if !strings.Contains(c, want) {
 			t.Errorf("Baum-Modus: %q fehlt im Inhalt", want)
 		}
@@ -319,12 +319,12 @@ func TestStockRibbonTargetsExist(t *testing.T) {
 		}
 	}
 
-	// ?neu=1 und die ältere Adresse /inventory#inventur (Inventur-Fenster der klassischen Oberfläche)
+	// ?neu=1 und die ältere Adresse /inventory#inventur (führt zur Seite „Inventur“)
 	list := stockListCase(t)
 	stockNewFrame(&list.BaseData, "parts")
 	list.CanCreate = true
 	page := renderFrameForTest(t, "inventory", list)
-	for _, want := range []string{`id="new-part-form"`, `location.hash==='#inventur'`, "openStocktakeModal();", `q.get('neu')==='1'`, "inventoryDeepLinks"} {
+	for _, want := range []string{`id="new-part-form"`, `location.hash==='#inventur'`, `location.replace('/inventory/stocktake')`, `q.get('neu')==='1'`, "inventoryDeepLinks"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("Ersatzteile: %q fehlt", want)
 		}

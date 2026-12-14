@@ -26,7 +26,9 @@ import (
 //	POST /inventory/stocktake/{id}/counts  Zwischenstand: nur die geänderten Zeilen (JSON)
 //	POST /inventory/stocktake/{id}/items   Teil an einem Ort der Inventur ergänzen (JSON)
 //	POST /inventory/stocktake/{id}/book    Differenzen buchen, Inventur schließen (JSON)
-//	POST /inventory/stocktake/{id}/cancel  abbrechen, nichts buchen (JSON)
+//	POST /inventory/stocktake/{id}/cancel  abbrechen mit Grund, nichts buchen (JSON)
+//	POST /inventory/stocktake/{id}/confirm eigene Zählung bestätigen (JSON)
+//	POST /inventory/stocktake/{id}/reverse gebuchte Inventur als Ganzes stornieren (Formular)
 //
 // Regeln und Sperren stehen im Kern (inventory/stocktake.go), die Rechte in stock_rights.go –
 // hier wird beides nur aufgerufen. Am Anlagenterminal gibt es die Inventur nicht.
@@ -64,17 +66,30 @@ func (v stocktakeView) Language() string { return v.Lang }
 
 // stocktakeBand: was die Person gerade darf (Menüband und Knöpfe der Zählliste).
 type stocktakeBand struct {
-	Count workAct // Speichern, Abbrechen, Scannen
-	Book  workAct
+	Count  workAct // Speichern, Scannen
+	Book   workAct
+	Cancel workAct
+}
+
+// stocktakeConfirm: Stand der Bestätigungen an der offenen Inventur.
+type stocktakeConfirm struct {
+	Text string // „Bestätigt: 2 von 3 Zählenden“ ("" = noch hat niemand gezählt)
+	Mine bool   // die Person hat gezählt und noch nicht (wieder) bestätigt
 }
 
 // StocktakePageData: Zählliste einer Inventur.
 type StocktakePageData struct {
 	BaseData
-	ID, Place      string
+	ID, Number     string
+	Place          string
 	Started        string // angelegt: Person, Zeit
 	Closed         string // gebucht oder abgebrochen: Person, Zeit („–“ = nicht bekannt)
-	Booked         bool
+	Booked         bool   // gebucht (auch: später storniert)
+	Reversed       string // storniert: Person, Zeit ("" = nicht storniert)
+	Reason         string // Grund des Abbruchs bzw. Stornos
+	CanReverse     bool
+	Cancel         workAct
+	Confirm        stocktakeConfirm
 	View           stocktakeView
 	Book           workAct
 	CanMovements   bool
@@ -83,7 +98,8 @@ type StocktakePageData struct {
 
 // stocktakeSummary: eine offene Inventur in der Übersicht.
 type stocktakeSummary struct {
-	ID, Place, Started string
+	ID, Number, Place  string
+	Started            string
 	Counted, Total     int
 }
 
@@ -365,7 +381,7 @@ func (h *Handler) openStocktakes(r *http.Request) ([]stocktakeSummary, error) {
 	}
 	out := make([]stocktakeSummary, len(list))
 	for i, s := range list {
-		out[i] = stocktakeSummary{ID: s.ID, Place: stocktakePlaceName(lang, s, sc, paths, foreign),
+		out[i] = stocktakeSummary{ID: s.ID, Number: s.Number, Place: stocktakePlaceName(lang, s, sc, paths, foreign),
 			Started: stocktakeByAt(people, &s.CreatedBy, &s.CreatedAt, stocktakeTime), Counted: counts[s.ID][0], Total: counts[s.ID][1]}
 	}
 	return out, nil
@@ -435,6 +451,7 @@ type stocktakeLoaded struct {
 	Place   string
 	View    stocktakeView
 	People  map[string]string
+	Confirm stocktakeConfirm
 }
 
 func (s *stocktakeLoaded) open() bool { return s.Session.Status == inventory.StocktakeOpen }
@@ -473,14 +490,58 @@ func (h *Handler) loadStocktake(r *http.Request, id string) (*stocktakeLoaded, e
 		if !rights.Book {
 			d.Band.Book.Why = h.stocktakeText(r, rights.BookWhy)
 		}
+		if err := h.stocktakeOpenState(r, d); err != nil {
+			return nil, err
+		}
 	case inventory.StocktakeBooked:
 		d.Band.Count.Why = tr(lang, "Die Inventur ist schon gebucht.")
-		d.Band.Book = d.Band.Count
+		d.Band.Book, d.Band.Cancel = d.Band.Count, d.Band.Count
+	case inventory.StocktakeReversed:
+		d.Band.Count.Why = tr(lang, "Die Inventur wurde storniert.")
+		d.Band.Book, d.Band.Cancel = d.Band.Count, d.Band.Count
 	default:
 		d.Band.Count.Why = tr(lang, "Die Inventur wurde abgebrochen.")
-		d.Band.Book = d.Band.Count
+		d.Band.Book, d.Band.Cancel = d.Band.Count, d.Band.Count
 	}
 	return d, h.stocktakeDetails(r, d)
+}
+
+// stocktakeOpenState: darf die Person abbrechen, und wie steht es um die Bestätigungen.
+func (h *Handler) stocktakeOpenState(r *http.Request, d *stocktakeLoaded) error {
+	lang, me := h.requestLang(r), strings.ToLower(getUser(r).ID)
+	info := inventory.StocktakeCancelInfo{CreatedBy: d.Session.CreatedBy}
+	nodes := make([]string, len(d.Items))
+	for i, it := range d.Items {
+		nodes[i] = it.StorageNodeID
+		info.Counted = info.Counted || it.CountedQty != nil
+	}
+	switch code, msg := h.InventoryStocktakeCancelAllowed(r, nodes, info); code {
+	case 0:
+		d.Band.Cancel.OK = true
+	case http.StatusForbidden:
+		d.Band.Cancel.Why = h.stocktakeText(r, msg)
+	default:
+		return inventory.StocktakeDenied(code, msg)
+	}
+	counters, err := h.inv.StocktakeCounters(r.Context(), d.Session.ID)
+	if err != nil || len(counters) == 0 {
+		return err
+	}
+	done := 0
+	var missing []string
+	for _, c := range counters {
+		if c.Confirmed {
+			done++
+			continue
+		}
+		missing = append(missing, c.Name)
+		d.Confirm.Mine = d.Confirm.Mine || c.UserID == me
+	}
+	d.Confirm.Text = tr(lang, "Bestätigt: %d von %d Zählenden", done, len(counters))
+	if len(missing) > 0 {
+		d.Confirm.Text += " · " + tr(lang, "Unterschrift fehlt: %s", strings.Join(missing, ", "))
+	}
+	return nil
 }
 
 // stocktakeDetails: Pfade, Personen und Teiledaten dazu, daraus die Anzeige.
@@ -496,8 +557,10 @@ func (h *Handler) stocktakeDetails(r *http.Request, d *stocktakeLoaded) error {
 	_, paths, foreign := h.stockVisiblePaths(ctx, sc)
 	d.Place = stocktakePlaceName(lang, d.Session, sc, paths, foreign)
 	users, parts := []string{d.Session.CreatedBy}, []string{}
-	if d.Session.BookedBy != nil {
-		users = append(users, *d.Session.BookedBy)
+	for _, id := range []*string{d.Session.BookedBy, d.Session.CancelledBy, d.Session.ReversedBy} {
+		if id != nil {
+			users = append(users, *id)
+		}
 	}
 	for _, it := range d.Items {
 		if it.CountedBy != nil {
@@ -597,6 +660,10 @@ func (h *Handler) stocktakeText(r *http.Request, msg string) string {
 	switch msg {
 	case stocktakeNoCorrect:
 		return permWhy(lang, h.workPermLabels(r)("inventory.correct"), false, nil)
+	case stocktakeNoCancel:
+		return permWhy(lang, h.workPermLabels(r)("inventory.correct"), false, nil)
+	case stocktakeNoReverse:
+		return permWhy(lang, h.workPermLabels(r)("inventory.admin"), false, nil)
 	case stocktakeNoPerm:
 		return permWhy(lang, h.workPermLabels(r)("inventory.book"), false, nil)
 	case stocktakeNoBook:
@@ -633,13 +700,31 @@ func (h *Handler) StocktakePage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(lang, "Die Inventur konnte nicht geladen werden. Bitte erneut versuchen."), http.StatusInternalServerError)
 		return
 	}
-	d := StocktakePageData{BaseData: h.baseData(r, "inventory-stocktake", "Inventur", "Material"), ID: id, Place: s.Place,
-		Started: stocktakeByAt(s.People, &s.Session.CreatedBy, &s.Session.CreatedAt, stocktakeTime), Booked: s.Session.Status == inventory.StocktakeBooked,
-		View: s.View, Book: s.Band.Book, CanMovements: h.hasPerm(r, "inventory.view"), Message: q.Get("msg"), Error: q.Get("err")}
+	status := s.Session.Status
+	d := StocktakePageData{BaseData: h.baseData(r, "inventory-stocktake", "Inventur", "Material"), ID: id, Number: s.Session.Number, Place: s.Place,
+		Started: stocktakeByAt(s.People, &s.Session.CreatedBy, &s.Session.CreatedAt, stocktakeTime),
+		Booked:  status == inventory.StocktakeBooked || status == inventory.StocktakeReversed,
+		View:    s.View, Book: s.Band.Book, Cancel: s.Band.Cancel, Confirm: s.Confirm,
+		CanMovements: h.hasPerm(r, "inventory.view"), Message: q.Get("msg"), Error: q.Get("err")}
 	if !s.open() {
-		if d.Closed = stocktakeByAt(s.People, s.Session.BookedBy, s.Session.BookedAt, stocktakeTime); d.Closed == "" {
+		by, at := s.Session.BookedBy, s.Session.BookedAt
+		if status == inventory.StocktakeCancelled {
+			by, at, d.Reason = s.Session.CancelledBy, s.Session.CancelledAt, s.Session.CancelReason
+		}
+		if d.Closed = stocktakeByAt(s.People, by, at, stocktakeTime); d.Closed == "" {
 			d.Closed = "–" // vor 0.82.103 abgebrochen: Person und Zeit fehlen
 		}
+	}
+	switch status {
+	case inventory.StocktakeReversed:
+		d.Reversed, d.Reason = stocktakeByAt(s.People, s.Session.ReversedBy, s.Session.ReversedAt, stocktakeTime), s.Session.ReversedReason
+	case inventory.StocktakeBooked:
+		nodes := make([]string, len(s.Items))
+		for i, it := range s.Items {
+			nodes[i] = it.StorageNodeID
+		}
+		code, _ := h.InventoryStocktakeReverseAllowed(r, nodes)
+		d.CanReverse = code == 0
 	}
 	d.Stocktake = &s.Band
 	if d.NewFrame {
@@ -669,7 +754,8 @@ func (h *Handler) stocktakeState(r *http.Request, id, row string) (map[string]an
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"html": list, "band": band, "book": s.Band.Book.OK, "why": s.Band.Book.Why, "row": row}, nil
+	return map[string]any{"html": list, "band": band, "book": s.Band.Book.OK, "why": s.Band.Book.Why, "row": row,
+		"cancel": s.Band.Cancel.OK, "cancelWhy": s.Band.Cancel.Why, "confirm": s.Confirm.Text, "confirmMine": s.Confirm.Mine}, nil
 }
 
 // stocktakeSaved: Antwort, nachdem Zählen oder Ergänzen gespeichert ist – immer 200, sonst hielte die
@@ -746,7 +832,8 @@ func (h *Handler) stocktakeFail(w http.ResponseWriter, r *http.Request, sid stri
 		}
 		msg = label + ": " + msg
 	}
-	completionJSON(w, code, map[string]any{"error": msg, "row": row, "reload": changed, "closed": closed})
+	var unconfirmed *inventory.StocktakeUnconfirmedError
+	completionJSON(w, code, map[string]any{"error": msg, "row": row, "reload": changed, "closed": closed, "unconfirmed": errors.As(err, &unconfirmed)})
 }
 
 // stocktakeRowLabel: „Regal 1 › Fach 2 · 6205 Rillenkugellager“ für Fehlertexte ("" = ohne Zeile).
@@ -855,7 +942,7 @@ func (h *Handler) StocktakeCountsWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := h.inv.SubmitCounts(r.Context(), id, &inventory.SubmitCountsInput{Items: items}, getUser(r).ID); err != nil {
+	if err := h.inv.SubmitCounts(r.Context(), id, &inventory.SubmitCountsInput{Items: items, Source: inventory.CountSourcePage}, getUser(r).ID); err != nil {
 		h.stocktakeFail(w, r, id, ids, err)
 		return
 	}
@@ -881,7 +968,7 @@ func (h *Handler) StocktakeItemsWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	var added *inventory.StocktakeItem
 	if err == nil {
-		added, err = h.inv.AddStocktakeItem(r.Context(), id, in.Node, in.Part)
+		added, err = h.inv.AddStocktakeItem(r.Context(), id, in.Node, in.Part, getUser(r).ID)
 	}
 	if err != nil {
 		h.stocktakeFail(w, r, id, nil, err)
@@ -910,11 +997,12 @@ func (h *Handler) StocktakeBookWeb(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	reason := stocktakeWebReason(r)
 	var booked []inventory.PartAtNode
 	if err := h.inv.BookStocktakeChecked(r.Context(), id, getUser(r).ID, func(p []inventory.PartAtNode) error {
 		booked = p
 		return inventory.StocktakeDenied(h.InventoryStocktakeBookAllowed(r, nodes, p))
-	}); err != nil {
+	}, inventory.BookStocktakeOpts{WithoutConfirmationReason: reason}); err != nil {
 		h.stocktakeFail(w, r, id, nil, h.inv.BookRefusal(r.Context(), id, err, func(items []*inventory.StocktakeItem) error { return h.InventoryStocktakeItems(r, items) }))
 		return
 	}
@@ -924,17 +1012,89 @@ func (h *Handler) StocktakeBookWeb(w http.ResponseWriter, r *http.Request) {
 	if len(booked) == 0 {
 		msg = tr(lang, "Inventur gebucht: Alles stimmt, keine Korrektur nötig.")
 	}
+	if n, err := h.inv.StocktakeWithoutPrice(r.Context(), id); err != nil {
+		componentLog("lager").Error().Err(err).Str("inventur", id).Msg("positionen ohne preis zählen")
+	} else if n > 0 {
+		msg += " " + tr(lang, "%d Position(en) ohne Preis – der Wert der Differenzen ist unvollständig.", n)
+	}
 	componentLog("lager").Info().Str("inventur", id).Int("korrekturen", len(booked)).Str("von", getUser(r).ID).Msg("inventur gebucht")
 	completionJSON(w, http.StatusOK, map[string]any{"url": "/inventory/stocktake/" + id + "?" + url.Values{"msg": {msg}}.Encode()})
 }
 
-// StocktakeCancelWeb: POST /inventory/stocktake/{id}/cancel
-func (h *Handler) StocktakeCancelWeb(w http.ResponseWriter, r *http.Request) {
+// stocktakeWebReason: Feld „reason“ der Seite ("" = keins).
+func stocktakeWebReason(r *http.Request) string {
+	var in struct {
+		Reason string `json:"reason"`
+	}
+	if json.NewDecoder(r.Body).Decode(&in) != nil {
+		return ""
+	}
+	return in.Reason
+}
+
+// StocktakeConfirmWeb: POST /inventory/stocktake/{id}/confirm – die eigene Zählung bestätigen.
+func (h *Handler) StocktakeConfirmWeb(w http.ResponseWriter, r *http.Request) {
 	id, _, ok := h.stocktakeWrite(w, r)
 	if !ok {
 		return
 	}
-	if err := h.inv.CancelStocktake(r.Context(), id, getUser(r).ID); err != nil {
+	if err := h.inv.ConfirmStocktake(r.Context(), id, getUser(r).ID); err != nil {
+		h.stocktakeFail(w, r, id, nil, err)
+		return
+	}
+	h.stocktakeSaved(w, r, id, "")
+}
+
+// StocktakeReverseWeb: POST /inventory/stocktake/{id}/reverse – die gebuchte Inventur als Ganzes
+// stornieren (Formular der Seite). negativ=1: auch ins Minus.
+func (h *Handler) StocktakeReverseWeb(w http.ResponseWriter, r *http.Request) {
+	id, nodes, ok := h.stocktakeWrite(w, r)
+	if !ok {
+		return
+	}
+	if code, msg := h.InventoryStocktakeReverseAllowed(r, nodes); code != 0 {
+		http.Error(w, h.stocktakeText(r, msg), code)
+		return
+	}
+	lang := h.requestLang(r)
+	moves, err := h.inv.ReverseStocktake(r.Context(), id, getUser(r).ID, r.FormValue("reason"),
+		inventory.ReverseStocktakeOpts{AllowNegative: r.FormValue("negativ") == "1"})
+	v := url.Values{}
+	if err != nil {
+		var se *inventory.StocktakeError
+		var neg *inventory.NegativeStockError
+		switch {
+		case errors.As(err, &neg):
+			v.Set("err", tr(lang, "Ein Bestand würde dadurch %s. Zum Stornieren bitte den Haken „auch ins Minus“ setzen.", formatQty(neg.Would)))
+		case errors.As(err, &se):
+			v.Set("err", h.stocktakeText(r, se.Msg))
+		case triggerError(err) != err:
+			v.Set("err", upperFirst(triggerError(err).Error()))
+		default:
+			componentLog("lager").Error().Err(err).Str("inventur", id).Msg("inventur stornieren")
+			v.Set("err", tr(lang, "Die Inventur konnte nicht storniert werden. Bitte erneut versuchen."))
+		}
+	} else {
+		pairs := make([]inventory.PartAtNode, len(moves))
+		for i, m := range moves {
+			pairs[i] = inventory.PartAtNode{PartID: m.PartID, NodeID: m.StorageNodeID}
+		}
+		h.StocktakeBooked(r.Context(), pairs)
+		componentLog("lager").Info().Str("inventur", id).Int("buchungen", len(moves)).Str("von", getUser(r).ID).Msg("inventur storniert")
+		v.Set("msg", tr(lang, "Inventur storniert: %d Gegenbuchung(en).", len(moves)))
+	}
+	http.Redirect(w, r, "/inventory/stocktake/"+id+"?"+v.Encode(), http.StatusSeeOther)
+}
+
+// StocktakeCancelWeb: POST /inventory/stocktake/{id}/cancel
+func (h *Handler) StocktakeCancelWeb(w http.ResponseWriter, r *http.Request) {
+	id, nodes, ok := h.stocktakeWrite(w, r)
+	if !ok {
+		return
+	}
+	if err := h.inv.CancelStocktake(r.Context(), id, getUser(r).ID, stocktakeWebReason(r), func(info inventory.StocktakeCancelInfo) error {
+		return inventory.StocktakeDenied(h.InventoryStocktakeCancelAllowed(r, nodes, info))
+	}); err != nil {
 		h.stocktakeFail(w, r, id, nil, err)
 		return
 	}
@@ -958,7 +1118,7 @@ func stocktakeActs(b *BaseData) pageActs {
 		a.Band = []ribbonGroup{
 			{Label: l("Aktion"), Items: []ribbonItem{save,
 				gate(ribbonItem{Key: "st-book", Label: l("Buchen"), Icon: "ti-check", Action: "st-book", Tip: l("Differenzen buchen und die Inventur abschließen")}, s.Book),
-				gate(ribbonItem{Key: "st-cancel", Label: l("Abbrechen"), Icon: "ti-x", Action: "st-cancel", Tip: l("Inventur abbrechen, ohne zu buchen (mit Nachfrage)")}, s.Count)}},
+				gate(ribbonItem{Key: "st-cancel", Label: l("Abbrechen"), Icon: "ti-x", Action: "st-cancel", Tip: l("Inventur abbrechen, ohne zu buchen (mit Nachfrage)")}, s.Cancel)}},
 			{Label: l("Zählen"), Items: []ribbonItem{
 				gate(ribbonItem{Key: "st-scan", Label: l("Scannen"), Icon: "ti-scan", Action: "st-scan", Tip: l("Code mit dem Scanner lesen")}, s.Count)}},
 		}

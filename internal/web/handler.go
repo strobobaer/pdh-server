@@ -796,6 +796,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/inventory/stocktake/{id}/items", h.StocktakeItemsWeb)
 	r.Post("/inventory/stocktake/{id}/book", h.StocktakeBookWeb)
 	r.Post("/inventory/stocktake/{id}/cancel", h.StocktakeCancelWeb)
+		r.Post("/inventory/stocktake/{id}/confirm", h.StocktakeConfirmWeb)
+		r.Post("/inventory/stocktake/{id}/reverse", h.StocktakeReverseWeb)
 	r.Post("/inventory/scan/{kind:delivery|part}", h.InventoryScanUploadWeb)
 	r.Get("/inventory/scan/{id}", h.InventoryScanDetail)
 	r.Post("/inventory/scan/{id}/apply", h.InventoryScanApplyWeb)

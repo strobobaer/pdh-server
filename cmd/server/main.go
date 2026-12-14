@@ -328,6 +328,7 @@ func main() {
 	invHandler.AssetAllowed = webHandler.PartAssetAllowed                                 // Anlage eines Teils über die Schnittstelle: wie in den Stammdaten (0.82.106)
 	invHandler.BookAllowed = webHandler.InventoryBookAllowed                              // Schnittstelle /api/v1/inventory/book: Korrektur-Recht, Abteilung je Lagerort und Bezug (0.82.97, 0.82.100)
 	invHandler.StocktakeBookAllowed = webHandler.InventoryStocktakeBookAllowed            // Inventur buchen: zusätzlich Bestandskorrektur, je Zeile wie eine Einzelbuchung (0.82.103)
+	invHandler.StocktakeCancelAllowed = webHandler.InventoryStocktakeCancelAllowed        // abbrechen: Ersteller ohne Zählung, sonst Bestandskorrektur
 	invHandler.StocktakeAllowed = webHandler.InventoryStocktakeAllowed                    // Inventur über die Schnittstelle: Recht in der Abteilung jedes Lagerorts (0.82.100)
 	invHandler.StocktakePartsAllowed = webHandler.InventoryStocktakePartsAllowed          // Inventur: Teile ergänzen und zuordnen nur, wenn die Person sie sieht (0.82.103)
 	invHandler.StocktakeItems = webHandler.InventoryStocktakeItems                        // Inventur: Teile einer anderen Abteilung nicht beim Namen (0.82.103)

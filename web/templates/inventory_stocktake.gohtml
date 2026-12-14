@@ -8,7 +8,7 @@
 
   <section class="mb-sec" aria-labelledby="st-open-h">
     <h2 id="st-open-h">{{t "Offene Inventuren"}}</h2>
-    {{range .Open}}<a class="mb-hit st-open" href="/inventory/stocktake/{{.ID}}"><b>{{.Place}}</b><span>{{t "%d von %d gezählt" .Counted .Total}}</span><small>{{t "angelegt: %s" .Started}}</small></a>
+    {{range .Open}}<a class="mb-hit st-open" href="/inventory/stocktake/{{.ID}}">{{with .Number}}<span class="st-number">{{.}}</span> {{end}}<b>{{.Place}}</b><span>{{t "%d von %d gezählt" .Counted .Total}}</span><small>{{t "angelegt: %s" .Started}}</small></a>
     {{else}}<p class="mb-empty">{{t "Keine offene Inventur."}}</p>{{end}}
   </section>
 

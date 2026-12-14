@@ -42,6 +42,8 @@ func newSTWeb(t *testing.T) *stWeb {
 	x.rt.Post("/inventory/stocktake/{id}/items", h.StocktakeItemsWeb)
 	x.rt.Post("/inventory/stocktake/{id}/book", h.StocktakeBookWeb)
 	x.rt.Post("/inventory/stocktake/{id}/cancel", h.StocktakeCancelWeb)
+	x.rt.Post("/inventory/stocktake/{id}/confirm", h.StocktakeConfirmWeb)
+	x.rt.Post("/inventory/stocktake/{id}/reverse", h.StocktakeReverseWeb)
 	return x
 }
 
@@ -87,6 +89,7 @@ func (x *stWeb) create(uid, loc string) string {
 type stReply struct {
 	HTML, Band, Why, Row, URL, Error, Note string
 	Book, Reload, Closed, Saved            bool
+	Unconfirmed                            bool
 }
 
 // json: POST mit erwartetem Code.
@@ -158,7 +161,7 @@ func TestStocktakeWebFlow(t *testing.T) {
 	out = x.page(anna, path, 200)
 	r1, r2 := x.rowOf(out, p1), x.rowOf(out, p2)
 	st := x.json("zählen", anna, path+"/counts", stItems(stocktakeCount{ID: r1, Seen: p1, Qty: "3,5"}), 200)
-	if !strings.Contains(st.HTML, `data-ist="3,5"`) || !strings.Contains(st.HTML, "−1,5") || !strings.Contains(st.Band, "st-cancel") {
+	if !strings.Contains(st.HTML, `data-ist="3,5"`) || !strings.Contains(st.HTML, "−1,5") || !strings.Contains(st.Band, "st-save") {
 		t.Errorf("Antwort nach dem Speichern: %+v", st)
 	}
 	if out = x.page(ben, path, 200); !strings.Contains(out, `data-ist="3,5"`) || !strings.Contains(out, "gezählt: Anna Zähler") || !strings.Contains(out, "1 von 4 gezählt") {
@@ -202,13 +205,13 @@ func TestStocktakeWebFlow(t *testing.T) {
 	if out = x.page(anna, path, 200); !strings.Contains(out, "Dafür fehlt das Recht ‚") {
 		t.Error("Grund für das graue „Buchen“ fehlt")
 	}
-	if bad := x.json("noch nicht alles gezählt", boss, path+"/book", nil, 400); !strings.Contains(bad.Error, "noch nicht alle") {
+	if bad := x.json("noch nicht alles gezählt", boss, path+"/book", map[string]any{"reason": "Test ohne Bestätigung"}, 400); !strings.Contains(bad.Error, "noch nicht alle") {
 		t.Errorf("unvollständig: %+v", bad)
 	}
 	out = x.page(boss, path, 200)
 	last := x.rowOf(out, "")
 	x.json("Menge ohne Teil", boss, path+"/counts", stItems(stocktakeCount{ID: last, Qty: "2"}), 200)
-	if bad := x.json("Menge ohne Teil buchen", boss, path+"/book", nil, 400); !strings.Contains(bad.Error, "IW-F3 ") {
+	if bad := x.json("Menge ohne Teil buchen", boss, path+"/book", map[string]any{"reason": "Test ohne Bestätigung"}, 400); !strings.Contains(bad.Error, "IW-F3 ") {
 		t.Errorf("Menge ohne Teil: %+v", bad)
 	}
 	if x.stockAt(p1, n1) != 5 {
@@ -220,11 +223,11 @@ func TestStocktakeWebFlow(t *testing.T) {
 	if st = x.json("ohne Korrektur", anna, path+"/counts", stItems(), 200); st.Book || st.Why == "" || !strings.Contains(st.Band, `aria-disabled="true"`) {
 		t.Errorf("Buchen ohne Recht: %+v", st)
 	}
-	if bad := x.json("buchen ohne Korrektur", anna, path+"/book", nil, 403); !strings.Contains(bad.Error, "Dafür fehlt das Recht") {
+	if bad := x.json("buchen ohne Korrektur", anna, path+"/book", map[string]any{"reason": "Test ohne Bestätigung"}, 403); !strings.Contains(bad.Error, "Dafür fehlt das Recht") {
 		t.Errorf("buchen ohne Korrektur: %+v", bad)
 	}
-	done := x.json("buchen", boss, path+"/book", nil, 200)
-	if u, _ := url.Parse(done.URL); u == nil || u.Path != path || u.Query().Get("msg") != "Inventur gebucht: 3 Korrektur(en)." {
+	done := x.json("buchen", boss, path+"/book", map[string]any{"reason": "Test ohne Bestätigung"}, 200)
+	if u, _ := url.Parse(done.URL); u == nil || u.Path != path || !strings.HasPrefix(u.Query().Get("msg"), "Inventur gebucht: 3 Korrektur(en).") {
 		t.Errorf("Rückmeldung: %q", done.URL)
 	}
 	for _, c := range []struct {
@@ -252,7 +255,7 @@ func TestStocktakeWebFlow(t *testing.T) {
 	for _, w := range []struct {
 		what string
 		body any
-	}{{"/counts", stItems(stocktakeCount{ID: r1, Seen: p1, Qty: "1"})}, {"/items", map[string]string{"node": n1, "part": p3}}, {"/book", nil}, {"/cancel", nil}} {
+	}{{"/counts", stItems(stocktakeCount{ID: r1, Seen: p1, Qty: "1"})}, {"/items", map[string]string{"node": n1, "part": p3}}, {"/book", map[string]any{"reason": "Test ohne Bestätigung"}}, {"/cancel", map[string]any{"reason": "Test ohne Bestätigung"}}} {
 		if bad := x.json("geschlossen "+w.what, boss, path+w.what, w.body, 409); !bad.Closed || bad.Reload {
 			t.Errorf("geschlossen %s: %+v", w.what, bad)
 		}
@@ -268,12 +271,12 @@ func TestStocktakeWebFlow(t *testing.T) {
 	path = x.create(boss, n1)
 	out = x.page(boss, path, 200)
 	x.json("zählen", boss, path+"/counts", stItems(stocktakeCount{ID: x.rowOf(out, p1), Seen: p1, Qty: "0"}, stocktakeCount{ID: x.rowOf(out, p2), Seen: p2, Qty: "2,5"}), 200)
-	x.json("buchen", boss, path+"/book", nil, 200)
+	x.json("buchen", boss, path+"/book", map[string]any{"reason": "Test ohne Bestätigung"}, 200)
 	if full() != 2 { // Gesamtbestand 2 (nur noch am Fach 3)
 		t.Errorf("volle Karten nach der Inventur: %d, erwartet 2", full())
 	}
 	path = x.create(anna, n2)
-	if u := x.json("abbrechen", ben, path+"/cancel", nil, 200).URL; !strings.HasPrefix(u, "/inventory/stocktake?msg=") {
+	if u := x.json("abbrechen (angelegt, nichts gezählt)", anna, path+"/cancel", map[string]any{"reason": "falschen Ort gewählt"}, 200).URL; !strings.HasPrefix(u, "/inventory/stocktake?msg=") {
 		t.Errorf("nach dem Abbrechen: %q", u)
 	}
 	if out = x.page(anna, path, 200); !strings.Contains(out, "Abgebrochen") || strings.Contains(out, "st-qty") || x.stockAt(p3, n2) != 1 {
@@ -341,7 +344,7 @@ func TestStocktakeWebScope(t *testing.T) {
 		t.Error("Inventur mit fremdem Ort in der Übersicht")
 	}
 	x.json("fremd zählen", onlyA, pathMixed+"/counts", stItems(), 403)
-	x.json("fremd abbrechen", onlyA, pathMixed+"/cancel", nil, 403)
+	x.json("fremd abbrechen", onlyA, pathMixed+"/cancel", map[string]any{"reason": "Test ohne Bestätigung"}, 403)
 	x.page(onlyA, "/inventory/stocktake/"+p, 404)
 	x.page(onlyA, "/inventory/stocktake/xyz", 404)
 	x.json("unbekannt", onlyA, "/inventory/stocktake/"+p+"/counts", stItems(), 404)
@@ -447,12 +450,90 @@ func TestStocktakeWebSaved(t *testing.T) {
 	if r := saved("Ladefehler", sid, broken); !r.Saved || r.Closed || r.HTML != "" || !strings.HasPrefix(r.Note, "Gespeichert.") || !strings.Contains(r.Note, "Zählliste neu laden") || r.Error != "" {
 		t.Errorf("Ladefehler: %+v", r)
 	}
-	x.must(x.h.inv.CancelStocktake(context.Background(), sid, anna))
+	x.must(x.h.inv.CancelStocktake(context.Background(), sid, anna, "nur zum Testen angelegt", func(inventory.StocktakeCancelInfo) error { return nil }))
 	if r := saved("geschlossen", sid, ctx); !r.Saved || !r.Closed || r.HTML != "" || !strings.HasPrefix(r.Note, "Gespeichert.") || !strings.Contains(r.Note, "Stand ansehen") || r.Error != "" {
 		t.Errorf("geschlossen: %+v", r)
 	}
 	// nur lesen (neu laden) bleibt an einer geschlossenen Inventur ein Fehler
 	if r := x.do(anna, "GET", path+"?zeilen=1", nil, nil); r.Code != http.StatusConflict {
 		t.Errorf("neu laden: HTTP %d", r.Code)
+	}
+}
+
+// Inventur als Nachweis auf den Seiten: Nummer, Bestätigung, Grund beim Buchen und Abbrechen,
+// Abbruchrecht (Festlegung F2) und Storno der ganzen Inventur.
+func TestStocktakeWebNachweis(t *testing.T) {
+	x := newSTWeb(t)
+	n1, n2 := x.node("IN-F1 ", "fach", "", ""), x.node("IN-F2 ", "fach", "", "")
+	p1, p2 := x.part("IN-P1 ", ""), x.part("IN-P2 ", "")
+	x.stock(p1, n1, 5)
+	x.stock(p2, n2, 3)
+	anna := x.person("inan", "inventory.book")
+	boss := x.person("inbo", "inventory.book", "inventory.correct", "inventory.view")
+	admin := x.person("inad", "inventory.admin", "inventory.book", "inventory.view")
+	x.exec(`UPDATE users SET first_name = 'Anna', last_name = 'Nachweis' WHERE id = $1::uuid`, anna)
+	x.warm()
+
+	path := x.create(anna, n1)
+	sid := strings.TrimPrefix(path, "/inventory/stocktake/")
+	var number string
+	x.must(x.pool.QueryRow(context.Background(), `SELECT number FROM inventory_sessions WHERE id = $1::uuid`, sid).Scan(&number))
+	if out := x.page(anna, path, 200); !strings.Contains(out, number) {
+		t.Errorf("Zählliste ohne Nummer %s", number)
+	}
+	if out := x.page(anna, "/inventory/stocktake", 200); !strings.Contains(out, number) {
+		t.Errorf("Übersicht ohne Nummer %s", number)
+	}
+	row := x.rowOf(x.page(anna, path, 200), p1)
+	x.json("zählen", anna, path+"/counts", stItems(stocktakeCount{ID: row, Seen: p1, Qty: "4"}), 200)
+	if got := x.id(`SELECT source FROM inventory_count_entries WHERE session_id = $1::uuid`, sid); got != "page" {
+		t.Errorf("Quelle des Zähleintrags: %q", got)
+	}
+	if out := x.page(anna, path, 200); !strings.Contains(out, "Bestätigt: 0 von 1 Zählenden") || !strings.Contains(out, `data-st="confirm"`) {
+		t.Error("Zählliste ohne Stand der Bestätigung oder Knopf")
+	}
+	out := x.json("buchen ohne Bestätigung", boss, path+"/book", map[string]any{}, 409)
+	if !out.Unconfirmed || !strings.Contains(out.Error, "Anna Nachweis") {
+		t.Errorf("Antwort: %+v", out)
+	}
+	x.json("abbrechen: angelegt, aber schon gezählt", anna, path+"/cancel", map[string]any{"reason": "doch nicht heute"}, 403)
+	x.json("bestätigen ohne gezählt", boss, path+"/confirm", map[string]any{}, 400)
+	x.json("bestätigen", anna, path+"/confirm", map[string]any{}, 200)
+	if page := x.page(anna, path, 200); !strings.Contains(page, "Bestätigt: 1 von 1 Zählenden") || strings.Contains(page, `data-st="confirm"`) && !strings.Contains(page, `data-st="confirm" hidden`) {
+		t.Error("Stand nach der Bestätigung")
+	}
+	x.json("buchen", boss, path+"/book", map[string]any{}, 200)
+
+	// Storno der ganzen Inventur: nur mit Lager-Administration an allen Orten
+	if page := x.page(boss, path, 200); strings.Contains(page, path+"/reverse") {
+		t.Error("Storno ohne Recht angeboten")
+	}
+	if page := x.page(admin, path, 200); !strings.Contains(page, path+"/reverse") {
+		t.Error("Storno mit Recht nicht angeboten")
+	}
+	if w := x.do(boss, "POST", path+"/reverse", url.Values{"reason": {"falsches Regal gezählt"}}, nil); w.Code != http.StatusForbidden {
+		t.Errorf("Storno ohne Recht: %d", w.Code)
+	}
+	w := x.do(admin, "POST", path+"/reverse", url.Values{"reason": {"kurz"}}, nil)
+	if loc, _ := url.QueryUnescape(w.Header().Get("Location")); w.Code != http.StatusSeeOther || !strings.Contains(loc, "err=") {
+		t.Errorf("kurzer Grund: %d %s", w.Code, loc)
+	}
+	w = x.do(admin, "POST", path+"/reverse", url.Values{"reason": {"falsches Regal gezählt"}}, nil)
+	if loc, _ := url.QueryUnescape(w.Header().Get("Location")); w.Code != http.StatusSeeOther || !strings.Contains(loc, "msg=") {
+		t.Fatalf("Storno: %d %s", w.Code, loc)
+	}
+	if got := x.id(`SELECT qty::float8::text FROM spare_part_stock WHERE part_id = $1::uuid AND storage_node_id = $2::uuid`, p1, n1); got != "5" {
+		t.Errorf("Bestand nach dem Storno: %s", got)
+	}
+	if page := x.page(admin, path, 200); !strings.Contains(page, "Storniert") || !strings.Contains(page, "falsches Regal gezählt") || strings.Contains(page, path+"/reverse") {
+		t.Error("stornierte Inventur: Anzeige")
+	}
+
+	// Abbrechen: wer angelegt hat, darf, solange nichts gezählt ist – immer mit Grund
+	other := x.create(anna, n2)
+	x.json("ohne Grund", anna, other+"/cancel", map[string]any{}, 400)
+	x.json("abbrechen", anna, other+"/cancel", map[string]any{"reason": "falschen Ort gewählt"}, 200)
+	if page := x.page(anna, other, 200); !strings.Contains(page, "falschen Ort gewählt") {
+		t.Error("abgebrochene Inventur ohne Grund in der Anzeige")
 	}
 }

@@ -651,6 +651,7 @@ var gateRules = []gateRule{
 	gr(wPost, "bm.admin", "", false, `^/bm/(?:point|store|store/delete|levels|terminal|part/[0-9a-fA-F-]{36}/returnable)/?$`),
 	// Inventur: anlegen, zählen, ergänzen, abbrechen und buchen; Orte, Zeilen und inventory.correct
 	// prüft der Handler (stock_rights.go). Lesen (GET) prüft er ebenso – diese Sperre lässt GET durch.
+	gr(wPost, "inventory.admin", "", false, `^/inventory/stocktake`+gID+`/reverse/?$`), // Inventur stornieren: alle Orte prüft der Handler
 	gr(wPost, "inventory.book", "", false, apiV1+`/inventory/stocktake(?s:/.*)?$`),
 	gr(wPost, "inventory.book", "", false, `^/inventory/stocktake(?s:/.*)?$`), // Seiten (stock_stocktake.go)
 	// Lagerorte anlegen über die Schnittstelle: Unterort mit inventory.create in der Abteilung des

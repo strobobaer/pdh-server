@@ -44,6 +44,7 @@ func newSTAPI(t *testing.T) *stAPI {
 	a.ih.BookAllowed = e.h.InventoryBookAllowed
 	a.ih.StocktakeAllowed = e.h.InventoryStocktakeAllowed
 	a.ih.StocktakeBookAllowed = e.h.InventoryStocktakeBookAllowed
+	a.ih.StocktakeCancelAllowed = e.h.InventoryStocktakeCancelAllowed
 	a.ih.StocktakePartsAllowed = e.h.InventoryStocktakePartsAllowed
 	a.ih.StocktakeNames = e.h.InventoryStocktakeNames
 	a.ih.StocktakeItems = e.h.InventoryStocktakeItems
@@ -171,13 +172,13 @@ func TestStocktakeAPIChain(t *testing.T) {
 	a.want("fremde Zeile", counter, "POST", "/"+sid+"/count", counts(stCount{ItemID: binA, Qty: 1}), 400, "gehört nicht")
 	a.want("zählen", counter, "POST", "/"+sid+"/count", counts(stCount{ItemID: row, Qty: 3}), 200, "gespeichert")
 	// Review Focus 5: zählen ja, buchen nein
-	a.want("buchen ohne Korrektur", counter, "POST", "/"+sid+"/book", nil, 403, "für das Buchen der Inventur fehlt das Recht Bestandskorrektur")
+	a.want("buchen ohne Korrektur", counter, "POST", "/"+sid+"/book", map[string]any{"reason": "Test ohne Bestätigung"}, 403, "für das Buchen der Inventur fehlt das Recht Bestandskorrektur")
 	if q := a.stockAt(p, binA); q != 5 {
 		t.Errorf("trotz Ablehnung gebucht: Bestand %v", q)
 	}
 	var after []inventory.PartAtNode // Folgen nach dem Buchen (main.go: StocktakeBooked)
 	a.ih.StocktakeBooked = func(_ context.Context, pairs []inventory.PartAtNode) { after = append(after, pairs...) }
-	a.want("buchen", booker, "POST", "/"+sid+"/book", nil, 200, "gebucht")
+	a.want("buchen", booker, "POST", "/"+sid+"/book", map[string]any{"reason": "Test ohne Bestätigung"}, 200, "gebucht")
 	if len(after) != 1 || after[0] != (inventory.PartAtNode{PartID: p, NodeID: binA}) {
 		t.Errorf("Folgen der Buchung: %v", after)
 	}
@@ -187,12 +188,12 @@ func TestStocktakeAPIChain(t *testing.T) {
 	for _, x := range []struct {
 		path string
 		body any
-	}{{"/book", nil}, {"/cancel", nil}, {"/count", counts(stCount{ItemID: row, Qty: 9})},
+	}{{"/book", map[string]any{"reason": "Test ohne Bestätigung"}}, {"/cancel", map[string]any{"reason": "Test ohne Bestätigung"}}, {"/count", counts(stCount{ItemID: row, Qty: 9})},
 		{"/items", map[string]string{"storage_node_id": binA, "part_id": p}}} {
 		a.want("nach dem Buchen "+x.path, booker, "POST", "/"+sid+x.path, x.body, 409, "Inventur ist nicht mehr offen")
 	}
-	a.want("abbrechen", other, "POST", "/"+sidB+"/cancel", nil, 200, "abgebrochen")
-	a.want("zweimal abbrechen", other, "POST", "/"+sidB+"/cancel", nil, 409, "Inventur ist nicht mehr offen")
+	a.want("abbrechen", other, "POST", "/"+sidB+"/cancel", map[string]any{"reason": "Test ohne Bestätigung"}, 200, "abgebrochen")
+	a.want("zweimal abbrechen", other, "POST", "/"+sidB+"/cancel", map[string]any{"reason": "Test ohne Bestätigung"}, 409, "Inventur ist nicht mehr offen")
 }
 
 // Anlegen: das Recht gilt an allen Orten des Bereichs, auch an einem Oberort ohne Bestand.
@@ -344,7 +345,7 @@ func TestStocktakeBookCorrect(t *testing.T) {
 			t.Errorf("Rechte: %+v, erwartet %+v", got, want)
 		}
 	}
-	a.want("Differenz in B ohne Korrektur", corrA, "POST", "/"+sid+"/book", nil, 403, stocktakeNoCorrect)
+	a.want("Differenz in B ohne Korrektur", corrA, "POST", "/"+sid+"/book", map[string]any{"reason": "Test ohne Bestätigung"}, 403, stocktakeNoCorrect)
 	if x, y := a.stockAt(pA, binA), a.stockAt(pB, binB); x != 5 || y != 4 {
 		t.Errorf("trotz Ablehnung gebucht: %v %v", x, y)
 	}
@@ -357,7 +358,7 @@ func TestStocktakeBookCorrect(t *testing.T) {
 	if got := rights(corrA); !got.Book {
 		t.Errorf("Rechte ohne Differenz in B: %+v", got)
 	}
-	a.want("Differenz nur in A", corrA, "POST", "/"+sid+"/book", nil, 200, "gebucht")
+	a.want("Differenz nur in A", corrA, "POST", "/"+sid+"/book", map[string]any{"reason": "Test ohne Bestätigung"}, 200, "gebucht")
 	if x, y := a.stockAt(pA, binA), a.stockAt(pB, binB); x != 4 || y != 4 {
 		t.Errorf("Bestand %v %v, erwartet 4 und 4", x, y)
 	}
@@ -479,12 +480,12 @@ func TestStocktakeAPIRefusal(t *testing.T) {
 	sid, items := a.start(boss, node, node)
 	a.want("zählen", boss, "POST", "/"+sid+"/count", counts(stCount{ItemID: items[0].ID, Qty: 4}), 200, "gespeichert")
 	a.exec(`UPDATE spare_parts SET locked_at = NOW() WHERE id = $1::uuid`, part)
-	body := a.want("buchen mit gesperrtem Teil", boss, "POST", "/"+sid+"/book", nil, http.StatusConflict, "ist gesperrt – keine Buchung möglich")
+	body := a.want("buchen mit gesperrtem Teil", boss, "POST", "/"+sid+"/book", map[string]any{"reason": "Test ohne Bestätigung"}, http.StatusConflict, "ist gesperrt – keine Buchung möglich")
 	if strings.Contains(body, "SQLSTATE") || strings.Contains(body, "ERROR") {
 		t.Errorf("Datenbanktext in der Antwort: %s", body)
 	}
 	a.exec(`UPDATE spare_parts SET locked_at = NULL WHERE id = $1::uuid`, part)
-	a.want("danach", boss, "POST", "/"+sid+"/book", nil, 200, "gebucht")
+	a.want("danach", boss, "POST", "/"+sid+"/book", map[string]any{"reason": "Test ohne Bestätigung"}, 200, "gebucht")
 }
 
 // Ein Ort ohne Abteilung darf von allen gezählt werden, dort kann aber ein Teil liegen, das nach den
@@ -545,7 +546,7 @@ func TestStocktakeForeignParts(t *testing.T) {
 		t.Errorf("Fehlertext: %s", r.Error)
 	}
 	// geschlossen, der Bestand am eigenen Ort ist inzwischen 0
-	a.must(a.h.inv.CancelStocktake(context.Background(), sid, anna))
+	a.must(a.h.inv.CancelStocktake(context.Background(), sid, anna, "nur zum Testen angelegt", func(inventory.StocktakeCancelInfo) error { return nil }))
 	a.exec(`UPDATE spare_part_stock SET qty = 0 WHERE part_id = $1::uuid`, ownPlace)
 	check("abgebrochene Inventur", x.page(anna, page, 200), true)
 	a.ih.StocktakeItems = nil // nicht verdrahtet: keine Teile beim Namen
@@ -554,8 +555,7 @@ func TestStocktakeForeignParts(t *testing.T) {
 	}
 }
 
-// Angelegt, aber danach nicht lesbar: 201 mit der Kennung und ohne Zeilen – das Fenster „Inventur“
-// öffnet sie dann neu, statt mit namenlosen Rohdaten weiterzumachen.
+// Angelegt, aber danach nicht lesbar: 201 mit der Kennung und ohne Zeilen (keine namenlosen Rohdaten).
 func TestStocktakeAPICreateUnreadable(t *testing.T) {
 	a := newSTAPI(t)
 	node, part := a.node("SU-Fach ", "fach", "", ""), a.part("SU-P ", "")
@@ -570,11 +570,6 @@ func TestStocktakeAPICreateUnreadable(t *testing.T) {
 	a.want("danach öffnen", anna, "GET", "/"+sid, nil, http.StatusInternalServerError, "nicht erreichbar")
 	a.ih.StocktakeItems = a.h.InventoryStocktakeItems
 	a.want("wieder lesbar", anna, "GET", "/"+sid, nil, 200, "SU-P")
-	b, err := os.ReadFile(filepath.Join("..", "..", "web", "templates", "inventory.gohtml"))
-	a.must(err)
-	if !strings.Contains(string(b), "if(!json.data.items){await openStocktakeSession(json.data.session.id);return;}") {
-		t.Error("das Fenster öffnet eine Inventur ohne Zeilen nicht neu")
-	}
 }
 
 // Ein gesperrtes Teil, das die Person nur neutral sieht, steht auch im Sperrtext der Datenbank nicht
@@ -592,14 +587,14 @@ func TestStocktakeRefusalNeutral(t *testing.T) {
 	sid, items := a.start(anna, free, free)
 	a.want("zählen", anna, "POST", "/"+sid+"/count", counts(stCount{ItemID: items[0].ID, Qty: 4}), 200, "gespeichert")
 	a.exec(`UPDATE spare_parts SET locked_at = NOW() WHERE id = $1::uuid`, part)
-	if b := a.want("Schnittstelle", anna, "POST", "/"+sid+"/book", nil, http.StatusConflict, "gesperrt"); strings.Contains(b, "RNFREMD") {
+	if b := a.want("Schnittstelle", anna, "POST", "/"+sid+"/book", map[string]any{"reason": "Test ohne Bestätigung"}, http.StatusConflict, "gesperrt"); strings.Contains(b, "RNFREMD") {
 		t.Errorf("Schnittstelle nennt das Teil: %s", b)
 	}
-	if r := x.json("Seite", anna, "/inventory/stocktake/"+sid+"/book", map[string]any{}, http.StatusConflict); strings.Contains(r.Error, "RNFREMD") || !strings.Contains(r.Error, "gesperrt") {
+	if r := x.json("Seite", anna, "/inventory/stocktake/"+sid+"/book", map[string]any{"reason": "Test ohne Bestätigung"}, http.StatusConflict); strings.Contains(r.Error, "RNFREMD") || !strings.Contains(r.Error, "gesperrt") {
 		t.Errorf("Seite: %s", r.Error)
 	}
-	a.want("mit Recht überall", chef, "POST", "/"+sid+"/book", nil, http.StatusConflict, "RNFREMD")
-	if r := x.json("Seite, Recht überall", chef, "/inventory/stocktake/"+sid+"/book", map[string]any{}, http.StatusConflict); !strings.Contains(r.Error, "RNFREMD") {
+	a.want("mit Recht überall", chef, "POST", "/"+sid+"/book", map[string]any{"reason": "Test ohne Bestätigung"}, http.StatusConflict, "RNFREMD")
+	if r := x.json("Seite, Recht überall", chef, "/inventory/stocktake/"+sid+"/book", map[string]any{"reason": "Test ohne Bestätigung"}, http.StatusConflict); !strings.Contains(r.Error, "RNFREMD") {
 		t.Errorf("Seite, Recht überall: %s", r.Error)
 	}
 }

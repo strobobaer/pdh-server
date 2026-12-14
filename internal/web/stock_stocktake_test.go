@@ -59,9 +59,9 @@ func TestStocktakeRibbon(t *testing.T) {
 		grey  string
 	}{
 		"Übersicht":        {nil, "Aktion,Verlauf", "st-new", ""},
-		"mit Korrektur":    {&stocktakeBand{Count: ok, Book: ok}, "Aktion,Zählen,Verlauf", "st-save", ""},
-		"ohne Korrektur":   {&stocktakeBand{Count: ok, Book: no}, "Aktion,Zählen,Verlauf", "st-save", "st-book"},
-		"nicht mehr offen": {&stocktakeBand{Count: no, Book: no}, "Aktion,Zählen,Verlauf", "st-save", "st-save,st-book,st-cancel,st-scan"},
+		"mit Korrektur":    {&stocktakeBand{Count: ok, Book: ok, Cancel: ok}, "Aktion,Zählen,Verlauf", "st-save", ""},
+		"ohne Korrektur":   {&stocktakeBand{Count: ok, Book: no, Cancel: ok}, "Aktion,Zählen,Verlauf", "st-save", "st-book"},
+		"nicht mehr offen": {&stocktakeBand{Count: no, Book: no, Cancel: no}, "Aktion,Zählen,Verlauf", "st-save", "st-save,st-book,st-cancel,st-scan"},
 	} {
 		acts := pageActions(&BaseData{Lang: "de", Page: "inventory-stocktake", Stocktake: c.band, navCan: view})
 		if got := strings.Join(wrGroupLabels(acts), ","); got != c.want {
@@ -202,6 +202,7 @@ func TestStocktakeCountRender(t *testing.T) {
 	}
 	// Buchen ist ohne Recht grau und nennt den Grund, mit Recht frei
 	d := stocktakeTestPage(false, true)
+	d.Cancel = workAct{OK: true}
 	if out := workContentRender(t, "inventory_stocktake_count", d); !strings.Contains(out, `aria-disabled="true" title="Dafür fehlt das Recht`) {
 		t.Error("Buchen ohne Recht ist nicht grau")
 	}

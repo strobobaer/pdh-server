@@ -114,12 +114,12 @@ func TestStorageRefuseText(t *testing.T) {
 	for _, a := range []string{"deactivate", "mark", "delete_now"} {
 		refused("Inventur, "+a, "/records/state/storage/"+top, url.Values{"action": {a}}, http.StatusOK, open)
 	}
-	e.must(e.h.inv.CancelStocktake(e.ctx, s.ID, e.by))
+	e.must(e.h.inv.CancelStocktake(e.ctx, s.ID, e.by, "nur zum Testen angelegt", func(inventory.StocktakeCancelInfo) error { return nil }))
 	// am eigenen Ort steht der Name
 	s, _, err = e.h.inv.CreateStocktake(e.ctx, &inventory.CreateStocktakeInput{FromNodeID: own, ToNodeID: own}, e.by, stAllNodes)
 	e.must(err)
 	refused("Inventur am eigenen Ort", del, url.Values{}, http.StatusConflict, "Am Lagerort „LR-Offen")
-	e.must(e.h.inv.CancelStocktake(e.ctx, s.ID, e.by))
+	e.must(e.h.inv.CancelStocktake(e.ctx, s.ID, e.by, "nur zum Testen angelegt", func(inventory.StocktakeCancelInfo) error { return nil }))
 	if w := send("/records/state/storage/"+mine, url.Values{"action": {"deactivate"}}, "HX-Request", "true"); w.Code != http.StatusOK || w.Header().Get("X-PDH-Error") != "" {
 		t.Errorf("deaktivieren: HTTP %d %q", w.Code, w.Header().Get("X-PDH-Error"))
 	}

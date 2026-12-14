@@ -70,7 +70,8 @@ func TestCloseWaitsForStocktake(t *testing.T) {
 
 			seven := 7.0
 			must(t, inv.SubmitCounts(ctx, s.ID, &inventory.SubmitCountsInput{Items: []inventory.CountItemInput{{ItemID: items[0].ID, CountedQty: &seven}}}, systemUser))
-			must(t, inv.BookStocktakeChecked(ctx, s.ID, systemUser, func([]inventory.PartAtNode) error { return nil }))
+			must(t, inv.BookStocktakeChecked(ctx, s.ID, systemUser, func([]inventory.PartAtNode) error { return nil },
+				inventory.BookStocktakeOpts{WithoutConfirmationReason: "Test ohne Bestätigung"}))
 			f.mustRun() // im Fremdsystem hat sich nichts mehr geändert
 			if c := f.ticketClose(id1); c.status != "resolved" {
 				t.Errorf("nach der Inventur: %+v, erwartet erledigt", c)

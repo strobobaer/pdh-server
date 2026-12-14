@@ -8,9 +8,9 @@ const fx = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
 
 // ── Seite laden ──
 function load(page) {
-  const p = { log: [], calls: [], timers: [], confirm: true, location: { href: 'start', reload: () => { p.location.href = 'neu geladen'; } }, win: {} }, { body, document } = dom.open(page);
+  const p = { log: [], calls: [], timers: [], confirm: true, prompt: 'falschen Ort gewählt', location: { href: 'start', reload: () => { p.location.href = 'neu geladen'; } }, win: {} }, { body, document } = dom.open(page);
   p.document = document;
-  const window = { setGlobalStatus: (k, m) => p.log.push(k + ': ' + m), confirm: m => { p.log.push('confirm: ' + m); if (p.onConfirm) p.onConfirm(); return p.confirm; }, addEventListener: (t, f) => { p.win[t] = f; } };
+  const window = { setGlobalStatus: (k, m) => p.log.push(k + ': ' + m), confirm: m => { p.log.push('confirm: ' + m); if (p.onConfirm) p.onConfirm(); return p.confirm; }, prompt: m => { p.log.push('prompt: ' + m); if (p.onPrompt) p.onPrompt(); return p.prompt; }, addEventListener: (t, f) => { p.win[t] = f; } };
   // Zeitlimits (ab 10 s) laufen nicht von selbst: p.expire() lässt das laufende ablaufen
   const setTimeout = (f, ms) => { if (!(ms >= 10000)) return global.setTimeout(f, ms); const x = { f, ms }; p.timers.push(x); return x; };
   const clearTimeout = x => { if (x && x.f) p.timers = p.timers.filter(y => y !== x); else global.clearTimeout(x); };

@@ -460,6 +460,7 @@ func TestStocktakeNodeDept(t *testing.T) {
 		t.Errorf("ohne Prüfung: HTTP %d, erwartet 503", w.Code)
 	}
 	ih.StocktakeAllowed = e.h.InventoryStocktakeAllowed
+	ih.StocktakeCancelAllowed = e.h.InventoryStocktakeCancelAllowed
 	if w := call(ih.CreateStocktake, "/stocktake", "/stocktake", bookA, map[string]string{"from_node_id": binA, "to_node_id": binB}); w.Code != http.StatusForbidden {
 		t.Errorf("Bereich mit fremdem Ort: HTTP %d %s", w.Code, w.Body.String())
 	}
@@ -484,14 +485,14 @@ func TestStocktakeNodeDept(t *testing.T) {
 	}{
 		{"/stocktake/{sessionID}/count", ih.SubmitStocktakeCounts, map[string]any{"items": []any{}}},
 		{"/stocktake/{sessionID}/book", ih.BookStocktake, nil},
-		{"/stocktake/{sessionID}/cancel", ih.CancelStocktake, nil},
+		{"/stocktake/{sessionID}/cancel", ih.CancelStocktake, map[string]any{"reason": "Test ohne Bestätigung"}},
 	} {
 		path := strings.Replace(c.pattern, "{sessionID}", sid, 1)
 		if w := call(c.fn, c.pattern, path, bookB, c.body); w.Code != http.StatusForbidden {
 			t.Errorf("%s mit Recht nur in B: HTTP %d", path, w.Code)
 		}
 	}
-	if w := call(ih.CancelStocktake, "/stocktake/{sessionID}/cancel", "/stocktake/"+sid+"/cancel", bookA, nil); w.Code != http.StatusOK {
+	if w := call(ih.CancelStocktake, "/stocktake/{sessionID}/cancel", "/stocktake/"+sid+"/cancel", bookA, map[string]any{"reason": "Test ohne Bestätigung"}); w.Code != http.StatusOK {
 		t.Errorf("abbrechen mit Recht in A: HTTP %d %s", w.Code, w.Body.String())
 	}
 }

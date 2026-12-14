@@ -124,12 +124,13 @@ func TestStocktakeBookPartRule(t *testing.T) {
 		t.Fatalf("zählen: HTTP %d %s", w.Code, w.Body.String())
 	}
 	book := func() *httptest.ResponseRecorder {
-		return call(ih.BookStocktake, "/stocktake/{sessionID}/book", "/stocktake/"+sid+"/book", nil)
+		return call(ih.BookStocktake, "/stocktake/{sessionID}/book", "/stocktake/"+sid+"/book", map[string]any{"reason": "Test ohne Bestätigung"})
 	}
 	if w := book(); w.Code != http.StatusServiceUnavailable {
 		t.Errorf("ohne Prüfung je Teil: HTTP %d, erwartet 503", w.Code)
 	}
 	ih.StocktakeBookAllowed = e.h.InventoryStocktakeBookAllowed
+	ih.StocktakeCancelAllowed = e.h.InventoryStocktakeCancelAllowed
 	if w := book(); w.Code != http.StatusForbidden {
 		t.Errorf("Teil mit Anlage in B, Recht nur in A: HTTP %d %s", w.Code, w.Body.String())
 	}
