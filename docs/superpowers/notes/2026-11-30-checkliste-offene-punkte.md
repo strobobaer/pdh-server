@@ -451,5 +451,5 @@ Buchung“ 4–8 (**Frage 8**).
 7. Abschluss: eine Version lang neuer Rahmen als Vorgabe mit Schalter, dann klassisch entfernen.
 8. „Vorlagen und Buchung“ 4–8 erst nach 0.90.0.
 9. Fuhrpark Teil 2–4 parallel.
-10. Nachtragsfrist Archiv: offen (Rückfrage; durch Zeitablauf vermutlich gegenstandslos).
+10. Nachtragsfrist Archiv: gestrichen (Anwender: „Ja so bleibt es auch“).
 11. Content-Security-Policy erst nach 0.90.0.
