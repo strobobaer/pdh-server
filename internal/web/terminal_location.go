@@ -40,14 +40,18 @@ func infraForbidden(w http.ResponseWriter) {
 	http.Error(w, "keine berechtigung (Infrastruktur ansehen)", http.StatusForbidden)
 }
 
-// terminalUserID: der Systembenutzer dieses Geraets – direkt angemeldet oder
-// hinter einer Override-Sitzung (Rueckkehr-Token).
+// terminalUserID: der Systembenutzer dieses Geraets – direkt angemeldet, hinter
+// einer Override-Sitzung (Rueckkehr-Token) oder das Terminal der Testansicht
+// (terminal_test_view.go).
 func (h *Handler) terminalUserID(r *http.Request) string {
 	if u := getUser(r); u.IsSystemUser {
 		return u.ID
 	}
 	c, err := r.Cookie("pdh_return_token")
 	if err != nil || c.Value == "" {
+		if v := h.testView(r); v != nil {
+			return v.TermID
+		}
 		return ""
 	}
 	token, err := jwt.Parse(c.Value, func(t *jwt.Token) (interface{}, error) {

@@ -3277,8 +3277,8 @@ func (h *Handler) authMiddleware(next http.Handler) http.Handler {
 				http.Redirect(w, r, "/e/"+id, http.StatusFound)
 				return
 			}
-			// … sonst erst anmelden, dann zurueck auf die Infoseite
-			if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/a/") {
+			// … sonst erst anmelden, dann zurueck auf die Infoseite bzw. zum Terminal (Direktlink zum Ausprobieren)
+			if r.Method == http.MethodGet && (strings.HasPrefix(r.URL.Path, "/a/") || strings.HasPrefix(r.URL.Path, "/terminal/test/")) {
 				http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound)
 				return
 			}

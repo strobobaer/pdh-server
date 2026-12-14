@@ -118,6 +118,8 @@ func (p terminalPage) TicketsMore() int { return max(0, p.Info.TicketsTotal-len(
 
 func (h *Handler) terminalRoutes(r chi.Router) {
 	r.Post("/terminal/geraet", h.TerminalDeviceLogin) // Geräteanmeldung (terminal_devices.go), ohne Sitzung erreichbar
+	r.Get("/terminal/test/{id}", h.TerminalTestOpen) // Direktlink zum Ausprobieren (terminal_test_view.go)
+	r.Post("/terminal/test/beenden", h.TerminalTestEnd)
 	r.Get("/terminal", h.TerminalSchoner)
 	r.Get("/terminal/info", h.TerminalInfoPage)
 	r.Get("/terminal/neu", h.TerminalNeuPage)
