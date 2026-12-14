@@ -2898,6 +2898,16 @@ selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
     Entscheidungen Fuhrpark Teil 2 sind vom Anwender noch nicht bestätigt (verantwortliche Person
     bekommt den Auftrag, Haken „Auftrag“ an außer bei Maschinen, Schlauch 12/72 Monate und
     30 Tage, ohne Ergebnis kein Abschluss, alter Schlauch beim Tausch inaktiv).
+91. **0.82.178 und 0.82.179** (14.12.2026): Stillstandsliste wie Störungen, Grünton für Erledigtes
+    (`--done-tint`, Verwaltung → Gestaltung), Selbstauffrischen offener Ansichten; Fremdkommentare
+    an allen verknüpften Vorgängen (Migration 295), Erledigt/Archiv als Liste, Gelöstes 24 Stunden
+    sichtbar, Fehler der klassischen Vorgangsliste behoben. Offen (Anwender): Geht nach
+    Wiederöffnen und erneutem Abschluss der ganze Lösungsverlauf ins Fremdsystem (so seit 7971809c)
+    oder nur die neueste Lösung? Bis dahin sind `TestForeignReopenAfterFeedback` und drei
+    `TestFeedback*`-Tests mit Labor-SQL-Server rot. Sollen Gelöste auch am Leitstand und Terminal
+    24 Stunden stehen? Offen (klein): `dt` in `/wartung/status` ist ohne Anmeldung lesbar (nur
+    „ein Stillstand begann oder endete“); jeder Abgleichlauf liest alle Kommentare aller
+    Verknüpfungen; bei 768 px drückt ein sehr langes Wort im Titel die Tabelle über den Rand.
 
 ## Sprache
 
