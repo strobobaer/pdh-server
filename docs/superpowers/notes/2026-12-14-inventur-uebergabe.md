@@ -54,3 +54,8 @@ Aufgabe 7 (Seiten), darin der Storno-Knopf an den Lagerbewegungen.
 - Sparbetrieb (09.12.): ein Bauender, Prüfung mit Codex und einem günstigen Gegenprüfer.
 - Web-Integrationstests dauern rund 18 Minuten: `-timeout 45m`, im Hintergrund, Dauer vorher nennen.
 - Merge nur bei grüner Schlussprüfung und grünen Tests; 10.10.0.202 nur durch den Anwender.
+
+## Testlauf nach Aufgabe 6 (14.12.2026)
+Voller Web-Integrationslauf auf `pdh_test_inv282c`: nur `TestPeopleTreeSightIntegration` rot – auf der frischen
+Datenbank `pdh_test_inv282d` grün. Ursache sind angesammelte Testbenutzer (über 800) in der alten Datenbank.
+Für weitere Läufe `pdh_test_inv282d` nehmen.
