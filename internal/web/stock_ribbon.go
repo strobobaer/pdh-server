@@ -219,6 +219,10 @@ func stockPageActs(b *BaseData) pageActs {
 		a.Band = append(a.Band, listBandGroup(b, listURL("/inventory", lq, map[string]string{"export": "csv"})))
 	case "moves":
 		base := "/inventory/movements"
+		if b.StornoField {
+			a.Band = append(a.Band, ribbonGroup{Label: l("Bewegung"), Items: []ribbonItem{
+				{Key: "moves-storno", Label: l("Stornieren"), Icon: "ti-arrow-back-up", Action: "rec-focus", Arg: "storno", Tip: l("Die gewählte Buchung stornieren (mit Grund)")}}})
+		}
 		a.Band = append(a.Band,
 			listBandGroup(b, listURL(base, b.reqQuery, map[string]string{"export": "csv", "sel": ""})),
 			listGroupingGroup(b, base, b.reqQuery.Get("gruppe") != "keine"))

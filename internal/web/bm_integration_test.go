@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"pdh/pkg/testdb"
 	"strings"
 	"testing"
 
@@ -67,8 +68,8 @@ func newBMEnv(t *testing.T) *bmEnv {
 	t.Cleanup(func() {
 		bg := context.Background()
 		parts := []string{b.partRet, b.partCons}
-		_, _ = e.pool.Exec(bg, `DELETE FROM bm_issues WHERE part_id = ANY($1::uuid[])`, parts)
-		_, _ = e.pool.Exec(bg, `DELETE FROM stock_movements WHERE part_id = ANY($1::uuid[])`, parts)
+		_ = testdb.ExecFrozen(bg, e.pool, `DELETE FROM bm_issues WHERE part_id = ANY($1::uuid[])`, parts)
+		_ = testdb.PurgeStock(bg, e.pool, testdb.Scope{Parts: parts})
 		_, _ = e.pool.Exec(bg, `DELETE FROM spare_part_stock WHERE part_id = ANY($1::uuid[])`, parts)
 		_, _ = e.pool.Exec(bg, `DELETE FROM spare_parts WHERE id = ANY($1::uuid[])`, parts)
 		_, _ = e.pool.Exec(bg, `DELETE FROM storage_nodes WHERE id = ANY($1::uuid[])`, []string{b.pointA, b.pointB, b.plain})

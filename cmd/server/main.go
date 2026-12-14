@@ -328,12 +328,14 @@ func main() {
 	invHandler.AssetAllowed = webHandler.PartAssetAllowed                                 // Anlage eines Teils über die Schnittstelle: wie in den Stammdaten (0.82.106)
 	invHandler.BookAllowed = webHandler.InventoryBookAllowed                              // Schnittstelle /api/v1/inventory/book: Korrektur-Recht, Abteilung je Lagerort und Bezug (0.82.97, 0.82.100)
 	invHandler.StocktakeBookAllowed = webHandler.InventoryStocktakeBookAllowed            // Inventur buchen: zusätzlich Bestandskorrektur, je Zeile wie eine Einzelbuchung (0.82.103)
+	invHandler.StocktakeCancelAllowed = webHandler.InventoryStocktakeCancelAllowed        // abbrechen: Ersteller ohne Zählung, sonst Bestandskorrektur
 	invHandler.StocktakeAllowed = webHandler.InventoryStocktakeAllowed                    // Inventur über die Schnittstelle: Recht in der Abteilung jedes Lagerorts (0.82.100)
 	invHandler.StocktakePartsAllowed = webHandler.InventoryStocktakePartsAllowed          // Inventur: Teile ergänzen und zuordnen nur, wenn die Person sie sieht (0.82.103)
 	invHandler.StocktakeItems = webHandler.InventoryStocktakeItems                        // Inventur: Teile einer anderen Abteilung nicht beim Namen (0.82.103)
 	invHandler.StocktakeNames = webHandler.InventoryStocktakeNames                        // Inventur: Orte, die die Person nicht sehen darf, nicht beim Namen (0.82.103)
 	invHandler.MovementTexts = webHandler.InventoryMovementTexts                          // Bewegungen: Vorgänge in Referenz und Notiz nur mit Sicht (0.82.106)
 	invHandler.StocktakeBooked = webHandler.StocktakeBooked                               // Inventur gebucht: Kanban-Karten der Teile abgleichen (0.82.103)
+	invHandler.StocktakeClosed = webHandler.StocktakeClosed                               // Inventur gebucht oder abgebrochen: Protokoll (Nachweis B6)
 	faultHandler.PendingPartAllowed = webHandler.MaterialAllowed("fault")                 // Material am Vorgang reservieren und entfernen: Person, Sicht, Zustand, Lagerort (0.82.106, record_material.go)
 	ticketHandler.PendingPartAllowed = webHandler.MaterialAllowed("ticket")
 	taskHandler.PendingPartAllowed = webHandler.MaterialAllowed("task")
@@ -397,6 +399,10 @@ func main() {
 		webHandler.StartITNetsync(context.Background())        // IT-Assets: Netzabgleich mit UniFi, Ausfall-Tickets
 		webHandler.StartEnergyExporter(context.Background())   // Energiedaten: Efficio-CSV erzeugen und ablegen
 		webHandler.StartEnergyRecalc(context.Background())     // Energiedaten: rückwirkende Neurechnung nach einer Fassung bis heute
+
+		// Inventur: Tagessiegel des Lagerbuchs und fehlende Protokolle (ledger_jobs.go)
+		webHandler.StartLedgerSeals(context.Background())
+		webHandler.StartStocktakeProtocols(context.Background())
 		webHandler.StartDriveMonitor(context.Background())
 		// Terminal: „Macht jemand weiter?“ ohne Antwort nach 5 min wie „Nein“ (Zeit 1, 7a)
 		webHandler.StartZeitAskExpiry(context.Background())

@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"pdh/pkg/testdb"
 	"strings"
 	"sync"
 	"testing"
@@ -62,10 +63,10 @@ func TestResolveRaceIntegration(t *testing.T) {
 		bg := context.Background()
 		for _, f := range faults {
 			_, _ = pool.Exec(bg, `DELETE FROM record_history WHERE ref_id = $1::uuid`, f)
-			_, _ = pool.Exec(bg, `DELETE FROM stock_movements WHERE fault_id = $1::uuid`, f)
+			_ = testdb.PurgeStock(bg, pool, testdb.Scope{Faults: []string{f}})
 			_, _ = pool.Exec(bg, `DELETE FROM faults WHERE id = $1::uuid`, f)
 		}
-		_, _ = pool.Exec(bg, `DELETE FROM stock_movements WHERE part_id = $1::uuid`, part)
+		_ = testdb.PurgeStock(bg, pool, testdb.Scope{Parts: []string{part}})
 		_, _ = pool.Exec(bg, `DELETE FROM spare_part_stock WHERE part_id = $1::uuid`, part)
 		_, _ = pool.Exec(bg, `DELETE FROM spare_parts WHERE id = $1::uuid`, part)
 		_, _ = pool.Exec(bg, `DELETE FROM storage_nodes WHERE id = $1::uuid`, node)

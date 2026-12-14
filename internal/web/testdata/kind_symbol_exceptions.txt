@@ -124,7 +124,6 @@ web/templates/help.gohtml|1|ti-tool"></i> Wartung</h2>|Handbuch: Beschreibung od
 web/templates/help.gohtml|1|ti-tool"></i> Wartungsplanung<|Handbuch: Beschreibung oder Skizze nennt das Standardsymbol der Oberfläche
 web/templates/infra_detail.gohtml|1|ti-timeline"></i> Anlagen-Hist|Zeitstrahl bzw. Historie, keine Vorgangsart
 web/templates/inventory.gohtml|1|ti-list-check"></i> Inventur</|Checkliste, Inventur, Vorschläge oder Sammelliste „Vorgänge“; nicht die Art Aufgabe
-web/templates/inventory.gohtml|1|ti-list-check"></i> Zählliste |Checkliste, Inventur, Vorschläge oder Sammelliste „Vorgänge“; nicht die Art Aufgabe
 web/templates/inventory_book.gohtml|1|ti-arrows-exchange-2" aria-hid|Material buchen/Umbuchen, keine Vorgangsart
 web/templates/inventory_detail.gohtml|1|ti-player-pause"></i> Abschalt|Taste oder Zustand Pausieren/Ausschalten/Warten, keine Vorgangsart
 web/templates/inventory_scan.gohtml|1|ti-alert-triangle"></i> Die Bi|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart

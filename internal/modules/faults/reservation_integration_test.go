@@ -129,28 +129,30 @@ func TestReservationIntegration(t *testing.T) {
 	if n := num(`SELECT COUNT(*)::float8 FROM fault_pending_parts WHERE fault_id=$1::uuid`, f1); n != 0 {
 		t.Fatalf("Reservierungen nach Abschluss übrig: %v", n)
 	}
-	if net := num(`SELECT COALESCE(SUM(CASE WHEN type='out' THEN qty ELSE -qty END),0)::float8 FROM stock_movements
-		WHERE fault_id=$1::uuid AND type IN ('out','in')`, f1); net != 3 {
+	// Folgebuchung: die Reservierung bleibt stehen, „consume“ kommt dazu (Sicht stock_consumption)
+	if net := num(`SELECT COALESCE(SUM(consumed),0)::float8 FROM stock_consumption WHERE ref_type='fault' AND ref_id=$1::uuid`, f1); net != 3 {
 		t.Fatalf("Verbrauch der Störung: %v (3)", net)
 	}
-	if n := num(`SELECT COUNT(*)::float8 FROM stock_movements WHERE reservation_id=$1::uuid AND type IN ('reserve','unreserve')`, pp.ID); n != 0 {
-		t.Fatalf("offene Reservierungsbewegungen nach Abschluss: %v", n)
+	if n := num(`SELECT COUNT(*)::float8 FROM stock_movements WHERE reservation_id=$1::uuid AND type::text='consume'`, pp.ID); n != 1 {
+		t.Fatalf("Verbrauchsbuchungen der Reservierung: %v (1)", n)
 	}
 
-	// 6) Vorgang geloescht: Reservierung geht automatisch zurueck
+	// 6) Ein Vorgang mit Lagerbuchungen lässt sich nicht mehr löschen; das Entfernen bucht zurück
 	f2 := newFault("Gelöscht ")
-	_, err = svc.AddPendingPart(ctx, f2, &AddPendingPartInput{PartID: part, StorageNodeID: node, Qty: 2}, uid)
+	pp3, err := svc.AddPendingPart(ctx, f2, &AddPendingPartInput{PartID: part, StorageNodeID: node, Qty: 2}, uid)
 	must(err)
 	if stock() != 5 {
 		t.Fatalf("Reservierung f2: Bestand %v (5)", stock())
 	}
-	_, err = pool.Exec(ctx, `DELETE FROM faults WHERE id=$1::uuid`, f2)
-	must(err)
-	if stock() != 7 || reserved() != 0 {
-		t.Fatalf("nach Löschen des Vorgangs: Bestand %v (7), reserviert %v (0)", stock(), reserved())
+	if _, err := pool.Exec(ctx, `DELETE FROM faults WHERE id=$1::uuid`, f2); err == nil {
+		t.Fatal("Vorgang mit Lagerbuchungen wurde gelöscht")
 	}
-	if n := num(`SELECT COUNT(*)::float8 FROM stock_movements WHERE part_id=$1::uuid AND type='unreserve' AND fault_id IS NULL AND notes='Vorgang gelöscht'`, part); n != 1 {
-		t.Fatalf("Rückbuchung bei gelöschtem Vorgang: %v", n)
+	if stock() != 5 {
+		t.Fatalf("nach abgelehntem Löschen: Bestand %v (5)", stock())
+	}
+	must(svc.DeletePendingPart(ctx, f2, pp3.ID))
+	if stock() != 7 || reserved() != 0 {
+		t.Fatalf("nach Entfernen der Reservierung: Bestand %v (7), reserviert %v (0)", stock(), reserved())
 	}
 	if v := num(`SELECT stock_qty::float8 FROM spare_parts WHERE id=$1::uuid`, part); v != 7 {
 		t.Fatalf("Gesamtbestand-Cache: %v (7)", v)

@@ -231,7 +231,7 @@ func infraStockMovesSQL(p int) string {
 	return `
 	moves AS (
 		SELECT sm.id, sm.part_id, sm.created_at, sm.created_by,
-		       CASE WHEN sm.type = 'out' THEN sm.qty ELSE -sm.qty END AS net_qty,
+		       ` + consumedSQL + ` AS net_qty,
 		       COALESCE(f.infrastructure_id, t.infrastructure_id, tk.infrastructure_id, m.infrastructure_id) AS infra_id,
 		       COALESCE('Störung: ' || f.title, 'Ticket: ' || t.title, 'Aufgabe: ' || tk.title, 'Wartung: ' || m.title, '') AS parent_title,
 		       COALESCE(sm.fault_id, sm.ticket_id, sm.task_id, sm.maintenance_task_id) AS record_id,
@@ -244,7 +244,7 @@ func infraStockMovesSQL(p int) string {
 		LEFT JOIN tickets t ON t.id = sm.ticket_id
 		LEFT JOIN tasks tk ON tk.id = sm.task_id
 		LEFT JOIN maintenance_tasks m ON m.id = sm.maintenance_task_id
-		WHERE sm.type IN ('out', 'in')
+		WHERE sm.type IN ` + consumedTypesSQL + `
 		  AND COALESCE(f.infrastructure_id, t.infrastructure_id, tk.infrastructure_id, m.infrastructure_id) IN (SELECT id FROM scope)
 		  AND (sm.fault_id IS NULL OR ` + infraHistoryScope("fault", "f", p) + `)
 		  AND (sm.ticket_id IS NULL OR ` + infraHistoryScope("ticket", "t", p) + `)

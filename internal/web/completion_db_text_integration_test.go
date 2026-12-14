@@ -26,11 +26,11 @@ func TestCompletionNoDBText(t *testing.T) {
 	const refusal = "Am Lagerort läuft gerade eine Inventur."
 	slot := 0 // Stunde gestern je Durchlauf
 	for code, want := range map[string]string{"40P01": database.GeneralText, "P0001": refusal} {
-		// verdeckte Bewegungen: schon das erste Ändern beim Verbrauchen scheitert
+		// verdeckte Bewegungen: schon die Verbrauchsbuchung scheitert
 		h := e.brokenHandler("cd"+strings.ToLower(code), `
 			CREATE TABLE %s.stock_movements (LIKE public.stock_movements);
 			CREATE FUNCTION %s.fail() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN RAISE EXCEPTION '`+refusal+`' USING ERRCODE = '`+code+`'; END $f$;
-			CREATE TRIGGER fail BEFORE UPDATE ON %s.stock_movements FOR EACH STATEMENT EXECUTE FUNCTION %s.fail()`)
+			CREATE TRIGGER fail BEFORE INSERT OR UPDATE ON %s.stock_movements FOR EACH STATEMENT EXECUTE FUNCTION %s.fail()`)
 		api := matServer(t, h, matSecret, h.MaterialAllowed)
 		rt := chi.NewRouter()
 		rt.Use(h.authMiddleware)

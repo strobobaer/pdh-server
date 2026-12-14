@@ -392,7 +392,17 @@ func (r *Repository) deactivatePlan(ctx context.Context, id string) error {
 		if _, err := tx.Exec(ctx, `DELETE FROM maintenance_tasks mt WHERE mt.id = ANY($1::uuid[]) AND mt.status='open'
 			AND NOT EXISTS (SELECT 1 FROM maintenance_task_steps s WHERE s.task_id = mt.id AND `+touchedOf("s")+`)
 			AND NOT EXISTS (SELECT 1 FROM maintenance_task_pending_parts p WHERE p.task_id = mt.id)
-			AND NOT EXISTS (SELECT 1 FROM maintenance_task_actions a WHERE a.task_id = mt.id)`, untouched); err != nil {
+			AND NOT EXISTS (SELECT 1 FROM maintenance_task_actions a WHERE a.task_id = mt.id)
+			AND NOT EXISTS (SELECT 1 FROM stock_movements sm WHERE sm.maintenance_task_id = mt.id)`, untouched); err != nil {
+			return err
+		}
+		// Aufträge mit Lagerbuchungen (festgeschrieben) lassen sich nicht löschen: verwerfen und archivieren
+		if _, err := tx.Exec(ctx, `UPDATE maintenance_tasks mt SET status='skipped', archived_at = COALESCE(mt.archived_at, NOW()), updated_at = NOW()
+			WHERE mt.id = ANY($1::uuid[]) AND mt.status='open'
+			AND NOT EXISTS (SELECT 1 FROM maintenance_task_steps s WHERE s.task_id = mt.id AND `+touchedOf("s")+`)
+			AND NOT EXISTS (SELECT 1 FROM maintenance_task_pending_parts p WHERE p.task_id = mt.id)
+			AND NOT EXISTS (SELECT 1 FROM maintenance_task_actions a WHERE a.task_id = mt.id)
+			AND EXISTS (SELECT 1 FROM stock_movements sm WHERE sm.maintenance_task_id = mt.id)`, untouched); err != nil {
 			return err
 		}
 	}

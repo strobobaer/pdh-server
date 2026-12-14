@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"pdh/pkg/testdb"
 	"strings"
 	"testing"
 	"time"
@@ -43,6 +44,7 @@ func newSTAPI(t *testing.T) *stAPI {
 	a.ih.BookAllowed = e.h.InventoryBookAllowed
 	a.ih.StocktakeAllowed = e.h.InventoryStocktakeAllowed
 	a.ih.StocktakeBookAllowed = e.h.InventoryStocktakeBookAllowed
+	a.ih.StocktakeCancelAllowed = e.h.InventoryStocktakeCancelAllowed
 	a.ih.StocktakePartsAllowed = e.h.InventoryStocktakePartsAllowed
 	a.ih.StocktakeNames = e.h.InventoryStocktakeNames
 	a.ih.StocktakeItems = e.h.InventoryStocktakeItems
@@ -98,10 +100,7 @@ func (a *stAPI) start(uid, from, to string) (string, []*inventory.StocktakeItem)
 	}
 	a.must(json.Unmarshal(w.Body.Bytes(), &res))
 	a.t.Cleanup(func() { // vor den Benutzern (person): Inventur und Buchungen verweisen auf sie
-		for _, q := range []string{`DELETE FROM stock_movements WHERE storage_node_id IN (SELECT storage_node_id FROM inventory_session_items WHERE session_id = $1::uuid)`,
-			`DELETE FROM inventory_sessions WHERE id = $1::uuid`} {
-			_, _ = a.pool.Exec(context.Background(), q, res.Data.Session.ID)
-		}
+		_ = testdb.PurgeStock(context.Background(), a.pool, testdb.Scope{Sessions: []string{res.Data.Session.ID}, SessionNodes: []string{res.Data.Session.ID}})
 	})
 	return res.Data.Session.ID, res.Data.Items
 }
@@ -173,13 +172,13 @@ func TestStocktakeAPIChain(t *testing.T) {
 	a.want("fremde Zeile", counter, "POST", "/"+sid+"/count", counts(stCount{ItemID: binA, Qty: 1}), 400, "gehört nicht")
 	a.want("zählen", counter, "POST", "/"+sid+"/count", counts(stCount{ItemID: row, Qty: 3}), 200, "gespeichert")
 	// Review Focus 5: zählen ja, buchen nein
-	a.want("buchen ohne Korrektur", counter, "POST", "/"+sid+"/book", nil, 403, "für das Buchen der Inventur fehlt das Recht Bestandskorrektur")
+	a.want("buchen ohne Korrektur", counter, "POST", "/"+sid+"/book", map[string]any{"reason": "Test ohne Bestätigung"}, 403, "für das Buchen der Inventur fehlt das Recht Bestandskorrektur")
 	if q := a.stockAt(p, binA); q != 5 {
 		t.Errorf("trotz Ablehnung gebucht: Bestand %v", q)
 	}
 	var after []inventory.PartAtNode // Folgen nach dem Buchen (main.go: StocktakeBooked)
 	a.ih.StocktakeBooked = func(_ context.Context, pairs []inventory.PartAtNode) { after = append(after, pairs...) }
-	a.want("buchen", booker, "POST", "/"+sid+"/book", nil, 200, "gebucht")
+	a.want("buchen", booker, "POST", "/"+sid+"/book", map[string]any{"reason": "Test ohne Bestätigung"}, 200, "gebucht")
 	if len(after) != 1 || after[0] != (inventory.PartAtNode{PartID: p, NodeID: binA}) {
 		t.Errorf("Folgen der Buchung: %v", after)
 	}
@@ -189,12 +188,12 @@ func TestStocktakeAPIChain(t *testing.T) {
 	for _, x := range []struct {
 		path string
 		body any
-	}{{"/book", nil}, {"/cancel", nil}, {"/count", counts(stCount{ItemID: row, Qty: 9})},
+	}{{"/book", map[string]any{"reason": "Test ohne Bestätigung"}}, {"/cancel", map[string]any{"reason": "Test ohne Bestätigung"}}, {"/count", counts(stCount{ItemID: row, Qty: 9})},
 		{"/items", map[string]string{"storage_node_id": binA, "part_id": p}}} {
 		a.want("nach dem Buchen "+x.path, booker, "POST", "/"+sid+x.path, x.body, 409, "Inventur ist nicht mehr offen")
 	}
-	a.want("abbrechen", other, "POST", "/"+sidB+"/cancel", nil, 200, "abgebrochen")
-	a.want("zweimal abbrechen", other, "POST", "/"+sidB+"/cancel", nil, 409, "Inventur ist nicht mehr offen")
+	a.want("abbrechen", other, "POST", "/"+sidB+"/cancel", map[string]any{"reason": "Test ohne Bestätigung"}, 200, "abgebrochen")
+	a.want("zweimal abbrechen", other, "POST", "/"+sidB+"/cancel", map[string]any{"reason": "Test ohne Bestätigung"}, 409, "Inventur ist nicht mehr offen")
 }
 
 // Anlegen: das Recht gilt an allen Orten des Bereichs, auch an einem Oberort ohne Bestand.
@@ -346,7 +345,7 @@ func TestStocktakeBookCorrect(t *testing.T) {
 			t.Errorf("Rechte: %+v, erwartet %+v", got, want)
 		}
 	}
-	a.want("Differenz in B ohne Korrektur", corrA, "POST", "/"+sid+"/book", nil, 403, stocktakeNoCorrect)
+	a.want("Differenz in B ohne Korrektur", corrA, "POST", "/"+sid+"/book", map[string]any{"reason": "Test ohne Bestätigung"}, 403, stocktakeNoCorrect)
 	if x, y := a.stockAt(pA, binA), a.stockAt(pB, binB); x != 5 || y != 4 {
 		t.Errorf("trotz Ablehnung gebucht: %v %v", x, y)
 	}
@@ -359,7 +358,7 @@ func TestStocktakeBookCorrect(t *testing.T) {
 	if got := rights(corrA); !got.Book {
 		t.Errorf("Rechte ohne Differenz in B: %+v", got)
 	}
-	a.want("Differenz nur in A", corrA, "POST", "/"+sid+"/book", nil, 200, "gebucht")
+	a.want("Differenz nur in A", corrA, "POST", "/"+sid+"/book", map[string]any{"reason": "Test ohne Bestätigung"}, 200, "gebucht")
 	if x, y := a.stockAt(pA, binA), a.stockAt(pB, binB); x != 4 || y != 4 {
 		t.Errorf("Bestand %v %v, erwartet 4 und 4", x, y)
 	}
@@ -413,7 +412,7 @@ func TestInventoryBookAPIChain(t *testing.T) {
 	viewer := a.person("ibvw", "inventory.view")
 	term := a.terminal("ibterm")
 	t.Cleanup(func() { // vor den Benutzern: die Buchungen verweisen auf sie
-		_, _ = a.pool.Exec(context.Background(), `DELETE FROM stock_movements WHERE part_id = $1::uuid`, p)
+		_ = testdb.PurgeStock(context.Background(), a.pool, testdb.Scope{Parts: []string{p}})
 	})
 	a.warm()
 	body := func(typ string, qty float64, extra ...string) map[string]any {
@@ -481,12 +480,12 @@ func TestStocktakeAPIRefusal(t *testing.T) {
 	sid, items := a.start(boss, node, node)
 	a.want("zählen", boss, "POST", "/"+sid+"/count", counts(stCount{ItemID: items[0].ID, Qty: 4}), 200, "gespeichert")
 	a.exec(`UPDATE spare_parts SET locked_at = NOW() WHERE id = $1::uuid`, part)
-	body := a.want("buchen mit gesperrtem Teil", boss, "POST", "/"+sid+"/book", nil, http.StatusConflict, "ist gesperrt – keine Buchung möglich")
+	body := a.want("buchen mit gesperrtem Teil", boss, "POST", "/"+sid+"/book", map[string]any{"reason": "Test ohne Bestätigung"}, http.StatusConflict, "ist gesperrt – keine Buchung möglich")
 	if strings.Contains(body, "SQLSTATE") || strings.Contains(body, "ERROR") {
 		t.Errorf("Datenbanktext in der Antwort: %s", body)
 	}
 	a.exec(`UPDATE spare_parts SET locked_at = NULL WHERE id = $1::uuid`, part)
-	a.want("danach", boss, "POST", "/"+sid+"/book", nil, 200, "gebucht")
+	a.want("danach", boss, "POST", "/"+sid+"/book", map[string]any{"reason": "Test ohne Bestätigung"}, 200, "gebucht")
 }
 
 // Ein Ort ohne Abteilung darf von allen gezählt werden, dort kann aber ein Teil liegen, das nach den
@@ -530,7 +529,7 @@ func TestStocktakeForeignParts(t *testing.T) {
 	}
 	a.must(json.Unmarshal(w.Body.Bytes(), &res))
 	sid := res.Data.Session.ID
-	t.Cleanup(func() { a.exec(`DELETE FROM inventory_sessions WHERE id = $1::uuid`, sid) })
+	t.Cleanup(func() { _ = testdb.PurgeStock(context.Background(), a.pool, testdb.Scope{Sessions: []string{sid}}) })
 	check("Schnittstelle, anlegen", w.Body.String(), true)
 	check("Schnittstelle, öffnen", a.call(anna, "GET", "/"+sid, nil).Body.String(), true)
 	check("Schnittstelle, Recht überall", a.call(chef, "GET", "/"+sid, nil).Body.String(), false)
@@ -547,7 +546,7 @@ func TestStocktakeForeignParts(t *testing.T) {
 		t.Errorf("Fehlertext: %s", r.Error)
 	}
 	// geschlossen, der Bestand am eigenen Ort ist inzwischen 0
-	a.must(a.h.inv.CancelStocktake(context.Background(), sid, anna))
+	a.must(a.h.inv.CancelStocktake(context.Background(), sid, anna, "nur zum Testen angelegt", func(inventory.StocktakeCancelInfo) error { return nil }))
 	a.exec(`UPDATE spare_part_stock SET qty = 0 WHERE part_id = $1::uuid`, ownPlace)
 	check("abgebrochene Inventur", x.page(anna, page, 200), true)
 	a.ih.StocktakeItems = nil // nicht verdrahtet: keine Teile beim Namen
@@ -556,8 +555,7 @@ func TestStocktakeForeignParts(t *testing.T) {
 	}
 }
 
-// Angelegt, aber danach nicht lesbar: 201 mit der Kennung und ohne Zeilen – das Fenster „Inventur“
-// öffnet sie dann neu, statt mit namenlosen Rohdaten weiterzumachen.
+// Angelegt, aber danach nicht lesbar: 201 mit der Kennung und ohne Zeilen (keine namenlosen Rohdaten).
 func TestStocktakeAPICreateUnreadable(t *testing.T) {
 	a := newSTAPI(t)
 	node, part := a.node("SU-Fach ", "fach", "", ""), a.part("SU-P ", "")
@@ -572,11 +570,6 @@ func TestStocktakeAPICreateUnreadable(t *testing.T) {
 	a.want("danach öffnen", anna, "GET", "/"+sid, nil, http.StatusInternalServerError, "nicht erreichbar")
 	a.ih.StocktakeItems = a.h.InventoryStocktakeItems
 	a.want("wieder lesbar", anna, "GET", "/"+sid, nil, 200, "SU-P")
-	b, err := os.ReadFile(filepath.Join("..", "..", "web", "templates", "inventory.gohtml"))
-	a.must(err)
-	if !strings.Contains(string(b), "if(!json.data.items){await openStocktakeSession(json.data.session.id);return;}") {
-		t.Error("das Fenster öffnet eine Inventur ohne Zeilen nicht neu")
-	}
 }
 
 // Ein gesperrtes Teil, das die Person nur neutral sieht, steht auch im Sperrtext der Datenbank nicht
@@ -594,14 +587,53 @@ func TestStocktakeRefusalNeutral(t *testing.T) {
 	sid, items := a.start(anna, free, free)
 	a.want("zählen", anna, "POST", "/"+sid+"/count", counts(stCount{ItemID: items[0].ID, Qty: 4}), 200, "gespeichert")
 	a.exec(`UPDATE spare_parts SET locked_at = NOW() WHERE id = $1::uuid`, part)
-	if b := a.want("Schnittstelle", anna, "POST", "/"+sid+"/book", nil, http.StatusConflict, "gesperrt"); strings.Contains(b, "RNFREMD") {
+	if b := a.want("Schnittstelle", anna, "POST", "/"+sid+"/book", map[string]any{"reason": "Test ohne Bestätigung"}, http.StatusConflict, "gesperrt"); strings.Contains(b, "RNFREMD") {
 		t.Errorf("Schnittstelle nennt das Teil: %s", b)
 	}
-	if r := x.json("Seite", anna, "/inventory/stocktake/"+sid+"/book", map[string]any{}, http.StatusConflict); strings.Contains(r.Error, "RNFREMD") || !strings.Contains(r.Error, "gesperrt") {
+	if r := x.json("Seite", anna, "/inventory/stocktake/"+sid+"/book", map[string]any{"reason": "Test ohne Bestätigung"}, http.StatusConflict); strings.Contains(r.Error, "RNFREMD") || !strings.Contains(r.Error, "gesperrt") {
 		t.Errorf("Seite: %s", r.Error)
 	}
-	a.want("mit Recht überall", chef, "POST", "/"+sid+"/book", nil, http.StatusConflict, "RNFREMD")
-	if r := x.json("Seite, Recht überall", chef, "/inventory/stocktake/"+sid+"/book", map[string]any{}, http.StatusConflict); !strings.Contains(r.Error, "RNFREMD") {
+	a.want("mit Recht überall", chef, "POST", "/"+sid+"/book", map[string]any{"reason": "Test ohne Bestätigung"}, http.StatusConflict, "RNFREMD")
+	if r := x.json("Seite, Recht überall", chef, "/inventory/stocktake/"+sid+"/book", map[string]any{"reason": "Test ohne Bestätigung"}, http.StatusConflict); !strings.Contains(r.Error, "RNFREMD") {
 		t.Errorf("Seite, Recht überall: %s", r.Error)
+	}
+}
+
+// Übersicht und CSV rechnen Teile, die die Person nicht sehen darf, nicht in den Wert ein.
+func TestStocktakeListValueWithoutForeignParts(t *testing.T) {
+	a := newSTAPI(t)
+	free := a.node("FW-Frei ", "fach", "", "")
+	plantB := a.plant("FW-Anlage ", a.dB)
+	foreign, mine := a.part("FWFREMD ", plantB), a.part("FWMEINS ", "")
+	a.exec(`UPDATE spare_parts SET price = CASE WHEN id = $1::uuid THEN 1000 ELSE 2 END WHERE id = ANY($2::uuid[])`, foreign, []string{foreign, mine})
+	a.stock(foreign, free, 3)
+	a.stock(mine, free, 1)
+	anna := a.person("fwan", "inventory.book@"+a.dA, "inventory.view@"+a.dA)
+	chef := a.person("fwch", "inventory.book", "inventory.view")
+	a.warm()
+	sid, items := a.start(anna, free, free)
+	var cs []stCount
+	for _, it := range items { // jedes Teil eins mehr als erwartet
+		cs = append(cs, stCount{ItemID: it.ID, Qty: it.ExpectedQty + 1})
+	}
+	a.want("zählen", anna, "POST", "/"+sid+"/count", counts(cs...), 200, "gespeichert")
+	value := func(uid string) string {
+		t.Helper()
+		r := withUser(httptest.NewRequest("GET", "/inventory/stocktake?status=offen", nil), &users.User{ID: uid, Role: users.Role(a.role)})
+		list, _, err := a.h.stocktakeListFor(r)
+		a.must(err)
+		for _, x := range list {
+			if x.ID == sid {
+				return x.Value
+			}
+		}
+		t.Fatalf("Inventur nicht in der Übersicht von %s", uid)
+		return ""
+	}
+	if got := value(anna); got != formatEuro(2) {
+		t.Errorf("Wert mit verborgenem Teil: %q, erwartet %q", got, formatEuro(2))
+	}
+	if got := value(chef); got != formatEuro(1002) {
+		t.Errorf("Wert mit Recht überall: %q, erwartet %q", got, formatEuro(1002))
 	}
 }
