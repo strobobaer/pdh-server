@@ -81,7 +81,7 @@
 
 <div id="parts-table" class="card" style="padding:0;overflow-x:auto">
   <table{{if .Stock}} data-list-cols="ersatzteile"{{end}}>
-    <thead><tr><th>Teil</th><th{{if .Stock}} data-col="hersteller"{{end}}>Hersteller</th><th{{if .Stock}} data-col="lieferant"{{end}}>Hauptlieferant</th><th{{if .Stock}} data-col="bestand"{{end}} style="text-align:right">Bestand / Min.</th><th{{if .Stock}} data-col="status"{{end}}>Status</th></tr></thead>
+    <thead><tr><th>Teil</th><th{{if .Stock}} data-col="hersteller"{{end}}>Hersteller</th><th{{if .Stock}} data-col="lieferant"{{end}}>Hauptlieferant</th><th{{if .Stock}} data-col="bestand"{{end}} style="text-align:right">Bestand / Min.</th><th{{if .Stock}} data-col="gezaehlt"{{end}}>{{t "Zuletzt gezählt"}}</th><th{{if .Stock}} data-col="status"{{end}}>Status</th></tr></thead>
     <tbody>
     {{range .Rows}}
     {{if $.Stock}}<tr data-wa-row="{{.ID}}" data-wa-brief="/inventory/{{.ID}}/brief{{with $.Stock.Sel.NodeID}}?lagerort={{.}}{{end}}" data-wa-detail="/inventory/{{.ID}}" tabindex="0" aria-expanded="false">{{/* Baum-Modus: Klick klappt die Kurzansicht auf (pdh-tree.js), Knöpfe im Menüband */}}{{else}}<tr data-rx data-rx-title="{{.Name}}" data-rx-view="/inventory/{{.ID}}"{{if $.CanEdit}} data-rx-edit="/inventory/{{.ID}}?tab=master"{{end}}>{{end}}
@@ -93,9 +93,10 @@
       <td{{if $.Stock}} data-col="hersteller"{{end}} style="font-size:12px">{{if .ManufacturerID}}<a href="/directory/{{.ManufacturerID}}" data-frame data-frame-title="{{.ManufacturerName}}" style="color:var(--accent)">{{.ManufacturerName}}</a>{{else}}{{.ManufacturerName}}{{end}}</td>
       <td{{if $.Stock}} data-col="lieferant"{{end}} style="font-size:12px">{{if .SupplierID}}<a href="/directory/{{.SupplierID}}" data-frame data-frame-title="{{.Supplier}}" style="color:var(--accent)">{{.Supplier}}</a>{{else}}<span style="color:var(--amber)">—</span>{{end}}</td>
       <td{{if $.Stock}} data-col="bestand"{{end}} style="text-align:right;white-space:nowrap"><b>{{.Stock}}</b>{{if .Reserved}} <span class="res-q" title="reserviert (bereits abgebucht)">({{.Reserved}})</span>{{end}} / {{.MinQty}} {{.Unit}}</td>
+      <td{{if $.Stock}} data-col="gezaehlt"{{end}} style="font-size:12px">{{.LastCounted}}</td>
       <td{{if $.Stock}} data-col="status"{{end}}><span class="badge {{.StatusClass}}">{{.StatusLabel}}</span></td>
     </tr>
-    {{else}}<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:24px">Keine Teile für diese Auswahl</td></tr>{{end}}
+    {{else}}<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:24px">Keine Teile für diese Auswahl</td></tr>{{end}}
     </tbody>
   </table>
 </div>

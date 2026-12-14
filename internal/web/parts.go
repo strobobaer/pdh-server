@@ -97,6 +97,7 @@ type PartListRow struct {
 	Locations                                                int
 	BuyerName                                                string
 	Reserved                                                 string // reservierte Menge ("" = keine)
+	LastCounted                                              string // „zuletzt gezählt“ (stock_counted.go)
 }
 
 type partCategoryTab struct {
@@ -352,6 +353,7 @@ func (h *Handler) loadInventoryList(ctx context.Context, data *InventoryListData
 		data.Error = err.Error()
 		return
 	}
+	h.addLastCounted(ctx, data.Lang, sc, rows)
 	data.Rows = rows
 	for _, p := range rows {
 		if p.StatusKey != "ok" && len(data.LowStockParts) < 15 {
@@ -411,16 +413,28 @@ func (h *Handler) inventoryRows(ctx context.Context, f partFilter, sc stockScope
 	return out, rows.Err()
 }
 
+// addLastCounted: Spalte „Zuletzt gezählt“ der Liste und des Exports.
+func (h *Handler) addLastCounted(ctx context.Context, lang string, sc stockScope, rows []PartListRow) {
+	ids := make([]string, len(rows))
+	for i := range rows {
+		ids[i] = rows[i].ID
+	}
+	counted := h.partsLastCounted(ctx, lang, sc, ids)
+	for i := range rows {
+		rows[i].LastCounted = counted[rows[i].ID]
+	}
+}
+
 // inventoryCSVHead: Spalten des Exports der Ersatzteilliste.
 var inventoryCSVHead = []string{"Teilenummer", "Name", "Kategorie", "Hersteller", "Hauptlieferant", "Bestand",
-	"Mindestbestand", "Einheit", "Status", "Lagerorte"}
+	"Mindestbestand", "Einheit", "Status", "Lagerorte", "Zuletzt gezählt"}
 
 // inventoryCSVRecords: Zeilen des Exports; locs = sichtbare Lagerorte (Pfade) je Teil.
 func inventoryCSVRecords(rows []PartListRow, locs map[string][]string) [][]string {
 	out := make([][]string, 0, len(rows))
 	for _, p := range rows {
 		out = append(out, []string{p.PartNumber, p.Name, p.Category, p.ManufacturerName, p.Supplier, p.Stock,
-			p.MinQty, p.Unit, p.StatusLabel, strings.Join(locs[p.ID], "; ")})
+			p.MinQty, p.Unit, p.StatusLabel, strings.Join(locs[p.ID], "; "), p.LastCounted})
 	}
 	return out
 }
@@ -444,6 +458,7 @@ func (h *Handler) inventoryExportCSV(w http.ResponseWriter, r *http.Request, f p
 			http.StatusRequestEntityTooLarge)
 		return
 	}
+	h.addLastCounted(ctx, h.requestLang(r), sc, rows)
 	paths := make(map[string]string, len(flat))
 	for _, n := range flat {
 		paths[n.ID] = n.Path

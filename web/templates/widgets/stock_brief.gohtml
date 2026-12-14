@@ -17,6 +17,7 @@
     <dt>{{t "Mindestbestand"}}</dt><dd>{{.Min}} {{.Unit}}</dd>
     <dt>{{t "Kritischer Bestand"}}</dt><dd>{{.Crit}} {{.Unit}}</dd>
     <dt>{{t "Reserviert"}}</dt><dd>{{if .Reserved}}{{.Reserved}} {{.Unit}}{{else}}<span class="mt-muted">{{t "keine"}}</span>{{end}}</dd>
+    {{if .LastCounted}}<dt>{{t "Zuletzt gezählt"}}</dt><dd>{{.LastCounted}}</dd>{{end}}
     <dt>{{t "Hauptlieferant"}}</dt><dd>{{if .Supplier}}{{.Supplier}}{{else}}<span class="wa-brief-nobody">{{t "keiner"}}</span>{{end}}</dd>
     {{if .InfraName}}<dt>{{t "Anlage"}}</dt><dd>{{.InfraName}}</dd>{{end}}
   </dl>

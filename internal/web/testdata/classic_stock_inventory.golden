@@ -259,7 +259,7 @@ if(!window.__directoryPickerInitialized){
 
 <div id="parts-table" class="card" style="padding:0;overflow-x:auto">
   <table>
-    <thead><tr><th>Teil</th><th>Hersteller</th><th>Hauptlieferant</th><th style="text-align:right">Bestand / Min.</th><th>Status</th></tr></thead>
+    <thead><tr><th>Teil</th><th>Hersteller</th><th>Hauptlieferant</th><th style="text-align:right">Bestand / Min.</th><th>Zuletzt gezählt</th><th>Status</th></tr></thead>
     <tbody>
     
     <tr data-rx data-rx-title="Kugellager" data-rx-view="/inventory/s1" data-rx-edit="/inventory/s1?tab=master">
@@ -271,6 +271,7 @@ if(!window.__directoryPickerInitialized){
       <td style="font-size:12px"><a href="/directory/m1" data-frame data-frame-title="SKF" style="color:var(--accent)">SKF</a></td>
       <td style="font-size:12px"><a href="/directory/p1" data-frame data-frame-title="ACME" style="color:var(--accent)">ACME</a></td>
       <td style="text-align:right;white-space:nowrap"><b>6</b> <span class="res-q" title="reserviert (bereits abgebucht)">(4)</span> / 2 Stk</td>
+      <td style="font-size:12px"></td>
       <td><span class="badge b-green">OK</span></td>
     </tr>
     
@@ -283,6 +284,7 @@ if(!window.__directoryPickerInitialized){
       <td style="font-size:12px"></td>
       <td style="font-size:12px"><span style="color:var(--amber)">—</span></td>
       <td style="text-align:right;white-space:nowrap"><b>0</b> / 5 Stk</td>
+      <td style="font-size:12px"></td>
       <td><span class="badge b-red">Leer</span></td>
     </tr>
     
@@ -536,9 +538,9 @@ if(!window.__directoryPickerInitialized){
 
 <div id="parts-table" class="card" style="padding:0;overflow-x:auto">
   <table>
-    <thead><tr><th>Teil</th><th>Hersteller</th><th>Hauptlieferant</th><th style="text-align:right">Bestand / Min.</th><th>Status</th></tr></thead>
+    <thead><tr><th>Teil</th><th>Hersteller</th><th>Hauptlieferant</th><th style="text-align:right">Bestand / Min.</th><th>Zuletzt gezählt</th><th>Status</th></tr></thead>
     <tbody>
-    <tr><td colspan="5" style="text-align:center;color:var(--muted);padding:24px">Keine Teile für diese Auswahl</td></tr>
+    <tr><td colspan="6" style="text-align:center;color:var(--muted);padding:24px">Keine Teile für diese Auswahl</td></tr>
     </tbody>
   </table>
 </div>

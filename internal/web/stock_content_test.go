@@ -151,13 +151,13 @@ func TestStockRowsBriefInTreeMode(t *testing.T) {
 	if strings.Contains(out, "data-rx") {
 		t.Error("Baum-Modus: alte Zeilen-Aktionen (data-rx)")
 	}
-	for _, c := range []string{"hersteller", "lieferant", "bestand", "status"} {
+	for _, c := range []string{"hersteller", "lieferant", "bestand", "gezaehlt", "status"} {
 		if !strings.Contains(out, `<th data-col="`+c+`"`) || !strings.Contains(out, `<td data-col="`+c+`"`) {
 			t.Errorf("Spalte %s ohne data-col an th und td", c)
 		}
 	}
-	if n := strings.Count(out, `<th data-col=`); n != 4 {
-		t.Errorf("%d abwählbare Spalten, erwartet 4 (Teil bleibt immer)", n)
+	if n := strings.Count(out, `<th data-col=`); n != 5 {
+		t.Errorf("%d abwählbare Spalten, erwartet 5 (Teil bleibt immer)", n)
 	}
 	classic := workContentRender(t, "inventory", stockListCase(t))
 	if !strings.Contains(classic, `<tr data-rx data-rx-title="Kugellager"`) || strings.Contains(classic, "data-wa-row") ||
