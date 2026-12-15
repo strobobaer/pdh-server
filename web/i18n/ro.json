@@ -3863,5 +3863,14 @@
  "Hersteller-Teilenr.": "Nr. piesă producător",
  "Mindestmenge": "Cantitate minimă",
  "EAN": "EAN",
- "Etikettenvorlage bearbeiten": "Editează șablonul de etichetă"
+ "Etikettenvorlage bearbeiten": "Editează șablonul de etichetă",
+ "%d Buchungen · %d Personen": "%d înregistrări · %d persoane",
+ "%d Tage · %d Personen": "%d zile · %d persoane",
+ "Auswahl aufheben": "Anulează selecția",
+ "Gehen fehlt": "Lipsește plecarea",
+ "Personen und Teams": "Persoane și echipe",
+ "Teams": "Echipe",
+ "Weitere Personen": "Alte persoane",
+ "nur die neuesten %d Buchungen · %d Personen": "numai ultimele %d înregistrări · %d persoane",
+ "prüfen": "de verificat"
 }

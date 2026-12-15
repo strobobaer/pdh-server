@@ -3863,5 +3863,14 @@
  "Hersteller-Teilenr.": "Manufacturer part no.",
  "Mindestmenge": "Minimum quantity",
  "EAN": "EAN",
- "Etikettenvorlage bearbeiten": "Edit label template"
+ "Etikettenvorlage bearbeiten": "Edit label template",
+ "%d Buchungen · %d Personen": "%d entries · %d people",
+ "%d Tage · %d Personen": "%d days · %d people",
+ "Auswahl aufheben": "Clear selection",
+ "Gehen fehlt": "Clock-out missing",
+ "Personen und Teams": "People and teams",
+ "Teams": "Teams",
+ "Weitere Personen": "Other people",
+ "nur die neuesten %d Buchungen · %d Personen": "only the latest %d entries · %d people",
+ "prüfen": "check"
 }

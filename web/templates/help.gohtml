@@ -90,6 +90,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li><b>Rechts</b> liegen senkrechte Reiter (Chat, Suche, Copilot, Aktivität, Hilfe). Ein Klick klappt die Leiste auf, ein zweiter wieder zu.</li>
     <li><b>Wer ist online?</b> Der Reiter <b>Aktivität</b> zeigt oben alle, die PDH gerade geöffnet haben (grüner Punkt), darunter aufklappbar die übrigen mit „zuletzt gesehen“ (z. B. „vor 20 Min.“, „gestern 14:10“). Die Liste aktualisiert sich alle 30 Sekunden; Terminals (Systembenutzer) erscheinen nicht.</li>
     <li><b>Nur was du darfst:</b> Die Navigation zeigt einen Bereich nur, wenn du dort wenigstens ein Recht hast. Ohne Recht für Tickets, Störungen, Wartung, Aufgaben, Kalender, Ersatzteile und Lager, IT-Assets oder Hersteller &amp; Lieferanten fehlt der Eintrag ganz. Fehlt dir einer, fragt dein Administrator unter <b>Rollen &amp; Rechte</b> nach.</li>
+    <li><b>Ausgeblendete Bereiche:</b> Ein Administrator kann ganze Bereiche (Vorgänge, Anlagen, Material, Messmittel, Labor, Planung, Wissen, Daten, Verwaltung, Dienste) für eine Rolle oder eine Person ausblenden. Sie fehlen dann links in der Leiste samt ihren Unterseiten und Favoriten, auch am Handy; in der klassischen Oberfläche fehlen die passenden Menüeinträge. <b>Start</b> ist immer da. Ein Eintrag, der in mehreren Bereichen steht (z. B. Zeiterfassung), bleibt über den sichtbaren Bereich erreichbar. Ausblenden ist kein Sperren (<a href="#area-rights">mehr</a>).</li>
     <li><b>Breite ändern:</b> Mit der Maus an den Innenrand der Navigation oder der aufgeklappten rechten Seitenleiste fahren – der Rand färbt sich, der Mauszeiger wird zu <b>↔</b>. Dann ziehen. Dein Browser merkt sich die Breite. <b>Doppelklick</b> auf den Rand stellt die Standardbreite wieder her. Mit der Tastatur: Rand mit Tab anwählen, dann Pfeiltasten. Auf Smartphone und Tablet entfällt das, dort fahren die Leisten über den Inhalt.</li>
     <li>Der <b>Hilfe-Reiter</b> rechts zeigt dir immer das passende Kapitel zur Seite, auf der du gerade bist.</li>
   </ul>
@@ -1519,6 +1520,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     Es kommt <b>keine Frage</b>, wenn noch jemand am Vorgang arbeitet (er läuft weiter) oder wenn die Arbeit an einer Anlage, einem IT-Asset, „Sonstiges“ oder einem Projekt hing.</div>
   <h3 id="attendance-pdh">Anwesenheit &amp; Arbeitszeit in PDH</h3>
   <p>Die Seite <b>Anwesenheit &amp; Arbeitszeit</b> (Bereich Personen) zeigt je Person und Tag Kommen, Gehen, Pausen, Anwesenheit ohne Pausen, die Arbeit an Vorgängen und Anlagen und – wo die Person gearbeitet hat und die Anlage Arbeitszeiten hat – die geplante Arbeitszeit der Anlage zum Vergleich. Sichtbar ist, wer das Recht <code>attendance.view</code> für die Abteilung der Person hat; <code>attendance.edit</code> erlaubt Korrekturen (ändern, nachtragen, löschen, ebenfalls je Abteilung der Person). Jede Korrektur verlangt eine <b>Begründung</b> und steht mit alt und neu im Verlauf unter der Liste; die Reihenfolge der Buchungen wird dabei wie am Terminal geprüft. <b>CSV</b> exportiert die gewählte Auswahl (Semikolon, UTF-8).</p>
+  <p><b>Baum links (neue Oberfläche):</b> Er ordnet die Personen nach Abteilungen und Teams, darunter stehen ihre Tage im Zeitraum (mit dem Hinweis <b>Gehen fehlt</b> oder <b>prüfen</b>). Ein Klick auf eine Person, Abteilung (mit Unterabteilungen) oder ein Team zeigt nur diese Zeiten; die Auswahl gilt auch für <b>CSV</b>. Ein Klick auf einen Tag springt zu seiner Zeile. Du siehst im Baum nur die Personen, deren Zeiten du ansehen darfst.</p>
   <div class="hb-howto"><b><i class="ti ti-clock-edit"></i> Wer welche Zeiten korrigieren darf</b>
     <ol class="hb-steps">
       <li><b>Eigene Zeiten:</b> nur im laufenden Monat (Recht <code>attendance.correct_own</code>, haben alle Rollen außer dem Terminal). Das gilt auch für eigene Zeitbuchungen an Vorgängen.</li>
@@ -2382,6 +2384,14 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 <section class="hb-ch" id="time" data-title="Zeitbuchungen" data-pages="time">
   <h2><i class="ti ti-clock"></i> Zeitbuchungen</h2>
   <p>In Störungen, Tickets und Aufgaben startest und stoppst du deine Zeit mit <b>Zeit erfassen</b>; bei Wartungen fragt der Assistent die Zeit ab. Vergessene Zeiten trägst du unter <b>Zeitbuchungen</b> nach (bis 0.82.95 hieß die Seite „Zeiterfassung“). Schichten, Urlaub und Wartungstermine plant der <a href="#planner">Planer</a>.</p>
+  <div class="hb-howto" id="hb-zeit-baum"><b><i class="ti ti-users"></i> So findest du die Zeiten einer Person (neue Oberfläche)</b>
+    <ol class="hb-steps">
+      <li>Links steht der Baum: <b>Abteilungen</b> mit ihren Personen, darunter <b>Teams</b>. Unter jeder Person stehen ihre Buchungen im gewählten Zeitraum, die Zahl daneben zählt sie.</li>
+      <li>Eine <b>Person</b>, eine Abteilung oder ein Team antippen: die Liste zeigt nur diese. <b>Alle Personen</b> oben oder <b>Auswahl aufheben</b> über der Liste hebt das wieder auf.</li>
+      <li>Eine <b>Buchung</b> im Baum antippen: die Liste springt zu dieser Zeile und rahmt sie ein.</li>
+      <li>Das Feld <b>In der Liste suchen</b> über dem Baum sucht nach Namen. Die Auswahl darüber wechselt zwischen Alle, Läuft, Unbestätigt und Vergessen.</li>
+    </ol>
+    <p>Der Baum zeigt nur, was du auch in der Liste sehen darfst. Personen, für die du nicht zuständig bist, deren Buchungen du aber an deinen Anlagen siehst, stehen unter <b>Weitere Personen</b>. Am Handy siehst du zuerst den Baum und kommst mit <b>Zurück</b> wieder dorthin. In der klassischen Oberfläche wählst du Person, Team und Abteilung wie bisher in den Filtern.</p></div>
   <div class="hb-howto" id="hb-zeit-manuell"><b><i class="ti ti-clock-plus"></i> So trägst du eine Zeit nach (Seite Zeitbuchungen › Manuell, in der neuen Oberfläche auch Band Start › Manuell erfassen)</b>
     <ol class="hb-steps">
       <li><b>Tag</b> wählen. Heute ist vorgewählt, mit den Pfeilen geht es eine Woche zurück. Tage in der Zukunft lassen sich nicht wählen.</li>
@@ -3697,6 +3707,13 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Alle anderen können Stammdaten weiter <b>zum Löschen vormerken</b>; der Bereinigungslauf erledigt den Rest.</li>
     </ol>
     Anfangs hat nur die Rolle Administrator alle Bereichsadministrator-Rechte. Ein ausdrückliches Verbot eines Einzelrechts gilt auch gegen den Bereichsadministrator.</div>
+  <div class="hb-howto" id="area-rights"><b><i class="ti ti-eye-off"></i> So blendest du Bereiche aus</b> (Gruppe „Bereiche (nur Anzeige)“)
+    <ol class="hb-steps">
+      <li><b>Rollen &amp; Rechte</b> öffnen. Ganz oben steht die Gruppe <b>Bereiche (nur Anzeige)</b> mit je einem Recht „Bereich … anzeigen“ für Vorgänge, Anlagen, Material, Messmittel, Labor, Planung, Wissen, Daten, Verwaltung und Dienste. <b>Start</b> hat keines und ist immer sichtbar.</li>
+      <li>Bei der Rolle das Häkchen entfernen – der Bereich verschwindet beim nächsten Seitenaufruf aus der linken Leiste und dem klassischen Menü.</li>
+      <li>Ausnahme für eine Person: im Benutzerstamm unter <b>Einzelrechte</b> das Recht erlauben oder verbieten. Ein Recht nur für eine Abteilung zeigt den Bereich ebenfalls.</li>
+    </ol>
+    <b>Ausblenden ist kein Sperren.</b> Seiten, Verweise, Treffer für Vorgänge und Anlagen in der Suche, Schnittstelle, Terminal und App bleiben allein durch ihre bisherigen Rechte geschützt. Soll jemand etwas nicht sehen oder ändern dürfen, entziehst du das Fachrecht (z. B. „Störungen ansehen“). Beim Update haben alle vorhandenen Rollen alle Bereiche bekommen (nur die Rolle Bildschirmschoner nicht, sie hat kein Menü); neue Rollen haben sie vorausgewählt, soweit du sie selbst hast. Welche Einträge zu einem Bereich gehören, richtet sich nach der Menüzuordnung der Firma. Ohne Anmeldung ändert sich nichts.</div>
   <div class="hb-howto"><b><i class="ti ti-eye"></i> Rechte „Projekte: ansehen“ und „KVP: alle Vorschläge ansehen“</b>
     <ol class="hb-steps">
       <li>Die Rechte <code>projects.view</code> und <code>kvp.view</code> bestimmen, wer Projekte bzw. alle KVP-Vorschläge sieht – auch der Bereichsadministrator. Sie gelten überall oder nur in einer Abteilung (Projekt: Abteilung der Anlage oder der zugewiesenen Gruppe; KVP: Abteilung der Anlage). Vorgänge ohne Abteilung sieht, wer das Recht irgendwo hat.</li>

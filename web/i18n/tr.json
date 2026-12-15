@@ -3863,5 +3863,14 @@
  "Hersteller-Teilenr.": "Üretici parça no.",
  "Mindestmenge": "Asgari miktar",
  "EAN": "EAN",
- "Etikettenvorlage bearbeiten": "Etiket şablonunu düzenle"
+ "Etikettenvorlage bearbeiten": "Etiket şablonunu düzenle",
+ "%d Buchungen · %d Personen": "%d kayıt · %d kişi",
+ "%d Tage · %d Personen": "%d gün · %d kişi",
+ "Auswahl aufheben": "Seçimi kaldır",
+ "Gehen fehlt": "Çıkış eksik",
+ "Personen und Teams": "Kişiler ve ekipler",
+ "Teams": "Ekipler",
+ "Weitere Personen": "Diğer kişiler",
+ "nur die neuesten %d Buchungen · %d Personen": "yalnızca en yeni %d kayıt · %d kişi",
+ "prüfen": "kontrol et"
 }

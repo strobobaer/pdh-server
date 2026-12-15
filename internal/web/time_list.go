@@ -81,8 +81,11 @@ type timeFilter struct {
 	preset                                             string // today, week, month oder leer (frei)
 	tab                                                string
 	person, team, dept, infra, target, cc, act, origin string
-	infraIDs, deptIDs                                  []string
-	it, recKind, recID, group                          string // IT-Gerät, Vorgang (Art, Kennung), Typgruppe der Anlage
+	// pdept: Abteilung der Person (Baum links, ?personenabteilung=, plan_tree.go) - nicht die der Buchung
+	pdept                     string
+	pdeptIDs                  []string
+	infraIDs, deptIDs         []string
+	it, recKind, recID, group string // IT-Gerät, Vorgang (Art, Kennung), Typgruppe der Anlage
 
 	uid     string
 	viewAll bool       // Zeiten aller überall
@@ -151,6 +154,9 @@ func timeFilterFrom(q url.Values, nodes []InfraNodeView) timeFilter {
 		if isUUIDString(p.val) {
 			*p.dst = p.val
 		}
+	}
+	if _, d, _ := planSelectionFrom(q); d != "" && f.person == "" {
+		f.pdept = d // eine gewählte Person geht vor
 	}
 	if v := q.Get("ziel"); optionKnown(timeTargets, v) {
 		f.target = v
@@ -235,6 +241,24 @@ func (h *Handler) timeScope(r *http.Request, f *timeFilter) error {
 		}
 		f.deptIDs = ids
 	}
+	if f.pdept != "" && f.pdept != planDeptNone {
+		ids, err := h.deptSubtree(ctx, []string{f.pdept})
+		if err != nil {
+			return err
+		}
+		f.pdeptIDs = nonNilStrings(ids)
+		if !f.viewAll {
+			// nur eine Abteilung, die auch im Baum steht: sonst verriete die Liste, ob eine
+			// sichtbare Person unter einer verborgenen Abteilung hängt
+			name, err := h.planNameable(ctx, planSight{ids: append([]string{f.uid}, f.subs...), deps: f.deps}, f.pdept, "")
+			if err != nil {
+				return err
+			}
+			if name == "" {
+				f.pdeptIDs = []string{}
+			}
+		}
+	}
 	return nil
 }
 
@@ -302,6 +326,9 @@ func (f timeFilter) conds(a string, args *[]any, entries bool) []string {
 	if f.dept != "" {
 		*args = append(*args, f.deptIDs)
 		out = append(out, timeDeptCond(a, len(*args), false))
+	}
+	if f.pdept != "" {
+		out = append(out, f.personDeptCond(a, args))
 	}
 	if f.infra != "" {
 		if entries {
@@ -737,6 +764,12 @@ func (h *Handler) TimeTracking(w http.ResponseWriter, r *http.Request) {
 	ws, _, _ := timePreset("week", today)
 	d.WeekStr = ws.Format("02.01.") + " - " + ws.AddDate(0, 0, 6).Format("02.01.")
 	d.Filter.InfraLabel = workInfraLabel(nodes, f.infra, nil)
+	d.Filter.PersonDept = f.pdept
+	if sp, sd, st := planSelectionFrom(q); sp == "" && (sd != "" || (st != "" && d.NewFrame)) {
+		sight := planSight{all: f.viewAll, ids: append([]string{f.uid}, f.subs...), deps: f.deps}
+		d.Selection = h.planSelectionLabel(ctx, d.Lang, sight, sp, sd, st)
+		d.SelectionClear = planNodeLink("/time", q, "", "")
+	}
 	h.timeFilterOptions(ctx, r, f, &d)
 
 	all, running, pending, forgotten := h.timeTabCounts(ctx, f)
@@ -882,6 +915,7 @@ func (h *Handler) TimeTracking(w http.ResponseWriter, r *http.Request) {
 	if d.Running != nil && d.Running.ActivityName == "" {
 		d.Running.ActivityID, d.Running.ActivityName = acts[d.Running.ID][0], acts[d.Running.ID][1]
 	}
+	h.attachTimeTree(r, &d.BaseData, f, d.Tabs)
 	h.render(w, "timetracking", d)
 }
 

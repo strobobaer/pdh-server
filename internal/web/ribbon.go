@@ -184,7 +184,7 @@ func ribbonFor(b *BaseData) []ribbonTab {
 			tabs = append(tabs, t)
 		}
 	}
-	if b.Rail.Current == "dienste" || b.Page == "service" { // je Dienst ein Band (Verweis), dazu die Update-Seiten
+	if b.Rail.Current == "dienste" || (b.Page == "service" && !b.navOff["services"]) { // je Dienst ein Band (Verweis), dazu die Update-Seiten
 		for _, s := range b.ServiceList {
 			t := ribbonTab{Key: "svc-" + s.ID, Label: s.Name, Band: true, Href: "/dienste/" + s.ID}
 			if !s.Embed {
@@ -197,7 +197,7 @@ func ribbonFor(b *BaseData) []ribbonTab {
 		}
 		var upd []ribbonItem
 		for _, k := range []string{"core", "serverconfig", "backup"} {
-			if d, ok := navDefByKey(k); ok && d.show(b) {
+			if d, ok := navDefByKey(k); ok && b.navShown(d) {
 				it := navItemFor(b, d)
 				upd = append(upd, ribbonItem{Key: "upd-" + k, Label: it.Label, Icon: it.Icon, Href: it.Href})
 			}
@@ -221,7 +221,7 @@ func ribbonFor(b *BaseData) []ribbonTab {
 		tabs = append(tabs, ribbonTab{Key: "seite", Label: tr(b.Lang, label), Band: true, Page: true, Selected: true, Groups: pageBand})
 	} else if !pageTab && b.Settings != nil && len(pageBand) > 0 { // Einstellseite ohne Bereichsreiter (settings_frame.go)
 		tabs = append(tabs, ribbonTab{Key: "seite", Label: tr(b.Lang, "Einstellungen"), Band: true, Page: true, Selected: true, Groups: pageBand})
-	} else if !pageTab && pa.Std != nil && len(pageBand) > 0 { // umgestellte Seite ohne Bereichsreiter: die Standardgruppe darf nie fehlen
+	} else if !pageTab && (pa.Std != nil || b.Rail.HiddenPage) && len(pageBand) > 0 { // umgestellte Seite ohne Bereichsreiter (auch: Bereich ausgeblendet): das Band darf nie fehlen
 		label := b.Title
 		if label == "" {
 			label = tr(b.Lang, "Diese Seite")
@@ -257,7 +257,7 @@ func ribbonFor(b *BaseData) []ribbonTab {
 	viewItems := []ribbonItem{look}
 	if !b.IsSystemUser { // Terminal: Bereiche gelten für alle, dort nicht anpassbar
 		adjust := act("m-adjust", "Anpassen", "ti-adjustments", "", "")
-		if k := navKeyForPage(b.Page); k != "" {
+		if k := navKeyForPage(b.Page); k != "" && !b.navOff[k] {
 			adjust.Menu = append(adjust.Menu, act("fav", "Als Favorit", "ti-star", "fav", k))
 		}
 		adjust.Menu = append(adjust.Menu, act("areas-order", "Bereiche ordnen", "ti-arrows-sort", "areas-order", ""),
@@ -311,7 +311,7 @@ func ribbonFor(b *BaseData) []ribbonTab {
 func areaSettings(b *BaseData, area string) []ribbonItem {
 	var out []ribbonItem
 	navLink := func(navKey, icon string) {
-		if d, ok := navDefByKey(navKey); ok && d.show(b) {
+		if d, ok := navDefByKey(navKey); ok && b.navShown(d) {
 			it := navItemFor(b, d)
 			out = append(out, ribbonItem{Key: "set-" + navKey, Label: it.Label, Icon: icon, Href: it.Href})
 		}

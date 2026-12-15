@@ -70,12 +70,27 @@ func (r *Repository) GetRoleByID(ctx context.Context, id string) (*Role, error) 
 	return role, nil
 }
 
-func (r *Repository) CreateRole(ctx context.Context, key, label string, level int) (*Role, error) {
+// CreateRole legt eine Rolle an; preset sind Rechte, die sie gleich mitbekommt (vorausgewählt,
+// in allen Abteilungen) – in derselben Transaktion, damit sie nie halb entsteht.
+func (r *Repository) CreateRole(ctx context.Context, key, label string, level int, preset ...string) (*Role, error) {
 	role := &Role{Key: key, Label: label, Level: level}
-	err := r.db.QueryRow(ctx,
-		`INSERT INTO roles (key, label, is_builtin, level) VALUES ($1, $2, false, $3) RETURNING id, created_at`,
-		key, label, level).Scan(&role.ID, &role.CreatedAt)
+	tx, err := r.db.Begin(ctx)
 	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+	if err := tx.QueryRow(ctx,
+		`INSERT INTO roles (key, label, is_builtin, level) VALUES ($1, $2, false, $3) RETURNING id, created_at`,
+		key, label, level).Scan(&role.ID, &role.CreatedAt); err != nil {
+		return nil, err
+	}
+	if len(preset) > 0 {
+		if _, err := tx.Exec(ctx, `INSERT INTO role_permissions (role_id, permission_id)
+			SELECT $1::uuid, id FROM permissions WHERE key = ANY($2) ON CONFLICT DO NOTHING`, role.ID, preset); err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
 	return role, nil
@@ -541,8 +556,8 @@ func (s *Service) RequirePermission(permissionKey string) func(http.Handler) htt
 	}
 }
 
-func (s *Service) CreateRole(ctx context.Context, key, label string, level int) (*Role, error) {
-	role, err := s.repo.CreateRole(ctx, key, label, level)
+func (s *Service) CreateRole(ctx context.Context, key, label string, level int, preset ...string) (*Role, error) {
+	role, err := s.repo.CreateRole(ctx, key, label, level, preset...)
 	if err != nil {
 		return nil, err
 	}
