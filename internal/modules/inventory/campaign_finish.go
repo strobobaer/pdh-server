@@ -35,6 +35,7 @@ type CampaignReport struct {
 
 // ReportPart: ein Teil im Gesamtprotokoll.
 type ReportPart struct {
+	PartID        string       `json:"part_id"`
 	Dept          string       `json:"dept"`
 	Status        string       `json:"status"`
 	Session       string       `json:"session,omitempty"`
@@ -55,11 +56,16 @@ type ReportPart struct {
 	NoProof       int          `json:"no_proof"` // Positionen ohne Buchungsnachweis
 	Samples       []ReportSamp `json:"samples,omitempty"`
 	Uncounted     []string     `json:"uncounted,omitempty"` // Lagerorte, die nicht gezählt wurden
+	NewNodes      []string     `json:"new_nodes,omitempty"` // aktive Orte unter dem Zuschnitt, die nicht erfasst sind
+	OldDraws      int          `json:"old_draws,omitempty"` // Stichprobenpositionen früherer, abgebrochener oder stornierter Ziehungen
+	Aborted       []string     `json:"aborted,omitempty"`   // Abbrüche und Stornos vor der Buchung
+	Hidden        bool         `json:"-"`                   // nur Anzeige: Positionen für diese Person verborgen
 	Items         []ReportItem `json:"items,omitempty"`
 }
 
 // ReportSamp: eine geprüfte Position.
 type ReportSamp struct {
+	ItemID     string
 	Part, Node string
 	Counted    float64
 	Review     *float64
@@ -117,6 +123,9 @@ func (r *Repository) FinishCampaign(ctx context.Context, id, userID string, next
 	}
 	if !nextOK {
 		return nil, stocktakeBad("Der nächste Termin muss in der Zukunft liegen.")
+	}
+	if _, err := tx.Exec(ctx, `SELECT id FROM inventory_campaign_parts WHERE campaign_id = $1::uuid ORDER BY id FOR UPDATE`, id); err != nil {
+		return nil, err
 	}
 	var open int
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM inventory_campaign_parts WHERE campaign_id = $1::uuid AND status NOT IN ('booked', 'skipped')`, id).Scan(&open); err != nil {
@@ -181,6 +190,7 @@ func buildCampaignReport(ctx context.Context, tx pgx.Tx, id, userID string, next
 			prows.Close()
 			return nil, err
 		}
+		x.p.PartID = x.id
 		parts = append(parts, x)
 	}
 	prows.Close()
@@ -189,6 +199,12 @@ func buildCampaignReport(ctx context.Context, tx pgx.Tx, id, userID string, next
 	}
 	for _, x := range parts {
 		p := &x.p
+		if err := fillPartExtras(ctx, tx, p, x.id, id); err != nil {
+			return nil, err
+		}
+		if len(p.NewNodes) > 0 {
+			rep.Incomplete = true
+		}
 		if p.Status == PartSkipped {
 			rep.Incomplete = true
 			rows, err := tx.Query(ctx, `SELECT n.name FROM inventory_campaign_part_nodes pn JOIN storage_nodes n ON n.id = pn.node_id
@@ -225,7 +241,7 @@ func buildCampaignReport(ctx context.Context, tx pgx.Tx, id, userID string, next
 }
 
 func fillPartReport(ctx context.Context, tx pgx.Tx, p *ReportPart, partID, sessionID string, stichtag time.Time) error {
-	rows, err := tx.Query(ctx, `SELECT sp.part_number || ' · ' || sp.name, n.name, i.counted_qty::float8, i.counted_at,
+	rows, err := tx.Query(ctx, nodePathCTE+`SELECT sp.part_number || ' · ' || sp.name, np.path, i.counted_qty::float8, i.counted_at,
 		i.expected_qty::float8, i.unit_price::float8,
 		i.counted_qty::float8
 		  + COALESCE((SELECT sum(m.qty_after - m.qty_before) FROM stock_movements m WHERE m.part_id = i.part_id AND m.storage_node_id = i.storage_node_id
@@ -234,8 +250,8 @@ func fillPartReport(ctx context.Context, tx pgx.Tx, p *ReportPart, partID, sessi
 		  - COALESCE((SELECT sum(m.qty_after - m.qty_before) FROM stock_movements m WHERE m.part_id = i.part_id AND m.storage_node_id = i.storage_node_id
 		        AND m.stocktake_id IS DISTINCT FROM i.session_id AND m.created_at >= pdh_local_day_start($2::date + 1)
 		        AND m.created_at <= i.counted_at), 0)::float8
-		FROM inventory_session_items i JOIN spare_parts sp ON sp.id = i.part_id JOIN storage_nodes n ON n.id = i.storage_node_id
-		WHERE i.session_id = $1::uuid AND i.part_id IS NOT NULL ORDER BY n.name, sp.part_number`, sessionID, stichtag.Format("2006-01-02"))
+		FROM inventory_session_items i JOIN spare_parts sp ON sp.id = i.part_id JOIN np ON np.id = i.storage_node_id
+		WHERE i.session_id = $1::uuid AND i.part_id IS NOT NULL ORDER BY np.path, sp.part_number`, sessionID, stichtag.Format("2006-01-02"))
 	if err != nil {
 		return err
 	}
@@ -268,17 +284,17 @@ func fillPartReport(ctx context.Context, tx pgx.Tx, p *ReportPart, partID, sessi
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	srows, err := tx.Query(ctx, `SELECT sp.part_number || ' · ' || sp.name, n.name, i.counted_qty::float8, sm.review_qty::float8, sm.manual, sm.value::float8
+	srows, err := tx.Query(ctx, nodePathCTE+`SELECT sm.item_id::text, sp.part_number || ' · ' || sp.name, np.path, i.counted_qty::float8, sm.review_qty::float8, sm.manual, sm.value::float8
 		FROM inventory_campaign_samples sm JOIN inventory_session_items i ON i.id = sm.item_id
-		JOIN spare_parts sp ON sp.id = i.part_id JOIN storage_nodes n ON n.id = i.storage_node_id
-		WHERE sm.part_id = $1::uuid AND i.session_id = $2::uuid ORDER BY n.name, sp.part_number`, partID, sessionID)
+		JOIN spare_parts sp ON sp.id = i.part_id JOIN np ON np.id = i.storage_node_id
+		WHERE sm.part_id = $1::uuid AND i.session_id = $2::uuid ORDER BY np.path, sp.part_number`, partID, sessionID)
 	if err != nil {
 		return err
 	}
 	defer srows.Close()
 	for srows.Next() {
 		var s ReportSamp
-		if err := srows.Scan(&s.Part, &s.Node, &s.Counted, &s.Review, &s.Manual, &s.Value); err != nil {
+		if err := srows.Scan(&s.ItemID, &s.Part, &s.Node, &s.Counted, &s.Review, &s.Manual, &s.Value); err != nil {
 			return err
 		}
 		p.Samples = append(p.Samples, s)
@@ -286,32 +302,32 @@ func fillPartReport(ctx context.Context, tx pgx.Tx, p *ReportPart, partID, sessi
 	if err := srows.Err(); err != nil {
 		return err
 	}
-	// Abweichung: Menge der Abteilung laut Zähleintrag vor der Prüfung gegen die Prüfmenge
-	for i := range p.Samples {
-		p.Samples[i].Differs = false
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM inventory_campaign_samples sm JOIN inventory_session_items i ON i.id = sm.item_id
+		WHERE sm.part_id = $1::uuid AND i.session_id <> $2::uuid`, partID, sessionID).Scan(&p.OldDraws); err != nil {
+		return err
 	}
+	// Abweichung: Menge der Abteilung laut Zähleintrag vor der Prüfung gegen die Prüfmenge
 	return fillSampleDiffs(ctx, tx, p, partID, sessionID)
 }
 
 // fillSampleDiffs: bei einer Abweichung hat die Prüfmenge die Menge der Abteilung ersetzt – der
 // Zähleintrag mit Herkunft „review“ trägt die frühere Menge in seiner Spalte „seen_qty“.
 func fillSampleDiffs(ctx context.Context, tx pgx.Tx, p *ReportPart, partID, sessionID string) error {
-	rows, err := tx.Query(ctx, `SELECT sp.part_number || ' · ' || sp.name, n.name, e.seen_qty::float8
-		FROM inventory_count_entries e JOIN inventory_session_items i ON i.id = e.item_id
-		JOIN spare_parts sp ON sp.id = i.part_id JOIN storage_nodes n ON n.id = i.storage_node_id
+	rows, err := tx.Query(ctx, `SELECT e.item_id::text, e.seen_qty::float8
+		FROM inventory_count_entries e
 		WHERE e.session_id = $1::uuid AND e.source = 'review'`, sessionID)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var part, node string
+		var item string
 		var before *float64
-		if err := rows.Scan(&part, &node, &before); err != nil {
+		if err := rows.Scan(&item, &before); err != nil {
 			return err
 		}
 		for i := range p.Samples {
-			if p.Samples[i].Part == part && p.Samples[i].Node == node {
+			if p.Samples[i].ItemID == item {
 				p.Samples[i].Differs = true
 				if before != nil {
 					p.Samples[i].Counted = *before
@@ -344,7 +360,14 @@ func (r *Repository) StoredCampaignReport(ctx context.Context, id string) (rep *
 		return nil, "", false, err
 	}
 	sum := sha256.Sum256(again)
-	return rep, sha, hex.EncodeToString(sum[:]) == sha, nil
+	calc := hex.EncodeToString(sum[:])
+	// zusätzlich gegen die Prüfsumme im Verlauf (Eintrag „finished“, unveränderlich)
+	var logged string
+	if err := r.db.QueryRow(ctx, `SELECT COALESCE(details->>'sha256', '') FROM inventory_campaign_events WHERE campaign_id = $1::uuid AND kind = 'finished'
+		ORDER BY created_at DESC LIMIT 1`, id).Scan(&logged); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, "", false, err
+	}
+	return rep, sha, calc == sha && logged == sha, nil
 }
 
 // DueCampaignReminders: beendete Gesamtinventuren, deren Termin in höchstens remind_days Tagen
@@ -378,3 +401,66 @@ func (r *Repository) MarkCampaignReminded(ctx context.Context, id string) (bool,
 
 // Campaigns: die Gesamtinventur (für die Oberfläche).
 func (s *Service) Campaigns() *Repository { return s.repo }
+
+// nodePathCTE: der Pfad jedes Lagerorts („Halle › Regal › Fach“) – gleichnamige Fächer bleiben unterscheidbar.
+const nodePathCTE = `WITH RECURSIVE np(id, path, depth) AS (
+	SELECT id, name::text, 0 FROM storage_nodes WHERE parent_id IS NULL
+	UNION ALL SELECT c.id, np.path || ' › ' || c.name, np.depth + 1 FROM storage_nodes c JOIN np ON c.parent_id = np.id WHERE np.depth < 64) `
+
+// fillPartExtras hält fest, was den Teil sonst unbemerkt veränderte: Abbrüche und Stornos mit neuer Ziehung und
+// aktive Orte unter dem Zuschnitt, die nicht erfasst sind (zum Beispiel nach dem Start angelegt).
+func fillPartExtras(ctx context.Context, tx pgx.Tx, p *ReportPart, partID, campaignID string) error {
+	rows, err := tx.Query(ctx, `SELECT kind, created_at, COALESCE(reason, '') FROM inventory_campaign_events
+		WHERE part_id = $1::uuid AND kind IN ('part_cancelled', 'part_reversed') AND COALESCE(details->>'after_finish', 'false') = 'false'
+		ORDER BY created_at`, partID)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var kind, reason string
+		var at time.Time
+		if err := rows.Scan(&kind, &at, &reason); err != nil {
+			rows.Close()
+			return err
+		}
+		what := "Inventur abgebrochen"
+		if kind == "part_reversed" {
+			what = "Inventur storniert"
+		}
+		line := what + " am " + at.In(time.Local).Format("02.01.2006 15:04") + " – danach wurde neu gezählt und neu gelost"
+		if reason != "" {
+			line += " (" + reason + ")"
+		}
+		p.Aborted = append(p.Aborted, line)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	var newNodes []string
+	nrows, err := tx.Query(ctx, nodePathCTE+`, d(id, depth) AS (
+			SELECT node_id, 0 FROM inventory_campaign_part_nodes WHERE part_id = $1::uuid
+			UNION ALL SELECT n.id, d.depth + 1 FROM storage_nodes n JOIN d ON n.parent_id = d.id WHERE d.depth < 64)
+		SELECT DISTINCT np.path FROM d JOIN storage_nodes n ON n.id = d.id JOIN np ON np.id = d.id
+		WHERE n.active AND NOT EXISTS (SELECT 1 FROM inventory_campaign_part_nodes pn JOIN inventory_campaign_parts pp ON pp.id = pn.part_id
+			WHERE pn.node_id = d.id AND pp.campaign_id = $2::uuid) ORDER BY 1`, partID, campaignID)
+	if err != nil {
+		return err
+	}
+	defer nrows.Close()
+	for nrows.Next() {
+		var path string
+		if err := nrows.Scan(&path); err != nil {
+			return err
+		}
+		newNodes = append(newNodes, path)
+	}
+	p.NewNodes = newNodes
+	return nrows.Err()
+}
+
+// UnmarkCampaignReminded nimmt den Vermerk „Erinnerung gesendet“ zurück (die Zustellung ist gescheitert).
+func (r *Repository) UnmarkCampaignReminded(ctx context.Context, id string) error {
+	_, err := r.db.Exec(ctx, `UPDATE inventory_campaigns SET remind_sent_at = NULL WHERE id = $1::uuid`, id)
+	return err
+}

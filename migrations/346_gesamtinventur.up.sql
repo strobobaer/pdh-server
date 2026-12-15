@@ -157,3 +157,84 @@ BEGIN
      WHERE up.granted
     ON CONFLICT (user_id, permission_id) DO NOTHING;
 END $$;
+
+-- ── Unveränderlich nach dem Beenden ──────────────────────────────────────────────────────────────
+-- Eine beendete Gesamtinventur (Bericht, Prüfsumme, Stichtag, Teile, Stichprobe, Orte) ändert niemand mehr
+-- und löscht niemand. Nur die Erinnerung (remind_sent_at) darf noch gesetzt werden.
+CREATE OR REPLACE FUNCTION pdh_frozen_campaigns() RETURNS trigger AS $$
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        IF OLD.status = 'finished' THEN
+            RAISE EXCEPTION 'Eine beendete Gesamtinventur ist festgeschrieben und kann nicht gelöscht werden.' USING ERRCODE = 'P0001';
+        END IF;
+        RETURN OLD;
+    END IF;
+    IF OLD.status = 'finished' AND (to_jsonb(OLD) - 'remind_sent_at') IS DISTINCT FROM (to_jsonb(NEW) - 'remind_sent_at') THEN
+        RAISE EXCEPTION 'Eine beendete Gesamtinventur ist festgeschrieben und kann nicht geändert werden.' USING ERRCODE = 'P0001';
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE OR REPLACE FUNCTION pdh_frozen_campaign_children() RETURNS trigger AS $$
+DECLARE
+    cid uuid;
+    st  text;
+BEGIN
+    IF TG_TABLE_NAME = 'inventory_campaign_parts' THEN
+        cid := COALESCE(NEW.campaign_id, OLD.campaign_id);
+    ELSE
+        SELECT p.campaign_id INTO cid FROM inventory_campaign_parts p WHERE p.id = COALESCE(NEW.part_id, OLD.part_id);
+    END IF;
+    SELECT c.status INTO st FROM inventory_campaigns c WHERE c.id = cid;
+    IF st = 'finished' THEN
+        RAISE EXCEPTION 'Die Gesamtinventur ist beendet – ihre Teile, Orte und Stichproben sind festgeschrieben.' USING ERRCODE = 'P0001';
+    END IF;
+    RETURN COALESCE(NEW, OLD);
+END;
+$$ LANGUAGE plpgsql;
+
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_pdh_frozen_campaigns') THEN
+        CREATE TRIGGER trg_pdh_frozen_campaigns BEFORE UPDATE OR DELETE ON inventory_campaigns
+            FOR EACH ROW EXECUTE FUNCTION pdh_frozen_campaigns();
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_pdh_frozen_campaign_parts') THEN
+        CREATE TRIGGER trg_pdh_frozen_campaign_parts BEFORE INSERT OR UPDATE OR DELETE ON inventory_campaign_parts
+            FOR EACH ROW EXECUTE FUNCTION pdh_frozen_campaign_children();
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_pdh_frozen_campaign_part_nodes') THEN
+        CREATE TRIGGER trg_pdh_frozen_campaign_part_nodes BEFORE INSERT OR UPDATE OR DELETE ON inventory_campaign_part_nodes
+            FOR EACH ROW EXECUTE FUNCTION pdh_frozen_campaign_children();
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_pdh_frozen_campaign_samples') THEN
+        CREATE TRIGGER trg_pdh_frozen_campaign_samples BEFORE INSERT OR UPDATE OR DELETE ON inventory_campaign_samples
+            FOR EACH ROW EXECUTE FUNCTION pdh_frozen_campaign_children();
+    END IF;
+END $$;
+
+-- ── Keine neuen Lagerorte unter einem Ort einer laufenden Gesamtinventur ─────────────────────────
+-- Die Teile sperren ihre Orte einzeln; ein neuer Unterort wäre nicht gesperrt und fehlte im Zuschnitt.
+CREATE OR REPLACE FUNCTION pdh_campaign_node_guard() RETURNS trigger AS $$
+BEGIN
+    IF NEW.parent_id IS NULL OR (TG_OP = 'UPDATE' AND NEW.parent_id IS NOT DISTINCT FROM OLD.parent_id) THEN
+        RETURN NEW;
+    END IF;
+    IF EXISTS (
+        WITH RECURSIVE up(id, depth) AS (
+            SELECT NEW.parent_id, 0
+            UNION ALL SELECT n.parent_id, up.depth + 1 FROM storage_nodes n JOIN up ON n.id = up.id WHERE n.parent_id IS NOT NULL AND up.depth < 64)
+        SELECT 1 FROM up JOIN inventory_session_nodes sn ON sn.node_id = up.id
+        JOIN inventory_sessions s ON s.id = sn.session_id AND s.status::text = 'open' AND s.campaign_part_id IS NOT NULL) THEN
+        RAISE EXCEPTION 'Hier läuft eine Gesamtinventur. Neue Lagerorte gibt es erst nach dem Buchen oder Abbrechen dieser Inventur.' USING ERRCODE = 'P0001';
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_pdh_campaign_node_guard') THEN
+        CREATE TRIGGER trg_pdh_campaign_node_guard BEFORE INSERT OR UPDATE OF parent_id ON storage_nodes
+            FOR EACH ROW EXECUTE FUNCTION pdh_campaign_node_guard();
+    END IF;
+END $$;

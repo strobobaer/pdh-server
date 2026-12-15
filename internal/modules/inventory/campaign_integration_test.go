@@ -20,6 +20,7 @@ type campaignEnv struct {
 	d1, d2         string
 	d1Name, d2Name string
 	campaigns      []string
+	extra          []string // zusätzliche Lagerorte (Eltern vor Kindern)
 }
 
 func newCampaignEnv(t *testing.T) *campaignEnv {
@@ -67,6 +68,11 @@ func newCampaignEnv(t *testing.T) *campaignEnv {
 			}
 			return nil
 		})
+		_ = testdb.PurgeStock(bg, e.pool, testdb.Scope{Parts: []string{e.part}, Nodes: e.extra})
+		_, _ = e.pool.Exec(bg, `DELETE FROM spare_part_stock WHERE storage_node_id = ANY($1::uuid[])`, e.extra)
+		for i := len(e.extra) - 1; i >= 0; i-- {
+			_, _ = e.pool.Exec(bg, `DELETE FROM storage_nodes WHERE id = $1::uuid`, e.extra[i])
+		}
 		_, _ = e.pool.Exec(bg, `UPDATE storage_nodes SET department_id = NULL WHERE id = ANY($1::uuid[])`, []string{e.n1, e.n2})
 		_, _ = e.pool.Exec(bg, `DELETE FROM departments WHERE id = ANY($1::uuid[])`, []string{e.d1, e.d2})
 	})
@@ -289,7 +295,7 @@ func TestCampaignAbgebenPruefenBuchenBeenden(t *testing.T) {
 	if has() {
 		t.Error("Erinnerung zu früh")
 	}
-	if _, err := e.pool.Exec(ctx, `UPDATE inventory_campaigns SET next_due = (now() + interval '10 days')::date WHERE id = $1::uuid`, c.ID); err != nil {
+	if err := testdb.ExecFrozen(ctx, e.pool, `UPDATE inventory_campaigns SET next_due = (now() + interval '10 days')::date WHERE id = $1::uuid`, c.ID); err != nil {
 		t.Fatal(err)
 	}
 	if !has() {
