@@ -391,7 +391,7 @@ func networkTestPDF(printerName, location, url string, config map[string]string)
 
 // labelsPDF: Etiketten wie die Druckansicht – A4-Bogen oder Rolle (eine
 // Seite je Etikett).
-func labelsPDF(items []labelItem, size labelSize, copies, start int, showCat bool, layout *labelLayout) ([]byte, error) {
+func labelsPDF(items []labelItem, size labelSize, copies, start int, showCat bool, layouts labelLayouts) ([]byte, error) {
 	var flat []*labelItem
 	if size.Sheet {
 		for i := 0; i < start; i++ {
@@ -434,8 +434,8 @@ func labelsPDF(items []labelItem, size labelSize, copies, start int, showCat boo
 			x = left + float64(k%size.Cols)*size.W
 			y = size.MarginTop + float64(k/size.Cols)*size.H
 		}
-		if layout != nil && !it.Asset {
-			drawLayoutPDF(p, layout, *it, x, y)
+		if l := layouts.of(*it); l != nil {
+			drawLayoutPDF(p, l, *it, x, y)
 		} else {
 			drawLabelPDF(p, *it, x, y, size, showCat)
 		}

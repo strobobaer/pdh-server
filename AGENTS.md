@@ -2937,7 +2937,15 @@ selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
     Zeitprotokoll ohne Buchungen; unklarer Versand wird nie wiederholt; Regeln laufen mit den
     Rechten der Person, die sie zuletzt gespeichert hat. Offen: Merge, Testverbund,
     10.10.0.202, Versand mit echtem Mailanbieter; danach Stufe 2 bis 4.
-94. **0.82.188 Verwaltung → Support** (15.12.2026, Branch `feature/support-seite`, Migration 340,
+94. **0.82.188 Etiketten-Designer** (15.12.2026, Branch `feature/etiketten-designer-bau`, Migration
+    320, Recht `labels.design`, lokal; Entwurf
+    `docs/superpowers/specs/2026-12-14-etiketten-designer-design.md`, Plan
+    `docs/superpowers/plans/2026-12-15-etiketten-designer.md`). Offen: Abnahme an echten Zebra- und
+    DYMO-Druckern, Freigabe Merge. Kleine Reste: „Mitgeliefert“ trägt in der Liste auch dann
+    „Standard“, wenn für eine Größe eine eigene Vorgabe gilt; das Ausgangslayout für Lagerplatz-Etiketten überlappt bei vielen eigenen Größen (die festen Formate bleiben unverändert); ein reiner IT-Administrator ohne `labels.design`
+    erreicht den Designer nicht. Danach: Formular-Designer mit automatischen Berichten (erst
+    Entwurf).
+95. **0.82.189 Verwaltung → Support** (15.12.2026, Branch `feature/support-seite`, Migration 340,
     Recht `support.manage` nur für admin, lokal). Vertrag und Haftungsausschluss liegen als Kopie
     der Vorlagen in `internal/web/support_docs/` (bei Änderungen der Vorlagen neu kopieren); die
     Anfrage geht an die Adresse des Anbieters über den Mailversand des PDH. Offen: noch kein
