@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"pdh/internal/core/recmove"
 	"pdh/pkg/database"
@@ -30,6 +31,9 @@ type PurgeOptions struct {
 	// Stop wird nach jedem Vorgang gefragt (Wartung/Abbruch); ein Fehler beendet die Schleife.
 	Stop     func() error
 	Progress func(done, total int)
+	// OnOutcome wird nach jedem Vorgang einer echten Ausführung (nicht Dry) gerufen – noch in der
+	// Schleife, damit das Protokoll nicht erst am Ende entsteht.
+	OnOutcome func(PurgeOutcome)
 }
 
 // PurgeOutcome: was mit einem Vorgang geschah.
@@ -78,6 +82,9 @@ func (s *Store) PurgeImports(ctx context.Context, profileID string, items []Purg
 			res.OutboxDone += outbox
 			if !o.Dry {
 				res.Files = append(res.Files, files...)
+				if o.OnOutcome != nil {
+					o.OnOutcome(*out)
+				}
 			}
 		}
 		if o.Progress != nil {
@@ -177,9 +184,21 @@ func (s *Store) purgeOne(ctx context.Context, profileID string, it PurgeItem, in
 		if database.IsRefusal(err) {
 			return keep(KeepInvent+": "+database.UserError(err).Error(), nil), nil, 0, nil
 		}
+		if isFKViolation(err) {
+			return keep(KeepStillUsed, nil), nil, 0, nil
+		}
 		return nil, nil, 0, fmt.Errorf("löschen: festschreiben: %w", err)
 	}
 	return &PurgeOutcome{Item: it, Result: PurgeDeleted, Extra: extra}, files, outbox, nil
+}
+
+// KeepStillUsed: ein Fremdschlüssel hält den Vorgang (zwischen Prüfung und Löschen hat jemand etwas angehängt).
+const KeepStillUsed = "noch verwendet"
+
+// isFKViolation: Verstoß gegen einen Fremdschlüssel (SQLSTATE 23503).
+func isFKViolation(err error) bool {
+	var pe *pgconn.PgError
+	return errors.As(err, &pe) && pe.Code == "23503"
 }
 
 // purgeRefused macht aus einer Ablehnung beim Löschen einen Grund; andere Fehler brechen ab.
@@ -191,6 +210,8 @@ func purgeRefused(it PurgeItem, err error, keep func(string, []string) *PurgeOut
 		return keep(KeepLinked, nil), nil, 0, nil
 	case database.IsRefusal(err):
 		return keep(KeepInvent+": "+database.UserError(err).Error(), nil), nil, 0, nil
+	case isFKViolation(err):
+		return keep(KeepStillUsed, nil), nil, 0, nil
 	}
 	return nil, nil, 0, fmt.Errorf("löschen %s: %w", it.Kind, err)
 }

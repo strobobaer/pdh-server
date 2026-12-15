@@ -40,6 +40,10 @@ func (s *Store) HaltForPurge(ctx context.Context, id, note string, refetch bool)
 }
 
 func (s *Store) StartPurge(ctx context.Context, p Purge) (string, error) {
+	// Ein hängender Eintrag (Absturz, Neustart) darf keinen neuen Auftrag sperren.
+	if _, err := s.AbortPurges(ctx, PurgeStaleAfter, "Abgebrochen: der Auftrag hat sich nicht mehr gemeldet"); err != nil {
+		return "", err
+	}
 	sel := p.Selection
 	if sel == "" {
 		sel = "{}"
@@ -53,6 +57,29 @@ func (s *Store) StartPurge(ctx context.Context, p Purge) (string, error) {
 		return "", fmt.Errorf("abgleich: löschprotokoll anlegen: %w", err)
 	}
 	return id, nil
+}
+
+// PurgeStaleAfter: so lange darf ein Auftrag höchstens „laufend“ sein (wie das Zeitlimit des Auftrags).
+const PurgeStaleAfter = 2 * time.Hour
+
+// AbortPurges setzt Einträge „laufend“, die vor mehr als olderThan begonnen haben, auf „abgebrochen“
+// (0 = alle: der Aufrufer weiß, dass kein Auftrag mehr läuft). Liefert die Zahl.
+func (s *Store) AbortPurges(ctx context.Context, olderThan time.Duration, message string) (int, error) {
+	tag, err := s.db.Exec(ctx, `UPDATE sync_purges SET state = 'abgebrochen', message = $2, finished_at = now()
+		WHERE state = 'laufend' AND started_at <= now() - make_interval(secs => $1::float8)`, olderThan.Seconds(), message)
+	if err != nil {
+		return 0, fmt.Errorf("abgleich: hängende löschaufträge: %w", err)
+	}
+	return int(tag.RowsAffected()), nil
+}
+
+// AbortPurge schließt einen noch laufenden Eintrag als fehlgeschlagen ab (nichts, wenn er schon fertig ist).
+func (s *Store) AbortPurge(ctx context.Context, id, message string) error {
+	if _, err := s.db.Exec(ctx, `UPDATE sync_purges SET state = 'fehlgeschlagen', message = $2, finished_at = now()
+		WHERE id = $1::uuid AND state = 'laufend'`, id, message); err != nil {
+		return fmt.Errorf("abgleich: löschprotokoll: %w", err)
+	}
+	return nil
 }
 
 // SetPurgeBackup merkt den Namen der Sicherung im Protokoll.
@@ -86,6 +113,16 @@ func (s *Store) FinishPurge(ctx context.Context, id, state, message string, dele
 	}
 	if tag.RowsAffected() == 0 {
 		return fmt.Errorf("abgleich: löschprotokoll abschließen: %w", ErrNotFound)
+	}
+	return nil
+}
+
+// AddPurgeItem schreibt einen Vorgang sofort ins Protokoll (ein Absturz verliert dann nichts).
+func (s *Store) AddPurgeItem(ctx context.Context, purgeID string, it PurgeItemRow) error {
+	if _, err := s.db.Exec(ctx, `INSERT INTO sync_purge_items (purge_id, kind, ref_id, foreign_key, title, asset, result, reason)
+		VALUES ($1::uuid, $2, $3::uuid, $4, $5, $6, $7, $8)`,
+		purgeID, it.Kind, it.RefID, it.ForeignKey, it.Title, it.Asset, it.Result, it.Reason); err != nil {
+		return fmt.Errorf("abgleich: löschprotokoll: %w", err)
 	}
 	return nil
 }
