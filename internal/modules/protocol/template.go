@@ -1,0 +1,127 @@
+// Package protocol: Protokolle als eigene Einträge – Vorlagen (Daten), PDF-Ausgabe,
+// Speicher und Zeitschlitze der Regeln. Ohne Web und ohne Rechte; die liegen in
+// internal/web/protocol_*.go.
+package protocol
+
+// Kind ist die Protokollart. Weitere Arten (Wochenbericht, Planung, Projekt)
+// kommen mit eigener Vorlage dazu.
+type Kind string
+
+const (
+	KindMaintenance Kind = "maintenance"
+	KindTime        Kind = "time"
+)
+
+// Label der Art (deutsch; die Oberfläche übersetzt).
+func (k Kind) Label() string {
+	switch k {
+	case KindMaintenance:
+		return "Wartungsprotokoll"
+	case KindTime:
+		return "Zeitprotokoll"
+	}
+	return string(k)
+}
+
+// Prefix des Nummernkreises.
+func (k Kind) Prefix() string {
+	switch k {
+	case KindMaintenance:
+		return "WP"
+	case KindTime:
+		return "ZP"
+	}
+	return "PR"
+}
+
+// Valid: Art, die es in diesem Stand gibt.
+func (k Kind) Valid() bool { return k == KindMaintenance || k == KindTime }
+
+// Elementarten einer Vorlage.
+const (
+	ElText      = "text"      // Text mit {Platzhaltern}
+	ElField     = "field"     // Bezeichnung (Text) und Wert (Field)
+	ElTable     = "table"     // Zeilen aus Source, Columns wählbar
+	ElKPI       = "kpi"       // Zahl groß, Bezeichnung darunter
+	ElImage     = "image"     // Bild aus Data.Images[Field]
+	ElPhotos    = "photos"    // Fotoreihe aus Data.Photos[Source]
+	ElLine      = "line"      // waagrechte Linie
+	ElBox       = "box"       // Kasten
+	ElSignature = "signature" // Unterschriftslinien, Beschriftungen mit | getrennt
+)
+
+// Template ist eine Vorlage. Maße in Millimetern; X und Y zählen vom linken Rand
+// und vom Anfang des jeweiligen Bereichs (Kopf, Inhalt, Fuß).
+type Template struct {
+	Key     string    `json:"key"`
+	Kind    Kind      `json:"kind"`
+	Name    string    `json:"name"`
+	Margin  float64   `json:"margin"`
+	HeaderH float64   `json:"header_h"`
+	FooterH float64   `json:"footer_h"`
+	Header  []Element `json:"header"`
+	Body    []Element `json:"body"`
+	Footer  []Element `json:"footer"`
+}
+
+// Element einer Vorlage. Elemente, deren Höhenbereiche sich überlappen, stehen
+// nebeneinander; wächst eines, rückt alles darunter nach.
+type Element struct {
+	Type      string   `json:"type"`
+	Text      string   `json:"text,omitempty"`
+	Field     string   `json:"field,omitempty"`
+	Source    string   `json:"source,omitempty"`
+	X         float64  `json:"x"`
+	Y         float64  `json:"y"`
+	W         float64  `json:"w"`
+	H         float64  `json:"h"`
+	Columns   []Column `json:"columns,omitempty"`
+	Style     Style    `json:"style,omitempty"`
+	HideEmpty bool     `json:"hide_empty,omitempty"` // ohne Inhalt entfällt samt Höhe
+	When      string   `json:"when,omitempty"`       // nur, wenn Feld oder Tabelle Inhalt hat
+}
+
+// Column einer Tabelle.
+type Column struct {
+	Key   string  `json:"key"`
+	Title string  `json:"title,omitempty"`
+	W     float64 `json:"w"`
+	Align string  `json:"align,omitempty"` // L, C, R
+}
+
+// Style eines Elements.
+type Style struct {
+	Size         float64 `json:"size,omitempty"`
+	Bold         bool    `json:"bold,omitempty"`
+	Italic       bool    `json:"italic,omitempty"`
+	Gray         int     `json:"gray,omitempty"` // Schriftgrau 0 (schwarz) bis 200
+	Align        string  `json:"align,omitempty"`
+	Underline    bool    `json:"underline,omitempty"` // Linie unter dem Element
+	Grid         bool    `json:"grid,omitempty"`      // Tabelle mit Rahmen und Kopfzeile
+	KeepWithNext bool    `json:"keep_with_next,omitempty"`
+}
+
+// Data ist der Stand, aus dem ein Protokoll gedruckt wird.
+type Data struct {
+	Fields map[string]string   `json:"fields,omitempty"`
+	Images map[string]string   `json:"images,omitempty"` // Dateipfade
+	Tables map[string]Table    `json:"tables,omitempty"`
+	Photos map[string][]string `json:"photos,omitempty"`
+}
+
+// Table: Zeilen einer Quelle; Empty steht da, wenn es keine gibt.
+type Table struct {
+	Rows  []Row  `json:"rows,omitempty"`
+	Empty string `json:"empty,omitempty"`
+}
+
+// Row einer Tabelle.
+type Row struct {
+	Cells  map[string]string `json:"cells,omitempty"`
+	Group  string            `json:"group,omitempty"` // Zwischenüberschrift über die ganze Breite
+	Sum    bool              `json:"sum,omitempty"`
+	Muted  bool              `json:"muted,omitempty"`
+	Tone   string            `json:"tone,omitempty"` // ok, bad – färbt die Spalte „rating“
+	Sub    string            `json:"sub,omitempty"`  // kleine zweite Zeile unter der ersten Spalte
+	Photos []string          `json:"photos,omitempty"`
+}
