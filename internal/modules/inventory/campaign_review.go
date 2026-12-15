@@ -370,3 +370,29 @@ func campaignSessionEnded(ctx context.Context, tx pgx.Tx, sessionID, userID, kin
 	return writeCampaignEvent(ctx, tx, *campaignID, *partID, kind, userID, reason,
 		map[string]any{"session_id": sessionID, "after_finish": *campStatus != "open"})
 }
+
+// BlindPartOf: ist die Inventur der abgegebene Teil einer Gesamtinventur und hat die Person nicht selbst
+// gezählt? Dann bleibt für sie – falls sie dort prüfen darf – die Zählliste blind (Soll, Ist, Differenz).
+// Liefert den Teil (nil = keine Blindheit nötig).
+func (r *Repository) BlindPartOf(ctx context.Context, sessionID, userID string) (*CampaignPart, error) {
+	var partID string
+	err := r.db.QueryRow(ctx, `SELECT p.id::text FROM inventory_sessions s
+		JOIN inventory_campaign_parts p ON p.id = s.campaign_part_id
+		WHERE s.id = $1::uuid AND s.status::text = 'open' AND p.status = 'submitted'`, sessionID).Scan(&partID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	counters, err := stocktakeCounters(ctx, r.db, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range counters {
+		if strings.EqualFold(c.UserID, userID) {
+			return nil, nil
+		}
+	}
+	return r.GetCampaignPart(ctx, partID)
+}

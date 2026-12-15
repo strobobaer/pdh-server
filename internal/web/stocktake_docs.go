@@ -540,6 +540,9 @@ func (h *Handler) stocktakeDocAccess(r *http.Request, id string) (req *http.Requ
 	if !everywhere("inventory.book") && !everywhere("inventory.audit") {
 		return fail(http.StatusForbidden, stocktakeDocNoPerm)
 	}
+	if h.stocktakeBlind(req, id) { // Gesamtinventur: der abgegebene Teil wird blind geprüft – keine Unterlagen mit Soll und Ist
+		return fail(http.StatusConflict, "Der Teil der Gesamtinventur wird gerade geprüft. Die Unterlagen gibt es nach dem Buchen oder Zurückgeben.")
+	}
 	if err := h.InventoryStocktakeItems(req, items); err != nil {
 		return readFail(err)
 	}

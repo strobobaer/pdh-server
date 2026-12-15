@@ -19,6 +19,8 @@ import (
 func newCampaignWeb(t *testing.T) (*stWeb, *[]string) {
 	x := newSTWeb(t)
 	h := x.h
+	x.rt.Get("/inventory/stocktake/{id}/countlist", h.StocktakeCountListPDF)
+	x.rt.Get("/inventory/stocktake/{id}/protocol", h.StocktakeProtocolPDF)
 	x.rt.Get("/inventory/campaigns", h.CampaignListPage)
 	x.rt.Post("/inventory/campaigns", h.CampaignCreateWeb)
 	x.rt.Get("/inventory/campaigns/{id}", h.CampaignPage)
@@ -153,4 +155,70 @@ func TestCampaignWebRightsAndPages(t *testing.T) {
 	if _, er := redirectMsg(t, w); er == "" {
 		t.Error("gestarteter Teil lässt sich auslassen")
 	}
+}
+
+// submitTestPart startet den Teil der Abteilung A als counter, zählt alle Zeilen und gibt ab.
+func submitTestPart(t *testing.T, x *stWeb, ids *[]string, counter, boss string) (cid, pid, sessionPath string) {
+	t.Helper()
+	form := url.Values{"title": {"GI Blind"}, "stichtag": {"2026-12-31"}, "threshold": {"0"}, "pct": {"100"}}
+	w := x.do(boss, "POST", "/inventory/campaigns", form, nil)
+	loc := w.Header().Get("Location")
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("anlegen: HTTP %d", w.Code)
+	}
+	cid = strings.TrimPrefix(loc, "/inventory/campaigns/")
+	*ids = append(*ids, cid)
+	parts, err := x.h.inv.Campaigns().CampaignParts(context.Background(), cid)
+	x.must(err)
+	for _, pt := range parts {
+		if pt.DepartmentID != nil && *pt.DepartmentID == x.dA {
+			pid = pt.ID
+		}
+	}
+	w = x.do(counter, "POST", "/inventory/campaigns/part/"+pid+"/start", url.Values{"reason": {"Test außerhalb des Zeitfensters"}}, nil)
+	sessionPath = w.Header().Get("Location")
+	if w.Code != http.StatusSeeOther || !strings.HasPrefix(sessionPath, "/inventory/stocktake/") {
+		t.Fatalf("starten: HTTP %d %q", w.Code, sessionPath)
+	}
+	out := x.page(counter, sessionPath, 200)
+	var items []stocktakeCount
+	for _, m := range stRowRe.FindAllStringSubmatch(out, -1) {
+		q := "0"
+		if m[2] != "" {
+			q = "3"
+		}
+		items = append(items, stocktakeCount{ID: m[1], Seen: m[2], Qty: q})
+	}
+	x.json("zählen", counter, sessionPath+"/counts", stItems(items...), 200)
+	x.json("bestätigen", counter, sessionPath+"/confirm", map[string]any{}, 200)
+	w = x.do(counter, "POST", "/inventory/campaigns/part/"+pid+"/submit", url.Values{}, nil)
+	if _, er := redirectMsg(t, w); er != "" {
+		t.Fatalf("abgeben: %s", er)
+	}
+	return cid, pid, sessionPath
+}
+
+// Blindprüfung: Wer nicht selbst gezählt hat und prüfen darf, sieht in der Zählliste weder Soll noch Ist.
+func TestCampaignWebBlindList(t *testing.T) {
+	x, ids := newCampaignWeb(t)
+	na := x.node("GB-A ", "lagerort", "", x.dA)
+	p := x.part("GB-P ", "")
+	x.stock(p, na, 3)
+	boss := x.person("gbreview", "inventory.review", "inventory.book")
+	counter := x.person("gbcount", "inventory.book@"+x.dA)
+	x.warm()
+	_, _, sp := submitTestPart(t, x, ids, counter, boss)
+
+	if out := x.page(counter, sp, 200); !strings.Contains(out, `data-soll="3"`) || !strings.Contains(out, `data-ist="3"`) {
+		t.Error("der Zählende sieht seine Zählung nicht mehr")
+	}
+	out := x.page(boss, sp, 200)
+	if strings.Contains(out, `data-soll="3"`) || strings.Contains(out, `data-ist="3"`) || strings.Contains(out, "st-qty") {
+		t.Error("Prüfer sieht Soll oder Ist in der Zählliste")
+	}
+	if rows := x.page(boss, sp+"?zeilen=1", 200); strings.Contains(rows, `data-soll=\"3\"`) || strings.Contains(rows, `data-ist=\"3\"`) {
+		t.Errorf("Prüfer sieht Soll oder Ist in den Zeilen: %.200s", rows)
+	}
+	x.page(boss, sp+"/countlist", 409)
+	x.page(boss, sp+"/protocol", 409)
 }

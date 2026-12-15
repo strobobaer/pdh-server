@@ -581,3 +581,31 @@ func (h *Handler) campaignRemind(ctx context.Context) {
 func campaignBad(msg string) error {
 	return &inventory.StocktakeError{Status: http.StatusBadRequest, Msg: msg}
 }
+
+// stocktakeBlind: ist die Zählliste für diese Person blind? Solange der Teil einer Gesamtinventur abgegeben ist,
+// sieht niemand, der nicht selbst gezählt hat und in der Abteilung des Teils prüfen darf, Soll, Ist und Differenz
+// (die Prüfung zählt blind). Ein Lesefehler gilt als blind (im Zweifel nichts zeigen).
+func (h *Handler) stocktakeBlind(r *http.Request, sessionID string) bool {
+	if h.inv == nil {
+		return false
+	}
+	p, err := h.inv.Campaigns().BlindPartOf(r.Context(), sessionID, getUser(r).ID)
+	if err != nil {
+		componentLog("lager").Error().Err(err).Msg("gesamtinventur: blindheit prüfen")
+		return true
+	}
+	return p != nil && h.campaignReviewIn(r, p)
+}
+
+// blindStocktakeView nimmt aus der Zählliste alles, was die Prüfung verraten würde.
+func blindStocktakeView(v *stocktakeView) {
+	v.Open, v.Counted, v.Diffs, v.Value = false, 0, 0, ""
+	for gi := range v.Groups {
+		g := &v.Groups[gi]
+		g.Sum = ""
+		for ri := range g.Rows {
+			x := &g.Rows[ri]
+			x.Expected, x.Counted, x.Reserved, x.Diff, x.DiffClass, x.Meta, x.Value, x.History, x.NoPart = "", "", "", "", "", "", "", nil, false
+		}
+	}
+}

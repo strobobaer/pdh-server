@@ -364,6 +364,7 @@ func (h *Handler) stocktakeCreateText(r *http.Request, err error) string {
 
 // stocktakeLoaded: eine Inventur, die die Person sehen darf.
 type stocktakeLoaded struct {
+	Blind bool // Gesamtinventur: Zählliste blind (stocktake_campaign.go)
 	Session *inventory.StocktakeSession
 	Items   []*inventory.StocktakeItem
 	Band    stocktakeBand
@@ -425,7 +426,15 @@ func (h *Handler) loadStocktake(r *http.Request, id string) (*stocktakeLoaded, e
 		d.Band.Count.Why = tr(lang, "Die Inventur wurde abgebrochen.")
 		d.Band.Book, d.Band.Cancel = d.Band.Count, d.Band.Count
 	}
-	return d, h.stocktakeDetails(r, d)
+	if err := h.stocktakeDetails(r, d); err != nil {
+		return d, err
+	}
+	if h.stocktakeBlind(r, id) { // Gesamtinventur: abgegebener Teil wird blind geprüft (stocktake_campaign.go)
+		blindStocktakeView(&d.View)
+		d.Blind = true
+		d.Band.Count = workAct{Why: tr(lang, "Der Teil ist abgegeben und wird geprüft.")}
+	}
+	return d, nil
 }
 
 // stocktakeOpenState: darf die Person abbrechen, und wie steht es um die Bestätigungen.
