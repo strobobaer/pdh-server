@@ -140,6 +140,12 @@ freigegeben ist.
 Beginnt, sobald der Etiketten-Designer auf `main` ist, und übernimmt dessen Werkbank (Vorlagenliste mit
 Kopieren, Umbenennen, Standard; Felder mit Haken; Vorschau). Die Bedienung ist an PowerPoint angelehnt:
 
+Der Designer öffnet sich **im Mittelfeld** des PDH-Rahmens (Bereichsleiste, Kopfzeile und Fußzeile bleiben;
+kein eigenes Fenster, kein Vollbild als Zwang). Alle seine Knöpfe stehen im **Menüband des PDH**, als Reiter
+„Start“, „Einfügen“, „Entwurf“, „Anordnen“, „Ansicht“; eine eigene Werkzeugleiste im Mittelfeld gibt es
+nicht. Im klassischen Rahmen stehen dieselben Knöpfe als Leiste über der Seite. Auch ein in der Liste
+ausgewähltes Protokoll erscheint als Vorschau im Mittelfeld.
+
 ```
 | Menüband: Start | Einfügen | Entwurf | Anordnen | Ansicht          |
 | Seiten   |                                        | Format        |
