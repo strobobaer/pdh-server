@@ -67,6 +67,70 @@ func TestDefaultKindLayouts(t *testing.T) {
 	}
 }
 
+// Das Ausgangslayout für Anlage und IT überlappt bei keiner erlaubten Größe (20–210 × 10–297 mm),
+// liegt ganz auf dem Etikett und zeigt mindestens QR-Code und Namen.
+func TestAssetDefaultLayoutNeverOverlaps(t *testing.T) {
+	sizes := append([]labelSize{}, labelSizes...)
+	var ws, hs []float64
+	for w := 20.0; w <= 210; w++ {
+		ws = append(ws, w)
+	}
+	for h := 10.0; h <= 297; h++ {
+		hs = append(hs, h)
+	}
+	ws, hs = append(ws, 20.1, 29.9, 209.9), append(hs, 10.1, 10.5, 16.7, 296.9)
+	for _, w := range ws {
+		for _, h := range hs {
+			s, ok := labelSizeFor("", w, h)
+			if !ok {
+				t.Fatalf("Größe %g × %g abgelehnt", w, h)
+			}
+			sizes = append(sizes, s)
+		}
+	}
+	for _, kind := range []string{"asset", "it"} {
+		bad := 0
+		fail := func(format string, args ...any) {
+			if bad++; bad <= 5 {
+				t.Errorf(format, args...)
+			}
+		}
+		for _, s := range sizes {
+			l := defaultKindLayout(kind, s)
+			for i, a := range l.Elements {
+				if !a.Visible {
+					continue
+				}
+				if a.X < 0 || a.Y < 0 || a.W < 0.95 || a.H < 0.95 || a.X+a.W > s.W+0.05 || a.Y+a.H > s.H+0.05 {
+					fail("%s %gx%g: Feld %s ragt hinaus: %+v", kind, s.W, s.H, a.Key, a)
+				}
+				for _, b := range l.Elements[i+1:] {
+					if b.Visible && a.X+a.W > b.X+0.05 && b.X+b.W > a.X+0.05 && a.Y+a.H > b.Y+0.05 && b.Y+b.H > a.Y+0.05 {
+						fail("%s %gx%g: %s und %s überlappen", kind, s.W, s.H, a.Key, b.Key)
+					}
+				}
+			}
+			for _, key := range []string{"qr", "name"} {
+				if e, ok := elementByKey(l, key); !ok || !e.Visible {
+					fail("%s %gx%g: %s fehlt", kind, s.W, s.H, key)
+				}
+			}
+		}
+		if bad > 5 {
+			t.Errorf("%s: insgesamt %d Fehler", kind, bad)
+		}
+	}
+	// an den festen Formaten bleiben alle bisher sichtbaren Felder sichtbar
+	for _, s := range labelSizes {
+		l := defaultKindLayout("asset", s)
+		for _, key := range []string{"name", "type", "numkey", "num", "hintkey", "hint"} {
+			if e, ok := elementByKey(l, key); !ok || !e.Visible {
+				t.Errorf("%s: %s fehlt", s.Key, key)
+			}
+		}
+	}
+}
+
 // Das Lagerplatz-Ausgangslayout der festen Formate bleibt wie bisher; „Anlage“ ist neu und aus.
 func TestDefaultPartLayoutUnchanged(t *testing.T) {
 	for _, s := range labelSizes {

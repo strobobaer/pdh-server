@@ -143,7 +143,92 @@ func defaultKindLayout(kind string, s labelSize) labelLayout {
 	l.fill(labelFieldsFor(kind), s, func(key string) labelElement {
 		return labelElement{Key: key, X: 1, Y: 1, W: math.Max(1, s.W-2), H: 2.5, Size: 6, Lines: 1}
 	})
+	// Anlage/IT: passt die Nachbildung nicht auf die Größe, die Zeilen neu verteilen
+	if (kind == "asset" || kind == "it") && !usableLayout(l) {
+		l = assetFitLayout(kind, s)
+		l.fill(labelFieldsFor(kind), s, func(key string) labelElement {
+			return labelElement{Key: key, X: 0, Y: 0, W: s.W, H: 2.5, Size: 6, Lines: 1}
+		})
+	}
 	return l
+}
+
+// usableLayout: keine sichtbaren Felder übereinander, keine zu schmalen oder zu flachen.
+func usableLayout(l labelLayout) bool {
+	for i, a := range l.Elements {
+		if !a.Visible {
+			continue
+		}
+		if a.Key != "qr" && a.Key != "logo" && (a.W < 4 || a.H < 1.5 || a.Key == "name" && a.W < 12) {
+			return false
+		}
+		for _, b := range l.Elements[i+1:] {
+			if b.Visible && a.X+a.W > b.X+0.05 && b.X+b.W > a.X+0.05 && a.Y+a.H > b.Y+0.05 && b.Y+b.H > a.Y+0.05 {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// assetFitLayout: Ausgangslayout für Größen, auf die die Nachbildung nicht passt. QR-Code links
+// (quer) oder unten (hoch), die Zeilen nach Wichtigkeit, so viele wie Platz haben.
+func assetFitLayout(kind string, s labelSize) labelLayout {
+	const gap, minH, logoH = 0.2, 1.5, 3.9
+	pad := math.Max(0.5, math.Min(1.5, 0.1*math.Min(s.W, s.H)))
+	var qr labelElement
+	var x, y, w, height float64
+	if s.W-s.H >= 6 {
+		q := math.Min(s.H-2*pad, s.W*0.45)
+		qr = labelElement{Key: "qr", X: pad, Y: pad, W: q, H: q, Visible: true}
+		x, y = pad+q+1, pad
+		w, height = s.W-x-pad, s.H-2*pad
+	} else {
+		q := math.Min(s.W-2*pad, s.H*0.55)
+		qr = labelElement{Key: "qr", X: (s.W - q) / 2, Y: s.H - pad - q, W: q, H: q, Visible: true}
+		x, y, w, height = pad, pad, s.W-2*pad, s.H-q-3*pad
+	}
+	rows := append([]stackRow(nil), assetStack...)
+	if kind == "it" { // IP wie in der Nachbildung ausgeblendet
+		rows = append(rows, stackRow{key: "ip", h: 2.2, pt: 6, mono: true, prefix: "IP ", hidden: true})
+	}
+	take := map[string]bool{}
+	n, nominal := 0, 0.0
+	for _, key := range []string{"name", "num", "type", "hint", "path", "numkey", "hintkey"} {
+		for _, r := range rows {
+			if r.key == key && float64(n+1)*minH+float64(n)*gap <= height {
+				take[key], n, nominal = true, n+1, nominal+r.h
+			}
+		}
+	}
+	el := []labelElement{qr}
+	if !s.Compact && w >= 16 && height-logoH >= nominal+float64(n-1)*gap {
+		el = append(el, labelElement{Key: "logo", X: x + w - 12, Y: y, W: 12, H: 3.6, Visible: true})
+		y, height = y+logoH, height-logoH
+	}
+	// passt nicht alles in voller Höhe: jede Zeile zwischen Mindest- und Wunschhöhe stauchen
+	k, avail := 1.0, height-float64(n-1)*gap
+	if nominal > avail {
+		k = (avail - float64(n)*minH) / (nominal - float64(n)*minH)
+	}
+	for _, r := range rows {
+		if !take[r.key] {
+			continue
+		}
+		h := r.h
+		if k < 1 {
+			h = minH + (r.h-minH)*k
+		}
+		size := math.Max(4, math.Min(r.pt, h*2.6))
+		lines := 1
+		if r.lines > 1 && h >= size*0.8 {
+			lines = r.lines
+		}
+		el = append(el, labelElement{Key: r.key, X: x, Y: y, W: w, H: h, Size: size, Bold: r.bold, Mono: r.mono,
+			Line: r.line, Lines: lines, Prefix: r.prefix, Visible: true})
+		y += h + gap
+	}
+	return labelLayout{Size: s.Key, Elements: el}
 }
 
 // stackRow: eine Zeile im Text-Bereich; h in mm, pt Schriftgröße.
@@ -231,10 +316,14 @@ func assetColumnLayout(kind string, s labelSize) labelLayout {
 	locH, nameH, rowH := fs(3.6, 4.4), fs(5.6, 6.8), fs(3.2, 3.8)
 	typeY := pad + locH + fs(0.6, 2.8)
 	numY := s.H - pad - rowH
+	logoX, nameW := s.W-13.5, tw
+	if !s.Compact {
+		nameW = math.Min(tw, logoX-0.5-tx) // der Name endet vor dem Logo
+	}
 	el := []labelElement{
 		{Key: "qr", X: pad, Y: pad, W: q, H: q, Visible: true},
-		{Key: "logo", X: s.W - 13.5, Y: 1.2, W: 12, H: 3.6, Visible: !s.Compact},
-		{Key: "name", X: tx, Y: pad, W: tw, H: locH, Size: fs(9, 11), Bold: true, Lines: 1, Line: true, Visible: true},
+		{Key: "logo", X: logoX, Y: 1.2, W: 12, H: 3.6, Visible: !s.Compact},
+		{Key: "name", X: tx, Y: pad, W: nameW, H: locH, Size: fs(9, 11), Bold: true, Lines: 1, Line: true, Visible: true},
 		{Key: "type", X: tx, Y: typeY, W: tw, H: nameH, Size: fs(7, 8.5), Bold: true, Lines: 2, Visible: true},
 		{Key: "path", X: tx, Y: typeY + nameH + 0.2, W: tw, H: 2.2, Size: 5.5, Lines: 1, Visible: !s.Compact},
 		{Key: "numkey", X: tx, Y: numY - 2.2, W: tw * 0.62, H: 2.2, Size: 5, Lines: 1, Visible: true},
