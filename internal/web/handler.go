@@ -550,6 +550,11 @@ type Handler struct {
 	importPoll         *scheduler.IntervalManager
 	syncRunner         *extsync.Runner // Abgleich mit Fremdsystemen; nil am Spiegel und in Tests (sync_wire.go)
 	syncRetro          syncRetroJobs   // Aufträge „Auf alle bisherigen Importe anwenden“ je Profil (sync_retro.go)
+	purgeJobs          purgeJobStore   // Aufträge „Importe verwalten“ (sync_purge.go)
+	// purgeBackupHook ersetzt in Tests die Pflichtsicherung vor dem Löschen von Importen; purgeAllowedHook
+	// ersetzt die Rechteprüfung je Vorgang (nil = echte Prüfung).
+	purgeBackupHook  func(ctx context.Context, userID string, withUploads bool) (runID, name string, err error)
+	purgeAllowedHook func(a purgeActor, profileID string, gone bool, it extsync.PurgeItem) bool
 	// syncReaderHook ersetzt in Tests das Lesen des Aufbaus der Fremddatenbank (sync_pages.go); nil = echt.
 	syncReaderHook func(ctx context.Context, connectionID string) (syncReader, extsync.Dialect, map[string]string, error)
 	// syncLookupsHook ersetzt in Tests das Laden der Nachschlagetabellen der Vorschau; nil = echt.

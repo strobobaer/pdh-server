@@ -1044,7 +1044,7 @@ type BackupPageData struct {
 }
 
 var backupKindLabels = map[string]string{
-	"manual": "Manuell", "scheduled": "Zeitplan", "update": "Vor Update", "safety": "Sicherheitskopie", "uploaded": "Hochgeladen", "restore": "Wiederherstellung",
+	"manual": "Manuell", "scheduled": "Zeitplan", "update": "Vor Update", "safety": "Sicherheitskopie", "uploaded": "Hochgeladen", "restore": "Wiederherstellung", "imports": "Vor Importe löschen",
 }
 
 func humanSize(n int64) string {

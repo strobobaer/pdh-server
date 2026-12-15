@@ -417,6 +417,7 @@ func (h *Handler) recordLocked(ctx context.Context, uid, role, refType, id strin
 var areaAdminPerm = map[string]string{
 	"ticket": "tickets.admin", "fault": "faults.admin", "maintenance_task": "maintenance.admin", "maintenance": "maintenance.admin",
 	"task": "tasks.admin", "project": "projects.admin", "kvp": "kvp.admin", "infrastructure": "infrastructure.admin", setupRef: permSetupAdmin, meterRef: permEnergyAdmin,
+	"downtime": permDowntimeAdmin, // Stillstände: Importe löschen (Importe verwalten)
 	"part": "inventory.admin", "storage": "inventory.admin", "purchase_order": "procurement.admin", "business_partner": "directory.admin", "it_asset": "it.admin",
 	"certs":     permCertsAdmin,   // Zertifikate (Let's Encrypt): nur dieses Recht, nicht alle system.*
 	syncRef:     permSyncAdmin,    // Abgleich mit Fremdsystemen: Profile löschen
