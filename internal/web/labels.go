@@ -265,7 +265,6 @@ func (h *Handler) PartLabelsPage(w http.ResponseWriter, r *http.Request) {
 		sc = stockScope{}
 	}
 	data.Tree, data.StockOnly = h.storageTree(ctx, q["node"], sc), q.Get("stock") == "1"
-	data.CanDesign = h.canLabelDesign(r)
 	var items []labelItem
 	if len(q["part"]) == 0 && len(q["node"]) == 0 && q.Get("list") != "1" {
 		data.NeedSelect = true
@@ -306,6 +305,7 @@ func (h *Handler) renderLabelsPage(w http.ResponseWriter, r *http.Request, data 
 	for _, l := range job.Layouts {
 		data.Layout = l
 	}
+	data.CanDesign = h.canLabelDesign(r)
 	data.DesignURL = "/labels/designer"
 	if job.Template != "" {
 		data.DesignURL += "/" + job.Template

@@ -27,6 +27,7 @@ type kanbanPrintOptions struct {
 	Size      labelSize
 	Sheets    [][]labelItem // gestaltete Karten je Seite (leer = mitgelieferter Bogen)
 	Cols      int
+	DesignURL string // Link zum Designer (nur mit labels.design)
 }
 
 // kanbanLabelSize: Größe der mitgelieferten Karte als eigene Etikettengröße.
@@ -115,6 +116,12 @@ func (h *Handler) kanbanPrintOptionsFor(ctx context.Context, r *http.Request, k 
 		componentLog("etiketten").Error().Err(err).Msg("vorlagen für kanban-karten")
 	}
 	o.Templates = list
+	if h.canLabelDesign(r) {
+		o.DesignURL = "/labels/designer?art=kanban"
+		if t := resolveLabelChoice(list, "kanban", o.Tpl, ""); t != nil {
+			o.DesignURL = "/labels/designer/" + t.ID
+		}
+	}
 	size, layout := kanbanDesign(list, o.Tpl)
 	o.Size = size
 	if layout == nil {

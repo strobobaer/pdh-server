@@ -49,7 +49,7 @@ body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;margin:0;c
   {{if .Card}}<input type="hidden" name="card" value="{{.Card}}">{{end}}
   {{if .Design.Templates}}<label>Vorlage <select name="tpl" onchange="this.form.submit()"><option value="">automatisch</option><option value="std" {{if eq .Design.Tpl "std"}}selected{{end}}>mitgeliefert</option>{{range .Design.Templates}}<option value="{{.ID}}" {{if eq .ID $.Design.Tpl}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>{{end}}
   <label>Ausgabe <select name="mode" onchange="this.form.submit()"><option value="a4">A4-Bogen</option><option value="single" {{if eq .Design.Mode "single"}}selected{{end}}>eine Karte je Etikett</option></select></label>
-</form><button onclick="window.print()">Drucken</button>
+</form><button onclick="window.print()">Drucken</button>{{if .Design.DesignURL}}<a href="{{.Design.DesignURL}}" target="_blank" rel="noopener">✎ Designer</a>{{end}}
 {{if .Printers}}<span>oder direkt:</span>
 <select id="kp-printer" aria-label="Drucker">{{range .Printers}}<option value="{{.ID}}">{{.Name}}{{if .Location}} · {{.Location}}{{end}}</option>{{end}}</select>
 <button type="button" id="kp-go">Direkt drucken</button><span id="kp-msg" role="status"></span>

@@ -60,6 +60,9 @@ func TestLabelTemplateKanban(t *testing.T) {
 	if out := get(nil); !strings.Contains(out, `class="kc"`) || strings.Contains(out, `class="kx"`) {
 		t.Error("ohne Vorlage: mitgelieferter Bogen erwartet")
 	}
+	if out := get(nil); !strings.Contains(out, `href="/labels/designer?art=kanban"`) {
+		t.Error("Kanban-Druck ohne Link zum Designer")
+	}
 	out := get(url.Values{"mode": {"single"}})
 	if strings.Count(out, `class="kx"`) != 2 || !strings.Contains(out, "@page{size:90mm 128mm") || !strings.Contains(out, "Kanban-Karte 1/2") {
 		t.Errorf("eine Karte je Etikett: %.400s", out)

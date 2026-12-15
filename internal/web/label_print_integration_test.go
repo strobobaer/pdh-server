@@ -60,6 +60,10 @@ func TestLabelTemplatePrint(t *testing.T) {
 		return v
 	}
 
+	// Anlagen-Etiketten: auch dort führt ein Link zum Designer
+	if out := do(h.AssetLabelsPage, "GET", "/a/labels", url.Values{}).Body.String(); !strings.Contains(out, "/labels/designer?art=asset") {
+		t.Error("Anlagen-Etiketten ohne Link zum Designer")
+	}
 	// ohne Standardvorlage: mitgeliefert
 	out := do(h.PartLabelsPage, "GET", "/inventory/labels", sel()).Body.String()
 	if strings.Contains(out, "EIGENE-") || strings.Contains(out, "label lx") || !strings.Contains(out, "62mm 29mm") {
