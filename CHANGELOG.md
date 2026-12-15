@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.190] – 2026-12-15
+
+### Neu
+
+- Auf der Startseite zeigt das Widget „Offene Vorgänge“ (bisher „Tabelle offener Vorgänge“) die Vorgänge wahlweise als Tabelle, als Kacheln wie am Leitstand oder als Board nach Status; die Wahl wird je Person gemerkt, die Filter gelten in allen drei Ansichten.
+
 ## [0.82.185] – 2026-12-15
 
 ### Geändert

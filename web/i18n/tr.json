@@ -338,7 +338,6 @@
  "Status des aktiven Servers unbekannt": "Aktif sunucunun durumu bilinmiyor",
  "Tabelle": "Tablo",
  "Was im Zeitstrahl angezeigt wird": "Zaman çizelgesinde gösterilenler",
- "Was in der Tabelle angezeigt wird": "Tabloda gösterilenler",
  "KVP-Idee": "KVP fikri",
  "Verbesserungsvorschlag schnell einreichen": "İyileştirme önerisini hızlıca gönder",
  "Neue Gruppe": "Yeni grup",
@@ -832,8 +831,6 @@
  "Hell/Dunkel wechseln": "Açık/koyu değiştir",
  "Chat in der Seitenleiste öffnen": "Sohbeti kenar çubuğunda aç",
  "Mein Konto, Darstellung und Abmelden": "Hesabım, görünüm ve çıkış",
- "Tabelle offener Vorgänge": "Açık işler tablosu",
- "Alle offenen Störungen, Tickets, Wartungen und Aufgaben – wie im Leitstand nach Art, „nur überfällig“ und „ohne Zuständigen“ filterbar": "Tüm açık arızalar, talepler, bakımlar ve görevler – kontrol panosundaki gibi türe, „sadece gecikenler“ ve „sorumlusuz“ olarak filtrelenebilir",
  "Offene Vorgänge mit Termin im Zeitstrahl – Termin per Ziehen verschieben, Doppelklick öffnet": "Tarihli açık işler zaman çizelgesinde – tarihi sürükleyerek taşıyın, açmak için çift tıklayın",
  "Leitstände": "Kontrol panoları",
  "– über Gruppe/Abteilung –": "– grup/departman üzerinden –",
@@ -3817,5 +3814,12 @@
  "Teams": "Ekipler",
  "Weitere Personen": "Diğer kişiler",
  "nur die neuesten %d Buchungen · %d Personen": "yalnızca en yeni %d kayıt · %d kişi",
- "prüfen": "kontrol et"
+ "prüfen": "kontrol et",
+ "Offene Vorgänge": "Açık işlemler",
+ "Alle offenen Störungen, Tickets, Wartungen und Aufgaben als Tabelle, Kacheln oder Board – wie im Leitstand nach Art, „nur überfällig“ und „ohne Zuständigen“ filterbar": "Tüm açık arızalar, talepler, bakımlar ve görevler tablo, döşeme veya pano olarak – kontrol panosundaki gibi türe, “yalnızca gecikmiş” ve “sorumlusu yok” ölçütlerine göre filtrelenebilir",
+ "Was angezeigt wird": "Neler gösteriliyor",
+ "In Analyse": "Analizde",
+ "Kein Termin": "Termin yok",
+ "Ersteller": "Oluşturan",
+ "Ohne Zuständigen": "Sorumlusu yok"
 }

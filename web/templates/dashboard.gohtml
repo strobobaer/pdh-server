@@ -11,6 +11,11 @@
 
 {{template "dw-grid" .}}
 
+{{/* Board der offenen Vorgänge: dieselben Bausteine wie im Arbeitsbereich und KVP */}}
+{{template "kvp-style"}}{{template "work-style"}}
+<link rel="stylesheet" href="{{uiURL "pdh-tiles.css"}}">
+<link rel="stylesheet" href="{{uiURL "pdh-open-items.css"}}">
+
 <style>
 .dv-filter{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-weight:400}
 .dv-chip{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:0 11px;border-radius:16px;border:1px solid var(--border);background:var(--bg3);color:var(--muted);font-size:12px;font-family:inherit;cursor:pointer}
@@ -44,6 +49,7 @@
 
 {{define "scripts"}}
 <link rel="stylesheet" href="{{vendorURL "frappe-gantt/frappe-gantt.css"}}">
+<script src="{{uiURL "pdh-open-items.js"}}"></script>
 <script src="{{vendorURL "frappe-gantt/frappe-gantt.min.js"}}"></script>
 <script>
 var dashGanttItems = [
@@ -53,7 +59,8 @@ var dashGanttItems = [
    provisional: {{if .IsProvisional}}true{{else}}false{{end}}, done: {{if .IsDone}}true{{else}}false{{end}},
    running: {{if .IsRunning}}true{{else}}false{{end}}, unassigned: {{if .IsUnassigned}}true{{else}}false{{end}},
    upcoming: {{if .IsUpcoming}}true{{else}}false{{end}},
-   color:'{{.Color}}', url:'{{.DetailURL}}', dueEndpoint:'{{.DueDateEndpoint}}'},
+   color:'{{.Color}}', url:'{{.DetailURL}}', dueEndpoint:'{{.DueDateEndpoint}}',
+   prio:'{{.Priority}}', creator:'{{.Creator}}', assignee:'{{.Assignee}}', st:'{{.StatusKey}}', stl:'{{.StatusText}}'},
 {{end}}
 ];
 
@@ -166,6 +173,14 @@ window.pdhDashMount = function(){
   if(gb && !gb.dataset.ready){ gb.dataset.ready = '1'; dvGanttMatch = dvFilter('dash-gantt-filter', 'pdh_dash_gantt_filter', function(){ renderDashGantt(); }); renderDashGantt(); }
 };
 
+// Aufklappbar wie überall (data-rx): Tabellenzeile, Kachel und Board-Karte verhalten sich gleich
+function dvRowData(el, t){
+  el.setAttribute('data-rx', '');
+  el.dataset.rxTitle = t.name;
+  if(t.url){ el.dataset.rxView = t.url; el.dataset.rxEdit = t.url; }
+  if(t.id && DV_DONE[t.refType]){ el.dataset.rxDone = t.refType + ':' + t.id; el.dataset.rxDoneLabel = DV_DONE[t.refType]; }
+}
+
 function renderDashTable(){
   var body = document.getElementById('dash-table-body');
   if(!body || !dvTableMatch) return;
@@ -178,6 +193,8 @@ function renderDashTable(){
   document.getElementById('dash-table-count').textContent = items.length === open.length ? '' : (items.length + ' von ' + open.length);
   document.getElementById('dash-table-empty').style.display = items.length ? 'none' : 'block';
   body.replaceChildren();
+  // Kacheln und Board zeichnen dieselbe gefilterte Liste (pdh-open-items.js)
+  if(window.pdhOpenItems && pdhOpenItems.render(items) !== 'table') return;
   items.forEach(function(t){
     var tr = document.createElement('tr'); tr.className = 'dv-row';
     function td(text, cls){ var c = document.createElement('td'); if(cls) c.className = cls; c.textContent = text; tr.appendChild(c); }
@@ -187,9 +204,7 @@ function renderDashTable(){
     td((t.running ? 'In Arbeit' : 'Offen') + (t.unassigned ? ' · ohne Zuständigen' : ''));
     // einheitlich aufklappbar (base.gohtml, data-rx): Ansehen / Bearbeiten / Fertigstellen
     tr.setAttribute('data-rx', '');
-    tr.dataset.rxTitle = t.name;
-    if(t.url){ tr.dataset.rxView = t.url; tr.dataset.rxEdit = t.url; }
-    if(t.id && DV_DONE[t.refType]){ tr.dataset.rxDone = t.refType + ':' + t.id; tr.dataset.rxDoneLabel = DV_DONE[t.refType]; }
+    dvRowData(tr, t);
     body.appendChild(tr);
   });
   if(window.pdhRowsPrepare) window.pdhRowsPrepare(body);
