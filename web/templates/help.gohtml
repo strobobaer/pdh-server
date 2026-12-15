@@ -1516,6 +1516,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     Es kommt <b>keine Frage</b>, wenn noch jemand am Vorgang arbeitet (er läuft weiter) oder wenn die Arbeit an einer Anlage, einem IT-Asset, „Sonstiges“ oder einem Projekt hing.</div>
   <h3 id="attendance-pdh">Anwesenheit &amp; Arbeitszeit in PDH</h3>
   <p>Die Seite <b>Anwesenheit &amp; Arbeitszeit</b> (Bereich Personen) zeigt je Person und Tag Kommen, Gehen, Pausen, Anwesenheit ohne Pausen, die Arbeit an Vorgängen und Anlagen und – wo die Person gearbeitet hat und die Anlage Arbeitszeiten hat – die geplante Arbeitszeit der Anlage zum Vergleich. Sichtbar ist, wer das Recht <code>attendance.view</code> für die Abteilung der Person hat; <code>attendance.edit</code> erlaubt Korrekturen (ändern, nachtragen, löschen, ebenfalls je Abteilung der Person). Jede Korrektur verlangt eine <b>Begründung</b> und steht mit alt und neu im Verlauf unter der Liste; die Reihenfolge der Buchungen wird dabei wie am Terminal geprüft. <b>CSV</b> exportiert die gewählte Auswahl (Semikolon, UTF-8).</p>
+  <p><b>Baum links (neue Oberfläche):</b> Er ordnet die Personen nach Abteilungen und Teams, darunter stehen ihre Tage im Zeitraum (mit dem Hinweis <b>Gehen fehlt</b> oder <b>prüfen</b>). Ein Klick auf eine Person, Abteilung (mit Unterabteilungen) oder ein Team zeigt nur diese Zeiten; die Auswahl gilt auch für <b>CSV</b>. Ein Klick auf einen Tag springt zu seiner Zeile. Du siehst im Baum nur die Personen, deren Zeiten du ansehen darfst.</p>
   <div class="hb-howto"><b><i class="ti ti-clock-edit"></i> Wer welche Zeiten korrigieren darf</b>
     <ol class="hb-steps">
       <li><b>Eigene Zeiten:</b> nur im laufenden Monat (Recht <code>attendance.correct_own</code>, haben alle Rollen außer dem Terminal). Das gilt auch für eigene Zeitbuchungen an Vorgängen.</li>
@@ -2370,6 +2371,14 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 <section class="hb-ch" id="time" data-title="Zeitbuchungen" data-pages="time">
   <h2><i class="ti ti-clock"></i> Zeitbuchungen</h2>
   <p>In Störungen, Tickets und Aufgaben startest und stoppst du deine Zeit mit <b>Zeit erfassen</b>; bei Wartungen fragt der Assistent die Zeit ab. Vergessene Zeiten trägst du unter <b>Zeitbuchungen</b> nach (bis 0.82.95 hieß die Seite „Zeiterfassung“). Schichten, Urlaub und Wartungstermine plant der <a href="#planner">Planer</a>.</p>
+  <div class="hb-howto" id="hb-zeit-baum"><b><i class="ti ti-users"></i> So findest du die Zeiten einer Person (neue Oberfläche)</b>
+    <ol class="hb-steps">
+      <li>Links steht der Baum: <b>Abteilungen</b> mit ihren Personen, darunter <b>Teams</b>. Unter jeder Person stehen ihre Buchungen im gewählten Zeitraum, die Zahl daneben zählt sie.</li>
+      <li>Eine <b>Person</b>, eine Abteilung oder ein Team antippen: die Liste zeigt nur diese. <b>Alle Personen</b> oben oder <b>Auswahl aufheben</b> über der Liste hebt das wieder auf.</li>
+      <li>Eine <b>Buchung</b> im Baum antippen: die Liste springt zu dieser Zeile und rahmt sie ein.</li>
+      <li>Das Feld <b>In der Liste suchen</b> über dem Baum sucht nach Namen. Die Auswahl darüber wechselt zwischen Alle, Läuft, Unbestätigt und Vergessen.</li>
+    </ol>
+    <p>Der Baum zeigt nur, was du auch in der Liste sehen darfst. Personen, für die du nicht zuständig bist, deren Buchungen du aber an deinen Anlagen siehst, stehen unter <b>Weitere Personen</b>. Am Handy siehst du zuerst den Baum und kommst mit <b>Zurück</b> wieder dorthin. In der klassischen Oberfläche wählst du Person, Team und Abteilung wie bisher in den Filtern.</p></div>
   <div class="hb-howto" id="hb-zeit-manuell"><b><i class="ti ti-clock-plus"></i> So trägst du eine Zeit nach (Seite Zeitbuchungen › Manuell, in der neuen Oberfläche auch Band Start › Manuell erfassen)</b>
     <ol class="hb-steps">
       <li><b>Tag</b> wählen. Heute ist vorgewählt, mit den Pfeilen geht es eine Woche zurück. Tage in der Zukunft lassen sich nicht wählen.</li>

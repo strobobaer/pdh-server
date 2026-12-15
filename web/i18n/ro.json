@@ -3787,5 +3787,14 @@
  "Über diesen Vorschlag wurde schon entschieden. Bitte die Seite neu laden.": "S-a decis deja asupra acestei propuneri. Reîncărcați pagina.",
  "Übernommen.": "Preluat.",
  "– Bereichsadministrator –": "– administratorul domeniului –",
-  "Laut Quelle": "Conform sursei"
+  "Laut Quelle": "Conform sursei",
+ "%d Buchungen · %d Personen": "%d înregistrări · %d persoane",
+ "%d Tage · %d Personen": "%d zile · %d persoane",
+ "Auswahl aufheben": "Anulează selecția",
+ "Gehen fehlt": "Lipsește plecarea",
+ "Personen und Teams": "Persoane și echipe",
+ "Teams": "Echipe",
+ "Weitere Personen": "Alte persoane",
+ "nur die neuesten %d Buchungen · %d Personen": "numai ultimele %d înregistrări · %d persoane",
+ "prüfen": "de verificat"
 }

@@ -3787,5 +3787,14 @@
  "Über diesen Vorschlag wurde schon entschieden. Bitte die Seite neu laden.": "За овој предлог веќе е одлучено. Освежете ја страницата.",
  "Übernommen.": "Преземено.",
  "– Bereichsadministrator –": "– администратор на областа –",
-  "Laut Quelle": "Според изворот"
+  "Laut Quelle": "Според изворот",
+ "%d Buchungen · %d Personen": "%d внесови · %d лица",
+ "%d Tage · %d Personen": "%d дена · %d лица",
+ "Auswahl aufheben": "Откажи го изборот",
+ "Gehen fehlt": "Недостасува одјава",
+ "Personen und Teams": "Лица и тимови",
+ "Teams": "Тимови",
+ "Weitere Personen": "Други лица",
+ "nur die neuesten %d Buchungen · %d Personen": "само најновите %d внесови · %d лица",
+ "prüfen": "проверете"
 }

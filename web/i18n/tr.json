@@ -3787,5 +3787,14 @@
  "Über diesen Vorschlag wurde schon entschieden. Bitte die Seite neu laden.": "Bu öneri hakkında zaten karar verildi. Lütfen sayfayı yenileyin.",
  "Übernommen.": "Alındı.",
  "– Bereichsadministrator –": "– alan yöneticisi –",
-  "Laut Quelle": "Kaynağa göre"
+  "Laut Quelle": "Kaynağa göre",
+ "%d Buchungen · %d Personen": "%d kayıt · %d kişi",
+ "%d Tage · %d Personen": "%d gün · %d kişi",
+ "Auswahl aufheben": "Seçimi kaldır",
+ "Gehen fehlt": "Çıkış eksik",
+ "Personen und Teams": "Kişiler ve ekipler",
+ "Teams": "Ekipler",
+ "Weitere Personen": "Diğer kişiler",
+ "nur die neuesten %d Buchungen · %d Personen": "yalnızca en yeni %d kayıt · %d kişi",
+ "prüfen": "kontrol et"
 }

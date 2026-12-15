@@ -3787,5 +3787,14 @@
  "Über diesen Vorschlag wurde schon entschieden. Bitte die Seite neu laden.": "This proposal has already been decided. Please reload the page.",
  "Übernommen.": "Accepted.",
  "– Bereichsadministrator –": "– area administrator –",
-  "Laut Quelle": "According to the source"
+  "Laut Quelle": "According to the source",
+ "%d Buchungen · %d Personen": "%d entries · %d people",
+ "%d Tage · %d Personen": "%d days · %d people",
+ "Auswahl aufheben": "Clear selection",
+ "Gehen fehlt": "Clock-out missing",
+ "Personen und Teams": "People and teams",
+ "Teams": "Teams",
+ "Weitere Personen": "Other people",
+ "nur die neuesten %d Buchungen · %d Personen": "only the latest %d entries · %d people",
+ "prüfen": "check"
 }
