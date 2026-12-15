@@ -641,3 +641,8 @@ func wizSamples(prefix string, n int) []terminalChoice {
 	}
 	return out
 }
+
+// Vorgangs-Assistent: Reiter, Aktionen, Schritte, Senden, Abschluss-Token (testdata/terminal_wizard_vorg.js).
+func TestTerminalWizardVorgScript(t *testing.T) {
+	wizNode(t, filepath.Join("testdata", "terminal_wizard_vorg.js"), wizScriptPath())
+}

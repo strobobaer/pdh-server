@@ -161,6 +161,7 @@ type terminalWizData struct {
 type terminalWizPage struct {
 	Fn, Title string
 	Can       bool
+	Vorg      bool // Vorgangs-Assistent: bindet den Abschluss-Assistenten des PDH ein
 	Data      terminalWizData
 }
 
@@ -209,7 +210,7 @@ func (h *Handler) TerminalWizardPage(d terminalWizardDef) http.HandlerFunc {
 			h.terminalVorgFill(r, p, uid, d, &data)
 		}
 		p.SetupCard = a.Card
-		p.Wiz = terminalWizPage{Fn: d.Fn, Title: d.Title, Can: a.Can, Data: data}
+		p.Wiz = terminalWizPage{Fn: d.Fn, Title: d.Title, Can: a.Can, Vorg: d.Vorg != nil, Data: data}
 		h.renderTerminal(w, p)
 	}
 }

@@ -71,6 +71,7 @@
     if (!status) { r.offline = true; return r; }
     if (isJSON && body && typeof body === 'object') {
       r.ok = body.ok === true;
+      r.raw = body; // Felder über das Übliche hinaus (z. B. das Token des Abschluss-Assistenten)
       r.step = typeof body.step === 'string' ? body.step : '';
       r.text = String(body.error || body.message || '');
       r.again = body.again === true;
@@ -323,6 +324,53 @@
         el.body.appendChild(box);
       },
       send: function () { if (busy()) return; send(); },
+      // Hilfen der Vorgangs-Funktionen: Schritt neu zeichnen, JSON holen, Seite wechseln, Formular senden (POST mit Seitenwechsel)
+      redraw: function () { if (!s.done) render(); },
+      fetchJSON: function (url) {
+        return timed(T_READ, function (signal) {
+          var o = { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } };
+          if (signal) o.signal = signal;
+          return win.fetch(url, o).then(function (r) {
+            return r.text().then(function (t) {
+              var j = null;
+              try { j = JSON.parse(t); } catch (e) { j = null; }
+              return { status: r.status, json: j };
+            });
+          });
+        });
+      },
+      go: function (url) { leave(url); },
+      post: function (url, fields) {
+        var f = mk('form');
+        f.setAttribute('method', 'post');
+        f.setAttribute('action', url);
+        (fields || []).forEach(function (kv) {
+          var i = mk('input');
+          i.setAttribute('type', 'hidden');
+          i.setAttribute('name', kv[0]);
+          i.value = kv[1];
+          f.appendChild(i);
+        });
+        body.appendChild(f);
+        f.submit();
+      },
+      // Abschluss-Assistent des PDH (completion_wizard.gohtml): erst beim Aufruf nachsehen, das Widget kommt nach diesem Skript
+      hasComplete: function () { return typeof win.pdhComplete === 'function'; },
+      // Reiter über der Tastenfläche: list = [{id, label}], activeId, onPick(id)
+      tabs: function (list, activeId, onPick) {
+        var bar = mk('div', 'tw-tabs');
+        bar.setAttribute('role', 'tablist');
+        list.forEach(function (t) {
+          var b = mk('button', 'tw-tab' + (t.id === activeId ? ' on' : ''), t.label);
+          b.setAttribute('type', 'button');
+          b.setAttribute('role', 'tab');
+          b.setAttribute('aria-selected', t.id === activeId ? 'true' : 'false');
+          b.addEventListener('click', function () { if (busy(true)) return; onPick(t.id); });
+          bar.appendChild(b);
+        });
+        el.body.appendChild(bar);
+      },
+      complete: function () { return typeof win.pdhComplete === 'function' ? win.pdhComplete.apply(win, arguments) : null; },
       // wie die Taste „Weiter“ (Kachel wählt und geht weiter): dieselbe Schranke und dieselbe Prüfung des Schritts
       next: function () { onNext(); },
       // Fotos des Schritts (höchstens max, in s.photos): Vorschau mit Entfernen, eine Kachel öffnet die Kamera,
@@ -651,6 +699,7 @@
         ui.note(T_OFFLINE);
         return;
       }
+      if (rep.ok && def.after && def.after(rep, ui, s)) return; // die Funktion führt selbst weiter (z. B. Abschluss-Assistent)
       if (rep.ok) {
         // „Nochmal“ nach verlorener Antwort: wurden unter dieser Kennung verschiedene Eingaben gesendet, ist offen, welche
         // gespeichert ist – neutraler Hinweis. „Unklar“ bleibt immer „unklar“ (der Server weiß nicht, ob etwas ankam).
@@ -1180,6 +1229,170 @@
       return { url: '/terminal/rusten/start', fields: [['infra', s.infra], ['button_id', s.buttonId || ''], ['name', s.person ? '' : (s.name || '')]], files: [], sig: s.buttonId || '' };
     }
   });
+
+  // ---- Vorgänge und Wartungen (terminal_wizard_vorg.go): Vorgang wählen, Aktion wählen, Person/Text, senden ----
+  var V_ACTS = { start: 'Starten', warten: 'Wartet', beenden: 'Fertig melden', ergaenzen: 'Ergänzen' };
+
+  // Vorgänge eines Reiters: 'mine' = die der Person; sonst die Art. Mit nur einer Art gibt es keinen Reiter (alle).
+  TW.vorgItems = function (vorg, tab) {
+    var list = (vorg && vorg.items) || [];
+    if (!vorg || (vorg.kinds || []).length < 2) return list;
+    return list.filter(function (it) { return tab === 'mine' ? it.mine : it.type === tab; });
+  };
+  // Reiter: „Meine“ nur, wenn es welche gibt; dann die Arten.
+  TW.vorgTabs = function (vorg) {
+    var tabs = [];
+    if (!vorg || (vorg.kinds || []).length < 2) return tabs;
+    if ((vorg.items || []).some(function (it) { return it.mine; })) tabs.push({ id: 'mine', label: 'Meine' });
+    vorg.kinds.forEach(function (k) { tabs.push({ id: k.type, label: k.plural || k.label }); });
+    return tabs;
+  };
+  TW.vorgFind = function (vorg, sel) {
+    var l = (vorg && vorg.items) || [];
+    for (var i = 0; i < l.length; i++) if (l[i].sel === sel) return l[i];
+    return null;
+  };
+  // Welche Aktionen bietet ein Vorgang an? (Der Server prüft jede noch einmal.)
+  TW.vorgActs = function (it, vorg) {
+    if (!it || !vorg) return [];
+    var ro = vorg.readOnly === true, can = !ro && it.canAct, out = [];
+    if (it.group === 'work') out.push({ id: 'warten', on: can }); else out.push({ id: 'start', on: can, label: it.group === 'wait' ? 'Weiter arbeiten' : 'Starten' });
+    out.push({ id: 'beenden', on: !ro && it.canDone });
+    out.push({ id: 'ergaenzen', on: can });
+    return out;
+  };
+
+  var vorgDef = function (maintenance) {
+    return {
+      read: false,
+      personSteps: ['vorgang', 'aktion', 'personen'],
+      finish: function (s) { return V_ACTS[s && s.act] || 'Senden'; },
+      steps: function (s, env) {
+        var st = ['vorgang', 'aktion'];
+        if (s.act === 'ergaenzen') st.push('text');
+        if (s.act === 'start' || (!env.card && (s.act === 'ergaenzen' || s.act === 'beenden'))) st.push('personen');
+        return st;
+      },
+      enter: { vorgang: function (s) { if (s.act) s.act = ''; } },
+      render: {
+        vorgang: function (u, s) {
+          var vorg = u.data.vorg || { kinds: [], items: [] };
+          // frisch halten: beim Zeichnen, nach Kartenwechsel und wenn die Liste älter als 4 s ist
+          var now = Date.now();
+          if (!s.vBusy && (s.vPerson !== s.person || !s.vAt || now - s.vAt > 4000)) {
+            s.vBusy = true;
+            u.fetchJSON('/terminal/assistent/' + encodeURIComponent(u.data.fn) + '/liste').then(function (r) {
+              s.vBusy = false;
+              s.vAt = Date.now();
+              s.vPerson = s.person;
+              if (r && r.status === 200 && r.json && r.json.items) { u.data.vorg = r.json; if (s.step === 'vorgang') u.redraw(); }
+            }, function () { s.vBusy = false; s.vAt = Date.now(); });
+          }
+          var tabs = TW.vorgTabs(vorg);
+          if (tabs.length && !tabs.some(function (t) { return t.id === s.tab; })) s.tab = tabs[0].id;
+          u.q(maintenance ? 'Welche Wartung?' : 'Welcher Vorgang?');
+          if (u.data.err) u.note(u.data.err);
+          else if (vorg.readOnly && vorg.why) u.note(vorg.why);
+          if (tabs.length) u.tabs(tabs, s.tab, function (id) { s.tab = id; u.redraw(); });
+          var items = TW.vorgItems(vorg, s.tab).map(function (it) {
+            return { id: it.sel, label: it.title, sub: [it.status, it.path, it.overdue ? 'überfällig' : ''].filter(Boolean).join(' · '), on: s.sel === it.sel };
+          });
+          if (!items.length) { u.sub(maintenance ? 'Keine Wartung fällig.' : 'Keine offenen Vorgänge.'); u.nextOff(true); return; }
+          u.grid(items, function (it) { s.sel = it.id; s.act = ''; u.touch(); u.next(); }, 'vorgang:' + (s.tab || ''));
+        },
+        aktion: function (u, s) {
+          var vorg = u.data.vorg || {};
+          var it = TW.vorgFind(vorg, s.sel);
+          s.vDetail = s.vDetail || {};
+          u.q('Was möchtest du tun?');
+          if (!it) { u.sub('Der Vorgang ist nicht mehr da.', true); u.nextOff(true); return; }
+          var det = s.vDetail[it.sel];
+          if (!det && !s.vDetBusy) {
+            s.vDetBusy = it.sel;
+            u.fetchJSON('/terminal/assistent/' + encodeURIComponent(u.data.fn) + '/detail?sel=' + encodeURIComponent(it.sel)).then(function (r) {
+              s.vDetBusy = '';
+              s.vDetail[it.sel] = r && r.status === 200 && r.json ? r.json : { none: true };
+              if (s.step === 'aktion') u.redraw();
+            }, function () { s.vDetBusy = ''; s.vDetail[it.sel] = { none: true }; });
+          }
+          var rows = [['Vorgang', it.title], ['Wo', it.path || ''], ['Stand', it.status + (it.overdue ? ' – überfällig' : '')]];
+          if (it.due) rows.push(['Fällig', it.due]);
+          if (it.people && it.people.length) rows.push(['Dabei', it.people.map(function (p) { return p.name; }).join(', ')]);
+          if (det && det.desc) rows.push(['Beschreibung', det.desc]);
+          u.lines(rows);
+          var why = (det && det.why) || (vorg.readOnly && vorg.why) || '';
+          if (why) u.note(why);
+          var items = TW.vorgActs(it, vorg).map(function (a) { return { id: a.id, label: a.label || V_ACTS[a.id], off: !a.on }; });
+          if (vorg.pdh && it.type === 'maintenance') items.push({ id: 'pdh', label: 'Im PDH öffnen', cls: 'here' });
+          u.nextOff(true);
+          u.grid(items, function (c) {
+            u.touch();
+            if (c.id === 'pdh') { u.post('/terminal/pdh', [['next', '/maintenance/tasks/' + it.id]]); return; }
+            s.act = c.id;
+            u.next();
+          }, 'aktion');
+        },
+        text: function (u, s) {
+          u.q('Was soll vermerkt werden?');
+          u.field({ key: 'text', label: 'Maßnahme oder Hinweis', multiline: true, max: 500 });
+        },
+        personen: function (u, s) {
+          var vorg = u.data.vorg || {};
+          var multi = s.act === 'start';
+          u.q(multi ? 'Wer arbeitet daran?' : 'Wer meldet das?');
+          if (multi && !s.pplSet) {
+            s.pplSet = true;
+            s.ppl = (vorg.people || []).filter(function (p) { return s.person && p.name === s.person; }).map(function (p) { return p.id; });
+          }
+          var items = (vorg.people || []).map(function (p) { return { id: p.id, label: p.name, on: multi ? (s.ppl || []).indexOf(p.id) >= 0 : s.who === p.id }; });
+          if (!items.length) { u.sub('Keine Personen zur Auswahl.', true); u.nextOff(true); return; }
+          u.grid(items, function (c) {
+            u.touch();
+            if (multi) {
+              var a = (s.ppl || []).slice(), i = a.indexOf(c.id);
+              if (i >= 0) a.splice(i, 1); else a.push(c.id);
+              s.ppl = a;
+              u.redraw();
+              return;
+            }
+            s.who = c.id;
+            u.next();
+          }, 'personen:' + s.act);
+        }
+      },
+      check: {
+        vorgang: function (s, data) { return TW.vorgFind(data.vorg, s.sel) ? '' : 'Bitte einen Vorgang antippen.'; },
+        aktion: function (s) { return s.act ? '' : 'Bitte eine Aktion antippen.'; },
+        text: function (s) { return String(s.text || '').trim() ? '' : 'Bitte einen Text eingeben.'; },
+        personen: function (s) {
+          if (s.act === 'start') return (s.ppl || []).length ? '' : 'Bitte mindestens eine Person antippen.';
+          return s.who ? '' : 'Bitte eine Person antippen.';
+        }
+      },
+      summary: function (s, data) {
+        var it = TW.vorgFind(data && data.vorg, s.sel);
+        return [['Vorgang', it ? it.title : ''], ['Aktion', V_ACTS[s.act] || '']];
+      },
+      submit: function (s) {
+        var p = String(s.sel || '').split(':');
+        var f = [['type', p[0] || ''], ['id', p.slice(1).join(':')]];
+        if (s.act === 'start') (s.ppl || []).forEach(function (id) { f.push(['people', id]); });
+        else if (s.act === 'ergaenzen' || s.act === 'beenden') { if (!s.person && s.who) f.push(['who', s.who]); }
+        if (s.act === 'ergaenzen') f.push(['text', String(s.text || '').trim()]);
+        return { url: '/terminal/vorgaenge/' + s.act, fields: f, files: [], sig: s.act + '|' + s.sel + '|' + (s.ppl || []).join(',') + '|' + (s.who || '') + '|' + (s.act === 'ergaenzen' ? s.text : '') };
+      },
+      // „Fertig melden“ antwortet mit dem Token für den Abschluss-Assistenten des PDH (Störung, Ticket, Wartung)
+      after: function (rep, u, s) {
+        var b = rep.raw;
+        if (!b || !b.token) return false;
+        if (!u.hasComplete()) { u.note('Der Abschluss-Assistent fehlt – bitte im PDH abschließen.'); return true; }
+        u.complete(b.type, b.id, function () { u.go(u.data.home); }, { token: b.token, who: b.who, pre: b.pre || [] });
+        return true;
+      }
+    };
+  };
+  TW.register('vorgaenge', vorgDef(false));
+  TW.register('wartung', vorgDef(true));
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = TW;

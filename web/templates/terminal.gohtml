@@ -405,6 +405,9 @@ body[data-mode="assistent"]{height:var(--tw-h,100vh);padding:max(1vh,8px) max(1.
 .tw-loginwin{z-index:8;font-size:1em}
 .tw-loginwin .t-login{width:min(94vw,40em)}
 .tw-kb .tw-head{display:none}
+.tw-tabs{flex-shrink:0;display:flex;gap:8px;flex-wrap:nowrap;overflow:hidden}
+.tw-tab{flex:1 1 0;min-width:0;min-height:64px;padding:0 10px;border-radius:18px;border:2px solid var(--border);background:var(--bg3);color:var(--text);font:inherit;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tw-tab.on{border-color:var(--accent);background:var(--accent);color:var(--on-accent)}
 @media (orientation:portrait),(max-width:520px){
   .tw-head{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"title clock" "dots who"}
   .tw-title{grid-area:title}
@@ -644,6 +647,7 @@ body[data-mode="assistent"]{height:var(--tw-h,100vh);padding:max(1vh,8px) max(1.
   </div>
   <script type="application/json" id="tw-data">{{.Wiz.Data}}</script>
 </div>
+{{if .Wiz.Vorg}}{{template "completion-wizard"}}{{end}}
 {{end}}
 {{else if eq .Mode "hmi"}}
 <div class="t-head">
