@@ -2925,7 +2925,7 @@ selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
     waren zwischen 0 und 1 Uhr rot – Verdacht Ortstag gegen UTC-Tag, noch nicht untersucht.
     Abweichungen vom Wunsch: Der erste Abruf füllt „Ausgabe / Stand“ nicht; verglichen wird je
     Gesetz statt je Paragraf; kein Sammelbestätigen; kein „Jetzt prüfen“.
-93. **0.82.190 Startseite: offene Vorgänge als Tabelle, Kacheln oder Board** (15.12.2026, Branch
+96. **0.82.191 Startseite: offene Vorgänge als Tabelle, Kacheln oder Board** (15.12.2026, Branch
     `feature/dashboard-ansichten`, lokal; keine Migration, kein neues Recht; Wahl je Person in
     `users.ui_areas` Schlüssel `vgview`). Das Board ist nur Anzeige (kein Ziehen: es mischt alle
     Vorgangsarten). Offen: Merge, Testverbund; der Leitstand zeigt an den Kacheln die Priorität
