@@ -2469,7 +2469,7 @@ func (h *Handler) Dashboard(w http.ResponseWriter, r *http.Request) {
 
 	// ── Vorgänge für die Widgets Tabelle und Zeitstrahl ──
 	data.GanttItems = h.scopeGantt(ctx, h.requestScope(r), h.buildDashboardGantt(ctx, now))
-	h.openItemDetails(ctx, data.GanttItems) // Angaben für Kacheln und Board (dashboard_view.go)
+	h.openItemDetails(ctx, h.requestScope(r), data.GanttItems) // Angaben für Kacheln und Board (dashboard_view.go)
 
 	h.render(w, "dashboard", data)
 }

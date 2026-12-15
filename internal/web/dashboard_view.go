@@ -96,7 +96,7 @@ func (h *Handler) DashboardViewSaveWeb(w http.ResponseWriter, r *http.Request) {
 // openItemDetails ergänzt Priorität, Ersteller, Zuständige und Status für die Kacheln (auch für die
 // Erledigten der letzten 14 Tage) und merkt, welche erledigten schon archiviert sind. Es kommen
 // keine Vorgänge dazu: gefragt wird nur nach Kennungen, die die Sicht schon durchgelassen hat.
-func (h *Handler) openItemDetails(ctx context.Context, items []GanttItem) {
+func (h *Handler) openItemDetails(ctx context.Context, scope *deptScope, items []GanttItem) {
 	at := map[string]int{}
 	var ids []string
 	for i, it := range items {
@@ -109,7 +109,7 @@ func (h *Handler) openItemDetails(ctx context.Context, items []GanttItem) {
 	if h.db == nil || len(ids) == 0 {
 		return
 	}
-	h.markArchivedDone(ctx, items, ids)
+	h.markArchivedDone(ctx, scope, items, ids)
 	rows, err := h.db.Query(ctx, `SELECT item.id, item.ref_type, item.status, COALESCE(item.priority, ''), item.assignee, item.creator
 		FROM (`+boardItemUnion("f.id = ANY($1::uuid[])", "t.id = ANY($1::uuid[])", "m.id = ANY($1::uuid[])", "t.id = ANY($1::uuid[])")+`) item`, ids)
 	if err != nil {
@@ -139,11 +139,18 @@ func (h *Handler) openItemDetails(ctx context.Context, items []GanttItem) {
 }
 
 // markArchivedDone: erledigte Vorgänge, die schon archiviert sind, gehören nicht in „Erledigte“.
-func (h *Handler) markArchivedDone(ctx context.Context, items []GanttItem, ids []string) {
-	rows, err := h.db.Query(ctx, `SELECT 'fault:' || id FROM faults WHERE id = ANY($1::uuid[]) AND archived_at IS NOT NULL
-		UNION ALL SELECT 'ticket:' || id FROM tickets WHERE id = ANY($1::uuid[]) AND archived_at IS NOT NULL
-		UNION ALL SELECT 'maintenance:' || id FROM maintenance_tasks WHERE id = ANY($1::uuid[]) AND archived_at IS NOT NULL
-		UNION ALL SELECT 'task:' || id FROM tasks WHERE id = ANY($1::uuid[]) AND archived_at IS NOT NULL`, ids)
+func (h *Handler) markArchivedDone(ctx context.Context, scope *deptScope, items []GanttItem, ids []string) {
+	args, n := []any{ids}, 1
+	sight := func(kind string) string { // dieselbe Sichtregel wie die Liste (Abteilung, Bau-Sperre)
+		cond, a := sightSQL(scope, kind, "r", n)
+		args, n = append(args, a...), n+len(a)
+		return cond
+	}
+	q := `SELECT 'fault:' || r.id FROM faults r WHERE r.id = ANY($1::uuid[]) AND r.archived_at IS NOT NULL` + sight("fault")
+	q += ` UNION ALL SELECT 'ticket:' || r.id FROM tickets r WHERE r.id = ANY($1::uuid[]) AND r.archived_at IS NOT NULL` + sight("ticket")
+	q += ` UNION ALL SELECT 'maintenance:' || r.id FROM maintenance_tasks r WHERE r.id = ANY($1::uuid[]) AND r.archived_at IS NOT NULL` + sight("maintenance")
+	q += ` UNION ALL SELECT 'task:' || r.id FROM tasks r WHERE r.id = ANY($1::uuid[]) AND r.archived_at IS NOT NULL` + sight("task")
+	rows, err := h.db.Query(ctx, q, args...)
 	if err != nil {
 		log.Error().Err(err).Msg("startseite: archivierte vorgänge")
 		return

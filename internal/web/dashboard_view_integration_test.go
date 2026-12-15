@@ -51,7 +51,7 @@ func TestOpenViewDatabase(t *testing.T) {
 
 	// Angaben nur für die übergebenen Kennungen; es kommt kein Vorgang dazu
 	items := []GanttItem{{ID: ticket, RefType: "ticket"}, {ID: other, RefType: "ticket", IsUpcoming: true}}
-	h.openItemDetails(ctx, items)
+	h.openItemDetails(ctx, nil, items)
 	if got := items[0]; got.Priority != "Hoch" || got.StatusKey != "pending" || got.StatusText != "Wartet" || got.Assignee != "Anna Ansicht" || got.Creator != "Anna Ansicht" {
 		t.Errorf("Angaben: %+v", got)
 	}
@@ -61,7 +61,7 @@ func TestOpenViewDatabase(t *testing.T) {
 
 	// Erledigte: Angaben ja, archivierte sind als solche gemerkt und fallen im Widget weg
 	dn := []GanttItem{{ID: doneNew, RefType: "ticket", IsDone: true}, {ID: doneOld, RefType: "ticket", IsDone: true}}
-	h.openItemDetails(ctx, dn)
+	h.openItemDetails(ctx, nil, dn)
 	if dn[0].StatusText != "Erledigt" || dn[0].Archived || dn[1].StatusText != "Geschlossen" || !dn[1].Archived {
 		t.Errorf("Erledigte: %+v", dn)
 	}
