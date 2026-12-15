@@ -16,7 +16,7 @@ Auftrag und an der Anlage, ohne Freigabe und ohne Liste. Für Zeiten gibt es nur
 
 - Ein Protokoll ist ein eigener Eintrag mit Nummer, Art und Stand: **Entwurf → Freigegeben → Versendet**.
 - Fünf Arten: Wartungsprotokoll (ein Auftrag), Zeitprotokoll (Zeitraum mit Person, Gruppe oder Abteilung),
-  Wochenbericht Vorgänge (Kalenderwoche für Abteilung, Anlage mit Unteranlagen oder alles) und
+  Wochenbericht Vorgänge (Kalenderwoche für Abteilung, Anlage mit Unteranlagen oder alles),
   Vorgangsplanung (ein kommender Zeitraum) und Projektprotokoll mit Meilensteinfestsetzung.
 - Reiter „Protokollierung“: Erstellen, Auswählen, Drucken, Freigeben, Senden, Automatik, Zeitplan, Trigger.
 - Das Aussehen liegt als Vorlage (Daten) vor, nicht fest im Programm; Stufe 2 bearbeitet genau diese Vorlagen.
