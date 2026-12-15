@@ -107,6 +107,7 @@ type labelItem struct {
 	NumKey, RightKey string
 	Right            string
 	// eigene Vorlagen: Anlage des Teils (Pfad) bzw. fertige Werte je Feld (Anlage, IT, Kanban)
+	Kind   string // asset | it (leer: aus Asset abgeleitet)
 	Infra  string
 	Values map[string]string
 }
@@ -222,8 +223,13 @@ type LabelsPageData struct {
 	Tree       []storageTreeOption
 	StockOnly  bool
 	NeedSelect bool         // noch nichts gewählt
-	Layout     *labelLayout // gestaltetes Layout dieser Größe (nil = Standard)
+	Layout     *labelLayout // ein gestaltetes Layout wird benutzt (nil = alles mitgeliefert)
 	CanDesign  bool
+	DesignURL  string
+	// Vorlagen (label_print.go)
+	Choices     []labelKindChoice
+	SizeSel     string // Wert des Größenfelds, "" = wie Vorlage
+	AllDesigned bool   // jedes Etikett aus einer Vorlage
 }
 
 // PartLabelsPage erzeugt die Druckansicht. Auswahl (kombinierbar):
@@ -289,11 +295,29 @@ func (h *Handler) renderLabelsPage(w http.ResponseWriter, r *http.Request, data 
 			items[i].QR = svg
 		}
 	}
-	if !data.Assets {
-		if data.Layout = h.labelLayoutFor(ctx, data.Size); data.Layout != nil {
-			for i := range items {
-				items[i].Parts = data.Layout.parts(items[i], data.Logo)
-			}
+	// Vorlage und Größe (label_print.go); ohne Vorlage bleibt alles wie mitgeliefert
+	job := h.labelJobFor(ctx, items, r.URL.Query())
+	data.Size, data.SizeSel, data.Choices = job.Size, job.SizeSel, job.Choices
+	if job.Layouts["part"].shows("infra") {
+		h.fillLabelInfra(r, items)
+	}
+	job.Layouts.apply(items, data.Logo)
+	data.AllDesigned = job.Layouts.allDesigned(items)
+	for _, l := range job.Layouts {
+		data.Layout = l
+	}
+	data.DesignURL = "/labels/designer"
+	if job.Template != "" {
+		data.DesignURL += "/" + job.Template
+	} else if data.Assets {
+		data.DesignURL += "?art=asset"
+	} else {
+		data.DesignURL += "?art=part"
+	}
+	// Vorlagenwahl behalten, solange noch nichts ausgewählt ist
+	for _, k := range []string{"tpl", "tpl_asset", "tpl_it"} {
+		if v := r.URL.Query().Get(k); v != "" && len(job.Choices) == 0 {
+			data.Params = append(data.Params, struct{ Key, Value string }{k, v})
 		}
 	}
 	// Kopien und (bei A4) uebersprungene Felder bereits benutzter Boegen

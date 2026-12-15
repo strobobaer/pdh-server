@@ -3,7 +3,6 @@ package web
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
@@ -124,20 +123,17 @@ func roundElement(e labelElement) labelElement {
 // sanitize: wie sanitizeFor für das Lagerplatz-Etikett.
 func (l *labelLayout) sanitize(s labelSize) { l.sanitizeFor("part", s) }
 
-func labelLayoutKey(size string) string { return "label_layout:" + size }
-
-// labelLayoutFor: gespeichertes Layout der Größe (nil = bisherige Gestaltung).
-func (h *Handler) labelLayoutFor(ctx context.Context, s labelSize) *labelLayout {
-	raw := h.appSetting(ctx, labelLayoutKey(s.Key), "")
-	if raw == "" {
-		return nil
+// shows: Das Layout zeigt das Feld (nil = nein).
+func (l *labelLayout) shows(key string) bool {
+	if l == nil {
+		return false
 	}
-	var l labelLayout
-	if json.Unmarshal([]byte(raw), &l) != nil {
-		return nil
+	for _, e := range l.Elements {
+		if e.Key == key && e.Visible {
+			return true
+		}
 	}
-	l.sanitize(s)
-	return &l
+	return false
 }
 
 // text eines Feldes für ein Etikett (mit Präfix und Kürzung).
