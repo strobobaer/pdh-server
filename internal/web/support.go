@@ -185,12 +185,17 @@ func supportSubject(q supportRequest) string {
 	s := "PDH Supportanfrage"
 	if q.Company != "" {
 		// eine Zeile: abgewiesene Eingaben können Zeilenumbrüche enthalten
-		s += ": " + strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+		name := strings.Join(strings.Fields(strings.Map(func(r rune) rune {
 			if unicode.IsControl(r) {
 				return ' '
 			}
 			return r
 		}, q.Company)), " ")
+		// Go faltet Q-kodierte Betreffzeilen nicht; kurz halten, damit die Kopfzeile unter 998 Zeichen bleibt
+		if r := []rune(name); len(r) > 60 {
+			name = string(r[:60]) + "…"
+		}
+		s += ": " + name
 	}
 	if t, ok := supportTierByKey(q.Tier); ok {
 		s += " (" + t.Name + ")"

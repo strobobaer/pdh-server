@@ -273,3 +273,18 @@ func TestSupportSubjectSingleLine(t *testing.T) {
 		t.Errorf("%q", s)
 	}
 }
+
+// Lange Betreffzeilen mit Umlauten bleiben auch Q-kodiert unter dem Zeilenlimit von 998 Zeichen
+// (Go faltet kodierte Wörter nicht) und lesen sich zurück.
+func TestSupportSubjectLongHeader(t *testing.T) {
+	q := supportValid()
+	q.Company = strings.Repeat("Ä€", 100)
+	subj := supportSubject(q)
+	enc := mime.QEncoding.Encode("utf-8", subj)
+	if len(enc) > 900 || strings.Contains(enc, "\n") {
+		t.Errorf("Kopfzeile mit %d Zeichen", len(enc))
+	}
+	if dec, err := new(mime.WordDecoder).DecodeHeader(enc); err != nil || dec != subj {
+		t.Errorf("%v %q", err, dec)
+	}
+}
