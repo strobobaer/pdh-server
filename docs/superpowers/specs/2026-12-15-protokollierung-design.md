@@ -2,7 +2,8 @@
 
 Stand: zur Bestätigung. Bestätigt am 15.12.2026 sind: Weg C **und** A, zuerst Wartungs- und Zeitprotokoll, ein
 fester Menüband-Reiter „Protokollierung“ mit den genannten Knöpfen, und: die eigene Arbeit darf niemand selbst
-freigeben.
+freigeben. Nachtrag vom selben Tag: dazu ein **Wochenbericht Vorgänge** als Vorlage, und der Designer ist an
+**PowerPoint** angelehnt.
 
 ## Zweck
 
@@ -13,7 +14,8 @@ Auftrag und an der Anlage, ohne Freigabe und ohne Liste. Für Zeiten gibt es nur
 ## Ziele
 
 - Ein Protokoll ist ein eigener Eintrag mit Nummer, Art und Stand: **Entwurf → Freigegeben → Versendet**.
-- Zwei Arten: Wartungsprotokoll (ein Auftrag) und Zeitprotokoll (Zeitraum mit Person, Gruppe oder Abteilung).
+- Drei Arten: Wartungsprotokoll (ein Auftrag), Zeitprotokoll (Zeitraum mit Person, Gruppe oder Abteilung) und
+  Wochenbericht Vorgänge (Kalenderwoche für Abteilung, Anlage mit Unteranlagen oder alles).
 - Reiter „Protokollierung“: Erstellen, Auswählen, Drucken, Freigeben, Senden, Automatik, Zeitplan, Trigger.
 - Das Aussehen liegt als Vorlage (Daten) vor, nicht fest im Programm; Stufe 2 bearbeitet genau diese Vorlagen.
 
@@ -21,7 +23,7 @@ Auftrag und an der Anlage, ohne Freigabe und ohne Liste. Für Zeiten gibt es nur
 
 - Keine weiteren Protokollarten (Labor, Inventur, Störung) in diesem Paket.
 - Keine gezeichnete oder qualifizierte elektronische Unterschrift; freigegeben heißt Name, Datum, Uhrzeit.
-- Kein freies Zeichnen an beliebiger Stelle wie beim Etikett.
+- Kein Nachbau von PowerPoint: keine Übergänge, Animationen oder Vorführansicht für Protokolle.
 - Keine Meldung, wenn Zeitbuchungen nach der Freigabe geändert werden.
 - Kein Verschicken am Terminal und unter dem Systembenutzer.
 
@@ -44,7 +46,7 @@ Grund, solange nichts Passendes ausgewählt ist.
 
 | Knopf | Wirkung |
 |---|---|
-| Erstellen | Art wählen. Wartung: abgeschlossenen Auftrag. Zeit: Zeitraum und Person, Gruppe oder Abteilung. Ergibt einen Entwurf. |
+| Erstellen | Art wählen. Wartung: abgeschlossenen Auftrag. Zeit: Zeitraum und Person, Gruppe oder Abteilung. Wochenbericht: Kalenderwoche und Bereich. Ergibt einen Entwurf. |
 | Auswählen | Liste aller sichtbaren Protokolle mit Filtern (Art, Stand, Zeitraum, Anlage, Person); Mehrfachauswahl. |
 | Drucken | PDF; ein Entwurf trägt quer „Entwurf“. |
 | Freigeben | Name und Datum auf das PDF, danach unveränderlich. |
@@ -68,7 +70,7 @@ Mit `protocols.release`, aber **nie die eigene Arbeit**: beim Wartungsprotokoll 
 abgeschlossen hat oder als Beteiligte(r) eingetragen ist; beim Zeitprotokoll nicht, wessen Zeiten darin stehen.
 Das gilt auch für Administratoren. Wer ein Protokoll nur erstellt hat, darf es freigeben.
 
-### Die beiden Arten
+### Die drei Arten
 
 **Wartung:** Inhalt wie heute. Bei eingeschalteter Automatik (Vorgabe: ein) entsteht beim Abschluss wie bisher
 das PDF am Auftrag und an der Anlage, jetzt zugleich als Protokoll-Entwurf. Mit der Freigabe ersetzt das
@@ -81,6 +83,17 @@ der Liste nicht in die Summen. Läuft noch eine Buchung im Zeitraum, ist die Fre
 Zeitprotokoll zeigt nur Zeiten, die die erstellende Person sehen darf; bei Zeitplan-Regeln die Person, die die
 Regel angelegt hat (verliert sie das Recht oder wird sie deaktiviert, ruht die Regel und sagt das).
 
+**Wochenbericht Vorgänge:** eine Kalenderwoche (Montag bis Sonntag) für eine Abteilung, eine Anlage mit
+Unteranlagen oder das ganze Unternehmen (nur mit Recht überall). Vorgangsarten: Störungen, Tickets, Aufgaben,
+Wartung, Rüstzeiten und Stillstände, einzeln abwählbar. Inhalt: Kennzahlen (neu, erledigt, am Wochenende noch
+offen, überfällig, Stillstandsdauer), Listen je Vorgangsart nach Anlage geordnet (Nummer, Titel, Stand,
+zuständig), Anlagen mit den meisten Störungen. Er enthält nur Vorgänge, die die erstellende Person sehen darf
+(bei Zeitplan-Regeln wie beim Zeitprotokoll die Person, die die Regel angelegt hat). Über den Zeitplan
+entsteht er montags für die Vorwoche.
+
+Weil darin die Arbeit vieler steht, gilt „nicht die eigene Arbeit“ hier so: Freigeben darf nicht, wer den
+Bericht erstellt hat; ein vom Zeitplan erstellter Bericht hat keine erstellende Person.
+
 ### Sichtbarkeit und Rechte
 
 Neu: `protocols.view`, `protocols.create`, `protocols.release`, `protocols.send`, `protocols.admin`
@@ -92,18 +105,38 @@ in der Zeiterfassung sehen darf. Die eigenen Zeiten sieht jede Person mit `proto
 
 ### Vorlage als Daten
 
-Eine Vorlage ist eine geordnete Liste von **Blöcken**: Kopf (Logo, Firmenstammdaten, Titel), Eckdaten
-(wählbare Felder), Tabelle (Quelle, wählbare Spalten), Summen, Text, Fotos, Unterschrift, Fuß. Je Art eine
-mitgelieferte Vorlage, die für die Wartung aussieht wie heute. Am freigegebenen Protokoll hängt das fertige
+Eine Vorlage besteht aus Seiten mit **Elementen** (Position, Größe, Format) samt gemeinsamem Kopf und Fuß:
+Text, Datenfeld, Tabelle (Quelle, wählbare Spalten), Kennzahl, Bild, Fotos, Linie, Kasten, Unterschrift. Je
+Art eine mitgelieferte Vorlage (Wartung, Zeit, Wochenbericht); die für die Wartung sieht aus wie heute. Am freigegebenen Protokoll hängt das fertige
 PDF, spätere Änderungen an der Vorlage wirken nicht zurück.
 
 ## Stufe 2: Formular-Designer
 
 Beginnt, sobald der Etiketten-Designer auf `main` ist, und übernimmt dessen Werkbank (Vorlagenliste mit
-Kopieren, Umbenennen, Standard; Felder mit Haken; Vorschau). Bearbeitet werden die Blöcke: Reihenfolge per
-Ziehen (auch mit dem Finger), Blöcke ein- und ausblenden, Felder und Spalten wählen, eigene Texte,
-Überschriften, Unterschriftszeilen. Seitenumbruch, Kopf und Fuß auf jeder Seite macht das Programm. Die
-mitgelieferte Vorlage ist nicht änderbar, nur kopierbar. Recht: `protocols.admin`.
+Kopieren, Umbenennen, Standard; Felder mit Haken; Vorschau). Die Bedienung ist an PowerPoint angelehnt:
+
+```
+| Menüband: Start | Einfügen | Entwurf | Anordnen | Ansicht          |
+| Seiten   |                                        | Format        |
+| [1]      |          Seite A4, wie gedruckt        | Position,     |
+| [2]      |   Elemente anklicken, ziehen, an den   | Größe, Schrift|
+| [+]      |   Griffen in der Größe ändern          | Farbe, Rahmen |
+```
+
+- **Links** die Seiten als Miniaturen (hinzufügen, verdoppeln, Reihenfolge ziehen), **Mitte** die Seite in
+  Druckgröße mit Zoom, **rechts** die Eigenschaften des gewählten Elements.
+- **Einfügen:** Textfeld, Feld aus den Daten, Tabelle, Bild/Logo, Linie und Kasten, Kennzahl, Unterschrift,
+  Seitenzahl, Datum.
+- **Anordnen:** ausrichten und verteilen, an Hilfslinien einrasten, nach vorn/hinten, gruppieren; Rückgängig
+  und Wiederholen; Kopieren und Einfügen; Pfeiltasten; Bedienung mit Maus und Finger.
+- **Entwurf:** fertige Seitenlayouts („Titel und Tabelle“, „Kennzahlen und Liste“), Schrift und Akzentfarbe.
+- **Folienmaster-Entsprechung:** Kopf und Fuß werden einmal gestaltet und stehen auf jeder Seite.
+
+Ein Unterschied zu PowerPoint ist nötig: Tabellen haben beliebig viele Zeilen. Eine Tabelle wächst beim Druck
+nach unten, schiebt die Elemente darunter weiter und läuft auf Folgeseiten mit wiederholter Kopfzeile. Der
+Designer zeigt sie mit Beispielzeilen und kennzeichnet, dass sie wachsen kann.
+
+Die mitgelieferten Vorlagen sind nicht änderbar, nur kopierbar. Recht: `protocols.admin`.
 
 ## Regeln
 
