@@ -39,8 +39,8 @@
       <div class="cols">
         <div class="form-group"><label class="form-label">{{t "Sichtprüfung alle … Monate (0 = keine)"}}</label><input type="number" name="insp_months" min="0" max="240" class="form-input" value="{{$v.InspMonths}}"></div>
         <div class="form-group"><label class="form-label">{{t "Wechsel alle … Monate (0 = keiner)"}}</label><input type="number" name="replace_months" min="0" max="240" class="form-input" value="{{$v.ReplaceMonths}}"></div>
-        <div class="form-group"><label class="form-label">{{t "Verantwortlich"}}</label>
-          <select name="responsible_to" class="form-input"><option value="">– Admins –</option>{{range $v.Users}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></div>
+        <div data-team-scope class="form-group"><label class="form-label">{{t "Verantwortlich"}}</label>
+          <select data-team-select name="responsible_to" class="form-input"><option value="">– Admins –</option>{{range $v.Users}}<option value="{{.ID}}"{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}</select>{{template "team-all"}}</div>
       </div>
       <label class="ih-check"><input type="checkbox" name="create_task" value="1" checked> {{t "Wartungsauftrag erzeugen (im Erinnerungsvorlauf)"}}</label>
       <datalist id="hose-parts"></datalist>

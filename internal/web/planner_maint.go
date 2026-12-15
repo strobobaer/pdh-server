@@ -104,10 +104,10 @@ func (h *Handler) maintTab(r *http.Request) *maintTabData {
 			hasShifts[u] = true
 		}
 	}
-	d.Users = h.userOptions(ctx)
-	names := map[string]string{}
+	d.Users = h.assigneeOptions(ctx)
+	names, other := map[string]string{}, map[string]bool{}
 	for _, u := range d.Users {
-		names[u.ID] = u.Name
+		names[u.ID], other[u.ID] = u.Name, u.Other
 	}
 
 	byDay := map[string][]maintItem{}
@@ -213,7 +213,7 @@ func (h *Handler) maintTab(r *http.Request) *maintTabData {
 			for uid := range onShift[ds] {
 				if absent[ds][uid] == "" {
 					md.OnDuty++
-					md.Avail = append(md.Avail, UserOption{ID: uid, Name: names[uid]})
+					md.Avail = append(md.Avail, UserOption{ID: uid, Name: names[uid], Other: other[uid]})
 				}
 			}
 			for _, it := range md.Items {

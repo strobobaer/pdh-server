@@ -347,6 +347,8 @@ type TicketView struct {
 type UserOption struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	// Other: nicht zur Instandhaltung (nur an Zuweisungsfeldern gesetzt, team.go)
+	Other bool `json:"other,omitempty"`
 }
 
 type HistoryView struct {
@@ -992,6 +994,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/plant-watch/{id}/delete", h.PlantWatchDeleteWeb)
 	r.Post("/plant-watch/{id}/toggle", h.PlantWatchToggleWeb)
 	r.Post("/plant-watch/{id}/nok", h.PlantWatchNOKWeb) // nOK melden → Ticket (plant_watch_nok.go)
+	r.Post("/plant-watch/{id}/responsible", h.PlantWatchResponsibleWeb) // „Zuständig“ der Anlage wählen
 	r.Get("/infrastructure/{id}", h.InfraDetail)
 	r.Get("/infrastructure/{id}/brief", h.InfraBrief)      // Kurzansicht der Liste (infra_tree.go)
 	r.Get("/infrastructure/{id}/gauges", h.InfraGaugesWeb) // Reiter „Messmittel“ (gauges_detail.go)
@@ -3484,7 +3487,7 @@ func (h *Handler) FaultDetail(w http.ResponseWriter, r *http.Request) {
 	base.CopilotRef = "fault:" + id
 	data := FaultDetailData{
 		BaseData: base,
-		Users:    h.userOptions(ctx),
+		Users:    h.assigneeOptions(ctx),
 		Fault: FaultDetailView{
 			ID: fault.ID, Title: fault.Title,
 			Description:      fault.Description,
@@ -3672,7 +3675,7 @@ func (h *Handler) TicketDetail(w http.ResponseWriter, r *http.Request) {
 	tbase.CopilotRef = "ticket:" + id
 	data := TicketDetailData{
 		BaseData: tbase,
-		Users:    h.userOptions(ctx),
+		Users:    h.assigneeOptions(ctx),
 		Ticket: TicketView{
 			ID: t.ID, Title: t.Title, Description: t.Description,
 			InfraName: h.infraName(ctx, t.InfrastructureID),

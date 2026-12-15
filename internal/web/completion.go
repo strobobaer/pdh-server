@@ -57,7 +57,7 @@ type completionColleague struct {
 	ID         string `json:"id"`
 	Name       string `json:"name"`
 	Department string `json:"department"`
-	Suggested  bool   `json:"suggested"` // gehoert zu einer eingestellten Abteilung
+	Suggested  bool   `json:"suggested"` // gehört zur Instandhaltung (team.go)
 }
 
 type completionInfo struct {
@@ -258,6 +258,7 @@ func (h *Handler) completionNotifyShared(ctx context.Context, k completionKind, 
 }
 
 func (h *Handler) completionColleagues(ctx context.Context, self string, depts []string) []completionColleague {
+	members, merr := h.teamMembers(ctx, depts)
 	rows, err := h.db.Query(ctx, `
 		SELECT id::text, TRIM(first_name || ' ' || last_name), COALESCE(department, '')
 		FROM users WHERE active AND NOT is_bot AND NOT is_system_user AND id <> $1::uuid
@@ -270,7 +271,8 @@ func (h *Handler) completionColleagues(ctx context.Context, self string, depts [
 	for rows.Next() {
 		var c completionColleague
 		if rows.Scan(&c.ID, &c.Name, &c.Department) == nil {
-			c.Suggested = deptMatches(c.Department, depts)
+			// ohne lesbare Regel niemanden ausblenden
+			c.Suggested = merr != nil || members[c.ID]
 			out = append(out, c)
 		}
 	}
@@ -905,7 +907,7 @@ func (h *Handler) CompletionSettingsWeb(w http.ResponseWriter, r *http.Request) 
 			parts = append(parts, d)
 		}
 	}
-	notice := "Abteilungen für den Abschluss-Assistenten gespeichert."
+	notice := "Abteilungen der Instandhaltung gespeichert."
 	if err := h.setAppSetting(r.Context(), keyCompletionDepartments, strings.Join(parts, ", ")); err != nil {
 		notice = "Fehler: " + err.Error()
 	}

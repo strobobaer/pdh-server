@@ -145,13 +145,14 @@
         <div class="form-group" style="margin-top:10px"><label class="form-label">{{t "Abweichender Melder (optional)"}}</label><input class="form-input" id="crw-rep-name" maxlength="120" placeholder="{{t "z. B. Besucher ohne PDH-Konto"}}"></div>
       </div>
       {{else}}
-      <div class="cw-pane" data-step="3">
+      <div class="cw-pane" data-step="3" id="crw-who-pane" data-team-scope>
         <h3><i class="ti ti-users"></i> {{t "Wer kümmert sich darum?"}}</h3>
         <p class="hint">{{t "Eine Person oder eine ganze Gruppe zuweisen – oder offen lassen, dann verteilt es jemand später."}}</p>
         <div class="cw-chips" id="crw-who-quick"><button type="button" data-q="me"><i class="ti ti-user"></i> {{t "Ich selbst"}}</button><button type="button" data-q="none">{{t "Niemand (offen)"}}</button></div>
         <input class="form-input" id="crw-people-q" placeholder="{{t "Name oder Gruppe suchen…"}}" style="margin-bottom:8px" autocomplete="off">
         <div class="cw-list cw-people crw-pick" id="crw-people"></div>
-        <div class="form-group" style="margin-top:10px"><label class="form-label">{{t "Verantwortlich (optional)"}}</label><select class="form-input" id="crw-resp"><option value="">– {{t "niemand"}} –</option></select></div>
+        {{template "team-all"}}
+        <div class="form-group" style="margin-top:10px"><label class="form-label">{{t "Verantwortlich (optional)"}}</label><select data-team-select class="form-input" id="crw-resp"><option value="">– {{t "niemand"}} –</option></select></div>
       </div>
       {{end}}
       <!-- 5 Wann? -->
@@ -251,7 +252,8 @@
     if(!res.ok) throw new Error(F({{t "Auswahllisten konnten nicht geladen werden (HTTP %d)"}}, res.status));
     opts = await res.json();
     const sel = $('crw-resp');
-    opts.people.forEach(p => { const o = document.createElement('option'); o.value = p.id; o.textContent = p.name + (p.department ? ' (' + p.department + ')' : ''); sel.appendChild(o); });
+    opts.people.forEach(p => { const o = document.createElement('option'); o.value = p.id; o.textContent = p.name + (p.department ? ' (' + p.department + ')' : ''); if(p.other) o.setAttribute('data-other', ''); sel.appendChild(o); });
+    if(window.pdhTeam) window.pdhTeam.apply(sel); // stellt auch den Haken „Alle Abteilungen“ ein
     return opts;
   }
 
@@ -342,7 +344,9 @@
     const rows = [];
     (opts.groups || []).filter(g => match(g.name + ' ' + g.department)).forEach(g => rows.push(
       '<label><input type="radio" name="crw-who" value="g:' + g.id + '"' + (st.who === 'g:' + g.id ? ' checked' : '') + '><span class="grp"><i class="ti ti-users-group"></i> ' + escapeHtml(g.name) + '</span><span class="dept">' + escapeHtml(g.department || '') + ' · ' + F({{t "%d Mitglieder"}}, g.members) + '</span></label>'));
-    opts.people.filter(p => match(p.name + ' ' + p.department)).forEach(p => rows.push(
+    // nur Instandhaltung; die schon gewählte Person bleibt, „Alle Abteilungen“ zeigt alle
+    const allBox = $('crw-who-pane').querySelector('[data-team-all]'), all = !window.pdhTeam || !allBox || allBox.checked;
+    opts.people.filter(p => st.who === p.id || ((all || !p.other) && match(p.name + ' ' + p.department))).forEach(p => rows.push(
       '<label><input type="radio" name="crw-who" value="' + p.id + '"' + (st.who === p.id ? ' checked' : '') + '><span>' + escapeHtml(p.name) + '</span><span class="dept">' + escapeHtml(p.department || '') + '</span></label>'));
     box.innerHTML = rows.join('') || '<div class="cw-empty">' + {{t "Niemand gefunden"}} + '</div>';
   }
@@ -578,7 +582,12 @@
     if($('crw-thumbs')) $('crw-thumbs').innerHTML = '';
     ['crw-title-in', 'crw-desc', 'crw-sym', 'crw-people-q', 'crw-start', 'crw-infra-q', 'crw-rep-q', 'crw-rep-name', 'crw-sstart', 'crw-send', 'crw-sdur'].forEach(id => { if($(id)) $(id).value = ''; });
     if($('crw-reason')) $('crw-reason').querySelectorAll('button').forEach(b => b.classList.remove('on'));
-    if($('crw-resp')) $('crw-resp').value = '';
+    if($('crw-resp')){ // neue Meldung: wieder nur Instandhaltung
+      $('crw-resp').value = '';
+      const allBox = $('crw-who-pane').querySelector('[data-team-all]');
+      if(allBox && !allBox.disabled) allBox.checked = false;
+      if(window.pdhTeam) window.pdhTeam.refresh($('crw-who-pane'));
+    }
     $('crw-stopped').checked = false;
     if(BOARD){ $('crw-infra-label').textContent = ''; infraOpen = new Set(); infraSrc = null; } // Baum beim naechsten Oeffnen neu aufbauen
     $('crw-similar').style.display = 'none';
@@ -818,6 +827,7 @@
     chips('crw-reason', b => { st.reason = b.dataset.v; });
     chips('crw-setup-mode', b => { st.setupMode = b.dataset.v; renderSetupWhen(); });
     $('crw-people-q').addEventListener('input', renderPeople);
+    $('crw-who-pane').querySelector('[data-team-all]').addEventListener('change', renderPeople);
     $('crw-people').addEventListener('change', e => { if(e.target.name === 'crw-who') st.who = e.target.value; });
     $('crw-who-quick').addEventListener('click', e => {
       const b = e.target.closest('button'); if(!b) return;

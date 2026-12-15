@@ -59,6 +59,11 @@
       {{if $c.MoreChildren}}<a class="pw-kid" href="/infrastructure/{{$c.ID}}">+ {{$c.MoreChildren}} weitere</a>{{end}}
     </div>
     {{end}}
+    <div class="pw-resp">
+      <i class="ti ti-user"></i>
+      <span>{{t "Zuständig"}}: {{if $c.Resp.Name}}<b>{{$c.Resp.Name}}</b>{{if $c.Resp.Inactive}} <small>({{t "inaktiv"}})</small>{{end}}{{if $c.Resp.From}} <small>({{t "geerbt von"}} {{$c.Resp.From}})</small>{{end}}{{else}}<b>–</b>{{end}}</span>
+      {{if $c.CanAssign}}<button type="button" class="pw-rep" data-pw-resp="{{$c.ID}}" data-pw-board="{{$.BoardID}}" data-pw-name="{{$c.Name}}" data-pw-own="{{$c.Resp.Own}}" data-pw-own-name="{{$c.Resp.OwnName}}" title="{{t "Zuständig wählen"}}" aria-label="{{t "Zuständig wählen"}}: {{$c.Name}}"><i class="ti ti-edit"></i> {{t "Wählen"}}</button>{{end}}
+    </div>
   </div>
 {{end}}
 </div>

@@ -76,6 +76,8 @@ type watchCard struct {
 	Handshakes   []handshakeView // Lebenszeichen der Anlage samt Unteranlagen (watchHandshakes)
 	hsCounts     map[string]string
 	CanToggle    bool // „nOK melden“ und Bauteile OK/NOK schalten (watchRights; nicht im Widget)
+	Resp         watchResp // „Zuständig“ der Anlage (plant_watch_responsible.go)
+	CanAssign    bool      // Zuständig wählen (watchRights)
 }
 
 // watchCards: Karten einer Übersicht plus Zähler je Ampelfarbe.
@@ -100,6 +102,7 @@ type PlantWatchData struct {
 	Nodes     []InfraNodeView
 	TypeOpts  []infraTypeOption
 	Users     []UserOption
+	Assignees []UserOption // Auswahl „Zuständig“ (nur mit infrastructure.edit)
 	Groups    []groupView
 	Message   string
 	Error     string
@@ -312,7 +315,9 @@ func (h *Handler) watchBodyUnder(ctx context.Context, b *watchBoard, only bool, 
 	energy := h.watchEnergyFor(ctx, cardIDs, cs)
 	setupStates := h.setupPlantStates(ctx, cardIDs)
 	handshakes := h.watchHandshakesFor(ctx, cardIDs, cs) // gebündelt für alle Karten (plant_watch_handshake.go)
+	resp := h.watchRespFor(ctx, cardIDs)
 	for _, c := range cards {
+		c.Resp = resp[c.ID]
 		c.watchStats = stats[c.ID]
 		c.Energy = energy[c.ID]
 		c.SetupState = setupStates[c.ID]
@@ -441,6 +446,9 @@ func (h *Handler) PlantWatchWeb(w http.ResponseWriter, r *http.Request) {
 		data.Body = h.watchBodyUnder(ctx, data.Board, q.Get("only") == "1", data.Lang, h.constructionSight(r), node)
 		h.watchRights(r, &data.Body)
 		h.watchUnmask(r, &data.Body)
+		if h.users != nil && h.hasPerm(r, "infrastructure.edit") {
+			data.Assignees = h.assigneeOptions(ctx)
+		}
 	}
 	if data.NewFrame {
 		h.attachWatchFrame(r, &data, watchNode(r), q.Get("only") == "1")

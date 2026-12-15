@@ -37,10 +37,19 @@ func (h *Handler) nokCreateTx(ctx context.Context, tx pgx.Tx, infraID, kind stri
 	if rs := []rune(title); len(rs) > 200 {
 		title = string(rs[:200])
 	}
-	t, err := h.tickets.CreateInTx(ctx, tx, &tickets.CreateInput{
+	in := &tickets.CreateInput{
 		Title: title, Description: desc, Priority: tickets.PriorityMedium, InfrastructureID: &infraID,
 		Origin: origin.Web, OriginLabel: nokOriginLabel,
-	}, uid)
+	}
+	// Zuständig an der Anlage (auch geerbt): das neue Ticket geht an diese Person.
+	resp, err := nokAssignee(ctx, tx, infraID)
+	if err != nil {
+		return nil, err
+	}
+	if resp != "" {
+		in.AssignedTo = &resp
+	}
+	t, err := h.tickets.CreateInTx(ctx, tx, in, uid)
 	if err != nil {
 		return nil, err
 	}
@@ -115,6 +124,7 @@ func (h *Handler) watchRights(r *http.Request, body *watchCards) {
 	for i := range body.Cards {
 		c := &body.Cards[i]
 		c.CanToggle = h.mayReportNOK(r, c.ID)
+		c.CanAssign = h.hasPermRec(r, "infrastructure.edit", "infrastructure", c.ID)
 		for j := range c.Children {
 			c.Children[j].CanToggle = h.mayReportNOK(r, c.Children[j].ID)
 		}

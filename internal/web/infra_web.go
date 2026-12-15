@@ -619,13 +619,13 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if data.CanEditInfra || data.CanInfraObligations || len(data.ObEditKinds) > 0 { // Verantwortliche (Stammdaten, Prüfpflichten)
-		data.Users = h.userOptions(ctx)
+		data.Users = h.assigneeOptions(ctx)
 	}
 	if v := data.Hoses; v != nil {
 		v.Name = data.Node.Name
 		if v.CanAdd {
 			if v.Users = data.Users; v.Users == nil {
-				v.Users = h.userOptions(ctx)
+				v.Users = h.assigneeOptions(ctx)
 			}
 		}
 	}

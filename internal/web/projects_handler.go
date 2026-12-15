@@ -253,7 +253,7 @@ func (h *Handler) ProjectsPage(w http.ResponseWriter, r *http.Request) {
 	filter := r.URL.Query().Get("status")
 	data := ProjectsPageData{
 		BaseData: h.baseData(r, "projects", "Projektplanung", "Projekte"),
-		Users:    h.userOptions(ctx),
+		Users:    h.assigneeOptions(ctx),
 	}
 	// neuer Rahmen: Baum links (projects_tree.go); ?embed=1 bleibt wie bisher
 	framed := data.NewFrame && r.URL.Query().Get("embed") != "1"
@@ -321,7 +321,7 @@ func (h *Handler) ProjectDetail(w http.ResponseWriter, r *http.Request) {
 	data := ProjectDetailData{
 		BaseData: h.baseData(r, "projects", p.Name, "Projekt"),
 		Project:  projectView(p),
-		Users:    h.userOptions(ctx),
+		Users:    h.assigneeOptions(ctx),
 		CanEdit:  h.hasPermRec(r, "projects.edit", "project", id),
 	}
 	h.fillProjectMembers(r, id, &data)

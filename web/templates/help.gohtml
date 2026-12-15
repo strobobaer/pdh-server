@@ -334,6 +334,15 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Anlegen</b> öffnet die Rüstzeit. Eine laufende Rüstzeit beendest du dort mit <b>Beenden</b>.</li>
     </ol>
     Einen Schritt „Wer?“ gibt es hier nicht: Zugeordnet wird von selbst der Schichtführer im Dienst, verantwortlich ist der Anlagenverantwortliche.</div>
+  <h3 id="assignees"><i class="ti ti-users"></i> Wen kann ich auswählen? Instandhaltung zuerst</h3>
+  <p>Überall, wo Arbeit zugewiesen wird (<b>Zuständig</b>, <b>Zugewiesen</b>, <b>Verantwortlich</b>, Mitwirkende, <b>Wer war dabei?</b>), stehen zuerst nur die Personen der <b>Instandhaltung</b> zur Wahl.</p>
+  <ul>
+    <li><b>Alle Abteilungen anzeigen</b> ankreuzen: Dann stehen alle aktiven Benutzer in der Liste.</li>
+    <li>Wer schon eingetragen ist, bleibt immer sichtbar und ausgewählt – auch aus einer anderen Abteilung.</li>
+    <li>Gehört niemand zu den eingestellten Abteilungen, werden alle gezeigt. Der Haken sagt das dazu.</li>
+  </ul>
+  <p><b>Administration:</b> Unter <b>Core-Einstellungen</b> in der Karte <b>Instandhaltung: Zuweisungen und „Wer war dabei?“</b> trägst du die Abteilungen ein. Teilwort genügt („Elektro“ passt auf „Elektrowerkstatt“). Unterabteilungen zählen mit. Dafür muss bei den Benutzern die Abteilung gepflegt sein.</p>
+
   <h3 id="completion"><i class="ti ti-circle-check"></i> Vorgänge abschließen: der Abschluss-Assistent</h3>
   <p>Tickets, Störungen, Aufgaben und Wartungen schließt du immer mit dem <b>grünen Haken</b> ab – auf der Detailseite oder in der Liste: Zeile anklicken → <b>Fertigstellen</b> (bzw. <b>Beheben</b>, <b>Abschließen</b>, <b>Erledigen</b>, <b>Durchführen</b>). Ein Assistent führt dich in fünf kurzen Schritten durch; erst wenn alles da ist, geht es weiter.</p>
   {{template "hb-fig-completion"}}
@@ -341,7 +350,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <ol class="hb-steps">
       <li><b>Material:</b> Verwendete Ersatzteile suchen oder das Etikett scannen, Lagerort und Menge wählen, <b>Reservieren</b> – die Menge wird sofort vom Lagerplatz abgebucht (<a href="#reservation">Reservierung</a>; dort steht auch, <a href="#material-vorgang">welche Teile du findest</a>). Zu viel reserviert? <b>Zurückbuchen</b> an der Position. Ohne Teile: <b>Kein Material verwendet</b> ankreuzen. <b>OK – weiter</b>.</li>
       <li><b>Zeit:</b> Beginn und Dauer angeben (Schnellwahl 15 min bis 8 h). Läuft dein Timer für diesen Vorgang, wird er automatisch gestoppt. Hast du schon Zeit erfasst, ist weitere Zeit freiwillig.</li>
-      <li><b>Wer war dabei?</b> Mitarbeitende ankreuzen, die mitgearbeitet haben. Vorgeschlagen werden die Abteilungen aus den Core-Einstellungen (z. B. Instandhaltung, Elektro); <b>Alle Abteilungen anzeigen</b> zeigt alle. Niemand? Einfach weiter.</li>
+      <li><b>Wer war dabei?</b> Mitarbeitende ankreuzen, die mitgearbeitet haben. Zur Wahl steht die <a href="#assignees">Instandhaltung</a>; <b>Alle Abteilungen anzeigen</b> zeigt alle. Wer angekreuzt ist, bleibt auch beim Suchen angekreuzt. Niemand? Einfach weiter.</li>
       <li><b>Kommentar:</b> kurz, was gemacht wurde – erscheint als Maßnahme im Verlauf. Bei Tickets, Störungen und Aufgaben optional die <b>Ursache</b>.</li>
       <li><b>Fertig</b> macht die Reservierungen zum Verbrauch und schließt ab. <b>Geht noch weiter</b> speichert Zeit, Reservierung und Kommentar – der Vorgang bleibt <i>in Bearbeitung</i>, z. B. bei Schichtende oder wenn Teile fehlen.</li>
     </ol>
@@ -349,7 +358,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <ul>
     <li>Bei <b>Wartungen</b> mit Checkliste ist die <b>Checkliste der erste Schritt</b> des Assistenten – Punkt für Punkt mit Foto je Punkt, auch am Leitstand. Beim Abschluss entsteht das Wartungsprotokoll als PDF an Auftrag und Anlage (<a href="#maintenance">mehr</a>).</li>
     <li>Kann der Vorgang nicht geschlossen werden (z. B. fehlt dir die Berechtigung zum Abschließen), wird das Erfasste trotzdem gespeichert und der Grund angezeigt.</li>
-    <li><b>Administration:</b> Die vorgeschlagenen Abteilungen stellst du unter <b>Core-Einstellungen → Abschluss-Assistent: Wer war dabei?</b> ein (Teilwort genügt, „Elektro“ passt auf „Elektrowerkstatt“).</li>
+    <li><b>Administration:</b> Welche Abteilungen zur Instandhaltung gehören, stellst du in den <b>Core-Einstellungen</b> ein (<a href="#assignees">mehr</a>).</li>
   </ul>
   {{template "hb-shots" (dict "Ref" (index $s "records") "Can" $can)}}
 </section>
@@ -1780,6 +1789,13 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Ticket anlegen</b>. Die Karte wird rot, bis das Ticket erledigt ist.</li>
     </ol>
     Melden darf, wer die Anlage ansehen darf; an Anlagen fremder Abteilungen fehlen die Knöpfe. Ein Ticket aus einer nOK-Meldung lässt sich nicht in eine andere Vorgangsart umwandeln.</div>
+  <div class="hb-howto"><b><i class="ti ti-user"></i> So trägst du ein, wer zuständig ist</b>
+    <ol class="hb-steps">
+      <li>Unten an der Karte steht <b>Zuständig</b> mit der Person. „geerbt von …“ heißt: An der Anlage selbst ist niemand eingetragen, es gilt die Person des übergeordneten Elements.</li>
+      <li><b>Wählen</b> antippen und eine Person aussuchen (zuerst die <a href="#assignees">Instandhaltung</a>). <b>– vom übergeordneten Element erben –</b> entfernt den eigenen Eintrag.</li>
+      <li><b>Speichern</b>. Der Eintrag ist das Feld <b>Verantwortlich</b> der Anlage und steht in ihrer Historie.</li>
+    </ol>
+    Wählen darf, wer die Anlage bearbeiten darf (<b>Infrastruktur bearbeiten</b> in ihrer Abteilung); alle anderen sehen nur den Namen. Ein neues <b>Ticket aus einer nOK-Meldung</b> oder einem nOK-Bauteil wird dieser Person zugewiesen, sie bekommt dazu wie gewohnt einen Hinweis im Chat. Ist niemand eingetragen oder die Person gesperrt, bleibt das Ticket ohne Zuweisung. Bestehende Tickets ändern sich nicht.</div>
   <div class="hb-howto"><b><i class="ti ti-plus"></i> So legst du eine Schnellübersicht an</b>
     <ol class="hb-steps">
       <li><b>Anlagen-Schnellübersicht</b> öffnen → <b>Neue Übersicht</b>.</li>

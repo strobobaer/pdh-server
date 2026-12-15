@@ -10,6 +10,20 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.189] – 2026-12-15
+
+### Neu
+- Auf der Anlagen-Schnellübersicht steht unter jeder Karte „Zuständig“; wer die Anlage bearbeiten darf, wählt die Person dort selbst.
+- Ein neues Ticket aus einer nOK-Meldung oder einem nOK-Bauteil wird der zuständigen Person der Anlage zugewiesen.
+
+### Geändert
+- Beim Zuweisen (Zuständig, Zugewiesen, Verantwortlich, Mitwirkende, „Wer war dabei?“) stehen zuerst nur die Personen der Instandhaltung samt Unterabteilungen zur Wahl; alle anderen erst mit „Alle Abteilungen anzeigen“.
+- Die Core-Einstellung der Abteilungen heißt jetzt „Instandhaltung: Zuweisungen und „Wer war dabei?““ und gilt für beides.
+
+### Behoben
+- „Wer war dabei?“: Angekreuzte Personen gehen beim Suchen oder Filtern nicht mehr verloren.
+- Planer: Die Personenauswahl im Fenster eines Wartungstermins zeigt wieder die Namen.
+
 ## [0.82.188] – 2026-12-15
 
 ### Neu
