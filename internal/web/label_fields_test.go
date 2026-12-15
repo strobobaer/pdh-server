@@ -67,7 +67,7 @@ func TestDefaultKindLayouts(t *testing.T) {
 	}
 }
 
-// Das Ausgangslayout für Anlage und IT überlappt bei keiner erlaubten Größe (20–210 × 10–297 mm),
+// Das Ausgangslayout für Anlage, IT und Kanban überlappt bei keiner erlaubten Größe (20–210 × 10–297 mm),
 // liegt ganz auf dem Etikett und zeigt mindestens QR-Code und Namen.
 func TestAssetDefaultLayoutNeverOverlaps(t *testing.T) {
 	sizes := append([]labelSize{}, labelSizes...)
@@ -88,7 +88,7 @@ func TestAssetDefaultLayoutNeverOverlaps(t *testing.T) {
 			sizes = append(sizes, s)
 		}
 	}
-	for _, kind := range []string{"asset", "it"} {
+	for _, kind := range []string{"asset", "it", "kanban"} {
 		bad := 0
 		fail := func(format string, args ...any) {
 			if bad++; bad <= 5 {
@@ -135,6 +135,36 @@ func TestAssetDefaultLayoutNeverOverlaps(t *testing.T) {
 				t.Fatalf("%g x %g: nur noch %d statt %d Felder", s.W, s.H, n, had)
 			}
 			had = n
+		}
+	}
+	// auch die Kanban-Karte zeigt mit der Höhe nie weniger, die mitgelieferte Größe bleibt wie sie ist
+	for w := 20.0; w <= 210; w++ {
+		had := 0
+		for h := 10.0; h <= 297; h++ {
+			s, _ := labelSizeFor("", w, h)
+			l, n := defaultKindLayout("kanban", s), 0
+			for _, key := range []string{"no", "name", "pn", "qty"} {
+				if e, ok := elementByKey(l, key); ok && e.Visible {
+					n++
+				}
+			}
+			if n < had {
+				t.Fatalf("kanban %g x %g: nur noch %d statt %d Felder", w, h, n, had)
+			}
+			had = n
+		}
+	}
+	card := kanbanLabelSize()
+	for _, want := range kanbanCardLayout(card).Elements {
+		if got, ok := elementByKey(defaultKindLayout("kanban", card), want.Key); !ok || got.X != want.X || got.Y != want.Y || got.W != want.W || got.H != want.H || got.Visible != want.Visible {
+			t.Errorf("Kanban-Karte verändert: %+v statt %+v", got, want)
+		}
+	}
+	// kompakt bleibt der Anlagenpfad aus, wie im mitgelieferten Etikett
+	for _, wh := range [][2]float64{{20, 10}, {20, 12}, {33, 18}} {
+		s, _ := labelSizeFor("", wh[0], wh[1])
+		if e, ok := elementByKey(defaultKindLayout("asset", s), "path"); s.Compact && ok && e.Visible {
+			t.Errorf("%g x %g: Pfad trotz kompakter Größe", s.W, s.H)
 		}
 	}
 	// an den festen Formaten bleiben alle bisher sichtbaren Felder sichtbar

@@ -143,9 +143,9 @@ func defaultKindLayout(kind string, s labelSize) labelLayout {
 	l.fill(labelFieldsFor(kind), s, func(key string) labelElement {
 		return labelElement{Key: key, X: 1, Y: 1, W: math.Max(1, s.W-2), H: 2.5, Size: 6, Lines: 1}
 	})
-	// Anlage/IT: passt die Nachbildung nicht auf die Größe, die Zeilen neu verteilen
-	if (kind == "asset" || kind == "it") && !usableLayout(l) {
-		l = assetFitLayout(kind, s)
+	// Anlage/IT/Kanban: passt die Nachbildung nicht auf die Größe, die Zeilen neu verteilen
+	if kind != "part" && !usableLayout(l) {
+		l = rowFitLayout(kind, s)
 		l.fill(labelFieldsFor(kind), s, func(key string) labelElement {
 			return labelElement{Key: key, X: 0, Y: 0, W: s.W, H: 2.5, Size: 6, Lines: 1}
 		})
@@ -171,15 +171,32 @@ func usableLayout(l labelLayout) bool {
 	return true
 }
 
-// assetFitLayout: Ausgangslayout für Größen, auf die die Nachbildung nicht passt. QR-Code links
+// fitRows: Zeilen der Art in Anzeigereihenfolge und ihre Schlüssel nach Wichtigkeit.
+func fitRows(kind string, s labelSize) ([]stackRow, []string) {
+	if kind == "kanban" {
+		return kanbanColumn, []string{"no", "name", "qty", "pn", "path", "supplier", "empty", "contract", "lead", "notes"}
+	}
+	rows := append([]stackRow(nil), assetStack...)
+	if kind == "it" { // IP wie in der Nachbildung ausgeblendet
+		rows = append(rows, stackRow{key: "ip", h: 2.2, pt: 6, mono: true, prefix: "IP ", hidden: true})
+	}
+	order := []string{"name", "num", "type", "hint", "path", "numkey", "hintkey"}
+	if s.Compact { // kompakt ohne Anlagenpfad, wie das mitgelieferte Etikett
+		order = []string{"name", "num", "type", "hint", "numkey", "hintkey"}
+	}
+	return rows, order
+}
+
+// rowFitLayout: Ausgangslayout für Größen, auf die die Nachbildung nicht passt. QR-Code links
 // (quer) oder unten (hoch), die Zeilen nach Wichtigkeit, so viele wie Platz haben.
-func assetFitLayout(kind string, s labelSize) labelLayout {
+func rowFitLayout(kind string, s labelSize) labelLayout {
 	const gap, minH, logoH = 0.2, 1.5, 3.9
+	rows, order := fitRows(kind, s)
 	pad := math.Max(0.5, math.Min(1.5, 0.1*math.Min(s.W, s.H)))
 	var qr labelElement
 	var x, y, w, height float64
 	// Hochkant nur, wenn unter dem Text genug Zeilen bleiben: ein höheres Etikett zeigt nie weniger.
-	lines := func(h float64) int { return min(7, int((h+gap)/(minH+gap))) }
+	lines := func(h float64) int { return min(len(order), int((h+gap)/(minH+gap))) }
 	sideQ, stackQ := math.Min(s.H-2*pad, s.W*0.45), math.Min(s.W-2*pad, s.H*0.55)
 	if s.W-s.H >= 6 || lines(s.H-stackQ-3*pad) < lines(s.H-2*pad) {
 		q := sideQ
@@ -191,13 +208,9 @@ func assetFitLayout(kind string, s labelSize) labelLayout {
 		qr = labelElement{Key: "qr", X: (s.W - q) / 2, Y: s.H - pad - q, W: q, H: q, Visible: true}
 		x, y, w, height = pad, pad, s.W-2*pad, s.H-q-3*pad
 	}
-	rows := append([]stackRow(nil), assetStack...)
-	if kind == "it" { // IP wie in der Nachbildung ausgeblendet
-		rows = append(rows, stackRow{key: "ip", h: 2.2, pt: 6, mono: true, prefix: "IP ", hidden: true})
-	}
 	take := map[string]bool{}
 	n, nominal := 0, 0.0
-	for _, key := range []string{"name", "num", "type", "hint", "path", "numkey", "hintkey"} {
+	for _, key := range order {
 		for _, r := range rows {
 			if r.key == key && float64(n+1)*minH+float64(n)*gap <= height {
 				take[key], n, nominal = true, n+1, nominal+r.h
