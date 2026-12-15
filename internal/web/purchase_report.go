@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/mail"
 	"net/smtp"
+	"net/textproto"
 	"net/url"
 	"strconv"
 	"strings"
@@ -455,9 +456,14 @@ func (h *Handler) sendRawSMTP(from string, to []string, raw []byte) error {
 		return err
 	}
 	if err := wc.Close(); err != nil {
-		return err
+		var reply *textproto.Error
+		if errors.As(err, &reply) {
+			return err // der Server hat abgelehnt
+		}
+		return &mailUnclearError{err}
 	}
-	return client.Quit()
+	_ = client.Quit() // die Nachricht ist angenommen
+	return nil
 }
 
 // sendMail verschickt eine HTML-Mail: über Microsoft Graph oder per SMTP

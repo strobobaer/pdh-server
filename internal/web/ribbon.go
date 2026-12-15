@@ -75,7 +75,9 @@ var ribbonActions = []string{"create", "toggle-right", "toggle-narrow", "fullscr
 	// Standardtasten (ribbon_std.go, pdh-std.js)
 	"std-new", "std-save", "std-copy", "std-paste", "std-bulk", "std-cancel", "std-cut", "std-mark",
 	// Messstellen (plant_tree.go): Knopf der ausgewählten Zeile drücken
-	"meter-row"}
+	"meter-row",
+	// Protokolle (protocol_pages.go, pdh-protocol.js): Aktion auf die Auswahl der Liste
+	"proto-bulk"}
 
 // navKeyForPage: Menüeintrag der Seite (für „Als Favorit anheften“).
 func navKeyForPage(page string) string {
@@ -271,6 +273,10 @@ func ribbonFor(b *BaseData) []ribbonTab {
 	// Gestaltung und Seitenaufbau stehen seit 0.82.126 im Einstellbaum (Verwaltung › Systemeinstellungen),
 	// nicht mehr als Gruppe „Oberfläche“ unter Ansicht.
 	viewItems = append(viewItems, pa.View...) // Ansichten der Seite (z. B. „Baum“ auf den Vorgangsseiten)
+	// „Protokollierung“ steht in jedem Bereich rechts neben dessen Bändern (protocol_pages.go)
+	if can("protocols.view") {
+		tabs = append(tabs, protocolTab(b))
+	}
 	tabs = append(tabs, ribbonTab{Key: "ansicht", Label: l("Ansicht"), Groups: []ribbonGroup{
 		{Label: l("Ansicht"), Items: viewItems},
 		{Label: l("Leisten"), Items: []ribbonItem{

@@ -914,7 +914,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol></div>
   <div class="hb-howto"><b><i class="ti ti-file-check"></i> Was nach dem Fertigmelden passiert</b>
     <ul>
-      <li><b>Wartungsprotokoll als PDF</b> – am Auftrag und als Kopie an der Anlage (Reiter <b>Dokumente</b>): Firmenlogo, Datum, Ausführende(r) und Beteiligte, die Checklisten mit Werten, Vorgaben und Fotos, Maßnahmen, Ersatzteile und Bemerkung.</li>
+      <li><b>Wartungsprotokoll als PDF</b> – am Auftrag und als Kopie an der Anlage (Reiter <b>Dokumente</b>): Firmenlogo, Datum, Ausführende(r) und Beteiligte, die Checklisten mit Werten, Vorgaben und Fotos, Maßnahmen, Ersatzteile und Bemerkung. Zugleich entsteht unter <a href="#protokolle">Protokolle</a> ein Entwurf zum Freigeben; bis dahin trägt das PDF den Aufdruck <b>Entwurf</b>.</li>
       <li><b>Rückmeldung im Chat</b> an Verantwortliche, Zugewiesene und wer den Auftrag angelegt hat: wer erledigt hat, ob alles in Ordnung war (⚠ bei Abweichungen), nächster Termin und Links. Wer selbst erledigt hat, bekommt keine Nachricht.</li>
       <li>Der Auftrag zeigt danach das Ergebnis je Checkliste mit Werten, Fotos, Protokoll und den nächsten Termin – mit Link, sobald der Folgeauftrag da ist, sonst „Auftrag entsteht am …“.</li>
     </ul></div>
@@ -975,6 +975,43 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol></div>
   <p>Die <b>Maßnahmen</b> einer Wartung stehen jetzt immer im Reiter <b>Übersicht</b> – auch vor dem Abschließen, dort nur zum Lesen. Eingetragen werden sie weiter beim Abschließen. Sortieren geht wie in <a href="#sort">Listen sortieren</a> beschrieben.</p>
   {{template "hb-shots" (dict "Ref" (index $s "maintenance") "Can" $can)}}
+</section>
+
+<section class="hb-ch" id="protokolle" data-title="Protokolle" data-pages="protocols">
+  <h2><i class="ti ti-file-certificate"></i> Protokolle</h2>
+  <p>Ein <b>Protokoll</b> hält fest, was gemacht wurde – als PDF, das nach der Freigabe nicht mehr geändert werden kann. Es gibt das <b>Wartungsprotokoll</b> (zu einem abgeschlossenen Wartungsauftrag) und das <b>Zeitprotokoll</b> (die Zeitbuchungen einer Person, Gruppe oder Abteilung in einem Zeitraum). Jedes Protokoll hat eine Nummer, z. B. WP-2026-0001 oder ZP-2026-0001.</p>
+  <p><b>Wo:</b> In jedem Bereich steht im Menüband der Reiter <b>Protokollierung</b>. In der klassischen Oberfläche heißt der Menüpunkt <b>Protokolle</b>; die Knöpfe stehen dort auf der Seite.</p>
+  <p>Ein Protokoll ist zuerst <b>Entwurf</b>, dann <b>Freigegeben</b> und nach dem Versand <b>Versendet</b>.</p>
+  <div class="hb-howto"><b><i class="ti ti-file-plus"></i> So erstellst du ein Protokoll</b>
+    <ol class="hb-steps">
+      <li><b>Erstellen</b> antippen und <b>Wartungsprotokoll</b> oder <b>Zeitprotokoll</b> wählen.</li>
+      <li>Wartung: beim abgeschlossenen Auftrag <b>Erstellen</b>. Meist ist der Entwurf schon da, weil er beim Abschluss von selbst entsteht.</li>
+      <li>Zeit: <b>Person</b>, <b>Gruppe</b> oder <b>Abteilung</b> und den Zeitraum wählen. Es stehen nur Zeiten darin, die du auch in den <a href="#time">Zeitbuchungen</a> sehen darfst. Fehlt etwas, steht <b>Auszug</b> am Protokoll. Ohne Buchungen entsteht keines.</li>
+    </ol>
+    <b>Neu erzeugen</b> liest die Daten eines Entwurfs noch einmal – z. B. nach einer Korrektur.</div>
+  <div class="hb-howto"><b><i class="ti ti-check"></i> So gibst du frei</b>
+    <ol class="hb-steps">
+      <li>Das Protokoll öffnen (oder in der Liste anhaken) und <b>Freigeben</b>.</li>
+      <li>Danach stehen Name und Zeitpunkt der Freigabe im PDF; es ist <b>unveränderlich</b> und lässt sich nicht löschen. Am Auftrag und an der Anlage ersetzt es den Entwurf.</li>
+      <li>Muss doch etwas geändert werden: <b>Neue Fassung</b>. Die alte bleibt erhalten und zeigt <b>ersetzt durch Fassung …</b></li>
+    </ol>
+    Freigeben dürfen Personen mit dem Recht dazu und die <b>Verantwortlichen</b>: bei der Wartung die am Auftrag oder Plan eingetragene Person, beim Zeitprotokoll die Vorgesetzten oder die Abteilungsleitung. Gibt jemand die eigene Arbeit frei, steht <b>selbst freigegeben</b> dabei. Läuft im Zeitraum noch eine Buchung, geht die Freigabe erst, wenn sie beendet ist. Am Terminal und unter dem Systembenutzer wird nicht freigegeben und nicht verschickt.</div>
+  <div class="hb-howto"><b><i class="ti ti-send"></i> So sendest du</b>
+    <ol class="hb-steps">
+      <li>Nur Freigegebenes: <b>Senden</b>, Benutzer wählen oder E-Mail-Adressen eintragen, <b>Jetzt senden</b>.</li>
+      <li>Unter <b>Versand</b> steht, wer wann an wen geschickt hat. Schlug der Versand fehl, steht der Grund dabei. <b>Versand unklar</b> heißt: PDH weiß nicht, ob die Mail raus ist – es sendet nie von selbst ein zweites Mal. Vor einem neuen Versuch beim Empfänger nachfragen.</li>
+      <li>Wird an dieselben Empfänger gerade verschickt, lehnt das PDH einen zweiten Auftrag ab – kurz warten.</li>
+    </ol></div>
+  <p><b>Liste:</b> nach Art, Stand, Zeitraum, Anlage und Person filtern. Mehrere anhaken und gemeinsam <b>Drucken</b> (als ZIP), <b>Freigeben</b> oder <b>Senden</b>.</p>
+  <div class="hb-howto"><b><i class="ti ti-bolt"></i> Selbsttätig (nur „Protokollierung verwalten“)</b>
+    <ul>
+      <li><b>Automatik</b>: Wartungsprotokoll beim Abschluss anlegen ja oder nein, und die vorausgewählten Empfänger.</li>
+      <li><b>Zeitplan</b>: legt z. B. jeden Montag den Entwurf für die Vorwoche an. Vergangene Termine werden nicht nachgeholt.</li>
+      <li><b>Trigger</b>: benachrichtigt nach einem Wartungsabschluss die Freigeber, oder sendet ein freigegebenes Protokoll an feste Empfänger.</li>
+    </ul>
+    Jede Regel läuft mit den Rechten der Person, die sie zuletzt gespeichert hat. Ist diese deaktiviert oder darf sie es nicht mehr (auch: nicht mehr versenden), ruht die Regel und zeigt den Grund. Gibt es für Regel, Person bzw. Gruppe und Zeitraum schon ein Protokoll, entsteht kein zweites. Am Spiegelserver und in der Wartung läuft nichts.</div>
+  <p><b>Sehen darfst du ein Protokoll</b> nur mit dem Recht <b>Protokolle ansehen</b> (oder als verantwortliche Person) <b>und</b> wenn du die Daten darin sehen darfst (beim Wartungsprotokoll: <b>Wartung ansehen</b> in der Abteilung des Auftrags oder am Auftrag beteiligt). Zeitprotokolle enthalten Arbeitszeiten von Personen – vor dem Einsatz der selbsttätigen Regeln mit dem Betriebsrat abstimmen.</p>
+  {{template "hb-shots" (dict "Ref" (index $s "protokolle") "Can" $can)}}
 </section>
 
 <section class="hb-ch" id="infrastructure" data-title="Infrastruktur &amp; IT" data-pages="infrastructure it it-net it-categories hmi">

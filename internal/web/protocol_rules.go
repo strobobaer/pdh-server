@@ -1,0 +1,631 @@
+package web
+
+// Einstellungen der Protokollierung: Automatik, Zeitplan und Trigger. Alles nur mit
+// protocols.admin – in der Abteilung, die die Regel betrifft, sonst überall. Eine
+// Regel läuft mit den Rechten der Person, die sie zuletzt gespeichert hat.
+
+import (
+	"context"
+	"net/http"
+	"net/mail"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"pdh/internal/modules/protocol"
+)
+
+const permProtoAdmin = "protocols.admin"
+
+func protoRecipientKeys(k protocol.Kind) (users, emails string) {
+	return "protocols.recipients." + string(k) + ".users", "protocols.recipients." + string(k) + ".emails"
+}
+
+func splitList(s string) []string {
+	return strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ';' || r == ' ' || r == '\n' || r == '\r' || r == '\t' })
+}
+
+// protoDefaults: vorausgewählte Empfänger je Protokollart.
+func (h *Handler) protoDefaults(ctx context.Context, k protocol.Kind) (users, emails []string) {
+	uk, ek := protoRecipientKeys(k)
+	return splitList(h.appSetting(ctx, uk, "")), splitList(h.appSetting(ctx, ek, ""))
+}
+
+// protoParseAddresses prüft frei eingegebene Adressen.
+func protoParseAddresses(s string) ([]string, error) {
+	var out []string
+	for _, v := range splitList(s) {
+		a, err := mail.ParseAddress(v)
+		if err != nil || !strings.Contains(a.Address, "@") {
+			return nil, protoRefusal("Ungültige E-Mail-Adresse.")
+		}
+		out = append(out, a.Address)
+	}
+	if len(out) > protoMaxRecipients {
+		return nil, protoRefusal("Zu viele Empfänger.")
+	}
+	return out, nil
+}
+
+func protoIDs(list []string) []string {
+	out := []string{}
+	for _, v := range list {
+		if isUUIDString(v) && !slices.Contains(out, v) {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+type protoRule struct {
+	ID, Name, Summary, Owner, LastRun, LastResult, LastError string
+	Active                                                   bool
+
+	// Zeitplan
+	SubjectType, SubjectID, Frequency, Clock, Period string
+	Weekday, Monthday                                int
+	// Trigger
+	Event, Kind, InfraID, DeptID string
+	Users, Emails                []string
+}
+
+type protoRulesData struct {
+	BaseData
+	Mode                                string // automatik, zeitplan, trigger
+	Msg, Err                            string
+	AutoMaint                           bool
+	MaintUsers, TimeUsers               []protoOption
+	MaintEmails, TimeEmails             string
+	Rules                               []protoRule
+	Edit                                protoRule
+	Persons, Groups, Departments, Users []protoOption
+	Infras                              []protoOption
+	Weekdays, Monthdays                 []protoOption
+	Emails                              string
+}
+
+// protoRulesPage prüft das Recht und füllt den Rahmen; false = schon beantwortet.
+func (h *Handler) protoRulesPage(w http.ResponseWriter, r *http.Request, mode string) (protoRulesData, bool) {
+	d := protoRulesData{BaseData: h.protoBase(r, &protoFrame{View: mode}), Mode: mode}
+	allowed := h.hasPerm(r, permProtoAdmin)
+	if mode == "automatik" { // gilt für den ganzen Betrieb
+		allowed = allowed && h.stockPermAll(r, permProtoAdmin)
+	}
+	if !allowed {
+		w.WriteHeader(http.StatusForbidden)
+		d.Err = tr(d.Lang, whyAdmin)
+		d.Mode = ""
+		h.render(w, "protocol_rules", d)
+		return d, false
+	}
+	d.Msg = protoOKText(d.Lang, r.URL.Query().Get("ok"))
+	return d, true
+}
+
+func (h *Handler) protoRulesRedirect(w http.ResponseWriter, r *http.Request, mode, ok string) {
+	http.Redirect(w, r, "/protocols/"+mode+"?ok="+ok, http.StatusSeeOther)
+}
+
+// ── Automatik ────────────────────────────────────────────────
+
+func (h *Handler) ProtocolAutomatik(w http.ResponseWriter, r *http.Request) {
+	h.protocolAutomatik(w, r, "")
+}
+
+func (h *Handler) protocolAutomatik(w http.ResponseWriter, r *http.Request, errMsg string) {
+	d, ok := h.protoRulesPage(w, r, "automatik")
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	d.Err, d.AutoMaint = errMsg, h.protoAutoMaint(ctx)
+	mu, me := h.protoDefaults(ctx, protocol.KindMaintenance)
+	tu, te := h.protoDefaults(ctx, protocol.KindTime)
+	d.MaintUsers, d.MaintEmails = h.protoUsers(ctx, mu), strings.Join(me, ", ")
+	d.TimeUsers, d.TimeEmails = h.protoUsers(ctx, tu), strings.Join(te, ", ")
+	h.render(w, "protocol_rules", d)
+}
+
+func (h *Handler) ProtocolAutomatikSave(w http.ResponseWriter, r *http.Request) {
+	if !h.hasPerm(r, permProtoAdmin) || !h.stockPermAll(r, permProtoAdmin) {
+		h.protocolAutomatik(w, r, "")
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "Ungültige Eingabe", http.StatusBadRequest)
+		return
+	}
+	ctx := r.Context()
+	auto := "0"
+	if r.PostFormValue("auto_maintenance") != "" {
+		auto = "1"
+	}
+	values := map[string]string{settingProtoAutoMaint: auto}
+	for _, k := range []protocol.Kind{protocol.KindMaintenance, protocol.KindTime} {
+		emails, err := protoParseAddresses(r.PostFormValue("emails_" + string(k)))
+		if err != nil {
+			h.protocolAutomatik(w, r, h.protoMessage(r, err))
+			return
+		}
+		uk, ek := protoRecipientKeys(k)
+		values[uk], values[ek] = strings.Join(protoIDs(r.PostForm["users_"+string(k)]), ","), strings.Join(emails, ",")
+	}
+	for key, value := range values {
+		if err := h.setAppSetting(ctx, key, value); err != nil {
+			h.protocolAutomatik(w, r, h.protoMessage(r, err))
+			return
+		}
+	}
+	h.protoRulesRedirect(w, r, "automatik", "saved")
+}
+
+// ── Zeitplan ─────────────────────────────────────────────────
+
+// protoSubjectDepts: Abteilungen, die eine Zeitplan-Regel betrifft.
+func (h *Handler) protoSubjectDepts(ctx context.Context, subjectType, id string) ([]string, error) {
+	sql := map[string]string{
+		"person": `SELECT DISTINCT department_id::text FROM users WHERE id = $1::uuid AND department_id IS NOT NULL`,
+		"group": `SELECT DISTINCT u.department_id::text FROM user_group_members m JOIN users u ON u.id = m.user_id
+			WHERE m.group_id = $1::uuid AND u.department_id IS NOT NULL`,
+		"department": `SELECT id::text FROM departments WHERE id = $1::uuid`,
+	}[subjectType]
+	if sql == "" || !isUUIDString(id) {
+		return nil, protoRefusal("Bitte Person, Gruppe oder Abteilung wählen.")
+	}
+	rows, err := h.db.Query(ctx, sql, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var d string
+		if err := rows.Scan(&d); err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+// mayRuleDepts: Verwalten in allen betroffenen Abteilungen; ohne Abteilung nur überall.
+func (h *Handler) mayRuleDepts(r *http.Request, depts []string) bool {
+	if h.stockPermAll(r, permProtoAdmin) {
+		return true
+	}
+	if len(depts) == 0 {
+		return false
+	}
+	for _, d := range depts {
+		if !h.hasPermIn(r, permProtoAdmin, []string{d}) {
+			return false
+		}
+	}
+	return true
+}
+
+var protoWeekdayNames = []string{"Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"}
+
+func protoScheduleSummary(lang string, x protoRule, subject string) string {
+	when := tr(lang, "täglich")
+	switch x.Frequency {
+	case protocol.FreqWeekly:
+		if x.Weekday >= 1 && x.Weekday <= 7 {
+			when = tr(lang, "wöchentlich") + ", " + tr(lang, protoWeekdayNames[x.Weekday-1])
+		}
+	case protocol.FreqMonthly:
+		when = tr(lang, "monatlich am Tag") + " " + strconv.Itoa(x.Monthday)
+	}
+	period := map[string]string{protocol.PeriodDay: "Vortag", protocol.PeriodWeek: "Vorwoche", protocol.PeriodMonth: "Vormonat"}[x.Period]
+	return when + " " + x.Clock + " · " + tr(lang, period) + " · " + subject
+}
+
+func (h *Handler) ProtocolSchedules(w http.ResponseWriter, r *http.Request) {
+	h.protocolSchedules(w, r, protoRule{}, "")
+}
+
+func (h *Handler) protocolSchedules(w http.ResponseWriter, r *http.Request, edit protoRule, errMsg string) {
+	d, ok := h.protoRulesPage(w, r, "zeitplan")
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	d.Err = errMsg
+	rows, err := h.db.Query(ctx, `SELECT s.id::text, s.name, s.active, s.frequency, s.weekday, s.monthday, s.at_time, s.period,
+			s.subject_type, s.subject_id::text, COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''),
+			s.last_run_at, s.last_result, s.last_error
+		FROM protocol_schedules s LEFT JOIN users u ON u.id = s.created_by ORDER BY s.name, s.created_at`)
+	if err != nil {
+		d.Err = h.errText(r, err)
+		h.render(w, "protocol_rules", d)
+		return
+	}
+	var all []protoRule
+	for rows.Next() {
+		var x protoRule
+		var run *time.Time
+		if err := rows.Scan(&x.ID, &x.Name, &x.Active, &x.Frequency, &x.Weekday, &x.Monthday, &x.Clock, &x.Period,
+			&x.SubjectType, &x.SubjectID, &x.Owner, &run, &x.LastResult, &x.LastError); err != nil {
+			d.Err = h.errText(r, err)
+			break
+		}
+		if run != nil {
+			x.LastRun = run.In(time.Local).Format("02.01.2006 15:04")
+		}
+		all = append(all, x)
+	}
+	rows.Close()
+	for _, x := range all {
+		depts, err := h.protoSubjectDepts(ctx, x.SubjectType, x.SubjectID)
+		if err != nil || !h.mayRuleDepts(r, depts) {
+			continue
+		}
+		var subject string
+		if err := h.db.QueryRow(ctx, timeSubjects[x.SubjectType], x.SubjectID).Scan(&subject); err != nil {
+			subject = tr(d.Lang, "gelöscht")
+		}
+		x.Summary = protoScheduleSummary(d.Lang, x, subject)
+		if x.LastError != "" {
+			x.LastError = tr(d.Lang, x.LastError)
+		}
+		d.Rules = append(d.Rules, x)
+		if edit.ID == "" && errMsg == "" && x.ID == r.URL.Query().Get("edit") {
+			edit = x
+		}
+	}
+	if edit.ID == "" && errMsg == "" {
+		edit = protoRule{Active: true, SubjectType: "department", Frequency: protocol.FreqWeekly, Weekday: 1, Monthday: 1, Clock: "06:00", Period: protocol.PeriodWeek}
+	}
+	d.Edit = edit
+	pick := func(t string) string {
+		if edit.SubjectType == t {
+			return edit.SubjectID
+		}
+		return ""
+	}
+	d.Persons = h.protoUsers(ctx, []string{pick("person")})
+	d.Groups = h.protoNamed(ctx, `SELECT id::text, name FROM user_groups WHERE active ORDER BY name`, pick("group"))
+	d.Departments = h.protoNamed(ctx, `SELECT id::text, name FROM departments ORDER BY name`, pick("department"))
+	for i, name := range protoWeekdayNames {
+		d.Weekdays = append(d.Weekdays, protoOption{ID: strconv.Itoa(i + 1), Name: tr(d.Lang, name), Selected: edit.Weekday == i+1})
+	}
+	for i := 1; i <= 31; i++ {
+		d.Monthdays = append(d.Monthdays, protoOption{ID: strconv.Itoa(i), Name: strconv.Itoa(i), Selected: edit.Monthday == i})
+	}
+	h.render(w, "protocol_rules", d)
+}
+
+func (h *Handler) ProtocolScheduleSave(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "Ungültige Eingabe", http.StatusBadRequest)
+		return
+	}
+	v := r.PostFormValue
+	x := protoRule{ID: v("id"), Name: strings.TrimSpace(v("name")), Active: v("active") != "", SubjectType: v("subject"),
+		Frequency: v("frequency"), Clock: v("at_time"), Period: v("period")}
+	x.Weekday, _ = strconv.Atoi(v("weekday"))
+	x.Monthday, _ = strconv.Atoi(v("monthday"))
+	x.SubjectID = v(map[string]string{"person": "person", "group": "group", "department": "department"}[x.SubjectType])
+	if err := h.saveProtocolSchedule(r, x); err != nil {
+		h.protocolSchedules(w, r, x, h.protoMessage(r, err))
+		return
+	}
+	h.protoRulesRedirect(w, r, "zeitplan", "saved")
+}
+
+const errProtoRuleChanged = protoRefusal("Die Regel wurde inzwischen geändert oder gelöscht. Bitte neu laden.")
+
+// mayScheduleRule: Recht auf die vorhandene Regel. Liefert die geprüfte Auswahl;
+// Speichern und Löschen gelten nur, solange die Regel sie noch hat.
+func (h *Handler) mayScheduleRule(r *http.Request, id string) (subjectType, subjectID string, err error) {
+	if !isUUIDString(id) {
+		return "", "", protoRefusal("Regel nicht gefunden.")
+	}
+	if err := h.db.QueryRow(r.Context(), `SELECT subject_type, subject_id::text FROM protocol_schedules WHERE id = $1::uuid`, id).
+		Scan(&subjectType, &subjectID); err != nil {
+		return "", "", protoRefusal("Regel nicht gefunden.")
+	}
+	depts, err := h.protoSubjectDepts(r.Context(), subjectType, subjectID)
+	if err != nil {
+		return "", "", err
+	}
+	if !h.mayRuleDepts(r, depts) {
+		return "", "", protoRefusal("Für diese Regel fehlt dir das Recht in der Abteilung.")
+	}
+	return subjectType, subjectID, nil
+}
+
+func (h *Handler) saveProtocolSchedule(r *http.Request, x protoRule) error {
+	ctx := r.Context()
+	if !h.hasPerm(r, permProtoAdmin) || !h.hasPerm(r, "protocols.create") || h.protoStandIn(r) {
+		return protoRefusal("Dir fehlt das Recht, Zeitplan-Regeln zu speichern.")
+	}
+	var oldType, oldID string
+	if x.ID != "" {
+		var err error
+		if oldType, oldID, err = h.mayScheduleRule(r, x.ID); err != nil {
+			return err
+		}
+	}
+	if x.Name == "" || len([]rune(x.Name)) > 100 {
+		return protoRefusal("Bitte einen Namen mit höchstens 100 Zeichen eingeben.")
+	}
+	if x.Frequency != protocol.FreqDaily && x.Frequency != protocol.FreqWeekly && x.Frequency != protocol.FreqMonthly {
+		return protoRefusal("Bitte die Häufigkeit wählen.")
+	}
+	if x.Period != protocol.PeriodDay && x.Period != protocol.PeriodWeek && x.Period != protocol.PeriodMonth {
+		return protoRefusal("Bitte den Zeitraum wählen.")
+	}
+	if _, err := time.Parse("15:04", x.Clock); err != nil {
+		return protoRefusal("Bitte eine Uhrzeit angeben.")
+	}
+	x.Weekday, x.Monthday = min(max(x.Weekday, 1), 7), min(max(x.Monthday, 1), 31)
+	depts, err := h.protoSubjectDepts(ctx, x.SubjectType, x.SubjectID)
+	if err != nil {
+		return err
+	}
+	if !h.mayRuleDepts(r, depts) {
+		return protoRefusal("Für diese Regel fehlt dir das Recht in der Abteilung.")
+	}
+	args := []any{x.Name, x.Active, x.Frequency, x.Weekday, x.Monthday, x.Clock, x.Period, x.SubjectType, x.SubjectID, getUser(r).ID}
+	// last_slot = now(): kein Nachholen vergangener Termine nach dem Anlegen oder Ändern
+	if x.ID == "" {
+		_, err = h.db.Exec(ctx, `INSERT INTO protocol_schedules (name, active, frequency, weekday, monthday, at_time, period,
+				subject_type, subject_id, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::uuid, $10::uuid)`, args...)
+		return err
+	}
+	tag, err := h.db.Exec(ctx, `UPDATE protocol_schedules SET name = $1, active = $2, frequency = $3, weekday = $4, monthday = $5,
+			at_time = $6, period = $7, subject_type = $8, subject_id = $9::uuid, created_by = $10::uuid,
+			last_slot = now(), last_error = '' WHERE id = $11::uuid AND subject_type = $12 AND subject_id = $13::uuid`,
+		append(args, x.ID, oldType, oldID)...)
+	if err == nil && tag.RowsAffected() == 0 {
+		return errProtoRuleChanged
+	}
+	return err
+}
+
+func (h *Handler) ProtocolScheduleDelete(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	err := error(protoRefusal("Dir fehlt das Recht, Zeitplan-Regeln zu speichern."))
+	if h.hasPerm(r, permProtoAdmin) {
+		var oldType, oldID string
+		if oldType, oldID, err = h.mayScheduleRule(r, id); err == nil {
+			var tag pgconn.CommandTag
+			tag, err = h.db.Exec(r.Context(), `DELETE FROM protocol_schedules WHERE id = $1::uuid AND subject_type = $2 AND subject_id = $3::uuid`,
+				id, oldType, oldID)
+			if err == nil && tag.RowsAffected() == 0 {
+				err = errProtoRuleChanged
+			}
+		}
+	}
+	if err != nil {
+		h.protocolSchedules(w, r, protoRule{}, h.protoMessage(r, err))
+		return
+	}
+	h.protoRulesRedirect(w, r, "zeitplan", "saved")
+}
+
+// ── Trigger ──────────────────────────────────────────────────
+
+// mayTriggerScope: Verwalten für Abteilung bzw. Anlage der Regel; ohne beides überall.
+func (h *Handler) mayTriggerScope(r *http.Request, deptID, infraID string) bool {
+	u := getUser(r)
+	// Anlage im Bau: auch „überall“ hilft nur, wer sie sehen darf
+	if infraID != "" && h.recordLocked(r.Context(), u.ID, string(u.Role), "infrastructure", infraID) {
+		return false
+	}
+	switch {
+	case h.stockPermAll(r, permProtoAdmin):
+		return true
+	case deptID != "":
+		return h.hasPermIn(r, permProtoAdmin, []string{deptID})
+	case infraID != "":
+		// eine Anlage ohne Abteilung nur mit dem Recht überall (oben)
+		check, depts, err := h.recordPermCheck(r.Context(), u.ID, string(u.Role), "infrastructure", infraID)
+		return err == nil && len(depts) > 0 && check(permProtoAdmin)
+	}
+	return false
+}
+
+// mayTriggerBoth: Sind Anlage und Abteilung gesetzt, muss beides verwaltet werden dürfen.
+func (h *Handler) mayTriggerBoth(r *http.Request, deptID, infraID string) bool {
+	return h.mayTriggerScope(r, deptID, infraID) && (infraID == "" || h.mayTriggerScope(r, "", infraID))
+}
+
+func (h *Handler) ProtocolTriggers(w http.ResponseWriter, r *http.Request) {
+	h.protocolTriggers(w, r, protoRule{}, "")
+}
+
+func (h *Handler) protocolTriggers(w http.ResponseWriter, r *http.Request, edit protoRule, errMsg string) {
+	d, ok := h.protoRulesPage(w, r, "trigger")
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	d.Err = errMsg
+	rows, err := h.db.Query(ctx, `SELECT t.id::text, t.name, t.active, t.event, t.kind, COALESCE(t.infrastructure_id::text, ''),
+			COALESCE(t.department_id::text, ''), COALESCE(d.name, ''), COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''),
+			t.recipient_users::text[], t.recipient_emails, t.last_run_at, t.last_error
+		FROM protocol_triggers t LEFT JOIN users u ON u.id = t.created_by LEFT JOIN departments d ON d.id = t.department_id
+		ORDER BY t.name, t.created_at`)
+	if err != nil {
+		d.Err = h.errText(r, err)
+		h.render(w, "protocol_rules", d)
+		return
+	}
+	paths := infraPathByID(h.infraTreeFor(r))
+	var all []protoRule
+	var deptNames []string
+	for rows.Next() {
+		var x protoRule
+		var run *time.Time
+		var deptName string
+		if err := rows.Scan(&x.ID, &x.Name, &x.Active, &x.Event, &x.Kind, &x.InfraID, &x.DeptID, &deptName, &x.Owner,
+			&x.Users, &x.Emails, &run, &x.LastError); err != nil {
+			d.Err = h.errText(r, err)
+			break
+		}
+		if run != nil {
+			x.LastRun = run.In(time.Local).Format("02.01.2006 15:04")
+		}
+		all, deptNames = append(all, x), append(deptNames, deptName)
+	}
+	rows.Close()
+	for i, x := range all {
+		if !h.mayTriggerBoth(r, x.DeptID, x.InfraID) {
+			continue
+		}
+		parts := []string{tr(d.Lang, "Wartung abgeschlossen → Freigeber benachrichtigen")}
+		if x.Event == eventReleased {
+			parts[0] = tr(d.Lang, "Protokoll freigegeben → per E-Mail senden")
+		}
+		if x.Kind != "" {
+			parts = append(parts, tr(d.Lang, protocol.Kind(x.Kind).Label()))
+		}
+		if x.InfraID != "" {
+			parts = append(parts, paths[x.InfraID])
+		}
+		if deptNames[i] != "" {
+			parts = append(parts, deptNames[i])
+		}
+		x.Summary = strings.Join(parts, " · ")
+		if x.LastError != "" {
+			x.LastError = tr(d.Lang, x.LastError)
+		}
+		d.Rules = append(d.Rules, x)
+		if edit.ID == "" && errMsg == "" && x.ID == r.URL.Query().Get("edit") {
+			edit = x
+		}
+	}
+	if edit.ID == "" && errMsg == "" {
+		edit = protoRule{Active: true, Event: eventMaintDone}
+	}
+	d.Edit = edit
+	d.Emails = strings.Join(edit.Emails, ", ")
+	d.Users = h.protoUsers(ctx, edit.Users)
+	d.Departments = h.protoNamed(ctx, `SELECT id::text, name FROM departments ORDER BY name`, edit.DeptID)
+	for id, path := range paths {
+		d.Infras = append(d.Infras, protoOption{ID: id, Name: path, Selected: id == edit.InfraID})
+	}
+	slices.SortFunc(d.Infras, func(a, b protoOption) int { return strings.Compare(a.Name, b.Name) })
+	h.render(w, "protocol_rules", d)
+}
+
+func (h *Handler) ProtocolTriggerSave(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "Ungültige Eingabe", http.StatusBadRequest)
+		return
+	}
+	v := r.PostFormValue
+	x := protoRule{ID: v("id"), Name: strings.TrimSpace(v("name")), Active: v("active") != "", Event: v("event"),
+		Kind: v("kind"), InfraID: v("infrastructure_id"), DeptID: v("department_id"), Users: protoIDs(r.PostForm["user"]),
+		Emails: splitList(v("addresses"))}
+	if err := h.saveProtocolTrigger(r, x); err != nil {
+		h.protocolTriggers(w, r, x, h.protoMessage(r, err))
+		return
+	}
+	h.protoRulesRedirect(w, r, "trigger", "saved")
+}
+
+// mayTriggerRule: Recht auf die vorhandene Regel. Liefert den geprüften Geltungsbereich;
+// Speichern und Löschen gelten nur, solange die Regel ihn noch hat.
+func (h *Handler) mayTriggerRule(r *http.Request, id string) (deptID, infraID string, err error) {
+	if !isUUIDString(id) {
+		return "", "", protoRefusal("Regel nicht gefunden.")
+	}
+	if err := h.db.QueryRow(r.Context(), `SELECT COALESCE(department_id::text, ''), COALESCE(infrastructure_id::text, '')
+		FROM protocol_triggers WHERE id = $1::uuid`, id).Scan(&deptID, &infraID); err != nil {
+		return "", "", protoRefusal("Regel nicht gefunden.")
+	}
+	if !h.mayTriggerBoth(r, deptID, infraID) {
+		return "", "", protoRefusal("Für diese Regel fehlt dir das Recht in der Abteilung.")
+	}
+	return deptID, infraID, nil
+}
+
+func (h *Handler) saveProtocolTrigger(r *http.Request, x protoRule) error {
+	ctx := r.Context()
+	if !h.hasPerm(r, permProtoAdmin) || h.protoStandIn(r) {
+		return protoRefusal("Dir fehlt das Recht, Trigger zu speichern.")
+	}
+	var oldDept, oldInfra string
+	if x.ID != "" {
+		var err error
+		if oldDept, oldInfra, err = h.mayTriggerRule(r, x.ID); err != nil {
+			return err
+		}
+	}
+	if x.Name == "" || len([]rune(x.Name)) > 100 {
+		return protoRefusal("Bitte einen Namen mit höchstens 100 Zeichen eingeben.")
+	}
+	action := actionNotify
+	switch x.Event {
+	case eventMaintDone:
+		x.Kind, x.Users, x.Emails = "", []string{}, []string{}
+	case eventReleased:
+		action = actionSend
+		if !h.hasPerm(r, "protocols.send") {
+			return protoRefusal("Für einen Versand-Trigger brauchst du das Recht, Protokolle zu versenden.")
+		}
+		if x.Kind != "" && !protocol.Kind(x.Kind).Valid() {
+			return protoRefusal("Bitte die Protokollart wählen.")
+		}
+		emails, err := protoParseAddresses(strings.Join(x.Emails, ","))
+		if err != nil {
+			return err
+		}
+		x.Emails = append([]string{}, emails...)
+		if len(x.Users) == 0 && len(x.Emails) == 0 {
+			return protoRefusal("Bitte mindestens einen Empfänger angeben.")
+		}
+	default:
+		return protoRefusal("Bitte das Ereignis wählen.")
+	}
+	if (x.InfraID != "" && !isUUIDString(x.InfraID)) || (x.DeptID != "" && !isUUIDString(x.DeptID)) {
+		return protoRefusal("Ungültige Auswahl.")
+	}
+	if !h.mayTriggerBoth(r, x.DeptID, x.InfraID) {
+		return protoRefusal("Für diese Regel fehlt dir das Recht in der Abteilung.")
+	}
+	args := []any{x.Name, x.Active, x.Event, action, x.Kind, x.InfraID, x.DeptID, x.Users, x.Emails, getUser(r).ID}
+	if x.ID == "" {
+		_, err := h.db.Exec(ctx, `INSERT INTO protocol_triggers (name, active, event, action, kind, infrastructure_id,
+				department_id, recipient_users, recipient_emails, created_by)
+			VALUES ($1, $2, $3, $4, $5, NULLIF($6, '')::uuid, NULLIF($7, '')::uuid, $8::uuid[], $9, $10::uuid)`, args...)
+		return err
+	}
+	tag, err := h.db.Exec(ctx, `UPDATE protocol_triggers SET name = $1, active = $2, event = $3, action = $4, kind = $5,
+			infrastructure_id = NULLIF($6, '')::uuid, department_id = NULLIF($7, '')::uuid, recipient_users = $8::uuid[],
+			recipient_emails = $9, created_by = $10::uuid, last_error = '' WHERE id = $11::uuid
+			AND COALESCE(department_id::text, '') = $12 AND COALESCE(infrastructure_id::text, '') = $13`,
+		append(args, x.ID, oldDept, oldInfra)...)
+	if err == nil && tag.RowsAffected() == 0 {
+		return errProtoRuleChanged
+	}
+	return err
+}
+
+func (h *Handler) ProtocolTriggerDelete(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	err := error(protoRefusal("Dir fehlt das Recht, Trigger zu speichern."))
+	if h.hasPerm(r, permProtoAdmin) {
+		var dept, infra string
+		if dept, infra, err = h.mayTriggerRule(r, id); err == nil {
+			var tag pgconn.CommandTag
+			tag, err = h.db.Exec(r.Context(), `DELETE FROM protocol_triggers WHERE id = $1::uuid
+				AND COALESCE(department_id::text, '') = $2 AND COALESCE(infrastructure_id::text, '') = $3`, id, dept, infra)
+			if err == nil && tag.RowsAffected() == 0 {
+				err = errProtoRuleChanged
+			}
+		}
+	}
+	if err != nil {
+		h.protocolTriggers(w, r, protoRule{}, h.protoMessage(r, err))
+		return
+	}
+	h.protoRulesRedirect(w, r, "trigger", "saved")
+}
