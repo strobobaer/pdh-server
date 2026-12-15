@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.186] – 2026-12-15
+
+### Geändert
+
+- Am Leitstand stehen im aufgeklappten Vorgang die Knöpfe „Stammdaten“, „Bearbeiten“ und „Fertigstellen“ nicht mehr; gearbeitet wird mit „Annehmen“, „Fertig“ und „Verwerfen“ darunter.
+
 ## [0.82.185] – 2026-12-15
 
 ### Geändert
