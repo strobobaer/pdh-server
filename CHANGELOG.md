@@ -10,6 +10,23 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.195] – 2026-12-15
+
+### Neu
+
+- Unter Abgleich gibt es die Seite „Importe verwalten“: Sie zeigt je Profil, was der Abgleich im PDH angelegt hat, und nimmt einen Fehlimport gesammelt zurück – mit Vorschau, Grund, Eintippen der Zahl und einer Datensicherung vorher.
+- Das Profil und seine Karte „Importe löschen“ verweisen auf diese Seite; auch Importe von Profilen, die es nicht mehr gibt, lassen sich zurücknehmen.
+- Jedes Löschen steht mit Ergebnis und Grund je Vorgang im Protokoll (auch als CSV).
+
+### Geändert
+
+- Nach dem Löschen bleibt das Profil angehalten; gelöschte Vorgänge liest der Abgleich nur neu ein, wenn du es ausdrücklich wählst.
+
+### Sicherheit
+
+- Gelöscht wird nur mit dem Recht „Abgleich verwalten“ am Profil und dem Bereichsadministrator der Art in der Abteilung des Vorgangs; Zeit- und Materialbuchungen, von Hand angelegte Vorgänge und das Fremdsystem bleiben immer unberührt.
+- Vorgänge, für die du kein Ansichtsrecht hast, erscheinen in Vorschau, Protokoll und CSV nur als Zahl – ohne Titel, Anlage und Fremdschlüssel; das Protokoll siehst du nur mit „Abgleich verwalten“, und ausführen kann nur die Person, die die Vorschau erstellt hat.
+
 ## [0.82.194] – 2026-12-15
 
 ### Neu

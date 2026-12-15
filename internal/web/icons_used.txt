@@ -325,6 +325,7 @@ ti-message-exclamation
 ti-message-plus
 ti-message-question
 ti-messages
+ti-microphone
 ti-mood-smile
 ti-moon
 ti-network

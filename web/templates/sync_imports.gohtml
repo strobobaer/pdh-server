@@ -1,0 +1,77 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Importe verwalten (0.82.195, sync_imports.go): Übersicht der importierten Vorgänge je Profil – auch gelöschter
+     Profile – und das Protokoll des Löschens. Vorlage Tabelle. */}}
+<style>
+.si-wrap{overflow-x:auto}
+.si-tbl{border-collapse:collapse;width:100%;font-size:var(--fs-sm)}
+.si-tbl th{text-align:left;padding:var(--sp-2) var(--sp-3);border-bottom:1px solid var(--border);white-space:nowrap;color:var(--muted);font-weight:500}
+.si-tbl td{padding:var(--sp-2) var(--sp-3);border-bottom:1px solid var(--border);vertical-align:top}
+.si-tbl tr:last-child td{border-bottom:0}
+.si-note{font-size:var(--fs-sm);color:var(--muted)}
+.si-gone{color:var(--warn);font-weight:600;font-size:var(--fs-sm)}
+.si-kinds{display:flex;flex-direction:column;gap:var(--sp-1)}
+</style>
+
+<div style="margin-bottom:var(--sp-4)">
+  <h1 style="font-size:var(--fs-lg);font-weight:600"><i class="ti ti-trash-x"></i> {{t "Importe verwalten"}}</h1>
+  <p class="si-note" style="margin-top:var(--sp-1)">{{t "Hier nimmst du Vorgänge zurück, die ein Abgleich aus einem Fremdsystem angelegt hat – zum Beispiel nach einer falschen Einrichtung. Normal angelegte Vorgänge, Zeit- und Materialbuchungen und das Fremdsystem bleiben unberührt."}}</p>
+</div>
+
+{{if .Notice}}<div class="card" role="status" style="margin-bottom:var(--sp-3)"><i class="ti ti-circle-check"></i> {{.Notice}}</div>{{end}}
+{{if .Err}}<div class="card" role="alert" style="margin-bottom:var(--sp-3)"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
+
+<div class="card" style="margin-bottom:var(--sp-3)">
+  <div class="card-title"><span><i class="ti ti-list-details"></i> {{t "Importierte Vorgänge je Profil"}}</span></div>
+  {{if .Rows}}
+  <div class="si-wrap">
+    <table class="si-tbl">
+      <thead><tr><th>{{t "Profil"}}</th><th>{{t "Vorgänge"}}</th><th></th></tr></thead>
+      <tbody>
+      {{range .Rows}}
+        <tr>
+          <td><b>{{.Name}}</b>{{if .Gone}}<div class="si-gone"><i class="ti ti-alert-triangle"></i> {{t "Profil gelöscht"}}</div>{{end}}</td>
+          <td>
+            <div class="si-kinds">
+            {{range .Kinds}}<div>{{.Label}}: <b>{{.Open}}</b> {{t "offen"}} · <b>{{.Done}}</b> {{t "erledigt"}} · <b>{{.Archived}}</b> {{t "archiviert"}}</div>{{end}}
+            </div>
+          </td>
+          <td style="white-space:nowrap">
+            {{if .CanManage}}<a class="btn" href="{{if .Gone}}/sync/imports/orphan/{{.ProfileID}}{{else}}/sync/imports/{{.ProfileID}}{{end}}"><i class="ti ti-trash-x"></i> {{t "Importe löschen"}}</a>{{else}}<span class="si-note">{{t "kein Recht zum Löschen"}}</span>{{end}}
+          </td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <div class="si-note">{{t "Es gibt keine importierten Vorgänge."}}</div>
+  {{end}}
+</div>
+
+<div class="card">
+  <div class="card-title"><span><i class="ti ti-history"></i> {{t "Protokoll"}}</span></div>
+  {{if .Purges}}
+  <div class="si-wrap">
+    <table class="si-tbl">
+      <thead><tr><th>{{t "Wann"}}</th><th>{{t "Profil"}}</th><th>{{t "Wer"}}</th><th>{{t "Ergebnis"}}</th><th>{{t "Grund"}}</th><th>{{t "Sicherung"}}</th><th></th></tr></thead>
+      <tbody>
+      {{range .Purges}}
+        <tr>
+          <td>{{.When}}</td>
+          <td>{{.ProfileName}}{{if .Gone}} <span class="si-gone">({{t "gelöscht"}})</span>{{end}}</td>
+          <td>{{.UserName}}</td>
+          <td>{{if eq .State "fertig"}}{{.DeletedText}}{{if not .DeletedText}}{{t "nichts gelöscht"}}{{end}}{{if .Kept}}<div class="si-note">{{t "%d blieben" .Kept}}</div>{{end}}{{else}}<b>{{.State}}</b><div class="si-note">{{.Message}}</div>{{if .DeletedText}}<div class="si-note">{{.DeletedText}}</div>{{end}}{{end}}</td>
+          <td>{{.Reason}}</td>
+          <td class="si-note">{{.BackupName}}</td>
+          <td><a class="btn" href="/sync/imports/protocol/{{.ID}}/csv"><i class="ti ti-download"></i> CSV</a></td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <div class="si-note">{{t "Noch nichts gelöscht."}}</div>
+  {{end}}
+</div>
+{{end}}

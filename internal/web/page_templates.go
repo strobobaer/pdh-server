@@ -179,6 +179,9 @@ var pageExtraUses = []pageUse{
 	{"it-net", "Netz-Abgleich", "it-net", "/it/net", "it", tplListe},
 	{"hmi", "HMI-Ansicht", "hmi", "/infrastructure/{id}/hmi/{hmiID}", "infrastructure", tplDienst},
 	{"service", "Dienst im Rahmen", "service", "/dienste/{id}", "services", tplDienst},
+	// Abgleich: importierte Vorgänge zurücknehmen (sync_imports.go)
+	{"sync-imports", "Importe verwalten", "sync-imports", "/sync/imports", "sync", tplTabelle},
+	{"sync-imports-profile", "Importe eines Profils löschen", "sync-imports", "/sync/imports/{id}", "sync", tplAktion},
 }
 
 // useMatches: passt die aufgerufene Adresse auf das Muster einer weiteren Seite

@@ -4823,7 +4823,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "energiedaten") "Can" $can)}}
 </section>
 
-<section class="hb-ch" id="abgleich" data-title="Abgleich mit Fremdsystemen" data-pages="sync">
+<section class="hb-ch" id="abgleich" data-title="Abgleich mit Fremdsystemen" data-pages="sync sync-imports">
   <h2><i class="ti ti-arrows-exchange"></i> Abgleich mit Fremdsystemen</h2>
   <p>Drei Dinge lassen sich beim Einrichten zusätzlich festlegen: <b>Nachschlagen</b> (aus einer Nummer wird ein Text), das <b>Ziel je Zeile</b> (Störmeldung oder Ticket nach einer <b>Störungsregel</b>) und der <b>Meldende</b>.</p>
   <div class="hb-howto"><b><i class="ti ti-list-search"></i> So löst du Nummern über eine Nachschlagetabelle in Text auf</b>
@@ -4844,6 +4844,15 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     Verglichen wird ohne Groß/Klein und ohne Leerzeichen am Rand; <code>true</code>, <code>1</code>, <code>ja</code> und <code>wahr</code> bedeuten dasselbe, ebenso <code>false</code>, <code>0</code>, <code>nein</code> und <code>falsch</code>. Je Regel gibt es bis zu fünf Gruppen mit je fünf Bedingungen. Der <b>Trockenlauf</b> nennt je Zeile, welche Gruppe zugetroffen hat. Im Schritt <b>Zuordnungen</b> dürfen dann <b>beide</b> Feldsätze zugeordnet werden (Priorität fürs Ticket, Schweregrad für die Störmeldung); je Zeile gilt nur der passende. Ein <b>Trockenlauf</b> zeigt Ziel, aufgelöste Texte und den Meldenden je Zeile.</div>
   <div class="hb-howto"><b><i class="ti ti-user"></i> So kommt der Meldende an den Vorgang</b>
     Gibt das Fremdsystem einen Namen oder eine Adresse mit (Feld <b>Gemeldet von</b>), sucht das PDH beim Anlegen nach genau einer passenden aktiven Person – über Benutzername, Vor- und Nachname (auch umgekehrt) und E-Mail-Adresse. Passt genau eine, wird sie der <b>Ersteller</b> und bekommt die Benachrichtigung; der Text steht zusätzlich am Datensatz. Passen keine oder mehrere, bleibt es beim Text als <b>externem Meldenden</b>. Der Name steht dann in der Detailansicht unter <b>Gemeldet von</b>.</div>
+  <div class="hb-howto"><b><i class="ti ti-eraser"></i> So nimmst du einen Fehlimport zurück (Importe verwalten)</b>
+    <ol class="hb-steps">
+      <li>Unter <b>Abgleich</b> auf <b>Importe verwalten</b> tippen (oder in der Karte <b>Importe löschen</b> am Profil). Die Übersicht zählt je Profil, was der Abgleich im PDH angelegt hat – auch für Profile, die es nicht mehr gibt.</li>
+      <li>Das Profil öffnen, Art, Zeitraum und Zustand wählen und <b>Vorschau erstellen</b>. Mit <b>Nur, was die Quelle nicht mehr liefert</b> bleiben die Vorgänge stehen, die das Fremdsystem nach der berichtigten Einrichtung weiter meldet.</li>
+      <li>Die Vorschau zeigt, was gelöscht wird und was bleibt – mit Grund. Vorgänge, die jemand im PDH verändert hat, sind nur auf Wunsch (Haken) dabei.</li>
+      <li><b>Grund</b> eintragen, die <b>Zahl der zu löschenden Vorgänge</b> eintippen und <b>Löschen</b> wählen. Das PDH legt vorher eine <b>Datensicherung</b> an („Vor Importe löschen“); scheitert sie, wird nichts gelöscht.</li>
+      <li>Danach ist das Profil angehalten. Teste es im Schritt <b>Test</b> neu, bevor du es wieder scharf schaltest. Das Protokoll (auch als CSV) steht unter <b>Importe verwalten</b>.</li>
+    </ol>
+    <b>Das bleibt immer:</b> Zeit- und Materialbuchungen (Vorgänge damit werden nicht gelöscht), im PDH von Hand angelegte Vorgänge und alles im Fremdsystem. Gelöschte Vorgänge liest der Abgleich nicht von selbst neu ein – nur wenn du bei <b>Danach neu einlesen</b> ausdrücklich wählst. Löschen darf, wer das Profil verwalten darf (<b>Abgleich verwalten</b>) und für die Art des Vorgangs Bereichsadministrator in der jeweiligen Abteilung ist; für Profile, die es nicht mehr gibt, braucht es dieses Recht überall. Am Spiegelserver und während einer Wartung ist die Seite nur zum Ansehen.</div>
   <p>Unter <b>Abgleich</b> (Navigation → Daten) holt das PDH Meldungen aus einer fremden SQL-Server-Datenbank und macht daraus <b>Tickets</b> oder <b>Störmeldungen</b>. Was du im PDH an einer solchen Meldung änderst, kann zurück in die fremde Zeile geschrieben werden. Der Abgleich ist ein Zusatz: Ohne Profil ändert sich am PDH nichts.</p>
   {{template "hb-fig-abgleich"}}
   <p><b>Was der Abgleich nie tut:</b> Er löscht nichts im Fremdsystem und legt dort keine Meldungen an. Geschrieben wird nur eine vorhandene Zeile über ihren Schlüssel (Änderungen und die <a href="#hb-sync-rueckmeldung">Rückmeldung</a> beim Beenden) und – wenn eingerichtet – ein neuer Kommentar in eine Nebentabelle.</p>

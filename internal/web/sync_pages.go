@@ -480,6 +480,7 @@ type SyncProfileData struct {
 	Tab, Notice, Err       string
 	BackKI                 bool // Verweis auf „KI-Vorschläge“ (nach dem Übernehmen eines Vorschlags)
 	CanEdit, CanDelete     bool
+	ImportCount            int // importierte Vorgänge dieses Profils (nur mit sync.admin gezählt)
 	CanRun                 bool   // scharf schalten, anhalten, erneut versuchen (sync.run)
 	MissingRequired        int    // Pflichtfelder ohne Zuordnung (Markierung am Schritt 3)
 	Locked                 bool   // Verknüpfungen vorhanden: Quelle und Zielart sind fest
@@ -639,6 +640,9 @@ func (h *Handler) syncProfileData(r *http.Request, p *extsync.Profile, tab strin
 		CanRun:      h.syncCan(r, permSyncRun, p.ID),
 		Locked:      h.syncLocked(ctx, p.ID),
 		Connections: h.syncConnOptions(ctx),
+	}
+	if d.CanDelete {
+		d.ImportCount = h.profileImportCount(ctx, p.ID)
 	}
 	d.StateLabel, d.StateClass = syncStateLabel(p.State)
 	d.ConnName = syncOptionLabel(d.Connections, p.ConnectionID)

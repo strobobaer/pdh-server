@@ -75,6 +75,9 @@ const (
 	// weil die Rückmeldung einer Person wartet (feedback_in.go). KEIN Fehler: Ist sie
 	// erledigt, liest RetryLinks die Zeile noch einmal, auch wenn sie sich nicht mehr ändert.
 	LinkErrFeedbackWaiting = "Rückmeldung ins Fremdsystem wartet"
+	// LinkErrPurged: der Vorgang wurde mit „Importe verwalten“ gelöscht, die Verknüpfung bleibt
+	// als Sperre stehen, damit die Zeile nicht von selbst neu angelegt wird (Endzustand).
+	LinkErrPurged = "Vorgang im PDH gelöscht – wird nicht neu eingelesen"
 )
 
 // ErrNotFound meldet, dass ein Datensatz nicht existiert.

@@ -192,11 +192,11 @@ func (s *Store) LinksForKeys(ctx context.Context, profileID string, foreignKeys 
 // (LinkErrRecordGone oder gelöscht) fehlen.
 func (s *Store) CommentLinks(ctx context.Context, profileID, after string, limit int) ([]Link, error) {
 	rows, err := s.db.Query(ctx, `SELECT `+linkCols+` FROM sync_links l
-		WHERE l.profile_id = $1::uuid AND l.ref_id IS NOT NULL AND l.last_error <> $2
+		WHERE l.profile_id = $1::uuid AND l.ref_id IS NOT NULL AND l.last_error <> $2 AND l.last_error <> $5
 		  AND ($3 = '' OR l.id > NULLIF($3, '')::uuid)
 		  AND (l.ref_type <> 'ticket' OR EXISTS (SELECT 1 FROM tickets x WHERE x.id = l.ref_id))
 		  AND (l.ref_type <> 'fault' OR EXISTS (SELECT 1 FROM faults x WHERE x.id = l.ref_id))
-		ORDER BY l.id LIMIT $4`, profileID, LinkErrRecordGone, after, limit)
+		ORDER BY l.id LIMIT $4`, profileID, LinkErrRecordGone, after, limit, LinkErrPurged)
 	if err != nil {
 		return nil, fmt.Errorf("abgleich: Verknüpfungen lesen: %w", err)
 	}
