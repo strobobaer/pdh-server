@@ -955,6 +955,7 @@ tr.lb-ghead .lb-sum{float:right;font-variant-numeric:tabular-nums}
 .mb-f{display:flex;flex-direction:column;gap:var(--sp-1)}
 .mb-f>span{font-size:var(--fs-sm);color:var(--muted)}
 .mb-hint{font-size:var(--fs-sm);color:var(--muted);margin:0}
+.mb-hint a{color:var(--accent);text-decoration:underline}
 .mb-chosen{display:flex;align-items:center;gap:var(--sp-2);font-weight:600}
 .mb-find{position:relative}
 .mb-hits{display:flex;flex-direction:column;gap:var(--sp-1)}

@@ -10,6 +10,13 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.197] – 2026-12-15
+
+### Geändert
+
+- Importe verwalten: Am Handy steht die Tabelle „Importierte Vorgänge je Profil“ untereinander, der Knopf „Importe löschen“ ist nicht mehr abgeschnitten.
+- Links in Hinweiszeilen (z. B. „Zurück zu den Inventuren“) sind als Link erkennbar.
+
 ## [0.82.196] – 2026-12-15
 
 ### Neu
