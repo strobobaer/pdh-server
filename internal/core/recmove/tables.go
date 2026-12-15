@@ -88,6 +88,8 @@ var polyRefs = []polyRef{
 	{"deletion_requests", "module", "record_id", otherMove, false, "zieht mit"},
 	{"sync_links", "ref_type", "ref_id", otherMove, true, "zieht mit, Typ = Zielart"},
 	{"record_change_queue", "module", "record_id", otherQueue, false, "ausstehende Hinweise der alten Kennung werden gelöscht"},
+	// Zeilen eines Zeitprotokolls: daran hängt, wer es sehen darf. Inhalt und PDF bleiben unverändert.
+	{"protocol_entries", "ref_type", "ref_id", otherMove, false, "zieht mit (Sicht auf das Zeitprotokoll)"},
 }
 
 // personLocked: Tabellen aus polyRefs mit Zeilen je Person, die nur unter der Sperre der Person

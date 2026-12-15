@@ -211,6 +211,17 @@ func TestConvertTicketToFaultMovesEverything(t *testing.T) {
 	_, err = pool.Exec(ctx, `INSERT INTO work_sessions (user_id, ref_type, ref_id, started_at, ended_at) VALUES ($2::uuid, 'ticket', $1::uuid, now() - interval '1 hour', now())`, tid, systemUser)
 	must(t, err)
 
+	// Buchung in einem Zeitprotokoll: die Sicht darauf hängt am Bezug, er muss mitziehen
+	var protoID string
+	must(t, pool.QueryRow(ctx, `INSERT INTO protocols (kind, number, template, data) VALUES ('time', $1, '{}', '{}') RETURNING id::text`,
+		"ZP-RM-"+s).Scan(&protoID))
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM protocols WHERE id = $1::uuid`, protoID)
+	})
+	_, err = pool.Exec(ctx, `INSERT INTO protocol_entries (protocol_id, entry_id, user_id, ref_type, ref_id) VALUES ($1::uuid, pdh_uuid_v7(), $2::uuid, 'ticket', $3::uuid)`,
+		protoID, systemUser, tid)
+	must(t, err)
+
 	// reserviertes Teil: Bestand 10, 2 reserviert → 8
 	part, node := stockPart(t, pool, 10)
 	var resID string
@@ -288,6 +299,7 @@ func TestConvertTicketToFaultMovesEverything(t *testing.T) {
 		{"Arbeitssitzung", `SELECT count(*) FROM work_sessions WHERE ref_type = 'fault' AND ref_id = $1::uuid`},
 		{"Verknüpfung", `SELECT count(*) FROM sync_links WHERE ref_type = 'fault' AND ref_id = $1::uuid`},
 		{"Chat", `SELECT count(*) FROM chat_message_links WHERE ref_type = 'fault' AND ref_id = $1::uuid`},
+		{"Zeitprotokoll", `SELECT count(*) FROM protocol_entries WHERE ref_type = 'fault' AND ref_id = $1::uuid`},
 	} {
 		if n := count(t, pool, c.sql, fid); n != 1 {
 			t.Errorf("%s: %d Zeilen am neuen Datensatz", c.name, n)
