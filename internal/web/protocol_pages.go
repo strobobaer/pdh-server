@@ -547,7 +547,7 @@ func (h *Handler) ProtocolBulk(w http.ResponseWriter, r *http.Request) {
 	msg := ""
 	if done > 0 {
 		text := map[string]string{"release": "Protokolle freigegeben", "send": "Protokolle verschickt", "print": "Protokolle gelesen"}[action]
-		msg = strconv.Itoa(done) + " " + tr(lang, text) + "."
+		msg = tr(lang, text) + ": " + strconv.Itoa(done)
 	}
 	h.protocolList(w, r, msg, strings.Join(problems, " · "))
 }
