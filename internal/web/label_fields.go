@@ -134,6 +134,7 @@ func defaultKindLayout(kind string, s labelSize) labelLayout {
 		l = assetColumnLayout(kind, s)
 	case kind == "asset" || kind == "it":
 		l = stackedLayout(s, assetStack)
+		addNameLogo(&l, s)
 	case kind == "kanban" && !stacked(s):
 		l = kanbanColumnLayout(s)
 	case kind == "kanban":
@@ -144,8 +145,12 @@ func defaultKindLayout(kind string, s labelSize) labelLayout {
 	l.fill(labelFieldsFor(kind), s, func(key string) labelElement {
 		return labelElement{Key: key, X: 1, Y: 1, W: math.Max(1, s.W-2), H: 2.5, Size: 6, Lines: 1}
 	})
-	// Anlage/IT/Kanban: passt die Nachbildung nicht auf die Größe, die Zeilen neu verteilen
-	if kind != "part" && !usableLayout(l) {
+	asset := kind == "asset" || kind == "it"
+	if kind == "part" { // eigene Größe: kleine Überschneidungen der Nachbildung beseitigen
+		trimOverlaps(&l)
+	}
+	// Passt die Nachbildung nicht auf die Größe (oder die Nummer nicht in ihr Feld), die Zeilen neu verteilen
+	if !usableLayout(l) || asset && s.Key == "" && numberCut(l) {
 		l = rowFitLayout(kind, s)
 		l.fill(labelFieldsFor(kind), s, func(key string) labelElement {
 			return labelElement{Key: key, X: 0, Y: 0, W: s.W, H: 2.5, Size: 6, Lines: 1}
@@ -158,7 +163,64 @@ func defaultKindLayout(kind string, s labelSize) labelLayout {
 			}
 		}
 	}
+	if asset && s.Key == "" { // eigene Größe: die Nummer kleiner setzen statt abschneiden
+		for i := range l.Elements {
+			if e := &l.Elements[i]; e.Key == "num" {
+				e.Size = math.Max(4, math.Min(e.Size, math.Floor(e.W/numberMMPerPt*10)/10))
+			}
+		}
+	}
 	return l
+}
+
+// numberMMPerPt: Breite einer 13-stelligen Nummer in Courier je Punkt Schriftgröße.
+const numberMMPerPt = 13 * 0.212
+
+// numberCut: Die Nummer passt auch in der kleinsten Schrift nicht in ihr Feld.
+func numberCut(l labelLayout) bool {
+	for _, e := range l.Elements {
+		if e.Key == "num" && e.Visible && e.W < 4*numberMMPerPt {
+			return true
+		}
+	}
+	return false
+}
+
+// logoNameW: ab dieser Breite der Namenszeile passen Name (12 mm) und Logo nebeneinander.
+const logoNameW = 24.5
+
+// addNameLogo setzt das Logo rechts in die Namenszeile, wenn sie breit genug ist.
+func addNameLogo(l *labelLayout, s labelSize) {
+	if s.Compact {
+		return
+	}
+	for i := range l.Elements {
+		if e := &l.Elements[i]; e.Key == "name" && e.W >= logoNameW {
+			logo := labelElement{Key: "logo", X: e.X + e.W - 12, Y: e.Y, W: 12, H: math.Min(3.6, e.H), Visible: true}
+			e.W -= 12.5
+			l.Elements = append(l.Elements, logo)
+			return
+		}
+	}
+}
+
+// trimOverlaps: überschneidet sich etwas, endet der Text vor dem Logo bzw. das obere Feld
+// vor dem unteren. Reicht das nicht, meldet usableLayout das.
+func trimOverlaps(l *labelLayout) {
+	for i := range l.Elements {
+		for j := range l.Elements {
+			a, b := &l.Elements[i], &l.Elements[j]
+			if i == j || !a.Visible || !b.Visible || a.Key == "qr" || a.Key == "logo" ||
+				a.X+a.W <= b.X+0.05 || b.X+b.W <= a.X+0.05 || a.Y+a.H <= b.Y+0.05 || b.Y+b.H <= a.Y+0.05 {
+				continue
+			}
+			if b.Key == "logo" {
+				a.W = math.Max(1, math.Floor((b.X-0.5-a.X)*10)/10)
+			} else if a.Y < b.Y {
+				a.H = math.Floor((b.Y-a.Y)*10+0.001) / 10
+			}
+		}
+	}
 }
 
 // usableLayout: keine sichtbaren Felder übereinander, keine zu schmalen oder zu flachen.
@@ -183,6 +245,9 @@ func usableLayout(l labelLayout) bool {
 func fitRows(kind string, s labelSize) ([]stackRow, []string) {
 	if kind == "kanban" {
 		return kanbanColumn, []string{"no", "name", "qty", "pn", "path", "supplier", "empty", "contract", "lead", "notes"}
+	}
+	if kind == "part" {
+		return partStack, []string{"loc", "name", "pn", "min", "mf", "path"}
 	}
 	rows := append([]stackRow(nil), assetStack...)
 	if kind == "it" { // IP wie in der Nachbildung ausgeblendet
@@ -226,7 +291,12 @@ func rowFitLayout(kind string, s labelSize) labelLayout {
 		}
 	}
 	el := []labelElement{qr}
-	if !s.Compact && w >= 16 && height-logoH >= nominal+float64(n-1)*gap {
+	// Logo in eigener Zeile: beim Kanban, sonst nur in schmalen Spalten (breite tragen es in der Namenszeile)
+	logoRoom := nominal // Kanban: nur, wenn die Zeilen nicht gestaucht werden müssen
+	if kind != "kanban" {
+		logoRoom = float64(n) * minH
+	}
+	if !s.Compact && w >= 16 && (kind == "kanban" || w < logoNameW) && height-logoH >= logoRoom+float64(n-1)*gap {
 		el = append(el, labelElement{Key: "logo", X: x + w - 12, Y: y, W: 12, H: 3.6, Visible: true})
 		y, height = y+logoH, height-logoH
 	}
@@ -255,15 +325,15 @@ func rowFitLayout(kind string, s labelSize) labelLayout {
 	// Schmale Spalte neben dem QR-Code: Name (und wenn möglich die Nummer) über die ganze Breite,
 	// der QR-Code rückt darunter neben die übrigen Zeilen.
 	var top []string
-	if qr.X == pad && qr.Y == pad && w < 12 {
-		for _, keys := range [][]string{{"no", "name", "numkey", "num"}, {"name"}} {
+	if qr.X == pad && qr.Y == pad && w < 16 {
+		for _, keys := range [][]string{{"no", "loc", "name", "numkey", "num"}, {"name", "num"}, {"name"}} {
 			used := 0.0
 			for _, r := range rows {
 				if take[r.key] && slices.Contains(keys, r.key) {
 					used += rowH(r) + gap
 				}
 			}
-			if used > 0 && used+qr.H <= height {
+			if used > 0 && used+math.Min(qr.H, 8) <= height { // der QR-Code darf dafür kleiner werden
 				top = keys
 				break
 			}
@@ -275,14 +345,19 @@ func rowFitLayout(kind string, s labelSize) labelLayout {
 		}
 	}
 	if top != nil {
-		el[0].Y = y
+		q := math.Min(qr.H, pad+height-y)
+		el[0].Y, el[0].W, el[0].H = y, q, q
 	}
 	for _, r := range rows {
 		if take[r.key] && !slices.Contains(top, r.key) {
 			place(r, x, w)
 		}
 	}
-	return labelLayout{Size: s.Key, Elements: el}
+	l := labelLayout{Size: s.Key, Elements: el}
+	if kind != "kanban" {
+		addNameLogo(&l, s)
+	}
+	return l
 }
 
 // stackRow: eine Zeile im Text-Bereich; h in mm, pt Schriftgröße.

@@ -318,3 +318,74 @@ func TestDefaultLayoutNameWidth(t *testing.T) {
 		}
 	}
 }
+
+// Eigene Größen: die Nummer passt auch in der kleinsten Schrift ganz (Courier: 0,212 mm je Zeichen und Punkt).
+func TestDefaultLayoutNumberFits(t *testing.T) {
+	for _, kind := range []string{"asset", "it"} {
+		for w := 20; w <= 210; w++ {
+			for h := 22; h <= 297; h++ {
+				s, _ := labelSizeFor("", float64(w), float64(h))
+				e, ok := elementByKey(defaultKindLayout(kind, s), "num")
+				if !ok || !e.Visible || 13*0.212*e.Size > e.W+0.1 {
+					t.Fatalf("%s %d×%d: Nummer %.1f pt in %.1f mm, sichtbar %v", kind, w, h, e.Size, e.W, e.Visible)
+				}
+			}
+		}
+	}
+}
+
+// Ein höheres Etikett verliert das Logo nicht wieder.
+func TestDefaultLayoutLogoStays(t *testing.T) {
+	for _, kind := range []string{"asset", "it"} {
+		for w := 34; w <= 210; w++ {
+			seen := false
+			for h := 34; h <= 297; h++ {
+				s, _ := labelSizeFor("", float64(w), float64(h))
+				e, ok := elementByKey(defaultKindLayout(kind, s), "logo")
+				visible := ok && e.Visible
+				if seen && !visible {
+					t.Fatalf("%s %d×%d: Logo verschwindet", kind, w, h)
+				}
+				seen = seen || visible
+			}
+			if w >= 50 && !seen {
+				t.Fatalf("%s Breite %d: nie ein Logo", kind, w)
+			}
+		}
+	}
+}
+
+// Das Lagerplatz-Etikett überlappt auch bei eigenen Größen nicht.
+func TestCustomPartLayoutNeverOverlaps(t *testing.T) {
+	sizes := [][2]int{{20, 10}, {40, 20}, {80, 40}}
+	for w := 20; w <= 210; w++ {
+		for h := 10; h <= 297; h++ {
+			sizes = append(sizes, [2]int{w, h})
+		}
+	}
+	for _, wh := range sizes {
+		s, ok := labelSizeFor("", float64(wh[0]), float64(wh[1]))
+		if !ok {
+			t.Fatalf("Größe %v ungültig", wh)
+		}
+		l := defaultKindLayout("part", s)
+		for i, a := range l.Elements {
+			if !a.Visible {
+				continue
+			}
+			if a.X < 0 || a.Y < 0 || a.X+a.W > s.W+0.05 || a.Y+a.H > s.H+0.05 {
+				t.Fatalf("%v %s außerhalb", wh, a.Key)
+			}
+			for _, b := range l.Elements[i+1:] {
+				if b.Visible && a.X+a.W > b.X+0.05 && b.X+b.W > a.X+0.05 && a.Y+a.H > b.Y+0.05 && b.Y+b.H > a.Y+0.05 {
+					t.Fatalf("%v: %s überlappt %s", wh, a.Key, b.Key)
+				}
+			}
+		}
+		for _, key := range []string{"qr", "loc"} {
+			if e, ok := elementByKey(l, key); !ok || !e.Visible {
+				t.Fatalf("%v: %s fehlt", wh, key)
+			}
+		}
+	}
+}
