@@ -322,7 +322,7 @@
     var fillList = function (tile, kind, items, total) {
       var ul = el('ul', 't-list');
       items.forEach(function (it) {
-        var li = el('li');
+        var li = el('li', it.done ? 'is-done' : null);
         li.setAttribute('data-kind', kind);
         li.setAttribute('data-id', it.id);
         li.appendChild(el('span', 'ti-title', it.title));
@@ -332,7 +332,8 @@
       });
       if (items.length) tile.appendChild(ul);
       else tile.appendChild(el('div', 't-empty', kind === 'fault' ? T('Keine offenen Störungen') : T('Keine offenen Tickets')));
-      var rest = Math.max(0, total - items.length);
+      // gerade Gelöstes steht in der Liste, zählt aber nicht zu „total“
+      var rest = Math.max(0, total - items.filter(function (it) { return !it.done; }).length);
       if (rest) tile.appendChild(el('div', 't-more', T('… und %d weitere').replace('%d', rest)));
     };
     var tileFor = function (kind, items, total) {

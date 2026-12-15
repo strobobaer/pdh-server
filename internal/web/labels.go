@@ -137,7 +137,42 @@ func (it labelItem) PathText() string { return it.pathText() }
 
 func (it labelItem) PathStyle(labelW, labelH float64) template.CSS {
 	w := labelW - (labelH - 3) - 5 // Breite neben dem QR-Code
-	return template.CSS(fmt.Sprintf("font-size:%.1fpt", fitPt(it.pathText(), w, 5.5)))
+	t := it.pathText()
+	if n := len([]rune(t)); float64(n)*0.19*4 > w { // selbst klein zu lang: zwei Zeilen
+		return template.CSS(fmt.Sprintf("font-size:%.1fpt;white-space:normal;overflow-wrap:anywhere;line-height:1.05", math.Min(4.5, fitPt(t, 2*w, 5.5))))
+	}
+	return template.CSS(fmt.Sprintf("font-size:%.1fpt", fitPt(t, w, 5.5)))
+}
+
+// HasPath: Lagerpfad nur an Ersatzteil-Etiketten und nur, wenn er mehr sagt als der Lagerplatz.
+func (it labelItem) HasPath() bool {
+	return !it.Asset && it.Location != "" && it.Location != it.LocationLeaf
+}
+
+// pathLines bricht den Lagerpfad in Zeilen, die passen – möglichst nach „-“ oder Leerzeichen.
+// Es geht kein Zeichen verloren.
+func pathLines(t string, fits func(string) bool) []string {
+	var lines []string
+	r := []rune(t)
+	for len(r) > 1 && !fits(string(r)) {
+		cut, hard := 0, 1
+		for i := len(r) - 1; i > 0; i-- {
+			if !fits(string(r[:i])) {
+				continue
+			}
+			hard = max(hard, i)
+			if r[i-1] == '-' || r[i-1] == ' ' {
+				cut = i
+				break
+			}
+		}
+		if cut == 0 {
+			cut = hard // keine Trennstelle: hart umbrechen
+		}
+		lines = append(lines, string(r[:cut]))
+		r = r[cut:]
+	}
+	return append(lines, string(r))
 }
 
 // fitPt: Schriftgröße (pt), bei der t etwa in w mm passt – höchstens size, mindestens 3,5 pt.

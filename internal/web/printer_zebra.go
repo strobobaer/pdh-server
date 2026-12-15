@@ -106,8 +106,35 @@ func zplPartLabel(it labelItem, z zebraSettings, showCat bool, copies int) strin
 	fmt.Fprintf(&b, "^FO%d,%d^A0N,%d,%d^FB%d,1,0,L^FD%s^FS", x, y, big, big, tw, zplText(loc))
 	y += big + m/2
 	fmt.Fprintf(&b, "^FO%d,%d^GB%d,%d,%d^FS", x, y, tw, 2, 2)
-	y += m
 	by := h - m - mid
+	if it.HasPath() {
+		// Lagerpfad direkt unter der Linie, lange Pfade kleiner bzw. in zwei Zeilen
+		y += m / 2
+		path := it.pathText()
+		n := len([]rune(path))
+		per := func(f int) int { return int(float64(tw) / (0.55 * float64(f))) }
+		f := small
+		for f > small*3/4 && n > per(f) {
+			f--
+		}
+		lines := []string{path}
+		if n > per(f) {
+			for {
+				lines = pathLines(path, func(s string) bool { return len([]rune(s)) <= per(f) })
+				if f <= 10 || len(lines) <= 2 {
+					break
+				}
+				f--
+			}
+		}
+		for _, ln := range lines {
+			fmt.Fprintf(&b, "^FO%d,%d^A0N,%d,%d^FB%d,1,0,L^FD%s^FS", x, y, f, f, tw, zplText(ln))
+			y += f + 2
+		}
+		y += m / 4
+	} else {
+		y += m
+	}
 	if it.Asset {
 		fmt.Fprintf(&b, "^FO%d,%d^A0N,%d,%d^FB%d,2,0,L^FD%s^FS", x, y, mid, mid, tw, zplText(it.Name))
 		y += 2*mid + m/2

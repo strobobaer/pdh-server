@@ -59,6 +59,27 @@ func Line(now time.Time, name, text string) string {
 	return now.Format("02.01.2006 15:04") + " " + name + ": " + Normalize(text)
 }
 
+// Entries zerlegt eine Lösung in ihre Einträge. Getrennt wird nur vor einem Absatz mit Kopf:
+// Was davor steht, auch mit Leerzeilen, ist der erste Eintrag. Leerer Text: keine Einträge.
+func Entries(s string) []string {
+	s = strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n"))
+	if s == "" {
+		return nil
+	}
+	var out []string
+	for _, b := range strings.Split(s, Sep) {
+		if len(out) == 0 || head.MatchString(strings.TrimSpace(b)) {
+			out = append(out, strings.TrimSpace(b))
+		} else {
+			out[len(out)-1] += Sep + b
+		}
+	}
+	return out
+}
+
+// Body ist der Text eines Eintrags ohne Kopf.
+func Body(entry string) string { return strings.TrimSpace(head.ReplaceAllString(entry, "")) }
+
 // lastBody: Text des letzten Eintrags ohne Kopf.
 func lastBody(existing string) (whole, body string) {
 	blocks := strings.Split(strings.ReplaceAll(existing, "\r\n", "\n"), Sep)
