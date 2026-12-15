@@ -15,6 +15,7 @@ im Kapitel „Versionen & Updates“ an.
 ### Neu
 
 - Auf der Startseite zeigt das Widget „Offene Vorgänge“ (bisher „Tabelle offener Vorgänge“) die Vorgänge wahlweise als Tabelle, als Kacheln wie am Leitstand oder als Board nach Status; die Wahl wird je Person gemerkt, die Filter gelten in allen drei Ansichten.
+- Im Widget „Offene Vorgänge“ blendet der Schalter „Erledigte“ die erledigten, noch nicht archivierten Vorgänge der letzten 14 Tage in allen drei Ansichten ein oder aus (Vorgabe aus, je Person gemerkt); neu angekommene Störungen (Status „Erkannt“) sind in Tabelle, Kacheln und Board rot hinterlegt und tragen zusätzlich das Schild „Neu“.
 
 ## [0.82.185] – 2026-12-15
 

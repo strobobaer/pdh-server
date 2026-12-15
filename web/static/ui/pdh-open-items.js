@@ -11,6 +11,21 @@
     ['in_progress', 'In Arbeit', 'ti-player-play'],
     ['pending', 'Wartet', 'ti-hourglass']
   ];
+  var DONE_COLUMN = ['done', 'Erledigt', 'ti-circle-check'];
+
+  // Liste des Widgets: ohne Wartungen vor dem Vorlauf; Erledigte nur mit dem Schalter und nur,
+  // solange sie nicht archiviert sind (wie die Liste im Arbeitsbereich).
+  function base(items, showDone) {
+    return items.filter(function (t) {
+      return !t.upcoming && (!t.done || (showDone && !t.archived));
+    });
+  }
+  // Neu angekommen = Störung im Status „Erkannt“ (wie „davon neu gemeldet“ im Widget Aktive Störungen)
+  function isNew(t) { return t.refType === 'fault' && t.st === 'detected' && !t.done; }
+  function badge() {
+    var b = el('span', 'dv-new', T('Neu'));
+    return b;
+  }
 
   function el(tag, cls, text, icon) {
     var e = document.createElement(tag);
@@ -25,21 +40,23 @@
     if (text) e.appendChild(document.createTextNode(text));
     return e;
   }
-  function statusKey(t) { return t.st || (t.running ? 'in_progress' : 'open'); }
+  function statusKey(t) { return t.done ? 'done' : t.st || (t.running ? 'in_progress' : 'open'); }
   function column(t) {
     var k = statusKey(t);
+    if (k === 'done') return 'done';
     return COLUMNS.some(function (c) { return c[0] === k; }) ? k : 'open';
   }
-  function statusText(t) { return T(t.stl || (t.running ? 'In Arbeit' : 'Offen')); }
+  function statusText(t) { return T(t.stl || (t.done ? 'Erledigt' : t.running ? 'In Arbeit' : 'Offen')); }
   function date(t) { return t.end.split('-').reverse().join('.'); }
   function kind(t) { return T(DV_LABEL[t.refType] || t.refType); }
 
   function tile(t) {
     var over = dvOverdue(t);
-    var box = el('div', 'entry-tile ' + t.refType + (over ? ' is-overdue' : ''));
+    var box = el('div', 'entry-tile ' + t.refType + (over ? ' is-overdue' : '') + (isNew(t) ? ' is-new' : '') + (t.done ? ' is-done' : ''));
     box.setAttribute('role', 'button');
     box.style.setProperty('--tile-c', t.color);
     var top = el('span', 'et-top');
+    if (isNew(t)) top.appendChild(badge());
     top.appendChild(el('span', 'kind', kind(t)));
     if (t.prio) top.appendChild(el('span', 'et-prio', T(t.prio), 'ti-flag'));
     top.appendChild(el('span', 'et-due' + (over ? ' overdue' : ''),
@@ -64,10 +81,11 @@
 
   function card(t) {
     var over = dvOverdue(t);
-    var box = el('div', 'kvp-card wa-card' + (over ? ' overdue' : ''));
+    var box = el('div', 'kvp-card wa-card' + (over ? ' overdue' : '') + (isNew(t) ? ' is-new' : '') + (t.done ? ' is-done' : ''));
     box.setAttribute('role', 'button');
     box.style.setProperty('--tile-c', t.color);
     var head = el('div', 'rec-sub');
+    if (isNew(t)) { head.appendChild(badge()); head.appendChild(document.createTextNode(' ')); }
     var k = el('span', 'dv-kind');
     k.appendChild(document.createElement('i'));
     k.appendChild(document.createTextNode(kind(t)));
@@ -97,7 +115,9 @@
 
   function fillBoard(target, items) {
     if (!items.length) return;
-    COLUMNS.forEach(function (c) {
+    var wrap = document.getElementById('dash-open');
+    var cols = wrap && wrap.dataset && wrap.dataset.done === '1' ? COLUMNS.concat([DONE_COLUMN]) : COLUMNS;
+    cols.forEach(function (c) {
       var list = items.filter(function (t) { return column(t) === c[0]; });
       // „Analysiert“ gibt es nur bei Störungen – ohne Inhalt keine Spalte
       if (!list.length && c[0] === 'analyzing') return;
@@ -145,13 +165,13 @@
   // Speichern nacheinander: sonst kann bei schnellem Umschalten die ältere Wahl zuletzt ankommen
   var saving = Promise.resolve();
   var saves = 0; // macht jeden Aufruf einmalig: gleicher Inhalt binnen 0,8 s gilt sonst als Doppelklick und entfällt
-  function save(view) {
+  function save(params) {
     saving = saving.then(function () {
       return fetch('/dashboard/view', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: 'view=' + encodeURIComponent(view) + '&n=' + (++saves)
+        body: params + '&n=' + (++saves)
       });
     }).then(function (r) {
       if (!r.ok) console.warn('Ansicht nicht gemerkt: HTTP ' + r.status);
@@ -169,8 +189,21 @@
       x.setAttribute('aria-pressed', x.dataset.dvView === view ? 'true' : 'false');
     });
     window.renderDashTable();
-    save(view);
+    save('view=' + encodeURIComponent(view));
   });
 
-  window.pdhOpenItems = { render: render };
+  // Schalter „Erledigte“: zeigt auch die erledigten, nicht archivierten Vorgänge in allen Ansichten
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-dv-done]');
+    if (!b) return;
+    var wrap = document.getElementById('dash-open');
+    if (!wrap) return;
+    var on = wrap.dataset.done !== '1';
+    wrap.dataset.done = on ? '1' : '0';
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    window.renderDashTable();
+    save('done=' + (on ? '1' : '0'));
+  });
+
+  window.pdhOpenItems = { render: render, base: base, isNew: isNew, badge: badge };
 })();

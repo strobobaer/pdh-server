@@ -60,7 +60,7 @@ var dashGanttItems = [
    running: {{if .IsRunning}}true{{else}}false{{end}}, unassigned: {{if .IsUnassigned}}true{{else}}false{{end}},
    upcoming: {{if .IsUpcoming}}true{{else}}false{{end}},
    color:'{{.Color}}', url:'{{.DetailURL}}', dueEndpoint:'{{.DueDateEndpoint}}',
-   prio:'{{.Priority}}', creator:'{{.Creator}}', assignee:'{{.Assignee}}', st:'{{.StatusKey}}', stl:'{{.StatusText}}'},
+   prio:'{{.Priority}}', creator:'{{.Creator}}', assignee:'{{.Assignee}}', st:'{{.StatusKey}}', stl:'{{.StatusText}}', archived: {{if .Archived}}true{{else}}false{{end}}},
 {{end}}
 ];
 
@@ -185,8 +185,11 @@ function renderDashTable(){
   var body = document.getElementById('dash-table-body');
   if(!body || !dvTableMatch) return;
   // offen = wie „Alle offenen“: ohne Erledigtes und ohne Wartungen vor dem Vorlauf (stehen im Zeitstrahl)
-  var open = dashGanttItems.filter(function(t){ return !t.done && !t.upcoming; });
+  // Erledigte (nicht archivierte, letzte 14 Tage) nur mit dem Schalter „Erledigte“ (je Person gemerkt)
+  var wrap = document.getElementById('dash-open');
+  var open = window.pdhOpenItems ? pdhOpenItems.base(dashGanttItems, !!wrap && wrap.dataset.done === '1') : dashGanttItems.filter(function(t){ return !t.done && !t.upcoming; });
   var items = open.filter(dvTableMatch).sort(function(a, b){
+    if(!!a.done !== !!b.done) return a.done ? 1 : -1;
     if(a.provisional !== b.provisional) return a.provisional ? 1 : -1;
     return a.end < b.end ? -1 : a.end > b.end ? 1 : 0;
   });
@@ -201,7 +204,11 @@ function renderDashTable(){
     td(DV_LABEL[t.refType] || t.refType);
     td(t.name);
     td(t.provisional ? '—' : t.end.split('-').reverse().join('.'), dvOverdue(t) ? 'dv-over' : '');
-    td((t.running ? 'In Arbeit' : 'Offen') + (t.unassigned ? ' · ohne Zuständigen' : ''));
+    var stat = document.createElement('td');
+    if(window.pdhOpenItems && pdhOpenItems.isNew(t)){ tr.className += ' is-new'; stat.appendChild(pdhOpenItems.badge()); }
+    stat.appendChild(document.createTextNode((t.done ? (t.stl || 'Erledigt') : (t.running ? 'In Arbeit' : 'Offen')) + (t.unassigned && !t.done ? ' · ohne Zuständigen' : '')));
+    tr.appendChild(stat);
+    if(t.done) tr.className += ' is-done';
     // einheitlich aufklappbar (base.gohtml, data-rx): Ansehen / Bearbeiten / Fertigstellen
     tr.setAttribute('data-rx', '');
     dvRowData(tr, t);
