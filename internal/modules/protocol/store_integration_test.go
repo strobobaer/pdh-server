@@ -160,9 +160,6 @@ func TestReleasedProtocolFrozen(t *testing.T) {
 	if _, to, err := s.StartSend(ctx, p.ID, "", "Regel", "trigger", []string{"C@D.de"}); err != nil || len(to) != 0 {
 		t.Errorf("Trigger nach unterbrochenem Versand: %v %v", to, err)
 	}
-	if _, err := s.DB.Exec(ctx, `UPDATE protocol_sends SET state = 'sending' WHERE protocol_id = $1::uuid AND state = 'unclear'`, p.ID); err != nil {
-		t.Fatal(err)
-	}
 	if _, _, err := s.StartSend(ctx, p.ID, "", "Vera", "manual", []string{"c@d.de"}); !errors.Is(err, ErrSendBroken) {
 		t.Errorf("unterbrochener Versand: %v", err)
 	}
