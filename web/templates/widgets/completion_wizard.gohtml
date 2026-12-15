@@ -176,6 +176,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
             <div><label class="form-label">{{t "Dauer (Minuten)"}}</label><input class="form-input" id="cw-min" type="number" min="0" max="1440" step="5" value="0"></div>
           </div>
           <div class="cw-chips" id="cw-quick"><button type="button" data-min="15">15 min</button><button type="button" data-min="30">30 min</button><button type="button" data-min="45">45 min</button><button type="button" data-min="60">1 h</button><button type="button" data-min="90">1½ h</button><button type="button" data-min="120">2 h</button><button type="button" data-min="180">3 h</button><button type="button" data-min="240">4 h</button><button type="button" data-min="480">8 h</button></div>
+          <div class="cw-info" id="cw-avail" role="status" aria-live="polite" style="display:none"></div>
         </div>
       </div>
       <!-- 3 Team -->
@@ -328,7 +329,8 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
       $('cw-time-inputs').style.display = 'none';
     } else { $('cw-running').style.display = 'none'; $('cw-time-inputs').style.display = ''; }
     // Wartung: geplante Dauer vorschlagen, wenn noch keine Zeit erfasst ist
-    if(!i.running_since && !i.booked_min && i.default_min > 0) $('cw-min').value = String(i.default_min);
+    if(!i.running_since && !i.booked_min && i.default_min > 0){ $('cw-min').value = String(i.default_min); retroStart(); }
+    $('cw-avail').style.display = 'none'; S.availBusy = ''; availNow();
     if(i.checklist && i.checklist.length && !isMove()){
       const items = i.checklist.map(c => Object.assign({}, c, {confirmed: c.value, saved: ckKey(c)}));
       let idx = items.findIndex(c => c.required && !ckFilled(c));
@@ -382,6 +384,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
       const min = +$('cw-min').value || 0;
       if(min < 0 || min > 1440) return {{t "Die Dauer muss zwischen 0 und 1440 Minuten liegen."}};
       if(!i.running_since && min === 0 && i.booked_min === 0 && !(i.record_booked_min > 0)) return {{t "Bitte die Arbeitszeit angeben."}};
+      if(!i.running_since && min > 0 && S.availBusy) return S.availBusy + ' ' + {{t "Bitte Beginn oder Dauer ändern."}};
     }
     if(step === 2){
       const min = +$('cw-min').value || 0;
@@ -425,8 +428,50 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
   };
 
   // ── Zeit ──
-  $('cw-quick').addEventListener('click', e => { const b = e.target.closest('[data-min]'); if(!b) return; $('cw-min').value = b.dataset.min; syncQuick(); });
-  $('cw-min').addEventListener('input', syncQuick);
+  // Beginn rückwirkend: Wer die Dauer wählt, hat gerade aufgehört – der Beginn liegt so weit vor jetzt.
+  // Wer den Beginn selbst ändert, behält ihn (S.startTouched).
+  const pad2 = n => String(n).padStart(2, '0');
+  const isoLocal = d => d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + 'T' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  function retroStart(){
+    if(!S || S.startTouched || S.info && S.info.running_since) return;
+    const min = +$('cw-min').value || 0;
+    if(min > 0) $('cw-start').value = isoLocal(new Date(Date.now() - min * 60000));
+  }
+  // Verfügbarkeit: gleich bei der Eingabe gegen die eigenen Zeiten des Tages prüfen (GET /time/day, dieselbe
+  // Regel wie der Server beim Buchen). Offene, laufende Zeiten zählen nicht (sie endet der Server selbst).
+  let availSeq = 0, availTimer = 0;
+  function availNow(){ clearTimeout(availTimer); availTimer = setTimeout(availCheck, 250); }
+  async function availCheck(){
+    const box = $('cw-avail'), cur = S, my = ++availSeq;
+    if(!cur || !cur.info || cur.info.running_since){ box.style.display = 'none'; if(cur) cur.availBusy = ''; return; }
+    const min = +$('cw-min').value || 0, v = $('cw-start').value;
+    if(!min || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v)){ box.style.display = 'none'; cur.availBusy = ''; return; }
+    const day = v.slice(0, 10), sm = +v.slice(11, 13) * 60 + +v.slice(14, 16), em = sm + min;
+    if(em > 1440){ box.style.display = 'none'; cur.availBusy = ''; return; } // über Mitternacht: der Server prüft beim Speichern
+    let j;
+    try{
+      const r = await fetch('/time/day?d=' + encodeURIComponent(day), {credentials: 'same-origin', pdhQuiet: true});
+      if(!r.ok) throw new Error('x');
+      j = await r.json();
+    }catch(e){ if(my === availSeq){ box.style.display = 'none'; cur.availBusy = ''; } return; }
+    if(my !== availSeq || S !== cur) return;
+    if(j.dst){ box.style.display = 'none'; cur.availBusy = ''; return; } // Zeitumstellung: der Server prüft beim Speichern
+    const hit = (j.entries || []).find(en => !en.running && en.from_min < em && en.to_min > sm);
+    box.style.display = '';
+    if(hit){
+      const free = (j.free || []).filter(g => g.min >= min).map(g => g.from + '–' + g.to);
+      cur.availBusy = F({{t "Belegt: Überschneidung mit %s–%s (%s)."}}, hit.from, hit.to, hit.title || '');
+      box.style.color = 'var(--err)';
+      box.innerHTML = '<i class="ti ti-alert-triangle"></i> ' + esc(cur.availBusy) + (free.length ? ' ' + esc(F({{t "Freie Zeiten an diesem Tag: %s"}}, free.join(', '))) : '');
+    }else{
+      cur.availBusy = '';
+      box.style.color = 'var(--ok)';
+      box.innerHTML = '<i class="ti ti-circle-check"></i> ' + esc({{t "Frei: Die Zeit ist noch nicht belegt."}});
+    }
+  }
+  $('cw-start').addEventListener('input', () => { if(S) S.startTouched = true; availNow(); });
+  $('cw-quick').addEventListener('click', e => { const b = e.target.closest('[data-min]'); if(!b) return; $('cw-min').value = b.dataset.min; syncQuick(); retroStart(); availNow(); });
+  $('cw-min').addEventListener('input', () => { syncQuick(); retroStart(); availNow(); });
   function syncQuick(){ document.querySelectorAll('#cw-quick button').forEach(b => b.classList.toggle('on', b.dataset.min === $('cw-min').value)); }
 
   // ── Wer war dabei? ──
