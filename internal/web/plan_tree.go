@@ -23,6 +23,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -478,8 +479,8 @@ func (h *Handler) attNarrow(ctx context.Context, people []attPerson, person, dep
 }
 
 // attachAttendanceTree: Baum der Seite /attendance. people sind alle Personen, deren Zeiten die
-// Anfrage sehen darf (attPeople), rows deren Tage im Zeitraum.
-func (h *Handler) attachAttendanceTree(r *http.Request, b *BaseData, people []attPerson, rows []attRow) {
+// Anfrage sehen darf (attPeople); die Blätter sind ihre Tage im Zeitraum (attTreeRows).
+func (h *Handler) attachAttendanceTree(r *http.Request, b *BaseData, people []attPerson, from, to time.Time) {
 	if h.db == nil || !planTreeWanted(r, b) || len(people) == 0 {
 		return
 	}
@@ -488,6 +489,11 @@ func (h *Handler) attachAttendanceTree(r *http.Request, b *BaseData, people []at
 	dir, err := h.planDirectoryLoad(ctx)
 	if err != nil {
 		componentLog("anwesenheit").Error().Err(err).Msg("personenbaum: personen")
+		return
+	}
+	rows, err := h.attTreeRows(ctx, people, from, to)
+	if err != nil {
+		componentLog("anwesenheit").Error().Err(err).Msg("personenbaum: tage")
 		return
 	}
 	visible := map[string]bool{}

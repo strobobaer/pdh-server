@@ -7,12 +7,20 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"regexp"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"pdh/internal/core/users"
 	"pdh/internal/modules/timetracking"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // planText: alle Knoten- und Blatt-Kennungen und Namen des Baums.
@@ -162,9 +170,7 @@ func TestPlanTreeAttendanceSightIntegration(t *testing.T) {
 	people, err := e.h.attPeople(e.req("GET", "/attendance", viewer, nil))
 	e.must(err)
 	tb := e.planBase(viewer, "/attendance", true)
-	rows, err := e.h.attLoad(e.req("GET", "/attendance", viewer, nil), people, listToday(), listToday())
-	e.must(err)
-	e.h.attachAttendanceTree(e.req("GET", "/attendance", viewer, nil), tb, people, rows)
+	e.h.attachAttendanceTree(e.req("GET", "/attendance", viewer, nil), tb, people, listToday(), listToday())
 	got := planText(tb.PlanTree)
 	if !strings.Contains(got, a) || strings.Contains(got, b) || strings.Contains(got, e.dB) {
 		t.Errorf("Baum der Anwesenheit: %s", got)
@@ -254,5 +260,137 @@ func TestPlanTreeSelectionNamesIntegration(t *testing.T) {
 	w := e.serve("/time", e.h.TimeTracking, e.req("GET", "/time?personenabteilung="+e.dB, own, nil))
 	if strings.Contains(w.Body.String(), "plan-selection\">"+nameB) || strings.Contains(w.Body.String(), ": "+nameB) {
 		t.Error("/time nennt die fremde Abteilung im Hinweis")
+	}
+}
+
+// attSQLTrace: merkt sich, für wie viele Personen die volle Anwesenheitsauswertung lädt
+// (nur sie liest die Herkunft der Buchungen mit).
+type attSQLTrace struct {
+	mu   sync.Mutex
+	full []int
+}
+
+func (q *attSQLTrace) TraceQueryStart(ctx context.Context, _ *pgx.Conn, d pgx.TraceQueryStartData) context.Context {
+	if strings.Contains(d.SQL, "FROM attendance_events") && strings.Contains(d.SQL, "origin_via") && len(d.Args) > 0 {
+		if ids, ok := d.Args[0].([]string); ok {
+			q.mu.Lock()
+			q.full = append(q.full, len(ids))
+			q.mu.Unlock()
+		}
+	}
+	return ctx
+}
+
+func (q *attSQLTrace) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+// Bei einer Einzelauswahl lädt die Seite nur diese Person voll; der Baum links zeigt trotzdem
+// die Tage aller sichtbaren Personen.
+func TestPlanTreeAttendanceSlimLoadIntegration(t *testing.T) {
+	e := planTreeEnv(t)
+	viewer := e.person("psview", "attendance.view@"+e.dA)
+	a := e.person("psone")
+	b := e.person("pstwo")
+	e.exec(`UPDATE users SET department_id = $1::uuid WHERE id = ANY($2::uuid[])`, e.dA, []string{a, b})
+	e.exec(`UPDATE users SET ui_frame = 'new' WHERE id = $1::uuid`, viewer)
+	e.warm()
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM attendance_events WHERE user_id = ANY($1::uuid[])`, []string{a, b})
+	})
+	for _, u := range []string{a, b} {
+		e.exec(`INSERT INTO attendance_events (user_id, kind, at, origin_via) VALUES ($1::uuid, 'kommen', NOW() - interval '1 minute', 'pdh')`, u)
+	}
+	cfg := e.pool.Config()
+	trace := &attSQLTrace{}
+	cfg.ConnConfig.Tracer = trace
+	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
+	e.must(err)
+	t.Cleanup(pool.Close)
+	r := e.req("GET", "/attendance?person="+a, viewer, nil)
+	old := e.h.db
+	e.h.db = pool
+	defer func() { e.h.db = old }()
+	w := e.serve("/attendance", e.h.AttendancePage, r)
+	if w.Code != http.StatusOK {
+		t.Fatalf("HTTP %d %s", w.Code, w.Body.String())
+	}
+	if len(trace.full) != 1 || trace.full[0] != 1 {
+		t.Errorf("volle Auswertung für %v Personen, erwartet einmal 1", trace.full)
+	}
+	if n := strings.Count(w.Body.String(), `class="at-day"`); n != 1 {
+		t.Errorf("Liste: %d Tageszeilen", n)
+	}
+	// der Baum hat weiter die Tage beider Personen (Blatt-Verweise auf die Tageszeile)
+	for _, u := range []string{a, b} {
+		// genau der Verweis des Tagesblatts dieser Person (die Zeilen der Liste tragen nur id="tag-…")
+		if !regexp.MustCompile(`#tag-\d{4}-\d{2}-\d{2}-` + u).MatchString(w.Body.String()) {
+			t.Errorf("Baum ohne Tag der Person %s", u)
+		}
+	}
+}
+
+// Die schlanke Abfrage des Baums liefert dieselben Tage und Werte wie die volle Auswertung.
+func TestPlanTreeAttendanceTreeRowsIntegration(t *testing.T) {
+	e := planTreeEnv(t)
+	viewer := e.person("prview", "attendance.view@"+e.dA)
+	a := e.person("prone")
+	b := e.person("prtwo")
+	e.exec(`UPDATE users SET department_id = $1::uuid WHERE id = ANY($2::uuid[])`, e.dA, []string{a, b})
+	e.warm()
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM attendance_events WHERE user_id = ANY($1::uuid[])`, []string{a, b})
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM work_sessions WHERE user_id = ANY($1::uuid[])`, []string{a, b})
+	})
+	day := listToday().AddDate(0, 0, -3)
+	at := func(d, h, m int) time.Time {
+		return day.AddDate(0, 0, d).Add(time.Duration(h)*time.Hour + time.Duration(m)*time.Minute)
+	}
+	event := func(uid, kind string, when time.Time) {
+		e.exec(`INSERT INTO attendance_events (user_id, kind, at, origin_via) VALUES ($1::uuid, $2, $3, 'pdh')`, uid, kind, when)
+	}
+	work := func(uid string, start time.Time, end any, forgotten bool) {
+		e.exec(`INSERT INTO work_sessions (user_id, ref_type, ref_id, title, started_at, ended_at, origin_via, forgotten)
+			VALUES ($1::uuid, 'other', gen_random_uuid(), 'PRARBEIT', $2, $3, 'pdh', $4)`, uid, start, end, forgotten)
+	}
+	event(a, "kommen", at(0, 7, 0)) // mit Pause
+	event(a, "pause_beginn", at(0, 12, 0))
+	event(a, "pause_ende", at(0, 12, 30))
+	event(a, "gehen", at(0, 15, 0))
+	event(a, "kommen", at(1, 22, 0)) // über Mitternacht
+	event(a, "gehen", at(2, 6, 0))
+	event(b, "kommen", at(0, 8, 0)) // ohne Gehen
+	work(a, at(0, 8, 0), at(0, 9, 30), false)
+	work(a, at(0, 10, 0), at(0, 10, 0).Add(20*time.Second), false) // zählt als 1 Minute
+	work(b, at(1, 9, 0), at(1, 10, 0), true)                       // vergessen: zählt nicht
+	work(b, at(2, 9, 0), nil, false)                               // läuft
+
+	r := e.req("GET", "/attendance", viewer, nil)
+	all, err := e.h.attPeople(r)
+	e.must(err)
+	var people []attPerson
+	for _, p := range all {
+		if p.ID == a || p.ID == b {
+			people = append(people, p)
+		}
+	}
+	if len(people) != 2 {
+		t.Fatalf("Personen: %+v", people)
+	}
+	key := func(rows []attRow) []string {
+		var out []string
+		for _, x := range rows {
+			out = append(out, fmt.Sprintf("%s|%s|%s|%s-%s|%d|%v|%v", x.PersonID, x.DayKey, x.Day, x.Kommen, x.Gehen, x.WorkMin, x.Open, x.Forgotten))
+		}
+		slices.Sort(out)
+		return out
+	}
+	full, err := e.h.attLoad(r, people, day, listToday())
+	e.must(err)
+	slim, err := e.h.attTreeRows(context.Background(), people, day, listToday())
+	e.must(err)
+	if len(full) < 4 {
+		t.Fatalf("zu wenige Tage: %v", key(full))
+	}
+	if !slices.Equal(key(full), key(slim)) {
+		t.Errorf("Tage weichen ab:\nvoll     %v\nschlank  %v", key(full), key(slim))
 	}
 }

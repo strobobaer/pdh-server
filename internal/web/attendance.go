@@ -318,22 +318,7 @@ func (h *Handler) attLoad(r *http.Request, people []attPerson, from, to time.Tim
 	if err := rs.Err(); err != nil {
 		return nil, err
 	}
-	for pid, evs := range per {
-		for _, b := range attBlocks(evs) {
-			if b.Start.Before(from) || !b.Start.Before(end) {
-				continue
-			}
-			row := get(pid, b.Start)
-			row.Kommen = b.Start.In(workLocation).Format("15:04")
-			row.PauseMin += b.PauseMin
-			if b.Open {
-				row.Open = true
-				continue
-			}
-			row.Gehen = b.End.In(workLocation).Format("15:04")
-			row.PresentMin += b.Net()
-		}
-	}
+	attApplyBlocks(per, from, end, get)
 	// Arbeit
 	ws, err := h.db.Query(ctx, `SELECT id::text, user_id::text, ref_type, title, COALESCE(infrastructure_id::text, ''), started_at, ended_at, origin_via, forgotten
 		FROM work_sessions WHERE user_id = ANY($1::uuid[]) AND started_at >= $2 AND started_at < $3 ORDER BY started_at, id`, ids, from, end)
@@ -429,6 +414,98 @@ func (h *Handler) attLoad(r *http.Request, people []attPerson, from, to time.Tim
 	return out, nil
 }
 
+// attApplyBlocks: Kommen, Gehen, Pause und Anwesenheit aus den Buchungen je Person in die
+// Tageszeile des Blockbeginns eintragen.
+func attApplyBlocks(per map[string][]attEvent, from, end time.Time, get func(string, time.Time) *attRow) {
+	for pid, evs := range per {
+		for _, b := range attBlocks(evs) {
+			if b.Start.Before(from) || !b.Start.Before(end) {
+				continue
+			}
+			row := get(pid, b.Start)
+			row.Kommen = b.Start.In(workLocation).Format("15:04")
+			row.PauseMin += b.PauseMin
+			if b.Open {
+				row.Open = true
+				continue
+			}
+			row.Gehen = b.End.In(workLocation).Format("15:04")
+			row.PresentMin += b.Net()
+		}
+	}
+}
+
+// attTreeRows: die Tage für die Blätter im Baum links (plan_tree.go). Nur Person, Tag,
+// Kommen/Gehen, Arbeit und Hinweise - ohne Buchungsliste, Korrekturrecht, Verlauf und Soll, die
+// attLoad nur für die angezeigten Personen rechnet. Sicht: people kommt aus attPeople.
+func (h *Handler) attTreeRows(ctx context.Context, people []attPerson, from, to time.Time) ([]attRow, error) {
+	end := to.AddDate(0, 0, 1)
+	ids := make([]string, len(people))
+	for i, p := range people {
+		ids[i] = p.ID
+	}
+	type key struct{ p, d string }
+	rows := map[key]*attRow{}
+	get := func(pid string, t time.Time) *attRow {
+		t = t.In(workLocation)
+		k := key{pid, t.Format("2006-01-02")}
+		if rows[k] == nil {
+			rows[k] = &attRow{PersonID: pid, DayKey: k.d, Day: t.Format("02.01.2006")}
+		}
+		return rows[k]
+	}
+	rs, err := h.db.Query(ctx, `SELECT user_id::text, kind, at FROM attendance_events
+		WHERE user_id = ANY($1::uuid[]) AND at >= $2 AND at < $3 ORDER BY user_id, at, created_at, id`, ids, from.AddDate(0, 0, -1), end.AddDate(0, 0, 1))
+	if err != nil {
+		return nil, err
+	}
+	defer rs.Close()
+	per := map[string][]attEvent{}
+	for rs.Next() {
+		var pid string
+		var e attEvent
+		if err := rs.Scan(&pid, &e.Kind, &e.At); err != nil {
+			return nil, err
+		}
+		per[pid] = append(per[pid], e)
+		if !e.At.Before(from) && e.At.Before(end) {
+			get(pid, e.At)
+		}
+	}
+	if err := rs.Err(); err != nil {
+		return nil, err
+	}
+	attApplyBlocks(per, from, end, get)
+	ws, err := h.db.Query(ctx, `SELECT user_id::text, started_at, ended_at, forgotten FROM work_sessions
+		WHERE user_id = ANY($1::uuid[]) AND started_at >= $2 AND started_at < $3`, ids, from, end)
+	if err != nil {
+		return nil, err
+	}
+	defer ws.Close()
+	for ws.Next() {
+		var pid string
+		var st time.Time
+		var en *time.Time
+		var forg bool
+		if err := ws.Scan(&pid, &st, &en, &forg); err != nil {
+			return nil, err
+		}
+		row := get(pid, st)
+		row.Forgotten = row.Forgotten || forg
+		if en != nil && !forg {
+			row.WorkMin += max(1, int(en.Sub(st).Minutes()))
+		}
+	}
+	if err := ws.Err(); err != nil {
+		return nil, err
+	}
+	out := make([]attRow, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, *row)
+	}
+	return out, nil
+}
+
 func zeitKindLabelWhat(rt, title string) string {
 	switch rt {
 	case "plant":
@@ -483,21 +560,6 @@ func attSelect(people []attPerson, sel string) []attPerson {
 	return nil
 }
 
-// attRowsOf: die Tageszeilen der gewählten Personen.
-func attRowsOf(rows []attRow, shown []attPerson) []attRow {
-	ids := make(map[string]bool, len(shown))
-	for _, p := range shown {
-		ids[p.ID] = true
-	}
-	out := rows[:0:0]
-	for _, row := range rows {
-		if ids[row.PersonID] {
-			out = append(out, row)
-		}
-	}
-	return out
-}
-
 // AttendancePage: GET /attendance
 func (h *Handler) AttendancePage(w http.ResponseWriter, r *http.Request) {
 	if h.db == nil || getUser(r) == nil {
@@ -537,23 +599,14 @@ func (h *Handler) AttendancePage(w http.ResponseWriter, r *http.Request) {
 	}
 	shown, err := h.attNarrow(r.Context(), people, d.Person, d.PersonDept, d.Team)
 	if err == nil {
-		// Mit dem Baum links zeigt dieser alle sichtbaren Personen: einmal für alle laden, die Seite
-		// nimmt davon die gewählten.
-		load := shown
-		if planTreeWanted(r, &d.BaseData) {
-			load = people
-		}
-		var rows []attRow
-		if len(load) > 0 {
-			rows, err = h.attLoad(r, load, from, to)
-		}
-		if err == nil {
-			h.attachAttendanceTree(r, &d.BaseData, people, rows)
-			d.Rows = attRowsOf(rows, shown)
-			if len(shown) > 0 {
+		if len(shown) > 0 {
+			d.Rows, err = h.attLoad(r, shown, from, to)
+			if err == nil {
 				d.Hist, err = h.attHistory(r.Context(), shown)
 			}
 		}
+		// der Baum links zeigt alle sichtbaren Personen, mit eigener schlanker Abfrage
+		h.attachAttendanceTree(r, &d.BaseData, people, from, to)
 	}
 	if err != nil {
 		componentLog("anwesenheit").Error().Err(err).Msg("auswertung")
