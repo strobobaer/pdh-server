@@ -4431,10 +4431,10 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 	lastName := strings.TrimSpace(r.FormValue("last_name"))
 	password := r.FormValue("password")
 	missing := func() bool {
-		if username != "" && email != "" && firstName != "" && lastName != "" {
+		if username != "" && firstName != "" && lastName != "" {
 			return false
 		}
-		http.Error(w, "Vorname, Nachname, Benutzername und E-Mail sind Pflichtfelder", http.StatusBadRequest)
+		http.Error(w, "Vorname, Nachname und Benutzername sind Pflichtfelder", http.StatusBadRequest)
 		return true
 	}
 	roleValue := strings.TrimSpace(r.FormValue("role"))

@@ -14,6 +14,7 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Geändert
 
+- Beim Anlegen und Bearbeiten von Benutzern ist die E-Mail-Adresse keine Pflicht mehr.
 - Die Aufgabenliste und die Kachel „Meine Aufgaben“ zeigen nur Aufgaben ohne Termin, überfällige und die dieser Woche; später fällige stehen hinter dem Filter „Später fällig“.
 
 ### Behoben

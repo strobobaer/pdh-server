@@ -157,7 +157,7 @@
       <div class="form-group"><label class="form-label">Vorname *</label><input name="first_name" class="form-input" value="{{$u.FirstName}}" required maxlength="100"></div>
       <div class="form-group"><label class="form-label">Nachname *</label><input name="last_name" class="form-input" value="{{$u.LastName}}" required maxlength="100"></div>
       <div class="form-group"><label class="form-label">Benutzername</label><input class="form-input" value="{{$u.Username}}" disabled title="nicht änderbar"></div>
-      {{if .CanAccount}}<div class="form-group"><label class="form-label">E-Mail *</label><input type="email" name="email" class="form-input" value="{{$u.Email}}" required maxlength="255"></div>
+      {{if .CanAccount}}<div class="form-group"><label class="form-label">E-Mail</label><input type="email" name="email" class="form-input" value="{{$u.Email}}" maxlength="255"></div>
       {{else}}<div class="form-group"><label class="form-label" for="ud-email-ro">E-Mail</label><input id="ud-email-ro" class="form-input" value="{{$u.Email}}" disabled></div>
       <div class="form-group"><label class="form-label" for="ud-role-ro">Rolle</label><input id="ud-role-ro" class="form-input" value="{{$u.RoleLabel}}" disabled></div>{{end}}
     </div>
