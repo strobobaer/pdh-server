@@ -92,10 +92,10 @@ func defaultLabelLayout(s labelSize) labelLayout {
 		{Key: "qr", X: pad, Y: pad, W: q, H: q, Visible: true},
 		{Key: "logo", X: s.W - 13.5, Y: 1.2, W: 12, H: 3.6, Visible: !s.Compact},
 		{Key: "loc", X: tx, Y: pad, W: tw, H: locH, Size: fs(9, 11), Bold: true, Lines: 1, Line: true, Visible: true},
-		{Key: "path", X: tx, Y: pad + locH + 0.3, W: tw, H: fs(2.6, 2.4), Size: 5.5, Lines: 1, Visible: true},
+		{Key: "path", X: tx, Y: pad + locH + 0.3, W: tw, H: 2.6, Size: 5.5, Lines: 1, Visible: true},
 		{Key: "infra", X: tx, Y: pnY - 2.6, W: tw, H: 2.4, Size: 5.5, Lines: 1, Visible: false},
-		{Key: "name", X: tx, Y: pad + locH + fs(3.0, 2.8), W: tw, H: nameH, Size: fs(7, 8.5), Bold: true, Lines: 2, Visible: true},
-		{Key: "cat", X: tx, Y: pad + locH + fs(3.0, 2.8) + nameH + 0.2, W: tw, H: 2.2, Size: 5.5, Lines: 1, Visible: !s.Compact},
+		{Key: "name", X: tx, Y: pad + locH + 3.0, W: tw, H: nameH, Size: fs(7, 8.5), Bold: true, Lines: 2, Visible: true},
+		{Key: "cat", X: tx, Y: pad + locH + 3.0 + nameH + 0.2, W: tw, H: 2.2, Size: 5.5, Lines: 1, Visible: !s.Compact},
 		{Key: "pn", X: tx, Y: pnY, W: tw, H: fs(3.0, 3.6), Size: fs(8, 10), Bold: true, Mono: true, Lines: 2, Visible: true},
 		{Key: "mf", X: tx, Y: s.H - pad - rowH + 0.4, W: tw * 0.62, H: rowH - 0.4, Size: fs(6, 7), Bold: true, Lines: 1, Visible: true},
 		{Key: "min", X: tx + tw*0.62, Y: s.H - pad - rowH + 0.4, W: tw * 0.38, H: rowH - 0.4, Size: fs(6.5, 7.5), Bold: true, Align: "right", Lines: 1, Prefix: "Min ", Visible: true},
@@ -283,7 +283,7 @@ func drawLayoutPDF(p *fpdf.Fpdf, l *labelLayout, it labelItem, x0, y0 float64) {
 				p.SetFontSize(size - 0.25)
 			}
 			if p.GetStringWidth(pdfText(p, t)) > e.W && e.wrapsPath(t) {
-				drawPathPDF(p, t, x, y, e.W)
+				drawPathPDF(p, t, x, y, e.W, 2, e.H)
 				continue
 			}
 		}

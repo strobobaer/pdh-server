@@ -127,7 +127,7 @@ func zplPartLabel(it labelItem, z zebraSettings, showCat bool, copies int) strin
 				f--
 			}
 		}
-		for _, ln := range lines {
+		for _, ln := range capLines(lines, 3, func(s string) bool { return len([]rune(s)) <= per(f) }) {
 			fmt.Fprintf(&b, "^FO%d,%d^A0N,%d,%d^FB%d,1,0,L^FD%s^FS", x, y, f, f, tw, zplText(ln))
 			y += f + 2
 		}

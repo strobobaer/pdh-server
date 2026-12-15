@@ -1071,7 +1071,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     const items = all.filter(function(item){
       return tableMatch(item.type_key, isOverdue(item, todayStr), !item.done && !item.assignee, !!item.upcoming);
     });
-    document.getElementById('table-count').textContent = items.length === all.length ? '' : (openItems(items).length + ' von ' + openItems(all).length);
+    document.getElementById('table-count').textContent = openItems(items).length === openItems(all).length ? '' : (openItems(items).length + ' von ' + openItems(all).length);
     const sorted = items.slice().sort(function(a, b){
       if(!a.done !== !b.done) return a.done ? 1 : -1; // Gelöstes ans Ende
       const da = parseISODate(a.due_date), db = parseISODate(b.due_date);

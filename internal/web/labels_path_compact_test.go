@@ -39,6 +39,38 @@ func TestLabelPathLines(t *testing.T) {
 	}
 }
 
+// Extrem lange Pfade laufen nicht in die Fußzeile: höchstens drei Zeilen, das Ende bleibt.
+func TestLabelPathCapped(t *testing.T) {
+	fits := func(s string) bool { return len([]rune(s)) <= 10 }
+	got := capLines(pathLines(strings.Repeat("Halle-", 20)+"Platz 9", fits), 3, fits)
+	if len(got) != 3 || !strings.HasPrefix(got[0], "…") || !strings.HasSuffix(got[2], "Platz 9") {
+		t.Errorf("gekappt = %q", got)
+	}
+	for _, l := range got {
+		if !fits(l) {
+			t.Errorf("Zeile zu lang: %q", l)
+		}
+	}
+	z := zebraSettingsFrom(map[string]string{"label_width_mm": "30", "label_height_mm": "25"})
+	it := pathItem(strings.Repeat("Regalzeile-", 40) + "Platz 9")
+	if n := strings.Count(zplPartLabel(it, z, true, 1), "Regalzeile"); n > 3 {
+		t.Errorf("ZPL: %d Teile", n)
+	}
+}
+
+// Designer-PDF: zwei Zeilen bleiben in der Höhe des Pfadfelds, das Feld darunter wird nicht berührt.
+func TestLabelPathPDFHeight(t *testing.T) {
+	for _, w := range []float64{23, 27, 31} {
+		p := fpdf.New("P", "mm", "A4", "")
+		p.SetMargins(0, 0, 0)
+		p.AddPage()
+		drawPathPDF(p, testPathLong, 10, 10, w, 2, 2.6)
+		if h := p.GetY() - 10; h > 2.6 {
+			t.Errorf("Breite %v: Pfad %.2f mm hoch", w, h)
+		}
+	}
+}
+
 // Der Pfad steht auch auf den kleinen Etiketten der Druckansicht; Anlagen-Etiketten bleiben wie bisher.
 func TestLabelsPagePathOnCompact(t *testing.T) {
 	tmpl := loadTestTemplates(t)
@@ -158,7 +190,7 @@ func TestDefaultLayoutPathVisible(t *testing.T) {
 			}
 		}
 		for _, pt := range l.parts(pathItem(testPathLong), "") {
-			if pt.Text == testPathLong && s.Compact && strings.Contains(string(pt.Style), "nowrap") {
+			if pt.Text == testPathLong && s.W < 80 && strings.Contains(string(pt.Style), "nowrap") {
 				t.Errorf("%s: langer Pfad in der Vorlage abgeschnitten statt umbrochen", s.Key)
 			}
 		}

@@ -152,6 +152,21 @@ func (it labelItem) HasPath() bool {
 	return !it.Asset && it.Location != "" && it.Location != it.LocationLeaf
 }
 
+// capLines begrenzt die Höhe des Pfads auf max Zeilen. Reicht das auch in kleinster Schrift
+// nicht, bleibt das Ende (Regal, Fach, Platz) stehen und der Anfang wird mit „…“ gekürzt.
+func capLines(lines []string, max int, fits func(string) bool) []string {
+	if len(lines) <= max {
+		return lines
+	}
+	lines = lines[len(lines)-max:]
+	r := []rune(lines[0])
+	for len(r) > 1 && !fits("…"+string(r)) {
+		r = r[1:]
+	}
+	lines[0] = "…" + string(r)
+	return lines
+}
+
 // pathLines bricht den Lagerpfad in Zeilen, die passen – möglichst nach „-“ oder Leerzeichen.
 // Es geht kein Zeichen verloren.
 func pathLines(t string, fits func(string) bool) []string {
