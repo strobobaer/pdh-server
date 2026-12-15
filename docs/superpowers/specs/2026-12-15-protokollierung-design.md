@@ -1,8 +1,9 @@
 # Entwurf: Protokollierung und Formular-Designer (15.12.2026)
 
 Stand: zur Bestätigung. Bestätigt am 15.12.2026 sind: Weg C **und** A, zuerst Wartungs- und Zeitprotokoll, ein
-fester Menüband-Reiter „Protokollierung“ mit den genannten Knöpfen, und: die eigene Arbeit darf niemand selbst
-freigeben. Nachtrag vom selben Tag: dazu ein **Wochenbericht Vorgänge** als Vorlage, und der Designer ist an
+fester Menüband-Reiter „Protokollierung“ mit den genannten Knöpfen, und: Admins, Manager, Meister und
+Verantwortliche dürfen freigeben, **auch die eigene Arbeit** (das ersetzt die frühere Festlegung „selbst
+freigeben nein“). Nachtrag vom selben Tag: dazu ein **Wochenbericht Vorgänge** als Vorlage, und der Designer ist an
 **PowerPoint** angelehnt.
 
 ## Zweck
@@ -76,9 +77,9 @@ Freigeben dürfen Admins, Manager, Meister und Verantwortliche (Anwender, 15.12.
   verantwortlich eingetragen ist; beim Zeitprotokoll die direkte Vorgesetzte bzw. der direkte Vorgesetzte und
   die Abteilungsleitung der Person; beim Wochenbericht die Abteilungsleitung des Bereichs.
 
-Für alle gilt: **nie die eigene Arbeit**: beim Wartungsprotokoll nicht, wer den Auftrag
-abgeschlossen hat oder als Beteiligte(r) eingetragen ist; beim Zeitprotokoll nicht, wessen Zeiten darin stehen.
-Das gilt auch für Administratoren. Wer ein Protokoll nur erstellt hat, darf es freigeben.
+Sie dürfen **auch die eigene Arbeit** freigeben. Damit das nachvollziehbar bleibt, steht dann auf dem
+Protokoll „selbst freigegeben“ (eigene Arbeit: siehe Festlegungen unten; beim Zeitprotokoll die eigenen Zeiten;
+beim Wochenbericht und bei der Vorgangsplanung das selbst erstellte Protokoll).
 
 ### Die vier Arten
 
@@ -100,9 +101,6 @@ offen, überfällig, Stillstandsdauer), Listen je Vorgangsart nach Anlage geordn
 zuständig), Anlagen mit den meisten Störungen. Er enthält nur Vorgänge, die die erstellende Person sehen darf
 (bei Zeitplan-Regeln wie beim Zeitprotokoll die Person, die die Regel angelegt hat). Über den Zeitplan
 entsteht er montags für die Vorwoche.
-
-Weil darin die Arbeit vieler steht, gilt „nicht die eigene Arbeit“ hier so: Freigeben darf nicht, wer den
-Bericht erstellt hat; ein vom Zeitplan erstellter Bericht hat keine erstellende Person.
 
 **Vorgangsplanung (Blick nach vorn, Anwender 15.12.2026):** die vierte Art. Zeitraum in der Zukunft
 (nächste Woche, nächste zwei Wochen, nächster Monat oder frei), Bereich wie beim Wochenbericht. Inhalt: was in
