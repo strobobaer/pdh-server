@@ -9,6 +9,7 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"strconv"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -26,6 +27,7 @@ var (
 	errLabelSize      = errors.New("Ungültige Etikettengröße (Breite 20–210 mm, Höhe 10–297 mm).")
 	errLabelGone      = errors.New("Die Vorlage gibt es nicht mehr.")
 	errLabelEmpty     = errors.New("Mindestens ein Feld muss sichtbar sein.")
+	errLabelStale     = errors.New("Die Vorlage wurde inzwischen geändert. Bitte die Seite neu laden.")
 )
 
 type labelTemplate struct {
@@ -249,7 +251,7 @@ func (h *Handler) renameLabelTemplate(ctx context.Context, id, name, userID stri
 
 // saveLabelTemplate speichert Name, Größe und Elemente. Eine Vorgabe je Größe entfällt, wenn
 // sich die Größe ändert.
-func (h *Handler) saveLabelTemplate(ctx context.Context, id, name string, s labelSize, elements []labelElement, userID string) error {
+func (h *Handler) saveLabelTemplate(ctx context.Context, id, name string, s labelSize, elements []labelElement, userID, version string) error {
 	t, err := h.getLabelTemplate(ctx, id)
 	if err != nil {
 		return err
@@ -264,10 +266,21 @@ func (h *Handler) saveLabelTemplate(ctx context.Context, id, name string, s labe
 	if err != nil {
 		return err
 	}
-	return h.labelExec(ctx, `UPDATE label_templates SET name = $2, size_key = $3, width_mm = $4, height_mm = $5,
+	// version: Stand beim Öffnen des Editors (leer = nicht prüfen)
+	if version != "" && version != labelVersion(t.UpdatedAt) {
+		return errLabelStale
+	}
+	err = h.labelExec(ctx, `UPDATE label_templates SET name = $2, size_key = $3, width_mm = $4, height_mm = $5,
 		elements = $6::jsonb, size_default = size_default AND size_key = $3, updated_at = now(), updated_by = NULLIF($7, '')::uuid
-		WHERE id = $1::uuid`, id, name, s.Key, s.W, s.H, raw, userID)
+		WHERE id = $1::uuid AND updated_at = $8`, id, name, s.Key, s.W, s.H, raw, userID, t.UpdatedAt)
+	if errors.Is(err, errLabelGone) {
+		return errLabelStale
+	}
+	return err
 }
+
+// labelVersion: Stand einer Vorlage für die Prüfung beim Speichern.
+func labelVersion(t time.Time) string { return strconv.FormatInt(t.UnixMicro(), 10) }
 
 // setLabelDefault macht die Vorlage zum Standard ihrer Art (on=false: kein Standard mehr).
 func (h *Handler) setLabelDefault(ctx context.Context, id string, on bool) error {

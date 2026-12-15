@@ -212,6 +212,7 @@ func (h *Handler) LabelTemplateSaveWeb(w http.ResponseWriter, r *http.Request) {
 		W        float64        `json:"w"`
 		H        float64        `json:"h"`
 		Elements []labelElement `json:"elements"`
+		Version  string         `json:"version"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&in); err != nil {
 		completionJSON(w, http.StatusBadRequest, map[string]any{"error": "ungültige Daten"})
@@ -223,16 +224,22 @@ func (h *Handler) LabelTemplateSaveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := chi.URLParam(r, "id")
-	if err := h.saveLabelTemplate(r.Context(), id, in.Name, s, in.Elements, getUser(r).ID); err != nil {
+	if err := h.saveLabelTemplate(r.Context(), id, in.Name, s, in.Elements, getUser(r).ID, in.Version); err != nil {
 		status := http.StatusBadRequest
 		if errors.Is(err, errLabelGone) {
 			status = http.StatusNotFound
+		} else if errors.Is(err, errLabelStale) {
+			status = http.StatusConflict
 		}
 		completionJSON(w, status, map[string]any{"error": h.errText(r, err)})
 		return
 	}
 	componentLog("etiketten").Info().Str("vorlage", id).Str("von", getUser(r).ID).Msg("vorlage gespeichert")
-	completionJSON(w, http.StatusOK, map[string]any{"success": true})
+	res := map[string]any{"success": true}
+	if t, err := h.getLabelTemplate(r.Context(), id); err == nil {
+		res["version"] = labelVersion(t.UpdatedAt)
+	}
+	completionJSON(w, http.StatusOK, res)
 }
 
 // LabelDesignerLegacyWeb: GET /inventory/labels/designer – alte Adresse.

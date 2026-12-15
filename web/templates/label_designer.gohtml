@@ -72,6 +72,7 @@
 (function(){
   const SIZE = {key: {{.Size.Key}}, w: {{.Size.W}}, h: {{.Size.H}}};
   const ID = {{.ID}};
+  let VERSION = {{.Version}};
   const T = {saved: {{t "Vorlage gespeichert."}}, failed: {{t "Speichern fehlgeschlagen:"}}};
   const FIELDS = {{.Fields}};
   const SAMPLE = {{.Sample}} || {};
@@ -220,14 +221,18 @@
     resize(sizeSel.value, +o.dataset.w, +o.dataset.h);
   });
   [wIn, hIn].forEach(i => i.addEventListener('change', () => resize('', mm(wIn), mm(hIn))));
-  document.getElementById('ld-save').addEventListener('click', async () => {
+  document.getElementById('ld-save').addEventListener('click', async ev => {
+    const btn = ev.currentTarget;
+    btn.disabled = true; // ein Speichern nach dem anderen
     try{
       const res = await fetch('/labels/designer/' + ID + '/save', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({name: document.getElementById('ld-name').value, size: SIZE.key, w: SIZE.key ? SIZE.w : mm(wIn), h: SIZE.key ? SIZE.h : mm(hIn), elements: els})});
+        body: JSON.stringify({name: document.getElementById('ld-name').value, size: SIZE.key, w: SIZE.key ? SIZE.w : mm(wIn), h: SIZE.key ? SIZE.h : mm(hIn), elements: els, version: VERSION})});
       const j = await res.json().catch(() => ({}));
       if(!res.ok || !j.success) throw new Error(j.error || ('HTTP ' + res.status));
+      VERSION = j.version || '';
       msg(true, T.saved);
     }catch(err){ msg(false, T.failed + ' ' + err.message); }
+    btn.disabled = false;
   });
   fit();
   draw();

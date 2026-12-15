@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 )
 
 func TestLabelTemplateStore(t *testing.T) {
@@ -35,7 +36,7 @@ func TestLabelTemplateStore(t *testing.T) {
 			t.Errorf("%q: %v, erwartet %v", c.name, err, c.want)
 		}
 	}
-	if err := h.saveLabelTemplate(e.ctx, a, name("Regal"), s, []labelElement{}, ""); !errors.Is(err, errLabelEmpty) {
+	if err := h.saveLabelTemplate(e.ctx, a, name("Regal"), s, []labelElement{}, "", ""); !errors.Is(err, errLabelEmpty) {
 		t.Errorf("ohne sichtbares Feld: %v", err)
 	}
 
@@ -74,11 +75,16 @@ func TestLabelTemplateStore(t *testing.T) {
 	e.exec(`UPDATE label_templates SET size_default = TRUE WHERE id = $1::uuid`, a)
 	ta, err := h.getLabelTemplate(e.ctx, a)
 	e.must(err)
-	e.must(h.saveLabelTemplate(e.ctx, a, ta.Name, s, ta.Elements, ""))
+	e.must(h.saveLabelTemplate(e.ctx, a, ta.Name, s, ta.Elements, "", ""))
 	if ta, _ = h.getLabelTemplate(e.ctx, a); !ta.SizeDefault {
 		t.Error("Vorgabe bei gleicher Größe verloren")
 	}
-	e.must(h.saveLabelTemplate(e.ctx, a, ta.Name, big, ta.Elements, ""))
+	// Wurde die Vorlage seit dem Öffnen geändert, überschreibt Speichern sie nicht.
+	if err := h.saveLabelTemplate(e.ctx, a, ta.Name, s, ta.Elements, "", labelVersion(ta.UpdatedAt.Add(-time.Second))); !errors.Is(err, errLabelStale) {
+		t.Errorf("veralteter Stand: %v", err)
+	}
+	e.must(h.saveLabelTemplate(e.ctx, a, ta.Name, s, ta.Elements, "", labelVersion(ta.UpdatedAt)))
+	e.must(h.saveLabelTemplate(e.ctx, a, ta.Name, big, ta.Elements, "", ""))
 	if ta, _ = h.getLabelTemplate(e.ctx, a); ta.SizeDefault || ta.SizeKey != "100x50" {
 		t.Errorf("nach Größenwechsel: %+v", ta)
 	}

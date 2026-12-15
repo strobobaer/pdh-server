@@ -393,6 +393,7 @@ func dymoLayoutLabel(l *labelLayout, it labelItem, s labelSize, t dymoLabelType,
 type LabelDesignerData struct {
 	BaseData
 	ID, Kind, KindLabel, Name string
+	Version                   string // Stand beim Öffnen (Speichern prüft ihn)
 	Size                      labelSize
 	Sizes                     []labelSize
 	Layout                    labelLayout
@@ -422,7 +423,7 @@ func (h *Handler) LabelDesignerPage(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	d := LabelDesignerData{
 		BaseData: h.baseData(r, "labels-designer", "Etiketten-Designer", "Verwaltung"),
-		ID:       t.ID, Kind: t.Kind, KindLabel: labelKindLabel(t.Kind), Name: t.Name,
+		ID:       t.ID, Kind: t.Kind, KindLabel: labelKindLabel(t.Kind), Name: t.Name, Version: labelVersion(t.UpdatedAt),
 		Size: t.Size(), Sizes: labelSizes, Layout: t.Layout(), Logo: h.labelLogo(), CanDelete: h.canLabelDelete(r, t.Kind),
 		Message: q.Get("msg"), Error: q.Get("err"), Sample: map[string]string{},
 	}

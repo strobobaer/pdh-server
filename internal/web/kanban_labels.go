@@ -64,6 +64,18 @@ func fitLayout(l labelLayout, from labelSize, w, h float64) labelLayout {
 	return out
 }
 
+// kanbanSheetFit: ist die Vorlage größer als die Druckfläche des A4-Bogens, Karte samt Feldern
+// gleichmäßig verkleinern, damit sie nicht abgeschnitten wird.
+func kanbanSheetFit(s labelSize, l labelLayout) (labelSize, labelLayout) {
+	f := math.Min(1, math.Min(kanbanSheetW/s.W, kanbanSheetH/s.H))
+	if f >= 1 {
+		return s, l
+	}
+	out := fitLayout(l, s, s.W*f, s.H*f)
+	s.Key, s.W, s.H = "", s.W*f, s.H*f
+	return s, out
+}
+
 // kanbanLabelItems: je Karte ein Etikett mit den Werten aller Felder.
 func (h *Handler) kanbanLabelItems(r *http.Request, k *kanbanLoopView, only string) []labelItem {
 	base := h.publicBaseURL(r)
@@ -111,6 +123,10 @@ func (h *Handler) kanbanPrintOptionsFor(ctx context.Context, r *http.Request, k 
 		}
 		l := defaultKindLayout("kanban", size)
 		layout = &l
+	}
+	if o.Mode == "a4" {
+		fs, fl := kanbanSheetFit(size, *layout)
+		size, o.Size, layout = fs, fs, &fl
 	}
 	items := h.kanbanLabelItems(r, k, q.Get("card"))
 	logo := h.labelLogo()
