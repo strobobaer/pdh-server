@@ -13,6 +13,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/modules/attachments"
 	"pdh/internal/modules/extsync"
@@ -23,6 +26,9 @@ import (
 // (nicht am Spiegel, nicht in der Wartungssperre), höchstens einer zugleich. Vor dem Löschen
 // steht immer eine Sicherung; schlägt sie fehl, wird nichts gelöscht.
 
+// purgeReasonMax: längster Grund (Zeichen).
+const purgeReasonMax = 300
+
 // syncPurgeTimeout: so lange darf ein Auftrag höchstens laufen.
 const syncPurgeTimeout = 2 * time.Hour
 
@@ -32,6 +38,8 @@ const (
 	purgeErrChanged  = "Einrichtung oder Auswahl seit der Vorschau geändert – bitte die Vorschau neu erstellen"
 	purgeErrRunning  = "Es läuft schon ein Auftrag zum Löschen von Importen – bitte warten, bis er fertig ist"
 	purgeErrReason   = "Bitte einen Grund eintragen"
+	purgeErrLong     = "Der Grund ist zu lang (höchstens 300 Zeichen)"
+	purgeErrOtherUsr = "Die Vorschau hat eine andere Person erstellt – bitte die Vorschau neu erstellen"
 	purgeErrNoPreset = "Bitte zuerst die Vorschau erstellen"
 )
 
@@ -118,6 +126,9 @@ func (h *Handler) purgeStart(req purgeRequest) error {
 		if strings.TrimSpace(req.Reason) == "" {
 			return errors.New(purgeErrReason)
 		}
+		if utf8.RuneCountInString(strings.TrimSpace(req.Reason)) > purgeReasonMax {
+			return errors.New(purgeErrLong)
+		}
 		if req.Fingerprint == "" {
 			return errors.New(purgeErrNoPreset)
 		}
@@ -187,6 +198,11 @@ func (h *Handler) purgeSelect(ctx context.Context, req purgeRequest, p *extsync.
 	return extsync.SelectImports(ctx, h.db, f)
 }
 
+// purgeFinishCtx: eigener Kontext zum Abschließen des Protokolls – er überlebt Zeitlimit und Abbruch des Auftrags.
+func purgeFinishCtx(parent context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(parent), time.Minute)
+}
+
 // purgeRun fährt den Auftrag (Goroutine).
 func (h *Handler) purgeRun(req purgeRequest, job *purgeJob) {
 	ctx, cancel := context.WithTimeout(context.Background(), syncPurgeTimeout)
@@ -212,6 +228,18 @@ func (h *Handler) purgeRun(req purgeRequest, job *purgeJob) {
 			return h.purgeBody(ctx, req, job, p)
 		})
 	}()
+	if err != nil {
+		// Ein Absturz, Zeitlimit oder Fehler darf den Eintrag nicht auf „laufend“ lassen: er sperrt sonst jeden weiteren Auftrag.
+		var pid string
+		h.purgeJobs.update(job, func(j *purgeJob) { pid = j.PurgeID })
+		if pid != "" {
+			fctx, fcancel := purgeFinishCtx(ctx)
+			if aerr := h.syncStore().AbortPurge(fctx, pid, err.Error()); aerr != nil {
+				componentLog("abgleich").Error().Err(aerr).Msg("importe löschen: protokoll abschließen")
+			}
+			fcancel()
+		}
+	}
 	h.purgeJobs.update(job, func(j *purgeJob) {
 		j.Finished = true
 		if err != nil {
@@ -262,6 +290,10 @@ func (h *Handler) purgeBody(ctx context.Context, req purgeRequest, job *purgeJob
 		name = p.Name
 	}
 	sel := purgeSelectionJSON(req)
+	// Es läuft hier kein anderer Auftrag (Platz im Auftragsspeicher belegt): Einträge „laufend“ sind Reste.
+	if _, aerr := store.AbortPurges(ctx, 0, "Abgebrochen: der Auftrag lief nicht mehr (Neustart oder Absturz)"); aerr != nil {
+		return aerr
+	}
 	purgeID, err := store.StartPurge(ctx, extsync.Purge{
 		ProfileID: req.ProfileID, ProfileName: name, UserID: req.Actor.UserID, UserName: req.Actor.Name,
 		Reason: req.Reason, Selection: sel, Refetch: req.Refetch,
@@ -270,26 +302,34 @@ func (h *Handler) purgeBody(ctx context.Context, req purgeRequest, job *purgeJob
 		return errors.New(purgeErrRunning)
 	}
 	h.purgeJobs.update(job, func(j *purgeJob) { j.PurgeID = purgeID })
+	fctx, fcancel := purgeFinishCtx(ctx)
+	defer fcancel()
 	// Erst die Sicherung – ohne sie wird nichts gelöscht, das Profil bleibt, wie es ist.
 	withUploads, err := h.purgeHasAttachments(ctx, items, req.Ticked)
 	if err != nil {
-		_ = store.FinishPurge(ctx, purgeID, "fehlgeschlagen", "Sicherung nicht möglich: "+err.Error(), nil, nil)
+		_ = store.FinishPurge(fctx, purgeID, "fehlgeschlagen", "Sicherung nicht möglich: "+err.Error(), nil, nil)
 		return err
 	}
 	backupName, err := h.purgeBackup(ctx, req.Actor.UserID, withUploads)
 	if err != nil {
 		msg := "Sicherung fehlgeschlagen – es wurde nichts gelöscht: " + err.Error()
-		_ = store.FinishPurge(ctx, purgeID, "fehlgeschlagen", msg, nil, nil)
+		_ = store.FinishPurge(fctx, purgeID, "fehlgeschlagen", msg, nil, nil)
 		return errors.New(msg)
 	}
 	_ = store.SetPurgeBackup(ctx, purgeID, backupName)
 	var runID string
 	if p != nil {
 		if err := store.HaltForPurge(ctx, p.ID, "angehalten: Importe werden gelöscht", req.Refetch); err != nil {
-			_ = store.FinishPurge(ctx, purgeID, "fehlgeschlagen", err.Error(), nil, nil)
+			_ = store.FinishPurge(fctx, purgeID, "fehlgeschlagen", err.Error(), nil, nil)
 			return err
 		}
 		runID, _ = store.StartRun(ctx, p.ID, extsync.DirPurge)
+	}
+	opts.OnOutcome = func(o extsync.PurgeOutcome) {
+		if aerr := store.AddPurgeItem(fctx, purgeID, extsync.PurgeItemRow{Kind: o.Item.Kind, RefID: o.Item.ID, ForeignKey: o.Item.ForeignKey,
+			Title: o.Item.Title, Asset: o.Item.Asset, Result: o.Result, Reason: o.Reason}); aerr != nil {
+			componentLog("abgleich").Error().Err(aerr).Msg("importe löschen: protokoll der vorgänge")
+		}
 	}
 	res, perr := store.PurgeImports(ctx, req.ProfileID, items, opts)
 	h.purgeJobs.update(job, func(j *purgeJob) { j.Result = res })
@@ -308,23 +348,10 @@ func (h *Handler) purgeBody(ctx context.Context, req purgeRequest, job *purgeJob
 	if res != nil {
 		del, kept = res.Deleted, res.Kept
 		for _, f := range res.Files {
-			if f == "" {
-				continue
-			}
-			if rerr := os.Remove(filepath.Join(attachments.UploadDir, f)); rerr != nil && !os.IsNotExist(rerr) {
-				componentLog("abgleich").Warn().Err(rerr).Str("datei", f).Msg("importe löschen: anhang nicht entfernt")
-			}
-		}
-		rows := make([]extsync.PurgeItemRow, 0, len(res.Outcomes))
-		for _, o := range res.Outcomes {
-			rows = append(rows, extsync.PurgeItemRow{Kind: o.Item.Kind, RefID: o.Item.ID, ForeignKey: o.Item.ForeignKey,
-				Title: o.Item.Title, Asset: o.Item.Asset, Result: o.Result, Reason: o.Reason})
-		}
-		if aerr := store.AddPurgeItems(ctx, purgeID, rows); aerr != nil {
-			componentLog("abgleich").Error().Err(aerr).Msg("importe löschen: protokoll der vorgänge")
+			purgeRemoveFile(fctx, h.db, f)
 		}
 	}
-	if ferr := store.FinishPurge(ctx, purgeID, state, msg, del, kept); ferr != nil {
+	if ferr := store.FinishPurge(fctx, purgeID, state, msg, del, kept); ferr != nil {
 		componentLog("abgleich").Error().Err(ferr).Msg("importe löschen: protokoll abschließen")
 	}
 	if runID != "" {
@@ -333,7 +360,7 @@ func (h *Handler) purgeBody(ctx context.Context, req purgeRequest, job *purgeJob
 			run.Failed = 1
 			run.Errors = []extsync.RunError{{Message: msg}}
 		}
-		_ = store.FinishRun(ctx, run)
+		_ = store.FinishRun(fctx, run)
 	}
 	componentLog("abgleich").Info().Str("profil", req.ProfileID).Str("benutzer", req.Actor.UserID).
 		Str("grund", req.Reason).Str("sicherung", backupName).Interface("geloescht", del).Interface("bleibt", kept).Msg("importe gelöscht")
@@ -400,4 +427,34 @@ func (h *Handler) purgeBackup(ctx context.Context, userID string, withUploads bo
 	defer backupMu.Unlock()
 	_, name, err := h.createBackup(ctx, comps, "imports", "", userID)
 	return name, err
+}
+
+// purgeRemoveFile löscht die Datei eines gelöschten Anhangs nach dem Festschreiben – nur innerhalb von
+// UploadDir und nur, wenn keine andere Anhang-Zeile dieselbe Datei nennt (Kopien teilen sich Dateien).
+func purgeRemoveFile(ctx context.Context, db interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}, f string) {
+	if f == "" {
+		return
+	}
+	base, err := filepath.Abs(attachments.UploadDir)
+	if err != nil {
+		return
+	}
+	full, err := filepath.Abs(filepath.Join(base, f))
+	if err != nil {
+		return
+	}
+	rel, err := filepath.Rel(base, full)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		componentLog("abgleich").Warn().Str("datei", f).Msg("importe löschen: anhang außerhalb des Upload-Ordners nicht entfernt")
+		return
+	}
+	var used bool
+	if err := db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM attachments WHERE filepath = $1)`, f).Scan(&used); err != nil || used {
+		return // im Zweifel stehen lassen
+	}
+	if rerr := os.Remove(full); rerr != nil && !os.IsNotExist(rerr) {
+		componentLog("abgleich").Warn().Err(rerr).Str("datei", f).Msg("importe löschen: anhang nicht entfernt")
+	}
 }
