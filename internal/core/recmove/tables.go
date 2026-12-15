@@ -20,31 +20,32 @@ var GuardColumns = []string{"fault_id", "ticket_id", "linked_fault_id", "linked_
 // fkRef: Fremdschlüssel-Spalte auf tickets bzw. faults und wie Convert sie behandelt.
 type fkRef struct {
 	Table, Column, How string
+	OnDelete           string // Verhalten beim endgültigen Löschen des Vorgangs (DelCascade …)
 }
 
 // fkRefs: Tabellen mit eigener Spalte für den Vorgang.
 var fkRefs = []fkRef{
-	{"ticket_comments", "ticket_id", "kopiert (gleiche Kennung) bzw. Verlaufseintrag"},
-	{"fault_comments", "fault_id", "kopiert (gleiche Kennung) bzw. Verlaufseintrag"},
-	{"ticket_actions", "ticket_id", "kopiert (gleiche Kennung) bzw. Verlaufseintrag"},
-	{"fault_actions", "fault_id", "kopiert (gleiche Kennung) bzw. Verlaufseintrag"},
-	{"ticket_pending_parts", "ticket_id", "umgehängt (gleiche Kennung, ohne Rückbuchung); sonst gesperrt"},
-	{"fault_pending_parts", "fault_id", "umgehängt (gleiche Kennung, ohne Rückbuchung); sonst gesperrt"},
-	{"stock_movements", "ticket_id", "umgehängt; sonst gesperrt"},
-	{"stock_movements", "fault_id", "umgehängt; sonst gesperrt"},
-	{"fault_analyses", "fault_id", "Kommentar bzw. Verlaufseintrag „Analyse aus der Störmeldung“"},
-	{"faults", "linked_ticket_id", "gesperrt (Ticket mit Störmeldung verknüpft)"},
-	{"tickets", "linked_fault_id", "gesperrt (Ticket mit Störmeldung verknüpft)"},
-	{"tasks", "linked_ticket_id", "auf die neue Art umgehängt; sonst gesperrt"},
-	{"tasks", "linked_fault_id", "auf die neue Art umgehängt; sonst gesperrt"},
-	{"setup_times", "fault_id", "gesperrt (Störmeldung aus einer Rüstzeit)"},
-	{"downtimes", "fault_id", "Verknüpfung gelöst, Verlaufseintrag am Stillstand"},
-	{"energy_threshold_state", "ticket_id", "gesperrt (Alarmzustand)"},
-	{"it_net_alarm_state", "ticket_id", "gesperrt (Alarmzustand)"},
-	{"app_requests", "ticket_id", "gesperrt (App-Anfrage)"},
-	{"gauge_calibrations", "ticket_id", "gesperrt (Ticket aus einer Kalibrierung)"},
-	{"lab_orders", "ticket_id", "gesperrt (Ticket zu einem Prüfauftrag)"},
-	{"infra_nok_tickets", "ticket_id", "gesperrt (nOK-Meldung der Schnellübersicht)"},
+	{"ticket_comments", "ticket_id", "kopiert (gleiche Kennung) bzw. Verlaufseintrag", DelCascade},
+	{"fault_comments", "fault_id", "kopiert (gleiche Kennung) bzw. Verlaufseintrag", DelCascade},
+	{"ticket_actions", "ticket_id", "kopiert (gleiche Kennung) bzw. Verlaufseintrag", DelCascade},
+	{"fault_actions", "fault_id", "kopiert (gleiche Kennung) bzw. Verlaufseintrag", DelCascade},
+	{"ticket_pending_parts", "ticket_id", "umgehängt (gleiche Kennung, ohne Rückbuchung); sonst gesperrt", DelCascade},
+	{"fault_pending_parts", "fault_id", "umgehängt (gleiche Kennung, ohne Rückbuchung); sonst gesperrt", DelCascade},
+	{"stock_movements", "ticket_id", "umgehängt; sonst gesperrt", DelNever},
+	{"stock_movements", "fault_id", "umgehängt; sonst gesperrt", DelNever},
+	{"fault_analyses", "fault_id", "Kommentar bzw. Verlaufseintrag „Analyse aus der Störmeldung“", DelCascade},
+	{"faults", "linked_ticket_id", "gesperrt (Ticket mit Störmeldung verknüpft)", DelSetNull},
+	{"tickets", "linked_fault_id", "gesperrt (Ticket mit Störmeldung verknüpft)", DelSetNull},
+	{"tasks", "linked_ticket_id", "auf die neue Art umgehängt; sonst gesperrt", DelSetNull},
+	{"tasks", "linked_fault_id", "auf die neue Art umgehängt; sonst gesperrt", DelSetNull},
+	{"setup_times", "fault_id", "gesperrt (Störmeldung aus einer Rüstzeit)", DelSetNull},
+	{"downtimes", "fault_id", "Verknüpfung gelöst, Verlaufseintrag am Stillstand", DelSetNull},
+	{"energy_threshold_state", "ticket_id", "gesperrt (Alarmzustand)", DelBlock},
+	{"it_net_alarm_state", "ticket_id", "gesperrt (Alarmzustand)", DelBlock},
+	{"app_requests", "ticket_id", "gesperrt (App-Anfrage)", DelBlock},
+	{"gauge_calibrations", "ticket_id", "gesperrt (Ticket aus einer Kalibrierung)", DelBlock},
+	{"lab_orders", "ticket_id", "gesperrt (Ticket zu einem Prüfauftrag)", DelBlock},
+	{"infra_nok_tickets", "ticket_id", "gesperrt (nOK-Meldung der Schnellübersicht)", DelBlock},
 }
 
 // polyRef: Tabelle mit Typ- und ID-Spalte (ohne Fremdschlüssel).
@@ -56,6 +57,7 @@ type polyRef struct {
 	Other                 string // Verhalten bei Zielart außerhalb Ticket/Störung: move | delete | block | history | fields | queue | anchor
 	SyncKind              bool
 	How                   string
+	OnDelete              string // Verhalten beim endgültigen Löschen des Vorgangs (DelRows …)
 }
 
 const (
@@ -71,29 +73,39 @@ const (
 )
 
 var polyRefs = []polyRef{
-	{"record_history", "ref_type", "ref_id", otherMove, false, "zieht mit"},
-	{"attachments", "ref_type", "ref_id", otherMove, false, "zieht mit"},
-	{"record_categories", "module", "record_id", otherMove, false, "zieht mit"},
-	{"record_field_sets", "module", "record_id", otherFields, false, "gleicher Feldsatz (Name) der Zielart, sonst entfällt die Auswahl"},
-	{"record_field_values", "module", "record_id", otherFields, false, "gleicher Feldsatz und Feldname, sonst Kommentar „Feldwerte aus …“"},
-	{"time_entries", "ref_type", "ref_id", otherBlock, false, "zieht mit; andere Zielart gesperrt"},
-	{"work_sessions", "ref_type", "ref_id", otherBlock, false, "zieht mit; andere Zielart gesperrt"},
-	{"terminal_vorgang_people", "ref_type", "ref_id", otherDelete, false, "zieht mit; andere Zielart: entfällt (nur Terminal-Auswahl)"},
-	{"push_alerts", "ref_type", "ref_id", otherDelete, false, "zieht mit; andere Zielart: Alarm entfällt"},
-	{"global_dashboard_actions", "ref_type", "ref_id", otherHistory, false, "zieht mit; andere Zielart: Verlaufseintrag"},
-	{"record_external_parties", "ref_type", "ref_id", otherMove, false, "zieht mit"},
-	{"infrastructure_comments", "ref_type", "ref_id", otherMove, false, "zieht mit"},
-	{"chat_message_links", "ref_type", "ref_id", otherMove, false, "zieht mit"},
-	{"deck_sync_markers", "ref_type", "ref_id", otherMove, false, "zieht mit"},
-	{"microsoft_calendar_links", "source_type", "source_id", otherDelete, false, "zieht mit; andere Zielart: Kalenderverweis entfällt"},
-	{"app_id_aliases", "target_type", "target_id", otherMove, false, "zieht mit"},
-	{"app_steps", "result_type", "result_id", otherMove, false, "zieht mit"},
-	{"deletion_requests", "module", "record_id", otherMove, false, "zieht mit"},
-	{"sync_links", "ref_type", "ref_id", otherMove, true, "zieht mit, Typ = Zielart"},
-	{"record_change_queue", "module", "record_id", otherQueue, false, "ausstehende Hinweise der alten Kennung werden gelöscht"},
+	{"record_history", "ref_type", "ref_id", otherMove, false, "zieht mit", DelRows},
+	{"attachments", "ref_type", "ref_id", otherMove, false, "zieht mit", DelRows},
+	{"record_categories", "module", "record_id", otherMove, false, "zieht mit", DelRows},
+	{"record_field_sets", "module", "record_id", otherFields, false, "gleicher Feldsatz (Name) der Zielart, sonst entfällt die Auswahl", DelRows},
+	{"record_field_values", "module", "record_id", otherFields, false, "gleicher Feldsatz und Feldname, sonst Kommentar „Feldwerte aus …“", DelRows},
+	{"time_entries", "ref_type", "ref_id", otherBlock, false, "zieht mit; andere Zielart gesperrt", DelNever},
+	{"work_sessions", "ref_type", "ref_id", otherBlock, false, "zieht mit; andere Zielart gesperrt", DelNever},
+	{"terminal_vorgang_people", "ref_type", "ref_id", otherDelete, false, "zieht mit; andere Zielart: entfällt (nur Terminal-Auswahl)", DelRows},
+	{"push_alerts", "ref_type", "ref_id", otherDelete, false, "zieht mit; andere Zielart: Alarm entfällt", DelRows},
+	{"global_dashboard_actions", "ref_type", "ref_id", otherHistory, false, "zieht mit; andere Zielart: Verlaufseintrag", DelRows},
+	{"record_external_parties", "ref_type", "ref_id", otherMove, false, "zieht mit", DelRows},
+	{"infrastructure_comments", "ref_type", "ref_id", otherMove, false, "zieht mit", DelRows},
+	{"chat_message_links", "ref_type", "ref_id", otherMove, false, "zieht mit", DelRows},
+	{"deck_sync_markers", "ref_type", "ref_id", otherMove, false, "zieht mit", DelRows},
+	{"microsoft_calendar_links", "source_type", "source_id", otherDelete, false, "zieht mit; andere Zielart: Kalenderverweis entfällt", DelRows},
+	{"app_id_aliases", "target_type", "target_id", otherMove, false, "zieht mit", DelRows},
+	{"app_steps", "result_type", "result_id", otherMove, false, "zieht mit", DelRows},
+	{"deletion_requests", "module", "record_id", otherMove, false, "zieht mit", DelRows},
+	{"sync_links", "ref_type", "ref_id", otherMove, true, "zieht mit, Typ = Zielart", DelCaller},
+	{"record_change_queue", "module", "record_id", otherQueue, false, "ausstehende Hinweise der alten Kennung werden gelöscht", DelRows},
 	// Zeilen eines Zeitprotokolls: daran hängt, wer es sehen darf. Inhalt und PDF bleiben unverändert.
-	{"protocol_entries", "ref_type", "ref_id", otherAnchor, false, "zieht mit; andere Zielart: hängt an der Anlage des alten Vorgangs (Sicht)"},
+	{"protocol_entries", "ref_type", "ref_id", otherAnchor, false, "zieht mit; andere Zielart: hängt an der Anlage des alten Vorgangs (Sicht)", DelBlock},
 }
+
+// Verhalten eines Bezugs, wenn ein Vorgang endgültig gelöscht wird (DeleteRecord, Importe löschen).
+const (
+	DelCascade = "cascade" // Fremdschlüssel mit ON DELETE CASCADE erledigt es
+	DelSetNull = "setnull" // Fremdschlüssel SET NULL; ob das zulässig ist, entscheidet die Schutzprüfung vorher
+	DelRows    = "rows"    // DeleteRecord löscht die Zeilen (polymorphe Bezüge)
+	DelNever   = "never"   // gibt es Zeilen, wird der Vorgang nie gelöscht (Zeit, Material – festgeschrieben)
+	DelBlock   = "block"   // Zeilen anderer Module (Alarm, Prüfauftrag, App …): der Vorgang bleibt
+	DelCaller  = "caller"  // der Aufrufer entscheidet (Abgleich-Verknüpfung)
+)
 
 // personLocked: Tabellen aus polyRefs mit Zeilen je Person, die nur unter der Sperre der Person
 // (timecheck.Lock) geschrieben werden (Zeit 1). Convert sperrt die Personen dieser Zeilen, bevor es
@@ -111,6 +123,7 @@ var Excluded = map[string]string{
 	"terminal_pick_sources.ref_id":         "Gruppe, Abteilung oder Person der Terminal-Auswahl",
 	"record_seen.ref_id":                   "Gelesen-Markierung je Benutzer, kein Verweis der beim Verschieben mitziehen muss",
 	"record_seen.ref_type":                 "Gelesen-Markierung je Benutzer, siehe record_seen.ref_id",
+	"sync_purge_items.ref_id":              "Protokoll „Importe löschen“: Kennung eines gelöschten Vorgangs, kein Verweis",
 	"attendance_history.ref_id":            "Anwesenheit bzw. Arbeitszeit, kein Vorgang",
 }
 
@@ -167,4 +180,26 @@ func Leftovers(ctx context.Context, q rowQuerier, oldID string) (map[string]int,
 		}
 	}
 	return out, nil
+}
+
+// NeverRefs: "Tabelle.Spalte" aller DelNever-Bezüge (Zeit- und Materialbuchungen). Gibt es dort Zeilen
+// zu einem Vorgang, wird er nie gelöscht – die Schutzprüfung beim Löschen von Importen nutzt dieselbe Liste.
+func NeverRefs() []string { return refsWith(DelNever) }
+
+// BlockRefs: "Tabelle.Spalte" der DelBlock-Bezüge (Zeilen anderer Module wie Alarmzustand, Prüfauftrag).
+func BlockRefs() []string { return refsWith(DelBlock) }
+
+func refsWith(behaviour string) []string {
+	var out []string
+	for _, f := range fkRefs {
+		if f.OnDelete == behaviour {
+			out = append(out, f.Table+"."+f.Column)
+		}
+	}
+	for _, p := range polyRefs {
+		if p.OnDelete == behaviour {
+			out = append(out, p.Table+"."+p.IDCol)
+		}
+	}
+	return out
 }
