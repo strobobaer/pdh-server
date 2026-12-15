@@ -2925,7 +2925,7 @@ selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
     waren zwischen 0 und 1 Uhr rot – Verdacht Ortstag gegen UTC-Tag, noch nicht untersucht.
     Abweichungen vom Wunsch: Der erste Abruf füllt „Ausgabe / Stand“ nicht; verglichen wird je
     Gesetz statt je Paragraf; kein Sammelbestätigen; kein „Jetzt prüfen“.
-93. **0.82.187 Etiketten-Designer** (15.12.2026, Branch `feature/etiketten-designer-bau`, Migration
+94. **0.82.188 Etiketten-Designer** (15.12.2026, Branch `feature/etiketten-designer-bau`, Migration
     320, Recht `labels.design`, lokal; Entwurf
     `docs/superpowers/specs/2026-12-14-etiketten-designer-design.md`, Plan
     `docs/superpowers/plans/2026-12-15-etiketten-designer.md`). Offen: Abnahme an echten Zebra- und

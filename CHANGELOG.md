@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.187] – 2026-12-15
+## [0.82.188] – 2026-12-15
 
 ### Neu
 - Etiketten-Designer als eigene Seite unter Verwaltung: mehrere benannte Vorlagen für Lagerplatz-, Anlagen- und IT-Etiketten und Kanban-Karten, auch in eigenen Größen, mit Standardvorlage je Art.
