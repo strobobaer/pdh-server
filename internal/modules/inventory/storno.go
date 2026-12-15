@@ -263,6 +263,9 @@ func (s *Service) ReverseStocktake(ctx context.Context, sessionID, userID, reaso
 		userID, sessionID, reason); err != nil {
 		return nil, err
 	}
+	if err := campaignSessionEnded(ctx, tx, sessionID, userID, "part_reversed", reason); err != nil {
+		return nil, err
+	}
 	// „zuletzt gezählt“: die letzte noch gültige Inventur, sonst nie
 	if _, err := tx.Exec(ctx, `UPDATE spare_part_stock s SET (last_counted_at, last_counted_session_id) = (
 			SELECT x.booked_at, x.id FROM inventory_session_items i JOIN inventory_sessions x ON x.id = i.session_id

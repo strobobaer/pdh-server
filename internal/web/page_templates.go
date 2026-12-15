@@ -151,6 +151,10 @@ var pageExtraUses = []pageUse{
 	// Aktion
 	{"part-booking", "Material buchen (alte Adresse des Etiketten-QR, leitet weiter)", "inventory-book", "/inventory/{id}/booking", "inventory-book", tplAktion},
 	{"stocktake-count", "Zählliste einer Inventur", "inventory-stocktake", "/inventory/stocktake/{id}", "inventory-stocktake", tplAktion},
+	{"campaign-list", "Gesamtinventuren", "inventory-stocktake", "/inventory/campaigns", "inventory-stocktake", tplListe},
+	{"campaign-detail", "Gesamtinventur", "inventory-stocktake", "/inventory/campaigns/{id}", "inventory-stocktake", tplDetail},
+	{"campaign-review", "Stichprobe prüfen", "inventory-stocktake", "/inventory/campaigns/part/{pid}/review", "inventory-stocktake", tplAktion},
+	{"campaign-print", "Gesamtprotokoll der Gesamtinventur", "inventory-stocktake", "/inventory/campaigns/{id}/print", "inventory-stocktake", tplDruck},
 	{"inventory-scan", "Lieferschein scannen", "inventory-scan", "/inventory/scan", "inventory", tplAktion},
 	{"setup-new", "Rüstzeit erfassen", "setup", "/setup/new", "setup", tplAktion},
 	// Druck

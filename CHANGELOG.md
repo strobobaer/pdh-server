@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.196] – 2026-12-15
+
+### Neu
+
+- Gesamtinventur: Unter Inventur › Gesamtinventur fasst PDH die Inventuren aller Abteilungen zu einem Stichtag zusammen (ein Teil je Abteilung). Jeder Teil wird wie eine Inventur gezählt und abgegeben; ein anderer prüft eine Stichprobe blind nach (Wertgrenze und Anteil einstellbar). Beim Beenden wird ein Gesamtprotokoll mit Prüfsumme festgeschrieben, die Erinnerung an den nächsten Termin kommt einmal. Ein beendetes Gesamtprotokoll lässt sich nicht mehr ändern; Prüfer sehen die Zählung eines abgegebenen Teils erst nach dem Buchen, und Teile ohne Recht an ihren Lagerorten erscheinen im Gesamtprotokoll nur mit Kopfzeile.
+
+### Sicherheit
+
+- Neues Recht „Lager: Gesamtinventur anlegen, Stichprobe prüfen und beenden“ (inventory.review): Anlegen, Einstellen und Beenden nur überall, Prüfen und Zurückgeben in der Abteilung des Teils. Wer geprüft hat, hat die Position nie selbst gezählt.
+
 ## [0.82.195] – 2026-12-15
 
 ### Neu
