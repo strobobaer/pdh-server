@@ -90,6 +90,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li><b>Rechts</b> liegen senkrechte Reiter (Chat, Suche, Copilot, Aktivität, Hilfe). Ein Klick klappt die Leiste auf, ein zweiter wieder zu.</li>
     <li><b>Wer ist online?</b> Der Reiter <b>Aktivität</b> zeigt oben alle, die PDH gerade geöffnet haben (grüner Punkt), darunter aufklappbar die übrigen mit „zuletzt gesehen“ (z. B. „vor 20 Min.“, „gestern 14:10“). Die Liste aktualisiert sich alle 30 Sekunden; Terminals (Systembenutzer) erscheinen nicht.</li>
     <li><b>Nur was du darfst:</b> Die Navigation zeigt einen Bereich nur, wenn du dort wenigstens ein Recht hast. Ohne Recht für Tickets, Störungen, Wartung, Aufgaben, Kalender, Ersatzteile und Lager, IT-Assets oder Hersteller &amp; Lieferanten fehlt der Eintrag ganz. Fehlt dir einer, fragt dein Administrator unter <b>Rollen &amp; Rechte</b> nach.</li>
+    <li><b>Ausgeblendete Bereiche:</b> Ein Administrator kann ganze Bereiche (Vorgänge, Anlagen, Material, Messmittel, Labor, Planung, Wissen, Daten, Verwaltung, Dienste) für eine Rolle oder eine Person ausblenden. Sie fehlen dann links in der Leiste samt ihren Unterseiten und Favoriten, auch am Handy; in der klassischen Oberfläche fehlen die passenden Menüeinträge. <b>Start</b> ist immer da. Ein Eintrag, der in mehreren Bereichen steht (z. B. Zeiterfassung), bleibt über den sichtbaren Bereich erreichbar. Ausblenden ist kein Sperren (<a href="#area-rights">mehr</a>).</li>
     <li><b>Breite ändern:</b> Mit der Maus an den Innenrand der Navigation oder der aufgeklappten rechten Seitenleiste fahren – der Rand färbt sich, der Mauszeiger wird zu <b>↔</b>. Dann ziehen. Dein Browser merkt sich die Breite. <b>Doppelklick</b> auf den Rand stellt die Standardbreite wieder her. Mit der Tastatur: Rand mit Tab anwählen, dann Pfeiltasten. Auf Smartphone und Tablet entfällt das, dort fahren die Leisten über den Inhalt.</li>
     <li>Der <b>Hilfe-Reiter</b> rechts zeigt dir immer das passende Kapitel zur Seite, auf der du gerade bist.</li>
   </ul>
@@ -404,6 +405,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol>
     Auch der Standard-Leitstand lässt sich so bearbeiten. Überschrift und Untertitel änderst du auch direkt im Leitstand mit <b>✎</b>. Ein Terminal bekommt einen bestimmten Leitstand im Benutzerstamm (Feld <b>Leitstand</b> bei Systemnutzern).</div>
   <p>Der Leitstand sieht aus wie das übrige PDH: dasselbe Farbschema aus dem <b>Erscheinungsbild</b> (Firmenfarbe), Hell und Dunkel wie eingestellt. Die Arten haben überall dieselbe Farbe – <span style="color:#f97316">■</span> Störung, <span style="color:#0ea5e9">■</span> Ticket, <span style="color:#c99a3c">■</span> Wartung, <span style="color:#8b5cf6">■</span> Aufgabe; Rot bleibt für <b>überfällig</b> reserviert.</p>
+  <p><b>Gerade gelöst:</b> Eine gelöste Störung oder ein gelöstes Ticket bleibt auch am Leitstand <b>24 Stunden</b> stehen: grün hinterlegt, mit dem Stand „Gelöst“ und hinter den offenen Vorgängen. Es zählt nicht in den Kennzahlen, ist nie überfällig oder „ohne Zuständigen“ und hat keine Knöpfe zum Übernehmen oder Abschließen. Ohne Anmeldung sieht man davon nur, was man auch von offenen Vorgängen derselben Art sieht.</p>
   <p>Auch hier legst du mit dem <a href="#creation">Erstellungs-Assistenten</a> an, groß und fingerfreundlich – nur <b>ohne Zuweisung</b>: Statt „Wer kümmert sich?“ fragt der Leitstand <b>Wer meldet?</b>. Den Vorgang verteilen danach die Broker.</p>
   <div class="hb-howto"><b><i class="ti {{kindIcon "fault"}}"></i> So meldest du eine Störung am Leitstand</b>
     <ol class="hb-steps">
@@ -549,7 +551,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li><b>Erledigt</b> und <b>Archiv</b> (Chips): <b>Erledigt</b> zeigt abgeschlossene Vorgänge, die du noch bearbeiten kannst, <b>Archiv</b> die archivierten (nur lesen, <a href="#archiv">mehr</a>). Beide sehen aus wie die offene Liste, mit denselben Spalten; statt des Termins steht <b>Gelöst am</b> (bei Aufgaben, Wartung und Rüstzeiten <b>Erledigt am</b>). Unter dem Titel stehen <b>Ursache</b>, <b>Lösung</b> und der neueste Eintrag gekürzt; ein Klick auf die Zeile klappt alles vollständig auf. Filtern kannst du nach Suchwort (auch in der Lösung), Priorität, Anlage und Zeitraum und nach Infrastruktur gruppieren; geblättert wird seitenweise.</li>
     <li><b>Regeln &amp; Einstellungen</b>: die Regeln des Moduls, die <b>Standard-Frist</b> (Tage nach Anlage, wenn kein Termin angegeben ist – ändern darf, wer Rollen &amp; Rechte verwaltet – und zwar überall, denn der Wert gilt für die ganze Firma) und die <b>Broker</b>.</li>
   </ul>
-  <p id="work-solved"><b>Gerade gelöst:</b> Ein gelöstes Ticket oder eine gelöste Störung bleibt <b>24 Stunden</b> in <b>Alle offenen</b> und <b>Meine</b> und im Baum stehen, mit dem Status-Schild „Gelöst“ und grün hinterlegt. Es zählt nicht mehr als offen oder überfällig und hat keinen Knopf zum Abschließen. Nach 24 Stunden steht es nur noch unter <b>Erledigt</b>. Am Leitstand und am Terminal verschwindet es wie bisher sofort.</p>
+  <p id="work-solved"><b>Gerade gelöst:</b> Ein gelöstes Ticket oder eine gelöste Störung bleibt <b>24 Stunden</b> in <b>Alle offenen</b> und <b>Meine</b> und im Baum stehen, mit dem Status-Schild „Gelöst“ und grün hinterlegt. Es zählt nicht mehr als offen oder überfällig und hat keinen Knopf zum Abschließen. Nach 24 Stunden steht es nur noch unter <b>Erledigt</b>. Auch am <a href="#dashboard">Leitstand</a> und am <a href="#terminal">Anlagenterminal</a> bleibt es 24 Stunden stehen.</p>
   <p id="work-done-tint"><b>Grün hinterlegt</b> ist alles, was erledigt oder gelöst ist: in den Listen, im Baum, im Board, unter <b>Erledigt</b> und <b>Archiv</b>, im Reiter <b>Vorgänge</b> der Anlage, bei den erledigten Wartungen und bei den Aufgaben im Projekt. Übersprungene Wartungen bleiben ohne Grün.</p>
   <h3 id="archiv"><i class="ti ti-archive"></i> Offen, erledigt, archiviert</h3>
   <p>Jeder Vorgang (Störung, Ticket, Aufgabe, Wartungsauftrag, Rüstzeit, Stillstand) ist <b>offen</b>, <b>erledigt</b> oder <b>archiviert</b>. <b>Erledigte</b> Vorgänge kannst du weiter bearbeiten, um etwas nachzutragen. Prüfpunkte eines erledigten Wartungsauftrags lassen sich in der Oberfläche nicht mehr ändern; ist er archiviert, holst du ihn zurück und wählst <b>Wieder öffnen</b>. Nach einer eingestellten Zahl von Tagen (Vorgabe <b>10</b>, <b>0</b> = nie) archiviert sie der nächtliche Lauf (jede Nacht um 02:30) von selbst. Die Tage zählen ab dem Abschluss. Wurde der Vorgang erst später <b>im PDH</b> erledigt – etwa eine Meldung aus dem <a href="#abgleich">Abgleich</a>, die erst Tage nach ihrem Ende ankommt, oder eine nachgetragene Rüstzeit –, zählen sie ab diesem Tag; das Abschlussdatum selbst und die Auswertungen ändern sich dadurch nicht. <b>Archivierte</b> Vorgänge sind schreibgeschützt, zählen aber weiter in allen Auswertungen und Zeitsummen. Sofort archiviert wird ein Vorgang nur beim <b>Verwerfen</b> im Leitstand und beim Verwerfen einer Aufgabe.</p>
@@ -912,7 +914,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol></div>
   <div class="hb-howto"><b><i class="ti ti-file-check"></i> Was nach dem Fertigmelden passiert</b>
     <ul>
-      <li><b>Wartungsprotokoll als PDF</b> – am Auftrag und als Kopie an der Anlage (Reiter <b>Dokumente</b>): Firmenlogo, Datum, Ausführende(r) und Beteiligte, die Checklisten mit Werten, Vorgaben und Fotos, Maßnahmen, Ersatzteile und Bemerkung.</li>
+      <li><b>Wartungsprotokoll als PDF</b> – am Auftrag und als Kopie an der Anlage (Reiter <b>Dokumente</b>): Firmenlogo, Datum, Ausführende(r) und Beteiligte, die Checklisten mit Werten, Vorgaben und Fotos, Maßnahmen, Ersatzteile und Bemerkung. Zugleich entsteht unter <a href="#protokolle">Protokolle</a> ein Entwurf zum Freigeben; bis dahin trägt das PDF den Aufdruck <b>Entwurf</b>.</li>
       <li><b>Rückmeldung im Chat</b> an Verantwortliche, Zugewiesene und wer den Auftrag angelegt hat: wer erledigt hat, ob alles in Ordnung war (⚠ bei Abweichungen), nächster Termin und Links. Wer selbst erledigt hat, bekommt keine Nachricht.</li>
       <li>Der Auftrag zeigt danach das Ergebnis je Checkliste mit Werten, Fotos, Protokoll und den nächsten Termin – mit Link, sobald der Folgeauftrag da ist, sonst „Auftrag entsteht am …“.</li>
     </ul></div>
@@ -973,6 +975,43 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol></div>
   <p>Die <b>Maßnahmen</b> einer Wartung stehen jetzt immer im Reiter <b>Übersicht</b> – auch vor dem Abschließen, dort nur zum Lesen. Eingetragen werden sie weiter beim Abschließen. Sortieren geht wie in <a href="#sort">Listen sortieren</a> beschrieben.</p>
   {{template "hb-shots" (dict "Ref" (index $s "maintenance") "Can" $can)}}
+</section>
+
+<section class="hb-ch" id="protokolle" data-title="Protokolle" data-pages="protocols">
+  <h2><i class="ti ti-file-certificate"></i> Protokolle</h2>
+  <p>Ein <b>Protokoll</b> hält fest, was gemacht wurde – als PDF, das nach der Freigabe nicht mehr geändert werden kann. Es gibt das <b>Wartungsprotokoll</b> (zu einem abgeschlossenen Wartungsauftrag) und das <b>Zeitprotokoll</b> (die Zeitbuchungen einer Person, Gruppe oder Abteilung in einem Zeitraum). Jedes Protokoll hat eine Nummer, z. B. WP-2026-0001 oder ZP-2026-0001.</p>
+  <p><b>Wo:</b> In jedem Bereich steht im Menüband der Reiter <b>Protokollierung</b>. In der klassischen Oberfläche heißt der Menüpunkt <b>Protokolle</b>; die Knöpfe stehen dort auf der Seite.</p>
+  <p>Ein Protokoll ist zuerst <b>Entwurf</b>, dann <b>Freigegeben</b> und nach dem Versand <b>Versendet</b>.</p>
+  <div class="hb-howto"><b><i class="ti ti-file-plus"></i> So erstellst du ein Protokoll</b>
+    <ol class="hb-steps">
+      <li><b>Erstellen</b> antippen und <b>Wartungsprotokoll</b> oder <b>Zeitprotokoll</b> wählen.</li>
+      <li>Wartung: beim abgeschlossenen Auftrag <b>Erstellen</b>. Meist ist der Entwurf schon da, weil er beim Abschluss von selbst entsteht.</li>
+      <li>Zeit: <b>Person</b>, <b>Gruppe</b> oder <b>Abteilung</b> und den Zeitraum wählen. Es stehen nur Zeiten darin, die du auch in den <a href="#time">Zeitbuchungen</a> sehen darfst. Fehlt etwas, steht <b>Auszug</b> am Protokoll. Ohne Buchungen entsteht keines.</li>
+    </ol>
+    <b>Neu erzeugen</b> liest die Daten eines Entwurfs noch einmal – z. B. nach einer Korrektur.</div>
+  <div class="hb-howto"><b><i class="ti ti-check"></i> So gibst du frei</b>
+    <ol class="hb-steps">
+      <li>Das Protokoll öffnen (oder in der Liste anhaken) und <b>Freigeben</b>.</li>
+      <li>Danach stehen Name und Zeitpunkt der Freigabe im PDF; es ist <b>unveränderlich</b> und lässt sich nicht löschen. Am Auftrag und an der Anlage ersetzt es den Entwurf.</li>
+      <li>Muss doch etwas geändert werden: <b>Neue Fassung</b>. Die alte bleibt erhalten und zeigt <b>ersetzt durch Fassung …</b></li>
+    </ol>
+    Freigeben dürfen Personen mit dem Recht dazu und die <b>Verantwortlichen</b>: bei der Wartung die am Auftrag oder Plan eingetragene Person, beim Zeitprotokoll die Vorgesetzten oder die Abteilungsleitung. Gibt jemand die eigene Arbeit frei, steht <b>selbst freigegeben</b> dabei. Läuft im Zeitraum noch eine Buchung, geht die Freigabe erst, wenn sie beendet ist. Am Terminal und unter dem Systembenutzer wird nicht freigegeben und nicht verschickt.</div>
+  <div class="hb-howto"><b><i class="ti ti-send"></i> So sendest du</b>
+    <ol class="hb-steps">
+      <li>Nur Freigegebenes: <b>Senden</b>, Benutzer wählen oder E-Mail-Adressen eintragen, <b>Jetzt senden</b>.</li>
+      <li>Unter <b>Versand</b> steht, wer wann an wen geschickt hat. Schlug der Versand fehl, steht der Grund dabei. <b>Versand unklar</b> heißt: PDH weiß nicht, ob die Mail raus ist – es sendet nie von selbst ein zweites Mal. Vor einem neuen Versuch beim Empfänger nachfragen.</li>
+      <li>Wird an dieselben Empfänger gerade verschickt, lehnt das PDH einen zweiten Auftrag ab – kurz warten.</li>
+    </ol></div>
+  <p><b>Liste:</b> nach Art, Stand, Zeitraum, Anlage und Person filtern. Mehrere anhaken und gemeinsam <b>Drucken</b> (als ZIP), <b>Freigeben</b> oder <b>Senden</b>.</p>
+  <div class="hb-howto"><b><i class="ti ti-bolt"></i> Selbsttätig (nur „Protokollierung verwalten“)</b>
+    <ul>
+      <li><b>Automatik</b>: Wartungsprotokoll beim Abschluss anlegen ja oder nein, und die vorausgewählten Empfänger.</li>
+      <li><b>Zeitplan</b>: legt z. B. jeden Montag den Entwurf für die Vorwoche an. Vergangene Termine werden nicht nachgeholt.</li>
+      <li><b>Trigger</b>: benachrichtigt nach einem Wartungsabschluss die Freigeber, oder sendet ein freigegebenes Protokoll an feste Empfänger.</li>
+    </ul>
+    Jede Regel läuft mit den Rechten der Person, die sie zuletzt gespeichert hat. Ist diese deaktiviert oder darf sie es nicht mehr (auch: nicht mehr versenden), ruht die Regel und zeigt den Grund. Gibt es für Regel, Person bzw. Gruppe und Zeitraum schon ein Protokoll, entsteht kein zweites. Am Spiegelserver und in der Wartung läuft nichts.</div>
+  <p><b>Sehen darfst du ein Protokoll</b> nur mit dem Recht <b>Protokolle ansehen</b> (oder als verantwortliche Person) <b>und</b> wenn du die Daten darin sehen darfst (beim Wartungsprotokoll: <b>Wartung ansehen</b> in der Abteilung des Auftrags oder am Auftrag beteiligt). Zeitprotokolle enthalten Arbeitszeiten von Personen – vor dem Einsatz der selbsttätigen Regeln mit dem Betriebsrat abstimmen.</p>
+  {{template "hb-shots" (dict "Ref" (index $s "protokolle") "Can" $can)}}
 </section>
 
 <section class="hb-ch" id="infrastructure" data-title="Infrastruktur &amp; IT" data-pages="infrastructure it it-net it-categories hmi">
@@ -1499,6 +1538,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li><b>Starten</b> und <b>Warten:</b> wie bei den Vorgängen (Mitarbeitende wählen; Warten lässt die Zuweisung stehen). Bei Wartungen setzt Starten den Auftrag auf „in Arbeit“ und trägt den Beginn ein.</li>
     <li><b>Fertig melden:</b> Nur bei laufenden Einträgen. Du <b>musst</b> eine Person wählen oder die Karte vorhalten – anonym geht es nicht. Danach öffnet der gewohnte Abschluss-Assistent (Material, Zeit, Wer war dabei, Kommentar; bei Wartungen zuerst die Checkliste). Nach dem Abschluss bist du wieder in der Leiste.</li>
   </ul>
+  <p id="hb-terminal-geloest"><b>Gerade gelöst:</b> Gelöste Störungen und Tickets bleiben <b>24 Stunden</b> in der Vorgangsleiste, auf der Seite <b>Vorgänge</b> und in den Listen der Terminal-Info stehen: grün hinterlegt und mit „Gelöst“. Sie zählen nicht als offen, lassen sich dort nicht antippen und haben keine Knöpfe. Die Vorgangs-Folien des Infobildschirms zeigen sie nur, soweit neben den offenen noch Platz ist.</p>
   <p>Es gelten dieselben Regeln wie bei den Vorgängen: Alles läuft nur in der Gerätesitzung des Terminals, je nach Betriebsart „Ohne Karte“ oder „Nur mit Karte“ (ohne Karte ist die Leiste dann nur zur Ansicht), mit dem Flag „Freier Terminal-Benutzer“ und – mit Karte – mit den eigenen Rechten der Person. Für Wartungen braucht der Terminal-Benutzer <code>maintenance.view</code>, zum Bearbeiten <code>maintenance.edit</code> und zum Fertigmelden <code>maintenance.complete</code> in der Abteilung der Anlage (das Flag „Freier Terminal-Benutzer“ bringt sie mit). Jeder Schritt steht im Verlauf mit Person, Terminal und Herkunft.</p>
   <h3>Wer am Terminal auswählbar ist</h3>
   <p>Die Auswahl der Mitarbeitenden ist die Vereinigung aus: den <b>Abteilungen des Terminals</b>, den Quellen, die du beim Terminal-Benutzer im Abschnitt „Freier Terminal-Benutzer“ unter <b>Wer am Terminal auswählbar ist (zusätzlich)</b> einstellst (<b>Gruppen</b>, <b>Abteilungen</b> und <b>einzelne Personen</b>), allen Inhabern des Rechts <b>Am Terminal auswählbar</b> (<code>terminal.selectable</code>, in der Rollen-Matrix oder als Einzelberechtigung, abteilungsbezogen wie andere Rechte – es gilt an Terminals, deren Anlage zu dieser Abteilung gehört) und – immer – den Personen der Abteilung <b>Instandhaltung</b>. Es zählen nur aktive Mitarbeitende; Systembenutzer, Bots und Betrachter erscheinen nie. Der Server nimmt als Zuweisung genau diese Menge an. <b>Auswählbar zu sein ändert nichts an den Rechten der Person:</b> Das Recht <code>terminal.selectable</code> macht sie nur am Terminal sichtbar, es gibt ihr nichts und zeigt ihr nichts.</p>
@@ -1517,6 +1557,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     Es kommt <b>keine Frage</b>, wenn noch jemand am Vorgang arbeitet (er läuft weiter) oder wenn die Arbeit an einer Anlage, einem IT-Asset, „Sonstiges“ oder einem Projekt hing.</div>
   <h3 id="attendance-pdh">Anwesenheit &amp; Arbeitszeit in PDH</h3>
   <p>Die Seite <b>Anwesenheit &amp; Arbeitszeit</b> (Bereich Personen) zeigt je Person und Tag Kommen, Gehen, Pausen, Anwesenheit ohne Pausen, die Arbeit an Vorgängen und Anlagen und – wo die Person gearbeitet hat und die Anlage Arbeitszeiten hat – die geplante Arbeitszeit der Anlage zum Vergleich. Sichtbar ist, wer das Recht <code>attendance.view</code> für die Abteilung der Person hat; <code>attendance.edit</code> erlaubt Korrekturen (ändern, nachtragen, löschen, ebenfalls je Abteilung der Person). Jede Korrektur verlangt eine <b>Begründung</b> und steht mit alt und neu im Verlauf unter der Liste; die Reihenfolge der Buchungen wird dabei wie am Terminal geprüft. <b>CSV</b> exportiert die gewählte Auswahl (Semikolon, UTF-8).</p>
+  <p><b>Baum links (neue Oberfläche):</b> Er ordnet die Personen nach Abteilungen und Teams, darunter stehen ihre Tage im Zeitraum (mit dem Hinweis <b>Gehen fehlt</b> oder <b>prüfen</b>). Ein Klick auf eine Person, Abteilung (mit Unterabteilungen) oder ein Team zeigt nur diese Zeiten; die Auswahl gilt auch für <b>CSV</b>. Ein Klick auf einen Tag springt zu seiner Zeile. Du siehst im Baum nur die Personen, deren Zeiten du ansehen darfst.</p>
   <div class="hb-howto"><b><i class="ti ti-clock-edit"></i> Wer welche Zeiten korrigieren darf</b>
     <ol class="hb-steps">
       <li><b>Eigene Zeiten:</b> nur im laufenden Monat (Recht <code>attendance.correct_own</code>, haben alle Rollen außer dem Terminal). Das gilt auch für eigene Zeitbuchungen an Vorgängen.</li>
@@ -2096,11 +2137,12 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol></div>
   <p>Verfügbare Formate <i class="ti ti-refresh" title="automatisch aus dem System"></i>:</p>
   <ul>{{range .LabelSizes}}<li>{{.Label}}</li>{{end}}</ul>
+  <p>Auf jedem Lager-Etikett steht oben groß der Lagerplatz und darunter der <b>ganze Lagerpfad</b> mit „-“ getrennt – auch auf den kleinen Formaten, in der Druckansicht und beim Direktdruck (Netzwerk-, Zebra- und DYMO-Drucker). Lange Pfade werden kleiner gesetzt oder auf zwei und mehr Zeilen verteilt. Auf kleinen Etiketten rückt dafür die Teilenummer über die ganze Breite, Hersteller und Mindestmenge stehen darunter in einer Zeile. Mit dem <b>Etiketten-Designer</b> gespeicherte Layouts bleiben, wie sie sind; fehlt dort der Pfad, hake <b>Lagerpfad</b> an.</p>
   <p>Bei A4-Bögen kannst du mit „Start bei Feld“ bereits benutzte Etiketten überspringen.</p>
   <div class="hb-howto"><b><i class="ti ti-layout-board-split"></i> So gestaltest du deine Etiketten (Designer)</b>
     <ol class="hb-steps">
       <li>In der Etikettenansicht oben <b>✎ Designer</b> (Recht „Lager bearbeiten“ oder „Drucker verwalten“). Oben rechts die <b>Etikettengröße</b> wählen – jede Größe hat ihr eigenes Layout.</li>
-      <li>Rechts unter <b>Felder</b> anhaken, was aufs Etikett soll: QR-Code, Logo, Lagerplatz, Lagerpfad, Bezeichnung, Kategorie, Teilenummer, Hersteller, Hersteller-Teilenr., Mindestmenge, EAN oder ein Freitext. Der <b>Lagerpfad</b> zeigt den ganzen Weg zum Platz mit „-“ getrennt, z. B. „Halle 1-Regal A-Fach 3-Platz 2“; ist er lang, wird er kleiner gedruckt.</li>
+      <li>Rechts unter <b>Felder</b> anhaken, was aufs Etikett soll: QR-Code, Logo, Lagerplatz, Lagerpfad, Bezeichnung, Kategorie, Teilenummer, Hersteller, Hersteller-Teilenr., Mindestmenge, EAN oder ein Freitext. Der <b>Lagerpfad</b> zeigt den ganzen Weg zum Platz mit „-“ getrennt, z. B. „Halle 1-Regal A-Fach 3-Platz 2“; ist er lang, wird er kleiner gedruckt. In der Vorlage jeder Größe ist er angehakt – auch bei den kleinen Etiketten.</li>
       <li>Felder auf dem Etikett mit der Maus <b>verschieben</b>, an der Ecke unten rechts die <b>Größe</b> ändern. Pfeiltasten verschieben um 0,1 mm (mit Umschalt um 1 mm).</li>
       <li>Für das gewählte Feld rechts genau einstellen: Position und Größe in mm, <b>Schriftgröße</b>, fett, Festbreite, Ausrichtung, <b>maximale Zeichenzahl</b> (längere Texte enden mit „…“), maximale <b>Zeilen</b>, Präfix (z. B. „Min “) und Linie darunter.</li>
       <li><b>Speichern</b>. Ab jetzt drucken Browser, Netzwerkdrucker, Zebra und Dymo nach diesem Layout. <b>Standard</b> stellt die ursprüngliche Gestaltung wieder her.</li>
@@ -2371,6 +2413,14 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 <section class="hb-ch" id="time" data-title="Zeitbuchungen" data-pages="time">
   <h2><i class="ti ti-clock"></i> Zeitbuchungen</h2>
   <p>In Störungen, Tickets und Aufgaben startest und stoppst du deine Zeit mit <b>Zeit erfassen</b>; bei Wartungen fragt der Assistent die Zeit ab. Vergessene Zeiten trägst du unter <b>Zeitbuchungen</b> nach (bis 0.82.95 hieß die Seite „Zeiterfassung“). Schichten, Urlaub und Wartungstermine plant der <a href="#planner">Planer</a>.</p>
+  <div class="hb-howto" id="hb-zeit-baum"><b><i class="ti ti-users"></i> So findest du die Zeiten einer Person (neue Oberfläche)</b>
+    <ol class="hb-steps">
+      <li>Links steht der Baum: <b>Abteilungen</b> mit ihren Personen, darunter <b>Teams</b>. Unter jeder Person stehen ihre Buchungen im gewählten Zeitraum, die Zahl daneben zählt sie.</li>
+      <li>Eine <b>Person</b>, eine Abteilung oder ein Team antippen: die Liste zeigt nur diese. <b>Alle Personen</b> oben oder <b>Auswahl aufheben</b> über der Liste hebt das wieder auf.</li>
+      <li>Eine <b>Buchung</b> im Baum antippen: die Liste springt zu dieser Zeile und rahmt sie ein.</li>
+      <li>Das Feld <b>In der Liste suchen</b> über dem Baum sucht nach Namen. Die Auswahl darüber wechselt zwischen Alle, Läuft, Unbestätigt und Vergessen.</li>
+    </ol>
+    <p>Der Baum zeigt nur, was du auch in der Liste sehen darfst. Personen, für die du nicht zuständig bist, deren Buchungen du aber an deinen Anlagen siehst, stehen unter <b>Weitere Personen</b>. Am Handy siehst du zuerst den Baum und kommst mit <b>Zurück</b> wieder dorthin. In der klassischen Oberfläche wählst du Person, Team und Abteilung wie bisher in den Filtern.</p></div>
   <div class="hb-howto" id="hb-zeit-manuell"><b><i class="ti ti-clock-plus"></i> So trägst du eine Zeit nach (Seite Zeitbuchungen › Manuell, in der neuen Oberfläche auch Band Start › Manuell erfassen)</b>
     <ol class="hb-steps">
       <li><b>Tag</b> wählen. Heute ist vorgewählt, mit den Pfeilen geht es eine Woche zurück. Tage in der Zukunft lassen sich nicht wählen.</li>
@@ -3686,6 +3736,13 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Alle anderen können Stammdaten weiter <b>zum Löschen vormerken</b>; der Bereinigungslauf erledigt den Rest.</li>
     </ol>
     Anfangs hat nur die Rolle Administrator alle Bereichsadministrator-Rechte. Ein ausdrückliches Verbot eines Einzelrechts gilt auch gegen den Bereichsadministrator.</div>
+  <div class="hb-howto" id="area-rights"><b><i class="ti ti-eye-off"></i> So blendest du Bereiche aus</b> (Gruppe „Bereiche (nur Anzeige)“)
+    <ol class="hb-steps">
+      <li><b>Rollen &amp; Rechte</b> öffnen. Ganz oben steht die Gruppe <b>Bereiche (nur Anzeige)</b> mit je einem Recht „Bereich … anzeigen“ für Vorgänge, Anlagen, Material, Messmittel, Labor, Planung, Wissen, Daten, Verwaltung und Dienste. <b>Start</b> hat keines und ist immer sichtbar.</li>
+      <li>Bei der Rolle das Häkchen entfernen – der Bereich verschwindet beim nächsten Seitenaufruf aus der linken Leiste und dem klassischen Menü.</li>
+      <li>Ausnahme für eine Person: im Benutzerstamm unter <b>Einzelrechte</b> das Recht erlauben oder verbieten. Ein Recht nur für eine Abteilung zeigt den Bereich ebenfalls.</li>
+    </ol>
+    <b>Ausblenden ist kein Sperren.</b> Seiten, Verweise, Treffer für Vorgänge und Anlagen in der Suche, Schnittstelle, Terminal und App bleiben allein durch ihre bisherigen Rechte geschützt. Soll jemand etwas nicht sehen oder ändern dürfen, entziehst du das Fachrecht (z. B. „Störungen ansehen“). Beim Update haben alle vorhandenen Rollen alle Bereiche bekommen (nur die Rolle Bildschirmschoner nicht, sie hat kein Menü); neue Rollen haben sie vorausgewählt, soweit du sie selbst hast. Welche Einträge zu einem Bereich gehören, richtet sich nach der Menüzuordnung der Firma. Ohne Anmeldung ändert sich nichts.</div>
   <div class="hb-howto"><b><i class="ti ti-eye"></i> Rechte „Projekte: ansehen“ und „KVP: alle Vorschläge ansehen“</b>
     <ol class="hb-steps">
       <li>Die Rechte <code>projects.view</code> und <code>kvp.view</code> bestimmen, wer Projekte bzw. alle KVP-Vorschläge sieht – auch der Bereichsadministrator. Sie gelten überall oder nur in einer Abteilung (Projekt: Abteilung der Anlage oder der zugewiesenen Gruppe; KVP: Abteilung der Anlage). Vorgänge ohne Abteilung sieht, wer das Recht irgendwo hat.</li>
@@ -4835,6 +4892,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Wird der Vorgang im PDH <b>wieder geöffnet</b>, wird die Meldung dort wieder offen (mit dem Wert für offen). Hat im Fremdsystem nach der Rückmeldung jemand etwas geändert, lässt das PDH die Zeile unberührt.</li>
       <li>Ändert jemand die Meldung im Fremdsystem genau dann, wenn das PDH beenden oder wieder öffnen will, schreibt das PDH nicht darüber: Es liest die Zeile neu und entscheidet noch einmal.</li>
       <li>Wird ein Vorgang erledigt, wieder geöffnet und neu erledigt, bevor das erste Beenden hinausging, geht nur der letzte Abschluss mit seinem Lösungstext hinaus.</li>
+      <li>Bei <b>Störung und Ticket</b> trägt der Lösungstext nach Wiederöffnen und erneutem Abschluss den <b>ganzen Lösungsverlauf</b>: alle Lösungen mit Datum und Name, nicht nur die letzte. Ist die Spalte im Fremdsystem zu kurz, wird am Ende abgeschnitten – dann fehlt dort das Neueste. Rüstzeit und Ordnung &amp; Sauberkeit schicken nur den zuletzt eingetragenen Vermerk.</li>
+      <li>War das Wiederöffnen beim erneuten Abschluss noch nicht hinausgegangen, ist die Meldung dort noch beendet: Sie bleibt, wie sie ist. Die neuen Maßnahmen gehen als Kommentar hinaus.</li>
       <li>Bei Rüstzeit, Ordnung &amp; Sauberkeit und Stillstand öffnet schon das <b>geleerte Ende</b> im Fremdsystem den Vorgang im PDH wieder.</li>
       <li><b>Maßnahmen als Kommentar:</b> Jede Maßnahme geht als neue Zeile in die Kommentartabelle. Die <b>Lösung</b> ist eine Maßnahme: Beim Beenden geht sie als <b>ein</b> Kommentar hinaus, nicht doppelt. Fehlt der Lösungstext, steht „Im PDH erledigt“. Ist die Spalte für „Lösung“ eingetragen, steht dort „ja“ beim Lösungstext und „nein“ bei allen anderen. Die Maßnahmen brauchen eine Kommentartabelle (Schritt Kommentare); ohne sie lehnt das PDH das Speichern ab und das Profil lässt sich nicht scharf schalten.</li>
       <li>Ist das Profil im <b>Entwurf</b>, sammeln sich die Rückmeldungen und gehen beim Scharfschalten hinaus.</li>

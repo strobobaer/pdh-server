@@ -456,7 +456,7 @@ func (h *Handler) PaletteWeb(w http.ResponseWriter, r *http.Request) {
 		assets = h.paletteAssetsFor(r, q)
 	}
 	items := paletteItems(&b, v, q, assets, h.paletteRecords(r, strings.TrimSpace(q))...)
-	if len(items) < paletteMax && !b.IsSystemUser { // Einstellseiten, ohne die schon gefundenen Seiten
+	if len(items) < paletteMax && !b.IsSystemUser && !b.areaOff["verwaltung"] { // Einstellseiten, ohne die schon gefundenen Seiten
 		seen := map[string]bool{}
 		for _, it := range items {
 			seen[it.Href] = true

@@ -157,7 +157,7 @@ func TestTerminalRolePermissions(t *testing.T) {
 	e := newATEnv(t)
 	rows, err := e.pool.Query(e.ctx, `SELECT p.key, rp.department_id IS NULL FROM roles r
 		JOIN role_permissions rp ON rp.role_id = r.id JOIN permissions p ON p.id = rp.permission_id
-		WHERE r.key = 'terminal' ORDER BY p.key`)
+		WHERE r.key = 'terminal' AND p.key NOT LIKE 'bereich.%' ORDER BY p.key`) // Bereichsrechte (315) zeigen nur an
 	e.must(err)
 	defer rows.Close()
 	var got []string

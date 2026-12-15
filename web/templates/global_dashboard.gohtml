@@ -61,6 +61,8 @@
 #crw .btn-primary{background:var(--accent);border-color:var(--accent);color:#fff}
 #crw .cw-chips button{min-height:40px;font-size:13px}
 #crw .crw-pick label{min-height:44px}
+/* Am Leitstand stehen Annehmen, Fertig und Verwerfen direkt darunter: ohne die Knöpfe des Bausteins */
+#edit-feed .wa-feed-btns{display:none}
 </style>
 <style>
 /* Farben wie im übrigen PDH (Windows-11-Grautöne); das Farbschema aus dem
@@ -262,6 +264,8 @@ html.timeline-off #entries-table-wrap,html.timeline-off #entries-table-wrap.expa
 .entry-tile:active{transform:scale(.98)}
 .entry-tile:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .entry-tile.selected{outline:3px solid var(--focus);outline-offset:-1px;background:color-mix(in srgb,var(--surface-2) 80%,var(--focus) 20%)}
+/* gerade gelöst (solved_screens.go): grün hinterlegt wie in den Vorgangslisten; die Auswahl behält ihre Farbe */
+.entry-tile.is-done:not(.selected),.ls-li.is-done,#entries-table-body tr.is-done:not(.selected) > td{background:var(--done-tint,color-mix(in srgb,var(--green) 14%,transparent))}
 .entry-tile.is-overdue{border-top-color:var(--overdue);border-right-color:var(--overdue);border-bottom-color:var(--overdue)}
 .et-top{display:flex;align-items:center;gap:.5em;flex-wrap:wrap}
 .et-top .kind{font-size:.82em;padding:.3em .55em}
@@ -985,7 +989,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     const tile = document.createElement('button');
     tile.type = 'button';
     tile.setAttribute('role', 'listitem');
-    tile.className = 'entry-tile ' + item.type_key + (isSelected ? ' selected' : '') + (overdue ? ' is-overdue' : '');
+    tile.className = 'entry-tile ' + item.type_key + (isSelected ? ' selected' : '') + (overdue ? ' is-overdue' : '') + (item.done ? ' is-done' : '');
     tile.dataset.lsref = item.type_key + ':' + item.id;
     const top = makeEl('span', 'et-top');
     top.appendChild(makeEl('span', 'kind ' + item.type_key, item.type));
@@ -996,9 +1000,12 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     tile.appendChild(makeEl('span', 'et-title', item.title));
     const meta = makeEl('span', 'et-meta');
     if(item.creator){ const c = makeEl('span', '', item.creator, 'ti-user'); c.title = 'Ersteller'; meta.appendChild(c); }
-    const a = item.assignee ? makeEl('span', '', item.assignee, 'ti-user-check') : makeEl('span', 'et-unassigned', 'Ohne Zuständigen', 'ti-user-question');
-    a.title = 'Zuständig';
-    meta.appendChild(a);
+    // gerade Gelöstes mahnt keinen Zuständigen an
+    if(item.assignee || !item.done){
+      const a = item.assignee ? makeEl('span', '', item.assignee, 'ti-user-check') : makeEl('span', 'et-unassigned', 'Ohne Zuständigen', 'ti-user-question');
+      a.title = 'Zuständig';
+      meta.appendChild(a);
+    }
     if(item.status) meta.appendChild(makeEl('span', 'et-status', item.status));
     tile.appendChild(meta);
     tile.setAttribute('aria-expanded', isSelected ? 'true' : 'false');
@@ -1054,16 +1061,21 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     return td;
   }
 
+  // isOverdue: Termin verstrichen – nie bei gerade Gelöstem
+  function isOverdue(item, todayStr){ return !item.done && !!(item.due_date && item.due_date < todayStr); }
+  function openItems(list){ return list.filter(function(i){ return !i.done; }); }
+
   function renderEntriesTable(all){
     entriesBody.replaceChildren();
     entriesTiles.replaceChildren();
     const asTiles = entriesView() === 'tiles';
     const todayStr = todayISO();
     const items = all.filter(function(item){
-      return tableMatch(item.type_key, !!(item.due_date && item.due_date < todayStr), !item.assignee, !!item.upcoming);
+      return tableMatch(item.type_key, isOverdue(item, todayStr), !item.done && !item.assignee, !!item.upcoming);
     });
-    document.getElementById('table-count').textContent = items.length === all.length ? '' : (items.length + ' von ' + all.length);
+    document.getElementById('table-count').textContent = openItems(items).length === openItems(all).length ? '' : (openItems(items).length + ' von ' + openItems(all).length);
     const sorted = items.slice().sort(function(a, b){
+      if(!a.done !== !b.done) return a.done ? 1 : -1; // Gelöstes ans Ende
       const da = parseISODate(a.due_date), db = parseISODate(b.due_date);
       if(da && db) return da - db;
       if(da) return -1;
@@ -1079,7 +1091,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
       sorted.forEach(function(item, index){
         const isSelected = itemKey(item) === selectedKey;
         if(isSelected) selectedIndex = index;
-        const tile = makeTile(item, isSelected, !!(item.due_date && item.due_date < todayStr));
+        const tile = makeTile(item, isSelected, isOverdue(item, todayStr));
         entriesTiles.appendChild(tile);
         tiles.push(tile);
       });
@@ -1099,6 +1111,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
       if(index % 2 === 1) tr.classList.add('alt');
       const isSelected = itemKey(item) === selectedKey;
       if(isSelected) tr.classList.add('selected');
+      if(item.done) tr.classList.add('is-done');
       const kindCell = document.createElement('td');
       const kindSpan = document.createElement('span');
       kindSpan.className = 'kind ' + item.type_key;
@@ -1107,7 +1120,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
       tr.appendChild(kindCell);
       tr.appendChild(makeCell(item.title));
       tr.appendChild(makeCell(item.priority || '—'));
-      const overdue = item.due_date && item.due_date < todayStr;
+      const overdue = isOverdue(item, todayStr);
       tr.appendChild(makeCell(item.due_date ? fmtDisplayDate(parseISODate(item.due_date)) : '—', overdue ? 'overdue' : ''));
       tr.appendChild(makeCell(item.creator || '—'));
       tr.appendChild(makeCell(item.assignee || '—'));
@@ -1128,7 +1141,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
       }
     });
     entriesWrap.classList.toggle('expanded', expanded);
-    entriesEmpty.textContent = all.length ? 'Keine Vorgänge für die gewählte Anzeige.' : 'Keine offenen Vorgänge vorhanden.';
+    entriesEmpty.textContent = openItems(all).length ? 'Keine Vorgänge für die gewählte Anzeige.' : 'Keine offenen Vorgänge vorhanden.';
     entriesEmpty.classList.toggle('hidden', items.length !== 0);
   }
 
@@ -1245,7 +1258,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     descriptionEl.textContent = item.description || '';
     descriptionEl.classList.toggle('hidden', !item.description);
     form.classList.add('hidden');
-    editActions.classList.remove('hidden');
+    editActions.classList.toggle('hidden', !!item.done); // gerade Gelöstes: keine Aktionen
     editPanel.classList.remove('hidden');
     editPanel.dataset.itemKey = selectedKey;
     editPanel.dataset.item = JSON.stringify(item);
@@ -1265,7 +1278,8 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     if(!FEED || !window.pdhFeed) return;
     const sess = item && feedSession && feedSession.key === itemKey(item) ? feedSession : null;
     let host = document.getElementById('edit-feed');
-    if(!item || item.upcoming || FEED_KINDS.indexOf(item.type_key) < 0){
+    // Gäste sehen die Meldungen nur an offenen Vorgängen (feed_guest.go)
+    if(!item || item.upcoming || (item.done && !LOGGED_IN) || FEED_KINDS.indexOf(item.type_key) < 0){
       if(host){ host.pdhFeedKey = null; window.pdhFeed.close(host); }
       return;
     }
@@ -1371,7 +1385,8 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     setOptions(data.workers || []);
     selfActor = !!data.self;
     setActors(data.actors || []);
-    document.getElementById('item-count').textContent = data.items.length + (data.items.length === 1 ? ' Eintrag' : ' Einträge');
+    const nOpen = openItems(data.items).length;
+    document.getElementById('item-count').textContent = nOpen + (nOpen === 1 ? ' Eintrag' : ' Einträge');
     dashGanttItems = (data.gantt_items || []).map(function(t){
       return {id: t.id, refType: t.is_planned ? 'maintenance' : t.ref_type, name: (t.is_planned ? 'geplant · ' : '') + t.title, start: t.start_iso, end: t.end_iso,
         planned: !!t.is_planned,
@@ -1383,8 +1398,8 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     lsRenderExtras(data.items);
     if(selectedKey){
       const still = data.items.find(function(item){ return itemKey(item) === selectedKey; });
-      // offenes Formular (Kommentar, Karte) beim Aktualisieren stehen lassen
-      if(still && current) editPanel.dataset.item = JSON.stringify(still);
+      // offenes Formular (Kommentar, Karte) beim Aktualisieren stehen lassen – nicht, wenn inzwischen gelöst
+      if(still && current && !still.done) editPanel.dataset.item = JSON.stringify(still);
       else if(still) selectItem(still, true);
       else closeEditPanel();
     }
@@ -1404,7 +1419,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
   }
   function lsMarkNew(){
     if(!FEED || typeof fetch !== 'function') return;
-    const tiles = Array.prototype.slice.call(document.querySelectorAll('.entry-tile[data-lsref]'));
+    const tiles = Array.prototype.slice.call(document.querySelectorAll('.entry-tile[data-lsref]:not(.is-done)'));
     lsApplyNew(tiles); // sofort mit dem letzten Stand, dann neu fragen
     const refs = tiles.map(function(t){ return t.dataset.lsref; }).filter(function(r){ return FEED_KINDS.indexOf(r.split(':')[0]) >= 0; }).slice(0, 200);
     if(!refs.length) return;
@@ -1416,14 +1431,14 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
         const set = {};
         (j['new'] || []).forEach(function(r){ set[r] = true; });
         lsNewSet = set;
-        lsApplyNew(Array.prototype.slice.call(document.querySelectorAll('.entry-tile[data-lsref]')));
+        lsApplyNew(Array.prototype.slice.call(document.querySelectorAll('.entry-tile[data-lsref]:not(.is-done)')));
       }).catch(function(){ /* nur Komfort */ });
   }
   // Bausteine Kennzahlen, Aktuelle Störungen, Fällige Wartung (aus den Vorgängen)
   function lsRenderExtras(items){
     const todayStr = todayISO();
-    const open = items.filter(function(i){ return !i.upcoming; });
-    const over = function(i){ return i.due_date && i.due_date < todayStr; };
+    const open = items.filter(function(i){ return !i.upcoming && !i.done; }); // Kennzahlen ohne gerade Gelöstes
+    const over = function(i){ return isOverdue(i, todayStr); };
     document.querySelectorAll('[data-ls-kpis]').forEach(function(box){
       const kinds = [['fault','Störungen'],['ticket','Tickets'],['maintenance','Wartung'],['task','Aufgaben']].filter(function(k){ return LS_TYPES.indexOf(k[0]) >= 0; });
       const tiles = kinds.map(function(k){ return [open.filter(function(i){ return i.type_key === k[0]; }).length, k[1] + ' offen', false]; });
@@ -1438,14 +1453,15 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     });
     document.querySelectorAll('[data-ls-list]').forEach(function(box){
       const kind = box.dataset.lsList;
-      let list = open.filter(function(i){ return i.type_key === kind; });
+      // in der Liste steht gerade Gelöstes hinter den offenen
+      let list = open.concat(items.filter(function(i){ return i.done; })).filter(function(i){ return i.type_key === kind; });
       if(kind === 'maintenance') list = list.filter(function(i){ return !i.due_date || i.due_date <= todayStr; });
       if(!list.length){ const e = document.createElement('div'); e.className = 'empty'; e.textContent = kind === 'fault' ? 'Keine offenen Störungen.' : 'Keine Wartung fällig.'; box.replaceChildren(e); return; }
       box.replaceChildren.apply(box, list.slice(0, 8).map(function(i){
-        const b = document.createElement('button'); b.type = 'button'; b.className = 'ls-li' + (over(i) ? ' over' : '');
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'ls-li' + (over(i) ? ' over' : '') + (i.done ? ' is-done' : '');
         const t = document.createElement('span'); t.className = 't'; t.textContent = i.title;
         const s = document.createElement('span'); s.className = 's';
-        s.textContent = (i.due_date ? (over(i) ? 'überfällig ' : 'fällig ') + i.due_date.split('-').reverse().join('.') : i.status) + (i.assignee ? ' · ' + i.assignee : '');
+        s.textContent = (i.due_date && !i.done ? (over(i) ? 'überfällig ' : 'fällig ') + i.due_date.split('-').reverse().join('.') : i.status) + (i.assignee ? ' · ' + i.assignee : '');
         b.append(t, s);
         b.addEventListener('click', function(){ selectItem(i); });
         return b;

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -62,7 +63,11 @@ func (h *Handler) graphSendMail(ctx context.Context, contentType string, body []
 	req.Header.Set("Content-Type", contentType)
 	resp, err := (&http.Client{Timeout: 25 * time.Second}).Do(req)
 	if err != nil {
-		return err
+		var op *net.OpError
+		if errors.As(err, &op) && op.Op == "dial" {
+			return err // gar nicht erst verbunden
+		}
+		return &mailUnclearError{err}
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusAccepted || resp.StatusCode == http.StatusOK {
@@ -86,6 +91,20 @@ func (h *Handler) graphSendMail(ctx context.Context, contentType string, body []
 		msg += " – gibt es das Absender-Postfach " + from + " im Tenant?"
 	}
 	return &graphHTTPError{Status: resp.StatusCode, Msg: msg}
+}
+
+// mailUnclearError: die Nachricht ist vielleicht angekommen (Verbindung brach ab,
+// nachdem sie übergeben war). Wer von selbst wiederholt, darf das dann nicht.
+type mailUnclearError struct{ err error }
+
+func (e *mailUnclearError) Error() string { return e.err.Error() }
+func (e *mailUnclearError) Unwrap() error { return e.err }
+
+// mailUnclear: ist offen, ob die Mail angekommen ist?
+func mailUnclear(err error) bool {
+	var u *mailUnclearError
+	var g *graphHTTPError
+	return errors.As(err, &u) || errors.As(err, &g) && g.Status >= 500
 }
 
 // graphHTTPError: Graph hat die Anfrage mit einem HTTP-Fehler beantwortet.

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -319,15 +318,24 @@ func (s *Store) foldAction(ctx context.Context, itemID int64) (bool, error) {
 // Beenden liegen: Eine Maßnahme am schon erledigten Vorgang gehört zu keinem Abschluss,
 // auch wenn der Lösungskommentar erst nach ihr eingestellt wurde.
 func (s *Store) actionSent(ctx context.Context, itemID int64, text string) (bool, error) {
-	var sent []string
-	err := s.db.QueryRow(ctx, `SELECT ARRAY(SELECT COALESCE(r.payload->>'text', '') FROM sync_outbox r
-			WHERE r.link_id = o.link_id AND r.kind = 'comment' AND r.payload->>'resolving' = 'true' AND r.id > o.id
-			  AND EXISTS (SELECT 1 FROM sync_outbox c WHERE c.link_id = o.link_id AND c.kind = 'close' AND c.id > o.id AND c.id < r.id))
-		FROM sync_outbox o WHERE o.id = $1`, itemID).Scan(&sent)
+	// prevs: je Lösungskommentar der davor ("" = keiner), siehe foldsIntoClose.
+	var sent, prevs []string
+	err := s.db.QueryRow(ctx, `WITH o AS (SELECT id, link_id FROM sync_outbox WHERE id = $1),
+		  res AS (SELECT r.id, COALESCE(r.payload->>'text', '') AS text,
+		      COALESCE(lag(r.payload->>'text') OVER (ORDER BY r.id), '') AS prev
+		    FROM sync_outbox r JOIN o ON r.link_id = o.link_id WHERE r.kind = 'comment' AND r.payload->>'resolving' = 'true'),
+		  hit AS (SELECT res.* FROM res, o WHERE res.id > o.id AND EXISTS (SELECT 1 FROM sync_outbox c
+		      WHERE c.link_id = o.link_id AND c.kind = 'close' AND c.id > o.id AND c.id < res.id))
+		SELECT ARRAY(SELECT text FROM hit ORDER BY id), ARRAY(SELECT prev FROM hit ORDER BY id)`, itemID).Scan(&sent, &prevs)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return false, fmt.Errorf("abgleich: lösungskommentare lesen: %w", err)
 	}
-	return slices.ContainsFunc(sent, func(r string) bool { return foldsInto(text, r) }), nil
+	for i, r := range sent {
+		if foldsIntoClose(text, r, prevs[i]) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // releaseActions stellt die zu diesem Beenden zurückgehaltenen Maßnahmen wieder ein, die
@@ -357,7 +365,8 @@ func (s *Store) releaseActions(ctx context.Context, q dbConn, linkID string, clo
 		if err := rows.Scan(&id, &text); err != nil {
 			return fail(err)
 		}
-		if !foldsInto(text, resolving) {
+		// Was irgendwo im Lösungskommentar steht, ist damit angekommen.
+		if !foldsIntoClose(text, resolving, "") {
 			ids = append(ids, id)
 		}
 	}

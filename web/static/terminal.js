@@ -288,6 +288,7 @@
       list.textContent = '';
       items.forEach(function (it) {
         var li = document.createElement('li');
+        if (it.done) li.className = 'is-done';
         var a = document.createElement('span'); a.className = 'ti-title'; a.textContent = it.title;
         var b = document.createElement('span'); b.className = 'ti-st'; b.textContent = it.statusLabel;
         var c = document.createElement('span'); c.className = 'ti-meta';
@@ -304,7 +305,8 @@
         e.textContent = kind === 'faults' ? 'Keine offenen Störungen' : 'Keine offenen Tickets';
         list.parentNode.insertBefore(e, list.nextSibling);
       }
-      var rest = Math.max(0, total - items.length);
+      // gerade Gelöstes steht in der Liste, zählt aber nicht zu „total“
+      var rest = Math.max(0, total - items.filter(function (it) { return !it.done; }).length);
       more.hidden = rest === 0;
       more.textContent = rest ? '… und ' + rest + ' weitere' : '';
     };

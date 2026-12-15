@@ -18,6 +18,53 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Sicherheit
 - Neues Recht „Support: Vertrag ansehen und Supportvertrag anfragen“, nach dem Update nur bei der Rolle Administrator; höchstens 3 Anfragen je Stunde.
+
+## [0.82.187] – 2026-12-15
+
+### Neu
+- Protokollierung: Wartungs- und Zeitprotokolle als PDF mit Nummer, Entwurf, Freigabe und neuer Fassung – unter dem Reiter „Protokollierung“ in jedem Bereich (klassisch: Menüpunkt „Protokolle“).
+- Freigegebene Protokolle lassen sich per E-Mail senden; jeder Versand steht mit Empfängern und Ergebnis am Protokoll.
+- Automatik, Zeitplan und Trigger: Entwürfe selbsttätig anlegen, Freigeber benachrichtigen und Freigegebenes an feste Empfänger senden.
+
+### Geändert
+- Das Wartungsprotokoll, das beim Abschluss an Auftrag und Anlage abgelegt wird, trägt bis zur Freigabe den Aufdruck „Entwurf“; danach ersetzt das freigegebene PDF diesen Stand.
+
+### Sicherheit
+- Fünf neue Rechte „Protokollierung“ (ansehen, erstellen, freigeben, senden, verwalten) je Abteilung; zusätzlich gilt immer, was du von den enthaltenen Daten sehen darfst.
+
+## [0.82.186] – 2026-12-15
+
+### Geändert
+
+- Am Leitstand stehen im aufgeklappten Vorgang die Knöpfe „Stammdaten“, „Bearbeiten“ und „Fertigstellen“ nicht mehr; gearbeitet wird mit „Annehmen“, „Fertig“ und „Verwerfen“ darunter.
+
+## [0.82.185] – 2026-12-15
+
+### Geändert
+- Gelöste Störungen und Tickets bleiben auch am Leitstand und am Anlagenterminal 24 Stunden stehen, grün hinterlegt, ohne Knöpfe und ohne in den Zählern, Ampeln oder „dringend“-Anzeigen mitzuzählen.
+- Der ganze Lagerpfad steht jetzt auch auf den kleinen Etiketten und beim Direktdruck auf Netzwerk-, Zebra- und DYMO-Drucker; lange Pfade werden kleiner gesetzt statt abgeschnitten.
+- Kleine Etiketten mit Lagerpfad zeigen die Teilenummer über die ganze Breite, Hersteller und Mindestmenge darunter in einer Zeile.
+- Wird ein Vorgang nach dem Wiederöffnen erneut abgeschlossen, geht wie vorgesehen der ganze Lösungsverlauf ins Fremdsystem; das Handbuch beschreibt das jetzt.
+
+### Behoben
+- Abgleich: Eine Maßnahme, die schon in der Lösung steht, wurde nach einem Wiederöffnen ein zweites Mal ins Fremdsystem geschrieben.
+
+## [0.82.184] – 2026-12-15
+
+### Neu
+- Bereiche der linken Seitenleiste lassen sich je Rolle oder Person ausblenden: neue Rechte „Bereich … anzeigen“ in der Gruppe „Bereiche (nur Anzeige)“ unter Rollen & Rechte; „Start“ ist immer sichtbar.
+- Ein ausgeblendeter Bereich fehlt samt Unterseiten und Favoriten in der neuen Oberfläche, seine Einträge fehlen im klassischen Menü, und Strg+K und Schnellstart bieten seine Menüpunkte nicht an.
+- Beim Update haben alle vorhandenen Rollen alle Bereiche bekommen, neue Rollen haben sie vorausgewählt; es ändert sich also erst etwas, wenn du ein Häkchen entfernst.
+
+### Sicherheit
+- Ausblenden ist kein Sperren: Seiten, Verweise, Suchtreffer für Datensätze, Schnittstelle, Terminal und App bleiben allein durch ihre bisherigen Rechte geschützt.
+
+## [0.82.183] – 2026-12-15
+
+### Neu
+- Neue Oberfläche: Zeitbuchungen und Anwesenheit & Arbeitszeit haben links einen Baum mit Abteilungen, Teams und Personen; darunter stehen die Buchungen bzw. Tage, und ein Klick wählt Person, Abteilung oder Team.
+- Anwesenheit & Arbeitszeit lässt sich nach Abteilung (mit Unterabteilungen) oder Team einschränken, auch beim CSV-Export.
+
 ## [0.82.182] – 2026-12-15
 
 ### Neu

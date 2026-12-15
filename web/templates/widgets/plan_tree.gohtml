@@ -1,0 +1,8 @@
+{{/* Planungsseiten mit dem Baum der Personen/Teams (plan_tree.go). Der Baum selbst ist der
+     gemeinsame (widgets/work_tree.gohtml); hier nur, was zu seiner Auswahl gehört. */}}
+
+{{/* Hinweis über der Liste: eine Abteilung oder ein Team ist gewählt. Daten: Label, Clear. */}}
+{{define "plan-selection"}}{{if .Label}}<p class="plan-sel lb-noprint" role="status" style="display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);margin:0 0 var(--sp-2);font-size:var(--fs-sm)"><i class="ti ti-filter" aria-hidden="true"></i> <b>{{.Label}}</b> <a class="btn btn-small" href="{{.Clear}}"><i class="ti ti-x" aria-hidden="true"></i> {{t "Auswahl aufheben"}}</a></p>{{end}}{{end}}
+
+{{/* Anwesenheit: die Baum-Auswahl bleibt nach einer Korrektur erhalten (attBackKeys). */}}
+{{define "plan-back"}}{{with .PersonDept}}<input type="hidden" name="back_personenabteilung" value="{{.}}">{{end}}{{with .Team}}<input type="hidden" name="back_team" value="{{.}}">{{end}}{{end}}

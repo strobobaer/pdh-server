@@ -491,6 +491,12 @@ var gateRules = []gateRule{
 	gr(wPost, permEnergyAdmin, meterRef, false, `^/energy/meters`+gID+`/delete-web$`),
 	gr(wPost, permEnergyAdmin, "", false, `^/energy/thresholds`+gID+`/delete-web$`), // Datensatz (Anlage der Messstelle) prüft der Handler
 	gr("DELETE", "maintenance.admin", "", false, apiV1+`/maintenance/checklists`+gID+gEnd),
+	// ── Protokollierung (protocol_*.go): Abteilung und Datensatz prüft der Handler. Freigeben und die
+	// Sammelaktion haben bewusst keine Regel – die verantwortliche Person darf auch ohne Recht ──
+	gr(wPost, permProtoAdmin, "", false, `^/protocols`+gID+`/delete$`),
+	gr(wPost, permProtoAdmin, "", false, `^/protocols/(?:automatik|zeitplan|trigger)(?:`+gID+`/delete)?$`),
+	gr(wPost, "protocols.send", "", false, `^/protocols`+gID+`/send$`),
+	gr(wPost, "protocols.create", "", false, `^/protocols(?:`+gID+`/(?:regenerate|new-version))?/?$`),
 	// ── Messmittel (gauges.go): Löschen nur Bereichsadministrator; die Ziel-Abteilungen beim Anlegen
 	// und Ändern prüft der Handler ──
 	gr(wPost, permGaugesAdmin, gaugeRef, false, `^/gauges`+gID+`/delete$`),

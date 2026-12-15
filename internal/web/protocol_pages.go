@@ -1,0 +1,718 @@
+package web
+
+// Seiten der Protokollierung: Liste (Auswählen), Erstellen, Ansicht, PDF und
+// Mehrfachaktionen, dazu der feste Reiter „Protokollierung“ im Menüband.
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"errors"
+	"mime"
+	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"pdh/internal/modules/protocol"
+)
+
+// ── Menüband ─────────────────────────────────────────────────
+
+// protoFrame: Stand der Protokoll-Seite für das Menüband (nil = andere Seite).
+type protoFrame struct {
+	View                               string // list, detail, new, automatik, zeitplan, trigger
+	ID                                 string
+	ReleaseWhy, SendWhy                string // "" = darf
+	CanRegenerate, CanDelete, CanRenew bool
+}
+
+const (
+	whySelect = "Erst in der Liste Protokolle auswählen."
+	whyAdmin  = "Nur mit dem Recht „Protokollierung verwalten“."
+	whyCreate = "Dir fehlt das Recht, Protokolle zu erstellen."
+)
+
+// protocolTab: fester Reiter in jedem Bereich (Entwurf „Menüband“).
+func protocolTab(b *BaseData) ribbonTab {
+	l := func(s string) string { return tr(b.Lang, s) }
+	can := func(p string) bool { return b.navCan != nil && b.navCan(p) }
+	area := ""
+	if b.Rail.Current != "" {
+		area = "?bereich=" + url.QueryEscape(b.Rail.Current)
+	}
+	view := ""
+	if b.Proto != nil {
+		view = b.Proto.View
+	}
+	grey := func(it ribbonItem, why string) ribbonItem {
+		it.Href, it.Post, it.Action, it.Why = "", "", "", l(why)
+		return it
+	}
+
+	create := ribbonItem{Key: "proto-new", Label: l("Erstellen"), Icon: "ti-file-plus", Href: "/protocols/new" + area, Primary: true, On: view == "new"}
+	if !can("protocols.create") {
+		create = grey(create, whyCreate)
+	}
+	list := ribbonItem{Key: "proto-list", Label: l("Auswählen"), Icon: "ti-list-details", Href: "/protocols" + area, On: view == "list"}
+
+	print := ribbonItem{Key: "proto-print", Label: l("Drucken"), Icon: "ti-printer"}
+	release := ribbonItem{Key: "proto-release", Label: l("Freigeben"), Icon: "ti-check"}
+	send := ribbonItem{Key: "proto-send", Label: l("Senden"), Icon: "ti-send"}
+	switch view {
+	case "list": // pdh-protocol.js schaltet die Tasten nach der Auswahl
+		for _, x := range []struct {
+			it  *ribbonItem
+			arg string
+		}{{&print, "print"}, {&release, "release"}, {&send, "send"}} {
+			x.it.Action, x.it.Arg, x.it.Disabled, x.it.Tip = "proto-bulk", x.arg, true, l(whySelect)
+		}
+	case "detail":
+		base := "/protocols/" + b.Proto.ID
+		print.Href, print.Blank = base+"/pdf", true
+		release.Post, release.Confirm = base+"/release", l("Protokoll freigeben? Danach ist das PDF unveränderlich.")
+		if b.Proto.ReleaseWhy != "" {
+			release = grey(release, b.Proto.ReleaseWhy)
+		}
+		send.Href = base + "?send=1#senden"
+		if b.Proto.SendWhy != "" {
+			send = grey(send, b.Proto.SendWhy)
+		}
+	default:
+		print, release, send = grey(print, whySelect), grey(release, whySelect), grey(send, whySelect)
+	}
+
+	rule := func(key, label, icon string) ribbonItem {
+		it := ribbonItem{Key: "proto-" + key, Label: l(label), Icon: icon, Href: "/protocols/" + key + area, On: view == key}
+		if !can("protocols.admin") {
+			return grey(it, whyAdmin)
+		}
+		return it
+	}
+	groups := []ribbonGroup{
+		{Label: l("Protokoll"), Items: []ribbonItem{create, list}},
+		{Label: l("Ausgabe"), Items: []ribbonItem{print, release, send}},
+	}
+	if view == "detail" {
+		var more []ribbonItem
+		base := "/protocols/" + b.Proto.ID
+		if b.Proto.CanRegenerate {
+			more = append(more, ribbonItem{Key: "proto-regen", Label: l("Neu erzeugen"), Icon: "ti-refresh", Post: base + "/regenerate",
+				Confirm: l("Daten neu lesen? Der bisherige Stand des Entwurfs wird ersetzt.")})
+		}
+		if b.Proto.CanRenew {
+			more = append(more, ribbonItem{Key: "proto-version", Label: l("Neue Fassung"), Icon: "ti-versions", Post: base + "/new-version"})
+		}
+		if b.Proto.CanDelete {
+			more = append(more, ribbonItem{Key: "proto-delete", Label: l("Entwurf löschen"), Icon: "ti-trash", Post: base + "/delete",
+				Confirm: l("Diesen Entwurf wirklich löschen?")})
+		}
+		if len(more) > 0 {
+			groups = append(groups, ribbonGroup{Label: l("Entwurf"), Items: more})
+		}
+	}
+	groups = append(groups, ribbonGroup{Label: l("Selbsttätig"), Items: []ribbonItem{
+		rule("automatik", "Automatik", "ti-bolt"), rule("zeitplan", "Zeitplan", "ti-calendar-time"), rule("trigger", "Trigger", "ti-arrows-split")}})
+	href := "/protocols" + area
+	return ribbonTab{Key: "protokollierung", Label: l("Protokollierung"), Href: href, Band: true,
+		Page: b.Page == "protocols", Selected: b.Page == "protocols", Groups: groups}
+}
+
+// ── Liste ────────────────────────────────────────────────────
+
+type protoRow struct {
+	ID, Number, KindLabel, Title, StateLabel, StateClass, Note, Created, Period, Creator string
+	CanRelease, CanSend                                                                 bool
+}
+
+type protoOption struct {
+	ID, Name string
+	Selected bool
+}
+
+type protoListData struct {
+	BaseData
+	Rows                  []protoRow
+	Kind, State, From, To string
+	Infras, Persons       []protoOption
+	Users                 []protoOption // Empfänger beim Senden mehrerer
+	Msg, Err              string
+	More                  bool
+	CanCreate, CanAdmin   bool
+}
+
+const (
+	protoScanLimit = 600
+	protoShowLimit = 200
+)
+
+func protoStateLabel(p *protocol.Protocol) (string, string) {
+	switch {
+	case p.State == protocol.StateSent:
+		return "Versendet", "b-green"
+	case p.State == protocol.StateReleased:
+		return "Freigegeben", "b-blue"
+	}
+	return "Entwurf", "b-gray"
+}
+
+// protoNotes: Vermerke an Eintrag und Liste.
+func protoNotes(lang string, p *protocol.Protocol) string {
+	var notes []string
+	if p.NewerVersion > 0 {
+		notes = append(notes, tr(lang, "ersetzt durch Fassung")+" "+strconv.Itoa(p.NewerVersion))
+	}
+	if p.SelfReleased {
+		notes = append(notes, tr(lang, "selbst freigegeben"))
+	}
+	if p.Partial {
+		notes = append(notes, tr(lang, "Auszug"))
+	}
+	switch p.SendState {
+	case "error":
+		notes = append(notes, tr(lang, "Versand gescheitert"))
+	case "sending", "unclear":
+		notes = append(notes, tr(lang, "Versand unklar"))
+	}
+	return strings.Join(notes, " · ")
+}
+
+func protoPeriod(p *protocol.Protocol) string {
+	if p.PeriodFrom == nil {
+		return ""
+	}
+	s := p.PeriodFrom.Format("02.01.2006")
+	if p.PeriodTo != nil && !p.PeriodTo.Equal(*p.PeriodFrom) {
+		s += " – " + p.PeriodTo.Format("02.01.2006")
+	}
+	return s
+}
+
+func protoNumber(p *protocol.Protocol) string {
+	if p.Version > 1 {
+		return p.Number + " / " + strconv.Itoa(p.Version)
+	}
+	return p.Number
+}
+
+func dayParam(v string) *time.Time {
+	t, err := time.Parse("2006-01-02", v)
+	if err != nil {
+		return nil
+	}
+	return &t
+}
+
+func (h *Handler) ProtocolList(w http.ResponseWriter, r *http.Request) {
+	h.protocolList(w, r, "", "")
+}
+
+func (h *Handler) protocolList(w http.ResponseWriter, r *http.Request, msg, errMsg string) {
+	q := r.URL.Query()
+	ctx := r.Context()
+	d := protoListData{BaseData: h.protoBase(r, &protoFrame{View: "list"}), Msg: msg, Err: errMsg,
+		Kind: q.Get("art"), State: q.Get("stand"), CanCreate: h.hasPerm(r, "protocols.create"), CanAdmin: h.hasPerm(r, "protocols.admin")}
+	if d.Msg == "" {
+		d.Msg = protoOKText(d.Lang, q.Get("ok"))
+	}
+	f := protocol.Filter{Limit: protoScanLimit}
+	if protocol.Kind(d.Kind).Valid() {
+		f.Kind = d.Kind
+	}
+	if d.State == protocol.StateDraft || d.State == protocol.StateReleased || d.State == protocol.StateSent {
+		f.State = d.State
+	}
+	if f.From = dayParam(q.Get("von")); f.From != nil {
+		d.From = q.Get("von")
+	}
+	if f.To = dayParam(q.Get("bis")); f.To != nil {
+		d.To = q.Get("bis")
+	}
+	if v := q.Get("anlage"); isUUIDString(v) {
+		f.InfraID = v
+	}
+	if v := q.Get("person"); isUUIDString(v) {
+		f.PersonID = v
+	}
+	list, err := h.protoStore().List(ctx, f)
+	if err != nil {
+		d.Err = h.errText(r, err)
+	}
+	for _, p := range list {
+		if len(d.Rows) == protoShowLimit {
+			d.More = true
+			break
+		}
+		if !h.protoCanView(r, p) {
+			continue
+		}
+		label, class := protoStateLabel(p)
+		d.Rows = append(d.Rows, protoRow{ID: p.ID, Number: protoNumber(p), KindLabel: tr(d.Lang, p.Kind.Label()), Title: p.Title,
+			StateLabel: tr(d.Lang, label), StateClass: class, Note: protoNotes(d.Lang, p), Period: protoPeriod(p),
+			Created: p.CreatedAt.In(time.Local).Format("02.01.2006 15:04"), Creator: p.CreatedByName,
+			CanRelease: p.State == protocol.StateDraft && h.protoReleaseDenied(r, p) == "",
+			CanSend:    p.State != protocol.StateDraft && h.protoSendDenied(r, p) == ""})
+	}
+	d.More = d.More || len(list) == protoScanLimit
+	paths := infraPathByID(h.infraTreeFor(r))
+	for id, path := range paths {
+		d.Infras = append(d.Infras, protoOption{ID: id, Name: path, Selected: id == f.InfraID})
+	}
+	slices.SortFunc(d.Infras, func(a, b protoOption) int { return strings.Compare(a.Name, b.Name) })
+	d.Persons = h.protoUsers(ctx, []string{f.PersonID})
+	d.Users = h.protoUsers(ctx, nil)
+	h.render(w, "protocols", d)
+}
+
+func (h *Handler) protoBase(r *http.Request, f *protoFrame) BaseData {
+	b := h.baseData(r, "protocols", "Protokolle", "Protokolle")
+	b.Proto = f
+	b.Ribbon = ribbonFor(&b)
+	return b
+}
+
+func (h *Handler) protoUsers(ctx context.Context, selected []string) []protoOption {
+	if h.users == nil {
+		return nil
+	}
+	var out []protoOption
+	for _, u := range h.userOptions(ctx) {
+		out = append(out, protoOption{ID: u.ID, Name: u.Name, Selected: slices.Contains(selected, u.ID)})
+	}
+	return out
+}
+
+func protoOKText(lang, code string) string {
+	text := map[string]string{
+		"created": "Entwurf angelegt.", "released": "Protokoll freigegeben.", "sent": "Protokoll verschickt.",
+		"regenerated": "Entwurf neu erzeugt.", "deleted": "Entwurf gelöscht.", "version": "Neue Fassung als Entwurf angelegt.",
+		"saved": "Gespeichert.",
+	}[code]
+	if text == "" {
+		return ""
+	}
+	return tr(lang, text)
+}
+
+// protoMessage: Meldung für die Anwender – nie der Wortlaut der Datenbank.
+func (h *Handler) protoMessage(r *http.Request, err error) string {
+	var refusal protoRefusal
+	if errors.As(err, &refusal) {
+		return tr(h.requestLang(r), string(refusal))
+	}
+	componentLog("protokolle").Error().Err(err).Str("pfad", r.URL.Path).Msg("aktion gescheitert")
+	return h.errText(r, err)
+}
+
+// ── Ansicht ──────────────────────────────────────────────────
+
+type protoSendRow struct {
+	When, By, To, State, Error string
+}
+
+type protoDetailData struct {
+	BaseData
+	ID, Number, KindLabel, Title, StateLabel, StateClass, Note string
+	Created, Period, Creator, Released, TaskID                 string
+	NewerID, Msg, Err                                          string
+	ReleaseWhy, SendWhy                                        string
+	CanRelease, CanSend, CanRegenerate, CanDelete, CanRenew    bool
+	OpenSend                                                   bool
+	Users                                                      []protoOption
+	Addresses                                                  string
+	Sends                                                      []protoSendRow
+}
+
+func (h *Handler) ProtocolDetail(w http.ResponseWriter, r *http.Request) {
+	h.protocolDetail(w, r, chi.URLParam(r, "id"), "")
+}
+
+func (h *Handler) protocolDetail(w http.ResponseWriter, r *http.Request, id, errMsg string) {
+	ctx := r.Context()
+	p, err := h.protoLoad(r, id)
+	if err != nil {
+		w.WriteHeader(http.StatusNotFound)
+		h.protocolList(w, r, "", h.protoMessage(r, err))
+		return
+	}
+	releaseWhy, sendWhy := h.protoReleaseDenied(r, p), h.protoSendDenied(r, p)
+	frame := &protoFrame{View: "detail", ID: p.ID, ReleaseWhy: releaseWhy, SendWhy: sendWhy,
+		CanRegenerate: p.State == protocol.StateDraft && h.protoCanCreate(r, p), CanDelete: h.protoCanDelete(r, p),
+		CanRenew: p.State != protocol.StateDraft && p.NewerVersion == 0 && h.protoCanCreate(r, p)}
+	label, class := protoStateLabel(p)
+	d := protoDetailData{BaseData: h.protoBase(r, frame), ID: p.ID, Number: protoNumber(p), Title: p.Title, StateClass: class,
+		Period: protoPeriod(p), Creator: p.CreatedByName, Created: p.CreatedAt.In(time.Local).Format("02.01.2006 15:04"),
+		Err: errMsg, TaskID: p.TaskID,
+		CanRelease: releaseWhy == "", CanSend: sendWhy == "", CanRegenerate: frame.CanRegenerate, CanDelete: frame.CanDelete, CanRenew: frame.CanRenew}
+	d.KindLabel, d.StateLabel, d.Note = tr(d.Lang, p.Kind.Label()), tr(d.Lang, label), protoNotes(d.Lang, p)
+	if releaseWhy != "" {
+		d.ReleaseWhy = tr(d.Lang, releaseWhy)
+	}
+	if sendWhy != "" {
+		d.SendWhy = tr(d.Lang, sendWhy)
+	}
+	if p.ReleasedAt != nil {
+		d.Released = p.ReleasedName + " · " + p.ReleasedAt.In(time.Local).Format("02.01.2006 15:04")
+	}
+	d.Msg = protoOKText(d.Lang, r.URL.Query().Get("ok"))
+	if p.NewerVersion > 0 {
+		if list, err := h.protoStore().List(ctx, protocol.Filter{Number: p.Number}); err == nil {
+			for _, o := range list {
+				if o.Version == p.NewerVersion && h.protoCanView(r, o) {
+					d.NewerID = o.ID
+				}
+			}
+		}
+	}
+	sends, err := h.protoStore().Sends(ctx, p.ID)
+	if err != nil {
+		d.Err = h.errText(r, err)
+	}
+	for _, s := range sends {
+		state := "Verschickt"
+		switch {
+		case s.State == "error":
+			state = "Fehlgeschlagen"
+		case s.State == "sending", s.State == "unclear":
+			state = "Versand unklar"
+		}
+		d.Sends = append(d.Sends, protoSendRow{When: s.CreatedAt.In(time.Local).Format("02.01.2006 15:04"), By: s.SentByName,
+			To: strings.Join(s.Recipients, ", "), State: tr(d.Lang, state), Error: s.Error})
+	}
+	if d.CanSend {
+		d.OpenSend = r.URL.Query().Get("send") == "1" || r.Method == http.MethodPost
+		users, addresses := h.protoDefaults(ctx, p.Kind)
+		d.Users, d.Addresses = h.protoUsers(ctx, users), strings.Join(addresses, ", ")
+	}
+	h.render(w, "protocol_detail", d)
+}
+
+// ProtocolPDF: Vorschau und Druck.
+func (h *Handler) ProtocolPDF(w http.ResponseWriter, r *http.Request) {
+	p, err := h.protoLoad(r, chi.URLParam(r, "id"))
+	if err != nil {
+		http.Error(w, h.protoMessage(r, err), http.StatusNotFound)
+		return
+	}
+	name, data, err := h.protoPDF(r.Context(), p)
+	if err != nil {
+		http.Error(w, h.protoMessage(r, err), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("inline", map[string]string{"filename": name}))
+	w.Header().Set("Cache-Control", "private, no-store")
+	_, _ = w.Write(data)
+}
+
+// ── Aktionen ─────────────────────────────────────────────────
+
+func (h *Handler) protocolAction(w http.ResponseWriter, r *http.Request, ok string, run func(id string) (string, error)) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "Ungültige Eingabe", http.StatusBadRequest)
+		return
+	}
+	id := chi.URLParam(r, "id")
+	next, err := run(id)
+	if err != nil {
+		h.protocolDetail(w, r, id, h.protoMessage(r, err))
+		return
+	}
+	if ok == "deleted" {
+		http.Redirect(w, r, "/protocols?ok=deleted", http.StatusSeeOther)
+		return
+	}
+	if next == "" {
+		next = id
+	}
+	http.Redirect(w, r, "/protocols/"+url.PathEscape(next)+"?ok="+ok, http.StatusSeeOther)
+}
+
+func (h *Handler) ProtocolRelease(w http.ResponseWriter, r *http.Request) {
+	h.protocolAction(w, r, "released", func(id string) (string, error) { return "", h.releaseProtocol(r, id) })
+}
+
+func (h *Handler) ProtocolSend(w http.ResponseWriter, r *http.Request) {
+	h.protocolAction(w, r, "sent", func(id string) (string, error) {
+		return "", h.sendProtocolBy(r, id, r.PostForm["user"], []string{r.PostFormValue("addresses")})
+	})
+}
+
+func (h *Handler) ProtocolRegenerate(w http.ResponseWriter, r *http.Request) {
+	h.protocolAction(w, r, "regenerated", func(id string) (string, error) { return "", h.regenerateProtocol(r, id) })
+}
+
+func (h *Handler) ProtocolNewVersion(w http.ResponseWriter, r *http.Request) {
+	h.protocolAction(w, r, "version", func(id string) (string, error) { return h.newProtocolVersion(r, id) })
+}
+
+func (h *Handler) ProtocolDelete(w http.ResponseWriter, r *http.Request) {
+	h.protocolAction(w, r, "deleted", func(id string) (string, error) { return "", h.deleteProtocol(r, id) })
+}
+
+const protoBulkMax = 50
+
+// ProtocolBulk: mehrere ausgewählte Protokolle drucken (ZIP), freigeben oder senden.
+func (h *Handler) ProtocolBulk(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "Ungültige Eingabe", http.StatusBadRequest)
+		return
+	}
+	var ids []string
+	for _, id := range r.PostForm["id"] {
+		id = strings.ToLower(id) // dieselbe Kennung zählt auch anders geschrieben nur einmal
+		if !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	action := r.PostFormValue("action")
+	lang := h.requestLang(r)
+	switch {
+	case len(ids) == 0:
+		h.protocolList(w, r, "", tr(lang, "Bitte zuerst Protokolle auswählen."))
+		return
+	case len(ids) > protoBulkMax:
+		h.protocolList(w, r, "", tr(lang, "Höchstens 50 Protokolle auf einmal."))
+		return
+	}
+	var done int
+	var problems []string
+	fail := func(id string, err error) {
+		label := tr(lang, "Protokoll")
+		if isUUIDString(id) {
+			if p, e := h.protoLoad(r, id); e == nil {
+				label = protoNumber(p)
+			}
+		}
+		problems = append(problems, label+": "+h.protoMessage(r, err))
+	}
+	switch action {
+	case "print":
+		var buf bytes.Buffer
+		zw := zip.NewWriter(&buf)
+		var single []byte
+		var name string
+		for _, id := range ids {
+			p, err := h.protoLoad(r, id)
+			if err != nil {
+				fail(id, err)
+				continue
+			}
+			n, data, err := h.protoPDF(r.Context(), p)
+			if err != nil {
+				fail(id, err)
+				continue
+			}
+			f, err := zw.Create(n)
+			if err == nil {
+				_, err = f.Write(data)
+			}
+			if err != nil {
+				fail(id, err)
+				continue
+			}
+			single, name = data, n
+			done++
+		}
+		if err := zw.Close(); err != nil || len(problems) > 0 || done == 0 {
+			break
+		}
+		kind, disposition, data := "application/zip", "attachment", buf.Bytes()
+		if done == 1 {
+			kind, disposition, data = "application/pdf", "inline", single
+		} else {
+			name = "Protokolle.zip"
+		}
+		w.Header().Set("Content-Type", kind)
+		w.Header().Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": name}))
+		w.Header().Set("Cache-Control", "private, no-store")
+		_, _ = w.Write(data)
+		return
+	case "release", "send":
+		for _, id := range ids {
+			var err error
+			if action == "release" {
+				err = h.releaseProtocol(r, id)
+			} else {
+				err = h.sendProtocolBy(r, id, r.PostForm["user"], []string{r.PostFormValue("addresses")})
+			}
+			if err != nil {
+				fail(id, err)
+				continue
+			}
+			done++
+		}
+	default:
+		h.protocolList(w, r, "", tr(lang, "Unbekannte Aktion."))
+		return
+	}
+	msg := ""
+	if done > 0 {
+		text := map[string]string{"release": "Protokolle freigegeben", "send": "Protokolle verschickt", "print": "Protokolle gelesen"}[action]
+		msg = tr(lang, text) + ": " + strconv.Itoa(done)
+	}
+	h.protocolList(w, r, msg, strings.Join(problems, " · "))
+}
+
+// ── Erstellen ────────────────────────────────────────────────
+
+type protoTaskRow struct {
+	ID, Title, Infra, Completed, ProtocolID, Number string
+}
+
+type protoNewData struct {
+	BaseData
+	Kind                        string
+	Tasks                       []protoTaskRow
+	Search                      string
+	Persons, Groups, Departments []protoOption
+	Subject, From, To, Err      string
+	CanCreate                   bool
+}
+
+func (h *Handler) ProtocolNew(w http.ResponseWriter, r *http.Request) {
+	h.protocolNew(w, r, "")
+}
+
+func (h *Handler) protocolNew(w http.ResponseWriter, r *http.Request, errMsg string) {
+	ctx := r.Context()
+	d := protoNewData{BaseData: h.protoBase(r, &protoFrame{View: "new"}), Err: errMsg, CanCreate: h.hasPerm(r, "protocols.create")}
+	d.Kind = r.FormValue("art")
+	if !protocol.Kind(d.Kind).Valid() {
+		d.Kind = string(protocol.KindMaintenance)
+	}
+	if !d.CanCreate {
+		w.WriteHeader(http.StatusForbidden)
+		d.Err = tr(d.Lang, whyCreate)
+		h.render(w, "protocol_new", d)
+		return
+	}
+	switch protocol.Kind(d.Kind) {
+	case protocol.KindMaintenance:
+		d.Search = strings.TrimSpace(r.URL.Query().Get("q"))
+		tasks, err := h.protoCompletedTasks(r, d.Search)
+		if err != nil {
+			d.Err = h.errText(r, err)
+		}
+		d.Tasks = tasks
+	case protocol.KindTime:
+		today := listToday()
+		d.From, d.To = today.AddDate(0, 0, -7).Format("2006-01-02"), today.Format("2006-01-02")
+		if v := r.FormValue("von"); dayParam(v) != nil {
+			d.From = v
+		}
+		if v := r.FormValue("bis"); dayParam(v) != nil {
+			d.To = v
+		}
+		d.Subject = r.FormValue("subject")
+		if _, ok := timeSubjects[d.Subject]; !ok {
+			d.Subject = "person"
+		}
+		me := getUser(r).ID
+		if v := r.FormValue("person"); v != "" {
+			me = v
+		}
+		d.Persons = h.protoUsers(ctx, []string{me})
+		d.Groups = h.protoNamed(ctx, `SELECT id::text, name FROM user_groups WHERE active ORDER BY name`, r.FormValue("group"))
+		d.Departments = h.protoNamed(ctx, `SELECT id::text, name FROM departments ORDER BY name`, r.FormValue("department"))
+	}
+	h.render(w, "protocol_new", d)
+}
+
+func (h *Handler) protoNamed(ctx context.Context, sql, selected string) []protoOption {
+	rows, err := h.db.Query(ctx, sql)
+	if err != nil {
+		componentLog("protokolle").Warn().Err(err).Msg("auswahl nicht ladbar")
+		return nil
+	}
+	defer rows.Close()
+	var out []protoOption
+	for rows.Next() {
+		var o protoOption
+		if rows.Scan(&o.ID, &o.Name) == nil {
+			o.Selected = o.ID == selected
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+// protoCompletedTasks: abgeschlossene Wartungsaufträge, zu denen die Person ein
+// Protokoll erstellen darf; die neuesten zuerst.
+func (h *Handler) protoCompletedTasks(r *http.Request, search string) ([]protoTaskRow, error) {
+	ctx := r.Context()
+	rows, err := h.db.Query(ctx, `SELECT mt.id::text, mt.title, COALESCE(mt.infrastructure_id::text, ''), mt.completed_at,
+			COALESCE(p.id::text, ''), COALESCE(p.number, '')
+		FROM maintenance_tasks mt
+		LEFT JOIN LATERAL (SELECT id, number FROM protocols WHERE task_id = mt.id ORDER BY created_at DESC LIMIT 1) p ON true
+		WHERE mt.status::text = 'done' AND mt.completed_at IS NOT NULL AND ($1 = '' OR mt.title ILIKE '%' || $1 || '%')
+		ORDER BY mt.completed_at DESC LIMIT 300`, search)
+	if err != nil {
+		return nil, err
+	}
+	type task struct {
+		protoTaskRow
+		infra string
+		at    time.Time
+	}
+	var all []task
+	for rows.Next() {
+		var t task
+		if err := rows.Scan(&t.ID, &t.Title, &t.infra, &t.at, &t.ProtocolID, &t.Number); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		all = append(all, t)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	paths := infraPathByID(h.infraTreeFor(r))
+	scope := h.requestScope(r)
+	var out []protoTaskRow
+	for _, t := range all {
+		if len(out) == 50 {
+			break
+		}
+		if !h.canViewRec(r, "maintenance_task", t.ID) || !h.recordInScope(ctx, scope, "maintenance_task", t.ID) ||
+			!h.hasPermRec(r, "protocols.create", "maintenance_task", t.ID) {
+			continue
+		}
+		t.Infra, t.Completed = paths[t.infra], t.at.In(time.Local).Format("02.01.2006 15:04")
+		out = append(out, t.protoTaskRow)
+	}
+	return out, nil
+}
+
+// ProtocolCreate: Entwurf anlegen.
+func (h *Handler) ProtocolCreate(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "Ungültige Eingabe", http.StatusBadRequest)
+		return
+	}
+	var id string
+	var err error
+	switch protocol.Kind(r.PostFormValue("art")) {
+	case protocol.KindMaintenance:
+		id, err = h.createMaintProtocolBy(r, r.PostFormValue("task_id"))
+	case protocol.KindTime:
+		sel := timeSel{Subject: r.PostFormValue("subject")}
+		sel.ID = r.PostFormValue(map[string]string{"person": "person", "group": "group", "department": "department"}[sel.Subject])
+		loc := listToday().Location()
+		sel.From, _ = time.ParseInLocation("2006-01-02", r.PostFormValue("von"), loc)
+		sel.To, _ = time.ParseInLocation("2006-01-02", r.PostFormValue("bis"), loc)
+		id, err = h.createTimeProtocolBy(r, sel)
+	default:
+		err = protoRefusal("Bitte die Protokollart wählen.")
+	}
+	if err != nil {
+		h.protocolNew(w, r, h.protoMessage(r, err))
+		return
+	}
+	http.Redirect(w, r, "/protocols/"+url.PathEscape(id)+"?ok=created", http.StatusSeeOther)
+}

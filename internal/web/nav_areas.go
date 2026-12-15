@@ -40,7 +40,8 @@ var navAreaDefs = []struct {
 // navOutsideAreas: Einträge außerhalb der Bereiche – „Neu anlegen“ (Menüband, Strg+K),
 // Chat und Handbuch (rechte Leiste, Benutzermenü), Zuweisung („Zuweisen“ im Band Start,
 // Entwurf 11.3).
-var navOutsideAreas = map[string]bool{"assign": true, "chat": true, "help": true, "assignments": true}
+// „Protokolle“ steht als fester Reiter in jedem Bereich (protocol_pages.go).
+var navOutsideAreas = map[string]bool{"assign": true, "chat": true, "help": true, "assignments": true, "protocols": true}
 
 // navSharedItems: Einträge, die in mehreren Bereichen stehen (Zeiterfassung in Start
 // und Planung, Entwurf 11.9). Ihre Bänder tragen ?bereich=, damit der Bereich bleibt.
@@ -91,6 +92,8 @@ type areaView struct {
 	Current   string    // Bereich der aktuellen Seite
 	Tabs      []navItem // Unterseiten des aktuellen Bereichs
 	Favorites []navItem
+	// HiddenPage: die Seite steht nur in einem ausgeblendeten Bereich – ihr Band bleibt (ribbon.go).
+	HiddenPage bool
 }
 
 // sanitizeAreaPrefs: nur bekannte Bereiche (ohne Doppel, höchstens 9) und bekannte
@@ -156,7 +159,16 @@ func buildAreasAssigned(b *BaseData, prefs uiAreaPrefs, want string, asg navAssi
 		return navItemFor(b, d), true
 	}
 	byKey := map[string]navArea{}
+	hiddenPage := false
 	for _, def := range asg.Areas {
+		if b.areaOff[def.Key] { // ohne Bereichsrecht ganz weg (area_rights.go)
+			for _, k := range def.Items {
+				if it, ok := visible(k); ok && (it.Page != "" && it.Page == b.Page || k == "services" && b.Page == "service") {
+					hiddenPage = true
+				}
+			}
+			continue
+		}
 		label := def.Label
 		if label == "" {
 			label = navAreaDefaultLabel(def.Key)
@@ -199,8 +211,17 @@ func buildAreasAssigned(b *BaseData, prefs uiAreaPrefs, want string, asg navAssi
 			}
 		}
 	}
+	// Protokolle gehören zu jedem Bereich: man bleibt, wo man den Reiter geöffnet hat
+	if b.Page == "protocols" && v.Current == "" {
+		for _, a := range v.Areas {
+			if a.Key == want {
+				v.Current, v.Tabs = a.Key, a.Items
+			}
+		}
+	}
+	v.HiddenPage = hiddenPage && v.Current == ""
 	for _, k := range prefs.Favorites {
-		if it, ok := visible(k); ok {
+		if it, ok := visible(k); ok && !b.navOff[k] {
 			v.Favorites = append(v.Favorites, it)
 		}
 	}

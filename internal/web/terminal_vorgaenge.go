@@ -78,7 +78,7 @@ func vorgKindOf(typ string) (vorgKind, bool) {
 
 type vorgItem struct {
 	Type, ID, Title, Path, Infra string
-	Group                        string // open | work | wait
+	Group                        string // open | work | wait | done (gerade gelöst, nur Anzeige)
 	People                       []terminalPerson
 	Mine, CanAct, CanDone        bool
 	Due                          string // Wartung: fällig am (Anzeige)
@@ -90,7 +90,7 @@ func (it vorgItem) Sel() string         { return it.Type + ":" + it.ID }
 func (it vorgItem) Started() bool       { return it.Group == "work" }
 func (it vorgItem) PeopleNames() string { return vorgNames(it.People) }
 func (it vorgItem) StatusLabel() string {
-	return map[string]string{"open": "Offen", "work": "In Arbeit", "wait": "Wartet"}[it.Group]
+	return map[string]string{"open": "Offen", "work": "In Arbeit", "wait": "Wartet", "done": statusLabel("resolved")}[it.Group]
 }
 func (it vorgItem) TypeLabel() string { k, _ := vorgKindOf(it.Type); return k.Label }
 
@@ -115,6 +115,7 @@ func vorgGroupOf(status string) string {
 type vorgGroup struct {
 	Kind  vorgKind
 	Items []vorgItem
+	Done  []vorgItem // gerade gelöst: nicht gezählt, ohne Aktionen
 	Total int
 }
 
@@ -241,6 +242,39 @@ func (h *Handler) vorgLoad(ctx context.Context, tree terminalPlantTree, k vorgKi
 	return g, h.vorgFillPeople(ctx, k, g.Items)
 }
 
+// vorgLoadSolved: gerade gelöste Störungen bzw. Tickets im Anlagenbaum (solved_screens.go). Nur für die
+// Anzeige – vorgLoadOne und damit alle Schreibwege kennen sie nicht.
+func (h *Handler) vorgLoadSolved(ctx context.Context, tree terminalPlantTree, k vorgKind) ([]vorgItem, error) {
+	if k.Type != "fault" && k.Type != "ticket" {
+		return nil, nil
+	}
+	ids := make([]string, 0, len(tree.Nodes))
+	for id := range tree.Nodes {
+		ids = append(ids, id)
+	}
+	rows, err := h.db.Query(ctx, `SELECT id::text, title, infrastructure_id::text FROM `+k.Table+`
+		WHERE infrastructure_id = ANY($1::uuid[]) AND archived_at IS NULL AND `+solvedRecentCond("")+`
+		ORDER BY resolved_at DESC, id LIMIT $2`, ids, vorgShow)
+	if err != nil {
+		return nil, err
+	}
+	var items []vorgItem
+	for rows.Next() {
+		it := vorgItem{Type: k.Type, Group: "done"}
+		if err := rows.Scan(&it.ID, &it.Title, &it.Infra); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		it.Path = terminalPlantLabel(tree, it.Infra)
+		items = append(items, it)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, h.vorgFillPeople(ctx, k, items)
+}
+
 // vorgLoadOne: ein offener Vorgang aus dem Anlagenbaum; ok=false: nicht vorhanden, nicht mehr offen oder außerhalb.
 func (h *Handler) vorgLoadOne(ctx context.Context, tree terminalPlantTree, typ, id string) (vorgItem, bool, error) {
 	k, ok := vorgKindOf(typ)
@@ -335,6 +369,9 @@ func (h *Handler) TerminalVorgaengePage(w http.ResponseWriter, r *http.Request) 
 			continue
 		}
 		g, err := h.vorgLoad(ctx, tree, k)
+		if err == nil {
+			g.Done, err = h.vorgLoadSolved(ctx, tree, k)
+		}
 		if err != nil {
 			componentLog("terminal").Error().Err(err).Str("art", k.Type).Msg("vorgänge lesen")
 			http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)

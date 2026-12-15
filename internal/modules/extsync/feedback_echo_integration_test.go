@@ -279,13 +279,17 @@ func TestForeignReopenAfterFeedback(t *testing.T) {
 		f.finish(k, id, "Lager getauscht")
 		f.sent(true)
 		f.wantRow(i+1, "erneut beendet", [3]string{"1", "Erika Muster", f.endOf(k, id)})
-		want := "true|Erika Muster|Lager getauscht"
-		if k.ref == RefDowntime { // hat beim Beenden keinen Text
-			want = "true|Erika Muster|Im PDH erledigt"
+		// Ticket und Störung melden den ganzen Lösungsverlauf, Rüstzeit und Ordnung &
+		// Sauberkeit den ersetzten Vermerk.
+		first, last := "true|Erika Muster|Motor getauscht", "true|Erika Muster|Lager getauscht"
+		switch {
+		case k.ref == RefDowntime: // hat beim Beenden keinen Text
+			first = "true|Erika Muster|Im PDH erledigt"
+			last = first
+		case k.actionTable != "":
+			last = "true|Erika Muster|Motor getauscht\n\n{Zeit} Erika Muster: Lager getauscht"
 		}
-		if got := f.comments(i + 1); len(got) != 3 || got[2] != want {
-			t.Errorf("%s: Kommentare %q", k.ref, got)
-		}
+		f.wantComments(i+1, k.ref+": alle Abschlüsse", first, first, last)
 		f.quiet(k, id, "erneut beendet")
 	}
 }

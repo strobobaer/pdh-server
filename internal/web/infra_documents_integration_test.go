@@ -421,9 +421,9 @@ func TestMigration268MarksProtocols(t *testing.T) {
 		t.Errorf("nicht anfassen: %s %s %s", kind(other), kind(foreign), kind(wrongRef))
 	}
 }
-// Neue Wartungsprotokolle bekommen die Art „protocol“ (maintenance_protocol.go).
+// Neue Wartungsprotokolle bekommen die Art „protocol“ (protocol_generate.go).
 func TestMaintenanceProtocolInsertSetsKind(t *testing.T) {
-	b, err := os.ReadFile("maintenance_protocol.go")
+	b, err := os.ReadFile("protocol_generate.go")
 	if err != nil {
 		t.Fatal(err)
 	}
