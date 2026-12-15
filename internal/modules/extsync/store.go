@@ -903,7 +903,7 @@ func (s *Store) ParkLink(ctx context.Context, profileID, foreignKey, refType str
 }
 
 // terminalLinkErrors sind Endzustände: einmal gemeldet, nicht wiederholt.
-var terminalLinkErrors = []string{LinkErrRecordGone, LinkErrForeignGone, LinkErrBadKey}
+var terminalLinkErrors = []string{LinkErrRecordGone, LinkErrForeignGone, LinkErrBadKey, LinkErrPurged}
 
 // HistoryNote ist ein Verlaufseintrag (record_history).
 type HistoryNote struct {
