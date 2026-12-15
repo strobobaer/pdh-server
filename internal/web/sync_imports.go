@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -49,6 +50,21 @@ type SyncImportsPageData struct {
 	Rows        []syncImportsRow
 	Purges      []syncPurgeRow
 	Notice, Err string
+}
+
+// profileImportCount zählt die Vorgänge, die ein Profil importiert hat (Fehler = 0, die Karte entfällt dann).
+func (h *Handler) profileImportCount(ctx context.Context, profileID string) int {
+	counts, err := extsync.ImportCounts(ctx, h.db)
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, c := range counts {
+		if c.ProfileID == profileID {
+			n += c.Open + c.Done + c.Archived
+		}
+	}
+	return n
 }
 
 func purgeCountsText(m map[string]int) string {

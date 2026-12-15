@@ -125,3 +125,26 @@ func TestSyncImportsProtocolCSV(t *testing.T) {
 		t.Fatalf("Zeilen: %q", body)
 	}
 }
+
+func TestSyncProfileShowsImportCard(t *testing.T) {
+	tmpl := loadTestTemplates(t)
+	p := &extsync.Profile{ID: "p1", Name: "Prof"}
+	with := renderPage(t, tmpl, "sync_profile", SyncProfileData{P: p, Tab: "test", CanEdit: true, CanDelete: true, ImportCount: 7, Test: &SyncTestView{}})
+	for _, want := range []string{`href="/sync/imports/p1"`, "Es gibt noch 7 Vorgänge aus diesem Profil"} {
+		if !strings.Contains(with, want) {
+			t.Errorf("fehlt: %q", want)
+		}
+	}
+	without := renderPage(t, tmpl, "sync_profile", SyncProfileData{P: p, Tab: "test", CanEdit: true, CanDelete: true, Test: &SyncTestView{}})
+	if strings.Contains(without, "/sync/imports/p1") || strings.Contains(without, "Vorgänge aus diesem Profil") {
+		t.Error("Karte ohne Importe sichtbar")
+	}
+}
+
+func TestProfileImportCountMatchesSelection(t *testing.T) {
+	h, id := purgeTestHandler(t)
+	seedImports(t, h, id, 4)
+	if n := h.profileImportCount(context.Background(), id); n != 4 {
+		t.Fatalf("Zahl %d", n)
+	}
+}
