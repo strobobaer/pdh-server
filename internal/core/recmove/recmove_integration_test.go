@@ -387,6 +387,17 @@ func TestConvertTicketToSetup(t *testing.T) {
 	must(t, err)
 	profileID, linkID := newSyncLink(t, pool, "ticket", tid)
 	reason := setupReason(t, pool)
+	// Zeile eines Zeitprotokolls, deren Buchung es nicht mehr gibt: an Rüstzeiten bucht niemand Zeit,
+	// die Bau-Sperre muss deshalb an der Anlage des alten Vorgangs hängen bleiben
+	var protoID string
+	must(t, pool.QueryRow(ctx, `INSERT INTO protocols (kind, number, template, data) VALUES ('time', 'ZP-RM-' || $1, '{}', '{}') RETURNING id::text`,
+		suffix()).Scan(&protoID))
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM protocols WHERE id = $1::uuid`, protoID)
+	})
+	_, err = pool.Exec(ctx, `INSERT INTO protocol_entries (protocol_id, entry_id, user_id, ref_type, ref_id) VALUES ($1::uuid, pdh_uuid_v7(), $2::uuid, 'ticket', $3::uuid)`,
+		protoID, systemUser, tid)
+	must(t, err)
 	// Übernommene Maßnahme und Ursache aus dem Abgleich (Migration 246).
 	_, err = pool.Exec(ctx, `INSERT INTO sync_comment_imports (profile_id, link_id, comment_key, target) VALUES
 		($1::uuid, $2::uuid, 'm1', 'action'), ($1::uuid, $2::uuid, 'u1', 'cause')`, profileID, linkID)
@@ -406,6 +417,9 @@ func TestConvertTicketToSetup(t *testing.T) {
 	}
 	if !strings.HasPrefix(note, "Werkzeugwechsel") {
 		t.Errorf("Vermerk: %q", note)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM protocol_entries WHERE protocol_id = $1::uuid AND ref_type = 'plant' AND ref_id = $2::uuid`, protoID, infra); n != 1 {
+		t.Errorf("Zeitprotokoll: Zeile hängt nicht an der Anlage des alten Vorgangs")
 	}
 	for _, c := range []struct{ name, sql string }{
 		{"Kommentar", `SELECT count(*) FROM record_history WHERE ref_type = 'setup' AND ref_id = $1::uuid AND message LIKE '%Kommentar am Ticket%'`},
