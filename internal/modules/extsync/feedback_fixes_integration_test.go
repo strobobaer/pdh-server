@@ -173,7 +173,7 @@ func TestFeedbackCloseStaleEntry(t *testing.T) {
 	n := len(f.fr.log)
 	f.sent(true)
 	f.wantRow(2, "neu beendet", [3]string{"1", "Erika Muster", f.endOf(k, id)})
-	f.wantComments(2, "neu beendet", "true|Erika Muster|Motor getauscht")
+	f.wantComments(2, "neu beendet", "true|Erika Muster|Erster Anlauf\n\n{Zeit} Erika Muster: Motor getauscht")
 	if got := len(f.fr.log) - n; got != 2 {
 		t.Errorf("neu beendet: %d Befehle, erwartet eine Änderung und einen Kommentar", got)
 	}

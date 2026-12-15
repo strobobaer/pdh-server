@@ -92,6 +92,8 @@ type areaView struct {
 	Current   string    // Bereich der aktuellen Seite
 	Tabs      []navItem // Unterseiten des aktuellen Bereichs
 	Favorites []navItem
+	// HiddenPage: die Seite steht nur in einem ausgeblendeten Bereich – ihr Band bleibt (ribbon.go).
+	HiddenPage bool
 }
 
 // sanitizeAreaPrefs: nur bekannte Bereiche (ohne Doppel, höchstens 9) und bekannte
@@ -157,7 +159,16 @@ func buildAreasAssigned(b *BaseData, prefs uiAreaPrefs, want string, asg navAssi
 		return navItemFor(b, d), true
 	}
 	byKey := map[string]navArea{}
+	hiddenPage := false
 	for _, def := range asg.Areas {
+		if b.areaOff[def.Key] { // ohne Bereichsrecht ganz weg (area_rights.go)
+			for _, k := range def.Items {
+				if it, ok := visible(k); ok && (it.Page != "" && it.Page == b.Page || k == "services" && b.Page == "service") {
+					hiddenPage = true
+				}
+			}
+			continue
+		}
 		label := def.Label
 		if label == "" {
 			label = navAreaDefaultLabel(def.Key)
@@ -208,8 +219,9 @@ func buildAreasAssigned(b *BaseData, prefs uiAreaPrefs, want string, asg navAssi
 			}
 		}
 	}
+	v.HiddenPage = hiddenPage && v.Current == ""
 	for _, k := range prefs.Favorites {
-		if it, ok := visible(k); ok {
+		if it, ok := visible(k); ok && !b.navOff[k] {
 			v.Favorites = append(v.Favorites, it)
 		}
 	}

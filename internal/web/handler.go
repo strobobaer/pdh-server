@@ -200,6 +200,10 @@ type BaseData struct {
 	UsersOnline, UsersTotal int
 	TimeRunning             *timeRunning // laufende Zeit – Taste „Zeit stoppen“ (page_actions.go)
 	LeitstandID             string       // angezeigter Leitstand auf /leitstand (leitstand_frame.go)
+	PlanTree                *treeView    // Baum der Personen/Teams (Zeitbuchungen, Anwesenheit; plan_tree.go)
+
+	// Bereichsrechte (area_rights.go): ausgeblendete Bereiche und die Menüeinträge, die nur dort stehen
+	areaOff, navOff map[string]bool
 }
 
 // Language: Sprache fuer die Template-Funktion t (siehe bindLang).
@@ -242,7 +246,7 @@ func (b BaseData) SideTree() *treeView {
 	if b.People != nil && b.People.Tree != nil {
 		return b.People.Tree
 	}
-	return nil
+	return b.PlanTree
 }
 
 type DashboardData struct {
@@ -746,9 +750,9 @@ func (h *Handler) Routes() chi.Router {
 	// Lieferschein scannen / Bauteil erkennen (part_scan.go, part_scan_web.go)
 	r.Get("/inventory/scan", h.InventoryScanPage)
 	r.Post("/inventory/movements/{id}/storno", h.StockStornoWeb) // Storno einer Lagerbuchung (stock_storno.go)
-	r.Get("/inventory/movements", h.InventoryMovementsPage) // Lagerbewegungen (stock_movements_list.go)
-	r.Get("/inventory/stock-at", h.StockAtPage)             // Inventar zum Stichtag (stock_audit.go)
-	r.Get("/inventory/ledger-audit", h.LedgerAuditPage)     // Lagerbuch prüfen (stock_audit.go)
+	r.Get("/inventory/movements", h.InventoryMovementsPage)      // Lagerbewegungen (stock_movements_list.go)
+	r.Get("/inventory/stock-at", h.StockAtPage)                  // Inventar zum Stichtag (stock_audit.go)
+	r.Get("/inventory/ledger-audit", h.LedgerAuditPage)          // Lagerbuch prüfen (stock_audit.go)
 	// Messmittel und Kalibrierung (gauges.go, gauges_detail.go; Rechte je Route in perm_gate.go)
 	r.Get("/gauges", h.GaugesPage)
 	r.Get("/gauges/new", h.GaugeNewPage)
@@ -765,13 +769,13 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/gauges/{id}/send", h.GaugeSendWeb)
 	r.Post("/gauges/{id}/receive", h.GaugeReceiveWeb)
 	r.Post("/gauges/{id}/retire", h.GaugeRetireWeb)
-	r.Get("/gauges/{id}/files/{aid}", h.GaugeFileWeb)     // Kalibrierschein (privat, nur hier)
-	r.Get("/inventory/book", h.MaterialBookPage)          // Material buchen (material_book.go)
-	r.Get("/inventory/book/part", h.MaterialBookPartWeb)  // Teil suchen oder scannen
-	r.Get("/inventory/book/once", h.MaterialBookOnceWeb)  // schon gebucht? (eigene Einmal-Kennung)
-	r.Post("/inventory/book", h.MaterialBookWeb)          // alle Positionen in einer Transaktion
-	r.Get("/inventory/transfer", h.StockTransferPage)     // Umbuchen (stock_transfer.go)
-	r.Post("/inventory/transfer", h.StockTransferWeb)     // alle Positionen als eine Umbuchung
+	r.Get("/gauges/{id}/files/{aid}", h.GaugeFileWeb)    // Kalibrierschein (privat, nur hier)
+	r.Get("/inventory/book", h.MaterialBookPage)         // Material buchen (material_book.go)
+	r.Get("/inventory/book/part", h.MaterialBookPartWeb) // Teil suchen oder scannen
+	r.Get("/inventory/book/once", h.MaterialBookOnceWeb) // schon gebucht? (eigene Einmal-Kennung)
+	r.Post("/inventory/book", h.MaterialBookWeb)         // alle Positionen in einer Transaktion
+	r.Get("/inventory/transfer", h.StockTransferPage)    // Umbuchen (stock_transfer.go)
+	r.Post("/inventory/transfer", h.StockTransferWeb)    // alle Positionen als eine Umbuchung
 	r.Get("/inventory/stocktake", h.StocktakeListPage)   // Inventur (stock_stocktake.go): offene Inventuren, anlegen
 	r.Post("/inventory/stocktake", h.StocktakeCreateWeb) // ein Lagerort samt Unterorten
 	r.Get("/inventory/stocktake/{id}", h.StocktakePage)  // Zählliste
@@ -853,8 +857,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/inventory/stocktake/{id}/protocol", h.StocktakeProtocolCreate)
 	r.Post("/inventory/stocktake/{id}/scan", h.StocktakeScanUpload)
 
-		r.Post("/inventory/stocktake/{id}/confirm", h.StocktakeConfirmWeb)
-		r.Post("/inventory/stocktake/{id}/reverse", h.StocktakeReverseWeb)
+	r.Post("/inventory/stocktake/{id}/confirm", h.StocktakeConfirmWeb)
+	r.Post("/inventory/stocktake/{id}/reverse", h.StocktakeReverseWeb)
 	r.Post("/inventory/scan/{kind:delivery|part}", h.InventoryScanUploadWeb)
 	r.Get("/inventory/scan/{id}", h.InventoryScanDetail)
 	r.Post("/inventory/scan/{id}/apply", h.InventoryScanApplyWeb)
@@ -985,10 +989,10 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/infrastructure/company", h.CompanyPanelWeb)    // Reiter „Firma“: Firmenstammdaten
 	r.Post("/infrastructure/company", h.CompanySaveWeb)
 	r.Post("/infrastructure/company/fiscal", h.CompanyFiscalSaveWeb) // Geschäftsjahr-Beginn
-	h.hmiRoutes(r)                                     // HMI-Fernzugriff (VNC) aus der Anlage
-	h.kioskRoutes(r)                                   // Kiosk-Terminals: HMI am Terminal zeigen (kiosk_terminals.go)
-	h.terminalRoutes(r)                                // Anlagenterminal: Schoner, Störungsinfo, Neu (terminal_page.go)
-	r.Post("/infrastructure/{id}/edit", h.InfraUpdate) // FIX: war PUT, wird von Cloudflare/Nginx blockiert
+	h.hmiRoutes(r)                                                   // HMI-Fernzugriff (VNC) aus der Anlage
+	h.kioskRoutes(r)                                                 // Kiosk-Terminals: HMI am Terminal zeigen (kiosk_terminals.go)
+	h.terminalRoutes(r)                                              // Anlagenterminal: Schoner, Störungsinfo, Neu (terminal_page.go)
+	r.Post("/infrastructure/{id}/edit", h.InfraUpdate)               // FIX: war PUT, wird von Cloudflare/Nginx blockiert
 	r.Get("/infrastructure/{id}/history", h.InfraHistoryWeb)
 	r.Get("/infrastructure/{id}/history.csv", h.InfraHistoryCSV)
 	r.Get("/infrastructure/{id}/records", h.InfraRecordsWeb)
@@ -1468,7 +1472,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/admin/gestaltung", h.UICatalogPage)                             // Bausteinkatalog (ui_catalog.go)
 	r.Get("/admin/gestaltung/seitenaufbau", h.UILayoutPage)                 // Seitenvorlagen und ihre Seiten (ui_layout.go)
 	r.Post("/admin/gestaltung/frame", h.UIFrameDefaultSaveWeb)              // Firmenvorgabe des Rahmens (ui_frame.go)
-	r.Post("/admin/gestaltung/erledigt", h.DoneTintSaveWeb)                // Farbton für Erledigtes (done_tint.go)
+	r.Post("/admin/gestaltung/erledigt", h.DoneTintSaveWeb)                 // Farbton für Erledigtes (done_tint.go)
 	r.Post("/admin/gestaltung/lesebereich", h.FeedFirmSaveWeb)              // Firmenvorgabe des Lesebereichs (feed_columns.go)
 	r.Get("/admin/direktlinks", h.DirectLinksPage)                          // Direktlinks für Geräte-Seiten (direktlinks.go)
 	r.Post("/admin/gestaltung/areas", h.UIAreasDefaultSaveWeb)              // Firmenvorgabe der Bereiche (nav_areas.go)
@@ -2038,6 +2042,9 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 	if b.CanServices {
 		b.ServiceList, _ = h.visibleServices(r) // je Dienst ein Band im Menüband (ribbon.go)
 		b.HasServices = len(b.ServiceList) > 0
+	}
+	if u.ID != "" { // Bereichsrechte: nur Ausblenden, Gäste unverändert
+		h.setAreaVisibility(r.Context(), &b, b.navCan)
 	}
 	b.Nav = buildNav(&b, h.userNavLayout(r.Context(), u.ID))
 	b.Mirror = h.mirrorBanner(r)
@@ -2813,18 +2820,20 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 
 type TimePageData struct {
 	BaseData
-	TodayStr     string
-	WeekStr      string
-	TodayCount   int
-	Entries      []TimeEntryView
-	Running      *TimeEntryView
-	IsAdmin      bool
-	Users        []UserOption
-	FilterUser   string
-	FilterRange  string
-	FilterRaster string
-	RangeFromISO string
-	RangeToISO   string
+	// Auswahl im Baum links: Name und Adresse zum Aufheben (plan_tree.go)
+	Selection, SelectionClear string
+	TodayStr                  string
+	WeekStr                   string
+	TodayCount                int
+	Entries                   []TimeEntryView
+	Running                   *TimeEntryView
+	IsAdmin                   bool
+	Users                     []UserOption
+	FilterUser                string
+	FilterRange               string
+	FilterRaster              string
+	RangeFromISO              string
+	RangeToISO                string
 	// Von Kollegen eingetragene, noch zu bestaetigende eigene Zeiten
 	// (Abschluss-Assistent, "wer war dabei") – unabhaengig vom Zeitraum
 	PendingEntries []TimeEntryView
@@ -2863,6 +2872,7 @@ type TimePreset struct {
 // TimeFilterView: gewählte Filter der Zeitbuchungen.
 type TimeFilterView struct {
 	Person, Team, Dept, Infra, InfraLabel, Target, CostCenter, Activity, Origin string
+	PersonDept                                                                  string // Abteilung der Person (Baum links)
 }
 
 type TimeEntryView struct {
@@ -4810,7 +4820,15 @@ func (h *Handler) RoleCreateWeb(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/admin/roles?error="+url.QueryEscape("Schlüssel und Anzeigename ausfüllen"), http.StatusFound)
 		return
 	}
-	if _, err := h.rbac.CreateRole(r.Context(), key, label, level); err != nil {
+	// Bereiche sind vorausgewählt, damit niemand versehentlich eine leere Leiste bekommt –
+	// weitergegeben wird aber nur, was man selbst hat (mayGrant).
+	var areas []string
+	for _, p := range areaPermKeys() {
+		if h.mayGrant(r, p) {
+			areas = append(areas, p)
+		}
+	}
+	if _, err := h.rbac.CreateRole(r.Context(), key, label, level, areas...); err != nil {
 		http.Redirect(w, r, "/admin/roles?error="+url.QueryEscape("Rolle „"+label+"“ nicht angelegt – gibt es den Schlüssel „"+key+"“ schon?"), http.StatusFound)
 		return
 	}

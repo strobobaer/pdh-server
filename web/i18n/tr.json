@@ -3956,5 +3956,14 @@
  "Die Person, die die Regel angelegt hat, darf sie nicht mehr verwalten. Die Regel ruht.": "Kuralı oluşturan kişi artık onu yönetemiyor. Kural beklemede.",
  "Die Person, die die Regel angelegt hat, darf nicht versenden. Die Regel ruht.": "Kuralı oluşturan kişinin gönderme yetkisi yok. Kural beklemede.",
  "Für einen Versand-Trigger brauchst du das Recht, Protokolle zu versenden.": "Gönderim tetikleyicisi için tutanak gönderme yetkisi gerekir.",
- "Die Regel wurde inzwischen geändert oder gelöscht. Bitte neu laden.": "Kural bu arada değiştirilmiş veya silinmiş. Lütfen yeniden yükleyin."
+ "Die Regel wurde inzwischen geändert oder gelöscht. Bitte neu laden.": "Kural bu arada değiştirilmiş veya silinmiş. Lütfen yeniden yükleyin.",
+ "%d Buchungen · %d Personen": "%d kayıt · %d kişi",
+ "%d Tage · %d Personen": "%d gün · %d kişi",
+ "Auswahl aufheben": "Seçimi kaldır",
+ "Gehen fehlt": "Çıkış eksik",
+ "Personen und Teams": "Kişiler ve ekipler",
+ "Teams": "Ekipler",
+ "Weitere Personen": "Diğer kişiler",
+ "nur die neuesten %d Buchungen · %d Personen": "yalnızca en yeni %d kayıt · %d kişi",
+ "prüfen": "kontrol et"
 }

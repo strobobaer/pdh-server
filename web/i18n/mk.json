@@ -3956,5 +3956,14 @@
  "Die Person, die die Regel angelegt hat, darf sie nicht mehr verwalten. Die Regel ruht.": "Лицето што го креирало правилото повеќе не смее да управува со него. Правилото мирува.",
  "Die Person, die die Regel angelegt hat, darf nicht versenden. Die Regel ruht.": "Лицето што го креирало правилото не смее да испраќа. Правилото мирува.",
  "Für einen Versand-Trigger brauchst du das Recht, Protokolle zu versenden.": "За тригер за испраќање потребно е право за испраќање записници.",
- "Die Regel wurde inzwischen geändert oder gelöscht. Bitte neu laden.": "Правилото во меѓувреме е изменето или избришано. Вчитајте повторно."
+ "Die Regel wurde inzwischen geändert oder gelöscht. Bitte neu laden.": "Правилото во меѓувреме е изменето или избришано. Вчитајте повторно.",
+ "%d Buchungen · %d Personen": "%d внесови · %d лица",
+ "%d Tage · %d Personen": "%d дена · %d лица",
+ "Auswahl aufheben": "Откажи го изборот",
+ "Gehen fehlt": "Недостасува одјава",
+ "Personen und Teams": "Лица и тимови",
+ "Teams": "Тимови",
+ "Weitere Personen": "Други лица",
+ "nur die neuesten %d Buchungen · %d Personen": "само најновите %d внесови · %d лица",
+ "prüfen": "проверете"
 }

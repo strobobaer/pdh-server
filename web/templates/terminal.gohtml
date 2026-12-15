@@ -21,6 +21,10 @@
       {{else}}<a class="t-btn primary" href="/terminal/info?sel={{.Sel}}&amp;act=start"><i class="ti ti-player-play" aria-hidden="true"></i> Starten</a>{{end}}
     </div>{{else}}<i class="ti ti-lock" aria-hidden="true"></i>{{end}}
   </li>{{end}}
+  {{range .Done}}<li class="vb-row done is-done">
+    <div class="vb-main"><b>{{.Title}}</b><small>{{if .Path}}{{.Path}}{{end}}{{if .PeopleNames}} · {{.PeopleNames}}{{end}}</small></div>
+    <span class="v-st done">{{.StatusLabel}}</span>
+  </li>{{end}}
   </ul>
   {{end}}
   {{if not .Bar.Has}}<div class="t-empty"><i class="ti ti-circle-check" aria-hidden="true"></i> Nichts offen</div>{{end}}
@@ -256,6 +260,8 @@ a.v-row.v-nope{opacity:.7}
 .v-t small{color:var(--muted);font-size:.8em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .v-st{font-weight:700;white-space:nowrap}
 .v-st.work{color:var(--accent)}.v-st.wait{color:var(--amber-text)}
+/* gerade gelöst (solved_screens.go): grün hinterlegt wie in den Vorgangslisten */
+.v-row.is-done,.vb-row.is-done,.t-info .t-list li.is-done{background:var(--done-tint,color-mix(in srgb,var(--green) 14%,transparent))}
 .v-act{display:flex;gap:1vw;margin:0}
 .v-act form{margin:0}
 .t-dialog .v-dlg{width:min(94vw,44em);max-height:92vh;overflow-y:auto}
@@ -454,14 +460,14 @@ body[data-mode="assistent"]{height:var(--tw-h,100vh);padding:max(1vh,8px) max(1.
   {{if .CanFaults}}<section class="t-tile faults" aria-labelledby="h-faults">
     <h2 id="h-faults"><i class="ti {{kindIcon "fault"}}" aria-hidden="true"></i> Offene Störungen <span class="n{{if .Info.FaultsTotal}} has{{end}}" data-count="faults">{{.Info.FaultsTotal}}</span></h2>
     {{if .Info.Faults}}<ul class="t-list" data-list="faults">
-      {{range .Info.Faults}}<li><span class="ti-title">{{.Title}}</span><span class="ti-st">{{.StatusLabel}}</span><span class="ti-meta">{{if .Path}}{{.Path}} · {{end}}{{.Age}}</span></li>{{end}}
+      {{range .Info.Faults}}<li{{if .Done}} class="is-done"{{end}}><span class="ti-title">{{.Title}}</span><span class="ti-st">{{.StatusLabel}}</span><span class="ti-meta">{{if .Path}}{{.Path}} · {{end}}{{.Age}}</span></li>{{end}}
     </ul>{{else}}<ul class="t-list" data-list="faults" hidden></ul><div class="t-empty" data-empty="faults"><i class="ti ti-circle-check" aria-hidden="true"></i> Keine offenen Störungen</div>{{end}}
     <div class="t-more" data-more="faults"{{if not .FaultsMore}} hidden{{end}}>{{if .FaultsMore}}… und {{.FaultsMore}} weitere{{end}}</div>
   </section>{{else}}<section class="t-tile faults" aria-labelledby="h-faults"><h2 id="h-faults"><i class="ti {{kindIcon "fault"}}" aria-hidden="true"></i> Offene Störungen</h2><div class="t-empty off"><i class="ti ti-lock" aria-hidden="true"></i> Keine Berechtigung für Störungen</div></section>{{end}}
   {{if .CanTickets}}<section class="t-tile tickets" aria-labelledby="h-tickets">
     <h2 id="h-tickets"><i class="ti {{kindIcon "ticket"}}" aria-hidden="true"></i> Offene Tickets <span class="n{{if .Info.TicketsTotal}} has{{end}}" data-count="tickets">{{.Info.TicketsTotal}}</span></h2>
     {{if .Info.Tickets}}<ul class="t-list" data-list="tickets">
-      {{range .Info.Tickets}}<li><span class="ti-title">{{.Title}}</span><span class="ti-st">{{.StatusLabel}}</span><span class="ti-meta">{{if .Path}}{{.Path}} · {{end}}{{.Age}}</span></li>{{end}}
+      {{range .Info.Tickets}}<li{{if .Done}} class="is-done"{{end}}><span class="ti-title">{{.Title}}</span><span class="ti-st">{{.StatusLabel}}</span><span class="ti-meta">{{if .Path}}{{.Path}} · {{end}}{{.Age}}</span></li>{{end}}
     </ul>{{else}}<ul class="t-list" data-list="tickets" hidden></ul><div class="t-empty" data-empty="tickets"><i class="ti ti-circle-check" aria-hidden="true"></i> Keine offenen Tickets</div>{{end}}
     <div class="t-more" data-more="tickets"{{if not .TicketsMore}} hidden{{end}}>{{if .TicketsMore}}… und {{.TicketsMore}} weitere{{end}}</div>
   </section>{{else}}<section class="t-tile tickets" aria-labelledby="h-tickets"><h2 id="h-tickets"><i class="ti {{kindIcon "ticket"}}" aria-hidden="true"></i> Offene Tickets</h2><div class="t-empty off"><i class="ti ti-lock" aria-hidden="true"></i> Keine Berechtigung für Tickets</div></section>{{end}}
@@ -743,10 +749,11 @@ connect();
   {{range .Vorg.Groups}}{{$g := .}}
   <section class="v-sec" aria-label="{{.Kind.Plural}}">
     <h2><i class="ti {{.Kind.Icon}}" aria-hidden="true"></i> {{.Kind.Plural}} <span class="t-mcount">{{.Total}}</span></h2>
-    {{if .Items}}<ul class="v-list">
+    {{if not .Items}}<div class="t-empty"><i class="ti ti-circle-check" aria-hidden="true"></i> Keine offenen {{.Kind.Plural}}</div>{{end}}
+    {{if or .Items .Done}}<ul class="v-list">
     {{range .Items}}<li><a class="v-row {{.Group}}{{if not .CanAct}} v-nope{{end}}" href="/terminal/vorgaenge?sel={{.Sel}}"><div class="v-t"><b>{{.Title}}</b><small>{{if .Path}}{{.Path}}{{end}}{{if and .Path .PeopleNames}} · {{end}}{{.PeopleNames}}</small></div><span class="v-st {{.Group}}">{{.StatusLabel}}</span>{{if .CanAct}}<i class="ti ti-chevron-right" aria-hidden="true"></i>{{else}}<i class="ti ti-lock" aria-hidden="true"></i>{{end}}</a></li>{{end}}
-    </ul>{{if .More}}<div class="t-more">… und {{.More}} weitere</div>{{end}}
-    {{else}}<div class="t-empty"><i class="ti ti-circle-check" aria-hidden="true"></i> Keine offenen {{.Kind.Plural}}</div>{{end}}
+    {{range .Done}}<li><div class="v-row done is-done"><div class="v-t"><b>{{.Title}}</b><small>{{if .Path}}{{.Path}}{{end}}{{if and .Path .PeopleNames}} · {{end}}{{.PeopleNames}}</small></div><span class="v-st done">{{.StatusLabel}}</span></div></li>{{end}}
+    </ul>{{if .More}}<div class="t-more">… und {{.More}} weitere</div>{{end}}{{end}}
   </section>
   {{end}}
 </div>

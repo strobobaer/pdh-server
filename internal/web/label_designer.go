@@ -90,9 +90,9 @@ func defaultLabelLayout(s labelSize) labelLayout {
 		{Key: "qr", X: pad, Y: pad, W: q, H: q, Visible: true},
 		{Key: "logo", X: s.W - 13.5, Y: 1.2, W: 12, H: 3.6, Visible: !s.Compact},
 		{Key: "loc", X: tx, Y: pad, W: tw, H: locH, Size: fs(9, 11), Bold: true, Lines: 1, Line: true, Visible: true},
-		{Key: "path", X: tx, Y: pad + locH + 0.3, W: tw, H: 2.2, Size: 5.5, Lines: 1, Visible: !s.Compact},
-		{Key: "name", X: tx, Y: pad + locH + fs(0.6, 2.8), W: tw, H: nameH, Size: fs(7, 8.5), Bold: true, Lines: 2, Visible: true},
-		{Key: "cat", X: tx, Y: pad + locH + fs(0.6, 2.8) + nameH + 0.2, W: tw, H: 2.2, Size: 5.5, Lines: 1, Visible: !s.Compact},
+		{Key: "path", X: tx, Y: pad + locH + 0.3, W: tw, H: 2.6, Size: 5.5, Lines: 1, Visible: true},
+		{Key: "name", X: tx, Y: pad + locH + 3.0, W: tw, H: nameH, Size: fs(7, 8.5), Bold: true, Lines: 2, Visible: true},
+		{Key: "cat", X: tx, Y: pad + locH + 3.0 + nameH + 0.2, W: tw, H: 2.2, Size: 5.5, Lines: 1, Visible: !s.Compact},
 		{Key: "pn", X: tx, Y: pnY, W: tw, H: fs(3.0, 3.6), Size: fs(8, 10), Bold: true, Mono: true, Lines: 2, Visible: true},
 		{Key: "mf", X: tx, Y: s.H - pad - rowH + 0.4, W: tw * 0.62, H: rowH - 0.4, Size: fs(6, 7), Bold: true, Lines: 1, Visible: true},
 		{Key: "min", X: tx + tw*0.62, Y: s.H - pad - rowH + 0.4, W: tw * 0.38, H: rowH - 0.4, Size: fs(6.5, 7.5), Bold: true, Align: "right", Lines: 1, Prefix: "Min ", Visible: true},
@@ -210,6 +210,13 @@ func (e labelElement) text(it labelItem) string {
 	return e.Prefix + v
 }
 
+// wrapsPath: selbst in der kleinsten Schrift zu lang und hoch genug für zwei Zeilen –
+// dann bricht der Lagerpfad um, statt abgeschnitten zu werden.
+func (e labelElement) wrapsPath(t string) bool {
+	return e.Key == "path" && e.H >= 2.5 && !e.Bold && !e.Mono && !e.Line && e.Align == "left" &&
+		float64(len([]rune(t)))*0.19*3.5 > e.W
+}
+
 // ── Browser-Druck ─────────────────────────────────────────────
 
 type labelPart struct {
@@ -243,7 +250,12 @@ func (l *labelLayout) parts(it labelItem, logo string) []labelPart {
 			if e.Key == "path" { // der Pfad soll ganz zu lesen sein
 				size = fitPt(t, e.W, size)
 			}
-			css += fmt.Sprintf("font-size:%.1fpt;text-align:%s;-webkit-line-clamp:%d;", size, e.Align, e.Lines)
+			lines := e.Lines
+			if e.wrapsPath(t) { // zwei Zeilen, notfalls noch etwas kleiner
+				lines = 2
+				size = math.Max(3, math.Min(size, 2*e.W/(float64(len([]rune(t)))*0.19)))
+			}
+			css += fmt.Sprintf("font-size:%.1fpt;text-align:%s;-webkit-line-clamp:%d;", size, e.Align, lines)
 			if e.Bold {
 				css += "font-weight:700;"
 			}
@@ -253,7 +265,9 @@ func (l *labelLayout) parts(it labelItem, logo string) []labelPart {
 			if e.Line {
 				css += "border-bottom:.3mm solid #000;"
 			}
-			if e.Lines == 1 {
+			if e.wrapsPath(t) {
+				css += "overflow-wrap:anywhere;line-height:1.05;"
+			} else if e.Lines == 1 {
 				css += "white-space:nowrap;text-overflow:ellipsis;display:block;"
 			}
 			out = append(out, labelPart{Kind: "text", Style: template.CSS(css), Text: t})
@@ -294,6 +308,10 @@ func drawLayoutPDF(p *fpdf.Fpdf, l *labelLayout, it labelItem, x0, y0 float64) {
 		if e.Key == "path" { // der Pfad soll ganz zu lesen sein
 			for size := e.Size; size > 3.5 && p.GetStringWidth(pdfText(p, t)) > e.W; size -= 0.25 {
 				p.SetFontSize(size - 0.25)
+			}
+			if p.GetStringWidth(pdfText(p, t)) > e.W && e.wrapsPath(t) {
+				drawPathPDF(p, t, x, y, e.W, 2, e.H)
+				continue
 			}
 		}
 		lh := e.Size * 0.3528 * 1.15 // pt → mm, Zeilenabstand

@@ -3956,5 +3956,14 @@
  "Die Person, die die Regel angelegt hat, darf sie nicht mehr verwalten. Die Regel ruht.": "The person who created the rule may no longer manage it. The rule is paused.",
  "Die Person, die die Regel angelegt hat, darf nicht versenden. Die Regel ruht.": "The person who created the rule may not send. The rule is paused.",
  "Für einen Versand-Trigger brauchst du das Recht, Protokolle zu versenden.": "A sending trigger requires the right to send records.",
- "Die Regel wurde inzwischen geändert oder gelöscht. Bitte neu laden.": "The rule has since been changed or deleted. Please reload."
+ "Die Regel wurde inzwischen geändert oder gelöscht. Bitte neu laden.": "The rule has since been changed or deleted. Please reload.",
+ "%d Buchungen · %d Personen": "%d entries · %d people",
+ "%d Tage · %d Personen": "%d days · %d people",
+ "Auswahl aufheben": "Clear selection",
+ "Gehen fehlt": "Clock-out missing",
+ "Personen und Teams": "People and teams",
+ "Teams": "Teams",
+ "Weitere Personen": "Other people",
+ "nur die neuesten %d Buchungen · %d Personen": "only the latest %d entries · %d people",
+ "prüfen": "check"
 }

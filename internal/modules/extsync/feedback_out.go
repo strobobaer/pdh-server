@@ -474,8 +474,12 @@ func (o *Outbound) foldAction(ctx context.Context, item OutboxItem, link *Link, 
 	if err != nil {
 		return false, err
 	}
-	if !rec.Closed || rec.System || !foldsInto(text, rec.Resolution) {
+	if !rec.Closed || rec.System {
 		return false, nil
+	}
+	prev, err := o.Store.lastResolving(ctx, link.ID)
+	if err != nil || !foldsIntoClose(text, rec.Resolution, prev) {
+		return false, err
 	}
 	return o.Store.foldAction(ctx, item.ID)
 }

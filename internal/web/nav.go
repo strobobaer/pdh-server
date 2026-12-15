@@ -311,7 +311,7 @@ func buildNav(b *BaseData, layout []navLayoutGroup) []navGroup {
 		ng := navGroup{Key: g.Key, Label: label}
 		for _, key := range g.Items {
 			d, ok := navDefByKey(key)
-			if !ok || !d.show(b) {
+			if !ok || !b.navShown(d) {
 				continue
 			}
 			ng.Items = append(ng.Items, navItemFor(b, d))
