@@ -66,7 +66,16 @@ Grund, solange nichts Passendes ausgewählt ist.
 
 ### Wer darf freigeben
 
-Mit `protocols.release`, aber **nie die eigene Arbeit**: beim Wartungsprotokoll nicht, wer den Auftrag
+Freigeben dürfen Admins, Manager, Meister und Verantwortliche (Anwender, 15.12.2026):
+
+- **Über die Rolle** (`protocols.release`, mit Abteilungsebene): Admin, Manager, „Anlagenverantwortliche/r“
+  und eine Rolle „Meister“, falls es sie gibt. Mitgeliefert ist keine Rolle „Meister“; wo sie fehlt, wird das
+  Recht in der gewünschten Rolle angehakt.
+- **Als verantwortliche Person**, auch ohne das Recht: beim Wartungsprotokoll, wer im Auftrag oder Plan als
+  verantwortlich eingetragen ist; beim Zeitprotokoll die direkte Vorgesetzte bzw. der direkte Vorgesetzte und
+  die Abteilungsleitung der Person; beim Wochenbericht die Abteilungsleitung des Bereichs.
+
+Für alle gilt: **nie die eigene Arbeit**: beim Wartungsprotokoll nicht, wer den Auftrag
 abgeschlossen hat oder als Beteiligte(r) eingetragen ist; beim Zeitprotokoll nicht, wessen Zeiten darin stehen.
 Das gilt auch für Administratoren. Wer ein Protokoll nur erstellt hat, darf es freigeben.
 
