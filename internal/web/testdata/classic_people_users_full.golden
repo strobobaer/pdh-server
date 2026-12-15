@@ -306,6 +306,20 @@ function editUser(button){
   document.getElementById('user-save-button').innerHTML = '<i class="ti ti-device-floppy"></i> Änderungen speichern';
 }
 
+
+
+function copyUser(button){
+  openNewUserModal();
+  const data = button.dataset;
+  userForm.elements.namedItem('role').value = data.role || userForm.elements.namedItem('role').value;
+  userForm.elements.namedItem('manager_id').value = data.managerId || '';
+  userForm.elements.namedItem('department').value = data.department || '';
+  ['on_call_duty','shift_locksmith_1','shift_locksmith_2','sharpening','heating_fill','shift_leader'].forEach(function(name){
+    userForm.elements.namedItem(name).checked = dataFieldFor(name, data) === 'true';
+  });
+  document.getElementById('user-modal-title').textContent = 'Benutzer anlegen (Kopie)';
+}
+
 function dataFieldFor(name, data){
   const fields = {
     is_system_user:'systemUser', on_call_duty:'onCall',
@@ -455,6 +469,20 @@ function editUser(button){
   userPasswordHelp.textContent = '(leer lassen, um das Passwort beizubehalten)';
   document.getElementById('user-modal-title').textContent = 'Benutzer bearbeiten';
   document.getElementById('user-save-button').innerHTML = '<i class="ti ti-device-floppy"></i> Änderungen speichern';
+}
+
+
+
+function copyUser(button){
+  openNewUserModal();
+  const data = button.dataset;
+  userForm.elements.namedItem('role').value = data.role || userForm.elements.namedItem('role').value;
+  userForm.elements.namedItem('manager_id').value = data.managerId || '';
+  userForm.elements.namedItem('department').value = data.department || '';
+  ['on_call_duty','shift_locksmith_1','shift_locksmith_2','sharpening','heating_fill','shift_leader'].forEach(function(name){
+    userForm.elements.namedItem(name).checked = dataFieldFor(name, data) === 'true';
+  });
+  document.getElementById('user-modal-title').textContent = 'Benutzer anlegen (Kopie)';
 }
 
 function dataFieldFor(name, data){

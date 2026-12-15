@@ -12,6 +12,10 @@ im Kapitel „Versionen & Updates“ an.
 
 ## [0.82.192] – 2026-12-15
 
+### Neu
+
+- Im Menüband der Benutzerverwaltung gibt es „Speichern“ (für den offenen Reiter der Person) und „Kopieren“ (neue Person mit Rolle, Abteilung, Vorgesetztem und Schichtkennzeichen der gewählten Person vorbelegt).
+
 ### Geändert
 
 - Beim Anlegen und Bearbeiten von Benutzern ist die E-Mail-Adresse keine Pflicht mehr.

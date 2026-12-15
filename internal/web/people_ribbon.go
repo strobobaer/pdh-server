@@ -165,7 +165,25 @@ func peopleBandGroups(b *BaseData) []ribbonGroup {
 		}
 		items = append(items, open)
 	}
-	items = append(items, edit, perms, role, deact, pw)
+	// Speichern: sendet das Formular des offenen Reiters (nur an der Personenseite); Kopieren: neue Person
+	// mit Rolle, Abteilung, Vorgesetzten und Schichtkennzeichen dieser Person vorbelegt (users.gohtml).
+	save := ribbonItem{Key: "person-save", Label: l("Speichern"), Icon: "ti-device-floppy", Primary: true,
+		Tip: l("Änderungen im offenen Reiter speichern")}
+	if onUser && person != "" {
+		save.Action = "person-save"
+		save = gate(save, acts.Edit)
+	} else {
+		save = gate(save, workAct{Why: l("Zum Speichern erst die Person öffnen.")})
+	}
+	cp := ribbonItem{Key: "person-copy", Label: l("Kopieren"), Icon: "ti-copy",
+		Tip: l("Neue Person anlegen, mit Rolle, Abteilung und Vorgesetztem dieser Person vorbelegt")}
+	if person == "" {
+		cp = gate(cp, workAct{Why: l("Erst eine Person wählen.")})
+	} else {
+		cp.Href = "/users?kopie=" + url.QueryEscape(person)
+		cp = gate(cp, acts.NewUser)
+	}
+	items = append(items, edit, save, cp, perms, role, deact, pw)
 	groups := []ribbonGroup{{Label: l("Person"), Items: items}}
 	org := ribbonItem{Key: "dept-list", Label: l("Abteilungen & Gruppen"), Icon: "ti-sitemap", Href: "/admin/org-units", On: f.Page == "org"}
 	groups = append(groups, ribbonGroup{Label: l("Abteilung"), Items: []ribbonItem{gate(org, orgAct(f, "org"))}})
