@@ -199,13 +199,10 @@ type BaseData struct {
 	UsersOnline, UsersTotal int
 	TimeRunning             *timeRunning // laufende Zeit – Taste „Zeit stoppen“ (page_actions.go)
 	LeitstandID             string       // angezeigter Leitstand auf /leitstand (leitstand_frame.go)
-<<<<<<< HEAD
 	PlanTree                *treeView    // Baum der Personen/Teams (Zeitbuchungen, Anwesenheit; plan_tree.go)
-=======
 
 	// Bereichsrechte (area_rights.go): ausgeblendete Bereiche und die Menüeinträge, die nur dort stehen
 	areaOff, navOff map[string]bool
->>>>>>> feature/bereichsrechte
 }
 
 // Language: Sprache fuer die Template-Funktion t (siehe bindLang).
