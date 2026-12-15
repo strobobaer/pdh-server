@@ -159,6 +159,8 @@
     // Baustein Liste (pdh-list.js): Spalten wählen, Liste drucken
     'list-cols': function () { if (window.pdhList) window.pdhList.cols(); },
     'list-print': function () { window.print(); },
+    // Protokolle (pdh-protocol.js): Drucken, Freigeben, Senden der Auswahl
+    'proto-bulk': function (arg) { if (window.pdhProtocol) window.pdhProtocol.bulk(arg); },
     // Material buchen (pdh-book.js)
     'book-submit': function () { if (window.pdhBook) window.pdhBook.submit(); },
     'book-cancel': function () { if (window.pdhBook) window.pdhBook.cancel(); },

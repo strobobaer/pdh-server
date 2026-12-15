@@ -1,0 +1,56 @@
+{{template "base" .}}
+{{define "content"}}
+{{if not .NewFrame}}
+<div class="proto-head">
+  <h1>{{t "Protokoll erstellen"}}</h1>
+  <div class="proto-actions"><a class="btn btn-small" href="/protocols"><i class="ti ti-arrow-left"></i> {{t "Protokolle"}}</a></div>
+</div>
+{{end}}
+{{if .Err}}<div class="alert alert-error" role="alert">{{.Err}}</div>{{end}}
+
+{{if .CanCreate}}
+<p class="proto-actions">
+  <a class="btn btn-small{{if eq .Kind "maintenance"}} btn-primary{{end}}" href="/protocols/new?art=maintenance"><i class="ti ti-tool"></i> {{t "Wartungsprotokoll"}}</a>
+  <a class="btn btn-small{{if eq .Kind "time"}} btn-primary{{end}}" href="/protocols/new?art=time"><i class="ti ti-clock"></i> {{t "Zeitprotokoll"}}</a>
+</p>
+
+{{if eq .Kind "maintenance"}}
+<form class="lb-filter" method="GET" action="/protocols/new">
+  <input type="hidden" name="art" value="maintenance">
+  <label class="lb-f grow"><span>{{t "Auftrag suchen"}}</span><input type="search" name="q" value="{{.Search}}" maxlength="100" class="form-input"></label>
+  <div class="lb-btns"><button type="submit" class="btn btn-small"><i class="ti ti-search"></i> {{t "Suchen"}}</button></div>
+</form>
+<div class="card" style="overflow-x:auto">
+  <h2>{{t "Abgeschlossene Wartungsaufträge"}}</h2>
+  {{if .Tasks}}
+  <table>
+    <thead><tr><th>{{t "Auftrag"}}</th><th>{{t "Anlage"}}</th><th>{{t "Abgeschlossen"}}</th><th></th></tr></thead>
+    <tbody>{{range .Tasks}}<tr>
+      <td>{{.Title}}</td><td>{{.Infra}}</td><td class="proto-nowrap">{{.Completed}}</td>
+      <td class="proto-nowrap">{{if .ProtocolID}}<a href="/protocols/{{.ProtocolID}}">{{.Number}}</a>{{else}}<form method="POST" action="/protocols">
+        <input type="hidden" name="art" value="maintenance"><input type="hidden" name="task_id" value="{{.ID}}">
+        <button type="submit" class="btn btn-primary btn-small"><i class="ti ti-file-plus"></i> {{t "Erstellen"}}</button></form>{{end}}</td>
+    </tr>{{end}}</tbody>
+  </table>
+  {{else}}<div class="lb-empty">{{t "Keine abgeschlossenen Aufträge gefunden."}}</div>{{end}}
+</div>
+{{else}}
+<form class="card proto-time" method="POST" action="/protocols">
+  <input type="hidden" name="art" value="time">
+  <label>{{t "Wessen Zeiten"}}
+    <select name="subject" class="form-input">
+      <option value="person"{{if eq .Subject "person"}} selected{{end}}>{{t "Person"}}</option>
+      <option value="group"{{if eq .Subject "group"}} selected{{end}}>{{t "Gruppe"}}</option>
+      <option value="department"{{if eq .Subject "department"}} selected{{end}}>{{t "Abteilung"}}</option>
+    </select></label>
+  <label>{{t "Person"}}<select name="person" class="form-input">{{range .Persons}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+  <label>{{t "Gruppe"}}<select name="group" class="form-input">{{range .Groups}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+  <label>{{t "Abteilung"}}<select name="department" class="form-input">{{range .Departments}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+  <label>{{t "Von"}}<input type="date" name="von" value="{{.From}}" required class="form-input"></label>
+  <label>{{t "Bis"}}<input type="date" name="bis" value="{{.To}}" required class="form-input"></label>
+  <p class="proto-muted">{{t "Gilt je nach Wahl die Person, die Gruppe oder die Abteilung darüber."}}</p>
+  <button type="submit" class="btn btn-primary"><i class="ti ti-file-plus"></i> {{t "Entwurf erstellen"}}</button>
+</form>
+{{end}}
+{{end}}
+{{end}}

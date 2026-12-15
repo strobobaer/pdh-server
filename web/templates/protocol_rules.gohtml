@@ -1,0 +1,119 @@
+{{template "base" .}}
+{{define "content"}}
+{{if not .NewFrame}}
+<div class="proto-head">
+  <h1>{{if eq .Mode "zeitplan"}}{{t "Zeitplan"}}{{else if eq .Mode "trigger"}}{{t "Trigger"}}{{else}}{{t "Automatik"}}{{end}}</h1>
+  <div class="proto-actions">
+    <a class="btn btn-small" href="/protocols"><i class="ti ti-arrow-left"></i> {{t "Protokolle"}}</a>
+    <a class="btn btn-small" href="/protocols/automatik"><i class="ti ti-bolt"></i> {{t "Automatik"}}</a>
+    <a class="btn btn-small" href="/protocols/zeitplan"><i class="ti ti-calendar-time"></i> {{t "Zeitplan"}}</a>
+    <a class="btn btn-small" href="/protocols/trigger"><i class="ti ti-arrows-split"></i> {{t "Trigger"}}</a>
+  </div>
+</div>
+{{end}}
+{{if .Msg}}<div class="alert alert-success" role="status">{{.Msg}}</div>{{end}}
+{{if .Err}}<div class="alert alert-error" role="alert">{{.Err}}</div>{{end}}
+
+{{if eq .Mode "automatik"}}
+<form class="card proto-form" method="POST" action="/protocols/automatik">
+  <h2>{{t "Beim Wartungsabschluss"}}</h2>
+  <label class="proto-check"><input type="checkbox" name="auto_maintenance" value="1"{{if .AutoMaint}} checked{{end}}> {{t "Wartungsprotokoll selbsttätig als Entwurf anlegen"}}</label>
+  <p class="proto-muted">{{t "Ohne Haken entsteht kein PDF und kein Eintrag; die Benachrichtigung über den Abschluss bleibt."}}</p>
+  <h2>{{t "Vorausgewählte Empfänger"}}</h2>
+  <p class="proto-muted">{{t "Sie stehen beim Senden schon im Formular und können dort geändert werden."}}</p>
+  <div class="proto-cols">
+    <fieldset>
+      <legend>{{t "Wartungsprotokoll"}}</legend>
+      <label>{{t "Benutzer"}}<select name="users_maintenance" multiple size="6" class="form-input">{{range .MaintUsers}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+      <label>{{t "Weitere E-Mail-Adressen"}}<input type="text" name="emails_maintenance" value="{{.MaintEmails}}" class="form-input"></label>
+    </fieldset>
+    <fieldset>
+      <legend>{{t "Zeitprotokoll"}}</legend>
+      <label>{{t "Benutzer"}}<select name="users_time" multiple size="6" class="form-input">{{range .TimeUsers}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+      <label>{{t "Weitere E-Mail-Adressen"}}<input type="text" name="emails_time" value="{{.TimeEmails}}" class="form-input"></label>
+    </fieldset>
+  </div>
+  <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button>
+</form>
+{{end}}
+
+{{if or (eq .Mode "zeitplan") (eq .Mode "trigger")}}
+<div class="card" style="overflow-x:auto">
+  <h2>{{t "Regeln"}}</h2>
+  {{if .Rules}}
+  <table>
+    <thead><tr><th>{{t "Name"}}</th><th>{{t "Regel"}}</th><th>{{t "Läuft mit den Rechten von"}}</th><th>{{t "Letzter Lauf"}}</th><th></th></tr></thead>
+    <tbody>{{range .Rules}}<tr>
+      <td><a href="/protocols/{{$.Mode}}?edit={{.ID}}">{{.Name}}</a>{{if not .Active}} <span class="badge b-gray">{{t "aus"}}</span>{{end}}</td>
+      <td>{{.Summary}}</td><td>{{.Owner}}</td>
+      <td>{{.LastRun}}{{if .LastResult}}<br><span class="proto-muted">{{.LastResult}}</span>{{end}}{{if .LastError}}<br><span class="badge b-red">{{.LastError}}</span>{{end}}</td>
+      <td><form method="POST" action="/protocols/{{$.Mode}}/{{.ID}}/delete" onsubmit="return confirm('{{t "Diese Regel wirklich löschen?"}}')"><button type="submit" class="btn btn-small" aria-label="{{t "Löschen"}}"><i class="ti ti-trash"></i></button></form></td>
+    </tr>{{end}}</tbody>
+  </table>
+  {{else}}<div class="lb-empty">{{t "Noch keine Regeln."}}</div>{{end}}
+</div>
+{{end}}
+
+{{if eq .Mode "zeitplan"}}
+<form class="card proto-form" method="POST" action="/protocols/zeitplan">
+  <h2>{{if .Edit.ID}}{{t "Regel ändern"}}{{else}}{{t "Neue Regel"}}{{end}}</h2>
+  <p class="proto-muted">{{t "Der Zeitplan erzeugt Entwürfe von Zeitprotokollen. Vergangene Termine werden nicht nachgeholt."}}</p>
+  <input type="hidden" name="id" value="{{.Edit.ID}}">
+  <div class="proto-time">
+    <label>{{t "Name"}}<input type="text" name="name" value="{{.Edit.Name}}" required maxlength="100" class="form-input"></label>
+    <label>{{t "Wessen Zeiten"}}<select name="subject" class="form-input">
+      <option value="person"{{if eq .Edit.SubjectType "person"}} selected{{end}}>{{t "Person"}}</option>
+      <option value="group"{{if eq .Edit.SubjectType "group"}} selected{{end}}>{{t "Gruppe"}}</option>
+      <option value="department"{{if eq .Edit.SubjectType "department"}} selected{{end}}>{{t "Abteilung"}}</option>
+    </select></label>
+    <label>{{t "Person"}}<select name="person" class="form-input">{{range .Persons}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+    <label>{{t "Gruppe"}}<select name="group" class="form-input">{{range .Groups}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+    <label>{{t "Abteilung"}}<select name="department" class="form-input">{{range .Departments}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+    <label>{{t "Häufigkeit"}}<select name="frequency" class="form-input">
+      <option value="daily"{{if eq .Edit.Frequency "daily"}} selected{{end}}>{{t "täglich"}}</option>
+      <option value="weekly"{{if eq .Edit.Frequency "weekly"}} selected{{end}}>{{t "wöchentlich"}}</option>
+      <option value="monthly"{{if eq .Edit.Frequency "monthly"}} selected{{end}}>{{t "monatlich"}}</option>
+    </select></label>
+    <label>{{t "Wochentag (wöchentlich)"}}<select name="weekday" class="form-input">{{range .Weekdays}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+    <label>{{t "Tag im Monat (monatlich)"}}<select name="monthday" class="form-input">{{range .Monthdays}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+    <label>{{t "Uhrzeit"}}<input type="time" name="at_time" value="{{.Edit.Clock}}" required class="form-input"></label>
+    <label>{{t "Zeitraum"}}<select name="period" class="form-input">
+      <option value="prev_day"{{if eq .Edit.Period "prev_day"}} selected{{end}}>{{t "Vortag"}}</option>
+      <option value="prev_week"{{if eq .Edit.Period "prev_week"}} selected{{end}}>{{t "Vorwoche"}}</option>
+      <option value="prev_month"{{if eq .Edit.Period "prev_month"}} selected{{end}}>{{t "Vormonat"}}</option>
+    </select></label>
+  </div>
+  <label class="proto-check"><input type="checkbox" name="active" value="1"{{if .Edit.Active}} checked{{end}}> {{t "Regel ist aktiv"}}</label>
+  <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button>
+  {{if .Edit.ID}}<a class="btn" href="/protocols/zeitplan">{{t "Abbrechen"}}</a>{{end}}
+</form>
+{{end}}
+
+{{if eq .Mode "trigger"}}
+<form class="card proto-form" method="POST" action="/protocols/trigger">
+  <h2>{{if .Edit.ID}}{{t "Regel ändern"}}{{else}}{{t "Neue Regel"}}{{end}}</h2>
+  <input type="hidden" name="id" value="{{.Edit.ID}}">
+  <div class="proto-time">
+    <label>{{t "Name"}}<input type="text" name="name" value="{{.Edit.Name}}" required maxlength="100" class="form-input"></label>
+    <label>{{t "Ereignis und Aktion"}}<select name="event" class="form-input">
+      <option value="maintenance_completed"{{if eq .Edit.Event "maintenance_completed"}} selected{{end}}>{{t "Wartung abgeschlossen → Freigeber benachrichtigen"}}</option>
+      <option value="protocol_released"{{if eq .Edit.Event "protocol_released"}} selected{{end}}>{{t "Protokoll freigegeben → per E-Mail senden"}}</option>
+    </select></label>
+    <label>{{t "Art (beim Senden)"}}<select name="kind" class="form-input">
+      <option value="">{{t "Alle"}}</option>
+      <option value="maintenance"{{if eq .Edit.Kind "maintenance"}} selected{{end}}>{{t "Wartungsprotokoll"}}</option>
+      <option value="time"{{if eq .Edit.Kind "time"}} selected{{end}}>{{t "Zeitprotokoll"}}</option>
+    </select></label>
+    <label>{{t "Nur Anlage (mit Unteranlagen)"}}<select name="infrastructure_id" class="form-input"><option value="">{{t "Alle"}}</option>{{range .Infras}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+    <label>{{t "Nur Abteilung"}}<select name="department_id" class="form-input"><option value="">{{t "Alle"}}</option>{{range .Departments}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+  </div>
+  <div class="proto-cols">
+    <label>{{t "Empfänger (beim Senden)"}}<select name="user" multiple size="6" class="form-input">{{range .Users}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+    <label>{{t "Weitere E-Mail-Adressen"}}<input type="text" name="addresses" value="{{.Emails}}" class="form-input"></label>
+  </div>
+  <label class="proto-check"><input type="checkbox" name="active" value="1"{{if .Edit.Active}} checked{{end}}> {{t "Regel ist aktiv"}}</label>
+  <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button>
+  {{if .Edit.ID}}<a class="btn" href="/protocols/trigger">{{t "Abbrechen"}}</a>{{end}}
+</form>
+{{end}}
+{{end}}

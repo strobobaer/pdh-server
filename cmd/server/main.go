@@ -404,6 +404,8 @@ func main() {
 		// Inventur: Tagessiegel des Lagerbuchs und fehlende Protokolle (ledger_jobs.go)
 		webHandler.StartLedgerSeals(context.Background())
 		webHandler.StartStocktakeProtocols(context.Background())
+		// Protokollierung: Zeitplan-Regeln und Trigger (protocol_jobs.go)
+		webHandler.StartProtocolJobs(context.Background())
 		webHandler.StartDriveMonitor(context.Background())
 		// Terminal: „Macht jemand weiter?“ ohne Antwort nach 5 min wie „Nein“ (Zeit 1, 7a)
 		webHandler.StartZeitAskExpiry(context.Background())

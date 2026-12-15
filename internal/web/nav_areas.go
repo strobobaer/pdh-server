@@ -40,7 +40,8 @@ var navAreaDefs = []struct {
 // navOutsideAreas: Einträge außerhalb der Bereiche – „Neu anlegen“ (Menüband, Strg+K),
 // Chat und Handbuch (rechte Leiste, Benutzermenü), Zuweisung („Zuweisen“ im Band Start,
 // Entwurf 11.3).
-var navOutsideAreas = map[string]bool{"assign": true, "chat": true, "help": true, "assignments": true}
+// „Protokolle“ steht als fester Reiter in jedem Bereich (protocol_pages.go).
+var navOutsideAreas = map[string]bool{"assign": true, "chat": true, "help": true, "assignments": true, "protocols": true}
 
 // navSharedItems: Einträge, die in mehreren Bereichen stehen (Zeiterfassung in Start
 // und Planung, Entwurf 11.9). Ihre Bänder tragen ?bereich=, damit der Bereich bleibt.
@@ -195,6 +196,14 @@ func buildAreasAssigned(b *BaseData, prefs uiAreaPrefs, want string, asg navAssi
 	for _, a := range v.Areas {
 		for _, it := range a.Items {
 			if it.Page != "" && it.Page == b.Page && (v.Current == "" || a.Key == want) {
+				v.Current, v.Tabs = a.Key, a.Items
+			}
+		}
+	}
+	// Protokolle gehören zu jedem Bereich: man bleibt, wo man den Reiter geöffnet hat
+	if b.Page == "protocols" && v.Current == "" {
+		for _, a := range v.Areas {
+			if a.Key == want {
 				v.Current, v.Tabs = a.Key, a.Items
 			}
 		}

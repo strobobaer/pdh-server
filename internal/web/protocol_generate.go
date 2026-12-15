@@ -1,0 +1,243 @@
+package web
+
+// Protokolle anlegen und neu erzeugen; Automatik beim Wartungsabschluss und die
+// zwei Anhänge am Auftrag und an der Anlage.
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strconv"
+
+	"github.com/jackc/pgx/v5"
+
+	"pdh/internal/modules/protocol"
+)
+
+const settingProtoAutoMaint = "protocols.auto.maintenance"
+
+func (h *Handler) protoAutoMaint(ctx context.Context) bool {
+	return h.appSetting(ctx, settingProtoAutoMaint, "1") != "0"
+}
+
+// protoSaveNew legt p als Entwurf an (neue Nummer oder neue Fassung von p.Number).
+func (h *Handler) protoSaveNew(ctx context.Context, p *protocol.Protocol) error {
+	tpl, err := h.protoStore().Template(ctx, p.Kind)
+	if err != nil {
+		return err
+	}
+	p.Template = tpl
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if err := h.protoStore().Create(ctx, tx, p, listToday().Year()); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// protoSaveDraft ersetzt den Stand des Entwurfs old durch p (Nummer bleibt).
+func (h *Handler) protoSaveDraft(ctx context.Context, old, p *protocol.Protocol) error {
+	tpl, err := h.protoStore().Template(ctx, p.Kind)
+	if err != nil {
+		return err
+	}
+	p.ID, p.Template = old.ID, tpl
+	p.Number, p.Version, p.State = old.Number, old.Version, old.State
+	p.TaskAttachmentID, p.InfraAttachmentID = old.TaskAttachmentID, old.InfraAttachmentID
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if err := h.protoStore().UpdateDraft(ctx, tx, p); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// generateMaint erzeugt das Wartungsprotokoll zum Auftrag: frischt den Entwurf auf,
+// sonst neue Fassung der vorhandenen Nummer, sonst neue Nummer.
+func (h *Handler) generateMaint(ctx context.Context, taskID, creator, origin string) (*protocol.Protocol, *maintProtocol, error) {
+	p, m, err := h.maintDraft(ctx, taskID)
+	if err != nil {
+		return nil, nil, err
+	}
+	p.CreatedBy, p.Origin = creator, origin
+	for try := 0; ; try++ {
+		list, err := h.protoStore().List(ctx, protocol.Filter{TaskID: taskID, Kind: string(protocol.KindMaintenance)})
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, old := range list {
+			if old.State == protocol.StateDraft {
+				return p, m, h.protoSaveDraft(ctx, old, p)
+			}
+		}
+		p.Number = ""
+		if len(list) > 0 {
+			p.Number = list[0].Number
+		}
+		err = h.protoSaveNew(ctx, p)
+		if errors.Is(err, protocol.ErrHasDraft) && try == 0 {
+			continue // gleichzeitig angelegt: dessen Entwurf auffrischen
+		}
+		return p, m, err
+	}
+}
+
+// protoHasReleased: gibt es zu dieser Nummer schon eine freigegebene Fassung?
+func (h *Handler) protoHasReleased(ctx context.Context, number string) (bool, error) {
+	var ok bool
+	err := h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM protocols WHERE number = $1 AND state <> 'draft')`, number).Scan(&ok)
+	return ok, err
+}
+
+// protoWriteAttachment legt ein PDF als Protokoll-Anhang ab; liefert Kennung und Adresse.
+func (h *Handler) protoWriteAttachment(ctx context.Context, refType, refID, taskID, name, caption, userID, date string, data []byte) (string, string, error) {
+	rel := filepath.Join(refType, refID, "wartungsprotokoll-"+date+"-"+randomHex(4)+".pdf")
+	abs := filepath.Join("uploads", rel)
+	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
+		return "", "", err
+	}
+	if err := os.WriteFile(abs, data, 0o644); err != nil {
+		return "", "", err
+	}
+	var id string
+	err := h.db.QueryRow(ctx, `INSERT INTO attachments (id, ref_type, ref_id, filename, filepath, mimetype, size_bytes, caption, created_by, doc_kind, protocol_task_id)
+		VALUES (pdh_uuid_v7(), $1, $2::uuid, $3, $4, 'application/pdf', $5, $6, NULLIF($7,'')::uuid, 'protocol', NULLIF($8,'')::uuid) RETURNING id::text`,
+		refType, refID, name, filepath.ToSlash(rel), len(data), caption, userID, linkTask(refType, taskID)).Scan(&id)
+	if err != nil {
+		_ = os.Remove(abs)
+		return "", "", err
+	}
+	return id, "/uploads/" + filepath.ToSlash(rel), nil
+}
+
+func (h *Handler) protoRemoveAttachments(ctx context.Context, ids ...string) {
+	for _, id := range ids {
+		if id == "" {
+			continue
+		}
+		var rel string
+		err := h.db.QueryRow(ctx, `DELETE FROM attachments WHERE id = $1::uuid RETURNING filepath`, id).Scan(&rel)
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			componentLog("protokolle").Warn().Err(err).Msg("alter anhang nicht entfernt")
+			continue
+		}
+		if path := uploadPath("/uploads/" + rel); path != "" {
+			_ = os.Remove(path)
+		}
+	}
+}
+
+// protoAttach legt das PDF am Auftrag und als Kopie an der Anlage ab, ersetzt die
+// genannten alten Anhänge und merkt die neuen am Protokoll. url: Adresse am Auftrag.
+func (h *Handler) protoAttach(ctx context.Context, p *protocol.Protocol, data []byte, userID string, old []string) string {
+	if p.TaskID == "" {
+		return ""
+	}
+	log := componentLog("wartungsprotokoll").With().Str("task", p.TaskID).Logger()
+	date := listToday().Format("2006-01-02")
+	if p.PeriodFrom != nil {
+		date = p.PeriodFrom.Format("2006-01-02")
+	}
+	name := "Wartungsprotokoll " + date + " " + safeFileName(p.Title) + ".pdf"
+	ids := [2]string{}
+	url := ""
+	for i, tg := range [][2]string{{"maintenance_task", p.TaskID}, {"infrastructure", p.InfraID}} {
+		if tg[1] == "" {
+			continue
+		}
+		id, u, err := h.protoWriteAttachment(ctx, tg[0], tg[1], p.TaskID, name, "Wartungsprotokoll: "+p.Title, userID, date, data)
+		if err != nil {
+			log.Warn().Err(err).Msg("anhang nicht gespeichert")
+			return url // alte Anhänge bleiben, solange der Ersatz nicht vollständig ist
+		}
+		ids[i] = id
+		if url == "" {
+			url = u
+		}
+	}
+	if url == "" {
+		return ""
+	}
+	if _, err := h.db.Exec(ctx, `UPDATE protocols SET task_attachment_id = NULLIF($2,'')::uuid, infra_attachment_id = NULLIF($3,'')::uuid WHERE id = $1::uuid`,
+		p.ID, ids[0], ids[1]); err != nil {
+		log.Warn().Err(err).Msg("anhänge nicht am protokoll vermerkt")
+	}
+	h.protoRemoveAttachments(ctx, old...)
+	p.TaskAttachmentID, p.InfraAttachmentID = ids[0], ids[1]
+	return url
+}
+
+// protoAttachDraft: PDF des Wartungsentwurfs an Auftrag und Anlage – aber nicht,
+// solange dort das PDF einer freigegebenen Fassung liegt.
+func (h *Handler) protoAttachDraft(ctx context.Context, p *protocol.Protocol, userID string) string {
+	released, err := h.protoHasReleased(ctx, p.Number)
+	if err != nil || released {
+		return ""
+	}
+	data, err := protocol.Render(p.Template, p.Data, p.Stamp())
+	if err != nil {
+		componentLog("wartungsprotokoll").Warn().Err(err).Str("task", p.TaskID).Msg("pdf nicht erzeugt")
+		return ""
+	}
+	url := h.protoAttach(ctx, p, data, userID, []string{p.TaskAttachmentID, p.InfraAttachmentID})
+	if url != "" {
+		h.addHistory(ctx, "maintenance_task", p.TaskID, "document", "", "", "", "Wartungsprotokoll (PDF) am Auftrag und an der Anlage abgelegt", userID)
+	}
+	return url
+}
+
+// saveMaintenanceProtocol: Hook nach dem Abschluss – merkt, wer abgeschlossen hat,
+// legt bei eingeschalteter Automatik den Protokoll-Entwurf samt PDF an, stellt das
+// Ereignis für die Trigger ein und schickt die Rückmeldung. Fehler nur
+// protokollieren, der Abschluss selbst ist dann schon gespeichert.
+func (h *Handler) saveMaintenanceProtocol(ctx context.Context, taskID, userID string) {
+	log := componentLog("wartungsprotokoll")
+	if _, err := h.db.Exec(ctx, `UPDATE maintenance_tasks SET completed_by =
+			(SELECT id FROM users WHERE id::text = $2 AND NOT is_system_user) WHERE id = $1::uuid`, taskID, userID); err != nil {
+		log.Warn().Err(err).Str("task", taskID).Msg("abschließende person nicht gespeichert")
+	}
+	url, protoID := "", ""
+	var m *maintProtocol
+	if h.protoAutoMaint(ctx) {
+		p, loaded, err := h.generateMaint(ctx, taskID, "", "auto")
+		if err != nil {
+			log.Warn().Err(err).Str("task", taskID).Msg("protokoll nicht angelegt")
+		} else {
+			m, protoID = loaded, p.ID
+			url = h.protoAttachDraft(ctx, p, userID)
+		}
+	}
+	if m == nil {
+		var err error
+		if m, err = h.loadMaintProtocol(ctx, taskID, userID); err != nil {
+			log.Warn().Err(err).Str("task", taskID).Msg("daten fuer protokoll nicht ladbar")
+			return
+		}
+	}
+	h.protoMaintEvent(ctx, taskID, protoID, strconv.FormatInt(m.CompletedAt.Unix(), 10))
+	h.notifyMaintenanceDone(ctx, m, taskID, userID, url)
+}
+
+// protoMaintEvent stellt „Wartung abgeschlossen“ ein – je Abschluss einmal.
+func (h *Handler) protoMaintEvent(ctx context.Context, taskID, protocolID, stamp string) {
+	if _, err := h.db.Exec(ctx, `INSERT INTO protocol_events (key, event, protocol_id, task_id)
+		VALUES ($1, $2, NULLIF($3,'')::uuid, $4::uuid) ON CONFLICT (key) DO NOTHING`,
+		"mc:"+taskID+":"+stamp, eventMaintDone, protocolID, taskID); err != nil {
+		componentLog("protokolle").Warn().Err(err).Msg("ereignis nicht gespeichert")
+	}
+}
+
+const (
+	eventMaintDone = "maintenance_completed"
+	eventReleased  = "protocol_released"
+)
