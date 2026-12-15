@@ -184,7 +184,13 @@ func supportFields(q supportRequest, version string, users int) [][2]string {
 func supportSubject(q supportRequest) string {
 	s := "PDH Supportanfrage"
 	if q.Company != "" {
-		s += ": " + q.Company
+		// eine Zeile: abgewiesene Eingaben können Zeilenumbrüche enthalten
+		s += ": " + strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+			if unicode.IsControl(r) {
+				return ' '
+			}
+			return r
+		}, q.Company)), " ")
 	}
 	if t, ok := supportTierByKey(q.Tier); ok {
 		s += " (" + t.Name + ")"

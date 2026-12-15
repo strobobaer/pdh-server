@@ -264,3 +264,12 @@ func TestSupportReplyToGraph(t *testing.T) {
 		t.Fatalf("replyTo: %v", msg["replyTo"])
 	}
 }
+
+// Zeilenumbrüche aus abgewiesenen Eingaben kommen nie in den Betreff.
+func TestSupportSubjectSingleLine(t *testing.T) {
+	q := supportValid()
+	q.Company = "Muster\r\nGmbH\nBcc: x"
+	if s := supportSubject(q); strings.ContainsAny(s, "\r\n") {
+		t.Errorf("%q", s)
+	}
+}

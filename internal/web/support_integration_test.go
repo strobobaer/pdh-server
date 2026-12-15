@@ -81,7 +81,7 @@ func (e *supportEnv) last() (sent bool, msg string, count int) {
 
 func (e *supportEnv) rows() int {
 	e.t.Helper()
-	n, err := strconv.Atoi(e.id(`SELECT count(*)::text FROM support_requests`))
+	n, err := strconv.Atoi(e.id(`SELECT count(*)::text FROM support_requests WHERE created_by = $1::uuid`, e.admin))
 	e.must(err)
 	return n
 }
