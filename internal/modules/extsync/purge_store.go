@@ -25,6 +25,20 @@ type PurgeItemRow struct{ Kind, RefID, ForeignKey, Title, Asset, Result, Reason 
 
 // StartPurge legt einen Protokolleintrag im Zustand „laufend“ an. Läuft schon einer,
 // scheitert es am eindeutigen Index.
+// HaltForPurge hält das Profil nach dem Löschen an: Hinweis, Testzeiten leer (neu testen, bevor es
+// wieder scharf wird), bei refetch zusätzlich der Cursor leer (alles wird neu gelesen).
+func (s *Store) HaltForPurge(ctx context.Context, id, note string, refetch bool) error {
+	tag, err := s.db.Exec(ctx, `UPDATE sync_profiles SET state = $4, state_note = $2, test_dry_at = NULL, test_write_at = NULL,
+		cursor = CASE WHEN $3 THEN '' ELSE cursor END, updated_at = now() WHERE id = $1::uuid`, id, note, refetch, StateHalted)
+	if err != nil {
+		return fmt.Errorf("abgleich: profil anhalten: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("abgleich: profil anhalten: %w", ErrNotFound)
+	}
+	return nil
+}
+
 func (s *Store) StartPurge(ctx context.Context, p Purge) (string, error) {
 	sel := p.Selection
 	if sel == "" {
