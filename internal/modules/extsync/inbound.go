@@ -1230,6 +1230,11 @@ func (r *inboundRun) handleRow(ctx context.Context, row map[string]any, pos int,
 			return err
 		}
 	}
+	// Nach „Importe verwalten“ gelöscht und gesperrt: nie neu anlegen, nie ändern.
+	if link != nil && link.LastError == LinkErrPurged {
+		r.setState(pos, rowOK)
+		return nil
+	}
 	if r.retro != nil {
 		return r.retroRow(ctx, row, c, link, pos)
 	}

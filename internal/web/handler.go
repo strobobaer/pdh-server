@@ -550,6 +550,12 @@ type Handler struct {
 	importPoll         *scheduler.IntervalManager
 	syncRunner         *extsync.Runner // Abgleich mit Fremdsystemen; nil am Spiegel und in Tests (sync_wire.go)
 	syncRetro          syncRetroJobs   // Aufträge „Auf alle bisherigen Importe anwenden“ je Profil (sync_retro.go)
+	purgeJobs          purgeJobStore   // Aufträge „Importe verwalten“ (sync_purge.go)
+	// purgeBackupHook ersetzt in Tests die Pflichtsicherung vor dem Löschen von Importen; purgeAllowedHook
+	// ersetzt die Rechteprüfung je Vorgang (nil = echte Prüfung).
+	purgeBackupHook  func(ctx context.Context, userID string, withUploads bool) (runID, name string, err error)
+	purgeVisibleHook func(purgeActor, extsync.PurgeItem) bool // nur Tests: Sicht auf einen Vorgang
+	purgeAllowedHook func(a purgeActor, profileID string, gone bool, it extsync.PurgeItem) bool
 	// syncReaderHook ersetzt in Tests das Lesen des Aufbaus der Fremddatenbank (sync_pages.go); nil = echt.
 	syncReaderHook func(ctx context.Context, connectionID string) (syncReader, extsync.Dialect, map[string]string, error)
 	// syncLookupsHook ersetzt in Tests das Laden der Nachschlagetabellen der Vorschau; nil = echt.
@@ -1636,6 +1642,17 @@ func (h *Handler) Routes() chi.Router {
 	// Abgleich mit Fremdsystemen (sync_pages.go, sync_actions.go)
 	r.Get("/sync", h.SyncPage)
 	r.Post("/sync/new-web", h.SyncNewWeb)
+	// Importe verwalten: importierte Vorgänge zurücknehmen (sync_imports.go, sync_purge.go)
+	r.Get("/sync/imports", h.SyncImportsPage)
+	r.Get("/sync/imports/protocol/{pid}/csv", h.SyncImportsProtocolCSV)
+	r.Get("/sync/imports/orphan/{id}", h.SyncImportsOrphanPage)
+	r.Get("/sync/imports/orphan/{id}/status", h.SyncImportsOrphanStatusFragment)
+	r.Post("/sync/imports/orphan/{id}/preview", h.SyncImportsOrphanPreviewWeb)
+	r.Post("/sync/imports/orphan/{id}/run", h.SyncImportsOrphanRunWeb)
+	r.Get("/sync/imports/{id}", h.SyncImportsProfilePage)
+	r.Get("/sync/imports/{id}/status", h.SyncImportsStatusFragment)
+	r.Post("/sync/imports/{id}/preview", h.SyncImportsPreviewWeb)
+	r.Post("/sync/imports/{id}/run", h.SyncImportsRunWeb)
 	r.Get("/sync/{id}", h.SyncProfilePage)
 	r.Get("/sync/{id}/tables", h.SyncTablesFragment)
 	r.Get("/sync/{id}/columns", h.SyncColumnsFragment)

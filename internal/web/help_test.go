@@ -256,3 +256,17 @@ func TestHelpPeopleTreeFigure(t *testing.T) {
 		t.Error("hb-peopletree bindet die Skizze nicht ein")
 	}
 }
+
+// Das Kapitel Abgleich erklärt das Zurücknehmen von Importen.
+func TestHelpMentionsPurge(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "web", "templates", "help.gohtml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(b)
+	for _, want := range []string{"sync-imports", "Importe verwalten", "Datensicherung", "Zeit- und Materialbuchungen"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("Handbuch nennt %q nicht", want)
+		}
+	}
+}

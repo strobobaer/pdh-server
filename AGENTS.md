@@ -2085,6 +2085,20 @@ und 3 drückt bis auf Weiteres der Anwender.
     Historie. Prüfen, ob das rückwirkende Anwenden seit 0.82.104 schon reicht. Dazu die
     Klarstellung vom selben Tag: Wer normal angelegte Vorgänge sieht, soll importierte genauso
     sehen – keine Sonderregel für alle.
+    **Gebaut als 0.82.195** (Branch `feature/importe-loeschen`, lokal, nicht gepusht; Entwurf
+    `docs/superpowers/specs/2026-12-05-importe-loeschen-design.md`, Plan
+    `docs/superpowers/plans/2026-12-05-importe-loeschen.md`; Migration 341 `sync_purge`, kein neues Recht):
+    Seite „Importe verwalten“ (`/sync/imports`, `sync_imports.go`, Auftrag `sync_purge.go`, Rechte
+    `sync_purge_perm.go`, Kern `extsync/purge*.go`, `recmove.DeleteRecord`): Auswahl, Vorschau, Nachfrage mit
+    Zahl und Grund, Pflicht-Datensicherung vorher, dann Löschen je Vorgang in eigener Transaktion; Profil bleibt
+    angehalten, gelöschte Verknüpfungen sind gesperrt (kein stilles Neueinlesen) oder auf Wunsch frei; Protokoll
+    (auch CSV), auch für Profile, die es nicht mehr gibt (Recht überall). Zeit- und Materialbuchungen sperren
+    das Löschen immer (Lagerbewegungen sind festgeschrieben, auch Reservierungen). Tempo: 3000 Störungen
+    Vorschau rund 37 s, Löschen rund 41 s (Test `TestPurgeThreeThousandUnderMinute`, Docker unter Windows;
+    Prüfungen und Löschen laufen als Stapel). Offen: Browserprüfung am Testverbund, Merge, 202 (Anwender).
+    Bekannt: Deck-Karten in Nextcloud und Outlook-Termine bleiben stehen; Sicherungen „Vor Importe löschen“
+    räumt niemand automatisch ab; kein Test für verknüpftes Ticket/Störung-Paar im selben Auftrag;
+    `TestPurgeRealBackup` überspringt ohne `pg_dump`.
 
 52. **0.82.107 Sicherheit der Schnittstelle** (Hotfix 05.12.2026, Branch
     `fix/benutzer-schnittstelle`; keine Migration, kein neues Recht). `/api/v1/users` war für jede

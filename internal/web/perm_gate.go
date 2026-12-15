@@ -417,6 +417,7 @@ func (h *Handler) recordLocked(ctx context.Context, uid, role, refType, id strin
 var areaAdminPerm = map[string]string{
 	"ticket": "tickets.admin", "fault": "faults.admin", "maintenance_task": "maintenance.admin", "maintenance": "maintenance.admin",
 	"task": "tasks.admin", "project": "projects.admin", "kvp": "kvp.admin", "infrastructure": "infrastructure.admin", setupRef: permSetupAdmin, meterRef: permEnergyAdmin,
+	"downtime": permDowntimeAdmin, // Stillstände: Importe löschen (Importe verwalten)
 	"part": "inventory.admin", "storage": "inventory.admin", "purchase_order": "procurement.admin", "business_partner": "directory.admin", "it_asset": "it.admin",
 	"certs":     permCertsAdmin,   // Zertifikate (Let's Encrypt): nur dieses Recht, nicht alle system.*
 	syncRef:     permSyncAdmin,    // Abgleich mit Fremdsystemen: Profile löschen
@@ -600,6 +601,9 @@ var gateRules = []gateRule{
 	gr(wPost, permSyncEdit, syncRef, false, `^/sync`+gID+`/(?:source|target|maps|comments|feedback|test-dry|test-write|interval|template)-web$`),
 	gr(wPost, permSyncRun, syncRef, false, `^/sync`+gID+`/(?:arm|pause|run|retro-preview|retro)-web$`),
 	gr(wPost, permSyncRun, syncRef, false, `^/sync`+gID+`/outbox/[0-9]+/retry-web$`),
+	// Importe verwalten (Löschen importierter Vorgänge): sync.admin am Profil; gelöschte Profile nur überall.
+	gr(wPost, permSyncAdmin, syncRef, false, `^/sync/imports`+gID+`/(?:preview|run)$`),
+	gr(wPost, permSyncAdmin, gateEverywhere, false, `^/sync/imports/orphan`+gID+`/(?:preview|run)$`),
 	gr(wPost, permSyncEdit, "", false, `^/sync/new-web$`),
 	// ── Datennetz: entfernen nur Bereichsadministrator, anlegen und sperren mit datanet.edit ──
 	gr(wPost, permDataNetAdmin, dataNetRef, false, `^/datanet/clients`+gID+`/delete$`),
