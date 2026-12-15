@@ -310,7 +310,7 @@ func drawLayoutPDF(p *fpdf.Fpdf, l *labelLayout, it labelItem, x0, y0 float64) {
 				p.SetFontSize(size - 0.25)
 			}
 			if p.GetStringWidth(pdfText(p, t)) > e.W && e.wrapsPath(t) {
-				drawPathPDF(p, t, x, y, e.W, 2)
+				drawPathPDF(p, t, x, y, e.W, 2, e.H)
 				continue
 			}
 		}

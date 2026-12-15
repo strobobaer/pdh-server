@@ -58,6 +58,19 @@ func TestLabelPathCapped(t *testing.T) {
 	}
 }
 
+// Designer-PDF: zwei Zeilen bleiben in der Höhe des Pfadfelds, das Feld darunter wird nicht berührt.
+func TestLabelPathPDFHeight(t *testing.T) {
+	for _, w := range []float64{23, 27, 31} {
+		p := fpdf.New("P", "mm", "A4", "")
+		p.SetMargins(0, 0, 0)
+		p.AddPage()
+		drawPathPDF(p, testPathLong, 10, 10, w, 2, 2.6)
+		if h := p.GetY() - 10; h > 2.6 {
+			t.Errorf("Breite %v: Pfad %.2f mm hoch", w, h)
+		}
+	}
+}
+
 // Der Pfad steht auch auf den kleinen Etiketten der Druckansicht; Anlagen-Etiketten bleiben wie bisher.
 func TestLabelsPagePathOnCompact(t *testing.T) {
 	tmpl := loadTestTemplates(t)
