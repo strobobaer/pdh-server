@@ -120,6 +120,23 @@ func TestAssetDefaultLayoutNeverOverlaps(t *testing.T) {
 			t.Errorf("%s: insgesamt %d Fehler", kind, bad)
 		}
 	}
+	// ein höheres Etikett zeigt nie weniger von Name, Nummer, Typ und Hinweis
+	for w := 20.0; w <= 210; w++ {
+		had := 0
+		for h := 10.0; h <= 297; h += 0.1 {
+			s, _ := labelSizeFor("", w, h)
+			l, n := defaultKindLayout("asset", s), 0
+			for _, key := range []string{"name", "num", "type", "hint"} {
+				if e, ok := elementByKey(l, key); ok && e.Visible {
+					n++
+				}
+			}
+			if n < had {
+				t.Fatalf("%g x %g: nur noch %d statt %d Felder", s.W, s.H, n, had)
+			}
+			had = n
+		}
+	}
 	// an den festen Formaten bleiben alle bisher sichtbaren Felder sichtbar
 	for _, s := range labelSizes {
 		l := defaultKindLayout("asset", s)

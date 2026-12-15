@@ -178,13 +178,16 @@ func assetFitLayout(kind string, s labelSize) labelLayout {
 	pad := math.Max(0.5, math.Min(1.5, 0.1*math.Min(s.W, s.H)))
 	var qr labelElement
 	var x, y, w, height float64
-	if s.W-s.H >= 6 {
-		q := math.Min(s.H-2*pad, s.W*0.45)
+	// Hochkant nur, wenn unter dem Text genug Zeilen bleiben: ein höheres Etikett zeigt nie weniger.
+	lines := func(h float64) int { return min(4, int((h+gap)/(minH+gap))) }
+	sideQ, stackQ := math.Min(s.H-2*pad, s.W*0.45), math.Min(s.W-2*pad, s.H*0.55)
+	if s.W-s.H >= 6 || lines(s.H-stackQ-3*pad) < lines(s.H-2*pad) {
+		q := sideQ
 		qr = labelElement{Key: "qr", X: pad, Y: pad, W: q, H: q, Visible: true}
 		x, y = pad+q+1, pad
 		w, height = s.W-x-pad, s.H-2*pad
 	} else {
-		q := math.Min(s.W-2*pad, s.H*0.55)
+		q := stackQ
 		qr = labelElement{Key: "qr", X: (s.W - q) / 2, Y: s.H - pad - q, W: q, H: q, Visible: true}
 		x, y, w, height = pad, pad, s.W-2*pad, s.H-q-3*pad
 	}
