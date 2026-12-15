@@ -200,7 +200,7 @@ func (h *Handler) CampaignCreateWeb(w http.ResponseWriter, r *http.Request) {
 	threshold, e1 := parseDecimal(r.FormValue("threshold"))
 	pct, e2 := parseDecimal(r.FormValue("pct"))
 	if derr != nil || e1 != nil || e2 != nil {
-		h.campaignBack(w, r, "/inventory/campaigns", "", errors.New("Bitte Stichtag, Wertgrenze und Anteil ausfüllen."))
+		h.campaignBack(w, r, "/inventory/campaigns", "", campaignBad("Bitte Stichtag, Wertgrenze und Anteil ausfüllen."))
 		return
 	}
 	c, err := h.inv.Campaigns().CreateCampaign(r.Context(), r.FormValue("title"), day, threshold, pct, getUser(r).ID)
@@ -310,7 +310,7 @@ func (h *Handler) CampaignSettingsWeb(w http.ResponseWriter, r *http.Request) {
 	threshold, e1 := parseDecimal(r.FormValue("threshold"))
 	pct, e2 := parseDecimal(r.FormValue("pct"))
 	if e1 != nil || e2 != nil {
-		h.campaignBack(w, r, back, "", errors.New("Bitte Wertgrenze und Anteil als Zahl eingeben."))
+		h.campaignBack(w, r, back, "", campaignBad("Bitte Wertgrenze und Anteil als Zahl eingeben."))
 		return
 	}
 	err := h.inv.Campaigns().UpdateCampaignSettings(r.Context(), id, threshold, pct, getUser(r).ID)
@@ -327,7 +327,7 @@ func (h *Handler) CampaignFinishWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	next, err := time.ParseInLocation("2006-01-02", r.FormValue("next_due"), workLocation)
 	if err != nil {
-		h.campaignBack(w, r, back, "", errors.New("Bitte den nächsten Termin angeben."))
+		h.campaignBack(w, r, back, "", campaignBad("Bitte den nächsten Termin angeben."))
 		return
 	}
 	days, err := strconv.Atoi(strings.TrimSpace(r.FormValue("remind_days")))
@@ -471,7 +471,7 @@ func (h *Handler) CampaignReviewSaveWeb(w http.ResponseWriter, r *http.Request) 
 	sid := strings.ToLower(strings.TrimSpace(r.FormValue("sample")))
 	qty, err := parseDecimal(r.FormValue("qty"))
 	if err != nil || strings.TrimSpace(r.FormValue("qty")) == "" || !isUUIDString(sid) {
-		h.campaignBack(w, r, back, "", errors.New("Bitte die gezählte Menge eingeben."))
+		h.campaignBack(w, r, back, "", campaignBad("Bitte die gezählte Menge eingeben."))
 		return
 	}
 	// die Position muss zu diesem Teil gehören
@@ -497,7 +497,7 @@ func (h *Handler) CampaignSampleAddWeb(w http.ResponseWriter, r *http.Request) {
 	back := "/inventory/campaigns/part/" + p.ID + "/review"
 	item := strings.ToLower(strings.TrimSpace(r.FormValue("item")))
 	if !isUUIDString(item) {
-		h.campaignBack(w, r, back, "", errors.New("Bitte eine Position wählen."))
+		h.campaignBack(w, r, back, "", campaignBad("Bitte eine Position wählen."))
 		return
 	}
 	err := h.inv.Campaigns().AddManualSample(r.Context(), p.ID, item, getUser(r).ID)
@@ -575,4 +575,9 @@ func (h *Handler) campaignRemind(ctx context.Context) {
 		h.systemNotify(ctx, h.usersWithPerm(ctx, permReview, ""),
 			fmt.Sprintf("Die nächste Gesamtinventur ist am %s fällig (letzte: %s). Lege sie unter Material › Inventur › Gesamtinventur an.", when, c.Number))
 	}
+}
+
+// campaignBad: Eingabefehler mit Text für die Person (400).
+func campaignBad(msg string) error {
+	return &inventory.StocktakeError{Status: http.StatusBadRequest, Msg: msg}
 }
