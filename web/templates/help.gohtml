@@ -2294,6 +2294,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <tr><td><b>Anlegen, zählen, bestätigen</b></td><td>„Ersatzteile ein-/ausbuchen und reservieren“ an allen Lagerorten der Inventur</td></tr>
     <tr><td><b>Buchen, abbrechen</b></td><td>zusätzlich „Bestandskorrekturen und sonstige Buchungen“</td></tr>
     <tr><td><b>Buchung stornieren</b></td><td>„Lager: Buchungen und Inventuren stornieren“</td></tr>
+    <tr><td><b>Gesamtinventur anlegen, prüfen, beenden</b></td><td>„Lager: Gesamtinventur anlegen, Stichprobe prüfen und beenden“</td></tr>
     <tr><td><b>Ganze Inventur stornieren</b></td><td>Storno-Recht und „Lager: Bereichsadministrator“</td></tr>
     <tr><td><b>Nur ansehen und prüfen</b></td><td>„Lager: Inventuren, Protokolle, Inventar zum Stichtag und Lagerbuch-Prüfung ansehen“</td></tr>
   </table>
@@ -3838,6 +3839,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <ul>
       <li><b>Lager: Inventuren, Protokolle, Inventar zum Stichtag und Lagerbuch-Prüfung ansehen</b> (<code>inventory.audit</code>) – für Buchhaltung und Prüfung, ohne Buchen. Das Inventar zum Stichtag zeigt die Lagerorte der Abteilungen, in denen das Recht gilt; das Lagerbuch prüfen darf nur, wer es überall hat. Beim Update bekamen es Rollen mit „Bestandskorrekturen“ oder „Lager: Bereichsadministrator“.</li>
       <li><b>Lager: Buchungen und Inventuren stornieren</b> (<code>inventory.storno</code>) – beim Update nur an die Administratoren und an Rollen bzw. Personen mit „Lager: Bereichsadministrator“. Allen anderen gibst du es bewusst.</li>
+      <li><b>Lager: Gesamtinventur anlegen, Stichprobe prüfen und beenden</b> (<code>inventory.review</code>) – beim Update nur an die Administratoren und an Rollen bzw. Personen mit „Lager: Bereichsadministrator“. Anlegen, Einstellen und Beenden gehen nur mit dem Recht in allen Abteilungen, Prüfen und Zurückgeben in der Abteilung des Teils.</li>
       <li><b>Rechtsquellen: ansehen, anlegen und bearbeiten, endgültig löschen</b> (<code>legal.view</code>, <code>legal.edit</code>, <code>legal.admin</code>, Gruppe „Managementsysteme“) – beim Update so verteilt wie die Rechte „ansehen“, „bearbeiten“ und „verwalten“ der Managementsysteme.</li>
     </ul></div>
   <div class="hb-howto"><b><i class="ti ti-certificate"></i> Rechte für Zertifikate</b>

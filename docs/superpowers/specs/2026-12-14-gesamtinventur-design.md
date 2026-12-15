@@ -99,8 +99,10 @@ Eine Inventur eines einzelnen Lagerorts ohne Klammer bleibt möglich wie heute, 
 
 ## Nachweis
 
-Ziehung, Prüfmengen, Abgeben, Zurückgeben, Beenden und Terminänderungen sind nur fortschreibbar wie die
-Zähleinträge und gehen in Verlauf und Siegel ein.
+Ziehung, Prüfmengen, Abgeben, Zurückgeben und Beenden sind nur fortschreibbar wie die
+Zähleinträge und gehen in Verlauf und Siegel ein. Der nächste Termin wird beim Beenden festgelegt und mit dem
+Bericht festgeschrieben (Datenbank-Auslöser, Migration 346); eine Terminänderung gibt es nicht – die Erinnerung
+nennt den Termin aus dem Bericht. Wird später ein früherer Termin nötig, legt man die nächste Gesamtinventur an.
 
 ## Nicht-Ziele
 

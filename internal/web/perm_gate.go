@@ -660,7 +660,7 @@ var gateRules = []gateRule{
 	gr(wPost, "inventory.edit", "part", false, apiV1+`/inventory`+gID+`(?:/field-sets?|/fields)?/?$`),
 	gr(wPost, "inventory.book", "", false, apiV1+`/inventory/book/?$`),
 	gr(wPost, "inventory.storno", "", false, `^/inventory/movements`+gID+`/storno/?$`), // Storno (Sonderrecht): je Zeile und Ort prüft der Handler
-	gr(wPost, "inventory.book", "", false, `^/inventory/transfer/?$`), // Umbuchen: je Position und Ort prüft der Handler
+	gr(wPost, "inventory.book", "", false, `^/inventory/transfer/?$`),                  // Umbuchen: je Position und Ort prüft der Handler
 	// Betriebsmittelausgabe (bm.go): den Ort bzw. das Teil prüft der Handler (hasPermRec)
 	// /bm/person (bm.issue oder bm.order), /bm/reserve und /bm/reservation/cancel prüft allein der Handler
 	gr(wPost, "bm.issue", "", false, `^/bm/(?:issue|return|move)/?$`),
@@ -883,11 +883,11 @@ func gateDeny(w http.ResponseWriter, r *http.Request, jsonMsg, textMsg string) {
 // gateAltPerms: Rechte, die ein Gate-Recht ersetzen (eines von beiden genügt). Nur für
 // Regeln ohne Datensatz-ID – die Abteilungsprüfung danach gilt dem Gate-Recht.
 var gateAltPerms = map[string][]string{
-	permCerts:         {permCertsAdmin},        // Bereichsadministrator der Zertifikate darf auch alles andere der Karte
-	permSNMP:          {permSNMPAdmin},         // ebenso: Bereichsadministrator der SNMP-Zugangsprofile
-	permCostCenters:   {"system.manage_roles"}, // wie canManageCostCenters
-	"inventory.audit": {"inventory.book"},      // Protokoll einer alten Inventur erstellen
-	"inventory.review": {"inventory.book"},     // Gesamtinventur: Zählende (inventory.book) starten und geben Teile ab
+	permCerts:          {permCertsAdmin},        // Bereichsadministrator der Zertifikate darf auch alles andere der Karte
+	permSNMP:           {permSNMPAdmin},         // ebenso: Bereichsadministrator der SNMP-Zugangsprofile
+	permCostCenters:    {"system.manage_roles"}, // wie canManageCostCenters
+	"inventory.audit":  {"inventory.book"},      // Protokoll einer alten Inventur erstellen
+	"inventory.review": {"inventory.book"},      // Gesamtinventur: Zählende (inventory.book) starten und geben Teile ab
 }
 
 // gatePermOK: hat jemand das Gate-Recht oder eines seiner Ersatzrechte?
