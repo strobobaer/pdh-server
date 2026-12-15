@@ -2950,6 +2950,14 @@ selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
     der Vorlagen in `internal/web/support_docs/` (bei Änderungen der Vorlagen neu kopieren); die
     Anfrage geht an die Adresse des Anbieters über den Mailversand des PDH. Offen: noch kein
     Spendenlink; Umsatzsteuer-ID in der Vorlage ist ein offenes Feld.
+96. **0.82.191 Startseite: offene Vorgänge als Tabelle, Kacheln oder Board** (15.12.2026, Branch
+    `feature/dashboard-ansichten`, lokal; keine Migration, kein neues Recht; Wahl je Person in
+    `users.ui_areas` Schlüssel `vgview`). Das Board ist nur Anzeige (kein Ziehen: es mischt alle
+    Vorgangsarten). Offen: Merge, Testverbund; der Leitstand zeigt an den Kacheln die Priorität
+    noch als englisches Wort (Bestand). Zusatz: Schalter „Erledigte“ (Schlüssel `vgdone`, Vorgabe aus;
+    erledigte, nicht archivierte der letzten 14 Tage, bis dahin als archiviert gewertet) und rot
+    hinterlegte neue Störungen (Regel von „davon neu gemeldet“: Status `detected`, nicht die
+    personenbezogene „Neu“-Marke aus `feed_seen.go`).
 
 ## Sprache
 

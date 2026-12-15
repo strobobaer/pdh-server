@@ -275,11 +275,19 @@ type GanttItem struct {
 	IsDone          bool   `json:"is_done"`
 	IsRunning       bool   `json:"is_running"`    // in Bearbeitung
 	IsUnassigned    bool   `json:"is_unassigned"` // weder Person noch Gruppe zugewiesen
+	Archived        bool   `json:"-"`             // erledigt und schon archiviert: nie in „Erledigte“ (dashboard_view.go)
 	IsUpcoming      bool   `json:"is_upcoming"`   // Wartung vor dem Vorlauf: nur im Zeitstrahl, nicht in „offen“
 	Color           string `json:"color"`
 	DetailURL       string `json:"detail_url"`
 	DueDateEndpoint string `json:"due_date_endpoint"` // API-Pfad zum Setzen des Fälligkeitsdatums per Drag
 	IsPlanned       bool   `json:"is_planned"`        // geplanter Wartungstermin (noch kein Auftrag), nicht ziehbar
+
+	// Nur für Kacheln und Board der Startseite (openItemDetails); der Leitstand hat eigene Felder.
+	Priority   string `json:"-"`
+	Creator    string `json:"-"`
+	Assignee   string `json:"-"`
+	StatusKey  string `json:"-"`
+	StatusText string `json:"-"`
 }
 
 type DashStats struct {
@@ -1467,6 +1475,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/complete/{type}/{id}/proof-files", h.CompletionProofFilesWeb)
 	r.Post("/time/{id}/confirm", h.TimeConfirmWeb)
 	r.Post("/dashboard/widgets", h.DashboardWidgetsSaveWeb)
+	r.Post("/dashboard/view", h.DashboardViewSaveWeb) // Ansicht der offenen Vorgänge
 	r.Post("/dashboard/w/{id}/note", h.DashboardNoteSaveWeb)
 	r.Post("/display/upload", h.DisplayDocsUploadWeb) // Widget/Baustein „Dokumente“ (display_docs.go)
 	r.Get("/display/docs", h.DisplayDocsInfoWeb)
@@ -2495,6 +2504,7 @@ func (h *Handler) Dashboard(w http.ResponseWriter, r *http.Request) {
 
 	// ── Vorgänge für die Widgets Tabelle und Zeitstrahl ──
 	data.GanttItems = h.scopeGantt(ctx, h.requestScope(r), h.buildDashboardGantt(ctx, now))
+	h.openItemDetails(ctx, h.requestScope(r), data.GanttItems) // Angaben für Kacheln und Board (dashboard_view.go)
 
 	h.render(w, "dashboard", data)
 }

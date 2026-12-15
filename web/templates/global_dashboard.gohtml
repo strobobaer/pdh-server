@@ -29,6 +29,7 @@
 <link rel="stylesheet" href="{{vendorURL "frappe-gantt/frappe-gantt.css"}}">
 {{iconCSSLinks}}
 <link rel="stylesheet" href="{{uiURL "pdh-material.css"}}">{{doneTint}}
+<link rel="stylesheet" href="{{uiURL "pdh-tiles.css"}}">
 <script src="{{uiURL "pdh-live.js"}}"></script>
 {{if .Feed}}{{/* Gestaltungswerte vor dem eigenen :root unten, damit dessen Farben gelten; nur --sp-/--fs-/--r-/Statusfarben kommen dazu */}}<link rel="stylesheet" href="{{uiURL "tokens.css"}}">
 <link rel="stylesheet" href="{{uiURL "pdh-feed.css"}}">
@@ -258,25 +259,10 @@ html.timeline-off #entries-table-wrap,html.timeline-off #entries-table-wrap.expa
 .header-button[aria-pressed="false"]{color:var(--muted)}
 /* ── Vorgaenge als Kacheln (touchbar); Groesse (--row-scale) skaliert Kachel und Schrift ── */
 #entries-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(calc(250px * var(--row-scale)),1fr));gap:calc(10px * var(--row-scale));font-size:calc(14px * var(--row-scale))}
-.entry-tile{display:flex;flex-direction:column;gap:.45em;min-height:calc(112px * var(--row-scale));padding:.8em 1em;border:1px solid var(--border);border-left:.45em solid var(--tile-c,var(--border));border-radius:9px;background:var(--surface);color:var(--text);text-align:left;font:inherit;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform .08s,filter .15s}
 .entry-tile.fault{--tile-c:var(--type-fault)}.entry-tile.ticket{--tile-c:var(--type-ticket)}.entry-tile.maintenance{--tile-c:var(--type-maintenance)}.entry-tile.task{--tile-c:var(--type-task)}
-.entry-tile:hover{filter:brightness(1.1)}
-.entry-tile:active{transform:scale(.98)}
-.entry-tile:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .entry-tile.selected{outline:3px solid var(--focus);outline-offset:-1px;background:color-mix(in srgb,var(--surface-2) 80%,var(--focus) 20%)}
 /* gerade gelöst (solved_screens.go): grün hinterlegt wie in den Vorgangslisten; die Auswahl behält ihre Farbe */
 .entry-tile.is-done:not(.selected),.ls-li.is-done,#entries-table-body tr.is-done:not(.selected) > td{background:var(--done-tint,color-mix(in srgb,var(--green) 14%,transparent))}
-.entry-tile.is-overdue{border-top-color:var(--overdue);border-right-color:var(--overdue);border-bottom-color:var(--overdue)}
-.et-top{display:flex;align-items:center;gap:.5em;flex-wrap:wrap}
-.et-top .kind{font-size:.82em;padding:.3em .55em}
-.et-prio{font-size:.82em;color:var(--muted);font-weight:650;white-space:nowrap}
-.et-due{margin-left:auto;font-size:.86em;color:var(--muted);white-space:nowrap}
-.et-due.overdue{color:var(--overdue);font-weight:700}
-.et-title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:700;font-size:1.08em;line-height:1.25;overflow-wrap:anywhere}
-.et-meta{margin-top:auto;display:flex;flex-wrap:wrap;align-items:center;gap:.3em .9em;font-size:.82em;color:var(--muted)}
-.et-meta span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-.et-meta .et-unassigned{color:var(--amber);font-weight:650}
-.et-meta .et-status{margin-left:auto;padding:.15em .55em;border-radius:999px;border:1px solid var(--border);background:var(--surface-2);color:var(--text)}
 /* Bearbeitungsfenster unter der Kachelreihe der gewaehlten Kachel */
 #entries-tiles > .entry-detail{grid-column:1/-1;font-size:13px}
 .entry-detail #edit-panel{border:2px solid var(--focus)}

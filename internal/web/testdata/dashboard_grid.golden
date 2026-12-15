@@ -259,9 +259,9 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     
     <h4>Listen</h4>
     <div class="dw-cat-list" data-dw-catalog>
-      <div class="dw-cat-item" data-type="vg_table" data-name="Tabelle offener Vorgänge" data-icon="ti-table" data-size="4" data-refresh="0" data-config="" data-single="1">
-        <i class="ti ti-table"></i><div><b>Tabelle offener Vorgänge</b><small>Alle offenen Störungen, Tickets, Wartungen und Aufgaben – wie im Leitstand nach Art, „nur überfällig“ und „ohne Zuständigen“ filterbar</small></div>
-        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Tabelle offener Vorgänge hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+      <div class="dw-cat-item" data-type="vg_table" data-name="Offene Vorgänge" data-icon="ti-table" data-size="4" data-refresh="0" data-config="" data-single="1">
+        <i class="ti ti-table"></i><div><b>Offene Vorgänge</b><small>Alle offenen Störungen, Tickets, Wartungen und Aufgaben als Tabelle, Kacheln oder Board – wie im Leitstand nach Art, „nur überfällig“ und „ohne Zuständigen“ filterbar</small></div>
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Offene Vorgänge hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
       </div><div class="dw-cat-item" data-type="vg_timeline" data-name="Zeitstrahl" data-icon="ti-timeline" data-size="4" data-refresh="0" data-config="" data-single="1">
         <i class="ti ti-timeline"></i><div><b>Zeitstrahl</b><small>Offene Vorgänge mit Termin im Zeitstrahl – Termin per Ziehen verschieben, Doppelklick öffnet</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Zeitstrahl hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
@@ -472,7 +472,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 <div class="dw" style="grid-column:0 / span 0;grid-row:0 / span 0" data-id="t1" data-type="vg_table" data-size="4" data-refresh="0" data-col="0" data-row="0" data-span="0" data-height="0" data-cfgkind="" data-saved="1">
   <button type="button" class="dw-grip" data-dw-grip title="Ziehen zum Verschieben (Pfeiltasten verschieben, Strg&#43;Pfeile ändern die Größe)" aria-label="Widget verschieben"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
   <div class="dw-head">
-    <i class="ti ti-table"></i><span class="dw-title" data-default="Tabelle offener Vorgänge">Tabelle offener Vorgänge</span>
+    <i class="ti ti-table"></i><span class="dw-title" data-default="Offene Vorgänge">Offene Vorgänge</span>
     <span class="dw-tools">
       <button type="button" data-dw-act="size" title="Breite ändern" aria-label="Breite ändern"><i class="ti ti-arrows-horizontal"></i></button>
       <button type="button" data-dw-act="cfg" title="Einstellungen" aria-label="Einstellungen"><i class="ti ti-settings"></i></button>
@@ -872,9 +872,9 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     
     <h4>Listen</h4>
     <div class="dw-cat-list" data-dw-catalog>
-      <div class="dw-cat-item" data-type="vg_table" data-name="Tabelle offener Vorgänge" data-icon="ti-table" data-size="4" data-refresh="0" data-config="" data-single="1">
-        <i class="ti ti-table"></i><div><b>Tabelle offener Vorgänge</b><small>Alle offenen Störungen, Tickets, Wartungen und Aufgaben – wie im Leitstand nach Art, „nur überfällig“ und „ohne Zuständigen“ filterbar</small></div>
-        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Tabelle offener Vorgänge hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+      <div class="dw-cat-item" data-type="vg_table" data-name="Offene Vorgänge" data-icon="ti-table" data-size="4" data-refresh="0" data-config="" data-single="1">
+        <i class="ti ti-table"></i><div><b>Offene Vorgänge</b><small>Alle offenen Störungen, Tickets, Wartungen und Aufgaben als Tabelle, Kacheln oder Board – wie im Leitstand nach Art, „nur überfällig“ und „ohne Zuständigen“ filterbar</small></div>
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Offene Vorgänge hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
       </div><div class="dw-cat-item" data-type="vg_timeline" data-name="Zeitstrahl" data-icon="ti-timeline" data-size="4" data-refresh="0" data-config="" data-single="1">
         <i class="ti ti-timeline"></i><div><b>Zeitstrahl</b><small>Offene Vorgänge mit Termin im Zeitstrahl – Termin per Ziehen verschieben, Doppelklick öffnet</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Zeitstrahl hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
@@ -1085,7 +1085,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 <div class="dw" style="grid-column:0 / span 0;grid-row:0 / span 0" data-id="t1" data-type="vg_table" data-size="4" data-refresh="0" data-col="0" data-row="0" data-span="0" data-height="0" data-cfgkind="" data-saved="1">
   <button type="button" class="dw-grip" data-dw-grip title="Ziehen zum Verschieben (Pfeiltasten verschieben, Strg&#43;Pfeile ändern die Größe)" aria-label="Widget verschieben"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
   <div class="dw-head">
-    <i class="ti ti-table"></i><span class="dw-title" data-default="Tabelle offener Vorgänge">Tabelle offener Vorgänge</span>
+    <i class="ti ti-table"></i><span class="dw-title" data-default="Offene Vorgänge">Offene Vorgänge</span>
     <span class="dw-tools">
       <button type="button" data-dw-act="size" title="Breite ändern" aria-label="Breite ändern"><i class="ti ti-arrows-horizontal"></i></button>
       <button type="button" data-dw-act="cfg" title="Einstellungen" aria-label="Einstellungen"><i class="ti ti-settings"></i></button>

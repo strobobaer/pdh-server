@@ -620,13 +620,26 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
   {{else}}<div class="dw-none"><i class="ti ti-circle-check" style="color:var(--green)"></i> {{t "Alles in Ordnung – keine Auffälligkeiten."}}</div>{{end}}</div>
   {{else}}<div class="dw-none">{{th "Noch keine Schnellübersicht – unter <a href='/plant-watch?edit=new'>Anlagen-Schnellübersicht</a> anlegen."}}</div>{{end}}
 {{else if eq .Def.Type "vg_table"}}
-  <div class="dv-head"><div class="dv-filter" id="dash-table-filter" role="group" aria-label="{{t "Was in der Tabelle angezeigt wird"}}"></div><span id="dash-table-count" class="dv-count"></span></div>
-  <div style="overflow:auto;max-height:340px">
-    <table class="dv-table">
+  {{$view := "table"}}{{$done := false}}{{with .Data}}{{$view = .View}}{{$done = .Done}}{{end}}
+  <div class="dv-open" id="dash-open" data-view="{{$view}}" data-done="{{if $done}}1{{else}}0{{end}}">
+  <div class="dv-head">
+    <div class="dv-switch" role="group" aria-label="{{t "Ansicht"}}">
+      <button type="button" data-dv-view="table" aria-pressed="{{eq $view "table"}}"><i class="ti ti-table" aria-hidden="true"></i> {{t "Tabelle"}}</button>
+      <button type="button" data-dv-view="tiles" aria-pressed="{{eq $view "tiles"}}"><i class="ti ti-layout-grid" aria-hidden="true"></i> {{t "Kacheln"}}</button>
+      <button type="button" data-dv-view="board" aria-pressed="{{eq $view "board"}}"><i class="ti ti-layout-kanban" aria-hidden="true"></i> {{t "Board"}}</button>
+    </div>
+    <button type="button" class="dv-chip dv-done" data-dv-done aria-pressed="{{if $done}}true{{else}}false{{end}}"><i class="ti ti-circle-check" aria-hidden="true"></i>{{t "Erledigte"}}</button>
+    <div class="dv-filter" id="dash-table-filter" role="group" aria-label="{{t "Was angezeigt wird"}}"></div><span id="dash-table-count" class="dv-count"></span>
+  </div>
+  <div class="dv-scroll">
+    <table class="dv-table" id="dash-table"{{if ne $view "table"}} hidden{{end}}>
       <thead><tr><th>{{t "Art"}}</th><th>{{t "Titel"}}</th><th>{{t "Fällig"}}</th><th>{{t "Status"}}</th></tr></thead>
       <tbody id="dash-table-body"></tbody>
     </table>
+    <div class="dv-tiles" id="dash-tiles"{{if ne $view "tiles"}} hidden{{end}}></div>
+    <div class="dv-board kvp-board wa-board" id="dash-board"{{if ne $view "board"}} hidden{{end}}></div>
     <div id="dash-table-empty" style="display:none;font-size:12px;color:var(--muted);padding:14px;text-align:center">{{t "Keine offenen Vorgänge vorhanden."}}</div>
+  </div>
   </div>
   <script>if(window.pdhDashMount) pdhDashMount();</script>
 {{else if eq .Def.Type "vg_timeline"}}
