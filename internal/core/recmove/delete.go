@@ -113,6 +113,11 @@ func DeleteRecord(ctx context.Context, tx pgx.Tx, kind, id string) (Deleted, err
 	if err := br.Close(); err != nil {
 		return res, fmt.Errorf("löschen: %w", err)
 	}
+	// Kurz vor dem Löschen noch einmal prüfen: Zeit und Material schreiben ohne die Zeilensperre des
+	// Vorgangs, zwischen erster Prüfung und Löschen kann eine Buchung dazugekommen sein.
+	if err := Blockers(ctx, tx, kind, id); err != nil {
+		return res, err
+	}
 	// 5. Der Vorgang selbst.
 	tag, err := tx.Exec(ctx, fmt.Sprintf(`DELETE FROM %s WHERE id = $1::uuid`, table), id)
 	if err != nil {
