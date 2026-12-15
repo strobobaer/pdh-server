@@ -25,6 +25,7 @@ im Kapitel „Versionen & Updates“ an.
 ### Sicherheit
 
 - Gelöscht wird nur mit dem Recht „Abgleich verwalten“ am Profil und dem Bereichsadministrator der Art in der Abteilung des Vorgangs; Zeit- und Materialbuchungen, von Hand angelegte Vorgänge und das Fremdsystem bleiben immer unberührt.
+- Vorgänge, für die du kein Ansichtsrecht hast, erscheinen in Vorschau, Protokoll und CSV nur als Zahl – ohne Titel, Anlage und Fremdschlüssel; das Protokoll siehst du nur mit „Abgleich verwalten“, und ausführen kann nur die Person, die die Vorschau erstellt hat.
 
 ## [0.82.194] – 2026-12-15
 
