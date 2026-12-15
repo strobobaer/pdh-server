@@ -61,6 +61,7 @@ func i18nKeys(t *testing.T) map[string][]string {
 	for _, d := range widgetDefs {
 		add(d.Name, "widgetDefs")
 		add(d.Desc, "widgetDefs")
+		add(d.Empty, "widgetDefs")
 	}
 	for _, c := range widgetCategories {
 		add(c, "widgetCategories")
