@@ -4155,5 +4155,6 @@
  "z. B. falsche Zuordnung der Anlagen": "örn. tesislerin yanlış atanması",
  "Übernommen von": "Şundan alındı:",
  "… und %d weitere (sie bleiben in jedem Fall)": "… ve %d tane daha (her durumda kalırlar)",
- "… und %d weitere (siehe Protokoll)": "… ve %d tane daha (bkz. kayıt)"
+ "… und %d weitere (siehe Protokoll)": "… ve %d tane daha (bkz. kayıt)",
+ "%d weitere Vorgänge, die du nicht sehen darfst (nur die Zahl)": "Görmeye yetkili olmadığınız %d kayıt daha (yalnızca sayı)"
 }

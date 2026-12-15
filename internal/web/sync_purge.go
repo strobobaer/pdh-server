@@ -299,6 +299,7 @@ func (h *Handler) purgeBody(ctx context.Context, req purgeRequest, job *purgeJob
 		Reason: req.Reason, Selection: sel, Refetch: req.Refetch,
 	})
 	if err != nil {
+		componentLog("abgleich").Error().Err(err).Msg("importe löschen: protokoll anlegen")
 		return errors.New(purgeErrRunning)
 	}
 	h.purgeJobs.update(job, func(j *purgeJob) { j.PurgeID = purgeID })

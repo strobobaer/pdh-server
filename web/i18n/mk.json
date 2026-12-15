@@ -4155,5 +4155,6 @@
  "z. B. falsche Zuordnung der Anlagen": "на пр. погрешно доделување на постројките",
  "Übernommen von": "Преземено од",
  "… und %d weitere (sie bleiben in jedem Fall)": "… и уште %d (остануваат во секој случај)",
- "… und %d weitere (siehe Protokoll)": "… и уште %d (види дневник)"
+ "… und %d weitere (siehe Protokoll)": "… и уште %d (види дневник)",
+ "%d weitere Vorgänge, die du nicht sehen darfst (nur die Zahl)": "%d дополнителни записи што не смееш да ги гледаш (само бројот)"
 }

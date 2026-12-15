@@ -4155,5 +4155,6 @@
  "z. B. falsche Zuordnung der Anlagen": "e.g. wrong assignment of the assets",
  "Übernommen von": "Imported by",
  "… und %d weitere (sie bleiben in jedem Fall)": "… and %d more (they are kept in any case)",
- "… und %d weitere (siehe Protokoll)": "… and %d more (see log)"
+ "… und %d weitere (siehe Protokoll)": "… and %d more (see log)",
+ "%d weitere Vorgänge, die du nicht sehen darfst (nur die Zahl)": "%d more records you are not allowed to see (count only)"
 }

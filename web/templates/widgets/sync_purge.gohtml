@@ -62,6 +62,7 @@
       {{range .Kept}}<tr><td>{{.Kind}}</td><td>{{.Key}}</td><td>{{.Title}}</td><td class="sp-note">{{.Reason}}</td></tr>{{end}}
     </tbody></table>
     {{if .KeptMore}}<div class="sp-note">{{t "… und %d weitere (siehe Protokoll)" .KeptMore}}</div>{{end}}
+    {{if .Hidden}}<div class="sp-note">{{t "%d weitere Vorgänge, die du nicht sehen darfst (nur die Zahl)" .Hidden}}</div>{{end}}
   </details>
   {{end}}
   {{else}}

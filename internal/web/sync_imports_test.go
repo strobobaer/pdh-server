@@ -19,11 +19,11 @@ func TestPurgeTicksCountsDeletableAndValidTicks(t *testing.T) {
 		{Item: extsync.PurgeItem{Kind: "ticket", ID: "c"}, Result: extsync.PurgeKept, Edited: []string{"Kommentar"}},
 		{Item: extsync.PurgeItem{Kind: "ticket", ID: "d"}, Result: extsync.PurgeKept, Reason: extsync.KeepBooked},
 	}}
-	ticked, n := purgeTicks(res, []string{"c", "c", "d", "x"})
+	ticked, n := purgeTicks(res, []string{"c", "c", "d", "x"}, nil)
 	if n != 3 || !ticked["c"] || ticked["d"] || ticked["x"] {
 		t.Fatalf("n=%d ticked=%v", n, ticked)
 	}
-	if _, n := purgeTicks(res, nil); n != 2 {
+	if _, n := purgeTicks(res, nil, nil); n != 2 {
 		t.Fatalf("ohne Haken: %d", n)
 	}
 }
@@ -32,7 +32,7 @@ func TestPurgeTicksCountsDeletableAndValidTicks(t *testing.T) {
 // previewFor führt die Vorschau aus und wartet auf das Ergebnis.
 func previewFor(t *testing.T, h *Handler, id string) purgeJob {
 	t.Helper()
-	req := purgeRequest{ProfileID: id, Dry: true, Actor: purgeActor{UserID: pdhSystemUserID, Role: "admin", Name: "Test"}, Refetch: true}
+	req := purgeRequest{ProfileID: id, Dry: true, Actor: purgeActor{}, Refetch: true}
 	if err := h.purgeStart(req); err != nil {
 		t.Fatal(err)
 	}

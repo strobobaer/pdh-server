@@ -554,6 +554,7 @@ type Handler struct {
 	// purgeBackupHook ersetzt in Tests die Pflichtsicherung vor dem Löschen von Importen; purgeAllowedHook
 	// ersetzt die Rechteprüfung je Vorgang (nil = echte Prüfung).
 	purgeBackupHook  func(ctx context.Context, userID string, withUploads bool) (runID, name string, err error)
+	purgeVisibleHook func(purgeActor, extsync.PurgeItem) bool // nur Tests: Sicht auf einen Vorgang
 	purgeAllowedHook func(a purgeActor, profileID string, gone bool, it extsync.PurgeItem) bool
 	// syncReaderHook ersetzt in Tests das Lesen des Aufbaus der Fremddatenbank (sync_pages.go); nil = echt.
 	syncReaderHook func(ctx context.Context, connectionID string) (syncReader, extsync.Dialect, map[string]string, error)

@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -139,8 +140,8 @@ func (h *Handler) syncImportsOverview(r *http.Request) (rows []syncImportsRow, p
 			if !everywhere {
 				continue
 			}
-		} else if !h.syncCan(r, permSyncView, p.ProfileID) {
-			continue
+		} else if !h.syncCan(r, permSyncAdmin, p.ProfileID) {
+			continue // Protokolle nennen Vorgänge: nur mit sync.admin
 		}
 		row := syncPurgeRow{ID: p.ID, ProfileID: p.ProfileID, ProfileName: p.ProfileName, UserName: p.UserName, Reason: p.Reason,
 			BackupName: p.BackupName, State: p.State, Message: p.Message, Gone: gone,
@@ -415,7 +416,22 @@ func (h *Handler) syncImportsRun(w http.ResponseWriter, r *http.Request, gone bo
 		purgeFail(w, http.StatusBadRequest, "Grund fehlt")
 		return
 	}
-	ticked, expected := purgeTicks(job.Result, r.Form["tick"])
+	actor := h.purgeActorOf(r)
+	if job.Req.Actor.UserID != actor.UserID {
+		purgeFail(w, http.StatusConflict, purgeErrOtherUsr)
+		return
+	}
+	if utf8.RuneCountInString(reason) > purgeReasonMax {
+		purgeFail(w, http.StatusBadRequest, purgeErrLong)
+		return
+	}
+	var edited []extsync.PurgeItem
+	for _, o := range job.Result.Outcomes {
+		if o.Result != extsync.PurgeDeleted && len(o.Edited) > 0 {
+			edited = append(edited, o.Item)
+		}
+	}
+	ticked, expected := purgeTicks(job.Result, r.Form["tick"], h.purgeVisible(r.Context(), actor, edited))
 	n, err := strconv.Atoi(strings.TrimSpace(r.FormValue("confirm")))
 	if err != nil || n != expected {
 		purgeFail(w, http.StatusBadRequest, "Zahl stimmt nicht")
@@ -427,7 +443,7 @@ func (h *Handler) syncImportsRun(w http.ResponseWriter, r *http.Request, gone bo
 	}
 	req := job.Req
 	req.Dry, req.Ticked, req.Refetch, req.Reason, req.Fingerprint = false, ticked, r.FormValue("refetch") != "0", reason, job.Fingerprint
-	req.Actor = h.purgeActorOf(r)
+	req.Actor = actor
 	if err := h.purgeStart(req); err != nil {
 		purgeFail(w, http.StatusConflict, err.Error())
 		return
@@ -447,13 +463,13 @@ func (h *Handler) SyncImportsOrphanRunWeb(w http.ResponseWriter, r *http.Request
 
 // purgeTicks: nur Vorgänge, die die Vorschau als „von Hand bearbeitet“ gezeigt hat, lassen sich
 // ankreuzen. Die Zahl zum Eintippen ist die Zahl der Vorgänge, die gelöscht werden.
-func purgeTicks(res *extsync.PurgeResult, ticks []string) (ticked map[string]bool, expected int) {
+func purgeTicks(res *extsync.PurgeResult, ticks []string, visible map[string]bool) (ticked map[string]bool, expected int) {
 	editable := map[string]bool{}
 	for _, o := range res.Outcomes {
 		if o.Result == extsync.PurgeDeleted {
 			expected++
-		} else if len(o.Edited) > 0 {
-			editable[o.Item.ID] = true
+		} else if len(o.Edited) > 0 && (visible == nil || visible[o.Item.ID]) {
+			editable[o.Item.ID] = true // ankreuzen kann man nur, was man auch sieht
 		}
 	}
 	ticked = map[string]bool{}
@@ -491,6 +507,7 @@ type SyncPurgeView struct {
 	Edited             []syncPurgeItemRow // bearbeitet: ankreuzbar
 	Kept               []syncPurgeItemRow // bleiben immer: Grund
 	EditedMore, KeptMore int
+	Hidden               int // bleiben bzw. bearbeitet, aber für diese Person nicht sichtbar: nur die Zahl
 	Derived            int // mitgelöschte abgeleitete Stillstände
 	Refetch            bool
 	Finished           bool
@@ -526,10 +543,21 @@ func (h *Handler) purgeView(r *http.Request, id string, gone bool, p *extsync.Pr
 			}
 			v.ByKind = append(v.ByKind, syncPurgeKindRow{Label: extsync.TargetKindLabel(k), Delete: del, Keep: keep})
 		}
+		var shown []extsync.PurgeItem
+		for _, o := range job.Result.Outcomes {
+			if o.Result != extsync.PurgeDeleted {
+				shown = append(shown, o.Item)
+			}
+		}
+		visible := h.purgeVisible(r.Context(), h.purgeActorOf(r), shown)
 		for _, o := range job.Result.Outcomes {
 			if o.Result == extsync.PurgeDeleted {
 				v.DeleteTotal++
 				v.Derived += o.Extra["downtime"]
+				continue
+			}
+			if !visible[o.Item.ID] {
+				v.Hidden++ // ohne Sicht: nur gezählt, kein Titel, keine Anlage, kein Fremdschlüssel
 				continue
 			}
 			row := syncPurgeItemRow{ID: o.Item.ID, Kind: extsync.TargetKindLabel(o.Item.Kind), Key: syncKeyText(o.Item.ForeignKey),
@@ -587,6 +615,34 @@ func (h *Handler) SyncImportsOrphanStatusFragment(w http.ResponseWriter, r *http
 
 // ── Protokoll als CSV ────────────────────────────────────────────────────
 
+// purgeProtocolForViewer macht aus den Zeilen eines Protokolls die, die diese Person sehen darf: Zeilen
+// von Vorgängen ohne Sicht verlieren Titel, Anlage und Fremdschlüssel. Noch vorhandene Vorgänge prüft das
+// Ansichtsrecht der Art in der Abteilung des Vorgangs, gelöschte (keine Abteilung mehr) das Ansichtsrecht der
+// Art irgendwo.
+func (h *Handler) purgeProtocolForViewer(ctx context.Context, a purgeActor, rows []extsync.PurgeItemRow) []extsync.PurgeItemRow {
+	var kept []extsync.PurgeItem
+	for _, it := range rows {
+		if it.Result != extsync.PurgeDeleted {
+			kept = append(kept, extsync.PurgeItem{Kind: it.Kind, ID: it.RefID})
+		}
+	}
+	visible := h.purgeVisible(ctx, a, kept)
+	out := make([]extsync.PurgeItemRow, len(rows))
+	for i, it := range rows {
+		ok := false
+		if it.Result == extsync.PurgeDeleted {
+			ok = h.purgeSeesKind(a, it.Kind) || (h.purgeVisibleHook != nil && h.purgeVisibleHook(a, extsync.PurgeItem{Kind: it.Kind, ID: it.RefID}))
+		} else {
+			ok = visible[it.RefID]
+		}
+		if !ok {
+			it.ForeignKey, it.Title, it.Asset = "", "", ""
+		}
+		out[i] = it
+	}
+	return out
+}
+
 // SyncImportsProtocolCSV: GET /sync/imports/protocol/{pid}/csv – jeder Vorgang des Löschens mit Ergebnis und Grund.
 func (h *Handler) SyncImportsProtocolCSV(w http.ResponseWriter, r *http.Request) {
 	pid := chi.URLParam(r, "pid")
@@ -601,7 +657,7 @@ func (h *Handler) SyncImportsProtocolCSV(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if _, perr := store.GetProfile(r.Context(), pr.ProfileID); perr == nil {
-		if !h.syncCan(r, permSyncView, pr.ProfileID) {
+		if !h.syncCan(r, permSyncAdmin, pr.ProfileID) {
 			http.Error(w, "keine berechtigung", http.StatusForbidden)
 			return
 		}
@@ -614,13 +670,18 @@ func (h *Handler) SyncImportsProtocolCSV(w http.ResponseWriter, r *http.Request)
 		http.Error(w, "Das Protokoll konnte nicht geladen werden", http.StatusInternalServerError)
 		return
 	}
+	items = h.purgeProtocolForViewer(r.Context(), h.purgeActorOf(r), items)
 	rows := make([][]string, 0, len(items))
 	for _, it := range items {
 		result := "bleibt"
 		if it.Result == extsync.PurgeDeleted {
 			result = "gelöscht"
 		}
-		rows = append(rows, []string{extsync.TargetKindLabel(it.Kind), it.RefID, syncKeyText(it.ForeignKey), it.Title, it.Asset, result, it.Reason})
+		key := ""
+		if it.ForeignKey != "" {
+			key = syncKeyText(it.ForeignKey)
+		}
+		rows = append(rows, []string{extsync.TargetKindLabel(it.Kind), it.RefID, key, it.Title, it.Asset, result, it.Reason})
 	}
 	writeListCSV(w, "importe-loeschen-"+pr.StartedAt.Local().Format("20060102-1504")+".csv",
 		[]string{"Art", "Kennung", "Fremdschlüssel", "Titel", "Anlage", "Ergebnis", "Grund"}, rows)
