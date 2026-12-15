@@ -527,6 +527,8 @@ var gateRules = []gateRule{
 	gr(wPost, permNetwork, "", false, `^/admin/network/suggestions/(?:adopt|adopt-all|hide)$`),
 	// Core-Einstellungen → Karte „Betriebssystem“: prüfen, aktualisieren, Haken beim PDH-Update (os_updates.go)
 	gr(wPost, permOSUpdate, gateEverywhere, false, `^/core/settings/os-update/(?:check|install|config)$`),
+	// Verwaltung → Support: Anfrage zum Supportvertrag verschicken (support.go)
+	gr(wPost, permSupport, gateEverywhere, false, `^/admin/support/anfrage$`),
 	// Seite „Gestaltung“: Firmenvorgaben des neuen Rahmens (ui_frame.go, nav_areas.go)
 	gr(wPost, permUIDefaults, "", false, `^/admin/gestaltung/(?:frame|areas|zuordnen|zuordnen/reset|startseite-rolle)$`),
 	// … Lesebereich (Zeilenvorgabe, Gäste dürfen schreiben): gilt für die ganze Firma, darum nur mit dem Recht überall

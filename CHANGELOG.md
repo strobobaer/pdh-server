@@ -10,6 +10,14 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.188] – 2026-12-15
+
+### Neu
+- Verwaltung → Support: zeigt das Modell (selbst betrieben kostenlos, Kosten nur mit Supportvertrag), die drei Stufen mit der zur Benutzerzahl passenden, Supportvertrag und Haftungsausschluss zum Lesen, Drucken und als PDF.
+- Supportvertrag anfragen: Das Formular schickt auf Klick eine E-Mail an den Anbieter (nur deine Angaben, PDH-Version und Benutzerzahl), listet alle Anfragen mit Stand und zeigt bei fehlendem oder gestörtem Mailversand die Adresse zum Selberschreiben.
+
+### Sicherheit
+- Neues Recht „Support: Vertrag ansehen und Supportvertrag anfragen“, nach dem Update nur bei der Rolle Administrator; höchstens 3 Anfragen je Stunde.
 ## [0.82.182] – 2026-12-15
 
 ### Neu

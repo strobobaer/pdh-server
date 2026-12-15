@@ -98,7 +98,7 @@ var pageTemplateOf = map[string]pageTemplate{
 	"help": tplDetail,
 	// Einstellungen
 	"core": tplEinst, "serverconfig": tplEinst, "network": tplEinst, "tailnet": tplEinst, "backup": tplEinst, "roles": tplEinst,
-	"cleanup": tplEinst, "direktlinks": tplEinst, "ui-catalog": tplEinst, "saver-device": tplEinst,
+	"cleanup": tplEinst, "direktlinks": tplEinst, "support": tplEinst, "ui-catalog": tplEinst, "saver-device": tplEinst,
 	// Planung
 	"shifts": tplPlanung, "calendar": tplPlanung,
 	// Baum
@@ -161,6 +161,7 @@ var pageExtraUses = []pageUse{
 	{"kvp-print", "KVP-Vorschlag drucken", "kvp", "/kvp/{id}/print", "kvp", tplDruck},
 	{"setup-report", "Rüstzeiten-Auswertung", "setup-report", "/setup/report", "setup", tplCockpit},
 	{"purchase-report", "Bestellvorschlag", "directory", "/directory/purchase-report", "directory", tplListe},
+	{"support-print", "Supportvertrag drucken", "support-print", "/admin/support/druck/{doc}", "support", tplDruck},
 	// Weitere Seiten
 	{"account", "Mein Konto", "account", "/account", "", tplEinst},
 	{"app-install", "App installieren", "app_install", "/app/install", "", tplAktion},

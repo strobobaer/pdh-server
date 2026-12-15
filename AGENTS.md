@@ -2919,6 +2919,11 @@ selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
     waren zwischen 0 und 1 Uhr rot – Verdacht Ortstag gegen UTC-Tag, noch nicht untersucht.
     Abweichungen vom Wunsch: Der erste Abruf füllt „Ausgabe / Stand“ nicht; verglichen wird je
     Gesetz statt je Paragraf; kein Sammelbestätigen; kein „Jetzt prüfen“.
+93. **0.82.188 Verwaltung → Support** (15.12.2026, Branch `feature/support-seite`, Migration 340,
+    Recht `support.manage` nur für admin, lokal). Vertrag und Haftungsausschluss liegen als Kopie
+    der Vorlagen in `internal/web/support_docs/` (bei Änderungen der Vorlagen neu kopieren); die
+    Anfrage geht an die Adresse des Anbieters über den Mailversand des PDH. Offen: noch kein
+    Spendenlink; Umsatzsteuer-ID in der Vorlage ist ein offenes Feld.
 
 ## Sprache
 

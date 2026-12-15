@@ -3581,7 +3581,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "versions") "Can" $can)}}
 </section>
 
-<section class="hb-ch" id="admin" data-title="Administration" data-pages="roles icons ui-catalog ui-layout direktlinks pki core-settings services service services-admin mcp mcp-proposals">
+<section class="hb-ch" id="admin" data-title="Administration" data-pages="roles icons ui-catalog ui-layout direktlinks support pki core-settings services service services-admin mcp mcp-proposals">
   <h2><i class="ti ti-settings"></i> Administration</h2>
   <div class="hb-howto" id="hb-rolestree"><b><i class="ti ti-shield-lock"></i> Rollen und Rechte (neue Oberfläche)</b>
     <ol class="hb-steps">
@@ -3829,6 +3829,16 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Am Gerät im Browser die Adresse als Startseite eintragen (Edge, Chrome und Firefox: Einstellungen → Start bzw. Startseite). Für einen Wandbildschirm im Vollbild: <code>msedge --kiosk &lt;Adresse&gt; --edge-kiosk-type=fullscreen</code>.</li>
     </ol>
     Der Hinweis an jeder Karte nennt, was die Seite braucht: keine Anmeldung (Leitstand), Anmeldung oder Karte, oder die Terminal-Kopplung. Die Adresse nimmt das PDH in dieser Reihenfolge (nie aus dem Aufruf der Seite): <b>Öffentliche Adresse</b> aus den Server-Einstellungen (<code>PDH_PUBLIC_URL</code>), dann der <b>Cloudflare-Name</b>. Kennt das PDH mehrere, wählst du oben die passende (z. B. im Haus oder von außen) – alle Karten zeigen dann diese Adresse. Ist keine feste Adresse bekannt, trägst du sie unter <b>Verwaltung → Server-Einstellungen</b> im Feld <b>Öffentliche Adresse</b> ein, z. B. <code>https://pdh.firma.de</code>; die Seite weist darauf hin.</div>
+  <h3 id="support"><i class="ti ti-lifebuoy"></i> Support: Vertrag ansehen und anfragen</h3>
+  <p>Wer PDH selbst installiert und wartet, nutzt es kostenlos; eine Spende ist freiwillig. Kosten entstehen nur mit einem <b>Supportvertrag</b>. Die Seite <b>Verwaltung → Support</b> (im Einstellbaum unter <b>Updates &amp; Sicherung</b>) zeigt die drei Stufen und markiert die, die zur heutigen Zahl aktiver Benutzer passt (ohne System- und Terminalkonten). Dort stehen auch der <b>Supportvertrag</b> und der <b>Haftungsausschluss</b> – zum Lesen, <b>Drucken</b> und als <b>PDF</b>. Beim Vertrag trägt das PDH den Betrieb aus den Firmenstammdaten als Kunde ein; was fehlt, bleibt eine Leerzeile. Zum Öffnen der Seite braucht es das Recht „Support: Vertrag ansehen und Supportvertrag anfragen“; nach dem Update hat es nur die Rolle Administrator.</p>
+  <div class="hb-howto"><b><i class="ti ti-send"></i> So geht's: Supportvertrag anfragen</b>
+    <ol class="hb-steps">
+      <li><b>Verwaltung → Support</b> öffnen, Vertrag und Haftungsausschluss lesen.</li>
+      <li>Unter <b>Supportvertrag anfragen</b> Firma, Ansprechperson und E-Mail prüfen, Stufe, gewünschten Beginn und Einführung wählen. Keine Kennwörter und keine VPN-Daten eintragen.</li>
+      <li>Beide Haken setzen: Vertrag und Haftungsausschluss gelesen, und der Betrieb stellt den Fernzugriff über VPN bereit.</li>
+      <li><b>Anfrage absenden</b>. Erst jetzt geht eine E-Mail an den Anbieter (michael@strobl-home.net) – mit deinen Angaben, der PDH-Version und der Benutzerzahl, sonst nichts. Antworten kommen an die E-Mail der Ansprechperson.</li>
+    </ol>
+    Die Anfrage ist <b>kein Vertragsschluss</b>. Unter <b>Bisherige Anfragen</b> steht der Stand: <b>gesendet</b> oder <b>Versand fehlgeschlagen</b>. Ist kein Mailversand eingerichtet oder schlägt er fehl, zeigt die Seite die Adresse zum Selberschreiben; der Verweis öffnet dein Mailprogramm mit den Angaben. Möglich sind höchstens 3 Anfragen je Stunde.</div>
   <h3 id="hb-login-schutz"><i class="ti ti-shield-lock"></i> Schutz der Anmeldung</h3>
   <p>Jeder Weg, auf dem ein Passwort geprüft wird, geht durch dieselbe Prüfung: die Anmeldeseite, die Anmeldung während der Wartung, die Override-Anmeldung am Systembenutzer, „Mein Konto → Passwort ändern“ (das aktuelle Passwort), die Passwort-Anmeldung am Anlagenterminal und die Anmeldung an der Schnittstelle (<code>/api/v1/users/login</code>). So kann niemand durch einen anderen Weg ungebremst Passwörter durchprobieren.</p>
   <ul>
