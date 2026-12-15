@@ -116,7 +116,33 @@ func protocolMIME(from string, to []string, subject, body, filename string, pdf 
 }
 
 // protoSendingNow: Fassung|Empfänger, an die dieser Prozess gerade verschickt.
-var protoSendingNow sync.Map
+var (
+	protoSendingMu  sync.Mutex
+	protoSendingNow = map[string]bool{}
+)
+
+// protoClaimSend belegt alle Empfänger auf einmal oder keinen.
+func protoClaimSend(protocolID string, to []string) (release func(), free bool) {
+	protoSendingMu.Lock()
+	defer protoSendingMu.Unlock()
+	keys := make([]string, len(to))
+	for i, addr := range to {
+		keys[i] = protocolID + "|" + strings.ToLower(addr)
+		if protoSendingNow[keys[i]] {
+			return nil, false
+		}
+	}
+	for _, k := range keys {
+		protoSendingNow[k] = true
+	}
+	return func() {
+		protoSendingMu.Lock()
+		defer protoSendingMu.Unlock()
+		for _, k := range keys {
+			delete(protoSendingNow, k)
+		}
+	}, true
+}
 
 // sendProtocol verschickt das freigegebene PDF. by/byName: auslösende Person (leer =
 // Regel), origin „manual“ oder „trigger“.
@@ -136,16 +162,17 @@ func (h *Handler) sendProtocol(ctx context.Context, p *protocol.Protocol, to []s
 		return errProtoPaused
 	}
 	// solange dieser Prozess verschickt, zählt das auch über die Frist der Datenbank hinaus
-	for _, addr := range to {
-		key := p.ID + "|" + strings.ToLower(addr)
-		if _, busy := protoSendingNow.LoadOrStore(key, true); busy {
-			return errProtoSending
-		}
-		defer protoSendingNow.Delete(key)
+	release, free := protoClaimSend(p.ID, to)
+	if !free {
+		return errProtoSending
 	}
+	defer release()
 	sendID, to, err := h.protoStore().StartSend(ctx, p.ID, by, byName, origin, to)
 	if errors.Is(err, protocol.ErrSendRunning) {
 		return errProtoSending
+	}
+	if errors.Is(err, protocol.ErrSendBroken) {
+		return errProtoUnclear
 	}
 	if err != nil {
 		return err

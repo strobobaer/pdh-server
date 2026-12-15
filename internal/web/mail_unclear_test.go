@@ -54,6 +54,28 @@ func lostSMTP(t *testing.T, atEnd string) *Handler {
 	return h
 }
 
+// Überlappende Empfängerlisten: alles oder nichts, nie gegenseitig halb belegt.
+func TestProtoClaimSend(t *testing.T) {
+	release, ok := protoClaimSend("p1", []string{"a@x.de", "b@x.de"})
+	if !ok {
+		t.Fatal("erste Belegung abgewiesen")
+	}
+	if _, ok := protoClaimSend("p1", []string{"c@x.de", "A@x.de"}); ok {
+		t.Error("belegter Empfänger erneut vergeben")
+	}
+	other, ok := protoClaimSend("p1", []string{"c@x.de"}) // c blieb frei
+	if !ok {
+		t.Fatal("abgewiesene Liste hat einen Empfänger belegt")
+	}
+	other()
+	release()
+	if again, ok := protoClaimSend("p1", []string{"a@x.de"}); !ok {
+		t.Error("nach dem Freigeben noch belegt")
+	} else {
+		again()
+	}
+}
+
 func TestSMTPResultClasses(t *testing.T) {
 	for _, c := range []struct {
 		name, atEnd     string

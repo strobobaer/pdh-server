@@ -150,6 +150,28 @@ func TestReleasedProtocolFrozen(t *testing.T) {
 	if _, to, err := s.StartSend(ctx, p.ID, "", "Regel", "trigger", []string{"a@b.de"}); err != nil || len(to) != 0 {
 		t.Errorf("Trigger an schon bedienten Empfänger: %v %v", to, err)
 	}
+	// Prozess mitten im Versand beendet: erst als unklar melden, dann darf die Person neu
+	if _, _, err := s.StartSend(ctx, p.ID, "", "Vera", "manual", []string{"c@d.de"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DB.Exec(ctx, `UPDATE protocol_sends SET created_at = now() - interval '1 hour' WHERE protocol_id = $1::uuid AND state = 'sending'`, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, to, err := s.StartSend(ctx, p.ID, "", "Regel", "trigger", []string{"C@D.de"}); err != nil || len(to) != 0 {
+		t.Errorf("Trigger nach unterbrochenem Versand: %v %v", to, err)
+	}
+	if _, err := s.DB.Exec(ctx, `UPDATE protocol_sends SET state = 'sending' WHERE protocol_id = $1::uuid AND state = 'unclear'`, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.StartSend(ctx, p.ID, "", "Vera", "manual", []string{"c@d.de"}); !errors.Is(err, ErrSendBroken) {
+		t.Errorf("unterbrochener Versand: %v", err)
+	}
+	again, to, err := s.StartSend(ctx, p.ID, "", "Vera", "manual", []string{"c@d.de"})
+	if err != nil || len(to) != 1 {
+		t.Errorf("neuer Versuch nach dem Hinweis: %v %v", to, err)
+	} else if err := s.FinishSend(ctx, again, SendSent, ""); err != nil {
+		t.Fatal(err)
+	}
 	got, err := s.Get(ctx, p.ID)
 	if err != nil || got.State != StateSent || got.SendState != "sent" || got.Data.Fields["title"] != "ab" {
 		t.Fatalf("%v %+v", err, got)

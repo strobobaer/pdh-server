@@ -25,6 +25,7 @@ var (
 	ErrHasDraft    = errors.New("zu diesem Protokoll gibt es schon einen Entwurf")
 	ErrNotDraft    = errors.New("das Protokoll ist kein Entwurf mehr")
 	ErrSendRunning = errors.New("an diese Empfänger wird gerade verschickt")
+	ErrSendBroken  = errors.New("ein früherer versand an diese empfänger wurde unterbrochen")
 )
 
 // Ergebnisse eines Versands. „unclear“: die Mail ist vielleicht angekommen.
@@ -419,7 +420,9 @@ func (s Store) Sends(ctx context.Context, id string) ([]Send, error) {
 // StartSend hält den Versand fest, bevor die Mail rausgeht, und liefert die
 // Empfänger, an die verschickt werden soll. Läuft an einen davon gerade ein Versand:
 // ErrSendRunning. Ein Trigger lässt außerdem aus, wer die Mail schon hat oder
-// haben könnte; bleibt niemand, ist die Kennung leer.
+// haben könnte; bleibt niemand, ist die Kennung leer. Ein unterbrochener Versand
+// wird als unklar vermerkt; von Hand geht es erst beim nächsten Auftrag weiter
+// (ErrSendBroken), damit die Person vorher nachfragen kann.
 func (s Store) StartSend(ctx context.Context, protocolID, by, name, origin string, to []string) (string, []string, error) {
 	tx, err := s.DB.Begin(ctx)
 	if err != nil {
@@ -429,6 +432,22 @@ func (s Store) StartSend(ctx context.Context, protocolID, by, name, origin strin
 	// die Zeile des Protokolls reiht gleichzeitige Aufträge auf
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM protocols WHERE id = $1::uuid FOR NO KEY UPDATE`, protocolID); err != nil {
 		return "", nil, err
+	}
+	lower := make([]string, len(to))
+	for i, a := range to {
+		lower[i] = strings.ToLower(a)
+	}
+	broken, err := tx.Exec(ctx, `UPDATE protocol_sends SET state = 'unclear', error = 'Der Versand wurde unterbrochen.'
+		WHERE protocol_id = $1::uuid AND state = 'sending' AND created_at <= now() - make_interval(secs => $2)
+			AND EXISTS (SELECT 1 FROM unnest(recipients) r WHERE lower(r) = ANY($3))`, protocolID, sendBusy.Seconds(), lower)
+	if err != nil {
+		return "", nil, err
+	}
+	if broken.RowsAffected() > 0 && origin != "trigger" {
+		if err := tx.Commit(ctx); err != nil {
+			return "", nil, err
+		}
+		return "", nil, ErrSendBroken
 	}
 	rows, err := tx.Query(ctx, `SELECT lower(r), bool_or(state = 'sending' AND created_at > now() - make_interval(secs => $2))
 		FROM protocol_sends, unnest(recipients) r WHERE protocol_id = $1::uuid AND state <> 'error' GROUP BY 1`,
