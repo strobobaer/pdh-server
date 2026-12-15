@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.183] – 2026-12-15
+## [0.82.185] – 2026-12-15
 
 ### Geändert
 - Gelöste Störungen und Tickets bleiben auch am Leitstand und am Anlagenterminal 24 Stunden stehen, grün hinterlegt, ohne Knöpfe und ohne in den Zählern, Ampeln oder „dringend“-Anzeigen mitzuzählen.
