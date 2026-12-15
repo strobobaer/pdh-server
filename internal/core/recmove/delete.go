@@ -64,35 +64,8 @@ func DeleteRecord(ctx context.Context, tx pgx.Tx, kind, id string) (Deleted, err
 	if table == "" || !uuidRe.MatchString(id) {
 		return res, fmt.Errorf("löschen: unbekannte Art oder Kennung")
 	}
-	count := func(sql string, args ...any) (int, error) {
-		var n int
-		err := tx.QueryRow(ctx, sql, args...).Scan(&n)
-		return n, err
-	}
-	// 1. Bezüge, die das Löschen verbieten.
-	for _, f := range fkRefs {
-		if (f.OnDelete != DelNever && f.OnDelete != DelBlock) || !fkApplies(kind, f.Column) {
-			continue
-		}
-		n, err := count(fmt.Sprintf(`SELECT count(*) FROM %s WHERE %s = $1::uuid`, f.Table, f.Column), id)
-		if err != nil {
-			return res, fmt.Errorf("löschen: %s.%s: %w", f.Table, f.Column, err)
-		}
-		if n > 0 {
-			return res, refuse(f.OnDelete)
-		}
-	}
-	for _, p := range polyRefs {
-		if p.OnDelete != DelNever && p.OnDelete != DelBlock {
-			continue
-		}
-		n, err := count(fmt.Sprintf(`SELECT count(*) FROM %s WHERE %s::text = $1 AND %s = $2::uuid`, p.Table, p.TypeCol, p.IDCol), polyType(p, kind), id)
-		if err != nil {
-			return res, fmt.Errorf("löschen: %s: %w", p.Table, err)
-		}
-		if n > 0 {
-			return res, refuse(p.OnDelete)
-		}
+	if err := Blockers(ctx, tx, kind, id); err != nil {
+		return res, err
 	}
 	// 2. Dateipfade der Anhänge merken.
 	rows, err := tx.Query(ctx, `SELECT filepath FROM attachments WHERE ref_type = $1 AND ref_id = $2::uuid`, histRef(kind), id)
@@ -142,6 +115,45 @@ func DeleteRecord(ctx context.Context, tx pgx.Tx, kind, id string) (Deleted, err
 	}
 	res.Rows[table] += int(tag.RowsAffected())
 	return res, nil
+}
+
+// Blockers prüft, ob ein Vorgang gelöscht werden darf: ErrNeverDelete bei Zeit- oder Materialbuchungen
+// (auch Reservierungen, deren Lagerbewegung festgeschrieben bleibt), ErrLinkedDelete bei Zeilen anderer Module,
+// sonst nil. Liest nur.
+func Blockers(ctx context.Context, q interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}, kind, id string) error {
+	count := func(sql string, args ...any) (int, error) {
+		var n int
+		err := q.QueryRow(ctx, sql, args...).Scan(&n)
+		return n, err
+	}
+	// 1. Bezüge, die das Löschen verbieten.
+	for _, f := range fkRefs {
+		if (f.OnDelete != DelNever && f.OnDelete != DelBlock) || !fkApplies(kind, f.Column) {
+			continue
+		}
+		n, err := count(fmt.Sprintf(`SELECT count(*) FROM %s WHERE %s = $1::uuid`, f.Table, f.Column), id)
+		if err != nil {
+			return fmt.Errorf("löschen: %s.%s: %w", f.Table, f.Column, err)
+		}
+		if n > 0 {
+			return refuse(f.OnDelete)
+		}
+	}
+	for _, p := range polyRefs {
+		if p.OnDelete != DelNever && p.OnDelete != DelBlock {
+			continue
+		}
+		n, err := count(fmt.Sprintf(`SELECT count(*) FROM %s WHERE %s::text = $1 AND %s = $2::uuid`, p.Table, p.TypeCol, p.IDCol), polyType(p, kind), id)
+		if err != nil {
+			return fmt.Errorf("löschen: %s: %w", p.Table, err)
+		}
+		if n > 0 {
+			return refuse(p.OnDelete)
+		}
+	}
+	return nil
 }
 
 func refuse(behaviour string) error {
