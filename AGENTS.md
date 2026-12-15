@@ -2929,7 +2929,10 @@ selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
     `feature/dashboard-ansichten`, lokal; keine Migration, kein neues Recht; Wahl je Person in
     `users.ui_areas` Schlüssel `vgview`). Das Board ist nur Anzeige (kein Ziehen: es mischt alle
     Vorgangsarten). Offen: Merge, Testverbund; der Leitstand zeigt an den Kacheln die Priorität
-    noch als englisches Wort (Bestand).
+    noch als englisches Wort (Bestand). Zusatz: Schalter „Erledigte“ (Schlüssel `vgdone`, Vorgabe aus;
+    erledigte, nicht archivierte der letzten 14 Tage, bis dahin als archiviert gewertet) und rot
+    hinterlegte neue Störungen (Regel von „davon neu gemeldet“: Status `detected`, nicht die
+    personenbezogene „Neu“-Marke aus `feed_seen.go`).
 
 ## Sprache
 

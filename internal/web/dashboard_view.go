@@ -138,7 +138,9 @@ func (h *Handler) openItemDetails(ctx context.Context, scope *deptScope, items [
 	}
 }
 
-// markArchivedDone: erledigte Vorgänge, die schon archiviert sind, gehören nicht in „Erledigte“.
+// markArchivedDone: erledigte Vorgänge gelten als archiviert (und bleiben im Widget weg), bis die Abfrage
+// sie mit derselben Sichtregel wie die Liste als nicht archiviert bestätigt – bei einem Fehler zeigt
+// „Erledigte“ also lieber zu wenig als zu viel.
 func (h *Handler) markArchivedDone(ctx context.Context, scope *deptScope, items []GanttItem, ids []string) {
 	args, n := []any{ids}, 1
 	sight := func(kind string) string { // dieselbe Sichtregel wie die Liste (Abteilung, Bau-Sperre)
@@ -146,28 +148,37 @@ func (h *Handler) markArchivedDone(ctx context.Context, scope *deptScope, items 
 		args, n = append(args, a...), n+len(a)
 		return cond
 	}
-	q := `SELECT 'fault:' || r.id FROM faults r WHERE r.id = ANY($1::uuid[]) AND r.archived_at IS NOT NULL` + sight("fault")
-	q += ` UNION ALL SELECT 'ticket:' || r.id FROM tickets r WHERE r.id = ANY($1::uuid[]) AND r.archived_at IS NOT NULL` + sight("ticket")
-	q += ` UNION ALL SELECT 'maintenance:' || r.id FROM maintenance_tasks r WHERE r.id = ANY($1::uuid[]) AND r.archived_at IS NOT NULL` + sight("maintenance")
-	q += ` UNION ALL SELECT 'task:' || r.id FROM tasks r WHERE r.id = ANY($1::uuid[]) AND r.archived_at IS NOT NULL` + sight("task")
+	q := `SELECT 'fault:' || r.id FROM faults r WHERE r.id = ANY($1::uuid[]) AND r.archived_at IS NULL` + sight("fault")
+	q += ` UNION ALL SELECT 'ticket:' || r.id FROM tickets r WHERE r.id = ANY($1::uuid[]) AND r.archived_at IS NULL` + sight("ticket")
+	q += ` UNION ALL SELECT 'maintenance:' || r.id FROM maintenance_tasks r WHERE r.id = ANY($1::uuid[]) AND r.archived_at IS NULL` + sight("maintenance")
+	q += ` UNION ALL SELECT 'task:' || r.id FROM tasks r WHERE r.id = ANY($1::uuid[]) AND r.archived_at IS NULL` + sight("task")
+	for i := range items {
+		if items[i].IsDone {
+			items[i].Archived = true
+		}
+	}
 	rows, err := h.db.Query(ctx, q, args...)
 	if err != nil {
 		log.Error().Err(err).Msg("startseite: archivierte vorgänge")
 		return
 	}
 	defer rows.Close()
-	arch := map[string]bool{}
+	live := map[string]bool{}
 	for rows.Next() {
 		var k string
 		if err := rows.Scan(&k); err != nil {
 			log.Error().Err(err).Msg("startseite: archivierte vorgänge lesen")
 			return
 		}
-		arch[k] = true
+		live[k] = true
+	}
+	if err := rows.Err(); err != nil {
+		log.Error().Err(err).Msg("startseite: archivierte vorgänge lesen")
+		return
 	}
 	for i := range items {
-		if arch[items[i].RefType+":"+items[i].ID] {
-			items[i].Archived = true
+		if live[items[i].RefType+":"+items[i].ID] {
+			items[i].Archived = false
 		}
 	}
 }
