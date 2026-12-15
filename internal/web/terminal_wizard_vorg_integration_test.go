@@ -4,6 +4,7 @@ package web
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -15,7 +16,10 @@ import (
 // Vorgänge und Wartungen als Assistent (terminal_wizard_vorg.go, terminal_wizard_vorg_write.go) gegen eine echte PostgreSQL.
 // Aufruf: PDH_TEST_DSN=postgres://... go test -tags integration -run 'WizardVorg' ./internal/web/
 
-var vorgJSONHdr = map[string]string{"Accept": "application/json"}
+var vorgJSONHdr = map[string]string{"Accept": "application/json", "X-PDH-Wizard": "1"}
+
+// vorgPlainJSONHdr: wie die Formulare der Vorgangsleiste (terminal.js, data-fin): Accept json, aber kein Assistent
+var vorgPlainJSONHdr = map[string]string{"Accept": "application/json"}
 
 func vorgWizData(t *testing.T, rec *httptest.ResponseRecorder) terminalWizData {
 	t.Helper()
@@ -83,7 +87,8 @@ func TestWizardVorgSeiteListeDetail(t *testing.T) {
 	if d2 := vorgWizData(t, x.req("GET", "/terminal/assistent/vorgaenge?sel=fault:"+x.foreignFault, nil, x.devCookie, nil)); d2.Vorg.Sel != "" {
 		t.Errorf("fremde Vorwahl: %q", d2.Vorg.Sel)
 	}
-	// Wartungen: nur die Wartung
+	// Wartungen: nur mit Karte, dann nur die Wartung
+	x.pdhEnv.card(x.card)
 	w := vorgWizData(t, x.req("GET", "/terminal/assistent/wartung", nil, x.devCookie, nil))
 	if len(w.Vorg.Kinds) != 1 || w.Vorg.Kinds[0].Type != "maintenance" || vorgFind(w.Vorg.Items, x.maint) == nil || vorgFind(w.Vorg.Items, x.fault) != nil {
 		t.Errorf("Wartungen: %+v", w.Vorg)
@@ -167,7 +172,7 @@ func TestWizardVorgSchreibenJSON(t *testing.T) {
 		t.Errorf("ohne Text: %d %+v", rec.Code, rep)
 	}
 	rec = post("/terminal/vorgaenge/ergaenzen", form("fault", x.fault, k4, "text", "Teil bestellt"))
-	if rep := vorgRep(t, rec); rec.Code != 422 || rep.Step != "wer" {
+	if rep := vorgRep(t, rec); rec.Code != 422 || rep.Step != "personen" {
 		t.Errorf("ohne Person: %d %+v", rec.Code, rep)
 	}
 	rec = post("/terminal/vorgaenge/ergaenzen", form("fault", x.fault, k4, "text", "Teil bestellt", "who", x.anna))
@@ -183,7 +188,7 @@ func TestWizardVorgSchreibenJSON(t *testing.T) {
 	e := x.e
 	e.exec(`UPDATE faults SET status = 'in_progress'::fault_status WHERE id = $1::uuid`, x.fault)
 	rec = post("/terminal/vorgaenge/beenden", form("fault", x.fault, ""))
-	if rep := vorgRep(t, rec); rec.Code != 422 || rep.Step != "wer" {
+	if rep := vorgRep(t, rec); rec.Code != 422 || rep.Step != "personen" {
 		t.Errorf("fertig ohne Person: %d %+v", rec.Code, rep)
 	}
 	rec = post("/terminal/vorgaenge/beenden", form("fault", x.fault, "", "who", x.anna))
@@ -247,5 +252,122 @@ func TestWizardVorgPersonUndBetriebsart(t *testing.T) {
 	e.exec(`UPDATE terminal_settings SET fn_vorgaenge = false WHERE user_id = $1::uuid`, x.term)
 	if rec := x.req("GET", "/terminal/assistent/vorgaenge", nil, x.devCookie, nil); rec.Code != 404 {
 		t.Errorf("Schalter aus: %d", rec.Code)
+	}
+}
+
+// Befund 1: Accept: application/json allein macht keine Assistentenanfrage – die Formulare der Vorgangsleiste senden es auch,
+// ohne tw_person und ohne Einmal-Kennung, und müssen sich verhalten wie früher.
+func TestWizardVorgLeisteFormUnchanged(t *testing.T) {
+	x := newLsEnv(t, true)
+	x.pdhEnv.card(x.card)
+	f := func(typ, id string) url.Values {
+		return url.Values{"type": {typ}, "id": {id}, "back": {"/terminal/info"}}
+	}
+	// Störung und Wartung: Token wie früher (kein 409, kein 400)
+	for _, c := range [][2]string{{"fault", x.fault}, {"maintenance", x.maint}} {
+		if c[0] == "fault" {
+			x.e.exec(`UPDATE faults SET status = 'in_progress'::fault_status WHERE id = $1::uuid`, c[1])
+		} else {
+			x.e.exec(`UPDATE maintenance_tasks SET status = 'in_progress' WHERE id = $1::uuid`, c[1])
+		}
+		rec := x.req("POST", "/terminal/vorgaenge/beenden", f(c[0], c[1]), x.devCookie, vorgPlainJSONHdr)
+		var tok struct{ Token string }
+		if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &tok) != nil || tok.Token == "" {
+			t.Errorf("%s mit Karte, Accept json ohne tw_person: %d %s", c[0], rec.Code, rec.Body.String())
+		}
+	}
+	// Aufgabe: wie früher eine Weiterleitung (ohne Einmal-Kennung kein 400)
+	x.e.exec(`UPDATE tasks SET status = 'in_progress' WHERE id = $1::uuid`, x.task)
+	rec := x.req("POST", "/terminal/vorgaenge/beenden", f("task", x.task), x.devCookie, vorgPlainJSONHdr)
+	if rec.Code != http.StatusSeeOther || x.status("tasks", x.task) != "resolved" {
+		t.Errorf("Aufgabe: %d %s", rec.Code, x.status("tasks", x.task))
+	}
+	// Fehlertext bleibt der Klartext der Altseite, kein JSON des Assistenten
+	rec = x.req("POST", "/terminal/vorgaenge/beenden", f("fault", "00000000-0000-4000-8000-000000000000"), x.devCookie, vorgPlainJSONHdr)
+	if rec.Code != 404 || strings.HasPrefix(strings.TrimSpace(rec.Body.String()), "{") {
+		t.Errorf("Fehlertext: %d %q", rec.Code, rec.Body.String())
+	}
+	// Leiste: Ergänzen und Starten mit Accept json ohne Wizard-Kennzeichen leiten weiter
+	x.e.exec(`UPDATE faults SET status = 'detected'::fault_status WHERE id = $1::uuid`, x.fault)
+	g := f("fault", x.fault)
+	g.Set("text", "Hinweis")
+	if rec := x.req("POST", "/terminal/vorgaenge/ergaenzen", g, x.devCookie, vorgPlainJSONHdr); rec.Code != http.StatusSeeOther {
+		t.Errorf("Ergänzen: %d %s", rec.Code, rec.Body.String())
+	}
+	st := f("fault", x.fault)
+	st.Add("people", x.card)
+	if rec := x.req("POST", "/terminal/vorgaenge/start", st, x.devCookie, vorgPlainJSONHdr); rec.Code != http.StatusSeeOther {
+		t.Errorf("Starten: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// Befunde 3 und 5: Detail folgt der Sicht der Liste; Wartungen nur mit Karte und deren Ansichtsrecht.
+func TestWizardVorgDetailSichtUndWartungKarte(t *testing.T) {
+	x := newLsEnv(t, true)
+	// Liste und Detail teilen eine Regel (vorgKindVisible): ohne Sicht auf die Art ist sie nicht sichtbar
+	rq := httptest.NewRequest("GET", "/", nil)
+	fk, _ := vorgKindOf("fault")
+	tk, _ := vorgKindOf("ticket")
+	if x.h.vorgKindVisible(rq, terminalPage{CanFaults: false, CanTickets: true}, x.term, vorgActor{}, fk) ||
+		!x.h.vorgKindVisible(rq, terminalPage{CanFaults: true}, x.term, vorgActor{}, fk) ||
+		x.h.vorgKindVisible(rq, terminalPage{CanTickets: false}, x.term, vorgActor{}, tk) {
+		t.Error("vorgKindVisible folgt nicht CanFaults/CanTickets")
+	}
+	if rec := x.req("GET", "/terminal/assistent/vorgaenge/detail?sel=fault:"+x.fault, nil, x.devCookie, nil); rec.Code != 200 {
+		t.Errorf("Detail mit Sicht: %d", rec.Code)
+	}
+	// Wartung ohne Karte: leere Liste, Nur-Ansicht mit Hinweis, Detail und Schreiben abgelehnt
+	d := vorgWizData(t, x.req("GET", "/terminal/assistent/wartung", nil, x.devCookie, nil))
+	if len(d.Vorg.Items) != 0 || !d.Vorg.ReadOnly || d.Vorg.Why == "" {
+		t.Errorf("Wartung ohne Karte: %+v", d.Vorg)
+	}
+	if rec := x.req("GET", "/terminal/assistent/wartung/detail?sel=maintenance:"+x.maint, nil, x.devCookie, nil); rec.Code != 404 {
+		t.Errorf("Wartung-Detail ohne Karte: %d", rec.Code)
+	}
+	f := url.Values{"type": {"maintenance"}, "id": {x.maint}, "once": {"e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1"}, "tw_person": {""}}
+	if rec := x.req("POST", "/terminal/vorgaenge/warten", f, x.devCookie, vorgJSONHdr); rec.Code != 403 {
+		t.Errorf("Wartung schreiben ohne Karte: %d %s", rec.Code, rec.Body.String())
+	}
+	// mit Karte: sichtbar
+	x.pdhEnv.card(x.card)
+	d = vorgWizData(t, x.req("GET", "/terminal/assistent/wartung", nil, x.devCookie, nil))
+	if vorgFind(d.Vorg.Items, x.maint) == nil {
+		t.Errorf("Wartung mit Karte fehlt: %+v", d.Vorg)
+	}
+	if rec := x.req("GET", "/terminal/assistent/wartung/detail?sel=maintenance:"+x.maint, nil, x.devCookie, nil); rec.Code != 200 {
+		t.Errorf("Wartung-Detail mit Karte: %d", rec.Code)
+	}
+}
+
+// Befund 4: der Schalter richtet sich nach der Art – Wartungen fn_wartungen, alles andere fn_vorgaenge.
+func TestWizardVorgSchalterNachArt(t *testing.T) {
+	x := newLsEnv(t, true)
+	x.pdhEnv.card(x.card)
+	set := func(vorg, wart bool) {
+		if _, err := x.h.setTerminalFunctions(x.e.ctx, x.term, map[string]bool{"vorgaenge": vorg, "wartungen": wart}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	try := func(typ, id string, n int) int {
+		f := url.Values{"type": {typ}, "id": {id}, "once": {fmt.Sprintf("f%d%031d", n, n)}, "tw_person": {"Karla VGKarte"}}
+		return x.req("POST", "/terminal/vorgaenge/ergaenzen", f, x.devCookie, vorgJSONHdr).Code
+	}
+	set(true, false) // Wartungen aus: Wartung 404 mit Text, Störung läuft (hier 422: kein Text)
+	if c := try("maintenance", x.maint, 1); c != 404 {
+		t.Errorf("Wartung bei aus: %d", c)
+	}
+	if c := try("fault", x.fault, 2); c != 422 {
+		t.Errorf("Störung bei Vorgänge an: %d", c)
+	}
+	set(false, true) // Vorgänge aus: Störung 404, Wartung läuft
+	if c := try("fault", x.fault, 3); c != 404 {
+		t.Errorf("Störung bei aus: %d", c)
+	}
+	if c := try("maintenance", x.maint, 4); c != 422 {
+		t.Errorf("Wartung bei Wartungen an: %d", c)
+	}
+	rec := x.req("POST", "/terminal/vorgaenge/ergaenzen", url.Values{"type": {"fault"}, "id": {x.fault}, "once": {"a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5"}}, x.devCookie, vorgJSONHdr)
+	if rep := vorgRep(t, rec); rec.Code != 404 || rep.OK || rep.Error == "" {
+		t.Errorf("Aus meldet sich als JSON mit Text: %d %+v", rec.Code, rep)
 	}
 }

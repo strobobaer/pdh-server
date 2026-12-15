@@ -12,6 +12,45 @@ import (
 	"strings"
 )
 
+// vorgWizardReq: kommt die Anfrage vom Assistenten? Accept: application/json allein genügt nicht – auch die Formulare der
+// Vorgangsleiste (terminal.js, data-fin) senden es und wollen ihre eigenen Fehlertexte, ohne tw_person und ohne Einmal-Kennung.
+// Der Assistent setzt zusätzlich X-PDH-Wizard: 1 (terminal-wizard.js, send).
+func vorgWizardReq(r *http.Request) bool {
+	return terminalWantsJSON(r) && r.Header.Get("X-PDH-Wizard") == "1"
+}
+
+// vorgFnRoute sperrt einen Schreibweg nach dem Schalter der Art: Wartungen fn_wartungen, alles andere fn_vorgaenge.
+func (h *Handler) vorgFnRoute(next http.HandlerFunc) http.HandlerFunc {
+	maint := h.terminalFnRoute("wartungen", next)
+	other := h.terminalFnRoute("vorgaenge", next)
+	return func(w http.ResponseWriter, r *http.Request) {
+		_, _ = terminalOnceKeyRead(w, r) // liest das Formular (auch multipart), begrenzt den Körper
+		route := other
+		if r.PostForm.Get("type") == vorgMaintKind.Type {
+			route = maint
+		}
+		if !vorgWizardReq(r) {
+			route(w, r)
+			return
+		}
+		// Assistent: der Aus-Zustand kommt als JSON mit Text (404)
+		b := &vorgBuf{}
+		route(b, r)
+		if b.status == http.StatusNotFound && strings.TrimSpace(b.body.String()) == msgTerminalFnOff {
+			terminalWizSend(w, http.StatusNotFound, terminalWizReply{Error: strings.TrimSpace(b.body.String())})
+			return
+		}
+		// nicht gesperrt: der Weg hat schon geantwortet (b war nur Zwischenspeicher) – Antwort durchreichen
+		for k, v := range b.h {
+			w.Header()[k] = v
+		}
+		if b.status != 0 {
+			w.WriteHeader(b.status)
+		}
+		_, _ = w.Write(b.body.Bytes())
+	}
+}
+
 // vorgOnceYes: der Weg läuft immer unter einer Einmal-Kennung.
 func vorgOnceYes(*http.Request) bool { return true }
 
@@ -27,7 +66,7 @@ var vorgCodes = map[string]struct {
 	"ergaenzt": {http.StatusOK, "", true},
 	"person":   {http.StatusUnprocessableEntity, "personen", false},
 	"text":     {http.StatusUnprocessableEntity, "text", false},
-	"who":      {http.StatusUnprocessableEntity, "wer", false},
+	"who":      {http.StatusUnprocessableEntity, "personen", false},
 	"gone":     {http.StatusConflict, "vorgang", false},
 	"err":      {http.StatusInternalServerError, "", false},
 }
@@ -50,7 +89,7 @@ func vorgReplyCode(w http.ResponseWriter, code string) {
 // vorgFail: Fehlertext – für den Assistenten als JSON (Schritt „vorgang“ bei „nicht gefunden“, damit er die Liste neu lädt),
 // sonst wie bisher als Text.
 func vorgFail(w http.ResponseWriter, r *http.Request, status int, msg string) {
-	if !terminalWantsJSON(r) {
+	if !vorgWizardReq(r) {
 		http.Error(w, msg, status)
 		return
 	}
@@ -59,7 +98,7 @@ func vorgFail(w http.ResponseWriter, r *http.Request, status int, msg string) {
 	case http.StatusNotFound:
 		rep.Step, rep.Reload = "vorgang", true
 	case http.StatusUnprocessableEntity:
-		rep.Step = "wer"
+		rep.Step = "personen"
 	}
 	terminalWizSend(w, status, rep)
 }
@@ -68,7 +107,7 @@ func vorgFail(w http.ResponseWriter, r *http.Request, status int, msg string) {
 // inzwischen abgelaufen oder gewechselt) – sonst würde still im Namen einer anderen Person (oder des Terminals) gebucht.
 // Ohne Accept: immer wahr (die Formularwege kennen das Feld nicht).
 func (h *Handler) vorgPersonOK(w http.ResponseWriter, r *http.Request, act vorgActor) bool {
-	if !terminalWantsJSON(r) {
+	if !vorgWizardReq(r) {
 		return true
 	}
 	a := setupActor{Card: act.Card != nil}
@@ -119,7 +158,7 @@ func (b *vorgBuf) reply() (int, terminalWizReply) {
 // Antwort als JSON. Der Kern schreibt über vorgBack/vorgFail; bei Erfolg des Fertigmeldens (Token) steht die Antwort des
 // Kerns schon im Körper, once ist dann falsch – siehe terminalVorgBeendenCore.
 func (h *Handler) vorgJSON(w http.ResponseWriter, r *http.Request, once func(*http.Request) bool, core http.HandlerFunc) {
-	if !terminalWantsJSON(r) {
+	if !vorgWizardReq(r) {
 		core(w, r)
 		return
 	}

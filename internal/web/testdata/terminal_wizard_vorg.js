@@ -55,11 +55,21 @@ for (const fn of ['vorgaenge', 'wartung']) {
   eq('Kennung wechselt mit Aktion und Vorgang', d.submit({ act: 'warten', sel: 'a:1' }).sig !== d.submit({ act: 'warten', sel: 'a:2' }).sig, true);
   // Antwort „Fertig melden“: Token führt in den Abschluss-Assistenten, kein „Danke“
   const calls = [];
-  const u = { data: { home: '/terminal/info' }, hasComplete: () => true, complete: (...a) => calls.push(a), go: (x) => calls.push(['go', x]), note: (x) => calls.push(['note', x]) };
+  const u = { data: { home: '/terminal/info' }, hold: (x) => calls.push(['hold', x]), hasComplete: () => true, complete: (...a) => calls.push(a), go: (x) => calls.push(['go', x]), note: (x) => calls.push(['note', x]) };
   eq('Token wird übernommen', d.after({ raw: { ok: true, token: 'T', who: 'W', type: 'fault', id: 'f1', pre: ['x'] } }, u, {}), true);
-  eq('Abschluss-Assistent gerufen', [calls[0][0], calls[0][1], calls[0][3]], ['fault', 'f1', { token: 'T', who: 'W', pre: ['x'] }]);
-  calls[0][2]();
-  eq('danach zur Startseite', calls[1], ['go', '/terminal/info']);
+  eq('Leerlauf angehalten', calls[0], ['hold', true]);
+  const c = calls[1];
+  eq('Abschluss-Assistent gerufen', [c[0], c[1], c[3].token, c[3].who, c[3].pre], ['fault', 'f1', 'T', 'W', ['x']]);
+  c[3].onCancel();
+  eq('Abbrechen löst den Leerlauf', calls[2], ['hold', false]);
+  c[2]();
+  eq('danach zur Startseite', [calls[3], calls[4]], [['hold', false], ['go', '/terminal/info']]);
+  const st = { vAt: 5, pplSet: true, ppl: ['p1'], who: 'p1' };
+  d.onReload(st);
+  eq('Neuladen: Liste veraltet', st.vAt, 0);
+  d.onPerson(st);
+  eq('Kartenwechsel: Vorwahl weg', [st.pplSet, st.ppl, st.who], [false, [], '']);
+  eq('Adressen je Aktion', ['start', 'warten', 'beenden', 'ergaenzen'].map(a => d.submit({ act: a, sel: 'fault:f1' }).url), ['/terminal/vorgaenge/start', '/terminal/vorgaenge/warten', '/terminal/vorgaenge/beenden', '/terminal/vorgaenge/ergaenzen']);
   eq('ohne Token: Standardweg', d.after({ raw: { ok: true } }, u, {}), false);
   eq('ohne Abschluss-Assistent: Hinweis statt Danke', d.after({ raw: { token: 'T' } }, Object.assign({}, u, { hasComplete: () => false }), {}), true);
 }

@@ -487,6 +487,10 @@ func (h *Handler) vorgGate(w http.ResponseWriter, r *http.Request, perm func(vor
 		vorgFail(w, r, http.StatusBadRequest, "Unbekannter Vorgang")
 		return nil, false
 	}
+	if k.Type == vorgMaintKind.Type && act.Card == nil && vorgWizardReq(r) { // Assistent: Wartungen nur mit Karte (Leiste bleibt wie bisher)
+		vorgFail(w, r, http.StatusForbidden, "Wartungen bearbeitet das Terminal nur mit Karte – bitte mit der Karte anmelden.")
+		return nil, false
+	}
 	tree := h.terminalPlantTree(r, p.InfraID, p.Name)
 	it, found, err := h.vorgLoadOne(r.Context(), tree, k.Type, r.FormValue("id"))
 	if err != nil {
@@ -514,7 +518,7 @@ func (h *Handler) vorgGate(w http.ResponseWriter, r *http.Request, perm func(vor
 const vorgBackInfo = "/terminal/info"
 
 func vorgBack(w http.ResponseWriter, r *http.Request, code string) {
-	if terminalWantsJSON(r) {
+	if vorgWizardReq(r) {
 		vorgReplyCode(w, code)
 		return
 	}
@@ -631,6 +635,7 @@ func (h *Handler) terminalVorgStartCore(w http.ResponseWriter, r *http.Request) 
 	}
 	defer tx.Rollback(ctx)
 	var tag int64
+	terminalOnceWriting(ctx) // ab hier wird geschrieben (Assistent: Kennung bleibt bei einer Panik offen)
 	if k.Type == "task" {
 		t, err := tx.Exec(ctx, `UPDATE tasks SET status = 'in_progress', updated_at = NOW() WHERE id = $1::uuid AND status IN (`+k.Active+`)`, c.Item.ID)
 		if err != nil {
@@ -721,6 +726,7 @@ func (h *Handler) terminalVorgWartenCore(w http.ResponseWriter, r *http.Request)
 		vorgBack(w, r, "gone")
 		return
 	}
+	terminalOnceWriting(r.Context()) // ab hier wird geschrieben
 	changed, err := h.vorgSetWaiting(r.Context(), vorgMustKind(c.Item.Type), c.Item.ID,
 		"Am Terminal auf „wartet“ gesetzt (geht noch weiter): "+c.note(c.Item.PeopleNames()), c.actorID(), c.Act.via(), c.TermName, vorgIDs(c.Item.People))
 	if err != nil {

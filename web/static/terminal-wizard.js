@@ -355,6 +355,7 @@
         f.submit();
       },
       // Abschluss-Assistent des PDH (completion_wizard.gohtml): erst beim Aufruf nachsehen, das Widget kommt nach diesem Skript
+      hold: function (on) { holdIdle(!!on); capArm(); }, // Leerlauf-Rückkehr anhalten (z. B. solange der Abschluss-Assistent offen ist)
       hasComplete: function () { return typeof win.pdhComplete === 'function'; },
       // Reiter über der Tastenfläche: list = [{id, label}], activeId, onPick(id)
       tabs: function (list, activeId, onPick) {
@@ -713,6 +714,7 @@
       // beim Nachtragen bleibt ein Fehler im Weg Nachtragen: nie zurück zu den Rüsttasten (Antippen würde eine Rüstzeit starten)
       if (key === 'taste' && s.rMode === 'add' && pos.list.indexOf('pruefen') >= 0) key = 'pruefen';
       var text = rep.text || T_FAIL;
+      if (rep.reload && def.onReload) def.onReload(s); // die Liste der Funktion ist veraltet
       if (rep.relogin) { // Kartensitzung abgelaufen: die Person gilt nicht mehr, das Kürzelfeld kommt zurück
         s.person = '';
         syncHead();
@@ -761,7 +763,7 @@
       fd.append('tw_person', s.person || '');
       fd.append('once', s.once);
       timed(T_SEND, function (signal) {
-        var o = { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' }, body: fd };
+        var o = { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'X-PDH-Wizard': '1' }, body: fd }; // das Kennzeichen trennt den Assistenten von den Formularen der Vorgangsleiste (die auch Accept: json senden)
         if (signal) o.signal = signal;
         return win.fetch(sub.url, o).then(function (r) {
           return r.text().then(function (t) {
@@ -887,6 +889,7 @@
       var now = on && nameEl ? String(nameEl.textContent || '').trim() : '';
       var prev = s.person;
       s.person = now;
+      if (now !== prev && def.onPerson) def.onPerson(s);
       if (on && el.login) el.login.hidden = true;
       syncHead();
       if (now === prev || s.sending || s.done) return;
@@ -1231,6 +1234,7 @@
   });
 
   // ---- Vorgänge und Wartungen (terminal_wizard_vorg.go): Vorgang wählen, Aktion wählen, Person/Text, senden ----
+  var V_URL = { start: '/terminal/vorgaenge/start', warten: '/terminal/vorgaenge/warten', beenden: '/terminal/vorgaenge/beenden', ergaenzen: '/terminal/vorgaenge/ergaenzen' };
   var V_ACTS = { start: 'Starten', warten: 'Wartet', beenden: 'Fertig melden', ergaenzen: 'Ergänzen' };
 
   // Vorgänge eines Reiters: 'mine' = die der Person; sonst die Art. Mit nur einer Art gibt es keinen Reiter (alle).
@@ -1274,6 +1278,8 @@
         return st;
       },
       enter: { vorgang: function (s) { if (s.act) s.act = ''; } },
+      onReload: function (s) { s.vAt = 0; }, // der Server sagt „nicht mehr da“: die Liste beim nächsten Zeichnen neu holen
+      onPerson: function (s) { s.pplSet = false; s.ppl = []; s.who = ''; }, // andere Person: die Vorwahl gilt nicht mehr
       render: {
         vorgang: function (u, s) {
           var vorg = u.data.vorg || { kinds: [], items: [] };
@@ -1285,7 +1291,7 @@
               s.vBusy = false;
               s.vAt = Date.now();
               s.vPerson = s.person;
-              if (r && r.status === 200 && r.json && r.json.items) { u.data.vorg = r.json; if (s.step === 'vorgang') u.redraw(); }
+              if (r && r.status === 200 && r.json && r.json.items) { u.data.vorg = r.json; u.data.err = ''; if (s.step === 'vorgang') u.redraw(); }
             }, function () { s.vBusy = false; s.vAt = Date.now(); });
           }
           var tabs = TW.vorgTabs(vorg);
@@ -1297,6 +1303,7 @@
           var items = TW.vorgItems(vorg, s.tab).map(function (it) {
             return { id: it.sel, label: it.title, sub: [it.status, it.path, it.overdue ? 'überfällig' : ''].filter(Boolean).join(' · '), on: s.sel === it.sel };
           });
+          if (vorg.more && items.length) u.sub('… und ' + vorg.more + ' weitere offene Vorgänge (im PDH)');
           if (!items.length) { u.sub(maintenance ? 'Keine Wartung fällig.' : 'Keine offenen Vorgänge.'); u.nextOff(true); return; }
           u.grid(items, function (it) { s.sel = it.id; s.act = ''; u.touch(); u.next(); }, 'vorgang:' + (s.tab || ''));
         },
@@ -1320,7 +1327,7 @@
           if (it.people && it.people.length) rows.push(['Dabei', it.people.map(function (p) { return p.name; }).join(', ')]);
           if (det && det.desc) rows.push(['Beschreibung', det.desc]);
           u.lines(rows, 'tw-vorg');
-          var why = (det && det.why) || (vorg.readOnly && vorg.why) || '';
+          var why = (det && det.lock) || (vorg.readOnly && vorg.why) || '';
           if (why) u.note(why);
           var items = TW.vorgActs(it, vorg).map(function (a) { return { id: a.id, label: a.label || V_ACTS[a.id], off: !a.on }; });
           if (vorg.pdh && it.type === 'maintenance') items.push({ id: 'pdh', label: 'Im PDH öffnen', cls: 'here' });
@@ -1379,14 +1386,15 @@
         if (s.act === 'start') (s.ppl || []).forEach(function (id) { f.push(['people', id]); });
         else if (s.act === 'ergaenzen' || s.act === 'beenden') { if (!s.person && s.who) f.push(['who', s.who]); }
         if (s.act === 'ergaenzen') f.push(['text', String(s.text || '').trim()]);
-        return { url: '/terminal/vorgaenge/' + s.act, fields: f, files: [], sig: s.act + '|' + s.sel + '|' + (s.ppl || []).join(',') + '|' + (s.who || '') + '|' + (s.act === 'ergaenzen' ? s.text : '') };
+        return { url: V_URL[s.act], fields: f, files: [], sig: s.act + '|' + s.sel + '|' + (s.ppl || []).join(',') + '|' + (s.who || '') + '|' + (s.act === 'ergaenzen' ? s.text : '') };
       },
       // „Fertig melden“ antwortet mit dem Token für den Abschluss-Assistenten des PDH (Störung, Ticket, Wartung)
       after: function (rep, u, s) {
         var b = rep.raw;
         if (!b || !b.token) return false;
         if (!u.hasComplete()) { u.note('Der Abschluss-Assistent fehlt – bitte im PDH abschließen.'); return true; }
-        u.complete(b.type, b.id, function () { u.go(u.data.home); }, { token: b.token, who: b.who, pre: b.pre || [] });
+        u.hold(true); // solange der Abschluss-Assistent offen ist, kehrt das Terminal nicht zur Startseite zurück
+        u.complete(b.type, b.id, function () { u.hold(false); u.go(u.data.home); }, { token: b.token, who: b.who, pre: b.pre || [], onCancel: function () { u.hold(false); } });
         return true;
       }
     };

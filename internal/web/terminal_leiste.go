@@ -263,6 +263,7 @@ func (h *Handler) terminalVorgErgaenzenCore(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	name := strings.TrimSpace(actor.FirstName + " " + actor.LastName)
+	terminalOnceWriting(ctx) // ab hier wird geschrieben
 	if err := h.completionAddAction(ctx, k, c.Item.ID, text+" ("+vorgViaLabel[c.Act.via()]+")", actor.ID); err != nil {
 		componentLog("terminal").Error().Err(err).Msg("maßnahme ergänzen")
 		vorgBack(w, r, "err")

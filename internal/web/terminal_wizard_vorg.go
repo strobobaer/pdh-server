@@ -71,6 +71,20 @@ func terminalVorgWizard(fn, sw, title string, kinds []string) terminalWizardDef 
 	}
 }
 
+// vorgKindVisible: sieht dieses Terminal Vorgänge der Art k? Eine Regel für Liste und Detail. Wartungen wie früher
+// (terminal_wartung.go) nur mit Karte und dem Ansichtsrecht dieser Person; die anderen Arten nach der Sicht des Terminals.
+func (h *Handler) vorgKindVisible(r *http.Request, p terminalPage, uid string, act vorgActor, k vorgKind) bool {
+	switch k.Type {
+	case "fault":
+		return p.CanFaults
+	case "ticket":
+		return p.CanTickets
+	case vorgMaintKind.Type:
+		return act.Card != nil && h.cardPersonCan(r.Context(), act.Card, k.ViewPerm, "infrastructure", p.InfraID)
+	}
+	return h.terminalUserCan(r, uid, k.ViewPerm, p.InfraID)
+}
+
 // terminalVorgData sammelt Reiter, Vorgänge und Personen des Assistenten (wie die Vorgangsleiste: Sicht je Art, Recht je Zeile).
 func (h *Handler) terminalVorgData(r *http.Request, p terminalPage, uid string, kinds []string) (terminalVorgWizData, error) {
 	d := terminalVorgWizData{Kinds: []terminalVorgKindJSON{}, Items: []terminalVorgItemJSON{}, People: []terminalVorgPersonJSON{}}
@@ -93,25 +107,16 @@ func (h *Handler) terminalVorgData(r *http.Request, p terminalPage, uid string, 
 	case d.ReadOnly:
 		d.Why = "Nur Ansicht – zum Bearbeiten bitte die Karte vorhalten."
 	}
+	if act.Card == nil && len(kinds) == 1 && kinds[0] == vorgMaintKind.Type {
+		d.ReadOnly, d.Why = true, "Wartungen zeigt das Terminal nur mit Karte – bitte mit der Karte anmelden."
+	}
 	tree := h.terminalPlantTree(r, p.InfraID, p.Name)
 	for _, typ := range kinds {
 		k, ok := vorgKindOf(typ)
 		if !ok {
 			continue
 		}
-		visible := false
-		switch k.Type {
-		case "fault":
-			visible = p.CanFaults
-		case "ticket":
-			visible = p.CanTickets
-		case vorgMaintKind.Type:
-			visible = h.terminalUserCan(r, uid, k.ViewPerm, p.InfraID) ||
-				(act.Card != nil && h.cardPersonCan(ctx, act.Card, k.ViewPerm, "infrastructure", p.InfraID))
-		default:
-			visible = h.terminalUserCan(r, uid, k.ViewPerm, p.InfraID)
-		}
-		if !visible {
+		if !h.vorgKindVisible(r, p, uid, act, k) {
 			continue
 		}
 		g, err := h.vorgLoad(ctx, tree, k)
@@ -215,6 +220,10 @@ func (h *Handler) TerminalWizardVorgDetail(d terminalWizardDef) http.HandlerFunc
 		}
 		act, _ := h.vorgActorFor(r, uid)
 		k := vorgMustKind(typ)
+		if !h.vorgKindVisible(r, p, uid, act, k) { // dieselbe Sicht wie die Liste
+			terminalWizSend(w, http.StatusNotFound, terminalWizReply{Step: "vorgang", Reload: true, Error: vorgNotices["gone"]})
+			return
+		}
 		// derselbe Weg wie die Vorgangsleiste: Sicht der Art prüft die Liste; hier das Recht je Zeile für den Grund
 		device := h.terminalScreen(r)
 		readOnly := !act.canWrite(device)
