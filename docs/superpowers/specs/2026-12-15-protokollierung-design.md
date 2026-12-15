@@ -1,6 +1,6 @@
 # Entwurf: Protokollierung und Formular-Designer (15.12.2026)
 
-Stand: zur Bestätigung. Bestätigt am 15.12.2026 sind: Weg C **und** A, zuerst Wartungs- und Zeitprotokoll, ein
+Stand: vom Anwender am 15.12.2026 bestätigt („Ja, so passt es, schreib den Bauplan und bau ihn“). Festgelegt sind: Weg C **und** A, zuerst Wartungs- und Zeitprotokoll, ein
 fester Menüband-Reiter „Protokollierung“ mit den genannten Knöpfen, und: Admins, Manager, Meister und
 Verantwortliche dürfen freigeben, **auch die eigene Arbeit** (das ersetzt die frühere Festlegung „selbst
 freigeben nein“). Nachtrag vom selben Tag: dazu ein **Wochenbericht Vorgänge** als Vorlage, und der Designer ist an
@@ -214,3 +214,13 @@ kann eine Abstimmung mit dem Betriebsrat nötig sein.
 
 Tabellenaufbau, Aufteilung der Dateien, Nummernkreis (Vorschlag `WP-2027-0001`, `ZP-2027-0001`), Gestaltung der
 Dialoge, Mail-Text, Mail mit Anhang über die vorhandenen Versandwege.
+
+## Reihenfolge der Lieferung
+
+1. Reiter, Protokoll-Eintrag, Freigeben, Senden, Automatik, Zeitplan, Trigger mit **Wartungs- und Zeitprotokoll**.
+   Die Vorlagen liegen von Anfang an als Daten vor (Elemente), damit Stufe 2 sie bearbeiten kann.
+2. **Wochenbericht** und **Vorgangsplanung**.
+3. **Meilensteine** und **Projektprotokoll**.
+4. **Designer** nach PowerPoint-Vorbild (erst wenn der Etiketten-Designer auf main ist).
+
+Jede Stufe wird für sich geprüft, zusammengeführt und auf den Testverbund gebracht.
