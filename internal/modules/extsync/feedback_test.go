@@ -760,15 +760,15 @@ func TestFoldsIntoClose(t *testing.T) {
 		{a, a, a, true}, // unverändert erneut beendet
 		{"Lager getauscht", two, "", true},
 		{"Lager getauscht", two, a, true},
-		{a, two, "", true},                                       // noch nie gemeldet
-		{a, two, a, false},                                       // schon früher gemeldet: neue Arbeit
-		{"Lager getauscht", three, a, true},                      // dazwischen, noch nie gemeldet
-		{"Lager getauscht\n\nBeteiligt: Anna", two, a, true},     // Zusatz des Assistenten
-		{"Lager", two, a, true},                                  // Wortgrenze wie bisher
-		{"Riemen gewechselt", two, "", false},                    // steht nirgends
-		{"Muster", two, "", false},                               // der Name im Kopf zählt nicht
+		{a, two, "", true},                                   // noch nie gemeldet
+		{a, two, a, false},                                   // schon früher gemeldet: neue Arbeit
+		{"Lager getauscht", three, a, true},                  // dazwischen, noch nie gemeldet
+		{"Lager getauscht\n\nBeteiligt: Anna", two, a, true}, // Zusatz des Assistenten
+		{"Lager", two, a, true},                              // Wortgrenze wie bisher
+		{"Riemen gewechselt", two, "", false},                // steht nirgends
+		{"Muster", two, "", false},                           // der Name im Kopf zählt nicht
 		{"Erst geprüft.\n\nDann getauscht.", "Erst geprüft.\n\nDann getauscht.", "", true},
-		{a, "14.12.2026 08:00 Erika Muster: " + a, "", true},     // erster Eintrag mit Kopf
+		{a, "14.12.2026 08:00 Erika Muster: " + a, "", true}, // erster Eintrag mit Kopf
 	}
 	for _, c := range cases {
 		if got := foldsIntoClose(c.action, c.res, c.prev); got != c.want {
