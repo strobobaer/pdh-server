@@ -47,7 +47,7 @@
         <div class="form-group"><label class="form-label" for="uf-first">Vorname</label><input id="uf-first" name="first_name" class="form-input" required></div>
         <div class="form-group"><label class="form-label" for="uf-last">Nachname</label><input id="uf-last" name="last_name" class="form-input" required></div>
         <div class="form-group"><label class="form-label" for="uf-username">Benutzername <span id="username-help" style="color:var(--muted);font-weight:400"></span></label><input id="uf-username" name="username" class="form-input" required autocomplete="username"></div>
-        <div class="form-group"><label class="form-label" for="uf-email">E-Mail</label><input id="uf-email" name="email" type="email" class="form-input" required autocomplete="email"></div>
+        <div class="form-group"><label class="form-label" for="uf-email">E-Mail</label><input id="uf-email" name="email" type="email" class="form-input" autocomplete="email"></div>
         <div class="form-group"><label class="form-label" for="uf-nextcloud">Nextcloud-Benutzer-ID</label><input id="uf-nextcloud" name="nextcloud_user_id" class="form-input" placeholder="Optional, für SSO-Verknüpfung"></div>
         <div class="form-group"><label class="form-label" for="uf-password">Passwort <span id="password-help" style="color:var(--muted);font-weight:400">(Pflichtfeld)</span></label><input id="uf-password" name="password" type="password" class="form-input" minlength="8" autocomplete="new-password"><div class="rec-sub" style="font-size:11px;margin-top:3px">Mindestens 12 Zeichen.</div></div>
         <div class="form-group"><label class="form-label" for="uf-phone">Telefon</label><input id="uf-phone" name="phone" class="form-input" autocomplete="tel"></div>
@@ -306,6 +306,20 @@ function editUser(button){
   document.getElementById('user-save-button').innerHTML = '<i class="ti ti-device-floppy"></i> Änderungen speichern';
 }
 
+
+
+function copyUser(button){
+  openNewUserModal();
+  const data = button.dataset;
+  userForm.elements.namedItem('role').value = data.role || userForm.elements.namedItem('role').value;
+  userForm.elements.namedItem('manager_id').value = data.managerId || '';
+  userForm.elements.namedItem('department').value = data.department || '';
+  ['on_call_duty','shift_locksmith_1','shift_locksmith_2','sharpening','heating_fill','shift_leader'].forEach(function(name){
+    userForm.elements.namedItem(name).checked = dataFieldFor(name, data) === 'true';
+  });
+  document.getElementById('user-modal-title').textContent = 'Benutzer anlegen (Kopie)';
+}
+
 function dataFieldFor(name, data){
   const fields = {
     is_system_user:'systemUser', on_call_duty:'onCall',
@@ -455,6 +469,20 @@ function editUser(button){
   userPasswordHelp.textContent = '(leer lassen, um das Passwort beizubehalten)';
   document.getElementById('user-modal-title').textContent = 'Benutzer bearbeiten';
   document.getElementById('user-save-button').innerHTML = '<i class="ti ti-device-floppy"></i> Änderungen speichern';
+}
+
+
+
+function copyUser(button){
+  openNewUserModal();
+  const data = button.dataset;
+  userForm.elements.namedItem('role').value = data.role || userForm.elements.namedItem('role').value;
+  userForm.elements.namedItem('manager_id').value = data.managerId || '';
+  userForm.elements.namedItem('department').value = data.department || '';
+  ['on_call_duty','shift_locksmith_1','shift_locksmith_2','sharpening','heating_fill','shift_leader'].forEach(function(name){
+    userForm.elements.namedItem(name).checked = dataFieldFor(name, data) === 'true';
+  });
+  document.getElementById('user-modal-title').textContent = 'Benutzer anlegen (Kopie)';
 }
 
 function dataFieldFor(name, data){

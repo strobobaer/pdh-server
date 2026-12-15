@@ -10,6 +10,21 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.192] – 2026-12-15
+
+### Neu
+
+- Im Menüband der Benutzerverwaltung gibt es „Speichern“ (für den offenen Reiter der Person) und „Kopieren“ (neue Person mit Rolle, Abteilung, Vorgesetztem und Schichtkennzeichen der gewählten Person vorbelegt).
+
+### Geändert
+
+- Beim Anlegen und Bearbeiten von Benutzern ist die E-Mail-Adresse keine Pflicht mehr.
+- Die Aufgabenliste und die Kachel „Meine Aufgaben“ zeigen nur Aufgaben ohne Termin, überfällige und die dieser Woche; später fällige stehen hinter dem Filter „Später fällig“.
+
+### Behoben
+
+- Der Titel einer Aufgabe lässt sich im Reiter „Bearbeiten“ wieder ändern, zusammen mit der Beschreibung.
+
 ## [0.82.191] – 2026-12-15
 
 ### Neu

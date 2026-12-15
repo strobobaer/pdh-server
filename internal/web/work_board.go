@@ -625,6 +625,11 @@ func (h *Handler) workCards(r *http.Request, k workKind, where, order string, cl
 			c.Due = dl.Format("02.01.2006")
 			c.Overdue = !closed && dl.Before(today)
 			c.DueNow = !closed && !dl.After(today)
+			// Aufgaben mit Termin nach dieser Woche stehen nicht in der offenen Liste,
+			// sondern hinter dem Filter „Später fällig“ (wie die geplante Wartung).
+			if k.Key == "task" && !closed && dl.After(taskWeekEnd(today)) {
+				c.Upcoming = true
+			}
 		}
 		c.New = !closed && (c.Status == "detected" || (c.Status == "open" && c.Unassigned))
 		c.StatusLabel, c.StatusClass = k.statusText(c.Status), statusClass(c.Status)
@@ -638,6 +643,15 @@ func (h *Handler) workCards(r *http.Request, k workKind, where, order string, cl
 	}
 	h.workOriginTexts(r, k, out)
 	return out
+}
+
+// taskWeekEnd: Sonntag der Woche von day (Woche ab Montag).
+func taskWeekEnd(day time.Time) time.Time {
+	wd := int(day.Weekday()) // So = 0
+	if wd == 0 {
+		wd = 7
+	}
+	return day.AddDate(0, 0, 7-wd)
 }
 
 // setPriority: Beschriftung und Farben aus dem Prioritätswert (Priority).
@@ -772,6 +786,7 @@ func (a *workArea) buildChips(open []workCard) {
 	}
 	if a.Kind.Key == "task" {
 		add("noproject", "Ohne Projekt", "ti-folder-off", count("noproject"))
+		add("planned", "Später fällig", "ti-calendar-time", count("planned"))
 	}
 	if a.Kind.Key == "maintenance" {
 		add("due", "Fällig", "ti-calendar-due", count("due")) // wie die Dashboard-Kachel „Wartung fällig“

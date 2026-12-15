@@ -4098,5 +4098,9 @@
  "Versand nicht abgeschlossen": "Gönderim tamamlanmadı",
  "Supportvertrag drucken": "Destek sözleşmesini yazdır",
  "Versandstand unklar": "Gönderim durumu belirsiz",
- "Ob die Mail verschickt wurde, ist nicht bekannt. Vor einem erneuten Schreiben beim Anbieter nachfragen:": "E-postanın gönderilip gönderilmediği bilinmiyor. Yeniden yazmadan önce sağlayıcıya sorun:"
+ "Ob die Mail verschickt wurde, ist nicht bekannt. Vor einem erneuten Schreiben beim Anbieter nachfragen:": "E-postanın gönderilip gönderilmediği bilinmiyor. Yeniden yazmadan önce sağlayıcıya sorun:",
+ "Änderungen im offenen Reiter speichern": "Açık sekmedeki değişiklikleri kaydet",
+ "Zum Speichern erst die Person öffnen.": "Kaydetmek için önce kişiyi aç.",
+ "Neue Person anlegen, mit Rolle, Abteilung und Vorgesetztem dieser Person vorbelegt": "Bu kişinin rolü, departmanı ve yöneticisiyle önceden doldurulmuş yeni bir kişi oluştur",
+ "%d später": "%d sonra"
 }

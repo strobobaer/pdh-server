@@ -174,6 +174,12 @@
     'st-scan': function () { if (window.pdhStocktake) window.pdhStocktake.scan(); },
     // Einstellseiten (pdh-settings.js): Abschnitt speichern bzw. verwerfen
     'settings-save': function () { if (window.pdhSettings) window.pdhSettings.save(); },
+    // Personenseite: das Formular des offenen Reiters absenden, ohne Formular zum Reiter Stammdaten
+    'person-save': function () {
+      var f = document.querySelector('.rec-pane.active form.rec-form');
+      if (f && f.requestSubmit) { f.requestSubmit(); return; }
+      if (ACTIONS['rec-tab']) ACTIONS['rec-tab']('master');
+    },
     'settings-reset': function () { if (window.pdhSettings) window.pdhSettings.reset(); },
     'addw': function () { if (typeof window.dwOpenCatalog === 'function') window.dwOpenCatalog(); },
     // Zeit ohne Vorgang braucht einen kurzen Text (Zielart „Sonstiges“, zeit_ziele.go)
