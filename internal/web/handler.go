@@ -199,6 +199,9 @@ type BaseData struct {
 	UsersOnline, UsersTotal int
 	TimeRunning             *timeRunning // laufende Zeit – Taste „Zeit stoppen“ (page_actions.go)
 	LeitstandID             string       // angezeigter Leitstand auf /leitstand (leitstand_frame.go)
+
+	// Bereichsrechte (area_rights.go): ausgeblendete Bereiche und die Menüeinträge, die nur dort stehen
+	areaOff, navOff map[string]bool
 }
 
 // Language: Sprache fuer die Template-Funktion t (siehe bindLang).
@@ -2018,6 +2021,9 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 	if b.CanServices {
 		b.ServiceList, _ = h.visibleServices(r) // je Dienst ein Band im Menüband (ribbon.go)
 		b.HasServices = len(b.ServiceList) > 0
+	}
+	if u.ID != "" { // Bereichsrechte: nur Ausblenden, Gäste unverändert
+		h.setAreaVisibility(r.Context(), &b, b.navCan)
 	}
 	b.Nav = buildNav(&b, h.userNavLayout(r.Context(), u.ID))
 	b.Mirror = h.mirrorBanner(r)
@@ -4790,7 +4796,15 @@ func (h *Handler) RoleCreateWeb(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/admin/roles?error="+url.QueryEscape("Schlüssel und Anzeigename ausfüllen"), http.StatusFound)
 		return
 	}
-	if _, err := h.rbac.CreateRole(r.Context(), key, label, level); err != nil {
+	// Bereiche sind vorausgewählt, damit niemand versehentlich eine leere Leiste bekommt –
+	// weitergegeben wird aber nur, was man selbst hat (mayGrant).
+	var areas []string
+	for _, p := range areaPermKeys() {
+		if h.mayGrant(r, p) {
+			areas = append(areas, p)
+		}
+	}
+	if _, err := h.rbac.CreateRole(r.Context(), key, label, level, areas...); err != nil {
 		http.Redirect(w, r, "/admin/roles?error="+url.QueryEscape("Rolle „"+label+"“ nicht angelegt – gibt es den Schlüssel „"+key+"“ schon?"), http.StatusFound)
 		return
 	}

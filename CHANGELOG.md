@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.184] – 2026-12-15
+
+### Neu
+- Bereiche der linken Seitenleiste lassen sich je Rolle oder Person ausblenden: neue Rechte „Bereich … anzeigen“ in der Gruppe „Bereiche (nur Anzeige)“ unter Rollen & Rechte; „Start“ ist immer sichtbar.
+- Ein ausgeblendeter Bereich fehlt samt Unterseiten und Favoriten in der neuen Oberfläche, seine Einträge fehlen im klassischen Menü, und Strg+K und Schnellstart bieten seine Menüpunkte nicht an.
+- Beim Update haben alle vorhandenen Rollen alle Bereiche bekommen, neue Rollen haben sie vorausgewählt; es ändert sich also erst etwas, wenn du ein Häkchen entfernst.
+
+### Sicherheit
+- Ausblenden ist kein Sperren: Seiten, Verweise, Suchtreffer für Datensätze, Schnittstelle, Terminal und App bleiben allein durch ihre bisherigen Rechte geschützt.
+
 ## [0.82.180] – 2026-12-15
 
 ### Neu

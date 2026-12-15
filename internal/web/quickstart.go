@@ -149,7 +149,7 @@ func quickItem(b *BaseData, key string) (ribbonItem, bool) {
 			}
 		}
 	case strings.HasPrefix(key, quickPagePrefix):
-		if d, ok := navDefByKey(strings.TrimPrefix(key, quickPagePrefix)); ok && d.show(b) {
+		if d, ok := navDefByKey(strings.TrimPrefix(key, quickPagePrefix)); ok && b.navShown(d) {
 			it := navItemFor(b, d)
 			return ribbonItem{Key: "q-" + key, Label: it.Label, Icon: it.Icon, Href: it.Href, Blank: it.External}, true
 		}
@@ -206,6 +206,16 @@ type QuickstartData struct {
 	Saved           bool
 	Error           string
 	Max             int
+}
+
+// optionBase: Grundlage der Auswahlliste. Die Firmenvorgabe gilt für alle, dort
+// zählt nicht, welche Bereiche die bearbeitende Person ausgeblendet hat.
+func (d *QuickstartData) optionBase() *BaseData {
+	b := d.BaseData
+	if d.Firm {
+		b.areaOff, b.navOff = nil, nil
+	}
+	return &b
 }
 
 func quickAreaLabel(b *BaseData, area string) string {
@@ -284,8 +294,12 @@ func (h *Handler) QuickstartPage(w http.ResponseWriter, r *http.Request) {
 		area = "start"
 	}
 	d := QuickstartData{BaseData: h.baseData(r, "quickstart", "Schnellstart anpassen", "Schnellstart anpassen"),
-		Area: area, CanFirm: h.hasPerm(r, permUIDefaults), Saved: q.Get("gespeichert") == "1", Error: q.Get("fehler"), Max: maxQuickItems}
+		CanFirm: h.hasPerm(r, permUIDefaults), Saved: q.Get("gespeichert") == "1", Error: q.Get("fehler"), Max: maxQuickItems}
 	d.Firm = q.Get("fuer") == "firma" && d.CanFirm
+	if d.areaOff[area] && !d.Firm { // ausgeblendeter Bereich: die eigene Auswahl gibt es dort nicht
+		area = areaAlways
+	}
+	d.Area = area
 	if u.IsSystemUser && !d.Firm {
 		http.Error(w, "am Terminal gilt die Vorgabe der Firma", http.StatusForbidden)
 		return
@@ -300,9 +314,12 @@ func (h *Handler) QuickstartPage(w http.ResponseWriter, r *http.Request) {
 		keys, d.Source = quickFor(area, own, firm)
 	}
 	for _, a := range navAreaDefs {
+		if d.areaOff[a.Key] && !d.Firm { // die Firmenvorgabe gilt für alle, dort jeder Bereich
+			continue
+		}
 		d.Areas = append(d.Areas, quickAreaTab{Key: a.Key, Label: quickAreaLabel(&d.BaseData, a.Key), Selected: a.Key == area})
 	}
-	d.Options = quickOptions(&d.BaseData, area, keys)
+	d.Options = quickOptions(d.optionBase(), area, keys)
 	h.render(w, "quickstart", d)
 }
 
@@ -523,6 +540,7 @@ func loadQuickstartTiles(h *Handler, ctx context.Context, uid string, w WidgetIn
 		// fehlen eher, als dass sie zu viel zeigen (alle navDef.show fragen positiv).
 		var only BaseData
 		only.Lang, only.navCan = ctxLang(ctx), can
+		h.setAreaVisibility(ctx, &only, can)
 		b = &only
 	}
 	var out []quickAction

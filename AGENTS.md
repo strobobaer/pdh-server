@@ -180,6 +180,10 @@ Betriebsmittel, Ressourcen und alles, was später dazukommt.
   (`h.isAreaAdmin`, Löschrouten in `gateRules`, `perm_gate.go`). Neue
   Bereiche bekommen ein eigenes `.admin`-Recht, neue Lösch-Aktionen prüfen es.
 - Rechte nur weitergeben, die man selbst hat (`mayGrant` / `mayGrantIn`).
+- **Bereiche der Seitenleiste** haben je ein Anzeigerecht `bereich.<bereich>`
+  (`area_rights.go`, „Start“ ausgenommen). Es blendet nur aus und sperrt nichts.
+  Ein neuer Bereich braucht sein Recht per Migration; eine Migration, die eine
+  anmeldbare Rolle anlegt, gibt ihr auch die `bereich.*`-Rechte.
 - Handbuch-Kapitel „Administration“ und das Änderungsprotokoll (`### Sicherheit`)
   mitpflegen.
 
