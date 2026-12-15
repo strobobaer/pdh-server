@@ -14,7 +14,7 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Neu
 
-- Gesamtinventur: Unter Inventur › Gesamtinventur fasst PDH die Inventuren aller Abteilungen zu einem Stichtag zusammen (ein Teil je Abteilung). Jeder Teil wird wie eine Inventur gezählt und abgegeben; ein anderer prüft eine Stichprobe blind nach (Wertgrenze und Anteil einstellbar). Beim Beenden wird ein Gesamtprotokoll mit Prüfsumme festgeschrieben, die Erinnerung an den nächsten Termin kommt einmal.
+- Gesamtinventur: Unter Inventur › Gesamtinventur fasst PDH die Inventuren aller Abteilungen zu einem Stichtag zusammen (ein Teil je Abteilung). Jeder Teil wird wie eine Inventur gezählt und abgegeben; ein anderer prüft eine Stichprobe blind nach (Wertgrenze und Anteil einstellbar). Beim Beenden wird ein Gesamtprotokoll mit Prüfsumme festgeschrieben, die Erinnerung an den nächsten Termin kommt einmal. Ein beendetes Gesamtprotokoll lässt sich nicht mehr ändern; Prüfer sehen die Zählung eines abgegebenen Teils erst nach dem Buchen, und Teile ohne Recht an ihren Lagerorten erscheinen im Gesamtprotokoll nur mit Kopfzeile.
 
 ### Sicherheit
 

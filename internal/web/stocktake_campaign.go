@@ -71,6 +71,7 @@ type CampaignPageData struct {
 	Rows           []inventory.ReviewRow
 	Candidates     []inventory.ReviewCandidate
 	Search         string
+	NewSince       int // Positionen, die seit der Ziehung dazukamen
 	Today          string
 	DefaultNext    string
 }
@@ -233,7 +234,7 @@ func (h *Handler) campaignPartViews(r *http.Request, c *inventory.Campaign, part
 		if p.SubmittedAt != nil {
 			v.Submitted = p.SubmittedAt.In(workLocation).Format(stocktakeTime)
 		}
-		if p.Drawn {
+		if p.Drawn && h.campaignPartVisible(r, p.ID) {
 			v.SampleText = tr(lang, "%d von %d Positionen geprüft", p.SampleDone, p.DrawN)
 		}
 		if open {
@@ -451,6 +452,7 @@ func (h *Handler) CampaignReviewPage(w http.ResponseWriter, r *http.Request) {
 		Message: q.Get("msg"), Error: q.Get("err"), Campaign: c, Rows: rows, Search: strings.TrimSpace(q.Get("suche"))}
 	pv := h.campaignPartViews(r, c, []*inventory.CampaignPart{p})
 	d.Part = &pv[0]
+	d.NewSince, _ = repo.NewSinceDraw(ctx, p.ID)
 	if d.Search != "" {
 		d.Candidates, _ = repo.ReviewCandidates(ctx, p.ID, d.Search)
 	}
@@ -526,6 +528,11 @@ func (h *Handler) CampaignPrintPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(h.requestLang(r), "Das Gesamtprotokoll konnte nicht geladen werden. Bitte erneut versuchen."), http.StatusInternalServerError)
 		return
 	}
+	for i := range rep.Parts {
+		if !h.campaignPartVisible(r, rep.Parts[i].PartID) {
+			hideReportPart(&rep.Parts[i])
+		}
+	}
 	d := CampaignPrintData{Lang: h.requestLang(r), C: c, R: rep, SHA: sha, Valid: valid, Printed: time.Now().In(workLocation).Format(stocktakeTime)}
 	h.renderPlain(w, "inventory_campaign_print", "campaign-print", d)
 }
@@ -539,6 +546,11 @@ func (h *Handler) StartCampaignReminders(ctx context.Context) {
 	go func() {
 		t := time.NewTicker(6 * time.Hour)
 		defer t.Stop()
+		if !h.maintSkip("gesamtinventur-erinnerung") { // gleich beim Start einmal, nicht erst nach 6 Stunden
+			run, cancel := context.WithTimeout(context.Background(), time.Minute)
+			h.campaignRemind(run)
+			cancel()
+		}
 		for {
 			select {
 			case <-ctx.Done():
@@ -572,8 +584,9 @@ func (h *Handler) campaignRemind(ctx context.Context) {
 		if c.NextDue != nil {
 			when = campaignDay(*c.NextDue)
 		}
-		h.systemNotify(ctx, h.usersWithPerm(ctx, permReview, ""),
-			fmt.Sprintf("Die nächste Gesamtinventur ist am %s fällig (letzte: %s). Lege sie unter Material › Inventur › Gesamtinventur an.", when, c.Number))
+		if h.campaignNotify(ctx, fmt.Sprintf("Die nächste Gesamtinventur ist am %s fällig (letzte: %s). Lege sie unter Material › Inventur › Gesamtinventur an.", when, c.Number)) == 0 { // niemand erreicht: später noch einmal versuchen
+			_ = repo.UnmarkCampaignReminded(ctx, c.ID)
+		}
 	}
 }
 
@@ -608,4 +621,72 @@ func blindStocktakeView(v *stocktakeView) {
 			x.Expected, x.Counted, x.Reserved, x.Diff, x.DiffClass, x.Meta, x.Value, x.History, x.NoPart = "", "", "", "", "", "", "", nil, false
 		}
 	}
+}
+
+// campaignPartVisible: darf die Person die Orte des Teils (und damit Positionen, Mengen und Preise) sehen? An jedem Ort
+// reicht Buchen, Einsehen der Lager-Nachweise oder Prüfen in dessen Abteilung.
+func (h *Handler) campaignPartVisible(r *http.Request, partID string) bool {
+	ids, err := h.inv.Campaigns().PartNodeIDs(r.Context(), partID)
+	if err != nil {
+		return false
+	}
+	depts, ok := h.recordDepartmentsBatch(r.Context(), "storage", ids)
+	if !ok {
+		return false
+	}
+	for _, id := range ids {
+		d := depts[strings.ToLower(id)]
+		if !h.hasPermIn(r, "inventory.book", d) && !h.hasPermIn(r, "inventory.audit", d) && !h.hasPermIn(r, permReview, d) {
+			return false
+		}
+	}
+	return true
+}
+
+// hideReportPart lässt von einem Teil nur Kopfzeile und Stand übrig.
+func hideReportPart(p *inventory.ReportPart) {
+	p.Hidden = true
+	p.Samples, p.Items, p.Uncounted, p.NewNodes = nil, nil, nil, nil
+	p.Positions, p.Diffs, p.DiffValue, p.StichtagValue, p.NoProof, p.OldDraws = 0, 0, 0, 0, 0, 0
+}
+
+// campaignNotify schickt die Nachricht an alle mit dem Recht „Gesamtinventur“ in allen Abteilungen (Administratoren
+// eingeschlossen) und liefert, wie viele sie erreicht hat.
+func (h *Handler) campaignNotify(ctx context.Context, body string) int {
+	cands := h.usersWithPerm(ctx, permReview, "")
+	roles := map[string]string{}
+	if rows, err := h.db.Query(ctx, `SELECT id::text, role FROM users WHERE id = ANY($1::uuid[])`, cands); err == nil {
+		for rows.Next() {
+			var id, role string
+			if rows.Scan(&id, &role) == nil {
+				roles[id] = role
+			}
+		}
+		rows.Close()
+	}
+	var to []string
+	for _, id := range cands {
+		if h.rbac != nil {
+			if all, _ := h.rbac.Scope(id, roles[id], permReview); !all && roles[id] != "admin" {
+				continue
+			}
+		}
+		to = append(to, id)
+	}
+	sent := 0
+	for _, uid := range uniqueStrings(to) {
+		conv, err := h.chatEnsureDirect(ctx, pdhSystemUserID, uid)
+		if err == nil {
+			err = h.chatPost(ctx, conv, pdhSystemUserID, body)
+		}
+		if err != nil {
+			componentLog("benachrichtigung").Error().Err(err).Str("user", uid).Msg("gesamtinventur: erinnerung nicht zugestellt")
+			continue
+		}
+		sent++
+	}
+	if sent > 0 {
+		h.mailSystemNotify(ctx, to, body)
+	}
+	return sent
 }

@@ -67,3 +67,16 @@ func TestCampaignTemplatesRender(t *testing.T) {
 		t.Error("Gesamtprotokoll: Kennzeichnung oder Prüfsumme fehlt")
 	}
 }
+
+// Ein Teil, dessen Orte die Person nicht sehen darf, zeigt im Gesamtprotokoll nur Kopfzeile und Stand.
+func TestCampaignHideReportPart(t *testing.T) {
+	p := &inventory.ReportPart{Dept: "A", Status: "booked", Positions: 5, Diffs: 2, DiffValue: 12.5, StichtagValue: 100,
+		Samples: []inventory.ReportSamp{{ItemID: "i1"}}, Uncounted: []string{"x"}, NewNodes: []string{"y"}, OldDraws: 3}
+	hideReportPart(p)
+	if !p.Hidden || p.Dept != "A" || p.Status != "booked" {
+		t.Errorf("Kopfzeile verloren: %+v", p)
+	}
+	if len(p.Samples) != 0 || len(p.Uncounted) != 0 || len(p.NewNodes) != 0 || p.Positions != 0 || p.DiffValue != 0 || p.StichtagValue != 0 || p.OldDraws != 0 {
+		t.Errorf("Positionen oder Werte sichtbar: %+v", p)
+	}
+}

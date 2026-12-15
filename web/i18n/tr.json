@@ -4213,5 +4213,11 @@
  "außerhalb des Zeitfensters": "zaman aralığı dışında",
  "stimmt": "uyuyor",
  "unvollständig": "eksik",
- "von Hand ergänzt": "elle eklendi"
+ "von Hand ergänzt": "elle eklendi",
+ "Abbrüche und Stornos": "İptaller ve ters kayıtlar",
+ "Aus früheren Ziehungen verworfen: %d Positionen": "Önceki çekilişlerden elenen: %d kalem",
+ "Der Teil ist abgegeben und wird geprüft.": "Bölüm teslim edildi ve kontrol ediliyor.",
+ "Orte, die nach dem Zuschnitt dazukamen und nicht gezählt wurden": "Kapsam belirlendikten sonra eklenen ve sayılmayan konumlar",
+ "Positionen, Mengen und Preise dieses Teils siehst du nicht – dir fehlt das Recht an seinen Lagerorten.": "Bu bölümün kalemlerini, miktarlarını ve fiyatlarını göremezsin – depo konumları için yetkin yok.",
+ "Seit der Ziehung gibt es %d weitere Positionen ab der Wertgrenze. Sie stehen nicht in der Stichprobe – ergänze sie bei Bedarf von Hand.": "Çekilişten bu yana değer sınırının üzerinde %d kalem daha var. Örneklemde yoklar – gerekirse elle ekle."
 }

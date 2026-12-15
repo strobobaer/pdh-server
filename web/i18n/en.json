@@ -4213,5 +4213,11 @@
  "außerhalb des Zeitfensters": "outside the time window",
  "stimmt": "matches",
  "unvollständig": "incomplete",
- "von Hand ergänzt": "added by hand"
+ "von Hand ergänzt": "added by hand",
+ "Abbrüche und Stornos": "Cancellations and reversals",
+ "Aus früheren Ziehungen verworfen: %d Positionen": "Discarded from earlier draws: %d items",
+ "Der Teil ist abgegeben und wird geprüft.": "The part has been submitted and is being reviewed.",
+ "Orte, die nach dem Zuschnitt dazukamen und nicht gezählt wurden": "Locations added after the scope was set and not counted",
+ "Positionen, Mengen und Preise dieses Teils siehst du nicht – dir fehlt das Recht an seinen Lagerorten.": "You cannot see the items, quantities and prices of this part – you lack the right for its storage locations.",
+ "Seit der Ziehung gibt es %d weitere Positionen ab der Wertgrenze. Sie stehen nicht in der Stichprobe – ergänze sie bei Bedarf von Hand.": "Since the draw there are %d more items above the value limit. They are not in the sample – add them by hand if needed."
 }

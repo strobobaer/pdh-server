@@ -82,6 +82,7 @@
 
   {{else}}
   <p class="mb-hint"><a href="/inventory/campaigns/{{.Campaign.ID}}">{{t "Zurück zur Gesamtinventur"}}</a> · {{.Part.DeptShown}}</p>
+  {{if .NewSince}}<p class="rec-msg err" role="alert">{{t "Seit der Ziehung gibt es %d weitere Positionen ab der Wertgrenze. Sie stehen nicht in der Stichprobe – ergänze sie bei Bedarf von Hand." .NewSince}}</p>{{end}}
   <p class="mb-hint">{{t "Zähle die Positionen selbst und trage nur deine Menge ein. Soll und die Menge der Abteilung siehst du hier nicht."}}</p>
   <div class="lb-scroll"><table class="lb-table">
     <thead><tr><th>{{t "Teil"}}</th><th>{{t "Lagerort"}}</th><th>{{t "Deine Menge"}}</th></tr></thead>

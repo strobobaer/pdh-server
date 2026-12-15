@@ -19,7 +19,11 @@ table{border-collapse:collapse;width:100%;margin:6px 0} th,td{border:1px solid;p
 <h2>{{.Dept}} – {{.Status}}</h2>
 {{if .SkipReason}}<p>{{t "Ausgelassen"}}: {{.SkipReason}}</p>{{end}}
 {{if .StartReason}}<p>{{t "Start außerhalb des Zeitfensters"}}: {{.StartReason}}</p>{{end}}
-{{if .Session}}<p>{{t "Inventur"}} {{.Session}} · {{t "%d Positionen" .Positions}} · {{t "%d Differenzen" .Diffs}} · {{t "Wert der Differenzen"}} {{printf "%.2f" .DiffValue}} € · {{t "Wert zum Stichtag"}} {{printf "%.2f" .StichtagValue}} €{{if .NoProof}} · {{t "%d Positionen ohne Buchungsnachweis" .NoProof}}{{end}}</p>{{end}}
+{{if and .Session (not .Hidden)}}<p>{{t "Inventur"}} {{.Session}} · {{t "%d Positionen" .Positions}} · {{t "%d Differenzen" .Diffs}} · {{t "Wert der Differenzen"}} {{printf "%.2f" .DiffValue}} € · {{t "Wert zum Stichtag"}} {{printf "%.2f" .StichtagValue}} €{{if .NoProof}} · {{t "%d Positionen ohne Buchungsnachweis" .NoProof}}{{end}}</p>{{end}}
+{{if .Hidden}}<p>{{t "Positionen, Mengen und Preise dieses Teils siehst du nicht – dir fehlt das Recht an seinen Lagerorten."}}</p>{{end}}
+{{with .Aborted}}<p class="flag">{{t "Abbrüche und Stornos"}}:</p><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{if .OldDraws}}<p>{{t "Aus früheren Ziehungen verworfen: %d Positionen" .OldDraws}}</p>{{end}}
+{{with .NewNodes}}<p class="flag">{{t "Orte, die nach dem Zuschnitt dazukamen und nicht gezählt wurden"}}: {{range $i, $n := .}}{{if $i}}, {{end}}{{$n}}{{end}}</p>{{end}}
 {{if .Samples}}<table><thead><tr><th>{{t "Teil"}}</th><th>{{t "Lagerort"}}</th><th class="num">{{t "Gezählt"}}</th><th class="num">{{t "Prüfmenge"}}</th><th>{{t "Abweichung"}}</th></tr></thead><tbody>
 {{range .Samples}}<tr><td>{{.Part}}{{if .Manual}} ({{t "von Hand"}}){{end}}</td><td>{{.Node}}</td><td class="num">{{.Counted}}</td><td class="num">{{if .Review}}{{.Review}}{{else}}–{{end}}</td><td>{{if .Differs}}{{t "ja"}}{{else}}–{{end}}</td></tr>{{end}}
 </tbody></table>{{end}}

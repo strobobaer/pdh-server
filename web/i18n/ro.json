@@ -4213,5 +4213,11 @@
  "außerhalb des Zeitfensters": "în afara intervalului de timp",
  "stimmt": "se potrivește",
  "unvollständig": "incomplet",
- "von Hand ergänzt": "adăugat manual"
+ "von Hand ergänzt": "adăugat manual",
+ "Abbrüche und Stornos": "Anulări și stornări",
+ "Aus früheren Ziehungen verworfen: %d Positionen": "Eliminate din extrageri anterioare: %d poziții",
+ "Der Teil ist abgegeben und wird geprüft.": "Partea a fost predată și este în curs de verificare.",
+ "Orte, die nach dem Zuschnitt dazukamen und nicht gezählt wurden": "Locații adăugate după stabilirea domeniului și care nu au fost numărate",
+ "Positionen, Mengen und Preise dieses Teils siehst du nicht – dir fehlt das Recht an seinen Lagerorten.": "Nu vezi pozițiile, cantitățile și prețurile acestei părți – îți lipsește dreptul pentru locațiile ei de depozit.",
+ "Seit der Ziehung gibt es %d weitere Positionen ab der Wertgrenze. Sie stehen nicht in der Stichprobe – ergänze sie bei Bedarf von Hand.": "De la extragere există încă %d poziții peste limita de valoare. Nu sunt în eșantion – adaugă-le manual la nevoie."
 }

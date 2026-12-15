@@ -4213,5 +4213,11 @@
  "außerhalb des Zeitfensters": "надвор од временскиот прозорец",
  "stimmt": "се совпаѓа",
  "unvollständig": "незавршено",
- "von Hand ergänzt": "додадено рачно"
+ "von Hand ergänzt": "додадено рачно",
+ "Abbrüche und Stornos": "Откажувања и сторна",
+ "Aus früheren Ziehungen verworfen: %d Positionen": "Отфрлени од претходни извлекувања: %d позиции",
+ "Der Teil ist abgegeben und wird geprüft.": "Делот е предаден и се проверува.",
+ "Orte, die nach dem Zuschnitt dazukamen und nicht gezählt wurden": "Локации додадени по определувањето на опсегот и кои не се броени",
+ "Positionen, Mengen und Preise dieses Teils siehst du nicht – dir fehlt das Recht an seinen Lagerorten.": "Не ги гледате позициите, количините и цените на овој дел – ви недостасува правото за неговите магацински локации.",
+ "Seit der Ziehung gibt es %d weitere Positionen ab der Wertgrenze. Sie stehen nicht in der Stichprobe – ergänze sie bei Bedarf von Hand.": "Од извлекувањето има уште %d позиции над границата на вредност. Не се во примерокот – додајте ги рачно по потреба."
 }

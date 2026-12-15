@@ -84,7 +84,7 @@ func lockSubmittedSample(ctx context.Context, tx pgx.Tx, sampleID string) (partI
 }
 
 // ErrOwnCount: wer eine Position selbst gezählt hat, prüft sie nicht.
-var ErrOwnCount error = &StocktakeError{http.StatusForbidden, "Diese Position haben Sie selbst gezählt – sie prüft eine andere Person."}
+var ErrOwnCount error = &StocktakeError{http.StatusForbidden, "Diese Position hast du selbst gezählt – sie prüft eine andere Person."}
 
 // SaveReview speichert die vom Prüfer gezählte Menge einer Position der Stichprobe. Sie gilt beim
 // Buchen statt der Menge der Abteilung; beide stehen im Protokoll.
@@ -395,4 +395,17 @@ func (r *Repository) BlindPartOf(ctx context.Context, sessionID, userID string) 
 		}
 	}
 	return r.GetCampaignPart(ctx, partID)
+}
+
+// NewSinceDraw: wie viele Positionen ab der damaligen Wertgrenze es jetzt mehr gibt als bei der Ziehung
+// (Positionen, die nach einem Zurückgeben dazukamen). Sie stehen nicht in der Stichprobe.
+func (r *Repository) NewSinceDraw(ctx context.Context, partID string) (int, error) {
+	var n int
+	err := r.db.QueryRow(ctx, `SELECT GREATEST(0, count(*) - COALESCE(max(p.draw_base), 0))::int
+		FROM inventory_campaign_parts p JOIN inventory_sessions s ON s.campaign_part_id = p.id AND s.status::text = 'open'
+		JOIN inventory_session_items i ON i.session_id = s.id AND i.part_id IS NOT NULL
+		JOIN spare_parts sp ON sp.id = i.part_id
+		WHERE p.id = $1::uuid AND p.drawn_at IS NOT NULL
+		  AND GREATEST(i.expected_qty, COALESCE(i.counted_qty, 0)) * COALESCE(NULLIF(sp.price, 0), 0) >= COALESCE(p.draw_threshold, 0)`, partID).Scan(&n)
+	return n, err
 }
