@@ -470,7 +470,7 @@ func drawLabelPDF(p *fpdf.Fpdf, it labelItem, x, y float64, size labelSize, show
 	p.CellFormat(tw, fs(3.6, 4.4), pdfText(p, fitPDF(p, loc, tw)), "B", 1, "L", false, 0, "")
 	nameGap := 0.6
 	if it.HasPath() {
-		drawPathPDF(p, it.pathText(), tx, p.GetY()+0.2, tw)
+		drawPathPDF(p, it.pathText(), tx, p.GetY()+0.2, tw, 3)
 		nameGap = 0.2
 	}
 	p.SetFont("Helvetica", "B", fs(7, 8.5))
@@ -492,7 +492,7 @@ func drawLabelPDF(p *fpdf.Fpdf, it labelItem, x, y float64, size labelSize, show
 
 // drawPathPDF setzt den ganzen Lagerpfad: erst kleiner, dann in zwei Zeilen.
 // Danach steht p.GetY() unter der letzten Zeile.
-func drawPathPDF(p *fpdf.Fpdf, t string, x, y, w float64) {
+func drawPathPDF(p *fpdf.Fpdf, t string, x, y, w float64, maxLines int) {
 	avail := w - 2*p.GetCellMargin()
 	fits := func(s string) bool { return p.GetStringWidth(pdfText(p, s)) <= avail }
 	size := 5.5
@@ -511,6 +511,7 @@ func drawPathPDF(p *fpdf.Fpdf, t string, x, y, w float64) {
 			}
 		}
 	}
+	lines = capLines(lines, maxLines, fits)
 	lh := size * 0.3528 * 1.1 // pt → mm, Zeilenabstand
 	for _, ln := range lines {
 		p.SetXY(x, y)
