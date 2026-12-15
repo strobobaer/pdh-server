@@ -86,14 +86,13 @@ func purgeGuardDepth(ctx context.Context, tx pgx.Tx, profileID string, it PurgeI
 		}
 		res.Edited = append(res.Edited, reason)
 	}
+	// Alle Prüfungen „von Hand bearbeitet“ gehen in einer Fahrt zur Datenbank (Stapel); die Reihenfolge
+	// der Gründe bleibt die der Aufrufe.
+	var qBatch pgx.Batch
+	var qReasons []string
 	check := func(reason, sql string, args ...any) error {
-		ok, err := guardExists(ctx, tx, sql, args...)
-		if err != nil {
-			return fmt.Errorf("schutzprüfung %s: %w", reason, err)
-		}
-		if ok {
-			add(reason)
-		}
+		qBatch.Queue(`SELECT EXISTS (`+sql+`)`, args...)
+		qReasons = append(qReasons, reason)
 		return nil
 	}
 
@@ -141,6 +140,20 @@ func purgeGuardDepth(ctx context.Context, tx pgx.Tx, profileID string, it PurgeI
 			return res, err
 		}
 	}
+	br := tx.SendBatch(ctx, &qBatch)
+	for _, reason := range qReasons {
+		var ok bool
+		if err := br.QueryRow().Scan(&ok); err != nil {
+			_ = br.Close()
+			return res, fmt.Errorf("schutzprüfung %s: %w", reason, err)
+		}
+		if ok {
+			add(reason)
+		}
+	}
+	if err := br.Close(); err != nil {
+		return res, fmt.Errorf("schutzprüfung: %w", err)
+	}
 	// 5. Verknüpftes Ticket bzw. Störung, Rüstzeit oder Stillstand, die nicht selbst im Auftrag stehen.
 	linked, err := linkedRecords(ctx, tx, it)
 	if err != nil {
@@ -175,42 +188,47 @@ type linkedRecord struct{ id, label string }
 // linkedRecords: Ticket und Störung, die miteinander verknüpft sind, Rüstzeiten und Stillstände an einer Störung,
 // die nicht abgeleitet sind.
 func linkedRecords(ctx context.Context, tx pgx.Tx, it PurgeItem) ([]linkedRecord, error) {
-	var out []linkedRecord
-	collect := func(sql, label string) error {
-		rows, err := tx.Query(ctx, sql, it.ID)
-		if err != nil {
-			return fmt.Errorf("schutzprüfung verknüpfte vorgänge: %w", err)
+	type q struct{ sql, label string }
+	var qs []q
+	switch it.Kind {
+	case RefTicket:
+		qs = []q{
+			{`SELECT linked_fault_id::text FROM tickets WHERE id = $1::uuid AND linked_fault_id IS NOT NULL`, "einer Störung"},
+			{`SELECT id::text FROM faults WHERE linked_ticket_id = $1::uuid`, "einer Störung"},
 		}
-		defer rows.Close()
+	case RefFault:
+		qs = []q{
+			{`SELECT linked_ticket_id::text FROM faults WHERE id = $1::uuid AND linked_ticket_id IS NOT NULL`, "einem Ticket"},
+			{`SELECT id::text FROM tickets WHERE linked_fault_id = $1::uuid`, "einem Ticket"},
+			{`SELECT id::text FROM setup_times WHERE fault_id = $1::uuid`, "einer Rüstzeit"},
+			// Stillstände der Störung, die nicht aus dem Abgleich stammen (Terminal, von Hand).
+			{`SELECT id::text FROM downtimes WHERE fault_id = $1::uuid AND COALESCE(origin, '') <> 'sync'`, "einem Stillstand"},
+		}
+	default:
+		return nil, nil
+	}
+	var batch pgx.Batch
+	for _, x := range qs {
+		batch.Queue(x.sql, it.ID)
+	}
+	br := tx.SendBatch(ctx, &batch)
+	defer br.Close()
+	var out []linkedRecord
+	for _, x := range qs {
+		rows, err := br.Query()
+		if err != nil {
+			return nil, fmt.Errorf("schutzprüfung verknüpfte vorgänge: %w", err)
+		}
 		for rows.Next() {
 			var id string
 			if err := rows.Scan(&id); err != nil {
-				return err
+				rows.Close()
+				return nil, err
 			}
-			out = append(out, linkedRecord{id: id, label: label})
+			out = append(out, linkedRecord{id: id, label: x.label})
 		}
-		return rows.Err()
-	}
-	switch it.Kind {
-	case RefTicket:
-		if err := collect(`SELECT linked_fault_id::text FROM tickets WHERE id = $1::uuid AND linked_fault_id IS NOT NULL`, "einer Störung"); err != nil {
-			return nil, err
-		}
-		if err := collect(`SELECT id::text FROM faults WHERE linked_ticket_id = $1::uuid`, "einer Störung"); err != nil {
-			return nil, err
-		}
-	case RefFault:
-		if err := collect(`SELECT linked_ticket_id::text FROM faults WHERE id = $1::uuid AND linked_ticket_id IS NOT NULL`, "einem Ticket"); err != nil {
-			return nil, err
-		}
-		if err := collect(`SELECT id::text FROM tickets WHERE linked_fault_id = $1::uuid`, "einem Ticket"); err != nil {
-			return nil, err
-		}
-		if err := collect(`SELECT id::text FROM setup_times WHERE fault_id = $1::uuid`, "einer Rüstzeit"); err != nil {
-			return nil, err
-		}
-		// Stillstände der Störung, die nicht aus dem Abgleich stammen (Terminal, von Hand).
-		if err := collect(`SELECT id::text FROM downtimes WHERE fault_id = $1::uuid AND COALESCE(origin, '') <> 'sync'`, "einem Stillstand"); err != nil {
+		rows.Close()
+		if err := rows.Err(); err != nil {
 			return nil, err
 		}
 	}

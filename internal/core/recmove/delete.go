@@ -84,7 +84,9 @@ func DeleteRecord(ctx context.Context, tx pgx.Tx, kind, id string) (Deleted, err
 	if err := rows.Err(); err != nil {
 		return res, err
 	}
-	// 3. Zeilen der polymorphen Bezüge.
+	// 3. und 4. Zeilen der polymorphen Bezüge und Weiterleitungen – eine Fahrt zur Datenbank für alle.
+	batch := &pgx.Batch{}
+	var names []string
 	for _, p := range polyRefs {
 		if p.OnDelete != DelRows {
 			continue
@@ -92,24 +94,27 @@ func DeleteRecord(ctx context.Context, tx pgx.Tx, kind, id string) (Deleted, err
 		if (p.Table == "record_field_sets" || p.Table == "record_field_values") && fieldModule(kind) == "" {
 			continue
 		}
-		tag, err := tx.Exec(ctx, fmt.Sprintf(`DELETE FROM %s WHERE %s::text = $1 AND %s = $2::uuid`, p.Table, p.TypeCol, p.IDCol), polyType(p, kind), id)
+		batch.Queue(fmt.Sprintf(`DELETE FROM %s WHERE %s::text = $1 AND %s = $2::uuid`, p.Table, p.TypeCol, p.IDCol), polyType(p, kind), id)
+		names = append(names, p.Table)
+	}
+	batch.Queue(`DELETE FROM record_moved WHERE old_id = $1::uuid OR new_id = $1::uuid`, id)
+	names = append(names, "record_moved")
+	br := tx.SendBatch(ctx, batch)
+	for _, name := range names {
+		tag, err := br.Exec()
 		if err != nil {
-			return res, fmt.Errorf("löschen: %s: %w", p.Table, err)
+			_ = br.Close()
+			return res, fmt.Errorf("löschen: %s: %w", name, err)
 		}
 		if n := int(tag.RowsAffected()); n > 0 {
-			res.Rows[p.Table] += n
+			res.Rows[name] += n
 		}
 	}
-	// 4. Weiterleitungen nach dem Umwandeln.
-	tag, err := tx.Exec(ctx, `DELETE FROM record_moved WHERE old_id = $1::uuid OR new_id = $1::uuid`, id)
-	if err != nil {
-		return res, fmt.Errorf("löschen: record_moved: %w", err)
-	}
-	if n := int(tag.RowsAffected()); n > 0 {
-		res.Rows["record_moved"] += n
+	if err := br.Close(); err != nil {
+		return res, fmt.Errorf("löschen: %w", err)
 	}
 	// 5. Der Vorgang selbst.
-	tag, err = tx.Exec(ctx, fmt.Sprintf(`DELETE FROM %s WHERE id = $1::uuid`, table), id)
+	tag, err := tx.Exec(ctx, fmt.Sprintf(`DELETE FROM %s WHERE id = $1::uuid`, table), id)
 	if err != nil {
 		return res, fmt.Errorf("löschen: %s: %w", table, err)
 	}
@@ -123,34 +128,43 @@ func DeleteRecord(ctx context.Context, tx pgx.Tx, kind, id string) (Deleted, err
 func Blockers(ctx context.Context, q interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }, kind, id string) error {
-	count := func(sql string, args ...any) (int, error) {
-		var n int
-		err := q.QueryRow(ctx, sql, args...).Scan(&n)
-		return n, err
-	}
-	// 1. Bezüge, die das Löschen verbieten.
+	// Alle Zählungen in einer Abfrage (eine Fahrt zur Datenbank); die Reihenfolge entscheidet,
+	// welcher Grund zuerst genannt wird.
+	var parts, behaviours []string
 	for _, f := range fkRefs {
 		if (f.OnDelete != DelNever && f.OnDelete != DelBlock) || !fkApplies(kind, f.Column) {
 			continue
 		}
-		n, err := count(fmt.Sprintf(`SELECT count(*) FROM %s WHERE %s = $1::uuid`, f.Table, f.Column), id)
-		if err != nil {
-			return fmt.Errorf("löschen: %s.%s: %w", f.Table, f.Column, err)
-		}
-		if n > 0 {
-			return refuse(f.OnDelete)
-		}
+		parts = append(parts, fmt.Sprintf(`(SELECT count(*) FROM %s WHERE %s = $3::uuid)`, f.Table, f.Column))
+		behaviours = append(behaviours, f.OnDelete)
 	}
 	for _, p := range polyRefs {
 		if p.OnDelete != DelNever && p.OnDelete != DelBlock {
 			continue
 		}
-		n, err := count(fmt.Sprintf(`SELECT count(*) FROM %s WHERE %s::text = $1 AND %s = $2::uuid`, p.Table, p.TypeCol, p.IDCol), polyType(p, kind), id)
-		if err != nil {
-			return fmt.Errorf("löschen: %s: %w", p.Table, err)
+		typeParam := "$1"
+		if p.SyncKind {
+			typeParam = "$2"
 		}
+		parts = append(parts, fmt.Sprintf(`(SELECT count(*) FROM %s WHERE %s::text = %s::text AND %s = $3::uuid)`, p.Table, p.TypeCol, typeParam, p.IDCol))
+		behaviours = append(behaviours, p.OnDelete)
+	}
+	if len(parts) == 0 {
+		return nil
+	}
+	counts := make([]int, len(parts))
+	dest := make([]any, len(parts)+1)
+	for i := range counts {
+		dest[i] = &counts[i]
+	}
+	var echo string // $2 immer verwenden, auch wenn keine Zeile ihn braucht (sonst ist sein Typ unbestimmt)
+	dest[len(parts)] = &echo
+	if err := q.QueryRow(ctx, `SELECT `+strings.Join(parts, ", ")+`, $2::text`, histRef(kind), kind, id).Scan(dest...); err != nil {
+		return fmt.Errorf("löschen: prüfen: %w", err)
+	}
+	for i, n := range counts {
 		if n > 0 {
-			return refuse(p.OnDelete)
+			return refuse(behaviours[i])
 		}
 	}
 	return nil
