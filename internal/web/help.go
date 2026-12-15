@@ -42,12 +42,13 @@ type HelpPageData struct {
 	SampleQR       template.HTML     // QR-Code fuer das Muster-Etikett
 	SampleURL      string
 	CalcFunctions  []formula.FuncInfo // Funktionen der Formeln (berechnete Werte) – direkt aus dem Rechenkern
+	SaverMinutes   int                // Wartezeit des Bildschirmschoners für den Leser in Minuten, 0 = bei ihm aus
 }
 
 // helpChapterIDs muss mit den section-IDs in help.gohtml uebereinstimmen
 // (TestHelpChaptersMatch).
-var helpChapterIDs = []string{"start", "records", "categories", "dashboard", "faults", "tickets", "tasks", "kvp", "ruestzeiten", "maintenance",
-	"infrastructure", "firma", "kiosk", "terminal", "infobildschirm", "watch", "qrcodes", "inventory", "storage", "printers", "purchasing", "partners", "chat", "time", "planner", "calendar", "ms", "costcenters", "users", "templates", "trainings", "fieldsets", "cleanup", "backup", "drives", "netzwerk", "server", "versions", "admin", "statistics", "connections", "mqttbroker", "tiabaustein", "esppdh", "energiedaten", "abgleich", "vpn", "datennetz", "ausfallschutz", "spiegelbetrieb", "pdh-app", "faq"}
+var helpChapterIDs = []string{"start", "records", "categories", "dashboard", "faults", "tickets", "tasks", "kvp", "ruestzeiten", "maintenance", "protokolle",
+	"infrastructure", "firma", "kiosk", "terminal", "infobildschirm", "watch", "qrcodes", "bm", "inventory", "storage", "inventur-verfahren", "printers", "purchasing", "partners", "chat", "time", "planner", "calendar", "ms", "rechtsquellen", "costcenters", "users", "templates", "trainings", "fieldsets", "cleanup", "backup", "drives", "netzwerk", "tailnet", "server", "versions", "admin", "statistics", "connections", "mqttbroker", "tiabaustein", "esppdh", "messmittel", "labor", "energiedaten", "abgleich", "vpn", "datennetz", "ausfallschutz", "spiegelbetrieb", "pdh-app", "faq"}
 
 // helpChapterRef liefert eine feste UUID je Kapitel (Anhaenge brauchen eine UUID als ref_id).
 func helpChapterRef(id string) string {
@@ -68,6 +69,9 @@ func (h *Handler) helpData(r *http.Request) HelpPageData {
 		FieldTypes:     fieldTypeOrder,
 		TypeLabels:     fieldTypeLabels,
 		CalcFunctions:  formula.Functions(),
+	}
+	if d.Saver.On && d.Saver.Idle > 0 {
+		d.SaverMinutes = (d.Saver.Idle + 59) / 60
 	}
 	d.Shots = map[string]string{}
 	for _, id := range helpChapterIDs {

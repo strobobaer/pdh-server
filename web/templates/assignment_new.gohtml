@@ -14,11 +14,11 @@
 <div class="card" style="max-width:720px">
   <div class="card-title">Art des Vorgangs</div>
   <div id="assign-type-tabs" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px">
-    <button type="button" class="btn btn-primary" data-assign-type="ticket" onclick="setAssignType('ticket')"><i class="ti ti-ticket"></i> Ticket</button>
-    {{if .CanCreateRestricted}}<button type="button" class="btn" data-assign-type="task" onclick="setAssignType('task')"><i class="ti ti-list-check"></i> Aufgabe</button>
-    <button type="button" class="btn" data-assign-type="maintenance" onclick="setAssignType('maintenance')"><i class="ti ti-tool"></i> Wartung</button>{{end}}
-    <button type="button" class="btn" data-assign-type="fault" onclick="setAssignType('fault')"><i class="ti ti-alert-triangle"></i> Störung</button>
-    {{if .CanCreateSetup}}<a class="btn" href="/setup/new{{if .PresetInfraID}}?infra={{.PresetInfraID}}{{end}}" title="Rüstzeit starten oder nachtragen"><i class="ti ti-arrows-exchange-2"></i> Rüstzeit</a>{{end}}
+    <button type="button" class="btn btn-primary" data-assign-type="ticket" onclick="setAssignType('ticket')"><i class="ti {{kindIcon "ticket"}}"></i> Ticket</button>
+    {{if .CanCreateRestricted}}<button type="button" class="btn" data-assign-type="task" onclick="setAssignType('task')"><i class="ti {{kindIcon "task"}}"></i> Aufgabe</button>
+    <button type="button" class="btn" data-assign-type="maintenance" onclick="setAssignType('maintenance')"><i class="ti {{kindIcon "maintenance_task"}}"></i> Wartung</button>{{end}}
+    <button type="button" class="btn" data-assign-type="fault" onclick="setAssignType('fault')"><i class="ti {{kindIcon "fault"}}"></i> Störung</button>
+    {{if .CanCreateSetup}}<a class="btn" href="/setup/new{{if .PresetInfraID}}?infra={{.PresetInfraID}}{{end}}" title="Rüstzeit starten oder nachtragen"><i class="ti {{kindIcon "setup"}}"></i> Rüstzeit</a>{{end}}
   </div>
 
   <form id="assign-form" onsubmit="return submitAssignment(event)">
@@ -36,13 +36,14 @@
           <option value="critical">Critical</option>
         </select>
       </div>
-      <div class="form-group">
+      <div data-team-scope class="form-group">
         <label class="form-label">Zugewiesen an</label>
-        <select id="assign-assigned-to" class="form-input">
+        <select id="assign-assigned-to" class="form-input" data-team-select>
           <option value="">Nicht zugewiesen</option>
-          <optgroup label="Personen">{{range .Users}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</optgroup>
+          <optgroup label="Personen">{{range .Users}}<option value="{{.ID}}"{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}</optgroup>
           {{if .Groups}}<optgroup label="Gruppen">{{range .Groups}}<option value="g:{{.ID}}">{{.Name}}{{if .DepartmentName}} ({{.DepartmentName}}){{end}} · {{len .MemberNames}} Mitglieder</option>{{end}}</optgroup>{{end}}
         </select>
+        {{template "team-all"}}
       </div>
       <div class="form-group">
         <label class="form-label">Fällig am <span id="assign-duedate-hint" style="color:var(--muted);font-weight:400"></span></label>

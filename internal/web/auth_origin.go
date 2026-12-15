@@ -102,7 +102,7 @@ func parseOriginAddr(s string) (netip.Addr, bool) {
 // originAddr bestimmt Absenderadresse und Weg einer Anfrage, ohne Datenbank.
 // CF-Connecting-IP ist nur ein Merkmal für Cloudflare, nie die Quelle der
 // Adresse; sie kommt aus dem rechtesten Nicht-Loopback-Eintrag von
-// X-Forwarded-For.
+// X-Forwarded-For; ist ein Eintrag weiter rechts unlesbar, ist der Absender unbekannt.
 func originAddr(r *http.Request) (netip.Addr, originVia) {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
@@ -130,7 +130,11 @@ func originAddr(r *http.Request) (netip.Addr, originVia) {
 		entries = append(entries, strings.Split(v, ",")...)
 	}
 	for i := len(entries) - 1; i >= 0; i-- {
-		if a, ok := parseOriginAddr(entries[i]); ok && !a.IsLoopback() && !a.IsUnspecified() {
+		a, ok := parseOriginAddr(entries[i])
+		if !ok {
+			break // rechtester Eintrag unlesbar: nie weiter nach links (dort steht Gefälschtes)
+		}
+		if !a.IsLoopback() && !a.IsUnspecified() {
 			addr = a
 			break
 		}

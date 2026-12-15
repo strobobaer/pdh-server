@@ -74,7 +74,7 @@ func loadMyCalendar(h *Handler, ctx context.Context, uid string, _ WidgetInstanc
 				continue
 			}
 			k := calKindByKey("absence")
-			it := calWidgetItem{Icon: k.Icon, Color: k.Color, Title: tr(lang, absenceTypeLabels[typ]), URL: "/planner?tab=absences", Pending: st == "pending", sort: -1}
+			it := calWidgetItem{Icon: k.Icon(), Color: k.Color, Title: tr(lang, absenceTypeLabels[typ]), URL: "/planner?tab=absences", Pending: st == "pending", sort: -1}
 			if typ == "sick" {
 				it.Color = "#EF4444"
 			}
@@ -88,21 +88,24 @@ func loadMyCalendar(h *Handler, ctx context.Context, uid string, _ WidgetInstanc
 		rs.Close()
 	}
 	// fällige Vorgänge, die mir zugewiesen sind (Aufgaben: alle Beteiligten)
-	type src struct{ kind, perm, table, open, url, mine string }
+	// Sichtregel wie in allen Listen (Abteilung und Anlagen im Bau, dept_scope.go)
+	scope := h.scopeForUserID(ctx, uid)
+	type src struct{ kind, ref, perm, table, open, url, mine string }
 	srcs := []src{
-		{"fault", "faults.view", "faults", "t.status::text IN ('detected', 'analyzing', 'in_progress', 'pending')", "/faults/", "t.assigned_to = $1::uuid"},
-		{"ticket", "tickets.view", "tickets", "t.status::text IN ('open', 'in_progress', 'pending')", "/tickets/", "t.assigned_to = $1::uuid"},
-		{"maintenance", "maintenance.view", "maintenance_tasks", "t.status::text IN ('open', 'in_progress', 'pending')", "/maintenance/tasks/", "t.assigned_to = $1::uuid"},
-		{"task", "", "tasks", "t.status IN ('open', 'in_progress', 'pending')", "/tasks/",
+		{"fault", "fault", "faults.view", "faults", "t.status::text IN ('detected', 'analyzing', 'in_progress', 'pending')", "/faults/", "t.assigned_to = $1::uuid"},
+		{"ticket", "ticket", "tickets.view", "tickets", "t.status::text IN ('open', 'in_progress', 'pending')", "/tickets/", "t.assigned_to = $1::uuid"},
+		{"maintenance", "maintenance_task", "maintenance.view", "maintenance_tasks", "t.status::text IN ('open', 'in_progress', 'pending')", "/maintenance/tasks/", "t.assigned_to = $1::uuid"},
+		{"task", "task", "", "tasks", "t.status IN ('open', 'in_progress', 'pending')", "/tasks/",
 			"(EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.task_id = t.id AND ta.user_id = $1::uuid) OR t.responsible_to = $1::uuid)"},
 	}
 	for _, s := range srcs {
 		if s.perm != "" && !can(s.perm) {
 			continue
 		}
+		sc, sa := sightSQL(scope, s.ref, "t", 2)
 		rs, err := h.db.Query(ctx, `SELECT t.id::text, t.title, t.due_date FROM `+s.table+` t
-			WHERE `+s.open+` AND t.archived_at IS NULL AND t.due_date IS NOT NULL AND t.due_date::date <= $2 AND `+s.mine+`
-			ORDER BY t.due_date LIMIT 50`, uid, to)
+			WHERE `+s.open+` AND t.archived_at IS NULL AND t.due_date IS NOT NULL AND t.due_date::date <= $2 AND `+s.mine+sc+`
+			ORDER BY t.due_date LIMIT 50`, append([]any{uid, to}, sa...)...)
 		if err != nil {
 			componentLog("dashboard").Warn().Err(err).Str("art", s.kind).Msg("kalender-widget")
 			continue
@@ -115,7 +118,7 @@ func loadMyCalendar(h *Handler, ctx context.Context, uid string, _ WidgetInstanc
 				continue
 			}
 			due = due.Local()
-			it := calWidgetItem{Icon: k.Icon, Color: k.Color, Title: title, Tip: tr(lang, k.Label), URL: s.url + id, sort: 2}
+			it := calWidgetItem{Icon: k.Icon(), Color: k.Color, Title: title, Tip: tr(lang, k.Label), URL: s.url + id, sort: 2}
 			if due.Before(today) {
 				it.Title, it.Tip, it.sort = "⚠ "+title, tr(lang, "überfällig seit")+" "+due.Format("02.01."), 1
 			}
@@ -125,17 +128,18 @@ func loadMyCalendar(h *Handler, ctx context.Context, uid string, _ WidgetInstanc
 	}
 	// geplante Wartungstermine (Jahresplan, noch kein Auftrag), mir zugewiesen
 	if can("maintenance.view") {
+		sc, sa := sightSQL(scope, "maintenance_plan", "mp", 3)
 		if rs, err := h.db.Query(ctx, `SELECT v.plan_id::text, mp.name, v.day FROM maintenance_visits v
 			JOIN maintenance_plans mp ON mp.id = v.plan_id
-			WHERE mp.active AND v.state = 'planned' AND v.assigned_to = $1::uuid AND v.day BETWEEN $2::date AND $3::date
-			ORDER BY v.day LIMIT 50`, uid, today.Format(dayISO), to.Format(dayISO)); err == nil {
+			WHERE mp.active AND v.state = 'planned' AND v.assigned_to = $1::uuid AND v.day BETWEEN $2::date AND $3::date`+sc+`
+			ORDER BY v.day LIMIT 50`, append([]any{uid, today.Format(dayISO), to.Format(dayISO)}, sa...)...); err == nil {
 			k := calKindByKey("maintenance_planned")
 			for rs.Next() {
 				var planID, name string
 				var day time.Time
 				if rs.Scan(&planID, &name, &day) == nil {
 					day = time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, time.Local) // DATE: Kalendertag
-					add(day, calWidgetItem{Icon: k.Icon, Color: k.Color, Title: tr(lang, "geplant") + " · " + name, Tip: tr(lang, k.Label),
+					add(day, calWidgetItem{Icon: k.Icon(), Color: k.Color, Title: tr(lang, "geplant") + " · " + name, Tip: tr(lang, k.Label),
 						URL: "/maintenance/plans/" + planID, sort: 2})
 				}
 			}
@@ -163,7 +167,7 @@ func loadMyCalendar(h *Handler, ctx context.Context, uid string, _ WidgetInstanc
 				var infraID, title, infra string
 				var due time.Time
 				if rs.Scan(&infraID, &title, &infra, &due) == nil {
-					add(due, calWidgetItem{Icon: k.Icon, Color: k.Color, Title: title, Tip: infra, URL: "/infrastructure/" + infraID + "?tab=checks", sort: 3})
+					add(due, calWidgetItem{Icon: k.Icon(), Color: k.Color, Title: title, Tip: infra, URL: "/infrastructure/" + infraID + "?tab=checks", sort: 3})
 				}
 			}
 			rs.Close()

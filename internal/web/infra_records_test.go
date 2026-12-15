@@ -13,13 +13,14 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/users"
 )
 
 // recordsViewer: Ansichtsrecht für Anlagen und die genannten Arten, überall.
 func (e *histEnv) recordsViewer(first string, perms ...string) *users.User {
-	u := e.infraViewer(first, "Sicht")
+	u := e.infraSight(first, "Sicht")
 	for _, p := range perms {
 		e.grant(u, p, "")
 	}
@@ -363,6 +364,57 @@ func TestInfraRecordsFast(t *testing.T) {
 		if best > 500*time.Millisecond {
 			t.Errorf("%s: erste Seite braucht %v", name, best)
 		}
+	}
+	// JIT (Befund A1): Mit Abteilungssicht schätzt der Planer die Abfragen über jit_above_cost.
+	// PostgreSQL übersetzte dann bei jedem Aufruf JIT-Code (160–530 ms statt unter 10 ms).
+	// queryWithoutJIT schaltet das für den Reiter ab – die Zeit allein schwankt mit der Last.
+	cte, sargs := infraRecordsCTE(e.h.deptScopeFor(e.ctx, scoped.ID, role))
+	args := append([]any{root, true, "", (*time.Time)(nil), (*time.Time)(nil), infraRecordKinds, ""}, sargs...)
+	explain := func(q interface {
+		QueryRow(context.Context, string, ...any) pgx.Row
+	}) (cost float64, jit bool) {
+		var plan []map[string]any
+		if err := q.QueryRow(e.ctx, `EXPLAIN (ANALYZE, FORMAT JSON) `+cte+` SELECT state, count(*)::int FROM hits GROUP BY state`, args...).Scan(&plan); err != nil {
+			t.Fatal(err)
+		}
+		_, jit = plan[0]["JIT"]
+		cost, _ = plan[0]["Plan"].(map[string]any)["Total Cost"].(float64)
+		return cost, jit
+	}
+	var limit float64
+	if err := e.pool.QueryRow(e.ctx, `SELECT current_setting('jit_above_cost')::float8`).Scan(&limit); err != nil {
+		t.Fatal(err)
+	}
+	cost, jitPool := explain(e.pool)
+	t.Logf("Zählabfrage eine Abteilung: geschätzt %.0f (jit_above_cost %.0f), JIT ohne Abschalten: %v", cost, limit, jitPool)
+	if err := e.h.queryWithoutJIT(e.ctx, func(tx pgx.Tx) error {
+		if _, jit := explain(tx); jit {
+			t.Error("Reiter „Vorgänge“: PostgreSQL übersetzt die Abfrage trotz queryWithoutJIT mit JIT")
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// loadInfraRecords läuft ganz in queryWithoutJIT (Zähl- und Seitenabfrage).
+func TestInfraRecordsWithoutJIT(t *testing.T) {
+	src, err := os.ReadFile("infra_records.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := strings.ReplaceAll(string(src), "\r\n", "\n") // Arbeitskopie unter Windows mit CRLF
+	i := strings.Index(s, "func (h *Handler) loadInfraRecords(")
+	if i < 0 {
+		t.Fatal("loadInfraRecords nicht gefunden")
+	}
+	j := strings.Index(s[i:], "\n}\n")
+	if j < 0 {
+		t.Fatal("Ende von loadInfraRecords nicht gefunden")
+	}
+	body := s[i : i+j]
+	if !strings.Contains(body, "h.queryWithoutJIT(") || strings.Contains(body, "h.db.Query") {
+		t.Error("loadInfraRecords: Abfragen nur über queryWithoutJIT (Befund A1, JIT-Übersetzung je Aufruf)")
 	}
 }
 

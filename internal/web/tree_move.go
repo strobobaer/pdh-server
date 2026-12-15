@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/storage"
+	"pdh/pkg/database"
 )
 
 // Bäume per Ziehen ordnen (Entwurf docs/superpowers/specs/2026-11-26-baum-ziehen-design.md,
@@ -100,6 +101,9 @@ func (h *Handler) infraMove(r *http.Request, id, parent, from string) (string, e
 		return "", err
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
+	if err := lockConstruction(ctx, tx); err != nil { // vor den Zeilen: Einschalten und Verschieben nacheinander
+		return "", err
+	}
 	var cur, name string
 	if err := tx.QueryRow(ctx, `SELECT COALESCE(parent_id::text, ''), name FROM infrastructure WHERE id::text = $1 FOR UPDATE`, id).Scan(&cur, &name); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -141,7 +145,14 @@ func (h *Handler) infraMove(r *http.Request, id, parent, from string) (string, e
 			return "", treeMoveFail(http.StatusBadRequest, "Der oberste Knoten bleibt oben")
 		}
 	}
+	// Anlage im Bau: aus dem Bau heraus, hinein oder in einen anderen nur mit dem Sonderrecht
+	if err := h.infraConstructionMoveAllowed(r, tx, id, parent); err != nil {
+		return "", treeMoveFail(http.StatusForbidden, err.Error())
+	}
 	if _, err := tx.Exec(ctx, `UPDATE infrastructure SET parent_id = NULLIF($2, '')::uuid, updated_at = NOW() WHERE id::text = $1`, id, parent); err != nil {
+		if database.IsRefusal(err) { // Auslöser: keine verschachtelten Anlagen im Bau
+			return "", treeMoveFail(http.StatusConflict, database.Refused(err).Error())
+		}
 		return "", err
 	}
 	if err := tx.Commit(ctx); err != nil {

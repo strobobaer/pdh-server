@@ -161,3 +161,29 @@ func TestScopeUserOverrides(t *testing.T) {
 		t.Error("Einzelerlaubnis mit Abteilung")
 	}
 }
+
+// Projektmodus: der Bereichsadministrator der Infrastruktur schließt die beiden Rechte für Anlagen im
+// Bau ein (Entwurf 4.2) – in seiner Abteilung bzw. überall.
+func TestScopeAreaAdminIncludesConstructionRights(t *testing.T) {
+	s := &Service{
+		permCache: map[string]map[string]string{
+			"werk-admin":   {"infrastructure.admin": "werk"},
+			"global-admin": {"infrastructure.admin": ""},
+		},
+		deptParent: map[string]string{"halle1": "werk", "buero": "", "werk": ""},
+	}
+	for _, perm := range []string{"infrastructure.construction", "infrastructure.invest"} {
+		if AreaAdminKey(perm) != "infrastructure.admin" {
+			t.Errorf("%s: AreaAdminKey = %q", perm, AreaAdminKey(perm))
+		}
+		if !s.HasPermissionInDepartment("x", "global-admin", perm, []string{"buero"}) {
+			t.Errorf("%s: Bereichsadmin überall muss es überall haben", perm)
+		}
+		if !s.HasPermissionInDepartment("x", "werk-admin", perm, []string{"halle1"}) {
+			t.Errorf("%s: Bereichsadmin des Werks muss es in der Unterabteilung haben", perm)
+		}
+		if s.HasPermissionInDepartment("x", "werk-admin", perm, []string{"buero"}) {
+			t.Errorf("%s: Bereichsadmin des Werks darf es nicht im Büro haben", perm)
+		}
+	}
+}

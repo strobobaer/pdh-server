@@ -284,6 +284,7 @@ type RecordFieldsData struct {
 	AllSets                 []*FieldSetView // alle aktiven (fuer Zuordnung)
 	Edit, CanEdit           bool
 	CanManage               bool
+	CanAddOption            bool // Recht fieldsets.options: „+“ neben Auswahlfeldern
 	Message, Error          string
 	MatchLabel, Match       string
 }
@@ -312,6 +313,7 @@ func (h *Handler) renderRecordFields(w http.ResponseWriter, r *http.Request, m f
 	data := RecordFieldsData{
 		Module: m.Key, ModuleLabel: m.Label, ID: id, Edit: edit,
 		CanEdit: h.hasPerm(r, m.EditPerm), CanManage: h.canManageFieldSets(r),
+		CanAddOption: h.hasPerm(r, permFieldsetsOptions),
 		Message: msg, MatchLabel: m.MatchLabel, Match: match,
 	}
 	if formErr != nil {

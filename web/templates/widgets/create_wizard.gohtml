@@ -82,12 +82,12 @@
         <h3><i class="ti ti-category"></i> {{t "Was möchtest du anlegen?"}}</h3>
         <p class="hint">{{t "Wähle die Art des Vorgangs."}}</p>
         <div class="crw-types" id="crw-types">
-          <button type="button" data-type="fault"><i class="ti ti-alert-triangle" style="color:var(--red)"></i><b>{{t "Störung"}}</b><small>{{t "Etwas ist kaputt oder läuft nicht"}}</small></button>
-          <button type="button" data-type="ticket"><i class="ti ti-ticket" style="color:#60a5fa"></i><b>{{t "Ticket"}}</b><small>{{t "Anliegen, Auftrag oder Anfrage"}}</small></button>
-          <button type="button" data-type="task"><i class="ti ti-list-check" style="color:var(--accent)"></i><b>{{t "Aufgabe"}}</b><small>{{t "To-do mit Termin, auch für mehrere"}}</small></button>
-          <button type="button" data-type="maintenance"><i class="ti ti-tool" style="color:var(--amber)"></i><b>{{t "Wartungsauftrag"}}</b><small>{{t "Einmalige Wartung an einer Anlage"}}</small></button>
-          {{if not .Board}}<button type="button" data-type="setup" id="crw-type-setup" style="display:none"><i class="ti ti-arrows-exchange-2" style="color:#a78bfa"></i><b>{{t "Rüstzeit"}}</b><small>{{t "Umrüsten, Reinigen, Formatwechsel – starten oder nachtragen"}}</small></button>
-          <button type="button" data-kvp="new"><i class="ti ti-bulb" style="color:var(--green)"></i><b>{{t "KVP-Idee"}}</b><small>{{t "Verbesserungsvorschlag schnell einreichen"}}</small></button>{{end}}
+          <button type="button" data-type="fault"><i class="ti {{kindIcon "fault"}}" style="color:var(--red)"></i><b>{{t "Störung"}}</b><small>{{t "Etwas ist kaputt oder läuft nicht"}}</small></button>
+          <button type="button" data-type="ticket"><i class="ti {{kindIcon "ticket"}}" style="color:#60a5fa"></i><b>{{t "Ticket"}}</b><small>{{t "Anliegen, Auftrag oder Anfrage"}}</small></button>
+          <button type="button" data-type="task"><i class="ti {{kindIcon "task"}}" style="color:var(--accent)"></i><b>{{t "Aufgabe"}}</b><small>{{t "To-do mit Termin, auch für mehrere"}}</small></button>
+          <button type="button" data-type="maintenance"><i class="ti {{kindIcon "maintenance_task"}}" style="color:var(--amber)"></i><b>{{t "Wartungsauftrag"}}</b><small>{{t "Einmalige Wartung an einer Anlage"}}</small></button>
+          {{if not .Board}}<button type="button" data-type="setup" id="crw-type-setup" style="display:none"><i class="ti {{kindIcon "setup"}}" style="color:#a78bfa"></i><b>{{t "Rüstzeit"}}</b><small>{{t "Umrüsten, Reinigen, Formatwechsel – starten oder nachtragen"}}</small></button>
+          <button type="button" data-kvp="new"><i class="ti {{kindIcon "kvp"}}" style="color:var(--green)"></i><b>{{t "KVP-Idee"}}</b><small>{{t "Verbesserungsvorschlag schnell einreichen"}}</small></button>{{end}}
         </div>
       </div>
       <!-- 2 Was? -->
@@ -101,8 +101,8 @@
         <div class="form-group" id="crw-photo-box"><label class="form-label">{{t "Fotos"}} <small style="color:var(--muted)">({{t "freiwillig, bis zu 5"}})</small></label>
           <div class="crw-thumbs" id="crw-thumbs"></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-camera"></i> {{t "Foto aufnehmen"}}<input type="file" accept="image/*" capture="environment" id="crw-cam" hidden></label>
-            <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-photo"></i> {{t "Bild wählen"}}<input type="file" accept="image/*" multiple id="crw-pick" hidden></label>
+            <label class="btn btn-small" style="cursor:pointer" data-needs-camera><i class="ti ti-camera"></i> {{t "Foto aufnehmen"}}<input type="file" accept="image/*" capture="environment" id="crw-cam" data-no-shrink hidden></label>
+            <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-photo"></i> {{t "Bild wählen"}}<input type="file" accept="image/*" multiple id="crw-pick" data-no-shrink hidden></label>
           </div></div>
         <div id="crw-sym-box" class="form-group"><label class="form-label">{{t "Symptome (mit Komma trennen)"}}</label><input class="form-input" id="crw-sym" placeholder="{{t "z. B. Ölaustritt, Druckabfall, Geräusch"}}"></div>
         <div id="crw-prio-box"><label class="form-label" id="crw-prio-label">{{t "Priorität"}}</label>
@@ -145,13 +145,14 @@
         <div class="form-group" style="margin-top:10px"><label class="form-label">{{t "Abweichender Melder (optional)"}}</label><input class="form-input" id="crw-rep-name" maxlength="120" placeholder="{{t "z. B. Besucher ohne PDH-Konto"}}"></div>
       </div>
       {{else}}
-      <div class="cw-pane" data-step="3">
+      <div class="cw-pane" data-step="3" id="crw-who-pane" data-team-scope>
         <h3><i class="ti ti-users"></i> {{t "Wer kümmert sich darum?"}}</h3>
         <p class="hint">{{t "Eine Person oder eine ganze Gruppe zuweisen – oder offen lassen, dann verteilt es jemand später."}}</p>
         <div class="cw-chips" id="crw-who-quick"><button type="button" data-q="me"><i class="ti ti-user"></i> {{t "Ich selbst"}}</button><button type="button" data-q="none">{{t "Niemand (offen)"}}</button></div>
         <input class="form-input" id="crw-people-q" placeholder="{{t "Name oder Gruppe suchen…"}}" style="margin-bottom:8px" autocomplete="off">
         <div class="cw-list cw-people crw-pick" id="crw-people"></div>
-        <div class="form-group" style="margin-top:10px"><label class="form-label">{{t "Verantwortlich (optional)"}}</label><select class="form-input" id="crw-resp"><option value="">– {{t "niemand"}} –</option></select></div>
+        {{template "team-all"}}
+        <div class="form-group" style="margin-top:10px"><label class="form-label">{{t "Verantwortlich (optional)"}}</label><select data-team-select class="form-input" id="crw-resp"><option value="">– {{t "niemand"}} –</option></select></div>
       </div>
       {{end}}
       <!-- 5 Wann? -->
@@ -183,11 +184,11 @@
       <div class="cw-msg" id="crw-msg"></div>
     </div>
     <div class="cw-foot">
-      <button type="button" class="btn" onclick="crwClose()">{{t "Abbrechen"}}</button>
+      <button type="button" class="btn" onclick="crwClose()" title="{{t "Abbrechen"}}" aria-label="{{t "Abbrechen"}}"><i class="ti ti-x"></i><span class="cw-lbl"> {{t "Abbrechen"}}</span></button>
       <span class="grow"></span>
-      <button type="button" class="btn" id="crw-back" onclick="crwGo(-1)"><i class="ti ti-arrow-left"></i> {{t "Zurück"}}</button>
+      <button type="button" class="btn" id="crw-back" onclick="crwGo(-1)" title="{{t "Zurück"}}" aria-label="{{t "Zurück"}}"><i class="ti ti-arrow-left"></i><span class="cw-lbl"> {{t "Zurück"}}</span></button>
       <button type="button" class="btn btn-primary" id="crw-next" onclick="crwGo(1)">{{t "OK – weiter"}} <i class="ti ti-arrow-right"></i></button>
-      <button type="button" class="btn cw-more" id="crw-again" onclick="crwSubmit(true)" style="display:none"><i class="ti ti-repeat"></i> {{t "Anlegen & nächster"}}</button>
+      <button type="button" class="btn cw-more" id="crw-again" onclick="crwSubmit(true)" style="display:none" title="{{t "Anlegen & nächster"}}" aria-label="{{t "Anlegen & nächster"}}"><i class="ti ti-repeat"></i><span class="cw-lbl"> {{t "Anlegen & nächster"}}</span></button>
       <button type="button" class="btn cw-finish" id="crw-create" onclick="crwSubmit(false)" style="display:none"><i class="ti ti-check"></i> {{t "Anlegen"}}</button>
     </div>
   </div>
@@ -196,17 +197,17 @@
 (function(){
   const $ = id => document.getElementById(id);
   const TYPES = {
-    fault:       {label: {{t "Störung"}},         icon: 'ti-alert-triangle', api: '/api/v1/faults/',           ref: 'fault',            url: '/faults/'},
-    ticket:      {label: {{t "Ticket"}},          icon: 'ti-ticket',         api: '/api/v1/tickets/',          ref: 'ticket',           url: '/tickets/'},
-    task:        {label: {{t "Aufgabe"}},         icon: 'ti-list-check',     api: '/api/v1/tasks/',            ref: 'task',             url: '/tasks/'},
-    maintenance: {label: {{t "Wartungsauftrag"}}, icon: 'ti-tool',           api: '/api/v1/maintenance/tasks', ref: 'maintenance_task', url: '/maintenance/tasks/'}
+    fault:       {label: {{t "Störung"}},         icon: '{{kindIcon "fault"}}', api: '/api/v1/faults/',           ref: 'fault',            url: '/faults/'},
+    ticket:      {label: {{t "Ticket"}},          icon: '{{kindIcon "ticket"}}',         api: '/api/v1/tickets/',          ref: 'ticket',           url: '/tickets/'},
+    task:        {label: {{t "Aufgabe"}},         icon: '{{kindIcon "task"}}',     api: '/api/v1/tasks/',            ref: 'task',             url: '/tasks/'},
+    maintenance: {label: {{t "Wartungsauftrag"}}, icon: '{{kindIcon "maintenance_task"}}',           api: '/api/v1/maintenance/tasks', ref: 'maintenance_task', url: '/maintenance/tasks/'}
   };
   const PRIO = {low: {{t "Niedrig"}}, medium: {{t "Mittel"}}, high: {{t "Hoch"}}, critical: {{t "Kritisch"}}};
   const MTYPE = {preventive: {{t "Vorbeugend"}}, inspection: {{t "Inspektion"}}, calibration: {{t "Kalibrierung"}}, cleaning: {{t "Reinigung"}}};
   // F: Platzhalter %s/%d der uebersetzten Texte der Reihe nach fuellen
   const F = (s, ...a) => { let n = 0; return s.replace(/%[sd]/g, () => a[n++]); };
   const LOCALE = window.PDH_LOCALE || ({de: 'de-DE', en: 'en-GB', ro: 'ro-RO', tr: 'tr-TR', mk: 'mk-MK'})[document.documentElement.lang] || 'de-DE';
-  let st = null, opts = null, simTimer = null;
+  let st = null, opts = null, simTimer = null, optsWait = false; // optsWait: ein Schritt wartet auf /create/options
 
   function chips(id, onPick){
     $(id).addEventListener('click', e => {
@@ -224,7 +225,7 @@
   // Rüstzeit (setup_actions.go): nur ausserhalb des Leitstands und nur mit
   // setup.edit (opts.setup); ohne „Wer?“ – zugeordnet wird der Schichtführer.
   // Angelegt wird ueber POST /setup mit denselben Pruefungen wie /setup/new.
-  if(!BOARD) TYPES.setup = {label: {{t "Rüstzeit"}}, icon: 'ti-arrows-exchange-2', api: '/setup', ref: 'setup', url: '/setup/'};
+  if(!BOARD) TYPES.setup = {label: {{t "Rüstzeit"}}, icon: '{{kindIcon "setup"}}', api: '/setup', ref: 'setup', url: '/setup/'};
   const isSetup = () => st && st.type === 'setup';
   // datetime-local im Ortsformat des Browsers (JJJJ-MM-TTThh:mm)
   const localDT = d => { const p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()); };
@@ -251,7 +252,8 @@
     if(!res.ok) throw new Error(F({{t "Auswahllisten konnten nicht geladen werden (HTTP %d)"}}, res.status));
     opts = await res.json();
     const sel = $('crw-resp');
-    opts.people.forEach(p => { const o = document.createElement('option'); o.value = p.id; o.textContent = p.name + (p.department ? ' (' + p.department + ')' : ''); sel.appendChild(o); });
+    opts.people.forEach(p => { const o = document.createElement('option'); o.value = p.id; o.textContent = p.name + (p.department ? ' (' + p.department + ')' : ''); if(p.other) o.setAttribute('data-other', ''); sel.appendChild(o); });
+    if(window.pdhTeam) window.pdhTeam.apply(sel); // stellt auch den Haken „Alle Abteilungen“ ein
     return opts;
   }
 
@@ -337,16 +339,20 @@
   function renderPeople(){
     const q = $('crw-people-q').value.trim().toLowerCase();
     const box = $('crw-people');
+    if(!opts){ optsWait = true; box.textContent = {{t "Lädt…"}}; return; }
     const match = s => !q || s.toLowerCase().includes(q);
     const rows = [];
     (opts.groups || []).filter(g => match(g.name + ' ' + g.department)).forEach(g => rows.push(
       '<label><input type="radio" name="crw-who" value="g:' + g.id + '"' + (st.who === 'g:' + g.id ? ' checked' : '') + '><span class="grp"><i class="ti ti-users-group"></i> ' + escapeHtml(g.name) + '</span><span class="dept">' + escapeHtml(g.department || '') + ' · ' + F({{t "%d Mitglieder"}}, g.members) + '</span></label>'));
-    opts.people.filter(p => match(p.name + ' ' + p.department)).forEach(p => rows.push(
+    // nur Instandhaltung; die schon gewählte Person bleibt, „Alle Abteilungen“ zeigt alle
+    const allBox = $('crw-who-pane').querySelector('[data-team-all]'), all = !window.pdhTeam || !allBox || allBox.checked;
+    opts.people.filter(p => st.who === p.id || ((all || !p.other) && match(p.name + ' ' + p.department))).forEach(p => rows.push(
       '<label><input type="radio" name="crw-who" value="' + p.id + '"' + (st.who === p.id ? ' checked' : '') + '><span>' + escapeHtml(p.name) + '</span><span class="dept">' + escapeHtml(p.department || '') + '</span></label>'));
     box.innerHTML = rows.join('') || '<div class="cw-empty">' + {{t "Niemand gefunden"}} + '</div>';
   }
 
   function renderDue(){
+    if(!opts){ optsWait = true; return; }
     const def = (opts.due_days || {})[st.type] || 7;
     const quick = [[{{t "Heute"}}, 0], [{{t "Morgen"}}, 1], [{{t "In 3 Tagen"}}, 3], [{{t "In 1 Woche"}}, 7], [{{t "In 2 Wochen"}}, 14], [F({{t "Standard (%d Tage)"}}, def), def]];
     $('crw-due-quick').innerHTML = quick.map(q => '<button type="button" data-d="' + addDays(q[1]) + '"' + (st.due === addDays(q[1]) ? ' class="on"' : '') + '>' + q[0] + '</button>').join('');
@@ -374,6 +380,7 @@
 
   function whoLabel(){
     if(!st.who) return {{t "niemand (offen)"}};
+    if(!opts) return st.who;
     if(st.who.startsWith('g:')){ const g = opts.groups.find(x => 'g:' + x.id === st.who); return g ? F({{t "Gruppe %s"}}, g.name) : st.who; }
     const p = opts.people.find(x => x.id === st.who); return p ? p.name : st.who;
   }
@@ -402,6 +409,7 @@
     for(let n = (infraById.get(id) || {}).parent; n; n = n.parent) infraOpen.add(n.id);
   }
   function renderInfra(){
+    if(!opts){ optsWait = true; return; }
     const list = opts.infra || [];
     if(list !== infraSrc){
       buildInfraTree(list); openInfraPath($('crw-infra-id').value);
@@ -574,7 +582,12 @@
     if($('crw-thumbs')) $('crw-thumbs').innerHTML = '';
     ['crw-title-in', 'crw-desc', 'crw-sym', 'crw-people-q', 'crw-start', 'crw-infra-q', 'crw-rep-q', 'crw-rep-name', 'crw-sstart', 'crw-send', 'crw-sdur'].forEach(id => { if($(id)) $(id).value = ''; });
     if($('crw-reason')) $('crw-reason').querySelectorAll('button').forEach(b => b.classList.remove('on'));
-    if($('crw-resp')) $('crw-resp').value = '';
+    if($('crw-resp')){ // neue Meldung: wieder nur Instandhaltung
+      $('crw-resp').value = '';
+      const allBox = $('crw-who-pane').querySelector('[data-team-all]');
+      if(allBox && !allBox.disabled) allBox.checked = false;
+      if(window.pdhTeam) window.pdhTeam.refresh($('crw-who-pane'));
+    }
     $('crw-stopped').checked = false;
     if(BOARD){ $('crw-infra-label').textContent = ''; infraOpen = new Set(); infraSrc = null; } // Baum beim naechsten Oeffnen neu aufbauen
     $('crw-similar').style.display = 'none';
@@ -607,7 +620,7 @@
       // Rüstzeit-Kachel und Gruende stehen erst nach dem Laden fest
       const before = st.type;
       applySetupOpts();
-      if(isSetup() || before !== st.type) render();
+      if(isSetup() || before !== st.type || optsWait){ optsWait = false; render(); }
     }catch(e){ msg(e.message, 'err'); }
   };
 
@@ -646,7 +659,13 @@
     const fd = new FormData();
     photos.forEach(f => fd.append('files', f, f.name || 'foto.jpg'));
     fd.append('caption', {{t "Foto aus der Meldung"}});
-    try{ const r = await fetch(url, {method: 'POST', credentials: 'same-origin', body: fd}); return r.ok; }catch(e){ return false; }
+    try{
+      const r = await fetch(url, {method: 'POST', credentials: 'same-origin', body: fd});
+      if(!r.ok && r.status === 413 && window.pdhImage && typeof showGlobalError === 'function'){ // zu groß, auch von nginx (HTML)
+        const m = pdhImage.failText(413, photos, r); showGlobalError(m, m);
+      }
+      return r.ok;
+    }catch(e){ return false; }
   }
 
   async function boardSubmit(again){
@@ -808,6 +827,7 @@
     chips('crw-reason', b => { st.reason = b.dataset.v; });
     chips('crw-setup-mode', b => { st.setupMode = b.dataset.v; renderSetupWhen(); });
     $('crw-people-q').addEventListener('input', renderPeople);
+    $('crw-who-pane').querySelector('[data-team-all]').addEventListener('change', renderPeople);
     $('crw-people').addEventListener('change', e => { if(e.target.name === 'crw-who') st.who = e.target.value; });
     $('crw-who-quick').addEventListener('click', e => {
       const b = e.target.closest('button'); if(!b) return;

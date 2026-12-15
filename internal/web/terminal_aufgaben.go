@@ -230,12 +230,16 @@ func groupTaskRows(rows []taskRow, today, to time.Time) *tasksSlideData {
 }
 
 // tasksSlide baut den Inhalt einer Aufgabenfolie für den Terminal-Benutzer uid.
-func (h *Handler) tasksSlide(ctx context.Context, uid, role string, s terminalSlide, now time.Time) (*tasksSlideData, error) {
+// Beim Schoner liefert sie nil, wenn der Umfang leer ist (die Folie entfällt).
+func (h *Handler) tasksSlide(ctx context.Context, v slideViewer, s terminalSlide, now time.Time) (*tasksSlideData, error) {
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	to := taskRangeEnd(now, s.TaskRange, s.TaskUntil)
-	sc, err := h.planSlideScope(ctx, uid, role, "tasks.view", s.DepartmentIDs)
+	sc, err := h.planSlideScope(ctx, v, "tasks.view", s.DepartmentIDs)
 	if err != nil {
 		return nil, err
+	}
+	if v.Saver && sc.empty() {
+		return nil, nil
 	}
 	var rows []taskRow
 	var overdueTotal, rangeTotal int
@@ -491,7 +495,8 @@ func projPageSeconds(duration, pages int) int {
 }
 
 // projectsYearSlide baut den Inhalt einer Projektfolie für den Terminal-Benutzer uid.
-func (h *Handler) projectsYearSlide(ctx context.Context, uid, role string, s terminalSlide, now time.Time) (*projectsYearData, error) {
+// Beim Schoner liefert sie nil, wenn der Umfang leer ist (die Folie entfällt).
+func (h *Handler) projectsYearSlide(ctx context.Context, v slideViewer, s terminalSlide, now time.Time) (*projectsYearData, error) {
 	from, to := yearBandBounds(now, s.YearMode)
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	out := &projectsYearData{Label: yearModeLabel(now, s.YearMode), From: from.Format(dayISO), To: to.Format(dayISO),
@@ -500,9 +505,12 @@ func (h *Handler) projectsYearSlide(ctx context.Context, uid, role string, s ter
 		v := (float64(dayDiff(from, today)) + 0.5) / float64(dayDiff(from, to)+1) * 100
 		out.Today = &v
 	}
-	sc, err := h.planSlideScope(ctx, uid, role, permProjectsView, s.DepartmentIDs)
+	sc, err := h.planSlideScope(ctx, v, permProjectsView, s.DepartmentIDs)
 	if err != nil {
 		return nil, err
+	}
+	if v.Saver && sc.empty() {
+		return nil, nil
 	}
 	var bars []projBar
 	if !sc.empty() {

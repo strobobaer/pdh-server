@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -163,15 +164,18 @@ func (h *Handler) esppdhRender(ctx context.Context, w http.ResponseWriter, msg s
 	p.Msg = msg
 	if err != nil {
 		p.Err = err.Error()
+		setErrHead(w, plainErr(err)) // der Bereich kommt mit 200: die Seite erkennt den Fehler an der Kopfzeile
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	tm, e := h.tmpl.Clone()
-	if e == nil {
-		e = tm.ExecuteTemplate(w, "esppdh-panel", p)
-	}
-	if e != nil {
-		fmt.Fprintf(w, `<div id="esppdh-panel" class="card" style="color:var(--red)">ESPPDH: %s</div>`, esc(e.Error()))
-	}
+	writePanel(w, func(b io.Writer) error {
+		tm, e := h.tmpl.Clone()
+		if e != nil {
+			return e
+		}
+		return tm.ExecuteTemplate(b, "esppdh-panel", p)
+	}, func(e error) string {
+		return fmt.Sprintf(`<div id="esppdh-panel" class="card" style="color:var(--red)">ESPPDH: %s</div>`, esc(e.Error()))
+	})
 }
 
 // EsppdhPanelWeb: GET /admin/server-config/esppdh – Karte neu zeichnen (htmx-Abfrage alle 2 s,

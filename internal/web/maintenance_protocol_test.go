@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"pdh/internal/modules/maintenance"
+	"pdh/internal/modules/protocol"
 )
 
 func writeTestPNG(t *testing.T, path string, w, h int, c color.RGBA) {
@@ -64,7 +65,10 @@ func TestRenderMaintProtocolPDF(t *testing.T) {
 	for i := 0; i < 25; i++ { // Seitenumbruch erzwingen
 		p.Checklist = append(p.Checklist, &maintenance.TaskStep{ChecklistName: "Monatlich", Label: "Schraubverbindung prüfen", ItemType: "checkbox", Done: i%2 == 0})
 	}
-	data, err := renderMaintProtocolPDF(p)
+	d := protocol.Data{Fields: map[string]string{"title": p.Title, "executor": p.Executor},
+		Images: map[string]string{"logo": p.Logo},
+		Tables: map[string]protocol.Table{"checklist": maintChecklistTable(p), "actions": maintActionTable(p), "parts": maintPartsTable(p)}}
+	data, err := protocol.Render(protocol.Builtin(protocol.KindMaintenance), d, protocol.Stamp{Draft: true})
 	if err != nil {
 		t.Fatal(err)
 	}

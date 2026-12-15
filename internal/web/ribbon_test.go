@@ -122,9 +122,10 @@ func between(s, from, to string) string {
 }
 
 // Reiterfolge (Entwurf 11.3): Start | Bänder des Bereichs | Ansicht | Einstellungen | Hilfe.
+// „Protokollierung“ steht in jedem Bereich rechts neben dessen Bändern (Entwurf Protokollierung).
 func TestRibbonTabsOrder(t *testing.T) {
 	d := frameData(t, nil)
-	if got := tabKeys(d.Ribbon); strings.Join(got, ",") != "start,time,dashboard,leitstand,ansicht,einstellungen,hilfe" {
+	if got := tabKeys(d.Ribbon); strings.Join(got, ",") != "start,time,dashboard,leitstand,protokollierung,ansicht,einstellungen,hilfe" {
 		t.Fatalf("Reiter %v", got)
 	}
 	if sel := selectedTab(d.Ribbon); sel != "dashboard" {
@@ -183,7 +184,8 @@ func TestRibbonTerminalButtons(t *testing.T) {
 }
 
 func TestRibbonSettingsHiddenWithoutRights(t *testing.T) {
-	d := frameData(t, func(b *BaseData) { b.navCan = func(string) bool { return false } })
+	// ohne Rechte gibt es auch keine Core-Abschnitte (baseData leitet coreSec aus den Rechten ab)
+	d := frameData(t, func(b *BaseData) { b.navCan, b.coreSec = func(string) bool { return false }, nil })
 	for _, k := range tabKeys(d.Ribbon) {
 		if k == "einstellungen" {
 			t.Error("leerer Reiter Einstellungen sichtbar")
@@ -225,7 +227,7 @@ func TestRibbonForBasics(t *testing.T) {
 		t.Errorf("Favorit für die aktuelle Seite: %q", it.Arg)
 	}
 	// „Startseite anpassen“ steht seit 0.82.67 immer unter Ansicht › Anpassen (Vorschau 26.11.2026)
-	b2 :=&BaseData{Page: "dashboard", navCan: func(p string) bool { return p == permUIDefaults }}
+	b2 := &BaseData{Page: "dashboard", navCan: func(p string) bool { return p == permUIDefaults }}
 	b2.Look.Allow = true
 	items = ribbonActionsOf(ribbonFor(b2))
 	for _, k := range []string{"style-fiori", "style-fluent", "areas-firm", "dashboard-edit", "mode-system", "density-touch"} {

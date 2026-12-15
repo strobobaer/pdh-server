@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/mail"
 	"net/smtp"
+	"net/textproto"
 	"net/url"
 	"strconv"
 	"strings"
@@ -223,7 +224,7 @@ func (h *Handler) buildPurchaseSuggestions(ctx context.Context) ([]*PurchaseBuye
 			ids = append(ids, id)
 		}
 		brow, err := h.db.Query(ctx, `
-			SELECT id::text, TRIM(first_name || ' ' || last_name), email
+			SELECT id::text, TRIM(first_name || ' ' || last_name), COALESCE(email, '')
 			FROM users WHERE id::text = ANY($1) AND active`, ids)
 		if err == nil {
 			for brow.Next() {
@@ -384,6 +385,9 @@ func mailAddrOnly(s string) string {
 // mit und ohne Anmeldung. PDH-Mails (sendMail) und die Mail-Brücke für
 // Nextcloud nutzen genau diese Funktion, damit sie sich gleich verhalten.
 func (h *Handler) sendRawSMTP(from string, to []string, raw []byte) error {
+	if h.testCopyActive(context.Background()) {
+		return errTestCopyMail
+	}
 	if h.mailRawSMTPFn != nil {
 		return h.mailRawSMTPFn(from, to, raw)
 	}
@@ -452,9 +456,14 @@ func (h *Handler) sendRawSMTP(from string, to []string, raw []byte) error {
 		return err
 	}
 	if err := wc.Close(); err != nil {
-		return err
+		var reply *textproto.Error
+		if errors.As(err, &reply) {
+			return err // der Server hat abgelehnt
+		}
+		return &mailUnclearError{err}
 	}
-	return client.Quit()
+	_ = client.Quit() // die Nachricht ist angenommen
+	return nil
 }
 
 // sendMail verschickt eine HTML-Mail: über Microsoft Graph oder per SMTP
@@ -467,16 +476,38 @@ func (h *Handler) sendMail(to []string, subject, html string) error {
 // sendMailRaw: Versand ohne Fußzeile; Absendername aus den Firmenstammdaten (nur SMTP –
 // bei Graph bestimmt das Postfach den Namen).
 func (h *Handler) sendMailRaw(to []string, subject, html string) error {
+	return h.sendMailMessage(to, "", true, subject, html)
+}
+
+// sendMailReplyTo: wie sendMailRaw mit Antwortadresse, ohne Angaben aus den Stammdaten
+// (Supportanfrage, support.go). replyTo muss eine einzelne Adresse sein.
+func (h *Handler) sendMailReplyTo(to []string, replyTo, subject, html string) error {
+	if !supportAddress(replyTo) {
+		return errors.New("Antwortadresse ist keine gültige E-Mail-Adresse")
+	}
+	return h.sendMailMessage(to, replyTo, false, subject, html)
+}
+
+// sendMailMessage verschickt über Graph oder SMTP; companyName (Absendername aus den
+// Stammdaten) gilt nur bei SMTP und wird auch erst dort gelesen.
+func (h *Handler) sendMailMessage(to []string, replyTo string, companyName bool, subject, html string) error {
 	c := h.mailConfig()
 	if h.mailViaGraph() {
-		return h.sendMailGraph(context.Background(), to, subject, html)
+		return h.sendMailGraph(context.Background(), to, subject, html, replyTo)
 	}
 	if !h.mailConfigured() {
 		return errors.New("SMTP ist nicht konfiguriert (PDH_SMTP_HOST / PDH_SMTP_FROM)")
 	}
+	from := c.From
+	if companyName {
+		from = mailFromHeader(c.From, h.company(context.Background()).Name)
+	}
 	var msg bytes.Buffer
 	fmt.Fprintf(&msg, "From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMIME-Version: 1.0\r\n",
-		mailFromHeader(c.From, h.company(context.Background()).Name), strings.Join(to, ", "), mime.QEncoding.Encode("utf-8", subject), time.Now().Format(time.RFC1123Z))
+		from, strings.Join(to, ", "), mime.QEncoding.Encode("utf-8", subject), time.Now().Format(time.RFC1123Z))
+	if replyTo != "" {
+		fmt.Fprintf(&msg, "Reply-To: %s\r\n", replyTo)
+	}
 	msg.WriteString("Content-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n")
 	enc := base64.StdEncoding.EncodeToString([]byte(html))
 	for len(enc) > 76 {

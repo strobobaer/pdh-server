@@ -33,6 +33,7 @@
       try { d = JSON.parse(t); } catch (x) { d = null; }
       if (res.ok && d && d.success !== false) return d;
       if (res.status === 401 || (res.ok && html)) t = T('Die Anmeldung ist abgelaufen. Bitte neu anmelden bzw. den Assistenten neu öffnen.');
+      else if (res.status === 413 && window.pdhImage) t = window.pdhImage.failText(413, [], res); // zu groß, auch von nginx (HTML)
       else {
         t = (d && d.error) || (!d && !html ? t.trim().slice(0, 300) : '');
         // Innenleben von Serverfehlern und Texte der Datenbank erscheinen nie (wie pdhErrText in pdh-app.js)

@@ -50,6 +50,7 @@
     <h1 style="font-size:18px;font-weight:600">{{$p.Name}} {{if $p.Rating}}<span class="badge b-gray" title="Bewertung">{{$p.Rating}}</span>{{end}}</h1>
     <p style="font-size:12px;color:var(--muted);margin-top:3px">
       {{$p.PartnerNo}} · <span class="badge b-blue">{{.KindLabel}}</span> <span class="badge {{.StatusClass}}">{{.StatusLabel}}</span>
+      {{if $p.TestService}}<span class="badge b-gray">Prüfdienst</span>{{end}}
       {{if not $p.Active}}<span class="badge b-gray">Deaktiviert</span>{{end}}
       {{if $p.Category}} · {{$p.Category}}{{end}}
     </p>
@@ -200,6 +201,7 @@
         </select></div>
       <div class="form-group"><label class="form-label">Letzte Bewertung am</label><input type="date" name="last_evaluation_at" class="form-input" value="{{$p.LastEvaluationAt}}"></div>
     </div>
+    <label style="display:flex;gap:var(--sp-2);align-items:center"><input type="checkbox" name="is_test_service" value="1" {{if $p.TestService}}checked{{end}}> Prüfdienst – als externe Kalibrierstelle bei Messmitteln wählbar</label>
 
     <div class="pd-sec">Erreichbarkeit</div>
     <div class="grid3">
@@ -369,7 +371,7 @@
     {{else}}<div class="pd-sub" style="padding:10px 0">Keiner Anlage zugeordnet.</div>{{end}}
   </div>
   {{if .InfraFaults}}
-  <div class="card"><div class="card-title"><span><i class="ti ti-alert-triangle"></i> Störungen an zugeordneten Anlagen</span></div>
+  <div class="card"><div class="card-title"><span><i class="ti {{kindIcon "fault"}}"></i> Störungen an zugeordneten Anlagen</span></div>
     {{range .InfraFaults}}
     <div class="pd-row"><div class="grow"><a href="{{.URL}}" data-frame data-frame-title="{{.Title}}">{{.Title}}</a><div class="pd-sub">{{.Date}} · {{.RoleLabel}}</div></div><span class="badge {{.StatusClass}}">{{.StatusLabel}}</span></div>
     {{end}}
@@ -513,7 +515,7 @@
     <div id="attachments-{{$p.ID}}" data-attach-ref="business_partner:{{$p.ID}}" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;min-height:20px"></div>
     {{if .CanEdit}}
     <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-file-upload"></i> Dokument hochladen
-      <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,image/*" multiple style="display:none" onchange="uploadFiles(this,'business_partner','{{$p.ID}}')"></label>
+      <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,image/*" multiple style="display:none" onchange="uploadFiles(this,'business_partner','{{$p.ID}}')" data-max-total-mb="60"></label>
     {{end}}
   </div>
 </div>

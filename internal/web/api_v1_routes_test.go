@@ -105,15 +105,15 @@ func newAPIV1(pool *pgxpool.Pool, rb *rbac.Service) (*Handler, chi.Router, map[s
 // in TestAPIV1MountsMatchMain).
 func apiV1Middlewares(h *Handler) []func(http.Handler) http.Handler {
 	return []func(http.Handler) http.Handler{
-		NonCanonicalUUIDPathMiddleware, h.MaintLockMiddleware, h.StreamsMiddleware, h.MirrorMiddleware,
-		h.PermissionGateMiddleware, h.ArchivedWriteGuard, h.ChangeTrackingMiddleware,
+		NonCanonicalUUIDPathMiddleware, GuestAccountGuardMiddleware, h.MaintLockMiddleware, h.StreamsMiddleware, h.MirrorMiddleware,
+		h.PermissionGateMiddleware, h.ConstructionWriteGuard, h.ConstructionForgetMiddleware, h.ArchivedWriteGuard, h.ChangeTrackingMiddleware,
 	}
 }
 
 var apiV1MainUses = []string{
 	"chimw.RequestID, webHandler.RequestLogger, chimw.Recoverer, middleware.CORS",
-	"web.NonCanonicalUUIDPathMiddleware", "webHandler.MaintLockMiddleware", "webHandler.StreamsMiddleware", "webHandler.MirrorMiddleware",
-	"webHandler.PermissionGateMiddleware", "webHandler.ArchivedWriteGuard", "webHandler.ChangeTrackingMiddleware",
+	"web.NonCanonicalUUIDPathMiddleware", "web.GuestAccountGuardMiddleware", "webHandler.MaintLockMiddleware", "webHandler.StreamsMiddleware", "webHandler.MirrorMiddleware",
+	"webHandler.PermissionGateMiddleware", "webHandler.ConstructionWriteGuard", "webHandler.ConstructionForgetMiddleware", "webHandler.ArchivedWriteGuard", "webHandler.ChangeTrackingMiddleware",
 }
 
 var apiV1MountLine = regexp.MustCompile(`^r\.Mount\("(/[a-z]+)", [a-zA-Z]+\.Routes\(cfg\.Auth\.JWTSecret(?:, rbacSvc\.RequirePermission\("[a-z.]+"\))?\)\)$`)

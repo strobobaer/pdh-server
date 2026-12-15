@@ -112,17 +112,22 @@ func (p planScope) empty() bool { return len(p.Depts) == 0 && !p.NoDept }
 
 // planSlideScope bestimmt die Abteilungen einer Folie: Auswahl der Folie (leer = alle) geschnitten mit den
 // Abteilungen des Terminals (leer = keine Grenze bekannt), davon die, in denen der Terminal-Benutzer perm hat.
-func (h *Handler) planSlideScope(ctx context.Context, uid, role, perm string, selected []string) (planScope, error) {
-	if h.rbac == nil || uid == "" {
+// Beim Schoner ersetzt DeptLimit die Abteilungen des Terminals; ohne Grenze gibt es nichts, und „ohne Abteilung“ nie.
+func (h *Handler) planSlideScope(ctx context.Context, v slideViewer, perm string, selected []string) (planScope, error) {
+	uid, role := v.UserID, v.Role
+	if h.rbac == nil || uid == "" || (v.Saver && len(v.DeptLimit) == 0) {
 		return planScope{}, nil
 	}
 	all, err := h.queryStrings(ctx, `SELECT id::text FROM departments WHERE active`)
 	if err != nil {
 		return planScope{}, err
 	}
-	term, err := h.terminalDepartments(ctx, uid)
-	if err != nil {
-		return planScope{}, err
+	term := v.DeptLimit
+	if !v.Saver {
+		var err error
+		if term, err = h.terminalDepartments(ctx, uid); err != nil {
+			return planScope{}, err
+		}
 	}
 	var sc planScope
 	for _, d := range all {
@@ -136,7 +141,7 @@ func (h *Handler) planSlideScope(ctx context.Context, uid, role, perm string, se
 			sc.Depts = append(sc.Depts, d)
 		}
 	}
-	if len(selected) == 0 && len(term) == 0 {
+	if !v.Saver && len(selected) == 0 && len(term) == 0 {
 		// Ohne Abteilung nur, wenn das Recht überall gilt (nicht nur in einzelnen Abteilungen)
 		if all, _ := h.rbac.Scope(uid, role, perm); all {
 			sc.NoDept = true
@@ -148,16 +153,20 @@ func (h *Handler) planSlideScope(ctx context.Context, uid, role, perm string, se
 type planAdder func(day, key, name, color, item string)
 
 // planSlide baut den Inhalt einer Planungsfolie für den Terminal-Benutzer uid.
-func (h *Handler) planSlide(ctx context.Context, uid, role string, s terminalSlide, now time.Time) (*planSlideData, error) {
+// Beim Schoner liefert sie nil, wenn der Umfang leer ist (die Folie entfällt).
+func (h *Handler) planSlide(ctx context.Context, v slideViewer, s terminalSlide, now time.Time) (*planSlideData, error) {
 	from, to := planRangeBounds(now, s.PlanRange, s.PlanDays)
 	pl := &planSlideData{Range: s.PlanRange, Label: planRangeLabel(s.PlanRange, s.PlanDays), From: from.Format(dayISO), To: to.Format(dayISO), Days: []planSlideDay{}}
 	perm := "shifts.view"
 	if s.Kind == slideKindPlanMaint {
 		perm = "maintenance.view"
 	}
-	sc, err := h.planSlideScope(ctx, uid, role, perm, s.DepartmentIDs)
+	sc, err := h.planSlideScope(ctx, v, perm, s.DepartmentIDs)
 	if err != nil {
 		return nil, err
+	}
+	if v.Saver && sc.empty() {
+		return nil, nil
 	}
 	// Schichtplan: nur ein veröffentlichter Plan, der den Zeitraum schneidet; sonst alle (terminal_shiftplan.go)
 	shiftPlan := ""

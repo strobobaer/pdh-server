@@ -100,7 +100,7 @@ func (d *copilotData) where(k copilotKind, n int) (string, []any) {
 	if k.Archived {
 		w += " AND r.archived_at IS NULL"
 	}
-	s, args := scopeSQL(d.scope, k.ScopeRef, "r", n)
+	s, args := sightSQL(d.scope, k.ScopeRef, "r", n)
 	w += s
 	if k.Key == "project" && !d.projAll {
 		ids := d.projIDs
@@ -797,10 +797,11 @@ func (d *copilotData) importValuesFor(ctx context.Context, q string, assetIDs []
 		args = append(args, assetIDs)
 		where += fmt.Sprintf(" AND m.infrastructure_id::text = ANY($%d)", len(args))
 	}
-	// Abteilungssicht wie in den Listen: Werte an Anlagen fremder Abteilungen bleiben verborgen
-	if d.scope != nil {
-		where += " AND " + scopeCond(scopeTable{table: "import_mappings", people: "FALSE"}, "m", len(args)+1, len(args)+2)
-		args = append(args, d.scope.UserID, d.scope.Departments)
+	// Sicht wie in den Listen: Werte an Anlagen fremder Abteilungen und an gesperrten Anlagen im
+	// Bau bleiben verborgen (Import-Zuordnungen haben keine Beteiligten)
+	if cond, a := sightInfraCond(d.scope, "m", len(args)); cond != "" {
+		where += " AND " + cond
+		args = append(args, a...)
 	}
 	limit := 60
 	if d.assetRead != nil {

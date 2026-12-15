@@ -69,12 +69,13 @@
 
   <div class="card">
     <div class="card-title"><i class="ti ti-users"></i> Wer</div>
-    <div class="grid2">
+    <div data-team-scope class="grid2">
       <div class="form-group"><label class="form-label">Zugewiesen</label>
-        <select id="mp-assigned" class="form-input"><option value="">– niemand –</option>{{range .Users}}<option value="{{.ID}}" {{if eq .ID $.AssignedID}}selected{{end}}>{{.Name}}</option>{{end}}</select></div>
+        <select data-team-select id="mp-assigned" class="form-input"><option value="">– niemand –</option>{{range .Users}}<option value="{{.ID}}" {{if eq .ID $.AssignedID}}selected{{end}}{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}</select></div>
       <div class="form-group"><label class="form-label">Gruppe</label><select id="mp-group" class="form-input">{{.GroupOptions}}</select></div>
       <div class="form-group"><label class="form-label">Verantwortlich (bekommt die Rückmeldung)</label>
-        <select id="mp-responsible" class="form-input"><option value="">– niemand –</option>{{range .Users}}<option value="{{.ID}}" {{if eq .ID $.ResponsibleID}}selected{{end}}>{{.Name}}</option>{{end}}</select></div>
+        <select data-team-select id="mp-responsible" class="form-input"><option value="">– niemand –</option>{{range .Users}}<option value="{{.ID}}" {{if eq .ID $.ResponsibleID}}selected{{end}}{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}</select></div>
+        {{template "team-all"}}
       <div class="form-group"><label class="form-label">Geplante Dauer (Minuten)</label><input id="mp-minutes" type="number" min="0" max="10080" step="5" class="form-input" value="{{.Plan.EstimatedMin}}"></div>
     </div>
     {{template "cost-center-picker" (dict "Can" $.CanCostCenters "Label" "Kostenstelle" "TargetID" "mp-cost" "Value" .CostCenterID)}}

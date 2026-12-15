@@ -91,7 +91,7 @@ func TestLayoutRenderersUseLayout(t *testing.T) {
 		t.Errorf("Dymo: %s", xml)
 	}
 	// PDF
-	pdf, err := labelsPDF([]labelItem{it}, s, 1, 0, true, &l)
+	pdf, err := labelsPDF([]labelItem{it}, s, 1, 0, true, labelLayouts{"part": &l})
 	if err != nil || !bytes.HasPrefix(pdf, []byte("%PDF")) {
 		t.Errorf("PDF mit Layout: %v", err)
 	}
@@ -100,9 +100,9 @@ func TestLayoutRenderersUseLayout(t *testing.T) {
 func TestLabelDesignerAndLabelsPageRender(t *testing.T) {
 	tmpl := loadTestTemplates(t)
 	s := labelSizeByKey("62x29")
-	d := LabelDesignerData{Size: s, Sizes: labelSizes, Layout: defaultLabelLayout(s), Fields: labelFields, Sample: map[string]string{"pn": "4711-A"}}
+	d := LabelDesignerData{ID: "v1", Kind: "part", KindLabel: "Ersatzteil", Name: "Fach", Size: s, Sizes: labelSizes, Layout: defaultLabelLayout(s), Fields: labelFields, Sample: map[string]string{"pn": "4711-A"}}
 	out := renderPage(t, tmpl, "label_designer", d)
-	for _, want := range []string{"Etiketten-Designer", "ld-canvas", "/inventory/labels/designer", `"key":"pn"`, "Speichern"} {
+	for _, want := range []string{"Etiketten-Designer", "ld-canvas", "/labels/designer/", "/inventory/labels?tpl=v1", `value="Fach"`, `"key":"pn"`, "Speichern"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("Designer enthält %q nicht", want)
 		}
@@ -118,14 +118,14 @@ func TestLabelDesignerAndLabelsPageRender(t *testing.T) {
 	l := defaultLabelLayout(s)
 	it := testLabel
 	it.Parts = l.parts(it, "")
-	data := LabelsPageData{Size: s, Sizes: labelSizes, Labels: []labelItem{it}, Pages: [][]*labelItem{{&it}}, Copies: 1, Layout: &l, CanDesign: true,
+	data := LabelsPageData{Size: s, Sizes: labelSizes, Labels: []labelItem{it}, Pages: [][]*labelItem{{&it}}, Copies: 1, Layout: &l, CanDesign: true, SizeSel: "62x29", DesignURL: "/labels/designer?art=part",
 		Tree: []storageTreeOption{{ID: "n1", Name: "Halle 1", Type: "Lager", Path: "Halle 1", Parts: 12, Selected: true}, {ID: "n2", Name: "Regal A", Type: "Regal", Path: "Halle 1 › Regal A", Depth: 1, Parts: 7}}}
 	var buf bytes.Buffer
 	if err := c.ExecuteTemplate(&buf, "labels-page", data); err != nil {
 		t.Fatal(err)
 	}
 	page := buf.String()
-	for _, want := range []string{`class="label lx"`, "lx-qr", "4711-A", `name="node" value="n1" checked`, "Regal A", "eigenes Layout", "/inventory/labels/designer?size=62x29", "padding-left:20px"} {
+	for _, want := range []string{`class="label lx"`, "lx-qr", "4711-A", `name="node" value="n1" checked`, "Regal A", "eigenes Layout", "/labels/designer?art=part", "padding-left:20px"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("Etikettenseite enthält %q nicht", want)
 		}

@@ -230,12 +230,7 @@ func (h *Handler) movesRefSightFor(r *http.Request) (movesRefSight, error) {
 	if err != nil {
 		return movesRefSight{}, err
 	}
-	if scope != nil {
-		s.refDeps = scope.Departments
-		if s.refDeps == nil {
-			s.refDeps = []string{}
-		}
-	}
+	s.refDeps = scope.deptList() // nil = keine Abteilungsgrenze; Bau-Sperre im Lager folgt mit B2
 	return s, nil
 }
 

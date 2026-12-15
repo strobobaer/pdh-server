@@ -15,7 +15,7 @@
 <div class="rec-tabs" role="tablist">
   <a class="rec-tab{{if eq .Tab "shifts"}} active{{end}}" href="/planner?tab=shifts"><i class="ti ti-calendar-week"></i> Schichtplan</a>
   <a class="rec-tab{{if eq .Tab "absences"}} active{{end}}" href="/planner?tab=absences"><i class="ti ti-beach"></i> Urlaub &amp; Abwesenheit</a>
-  {{if .CanMaintView}}<a class="rec-tab{{if eq .Tab "maintenance"}} active{{end}}" href="/planner?tab=maintenance"><i class="ti ti-tool"></i> Wartungsplanung</a>{{end}}
+  {{if .CanMaintView}}<a class="rec-tab{{if eq .Tab "maintenance"}} active{{end}}" href="/planner?tab=maintenance"><i class="ti {{kindIcon "maintenance_task"}}"></i> Wartungsplanung</a>{{end}}
   {{if .CanPlan}}<a class="rec-tab{{if eq .Tab "models"}} active{{end}}" href="/planner?tab=models"><i class="ti ti-template"></i> Schichtmodelle &amp; Vorlagen</a>
   <a class="rec-tab{{if eq .Tab "settings"}} active{{end}}" href="/planner?tab=settings"><i class="ti ti-settings"></i> Einstellungen</a>{{end}}
 </div>
@@ -151,7 +151,7 @@
     </div>
     <div class="rec-sub" style="margin-top:6px;display:flex;gap:12px;flex-wrap:wrap;align-items:center">
       {{if or .CanPlan .CanDuties}}<span><i class="ti ti-hand-click"></i> Feld anklicken = einteilen · Name ziehen = verschieben (Strg = kopieren) · am rechten Rand ziehen = über weitere Tage</span>
-      <label style="display:inline-flex;gap:6px;align-items:center">Feldhöhe <select class="form-input" id="pl-height" style="width:auto;padding:4px 6px;font-size:12px" aria-label="Höhe der Namensfelder"><option value="44">Klein</option><option value="62">Normal</option><option value="96">Groß</option><option value="140">Sehr groß</option><option value="auto">Automatisch</option></select></label>
+      <label style="display:inline-flex;gap:6px;align-items:center">Feldhöhe <select class="form-input" id="pl-height" data-saver-ignore style="width:auto;padding:4px 6px;font-size:12px" aria-label="Höhe der Namensfelder"><option value="44">Klein</option><option value="62">Normal</option><option value="96">Groß</option><option value="140">Sehr groß</option><option value="auto">Automatisch</option></select></label>
       <button type="button" class="btn btn-small" id="pl-copy" aria-pressed="false" title="Ziehen kopiert statt zu verschieben (für Tablet ohne Strg-Taste)"><i class="ti ti-copy"></i> Kopieren</button>{{end}}
       <span><span class="sw" style="box-shadow:inset 0 0 0 2px var(--red)"></span>Mindestbesetzung unterschritten</span>
       {{if .DraftCount}}<span><span class="pl-chip draft" style="display:inline-block;margin:0">Entwurf</span> {{.DraftCount}} Einteilung(en) aus unveröffentlichten Plänen – nur für Planende sichtbar</span>{{end}}
@@ -428,7 +428,8 @@
     <div class="body">
       <input type="hidden" name="month" value="{{$m.Month}}">
       <div class="form-group"><label class="form-label">Fällig am</label><input type="date" name="due_date" id="mt-date" class="form-input" required></div>
-      <div class="form-group"><label class="form-label">Zugewiesen an</label><select name="assigned_to" id="mt-user" class="form-input"></select>
+      <div data-team-scope class="form-group"><label class="form-label">Zugewiesen an</label><select data-team-select name="assigned_to" id="mt-user" class="form-input"></select>
+      {{template "team-all"}}
         <div class="help">Oben stehen die Mitarbeiter, die an diesem Tag Schicht haben und nicht abwesend sind.</div></div>
     </div>
     <footer><a class="btn" id="mt-open" href="#"><i class="ti ti-external-link"></i> Auftrag öffnen</a><button class="btn btn-primary" type="submit"><i class="ti ti-check"></i> Speichern</button></footer>
@@ -441,11 +442,15 @@
   const CAN = {{.CanMaintEdit}};
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   function fill(date, current){
-    const av = AVAIL[date] || [], ids = new Set(av.map(u => u.ID));
+    const av = AVAIL[date] || [], ids = new Set(av.map(u => u.id));
     let h = '<option value="">– unverändert –</option><option value="-">– niemand –</option>';
-    if(av.length) h += '<optgroup label="Im Dienst am ' + esc(date) + '">' + av.slice().sort((a, b) => a.Name.localeCompare(b.Name)).map(u => '<option value="' + esc(u.ID) + '"' + (u.ID === current ? ' selected' : '') + '>' + esc(u.Name) + '</option>').join('') + '</optgroup>';
-    h += '<optgroup label="Alle">' + USERS.filter(u => !ids.has(u.ID)).map(u => '<option value="' + esc(u.ID) + '"' + (u.ID === current ? ' selected' : '') + '>' + esc(u.Name) + '</option>').join('') + '</optgroup>';
-    document.getElementById('mt-user').innerHTML = h;
+    // UserOption kommt als {id, name, other}; „other“ = nur mit „Alle Abteilungen anzeigen“
+    const opt = u => '<option value="' + esc(u.id) + '"' + (u.id === current ? ' selected' : '') + (u.other ? ' data-other' : '') + '>' + esc(u.name) + '</option>';
+    if(av.length) h += '<optgroup label="Im Dienst am ' + esc(date) + '">' + av.slice().sort((a, b) => a.name.localeCompare(b.name)).map(opt).join('') + '</optgroup>';
+    h += '<optgroup label="Weitere">' + USERS.filter(u => !ids.has(u.id)).map(opt).join('') + '</optgroup>';
+    const sel = document.getElementById('mt-user');
+    sel.innerHTML = h;
+    if(window.pdhTeam) window.pdhTeam.apply(sel);
   }
   document.querySelectorAll('.mt-item').forEach(b => b.addEventListener('click', () => {
     const planned = b.dataset.kind === 'planned';

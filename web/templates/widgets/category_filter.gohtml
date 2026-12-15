@@ -18,8 +18,8 @@
 .catf a.zero{opacity:.55}
 .catf b{font-weight:600;font-size:11px}
 </style>
-<div class="catf">
-  <i class="ti ti-hash" style="color:var(--muted)" title="Nach Kategorie filtern"></i>
+<button type="button" class="cat-toggle" data-cat-toggle aria-pressed="false" title="Kategorien ein- oder ausblenden"><i class="ti ti-hash"></i> Kategorien</button>
+<div class="catf{{if .Filtered}} filtered{{end}}">
   {{range .Chips}}
   <a href="{{.URL}}" class="{{if .Active}}on{{end}} {{if not .Count}}zero{{end}}" style="--c:{{css .Color}}" title="{{if .Active}}Filter aufheben{{else}}Nur #{{.Name}} anzeigen{{end}}"><i class="ti {{.Icon}}"></i>{{.Name}} <b>{{.Count}}</b></a>
   {{end}}

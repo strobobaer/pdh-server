@@ -44,7 +44,7 @@ func TestDowntimeKeyAndDuration(t *testing.T) {
 func TestDowntimeGateRules(t *testing.T) {
 	want := map[string]string{
 		"/downtime/reasons-web": permDowntimeEdit,
-		"/downtime/reasons/01a2028a-49f9-7fc1-8d31-5c44d7a7ec2b/move-web":            permDowntimeEdit,
+		"/downtime/reasons/01a2028a-49f9-7fc1-8d31-5c44d7a7ec2b/move-web":           permDowntimeEdit,
 		"/infrastructure/01a2028a-49f9-7fc1-8d31-5c44d7a7ec2b/downtime-reasons-web": "infrastructure.edit",
 	}
 	for path, perm := range want {
@@ -67,7 +67,7 @@ func TestTerminalDowntimeTemplate(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(b)
-	for _, want := range []string{`eq .Mode "stillstand"`, `action="/terminal/stillstand/start"`, `action="/terminal/stillstand/finish"`, `href="/terminal/stillstand"`} {
+	for _, want := range []string{`eq .Mode "stillstand"`, `action="/terminal/stillstand/start"`, `action="/terminal/stillstand/finish"`, `href="/terminal/assistent/stillstand"`} {
 		if !strings.Contains(s, want) {
 			t.Errorf("terminal.gohtml ohne %q", want)
 		}

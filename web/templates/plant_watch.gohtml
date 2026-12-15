@@ -53,6 +53,17 @@ button.pw-slot:hover{outline:2px solid var(--accent);outline-offset:1px}
 .pw-kids{display:flex;flex-wrap:wrap;gap:5px;border-top:1px dashed var(--border);padding-top:8px}
 .pw-kid{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:4px 8px;border-radius:7px;background:var(--bg3);color:var(--text);text-decoration:none;max-width:100%}
 .pw-kid:hover{outline:1px solid var(--accent)}
+.pw-kidw{display:inline-flex;align-items:center;gap:2px;max-width:100%;min-width:0}
+.pw-rep{display:inline-flex;align-items:center;gap:4px;flex:none;min-height:28px;min-width:28px;justify-content:center;padding:0 6px;border:1px solid var(--border);border-radius:7px;background:var(--bg2);color:var(--muted);font:inherit;font-size:12px;font-weight:400;cursor:pointer}
+.pw-rep:hover{color:var(--red);border-color:var(--red)}
+.pw-ch .pw-rep{margin-left:auto}
+#pw-nok,#pw-resp{margin:auto;width:min(420px,calc(100vw - 32px));padding:16px;border:1px solid var(--border);border-radius:12px;background:var(--bg2);color:var(--text)}
+#pw-nok textarea{width:100%;min-height:90px;margin:10px 0}
+#pw-resp select{width:100%;margin:10px 0}
+.pw-resp{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;border-top:1px dashed var(--border);padding-top:8px;margin-top:auto}
+.pw-resp span{flex:1;min-width:0;overflow-wrap:anywhere}
+.pw-resp small{color:var(--muted)}
+.pw-resp .pw-rep:hover{color:var(--accent);border-color:var(--accent)}
 .pw-form .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
 .pw-pick{max-height:320px;overflow:auto;border:1px solid var(--border);border-radius:8px;padding:6px;background:var(--bg3)}
 .pw-pick label{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:13px;cursor:pointer}
@@ -65,7 +76,7 @@ button.pw-slot:hover{outline:2px solid var(--accent);outline-offset:1px}
 .pw-hint{font-size:12px;color:var(--muted);margin-bottom:6px}
 </style>
 
-<div class="pw-head">
+{{if not .NewFrame}}<div class="pw-head">
   <div>
     <h1><i class="ti ti-eye"></i> Anlagen-Schnellübersicht</h1>
     <p>Anlagen mit besonderem Augenmerk – Status von Störungen, Wartungen, Prüfungen und Bauteilen auf einen Blick.</p>
@@ -74,7 +85,7 @@ button.pw-slot:hover{outline:2px solid var(--accent);outline-offset:1px}
     {{if and .Board .Board.CanEdit}}<a class="btn btn-small" href="/plant-watch?b={{.Board.ID}}&edit={{.Board.ID}}"><i class="ti ti-edit"></i> Bearbeiten</a>{{end}}
     <a class="btn btn-primary btn-small" href="/plant-watch?edit=new"><i class="ti ti-plus"></i> Neue Übersicht</a>
   </div>{{end}}
-</div>
+</div>{{end}}
 {{if .Message}}<div class="pw-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
 {{if .Error}}<div class="pw-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
 
@@ -123,16 +134,17 @@ button.pw-slot:hover{outline:2px solid var(--accent);outline-offset:1px}
 </form>
 
 {{else if .Boards}}
-<div class="pw-tabs">
+{{if not .NewFrame}}<div class="pw-tabs">
   {{range .Boards}}<a class="pw-tab{{if and $.Board (eq .ID $.Board.ID)}} on{{end}}" href="/plant-watch?b={{.ID}}" title="{{.Description}}{{if .OwnerName}} – angelegt von {{.OwnerName}}{{end}}"><i class="ti {{.Icon}}"></i> {{.Name}}{{if .Shares}} <i class="ti ti-users" title="freigegeben"></i>{{end}}</a>{{end}}
-</div>
+</div>{{end}}
 {{with .Board}}
 <div class="pw-bar">
   <div class="rec-sub">{{if .Description}}{{.Description}} · {{end}}aktualisiert sich jede Minute{{if .OwnerName}} · angelegt von {{.OwnerName}}{{end}}</div>
   <label style="display:inline-flex;gap:6px;align-items:center;font-size:13px;cursor:pointer">
-    <input type="checkbox" {{if $.Body.Only}}checked{{end}} onchange="location.href='/plant-watch?b={{.ID}}'+(this.checked?'&only=1':'')"> Nur Auffälliges
+    <input type="checkbox" {{if $.Body.Only}}checked{{end}} onchange="location.href='/plant-watch?b={{.ID}}'+(this.checked?'&only=1':''){{if $.Body.Node}}+'&anlage={{$.Body.Node}}'{{end}}"> Nur Auffälliges
   </label>
-</div>
+</div>{{if $.Body.Node}}
+<p class="rec-sub">Nur die Karten unter der gewählten Anlage. <a href="/plant-watch?b={{.ID}}{{if $.Body.Only}}&only=1{{end}}">Alle Anlagen der Übersicht anzeigen</a></p>{{end}}
 <div id="pw-body" hx-get="/plant-watch/{{.ID}}/cards{{if $.Body.Only}}?only=1{{end}}" hx-trigger="every 60s" hx-swap="innerHTML">
   {{template "pw-cards" $.Body}}
 </div>
@@ -147,7 +159,115 @@ button.pw-slot:hover{outline:2px solid var(--accent);outline-offset:1px}
 </div>
 {{end}}
 
+<dialog id="pw-nok" aria-labelledby="pw-nok-t">
+  <form>
+    <b id="pw-nok-t"></b>
+    <textarea class="form-input" name="text" maxlength="500" required aria-label="{{t "Was ist nicht in Ordnung?"}}" placeholder="{{t "Was ist nicht in Ordnung?"}}"></textarea>
+    <p class="pw-msg err" role="alert" hidden></p>
+    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
+      <button type="button" class="btn" data-pw-close>{{t "Abbrechen"}}</button>
+      <button type="submit" class="btn btn-primary"><i class="ti {{kindIcon "ticket"}}"></i> {{t "Ticket anlegen"}}</button>
+    </div>
+  </form>
+</dialog>
+
+{{if .Assignees}}<dialog id="pw-resp" aria-labelledby="pw-resp-t">
+  <form data-team-scope>
+    <b id="pw-resp-t"></b>
+    <select class="form-input" name="responsible_to" data-team-select aria-label="{{t "Zuständig"}}">
+      <option value="">{{t "– vom übergeordneten Element erben –"}}</option>
+      {{range .Assignees}}<option value="{{.ID}}"{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}
+    </select>
+    {{template "team-all"}}
+    <p class="pw-msg err" role="alert" hidden></p>
+    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:10px">
+      <button type="button" class="btn" data-pw-resp-close>{{t "Abbrechen"}}</button>
+      <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button>
+    </div>
+  </form>
+</dialog>
 <script>
+(function () {
+  var d = document.getElementById('pw-resp');
+  if (!d || !d.showModal) return;
+  var form = d.querySelector('form'), sel = form.querySelector('select'), at = null;
+  var send = form.querySelector('[type=submit]'), err = form.querySelector('.pw-msg');
+  function pick(value) { if (window.pdhTeam) pdhTeam.set(sel, value); else sel.value = value; }
+  // Die Karten laden sich neu: Klicks deshalb am Dokument abfangen.
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-pw-resp]');
+    if (b) {
+      at = { infra: b.getAttribute('data-pw-resp'), board: b.getAttribute('data-pw-board'), from: b.getAttribute('data-pw-own') };
+      document.getElementById('pw-resp-t').textContent = '{{t "Zuständig"}}: ' + b.getAttribute('data-pw-name');
+      err.hidden = true;
+      var old = sel.querySelector('option[data-temp]');
+      if (old) old.remove();
+      var box = form.querySelector('[data-team-all]');
+      if (box && !box.disabled) box.checked = false;
+      pick(at.from);
+      // gespeicherte Person, die nicht (mehr) in der Liste steht, bleibt wählbar
+      if (sel.value !== at.from) {
+        var o = new Option(b.getAttribute('data-pw-own-name'), at.from);
+        o.setAttribute('data-temp', '');
+        sel.add(o);
+        pick(at.from);
+      }
+      d.showModal(); return;
+    }
+    if (e.target.closest('[data-pw-resp-close]')) d.close();
+  });
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (!at) return;
+    var only = location.search.indexOf('only=1') >= 0 ? '1' : '';
+    send.disabled = true; err.hidden = true;
+    htmx.ajax('POST', '/plant-watch/' + at.board + '/responsible', { source: form, target: '#pw-body', swap: 'innerHTML', values: { infra: at.infra, responsible_to: sel.value, from: at.from, only: only } });
+  });
+  form.addEventListener('htmx:afterRequest', function (e) {
+    send.disabled = false;
+    if (e.detail.successful) { d.close(); return; }
+    var x = e.detail.xhr;
+    err.textContent = (x && x.responseText && x.responseText.length < 300 && x.responseText.charAt(0) !== '<') ? x.responseText.trim() : '{{t "Nicht gespeichert – bitte noch einmal versuchen."}}';
+    err.hidden = false;
+  });
+})();
+</script>{{end}}
+
+<script>
+(function () {
+  var d = document.getElementById('pw-nok');
+  if (!d || !d.showModal) return;
+  var form = d.querySelector('form'), at = null;
+  var send = form.querySelector('[type=submit]'), err = form.querySelector('.pw-msg');
+  // Die Karten laden sich neu: Klicks deshalb am Dokument abfangen.
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-pw-nok]');
+    if (b) {
+      at = { infra: b.getAttribute('data-pw-nok'), board: b.getAttribute('data-pw-board') };
+      document.getElementById('pw-nok-t').textContent = 'nOK: ' + b.getAttribute('data-pw-name');
+      // Nach einem Fehlschlag bleibt der Text für dieselbe Anlage stehen.
+      if (form.getAttribute('data-for') !== at.infra) { form.reset(); err.hidden = true; form.setAttribute('data-for', at.infra); }
+      d.showModal(); return;
+    }
+    if (e.target.closest('[data-pw-close]')) d.close();
+  });
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var text = form.elements.text.value.trim();
+    if (!at || !text) return;
+    var only = location.search.indexOf('only=1') >= 0 ? '1' : '';
+    send.disabled = true; err.hidden = true;
+    htmx.ajax('POST', '/plant-watch/' + at.board + '/nok', { source: form, target: '#pw-body', swap: 'innerHTML', values: { infra: at.infra, text: text, only: only } });
+  });
+  // Dialog erst schließen, wenn das Ticket angelegt ist.
+  form.addEventListener('htmx:afterRequest', function (e) {
+    send.disabled = false;
+    if (e.detail.successful) { form.reset(); form.removeAttribute('data-for'); d.close(); return; }
+    var x = e.detail.xhr;
+    err.textContent = (x && x.responseText && x.responseText.length < 300 && x.responseText.charAt(0) !== '<') ? x.responseText.trim() : '{{t "Nicht gespeichert – bitte noch einmal versuchen."}}';
+    err.hidden = false;
+  });
+})();
 function pwFilter(input, id) {
   const q = input.value.trim().toLowerCase();
   document.querySelectorAll('#' + id + ' label').forEach(function (l) {

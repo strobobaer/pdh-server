@@ -80,9 +80,11 @@ func TestBaseScriptsExternal(t *testing.T) {
 		t.Error("gerenderte Grundseite bindet pdh-viewer.js nicht ein")
 	}
 	r := iconTestRouter()
+	// Skripte, die nur Seiten mit eigenem Kopf laden (Terminal, Bildschirmschoner), oder nur eine Seite (Startseite: offene Vorgänge).
+	ownHeadOnly := map[string]bool{"pdh-slides.js": true, "pdh-schoner.js": true, "pdh-bm.js": true, "pdh-signature.js": true, "pdh-open-items.js": true}
 	for _, f := range files {
 		name := filepath.Base(f)
-		if !strings.Contains(src, `<script src="{{uiURL "`+name+`"}}"></script>`) {
+		if !ownHeadOnly[name] && !strings.Contains(src, `<script src="{{uiURL "`+name+`"}}"></script>`) {
 			t.Errorf("base.gohtml bindet %s nicht ein", name)
 		}
 		rec := iconGet(r, uiURL(name), nil)

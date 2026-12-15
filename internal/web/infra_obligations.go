@@ -18,6 +18,7 @@ import (
 
 	"pdh/internal/core/listsort"
 	"pdh/internal/modules/attachments"
+	"pdh/internal/modules/maintenance"
 )
 
 // Prüfpflichten und Gefährdungsbeurteilungen je Anlage (migrations/109):
@@ -50,7 +51,12 @@ type obligationView struct {
 	ReleasedBy, ReleasedOn                  string
 	Details                                 map[string]string
 	Files                                   []obligationFile
+	CreateTask, MonthEnd                    bool   // Schalter „Wartungsauftrag erzeugen“, „zum Monatsende“
+	OpenTaskID                              string // offener Wartungsauftrag der Pflicht
 }
+
+// obligationHasOrders: Arten mit Frist, aus denen ein Wartungsauftrag entstehen kann.
+func obligationHasOrders(kind string) bool { return kind == "inspection" || kind == "replacement" }
 
 // obligationKindDef beschreibt eine Art von Eintrag (Reiter „Prüfungen & Pflichten“).
 type obligationKindDef struct {
@@ -62,6 +68,8 @@ type obligationKindDef struct {
 var obligationKindDefs = []obligationKindDef{
 	{Key: "inspection", Label: "Prüfpflicht", Plural: "Prüfpflichten", Icon: "ti-clipboard-check",
 		Empty: "Noch keine Prüfpflichten – z. B. DGUV V3, UVV-Prüfung, Druckbehälter, Leitern und Tritte."},
+	{Key: "replacement", Label: "Wechselfrist", Plural: "Wechselfristen", Icon: "ti-refresh",
+		Empty: "Noch keine Wechselfristen – z. B. Schlauchleitungen nach Ablauf der Verwendungsdauer tauschen."},
 	{Key: "risk_assessment", Label: "Gefährdungsbeurteilung", Plural: "Gefährdungsbeurteilungen", Icon: "ti-shield-check",
 		Empty: "Noch keine Gefährdungsbeurteilung – nach ArbSchG §5 für jede Anlage bzw. jeden Arbeitsplatz."},
 	{Key: "cybersecurity", Label: "Cybersecurity", Plural: "Cybersecurity", Icon: "ti-shield-lock", Cyber: true,
@@ -96,11 +104,7 @@ var obligationStatusLabels = map[string]string{"draft": "Entwurf", "released": "
 
 // obligationNextDue: nächste Fälligkeit nach einer Durchführung (0 Monate = einmalig).
 func obligationNextDue(done time.Time, months int) *time.Time {
-	if months <= 0 {
-		return nil
-	}
-	n := done.AddDate(0, months, 0)
-	return &n
+	return maintenance.ObligationNextDue(done, months, false)
 }
 
 // obligationState bewertet die Fälligkeit gegen heute.
@@ -139,7 +143,8 @@ const obligationSelect = `SELECT o.id::text, o.infrastructure_id::text, COALESCE
 	o.interval_months, o.remind_days, o.last_done, o.next_due, COALESCE(o.responsible_to::text, ''),
 	COALESCE(NULLIF(TRIM(u.first_name || ' ' || u.last_name), ''), ''),
 	o.status, o.version, COALESCE(o.partner_id::text, ''), COALESCE(bp.name, ''), o.details,
-	COALESCE(NULLIF(TRIM(ru.first_name || ' ' || ru.last_name), ''), ''), o.released_at
+	COALESCE(NULLIF(TRIM(ru.first_name || ' ' || ru.last_name), ''), ''), o.released_at, o.create_task, o.month_end,
+	COALESCE((SELECT t.id::text FROM maintenance_tasks t WHERE t.obligation_id = o.id AND t.status IN ('open', 'in_progress', 'pending') LIMIT 1), '')
 	FROM infra_obligations o
 	JOIN infrastructure i ON i.id = o.infrastructure_id
 	LEFT JOIN users u ON u.id = o.responsible_to
@@ -161,7 +166,8 @@ func (h *Handler) scanObligations(ctx context.Context, where string, args ...any
 		var details map[string]string
 		if rows.Scan(&o.ID, &o.InfraID, &o.InfraName, &o.Kind, &o.Title, &o.Basis, &o.Inspector, &o.Notes,
 			&o.IntervalMonths, &o.RemindDays, &last, &next, &o.ResponsibleID, &o.ResponsibleName,
-			&o.Status, &o.Version, &o.PartnerID, &o.PartnerName, &details, &o.ReleasedBy, &released) != nil {
+			&o.Status, &o.Version, &o.PartnerID, &o.PartnerName, &details, &o.ReleasedBy, &released,
+			&o.CreateTask, &o.MonthEnd, &o.OpenTaskID) != nil {
 			continue
 		}
 		o.KindLabel = obligationKinds[o.Kind]
@@ -265,6 +271,7 @@ type obligationInput struct {
 	lastDone, nextDue                    *time.Time
 	version, partnerID                   string
 	details                              map[string]string
+	createTask, monthEnd                 bool
 }
 
 // obligationDetailMax: längster Freitext in den Angaben je Art.
@@ -360,9 +367,16 @@ func readObligationForm(r *http.Request) (obligationInput, error) {
 	if in.nextDue, err = parseISODate(r.FormValue("next_due")); err != nil {
 		return in, err
 	}
+	// Wartungsauftrag und Monatsende gibt es nur bei Prüfung und Wechsel
+	if obligationHasOrders(in.kind) {
+		in.createTask, in.monthEnd = r.FormValue("create_task") != "", r.FormValue("month_end") != ""
+	}
 	// ohne eigene Fälligkeit: aus „zuletzt erledigt“ + Intervall
 	if in.nextDue == nil && in.lastDone != nil {
-		in.nextDue = obligationNextDue(*in.lastDone, in.interval)
+		in.nextDue = maintenance.ObligationNextDue(*in.lastDone, in.interval, in.monthEnd)
+	} else if in.nextDue != nil && in.monthEnd {
+		end := maintenance.MonthEnd(*in.nextDue)
+		in.nextDue = &end
 	}
 	return in, nil
 }
@@ -410,10 +424,10 @@ func (h *Handler) InfraObligationSaveWeb(w http.ResponseWriter, r *http.Request)
 			status = "draft"
 		}
 		err = h.db.QueryRow(ctx, `INSERT INTO infra_obligations (infrastructure_id, kind, title, basis, inspector, interval_months, last_done, next_due, remind_days, responsible_to, notes, created_by,
-				version, partner_id, details, status)
-			VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10::uuid, $11, $12::uuid, $13, $14::uuid, $15::jsonb, $16) RETURNING id::text`,
+				version, partner_id, details, status, create_task, month_end)
+			VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10::uuid, $11, $12::uuid, $13, $14::uuid, $15::jsonb, $16, $17, $18) RETURNING id::text`,
 			infraID, in.kind, in.title, in.basis, in.inspector, in.interval, in.lastDone, in.nextDue, in.remind, nullID(in.responsible), in.notes, nullID(getUser(r).ID),
-			in.version, nullID(in.partnerID), string(detailsJSON), status).Scan(&oid)
+			in.version, nullID(in.partnerID), string(detailsJSON), status, in.createTask, in.monthEnd).Scan(&oid)
 	} else {
 		// Wechselt die Art von oder zu „Pflichtenheft“, beginnt der Status neu; sonst bleibt er.
 		kindChanged := in.kind != oldKind
@@ -462,11 +476,12 @@ func (h *Handler) InfraObligationSaveWeb(w http.ResponseWriter, r *http.Request)
 			status = CASE WHEN $16::bool THEN $17 ELSE status END,
 			released_by = CASE WHEN $16::bool THEN NULL ELSE released_by END,
 			released_at = CASE WHEN $16::bool THEN NULL ELSE released_at END,
+			create_task = $19, month_end = $20,
 			updated_at = NOW()
 			WHERE id = $1::uuid AND infrastructure_id = $2::uuid AND kind = $18
 			AND NOT (kind = 'specification' AND status IN ('released', 'accepted', 'superseded'))`,
 			oid, infraID, in.kind, in.title, in.basis, in.inspector, in.interval, in.lastDone, in.nextDue, in.remind, nullID(in.responsible), in.notes,
-			in.version, nullID(in.partnerID), string(detailsJSON), kindChanged, newStatus, oldKind)
+			in.version, nullID(in.partnerID), string(detailsJSON), kindChanged, newStatus, oldKind, in.createTask, in.monthEnd)
 		if err == nil && tag.RowsAffected() == 0 {
 			tx.Rollback(ctx)
 			back(h.obligationLockedErr(ctx, oid))
@@ -536,8 +551,8 @@ func (h *Handler) InfraObligationDoneWeb(w http.ResponseWriter, r *http.Request)
 	commitFailed := false
 	xid := ""
 	fileLost := false
-	var months int
 	var title string
+	closedTask, taskBlocked := "", false
 	var tx pgx.Tx
 	if err == nil {
 		var dbe error
@@ -547,7 +562,7 @@ func (h *Handler) InfraObligationDoneWeb(w http.ResponseWriter, r *http.Request)
 			err = obligationPlainErr(dbe)
 		} else {
 			var status string
-			if qerr := tx.QueryRow(ctx, `SELECT interval_months, title, status FROM infra_obligations WHERE id = $1::uuid AND infrastructure_id = $2::uuid AND kind = $3 FOR UPDATE`, oid, infraID, kind).Scan(&months, &title, &status); qerr != nil {
+			if qerr := tx.QueryRow(ctx, `SELECT title, status FROM infra_obligations WHERE id = $1::uuid AND infrastructure_id = $2::uuid AND kind = $3 FOR UPDATE`, oid, infraID, kind).Scan(&title, &status); qerr != nil {
 				err = obligationReadErr(qerr, "erledigen lesen")
 			} else if status == "superseded" {
 				err = errObligationSuperseded
@@ -555,22 +570,21 @@ func (h *Handler) InfraObligationDoneWeb(w http.ResponseWriter, r *http.Request)
 		}
 	}
 	if err == nil {
-		var logID string
-		if dbe := tx.QueryRow(ctx, `INSERT INTO infra_obligation_log (obligation_id, done_on, result, note, done_by) VALUES ($1::uuid, $2, $3, $4, $5::uuid) RETURNING id::text`,
-			oid, *done, result, strings.TrimSpace(r.FormValue("note")), nullID(getUser(r).ID)).Scan(&logID); dbe != nil {
+		proof, dbe := maintenance.RecordProofTx(ctx, tx, maintenance.Proof{ObligationID: oid, Done: *done, Result: result,
+			Note: r.FormValue("note"), UserID: getUser(r).ID})
+		if dbe != nil {
+			err = obligationPlainErr(dbe)
+		} else if closedTask, taskBlocked, dbe = closeObligationOrder(ctx, tx, oid, proof.LogID); dbe != nil {
 			err = obligationPlainErr(dbe)
 		} else if obligationHasUpload(r) {
 			var ferr error
-			if fileLost, savedFiles, ferr = h.obligationLogUpload(ctx, tx, logID, getUser(r).ID, r); ferr != nil {
+			if fileLost, savedFiles, ferr = h.obligationLogUpload(ctx, tx, proof.LogID, getUser(r).ID, r); ferr != nil {
 				err = obligationPlainErr(ferr)
 			}
 		}
 	}
 	if err == nil {
-		if _, dbe := tx.Exec(ctx, `UPDATE infra_obligations SET last_done = $2, next_due = $3, reminded_due = NULL, overdue_reminded_due = NULL, updated_at = NOW() WHERE id = $1::uuid`,
-			oid, *done, obligationNextDue(*done, months)); dbe != nil {
-			err = obligationPlainErr(dbe)
-		} else if dbe = obligationCommit(ctx, tx); dbe != nil {
+		if dbe := obligationCommit(ctx, tx); dbe != nil {
 			err = obligationPlainErr(dbe)
 			commitFailed = true
 		}
@@ -592,11 +606,19 @@ func (h *Handler) InfraObligationDoneWeb(w http.ResponseWriter, r *http.Request)
 		res = "mit Mängeln"
 	}
 	h.obligationHistory(ctx, infraID, oid, obligationIsCyber(kind), obligationKinds[kind], "", title+" – "+done.Format("02.01.2006")+" "+res, obligationKinds[kind]+" durchgeführt", getUser(r).ID)
+	msg := "Durchführung erfasst (" + res + ")"
+	if closedTask != "" && !taskBlocked {
+		h.addHistory(ctx, "maintenance_task", closedTask, "update", "Status", "", "Erledigt", "Erledigt durch Nachweis an der Anlage", getUser(r).ID)
+		maintenance.NotifyCompleted(ctx, closedTask, getUser(r).ID)
+		msg += " – der offene Wartungsauftrag ist damit erledigt"
+	} else if taskBlocked {
+		msg += " – der offene Wartungsauftrag hat Material und bleibt offen"
+	}
 	if fileLost {
 		http.Redirect(w, r, obligationBack(infraID, "", errors.New("Die Durchführung ist erfasst, aber die Datei wurde nicht gespeichert – erlaubt sind Bilder, PDF, Office-Dateien, Text und CSV bis 20 MB")), http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, obligationBack(infraID, "Durchführung erfasst ("+res+")", nil), http.StatusSeeOther)
+	http.Redirect(w, r, obligationBack(infraID, msg, nil), http.StatusSeeOther)
 }
 
 // InfraObligationDeleteWeb: POST /infrastructure/{id}/obligations/{oid}/delete – endgültig
@@ -669,6 +691,12 @@ func (h *Handler) StartObligationReminders(ctx context.Context) {
 					continue
 				}
 				runCtx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+				// Erst die Aufträge: ihre Meldung ersetzt die Vorlauf-Erinnerung
+				if n, err := h.runObligationOrders(runCtx); err != nil {
+					componentLog("pruefpflichten").Error().Err(err).Msg("wartungsaufträge")
+				} else if n > 0 {
+					componentLog("pruefpflichten").Info().Int("angelegt", n).Msg("wartungsaufträge aus prüfpflichten")
+				}
 				if n, err := h.runObligationReminders(runCtx); err != nil {
 					componentLog("pruefpflichten").Error().Err(err).Msg("erinnerungen")
 				} else if n > 0 {
@@ -700,12 +728,67 @@ func obligationReminderText(o obligationView, base string) string {
 	return text + "\n" + base + "/infrastructure/" + o.InfraID + "?tab=checks"
 }
 
+// pendingObligationReminders: welche der fälligen Einträge werden jetzt erinnert (Stufe noch nicht
+// verschickt)? Eine Abfrage für alle.
+func (h *Handler) pendingObligationReminders(ctx context.Context, list []obligationView) (map[string]bool, error) {
+	var due, overdue []string
+	for _, o := range list {
+		if o.State == "overdue" {
+			overdue = append(overdue, o.ID)
+		} else {
+			due = append(due, o.ID)
+		}
+	}
+	out := map[string]bool{}
+	if len(list) == 0 {
+		return out, nil
+	}
+	rows, err := h.db.Query(ctx, `SELECT id::text FROM infra_obligations
+		WHERE next_due IS NOT NULL AND ((id::text = ANY($1::text[]) AND reminded_due IS DISTINCT FROM next_due)
+		   OR (id::text = ANY($2::text[]) AND overdue_reminded_due IS DISTINCT FROM next_due))`, due, overdue)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
+}
+
 // runObligationReminders: einmal je Fälligkeit zu Beginn des Vorlaufs, einmal bei Überfälligkeit.
 func (h *Handler) runObligationReminders(ctx context.Context) (int, error) {
 	list := h.dueObligations(ctx)
 	base := strings.TrimRight(strings.TrimSpace(h.mailConfig().PublicURL), "/") // ohne Eintrag: relativer Link
+	pending, err := h.pendingObligationReminders(ctx, list)
+	if err != nil {
+		return 0, err
+	}
 	sent := 0
+	var admins []string
+	adminsLoaded := false
 	for _, o := range list {
+		if !pending[o.ID] {
+			continue // schon erinnert: keine Empfänger ermitteln
+		}
+		// Empfänger zuerst: erst wenn sie feststehen, gilt die Erinnerung als verschickt. Ist der Stand
+		// der Anlagen im Bau nicht lesbar, bleibt sie offen und kommt im nächsten Lauf.
+		to := []string{o.ResponsibleID}
+		if o.ResponsibleID == "" {
+			if !adminsLoaded {
+				admins, adminsLoaded = h.adminIDs(ctx), true // höchstens einmal je Lauf
+			}
+			to = admins
+		}
+		to, rerr := h.constructionRecipientsErr(ctx, "infrastructure", o.InfraID, to) // Anlage im Bau: nur wer sie sehen darf
+		if rerr != nil {
+			componentLog("benachrichtigung").Warn().Err(rerr).Str("pflicht", o.ID).Msg("erinnerung zurückgestellt - empfänger nicht ermittelbar")
+			continue
+		}
 		col := "reminded_due"
 		if o.State == "overdue" {
 			col = "overdue_reminded_due"
@@ -718,10 +801,6 @@ func (h *Handler) runObligationReminders(ctx context.Context) (int, error) {
 		}
 		if tag.RowsAffected() == 0 {
 			continue
-		}
-		to := []string{o.ResponsibleID}
-		if o.ResponsibleID == "" {
-			to = h.adminIDs(ctx)
 		}
 		h.systemNotify(ctx, to, obligationReminderText(o, base))
 		sent++

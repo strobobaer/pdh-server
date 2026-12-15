@@ -222,3 +222,64 @@ html.frame-ui .frame-unsaved{margin-left:var(--sp-2)}
   .ribbon-search.open input{display:block;height:34px}
 }
 html.pdh-embedded .rs-list{display:none}
+/* 0.82.128: Funktionen unter dem Band schieben sich, der Rand läuft aus (more-l, more-r wie bei den Bändern oben) */
+.ribbon-panel.more-l::before,.ribbon-panel.more-r::after{content:"";flex:none;position:sticky;align-self:stretch;width:var(--sp-6);pointer-events:none;z-index:1}
+.ribbon-panel.more-l::before{left:0;margin-right:calc(-1 * var(--sp-6));background:linear-gradient(90deg,var(--bg2),transparent)}
+.ribbon-panel.more-r::after{right:0;margin-left:calc(-1 * var(--sp-6));background:linear-gradient(270deg,var(--bg2),transparent)}
+/* 0.82.128: Benutzerliste und Rollentabelle passen sich der Breite der Mitte an (Baum links nimmt Platz).
+   Nur im neuen Rahmen; die Spalten fallen von hinten weg, der Rest steht im aufgeklappten Eintrag. */
+html.frame-ui .card:has(#user-tbody){container-type:inline-size}
+@container (max-width:700px){
+  html.frame-ui table:has(#user-tbody) th:nth-child(4),html.frame-ui #user-tbody td:nth-child(4){display:none}
+}
+@container (max-width:560px){
+  html.frame-ui table:has(#user-tbody) th:nth-child(5),html.frame-ui #user-tbody td:nth-child(5){display:none}
+}
+@container (max-width:440px){
+  html.frame-ui table:has(#user-tbody) th:nth-child(3),html.frame-ui #user-tbody td:nth-child(3){display:none}
+}
+@container (max-width:340px){
+  html.frame-ui table:has(#user-tbody) th,html.frame-ui #user-tbody td{padding-inline:var(--sp-2)}
+  html.frame-ui #user-tbody td:nth-child(2) .badge{white-space:normal;overflow-wrap:anywhere}
+}
+html.frame-ui .card:has(.rl-table){container-type:inline-size}
+@container (max-width:760px){
+  html.frame-ui .rl-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  html.frame-ui .rl-table,html.frame-ui .rl-table tbody{display:block}
+  html.frame-ui .rl-table tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--sp-1) var(--sp-3);align-items:center;padding:var(--sp-2) var(--sp-3);border-top:1px solid var(--border)}
+  html.frame-ui .rl-table td{padding:0;min-width:0;border:0;overflow-wrap:anywhere}
+  html.frame-ui .rl-table td:nth-child(3),html.frame-ui .rl-table td:nth-child(4){grid-column:1 / -1}
+  html.frame-ui .rl-table td:nth-child(6){justify-self:end}
+  html.frame-ui .rl-table .rl-sel{width:100%;max-width:none}
+}
+.fbar{display:none}
+@media (max-width:1180px){
+  .fbar{display:flex;flex-wrap:wrap;gap:var(--sp-1);position:sticky;top:0;z-index:5;padding:var(--sp-1) var(--sp-2);margin-bottom:var(--sp-2);background:var(--bg2);border:1px solid var(--border);border-radius:var(--r-m)}
+  .ribbon-group[data-std-group]{display:none}
+}
+@media (max-width:480px){
+  .fbar .ribbon-item{flex:1 1 36px;min-width:36px;min-height:44px;padding:var(--sp-1)}
+  .fbar .ribbon-item span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+}
+html.pdh-embedded .fbar{display:none}
+.std-cut{opacity:.5}
+.std-sel{outline:2px solid var(--accent);outline-offset:-2px}
+
+/* Menüband nur mit Symbolen (Vorgabe, 0.82.160): Text als Tooltip; je Benutzer „mit Text“
+   (.ribbon-text). Ohne Maus (Touch) bleibt der Text stehen. Menüs und laufende Zeit behalten ihn. */
+@media (hover:hover){
+  .ribbon:not(.ribbon-text) .ribbon-items > .ribbon-item:not([data-since]) > span,
+  .ribbon:not(.ribbon-text) .ribbon-items > .ribbon-form > .ribbon-item > span,
+  .ribbon:not(.ribbon-text) .ribbon-items > .ribbon-dd > .ribbon-ddbtn > span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .ribbon:not(.ribbon-text) .ribbon-items > .ribbon-item:not([data-since]),
+  .ribbon:not(.ribbon-text) .ribbon-items > .ribbon-form > .ribbon-item,
+  .ribbon:not(.ribbon-text) .ribbon-items > .ribbon-dd > .ribbon-ddbtn{min-width:44px}
+  .ribbon:not(.ribbon-text) .ribbon-glabel{display:none}
+  /* der Menüpfeil hängt sonst am ausgeblendeten Text */
+  .ribbon:not(.ribbon-text) .ribbon-items > .ribbon-dd > .ribbon-ddbtn::after{content:"";display:inline-block;border:4px solid transparent;border-top-color:currentColor;border-bottom:0}
+}
+.ribbon-item[aria-pressed="true"]{background:var(--fill-hover);box-shadow:inset 0 -2px 0 var(--accent)}
+
+/* Ziehen im Baum nur im Bearbeitungsmodus (Menüband › Einstellungen); der klassische
+   Rahmen hat kein Menüband und lädt diese Datei nicht. */
+html:not(.tree-edit) .tree-grip{display:none !important}

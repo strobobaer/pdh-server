@@ -10,6 +10,32 @@ import (
 	"pdh/internal/modules/extsync"
 )
 
+// Ohne „Schreiben erlaubt“ (0.82.174): speichern geht, die Kommentartabelle gilt
+// nur zum Lesen – auch nach einer Vorlage.
+func TestSyncCommentsReadOnlyConnection(t *testing.T) {
+	h, connID := syncTestHandler(t, false)
+	id := syncWithSource(t, h, connID)
+	form := url.Values{"ct_table": {"dbo.MeldungKommentare"}, "ct_fk": {"MeldungNr"}, "ct_text": {"Text"}}
+	if loc := syncLocation(t, syncDo(h.SyncCommentsWeb, "POST", "/sync/"+id+"/comments-web", id, form, false)); !strings.Contains(loc, "Kommentare gespeichert") {
+		t.Fatalf("Speichern ohne Schreiberlaubnis: %s", loc)
+	}
+	p := syncGet(t, h, id)
+	if p.CommentTable == nil || !p.CommentTable.ReadOnly || p.EffectiveCommentTable() != nil {
+		t.Fatalf("Kommentartabelle nicht nur zum Lesen: %+v", p.CommentTable)
+	}
+	ctx, req := context.Background(), httptest.NewRequest("POST", "/sync/"+id, nil)
+	tpl, err := h.syncTemplateFromProfile(ctx, req, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.syncApplyTemplateWith(ctx, req, p, tpl, syncApplyOpts{}); err != nil {
+		t.Fatal(err)
+	}
+	if p := syncGet(t, h, id); p.CommentTable == nil || !p.CommentTable.ReadOnly {
+		t.Fatalf("nach der Vorlage: %+v", p.CommentTable)
+	}
+}
+
 // Reiter „Kommentare“ (0.82.101): Kommentartabelle, Spalten und Regel-Liste;
 // gespeichert wird über comments-web.
 func TestSyncCommentsTab(t *testing.T) {
@@ -141,14 +167,13 @@ func TestSyncCommentsTab(t *testing.T) {
 	if p := syncGet(t, h, id); p.CommentTable == nil || len(p.CommentRules) != 2 {
 		t.Fatalf("ohne Feld ct_table gelöscht: %+v / %+v", p.CommentTable, p.CommentRules)
 	}
-	// Ohne Schreiberlaubnis: Felder und Speichern gesperrt.
+	// Ohne Schreiberlaubnis: der Schritt bleibt bedienbar, Kommentare werden nur gelesen.
 	cp := syncGet(t, h, id)
 	off := SyncProfileData{P: cp, Tab: "comments", CanEdit: true, TargetLabel: "Ticket",
 		Comments: syncCommentsView(context.Background(), nil, cp, nil, nil, false)}
 	out = renderPage(t, loadTestTemplates(t), "sync_profile", off)
-	if !strings.Contains(out, `<select id="sy-ct-table" name="ct_table" class="form-input" disabled>`) ||
-		!strings.Contains(out, `type="submit" disabled><i class="ti ti-device-floppy"></i> Kommentare speichern`) {
-		t.Error("ohne Schreiberlaubnis: Kommentartabelle oder Speichern nicht gesperrt")
+	if !strings.Contains(out, `name="ct_table" class="form-input" >`) || !strings.Contains(out, "nur gelesen") {
+		t.Error("ohne Schreiberlaubnis: Kommentartabelle gesperrt oder Hinweis fehlt")
 	}
 
 	// Ohne Tabelle entfallen auch die Regeln.

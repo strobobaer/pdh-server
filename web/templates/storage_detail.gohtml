@@ -40,6 +40,7 @@
       <div class="card-title"><span><i class="ti ti-info-circle"></i> Stammdaten</span></div>
       <div class="rec-f"><div class="rec-l">Typ</div><div class="rec-v">{{.TypeLabel}}</div></div>
       <div class="rec-f"><div class="rec-l">{{t "Abteilung"}}</div><div class="rec-v">{{if .DeptEff}}{{.DeptName}} ({{if .DeptOwn}}{{t "eigene"}}{{else}}{{t "geerbt"}}{{end}}){{else}}{{t "keine – sichtbar für alle mit Lager-Recht"}}{{end}}</div></div>
+      {{if .LastCounted}}<div class="rec-f"><div class="rec-l">{{t "Zuletzt gezählt"}}</div><div class="rec-v">{{.LastCounted}}</div></div>{{end}}
       {{if .Location}}<div class="rec-f"><div class="rec-l">Standort</div><div class="rec-v">{{.Location}}</div></div>{{end}}
       {{if .Capacity}}<div class="rec-f"><div class="rec-l">Kapazität</div><div class="rec-v">{{.Capacity}}</div></div>{{end}}
       <div class="rec-f"><div class="rec-l">Beschreibung</div><div class="rec-v">{{if .Description}}{{.Description}}{{else}}—{{end}}</div></div>
@@ -108,8 +109,8 @@
     <div class="card-title"><span><i class="ti ti-paperclip"></i> Fotos & Dokumente</span></div>
     <div id="attachments-{{.ID}}" data-attach-ref="storage:{{.ID}}" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;min-height:20px"></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-camera"></i> Foto<input type="file" accept="image/*" capture="environment" style="display:none" onchange="uploadFiles(this,'storage','{{.ID}}')"></label>
-      <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-file-upload"></i> Dokument<input type="file" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx" multiple style="display:none" onchange="uploadFiles(this,'storage','{{.ID}}')"></label>
+      <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-camera"></i> Foto<input type="file" accept="image/*" capture="environment" style="display:none" onchange="uploadFiles(this,'storage','{{.ID}}')" data-max-total-mb="60"></label>
+      <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-file-upload"></i> Dokument<input type="file" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx" multiple style="display:none" onchange="uploadFiles(this,'storage','{{.ID}}')" data-max-total-mb="60"></label>
     </div>
   </div>
 </div>

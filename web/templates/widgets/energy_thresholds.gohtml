@@ -40,7 +40,7 @@ Variablen des Farbschemas (Fiori und Fluent, hell und dunkel).
         {{if .Clearing}}<span class="badge b-amber">{{.StateText}}</span>
         {{else if .Alarm}}<span class="badge b-red">{{.StateText}}</span>
         {{else}}<span class="badge b-green">{{.StateText}}</span>{{end}}
-        {{if .TicketID}}<a class="et-ticket" href="/tickets/{{.TicketID}}"><i class="ti ti-ticket" aria-hidden="true"></i> Ticket</a>{{end}}
+        {{if .TicketID}}<a class="et-ticket" href="/tickets/{{.TicketID}}"><i class="ti {{kindIcon "ticket"}}" aria-hidden="true"></i> Ticket</a>{{end}}
       </td>
       <td class="et-actions">
         {{if $.CanSave}}{{template "icon-button" (dict "Action" "edit" "HxGet" (printf "/energy/meters/%s/thresholds?edit=%s" $.MeterID .ID) "HxTarget" (printf "#et-%s" $.MeterID) "HxSwap" "outerHTML")}}{{end}}
@@ -79,13 +79,13 @@ Variablen des Farbschemas (Fiori und Fluent, hell und dunkel).
       <div class="form-group"><label class="form-label" for="et-tag-{{.MeterID}}">Tag am Ticket</label>
         <input id="et-tag-{{.MeterID}}" name="tag" class="form-input" maxlength="50" list="et-tags-{{.MeterID}}" value="{{.Form.Tag}}" autocomplete="off" placeholder="vorhandenes wählen oder neu eintippen">
         <datalist id="et-tags-{{.MeterID}}">{{range .Tags}}<option value="{{.}}">{{end}}</datalist></div>
-      <div class="form-group"><label class="form-label" for="et-resp-{{.MeterID}}">Verantwortlich</label>
-        <select id="et-resp-{{.MeterID}}" name="responsible" class="form-input">
+      <div data-team-scope class="form-group"><label class="form-label" for="et-resp-{{.MeterID}}">Verantwortlich</label>
+        <select data-team-select id="et-resp-{{.MeterID}}" name="responsible" class="form-input">
           {{$r := .Form.Responsible}}
           <option value="">Verantwortlicher der Anlage</option>
-          {{if .Users}}<optgroup label="Benutzer">{{range .Users}}<option value="user:{{.Value}}"{{if eq (printf "user:%s" .Value) $r}} selected{{end}}>{{.Label}}</option>{{end}}</optgroup>{{end}}
+          {{if .Users}}<optgroup label="Benutzer">{{range .Users}}<option value="user:{{.Value}}"{{if eq (printf "user:%s" .Value) $r}} selected{{end}}{{if index $.Others .Value}} data-other{{end}}>{{.Label}}</option>{{end}}</optgroup>{{end}}
           {{if .Groups}}<optgroup label="Gruppen">{{range .Groups}}<option value="group:{{.Value}}"{{if eq (printf "group:%s" .Value) $r}} selected{{end}}>{{.Label}}</option>{{end}}</optgroup>{{end}}
-        </select></div>
+        </select>{{template "team-all"}}</div>
     </div>
     <p class="et-hint">Der Alarm kommt, wenn der ausgewertete Wert des Zeitraums (Mittelwert, Menge oder Summe) die Bedingung erfüllt, und endet erst, wenn die Bedingung die Rückschaltzeit lang am Stück nicht mehr erfüllt ist. Ohne Auswahl wird der Verantwortliche der Anlage benachrichtigt.</p>
     <label class="et-check"><input type="checkbox" name="active" value="1"{{if .Form.Active}} checked{{end}}> Aktiv</label>

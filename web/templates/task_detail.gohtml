@@ -16,7 +16,7 @@
   <a class="rec-tab" data-tab="overview" href="?tab=overview"><i class="ti ti-layout-dashboard"></i> Übersicht</a>
   <a class="rec-tab" data-tab="edit" href="?tab=edit"><i class="ti ti-edit"></i> Bearbeiten</a>
   <a class="rec-tab" data-tab="work" href="?tab=work"><i class="ti ti-tool"></i> Maßnahmen & Ersatzteile</a>
-  <a class="rec-tab" data-tab="time" href="?tab=time"><i class="ti ti-clock"></i> Zeit <b>{{len .TimeEntries}}</b></a>
+  <a class="rec-tab" data-tab="time" href="?tab=time"><i class="ti ti-clock"></i> Zeit <b>{{if ge .TimeCount 0}}{{.TimeCount}}{{end}}</b></a>
   <a class="rec-tab" data-tab="fields" href="?tab=fields"><i class="ti ti-forms"></i> Feldsätze</a>
   <a class="rec-tab" data-tab="docs" href="?tab=docs"><i class="ti ti-paperclip"></i> Dokumente</a>
   <a class="rec-tab" data-tab="links" href="?tab=links"><i class="ti ti-link"></i> Verknüpfungen</a>
@@ -67,14 +67,24 @@
 <!-- ── Bearbeiten (Einstellungs-Zeilen wie in Windows 11) ── -->
 <div class="rec-pane" data-pane="edit">
   <div class="rec-edit">
+    <div class="w11-group">Aufgabe</div>
+    <div class="w11-row" data-save="/api/v1/tasks/{{$t.ID}}/edit" data-json data-label="Titel und Beschreibung">
+      <i class="ti ti-pencil w11-row-icon"></i>
+      <div class="w11-row-text"><b>Titel und Beschreibung</b><span>Der Name der Aufgabe und ihr Text.</span></div>
+      <div class="w11-row-ctl" style="display:flex;flex-direction:column;gap:6px;align-items:stretch;min-width:min(100%,320px)">
+        <input type="text" name="title" class="form-input" required maxlength="200" aria-label="Titel" value="{{$t.Title}}">
+        <textarea name="description" class="form-input" rows="4" aria-label="Beschreibung">{{$t.Description}}</textarea>
+      </div>
+    </div>
     <div class="w11-group">Zuständigkeit</div>
     <div class="w11-row" data-save="/api/v1/tasks/{{$t.ID}}/edit" data-json data-label="Zugewiesen">
       <i class="ti ti-users w11-row-icon"></i>
       <div class="w11-row-text"><b>Zugewiesen</b><span>Wer die Aufgabe macht. Mehrere mit Strg bzw. lange antippen.</span></div>
-      <div class="w11-row-ctl">
-        <select name="assigned_to_ids" class="form-input" multiple size="5" aria-label="Zugewiesen" data-rec-field="assign">
-          {{range $.Users}}<option value="{{.ID}}" {{if index $t.AssignedIDSet .ID}}selected{{end}}>{{.Name}}</option>{{end}}
+      <div data-team-scope class="w11-row-ctl">
+        <select data-team-select name="assigned_to_ids" class="form-input" multiple size="5" aria-label="Zugewiesen" data-rec-field="assign">
+          {{range $.Users}}<option value="{{.ID}}" {{if index $t.AssignedIDSet .ID}}selected{{end}}{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}
         </select>
+        {{template "team-all"}}
       </div>
     </div>
     <div class="w11-row" data-save="/records/task/{{$t.ID}}/group" data-label="Gruppe">
@@ -133,11 +143,7 @@
     </div>
     <div id="task-time-result" style="font-size:12px"></div>
     <div class="w11-group">Zeiteinträge</div>
-    {{range .TimeEntries}}
-    <div class="w11-row"><i class="ti ti-clock-hour-4 w11-row-icon"></i><div class="w11-row-text"><b>{{if .Description}}{{.Description}}{{else}}Zeiteintrag{{end}}</b><span>{{.UserName}}</span></div><span style="font-size:13px">{{if .DurationMin}}{{.DurationMin}} min{{else}}läuft …{{end}}</span></div>
-    {{else}}
-    <div class="w11-infobar">Noch keine Zeiteinträge.</div>
-    {{end}}
+    <div class="tt-wrap" hx-get="/time/ziel/task/{{.Task.ID}}" hx-trigger="load" hx-swap="innerHTML"><p class="rec-sub">Wird geladen …</p></div>
   </div>
 </div>
 

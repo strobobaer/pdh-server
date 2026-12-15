@@ -47,6 +47,7 @@ var terminalFnDefs = []terminalFnDef{
 	{"schichtplan", "Schichtplan", "fn_schichtplan", "fn_schichtplan_at", true},
 	{"zeiterfassung", "Zeiterfassung", "fn_zeiterfassung", "fn_zeiterfassung_at", false}, // nur PDH (0.82.53); das Terminal-Gerät kennt den Schlüssel nicht
 	{"material", "Material buchen", "fn_material", "fn_material_at", false},              // nur PDH (0.82.97, Migration 240); Kachel öffnet /inventory/book
+	{"bm", "Betriebsmittel-Lager", "fn_bm", "fn_bm_at", false},                            // nur PDH (0.82.136, Migration 270); Kachel öffnet /bm
 	{"saver_slides", "Folienschau als Bildschirmschoner", "saver_slides", "saver_slides_at", false},
 }
 
@@ -628,14 +629,14 @@ func parseTerminalFnBody(body []byte) (map[string]terminalFnIn, error) {
 
 // terminalFnFlags: welche Funktionen die Terminalseiten zeigen.
 type terminalFnFlags struct {
-	Stoerung, Ticket, Ruesten, Stillstand, HMI, Wartungen, Vorgaenge, Schichtplan, Zeiterfassung, Material bool
+	Stoerung, Ticket, Ruesten, Stillstand, HMI, Wartungen, Vorgaenge, Schichtplan, Zeiterfassung, Material, BM bool
 }
 
 func (s terminalFnSet) flags() terminalFnFlags {
 	return terminalFnFlags{
 		Stoerung: s["stoerung"].Enabled, Ticket: s["ticket"].Enabled, Ruesten: s["ruesten"].Enabled,
 		Stillstand: s["stillstand"].Enabled, HMI: s["hmi"].Enabled, Wartungen: s["wartungen"].Enabled, Vorgaenge: s["vorgaenge"].Enabled, Schichtplan: s["schichtplan"].Enabled, Zeiterfassung: s["zeiterfassung"].Enabled,
-		Material: s["material"].Enabled,
+		Material: s["material"].Enabled, BM: s["bm"].Enabled,
 	}
 }
 
@@ -749,16 +750,19 @@ type pdhTerminalView struct {
 	AdminURL                                        string // Verwaltungsseite des Terminals, leer = nicht gemeldet
 	LocalPort                                       int    // lokaler Port der Startseite, nur gesetzt wenn er von 8080 abweicht
 	Route                                           string // Verbindungsweg: „LAN“ oder „Tailnet“
+	TailnetHint                                     bool   // seit über 3 Tagen nur Firmennetz trotz Tailnet-Name (terminal_tailnet_hint.go)
 	Online, Revoked                                 bool
 	LastSeen, Paired, RevokedAt, Link               string
 }
 
 // loadPDHTerminals listet die gekoppelten Geräte der Terminal-Benutzer (aktive zuerst, dann nach Name).
 func (h *Handler) loadPDHTerminals(ctx context.Context) ([]pdhTerminalView, error) {
+	nameSet := h.terminalTailnetNameSetAt(ctx, h.tailnetTopologyOf(ctx)) // eine Abfrage je Aufruf
 	rows, err := h.db.Query(ctx, `SELECT d.id::text, d.name, u.id::text, u.first_name, u.last_name, u.username,
-			d.client_version, d.admin_url, d.local_port, d.route, d.created_at, d.last_seen_at, d.revoked_at
+			d.client_version, d.admin_url, d.local_port, d.route, d.created_at, d.last_seen_at, d.revoked_at, s.updated_at
 		FROM terminal_devices d JOIN users u ON u.id = d.user_id
-		ORDER BY (d.revoked_at IS NOT NULL), lower(d.name), d.created_at LIMIT 500`)
+		LEFT JOIN app_settings s ON s.key = $1 || d.id::text
+		ORDER BY (d.revoked_at IS NOT NULL), lower(d.name), d.created_at LIMIT 500`, keyTerminalTailnetSeenPrefix)
 	if err != nil {
 		return nil, err
 	}
@@ -769,10 +773,10 @@ func (h *Handler) loadPDHTerminals(ctx context.Context) ([]pdhTerminalView, erro
 		var v pdhTerminalView
 		var first, last, uname string
 		var created time.Time
-		var seen, revoked *time.Time
+		var seen, revoked, tailnetSeen *time.Time
 		var lport *int
 		var route *string
-		if err := rows.Scan(&v.DeviceID, &v.Name, &v.UserID, &first, &last, &uname, &v.Version, &v.AdminURL, &lport, &route, &created, &seen, &revoked); err != nil {
+		if err := rows.Scan(&v.DeviceID, &v.Name, &v.UserID, &first, &last, &uname, &v.Version, &v.AdminURL, &lport, &route, &created, &seen, &revoked, &tailnetSeen); err != nil {
 			return nil, err
 		}
 		if p := terminalLocalPortOrDefault(lport); p != terminalDefaultLocalPort {
@@ -793,6 +797,7 @@ func (h *Handler) loadPDHTerminals(ctx context.Context) ([]pdhTerminalView, erro
 		if revoked != nil {
 			v.Revoked, v.RevokedAt = true, revoked.Local().Format(kioskTimeDisplay)
 		}
+		v.TailnetHint = !v.Revoked && terminalTailnetHint(v.Route, v.Online, created, nameSet, tailnetSeen, now)
 		v.Link = "/users/" + v.UserID + "?tab=master"
 		out = append(out, v)
 	}

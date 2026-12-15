@@ -43,8 +43,12 @@ func SetTerminalTokenCheck(f func(r *http.Request, claims map[string]interface{}
 // Gesetzt von internal/web; ohne gesetzte Prüfung gibt es keine zurückgezogenen Tokens.
 var sessionRevokedCheck atomic.Pointer[func(r *http.Request, raw string) bool]
 
-// SetSessionRevokedCheck setzt die Prüfung auf beim Abmelden zurückgezogene Tokens.
+// SetSessionRevokedCheck setzt die Prüfung auf beim Abmelden zurückgezogene Tokens; nil entfernt sie (Tests).
 func SetSessionRevokedCheck(f func(r *http.Request, raw string) bool) {
+	if f == nil {
+		sessionRevokedCheck.Store(nil)
+		return
+	}
 	sessionRevokedCheck.Store(&f)
 }
 
@@ -151,6 +155,14 @@ func Auth(jwtSecret string) func(http.Handler) http.Handler {
 			claims, ok := token.Claims.(jwt.MapClaims)
 			if !ok {
 				response.Error(w, http.StatusUnauthorized, "ungültige claims")
+				return
+			}
+
+			// Ohne Person (Claim sub) ist ein Token keine Anmeldung – auch nicht mit Zweck. So gilt
+			// z. B. der Ausweis des Bildschirmschoners (scope "schoner", ohne sub; internal/web/
+			// screensaver_pass.go) hier nie, und nichts reicht eine leere Kennung weiter.
+			if sub, _ := claims["sub"].(string); strings.TrimSpace(sub) == "" {
+				response.Error(w, http.StatusUnauthorized, "ungültiger token")
 				return
 			}
 

@@ -120,6 +120,18 @@ func (h *Handler) requestLang(r *http.Request) string {
 	return langFromAcceptLanguage(r.Header.Get("Accept-Language"))
 }
 
+// gateLang: Sprache für die Ablehnung einer Sperre – ohne Datenbankzugriff (Kontext, Cookie,
+// Browsersprache), damit die Ablehnung nie von der Datenbank abhängt.
+func gateLang(r *http.Request) string {
+	if v, ok := r.Context().Value(langCtxKey{}).(string); ok {
+		return v
+	}
+	if c, err := r.Cookie("pdh_lang"); err == nil && isSupportedLang(c.Value) {
+		return c.Value
+	}
+	return langFromAcceptLanguage(r.Header.Get("Accept-Language"))
+}
+
 func langFromAcceptLanguage(h string) string {
 	for _, part := range strings.Split(h, ",") {
 		code := strings.ToLower(strings.TrimSpace(strings.SplitN(part, ";", 2)[0]))
@@ -152,11 +164,12 @@ func langOf(data any) string {
 // bindLang setzt die sprachabhaengigen Template-Funktionen fuer eine Ausgabe.
 func bindLang(t *template.Template, lang string) *template.Template {
 	return t.Funcs(template.FuncMap{
-		"t":              func(s string, args ...any) string { return tr(lang, s, args...) },
-		"th":             func(s string, args ...any) template.HTML { return template.HTML(tr(lang, s, args...)) },
-		"lang":           func() string { return lang },
-		"langs":          func() []langInfo { return supportedLangs },
-		"translateLangs": func() []translateLang { return translateLangs },
+		"t":                 func(s string, args ...any) string { return tr(lang, s, args...) },
+		"th":                func(s string, args ...any) template.HTML { return template.HTML(tr(lang, s, args...)) },
+		"lang":              func() string { return lang },
+		"langs":             func() []langInfo { return supportedLangs },
+		"translateLangs":    func() []translateLang { return translateLangs },
+		"infraTypeLabelMap": func() map[string]string { return infraTypeLabelMap(lang) },
 	})
 }
 
@@ -166,10 +179,11 @@ func i18nFuncs() template.FuncMap {
 		"t": func(s string, args ...any) string { return tr(defaultLang, s, args...) },
 		// th: wie t, fuer Saetze mit eigener Auszeichnung (<b>, <i class=…>, <code>);
 		// die Uebersetzungsdateien gehoeren zum Projekt und sind vertrauenswuerdig
-		"th":             func(s string, args ...any) template.HTML { return template.HTML(tr(defaultLang, s, args...)) },
-		"lang":           func() string { return defaultLang },
-		"langs":          func() []langInfo { return supportedLangs },
-		"translateLangs": func() []translateLang { return translateLangs },
+		"th":                func(s string, args ...any) template.HTML { return template.HTML(tr(defaultLang, s, args...)) },
+		"lang":              func() string { return defaultLang },
+		"langs":             func() []langInfo { return supportedLangs },
+		"translateLangs":    func() []translateLang { return translateLangs },
+		"infraTypeLabelMap": func() map[string]string { return infraTypeLabelMap(defaultLang) },
 	}
 }
 

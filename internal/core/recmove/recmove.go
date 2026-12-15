@@ -24,6 +24,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -31,6 +32,7 @@ import (
 
 	"pdh/internal/core/archive"
 	"pdh/internal/core/synclink"
+	"pdh/internal/core/timecheck"
 	"pdh/internal/modules/ruesten"
 	"pdh/internal/modules/stillstand"
 )
@@ -328,6 +330,12 @@ func blocked(ctx context.Context, q pgx.Tx, s *source, to string) (string, error
 					"Das Ticket gehört zu einer App-Anfrage"},
 				check{`SELECT 1 FROM energy_threshold_state WHERE ticket_id = $1::uuid UNION ALL SELECT 1 FROM it_net_alarm_state WHERE ticket_id = $1::uuid`,
 					"Das Ticket gehört zu einem Alarm"},
+				check{`SELECT 1 FROM lab_orders WHERE ticket_id = $1::uuid`,
+					"Das Ticket gehört zu einem Prüfauftrag im Labor"},
+				check{`SELECT 1 FROM gauge_calibrations WHERE ticket_id = $1::uuid`,
+					"Das Ticket gehört zu einer Kalibrierung eines Messmittels"},
+				check{`SELECT 1 FROM infra_nok_tickets WHERE ticket_id = $1::uuid`,
+					"Das Ticket stammt aus einer nOK-Meldung der Schnellübersicht"},
 				check{`SELECT 1 FROM tickets WHERE id = $1::uuid AND linked_fault_id IS NOT NULL UNION ALL SELECT 1 FROM faults WHERE linked_ticket_id = $1::uuid`,
 					"Das Ticket ist mit einer Störmeldung verknüpft"})
 		} else {
@@ -482,6 +490,12 @@ func setupReasonOK(ctx context.Context, tx pgx.Tx, id string) (bool, error) {
 func convertMove(ctx context.Context, tx pgx.Tx, req Request) (Result, error) {
 	s, err := loadSource(ctx, tx, req.FromKind, req.FromID)
 	if err != nil {
+		return Result{}, err
+	}
+	// Zeit 1: erst die Personen der Zeitbuchungen und Arbeitssitzungen sperren, dann Zeilen lesen und
+	// umhängen – sonst kreuzt sich das Umwandeln mit Terminal und Korrektur (40P01) oder verfehlt eine
+	// Zeitbuchung, die dort gerade mit der alten Kennung entsteht.
+	if err := lockPeople(ctx, tx, s); err != nil {
 		return Result{}, err
 	}
 	if why, err := blocked(ctx, tx, s, req.ToKind); err != nil || why != "" {
@@ -794,12 +808,23 @@ func (m *mover) children(ctx context.Context) error {
 			// Teile mit gleicher Kennung: Bewegungen (reservation_id) zeigen weiter darauf.
 			`INSERT INTO ` + to + `_pending_parts (id, ` + tc + `, part_id, storage_node_id, qty, created_by, created_at, reserved)
 				SELECT id, $2::uuid, part_id, storage_node_id, qty, created_by, created_at, reserved FROM ` + from + `_pending_parts WHERE ` + fc + ` = $1::uuid`,
-			`UPDATE stock_movements SET ` + tc + ` = $2::uuid, ` + fc + ` = NULL WHERE ` + fc + ` = $1::uuid`,
 			`UPDATE tasks SET linked_` + tc + ` = $2::uuid, linked_` + fc + ` = NULL WHERE linked_` + fc + ` = $1::uuid`,
 		} {
 			if err := m.exec(ctx, sql, m.s.id, m.newID); err != nil {
 				return err
 			}
+		}
+		// Lagerbuchungen sind festgeschrieben (Migration 282); das Umhängen ist die einzige
+		// Ausnahme: Freigabe samt Person nur für diese eine Anweisung (FE-6), den
+		// Protokolleintrag schreibt der Auslöser.
+		if err := m.exec(ctx, `SELECT set_config('pdh.movement_relink', 'on', true), set_config('pdh.actor', $1::text, true)`, m.req.ActorID); err != nil {
+			return err
+		}
+		if err := m.exec(ctx, `UPDATE stock_movements SET `+tc+` = $2::uuid, `+fc+` = NULL WHERE `+fc+` = $1::uuid`, m.s.id, m.newID); err != nil {
+			return err
+		}
+		if err := m.exec(ctx, `SELECT set_config('pdh.movement_relink', 'off', true), set_config('pdh.actor', '', true)`); err != nil {
+			return err
 		}
 		// reserved = false vor dem Löschen: der Auslöser bucht dann nichts zurück
 		if err := m.exec(ctx, `UPDATE `+from+`_pending_parts SET reserved = false WHERE `+fc+` = $1::uuid AND reserved`, m.s.id); err != nil {
@@ -1000,7 +1025,45 @@ func (m *mover) fields(ctx context.Context) error {
 	return nil
 }
 
-// poly: alle Tabellen mit Typ- und ID-Spalte (polyRefs).
+// lockPeople sperrt die Personen aller Zeilen am Vorgang in den Tabellen personLocked (timecheck.Lock),
+// aufsteigend nach Kennung und jede einmal – wie der Auslöser pdh_time_hard_rules und timeLockPeople
+// (internal/web). Die Personen werden ohne Sperre gelesen; die Zeilen selbst erst danach (poly).
+func lockPeople(ctx context.Context, tx pgx.Tx, s *source) error {
+	var parts []string
+	for _, p := range polyRefs {
+		if personLocked[p.Table] {
+			parts = append(parts, `SELECT user_id FROM `+p.Table+` WHERE `+p.TypeCol+`::text = $1 AND `+p.IDCol+` = $2::uuid`)
+		}
+	}
+	rows, err := tx.Query(ctx, `SELECT DISTINCT lower(user_id::text) FROM (`+strings.Join(parts, ` UNION ALL `)+`) p
+		WHERE user_id IS NOT NULL`, histRef(s.kind), s.id)
+	if err != nil {
+		return fmt.Errorf("umwandeln: personen lesen: %w", err)
+	}
+	var people []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return fmt.Errorf("umwandeln: personen lesen: %w", err)
+		}
+		people = append(people, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("umwandeln: personen lesen: %w", err)
+	}
+	sort.Strings(people) // Byte-Reihenfolge wie timeLockPeople, unabhängig von der Sortierung der Datenbank
+	for _, id := range people {
+		if err := timecheck.Lock(ctx, tx, id); err != nil {
+			return fmt.Errorf("umwandeln: person sperren: %w", err)
+		}
+	}
+	return nil
+}
+
+// poly: alle Tabellen mit Typ- und ID-Spalte (polyRefs). Zeitbuchungen und Arbeitssitzungen
+// (personLocked) erst, nachdem convertMove ihre Personen gesperrt hat (lockPeople).
 func (m *mover) poly(ctx context.Context) error {
 	from, to := m.s.kind, m.req.ToKind
 	for _, p := range polyRefs {
@@ -1022,6 +1085,13 @@ func (m *mover) poly(ctx context.Context) error {
 			err = m.exec(ctx, `UPDATE `+p.Table+` SET `+p.TypeCol+` = $3, `+p.IDCol+` = $4::uuid`+where, oldT, m.s.id, newT, m.newID)
 		case otherDelete:
 			err = m.exec(ctx, `DELETE FROM `+p.Table+where, oldT, m.s.id)
+		case otherAnchor:
+			anchor := "plant"
+			if m.s.infra == "" {
+				anchor = "other"
+			}
+			err = m.exec(ctx, `UPDATE `+p.Table+` SET `+p.TypeCol+` = $3, `+p.IDCol+` = $4::uuid`+where,
+				oldT, m.s.id, anchor, nilIfEmpty(m.s.infra))
 		case otherHistory: // Leitstand-Aktionen
 			err = m.exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, message, created_by, created_at)
 				SELECT $3, $4::uuid, 'leitstand', 'Leitstand: ' || action || ': ' || comment, action_user_id, created_at FROM `+p.Table+where,

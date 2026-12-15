@@ -42,6 +42,9 @@ var fkRefs = []fkRef{
 	{"energy_threshold_state", "ticket_id", "gesperrt (Alarmzustand)"},
 	{"it_net_alarm_state", "ticket_id", "gesperrt (Alarmzustand)"},
 	{"app_requests", "ticket_id", "gesperrt (App-Anfrage)"},
+	{"gauge_calibrations", "ticket_id", "gesperrt (Ticket aus einer Kalibrierung)"},
+	{"lab_orders", "ticket_id", "gesperrt (Ticket zu einem Prüfauftrag)"},
+	{"infra_nok_tickets", "ticket_id", "gesperrt (nOK-Meldung der Schnellübersicht)"},
 }
 
 // polyRef: Tabelle mit Typ- und ID-Spalte (ohne Fremdschlüssel).
@@ -50,7 +53,7 @@ var fkRefs = []fkRef{
 // (clean bleibt clean), sonst die Verlaufsart (clean → setup).
 type polyRef struct {
 	Table, TypeCol, IDCol string
-	Other                 string // Verhalten bei Zielart außerhalb Ticket/Störung: move | delete | block | history | fields | queue
+	Other                 string // Verhalten bei Zielart außerhalb Ticket/Störung: move | delete | block | history | fields | queue | anchor
 	SyncKind              bool
 	How                   string
 }
@@ -62,6 +65,9 @@ const (
 	otherHistory = "history"
 	otherFields  = "fields" // eigene Behandlung (Feldsätze)
 	otherQueue   = "queue"  // ausstehende Hinweise: löschen
+	// an diesen Arten bucht niemand Zeit: die Zeile hängt danach an der Anlage des alten
+	// Vorgangs (Art „plant“), damit die Bau-Sperre dort weiter greift
+	otherAnchor = "anchor"
 )
 
 var polyRefs = []polyRef{
@@ -85,16 +91,26 @@ var polyRefs = []polyRef{
 	{"deletion_requests", "module", "record_id", otherMove, false, "zieht mit"},
 	{"sync_links", "ref_type", "ref_id", otherMove, true, "zieht mit, Typ = Zielart"},
 	{"record_change_queue", "module", "record_id", otherQueue, false, "ausstehende Hinweise der alten Kennung werden gelöscht"},
+	// Zeilen eines Zeitprotokolls: daran hängt, wer es sehen darf. Inhalt und PDF bleiben unverändert.
+	{"protocol_entries", "ref_type", "ref_id", otherAnchor, false, "zieht mit; andere Zielart: hängt an der Anlage des alten Vorgangs (Sicht)"},
 }
+
+// personLocked: Tabellen aus polyRefs mit Zeilen je Person, die nur unter der Sperre der Person
+// (timecheck.Lock) geschrieben werden (Zeit 1). Convert sperrt die Personen dieser Zeilen, bevor es
+// etwas umhängt (lockPeople) – dieselbe Reihenfolge wie jede Schreibstelle der Zeiterfassung.
+var personLocked = map[string]bool{"time_entries": true, "work_sessions": true}
 
 // Excluded: Spalten, die keinen Vorgang bezeichnen oder anders mitziehen.
 var Excluded = map[string]string{
+	"legal_proposals.source_id":            "Rechtsquelle eines Vorschlags, kein Vorgang",
 	"sync_comment_imports.comment_id":      "Kommentare behalten ihre Kennung (Kommentar bzw. Verlaufseintrag); target wird bei Rüstzeit, Ordnung & Sauberkeit und Stillstand „comment“",
 	"field_sets.module":                    "Feldsatz-Definition, kein Datensatz",
 	"sync_profiles.target_type":            "Grundziel des Profils, kein Datensatz",
 	"sync_map_entries.target_id":           "Zuordnung auf Stammdaten (Anlage, Grund …)",
 	"infrastructure_responsible.source_id": "Herkunft einer Zuständigkeit (Anlage), kein Vorgang",
 	"terminal_pick_sources.ref_id":         "Gruppe, Abteilung oder Person der Terminal-Auswahl",
+	"record_seen.ref_id":                   "Gelesen-Markierung je Benutzer, kein Verweis der beim Verschieben mitziehen muss",
+	"record_seen.ref_type":                 "Gelesen-Markierung je Benutzer, siehe record_seen.ref_id",
 	"attendance_history.ref_id":            "Anwesenheit bzw. Arbeitszeit, kein Vorgang",
 }
 

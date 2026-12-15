@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"pdh/pkg/testdb"
 	"strings"
 	"testing"
 
@@ -54,7 +55,7 @@ func newMBEnv(t *testing.T) *mbEnv {
 		for _, tbl := range []string{"fault_pending_parts", "ticket_pending_parts", "task_pending_parts", "maintenance_pending_parts", "infrastructure_pending_parts"} {
 			_, _ = e.pool.Exec(bg, `DELETE FROM `+tbl+` WHERE part_id = ANY($1::uuid[])`, parts)
 		}
-		_, _ = e.pool.Exec(bg, `DELETE FROM stock_movements WHERE part_id = ANY($1::uuid[])`, parts)
+		_ = testdb.PurgeStock(bg, e.pool, testdb.Scope{Parts: parts})
 		_, _ = e.pool.Exec(bg, `DELETE FROM spare_part_stock WHERE part_id = ANY($1::uuid[])`, parts)
 		_, _ = e.pool.Exec(bg, `DELETE FROM spare_parts WHERE id = ANY($1::uuid[])`, parts)
 		_, _ = e.pool.Exec(bg, `DELETE FROM storage_nodes WHERE id = ANY($1::uuid[])`, []string{m.n1, m.n2})
@@ -207,7 +208,7 @@ func TestMaterialBookReturnAndReserve(t *testing.T) {
 	t.Cleanup(func() {
 		bg := context.Background()
 		_, _ = e.pool.Exec(bg, `DELETE FROM fault_pending_parts WHERE fault_id = ANY($1::uuid[])`, ids)
-		_, _ = e.pool.Exec(bg, `DELETE FROM stock_movements WHERE fault_id = ANY($1::uuid[])`, ids)
+		_ = testdb.PurgeStock(bg, e.pool, testdb.Scope{Faults: ids})
 		_, _ = e.pool.Exec(bg, `DELETE FROM faults WHERE id = ANY($1::uuid[])`, ids)
 	})
 	ret := func(fault string) string {
@@ -311,7 +312,7 @@ func TestMaterialBookTerminal(t *testing.T) {
 	node := e.id(`INSERT INTO storage_nodes (name, type, created_by) VALUES ('MBT Regal '||$1::text, 'regal', $2::uuid) RETURNING id::text`, e.sfx, x.person)
 	t.Cleanup(func() {
 		bg := context.Background()
-		_, _ = e.pool.Exec(bg, `DELETE FROM stock_movements WHERE part_id = $1::uuid`, part)
+		_ = testdb.PurgeStock(bg, e.pool, testdb.Scope{Parts: []string{part}})
 		_, _ = e.pool.Exec(bg, `DELETE FROM spare_part_stock WHERE part_id = $1::uuid`, part)
 		_, _ = e.pool.Exec(bg, `DELETE FROM spare_parts WHERE id = $1::uuid`, part)
 		_, _ = e.pool.Exec(bg, `DELETE FROM storage_nodes WHERE id = $1::uuid`, node)
@@ -423,7 +424,7 @@ func TestMaterialBookEdgeCases(t *testing.T) {
 	t.Cleanup(func() {
 		bg := context.Background()
 		_, _ = e.pool.Exec(bg, `DELETE FROM infrastructure_pending_parts WHERE part_id = $1::uuid`, free)
-		_, _ = e.pool.Exec(bg, `DELETE FROM stock_movements WHERE part_id = $1::uuid`, free)
+		_ = testdb.PurgeStock(bg, e.pool, testdb.Scope{Parts: []string{free}})
 		_, _ = e.pool.Exec(bg, `DELETE FROM spare_part_stock WHERE part_id = $1::uuid`, free)
 		_, _ = e.pool.Exec(bg, `DELETE FROM spare_parts WHERE id = $1::uuid`, free)
 	})
@@ -443,8 +444,9 @@ func TestMaterialBookEdgeCases(t *testing.T) {
 	// Lagerort in laufender Inventur: gesperrt, nichts gebucht
 	sess := e.id(`INSERT INTO inventory_sessions (from_node_id, to_node_id, created_by) VALUES ($1::uuid, $1::uuid, $2::uuid) RETURNING id::text`, m.n2, m.boss)
 	e.exec(`INSERT INTO inventory_session_items (session_id, storage_node_id) VALUES ($1::uuid, $2::uuid)`, sess, m.n2)
+	e.exec(`INSERT INTO inventory_session_nodes (session_id, node_id) VALUES ($1::uuid, $2::uuid)`, sess, m.n2)
 	t.Cleanup(func() {
-		_, _ = e.pool.Exec(context.Background(), `DELETE FROM inventory_sessions WHERE id = $1::uuid`, sess)
+		_ = testdb.PurgeStock(context.Background(), e.pool, testdb.Scope{Sessions: []string{sess}})
 	})
 	f = url.Values{"art": {"in"}}
 	pos(pos(f, m.partA, m.n1, "1"), m.partA, m.n2, "1")
@@ -458,7 +460,7 @@ func TestMaterialBookEdgeCases(t *testing.T) {
 	open := e.id(`INSERT INTO faults (title, status, infrastructure_id, created_by) VALUES ('MB-Saldo', 'detected'::fault_status, $1::uuid, $2::uuid) RETURNING id::text`, m.infraA, m.boss)
 	t.Cleanup(func() {
 		bg := context.Background()
-		_, _ = e.pool.Exec(bg, `DELETE FROM stock_movements WHERE fault_id = $1::uuid`, open)
+		_ = testdb.PurgeStock(bg, e.pool, testdb.Scope{Faults: []string{open}})
 		_, _ = e.pool.Exec(bg, `DELETE FROM faults WHERE id = $1::uuid`, open)
 	})
 	if _, er := redirectMsg(t, m.post(m.boss, pos(url.Values{"art": {"out"}, "target": {"record"}, "ref": {"fault:" + open}}, m.partA, m.n1, "3"))); er != "" {

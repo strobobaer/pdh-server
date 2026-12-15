@@ -1,0 +1,73 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Direktlinks (direktlinks.go, 0.82.139): fertige Adressen für Geräte-Seiten als Startseite im Browser.
+     Nur Farbvariablen. Der QR-Code bleibt schwarz auf weiß (Lesbarkeit). Vorlage Einstellungen. */}}
+<style>
+.dl{display:flex;flex-direction:column;gap:var(--sp-4);max-width:1100px}
+.dl h1{font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center}
+.dl-note{font-size:var(--fs-sm);color:var(--muted);margin:0}
+.dl-how summary{cursor:pointer;font-weight:600}
+.dl-how ol,.dl-how ul{margin:var(--sp-2) 0 0;padding-left:var(--sp-5);font-size:var(--fs-sm);line-height:1.6}
+.dl-how code,.dl-url,.dl-kiosk{font-size:var(--fs-xs);overflow-wrap:anywhere}
+.dl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));gap:var(--sp-3)}
+.dl-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--sp-3);align-items:start}
+.dl-main{display:flex;flex-direction:column;gap:var(--sp-2);min-width:0}
+.dl-main h2{font-size:var(--fs-lg);margin:0;display:flex;gap:var(--sp-2);align-items:center}
+.dl-url{display:block;padding:var(--sp-2);background:var(--bg);border:1px solid var(--border);border-radius:var(--r-s);user-select:all}
+.dl-acc{font-size:var(--fs-xs);color:var(--muted);display:flex;gap:var(--sp-1);align-items:center}
+.dl-addr{display:flex;flex-direction:column;gap:var(--sp-2)}
+.dl-addr code{font-size:var(--fs-xs);overflow-wrap:anywhere}
+.dl-btns{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.dl-qr{width:112px;border:1px solid var(--border);border-radius:var(--r-s);overflow:hidden;background:var(--on-accent)}
+.dl-qr svg{display:block;width:100%;height:auto}
+@media(max-width:480px){.dl-card{grid-template-columns:minmax(0,1fr)}.dl-qr{width:140px}}
+</style>
+<div class="dl">
+  <h1><i class="ti ti-link"></i> {{t "Direktlinks"}}</h1>
+  <p class="dl-note">{{t "Fertige Adressen für Geräte-Seiten. Adresse kopieren (oder den QR-Code mit dem Tablet scannen) und im Browser des Geräts als Startseite eintragen. Ob jemand die Seite benutzen darf, entscheidet die Seite selbst – im Link steht nie ein Kennwort."}}</p>
+  <p id="dl-live" class="dl-note" role="status" aria-live="polite" data-ok="{{t "Adresse kopiert."}}" data-fail="{{t "Kopieren nicht möglich – die Adresse ist markiert, bitte mit Strg+C kopieren."}}"></p>
+  {{if gt (len .Addrs) 1}}<nav class="card dl-addr" aria-label="{{t "Adresse wählen"}}">
+    <b>{{t "Adresse wählen"}}</b>
+    <div class="dl-btns">{{range .Addrs}}<a class="btn{{if .Selected}} btn-primary{{end}}" href="{{.Href}}"{{if .Selected}} aria-current="true"{{end}}>{{t .Label}}: <code>{{.Base}}</code></a>{{end}}</div>
+  </nav>{{end}}
+  {{if not .Known}}<div class="card"><p class="dl-note" role="status"><i class="ti ti-info-circle"></i> {{t "Es ist keine feste Adresse des PDH bekannt, deshalb zeigt die Seite nur Pfade und keine QR-Codes. Öffentliche Adresse in den Server-Einstellungen eintragen, damit Links und QR-Codes funktionieren (Feld „Öffentliche Adresse“, z. B. https://pdh.firma.de)."}} <a href="/admin/server-config">{{t "Zu den Server-Einstellungen"}}</a></p></div>{{end}}
+  <details class="card dl-how">
+    <summary><i class="ti ti-list-numbers"></i> {{t "So als Startseite einrichten"}}</summary>
+    <ul>
+      <li><b>Edge:</b> {{t "Einstellungen › Start, Startseite und neue Registerkarten › Diese Seiten öffnen › Adresse einfügen."}}</li>
+      <li><b>Chrome:</b> {{t "Einstellungen › Beim Start › Bestimmte Seite oder Seiten öffnen › Adresse einfügen."}}</li>
+      <li><b>Firefox:</b> {{t "Einstellungen › Startseite › Benutzerdefinierte Adressen › Adresse einfügen."}}</li>
+      <li>{{t "Wandbildschirm im Vollbild (Kiosk), Befehl in der Verknüpfung des Geräts:"}}<br>{{if .KioskLine}}<code class="dl-kiosk">{{.KioskLine}}</code>{{else}}<code class="dl-kiosk">msedge --kiosk &lt;Adresse&gt; --edge-kiosk-type=fullscreen</code>{{end}}</li>
+    </ul>
+  </details>
+  <div class="dl-grid">
+    {{range .Cards}}
+    <section class="card dl-card" id="dl-{{.Key}}">
+      <div class="dl-main">
+        <h2><i class="ti {{.Icon}}" aria-hidden="true"></i> {{t .Name}}</h2>
+        <p class="dl-note">{{t .Desc}}</p>
+        <code class="dl-url" data-dl-url>{{.URL}}</code>
+        <span class="dl-acc"><i class="ti {{.AccessIcon}}" aria-hidden="true"></i> {{t .Access}}</span>
+        <div class="dl-btns">
+          <button type="button" class="btn" data-dl-copy="{{.URL}}"><i class="ti ti-copy"></i> {{t "Kopieren"}}</button>
+          <a class="btn" href="{{.URL}}" target="_blank" rel="noopener"><i class="ti ti-external-link"></i> {{t "Öffnen"}}</a>
+        </div>
+      </div>
+      {{if .QR}}<div class="dl-qr" role="img" aria-label="{{t "QR-Code der Adresse"}}">{{.QR}}</div>{{end}}
+    </section>
+    {{end}}
+  </div>
+</div>
+<script>
+document.addEventListener('click',function(e){
+  var b=e.target.closest('[data-dl-copy]'); if(!b) return;
+  var t=b.getAttribute('data-dl-copy'), live=document.getElementById('dl-live'), card=b.closest('.dl-card');
+  var say=function(m){if(live) live.textContent=m};
+  var done=function(){var o=b.innerHTML;b.textContent='✓';say(live.getAttribute('data-ok'));setTimeout(function(){b.innerHTML=o},1500)};
+  // Fehlerfall: die Adresse markieren, damit sie sich von Hand kopieren lässt
+  var fail=function(){var u=card&&card.querySelector('[data-dl-url]');if(u&&window.getSelection){var r=document.createRange();r.selectNodeContents(u);var s=window.getSelection();s.removeAllRanges();s.addRange(r)}say(live.getAttribute('data-fail'))};
+  if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(t).then(done,fail)}
+  else{var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();var ok=false;try{ok=document.execCommand('copy')}catch(x){}a.remove();if(ok)done();else fail()}
+});
+</script>
+{{end}}

@@ -1,0 +1,11 @@
+{{/* Cockpit der Core-Einstellungen (cockpit.go, cockpit_widgets.go): Inhalt eines Widgets.
+   . = DashboardWidgetView, .Data = cockpitData (Zeilen, Warnungen, Verweis in den Abschnitt).
+   Farben nur über die Töne ok/warn/err (pdh.css, .ck-*). */}}
+{{define "cockpit-body"}}
+{{with .Data}}
+  {{if .Lines}}<dl class="ck-lines">{{range .Lines}}<dt>{{.Label}}</dt><dd{{if .Tone}} class="{{.Tone}}"{{end}}>{{.Value}}</dd>{{end}}</dl>{{end}}
+  {{if .Warnings}}<ul class="ck-warns">{{range .Warnings}}<li{{if eq .Tone "err"}} class="err"{{end}}><i class="ti {{if eq .Tone "err"}}ti-alert-octagon{{else}}ti-alert-triangle{{end}}" aria-hidden="true"></i>{{if .Href}}<a href="{{.Href}}">{{.Text}}</a>{{else}}<span>{{.Text}}</span>{{end}}</li>{{end}}</ul>
+  {{else if not .Lines}}<div class="ck-none">{{t "Keine offenen Warnungen."}}</div>{{end}}
+  {{if .Href}}<a class="dw-more" href="{{.Href}}">{{t "Zum Abschnitt"}} →</a>{{end}}
+{{end}}
+{{end}}

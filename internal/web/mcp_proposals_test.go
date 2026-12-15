@@ -66,6 +66,13 @@ func TestMCPProposalsNavBothFrames(t *testing.T) {
 			if newFrame {
 				d.Rail = buildAreas(&d.BaseData, uiAreaPrefs{})
 				d.Ribbon = ribbonFor(&d.BaseData)
+				// Seit 0.82.126 hat die Verwaltung nur drei Reiter; der Eintrag bleibt Mitglied des Bereichs
+				// (Bereichsleiste, Strg+K) – hier: steht er unter den Seiten des Bereichs?
+				var in strings.Builder
+				for _, it := range d.Rail.Tabs {
+					in.WriteString(`href="` + it.Href + `" ` + it.Label + "\n")
+				}
+				return in.String()
 			} else {
 				d.Nav = buildNav(&d.BaseData, nil)
 			}

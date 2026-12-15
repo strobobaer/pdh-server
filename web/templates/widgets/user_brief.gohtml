@@ -1,0 +1,25 @@
+{{/*
+  Kurzansicht einer Person im neuen Rahmen (Baum und Detail – Paket 3b, people_ribbon.go).
+  Geladen von /users/{id}/brief und von pdh-tree.js unter die Zeile der Personenliste gesetzt –
+  gleiches Markup wie die Kurzansicht der Ersatzteile (widgets/stock_brief.gohtml).
+  Keine Knöpfe: template.wa-brief-ribbon bringt die Gruppen „Person“ und „Abteilung“ für diese
+  Person mit (grau mit Grund, wenn Recht oder Rang fehlen).
+*/}}
+{{define "user-brief"}}
+<div class="wa-brief" data-wa-brief-for="{{.ID}}">
+  <div class="wa-brief-flags">
+    <span class="badge {{.RoleClass}}">{{.Role}}</span>
+    {{if not .Active}}<span class="badge b-gray">{{t "inaktiv"}}</span>{{end}}
+  </div>
+  <dl class="w11-props wa-brief-props">
+    <dt>{{t "Name"}}</dt><dd>{{.Name}}</dd>
+    <dt>{{t "Benutzername"}}</dt><dd>@{{.Username}}</dd>
+    <dt>{{t "Abteilung"}}</dt><dd>{{if .Dept}}{{.Dept}}{{else}}<span class="wa-brief-nobody">{{t "keine"}}</span>{{end}}</dd>
+    <dt>{{t "Vorgesetzte"}}</dt><dd>{{if .Manager}}{{.Manager}}{{else}}<span class="wa-brief-nobody">{{t "keiner"}}</span>{{end}}</dd>
+    {{if .Email}}<dt>{{t "E-Mail"}}</dt><dd><a href="mailto:{{.Email}}">{{.Email}}</a></dd>{{end}}
+    {{if .Phone}}<dt>{{t "Telefon"}}</dt><dd>{{.Phone}}</dd>{{end}}
+  </dl>
+  <p class="rec-sub wa-brief-hint">{{t "Doppelklick oder „Öffnen“ im Menüband zeigt die volle Detailseite."}}</p>
+  <template class="wa-brief-ribbon">{{range .Groups}}{{template "frame-ribbon-group" .}}{{end}}</template>
+</div>
+{{end}}

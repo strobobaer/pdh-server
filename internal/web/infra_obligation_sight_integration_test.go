@@ -186,11 +186,11 @@ func TestObligationSightPlantWatch(t *testing.T) {
 	over("cybersecurity", "SI-WC", "")
 	over("specification", "SI-WS", "superseded")
 	h := &Handler{db: e.pool, rbac: e.rb, jwtSecret: "test-geheim"}
-	if n := h.watchStatsFor(e.ctx, []string{infra})[infra].ObligOverdue; n != 0 {
+	if n := h.watchStatsFor(e.ctx, []string{infra}, constructionSight{})[infra].ObligOverdue; n != 0 {
 		t.Errorf("Kasten zählt %d überfällige Einträge, erwartet 0", n)
 	}
 	over("inspection", "SI-WP", "")
-	if n := h.watchStatsFor(e.ctx, []string{infra})[infra].ObligOverdue; n != 1 {
+	if n := h.watchStatsFor(e.ctx, []string{infra}, constructionSight{})[infra].ObligOverdue; n != 1 {
 		t.Errorf("Kasten zählt %d überfällige Einträge, erwartet 1 (die Prüfpflicht)", n)
 	}
 }

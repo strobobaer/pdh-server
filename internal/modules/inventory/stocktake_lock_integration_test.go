@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"pdh/pkg/testdb"
 	"strings"
 	"testing"
 	"time"
@@ -60,8 +61,7 @@ func newLockEnv(t *testing.T) *lockEnv {
 	t.Cleanup(func() {
 		bg := context.Background()
 		nodes := []string{e.n1, e.n2, e.parent}
-		_, _ = pool.Exec(bg, `DELETE FROM inventory_sessions WHERE id IN (SELECT session_id FROM inventory_session_items WHERE storage_node_id = ANY($1::uuid[]))`, nodes)
-		_, _ = pool.Exec(bg, `DELETE FROM stock_movements WHERE part_id = $1::uuid`, e.part)
+		_ = testdb.PurgeStock(bg, pool, testdb.Scope{Parts: []string{e.part}, Nodes: nodes})
 		_, _ = pool.Exec(bg, `DELETE FROM spare_part_stock WHERE part_id = $1::uuid`, e.part)
 		_, _ = pool.Exec(bg, `DELETE FROM spare_parts WHERE id = $1::uuid`, e.part)
 		_, _ = pool.Exec(bg, `DELETE FROM storage_nodes WHERE id = ANY($1::uuid[])`, nodes)

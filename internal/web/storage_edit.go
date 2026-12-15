@@ -1,8 +1,10 @@
 package web
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -23,6 +25,19 @@ import (
 // Antwort selbst ein HTML-Baustein ist (pdhErrText in pdh-app.js).
 func setErrHead(w http.ResponseWriter, msg string) {
 	w.Header().Set("X-PDH-Error", url.PathEscape(truncateRunes(msg, 300)))
+}
+
+// writePanel: einen htmx-Bereich erst in einen Puffer zeichnen. Scheitert die Vorlage, steht X-PDH-Error
+// im Kopf, bevor etwas geschrieben ist (der Kopf geht mit dem ersten Byte hinaus), und statt des halben
+// Bereichs kommt nur fallback(err). Sonst geht der Puffer unverändert hinaus.
+func writePanel(w http.ResponseWriter, render func(io.Writer) error, fallback func(error) string) {
+	var buf bytes.Buffer
+	if err := render(&buf); err != nil {
+		setErrHead(w, "Die Anzeige ist fehlgeschlagen.") // 200 mit Fehlertext im Bereich: die Seite erkennt es an der Kopfzeile
+		_, _ = io.WriteString(w, fallback(err))
+		return
+	}
+	_, _ = buf.WriteTo(w)
 }
 
 // refuseText: Ablehnung ohne htmx – Klartext, für fetch mit Accept: application/json als JSON.

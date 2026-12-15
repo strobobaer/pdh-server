@@ -186,3 +186,28 @@ func (s *Store) LinksForKeys(ctx context.Context, profileID string, foreignKeys 
 	}
 	return out, rows.Err()
 }
+
+// CommentLinks: die nächsten Verknüpfungen mit Datensatz nach der Kennung after
+// (leer = von vorn), für den Kommentar-Durchlauf. Verschwundene Datensätze
+// (LinkErrRecordGone oder gelöscht) fehlen.
+func (s *Store) CommentLinks(ctx context.Context, profileID, after string, limit int) ([]Link, error) {
+	rows, err := s.db.Query(ctx, `SELECT `+linkCols+` FROM sync_links l
+		WHERE l.profile_id = $1::uuid AND l.ref_id IS NOT NULL AND l.last_error <> $2
+		  AND ($3 = '' OR l.id > NULLIF($3, '')::uuid)
+		  AND (l.ref_type <> 'ticket' OR EXISTS (SELECT 1 FROM tickets x WHERE x.id = l.ref_id))
+		  AND (l.ref_type <> 'fault' OR EXISTS (SELECT 1 FROM faults x WHERE x.id = l.ref_id))
+		ORDER BY l.id LIMIT $4`, profileID, LinkErrRecordGone, after, limit)
+	if err != nil {
+		return nil, fmt.Errorf("abgleich: Verknüpfungen lesen: %w", err)
+	}
+	defer rows.Close()
+	var out []Link
+	for rows.Next() {
+		l, err := scanLink(rows)
+		if err != nil {
+			return nil, fmt.Errorf("abgleich: Verknüpfungen lesen: %w", err)
+		}
+		out = append(out, *l)
+	}
+	return out, rows.Err()
+}

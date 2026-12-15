@@ -142,6 +142,26 @@ allein in CSS über `html[data-style="fiori"]` bzw. `"fluent"`.
   Gemeinsame Teile beider Rahmen nur in `frame_shared.gohtml`; der klassische
   Rahmen (`base.gohtml`) muss unverändert aussehen (`TestClassicTopbarUnchanged`).
 
+## Alles Buchbare ist im Stamm sichtbar (Anwender 09.12.2026)
+
+**Was gebucht werden kann, muss im Stamm des Datensatzes sichtbar sein** – auch
+wenn dort nur verlinkt wird. Gilt für Zeit, Material (Lagerbewegungen),
+Betriebsmittel, Ressourcen und alles, was später dazukommt.
+
+- Neue Buchungsart oder neues Buchungsziel: im selben Paket an der Stammseite
+  des Ziels (Anlage, Fuhrpark, IT-Gerät, Vorgang, Teil, Lagerort, Person …)
+  einen Reiter oder eine Karte „Buchungen“ ergänzen: **Summe gesamt und
+  Einzelbuchungen**, oder mindestens ein Link in die gefilterte Liste
+  (z. B. `/time?anlage=<id>`).
+- Summe und Liste müssen dieselben Buchungen meinen wie die Auswertung
+  (laufende und unbestätigte zählen nicht; Vorgangsbuchungen ohne eigene Anlage
+  über die Anlage des Vorgangs; nichts doppelt zählen).
+- Sicht wie bei den Rechten: alle, die den Datensatz sehen, sehen die Summe;
+  Einzelbuchungen anderer nur mit dem Recht für fremde Buchungen
+  (`h.hasPermRec`, Abteilung des Ziels).
+- Beide Rahmen (klassisch und neu), Handbuch-Kapitel und Änderungsprotokoll
+  mitpflegen. Fehlt der Stamm-Eintrag, ist das Paket nicht fertig.
+
 ## Rechte mitpflegen
 
 - **Alles neu Hinzugefügte braucht ein Recht.** Neue Seiten, Widgets,
@@ -160,6 +180,10 @@ allein in CSS über `html[data-style="fiori"]` bzw. `"fluent"`.
   (`h.isAreaAdmin`, Löschrouten in `gateRules`, `perm_gate.go`). Neue
   Bereiche bekommen ein eigenes `.admin`-Recht, neue Lösch-Aktionen prüfen es.
 - Rechte nur weitergeben, die man selbst hat (`mayGrant` / `mayGrantIn`).
+- **Bereiche der Seitenleiste** haben je ein Anzeigerecht `bereich.<bereich>`
+  (`area_rights.go`, „Start“ ausgenommen). Es blendet nur aus und sperrt nichts.
+  Ein neuer Bereich braucht sein Recht per Migration; eine Migration, die eine
+  anmeldbare Rolle anlegt, gibt ihr auch die `bereich.*`-Rechte.
 - Handbuch-Kapitel „Administration“ und das Änderungsprotokoll (`### Sicherheit`)
   mitpflegen.
 
@@ -250,7 +274,7 @@ neue Version auf `main` und dem Testverbund geprüft ist.
    installieren“. Der Agent baut, zählt herunter, startet neu, prüft und
    setzt bei einem Fehler selbst zurück.
 4. Prüfen: `/health` meldet die neue Version und den Commit von `main`;
-   `ssh michael@10.10.0.202 'journalctl -u pdh --since "-15 min" --no-pager | grep -E " (ERR|FTL) "'`
+   `ssh michael@10.10.0.202 "journalctl -u pdh --since '-15 min' --no-pager | grep -E ' (ERR|FTL) |\"level\":\"(error|fatal|panic)\"'"`
    zeigt keine neuen Fehler.
 
 Zugang von hier: SSH als `michael` geht, `sudo -n` verlangt dort ein
@@ -276,7 +300,11 @@ und 3 drückt bis auf Weiteres der Anwender.
 - Prüfen in Fiori und Fluent, hell und dunkel, bei den in diesem Dokument
   genannten Breiten. Testdaten, die dabei entstehen, danach entfernen.
 - Danach das Konto **wieder sperren** (alten Sperrwert zurückschreiben,
-  `active = false`).
+  `active = false`) und die Sperre an **beiden** Servern selbst nachprüfen.
+- Der Nextcloud-Abgleich legt für Testbenutzer Konten in Nextcloud an und
+  löscht sie nie. Nach jeder Abnahme am aktiven Server nachsehen
+  (`sudo -n -u www-data php /var/www/nextcloud/occ user:list | grep -i zz`)
+  und Reste mit `occ user:delete <name>` entfernen.
 
 ## Arbeitsweise und offene Punkte
 
@@ -312,7 +340,7 @@ und 3 drückt bis auf Weiteres der Anwender.
   Übernahmesperre weg ist), dann der aktive (Pakete, Neustart → der
   andere übernimmt) – vorher `pdh-ha update status`.
 
-### Offene Punkte (Stand 05.12.2026, 0.82.111 auf main)
+### Offene Punkte (Stand 08.12.2026, 0.82.129 auf main, 0.82.130 auf Branch feature/betriebsmittel)
 
 1. **Netz-Abgleich im Browser mit zwei Quellen:** 0.80.25 ist auf `main`
    und dem Testverbund; die Vorschlagsliste mit zwei eingeschalteten
@@ -1189,7 +1217,7 @@ und 3 drückt bis auf Weiteres der Anwender.
     Sicherheitsupdates `zstd`, `libzstd1`; Docker-Pakete starten Container neu).
     **Tests:** `TestITNetRunOnceNotConfigured` und
     `TestTerminalGlobalSlidesJSON` sind auf `main` rot (auch einzeln, gegen die
-    Labor-Datenbank `pdh_test`; vermutlich Testdaten) – noch nicht untersucht.
+    Labor-Datenbank `pdh_test`; vermutlich Testdaten) – mit 0.82.113 unabhängig von Resten in der Labor-Datenbank.
     `TestITNetRecipientsFallback` ist im vollen Lauf ab und zu rot (einzeln
     grün; parallele Tests legen `it.admin`-Benutzer in `pdh_test` an).
     Labor-Datenbank: Am 25.11.2026 stand dort eine alte `223_ui_defaults_permission`
@@ -1283,7 +1311,8 @@ und 3 drückt bis auf Weiteres der Anwender.
     jedem Öffnen neu angelegt (zweites Gerät, Spiegel), keine Sperre (letzter
     Schreiber gewinnt), Zeit an drei Stellen (Timer, `work_sessions`, App).
     Entschieden (Anwender 26.11.2026): **jeder darf weitermachen**, nicht nur
-    dieselbe Person (Schichtwechsel). Nächster Schritt: Entwurf.
+    dieselbe Person (Schichtwechsel). Entwurf und Teil 1 (0.82.115): siehe
+    Punkt 60.
 31. **0.82.66 Abmelden zieht das Token am Server zurück** (Anwender 25.11.2026:
     „2 ok“; bei der Abnahme von 0.82.65 gefunden: `/logout` löschte nur die
     Cookies, ein kopiertes Token galt bis zum Ablauf). Fingerabdruck (SHA-256
@@ -1844,8 +1873,8 @@ und 3 drückt bis auf Weiteres der Anwender.
     jetzt untereinander, nichts mehr abgeschnitten. Nicht im Browser gesehen: Nachtlauf 02:30,
     Zurückholen bei den übrigen Arten, Rolle ohne Zurückhol-Recht. Offen: 202 (Anwender,
     mit Sicherung). Bestand, nicht aus diesem Paket:
-    Kalender-Verschieben von Tickets, Störungen und Wartung scheitert (Postgres 42883);
-    die Anlagen-Historie zeigt Vorgänge ohne Ansichtsrecht der Art; die Schnittstellen
+    Kalender-Verschieben von Tickets, Störungen und Wartung scheitert (Postgres 42883; mit 0.82.113 behoben);
+    die Anlagen-Historie zeigt Vorgänge ohne Ansichtsrecht der Art (mit 0.82.113 behoben); die Schnittstellen
     `/api/v1/attachments/{id}` und `/api/v1/time/{id}` prüfen die Abteilung des Vorgangs
     nicht (auch bei offenen Vorgängen). Frage an den Anwender: einmalige Nachtragsfrist
     für Vorgänge, die in den 10 Tagen vor dem Update erledigt wurden (Empfehlung ja)?
@@ -2229,9 +2258,706 @@ und 3 drückt bis auf Weiteres der Anwender.
     (Anwender, mit Sicherung).
     **Teile 2–7 des KI-Connectors sind nicht begonnen** (Entwurf, Abschnitte nach Paket 0a).
     Zurückgestellte Kleinpunkte stehen in `progress.md` („minor (deferred)“).
+59. **0.82.113 Reste** (05.12.2026, Branch `fix/reste-0114`; keine Migration, kein neues
+    Recht): Kalender-Verschieben von Tickets, Störungen und Wartung rechnet die Tage mit
+    Intervall (vorher Postgres 42883); die Historie einer Anlage zeigt Vorgänge, Maßnahmen,
+    Kommentare und Teile nur mit dem Ansichtsrecht der Art (Art jeder Zeile aus der
+    SQL-Quelle, `infraHistoryAllowedKinds`, Filter vor Zählung und Seitengrenze; Kommentare
+    an Rüstzeit und Stillstand mit `setup.view` bzw. `downtime.view`); zwei Tests laufen
+    unabhängig von Resten in der Labor-Datenbank. Schlussprüfung Claude und Codex (drei
+    Runden). **Sichtmodell (Bestand, am Code belegt):** Für Störungen, Tickets, Aufgaben,
+    Wartung und Rüstzeiten zählt beim Ansehen in der Oberfläche das Recht „irgendwo“ plus die
+    Abteilung der ROLLE (`requestScope`, `deptScopeFor`); die Abteilungsebene eines einzelnen
+    Ansichtsrechts gilt nur bei Projekten und KVP (`viewRights`). Der Anwender hat dazu am
+    05.12.2026 ein eigenes Paket beauftragt („1 ja“): Entwurf
+    `docs/superpowers/specs/2026-12-05-ansichtsrechte-abteilung-design.md` mit Bestandsaufnahme
+    `docs/superpowers/notes/2026-12-05-ansichtsrechte-bestandsaufnahme.md` (Branch
+    `docs/ansichtsrechte-abteilung`, Arbeitsordner `D:/pdh-ansicht`, lokal) – sechs Fragen an
+    den Anwender offen, Bau erst nach Bestätigung. Voller Testlauf: rot nur die bekannten
+    `TestUUIDv7Policy` und `TestSetupAndCleanupLab`.
+    Am Testverbund abgenommen (05.12.2026; beide Server und Zeuge 0.82.113, aktiv
+    `pdh-server` 10.10.0.17): Kalender-Verschieben von Ticket, Störung und Wartung per Anfrage
+    geprüft (nicht per Maus – der Kalender zeigt Vorgänge nur in Personenzeilen), Historie und
+    CSV mit einer Rolle ohne `faults.view`/`maintenance.view` ohne deren Vorgänge; 32 Ansichten
+    ohne Überlauf und Konsolenfehler; Testdaten entfernt, Prüfkonto gesperrt.
+    **0.82.114** (Branch `fix/historie-bezug`): Auswahlfeld „Bezug zu einem Vorgang“ und
+    Filter-Haken der Anlagen-Historie folgen derselben Regel; Projekte-Zähler nur mit Sicht; die
+    Abteilungsgrenze der Rolle wirkt in der Abfrage der Anlagen-Historie (auch Ersatzteile,
+    Maßnahmen, Kommentare mit Bezug, Zähler, Suche, CSV) statt in einem Nachfilter; abgelehnte
+    Bezüge haben eine einheitliche Meldung und nehmen denselben Weg wie unbekannte
+    (`infraCommentRefCheckSQL`, eine Abfrage). Projektname einer Aufgabe nur mit Projektsicht
+    (Bedingung in der Verknüpfung Aufgabe → Projekt); Bearbeiten, Anheften und Löschen eines
+    Kommentars prüfen Verfasser bzw. `system.manage_users` und die Sicht in der Schreib-Abfrage
+    (`infraCommentModerate`, auch für den Verfasser; unbekannt, nicht sichtbar und Fehler
+    antworten gleich); Speichern meldet Datenbankfehler; Lesefehler bei angehefteten Kommentaren
+    und der Ersatzteil-Auswertung brechen ab. Entschieden (Ledger): Beteiligung lockert die
+    Abteilungsgrenze auch innerhalb des Anlagenbaums (Regel aus `scopeCond`).
+    Korrekturrunde 3: Ein Kommentar ist als Verfasser bzw. mit Moderationsrecht genau dann
+    änderbar, wenn ihn die Historie dieser Anlage der Person zeigt – Liste, angeheftete Kommentare
+    und Ändern nutzen dieselbe Bedingung `infraCommentVisibleSQL` (NULL-fest, freie Kommentare
+    bleiben änderbar).
+    Frage an den Anwender: Das Kennzeichen „Rüsten“/„Störung durch Rüsten“ im Kopf der
+    Anlagenseite erscheint auch ohne `setup.view` (Zustand der Anlage) – so lassen oder an das
+    Recht binden? Bestand, offen: Detailseiten der Vorgänge prüfen kein Ansichtsrecht (Paket
+    „Ansichtsrechte mit Abteilungsebene“, Entwurf wartet auf Antworten); Rechte, die per SQL
+    gesetzt werden, greifen erst nach einer Rechteänderung über die Oberfläche
+    (Zwischenspeicher).
+    **0.82.114 auf `main`** (05.12.2026, Merge `1744d758`) und dem Testverbund (beide
+    Server und Zeuge 0.82.114, aktiv `pdh` 10.10.0.14); im Browser abgenommen (Bezug,
+    Filter, Kommentare ändern/anheften/löschen, Fall mit Abteilungsgrenze; 32 Ansichten
+    ohne Überlauf und Konsolenfehler; Testdaten entfernt, Prüfkonto gesperrt, neun
+    Nextcloud-Testkonten gelöscht). Befunde dabei (Bestand): Ohne `faults.view` zeigt
+    `/faults` im neuen Rahmen Titel, und `/faults/{id}` sowie
+    `/maintenance/tasks/{id}` antworten 200 (gehört zum Paket „Ansichtsrechte“); ein
+    Benutzer mit Abteilungsgrenze öffnet die Seite einer Unteranlage fremder Abteilung;
+    die Statusleiste meldet „Keine Fehler“ bei einem abgelehnten Kommentar. Offen:
+    10.10.0.202 (Anwender, mit Sicherung).
+
+60. **0.82.115 Wartung und Rundgang: Prüfpunkte stabil (Rundgang pausieren, Teil 1)**
+    (Punkt 29; Anwender 05.12.2026: „Rundgang und Wartung unterbrechen gleich mitbauen“;
+    Entwurf `docs/superpowers/specs/2026-12-05-rundgang-pausieren-design.md`, Plan
+    `docs/superpowers/plans/2026-12-05-rundgang-pausieren-teil1-2.md`, Ledger
+    `.superpowers/sdd/2026-12-05-rundgang-pausieren-teil1-2/`, Branch
+    `feature/rundgang-pausieren`; **Migration 256** `256_maintenance_steps_stable`
+    (gebaut als 260), kein neues Recht). Ansehen einer Wartung schreibt nichts mehr
+    (Vorschau-Kennungen, auch am Spiegel); der Aufbau der Prüfpunkte gleicht mit dem Plan
+    ab statt zu löschen und neu anzulegen, unter einer Sperre je Auftrag
+    (`maintenance.LockTask`, in der Transaktion; **Sperrreihenfolge Plan → Auftrag →
+    Punkt**, nie eine Plansperre unter der Auftragssperre); Punkte sind je Auftrag
+    eindeutig (Index; die Migration räumt Doppel auf, behält Wert und Foto, weggefallene
+    Kennungen bleiben über eine Alias-Tabelle auflösbar); jeder Punkt hat eine Version,
+    ein veralteter Stand mit anderem Wert gibt 409 mit dem gespeicherten Wert, wer und
+    wann (gleicher Wert nie ein Konflikt; ein leerer Punkt nie; ohne Version – ältere App,
+    REST – berichtigt man nur den eigenen Wert, der Assistent der Oberfläche ist streng).
+    „Plan deaktivieren“ und das Entfernen einer Zusatz-Checkliste löschen nichts, an dem
+    ein Wert, Foto oder Anhang hängt; `UpdatePlan` speichert in einer Transaktion
+    (`updatePlanTx`, liest Vorlauf und Feiertage über dieselbe Transaktion –
+    `workdays.Querier`, Varianten mit `Q`); ein archivierter Auftrag antwortet der App mit
+    423 `app_archived`. Schlussprüfung Claude und Codex mit drei Korrekturwellen, beide
+    geben frei. Festlegungen (Ledger): Folgeplanung erst nach dem Commit; Punkte mit Foto
+    oder Messwert werden nie still gelöscht. Zurückgestellt (klein, Ledger): Die App kennt
+    `app_archived` noch nicht (zeigt den allgemeinen Fehler); eine geänderte Prüfanweisung
+    zwischen Ansehen und erstem Speichern (Wert kann unter geänderter Einheit landen);
+    „12,4“ und „12.4“ gelten als verschieden; ein neuer Auftrag genau zwischen Lesen und
+    Löschen in `UpdatePlan` (verwaiste Pflichtpunkte, kein Datenverlust); kein Test mit
+    echten gleichzeitigen Anfragen. **Teil 2 (Unterbrechen mit Abschnitten, Übergabe,
+    Weitermachen an einem anderen Gerät) ist geplant und nicht begonnen** – er hängt an
+    der Zeitbuchung (Paket „Zeit 1“, Sperrreihenfolge dann Plan → Auftrag → Person; die
+    Pause-Regel im Entwurf ist durch die Entscheidungen zu Zeit 1 überholt).
+    **Auf `main`** (06.12.2026, Merge `2c3a175c`, Dauerfreigabe) und dem Testverbund (beide
+    Server und Zeuge 0.82.115, Migration 256, aktiv jetzt `pdh-server` 10.10.0.17, Spiegelung
+    läuft, keine Fehler im Protokoll). Am Testverbund im Browser abgenommen (06.12.2026,
+    Bericht im Scratchpad `abnahme115/bericht.md`): Ansehen schreibt nichts (auch am Spiegel
+    gelesen), zwei und drei Geräte gleichzeitig ohne doppelte Punkte, Konflikt 409 mit Dialog
+    „Übernehmen / Meinen Wert speichern“ (beide Wege, gleicher Wert ohne Dialog), Checkliste
+    im Plan ergänzt → leerer Auftrag zeigt und verlangt sie sofort, Plan ruhen lassen → leerer
+    Auftrag weg, Auftrag mit Wert oder nur mit Foto bleibt; Abschluss über den Assistenten;
+    rund 140 Ansichten (beide Rahmen, Fiori/Fluent, hell/dunkel, 320–1366 px) ohne Überlauf
+    und Konsolenfehler; Testdaten entfernt, Prüfkonto an beiden Servern gesperrt
+    (nachgeprüft). Kleinbefunde (mit Teil 2 beheben): Handbuch nennt nicht, dass eine
+    geänderte Plan-Checkliste sofort für noch leere offene Aufträge gilt; Rückfrage und
+    Handbuchsatz zum Ruhenlassen sagen nicht, dass begonnene Aufträge bleiben; bei einem
+    Konflikt zeigt die Statusleiste zusätzlich rot „Nicht ausgeführt“ (wirkt wie ein Fehler).
+    Bestand: Menüband im neuen Rahmen bei 320 px am Rand abgeschnitten. Nicht gesehen:
+    Wettlauf Deaktivieren gegen erstes Speichern, gescheitertes Speichern eines Plans (nur
+    automatisch getestet), echte Geräte. Rest am Testverbund: Die Nextcloud-Kopie eines
+    Testfotos (`maint_check_result/…/zz-a115.png`, 70 Byte) liegt noch im Nextcloud-Datenordner
+    – das PDH räumt gespiegelte Anhänge dort nicht ab, wenn der Anhang per SQL gelöscht wird.
+    Offen: 10.10.0.202 (Anwender, mit Sicherung). Teil 2 hängt an Zeit 1.
+
+61. **0.82.116 Terminal-Assistent Paket 1** (Wunsch des Anwenders 05.12.2026, Entscheidungen im Entwurf Abschnitt 11, bestätigt „Passt, Plan und Bau“; Entwurf `docs/superpowers/specs/2026-12-05-terminal-assistent-design.md`, Plan `docs/superpowers/plans/2026-12-05-terminal-assistent-paket1.md`, Ledger `.superpowers/sdd/2026-12-05-terminal-assistent-paket1/`; Branch `feature/terminal-assistent`; geplant als 0.82.114 (die Nummer stand nie in einem Commit), vorläufig 0.82.116, weil 0.82.115 an den Rundgang ging; **keine Migration, kein neues Recht**): Störung, Ticket, Stillstand, Rüsten und Rüstzeit nachtragen am Anlagenterminal als Assistent auf einem Bildschirm – eine Frage je Schritt, große Tasten (mindestens 64 px), kein Scrollen (lange Listen blättern „1 / n“), Kopf mit Anlage, Schrittpunkten, Person (Karte, Abmelden, Anmelden) und Uhr, Fuß mit Abbrechen (fragt „Alles verwerfen?“ – Verwerfen/Weitermachen – nur, wenn schon etwas gewählt oder eingegeben ist), Zurück, Weiter; bei bis 520 px Breite und im Hochformat steht der Fuß zweizeilig, mit offener Bildschirmtastatur (Klasse `tw-kb`) einzeilig ohne Blätterleiste; „Anmelden“ im Kopf nur, wenn die Anmeldung von Hand erlaubt ist, sonst „Karte vorhalten“. Adressen `/terminal/assistent/stoerung|ticket|stillstand|rusten` mit Leseroute `…/anlage` (je am Schalter `fn_*` der Funktion, Tor und Rechte wie die Altwege), Skript `web/static/terminal-wizard.js`, Server `terminal_wizard.go`; die Schreibwege der Altseiten antworten bei `Accept: application/json` mit Schritt und Text (`terminalReportFail`, `terminalDowntimeReply`, `terminalSetupReply`), ohne Accept unverändert mit Weiterleitung. Einmal-Kennung `once` je Adresse, Anlage und Taste bzw. Stillstandsgrund (`terminal_once.go`; der Server speichert sie je Route und Anlage, ohne gültige Kennung lehnt der JSON-Weg mit 400 ab; wartet bis 10 s auf einen laufenden ersten Versuch), „Nochmal“ nach einer Netzstörung meldet nichts doppelt, Eingaben bleiben bei Fehler, Kartenwechsel (kein Neuladen; es zählt die Person beim Absenden) und Netzstörung stehen; „Noch da?“ 20 s vor der Rückkehr; Foto-Schritt (bis 3, verkleinert) nur mit erkennbarer Kamera, an Handy und Tablet auch ohne Schnittstelle; Rüsten: Tippen auf eine Rüsttaste startet sofort, eine andere beendet die laufende, „Fertig“; Nachtragen (letzte Kachel hinter den Rüsttasten) mit fester Auswahl für Beginn (vor 15 min bis vor 8 h) und Dauer, der Server prüft Listenwerte und Dauer ≤ Beginn (auch die Altseite `/terminal/rusten` nimmt nur noch Werte aus den Listen); Stillstand: Grund antippen startet, „Ende“ beendet. Handbuch (Kapitel „Anlagenterminal“, Skizze `hb-fig-terminal-assistent`) und Änderungsprotokoll nachgezogen; Test `TestTerminalWizardWritesRefusedAtMirror`/`…InMaintenance` belegt, dass die JSON-Schreibwege am Spiegel und in der Wartung abgewiesen werden. Jede Aufgabe von Claude geprüft, Korrekturrunden bis „clean“; Aufgabe 7 endete bei der Nachprüfung mit „Needs fixes“ (gofmt, veralteter Kommentar), behoben mit der Nacharbeit `4aac95a5`, vom Controller mechanisch nachgeprüft. Aufgabe 8: Prüfung fand den Überlauf des Fußes bei 480 px und 240 px sichtbarer Höhe (behoben, Korrekturrunde 1). Schlussprüfung (Claude: 0 kritisch, 1 wichtig, 9 klein; Codex: 0 kritisch, 11 wichtig, 4 klein) mit einer Korrekturwelle (Ledger `final-fixes.md`, `final-fix-report.md`): Kennung beim Stillstand je Grund, am Server an Route und Anlage gebunden, ohne Kennung 400, Festhalten nur des eigenen Eintrags mit Fristen, Panik vor dem Speichern gibt die Kennung frei; Weiter/Melden gesperrt, solange ein Foto vorbereitet wird; kein Rücksprung zur Startseite, solange gesendet wird; steht „Keine Verbindung“ an, kehrt das Terminal erst 10 Minuten nach der letzten Berührung zurück (Anwender 07.12.2026: „10 minuten obergrenze passt“); „Nochmal“ beim Rüsten wiederholt auch einen Tastenwechsel; Nachtragen nennt Beginn bzw. Dauer; Dateiname der Fotos nach Format. Korrekturrunde 2 nach der Nachprüfung (Ledger `final-fixes-2.md`, Bericht `final-fix-report.md` Abschnitt „Runde 2“): „unklar“ bleibt unklar; wurde unter einer Kennung mit anderen Eingaben gesendet, heißt es neutral „Schon gespeichert – vielleicht mit einer früheren Eingabe. Bitte in der Liste nachsehen.“; ohne gültige Kennung 400 vor allen Fachprüfungen; Rüsten und Stillstand geben die Kennung bei einer Panik vor dem ersten Speichern frei; Fotos, die das Terminal nicht lesen kann (HEIC, TIFF, ohne Bildtyp), lehnt der Assistent mit „Dieses Bildformat kann das Terminal nicht verarbeiten.“ ab, statt sie still zu verlieren. Korrekturrunde 3 (Ledger `final-fixes-3.md`): Bei „Keine Verbindung“ kehrt das Terminal genau 10 Minuten nach der letzten Berührung zurück (jede Berührung, auch „Weitermachen“, startet die Frist neu und hält wieder an; das Zeitlimit des Sendens verschiebt sie nicht; eine längere Rückkehrzeit gilt, ausgeschaltet keine Rückkehr); die Schreibmarke steht unmittelbar vor dem schreibenden Speicheraufruf (Wächter `TestTerminalOnceWritingMark`); freie Fotoplätze nur mit angenommenen Fotos; ein getauschtes Foto zählt als geänderte Eingabe. Bleibt bewusst: Anlagenbaum mit Unteranlagen ohne Recht (wie das alte Formular, Leseroute `can:false`), Personenprüfung über den Anzeigenamen und „Ende“/„Fertig“ gelten dem laufenden Vorgang (Paket 2), Anspruch, Fachänderung und Erfolgsvermerk nicht in einer Transaktion. Der Fotoschritt entfällt an Geräten ohne Kamera (Entwurf Festlegung 4, am Bau verfeinert: ohne Kamera-Schnittstelle gibt es ihn an Handy und Tablet, nie an fest montierten Terminals). Browserprüfung lokal (Edge, gerenderte Seiten, 1020 + 434 Schritte in 7 Größen hell/dunkel mit und ohne Karte, dazu Foto-Vorschau und Textschritt bei 240 px Höhe): kein Scrollen, keine Konsolenfehler. **Offen:** Abnahme am echten Gerät (Tastatur, Kartenleser, Berührung, Kamera – Anwender); Terminals über http statt https und ihre Kameras (nur das Handy/Tablet-Muster ist belegt – Frage an den Anwender, welche Terminals welche Adresse nutzen); die **Altseiten** `/terminal/rusten` und `/terminal/stillstand` (und die Formularwege von Störung/Ticket) bleiben als Rückweg, sind nicht mehr verlinkt und entfallen mit der nächsten Nebenversion; Paket 2 (Vorgänge, Vorgangsleiste, Fertigstellen-Assistent im Rahmen, Wartungen starten und fertig melden, Zeiterfassung, HMI-Auswahl, Schichtplan); **Ausblick:** eigener kurzer Assistent „Entnahme für diese Anlage“ für Material. Zurückgestellt (klein): Schritt „foto“ auch bei Status 400; urlencoded-Formulare bis 46 MiB; nach 409 mit Person zieht die Kartenleiste nicht sofort nach; feste px-Werte im Stilblock des Terminals; fast quadratische Querformat-Fenster von 650 bis 740 px mit rund 12 px Überlauf im Fotoschritt; `:has()` in einer Medienregel (alte Browser: nur kein Platzgewinn); „Höchstdauer überschritten“ nur als Fließtext im Kasten; „Ende“ eines Stillstands nicht an den angezeigten Stillstand gebunden (Bestand); kein eigener Text für den Lesebetrieb am Spiegel (die Meldung heißt dort allgemein „Das hat nicht geklappt“); Nachtragen nach einer Netzstörung verschiebt den Beginn um die Wartezeit; bei 320×568 eine Kachel je Seite (Idee: Kacheln mit `here` fest auf jeder Seite); die Grenze 30 Vorgänge je 10 min zählt jeder Server für sich; am Textschritt mit 240 px Höhe ist das Feld nur teilweise sichtbar (Fuß bleibt ganz). **Auf `main`** (07.12.2026, Merge `ebcf3068`, Dauerfreigabe; voller Lauf: nur `TestUUIDv7Policy` bekannt rot, unter Last rote Tests einzeln grün) und dem Testverbund (beide Server und Zeuge 0.82.116, aktiv jetzt `pdh` 10.10.0.14, Spiegelung läuft). Am Testverbund abgenommen (07.12.2026, 13 Punkte: je ein Vorgang über Störung, Ticket, Stillstand, Rüsten und Nachtragen; Wiederholung mit derselben Kennung legt nichts an, ohne Kennung 400; Abbrechen; Fehlerfall behält die Eingaben; bei Netzstörung auch mit verlorener Antwort genau ein Vorgang; am Spiegel entsteht nichts; 270 Ansichten in 9 Größen, hell und dunkel; Altseiten; Handbuch; keine ERR/FTL im Protokoll; Testdaten entfernt, Prüfkonto gesperrt). Befund: Im Querformat 844×390 ist im Prüfschritt das Feld „Kürzel/Name (freiwillig)“ nur zur Hälfte sichtbar (mit Paket 2 beheben). Nicht gesehen: echter Raspberry Pi mit Kartenleser und Kartenwechsel, Bildschirmtastatur, Kamera an einem festen Terminal, Meldung des Assistenten am Spiegel (dort gibt es keine Gerätesitzung), Rückkehr nach 10 Minuten und „Noch da?“ nach der Wartezeit, Doppel-Schutz an Stillstand und Rüsten. Offen: 10.10.0.202 (Anwender, mit Sicherung).
+
+62. **0.82.117 Zeit 1 – harte Regeln und eine Schreibstelle** (Branch `feature/regelarbeitszeit`
+    im Arbeitsordner `D:\pdh-zeit`, vom Anwender am 05.12.2026 beauftragt, Nachtrag mit 7a/7b am
+    selben Tag). Entwurf `docs/superpowers/specs/2026-12-05-regelarbeitszeit-wochenende-design.md`
+    (Abschnitt 12 und Nachtrag 13), Plan `docs/superpowers/plans/2026-12-05-zeit1-harte-regeln.md`,
+    Befund `docs/superpowers/notes/2026-12-05-zeit-nachtrag-befund.md`, Ledger
+    `.superpowers/sdd/2026-12-05-zeit1-harte-regeln/`. **Migration 257** (`257_time_hard_rules`:
+    Auslöser an `time_entries`, Einstellung, Recht), neues Recht **`timetracking.admin`**
+    „Zeiterfassung verwalten“ (Kategorie Zeiterfassung; an Rollen und Einzelrechte mit
+    `system.manage_roles`, schließt `timetracking.view_all` ein), Einstellung
+    `time_regular_day_minutes` (Vorgabe 480, Core-Einstellungen → „Zeiterfassung: Regelarbeitszeit“).
+    Festlegungen:
+    - **Eine Schreibstelle:** `internal/core/timecheck` (`Writer`: Create, Change, Stop, StopRunning,
+      Reopen, Delete, Confirm; Modi Strict, FitGap, FitEdit). Außer dort schreibt nur `completion.go`
+      und `work_move.go` (über den Writer) in `time_entries`; Wächter `TestTimeEntriesSingleWriter`,
+      `TestWorkSessionsStartOnlyAtTerminal`, `TestWorkSessionsWriteSites`
+      (`internal/web/time_single_writer_test.go`). `work_sessions` ohne Auslöser, nur Terminal und
+      Anwesenheit schreiben dort.
+    - **Sperre:** je Person `timecheck.Lock` (Schlüssel `'zeit:'` + Kennung als `uuid::text`), mehrere
+      Personen sortiert; erst die Person, dann die Zeilen, `app_settings` (Nachfrage) zuletzt. `recmove`
+      sperrt vor dem Umhängen die betroffenen Personen (8a). Die Sperre je Wartungsauftrag
+      (`maintenance.LockTask`, 0.82.115) kommt, wo beide nötig sind, vor der Person; heute nimmt keine
+      Transaktion beide.
+    - **Eine laufende Zeit je Person** (Zeiterfassung und Terminal-Arbeit gegenseitig): Start beendet
+      die laufende Zeit; mehrere laufende Altzeiten enden als Kette, nie hinter dem Beginn der neuen.
+      Derselbe Start noch einmal: Zeit läuft weiter („Die Zeit läuft schon.“, API 200). Zweiter Stopp
+      409 „Die Zeit läuft nicht mehr.“, fremde/ungültige Kennung 404.
+    - **Vergessene Zeit** (über 18 h): beim Start eines Neuen nur bis zur Regelarbeitszeit gebucht,
+      **einmal, ab dem Beginn**, mit Vermerk `timecheck.StaleNote`; wer selbst „Stopp“ drückt, bucht die
+      volle Dauer. Vergessene Terminal-Arbeit endet wie bisher ohne Zeitbuchung (Prüfen im Reiter
+      „Vergessen“).
+    - **Prüfungen:** Ende vor Beginn, mehr als 5 Minuten Zukunft, Überschneidung (mit Satz, der die
+      andere Buchung nennt); alte Überschneidungen bleiben, geprüft wird beim Ändern der Zeit. Board und
+      Terminal buchen nur die freie Zeit (FitGap) und sagen es; Fertigstellen-Assistent und „Manuell
+      erfassen“ sind streng (Ablehnung, Kollegin wird beim Namen genannt). Der Auslöser lehnt Schreiben
+      außerhalb von READ COMMITTED ab.
+    - **7a Terminal Gehen/Pause:** erst buchen, dann fragen („Macht jemand weiter?“,
+      `zfrage:<Terminal>:<Person>` in `app_settings`); Übernehmen genau einmal (bedingtes Beanspruchen
+      in derselben Transaktion wie der Start), „Nein“ geht auch ohne Karte (zieht nur den Ablauf vor),
+      Ablauf nach 5 Minuten wie „Nein“ per Hintergrundlauf (`StartZeitAskExpiry`, alle 30 s, nicht am
+      Spiegel/in der Wartung), „wartet“ nur beim Gehen und nur aus „In Arbeit“ mit NOT EXISTS
+      (Restfenster „Start im selben Augenblick“ hingenommen; Schließen ginge mit `FOR SHARE` auf der
+      Vorgangszeile im Startweg). Das Fenster zeigt Vorgang und Namen nur einer Karte, die den Vorgang
+      sehen darf.
+    - **7b Korrektur:** Eine korrigierte Zeitbuchung wird in die **längste** freie Strecke eingepasst,
+      bei gleicher Länge die späteste (FitEdit; Wechsel auf „späteste“ = eine Zeile `longestGap` →
+      `latestGap`); Hinweis und Verlauf nennen die gebuchte Strecke („(gebucht: …)“); ohne Lücke
+      Ablehnung „Keine freie Lücke …“. Die Arbeitszeit (Sitzung) wird nicht eingepasst.
+    **Die fünf Fragen F1–F5 (Entwurf 13.6) sind Vorschläge der Sitzungsleitung, nicht vom Anwender
+    beantwortet** – gebaut ist jeweils der Vorschlag: F1 Nachfrage auch für die Terminal-Arbeit; F2
+    Pause: Nachfrage ja, „Nein“ lässt den Vorgang in Arbeit; F3 keine Antwort wie „Nein“; F4 längste
+    freie Strecke (bei gleicher Länge die späteste); F5 Vorgänge außerhalb des Terminals/Projekte: Zeit
+    endet mit Hinweis ohne Nachfrage. Das Handbuch beschreibt den gebauten Stand.
+    **Stand:** gebaut, Schlussprüfung (Claude und Codex) mit Korrekturwelle und Korrekturrunde 2
+    erledigt; origin/main (0.82.116) eingearbeitet (Migration 257 frei, keine Dopplungen, keine neue
+    Schreibstelle von Zeiten auf `main`); auf `main`/Testverbund: offen.
+    **Vor dem Einspielen auf 10.10.0.202** (nur lesen): `SHOW default_transaction_isolation;` (muss
+    `read committed` sein – der Auslöser lehnt sonst jedes Schreiben von Zeiten ab); Anzahl Personen mit
+    mehreren laufenden Zeiten und mit Zeiten über 18 h:
+    `SELECT count(*) FILTER (WHERE n > 1) AS mehrere, count(*) FILTER (WHERE alt) AS vergessen FROM (SELECT user_id, count(*) n, bool_or(started_at < now() - interval '18 hours') alt FROM time_entries WHERE ended_at IS NULL GROUP BY user_id) x;`
+    und wie oft eine Person eine laufende Zeit im PDH und zugleich eine laufende Arbeit am Terminal hat:
+    `SELECT count(*) FROM time_entries t JOIN work_sessions w ON w.user_id = t.user_id WHERE t.ended_at IS NULL AND w.ended_at IS NULL;`
+    – bei jedem Treffer beendet der erste Stopp oder Start nach dem Update eine der beiden; die andere
+    wird auf die freie Lücke gekürzt oder endet, wenn keine bleibt, mit 0 Minuten („ohne Buchung“, im PDH
+    nachtragbar; abgelehnt wird nichts, Test `TestLegacyClockAndWorkResolve`). Die Migration bildet für
+    schon parallel laufende Zeiten keine Kette (gewollt).
+    Bekannte Grenzen und Geparktes (Einzelheiten im Ledger `progress.md` und den Prüfberichten):
+    - Ablehnungssätze der Schreibstelle sind **zusammengesetzt** („Die Zeit überschneidet sich mit
+      deiner …“, „Bei … überschneidet sich …“) und bleiben in en/mk/ro/tr deutsch (7b K5); die festen
+      Sätze (Zukunft, Ende vor Beginn, „läuft nicht mehr“, „Keine freie Lücke …“) sind übersetzt.
+      Terminal-Verlaufstexte sind nur deutsch.
+    - 7b/Aufgabe 7: K2/K6 Mitwirkende bei gekürzter bzw. übersprungener eigener Zeit still weggelassen
+      (Entscheidung des Anwenders); K3 „schon anders gebucht“ statt „inzwischen beendet“, wenn die Uhr
+      zwischendurch beendet wurde.
+    - Aufgabe 6: `stop_ohne` an Anlage/IT/Sonstiges bleibt nach einer Korrektur ohne Buchung (am Vorgang
+      nicht); unerwartete Ablehnung am Terminal nennt „schon anders gebucht“; `start_zeit_vergessen`
+      ohne Namen bei mehreren Personen am Terminal.
+    - Aufgabe 4: 409-Meldung bei vergangenem Beginn nennt die laufende Zeit „von … bis jetzt“, obwohl
+      sie weiterläuft; die Stopp-Antwort nennt als Kette beendete ältere Zeiten nicht; Einstellung
+      `time_regular_day_minutes` ist global (Test `service_integration_test.go` kann bei parallelen
+      Paketen flackern).
+    - 7a: N2 Löschen der Nachfrage und „wartet“ nicht in einer Transaktion (Restrisiko); N3
+      `LIKE 'zfrage:%'` alle 30 s.
+    - 8a: K-1 Quelltext-Wächter `recmoveLocksPeople` prüft nur die Zeichenkette; K-3 `work_sessions`
+      ohne Index auf `(ref_type, ref_id)` (Umwandeln liest die Tabelle zweimal ganz; Index nur per eigener
+      Migration); K-4 Kommentar an `Convert`.
+    - Aufgabe 1/2: `DISABLE TRIGGER` in Tests wirkt datenbankweit; Rechte-Test prüft nur admin überall;
+      Lesefehler der Regelarbeitszeit in `core_settings.go` fällt still auf 8:00.
+    - Aus der Schlussprüfung: Verklemmung zwischen direktem SQL-UPDATE und `Writer.Change` nur mit
+      direktem SQL; „Stopp“ von Hand ohne 18-h-Kappung (Entwurf); 5 min Zukunft = Uhrentoleranz;
+      Restfenster gleichzeitiges Gehen (wie 7a); Kartenwechsel am Namen → Terminal-Paket.
+    - Aus Korrekturrunde 2 (klein): Die Rücknahme im Fertigstellen-Assistenten vergleicht die Anlage
+      nicht (enges Fenster); `TestTerminalWeiterDeadlinePassesWhileLocked` wartet auf eine echte Frist
+      von 1,5 s (kann unter Last rot werden); `TestCompletionUndoOwnBookingWithoutStart` erzwingt keinen
+      Rest unter der Mikrosekunde; `Reopen` tut still nichts, wenn das Ende der gestoppten Uhr nicht mehr
+      passt.
+    Offen: Merge, Testverbund, 10.10.0.202 (Anwender, mit Sicherung; vorher die Lesebefehle oben),
+    Anwender-Antworten zu F1–F5.
+63. **0.82.118 Zeit 1 – Nacharbeit aus der Abnahme** (Branch `fix/zeit1-nacharbeit`, keine Migration, kein neues Recht;
+    Abnahme von 0.82.117 am Testverbund 07.12.2026 bestanden, Bericht im Scratchpad `abnahme117/bericht.md`):
+    Laufzeit-Anzeige auf /time rechnet aus `data-started` (Unix-Millisekunden) statt „NaN“, nie negativ; Fenster
+    Starten/Manuell/Bearbeiten der Seite /time passen auf kleine Bildschirme (`te-modal` in `pdh.css`, `100dvh`,
+    Knopfzeile bleibt sichtbar); „Ende vor Beginn“ meldet in der Oberfläche 409 „Das Ende liegt vor dem Beginn.“ wie
+    die Schnittstelle; „1 Minute“ in der Einzahl; Monatsdiagramme laden leise und melden echte Fehler („Diagramme
+    nicht geladen“); Handbuch: Board bucht die späteste freie Lücke ab 1 Minute. Prüfregel für das Server-Protokoll
+    findet jetzt auch das JSON-Format (`"level":"error"`). Schlussprüfung Claude und Codex grün. Offen: Browserprüfung
+    am Testverbund (Fenster bei 390 px, Laufzeit-Anzeige), 10.10.0.202 (Anwender, mit Sicherung). Bekannt: Ein Hinweis
+    steht nach dem Neuladen zweimal in „Letzte Meldungen“. **Auf `main`** (07.12.2026, Merge `7861440e`, Dauerfreigabe)
+    und dem Testverbund (beide Server 0.82.118, aktiv jetzt `pdh` 10.10.0.14); im Browser abgenommen (Fenster bei 390 px
+    rollbar mit sichtbarem Speichern, Laufzeit ohne NaN, 409-Meldung, Einzahl, Diagramme, 32 Ansichten ohne Befund;
+    Testdaten entfernt, Prüfkonto gesperrt). Offen: 10.10.0.202 (Anwender, mit Sicherung).
+
+64. **Baum und Detail Paket 3a Verwaltung = 0.82.119** (Plan
+    `docs/superpowers/plans/2026-12-05-baum-detail-paket3-verwaltung.md`, Ledger
+    `.superpowers/sdd/2026-12-05-baum-detail-paket3-verwaltung/`, Branch
+    `feature/baum-detail-verwaltung`, Arbeitsordner `D:\pdh-verwaltung`; Migration 258
+    `258_user_widget_layouts`, kein neues Recht): Im neuen Rahmen stehen die Einstellungen der
+    Verwaltung links in einem Einstellbaum mit Gruppen (`settings_tree.go`, `settings_frame.go`), die
+    Mitte zeigt die Seite; Server-Einstellungen ohne Reiterleiste, Core-Einstellungen ohne Kacheln;
+    Speichern und Verwerfen nur im Menüband (`settings_ribbon.go`, `pdh-settings.js`, Nachfrage bei
+    ungespeicherten Änderungen); Core-Einstellungen ohne Auswahl zeigen ein Cockpit aus Widgets auf
+    dem Raster der Startseite (`cockpit.go`, `user_widget_layouts`, Firmenvorgabe mit
+    `system.ui_defaults`); Personen mit Einzelrechten sehen genau ihre Abschnitte
+    (`coreSectionAllowed`), firmenweite Werte nur mit Recht überall; ohne Cockpit-Widget führt
+    `/core/settings` aufs erste sichtbare Blatt (Hinweis, Fehler und `baum=1` bleiben erhalten);
+    Strg+K findet Einstellseiten; Handbuch mit Skizze `hb-fig-settingstree`. Klassischer Rahmen
+    unverändert (Goldens, `TestClassicTopbarUnchanged`; einzige Änderung der Goldens beim Merge: die
+    Karte „Zeiterfassung: Regelarbeitszeit“ von 0.82.117). Beim Merge mit 0.82.117 bekam diese Karte
+    den Abschnitt `zeiterfassung` (Einstellbaum › Betrieb & Geräte › Zeiterfassung, Recht
+    `timetracking.admin` überall über `coreTimeAdmin`, Speichern im Band, Rücksprung
+    `?abschnitt=zeiterfassung`; der Schreibweg lehnt jetzt auch am Terminal und in der Kurzsitzung am
+    Leitstand ab). Korrekturrunde nach der Schlussprüfung (Ledger `final-fixes.md`,
+    `final-fix-report.md`): F1 „Speichern“ im Band sendet nie ein Aktionsformular (nur markierte
+    Einstellformulare, sonst Hinweis „‚…‘ hat einen eigenen Knopf.“); F2 der Abruf der
+    Betriebssystem-Karte behält den Abschnitt; F3 ein veralteter oder nicht erlaubter `?abschnitt=`
+    führt aufs erste eigene Blatt; F4 ein Lesefehler setzt im Cockpit nie die Programmvorgabe als
+    Firmenvorgabe („Nicht gespeichert.“); F5 ein zweites geändertes Formular bleibt nach dem Speichern
+    „ungespeichert“ (Nachfrage mit dem PDH-Dialog, Rückgängig); F6 während eine Speicher-Anfrage läuft,
+    sendet kein zweites Formular („Speichern läuft …“, Antworten der eigenen Anfrage zugeordnet); F7 der
+    Abruf (`every`) ersetzt keine getippten Eingaben; F8 Vorlagenfehler in SNMP und ESPPDH setzen
+    `X-PDH-Error` vor dem ersten Byte (`writePanel`); F9 Kommentar in `ui_frame.go`, K5 über den Handler
+    getestet, Skizzen-Test prüft alle Feldnamen und die Überschrift. Wächter
+    `TestSettingsScriptTextsInBoot` (alle Texte von `pdh-settings.js` in `pdh-boot` und den Katalogen).
+    Bekannte Grenzen: N4 `/core/settings` ohne jeden eigenen Abschnitt führt im neuen Rahmen auf
+    „Kategorien“ (nur über eine eingetippte Adresse); C-A1b/C-A2b Rechte „nur überall“ auch im
+    klassischen Rahmen (Menüeintrag Core-Einstellungen, Standards für alle) – gewollt, Entscheidung des
+    Anwenders; Bestand, nicht aus diesem Paket: C-A1c Datenbanktext im Hinweis von
+    `CompletionSettingsWeb`, C-A2a `widgetsSave` gibt auf der Startseite den Datenbankfehler aus, C-Bb
+    `SaveCoreSettings`, `SaveDueDateSettings`, `SetupSettingsWeb` schreiben ohne Transaktion; die Texte
+    von `pdh-edit.js` (z. B. „Gespeichert“, „Änderungen speichern?“) sind seit 0.82.68 nur deutsch, ebenso
+    „Die Anzeige ist fehlgeschlagen.“; widerlegt: C-Cc, C-D1a, C-D1b. Befunde im Bestand: R1 Sackgasse
+    „Startseite-Vorgaben“ behoben; R2 `canManageUsers`/`canManageRoles` lassen das Recht in irgendeiner
+    Abteilung genügen (gehört zu 3b, mit Frage an den Anwender); R3 Server-Einstellungen nur Rolle
+    admin (so gewollt); R4 Kategorien lesen ohne Recht (so gewollt); R5 Schreibwege der Benutzer einzeln
+    prüfen (3b Aufgabe 17). Restliste für Paket 5: die übrigen Einstellseiten haben noch eine eigene
+    `<h1>` und eigene Knöpfe (Seitenvorlagen); kleine Befunde aus den Prüfungen stehen in `progress.md`
+    („minor“). Browserprüfung lokal mit echtem htmx: siehe `task-14-report.md` (vor der Korrekturrunde);
+    am Testverbund noch nicht geprüft. Lokale Browserprüfung nach der Korrekturrunde (`browser-local.md`) fand W1:
+    „Speichern“ im Band schlug bei UniFi, Omada, Zertifikaten und SNMP-Profil fehl (Formular verwies mit
+    `hx-disabled-elt="find button"` auf den im neuen Rahmen fehlenden Knopf); behoben in den Vorlagen (Attribut nur
+    unter `{{if not .NewFrame}}`, Wächter `hx_relative_test.go`), ein zuerst gebauter globaler htmx-Wächter wurde auf
+    Einwand von Codex zurückgenommen. **Auf `main`** (07.12.2026, Merge `42d29005`, Dauerfreigabe) und dem
+    Testverbund (beide Server 0.82.119, Migration 258, aktiv jetzt `pdh-server` 10.10.0.17, keine Fehler im
+    Protokoll); im Browser abgenommen (Speichern im Band bei UniFi, Omada, Cloudflare und Zeiterfassung,
+    F1–F7, klassischer Rahmen, 16 Ansichten ohne Befund; die Betriebssystem-Aktion ist im Verbund nicht
+    prüfbar; Prüfkonto gesperrt). Offen: 10.10.0.202 (Anwender, mit Sicherung). Nächster Schritt: 3b
+    (Benutzer, Rollen, Abteilungen, Rechte).
+65. **Bäume auf allen Seiten, Teil 1 = 0.82.120 (vorläufig)** (Anwender 07.12.2026; Plan
+    `docs/superpowers/plans/` laut Ledger `.superpowers/sdd/2026-12-07-baeume-alle-seiten/`,
+    Branch `feature/baum-detail-bereiche`; keine Migration, kein neues Recht; vorläufige Nummer, die
+    endgültige setzt der Koordinator beim Merge, 0.82.118/0.82.119 sind anderen Paketen vorgemerkt).
+    Baum-Baustein mit Symbol am Blatt, zweiter Zeile (Zuständig, Fälligkeit/überfällig) und
+    Status-Marke, Knöpfe „Alle aufklappen/zuklappen“, Filter auch über die zweite Zeile; Lagerorte
+    mit Ersatzteil-Symbol, Nummer, Menge und Marke (Niedrig/Kritisch/Leer/Gesperrt). Art-Symbol in
+    gemischten Listen (Reiter „Vorgänge“ an der Anlage, „Geöffnet“, Zeitbuchungen).
+    **Ruling: ein Symbol je Vorgangsart gilt für alle Stellen** – `recordIcon(art)`/Vorlagenfunktion
+    `kindIcon` sind die einzige Quelle (Register `record.<modul>`, /admin/icons); Menüeinträge folgen
+    ihr, solange `nav.<Schlüssel>` nicht ausdrücklich gesetzt ist. Wächter:
+    `TestNoFixedKindSymbolsInSources` findet jedes Vorgabesymbol im Quelltext (Muster aus dem Register,
+    plus `kindSymbolExtra`); erlaubte Fundstellen mit Begründung je Zeile in
+    `internal/web/testdata/kind_symbol_exceptions.txt` (neue feste Symbole umstellen oder dort mit
+    Satz eintragen; tote Einträge lassen den Test scheitern). Weitere Wächter:
+    `TestKindIconsRenderedFollowRegister`, `TestKindIconsAgree`, `TestStaticScriptsParse` (node --check).
+    Beim Einmerge von 0.82.117 (Zeit 1) fanden sich zwei neue feste Symbole im Handbuch (Rüsten,
+    Stillstand) und vier „So meldest du …“ mit dem Störungs-Dreieck – umgestellt.
+    Bekannte Grenzen (klein, nicht behoben): der Zähler der Ausnahmen kennt nur die ersten 30 Zeichen
+    ab dem Symbol (K-1); Migrationen (`.sql`) werden nicht durchsucht, einzige Stelle ist
+    `migrations/159_setup_times.up.sql:85` (K-2); der Wächter sucht die Vorgaben, nicht die von der
+    Firma geänderten Symbole; `TestStaticScriptsParse` und `TestOpenedKindsFromBoot` überspringen
+    ohne `node`; die Ausnahmenliste ist je Symbolbedeutung begründet (Warnung, Taste, Zustand), nicht
+    je Zeile einzeln formuliert.
+    Korrekturrunde nach der Schlussprüfung (`final-fix-report.md` im Ledger): Tonfarbe der Blattsymbole
+    (`.wt-row > .ti:not(.wt-ic)`), Status-Pille mit Rahmen im Kontrastmodus, Symbol-Wächter mit Grenze
+    vor `-` und Test über `buildWorkAreaFrame`. **Grenzen, bewusst:** „Geöffnet“ (seit 0.82.88) merkt
+    Titel im Browser der Person (Schlüssel `openedUserKey`, beim Abmelden geleert) und prüft die
+    Sicht nicht neu – nach einem Rechte- oder Abteilungswechsel bleibt der Titel bis zum Schließen
+    stehen, die Seite selbst prüft den Zugriff; K1 `node` fehlt → Skripttests (`TestTreeJSExpandAll`,
+    `TestStaticScriptsParse`, `TestOpenedKindsFromBoot`) überspringen; K2 „Alle aufklappen“ setzt den
+    Fokus in den Baum. Die Status-Marke am Lagerblatt folgt dem Gesamtbestand des Teils wie Liste,
+    Statusfilter und Startseiten-Widgets (Teil-Eigenschaft, kein Bestand je Ort).
+    Offen: Merge, Testverbund, Browserprüfung (Aufgabe 1.11: Baum, Reiter „Vorgänge“, Geöffnet,
+    Zeitbuchungen bei 390/1366 px in beiden Rahmen, Fiori/Fluent, hell/dunkel; Symbolwechsel unter
+    /admin/icons), 10.10.0.202 (Anwender, mit Sicherung).
+    Auf `main` (08.12.2026, Merge `6f206bcf`) und dem Testverbund (beide Server 0.82.120, aktiv `pdh` 10.10.0.14);
+    Abnahme im Browser bestanden. Kleinbefunde: Titel in „Geöffnet“ beginnt mit „PDH – “; an der Anlage › Vorgänge
+    sehen erledigt und niedrig gleich aus; Kurzansicht trägt nicht in „Geöffnet“ ein; Ticket-Baum zeigt das
+    Prioritätssymbol; `/chat/api/bootstrap` einmal 500; beim Update startete 0.82.119 viermal mit neuen Vorlagen (fatal
+    `kindIcon`) – beim nächsten Update beobachten.
+
+66. **0.82.121 Projektmodus B1 (Grundlage)** (Wunsch des Anwenders 05.12.2026; Entwurf
+    `docs/superpowers/specs/2026-12-05-projektmodus-pflichtenhefte-design.md`, Plan
+    `docs/superpowers/plans/2026-12-05-projektmodus-b1.md`, Ledger
+    `.superpowers/sdd/2026-12-05-projektmodus-b1/`; Branch `feature/projektmodus`, lokal, nicht gepusht; Migrationen 259
+    `infra_construction` und 260 `infra_construction_lock` (umnummeriert, 258 ging an `user_widget_layouts`); Rechte `infrastructure.construction` („Anlagen im Bau –
+    Sonderrecht“) und `infrastructure.invest` („Investitionen“), per Migration nur an die Rolle Administrator): Projekte
+    haben eine Mitgliederliste (Karte „Mitglieder“, Mitglieder sehen das Projekt; pflegen: Projektleitung oder
+    Sonderrecht); eine Anlage kann „im Bau“ sein – Nicht-Mitglieder sehen nur den obersten Knoten mit „Im Bau“ und eine
+    Hinweisseite, Mitglieder und Inhaber des Sonderrechts sehen alles, Administratoren immer. Eine Regel `constructionSees`
+    für Sicht, Benachrichtigungen und Empfänger, Sicht in allen Listen über `sightSQL`/`sightCond` (Wächter
+    `TestSightSQLEverywhere`, `TestConstructionSightCoverage` mit Tempo-Test, `TestConstructionFailsClosed`). Der Schalter
+    „Projektmodus“ (Karte im Reiter Stammdaten der Anlage, Haken „als Anlage im Bau anlegen“) ist **bis B2 verborgen**:
+    ohne `PDH_CONSTRUCTION_PREVIEW=1` in der Einstellungsdatei liefern Karte und Schalter-Wege 404. Antworten des
+    Anwenders vom 05.12.2026 (wörtlich „1-alle nur ausgegraut, 2 ja mit recht investitionen, 3 ja, 4 ja, 5 ja., 6 passt,
+    7 ja“, berichtigt „mit sonderrech ansehen und bearbeiten, Administatoren dürfen alles“, „2 passt“): ohne Mitgliedschaft
+    nur ausgegraut, mit Sonderrecht ansehen und bearbeiten; „Investitionen“ lässt Mitglieder über die Abteilungsgrenze
+    bearbeiten; Nicht-Mitglieder sehen nur den obersten Knoten; Wartungspläne im Bau ruhen (B2); Übergabe warnt und
+    verlangt einen Grund (B2); Cybersecurity-Recht wie empfohlen; „Abnahme“ als Art mit Teil C. Dazu die vier Antworten zu
+    B1: Mitgliederliste sofort nutzbar auch ohne Schalter (A), IT-Geräte und Messstellen „sichtbar mit Fachrecht“ (als
+    Anlage nur „… – Im Bau“), Entfernen eines Mitglieds mit offenen Vorgängen lässt die Zuweisung stehen und meldet es der
+    Projektleitung (A), Testverbund darf mit Vorschau laufen (Antwort 4; danach Variable wieder entfernen). Handbuch (Kapitel
+    „Aufgaben & Projekte“, „So nimmst du jemanden ins Projekt auf“) und Änderungsprotokoll nachgezogen; Abschnitt
+    `#construction` und Skizze folgen mit B2. **Offene Fragen an den Anwender:** (1) Ruling 1 aus dem Ledger:
+    „Investitionen“ hebt die Abteilungsgrenze an **IT-Gerät und Messstelle nicht** auf (Fachrecht plus Abteilung wie ohne
+    Bau; der Entwurf schweigt dazu) – soll es das tun? (2) Bestand: `POST /api/v1/faults` prüft beim Anlegen die
+    Abteilung des Ziels nicht (auch ohne Bau; die Sperre des Baus greift) – so lassen oder schließen? **Merge-Hinweis:** `origin/main` (0.82.118) ist eingearbeitet; die neue Anlagen-Historie von main (`infra_history.go`) nimmt
+    jetzt dieselbe Sicht samt Bau-Sperre wie der Reiter „Vorgänge“ (`infraSightSets`: sichtbare und nicht gesperrte Anlagen
+    einmal je Aufruf aus `sightInfraCond`/`sightLockCond`, `recScopeAt`/`histInlineCond`; Platzhalter jetzt vier statt drei,
+    `$7–$10`); `scopeCond` und `scopeFreeCTE` entfallen. Test `TestConstructionTimeEntryAccess` an die harten Zeitregeln
+    von main (Migration 257, keine Überschneidung) angepasst. **Stand 08.12.2026: auf dem
+    Branch `feature/projektmodus`, Merge ausstehend** (origin/main 0.82.120 eingearbeitet, Version 0.82.121, Migrationen 259/260;
+    Schlussprüfung grün: Claude kein Befund, Codex Freigabe). Geparkte Rulings in Kurzform (Ledger
+    `.superpowers/sdd/2026-12-05-projektmodus-b1/progress.md`): Leitstand-/Terminal-Token liest und reserviert Material an
+    Vorgängen im Bau (K2, bleibt B2); Zeitbuchungen unter Bau-Sperre (Teamleitungen ohne Mitgliedschaft sehen Zeiten an
+    Anlagen im Bau nicht mehr, Summen kleiner); „Investitionen“ hebt die Abteilungsgrenze an IT-Gerät/Messstelle nicht auf;
+    Mitgliedschaft erweitert die Abteilungssicht nicht (Entwurf 4.2 wörtlich); Empfänger der Bau-Hinweise = wer den
+    Datensatz im Bau sehen darf; App-Anlagenliste bleibt B2. **Offen:** Browserprüfung, Testverbund mit Vorschau (beide Server, danach Vorschau-Variable
+    entfernen und 404 prüfen), Schlussprüfung, Teil B2 (Schalter sichtbar, Wartungspläne ruhen, Übergabe), Teil C.
+    **Auf `main`** (08.12.2026, Merge `93222742`) und dem Testverbund (beide Server 0.82.121, Migration 260, aktiv `pdh-server` 10.10.0.17). Am Testverbund im Browser abgenommen (384 Ansichten, beide Rahmen, Fiori/Fluent, hell/dunkel, 390/1366 px; Nicht-Mitglied sieht keine Namen oder Titel verborgener Anlagen und Bau-Störungen, Zählzeile ohne verborgene Anlagen; Vorschau-Schalter danach entfernt, Prüfkonto gesperrt, Testdaten entfernt). Offen: 10.10.0.202 (Anwender, mit Sicherung).
+67. **cloudflared aktuell halten, Teil 1 = 0.82.122** (Anwender 07.12.2026: „baue noch eine claudflared update funktion mit ein“; Entwurf `docs/superpowers/specs/2026-12-07-cloudflared-update-design.md`, Plan `docs/superpowers/plans/2026-12-07-cloudflared-update-teil1.md`, Ledger `.superpowers/sdd/2026-12-07-cloudflared-update-teil1/`; Branch `feature/cloudflared-update`, ab `main` 0.82.115). **Stand:** 0.82.122, lokal, Merge folgt (origin/main 0.82.121 eingearbeitet, keine Dopplungen); keine Migration, kein neues Recht (`system.cloudflare` überall plus Server-Einstellungen). Inhalt: Karte „cloudflared auf diesem Server“ im Reiter „Cloudflare-Tunnel“ (Update-Agent `GET /v1/cloudflared/status`, Aktionen Prüfen, Aktualisieren, Zurück, Tunnel neu starten, Abbrechen), `.deb` von GitHub mit zwei Prüfsummen, Rückfall mit Prüfung des Tunnels, gemeinsame Sperre (`lockCloudflared`, kurzer Besitzer), Auftrag übersteht Neustart des Agenten, Warnung „Tunnel gestört“ in der Statusleiste beider Rahmen und Meldung an die Berechtigten, Handbuch (Kapitel „Server“, „Versionen & Updates“, „Administration“). Nicht in Teil 1: Schalter „automatisch aktuell halten“ mit Karenz im Wartungsfenster (Teil 2), Verbund mit Spiegel zuerst (Teil 3); im Verbund zeigt die Karte den Hinweis „kommt mit einer späteren Version“.
+    **Automatisch getestet:** Agent (Erkennung, Download und Prüfsummen, Schritte, Rückfall, Wiederaufnahme, Sperre; `-race` im Linux-Container), Web (Karte je Zustand, Rechte, Rückfrage, Wächter, Handbuch `TestHelpCloudflaredUpdate`), Skript der Fußleiste mit Node (`TestClassicFooterShowsCfdWarn`, frische Erfolgsmeldung bleibt einen Abruf lang stehen). **Nur lokal gesehen:** Karte in 16 Zuständen × Fiori/Fluent × hell/dunkel × 320, 390, 768, 1024, 1366 px (Vorschau mit `PDH_CFD_PREVIEW=<Ordner> go test ./internal/web -run TestCloudflaredCardPreview`, 342 Ansichten in Edge): kein waagrechter Überlauf, keine Konsolenfehler, Befehle und Knöpfe brechen um, Rückfrage per Tab und Enter bedienbar; Statusleiste mit Warnung bei 320 und 390 px. Der Zustandstext der Karte nimmt seit der Vorschau die Textfarbe (nur das Symbol ist farbig), weil Amber auf Hell nur rund 3:1 hat. Die globalen Knöpfe (`btn-primary` auf Dunkel rund 3,2:1) sind nicht Teil dieses Pakets. **Nicht gesehen:** die echte Seite mit echten Symbolen, ein echtes Update, der Rückfall an einem echten Server, die Rückfrage mit htmx.
+    **Auf `main`** (08.12.2026, Merge `30957f4d`, Dauerfreigabe) und dem Testverbund (beide Server 0.82.122, aktiv jetzt `pdh` 10.10.0.14, Spiegelung läuft, keine Fehler im Protokoll). Im Browser abgenommen (20 Ansichten, beide Rahmen, Fiori/Fluent, hell/dunkel, 390–1366 px, kein Überlauf, keine Konsolenfehler): Karte zeigt „Paket (.deb), vom PDH aktualisiert“, installiert/läuft 2026.10.6 mit 4 Tunnelverbindungen, im Verbund den Hinweis „kommt mit einer späteren Version“ und nur „Jetzt prüfen“ (gedrückt: neueste 2026.12.0); Prüfkonto gesperrt. Klein: die Karte lädt nach dem Seitenaufbau einige Sekunden nach („wird geladen …“). Nicht gesehen (im Verbund nicht erreichbar): Aktualisieren, Zurück, Neustart, Fortschritt. **Offen:** 10.10.0.202 nur durch den Anwender, mit Sicherung (dort läuft ein echter Tunnel; Weg B über das `.deb` von GitHub trotz Paketquelle von Cloudflare).
+    **Geparkt (klein):** Gesamtdauer der gemeinsamen Sperre im schlimmsten Fall rund 16 Minuten, das Wartungsfenster gibt nach 15 auf (Teil 2: bei der Automatik klären); 99 s im Zeitlimit-Zweig knapp unter den 100 s von Cloudflare; gleiche Meldung wird nicht erneut vorgelesen; Rückfrage-Token ist nicht an die Art der Aktion gebunden (gleiches Recht für alle Aktionen); Warnung und Meldungen stehen nur deutsch; Erfolgstexte der Fußleiste werden erst beim zweiten Abruf (bis 15 s) durch die Warnung ersetzt; Texte der Karte nur deutsch wie der übrige Reiter.
+
+68. **0.82.123 Bildschirmschoner (Weg 1)** (Wunsch des Anwenders 05.12.2026; Entwurf und Plan `docs/superpowers/specs/` bzw. `docs/superpowers/plans/2026-12-05-bildschirmschoner-weg1.md`, Ledger `.superpowers/sdd/2026-12-05-bildschirmschoner-weg1/`; Branch `feature/bildschirmschoner`, gebaut als 0.82.113, mit dem Merge auf 0.82.123 und die Migrationen 256/259 auf **261 `261_screensaver`** und **262 `262_saver_pass_lock`** umgestellt, Merge-Bericht `merge-123-report.md` im Ledger-Ordner): Nach einer einstellbaren Zeit ohne Bedienung zeigt das PDH die für den Bildschirmschoner freigegebenen Folien des Infobildschirms (installierte App und Browser, Skript `pdh-saver.js`, Anzeige `pdh-schoner.js`); beim Anspringen ist die Person abgemeldet, mit nicht gespeicherten Eingaben wird gesperrt und nur dieselbe Person entsperrt (Kennwort, Karte nur wo erlaubt, Wartezeit nach Fehlversuchen). Profile mit Abteilung unter Verwaltung → Gestaltung, Zuordnung eines PCs unter Verwaltung › Einstellungen › Stammdaten & Gestaltung › „Bildschirmschoner dieses Geräts“ (seit 0.82.125; die Gruppe „Oberfläche“ unter Ansicht entfällt), Freigabe je Folie auf der Seite „Infobildschirm“. Neue Rechte `screensaver.release` (Folien freigeben) und `screensaver.assign` (Browser einem Profil zuordnen), Kategorie „Leitstand & Dashboards“. Schlussprüfung (Claude und Codex) mit mehreren Korrekturrunden erledigt. **Merge vom Anwender freigegeben (08.12.2026, „1-mergen“) mit zwei bekannten Grenzen angenommen:** eine verspätete Antwort kann nach dem Entsperren ein neues Token löschen, und eine übernommene Sperre kann ein paralleles Entsperren überleben (Wirkung nur: einmal mehr anmelden bzw. entsperren). **Grafana-Folien sind im Schoner ausgelassen** (er läuft ohne Anmeldung, Grafana kennt keine Abteilungen). **Auf `main`** (08.12.2026, Merge `4264104f`) und dem Testverbund (beide Server und Zeuge 0.82.123, Migrationen 261 und 262, aktiv jetzt `pdh-server` 10.10.0.17). Im Browser abgenommen (32 Ansichten Fiori/Fluent, hell/dunkel, 390/1366 px ohne Überlauf und Konsolenfehler; Testfolie „ZZ-S123“ nach 62 s im Schoner, mit ungespeicherter Eingabe gesperrt und nach dem Entsperren erhalten, ohne Eingabe abgemeldet – in beiden Rahmen; Handbuch in der Du-Form; Testdaten entfernt, Prüfkonto gesperrt). Nicht gesehen: Touch am echten Gerät, Profil mit Abteilung, zugeordnetes Gerät, Karte am Leser, Rollentausch beim Entsperren. Offen: 10.10.0.202 (Anwender, mit Sicherung).
+69. **0.82.124 Term 3 Terminals über Tailscale** (Anwender 08.12.2026; Entwurf und Plan in `D:/hmi-kiosk-pi-entwurf/`, Ledger `.superpowers/sdd/2026-12-08-term3/`; Branch `feature/term3-tailnet`, lokal, nicht gepusht; `origin/main` 0.82.123 eingearbeitet, keine Migration, kein neues Recht): Tailnet-Name je Server in Core-Einstellungen → Terminal (`terminal_tailnet.go`, Schlüssel `terminal.tailnet_url.<Servername>`, `POST /core/settings/terminal/tailnet`, Recht `system.manage_users` überall); `GET /api/terminal/v1/device` meldet gekoppelten aktiven Geräten den `tailnet_url` des antwortenden Servers (nie über `/pair`); Kamera-Tasten verschwinden am Terminal ohne Kamera (`pdh-camera.js`); Hinweis „nur Firmennetz seit über 3 Tagen“ in der Kiosk-Liste (`terminal.tailnet_seen.<Gerät>`). Schlussprüfung Claude + Codex in sieben Runden erledigt. Terminal-Repository `hmi-kiosk-pi`, Branch `feat/term3-tailscale`, noch nicht gepusht. **Auf `main`** (08.12.2026, Merge `b65691df`) und dem Testverbund (beide Server 0.82.124, aktiv jetzt `pdh` 10.10.0.14). Im Browser abgenommen: Karte „Kiosk-Terminals: Tailnet-Name der Server“ unter Core-Einstellungen › Terminal mit beiden Feldern, Name speichern und wieder leeren (Automatik frei), 16 Ansichten Fiori/Fluent, hell/dunkel, 390/1366 px ohne Überlauf und Konsolenfehler, Handbuch in der Du-Form; `GET /api/terminal/v1/device` ohne Zugang 401; Prüfkonto gesperrt. Nicht gesehen: Widerspruch-Hinweis (kein Terminal mit Tailnet-Herkunft). **Offen:** Tailscale auf dem Testverbund einrichten (der Anwender gibt den Schlüssel), Abnahme am echten Raspberry Pi mit `tailscale serve` (`last_origin` prüfen), Push des Terminal-Branches nach Prüfung, 10.10.0.202 (Anwender, mit Sicherung).
+70. **Baum und Detail Paket 3b Benutzer, Abteilungen, Organigramm, Rollen und Verwaltung-Reiter = 0.82.125** (Plan
+    `docs/superpowers/plans/2026-12-05-baum-detail-paket3b-benutzer-rollen.md`, Aufgaben 15–21, dazu Aufgabe 22 aus dem Entwurf
+    `docs/superpowers/specs/2026-12-08-verwaltung-reiter-tailnet-design.md` Teil A; Ledger
+    `.superpowers/sdd/2026-12-08-baum-detail-benutzer/progress.md`; Branch `feature/baum-detail-benutzer` ab main 0.82.121; keine
+    Migration, kein neues Recht): Personenbaum (`people_tree.go`: Abteilungen samt Unterabteilungen mit ihren Personen, Filter
+    `?abteilung=`, nur Personen, die die Liste auch zeigt – alle mit „Benutzer verwalten“, sonst Unterstellte; Abteilungen
+    ohne sichtbare Person nur mit dem Recht), Kurzansicht einer Person (`GET /users/{id}/brief`, Sicht wie die Detailseite),
+    Menüband mit Person, Abteilung, Ansichten (`people_ribbon.go`; graue Tasten mit Grund nach Recht und Rang), Organigramm
+    als Ansicht und als Blatt, Rollenbaum mit Rangstufen (`roles_tree.go`, `?rolle=`, Matrix auf die gewählte Rolle),
+    Skizze `hb-fig-peopletree`; klassischer Rahmen Byte für Byte gleich (`TestClassicPeopleContentUnchanged`, Goldens
+    `classic_people_*.golden`). Befund R5 (Schreibwege prüfen Recht und Rang): kein Mangel, als Wächter
+    `TestUserWriteRoutesGuarded` festgeschrieben. **Frage an den Anwender (Befund R2):** Sollen „Benutzer verwalten“
+    und „Rollen verwalten“ auf die Abteilung begrenzt werden können? Heute wirken beide überall (`system.manage_users`,
+    `system.manage_roles` ohne Abteilungsebene); 3b ändert das nicht. **Nächster Schritt: Paket 4 (Rastermodus).**
+    Zurückgestellt: „Deaktivieren“ im Band führt zur Übersicht der Person (Knopf dort), eigene Person nicht im Baum.
+    **Auf `main`** (08.12.2026, Merge `5373a57f`) und dem Testverbund (beide Server 0.82.125, aktiv `pdh-server` 10.10.0.17), im Browser abgenommen (Reiter, Bäume, Kurzansicht, klassischer Rahmen; 140 Ansichten ohne Überlauf und Konsolenfehler; Prüfkonto gesperrt). Kleinbefunde offen: K1 Kontexthilfe Rollen zeigt die Skizze des Einstellbaums, K2 `/users` bei 768/1024 px Tabelle nur per Scrollen und Band abgeschnitten, K3 Rollenseite bei 390 px Spalte Abteilung abgeschnitten, K4 Personenseite: Band-Reiter laufen aus dem Band.
+    **0.82.128 Kleinbefunde K1–K4 behoben** (Branch `fix/benutzer-kleinbefunde`, keine Migration, kein neues Recht):
+    Rollen-Skizze `hb-fig-rolestree`, Benutzerliste und Rollentabelle per Container Queries (`frame.css`, nur
+    `html.frame-ui`), Funktionen unter dem Band schiebbar mit Auslaufrand (`pdh-frame.js`, auch Mausrad nur über dem
+    Band). Codex zwei Runden (Freigabe in Runde 2). Offen (klein): schmale Rollentabelle ohne Spaltenköpfe (Zähler
+    „Benutzer“ ohne eigenes `aria-label`), Status „inaktiv“ nur über Deckkraft, Feld „Rang“ ohne sichtbare Beschriftung.
+71. **0.82.126 GitHub-Abfragegrenze** (Meldung des Anwenders 08.12.2026: „GitHub antwortet mit
+    HTTP 403“; Branch `fix/github-abfragegrenze`, keine Migration, kein neues Recht): Ursache war
+    die Grenze der GitHub-Schnittstelle (60 Abfragen je Stunde und Adresse ohne Anmeldung). Die
+    Update-Prüfung merkt sich den Zeitpunkt (`update_github_retry_at`, Zeitpunkt und Art
+    „secondary“ in einem Wert), fragt bis dahin nicht an, liest die Version weiter über
+    raw.githubusercontent.com und nennt den Grund mit Uhrzeit (`github_limit.go`); die
+    cloudflared-Prüfung des Update-Agenten ebenso (`cfdLimitError`, Sperre 1 min bis 2 h).
+    `install_update.sh` ruft git mit HOME des Besitzers auf (keine Warnungen über
+    `/root/.config/git/`). Codex drei Runden, Rest der dritten Runde selbst behoben. Zurückgestellt (klein): Löschen der Sperre ist Lesen-Vergleichen-Schreiben, nicht atomar über beide Server; während eines Verbund-Updates liest ein alter Server die Sperre mit „ secondary“ nicht (fragt bis zum Ende des Updates ggf. an), ein alter Wert `update_github_retry_kind` bleibt ungenutzt stehen.
+72. **0.82.127 Seite „Tailnet“** (Branch `feature/tailnet-seite`, keine Migration, kein neues
+    Recht): `/admin/network/tailnet` (`tailnet_page.go`, `tailnet_status.go`) bündelt den Zustand
+    dieses Servers im Tailnet (nur lesend per `tailscale status --json --peers=false` und
+    `serve status`, 15 s Zwischenspeicher), die Tailnet-Namen, den Kartenschalter und die Terminals
+    mit Weg. Rechte über `tailnetRights` (Zustand/Karte `system.network`, Namen Benutzer verwalten
+    überall, Terminals zusätzlich `hmi.manage`); am Spiegel nur lesen. Funnel-Warnung je Port mit
+    Hinweis zum Wiederherstellen; Vordergrund vor Hintergrund je Host:Port; Proxy-Ziel nur Schema,
+    Host, Port. Alte Routen bleiben (Formulare senden `back=tailnet`). Codex acht Runden (Freigabe
+    in Runde 8). **Auf `main`** (08.12.2026, Merge `82f0aa29`) und dem Testverbund (beide Server
+    0.82.127, aktiv jetzt `pdh-server` 10.10.0.17); im Browser abgenommen (88 Ansichten: Tailnet,
+    Netzwerk, Core-Einstellungen, Handbuch; beide Rahmen, Fiori/Fluent, hell/dunkel, 320–1366 px;
+    kein Überlauf, keine Konsolenfehler; echter Zustand „angemeldet“, `serve`-Ziel „dieses PDH“;
+    am Spiegel keine Formulare; Prüfkonto gesperrt). Offen: 202 (Anwender, mit Sicherung).
+    Test-Hinweis: `TestPeopleTreeSightIntegration` wird in einer wiederverwendeten Prüfdatenbank
+    mit vielen Restbenutzern rot, auf frischer Datenbank grün.
+73. **0.82.129 Fotos verkleinern, Grenzen melden** (Branch `feature/bilder-verkleinern`, gebaut als
+    0.82.127; keine Migration, kein neues Recht): `web/static/ui/pdh-image.js` verkleinert JPEG-Fotos
+    ab 1 MB vor dem Hochladen auf 2560 px (EXIF entfernt, Drehung beachtet; Inhaltsprüfung statt
+    Dateiname, HEIC unverändert, über 50 Megapixel unverändert), prüft Einzel- und Gesamtgrenze
+    (20 MB je Datei, 60 MB zusammen) und meldet sie mit Dateinamen in der Statusleiste;
+    `submitForm` lädt Teilebild, Profilbild und Logo ohne Seitenwechsel (Sperre je Formular).
+    Server antwortet bei zu großen Anhängen mit 413 und Grund (`internal/modules/attachments`).
+    `scripts/configure-pdh-nginx-websockets.sh` trägt genau einmal `client_max_body_size 64m` in
+    `location /` des PDH-Server-Blocks ein (bricht bei `include`, mehreren Treffern oder eigener
+    Grenze ab, nimmt bei `nginx -t`-Fehler alles zurück); das Update setzt die Grenze nicht selbst –
+    bestehende Server einmal von Hand einrichten. Codex sieben Runden (Freigabe in Runde 7).
+
+74. **0.82.130 Lesebereich „Meldungen des Vorgangs“** (Branch
+    `feature/vorgang-lesebereich`; Entwurf `docs/superpowers/specs/2026-12-08-vorgang-lesebereich-design.md`,
+    Plan `docs/superpowers/plans/2026-12-08-vorgang-lesebereich.md`, Ledger
+    `.superpowers/sdd/2026-12-08-vorgang-lesebereich/`; Migration 263 `work_comments`, kein neues
+    Recht): Baustein `GET/POST /work/{kind}/{id}/feed`
+    (`work_feed.go`, `work_feed_write.go`, `pdh-feed.js`) – Sicht wie die Detailseite (fremd = 404),
+    Schreiben wie die vorhandenen Wege, archiviert 423; Lesebereich der Liste ab 1200 px, Board,
+    Reiter „Vorgänge“, Kacheln, Leitstand (nur angemeldet oder Karte, Gast nie); Lösung eintragen →
+    „Vorgang jetzt beenden?“. Klassischer Rahmen unverändert (Goldens). Schlussprüfung (Claude,
+    Codex in vier Runden) erledigt; Festlegungen: Kurzsitzung am Leitstand zählt als Person (Feed
+    ohne Chat), htmx-Ablehnung 200 mit Meldung (ohne htmx 423), Verlauf nach der Regel der
+    Detailseite, nach einer Ablehnung unter der Sperre neu geladen mit frischer Sichtprüfung
+    (`loadWorkFeed`; letzter Codex-Befund damit widerlegt). Ursache/Lösung bleiben beim Abschluss
+    erhalten (`feedtext`), kein Chat mit Token. **Auf `main`** (08.12.2026, Merge `26c18b7b`; ein
+    erster Merge `c9524506` nahm den veralteten Branchnamen und brachte einen halben Stand mit
+    0.82.129 – das Verbund-Update setzte sich selbst zurück, der zweite Merge berichtigte es) und dem
+    Testverbund (beide 0.82.130, Migration 263, aktiv `pdh` .14). Im Browser abgenommen zusammen
+    mit 0.82.129 (56 Ansichten, Fiori/Fluent, hell/dunkel, 390/1366 px, kein Überlauf, keine
+    Konsolenfehler; großes JPEG 11,7 MB mit EXIF-Drehung → 2,6 MB richtig gedreht; 25-MB-Datei →
+    Grenzmeldung; Testdaten entfernt, Prüfkonto gesperrt). **0.82.131**: Auswahl und Textfeld
+    „Meldung ergänzen“ im dunklen Modus nicht mehr weiß (`pdh-feed.css`). Kleinbefunde (später):
+    Liste neben offenem Lesebereich bei 1366 px nur waagrecht verschiebbar (Spalte „Termin“
+    angeschnitten); Eckdaten unter dem Board untereinander statt nebeneinander; bei 390 px öffnet
+    die Störungsliste keinen Lesebereich (so gewollt, ab 1200 px). Offen: 10.10.0.202 (Anwender,
+    mit Sicherung). Nicht umgesetzt: Cockpit-Widgets (haben keine Vorgangsliste), Rüstzeiten.
+75. **Betriebsmittel Teil 1 = 0.82.132** (Entwurf `docs/superpowers/specs/2026-12-08-betriebsmittel-design.md`, Plan `docs/superpowers/plans/2026-12-08-betriebsmittel-teil1.md`, Branch `feature/betriebsmittel`, lokal; Migrationen 264 (Typen), 265 (Recht `fieldsets.options`, „+“ an Auswahlfeldern), 266 (`asset_links`, Feldsätze); vorher 263–265, umnummeriert weil main 263_work_comments hat; kein weiteres neues Recht): acht neue Anlagentypen, Reiter je Typgruppe, `?new=<Typ>`, Verknüpfungen Standort/„Gehört zu“/„Versorgt“ mit Sicht je Ende, Reiter „Verknüpfungen“ mit Gegenrichtung, vier mitgelieferte Feldsätze, Handbuch mit Skizze; Ersatzteile am Gerät (`uses_part` mit Menge und Einbauort, Teile-Suche `GET /infrastructure/{id}/parts-search`, `pdh-usespart.js`; Rechte `infrastructure.edit` am Gerät und Lagersicht auf das Teil) und „Verwendet in“ auf der Teileseite. origin/main (0.82.131) eingearbeitet. Schlussprüfung: je Aufgabe ein Prüfer, Codex drei Runden (Freigabe in Runde 3). Festlegungen (Ledger `.superpowers/sdd/2026-12-08-betriebsmittel-teil1/`): „verfügbar“ = `stock_qty`, weil Reservierungen schon abgebucht sind; Pfad im Picker mit Vorfahren anderer Abteilungen wie überall (Bestand); Sperren `FOR KEY SHARE` am Ziel, `FOR NO KEY UPDATE` am Gerät, Advisory-Sperre zuerst; `fieldsets.options` nur aus Rechten überall. **Auf `main`** (08.12.2026, Merge `9401b769`) und dem Testverbund (beide 0.82.132, Migration 266, aktiv `pdh` .14); im Browser abgenommen (44 Ansichten, Fiori/Fluent, hell/dunkel, 390/1366 px, dazu klassisch; anlegen mit `?new=`, Standort mit Gegenseite, Kreis abgelehnt, Ersatzteil am Schlauch mit „Verwendet in“, „+“ an der Bauform; kein Überlauf, keine Konsolenfehler; Testdaten entfernt, Prüfkonto gesperrt). Kleinbefund: Reiter „Verwendung“ der Teileseite zählt nur Vorgänge, nicht „Verwendet in“. Offen: 10.10.0.202 (Anwender, mit Sicherung), Teil 2–4 und Schritt B, Umstellen aller übrigen Auswahlfelder auf das „+“ (Bestandsaufnahme 08.12.2026: rund 15 Felder mit „+“ – Kostenstelle, Hersteller/Lieferant/Servicepartner, Feldsatz-Werte –, rund 140 Auswahlen und 50 Anlagen-Auswahlen ohne; das „+“ bei Hersteller/Lieferant/Servicepartner erscheint auch ohne Recht `directory.edit`).
+76. **0.82.133 Anlagen am Ersatzteil wählen, Menge freiwillig, „+“ nur mit Recht** (Wunsch des Anwenders 09.12.2026: im Materialstamm unter „Verwendung“ mehrere Anlagen wählen, verbaute Stückzahl optional; Zusatz: neue Zeilen mit 1 vorbelegt, leer = ohne Menge). Gebaut auf Branch `feature/teil-verwendung` (lokal, ab 0.82.132; **Migration 267** `267_asset_links_qty_optional`: CHECK `asset_links_qty` erlaubt bei `uses_part` NULL oder > 0; kein neues Recht). Teileseite Reiter „Verwendung“: Karte „Verwendet in“ mit Anlagenbaum-Auswähler (`pdh-usedin.js`), jede Wahl wird eine Zeile (Menge 1, Einbauort), ein Speichern `POST /inventory/{id}/used-in` (`asset_links_part.go`, `savePartUses` teilt `saveAssetUses`; Recht `infrastructure.edit` je Anlage mit `hasPermRec`, Bau-Sperre, Geräte sortiert `FOR NO KEY UPDATE`, dann Teil `FOR KEY SHARE`; Rechte-Regel im Gate „irgendwo“). Menge leer = NULL überall (`parseLinkQty`, `sameNumber`, Stand-beim-Öffnen, Historie „ohne Menge“). Das „+“ des `directory-picker` erscheint nur mit `directory.edit` (`BaseData.CanDirectoryEdit`, Aufrufer übergeben `"CanAdd" $.CanDirectoryEdit`). Handbuch, Änderungsprotokoll und Übersetzungen nachgezogen. Codex eine Runde: Befund „Weiterleitung statt 409/403“ verworfen (Formular meldet wie die Anlagenseite per Weiterleitung mit Text); geparkt (klein): Zeilen-ID einer inzwischen unsichtbaren Anlage verrät deren Fortbestand; über 300 sichtbare Zuordnungen lassen sich nicht mehr speichern (Grenze `used_shown`). **Auf `main`** (09.12.2026, Merge `e892e532`) und dem Testverbund (beide Server 0.82.133, Migration 267, aktiv jetzt `pdh-server` 10.10.0.17). Im Browser abgenommen: Testteil, zwei Anlagen über den Baum gewählt (beide mit 1 vorbelegt), eine Menge geleert, gespeichert → in der Datenbank 1 und NULL; 30 Ansichten (Fiori/Fluent, hell/dunkel, 390/1366 px, klassisch) ohne Überlauf, Konsolen- oder HTTP-Fehler; Testdaten entfernt, Prüfkonto gesperrt. Kleinbefunde: Reiter heißt weiter „Verwendung 0“ (zählt nur Verbräuche, nicht die Anlagen); Platzhalter „Menge (freiwillig)“ im schmalen Feld abgeschnitten. Nicht im Browser gesehen: „+“ ohne `directory.edit` (nur automatisch getestet). Offen: 10.10.0.202 (Anwender, mit Sicherung).
+77. **0.82.134 Dokumente der Anlage als Baum** (Wunsch des Anwenders 09.12.2026, Entwurf
+    `docs/superpowers/specs/2026-12-09-dokumente-baum-design.md`, „passt“; Branch
+    `feature/dokumente-baum`, Stand: gebaut, lokal; Migration 268 `268_attachment_protocol_kind`
+    – Wartungsprotokolle bekommen `attachments.doc_kind = 'protocol'`, vorhandene über die
+    Beschriftung nachgetragen; kein neues Recht): Reiter „Dokumente“ der Anlage zeigt unter der
+    Bilderleiste einen Baum Art (Protokoll, Foto, Datenblatt, Handbuch, Sonstige) › (Unter-)Anlage
+    mit Pfad › Datei, neueste zuerst; Quellen sind die Anhänge der Anlage samt Unteranlagen und
+    ihrer Störungen, Tickets, Aufgaben, Wartungsaufträge und Rüstzeiten (Sicht wie im Reiter
+    „Vorgänge“: `infraRecordsCTE`, Abteilung, Bau-Sperre, Ansichtsrecht der Art; eine Abfrage, keine
+    Prüfung je Datei). Weg `GET /infrastructure/{id}/documents` (`infra_documents.go`, Vorlage
+    `widgets/infra_documents.gohtml`), Filter Art, Von/Bis, Dateiname, Reihenfolge, „Weitere laden“
+    je Art mit Seitenmarke (200 je Schritt). Das Protokoll am Auftrag wird ausgeblendet, wenn die
+    Kopie an der Anlage sichtbar ist (eindeutig über `attachments.protocol_task_id`, ebenfalls
+    Migration 268; ältere Protokolle nur bei eindeutigem Paar nachgetragen). Nach dem Hochladen lädt
+    der Baum neu. Codex drei Runden (keine Doppelten nach Name und Größe, Tagesgrenzen in Ortszeit,
+    „Weitere laden“ ohne Doppelte, Nachtrag der Migration eng gefasst). Geparkt: Anhänge von
+    Stillständen gibt es nicht; Dateien öffnen über `/uploads/…` wie die Bilderleiste; im Pfad einer
+    sichtbaren Unteranlage stehen Namen der Vorfahren (Bestand). **Auf `main`** (09.12.2026, Merge
+    `dcbfdfc3`) und dem Testverbund (beide 0.82.134, Migration 268, aktiv `pdh` .14). Im Browser
+    abgenommen (10 Ansichten: neuer Rahmen Fiori/Fluent, hell/dunkel, 390/1366 px, dazu klassisch):
+    Baum mit Unteranlage, Ticket-Anhang, Herkunft, neueste zuerst, Filter nach Dateiname; kein
+    Überlauf, keine Konsolen- oder HTTP-Fehler; Testdaten entfernt, Prüfkonto gesperrt. Offen:
+    10.10.0.202 (Anwender, mit Sicherung).
+78. **Messmittel und Kalibrierung = 0.82.135** (Entwurf `docs/superpowers/specs/2026-12-09-messmittel-design.md`, Branch `feature/messmittel`; Migration 269 `269_gauges`; Rechte `gauges.view`, `gauges.edit`, `gauges.issue`, `gauges.calibrate`, `gauges.admin`, Kategorie „Messmittel“; Rechte aus den Lager-Rechten der Rollen übernommen, nicht die der einzelnen Personen). Teil 1: Stamm (`gauge_kinds`, `gauges`, `gauge_calibrations`, `gauge_moves`, Sicht `gauge_department`), zehnter Bereich „Messmittel“, Liste mit Kurzansicht, Detailseite, Reiter „Messmittel“ an der Anlage, Strg+K. Teil 2: Kalibrierung mit Schein (privat, `/gauges/{id}/files/{aid}`), Frist = Datum + Intervall, Fristen-Lauf alle 6 h mit genau einer Aufgabe je Messmittel (`calib_task_id`, `gauges_job.go`), Widget „Fällige Messmittel“, Ticket bei „außerhalb der Toleranz“. Teil 3: Ausgeben (Person oder RFID-Karte), Zurücknehmen, Versenden an die Kalibrierstelle, Zurück ohne Kalibrierung, Ausmustern (`gauges_move.go`, alles unter Zeilensperre, Historie in `gauge_moves`). Handbuch-Kapitel `messmittel`. Festlegungen: gesperrt = Frist abgelaufen (ohne Frist nicht gesperrt); Versand nur aus „verfügbar“; ein von Hand geschlossener Fristen-Auftrag wird nicht neu angelegt, bis kalibriert oder ausgemustert; Löschen nur `gauges.admin` (endgültig). Codex drei Runden (Freigabe in Runde 3; dabei: Ticket aus der Kalibrierung nur mit `gauges.calibrate` und `tickets.edit` an der Anlage, ohne Anlage in der Abteilung des Messmittels, für genau die angezeigte Kalibrierung über `calibration_id`, je Kalibrierung höchstens ein Ticket über `gauge_calibrations.ticket_id`; Einzelrechte der Personen mit übernommen; Nummern `MM-00001` über `gauge_next_number()`). Ein geändertes Intervall gilt ab der nächsten Kalibrierung. Meldetexte (Erfolg/Fehler) nur deutsch. Umwandeln eines Tickets aus einer Kalibrierung ist gesperrt (`recmove`). **Auf `main`** (09.12.2026, Merge `db0d04bf`) und dem Testverbund (beide 0.82.135, Migration 269, fünf `gauges`-Rechte bei admin, aktiv `pdh-server` .17). Im Browser abgenommen (09.12.2026): anlegen (Nummer `MM-00001`), Kalibrierung „außerhalb der Toleranz“ → „Ticket anlegen“ → „Ticket anzeigen“ (genau eine Verknüpfung), ausgeben und zurücknehmen (zwei Bewegungen), Reiter „Messmittel“ an der Anlage, Suche in der Liste; 50 Ansichten (neuer Rahmen Fiori/Fluent, hell/dunkel, 390/1366 px, dazu klassisch) ohne Überlauf, Konsolen- oder HTTP-Fehler; Testdaten entfernt, Prüfkonto gesperrt. Kleinbefund: bei 390 px rollt der aktive Reiter („Ausgaben und Verlauf“) aus dem Bild. Offen: 10.10.0.202 (Anwender, mit Sicherung).
+79. **Grafana-Statistiken für alle Bereiche** (Wunsch des Anwenders 09.12.2026: „für alle einzelnen
+    bereiche brauchen wir noch grafana statistiken die wie das vorhandene auswählbar sind“; nicht
+    begonnen, erst Entwurf). Bestand: Seite Statistik (`internal/web/grafana.go`, Tabelle
+    `grafana_dashboards` mit Titel, Symbol, Farbe, Öffnen-Art, Aktualisierung, Kiosk; Recht
+    `statistics.view`), mitgeliefert nur `grafana/provisioning/dashboards/pdh-overview.json`;
+    Dashboards sind am Leitstand, an Infobildschirm-Folien und in der Statistik auswählbar. Ziel: je
+    Bereich ein mitgeliefertes Dashboard (Vorgänge/Störungen, Tickets, Aufgaben, Wartung und
+    Prüfpflichten, Rüstzeiten/Stillstände, Material und Lager, Betriebsmittelausgabe, Messmittel,
+    Fuhrpark/Betriebsmittel, Energie, Zeiterfassung, KVP, Projekte, IT), per Provisioning angelegt und
+    automatisch in `grafana_dashboards` eingetragen, damit es wie die vorhandenen auswählbar ist
+    (Statistik, Leitstand, Folien); möglichst auch aus dem Menüband des jeweiligen Bereichs erreichbar.
+    Zu klären im Entwurf: Grafana kennt keine Abteilungen (heute nur mit `statistics.view`, nie am
+    Bildschirmschoner) – Bereichs-Dashboards je Abteilung filtern (Variable) oder nur für Rechte
+    überall; Kennzahlen je Bereich mit dem Anwender abstimmen.
+82. **0.82.139 Lesebereich in drei Spalten, neue Meldung als Fenster** (Wunsch des Anwenders
+    09.12.2026; Entwurf `docs/superpowers/specs/2026-12-09-lesebereich-spalten-design.md`,
+    Branch `feature/lesebereich-spalten`, lokal; Migration 272 `record_seen`, kein neues Recht):
+    der Baustein „Meldungen des Vorgangs“ (`work_feed.go`, `feed_columns.go`, `widgets/work_feed.gohtml`,
+    `pdh-feed.js`/`.css`) hat drei Spalten (Infos | Meldungen | Verlauf, Container-Breite ab 760 px),
+    je höchstens x Zeilen (3/5/10/20; eigene Wahl in `users.ui_areas` Feld `feedrows`, Firmenvorgabe
+    `defaults.feed_rows` mit `system.ui_defaults` unter Gestaltung › Lesebereich, sonst 5); „…“ öffnet
+    die Detailseite im passenden Reiter mit geprüftem `?back=` (`feedBackSafe`) und „Zurück“, am
+    Gerät/Leitstand lädt es die Spalte nach (`?all=msgs|hist`); „Neue Meldung“ ist ein Fenster
+    (`dialog`) und schreibt über `POST /work/{kind}/{id}/feed`. Der rechte Lesebereich ab 1200 px, „Weitere
+    laden“ und `?link=1` sind entfallen. **Gerätekonto** (Systembenutzer ohne Personen-Token): nur Maßnahme
+    und Kommentar, Ursache/Lösung 403, Autor = zugewiesene → verantwortliche Person → Gerätekonto mit
+    „(am Gerät …)“, 30/min je Gerät. **Gast über den Link des Leitstands** (`feed_guest.go`,
+    `GET/POST /global/feed/{kind}/{id}`): Infos und Meldungen der vom Leitstand gezeigten Vorgänge, nur
+    Maßnahme und Kommentar, Autor immer „Gast“ (Systembenutzer) mit Marke „über Link, ohne Anmeldung“ im
+    Text (`feedGuestTag`), Firmenschalter `defaults.feed_guest_link` (Vorgabe an), 10/min je Absenderadresse
+    (`easyClient`) und 200/h für alle, Text bis 2000 Zeichen, Adresse nur im Server-Protokoll. **„Neu“ auf
+    Kacheln** (`feed_seen.go`, `GET /work/unseen`, Tabelle `record_seen`): fremde Meldung oder neuer
+    Vorgang seit dem letzten Öffnen (Aufklappen/Detailseite), beim ersten Mal nur jünger als 24 h, Geräte
+    30 min ohne Speicher (am Leitstand `GET /global/unseen`). Gäste schreiben als eigener Benutzer „Gast“
+    (feste Kennung `pdhGuestUserID`, Migration 272) mit `origin` = `guest_link`, gesetzt in derselben
+    INSERT-Anweisung wie die Meldung (Kontext `rowtag.WithOrigin`); das Kennzeichen „über Link, ohne
+    Anmeldung“ steht in Vorgang, Lesebereich und Anlagen-Historie (Bildschirm und CSV-Spalte „Herkunft“).
+
+83. **Direktlinks (gehört zu 0.82.139, zusammen mit Punkt 82 als 0.82.139)** (Wunsch des Anwenders
+    09.12.2026: „einen directlink … als Startseite im Browser auffindbar unter Verwaltung,
+    Einstellungen“): Seite `/admin/direktlinks` (`direktlinks.go`, Register `directLinkDefs`, Vorlage
+    Einstellungen, Recht `system.ui_defaults`, keine Migration, kein neues Recht) mit fertigen
+    Adressen, Kopieren, Öffnen und QR-Code; Grundadresse in fester Reihenfolge `PDH_PUBLIC_URL`,
+    Cloudflare-Name (`PDH_CLOUDFLARE_HOSTNAME`), Aufruf der Seite (Schema aus der Verbindung, `Host`
+    der Anfrage; nie `X-Forwarded-*`), bei mehreren Auswahl `?adresse=`. Im Browser lokal geprüft
+    (beide Rahmen, Fiori/Fluent, hell/dunkel, 320–1366 px und 130 %, QR-Code per Decoder gelesen). Optionaler Eintrag Betriebsmittelausgabe
+    (`/bm`) erscheint nur, wenn die Route registriert ist (Branch `feature/bm-ausgabe`).
+    Gebaut auf Branch `feature/direktlinks` (lokal). Entwurf
+    `docs/superpowers/specs/2026-12-09-direktlinks-design.md`. Offen: Browserprüfung, Merge mit
+    Punkt 82. Abweichung vom Entwurf: `/display/docs` ist ein JSON-Weg, keine Geräte-Seite, und
+    Infobildschirm und Anlagenterminal teilen die Adresse `/terminal` – ein gemeinsamer Eintrag.
+80. **Betriebsmittelausgabe = 0.82.136** (Entwurf
+    `docs/superpowers/specs/2026-12-09-betriebsmittelausgabe-design.md`, vom Anwender am 09.12.2026
+    bestätigt; Branch `feature/bm-ausgabe`; Migration 270, Rechte `bm.issue`, `bm.order`,
+    `bm.approve`, `bm.admin`). Seite `/bm` (`internal/web/bm.go`, `web/templates/bm.gohtml`), Kern
+    `internal/modules/inventory/bm_issue.go` (Ausgabe/Rückgabe/Zu- und Abgang, je Position Lagerbewegung
+    plus Zeile in `bm_issues`, eine Transaktion). Teil 1 Ausgabestelle (`storage_nodes.issue_point`,
+    Haken `spare_parts.returnable`), Teil 2 Terminal-Lager mit Min/Max und `fn_bm`, Teil 3 Bestellung als
+    Umbuchungsauftrag mit Freigabe, Min/Max-Automatik und Übersicht – Stand siehe Bericht des Baus.
+    Teil 2 gebaut (`internal/web/bm_terminal.go`: Reiter „Terminal-Lager“, `/bm/store`, `/bm/levels`,
+    `/bm/terminal`; Terminal sieht nur sein Lager und nur Ausgabe/Rückgabe). **Teil 3 ist nicht
+    gebaut** (Bestellung mit Freigabe, Min/Max-Automatik). Codex vier Runden; Festlegungen: offene
+    Menge, „Wer hat noch was“ und Rückgabe je Ausgabestelle; Karteninhaber einmal je Anfrage (beendete
+    Kartensitzung = 403); Sperren in fester Reihenfolge (Terminal-Benutzer, Lagerorte nach Kennung,
+    Bezugslager `FOR SHARE`), `made_issue_point` fällt nie von wahr auf falsch; Gutschrift exakt
+    (`big.Rat`) und kumulativ gerundet, Summe nie über dem Ausgabewert. Der letzte Codex-Punkt
+    (Groß-/Kleinschreibung der Kennungen) trifft nicht zu: beide werden klein geschrieben und nur in
+    der 36-Zeichen-Form angenommen. Offen: Merge, Testverbund, Browserprüfung, Teil 3, 10.10.0.202
+    (Anwender, mit Sicherung).
+81. **0.82.138 Updates der Zusatzdienste: nur melden** (Wunsch des Anwenders 09.12.2026: „Baue auch eine
+    Updatefunktion für Grafana, Codeserver, n8n usw ein“; Entscheidung 09.12.2026 nach Codex Runde 3: „Jetzt nur
+    melden, Knöpfe nach 12.12.“ und „Melden mit kompletten Befehl für die Aktualisierung“; Entwurf
+    `docs/superpowers/specs/2026-12-09-dienste-update-design.md`, Branch `feature/dienste-update` im
+    Arbeitsordner `D:/pdh-dienste-update`, gebaut auf `origin/main` mit 0.82.136, **nicht gemergt, nicht
+    gepusht, nicht auf dem Testverbund**; Migration 271 `271_service_update`, Recht `system.service_update`
+    („Updates der Zusatzdienste sehen“, nur überall, an alle Rollen und Einzelrechte mit `system.cloudflare` ohne
+    Abteilung). Das PDH **meldet** neue Versionen für alle erkannten Dienste (Agent `cmd/update-agent/svc_*.go`,
+    Web `service_update.go`, `service_update_watch.go`; Karte „Zusatzdienste und Updates“ im Reiter
+    „Cloudflare-Tunnel“, Schild auf der Seite „Dienste“, Hinweis in der Statusleiste nur für Personen, die auch die
+    Karte sehen) und zeigt je Dienst mit neuer Version den **fertigen Befehl** für diesen Server (Compose: Ordner,
+    Version in der `image:`-Zeile von Hand, `pull`/`up`, optionale Sicherung; Grafana und code-server: Installationsskript
+    mit echtem Pfad und Version, code-server über `sed` auf die `FROM`-Zeile der Dockerfile; Ollama: offizielles
+    `install.sh` mit `OLLAMA_VERSION` und `systemctl restart`) mit „Kopieren“; erzeugt vom Agenten (`svc_cmd.go`,
+    alle erkannten Werte in einfachen Anführungszeichen, Steuerzeichen → „Befehl nicht sicher darstellbar“), nie
+    ausgeführt. **Entfernt, nicht versteckt:** Aktualisieren, Zurück, Rückfrage mit Einmal-Token, Auftragsspeicher,
+    Sicherung, `systemd-run`, Ollama-Download, `docker pull`/Bau/Tag, alle Wege `/services/start|rollback|ask-cancel`.
+    Behoben: gemeinsame GitHub-Hostliste (auch `release-assets.githubusercontent.com`), Prüfsummenformat, „Prüfung
+    fehlgeschlagen“ statt „aktuell“, Ollama-Pfad aus `ExecStart`, Vergleich mit der laufenden Image-ID, alle erkannten
+    Updates zählen für das Schild, nie rohe Ausgaben oder `Config.Cmd`. Tests: `go test ./cmd/update-agent -run Svc`
+    (`svc_report_test.go`, `svc_fake_test.go`), `go test ./internal/web -run 'ServiceUpdate|Svu'`. **Ausblick (nach dem
+    12.12.2026, nicht begonnen, nicht im Änderungsprotokoll):** Aktualisieren per Knopf, Compose-Updates durch das PDH,
+    Rückfall, Automatik im Wartungsfenster (Wartungsdienst). Offen: Prüfung gegen echtes Docker und echtes Internet
+    (nur mit Attrappen getestet), Browserprüfung am Testverbund, Migrationsnummer 271 vor dem Merge gegen
+    `origin/main` prüfen; die Texte des Agenten (Zustände, Meldungen) sind nur deutsch.
+85. **Betriebsmittelausgabe im Kiosk-Stil = 0.82.141** (Entwurf
+    `docs/superpowers/specs/2026-12-09-bm-kiosk-design.md`; Branch `feature/bm-kiosk` ab 0.82.136,
+    gebaut, lokal; Migration 274 `bm_reservations`, kein neues Recht – `bm.issue`/`bm.order`/`bm.approve`/
+    `bm.admin`). Seite `/bm` Reiter „Ausgabe“ (`internal/web/bm_kiosk.go`, `web/templates/bm.gohtml`,
+    `web/static/ui/pdh-bm.css`/`pdh-bm.js`): drei Schritte als zustandsloser GET/POST-Ablauf (Korb in der
+    Adresse als `q_<Teil>`, Karte nie), Kacheln mindestens 64 px, „Häufig genutzt“ = Ausgaben der letzten
+    90 Tage an der Stelle, ohne JavaScript bedienbar. Reservierung als Lagerbewegung „reserve“ (Bestand ist
+    überall der freie Bestand; Sicht `spare_part_reservations` um Art `bm` erweitert), Abholen in `BMBook`
+    (`BMItem.ReservationID`), Stornieren `POST /bm/reservation/cancel`, Verfall stündlich
+    (`StartBMExpiry`, Einstellung `bm.reserve_days`, Vorgabe 7). Kostenstelle aus der Anlage
+    (`inventory.infraCostCenter`, auch nächste übergeordnete Anlage; Anlage geht vor Handwahl; fehlt
+    beides `ErrBMNoCostCenter`) – im Dienst, also auch für die Schnittstelle. Offen: Merge,
+    Testverbund, Browserprüfung, 10.10.0.202 (Anwender, mit Sicherung). Bekannt: Abholen nimmt die ganze
+    reservierte Menge (Rest geht frei); Verfall zählt ab Abholtag; ein Migration-274-Zusammenstoß mit
+    anderen Sitzungen (Sicht `spare_part_reservations`) beim Merge prüfen.
+    **Nacharbeit der Schlussprüfung (Rechte am buchenden Unterort):** Ausgabestelle = aktiver Lagerort, Bestand =
+    Lagerort samt aktiver Unterorte (`inventory.BMSubtree`); Orte, an denen die Person das Recht nicht hat
+    (`hasPermRec` am Ort, `bm_nodes.go` `bmExcluded`/`bmScope`, Ausschlussliste per `inventory.WithBMExcluded`),
+    zählen weder zum Bestand noch zur Auswahl und werden beim Buchen, Reservieren, Abholen und Stornieren
+    nie genommen. Mengen werden auf mehrere Orte verteilt (`bmPickNodes`, je Ort eine Buchung bzw.
+    Reservierung, Reservierungen tragen `book_node_id`); Rückgabeort nach Person, Teil, Ausgabestelle und
+    Kostenstelle/Anlage. Migration 274: FK `RESTRICT`, `expire_failed_at` (Verfall hängt nicht an denselben
+    500), Terminal-Lager werden mit verschoben (gleiche Abteilung, aktiv), ganze Datei zweimal ausführbar
+    (`TestBMFix1MigrationWholeTwiceAndGuards`). Entscheidungen: Reservierungen der Art `bm` bleiben in den
+    Summen der Sicht, nicht in der Liste je Reservierung; die Kostenstellenliste bleibt für Inhaber von
+    `bm.issue` sichtbar (es gibt kein Lese-Recht, wie `time_list.go`); die Reiter-Optik bleibt in
+    `pdh-bm.css`, weil nur diese Seite sie nutzt. Tests: `bm_fix1_integration_test.go`.
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
+
+84. **Labor Teil 1 = 0.82.140** (Entwurf `docs/superpowers/specs/2026-12-09-labor-design.md`, Branch `feature/labor`, lokal; Migration 273 `273_lab`, Rechte `lab.view/request/test/release/edit/admin`): Prüfpläne mit Merkmalen, Prüfaufträge LA-00001 mit fest kopierten Merkmalen, Werte von Hand und per CSV/Excel-Import, Auswertung je Stück/Mittelwert/Statistik (s, Cp, Cpk), Vier-Augen-Freigabe, Messmittel je Merkmal (gesperrte werden abgelehnt), PDF-Protokoll samt Kopie auf das Netzlaufwerk, Strg+K, Bereich „Labor“ in der Leiste. Spalten für Teil 2 (Auslöser, Folgen bei n.i.O., Anforderung, `ticket_id`) sind da, die Logik noch nicht.
+
+87. **0.82.143 Zeiten an Anlage, Fuhrpark, IT-Gerät und Vorgang** (Entwurf `docs/superpowers/specs/2026-12-09-zeit-auswertung-design.md`, Plan `docs/superpowers/plans/2026-12-09-zeit-auswertung.md`, Branch `feature/zeit-auswertung`, lokal; keine Migration, kein neues Recht): Baustein `time_target.go` (`GET /time/ziel/{art}/{id}` samt `/csv`, Fragment `time-target-results`) als Reiter „Zeitbuchungen“ an der Anlage, Karte am IT-Gerät, Reiter „Zeit“ an Störung, Ticket, Aufgabe und Wartungsauftrag; Vorgangsbuchungen ohne eigene Anlage zählen über die Anlage des Vorgangs (`timeRecScopeSets`), IT nicht doppelt, „Sonstiges“ nie. Sicht (Anwender, Option A): Summe, wer den Datensatz sehen darf; Einzelbuchungen und Personen nur mit `timetracking.view_all` (überall/Abteilung), `timetracking.admin` oder als Vorgesetzter, eigene immer; Fehler = Fehlerfragment, nie eine leere Summe. `/time` mit Filtern `it`, `vorgang`, `typgruppe`, Anlagenfilter samt Vorgangszeiten. Die alten Zeitlisten an Störung, Ticket und Aufgabe zeigten jedem alles (Sicherheitsänderung).
+
+86. **0.82.142 Zeit manuell erfassen** (Entwurf `docs/superpowers/specs/2026-12-09-zeit-manuell-design.md`,
+    Plan `docs/superpowers/plans/2026-12-09-zeit-manuell.md`, Branch `feature/zeit-manuell`, lokal; keine
+    Migration, kein neues Recht): Fenster im Band Start (`frame_new.gohtml`, `pdh-time-manual.js`, CSS
+    `.ft-time` in `frame.css`) mit Tag, eigenen Einträgen und freien Bereichen (`GET /time/day`,
+    `time_day.go`, `timecheck.Busy`/`FreeGaps`), großen Uhrzeitfeldern, Grobauswahl Vorgang
+    (`GET /time/refs`, `time_refs.go`), Anlage, Fuhrpark (Anlagen-Picker mit `Lazy`/`Types`), IT und
+    Sonstiges; ein freier Bereich übernimmt Von und Bis ganz. Buchen ohne Neuladen, „Rückgängig“ über
+    `X-PDH-Time-Id`. Sicherheit: Zeit auf einen Vorgang nur mit Sicht auf ihn (`timeRefInput`, auch
+    `/time/start-web`). Mit behoben: unvollständige Skizze `hb-fig-lab` (Vorlagen luden nicht).
+    Nachbesserung der Prüfung: Anlage/Fuhrpark nur aktiv und mit `infrastructure.view`/`.edit` an der
+    Anlage (`zeitInfraAllowed`); Lücken mit Sekunden aufgerundet, Lücke bis 24:00 bucht bis 00:00
+    (`stamp`), doppelte Stunde der Rückstellung ohne falsche Lücke; Wochenpfeile am Handy, Ecken wie
+    `.btn`, Fokus bleibt beim Neuzeichnen (`swap`), „Heute“ nach dem Serverabstand beim Laden. Offen:
+    Merge, Testverbund, Browserprüfung am Testverbund, echtes Handy; feste deutsche Texte im
+    Anlagen-Picker selbst (Platzhalter, „Lade Baum...“) sind Bestand.
+88. **0.82.173 Terminal-Testzugriff per Direktlink** (Anwender 14.12.2026: „jeder User“, echte
+    Buchungen an einer Testanlage, keine Ortsprüfung; Entwurf
+    `docs/superpowers/specs/2026-12-14-terminal-testzugriff-design.md`, Migration 285, Recht
+    `terminal.test`): Seite `/terminal/test/{id}` samt Karte „Testzugriff“ (Link und QR) am
+    Terminal-Benutzer, Hinweisleiste auf allen Terminalseiten. Auf `main` (14.12.2026).
+    Offen: Browserprüfung am Testverbund, 10.10.0.202 (Anwender, mit Sicherung).
+89. **0.82.174 Inventur-Nachweis** (Entwurf `docs/superpowers/specs/2026-12-14-inventur-nachweis-design.md`,
+    Migrationen 282 und 283; Prüfnotizen `docs/superpowers/notes/2026-12-14-inventur-schlusspruefung.md`):
+    Lagerbuchungen und Inventuren sind unveränderlich. **Tests räumen nur noch über
+    `testdb.PurgeStock` / `testdb.ExecFrozen` auf** (Wächter `TestNoFrozenStockSQLOutsideHelper`).
+    Prüfdatenbanken mit einem alten Stand der Migration 282 neu anlegen. Geparkt aus der letzten
+    Nachprüfung (klein): `pdh_storno_transfer_pair` (282) achtet nicht auf die Menge (nur per SQL
+    erreichbar); Summe und Abzug verdeckter Teile in `stocktake_list.go` sind zwei Abfragen; nach
+    Verbindungsabbruch beim Abschluss kann ein zweites „Original“ entstehen
+    (`stocktake_docs.go`); Sperre und Verbindung bleiben während des Schreibens belegt
+    (`stocktake_stamp.go`). Bekannte Grenzen: Manche alten Sammel-Umbuchungen lassen sich nicht
+    stornieren; das Zurückspielen einer Sicherung von vor 282 datiert Betriebsmittel-Ausgaben auf den
+    Tag des Zurückspielens. Wer nur prüfen darf, verbraucht beim Abruf das „Original“ (so gewollt).
+    Offen: 10.10.0.202 (Anwender, mit Sicherung).
+90. **0.82.175 bis 0.82.177** (14.12.2026): Lagerpfad auf Lagerplatz-Etiketten; Prüfpflicht mit
+    Auftrag und Schlauchliste (Fuhrpark Teil 2, Migration 300); Messstellen und Schnellübersicht
+    mit Anlagenbaum. Seit 0.82.183 steht der Lagerpfad auch auf kleinen Etiketten und im
+    Standarddruck (Netzwerk, Zebra, DYMO). Offen (klein): am Leitstand
+    und in der App bleibt eine Maßnahme stehen, wenn das Abschließen am fehlenden Prüfergebnis
+    scheitert; Material wird vor dem Nachweis gebucht; die Quellen-Auswahl im
+    Messstellen-Formular und die Kartenpfade der Schnellübersicht nennen fremde Anlagen.
+    Entscheidungen Fuhrpark Teil 2 hat der Anwender am 15.12.2026 bestätigt (verantwortliche Person
+    bekommt den Auftrag, Haken „Auftrag“ an außer bei Maschinen, Schlauch 12/72 Monate und
+    30 Tage, ohne Ergebnis kein Abschluss, alter Schlauch beim Tausch inaktiv).
+91. **0.82.178 und 0.82.179** (14.12.2026): Stillstandsliste wie Störungen, Grünton für Erledigtes
+    (`--done-tint`, Verwaltung → Gestaltung), Selbstauffrischen offener Ansichten; Fremdkommentare
+    an allen verknüpften Vorgängen (Migration 295), Erledigt/Archiv als Liste, Gelöstes 24 Stunden
+    sichtbar, Fehler der klassischen Vorgangsliste behoben. **0.82.183** (15.12.2026, Anwender
+    bestätigt): Nach Wiederöffnen und erneutem Abschluss geht der ganze Lösungsverlauf ins
+    Fremdsystem (Tests angepasst, doppelte Maßnahme behoben); Gelöste stehen auch am Leitstand und
+    Terminal 24 Stunden. Offen (Entscheidung Anwender): Ist der Verlauf länger als die Fremdspalte,
+    wird hinten abgeschnitten – die neueste Lösung geht zuerst verloren (Vorschlag: älteste
+    weglassen); wird erneut abgeschlossen, bevor das Wiederöffnen gesendet ist, geht die neue Lösung
+    nicht als Lösung hinaus. Offen (klein): `dt` in `/wartung/status` ist ohne Anmeldung lesbar (nur
+    „ein Stillstand begann oder endete“); jeder Abgleichlauf liest alle Kommentare aller
+    Verknüpfungen; bei 768 px drückt ein sehr langes Wort im Titel die Tabelle über den Rand.
+92. **0.82.180 Rechtsquellen aktuell halten** (15.12.2026, Branch
+    `feature/vorschriften-aktualisierung`, Migration 310, lokal; Gegenprüfung durch Codex
+    eingearbeitet). Offene Reste: Eine Meldung wird vor dem Versand als erledigt vermerkt (geht
+    der Versand schief, kommt sie nicht wieder); die XML-Datei wird nur bis zu den Kopfangaben
+    gelesen; wird die Nachfolgerin gelöscht, ist die ersetzte Vorschrift wieder aktiv; ein offener
+    Vorschlag verdeckt „nicht prüfbar“; ändert sich im Katalog ein Eintrag, dessen Nachfolger noch
+    nur vorgeschlagen ist, verschwindet der Vorschlag „ersetzt“ und kommt nicht wieder (noch ohne
+    Wirkung, der Katalog ersetzt bisher nichts). Sechs Tests zu Prüfpflichten und Bau-Kalender
+    waren zwischen 0 und 1 Uhr rot – Verdacht Ortstag gegen UTC-Tag, noch nicht untersucht.
+    Abweichungen vom Wunsch: Der erste Abruf füllt „Ausgabe / Stand“ nicht; verglichen wird je
+    Gesetz statt je Paragraf; kein Sammelbestätigen; kein „Jetzt prüfen“.
+93. **0.82.187 Protokollierung Stufe 1** (15.12.2026; Entwurf
+    `docs/superpowers/specs/2026-12-15-protokollierung-design.md`, Plan
+    `docs/superpowers/plans/2026-12-15-protokollierung-stufe1.md`, Branch
+    `feature/protokollierung`, Migrationen 330 und 331, Rechte `protocols.view`, `.create`,
+    `.release`, `.send`, `.admin`, lokal): Wartungs- und Zeitprotokoll mit Liste, Freigeben,
+    Senden, Automatik, Zeitplan, Trigger; Vorlagen als Daten (`internal/modules/protocol`).
+    Festlegungen beim Bau: nur Entwürfe löschbar; höchstens ein Entwurf je Nummer; die
+    verantwortliche Person darf ohne Recht ansehen und freigeben, nicht senden; ohne Automatik
+    entsteht kein PDF; Zeitpläne legen nur Entwürfe an, gesendet wird nur über Trigger; kein
+    Zeitprotokoll ohne Buchungen; unklarer Versand wird nie wiederholt; Regeln laufen mit den
+    Rechten der Person, die sie zuletzt gespeichert hat. Offen: Merge, Testverbund,
+    10.10.0.202, Versand mit echtem Mailanbieter; danach Stufe 2 bis 4.
+94. **0.82.188 Etiketten-Designer** (15.12.2026, Branch `feature/etiketten-designer-bau`, Migration
+    320, Recht `labels.design`, lokal; Entwurf
+    `docs/superpowers/specs/2026-12-14-etiketten-designer-design.md`, Plan
+    `docs/superpowers/plans/2026-12-15-etiketten-designer.md`). Offen: Abnahme an echten Zebra- und
+    DYMO-Druckern, Freigabe Merge. Kleine Reste: „Mitgeliefert“ trägt in der Liste auch dann
+    „Standard“, wenn für eine Größe eine eigene Vorgabe gilt; das Ausgangslayout für Lagerplatz-Etiketten überlappt bei vielen eigenen Größen (die festen Formate bleiben unverändert); ein reiner IT-Administrator ohne `labels.design`
+    erreicht den Designer nicht. Danach: Formular-Designer mit automatischen Berichten (erst
+    Entwurf).
+95. **0.82.190 Verwaltung → Support** (15.12.2026, Branch `feature/support-seite`, Migration 340,
+    Recht `support.manage` nur für admin, lokal). Vertrag und Haftungsausschluss liegen als Kopie
+    der Vorlagen in `internal/web/support_docs/` (bei Änderungen der Vorlagen neu kopieren); die
+    Anfrage geht an die Adresse des Anbieters über den Mailversand des PDH. Offen: noch kein
+    Spendenlink; Umsatzsteuer-ID in der Vorlage ist ein offenes Feld.
+96. **0.82.191 Startseite: offene Vorgänge als Tabelle, Kacheln oder Board** (15.12.2026, Branch
+    `feature/dashboard-ansichten`, lokal; keine Migration, kein neues Recht; Wahl je Person in
+    `users.ui_areas` Schlüssel `vgview`). Das Board ist nur Anzeige (kein Ziehen: es mischt alle
+    Vorgangsarten). Offen: Merge, Testverbund; der Leitstand zeigt an den Kacheln die Priorität
+    noch als englisches Wort (Bestand). Zusatz: Schalter „Erledigte“ (Schlüssel `vgdone`, Vorgabe aus;
+    erledigte, nicht archivierte der letzten 14 Tage, bis dahin als archiviert gewertet) und rot
+    hinterlegte neue Störungen (Regel von „davon neu gemeldet“: Status `detected`, nicht die
+    personenbezogene „Neu“-Marke aus `feed_seen.go`).
 
 ## Sprache
 

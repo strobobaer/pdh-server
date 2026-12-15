@@ -246,7 +246,34 @@ func nullDate(s string) interface{} {
 	return s
 }
 
+// Delete löscht eine Aufgabe. Hat sie Lagerbuchungen (festgeschrieben, Migration 282), wird sie
+// stattdessen verworfen und archiviert; die Reservierungen gehen zurück (Auslöser). Ergebnis dann
+// *database.ArchivedInstead – kein Fehler, sondern die Meldung für die Person.
 func (r *Repository) Delete(ctx context.Context, id string) error {
-	_, err := r.db.Exec(ctx, `DELETE FROM tasks WHERE id=$1`, id)
-	return database.Refused(err)
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	var booked bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM stock_movements WHERE task_id = $1::uuid)`, id).Scan(&booked); err != nil {
+		return database.Refused(err)
+	}
+	if !booked {
+		if _, err := tx.Exec(ctx, `DELETE FROM tasks WHERE id=$1`, id); err != nil {
+			return database.Refused(err)
+		}
+		return database.Refused(tx.Commit(ctx))
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM task_pending_parts WHERE task_id = $1::uuid`, id); err != nil {
+		return database.Refused(err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE tasks SET status = CASE WHEN status IN ('open','in_progress','pending') THEN 'closed' ELSE status END,
+		archived_at = COALESCE(archived_at, NOW()), updated_at = NOW() WHERE id = $1::uuid`, id); err != nil {
+		return database.Refused(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return database.Refused(err)
+	}
+	return &database.ArchivedInstead{Noun: "Aufgabe"}
 }

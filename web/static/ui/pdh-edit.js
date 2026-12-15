@@ -13,6 +13,7 @@
   function paint() {
     var n = steps.length;
     document.documentElement.classList.toggle('pdh-editing', !!cur);
+    try { document.dispatchEvent(new Event('pdh:edit')); } catch (e) { /* ohne Ereignisse: pdh-std.js hält sich per Takt aktuell */ } // Standardtasten (pdh-std.js) nachführen
     [].forEach.call(document.querySelectorAll('[data-ribbon-action="undo"]'), function (b) {
       b.disabled = !n;
       var s = b.querySelector('span');
@@ -54,6 +55,8 @@
       }, function () { saving = null; return false; });
       return saving;
     },
+    // Schritte gelten als gespeichert (die Seite sendet gleich ab) – ohne Rückgängig, die Bearbeitung bleibt
+    commit: function () { steps = []; paint(); },
     cancel: function () {
       var c = cur;
       undoAll();
@@ -133,11 +136,11 @@
   // Rückgängig stellt den vorigen Wert wieder her
   document.addEventListener('focusin', function (e) {
     var el = e.target;
-    if (cur && el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && !el.closest('[data-edit-keep]')) el._pdhOld = el.type === 'checkbox' ? el.checked : el.value;
+    if (cur && el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && !el.closest('[data-edit-keep]') && !el.closest('[data-edit-free]')) el._pdhOld = el.type === 'checkbox' ? el.checked : el.value;
   }, true);
   document.addEventListener('change', function (e) {
     var el = e.target;
-    if (!cur || !el || !('_pdhOld' in el) || el.closest('[data-edit-keep]')) return;
+    if (!cur || !el || !('_pdhOld' in el) || el.closest('[data-edit-keep]') || el.closest('[data-edit-free]')) return;
     var old = el._pdhOld;
     el._pdhOld = el.type === 'checkbox' ? el.checked : el.value;
     api.step(T('Eingabe geändert'), function () {
@@ -154,5 +157,7 @@
   });
 
   window.pdhEdit = api;
+  // Bildschirmschoner: ungespeicherte Schritte oder ein laufendes Speichern sperren statt abzumelden
+  (window.pdhDirtyChecks = window.pdhDirtyChecks || []).push(function () { return steps.length > 0 || !!saving; });
   paint();
 })();

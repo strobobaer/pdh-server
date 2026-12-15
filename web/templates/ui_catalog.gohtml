@@ -26,6 +26,22 @@
 .uc-role{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;padding:var(--sp-2) 0;border-bottom:1px solid var(--border)}
 .uc-role:last-child{border-bottom:0}
 .uc-role-name{flex:1 1 240px;display:flex;flex-direction:column;min-width:0}
+.uc-saver-set{display:flex;flex-direction:column;gap:var(--sp-2);margin:0 0 var(--sp-4)}
+.uc-saver-num{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2)}
+.uc-saver-num span{flex:0 1 260px}
+.uc-saver-num input{width:96px}
+.uc-saver-check{display:flex;align-items:center;gap:var(--sp-2)}
+.uc-saver-list{margin:0 0 var(--sp-4);padding-left:var(--sp-4)}
+.uc-saver-h{font-size:var(--fs-md);margin:var(--sp-4) 0 var(--sp-2)}
+.uc-saver-rows{display:flex;flex-direction:column}
+.uc-saver-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);padding:var(--sp-2) 0;border-bottom:1px solid var(--border);min-width:0}
+.uc-saver-row:last-child{border-bottom:0}
+.uc-saver-form{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);flex:1 1 280px;min-width:0}
+.uc-saver-form input[name=name]{flex:1 1 180px;min-width:0;max-width:280px}
+.uc-saver-form select{flex:0 1 220px;min-width:0}
+.uc-saver-dev{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
+.uc-saver-note{margin:0}
+.uc-saver-new{margin-top:var(--sp-3)}
 </style>
 <div class="rec-head">
   <div class="t"><h1>Gestaltung</h1>
@@ -39,6 +55,28 @@
     <form method="post" action="/admin/gestaltung/frame" class="uc-demo">
       <label><input type="radio" name="frame" value="classic"{{if ne .FirmFrame "new"}} checked{{end}}> Klassisch</label>
       <label><input type="radio" name="frame" value="new"{{if eq .FirmFrame "new"}} checked{{end}}> Neu (Bereiche, Menüband, Strg+K)</label>
+      <button type="submit" class="btn btn-primary">Speichern</button>
+    </form>
+  </section>
+  <section class="card" id="lesebereich">
+    <h2>Lesebereich</h2>
+    <p class="rule">Die aufgeklappte Zeile eines Vorgangs zeigt Infos, Meldungen und Verlauf in drei Spalten, je höchstens so viele Zeilen. Wer im Menüband unter Ansicht nichts Eigenes gewählt hat, sieht die Vorgabe. Am Gerät (Leitstand, Anlagenterminal) gilt immer diese Vorgabe.</p>
+    {{if .FeedSaved}}<p class="uc-saved"><i class="ti ti-check"></i> Gespeichert.</p>{{end}}
+    {{if not .FeedCanEdit}}<p class="rule">Die Vorgabe gilt für die ganze Firma und lässt sich nur mit dem Recht „Oberfläche: Vorgaben für Firma und Rollen“ in allen Abteilungen ändern.</p>{{end}}
+    <form method="post" action="/admin/gestaltung/lesebereich" class="uc-demo"{{if not .FeedCanEdit}} inert{{end}}>
+      <label for="feed-rows">Zeilen im Lesebereich</label>
+      <select id="feed-rows" name="rows" class="form-input">{{$cur := .FeedRows}}{{range .FeedRowsAll}}<option value="{{.}}"{{if eq . $cur}} selected{{end}}>{{.}}</option>{{end}}</select>
+      <label><input type="checkbox" name="gastlink" value="1"{{if .FeedGuestLink}} checked{{end}}> Meldungen über Link ohne Anmeldung erlauben (nur Maßnahme und Kommentar, als „Gast“ gekennzeichnet)</label>
+      <button type="submit" class="btn btn-primary">Speichern</button>
+    </form>
+  </section>
+  <section class="card" id="erledigt">
+    <h2>Erledigtes grün hinterlegen</h2>
+    <p class="rule">Beendete Stillstände und erledigte Vorgänge sind in den Listen grün hinterlegt. Der Farbton gilt für die ganze Firma, hell wie dunkel.</p>
+    {{if .DoneSaved}}<p class="uc-saved"><i class="ti ti-check"></i> Gespeichert.</p>{{end}}
+    {{if not .FeedCanEdit}}<p class="rule">Die Vorgabe gilt für die ganze Firma und lässt sich nur mit dem Recht „Oberfläche: Vorgaben für Firma und Rollen“ in allen Abteilungen ändern.</p>{{end}}
+    <form method="post" action="/admin/gestaltung/erledigt" class="uc-demo"{{if not .FeedCanEdit}} inert{{end}}>
+      {{range .DoneTints}}<label><input type="radio" name="tone" value="{{.Key}}"{{if .Checked}} checked{{end}}> <span style="{{.Style}};padding:var(--sp-1) var(--sp-3);border:1px solid var(--border);border-radius:var(--r-s)">{{.Label}}</span></label>{{end}}
       <button type="submit" class="btn btn-primary">Speichern</button>
     </form>
   </section>
@@ -121,6 +159,7 @@
       <span class="rule" style="margin:0">Die Bereiche und ihre Einträge gelten danach wieder so, wie das PDH sie mitbringt.</span>
     </form>
   </section>
+  {{template "screensaver_card" .SaverCard}}
   <section class="card">
     <h2>Farben</h2>
     <p class="rule">Farbe nur mit Bedeutung: Akzent für Auswahl und Hauptknopf, Statusfarben nur für Zustände. Flächen und Linien bleiben neutral.</p>

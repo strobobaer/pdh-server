@@ -323,7 +323,7 @@ func TestTerminalFnEnforcement(t *testing.T) {
 		return rec.Body.String()
 	}
 	b := neu()
-	for _, want := range []string{`href="/terminal/stoerung"`, `href="/terminal/ticket"`, `class="t-stop`} {
+	for _, want := range []string{`href="/terminal/assistent/stoerung"`, `href="/terminal/assistent/ticket"`, `class="t-stop`} {
 		if !strings.Contains(b, want) {
 			t.Fatalf("Grundzustand: %q fehlt", want)
 		}
@@ -351,7 +351,7 @@ func TestTerminalFnEnforcement(t *testing.T) {
 	}
 	// alles aus: keine Kachel
 	b = neu()
-	for _, bad := range []string{`href="/terminal/stoerung"`, `href="/terminal/ticket"`, `class="t-stop`, `href="/terminal/rusten"`, `href="/terminal/hmi"`, `href="/terminal/wartung"`} {
+	for _, bad := range []string{`href="/terminal/assistent/stoerung"`, `href="/terminal/assistent/ticket"`, `class="t-stop`, `href="/terminal/assistent/rusten"`, `href="/terminal/hmi"`, `href="/terminal/wartung"`} {
 		if strings.Contains(b, bad) {
 			t.Errorf("ausgeschaltete Funktion zeigt %q", bad)
 		}
@@ -359,7 +359,7 @@ func TestTerminalFnEnforcement(t *testing.T) {
 	// nur Ticket wieder an: Kachel Ticket da, Störung weiter weg
 	g.e.exec(`UPDATE terminal_settings SET fn_ticket = true WHERE user_id = $1::uuid`, g.termNormal)
 	b = neu()
-	if !strings.Contains(b, `href="/terminal/ticket"`) || strings.Contains(b, `href="/terminal/stoerung"`) {
+	if !strings.Contains(b, `href="/terminal/assistent/ticket"`) || strings.Contains(b, `href="/terminal/assistent/stoerung"`) {
 		t.Error("Einzelschalter wirkt nicht")
 	}
 	// Änderung in PDH setzt den Zeitpunkt und löst (über notify) das Ereignis aus
@@ -443,11 +443,11 @@ func TestTerminalFnScheme(t *testing.T) {
 	g := newGTEnv(t)
 	c := g.cookie(g.termNormal, g.devN)
 	g.e.exec(`INSERT INTO terminal_settings (user_id, theme_scheme) VALUES ($1::uuid, 'dark') ON CONFLICT (user_id) DO UPDATE SET theme_scheme = 'dark'`, g.termNormal)
-	if b := g.do("GET", "/terminal/neu", c, nil).Body.String(); !strings.Contains(b, `<html lang="de" data-theme="dark">`) {
+	if b := g.do("GET", "/terminal/neu", c, nil).Body.String(); !strings.Contains(b, `<html lang="de" data-pdh-terminal data-theme="dark">`) {
 		t.Error("nicht dunkel")
 	}
 	g.e.exec(`UPDATE terminal_settings SET theme_scheme = 'light' WHERE user_id = $1::uuid`, g.termNormal)
-	if b := g.do("GET", "/terminal/neu", c, nil).Body.String(); !strings.Contains(b, `<html lang="de" data-theme="light">`) {
+	if b := g.do("GET", "/terminal/neu", c, nil).Body.String(); !strings.Contains(b, `<html lang="de" data-pdh-terminal data-theme="light">`) {
 		t.Error("hell nicht gesetzt")
 	}
 	if _, scheme, _ := g.h.terminalFunctions(g.e.ctx, g.termNormal); scheme != "light" {

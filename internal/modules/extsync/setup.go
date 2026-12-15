@@ -287,8 +287,8 @@ func CheckCommentTable(t *TableInfo, comments *TableInfo, p *Profile, allowWrite
 	}
 	if ct := p.SavedCommentTable(); ct != nil {
 		switch {
-		case !allowWrite:
-			bad("", "Kommentare: Schreiben ist an der Verbindung nicht erlaubt")
+		case !allowWrite && !ct.ReadOnly:
+			bad("", "Kommentare: Schreiben ist an der Verbindung nicht erlaubt – den Schritt „Kommentare“ neu speichern, dann werden sie nur gelesen")
 		case len(p.KeyColumns) != 1:
 			bad("", "Kommentare: nur bei genau einer Schlüsselspalte möglich")
 		case comments == nil:

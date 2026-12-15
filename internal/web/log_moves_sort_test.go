@@ -3,8 +3,11 @@ package web
 import (
 	"context"
 	"net/http/httptest"
+	"pdh/pkg/testdb"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/listsort"
 	"pdh/internal/core/users"
@@ -15,14 +18,19 @@ func TestMovesSort(t *testing.T) {
 	anna, bert := e.user("Anna", "Alpha"), e.user("Bert", "Beta")
 	part := e.row("spare_parts", `INSERT INTO spare_parts (part_number, name, created_by) VALUES ($2, 'S-Teil', $1::uuid) RETURNING id::text`, anna.ID, "S"+e.sfx)
 	e.t.Cleanup(func() {
-		_, _ = e.pool.Exec(context.Background(), `DELETE FROM stock_movements WHERE part_id = $1::uuid`, part)
+		_ = testdb.PurgeStock(context.Background(), e.pool, testdb.Scope{Parts: []string{part}})
 	})
 	for i, m := range []struct {
 		ref, typ string
 		u        *users.User
 	}{{"r1", "in", anna}, {"r2", "out", bert}, {"r3", "correction", anna}} {
-		e.exec(`INSERT INTO stock_movements (part_id, type, qty, qty_before, qty_after, reference, created_by, created_at)
-			VALUES ($1::uuid, $2::stock_movement_type, 1, 0, 1, $3, $4::uuid, $5)`, part, m.typ, m.ref, m.u.ID, logSeedAt(i))
+		if err := testdb.Replica(context.Background(), e.pool, func(tx pgx.Tx) error { // rückdatiert
+			_, err := tx.Exec(context.Background(), `INSERT INTO stock_movements (part_id, type, qty, qty_before, qty_after, reference, created_by, created_at, reason)
+				VALUES ($1::uuid, $2::stock_movement_type, 1, 0, 1, $3, $4::uuid, $5, 'Testgrund')`, part, m.typ, m.ref, m.u.ID, logSeedAt(i))
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	// Art als Text: correction (r3) < in (r1) < out (r2)
 	cases := []struct{ mode, want string }{{"new", "r3|r2|r1"}, {"old", "r1|r2|r3"}, {"person", "r3|r1|r2"}, {"kind", "r3|r1|r2"}}

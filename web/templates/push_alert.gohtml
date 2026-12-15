@@ -38,7 +38,7 @@ a.btn{min-height:60px;font-size:18px;background:rgba(255,255,255,.14);color:var(
 </style>
 </head>
 <body class="{{if .Urgent}}urgent{{if not .Closed}} live{{end}}{{end}}">
-  <div class="kind"><i class="ti {{if eq .RefType "fault"}}ti-alert-triangle{{else}}ti-ticket{{end}}"></i> {{.Kind}}{{if .Urgent}} · Anlage steht{{end}}</div>
+  <div class="kind"><i class="ti {{if eq .RefType "fault"}}{{kindIcon "fault"}}{{else}}{{kindIcon "ticket"}}{{end}}"></i> {{.Kind}}{{if .Urgent}} · Anlage steht{{end}}</div>
   <h1>{{.Title}}</h1>
   {{if .Body}}<div class="body">{{.Body}}</div>{{end}}
   <div class="meta">Gemeldet {{.Created}}</div>

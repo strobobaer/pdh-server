@@ -81,7 +81,7 @@ func TestPlantWatchIntegration(t *testing.T) {
 
 	b := watchBoard{ID: board}
 	h.loadWatchContent(ctx, &b)
-	body := h.watchBody(ctx, &b, false, "de")
+	body := h.watchBody(ctx, &b, false, "de", constructionSight{})
 	cards := map[string]watchCard{}
 	for _, c := range body.Cards {
 		cards[c.ID] = c
@@ -100,7 +100,7 @@ func TestPlantWatchIntegration(t *testing.T) {
 
 	_, err = pool.Exec(ctx, `UPDATE infra_components SET nok = false WHERE infrastructure_id = $1::uuid`, kammer)
 	must(err)
-	only := h.watchBody(ctx, &b, true, "de")
+	only := h.watchBody(ctx, &b, true, "de", constructionSight{})
 	for _, c := range only.Cards {
 		if c.ID == kammer {
 			t.Error("„Nur Auffälliges“ zeigt die wieder grüne Kammer")

@@ -372,7 +372,7 @@ func (h *Handler) ChatBootstrap(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) chatUsers(ctx context.Context) ([]chatUser, error) {
 	rows, err := h.db.Query(ctx, `
-		SELECT id::text, first_name, last_name, COALESCE(department, ''), email, COALESCE(avatar_path, '')
+		SELECT id::text, first_name, last_name, COALESCE(department, ''), COALESCE(email, ''), COALESCE(avatar_path, '')
 		FROM users WHERE active OR id = $1::uuid ORDER BY first_name, last_name`, pdhSystemUserID)
 	if err != nil {
 		return nil, err
@@ -614,7 +614,7 @@ func (h *Handler) chatEnrich(ctx context.Context, viewer string, msgs []*chatMes
 			var mid string
 			if rows.Scan(&mid, &l.RefType, &l.RefID, &l.Title) == nil && byID[mid] != nil {
 				if def, ok := chatLinkTypeByRef(l.RefType); ok {
-					l.Label, l.Icon, l.URL = def.label, def.icon, "/"+def.path+"/"+l.RefID
+					l.Label, l.Icon, l.URL = def.label, def.Icon(), "/"+def.path+"/"+l.RefID
 					if l.RefType == "it_asset" && (viewer == "" || !h.canViewITRecAs(ctx, viewer, l.RefID)) {
 						l.Title, l.URL = "", "" // neutrale Karte „IT-Asset“, ohne Namen und Link
 					}

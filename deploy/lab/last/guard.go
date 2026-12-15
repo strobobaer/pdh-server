@@ -139,3 +139,19 @@ func checkBase(base string) (string, error) {
 	}
 	return strings.TrimRight(base, "/"), nil
 }
+
+// Seit Migration 277 sind Lagerbuchungen festgeschrieben: Sie lassen sich nicht mehr löschen. Gegen den
+// Testverbund (PDH_LAST_PRODUCTION gesetzt) bucht oder reserviert die Lastprüfung deshalb nie Material;
+// „-material“ ist dort ein Fehler. Aufräumen räumt Lagerbuchungen nur im Labor weg (ohne diese Variable).
+func materialAllowed(want bool) error {
+	if _, prod := productionIP(); prod && want {
+		return fmt.Errorf("-material ist mit PDH_LAST_PRODUCTION nicht erlaubt: Lagerbuchungen des Testverbunds lassen sich nicht mehr entfernen")
+	}
+	return nil
+}
+
+// purgeMaterialAllowed: Lagerbuchungen der Lastprüfung darf nur das Labor wegräumen (testdb.PurgeStock).
+func purgeMaterialAllowed() bool {
+	_, prod := productionIP()
+	return !prod
+}

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"net/http"
 	"strings"
 	"time"
@@ -13,7 +12,6 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
-	"pdh"
 	"pdh/internal/core/users"
 	"pdh/pkg/middleware"
 )
@@ -42,6 +40,18 @@ type terminalItem struct {
 	Status      string `json:"status"`
 	StatusLabel string `json:"statusLabel"`
 	Age         string `json:"age"`
+	Done        bool   `json:"done,omitempty"` // gerade gelöst: markiert, nicht gezählt (solved_screens.go)
+}
+
+// openItems: wie viele Einträge noch offen sind (ohne gerade Gelöstes).
+func openItems(items []terminalItem) int {
+	n := 0
+	for _, it := range items {
+		if !it.Done {
+			n++
+		}
+	}
+	return n
 }
 
 type terminalInfo struct {
@@ -74,6 +84,7 @@ type terminalPage struct {
 	Name           string
 	Path           string
 	Info           terminalInfo
+	Test           string       // Testansicht: Name des Terminals (Hinweisleiste), sonst leer
 	DeviceSession  bool         // Gerätesitzung (alle Modi): kleines Zahnrad zur lokalen Admin-Seite des Terminals
 	AdminURL       string       // Ziel des Zahnrads (terminalLocalAdminURL)
 	LocalPort      int          // lokaler Port des Geräts (0 = 8080): data-local-port am body, Ziel des Zahnrads = Port + 1
@@ -100,9 +111,11 @@ type terminalPage struct {
 	Zeit           terminalZeitPage  // Zeiterfassung (terminal_zeit.go)
 	ZeitTile       bool              // Neu: Kachel Zeiterfassung
 	MaterialTile   bool              // Neu: Kachel Material buchen (öffnet /inventory/book, 0.82.97)
+	BMTile         bool              // Neu: Kachel Betriebsmittel-Lager (öffnet /bm, 0.82.136)
 	Bar            leisteView        // Vorgangsleiste auf der Info-Seite (terminal_leiste.go)
 	Fn             terminalFnFlags   // Funktionen-Schalter des Terminal-Benutzers (terminal_functions.go): ausgeschaltet = Kachel und Seite entfallen
 	Scheme         string            // Farbschema: dark | light (Einstellung des Terminal-Benutzers)
+	Wiz            terminalWizPage   // Assistent (Modus assistent; terminal_wizard.go)
 }
 
 // terminalLocalAdminURL: lokale Admin-Seite des gekoppelten PDH-Terminals (Loopback am Terminal; gleich
@@ -113,11 +126,14 @@ const terminalLocalAdminURL = "http://127.0.0.1:8081/admin/"
 func (p terminalPage) LocalPortAttr() string { return localPortAttr(p.LocalPort) }
 
 // FaultsMore/TicketsMore: nicht angezeigte offene Einträge.
-func (p terminalPage) FaultsMore() int  { return max(0, p.Info.FaultsTotal-len(p.Info.Faults)) }
-func (p terminalPage) TicketsMore() int { return max(0, p.Info.TicketsTotal-len(p.Info.Tickets)) }
+func (p terminalPage) FaultsMore() int  { return max(0, p.Info.FaultsTotal-openItems(p.Info.Faults)) }
+func (p terminalPage) TicketsMore() int { return max(0, p.Info.TicketsTotal-openItems(p.Info.Tickets)) }
 
 func (h *Handler) terminalRoutes(r chi.Router) {
 	r.Post("/terminal/geraet", h.TerminalDeviceLogin) // Geräteanmeldung (terminal_devices.go), ohne Sitzung erreichbar
+	r.Get("/terminal/test/{id}", h.TerminalTestOpen)  // Direktlink zum Ausprobieren (terminal_test_view.go)
+	r.Post("/terminal/test/{id}", h.TerminalTestConfirm)
+	r.Post("/terminal/test/beenden", h.TerminalTestEnd)
 	r.Get("/terminal", h.TerminalSchoner)
 	r.Get("/terminal/info", h.TerminalInfoPage)
 	r.Get("/terminal/neu", h.TerminalNeuPage)
@@ -139,6 +155,8 @@ func (h *Handler) terminalRoutes(r chi.Router) {
 	r.Get("/terminal/vorgang/{kind}/{id}", h.TerminalVorgang)
 	r.Get("/terminal/sensors.json", h.TerminalSensorsJSON) // ESPPDH-Sensoren nach Kartenanmeldung (terminal_sensors.go)
 	r.Get("/terminal/terminal.js", h.TerminalScript)
+	r.Get("/terminal/terminal-wizard.js", h.TerminalWizardScript)
+	h.terminalWizardRoutes(r)                   // Assistent (terminal_wizard.go): je Funktion Seite und Leseroute
 	r.Post("/terminal/pdh", h.TerminalPDHStart) // PDH öffnen (terminal_pdh.go)
 	r.Get("/terminal/hmi", h.terminalFnRoute("hmi", h.TerminalHMIPage))
 	r.Get("/terminal/hmi/{infra}/{id}", h.terminalFnRoute("hmi", h.TerminalHMIView))
@@ -155,6 +173,7 @@ func (h *Handler) terminalRoutes(r chi.Router) {
 	r.Post("/terminal/zeit/buchen", h.terminalFnRoute("zeiterfassung", h.TerminalZeitBuchen))
 	r.Post("/terminal/zeit/arbeit/start", h.terminalFnRoute("zeiterfassung", h.TerminalZeitArbeitStart))
 	r.Post("/terminal/zeit/arbeit/stop", h.terminalFnRoute("zeiterfassung", h.TerminalZeitArbeitStop))
+	r.Post("/terminal/zeit/weiter", h.terminalFnRoute("zeiterfassung", h.TerminalZeitWeiter)) // Zeit 1 (7a): „Macht jemand weiter?“
 	middleware.SetTerminalSessionCheck(func(r *http.Request, sub, tsess, tdev string) bool { return h.pdhHandoffCheck(r, tsess, sub, tdev) })
 	middleware.SetTerminalTokenCheck(func(r *http.Request, claims map[string]interface{}) bool { return h.terminalTokenValid(r, claims) })
 	middleware.SetSessionRevokedCheck(func(r *http.Request, raw string) bool { return h.sessionTokenRevoked(r.Context(), raw) }) // session_revoke.go
@@ -256,7 +275,7 @@ func (h *Handler) terminalSubtree(ctx context.Context, id string) ([]string, err
 }
 
 // loadTerminalInfo: offene Störungen und Tickets im Teilbaum der Anlage
-// (je höchstens terminalListLimit neueste, dazu die Gesamtzahl).
+// (je höchstens terminalListLimit neueste, dazu die Gesamtzahl), dahinter die gerade gelösten.
 func (h *Handler) loadTerminalInfo(ctx context.Context, infraID string, canFaults, canTickets bool) (terminalInfo, error) {
 	info := terminalInfo{InfraID: infraID, Faults: []terminalItem{}, Tickets: []terminalItem{}, CanFaults: canFaults, CanTickets: canTickets}
 	_, ok, err := h.terminalRoot(ctx, infraID)
@@ -292,17 +311,12 @@ func (h *Handler) loadTerminalInfo(ctx context.Context, infraID string, canFault
 	}
 
 	now := time.Now()
-	load := func(table, cond string) ([]terminalItem, int, error) {
-		var total int
-		if err := h.db.QueryRow(ctx, `SELECT COUNT(*) FROM `+table+` WHERE infrastructure_id = ANY($1::uuid[]) AND archived_at IS NULL AND `+cond, ids).Scan(&total); err != nil {
-			return nil, 0, err
-		}
-		items := []terminalItem{}
+	list := func(table, cond, order string, done bool, items []terminalItem) ([]terminalItem, error) {
 		rs, err := h.db.Query(ctx, `SELECT id::text, title, status::text, infrastructure_id::text, created_at
 			FROM `+table+` WHERE infrastructure_id = ANY($1::uuid[]) AND archived_at IS NULL AND `+cond+`
-			ORDER BY created_at DESC LIMIT $2`, ids, terminalListLimit)
+			ORDER BY `+order+` LIMIT $2`, ids, terminalListLimit)
 		if err != nil {
-			return nil, 0, err
+			return nil, err
 		}
 		defer rs.Close()
 		for rs.Next() {
@@ -310,14 +324,26 @@ func (h *Handler) loadTerminalInfo(ctx context.Context, infraID string, canFault
 			var infra string
 			var at time.Time
 			if err := rs.Scan(&it.ID, &it.Title, &it.Status, &infra, &at); err != nil {
-				return nil, 0, err
+				return nil, err
 			}
-			it.StatusLabel = statusLabel(it.Status)
+			it.StatusLabel, it.Done = statusLabel(it.Status), done
 			it.Path = terminalRelPath(nodes, infra, infraID)
 			it.Age = terminalAge(now, at)
 			items = append(items, it)
 		}
-		return items, total, rs.Err()
+		return items, rs.Err()
+	}
+	load := func(table, cond string) ([]terminalItem, int, error) {
+		var total int
+		if err := h.db.QueryRow(ctx, `SELECT COUNT(*) FROM `+table+` WHERE infrastructure_id = ANY($1::uuid[]) AND archived_at IS NULL AND `+cond, ids).Scan(&total); err != nil {
+			return nil, 0, err
+		}
+		items, err := list(table, cond, "created_at DESC", false, []terminalItem{})
+		if err != nil {
+			return nil, 0, err
+		}
+		items, err = list(table, solvedRecentCond(""), "resolved_at DESC", true, items)
+		return items, total, err
 	}
 	if canFaults {
 		if info.Faults, info.FaultsTotal, err = load("faults", terminalFaultOpenCond); err != nil {
@@ -348,8 +374,12 @@ func (h *Handler) terminalGate(w http.ResponseWriter, r *http.Request, mode stri
 		p.LocalPort = h.terminalDeviceLocalPort(r)
 		p.AdminURL = terminalLocalAdminURLFor(p.LocalPort)
 	}
-	// Globales Terminal (nur Gerätesitzung): Folienschau statt Schoner, Info und Neu – ohne Anlage, Karten und Anmeldung.
-	if h.terminalDeviceSession(r) {
+	test := h.testView(r)
+	if test != nil {
+		p.Test = test.TermName
+	}
+	// Globales Terminal (nur am Terminalbildschirm): Folienschau statt Schoner, Info und Neu – ohne Anlage, Karten und Anmeldung.
+	if h.terminalScreen(r) {
 		g, err := h.terminalIsGlobal(r.Context(), uid)
 		if err != nil {
 			componentLog("terminal").Error().Err(err).Msg("globales terminal prüfen")
@@ -366,8 +396,8 @@ func (h *Handler) terminalGate(w http.ResponseWriter, r *http.Request, mode stri
 	// Gerätesitzung (nicht global): Einstellungsstrom auch auf Schoner und Seite „keine Anlage“, damit ein
 	// später als global gekennzeichnetes Terminal sofort zur Folienschau wechselt.
 	p.SettingsEvents = h.terminalDeviceSession(r)
-	// Folienschau als Bildschirmschoner (nur Gerätesitzung, nur die Schonerseite): derselbe Player wie beim globalen Terminal.
-	if mode == "schoner" && p.DeviceSession {
+	// Folienschau als Bildschirmschoner (nur am Terminalbildschirm, nur die Schonerseite): derselbe Player wie beim globalen Terminal.
+	if mode == "schoner" && (p.DeviceSession || test != nil) {
 		s, err := h.terminalSaverSlides(r.Context(), uid)
 		if err != nil {
 			componentLog("terminal").Error().Err(err).Msg("folienschau-schoner prüfen")
@@ -420,6 +450,7 @@ func (h *Handler) terminalGate(w http.ResponseWriter, r *http.Request, mode stri
 func (h *Handler) renderTerminal(w http.ResponseWriter, d terminalPage) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
+	h.loadDefaults(context.Background()) // Farbton für Erledigtes (done_tint.go), auch nach einem Neustart
 	t, err := h.tmpl.Clone()
 	if err == nil {
 		t = bindLang(t, "de")
@@ -453,7 +484,8 @@ func (h *Handler) TerminalSchoner(w http.ResponseWriter, r *http.Request) {
 	if p, ok := h.terminalGate(w, r, "schoner"); ok {
 		// Schoner = Ruhezustand: laufende Kartensitzung beenden (auch beim globalen Terminal: eine Sitzung aus der
 		// Zeit vor der Umstellung darf nicht weiterlaufen).
-		if uid := h.terminalUserID(r); uid != "" && h.db != nil {
+		// In der Testansicht nie (terminalOwnID kennt sie nicht): die Sitzung gehört dem Wandgerät.
+		if uid := h.terminalOwnID(r); uid != "" && h.db != nil {
 			if err := h.cardSessionEnd(r.Context(), uid); err != nil {
 				componentLog("terminal").Error().Err(err).Msg("kartensitzung beenden")
 			}
@@ -503,8 +535,8 @@ func (h *Handler) TerminalNeuPage(w http.ResponseWriter, r *http.Request) {
 				h.terminalDowntimeFill(r, &p, uid)
 			}
 			var person *users.User
-			if h.db != nil && h.terminalDeviceSession(r) {
-				person, _ = h.cardSessionPerson(r.Context(), uid)
+			if h.db != nil && h.terminalScreen(r) {
+				person, _ = h.screenPerson(r, uid)
 			}
 			if p.Fn.HMI {
 				h.terminalHMIFill(r, &p, uid, person)
@@ -520,6 +552,7 @@ func (h *Handler) TerminalNeuPage(w http.ResponseWriter, r *http.Request) {
 			p.VorgTile = p.Fn.Vorgaenge
 			p.ZeitTile = p.Fn.Zeiterfassung
 			p.MaterialTile = p.Fn.Material && h.hasPerm(r, "inventory.book")
+			p.BMTile = p.Fn.BM && (h.hasPerm(r, "bm.issue") || h.hasPerm(r, "bm.order"))
 		}
 		if d := r.URL.Query().Get("done"); d == "fault" || d == "ticket" {
 			p.Done = d
@@ -559,14 +592,7 @@ func (h *Handler) TerminalInfoJSON(w http.ResponseWriter, r *http.Request) {
 
 // TerminalScript: GET /terminal/terminal.js (eingebettet aus web/static)
 func (h *Handler) TerminalScript(w http.ResponseWriter, r *http.Request) {
-	b, err := fs.ReadFile(pdh.Static, "web/static/terminal.js")
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-cache")
-	_, _ = w.Write(b)
+	h.terminalStaticScript(w, r, "terminal.js")
 }
 
 // terminalDeviceSession: trägt die Sitzung ein Geräte-Token (Claim device, gekoppelter

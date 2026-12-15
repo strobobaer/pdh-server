@@ -35,13 +35,13 @@ func TestArchiveLockUI(t *testing.T) {
 	if strings.Contains(uiFile(t, "pdh-reservation.js")+uiFile(t, "pdh-material.js"), "data-archive-keep") {
 		t.Error("Zurückbuchen bleibt an archivierten Vorgängen bedienbar")
 	}
-	// Papierkorb (ohne Route) nicht an archivierten Tickets
+	// Kein Papierkorb am Ticket: Es gibt keine Lösch-Route (0.82.149)
 	b, err := os.ReadFile(filepath.Join("..", "..", "web", "templates", "ticket_detail.gohtml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(b), `{{if not $.RecArchived}}<button class="btn" type="button" title="Löschen"`) {
-		t.Error("Papierkorb erscheint auch an archivierten Tickets")
+	if strings.Contains(string(b), `hx-delete="/tickets/`) {
+		t.Error("Löschknopf ohne Route am Ticket")
 	}
 }
 
@@ -63,20 +63,24 @@ func TestDowntimeCatalogArchiveDays(t *testing.T) {
 		t.Errorf("fremdes Ziel: %q", loc)
 	}
 	tmpl := loadTestTemplates(t)
-	render := func(edit bool) string {
+	render := func(edit, archive bool) string {
 		var buf bytes.Buffer
 		if err := bindLang(tmpl, "de").ExecuteTemplate(&buf, "downtime-catalog", map[string]any{
-			"C": downtimeCatalogView{ArchiveDays: 21}, "Edit": edit, "Admin": false, "Back": downtimeCatalogBack}); err != nil {
+			"C": downtimeCatalogView{ArchiveDays: 21, Archive: archive}, "Edit": edit, "Admin": false, "Back": downtimeCatalogBack}); err != nil {
 			t.Fatal(err)
 		}
 		return buf.String()
 	}
-	if s := render(true); !strings.Contains(s, `action="/core/settings/downtime-web"`) || !strings.Contains(s, `name="archive_days"`) ||
+	if s := render(true, true); !strings.Contains(s, `action="/core/settings/downtime-web"`) || !strings.Contains(s, `name="archive_days"`) ||
 		!strings.Contains(s, `value="21"`) || !strings.Contains(s, `name="back" value="catalog"`) {
 		t.Errorf("Feld fehlt auf der Karte: %s", s)
 	}
-	if s := render(false); strings.Contains(s, `name="archive_days"`) {
+	if s := render(false, false); strings.Contains(s, `name="archive_days"`) {
 		t.Error("Feld ohne downtime.edit")
+	}
+	// downtime.edit nur in einer Abteilung: Gründe pflegen ja, firmenweite Archivfrist nein
+	if s := render(true, false); strings.Contains(s, `name="archive_days"`) || !strings.Contains(s, "Neuer Grund") {
+		t.Error("Archivfrist mit downtime.edit nur in einer Abteilung")
 	}
 }
 

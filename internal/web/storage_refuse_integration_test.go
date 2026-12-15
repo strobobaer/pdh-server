@@ -109,17 +109,17 @@ func TestStorageRefuseText(t *testing.T) {
 	e.exec(`UPDATE spare_part_stock SET qty = 0 WHERE storage_node_id = ANY($1::uuid[])`, []string{top, mine, secret})
 	s, _, err := e.h.inv.CreateStocktake(e.ctx, &inventory.CreateStocktakeInput{FromNodeID: secret, ToNodeID: secret}, e.by, stAllNodes)
 	e.must(err)
-	const open = "Am Lagerort „Lagerort einer anderen Abteilung“ läuft eine Inventur"
+	const open = "Am Lagerort „Lagerort einer anderen Abteilung“ läuft die Inventur"
 	refused("Inventur, löschen", del, url.Values{}, http.StatusConflict, open)
 	for _, a := range []string{"deactivate", "mark", "delete_now"} {
 		refused("Inventur, "+a, "/records/state/storage/"+top, url.Values{"action": {a}}, http.StatusOK, open)
 	}
-	e.must(e.h.inv.CancelStocktake(e.ctx, s.ID, e.by))
+	e.must(e.h.inv.CancelStocktake(e.ctx, s.ID, e.by, "nur zum Testen angelegt", func(inventory.StocktakeCancelInfo) error { return nil }))
 	// am eigenen Ort steht der Name
 	s, _, err = e.h.inv.CreateStocktake(e.ctx, &inventory.CreateStocktakeInput{FromNodeID: own, ToNodeID: own}, e.by, stAllNodes)
 	e.must(err)
 	refused("Inventur am eigenen Ort", del, url.Values{}, http.StatusConflict, "Am Lagerort „LR-Offen")
-	e.must(e.h.inv.CancelStocktake(e.ctx, s.ID, e.by))
+	e.must(e.h.inv.CancelStocktake(e.ctx, s.ID, e.by, "nur zum Testen angelegt", func(inventory.StocktakeCancelInfo) error { return nil }))
 	if w := send("/records/state/storage/"+mine, url.Values{"action": {"deactivate"}}, "HX-Request", "true"); w.Code != http.StatusOK || w.Header().Get("X-PDH-Error") != "" {
 		t.Errorf("deaktivieren: HTTP %d %q", w.Code, w.Header().Get("X-PDH-Error"))
 	}

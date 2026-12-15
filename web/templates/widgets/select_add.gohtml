@@ -1,0 +1,17 @@
+{{/*
+  „+“ neben einem Auswahlfeld aus einem Feldsatz (Anwender 08.12.2026). Verhalten in
+  pdh-select-add.js, Server fieldsets_options.go. Der Knopf erscheint nur mit dem Recht
+  fieldsets.options (CanAdd); das <select> trägt data-opt-field mit der Feld-ID, damit der neue
+  Wert in allen Feldern derselben Definition der Seite erscheint.
+
+  Einbinden (statt des nackten <select>):
+    {{template "select-add" (dict "ID" .ID "CanAdd" $d.CanAddOption "Name" (printf "f_%s" .ID) "Required" .Required "Value" .Value "Options" .Options)}}
+  Options: Liste mit .Value.
+*/}}
+{{define "select-add"}}<div class="sel-add">
+  <select name="{{.Name}}" class="form-input" data-opt-field="{{.ID}}" {{if .Required}}required{{end}}>
+    <option value="">{{t "– auswählen –"}}</option>
+    {{$v := .Value}}{{range .Options}}<option value="{{.Value}}" {{if eq .Value $v}}selected{{end}}>{{.Value}}</option>{{end}}
+  </select>
+  {{if .CanAdd}}<button type="button" class="btn btn-small sel-add-btn" data-add-url="/fieldsets/fields/{{.ID}}/options" data-add-field="{{.ID}}" data-add-perm="fieldsets.options" title="{{t "Neuen Eintrag anlegen"}}" aria-label="{{t "Neuen Eintrag anlegen"}}"><i class="ti ti-plus"></i></button>{{end}}
+</div>{{end}}

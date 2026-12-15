@@ -4,7 +4,7 @@
 {{/* Menüband: Start | Bänder des Bereichs | Ansicht | Einstellungen | Hilfe (ribbon.go).
      Bänder anderer Unterseiten sind Links; Start, das Band der offenen Seite, Ansicht,
      Einstellungen und Hilfe schalten im Browser um (pdh-frame.js). */}}
-{{define "frame-ribbon"}}{{if .Ribbon}}<section class="ribbon" aria-label="{{t "Menüband"}}">
+{{define "frame-ribbon"}}{{if .Ribbon}}<section class="ribbon{{if .RibbonText}} ribbon-text{{end}}" aria-label="{{t "Menüband"}}">
   <div class="ribbon-head"><div class="ribbon-tabs" role="tablist" aria-label="{{t "Menüband"}}">{{range $i, $tab := .Ribbon}}{{if eq $tab.Key "ansicht"}}<span class="ribbon-sep" aria-hidden="true"></span>{{end}}{{if and $tab.Band (not $tab.Page)}}<a role="tab" class="ribbon-tab ribbon-band" data-ribbon-band href="{{$tab.Href}}" aria-selected="false"{{if $tab.External}} target="_blank" rel="noopener"{{end}}>{{$tab.Label}}</a>{{else}}<button type="button" role="tab" class="ribbon-tab{{if eq $tab.Key "start"}} ribbon-start{{end}}{{if $tab.Page}} ribbon-band ribbon-page{{end}}" data-ribbon-tab="{{$tab.Key}}" aria-selected="{{if $tab.Selected}}true{{else}}false{{end}}">{{$tab.Label}}</button>{{end}}{{if eq $tab.Key "start"}}<span class="ribbon-sep" aria-hidden="true"></span>{{end}}{{end}}<button type="button" class="ribbon-more" data-ribbon-more aria-expanded="false" title="{{t "Weitere Funktionen"}}" aria-label="{{t "Weitere Funktionen"}}"><i class="ti ti-dots"></i></button></div>{{/* Suchfeld (0.82.98, Entwurf 6.3): neben, nicht in der Reiterliste (role="tablist"
      darf nur Reiter enthalten); Treffer von /api/palette in #rs-list (pdh-frame.js) */}}<div class="ribbon-search" role="search"><button type="button" class="rs-toggle" data-frame-search-toggle aria-expanded="false" title="{{t "Suchen (Strg+K)"}}" aria-label="{{t "Suchen"}}"><i class="ti ti-search" aria-hidden="true"></i></button><input type="search" data-frame-search role="combobox" aria-expanded="false" aria-controls="rs-list" aria-autocomplete="list" autocomplete="off" placeholder="{{t "Suchen (Strg+K)"}}" aria-label="{{t "Suchen"}}"></div></div>
   {{range .Ribbon}}{{if .Panel}}<div class="ribbon-panel" role="tabpanel" data-ribbon-panel="{{.Key}}"{{if .Page}} data-ribbon-page{{end}}{{if not .Selected}} hidden{{end}}>{{range .Groups}}{{template "frame-ribbon-group" .}}{{end}}</div>{{end}}{{end}}
@@ -24,16 +24,68 @@
   <div id="user-menu" class="win11-menu ft-user-menu" style="display:none"><a href="#" class="menu-item" data-app-install hidden><i class="ti ti-download"></i>{{t "Als App installieren"}}</a>{{template "ui-usermenu-items" .}}<div class="ft-lang">{{template "lang-switch"}}</div></div>
 </div>{{end}}
 
-{{/* Zeit manuell erfassen (Vorlage Aktion, Entwurf 11.9): dieselben Felder wie das Formular
-     auf /time; pdh-frame.js schickt es an /time/manual-web. Nicht am Terminal. */}}
-{{define "frame-time-manual"}}{{if not .IsSystemUser}}<dialog class="frame-dialog ft-time" id="frame-time-manual" aria-label="{{t "Zeit manuell erfassen"}}" data-edit-keep>
-  <form method="dialog" class="ft-time-form" data-time-manual>
-    <h2>{{t "Zeit manuell erfassen"}}</h2>
-    <label>{{t "Von"}}<input type="datetime-local" name="started_at" required></label>
-    <label>{{t "Bis"}}<input type="datetime-local" name="ended_at" required></label>
-    <input type="hidden" name="target_kind" value="other">
-    <label>{{t "Woran gearbeitet?"}}<input type="text" name="description" maxlength="200" required placeholder="{{t "z. B. Schichtübergabe"}}"></label>
-    <div class="frame-dialog-bar"><button type="button" class="btn" data-time-close>{{t "Abbrechen"}}</button><button type="submit" class="btn btn-primary">{{t "Buchen"}}</button></div>
+{{/* Zeit manuell erfassen (Vorlage Aktion, Entwurf 11.9; 0.82.142 Entwurf 2026-12-09-zeit-manuell):
+     Tag mit eigenen Einträgen und freien Zeiten (GET /time/day), große Uhrzeitfelder, Grobauswahl
+     Vorgang/Anlage/Fuhrpark/IT/Sonstiges. pdh-time-manual.js füllt die versteckten Felder und schickt
+     sie an /time/manual-web; das Fenster bleibt danach offen. Nicht am Terminal. */}}
+{{define "frame-time-manual"}}{{if not .IsSystemUser}}<dialog class="frame-dialog ft-time" id="frame-time-manual" aria-labelledby="ftm-h" data-edit-keep>
+  <form method="dialog" class="ft-time-form" data-time-manual novalidate>
+    <div class="ft-head"><h2 id="ftm-h">{{t "Zeit manuell erfassen"}}</h2><button type="button" class="ft-x" data-time-close aria-label="{{t "Schließen"}}" title="{{t "Schließen"}}"><i class="ti ti-x" aria-hidden="true"></i></button></div>
+    <section class="ft-sec ft-sugg" data-ftm-sugg hidden aria-labelledby="ftm-l-sugg">
+      <div class="ft-lbl" id="ftm-l-sugg">{{t "Zu bestätigen"}}</div>
+      <div class="ft-hint">{{t "Kollegen haben dich im Fertigstellen-Assistenten eingetragen. Erst nach dem Bestätigen zählt die Zeit."}}</div>
+      <div class="ft-rows" data-ftm-sugg-list></div>
+    </section>
+    <section class="ft-sec" aria-labelledby="ftm-l-day">
+      <div class="ft-lbl" id="ftm-l-day">{{t "Tag"}}</div>
+      <div class="ft-days" data-ftm-days></div>
+    </section>
+    <section class="ft-sec" aria-labelledby="ftm-l-ent">
+      <div class="ft-lbl" id="ftm-l-ent">{{t "Deine Einträge an diesem Tag"}}</div>
+      <div class="ft-track" data-ftm-track></div>
+      <div class="ft-axis" data-ftm-axis aria-hidden="true"></div>
+      <div class="ft-rows" data-ftm-rows><div class="ft-empty">{{t "Lädt …"}}</div></div>
+      <div class="ft-chips" data-ftm-free></div>
+      <div class="ft-pick" data-ftm-pick-box hidden></div>
+    </section>
+    <section class="ft-sec" aria-labelledby="ftm-l-time">
+      <div class="ft-lbl" id="ftm-l-time">{{t "Zeit"}}</div>
+      <div class="ft-times">
+        <div class="ft-tf"><label for="ftm-from">{{t "Von"}}</label><div><button type="button" class="ft-st" data-ftm-step="from:-15" aria-label="{{t "Von 15 Minuten früher"}}"><i class="ti ti-minus" aria-hidden="true"></i></button><input class="ft-tb" id="ftm-from" inputmode="numeric" autocomplete="off" maxlength="5" aria-describedby="ftm-hint"><button type="button" class="ft-st" data-ftm-step="from:15" aria-label="{{t "Von 15 Minuten später"}}"><i class="ti ti-plus" aria-hidden="true"></i></button></div></div>
+        <i class="ti ti-arrow-right ft-arrow" aria-hidden="true"></i>
+        <div class="ft-tf"><label for="ftm-to">{{t "Bis"}}</label><div><button type="button" class="ft-st" data-ftm-step="to:-15" aria-label="{{t "Bis 15 Minuten früher"}}"><i class="ti ti-minus" aria-hidden="true"></i></button><input class="ft-tb" id="ftm-to" inputmode="numeric" autocomplete="off" maxlength="5" aria-describedby="ftm-hint"><button type="button" class="ft-st" data-ftm-step="to:15" aria-label="{{t "Bis 15 Minuten später"}}"><i class="ti ti-plus" aria-hidden="true"></i></button></div></div>
+        <div class="ft-dur" data-ftm-dur aria-live="polite"></div>
+      </div>
+      <div class="ft-hint" id="ftm-hint">{{t "Tippen geht auch: „730“ wird 07:30, „1615“ wird 16:15."}}</div>
+      <div class="ft-chips"><span class="ft-hint">{{t "Schnell"}}</span><button type="button" class="ft-chip" data-ftm-quick="15">15 min</button><button type="button" class="ft-chip" data-ftm-quick="30">30 min</button><button type="button" class="ft-chip" data-ftm-quick="60">1 h</button><button type="button" class="ft-chip" data-ftm-quick="120">2 h</button><button type="button" class="ft-chip" data-ftm-quick="now">{{t "bis jetzt"}}</button></div>
+      <div class="ft-warn" data-ftm-warn role="alert" hidden></div>
+    </section>
+    <input type="hidden" name="started_at"><input type="hidden" name="ended_at"><input type="hidden" name="target_kind"><input type="hidden" name="ref_type"><input type="hidden" name="ref_id"><input type="hidden" name="it_asset_id"><input type="hidden" name="infrastructure_id"><input type="hidden" name="ref_title">
+    <section class="ft-sec" aria-labelledby="ftm-l-what">
+      <div class="ft-lbl" id="ftm-l-what">{{t "Woran gearbeitet?"}}</div>
+      <div class="ft-seg" role="radiogroup" aria-labelledby="ftm-l-what">
+        <button type="button" role="radio" aria-checked="true" data-ftm-kind="ref"><i class="ti ti-stack-2" aria-hidden="true"></i><span>{{t "Vorgang"}}</span></button>
+        <button type="button" role="radio" aria-checked="false" data-ftm-kind="plant"><i class="ti ti-building-factory-2" aria-hidden="true"></i><span>{{t "Anlage"}}</span></button>
+        <button type="button" role="radio" aria-checked="false" data-ftm-kind="fleet"><i class="ti ti-forklift" aria-hidden="true"></i><span>{{t "Fuhrpark"}}</span></button>
+        <button type="button" role="radio" aria-checked="false" data-ftm-kind="it"><i class="ti ti-device-desktop" aria-hidden="true"></i><span>{{t "IT"}}</span></button>
+        <button type="button" role="radio" aria-checked="false" data-ftm-kind="other"><i class="ti ti-dots" aria-hidden="true"></i><span>{{t "Sonstiges"}}</span></button>
+      </div>
+      <div class="ft-pane" data-ftm-pane="ref">
+        <div class="ft-search"><i class="ti ti-search" aria-hidden="true"></i><input type="search" class="ft-q" data-ftm-q="ref" autocomplete="off" placeholder="{{t "Vorgang suchen (Nummer, Titel)"}}" aria-label="{{t "Vorgang suchen (Nummer, Titel)"}}"></div>
+        <div class="ft-list" data-ftm-list="ref"></div>
+      </div>
+      <div class="ft-pane" data-ftm-pane="plant" hidden>{{template "infra-tree-picker" (dict "TargetID" "ftm-plant-id" "SelectedLabelID" "ftm-plant-label" "Label" (t "Anlage") "Name" "ftm_plant" "Required" true "PathLabel" true "Lazy" true "EmptyLabel" (t "Keine Anlage gewählt"))}}</div>
+      <div class="ft-pane" data-ftm-pane="fleet" hidden>{{template "infra-tree-picker" (dict "TargetID" "ftm-fleet-id" "SelectedLabelID" "ftm-fleet-label" "Label" (t "Fuhrpark") "Name" "ftm_fleet" "Required" true "PathLabel" true "Lazy" true "Types" (infraGroupTypes "fleet") "EmptyLabel" (t "Kein Fahrzeug gewählt") "EmptyTree" (t "Kein Fahrzeug oder Anhänger angelegt."))}}</div>
+      <div class="ft-pane" data-ftm-pane="it" hidden>
+        <div class="ft-search"><i class="ti ti-search" aria-hidden="true"></i><input type="search" class="ft-q" data-ftm-q="it" autocomplete="off" placeholder="{{t "IT-Gerät suchen"}}" aria-label="{{t "IT-Gerät suchen"}}"></div>
+        <div class="ft-list" data-ftm-list="it"></div>
+      </div>
+      <label class="ft-note-l" for="ftm-note" data-ftm-note-label>{{t "Notiz (optional)"}}</label>
+      <input class="form-input ft-note" id="ftm-note" name="description" maxlength="200" autocomplete="off" placeholder="{{t "z. B. Ölwechsel, Schichtübergabe"}}">
+      <div data-ftm-act hidden><label class="ft-note-l ft-act-l" for="ftm-activity">{{t "Tätigkeit (optional)"}}</label><select class="form-input ft-note" id="ftm-activity"></select></div>
+    </section>
+    <div class="ft-msg" data-ftm-msg aria-live="polite"></div>
+    <div class="frame-dialog-bar"><button type="button" class="btn" data-ftm-undo hidden><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{t "Rückgängig"}}</button><button type="button" class="btn" data-time-close>{{t "Abbrechen"}}</button><button type="submit" class="btn btn-primary" data-ftm-book>{{t "Buchen"}}</button></div>
   </form>
 </dialog>{{end}}{{end}}
 
@@ -42,6 +94,6 @@
      Tastatur erreichbar, der Grund steht im Tooltip; Klicks sperrt pdh-frame.js. .On markiert
      den gewählten Eintrag (Link aria-current, Knopf aria-pressed). */}}
 {{/* Eine Gruppe des Menübands – auch für den Austausch aus der Kurzansicht (work_brief.go, 0.82.99). */}}
-{{define "frame-ribbon-group"}}<div class="ribbon-group" role="group" aria-label="{{.Label}}"><div class="ribbon-items">{{range .Items}}{{template "frame-ribbon-item" .}}{{end}}</div><span class="ribbon-glabel">{{.Label}}</span></div>{{end}}
+{{define "frame-ribbon-group"}}<div class="ribbon-group" role="group" aria-label="{{.Label}}"{{if .Std}} data-std-group{{with .StdKind}} data-std-kind="{{.}}"{{end}}{{with .StdSel}} data-std-sel="{{.}}"{{end}}{{with .StdName}} data-std-name="{{.}}"{{end}}{{with .StdInto}} data-std-into="{{.}}"{{end}}{{with .StdCan}} data-std-can="{{.}}"{{end}}{{end}}><div class="ribbon-items">{{range .Items}}{{template "frame-ribbon-item" .}}{{end}}</div><span class="ribbon-glabel">{{.Label}}</span></div>{{end}}
 
-{{define "frame-ribbon-item"}}{{$tip := or .Tip .Label}}{{if .Why}}<button type="button" class="ribbon-item off{{if .Primary}} pri{{end}}{{if .On}} on{{end}}" aria-disabled="true"{{with .When}} data-when="{{.}}"{{end}} title="{{.Why}}" aria-label="{{.Label}} – {{.Why}}"><i class="ti {{.Icon}}"></i><span>{{.Label}}</span></button>{{else if .Menu}}<div class="ribbon-dd"{{with .When}} data-when="{{.}}"{{end}}{{if eq .Key "opened"}} data-opened{{end}}><button type="button" class="ribbon-item ribbon-ddbtn{{if .Primary}} pri{{end}}{{if .On}} on{{end}}" data-ribbon-menu aria-haspopup="menu" aria-expanded="false" title="{{$tip}}" aria-label="{{.Label}}"><i class="ti {{.Icon}}"></i><span>{{.Label}}</span></button><div class="ribbon-menu" role="menu" hidden>{{range .Menu}}{{template "frame-ribbon-item" .}}{{end}}</div></div>{{else if .Post}}<form class="ribbon-form" method="POST" action="{{.Post}}"{{with .When}} data-when="{{.}}"{{end}}><button type="submit" class="ribbon-item{{if .Primary}} pri{{end}}{{if .On}} on{{end}}"{{if .On}} aria-pressed="true"{{end}} title="{{$tip}}" aria-label="{{.Label}}"><i class="ti {{.Icon}}"></i><span>{{.Label}}</span></button></form>{{else if .Href}}<a class="ribbon-item{{if .Primary}} pri{{end}}{{if .On}} on{{end}}" href="{{.Href}}"{{if .On}} aria-current="page"{{end}}{{with .When}} data-when="{{.}}"{{end}}{{if .Blank}} target="_blank" rel="noopener"{{end}} title="{{$tip}}" aria-label="{{.Label}}"><i class="ti {{.Icon}}"></i><span>{{.Label}}</span>{{if .Count}}<b class="ribbon-count">{{.Count}}</b>{{end}}</a>{{else}}<button type="button" class="ribbon-item{{if .Primary}} pri{{end}}{{if .On}} on{{end}}" data-ribbon-action="{{.Action}}"{{if .Arg}} data-ribbon-arg="{{.Arg}}"{{end}}{{with .Confirm}} data-ribbon-confirm="{{.}}"{{end}}{{with .Since}} data-since="{{.}}"{{end}}{{with .When}} data-when="{{.}}"{{end}}{{if .Disabled}} disabled{{end}}{{if .On}} aria-pressed="true"{{end}} title="{{$tip}}" aria-label="{{.Label}}"><i class="ti {{.Icon}}"></i><span>{{.Label}}</span>{{if .Count}}<b class="ribbon-count">{{.Count}}</b>{{end}}</button>{{end}}{{end}}
+{{define "frame-ribbon-item"}}{{$tip := or .Tip .Label}}{{if .Why}}<button type="button" class="ribbon-item off{{if .Primary}} pri{{end}}{{if .On}} on{{end}}" aria-disabled="true"{{with .Std}} data-std="{{.}}" data-std-off{{end}}{{with .When}} data-when="{{.}}"{{end}} title="{{.Why}}" aria-label="{{.Label}} – {{.Why}}"><i class="ti {{.Icon}}"></i><span>{{.Label}}</span></button>{{else if .Menu}}<div class="ribbon-dd"{{with .Std}} data-std="{{.}}"{{end}}{{with .When}} data-when="{{.}}"{{end}}{{if eq .Key "opened"}} data-opened{{end}}><button type="button" class="ribbon-item ribbon-ddbtn{{if .Primary}} pri{{end}}{{if .On}} on{{end}}" data-ribbon-menu aria-haspopup="menu" aria-expanded="false" title="{{$tip}}" aria-label="{{.Label}}"><i class="ti {{.Icon}}"></i><span>{{.Label}}</span></button><div class="ribbon-menu" role="menu" hidden>{{range .Menu}}{{template "frame-ribbon-item" .}}{{end}}</div></div>{{else if .Post}}<form class="ribbon-form" method="POST" action="{{.Post}}"{{with .Confirm}} data-ribbon-confirm="{{.}}"{{end}}{{with .When}} data-when="{{.}}"{{end}}><button type="submit" class="ribbon-item{{if .Primary}} pri{{end}}{{if .On}} on{{end}}"{{if .On}} aria-pressed="true"{{end}} title="{{$tip}}" aria-label="{{.Label}}"><i class="ti {{.Icon}}"></i><span>{{.Label}}</span></button></form>{{else if .Href}}<a class="ribbon-item{{if .Primary}} pri{{end}}{{if .On}} on{{end}}" href="{{.Href}}"{{if .On}} aria-current="page"{{end}}{{with .Std}} data-std="{{.}}"{{end}}{{with .Idle}} data-why-idle="{{.}}"{{end}}{{with .When}} data-when="{{.}}"{{end}}{{if .Blank}} target="_blank" rel="noopener"{{end}} title="{{$tip}}" aria-label="{{.Label}}"><i class="ti {{.Icon}}"></i><span>{{.Label}}</span>{{if .Count}}<b class="ribbon-count">{{.Count}}</b>{{end}}</a>{{else}}<button type="button" class="ribbon-item{{if .Primary}} pri{{end}}{{if .On}} on{{end}}" data-ribbon-action="{{.Action}}"{{if .Arg}} data-ribbon-arg="{{.Arg}}"{{end}}{{with .Std}} data-std="{{.}}"{{end}}{{with .Clip}} data-std-clip="{{.}}"{{end}}{{with .Idle}} data-why-idle="{{.}}"{{end}}{{with .NoRight}} data-why-right="{{.}}"{{end}}{{with .Confirm}} data-ribbon-confirm="{{.}}"{{end}}{{with .Since}} data-since="{{.}}"{{end}}{{with .When}} data-when="{{.}}"{{end}}{{if .Disabled}} disabled{{end}}{{if .On}} aria-pressed="true"{{end}} title="{{$tip}}" aria-label="{{.Label}}"><i class="ti {{.Icon}}"></i><span>{{.Label}}</span>{{if .Count}}<b class="ribbon-count">{{.Count}}</b>{{end}}</button>{{end}}{{end}}

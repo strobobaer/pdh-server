@@ -83,7 +83,8 @@ func (h *Handler) loadRecordState(ctx context.Context, module, id string) (recor
 	return s, nil
 }
 
-func (h *Handler) recordLocked(ctx context.Context, module, id string) bool {
+// recordMasterLocked: ist der Stammdatensatz gesperrt (locked_at)?
+func (h *Handler) recordMasterLocked(ctx context.Context, module, id string) bool {
 	mi, ok := recordModules[module]
 	if !ok || !masterModules[module] {
 		return false
@@ -220,7 +221,7 @@ func (h *Handler) RecordStateWeb(w http.ResponseWriter, r *http.Request) {
 		msg = "Datensatz deaktiviert – er erscheint nicht mehr in Listen und Auswahlen."
 		h.addHistory(ctx, ref, id, "state", "active", "aktiv", "inaktiv", "Deaktiviert"+reasonSuffix(reason), u.ID)
 	case "activate":
-		if h.recordLocked(ctx, m.Key, id) {
+		if h.recordMasterLocked(ctx, m.Key, id) {
 			err = errors.New("gesperrte Datensätze bitte zuerst entsperren")
 			break
 		}
@@ -534,7 +535,7 @@ func (h *Handler) masterStateRows(ctx context.Context, cond string) []cleanupRow
 			continue
 		}
 		for rows.Next() {
-			c := cleanupRow{Module: module, ModuleLabel: mi.Label, Icon: mi.Icon}
+			c := cleanupRow{Module: module, ModuleLabel: mi.Label, Icon: recordModuleIcon(module)}
 			if rows.Scan(&c.RecordID, &c.Title, &c.Reason, &c.By, &c.At) == nil {
 				c.URL = mi.Path + c.RecordID
 				out = append(out, c)
@@ -596,7 +597,7 @@ func (h *Handler) deletionRows(ctx context.Context, where, order string, limit i
 		var c cleanupRow
 		if rows.Scan(&c.ID, &c.Module, &c.RecordID, &c.Title, &c.Reason, &c.By, &c.At, &c.Status, &c.Note) == nil {
 			mi := recordModules[c.Module]
-			c.ModuleLabel, c.Icon, c.URL = mi.Label, mi.Icon, mi.Path+c.RecordID
+			c.ModuleLabel, c.Icon, c.URL = mi.Label, recordModuleIcon(c.Module), mi.Path+c.RecordID
 			out = append(out, c)
 		}
 	}

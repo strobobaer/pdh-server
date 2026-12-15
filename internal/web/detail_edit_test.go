@@ -24,7 +24,7 @@ func TestDetailEditTabs(t *testing.T) {
 		Users:    users, RunningTime: run, TimeEntries: entries,
 		StatusOptions: []StatusOption{{"open", "Offen"}, {"resolved", "Gelöst"}},
 	})
-	for _, w := range []string{`data-save="/records/ticket/t1/people"`, "4711 – Fertigung", "42 min", "Zeit stoppen", `id="material-dialog"`, `data-material="ticket:t1" data-remove`, "pdhRecSave(this)"} {
+	for _, w := range []string{`data-save="/records/ticket/t1/people"`, "4711 – Fertigung", `hx-get="/time/ziel/ticket/t1"`, "Zeit stoppen", `id="material-dialog"`, `data-material="ticket:t1" data-remove`, "pdhRecSave(this)"} {
 		if !strings.Contains(out, w) {
 			t.Errorf("ticket: %q fehlt", w)
 		}
@@ -38,7 +38,7 @@ func TestDetailEditTabs(t *testing.T) {
 		Fault:    FaultDetailView{ID: "f1", Title: "F", Status: "detected", TicketPending: true, CostCenterNumber: "1", DueDate: "x"},
 		Users:    users, TimeEntries: entries,
 	})
-	for _, w := range []string{`data-save="/faults/f1/infrastructure-web"`, "w11-infobar warning", "Zeit erfassen", `data-material="fault:f1" data-remove`, `data-mod="fault"`} {
+	for _, w := range []string{`data-save="/faults/f1/infrastructure-web"`, "w11-infobar warning", `hx-get="/time/ziel/fault/f1"`, "Zeit erfassen", `data-material="fault:f1" data-remove`, `data-mod="fault"`} {
 		if !strings.Contains(out, w) {
 			t.Errorf("fault: %q fehlt", w)
 		}
@@ -49,7 +49,7 @@ func TestDetailEditTabs(t *testing.T) {
 		Task:     TaskView{ID: "k1", Title: "K", CanResolve: true, AssignedIDSet: map[string]bool{"u1": true}, ProjectID: "p1", ProjectName: "P"},
 		Users:    users, RunningTime: run, TimeEntries: entries,
 	})
-	for _, w := range []string{`data-clear="infrastructure_id:clear_infrastructure"`, `name="assigned_to_ids"`, `href="/projects/p1"`, `data-material="task:k1" data-remove`, `name="color"`, "stopTaskTime("} {
+	for _, w := range []string{`data-clear="infrastructure_id:clear_infrastructure"`, `name="assigned_to_ids"`, `href="/projects/p1"`, `data-material="task:k1" data-remove`, `name="color"`, `hx-get="/time/ziel/task/k1"`, "stopTaskTime("} {
 		if !strings.Contains(out, w) {
 			t.Errorf("task: %q fehlt", w)
 		}

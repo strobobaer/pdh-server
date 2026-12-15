@@ -28,6 +28,15 @@ func Refused(err error) error {
 	return &Refusal{Msg: pe.Message, err: err}
 }
 
+// ArchivedInstead: ein Löschen ging nicht, weil der Vorgang Lagerbuchungen hat (sie sind
+// festgeschrieben, Inventur Paket A F5) – er wurde stattdessen verworfen und archiviert. Das ist
+// kein Fehler: Aufrufer melden den Text als Erfolg (errors.As).
+type ArchivedInstead struct{ Noun string }
+
+func (e *ArchivedInstead) Error() string {
+	return e.Noun + " hat Lagerbuchungen – wurde verworfen und archiviert statt gelöscht."
+}
+
 // IsRefusal: kommt der Fehler aus einem Auslöser, der abgelehnt hat (fachlich, kein technischer Fehler)?
 func IsRefusal(err error) bool {
 	var rf *Refusal

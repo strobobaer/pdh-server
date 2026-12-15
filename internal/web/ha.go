@@ -63,19 +63,19 @@ type haStatus struct {
 
 // haAccess: Zugangsweg aus dem Status von pdh-ha (hier nur, was der Abgleich braucht).
 type haAccess struct {
-	VIP      string       `json:"vip"` // mit Präfixlänge, z. B. 10.77.1.50/24
-	VIPOn    bool         `json:"vip_on"`
+	VIP   string `json:"vip"` // mit Präfixlänge, z. B. 10.77.1.50/24
+	VIPOn bool   `json:"vip_on"`
 	// IPv6-Zusatz der mitwandernden Adresse: eingestelltes Ende, aktuelle
 	// Adresse beim Halter ("" = keine) und Hinweistext ("" = keiner).
-	VIP6Suffix string `json:"vip6_suffix"`
-	VIP6       string `json:"vip6"`
-	VIP6Note   string `json:"vip6_note"`
-	HooksOn bool         `json:"hooks_on"`
-	Iface    string       `json:"iface"` // eigene Netzwerkkarte
-	IfaceErr string       `json:"iface_err"`
-	Holder   string       `json:"holder"` // Server, der die Adresse hält ("" = keiner)
-	Tested   *haVIPTested `json:"tested"`
-	Hooks    struct {
+	VIP6Suffix string       `json:"vip6_suffix"`
+	VIP6       string       `json:"vip6"`
+	VIP6Note   string       `json:"vip6_note"`
+	HooksOn    bool         `json:"hooks_on"`
+	Iface      string       `json:"iface"` // eigene Netzwerkkarte
+	IfaceErr   string       `json:"iface_err"`
+	Holder     string       `json:"holder"` // Server, der die Adresse hält ("" = keiner)
+	Tested     *haVIPTested `json:"tested"`
+	Hooks      struct {
 		Names []string    `json:"names"`
 		Sum   string      `json:"sum"`
 		Same  bool        `json:"same"`
@@ -161,6 +161,7 @@ type haInstall struct {
 }
 
 type haView struct {
+	NewFrame     bool   // neuer Rahmen: Formulare als Einstellformulare markieren (pdh-settings.js)
 	Installed    bool   // Socket vorhanden
 	Err          string // nicht erreichbar bzw. Fehler des Dienstes
 	Status       haStatus

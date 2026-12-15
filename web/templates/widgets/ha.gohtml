@@ -7,7 +7,7 @@
 {{if .Next.IsZero}}{{else}}<p class="vp-hint"><i class="ti ti-clock-play"></i> {{t "Nächster möglicher Beginn"}}: <b>{{.Next.Local.Format "02.01.2006 15:04"}}</b></p>{{end}}
 {{if .Last}}<p class="vp-hint"><i class="ti ti-history"></i> {{t "Letztes Ergebnis"}}: {{.Last}}</p>{{end}}
 {{if .Can}}
-<form method="post" action="{{.Action}}" class="vp-form" style="margin-top:10px">
+<form method="post" action="{{.Action}}" class="vp-form" style="margin-top:10px"{{if .NewFrame}} data-settings-form="Wartungsfenster"{{end}}>
   <div><label class="form-label">{{t "Wartungsfenster"}}</label><select class="form-input" name="mode">
     <option value="off"{{if eq $w.Mode "off"}} selected{{end}}>{{t "aus"}}</option>
     <option value="daily"{{if eq $w.Mode "daily"}} selected{{end}}>{{t "täglich"}}</option>
@@ -34,7 +34,7 @@
   {{end}}
   <div><label class="form-label">{{t "Countdown vor der Sperre (min)"}}</label><input class="form-input" type="number" name="countdown_min" min="1" max="15" value="{{$w.CountdownMin}}"></div>
   <div><label class="form-label">{{t "Höchstdauer der Sperre (min)"}}</label><input class="form-input" type="number" name="lock_max_min" min="10" max="120" value="{{$w.LockMaxMin}}"></div>
-  <div><button class="btn" type="submit"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button></div>
+  {{if not .NewFrame}}<div><button class="btn" type="submit"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button></div>{{end}}
 </form>
 <p class="vp-hint">{{t "Mit Ausfallschutz-Sicherung beginnt das Fenster nach der Grundsicherung des Tages, sonst zur eingestellten Uhrzeit. Ist „spätestens bis“ überschritten, fällt das Fenster aus und das PDH meldet es."}}</p>
 {{else}}
@@ -154,7 +154,7 @@
 
   <div class="card-title" style="margin-top:14px"><span><i class="ti ti-clock"></i> Zeiten</span></div>
   {{if .CanEditSettings}}{{$f := .Form}}
-  <form method="post" action="/admin/server-config/ha/settings" class="vp-form">
+  <form method="post" action="/admin/server-config/ha/settings" class="vp-form"{{if .NewFrame}} data-settings-form="Ausfallschutz: Zeiten"{{end}}>
     <div><label class="form-label">Takt (s)</label><input class="form-input" type="number" name="tick_s" min="1" max="5" value="{{index $f "tick_s"}}"></div>
     <div><label class="form-label">Selbst-Abschaltung nach (s)</label><input class="form-input" type="number" name="fence_s" min="3" max="300" value="{{index $f "fence_s"}}"></div>
     <div><label class="form-label">Übernahme mit Zeuge nach (s)</label><input class="form-input" type="number" name="takeover_trio_s" min="10" max="600" value="{{index $f "takeover_trio_s"}}"></div>
@@ -169,7 +169,7 @@
       <option value="observe"{{if not .AutoReal}} selected{{end}}>Beobachtung (nur melden)</option>
       <option value="real"{{if .AutoReal}} selected{{end}}{{if not .Status.SwapTested}} disabled{{end}}>echt{{if not .Status.SwapTested}} – Erst einmal Rollen tauschen – hin und zurück{{end}}</option>
     </select></div>
-    <div><button class="btn" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button></div>
+    {{if not .NewFrame}}<div><button class="btn" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button></div>{{end}}
   </form>
   <p class="vp-hint">Übernahmezeit mindestens Selbst-Abschaltung + 2 × Takt + 5 s.</p>
   {{else}}
@@ -177,7 +177,7 @@
   {{end}}
 
   {{if .IsCluster}}
-  {{template "maint-window-form" (dict "Action" "/admin/server-config/ha/window" "Window" .Window "Can" (and .CanEditSettings (not .NoWindowPerm)) "Faulty" .Faulty "FaultyAction" "/admin/server-config/ha/faulty-allow" "FaultyField" "commit" "Next" .NextWindow "Last" .LastResult "Cluster" true)}}
+  {{template "maint-window-form" (dict "Action" "/admin/server-config/ha/window" "Window" .Window "Can" (and .CanEditSettings (not .NoWindowPerm)) "Faulty" .Faulty "FaultyAction" "/admin/server-config/ha/faulty-allow" "FaultyField" "commit" "Next" .NextWindow "Last" .LastResult "Cluster" true "NewFrame" .NewFrame)}}
   <details style="margin-top:10px"><summary>{{t "Notweg: von Hand aktualisieren"}}</summary>
     <p class="vp-hint">{{t "Nur wenn das automatische Update nicht möglich ist: auf dem zweiten Server und auf dem Zeugen-Rechner ausführen."}}</p>
     {{if .WitnessCmd}}<div class="vp-cmd"><code class="vp-key">{{.WitnessCmd}}</code></div>{{else if .UpdateCmd}}<div class="vp-cmd"><code class="vp-key">{{.UpdateCmd}}</code></div>{{else}}<p class="vp-hint"><code>sudo bash /opt/pdh-ha-src/scripts/pdh-ha-join.sh --update &lt;Commit&gt;</code></p>{{end}}
@@ -198,11 +198,11 @@
   <p class="vp-hint">Tunnel: Der Cloudflare-Tunnel läuft nur auf dem aktiven Server. Die pdhadmin-Seiten folgen mit Teil 6.</p>
 
   {{if .CanEditSettings}}
-  <form method="post" action="/admin/server-config/ha/access" class="vp-form">
+  <form method="post" action="/admin/server-config/ha/access" class="vp-form"{{if .NewFrame}} data-settings-form="Ausfallschutz: Zugangsweg"{{end}}>
     <div><label class="form-label">Mitwandernde Adresse (z. B. 10.77.1.50/24)</label><input class="form-input" name="vip" value="{{.Status.Access.VIP}}" placeholder="10.77.1.50/24"></div>
     <div><label class="form-label">IPv6-Ende (Zusatz)</label><input class="form-input" name="vip6_suffix" value="{{.Status.Access.VIP6Suffix}}" placeholder="leer = aus, z. B. 15" autocomplete="off"></div>
     <div><label class="form-label"><input type="hidden" name="vip_on" value="0"><input type="checkbox" name="vip_on" value="1"{{if .Status.Access.VIPOn}} checked{{end}}> Adresse mitwandern lassen</label></div>
-    <div><button class="btn btn-small" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button></div>
+    {{if not .NewFrame}}<div><button class="btn btn-small" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button></div>{{end}}
   </form>
   <p class="vp-hint">IPv6-Ende: Der aktive Server bekommt zusätzlich die IPv6-Adresse aus dem Präfix des Netzes mit diesem Ende. Ohne IPv6 im Netz passiert nichts.</p>
   <form method="post" action="/admin/server-config/ha/vip-test" class="vp-form" hx-post="/admin/server-config/ha/vip-test" hx-target="#ha-vip-result" hx-indicator="#ha-vip-wait">
@@ -212,9 +212,9 @@
   <div id="ha-vip-result" aria-live="polite"></div>
   <p class="vp-hint">Der Test legt die Adresse nacheinander auf jeden Server und prüft vom anderen aus, ob sie antwortet.</p>
 
-  <form method="post" action="/admin/server-config/ha/access" class="vp-form">
+  <form method="post" action="/admin/server-config/ha/access" class="vp-form"{{if .NewFrame}} data-settings-form="Ausfallschutz: Skripte bei Umschaltung"{{end}}>
     <div><label class="form-label"><input type="hidden" name="hooks_on" value="0"><input type="checkbox" name="hooks_on" value="1"{{if .Status.Access.HooksOn}} checked{{end}}> Skripte bei Umschaltung ausführen</label></div>
-    <div><button class="btn btn-small" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button></div>
+    {{if not .NewFrame}}<div><button class="btn btn-small" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button></div>{{end}}
   </form>
   {{end}}
   {{if .Status.Access.Hooks.Names}}

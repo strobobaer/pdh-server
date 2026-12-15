@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"sort"
 	"strconv"
@@ -987,6 +988,49 @@ func (d *mssqlDialect) SelectLookup(t *TableInfo, keyCol, textCol string, keys [
 // Spalten des ersten eindeutigen Schlüssels (daraus bildet der Aufrufer den
 // Schlüssel für „jeder Kommentar genau einmal“). extra sind weitere Spalten der
 // Kommentartabelle (die der Kommentar-Regeln); sie müssen dort vorkommen.
+// commentKeyCond: Bedingung „Verweisspalte ist eine der Nummern“. Jeder Lauf
+// fragt die Kommentare aller Verknüpfungen ab, deshalb möglichst ohne CAST auf
+// der Spalte, damit ein Index greift: bei Zahlenspalten mit Zahlen, bei
+// Unicode-Textspalten mit Text. Sonst wird über Text verglichen.
+func (d *mssqlDialect) commentKeyCond(fk *Column, keys []string) (string, []any) {
+	col := d.Quote(fk.Name)
+	args := make([]any, 0, len(keys))
+	marks := make([]string, 0, len(keys))
+	mark := func(v any) {
+		args = append(args, v)
+		marks = append(marks, "@p"+strconv.Itoa(len(args)))
+	}
+	switch strings.ToLower(fk.Type) {
+	case "tinyint", "smallint", "int", "bigint":
+		for _, k := range keys {
+			n, err := strconv.ParseInt(k, 10, 64)
+			if err != nil || strconv.FormatInt(n, 10) != k {
+				break // keine Zahl in Normalform: als Text
+			}
+			if n >= math.MinInt32 && n <= math.MaxInt32 {
+				mark(int32(n))
+			} else {
+				mark(n)
+			}
+		}
+	case "nvarchar", "nchar":
+		for _, k := range keys {
+			mark(k)
+		}
+	}
+	if len(marks) == len(keys) {
+		return col + " IN (" + strings.Join(marks, ",") + ")", args
+	}
+	expr := "CAST(" + col + " AS nvarchar(4000))"
+	parts := make([]string, 0, len(keys))
+	args = args[:0]
+	for _, k := range keys {
+		args = append(args, k)
+		parts = append(parts, expr+"=CAST(@p"+strconv.Itoa(len(args))+" AS nvarchar(4000))")
+	}
+	return strings.Join(parts, " OR "), args
+}
+
 func (d *mssqlDialect) SelectComments(child *TableInfo, ct *CommentTable, keys []string, extra []string) (Stmt, error) {
 	if err := checkTable(child); err != nil {
 		return Stmt{}, err
@@ -1027,15 +1071,9 @@ func (d *mssqlDialect) SelectComments(child *TableInfo, ct *CommentTable, keys [
 		}
 		quoted = append(quoted, d.Quote(c))
 	}
-	fkExpr := "CAST(" + d.Quote(ct.FKColumn) + " AS nvarchar(4000))"
-	parts := make([]string, 0, len(keys))
-	args := make([]any, 0, len(keys))
-	for _, k := range keys {
-		args = append(args, k)
-		parts = append(parts, fkExpr+"=CAST(@p"+strconv.Itoa(len(args))+" AS nvarchar(4000))")
-	}
-	sql := "SELECT " + strings.Join(quoted, ", ") + " FROM " + d.qualified(child) +
-		" WHERE " + strings.Join(parts, " OR ")
+	fk, _ := findColumn(child, ct.FKColumn)
+	where, args := d.commentKeyCond(fk, keys)
+	sql := "SELECT " + strings.Join(quoted, ", ") + " FROM " + d.qualified(child) + " WHERE " + where
 	if ct.TimeColumn != "" {
 		sql += " ORDER BY " + d.Quote(ct.TimeColumn)
 	}

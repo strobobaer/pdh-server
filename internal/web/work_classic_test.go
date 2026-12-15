@@ -32,6 +32,7 @@ func classicWorkCases(t *testing.T) map[string][]classicCase {
 	for _, key := range []string{"fault", "ticket", "task", "setup"} {
 		areas := workGoldenAreas(key)
 		k := workKinds[key]
+		k.Icon = recordIcon(k.Module)
 		items := areas["items"]
 		items.Notice = "Gespeichert."
 		items.Infra, items.InfraLabel, items.AllURL = "i1", "Halle › Presse 3", k.Base+"?tab=items&chip=open"
@@ -67,6 +68,7 @@ func classicWorkCases(t *testing.T) map[string][]classicCase {
 
 	// maintenance: Aufträge (Liste, Dashboard), Archiv und Jahresplan
 	mk := workKinds["maintenance"]
+	mk.Icon = recordIcon(mk.Module)
 	mAreas := workGoldenAreas("maintenance")
 	extra := []workLink{{"year", "/maintenance?view=year", "ti-calendar-month", "Jahresplan"}, {"plans", "/maintenance?view=plans", "ti-repeat", "Pläne"},
 		{"rounds", "/maintenance?view=rounds", "ti-route", "Rundgänge"}, {"checklists", "/maintenance?view=checklists", "ti-list-check", "Checklisten"}}

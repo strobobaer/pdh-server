@@ -120,6 +120,7 @@ func (h *Handler) attachStockTree(r *http.Request, b *BaseData, page string, sel
 		f.Sel.NodeID = ""
 	}
 	b.Stock = f
+	b.Settings = nil // nie zwei Bäume (settings_frame.go)
 	f.Acts = h.stockActsFor(r, b, sel)
 	f.CanKanban = h.stockCanKanban(r)
 	switch page {
@@ -167,7 +168,8 @@ func stockTreeView(page string, q url.Values, sel stockSel) string {
 			}
 		}
 	case "moves":
-		for _, k := range []string{"lagerort", "teil", "q", "art", "vorgang", "anlage", "person"} {
+		// sel/msg: angetippte Buchung samt Storno-Formular und dessen Meldung
+		for _, k := range []string{"lagerort", "teil", "q", "art", "vorgang", "anlage", "person", "von", "bis", "sel", "msg", "err"} {
 			if q.Get(k) != "" {
 				return "list"
 			}

@@ -1,0 +1,88 @@
+package web
+
+// Wiederherstellen „als Testkopie“ (0.82.150): Eine Sicherung der Produktion auf einem
+// Testsystem darf dort nichts von selbst nach außen tun. Drei Schichten:
+//
+//  1. Die Server-Einstellungen aus der Sicherung werden nicht übernommen (Mail, Microsoft,
+//     Cloudflare, Nextcloud, öffentliche Adresse bleiben die des Testsystems).
+//  2. testCopyDisarm schaltet in derselben Transaktion wie die Wiederherstellung alle
+//     Aufträge, Verbindungen und Zugänge aus – vorher kann nichts anlaufen.
+//  3. Das Kennzeichen testCopyKey sperrt den Mailversand, auch mit den eigenen
+//     Zugangsdaten des Testsystems.
+//
+// Neue Wege nach außen gehören hier mit in die Liste.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+)
+
+const testCopyKey = "testcopy" // app_settings: '1' = Testkopie
+
+var errTestCopyMail = errors.New("Testkopie: Der E-Mail-Versand ist gesperrt")
+
+var testCopyStatements = []string{
+	// Abgleich mit Fremddatenbanken: anhalten, nichts Offenes zurückschreiben
+	`UPDATE sync_profiles SET state = 'angehalten', state_note = 'Testkopie' WHERE state = 'scharf'`,
+	`DELETE FROM sync_outbox WHERE done_at IS NULL`,
+	// Verbindungen aller Art (Import, Export, MQTT, Efficio) und gespeicherte Abfragen
+	`UPDATE import_export_connections SET enabled = false, config = config - 'schedule_cron' - 'int_public_host' - 'int_public_pending'`,
+	`UPDATE connection_queries SET enabled = false, interval_minutes = 0`,
+	// Meldewege
+	`UPDATE addins SET enabled = false`,
+	`DELETE FROM push_subscriptions`,
+	`DELETE FROM microsoft_user_connections`,
+	// Netzlaufwerke
+	`UPDATE network_drives SET auto_mount = false, use_data = false, use_import_export = false, use_backup = false, use_documents = false`,
+	// Netz, Geräte und Anlagen
+	`UPDATE it_snmp_targets SET enabled = false`,
+	`UPDATE it_assets SET net_monitored = false`,
+	`UPDATE kiosk_terminals SET active = false`,
+	// nicht löschen: daran hängt das Zugriffsprotokoll (ON DELETE CASCADE)
+	`UPDATE infrastructure_hmis SET host = 'testkopie.invalid', password_enc = '', allow_control = false`,
+	`DELETE FROM vpn_peers WHERE kind = 'outbound'`,
+	`UPDATE vpn_peers SET revoked_at = NOW() WHERE revoked_at IS NULL`,
+	`UPDATE datanet_clients SET revoked_at = NOW() WHERE revoked_at IS NULL`,
+	`DELETE FROM le_certs`,
+	`UPDATE esppdh_builds SET status = 'canceled' WHERE status IN ('queued', 'running')`,
+	`UPDATE esppdh_ota_runs SET status = 'canceled' WHERE status IN ('queued', 'running')`,
+	// Zugänge und Schalter in app_settings
+	`DELETE FROM app_settings WHERE key IN ('unifi.url', 'unifi.key', 'unifi.pin', 'unifi.site', 'dr.enabled', 'dr.form', 'dr.drive',
+		'mail_bridge.attached', 'mail_bridge.attached_at', 'datanet.cloud.apitoken')
+		OR key LIKE 'datanet.cloud.authkey.%' OR key LIKE 'datanet.cloud.node.%'`,
+	`INSERT INTO app_settings (key, value)
+		SELECT k, '0' FROM unnest(ARRAY['push_enabled', 'nextcloud.sync', 'nextcloud.service_account', 'it.net.unifi.enabled',
+			'it.net.omada.enabled', 'it.net.snmp.enabled', 'vpn.enabled', 'esppdh.enabled', 'esppdh.autoupdate',
+			'purchase_report_enabled']) k
+		ON CONFLICT (key) DO UPDATE SET value = '0'`,
+	`INSERT INTO app_settings (key, value) VALUES ('datanet.cloud.enabled', 'false'), ('` + testCopyKey + `', '1')
+		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+}
+
+// testCopyDisarm läuft in der Transaktion der Wiederherstellung. Ein Fehler bricht die
+// ganze Wiederherstellung ab – eine halb abgeschaltete Kopie darf es nicht geben.
+func testCopyDisarm(ctx context.Context, tx pgx.Tx) error {
+	for i, q := range testCopyStatements {
+		if _, err := tx.Exec(ctx, q); err != nil {
+			return fmt.Errorf("testkopie, schritt %d: %w", i+1, err)
+		}
+	}
+	return nil
+}
+
+// testCopyActive: ist dieses System eine Testkopie? Ist das nicht lesbar, gilt „ja“ –
+// lieber eine Mail zu wenig als eine aus der Testkopie an echte Empfänger.
+func (h *Handler) testCopyActive(ctx context.Context) bool {
+	if h.db == nil {
+		return false
+	}
+	var v string
+	err := h.db.QueryRow(ctx, `SELECT value FROM app_settings WHERE key = $1`, testCopyKey).Scan(&v)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false
+	}
+	return err != nil || v == "1"
+}

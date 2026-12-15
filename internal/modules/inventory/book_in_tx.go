@@ -20,22 +20,13 @@ func (s *Service) BookInTx(ctx context.Context, tx pgx.Tx, in *BookMovementInput
 	}
 	in.PartID, in.StorageNodeID = normID(in.PartID), normID(in.StorageNodeID)
 	// geteilte Inventursperre in der Transaktion des Aufrufers (gilt bis zu deren Ende)
-	locked, err := lockedTx(ctx, tx, in.StorageNodeID)
-	if err != nil {
+	if err := busyTx(ctx, tx, in.StorageNodeID); err != nil {
 		return nil, err
-	}
-	if locked {
-		return nil, fmt.Errorf("dieser Lagerort ist aktuell durch eine laufende Inventur gesperrt")
 	}
 	if err := checkMove(in); err != nil {
 		return nil, err
 	}
-	m := &StockMovement{
-		PartID: in.PartID, Type: in.Type, Qty: in.Qty, StorageNodeID: in.StorageNodeID,
-		Reference: in.Reference, Notes: in.Notes, FaultID: in.FaultID, TicketID: in.TicketID,
-		MaintenanceTaskID: in.MaintenanceTaskID, TaskID: in.TaskID, InfrastructureID: in.InfrastructureID,
-		NoNegative: in.NoNegative, CreatedBy: userID,
-	}
+	m := moveOf(in, userID)
 	if err := bookTx(ctx, tx, m); err != nil {
 		return nil, err
 	}

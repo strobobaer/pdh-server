@@ -605,10 +605,11 @@ type unifiTab struct {
 	Can      bool // system.unifi
 	Msg, Err string
 	Unifi    unifiPanel
+	NewFrame bool // neuer Rahmen: das Formular speichert über das Menüband (data-settings-form), kein Knopf „Speichern“
 }
 
 func (h *Handler) unifiTabFor(ctx context.Context, r *http.Request) unifiTab {
-	t := unifiTab{Can: h.hasPerm(r, permUnifi)}
+	t := unifiTab{Can: h.hasPerm(r, permUnifi), NewFrame: h.newFrameFor(r)}
 	if t.Can {
 		t.Unifi = unifiPanelFrom(func(k string) string { return h.certSetting(ctx, k) }, "", "")
 	}
@@ -653,6 +654,7 @@ func (h *Handler) unifiAct(w http.ResponseWriter, r *http.Request, what string,
 	t.Msg = msg
 	if err != nil {
 		t.Err = certSafeText(err.Error())
+		setErrHead(w, certSafeText(plainErr(err))) // der Bereich kommt mit 200: die Seite erkennt den Fehler an der Kopfzeile
 	}
 	t.Unifi.SeenPin = res.Seen
 	if res.Warn != "" {

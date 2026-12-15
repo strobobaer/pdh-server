@@ -104,10 +104,10 @@ func (h *Handler) maintTab(r *http.Request) *maintTabData {
 			hasShifts[u] = true
 		}
 	}
-	d.Users = h.userOptions(ctx)
-	names := map[string]string{}
+	d.Users = h.assigneeOptions(ctx)
+	names, other := map[string]string{}, map[string]bool{}
 	for _, u := range d.Users {
-		names[u.ID] = u.Name
+		names[u.ID], other[u.ID] = u.Name, u.Other
 	}
 
 	byDay := map[string][]maintItem{}
@@ -126,7 +126,7 @@ func (h *Handler) maintTab(r *http.Request) *maintTabData {
 	}
 	// offene Wartungsaufträge (Abteilungsrechte beachten)
 	args := []any{first, end}
-	scope, sargs := scopeSQL(h.requestScope(r), "maintenance_task", "t", len(args))
+	scope, sargs := sightSQL(h.requestScope(r), "maintenance_task", "t", len(args))
 	args = append(args, sargs...)
 	rows, err := h.db.Query(ctx, `
 		SELECT t.id::text, t.title, COALESCE(i.name, ''), COALESCE(t.assigned_to::text, ''), COALESCE(g.name, ''),
@@ -213,7 +213,7 @@ func (h *Handler) maintTab(r *http.Request) *maintTabData {
 			for uid := range onShift[ds] {
 				if absent[ds][uid] == "" {
 					md.OnDuty++
-					md.Avail = append(md.Avail, UserOption{ID: uid, Name: names[uid]})
+					md.Avail = append(md.Avail, UserOption{ID: uid, Name: names[uid], Other: other[uid]})
 				}
 			}
 			for _, it := range md.Items {
@@ -297,7 +297,7 @@ func (h *Handler) PlannerMaintSaveWeb(w http.ResponseWriter, r *http.Request) {
 	if assignee != "" {
 		h.addHistory(ctx, "maintenance_task", id, "update", "Zugewiesen", h.staffText(ctx, current, ""), h.staffText(ctx, assignee, ""), "Im Planer zugewiesen", uid)
 		if assignee != "-" && assignee != uid {
-			h.systemNotify(ctx, []string{assignee}, maintAssignedText(title, due, id))
+			h.notifyMaintAssigned(ctx, assignee, title, due, id)
 		}
 	}
 	back(fmt.Sprintf("„%s“ auf %s geplant", title, due.Format("02.01.2006")), nil)

@@ -8,9 +8,9 @@ import (
 // Seiteneigene Aktionen im Menüband (Entwurf 10.1, 11.10).
 
 func TestDashboardActions(t *testing.T) {
-	b := &BaseData{Page: "dashboard", navCan: func(p string) bool { return p == permDefaults }}
+	b := &BaseData{Page: "dashboard", navCan: func(p string) bool { return p == permDefaults }, coreSec: map[string]bool{"vorgaben": true}}
 	a := pageActions(b)
-	if got := keysWhen(a.Band, "editing"); got != "addw,save-edit,cancel-edit" {
+	if got := keysWhen(a.Band, "editing"); got != "addw" {
 		t.Errorf("Bearbeiten: %s", got)
 	}
 	if got := keysWhen(a.Band, "idle"); !strings.Contains(got, "dashboard-edit") {
@@ -20,12 +20,17 @@ func TestDashboardActions(t *testing.T) {
 		t.Error("„Als Standard für alle setzen“ fehlt")
 	}
 	start := []ribbonGroup{{Items: a.Start}}
-	if keysWhen(start, "editing") != "save-edit,cancel-edit" || keysWhen(start, "idle") != "dashboard-edit" {
+	if keysWhen(start, "editing") != "" || keysWhen(start, "idle") != "dashboard-edit" {
 		t.Errorf("Band Start: %+v", a.Start)
 	}
-	b.navCan = func(string) bool { return false }
+	b.navCan, b.coreSec = func(string) bool { return false }, nil
 	if hasAction(pageActions(b).Band, "dash-standard") {
 		t.Error("„Als Standard“ ohne Recht")
+	}
+	// Recht nur in einer Abteilung (Navigation ja, Abschnitt nein): schreibt firmenweit, also nicht
+	b.navCan = func(p string) bool { return p == permDefaults }
+	if hasAction(pageActions(b).Band, "dash-standard") {
+		t.Error("„Als Standard“ ohne Abschnitt „Standards für alle“")
 	}
 }
 

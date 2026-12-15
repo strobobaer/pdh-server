@@ -62,7 +62,7 @@ func (h *Handler) SetupPage(w http.ResponseWriter, r *http.Request) {
 		setupDenied(w, r)
 		return
 	}
-	h.WorkBoardPage(w, r, setupRef)
+	h.setupBoardPage(w, r)
 }
 
 // SetupDetailData ist das Datenmodell der Detailseite und der Seite zum Anlegen.

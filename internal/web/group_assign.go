@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+
+	"pdh/pkg/database"
 )
 
 // Zuweisung an eine Gruppe (migrations/085): Mitglieder sehen den Vorgang
@@ -105,6 +107,9 @@ func (h *Handler) setRecordGroup(r *http.Request, refType, id string) error {
 	if _, err := h.db.Exec(ctx, fmt.Sprintf(`UPDATE %s SET assigned_group_id = $1 WHERE id = $2::uuid`, table), nullID(gid), id); err != nil {
 		return err
 	}
+	if refType == "project" { // Gruppe des Projekts gehört zu den Personen der Anlagen im Bau
+		h.forgetConstruction()
+	}
 	if refType != "maintenance_plan" {
 		h.addHistory(ctx, refType, id, "people", "assigned_group_id", old, gid, "Zugewiesene Gruppe geändert", getUser(r).ID)
 	}
@@ -121,7 +126,7 @@ func (h *Handler) RecordGroupWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	r.ParseForm()
 	if err := h.setRecordGroup(r, refType, id); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, database.UserError(err).Error(), http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

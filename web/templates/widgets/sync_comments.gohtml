@@ -12,6 +12,7 @@
   <div class="card" style="margin-bottom:14px">
     <div class="card-title"><span><i class="ti ti-message-2"></i> {{t "Kommentartabelle"}}</span></div>
     {{if $c.CommentsOff}}<div class="sy-info"><i class="ti ti-lock"></i> {{$c.CommentsOff}}</div>{{end}}
+    {{with $c.ReadOnlyNote}}<div class="sy-info"><i class="ti ti-info-circle"></i> {{t .}}</div>{{end}}
     {{if $c.ReadErr}}<div class="sy-warn" role="alert"><i class="ti ti-alert-triangle"></i> <span>{{$c.ReadErr}}</span></div>{{end}}
     <div class="sy-note" style="margin-bottom:8px">{{t "Kommentare stehen im Fremdsystem in einer eigenen Tabelle, die über die Nummer der Meldung verknüpft ist. Beim Abgleich kommen sie als Kommentar, Maßnahme oder Ursache herein; neue Kommentare im PDH gehen als neue Zeile dorthin zurück. In die Meldungstabelle selbst wird nie eingefügt."}}</div>
     {{$ct := $c.Comments}}

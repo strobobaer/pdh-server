@@ -41,6 +41,13 @@ const (
 
 	DefaultArchiveDays = 10
 	MaxArchiveDays     = 3650
+
+	// Regelarbeitszeit je Tag (Zeit 1): firmenweit, in Minuten. Ohne Zeile gilt die Vorgabe;
+	// die Migration legt keine Zeile an. Das Höchstmaß liegt immer unter timecheck.StaleAfter (18 h).
+	KeyTimeRegularDayMinutes     = "time_regular_day_minutes"
+	DefaultTimeRegularDayMinutes = 480 // 8 Stunden
+	MinTimeRegularDayMinutes     = 60
+	MaxTimeRegularDayMinutes     = 960 // 16 Stunden
 )
 
 // ArchiveDaysKeys: Einstellung der Archiv-Tage je Art (Schlüssel wie archive.Kinds).

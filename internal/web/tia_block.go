@@ -471,6 +471,10 @@ func (h *Handler) TIABlockCheckWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f, src, errs := tiaReadRequest(w, r)
+	if err := h.constructionGuardForm(r); err != nil { // Anlage im Bau (Projektmodus)
+		gateDeny(w, r, msgConstructionLocked, msgConstructionLocked)
+		return
+	}
 	if _, _, _, err := h.tiaConn(r.Context(), id); err != nil {
 		http.NotFound(w, r)
 		return
@@ -488,6 +492,10 @@ func (h *Handler) TIABlockDownload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f, src, errs := tiaReadRequest(w, r)
+	if err := h.constructionGuardForm(r); err != nil { // Anlage im Bau (Projektmodus)
+		gateDeny(w, r, msgConstructionLocked, msgConstructionLocked)
+		return
+	}
 	if (f.IncludePassword || f.CreateMappings) && !h.tiaCan(r, "import.write", id) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return

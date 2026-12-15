@@ -100,7 +100,8 @@ type TaskDetailData struct {
 	Task           TaskView
 	Users          []UserOption
 	ProjectOptions []ProjectOption
-	TimeEntries    []*timetracking.TimeEntry
+	TimeEntries    []*timetracking.TimeEntry // nicht mehr befüllt: Buchungen lädt der Baustein (time_target.go)
+	TimeCount      int                       // Zahl am Reiter Zeit: beendete, bestätigte Buchungen, -1 = nicht ladbar
 	RunningTime    *timetracking.TimeEntry
 }
 
@@ -136,13 +137,11 @@ func (h *Handler) TaskDetail(w http.ResponseWriter, r *http.Request) {
 	data := TaskDetailData{
 		BaseData: h.baseData(r, "tasks", t.Title, "Aufgabe"),
 		Task:     taskView(t),
-		Users:    h.userOptions(ctx),
+		Users:    h.assigneeOptions(ctx),
 	}
 	data.ProjectOptions = h.projectOptions(r, data.Task.ProjectID)
 
-	if entries, err := h.time.ListByRef(ctx, timetracking.RefTask, id); err == nil {
-		data.TimeEntries = entries
-	}
+	data.TimeCount = h.timeTargetCount(r, "task", id) // Summe und Buchungen lädt der Baustein (time_target.go)
 	if running, err := h.time.GetRunning(ctx, getUser(r).ID); err == nil && running != nil {
 		data.RunningTime = running
 	}
@@ -165,11 +164,17 @@ func (h *Handler) TaskStartTime(w http.ResponseWriter, r *http.Request) {
 		RefID:       id,
 		Description: "Bearbeitung",
 	}
-	entry, err := h.time.Start(r.Context(), in, u.ID)
+	entry, res, err := h.time.StartWith(r.Context(), in, u.ID, timeOptsFromForm(r, u.ID))
 	w.Header().Set("Content-Type", "text/html")
 	if err != nil {
-		fmt.Fprintf(w, `<div style="color:var(--red);font-size:12px;margin-top:8px">Fehler: %s</div>`, err.Error())
+		h.timeStartFragmentFail(w, r, err, `<div style="color:var(--red);font-size:12px;margin-top:8px">%s</div>`)
 		return
 	}
-	fmt.Fprintf(w, `<div style="color:var(--green);font-size:12px;margin-top:8px"><i class="ti ti-check"></i> Zeit gestartet (ID: %s...)</div>`, entry.ID[:8])
+	note := h.timeNoteFor(r, &res)
+	setNoticeHead(w, note)
+	if res.Running {
+		fmt.Fprintf(w, `<div style="color:var(--green);font-size:12px;margin-top:8px"><i class="ti ti-check"></i> %s</div>`, esc(note))
+		return
+	}
+	fmt.Fprintf(w, `<div style="color:var(--green);font-size:12px;margin-top:8px"><i class="ti ti-check"></i> Zeit gestartet (ID: %s...)%s</div>`, entry.ID[:8], timeNoteSuffix(note))
 }

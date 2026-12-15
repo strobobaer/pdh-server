@@ -294,6 +294,17 @@ func (h *Handler) syncPDHEventsToMicrosoft(ctx context.Context, userID, kind, ac
 
 func (h *Handler) microsoftCalendarSources(ctx context.Context, userID string, preferences microsoftCalendarPreferences) ([]microsoftCalendarSource, error) {
 	sources := make([]microsoftCalendarSource, 0)
+	// Vorgänge an Anlagen im Bau nur, wenn die Person sie sehen darf (Projektmodus B1, W5): Sperrteil
+	// der zentralen Sichtregel für genau diese Person. Platzhalter $1 ist die Person.
+	sc := h.scopeForUserID(ctx, userID)
+	lock := func(alias string, args *[]any) string {
+		cond, a := sightLockCond(sc, alias, len(*args))
+		if cond == "" {
+			return ""
+		}
+		*args = append(*args, a...)
+		return " AND " + cond
+	}
 	if preferences.Shifts {
 		rows, err := h.db.Query(ctx, `
 			SELECT sa.id::text, sd.name, sa.date::text, sd.start_time::text, sd.end_time::text
@@ -326,10 +337,12 @@ func (h *Handler) microsoftCalendarSources(ctx context.Context, userID string, p
 		rows.Close()
 	}
 	if preferences.Tasks {
+		args := []any{userID}
+		lk := lock("t", &args)
 		rows, err := h.db.Query(ctx, `
 			SELECT t.id::text, t.title, t.due_date::text FROM tasks t
 			WHERE EXISTS(SELECT 1 FROM task_assignees ta WHERE ta.task_id = t.id AND ta.user_id=$1::uuid)
-			  AND t.status IN ('open','in_progress','pending') AND t.due_date BETWEEN CURRENT_DATE-30 AND CURRENT_DATE+365`, userID)
+			  AND t.status IN ('open','in_progress','pending') AND t.due_date BETWEEN CURRENT_DATE-30 AND CURRENT_DATE+365`+lk, args...)
 		if err != nil {
 			return nil, err
 		}
@@ -346,9 +359,11 @@ func (h *Handler) microsoftCalendarSources(ctx context.Context, userID string, p
 		rows.Close()
 	}
 	if preferences.Maintenance {
+		args := []any{userID}
+		lk := lock("mt", &args)
 		rows, err := h.db.Query(ctx, `
-			SELECT id::text, title, due_date FROM maintenance_tasks
-			WHERE assigned_to=$1::uuid AND status IN ('open','in_progress','pending') AND due_date BETWEEN NOW()-INTERVAL '30 days' AND NOW()+INTERVAL '365 days'`, userID)
+			SELECT mt.id::text, mt.title, mt.due_date FROM maintenance_tasks mt
+			WHERE mt.assigned_to=$1::uuid AND mt.status IN ('open','in_progress','pending') AND mt.due_date BETWEEN NOW()-INTERVAL '30 days' AND NOW()+INTERVAL '365 days'`+lk, args...)
 		if err != nil {
 			return nil, err
 		}
@@ -363,9 +378,11 @@ func (h *Handler) microsoftCalendarSources(ctx context.Context, userID string, p
 		}
 		rows.Close()
 		// geplante Wartungstermine (Jahresplan), mir zugewiesen; nur mit Gruppe nicht
+		args = []any{userID}
+		lk = lock("mp", &args)
 		rows, err = h.db.Query(ctx, `
 			SELECT v.id::text, mp.name, v.day FROM maintenance_visits v JOIN maintenance_plans mp ON mp.id = v.plan_id
-			WHERE v.assigned_to=$1::uuid AND v.state = 'planned' AND mp.active AND v.day BETWEEN CURRENT_DATE-30 AND CURRENT_DATE+365`, userID)
+			WHERE v.assigned_to=$1::uuid AND v.state = 'planned' AND mp.active AND v.day BETWEEN CURRENT_DATE-30 AND CURRENT_DATE+365`+lk, args...)
 		if err != nil {
 			return nil, err
 		}
@@ -381,9 +398,11 @@ func (h *Handler) microsoftCalendarSources(ctx context.Context, userID string, p
 		rows.Close()
 	}
 	if preferences.TicketsFaults {
+		args := []any{userID}
+		lk := lock("tk", &args)
 		rows, err := h.db.Query(ctx, `
-			SELECT id::text, title, due_date FROM tickets
-			WHERE assigned_to=$1::uuid AND status IN ('open','in_progress','pending') AND due_date BETWEEN NOW()-INTERVAL '30 days' AND NOW()+INTERVAL '365 days'`, userID)
+			SELECT tk.id::text, tk.title, tk.due_date FROM tickets tk
+			WHERE tk.assigned_to=$1::uuid AND tk.status IN ('open','in_progress','pending') AND tk.due_date BETWEEN NOW()-INTERVAL '30 days' AND NOW()+INTERVAL '365 days'`+lk, args...)
 		if err != nil {
 			return nil, err
 		}
@@ -397,9 +416,11 @@ func (h *Handler) microsoftCalendarSources(ctx context.Context, userID string, p
 			sources = append(sources, timedCalendarSource("ticket", id, title, due))
 		}
 		rows.Close()
+		args = []any{userID}
+		lk = lock("fl", &args)
 		rows, err = h.db.Query(ctx, `
-			SELECT id::text, title, due_date FROM faults
-			WHERE assigned_to=$1::uuid AND status IN ('detected','analyzing','in_progress','pending') AND due_date BETWEEN NOW()-INTERVAL '30 days' AND NOW()+INTERVAL '365 days'`, userID)
+			SELECT fl.id::text, fl.title, fl.due_date FROM faults fl
+			WHERE fl.assigned_to=$1::uuid AND fl.status IN ('detected','analyzing','in_progress','pending') AND fl.due_date BETWEEN NOW()-INTERVAL '30 days' AND NOW()+INTERVAL '365 days'`+lk, args...)
 		if err != nil {
 			return nil, err
 		}

@@ -85,7 +85,7 @@ func TestTerminalDowntime(t *testing.T) {
 	}
 
 	// Neu: Kachel Stillstand führt zur Seite
-	if body := do(true, "GET", "/terminal/neu", nil).Body.String(); !strings.Contains(body, `href="/terminal/stillstand"`) {
+	if body := do(true, "GET", "/terminal/neu", nil).Body.String(); !strings.Contains(body, `href="/terminal/assistent/stillstand"`) {
 		t.Error("Seite Neu ohne Stillstand-Kachel")
 	}
 	// Anlage wählen (Terminal an der Halle, Anlage darunter), dann der Grund

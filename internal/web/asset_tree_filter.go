@@ -4,7 +4,7 @@ import "strings"
 
 // Anlagenbaum als Filter der Vorgangslisten (Entwurf 5.3): Eine Auswahl filtert
 // immer mit Unteranlagen – eine Halle zeigt also auch die Vorgaenge ihrer
-// Maschinen. Der Baum kommt aus infraTreeViews (infra_web.go) und wird hier
+// Maschinen. Der Baum kommt aus infraTreeFor (construction_tree.go) und wird hier
 // einmal je Anfrage in eine flache Liste mit Pfad gebracht; alles ohne
 // Datenbankzugriff, damit es sich ohne DB pruefen laesst.
 

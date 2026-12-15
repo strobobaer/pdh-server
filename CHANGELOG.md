@@ -10,6 +10,1025 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.194] – 2026-12-15
+
+### Neu
+
+- Das Handbuch nennt, wie du Text sprichst statt tippst: Mikrofon-Symbol der Bildschirmtastatur am Handy, Windows+H am PC.
+
+### Geändert
+
+- Im Fertigstellen-Assistenten, Schritt „Zeit“, rechnet sich der Beginn rückwirkend aus der gewählten Dauer (jetzt minus Dauer); wer den Beginn selbst ändert, behält ihn.
+- Der Assistent prüft Beginn und Dauer sofort gegen die eigenen Zeiten des Tages, zeigt Überschneidungen samt freien Zeiten an und lässt erst mit freier Zeit weiter.
+- Im Schritt „Zeit“ zeigt der Assistent den Zeitstrahl des Tages wie bei „Zeit manuell erfassen“: belegte Zeiten, freie Lücken zum Antippen und die gewählte Zeit als Rahmen. Eine freie Lücke setzt den Beginn.
+
+## [0.82.193] – 2026-12-15
+
+### Geändert
+
+- Leitstand und Startseite (Offene Vorgänge) blenden Aufgaben mit Termin nach dieser Woche aus; der neue Filter „Später fällig“ blendet sie wieder ein.
+
+## [0.82.192] – 2026-12-15
+
+### Neu
+
+- Im Menüband der Benutzerverwaltung gibt es „Speichern“ (für den offenen Reiter der Person) und „Kopieren“ (neue Person mit Rolle, Abteilung, Vorgesetztem und Schichtkennzeichen der gewählten Person vorbelegt).
+
+### Geändert
+
+- Beim Anlegen und Bearbeiten von Benutzern ist die E-Mail-Adresse keine Pflicht mehr.
+- Die Aufgabenliste und die Kachel „Meine Aufgaben“ zeigen nur Aufgaben ohne Termin, überfällige und die dieser Woche; später fällige stehen hinter dem Filter „Später fällig“.
+
+### Behoben
+
+- Der Titel einer Aufgabe lässt sich im Reiter „Bearbeiten“ wieder ändern, zusammen mit der Beschreibung.
+
+## [0.82.191] – 2026-12-15
+
+### Neu
+
+- Auf der Startseite zeigt das Widget „Offene Vorgänge“ (bisher „Tabelle offener Vorgänge“) die Vorgänge wahlweise als Tabelle, als Kacheln wie am Leitstand oder als Board nach Status; die Wahl wird je Person gemerkt, die Filter gelten in allen drei Ansichten.
+- Im Widget „Offene Vorgänge“ blendet der Schalter „Erledigte“ die erledigten, noch nicht archivierten Vorgänge der letzten 14 Tage in allen drei Ansichten ein oder aus (Vorgabe aus, je Person gemerkt); neu angekommene Störungen (Status „Erkannt“) sind in Tabelle, Kacheln und Board rot hinterlegt und tragen zusätzlich das Schild „Neu“.
+
+## [0.82.190] – 2026-12-15
+
+### Neu
+- Verwaltung → Support: zeigt das Modell (selbst betrieben kostenlos, Kosten nur mit Supportvertrag), die drei Stufen mit der zur Benutzerzahl passenden, Supportvertrag und Haftungsausschluss zum Lesen, Drucken und als PDF.
+- Supportvertrag anfragen: Das Formular schickt auf Klick eine E-Mail an den Anbieter (nur deine Angaben, PDH-Version und Benutzerzahl), listet alle Anfragen mit Stand und zeigt bei fehlendem oder gestörtem Mailversand die Adresse zum Selberschreiben.
+
+### Sicherheit
+- Neues Recht „Support: Vertrag ansehen und Supportvertrag anfragen“, nach dem Update nur bei der Rolle Administrator; höchstens 3 Anfragen je Stunde.
+
+## [0.82.189] – 2026-12-15
+
+### Neu
+- Auf der Anlagen-Schnellübersicht steht unter jeder Karte „Zuständig“; wer die Anlage bearbeiten darf, wählt die Person dort selbst.
+- Ein neues Ticket aus einer nOK-Meldung oder einem nOK-Bauteil wird der zuständigen Person der Anlage zugewiesen.
+
+### Geändert
+- Beim Zuweisen (Zuständig, Zugewiesen, Verantwortlich, Mitwirkende, „Wer war dabei?“) stehen zuerst nur die Personen der Instandhaltung samt Unterabteilungen zur Wahl; alle anderen erst mit „Alle Abteilungen anzeigen“.
+- Die Core-Einstellung der Abteilungen heißt jetzt „Instandhaltung: Zuweisungen und „Wer war dabei?““ und gilt für beides.
+
+### Behoben
+- „Wer war dabei?“: Angekreuzte Personen gehen beim Suchen oder Filtern nicht mehr verloren.
+- Planer: Die Personenauswahl im Fenster eines Wartungstermins zeigt wieder die Namen.
+
+## [0.82.188] – 2026-12-15
+
+### Neu
+- Etiketten-Designer als eigene Seite unter Verwaltung: mehrere benannte Vorlagen für Lagerplatz-, Anlagen- und IT-Etiketten und Kanban-Karten, auch in eigenen Größen, mit Standardvorlage je Art.
+- Beim Drucken wählst du die Vorlage; sie gilt für Browser-Druck, Netzwerk-, Zebra- und DYMO-Drucker. Ohne eigene Vorlage sieht jedes Etikett aus wie bisher.
+- Neues Feld „Anlage (Zugehörigkeit)“ für Lagerplatz-Etiketten und Kanban-Karten.
+- Kanban-Karten lassen sich einzeln als Etikett ausgeben und direkt auf Zebra- und DYMO-Drucker drucken.
+
+### Geändert
+- Die bisher gespeicherten Layouts stehen als Vorlagen „Eigene …“ im Designer und gelten unverändert für ihre Größe.
+
+### Behoben
+- Designer: Das Leerzeichen hinter einem Präfix (z. B. „Min “) ging beim Speichern verloren.
+
+### Sicherheit
+- Neues Recht „Etiketten gestalten“. Alle, die bisher gestalten durften (Lager bearbeiten, Lager-Administrator, Drucker verwalten), haben es; das Löschen einer Vorlage verlangt den Bereichsadministrator.
+
+## [0.82.187] – 2026-12-15
+
+### Neu
+- Protokollierung: Wartungs- und Zeitprotokolle als PDF mit Nummer, Entwurf, Freigabe und neuer Fassung – unter dem Reiter „Protokollierung“ in jedem Bereich (klassisch: Menüpunkt „Protokolle“).
+- Freigegebene Protokolle lassen sich per E-Mail senden; jeder Versand steht mit Empfängern und Ergebnis am Protokoll.
+- Automatik, Zeitplan und Trigger: Entwürfe selbsttätig anlegen, Freigeber benachrichtigen und Freigegebenes an feste Empfänger senden.
+
+### Geändert
+- Das Wartungsprotokoll, das beim Abschluss an Auftrag und Anlage abgelegt wird, trägt bis zur Freigabe den Aufdruck „Entwurf“; danach ersetzt das freigegebene PDF diesen Stand.
+
+### Sicherheit
+- Fünf neue Rechte „Protokollierung“ (ansehen, erstellen, freigeben, senden, verwalten) je Abteilung; zusätzlich gilt immer, was du von den enthaltenen Daten sehen darfst.
+
+## [0.82.186] – 2026-12-15
+
+### Geändert
+
+- Am Leitstand stehen im aufgeklappten Vorgang die Knöpfe „Stammdaten“, „Bearbeiten“ und „Fertigstellen“ nicht mehr; gearbeitet wird mit „Annehmen“, „Fertig“ und „Verwerfen“ darunter.
+
+## [0.82.185] – 2026-12-15
+
+### Geändert
+- Gelöste Störungen und Tickets bleiben auch am Leitstand und am Anlagenterminal 24 Stunden stehen, grün hinterlegt, ohne Knöpfe und ohne in den Zählern, Ampeln oder „dringend“-Anzeigen mitzuzählen.
+- Der ganze Lagerpfad steht jetzt auch auf den kleinen Etiketten und beim Direktdruck auf Netzwerk-, Zebra- und DYMO-Drucker; lange Pfade werden kleiner gesetzt statt abgeschnitten.
+- Kleine Etiketten mit Lagerpfad zeigen die Teilenummer über die ganze Breite, Hersteller und Mindestmenge darunter in einer Zeile.
+- Wird ein Vorgang nach dem Wiederöffnen erneut abgeschlossen, geht wie vorgesehen der ganze Lösungsverlauf ins Fremdsystem; das Handbuch beschreibt das jetzt.
+
+### Behoben
+- Abgleich: Eine Maßnahme, die schon in der Lösung steht, wurde nach einem Wiederöffnen ein zweites Mal ins Fremdsystem geschrieben.
+
+## [0.82.184] – 2026-12-15
+
+### Neu
+- Bereiche der linken Seitenleiste lassen sich je Rolle oder Person ausblenden: neue Rechte „Bereich … anzeigen“ in der Gruppe „Bereiche (nur Anzeige)“ unter Rollen & Rechte; „Start“ ist immer sichtbar.
+- Ein ausgeblendeter Bereich fehlt samt Unterseiten und Favoriten in der neuen Oberfläche, seine Einträge fehlen im klassischen Menü, und Strg+K und Schnellstart bieten seine Menüpunkte nicht an.
+- Beim Update haben alle vorhandenen Rollen alle Bereiche bekommen, neue Rollen haben sie vorausgewählt; es ändert sich also erst etwas, wenn du ein Häkchen entfernst.
+
+### Sicherheit
+- Ausblenden ist kein Sperren: Seiten, Verweise, Suchtreffer für Datensätze, Schnittstelle, Terminal und App bleiben allein durch ihre bisherigen Rechte geschützt.
+
+## [0.82.183] – 2026-12-15
+
+### Neu
+- Neue Oberfläche: Zeitbuchungen und Anwesenheit & Arbeitszeit haben links einen Baum mit Abteilungen, Teams und Personen; darunter stehen die Buchungen bzw. Tage, und ein Klick wählt Person, Abteilung oder Team.
+- Anwesenheit & Arbeitszeit lässt sich nach Abteilung (mit Unterabteilungen) oder Team einschränken, auch beim CSV-Export.
+
+## [0.82.182] – 2026-12-15
+
+### Neu
+- Startseite: neue Kacheln für laufende Stillstände, laufende Rüstzeiten, offene Projekte, offene Prüfaufträge im Labor, fällige Prüfpflichten, IT-Geräte offline oder in Wartung und offene Bestellungen – jede zeigt nur, was du auch auf der jeweiligen Seite sehen darfst.
+
+### Behoben
+- Die Kachel „Fällige Messmittel“ blieb leer, auch wenn Messmittel fällig waren.
+
+## [0.82.180] – 2026-12-15
+
+### Neu
+- Rechtsquellen: PDH prüft Gesetze und Verordnungen bei gesetze-im-internet.de regelmäßig auf einen neuen Stand und schlägt die Änderung zum Übernehmen oder Verwerfen vor; automatisch geändert wird nichts.
+- Rechtsquellen: Je Quelle gibt es Ausgabe/Stand, Prüfart (automatisch oder von Hand), Prüfadresse, Abstand und eine verantwortliche Person, dazu „Geprüft“ und einen Verlauf.
+- Die verantwortliche Person, sonst der Bereichsadministrator, bekommt eine Nachricht bei einer gefundenen Änderung und wenn eine Prüfung von Hand fällig ist.
+- Vorschriften für prüfpflichtige Betriebsmittel (u. a. BetrSichV, AwSV, StVZO §29, DGUV, ASR) erscheinen mit Fundstelle, Link und Stand als Vorschläge unter Wissen › Rechtsquellen.
+- Kann eine Quelle nicht abgerufen werden, steht dort „nicht prüfbar seit …“ statt „aktuell“; die automatische Prüfung lässt sich abschalten.
+
+### Sicherheit
+- Automatisch abgerufen wird nur www.gesetze-im-internet.de über https, mit Zeit- und Größengrenze und ohne Angaben zum Betrieb; andere Stellen werden nur verlinkt.
+- Vorschläge übernehmen, „Geprüft“ und das Ein- und Ausschalten verlangen die vorhandenen Rechtsquellen-Rechte für alle Abteilungen (kein neues Recht).
+
+## [0.82.179] – 2026-12-14
+
+### Neu
+- Die Vorgangslisten zeigen je Zeile die neueste Mitteilung oder Maßnahme mit Datum und Name.
+- Gelöste Tickets und Störungen bleiben 24 Stunden in der offenen Liste und im Baum stehen, als gelöst gekennzeichnet; sie zählen nicht mehr als offen.
+- Erledigte und gelöste Vorgänge sind in Listen, Baum und Board grün hinterlegt.
+
+### Geändert
+- „Erledigt“ und „Archiv“ sehen aus wie die offene Liste, mit denselben Spalten (statt Termin „Gelöst am“), Lösung, Ursache und neuestem Eintrag in der Zeile; dazu Filter nach Priorität und Gruppieren nach Infrastruktur.
+- Kommentare aus dem Fremdsystem werden wie eigene Mitteilungen und Maßnahmen behandelt; am Verfasser steht „Fremdsystem“ bzw. „Name (Fremdsystem)“.
+- Zum Mitlesen von Kommentaren braucht die Verbindung kein „Schreiben erlaubt“ mehr; ins Fremdsystem geschrieben wird dann nichts.
+
+### Behoben
+- Ein neuer Kommentar an einer sonst unveränderten Meldung kommt jetzt herein, auch bei erledigten und archivierten Vorgängen; bisher fehlende ältere Kommentare werden einmalig ohne Benachrichtigung nachgeholt.
+- Die Vorgangsliste ist nicht mehr schmal zusammengedrückt: Ohne Anlagenbaum nutzt sie die ganze Breite, und an breiten Bildschirmen steht die Vorschau rechts neben der Liste statt in ihrer Mitte.
+
+## [0.82.178] – 2026-12-14
+
+### Neu
+
+- Stillstände und Störungen: Beginnt oder endet ein Anlagenstillstand, frischen sich die Liste Stillstände, die Liste Störungen, der Leitstand und die Infoseite am Terminal innerhalb von etwa 20 Sekunden von selbst auf, ohne laufende Eingaben zu verlieren.
+- Unter Verwaltung → Gestaltung lässt sich der Grünton einstellen, mit dem Erledigtes hinterlegt ist.
+
+### Geändert
+
+- Die Stillstandsliste im neuen Rahmen ist wie die Störungsliste gebaut: Anlagenpfad, Grund, Bemerkung und verknüpfte Störung, erfasst von, Status, Beginn, Ende und Dauer; laufende mit rotem Rand, beendete grün, wahlweise als Liste oder nach Anlage gruppiert.
+- Die Liste der Rüstzeiten im neuen Rahmen zeigt je Vorgang Beginn, Ende bzw. Laufzeit, Dauer, Bediener und Notiz.
+
+## [0.82.177] – 2026-12-14
+
+### Neu
+- Im neuen Rahmen zeigen die Seiten „Messstellen“ und „Anlagen-Schnellübersicht“ links den Anlagenbaum; ein Klick auf eine Anlage oder Messstelle grenzt die Anzeige darauf ein.
+- Die Tasten beider Seiten (neu, bearbeiten, Schwellwerte, Fassungen, löschen, Übersicht wechseln, nur Auffälliges) stehen im neuen Rahmen im Menüband.
+
+### Behoben
+- Die Seite „Messstellen“ läuft bei schmaleren Fenstern (z. B. 1024 px) nicht mehr seitlich über.
+
+### Sicherheit
+- Die Spalte „Anlage“ und der Anlagenfilter der Messstellen nennen keine Anlagen fremder Abteilungen mehr; dort steht „Anlage ohne Zugang“.
+
+## [0.82.176] – 2026-12-14
+
+### Neu
+- Aus einer Prüfpflicht entsteht auf Wunsch im Erinnerungsvorlauf ein Wartungsauftrag; je Eintrag gibt es nur einen offenen.
+- Beim Fertigstellen dieses Auftrags wählst du „ohne Mängel“ oder „mit Mängeln“ und kannst den Prüfbericht anhängen; der Nachweis an der Anlage und die nächste Fälligkeit werden dabei erfasst.
+- Neue Art „Wechselfrist“ unter „Prüfungen & Nachweise“, z. B. für Schlauchleitungen.
+- Fälligkeiten lassen sich auf das Monatsende legen (z. B. TÜV).
+- Maschinen haben im Reiter „Verknüpfungen“ eine Schlauchliste mit Material, Einbaudatum, nächster Prüfung und nächstem Wechsel.
+- „Schläuche erfassen“ legt mehrere Schläuche samt Lagerartikel, Anschlüssen und Fristen auf einmal an.
+- Nach einem Wechsel legt „Nachfolger anlegen“ den neuen Schlauch aus den Daten des alten an.
+
+### Geändert
+- Ein Wartungsauftrag aus einer Prüfpflicht lässt sich nur mit Ergebnis der Prüfung abschließen.
+- „Erledigt erfassen“ am Eintrag schließt den offenen Wartungsauftrag mit, wenn die Durchführung den Termin abdeckt.
+
+## [0.82.175] – 2026-12-14
+
+### Geändert
+- Auf Lagerplatz-Etiketten steht beim Feld „Lagerpfad“ der ganze Pfad mit „-“ getrennt (Lager-Regal-Fach-Platz); lange Pfade werden kleiner gedruckt statt abgeschnitten.
+
+## [0.82.174] – 2026-12-14
+
+### Neu
+- Jede Inventur bekommt eine fortlaufende Nummer je Geschäftsjahr (z. B. INV-2026-0007), und die Seite „Inventur“ listet alle offenen, gebuchten, abgebrochenen und stornierten Inventuren mit Filtern, Wert der Differenzen und Export.
+- Beim Zählen bleibt jede Eingabe mit Person und Uhrzeit im Verlauf der Zeile erhalten, auch wenn sie später geändert wird.
+- Wer gezählt hat, bestätigt die eigene Zählung; gebucht wird ohne alle Bestätigungen nur noch mit Grund.
+- Zählliste (mit oder ohne Soll) und Inventurprotokoll lassen sich als PDF drucken; nach einem Storno gibt es einen Nachtrag.
+- Nur der erste Ausdruck von Protokoll und Nachtrag ist das Original, jeder weitere ist als „Kopie“ gekennzeichnet.
+- Das unterschriebene Protokoll lässt sich als Scan an der Inventur ablegen; bis dahin steht dort „Unterschrift fehlt“.
+- Protokoll und Storno-Nachtrag nennen Lagerorte, Teile und Personen mit dem Stand beim Abschluss, auch wenn sie erst später erzeugt werden.
+- Lagerbuchungen lassen sich mit Grund stornieren: Es entsteht eine Gegenbuchung, die alte Zeile bleibt stehen; auch eine ganze gebuchte Inventur lässt sich stornieren.
+- Die Lagerbewegungen zeigen Stückpreis und Wertänderung zum Zeitpunkt der Buchung.
+- Neue Seite „Inventar zum Stichtag“: Bestand und Wert zu einem Datum je Lagerort und Kategorie, mit Export.
+- Neue Seite „Lagerbuch prüfen“: Das PDH versiegelt die Buchungen jede Nacht und zeigt, ob nachträglich etwas verändert wurde.
+- Teileliste, Kurzansicht und Lagerortseite zeigen, wann zuletzt gezählt wurde.
+- In der Betriebsmittelausgabe lassen sich Person, Kostenstelle und Anlage einer Buchung mit Grund berichtigen.
+- In den Firmenstammdaten lässt sich der Beginn des Geschäftsjahrs festlegen (gilt nie rückwirkend).
+- Neue Seite Wissen › Rechtsquellen mit den Rechtsgrundlagen zur Inventur samt Fundstelle, Link, Abrufdatum und Kennzeichen.
+- Das Handbuch hat ein neues Kapitel „Inventur – Verfahrensdokumentation“, und in den Managementsystemen liegt der Entwurf „Inventurrichtlinie (Muster)“ zum Ausfüllen.
+
+### Geändert
+- Gebuchte Lagerbewegungen, Betriebsmittelausgaben und abgeschlossene Inventuren lassen sich nicht mehr ändern oder löschen; Fehler werden mit Storno oder Korrektur berichtigt.
+- Während einer Inventur ist der ganze gezählte Bereich gesperrt, auch leere und neu dazukommende Unterorte.
+- Eine Inventur abzubrechen braucht jetzt einen Grund und das Korrektur-Recht; nur wer sie angelegt hat, darf sie ohne dieses Recht abbrechen, solange nichts gezählt ist.
+- Das frühere Inventurfenster entfällt; die Taste „Inventur“ öffnet die Seite „Inventur“.
+- Der Verbrauch einer Reservierung wird als eigene Zeile „Verbrauch aus Reservierung“ gebucht, die Reservierung selbst bleibt unverändert stehen.
+- Auch eine Zählung ohne Abweichung steht als „Zählung ohne Abweichung“ in den Lagerbewegungen.
+- Wartungsaufträge und Aufgaben mit Lagerbuchungen werden statt gelöscht verworfen und archiviert.
+
+### Sicherheit
+- Neues Recht „Lager: Inventuren, Protokolle, Inventar zum Stichtag und Lagerbuch-Prüfung ansehen“ für Buchhaltung und Prüfer; Rollen mit Bestandskorrektur oder Lager-Bereichsadministrator haben es schon.
+- Stornieren darf nur, wer das neue Recht „Lager: Buchungen und Inventuren stornieren“ hat; beim Update bekommen es nur Administratoren und Lager-Bereichsadministratoren.
+- Neue Rechte „Rechtsquellen: ansehen“, „anlegen und bearbeiten“ und „endgültig löschen“, verteilt wie die Rechte der Managementsysteme.
+- Die Datenbank selbst lehnt Änderungen an festgeschriebenen Lagerdaten ab, auch von anderen Programmen.
+
+## [0.82.173] – 2026-12-14
+
+### Neu
+- Ein Anlagenterminal lässt sich per Direktlink oder QR-Code mit der eigenen Anmeldung im Browser ausprobieren (Testansicht). Der Zugang wird je Terminal auf der Benutzerseite eingeschaltet; Buchungen sind echt.
+- Neues Recht „Terminal zum Testen öffnen“, zunächst bei allen Rollen.
+
+## [0.82.172] – 2026-12-13
+
+### Neu
+- „Zeit manuell erfassen“ zeigt die Zeiten, in die dich Kollegen im Fertigstellen-Assistenten eingetragen haben: im Zeitstrahl als gelbes Feld, das sich wie „frei“ antippen lässt (Zeit wird übernommen, unten „Bestätigen“), dazu oben als Liste „Zu bestätigen“ mit allen Tagen.
+
+## [0.82.171] – 2026-12-13
+
+### Behoben
+- Auf der Seite „Zeitbuchungen“ öffnet „Manuell“ jetzt dasselbe Fenster wie „Manuell erfassen“ im Menüband – mit dem Zeitstrahl des Tages und den antippbaren freien Zeiten, auch in der klassischen Oberfläche.
+
+### Geändert
+- Im Fenster „Zeit manuell erfassen“ lässt sich eine Tätigkeit wählen. Eine abweichende Kostenstelle trägst du bei Bedarf nach dem Buchen unter „Eintrag bearbeiten“ ein.
+
+## [0.82.170] – 2026-12-12
+
+### Behoben
+
+- Am Handy öffnet „Zeitarbeitskraft anlegen“ auf der Seite „Benutzer“ jetzt sein Fenster; es blieb in der Baumansicht unsichtbar.
+
+## [0.82.169] – 2026-12-12
+
+### Neu
+
+- Zeitarbeitskräfte: Unter „Benutzer“ legst du Kräfte aus einer Zeitarbeitsfirma mit einem schlanken Stamm an – Vorname, Nachname, Benutzername, Zeitarbeitsfirma, Abteilung, Rolle, Karte und Einsatzende, ohne E-Mail-Adresse, Telefon und Privatdaten.
+- Je Zeitarbeitskraft wählst du die Anmeldung: Kennwort, Karte (RFID) oder beides. Die Wahl gilt am Bildschirm, am Terminal und an der Schnittstelle.
+- Nach dem Einsatzende ist das Konto gesperrt; die Benutzerliste zeigt sieben Tage vorher „läuft ab am …“ und das Schild „Zeitarbeit · Firma“.
+
+### Geändert
+
+- Die E-Mail-Adresse eines Kontos darf fehlen. Wo PDH bisher eine Adresse voraussetzte (Benachrichtigungen, Berichte, Verzeichnisabgleich, Kennwort vergessen), werden Konten ohne Adresse übersprungen.
+
+### Sicherheit
+
+- Eine Zeitarbeitskraft kann sich nur auf dem gewählten Weg anmelden; nach dem Einsatzende wird sie überall abgewiesen und laufende Sitzungen enden.
+
+## [0.82.168] – 2026-12-11
+
+### Neu
+
+- Bei der Anmeldung mit Passwort kannst du „Auf diesem Gerät angemeldet bleiben“ ankreuzen (90 Tage ab der letzten Nutzung).
+- „Mein Konto“ zeigt die angemeldeten Geräte; dort entfernst du einzelne oder alle.
+
+### Sicherheit
+
+- Abmelden vergisst das Gerät; ein neues Passwort oder ein gesperrtes Konto vergisst alle. Systembenutzer (Terminals, Wandbildschirme) werden nie gemerkt, und solange der Bildschirmschoner sperrt, meldet sich das Gerät nicht von selbst an.
+
+## [0.82.167] – 2026-12-11
+
+### Geändert
+
+- E-Mail-Signaturen: Bilder dürfen beim Hochladen bis 2 MB groß sein (bisher 1 MB).
+
+### Behoben
+
+- Noch benutzte Einträge löschen (z. B. Projekt mit Anlage im Bau, SNMP-Profil, Lagerort mit Buchungen): Auf Servern mit PostgreSQL 18 kam 
+
+## [0.82.166] – 2026-12-11
+
+### Neu
+
+- E-Mail-Signaturen gestaltest du jetzt wie in Word, mit Bildern per Hochladen oder Link; das HTML bleibt über einen Knopf erreichbar.
+
+### Behoben
+
+- Checklisten (Wartung): Die Felder zum Bearbeiten eines Punkts sind erst nach Klick auf den Stift zu sehen – bisher standen sie bei jedem Punkt offen.
+
+## [0.82.165] – 2026-12-11
+
+### Neu
+
+- Checklisten lassen sich als einklappbarer Baum aufbauen: Punkte bekommen eine Gruppe, mit „/“ auch Untergruppen, und beim Abhaken zeigt die Übersicht denselben Baum.
+
+### Geändert
+
+- Im Reiter Checklisten sind die Checklisten zunächst zugeklappt; „nach oben“ und „nach unten“ verschieben einen Punkt innerhalb seiner Gruppe.
+
+## [0.82.164] – 2026-12-11
+
+### Neu
+
+- Eigene Kommen-, Gehen- und Pausenzeiten kannst du im laufenden Monat selbst korrigieren und nachtragen, jede Änderung mit Begründung.
+- Vorgesetzte korrigieren alle Anwesenheits- und Buchungszeiten ihrer Mitarbeitenden.
+
+### Geändert
+
+- Eigene Zeitbuchungen lassen sich nur noch im laufenden Monat ändern, löschen oder nachtragen; ältere korrigiert die vorgesetzte Person oder die Verwaltung.
+
+### Sicherheit
+
+- Neues Recht „Eigene Anwesenheitszeiten im laufenden Monat korrigieren“; alle Rollen außer dem Terminal haben es.
+
+## [0.82.163] – 2026-12-11
+
+### Neu
+
+- Unter „Mein Konto“ wählst du, ob es nach der Anmeldung zur Startseite oder zum Leitstand geht.
+
+### Geändert
+
+- Wer sich über „Anmelden“ am Leitstand anmeldet, landet auf der Startseite statt wieder auf dem Leitstand.
+
+## [0.82.162] – 2026-12-11
+
+### Neu
+
+- Bilder und Dokumente lassen sich überall, wo du Dateien auswählen kannst, auch mit der Maus hineinziehen und loslassen.
+
+## [0.82.161] – 2026-12-11
+
+### Neu
+
+- Checklisten: Jeder Punkt kann auf einen Eintrag aus dem Bereich „Dienste“ verweisen (z. B. ein Grafana-Dashboard). Im Fertigstellen-Assistenten öffnet ein Knopf beim Punkt den Dienst in einem neuen Fenster.
+
+## [0.82.160] – 2026-12-11
+
+### Geändert
+
+- Das Menüband zeigt nur noch Symbole; der Text erscheint, wenn man mit der Maus darauf fährt. Wer ihn immer sehen will, stellt unter „Mein Konto“ → „Menüband“ auf „Symbole mit Text“. Auf Handy und Tablet steht der Text weiterhin da.
+- Neue Oberfläche: Im Baum lässt sich erst per Ziehen verschieben, wenn unter „Einstellungen“ der „Bearbeitungsmodus“ eingeschaltet ist – so verschiebt niemand mehr versehentlich eine Anlage oder einen Lagerort. „Verschieben nach …“ geht weiterhin immer.
+- Kategorien (#) sind ausgeblendet; der Knopf „# Kategorien“ blendet sie ein und aus. Ein laufender Filter bleibt sichtbar.
+
+## [0.82.159] – 2026-12-11
+
+### Geändert
+- Schnellübersicht: Ein Bauteil auf NOK und wieder auf OK schalten darf jetzt, wer die Infrastruktur ansehen darf; „Infrastruktur bearbeiten“ braucht es dafür nicht mehr.
+
+### Sicherheit
+- Schnellübersicht: Schalten und „nOK melden“ gehen nur an Anlagen, die die Übersicht der Person zeigt, und beachten die Abteilung des Rechts. Auch der Reiter „Bauteile“ speichert nur noch mit dem Bearbeiten-Recht in der Abteilung der Anlage.
+
+## [0.82.158] – 2026-12-10
+
+### Neu
+
+- Anlagen-Schnellübersicht: Wird ein Bauteil auf nOK gesetzt, legt das PDH ein Ticket an der Anlage an; solange es offen ist, entsteht kein zweites.
+- Anlagen-Schnellübersicht: Über „nOK melden“ meldest du an jeder Anlage und Unteranlage, was nicht in Ordnung ist – daraus wird ein Ticket.
+
+### Geändert
+
+- Anlagen-Schnellübersicht: Auch offene Tickets, Aufgaben und laufende Rüstzeiten färben eine Anlage gelb, kritische Tickets und nOK-Meldungen rot.
+- Bäume sind beim Einstieg in eine Seite zugeklappt; was du öffnest, bleibt offen, solange du auf der Seite bleibst.
+
+## [0.82.157] – 2026-12-10
+
+### Geändert
+- KVP im neuen Rahmen: Links steht der Anlagenbaum mit den Vorschlägen samt Gruppe „Ohne Anlage“, in der Mitte die Liste mit Kurzansicht bzw. der Vorschlag, und die Funktionen samt Dashboard, PDCA-Board und Regeln stehen im Menüband (ohne Recht grau mit Grund).
+- Die KVP-Liste im neuen Rahmen ist nach Anlage gruppiert und lässt sich als CSV exportieren, drucken und in den Spalten anpassen; Filter bleiben beim Öffnen und Speichern erhalten.
+- Stillstände im neuen Rahmen: Links steht der Anlagenbaum mit den Stillständen, in der Mitte die Liste mit Kurzansicht; die Auswertung je Grund und je Anlage sowie die weiteren Funktionen stehen im Menüband (ohne Recht grau mit Grund). Die Liste lässt sich als CSV exportieren, drucken und in den Spalten anpassen.
+
+## [0.82.156] – 2026-12-10
+
+### Geändert
+- Infrastruktur im neuen Rahmen: Links steht der Anlagenbaum, in der Mitte die Liste mit Kurzansicht bzw. die Anlage mit allen Reitern, und die Funktionen stehen im Menüband (ohne Recht grau mit Grund).
+- Die Anlagenliste im neuen Rahmen lässt sich als CSV exportieren, drucken und in den Spalten anpassen.
+
+## [0.82.155] – 2026-12-10
+
+### Geändert
+- Labor im neuen Rahmen: Prüfaufträge und Prüfpläne zeigen links den Baum nach Anlage mit den Einträgen darin, in der Mitte Liste oder Detail, und alle Funktionen im Menüband (ohne Recht grau mit Grund).
+
+### Sicherheit
+- Labor im neuen Rahmen: Namen von Anlagen, die man nicht sehen darf, erscheinen weder in Liste, Baum, Kurzansicht, Detailseite noch in der CSV-Datei.
+
+## [0.82.154] – 2026-12-10
+
+### Neu
+- Messmittel sehen in der neuen Oberfläche aus wie das Material: links der Baum mit den Messmitteln nach Einsatzort oder Aufbewahrungsort (dazu „Extern bei Kalibrierstelle“ und „Ohne Ort“), darüber Kennzahlen, und die Kurzansicht klappt unter der Zeile auf.
+- Neu anlegen, Ausgeben, Zurücknehmen, Kalibrierung erfassen, Versenden, Export und Drucken stehen im Menüband; was gerade nicht geht, ist grau und nennt den Grund.
+
+### Sicherheit
+- Baum, Liste und Kurzansicht der Messmittel in der neuen Oberfläche nennen keine Namen von Anlagen oder Lagerorten fremder Abteilungen – auch nicht als übergeordnete Anlage im Pfad und nicht auf der Detailseite.
+
+## [0.82.153] – 2026-12-10
+
+### Behoben
+
+- Die Übersicht eines Messmittels zeigt Feldnamen und Werte jetzt in zwei Spalten wie die Kurzansicht, und die Aufzählung der letzten Kalibrierungen ragt nicht mehr links hinaus.
+- Auf der Seite eines Messmittels entfällt der Knopf „Öffnen“, der nur auf dieselbe Seite führte.
+- Wird das Speichern eines Messmittels abgelehnt, bleiben die Eingaben im Formular stehen.
+- In der Datensicherung passt das Formular zum Wiederherstellen auch am Handy vollständig auf den Bildschirm.
+
+## [0.82.152] – 2026-12-10
+
+### Neu
+
+- Das Skript scripts/pdh-install.sh prüft einen neuen Server (Debian 13 oder Ubuntu 24.04) auf alle Voraussetzungen und installiert auf Wunsch Fehlendes samt Grafana, Nextcloud, n8n, pgAdmin und code-server.
+
+### Behoben
+
+- Auf einer neu installierten, leeren Datenbank startet der Einrichtungsassistent wieder.
+
+## [0.82.151] – 2026-12-10
+
+### Neu
+
+- Beim Aufbewahrungsort eines Messmittels gibt es „Einsatzort (fest verbaut)“ für Messmittel, die fest an einer Anlage stehen oder in einer Abteilung verbaut sind.
+- Als Kalibrierstelle wählst du jetzt zuerst Extern oder Intern; intern sind es Abteilungen, die als „Interne Prüfstelle“ mit namentlich genannten Prüfverantwortlichen gekennzeichnet sind.
+- Im Partnerstamm gibt es den Haken „Prüfdienst“; die Liste der Messmittel zeigt zusätzlich den Aufbewahrungsort.
+
+### Geändert
+
+- Als externe Kalibrierstelle sind nur noch Firmen mit dem Haken „Prüfdienst“ wählbar; alle bisher als Kalibrierstelle verwendeten Firmen haben ihn automatisch bekommen.
+
+### Sicherheit
+
+- Eine interne Kalibrierung dürfen nur die Prüfverantwortlichen der Prüfstelle und Messmittel-Administratoren eintragen, zusätzlich zum Recht „Kalibrierung erfassen“.
+- Liegt ein Messmittel bei einer internen Prüfstelle, gilt das auch dann, wenn beim Eintragen keine Stelle genannt wird; eine Abteilung, bei der noch Messmittel liegen, lässt sich nicht entfernen.
+
+## [0.82.150] – 2026-12-10
+
+### Neu
+
+- Beim Wiederherstellen einer Sicherung gibt es den Haken „Als Testkopie“: So lässt sich der echte Datenstand auf ein Testsystem holen, ohne dass dieses Mails oder Meldungen verschickt oder in Fremdsysteme schreibt.
+
+### Behoben
+
+- Nach dem Wiederherstellen einer Sicherung laufen keine Zeitpläne und Verbindungen mehr mit dem Stand von vorher weiter; ein Neustart ist dafür nicht nötig.
+
+## [0.82.149] – 2026-12-10
+
+### Neu
+
+- Die Suche (Strg+K) findet jetzt auch Aufgaben, Wartungsaufträge, Projekte und KVP-Vorschläge, die du sehen darfst; Aufgaben nur mit dem Recht für Aufgaben oder wenn du beteiligt bist.
+
+### Behoben
+
+- Am Leitstand sehen Gäste in der neuen Oberfläche nur noch einen Anmelde-Knopf.
+- Am Ticket ist der Papierkorb-Knopf entfernt; er hatte keine Wirkung.
+
+## [0.82.148] – 2026-12-10
+
+### Neu
+
+- Ein selbst gebauter code-server (Docker Compose mit eigener Dockerfile) wird erkannt: Das PDH zeigt die laufende und die neueste Version und den Befehl zum Neubauen.
+
+### Behoben
+
+- Andere selbst gebaute Compose-Dienste stehen als „lokal gebaut“ in der Update-Karte statt mit einer fehlgeschlagenen Prüfung.
+
+## [0.82.147] – 2026-12-09
+
+### Behoben
+
+- Auf der Seite eines eingebetteten Dienstes zeigt das Menüband jetzt auch die Bänder der Dienste und die Update-Seiten.
+
+## [0.82.146] – 2026-12-09
+
+### Geändert
+- Neue Oberfläche: Im Menüband steht auf jeder umgestellten Seite als erste Gruppe **Bearbeiten** mit immer denselben acht Tasten – Plus (Neu), Speichern, Kopieren, Einfügen, Sammelanlegen, Abbrechen, Ausschneiden, Zum Löschen vormerken. Was auf der Seite nicht geht oder wofür das Recht fehlt, ist grau; der Hinweis nennt den Grund.
+- Neue Oberfläche: Bis 1180 Pixel Breite (Handy und Tablet) erscheinen dieselben Tasten als Leiste oben im Formular, die Gruppe im Band entfällt dann.
+- Neue Oberfläche: Im Band Start stehen nur noch **Neu** (Assistent) und **Zuweisen** (als Auswahl: offene Vorgänge ohne Zuweisung, diesen Vorgang zuweisen); Speichern und Abbrechen der Startseite stehen nur noch in der Gruppe Bearbeiten, „Zuweisen“ nicht mehr zusätzlich im Band der Vorgänge.
+- Infrastruktur und Lager (Lagerorte, Ersatzteile, Lagerbewegungen) haben die Gruppe Bearbeiten: Ein Eintrag im Baum lässt sich kopieren, ausschneiden und an anderer Stelle einfügen; Ausschneiden und Einfügen verschiebt über dieselbe geprüfte Route wie das Ziehen im Baum, mit Nachfrage und Rückgängig. „Zum Löschen vormerken“ fragt nach einem Grund.
+
+### Behoben
+- Ausschneiden, Zum Löschen vormerken und Einfügen werden erst frei, wenn du am markierten Eintrag bzw. am Ziel das Recht hast – sonst grau mit Grund. Im Lager passt Einfügen zur Art der Ablage (Verschieben, Kopieren, ganz oben).
+- Einfügen nach Ausschneiden: Die Ablage bleibt, bis der Server das Verschieben bestätigt hat; bei einem Fehler nennt die Statusleiste den Grund.
+- Löschvormerkung: Das Textfeld hat seine Beschriftung, der Dialog ist für Vorlesegeräte benannt, der markierte Eintrag im Baum wird als aktuell gemeldet.
+
+## [0.82.145] – 2026-12-09
+
+### Neu
+- Im Bereich „Dienste“ steht im neuen Rahmen jeder Dienst als eigenes Band im Menüband, dazu ein Band „Updates“ mit Verweisen auf Core-Einstellungen, Server-Einstellungen und Datensicherung.
+- Nextcloud erscheint in der Übersicht „Dienste“ auch dann, wenn noch kein Dienst eingetragen ist.
+
+### Geändert
+- Als eigene Dienste hinter der PDH-Anmeldung sind jetzt auch /pgadmin, /code und /n8n erlaubt (bisher nur /grafana). Sie laufen wie bisher schon beim direkten Aufruf in derselben Origin hinter der PDH-Anmeldung; neu ist nur das Einbetten im mittleren Feld.
+
+## [0.82.144] – 2026-12-09
+
+### Behoben
+- Der Zeit-Baustein an IT-Gerät und Vorgängen lädt jetzt auch am Handy; er blieb dort auf „Wird geladen …“ stehen.
+
+## [0.82.143] – 2026-12-09
+
+### Neu
+- An jeder Anlage (auch Fahrzeug und Anhänger), jedem IT-Gerät und jedem Vorgang (Störung, Ticket, Aufgabe, Wartungsauftrag) siehst du die gebuchte Zeit: Summe, Verlauf je Monat, Aufteilung nach Ziel und Person, Einzelbuchungen und CSV-Export.
+- Zeiten an einem Vorgang ohne eigene Anlage zählen in der Summe der Anlage des Vorgangs mit; IT-Zeiten werden nicht doppelt gezählt, „Sonstiges“ nie.
+- In „Zeitbuchungen“ findet der Anlagenfilter jetzt auch Buchungen an Vorgängen dieser Anlage; neu sind die Filter nach IT-Gerät, Vorgang und Fuhrpark (der Fuhrparkfilter zählt auch Buchungen an Vorgängen eines Fahrzeugs). Der Link „In Zeitbuchungen öffnen“ übernimmt den ausgeschalteten Haken „Unteranlagen“, und der Haken setzt den Zeitraum nicht mehr zurück.
+
+### Geändert
+- Die Zeitliste an Störung, Ticket und Aufgabe ist durch den neuen Baustein ersetzt; der Wartungsauftrag bekommt einen Reiter „Zeit“.
+
+### Sicherheit
+- Ohne das Recht für fremde Zeiten zeigt der Baustein nur Summe, Monats- und Zielwerte – keine Personenzahl, keine Buchungsdaten und keine Zähler fremder Buchungen; die CSV nennt nie den Namen einer nicht sichtbaren Anlage.
+- Die Summe sieht, wer den Datensatz sehen darf; Einzelbuchungen anderer und die Aufteilung je Person sehen nur noch Personen mit „Zeiten aller sehen“ (überall oder in der Abteilung), Vorgesetzte und Zeiterfassungs-Administratoren – bisher sah jeder mit Zugriff auf den Vorgang alle Buchungen.
+
+## [0.82.142] – 2026-12-09
+
+### Neu
+- „Manuell erfassen“ zeigt deine Einträge des gewählten Tages als Zeitstrahl und schlägt freie Zeiträume zum Antippen vor.
+- Tippst du einen freien Bereich an, passen sich Von und Bis genau an diesen Bereich an; die Schnellwahl bleibt dann darin.
+- Von und Bis lassen sich groß eintippen („730“ wird 07:30), mit −/+ um 15 Minuten verschieben oder per Schnellwahl setzen.
+- Bei „Woran gearbeitet?“ wählst du Vorgang, Anlage, Fuhrpark, IT oder Sonstiges und suchst den Eintrag direkt im Fenster; Anlage und Fuhrpark wählst du im gewohnten Anlagenbaum.
+- Nach dem Buchen bleibt das Fenster offen, der Eintrag erscheint sofort und lässt sich mit „Rückgängig“ zurücknehmen.
+
+### Geändert
+- Überschneidet sich die gewählte Zeit mit einer eigenen Buchung, ist „Buchen“ gesperrt und die Buchung rot markiert.
+
+### Behoben
+- „Manuell erfassen“: Beim Tageswechsel verschwinden die Einträge und freien Zeiten des alten Tages sofort, „Buchen“ ist bis zum Laden des neuen Tages gesperrt; Schließen während einer Buchung lädt die Seite danach trotzdem neu.
+- An Tagen mit Zeitumstellung zeigt „Manuell erfassen“ keine freien Zeiträume und keinen Zeitstrahl, sondern nur die Liste; Überschneidungen prüft der Server beim Buchen.
+- Die Schnellwahl bis 24:00 (Lücke 23:30–24:00) bucht jetzt bis Mitternacht statt bis 23:59.
+- Eine Anlage einer anderen Abteilung meldet beim Zeitbuchen „Anlage nicht gefunden.“ wie eine unbekannte Anlage.
+- Eine Eingabe in Von/Bis verschluckt den Klick auf einen freien Zeitraum nicht mehr; alte Suchantworten überschreiben keine neueren.
+- Eine unvollständige Skizze im Handbuch (Kapitel Prüflabor) verhinderte das Laden der Vorlagen.
+
+### Sicherheit
+- Zeit auf einen Vorgang buchen geht nur noch, wenn du den Vorgang sehen darfst (auch bei „Zeit starten“ ohne Vorgangsseite).
+- Zeit auf eine Anlage oder ein Fahrzeug buchen geht nur noch, wenn du die Infrastruktur in deren Abteilung sehen darfst und die Anlage aktiv ist.
+
+## [0.82.141] – 2026-12-09
+
+### Neu
+
+- Betriebsmittelausgabe im Kiosk-Stil: drei Schritte „Was – Artikel – Person & Buchen“ mit großen Kacheln (mindestens 64 px, am Terminal und mit Handschuhen bedienbar). Schritt 1: Ausgabe, Rückgabe oder Reservierung; die Ausgabestelle wird je Gerät gemerkt. Schritt 2: Artikelkacheln mit Bild, Bestand und – nur mit Recht – Preis, oben „Häufig genutzt“ (Ausgaben der letzten 90 Tage an dieser Stelle), großes Suchfeld auch für Scanner, ein Tipp legt 1 Stück in den Korb; Ausverkauftes ist grau mit „nicht vorrätig“. Schritt 3: Person (Karte oder Name), Anlage oder Kostenstelle, Zusammenfassung, großer Knopf „Buchen“ und eine Bestätigung, die nach 8 Sekunden zu Schritt 1 zurückkehrt. Ohne JavaScript bleibt alles über Formulare bedienbar.
+- Reservierung von Betriebsmitteln: Die Menge wird sofort aus dem freien Bestand genommen und liegt für die Person bereit (Abholtag, vorbelegt morgen). Abholen bei der Ausgabe, Stornieren durch die Person oder mit dem Recht „Betriebsmittel freigeben“; nicht abgeholte Reservierungen verfallen nach einer einstellbaren Zahl Tage (Vorgabe 7, unter Ausgabestellen). Offene Reservierungen stehen an der Ausgabestelle.
+- Die Kostenstelle kommt von der Anlage: Wählst du bei der Ausgabe eine Anlage, übernimmt PDH deren Kostenstelle, sonst die der nächsten übergeordneten Anlage; sie wird angezeigt und mit der Ausgabe gespeichert (auch über die Schnittstelle). Ohne Anlage wählst du die Kostenstelle von Hand; fehlt beides, erscheint eine Fehlermeldung.
+
+- Eine Ausgabestelle ist immer ein Lagerort (kein Regal, Fach oder Platz); der Schalter ist nur dort möglich, auch beim Terminal-Lager. Ihr Bestand umfasst alle Regale, Fächer und Plätze darunter: Bei der Ausgabe wird dort gebucht, wo das Teil liegt (automatisch der Ort mit dem größten Bestand, reicht er nicht, wird die Menge auf mehrere Orte verteilt; im Korb lässt sich ein Ort ausdrücklich wählen). Ausgeben, Reservieren, Abholen und Stornieren prüfen das Recht an dem Ort, an dem wirklich gebucht wird: Regale und Fächer einer anderen Abteilung zählen weder zum Bestand noch zur Auswahl. Eine Ausgabestelle mit offenen Reservierungen lässt sich nicht aufheben, die Rückgabe geht standardmäßig an den Ort der letzten Ausgabe. Offene Mengen und Reservierungen gelten je Ausgabestelle. Eine bisher an einem Unterort festgelegte Ausgabestelle wandert beim Update zum Lagerort darüber; ohne Lagerort darüber zeigt die Verwaltung „kein Lagerort – bitte umstellen“.
+
+### Geändert
+- Rückgabe: Das Teil geht an den Ort der letzten Ausgabe an dieselbe Person, Ausgabestelle und Kostenstelle oder Anlage; die Person lässt sich auch über die Namenssuche finden. Reservierungen zum Abholen sind nicht mehr vorangekreuzt. Für andere Personen reservieren darf nur, wer an der Ausgabestelle ausgeben darf; offene Reservierungen mit Namen sehen nur Berechtigte, die Person sieht ihre eigenen, und die anlegende Person darf sie stornieren.
+- Die Anlage in Schritt 3 wird nur übernommen, wenn du sie sehen darfst; eine nicht vorhandene Kostenstelle wird abgelehnt. Reservierungen, die beim Verfall einen Fehler melden, blockieren den Lauf nicht mehr. Auf dem Handy ist die Seite bis 320 Pixel Breite und bei Schrift 110 bis 130 % bedienbar.
+- Die Reiter der Betriebsmittelausgabe haben Abstand, einen Rahmen und eine Tippfläche von mindestens 44 Pixeln; der aktive Reiter ist mit dem Akzent hervorgehoben.
+- Eine Anlage ohne hinterlegte Kostenstelle genügt für die Ausgabe; die Kostenstelle ist dann freiwillig. Die Fehlermeldung kommt nur noch, wenn weder Anlage noch Kostenstelle gewählt sind.
+- Die alten Reiter „Ausgabe“ und „Rückgabe“ der Betriebsmittelausgabe sind in den neuen Ablauf übergegangen; das Terminal zeigt denselben Ablauf mit seinem eigenen Lager.
+
+### Behoben
+- Betriebsmittelausgabe, Rückgabe: Das Teil geht nur noch an die Orte zurück, an denen es ausgegeben wurde (älteste Ausgabe zuerst, je Ort höchstens die dort ausgegebene Menge) – und nur an aktive Orte, an denen du buchen darfst. Gibt es keinen solchen Ort, lehnt PDH mit einer klaren Meldung ab, statt ins Hauptlager zu buchen.
+- Betriebsmittelausgabe: Können die Rechte der Lagerorte nicht geprüft werden, wird die Buchung abgelehnt, statt alle Orte freizugeben. Ein Ort, der erst nach der Rechteprüfung unter die Ausgabestelle verschoben wird, wird nicht mehr belastet.
+- Betriebsmittelausgabe: Wer für andere reserviert, braucht auch an dem Lagerort, an dem wirklich gebucht wird, das Ausgaberecht; „Ausgabestelle aufheben“ und gleichzeitiges Reservieren schließen sich jetzt gegenseitig aus.
+- Betriebsmittelausgabe, Schritt 3: Die Kostenstelle kommt aus der Anlage; eine andere Kostenstelle zur gewählten Anlage wird abgelehnt. Ist die Anlage der letzten Ausgabe für dich nicht sichtbar, wird auch ihre Kostenstelle nicht vorbelegt.
+
+### Sicherheit
+- Reservierungen der Betriebsmittelausgabe können nicht mehr mit ihrem Teil oder Lagerort gelöscht werden (Fremdschlüssel beschränken statt zu löschen); beim Umstellen alter Ausgabestellen bleiben Terminal-Lager und Bezugslager getrennt.
+
+## [0.82.140] – 2026-12-09
+
+### Neu
+
+- Neuer Bereich **Labor** (Teil 1): **Prüfpläne** mit Merkmalen (Messwert, berechnet mit Formel, i.O./n.i.O., Text; Grenzen, Messmittel-Pflicht je Merkmal) und **Prüfaufträge** LA-00001 … mit fest kopierten Merkmalen. Werte je Stück und Merkmal von Hand oder per Import aus CSV und Excel (Spaltenzuordnung wird am Plan gemerkt, Dezimalkomma wird verstanden).
+- Auswertung je Plan und überschreibbar je Merkmal: jedes Stück i.O., Mittelwert gegen die Grenzen oder Statistik mit s, Cp und Cpk (Mindest-Cpk Vorgabe 1,33). Das Protokoll zeigt Mittelwert, Minimum und Maximum, bei Statistik dazu s, Cp und Cpk.
+- Optional **Vier-Augen-Freigabe** je Prüfplan: eine Person schlägt die Bewertung vor, eine andere gibt frei oder weist mit Grund zurück.
+- Das benutzte Messmittel wird je Merkmal erfasst; ein gesperrtes Messmittel (Frist abgelaufen, extern, ausgemustert) lehnt PDH ab.
+- **PDF-Protokoll** am Prüfauftrag, auf Wunsch zusätzlich auf dem Netzlaufwerk des Plans abgelegt. Strg+K findet Prüfaufträge.
+- Neue Rechte „Labor“ (ansehen, beantragen, prüfen, freigeben, Pläne pflegen, Bereichsadministrator) mit Abteilungsebene.
+- Vorbereitet für Teil 2 (Anforderung, Auslöser, Folgen bei n.i.O.): die Spalten sind da, die Abläufe noch nicht.
+- Beim Update bekommen alle Rollen außer Betrachter, Terminal und Bildschirmschoner „Labor ansehen“ und „Labor: beantragen“; Prüfen, Freigeben, Prüfpläne pflegen und Verwalten bekommen nur Administratoren. „Beantragen“ wirkt erst mit Teil 2.
+- Werte von Hand speichern schreibt nur geänderte Zellen; hat jemand anderes inzwischen denselben Wert geändert, bleibt dessen Wert stehen und PDH meldet es. Der Import meldet doppelte Stücke und Spalten sowie zu kurze Zeilen.
+
+### Sicherheit
+
+- Neue Rechte `lab.view`, `lab.request`, `lab.test`, `lab.release`, `lab.edit` und `lab.admin` (Bereichsadministrator, löscht als Einziger endgültig), jeweils überall oder nur in einer Abteilung.
+- Die Vier-Augen-Freigabe gilt nur für die Fassung des Vorschlags, die die Person gesehen hat; weder wer vorgeschlagen noch wer den Auftrag angelegt hat darf freigeben.
+- Prüfaufträge und Prüfpläne bekommen die Abteilung der Anlage, sonst die des Plans, und behalten sie – auch wenn die Anlage später die Abteilung wechselt oder gelöscht wird. Haben beide keine, bleibt der Auftrag ohne Abteilung (die Abteilungen der anlegenden Person zählen nie); ihn sieht nur ein Recht „überall“. Die Migration ordnet vorhandene Aufträge und Pläne nur einmal zu. An Anlagen im Bau sehen sie nur Projektmitglieder.
+- Werte speichern und Import übernehmen verlangen „Labor ansehen“ und „Prüfen“ am Auftrag; die Spaltenzuordnung am Plan wird erst nach dem Sperren des Plans mit „Prüfpläne pflegen“ geprüft (Plan vor Auftrag, keine Verklemmung beim Löschen).
+- Den Zielordner am Netzlaufwerk ändert nur, wer Netzlaufwerke verwalten darf; Laufwerk und Ordner werden gegen den gesperrten Stand des Plans geprüft; auch das Entfernen eines eingetragenen Laufwerks verlangt dieses Recht.
+- Bei der Statistik ist ein Ergebnis ohne berechenbaren Cpk (ein Stück, alle Werte gleich, fehlende Grenze, Zahlenbereich unter- oder überschritten) nie i.O.: Es heißt „nicht bewertbar“ und zählt wie nicht bestanden; die Einzelbewertung springt nicht mehr ein. Statistik und Mittelwert werden nie vorzeitig bewertet; nur im Modus „jedes Stück“ macht ein Stück außerhalb der Grenzen den Auftrag sofort n.i.O.
+- Eine Wertkorrektur lässt das Messmittel des Stücks unverändert (auch wenn es inzwischen gesperrt ist); das gilt auch, wenn gleichzeitig die Messmittel-Spalte gewechselt wird und das Stück ein anderes Messmittel hat, als die Spalte zeigte. Das Protokoll nennt verschiedene Messmittel je Stück.
+- Der Import hält die gelesene Datei 30 Minuten auf dem Server (an Person und Auftrag gebunden); die Kennung wird vor dem Schreiben verbraucht, ein zweiter Versuch meldet „bereits übernommen“; scheitert das Festschreiben, bleibt die Datei für einen neuen Versuch da; Stücknummern der Zuordnung werden vollständig geprüft, Kollisionen der Spalten gemeldet, Excel-Zeilen mit leeren Zellen am Ende gelten nicht als zu kurz; die Planliste zählt nur sichtbare Aufträge.
+- Netzlaufwerke für die Protokoll-Ablage legt nur fest, wer Netzlaufwerke verwalten darf; Messmittel kann nur angeben, wer sie sehen darf; die Spaltenzuordnung des Imports speichert nur, wer Prüfpläne pflegen darf.
+
+## [0.82.139] – 2026-12-09
+
+### Neu
+
+- Der Lesebereich eines Vorgangs hat **drei Spalten**: links Infos und Knöpfe, in der Mitte die Meldungen, rechts der Verlauf – unter der aufgeklappten Zeile, Kachel oder Board-Karte. Jede Spalte zeigt höchstens so viele Zeilen, wie du eingestellt hast.
+- **Zeilen im Lesebereich** (3, 5, 10 oder 20) stellst du im Menüband unter Ansicht › Darstellung ein; die Firma legt unter Verwaltung › Gestaltung › Lesebereich die Vorgabe fest (sonst 5).
+- Gibt es mehr Einträge, als die Spalte zeigt, öffnet der Knopf „…“ die Detailseite im passenden Reiter; **Zurück** bringt dich dorthin zurück, wo du warst, der Vorgang ist wieder aufgeklappt. Am Leitstand und am Terminal lädt „…“ die ganze Spalte nach.
+- **Neue Meldung** ist jetzt ein Fenster mit Art (Maßnahme, Kommentar, Ursache, Lösung) und Text. Nach dem Speichern lädt die mittlere Spalte neu; bei einem Fehler bleibt das Fenster offen und nennt den Grund.
+- Am Leitstand und Anlagenterminal ohne Karte lassen sich Maßnahme und Kommentar eintragen (Autor: zugewiesene, sonst verantwortliche Person, sonst das Gerät, mit dem Zusatz „am Gerät“).
+- **Gäste über den Link des Leitstands** sehen Infos, Meldungen und den Verlauf (nur die Art der Änderung, Namen gekürzt) der angezeigten Vorgänge und dürfen Maßnahme und Kommentar eintragen – als „Gast“ und mit der Marke „über Link, ohne Anmeldung“. Die Firma kann das unter Verwaltung › Gestaltung › Lesebereich ausschalten.
+- Kacheln und Board-Karten mit einer **neuen Meldung von jemand anderem** (oder einem neuen Vorgang) leuchten hellblau und tragen die Marke „Neu“, bis du den Vorgang aufklappst oder öffnest. Im Leitstand gilt das auch für Gäste und Geräte (neuer als 30 Minuten, ohne Speicher).
+- Meldungen von Gästen tragen ihre Herkunft jetzt als eigenes Merkmal (nicht mehr als Textzusatz); der CSV-Export der Anlagen-Historie hat dafür die Spalte „Herkunft“.
+- Meldungen von Gästen tragen die Marke „über Link, ohne Anmeldung“ auch in den Karten „Kommentare“ und „Durchgeführte Maßnahmen“ der Detailseite, in der Kurzansicht und im Wartungsprotokoll. auch mit Bildschirmtastatur bedienbar: „Hinzufügen“ ist immer sichtbar und antippbar.
+- Neue Seite **Verwaltung → Direktlinks**: fertige Adressen für Geräte-Seiten (Leitstand im Vollbild, auch je Tafel, Betriebsmittelausgabe, Anlagenterminal und Infobildschirm, Material buchen, Inventur) zum Eintragen als Startseite im Browser – mit Kopieren, Öffnen, QR-Code und Hinweis, was die Seite braucht.
+- Die Adresse kommt aus der öffentlichen Adresse der Server-Einstellungen oder dem Cloudflare-Namen; kennt das PDH mehrere, lässt sich oben die gewünschte wählen. Ist keine feste Adresse bekannt, zeigt die Seite nur Pfade (ohne QR-Code und Kiosk-Befehl) und nennt den Weg, die Adresse einzutragen.
+- Handbuch: „Startseite am Gerät einrichten“ im Kapitel Administration, samt Kiosk-Start für Edge.
+
+### Geändert
+
+- Der rechte Lesebereich neben der Liste ab 1200 Pixel Breite und „Weitere laden“ je Abschnitt entfallen; die drei Spalten ersetzen sie. Die klassische Oberfläche bleibt unverändert.
+
+### Sicherheit
+
+- Gäste ohne Anmeldung können nur Maßnahme und Kommentar eintragen, nur an Vorgängen, die der Leitstand ihres Links zeigt, höchstens 10 Meldungen je Absenderadresse und Minute (IPv6 je /64-Netz) und 200 je Stunde für alle Gäste, die gespeichert werden (eine abgelehnte Meldung zählt nicht mit) (Text höchstens 2000 Zeichen). Die Abfrage „Neu“ prüft höchstens 50 Vorgänge je Aufruf und zählt zum Lesekontingent. Geräte dürfen höchstens 30 Meldungen in der Minute eintragen; Ursache und Lösung gibt es dort nur mit Anmeldung oder Karte.
+- Die Rücksprung-Adresse („Zurück“) wird geprüft: nur eigene Pfade der Anwendung.
+- Die Adressen entstehen nur aus der eingestellten öffentlichen Adresse oder dem Cloudflare-Namen, nie aus dem Namen im Aufruf (den kann ein Absender frei wählen). Im Link steht nie ein Kennwort oder Token. Die Seite braucht das Recht „Oberfläche: Vorgaben für Firma und Rollen“.
+- Gäste sind an die Tafel ihres Links gebunden (ohne Tafel im Link, unbekannte oder abgeschaltete Tafel: nicht gefunden) und sehen Störungen wie alle anderen offenen Vorgänge. Was auf einer öffentlichen Tafel steht, ist samt Meldungen für jeden mit dem Link lesbar – Gästen werden Namen nur als „Vorname + Initiale“ gezeigt (z. B. „Michael S.“). Lesen ist je Absenderadresse begrenzt (120 je Minute), Schreiben zuerst je Adresse, dann für alle; Anfragen von fremden Seiten im Browser (Herkunft, Sec-Fetch-Site oder Referer) werden vor dem Speichern abgewiesen.
+- Meldungen von Gästen laufen unter einem gesperrten Benutzer „Gast“ (nicht anmeldbar, nicht in Listen) und landen nie an einem inzwischen archivierten Vorgang (die Datenbank prüft das beim Speichern selbst) und gehen nie in die Warteliste des Abgleichs mit Fremdsystemen – auch nicht als Kopie in einem verknüpften Vorgang. Das Gast-Konto lässt sich auf keinem Weg ändern oder löschen (die Datenbank selbst lehnt es ab, zusätzlich die Benutzerverwaltung und die Schnittstelle) und wird bei einer Wiederherstellung im gesperrten Zustand neu angelegt (ein fremdes Konto mit dem Namen „pdh-guest“ bricht sie klar ab). Die Voreinstellung für alle (Meldungen über Link, Zeilen im Lesebereich) braucht das Recht „Oberfläche: Vorgaben für Firma und Rollen“ überall.
+- CSV-Dateien aus Listen schützen Zellen, die mit Leerraum oder einem Steuerzeichen (Tabulator, Zeilenumbruch) beginnen, vor Formeln in Excel; eine Anfrage nur mit Referer von fremder Seite wird abgewiesen.
+- Der Kommentar im Lesebereich folgt derselben Regel wie an Ticket und Störung (wer den Vorgang sehen darf); Maßnahme und Ursache brauchen weiter das Bearbeiten-Recht.
+- Der CSV-Export der Anlagen-Historie schützt Zellen, die mit =, +, - oder @ beginnen, gegen Formeln.
+
+## [0.82.138] – 2026-12-09
+
+### Neu
+- Neue Karte „Zusatzdienste und Updates“ in den Server-Einstellungen (Reiter „Cloudflare-Tunnel“): Sie zeigt für Grafana, code-server, n8n, pgAdmin, Ollama und weitere Dienste auf dem Server, welche Version läuft und ob eine neuere da ist. Neu dazukommende Dienste erkennt das PDH selbst.
+- Das PDH meldet nur: Es führt kein Update selbst aus. Zu jedem Dienst mit neuer Version zeigt die Karte den fertigen Befehl für diesen Server und diese Version (jeder Schritt mit eigenem „Kopieren“) und verweist auf die Anleitung „So aktualisierst du einen Dienst von Hand“ im Handbuch. Aktualisieren per Knopf folgt in einer späteren Version.
+- Kann das PDH eine Quelle nicht lesen, ist ihre Liste unvollständig oder lässt sich der laufende Tag nicht mit den Tags der Registry vergleichen, steht „Prüfung fehlgeschlagen“ mit dem Grund – nie „aktuell“. „Alle Dienste sind aktuell“ sagt die Karte nur, wenn jeder Dienst geprüft ist; Ungeprüftes und nur Angezeigtes steht ehrlich dabei. Bewegliche Tags wie `latest` werden mit dem Stand des gerade laufenden Images (und nur dem Digest seines Repositorys) verglichen.
+- Die Befehle sagen, was sie nicht können: Bei Docker-Compose-Diensten steht die Änderung der Zeile `image:` als „Pflicht, von Hand“ vor dem Neuladen (einen gemeinsamen Befehl für alle Schritte gibt es nicht); bei beweglichen Tags (auch bei Grafana und Containern ohne Compose) und bei Ollama steht der Hinweis, dass der Stand bzw. das Installationsskript erst beim Ausführen geladen wird. Mehrschrittige Abläufe sind ein Befehl, der nur bei Erfolg weitermacht (Ollama lädt in eine Datei, löscht sie auch bei einem Fehler und startet nur bei Erfolg neu; bei code-server ändert, baut und prüft der erste Befehl die Version des Abbilds genau (ohne Pipe), und das Starten ist ein eigener zweiter Schritt). Über dem Compose-Befehl steht der Hinweis, dass Ordner und Dateien aus den Angaben des Containers stammen und vor dem Ausführen zu prüfen sind. Die Befehle sichern nichts und halten keinen Dienst an.
+- „Jetzt prüfen“ geht auch am Spiegel (es liest nur die Registries). Läuft schon eine Prüfung, wartet der Knopf auf deren Ende; gespeichert wird erst am Ende eines vollständigen Laufs (alles oder nichts; ein Abbruch bis unmittelbar vor dem Schreiben schreibt nichts und setzt keine Wartefrist), eine abgebrochene Prüfung ändert den gespeicherten Stand nicht und sperrt den Knopf nicht. Kann der Agent nicht antworten, steht nie „Geprüft.“.
+- Die Liste der Docker-Hub-Versionen wird bis zur Seitengrenze gelesen; ist sie erreicht (z. B. bei n8n), steht „nicht sicher prüfbar“ statt „aktuell“ – dann prüfst du selbst. Ebenso bei mehreren Ständen desselben Images, fehlender Image-Kennung und einer GitHub-Veröffentlichung ohne festen Stand oder ohne Anhang.
+- Scheitert eine Prüfung, verschwindet das frühere Ergebnis (Ziel und Befehle): Der Dienst steht als „Prüfung fehlgeschlagen“ da und zählt als unsicher.
+- Liegt ein Image in einer privaten oder internen Registry, steht „nicht prüfbar (interne Registry)“; es gibt keine Ausnahme.
+- In der Statusleiste steht ein Hinweis auf Dienste mit neuer Version – nur für Personen mit dem Recht „Updates der Zusatzdienste sehen“. Ein Schild an der Seite „Dienste“ gibt es nicht.
+
+### Geändert
+- Karte und Statusleiste zählen gleich (jeder Dienst mit neuer Version, auch wenn er nur angezeigt wird); der Kartentext nennt nur Zahlen („Außerdem: 1 nicht geprüft“), nie „die übrigen sind aktuell“. Ein Fehler des Agenten ist kein gültiger Stand. An den Diensten selbst ändert das Update nichts.
+
+### Sicherheit
+- Neues Recht „Updates der Zusatzdienste sehen“ (`system.service_update`, nur überall gültig, mit Zugang zu den Server-Einstellungen; die Karte gibt es nur mit diesem Recht und nie am Terminal). Wer „Cloudflare verwalten“ hat, bekommt es mit dem Update – auch ausdrückliche Verweigerungen werden übernommen.
+- Das PDH schreibt keine Compose-Dateien, startet nichts neu, lädt keine Images oder Programme und baut nichts. Es führt auch kein fremdes Programm und keinen Container zur Versionsabfrage aus: Die installierte Version von Ollama fragt es nie ab (eine Antwort auf 127.0.0.1:11434 beweist nicht, dass sie von Ollama stammt): Ollama steht als „nicht sicher prüfbar“ da, mit der neuesten Version und dem Befehl. Die von code-server liest es aus den Angaben des Images. Es fragt nur die Quellen nach der neuesten Version (nur https, nur öffentliche Adressen, keine Ausnahme für interne Registries; GitHub nur über die letzte Veröffentlichung; jede Folgeseite nur mit https, derselben Adresse und demselben Repository-Pfad wie die erste, sonst geht kein Anmelde-Header dorthin; bei jeder Weiterleitung fällt der Anmelde-Header weg; Weiterleitungen und Anmeldedienste bleiben auf öffentliche Adressen beschränkt).
+- Die Befehle stehen mit „--“ vor Namen und Pfaden (nie als Option lesbar); Namen mit „-“ am Anfang sowie alles außer druckbarem ASCII (auch unsichtbare oder täuschende Zeichen) werden nicht dargestellt. Das Journal des Agenten enthält bei Fehlern nur feste Texte (Art des Fehlers) und den Exit-Code, nie die Ausgabe eines Befehls oder den Wortlaut einer Fehlermeldung.
+- Die Karte zeigt nie Zugangsdaten, Inhalte von `.env`- oder Compose-Dateien, Startbefehle der Container oder rohe Ausgaben. Enthält ein Name oder Pfad Steuerzeichen oder Zeilenumbrüche, steht statt des Befehls „Befehl nicht sicher darstellbar“; alle erkannten Werte stehen in einfachen Anführungszeichen.
+- Der Hinweis in der Statusleiste sehen nur Personen, die auch die Karte sehen – nicht in der Kurzsitzung des Leitstands und nicht ohne Anmeldung.
+
+## [0.82.137] – 2026-12-09
+
+### Behoben
+
+- Am Handy sind beim Anlegen und Abschließen von Vorgängen „OK – weiter“ und „Anlegen“ immer sichtbar und tippbar – auch bei vergrößerter Darstellung (Größe über 100 %) und bei offener Bildschirmtastatur: Die Knopfleiste bleibt einzeilig, „Abbrechen“, „Zurück“ und „Anlegen & nächster“ zeigen bei wenig Platz nur ihr Symbol.
+
+## [0.82.136] – 2026-12-09
+
+### Neu
+- Betriebsmittelausgabe (Material › Betriebsmittelausgabe): Handschuhe, Schürzen und anderes Verbrauchsmaterial an Mitarbeiter ausgeben – Person über Namen oder RFID-Karte, dazu Kostenstelle oder Anlage; die Kosten (Menge mal Preis) werden mitgeschrieben.
+- Rückgabe für Teile mit dem neuen Haken „Rücknahme“: höchstens die Menge, die die Person noch hat; dazu die Übersicht „Wer hat noch was“.
+- Lagerorte lassen sich als Ausgabestelle festlegen; Zu- und Abgang ohne Person und eine Auswertung mit CSV-Export gehören dazu.
+- Terminal-Lager mit Mindest- und Höchstbestand je Teil, Bezugs-Ausgabestelle und Schalter „Freigabe nötig“; neue Terminalfunktion „Betriebsmittel-Lager“ (Kachel am Terminal zum Ausgeben und Zurücknehmen aus dem eigenen Lager, in der Benutzerverwaltung des Terminals einzuschalten).
+- Rückgabe je Ausgabestelle: Zurückgegeben wird dort, wo ausgegeben wurde; „Wer hat noch was“ und die Rückgabe zeigen nur Mengen der gewählten Stelle. Die Gutschrift geht zum Preis der Ausgabe (älteste zuerst) an dieselbe Kostenstelle oder Anlage; am Terminal mit Karte ist der Karteninhaber immer der Empfänger.
+- Neue Rechte „Betriebsmittel ausgeben und zurücknehmen“, „bestellen“, „freigeben“ und „verwalten“ (gelten je Ausgabestelle in deren Abteilung); wer bisher im Lager buchen, ansehen, bearbeiten oder verwalten durfte, bekommt das passende Recht.
+
+## [0.82.135] – 2026-12-09
+
+### Neu
+
+- Neuer Bereich **Messmittel**: Prüf- und Messmittel mit Nummer (MM-00001 …), Art, Seriennummer, Messbereich, Einsatzort, Aufbewahrungsort, Verantwortlichem, Kalibrierintervall und Frist – Liste mit Reitern und Gruppen nach Einsatzort, Kurzansicht, Detailseite, Export und Suche mit Strg+K.
+- An der Anlage zeigt der neue Reiter **Messmittel**, welche Messmittel dort eingesetzt sind.
+- Neue Rechte „Messmittel“ (ansehen, anlegen und pflegen, ausgeben, Kalibrierung erfassen, Bereichsadministrator) mit Abteilungsebene; Rollen mit Lager-Rechten und persönlich vergebene Lager-Rechte (auch Sperren) haben sie in derselben Abteilung bekommen.
+- Die Frist ändert sich nur durch eine Kalibrierung; ein nachgetragener älterer Kalibrierschein steht nur im Verlauf. Ein geändertes Intervall gilt ab der nächsten Kalibrierung.
+- Das Ticket zu einer Kalibrierung außerhalb der Toleranz lässt sich nur einmal anlegen, danach führt der Knopf zum Ticket.
+- Anlage, Abteilung und Lagerort eines Messmittels werden einzeln geprüft; Rechte werden beim Ausgeben, Zurücknehmen, Versenden und Ausmustern unter der Sperre erneut geprüft.
+- Kalibrierung erfassen: Datum, Ergebnis, Messwerte und Kalibrierschein (nur für Berechtigte sichtbar); die nächste Frist rechnet PDH aus dem Kalibrierintervall, bei „außerhalb der Toleranz“ bietet es ein Ticket an.
+- Rechtzeitig vor Ablauf der Frist legt PDH genau eine Aufgabe zur Kalibrierung an; das Widget „Fällige Messmittel“ zeigt abgelaufene und bald ablaufende Fristen.
+- Messmittel ausgeben (an eine Person oder per RFID-Karte), zurücknehmen, an die Kalibrierstelle versenden und ausmustern – mit Historie; gesperrte Messmittel lassen sich nicht ausgeben.
+
+## [0.82.134] – 2026-12-09
+
+### Neu
+- Der Reiter „Dokumente“ der Anlage zeigt alle Dateien der Anlage und ihrer Unteranlagen als Baum nach Art (Wartungsprotokolle, Fotos, Datenblätter, Handbücher, Sonstige), Anlage und Datum – die neueste Datei oben.
+- Dort stehen auch die Anhänge der Störungen, Tickets, Aufgaben, Wartungsaufträge und Rüstzeiten der Anlage, mit Herkunft und Verweis; filtern geht nach Art, Zeitraum und Dateiname, sortieren neueste oder älteste zuerst.
+
+### Geändert
+- Wartungsprotokolle (PDF) sind als Art „Wartungsprotokoll“ gekennzeichnet; bereits vorhandene wurden beim Update nachgetragen.
+
+## [0.82.133] – 2026-12-09
+
+### Neu
+- Am Ersatzteil (Reiter „Verwendung“, Karte „Verwendet in“) lassen sich jetzt Anlagen wählen: mehrere nacheinander im Anlagenbaum, jede mit Menge und Einbauort, alles mit einem Knopf gespeichert. Schon eingetragene Anlagen änderst oder entfernst du direkt dort.
+- Die verbaute Stückzahl ist freiwillig: Das Feld „Menge“ darf leer bleiben (dann steht das Teil ohne Stückzahl da). Neue Zeilen sind mit 1 vorbelegt – am Teil wie an der Anlage.
+
+### Geändert
+- Im Verlauf der Anlage steht bei einer Mengenänderung ohne Stückzahl „ohne Menge“.
+
+### Sicherheit
+- Das „+“ zum Anlegen eines Herstellers, Lieferanten oder Servicepartners neben den Auswahlfeldern erscheint nur noch mit dem Recht „Hersteller & Lieferanten bearbeiten“ (der Server verlangte es schon).
+- Anlagen am Teil einzutragen verlangt „Infrastruktur bearbeiten“ an jeder betroffenen Anlage (mit Abteilung) und beachtet die Sperre für Anlagen im Bau; fehlt es an einer, wird nichts gespeichert. Es gibt kein neues Recht.
+
+## [0.82.132] – 2026-12-08
+
+### Neu
+- Neue Anlagentypen im Baum und in allen Auswahllisten: Ordner, Fahrzeug, Anhänger, Druckgerät, Hydraulikaggregat, Schlauchleitung, Gebäudeteil und Gebäudetechnik.
+- Neuer Abschnitt „Standort und Zugehörigkeit“ in den Stammdaten einer Anlage: Standort, „Gehört zu“ mit Position und „Versorgt“.
+- Im Reiter „Verknüpfungen“ steht jetzt auch die Gegenrichtung (z. B. „Zugeordnete Betriebsmittel“ an der Halle), die Zahl steht am Reiter.
+- Vier mitgelieferte Feldsätze: Fahrzeug, Druckgerät, Schlauchleitung und Brandmeldeanlage.
+- Anlegen mit vorbelegtem Typ über die Adresse `/infrastructure?new=<Typ>`.
+- Neben Auswahlfeldern der Feldsätze gibt es ein „+“, um einen neuen Eintrag anzulegen (Recht „Auswahlwerte in Auswahlfeldern ergänzen“).
+- Ersatzteile am Gerät: In den Stammdaten einer Anlage lässt sich eintragen, welches Teil aus dem Lager das Gerät in welcher Menge und an welchem Einbauort braucht (mit verfügbarem Bestand und Hinweis „unter Mindestbestand“); auf der Teileseite steht umgekehrt „Verwendet in“.
+
+### Geändert
+- Bei Ordnern, Fahrzeugen, Anhängern, Schlauchleitungen, Gebäudeteilen und Gebäudetechnik sind die Reiter Meldetexte, Rüsttasten und Stillstandsgründe ausgeblendet.
+- Die Legende der Anlagentypen zeigt alle Typen in denselben Farben wie der Baum.
+- Der Anlagen-Picker nennt die Typbezeichnung in der gewählten Sprache.
+
+### Behoben
+- Zwei gleichzeitige Änderungen der Verknüpfungen können keine Verknüpfung ohne Ziel und keinen Kreis mehr hinterlassen; die Kreisprüfung gilt für beliebig lange Ketten, und ein veraltetes Formular überschreibt keine Positionen mehr.
+
+### Sicherheit
+- Verknüpfungen lassen sich nur mit Bearbeiten-Recht am Gerät und Sicht auf das Ziel in dessen Abteilung setzen; Namen fremder Abteilungen erscheinen weder in der Anzeige noch in der Historie.
+- Das „+“ an Auswahlfeldern braucht das neue Recht „Auswahlwerte in Auswahlfeldern ergänzen“; es wurde allen Rollen und Benutzern gegeben, die „Feldsätze verwalten“ in allen Abteilungen haben (nicht denen, die es nur in einer Abteilung haben).
+- Bei Anlagen im Bau gilt die Sperre auch für das bisherige Ziel: Standort und Verknüpfungen lassen sich dort weder leeren noch entfernen noch ändern, wenn man nicht zum Projekt gehört.
+
+## [0.82.131] – 2026-12-08
+
+### Behoben
+- Im dunklen Modus sind Auswahl und Textfeld bei „Meldung ergänzen“ im Lesebereich und am Leitstand nicht mehr weiß.
+
+## [0.82.130] – 2026-12-08
+
+### Neu
+- Lesebereich „Meldungen des Vorgangs“: Maßnahmen, Ursache und Lösung, Kommentare, Chat, Verknüpfungen und Verlauf eines Vorgangs lassen sich in der neuen Oberfläche direkt lesen – rechts neben der Vorgangsliste, im Board, im Reiter „Vorgänge“ einer Anlage sowie in den Kacheln der Startseite und des Leitstands.
+- Neues Feld „Meldung ergänzen“ im Lesebereich: Maßnahme, Kommentar, Ursache oder Lösung eintragen, ohne die Seite zu verlassen.
+- Nach dem Eintragen einer Lösung fragt das PDH „Vorgang jetzt beenden?“ und öffnet bei „Ja“ den Abschluss-Assistenten mit der Lösung als Kommentar.
+- Aufgaben und Wartungen können jetzt Kommentare erhalten (Migration 263).
+- Handbuch: neuer Abschnitt „Meldungen des Vorgangs lesen und ergänzen“ mit Skizze.
+
+### Geändert
+- Im Board öffnet im neuen Rahmen ein Klick auf den Titel einer Karte den Lesebereich; die Detailseite öffnet sich mit Strg-Klick, Doppelklick oder dem Knopf „Öffnen“.
+
+### Sicherheit
+- Der Lesebereich zeigt nur, was die Person auch auf der Detailseite sehen darf (Abteilung und Ansichtsrecht des Vorgangs); Chat-Nachrichten nur aus Unterhaltungen, in denen sie Mitglied ist. Der Leitstand zeigt Meldungen nie einem Gast.
+
+## [0.82.129] – 2026-12-08
+
+### Neu
+- Fotos (JPEG) werden vor dem Hochladen automatisch verkleinert: höchstens 2560 Pixel an der längsten Kante. Das gilt überall, wo Dateien hochgeladen werden (Dokumente, Abschluss-Assistent, Chat, Prüfpunkte, Pflichtenhefte, Bestellungen). Bildschirmfotos und Grafiken (PNG, GIF, WebP, SVG), PDF, Word- und Excel-Dateien und Fotos unter 1 MB bleiben unverändert; ebenso Bilder für Infobildschirm, Bildschirmschoner und Terminal-Folien sowie Profilbild und Logo (volle Auflösung). Ob eine Datei ein Foto ist, erkennt PDH am Inhalt, nicht am Namen; HEIC-Fotos, die der Browser nicht lesen kann, gehen unverändert hoch (es gelten die Grenzen des Servers). Ein Foto mit Ortsangaben wird verkleinert, auch wenn es dadurch nicht kleiner würde. Easy-Modus, Terminal und die Bestellerfassung verkleinern weiter selbst auf 1600 Pixel.
+- Ist eine Datei zu groß, nennt das PDH den Grund, z. B. „Datei zu groß (24,3 MB) – höchstens 20 MB je Datei.“, und lädt die übrigen Dateien weiter hoch. Schickt ein anderer Weg eine einzelne Datei über 20 MB oder alle Dateien zusammen über 60 MB, lehnt der Server die ganze Anfrage mit dem Grund ab.
+- Sehr große Fotos (über 50 Megapixel) und Fotos, deren Bildgröße sich nicht aus dem Dateikopf lesen lässt, werden zum Schutz des Arbeitsspeichers unverändert hochgeladen; bei HEIC wird die Größe aus dem Dateikopf gelesen, und zwar nur für das Hauptbild (nicht für Vorschaubilder). HEIC wird nur an der Kennung (heic, heix, hevc, heim, heis) erkannt; die Inhaltsprüfung gilt für jede Datei unter 40 MB, unabhängig vom gemeldeten Typ. Wird das verkleinerte Foto zu groß, obwohl das Original passt, geht das Original hoch.
+- Vor dem Absenden eines Formulars prüft das PDH die Summe aller Dateien noch einmal – auch bei Profilbild, Logo, Terminal-Folien und Teile-Bildern.
+- Im Chat werden die Dateien einer Auswahl der Reihe nach vorbereitet; wechselst du währenddessen in einen anderen Chat, werden sie nicht angehängt und du bekommst einen Hinweis. Wer während des Sendens weiterschreibt oder eine Antwort beginnt, behält seinen Entwurf. Die Meldung „Zusammen zu groß“ nennt die beteiligten Dateien.
+
+### Behoben
+- Fotos als Dokument anhängen scheiterte mit einer Fehlermeldung, wenn vor dem PDH ein nginx mit der Standardgrenze von 1 MB lief. Das Einrichtungs-Skript `configure-pdh-nginx-websockets.sh` trägt jetzt genau eine Zeile `client_max_body_size 64m` in `location /` des einen Server-Blocks ein, dessen `location /` auf den PDH-Port zeigt (Vorgabe 8090, `--pdh-port` oder `PDH_SERVER_PORT`; bei keinem oder mehreren Treffern, bei einem `include` oder einer `client_max_body_size` auf Server-Ebene oder in `location /` ändert es nichts und endet mit Fehler; ein Symlink bleibt, geändert wird die Zieldatei), wenn dort und im Server-Block keine Grenze steht, und warnt mit dem Wert, wenn eine eigene Grenze zu klein ist. Es schreibt über eine Hilfsdatei mit Sicherung und nimmt bei einem Fehler von `nginx -t` alles zurück (Fehlercode ungleich 0). Das Update setzt die Grenze nicht selbst: bestehende Server einmal mit `sudo bash scripts/configure-pdh-nginx-websockets.sh` einrichten.
+- Die Meldung bei zu großen Dateien kommt immer in deiner Sprache und nennt die Dateien, auch wenn nginx mit einer HTML-Seite antwortet; eine einzelne zu große Datei wird nicht mehr als „zusammen zu groß“ gemeldet. Kommt die Ablehnung nicht vom PDH, sondern von nginx, steht keine erfundene Zahl in der Meldung. Im Chat gilt die Gesamtgrenze für alle angehängten Dateien zusammen (etwas unter 64 MB wegen des Rumpfs der Anfrage); Abschluss-Assistent, Wartung und Anlege-Assistent melden „zu groß“ ebenfalls klar. Die Statusleiste „Bilder werden verkleinert …“ bleibt nach einer neuen Auswahl nicht mehr stehen.
+- Zu große Anhänge wurden bisher ohne Meldung übersprungen; jetzt kommt eine klare Antwort („413“) mit dem Grund.
+- Teilebild, Profilbild und Logo werden ohne Seitenwechsel hochgeladen: Lehnt der Server die Datei als zu groß ab, steht der Grund mit dem Dateinamen in der Statusleiste statt einer nackten Fehlerseite.
+- Im Chat bleibt der gesendete Text nicht mehr im Eingabefeld stehen, wenn du während des Sendens nur einen Anhang gewählt oder entfernt hast.
+
+## [0.82.128] – 2026-12-08
+
+### Behoben
+- Die Hilfe auf „Rollen & Rechte“ zeigt jetzt eine Skizze des Rollenbaums statt der des Einstellbaums.
+- Die Benutzerliste passt sich der Breite an: Wird es eng, fallen Kontakt, Status und Abteilung weg, und nichts läuft mehr seitlich über; Details stehen im aufgeklappten Eintrag.
+- Die Rollentabelle ist am Handy und bei schmaler Mitte lesbar: Rolle, Rang, Benutzer und Löschen stehen in einer Zeile, Abteilung und Pflichtschulungen darunter.
+- Reicht der Platz im Menüband nicht, zum Beispiel bei den Reitern einer Person, schieben sich die Funktionen seitlich (Rad, Wischen, Tab-Taste), und der Rand zeigt, dass es weitergeht.
+
+## [0.82.127] – 2026-12-08
+
+### Neu
+- Neue Seite „Tailnet“ unter Administration › Netzwerk: zeigt nur lesend, wie dieser Server im Tailnet steht (angemeldet, Name, Adressen, https über „tailscale serve“), die Tailnet-Namen der Server mit Vorschlag aus Tailscale, den Schalter „Karten nur über das Tailnet“ und die Terminals mit ihrem Weg (Tailnet oder Firmennetz) samt Hinweis nach 3 Tagen ohne Tailnet.
+- Neues Handbuch-Kapitel „Tailnet“ mit Skizze; die Kapitel „Netzwerk“, „Terminal“ und „Datennetz“ verweisen darauf.
+
+### Geändert
+- Der Schalter „Karten nur über das Tailnet“ zieht von der Seite Netzwerk auf die Seite Tailnet, die Tailnet-Namen der Server ziehen aus den Core-Einstellungen (Terminal) dorthin; an den alten Orten steht ein Verweis. Die Rechte zum Ändern bleiben wie bisher; die Seite sehen auch Benutzer, die die Tailnet-Namen bisher in den Core-Einstellungen ändern durften (sie sehen dort nur die Namen).
+
+### Sicherheit
+- Wer das Recht „Netzwerk“ hat, sieht die Tailnet-Namen der Server jetzt nur lesend auf der Seite Tailnet (bisher nur in den Core-Einstellungen für Benutzerverwalter). Geändert werden sie weiterhin nur mit dem Recht „Benutzer verwalten“ überall; die Terminal-Liste sieht nur, wer zusätzlich Terminals einrichten darf. Die Seite ruft Tailscale nur lesend und mit schlanker Umgebung auf (kein Geheimnis des PDH) und warnt deutlich, wenn Funnel den Server öffentlich im Internet erreichbar macht (mit den betroffenen Ports), und zeigt vom „serve“-Ziel nur Schema, Host und Port.
+
+### Behoben
+- Am Spiegelserver sind die Formulare der Seite Tailnet ausgeblendet („Am aktiven Server ändern“); der Zustand bleibt lesbar. Nach einem Fehler beim Speichern der Namen steht nur die Meldung da (nichts davon in der Adresse), im Formular bleiben die gespeicherten Werte.
+
+## [0.82.126] – 2026-12-08
+
+### Behoben
+- Die Update-Prüfung nennt jetzt den Grund, wenn GitHub die Abfragen begrenzt (60 je Stunde und Internet-Adresse): mit der Uhrzeit, ab der es wieder geht, statt „HTTP 403“. Bis dahin fragt das PDH nicht erneut an, prüft die Version aber trotzdem; nur die Commit-Liste fehlt. Dasselbe gilt für die cloudflared-Prüfung.
+- Im Protokoll „Letztes Update“ stehen keine Warnungen mehr über nicht lesbare Dateien unter `/root/.config/git/`.
+
+## [0.82.125] – 2026-12-08
+
+### Neu
+
+- Benutzer in der neuen Oberfläche: Links steht ein Baum mit den Abteilungen und ihren Personen. Ein Klick auf eine Abteilung zeigt in der Mitte ihre Personen samt Unterabteilungen, „Ohne Abteilung“ zeigt alle ohne Zuordnung.
+- Ein Klick auf eine Person klappt darunter eine Kurzansicht auf (Abteilung, Vorgesetzte, Kontakt); Doppelklick oder „Öffnen“ zeigt die ganze Personenseite.
+- Das Menüband der Personen hat die Gruppen „Person“ (Neu, Öffnen, Bearbeiten, Einzelrechte, Rolle ändern, Deaktivieren, Kennwortwechsel verlangen), „Abteilung“ und „Ansichten“ (Liste, Organigramm). Was du wegen Recht oder Rang nicht darfst, ist grau und nennt den Grund.
+- Das Organigramm gibt es als Ansicht und als Eintrag im Baum; die im Baum gewählte Abteilung ist dort hervorgehoben.
+- „Rollen & Rechte“ zeigt links die Rangstufen mit ihren Rollen. Ein Klick auf eine Rolle zeigt in der Mitte nur ihre Rechte; „Rang ändern“, „Abteilung“ und „Löschen“ stehen im Menüband und sind bei zu niedrigem Rang grau.
+- Das Handbuch zeigt eine Skizze der neuen Personenseiten und erklärt Personen und Rollen in „So geht's“-Schritten.
+- Im Bereich Verwaltung der neuen Oberfläche gibt es oben nur noch drei Reiter: „Systemeinstellungen“, „Benutzer & Abteilungen“ und „Rollen & Rechte“. Einen Reiter siehst du nur, wenn du mindestens eine seiner Seiten öffnen darfst; die Funktionen der offenen Seite stehen unter dem aktiven Reiter.
+
+### Geändert
+
+- Die Seiten Benutzer, Abteilungen & Gruppen, Organigramm und Rollen & Rechte haben im neuen Rahmen keine zweite Überschrift mehr; der klassische Rahmen bleibt unverändert.
+- Die Gruppe „Oberfläche“ unter „Ansicht“ im Menüband entfällt: Gestaltung und Seitenaufbau stehen im Einstellbaum unter „Stammdaten & Gestaltung“. Die übrigen Verwaltungsseiten bleiben im Bereich (Bereichsleiste, Favoriten, Strg+K), haben aber keinen eigenen Reiter mehr.
+- „Bildschirmschoner dieses Geräts“ (PC einem Schoner-Profil zuordnen) steht jetzt ebenfalls im Einstellbaum unter „Stammdaten & Gestaltung“; sichtbar nur mit dem Recht zum Zuordnen.
+
+## [0.82.124] – 2026-12-08
+
+### Neu
+- Kiosk-Terminals verbinden sich zuerst über das Tailnet und nehmen nur bei Netzfehlern das Firmennetz (https); in Core-Einstellungen → Terminal trägst du je Server den Tailnet-Namen ein (nur https, Name auf .ts.net).
+- Bereits gekoppelte Terminals bekommen den Tailnet-Namen des aktiven Servers beim Statusabruf gemeldet und stellen sich selbst um; ein am Terminal von Hand eingetragener Name hat Vorrang.
+- In der Liste Kiosk-Terminals erscheint ein Hinweis, wenn ein Terminal seit über 3 Tagen nur über das Firmennetz kommt, obwohl ein Tailnet-Name hinterlegt ist.
+
+### Geändert
+- Am Terminal erscheint die Taste „Foto aufnehmen“ in den Assistenten nur noch, wenn eine Kamera vorhanden ist.
+
+## [0.82.123] – 2026-12-08
+
+### Neu
+- Bildschirmschoner: Nach einer einstellbaren Zeit ohne Bedienung zeigt das PDH die freigegebenen Folien des Infobildschirms – in der installierten App und im Browser.
+- Die Firma legt unter Verwaltung → Gestaltung Bildschirmschoner-Profile mit Abteilung an; ein PC wird unter Ansicht › Oberfläche einem Profil zugeordnet.
+- Auf der Seite „Infobildschirm“ wird jede Folie einzeln für den Bildschirmschoner freigegeben; nach dem Update ist keine freigegeben.
+
+### Sicherheit
+- Springt der Bildschirmschoner an, ist die Person abgemeldet; mit nicht gespeicherten Eingaben wird das Fenster gesperrt und nur dieselbe Person kann es wieder öffnen.
+- Das gesperrte Fenster öffnet nur dieselbe Person mit ihrem Kennwort, mit Karte nur dort, wo Karten erlaubt sind; am Gerät steht nur ihr Name, und nach mehreren falschen Versuchen muss man warten.
+- Hat irgendein PDH-Fenster desselben Browsers nicht gespeicherte Eingaben – auch eines im Hintergrund oder ein schlafender Tab –, werden alle gesperrt statt abgemeldet; eine neue Anmeldung in einem anderen Fenster verwirft die Sperre in den anderen Fenstern – sofort nach einer Anmeldung über die Anmeldeseite, sonst spätestens beim nächsten Entsperren, wenn die Sitzung dabei geprüft werden kann.
+- Während der Sperre zeigen Fenstertitel und Druck nichts von der Seite darunter.
+- Springt der Bildschirmschoner an, trennt der HMI-Viewer die Verbindung zur Anlage; nach dem Entsperren verbindet er neu.
+- Ist das PDH beim Anspringen des Bildschirmschoners nicht erreichbar, sperrt er die Fenster trotzdem („PDH nicht erreichbar – gesperrt“) und versucht es weiter, bis der Server wieder antwortet.
+- Springt der Bildschirmschoner in mehreren Fenstern fast gleichzeitig an, gilt am Ende immer die Sperre – gleich, in welcher Reihenfolge die Antworten ankommen; eine spätere neue Anmeldung bleibt davon unberührt, auch wenn beide Fenster gleichzeitig beim Server ankommen.
+- Nach dem Entsperren sperrt keine verspätete Anfrage eines anderen Fensters den Bildschirm wieder.
+- Ist die Datenbank kurz nicht erreichbar, bleibt ein gesperrtes Fenster gesperrt und behält seine Eingaben, statt sie zu verwerfen.
+- Erlaubt der Server für eine Anmeldung keinen Bildschirmschoner (mehr), bietet die Sperre ohne Server „Neu anmelden“ an und hört auf zu fragen; ein anderes Fenster kann weiter fragen.
+- Eine ältere, noch gültige Anmeldung entsperrt die Sperre ohne Server nur, wenn sie nach dem Sperrbeginn ausgestellt wurde – gemessen in der Zeit des Servers, auch bei verspäteter Antwort.
+- Der Bildschirmschoner zeigt nur freigegebene Folien der Abteilung seines Profils samt Unterabteilungen, außerhalb des Firmennetzes nur Folien ohne Daten.
+- Grafana-Folien zeigt der Bildschirmschoner nie, weil er ohne Anmeldung läuft und Grafana keine Abteilungen kennt; sie lassen sich für ihn nicht freigeben.
+- Neue Rechte „Folien für den Bildschirmschoner freigeben“ und „Browser einem Bildschirmschoner-Profil zuordnen“, vergeben an die Rollen, die Folien überall bzw. die Gestaltung schon bearbeiten durften.
+
+## [0.82.122] – 2026-12-08
+
+### Neu
+- In den Server-Einstellungen zeigt der Reiter „Cloudflare-Tunnel“ die Karte „cloudflared auf diesem Server“: installierte und laufende Version, neueste Version bei GitHub mit Datum, Art der Installation, Stand des Tunnels und letzter Lauf.
+- „Jetzt aktualisieren“ spielt eine neue cloudflared-Version ein, nach einer Rückfrage wegen der kurzen Unterbrechung des Tunnels; das PDH prüft danach Dienst und Verbindungen.
+- Klappt ein Update nicht, stellt das PDH die vorige Version selbst wieder her und merkt sich die gescheiterte Version samt Grund und Protokoll.
+- „Zurück zu …“ setzt cloudflared auf die vorige Version zurück; „Tunnel neu starten“ übernimmt eine schon installierte neuere Version, die der Tunnel noch nicht nutzt.
+- Ist der Tunnel gestört, steht eine Warnung in der Statusleiste, bis er wieder läuft; die Karte nennt den passenden Befehl für die Konsole.
+- Das Update läuft weiter, wenn die Verbindung zum PDH oder der Update-Agent kurz abbricht; die Karte zeigt nach dem Neuladen den laufenden Schritt.
+
+### Sicherheit
+- Das PDH spielt eine cloudflared-Datei nur ein, wenn sie von GitHub (`cloudflare/cloudflared`) stammt, GitHub mindestens eine Prüfsumme dazu nennt und alle genannten stimmen.
+- Prüfen, Aktualisieren, Zurücksetzen und Neustarten verlangt das Recht „Cloudflare verwalten (DNS, Proxy, Tunnel)“ überall und den Zugang zu den Server-Einstellungen.
+- Der Tunnel-Token steht nie im Protokoll.
+
+## [0.82.121] – 2026-12-08
+
+### Neu
+
+- Projekte haben eine Mitgliederliste; Mitglieder sehen das Projekt und die Anlagen, die für dieses Projekt im Bau sind.
+- Projektmodus: Eine Anlage im Bau (samt Unteranlagen, Vorgängen und Prüfpflichten) ist nur für Mitglieder des Bauprojekts zugänglich; alle anderen sehen nur den obersten Knoten ausgegraut mit dem Schild „Im Bau“ und eine Hinweisseite mit der Ansprechperson.
+- Mitglieder sehen das Schild „Im Bau“ in Bäumen, in der Anlagen-Auswahl und in der Suche (Strg+K).
+- IT-Geräte und Messstellen an einer Anlage im Bau bleiben mit dem Fachrecht sichtbar, nennen als Anlage aber nur den obersten Knoten mit „Im Bau“.
+- Der Schalter zum Einschalten des Projektmodus ist gebaut, bleibt aber bis zum nächsten Teil verborgen.
+
+### Sicherheit
+
+- Neue Rechte „Anlagen im Bau – Sonderrecht“ (ohne Mitgliedschaft ansehen und bearbeiten) und „Investitionen“ (Mitglieder bearbeiten Anlagen im Bau über die Abteilungsgrenze); beide zunächst nur für Administratoren.
+- Listen, Zähler, Kalender, Suche, Historie, Etiketten und Schnittstellen zeigen keine Vorgänge, Anhänge oder Prüfpflichten einer gesperrten Anlage im Bau; bei jedem Fehler gilt sie als gesperrt.
+- Neu an eine Anlage im Bau hängen dürfen Vorgänge nur Mitglieder und Personen mit dem Sonderrecht.
+
+## [0.82.120] – 2026-12-07
+
+### Neu
+- Der Baum links (Vorgänge, Lager) zeigt vor jedem Eintrag ein Symbol: bei Vorgängen die Priorität (Kritisch, Hoch, Mittel, Niedrig – Rüstzeiten das Symbol ihrer Art), bei Ersatzteilen die Art, dazu in der zweiten Zeile Zuständigen, Fälligkeit („überfällig seit …“) bzw. Nummer und Menge samt Status-Marke.
+- Über dem Baum klappen zwei Knöpfe **Alle aufklappen** und **Alle zuklappen** alle Knoten auf einmal auf bzw. zu; die Suche im Baum findet auch Wörter der zweiten Zeile.
+- Im Reiter „Vorgänge“ an der Anlage, in der Auswahl „Geöffnet“ und in den Zeitbuchungen steht vor jedem Eintrag das Symbol seiner Art (offene Vorgänge mit Prioritätston, erledigte gedämpft).
+
+### Geändert
+- Jede Vorgangsart (Störung, Ticket, Aufgabe, Wartung, Rüstzeit, Stillstand, Projekt, KVP) hat überall dasselbe Symbol, und eine Änderung unter Verwaltung › Symbole wirkt an allen Stellen: Menü, Kalender, Terminal, Startseiten-Widgets, Assistenten, Verknüpfungen, Handbuch und Server-Einstellungen.
+- Dabei sichtbar geändert: Folienart „Projekte“ und Projektzeile im Kalender (Zeitstrahl-Symbol → Projekt-Symbol), Widget „Aktuelle Störungen“ (Achteck → Störungs-Symbol), gesperrte Kachel „Rüsten“ am Terminal (Werkzeug → Rüstzeit-Symbol), „Offene Vorgänge je Kostenstelle“, Partnerliste „Vorgänge“ und Terminal-Kachel „Vorgänge“ (jetzt ein neutrales Listen-Symbol).
+- Menüeinträge der Vorgangsarten folgen dem Symbol der Art, solange der Eintrag selbst nicht geändert wurde.
+
+### Behoben
+- Das Dropdown „Geöffnet“ im Menüband blieb leer, wenn das Register zu einer Art kein Symbol oder keine Bezeichnung kannte; der Eintrag erscheint jetzt mit einem neutralen Symbol. Gemerkte Adressen, die keinem Vorgang entsprechen, werden nicht angezeigt.
+
+## [0.82.119] – 2026-12-07
+
+### Neu
+- Neue Oberfläche: Die Einstellungen der Verwaltung stehen links in einem Einstellbaum mit Gruppen; ein Klick zeigt die Seite in der Mitte.
+- Core-Einstellungen zeigen ohne Auswahl ein Cockpit aus Widgets, das man sich zusammenstellen kann.
+- Strg+K findet auch Einstellseiten.
+
+### Geändert
+- Neue Oberfläche: Speichern und Verwerfen stehen nur noch im Menüband; wer mit ungespeicherten Änderungen weggeht, wird gefragt.
+- Server-Einstellungen ohne Reiterleiste, Core-Einstellungen ohne Kacheln; nach dem Speichern bleibt der Abschnitt offen.
+- Wer nur einzelne Rechte hat, sieht in den Core-Einstellungen genau seine Abschnitte.
+- Neue Oberfläche: Die Regelarbeitszeit steht im Einstellbaum unter Betrieb & Geräte › Zeiterfassung und wird im Menüband gespeichert.
+- Eine alte Adresse oder ein Lesezeichen auf einen Abschnitt, den du nicht sehen darfst, öffnet deinen ersten Eintrag im Einstellbaum.
+
+### Behoben
+- Das Speichern über das Menüband funktioniert bei UniFi, Omada, den Zertifikat-Einstellungen und den SNMP-Profilen wieder (der Knopf „Speichern“ fehlt dort im neuen Rahmen, das Formular verwies aber noch auf ihn).
+- „Speichern“ im Menüband speichert nur Einstellungen; hast du nur etwas mit eigenem Knopf geändert (z. B. „Eintrag anlegen“), sagt die Statusleiste das, statt es auszulösen.
+- Die Karte „Betriebssystem“ bleibt beim Aktualisieren und bei „Abbrechen“ beim gewählten Eintrag im Einstellbaum.
+- Cockpit: Kann das PDH deine Zusammenstellung nicht lesen, setzt „Als Standard für alle setzen“ nichts und meldet „Nicht gespeichert.“
+- Haben zwei Teile ungespeicherte Änderungen und du speicherst einen, fragt das PDH beim Weggehen weiter nach dem anderen.
+- Während gespeichert wird, nimmt das PDH keinen zweiten Speichern-Klick an und zeigt „Speichern läuft …“.
+- Karten, die sich selbst neu laden (z. B. im Reiter Cloudflare-Tunnel), ersetzen keine Eingaben mehr, die du gerade tippst.
+
+### Sicherheit
+- Firmenweite Core-Einstellungen sehen und ändern nur Personen, die das Recht ohne Abteilungsgrenze haben; am Terminal und in der Kurzsitzung am Leitstand gibt es keine Core-Einstellungen. Update-Stand und Abteilungsliste bleiben der Verwaltung vorbehalten.
+- Die Regelarbeitszeit lässt sich am Terminal und in der Kurzsitzung am Leitstand nicht mehr ändern, auch mit dem Recht „Zeiterfassung verwalten“.
+
+## [0.82.118] – 2026-12-07
+
+### Behoben
+
+- Bei laufender Zeit zeigt die Seite Zeitbuchungen wieder die richtige Dauer statt „NaNmin NaNs“.
+- Die Fenster „Zeit starten“, „Manuell erfassen“ und „Eintrag bearbeiten“ der Zeitbuchungen passen auf kleine Bildschirme, rollen bei Bedarf und lassen „Speichern“ erreichbar.
+- Liegt beim manuellen Erfassen das Ende vor dem Beginn, nennt die Oberfläche denselben Grund wie die Schnittstelle: „Das Ende liegt vor dem Beginn.“
+- Der Board-Hinweis sagt bei einer Minute „Gebucht wurde nur 1 Minute“ (auch in den übersetzten Sprachen).
+- Der Hinweis nach „Zeit starten“ („Die laufende Zeit … wurde beendet.“) bleibt im klassischen Rahmen stehen und wird nicht mehr von „Fertig“ überschrieben.
+- Das Handbuch erklärt genauer, welche Zeit das Board bucht, wenn nur ein Teil der Stunde frei ist.
+
+## [0.82.117] – 2026-12-07
+
+### Neu
+- Zeitbuchungen werden beim Speichern geprüft: keine Überschneidung mit eigenen Buchungen, kein Ende vor dem Beginn, nicht mehr als 5 Minuten in der Zukunft; die Meldung nennt die andere Buchung.
+- In den Core-Einstellungen gibt es die Einstellung „Regelarbeitszeit je Tag“ (Vorgabe 8 Stunden).
+- Gehen und Pause am Terminal beenden die laufende Arbeit und die laufende Zeit im PDH; arbeitet noch niemand weiter, fragt das Terminal „Macht jemand weiter?“ (Karte vorhalten und „übernimmt“, sonst „Nein“; ohne Antwort gilt nach 5 Minuten „Nein“).
+- Wer eine Zeitbuchung korrigiert, die sich überschneiden würde, bekommt sie in die längste freie Strecke eingepasst; der Hinweis und der Verlauf nennen die gebuchte Zeit.
+
+### Geändert
+- „Zeit starten“ beendet die laufende Zeit, auch die Arbeit am Terminal – und umgekehrt; ein Hinweis in der Statusleiste sagt, was beendet wurde.
+- Eine vergessene Zeit (über 18 Stunden), die ein neuer Start beendet, wird nur bis zur Regelarbeitszeit gebucht und bekommt den Vermerk „vergessen – nur bis zur Regelarbeitszeit gebucht, Ende bitte nachtragen“.
+- Zweimal „Zeit starten“ auf denselben Vorgang lässt die Zeit weiterlaufen („Die Zeit läuft schon.“); ein zweites „Stopp“ meldet „Die Zeit läuft nicht mehr.“
+- Board und Terminal buchen nur die freie Zeit und sagen es; die Terminal-Meldungen dazu sind kürzer.
+- Der Fertigstellen-Assistent nennt die Person, deren Zeit sich überschneidet; eigene Minuten bei laufender Uhr an einem anderen Vorgang werden abgelehnt.
+- Schnittstelle `/api/v1/time`: Start beendet die laufende Zeit, derselbe Start noch einmal antwortet 200 mit Hinweis, ein zweiter Stopp 409, eine fremde oder ungültige Kennung 404, Ablehnungen 409 mit einem Satz.
+- Ein Stopp über die Schnittstelle mit unlesbarem Inhalt (auch mit Zeichen hinter den Angaben) wird mit 400 abgewiesen, die Zeit läuft dann weiter; ohne Inhalt stoppt er wie bisher sofort.
+- Fehlermeldungen beim Speichern von Zeiten sind Sätze statt „Speichern nicht möglich“ und erscheinen in der Statusleiste.
+
+### Behoben
+- „Stopp“ meldete einen Fehler nicht.
+- Über die Schnittstelle ließ sich eine Zeit mit Ende vor dem Beginn buchen.
+- Fehlermeldungen beim Starten einer Zeit zeigten Datenbanktext.
+- Der Hinweis beim Kürzen einer Buchung sagte „davor“, auch wenn die belegte Zeit danach lag.
+- „Zeit starten“ und „Manuell buchen“ meldeten einen Fehler, obwohl die Zeit gebucht war, wenn danach die Tätigkeit nicht gespeichert werden konnte; ein zweiter Start mit Tätigkeit setzt sie jetzt an der laufenden Zeit nach.
+
+### Sicherheit
+- Neues Recht „Zeiterfassung verwalten“ (Regelarbeitszeit) für alle, die Rollen verwalten dürfen; es schließt „Zeiten aller sehen“ ein.
+- Das Fenster „Macht jemand weiter?“ am Terminal zeigt den Vorgang und den Namen der gehenden Person nur einer Karte, die den Vorgang sehen darf.
+
+## [0.82.116] – 2026-12-07
+
+### Geändert
+- Störung, Ticket, Stillstand und Rüsten am Anlagenterminal laufen als Assistent auf einem Bildschirm: eine Frage je Schritt, große Tasten, kein Scrollen; mit „Zurück“ gehst du einen Schritt zurück und deine Eingaben bleiben.
+- Beim Wechsel der Karte lädt das Terminal die Seite nicht mehr neu, deine Eingaben bleiben stehen.
+- 20 Sekunden vor der Rückkehr zur Startseite fragt das Terminal „Noch da?“.
+- Rüstzeit nachtragen geht im Assistenten mit fester Auswahl für Beginn und Dauer; die alte Seite nimmt nur noch Werte aus diesen Listen an.
+- Den Fotoschritt bietet der Assistent nur an Geräten mit Kamera an (Handy, Tablet, Terminal mit Kamera); an einem PC oder Terminal ohne Kamera kannst du am Terminal keine Fotos mehr anhängen, vorher gab es dort immer eine Dateiauswahl. Ein fest montiertes Terminal mit Kamera bekommt den Fotoschritt nur, wenn es das PDH über https aufruft.
+
+### Behoben
+- Eingaben am Terminal gehen bei einer Fehlermeldung, beim Kartenwechsel und bei einer kurzen Netzstörung nicht mehr verloren.
+- „Nochmal“ nach einer Netzstörung meldet nichts doppelt; solange „Keine Verbindung“ dasteht, kehrt das Terminal erst 10 Minuten nach der letzten Berührung zur Startseite zurück.
+- Fotos in einem Format, das das Terminal nicht verarbeiten kann, gehen nicht mehr still verloren: Der Assistent nimmt sie nicht an und sagt es.
+
+## [0.82.115] – 2026-12-06
+
+### Neu
+- Wurde ein Prüfpunkt einer Wartung inzwischen anders gespeichert, zeigt das PDH den gespeicherten Wert und fragt, welcher gilt.
+
+### Geändert
+- Eine geänderte Checkliste im Wartungsplan gilt sofort für alle noch nicht abgeschlossenen Aufträge, an denen noch nichts erfasst ist – eine neu dazugekommene Pflicht-Checkliste muss dort vor „Fertig“ ausgefüllt werden.
+
+### Behoben
+- Öffnen zwei Geräte dieselbe Wartung, entstehen keine doppelten Prüfpunkte mehr, und gespeicherte Werte gehen nicht mehr verloren.
+- Das bloße Ansehen einer Wartung ändert nichts mehr (auch nicht am Spiegel).
+- Wird ein Wartungsplan deaktiviert, bleibt ein Auftrag erhalten, an dem schon ein Foto oder gerade ein erster Wert gespeichert wurde.
+- Scheitert das Speichern eines Wartungsplans, bleibt auch keine Teiländerung (Name, Termin, Besetzung) zurück.
+
+## [0.82.114] – 2026-12-05
+
+### Behoben
+- Kann ein Kommentar an einer Anlage nicht gespeichert werden, erscheint eine Meldung, und dein Text bleibt im Feld stehen.
+
+### Sicherheit
+- Bei einer Aufgabe in der Anlagen-Historie steht der Name ihres Projekts nur noch, wenn du das Projekt ansehen darfst – auch in Suche und Export.
+- Kommentare an einer Anlage, die dir deren Historie nicht zeigt – etwa weil sie auf einen Vorgang zeigen, den du nicht ansehen darfst –, kannst du weder bearbeiten noch anheften noch löschen, auch nicht als Verfasser.
+- Die Auswahl „Bezug zu einem Vorgang“ beim Kommentieren an einer Anlage nennt nur noch Vorgänge, die du ansehen darfst; einen Bezug auf einen anderen Vorgang lehnt das PDH beim Speichern ab.
+- Die Filter der Anlagen-Historie zeigen nur noch Arten, die du ansehen darfst.
+- Filter und Zähler „Projekte“ der Anlagen-Historie siehst du nur noch mit dem Recht, Projekte anzusehen, oder wenn an der Anlage ein Projekt liegt, an dem du beteiligt bist.
+- Ist deine Rolle auf eine Abteilung begrenzt, zeigt die Anlagen-Historie keine Titel und Nummern von Vorgängen anderer Abteilungen mehr – auch nicht über gebuchte Ersatzteile, Maßnahmen, Kommentare, die Suche, die Zähler oder den Export.
+- Wird ein Bezug beim Kommentieren abgelehnt, lautet die Meldung immer gleich, und Fehler der Datenbank erscheinen in der Anlagen-Historie nur noch als allgemeiner Hinweis.
+
+## [0.82.113] – 2026-12-05
+
+### Behoben
+- Tickets, Störungen und Wartungsaufträge lassen sich im Kalender wieder per Ziehen auf einen anderen Tag legen.
+
+### Sicherheit
+- Die Historie einer Anlage zeigt Vorgänge, Maßnahmen, Kommentare und Teile nur noch, wenn die Person die Art (Störungen, Tickets, Aufgaben, Wartung, Rüstzeiten, Stillstände) ansehen darf; Filter für Arten ohne Recht werden nicht angezeigt.
+
 ## [0.82.112] – 2026-12-05
 
 ### Neu
@@ -18,6 +1037,7 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Geändert
 - Wandbildschirme und Terminals mit Systembenutzer melden sich nicht mehr mit einer eigenen Karte auf der Anmeldeseite an.
+- In den Einstellseiten der neuen Oberfläche steht „Speichern“ nur noch im Menüband (oder mit der Eingabetaste im Textfeld); Aktionen wie „Testen“ bleiben im Abschnitt, bei zwei geänderten Teilen kommt ein Hinweis, und eine Karte, die sich von selbst neu lädt, überschreibt keine ungespeicherten Eingaben. Das gilt auch für UniFi, Omada, SNMP und die Zertifikatseinstellungen im Reiter Cloudflare-Tunnel; ein „Speichern“, das du selbst auslöst oder bestätigst, blockiert dort kein anderes geändertes Teil mehr.
 
 ### Sicherheit
 - Nach mehreren falschen Passwörtern muss man warten; Versuche von außen halten Kolleginnen und Kollegen innen nicht auf.
@@ -670,6 +1690,7 @@ im Kapitel „Versionen & Updates“ an.
 ### Geändert
 
 - Die Zeile der Vorgangsliste ist umgebaut: der Anlagenname stand vorher klein unter dem Titel, jetzt steht er mit Pfad über dem Titel. Der Zuständige, der Status und der Termin bleiben eigene Spalten.
+
 ## [0.82.77] – 2026-11-29
 
 ### Neu
@@ -820,6 +1841,7 @@ im Kapitel „Versionen & Updates“ an.
 ### Sicherheit
 
 - **Keine neuen Rechte:** Die Vorgaben für alle brauchen das vorhandene Recht „Oberfläche: Vorgaben für Firma und Rollen“.
+
 ## [0.82.64] – 2026-11-25
 
 ### Neu

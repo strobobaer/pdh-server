@@ -83,7 +83,7 @@ func (h *Handler) WorkPeek(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Abteilungs-Sichtbarkeit wie in der Liste: unsichtbar = nicht vorhanden
-	if scope := h.scopeAllowedIDs(r, k.Module); scope != nil && !scope[id] {
+	if scope := h.scopeAllowedIDs(r, k.Module); !scope.OK(id) {
 		http.NotFound(w, r)
 		return
 	}

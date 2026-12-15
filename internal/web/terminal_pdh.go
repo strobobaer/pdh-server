@@ -161,7 +161,7 @@ func (h *Handler) pdhRestoreDeviceTo(w http.ResponseWriter, r *http.Request, tar
 	if s.sub == "" {
 		return false
 	}
-	http.SetCookie(w, &http.Cookie{Name: "pdh_token", Value: rc.Value, Path: "/", MaxAge: deviceCookieMaxAge, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	setSessionCookie(w, r, &http.Cookie{Value: rc.Value, Path: "/", MaxAge: deviceCookieMaxAge, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: s.sub, Path: "/", MaxAge: deviceCookieMaxAge, SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: "pdh_return_token", Value: "", Path: "/", MaxAge: -1})
 	w.Header().Set("Cache-Control", "no-store")
@@ -187,7 +187,7 @@ func (h *Handler) pdhHandoffLeave(w http.ResponseWriter, r *http.Request) bool {
 	if h.pdhRestoreDeviceTo(w, r, r.URL.RequestURI()) {
 		return true
 	}
-	clearSessionCookies(w)
+	endSessionCookies(w, r) // PDH-Sitzung am Terminal endet: Abmelden (session_cookie.go)
 	http.Redirect(w, r, "/global/", http.StatusSeeOther)
 	return true
 }
@@ -226,6 +226,16 @@ func (h *Handler) pdhHandoffGate(w http.ResponseWriter, r *http.Request) (term, 
 
 // TerminalPDHStart: POST /terminal/pdh (optional next = Ziel in PDH)
 func (h *Handler) TerminalPDHStart(w http.ResponseWriter, r *http.Request) {
+	// Testansicht: man ist schon angemeldet – ohne Übergabe direkt ins PDH.
+	if h.testView(r) != nil {
+		if terminalForeignPost(w, r) {
+			return
+		}
+		_ = r.ParseForm()
+		setTestViewCookie(w, r, "", -1) // im PDH gelten die Einschränkungen des Terminals nicht mehr
+		http.Redirect(w, r, pdhHandoffNext(r.PostFormValue("next")), http.StatusSeeOther)
+		return
+	}
 	term, person, dev, ok := h.pdhHandoffGate(w, r)
 	if !ok {
 		return
@@ -290,7 +300,7 @@ func (h *Handler) TerminalPDHOpen(w http.ResponseWriter, r *http.Request) {
 	devCookie, _ := r.Cookie("pdh_token") // Gerätesitzung: Rückkehr-Cookie
 	maxAge := int(pdhHandoffSessionTTL.Seconds())
 	http.SetCookie(w, &http.Cookie{Name: "pdh_return_token", Value: devCookie.Value, Path: "/", MaxAge: deviceCookieMaxAge, HttpOnly: true, SameSite: http.SameSiteLaxMode})
-	http.SetCookie(w, &http.Cookie{Name: "pdh_token", Value: token, Path: "/", MaxAge: maxAge, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	setSessionCookie(w, r, &http.Cookie{Value: token, Path: "/", MaxAge: maxAge, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: u.ID, Path: "/", MaxAge: maxAge, SameSite: http.SameSiteLaxMode})
 	authLog(r, true, "terminal-pdh", "PDH öffnen", u.ID, strings.TrimSpace(u.FirstName+" "+u.LastName), "")
 	w.Header().Set("Cache-Control", "no-store")
