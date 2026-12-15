@@ -80,7 +80,7 @@
         <td data-col="stand"><span class="badge {{.StateClass}}">{{.StateLabel}}</span></td>
         <td data-col="zeitraum" class="proto-nowrap">{{.Period}}</td>
         <td data-col="angelegt" class="proto-nowrap">{{.Created}}</td>
-        <td data-col="von">{{.Creator}}</td>
+        <td data-col="von">{{if .Creator}}{{.Creator}}{{else}}{{t "Selbsttätig"}}{{end}}</td>
       </tr>{{end}}
       </tbody>
     </table>

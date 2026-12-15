@@ -77,7 +77,7 @@ func timeTemplate() Template {
 	t.Body = append(t.Body,
 		Element{Type: ElTable, Source: "times", X: 0, Y: y, W: contentW, H: 8, Style: Style{Size: 8.5, Grid: true},
 			Columns: []Column{{Key: "date", Title: "Datum", W: 17}, {Key: "start", Title: "Beginn", W: 12}, {Key: "end", Title: "Ende", W: 12},
-				{Key: "duration", Title: "Dauer", W: 14, Align: "R"}, {Key: "type", Title: "Art", W: 27}, {Key: "ref", Title: "Vorgang", W: 58},
+				{Key: "duration", Title: "Dauer", W: 19, Align: "R"}, {Key: "type", Title: "Art", W: 27}, {Key: "ref", Title: "Vorgang", W: 53},
 				{Key: "infra", Title: "Anlage", W: 40}}},
 		Element{Type: ElText, Text: "{unconfirmed_note}", X: 0, Y: y + 11, W: contentW, H: 5, HideEmpty: true, When: "unconfirmed_note",
 			Style: Style{Size: 8.5, Italic: true, Gray: 90}},
