@@ -2908,6 +2908,17 @@ selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
     24 Stunden stehen? Offen (klein): `dt` in `/wartung/status` ist ohne Anmeldung lesbar (nur
     „ein Stillstand begann oder endete“); jeder Abgleichlauf liest alle Kommentare aller
     Verknüpfungen; bei 768 px drückt ein sehr langes Wort im Titel die Tabelle über den Rand.
+92. **0.82.180 Rechtsquellen aktuell halten** (15.12.2026, Branch
+    `feature/vorschriften-aktualisierung`, Migration 310, lokal; Gegenprüfung durch Codex
+    eingearbeitet). Offene Reste: Eine Meldung wird vor dem Versand als erledigt vermerkt (geht
+    der Versand schief, kommt sie nicht wieder); die XML-Datei wird nur bis zu den Kopfangaben
+    gelesen; wird die Nachfolgerin gelöscht, ist die ersetzte Vorschrift wieder aktiv; ein offener
+    Vorschlag verdeckt „nicht prüfbar“; ändert sich im Katalog ein Eintrag, dessen Nachfolger noch
+    nur vorgeschlagen ist, verschwindet der Vorschlag „ersetzt“ und kommt nicht wieder (noch ohne
+    Wirkung, der Katalog ersetzt bisher nichts). Sechs Tests zu Prüfpflichten und Bau-Kalender
+    waren zwischen 0 und 1 Uhr rot – Verdacht Ortstag gegen UTC-Tag, noch nicht untersucht.
+    Abweichungen vom Wunsch: Der erste Abruf füllt „Ausgabe / Stand“ nicht; verglichen wird je
+    Gesetz statt je Paragraf; kein Sammelbestätigen; kein „Jetzt prüfen“.
 
 ## Sprache
 

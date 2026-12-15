@@ -290,9 +290,14 @@ func legalOffer(ctx context.Context, tx pgx.Tx, e legalShipped) error {
 	if err != nil {
 		return err
 	}
-	find := func(key string) (id, citation, link, edition string, own bool, err error) {
-		err = tx.QueryRow(ctx, `SELECT id::text, citation, url, edition, hand_edited FROM legal_sources WHERE key = $1 FOR UPDATE`, key).
-			Scan(&id, &citation, &link, &edition, &own)
+	type source struct {
+		id, title, citation, link, edition, mark, kind string
+		own, replaced                                  bool
+	}
+	find := func(key string) (s source, err error) {
+		err = tx.QueryRow(ctx, `SELECT id::text, title, citation, url, edition, mark, kind, hand_edited, replaced_by IS NOT NULL
+			FROM legal_sources WHERE key = $1 FOR UPDATE`, key).
+			Scan(&s.id, &s.title, &s.citation, &s.link, &s.edition, &s.mark, &s.kind, &s.own, &s.replaced)
 		if errors.Is(err, pgx.ErrNoRows) {
 			err = nil
 		}
@@ -309,37 +314,45 @@ func legalOffer(ctx context.Context, tx pgx.Tx, e legalShipped) error {
 			sourceID, e.Key, kind, e.Title, old, e.Edition, e.URL, string(data))
 		return err
 	}
-	id, citation, link, edition, own, err := find(e.Key)
+	s, err := find(e.Key)
 	if err != nil {
 		return err
 	}
 	switch {
-	case id != "":
+	case s.id != "":
 		// An von Hand geänderten Einträgen wird nur der Stand nachgeführt, also auch nur er verglichen.
-		if edition != e.Edition || (!own && (citation != e.Citation || link != e.URL)) {
-			err = insert("change", id, edition)
-		} else { // der Eintrag entspricht der Fassung: ein älterer offener Vorschlag ist überholt
+		differs := s.edition != e.Edition || (!s.own && (s.title != e.Title || s.citation != e.Citation ||
+			s.link != e.URL || s.mark != e.Mark || s.kind != e.Kind))
+		if differs && !s.replaced {
+			err = insert("change", s.id, s.edition)
+		} else { // ersetzt oder gleich der Fassung: ein älterer offener Vorschlag ist überholt
 			_, err = tx.Exec(ctx, `UPDATE legal_proposals SET status = 'superseded', decided_at = now()
-				WHERE status = 'open' AND origin = 'update' AND source_id = $1::uuid`, id)
+				WHERE status = 'open' AND origin = 'update' AND source_id = $1::uuid`, s.id)
 		}
 	case known: // noch offenen Vorschlag durch einen neuen ersetzen; Verworfenes und Gelöschtes bleibt weg
 		var sourceID, kind, old string
+		// Sperren wie beim Entscheiden (erst Quelle, dann Vorschlag): Wird gerade übernommen oder
+		// verworfen, liest die zweite Abfrage das Ergebnis und bietet nichts erneut an.
+		if _, err = tx.Exec(ctx, `SELECT 1 FROM legal_sources WHERE id IN (SELECT source_id FROM legal_proposals
+			WHERE status = 'open' AND origin = 'update' AND source_key = $1) FOR UPDATE`, e.Key); err != nil {
+			return err
+		}
 		err = tx.QueryRow(ctx, `SELECT COALESCE(source_id::text, ''), kind, old_state FROM legal_proposals
-			WHERE status = 'open' AND origin = 'update' AND source_key = $1`, e.Key).Scan(&sourceID, &kind, &old)
+			WHERE status = 'open' AND origin = 'update' AND source_key = $1 FOR UPDATE`, e.Key).Scan(&sourceID, &kind, &old)
 		if errors.Is(err, pgx.ErrNoRows) {
 			err = nil
 		} else if err == nil { // neue Kennung: eine schon geöffnete Seite bestätigt nichts Ungesehenes
 			err = insert(kind, sourceID, old)
 		}
 	default:
-		var oldID, oldEdition string
+		var old source
 		if e.Replaces != "" {
-			if oldID, _, _, oldEdition, _, err = find(e.Replaces); err != nil {
+			if old, err = find(e.Replaces); err != nil {
 				return err
 			}
 		}
-		if oldID != "" {
-			err = insert("replaced", oldID, oldEdition)
+		if old.id != "" && !old.replaced {
+			err = insert("replaced", old.id, old.edition)
 		} else {
 			err = insert("new", "", "")
 		}
@@ -354,9 +367,14 @@ func legalOffer(ctx context.Context, tx pgx.Tx, e legalShipped) error {
 
 // ── Prüfen ──────────────────────────────────────────────────
 
+// legalStopped: ausgeschaltet, Spiegel oder Wartung – dann nichts abrufen und nichts festhalten.
+func (h *Handler) legalStopped(ctx context.Context) bool {
+	return h.Mirror().On || h.MaintLocked() || !h.legalAutoOn(ctx)
+}
+
 // runLegalChecks prüft die fälligen automatischen Quellen; je Gesetz ein Abruf.
 func (h *Handler) runLegalChecks(ctx context.Context, now time.Time) error {
-	rows, err := h.db.Query(ctx, `SELECT id::text, check_url FROM legal_sources
+	rows, err := h.db.Query(ctx, `SELECT id::text, check_url, updated_at FROM legal_sources
 		WHERE check_mode = 'auto' AND replaced_by IS NULL AND (tried_at IS NULL
 		   OR (failed_since IS NOT NULL AND tried_at <= $1::timestamptz)
 		   OR (failed_since IS NULL AND tried_at <= $2::timestamptz - make_interval(months => interval_months)))
@@ -364,12 +382,16 @@ func (h *Handler) runLegalChecks(ctx context.Context, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	type due struct{ id, url string }
+	// updated: Stand des Eintrags beim Auswählen; wurde er seither gespeichert, gilt der Abruf nicht.
+	type due struct {
+		id, url string
+		updated time.Time
+	}
 	bySlug := map[string][]due{}
 	var order []string
 	for rows.Next() {
 		var d due
-		if err := rows.Scan(&d.id, &d.url); err != nil {
+		if err := rows.Scan(&d.id, &d.url, &d.updated); err != nil {
 			rows.Close()
 			return err
 		}
@@ -385,28 +407,30 @@ func (h *Handler) runLegalChecks(ctx context.Context, now time.Time) error {
 	for i, slug := range order {
 		var state string
 		fetchErr := errors.New("Adresse liegt nicht bei gesetze-im-internet.de")
-		if slug != "" {
-			if i > 0 {
-				select {
-				case <-ctx.Done():
-					return ctx.Err()
-				case <-time.After(legalFetchPause):
-				}
-				// Inzwischen ausgeschaltet, Spiegel oder Wartung: nichts mehr abrufen.
-				if h.Mirror().On || h.MaintLocked() || !h.legalAutoOn(ctx) {
-					return nil
-				}
+		if slug != "" && i > 0 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(legalFetchPause):
 			}
+		}
+		if h.legalStopped(ctx) {
+			return nil
+		}
+		if slug != "" {
 			state, fetchErr = h.legalFetchState(ctx, slug)
 		}
 		if ctx.Err() != nil {
 			return ctx.Err() // abgebrochen ist nicht „nicht prüfbar“
 		}
+		if h.legalStopped(ctx) { // während des Abrufs abgeschaltet
+			return nil
+		}
 		if fetchErr != nil {
 			componentLog("rechtsquellen").Warn().Err(fetchErr).Str("gesetz", slug).Msg("stand nicht prüfbar")
 		}
 		for _, d := range bySlug[slug] {
-			if err := h.legalApplyState(ctx, d.id, d.url, state, fetchErr, now); err != nil {
+			if err := h.legalApplyState(ctx, d.id, d.url, d.updated, state, fetchErr, now); err != nil {
 				return err
 			}
 		}
@@ -415,7 +439,7 @@ func (h *Handler) runLegalChecks(ctx context.Context, now time.Time) error {
 }
 
 // legalApplyState hält das Ergebnis eines Abrufs fest; eine Änderung wird nur vorgemerkt.
-func (h *Handler) legalApplyState(ctx context.Context, id, checkURL, state string, fetchErr error, now time.Time) error {
+func (h *Handler) legalApplyState(ctx context.Context, id, checkURL string, updated time.Time, state string, fetchErr error, now time.Time) error {
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		return err
@@ -423,12 +447,16 @@ func (h *Handler) legalApplyState(ctx context.Context, id, checkURL, state strin
 	defer tx.Rollback(ctx)
 	var title, link, edition, seen string
 	err = tx.QueryRow(ctx, `SELECT title, url, edition, seen_state FROM legal_sources
-		WHERE id = $1::uuid AND check_mode = 'auto' AND check_url = $2 AND replaced_by IS NULL FOR UPDATE`, id, checkURL).Scan(&title, &link, &edition, &seen)
+		WHERE id = $1::uuid AND check_mode = 'auto' AND check_url = $2 AND replaced_by IS NULL AND updated_at = $3 FOR UPDATE`,
+		id, checkURL, updated).Scan(&title, &link, &edition, &seen)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil // inzwischen geändert oder gelöscht
 	}
 	if err != nil {
 		return err
+	}
+	if h.legalStopped(ctx) { // während des Wartens auf die Sperre abgeschaltet
+		return nil
 	}
 	if fetchErr != nil {
 		if _, err = tx.Exec(ctx, `UPDATE legal_sources SET tried_at = $2, failed_since = COALESCE(failed_since, $2) WHERE id = $1::uuid`, id, now); err != nil {
@@ -627,6 +655,9 @@ func (h *Handler) runLegalUpdates(ctx context.Context, now time.Time) error {
 		if err := h.runLegalChecks(ctx, now); err != nil {
 			return fmt.Errorf("prüfen: %w", err)
 		}
+		if h.Mirror().On || h.MaintLocked() {
+			return nil
+		}
 	}
 	if err := h.legalNotifyProposals(ctx); err != nil {
 		return fmt.Errorf("melden: %w", err)
@@ -749,6 +780,46 @@ func (h *Handler) legalPeople(ctx context.Context) ([]UserOption, error) {
 
 var errLegalDecided = uiError("Über diesen Vorschlag wurde schon entschieden. Bitte die Seite neu laden.")
 
+// legalRebaseUpdate: Der Stand der Quelle ist bestätigt. Ein offener Vorschlag aus einem
+// PDH-Update ist damit erledigt und darf ihn nicht mehr überschreiben. Bringt er mehr als den
+// Stand (Titel, Fundstelle, Link …), wird er mit dem bestätigten Stand neu angeboten.
+func legalRebaseUpdate(ctx context.Context, tx pgx.Tx, sourceID, state, today string) error {
+	var old string
+	err := tx.QueryRow(ctx, `UPDATE legal_proposals SET status = 'superseded', decided_at = now()
+		WHERE source_id = $1::uuid AND origin = 'update' AND kind = 'change' AND status = 'open'
+		RETURNING id::text`, sourceID).Scan(&old)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO legal_proposals (source_id, source_key, kind, origin, title, old_state, new_state, link, data, notified_at)
+		SELECT p.source_id, p.source_key, p.kind, p.origin, p.title, $2, $2, p.link,
+			p.data || jsonb_build_object('Edition', $2::text, 'Retrieved', $3::text), p.notified_at
+		FROM legal_proposals p JOIN legal_sources s ON s.id = p.source_id
+		WHERE p.id = $1::uuid AND NOT s.hand_edited AND (s.title, s.citation, s.url, s.mark, s.kind)
+			IS DISTINCT FROM (p.data->>'Title', p.data->>'Citation', p.data->>'URL', p.data->>'Mark', p.data->>'Kind')`,
+		old, state, today)
+	return err
+}
+
+// legalDropFind: Ein Vorschlag aus dem Update ist übernommen. Ein Fund mit anderem Stand würde
+// ihn wieder überschreiben: schließen und die Quelle bald neu prüfen.
+func legalDropFind(ctx context.Context, tx pgx.Tx, sourceID, edition string) error {
+	var other bool
+	err := tx.QueryRow(ctx, `UPDATE legal_proposals SET status = 'superseded', decided_at = now()
+		WHERE source_id = $1::uuid AND origin = 'check' AND status = 'open' RETURNING new_state <> $2`, sourceID, edition).Scan(&other)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil || !other {
+		return err
+	}
+	_, err = tx.Exec(ctx, `UPDATE legal_sources SET tried_at = NULL, checked_at = NULL, failed_since = NULL WHERE id = $1::uuid`, sourceID)
+	return err
+}
+
 // legalDecide übernimmt oder verwirft einen Vorschlag; beides steht im Verlauf.
 func (h *Handler) legalDecide(ctx context.Context, id string, accept bool, userID string) error {
 	tx, err := h.db.Begin(ctx)
@@ -785,9 +856,13 @@ func (h *Handler) legalDecide(ctx context.Context, id string, accept bool, userI
 	historyID := sourceID
 	switch {
 	case accept && origin == "check":
+		today := time.Now().In(workLocation).Format("2006-01-02")
 		_, err = tx.Exec(ctx, `UPDATE legal_sources SET edition = $2, seen_state = $2, retrieved_on = $3::date,
 			checked_at = now(), reminded_on = NULL, updated_by = NULLIF($4, '')::uuid, updated_at = now() WHERE id = $1::uuid`,
-			sourceID, state, time.Now().In(workLocation).Format("2006-01-02"), userID)
+			sourceID, state, today, userID)
+		if err == nil {
+			err = legalRebaseUpdate(ctx, tx, sourceID, state, today)
+		}
 	case accept && kind == "change":
 		// Von Hand geänderte Einträge behalten Titel, Fundstelle und Link; nur der Stand kommt dazu.
 		_, err = tx.Exec(ctx, `UPDATE legal_sources SET edition = $2, retrieved_on = $3::date,
@@ -800,6 +875,9 @@ func (h *Handler) legalDecide(ctx context.Context, id string, accept bool, userI
 			seen_state = CASE WHEN $9 <> '' THEN $9 ELSE seen_state END,
 			reminded_on = NULL, updated_by = NULLIF($10, '')::uuid, updated_at = now() WHERE id = $1::uuid`,
 			sourceID, e.Edition, e.Retrieved, e.Title, e.Citation, e.URL, e.Mark, e.Kind, seen, userID)
+		if err == nil {
+			err = legalDropFind(ctx, tx, sourceID, e.Edition)
+		}
 	case accept: // neu oder ersetzt
 		checkURL := ""
 		if e.Auto {

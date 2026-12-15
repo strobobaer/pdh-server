@@ -293,23 +293,8 @@ func (h *Handler) LegalSaveWeb(w http.ResponseWriter, r *http.Request) {
 			VALUES ($1, $2, $3, NULLIF($4, '')::date, $5, $6, $7::uuid, $8, $9, $10, $11, NULLIF($12, '')::uuid, TRUE)
 			RETURNING id::text`, args...).Scan(&id)
 	} else {
-		// Eine andere Prüfadresse oder Prüfart beginnt von vorn. Dann und bei von Hand geändertem
-		// Stand sind offene Funde dazu überholt.
 		action, message = "update", "Bearbeitet: "+s.Title
-		err = h.db.QueryRow(r.Context(), `WITH alt AS (SELECT id, edition, check_url, check_mode FROM legal_sources WHERE id = $13::uuid FOR UPDATE),
-			ueberholt AS (UPDATE legal_proposals p SET status = 'superseded', decided_at = now() FROM alt
-				WHERE p.source_id = alt.id AND p.origin = 'check' AND p.status = 'open' AND (alt.check_url <> $9::text OR alt.check_mode <> $10::text OR alt.edition <> $8::text))
-			UPDATE legal_sources s SET title = $1::text, citation = $2::text, url = $3::text, retrieved_on = NULLIF($4, '')::date,
-				mark = $5::text, kind = $6::text, updated_by = $7::uuid, updated_at = now(),
-				edition = $8::text, check_url = $9::text, check_mode = $10::text, interval_months = $11, responsible_id = NULLIF($12, '')::uuid,
-				hand_edited = s.hand_edited OR (s.title, s.citation, s.url, s.edition, s.mark, s.kind)
-					IS DISTINCT FROM ($1::text, $2::text, $3::text, $8::text, $5::text, $6::text),
-				seen_state   = CASE WHEN (s.check_url, s.check_mode) IS DISTINCT FROM ($9::text, $10::text) THEN '' ELSE s.seen_state END,
-				checked_at   = CASE WHEN (s.check_url, s.check_mode) IS DISTINCT FROM ($9::text, $10::text) THEN NULL ELSE s.checked_at END,
-				tried_at     = CASE WHEN (s.check_url, s.check_mode) IS DISTINCT FROM ($9::text, $10::text) THEN NULL ELSE s.tried_at END,
-				failed_since = CASE WHEN (s.check_url, s.check_mode) IS DISTINCT FROM ($9::text, $10::text) THEN NULL ELSE s.failed_since END,
-				reminded_on = NULL
-			FROM alt WHERE s.id = alt.id RETURNING alt.edition`, append(args, id)...).Scan(&oldEdition)
+		oldEdition, err = h.legalUpdate(r.Context(), id, s, args)
 		if errors.Is(err, pgx.ErrNoRows) {
 			err = uiError("Diesen Eintrag gibt es nicht mehr.")
 		}
@@ -326,6 +311,46 @@ func (h *Handler) LegalSaveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/rechtsquellen?ok=saved", http.StatusSeeOther)
+}
+
+// legalUpdate speichert einen bestehenden Eintrag und liefert den bisherigen Stand. Eine andere
+// Prüfadresse oder Prüfart beginnt von vorn. Dann und bei von Hand geändertem Stand sind offene
+// Funde dazu überholt, eine automatische Quelle wird bald neu geprüft.
+func (h *Handler) legalUpdate(ctx context.Context, id string, s legalSource, args []any) (string, error) {
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback(ctx)
+	// Erst sperren, dann in neuen Anweisungen schreiben: So ist auch ein Fund sichtbar, den der
+	// Prüflauf unter seiner Sperre gerade angelegt hat.
+	var edition, checkURL, mode string
+	if err := tx.QueryRow(ctx, `SELECT edition, check_url, check_mode FROM legal_sources WHERE id = $1::uuid FOR UPDATE`, id).
+		Scan(&edition, &checkURL, &mode); err != nil {
+		return "", err
+	}
+	restart := checkURL != s.CheckURL || mode != s.CheckMode
+	recheck := restart || (s.CheckMode == "auto" && edition != s.Edition)
+	if restart || edition != s.Edition {
+		if _, err := tx.Exec(ctx, `UPDATE legal_proposals SET status = 'superseded', decided_at = now()
+			WHERE source_id = $1::uuid AND origin = 'check' AND status = 'open'`, id); err != nil {
+			return "", err
+		}
+	}
+	if _, err := tx.Exec(ctx, `UPDATE legal_sources s SET title = $1::text, citation = $2::text, url = $3::text,
+			retrieved_on = NULLIF($4, '')::date, mark = $5::text, kind = $6::text, updated_by = $7::uuid, updated_at = now(),
+			edition = $8::text, check_url = $9::text, check_mode = $10::text, interval_months = $11, responsible_id = NULLIF($12, '')::uuid,
+			hand_edited = s.hand_edited OR (s.title, s.citation, s.url, s.edition, s.mark, s.kind)
+				IS DISTINCT FROM ($1::text, $2::text, $3::text, $8::text, $5::text, $6::text),
+			seen_state   = CASE WHEN $14::boolean THEN '' ELSE s.seen_state END,
+			checked_at   = CASE WHEN $15::boolean THEN NULL ELSE s.checked_at END,
+			tried_at     = CASE WHEN $15::boolean THEN NULL ELSE s.tried_at END,
+			failed_since = CASE WHEN $15::boolean THEN NULL ELSE s.failed_since END,
+			reminded_on = NULL
+		WHERE s.id = $13::uuid`, append(args, id, restart, recheck)...); err != nil {
+		return "", err
+	}
+	return edition, tx.Commit(ctx)
 }
 
 // LegalDeleteWeb: POST /rechtsquellen/{id}/delete
