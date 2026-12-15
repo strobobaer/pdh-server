@@ -126,7 +126,7 @@ func TestKanbanPrintRenders(t *testing.T) {
 		QR  any
 		URL string
 	}{{1, qr, "https://pdh.example/k/a1"}}
-	if err := c.ExecuteTemplate(&buf, "kanban-print-page", map[string]any{"Loop": testKanbanLoop(), "Cards": cards}); err != nil {
+	if err := c.ExecuteTemplate(&buf, "kanban-print-page", map[string]any{"Loop": testKanbanLoop(), "Cards": cards, "Design": kanbanPrintOptions{Mode: "a4"}}); err != nil {
 		t.Fatal(err)
 	}
 	out := buf.String()

@@ -357,7 +357,12 @@ func (l *labelLayout) fill(fields []labelField, s labelSize, missing func(key st
 		if e.Lines < 1 || e.Lines > 4 {
 			e.Lines = 1
 		}
-		e.Prefix = truncateRunes(printSafe(e.Prefix), 30)
+		// Präfix nicht beschneiden: das Leerzeichen am Ende trennt es vom Wert („Min 5“)
+		if p := []rune(printSafe(e.Prefix)); len(p) > 30 {
+			e.Prefix = string(p[:30])
+		} else {
+			e.Prefix = string(p)
+		}
 		e.Text = truncateRunes(printSafe(e.Text), 120)
 		out = append(out, roundElement(e))
 	}

@@ -27,10 +27,39 @@ body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;margin:0;c
 .kc .hint{font-size:9pt;color:#333;max-width:55mm}
 .kc img.logo{max-height:10mm;max-width:35mm}
 @media print{.bar{display:none}.sheet{padding:0}}
+.bar{flex-wrap:wrap}
+.bar form{display:flex;gap:8px;flex-wrap:wrap;margin:0}
+.bar select{font:inherit;padding:5px 8px;border-radius:6px;border:1px solid #888;background:#fff}
+.note{font-size:9pt;color:#555;width:100%}
+{{if .Design.Sheets}}{{$s := .Design.Size}}
+/* gestaltete Karten (Etiketten-Designer) */
+.kxs{display:grid;grid-template-columns:repeat({{.Design.Cols}},{{$s.W}}mm);grid-auto-rows:{{$s.H}}mm;gap:4mm;justify-content:center;padding:6mm;break-after:page;page-break-after:always}
+.kx{position:relative;width:{{$s.W}}mm;height:{{$s.H}}mm;overflow:hidden;outline:.2mm dashed #999}
+.lx-f{position:absolute;overflow:hidden;line-height:1.12;color:#000;font-family:Arial,Helvetica,sans-serif}
+.lx-t{display:-webkit-box;-webkit-box-orient:vertical;word-break:break-word}
+.lx-qr svg{width:100%;height:100%;display:block}
+.lx-logo{object-fit:contain;object-position:left top}
+@media print{.kxs{padding:0}.kx{outline:none}}
+{{if eq .Design.Mode "single"}}@page{size:{{$s.W}}mm {{$s.H}}mm;margin:0}{{end}}
+{{end}}
 </style>
 </head>
 <body>
-<div class="bar"><b>Kanban-Karten · {{.Loop.PartName}}</b><span>{{len .Cards}} Karte(n)</span><button onclick="window.print()">Drucken</button></div>
+<div class="bar"><b>Kanban-Karten · {{.Loop.PartName}}</b><span>{{len .Cards}} Karte(n)</span><form method="get" action="/procurement/kanban/{{.Loop.PartID}}/print">
+  {{if .Card}}<input type="hidden" name="card" value="{{.Card}}">{{end}}
+  {{if .Design.Templates}}<label>Vorlage <select name="tpl" onchange="this.form.submit()"><option value="">automatisch</option><option value="std" {{if eq .Design.Tpl "std"}}selected{{end}}>mitgeliefert</option>{{range .Design.Templates}}<option value="{{.ID}}" {{if eq .ID $.Design.Tpl}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>{{end}}
+  <label>Ausgabe <select name="mode" onchange="this.form.submit()"><option value="a4">A4-Bogen</option><option value="single" {{if eq .Design.Mode "single"}}selected{{end}}>eine Karte je Etikett</option></select></label>
+</form><button onclick="window.print()">Drucken</button>
+{{if .Printers}}<span>oder direkt:</span>
+<select id="kp-printer" aria-label="Drucker">{{range .Printers}}<option value="{{.ID}}">{{.Name}}{{if .Location}} · {{.Location}}{{end}}</option>{{end}}</select>
+<button type="button" id="kp-go">Direkt drucken</button><span id="kp-msg" role="status"></span>
+<span class="note">Beim Direktdruck wird die Karte auf das Etikett des Druckers verkleinert. Auf kleinen Etiketten ist der Text schwer lesbar.</span>{{end}}</div>
+{{if .Design.Sheets}}
+{{range .Design.Sheets}}<div class="kxs">
+{{range .}}{{$it := .}}<div class="kx">{{range .Parts}}{{if eq .Kind "qr"}}<div class="lx-f lx-qr" style="{{.Style}}">{{$it.QR}}</div>{{else if eq .Kind "logo"}}<img class="lx-f lx-logo" style="{{.Style}}" src="{{$.Logo}}" alt="">{{else}}<div class="lx-f lx-t" style="{{.Style}}">{{.Text}}</div>{{end}}{{end}}</div>
+{{end}}</div>
+{{end}}
+{{else}}
 <div class="sheet">
 {{range .Cards}}
 <div class="kc">
@@ -55,6 +84,26 @@ body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;margin:0;c
 </div>
 {{end}}
 </div>
+{{end}}
+{{if .Printers}}{{template "dymo-connect-js"}}
+<script>
+document.getElementById('kp-go').addEventListener('click', async function(){
+  const btn = this, msg = document.getElementById('kp-msg');
+  const body = new URLSearchParams(new FormData(document.querySelector('.bar form')));
+  body.set('printer', document.getElementById('kp-printer').value);
+  btn.disabled = true; msg.textContent = 'Wird gesendet …';
+  try{
+    const res = await fetch('/procurement/kanban/{{.Loop.PartID}}/print', {method: 'POST', credentials: 'same-origin', body: body});
+    const j = await res.json().catch(() => ({}));
+    if(!res.ok || !j.success) throw new Error(j.error || ('HTTP ' + res.status));
+    if(j.dymo){
+      for(const xml of j.labels) await pdhDymo.print(j.service_port, j.printer_name, xml);
+      msg.textContent = j.labels.length + ' Etikett(en) gesendet';
+    } else msg.textContent = j.message;
+  }catch(e){ msg.textContent = e.message; }
+  btn.disabled = false;
+});
+</script>{{end}}
 </body>
 </html>
 {{end}}

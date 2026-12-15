@@ -880,6 +880,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/procurement/order", h.ProcurementOrderWeb)
 	r.Post("/procurement/cards/{id}/{action}", h.KanbanCardActionWeb)
 	r.Get("/procurement/kanban/{id}/print", h.KanbanPrintPage)
+	r.Post("/procurement/kanban/{id}/print", h.KanbanPrintDirectWeb)
 	r.Get("/procurement/contracts/{id}", h.ContractPage)
 	r.Post("/procurement/contracts/{id}", h.ContractSaveWeb)
 	r.Post("/procurement/contracts/{id}/delete", h.ContractDeleteWeb)
