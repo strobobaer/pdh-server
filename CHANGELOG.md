@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.189] – 2026-12-15
+## [0.82.190] – 2026-12-15
 
 ### Neu
 - Verwaltung → Support: zeigt das Modell (selbst betrieben kostenlos, Kosten nur mit Supportvertrag), die drei Stufen mit der zur Benutzerzahl passenden, Supportvertrag und Haftungsausschluss zum Lesen, Drucken und als PDF.

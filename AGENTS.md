@@ -2945,7 +2945,7 @@ selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
     „Standard“, wenn für eine Größe eine eigene Vorgabe gilt; das Ausgangslayout für Lagerplatz-Etiketten überlappt bei vielen eigenen Größen (die festen Formate bleiben unverändert); ein reiner IT-Administrator ohne `labels.design`
     erreicht den Designer nicht. Danach: Formular-Designer mit automatischen Berichten (erst
     Entwurf).
-95. **0.82.189 Verwaltung → Support** (15.12.2026, Branch `feature/support-seite`, Migration 340,
+95. **0.82.190 Verwaltung → Support** (15.12.2026, Branch `feature/support-seite`, Migration 340,
     Recht `support.manage` nur für admin, lokal). Vertrag und Haftungsausschluss liegen als Kopie
     der Vorlagen in `internal/web/support_docs/` (bei Änderungen der Vorlagen neu kopieren); die
     Anfrage geht an die Adresse des Anbieters über den Mailversand des PDH. Offen: noch kein
