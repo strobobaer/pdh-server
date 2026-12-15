@@ -4,15 +4,16 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
-	"io"
 	"math"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/go-pdf/fpdf"
 )
 
@@ -395,129 +396,84 @@ func dymoLayoutLabel(l *labelLayout, it labelItem, s labelSize, t dymoLabelType,
 
 type LabelDesignerData struct {
 	BaseData
-	Size     labelSize
-	Sizes    []labelSize
-	Layout   labelLayout
-	Custom   bool
-	Fields   []labelField
-	Sample   map[string]string // Feld → Beispieltext (echtes Teil, falls vorhanden)
-	SampleQR template.HTML
-	Logo     string
-	Message  string
-	Error    string
+	ID, Kind, KindLabel, Name string
+	Size                      labelSize
+	Sizes                     []labelSize
+	Layout                    labelLayout
+	Fields                    []labelField
+	Sample                    map[string]string // Feld -> Beispieltext (Lagerplatz: echtes Teil, falls vorhanden)
+	SampleQR                  template.HTML
+	Logo                      string
+	CanDelete                 bool
+	Message, Error            string
 }
 
-func (h *Handler) canLabelDesign(r *http.Request) bool {
-	return h.hasPerm(r, "inventory.edit") || h.hasPerm(r, "printers.manage")
-}
-
-// LabelDesignerPage: GET /inventory/labels/designer?size=…[&part=…]
+// LabelDesignerPage: GET /labels/designer/{id}[?part=...] - eine Vorlage bearbeiten.
 func (h *Handler) LabelDesignerPage(w http.ResponseWriter, r *http.Request) {
 	if !h.canLabelDesign(r) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
 	ctx := r.Context()
+	t, err := h.getLabelTemplate(ctx, chi.URLParam(r, "id"))
+	if err != nil {
+		if !errors.Is(err, errLabelGone) {
+			componentLog("etiketten").Error().Err(err).Msg("vorlage laden")
+		}
+		http.Redirect(w, r, labelListURL("", "err", h.errText(r, err)), http.StatusSeeOther)
+		return
+	}
 	q := r.URL.Query()
-	s := labelSizeByKey(q.Get("size"))
 	d := LabelDesignerData{
-		BaseData: h.baseData(r, "labels-designer", "Etiketten-Designer", "Ersatzteile"),
-		Size:     s, Sizes: labelSizes, Fields: labelFields, Logo: h.labelLogo(),
+		BaseData: h.baseData(r, "labels-designer", "Etiketten-Designer", "Verwaltung"),
+		ID:       t.ID, Kind: t.Kind, KindLabel: labelKindLabel(t.Kind), Name: t.Name,
+		Size: t.Size(), Sizes: labelSizes, Layout: t.Layout(), Logo: h.labelLogo(), CanDelete: h.canLabelDelete(r, t.Kind),
 		Message: q.Get("msg"), Error: q.Get("err"), Sample: map[string]string{},
 	}
-	if l := h.labelLayoutFor(ctx, s); l != nil {
-		d.Layout, d.Custom = *l, true
-	} else {
-		d.Layout = defaultLabelLayout(s)
-	}
-	for _, f := range labelFields {
+	lang := h.requestLang(r)
+	for _, f := range labelFieldsFor(t.Kind) {
+		d.Fields = append(d.Fields, labelField{Key: f.Key, Label: tr(lang, f.Label), Sample: f.Sample})
 		d.Sample[f.Key] = f.Sample
 	}
-	// echtes Teil als Beispiel (gewähltes oder eines mit Lagerplatz)
-	sel := url.Values{}
-	if p := q.Get("part"); p != "" {
-		sel.Set("part", p)
-	} else {
-		var pid string
-		if h.db.QueryRow(ctx, `SELECT part_id::text FROM spare_part_stock WHERE qty > 0 ORDER BY updated_at DESC LIMIT 1`).Scan(&pid) == nil {
-			sel.Set("part", pid)
-		}
+	if t.Kind == "part" {
+		h.samplePart(r, q.Get("part"), d.Sample)
 	}
-	if sel.Get("part") != "" {
-		sc, err := h.stockScopeFor(r) // Beispiel nur aus einem sichtbaren Teil (0.82.100)
-		if err != nil {
-			sc = stockScope{}
-		}
-		if items, err := h.loadLabelItems(ctx, sel, sc); err == nil && len(items) > 0 {
-			it := items[0]
-			for _, f := range labelFields {
-				if f.Key == "qr" || f.Key == "logo" || f.Key == "text" {
-					continue
-				}
-				if v := (labelElement{Key: f.Key}).text(it); v != "" {
-					d.Sample[f.Key] = v
-				}
-			}
-		}
+	path := map[string]string{"part": "/inventory/00000000-0000-0000-0000-000000000000/booking", "kanban": "/k/00000000-0000-0000-0000-000000000000"}[t.Kind]
+	if path == "" {
+		path = "/a/00000000-0000-0000-0000-000000000000"
 	}
-	if svg, err := qrSVG(h.publicBaseURL(r) + "/inventory/00000000-0000-0000-0000-000000000000/booking"); err == nil {
+	if svg, err := qrSVG(h.publicBaseURL(r) + path); err == nil {
 		d.SampleQR = svg
 	}
 	h.render(w, "label_designer", d)
 }
 
-// LabelDesignerSaveWeb: POST /inventory/labels/designer – JSON {size, elements} bzw. {size, reset:true}
-func (h *Handler) LabelDesignerSaveWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canLabelDesign(r) {
-		completionJSON(w, http.StatusForbidden, map[string]any{"error": "Keine Berechtigung."})
-		return
-	}
-	var in struct {
-		Size     string         `json:"size"`
-		Reset    bool           `json:"reset"`
-		Elements []labelElement `json:"elements"`
-	}
-	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&in); err != nil {
-		completionJSON(w, http.StatusBadRequest, map[string]any{"error": "ungültige Daten"})
-		return
-	}
-	s := labelSizeByKey(in.Size)
-	if s.Key != in.Size {
-		completionJSON(w, http.StatusBadRequest, map[string]any{"error": "unbekannte Etikettengröße"})
-		return
-	}
+// samplePart: echtes Teil als Beispiel (gewähltes oder eines mit Lagerplatz), nur sichtbare.
+func (h *Handler) samplePart(r *http.Request, part string, sample map[string]string) {
 	ctx := r.Context()
-	if in.Reset {
-		_, err := h.db.Exec(ctx, `DELETE FROM app_settings WHERE key = $1`, labelLayoutKey(s.Key))
-		if err != nil {
-			completionJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+	if part == "" {
+		if h.db.QueryRow(ctx, `SELECT part_id::text FROM spare_part_stock WHERE qty > 0 ORDER BY updated_at DESC LIMIT 1`).Scan(&part) != nil {
 			return
 		}
-		componentLog("etiketten").Info().Str("groesse", s.Key).Str("von", getUser(r).ID).Msg("layout zurückgesetzt")
-		completionJSON(w, http.StatusOK, map[string]any{"success": true})
+	}
+	sc, err := h.stockScopeFor(r) // Beispiel nur aus einem sichtbaren Teil (0.82.100)
+	if err != nil {
 		return
 	}
-	l := labelLayout{Size: s.Key, Elements: in.Elements}
-	l.sanitize(s)
-	visible := 0
-	for _, e := range l.Elements {
-		if e.Visible {
-			visible++
+	items, err := h.loadLabelItems(ctx, url.Values{"part": {part}}, sc)
+	if err != nil || len(items) == 0 {
+		return
+	}
+	h.fillLabelInfra(r, items)
+	for _, f := range labelFields {
+		if f.Key == "qr" || f.Key == "logo" || f.Key == "text" {
+			continue
+		}
+		if v := (labelElement{Key: f.Key}).text(items[0]); v != "" {
+			sample[f.Key] = v
 		}
 	}
-	if visible == 0 {
-		completionJSON(w, http.StatusBadRequest, map[string]any{"error": "Mindestens ein Feld muss sichtbar sein"})
-		return
-	}
-	raw, _ := json.Marshal(l)
-	if err := h.setAppSetting(ctx, labelLayoutKey(s.Key), string(raw)); err != nil {
-		completionJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
-		return
-	}
-	componentLog("etiketten").Info().Str("groesse", s.Key).Int("felder", visible).Str("von", getUser(r).ID).Msg("layout gespeichert")
-	completionJSON(w, http.StatusOK, map[string]any{"success": true})
 }
-
 // StorageTreeOption: Lagerort für die Etiketten-Auswahl (eingerückt nach Ebene).
 type storageTreeOption struct {
 	ID, Name, Type, Path string

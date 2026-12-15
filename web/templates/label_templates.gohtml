@@ -1,0 +1,114 @@
+{{template "base" .}}
+
+{{define "content"}}
+{{/* Etiketten-Designer: Liste der Vorlagen (label_templates_web.go). */}}
+<style>
+.lt{display:flex;flex-direction:column;gap:var(--sp-4);max-width:1100px}
+.lt h1{font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center}
+.lt-note{font-size:var(--fs-sm);color:var(--muted);margin:0}
+.lt-list{display:flex;flex-direction:column}
+.lt-row{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-3);align-items:center;padding:var(--sp-2) 0;border-top:1px solid var(--border)}
+.lt-name{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
+.lt-name b{font-weight:600}
+.lt-name small{display:block;color:var(--muted);font-size:var(--fs-xs)}
+.lt-tag{display:inline-block;margin-left:var(--sp-2);border:1px solid var(--border);border-radius:var(--r-s);padding:0 var(--sp-2);font-size:var(--fs-xs);color:var(--accent)}
+.lt-acts{display:flex;flex-wrap:wrap;gap:var(--sp-1);align-items:center}
+.lt-acts form{margin:0}
+.lt-acts details{position:relative}
+.lt-acts summary{list-style:none;cursor:pointer}
+.lt-acts summary::-webkit-details-marker{display:none}
+.lt-pop{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;margin-top:var(--sp-1);padding:var(--sp-2);border:1px solid var(--border);border-radius:var(--r-s);background:var(--bg)}
+.lt-acts details[open]{flex-basis:100%}
+.lt-pop .form-input{width:auto;min-width:0;max-width:100%}
+.lt-pop input[type=number]{width:90px}
+</style>
+<div class="lt">
+  <h1><i class="ti ti-layout-board-split"></i> {{t "Etiketten-Designer"}}</h1>
+  <p class="lt-note">{{t "Eigene Vorlagen für Etiketten. Ohne eigene Vorlage sieht jedes Etikett aus wie mitgeliefert. Eine Kopie der mitgelieferten Gestaltung ist ein Nachbau und kann in Einzelheiten abweichen."}}</p>
+  {{if .Message}}<div class="rec-msg ok" role="status">{{.Message}}</div>{{end}}
+  {{if .Error}}<div class="rec-msg err" role="alert">{{.Error}}</div>{{end}}
+
+  {{range .Groups}}{{$g := .}}
+  <section class="card" id="art-{{.Key}}">
+    <div class="card-title"><span>{{t .Label}}</span></div>
+    <div class="lt-list">
+      <div class="lt-row">
+        <div class="lt-name"><b>{{t "Mitgeliefert"}}</b>{{if not .HasDefault}}<span class="lt-tag">{{t "Standard"}}</span>{{end}}<small>{{t "Fest eingebaut, nicht änderbar."}}</small></div>
+        <div class="lt-acts">
+          <details{{if eq $.Kind .Key}} open{{end}}>
+            <summary class="btn btn-small"><i class="ti ti-copy"></i> {{t "Als neue Vorlage kopieren"}}</summary>
+            <form class="lt-pop" method="post" action="/labels/designer">
+              <input type="hidden" name="kind" value="{{.Key}}">
+              <input class="form-input" name="name" required maxlength="80" placeholder="{{t "Name der Vorlage"}}" aria-label="{{t "Name der Vorlage"}}">
+              <select class="form-input" name="size" aria-label="{{t "Größe"}}" data-lt-size>
+                <option value="">{{t "Übliche Größe"}}</option>
+                {{range $.Sizes}}<option value="{{.Key}}">{{.Label}}</option>{{end}}
+                <option value="custom">{{t "Eigene Größe"}}</option>
+              </select>
+              <span data-lt-custom hidden>
+                <input class="form-input" type="number" name="w" min="20" max="210" step="0.1" placeholder="{{t "Breite (mm)"}}" aria-label="{{t "Breite (mm)"}}">
+                <input class="form-input" type="number" name="h" min="10" max="297" step="0.1" placeholder="{{t "Höhe (mm)"}}" aria-label="{{t "Höhe (mm)"}}">
+              </span>
+              <button class="btn btn-small btn-primary" type="submit">{{t "Anlegen"}}</button>
+            </form>
+          </details>
+        </div>
+      </div>
+      {{range .Rows}}
+      <div class="lt-row">
+        <div class="lt-name">
+          <b>{{.Name}}</b>{{if .IsDefault}}<span class="lt-tag">{{t "Standard"}}</span>{{end}}{{if .SizeDefault}}<span class="lt-tag">{{t "Vorgabe für diese Größe"}}</span>{{end}}
+          <small>{{.SizeLabel}} · {{t "geändert"}} {{.Changed}}</small>
+        </div>
+        <div class="lt-acts">
+          <a class="btn btn-small btn-primary" href="/labels/designer/{{.ID}}"><i class="ti ti-pencil"></i> {{t "Bearbeiten"}}</a>
+          <details>
+            <summary class="btn btn-small"><i class="ti ti-copy"></i> {{t "Kopieren"}}</summary>
+            <form class="lt-pop" method="post" action="/labels/designer">
+              <input type="hidden" name="kind" value="{{$g.Key}}"><input type="hidden" name="from" value="{{.ID}}">
+              <input class="form-input" name="name" required maxlength="80" placeholder="{{t "Name der Kopie"}}" aria-label="{{t "Name der Kopie"}}">
+              <button class="btn btn-small btn-primary" type="submit">{{t "Anlegen"}}</button>
+            </form>
+          </details>
+          <details>
+            <summary class="btn btn-small"><i class="ti ti-forms"></i> {{t "Umbenennen"}}</summary>
+            <form class="lt-pop" method="post" action="/labels/designer/{{.ID}}/rename">
+              <input class="form-input" name="name" required maxlength="80" value="{{.Name}}" aria-label="{{t "Name der Vorlage"}}">
+              <button class="btn btn-small btn-primary" type="submit">{{t "Speichern"}}</button>
+            </form>
+          </details>
+          <form method="post" action="/labels/designer/{{.ID}}/default">
+            <input type="hidden" name="on" value="{{if .IsDefault}}0{{else}}1{{end}}">
+            <button class="btn btn-small" type="submit"><i class="ti ti-star"></i> {{if .IsDefault}}{{t "Standard aufheben"}}{{else}}{{t "Als Standard"}}{{end}}</button>
+          </form>
+          {{if .SizeDefault}}
+          <form method="post" action="/labels/designer/{{.ID}}/clear-size">
+            <button class="btn btn-small" type="submit"><i class="ti ti-x"></i> {{t "Vorgabe aufheben"}}</button>
+          </form>
+          {{end}}
+          {{if $g.CanDelete}}
+          <form method="post" action="/labels/designer/{{.ID}}/delete" data-lt-confirm="{{t "Vorlage wirklich löschen?"}}">
+            <button class="btn btn-small btn-danger" type="submit"><i class="ti ti-trash"></i> {{t "Löschen"}}</button>
+          </form>
+          {{end}}
+        </div>
+      </div>
+      {{end}}
+    </div>
+  </section>
+  {{end}}
+</div>
+<script>
+(function(){
+  const root = document.querySelector('.lt'); if(!root) return;
+  root.addEventListener('change', ev => {
+    const s = ev.target.closest('[data-lt-size]'); if(!s) return;
+    s.parentNode.querySelector('[data-lt-custom]').hidden = s.value !== 'custom';
+  });
+  root.addEventListener('submit', ev => {
+    const q = ev.target.dataset.ltConfirm;
+    if(q && !confirm(q + ' ' + (ev.target.closest('.lt-row').querySelector('.lt-name b').textContent))) ev.preventDefault();
+  });
+})();
+</script>
+{{end}}

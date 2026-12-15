@@ -100,9 +100,9 @@ func TestLayoutRenderersUseLayout(t *testing.T) {
 func TestLabelDesignerAndLabelsPageRender(t *testing.T) {
 	tmpl := loadTestTemplates(t)
 	s := labelSizeByKey("62x29")
-	d := LabelDesignerData{Size: s, Sizes: labelSizes, Layout: defaultLabelLayout(s), Fields: labelFields, Sample: map[string]string{"pn": "4711-A"}}
+	d := LabelDesignerData{ID: "v1", Kind: "part", KindLabel: "Ersatzteil", Name: "Fach", Size: s, Sizes: labelSizes, Layout: defaultLabelLayout(s), Fields: labelFields, Sample: map[string]string{"pn": "4711-A"}}
 	out := renderPage(t, tmpl, "label_designer", d)
-	for _, want := range []string{"Etiketten-Designer", "ld-canvas", "/inventory/labels/designer", `"key":"pn"`, "Speichern"} {
+	for _, want := range []string{"Etiketten-Designer", "ld-canvas", "/labels/designer/", "/inventory/labels?tpl=v1", `value="Fach"`, `"key":"pn"`, "Speichern"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("Designer enthält %q nicht", want)
 		}

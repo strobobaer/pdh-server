@@ -91,7 +91,7 @@ var pageTemplateOf = map[string]pageTemplate{
 	"terminal-slides": tplListe, "printers": tplListe, "appdevices": tplListe, "kiosk": tplListe, "ms": tplListe,
 	"ms-handbook": tplListe, "ms-process": tplListe, "ms-instruction": tplListe, "ms-form": tplListe, "legal": tplListe,
 	"datanet": tplListe, "energy": tplListe, "esppdh": tplListe, "services": tplListe, "services-admin": tplListe,
-	"mcp": tplListe, "mcp-proposals": tplListe, "ui-layout": tplListe,
+	"mcp": tplListe, "mcp-proposals": tplListe, "ui-layout": tplListe, "labeldesign": tplListe,
 	// Aktion
 	"inventory-book": tplAktion, "inventory-transfer": tplAktion, "inventory-stocktake": tplListe, "inventory-stock-at": tplListe, "inventory-ledger-audit": tplAktion, "bm": tplAktion,
 	// Detail (Handbuch: Kapitel mit Inhaltsverzeichnis)
@@ -155,7 +155,7 @@ var pageExtraUses = []pageUse{
 	{"setup-new", "Rüstzeit erfassen", "setup", "/setup/new", "setup", tplAktion},
 	// Druck
 	{"part-labels", "Etiketten Ersatzteile", "inventory", "/inventory/labels", "inventory", tplDruck},
-	{"labels-designer", "Etiketten-Designer", "labels-designer", "/inventory/labels/designer", "inventory", tplDruck},
+	{"label-editor", "Etikettenvorlage bearbeiten", "labels-designer", "/labels/designer/{id}", "labeldesign", tplDruck},
 	{"asset-labels", "Etiketten Anlagen", "infrastructure", "/a/labels", "infrastructure", tplDruck},
 	{"kanban-print", "Kanban-Karte", "procurement", "/procurement/kanban/{id}/print", "procurement", tplDruck},
 	{"kvp-print", "KVP-Vorschlag drucken", "kvp", "/kvp/{id}/print", "kvp", tplDruck},

@@ -61,6 +61,7 @@ import (
 type BaseData struct {
 	Back          string                 // geprüfte Rücksprung-Adresse (?back=, feed_columns.go); "" = keine
 	navCan        func(perm string) bool // Rechteprüfung für die Navigation (nav.go); nil = alles zeigen
+	labelDesign   bool                   // labels.design überall (Menü 
 	quickOwn      map[string][]string    // eigene Schnellstart-Auswahl je Bereich (quickstart.go)
 	quickFirm     map[string][]string    // Schnellstart-Vorgabe der Firma je Bereich
 	reqPath       string                 // aufgerufene Adresse (Seitenvorlage der Detail-, Aktions- und Druckseiten)
@@ -842,8 +843,16 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/inventory", h.CreatePart)
 	r.Get("/inventory/labels", h.PartLabelsPage)
 	r.Post("/inventory/labels/print", h.PartLabelsPrintWeb)
-	r.Get("/inventory/labels/designer", h.LabelDesignerPage) // Etiketten-Designer (label_designer.go)
-	r.Post("/inventory/labels/designer", h.LabelDesignerSaveWeb)
+	r.Get("/inventory/labels/designer", h.LabelDesignerLegacyWeb) // alte Adresse
+	// Etiketten-Designer: Vorlagen (label_templates_web.go, label_designer.go)
+	r.Get("/labels/designer", h.LabelTemplatesPage)
+	r.Post("/labels/designer", h.LabelTemplateCreateWeb)
+	r.Get("/labels/designer/{id}", h.LabelDesignerPage)
+	r.Post("/labels/designer/{id}/save", h.LabelTemplateSaveWeb)
+	r.Post("/labels/designer/{id}/rename", h.LabelTemplateRenameWeb)
+	r.Post("/labels/designer/{id}/default", h.LabelTemplateDefaultWeb)
+	r.Post("/labels/designer/{id}/clear-size", h.LabelTemplateClearSizeWeb)
+	r.Post("/labels/designer/{id}/delete", h.LabelTemplateDeleteWeb)
 	// Druckerintegration (printers.go)
 	r.Get("/admin/printers", h.PrintersPage)
 	r.Post("/admin/printers", h.PrinterSaveWeb)
@@ -2012,6 +2021,7 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 	}
 	b.navCan = func(perm string) bool { return h.rbac.HasPermissionForUser(u.ID, string(u.Role), perm) } // Navigation: Einträge ohne Recht fehlen
 	b.AuditAll = b.navCan("inventory.audit") && h.stockPermAll(r, "inventory.audit")
+	b.labelDesign = b.navCan(permLabelsDesign) && h.hasPermEverywhere(r, permLabelsDesign)
 	// Eintrag „Core-Einstellungen“ (nav.go): mindestens ein Abschnitt nach Einzelrecht
 	b.coreSec = h.coreSectionsFor(r, &b)
 	b.CanCoreSettings = coreSectionsAny(b.coreSec)
