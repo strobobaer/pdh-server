@@ -5,6 +5,7 @@ package web
 
 import (
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -234,14 +235,14 @@ func rowFitLayout(kind string, s labelSize) labelLayout {
 	if nominal > avail {
 		k = (avail - float64(n)*minH) / (nominal - float64(n)*minH)
 	}
-	for _, r := range rows {
-		if !take[r.key] {
-			continue
-		}
-		h := r.h
+	rowH := func(r stackRow) float64 {
 		if k < 1 {
-			h = minH + (r.h-minH)*k
+			return minH + (r.h-minH)*k
 		}
+		return r.h
+	}
+	place := func(r stackRow, x, w float64) {
+		h := rowH(r)
 		size := math.Max(4, math.Min(r.pt, h*2.6))
 		lines := 1
 		if r.lines > 1 && h >= size*0.8 {
@@ -250,6 +251,36 @@ func rowFitLayout(kind string, s labelSize) labelLayout {
 		el = append(el, labelElement{Key: r.key, X: x, Y: y, W: w, H: h, Size: size, Bold: r.bold, Mono: r.mono,
 			Line: r.line, Lines: lines, Prefix: r.prefix, Visible: true})
 		y += h + gap
+	}
+	// Schmale Spalte neben dem QR-Code: Name (und wenn möglich die Nummer) über die ganze Breite,
+	// der QR-Code rückt darunter neben die übrigen Zeilen.
+	var top []string
+	if qr.X == pad && qr.Y == pad && w < 12 {
+		for _, keys := range [][]string{{"no", "name", "numkey", "num"}, {"name"}} {
+			used := 0.0
+			for _, r := range rows {
+				if take[r.key] && slices.Contains(keys, r.key) {
+					used += rowH(r) + gap
+				}
+			}
+			if used > 0 && used+qr.H <= height {
+				top = keys
+				break
+			}
+		}
+	}
+	for _, r := range rows {
+		if take[r.key] && slices.Contains(top, r.key) {
+			place(r, pad, s.W-2*pad)
+		}
+	}
+	if top != nil {
+		el[0].Y = y
+	}
+	for _, r := range rows {
+		if take[r.key] && !slices.Contains(top, r.key) {
+			place(r, x, w)
+		}
 	}
 	return labelLayout{Size: s.Key, Elements: el}
 }

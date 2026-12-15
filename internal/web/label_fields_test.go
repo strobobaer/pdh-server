@@ -300,3 +300,21 @@ func TestKanbanNarrowPrefixLeavesRoomForValue(t *testing.T) {
 		}
 	}
 }
+
+// Auch auf schmalen Etiketten bleibt der Name mindestens 12 mm breit.
+func TestDefaultLayoutNameWidth(t *testing.T) {
+	for _, kind := range []string{"asset", "it", "kanban"} {
+		for w := 20; w <= 60; w++ {
+			for h := 22; h <= 297; h++ {
+				s, ok := labelSizeFor("", float64(w), float64(h))
+				if !ok {
+					t.Fatalf("Größe %d×%d ungültig", w, h)
+				}
+				e, ok := elementByKey(defaultKindLayout(kind, s), "name")
+				if !ok || !e.Visible || e.W < 12 {
+					t.Fatalf("%s %d×%d: Name %.1f mm breit, sichtbar %v", kind, w, h, e.W, e.Visible)
+				}
+			}
+		}
+	}
+}
