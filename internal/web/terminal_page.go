@@ -40,6 +40,18 @@ type terminalItem struct {
 	Status      string `json:"status"`
 	StatusLabel string `json:"statusLabel"`
 	Age         string `json:"age"`
+	Done        bool   `json:"done,omitempty"` // gerade gelöst: markiert, nicht gezählt (solved_screens.go)
+}
+
+// openItems: wie viele Einträge noch offen sind (ohne gerade Gelöstes).
+func openItems(items []terminalItem) int {
+	n := 0
+	for _, it := range items {
+		if !it.Done {
+			n++
+		}
+	}
+	return n
 }
 
 type terminalInfo struct {
@@ -114,8 +126,8 @@ const terminalLocalAdminURL = "http://127.0.0.1:8081/admin/"
 func (p terminalPage) LocalPortAttr() string { return localPortAttr(p.LocalPort) }
 
 // FaultsMore/TicketsMore: nicht angezeigte offene Einträge.
-func (p terminalPage) FaultsMore() int  { return max(0, p.Info.FaultsTotal-len(p.Info.Faults)) }
-func (p terminalPage) TicketsMore() int { return max(0, p.Info.TicketsTotal-len(p.Info.Tickets)) }
+func (p terminalPage) FaultsMore() int  { return max(0, p.Info.FaultsTotal-openItems(p.Info.Faults)) }
+func (p terminalPage) TicketsMore() int { return max(0, p.Info.TicketsTotal-openItems(p.Info.Tickets)) }
 
 func (h *Handler) terminalRoutes(r chi.Router) {
 	r.Post("/terminal/geraet", h.TerminalDeviceLogin) // Geräteanmeldung (terminal_devices.go), ohne Sitzung erreichbar
@@ -263,7 +275,7 @@ func (h *Handler) terminalSubtree(ctx context.Context, id string) ([]string, err
 }
 
 // loadTerminalInfo: offene Störungen und Tickets im Teilbaum der Anlage
-// (je höchstens terminalListLimit neueste, dazu die Gesamtzahl).
+// (je höchstens terminalListLimit neueste, dazu die Gesamtzahl), dahinter die gerade gelösten.
 func (h *Handler) loadTerminalInfo(ctx context.Context, infraID string, canFaults, canTickets bool) (terminalInfo, error) {
 	info := terminalInfo{InfraID: infraID, Faults: []terminalItem{}, Tickets: []terminalItem{}, CanFaults: canFaults, CanTickets: canTickets}
 	_, ok, err := h.terminalRoot(ctx, infraID)
@@ -299,17 +311,12 @@ func (h *Handler) loadTerminalInfo(ctx context.Context, infraID string, canFault
 	}
 
 	now := time.Now()
-	load := func(table, cond string) ([]terminalItem, int, error) {
-		var total int
-		if err := h.db.QueryRow(ctx, `SELECT COUNT(*) FROM `+table+` WHERE infrastructure_id = ANY($1::uuid[]) AND archived_at IS NULL AND `+cond, ids).Scan(&total); err != nil {
-			return nil, 0, err
-		}
-		items := []terminalItem{}
+	list := func(table, cond, order string, done bool, items []terminalItem) ([]terminalItem, error) {
 		rs, err := h.db.Query(ctx, `SELECT id::text, title, status::text, infrastructure_id::text, created_at
 			FROM `+table+` WHERE infrastructure_id = ANY($1::uuid[]) AND archived_at IS NULL AND `+cond+`
-			ORDER BY created_at DESC LIMIT $2`, ids, terminalListLimit)
+			ORDER BY `+order+` LIMIT $2`, ids, terminalListLimit)
 		if err != nil {
-			return nil, 0, err
+			return nil, err
 		}
 		defer rs.Close()
 		for rs.Next() {
@@ -317,14 +324,26 @@ func (h *Handler) loadTerminalInfo(ctx context.Context, infraID string, canFault
 			var infra string
 			var at time.Time
 			if err := rs.Scan(&it.ID, &it.Title, &it.Status, &infra, &at); err != nil {
-				return nil, 0, err
+				return nil, err
 			}
-			it.StatusLabel = statusLabel(it.Status)
+			it.StatusLabel, it.Done = statusLabel(it.Status), done
 			it.Path = terminalRelPath(nodes, infra, infraID)
 			it.Age = terminalAge(now, at)
 			items = append(items, it)
 		}
-		return items, total, rs.Err()
+		return items, rs.Err()
+	}
+	load := func(table, cond string) ([]terminalItem, int, error) {
+		var total int
+		if err := h.db.QueryRow(ctx, `SELECT COUNT(*) FROM `+table+` WHERE infrastructure_id = ANY($1::uuid[]) AND archived_at IS NULL AND `+cond, ids).Scan(&total); err != nil {
+			return nil, 0, err
+		}
+		items, err := list(table, cond, "created_at DESC", false, []terminalItem{})
+		if err != nil {
+			return nil, 0, err
+		}
+		items, err = list(table, solvedRecentCond(""), "resolved_at DESC", true, items)
+		return items, total, err
 	}
 	if canFaults {
 		if info.Faults, info.FaultsTotal, err = load("faults", terminalFaultOpenCond); err != nil {

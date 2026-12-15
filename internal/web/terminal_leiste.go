@@ -43,7 +43,15 @@ type leisteView struct {
 	NeedWho                  bool // ohne Karte: eine Person wählen
 }
 
-func (v leisteView) Has() bool { return len(v.Groups) > 0 }
+// Has: gibt es etwas Offenes? (gerade Gelöstes zählt nicht)
+func (v leisteView) Has() bool {
+	for _, g := range v.Groups {
+		if len(g.Items) > 0 {
+			return true
+		}
+	}
+	return false
+}
 
 // leisteKinds: Arten der Leiste in Anzeigereihenfolge.
 func leisteKinds() []vorgKind { return []vorgKind{vorgKinds[0], vorgKinds[1], vorgMaintKind} }
@@ -81,6 +89,9 @@ func (h *Handler) terminalLeisteFill(r *http.Request, p *terminalPage, uid strin
 			continue
 		}
 		g, err := h.vorgLoad(ctx, tree, k)
+		if err == nil {
+			g.Done, err = h.vorgLoadSolved(ctx, tree, k)
+		}
 		if err != nil {
 			componentLog("terminal").Error().Err(err).Str("art", k.Type).Msg("vorgangsleiste lesen")
 			continue
@@ -97,7 +108,7 @@ func (h *Handler) terminalLeisteFill(r *http.Request, p *terminalPage, uid strin
 			}
 		}
 		b.Total += g.Total
-		if len(g.Items) > 0 {
+		if len(g.Items)+len(g.Done) > 0 {
 			b.Groups = append(b.Groups, g)
 		}
 	}

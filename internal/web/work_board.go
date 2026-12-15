@@ -679,8 +679,7 @@ func (h *Handler) workSolved(r *http.Request, a *workArea) []workCard {
 		return a.solved
 	}
 	a.solvedLoaded = true
-	a.solved = h.workCards(r, k, "r.archived_at IS NULL AND r.status::text IN ("+quotedList(k.DoneStatuses)+
-		") AND r.resolved_at >= now() - interval '24 hours'", "r.resolved_at DESC", true)
+	a.solved = h.workCards(r, k, "r.archived_at IS NULL AND "+solvedRecentCond("r."), "r.resolved_at DESC", true)
 	for i := range a.solved {
 		a.solved[i].Recent = true
 	}

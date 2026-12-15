@@ -2894,22 +2894,24 @@ selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
     Offen: 10.10.0.202 (Anwender, mit Sicherung).
 90. **0.82.175 bis 0.82.177** (14.12.2026): Lagerpfad auf Lagerplatz-Etiketten; Prüfpflicht mit
     Auftrag und Schlauchliste (Fuhrpark Teil 2, Migration 300); Messstellen und Schnellübersicht
-    mit Anlagenbaum. Offen (klein): Auf kleinen Etiketten und beim Standarddruck über Zebra oder
-    Netzwerkdrucker ohne eigenes Layout steht nur der Lagerplatz (Anwender gefragt); am Leitstand
+    mit Anlagenbaum. Seit 0.82.183 steht der Lagerpfad auch auf kleinen Etiketten und im
+    Standarddruck (Netzwerk, Zebra, DYMO). Offen (klein): am Leitstand
     und in der App bleibt eine Maßnahme stehen, wenn das Abschließen am fehlenden Prüfergebnis
     scheitert; Material wird vor dem Nachweis gebucht; die Quellen-Auswahl im
     Messstellen-Formular und die Kartenpfade der Schnellübersicht nennen fremde Anlagen.
-    Entscheidungen Fuhrpark Teil 2 sind vom Anwender noch nicht bestätigt (verantwortliche Person
+    Entscheidungen Fuhrpark Teil 2 hat der Anwender am 15.12.2026 bestätigt (verantwortliche Person
     bekommt den Auftrag, Haken „Auftrag“ an außer bei Maschinen, Schlauch 12/72 Monate und
     30 Tage, ohne Ergebnis kein Abschluss, alter Schlauch beim Tausch inaktiv).
 91. **0.82.178 und 0.82.179** (14.12.2026): Stillstandsliste wie Störungen, Grünton für Erledigtes
     (`--done-tint`, Verwaltung → Gestaltung), Selbstauffrischen offener Ansichten; Fremdkommentare
     an allen verknüpften Vorgängen (Migration 295), Erledigt/Archiv als Liste, Gelöstes 24 Stunden
-    sichtbar, Fehler der klassischen Vorgangsliste behoben. Offen (Anwender): Geht nach
-    Wiederöffnen und erneutem Abschluss der ganze Lösungsverlauf ins Fremdsystem (so seit 7971809c)
-    oder nur die neueste Lösung? Bis dahin sind `TestForeignReopenAfterFeedback` und drei
-    `TestFeedback*`-Tests mit Labor-SQL-Server rot. Sollen Gelöste auch am Leitstand und Terminal
-    24 Stunden stehen? Offen (klein): `dt` in `/wartung/status` ist ohne Anmeldung lesbar (nur
+    sichtbar, Fehler der klassischen Vorgangsliste behoben. **0.82.183** (15.12.2026, Anwender
+    bestätigt): Nach Wiederöffnen und erneutem Abschluss geht der ganze Lösungsverlauf ins
+    Fremdsystem (Tests angepasst, doppelte Maßnahme behoben); Gelöste stehen auch am Leitstand und
+    Terminal 24 Stunden. Offen (Entscheidung Anwender): Ist der Verlauf länger als die Fremdspalte,
+    wird hinten abgeschnitten – die neueste Lösung geht zuerst verloren (Vorschlag: älteste
+    weglassen); wird erneut abgeschlossen, bevor das Wiederöffnen gesendet ist, geht die neue Lösung
+    nicht als Lösung hinaus. Offen (klein): `dt` in `/wartung/status` ist ohne Anmeldung lesbar (nur
     „ein Stillstand begann oder endete“); jeder Abgleichlauf liest alle Kommentare aller
     Verknüpfungen; bei 768 px drückt ein sehr langes Wort im Titel die Tabelle über den Rand.
 92. **0.82.180 Rechtsquellen aktuell halten** (15.12.2026, Branch

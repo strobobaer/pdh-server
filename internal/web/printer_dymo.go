@@ -86,7 +86,15 @@ func dymoPartLabel(it labelItem, t dymoLabelType, paperName string, showCat bool
 	small := t.ShortMM < 30
 	loc := it.headText()
 	lh := H / 4
+	if it.HasPath() { // Lagerplatz etwas niedriger, darunter der ganze Pfad
+		lh = H / 5
+	}
 	b.WriteString(dymoText("LAGERPLATZ", loc, map[bool]float64{true: 10, false: 12}[small], true, x, m, tw, lh, "Left"))
+	if it.HasPath() {
+		pathH := H / 10
+		b.WriteString(dymoText("LAGERPFAD", it.pathText(), 6, false, x, m+lh, tw, pathH, "Left"))
+		lh += pathH // Bezeichnung beginnt darunter
+	}
 	if it.Asset {
 		nameH := H / 3
 		b.WriteString(dymoText("NAME", it.Name, map[bool]float64{true: 7, false: 9}[small], true, x, m+lh, tw, nameH, "Left"))
