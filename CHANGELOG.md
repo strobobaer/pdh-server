@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.192] – 2026-12-15
+
+### Geändert
+
+- Die Aufgabenliste und die Kachel „Meine Aufgaben“ zeigen nur Aufgaben ohne Termin, überfällige und die dieser Woche; später fällige stehen hinter dem Filter „Später fällig“.
+
+### Behoben
+
+- Der Titel einer Aufgabe lässt sich im Reiter „Bearbeiten“ wieder ändern, zusammen mit der Beschreibung.
+
 ## [0.82.191] – 2026-12-15
 
 ### Neu

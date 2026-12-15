@@ -89,6 +89,15 @@
 
 <div class="rec-pane" data-pane="edit">
   <div class="rec-edit">
+    <div class="w11-group">Aufgabe</div>
+    <div class="w11-row" data-save="/api/v1/tasks/a1/edit" data-json data-label="Titel und Beschreibung">
+      <i class="ti ti-pencil w11-row-icon"></i>
+      <div class="w11-row-text"><b>Titel und Beschreibung</b><span>Der Name der Aufgabe und ihr Text.</span></div>
+      <div class="w11-row-ctl" style="display:flex;flex-direction:column;gap:6px;align-items:stretch;min-width:min(100%,320px)">
+        <input type="text" name="title" class="form-input" required maxlength="200" aria-label="Titel" value="Kabel ziehen">
+        <textarea name="description" class="form-input" rows="4" aria-label="Beschreibung">Halle 2</textarea>
+      </div>
+    </div>
     <div class="w11-group">Zuständigkeit</div>
     <div class="w11-row" data-save="/api/v1/tasks/a1/edit" data-json data-label="Zugewiesen">
       <i class="ti ti-users w11-row-icon"></i>

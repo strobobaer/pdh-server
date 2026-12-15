@@ -411,11 +411,19 @@ const myTasksWhere = `(EXISTS (SELECT 1 FROM task_assignees a WHERE a.task_id = 
 	AND t.status IN ('open','in_progress','pending') AND t.archived_at IS NULL`
 
 func loadStatMyTasks(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
-	var open, overdue int
+	var open, overdue, later int
 	cond, args := sightSQL(h.scopeForUserID(ctx, uid), "task", "t", 1)
-	err := h.db.QueryRow(ctx, `SELECT COUNT(*), COUNT(*) FILTER (WHERE t.due_date < CURRENT_DATE) FROM tasks t WHERE `+myTasksWhere+cond,
-		append([]any{uid}, args...)...).Scan(&open, &overdue)
-	return statData{Value: fmt.Sprint(open), Sub: tr(ctxLang(ctx), "%d überfällig", overdue), Color: "accent", URL: "/tasks?tab=items&chip=mine", Alert: overdue > 0}, err
+	// Nur Aufgaben bis Ende dieser Woche (ohne Termin immer); spätere zählt „später“,
+	// zu sehen unter Aufgaben › Später fällig.
+	weekEnd := `(date_trunc('week', CURRENT_DATE) + interval '6 days')::date`
+	err := h.db.QueryRow(ctx, `SELECT COUNT(*) FILTER (WHERE t.due_date IS NULL OR t.due_date <= `+weekEnd+`),
+		COUNT(*) FILTER (WHERE t.due_date < CURRENT_DATE), COUNT(*) FILTER (WHERE t.due_date > `+weekEnd+`) FROM tasks t WHERE `+myTasksWhere+cond,
+		append([]any{uid}, args...)...).Scan(&open, &overdue, &later)
+	sub := tr(ctxLang(ctx), "%d überfällig", overdue)
+	if later > 0 {
+		sub += " · " + tr(ctxLang(ctx), "%d später", later)
+	}
+	return statData{Value: fmt.Sprint(open), Sub: sub, Color: "accent", URL: "/tasks?tab=items&chip=mine", Alert: overdue > 0}, err
 }
 
 func fmtHours(min int) string {
