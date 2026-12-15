@@ -12,6 +12,10 @@ im Kapitel „Versionen & Updates“ an.
 
 ## [0.82.194] – 2026-12-15
 
+### Neu
+
+- Das Handbuch nennt, wie du Text sprichst statt tippst: Mikrofon-Symbol der Bildschirmtastatur am Handy, Windows+H am PC.
+
 ### Geändert
 
 - Im Fertigstellen-Assistenten, Schritt „Zeit“, rechnet sich der Beginn rückwirkend aus der gewählten Dauer (jetzt minus Dauer); wer den Beginn selbst ändert, behält ihn.
