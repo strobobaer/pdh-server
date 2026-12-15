@@ -61,6 +61,7 @@ type purgeJob struct {
 	Err         string
 	Started     time.Time
 	Finished    bool
+	Req         purgeRequest // die Anfrage des Auftrags (die Ausführung übernimmt die Auswahl der Vorschau)
 }
 
 type purgeJobStore struct {
@@ -121,7 +122,7 @@ func (h *Handler) purgeStart(req purgeRequest) error {
 			return errors.New(purgeErrNoPreset)
 		}
 	}
-	job := &purgeJob{ProfileID: req.ProfileID, Dry: req.Dry, Started: time.Now()}
+	job := &purgeJob{ProfileID: req.ProfileID, Dry: req.Dry, Started: time.Now(), Req: req}
 	if !h.purgeJobs.start(job) {
 		return errors.New(purgeErrRunning)
 	}
@@ -130,8 +131,10 @@ func (h *Handler) purgeStart(req purgeRequest) error {
 }
 
 // purgeFingerprint: Einrichtung des Profils (soweit es das gibt) und genau die Menge, die die
-// Vorschau gezeigt hat – ändert sich eines davon, gilt die Vorschau nicht mehr.
-func (h *Handler) purgeFingerprint(ctx context.Context, p *extsync.Profile, items []extsync.PurgeItem, ticked map[string]bool, refetch bool) (string, error) {
+// Vorschau gezeigt hat – ändert sich eines davon, gilt die Vorschau nicht mehr. Angekreuzte
+// bearbeitete Vorgänge und die Wahl „neu einlesen“ gehören nicht dazu: sie wählt man erst nach
+// der Vorschau.
+func (h *Handler) purgeFingerprint(ctx context.Context, p *extsync.Profile, items []extsync.PurgeItem) (string, error) {
 	sum := sha256.New()
 	if p != nil {
 		fp, err := h.syncRetroFingerprint(ctx, p)
@@ -146,14 +149,6 @@ func (h *Handler) purgeFingerprint(ctx context.Context, p *extsync.Profile, item
 	}
 	sort.Strings(ids)
 	sum.Write([]byte("|" + strings.Join(ids, ",")))
-	tk := make([]string, 0, len(ticked))
-	for id, on := range ticked {
-		if on {
-			tk = append(tk, id)
-		}
-	}
-	sort.Strings(tk)
-	sum.Write([]byte(fmt.Sprintf("|%s|%t", strings.Join(tk, ","), refetch)))
 	return hex.EncodeToString(sum.Sum(nil)), nil
 }
 
@@ -236,7 +231,7 @@ func (h *Handler) purgeBody(ctx context.Context, req purgeRequest, job *purgeJob
 	if err != nil {
 		return err
 	}
-	fp, err := h.purgeFingerprint(ctx, p, items, req.Ticked, req.Refetch)
+	fp, err := h.purgeFingerprint(ctx, p, items)
 	if err != nil {
 		return errors.New("Einrichtung des Profils konnte nicht gelesen werden")
 	}

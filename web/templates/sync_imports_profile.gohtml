@@ -1,0 +1,45 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Importe verwalten – ein Profil (sync_imports.go, pdh-purge.js): Auswahl, Vorschau, Nachfrage, Fortschritt.
+     Vorlage Aktion. */}}
+<style>
+.sp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--sp-3)}
+.sp-checks{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-4)}
+.sp-checks label{display:inline-flex;align-items:center;gap:var(--sp-2);font-size:var(--fs-sm)}
+.sp-note{font-size:var(--fs-sm);color:var(--muted)}
+</style>
+
+<div style="margin-bottom:var(--sp-4)">
+  <h1 style="font-size:var(--fs-lg);font-weight:600"><i class="ti ti-trash-x"></i> {{t "Importe löschen"}}: {{.Name}}</h1>
+  <p class="sp-note" style="margin-top:var(--sp-1)"><a href="/sync/imports" style="color:var(--accent)">{{t "Importe verwalten"}}</a>{{if not .Gone}} · <a href="/sync/{{.ProfileID}}" style="color:var(--accent)">{{t "Zum Profil"}}</a>{{end}}</p>
+  {{if .Gone}}<p class="sp-note" style="margin-top:var(--sp-1)"><i class="ti ti-alert-triangle"></i> {{t "Das Profil gibt es nicht mehr. Es lässt sich nicht prüfen, was die Quelle noch liefert; danach gibt es nichts neu einzulesen."}}</p>{{end}}
+</div>
+
+{{if .Notice}}<div class="card" role="status" style="margin-bottom:var(--sp-3)"><i class="ti ti-circle-check"></i> {{.Notice}}</div>{{end}}
+{{if .Err}}<div class="card" role="alert" style="margin-bottom:var(--sp-3)"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
+
+<div class="card" style="margin-bottom:var(--sp-3)">
+  <div class="card-title"><span><i class="ti ti-filter"></i> {{t "Auswahl"}}</span></div>
+  <form hx-post="{{.Base}}/preview" hx-target="#pg-area" hx-swap="innerHTML">
+    <div class="sp-grid">
+      <div class="form-group"><span class="form-label">{{t "Art"}}</span>
+        <div class="sp-checks">{{range .Kinds}}<label><input type="checkbox" name="kind" value="{{.Value}}"{{if .Checked}} checked{{end}}> {{.Label}}</label>{{end}}</div></div>
+      <div class="form-group"><span class="form-label">{{t "Zustand"}}</span>
+        <div class="sp-checks">{{range .States}}<label><input type="checkbox" name="state" value="{{.Value}}"{{if .Checked}} checked{{end}}> {{t .Label}}</label>{{end}}</div></div>
+      <div class="form-group"><label class="form-label" for="sp-from">{{t "Übernommen von"}}</label><input id="sp-from" name="from" type="date" class="form-input" value="{{.From}}"></div>
+      <div class="form-group"><label class="form-label" for="sp-to">{{t "bis"}}</label><input id="sp-to" name="to" type="date" class="form-input" value="{{.To}}"></div>
+    </div>
+    {{if not .Gone}}
+    <label style="display:flex;gap:var(--sp-2);align-items:flex-start;margin-top:var(--sp-2);font-size:var(--fs-sm)"><input type="checkbox" name="missing" value="1"{{if .Missing}} checked{{end}}>
+      <span>{{t "Nur, was die Quelle nach der berichtigten Einrichtung nicht mehr liefert"}}<span class="sp-note"> – {{t "Dafür liest das PDH alle Schlüssel der Quelle. Gelingt das nicht vollständig, wird nichts ausgewählt."}}</span></span></label>
+    {{end}}
+    <div style="margin-top:var(--sp-3)">
+      {{if .Mirror}}<div class="sp-note"><i class="ti ti-info-circle"></i> {{t "Auf diesem Server läuft der Abgleich nicht (Spiegel)"}}</div>
+      {{else}}<button class="btn btn-primary" type="submit"><i class="ti ti-eye"></i> {{t "Vorschau erstellen"}}</button>{{end}}
+    </div>
+  </form>
+</div>
+
+<div id="pg-area">{{template "sync-purge" .Status}}</div>
+<script src="{{uiURL "pdh-purge.js"}}"></script>
+{{end}}

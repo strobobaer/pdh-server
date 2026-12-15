@@ -1,0 +1,78 @@
+{{/* Importe verwalten – Fortschritt, Vorschau und Ergebnis (sync_imports.go, pdh-purge.js). Läuft ein Auftrag,
+     lädt sich der Baustein alle 2 s neu (GET …/status). */}}
+{{define "sync-purge"}}
+<div id="pg-status" class="card sp-status" data-purge-status{{if .Running}} hx-get="{{.Base}}/status" hx-trigger="every 2s" hx-target="#pg-area" hx-swap="innerHTML"{{end}}>
+  <style>
+  .sp-bar{height:8px;border-radius:var(--r-s);background:var(--bg3);overflow:hidden;margin:var(--sp-2) 0}
+  .sp-bar > span{display:block;height:100%;background:var(--accent)}
+  .sp-tbl{border-collapse:collapse;width:100%;font-size:var(--fs-sm);margin:var(--sp-2) 0}
+  .sp-tbl th{text-align:left;padding:var(--sp-1) var(--sp-3);border-bottom:1px solid var(--border);color:var(--muted);font-weight:500}
+  .sp-tbl td{padding:var(--sp-1) var(--sp-3);border-bottom:1px solid var(--border);vertical-align:top}
+  .sp-warn{display:flex;gap:var(--sp-2);align-items:flex-start;font-size:var(--fs-sm);padding:var(--sp-2) var(--sp-3);border:1px solid var(--warn);border-radius:var(--r-s);background:var(--warn-soft);margin:var(--sp-2) 0}
+  .sp-form{display:flex;flex-direction:column;gap:var(--sp-3);margin-top:var(--sp-3)}
+  .sp-radio{display:flex;flex-direction:column;gap:var(--sp-1);font-size:var(--fs-sm)}
+  .sp-radio label{display:flex;gap:var(--sp-2);align-items:flex-start}
+  </style>
+  {{if not .Has}}
+  <div class="sp-note">{{t "Wähle oben aus, was angesehen werden soll, und erstelle eine Vorschau. Gelöscht wird erst nach deiner Bestätigung."}}</div>
+  {{else if .Running}}
+  <div class="card-title"><span><i class="ti ti-loader-2"></i> {{if .Dry}}{{t "Vorschau wird erstellt"}}{{else}}{{t "Importe werden gelöscht"}}{{end}}</span></div>
+  <div class="sp-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{.Pct}}" aria-label="{{t "Fortschritt"}}"><span style="width:{{.Pct}}%"></span></div>
+  <div class="sp-note">{{t "%d von %d Vorgängen" .Done .Total}} · {{.Pct}} %</div>
+  {{else if .Err}}
+  <div class="sp-warn" role="alert"><i class="ti ti-alert-triangle"></i> <span>{{.Err}}</span></div>
+  {{if not .Dry}}<div class="sp-note">{{if .Stopped}}{{t "Das Löschen wurde abgebrochen. Was schon gelöscht ist, bleibt gelöscht; die übrigen Vorgänge sind unverändert. Das Profil bleibt angehalten."}}{{end}}</div>{{end}}
+  {{else if .Dry}}
+  <div class="card-title"><span><i class="ti ti-eye"></i> {{t "Vorschau"}}</span></div>
+  {{if .ByKind}}
+  <table class="sp-tbl"><thead><tr><th>{{t "Art"}}</th><th>{{t "wird gelöscht"}}</th><th>{{t "bleibt"}}</th></tr></thead><tbody>
+    {{range .ByKind}}<tr><td>{{.Label}}</td><td><b>{{.Delete}}</b></td><td>{{.Keep}}</td></tr>{{end}}
+  </tbody></table>
+  {{if .Derived}}<div class="sp-note">{{t "Darin: %d Stillstände, die aus Störmeldungen abgeleitet wurden." .Derived}}</div>{{end}}
+  {{else}}<div class="sp-note">{{t "Die Auswahl enthält keine importierten Vorgänge."}}</div>{{end}}
+  {{if .Mirror}}
+  <div class="sp-note"><i class="ti ti-info-circle"></i> {{t "Auf diesem Server läuft der Abgleich nicht (Spiegel)"}}</div>
+  {{else if or .DeleteTotal .Edited}}
+  <form class="sp-form" hx-post="{{.Base}}/run" hx-target="#pg-area" hx-swap="innerHTML" data-purge-form data-purge-base="{{.DeleteTotal}}">
+    <input type="hidden" name="fp" value="{{.Fingerprint}}">
+    {{if .Edited}}
+    <div>
+      <div class="form-label">{{t "Von Hand bearbeitet – nur auf Wunsch mitlöschen"}}</div>
+      <div class="sp-note">{{t "Diese Vorgänge hat jemand im PDH verändert (Kommentar, Status, Anhang …). Setze einen Haken, wenn auch sie gelöscht werden sollen."}}</div>
+      <table class="sp-tbl"><thead><tr><th></th><th>{{t "Art"}}</th><th>{{t "Nummer"}}</th><th>{{t "Titel"}}</th><th>{{t "Anlage"}}</th><th>{{t "Bearbeitet"}}</th></tr></thead><tbody>
+        {{range .Edited}}<tr><td><input type="checkbox" name="tick" value="{{.ID}}" data-purge-tick aria-label="{{t "Mitlöschen"}}"></td><td>{{.Kind}}</td><td>{{.Key}}</td><td>{{.Title}}</td><td>{{.Asset}}</td><td class="sp-note">{{.Reason}}</td></tr>{{end}}
+      </tbody></table>
+      {{if .EditedMore}}<div class="sp-note">{{t "… und %d weitere (sie bleiben in jedem Fall)" .EditedMore}}</div>{{end}}
+    </div>
+    {{end}}
+    <div class="sp-radio" role="radiogroup" aria-label="{{t "Danach"}}">
+      <label><input type="radio" name="refetch" value="1" checked> <span><b>{{t "Danach neu einlesen"}}</b> – {{t "Das Profil liest die Quelle beim nächsten Lauf von vorn; die Vorgänge entstehen neu."}}</span></label>
+      <label><input type="radio" name="refetch" value="0"> <span><b>{{t "Gelöscht lassen"}}</b> – {{t "Die gelöschten Vorgänge werden nicht neu eingelesen."}}</span></label>
+    </div>
+    <div class="sp-warn"><i class="ti ti-database"></i> <span>{{t "Vorher legt das PDH eine Datensicherung an. Das Profil bleibt danach angehalten – du testest es neu, bevor es wieder scharf wird."}}</span></div>
+    <div class="form-group"><label class="form-label" for="pg-reason">{{t "Grund"}}</label><input id="pg-reason" name="reason" class="form-input" maxlength="300" required placeholder="{{t "z. B. falsche Zuordnung der Anlagen"}}" data-purge-reason></div>
+    <div class="form-group"><label class="form-label" for="pg-confirm">{{t "Zum Bestätigen die Zahl der zu löschenden Vorgänge eintippen"}}: <b data-purge-expected>{{.DeleteTotal}}</b></label>
+      <input id="pg-confirm" name="confirm" class="form-input" inputmode="numeric" autocomplete="off" required data-purge-confirm style="max-width:12em"></div>
+    <div><button class="btn btn-primary" type="submit" data-purge-submit disabled><i class="ti ti-trash-x"></i> {{t "Löschen"}}</button></div>
+  </form>
+  {{end}}
+  {{if .Kept}}
+  <details style="margin-top:var(--sp-3)"><summary class="sp-note" style="cursor:pointer">{{t "%d bleiben in jedem Fall" (len .Kept)}}</summary>
+    <table class="sp-tbl"><thead><tr><th>{{t "Art"}}</th><th>{{t "Nummer"}}</th><th>{{t "Titel"}}</th><th>{{t "Grund"}}</th></tr></thead><tbody>
+      {{range .Kept}}<tr><td>{{.Kind}}</td><td>{{.Key}}</td><td>{{.Title}}</td><td class="sp-note">{{.Reason}}</td></tr>{{end}}
+    </tbody></table>
+    {{if .KeptMore}}<div class="sp-note">{{t "… und %d weitere (siehe Protokoll)" .KeptMore}}</div>{{end}}
+  </details>
+  {{end}}
+  {{else}}
+  <div class="card-title"><span><i class="ti ti-circle-check"></i> {{t "Importe gelöscht"}}</span></div>
+  {{if .ByKind}}
+  <table class="sp-tbl"><thead><tr><th>{{t "Art"}}</th><th>{{t "gelöscht"}}</th><th>{{t "blieben"}}</th></tr></thead><tbody>
+    {{range .ByKind}}<tr><td>{{.Label}}</td><td><b>{{.Delete}}</b></td><td>{{.Keep}}</td></tr>{{end}}
+  </tbody></table>
+  {{end}}
+  {{if .Backup}}<div class="sp-note"><i class="ti ti-database"></i> {{t "Sicherung vorher"}}: {{.Backup}}</div>{{end}}
+  <div class="sp-note">{{t "Das Profil ist angehalten. Teste es im Schritt Test neu, bevor du es wieder scharf schaltest. Das Protokoll steht unter Importe verwalten."}}</div>
+  {{end}}
+</div>
+{{end}}
