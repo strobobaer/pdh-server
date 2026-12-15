@@ -1319,7 +1319,7 @@
           if (it.due) rows.push(['Fällig', it.due]);
           if (it.people && it.people.length) rows.push(['Dabei', it.people.map(function (p) { return p.name; }).join(', ')]);
           if (det && det.desc) rows.push(['Beschreibung', det.desc]);
-          u.lines(rows);
+          u.lines(rows, 'tw-vorg');
           var why = (det && det.why) || (vorg.readOnly && vorg.why) || '';
           if (why) u.note(why);
           var items = TW.vorgActs(it, vorg).map(function (a) { return { id: a.id, label: a.label || V_ACTS[a.id], off: !a.on }; });
