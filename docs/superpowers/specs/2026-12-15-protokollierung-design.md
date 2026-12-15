@@ -53,7 +53,7 @@ Grund, solange nichts Passendes ausgewählt ist.
 | Senden | PDF als Mail-Anhang an gewählte Benutzer oder Adressen; wer, wann, an wen bleibt am Protokoll stehen. |
 | Automatik | Je Art: ein- oder ausschalten, was von selbst entsteht; Standardempfänger. |
 | Zeitplan | Regeln: täglich, wöchentlich oder monatlich zu einer Uhrzeit; Zeitraum ist der Vortag, die Vorwoche oder der Vormonat. |
-| Trigger | Regeln: Ereignis → Aktion. Ereignisse: „Wartung abgeschlossen“, „Protokoll freigegeben“. Aktionen: erzeugen, senden. |
+| Trigger | Regeln: Ereignis → Aktion, einschränkbar auf Protokollart, Anlage oder Abteilung. „Wartung abgeschlossen“ → Freigabeberechtigte benachrichtigen. „Protokoll freigegeben“ → an die Empfänger der Regel senden. |
 
 ### Stand und Fassungen
 
@@ -109,6 +109,31 @@ Eine Vorlage besteht aus Seiten mit **Elementen** (Position, Größe, Format) sa
 Text, Datenfeld, Tabelle (Quelle, wählbare Spalten), Kennzahl, Bild, Fotos, Linie, Kasten, Unterschrift. Je
 Art eine mitgelieferte Vorlage (Wartung, Zeit, Wochenbericht); die für die Wartung sieht aus wie heute. Am freigegebenen Protokoll hängt das fertige
 PDF, spätere Änderungen an der Vorlage wirken nicht zurück.
+
+## Festlegungen nach dem Gegenlesen
+
+**Wer erzeugt was.** „Automatik“ gilt nur für die Wartung (Entwurf beim Abschluss); Zeitprotokoll und
+Wochenbericht erzeugt nur der Zeitplan oder die Hand. Die Standardempfänger sind beim Senden vorausgewählt.
+Von selbst verschickt wird nur über die Trigger-Regel „Protokoll freigegeben“.
+
+**Sichtbarkeit Zeitprotokoll.** Öffnen, drucken und senden nur, wenn man alle darin enthaltenen Zeiten auch
+in der Zeiterfassung sehen dürfte; die eigenen Zeiten im eigenen Protokoll immer. Konnte die erstellende
+Person nicht alle Zeiten des Zeitraums sehen, steht „Auszug“ auf dem Protokoll.
+
+**Abteilung bei Zeiten.** Es gilt die Regel der Zeiterfassung: die Abteilung der Anlage der Buchung, ohne
+Anlage die der Person. Das gilt für die Auswahl „Abteilung“ und für die Rechte.
+
+**Eigene Arbeit bei der Wartung.** Wer den Auftrag abgeschlossen, darauf Zeit gebucht, Checklistenpunkte
+abgehakt oder Maßnahmen geschrieben hat. Wer abgeschlossen hat, wird künftig am Auftrag gespeichert. Auch
+früher abgeschlossene Aufträge sind wählbar; lässt sich dort niemand feststellen, steht „Ausführende Person
+nicht erfasst“ auf dem Protokoll. Am Leitstand und Terminal zählt die Person mit Karte, nicht der
+Systembenutzer.
+
+**Zurückgeholt und erneut abgeschlossen.** Es entsteht eine neue Fassung desselben Protokolls (gleiche
+Nummer) als Entwurf. Das freigegebene PDF bleibt am Auftrag und an der Anlage, bis die neue Fassung
+freigegeben ist.
+
+**Labor.** Das vorhandene Prüfprotokoll des Labors bleibt, wie es ist, und erscheint noch nicht in der Liste.
 
 ## Stufe 2: Formular-Designer
 
