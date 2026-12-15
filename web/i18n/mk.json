@@ -4102,5 +4102,11 @@
  "Änderungen im offenen Reiter speichern": "Зачувај ги промените во отворениот таб",
  "Zum Speichern erst die Person öffnen.": "За зачувување прво отворете го лицето.",
  "Neue Person anlegen, mit Rolle, Abteilung und Vorgesetztem dieser Person vorbelegt": "Креирај ново лице, однапред пополнето со улогата, одделот и претпоставениот на ова лице",
- "%d später": "%d подоцна"
+ "%d später": "%d подоцна",
+ "Belegt: Überschneidung mit %s–%s (%s).": "Зафатено: се преклопува со %s–%s (%s).",
+ "Freie Zeiten an diesem Tag: %s": "Слободно време тој ден: %s",
+ "Frei: Die Zeit ist noch nicht belegt.": "Слободно: ова време сè уште не е зафатено.",
+ "Bitte Beginn oder Dauer ändern.": "Променете го почетокот или траењето.",
+ "Zeitstrahl des Tages": "Временска линија на денот",
+ "Zeit frei": "слободно"
 }

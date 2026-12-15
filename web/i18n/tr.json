@@ -4102,5 +4102,11 @@
  "Änderungen im offenen Reiter speichern": "Açık sekmedeki değişiklikleri kaydet",
  "Zum Speichern erst die Person öffnen.": "Kaydetmek için önce kişiyi aç.",
  "Neue Person anlegen, mit Rolle, Abteilung und Vorgesetztem dieser Person vorbelegt": "Bu kişinin rolü, departmanı ve yöneticisiyle önceden doldurulmuş yeni bir kişi oluştur",
- "%d später": "%d sonra"
+ "%d später": "%d sonra",
+ "Belegt: Überschneidung mit %s–%s (%s).": "Dolu: %s–%s ile çakışıyor (%s).",
+ "Freie Zeiten an diesem Tag: %s": "Bu gün boş zamanlar: %s",
+ "Frei: Die Zeit ist noch nicht belegt.": "Boş: bu zaman henüz dolu değil.",
+ "Bitte Beginn oder Dauer ändern.": "Lütfen başlangıcı veya süreyi değiştir.",
+ "Zeitstrahl des Tages": "Günün zaman çizelgesi",
+ "Zeit frei": "boş"
 }

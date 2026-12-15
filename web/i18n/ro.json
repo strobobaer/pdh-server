@@ -4102,5 +4102,11 @@
  "Änderungen im offenen Reiter speichern": "Salvează modificările din fila deschisă",
  "Zum Speichern erst die Person öffnen.": "Pentru a salva, deschide mai întâi persoana.",
  "Neue Person anlegen, mit Rolle, Abteilung und Vorgesetztem dieser Person vorbelegt": "Creează o persoană nouă, precompletată cu rolul, departamentul și superiorul acestei persoane",
- "%d später": "%d mai târziu"
+ "%d später": "%d mai târziu",
+ "Belegt: Überschneidung mit %s–%s (%s).": "Ocupat: se suprapune cu %s–%s (%s).",
+ "Freie Zeiten an diesem Tag: %s": "Intervale libere în această zi: %s",
+ "Frei: Die Zeit ist noch nicht belegt.": "Liber: acest interval nu este încă ocupat.",
+ "Bitte Beginn oder Dauer ändern.": "Schimbă începutul sau durata.",
+ "Zeitstrahl des Tages": "Axa timpului a zilei",
+ "Zeit frei": "liber"
 }
