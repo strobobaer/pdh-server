@@ -384,6 +384,8 @@ body[data-mode="assistent"]{height:var(--tw-h,100vh);padding:max(1vh,8px) max(1.
 .tw-field textarea{flex:1;min-height:96px;resize:none}
 .tw-field input::placeholder,.tw-field textarea::placeholder{color:transparent}
 @media (max-width:480px) and (max-height:640px){.tw-field:has(input) label,.tw-field:has(textarea) label{display:none}.tw-field input::placeholder,.tw-field textarea::placeholder{color:var(--muted)}.tw-mid:has(.tw-run):has(.tw-field) .tw-q{display:none}}
+/* Querformat mit wenig Höhe (844 x 390): die Beschriftung ersetzt der Platzhalter, die Zeilen der Zusammenfassung rücken zusammen – das Feld bleibt ganz sichtbar */
+@media (max-height:520px){.tw-field:has(input) label,.tw-field:has(textarea) label{display:none}.tw-field input::placeholder,.tw-field textarea::placeholder{color:var(--muted)}.tw-mid .tw-sum{gap:2px}.tw-mid .tw-q{font-size:1.2em}}
 .tw-sum{display:flex;flex-direction:column;gap:6px}
 .tw-sum div{display:flex;gap:12px}
 .tw-sum b{min-width:7em;color:var(--muted);font-weight:400}
@@ -405,6 +407,12 @@ body[data-mode="assistent"]{height:var(--tw-h,100vh);padding:max(1vh,8px) max(1.
 .tw-loginwin{z-index:8;font-size:1em}
 .tw-loginwin .t-login{width:min(94vw,40em)}
 .tw-kb .tw-head{display:none}
+.tw-vorg{flex-shrink:0}.tw-vorg span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-height:640px){.tw-vorg div:nth-child(n+4){display:none}}
+@media (max-height:520px){.tw-vorg div:nth-child(n+3){display:none}}
+.tw-tabs{flex-shrink:0;display:flex;gap:8px;flex-wrap:nowrap;overflow:hidden}
+.tw-tab{flex:1 1 0;min-width:0;min-height:64px;padding:0 10px;border-radius:18px;border:2px solid var(--border);background:var(--bg3);color:var(--text);font:inherit;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tw-tab.on{border-color:var(--accent);background:var(--accent);color:var(--on-accent)}
 @media (orientation:portrait),(max-width:520px){
   .tw-head{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"title clock" "dots who"}
   .tw-title{grid-area:title}
@@ -644,6 +652,7 @@ body[data-mode="assistent"]{height:var(--tw-h,100vh);padding:max(1vh,8px) max(1.
   </div>
   <script type="application/json" id="tw-data">{{.Wiz.Data}}</script>
 </div>
+{{if .Wiz.Vorg}}{{template "completion-wizard"}}{{end}}
 {{end}}
 {{else if eq .Mode "hmi"}}
 <div class="t-head">
@@ -963,8 +972,8 @@ connect();
   {{if or .Setup.Show .HMITile .MaintTile .VorgTile .PlanTile .ZeitTile .MaterialTile .BMTile}}<div class="t-xrow">{{end}}
   {{if .Setup.Show}}{{if .SetupCan}}<a class="t-tilebtn t-rzlink" href="/terminal/assistent/rusten"><i class="ti {{kindIcon "setup"}}" aria-hidden="true"></i><span>Rüsten{{if .Setup.Running}}<small>{{.Setup.Text}}</small>{{else if .Setup.Fault}}<small>{{.Setup.Text}}</small>{{end}}</span></a>{{else}}<span class="t-tilebtn t-rzlink off" aria-disabled="true"><i class="ti {{kindIcon "setup"}}" aria-hidden="true"></i><span>Rüsten<small>Keine Berechtigung zum Rüsten</small></span></span>{{end}}{{end}}
   {{if .HMITile}}<a class="t-tilebtn t-rzlink t-hmilink" href="/terminal/hmi"><i class="ti ti-device-desktop-analytics" aria-hidden="true"></i><span>HMI</span></a>{{end}}
-  {{if .MaintTile}}<a class="t-tilebtn t-rzlink t-mlink" href="/terminal/wartung"><i class="ti {{kindIcon "maintenance_task"}}" aria-hidden="true"></i><span>Wartungen</span></a>{{end}}
-  {{if .VorgTile}}<a class="t-tilebtn t-rzlink t-vlink" href="/terminal/vorgaenge"><i class="ti ti-list-details" aria-hidden="true"></i><span>Vorgänge</span></a>{{end}}
+  {{if .MaintTile}}<a class="t-tilebtn t-rzlink t-mlink" href="/terminal/assistent/wartung"><i class="ti {{kindIcon "maintenance_task"}}" aria-hidden="true"></i><span>Wartungen</span></a>{{end}}
+  {{if .VorgTile}}<a class="t-tilebtn t-rzlink t-vlink" href="/terminal/assistent/vorgaenge"><i class="ti ti-list-details" aria-hidden="true"></i><span>Vorgänge</span></a>{{end}}
   {{if .PlanTile}}<a class="t-tilebtn t-rzlink t-plink" href="/terminal/schichtplan"><i class="ti ti-calendar-week" aria-hidden="true"></i><span>Schichtplan</span></a>{{end}}
   {{if .ZeitTile}}<a class="t-tilebtn t-rzlink t-zlink" href="/terminal/zeit"><i class="ti ti-clock-play" aria-hidden="true"></i><span>Zeiterfassung</span></a>{{end}}
   {{if .MaterialTile}}<a class="t-tilebtn t-rzlink t-zlink" href="/inventory/book"><i class="ti ti-arrows-exchange-2" aria-hidden="true"></i><span>Material buchen</span></a>{{end}}

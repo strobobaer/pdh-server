@@ -534,7 +534,7 @@
 {{define "hb-fig-mobile"}}
 <figure class="hb-fig">
 <svg viewBox="0 0 640 230" role="img" aria-label="PDH auf Smartphone und Tablet">
-  <rect class="bg" x="1" y="1" width="638" height="228" rx="8"/>
+  <rect class="bg" x="1" y="1" width="638" height="398" rx="8"/>
   <!-- Smartphone -->
   <rect class="bg3" x="24" y="14" width="120" height="204" rx="14"/>
   <rect class="bg" x="30" y="26" width="108" height="20" rx="4"/>
@@ -658,7 +658,7 @@
 {{/* Terminal-Assistent: Kopf, eine Frage, Fuß */}}
 {{define "hb-fig-terminal-assistent"}}
 <figure class="hb-fig">
-<svg viewBox="0 0 640 230" role="img" aria-label="Assistent am Terminal: Kopf, eine Frage, Fuß">
+<svg viewBox="0 0 640 400" role="img" aria-label="Assistent am Terminal: Kopf, eine Frage, Fuß; darunter der Vorgangs-Assistent mit Liste und Aktionen">
   <rect class="bg" x="1" y="1" width="638" height="228" rx="8"/>
   <rect class="bg3" x="12" y="12" width="616" height="36" rx="6"/>
   <text x="24" y="35" class="t-b">Störung</text>
@@ -675,8 +675,17 @@
   <rect class="bg" x="440" y="187" width="84" height="26" rx="4"/><text x="482" y="204" class="t-c" font-size="10.5">Zurück</text>
   <rect class="ac" x="534" y="187" width="84" height="26" rx="4"/><text x="576" y="204" class="t-w t-c" font-size="10.5">Weiter</text>
   <g class="t-m" font-size="10"><text x="24" y="66">Kopf: Anlage, Schritte, Person, Uhr</text><text x="24" y="176">Fuß: Abbrechen, Blättern, Zurück, Weiter</text></g>
+  <path class="ln" d="M14 232 H626"/>
+  <rect class="bg3" x="12" y="240" width="616" height="30" rx="6"/><text x="24" y="259" class="t-b">Vorgänge</text><text x="100" y="259" class="t-m" font-size="10.5">Meine · Störungen · Tickets · Aufgaben</text>
+  <rect class="acl" x="12" y="278" width="616" height="30" rx="6"/><text x="24" y="297" class="t-b" font-size="11">Förderband steht</text><text x="440" y="297" class="t-m" font-size="10.5">In Arbeit · fällig 16.12.</text>
+  <rect class="bg3" x="12" y="312" width="616" height="30" rx="6"/><text x="24" y="331" font-size="11">Scanner ohne Daten</text><text x="440" y="331" class="t-m" font-size="10.5">Offen</text>
+  <rect class="bg" x="22" y="350" width="84" height="26" rx="4"/><text x="64" y="367" class="t-c" font-size="10.5">Starten</text>
+  <rect class="bg" x="114" y="350" width="84" height="26" rx="4"/><text x="156" y="367" class="t-c" font-size="10.5">Wartet</text>
+  <rect class="bg" x="206" y="350" width="104" height="26" rx="4"/><text x="258" y="367" class="t-c" font-size="10.5">Fertig melden</text>
+  <rect class="bg" x="318" y="350" width="84" height="26" rx="4"/><text x="360" y="367" class="t-c" font-size="10.5">Ergänzen</text>
+  <text x="420" y="367" class="t-m" font-size="10">Vorgang antippen, dann Aktion</text>
 </svg>
-<figcaption>Ein Bildschirm, eine Frage: oben der Kopf mit Person und Uhr, in der Mitte große Tasten, unten Abbrechen, Zurück und Weiter.</figcaption>
+<figcaption>Ein Bildschirm, eine Frage: oben der Kopf mit Person und Uhr, in der Mitte große Tasten, unten Abbrechen, Zurück und Weiter. Darunter der Vorgangs-Assistent: Liste mit Reitern, Vorgang antippen, dann die Aktion.</figcaption>
 </figure>
 {{end}}
 {{/* Aufklappbare Listenzeilen (data-rx) */}}

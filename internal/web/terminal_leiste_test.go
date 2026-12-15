@@ -109,7 +109,7 @@ func TestLeisteQuelltextRegeln(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(src), `r.Post("/terminal/vorgaenge/ergaenzen", h.terminalFnRoute("vorgaenge",`) {
+	if !strings.Contains(string(src), `r.Post("/terminal/vorgaenge/ergaenzen", h.vorgFnRoute(`) {
 		t.Error("Ergänzen hängt nicht am Schalter „Vorgänge“")
 	}
 	js, err := os.ReadFile("../../web/static/terminal.js")

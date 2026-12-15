@@ -235,6 +235,10 @@ func (h *Handler) vorgBarActor(ctx context.Context, c *vorgCtx, who string) (*us
 // Hängt eine Maßnahme an den Vorgang (wie der Abschluss-Assistent: completionAddAction) – im Namen der Karten- bzw.
 // der gewählten Person, mit Herkunftsmarke im Text und im Verlauf.
 func (h *Handler) TerminalVorgaengeErgaenzen(w http.ResponseWriter, r *http.Request) {
+	h.vorgJSON(w, r, vorgOnceYes, h.terminalVorgErgaenzenCore)
+}
+
+func (h *Handler) terminalVorgErgaenzenCore(w http.ResponseWriter, r *http.Request) {
 	c, ok := h.vorgGate(w, r, vorgEditPerm)
 	if !ok {
 		return
@@ -250,15 +254,16 @@ func (h *Handler) TerminalVorgaengeErgaenzen(w http.ResponseWriter, r *http.Requ
 	}
 	actor, code, err := h.vorgBarActor(ctx, c, r.FormValue("who"))
 	if err != nil {
-		http.Error(w, err.Error(), code)
+		vorgFail(w, r, code, err.Error())
 		return
 	}
 	k := completionKinds[c.Item.Type]
 	if (k.Type == "maintenance" && h.maint == nil) || k.Type == "" {
-		http.Error(w, "Daten nicht verfügbar", http.StatusInternalServerError)
+		vorgFail(w, r, http.StatusInternalServerError, "Daten nicht verfügbar")
 		return
 	}
 	name := strings.TrimSpace(actor.FirstName + " " + actor.LastName)
+	terminalOnceWriting(ctx) // ab hier wird geschrieben
 	if err := h.completionAddAction(ctx, k, c.Item.ID, text+" ("+vorgViaLabel[c.Act.via()]+")", actor.ID); err != nil {
 		componentLog("terminal").Error().Err(err).Msg("maßnahme ergänzen")
 		vorgBack(w, r, "err")

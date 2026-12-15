@@ -30,10 +30,14 @@ type terminalWizardDef struct {
 	Plant func(h *Handler, r *http.Request, uid, infra string) map[string]any
 	// Extra ergänzt die Anfangsdaten der Seite (nur Rüsten).
 	Extra func(d *terminalWizData)
+	// Vorg: Arten des Vorgangs-Assistenten (terminal_wizard_vorg.go); gesetzt = Seite ohne Anlagenschritt mit Liste der Vorgänge.
+	Vorg []string
 }
 
 // terminalWizardDefs: die Funktionen des Assistenten; die Aufgaben je Funktion hängen ihren Eintrag an.
-var terminalWizardDefs = []terminalWizardDef{terminalReportWizard("fault"), terminalReportWizard("ticket"), terminalDowntimeWizard(), terminalSetupWizard()}
+var terminalWizardDefs = []terminalWizardDef{terminalReportWizard("fault"), terminalReportWizard("ticket"), terminalDowntimeWizard(), terminalSetupWizard(),
+	terminalVorgWizard("vorgaenge", "vorgaenge", "Vorgänge", []string{"fault", "ticket", "task"}),
+	terminalVorgWizard("wartung", "wartungen", "Wartungen", []string{"maintenance"})}
 
 // terminalWizText: Meldetext der Leseroute von Störung und Ticket (kind leer = Art erfragen).
 type terminalWizText struct {
@@ -148,12 +152,16 @@ type terminalWizData struct {
 	Back     string            `json:"back"`
 	Ago      []terminalChoice  `json:"ago,omitempty"`
 	Dur      []terminalChoice  `json:"dur,omitempty"`
+	// Vorgangs-Assistent (terminal_wizard_vorg.go): Reiter, Vorgänge, Personen; Err = Liste nicht ladbar
+	Vorg *terminalVorgWizData `json:"vorg,omitempty"`
+	Err  string               `json:"err,omitempty"`
 }
 
 // terminalWizPage ist das Feld Wiz der Terminalseite im Modus „assistent“.
 type terminalWizPage struct {
 	Fn, Title string
 	Can       bool
+	Vorg      bool // Vorgangs-Assistent: bindet den Abschluss-Assistenten des PDH ein
 	Data      terminalWizData
 }
 
@@ -198,8 +206,11 @@ func (h *Handler) TerminalWizardPage(d terminalWizardDef) http.HandlerFunc {
 		if a.Can && d.Extra != nil {
 			d.Extra(&data)
 		}
+		if a.Can && d.Vorg != nil {
+			h.terminalVorgFill(r, p, uid, d, &data)
+		}
 		p.SetupCard = a.Card
-		p.Wiz = terminalWizPage{Fn: d.Fn, Title: d.Title, Can: a.Can, Data: data}
+		p.Wiz = terminalWizPage{Fn: d.Fn, Title: d.Title, Can: a.Can, Vorg: d.Vorg != nil, Data: data}
 		h.renderTerminal(w, p)
 	}
 }
@@ -238,6 +249,10 @@ func (h *Handler) terminalWizardRoutes(r chi.Router) {
 	for _, d := range terminalWizardDefs {
 		r.Get("/terminal/assistent/"+d.Fn, h.terminalFnRoute(d.Switch, h.TerminalWizardPage(d)))
 		r.Get("/terminal/assistent/"+d.Fn+"/anlage", h.terminalFnRoute(d.Switch, h.TerminalWizardPlant(d)))
+		if d.Vorg != nil {
+			r.Get("/terminal/assistent/"+d.Fn+"/liste", h.terminalFnRoute(d.Switch, h.TerminalWizardVorgList(d)))
+			r.Get("/terminal/assistent/"+d.Fn+"/detail", h.terminalFnRoute(d.Switch, h.TerminalWizardVorgDetail(d)))
+		}
 	}
 }
 

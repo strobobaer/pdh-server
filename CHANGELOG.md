@@ -10,6 +10,20 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.198] – 2026-12-15
+
+### Geändert
+
+- Terminal-Assistent Paket 2: Die Kacheln „Vorgänge“ und „Wartungen“ öffnen einen Assistenten mit großen Tasten – Vorgang wählen (mit Reitern Meine, Störungen, Tickets, Aufgaben), dann Starten, Wartet, Fertig melden oder Ergänzen. „Fertig melden“ öffnet den Abschluss-Assistenten im Bildschirm des Terminals.
+- Wiederholtes Antippen oder eine Netzstörung bucht nichts doppelt (Einmal-Kennung wie bei Störung und Rüsten).
+- Im Querformat mit wenig Höhe (844 × 390) ist im Prüfschritt das Feld „Kürzel/Name“ jetzt ganz sichtbar.
+
+### Behoben
+
+- Die Formulare der alten Vorgangsleiste am Terminal arbeiten wieder wie vorher; der Assistent wird eindeutig erkannt.
+- Wartungen im Assistenten zeigt und bearbeitet das Terminal nur mit Karte; die Schalter „Vorgänge“ und „Wartungen“ gelten je Art des Vorgangs.
+- Der Assistent zeigt Störungen und Tickets nur mit dem jeweiligen Ansichtsrecht.
+
 ## [0.82.197] – 2026-12-15
 
 ### Geändert
