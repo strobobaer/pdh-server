@@ -141,7 +141,7 @@ func TestTerminalWartungNeedsCard(t *testing.T) {
 	}
 	// mit Karte: offene Aufträge der Anlage und Unteranlagen, nichts Fremdes, nichts Erledigtes
 	x.card(x.person)
-	if body := x.do("GET", "/terminal/neu", nil, x.devCookie).Body.String(); !strings.Contains(body, `href="/terminal/wartung"`) {
+	if body := x.do("GET", "/terminal/neu", nil, x.devCookie).Body.String(); !strings.Contains(body, `href="/terminal/assistent/wartung"`) {
 		t.Error("Kachel Wartungen mit Karte fehlt")
 	}
 	body := x.do("GET", "/terminal/wartung", nil, x.devCookie).Body.String()

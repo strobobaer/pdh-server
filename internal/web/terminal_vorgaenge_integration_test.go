@@ -529,7 +529,7 @@ func TestVorgaengeNeustartMeldetEntfernte(t *testing.T) {
 
 func TestVorgaengeSchalterAus(t *testing.T) {
 	v := newVgEnv(t, true)
-	if b := v.req("GET", "/terminal/neu", nil, v.devCookie, nil).Body.String(); !strings.Contains(b, `href="/terminal/vorgaenge"`) {
+	if b := v.req("GET", "/terminal/neu", nil, v.devCookie, nil).Body.String(); !strings.Contains(b, `href="/terminal/assistent/vorgaenge"`) {
 		t.Error("Kachel „Vorgänge“ fehlt bei eingeschaltetem Schalter (Grundwert an)")
 	}
 	if _, err := v.h.setTerminalFunctions(v.e.ctx, v.term, map[string]bool{"vorgaenge": false}); err != nil {
