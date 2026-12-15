@@ -10,6 +10,17 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.183] – 2026-12-15
+
+### Geändert
+- Gelöste Störungen und Tickets bleiben auch am Leitstand und am Anlagenterminal 24 Stunden stehen, grün hinterlegt, ohne Knöpfe und ohne in den Zählern, Ampeln oder „dringend“-Anzeigen mitzuzählen.
+- Der ganze Lagerpfad steht jetzt auch auf den kleinen Etiketten und beim Direktdruck auf Netzwerk-, Zebra- und DYMO-Drucker; lange Pfade werden kleiner gesetzt statt abgeschnitten.
+- Kleine Etiketten mit Lagerpfad zeigen die Teilenummer über die ganze Breite, Hersteller und Mindestmenge darunter in einer Zeile.
+- Wird ein Vorgang nach dem Wiederöffnen erneut abgeschlossen, geht wie vorgesehen der ganze Lösungsverlauf ins Fremdsystem; das Handbuch beschreibt das jetzt.
+
+### Behoben
+- Abgleich: Eine Maßnahme, die schon in der Lösung steht, wurde nach einem Wiederöffnen ein zweites Mal ins Fremdsystem geschrieben.
+
 ## [0.82.180] – 2026-12-15
 
 ### Neu

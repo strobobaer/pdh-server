@@ -745,6 +745,38 @@ func TestPlanReopen(t *testing.T) {
 	})
 }
 
+// Der Lösungskommentar trägt den ganzen Verlauf: Zurückgehalten wird eine Maßnahme nur,
+// wenn sie in einem Eintrag dieses Abschlusses steckt – im letzten oder in einem, den der
+// vorige Lösungskommentar noch nicht enthielt.
+func TestFoldsIntoClose(t *testing.T) {
+	const a = "Motor getauscht"
+	const two = a + "\n\n14.12.2026 08:00 Erika Muster: Lager getauscht"
+	three := two + "\n\n14.12.2026 09:00 Erika Muster: " + a
+	cases := []struct {
+		action, res, prev string
+		want              bool
+	}{
+		{a, a, "", true},
+		{a, a, a, true}, // unverändert erneut beendet
+		{"Lager getauscht", two, "", true},
+		{"Lager getauscht", two, a, true},
+		{a, two, "", true},                                       // noch nie gemeldet
+		{a, two, a, false},                                       // schon früher gemeldet: neue Arbeit
+		{"Lager getauscht", three, a, true},                      // dazwischen, noch nie gemeldet
+		{"Lager getauscht\n\nBeteiligt: Anna", two, a, true},     // Zusatz des Assistenten
+		{"Lager", two, a, true},                                  // Wortgrenze wie bisher
+		{"Riemen gewechselt", two, "", false},                    // steht nirgends
+		{"Muster", two, "", false},                               // der Name im Kopf zählt nicht
+		{"Erst geprüft.\n\nDann getauscht.", "Erst geprüft.\n\nDann getauscht.", "", true},
+		{a, "14.12.2026 08:00 Erika Muster: " + a, "", true},     // erster Eintrag mit Kopf
+	}
+	for _, c := range cases {
+		if got := foldsIntoClose(c.action, c.res, c.prev); got != c.want {
+			t.Errorf("foldsIntoClose(%q, %q, %q) = %v, will %v", c.action, c.res, c.prev, got, c.want)
+		}
+	}
+}
+
 func TestFoldsInto(t *testing.T) {
 	cases := []struct {
 		action, res string
