@@ -58,7 +58,7 @@ func protocolTab(b *BaseData) ribbonTab {
 	if !can("protocols.create") {
 		create = grey(create, whyCreate)
 	}
-	list := ribbonItem{Key: "proto-list", Label: l("Auswählen"), Icon: "ti-list-check", Href: "/protocols" + area, On: view == "list"}
+	list := ribbonItem{Key: "proto-list", Label: l("Auswählen"), Icon: "ti-list-details", Href: "/protocols" + area, On: view == "list"}
 
 	print := ribbonItem{Key: "proto-print", Label: l("Drucken"), Icon: "ti-printer"}
 	release := ribbonItem{Key: "proto-release", Label: l("Freigeben"), Icon: "ti-check"}

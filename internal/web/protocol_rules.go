@@ -398,14 +398,20 @@ func (h *Handler) ProtocolScheduleDelete(w http.ResponseWriter, r *http.Request)
 
 // mayTriggerScope: Verwalten für Abteilung bzw. Anlage der Regel; ohne beides überall.
 func (h *Handler) mayTriggerScope(r *http.Request, deptID, infraID string) bool {
+	u := getUser(r)
+	// Anlage im Bau: auch „überall“ hilft nur, wer sie sehen darf
+	if infraID != "" && h.recordLocked(r.Context(), u.ID, string(u.Role), "infrastructure", infraID) {
+		return false
+	}
 	switch {
 	case h.stockPermAll(r, permProtoAdmin):
 		return true
 	case deptID != "":
 		return h.hasPermIn(r, permProtoAdmin, []string{deptID})
 	case infraID != "":
-		depts, err := h.recordDepartmentsErr(r.Context(), "infrastructure", infraID)
-		return err == nil && h.mayRuleDepts(r, depts)
+		// eine Anlage ohne Abteilung nur mit dem Recht überall (oben)
+		check, depts, err := h.recordPermCheck(r.Context(), u.ID, string(u.Role), "infrastructure", infraID)
+		return err == nil && len(depts) > 0 && check(permProtoAdmin)
 	}
 	return false
 }

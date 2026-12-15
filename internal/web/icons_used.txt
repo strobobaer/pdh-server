@@ -37,6 +37,7 @@ ti-arrows-minimize
 ti-arrows-move
 ti-arrows-right-left
 ti-arrows-sort
+ti-arrows-split
 ti-article
 ti-ban
 ti-barcode

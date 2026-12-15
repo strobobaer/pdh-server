@@ -61,3 +61,4 @@ lab_values.go	kein Vorgang	Labor: Werte eines einzelnen Prüfauftrags, nur nach 
 gauges.go	kein Vorgang	liest nur die Abteilungskennungen der Anlage, um beim festen Einsatzort den Namen fremder Anlagen auszublenden
 gauges_tree.go	kein Vorgang	liest nur die Abteilungskennungen der Anlagen, um fremde aus Baum und Pfaden auszublenden; die Bau-Sperre kommt aus infraTreeFor (Locked)
 live_stamp.go	kein Vorgang	Merkmal für die Selbstauffrischung: nur eine Prüfsumme über Anzahl und jüngste Zeiten aller Stillstände (ob sich etwas geändert hat) – keine Kennung, kein Titel, kein Anlagenname
+protocol_build.go	kein Vorgang	Protokollierung: Daten eines einzelnen Wartungsauftrags – von Hand erst nach canViewRec und recordInScope (Bau-Sperre), selbsttätig ohne Person; Anzeige nur über protoSight

@@ -10,7 +10,7 @@
 
 {{if .CanCreate}}
 <p class="proto-actions">
-  <a class="btn btn-small{{if eq .Kind "maintenance"}} btn-primary{{end}}" href="/protocols/new?art=maintenance"><i class="ti ti-tool"></i> {{t "Wartungsprotokoll"}}</a>
+  <a class="btn btn-small{{if eq .Kind "maintenance"}} btn-primary{{end}}" href="/protocols/new?art=maintenance"><i class="ti {{kindIcon "maintenance_task"}}"></i> {{t "Wartungsprotokoll"}}</a>
   <a class="btn btn-small{{if eq .Kind "time"}} btn-primary{{end}}" href="/protocols/new?art=time"><i class="ti ti-clock"></i> {{t "Zeitprotokoll"}}</a>
 </p>
 
