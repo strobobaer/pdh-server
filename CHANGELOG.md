@@ -10,6 +10,14 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.182] – 2026-12-15
+
+### Neu
+- Startseite: neue Kacheln für laufende Stillstände, laufende Rüstzeiten, offene Projekte, offene Prüfaufträge im Labor, fällige Prüfpflichten, IT-Geräte offline oder in Wartung und offene Bestellungen – jede zeigt nur, was du auch auf der jeweiligen Seite sehen darfst.
+
+### Behoben
+- Die Kachel „Fällige Messmittel“ blieb leer, auch wenn Messmittel fällig waren.
+
 ## [0.82.180] – 2026-12-15
 
 ### Neu
