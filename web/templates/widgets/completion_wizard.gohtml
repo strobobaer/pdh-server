@@ -185,7 +185,8 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
         <input class="form-input" id="cw-people-q" placeholder="{{t "Name suchen…"}}" style="margin-bottom:8px" autocomplete="off">
         <div class="cw-chips" id="cw-depts"></div>
         <div class="cw-list cw-people" id="cw-people"></div>
-        <label style="font-size:12px;color:var(--muted);display:flex;gap:6px;align-items:center"><input type="checkbox" id="cw-all-depts"> {{t "Alle Abteilungen anzeigen"}}</label>
+        <label style="font-size:12px;color:var(--muted);display:flex;gap:6px;align-items:center"><input type="checkbox" id="cw-all-depts" data-saver-ignore> {{t "Alle Abteilungen anzeigen"}}</label>
+        <small id="cw-team-none" style="display:none;font-size:var(--fs-xs,11px);color:var(--muted)">{{t "Niemand aus den eingestellten Abteilungen – alle werden gezeigt."}}</small>
       </div>
       <!-- 4 Kommentar -->
       <div class="cw-pane" data-step="3">
@@ -283,7 +284,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     clearMat();
     $('cw-msg').textContent = ''; $('cw-msg').className = 'cw-msg';
     $('cw-noparts').checked = false; $('cw-comment').value = typeof opts.comment === 'string' ? opts.comment : ''; $('cw-cause').value = '';
-    $('cw-min').value = '0'; $('cw-people-q').value = ''; $('cw-all-depts').checked = false;
+    $('cw-min').value = '0'; $('cw-people-q').value = ''; $('cw-all-depts').checked = $('cw-all-depts').disabled = false;
     document.querySelectorAll('input[name="cw-result"]').forEach(x => x.checked = false);
     $('cw-check-note').value = ''; $('cw-check-file').value = ''; $('cw-check').hidden = true;
     $('cw-parts').innerHTML = '<div class="cw-empty">' + {{t "Lädt…"}} + '</div>'; $('cw-mat').hidden = $('cw-mat-note').hidden = true;
@@ -430,13 +431,19 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
 
   // ── Wer war dabei? ──
   let deptFilter = '';
-  function picked(){ return [...document.querySelectorAll('#cw-people input:checked')].map(i => i.value); }
+  // Auswahl steht in S.sel: Suche und Abteilungsfilter blenden aus, wählen aber nicht ab
+  function picked(){ return S && S.sel && S.info ? (S.info.colleagues || []).filter(c => S.sel.has(c.id)).map(c => c.id) : []; }
   function renderPeople(){
     const i = S.info; if(!i) return;
+    // gehört niemand zur Instandhaltung, sind alle zu sehen (Haken gesetzt und gesperrt)
+    const nobody = !!(i.colleagues || []).length && !(i.colleagues || []).some(c => c.suggested);
+    if(nobody) $('cw-all-depts').checked = true;
+    $('cw-all-depts').disabled = nobody; $('cw-team-none').style.display = nobody ? '' : 'none';
     const all = $('cw-all-depts').checked, q = $('cw-people-q').value.trim().toLowerCase();
-    const sel = new Set(picked());
+    const sel = S.sel || (S.sel = new Set());
     if(S.pre && S.pre.length){ S.pre.forEach(x => sel.add(x)); S.pre = []; } // am Terminal gewaehlte Personen vorwaehlen
-    const list = (i.colleagues || []).filter(c => (all || c.suggested || sel.has(c.id)) && (!deptFilter || c.department === deptFilter) && (!q || c.name.toLowerCase().includes(q)));
+    // Angekreuzte bleiben immer sichtbar, auch beim Suchen und Filtern
+    const list = (i.colleagues || []).filter(c => sel.has(c.id) || ((all || c.suggested) && (!deptFilter || c.department === deptFilter) && (!q || c.name.toLowerCase().includes(q))));
     const depts = [...new Set((i.colleagues || []).filter(c => all || c.suggested).map(c => c.department).filter(Boolean))];
     $('cw-depts').innerHTML = depts.length > 1 ? '<button type="button" data-dept="" class="' + (deptFilter ? '' : 'on') + '">' + {{t "Alle"}} + '</button>' + depts.map(d => '<button type="button" data-dept="' + esc(d) + '" class="' + (deptFilter === d ? 'on' : '') + '">' + esc(d) + '</button>').join('') : '';
     $('cw-people').innerHTML = list.length ? list.map(c => '<label><input type="checkbox" value="' + esc(c.id) + '"' + (sel.has(c.id) ? ' checked' : '') + '> ' + esc(c.name) + '<span class="dept">' + esc(c.department || '–') + '</span></label>').join('')
@@ -444,6 +451,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
   }
   $('cw-depts').addEventListener('click', e => { const b = e.target.closest('[data-dept]'); if(!b) return; deptFilter = b.dataset.dept; renderPeople(); });
   $('cw-people-q').addEventListener('input', renderPeople);
+  $('cw-people').addEventListener('change', e => { if(S && S.sel && e.target.type === 'checkbox') S.sel[e.target.checked ? 'add' : 'delete'](e.target.value); });
   $('cw-all-depts').addEventListener('change', () => { deptFilter = ''; renderPeople(); });
 
   // ── Checkliste (Wartung) ──
@@ -661,7 +669,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
   // ── Zusammenfassung & Absenden ──
   function renderSummary(){
     const i = S.info, min = +$('cw-min').value || 0;
-    const names = [...document.querySelectorAll('#cw-people input:checked')].map(x => x.parentElement.textContent.replace(x.parentElement.querySelector('.dept').textContent, '').trim());
+    const chosen = picked(), names = (i.colleagues || []).filter(c => chosen.includes(c.id)).map(c => c.name);
     const time = i.running_since ? F({{t "Timer seit %s (wird gestoppt)"}}, i.running_since) : (min ? F({{t "%s ab %s"}}, hm(min), $('cw-start').value.replace(/^(\d{4})-(\d{2})-(\d{2})T/, '$3.$2.$1 ')) : F({{t "keine weitere (bisher %s)"}}, hm(i.booked_min)));
     $('cw-sum').innerHTML = (S.target ? '<dt>' + {{t "Ziel"}} + '</dt><dd>' + esc(i.target_label || S.target) + '</dd>' : '')
       + (isMove() ? '' : '<dt>' + {{t "Material"}} + '</dt><dd>' + (S.parts.length ? S.parts.map(p => esc(ckNum(p.qty) + ' × ' + p.part_name)).join('<br>') : S.partsErr ? esc(S.partsErr) : {{t "kein Material"}}) + '</dd>')

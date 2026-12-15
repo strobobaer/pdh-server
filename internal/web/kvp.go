@@ -1253,7 +1253,7 @@ func (h *Handler) KVPDetailPage(w http.ResponseWriter, r *http.Request) {
 		CanDelete:    h.isAreaAdmin(r, "kvp", k.ID),
 		CanWork:      h.canWorkKVP(r, k) && !k.Final(),
 		CanEdit:      h.canEditKVPContent(r, k),
-		Users:        h.userOptions(ctx),
+		Users:        h.assigneeOptions(ctx),
 		Categories:   kvpCategories,
 		Statuses:     kvpStatuses,
 		Actions:      h.kvpActions(ctx, k.ID, false),

@@ -26,21 +26,22 @@
   <div class="card-title">Beteiligte</div>
   <div id="record-parties" hx-get="/records/project/{{.Project.ID}}/parties" hx-trigger="load" hx-swap="innerHTML"></div>
   <form hx-post="/records/project/{{.Project.ID}}/people" hx-target="#people-result-project" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
-    <div class="grid2">
+    <div data-team-scope class="grid2">
       <div class="form-group">
         <label class="form-label">Verantwortlich</label>
-        <select name="responsible_to" class="form-input">
+        <select data-team-select name="responsible_to" class="form-input">
           <option value="">Nicht gesetzt</option>
-          {{range .Users}}<option value="{{.ID}}" {{if eq .ID $.Project.ResponsibleID}}selected{{end}}>{{.Name}}</option>{{end}}
+          {{range .Users}}<option value="{{.ID}}" {{if eq .ID $.Project.ResponsibleID}}selected{{end}}{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}
         </select>
       </div>
       <div class="form-group">
         <label class="form-label">Zugewiesen</label>
-        <select name="assigned_to" class="form-input">
+        <select data-team-select name="assigned_to" class="form-input">
           <option value="">Nicht zugewiesen</option>
-          {{range .Users}}<option value="{{.ID}}" {{if eq .ID $.Project.AssignedID}}selected{{end}}>{{.Name}}</option>{{end}}
+          {{range .Users}}<option value="{{.ID}}" {{if eq .ID $.Project.AssignedID}}selected{{end}}{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}
         </select>
       </div>
+      {{template "team-all"}}
     </div>
         <div class="form-group">
           <label class="form-label">Zugewiesene Gruppe</label>

@@ -71,10 +71,11 @@
     <div class="w11-row" data-save="/api/v1/tasks/{{$t.ID}}/edit" data-json data-label="Zugewiesen">
       <i class="ti ti-users w11-row-icon"></i>
       <div class="w11-row-text"><b>Zugewiesen</b><span>Wer die Aufgabe macht. Mehrere mit Strg bzw. lange antippen.</span></div>
-      <div class="w11-row-ctl">
-        <select name="assigned_to_ids" class="form-input" multiple size="5" aria-label="Zugewiesen" data-rec-field="assign">
-          {{range $.Users}}<option value="{{.ID}}" {{if index $t.AssignedIDSet .ID}}selected{{end}}>{{.Name}}</option>{{end}}
+      <div data-team-scope class="w11-row-ctl">
+        <select data-team-select name="assigned_to_ids" class="form-input" multiple size="5" aria-label="Zugewiesen" data-rec-field="assign">
+          {{range $.Users}}<option value="{{.ID}}" {{if index $t.AssignedIDSet .ID}}selected{{end}}{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}
         </select>
+        {{template "team-all"}}
       </div>
     </div>
     <div class="w11-row" data-save="/records/task/{{$t.ID}}/group" data-label="Gruppe">

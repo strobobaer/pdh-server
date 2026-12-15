@@ -253,7 +253,7 @@ func TestWorkRecFieldsMarked(t *testing.T) {
 	// am Feld selbst (rec-focus fokussiert es)
 	out := workContentRender(t, "ticket_detail", cases["ticket_detail"][0].data)
 	for _, w := range []string{`<select name="status" class="form-input" aria-label="Status" data-rec-field="status">`,
-		`<select name="assigned_to" class="form-input" data-rec-field="assign">`} {
+		`<select data-team-select name="assigned_to" class="form-input" data-rec-field="assign">`} {
 		if !strings.Contains(out, w) {
 			t.Errorf("ticket_detail: %q fehlt", w)
 		}

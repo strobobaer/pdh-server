@@ -54,8 +54,13 @@ button.pw-slot:hover{outline:2px solid var(--accent);outline-offset:1px}
 .pw-rep{display:inline-flex;align-items:center;gap:4px;flex:none;min-height:28px;min-width:28px;justify-content:center;padding:0 6px;border:1px solid var(--border);border-radius:7px;background:var(--bg2);color:var(--muted);font:inherit;font-size:12px;font-weight:400;cursor:pointer}
 .pw-rep:hover{color:var(--red);border-color:var(--red)}
 .pw-ch .pw-rep{margin-left:auto}
-#pw-nok{margin:auto;width:min(420px,calc(100vw - 32px));padding:16px;border:1px solid var(--border);border-radius:12px;background:var(--bg2);color:var(--text)}
+#pw-nok,#pw-resp{margin:auto;width:min(420px,calc(100vw - 32px));padding:16px;border:1px solid var(--border);border-radius:12px;background:var(--bg2);color:var(--text)}
 #pw-nok textarea{width:100%;min-height:90px;margin:10px 0}
+#pw-resp select{width:100%;margin:10px 0}
+.pw-resp{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;border-top:1px dashed var(--border);padding-top:8px;margin-top:auto}
+.pw-resp span{flex:1;min-width:0;overflow-wrap:anywhere}
+.pw-resp small{color:var(--muted)}
+.pw-resp .pw-rep:hover{color:var(--accent);border-color:var(--accent)}
 .pw-form .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
 .pw-pick{max-height:320px;overflow:auto;border:1px solid var(--border);border-radius:8px;padding:6px;background:var(--bg3)}
 .pw-pick label{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:13px;cursor:pointer}
@@ -132,6 +137,11 @@ button.pw-slot:hover{outline:2px solid var(--accent);outline-offset:1px}
       
     </div>
     
+    <div class="pw-resp">
+      <i class="ti ti-user"></i>
+      <span>Zuständig: <b>–</b></span>
+      
+    </div>
   </div>
 
 </div>
@@ -153,6 +163,8 @@ button.pw-slot:hover{outline:2px solid var(--accent);outline-offset:1px}
     </div>
   </form>
 </dialog>
+
+
 
 <script>
 (function () {
@@ -253,8 +265,13 @@ button.pw-slot:hover{outline:2px solid var(--accent);outline-offset:1px}
 .pw-rep{display:inline-flex;align-items:center;gap:4px;flex:none;min-height:28px;min-width:28px;justify-content:center;padding:0 6px;border:1px solid var(--border);border-radius:7px;background:var(--bg2);color:var(--muted);font:inherit;font-size:12px;font-weight:400;cursor:pointer}
 .pw-rep:hover{color:var(--red);border-color:var(--red)}
 .pw-ch .pw-rep{margin-left:auto}
-#pw-nok{margin:auto;width:min(420px,calc(100vw - 32px));padding:16px;border:1px solid var(--border);border-radius:12px;background:var(--bg2);color:var(--text)}
+#pw-nok,#pw-resp{margin:auto;width:min(420px,calc(100vw - 32px));padding:16px;border:1px solid var(--border);border-radius:12px;background:var(--bg2);color:var(--text)}
 #pw-nok textarea{width:100%;min-height:90px;margin:10px 0}
+#pw-resp select{width:100%;margin:10px 0}
+.pw-resp{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;border-top:1px dashed var(--border);padding-top:8px;margin-top:auto}
+.pw-resp span{flex:1;min-width:0;overflow-wrap:anywhere}
+.pw-resp small{color:var(--muted)}
+.pw-resp .pw-rep:hover{color:var(--accent);border-color:var(--accent)}
 .pw-form .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
 .pw-pick{max-height:320px;overflow:auto;border:1px solid var(--border);border-radius:8px;padding:6px;background:var(--bg3)}
 .pw-pick label{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:13px;cursor:pointer}
@@ -331,6 +348,11 @@ button.pw-slot:hover{outline:2px solid var(--accent);outline-offset:1px}
       
     </div>
     
+    <div class="pw-resp">
+      <i class="ti ti-user"></i>
+      <span>Zuständig: <b>–</b></span>
+      
+    </div>
   </div>
 
 </div>
@@ -352,6 +374,8 @@ button.pw-slot:hover{outline:2px solid var(--accent);outline-offset:1px}
     </div>
   </form>
 </dialog>
+
+
 
 <script>
 (function () {
@@ -452,8 +476,13 @@ button.pw-slot:hover{outline:2px solid var(--accent);outline-offset:1px}
 .pw-rep{display:inline-flex;align-items:center;gap:4px;flex:none;min-height:28px;min-width:28px;justify-content:center;padding:0 6px;border:1px solid var(--border);border-radius:7px;background:var(--bg2);color:var(--muted);font:inherit;font-size:12px;font-weight:400;cursor:pointer}
 .pw-rep:hover{color:var(--red);border-color:var(--red)}
 .pw-ch .pw-rep{margin-left:auto}
-#pw-nok{margin:auto;width:min(420px,calc(100vw - 32px));padding:16px;border:1px solid var(--border);border-radius:12px;background:var(--bg2);color:var(--text)}
+#pw-nok,#pw-resp{margin:auto;width:min(420px,calc(100vw - 32px));padding:16px;border:1px solid var(--border);border-radius:12px;background:var(--bg2);color:var(--text)}
 #pw-nok textarea{width:100%;min-height:90px;margin:10px 0}
+#pw-resp select{width:100%;margin:10px 0}
+.pw-resp{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;border-top:1px dashed var(--border);padding-top:8px;margin-top:auto}
+.pw-resp span{flex:1;min-width:0;overflow-wrap:anywhere}
+.pw-resp small{color:var(--muted)}
+.pw-resp .pw-rep:hover{color:var(--accent);border-color:var(--accent)}
 .pw-form .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
 .pw-pick{max-height:320px;overflow:auto;border:1px solid var(--border);border-radius:8px;padding:6px;background:var(--bg3)}
 .pw-pick label{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:13px;cursor:pointer}
@@ -531,6 +560,8 @@ button.pw-slot:hover{outline:2px solid var(--accent);outline-offset:1px}
     </div>
   </form>
 </dialog>
+
+
 
 <script>
 (function () {
@@ -631,8 +662,13 @@ button.pw-slot:hover{outline:2px solid var(--accent);outline-offset:1px}
 .pw-rep{display:inline-flex;align-items:center;gap:4px;flex:none;min-height:28px;min-width:28px;justify-content:center;padding:0 6px;border:1px solid var(--border);border-radius:7px;background:var(--bg2);color:var(--muted);font:inherit;font-size:12px;font-weight:400;cursor:pointer}
 .pw-rep:hover{color:var(--red);border-color:var(--red)}
 .pw-ch .pw-rep{margin-left:auto}
-#pw-nok{margin:auto;width:min(420px,calc(100vw - 32px));padding:16px;border:1px solid var(--border);border-radius:12px;background:var(--bg2);color:var(--text)}
+#pw-nok,#pw-resp{margin:auto;width:min(420px,calc(100vw - 32px));padding:16px;border:1px solid var(--border);border-radius:12px;background:var(--bg2);color:var(--text)}
 #pw-nok textarea{width:100%;min-height:90px;margin:10px 0}
+#pw-resp select{width:100%;margin:10px 0}
+.pw-resp{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;border-top:1px dashed var(--border);padding-top:8px;margin-top:auto}
+.pw-resp span{flex:1;min-width:0;overflow-wrap:anywhere}
+.pw-resp small{color:var(--muted)}
+.pw-resp .pw-rep:hover{color:var(--accent);border-color:var(--accent)}
 .pw-form .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
 .pw-pick{max-height:320px;overflow:auto;border:1px solid var(--border);border-radius:8px;padding:6px;background:var(--bg3)}
 .pw-pick label{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:13px;cursor:pointer}
@@ -677,6 +713,8 @@ button.pw-slot:hover{outline:2px solid var(--accent);outline-offset:1px}
     </div>
   </form>
 </dialog>
+
+
 
 <script>
 (function () {

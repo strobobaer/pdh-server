@@ -70,6 +70,7 @@
  "Aktuelle Störungen": "Güncel arızalar",
  "Alle": "Tümü",
  "Alle Abteilungen anzeigen": "Tüm departmanları göster",
+ "Niemand aus den eingestellten Abteilungen – alle werden gezeigt.": "Ayarlanan departmanlardan kimse yok – herkes gösteriliyor.",
  "Alle Chats": "Tüm sohbetler",
  "Alles richtig?": "Her şey doğru mu?",
  "An Broker verteilt: %s": "Brokerlara dağıtıldı: %s",
@@ -3817,5 +3818,10 @@
  "Teams": "Ekipler",
  "Weitere Personen": "Diğer kişiler",
  "nur die neuesten %d Buchungen · %d Personen": "yalnızca en yeni %d kayıt · %d kişi",
- "prüfen": "kontrol et"
+ "prüfen": "kontrol et",
+ "Zuständig wählen": "Sorumlu kişiyi seç",
+ "geerbt von": "devralındığı yer",
+ "Wählen": "Seç",
+ "– vom übergeordneten Element erben –": "– üst öğeden devral –",
+ "Diese Person gibt es nicht (mehr)": "Bu kişi (artık) yok"
 }

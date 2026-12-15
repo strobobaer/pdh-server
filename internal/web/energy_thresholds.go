@@ -48,6 +48,7 @@ type ThresholdsData struct {
 	CountText                string // nur bei Speichern/Löschen: frische Beschriftung des Zählerknopfs (hx-swap-oob)
 	CountAlarms              int
 	Users, Groups            []ThresholdChoice
+	Others                   map[string]bool // Benutzer außerhalb der Instandhaltung (team.go)
 	Tags                     []string
 	Priorities               []ThresholdChoice
 }
@@ -189,6 +190,7 @@ func (h *Handler) renderThresholds(w http.ResponseWriter, r *http.Request, st *e
 		d.MeterName = m.Key
 	}
 	d.Users, d.Groups = h.thresholdPeople(ctx)
+	d.Others = h.teamOthers(ctx, d.Users)
 	names := map[string]string{}
 	inactive := func(kind, id string) string { // Name auch bei inaktiven Benutzern/Gruppen
 		var n string

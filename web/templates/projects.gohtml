@@ -13,22 +13,23 @@
   <div class="card-title">Projekt erstellen</div>
   {{/* Enter im Suchfeld der Anlagen-Auswahl filtert nur, es legt kein Projekt an */}}
   <form{{with .PrjFrame}} data-back="{{.BackURL}}"{{end}} onsubmit="submitProjectForm(this); return false" onkeydown="if(event.key==='Enter'&&event.target.matches('[data-infra-filter]'))event.preventDefault()">
-    <div class="grid2">
+    <div data-team-scope class="grid2">
       <div class="form-group" style="grid-column:1/-1"><label class="form-label">Name</label><input name="name" class="form-input" required></div>
       <div class="form-group"><label class="form-label">Start</label><input name="start_date" type="date" class="form-input"></div>
       <div class="form-group"><label class="form-label">Ende</label><input name="end_date" type="date" class="form-input"></div>
       <div class="form-group"><label class="form-label">Verantwortlich</label>
-        <select name="responsible_to" class="form-input">
+        <select data-team-select name="responsible_to" class="form-input">
           <option value="">Nicht gesetzt</option>
-          {{range .Users}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+          {{range .Users}}<option value="{{.ID}}"{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}
         </select>
       </div>
       <div class="form-group"><label class="form-label">Zugewiesen</label>
-        <select name="assigned_to" class="form-input">
+        <select data-team-select name="assigned_to" class="form-input">
           <option value="">Nicht zugewiesen</option>
-          {{range .Users}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+          {{range .Users}}<option value="{{.ID}}"{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}
         </select>
       </div>
+      {{template "team-all"}}
     </div>
     {{/* Anlage oder Anlagenteil des Projekts – bestimmt auch die Abteilung, die es sieht */}}
     <div class="form-group">

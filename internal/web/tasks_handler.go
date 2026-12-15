@@ -137,7 +137,7 @@ func (h *Handler) TaskDetail(w http.ResponseWriter, r *http.Request) {
 	data := TaskDetailData{
 		BaseData: h.baseData(r, "tasks", t.Title, "Aufgabe"),
 		Task:     taskView(t),
-		Users:    h.userOptions(ctx),
+		Users:    h.assigneeOptions(ctx),
 	}
 	data.ProjectOptions = h.projectOptions(r, data.Task.ProjectID)
 

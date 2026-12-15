@@ -855,6 +855,11 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 [data-station][hidden]{display:none}
 .sel-add-err{margin:var(--sp-2) 0 0;font-size:var(--fs-sm);color:var(--err)}
 .sel-add-name{margin-top:var(--sp-2)}
+/* „Alle Abteilungen anzeigen“ an Zuweisungsfeldern (team_all.gohtml, pdh-team.js) */
+.team-all{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);grid-column:1/-1;flex-basis:100%;min-height:32px;font-size:var(--fs-sm);color:var(--muted);cursor:pointer}
+.team-all[hidden],.team-all [hidden]{display:none}
+.team-all input{width:18px;height:18px;margin:0;flex:0 0 auto;accent-color:var(--accent)}
+.team-all small{flex-basis:100%;font-size:var(--fs-xs)}
 .tree-note{display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap;margin-bottom:var(--sp-3);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-s);background:var(--ok-soft);font-size:var(--fs-sm)}
 /* Rechtsquellen (legal.gohtml): Formular breit, am Handy je Eintrag untereinander */
 .lg-form .lg-wide{flex:1 1 100%}

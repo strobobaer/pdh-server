@@ -70,6 +70,7 @@
  "Aktuelle Störungen": "Defecțiuni curente",
  "Alle": "Toate",
  "Alle Abteilungen anzeigen": "Afișează toate departamentele",
+ "Niemand aus den eingestellten Abteilungen – alle werden gezeigt.": "Nimeni din departamentele setate – sunt afișate toate persoanele.",
  "Alle Chats": "Toate conversațiile",
  "Alles richtig?": "Totul corect?",
  "An Broker verteilt: %s": "Distribuit brokerilor: %s",
@@ -3817,5 +3818,10 @@
  "Teams": "Echipe",
  "Weitere Personen": "Alte persoane",
  "nur die neuesten %d Buchungen · %d Personen": "numai ultimele %d înregistrări · %d persoane",
- "prüfen": "de verificat"
+ "prüfen": "de verificat",
+ "Zuständig wählen": "Alege responsabilul",
+ "geerbt von": "moștenit de la",
+ "Wählen": "Alege",
+ "– vom übergeordneten Element erben –": "– moștenește de la elementul superior –",
+ "Diese Person gibt es nicht (mehr)": "Această persoană nu (mai) există"
 }

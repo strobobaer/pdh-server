@@ -89,11 +89,12 @@
     <div class="w11-row" data-save="/records/fault/{{$f.ID}}/people" data-label="Zuständigkeit">
       <i class="ti ti-users w11-row-icon"></i>
       <div class="w11-row-text"><b>Personen und Gruppe</b><span>Verantwortlich behält den Überblick, Zugewiesen macht die Arbeit.</span></div>
-      <div class="w11-row-ctl">
+      <div data-team-scope class="w11-row-ctl">
         <div class="form-group"><label class="form-label">Verantwortlich</label>
-          <select name="responsible_to" class="form-input"><option value="">Nicht gesetzt</option>{{range .Users}}<option value="{{.ID}}" {{if eq .ID $f.ResponsibleID}}selected{{end}}>{{.Name}}</option>{{end}}</select></div>
+          <select data-team-select name="responsible_to" class="form-input"><option value="">Nicht gesetzt</option>{{range .Users}}<option value="{{.ID}}" {{if eq .ID $f.ResponsibleID}}selected{{end}}{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}</select></div>
         <div class="form-group"><label class="form-label">Zugewiesen</label>
-          <select name="assigned_to" class="form-input" data-rec-field="assign"><option value="">Nicht zugewiesen</option>{{range .Users}}<option value="{{.ID}}" {{if eq .ID $f.AssignedID}}selected{{end}}>{{.Name}}</option>{{end}}</select></div>
+          <select data-team-select name="assigned_to" class="form-input" data-rec-field="assign"><option value="">Nicht zugewiesen</option>{{range .Users}}<option value="{{.ID}}" {{if eq .ID $f.AssignedID}}selected{{end}}{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}</select></div>
+          {{template "team-all"}}
         <div class="form-group"><label class="form-label">Zugewiesene Gruppe</label>
           <select name="assigned_group_id" class="form-input" hx-get="/records/fault/{{$f.ID}}/group-options" hx-trigger="load" hx-target="this" hx-swap="innerHTML"><option value="__keep__">Lädt…</option></select></div>
       </div>

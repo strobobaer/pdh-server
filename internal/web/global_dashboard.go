@@ -518,6 +518,7 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Mitarbeiter konnten nicht gelesen werden", http.StatusInternalServerError)
 		return
 	}
+	data.Workers = h.markTeam(ctx, data.Workers) // "Alle Abteilungen anzeigen" am Zuweisen-Feld
 
 	if h.boardPickAllowed(r) {
 		data.Actors = h.boardActors(ctx)

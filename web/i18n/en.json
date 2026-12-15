@@ -70,6 +70,7 @@
  "Aktuelle Störungen": "Current faults",
  "Alle": "All",
  "Alle Abteilungen anzeigen": "Show all departments",
+ "Niemand aus den eingestellten Abteilungen – alle werden gezeigt.": "Nobody from the configured departments – everyone is shown.",
  "Alle Chats": "All chats",
  "Alles richtig?": "Everything correct?",
  "An Broker verteilt: %s": "Passed to brokers: %s",
@@ -3817,5 +3818,10 @@
  "Teams": "Teams",
  "Weitere Personen": "Other people",
  "nur die neuesten %d Buchungen · %d Personen": "only the latest %d entries · %d people",
- "prüfen": "check"
+ "prüfen": "check",
+ "Zuständig wählen": "Choose person in charge",
+ "geerbt von": "inherited from",
+ "Wählen": "Choose",
+ "– vom übergeordneten Element erben –": "– inherit from parent element –",
+ "Diese Person gibt es nicht (mehr)": "This person does not exist (any more)"
 }

@@ -312,8 +312,8 @@
   </div>{{end}}
 
   {{if $.Sec "abschluss"}}<div class="card">
-    <div class="card-title">Abschluss-Assistent: Wer war dabei?</div>
-    <p style="font-size:12px;color:var(--muted);margin:0 0 12px">Beim Abschließen von Tickets, Störungen, Aufgaben und Wartungen fragt das PDH, wer mitgearbeitet hat. Vorgeschlagen werden Mitarbeitende dieser Abteilungen (Teilwort genügt, z. B. „Elektro“ passt auf „Elektrowerkstatt“); alle anderen lassen sich im Assistenten zuschalten.</p>
+    <div class="card-title">Instandhaltung: Zuweisungen und „Wer war dabei?“</div>
+    <p style="font-size:12px;color:var(--muted);margin:0 0 12px">Gilt für jedes Feld, mit dem Arbeit zugewiesen wird (Zuständig, Zugewiesen, Verantwortlich), und für „Wer war dabei?“ beim Abschließen. Gezeigt werden nur Mitarbeitende dieser Abteilungen samt Unterabteilungen (Teilwort genügt, z. B. „Elektro“ passt auf „Elektrowerkstatt“); alle anderen erst mit „Alle Abteilungen anzeigen“.</p>
     <form method="POST" action="/core/settings/completion"{{if $.NewFrame}} data-settings-form="Abschluss-Assistent"{{end}}>
       <div class="form-group"><label class="form-label" for="completion_departments">Abteilungen (durch Komma getrennt)</label>
         <input id="completion_departments" name="departments" class="form-input" value="{{.CompletionDepartments}}" placeholder="Instandhaltung, Elektro, Mechanik">

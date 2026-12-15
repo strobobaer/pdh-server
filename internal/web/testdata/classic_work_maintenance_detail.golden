@@ -184,11 +184,12 @@
       <div class="li"><div class="li-text"><div class="li-sub">Fällig am</div><div class="li-title ">04.10.2026</div></div></div>
       
       <div class="li"><div class="li-text"><div class="li-sub">Angelegt</div><div class="li-title md-muted" style="font-size:12px"></div></div></div>
-      <form hx-post="/records/maintenance_task/m1/people" hx-target="#md-people-result" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
+      <form data-team-scope hx-post="/records/maintenance_task/m1/people" hx-target="#md-people-result" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
         <div class="form-group"><label class="form-label">Zugewiesen</label>
-          <select name="assigned_to" class="form-input" data-rec-field="assign"><option value="">Nicht zugewiesen</option><option value="u1" selected>Tim Technik</option></select></div>
+          <select data-team-select name="assigned_to" class="form-input" data-rec-field="assign"><option value="">Nicht zugewiesen</option><option value="u1" selected>Tim Technik</option></select></div>
         <div class="form-group"><label class="form-label">Verantwortlich</label>
-          <select name="responsible_to" class="form-input"><option value="">Nicht gesetzt</option><option value="u1" >Tim Technik</option></select></div>
+          <select data-team-select name="responsible_to" class="form-input"><option value="">Nicht gesetzt</option><option value="u1" >Tim Technik</option></select></div>
+          <label class="team-all" data-team-box data-archive-keep hidden><input type="checkbox" data-team-all data-saver-ignore data-edit-free><span>Alle Abteilungen anzeigen</span><small data-team-none hidden>Niemand aus den eingestellten Abteilungen – alle werden gezeigt.</small></label>
         <div class="form-group"><label class="form-label">Zugewiesene Gruppe</label>
           <select name="assigned_group_id" class="form-input" hx-get="/records/maintenance_task/m1/group-options" hx-trigger="load" hx-target="this" hx-swap="innerHTML"><option value="__keep__">Lädt…</option></select></div>
         <div id="md-people-result" style="font-size:12px;margin-bottom:8px"></div>

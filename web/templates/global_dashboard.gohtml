@@ -297,6 +297,9 @@ html.timeline-off #entries-table-wrap,html.timeline-off #entries-table-wrap.expa
 #action-form label,#create-form label{display:grid;gap:6px;font-size:13px;font-weight:650}
 #action-form input,#action-form textarea,#action-form select,#create-form input,#create-form textarea,#create-form select{width:100%;min-height:48px;padding:10px 11px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text)}
 #action-form textarea,#create-form textarea{min-height:96px;resize:vertical}
+#action-form label.team-all{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-weight:400;min-height:44px}
+#action-form label.team-all[hidden],.team-all [hidden]{display:none}
+#action-form .team-all input{width:22px;min-height:22px;padding:0}
 .required-hint{color:var(--muted);font-weight:400;font-size:12px}
 .form-actions{display:flex;justify-content:flex-end;gap:8px}
 .form-actions .action-button{min-width:110px}
@@ -532,9 +535,12 @@ html.timeline-off #entries-table-wrap,html.timeline-off #entries-table-wrap.expa
     </div>
     <form id="action-form" class="hidden">
       <p id="dialog-item" class="item-sub" style="margin:0"></p>
-      <label id="worker-field" class="hidden">Zuständiger Mitarbeiter <span class="required-hint">Pflichtfeld · aktuell jeder Mitarbeiter wählbar</span>
-        <select id="assigned-to" name="assigned_to" required><option value="">Mitarbeiter auswählen …</option></select>
-      </label>
+      <div id="worker-field" class="hidden" data-team-scope>
+        <label>Zuständiger Mitarbeiter <span class="required-hint">Pflichtfeld</span>
+          <select data-team-select id="assigned-to" name="assigned_to" required><option value="">Mitarbeiter auswählen …</option></select>
+        </label>
+        {{template "team-all"}}
+      </div>
       <p id="done-hint" class="item-sub hidden" style="margin:0">Auswählen, wer fertig meldet – danach führt der Abschluss-Assistent Schritt für Schritt durch die Fertigmeldung: Material, Zeit, wer dabei war, Kommentar.</p>
       <label id="parts-field" class="hidden" style="display:flex;align-items:center;gap:10px">
         <input id="no-parts" type="checkbox" name="no_parts_needed" style="width:22px;min-height:22px">
@@ -703,8 +709,13 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     if(!select) return;
     const previous = select.value;
     select.replaceChildren(new Option(placeholder, ''));
-    (options || []).forEach(function(opt){ select.add(new Option(opt.name, opt.id)); });
+    (options || []).forEach(function(opt){
+      const o = new Option(opt.name, opt.id);
+      if(opt.other) o.setAttribute('data-other', ''); // nur mit „Alle Abteilungen anzeigen“
+      select.add(o);
+    });
     select.value = previous;
+    if(window.pdhTeam) window.pdhTeam.apply(select);
   }
   function setOptions(options){
     fillSelect(workerSelect, options, 'Mitarbeiter auswählen …');
@@ -726,7 +737,9 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
   }
   // Annehmen: wer annimmt, ist vorgeschlagen zuständig
   actorSelect.addEventListener('change', function(){
-    if(current && current.action === 'accept' && !workerSelect.value && actorSelect.value) workerSelect.value = actorSelect.value;
+    if(current && current.action === 'accept' && !workerSelect.value && actorSelect.value){
+      if(window.pdhTeam) window.pdhTeam.set(workerSelect, actorSelect.value); else workerSelect.value = actorSelect.value;
+    }
   });
   function actorPayload(){ return selfActor ? {} : (pickActor ? {user_id: actorSelect.value} : {rfid_uid: rfidInput.value.trim()}); }
 
@@ -1661,6 +1674,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
 </script>
 {{template "create-wizard" (dict "Board" true)}}
 <script src="{{uiURL "pdh-material.js"}}"></script>
+<script src="{{uiURL "pdh-team.js"}}"></script>
 <script src="{{uiURL "pdh-viewport.js"}}"></script>
 {{if .Feed}}<script src="{{uiURL "pdh-feed.js"}}"></script>{{end}}
 {{template "completion-wizard"}}
