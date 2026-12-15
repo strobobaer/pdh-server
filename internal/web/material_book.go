@@ -328,6 +328,14 @@ func (h *Handler) canBookMaterial(r *http.Request) (book, correct bool) {
 // bookTerminalFor: Terminal-Sicht, wenn ein Systembenutzer bucht; ok=false = am Terminal nicht
 // freigeschaltet (Schalter aus) – dann gibt es die Seite dort nicht.
 func (h *Handler) bookTerminalFor(r *http.Request) (*bookTerminal, *users.User, bool) {
+	// Testansicht: wie am Terminal mit Karte – Schalter des Terminals, Person ist die angemeldete (mit ihren Rechten).
+	if v := h.testView(r); v != nil {
+		set, _, err := h.terminalFunctions(r.Context(), v.TermID)
+		if err != nil || !set["material"].Enabled {
+			return nil, nil, false
+		}
+		return &bookTerminal{Name: v.TermName, Person: strings.TrimSpace(v.Person.FirstName + " " + v.Person.LastName)}, v.Person, true
+	}
 	u := getUser(r)
 	if u == nil || !u.IsSystemUser {
 		return nil, nil, true

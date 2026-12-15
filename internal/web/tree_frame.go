@@ -24,6 +24,9 @@ type treeLeaf struct {
 	QtyLow                  bool
 	StatusLabel, StatusTone string
 	Overdue, Active         bool
+	// Done: abgeschlossen (grün, Klasse is-done); NoCount: steht im Baum, zählt aber
+	// an keinem Knoten mit (gerade gelöste Vorgänge in der offenen Ansicht).
+	Done, NoCount bool
 }
 
 // treeNode: ein Knoten des Baums. Level 1 = oberste Ebene (aria-level),
@@ -163,12 +166,18 @@ func assembleTree(in treeAssembleInput) (nodes []treeNode, none *treeNode, total
 	leafSum := 0
 	for _, ls := range in.Leaves {
 		for _, l := range ls {
+			if l.NoCount {
+				continue
+			}
 			all[l.ID] = struct{}{}
 			leafSum++
 		}
 	}
 	noneIDs := make(map[string]struct{}, len(in.None))
 	for _, l := range in.None {
+		if l.NoCount {
+			continue
+		}
 		all[l.ID] = struct{}{}
 		noneIDs[l.ID] = struct{}{}
 		leafSum++
@@ -184,7 +193,12 @@ func assembleTree(in treeAssembleInput) (nodes []treeNode, none *treeNode, total
 			if pos[id] != i {
 				continue
 			}
-			s := len(in.Leaves[id])
+			s := 0
+			for _, l := range in.Leaves[id] {
+				if !l.NoCount {
+					s++
+				}
+			}
 			for _, c := range kids[id] {
 				s += sum[c]
 			}
@@ -217,7 +231,9 @@ func assembleTree(in treeAssembleInput) (nodes []treeNode, none *treeNode, total
 				set = make(map[string]struct{}, len(in.Leaves[id]))
 			}
 			for _, l := range in.Leaves[id] {
-				set[l.ID] = struct{}{}
+				if !l.NoCount {
+					set[l.ID] = struct{}{}
+				}
 			}
 			sum[id] = len(set)
 			sets[id] = set

@@ -291,7 +291,7 @@ func (h *Handler) buildCalendar(r *http.Request, board *leitstand) CalendarData 
 			Weekend: t.Weekday() == time.Saturday || t.Weekday() == time.Sunday, Today: ds == d.Today})
 	}
 	if !guest { // Gäste bekommen keine Namenslisten (Abteilungen, Gruppen, Personen)
-		d.Depts, d.Groups, d.Users = h.plannerDeptOptions(ctx), h.plannerGroupOptions(ctx), h.userOptions(ctx)
+		d.Depts, d.Groups, d.Users = h.plannerDeptOptions(ctx), h.plannerGroupOptions(ctx), h.assigneeOptions(ctx)
 	}
 
 	// Personen (Filter Abteilung/Gruppe/Person)

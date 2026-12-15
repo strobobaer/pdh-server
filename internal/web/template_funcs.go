@@ -15,6 +15,8 @@ const TerminalDownloadURL = "https://github.com/strobobaer/hmi-kiosk-pi/releases
 func TemplateFuncs() template.FuncMap {
 	m := template.FuncMap{
 		"appVersion": pdh.Version,
+		// Farbton für Erledigtes im Seitenkopf (done_tint.go)
+		"doneTint": doneTintStyle,
 		// Adresse der Symbol-Stildatei mit Version und Kennung (iconcss.go)
 		"iconCSSHref": iconCSSHref,
 		// Hauptdatei, Nachlade-Skript und Rest-Datei fuer den Seitenkopf (iconcss.go)

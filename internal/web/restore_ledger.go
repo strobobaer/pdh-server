@@ -95,12 +95,16 @@ func ledgerBeforeLoad(ctx context.Context, tx pgx.Tx, have map[string]bool, tabl
 	return extra, nil
 }
 
-// ledgerAfterLoad stellt den behaltenen Verlauf wieder her.
+// ledgerAfterLoad stellt den behaltenen Verlauf wieder her; der Stand dieses Servers gewinnt vor
+// Zeilen der Sicherung mit derselben Kennung.
 func ledgerAfterLoad(ctx context.Context, tx pgx.Tx, tables []string) error {
 	if !slices.Contains(tables, sealEventsTable) {
 		return nil
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO `+sealEventsTable+` SELECT * FROM pdh_keep_seal_events ON CONFLICT (id) DO NOTHING`)
+	if _, err := tx.Exec(ctx, `DELETE FROM `+sealEventsTable+` WHERE id IN (SELECT id FROM pdh_keep_seal_events)`); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO `+sealEventsTable+` SELECT * FROM pdh_keep_seal_events`)
 	return err
 }
 

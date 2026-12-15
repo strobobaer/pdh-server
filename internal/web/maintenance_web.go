@@ -518,7 +518,7 @@ func (h *Handler) MaintenancePlanPage(w http.ResponseWriter, r *http.Request) {
 	data := MaintenancePlanPageData{
 		BaseData:    h.baseData(r, "maintenance", "Wartungsplan", "Plan"),
 		IsNew:       id == "",
-		Users:       h.userOptions(ctx),
+		Users:       h.assigneeOptions(ctx),
 		Today:       time.Now().Format("2006-01-02"),
 		TypeLabels:  maintTypeShort,
 		DefaultLead: h.maint.Repo().DefaultLead(ctx),
@@ -745,7 +745,7 @@ func (h *Handler) MaintenanceTaskDetail(w http.ResponseWriter, r *http.Request) 
 	data := MaintenanceTaskDetailData{
 		BaseData: h.baseData(r, "maintenance", t.Title, "Auftrag"),
 		Task:     v,
-		Users:    h.userOptions(ctx),
+		Users:    h.assigneeOptions(ctx),
 	}
 	steps, _ := h.maint.Steps(ctx, id)
 	maintNeutralSteps(steps, h.constructionSight(r), tr(h.requestLang(r), constructionNeutralName))

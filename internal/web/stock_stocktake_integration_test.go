@@ -171,7 +171,7 @@ func TestStocktakeWebFlow(t *testing.T) {
 	if out = x.page(anna, path, 200); !strings.Contains(out, `data-ist="3,5"`) || !strings.Contains(out, `data-ist="2,5"`) {
 		t.Error("Bens Speichern hat Annas Wert verändert")
 	}
-	if rows := x.page(anna, path+"?zeilen=1", 200); !strings.Contains(rows, `"html":`) || !strings.Contains(rows, r2) {
+	if rows := x.page(anna, path+"?zeilen=1", 200); !strings.Contains(rows, `"html":`) || !strings.Contains(rows, `"value":`) || !strings.Contains(rows, r2) {
 		t.Errorf("Zeilen allein: %s", rows)
 	}
 

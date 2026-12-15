@@ -135,7 +135,7 @@ func TestBMFix1ReturnNodeByCostCenter(t *testing.T) {
 	e := k.e
 	kst2 := e.id(`INSERT INTO cost_centers (number, name, created_by) VALUES ('BM2'||$1::text, 'BM Test 2', $2::uuid) RETURNING id::text`, e.sfx, k.boss)
 	t.Cleanup(func() {
-		e.exec(`DELETE FROM bm_issues WHERE cost_center_id = $1::uuid`, kst2)
+		execFrozen(t, e.pool, `DELETE FROM bm_issues WHERE cost_center_id = $1::uuid`, kst2)
 		e.exec(`DELETE FROM cost_centers WHERE id = $1::uuid`, kst2)
 	})
 	e.exec(`DELETE FROM spare_part_stock WHERE part_id = $1::uuid`, k.partRet)

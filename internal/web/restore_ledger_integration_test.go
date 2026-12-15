@@ -172,7 +172,7 @@ func TestRestoreFrozenLedger(t *testing.T) {
 	e.want("INV-"+e.str(`SELECT pdh_fiscal_year(now())`)+"-0001 cancelled", `SELECT number || ' ' || status::text FROM inventory_sessions`)
 	r := e.checkFrozen()
 	today := e.str(`SELECT pdh_local_day(now())::text`)
-	if len(r.Restores) != 1 || r.Restores[0].BackupDay != today || r.Restores[0].RestoreDay != today || r.Until != today {
+	if len(r.Restores) != 1 || r.Restores[0].BackupDay != today || r.Restores[0].RestoreDay != today || r.Restores[0].SealedUntil != today || r.Until != today {
 		t.Fatalf("Ereignis: %+v", r)
 	}
 
@@ -181,6 +181,17 @@ func TestRestoreFrozenLedger(t *testing.T) {
 	if r := e.checkFrozen(); len(r.Restores) != 2 {
 		t.Fatalf("Ereignisse nach der zweiten Wiederherstellung: %+v", r.Restores)
 	}
+}
+
+// Der Verlauf dieses Servers gewinnt: eine Zeile der Sicherung mit derselben Kennung überschreibt ihn nicht.
+func TestRestoreKeepsLocalSealEvents(t *testing.T) {
+	e := newRestoreEnv(t, 0)
+	id := e.str(`INSERT INTO ledger_seal_events (kind, message) VALUES ('restore', 'aus der Sicherung') RETURNING id::text`)
+	file := e.backup()
+	execFrozen(t, e.pool, `UPDATE ledger_seal_events SET message = 'Stand dieses Servers' WHERE id = $1::uuid`, id)
+
+	e.restore(file)
+	e.want("Stand dieses Servers", `SELECT message FROM ledger_seal_events WHERE id = $1::uuid`, id)
 }
 
 // Sicherung von vor Migration 282 (ohne Nummern, Zähleinträge, Siegel) zurückspielen.

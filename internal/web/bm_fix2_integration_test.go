@@ -245,7 +245,7 @@ func TestBMFix2CostCenterFromInfra(t *testing.T) {
 	e := k.e
 	cc := e.id(`INSERT INTO cost_centers (number, name, created_by) VALUES ('BF2'||$1::text, 'BM F2', $2::uuid) RETURNING id::text`, e.sfx, k.boss)
 	t.Cleanup(func() {
-		e.exec(`DELETE FROM bm_issues WHERE cost_center_id = $1::uuid`, cc)
+		execFrozen(t, e.pool, `DELETE FROM bm_issues WHERE cost_center_id = $1::uuid`, cc)
 		e.exec(`DELETE FROM cost_centers WHERE id = $1::uuid`, cc)
 	})
 	anl := e.infra("BMF2 Anlage ", k.deptA, "")
@@ -394,7 +394,7 @@ func TestBMFix2ReturnLegacyReturnBeforeIssue(t *testing.T) {
 	f.Set("n_"+k.partRet, bin)
 	book(issue, "/bm/issue", f)
 	// die erste Ausgabe liegt zeitlich hinter Rückgabe und zweiter Ausgabe: die Zeilen dieses Ortes beginnen mit einer Rückgabe
-	e.exec(`UPDATE bm_issues SET created_at = created_at + interval '1 day' WHERE id = (SELECT id FROM bm_issues WHERE person_id = $1::uuid AND part_id = $2::uuid ORDER BY created_at, id LIMIT 1)`, k.person, k.partRet)
+	execFrozen(t, e.pool, `UPDATE bm_issues SET created_at = created_at + interval '1 day' WHERE id = (SELECT id FROM bm_issues WHERE person_id = $1::uuid AND part_id = $2::uuid ORDER BY created_at, id LIMIT 1)`, k.person, k.partRet)
 	rf.Set("r_"+k.partRet+"|"+k.kst+"|", "3")
 	book(ret, "/bm/return", rf)
 	if k.stock(k.partRet, bin) != 5 || k.open(k.person, k.partRet) != 0 || k.stock(k.partRet, k.pointA) != 0 {

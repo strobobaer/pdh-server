@@ -993,6 +993,9 @@ func (t *recordTarget) Note(ctx context.Context, id, action, field, oldV, newV, 
 // werden direkt eingetragen (nicht über den Dienst): der spiegelt sie in
 // verknüpfte Vorgänge und setzt die Zeit auf jetzt.
 
+// originSync: Herkunft übernommener Einträge (Spalte origin, Migration 272).
+const originSync = "sync"
+
 // Verlaufstexte der übernommenen Kommentare.
 const (
 	noteCommentImported = "Kommentar aus dem Fremdsystem übernommen"
@@ -1099,9 +1102,9 @@ func (t *recordTarget) addImportedTx(ctx context.Context, tx pgx.Tx, id string, 
 			return "", err
 		}
 		var aid string
-		if err := tx.QueryRow(ctx, `INSERT INTO `+actions+` (`+fk+`, description, created_by, created_at)
-			VALUES ($1::uuid, $2, $3::uuid, COALESCE($4::timestamptz, now())) RETURNING id::text`,
-			id, desc, by, atOrNil(at)).Scan(&aid); err != nil {
+		if err := tx.QueryRow(ctx, `INSERT INTO `+actions+` (`+fk+`, description, created_by, created_at, origin)
+			VALUES ($1::uuid, $2, $3::uuid, COALESCE($4::timestamptz, now()), $5) RETURNING id::text`,
+			id, desc, by, atOrNil(at), originSync).Scan(&aid); err != nil {
 			return "", err
 		}
 		if err := t.note(ctx, tx, id, actionSync, "action", "", desc, pick(noteActionImported), user); err != nil {
@@ -1111,10 +1114,16 @@ func (t *recordTarget) addImportedTx(ctx context.Context, tx pgx.Tx, id string, 
 	case CommentToCause:
 		return "", t.rebuildCauseTx(ctx, tx, id, user, pick(noteCauseImported))
 	}
+	// Wie ein interner Kommentar: erkannter Benutzer als Verfasser, sonst
+	// Systembenutzer mit Namen im Text.
+	by, body, err := t.actionAuthor(ctx, c, user)
+	if err != nil {
+		return "", err
+	}
 	var cid string
-	if err := tx.QueryRow(ctx, `INSERT INTO `+comments+` (`+fk+`, user_id, text, created_at)
-		VALUES ($1::uuid, $2::uuid, $3, COALESCE($4::timestamptz, now())) RETURNING id::text`,
-		id, user, commentBody(c), atOrNil(at)).Scan(&cid); err != nil {
+	if err := tx.QueryRow(ctx, `INSERT INTO `+comments+` (`+fk+`, user_id, text, created_at, origin)
+		VALUES ($1::uuid, $2::uuid, $3, COALESCE($4::timestamptz, now()), $5) RETURNING id::text`,
+		id, by, body, atOrNil(at), originSync).Scan(&cid); err != nil {
 		return "", err
 	}
 	// Der Kommentar steht im Verlauf des Datensatzes – sichtbar, woher er kommt.
@@ -1186,13 +1195,15 @@ func (t *recordTarget) UpdateImported(ctx context.Context, id, entryID string, c
 	case CommentToCause:
 		err = t.rebuildCauseTx(ctx, tx, id, systemUser, noteCommentChanged)
 	case CommentToAction:
-		_, desc, aerr := t.actionAuthor(ctx, c, systemUser)
-		if aerr != nil {
-			return fmt.Errorf("abgleich: Kommentar ändern: %w", aerr)
+		var stored string
+		if stored, err = entryText(ctx, tx, actions, "created_by", fk, id, entryID, c, systemUser); err == nil {
+			err = t.updateEntryTx(ctx, tx, id, entryID, actions, fk, "description", "action", stored, text, systemUser)
 		}
-		err = t.updateEntryTx(ctx, tx, id, entryID, actions, fk, "description", "action", desc, text, systemUser)
 	default:
-		err = t.updateEntryTx(ctx, tx, id, entryID, comments, fk, "text", "comment", commentBody(c), text, systemUser)
+		var stored string
+		if stored, err = entryText(ctx, tx, comments, "user_id", fk, id, entryID, c, systemUser); err == nil {
+			err = t.updateEntryTx(ctx, tx, id, entryID, comments, fk, "text", "comment", stored, text, systemUser)
+		}
 	}
 	if err != nil {
 		return fmt.Errorf("abgleich: Kommentar ändern: %w", err)
@@ -1201,6 +1212,25 @@ func (t *recordTarget) UpdateImported(ctx context.Context, id, entryID string, c
 		return fmt.Errorf("abgleich: Kommentar ändern: %w", err)
 	}
 	return nil
+}
+
+// entryText: neuer Text eines Eintrags, passend zu seinem Verfasser – ohne
+// Vorsatz, wenn er einem Benutzer gehört, sonst mit „<Name>: “.
+func entryText(ctx context.Context, tx pgx.Tx, table, authorCol, fk, id, entryID string, c ImportedComment, systemUser string) (string, error) {
+	if entryID == "" {
+		return commentBody(c), nil
+	}
+	var by string
+	err := tx.QueryRow(ctx, `SELECT COALESCE(`+authorCol+`::text, '') FROM `+table+` WHERE id = $1::uuid AND `+fk+` = $2::uuid`, entryID, id).Scan(&by)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return commentBody(c), nil
+	case err != nil:
+		return "", err
+	case by != "" && by != systemUser:
+		return strings.TrimSpace(c.Text), nil
+	}
+	return commentBody(c), nil
 }
 
 // updateEntryTx ändert den Text eines Kommentars bzw. einer Maßnahme. Nach einem

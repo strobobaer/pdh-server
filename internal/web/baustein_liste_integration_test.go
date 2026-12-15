@@ -15,6 +15,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+
 	"pdh/internal/core/infrastructure"
 	"pdh/internal/core/users"
 	"pdh/internal/modules/timetracking"
@@ -55,8 +57,16 @@ func TestBausteinListeMovementsScope(t *testing.T) {
 		_, _ = e.pool.Exec(bg, `DELETE FROM spare_parts WHERE id = $1::uuid`, part)
 		_, _ = e.pool.Exec(bg, `DELETE FROM storage_nodes WHERE id = $1::uuid`, node)
 	})
+	old := func(q string, args ...any) string { // rückdatiert, auch vor das Ur-Siegel
+		t.Helper()
+		var id string
+		if err := testdb.Replica(e.ctx, e.pool, func(tx pgx.Tx) error { return tx.QueryRow(e.ctx, q, args...).Scan(&id) }); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
 	moveT := func(by, typ, infra, ago, transfer string) string {
-		return e.id(`INSERT INTO stock_movements (part_id, type, qty, qty_before, qty_after, storage_node_id, infrastructure_id, reference, created_by, created_at, transfer_id)
+		return old(`INSERT INTO stock_movements (part_id, type, qty, qty_before, qty_after, storage_node_id, infrastructure_id, reference, created_by, created_at, transfer_id)
 			VALUES ($1::uuid, $2::stock_movement_type, 1, 5, 4, $3::uuid, NULLIF($4,'')::uuid, 'BL-Test', $5::uuid, NOW() - $6::interval, NULLIF($7,'')::uuid) RETURNING id::text`,
 			part, typ, node, infra, by, ago, transfer)
 	}
@@ -69,7 +79,7 @@ func TestBausteinListeMovementsScope(t *testing.T) {
 	mOld := move(other, "out", infraA, "40 days")
 	// Bewegung an einer Störung der Anlage A, ohne eigene Anlage: Abteilung über den Vorgang
 	fault := e.id(`INSERT INTO faults (title, status, infrastructure_id, created_by) VALUES ('BL-GEHEIM', 'detected'::fault_status, $1::uuid, $2::uuid) RETURNING id::text`, infraA, other)
-	mFault := e.id(`INSERT INTO stock_movements (part_id, type, qty, qty_before, qty_after, storage_node_id, fault_id, reference, created_by, created_at)
+	mFault := old(`INSERT INTO stock_movements (part_id, type, qty, qty_before, qty_after, storage_node_id, fault_id, reference, created_by, created_at)
 		VALUES ($1::uuid, 'out', 1, 4, 3, $2::uuid, $3::uuid, 'BL-Test', $4::uuid, NOW() - interval '6 hours') RETURNING id::text`, part, node, fault, other)
 	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM faults WHERE id = $1::uuid`, fault) })
 

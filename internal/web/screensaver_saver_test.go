@@ -86,6 +86,7 @@ var dirtyMarkerExempt = map[string]string{
 	"pdh-tree-drag.js":                 "returnValue des Nachfrage-Dialogs, kein Formularstand",
 	"pdh-std.js":                       "returnValue des Dialogs „Grund der Löschvormerkung“; den Stand der Seite liefert pdh-edit.js",
 	"pdh-select-add.js":                "returnValue des Dialogs „Neuen Eintrag anlegen“, kein Formularstand (der Wert wird sofort gespeichert)",
+	"support.gohtml":                   "„unklar“ ist nur der Versandstand einer gestellten Anfrage, kein Formularstand",
 	"frame.gohtml":                     "Anzeige „nicht gespeichert“ des Menübands, der Stand kommt aus pdh-edit.js",
 	"global_dashboard.gohtml":          "eigener Leitstand-Kopf, dort läuft kein Bildschirmschoner (saverBootFor)",
 	"help.gohtml":                      "Handbuchtext",

@@ -90,8 +90,8 @@ func (h *Handler) apiUserRegister(r *http.Request, in *users.CreateUserInput) (i
 		*s = strings.TrimSpace(*s)
 	}
 	in.Role = users.Role(strings.TrimSpace(string(in.Role)))
-	if in.Username == "" || in.Email == "" || in.FirstName == "" || in.LastName == "" {
-		return http.StatusBadRequest, "vorname, nachname, benutzername und e-mail sind pflichtfelder"
+	if in.Username == "" || in.FirstName == "" || in.LastName == "" {
+		return http.StatusBadRequest, "vorname, nachname und benutzername sind pflichtfelder"
 	}
 	if in.Role == "" {
 		return http.StatusBadRequest, "bitte eine rolle angeben"

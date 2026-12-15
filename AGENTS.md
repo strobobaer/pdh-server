@@ -180,6 +180,10 @@ Betriebsmittel, Ressourcen und alles, was später dazukommt.
   (`h.isAreaAdmin`, Löschrouten in `gateRules`, `perm_gate.go`). Neue
   Bereiche bekommen ein eigenes `.admin`-Recht, neue Lösch-Aktionen prüfen es.
 - Rechte nur weitergeben, die man selbst hat (`mayGrant` / `mayGrantIn`).
+- **Bereiche der Seitenleiste** haben je ein Anzeigerecht `bereich.<bereich>`
+  (`area_rights.go`, „Start“ ausgenommen). Es blendet nur aus und sperrt nichts.
+  Ein neuer Bereich braucht sein Recht per Migration; eine Migration, die eine
+  anmeldbare Rolle anlegt, gibt ihr auch die `bereich.*`-Rechte.
 - Handbuch-Kapitel „Administration“ und das Änderungsprotokoll (`### Sicherheit`)
   mitpflegen.
 
@@ -2869,6 +2873,92 @@ selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
     `.btn`, Fokus bleibt beim Neuzeichnen (`swap`), „Heute“ nach dem Serverabstand beim Laden. Offen:
     Merge, Testverbund, Browserprüfung am Testverbund, echtes Handy; feste deutsche Texte im
     Anlagen-Picker selbst (Platzhalter, „Lade Baum...“) sind Bestand.
+88. **0.82.173 Terminal-Testzugriff per Direktlink** (Anwender 14.12.2026: „jeder User“, echte
+    Buchungen an einer Testanlage, keine Ortsprüfung; Entwurf
+    `docs/superpowers/specs/2026-12-14-terminal-testzugriff-design.md`, Migration 285, Recht
+    `terminal.test`): Seite `/terminal/test/{id}` samt Karte „Testzugriff“ (Link und QR) am
+    Terminal-Benutzer, Hinweisleiste auf allen Terminalseiten. Auf `main` (14.12.2026).
+    Offen: Browserprüfung am Testverbund, 10.10.0.202 (Anwender, mit Sicherung).
+89. **0.82.174 Inventur-Nachweis** (Entwurf `docs/superpowers/specs/2026-12-14-inventur-nachweis-design.md`,
+    Migrationen 282 und 283; Prüfnotizen `docs/superpowers/notes/2026-12-14-inventur-schlusspruefung.md`):
+    Lagerbuchungen und Inventuren sind unveränderlich. **Tests räumen nur noch über
+    `testdb.PurgeStock` / `testdb.ExecFrozen` auf** (Wächter `TestNoFrozenStockSQLOutsideHelper`).
+    Prüfdatenbanken mit einem alten Stand der Migration 282 neu anlegen. Geparkt aus der letzten
+    Nachprüfung (klein): `pdh_storno_transfer_pair` (282) achtet nicht auf die Menge (nur per SQL
+    erreichbar); Summe und Abzug verdeckter Teile in `stocktake_list.go` sind zwei Abfragen; nach
+    Verbindungsabbruch beim Abschluss kann ein zweites „Original“ entstehen
+    (`stocktake_docs.go`); Sperre und Verbindung bleiben während des Schreibens belegt
+    (`stocktake_stamp.go`). Bekannte Grenzen: Manche alten Sammel-Umbuchungen lassen sich nicht
+    stornieren; das Zurückspielen einer Sicherung von vor 282 datiert Betriebsmittel-Ausgaben auf den
+    Tag des Zurückspielens. Wer nur prüfen darf, verbraucht beim Abruf das „Original“ (so gewollt).
+    Offen: 10.10.0.202 (Anwender, mit Sicherung).
+90. **0.82.175 bis 0.82.177** (14.12.2026): Lagerpfad auf Lagerplatz-Etiketten; Prüfpflicht mit
+    Auftrag und Schlauchliste (Fuhrpark Teil 2, Migration 300); Messstellen und Schnellübersicht
+    mit Anlagenbaum. Seit 0.82.183 steht der Lagerpfad auch auf kleinen Etiketten und im
+    Standarddruck (Netzwerk, Zebra, DYMO). Offen (klein): am Leitstand
+    und in der App bleibt eine Maßnahme stehen, wenn das Abschließen am fehlenden Prüfergebnis
+    scheitert; Material wird vor dem Nachweis gebucht; die Quellen-Auswahl im
+    Messstellen-Formular und die Kartenpfade der Schnellübersicht nennen fremde Anlagen.
+    Entscheidungen Fuhrpark Teil 2 hat der Anwender am 15.12.2026 bestätigt (verantwortliche Person
+    bekommt den Auftrag, Haken „Auftrag“ an außer bei Maschinen, Schlauch 12/72 Monate und
+    30 Tage, ohne Ergebnis kein Abschluss, alter Schlauch beim Tausch inaktiv).
+91. **0.82.178 und 0.82.179** (14.12.2026): Stillstandsliste wie Störungen, Grünton für Erledigtes
+    (`--done-tint`, Verwaltung → Gestaltung), Selbstauffrischen offener Ansichten; Fremdkommentare
+    an allen verknüpften Vorgängen (Migration 295), Erledigt/Archiv als Liste, Gelöstes 24 Stunden
+    sichtbar, Fehler der klassischen Vorgangsliste behoben. **0.82.183** (15.12.2026, Anwender
+    bestätigt): Nach Wiederöffnen und erneutem Abschluss geht der ganze Lösungsverlauf ins
+    Fremdsystem (Tests angepasst, doppelte Maßnahme behoben); Gelöste stehen auch am Leitstand und
+    Terminal 24 Stunden. Offen (Entscheidung Anwender): Ist der Verlauf länger als die Fremdspalte,
+    wird hinten abgeschnitten – die neueste Lösung geht zuerst verloren (Vorschlag: älteste
+    weglassen); wird erneut abgeschlossen, bevor das Wiederöffnen gesendet ist, geht die neue Lösung
+    nicht als Lösung hinaus. Offen (klein): `dt` in `/wartung/status` ist ohne Anmeldung lesbar (nur
+    „ein Stillstand begann oder endete“); jeder Abgleichlauf liest alle Kommentare aller
+    Verknüpfungen; bei 768 px drückt ein sehr langes Wort im Titel die Tabelle über den Rand.
+92. **0.82.180 Rechtsquellen aktuell halten** (15.12.2026, Branch
+    `feature/vorschriften-aktualisierung`, Migration 310, lokal; Gegenprüfung durch Codex
+    eingearbeitet). Offene Reste: Eine Meldung wird vor dem Versand als erledigt vermerkt (geht
+    der Versand schief, kommt sie nicht wieder); die XML-Datei wird nur bis zu den Kopfangaben
+    gelesen; wird die Nachfolgerin gelöscht, ist die ersetzte Vorschrift wieder aktiv; ein offener
+    Vorschlag verdeckt „nicht prüfbar“; ändert sich im Katalog ein Eintrag, dessen Nachfolger noch
+    nur vorgeschlagen ist, verschwindet der Vorschlag „ersetzt“ und kommt nicht wieder (noch ohne
+    Wirkung, der Katalog ersetzt bisher nichts). Sechs Tests zu Prüfpflichten und Bau-Kalender
+    waren zwischen 0 und 1 Uhr rot – Verdacht Ortstag gegen UTC-Tag, noch nicht untersucht.
+    Abweichungen vom Wunsch: Der erste Abruf füllt „Ausgabe / Stand“ nicht; verglichen wird je
+    Gesetz statt je Paragraf; kein Sammelbestätigen; kein „Jetzt prüfen“.
+93. **0.82.187 Protokollierung Stufe 1** (15.12.2026; Entwurf
+    `docs/superpowers/specs/2026-12-15-protokollierung-design.md`, Plan
+    `docs/superpowers/plans/2026-12-15-protokollierung-stufe1.md`, Branch
+    `feature/protokollierung`, Migrationen 330 und 331, Rechte `protocols.view`, `.create`,
+    `.release`, `.send`, `.admin`, lokal): Wartungs- und Zeitprotokoll mit Liste, Freigeben,
+    Senden, Automatik, Zeitplan, Trigger; Vorlagen als Daten (`internal/modules/protocol`).
+    Festlegungen beim Bau: nur Entwürfe löschbar; höchstens ein Entwurf je Nummer; die
+    verantwortliche Person darf ohne Recht ansehen und freigeben, nicht senden; ohne Automatik
+    entsteht kein PDF; Zeitpläne legen nur Entwürfe an, gesendet wird nur über Trigger; kein
+    Zeitprotokoll ohne Buchungen; unklarer Versand wird nie wiederholt; Regeln laufen mit den
+    Rechten der Person, die sie zuletzt gespeichert hat. Offen: Merge, Testverbund,
+    10.10.0.202, Versand mit echtem Mailanbieter; danach Stufe 2 bis 4.
+94. **0.82.188 Etiketten-Designer** (15.12.2026, Branch `feature/etiketten-designer-bau`, Migration
+    320, Recht `labels.design`, lokal; Entwurf
+    `docs/superpowers/specs/2026-12-14-etiketten-designer-design.md`, Plan
+    `docs/superpowers/plans/2026-12-15-etiketten-designer.md`). Offen: Abnahme an echten Zebra- und
+    DYMO-Druckern, Freigabe Merge. Kleine Reste: „Mitgeliefert“ trägt in der Liste auch dann
+    „Standard“, wenn für eine Größe eine eigene Vorgabe gilt; das Ausgangslayout für Lagerplatz-Etiketten überlappt bei vielen eigenen Größen (die festen Formate bleiben unverändert); ein reiner IT-Administrator ohne `labels.design`
+    erreicht den Designer nicht. Danach: Formular-Designer mit automatischen Berichten (erst
+    Entwurf).
+95. **0.82.190 Verwaltung → Support** (15.12.2026, Branch `feature/support-seite`, Migration 340,
+    Recht `support.manage` nur für admin, lokal). Vertrag und Haftungsausschluss liegen als Kopie
+    der Vorlagen in `internal/web/support_docs/` (bei Änderungen der Vorlagen neu kopieren); die
+    Anfrage geht an die Adresse des Anbieters über den Mailversand des PDH. Offen: noch kein
+    Spendenlink; Umsatzsteuer-ID in der Vorlage ist ein offenes Feld.
+96. **0.82.191 Startseite: offene Vorgänge als Tabelle, Kacheln oder Board** (15.12.2026, Branch
+    `feature/dashboard-ansichten`, lokal; keine Migration, kein neues Recht; Wahl je Person in
+    `users.ui_areas` Schlüssel `vgview`). Das Board ist nur Anzeige (kein Ziehen: es mischt alle
+    Vorgangsarten). Offen: Merge, Testverbund; der Leitstand zeigt an den Kacheln die Priorität
+    noch als englisches Wort (Bestand). Zusatz: Schalter „Erledigte“ (Schlüssel `vgdone`, Vorgabe aus;
+    erledigte, nicht archivierte der letzten 14 Tage, bis dahin als archiviert gewertet) und rot
+    hinterlegte neue Störungen (Regel von „davon neu gemeldet“: Status `detected`, nicht die
+    personenbezogene „Neu“-Marke aus `feed_seen.go`).
+
 ## Sprache
 
 Antworten, Handbuch, Änderungsprotokoll, Commit-Nachrichten und

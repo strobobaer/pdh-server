@@ -353,6 +353,9 @@ type CompleteTaskInput struct {
 	Notes         string `json:"notes"`
 	DurationMin   int    `json:"duration_min"`
 	NoPartsNeeded bool   `json:"no_parts_needed"`
+	// Auftrag aus einer Prüfpflicht: Ergebnis ("ok" oder "defects", Pflicht) und Notiz zum Nachweis
+	CheckResult string `json:"check_result"`
+	CheckNote   string `json:"check_note"`
 }
 
 type UpdateTaskInput struct {

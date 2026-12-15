@@ -2,24 +2,27 @@
 
 {{define "content"}}
 <div class="rec-head">
-  <a class="btn btn-icon" href="/inventory/labels?size={{.Size.Key}}" title="Zur Etikettenansicht"><i class="ti ti-arrow-left"></i></a>
+  <a class="btn btn-icon" href="/labels/designer?art={{.Kind}}" title="{{t "Zur Liste der Vorlagen"}}" aria-label="{{t "Zur Liste der Vorlagen"}}"><i class="ti ti-arrow-left"></i></a>
   <div class="rec-img" style="display:flex;align-items:center;justify-content:center;color:var(--accent)"><i class="ti ti-layout-board-split" style="font-size:24px"></i></div>
   <div class="t">
-    <h1>Etiketten-Designer</h1>
-    <div class="sub">{{.Size.Label}} · {{.Size.W}} × {{.Size.H}} mm · {{if .Custom}}eigenes Layout{{else}}Standard-Layout (noch nicht angepasst){{end}}</div>
+    <h1>{{t "Etiketten-Designer"}}</h1>
+    <div class="sub">{{t .KindLabel}} · <span id="ld-dim">{{.Size.Label}}</span></div>
   </div>
-  <select class="form-input" style="width:auto" onchange="location.href='/inventory/labels/designer?size='+this.value">{{range .Sizes}}<option value="{{.Key}}" {{if eq .Key $.Size.Key}}selected{{end}}>{{.Label}}</option>{{end}}</select>
-  <button class="btn" type="button" onclick="ldReset()" title="Gespeichertes Layout löschen – es gilt wieder die Standard-Gestaltung"><i class="ti ti-restore"></i> Standard</button>
-  <a class="btn" href="/inventory/labels?size={{.Size.Key}}" target="_blank" rel="noopener"><i class="ti ti-printer"></i> Etiketten drucken</a>
-  <button class="btn btn-primary" type="button" onclick="ldSave()"><i class="ti ti-device-floppy"></i> Speichern</button>
+  <label class="ld-head">{{t "Name"}}<input class="form-input" id="ld-name" value="{{.Name}}" maxlength="80"></label>
+  <label class="ld-head">{{t "Größe"}}<select class="form-input" id="ld-size">{{range .Sizes}}<option value="{{.Key}}" data-w="{{.W}}" data-h="{{.H}}" {{if eq .Key $.Size.Key}}selected{{end}}>{{.Label}}</option>{{end}}<option value="custom" {{if not .Size.Key}}selected{{end}}>{{t "Eigene Größe"}}</option></select></label>
+  <span id="ld-custom" class="ld-custom" {{if .Size.Key}}hidden{{end}}>
+    <label class="ld-head">{{t "Breite (mm)"}}<input class="form-input" type="number" id="ld-w" min="20" max="210" step="0.1" value="{{.Size.W}}"></label>
+    <label class="ld-head">{{t "Höhe (mm)"}}<input class="form-input" type="number" id="ld-h" min="10" max="297" step="0.1" value="{{.Size.H}}"></label>
+  </span>
+  {{if eq .Kind "part"}}<a class="btn" href="/inventory/labels?tpl={{.ID}}" target="_blank" rel="noopener"><i class="ti ti-printer"></i> {{t "Etiketten drucken"}}</a>{{end}}
+  <button class="btn btn-primary" type="button" id="ld-save"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button>
 </div>
-<div class="rec-msg" id="ld-msg" hidden></div>
-
+<div class="rec-msg" id="ld-msg" role="status" hidden></div>
 <div class="ld-wrap">
   <div class="card ld-stage-card" style="margin:0">
     <div class="ld-bar">
       <span class="rec-sub">Ziehen = verschieben · Ecke unten rechts = Größe · Pfeiltasten = 0,1 mm (mit Umschalt 1 mm)</span>
-      <label class="rec-sub" style="margin-left:auto">Zoom <input type="range" id="ld-zoom" min="5" max="18" value="10" step="1"></label>
+      <label class="rec-sub" style="margin-left:auto">Zoom <input type="range" id="ld-zoom" min="2" max="18" value="10" step="1"></label>
       <label class="rec-sub"><input type="checkbox" id="ld-grid" checked> Raster</label>
     </div>
     <div class="ld-stage"><div id="ld-canvas" class="ld-canvas grid"></div></div>
@@ -38,13 +41,17 @@
 </div>
 
 <style>
+.ld-head{display:flex;flex-direction:column;gap:2px;font-size:var(--fs-xs);color:var(--muted)}
+.ld-custom{display:flex;gap:var(--sp-2)}
+.ld-custom[hidden]{display:none}
+.ld-custom input{width:100px}
 .ld-wrap{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px;align-items:start}
 @media (max-width:1000px){.ld-wrap{grid-template-columns:1fr}}
 .ld-bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
-.ld-stage{overflow:auto;padding:24px;background:repeating-conic-gradient(var(--bg3) 0 25%,var(--bg2) 0 50%) 0 0/16px 16px;border-radius:6px;min-height:240px;display:flex;align-items:flex-start;justify-content:center}
+.ld-stage{overflow:auto;padding:24px;background:repeating-conic-gradient(var(--bg3) 0 25%,var(--bg2) 0 50%) 0 0/16px 16px;border-radius:6px;min-height:240px;display:flex;align-items:flex-start;justify-content:safe center}
 .ld-canvas{position:relative;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.35);color:#000;flex:none}
 .ld-canvas.grid{background-image:linear-gradient(rgba(0,0,0,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(0,0,0,.06) 1px,transparent 1px);background-size:var(--mm) var(--mm)}
-.ld-el{position:absolute;overflow:hidden;line-height:1.12;cursor:move;outline:1px dashed rgba(0,0,0,.18);user-select:none;color:#000;font-family:Arial,Helvetica,sans-serif}
+.ld-el{position:absolute;overflow:hidden;line-height:1.12;cursor:move;outline:1px dashed rgba(0,0,0,.18);user-select:none;touch-action:none;color:#000;font-family:Arial,Helvetica,sans-serif}
 .ld-el.txt{display:-webkit-box;-webkit-box-orient:vertical;word-break:break-word}
 .ld-el.sel{outline:2px solid var(--accent);z-index:5}
 .ld-el .h{position:absolute;right:0;bottom:0;width:10px;height:10px;background:var(--accent);cursor:nwse-resize;display:none}
@@ -64,6 +71,9 @@
 <script>
 (function(){
   const SIZE = {key: {{.Size.Key}}, w: {{.Size.W}}, h: {{.Size.H}}};
+  const ID = {{.ID}};
+  let VERSION = {{.Version}};
+  const T = {saved: {{t "Vorlage gespeichert."}}, failed: {{t "Speichern fehlgeschlagen:"}}};
   const FIELDS = {{.Fields}};
   const SAMPLE = {{.Sample}} || {};
   const QR = {{.SampleQR}};
@@ -187,23 +197,44 @@
   document.getElementById('ld-zoom').addEventListener('input', ev => { zoom = +ev.target.value; draw(); });
   document.getElementById('ld-grid').addEventListener('change', ev => canvas.classList.toggle('grid', ev.target.checked));
   function msg(ok, t){ const m = document.getElementById('ld-msg'); m.hidden = false; m.className = 'rec-msg ' + (ok ? 'ok' : 'err'); m.textContent = t; }
-  async function post(body){
-    const res = await fetch('/inventory/labels/designer', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
-    const j = await res.json().catch(() => ({}));
-    if(!res.ok || j.success === false) throw new Error(j.error || ('HTTP ' + res.status));
+  // Größe ändern: Felder im gleichen Verhältnis mitnehmen
+  function fit(){
+    const avail = document.querySelector('.ld-stage').clientWidth - 48;
+    zoom = Math.max(2, Math.min(18, Math.floor(avail / SIZE.w)));
+    document.getElementById('ld-zoom').value = zoom;
   }
-  window.ldSave = async function(){
-    try{ await post({size: SIZE.key, elements: els}); msg(true, 'Layout für ' + SIZE.key + ' gespeichert – gilt ab sofort für Browser-Druck, Netzwerk-, Zebra- und Dymo-Drucker.'); }
-    catch(err){ msg(false, 'Speichern fehlgeschlagen: ' + err.message); }
-  };
-  window.ldReset = async function(){
-    if(!confirm('Eigenes Layout löschen? Dann gilt wieder die Standard-Gestaltung.')) return;
-    try{ await post({size: SIZE.key, reset: true}); location.reload(); }catch(err){ msg(false, err.message); }
-  };
-  // eingebaute Pixelgröße anpassen: Etikett soll in die Fläche passen
-  const avail = document.querySelector('.ld-stage').clientWidth - 48;
-  zoom = Math.max(5, Math.min(18, Math.floor(avail / SIZE.w)));
-  document.getElementById('ld-zoom').value = zoom;
+  function resize(key, w, h){
+    if(!(w >= 20 && w <= 210 && h >= 10 && h <= 297)) return;
+    const sx = w / SIZE.w, sy = h / SIZE.h, f = Math.min(sx, sy);
+    els.forEach(e => { e.x *= sx; e.y *= sy; e.w *= sx; e.h *= sy; if(e.size) e.size = Math.max(4, Math.min(40, r1(e.size * f))); });
+    SIZE.key = key; SIZE.w = w; SIZE.h = h;
+    els.forEach(clampEl);
+    document.getElementById('ld-dim').textContent = w + ' × ' + h + ' mm';
+    fit(); draw();
+  }
+  const sizeSel = document.getElementById('ld-size'), wIn = document.getElementById('ld-w'), hIn = document.getElementById('ld-h');
+  const mm = el => parseFloat(String(el.value).replace(',', '.')) || 0;
+  sizeSel.addEventListener('change', () => {
+    const o = sizeSel.selectedOptions[0];
+    document.getElementById('ld-custom').hidden = sizeSel.value !== 'custom';
+    if(sizeSel.value === 'custom'){ wIn.value = SIZE.w; hIn.value = SIZE.h; SIZE.key = ''; return; }
+    resize(sizeSel.value, +o.dataset.w, +o.dataset.h);
+  });
+  [wIn, hIn].forEach(i => i.addEventListener('change', () => resize('', mm(wIn), mm(hIn))));
+  document.getElementById('ld-save').addEventListener('click', async ev => {
+    const btn = ev.currentTarget;
+    btn.disabled = true; // ein Speichern nach dem anderen
+    try{
+      const res = await fetch('/labels/designer/' + ID + '/save', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({name: document.getElementById('ld-name').value, size: SIZE.key, w: SIZE.key ? SIZE.w : mm(wIn), h: SIZE.key ? SIZE.h : mm(hIn), elements: els, version: VERSION})});
+      const j = await res.json().catch(() => ({}));
+      if(!res.ok || !j.success) throw new Error(j.error || ('HTTP ' + res.status));
+      VERSION = j.version || '';
+      msg(true, T.saved);
+    }catch(err){ msg(false, T.failed + ' ' + err.message); }
+    btn.disabled = false;
+  });
+  fit();
   draw();
 })();
 </script>

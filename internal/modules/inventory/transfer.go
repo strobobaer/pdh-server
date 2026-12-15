@@ -146,7 +146,7 @@ func (s *Service) Transfer(ctx context.Context, items []TransferItem, userID str
 	moves := make([]*StockMovement, 2*len(items))
 	order := make([]int, len(moves))
 	for i, it := range items {
-		base := StockMovement{PartID: it.PartID, Qty: it.Qty, Reference: opts.Reference, Notes: opts.Notes, TransferID: id, CreatedBy: userID}
+		base := StockMovement{PartID: it.PartID, Qty: it.Qty, Reference: opts.Reference, Notes: opts.Notes, TransferID: id, TransferPos: i + 1, CreatedBy: userID}
 		src, dst := base, base
 		src.Type, src.StorageNodeID, src.NoNegative = MovementTransfer, it.FromNodeID, true
 		dst.Type, dst.StorageNodeID = MovementIn, it.ToNodeID

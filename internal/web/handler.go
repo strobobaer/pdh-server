@@ -61,6 +61,7 @@ import (
 type BaseData struct {
 	Back          string                 // geprüfte Rücksprung-Adresse (?back=, feed_columns.go); "" = keine
 	navCan        func(perm string) bool // Rechteprüfung für die Navigation (nav.go); nil = alles zeigen
+	labelDesign   bool                   // labels.design überall (Menü 
 	quickOwn      map[string][]string    // eigene Schnellstart-Auswahl je Bereich (quickstart.go)
 	quickFirm     map[string][]string    // Schnellstart-Vorgabe der Firma je Bereich
 	reqPath       string                 // aufgerufene Adresse (Seitenvorlage der Detail-, Aktions- und Druckseiten)
@@ -140,6 +141,7 @@ type BaseData struct {
 	CanESPPDH              bool         // Import → ESPPDH: Navigation und Verweis auf der Import-Seite (esppdh.view / esppdh.edit, esppdh.go)
 	IsBroker               bool         // Broker fuer mind. eine Vorgangsart: Nav-Link "Zuweisung"
 	TerminalInfraID        string       // Standort des Terminals: Infra-Picker klappt bis hierhin auf
+	TestTerminal           string       // Testansicht eines Terminals: dessen Name (Hinweisleiste), sonst leer
 	Look                   Appearance   // Farbschema, Schrift und Groesse dieses Benutzers
 	FeedRowsOwn            int          // eigene Zeilenzahl im Lesebereich (0 = wie die Firma)
 	RibbonText             bool         // Menüband mit Text unter den Symbolen (ribbon_text.go)
@@ -157,6 +159,7 @@ type BaseData struct {
 	NewFrame bool
 	Rail     areaView     // Bereiche, Reiter, Favoriten – nur im neuen Rahmen gefüllt (nav_areas.go)
 	Ribbon   []ribbonTab  // Menüband – nur im neuen Rahmen (ribbon.go)
+	Proto    *protoFrame  // Protokoll-Seiten: Stand für das Menüband (protocol_pages.go)
 	StdBar   []ribbonItem // Standardtasten als Leiste im Formular bis 1180 px (ribbon_std.go, form_bar.gohtml)
 	// Vorgangsseiten (Störungen, Tickets, Aufgaben, Wartung, Rüstzeiten): Baum links und
 	// Menüband-Daten – nur im neuen Rahmen, sonst nil (work_frame.go, work_tree.go)
@@ -168,6 +171,8 @@ type BaseData struct {
 	Gauge *gaugeFrame
 	// Infrastrukturseiten (infra_tree.go): Anlagenbaum links und Menüband-Daten – nur im neuen Rahmen, sonst nil
 	InfraFrame *infraFrame
+	// Messstellen und Schnellübersicht (plant_tree.go): Baum links und Menüband-Daten – nur im neuen Rahmen, sonst nil
+	Plant *plantFrame
 	// Labor-Seiten (lab_tree.go): Baum links und Menüband-Daten – nur im neuen Rahmen, sonst nil
 	Lab *labFrame
 	// KVP-Seiten (kvp_tree.go): Baum links und Menüband-Daten – nur im neuen Rahmen, sonst nil
@@ -196,6 +201,10 @@ type BaseData struct {
 	UsersOnline, UsersTotal int
 	TimeRunning             *timeRunning // laufende Zeit – Taste „Zeit stoppen“ (page_actions.go)
 	LeitstandID             string       // angezeigter Leitstand auf /leitstand (leitstand_frame.go)
+	PlanTree                *treeView    // Baum der Personen/Teams (Zeitbuchungen, Anwesenheit; plan_tree.go)
+
+	// Bereichsrechte (area_rights.go): ausgeblendete Bereiche und die Menüeinträge, die nur dort stehen
+	areaOff, navOff map[string]bool
 }
 
 // Language: Sprache fuer die Template-Funktion t (siehe bindLang).
@@ -229,13 +238,16 @@ func (b BaseData) SideTree() *treeView {
 	if b.InfraFrame != nil && b.InfraFrame.Tree != nil {
 		return b.InfraFrame.Tree
 	}
+	if b.Plant != nil && b.Plant.Tree != nil {
+		return b.Plant.Tree
+	}
 	if b.Settings != nil && b.Settings.Tree != nil {
 		return b.Settings.Tree
 	}
 	if b.People != nil && b.People.Tree != nil {
 		return b.People.Tree
 	}
-	return nil
+	return b.PlanTree
 }
 
 type DashboardData struct {
@@ -263,11 +275,20 @@ type GanttItem struct {
 	IsDone          bool   `json:"is_done"`
 	IsRunning       bool   `json:"is_running"`    // in Bearbeitung
 	IsUnassigned    bool   `json:"is_unassigned"` // weder Person noch Gruppe zugewiesen
+	Archived        bool   `json:"-"`             // erledigt und schon archiviert: nie in „Erledigte“ (dashboard_view.go)
 	IsUpcoming      bool   `json:"is_upcoming"`   // Wartung vor dem Vorlauf: nur im Zeitstrahl, nicht in „offen“
+	IsLater         bool   `json:"-"`             // Aufgabe mit Termin nach dieser Woche: in „offen“ nur mit dem Filter „Später fällig“
 	Color           string `json:"color"`
 	DetailURL       string `json:"detail_url"`
 	DueDateEndpoint string `json:"due_date_endpoint"` // API-Pfad zum Setzen des Fälligkeitsdatums per Drag
 	IsPlanned       bool   `json:"is_planned"`        // geplanter Wartungstermin (noch kein Auftrag), nicht ziehbar
+
+	// Nur für Kacheln und Board der Startseite (openItemDetails); der Leitstand hat eigene Felder.
+	Priority   string `json:"-"`
+	Creator    string `json:"-"`
+	Assignee   string `json:"-"`
+	StatusKey  string `json:"-"`
+	StatusText string `json:"-"`
 }
 
 type DashStats struct {
@@ -335,6 +356,8 @@ type TicketView struct {
 type UserOption struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	// Other: nicht zur Instandhaltung (nur an Zuweisungsfeldern gesetzt, team.go)
+	Other bool `json:"other,omitempty"`
 }
 
 type HistoryView struct {
@@ -407,6 +430,7 @@ type PartView struct {
 // ── Handler ──────────────────────────────────────────────────
 
 type Handler struct {
+	dtStamp           liveStamp    // Stillstand-Kennung für das Auffrischen (live_stamp.go)
 	dataNetMu         sync.RWMutex // schützt dataNet und dataNetBridges
 	dataNet           *datanet.Manager
 	dataNetBridges    *datanet.Bridges
@@ -555,6 +579,11 @@ type Handler struct {
 	kioskPermHook   func(r *http.Request, perm, infraID string) bool // Tests: Rechte je Anlage ("" = ohne Abteilungsbegrenzung), kiosk_terminals.go
 	updateCheckHook func(context.Context) storedUpdateCheck
 
+	// Aktualisierung der Vorschriften (legal_updates.go), nur Tests; nil = echt.
+	legalTransport   http.RoundTripper         // Abruf bei gesetze-im-internet.de
+	legalShippedList []legalShipped            // mitgelieferte Vorschriften
+	legalNotifyHook  func(userID, body string) // Meldungen
+
 	// Explorer (explorer.go): lädt die Verbindung für den Explorer; nil = echt (connectionRow)
 	explorerLoadHook func(r *http.Request, direction string) (explorerConn, error)
 
@@ -684,14 +713,14 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/account/appearance", h.AppearanceSaveWeb)
 	r.Post("/account/terminal-pin", h.AccountTerminalPINWeb)
 	r.Post("/account/nav-layout", h.NavLayoutSaveWeb)
-	r.Post("/account/ui-frame", h.UIFrameSaveWeb)   // Schalter „Neue Oberfläche“ (ui_frame.go)
-	r.Post("/account/ui-areas", h.UIAreasSaveWeb)   // Bereiche ordnen, Favoriten (nav_areas.go)
+	r.Post("/account/ui-frame", h.UIFrameSaveWeb) // Schalter „Neue Oberfläche“ (ui_frame.go)
+	r.Post("/account/ui-areas", h.UIAreasSaveWeb) // Bereiche ordnen, Favoriten (nav_areas.go)
 	r.Post("/account/ribbon-text", h.RibbonTextSaveWeb)
 	r.Post("/account/start-page", h.StartPageSaveWeb)
 	r.Post("/account/devices/forget", h.AccountDevicesForgetWeb) // gemerkte Geräte (remember_device.go)
-	r.Post("/account/feed-rows", h.FeedRowsSaveWeb) // Zeilen im Lesebereich (feed_columns.go)
-	r.Get("/quickstart", h.QuickstartPage)          // Schnellstart je Bereich auswählen (quickstart.go)
-	r.Get("/dienste", h.ServicesPage)               // Dienste im Mittelrahmen (services.go)
+	r.Post("/account/feed-rows", h.FeedRowsSaveWeb)              // Zeilen im Lesebereich (feed_columns.go)
+	r.Get("/quickstart", h.QuickstartPage)                       // Schnellstart je Bereich auswählen (quickstart.go)
+	r.Get("/dienste", h.ServicesPage)                            // Dienste im Mittelrahmen (services.go)
 	r.Get("/dienste/{id}", h.ServicePage)
 	r.Get("/dienste/liste", h.ServicesListJSON) // Auswahl und Links in Checklisten
 	r.Get("/admin/dienste", h.ServicesAdminPage)
@@ -733,9 +762,9 @@ func (h *Handler) Routes() chi.Router {
 	// Lieferschein scannen / Bauteil erkennen (part_scan.go, part_scan_web.go)
 	r.Get("/inventory/scan", h.InventoryScanPage)
 	r.Post("/inventory/movements/{id}/storno", h.StockStornoWeb) // Storno einer Lagerbuchung (stock_storno.go)
-	r.Get("/inventory/movements", h.InventoryMovementsPage) // Lagerbewegungen (stock_movements_list.go)
-	r.Get("/inventory/stock-at", h.StockAtPage)             // Inventar zum Stichtag (stock_audit.go)
-	r.Get("/inventory/ledger-audit", h.LedgerAuditPage)     // Lagerbuch prüfen (stock_audit.go)
+	r.Get("/inventory/movements", h.InventoryMovementsPage)      // Lagerbewegungen (stock_movements_list.go)
+	r.Get("/inventory/stock-at", h.StockAtPage)                  // Inventar zum Stichtag (stock_audit.go)
+	r.Get("/inventory/ledger-audit", h.LedgerAuditPage)          // Lagerbuch prüfen (stock_audit.go)
 	// Messmittel und Kalibrierung (gauges.go, gauges_detail.go; Rechte je Route in perm_gate.go)
 	r.Get("/gauges", h.GaugesPage)
 	r.Get("/gauges/new", h.GaugeNewPage)
@@ -752,13 +781,13 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/gauges/{id}/send", h.GaugeSendWeb)
 	r.Post("/gauges/{id}/receive", h.GaugeReceiveWeb)
 	r.Post("/gauges/{id}/retire", h.GaugeRetireWeb)
-	r.Get("/gauges/{id}/files/{aid}", h.GaugeFileWeb)     // Kalibrierschein (privat, nur hier)
-	r.Get("/inventory/book", h.MaterialBookPage)          // Material buchen (material_book.go)
-	r.Get("/inventory/book/part", h.MaterialBookPartWeb)  // Teil suchen oder scannen
-	r.Get("/inventory/book/once", h.MaterialBookOnceWeb)  // schon gebucht? (eigene Einmal-Kennung)
-	r.Post("/inventory/book", h.MaterialBookWeb)          // alle Positionen in einer Transaktion
-	r.Get("/inventory/transfer", h.StockTransferPage)     // Umbuchen (stock_transfer.go)
-	r.Post("/inventory/transfer", h.StockTransferWeb)     // alle Positionen als eine Umbuchung
+	r.Get("/gauges/{id}/files/{aid}", h.GaugeFileWeb)    // Kalibrierschein (privat, nur hier)
+	r.Get("/inventory/book", h.MaterialBookPage)         // Material buchen (material_book.go)
+	r.Get("/inventory/book/part", h.MaterialBookPartWeb) // Teil suchen oder scannen
+	r.Get("/inventory/book/once", h.MaterialBookOnceWeb) // schon gebucht? (eigene Einmal-Kennung)
+	r.Post("/inventory/book", h.MaterialBookWeb)         // alle Positionen in einer Transaktion
+	r.Get("/inventory/transfer", h.StockTransferPage)    // Umbuchen (stock_transfer.go)
+	r.Post("/inventory/transfer", h.StockTransferWeb)    // alle Positionen als eine Umbuchung
 	r.Get("/inventory/stocktake", h.StocktakeListPage)   // Inventur (stock_stocktake.go): offene Inventuren, anlegen
 	r.Post("/inventory/stocktake", h.StocktakeCreateWeb) // ein Lagerort samt Unterorten
 	r.Get("/inventory/stocktake/{id}", h.StocktakePage)  // Zählliste
@@ -790,6 +819,25 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/lab", h.LabPage)
 	r.Get("/lab/new", h.LabNewPage)
 	r.Post("/lab", h.LabCreateWeb)
+	r.Get("/protocols", h.ProtocolList)
+	r.Get("/protocols/new", h.ProtocolNew)
+	r.Post("/protocols", h.ProtocolCreate)
+	r.Post("/protocols/bulk", h.ProtocolBulk)
+	r.Get("/protocols/automatik", h.ProtocolAutomatik)
+	r.Post("/protocols/automatik", h.ProtocolAutomatikSave)
+	r.Get("/protocols/zeitplan", h.ProtocolSchedules)
+	r.Post("/protocols/zeitplan", h.ProtocolScheduleSave)
+	r.Post("/protocols/zeitplan/{id}/delete", h.ProtocolScheduleDelete)
+	r.Get("/protocols/trigger", h.ProtocolTriggers)
+	r.Post("/protocols/trigger", h.ProtocolTriggerSave)
+	r.Post("/protocols/trigger/{id}/delete", h.ProtocolTriggerDelete)
+	r.Get("/protocols/{id}", h.ProtocolDetail)
+	r.Get("/protocols/{id}/pdf", h.ProtocolPDF)
+	r.Post("/protocols/{id}/release", h.ProtocolRelease)
+	r.Post("/protocols/{id}/send", h.ProtocolSend)
+	r.Post("/protocols/{id}/regenerate", h.ProtocolRegenerate)
+	r.Post("/protocols/{id}/new-version", h.ProtocolNewVersion)
+	r.Post("/protocols/{id}/delete", h.ProtocolDelete)
 	r.Get("/lab/plans", h.LabPlansPage)
 	r.Get("/lab/plans/new", h.LabPlanPage)
 	r.Post("/lab/plans", h.LabPlanSaveWeb)
@@ -821,8 +869,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/inventory/stocktake/{id}/protocol", h.StocktakeProtocolCreate)
 	r.Post("/inventory/stocktake/{id}/scan", h.StocktakeScanUpload)
 
-		r.Post("/inventory/stocktake/{id}/confirm", h.StocktakeConfirmWeb)
-		r.Post("/inventory/stocktake/{id}/reverse", h.StocktakeReverseWeb)
+	r.Post("/inventory/stocktake/{id}/confirm", h.StocktakeConfirmWeb)
+	r.Post("/inventory/stocktake/{id}/reverse", h.StocktakeReverseWeb)
 	r.Post("/inventory/scan/{kind:delivery|part}", h.InventoryScanUploadWeb)
 	r.Get("/inventory/scan/{id}", h.InventoryScanDetail)
 	r.Post("/inventory/scan/{id}/apply", h.InventoryScanApplyWeb)
@@ -830,8 +878,16 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/inventory", h.CreatePart)
 	r.Get("/inventory/labels", h.PartLabelsPage)
 	r.Post("/inventory/labels/print", h.PartLabelsPrintWeb)
-	r.Get("/inventory/labels/designer", h.LabelDesignerPage) // Etiketten-Designer (label_designer.go)
-	r.Post("/inventory/labels/designer", h.LabelDesignerSaveWeb)
+	r.Get("/inventory/labels/designer", h.LabelDesignerLegacyWeb) // alte Adresse
+	// Etiketten-Designer: Vorlagen (label_templates_web.go, label_designer.go)
+	r.Get("/labels/designer", h.LabelTemplatesPage)
+	r.Post("/labels/designer", h.LabelTemplateCreateWeb)
+	r.Get("/labels/designer/{id}", h.LabelDesignerPage)
+	r.Post("/labels/designer/{id}/save", h.LabelTemplateSaveWeb)
+	r.Post("/labels/designer/{id}/rename", h.LabelTemplateRenameWeb)
+	r.Post("/labels/designer/{id}/default", h.LabelTemplateDefaultWeb)
+	r.Post("/labels/designer/{id}/clear-size", h.LabelTemplateClearSizeWeb)
+	r.Post("/labels/designer/{id}/delete", h.LabelTemplateDeleteWeb)
 	// Druckerintegration (printers.go)
 	r.Get("/admin/printers", h.PrintersPage)
 	r.Post("/admin/printers", h.PrinterSaveWeb)
@@ -859,6 +915,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/procurement/order", h.ProcurementOrderWeb)
 	r.Post("/procurement/cards/{id}/{action}", h.KanbanCardActionWeb)
 	r.Get("/procurement/kanban/{id}/print", h.KanbanPrintPage)
+	r.Post("/procurement/kanban/{id}/print", h.KanbanPrintDirectWeb)
 	r.Get("/procurement/contracts/{id}", h.ContractPage)
 	r.Post("/procurement/contracts/{id}", h.ContractSaveWeb)
 	r.Post("/procurement/contracts/{id}/delete", h.ContractDeleteWeb)
@@ -893,6 +950,10 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/rechtsquellen", h.LegalSaveWeb)
 	r.Post("/rechtsquellen/{id}", h.LegalSaveWeb)
 	r.Post("/rechtsquellen/{id}/delete", h.LegalDeleteWeb)
+	r.Post("/rechtsquellen/{id}/geprueft", h.LegalCheckedWeb) // Aktualisierung (legal_updates.go)
+	r.Post("/rechtsquellen/pruefung", h.LegalAutoWeb)
+	r.Post("/rechtsquellen/vorschlag/{id}/uebernehmen", h.LegalProposalAcceptWeb)
+	r.Post("/rechtsquellen/vorschlag/{id}/verwerfen", h.LegalProposalRejectWeb)
 	r.Get("/ms", h.MSListPage)
 	r.Post("/ms", h.MSCreateWeb)
 	r.Post("/ms/systems", h.MSSystemWeb)
@@ -942,17 +1003,18 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/plant-watch/{id}/delete", h.PlantWatchDeleteWeb)
 	r.Post("/plant-watch/{id}/toggle", h.PlantWatchToggleWeb)
 	r.Post("/plant-watch/{id}/nok", h.PlantWatchNOKWeb) // nOK melden → Ticket (plant_watch_nok.go)
+	r.Post("/plant-watch/{id}/responsible", h.PlantWatchResponsibleWeb) // „Zuständig“ der Anlage wählen
 	r.Get("/infrastructure/{id}", h.InfraDetail)
-	r.Get("/infrastructure/{id}/brief", h.InfraBrief) // Kurzansicht der Liste (infra_tree.go)
+	r.Get("/infrastructure/{id}/brief", h.InfraBrief)      // Kurzansicht der Liste (infra_tree.go)
 	r.Get("/infrastructure/{id}/gauges", h.InfraGaugesWeb) // Reiter „Messmittel“ (gauges_detail.go)
 	r.Get("/infrastructure/{id}/esppdh", h.InfraESPPDHWeb) // Reiter „ESPPDH“ (htmx, alle 10 s)
 	r.Get("/infrastructure/company", h.CompanyPanelWeb)    // Reiter „Firma“: Firmenstammdaten
 	r.Post("/infrastructure/company", h.CompanySaveWeb)
 	r.Post("/infrastructure/company/fiscal", h.CompanyFiscalSaveWeb) // Geschäftsjahr-Beginn
-	h.hmiRoutes(r)                                     // HMI-Fernzugriff (VNC) aus der Anlage
-	h.kioskRoutes(r)                                   // Kiosk-Terminals: HMI am Terminal zeigen (kiosk_terminals.go)
-	h.terminalRoutes(r)                                // Anlagenterminal: Schoner, Störungsinfo, Neu (terminal_page.go)
-	r.Post("/infrastructure/{id}/edit", h.InfraUpdate) // FIX: war PUT, wird von Cloudflare/Nginx blockiert
+	h.hmiRoutes(r)                                                   // HMI-Fernzugriff (VNC) aus der Anlage
+	h.kioskRoutes(r)                                                 // Kiosk-Terminals: HMI am Terminal zeigen (kiosk_terminals.go)
+	h.terminalRoutes(r)                                              // Anlagenterminal: Schoner, Störungsinfo, Neu (terminal_page.go)
+	r.Post("/infrastructure/{id}/edit", h.InfraUpdate)               // FIX: war PUT, wird von Cloudflare/Nginx blockiert
 	r.Get("/infrastructure/{id}/history", h.InfraHistoryWeb)
 	r.Get("/infrastructure/{id}/history.csv", h.InfraHistoryCSV)
 	r.Get("/infrastructure/{id}/records", h.InfraRecordsWeb)
@@ -967,6 +1029,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/infrastructure/{id}/move", h.InfraMoveWeb)               // per Ziehen umhängen (tree_move.go)
 	r.Get("/infrastructure/{id}/parts-search", h.InfraPartsSearchWeb) // Ersatzteile am Gerät eintragen (asset_links_web.go)
 	r.Post("/infrastructure/{id}/links", h.InfraLinksWeb)             // Standort und Zugehörigkeit (asset_links_web.go)
+	r.Post("/infrastructure/{id}/hoses", h.InfraHosesCreateWeb)       // Schläuche erfassen (hoses.go)
+	r.Post("/infrastructure/{id}/hose-successor", h.InfraHoseSuccessorWeb)
 	// Projektmodus schalten (construction_switch.go): ohne PDH_CONSTRUCTION_PREVIEW=1 alle drei 404
 	r.Get("/infrastructure/{id}/construction/preview", h.InfraConstructionPreviewWeb)
 	r.Post("/infrastructure/{id}/construction", h.InfraConstructionOnWeb)
@@ -1319,6 +1383,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/users/{id}/qualifications", h.UserQualificationSaveWeb)
 	r.Post("/users/{id}/groups", h.UserGroupsSaveWeb)
 	r.Post("/users/{id}/terminal-code", h.TerminalPairCodeWeb)
+	r.Post("/users/{id}/terminal-test", h.TerminalTestSwitchWeb) // Testzugriff per Direktlink
 	r.Get("/app/requests/{id}", h.AppRequestPage)
 	r.Post("/app/requests/{id}/approve", h.AppRequestApproveWeb)
 	r.Post("/app/requests/{id}/reject", h.AppRequestRejectWeb)
@@ -1396,7 +1461,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/users/save-web", h.UserSaveWeb)
 	r.Post("/users/external/save-web", h.UserExternalCreateWeb) // Zeitarbeitskraft anlegen (external_users.go)
 	r.Post("/users/{id}/external", h.UserExternalSaveWeb)       // Zeitarbeitskraft ändern (external_users.go)
-	r.Post("/users/{id}/role-web", h.UserRoleWeb) // FIX: war PUT, wird von Cloudflare/Nginx blockiert
+	r.Post("/users/{id}/role-web", h.UserRoleWeb)               // FIX: war PUT, wird von Cloudflare/Nginx blockiert
 	r.Delete("/users/{id}/deactivate-web", h.UserDeactivateWeb)
 	r.Get("/users/{id}/permissions", h.UserPermissionsWeb)
 	r.Post("/users/{id}/permissions", h.UserPermissionSetWeb)
@@ -1408,8 +1473,10 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/complete/{type}/{id}", h.CompletionWeb)
 	r.Post("/complete/{type}/{id}/steps/{stepID}", h.CompletionStepWeb)
 	r.Post("/complete/{type}/{id}/steps/{stepID}/photo", h.CompletionStepPhotoWeb)
+	r.Post("/complete/{type}/{id}/proof-files", h.CompletionProofFilesWeb)
 	r.Post("/time/{id}/confirm", h.TimeConfirmWeb)
 	r.Post("/dashboard/widgets", h.DashboardWidgetsSaveWeb)
+	r.Post("/dashboard/view", h.DashboardViewSaveWeb) // Ansicht der offenen Vorgänge
 	r.Post("/dashboard/w/{id}/note", h.DashboardNoteSaveWeb)
 	r.Post("/display/upload", h.DisplayDocsUploadWeb) // Widget/Baustein „Dokumente“ (display_docs.go)
 	r.Get("/display/docs", h.DisplayDocsInfoWeb)
@@ -1428,8 +1495,10 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/admin/gestaltung", h.UICatalogPage)                             // Bausteinkatalog (ui_catalog.go)
 	r.Get("/admin/gestaltung/seitenaufbau", h.UILayoutPage)                 // Seitenvorlagen und ihre Seiten (ui_layout.go)
 	r.Post("/admin/gestaltung/frame", h.UIFrameDefaultSaveWeb)              // Firmenvorgabe des Rahmens (ui_frame.go)
+	r.Post("/admin/gestaltung/erledigt", h.DoneTintSaveWeb)                 // Farbton für Erledigtes (done_tint.go)
 	r.Post("/admin/gestaltung/lesebereich", h.FeedFirmSaveWeb)              // Firmenvorgabe des Lesebereichs (feed_columns.go)
 	r.Get("/admin/direktlinks", h.DirectLinksPage)                          // Direktlinks für Geräte-Seiten (direktlinks.go)
+	h.supportRoutes(r)                                                      // Supportvertrag (support.go)
 	r.Post("/admin/gestaltung/areas", h.UIAreasDefaultSaveWeb)              // Firmenvorgabe der Bereiche (nav_areas.go)
 	r.Post("/admin/gestaltung/startseite-rolle", h.DashboardRoleDefaultWeb) // Startseite je Rolle (dashboard_roles.go)
 	r.Post("/admin/gestaltung/zuordnen", h.NavAssignmentSaveWeb)            // Menü zuordnen (nav_assignment.go)
@@ -1975,6 +2044,7 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		CanEnergy:              h.rbac.HasPermissionForUser(u.ID, string(u.Role), permEnergyView) || h.rbac.HasPermissionForUser(u.ID, string(u.Role), permEnergyEdit),
 		CanESPPDH:              h.rbac.HasPermissionForUser(u.ID, string(u.Role), permESPView) || h.rbac.HasPermissionForUser(u.ID, string(u.Role), permESPEdit),
 		TerminalInfraID:        h.terminalInfraID(r),
+		TestTerminal:           h.testViewName(r),
 		CanBackup:              h.rbac.HasPermissionForUser(u.ID, string(u.Role), "system.backup"),
 		CanPrinters:            h.rbac.HasPermissionForUser(u.ID, string(u.Role), "printers.manage"),
 		CanKioskTerminals:      h.canManageKiosk(r),
@@ -1990,12 +2060,16 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 	}
 	b.navCan = func(perm string) bool { return h.rbac.HasPermissionForUser(u.ID, string(u.Role), perm) } // Navigation: Einträge ohne Recht fehlen
 	b.AuditAll = b.navCan("inventory.audit") && h.stockPermAll(r, "inventory.audit")
+	b.labelDesign = b.navCan(permLabelsDesign) && h.hasPermEverywhere(r, permLabelsDesign)
 	// Eintrag „Core-Einstellungen“ (nav.go): mindestens ein Abschnitt nach Einzelrecht
 	b.coreSec = h.coreSectionsFor(r, &b)
 	b.CanCoreSettings = coreSectionsAny(b.coreSec)
 	if b.CanServices {
 		b.ServiceList, _ = h.visibleServices(r) // je Dienst ein Band im Menüband (ribbon.go)
 		b.HasServices = len(b.ServiceList) > 0
+	}
+	if u.ID != "" { // Bereichsrechte: nur Ausblenden, Gäste unverändert
+		h.setAreaVisibility(r.Context(), &b, b.navCan)
 	}
 	b.Nav = buildNav(&b, h.userNavLayout(r.Context(), u.ID))
 	b.Mirror = h.mirrorBanner(r)
@@ -2431,6 +2505,7 @@ func (h *Handler) Dashboard(w http.ResponseWriter, r *http.Request) {
 
 	// ── Vorgänge für die Widgets Tabelle und Zeitstrahl ──
 	data.GanttItems = h.scopeGantt(ctx, h.requestScope(r), h.buildDashboardGantt(ctx, now))
+	h.openItemDetails(ctx, h.requestScope(r), data.GanttItems) // Angaben für Kacheln und Board (dashboard_view.go)
 
 	h.render(w, "dashboard", data)
 }
@@ -2480,6 +2555,7 @@ func (h *Handler) buildDashboardGantt(ctx context.Context, now time.Time) []Gant
 				ID: t.ID, RefType: "task", Title: t.Title,
 				StartISO: start.Format("2006-01-02"), EndISO: end.Format("2006-01-02"),
 				IsProvisional: provisional, IsDone: isDone, IsRunning: t.Status == "in_progress", Color: color,
+				IsLater:         !isDone && t.DueDate != nil && taskIsLater(*t.DueDate, now),
 				DetailURL:       "/tasks/" + t.ID,
 				DueDateEndpoint: "/api/v1/tasks/" + t.ID + "/edit",
 			})
@@ -2771,18 +2847,20 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 
 type TimePageData struct {
 	BaseData
-	TodayStr     string
-	WeekStr      string
-	TodayCount   int
-	Entries      []TimeEntryView
-	Running      *TimeEntryView
-	IsAdmin      bool
-	Users        []UserOption
-	FilterUser   string
-	FilterRange  string
-	FilterRaster string
-	RangeFromISO string
-	RangeToISO   string
+	// Auswahl im Baum links: Name und Adresse zum Aufheben (plan_tree.go)
+	Selection, SelectionClear string
+	TodayStr                  string
+	WeekStr                   string
+	TodayCount                int
+	Entries                   []TimeEntryView
+	Running                   *TimeEntryView
+	IsAdmin                   bool
+	Users                     []UserOption
+	FilterUser                string
+	FilterRange               string
+	FilterRaster              string
+	RangeFromISO              string
+	RangeToISO                string
 	// Von Kollegen eingetragene, noch zu bestaetigende eigene Zeiten
 	// (Abschluss-Assistent, "wer war dabei") – unabhaengig vom Zeitraum
 	PendingEntries []TimeEntryView
@@ -2821,6 +2899,7 @@ type TimePreset struct {
 // TimeFilterView: gewählte Filter der Zeitbuchungen.
 type TimeFilterView struct {
 	Person, Team, Dept, Infra, InfraLabel, Target, CostCenter, Activity, Origin string
+	PersonDept                                                                  string // Abteilung der Person (Baum links)
 }
 
 type TimeEntryView struct {
@@ -3311,8 +3390,8 @@ func (h *Handler) authMiddleware(next http.Handler) http.Handler {
 				http.Redirect(w, r, "/e/"+id, http.StatusFound)
 				return
 			}
-			// … sonst erst anmelden, dann zurueck auf die Infoseite
-			if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/a/") {
+			// … sonst erst anmelden, dann zurueck auf die Infoseite bzw. zum Terminal (Direktlink zum Ausprobieren)
+			if r.Method == http.MethodGet && (strings.HasPrefix(r.URL.Path, "/a/") || strings.HasPrefix(r.URL.Path, "/terminal/test/")) {
 				http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound)
 				return
 			}
@@ -3421,7 +3500,7 @@ func (h *Handler) FaultDetail(w http.ResponseWriter, r *http.Request) {
 	base.CopilotRef = "fault:" + id
 	data := FaultDetailData{
 		BaseData: base,
-		Users:    h.userOptions(ctx),
+		Users:    h.assigneeOptions(ctx),
 		Fault: FaultDetailView{
 			ID: fault.ID, Title: fault.Title,
 			Description:      fault.Description,
@@ -3609,7 +3688,7 @@ func (h *Handler) TicketDetail(w http.ResponseWriter, r *http.Request) {
 	tbase.CopilotRef = "ticket:" + id
 	data := TicketDetailData{
 		BaseData: tbase,
-		Users:    h.userOptions(ctx),
+		Users:    h.assigneeOptions(ctx),
 		Ticket: TicketView{
 			ID: t.ID, Title: t.Title, Description: t.Description,
 			InfraName: h.infraName(ctx, t.InfrastructureID),
@@ -4354,10 +4433,10 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 	lastName := strings.TrimSpace(r.FormValue("last_name"))
 	password := r.FormValue("password")
 	missing := func() bool {
-		if username != "" && email != "" && firstName != "" && lastName != "" {
+		if username != "" && firstName != "" && lastName != "" {
 			return false
 		}
-		http.Error(w, "Vorname, Nachname, Benutzername und E-Mail sind Pflichtfelder", http.StatusBadRequest)
+		http.Error(w, "Vorname, Nachname und Benutzername sind Pflichtfelder", http.StatusBadRequest)
 		return true
 	}
 	roleValue := strings.TrimSpace(r.FormValue("role"))
@@ -4768,7 +4847,15 @@ func (h *Handler) RoleCreateWeb(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/admin/roles?error="+url.QueryEscape("Schlüssel und Anzeigename ausfüllen"), http.StatusFound)
 		return
 	}
-	if _, err := h.rbac.CreateRole(r.Context(), key, label, level); err != nil {
+	// Bereiche sind vorausgewählt, damit niemand versehentlich eine leere Leiste bekommt –
+	// weitergegeben wird aber nur, was man selbst hat (mayGrant).
+	var areas []string
+	for _, p := range areaPermKeys() {
+		if h.mayGrant(r, p) {
+			areas = append(areas, p)
+		}
+	}
+	if _, err := h.rbac.CreateRole(r.Context(), key, label, level, areas...); err != nil {
 		http.Redirect(w, r, "/admin/roles?error="+url.QueryEscape("Rolle „"+label+"“ nicht angelegt – gibt es den Schlüssel „"+key+"“ schon?"), http.StatusFound)
 		return
 	}

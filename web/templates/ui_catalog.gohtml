@@ -70,6 +70,16 @@
       <button type="submit" class="btn btn-primary">Speichern</button>
     </form>
   </section>
+  <section class="card" id="erledigt">
+    <h2>Erledigtes grün hinterlegen</h2>
+    <p class="rule">Beendete Stillstände und erledigte Vorgänge sind in den Listen grün hinterlegt. Der Farbton gilt für die ganze Firma, hell wie dunkel.</p>
+    {{if .DoneSaved}}<p class="uc-saved"><i class="ti ti-check"></i> Gespeichert.</p>{{end}}
+    {{if not .FeedCanEdit}}<p class="rule">Die Vorgabe gilt für die ganze Firma und lässt sich nur mit dem Recht „Oberfläche: Vorgaben für Firma und Rollen“ in allen Abteilungen ändern.</p>{{end}}
+    <form method="post" action="/admin/gestaltung/erledigt" class="uc-demo"{{if not .FeedCanEdit}} inert{{end}}>
+      {{range .DoneTints}}<label><input type="radio" name="tone" value="{{.Key}}"{{if .Checked}} checked{{end}}> <span style="{{.Style}};padding:var(--sp-1) var(--sp-3);border:1px solid var(--border);border-radius:var(--r-s)">{{.Label}}</span></label>{{end}}
+      <button type="submit" class="btn btn-primary">Speichern</button>
+    </form>
+  </section>
   <section class="card" id="startseite-rollen">
     <h2>Startseite je Rolle</h2>
     <p class="rule">Wer seine Startseite nicht selbst angepasst hat, sieht die Vorgabe seiner Rolle – ohne Vorgabe der Rolle die der Firma (Core-Einstellungen → Standards für alle). „Übernehmen“ macht deine jetzige Startseite zur Vorgabe der Rolle. Wer seine Startseite schon angepasst hat, behält sie, bis er im Band Dashboard „Auf Vorgabe zurücksetzen“ drückt.</p>

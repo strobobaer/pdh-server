@@ -164,6 +164,7 @@ var settingsGroups = []settingsGroupDef{
 		srvLeaf("system", "Update-Agent & Sicherungsordner", "ti-refresh", nil),
 		navLeaf("backup"),
 		navLeaf("cleanup"),
+		navLeaf("support"),
 	}},
 	{"g:betrieb", "Betrieb & Geräte", "ti-building-factory-2", []settingsLeafDef{
 		coreLeaf("ruestzeiten", "Rüstzeiten", ""),
@@ -178,6 +179,7 @@ var settingsGroups = []settingsGroupDef{
 		navLeaf("direktlinks"),
 		navLeaf("appdevices"),
 		navLeaf("printers"),
+		navLeaf("labeldesign"),
 	}},
 	{"g:stammdaten", "Stammdaten & Gestaltung", "ti-database", []settingsLeafDef{
 		navLeaf("costcenters"),

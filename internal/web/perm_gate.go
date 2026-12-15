@@ -484,10 +484,19 @@ var gateRules = []gateRule{
 	// Rechtsquellen haben keine Abteilung: das Recht muss überall gelten
 	gr(wPost, permLegalAdmin, gateEverywhere, false, `^/rechtsquellen`+gID+`/delete$`),
 	gr(wPost, permLegalEdit, gateEverywhere, false, `^/rechtsquellen(?:/`+uuidRe+`)?/?$`),
+	gr(wPost, permLegalEdit, gateEverywhere, false, `^/rechtsquellen`+gID+`/geprueft$`),
+	gr(wPost, permLegalEdit, gateEverywhere, false, `^/rechtsquellen/vorschlag`+gID+`/(?:uebernehmen|verwerfen)$`),
+	gr(wPost, permLegalAdmin, gateEverywhere, false, `^/rechtsquellen/pruefung$`),
 	gr(wPost, permSetupAdmin, setupRef, false, `^/setup`+gID+`/delete-web$`),
 	gr(wPost, permEnergyAdmin, meterRef, false, `^/energy/meters`+gID+`/delete-web$`),
 	gr(wPost, permEnergyAdmin, "", false, `^/energy/thresholds`+gID+`/delete-web$`), // Datensatz (Anlage der Messstelle) prüft der Handler
 	gr("DELETE", "maintenance.admin", "", false, apiV1+`/maintenance/checklists`+gID+gEnd),
+	// ── Protokollierung (protocol_*.go): Abteilung und Datensatz prüft der Handler. Freigeben und die
+	// Sammelaktion haben bewusst keine Regel – die verantwortliche Person darf auch ohne Recht ──
+	gr(wPost, permProtoAdmin, "", false, `^/protocols`+gID+`/delete$`),
+	gr(wPost, permProtoAdmin, "", false, `^/protocols/(?:automatik|zeitplan|trigger)(?:`+gID+`/delete)?$`),
+	gr(wPost, "protocols.send", "", false, `^/protocols`+gID+`/send$`),
+	gr(wPost, "protocols.create", "", false, `^/protocols(?:`+gID+`/(?:regenerate|new-version))?/?$`),
 	// ── Messmittel (gauges.go): Löschen nur Bereichsadministrator; die Ziel-Abteilungen beim Anlegen
 	// und Ändern prüft der Handler ──
 	gr(wPost, permGaugesAdmin, gaugeRef, false, `^/gauges`+gID+`/delete$`),
@@ -524,14 +533,18 @@ var gateRules = []gateRule{
 	gr(wPost, permNetwork, "", false, `^/admin/network/suggestions/(?:adopt|adopt-all|hide)$`),
 	// Core-Einstellungen → Karte „Betriebssystem“: prüfen, aktualisieren, Haken beim PDH-Update (os_updates.go)
 	gr(wPost, permOSUpdate, gateEverywhere, false, `^/core/settings/os-update/(?:check|install|config)$`),
+	// Verwaltung → Support: Anfrage zum Supportvertrag verschicken (support.go)
+	gr(wPost, permSupport, gateEverywhere, false, `^/admin/support/anfrage$`),
 	// Seite „Gestaltung“: Firmenvorgaben des neuen Rahmens (ui_frame.go, nav_areas.go)
 	gr(wPost, permUIDefaults, "", false, `^/admin/gestaltung/(?:frame|areas|zuordnen|zuordnen/reset|startseite-rolle)$`),
 	// … Lesebereich (Zeilenvorgabe, Gäste dürfen schreiben): gilt für die ganze Firma, darum nur mit dem Recht überall
-	gr(wPost, permUIDefaults, gateEverywhere, false, `^/admin/gestaltung/lesebereich$`),
+	gr(wPost, permUIDefaults, gateEverywhere, false, `^/admin/gestaltung/(?:lesebereich|erledigt)$`),
 	// Karte „Bildschirmschoner“: Firmeneinstellung, Profile, Geräte – nur mit dem Recht überall (screensaver_settings.go)
 	gr(wPost, permUIDefaults, gateEverywhere, false, `^/admin/gestaltung/schoner(?:/profil(?:`+gID+`/delete)?|/geraet`+gID+`(?:/delete)?)?$`),
 	// Cockpit der Core-Einstellungen: Firmenvorgabe nur mit Oberflächen-Vorgaben überall (cockpit.go)
 	gr(wPost, permUIDefaults, gateEverywhere, false, `^/core/settings/cockpit/default$`),
+	// Etiketten-Designer: Vorlagen gelten für das ganze Unternehmen (label_templates_web.go)
+	gr(wPost, permLabelsDesign, gateEverywhere, false, `^/labels/designer(?:/.*)?$`),
 	// Infobildschirm: Folien anlegen, ändern, verschieben, löschen mit terminal.slides.edit
 	gr(wPost, permTerminalSlides, "", false, `^/terminal-slides(?:`+gID+`(?:/delete|/move)?)?/?$`),
 	// … und Folien für den Bildschirmschoner freigeben (der Handler verlangt zusätzlich terminal.slides.edit)
@@ -712,6 +725,8 @@ var gateRules = []gateRule{
 	gr(wPost, "infrastructure.edit", "infrastructure", false, `^/infrastructure`+gID+`/move$`),
 	// Standort und Zugehörigkeit (asset_links_web.go): Recht am Gerät hier, Sicht auf das Ziel prüft saveAssetLinks
 	gr(wPost, "infrastructure.edit", "infrastructure", false, `^/infrastructure`+gID+`/links$`),
+	// Schläuche erfassen und Nachfolger (hoses.go); übergeordnete Anlage und Projektmodus prüft der Handler
+	gr(wPost, "infrastructure.edit", "infrastructure", false, `^/infrastructure`+gID+`/(hoses|hose-successor)$`),
 	// Anlagen am Ersatzteil (asset_links_part.go): das Recht muss irgendwo vorhanden sein; je Anlage und
 	// die Sicht auf das Teil prüft savePartUses
 	gr(wPost, "infrastructure.edit", "", false, `^/inventory`+gID+`/used-in$`),
@@ -752,6 +767,10 @@ var gateRules = []gateRule{
 // eingehängt (main.go): alle Schreib-Routen aus gateRules brauchen ihr Recht –
 // für einen Datensatz in seiner Abteilung (Rechte auf Abteilungsebene).
 func (h *Handler) PermissionGateMiddleware(next http.Handler) http.Handler {
+	return h.testViewExit(h.permissionGate(next))
+}
+
+func (h *Handler) permissionGate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions || h.rbac == nil {
 			next.ServeHTTP(w, r)

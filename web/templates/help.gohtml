@@ -90,6 +90,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li><b>Rechts</b> liegen senkrechte Reiter (Chat, Suche, Copilot, Aktivität, Hilfe). Ein Klick klappt die Leiste auf, ein zweiter wieder zu.</li>
     <li><b>Wer ist online?</b> Der Reiter <b>Aktivität</b> zeigt oben alle, die PDH gerade geöffnet haben (grüner Punkt), darunter aufklappbar die übrigen mit „zuletzt gesehen“ (z. B. „vor 20 Min.“, „gestern 14:10“). Die Liste aktualisiert sich alle 30 Sekunden; Terminals (Systembenutzer) erscheinen nicht.</li>
     <li><b>Nur was du darfst:</b> Die Navigation zeigt einen Bereich nur, wenn du dort wenigstens ein Recht hast. Ohne Recht für Tickets, Störungen, Wartung, Aufgaben, Kalender, Ersatzteile und Lager, IT-Assets oder Hersteller &amp; Lieferanten fehlt der Eintrag ganz. Fehlt dir einer, fragt dein Administrator unter <b>Rollen &amp; Rechte</b> nach.</li>
+    <li><b>Ausgeblendete Bereiche:</b> Ein Administrator kann ganze Bereiche (Vorgänge, Anlagen, Material, Messmittel, Labor, Planung, Wissen, Daten, Verwaltung, Dienste) für eine Rolle oder eine Person ausblenden. Sie fehlen dann links in der Leiste samt ihren Unterseiten und Favoriten, auch am Handy; in der klassischen Oberfläche fehlen die passenden Menüeinträge. <b>Start</b> ist immer da. Ein Eintrag, der in mehreren Bereichen steht (z. B. Zeiterfassung), bleibt über den sichtbaren Bereich erreichbar. Ausblenden ist kein Sperren (<a href="#area-rights">mehr</a>).</li>
     <li><b>Breite ändern:</b> Mit der Maus an den Innenrand der Navigation oder der aufgeklappten rechten Seitenleiste fahren – der Rand färbt sich, der Mauszeiger wird zu <b>↔</b>. Dann ziehen. Dein Browser merkt sich die Breite. <b>Doppelklick</b> auf den Rand stellt die Standardbreite wieder her. Mit der Tastatur: Rand mit Tab anwählen, dann Pfeiltasten. Auf Smartphone und Tablet entfällt das, dort fahren die Leisten über den Inhalt.</li>
     <li>Der <b>Hilfe-Reiter</b> rechts zeigt dir immer das passende Kapitel zur Seite, auf der du gerade bist.</li>
   </ul>
@@ -157,9 +158,10 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <table>
     <tr><td><b>Schnellzugriff</b></td><td><b>Schnellaktionen</b> (große Knöpfe: Neu anlegen, Störung melden, Ticket, Zeit erfassen, Ersatzteil suchen …), <b>Eigene Links</b>, <b>Scannen</b> (QR-Code oder Barcode mit der Handy-Kamera – siehe unten)</td></tr>
     <tr><td><b>Herkunft</b></td><td><b>Offene Tickets</b> und <b>Aktive Störungen</b> zeigen unter der Zahl, woher die offenen Vorgänge kommen, z. B. „davon 3 aus SAP PM · 2 aus der App · 1 vom Terminal“. <b>Aktuelle Störungen</b> und <b>Mir zugewiesen</b> zeigen die Herkunft als kleines Schild (<a href="#tickets">mehr</a>). Von Hand angelegte Vorgänge zählen dort nicht mit.</td></tr>
-    <tr><td><b>Tabelle und Zeitstrahl</b></td><td>Die Widgets <b>Tabelle offener Vorgänge</b> und <b>Zeitstrahl</b> (unter „Listen“) zeigen alle offenen Störungen, Tickets, Wartungen und Aufgaben. Über beiden wählst du wie im Leitstand, was angezeigt wird (Störungen, Tickets, Wartung, Aufgaben, nur überfällige, nur ohne Zuständigen) – dein Browser merkt sich die Auswahl. Eine Zeile antippen öffnet den Vorgang; im Zeitstrahl verschiebst du den Termin per Ziehen. Beide gibt es je einmal – wer sie nicht braucht, nimmt sie unter <b>Dashboard anpassen</b> heraus.</td></tr>
+    <tr><td><b>Tabelle und Zeitstrahl</b></td><td>Die Widgets <b>Offene Vorgänge</b> und <b>Zeitstrahl</b> (unter „Listen“) zeigen alle offenen Störungen, Tickets, Wartungen und Aufgaben. Über beiden wählst du wie im Leitstand, was angezeigt wird (Störungen, Tickets, Wartung, Aufgaben, nur überfällige, nur ohne Zuständigen) – dein Browser merkt sich die Auswahl. Bei <b>Offene Vorgänge</b> schaltest du oben zwischen <b>Tabelle</b>, <b>Kacheln</b> (wie am Leitstand: Art, Priorität, Termin, Titel, Ersteller, Zuständige, Status) und <b>Board</b> (Spalten nach Status) um. Die Wahl wird für dein Konto gemerkt, Vorgabe ist die Tabelle; die Auswahl darüber gilt in allen drei Ansichten. Der Schalter <b>Erledigte</b> daneben blendet die erledigten, noch nicht archivierten Vorgänge der letzten 14 Tage in allen drei Ansichten ein oder aus (Vorgabe: aus; auch das wird für dein Konto gemerkt); im Board kommt dann die Spalte <b>Erledigt</b> dazu. <b>Neu angekommene Störungen</b> (Status „Erkannt“, wie „davon neu gemeldet“ bei den aktiven Störungen) sind rot hinterlegt und tragen das Schild <b>Neu</b>. Das Board zeigt nur an – Karten in eine andere Spalte ziehst du im Board der jeweiligen Vorgangsart. Am Handy stehen die Kacheln untereinander, das Board wischst du seitwärts. Eine Zeile, Kachel oder Karte antippen klappt den Vorgang auf; im Zeitstrahl verschiebst du den Termin per Ziehen. Beide gibt es je einmal – wer sie nicht braucht, nimmt sie unter <b>Dashboard anpassen</b> heraus.</td></tr>
     <tr><td><b>Kennzahlen</b></td><td>Offene Tickets, Aktive Störungen, Wartung fällig, Nachbestellen, Meine Aufgaben, Meine Stunden, Verlauf 14 Tage (Tickets und Störungen pro Tag)</td></tr>
     <tr><td><b>Listen</b></td><td><b>Mir zugewiesen</b> (das Dringendste zuerst, Überfälliges rot), Aktuelle Störungen, Wartungen nächste 7 Tage, Bestellliste (Teile unter Mindestbestand, mit dem Lagerplatz, an dem die meisten liegen), <b>Anlagen-Schnellübersicht</b> (Ampel einer <a href="#watch">Schnellübersicht</a> mit NOK-Bauteilen und Störungen)</td></tr>
+    <tr><td><b>Listen der Bereiche</b></td><td>Je Kachel höchstens acht Zeilen, ein Klick öffnet den Eintrag: <b>Laufende Stillstände</b> (der längste zuerst), <b>Laufende Rüstzeiten</b> (rot, wenn die Höchstdauer überschritten ist), <b>Offene Projekte</b> (nächster Endtermin zuerst, abgelaufene rot), <b>Offene Prüfaufträge</b> aus dem Labor, <b>Fällige Prüfpflichten</b> der Anlagen, <b>IT: offline und in Wartung</b>, <b>Offene Bestellungen</b> (überfällige zuerst) und <b>Fällige Messmittel</b>. Du siehst nur, was du auch auf der jeweiligen Seite sehen darfst – mit dem Recht in einer Abteilung also nur deren Einträge.</td></tr>
     <tr><td><b>Dokumente</b></td><td>Unter „Listen“: Bilder, PDF, Word- (.docx) und Excel-Dateien (.xlsx, .xls, .csv) anzeigen, z. B. Arbeitsanweisungen oder Aushänge. Unter <i class="ti ti-settings"></i> <b>Dateien hinzufügen</b>, mit ↑ ordnen, mit ✕ entfernen; Wechselzeit und Höhe einstellen. Mehrere Dateien wechseln sich ab – Maus darüber hält an, ‹ › blättert, ↗ öffnet die Datei. Hochladen braucht das Recht <i>Dokumente für Dashboard und Leitstand hochladen</i>.</td></tr>
     <tr><td><b>Schichtplan</b></td><td>Unter „Listen“: der Schichtplan wie im Planer – Schichten × Tage mit den eingeteilten Namen, darunter Sonderdienste und Bereitschaft (mit Telefonnummer, wenn bei der Dienstart eingestellt). Die Namen stehen groß, damit man sie auch aus Abstand lesen kann; die Felder sind immer so breit, dass Name und Telefonnummer ganz zu sehen sind (bei wenig Platz seitlich schieben). Oben Woche blättern, Schichtmodell und Feldhöhe wählen; <b>Planer</b> öffnet die Einteilung. Braucht das Recht <i>Schichtplan sehen</i>.</td></tr>
     <tr><td><b>Schichtplan Team</b></td><td>Unter „Listen“: alle aus deiner Abteilung mit ihrer Schicht der nächsten 7 Tage, Urlaub und Abwesenheit stehen in der Zelle. Du stehst oben. Den Grund einer Abwesenheit sieht nur, wer alle Abwesenheiten sehen darf, Entwürfe nur, wer Schichten plant. Braucht das Recht <i>Schichtplan sehen</i>.</td></tr>
@@ -208,6 +210,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     Klickst du z. B. in einem Ticket auf die Anlage, öffnet sie sich rechts im <b>PDH-Viewer</b>. Mit <kbd>Esc</kbd> schließt du ihn wieder. <kbd>Strg</kbd>+Klick öffnet stattdessen einen neuen Tab.</div>
   <div class="hb-howto" id="hb-statusbar"><b><i class="ti ti-progress"></i> Die Statusleiste unten</b>
     Ganz unten siehst du, was PDH gerade macht – im Balken steht die Tätigkeit und der Fortschritt in Prozent, z. B. „Speichere: Anlegen … 62 %“. Bei Uploads und Downloads ist es der echte Fortschritt, sonst läuft der Balken gleichmäßig bis 90 % und springt bei Abschluss auf <b>Fertig 100 %</b>. Blau = arbeitet, grün = fertig, gelb = Hinweis, rot = Fehler. Lehnt PDH etwas ab, steht der Grund da, z. B. „Am Lagerort läuft eine Inventur“ – am Handy ganz, am breiten Bildschirm ganz im Tooltip. Kennt PDH den Grund nicht, steht dort „Nicht ausgeführt“ mit der Fehlernummer. Hintergrund-Aktualisierungen, z. B. von Widgets, zeigt die Leiste nicht an.</div>
+  <div class="hb-howto" id="hb-voice"><b><i class="ti ti-microphone"></i> Text sprechen statt tippen</b>
+    Das PDH hat noch kein eigenes Diktieren, aber dein Gerät kann es für jedes Textfeld (Beschreibung, Maßnahme, Lösung, Kommentar): Auf <b>Handy und Tablet</b> tippst du auf das <b>Mikrofon-Symbol der Bildschirmtastatur</b> (Android und iPhone) und sprichst. Am <b>Windows-PC</b> drückst du <kbd>Windows</kbd>+<kbd>H</kbd>. Die Aufnahme verarbeitet dabei der Hersteller deines Geräts, nicht das PDH. Bei sensiblen Inhalten schreibst du lieber.</div>
   {{template "hb-shots" (dict "Ref" (index $s "start") "Can" $can)}}
 </section>
 
@@ -332,14 +336,23 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Anlegen</b> öffnet die Rüstzeit. Eine laufende Rüstzeit beendest du dort mit <b>Beenden</b>.</li>
     </ol>
     Einen Schritt „Wer?“ gibt es hier nicht: Zugeordnet wird von selbst der Schichtführer im Dienst, verantwortlich ist der Anlagenverantwortliche.</div>
+  <h3 id="assignees"><i class="ti ti-users"></i> Wen kann ich auswählen? Instandhaltung zuerst</h3>
+  <p>Überall, wo Arbeit zugewiesen wird (<b>Zuständig</b>, <b>Zugewiesen</b>, <b>Verantwortlich</b>, Mitwirkende, <b>Wer war dabei?</b>), stehen zuerst nur die Personen der <b>Instandhaltung</b> zur Wahl.</p>
+  <ul>
+    <li><b>Alle Abteilungen anzeigen</b> ankreuzen: Dann stehen alle aktiven Benutzer in der Liste.</li>
+    <li>Wer schon eingetragen ist, bleibt immer sichtbar und ausgewählt – auch aus einer anderen Abteilung.</li>
+    <li>Gehört niemand zu den eingestellten Abteilungen, werden alle gezeigt. Der Haken sagt das dazu.</li>
+  </ul>
+  <p><b>Administration:</b> Unter <b>Core-Einstellungen</b> in der Karte <b>Instandhaltung: Zuweisungen und „Wer war dabei?“</b> trägst du die Abteilungen ein. Teilwort genügt („Elektro“ passt auf „Elektrowerkstatt“). Unterabteilungen zählen mit. Dafür muss bei den Benutzern die Abteilung gepflegt sein.</p>
+
   <h3 id="completion"><i class="ti ti-circle-check"></i> Vorgänge abschließen: der Abschluss-Assistent</h3>
   <p>Tickets, Störungen, Aufgaben und Wartungen schließt du immer mit dem <b>grünen Haken</b> ab – auf der Detailseite oder in der Liste: Zeile anklicken → <b>Fertigstellen</b> (bzw. <b>Beheben</b>, <b>Abschließen</b>, <b>Erledigen</b>, <b>Durchführen</b>). Ein Assistent führt dich in fünf kurzen Schritten durch; erst wenn alles da ist, geht es weiter.</p>
   {{template "hb-fig-completion"}}
   <div class="hb-howto"><b><i class="ti ti-circle-check"></i> So schließt du einen Vorgang ab</b>
     <ol class="hb-steps">
       <li><b>Material:</b> Verwendete Ersatzteile suchen oder das Etikett scannen, Lagerort und Menge wählen, <b>Reservieren</b> – die Menge wird sofort vom Lagerplatz abgebucht (<a href="#reservation">Reservierung</a>; dort steht auch, <a href="#material-vorgang">welche Teile du findest</a>). Zu viel reserviert? <b>Zurückbuchen</b> an der Position. Ohne Teile: <b>Kein Material verwendet</b> ankreuzen. <b>OK – weiter</b>.</li>
-      <li><b>Zeit:</b> Beginn und Dauer angeben (Schnellwahl 15 min bis 8 h). Läuft dein Timer für diesen Vorgang, wird er automatisch gestoppt. Hast du schon Zeit erfasst, ist weitere Zeit freiwillig.</li>
-      <li><b>Wer war dabei?</b> Mitarbeitende ankreuzen, die mitgearbeitet haben. Vorgeschlagen werden die Abteilungen aus den Core-Einstellungen (z. B. Instandhaltung, Elektro); <b>Alle Abteilungen anzeigen</b> zeigt alle. Niemand? Einfach weiter.</li>
+      <li><b>Zeit:</b> Dauer angeben (Schnellwahl 15 min bis 8 h) – der Beginn rechnet sich rückwirkend aus „jetzt minus Dauer“, du kannst ihn aber ändern. Darunter zeigt der <b>Zeitstrahl</b> des Tages deine belegten Zeiten und die freien Lücken; eine Lücke antippen setzt den Beginn. Eine Überschneidung zeigt der Assistent sofort an, erst mit freier Zeit geht es weiter. Läuft dein Timer für diesen Vorgang, wird er automatisch gestoppt. Hast du schon Zeit erfasst, ist weitere Zeit freiwillig.</li>
+      <li><b>Wer war dabei?</b> Mitarbeitende ankreuzen, die mitgearbeitet haben. Zur Wahl steht die <a href="#assignees">Instandhaltung</a>; <b>Alle Abteilungen anzeigen</b> zeigt alle. Wer angekreuzt ist, bleibt auch beim Suchen angekreuzt. Niemand? Einfach weiter.</li>
       <li><b>Kommentar:</b> kurz, was gemacht wurde – erscheint als Maßnahme im Verlauf. Bei Tickets, Störungen und Aufgaben optional die <b>Ursache</b>.</li>
       <li><b>Fertig</b> macht die Reservierungen zum Verbrauch und schließt ab. <b>Geht noch weiter</b> speichert Zeit, Reservierung und Kommentar – der Vorgang bleibt <i>in Bearbeitung</i>, z. B. bei Schichtende oder wenn Teile fehlen.</li>
     </ol>
@@ -347,7 +360,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <ul>
     <li>Bei <b>Wartungen</b> mit Checkliste ist die <b>Checkliste der erste Schritt</b> des Assistenten – Punkt für Punkt mit Foto je Punkt, auch am Leitstand. Beim Abschluss entsteht das Wartungsprotokoll als PDF an Auftrag und Anlage (<a href="#maintenance">mehr</a>).</li>
     <li>Kann der Vorgang nicht geschlossen werden (z. B. fehlt dir die Berechtigung zum Abschließen), wird das Erfasste trotzdem gespeichert und der Grund angezeigt.</li>
-    <li><b>Administration:</b> Die vorgeschlagenen Abteilungen stellst du unter <b>Core-Einstellungen → Abschluss-Assistent: Wer war dabei?</b> ein (Teilwort genügt, „Elektro“ passt auf „Elektrowerkstatt“).</li>
+    <li><b>Administration:</b> Welche Abteilungen zur Instandhaltung gehören, stellst du in den <b>Core-Einstellungen</b> ein (<a href="#assignees">mehr</a>).</li>
   </ul>
   {{template "hb-shots" (dict "Ref" (index $s "records") "Can" $can)}}
 </section>
@@ -403,6 +416,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol>
     Auch der Standard-Leitstand lässt sich so bearbeiten. Überschrift und Untertitel änderst du auch direkt im Leitstand mit <b>✎</b>. Ein Terminal bekommt einen bestimmten Leitstand im Benutzerstamm (Feld <b>Leitstand</b> bei Systemnutzern).</div>
   <p>Der Leitstand sieht aus wie das übrige PDH: dasselbe Farbschema aus dem <b>Erscheinungsbild</b> (Firmenfarbe), Hell und Dunkel wie eingestellt. Die Arten haben überall dieselbe Farbe – <span style="color:#f97316">■</span> Störung, <span style="color:#0ea5e9">■</span> Ticket, <span style="color:#c99a3c">■</span> Wartung, <span style="color:#8b5cf6">■</span> Aufgabe; Rot bleibt für <b>überfällig</b> reserviert.</p>
+  <p><b>Gerade gelöst:</b> Eine gelöste Störung oder ein gelöstes Ticket bleibt auch am Leitstand <b>24 Stunden</b> stehen: grün hinterlegt, mit dem Stand „Gelöst“ und hinter den offenen Vorgängen. Es zählt nicht in den Kennzahlen, ist nie überfällig oder „ohne Zuständigen“ und hat keine Knöpfe zum Übernehmen oder Abschließen. Ohne Anmeldung sieht man davon nur, was man auch von offenen Vorgängen derselben Art sieht.</p>
   <p>Auch hier legst du mit dem <a href="#creation">Erstellungs-Assistenten</a> an, groß und fingerfreundlich – nur <b>ohne Zuweisung</b>: Statt „Wer kümmert sich?“ fragt der Leitstand <b>Wer meldet?</b>. Den Vorgang verteilen danach die Broker.</p>
   <div class="hb-howto"><b><i class="ti {{kindIcon "fault"}}"></i> So meldest du eine Störung am Leitstand</b>
     <ol class="hb-steps">
@@ -521,7 +535,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Der Kommentar erscheint sofort mit deinem Namen und der Uhrzeit; die Seite muss nicht neu geladen werden. Er steht auch in der Historie der Anlage.</li>
     </ol>
     Kommentare dürfen alle schreiben, die die Störung sehen – auch ohne Bearbeiten-Recht. Gespeicherte Kommentare lassen sich nicht ändern, nur lesen; korrigiere dich im nächsten Kommentar.</div>
-  <p><b>Kommentare aus dem Fremdsystem:</b> Ist ein <a href="#abgleich">Abgleich</a> eingerichtet und liest er Kommentare mit, erscheinen sie hier mit Verfasser und Zeitpunkt aus dem Fremdsystem, jeweils mit dem Vermerk <b>PDH</b> als Absender der Übertragung. Jeder Kommentar kommt genau einmal an (<a href="#hb-sync-kommentare">mehr</a>).</p>
+  <p><b>Kommentare aus dem Fremdsystem:</b> Ist ein <a href="#abgleich">Abgleich</a> eingerichtet und liest er Kommentare mit, erscheinen sie wie eure eigenen Mitteilungen und Maßnahmen – im Lesebereich, in der Kurzansicht und in der Liste. Am Verfasser steht <b>Fremdsystem</b> (bei bekannten Personen „Name (Fremdsystem)“). Jeder Kommentar kommt genau einmal an (<a href="#hb-sync-kommentare">mehr</a>).</p>
   {{template "hb-shots" (dict "Ref" (index $s "faults") "Can" $can)}}
 </section>
 
@@ -543,11 +557,13 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-fig-workboard"}}
   <ul>
     <li><b>Dashboard</b> (Start): Kennzahlen des Jahres – offen, überfällig, ohne Zuweisung, angelegt, erledigt (mit Anteil termingerecht) und Ø Durchlaufzeit. Dazu der <b>Ablauf</b> nach Status, die <b>letzten 12 Monate</b> (angelegt/erledigt), die Anlagen mit den meisten Vorgängen, wer am meisten erledigt hat und <b>Braucht Aufmerksamkeit</b> (Überfälliges und Dringendes ohne Zuständigen). Mit den Pfeilen wechselst du das Jahr. Jede Kennzahl führt in die passende Liste.</li>
-    <li><b>Tickets</b> (bzw. Störungen, Aufgaben, Aufträge): die Liste mit <b>Filter-Chips</b> und Anzahl – <b>Alle offenen</b>, <b>Meine</b>, <b>Ohne Zuweisung</b>, je Status, <b>Überfällig</b> (Aufgaben: <b>Ohne Projekt</b>, Wartung: <b>Fällig</b> – bis einschließlich heute – und <b>Geplant</b>) und <b>Archiv</b>. Dazu Suche, Priorität, Anlage (bei Aufgaben auch Projekt) und Kategorien. Zeile antippen – sie klappt auf mit <b>Ansehen</b>, <b>Bearbeiten</b> und <b>Abschließen</b>, <b>Beheben</b>, <b>Erledigen</b> bzw. <b>Durchführen</b> (siehe <a href="#records">Arbeiten mit Datensätzen</a>).</li>
+    <li><b>Tickets</b> (bzw. Störungen, Aufgaben, Aufträge): die Liste mit <b>Filter-Chips</b> und Anzahl – <b>Alle offenen</b>, <b>Meine</b>, <b>Ohne Zuweisung</b>, je Status, <b>Überfällig</b> (Aufgaben: <b>Ohne Projekt</b> und <b>Später fällig</b> – die Liste zeigt nur Aufgaben ohne Termin, überfällige und die dieser Woche; was erst danach fällig wird, steht hinter dem Chip – ebenso blenden Leitstand und die Startseiten-Tabelle „Offene Vorgänge“ solche Aufgaben aus, bis du dort <b>Später fällig</b> einschaltest; Wartung: <b>Fällig</b> – bis einschließlich heute – und <b>Geplant</b>) und <b>Archiv</b>. Dazu Suche, Priorität, Anlage (bei Aufgaben auch Projekt) und Kategorien. Zeile antippen – sie klappt auf mit <b>Ansehen</b>, <b>Bearbeiten</b> und <b>Abschließen</b>, <b>Beheben</b>, <b>Erledigen</b> bzw. <b>Durchführen</b> (siehe <a href="#records">Arbeiten mit Datensätzen</a>).</li>
     <li><b>Board</b>: eine Spalte je Status, Überfälliges und Wichtiges oben, rechts die in den letzten 7 Tagen erledigten. Jede Karte hat den Knopf zum <a href="#completion">Abschluss-Assistenten</a>. Karten lassen sich per Ziehen in eine andere Spalte verschieben (<a href="#board-move">so geht's</a>).</li>
-    <li><b>Erledigt</b> und <b>Archiv</b> (Chips): <b>Erledigt</b> zeigt abgeschlossene Vorgänge, die du noch bearbeiten kannst, <b>Archiv</b> die archivierten (nur lesen, <a href="#archiv">mehr</a>) – mit Suche (auch in der Lösung), Anlage und Zeitraum, seitenweise; <b>Lösung &amp; Ursache</b> klappt direkt auf.</li>
+    <li><b>Erledigt</b> und <b>Archiv</b> (Chips): <b>Erledigt</b> zeigt abgeschlossene Vorgänge, die du noch bearbeiten kannst, <b>Archiv</b> die archivierten (nur lesen, <a href="#archiv">mehr</a>). Beide sehen aus wie die offene Liste, mit denselben Spalten; statt des Termins steht <b>Gelöst am</b> (bei Aufgaben, Wartung und Rüstzeiten <b>Erledigt am</b>). Unter dem Titel stehen <b>Ursache</b>, <b>Lösung</b> und der neueste Eintrag gekürzt; ein Klick auf die Zeile klappt alles vollständig auf. Filtern kannst du nach Suchwort (auch in der Lösung), Priorität, Anlage und Zeitraum und nach Infrastruktur gruppieren; geblättert wird seitenweise.</li>
     <li><b>Regeln &amp; Einstellungen</b>: die Regeln des Moduls, die <b>Standard-Frist</b> (Tage nach Anlage, wenn kein Termin angegeben ist – ändern darf, wer Rollen &amp; Rechte verwaltet – und zwar überall, denn der Wert gilt für die ganze Firma) und die <b>Broker</b>.</li>
   </ul>
+  <p id="work-solved"><b>Gerade gelöst:</b> Ein gelöstes Ticket oder eine gelöste Störung bleibt <b>24 Stunden</b> in <b>Alle offenen</b> und <b>Meine</b> und im Baum stehen, mit dem Status-Schild „Gelöst“ und grün hinterlegt. Es zählt nicht mehr als offen oder überfällig und hat keinen Knopf zum Abschließen. Nach 24 Stunden steht es nur noch unter <b>Erledigt</b>. Auch am <a href="#dashboard">Leitstand</a> und am <a href="#terminal">Anlagenterminal</a> bleibt es 24 Stunden stehen.</p>
+  <p id="work-done-tint"><b>Grün hinterlegt</b> ist alles, was erledigt oder gelöst ist: in den Listen, im Baum, im Board, unter <b>Erledigt</b> und <b>Archiv</b>, im Reiter <b>Vorgänge</b> der Anlage, bei den erledigten Wartungen und bei den Aufgaben im Projekt. Übersprungene Wartungen bleiben ohne Grün.</p>
   <h3 id="archiv"><i class="ti ti-archive"></i> Offen, erledigt, archiviert</h3>
   <p>Jeder Vorgang (Störung, Ticket, Aufgabe, Wartungsauftrag, Rüstzeit, Stillstand) ist <b>offen</b>, <b>erledigt</b> oder <b>archiviert</b>. <b>Erledigte</b> Vorgänge kannst du weiter bearbeiten, um etwas nachzutragen. Prüfpunkte eines erledigten Wartungsauftrags lassen sich in der Oberfläche nicht mehr ändern; ist er archiviert, holst du ihn zurück und wählst <b>Wieder öffnen</b>. Nach einer eingestellten Zahl von Tagen (Vorgabe <b>10</b>, <b>0</b> = nie) archiviert sie der nächtliche Lauf (jede Nacht um 02:30) von selbst. Die Tage zählen ab dem Abschluss. Wurde der Vorgang erst später <b>im PDH</b> erledigt – etwa eine Meldung aus dem <a href="#abgleich">Abgleich</a>, die erst Tage nach ihrem Ende ankommt, oder eine nachgetragene Rüstzeit –, zählen sie ab diesem Tag; das Abschlussdatum selbst und die Auswertungen ändern sich dadurch nicht. <b>Archivierte</b> Vorgänge sind schreibgeschützt, zählen aber weiter in allen Auswertungen und Zeitsummen. Sofort archiviert wird ein Vorgang nur beim <b>Verwerfen</b> im Leitstand und beim Verwerfen einer Aufgabe.</p>
   <p id="archiv-update"><b>Nach dem Update auf 0.82.102:</b> Tickets, Störungen und Aufgaben, die vor dem Update erledigt wurden, sind schon archiviert (bis dahin archivierte der Abschluss sofort) und damit schreibgeschützt – zum Nachtragen holst du sie <b>aus dem Archiv zurück</b>. Wartungsaufträge, Rüstzeiten und Stillstände hatten bisher kein Archiv: Der erste nächtliche Lauf archiviert die, deren Abschluss bzw. Ende länger als die eingestellten Tage zurückliegt. Der Abgleich übernimmt an archivierten Vorgängen keine Änderungen aus dem Fremdsystem – er öffnet sie nicht wieder und leert kein „Beendet am“; es steht nur ein Vermerk im Verlauf.</p>
@@ -588,7 +604,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <ol class="hb-steps">
       <li>Oben im Baum die <b>Ansicht</b> wählen, z. B. <b>Alle offenen</b>, <b>Meine</b> oder <b>Überfällig</b>. Die Zahl dahinter sagt, wie viele es sind.</li>
       <li>Einen Knoten (Halle, Linie, Anlage) mit dem Pfeil aufklappen. Die Zahl am Knoten zählt alle Vorgänge darunter. Ein Klick auf den Namen zeigt in der Mitte die Liste nur dieser Anlage samt Unteranlagen.</li>
-      <li>Einen Vorgang antippen – im Baum oder in der Liste. Unter seiner Zeile in der Liste klappt die <b>Kurzansicht</b> auf: Status, Anlage, Zuständig, Termin, Beschreibung und die letzten Maßnahmen. Nochmal antippen klappt sie zu. Überfälliges ist rot, das Symbol vorn zeigt die Priorität.</li>
+      <li>Einen Vorgang antippen – im Baum oder in der Liste. Unter seiner Zeile in der Liste klappt die <b>Kurzansicht</b> auf: Status, Anlage, Zuständig, Termin, Beschreibung, Mitteilungen und Maßnahmen. Schon die Zeile selbst zeigt den <b>neuesten Eintrag</b> (Mitteilung oder Maßnahme) mit Datum und Name. Nochmal antippen klappt sie zu. Überfälliges ist rot, das Symbol vorn zeigt die Priorität.</li>
       <li>Die volle Detailseite mit allen Reitern öffnet ein <b>Doppelklick</b> auf die Zeile oder <b>Öffnen</b> im Menüband.</li>
       <li>Ins Feld <b>In der Liste suchen</b> tippen, um den Baum einzugrenzen. <b>Enter</b> sucht in der ganzen Liste.</li>
       <li>Mit der Tastatur: Pfeil hoch/runter wandert durch den Baum, Pfeil rechts klappt auf, Pfeil links zu, <b>Enter</b> öffnet.</li>
@@ -795,6 +811,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 <section class="hb-ch" id="ruestzeiten" data-title="Rüstzeiten" data-pages="setup setup-report">
   <h2><i class="ti ti-arrows-exchange-2"></i> Rüstzeiten</h2>
   <p>Eine <b>Rüstzeit</b> ist die Zeit, in der eine Anlage umgerüstet, gereinigt oder mit neuen Hilfsmitteln bestückt wird. Sie ist ein Vorgang wie ein Ticket: mit Nummer (<b>RZ-0001</b>), Anlage, Grund, Beginn und Ende. Sie hat die Status <b>Rüsten</b> (läuft), <b>Beendet</b> und <b>Störung durch Rüsten</b>. Läuft sie zu lange, meldet PDH von selbst eine Störung. Alles hier ist ein Zusatz: Ohne Rüsttasten an einer Anlage bleibt alles wie bisher. Beendete Rüstzeiten archiviert der nächtliche Lauf nach der eingestellten Zahl von Tagen – siehe <a href="#archiv">Offen, erledigt, archiviert</a>.</p>
+  <p>In der Liste der Rüstzeiten (neue Oberfläche) steht unter jedem Vorgang <b>Beginn</b>, <b>Ende</b> und <b>Dauer</b> bzw. „läuft seit …“, dazu der Rüstgrund, wenn er von der Rüsttaste abweicht, der <b>Bediener</b> und die Notiz. Erledigte Vorgänge sind grün hinterlegt.</p>
   {{template "hb-fig-ruesten"}}
   <div class="hb-howto"><b><i class="ti ti-player-play"></i> So richtest du Rüsttasten ein</b> (Recht „Rüstzeiten: erfassen, korrigieren, Katalog und Höchstdauer pflegen“)
     <ol class="hb-steps">
@@ -908,7 +925,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol></div>
   <div class="hb-howto"><b><i class="ti ti-file-check"></i> Was nach dem Fertigmelden passiert</b>
     <ul>
-      <li><b>Wartungsprotokoll als PDF</b> – am Auftrag und als Kopie an der Anlage (Reiter <b>Dokumente</b>): Firmenlogo, Datum, Ausführende(r) und Beteiligte, die Checklisten mit Werten, Vorgaben und Fotos, Maßnahmen, Ersatzteile und Bemerkung.</li>
+      <li><b>Wartungsprotokoll als PDF</b> – am Auftrag und als Kopie an der Anlage (Reiter <b>Dokumente</b>): Firmenlogo, Datum, Ausführende(r) und Beteiligte, die Checklisten mit Werten, Vorgaben und Fotos, Maßnahmen, Ersatzteile und Bemerkung. Zugleich entsteht unter <a href="#protokolle">Protokolle</a> ein Entwurf zum Freigeben; bis dahin trägt das PDF den Aufdruck <b>Entwurf</b>.</li>
       <li><b>Rückmeldung im Chat</b> an Verantwortliche, Zugewiesene und wer den Auftrag angelegt hat: wer erledigt hat, ob alles in Ordnung war (⚠ bei Abweichungen), nächster Termin und Links. Wer selbst erledigt hat, bekommt keine Nachricht.</li>
       <li>Der Auftrag zeigt danach das Ergebnis je Checkliste mit Werten, Fotos, Protokoll und den nächsten Termin – mit Link, sobald der Folgeauftrag da ist, sonst „Auftrag entsteht am …“.</li>
     </ul></div>
@@ -969,6 +986,43 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol></div>
   <p>Die <b>Maßnahmen</b> einer Wartung stehen jetzt immer im Reiter <b>Übersicht</b> – auch vor dem Abschließen, dort nur zum Lesen. Eingetragen werden sie weiter beim Abschließen. Sortieren geht wie in <a href="#sort">Listen sortieren</a> beschrieben.</p>
   {{template "hb-shots" (dict "Ref" (index $s "maintenance") "Can" $can)}}
+</section>
+
+<section class="hb-ch" id="protokolle" data-title="Protokolle" data-pages="protocols">
+  <h2><i class="ti ti-file-certificate"></i> Protokolle</h2>
+  <p>Ein <b>Protokoll</b> hält fest, was gemacht wurde – als PDF, das nach der Freigabe nicht mehr geändert werden kann. Es gibt das <b>Wartungsprotokoll</b> (zu einem abgeschlossenen Wartungsauftrag) und das <b>Zeitprotokoll</b> (die Zeitbuchungen einer Person, Gruppe oder Abteilung in einem Zeitraum). Jedes Protokoll hat eine Nummer, z. B. WP-2026-0001 oder ZP-2026-0001.</p>
+  <p><b>Wo:</b> In jedem Bereich steht im Menüband der Reiter <b>Protokollierung</b>. In der klassischen Oberfläche heißt der Menüpunkt <b>Protokolle</b>; die Knöpfe stehen dort auf der Seite.</p>
+  <p>Ein Protokoll ist zuerst <b>Entwurf</b>, dann <b>Freigegeben</b> und nach dem Versand <b>Versendet</b>.</p>
+  <div class="hb-howto"><b><i class="ti ti-file-plus"></i> So erstellst du ein Protokoll</b>
+    <ol class="hb-steps">
+      <li><b>Erstellen</b> antippen und <b>Wartungsprotokoll</b> oder <b>Zeitprotokoll</b> wählen.</li>
+      <li>Wartung: beim abgeschlossenen Auftrag <b>Erstellen</b>. Meist ist der Entwurf schon da, weil er beim Abschluss von selbst entsteht.</li>
+      <li>Zeit: <b>Person</b>, <b>Gruppe</b> oder <b>Abteilung</b> und den Zeitraum wählen. Es stehen nur Zeiten darin, die du auch in den <a href="#time">Zeitbuchungen</a> sehen darfst. Fehlt etwas, steht <b>Auszug</b> am Protokoll. Ohne Buchungen entsteht keines.</li>
+    </ol>
+    <b>Neu erzeugen</b> liest die Daten eines Entwurfs noch einmal – z. B. nach einer Korrektur.</div>
+  <div class="hb-howto"><b><i class="ti ti-check"></i> So gibst du frei</b>
+    <ol class="hb-steps">
+      <li>Das Protokoll öffnen (oder in der Liste anhaken) und <b>Freigeben</b>.</li>
+      <li>Danach stehen Name und Zeitpunkt der Freigabe im PDF; es ist <b>unveränderlich</b> und lässt sich nicht löschen. Am Auftrag und an der Anlage ersetzt es den Entwurf.</li>
+      <li>Muss doch etwas geändert werden: <b>Neue Fassung</b>. Die alte bleibt erhalten und zeigt <b>ersetzt durch Fassung …</b></li>
+    </ol>
+    Freigeben dürfen Personen mit dem Recht dazu und die <b>Verantwortlichen</b>: bei der Wartung die am Auftrag oder Plan eingetragene Person, beim Zeitprotokoll die Vorgesetzten oder die Abteilungsleitung. Gibt jemand die eigene Arbeit frei, steht <b>selbst freigegeben</b> dabei. Läuft im Zeitraum noch eine Buchung, geht die Freigabe erst, wenn sie beendet ist. Am Terminal und unter dem Systembenutzer wird nicht freigegeben und nicht verschickt.</div>
+  <div class="hb-howto"><b><i class="ti ti-send"></i> So sendest du</b>
+    <ol class="hb-steps">
+      <li>Nur Freigegebenes: <b>Senden</b>, Benutzer wählen oder E-Mail-Adressen eintragen, <b>Jetzt senden</b>.</li>
+      <li>Unter <b>Versand</b> steht, wer wann an wen geschickt hat. Schlug der Versand fehl, steht der Grund dabei. <b>Versand unklar</b> heißt: PDH weiß nicht, ob die Mail raus ist – es sendet nie von selbst ein zweites Mal. Vor einem neuen Versuch beim Empfänger nachfragen.</li>
+      <li>Wird an dieselben Empfänger gerade verschickt, lehnt das PDH einen zweiten Auftrag ab – kurz warten.</li>
+    </ol></div>
+  <p><b>Liste:</b> nach Art, Stand, Zeitraum, Anlage und Person filtern. Mehrere anhaken und gemeinsam <b>Drucken</b> (als ZIP), <b>Freigeben</b> oder <b>Senden</b>.</p>
+  <div class="hb-howto"><b><i class="ti ti-bolt"></i> Selbsttätig (nur „Protokollierung verwalten“)</b>
+    <ul>
+      <li><b>Automatik</b>: Wartungsprotokoll beim Abschluss anlegen ja oder nein, und die vorausgewählten Empfänger.</li>
+      <li><b>Zeitplan</b>: legt z. B. jeden Montag den Entwurf für die Vorwoche an. Vergangene Termine werden nicht nachgeholt.</li>
+      <li><b>Trigger</b>: benachrichtigt nach einem Wartungsabschluss die Freigeber, oder sendet ein freigegebenes Protokoll an feste Empfänger.</li>
+    </ul>
+    Jede Regel läuft mit den Rechten der Person, die sie zuletzt gespeichert hat. Ist diese deaktiviert oder darf sie es nicht mehr (auch: nicht mehr versenden), ruht die Regel und zeigt den Grund. Gibt es für Regel, Person bzw. Gruppe und Zeitraum schon ein Protokoll, entsteht kein zweites. Am Spiegelserver und in der Wartung läuft nichts.</div>
+  <p><b>Sehen darfst du ein Protokoll</b> nur mit dem Recht <b>Protokolle ansehen</b> (oder als verantwortliche Person) <b>und</b> wenn du die Daten darin sehen darfst (beim Wartungsprotokoll: <b>Wartung ansehen</b> in der Abteilung des Auftrags oder am Auftrag beteiligt). Zeitprotokolle enthalten Arbeitszeiten von Personen – vor dem Einsatz der selbsttätigen Regeln mit dem Betriebsrat abstimmen.</p>
+  {{template "hb-shots" (dict "Ref" (index $s "protokolle") "Can" $can)}}
 </section>
 
 <section class="hb-ch" id="infrastructure" data-title="Infrastruktur &amp; IT" data-pages="infrastructure it it-net it-categories hmi">
@@ -1081,7 +1135,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol>
     Eine Anlage kann nicht unter sich selbst oder unter eine ihrer eigenen Unteranlagen gehängt werden. Speicherst du nur andere Stammdaten, bleibt die Anlage dort, wo sie gerade ist – auch wenn jemand sie inzwischen verschoben hat. Änderst du <b>Übergeordnet</b> und die Anlage wurde inzwischen verschoben, meldet PDH „Inzwischen geändert – bitte neu laden“. Der einzige oberste Knoten bleibt oben.</div>
   <h3 id="obligations"><i class="ti ti-clipboard-check"></i> Prüfungen &amp; Nachweise</h3>
-  <p>Im Reiter <b>Prüfungen &amp; Nachweise</b> jeder Anlage stehen vier Arten von Einträgen: <b>Prüfpflichten</b> (z. B. DGUV V3, UVV, Druckbehälter, Leitern), <b>Gefährdungsbeurteilungen</b> nach ArbSchG §5, <b>Cybersecurity</b> (z. B. Bewertung nach IEC 62443) und <b>Pflichtenhefte</b>. Bald Fälliges ist gelb, Überfälliges rot; die Zahl am Reiter zeigt, wie viele anstehen. Oben auf der Seite <b>Infrastruktur</b> stehen alle fälligen Einträge über alle Anlagen. Überblick, Kalender und Planer zeigen nur Einträge aus Abteilungen, in denen du ein Infrastruktur-Recht hast.</p>
+  <p>Im Reiter <b>Prüfungen &amp; Nachweise</b> jeder Anlage stehen fünf Arten von Einträgen: <b>Prüfpflichten</b> (z. B. DGUV V3, UVV, Druckbehälter, Leitern), <b>Wechselfristen</b> (z. B. Schlauchleitungen), <b>Gefährdungsbeurteilungen</b> nach ArbSchG §5, <b>Cybersecurity</b> (z. B. Bewertung nach IEC 62443) und <b>Pflichtenhefte</b>. Bald Fälliges ist gelb, Überfälliges rot; die Zahl am Reiter zeigt, wie viele anstehen. Oben auf der Seite <b>Infrastruktur</b> stehen alle fälligen Einträge über alle Anlagen. Überblick, Kalender und Planer zeigen nur Einträge aus Abteilungen, in denen du ein Infrastruktur-Recht hast.</p>
   <p><b>Cybersecurity</b> siehst du nur mit dem Recht <b>Cybersecurity-Einträge ansehen und pflegen</b> an der Anlage – im Reiter, im Überblick, im Kalender, im Planer und in „Mein Kalender“. Sie färben den Kasten der Schnellübersicht nie. Bei einem <b>Pflichtenheft</b> gibt es zusätzlich Dokumentart, Fassung, Lieferant und einen Status: <b>Entwurf</b>, <b>Freigegeben</b>, <b>Abgenommen</b> oder <b>Ersetzt</b>. Ein Pflichtenheft im Status Entwurf lässt sich ändern. Freigegeben oder abgenommen ist es gesperrt: Du kannst nur noch Durchführungen erfassen, aber weder Felder ändern noch Dateien am Eintrag hochladen oder löschen. Auch Dateien an den Nachweisen lassen sich in diesem Zustand nicht löschen. Mit <b>Zurück auf Entwurf</b> öffnest du es wieder. Eine ersetzte Fassung ist nur noch zum Lesen da; sie steht unter <b>Frühere Fassungen</b> und ist nirgends mehr fällig.</p>
   <div class="hb-howto"><b><i class="ti ti-clock-hour-4"></i> So pflegst du die Arbeitszeiten einer Anlage</b>
     <ol class="hb-steps">
@@ -1111,6 +1165,23 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>In jeder Kachel: <b>Typ (Ersatzteil)</b> – Teilenummer oder Bezeichnung tippen und aus der Liste wählen –, <b>NOK</b> anhaken, wenn das Bauteil defekt ist, <b>Letzter Wechsel</b> und <b>Ursache</b> eintragen. Dann <b>… speichern</b> unter der Karte.</li>
     </ol>
     NOK-Kacheln sind rot; am Reiter steht, wie viele Bauteile NOK sind. Wird die Anzahl verringert, fallen die hinteren Kacheln mit ihren Angaben weg (PDH fragt vorher nach). Jede Änderung steht in der Historie der Anlage, z. B. „Motor 2: NOK, Wechsel 01.10.2026, Ursache: Lagerschaden“.</div>
+  <div class="hb-howto" id="hb-ob-orders"><b><i class="ti {{kindIcon "maintenance"}}"></i> So wird aus einer Prüfpflicht ein Wartungsauftrag</b>
+    <ol class="hb-steps">
+      <li>Bei der Prüfpflicht oder Wechselfrist den Haken <b>Wartungsauftrag erzeugen</b> setzen. Bei neuen Einträgen ist er außer an Maschinen vorbelegt; vorhandene Einträge bleiben, wie sie sind.</li>
+      <li>Sobald der Erinnerungsvorlauf beginnt, legt PDH den Auftrag an (<b>Prüfung: …</b> bzw. <b>Wechsel: …</b>). Er ist der verantwortlichen Person zugewiesen. Je Eintrag gibt es immer nur einen offenen Auftrag; am Eintrag steht der Verweis darauf.</li>
+      <li>Den Auftrag mit <b>Fertigstellen</b> abschließen: <b>ohne Mängel</b> oder <b>mit Mängeln</b> wählen, Bemerkung und bei Bedarf den Prüfbericht als Datei mitgeben. Damit ist der Nachweis an der Anlage erfasst und die nächste Fälligkeit gesetzt. Ohne Ergebnis lässt sich der Auftrag nicht abschließen – auch nicht am Leitstand oder per Ziehen im Board.</li>
+      <li>Bei Mängeln bietet PDH an, gleich ein Ticket anzulegen; nach dem Wechsel eines Schlauchs den Nachfolger.</li>
+    </ol>
+    <p>Erfasst du die Durchführung stattdessen direkt am Eintrag (<b>Erledigt erfassen</b>) und deckt sie den Termin ab, schließt PDH den offenen Auftrag mit. Ist an ihm noch Material reserviert, bleibt er offen. Mit <b>Fälligkeit zum Monatsende</b> rückt der Termin auf den letzten Tag des Monats (z. B. TÜV).</p></div>
+  <div class="hb-howto" id="hb-hoses"><b><i class="ti ti-ripple"></i> So führst du die Schlauchliste einer Maschine</b>
+    <ol class="hb-steps">
+      <li>Maschine öffnen → Reiter <b>Verknüpfungen</b>. Die Liste zeigt je Schlauch Position, Kennung, Material, Einbaudatum, nächste Prüfung, nächsten Wechsel und den Stand.</li>
+      <li><b>Schläuche erfassen</b> aufklappen und oben Intervalle (Vorlage: Sichtprüfung 12, Wechsel 72 Monate; 0 = keine Frist) und die verantwortliche Person wählen.</li>
+      <li>Je Zeile Kennung, Position, Lagerartikel (Nummer oder Name tippen und aus der Liste wählen), Herstell- und Einbaudatum, Charge und die Anschlüsse eintragen; <b>Zeile hinzufügen</b> für weitere, dann <b>Schläuche anlegen</b>.</li>
+      <li>Die Fristen zählen ab dem Einbaudatum, sonst ab dem Herstelldatum, sonst ab heute. Danach kannst du die <b>Etiketten</b> der neuen Schläuche drucken.</li>
+      <li>Nach einem Wechsel: alten Schlauch öffnen → Reiter <b>Verknüpfungen</b> → <b>Nachfolger anlegen</b>. Angaben, Lagerartikel und Fristen werden übernommen, der alte Schlauch wird inaktiv.</li>
+    </ol>
+    <p>Erfassen darf, wer die Infrastruktur an dieser Anlage bearbeiten darf.</p></div>
   <div class="hb-howto"><b><i class="ti ti-plus"></i> So legst du eine Prüfpflicht oder GBU an</b>
     <ol class="hb-steps">
       <li>Anlage öffnen → Reiter <b>Prüfungen &amp; Nachweise</b> → bei Prüfpflichten bzw. Gefährdungsbeurteilungen <b>Hinzufügen</b>.</li>
@@ -1306,6 +1377,13 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Speichern</b>. Rechts zeigt die Vorschau Briefkopf und Mail-Fußzeile.</li>
     </ol>
   </div>
+  <div class="hb-howto" id="hb-geschaeftsjahr"><b><i class="ti ti-calendar-event"></i> So geht's: Beginn des Geschäftsjahrs festlegen</b>
+    <ol class="hb-steps">
+      <li>Im Reiter <b>Firma</b> zur Gruppe <b>Geschäftsjahr</b> gehen. Sie zeigt den Beginn und das laufende Jahr.</li>
+      <li><b>Tag</b> (1 bis 28), <b>Monat</b> und <b>Gilt ab (Jahr)</b> wählen.</li>
+      <li><b>Geschäftsjahr speichern</b>.</li>
+    </ol>
+    <p>Ohne Eingabe beginnt das Geschäftsjahr am 01.01. Die Änderung gilt nie rückwirkend; die Zeit bis zum neuen Beginn ist ein Rumpfgeschäftsjahr. Das Geschäftsjahr steht in der Inventurnummer. Steuerlich ist die Umstellung auf ein abweichendes Wirtschaftsjahr nur im Einvernehmen mit dem Finanzamt wirksam (<a href="/rechtsquellen#q-estg-4a">§4a Abs. 1 Satz 2 Nr. 2 EStG</a>).</p></div>
   <h3>Wo die Angaben erscheinen</h3>
   <ul>
     <li><b>Mails des PDH</b> – Absender ist der Firmenname (außer in den Server-Einstellungen ist beim Absender schon ein eigener Name eingetragen; beim Versand über Microsoft 365 bestimmt das Postfach den Namen). Darunter steht eine Fußzeile mit Ansprechpartner, Anschrift und Pflichtangaben.</li>
@@ -1372,6 +1450,26 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p><b>Anderer lokaler Port:</b> Ist der Port 8080 an einem Windows-PC gesperrt, kann das Terminal ab Version 0.4.6 seine lokale Startseite auf einem anderen Port betreiben (die lokale Admin-Seite liegt dann auf dem Port + 1). Das Terminal meldet den Port von selbst, und PDH richtet die Seiten im Kiosk-Browser (Kartenleser, Bildschirmtastatur, Zahnrad) danach aus. Du musst nichts einstellen. In der Liste <b>Kiosk-Terminals</b> und in der Karte <b>Gekoppelte Geräte</b> steht dann „lokaler Port …“; bei 8080 fehlt der Hinweis. Ältere Terminals melden nichts und laufen wie bisher auf 8080.</p>
   <p><b>Herkunft und Karten:</b> Bei jeder Meldung merkt sich PDH, von welcher Adresse das Terminal kommt (Tailnet, Firmennetz oder außerhalb) – nur die Adresse zählt, nicht der oben genannte Verbindungsweg. Diese Angabe braucht der Schalter <b>Karten nur über das Tailnet</b> auf der Seite <b>Tailnet</b> (Kapitel „Tailnet“).</p>
   <p><b>Verbindungsweg:</b> Ein Terminal verbindet sich <b>zuerst über das Tailnet</b>, wenn dort ein Tailnet-Name hinterlegt und Tailscale am Terminal angemeldet ist (siehe „Terminals über das Tailnet verbinden“). Nur bei Netzfehlern weicht es auf das Firmennetz (LAN, https) aus und kehrt von dort alle paar Minuten zum Tailnet zurück. Ohne Tailnet-Namen nimmt es immer das Firmennetz. Das Terminal meldet den Weg ab PDH-Terminal 0.5.0 von selbst; in der Liste <b>Kiosk-Terminals</b> und in der Karte <b>Gekoppelte Geräte</b> steht dann „Weg LAN“ oder „Weg Tailnet“. Ältere Terminals (vor 0.5.0) melden nichts und zeigen „LAN“. Du musst nichts einstellen.</p>
+  <h3 id="terminal-testen">Ein Terminal am eigenen PC ausprobieren</h3>
+  <p>Ohne am Wandgerät zu stehen, kannst du ein Terminal mit deiner <b>eigenen Anmeldung</b> im Browser bedienen – am PC oder am Handy. Das heißt <b>Testansicht</b>.</p>
+  <div class="hb-howto"><b><i class="ti ti-eye"></i> So richtest du den Testzugriff ein</b>
+    <ol class="hb-steps">
+      <li>Auf der Seite des Terminal-Benutzers in der Karte <b>Testzugriff</b> den Haken <b>Per Direktlink ausprobieren</b> setzen und <b>Speichern</b>. Dafür brauchst du dieselben Rechte wie zum Koppeln eines Geräts.</li>
+      <li>Die Karte zeigt jetzt den <b>Direktlink</b> und einen <b>QR-Code</b>.</li>
+      <li>Link öffnen oder QR-Code scannen. Bist du nicht angemeldet, meldest du dich zuerst an und landest danach auf dem Terminal.</li>
+      <li>Zum Aufhören oben <b>Testansicht beenden</b> antippen. Sie endet sonst nach <b>8 Stunden</b> oder beim Abmelden.</li>
+    </ol>
+  </div>
+  <ul>
+    <li><b>Buchungen sind echt.</b> Störungen, Zeiten, Material und Betriebsmittel werden wirklich gebucht. Darauf weist die Leiste oben auf jeder Seite hin.</li>
+    <li>Du handelst als <b>du selbst</b> mit <b>deinen Rechten</b>, so als hättest du am Terminal deine Karte vorgehalten. Die Schalter des Terminals gelten genauso.</li>
+    <li>Am <b>Wandgerät ändert sich nichts</b>: Wer dort angemeldet ist, bleibt angemeldet.</li>
+    <li>Kartenleser und das Zahnrad für die Geräteeinstellungen gibt es in der Testansicht nicht. <b>PDH öffnen</b> beendet die Testansicht und führt direkt ins PDH.</li>
+    <li>Ein HMI-Fenster, das schon in einem anderen Tab offen ist, bleibt nach <b>Testansicht beenden</b> verbunden, bis du es schließt.</li>
+    <li>Kommst du über einen Link auf einer anderen Seite, bestätigst du zuerst mit <b>Testansicht öffnen</b>.</li>
+    <li>Solange die Testansicht läuft, zeigen <b>Material buchen</b> und <b>Betriebsmittel</b> die Sicht des Terminals.</li>
+    <li>Das Recht <b>Terminal zum Testen öffnen</b> haben zuerst alle Rollen; unter <b>Rollen &amp; Rechte</b> kannst du es wegnehmen. Es gilt nur überall, nicht je Abteilung. Ist der Haken am Terminal aus, hilft auch der Link nichts.</li>
+  </ul>
   <h3 id="terminal-tailnet">Terminals über das Tailnet verbinden</h3>
   <p>Kiosk-Terminals verbinden sich <b>zuerst über das Tailnet</b> (Tailscale) mit dem PDH. Nur wenn das Tailnet nicht erreichbar ist, nehmen sie das Firmennetz (https) – und kehren von dort alle paar Minuten von selbst zum Tailnet zurück. Ist Tailscale am Terminal nicht angemeldet, bleibt es beim Firmennetz.</p>
   <div class="hb-howto"><b>So geht's: Tailnet-Namen eintragen</b>
@@ -1418,6 +1516,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     Die mitgelieferten Gründe (Störung / Defekt, Material fehlt, Kein Personal, Geplanter Stillstand) sind zunächst keiner Anlage zugeordnet und erscheinen erst am Terminal, wenn du sie zuordnest. Zur Wahl stehen die Gründe, die an der Anlage selbst oder an einer Halle oder Linie darüber zugeordnet sind (Infrastruktur → Karte <b>Stillstandsgründe</b>, an der Anlage der Reiter <b>Stillstandsgründe</b>). Die Anmeldung ist wie beim Rüsten <b>freiwillig</b>: ohne Karte meldet der Terminal-Benutzer (nur in der Gerätesitzung des Terminals, mit freiwilligem <b>Kürzel/Name</b>), mit Karte die Person. Es gilt das Recht <code>downtime.edit</code> des Terminal-Benutzers für die Abteilung der Anlage.</div>
   <p><span id="hb-downtime-eval"></span>Ausgewertet wird unter <b>Stillstände</b> im Arbeitsbereich (Anzahl und Dauer je Grund, je Anlage und Grund sowie als <b>Anteil an der Arbeitszeit</b>: Es zählt nur Stillstand innerhalb der Arbeitszeit der Anlage ohne Pausen, laut Reiter <b>Arbeitszeiten</b>; Anlagen ohne Arbeitszeiten zählen mit der ganzen Dauer. Mit <b>Gesamte Zeit (Rohsummen)</b> zeigt die Seite wie bisher alle Stillstände ungekürzt) und mit der Infobildschirm-Folie <b>Statistik Stillstände</b>. Beendete Stillstände archiviert der nächtliche Lauf nach der eingestellten Zahl von Tagen – siehe <a href="#archiv">Offen, erledigt, archiviert</a>.</p>
   <p>Im <b>neuen Rahmen</b> zeigt die Seite <b>Stillstände</b> links den <b>Anlagenbaum</b> mit den einzelnen Stillständen und in der Mitte die Liste, nach Anlage gruppiert. Ein Klick auf eine Zeile klappt die <b>Kurzansicht</b> auf (Grund, Beginn, Ende, Dauer, wer erfasst hat, Herkunft, Notiz). Im Menüband liegen <b>Anlage öffnen</b>, <b>Aus dem Archiv zurückholen</b>, die Ansichten <b>Liste</b> und <b>Auswertung</b>, <b>Stillstandsgründe</b>, <b>Archivfrist</b> sowie <b>Exportieren</b> (CSV), <b>Drucken</b> und <b>Spalten</b>. Graue Tasten nennen beim Darüberfahren den Grund. Zeitraum und Zeitbasis wählst du über der Liste bzw. Auswertung. Status-Filter und Suche links wirken nur auf Liste und Baum – die Auswertung zählt alle Stillstände.</p>
+  <p><span id="hb-downtime-list"></span>Jede <b>Zeile</b> der Liste ist gebaut wie bei den Störungen: oben der <b>Anlagenpfad</b> (und die Herkunft, falls nicht von Hand erfasst), darunter der <b>Grund</b> als Titel, die <b>Bemerkung</b>, „vor …“ und die verknüpfte <b>Störung</b> (nur, wenn du sie sehen darfst). Daneben stehen <b>Erfasst von</b>, <b>Status</b>, <b>Beginn</b>, <b>Ende</b> und <b>Dauer</b>. <b>Laufende</b> Stillstände haben den roten Rand wie überfällige Störungen, <b>beendete</b> sind grün hinterlegt. Mit <b>Liste | Infrastruktur</b> über der Tabelle wechselst du zwischen einer durchgehenden Liste und der Gruppierung nach Anlage. Die Suche findet auch den Titel der verknüpften Störung; er steht ebenfalls im CSV.</p>
+  <p><span id="hb-downtime-live"></span><b>Von selbst aktuell:</b> Beginnt oder endet irgendwo ein Anlagenstillstand (Browser, Terminal, App, Störung oder Abgleich), frischen sich offene Ansichten innerhalb von etwa 20 Sekunden auf: die Liste <b>Stillstände</b>, die Liste <b>Störungen</b>, der <b>Leitstand</b> und die Infoseite am <b>Terminal</b>. Solange du tippst, ein Fenster oder Formular offen oder eine Zeile aufgeklappt ist oder im Board der Störungen eine Karte ausgewählt bzw. zum Lesen angeklickt ist, wartet das PDH damit – es geht nichts verloren.</p>
   <h3>Funktionen und Farben des Terminals</h3>
   <p>Beim Systembenutzer des Terminals (Benutzerdetail, Reiter Stammdaten) schaltest du die <b>Funktionen am Terminal</b> ein oder aus: <b>Störung, Ticket, Rüsten, Stillstand, HMI, Wartungen, Vorgänge, Schichtplan</b> und die <b>Folienschau als Bildschirmschoner</b>. Eine ausgeschaltete Funktion verschwindet von der Seite <b>Neu</b> (Kachel), und ihre Terminalseite antwortet mit „nicht gefunden“, auch wenn jemand die Adresse von Hand aufruft. Dieselben Schalter gibt es auf der Admin-Seite des PDH-Terminals (Reiter <b>Funktionen</b>). Beide Seiten gleichen sich ab: Zu jedem Schalter gehört der Zeitpunkt der letzten Änderung, <b>die jüngere Änderung gewinnt</b>, bei genau gleichem Zeitpunkt PDH. Ändert jemand den Schalter hier, übernimmt das Terminal ihn sofort (ohne Neustart); ist ein Terminal-Zeitpunkt mehr als 5 Minuten in der Zukunft, setzt PDH ihn auf die Serverzeit. Ältere Terminals kennen die Schalter nicht und zeigen weiter alles; die Folienschau als Schoner gilt auch für sie.</p>
   <p>Das <b>Farbschema der Terminalseiten</b> (hell oder dunkel) stellst du an derselben Stelle ein. Die Terminalseiten verwenden Hintergrund und Farben wie das übrige PDH; die gleichen Farben bekommt das Terminal für seine eigenen Seiten. Im hellen Schema stehen auch die großen farbigen Kacheln (Störung, Ticket, Rüsten, HMI und weitere) hell mit dunkler Schrift. Unter <b>Kiosk-Terminals</b> (Systemverwaltung) stehen die gekoppelten PDH-Terminals mit Typ, Version, Online-Status und Kopplung, mit Verweis auf ihre Einstellungen. Auf dem Gerät erscheint beim Antippen eines Eingabefelds die <b>Bildschirmtastatur</b>.</p>
@@ -1449,6 +1549,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li><b>Starten</b> und <b>Warten:</b> wie bei den Vorgängen (Mitarbeitende wählen; Warten lässt die Zuweisung stehen). Bei Wartungen setzt Starten den Auftrag auf „in Arbeit“ und trägt den Beginn ein.</li>
     <li><b>Fertig melden:</b> Nur bei laufenden Einträgen. Du <b>musst</b> eine Person wählen oder die Karte vorhalten – anonym geht es nicht. Danach öffnet der gewohnte Abschluss-Assistent (Material, Zeit, Wer war dabei, Kommentar; bei Wartungen zuerst die Checkliste). Nach dem Abschluss bist du wieder in der Leiste.</li>
   </ul>
+  <p id="hb-terminal-geloest"><b>Gerade gelöst:</b> Gelöste Störungen und Tickets bleiben <b>24 Stunden</b> in der Vorgangsleiste, auf der Seite <b>Vorgänge</b> und in den Listen der Terminal-Info stehen: grün hinterlegt und mit „Gelöst“. Sie zählen nicht als offen, lassen sich dort nicht antippen und haben keine Knöpfe. Die Vorgangs-Folien des Infobildschirms zeigen sie nur, soweit neben den offenen noch Platz ist.</p>
   <p>Es gelten dieselben Regeln wie bei den Vorgängen: Alles läuft nur in der Gerätesitzung des Terminals, je nach Betriebsart „Ohne Karte“ oder „Nur mit Karte“ (ohne Karte ist die Leiste dann nur zur Ansicht), mit dem Flag „Freier Terminal-Benutzer“ und – mit Karte – mit den eigenen Rechten der Person. Für Wartungen braucht der Terminal-Benutzer <code>maintenance.view</code>, zum Bearbeiten <code>maintenance.edit</code> und zum Fertigmelden <code>maintenance.complete</code> in der Abteilung der Anlage (das Flag „Freier Terminal-Benutzer“ bringt sie mit). Jeder Schritt steht im Verlauf mit Person, Terminal und Herkunft.</p>
   <h3>Wer am Terminal auswählbar ist</h3>
   <p>Die Auswahl der Mitarbeitenden ist die Vereinigung aus: den <b>Abteilungen des Terminals</b>, den Quellen, die du beim Terminal-Benutzer im Abschnitt „Freier Terminal-Benutzer“ unter <b>Wer am Terminal auswählbar ist (zusätzlich)</b> einstellst (<b>Gruppen</b>, <b>Abteilungen</b> und <b>einzelne Personen</b>), allen Inhabern des Rechts <b>Am Terminal auswählbar</b> (<code>terminal.selectable</code>, in der Rollen-Matrix oder als Einzelberechtigung, abteilungsbezogen wie andere Rechte – es gilt an Terminals, deren Anlage zu dieser Abteilung gehört) und – immer – den Personen der Abteilung <b>Instandhaltung</b>. Es zählen nur aktive Mitarbeitende; Systembenutzer, Bots und Betrachter erscheinen nie. Der Server nimmt als Zuweisung genau diese Menge an. <b>Auswählbar zu sein ändert nichts an den Rechten der Person:</b> Das Recht <code>terminal.selectable</code> macht sie nur am Terminal sichtbar, es gibt ihr nichts und zeigt ihr nichts.</p>
@@ -1467,6 +1568,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     Es kommt <b>keine Frage</b>, wenn noch jemand am Vorgang arbeitet (er läuft weiter) oder wenn die Arbeit an einer Anlage, einem IT-Asset, „Sonstiges“ oder einem Projekt hing.</div>
   <h3 id="attendance-pdh">Anwesenheit &amp; Arbeitszeit in PDH</h3>
   <p>Die Seite <b>Anwesenheit &amp; Arbeitszeit</b> (Bereich Personen) zeigt je Person und Tag Kommen, Gehen, Pausen, Anwesenheit ohne Pausen, die Arbeit an Vorgängen und Anlagen und – wo die Person gearbeitet hat und die Anlage Arbeitszeiten hat – die geplante Arbeitszeit der Anlage zum Vergleich. Sichtbar ist, wer das Recht <code>attendance.view</code> für die Abteilung der Person hat; <code>attendance.edit</code> erlaubt Korrekturen (ändern, nachtragen, löschen, ebenfalls je Abteilung der Person). Jede Korrektur verlangt eine <b>Begründung</b> und steht mit alt und neu im Verlauf unter der Liste; die Reihenfolge der Buchungen wird dabei wie am Terminal geprüft. <b>CSV</b> exportiert die gewählte Auswahl (Semikolon, UTF-8).</p>
+  <p><b>Baum links (neue Oberfläche):</b> Er ordnet die Personen nach Abteilungen und Teams, darunter stehen ihre Tage im Zeitraum (mit dem Hinweis <b>Gehen fehlt</b> oder <b>prüfen</b>). Ein Klick auf eine Person, Abteilung (mit Unterabteilungen) oder ein Team zeigt nur diese Zeiten; die Auswahl gilt auch für <b>CSV</b>. Ein Klick auf einen Tag springt zu seiner Zeile. Du siehst im Baum nur die Personen, deren Zeiten du ansehen darfst.</p>
   <div class="hb-howto"><b><i class="ti ti-clock-edit"></i> Wer welche Zeiten korrigieren darf</b>
     <ol class="hb-steps">
       <li><b>Eigene Zeiten:</b> nur im laufenden Monat (Recht <code>attendance.correct_own</code>, haben alle Rollen außer dem Terminal). Das gilt auch für eigene Zeitbuchungen an Vorgängen.</li>
@@ -1676,6 +1778,12 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li><b>Grün – alles OK.</b></li>
   </ul>
   <p>Gezählt wird immer die Anlage mit allen Unteranlagen. Bei Trockenkammern steht je Bauteilgruppe eine Reihe nummerierter Kästchen: grün = OK, rot = NOK, grün ist der Standard. Mit der Maus darauf (oder lange tippen) siehst du Typ, letzten Wechsel und Ursache. <b>Ein Klick</b> schaltet das Bauteil von grün (OK) auf rot (NOK) und wieder zurück – dafür reicht das Recht, die Infrastruktur anzusehen (angemeldet, in der Abteilung der Anlage). Die Änderung steht in der Historie der Anlage. Beim Umschalten auf NOK legt das PDH ein <b>Ticket</b> an der Anlage an. Solange es offen ist, entsteht für dasselbe Bauteil kein zweites; ein Klick zurück auf OK vermerkt das im Ticket, abgeschlossen wird es wie jedes Ticket von Hand. Dasselbe gilt, wenn du <b>NOK</b> im Reiter <b>Bauteile</b> anhakst. Bei anderen Anlagen stehen die Unteranlagen und Geräte mit eigenem Ampelpunkt darunter. Sind der Anlage oder ihren Unteranlagen <b>Energiewerte</b> zugeordnet (Import-Zuordnungen aus MQTT, Modbus, OPC-UA … mit Bezeichnungen wie Energie, kWh, Leistung, Strom, Verbrauch, Gas, Wärme, Druckluft), zeigt die Karte den letzten Messwert mit <i class="ti ti-bolt"></i>; Werte älter als ein Tag sind grau. Die Karten aktualisieren sich jede Minute von selbst. <b>Nur Auffälliges</b> blendet alle grünen Karten aus.</p>
+  <div class="hb-howto"><b><i class="ti ti-hierarchy-2"></i> Im neuen Rahmen: links der Anlagenbaum</b>
+    <ul>
+      <li>Links stehen die Anlagen der Übersicht im <b>Anlagenbaum</b>. Über dem Baum wählst du die Übersicht. Ein Klick auf eine Anlage zeigt nur die Karten darunter, <b>Alle Anlagen der Übersicht anzeigen</b> hebt das auf.</li>
+      <li>Im Menüband: <b>+</b> (neue Übersicht), <b>Bearbeiten</b>, <b>Übersicht wechseln</b>, <b>Nur Auffälliges</b> und <b>Anlage öffnen</b> (für die im Baum gewählte Anlage).</li>
+      <li>Übergeordnete Anlagen anderer Abteilungen nennt der Baum nicht.</li>
+    </ul></div>
   <div class="hb-howto"><b><i class="ti ti-circle-x"></i> So meldest du nOK an einer Anlage</b>
     <ol class="hb-steps">
       <li>An der Karte oben rechts <b>nOK melden</b> antippen, bei einer Unteranlage das Symbol daneben.</li>
@@ -1683,6 +1791,13 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Ticket anlegen</b>. Die Karte wird rot, bis das Ticket erledigt ist.</li>
     </ol>
     Melden darf, wer die Anlage ansehen darf; an Anlagen fremder Abteilungen fehlen die Knöpfe. Ein Ticket aus einer nOK-Meldung lässt sich nicht in eine andere Vorgangsart umwandeln.</div>
+  <div class="hb-howto"><b><i class="ti ti-user"></i> So trägst du ein, wer zuständig ist</b>
+    <ol class="hb-steps">
+      <li>Unten an der Karte steht <b>Zuständig</b> mit der Person. „geerbt von …“ heißt: An der Anlage selbst ist niemand eingetragen, es gilt die Person des übergeordneten Elements.</li>
+      <li><b>Wählen</b> antippen und eine Person aussuchen (zuerst die <a href="#assignees">Instandhaltung</a>). <b>– vom übergeordneten Element erben –</b> entfernt den eigenen Eintrag.</li>
+      <li><b>Speichern</b>. Der Eintrag ist das Feld <b>Verantwortlich</b> der Anlage und steht in ihrer Historie.</li>
+    </ol>
+    Wählen darf, wer die Anlage bearbeiten darf (<b>Infrastruktur bearbeiten</b> in ihrer Abteilung); alle anderen sehen nur den Namen. Ein neues <b>Ticket aus einer nOK-Meldung</b> oder einem nOK-Bauteil wird dieser Person zugewiesen, sie bekommt dazu wie gewohnt einen Hinweis im Chat. Ist niemand eingetragen oder die Person gesperrt, bleibt das Ticket ohne Zuweisung. Bestehende Tickets ändern sich nicht.</div>
   <div class="hb-howto"><b><i class="ti ti-plus"></i> So legst du eine Schnellübersicht an</b>
     <ol class="hb-steps">
       <li><b>Anlagen-Schnellübersicht</b> öffnen → <b>Neue Übersicht</b>.</li>
@@ -1777,6 +1892,12 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Nicht abgeholte Reservierungen <b>verfallen</b> von selbst, wenn der Abholtag länger als die eingestellte Zahl Tage zurückliegt (Vorgabe 7; einstellbar unter <b>Ausgabestellen</b> › Reservierungen, 1 bis 90).</li>
     </ol></div>
   <p><b>Bestand</b> zeigt, was an der Ausgabestelle liegt, bucht Zu- und Abgang ohne Person (Wareneingang, Bruch) und listet, wer noch etwas hat. Die <b>Auswertung</b> zeigt alle Ausgaben und Rückgaben eines Zeitraums mit Kosten und lässt sich als CSV laden.</p>
+  <div class="hb-howto" id="bm-berichtigen"><b><i class="ti ti-edit"></i> So berichtigst oder stornierst du eine Ausgabe</b>
+    <ol class="hb-steps">
+      <li><b>Falsche Person, Kostenstelle oder Anlage:</b> Reiter <b>Auswertung</b>, an der Zeile <b>Berichtigen</b>. Richtig wählen, <b>Grund</b> eintragen, speichern.</li>
+      <li><b>Falsche Menge oder falsches Teil:</b> Die Buchung unter <a href="#lager-storno">Lagerbewegungen stornieren</a> und neu ausgeben.</li>
+    </ol>
+    <p>Berichtigen verlangt „Bestandskorrekturen und sonstige Buchungen“ am Lagerort der Buchung, Stornieren das eigene Storno-Recht. Berichtigen geht nicht an einem Terminal. Die Auswertung zeigt bei berichtigten Zeilen den früheren Stand und den Grund, stornierte Zeilen durchgestrichen. Ändern oder löschen lässt sich eine gebuchte Ausgabe nicht.</p></div>
   <div class="hb-howto"><b><i class="ti ti-building-warehouse"></i> So legst du eine Ausgabestelle fest</b>
     <ol class="hb-steps">
       <li>Reiter <b>Ausgabestellen</b> (nur mit dem Recht <b>Betriebsmittelausgabe verwalten</b>): beim Lagerort <b>Als Ausgabestelle festlegen</b>. Eine Ausgabestelle ist immer ein <b>Lagerort</b> – ein Regal, Fach oder Platz geht nicht (PDH weist es ab, auch beim Terminal-Lager).</li>
@@ -1794,7 +1915,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     Am Terminal erscheint dann die Kachel <b>Betriebsmittel-Lager</b>. Dort kann man aus dem eigenen Terminal-Lager ausgeben und zurücknehmen – mit Karte ist die Person mit der Karte die Buchende <b>und</b> die Empfängerin; nur in der Betriebsart „ohne Karte“ wählt man die Person per Namen. Ein Terminal ordnest du nur zu, wenn du <b>Betriebsmittelausgabe verwalten</b> am bisherigen und am neuen Lager sowie in der Abteilung des Terminals hast. Beim <b>Aufheben</b> eines Terminal-Lagers werden alle Zuordnungen gelöst und die Ausgabestelle zurückgenommen, wenn erst das Terminal-Lager sie gesetzt hat. Zugang, Abgang und Verwaltung gibt es am Terminal nicht.</div>
   {{template "hb-shots" (dict "Ref" (index $s "bm") "Can" $can)}}
 </section>
-<section class="hb-ch" id="inventory" data-title="Ersatzteile"data-pages="inventory inventory-scan inventory-book inventory-transfer inventory-stocktake inventory-stock-at inventory-ledger-audit">
+<section class="hb-ch" id="inventory" data-title="Ersatzteile"data-pages="inventory inventory-scan inventory-book inventory-transfer inventory-stocktake">
   <h2><i class="ti ti-package"></i> Ersatzteile</h2>
   <p>Die Ersatzteilliste hat oben Reiter je <b>Kategorie</b> und Kacheln für „unter Mindestbestand“, „kritisch“, „leer“ und „ohne Lieferant“.</p>
   <h3 id="stock-tree"><i class="ti ti-binary-tree"></i> In der neuen Oberfläche: links der Lagerortbaum, in der Mitte das Teil</h3>
@@ -1886,21 +2007,46 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol>
     <p>Du brauchst das Recht „Ersatzteile ein-/ausbuchen und reservieren“ in der Abteilung <b>beider</b> Lagerorte (Ort ohne Abteilung: Abteilung der Anlage des Teils). Zur Wahl stehen nur Orte, an denen du buchen darfst. Steht ein Lagerort auf der Zählliste einer offenen <a href="#inventur">Inventur</a>, lässt sich dort nicht umbuchen. In den <b>Lagerbewegungen</b> stehen beide Seiten unter <b>Umlagerung</b>. Am Terminal gelten der Schalter und die Karte wie bei <b>Material buchen</b>; die Seite steht dort im Menü unter Material. Kommt nach dem Umbuchen keine Antwort, gehst du vor wie bei <a href="#material-buchen">Material buchen</a> beschrieben.</p></div>
   <h3 id="inventur"><i class="ti ti-list-check"></i> Inventur</h3>
-  <p>Mit der <b>Inventur</b> (Bereich Material oder im Menüband des Lagers in der Gruppe <b>Buchen</b>) zählst du den Bestand eines Lagerorts samt allen Unterorten. Solange sie offen ist, kann an den Lagerorten der Zählliste niemand buchen oder umbuchen. Erst beim <b>Buchen</b> der Inventur ändert PDH den Bestand.</p>
+  <p>Mit der <b>Inventur</b> (Bereich Material oder im Menüband des Lagers in der Gruppe <b>Buchen</b>) zählst du den Bestand eines Lagerorts samt allen Unterorten. Solange sie offen ist, kann im ganzen Bereich niemand buchen oder umbuchen. Erst beim <b>Buchen</b> der Inventur ändert PDH den Bestand. Was die Inventur nachweist und was dafür gilt, steht unter <a href="#inventur-verfahren">Inventur – Verfahrensdokumentation</a>.</p>
   {{template "hb-fig-stocktake"}}
   <div class="hb-howto"><b><i class="ti ti-list-check"></i> So machst du eine Inventur</b>
     <ol class="hb-steps">
-      <li><b>Anlegen:</b> Unter <b>Neue Inventur</b> den Lagerort wählen, dann <b>Zählliste anlegen</b>. Die Liste zeigt je Lagerort die Teile mit dem <b>Soll</b> und eine Zeile „kein Teil“ für jeden leeren Platz. Bestand, der direkt an einem Ort mit Unterorten liegt (z. B. am Regal selbst), steht als eigener Abschnitt mit in der Liste.</li>
-      <li><b>Zählen:</b> Je Zeile die gezählte Menge unter <b>Ist</b> eintragen, am leeren Platz <b>0</b>. <b>Reservierte Teile nicht mitzählen</b> – sie sind schon abgebucht und stehen nicht im Soll; wie viele es am Lagerort sind, steht unter dem Soll („reserviert: 2“). Mit Enter geht es zur nächsten Zeile. Die <b>Differenz</b> steht daneben. Mit dem Scanner: Etikett, Teilenummer oder EAN ins Suchfeld scannen. PDH springt auf die Zeile; nach der Menge führt Enter zurück ins Suchfeld. Trägt das Etikett einen Lagerort, der nicht zu dieser Inventur gehört, hält PDH an. Liegt das Teil wirklich hier, gib die Teilenummer ein. Bei langen Listen oben einen Lagerort wählen oder <b>Nur noch nicht gezählte</b> ankreuzen.</li>
+      <li><b>Anlegen:</b> Unter <b>Neue Inventur</b> den Lagerort wählen, dann <b>Zählliste anlegen</b>. Die Inventur bekommt sofort eine <b>Nummer</b> (z. B. INV-2026-0007). Die Liste zeigt je Lagerort die Teile mit dem <b>Soll</b> und eine Zeile „kein Teil“ für jeden leeren Platz. Bestand, der direkt an einem Ort mit Unterorten liegt (z. B. am Regal selbst), steht als eigener Abschnitt mit in der Liste.</li>
+      <li><b>Zählen:</b> Je Zeile die gezählte Menge unter <b>Ist</b> eintragen, am leeren Platz <b>0</b>. <b>Reservierte Teile nicht mitzählen</b> – sie sind schon abgebucht und stehen nicht im Soll; wie viele es am Lagerort sind, steht unter dem Soll („reserviert: 2“). Mit Enter geht es zur nächsten Zeile. Die <b>Differenz</b> steht daneben. Jede Eingabe bleibt im <b>Verlauf</b> der Zeile erhalten (Menge, Person, Uhrzeit) – auch die, die später geändert wurde. Mit dem Scanner: Etikett, Teilenummer oder EAN ins Suchfeld scannen. PDH springt auf die Zeile; nach der Menge führt Enter zurück ins Suchfeld. Trägt das Etikett einen Lagerort, der nicht zu dieser Inventur gehört, hält PDH an. Liegt das Teil wirklich hier, gib die Teilenummer ein. Bei langen Listen oben einen Lagerort wählen oder <b>Nur noch nicht gezählte</b> ankreuzen.</li>
       <li><b>Teil gefunden, das nicht in der Liste steht:</b> Teil scannen oder suchen und <b>Teil ergänzen</b> antippen. An einem leeren Platz geht es auch über <b>Teil zuordnen</b>. Eine Menge ohne Teil ist rot markiert und lässt sich nicht buchen.</li>
       <li><b>Speichern:</b> Farbig hinterlegte Zeilen sind noch nicht gespeichert, ihre Zahl steht am Knopf. Wer die Seite so verlässt, wird gefragt. Du kannst jederzeit speichern und später weiterzählen. Beginnt eine Meldung mit „Gespeichert.“, ist deine Zählung sicher, auch wenn sich die Liste nicht auffrischen ließ oder jemand die Inventur inzwischen abgeschlossen hat.</li>
       <li><b>Zu zweit zählen:</b> Die zweite Person öffnet dieselbe Inventur unter <b>Offene Inventuren</b>. Gespeichert werden nur die eigenen geänderten Zeilen; danach siehst du auch, was die anderen gezählt haben, mit Name und Uhrzeit. Hat jemand an derselben Zeile inzwischen etwas anderes gezählt oder ein anderes Teil zugeordnet, speichert PDH nichts und nennt die Zeile, den Wert und die Person. <b>Zählliste neu laden</b> holt den neuen Stand: Deine Eingaben bleiben stehen, der andere Wert steht daneben. <b>Speichern</b> ersetzt ihn durch deinen; willst du den anderen behalten, trage ihn ein.</li>
-      <li><b>Buchen:</b> Sind alle Zeilen gezählt, bucht <b>Buchen</b> alle Differenzen auf einmal und schließt die Inventur. PDH speichert vorher offene Eingaben und fragt nach. Tippst du währenddessen weiter oder steht an einer Zeile inzwischen ein anderes Teil, bucht PDH nicht und nennt die Zeile – dann prüfen und noch einmal <b>Buchen</b>. Antwortet der Server beim Buchen nicht, ist offen, ob gebucht wurde: <b>Stand ansehen</b> lädt die Inventur neu. Danach steht oben in der Inventur, wer sie wann gebucht hat; die Korrekturen findest du in den <b>Lagerbewegungen</b> unter <b>Inventur</b>.</li>
+      <li><b>Bestätigen:</b> Jede Person, die gezählt hat, tippt <b>Meine Zählung bestätigen</b> und bestätigt, dass sie die eingetragenen Mengen selbst gezählt hat. Ändert sie danach etwas, muss sie neu bestätigen.</li>
+      <li><b>Buchen:</b> Sind alle Zeilen gezählt, bucht <b>Buchen</b> alle Differenzen auf einmal und schließt die Inventur. Fehlt noch eine Bestätigung, nennt PDH die Personen und fragt nach einem <b>Grund</b> (mindestens 10 Zeichen). Er steht im Verlauf und im Protokoll. PDH speichert vorher offene Eingaben und fragt nach. Tippst du währenddessen weiter oder steht an einer Zeile inzwischen ein anderes Teil, bucht PDH nicht und nennt die Zeile – dann prüfen und noch einmal <b>Buchen</b>. Antwortet der Server beim Buchen nicht, ist offen, ob gebucht wurde: <b>Stand ansehen</b> lädt die Inventur neu. Danach steht oben in der Inventur, wer sie wann gebucht hat; die Korrekturen findest du in den <b>Lagerbewegungen</b> unter <b>Inventur</b>.</li>
     </ol>
-    <p><b>Abbrechen</b> beendet eine Inventur, ohne etwas zu buchen. Die Lagerorte sind dann wieder frei.</p>
-    <p><b>Solange die Inventur läuft</b>, geht auch reserviertes Material nicht an diese Lagerorte zurück (<a href="#reservation">Reservierung</a>), und die Lagerorte lassen sich nicht löschen. Vorgänge normal abschließen kannst du weiter.</p>
-    <p><b>Rechte:</b> Anlegen, zählen und abbrechen darfst du mit dem Recht „Ersatzteile ein-/ausbuchen und reservieren“ in der Abteilung jedes Lagerorts der Inventur. Zum <b>Buchen</b> brauchst du zusätzlich „Bestandskorrekturen und sonstige Buchungen“ – ohne das Recht ist die Taste grau und nennt den Grund. Zur Wahl stehen nur Lagerorte, an denen du samt allen Unterorten buchen darfst. Am Anlagenterminal gibt es keine Inventur. Liegt an einem Lagerort ohne Abteilung ein Teil einer anderen Abteilung, steht es als „Ersatzteil einer anderen Abteilung“ in der Liste; zählen kannst du es trotzdem, auch mit seinem Etikett.</p>
-    <p>In der klassischen Oberfläche öffnet die Taste <b>Inventur</b> über der Ersatzteilliste weiter das Inventurfenster. Dort wählst du einen Bereich <b>Von</b> – <b>Bis</b> unter demselben übergeordneten Lagerort. Beide Wege zeigen dieselben offenen Inventuren. Nutzt in einer Inventur trotzdem alle dieselbe Oberfläche: Das Fenster speichert immer alle ausgefüllten Zeilen und kann überschreiben, was andere gleichzeitig gezählt haben.</p></div>
+    <p><b>Abbrechen</b> beendet eine Inventur, ohne etwas zu buchen. PDH fragt nach einem <b>Grund</b> (mindestens 10 Zeichen). Die Lagerorte sind dann wieder frei, die Inventur bleibt mit Nummer und Grund in der Liste.</p>
+    <p><b>Solange die Inventur läuft</b>, ist der ganze Bereich gesperrt – auch Unterorte, die noch leer sind oder neu dazukommen. Lagerorte lassen sich dort nicht anlegen, kopieren, hinein- oder herausschieben und nicht löschen. Reserviertes Material geht nicht an diese Lagerorte zurück (<a href="#reservation">Reservierung</a>). Vorgänge normal abschließen kannst du weiter.</p>
+    <p><b>Rechte:</b> Anlegen und zählen darfst du mit dem Recht „Ersatzteile ein-/ausbuchen und reservieren“ in der Abteilung jedes Lagerorts der Inventur. Zum <b>Buchen</b> brauchst du zusätzlich „Bestandskorrekturen und sonstige Buchungen“ – ohne das Recht ist die Taste grau und nennt den Grund. <b>Abbrechen</b> verlangt das Korrektur-Recht an allen Lagerorten; ausgenommen ist, wer die Inventur angelegt hat, solange nichts gezählt ist. Zur Wahl stehen nur Lagerorte, an denen du samt allen Unterorten buchen darfst. Am Anlagenterminal gibt es keine Inventur. Liegt an einem Lagerort ohne Abteilung ein Teil einer anderen Abteilung, steht es als „Ersatzteil einer anderen Abteilung“ in der Liste; zählen kannst du es trotzdem, auch mit seinem Etikett.</p>
+    <p>Das frühere Inventurfenster gibt es nicht mehr. Die Taste <b>Inventur</b> über der Ersatzteilliste öffnet in beiden Oberflächen die Seite <b>Inventur</b>.</p></div>
+  <div class="hb-howto" id="inventur-nachweis"><b><i class="ti ti-file-text"></i> So druckst du Zählliste und Protokoll</b>
+    <ol class="hb-steps">
+      <li>Inventur öffnen. Unter <b>Nachweis</b> druckt <b>Zählliste drucken</b> die Liste mit dem Soll, <b>Zählliste ohne Soll</b> eine Liste zum blinden Zählen auf Papier.</li>
+      <li>Solange die Inventur offen ist, zeigt <b>Protokoll ansehen (Entwurf)</b> den Stand. Er wird nicht gespeichert.</li>
+      <li>Nach dem Buchen oder Abbrechen legt PDH das <b>Protokoll</b> als PDF an der Inventur ab; wird die Inventur storniert, kommt ein <b>Storno-Nachtrag</b> dazu. Beide nennen Lagerorte, Teile und Personen so, wie sie beim Abschluss hießen. Öffnen mit <b>Protokoll ansehen</b> oder über die Liste unter <b>Nachweis</b>.</li>
+      <li><b>Original und Kopie:</b> Nur der erste Ausdruck nach dem Abschluss ist das Original, jeder weitere trägt auf jeder Seite <b>Kopie</b>. Wer das Original wann geholt hat, steht im Verlauf. Also gleich richtig drucken.</li>
+      <li>Protokoll ausdrucken, von allen Zählenden unterschreiben lassen und unter <b>Unterschriebenen Scan hochladen …</b> ablegen (PDF, JPG oder PNG). Verschlüsselte, geschützte oder beschädigte Dateien nimmt PDH nicht an – ohne Kennwort und Schutz neu speichern oder neu scannen. Ein hochgeladener Scan lässt sich nicht mehr löschen.</li>
+    </ol>
+    <p>Solange kein Scan abgelegt ist, steht <b>Unterschrift fehlt</b> an der Inventur und in der Liste. Protokoll und Scan sieht, wer an allen Lagerorten der Inventur buchen oder die Lager-Nachweise einsehen darf. Sind darin Teile einer Abteilung, die du nicht sehen darfst, gibt PDH dir das Protokoll nicht heraus; in der Zählliste stehen diese Teile ohne Namen. Vom nur lesenden Spiegel ist jeder Ausdruck eine Kopie; neue Protokolle legt er nicht an. Für Inventuren von vor dem Update gibt es <b>Protokoll nachträglich erstellen</b> – Wert und Bestätigung sind dort unbekannt.</p></div>
+  <div class="hb-howto" id="inventur-liste"><b><i class="ti ti-clipboard-check"></i> So findest du frühere Inventuren</b>
+    <ol class="hb-steps">
+      <li>Seite <b>Inventur</b> öffnen. Die Reiter zeigen <b>Offen</b>, <b>Gebucht</b>, <b>Abgebrochen</b>, <b>Storniert</b> und <b>Alle</b>.</li>
+      <li>Bei Bedarf nach <b>Geschäftsjahr</b> und <b>Lagerort</b> filtern und <b>Anwenden</b>.</li>
+      <li>Die Liste nennt Nummer, Bereich, Stand, wann und von wem angelegt und abgeschlossen wurde (samt Grund), wie viele Zeilen gezählt sind, den Wert der Differenzen und das Protokoll. Ein Klick auf die Nummer öffnet die Inventur; dort steht unten der <b>Verlauf der Inventur</b>.</li>
+    </ol>
+    <p>Offene Inventuren, die älter als 14 Tage sind, sind hervorgehoben. Du siehst eine Inventur, wenn du an allen ihren Lagerorten buchen oder die Lager-Nachweise einsehen darfst.</p></div>
+  <div class="hb-howto" id="inventur-storno"><b><i class="ti ti-arrow-back-up"></i> So stornierst du eine gebuchte Inventur</b>
+    <ol class="hb-steps">
+      <li>Gebuchte Inventur öffnen und <b>Inventur stornieren …</b> aufklappen.</li>
+      <li><b>Grund</b> eintragen (mindestens 10 Zeichen). Würde ein Bestand ins Minus gehen, zusätzlich den Haken setzen.</li>
+      <li><b>Stornieren</b>. PDH bucht alle Korrekturen der Inventur auf einmal zurück und erstellt den Storno-Nachtrag. Das lässt sich nicht zurücknehmen.</li>
+    </ol>
+    <p>Dafür brauchst du an allen Lagerorten der Inventur das Recht „Lager: Bereichsadministrator“ <b>und</b> das Recht „Lager: Buchungen und Inventuren stornieren“. Solange an einem der Lagerorte eine andere Inventur läuft, geht es nicht.</p></div>
+  <p><b>Zuletzt gezählt:</b> Teileliste, Kurzansicht und die Seite eines Lagerorts zeigen, wann dort zuletzt gezählt wurde (Datum und Inventurnummer), auch wenn sich nichts geändert hat. Ein Storno der Inventur nimmt die Angabe wieder zurück.</p>
   <h3 id="reservation"><i class="ti ti-bookmark"></i> Ersatzteile reservieren</h3>
   <p>Teile für eine Störung, ein Ticket, eine Aufgabe oder eine Wartung werden <b>reserviert</b>: Die Menge wird sofort vom gewählten Lagerplatz <b>abgebucht</b>. So kann sie niemand anderes mehr verplanen. Der Bestand zeigt dann nur noch die freie Menge, die reservierte steht <b>in Klammern</b> daneben – z. B. <b>6 <span class="res-q">(4)</span></b> / 2 Stk: 6 frei, 4 reserviert, Mindestbestand 2. Das gilt in der Ersatzteilliste, beim Teil und je Lagerplatz.</p>
   <div class="hb-howto"><b><i class="ti ti-bookmark"></i> So reservierst du und buchst zurück</b>
@@ -1915,9 +2061,9 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol>
     <p id="material-vorgang"><b>Welche Teile und Lagerorte du am Vorgang findest:</b> Ein Lager-Recht brauchst du nicht. Es genügt, dass du den Vorgang bearbeiten oder fertig melden darfst – auch am Leitstand und am Anlagenterminal, dort zählt die gewählte Person oder die Karte. PDH zeigt nur Teile mit freier Menge, ohne Preise, und nur an diesen Lagerorten: Orte ohne Abteilung; Orte der Abteilung des Vorgangs (über seine Anlage) und deiner eigenen Abteilung, jeweils samt über- und untergeordneten Abteilungen; und Orte, an denen du ohnehin buchen darfst. Steht „Kein Teil mit Bestand gefunden, das du hier nehmen darfst.“, liegt das Teil nirgends oder nur im Lager einer anderen Abteilung. Wer nur ansehen darf (Betrachter), nimmt kein Material.</p>
     <p id="material-erledigt"><b>Erledigte und archivierte Vorgänge:</b> Reservieren geht nur, solange der Vorgang offen ist. Zum Nachtragen den Vorgang erst <a href="#wieder-oeffnen">wieder öffnen</a>. Öffnest du <b>Material buchen</b> an einem erledigten Vorgang, steht dieser Hinweis auch dort; eine <b>Rückgabe</b> geht bis 90 Tage nach dem Abschluss ohne Öffnen. Ist an einem erledigten Vorgang noch etwas reserviert, kannst du es dort entfernen oder zurückbuchen. An archivierten Vorgängen geht beides erst, wenn du sie aus dem Archiv zurückgeholt hast.</p>
-    Wird ein Vorgang <b>verworfen, gelöscht</b> oder vom Abgleich geschlossen, ohne dass das Material verbucht wurde, gehen offene Reservierungen automatisch an ihren Lagerplatz zurück.
+    Wird ein Vorgang <b>verworfen, gelöscht</b> oder vom Abgleich geschlossen, ohne dass das Material verbucht wurde, gehen offene Reservierungen automatisch an ihren Lagerplatz zurück. Wartungsaufträge und Aufgaben mit Lagerbuchungen werden nicht gelöscht, sondern verworfen und archiviert.
     <p><b>Läuft am Lagerplatz eine <a href="#inventur">Inventur</a></b>, geht das erst danach: Zurückbuchen, Verwerfen und Löschen lehnt PDH ab und nennt den Lagerort. <b>Fertig</b> im Abschluss-Assistenten geht weiter. Der Abgleich holt den Vorgang beim nächsten Lauf nach. Ein verknüpfter Vorgang mit so einer Reservierung bleibt offen, der Grund steht in seinem Verlauf – schließe ihn nach der Inventur selbst.</p></div>
-  <p>Beim Teil zeigt der Reiter <b>Lager &amp; Bewegungen</b> die Karte <b>Reservierungen</b>: für welchen Vorgang, an welchem Lagerplatz, von wem. Mit <b>Zurückbuchen</b> lässt sich dort direkt zurückbuchen, wenn du am Vorgang Material entfernen und an diesen Lagerort darfst (am Vorgang selbst geht es immer). Ist der Vorgang archiviert, steht statt der Taste ein Hinweis. In den Bewegungen erscheinen <span class="badge b-amber">Reservierung</span> und <span class="badge b-blue">Rückbuchung Reservierung</span>. Nach dem Abschluss wird daraus <i>Abgang</i>, eine vorherige Teil-Rückbuchung zählt als <i>Zugang</i>. Reservierungen entstehen über Vorgänge oder auf der Seite <b>Material buchen</b> (Art Reservierung). Vor dieser Version vorgemerkte Teile sind noch nicht abgebucht und werden wie bisher erst beim Abschluss gebucht.</p>
+  <p>Beim Teil zeigt der Reiter <b>Lager &amp; Bewegungen</b> die Karte <b>Reservierungen</b>: für welchen Vorgang, an welchem Lagerplatz, von wem. Mit <b>Zurückbuchen</b> lässt sich dort direkt zurückbuchen, wenn du am Vorgang Material entfernen und an diesen Lagerort darfst (am Vorgang selbst geht es immer). Ist der Vorgang archiviert, steht statt der Taste ein Hinweis. In den Bewegungen erscheinen <span class="badge b-amber">Reservierung</span> und <span class="badge b-blue">Rückbuchung Reservierung</span>. Beim Abschluss kommt als zweite Buchung <i>Verbrauch aus Reservierung</i> dazu. Sie ändert den Bestand nicht; die Reservierung und eine Teil-Rückbuchung bleiben unverändert stehen. Reservierungen entstehen über Vorgänge oder auf der Seite <b>Material buchen</b> (Art Reservierung). Vor dieser Version vorgemerkte Teile sind noch nicht abgebucht und werden wie bisher erst beim Abschluss gebucht.</p>
   <div class="hb-howto"><b><i class="ti ti-truck-delivery"></i> So buchst du einen Lieferschein mit dem Smartphone</b>
     <ol class="hb-steps">
       <li><b>Ersatzteile</b> → <b>Scannen</b> → Reiter <b>Lieferschein</b>.</li>
@@ -1976,6 +2122,14 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Auf den Zeitpunkt einer Zeile tippen: Daneben (am schmalen Bildschirm darunter) stehen alle Angaben der Buchung mit Verweisen auf Teil, Lagerort, Anlage und Vorgang. Darfst du den Vorgang selbst nicht sehen, steht dort nur seine Art mit „kein Zugriff“. Die <b>Referenz</b> ist dann ebenso gekürzt (z. B. „Entnahme · Störung“), und eine <b>Notiz</b> siehst du nur an deinen eigenen Buchungen.</li>
     </ol>
     Die Liste ist nach Anlage gruppiert, in der Reihenfolge des Anlagenbaums; Buchungen ohne Anlage stehen zuletzt. <b>Gruppieren: keine</b> zeigt alles in zeitlicher Folge. <b>Exportieren</b> lädt genau die gefilterte Liste als CSV, <b>Spalten</b> blendet Spalten aus, <b>Drucken</b> druckt die Liste. In der neuen Oberfläche stehen die Tasten im Menüband, und ein Knoten im Lagerortbaum filtert nach Lagerort (mit Unterorten), ein Teil im Baum nach diesem Teil. Aus einem Ersatzteil (Reiter <b>Lager &amp; Bewegungen</b>) kommst du mit <b>Alle Bewegungen dieses Teils</b> direkt in die gefilterte Liste. Mehr als 50 000 Zeilen exportiert PDH nicht auf einmal – dann den Zeitraum enger stellen.</div>
+  <div class="hb-howto" id="lager-storno"><b><i class="ti ti-arrow-back-up"></i> So stornierst du eine Buchung</b>
+    <ol class="hb-steps">
+      <li><b>Lagerbewegungen</b> öffnen und auf den Zeitpunkt der Buchung tippen.</li>
+      <li>Im Detail unter <b>Stornieren</b> den <b>Grund</b> eintragen. Würde der Bestand ins Minus gehen, zusätzlich den Haken setzen.</li>
+      <li><b>Stornieren</b> und bestätigen.</li>
+    </ol>
+    <p>PDH löscht nichts: Es bucht eine <b>Gegenbuchung</b> mit Grund, die alte Zeile bleibt stehen und ist als storniert gekennzeichnet. Jede Buchung lässt sich einmal stornieren, eine Umlagerung immer auf beiden Seiten – auch eine Ausgabe von Betriebsmitteln. Nicht stornierbar sind Reservierungen, Verbrauch, Zählungen und Stornos; eine Inventur nur als Ganzes (<a href="#inventur-storno">Inventur stornieren</a>). Bei manchen Sammel-Umlagerungen von vor dem Update lässt sich die Gegenseite nicht eindeutig zuordnen; dann lehnt PDH das Storno ab, und du buchst mit einer neuen Umbuchung zurück. Läuft am Lagerort eine Inventur, geht es erst danach. Dafür brauchst du das Recht „Lager: Buchungen und Inventuren stornieren“ in der Abteilung des Lagerorts (bei Umlagerung an beiden); das Korrektur-Recht genügt nicht.</p></div>
+  <p><b>Preis und Wert:</b> Jede Buchung merkt sich den Stückpreis vom Zeitpunkt der Buchung; die Spalten <b>Stückpreis</b> und <b>Wertänderung</b> zeigen ihn. Spätere Preisänderungen am Teil ändern das nicht. Bei Buchungen ohne Preis steht „Preis zum Buchungszeitpunkt unbekannt“. Gebuchte Zeilen lassen sich nicht ändern oder löschen; Fehler berichtigst du mit Storno oder Korrektur. Wurde eine Betriebsmittel-Ausgabe berichtigt, zeigt die Zeile <b>berichtigt</b>, das Detail dazu den alten Stand.</p>
   <p><b>Wer was sieht:</b> Die Seite braucht das Recht <b>Lager ansehen</b>. Eine Buchung gehört zur Anlage, auf die sie gebucht ist (sonst zur Anlage ihres Vorgangs), und zu ihrem Lagerort. Gilt dein Recht nur in einer Abteilung, siehst du deine eigenen Buchungen, Buchungen auf Anlagen dieser Abteilung oder ohne Abteilung und Buchungen an Lagerorten dieser Abteilung. Buchungen ohne Anlage (z. B. Wareneingang, Umlagerung, Inventur) an einem Lagerort ohne deine Abteilung sieht sonst nur, wer das Recht überall hat. Titel, Verweis und Notiz eines Vorgangs stehen hier, im Export, beim Ersatzteil (Bewegungen, Reservierungen, Verwendung), beim Lagerort und an der Schnittstelle nur, wenn du den Vorgang sehen darfst. Auch die Suche findet die Buchung sonst nicht darüber. Bei einer Anlage genügt ein Lager-Recht in ihrer Abteilung oder das Recht, sie anzusehen. Sonst steht auf den Lagerbewegungen, in den Gruppen, im Export und beim Ersatzteil „Anlage einer anderen Abteilung“, und der Filter <b>Anlage</b> findet die Buchung nicht. Beim Ersatzteil fehlen an so einer Reservierung auch <b>Verbraucht</b> und <b>Zurückbuchen</b>. Den <b>Lagerort</b> einer Buchung nennen die Lagerbewegungen immer mit Pfad, auch wenn er zu einer anderen Abteilung gehört; ein Verweis dorthin steht nur, wenn du den Lagerort sehen darfst. Auf der Teileseite, in der Kurzansicht und am Etikett steht für so einen Ort nur „Lagerort einer anderen Abteilung“.</p>
   <h3><i class="ti ti-printer"></i> Etiketten</h3>
   <p>So sieht ein Etikett im Standard aus – der QR-Code öffnet mit dem Handy direkt <b>Material buchen</b> mit dem Teil an diesem Lagerplatz:</p>
@@ -2001,16 +2155,25 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol></div>
   <p>Verfügbare Formate <i class="ti ti-refresh" title="automatisch aus dem System"></i>:</p>
   <ul>{{range .LabelSizes}}<li>{{.Label}}</li>{{end}}</ul>
+  <p>Auf jedem Lager-Etikett steht oben groß der Lagerplatz und darunter der <b>ganze Lagerpfad</b> mit „-“ getrennt – auch auf den kleinen Formaten, in der Druckansicht und beim Direktdruck (Netzwerk-, Zebra- und DYMO-Drucker). Lange Pfade werden kleiner gesetzt oder auf zwei und mehr Zeilen verteilt. Auf kleinen Etiketten rückt dafür die Teilenummer über die ganze Breite, Hersteller und Mindestmenge stehen darunter in einer Zeile. Eigene Vorlagen aus dem <b>Etiketten-Designer</b> bleiben, wie sie sind; fehlt dort der Pfad, hake <b>Lagerpfad</b> an.</p>
   <p>Bei A4-Bögen kannst du mit „Start bei Feld“ bereits benutzte Etiketten überspringen.</p>
   <div class="hb-howto"><b><i class="ti ti-layout-board-split"></i> So gestaltest du deine Etiketten (Designer)</b>
     <ol class="hb-steps">
-      <li>In der Etikettenansicht oben <b>✎ Designer</b> (Recht „Lager bearbeiten“ oder „Drucker verwalten“). Oben rechts die <b>Etikettengröße</b> wählen – jede Größe hat ihr eigenes Layout.</li>
-      <li>Rechts unter <b>Felder</b> anhaken, was aufs Etikett soll: QR-Code, Logo, Lagerplatz, Lagerpfad, Bezeichnung, Kategorie, Teilenummer, Hersteller, Hersteller-Teilenr., Mindestmenge, EAN oder ein Freitext.</li>
+      <li>Menü <b>Verwaltung → Etiketten-Designer</b> (auch unter Material und Anlagen bei den Einstellungen) oder in der Etikettenansicht oben <b>✎ Designer</b>. Du brauchst das Recht <b>Etiketten gestalten</b>, und zwar ohne Abteilungsbeschränkung: Vorlagen gelten für das ganze Unternehmen. Löschen darf nur der Bereichsadministrator (Lagerplatz und Kanban: Lager, Anlage: Infrastruktur, IT: IT).</li>
+      <li>Es gibt vier Arten: <b>Lagerplatz</b>, <b>Anlage</b>, <b>IT</b> und <b>Kanban-Karte</b>. Bei jeder Art steht oben <b>Mitgeliefert</b>. Mit <b>Als neue Vorlage kopieren</b> legst du eine eigene an: Name und Größe wählen, auch eine eigene Größe (Breite 20 bis 210 mm, Höhe 10 bis 297 mm). Die Kopie ist ein Nachbau der mitgelieferten Gestaltung und kann in Einzelheiten abweichen.</li>
+      <li><b>Bearbeiten</b>, <b>Kopieren</b> und <b>Umbenennen</b> stehen an jeder Vorlage. <b>Als Standard</b> bestimmt die Vorlage, die beim Drucken dieser Art vorausgewählt ist. Deine früher gespeicherten Layouts heißen jetzt „Eigene …“ und gelten wie bisher für ihre Größe (<b>Vorgabe für diese Größe</b>).</li>
+      <li>Rechts unter <b>Felder</b> anhaken, was aufs Etikett soll: je nach Art zum Beispiel QR-Code, Logo, Lagerplatz, Lagerpfad, <b>Anlage (Zugehörigkeit)</b>, Bezeichnung, Teilenummer, Hersteller, Mindestmenge, Serien-Nr., IP-Adresse, Menge je Behälter, Lieferant oder ein Freitext. Der <b>Lagerpfad</b> zeigt den ganzen Weg zum Platz mit „-“ getrennt, z. B. „Halle 1-Regal A-Fach 3-Platz 2“; ist er lang, wird er kleiner gedruckt.</li>
       <li>Felder auf dem Etikett mit der Maus <b>verschieben</b>, an der Ecke unten rechts die <b>Größe</b> ändern. Pfeiltasten verschieben um 0,1 mm (mit Umschalt um 1 mm).</li>
       <li>Für das gewählte Feld rechts genau einstellen: Position und Größe in mm, <b>Schriftgröße</b>, fett, Festbreite, Ausrichtung, <b>maximale Zeichenzahl</b> (längere Texte enden mit „…“), maximale <b>Zeilen</b>, Präfix (z. B. „Min “) und Linie darunter.</li>
-      <li><b>Speichern</b>. Ab jetzt drucken Browser, Netzwerkdrucker, Zebra und Dymo nach diesem Layout. <b>Standard</b> stellt die ursprüngliche Gestaltung wieder her.</li>
+      <li>Oben Name und Größe bei Bedarf ändern (die Felder rücken im gleichen Verhältnis mit) und <b>Speichern</b>.</li>
     </ol>
-    Die Vorschau zeigt ein echtes Teil aus dem Lager. Zebra und Dymo drucken das Logo nicht. Hat der Drucker ein anderes Etikettenmaß eingestellt, wird das Layout maßstäblich angepasst.</div>
+    Bei Lagerplatz-Vorlagen zeigt die Vorschau ein echtes Teil aus dem Lager. Zebra und Dymo drucken das Logo nicht. Hat der Drucker ein anderes Etikettenmaß eingestellt, wird das Layout maßstäblich angepasst.</div>
+  <div class="hb-howto"><b><i class="ti ti-template"></i> So druckst du mit einer Vorlage</b>
+    <ol class="hb-steps">
+      <li>In der Etikettenansicht oben unter <b>Vorlage</b> wählen: <b>automatisch</b> (Standardvorlage der Art, sonst die Vorgabe der Größe, sonst mitgeliefert), <b>mitgeliefert</b> oder eine eigene. Das Feld erscheint erst, wenn es eine eigene Vorlage gibt. Anlagen und IT-Geräte haben je ein eigenes Feld.</li>
+      <li><b>Format</b>: <b>wie Vorlage</b> nimmt die Größe der Vorlage. Wählst du ein anderes Format, wird die Vorlage umgerechnet. Browser-Druck, Netzwerk-, Zebra- und Dymo-Drucker nehmen dieselbe Wahl.</li>
+      <li><b>Kanban-Karten</b>: in der Druckansicht der Karte unter <b>Ausgabe</b> entweder <b>A4-Bogen</b> (so viele Karten, wie passen) oder <b>eine Karte je Etikett</b>. Auf Zebra und Dymo druckst du mit <b>Direkt drucken</b>; die Karte wird dabei gleichmäßig auf das Etikett verkleinert. Auf kleinen Etiketten ist der Text dann schwer lesbar. Für Bürodrucker nimmst du <b>Drucken</b> im Browser.</li>
+    </ol></div>
   <div class="hb-howto"><b><i class="ti ti-stack-push"></i> So legst du viele Fächer und Plätze auf einmal an</b>
     <ol class="hb-steps">
       <li>Oben auf <b>Sammelanlegen</b> tippen – oder am Lagerort, Regal oder Fach auf <i class="ti ti-stack-push"></i>, dann ist das Ziel schon gewählt.</li>
@@ -2044,6 +2207,121 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol></div>
   <p>Die <b>Lagerbewegungen</b> eines Lagerorts lassen sich sortieren (<a href="#sort">mehr</a>). Die Historie eines Lagerorts sieht, wer den Lagerort sehen darf.</p>
   {{template "hb-shots" (dict "Ref" (index $s "storage") "Can" $can)}}
+</section>
+
+<section class="hb-ch" id="inventur-verfahren" data-title="Inventur – Verfahrensdokumentation" data-pages="inventory-stock-at inventory-ledger-audit inventory-stocktake inventory-movements">
+  <h2><i class="ti ti-shield-check"></i> Inventur – Verfahrensdokumentation</h2>
+  <p>Dieses Kapitel beschreibt, wie PDH eine Inventur führt und nachweist. Es ist die <b>Verfahrensdokumentation</b> zum Programmteil (<a href="/rechtsquellen#q-gobd-verfahrensdokumentation">GoBD Rz. 151 ff.</a> [V]). Eure eigenen Regeln – wer zählt, wann, was nicht erfasst wird – stehen in der <a href="#inventur-richtlinie">Inventurrichtlinie</a>. Die Kennzeichen in eckigen Klammern sind bei den <a href="#inventur-rechtsgrundlagen">Rechtsgrundlagen</a> erklärt.</p>
+
+  <h3>Muss das für euer Lager gelten?</h3>
+  <p>Die gesetzlichen Pflichten treffen das Lager im PDH nur, wenn es Teil eurer Buchführung ist (Nebenbuch des Vorratsvermögens). Werden Ersatzteile schon beim Kauf als Aufwand gebucht, ist es das nicht. <b>Praxisempfehlung</b> [S/U]: Klärt das mit der Steuerberatung. Gehört das Lager zur Buchführung, stimmt den Lagerwert je Stichtag mit dem Bestandskonto der Finanzbuchhaltung ab.</p>
+
+  <h3>Ablauf</h3>
+  <p><b>Anlegen</b> → <b>Zählen</b> → <b>Bestätigen</b> → <b>Buchen</b> oder <b>Abbrechen</b> → <b>Protokoll</b>. Die Bedienung steht unter <a href="#inventur">Ersatzteile › Inventur</a>.</p>
+  {{template "hb-fig-stocktake"}}
+  <div class="hb-howto"><b><i class="ti ti-clipboard-check"></i> So geht's: Zählen</b>
+    <ol class="hb-steps">
+      <li>Inventur anlegen. Sie bekommt eine Nummer, der Bereich ist gesperrt.</li>
+      <li>Jede Zeile zählen und <b>Speichern</b>. Auch eine Zählung ohne Abweichung wird mit Datum im Lagerbuch festgehalten (<a href="/rechtsquellen#q-esth-5-3">H 5.3 EStH</a> [V]).</li>
+      <li>Jede Eingabe bleibt im Verlauf der Zeile stehen. Nachzählen überschreibt nichts (<a href="/rechtsquellen#q-gobd-unveraenderbarkeit">GoBD Rz. 108–109</a> [V]).</li>
+    </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-signature"></i> So geht's: Bestätigen und unterschreiben</b>
+    <ol class="hb-steps">
+      <li>Jede zählende Person tippt <b>Meine Zählung bestätigen</b>.</li>
+      <li>Nach dem Buchen das <b>Protokoll</b> drucken – der erste Ausdruck ist das Original.</li>
+      <li>Alle Zählenden unterschreiben. Den Scan an der Inventur hochladen.</li>
+    </ol>
+    <p>Die Finanzverwaltung verlangt, dass die aufnehmenden Personen das Protokoll unterzeichnen (H 5.3 EStH) [V]. Ob eine elektronische Bestätigung genügt, ist dort nicht geregelt. Praxisempfehlung: Protokoll drucken, unterschreiben lassen und den Scan an der Inventur ablegen.</p></div>
+
+  <h3>Inventurnummer</h3>
+  <p>Jede Inventur bekommt beim Anlegen eine fortlaufende Nummer je Geschäftsjahr, z. B. <b>INV-2026-0007</b> (bei abweichendem Geschäftsjahr INV-2026-27-0007, im Rumpfjahr INV-2026R-0001). Abgebrochene und stornierte Inventuren behalten ihre Nummer. Inventuren werden nie gelöscht, so bleibt die Reihe nachvollziehbar (<a href="/rechtsquellen#q-hgb-239">§239 Abs. 2 HGB</a> [G]). Den Beginn des Geschäftsjahrs legt ihr in den <a href="#hb-geschaeftsjahr">Firmenstammdaten</a> fest (<a href="/rechtsquellen#q-hgb-240">§240 Abs. 2 HGB</a> [G]).</p>
+
+  <h3>Was festgeschrieben ist</h3>
+  <p>Eine Eintragung darf nicht so verändert werden, dass der ursprüngliche Inhalt nicht mehr erkennbar ist (<a href="/rechtsquellen#q-hgb-239">§239 Abs. 3 HGB</a> [G], <a href="/rechtsquellen#q-ao-146">§146 Abs. 4 AO</a> [G]). Deshalb lehnt die Datenbank selbst Änderungen ab – auch von anderen Programmen mit normalem Datenbankzugang:</p>
+  <ul>
+    <li><b>Lagerbuchungen</b> werden nicht geändert und nicht gelöscht. Einzige Ausnahme: Wird ein Ticket in eine Störung umgewandelt (oder umgekehrt), wandert die Zuordnung mit und wird eigens protokolliert.</li>
+    <li><b>Inventuren</b> werden nicht gelöscht. Nach dem Buchen oder Abbrechen bleiben Zählliste und Angaben unverändert; nur das Storno kommt dazu.</li>
+    <li><b>Zähleingaben, Bestätigungen und der Verlauf</b> werden nur ergänzt.</li>
+    <li><b>Protokolle und Scans</b> lassen sich nicht ändern oder löschen. Ihre Prüfsumme wird beim Öffnen kontrolliert.</li>
+    <li>Diese Tabellen lassen sich nicht als Ganzes leeren.</li>
+  </ul>
+  <p><b>Grenze:</b> Wer Administratorrechte an der Datenbank hat, kann diese Sperren abschalten (die Wiederherstellung einer Datensicherung tut das bewusst). Dafür gibt es das <b>Tagessiegel</b>: Jede Nacht bildet PDH eine verkettete Prüfsumme über Buchungen, Zähleingaben, Bestätigungen, Verlauf, Umhängungen, Protokolle und Betriebsmittelausgaben. Eine spätere Änderung an einem versiegelten Tag zeigt die Prüfung.</p>
+  <div class="hb-howto"><b><i class="ti ti-shield-check"></i> So geht's: Lagerbuch prüfen</b>
+    <ol class="hb-steps">
+      <li><b>Material › Lagerbuch prüfen</b> öffnen.</li>
+      <li><b>Jetzt prüfen</b>. PDH rechnet alle Siegel nach und ändert nichts.</li>
+      <li>Das Ergebnis lautet „Unverändert seit …“ oder nennt die abweichenden bzw. fehlenden Tage. Wiederherstellungen und die dadurch erklärten Lücken stehen getrennt dabei.</li>
+    </ol></div>
+
+  <h3>Korrigieren: Storno</h3>
+  <p>Fehler werden nicht überschrieben, sondern mit einer Gegenbuchung samt Grund berichtigt: <a href="#lager-storno">einzelne Buchung stornieren</a>, <a href="#inventur-storno">gebuchte Inventur stornieren</a>.</p>
+
+  <h3>Sperre während der Zählung</h3>
+  <p>Solange eine Inventur offen ist, sind alle Lagerorte des gezählten Bereichs gesperrt, auch leere und neue Unterorte: keine Buchung, keine Umlagerung, keine Rückbuchung einer Reservierung, kein Anlegen, Verschieben oder Löschen von Lagerorten. <b>Praxisempfehlung</b> [S] nach der <a href="/rechtsquellen#q-muster-inventuranweisung">Muster-Inventuranweisung</a>: Bereich sperren, Zählliste drucken, Abbrüche begründen.</p>
+
+  <h3>Bewertung</h3>
+  <p>Ein Inventar muss die Vermögensgegenstände genau verzeichnen und ihren Wert angeben (<a href="/rechtsquellen#q-hgb-240">§240 Abs. 1 HGB</a> [G]). PDH hält an jeder Buchung und jeder gebuchten Zählzeile den <b>Stückpreis vom Zeitpunkt der Buchung</b> fest. Positionen ohne Preis sind gekennzeichnet, der Wert ist dann unvollständig. Das ist keine Bilanzbewertung: Abschläge und die Wahl des Bewertungsverfahrens bleiben bei der Buchhaltung.</p>
+  <div class="hb-howto"><b><i class="ti ti-calendar-stats"></i> So geht's: Inventar zum Stichtag</b>
+    <ol class="hb-steps">
+      <li><b>Material › Inventar zum Stichtag</b> öffnen.</li>
+      <li><b>Stichtag</b> wählen (Stand am Ende des Tages), bei Bedarf einen Lagerort, dann <b>Anzeigen</b>.</li>
+      <li>PDH zeigt Menge, Stückpreis und Wert je Position und die Summen je Lagerort und Kategorie. Mit <b>Fehlende Preise mit dem heutigen Stammpreis bewerten</b> werden diese Positionen bewertet und so gekennzeichnet.</li>
+      <li>Über <b>Exportieren</b> als CSV sichern.</li>
+    </ol>
+    <p><b>Bestand ohne Buchungsnachweis</b> heißt: Bis zum Stichtag gibt es zu dieser Position keine Buchung, die Menge ist nicht aus dem Lagerbuch belegt.</p></div>
+  <p><b>Zuletzt gezählt</b> steht am Teil und am Lagerort. So seht ihr, was im Geschäftsjahr noch nicht gezählt ist.</p>
+
+  <h3>Aufbewahrung</h3>
+  <p>Inventare, Handelsbücher und Organisationsunterlagen sind 10 Jahre aufzubewahren, Buchungsbelege 8 Jahre. Die Frist beginnt mit dem Schluss des Kalenderjahrs (<a href="/rechtsquellen#q-hgb-257">§257 Abs. 4 und 5 HGB</a> [G]) und läuft nicht ab, solange Steuerfestsetzungen offen sind (<a href="/rechtsquellen#q-ao-147">§147 Abs. 3 und 4 AO</a> [G]). PDH löscht diese Daten nicht. Eine <b>Datensicherung allein genügt dafür nicht</b>: Ältere Sicherungen werden ersetzt. <b>Praxisempfehlung:</b> Nach jedem Jahresabschluss eine Sicherung als Archiv beiseitelegen (<a href="#backup">Datensicherung</a>).</p>
+
+  <h3>Auswertbarkeit</h3>
+  <p>Die Unterlagen müssen lesbar und maschinell auswertbar bleiben (<a href="/rechtsquellen#q-ao-147">§147 Abs. 2 AO</a> [G]). Für die Prüfung gibt es CSV-Exporte der <b>Lagerbewegungen</b>, der <b>Inventurliste</b> und des <b>Inventars zum Stichtag</b>. Ein eigener Prüferexport ist noch nicht enthalten. Was der Datenzugriff der Finanzverwaltung im Einzelnen verlangt (§147 Abs. 6 AO), ist hier nicht geprüft [U].</p>
+
+  <h3>Rollen und Rechte</h3>
+  <table>
+    <tr><td><b>Anlegen, zählen, bestätigen</b></td><td>„Ersatzteile ein-/ausbuchen und reservieren“ an allen Lagerorten der Inventur</td></tr>
+    <tr><td><b>Buchen, abbrechen</b></td><td>zusätzlich „Bestandskorrekturen und sonstige Buchungen“</td></tr>
+    <tr><td><b>Buchung stornieren</b></td><td>„Lager: Buchungen und Inventuren stornieren“</td></tr>
+    <tr><td><b>Ganze Inventur stornieren</b></td><td>Storno-Recht und „Lager: Bereichsadministrator“</td></tr>
+    <tr><td><b>Nur ansehen und prüfen</b></td><td>„Lager: Inventuren, Protokolle, Inventar zum Stichtag und Lagerbuch-Prüfung ansehen“</td></tr>
+  </table>
+
+  <h3>Grenzen</h3>
+  <ul>
+    <li>Einen <b>Inventurplan</b>, der prüft, ob jedes Teil einmal je Geschäftsjahr gezählt wurde, gibt es noch nicht.</li>
+    <li>Die permanente Inventur ist nach <a href="/rechtsquellen#q-estr-5-3">R 5.3 Abs. 3 EStR</a> [V] unzulässig für Bestände mit unkontrollierbarem Schwund und für besonders wertvolle Güter. Zählt diese zum Stichtag.</li>
+    <li>Wesentliche Mängel bei der Bestandsaufnahme können dazu führen, dass die Buchführung nicht als ordnungsmäßig gilt (R 5.3 Abs. 4 EStR [V]).</li>
+  </ul>
+
+  <h3 id="inventur-richtlinie">Muster-Inventurrichtlinie</h3>
+  <p>Unter <a href="#ms">Managementsysteme</a> liegt der Entwurf <b>Inventurrichtlinie (Muster)</b> (Arbeitsanweisung). Organisationsunterlagen gehören zu den aufzubewahrenden Unterlagen (<a href="/rechtsquellen#q-hgb-257">§257 Abs. 1 Nr. 1 HGB</a> [G]).</p>
+  <div class="hb-howto"><b><i class="ti ti-file-check"></i> So geht's: Richtlinie in Kraft setzen</b>
+    <ol class="hb-steps">
+      <li>Den Entwurf öffnen und die Lücken (____) ausfüllen. Er hat die Abschnitte Zweck, Geltungsbereich, Rechtsgrundlagen, Inventurart, Zuständigkeiten, Ablauf, Bewertung, Aufbewahrung und Gültigkeit.</li>
+      <li><b>Zur Prüfung geben</b> und von einer zweiten Person freigeben lassen.</li>
+      <li>Festlegen, wer sie lesen muss (Kenntnisnahme).</li>
+    </ol>
+    <p>Das Muster ersetzt keine Beratung durch Steuerberatung oder Wirtschaftsprüfung.</p></div>
+
+  <h3 id="inventur-rechtsgrundlagen">Rechtsgrundlagen</h3>
+  <p>Stand der Quellen: abgerufen am 09.12.2026. <b>[G]</b> Gesetzestext gelesen · <b>[V]</b> Verwaltungsanweisung (auch über Wiedergabe gelesen) · <b>[S]</b> Fachquelle · <b>[U]</b> unsicher, Original nicht gelesen. Angaben mit [S] oder [U] sind Praxisempfehlungen. Die Liste pflegt ihr unter <a href="/rechtsquellen">Rechtsquellen</a>.</p>
+  <div style="overflow-x:auto"><table>
+    <tr><th>Quelle</th><th>Fundstelle</th><th>Kz.</th><th>Wofür</th></tr>
+    <tr><td><a href="https://www.gesetze-im-internet.de/hgb/__239.html" target="_blank" rel="noopener">HGB §239</a><br><a href="/rechtsquellen#q-hgb-239">im PDH</a></td><td>Abs. 2 (vollständig, richtig, zeitgerecht, geordnet), Abs. 3 (keine Veränderung, die den ursprünglichen Inhalt nicht erkennen lässt), Abs. 4 (Datenträger, Lesbarkeit)</td><td>G</td><td>Zählverlauf, Festschreibung, Storno, Nummern</td></tr>
+    <tr><td><a href="https://www.gesetze-im-internet.de/hgb/__240.html" target="_blank" rel="noopener">HGB §240</a><br><a href="/rechtsquellen#q-hgb-240">im PDH</a></td><td>Abs. 1 (genaues Verzeichnis, Wert der einzelnen Gegenstände), Abs. 2 (Inventar je Geschäftsjahr, höchstens 12 Monate); Hinweis Abs. 3 (Festwert, i. d. R. alle drei Jahre körperliche Aufnahme)</td><td>G</td><td>Wert je Position, Inventar zum Stichtag, Geschäftsjahr</td></tr>
+    <tr><td><a href="https://www.gesetze-im-internet.de/hgb/__241.html" target="_blank" rel="noopener">HGB §241</a><br><a href="/rechtsquellen#q-hgb-241">im PDH</a></td><td>Abs. 2 (anderes, den GoB entsprechendes Verfahren statt körperlicher Aufnahme zum Stichtag); Verweis Abs. 3 (vor- oder nachverlegte Inventur)</td><td>G</td><td>Grundlage der permanenten Inventur</td></tr>
+    <tr><td><a href="https://www.gesetze-im-internet.de/hgb/__257.html" target="_blank" rel="noopener">HGB §257</a><br><a href="/rechtsquellen#q-hgb-257">im PDH</a></td><td>Abs. 1 Nr. 1 (Inventare, Handelsbücher, Arbeitsanweisungen und Organisationsunterlagen), Abs. 3 (Datenträger), Abs. 4 (10 Jahre; Belege 8 Jahre), Abs. 5 (Fristbeginn: Schluss des Kalenderjahrs)</td><td>G</td><td>Löschsperre, Aufbewahrung, Richtlinie</td></tr>
+    <tr><td><a href="https://www.gesetze-im-internet.de/ao_1977/__146.html" target="_blank" rel="noopener">AO §146</a><br><a href="/rechtsquellen#q-ao-146">im PDH</a></td><td>Abs. 1 (vollständig, zeitgerecht, geordnet), Abs. 4 (Unveränderbarkeit)</td><td>G</td><td>Festschreibung, Storno, Nummern</td></tr>
+    <tr><td><a href="https://www.gesetze-im-internet.de/ao_1977/__147.html" target="_blank" rel="noopener">AO §147</a><br><a href="/rechtsquellen#q-ao-147">im PDH</a></td><td>Abs. 1 (Aufbewahrung), Abs. 2 (verfügbar, lesbar, maschinell auswertbar), Abs. 3 (Fristen, Ablaufhemmung), Abs. 4 (Fristbeginn); Abs. 6 (Datenzugriff) [U]</td><td>G</td><td>Löschsperre, Auswertbarkeit</td></tr>
+    <tr><td><a href="https://www.gesetze-im-internet.de/estg/__4a.html" target="_blank" rel="noopener">EStG §4a</a><br><a href="/rechtsquellen#q-estg-4a">im PDH</a></td><td>Abs. 1 Satz 2 Nr. 2 (Umstellung des Wirtschaftsjahrs nur im Einvernehmen mit dem Finanzamt)</td><td>G</td><td>Geschäftsjahr</td></tr>
+    <tr><td><a href="https://www.steuerschroeder.de/steuergesetze/estr/5.3" target="_blank" rel="noopener">EStR 2025 R 5.3</a><br><a href="/rechtsquellen#q-estr-5-3">im PDH</a></td><td>Abs. 1 (zeitnahe Inventur, i. d. R. 10 Tage vor oder nach dem Stichtag), Abs. 3 (permanente Inventur unzulässig bei unkontrollierbarem Schwund und besonders wertvollen Gütern), Abs. 4 (wesentliche Mängel: Buchführung nicht ordnungsmäßig)</td><td>V</td><td>Grenzen</td></tr>
+    <tr><td><a href="https://www.steuerschroeder.de/steuergesetze/esth/5.3" target="_blank" rel="noopener">EStH 2025 H 5.3</a><br><a href="/rechtsquellen#q-esth-5-3">im PDH</a></td><td>„Permanente Inventur“ (Zu- und Abgänge einzeln nach Tag, Art, Menge mit Beleg; Zähltag im Lagerbuch; Protokoll mit Zeitpunkt der Aufnahme, von den Aufnehmenden unterzeichnet; 10 Jahre)</td><td>V</td><td>Zählung ohne Abweichung, „zuletzt gezählt“, Protokoll, Bestätigung, Bestand ohne Buchungsnachweis</td></tr>
+    <tr><td><a href="https://www.haufe.de/id/norm/grundsaetze-zur-ordnungsmaessigen-fuehrung-und-aufbewahrung-8-unveraenderbarkeit-protokollierung-von-aenderungen-HI16886309_p8.html" target="_blank" rel="noopener">GoBD Rz. 107–110</a><br><a href="/rechtsquellen#q-gobd-unveraenderbarkeit">im PDH</a></td><td>Rz. 107 (entspricht §146 Abs. 4 AO), Rz. 108 (keine Änderung ohne Kenntlichmachung), Rz. 109 (u. a. Vorerfassungen und Stapel), Rz. 110 (Unveränderbarkeit durch Sperren, Protokollierung, Berechtigungskonzept). BMF 28.11.2019; Änderungsdaten 2024/2025 [U]</td><td>V</td><td>Festschreibung, Zählverlauf, Siegel, Storno</td></tr>
+    <tr><td><a href="https://www.ihk.de/wiesbaden/recht/rechtsberatung/steuern/gobd-was-ist-zu-tun--5277818" target="_blank" rel="noopener">GoBD Rz. 151 ff.</a><br><a href="/rechtsquellen#q-gobd-verfahrensdokumentation">im PDH</a></td><td>Verfahrensdokumentation</td><td>V</td><td>Dieses Kapitel, Inventurrichtlinie</td></tr>
+    <tr><td><a href="https://www.iww.de/bbp/archiv/muster-fuer-eine-inventuranweisung-inventuranweisung-fuer-die-stichtagsinventur-des-vorratsvermoegens-f24147" target="_blank" rel="noopener">Muster-Inventuranweisung (IWW)</a><br><a href="/rechtsquellen#q-muster-inventuranweisung">im PDH</a></td><td>Sperre des Bereichs, Zählliste, Protokoll, Unterschriften</td><td>S</td><td>Praxisempfehlung: Sperre, Zählliste, Abbruch mit Grund</td></tr>
+  </table></div>
+  {{template "hb-fig-stocktake-list"}}
+  {{template "hb-shots" (dict "Ref" (index $s "inventur-verfahren") "Can" $can)}}
 </section>
 
 <section class="hb-ch" id="printers" data-title="Drucker" data-pages="printers">
@@ -2161,6 +2439,14 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 <section class="hb-ch" id="time" data-title="Zeitbuchungen" data-pages="time">
   <h2><i class="ti ti-clock"></i> Zeitbuchungen</h2>
   <p>In Störungen, Tickets und Aufgaben startest und stoppst du deine Zeit mit <b>Zeit erfassen</b>; bei Wartungen fragt der Assistent die Zeit ab. Vergessene Zeiten trägst du unter <b>Zeitbuchungen</b> nach (bis 0.82.95 hieß die Seite „Zeiterfassung“). Schichten, Urlaub und Wartungstermine plant der <a href="#planner">Planer</a>.</p>
+  <div class="hb-howto" id="hb-zeit-baum"><b><i class="ti ti-users"></i> So findest du die Zeiten einer Person (neue Oberfläche)</b>
+    <ol class="hb-steps">
+      <li>Links steht der Baum: <b>Abteilungen</b> mit ihren Personen, darunter <b>Teams</b>. Unter jeder Person stehen ihre Buchungen im gewählten Zeitraum, die Zahl daneben zählt sie.</li>
+      <li>Eine <b>Person</b>, eine Abteilung oder ein Team antippen: die Liste zeigt nur diese. <b>Alle Personen</b> oben oder <b>Auswahl aufheben</b> über der Liste hebt das wieder auf.</li>
+      <li>Eine <b>Buchung</b> im Baum antippen: die Liste springt zu dieser Zeile und rahmt sie ein.</li>
+      <li>Das Feld <b>In der Liste suchen</b> über dem Baum sucht nach Namen. Die Auswahl darüber wechselt zwischen Alle, Läuft, Unbestätigt und Vergessen.</li>
+    </ol>
+    <p>Der Baum zeigt nur, was du auch in der Liste sehen darfst. Personen, für die du nicht zuständig bist, deren Buchungen du aber an deinen Anlagen siehst, stehen unter <b>Weitere Personen</b>. Am Handy siehst du zuerst den Baum und kommst mit <b>Zurück</b> wieder dorthin. In der klassischen Oberfläche wählst du Person, Team und Abteilung wie bisher in den Filtern.</p></div>
   <div class="hb-howto" id="hb-zeit-manuell"><b><i class="ti ti-clock-plus"></i> So trägst du eine Zeit nach (Seite Zeitbuchungen › Manuell, in der neuen Oberfläche auch Band Start › Manuell erfassen)</b>
     <ol class="hb-steps">
       <li><b>Tag</b> wählen. Heute ist vorgewählt, mit den Pfeilen geht es eine Woche zurück. Tage in der Zukunft lassen sich nicht wählen.</li>
@@ -2367,10 +2653,38 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-plus"></i> So pflegst du eine Quelle</b>
     <ol class="hb-steps">
       <li><b>Neue Rechtsquelle</b> (im neuen Rahmen im Menüband) oder an der Zeile <b>Bearbeiten</b>.</li>
-      <li><b>Titel</b>, <b>Fundstelle</b>, <b>Link</b> und das Datum eintragen, an dem du die Quelle gelesen hast. Kennzeichen und Art wählen.</li>
+      <li><b>Titel</b>, <b>Fundstelle</b> (Gesetz und Paragraf), <b>Link</b>, <b>Ausgabe / Stand</b> und das Datum eintragen, an dem du die Quelle gelesen hast. Kennzeichen und Art wählen.</li>
+      <li><b>Prüfart</b> wählen: <b>automatisch</b> geht nur für Gesetze und Verordnungen bei www.gesetze-im-internet.de, alles andere ist <b>von Hand</b>.</li>
+      <li>Abstand in Monaten (leer = 1 bei automatisch, 12 von Hand) und eine <b>verantwortliche Person</b> wählen. Ohne Person gehen die Meldungen an den Bereichsadministrator.</li>
       <li><b>Speichern</b>.</li>
     </ol></div>
-  <p>Rechte (Rollen &amp; Rechte, Gruppe „Managementsysteme“): <b>Rechtsquellen ansehen</b>, <b>anlegen und bearbeiten</b>, <b>endgültig löschen</b>. Die Liste gilt für das ganze Unternehmen. Ändern und Löschen verlangen das Recht deshalb für alle Abteilungen.</p>
+
+  <h3>Aktuell bleiben</h3>
+  <p>PDH sieht nach, ob sich eine Vorschrift geändert hat. Es <b>übernimmt nie von selbst</b>: Ein Mensch bestätigt. Prüffristen an Anlagen und Betriebsmitteln ändert PDH nicht.</p>
+  <ul>
+    <li><b>Automatisch</b> wird nur gesetze-im-internet.de abgerufen (amtliche Gesetzestexte). Verglichen wird die dortige Angabe „Stand“ des ganzen Gesetzes. Eine Meldung kann deshalb auch einen anderen Paragrafen betreffen als den, den ihr eingetragen habt.</li>
+    <li>Beim ersten Abruf merkt sich PDH den Stand. Ist euer Feld <b>Ausgabe / Stand</b> leer, zeigt die Liste ihn als „Laut Quelle“; in das Feld schreibt PDH nichts. Ob eure Angaben passen, prüft ihr selbst.</li>
+    <li><b>Von Hand</b> geprüft wird alles andere: DGUV, VdS, BGN, KomNet, BAuA und andere Stellen untersagen oder sperren das automatische Auslesen. PDH ruft diese Seiten nicht ab, es verlinkt sie nur und erinnert euch.</li>
+    <li>Die Abrufe enthalten keine Angaben zu eurem Betrieb. Ohne Internet bleibt alles nutzbar; die Zeile zeigt dann <b>nicht prüfbar seit …</b> statt „aktuell“.</li>
+    <li>Am Spiegelserver und während eines Updates läuft keine Prüfung.</li>
+  </ul>
+  <div class="hb-howto"><b><i class="ti ti-check"></i> So bestätigst du eine Änderung</b>
+    <ol class="hb-steps">
+      <li>Oben auf der Seite stehen die <b>Vorschläge zum Bestätigen</b>: alter Stand, neuer Stand, Link, gefunden am.</li>
+      <li><b>Quelle öffnen</b> und lesen, was sich geändert hat.</li>
+      <li><b>Übernehmen</b> oder <b>Verwerfen</b>. Beides steht unten im <b>Verlauf</b>. Ein verworfener Fund wird nicht noch einmal gemeldet.</li>
+      <li>Liegen zu einer Quelle zwei Vorschläge vor, erledigt das Übernehmen des einen den anderen. Zeigt die Quelle einen anderen Stand als der übernommene, meldet die nächste Prüfung ihn neu.</li>
+      <li>Hat sich eine Frist geändert, danach die betroffenen Prüfpflichten an den Anlagen anpassen.</li>
+    </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-check"></i> So vermerkst du eine Prüfung von Hand</b>
+    <ol class="hb-steps">
+      <li><b>Quelle öffnen</b> und den Stand vergleichen.</li>
+      <li>Unverändert: <b>Geprüft</b>. Geändert: <b>Bearbeiten</b>, neuen Stand eintragen, speichern und danach <b>Geprüft</b>. Automatisch geprüfte Quellen prüft PDH nach einer Änderung des Stands von selbst neu.</li>
+      <li>Ist die Prüfung fällig, bekommt die verantwortliche Person eine Nachricht von PDH-System, einmal je Fälligkeit.</li>
+    </ol></div>
+  <p><b>Mit PDH-Updates</b> kommen Vorschriften für prüfpflichtige Betriebsmittel (z.&nbsp;B. BetrSichV, AwSV, StVZO §29, DGUV Vorschriften) und neue oder ersetzte Fassungen ebenfalls nur als Vorschlag. Die DIN/VDE-Einträge sind Verweise mit Kurzfassung, kein Normtext. Was ihr gelöscht oder verworfen habt, kommt nicht wieder. An Einträgen, die ihr von Hand geändert habt, werden beim Übernehmen nur Stand und Abrufdatum nachgeführt. Die Angaben sind keine Rechtsberatung; die Fristen legt der Betrieb in der Gefährdungsbeurteilung fest.</p>
+  <p>Die automatische Prüfung schaltet der Bereichsadministrator oben auf der Seite ein oder aus. Ist sie aus, erinnert PDH auch an die Gesetze wie bei „von Hand“.</p>
+  <p>Rechte (Rollen &amp; Rechte, Gruppe „Managementsysteme“): <b>Rechtsquellen ansehen</b>, <b>anlegen und bearbeiten</b> (auch Vorschläge übernehmen und „Geprüft“), <b>endgültig löschen</b> (auch die automatische Prüfung ein- und ausschalten). Die Liste gilt für das ganze Unternehmen. Ändern und Löschen verlangen das Recht deshalb für alle Abteilungen. Eine verantwortliche Person braucht „ansehen“ und zum Bestätigen „bearbeiten“.</p>
   {{template "hb-shots" (dict "Ref" (index $s "rechtsquellen") "Can" $can)}}
 </section>
 
@@ -2422,6 +2736,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Ein <b>grauer</b> Knopf ist für dich gesperrt. Fahre mit der Maus darüber (oder wähle ihn mit der Tab-Taste): Der Grund steht dabei – zum Beispiel, dass der Rang der Person höher ist als deiner.</li>
       <li>Unter <b>Ansichten</b> wechselst du zwischen der <b>Liste</b> und dem <b>Organigramm</b>. Die im Baum gewählte Abteilung bleibt dabei erhalten und ist im Organigramm hervorgehoben.</li>
       <li>Auf der Personenseite wählst du die Reiter (<b>Stammdaten</b>, <b>Nachweise</b>, <b>Einzelrechte</b> …) ebenfalls im Menüband.</li>
+      <li><b>Speichern</b> sendet das Formular des offenen Reiters. <b>Kopieren</b> öffnet „Benutzer anlegen“ mit Rolle, Abteilung, Vorgesetztem und Schichtkennzeichen der gewählten Person; Name, Benutzername, E-Mail, Kennwort und Karte trägst du neu ein. Die E-Mail-Adresse ist keine Pflicht – ohne sie gibt es aber keinen Link bei „Kennwort vergessen“.</li>
     </ol></div>
   <div class="hb-howto" id="hb-extern"><b><i class="ti ti-user-check"></i> So legst du eine Zeitarbeitskraft an</b>
     <ol class="hb-steps">
@@ -2632,6 +2947,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <tr><td><b><i class="ti ti-trash-x"></i> Zum Löschen vormerken</b></td><td>Wird sofort deaktiviert. Beim nächsten <b>Bereinigungslauf</b> prüft PDH, ob er noch verwendet wird.</td></tr>
   </table>
   {{template "hb-fig-cleanup"}}
+  <p><b>Lagerbuchungen und Inventuren werden nie gelöscht.</b> Ein Vorgang, eine Anlage oder ein Teil mit Buchungen bleibt deshalb erhalten: Wartungsaufträge und Aufgaben werden statt gelöscht <b>verworfen und archiviert</b> (PDH meldet das; an der Anlage stehen sie im Archiv), Stammdaten werden ausgeblendet. „Plan ruhen lassen“ löscht nur Aufträge ohne Lagerbuchungen.</p>
   <p>Läuft an einem Lagerort oder einem seiner Unterorte eine <a href="#inventur">Inventur</a>, lässt er sich weder deaktivieren noch zum Löschen vormerken oder löschen. PDH nennt den Lagerort; nach dem Buchen oder Abbrechen der Inventur geht es wieder. Liegt noch Bestand dort, lässt sich der Lagerort nicht löschen, und PDH zählt auf, was wo liegt. Teile und Orte einer anderen Abteilung stehen dabei ohne Namen, z. B. „2 Ersatzteile an einem Lagerort einer anderen Abteilung“.</p>
   <div class="hb-howto"><b><i class="ti ti-trash-x"></i> So merkst du einen Datensatz zum Löschen vor</b>
     <ol class="hb-steps">
@@ -3342,7 +3658,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "versions") "Can" $can)}}
 </section>
 
-<section class="hb-ch" id="admin" data-title="Administration" data-pages="roles icons ui-catalog ui-layout direktlinks pki core-settings services service services-admin mcp mcp-proposals">
+<section class="hb-ch" id="admin" data-title="Administration" data-pages="roles icons ui-catalog ui-layout direktlinks support pki core-settings services service services-admin mcp mcp-proposals">
   <h2><i class="ti ti-settings"></i> Administration</h2>
   <div class="hb-howto" id="hb-rolestree"><b><i class="ti ti-shield-lock"></i> Rollen und Rechte (neue Oberfläche)</b>
     <ol class="hb-steps">
@@ -3447,6 +3763,13 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Alle anderen können Stammdaten weiter <b>zum Löschen vormerken</b>; der Bereinigungslauf erledigt den Rest.</li>
     </ol>
     Anfangs hat nur die Rolle Administrator alle Bereichsadministrator-Rechte. Ein ausdrückliches Verbot eines Einzelrechts gilt auch gegen den Bereichsadministrator.</div>
+  <div class="hb-howto" id="area-rights"><b><i class="ti ti-eye-off"></i> So blendest du Bereiche aus</b> (Gruppe „Bereiche (nur Anzeige)“)
+    <ol class="hb-steps">
+      <li><b>Rollen &amp; Rechte</b> öffnen. Ganz oben steht die Gruppe <b>Bereiche (nur Anzeige)</b> mit je einem Recht „Bereich … anzeigen“ für Vorgänge, Anlagen, Material, Messmittel, Labor, Planung, Wissen, Daten, Verwaltung und Dienste. <b>Start</b> hat keines und ist immer sichtbar.</li>
+      <li>Bei der Rolle das Häkchen entfernen – der Bereich verschwindet beim nächsten Seitenaufruf aus der linken Leiste und dem klassischen Menü.</li>
+      <li>Ausnahme für eine Person: im Benutzerstamm unter <b>Einzelrechte</b> das Recht erlauben oder verbieten. Ein Recht nur für eine Abteilung zeigt den Bereich ebenfalls.</li>
+    </ol>
+    <b>Ausblenden ist kein Sperren.</b> Seiten, Verweise, Treffer für Vorgänge und Anlagen in der Suche, Schnittstelle, Terminal und App bleiben allein durch ihre bisherigen Rechte geschützt. Soll jemand etwas nicht sehen oder ändern dürfen, entziehst du das Fachrecht (z. B. „Störungen ansehen“). Beim Update haben alle vorhandenen Rollen alle Bereiche bekommen (nur die Rolle Bildschirmschoner nicht, sie hat kein Menü); neue Rollen haben sie vorausgewählt, soweit du sie selbst hast. Welche Einträge zu einem Bereich gehören, richtet sich nach der Menüzuordnung der Firma. Ohne Anmeldung ändert sich nichts.</div>
   <div class="hb-howto"><b><i class="ti ti-eye"></i> Rechte „Projekte: ansehen“ und „KVP: alle Vorschläge ansehen“</b>
     <ol class="hb-steps">
       <li>Die Rechte <code>projects.view</code> und <code>kvp.view</code> bestimmen, wer Projekte bzw. alle KVP-Vorschläge sieht – auch der Bereichsadministrator. Sie gelten überall oder nur in einer Abteilung (Projekt: Abteilung der Anlage oder der zugewiesenen Gruppe; KVP: Abteilung der Anlage). Vorgänge ohne Abteilung sieht, wer das Recht irgendwo hat.</li>
@@ -3499,6 +3822,12 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>„Cloudflare verwalten (DNS, Proxy, Tunnel)“</b> (<code>system.cloudflare</code>): DNS-Einträge, Proxy, Verschlüsselung der Domain und Ziele im Tunnel bei Cloudflare ändern (<a href="#hb-cloudflare-api">mehr</a>) und cloudflared auf dem Server aktualisieren (überall vergeben, mit Zugang zu den Server-Einstellungen; <a href="#server">mehr</a>).</li>
     </ul>
     Alle fünf stehen in der Kategorie „System &amp; Sicherheit“. Mit dem Update bekommen sie die Rollen, die überall die Server-Einstellungen pflegen dürfen – „Updates der Zusatzdienste sehen“ die Rollen mit „Cloudflare verwalten“. Das Kennzeichen <b>Administrator in Nextcloud</b> in der Benutzerkarte setzen nur Administratoren.</div>
+  <div class="hb-howto" id="hb-rechte-nachweis"><b><i class="ti ti-clipboard-check"></i> Rechte für Inventur-Nachweise, Storno und Rechtsquellen</b>
+    <ul>
+      <li><b>Lager: Inventuren, Protokolle, Inventar zum Stichtag und Lagerbuch-Prüfung ansehen</b> (<code>inventory.audit</code>) – für Buchhaltung und Prüfung, ohne Buchen. Das Inventar zum Stichtag zeigt die Lagerorte der Abteilungen, in denen das Recht gilt; das Lagerbuch prüfen darf nur, wer es überall hat. Beim Update bekamen es Rollen mit „Bestandskorrekturen“ oder „Lager: Bereichsadministrator“.</li>
+      <li><b>Lager: Buchungen und Inventuren stornieren</b> (<code>inventory.storno</code>) – beim Update nur an die Administratoren und an Rollen bzw. Personen mit „Lager: Bereichsadministrator“. Allen anderen gibst du es bewusst.</li>
+      <li><b>Rechtsquellen: ansehen, anlegen und bearbeiten, endgültig löschen</b> (<code>legal.view</code>, <code>legal.edit</code>, <code>legal.admin</code>, Gruppe „Managementsysteme“) – beim Update so verteilt wie die Rechte „ansehen“, „bearbeiten“ und „verwalten“ der Managementsysteme.</li>
+    </ul></div>
   <div class="hb-howto"><b><i class="ti ti-certificate"></i> Rechte für Zertifikate</b>
     <ul>
       <li><b>„Zertifikate verwalten (Let's Encrypt)“</b> (<code>system.certs</code>): Karte über <b>Zertifikate laden</b> öffnen, Namen eintragen, Zertifikate holen und erneuern, Full (strict) ein- und ausschalten (dafür zusätzlich „Cloudflare verwalten (DNS, Proxy, Tunnel)“) (<a href="#hb-zertifikate">mehr</a>).</li>
@@ -3560,6 +3889,12 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Reihenfolge der Bereiche für alle:</b> in der neuen Oberfläche die Bereiche so ordnen, wie sie alle sehen sollen, dann Menüband → <b>Anpassen</b> → <b>Als Firmenvorgabe speichern</b>. Es geht nur die Reihenfolge an alle, deine Favoriten bleiben deine. Wer selbst geordnet hat, behält seine Reihenfolge.</li>
     </ol>
     Beides braucht das Recht „Oberfläche: Vorgaben für Firma und Rollen“.</div>
+  <div class="hb-howto"><b><i class="ti ti-color-swatch"></i> So stellst du das Grün für Erledigtes ein</b>
+    <ol class="hb-steps">
+      <li><b>Verwaltung → Gestaltung</b> öffnen, Karte <b>Erledigtes grün hinterlegen</b>.</li>
+      <li>Einen Ton wählen (Standard, Zart, Kräftig, Mint, Oliv, Tannengrün) und <b>Speichern</b>. Er gilt für alle, hell wie dunkel.</li>
+    </ol>
+    Ändern braucht das Recht „Oberfläche: Vorgaben für Firma und Rollen“ für alle Abteilungen.</div>
   <h3 id="ui-layout"><i class="ti ti-layout"></i> Seitenaufbau</h3>
   <p>Jede Seite des PDH ist nach einer von zehn <b>Seitenvorlagen</b> gebaut: Cockpit, Liste, Detail, Einstellungen, Planung, Baum, Dienst, Aktion, Druck und Tabelle/Zuordnung. Die Vorlage legt fest, wie das mittlere Feld aussieht und welche Tasten das Menüband trägt – so findest du auf allen Seiten derselben Art alles an derselben Stelle. Die Seite <b>Verwaltung → Seitenaufbau</b> zeigt alle Vorlagen und welche Seiten sie nutzen. Sie ändert nichts.</p>
   <div class="hb-howto"><b><i class="ti ti-layout"></i> So siehst du, welche Seiten eine Vorlage nutzen</b>
@@ -3578,6 +3913,16 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Am Gerät im Browser die Adresse als Startseite eintragen (Edge, Chrome und Firefox: Einstellungen → Start bzw. Startseite). Für einen Wandbildschirm im Vollbild: <code>msedge --kiosk &lt;Adresse&gt; --edge-kiosk-type=fullscreen</code>.</li>
     </ol>
     Der Hinweis an jeder Karte nennt, was die Seite braucht: keine Anmeldung (Leitstand), Anmeldung oder Karte, oder die Terminal-Kopplung. Die Adresse nimmt das PDH in dieser Reihenfolge (nie aus dem Aufruf der Seite): <b>Öffentliche Adresse</b> aus den Server-Einstellungen (<code>PDH_PUBLIC_URL</code>), dann der <b>Cloudflare-Name</b>. Kennt das PDH mehrere, wählst du oben die passende (z. B. im Haus oder von außen) – alle Karten zeigen dann diese Adresse. Ist keine feste Adresse bekannt, trägst du sie unter <b>Verwaltung → Server-Einstellungen</b> im Feld <b>Öffentliche Adresse</b> ein, z. B. <code>https://pdh.firma.de</code>; die Seite weist darauf hin.</div>
+  <h3 id="support"><i class="ti ti-lifebuoy"></i> Support: Vertrag ansehen und anfragen</h3>
+  <p>Wer PDH selbst installiert und wartet, nutzt es kostenlos; eine Spende ist freiwillig. Kosten entstehen nur mit einem <b>Supportvertrag</b>. Die Seite <b>Verwaltung → Support</b> (im Einstellbaum unter <b>Updates &amp; Sicherung</b>) zeigt die drei Stufen und markiert die, die zur heutigen Zahl aktiver Benutzer passt (ohne System- und Terminalkonten). Dort stehen auch der <b>Supportvertrag</b> und der <b>Haftungsausschluss</b> – zum Lesen, <b>Drucken</b> und als <b>PDF</b>. Beim Vertrag trägt das PDH den Betrieb aus den Firmenstammdaten als Kunde ein; was fehlt, bleibt eine Leerzeile. Zum Öffnen der Seite braucht es das Recht „Support: Vertrag ansehen und Supportvertrag anfragen“; nach dem Update hat es nur die Rolle Administrator.</p>
+  <div class="hb-howto"><b><i class="ti ti-send"></i> So geht's: Supportvertrag anfragen</b>
+    <ol class="hb-steps">
+      <li><b>Verwaltung → Support</b> öffnen, Vertrag und Haftungsausschluss lesen.</li>
+      <li>Unter <b>Supportvertrag anfragen</b> Firma, Ansprechperson und E-Mail prüfen, Stufe, gewünschten Beginn und Einführung wählen. Keine Kennwörter und keine VPN-Daten eintragen.</li>
+      <li>Beide Haken setzen: Vertrag und Haftungsausschluss gelesen, und der Betrieb stellt den Fernzugriff über VPN bereit.</li>
+      <li><b>Anfrage absenden</b>. Erst jetzt geht eine E-Mail an den Anbieter (michael@strobl-home.net) – mit deinen Angaben, der PDH-Version und der Benutzerzahl, sonst nichts. Antworten kommen an die E-Mail der Ansprechperson.</li>
+    </ol>
+    Die Anfrage ist <b>kein Vertragsschluss</b>. Unter <b>Bisherige Anfragen</b> steht der Stand: <b>gesendet</b> oder <b>Versand fehlgeschlagen</b>. Ist kein Mailversand eingerichtet oder schlägt er fehl, zeigt die Seite die Adresse zum Selberschreiben; der Verweis öffnet dein Mailprogramm mit den Angaben. Möglich sind höchstens 3 Anfragen je Stunde.</div>
   <h3 id="hb-login-schutz"><i class="ti ti-shield-lock"></i> Schutz der Anmeldung</h3>
   <p>Jeder Weg, auf dem ein Passwort geprüft wird, geht durch dieselbe Prüfung: die Anmeldeseite, die Anmeldung während der Wartung, die Override-Anmeldung am Systembenutzer, „Mein Konto → Passwort ändern“ (das aktuelle Passwort), die Passwort-Anmeldung am Anlagenterminal und die Anmeldung an der Schnittstelle (<code>/api/v1/users/login</code>). So kann niemand durch einen anderen Weg ungebremst Passwörter durchprobieren.</p>
   <ul>
@@ -4412,6 +4757,13 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Es läuft höchstens eine Neurechnung gleichzeitig. Solange sie läuft, lassen sich die betroffenen Messstellen und die Messstellen, die in ihren Formeln stehen, nicht ändern oder löschen. Am Spiegelserver und während einer Wartung startet keine Neurechnung.</li>
       <li>Bricht ein Lauf ab (Neustart), macht er am ersten nicht fertig gerechneten Tag weiter; jeder Tag steht ganz alt oder ganz neu da. Nach fünf Fehlversuchen steht er als <b>abgebrochen</b> in der Liste und die Messstellen rechnen wieder wie gewohnt.</li>
     </ul></div>
+  <div class="hb-howto"><b><i class="ti ti-hierarchy-2"></i> Im neuen Rahmen: links der Anlagenbaum</b>
+    <ul>
+      <li>Links stehen die Messstellen im <b>Anlagenbaum</b>. Ein Klick auf eine Anlage zeigt ihre Messstellen samt Unteranlagen, ein Klick auf eine Messstelle nur diese.</li>
+      <li>Im Menüband: <b>+</b> (neue Messstelle) und, zur ausgewählten Messstelle, <b>Bearbeiten</b>, <b>Schwellwerte</b>, <b>Fassungen</b> und <b>Löschen</b>. Was dein Recht oder die Messstelle nicht zulässt, ist grau.</li>
+      <li>Unter <b>Ansichten</b> wechselst du zwischen der Liste und den <b>Einstellungen</b>.</li>
+      <li>Anlagen anderer Abteilungen nennen weder der Baum noch die Spalte <b>Anlage</b>. Ihre Messstellen stehen unter <b>Anlage ohne Zugang</b>.</li>
+    </ul></div>
   <div class="hb-howto"><b><i class="ti ti-filter"></i> So findest du Messstellen</b>
     <p>Über der Tabelle filterst du nach <b>Anlage</b> (mit Unteranlagen), echt oder berechnet, exportieren, aktiv, Einheit, Art, Verbindung und Suchtext. <b>Nur ohne aktuellen Wert</b> zeigt Messstellen, deren letzter Wert älter als die eingestellte Frist (Vorgabe 15 Minuten) ist oder fehlt – der schnelle Weg zu Messstellen, deren Quelle nicht mehr liefert. Ein Klick auf eine Spaltenüberschrift sortiert, ein zweiter dreht die Reihenfolge um. Filter und Sortierung stehen in der Adresse; du kannst die Seite so als Lesezeichen speichern oder weitergeben.</p></div>
   <div class="hb-howto"><b><i class="ti ti-shield-lock"></i> Rechte</b>
@@ -4567,6 +4919,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Wird der Vorgang im PDH <b>wieder geöffnet</b>, wird die Meldung dort wieder offen (mit dem Wert für offen). Hat im Fremdsystem nach der Rückmeldung jemand etwas geändert, lässt das PDH die Zeile unberührt.</li>
       <li>Ändert jemand die Meldung im Fremdsystem genau dann, wenn das PDH beenden oder wieder öffnen will, schreibt das PDH nicht darüber: Es liest die Zeile neu und entscheidet noch einmal.</li>
       <li>Wird ein Vorgang erledigt, wieder geöffnet und neu erledigt, bevor das erste Beenden hinausging, geht nur der letzte Abschluss mit seinem Lösungstext hinaus.</li>
+      <li>Bei <b>Störung und Ticket</b> trägt der Lösungstext nach Wiederöffnen und erneutem Abschluss den <b>ganzen Lösungsverlauf</b>: alle Lösungen mit Datum und Name, nicht nur die letzte. Ist die Spalte im Fremdsystem zu kurz, wird am Ende abgeschnitten – dann fehlt dort das Neueste. Rüstzeit und Ordnung &amp; Sauberkeit schicken nur den zuletzt eingetragenen Vermerk.</li>
+      <li>War das Wiederöffnen beim erneuten Abschluss noch nicht hinausgegangen, ist die Meldung dort noch beendet: Sie bleibt, wie sie ist. Die neuen Maßnahmen gehen als Kommentar hinaus.</li>
       <li>Bei Rüstzeit, Ordnung &amp; Sauberkeit und Stillstand öffnet schon das <b>geleerte Ende</b> im Fremdsystem den Vorgang im PDH wieder.</li>
       <li><b>Maßnahmen als Kommentar:</b> Jede Maßnahme geht als neue Zeile in die Kommentartabelle. Die <b>Lösung</b> ist eine Maßnahme: Beim Beenden geht sie als <b>ein</b> Kommentar hinaus, nicht doppelt. Fehlt der Lösungstext, steht „Im PDH erledigt“. Ist die Spalte für „Lösung“ eingetragen, steht dort „ja“ beim Lösungstext und „nein“ bei allen anderen. Die Maßnahmen brauchen eine Kommentartabelle (Schritt Kommentare); ohne sie lehnt das PDH das Speichern ab und das Profil lässt sich nicht scharf schalten.</li>
       <li>Ist das Profil im <b>Entwurf</b>, sammeln sich die Rückmeldungen und gehen beim Scharfschalten hinaus.</li>
@@ -4674,6 +5028,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p>Nachschlagetabellen und Zuordnungslisten liest das PDH <b>einmal je Lauf</b>, nicht je Zeile; sie bremsen den Abgleich deshalb auch bei vielen Meldungen nicht.</p>
   <h3 id="hb-sync-kommentare"><i class="ti ti-message"></i> Kommentare mitlesen</h3>
   <p>Führt das Fremdsystem Kommentare zu einer Meldung, übernimmt sie das PDH in das Ticket bzw. die Störmeldung – mit dem Text, dem Verfasser und dem Zeitpunkt aus dem Fremdsystem. Eingetragen wird jeder Kommentar <b>genau einmal</b>; ein zweiter Lauf holt nur neue dazu.</p>
+  <p><b>Jeder Lauf schaut bei allen Vorgängen nach</b> (außer beim Trockenlauf): auch bei Meldungen, die sich sonst nicht geändert haben, und bei erledigten oder archivierten Vorgängen. Zum reinen Mitlesen braucht die Verbindung <b>kein</b> „Schreiben erlaubt“; der Datenbankbenutzer braucht nur <b>Lesen</b> auf der Kommentartabelle. Ist Schreiben aus, wird die Kommentartabelle nur zum Lesen gespeichert – sollen später Kommentare aus dem PDH ins Fremdsystem gehen, Schreiben erlauben und den Schritt <b>Kommentare</b> neu speichern.</p>
+  <p><b>Wie eigene Einträge:</b> Übernommene Mitteilungen und Maßnahmen stehen überall dort, wo auch eure eigenen stehen, und melden sich genauso. Am Verfasser erkennst du die Herkunft: <b>Fremdsystem</b> bzw. „Name (Fremdsystem)“, wenn die Person im PDH bekannt ist.</p>
   <p>Im Schritt <b>Kommentare</b> gibst du dazu die <b>Kommentartabelle</b> an: ihre Tabelle, die Spalte mit der Nummer der Meldung (der Bezug), dazu Text- und Verfasserspalte und – wenn vorhanden – die Zeitspalte. Fehlt eine Zeitspalte, steht der Kommentar ohne Zeit im PDH. Kommentare ohne Text werden übersprungen.</p>
   <div class="hb-howto"><b><i class="ti ti-git-branch"></i> So wird aus einem Kommentar eine Maßnahme oder die Ursache</b>
     <ol class="hb-steps">
@@ -4690,8 +5046,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   </ul>
   <p><b>Woran das PDH einen Kommentar wiedererkennt:</b> Hat die Kommentartabelle einen eindeutigen Schlüssel (Nummer der Kommentarzeile), ist das der Schlüssel. Sonst bildet das PDH einen Prüfwert aus Text, Verfasser und Zeit – gleicher Inhalt gilt dann als derselbe Kommentar.</p>
   <p><b>Keine Doppel:</b> Was das PDH selbst ins Fremdsystem schreibt, kommt beim Einlesen nicht zurück – das PDH erkennt es am gleichen Text an derselben Meldung (auch gekürzt) bzw. am Verfasser <b>PDH</b>. Ein eingelesener Kommentar geht umgekehrt nicht ins Fremdsystem zurück.</p>
-  <p><b>Ohne Benachrichtigung:</b> Kommentare mit einer Zeit vor dem Tag, an dem das Profil zum ersten Mal scharf geschaltet wurde, und Kommentare ohne Zeit kommen still herein – so bringt der erste Lauf nicht die ganze Geschichte als Hinweise. Bei Profilen, die schon vor dem Update auf 0.82.101 scharf waren, gilt der Zeitpunkt des Updates: Nach dem Update kommen die Kommentare erstmals herein, die älteren still. Neuere Kommentare melden sich wie gewohnt.</p>
-  <p><b>Fehler halten den Lauf nicht an:</b> Ist die Kommentartabelle nicht lesbar oder ein Kommentar nicht zu übernehmen, steht das als Hinweis im Lauf; die Meldungen selbst kommen weiter herein. Am Ende nennt der Lauf, wie viele Kommentare er übernommen hat. Gelesen wird auch hier <b>einmal je Seite</b> für alle Nummern der Seite.</p>
+  <p><b>Ohne Benachrichtigung:</b> Kommentare mit einer Zeit vor dem Tag, an dem das Profil zum ersten Mal scharf geschaltet wurde, und Kommentare ohne Zeit kommen still herein – so bringt der erste Lauf nicht die ganze Geschichte als Hinweise. Bei Profilen, die schon vor dem Update auf 0.82.101 scharf waren, gilt der Zeitpunkt des Updates: Nach dem Update kommen die Kommentare erstmals herein, die älteren still. Neuere Kommentare melden sich wie gewohnt. Auch beim Update auf 0.82.174 kommen bisher fehlende ältere Kommentare <b>einmalig still</b> nach.</p>
+  <p><b>Fehler halten den Lauf nicht an:</b> Ist die Kommentartabelle nicht lesbar oder ein Kommentar nicht zu übernehmen, steht das als Hinweis im Lauf; die Meldungen selbst kommen weiter herein. Am Ende nennt der Lauf, wie viele Kommentare er übernommen hat. Gelesen wird in <b>Blöcken zu je 1000 Vorgängen</b>, nicht je Meldung.</p>
   {{template "hb-shots" (dict "Ref" (index $s "abgleich") "Can" $can)}}
 </section>
 

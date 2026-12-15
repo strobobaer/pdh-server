@@ -300,6 +300,14 @@ func (s *Service) Complete(ctx context.Context, taskID, userID string, in *Compl
 	} else if n == 0 {
 		return inputErr("Bitte kurz beschreiben, was gemacht wurde (Maßnahme)")
 	}
+	// Vor jeder Buchung: Auftrag aus einer Prüfpflicht braucht das Ergebnis
+	proof, err := s.repo.pendingProof(ctx, taskID)
+	if err != nil {
+		return err
+	}
+	if proof != "" && in.CheckResult != CheckOK && in.CheckResult != CheckDefects {
+		return inputErr("Der Auftrag gehört zu einer Prüfpflicht – bitte unter „Fertigstellen“ das Ergebnis der Prüfung angeben (in Ordnung oder Mängel)")
+	}
 	parts, err := s.repo.GetPendingParts(ctx, taskID)
 	if err != nil {
 		return err
@@ -325,7 +333,12 @@ func (s *Service) Complete(ctx context.Context, taskID, userID string, in *Compl
 			_ = s.repo.DeletePendingPart(ctx, taskID, pp.ID)
 		}
 	}
-	if err := s.repo.markDone(ctx, taskID, strings.TrimSpace(in.Notes), in.DurationMin, in.NoPartsNeeded); err != nil {
+	if proof != "" {
+		err = s.repo.markDoneWithProof(ctx, taskID, userID, proof, in)
+	} else {
+		err = s.repo.markDone(ctx, taskID, strings.TrimSpace(in.Notes), in.DurationMin, in.NoPartsNeeded)
+	}
+	if err != nil {
 		return err
 	}
 	// Takt der enthaltenen Plan-Checklisten fortschreiben

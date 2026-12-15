@@ -1,5 +1,6 @@
 {{template "base" .}}
 {{define "content"}}
+{{if .TestTerminal}}{{template "terminal-testbar" (dict "Name" .TestTerminal "Screen" false)}}{{end}}
 {{/* Material buchen (material_book.go, pdh-book.js, 0.82.97): Vorlage Aktion – Art, Bezug,
      Positionen, unten groß Buchen und Abbrechen. Am Terminal mit größeren Flächen. */}}
 <div class="mb{{if .Terminal}} mb-touch{{end}}" id="mb" data-art="{{.Art}}">

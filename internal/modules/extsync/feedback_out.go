@@ -474,8 +474,12 @@ func (o *Outbound) foldAction(ctx context.Context, item OutboxItem, link *Link, 
 	if err != nil {
 		return false, err
 	}
-	if !rec.Closed || rec.System || !foldsInto(text, rec.Resolution) {
+	if !rec.Closed || rec.System {
 		return false, nil
+	}
+	prev, err := o.Store.lastResolving(ctx, link.ID)
+	if err != nil || !foldsIntoClose(text, rec.Resolution, prev) {
+		return false, err
 	}
 	return o.Store.foldAction(ctx, item.ID)
 }
@@ -560,7 +564,7 @@ func writtenBack(t *TableInfo, d Dialect, fieldMaps []FieldMap, fields []PDHFiel
 
 // resolvingComment ist der Lösungskommentar für die Warteliste (nil ohne Kommentartabelle).
 func resolvingComment(p *Profile, rec FeedbackRecord) *CommentPayload {
-	if ct := p.CommentTable; ct == nil || ct.Table == "" || ct.FKColumn == "" || ct.TextColumn == "" {
+	if ct := p.EffectiveCommentTable(); ct == nil || ct.Table == "" || ct.FKColumn == "" || ct.TextColumn == "" {
 		return nil
 	}
 	return resolvingPayload(rec)

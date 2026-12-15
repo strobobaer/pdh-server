@@ -230,10 +230,36 @@ func (s *Service) ConsumeReservation(ctx context.Context, kind, refID, id string
 // Bewegung „consume“ mit Bezug auf den Vorgang, dann Eintrag aus der Merkliste entfernen (reserved
 // wird vorher false, damit der Auslöser nichts zurückbucht). Liefert die gebuchten Bewegungen.
 func consumeTx(ctx context.Context, tx pgx.Tx, kind string, k reservationKind, where string, args ...any) ([]*StockMovement, error) {
+	// Erst die Einträge und ihre Teile sperren (Teile in fester Reihenfolge wie bei Mehrfach-
+	// buchungen), dann in einer neuen Anweisung die Mengen lesen: So zählt eine Teil-Rückgabe mit,
+	// auf die gerade gewartet wurde.
+	lockRows, err := tx.Query(ctx, `SELECT t.id::text, t.part_id::text FROM `+k.table+` t WHERE `+where+` AND t.reserved ORDER BY t.id FOR UPDATE`, args...)
+	if err != nil {
+		return nil, err
+	}
+	var ids, partIDs []string
+	for lockRows.Next() {
+		var id, part string
+		if err := lockRows.Scan(&id, &part); err != nil {
+			lockRows.Close()
+			return nil, err
+		}
+		ids, partIDs = append(ids, id), append(partIDs, part)
+	}
+	lockRows.Close()
+	if err := lockRows.Err(); err != nil {
+		return nil, err
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM spare_parts WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`, partIDs); err != nil {
+		return nil, err
+	}
 	rows, err := tx.Query(ctx, `SELECT t.id::text, t.part_id::text, t.storage_node_id::text, t.created_by::text, t.`+k.refCol+`::text,
 			COALESCE((SELECT SUM(CASE sm.type::text WHEN 'reserve' THEN sm.qty WHEN 'unreserve' THEN -sm.qty ELSE 0 END)
 			            FROM stock_movements sm WHERE sm.reservation_id = t.id), t.qty)::float8
-		FROM `+k.table+` t WHERE `+where+` AND t.reserved ORDER BY t.id FOR UPDATE`, args...)
+		FROM `+k.table+` t WHERE t.id = ANY($1::uuid[]) AND t.reserved ORDER BY t.id`, ids)
 	if err != nil {
 		return nil, err
 	}

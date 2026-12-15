@@ -703,7 +703,7 @@ func (h *Handler) mcpSyncProfile(r *http.Request, args json.RawMessage) (string,
 	if ct := p.CommentTable; ct != nil {
 		out["comment_table"] = map[string]any{"table": syncTableKey(ct.Schema, ct.Table), "fk_column": ct.FKColumn,
 			"text_column": ct.TextColumn, "author_column": ct.AuthorColumn, "time_column": ct.TimeColumn,
-			"resolving_column": ct.ResolvingColumn}
+			"resolving_column": ct.ResolvingColumn, "read_only": ct.ReadOnly}
 		// Kommentar-Regeln: Ziel und Text; die Werte bei „eins von“ nur mit mcp.read_external.
 		var crs []map[string]any
 		for _, cr := range p.CommentRules {

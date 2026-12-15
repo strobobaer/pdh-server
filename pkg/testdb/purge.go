@@ -173,6 +173,33 @@ func firstWords(s string) string {
 	return strings.Join(f, " ")
 }
 
+// Replica führt fn in einer Transaktion mit abgeschalteten Auslösern aus. Nur für Testdaten,
+// die es im Betrieb nicht geben kann: rückdatierte Bewegungen (auch vor dem Ur-Siegel) und
+// Änderungen an festgeschriebenen Zeilen.
+func Replica(ctx context.Context, db Beginner, fn func(pgx.Tx) error) error {
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+	if _, err := tx.Exec(ctx, `SET LOCAL session_replication_role = replica`); err != nil {
+		return fmt.Errorf("Auslöser nicht abschaltbar: %w", err)
+	}
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// ExecFrozen ist Replica für eine einzelne Anweisung (z. B. Testdaten an festgeschriebenen
+// Zeilen entfernen oder zurückdatieren).
+func ExecFrozen(ctx context.Context, db Beginner, q string, args ...any) error {
+	return Replica(ctx, db, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, q, args...)
+		return err
+	})
+}
+
 // recordTables: Vorgangstabelle -> Spalte an stock_movements, Tabelle der Reservierungen, Spalte dort.
 var recordTables = map[string][3]string{
 	"faults":            {"fault_id", "fault_pending_parts", "fault_id"},

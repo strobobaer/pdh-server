@@ -44,7 +44,8 @@ type WidgetDef struct {
 	Config                           string // "" | "links" | "note" | "watch" | "docs"
 	Refresh                          int    // Sekunden bis zur Aktualisierung (0 = nie)
 	Single                           bool   // höchstens einmal je Dashboard (feste Element-IDs)
-	load                             func(h *Handler, ctx context.Context, uid string, inst WidgetInstance, can func(string) bool) (any, error)
+	Empty                            string // Listen: Satz ohne Einträge ("" = „Nichts offen – alles erledigt.“)
+	load                            func(h *Handler, ctx context.Context, uid string, inst WidgetInstance, can func(string) bool) (any, error)
 }
 
 const (
@@ -70,12 +71,19 @@ var widgetDefs = []WidgetDef{
 	{Type: "stat_my_tasks", Name: "Meine Aufgaben", Kind: "task", Category: catStats, Size: 1, Refresh: 120, Desc: "Deine offenen Aufgaben, davon überfällig", load: loadStatMyTasks},
 	{Type: "stat_my_hours", Name: "Meine Stunden", icon: "ti-clock", Category: catStats, Size: 1, Refresh: 120, Desc: "Erfasste Zeit diese Woche und heute", load: loadStatMyHours},
 	{Type: "chart_trend", Name: "Verlauf 14 Tage", icon: "ti-chart-bar", Category: catStats, Size: 2, Refresh: 600, Desc: "Neue Tickets und Störungen pro Tag der letzten zwei Wochen", load: loadChartTrend},
-	{Type: "vg_table", Name: "Tabelle offener Vorgänge", icon: "ti-table", Category: catLists, Size: 4, Single: true, Desc: "Alle offenen Störungen, Tickets, Wartungen und Aufgaben – wie im Leitstand nach Art, „nur überfällig“ und „ohne Zuständigen“ filterbar", load: loadNone},
+	{Type: "vg_table", Name: "Offene Vorgänge", icon: "ti-table", Category: catLists, Size: 4, Single: true, Desc: "Alle offenen Störungen, Tickets, Wartungen und Aufgaben als Tabelle, Kacheln oder Board – wie im Leitstand nach Art, „nur überfällig“ und „ohne Zuständigen“ filterbar", load: loadOpenView},
 	{Type: "vg_timeline", Name: "Zeitstrahl", icon: "ti-timeline", Category: catLists, Size: 4, Single: true, Desc: "Offene Vorgänge mit Termin im Zeitstrahl – Termin per Ziehen verschieben, Doppelklick öffnet", load: loadNone},
 	{Type: "list_mine", Name: "Mir zugewiesen", icon: "ti-user-check", Category: catLists, Size: 2, Refresh: 60, Desc: "Deine offenen Tickets, Störungen, Aufgaben und Wartungen – das Dringendste zuerst", load: loadListMine},
 	{Type: "list_faults", Name: "Aktuelle Störungen", Kind: "fault", Category: catLists, Size: 2, Perm: "faults.view", Refresh: 30, Desc: "Die neuesten offenen Störungen mit Anlage", load: loadListFaults},
 	{Type: "list_maintenance", Name: "Wartungen nächste 7 Tage", Kind: "maintenance_task", Category: catLists, Size: 2, Perm: "maintenance.view", Refresh: 300, Desc: "Was in den nächsten Tagen fällig wird", load: loadListMaintenance},
-	{Type: "plant_watch", Name: "Anlagen-Schnellübersicht", icon: "ti-eye", Category: catLists, Size: 2, Perm: "infrastructure.view", Config: "watch", Refresh: 60, Desc: "Ampel einer Schnellübersicht – z. B. alle Trockenkammern mit NOK-Bauteilen und offenen Störungen", load: loadPlantWatch},
+	{Type: "list_downtimes", Name: "Laufende Stillstände", Kind: "downtime", Category: catLists, Size: 2, Perm: permDowntimeView + "|" + permDowntimeEdit, Refresh: 60, Empty: "Keine Anlage steht still.", Desc: "Stillstände, die gerade laufen, der längste zuerst", load: loadListDowntimes},
+	{Type: "list_setups", Name: "Laufende Rüstzeiten", Kind: setupRef, Category: catLists, Size: 2, Perm: permSetupView, Refresh: 60, Empty: "Gerade wird nirgends gerüstet.", Desc: "Rüstzeiten, die gerade laufen – rot, wenn die Höchstdauer überschritten ist", load: loadListSetups},
+	{Type: "list_projects", Name: "Offene Projekte", Kind: "project", Category: catLists, Size: 2, Perm: permProjectsView, Refresh: 300, Empty: "Keine offenen Projekte.", Desc: "Nicht abgeschlossene Projekte, der nächste Endtermin zuerst", load: loadListProjects},
+	{Type: "list_lab", Name: "Offene Prüfaufträge", icon: "ti-flask", Category: catLists, Size: 2, Perm: permLabView, Refresh: 300, Empty: "Keine offenen Prüfaufträge.", Desc: "Prüfaufträge im Labor, die noch nicht bewertet sind, der nächste Termin zuerst", load: loadListLab},
+	{Type: "list_obligations", Name: "Fällige Prüfpflichten", icon: "ti-clipboard-check", Category: catLists, Size: 2, Perm: "infrastructure.view|infrastructure.edit|infrastructure.obligations", Refresh: 600, Empty: "Keine Prüfung fällig.", Desc: "Prüfungen und Nachweise an Anlagen, die überfällig sind oder bald fällig werden", load: loadListObligations},
+	{Type: "list_it", Name: "IT: offline und in Wartung", icon: "ti-server", Category: catLists, Size: 2, Perm: "it.view|it.edit", Refresh: 120, Empty: "Kein Gerät offline oder in Wartung.", Desc: "IT-Geräte, die nicht erreichbar sind, danach die in Wartung", load: loadListIT},
+	{Type: "list_purchases", Name: "Offene Bestellungen", icon: "ti-truck-delivery", Category: catLists, Size: 2, Perm: permPurchaseView, Refresh: 300, Empty: "Keine offenen Bestellungen.", Desc: "Bestellvorgänge, die noch nicht abgeschlossen sind, überfällige zuerst", load: loadListPurchases},
+	{Type: "plant_watch",Name: "Anlagen-Schnellübersicht", icon: "ti-eye", Category: catLists, Size: 2, Perm: "infrastructure.view", Config: "watch", Refresh: 60, Desc: "Ampel einer Schnellübersicht – z. B. alle Trockenkammern mit NOK-Bauteilen und offenen Störungen", load: loadPlantWatch},
 	{Type: "list_gauges", Name: "Fällige Messmittel", icon: "ti-ruler-measure", Category: catLists, Size: 2, Perm: permGaugesView, Refresh: 300, Desc: "Messmittel mit abgelaufener oder bald ablaufender Kalibrierfrist", load: loadListGauges},
 	{Type: "list_stock", Name: "Bestellliste", icon: "ti-shopping-cart", Category: catLists, Size: 2, Perm: "inventory.view", Refresh: 300, Desc: "Ersatzteile unter Mindestbestand mit Bestand und Lagerort", load: loadListStock},
 	{Type: "my_calendar", Name: "Mein Kalender", icon: "ti-calendar", Category: catPersonal, Size: 2, Perm: "calendar.view", Refresh: 300, Desc: "Deine nächsten 7 Tage: Schicht, Urlaub, fällige Vorgänge und Prüfpflichten", load: loadMyCalendar},
@@ -239,7 +247,9 @@ type WidgetCatalogGroup struct {
 func (h *Handler) canFn(r *http.Request) func(string) bool {
 	u := getUser(r)
 	return func(perm string) bool {
-		return perm == "" || (h.rbac != nil && h.rbac.HasPermissionForUser(u.ID, string(u.Role), perm))
+		return widgetPermOK(perm, func(p string) bool {
+			return h.rbac != nil && h.rbac.HasPermissionForUser(u.ID, string(u.Role), p)
+		})
 	}
 }
 
@@ -401,11 +411,19 @@ const myTasksWhere = `(EXISTS (SELECT 1 FROM task_assignees a WHERE a.task_id = 
 	AND t.status IN ('open','in_progress','pending') AND t.archived_at IS NULL`
 
 func loadStatMyTasks(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
-	var open, overdue int
+	var open, overdue, later int
 	cond, args := sightSQL(h.scopeForUserID(ctx, uid), "task", "t", 1)
-	err := h.db.QueryRow(ctx, `SELECT COUNT(*), COUNT(*) FILTER (WHERE t.due_date < CURRENT_DATE) FROM tasks t WHERE `+myTasksWhere+cond,
-		append([]any{uid}, args...)...).Scan(&open, &overdue)
-	return statData{Value: fmt.Sprint(open), Sub: tr(ctxLang(ctx), "%d überfällig", overdue), Color: "accent", URL: "/tasks?tab=items&chip=mine", Alert: overdue > 0}, err
+	// Nur Aufgaben bis Ende dieser Woche (ohne Termin immer); spätere zählt „später“,
+	// zu sehen unter Aufgaben › Später fällig.
+	weekEnd := `(date_trunc('week', CURRENT_DATE) + interval '6 days')::date`
+	err := h.db.QueryRow(ctx, `SELECT COUNT(*) FILTER (WHERE t.due_date IS NULL OR t.due_date <= `+weekEnd+`),
+		COUNT(*) FILTER (WHERE t.due_date < CURRENT_DATE), COUNT(*) FILTER (WHERE t.due_date > `+weekEnd+`) FROM tasks t WHERE `+myTasksWhere+cond,
+		append([]any{uid}, args...)...).Scan(&open, &overdue, &later)
+	sub := tr(ctxLang(ctx), "%d überfällig", overdue)
+	if later > 0 {
+		sub += " · " + tr(ctxLang(ctx), "%d später", later)
+	}
+	return statData{Value: fmt.Sprint(open), Sub: sub, Color: "accent", URL: "/tasks?tab=items&chip=mine", Alert: overdue > 0}, err
 }
 
 func fmtHours(min int) string {

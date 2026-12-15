@@ -67,14 +67,24 @@
 <!-- ── Bearbeiten (Einstellungs-Zeilen wie in Windows 11) ── -->
 <div class="rec-pane" data-pane="edit">
   <div class="rec-edit">
+    <div class="w11-group">Aufgabe</div>
+    <div class="w11-row" data-save="/api/v1/tasks/{{$t.ID}}/edit" data-json data-label="Titel und Beschreibung">
+      <i class="ti ti-pencil w11-row-icon"></i>
+      <div class="w11-row-text"><b>Titel und Beschreibung</b><span>Der Name der Aufgabe und ihr Text.</span></div>
+      <div class="w11-row-ctl" style="display:flex;flex-direction:column;gap:6px;align-items:stretch;min-width:min(100%,320px)">
+        <input type="text" name="title" class="form-input" required maxlength="200" aria-label="Titel" value="{{$t.Title}}">
+        <textarea name="description" class="form-input" rows="4" aria-label="Beschreibung">{{$t.Description}}</textarea>
+      </div>
+    </div>
     <div class="w11-group">Zuständigkeit</div>
     <div class="w11-row" data-save="/api/v1/tasks/{{$t.ID}}/edit" data-json data-label="Zugewiesen">
       <i class="ti ti-users w11-row-icon"></i>
       <div class="w11-row-text"><b>Zugewiesen</b><span>Wer die Aufgabe macht. Mehrere mit Strg bzw. lange antippen.</span></div>
-      <div class="w11-row-ctl">
-        <select name="assigned_to_ids" class="form-input" multiple size="5" aria-label="Zugewiesen" data-rec-field="assign">
-          {{range $.Users}}<option value="{{.ID}}" {{if index $t.AssignedIDSet .ID}}selected{{end}}>{{.Name}}</option>{{end}}
+      <div data-team-scope class="w11-row-ctl">
+        <select data-team-select name="assigned_to_ids" class="form-input" multiple size="5" aria-label="Zugewiesen" data-rec-field="assign">
+          {{range $.Users}}<option value="{{.ID}}" {{if index $t.AssignedIDSet .ID}}selected{{end}}{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}
         </select>
+        {{template "team-all"}}
       </div>
     </div>
     <div class="w11-row" data-save="/records/task/{{$t.ID}}/group" data-label="Gruppe">

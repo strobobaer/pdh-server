@@ -303,7 +303,7 @@ func (h *Handler) loadAssetLinks(r *http.Request, infraID string) (assetLinkSet,
 		due := map[string]string{}
 		rs, err := h.db.Query(ctx, `SELECT infrastructure_id::text, to_char(min(next_due), 'DD.MM.YYYY')
 			FROM infra_obligations
-			WHERE infrastructure_id = ANY($1::uuid[]) AND kind IN ('inspection', 'risk_assessment')
+			WHERE infrastructure_id = ANY($1::uuid[]) AND kind IN ('inspection', 'risk_assessment', 'replacement')
 			  AND `+obligationNotSuperseded("infra_obligations")+` AND next_due IS NOT NULL
 			GROUP BY infrastructure_id`, dueIDs)
 		if err == nil {

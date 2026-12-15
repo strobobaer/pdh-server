@@ -10,6 +10,8 @@
 </div>
 
 {{$users := .Users}}{{$teams := .Teams}}
+<div data-team-scope>
+{{template "team-all"}}
 {{range .Groups}}{{$g := .}}
 <div class="card ab-card">
   <div class="card-title"><i class="ti {{.Icon}}"></i> {{.Label}}
@@ -26,10 +28,10 @@
       </a>
       {{if $g.CanAssign}}
       <form class="ab-action" hx-post="/assignments/{{.Ref}}/{{.ID}}" hx-target="this" hx-swap="innerHTML">
-        <select name="target" required>
+        <select data-team-select name="target" required>
           <option value="">Zuweisen an …</option>
           <option value="me">Mir selbst</option>
-          <optgroup label="Personen">{{range $users}}<option value="u:{{.ID}}">{{.Name}}</option>{{end}}</optgroup>
+          <optgroup label="Personen">{{range $users}}<option value="u:{{.ID}}"{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}</optgroup>
           {{if $teams}}<optgroup label="Gruppen">{{range $teams}}<option value="g:{{.ID}}">{{.Name}}{{if .DepartmentName}} ({{.DepartmentName}}){{end}}</option>{{end}}</optgroup>{{end}}
         </select>
         <button class="btn btn-primary btn-small" type="submit"><i class="ti ti-user-check"></i> Zuweisen</button>
@@ -42,6 +44,7 @@
   {{else}}<div class="ab-empty"><i class="ti ti-check"></i> Alles zugewiesen.</div>{{end}}
 </div>
 {{end}}
+</div>
 <style>
 .ab-card{max-width:980px;margin-bottom:12px}
 .ab-card .card-title{display:flex;align-items:center;gap:6px}

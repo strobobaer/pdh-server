@@ -9,6 +9,7 @@ package web
 
 import (
 	"context"
+	"math"
 	"net/http"
 	"net/url"
 	"sort"
@@ -50,6 +51,7 @@ type stocktakeListRow struct {
 	Protocol, ProtocolLabel   string // Link und Stand des Protokolls
 	SignatureMissing          bool
 	nodes                     []string
+	amount                    float64 // Wert der Differenzen als Zahl
 	createdBy, closedBy, from string
 }
 
@@ -155,6 +157,7 @@ func (h *Handler) stocktakeRows(ctx context.Context) ([]stocktakeListRow, map[st
 				x.Stale = strconv.Itoa(days)
 			}
 		}
+		x.amount = value
 		if x.Status != inventory.StocktakeCancelled && x.Counted > 0 {
 			x.Value = formatEuro(value)
 		}
@@ -209,6 +212,9 @@ func (h *Handler) stocktakeListFor(r *http.Request) (list []stocktakeListRow, hi
 	if err != nil {
 		return nil, 0, err
 	}
+	if err := h.stocktakeHideValues(r, list); err != nil {
+		return nil, 0, err
+	}
 	_, paths, foreign := h.stockVisiblePaths(ctx, sc)
 	var users []string
 	for _, x := range list {
@@ -248,6 +254,55 @@ func (h *Handler) stocktakeListFor(r *http.Request) (list []stocktakeListRow, hi
 		}
 	}
 	return list, hidden, nil
+}
+
+// stocktakeHideValues nimmt aus Wert und „ohne Preis“, was die Person in den Zeilen nur als
+// „Ersatzteil einer anderen Abteilung“ sieht (InventoryStocktakeItems) – wie die Summen der Seite.
+func (h *Handler) stocktakeHideValues(r *http.Request, list []stocktakeListRow) error {
+	sc, err := h.stockScopeFor(r, append([]string{"inventory.audit"}, inventoryPagePerms...)...)
+	if err != nil || sc.All {
+		return err
+	}
+	ids := make([]string, len(list))
+	for i, x := range list {
+		ids[i] = x.ID
+	}
+	const price = `CASE WHEN s.status::text = 'open' THEN CASE WHEN p.price > 0 THEN p.price END ELSE i.unit_price END`
+	rows, err := h.db.Query(r.Context(), `WITH `+stockPartDeptCTE+`
+		SELECT i.session_id::text,
+		       COALESCE(sum(round(((i.counted_qty - i.expected_qty) * `+price+`)::numeric, 2)), 0)::float8,
+		       count(*) FILTER (WHERE i.counted_qty <> i.expected_qty AND (`+price+`) IS NULL)
+		  FROM inventory_session_items i
+		  JOIN inventory_sessions s ON s.id = i.session_id
+		  LEFT JOIN spare_parts p ON p.id = i.part_id
+		 CROSS JOIN LATERAL (SELECT i.part_id AS id) x
+		 WHERE i.session_id = ANY($2::uuid[]) AND i.part_id IS NOT NULL
+		   AND i.storage_node_id NOT IN (SELECT storage_node_id FROM storage_department)
+		   AND NOT `+stockPartVisibleSQL("x", 1)+`
+		 GROUP BY i.session_id`, sc.Arg(), ids)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	at := make(map[string]int, len(list))
+	for i, x := range list {
+		at[x.ID] = i
+	}
+	for rows.Next() {
+		var id string
+		var value float64
+		var noPrice int
+		if err := rows.Scan(&id, &value, &noPrice); err != nil {
+			return err
+		}
+		x := &list[at[id]]
+		x.NoPrice -= noPrice
+		if x.Value != "" {
+			x.amount -= value
+			x.Value = formatEuro(math.Round(x.amount*100)/100 + 0) // + 0: nie „-0,00“
+		}
+	}
+	return rows.Err()
 }
 
 // StocktakeListPage: GET /inventory/stocktake

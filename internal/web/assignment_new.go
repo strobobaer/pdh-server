@@ -156,7 +156,7 @@ func (h *Handler) AssignmentNewPage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	data := AssignmentNewPageData{
 		BaseData:                  h.baseData(r, "assignments-new", "Neu anlegen", "Auftrag anlegen und zuweisen"),
-		Users:                     h.userOptions(ctx),
+		Users:                     h.assigneeOptions(ctx),
 		Groups:                    h.loadGroups(ctx),
 		DefaultDueDaysTicket:      appsettings.GetInt(ctx, h.db, appsettings.KeyDefaultDueDaysTicket, appsettings.DefaultDueDaysFallback),
 		DefaultDueDaysTask:        appsettings.GetInt(ctx, h.db, appsettings.KeyDefaultDueDaysTask, appsettings.DefaultDueDaysFallback),

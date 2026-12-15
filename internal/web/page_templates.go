@@ -91,14 +91,14 @@ var pageTemplateOf = map[string]pageTemplate{
 	"terminal-slides": tplListe, "printers": tplListe, "appdevices": tplListe, "kiosk": tplListe, "ms": tplListe,
 	"ms-handbook": tplListe, "ms-process": tplListe, "ms-instruction": tplListe, "ms-form": tplListe, "legal": tplListe,
 	"datanet": tplListe, "energy": tplListe, "esppdh": tplListe, "services": tplListe, "services-admin": tplListe,
-	"mcp": tplListe, "mcp-proposals": tplListe, "ui-layout": tplListe,
+	"mcp": tplListe, "mcp-proposals": tplListe, "ui-layout": tplListe, "protocols": tplListe, "labeldesign": tplListe,
 	// Aktion
 	"inventory-book": tplAktion, "inventory-transfer": tplAktion, "inventory-stocktake": tplListe, "inventory-stock-at": tplListe, "inventory-ledger-audit": tplAktion, "bm": tplAktion,
 	// Detail (Handbuch: Kapitel mit Inhaltsverzeichnis)
 	"help": tplDetail,
 	// Einstellungen
 	"core": tplEinst, "serverconfig": tplEinst, "network": tplEinst, "tailnet": tplEinst, "backup": tplEinst, "roles": tplEinst,
-	"cleanup": tplEinst, "direktlinks": tplEinst, "ui-catalog": tplEinst, "saver-device": tplEinst,
+	"cleanup": tplEinst, "direktlinks": tplEinst, "support": tplEinst, "ui-catalog": tplEinst, "saver-device": tplEinst,
 	// Planung
 	"shifts": tplPlanung, "calendar": tplPlanung,
 	// Baum
@@ -155,12 +155,19 @@ var pageExtraUses = []pageUse{
 	{"setup-new", "Rüstzeit erfassen", "setup", "/setup/new", "setup", tplAktion},
 	// Druck
 	{"part-labels", "Etiketten Ersatzteile", "inventory", "/inventory/labels", "inventory", tplDruck},
-	{"labels-designer", "Etiketten-Designer", "labels-designer", "/inventory/labels/designer", "inventory", tplDruck},
+	{"label-editor", "Etikettenvorlage bearbeiten", "labels-designer", "/labels/designer/{id}", "labeldesign", tplDruck},
 	{"asset-labels", "Etiketten Anlagen", "infrastructure", "/a/labels", "infrastructure", tplDruck},
 	{"kanban-print", "Kanban-Karte", "procurement", "/procurement/kanban/{id}/print", "procurement", tplDruck},
 	{"kvp-print", "KVP-Vorschlag drucken", "kvp", "/kvp/{id}/print", "kvp", tplDruck},
 	{"setup-report", "Rüstzeiten-Auswertung", "setup-report", "/setup/report", "setup", tplCockpit},
 	{"purchase-report", "Bestellvorschlag", "directory", "/directory/purchase-report", "directory", tplListe},
+	// Protokollierung (protocol_pages.go)
+	{"protocol-detail", "Protokoll", "protocols", "/protocols/{id}", "protocols", tplDetail},
+	{"protocol-new", "Protokoll erstellen", "protocols", "/protocols/new", "protocols", tplAktion},
+	{"protocol-auto", "Protokolle: Automatik", "protocols", "/protocols/automatik", "protocols", tplEinst},
+	{"protocol-schedule", "Protokolle: Zeitplan", "protocols", "/protocols/zeitplan", "protocols", tplEinst},
+	{"protocol-trigger", "Protokolle: Trigger", "protocols", "/protocols/trigger", "protocols", tplEinst},
+	{"support-print", "Supportvertrag drucken", "support-print", "/admin/support/druck/{doc}", "support", tplDruck},
 	// Weitere Seiten
 	{"account", "Mein Konto", "account", "/account", "", tplEinst},
 	{"app-install", "App installieren", "app_install", "/app/install", "", tplAktion},

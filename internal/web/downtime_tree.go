@@ -44,6 +44,7 @@ type downtimeFrame struct {
 // downtimeEntry: ein Stillstand der Liste.
 type downtimeEntry struct {
 	ID, InfraID, Reason, Actor, CreatedBy, Origin, Note string
+	FaultID, FaultTitle                                 string // verknüpfte Störung, nur wenn die Person sie sehen darf
 	Start                                               time.Time
 	End                                                 *time.Time
 	Archived                                            bool
@@ -76,6 +77,30 @@ func (e downtimeEntry) Minutes() float64 {
 }
 
 func (e downtimeEntry) Duration() string { return downtimeDuration(e.Minutes()) }
+
+// Ago, Dot, RowClass: Zeile wie in der Störungsliste (wa-*-Klassen, widgets/work_board.gohtml).
+// Laufende wie überfällige Störungen (roter Rand und Punkt), beendete tragen .is-done.
+func (e downtimeEntry) Ago() string { return timeAgo(e.Start) }
+
+func (e downtimeEntry) Dot() string {
+	switch {
+	case e.Running():
+		return "d-red"
+	case e.End != nil && !e.Archived:
+		return "d-green"
+	}
+	return "d-blue"
+}
+
+func (e downtimeEntry) RowClass() string {
+	switch {
+	case e.Running():
+		return "wa-overdue"
+	case e.End != nil:
+		return "is-done"
+	}
+	return ""
+}
 
 // OriginLabel: woher der Stillstand kommt (deutsch, die Vorlage übersetzt).
 func (e downtimeEntry) OriginLabel() string {
@@ -113,7 +138,7 @@ func (e downtimeEntry) StateClass() string {
 	case e.Archived:
 		return "b-gray"
 	case e.End == nil:
-		return "b-amber"
+		return "b-red"
 	}
 	return "b-green"
 }
@@ -136,12 +161,13 @@ func downtimeStatusParam(v string) string {
 }
 
 const downtimeEntrySelect = `SELECT t.id::text, t.infrastructure_id::text, COALESCE(NULLIF(t.reason_name, ''), 'ohne Grund'),
-		t.actor_name, COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''), t.origin, t.note, t.started_at, t.ended_at, t.archived_at IS NOT NULL
+		t.actor_name, COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''), t.origin, t.note, t.started_at, t.ended_at, t.archived_at IS NOT NULL,
+		COALESCE(t.fault_id::text, '')
 	  FROM downtimes t LEFT JOIN users u ON u.id = t.created_by`
 
 func scanDowntimeEntry(row interface{ Scan(...any) error }) (downtimeEntry, error) {
 	var e downtimeEntry
-	err := row.Scan(&e.ID, &e.InfraID, &e.Reason, &e.Actor, &e.CreatedBy, &e.Origin, &e.Note, &e.Start, &e.End, &e.Archived)
+	err := row.Scan(&e.ID, &e.InfraID, &e.Reason, &e.Actor, &e.CreatedBy, &e.Origin, &e.Note, &e.Start, &e.End, &e.Archived, &e.FaultID)
 	return e, err
 }
 
@@ -180,7 +206,7 @@ func downtimeSearch(in []downtimeEntry, q string) []downtimeEntry {
 	}
 	out := []downtimeEntry{}
 	for _, e := range in {
-		if strings.Contains(strings.ToLower(e.Reason+"\n"+e.InfraPath+"\n"+e.Actor+"\n"+e.CreatedBy+"\n"+e.Note), q) {
+		if strings.Contains(strings.ToLower(e.Reason+"\n"+e.InfraPath+"\n"+e.Actor+"\n"+e.CreatedBy+"\n"+e.Note+"\n"+e.FaultTitle), q) {
 			out = append(out, e)
 		}
 	}
@@ -370,19 +396,19 @@ func downtimeArchiveHref(a workAct) string {
 
 func downtimeCSV(w http.ResponseWriter, entries []downtimeEntry, lang string) {
 	head := []string{tr(lang, "Anlage"), tr(lang, "Grund"), tr(lang, "Beginn"), tr(lang, "Ende"), tr(lang, "Dauer (Minuten)"),
-		tr(lang, "Status"), tr(lang, "Erfasst von"), tr(lang, "Herkunft"), tr(lang, "Notiz")}
+		tr(lang, "Status"), tr(lang, "Erfasst von"), tr(lang, "Herkunft"), tr(lang, "Notiz"), tr(lang, "Störung")}
 	rows := make([][]string, 0, len(entries))
 	for _, e := range entries {
 		rows = append(rows, []string{e.InfraPath, e.Reason, e.StartText(), e.EndText(), fmt.Sprint(int(e.Minutes() + 0.5)),
-			tr(lang, e.StateKey()), e.Who(), tr(lang, e.OriginLabel()), e.Note})
+			tr(lang, e.StateKey()), e.Who(), tr(lang, e.OriginLabel()), e.Note, e.FaultTitle})
 	}
 	writeListCSV(w, "stillstaende_"+listToday().Format("2006-01-02")+".csv", head, rows)
 }
 
 type downtimeBriefData struct {
-	E         downtimeEntry
-	Lang      string
-	Groups    []ribbonGroup
+	E      downtimeEntry
+	Lang   string
+	Groups []ribbonGroup
 }
 
 // Language: für Fragmente (renderFragment).
@@ -429,6 +455,9 @@ func (h *Handler) DowntimeBriefWeb(w http.ResponseWriter, r *http.Request) {
 		componentLog("stillstand").Warn().Err(perr).Msg("kurzansicht: pfad")
 	}
 	e.InfraPath = places.shownPaths(b.Lang)[e.InfraID]
+	one := []downtimeEntry{e}
+	h.downtimeLinkFaults(r, one)
+	e = one[0]
 	d := downtimeBriefData{E: e, Lang: b.Lang}
 	if b.NewFrame {
 		b.Downtime = h.downtimeFrameFor(r, b.Lang, "list", &e)

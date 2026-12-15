@@ -118,6 +118,8 @@
     'rec-open-again': function (arg, el) { withGuard(function () { if (typeof window.pdhOpenAgain === 'function') window.pdhOpenAgain(arg, el); }); },
     // Lagerseiten (stock_ribbon.go): Formular per Kennung zeigen, Lagerort verschieben
     'show': function (arg) { showEl(arg); },
+    // Messstellen (plant_tree.go): Knopf in der Zeile der ausgewählten Messstelle drücken
+    'meter-row': function (arg) { if (typeof window.pdhMeter === 'function') window.pdhMeter(arg); },
     'tree-move': function (arg) {
       if (!arg || typeof window.pdhTreeMoveTo !== 'function') return;
       var b = document.createElement('button'); b.setAttribute('data-tree-id', arg); window.pdhTreeMoveTo(b);
@@ -157,6 +159,8 @@
     // Baustein Liste (pdh-list.js): Spalten wählen, Liste drucken
     'list-cols': function () { if (window.pdhList) window.pdhList.cols(); },
     'list-print': function () { window.print(); },
+    // Protokolle (pdh-protocol.js): Drucken, Freigeben, Senden der Auswahl
+    'proto-bulk': function (arg) { if (window.pdhProtocol) window.pdhProtocol.bulk(arg); },
     // Material buchen (pdh-book.js)
     'book-submit': function () { if (window.pdhBook) window.pdhBook.submit(); },
     'book-cancel': function () { if (window.pdhBook) window.pdhBook.cancel(); },
@@ -170,6 +174,12 @@
     'st-scan': function () { if (window.pdhStocktake) window.pdhStocktake.scan(); },
     // Einstellseiten (pdh-settings.js): Abschnitt speichern bzw. verwerfen
     'settings-save': function () { if (window.pdhSettings) window.pdhSettings.save(); },
+    // Personenseite: das Formular des offenen Reiters absenden, ohne Formular zum Reiter Stammdaten
+    'person-save': function () {
+      var f = document.querySelector('.rec-pane.active form.rec-form');
+      if (f && f.requestSubmit) { f.requestSubmit(); return; }
+      if (ACTIONS['rec-tab']) ACTIONS['rec-tab']('master');
+    },
     'settings-reset': function () { if (window.pdhSettings) window.pdhSettings.reset(); },
     'addw': function () { if (typeof window.dwOpenCatalog === 'function') window.dwOpenCatalog(); },
     // Zeit ohne Vorgang braucht einen kurzen Text (Zielart „Sonstiges“, zeit_ziele.go)

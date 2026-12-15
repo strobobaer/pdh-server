@@ -37,6 +37,7 @@ ti-arrows-minimize
 ti-arrows-move
 ti-arrows-right-left
 ti-arrows-sort
+ti-arrows-split
 ti-article
 ti-ban
 ti-barcode
@@ -380,6 +381,7 @@ ti-replace
 ti-report
 ti-report-analytics
 ti-restore
+ti-ripple
 ti-rocket
 ti-rosette-discount-check
 ti-route

@@ -36,13 +36,14 @@
           <option value="critical">Critical</option>
         </select>
       </div>
-      <div class="form-group">
+      <div data-team-scope class="form-group">
         <label class="form-label">Zugewiesen an</label>
-        <select id="assign-assigned-to" class="form-input">
+        <select id="assign-assigned-to" class="form-input" data-team-select>
           <option value="">Nicht zugewiesen</option>
-          <optgroup label="Personen">{{range .Users}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</optgroup>
+          <optgroup label="Personen">{{range .Users}}<option value="{{.ID}}"{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}</optgroup>
           {{if .Groups}}<optgroup label="Gruppen">{{range .Groups}}<option value="g:{{.ID}}">{{.Name}}{{if .DepartmentName}} ({{.DepartmentName}}){{end}} · {{len .MemberNames}} Mitglieder</option>{{end}}</optgroup>{{end}}
         </select>
+        {{template "team-all"}}
       </div>
       <div class="form-group">
         <label class="form-label">Fällig am <span id="assign-duedate-hint" style="color:var(--muted);font-weight:400"></span></label>

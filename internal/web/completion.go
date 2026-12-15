@@ -57,7 +57,7 @@ type completionColleague struct {
 	ID         string `json:"id"`
 	Name       string `json:"name"`
 	Department string `json:"department"`
-	Suggested  bool   `json:"suggested"` // gehoert zu einer eingestellten Abteilung
+	Suggested  bool   `json:"suggested"` // gehört zur Instandhaltung (team.go)
 }
 
 type completionInfo struct {
@@ -76,6 +76,8 @@ type completionInfo struct {
 	Checklist []*maintenance.TaskStep `json:"checklist,omitempty"`
 	// Dienste, auf die Punkte verweisen und die die Person sehen darf (je Dienst-ID)
 	Services map[string]serviceLink `json:"services,omitempty"`
+	// Wartung aus einer Prüfpflicht: Ergebnis abfragen (completion_obligation.go)
+	Obligation *completionObligation `json:"obligation,omitempty"`
 	// Wartung: geplante Dauer laut Plan (Minuten) – Vorschlag im Schritt Zeit
 	DefaultMin int `json:"default_min,omitempty"`
 	// Verschieben auf dem Board (?target=…): Ziel-Spalte und ihr Name
@@ -238,6 +240,12 @@ func (h *Handler) CompletionInfoWeb(w http.ResponseWriter, r *http.Request) {
 		maintNeutralSteps(info.Checklist, h.constructionSight(r), tr(h.requestLang(r), constructionNeutralName))
 		info.DefaultMin = h.maint.Repo().PlannedMinutes(ctx, id)
 		info.Services = h.stepServiceLinks(r, info.Checklist)
+		ob, err := h.completionObligationOf(ctx, id)
+		if err != nil {
+			completionJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": h.errText(r, err)})
+			return
+		}
+		info.Obligation = ob
 	}
 	completionJSON(w, http.StatusOK, map[string]any{"success": true, "data": info})
 }
@@ -250,6 +258,7 @@ func (h *Handler) completionNotifyShared(ctx context.Context, k completionKind, 
 }
 
 func (h *Handler) completionColleagues(ctx context.Context, self string, depts []string) []completionColleague {
+	members, merr := h.teamMembers(ctx, depts)
 	rows, err := h.db.Query(ctx, `
 		SELECT id::text, TRIM(first_name || ' ' || last_name), COALESCE(department, '')
 		FROM users WHERE active AND NOT is_bot AND NOT is_system_user AND id <> $1::uuid
@@ -262,7 +271,8 @@ func (h *Handler) completionColleagues(ctx context.Context, self string, depts [
 	for rows.Next() {
 		var c completionColleague
 		if rows.Scan(&c.ID, &c.Name, &c.Department) == nil {
-			c.Suggested = deptMatches(c.Department, depts)
+			// ohne lesbare Regel niemanden ausblenden
+			c.Suggested = merr != nil || members[c.ID]
 			out = append(out, c)
 		}
 	}
@@ -283,6 +293,9 @@ type completionRequest struct {
 	// work.board_move). „done“ = abschließen wie „Fertig“, eine offene Spalte
 	// = nach Zeit, Mitwirkenden und Kommentar dorthin verschieben. Leer = wie bisher.
 	Target string `json:"target"`
+	// Auftrag aus einer Prüfpflicht: Ergebnis ("ok" / "defects") und Notiz zum Nachweis
+	CheckResult string `json:"check_result"`
+	CheckNote   string `json:"check_note"`
 }
 
 // validateCompletion prueft die Eingaben ohne Datenbank.
@@ -352,7 +365,8 @@ func (h *Handler) completionFinish(ctx context.Context, k completionKind, id str
 	case "task":
 		return h.tasks.Resolve(ctx, id, in.Comment, in.RootCause, uid, in.NoParts)
 	case "maintenance":
-		return h.maint.CompleteTaskValidated(ctx, id, uid, &maintenance.CompleteTaskInput{Notes: in.Comment, DurationMin: sessionMin}, in.NoParts)
+		return h.maint.CompleteTaskValidated(ctx, id, uid, &maintenance.CompleteTaskInput{Notes: in.Comment, DurationMin: sessionMin,
+			CheckResult: in.CheckResult, CheckNote: in.CheckNote}, in.NoParts)
 	}
 	return nil
 }
@@ -480,9 +494,19 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusBadRequest, err)
 		return
 	}
+	var obligation *completionObligation // Auftrag aus einer Prüfpflicht
 	if k.Type == "maintenance" && in.Finish {
 		if err := h.completionChecklistDone(ctx, id); err != nil {
 			fail(http.StatusBadRequest, err)
+			return
+		}
+		// vor dem Buchen: ohne Ergebnis der Prüfung kein Abschluss
+		if obligation, err = h.completionObligationOf(ctx, id); err != nil {
+			fail(http.StatusInternalServerError, err)
+			return
+		}
+		if obligation != nil && !validCheckResult(in.CheckResult) {
+			fail(http.StatusBadRequest, uiError("Bitte das Ergebnis der Prüfung wählen (in Ordnung oder Mängel)."))
 			return
 		}
 	}
@@ -674,7 +698,11 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 			msg += " " + nextTermText(lang, next)
 		}
 	}
-	completionJSON(w, http.StatusOK, map[string]any{"success": true, "closed": true, "message": withNote(msg)})
+	out := map[string]any{"success": true, "closed": true, "message": withNote(msg)}
+	if obligation != nil {
+		out["check"] = h.completionCheckFollowUp(r, obligation, in.CheckResult)
+	}
+	completionJSON(w, http.StatusOK, out)
 }
 
 // completionInProgress setzt einen offenen Vorgang auf „in Bearbeitung“
@@ -879,7 +907,7 @@ func (h *Handler) CompletionSettingsWeb(w http.ResponseWriter, r *http.Request) 
 			parts = append(parts, d)
 		}
 	}
-	notice := "Abteilungen für den Abschluss-Assistenten gespeichert."
+	notice := "Abteilungen der Instandhaltung gespeichert."
 	if err := h.setAppSetting(r.Context(), keyCompletionDepartments, strings.Join(parts, ", ")); err != nil {
 		notice = "Fehler: " + err.Error()
 	}

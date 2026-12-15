@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/go-pdf/fpdf"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/pdfcpu/pdfcpu/pkg/api"
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu"
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/types"
@@ -32,30 +34,30 @@ const (
 // stocktakeCopyMaxEdge: lange Seite eines Bild-Scans in Pixeln (A4 mit rund 300 dpi).
 const stocktakeCopyMaxEdge = 3500
 
-// takeStocktakeOriginal: ist das Original dieses Dokuments noch da? Dann wird im Verlauf
-// festgehalten, wer es zieht (original = true). Die Sperre lässt von gleichzeitigen Aufrufen genau
-// einen das Original bekommen. Ist die Gegenstelle schon weg, bleibt es erhalten.
-func (h *Handler) takeStocktakeOriginal(ctx context.Context, sessionID, docKind, userID string) (original bool, err error) {
+// takeStocktakeOriginal: ist das Original dieses Dokuments noch da? Dann merkt die zurückgegebene
+// Transaktion vor, wer es zieht (tx == nil: es ist schon vergeben). Der Aufrufer schreibt sie erst
+// fest, wenn die Datei ohne Fehler hinausging, sonst nimmt er sie zurück. Bis dahin hält die Sperre
+// gleichzeitige Aufrufe auf: genau einer bekommt das Original.
+func (h *Handler) takeStocktakeOriginal(ctx context.Context, sessionID, docKind, userID string) (pgx.Tx, error) {
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('stocktake_print:' || lower($1) || ':' || $2))`, sessionID, docKind); err != nil {
-		return false, err
+	original, err := false, error(nil)
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('stocktake_print:' || lower($1) || ':' || $2))`, sessionID, docKind); err == nil {
+		var tag pgconn.CommandTag
+		tag, err = tx.Exec(ctx, `INSERT INTO inventory_session_events (session_id, kind, user_id, created_at, details)
+			SELECT $1::uuid, $3, $4::uuid, clock_timestamp(), jsonb_build_object('doc', $2::text)
+			 WHERE NOT EXISTS (SELECT 1 FROM inventory_session_events
+			                    WHERE session_id = $1::uuid AND kind = $3 AND details ->> 'doc' = $2::text)`,
+			sessionID, docKind, stocktakePrinted, userID)
+		original = err == nil && tag.RowsAffected() > 0
 	}
-	tag, err := tx.Exec(ctx, `INSERT INTO inventory_session_events (session_id, kind, user_id, created_at, details)
-		SELECT $1::uuid, $3, $4::uuid, clock_timestamp(), jsonb_build_object('doc', $2::text)
-		 WHERE NOT EXISTS (SELECT 1 FROM inventory_session_events
-		                    WHERE session_id = $1::uuid AND kind = $3 AND details ->> 'doc' = $2::text)`,
-		sessionID, docKind, stocktakePrinted, userID)
-	if err != nil || tag.RowsAffected() == 0 {
-		return false, err
+	if err != nil || !original {
+		_ = tx.Rollback(context.WithoutCancel(ctx))
+		return nil, err
 	}
-	if err := ctx.Err(); err != nil {
-		return false, err
-	}
-	return true, tx.Commit(ctx)
+	return tx, nil
 }
 
 // stDelivers: eine Anfrage, bei der die Person das Dokument auch zu sehen bekommt (kein HEAD, kein

@@ -101,6 +101,18 @@
     </div>
     {{else}}<p class="rec-sub">Noch kein Gerät gekoppelt.</p>{{end}}
   </div>
+  <div class="card">
+    <div class="card-title"><span><i class="ti ti-eye"></i> {{t "Testzugriff"}}</span></div>
+    <form method="post" action="/users/{{$u.ID}}/terminal-test" style="margin:0;display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="on" value="1"{{if .TestLink}} checked{{end}}> {{t "Per Direktlink ausprobieren"}}</label>
+      <button class="btn btn-small" type="submit">{{t "Speichern"}}</button>
+    </form>
+    <p class="rec-sub">{{t "Wer das Recht „Terminal zum Testen öffnen“ hat, kann dieses Terminal mit der eigenen Anmeldung im Browser bedienen. Buchungen sind echt."}}</p>
+    {{if .TestLink}}
+    <p class="rec-v" style="word-break:break-all"><a href="{{.TestURL}}" style="color:var(--accent)">{{.TestURL}}</a></p>
+    {{if .TestQR}}<div style="max-width:200px" role="img" aria-label="{{t "QR-Code zum Direktlink"}}">{{.TestQR}}</div>{{end}}
+    {{end}}
+  </div>
   {{end}}
   {{if .ShowAppDevices}}
   <div class="card">
@@ -145,7 +157,7 @@
       <div class="form-group"><label class="form-label">Vorname *</label><input name="first_name" class="form-input" value="{{$u.FirstName}}" required maxlength="100"></div>
       <div class="form-group"><label class="form-label">Nachname *</label><input name="last_name" class="form-input" value="{{$u.LastName}}" required maxlength="100"></div>
       <div class="form-group"><label class="form-label">Benutzername</label><input class="form-input" value="{{$u.Username}}" disabled title="nicht änderbar"></div>
-      {{if .CanAccount}}<div class="form-group"><label class="form-label">E-Mail *</label><input type="email" name="email" class="form-input" value="{{$u.Email}}" required maxlength="255"></div>
+      {{if .CanAccount}}<div class="form-group"><label class="form-label">E-Mail</label><input type="email" name="email" class="form-input" value="{{$u.Email}}" maxlength="255"></div>
       {{else}}<div class="form-group"><label class="form-label" for="ud-email-ro">E-Mail</label><input id="ud-email-ro" class="form-input" value="{{$u.Email}}" disabled></div>
       <div class="form-group"><label class="form-label" for="ud-role-ro">Rolle</label><input id="ud-role-ro" class="form-input" value="{{$u.RoleLabel}}" disabled></div>{{end}}
     </div>

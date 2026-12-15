@@ -20,6 +20,24 @@
     "copilotRef" .CopilotRef
     "saver" .Saver
     "t" (dict
+      "Offen" (t "Offen")
+      "Analysiert" (t "Analysiert")
+      "In Arbeit" (t "In Arbeit")
+      "Wartet" (t "Wartet")
+      "Erledigt" (t "Erledigt")
+      "Geschlossen" (t "Geschlossen")
+      "Erkannt" (t "Erkannt")
+      "In Analyse" (t "In Analyse")
+      "Anstehend" (t "Anstehend")
+      "Niedrig" (t "Niedrig")
+      "Mittel" (t "Mittel")
+      "Hoch" (t "Hoch")
+      "Kritisch" (t "Kritisch")
+      "Kein Termin" (t "Kein Termin")
+      "überfällig" (t "überfällig")
+      "Ersteller" (t "Ersteller")
+      "Zuständig" (t "Zuständig")
+      "Ohne Zuständigen" (t "Ohne Zuständigen")
       " · Doppelklick öffnet" (t " · Doppelklick öffnet")
       "Abbrechen" (t "Abbrechen")
       "Noch nichts geöffnet" (t "Noch nichts geöffnet")
@@ -355,7 +373,7 @@ window.PDH_LOCALE = ({de:'de-DE', en:'en-GB', ro:'ro-RO', tr:'tr-TR', mk:'mk-MK'
 {{iconCSSLinks}}
 <link rel="stylesheet" href="{{uiURL "tokens.css"}}">
 <link rel="stylesheet" href="{{uiURL "pdh.css"}}">
-<link rel="stylesheet" href="{{uiURL "pdh-material.css"}}">
+<link rel="stylesheet" href="{{uiURL "pdh-material.css"}}">{{doneTint}}
 <style id="pdh-theme">{{.Brand.ThemeCSS}}</style>
 {{template "timeline-style" .Brand.Timeline}}
 {{with .Look.FontHref}}<link rel="stylesheet" id="pdh-font" href="{{.}}">{{end}}
@@ -538,8 +556,10 @@ table,.li,.act-item,.rec-row{zoom:var(--row-scale,1)}
 <script src="{{uiURL "pdh-viewer.js"}}"></script>
 <script src="{{uiURL "pdh-tree-drag.js"}}"></script>
 <script src="{{uiURL "pdh-select-add.js"}}"></script>
+<script src="{{uiURL "pdh-team.js"}}"></script>
 <script src="{{uiURL "pdh-board.js"}}"></script>
 <script src="{{uiURL "pdh-list.js"}}"></script>
+<script src="{{uiURL "pdh-protocol.js"}}"></script>
 <script src="{{uiURL "pdh-book.js"}}"></script>
 <script src="{{uiURL "pdh-stocktake.js"}}"></script>
 <script src="{{uiURL "pdh-gauges.js"}}"></script>
@@ -572,6 +592,7 @@ document.addEventListener('click', function(e){
 <script src="{{uiURL "pdh-live-translate.js"}}"></script>
 
 <script src="{{uiURL "pdh-maint-band.js"}}"></script>
+<script src="{{uiURL "pdh-live.js"}}"></script>
 
 {{if .PushEnabled}}
 <!-- Push-Benachrichtigungen (push.go, /sw.js): Geraet anmelden und „Anlage steht“-Alarm im Vollbild -->

@@ -109,7 +109,7 @@ ALTER TABLE inventory_sessions ADD COLUMN IF NOT EXISTS fiscal_year     text;
 ALTER TABLE inventory_sessions ADD COLUMN IF NOT EXISTS fiscal_year_end date;
 ALTER TABLE inventory_sessions ADD COLUMN IF NOT EXISTS seq             integer;
 ALTER TABLE inventory_sessions ADD COLUMN IF NOT EXISTS number text
-    GENERATED ALWAYS AS ('INV-' || fiscal_year || '-' || lpad(seq::text, 4, '0')) STORED;
+    GENERATED ALWAYS AS ('INV-' || fiscal_year || '-' || lpad(seq::text, greatest(4, length(seq::text)), '0')) STORED;
 ALTER TABLE inventory_sessions ADD COLUMN IF NOT EXISTS cancelled_by   uuid REFERENCES users(id);
 ALTER TABLE inventory_sessions ADD COLUMN IF NOT EXISTS cancelled_at   timestamptz;
 ALTER TABLE inventory_sessions ADD COLUMN IF NOT EXISTS cancel_reason  text;
@@ -125,6 +125,8 @@ ALTER TABLE inventory_session_items ADD COLUMN IF NOT EXISTS price_source text;
 ALTER TABLE spare_part_stock ADD COLUMN IF NOT EXISTS last_counted_at timestamptz;
 
 -- Lagerbewegungen: Preis, Wert, Inventurbezug, Storno, Grund
+-- Position innerhalb einer Umbuchung: Quelle und Ziel derselben Zeile tragen dieselbe Zahl
+ALTER TABLE stock_movements ADD COLUMN IF NOT EXISTS transfer_pos integer;
 ALTER TABLE stock_movements ADD COLUMN IF NOT EXISTS unit_price   numeric(12,4);
 ALTER TABLE stock_movements ADD COLUMN IF NOT EXISTS price_source text;
 ALTER TABLE stock_movements ADD COLUMN IF NOT EXISTS value_delta numeric(14,2)
@@ -145,6 +147,10 @@ END $$;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_stock_movements_cancels ON stock_movements (cancels_id) WHERE cancels_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_stock_movements_stocktake ON stock_movements (stocktake_id) WHERE stocktake_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_stock_movements_part_node_time ON stock_movements (part_id, storage_node_id, created_at DESC);
+-- Die Zeit einer Buchung ist der Augenblick des Schreibens, nicht der Beginn ihrer Transaktion
+-- (now()): Jede Buchung sperrt vorher das Teil, so folgt created_at der Reihenfolge der Bestände,
+-- und der Stichtagsbestand (pdh_stock_at) übergeht keine gleichzeitige Buchung.
+ALTER TABLE stock_movements ALTER COLUMN created_at SET DEFAULT clock_timestamp();
 
 -- Prüfsumme der Dateien (Protokolle, Scans)
 ALTER TABLE attachments ADD COLUMN IF NOT EXISTS sha256 varchar(64);
@@ -315,6 +321,15 @@ ALTER TABLE bm_issues ADD COLUMN IF NOT EXISTS superseded_by      UUID REFERENCE
 ALTER TABLE bm_issues ADD COLUMN IF NOT EXISTS superseded_reason  TEXT;
 ALTER TABLE bm_issues ADD COLUMN IF NOT EXISTS replaces_id        UUID REFERENCES bm_issues(id);
 ALTER TABLE bm_issues DROP CONSTRAINT IF EXISTS bm_issues_one_movement;
+-- recorded_at: wann die Zeile geschrieben wurde (created_at bleibt bei einer Berichtigung der
+-- Zeitpunkt der Buchung). Nach ihm wird versiegelt.
+ALTER TABLE bm_issues ADD COLUMN IF NOT EXISTS recorded_at TIMESTAMPTZ;
+UPDATE bm_issues SET recorded_at = created_at WHERE recorded_at IS NULL;
+ALTER TABLE bm_issues ALTER COLUMN recorded_at SET DEFAULT now();
+ALTER TABLE bm_issues ALTER COLUMN recorded_at SET NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_bm_issues_recorded   ON bm_issues (recorded_at);
+CREATE INDEX IF NOT EXISTS idx_bm_issues_superseded ON bm_issues (superseded_at) WHERE superseded_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_bm_issues_storno     ON bm_issues (storno_movement_id) WHERE storno_movement_id IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS bm_issues_one_current ON bm_issues (movement_id) WHERE superseded_at IS NULL;
 CREATE INDEX IF NOT EXISTS bm_issues_replaces ON bm_issues (replaces_id) WHERE replaces_id IS NOT NULL;
 -- Was zählt: weder storniert noch ersetzt. Mengen, Kosten und offene Posten lesen nur diese Sicht.
@@ -552,7 +567,7 @@ BEGIN
         WHEN 'stock_movements' THEN
             'id:s,part_id:s,type:s,qty:n,qty_before:n,qty_after:n,reference:s,notes:s,created_by:s,created_at:t,'
             || 'storage_node_id:s,maintenance_task_id:s,task_id:s,reservation_id:s,infrastructure_id:s,transfer_id:s,'
-            || 'unit_price:n,price_source:s,value_delta:n,stocktake_id:s,cancels_id:s,reason:s'
+            || 'unit_price:n,price_source:s,value_delta:n,stocktake_id:s,cancels_id:s,reason:s,transfer_pos:n'
         WHEN 'inventory_count_entries' THEN
             'id:s,session_id:s,item_id:s,part_id:s,counted_qty:n,counted_by:s,counted_at:t,source:s,seen_qty:n,note:s'
         WHEN 'inventory_confirmations' THEN 'id:s,session_id:s,user_id:s,confirmed_at:t,text_version:s'
@@ -560,6 +575,12 @@ BEGIN
         WHEN 'stock_movement_relinks' THEN
             'id:s,movement_id:s,old_fault_id:s,old_ticket_id:s,new_fault_id:s,new_ticket_id:s,user_id:s,created_at:t'
         WHEN 'attachments' THEN 'id:s,ref_type:s,ref_id:s,doc_kind:s,size_bytes:n,sha256:s,created_at:t'
+        -- Betriebsmittelausgabe: die Zeile und, je für sich, ihre später gesetzten Kennzeichen
+        WHEN 'bm_issues' THEN
+            'id:s,movement_id:s,kind:s,part_id:s,storage_node_id:s,person_id:s,cost_center_id:s,infrastructure_id:s,'
+            || 'qty:n,unit_price:n,cost:n,created_by:s,created_at:t,replaces_id:s,recorded_at:t'
+        WHEN 'bm_issues_superseded' THEN 'id:s,superseded_at:t,superseded_by:s,superseded_reason:s'
+        WHEN 'bm_issues_storno' THEN 'id:s,storno_movement_id:s'
         ELSE NULL END;
     IF spec IS NULL THEN RAISE EXCEPTION 'pdh_ledger_row_text: unbekannte Tabelle %', tbl; END IF;
     FOREACH part IN ARRAY string_to_array(spec, ',') LOOP
@@ -613,6 +634,16 @@ RETURNS TABLE(tbl text, ts timestamptz, id text, txt text) AS $$
     UNION ALL
     SELECT 'attachments', a.created_at, a.id::text, pdh_ledger_row_text('attachments', to_jsonb(a))
       FROM attachments a WHERE a.doc_kind LIKE 'stocktake\_%' AND a.created_at >= from_ts AND a.created_at < to_ts
+    UNION ALL
+    SELECT 'bm_issues', b.recorded_at, b.id::text, pdh_ledger_row_text('bm_issues', to_jsonb(b))
+      FROM bm_issues b WHERE b.recorded_at >= from_ts AND b.recorded_at < to_ts
+    UNION ALL
+    SELECT 'bm_issues_superseded', b.superseded_at, b.id::text, pdh_ledger_row_text('bm_issues_superseded', to_jsonb(b))
+      FROM bm_issues b WHERE b.superseded_at >= from_ts AND b.superseded_at < to_ts
+    UNION ALL
+    SELECT 'bm_issues_storno', s.created_at, b.id::text, pdh_ledger_row_text('bm_issues_storno', to_jsonb(b))
+      FROM bm_issues b JOIN stock_movements s ON s.id = b.storno_movement_id
+     WHERE s.created_at >= from_ts AND s.created_at < to_ts
 $$ LANGUAGE sql STABLE;
 
 -- Prüfsumme eines Zeitraums, verkettet mit dem vorigen Siegel (algo_version 1):
@@ -669,7 +700,9 @@ BEGIN
                 (con.conrelid = 'stock_movements'::regclass AND con.confrelid IN
                     ('faults'::regclass, 'tickets'::regclass, 'tasks'::regclass,
                      'maintenance_tasks'::regclass, 'infrastructure'::regclass))
-             OR (con.conrelid = 'bm_issues'::regclass AND con.confrelid = 'stock_movements'::regclass)
+             OR (con.conrelid = 'bm_issues'::regclass AND con.confrelid IN
+                    ('stock_movements'::regclass, 'spare_parts'::regclass, 'storage_nodes'::regclass,
+                     'cost_centers'::regclass, 'infrastructure'::regclass))
              OR (con.conrelid = 'inventory_session_items'::regclass AND con.confrelid = 'inventory_sessions'::regclass)
            )
     LOOP
@@ -707,9 +740,32 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+-- Betriebsmittelausgabe: nichts löschen; nachträglich nur je einmal das Storno-Kennzeichen oder
+-- die Angaben „ersetzt durch eine Berichtigung“.
+CREATE OR REPLACE FUNCTION pdh_frozen_bm_issues() RETURNS trigger AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        IF OLD.storno_movement_id IS NULL AND NEW.storno_movement_id IS NOT NULL
+           AND (to_jsonb(NEW) - 'storno_movement_id') = (to_jsonb(OLD) - 'storno_movement_id') THEN
+            RETURN NEW;
+        END IF;
+        IF OLD.superseded_at IS NULL AND NEW.superseded_at IS NOT NULL
+           AND (to_jsonb(NEW) - 'superseded_at' - 'superseded_by' - 'superseded_reason')
+             = (to_jsonb(OLD) - 'superseded_at' - 'superseded_by' - 'superseded_reason') THEN
+            RETURN NEW;
+        END IF;
+    END IF;
+    RAISE EXCEPTION 'Betriebsmittelausgaben sind festgeschrieben – bitte stornieren oder berichtigen.' USING ERRCODE = 'P0001';
+END;
+$$ LANGUAGE plpgsql;
+
 -- TRUNCATE (zeilenbezogene Auslöser greifen dort nicht)
 CREATE OR REPLACE FUNCTION pdh_frozen_truncate() RETURNS trigger AS $$
 BEGIN
+    -- Anhänge sind nur festgeschrieben, soweit es Nachweise einer Inventur gibt
+    IF TG_TABLE_NAME = 'attachments' AND NOT EXISTS (SELECT 1 FROM attachments WHERE doc_kind LIKE 'stocktake\_%') THEN
+        RETURN NULL;
+    END IF;
     RAISE EXCEPTION 'Die Tabelle „%“ ist festgeschrieben und kann nicht geleert werden.', TG_TABLE_NAME USING ERRCODE = 'P0001';
 END;
 $$ LANGUAGE plpgsql;
@@ -779,7 +835,9 @@ BEGIN
     IF TG_OP = 'UPDATE' AND NEW.session_id IS DISTINCT FROM OLD.session_id THEN
         RAISE EXCEPTION 'Eine Zeile gehört fest zu ihrer Inventur.' USING ERRCODE = 'P0001';
     END IF;
-    SELECT s.status::text, s.number INTO st, num FROM inventory_sessions s WHERE s.id = NEW.session_id;
+    -- FOR SHARE: ein laufender Abschluss (Buchen, Abbrechen) wird abgewartet, sonst käme die
+    -- Zeile noch nach dem Abschluss in die festgeschriebene Inventur.
+    SELECT s.status::text, s.number INTO st, num FROM inventory_sessions s WHERE s.id = NEW.session_id FOR SHARE;
     IF st IS DISTINCT FROM 'open' THEN
         RAISE EXCEPTION 'Die Inventur % ist abgeschlossen – die Zählliste bleibt unverändert.', COALESCE(num, '') USING ERRCODE = 'P0001';
     END IF;
@@ -791,7 +849,9 @@ $$ LANGUAGE plpgsql;
 CREATE OR REPLACE FUNCTION pdh_frozen_session_insert() RETURNS trigger AS $$
 DECLARE st text; num text;
 BEGIN
-    SELECT s.status::text, s.number INTO st, num FROM inventory_sessions s WHERE s.id = NEW.session_id;
+    -- FOR SHARE: ein laufender Abschluss (Buchen, Abbrechen) wird abgewartet, sonst käme die
+    -- Zeile noch nach dem Abschluss in die festgeschriebene Inventur.
+    SELECT s.status::text, s.number INTO st, num FROM inventory_sessions s WHERE s.id = NEW.session_id FOR SHARE;
     IF st IS DISTINCT FROM 'open' THEN
         RAISE EXCEPTION 'Die Inventur % ist abgeschlossen – es kann nichts mehr hinzugefügt werden.', COALESCE(num, '') USING ERRCODE = 'P0001';
     END IF;
@@ -799,15 +859,20 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
--- Versiegelter Ortstag: nichts mehr einfügen, was in einen schon versiegelten Tag fiele.
--- Spalte mit dem Zeitpunkt als Argument (TG_ARGV[0]); das Ur-Siegel (kind 'base') zählt nicht.
+-- Versiegelter Ortstag: nichts mehr einfügen, was in einen schon versiegelten Tag oder in den
+-- Zeitraum des Ur-Siegels fiele. Spalte mit dem Zeitpunkt als Argument (TG_ARGV[0]).
+-- Jeder Schreiber hält die Siegelsperre (ledger.LockName) bis zum Ende seiner Transaktion
+-- geteilt: Der Siegellauf (exklusiv) wartet so auf offene Buchungen und rechnet sie mit.
 CREATE OR REPLACE FUNCTION pdh_frozen_sealed_day() RETURNS trigger AS $$
 DECLARE ts timestamptz; d date;
 BEGIN
     ts := (to_jsonb(NEW) ->> TG_ARGV[0])::timestamptz;
     IF ts IS NULL THEN RETURN NEW; END IF;
+    -- von den Anhängen sind nur die Nachweise der Inventur versiegelt
+    IF TG_TABLE_NAME = 'attachments' AND COALESCE(to_jsonb(NEW) ->> 'doc_kind', '') NOT LIKE 'stocktake\_%' THEN RETURN NEW; END IF;
+    PERFORM pg_advisory_xact_lock_shared(hashtext('ledger_seal'));
     d := pdh_local_day(ts);
-    IF EXISTS (SELECT 1 FROM ledger_seals ls WHERE ls.kind = 'day' AND ls.day = d) THEN
+    IF EXISTS (SELECT 1 FROM ledger_seals ls WHERE (ls.kind = 'day' AND ls.day = d) OR (ls.kind = 'base' AND ls.day >= d)) THEN
         RAISE EXCEPTION 'Der Tag % ist bereits versiegelt – dazu kann nichts mehr hinzugefügt werden.', to_char(d, 'DD.MM.YYYY') USING ERRCODE = 'P0001';
     END IF;
     RETURN NEW;
@@ -815,11 +880,15 @@ END;
 $$ LANGUAGE plpgsql;
 
 -- Anhänge der Inventur (Protokoll, Storno-Nachtrag, Scan): nicht löschbar, Datei und Zuordnung
--- unveränderbar (FE-11). Die Prüfsumme darf einmal nachgetragen werden, wenn sie noch fehlt.
+-- unveränderbar (FE-11). Die Prüfsumme darf einmal nachgetragen werden, wenn sie noch fehlt und
+-- der Tag des Anhangs noch nicht versiegelt ist (sie geht in das Siegel ein, wie created_at).
 CREATE OR REPLACE FUNCTION pdh_frozen_attachments() RETURNS trigger AS $$
 BEGIN
     IF OLD.doc_kind IS NULL OR OLD.doc_kind NOT LIKE 'stocktake\_%' THEN
         IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+        IF NEW.doc_kind LIKE 'stocktake\_%' THEN
+            RAISE EXCEPTION 'Protokolle und Scans der Inventur sind festgeschrieben – ein vorhandener Anhang wird nicht nachträglich dazu.' USING ERRCODE = 'P0001';
+        END IF;
         RETURN NEW;
     END IF;
     IF TG_OP = 'DELETE' THEN
@@ -827,9 +896,17 @@ BEGIN
     END IF;
     IF NEW.filepath IS DISTINCT FROM OLD.filepath OR NEW.size_bytes IS DISTINCT FROM OLD.size_bytes
        OR NEW.ref_type IS DISTINCT FROM OLD.ref_type OR NEW.ref_id IS DISTINCT FROM OLD.ref_id
-       OR NEW.doc_kind IS DISTINCT FROM OLD.doc_kind
+       OR NEW.doc_kind IS DISTINCT FROM OLD.doc_kind OR NEW.created_at IS DISTINCT FROM OLD.created_at
        OR (OLD.sha256 IS NOT NULL AND NEW.sha256 IS DISTINCT FROM OLD.sha256) THEN
         RAISE EXCEPTION 'Protokolle und Scans der Inventur sind festgeschrieben und können nicht geändert werden.' USING ERRCODE = 'P0001';
+    END IF;
+    IF NEW.sha256 IS DISTINCT FROM OLD.sha256 THEN
+        PERFORM pg_advisory_xact_lock_shared(hashtext('ledger_seal'));
+        IF EXISTS (SELECT 1 FROM ledger_seals ls WHERE (ls.kind = 'day' AND ls.day = pdh_local_day(OLD.created_at))
+                                                    OR (ls.kind = 'base' AND ls.day >= pdh_local_day(OLD.created_at))) THEN
+            RAISE EXCEPTION 'Der Tag % ist bereits versiegelt – die Prüfsumme kann nicht mehr nachgetragen werden.',
+                to_char(pdh_local_day(OLD.created_at), 'DD.MM.YYYY') USING ERRCODE = 'P0001';
+        END IF;
     END IF;
     RETURN NEW;
 END;
@@ -859,6 +936,38 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+-- Was Protokoll und Nachtrag aus den Stammdaten drucken (Pfade, Teile, Namen), mit dem Stand des
+-- Abschlusses. Es liegt im Ereignis, ist damit mitversiegelt, und ein später erzeugtes Dokument
+-- sieht aus wie ein gleich erzeugtes.
+CREATE OR REPLACE FUNCTION pdh_inventory_snapshot(sid uuid) RETURNS jsonb AS $$
+    WITH RECURSIVE up AS (
+        SELECT n.id AS leaf, n.parent_id, ARRAY[n.name::text] AS path, 1 AS depth
+          FROM storage_nodes n
+         WHERE n.id IN (SELECT i.storage_node_id FROM inventory_session_items i WHERE i.session_id = sid
+                        UNION SELECT unnest(ARRAY[s.from_node_id, s.to_node_id, s.root_node_id])
+                                FROM inventory_sessions s WHERE s.id = sid)
+        UNION ALL
+        SELECT up.leaf, n.parent_id, n.name::text || up.path, up.depth + 1
+          FROM up JOIN storage_nodes n ON n.id = up.parent_id WHERE up.depth < 50
+    ), paths AS (
+        SELECT DISTINCT ON (leaf) leaf, path FROM up ORDER BY leaf, depth DESC
+    )
+    SELECT jsonb_build_object(
+        'nodes', (SELECT COALESCE(jsonb_object_agg(leaf, to_jsonb(path)), '{}'::jsonb) FROM paths),
+        'parts', (SELECT COALESCE(jsonb_object_agg(p.id, jsonb_build_array(
+                          COALESCE(p.part_number, ''), COALESCE(p.name, ''), COALESCE(p.unit, ''))), '{}'::jsonb)
+                    FROM spare_parts p
+                   WHERE p.id IN (SELECT i.part_id FROM inventory_session_items i WHERE i.session_id = sid)),
+        'users', (SELECT COALESCE(jsonb_object_agg(u.id,
+                          COALESCE(NULLIF(btrim(concat_ws(' ', u.first_name, u.last_name)), ''), u.username, '')), '{}'::jsonb)
+                    FROM users u
+                   WHERE u.id IN (SELECT unnest(ARRAY[s.created_by, s.booked_by, s.cancelled_by, s.reversed_by])
+                                    FROM inventory_sessions s WHERE s.id = sid
+                                  UNION SELECT e.counted_by FROM inventory_count_entries e WHERE e.session_id = sid
+                                  UNION SELECT c.user_id FROM inventory_confirmations c WHERE c.session_id = sid
+                                  UNION SELECT v.user_id FROM inventory_session_events v WHERE v.session_id = sid)))
+$$ LANGUAGE sql STABLE;
+
 -- Verlauf: Anlegen und Statuswechsel schreibt die Datenbank selbst (Go schreibt nur die übrigen
 -- Ereignisse: gezählt, Teil ergänzt, bestätigt, Protokoll erzeugt)
 CREATE OR REPLACE FUNCTION pdh_inventory_session_events() RETURNS trigger AS $$
@@ -868,14 +977,17 @@ BEGIN
         VALUES (NEW.id, 'created', NEW.created_by, NEW.created_at, jsonb_build_object('number', NEW.number));
     ELSIF NEW.status IS DISTINCT FROM OLD.status THEN
         IF NEW.status::text = 'booked' THEN
-            INSERT INTO inventory_session_events (session_id, kind, user_id, created_at)
-            VALUES (NEW.id, 'booked', NEW.booked_by, COALESCE(NEW.booked_at, now()));
+            INSERT INTO inventory_session_events (session_id, kind, user_id, created_at, details)
+            VALUES (NEW.id, 'booked', NEW.booked_by, COALESCE(NEW.booked_at, now()),
+                    jsonb_build_object('snapshot', pdh_inventory_snapshot(NEW.id)));
         ELSIF NEW.status::text = 'cancelled' THEN
-            INSERT INTO inventory_session_events (session_id, kind, user_id, created_at, reason)
-            VALUES (NEW.id, 'cancelled', NEW.cancelled_by, COALESCE(NEW.cancelled_at, now()), NEW.cancel_reason);
+            INSERT INTO inventory_session_events (session_id, kind, user_id, created_at, reason, details)
+            VALUES (NEW.id, 'cancelled', NEW.cancelled_by, COALESCE(NEW.cancelled_at, now()), NEW.cancel_reason,
+                    jsonb_build_object('snapshot', pdh_inventory_snapshot(NEW.id)));
         ELSIF NEW.status::text = 'reversed' THEN
-            INSERT INTO inventory_session_events (session_id, kind, user_id, created_at, reason)
-            VALUES (NEW.id, 'reversed', NEW.reversed_by, COALESCE(NEW.reversed_at, now()), NEW.reversed_reason);
+            INSERT INTO inventory_session_events (session_id, kind, user_id, created_at, reason, details)
+            VALUES (NEW.id, 'reversed', NEW.reversed_by, COALESCE(NEW.reversed_at, now()), NEW.reversed_reason,
+                    jsonb_build_object('snapshot', pdh_inventory_snapshot(NEW.id)));
         END IF;
     END IF;
     RETURN NULL;
@@ -894,7 +1006,7 @@ BEGIN
            OR COALESCE(current_setting('pdh.stocktake_booking', true), '') <> NEW.stocktake_id::text THEN
             RAISE EXCEPTION 'Inventurbuchungen entstehen nur beim Buchen einer Zählliste (Inventur).' USING ERRCODE = 'P0001';
         END IF;
-        IF NOT EXISTS (SELECT 1 FROM inventory_sessions s WHERE s.id = NEW.stocktake_id AND s.status::text = 'open') THEN
+        IF NOT EXISTS (SELECT 1 FROM inventory_sessions s WHERE s.id = NEW.stocktake_id AND s.status::text = 'open' FOR SHARE) THEN
             RAISE EXCEPTION 'Die Inventur ist nicht mehr offen – es kann nichts mehr gebucht werden.' USING ERRCODE = 'P0001';
         END IF;
     END IF;
@@ -923,10 +1035,30 @@ BEGIN
         IF orig.part_id IS DISTINCT FROM NEW.part_id OR orig.storage_node_id IS DISTINCT FROM NEW.storage_node_id THEN
             RAISE EXCEPTION 'Ein Storno gilt für dasselbe Teil am selben Lagerort wie die stornierte Buchung.' USING ERRCODE = 'P0001';
         END IF;
+        IF NEW.qty_after - NEW.qty_before IS DISTINCT FROM orig.qty_before - orig.qty_after THEN
+            RAISE EXCEPTION 'Ein Storno ist die genaue Gegenbuchung: Es macht die Bestandsänderung der stornierten Buchung vollständig rückgängig.' USING ERRCODE = 'P0001';
+        END IF;
     ELSIF NEW.cancels_id IS NOT NULL THEN
         RAISE EXCEPTION 'Nur ein Storno darf auf eine andere Buchung verweisen.' USING ERRCODE = 'P0001';
     END IF;
     RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+-- Eine Umbuchung wird nur als Ganzes storniert: Am Ende der Transaktion sind je Position gleich
+-- viele Abgangs- wie Zugangszeilen storniert.
+CREATE OR REPLACE FUNCTION pdh_storno_transfer_pair() RETURNS trigger AS $$
+DECLARE orig stock_movements%ROWTYPE; lopsided boolean;
+BEGIN
+    SELECT * INTO orig FROM stock_movements WHERE id = NEW.cancels_id;
+    IF orig.transfer_id IS NULL THEN RETURN NULL; END IF;
+    SELECT count(*) FILTER (WHERE o.type::text = 'transfer') <> count(*) FILTER (WHERE o.type::text = 'in') INTO lopsided
+      FROM stock_movements o JOIN stock_movements c ON c.cancels_id = o.id
+     WHERE o.transfer_id = orig.transfer_id AND o.part_id = orig.part_id AND o.transfer_pos IS NOT DISTINCT FROM orig.transfer_pos;
+    IF lopsided THEN
+        RAISE EXCEPTION 'Eine Umbuchung wird nur als Ganzes storniert – beide Seiten gemeinsam.' USING ERRCODE = 'P0001';
+    END IF;
+    RETURN NULL;
 END;
 $$ LANGUAGE plpgsql;
 
@@ -1097,6 +1229,15 @@ SELECT pdh_ensure_trigger('trg_pdh_stock_rules',     'stock_movements', 'BEFORE 
 SELECT pdh_ensure_trigger('trg_pdh_stock_area_lock', 'stock_movements', 'BEFORE INSERT', 'pdh_stock_area_lock()');
 SELECT pdh_ensure_trigger('trg_pdh_storage_area_lock', 'storage_nodes', 'BEFORE INSERT OR UPDATE OF parent_id', 'pdh_storage_area_lock()');
 
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_pdh_storno_pair' AND tgrelid = 'stock_movements'::regclass) THEN
+        CREATE CONSTRAINT TRIGGER trg_pdh_storno_pair AFTER INSERT ON stock_movements
+            DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.cancels_id IS NOT NULL)
+            EXECUTE FUNCTION pdh_storno_transfer_pair();
+    END IF;
+END $$;
+
 -- Festschreibung: Namen beginnen mit trg_pdh_frozen_ (die Wiederherstellung schaltet sie gesondert)
 SELECT pdh_ensure_trigger('trg_pdh_frozen_stock_movements', 'stock_movements', 'BEFORE UPDATE OR DELETE', 'pdh_frozen_stock_movements()');
 SELECT pdh_ensure_trigger('trg_pdh_frozen_inventory_sessions', 'inventory_sessions', 'BEFORE UPDATE OR DELETE', 'pdh_frozen_inventory_sessions()');
@@ -1119,9 +1260,15 @@ SELECT pdh_ensure_trigger('trg_pdh_frozen_sealed_movements',     'stock_movement
 SELECT pdh_ensure_trigger('trg_pdh_frozen_sealed_count_entries', 'inventory_count_entries',  'BEFORE INSERT', 'pdh_frozen_sealed_day(''counted_at'')');
 SELECT pdh_ensure_trigger('trg_pdh_frozen_sealed_confirmations', 'inventory_confirmations',  'BEFORE INSERT', 'pdh_frozen_sealed_day(''confirmed_at'')');
 SELECT pdh_ensure_trigger('trg_pdh_frozen_sealed_events',        'inventory_session_events', 'BEFORE INSERT', 'pdh_frozen_sealed_day(''created_at'')');
+SELECT pdh_ensure_trigger('trg_pdh_frozen_sealed_attachments',   'attachments',              'BEFORE INSERT', 'pdh_frozen_sealed_day(''created_at'')');
+SELECT pdh_ensure_trigger('trg_pdh_frozen_bm_issues',            'bm_issues', 'BEFORE UPDATE OR DELETE', 'pdh_frozen_bm_issues()');
+SELECT pdh_ensure_trigger('trg_pdh_frozen_sealed_bm_issues',     'bm_issues', 'BEFORE INSERT', 'pdh_frozen_sealed_day(''recorded_at'')');
+SELECT pdh_ensure_trigger('trg_pdh_frozen_sealed_bm_superseded', 'bm_issues', 'BEFORE UPDATE OF superseded_at', 'pdh_frozen_sealed_day(''superseded_at'')');
+SELECT pdh_ensure_trigger('trg_pdh_frozen_truncate_bm_issues',   'bm_issues', 'BEFORE TRUNCATE', 'pdh_frozen_truncate()', false);
 SELECT pdh_ensure_trigger('trg_pdh_frozen_sealed_relinks',       'stock_movement_relinks',   'BEFORE INSERT', 'pdh_frozen_sealed_day(''created_at'')');
 
 -- TRUNCATE (FE-7)
+SELECT pdh_ensure_trigger('trg_pdh_frozen_truncate_attachments',     'attachments',              'BEFORE TRUNCATE', 'pdh_frozen_truncate()', false);
 SELECT pdh_ensure_trigger('trg_pdh_frozen_truncate_stock_movements',  'stock_movements',          'BEFORE TRUNCATE', 'pdh_frozen_truncate()', false);
 SELECT pdh_ensure_trigger('trg_pdh_frozen_truncate_sessions',         'inventory_sessions',       'BEFORE TRUNCATE', 'pdh_frozen_truncate()', false);
 SELECT pdh_ensure_trigger('trg_pdh_frozen_truncate_items',            'inventory_session_items',  'BEFORE TRUNCATE', 'pdh_frozen_truncate()', false);

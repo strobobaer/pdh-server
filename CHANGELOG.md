@@ -10,6 +10,254 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.194] – 2026-12-15
+
+### Neu
+
+- Das Handbuch nennt, wie du Text sprichst statt tippst: Mikrofon-Symbol der Bildschirmtastatur am Handy, Windows+H am PC.
+
+### Geändert
+
+- Im Fertigstellen-Assistenten, Schritt „Zeit“, rechnet sich der Beginn rückwirkend aus der gewählten Dauer (jetzt minus Dauer); wer den Beginn selbst ändert, behält ihn.
+- Der Assistent prüft Beginn und Dauer sofort gegen die eigenen Zeiten des Tages, zeigt Überschneidungen samt freien Zeiten an und lässt erst mit freier Zeit weiter.
+- Im Schritt „Zeit“ zeigt der Assistent den Zeitstrahl des Tages wie bei „Zeit manuell erfassen“: belegte Zeiten, freie Lücken zum Antippen und die gewählte Zeit als Rahmen. Eine freie Lücke setzt den Beginn.
+
+## [0.82.193] – 2026-12-15
+
+### Geändert
+
+- Leitstand und Startseite (Offene Vorgänge) blenden Aufgaben mit Termin nach dieser Woche aus; der neue Filter „Später fällig“ blendet sie wieder ein.
+
+## [0.82.192] – 2026-12-15
+
+### Neu
+
+- Im Menüband der Benutzerverwaltung gibt es „Speichern“ (für den offenen Reiter der Person) und „Kopieren“ (neue Person mit Rolle, Abteilung, Vorgesetztem und Schichtkennzeichen der gewählten Person vorbelegt).
+
+### Geändert
+
+- Beim Anlegen und Bearbeiten von Benutzern ist die E-Mail-Adresse keine Pflicht mehr.
+- Die Aufgabenliste und die Kachel „Meine Aufgaben“ zeigen nur Aufgaben ohne Termin, überfällige und die dieser Woche; später fällige stehen hinter dem Filter „Später fällig“.
+
+### Behoben
+
+- Der Titel einer Aufgabe lässt sich im Reiter „Bearbeiten“ wieder ändern, zusammen mit der Beschreibung.
+
+## [0.82.191] – 2026-12-15
+
+### Neu
+
+- Auf der Startseite zeigt das Widget „Offene Vorgänge“ (bisher „Tabelle offener Vorgänge“) die Vorgänge wahlweise als Tabelle, als Kacheln wie am Leitstand oder als Board nach Status; die Wahl wird je Person gemerkt, die Filter gelten in allen drei Ansichten.
+- Im Widget „Offene Vorgänge“ blendet der Schalter „Erledigte“ die erledigten, noch nicht archivierten Vorgänge der letzten 14 Tage in allen drei Ansichten ein oder aus (Vorgabe aus, je Person gemerkt); neu angekommene Störungen (Status „Erkannt“) sind in Tabelle, Kacheln und Board rot hinterlegt und tragen zusätzlich das Schild „Neu“.
+
+## [0.82.190] – 2026-12-15
+
+### Neu
+- Verwaltung → Support: zeigt das Modell (selbst betrieben kostenlos, Kosten nur mit Supportvertrag), die drei Stufen mit der zur Benutzerzahl passenden, Supportvertrag und Haftungsausschluss zum Lesen, Drucken und als PDF.
+- Supportvertrag anfragen: Das Formular schickt auf Klick eine E-Mail an den Anbieter (nur deine Angaben, PDH-Version und Benutzerzahl), listet alle Anfragen mit Stand und zeigt bei fehlendem oder gestörtem Mailversand die Adresse zum Selberschreiben.
+
+### Sicherheit
+- Neues Recht „Support: Vertrag ansehen und Supportvertrag anfragen“, nach dem Update nur bei der Rolle Administrator; höchstens 3 Anfragen je Stunde.
+
+## [0.82.189] – 2026-12-15
+
+### Neu
+- Auf der Anlagen-Schnellübersicht steht unter jeder Karte „Zuständig“; wer die Anlage bearbeiten darf, wählt die Person dort selbst.
+- Ein neues Ticket aus einer nOK-Meldung oder einem nOK-Bauteil wird der zuständigen Person der Anlage zugewiesen.
+
+### Geändert
+- Beim Zuweisen (Zuständig, Zugewiesen, Verantwortlich, Mitwirkende, „Wer war dabei?“) stehen zuerst nur die Personen der Instandhaltung samt Unterabteilungen zur Wahl; alle anderen erst mit „Alle Abteilungen anzeigen“.
+- Die Core-Einstellung der Abteilungen heißt jetzt „Instandhaltung: Zuweisungen und „Wer war dabei?““ und gilt für beides.
+
+### Behoben
+- „Wer war dabei?“: Angekreuzte Personen gehen beim Suchen oder Filtern nicht mehr verloren.
+- Planer: Die Personenauswahl im Fenster eines Wartungstermins zeigt wieder die Namen.
+
+## [0.82.188] – 2026-12-15
+
+### Neu
+- Etiketten-Designer als eigene Seite unter Verwaltung: mehrere benannte Vorlagen für Lagerplatz-, Anlagen- und IT-Etiketten und Kanban-Karten, auch in eigenen Größen, mit Standardvorlage je Art.
+- Beim Drucken wählst du die Vorlage; sie gilt für Browser-Druck, Netzwerk-, Zebra- und DYMO-Drucker. Ohne eigene Vorlage sieht jedes Etikett aus wie bisher.
+- Neues Feld „Anlage (Zugehörigkeit)“ für Lagerplatz-Etiketten und Kanban-Karten.
+- Kanban-Karten lassen sich einzeln als Etikett ausgeben und direkt auf Zebra- und DYMO-Drucker drucken.
+
+### Geändert
+- Die bisher gespeicherten Layouts stehen als Vorlagen „Eigene …“ im Designer und gelten unverändert für ihre Größe.
+
+### Behoben
+- Designer: Das Leerzeichen hinter einem Präfix (z. B. „Min “) ging beim Speichern verloren.
+
+### Sicherheit
+- Neues Recht „Etiketten gestalten“. Alle, die bisher gestalten durften (Lager bearbeiten, Lager-Administrator, Drucker verwalten), haben es; das Löschen einer Vorlage verlangt den Bereichsadministrator.
+
+## [0.82.187] – 2026-12-15
+
+### Neu
+- Protokollierung: Wartungs- und Zeitprotokolle als PDF mit Nummer, Entwurf, Freigabe und neuer Fassung – unter dem Reiter „Protokollierung“ in jedem Bereich (klassisch: Menüpunkt „Protokolle“).
+- Freigegebene Protokolle lassen sich per E-Mail senden; jeder Versand steht mit Empfängern und Ergebnis am Protokoll.
+- Automatik, Zeitplan und Trigger: Entwürfe selbsttätig anlegen, Freigeber benachrichtigen und Freigegebenes an feste Empfänger senden.
+
+### Geändert
+- Das Wartungsprotokoll, das beim Abschluss an Auftrag und Anlage abgelegt wird, trägt bis zur Freigabe den Aufdruck „Entwurf“; danach ersetzt das freigegebene PDF diesen Stand.
+
+### Sicherheit
+- Fünf neue Rechte „Protokollierung“ (ansehen, erstellen, freigeben, senden, verwalten) je Abteilung; zusätzlich gilt immer, was du von den enthaltenen Daten sehen darfst.
+
+## [0.82.186] – 2026-12-15
+
+### Geändert
+
+- Am Leitstand stehen im aufgeklappten Vorgang die Knöpfe „Stammdaten“, „Bearbeiten“ und „Fertigstellen“ nicht mehr; gearbeitet wird mit „Annehmen“, „Fertig“ und „Verwerfen“ darunter.
+
+## [0.82.185] – 2026-12-15
+
+### Geändert
+- Gelöste Störungen und Tickets bleiben auch am Leitstand und am Anlagenterminal 24 Stunden stehen, grün hinterlegt, ohne Knöpfe und ohne in den Zählern, Ampeln oder „dringend“-Anzeigen mitzuzählen.
+- Der ganze Lagerpfad steht jetzt auch auf den kleinen Etiketten und beim Direktdruck auf Netzwerk-, Zebra- und DYMO-Drucker; lange Pfade werden kleiner gesetzt statt abgeschnitten.
+- Kleine Etiketten mit Lagerpfad zeigen die Teilenummer über die ganze Breite, Hersteller und Mindestmenge darunter in einer Zeile.
+- Wird ein Vorgang nach dem Wiederöffnen erneut abgeschlossen, geht wie vorgesehen der ganze Lösungsverlauf ins Fremdsystem; das Handbuch beschreibt das jetzt.
+
+### Behoben
+- Abgleich: Eine Maßnahme, die schon in der Lösung steht, wurde nach einem Wiederöffnen ein zweites Mal ins Fremdsystem geschrieben.
+
+## [0.82.184] – 2026-12-15
+
+### Neu
+- Bereiche der linken Seitenleiste lassen sich je Rolle oder Person ausblenden: neue Rechte „Bereich … anzeigen“ in der Gruppe „Bereiche (nur Anzeige)“ unter Rollen & Rechte; „Start“ ist immer sichtbar.
+- Ein ausgeblendeter Bereich fehlt samt Unterseiten und Favoriten in der neuen Oberfläche, seine Einträge fehlen im klassischen Menü, und Strg+K und Schnellstart bieten seine Menüpunkte nicht an.
+- Beim Update haben alle vorhandenen Rollen alle Bereiche bekommen, neue Rollen haben sie vorausgewählt; es ändert sich also erst etwas, wenn du ein Häkchen entfernst.
+
+### Sicherheit
+- Ausblenden ist kein Sperren: Seiten, Verweise, Suchtreffer für Datensätze, Schnittstelle, Terminal und App bleiben allein durch ihre bisherigen Rechte geschützt.
+
+## [0.82.183] – 2026-12-15
+
+### Neu
+- Neue Oberfläche: Zeitbuchungen und Anwesenheit & Arbeitszeit haben links einen Baum mit Abteilungen, Teams und Personen; darunter stehen die Buchungen bzw. Tage, und ein Klick wählt Person, Abteilung oder Team.
+- Anwesenheit & Arbeitszeit lässt sich nach Abteilung (mit Unterabteilungen) oder Team einschränken, auch beim CSV-Export.
+
+## [0.82.182] – 2026-12-15
+
+### Neu
+- Startseite: neue Kacheln für laufende Stillstände, laufende Rüstzeiten, offene Projekte, offene Prüfaufträge im Labor, fällige Prüfpflichten, IT-Geräte offline oder in Wartung und offene Bestellungen – jede zeigt nur, was du auch auf der jeweiligen Seite sehen darfst.
+
+### Behoben
+- Die Kachel „Fällige Messmittel“ blieb leer, auch wenn Messmittel fällig waren.
+
+## [0.82.180] – 2026-12-15
+
+### Neu
+- Rechtsquellen: PDH prüft Gesetze und Verordnungen bei gesetze-im-internet.de regelmäßig auf einen neuen Stand und schlägt die Änderung zum Übernehmen oder Verwerfen vor; automatisch geändert wird nichts.
+- Rechtsquellen: Je Quelle gibt es Ausgabe/Stand, Prüfart (automatisch oder von Hand), Prüfadresse, Abstand und eine verantwortliche Person, dazu „Geprüft“ und einen Verlauf.
+- Die verantwortliche Person, sonst der Bereichsadministrator, bekommt eine Nachricht bei einer gefundenen Änderung und wenn eine Prüfung von Hand fällig ist.
+- Vorschriften für prüfpflichtige Betriebsmittel (u. a. BetrSichV, AwSV, StVZO §29, DGUV, ASR) erscheinen mit Fundstelle, Link und Stand als Vorschläge unter Wissen › Rechtsquellen.
+- Kann eine Quelle nicht abgerufen werden, steht dort „nicht prüfbar seit …“ statt „aktuell“; die automatische Prüfung lässt sich abschalten.
+
+### Sicherheit
+- Automatisch abgerufen wird nur www.gesetze-im-internet.de über https, mit Zeit- und Größengrenze und ohne Angaben zum Betrieb; andere Stellen werden nur verlinkt.
+- Vorschläge übernehmen, „Geprüft“ und das Ein- und Ausschalten verlangen die vorhandenen Rechtsquellen-Rechte für alle Abteilungen (kein neues Recht).
+
+## [0.82.179] – 2026-12-14
+
+### Neu
+- Die Vorgangslisten zeigen je Zeile die neueste Mitteilung oder Maßnahme mit Datum und Name.
+- Gelöste Tickets und Störungen bleiben 24 Stunden in der offenen Liste und im Baum stehen, als gelöst gekennzeichnet; sie zählen nicht mehr als offen.
+- Erledigte und gelöste Vorgänge sind in Listen, Baum und Board grün hinterlegt.
+
+### Geändert
+- „Erledigt“ und „Archiv“ sehen aus wie die offene Liste, mit denselben Spalten (statt Termin „Gelöst am“), Lösung, Ursache und neuestem Eintrag in der Zeile; dazu Filter nach Priorität und Gruppieren nach Infrastruktur.
+- Kommentare aus dem Fremdsystem werden wie eigene Mitteilungen und Maßnahmen behandelt; am Verfasser steht „Fremdsystem“ bzw. „Name (Fremdsystem)“.
+- Zum Mitlesen von Kommentaren braucht die Verbindung kein „Schreiben erlaubt“ mehr; ins Fremdsystem geschrieben wird dann nichts.
+
+### Behoben
+- Ein neuer Kommentar an einer sonst unveränderten Meldung kommt jetzt herein, auch bei erledigten und archivierten Vorgängen; bisher fehlende ältere Kommentare werden einmalig ohne Benachrichtigung nachgeholt.
+- Die Vorgangsliste ist nicht mehr schmal zusammengedrückt: Ohne Anlagenbaum nutzt sie die ganze Breite, und an breiten Bildschirmen steht die Vorschau rechts neben der Liste statt in ihrer Mitte.
+
+## [0.82.178] – 2026-12-14
+
+### Neu
+
+- Stillstände und Störungen: Beginnt oder endet ein Anlagenstillstand, frischen sich die Liste Stillstände, die Liste Störungen, der Leitstand und die Infoseite am Terminal innerhalb von etwa 20 Sekunden von selbst auf, ohne laufende Eingaben zu verlieren.
+- Unter Verwaltung → Gestaltung lässt sich der Grünton einstellen, mit dem Erledigtes hinterlegt ist.
+
+### Geändert
+
+- Die Stillstandsliste im neuen Rahmen ist wie die Störungsliste gebaut: Anlagenpfad, Grund, Bemerkung und verknüpfte Störung, erfasst von, Status, Beginn, Ende und Dauer; laufende mit rotem Rand, beendete grün, wahlweise als Liste oder nach Anlage gruppiert.
+- Die Liste der Rüstzeiten im neuen Rahmen zeigt je Vorgang Beginn, Ende bzw. Laufzeit, Dauer, Bediener und Notiz.
+
+## [0.82.177] – 2026-12-14
+
+### Neu
+- Im neuen Rahmen zeigen die Seiten „Messstellen“ und „Anlagen-Schnellübersicht“ links den Anlagenbaum; ein Klick auf eine Anlage oder Messstelle grenzt die Anzeige darauf ein.
+- Die Tasten beider Seiten (neu, bearbeiten, Schwellwerte, Fassungen, löschen, Übersicht wechseln, nur Auffälliges) stehen im neuen Rahmen im Menüband.
+
+### Behoben
+- Die Seite „Messstellen“ läuft bei schmaleren Fenstern (z. B. 1024 px) nicht mehr seitlich über.
+
+### Sicherheit
+- Die Spalte „Anlage“ und der Anlagenfilter der Messstellen nennen keine Anlagen fremder Abteilungen mehr; dort steht „Anlage ohne Zugang“.
+
+## [0.82.176] – 2026-12-14
+
+### Neu
+- Aus einer Prüfpflicht entsteht auf Wunsch im Erinnerungsvorlauf ein Wartungsauftrag; je Eintrag gibt es nur einen offenen.
+- Beim Fertigstellen dieses Auftrags wählst du „ohne Mängel“ oder „mit Mängeln“ und kannst den Prüfbericht anhängen; der Nachweis an der Anlage und die nächste Fälligkeit werden dabei erfasst.
+- Neue Art „Wechselfrist“ unter „Prüfungen & Nachweise“, z. B. für Schlauchleitungen.
+- Fälligkeiten lassen sich auf das Monatsende legen (z. B. TÜV).
+- Maschinen haben im Reiter „Verknüpfungen“ eine Schlauchliste mit Material, Einbaudatum, nächster Prüfung und nächstem Wechsel.
+- „Schläuche erfassen“ legt mehrere Schläuche samt Lagerartikel, Anschlüssen und Fristen auf einmal an.
+- Nach einem Wechsel legt „Nachfolger anlegen“ den neuen Schlauch aus den Daten des alten an.
+
+### Geändert
+- Ein Wartungsauftrag aus einer Prüfpflicht lässt sich nur mit Ergebnis der Prüfung abschließen.
+- „Erledigt erfassen“ am Eintrag schließt den offenen Wartungsauftrag mit, wenn die Durchführung den Termin abdeckt.
+
+## [0.82.175] – 2026-12-14
+
+### Geändert
+- Auf Lagerplatz-Etiketten steht beim Feld „Lagerpfad“ der ganze Pfad mit „-“ getrennt (Lager-Regal-Fach-Platz); lange Pfade werden kleiner gedruckt statt abgeschnitten.
+
+## [0.82.174] – 2026-12-14
+
+### Neu
+- Jede Inventur bekommt eine fortlaufende Nummer je Geschäftsjahr (z. B. INV-2026-0007), und die Seite „Inventur“ listet alle offenen, gebuchten, abgebrochenen und stornierten Inventuren mit Filtern, Wert der Differenzen und Export.
+- Beim Zählen bleibt jede Eingabe mit Person und Uhrzeit im Verlauf der Zeile erhalten, auch wenn sie später geändert wird.
+- Wer gezählt hat, bestätigt die eigene Zählung; gebucht wird ohne alle Bestätigungen nur noch mit Grund.
+- Zählliste (mit oder ohne Soll) und Inventurprotokoll lassen sich als PDF drucken; nach einem Storno gibt es einen Nachtrag.
+- Nur der erste Ausdruck von Protokoll und Nachtrag ist das Original, jeder weitere ist als „Kopie“ gekennzeichnet.
+- Das unterschriebene Protokoll lässt sich als Scan an der Inventur ablegen; bis dahin steht dort „Unterschrift fehlt“.
+- Protokoll und Storno-Nachtrag nennen Lagerorte, Teile und Personen mit dem Stand beim Abschluss, auch wenn sie erst später erzeugt werden.
+- Lagerbuchungen lassen sich mit Grund stornieren: Es entsteht eine Gegenbuchung, die alte Zeile bleibt stehen; auch eine ganze gebuchte Inventur lässt sich stornieren.
+- Die Lagerbewegungen zeigen Stückpreis und Wertänderung zum Zeitpunkt der Buchung.
+- Neue Seite „Inventar zum Stichtag“: Bestand und Wert zu einem Datum je Lagerort und Kategorie, mit Export.
+- Neue Seite „Lagerbuch prüfen“: Das PDH versiegelt die Buchungen jede Nacht und zeigt, ob nachträglich etwas verändert wurde.
+- Teileliste, Kurzansicht und Lagerortseite zeigen, wann zuletzt gezählt wurde.
+- In der Betriebsmittelausgabe lassen sich Person, Kostenstelle und Anlage einer Buchung mit Grund berichtigen.
+- In den Firmenstammdaten lässt sich der Beginn des Geschäftsjahrs festlegen (gilt nie rückwirkend).
+- Neue Seite Wissen › Rechtsquellen mit den Rechtsgrundlagen zur Inventur samt Fundstelle, Link, Abrufdatum und Kennzeichen.
+- Das Handbuch hat ein neues Kapitel „Inventur – Verfahrensdokumentation“, und in den Managementsystemen liegt der Entwurf „Inventurrichtlinie (Muster)“ zum Ausfüllen.
+
+### Geändert
+- Gebuchte Lagerbewegungen, Betriebsmittelausgaben und abgeschlossene Inventuren lassen sich nicht mehr ändern oder löschen; Fehler werden mit Storno oder Korrektur berichtigt.
+- Während einer Inventur ist der ganze gezählte Bereich gesperrt, auch leere und neu dazukommende Unterorte.
+- Eine Inventur abzubrechen braucht jetzt einen Grund und das Korrektur-Recht; nur wer sie angelegt hat, darf sie ohne dieses Recht abbrechen, solange nichts gezählt ist.
+- Das frühere Inventurfenster entfällt; die Taste „Inventur“ öffnet die Seite „Inventur“.
+- Der Verbrauch einer Reservierung wird als eigene Zeile „Verbrauch aus Reservierung“ gebucht, die Reservierung selbst bleibt unverändert stehen.
+- Auch eine Zählung ohne Abweichung steht als „Zählung ohne Abweichung“ in den Lagerbewegungen.
+- Wartungsaufträge und Aufgaben mit Lagerbuchungen werden statt gelöscht verworfen und archiviert.
+
+### Sicherheit
+- Neues Recht „Lager: Inventuren, Protokolle, Inventar zum Stichtag und Lagerbuch-Prüfung ansehen“ für Buchhaltung und Prüfer; Rollen mit Bestandskorrektur oder Lager-Bereichsadministrator haben es schon.
+- Stornieren darf nur, wer das neue Recht „Lager: Buchungen und Inventuren stornieren“ hat; beim Update bekommen es nur Administratoren und Lager-Bereichsadministratoren.
+- Neue Rechte „Rechtsquellen: ansehen“, „anlegen und bearbeiten“ und „endgültig löschen“, verteilt wie die Rechte der Managementsysteme.
+- Die Datenbank selbst lehnt Änderungen an festgeschriebenen Lagerdaten ab, auch von anderen Programmen.
+
+## [0.82.173] – 2026-12-14
+
+### Neu
+- Ein Anlagenterminal lässt sich per Direktlink oder QR-Code mit der eigenen Anmeldung im Browser ausprobieren (Testansicht). Der Zugang wird je Terminal auf der Benutzerseite eingeschaltet; Buchungen sind echt.
+- Neues Recht „Terminal zum Testen öffnen“, zunächst bei allen Rollen.
+
 ## [0.82.172] – 2026-12-13
 
 ### Neu
@@ -442,7 +690,6 @@ im Kapitel „Versionen & Updates“ an.
 - Rückgabe je Ausgabestelle: Zurückgegeben wird dort, wo ausgegeben wurde; „Wer hat noch was“ und die Rückgabe zeigen nur Mengen der gewählten Stelle. Die Gutschrift geht zum Preis der Ausgabe (älteste zuerst) an dieselbe Kostenstelle oder Anlage; am Terminal mit Karte ist der Karteninhaber immer der Empfänger.
 - Neue Rechte „Betriebsmittel ausgeben und zurücknehmen“, „bestellen“, „freigeben“ und „verwalten“ (gelten je Ausgabestelle in deren Abteilung); wer bisher im Lager buchen, ansehen, bearbeiten oder verwalten durfte, bekommt das passende Recht.
 
-
 ## [0.82.135] – 2026-12-09
 
 ### Neu
@@ -538,6 +785,7 @@ im Kapitel „Versionen & Updates“ an.
 - Zu große Anhänge wurden bisher ohne Meldung übersprungen; jetzt kommt eine klare Antwort („413“) mit dem Grund.
 - Teilebild, Profilbild und Logo werden ohne Seitenwechsel hochgeladen: Lehnt der Server die Datei als zu groß ab, steht der Grund mit dem Dateinamen in der Statusleiste statt einer nackten Fehlerseite.
 - Im Chat bleibt der gesendete Text nicht mehr im Eingabefeld stehen, wenn du während des Sendens nur einen Anhang gewählt oder entfernt hast.
+
 ## [0.82.128] – 2026-12-08
 
 ### Behoben
@@ -584,6 +832,7 @@ im Kapitel „Versionen & Updates“ an.
 - Die Seiten Benutzer, Abteilungen & Gruppen, Organigramm und Rollen & Rechte haben im neuen Rahmen keine zweite Überschrift mehr; der klassische Rahmen bleibt unverändert.
 - Die Gruppe „Oberfläche“ unter „Ansicht“ im Menüband entfällt: Gestaltung und Seitenaufbau stehen im Einstellbaum unter „Stammdaten & Gestaltung“. Die übrigen Verwaltungsseiten bleiben im Bereich (Bereichsleiste, Favoriten, Strg+K), haben aber keinen eigenen Reiter mehr.
 - „Bildschirmschoner dieses Geräts“ (PC einem Schoner-Profil zuordnen) steht jetzt ebenfalls im Einstellbaum unter „Stammdaten & Gestaltung“; sichtbar nur mit dem Recht zum Zuordnen.
+
 ## [0.82.124] – 2026-12-08
 
 ### Neu
@@ -1441,6 +1690,7 @@ im Kapitel „Versionen & Updates“ an.
 ### Geändert
 
 - Die Zeile der Vorgangsliste ist umgebaut: der Anlagenname stand vorher klein unter dem Titel, jetzt steht er mit Pfad über dem Titel. Der Zuständige, der Status und der Termin bleiben eigene Spalten.
+
 ## [0.82.77] – 2026-11-29
 
 ### Neu
@@ -1591,6 +1841,7 @@ im Kapitel „Versionen & Updates“ an.
 ### Sicherheit
 
 - **Keine neuen Rechte:** Die Vorgaben für alle brauchen das vorhandene Recht „Oberfläche: Vorgaben für Firma und Rollen“.
+
 ## [0.82.64] – 2026-11-25
 
 ### Neu

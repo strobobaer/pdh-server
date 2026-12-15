@@ -598,3 +598,42 @@ func TestStocktakeRefusalNeutral(t *testing.T) {
 		t.Errorf("Seite, Recht überall: %s", r.Error)
 	}
 }
+
+// Übersicht und CSV rechnen Teile, die die Person nicht sehen darf, nicht in den Wert ein.
+func TestStocktakeListValueWithoutForeignParts(t *testing.T) {
+	a := newSTAPI(t)
+	free := a.node("FW-Frei ", "fach", "", "")
+	plantB := a.plant("FW-Anlage ", a.dB)
+	foreign, mine := a.part("FWFREMD ", plantB), a.part("FWMEINS ", "")
+	a.exec(`UPDATE spare_parts SET price = CASE WHEN id = $1::uuid THEN 1000 ELSE 2 END WHERE id = ANY($2::uuid[])`, foreign, []string{foreign, mine})
+	a.stock(foreign, free, 3)
+	a.stock(mine, free, 1)
+	anna := a.person("fwan", "inventory.book@"+a.dA, "inventory.view@"+a.dA)
+	chef := a.person("fwch", "inventory.book", "inventory.view")
+	a.warm()
+	sid, items := a.start(anna, free, free)
+	var cs []stCount
+	for _, it := range items { // jedes Teil eins mehr als erwartet
+		cs = append(cs, stCount{ItemID: it.ID, Qty: it.ExpectedQty + 1})
+	}
+	a.want("zählen", anna, "POST", "/"+sid+"/count", counts(cs...), 200, "gespeichert")
+	value := func(uid string) string {
+		t.Helper()
+		r := withUser(httptest.NewRequest("GET", "/inventory/stocktake?status=offen", nil), &users.User{ID: uid, Role: users.Role(a.role)})
+		list, _, err := a.h.stocktakeListFor(r)
+		a.must(err)
+		for _, x := range list {
+			if x.ID == sid {
+				return x.Value
+			}
+		}
+		t.Fatalf("Inventur nicht in der Übersicht von %s", uid)
+		return ""
+	}
+	if got := value(anna); got != formatEuro(2) {
+		t.Errorf("Wert mit verborgenem Teil: %q, erwartet %q", got, formatEuro(2))
+	}
+	if got := value(chef); got != formatEuro(1002) {
+		t.Errorf("Wert mit Recht überall: %q, erwartet %q", got, formatEuro(1002))
+	}
+}

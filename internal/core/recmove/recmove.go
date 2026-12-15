@@ -1085,6 +1085,13 @@ func (m *mover) poly(ctx context.Context) error {
 			err = m.exec(ctx, `UPDATE `+p.Table+` SET `+p.TypeCol+` = $3, `+p.IDCol+` = $4::uuid`+where, oldT, m.s.id, newT, m.newID)
 		case otherDelete:
 			err = m.exec(ctx, `DELETE FROM `+p.Table+where, oldT, m.s.id)
+		case otherAnchor:
+			anchor := "plant"
+			if m.s.infra == "" {
+				anchor = "other"
+			}
+			err = m.exec(ctx, `UPDATE `+p.Table+` SET `+p.TypeCol+` = $3, `+p.IDCol+` = $4::uuid`+where,
+				oldT, m.s.id, anchor, nilIfEmpty(m.s.infra))
 		case otherHistory: // Leitstand-Aktionen
 			err = m.exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, message, created_by, created_at)
 				SELECT $3, $4::uuid, 'leitstand', 'Leitstand: ' || action || ': ' || comment, action_user_id, created_at FROM `+p.Table+where,

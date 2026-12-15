@@ -832,10 +832,7 @@ func syncMapsView(p *extsync.Profile, maps []extsync.FieldMap, table *extsync.Ta
 	if p.CommentTable != nil {
 		mv.Comments, mv.HasComments = *p.CommentTable, true
 	}
-	switch {
-	case !allowWrite:
-		mv.CommentsOff = "Schreiben ist an der Verbindung nicht erlaubt – Kommentare können nicht übertragen werden."
-	case len(p.KeyColumns) != 1:
+	if len(p.KeyColumns) != 1 {
 		mv.CommentsOff = "Kommentare gehen nur bei genau einer Schlüsselspalte."
 	}
 	return mv

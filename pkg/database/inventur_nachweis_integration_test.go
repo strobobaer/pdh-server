@@ -65,6 +65,17 @@ func newInvEnv(t *testing.T) *invEnv {
 	return e
 }
 
+// dropBaseSeal entfernt das Ur-Siegel in dieser (nie festgeschriebenen) Transaktion, damit die
+// Testdaten in die Zeit davor fallen dürfen. Braucht ein Konto, das Auslöser abschalten kann.
+func (e *invEnv) dropBaseSeal() {
+	e.t.Helper()
+	if _, err := e.tx.Exec(e.ctx, `SET LOCAL session_replication_role = replica`); err != nil {
+		e.t.Skip("braucht ein Konto, das Auslöser abschalten kann")
+	}
+	e.exec(`DELETE FROM ledger_seals WHERE kind = 'base'`)
+	e.exec(`SET LOCAL session_replication_role = origin`)
+}
+
 func (e *invEnv) exec(q string, args ...any) {
 	e.t.Helper()
 	if _, err := e.tx.Exec(e.ctx, q, args...); err != nil {
@@ -453,6 +464,7 @@ func TestInventurBestandZumStichtag(t *testing.T) {
 	e := newInvEnv(t)
 	node := e.node("Regal", nil)
 	part := e.part(0)
+	e.dropBaseSeal() // Buchungen vom Jahresanfang
 	d := func(s string) string { return s }
 	e.move(part, node, "in", 0, 10, map[string]any{"created_at": d("2026-01-10 10:00+01"), "unit_price": 2.5, "price_source": "master"})
 	e.move(part, node, "out", 10, 7, map[string]any{"created_at": d("2026-02-10 10:00+01")})
@@ -538,6 +550,8 @@ func TestInventurSiegel(t *testing.T) {
 	}
 	node := e.node("Regal", nil)
 	part := e.part(1)
+	// Die Testdaten liegen in 2001, also vor dem Ur-Siegel der Datenbank: es ersetzt diese Transaktion
+	e.dropBaseSeal()
 	m := e.move(part, node, "in", 0, 5, map[string]any{"created_at": "2001-03-04 10:00+01", "unit_price": 1.5, "price_source": "master", "reference": "Test \\N\x1f\n"})
 	hash := func() string {
 		return e.str(`SELECT row_count || ':' || encode(hash, 'hex') FROM pdh_ledger_hash('2001-03-04 00:00+01', '2001-03-05 00:00+01', NULL)`)
@@ -567,13 +581,17 @@ func TestInventurSiegel(t *testing.T) {
 		t.Fatal("prev_hash geht nicht in die Prüfsumme ein")
 	}
 
-	// versiegelter Tag: nichts mehr einfügen; Ur-Siegel ('base') blockiert nichts
+	// versiegelter Tag: nichts mehr einfügen; das Ur-Siegel sperrt alles bis zu seinem Tag
 	e.exec(`INSERT INTO ledger_seals (day, kind, rows, hash) VALUES ('2001-03-10', 'day', 0, '\x00')`)
 	e.refused("bereits versiegelt", `INSERT INTO stock_movements (part_id, type, qty, qty_before, qty_after, created_by, storage_node_id, created_at)
 		VALUES ($1::uuid, 'in', 1, 5, 6, $2::uuid, $3::uuid, '2001-03-10 12:00+01')`, part, e.user, node)
 	e.move(part, node, "in", 5, 6, map[string]any{"created_at": "2001-03-11 12:00+01"})
 	e.exec(`INSERT INTO ledger_seals (day, kind, rows, hash) VALUES ('2001-04-01', 'base', 0, '\x00')`)
-	e.move(part, node, "in", 6, 7, map[string]any{"created_at": "2001-04-01 12:00+02"})
+	for _, ts := range []string{"2001-04-01 12:00+02", "2001-03-20 12:00+01"} {
+		e.refused("bereits versiegelt", `INSERT INTO stock_movements (part_id, type, qty, qty_before, qty_after, created_by, storage_node_id, created_at)
+			VALUES ($1::uuid, 'in', 1, 6, 7, $2::uuid, $3::uuid, $4::timestamptz)`, part, e.user, node, ts)
+	}
+	e.move(part, node, "in", 6, 7, map[string]any{"created_at": "2001-04-02 12:00+02"})
 	e.refused("festgeschrieben", `UPDATE ledger_seals SET rows = 5 WHERE day = '2001-03-10'`)
 	e.refused("festgeschrieben", `DELETE FROM ledger_seals WHERE day = '2001-03-10'`)
 	e.exec(`INSERT INTO ledger_seal_events (kind, message) VALUES ('restore', 'Sicherung wiederhergestellt')`)
@@ -604,6 +622,20 @@ func TestInventurAnhaenge(t *testing.T) {
 	other := ins("protocol")
 	e.exec(`DELETE FROM attachments WHERE id = $1::uuid`, other)
 	e.exec(`DELETE FROM attachments WHERE id = $1::uuid`, e.str(`INSERT INTO attachments (ref_type, ref_id, filename, filepath, created_by) VALUES ('ticket', $1::uuid, 'a.jpg', '/a', $2::uuid) RETURNING id::text`, sess, e.user))
+
+	// Der Zeitpunkt geht in die Prüfsumme ein; ein gewöhnlicher Anhang wird nicht nachträglich Nachweis
+	e.refused("Protokolle und Scans", `UPDATE attachments SET created_at = created_at - interval '1 day' WHERE id = $1::uuid`, prot)
+	e.refused("Protokolle und Scans", `UPDATE attachments SET doc_kind = 'stocktake_scan' WHERE id = $1::uuid`, ins("protocol"))
+	e.refused("kann nicht geleert werden", `TRUNCATE attachments CASCADE`)
+
+	// versiegelter Tag: kein neuer Nachweis, keine nachgetragene Prüfsumme; andere Anhänge wie bisher
+	open := ins("stocktake_scan")
+	e.exec(`INSERT INTO ledger_seals (day, kind, rows, hash) VALUES (pdh_local_day(now()), 'day', 0, '\x00')`)
+	e.refused("bereits versiegelt", `INSERT INTO attachments (ref_type, ref_id, filename, filepath, created_by, doc_kind)
+		VALUES ('stocktake', $1::uuid, 's.pdf', '/x/s.pdf', $2::uuid, 'stocktake_scan')`, sess, e.user)
+	e.refused("bereits versiegelt", `UPDATE attachments SET sha256 = repeat('c', 64) WHERE id = $1::uuid`, open)
+	e.exec(`UPDATE attachments SET caption = 'x' WHERE id = $1::uuid`, open)
+	ins("protocol")
 }
 
 func TestInventurRecht(t *testing.T) {
@@ -844,4 +876,15 @@ func TestInventurMigrationAltdaten(t *testing.T) {
 		t.Errorf("Rollen mit inventory.correct ohne inventory.audit: %s", got)
 	}
 	_ = uuidRe
+}
+
+// Ab der 10000. Inventur eines Jahres bleibt die Nummer vollständig (lpad kürzt längere Werte).
+func TestInventurNummerUeber9999(t *testing.T) {
+	e := newInvEnv(t)
+	node := e.node("Regal", nil)
+	got := e.str(`INSERT INTO inventory_sessions (from_node_id, to_node_id, status, created_by, fiscal_year, seq)
+		VALUES ($1::uuid, $1::uuid, 'open', $2::uuid, '1999', 12345) RETURNING number`, node, e.user)
+	if got != "INV-1999-12345" {
+		t.Fatalf("Nummer %q, erwartet INV-1999-12345", got)
+	}
 }

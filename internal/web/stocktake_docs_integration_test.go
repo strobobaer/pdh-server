@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -388,4 +389,140 @@ func TestStocktakeDocumentsAPI(t *testing.T) {
 	if got := a.id(`SELECT COALESCE(string_agg(doc_kind, ','), '') FROM attachments WHERE ref_type = 'stocktake' AND ref_id = $1::uuid`, s.ID); got != "stocktake_protocol" {
 		t.Errorf("Unterlagen: %q", got)
 	}
+}
+
+// Ein später erzeugtes Protokoll druckt Lagerorte, Teile und Namen mit dem Stand des Abschlusses.
+func TestStocktakeDocumentKeepsNamesOfClose(t *testing.T) {
+	x := newSTDocs(t)
+	root := x.node("IS-Halle ", "lagerort", "", x.dA)
+	n1 := x.node("IS-Fach ", "fach", root, "")
+	p1 := x.part("IS-Teil ", "")
+	x.stock(p1, n1, 5)
+	boss := x.person("isbo", "inventory.book", "inventory.correct", "inventory.storno", "inventory.admin", "inventory.view")
+	counter := x.person("isco", "inventory.book")
+	x.warm()
+	path := x.createDocs(boss, root)
+	sid := strings.TrimPrefix(path, "/inventory/stocktake/")
+	item := x.rowOf(x.page(counter, path, 200), p1)
+	x.json("zählen", counter, path+"/counts", stItems(stocktakeCount{ID: item, Seen: p1, Qty: "3"}), 200)
+	x.h.stocktakeProtocol = nil // wie ein gescheiterter erster Versuch
+	x.json("buchen", boss, path+"/book", map[string]any{"reason": "Zähler ist schon gegangen"}, 200)
+
+	load := func(reversal bool) *stDocument {
+		t.Helper()
+		tx, err := x.pool.Begin(context.Background())
+		x.must(err)
+		defer tx.Rollback(context.Background()) //nolint:errcheck
+		load := x.h.loadStocktakeDocument
+		if reversal {
+			load = x.h.loadStocktakeReversal
+		}
+		d, _, err := load(context.Background(), tx, sid)
+		x.must(err)
+		return d
+	}
+	text := func(d *stDocument) string {
+		s := []string{d.Place, d.CreatedBy, d.ClosedBy, d.ExceptionBy}
+		for _, r := range d.Rows {
+			s = append(s, r.Path, r.Number, r.Name, r.Unit)
+			for _, e := range r.Entries {
+				s = append(s, e.By)
+			}
+		}
+		for _, c := range d.Counters {
+			s = append(s, c.Name)
+		}
+		return strings.Join(s, "|")
+	}
+	rename := func(mark string) {
+		x.exec(`UPDATE storage_nodes SET name = name || $2 WHERE id = ANY($1::uuid[])`, []string{root, n1}, mark)
+		x.exec(`UPDATE spare_parts SET name = name || $2, part_number = part_number || $2, unit = $2 WHERE id = $1::uuid`, p1, mark)
+		x.exec(`UPDATE users SET last_name = last_name || $2 WHERE id = ANY($1::uuid[])`, []string{boss, counter}, mark)
+	}
+	before := text(load(false))
+	rename(" NEU")
+	if got := text(load(false)); got != before {
+		t.Errorf("Protokoll nach dem Umbenennen:\n%s\nerwartet\n%s", got, before)
+	}
+
+	// Storno-Nachtrag: Stand des Stornos
+	if w := x.do(boss, "POST", path+"/reverse", url.Values{"reason": {"Zum Prüfen wieder zurück"}}, nil); w.Code != http.StatusSeeOther {
+		t.Fatalf("stornieren: HTTP %d %s", w.Code, w.Body.String())
+	}
+	lines := func(d *stDocument) string {
+		s := []string{d.Place, d.ReversedBy}
+		for _, l := range d.Storno {
+			s = append(s, l.Path, l.Number, l.Name, l.Unit)
+		}
+		return strings.Join(s, "|")
+	}
+	atReversal := load(true)
+	if len(atReversal.Storno) == 0 {
+		t.Fatal("keine Gegenbuchung im Nachtrag")
+	}
+	rename(" SPÄTER")
+	if got := lines(load(true)); got != lines(atReversal) {
+		t.Errorf("Nachtrag nach dem Umbenennen:\n%s\nerwartet\n%s", got, lines(atReversal))
+	}
+}
+
+// Ohne Protokoll entsteht kein Storno-Nachtrag (er stünde dauerhaft mit „kein Protokoll“ da);
+// der Nachlauf legt beide an.
+func TestStocktakeReversalWaitsForProtocol(t *testing.T) {
+	x := newSTDocs(t)
+	root := x.node("IW-Halle ", "lagerort", "", x.dA)
+	p1 := x.part("IW-P1 ", "")
+	x.stock(p1, root, 5)
+	boss := x.person("iwbo", "inventory.book", "inventory.correct", "inventory.storno", "inventory.admin", "inventory.view")
+	x.warm()
+	path := x.createDocs(boss, root)
+	sid := strings.TrimPrefix(path, "/inventory/stocktake/")
+	item := x.rowOf(x.page(boss, path, 200), p1)
+	x.json("zählen", boss, path+"/counts", stItems(stocktakeCount{ID: item, Seen: p1, Qty: "3"}), 200)
+	x.h.stocktakeProtocol = func(ctx context.Context, tx pgx.Tx, id, kind string) error {
+		if kind == stocktakeDocProtocol {
+			return errors.New("kein Platz")
+		}
+		return x.h.storeStocktakeDocument(ctx, tx, id, kind)
+	}
+	x.json("buchen", boss, path+"/book", map[string]any{"reason": "Zähler ist schon gegangen"}, 200)
+	if w := x.do(boss, "POST", path+"/reverse", url.Values{"reason": {"Zum Prüfen wieder zurück"}}, nil); w.Code != http.StatusSeeOther {
+		t.Fatalf("stornieren: HTTP %d %s", w.Code, w.Body.String())
+	}
+	if got := x.docs(sid); got != "" {
+		t.Fatalf("ohne Protokoll angelegt: %q", got)
+	}
+	x.h.stocktakeProtocol = x.h.storeStocktakeDocument
+	x.h.ensureStocktakeProtocol(context.Background(), sid, stocktakeDocReversal) //nolint:errcheck
+	if got := x.docs(sid); got != "stocktake_protocol,stocktake_reversal" {
+		t.Errorf("nach dem Nachholen: %q", got)
+	}
+}
+
+// stBrokenWriter: die Verbindung bricht beim Ausliefern ab.
+type stBrokenWriter struct{ *httptest.ResponseRecorder }
+
+func (stBrokenWriter) Write([]byte) (int, error) { return 0, errors.New("verbindung weg") }
+
+// Das Original gilt erst als gezogen, wenn die Datei ohne Fehler hinausging.
+func TestStocktakeOriginalOnlyWhenDelivered(t *testing.T) {
+	x := newSTDocs(t)
+	root := x.node("IO-Halle ", "lagerort", "", x.dA)
+	p1 := x.part("IO-P1 ", "")
+	x.stock(p1, root, 5)
+	boss := x.person("iobo", "inventory.book", "inventory.correct", "inventory.view")
+	x.warm()
+	path := x.createDocs(boss, root)
+	sid := strings.TrimPrefix(path, "/inventory/stocktake/")
+	x.json("abbrechen", boss, path+"/cancel", map[string]any{"reason": "Falscher Lagerort gewählt"}, 200)
+
+	x.rt.ServeHTTP(stBrokenWriter{httptest.NewRecorder()}, x.req("GET", path+"/protocol", boss, nil))
+	if got := x.printed(sid); got != "" {
+		t.Fatalf("Original verbraucht, obwohl nichts ankam: %q", got)
+	}
+	x.pdf(boss, path+"/protocol")
+	if got := x.printed(sid); got != "stocktake_protocol:"+boss {
+		t.Errorf("Ausdruck des Originals: %q", got)
+	}
+	x.copied("zweiter Ausdruck", x.pdf(boss, path+"/protocol"))
 }

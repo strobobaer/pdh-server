@@ -175,3 +175,22 @@ func TestStocktakePagesFiscalYear(t *testing.T) {
 		t.Errorf("nach dem Zurücknehmen: %+v", f)
 	}
 }
+
+// Ein heute ausgeblendeter Lagerort gehört weiter in das Inventar früherer Stichtage.
+func TestStockAtShowsInactivePlaces(t *testing.T) {
+	x := newSTWeb(t)
+	e := x.srEnv
+	node := e.node("SX-Fach ", "fach", "", "")
+	part := e.part("SX-Teil ", "")
+	e.stock(part, node, 4)
+	audit := e.person("sxau", "inventory.audit")
+	e.warm()
+	_, err := e.pool.Exec(e.ctx, `UPDATE storage_nodes SET active = false WHERE id = $1::uuid`, node)
+	e.must(err)
+	for _, target := range []string{"/inventory/stock-at", "/inventory/stock-at?lagerort=" + node} {
+		w := e.serve("/inventory/stock-at", e.h.StockAtPage, e.req("GET", target, audit, nil))
+		if out := html.UnescapeString(w.Body.String()); w.Code != http.StatusOK || !strings.Contains(out, "SX-Teil ") {
+			t.Errorf("%s: HTTP %d, Bestand des ausgeblendeten Lagerorts fehlt", target, w.Code)
+		}
+	}
+}

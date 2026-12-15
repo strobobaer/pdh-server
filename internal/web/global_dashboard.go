@@ -34,6 +34,10 @@ type GlobalBoardItem struct {
 	// Upcoming: geplante Wartung (offen, faellig erst nach heute) – z. B. der
 	// Folgeauftrag eines Plans direkt nach dem Abschluss; die Tabelle blendet sie aus
 	Upcoming bool `json:"upcoming"`
+	// Later: Aufgabe mit Termin nach dieser Woche – die Tabelle zeigt sie nur mit dem Filter „Später fällig“
+	Later bool `json:"later"`
+	// Done: gerade gelöst (solved_screens.go) – markiert, nicht gezählt, ohne Aktionen
+	Done bool `json:"done,omitempty"`
 }
 
 type GlobalDashboardData struct {
@@ -275,6 +279,7 @@ func (h *Handler) renderLeitstand(w http.ResponseWriter, r *http.Request, board 
 		}
 		data.Blocks = append(data.Blocks, v)
 	}
+	h.loadDefaults(ctx) // Farbton für Erledigtes (done_tint.go)
 	if err := tmpl.ExecuteTemplate(w, "global_dashboard.gohtml", data); err != nil {
 		http.Error(w, "Dashboard konnte nicht gerendert werden", http.StatusInternalServerError)
 	}
@@ -366,49 +371,20 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 
 	rows, err := h.db.Query(ctx, `
 		SELECT item.id, item.ref_type, item.title, item.description, item.status, COALESCE(latest.action, ''), item.priority,
-		       item.due_date, item.assignee, item.creator, item.created_at, item.detail_url, COALESCE(item.infrastructure_id::text, '')
-		FROM (
-			SELECT f.id::text AS id, 'fault'::text AS ref_type, f.title, COALESCE(f.description, '') AS description, f.status::text AS status,
-			       f.severity::text AS priority, COALESCE(f.due_date::date::text, '') AS due_date,
-			       COALESCE(u.first_name || ' ' || u.last_name, g.name, '') AS assignee,
-			       COALESCE((SELECT cu.first_name || ' ' || cu.last_name FROM users cu WHERE cu.id = f.created_by), '') AS creator,
-			       f.created_at, '/faults/' || f.id::text AS detail_url, f.infrastructure_id
-			FROM faults f LEFT JOIN users u ON u.id = f.assigned_to LEFT JOIN user_groups g ON g.id = f.assigned_group_id
-			WHERE f.status IN ('detected', 'analyzing', 'in_progress', 'pending') AND f.archived_at IS NULL
-			UNION ALL
-			SELECT t.id::text, 'ticket', t.title, COALESCE(t.description, ''), t.status::text, t.priority::text,
-			       COALESCE(t.due_date::date::text, ''),
-			       COALESCE(u.first_name || ' ' || u.last_name, g.name, ''),
-			       COALESCE((SELECT cu.first_name || ' ' || cu.last_name FROM users cu WHERE cu.id = t.created_by), ''),
-			       t.created_at, '/tickets/' || t.id::text, t.infrastructure_id
-			FROM tickets t LEFT JOIN users u ON u.id = t.assigned_to LEFT JOIN user_groups g ON g.id = t.assigned_group_id
-			WHERE t.status IN ('open', 'in_progress', 'pending') AND t.archived_at IS NULL
-			UNION ALL
-			SELECT m.id::text, 'maintenance', m.title, COALESCE(m.description, ''), m.status::text, m.priority::text,
-			       m.due_date::date::text,
-			       COALESCE(u.first_name || ' ' || u.last_name, g.name, ''),
-			       COALESCE((SELECT cu.first_name || ' ' || cu.last_name FROM users cu WHERE cu.id = m.created_by), ''),
-			       m.created_at, '/maintenance/tasks/' || m.id::text, m.infrastructure_id
-			FROM maintenance_tasks m LEFT JOIN users u ON u.id = m.assigned_to LEFT JOIN user_groups g ON g.id = m.assigned_group_id
-			WHERE m.status IN ('open', 'in_progress', 'pending') AND m.archived_at IS NULL
-			UNION ALL
-			SELECT t.id::text, 'task', t.title, COALESCE(t.description, ''), t.status::text, t.priority::text,
-			       COALESCE(t.due_date::text, ''),
-			       COALESCE((
-			           SELECT string_agg(au.first_name || ' ' || au.last_name, ', ' ORDER BY au.last_name, au.first_name)
-			           FROM task_assignees ta JOIN users au ON au.id = ta.user_id WHERE ta.task_id = t.id
-			       ), (SELECT g.name FROM user_groups g WHERE g.id = t.assigned_group_id), ''),
-			       COALESCE((SELECT cu.first_name || ' ' || cu.last_name FROM users cu WHERE cu.id = t.created_by), ''),
-			       t.created_at, '/tasks/' || t.id::text, t.infrastructure_id
-			FROM tasks t
-			WHERE t.status IN ('open', 'in_progress', 'pending') AND t.archived_at IS NULL
+		       item.due_date, item.assignee, item.creator, item.created_at, item.detail_url, COALESCE(item.infrastructure_id::text, ''),
+		       item.done
+		FROM (`+boardItemUnion(
+		"(f.status IN ('detected', 'analyzing', 'in_progress', 'pending') OR "+solvedRecentCond("f.")+") AND f.archived_at IS NULL",
+		"(t.status IN ('open', 'in_progress', 'pending') OR "+solvedRecentCond("t.")+") AND t.archived_at IS NULL",
+		"m.status IN ('open', 'in_progress', 'pending') AND m.archived_at IS NULL",
+		"t.status IN ('open', 'in_progress', 'pending') AND t.archived_at IS NULL")+`
 		) item
 		LEFT JOIN LATERAL (
 			SELECT action FROM global_dashboard_actions a
 			WHERE a.ref_type = item.ref_type AND a.ref_id = item.id::uuid
 			ORDER BY a.created_at DESC LIMIT 1
 		) latest ON true
-		ORDER BY NULLIF(item.due_date, '') NULLS LAST, item.created_at, item.title`)
+		ORDER BY item.done, NULLIF(item.due_date, '') NULLS LAST, item.created_at, item.title`)
 	if err != nil {
 		log.Error().Err(err).Msg("leitstand: /global/data hauptabfrage fehlgeschlagen")
 		http.Error(w, "Aufgaben konnten nicht geladen werden", http.StatusInternalServerError)
@@ -465,7 +441,7 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 		var item GlobalBoardItem
 		var createdAt time.Time
 		if err := rows.Scan(&item.ID, &item.TypeKey, &item.Title, &item.Description, &item.Status, &item.LastAction, &item.Priority,
-			&item.DueDate, &item.Assignee, &item.Creator, &createdAt, &item.DetailURL, &item.InfrastructureID); err != nil {
+			&item.DueDate, &item.Assignee, &item.Creator, &createdAt, &item.DetailURL, &item.InfrastructureID, &item.Done); err != nil {
 			log.Error().Err(err).Msg("leitstand: /global/data zeile lesen fehlgeschlagen")
 			http.Error(w, "Aufgaben konnten nicht gelesen werden", http.StatusInternalServerError)
 			return
@@ -484,6 +460,11 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 		if item.TypeKey == "maintenance" && item.StatusKey == "open" {
 			if up, ok := upcomingFrom[item.ID]; ok {
 				item.Upcoming = up.After(today)
+			}
+		}
+		if item.TypeKey == "task" && !item.Done && len(item.DueDate) >= 10 {
+			if d, err := time.ParseInLocation("2006-01-02", item.DueDate[:10], time.Local); err == nil {
+				item.Later = taskIsLater(d, today)
 			}
 		}
 		data.Items = append(data.Items, item)
@@ -513,6 +494,7 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Mitarbeiter konnten nicht gelesen werden", http.StatusInternalServerError)
 		return
 	}
+	data.Workers = h.markTeam(ctx, data.Workers) // "Alle Abteilungen anzeigen" am Zuweisen-Feld
 
 	if h.boardPickAllowed(r) {
 		data.Actors = h.boardActors(ctx)
@@ -577,6 +559,48 @@ func isGlobalBoardDepartment(department string) bool {
 		}
 	}
 	return false
+}
+
+// boardItemUnion: offene Vorgänge aller vier Arten in einer Form (Leitstand und Widget
+// „Offene Vorgänge“ der Startseite, dashboard_view.go). Die Bedingungen je Art (Aliasse
+// f, t, m, t) gibt der Aufrufer vor; die Sicht prüft er selbst.
+func boardItemUnion(faultWhere, ticketWhere, maintWhere, taskWhere string) string {
+	return `
+			SELECT f.id::text AS id, 'fault'::text AS ref_type, f.title, COALESCE(f.description, '') AS description, f.status::text AS status,
+			       f.severity::text AS priority, COALESCE(f.due_date::date::text, '') AS due_date,
+			       COALESCE(u.first_name || ' ' || u.last_name, g.name, '') AS assignee,
+			       COALESCE((SELECT cu.first_name || ' ' || cu.last_name FROM users cu WHERE cu.id = f.created_by), '') AS creator,
+			       f.created_at, '/faults/' || f.id::text AS detail_url, f.infrastructure_id,
+			       f.status::text IN ('resolved', 'closed') AS done
+			FROM faults f LEFT JOIN users u ON u.id = f.assigned_to LEFT JOIN user_groups g ON g.id = f.assigned_group_id
+			WHERE ` + faultWhere + `
+			UNION ALL
+			SELECT t.id::text, 'ticket', t.title, COALESCE(t.description, ''), t.status::text, t.priority::text,
+			       COALESCE(t.due_date::date::text, ''),
+			       COALESCE(u.first_name || ' ' || u.last_name, g.name, ''),
+			       COALESCE((SELECT cu.first_name || ' ' || cu.last_name FROM users cu WHERE cu.id = t.created_by), ''),
+			       t.created_at, '/tickets/' || t.id::text, t.infrastructure_id, t.status::text IN ('resolved', 'closed')
+			FROM tickets t LEFT JOIN users u ON u.id = t.assigned_to LEFT JOIN user_groups g ON g.id = t.assigned_group_id
+			WHERE ` + ticketWhere + `
+			UNION ALL
+			SELECT m.id::text, 'maintenance', m.title, COALESCE(m.description, ''), m.status::text, m.priority::text,
+			       m.due_date::date::text,
+			       COALESCE(u.first_name || ' ' || u.last_name, g.name, ''),
+			       COALESCE((SELECT cu.first_name || ' ' || cu.last_name FROM users cu WHERE cu.id = m.created_by), ''),
+			       m.created_at, '/maintenance/tasks/' || m.id::text, m.infrastructure_id, false
+			FROM maintenance_tasks m LEFT JOIN users u ON u.id = m.assigned_to LEFT JOIN user_groups g ON g.id = m.assigned_group_id
+			WHERE ` + maintWhere + `
+			UNION ALL
+			SELECT t.id::text, 'task', t.title, COALESCE(t.description, ''), t.status::text, t.priority::text,
+			       COALESCE(t.due_date::text, ''),
+			       COALESCE((
+			           SELECT string_agg(au.first_name || ' ' || au.last_name, ', ' ORDER BY au.last_name, au.first_name)
+			           FROM task_assignees ta JOIN users au ON au.id = ta.user_id WHERE ta.task_id = t.id
+			       ), (SELECT g.name FROM user_groups g WHERE g.id = t.assigned_group_id), ''),
+			       COALESCE((SELECT cu.first_name || ' ' || cu.last_name FROM users cu WHERE cu.id = t.created_by), ''),
+			       t.created_at, '/tasks/' || t.id::text, t.infrastructure_id, false
+			FROM tasks t
+			WHERE ` + taskWhere
 }
 
 func globalStatusLabel(status string) string {

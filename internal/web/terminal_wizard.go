@@ -52,7 +52,7 @@ func terminalReportWizard(typ string) terminalWizardDef {
 		Fn: fn, Switch: fn, Title: terminalReportTitle(typ),
 		Actor: func(h *Handler, r *http.Request, uid, infra string) setupActor {
 			a := h.terminalSetupActor(r, uid, infra)
-			a.Can = (a.Card || h.terminalDeviceSession(r)) && h.terminalReportPerm(r, uid, typ, infra)
+			a.Can = (a.Card || h.terminalScreen(r)) && h.terminalReportPerm(r, uid, typ, infra)
 			return a
 		},
 		Plant: func(h *Handler, r *http.Request, uid, infra string) map[string]any {
@@ -190,7 +190,7 @@ func (h *Handler) TerminalWizardPage(d terminalWizardDef) http.HandlerFunc {
 		a := d.Actor(h, r, uid, p.InfraID)
 		data := terminalWizData{
 			Fn: d.Fn, Title: d.Title, Root: p.InfraID, RootName: p.Name, Nodes: terminalWizNodes(tree),
-			Card: a.Card, Person: a.Name, Device: h.terminalDeviceSession(r), Home: "/terminal/info", Back: "/terminal/neu",
+			Card: a.Card, Person: a.Name, Device: h.terminalScreen(r), Home: "/terminal/info", Back: "/terminal/neu",
 		}
 		if len(tree.Kids[p.InfraID]) == 0 {
 			data.Pick = p.InfraID

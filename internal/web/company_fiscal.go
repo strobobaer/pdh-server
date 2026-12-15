@@ -126,8 +126,9 @@ func (h *Handler) saveFiscalStart(ctx context.Context, lang string, day, month, 
 	}
 	var today time.Time
 	var curM, curD int
-	if err := tx.QueryRow(ctx, `SELECT pdh_local_day(now()), start_month, start_day FROM company_fiscal_calendar
-		WHERE valid_from <= pdh_local_day(now()) ORDER BY valid_from DESC LIMIT 1`).Scan(&today, &curM, &curD); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT d.today, c.start_month, c.start_day FROM company_fiscal_calendar c,
+		(SELECT pdh_local_day(clock_timestamp()) AS today) d
+		WHERE c.valid_from <= d.today ORDER BY valid_from DESC LIMIT 1`).Scan(&today, &curM, &curD); err != nil {
 		return "", err
 	}
 	var pendingFrom time.Time

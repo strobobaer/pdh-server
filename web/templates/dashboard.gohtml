@@ -11,6 +11,11 @@
 
 {{template "dw-grid" .}}
 
+{{/* Board der offenen Vorgänge: dieselben Bausteine wie im Arbeitsbereich und KVP */}}
+{{template "kvp-style"}}{{template "work-style"}}
+<link rel="stylesheet" href="{{uiURL "pdh-tiles.css"}}">
+<link rel="stylesheet" href="{{uiURL "pdh-open-items.css"}}">
+
 <style>
 .dv-filter{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-weight:400}
 .dv-chip{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:0 11px;border-radius:16px;border:1px solid var(--border);background:var(--bg3);color:var(--muted);font-size:12px;font-family:inherit;cursor:pointer}
@@ -44,6 +49,7 @@
 
 {{define "scripts"}}
 <link rel="stylesheet" href="{{vendorURL "frappe-gantt/frappe-gantt.css"}}">
+<script src="{{uiURL "pdh-open-items.js"}}"></script>
 <script src="{{vendorURL "frappe-gantt/frappe-gantt.min.js"}}"></script>
 <script>
 var dashGanttItems = [
@@ -52,8 +58,9 @@ var dashGanttItems = [
    planned: {{if .IsPlanned}}true{{else}}false{{end}},
    provisional: {{if .IsProvisional}}true{{else}}false{{end}}, done: {{if .IsDone}}true{{else}}false{{end}},
    running: {{if .IsRunning}}true{{else}}false{{end}}, unassigned: {{if .IsUnassigned}}true{{else}}false{{end}},
-   upcoming: {{if .IsUpcoming}}true{{else}}false{{end}},
-   color:'{{.Color}}', url:'{{.DetailURL}}', dueEndpoint:'{{.DueDateEndpoint}}'},
+   upcoming: {{if .IsUpcoming}}true{{else}}false{{end}}, later: {{if .IsLater}}true{{else}}false{{end}},
+   color:'{{.Color}}', url:'{{.DetailURL}}', dueEndpoint:'{{.DueDateEndpoint}}',
+   prio:'{{.Priority}}', creator:'{{.Creator}}', assignee:'{{.Assignee}}', st:'{{.StatusKey}}', stl:'{{.StatusText}}', archived: {{if .Archived}}true{{else}}false{{end}}},
 {{end}}
 ];
 
@@ -126,8 +133,8 @@ var DV_LABEL = {fault:'Störung', ticket:'Ticket', maintenance:'Wartung', task:'
 var DV_DONE = {fault:'Beheben', ticket:'Abschließen', maintenance:'Durchführen', task:'Erledigen'};
 function dvToday(){ return formatDateISO(new Date()); }
 function dvOverdue(t){ return !t.done && !t.provisional && t.end < dvToday(); }
-function dvFilter(boxId, storageKey, onChange){
-  var state = {fault:true, ticket:true, maintenance:true, task:true, overdue:false, unassigned:false};
+function dvFilter(boxId, storageKey, onChange, withLater){
+  var state = {fault:true, ticket:true, maintenance:true, task:true, overdue:false, unassigned:false, later:false};
   try{ Object.assign(state, JSON.parse(localStorage.getItem(storageKey) || '{}')); }catch(e){}
   var box = document.getElementById(boxId);
   function chip(key, label, color){
@@ -148,8 +155,10 @@ function dvFilter(boxId, storageKey, onChange){
   var sep = document.createElement('span'); sep.className = 'dv-sep'; box.appendChild(sep);
   chip('overdue', 'Nur überfällig', '#e05a5a');
   chip('unassigned', 'Nur ohne Zuständigen', '');
+  if(withLater) chip('later', 'Später fällig', DV_TYPES[3][2]); // Aufgaben mit Termin nach dieser Woche
   return function(t){
     if(state[t.refType] === false) return false;
+    if(withLater && t.later && !state.later) return false;
     if(state.overdue && !dvOverdue(t)) return false;
     if(state.unassigned && !t.unassigned) return false;
     return true;
@@ -161,35 +170,50 @@ function dvFilter(boxId, storageKey, onChange){
 var dvTableMatch = null, dvGanttMatch = null;
 window.pdhDashMount = function(){
   var tb = document.getElementById('dash-table-filter');
-  if(tb && !tb.dataset.ready){ tb.dataset.ready = '1'; dvTableMatch = dvFilter('dash-table-filter', 'pdh_dash_table_filter', function(){ renderDashTable(); }); renderDashTable(); }
+  if(tb && !tb.dataset.ready){ tb.dataset.ready = '1'; dvTableMatch = dvFilter('dash-table-filter', 'pdh_dash_table_filter', function(){ renderDashTable(); }, true); renderDashTable(); }
   var gb = document.getElementById('dash-gantt-filter');
   if(gb && !gb.dataset.ready){ gb.dataset.ready = '1'; dvGanttMatch = dvFilter('dash-gantt-filter', 'pdh_dash_gantt_filter', function(){ renderDashGantt(); }); renderDashGantt(); }
 };
+
+// Aufklappbar wie überall (data-rx): Tabellenzeile, Kachel und Board-Karte verhalten sich gleich
+function dvRowData(el, t){
+  el.setAttribute('data-rx', '');
+  el.dataset.rxTitle = t.name;
+  if(t.url){ el.dataset.rxView = t.url; el.dataset.rxEdit = t.url; }
+  if(t.id && DV_DONE[t.refType]){ el.dataset.rxDone = t.refType + ':' + t.id; el.dataset.rxDoneLabel = DV_DONE[t.refType]; }
+}
 
 function renderDashTable(){
   var body = document.getElementById('dash-table-body');
   if(!body || !dvTableMatch) return;
   // offen = wie „Alle offenen“: ohne Erledigtes und ohne Wartungen vor dem Vorlauf (stehen im Zeitstrahl)
-  var open = dashGanttItems.filter(function(t){ return !t.done && !t.upcoming; });
+  // Erledigte (nicht archivierte, letzte 14 Tage) nur mit dem Schalter „Erledigte“ (je Person gemerkt)
+  var wrap = document.getElementById('dash-open');
+  var open = window.pdhOpenItems ? pdhOpenItems.base(dashGanttItems, !!wrap && wrap.dataset.done === '1') : dashGanttItems.filter(function(t){ return !t.done && !t.upcoming; });
   var items = open.filter(dvTableMatch).sort(function(a, b){
+    if(!!a.done !== !!b.done) return a.done ? 1 : -1;
     if(a.provisional !== b.provisional) return a.provisional ? 1 : -1;
     return a.end < b.end ? -1 : a.end > b.end ? 1 : 0;
   });
   document.getElementById('dash-table-count').textContent = items.length === open.length ? '' : (items.length + ' von ' + open.length);
   document.getElementById('dash-table-empty').style.display = items.length ? 'none' : 'block';
   body.replaceChildren();
+  // Kacheln und Board zeichnen dieselbe gefilterte Liste (pdh-open-items.js)
+  if(window.pdhOpenItems && pdhOpenItems.render(items) !== 'table') return;
   items.forEach(function(t){
     var tr = document.createElement('tr'); tr.className = 'dv-row';
     function td(text, cls){ var c = document.createElement('td'); if(cls) c.className = cls; c.textContent = text; tr.appendChild(c); }
     td(DV_LABEL[t.refType] || t.refType);
     td(t.name);
     td(t.provisional ? '—' : t.end.split('-').reverse().join('.'), dvOverdue(t) ? 'dv-over' : '');
-    td((t.running ? 'In Arbeit' : 'Offen') + (t.unassigned ? ' · ohne Zuständigen' : ''));
+    var stat = document.createElement('td');
+    if(window.pdhOpenItems && pdhOpenItems.isNew(t)){ tr.className += ' is-new'; stat.appendChild(pdhOpenItems.badge()); }
+    stat.appendChild(document.createTextNode((t.done ? (t.stl || 'Erledigt') : (t.running ? 'In Arbeit' : 'Offen')) + (t.unassigned && !t.done ? ' · ohne Zuständigen' : '')));
+    tr.appendChild(stat);
+    if(t.done) tr.className += ' is-done';
     // einheitlich aufklappbar (base.gohtml, data-rx): Ansehen / Bearbeiten / Fertigstellen
     tr.setAttribute('data-rx', '');
-    tr.dataset.rxTitle = t.name;
-    if(t.url){ tr.dataset.rxView = t.url; tr.dataset.rxEdit = t.url; }
-    if(t.id && DV_DONE[t.refType]){ tr.dataset.rxDone = t.refType + ':' + t.id; tr.dataset.rxDoneLabel = DV_DONE[t.refType]; }
+    dvRowData(tr, t);
     body.appendChild(tr);
   });
   if(window.pdhRowsPrepare) window.pdhRowsPrepare(body);

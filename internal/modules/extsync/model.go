@@ -173,6 +173,10 @@ type CommentTable struct {
 	// kennzeichnet (0.82.109, leer = keine). Leer weggelassen, damit gespeicherte
 	// Angaben und Fingerabdruck alter Profile gleich bleiben.
 	ResolvingColumn string `json:",omitempty"`
+	// ReadOnly: gespeichert ohne „Schreiben erlaubt“ – Kommentare werden nur
+	// geholt, nichts geht ins Fremdsystem (auch nicht nach dem Einschalten des
+	// Schreibens, bis der Schritt „Kommentare“ neu gespeichert ist).
+	ReadOnly bool `json:",omitempty"`
 }
 
 // MaxLookups: so viele Nachschlagetabellen darf ein Profil haben (Entwurf 3.1).

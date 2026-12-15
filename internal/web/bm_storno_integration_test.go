@@ -116,3 +116,33 @@ func TestBMCorrectRoute(t *testing.T) {
 		t.Errorf("Auswertung: %+v gesamt %s", d.Report, d.Total)
 	}
 }
+
+// Die jetzige Person bleibt wählbar, auch wenn die Liste voll ist.
+func TestBMCorrectKeepsCurrentPersonBeyondLimit(t *testing.T) {
+	b := newBMEnv(t)
+	e := b.e
+	corr := e.user("bmlim", b.role, false)
+	e.grant(corr, "bm.issue", b.deptA, true)
+	e.grant(corr, "inventory.correct", b.deptA, true)
+	e.warm()
+	if _, er := redirectMsg(t, b.post(b.issuer, "/bm/issue", b.h.BMBookWeb(inventory.BMIssue), b.issueForm(b.pointA, b.partRet, "1"))); er != "" {
+		t.Fatal(er)
+	}
+	var id string
+	e.must(e.pool.QueryRow(e.ctx, `SELECT id::text FROM bm_issues_valid WHERE part_id = $1::uuid`, b.partRet).Scan(&id))
+	e.exec(`INSERT INTO users (username, email, password_hash, first_name, last_name)
+		SELECT 'bmfull' || $1 || g, 'bmfull' || $1 || g || '@x', 'x', 'F', '0000 ' || g FROM generate_series(1, 2000) g`, e.sfx)
+	t.Cleanup(func() { e.exec(`UPDATE users SET active = false WHERE username LIKE 'bmfull' || $1 || '%'`, e.sfx) })
+	req := withUser(httptest.NewRequest(http.MethodGet, "/bm?tab=auswertung&fix="+id, nil), &users.User{ID: corr, Role: users.Role(b.role)})
+	d := &BMData{}
+	b.h.bmReport(httptest.NewRecorder(), req, d, func(what string, err error) { t.Fatal(what, err) })
+	if d.Fix == nil {
+		t.Fatal("kein Formular")
+	}
+	for _, p := range d.Fix.Persons {
+		if p.ID == b.person {
+			return
+		}
+	}
+	t.Errorf("jetzige Person fehlt unter %d Einträgen", len(d.Fix.Persons))
+}

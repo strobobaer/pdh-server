@@ -3,6 +3,9 @@
   'use strict';
   var body = document.body;
   var mode = body.dataset.mode;
+  // Testansicht (Direktlink am eigenen Browser): kein Gerät, also kein Zwischenspeicher, kein Ereignisstrom des
+  // Geräts und kein Sprung zur Startseite des Kartendienstes.
+  var testView = body.dataset.test === '1';
   // Folienschau als Bildschirmschoner (normales Terminal): derselbe Player wie beim globalen Terminal, aber
   // Berührung außerhalb eines Vorgangs und jede Karte wecken das Terminal; kein Zwischenspeicher.
   var saver = mode === 'schoner' && body.dataset.saverSlides === '1' && !!document.getElementById('g-stage');
@@ -237,7 +240,10 @@
   // Vorgang-Ansicht verlassen (Zurück oder Ruhezeit): erst prüfen, ob PDH antwortet; bei Netzfehler zur
   // Startseite des Terminals (dort läuft offline die zwischengespeicherte Folienschau).
   function leaveVorgang() {
-    var go = function (failed) { location.replace(backTarget(failed, CARD_ORIGIN)); };
+    var go = function (failed) {
+      if (testView) { location.replace('/terminal'); return; }
+      location.replace(backTarget(failed, CARD_ORIGIN));
+    };
     try {
       fetch('/terminal/slides.json', { cache: 'no-store', credentials: 'same-origin' })
         .then(function () { go(false); }, function () { go(true); });
@@ -282,6 +288,7 @@
       list.textContent = '';
       items.forEach(function (it) {
         var li = document.createElement('li');
+        if (it.done) li.className = 'is-done';
         var a = document.createElement('span'); a.className = 'ti-title'; a.textContent = it.title;
         var b = document.createElement('span'); b.className = 'ti-st'; b.textContent = it.statusLabel;
         var c = document.createElement('span'); c.className = 'ti-meta';
@@ -298,7 +305,8 @@
         e.textContent = kind === 'faults' ? 'Keine offenen Störungen' : 'Keine offenen Tickets';
         list.parentNode.insertBefore(e, list.nextSibling);
       }
-      var rest = Math.max(0, total - items.length);
+      // gerade Gelöstes steht in der Liste, zählt aber nicht zu „total“
+      var rest = Math.max(0, total - items.filter(function (it) { return !it.done; }).length);
       more.hidden = rest === 0;
       more.textContent = rest ? '… und ' + rest + ' weitere' : '';
     };
@@ -318,6 +326,8 @@
         .catch(function () { /* offline: alter Stand bleibt */ });
     };
     setInterval(refresh, 30000);
+    // sofort, wenn ein Anlagenstillstand beginnt oder endet (pdh-live.js)
+    if (window.pdhLive) window.pdhLive.on(function () { refresh(); });
 
     // Vorgangsleiste: alle 30 s nur die Leiste neu holen (kein Seitenwechsel, Ruhezeit bleibt unberührt); nicht
     // während ein Fenster oder der Abschluss-Assistent offen ist.
@@ -791,7 +801,7 @@
 
   // Zwischenspeicher des lokalen Terminals (Ursprung wie bei /api/card/result). Fehler und 404 (älteres
   // Terminal) bleiben stumm; nach dem ersten Fehlschlag ruht es bis zum Neuladen.
-  var cacheOk = true;
+  var cacheOk = !testView;
   function cacheCall(method, data) {
     if (!cacheOk) return;
     try {
@@ -854,7 +864,7 @@
     // Terminals: sie zeigt offline die zwischengespeicherte Folienschau und kehrt nach PDH zurück, sobald es antwortet.
     var loadFails = 0, streamFails = 0, left = false;
     var leaveOnOutage = function (st) {
-      if (!saver && st.leave && !left) { left = true; location.replace(CARD_ORIGIN + '/start'); }
+      if (!saver && !testView && st.leave && !left) { left = true; location.replace(CARD_ORIGIN + '/start'); }
     };
     // Eingabe: Tippen auf freie Fläche oder Wischen nach links blättert weiter (Player), ein Vorgang öffnet seine Ansicht.
     // Schoner: nur ein Vorgang öffnet seine Ansicht, jede andere Berührung weckt das Terminal.
@@ -879,7 +889,7 @@
     });
 
     // Änderungen: Ereignis „slides“ lädt neu, „settings“ mit global_screen aus macht die Seite zum normalen Terminal.
-    try {
+    if (!testView) try {
       var gev = new EventSource('/terminal/events');
       gev.addEventListener('slides', function () { player.load(true); });
       gev.addEventListener('settings', function (ev) {

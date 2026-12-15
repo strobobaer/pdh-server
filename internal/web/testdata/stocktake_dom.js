@@ -45,6 +45,13 @@ const eq = (what, got, want) => { if (String(got) !== String(want)) fails.push(n
 const has = (what, got, want) => { if (!String(got).includes(want)) fails.push(name + ', ' + what + ': ' + got + ' – ohne: ' + want); };
 
 const cases = {
+  'Werte der ganzen Inventur folgen': async () => {
+    const p = load(fx.pages.zwei);
+    eq('ohne Werte weg', p.$('st-total').hidden, true);
+    p.type('r1', '4'); p.st.save(); await p.last().answer(200, reply('zwei4', { value: 'Wert Ist 12,00 €' }));
+    eq('sichtbar', p.$('st-total').hidden, false); has('Summe', p.$('st-total').textContent, 'Wert Ist 12,00 €');
+    p.st.save(); await p.last().answer(200, reply('zwei4', { value: '' })); eq('wieder weg', p.$('st-total').hidden, true);
+  },
   'negatives Soll': async () => {
     const p = load(fx.pages.negativ);
     eq('Ist 2', p.diff('r1'), '+5 warn');

@@ -61,6 +61,7 @@ func i18nKeys(t *testing.T) map[string][]string {
 	for _, d := range widgetDefs {
 		add(d.Name, "widgetDefs")
 		add(d.Desc, "widgetDefs")
+		add(d.Empty, "widgetDefs")
 	}
 	for _, c := range widgetCategories {
 		add(c, "widgetCategories")
@@ -104,6 +105,18 @@ func i18nKeys(t *testing.T) map[string][]string {
 	for _, c := range append(append([]legalChoice{}, legalMarks...), legalKinds...) { // Rechtsquellen (legal.go)
 		add(c.Label, "legal")
 	}
+	for _, m := range supportMessages { // Support (support.go): Meldungen, Stufen, Dokumente – mit t im Template
+		add(m, "support")
+	}
+	for _, s := range supportTiers {
+		for _, v := range []string{s.Name, s.Users, s.Price, s.Reaction, s.Setup} {
+			add(v, "supportTiers")
+		}
+	}
+	for _, d := range supportDocs {
+		add(d.Title, "supportDocs")
+	}
+	add(supportUnfinished, "support")
 	for _, d := range navDefs {
 		add(d.Label, "navDefs")
 	}

@@ -75,6 +75,7 @@ var navDefs = []navDef{
 	{navItem{"setup", "/setup", "ti-arrows-exchange-2", "Rüstzeiten", "setup", false}, "work", needs(permSetupView, permSetupEdit)},
 	{navItem{"downtime", "/downtime", "ti-player-pause", "Stillstände", "downtime", false}, "work", needs(permDowntimeView, permDowntimeEdit)},
 	{navItem{"time", "/time", "ti-clock", "Zeitbuchungen", "time", false}, "work", always},
+	{navItem{"protocols", "/protocols", "ti-file-certificate", "Protokolle", "protocols", false}, "work", needs("protocols.view")},
 	{navItem{"shifts", "/planner", "ti-calendar-time", "Planer", "planner", false}, "work", func(b *BaseData) bool { return b.CanPlanner }},
 	{navItem{"calendar", "/calendar", "ti-calendar-event", "Kalender", "calendar", false}, "work", needs("calendar.view")},
 
@@ -113,6 +114,7 @@ var navDefs = []navDef{
 	{navItem{"ui-catalog", "/admin/gestaltung", "ti-palette", "Gestaltung", "ui-catalog", false}, "admin", needs(permUIDefaults)},
 	{navItem{"ui-layout", "/admin/gestaltung/seitenaufbau", "ti-layout", "Seitenaufbau", "ui-layout", false}, "admin", needs(permUIDefaults)},
 	{navItem{"direktlinks", "/admin/direktlinks", "ti-link", "Direktlinks", "direktlinks", false}, "admin", needs(permUIDefaults)},
+	{navItem{"support", "/admin/support", "ti-lifebuoy", "Support", "support", false}, "admin", needs(permSupport)},
 	{navItem{"saver-device","/schoner/geraet", "ti-device-desktop", "Bildschirmschoner dieses Geräts", "saver-device", false}, "admin", needs(permSaverAssign)},
 	{navItem{"categories", "/categories", "ti-hash", "Kategorien", "categories", false}, "admin", always},
 	{navItem{"serverconfig", "/admin/server-config", "ti-adjustments-cog", "Server-Einstellungen", "server-config", false}, "admin", func(b *BaseData) bool { return b.CanServerConfig }},
@@ -122,6 +124,7 @@ var navDefs = []navDef{
 	{navItem{"backup", "/admin/backup", "ti-database-export", "Datensicherung", "backup", false}, "admin", func(b *BaseData) bool { return b.CanBackup }},
 	{navItem{"cleanup", "/admin/cleanup", "ti-trash-x", "Bereinigung", "cleanup", false}, "admin", func(b *BaseData) bool { return b.CanCleanup }},
 	{navItem{"printers", "/admin/printers", "ti-printer", "Drucker", "printers", false}, "admin", func(b *BaseData) bool { return b.CanPrinters }},
+	{navItem{"labeldesign", "/labels/designer", "ti-layout-board-split", "Etiketten-Designer", "labels-designer", false}, "admin", func(b *BaseData) bool { return b.navCan == nil || b.labelDesign }},
 	{navItem{"appdevices", "/app/devices", "ti-device-mobile", "App-Geräte", "app_devices", false}, "admin", needs(permAppAdmin)},
 	{navItem{"kiosk", "/core/settings/kiosk-terminals", "ti-device-desktop-share", "Kiosk-Terminals", "kiosk-terminals", false}, "admin", func(b *BaseData) bool { return b.CanKioskTerminals }},
 
@@ -310,7 +313,7 @@ func buildNav(b *BaseData, layout []navLayoutGroup) []navGroup {
 		ng := navGroup{Key: g.Key, Label: label}
 		for _, key := range g.Items {
 			d, ok := navDefByKey(key)
-			if !ok || !d.show(b) {
+			if !ok || !b.navShown(d) {
 				continue
 			}
 			ng.Items = append(ng.Items, navItemFor(b, d))

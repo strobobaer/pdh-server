@@ -60,7 +60,7 @@ func (t ribbonTab) Panel() bool { return !t.Band || t.Page }
 var ribbonActions = []string{"create", "toggle-right", "toggle-narrow", "fullscreen", "fav", "areas-order",
 	"dashboard-edit", "areas-firm", "tree-edit", "style", "mode", "palette", "density", "search", "share-chat", "override-login",
 	"undo", "rec-reopen", "rec-open-again", "save-edit", "cancel-edit", "time-start", "time-stop", "time-manual", "dash-standard", "leit-standard", "addw", "dash-reset", "noop", "service-reload", "service-open",
-	"list-cols", "list-print", "book-submit", "book-cancel", "book-add", "book-scan", "book-remove",
+	"person-save", "list-cols", "list-print", "book-submit", "book-cancel", "book-add", "book-scan", "book-remove",
 	// Inventur (stock_stocktake.go, pdh-stocktake.js)
 	"st-save", "st-book", "st-cancel", "st-scan",
 	// Vorgangsseiten mit Baum (0.82.98, work_ribbon.go): Reiter, Feld, Bearbeiten, Assistent,
@@ -73,7 +73,11 @@ var ribbonActions = []string{"create", "toggle-right", "toggle-narrow", "fullscr
 	// Cockpit der Core-Einstellungen (cockpit.go): Raster bearbeiten, Firmenvorgabe
 	"grid-edit", "cockpit-standard",
 	// Standardtasten (ribbon_std.go, pdh-std.js)
-	"std-new", "std-save", "std-copy", "std-paste", "std-bulk", "std-cancel", "std-cut", "std-mark"}
+	"std-new", "std-save", "std-copy", "std-paste", "std-bulk", "std-cancel", "std-cut", "std-mark",
+	// Messstellen (plant_tree.go): Knopf der ausgewählten Zeile drücken
+	"meter-row",
+	// Protokolle (protocol_pages.go, pdh-protocol.js): Aktion auf die Auswahl der Liste
+	"proto-bulk"}
 
 // navKeyForPage: Menüeintrag der Seite (für „Als Favorit anheften“).
 func navKeyForPage(page string) string {
@@ -182,7 +186,7 @@ func ribbonFor(b *BaseData) []ribbonTab {
 			tabs = append(tabs, t)
 		}
 	}
-	if b.Rail.Current == "dienste" || b.Page == "service" { // je Dienst ein Band (Verweis), dazu die Update-Seiten
+	if b.Rail.Current == "dienste" || (b.Page == "service" && !b.navOff["services"]) { // je Dienst ein Band (Verweis), dazu die Update-Seiten
 		for _, s := range b.ServiceList {
 			t := ribbonTab{Key: "svc-" + s.ID, Label: s.Name, Band: true, Href: "/dienste/" + s.ID}
 			if !s.Embed {
@@ -195,7 +199,7 @@ func ribbonFor(b *BaseData) []ribbonTab {
 		}
 		var upd []ribbonItem
 		for _, k := range []string{"core", "serverconfig", "backup"} {
-			if d, ok := navDefByKey(k); ok && d.show(b) {
+			if d, ok := navDefByKey(k); ok && b.navShown(d) {
 				it := navItemFor(b, d)
 				upd = append(upd, ribbonItem{Key: "upd-" + k, Label: it.Label, Icon: it.Icon, Href: it.Href})
 			}
@@ -219,7 +223,7 @@ func ribbonFor(b *BaseData) []ribbonTab {
 		tabs = append(tabs, ribbonTab{Key: "seite", Label: tr(b.Lang, label), Band: true, Page: true, Selected: true, Groups: pageBand})
 	} else if !pageTab && b.Settings != nil && len(pageBand) > 0 { // Einstellseite ohne Bereichsreiter (settings_frame.go)
 		tabs = append(tabs, ribbonTab{Key: "seite", Label: tr(b.Lang, "Einstellungen"), Band: true, Page: true, Selected: true, Groups: pageBand})
-	} else if !pageTab && pa.Std != nil && len(pageBand) > 0 { // umgestellte Seite ohne Bereichsreiter: die Standardgruppe darf nie fehlen
+	} else if !pageTab && (pa.Std != nil || b.Rail.HiddenPage) && len(pageBand) > 0 { // umgestellte Seite ohne Bereichsreiter (auch: Bereich ausgeblendet): das Band darf nie fehlen
 		label := b.Title
 		if label == "" {
 			label = tr(b.Lang, "Diese Seite")
@@ -255,7 +259,7 @@ func ribbonFor(b *BaseData) []ribbonTab {
 	viewItems := []ribbonItem{look}
 	if !b.IsSystemUser { // Terminal: Bereiche gelten für alle, dort nicht anpassbar
 		adjust := act("m-adjust", "Anpassen", "ti-adjustments", "", "")
-		if k := navKeyForPage(b.Page); k != "" {
+		if k := navKeyForPage(b.Page); k != "" && !b.navOff[k] {
 			adjust.Menu = append(adjust.Menu, act("fav", "Als Favorit", "ti-star", "fav", k))
 		}
 		adjust.Menu = append(adjust.Menu, act("areas-order", "Bereiche ordnen", "ti-arrows-sort", "areas-order", ""),
@@ -269,6 +273,10 @@ func ribbonFor(b *BaseData) []ribbonTab {
 	// Gestaltung und Seitenaufbau stehen seit 0.82.126 im Einstellbaum (Verwaltung › Systemeinstellungen),
 	// nicht mehr als Gruppe „Oberfläche“ unter Ansicht.
 	viewItems = append(viewItems, pa.View...) // Ansichten der Seite (z. B. „Baum“ auf den Vorgangsseiten)
+	// „Protokollierung“ steht in jedem Bereich rechts neben dessen Bändern (protocol_pages.go)
+	if can("protocols.view") {
+		tabs = append(tabs, protocolTab(b))
+	}
 	tabs = append(tabs, ribbonTab{Key: "ansicht", Label: l("Ansicht"), Groups: []ribbonGroup{
 		{Label: l("Ansicht"), Items: viewItems},
 		{Label: l("Leisten"), Items: []ribbonItem{
@@ -309,12 +317,14 @@ func ribbonFor(b *BaseData) []ribbonTab {
 func areaSettings(b *BaseData, area string) []ribbonItem {
 	var out []ribbonItem
 	navLink := func(navKey, icon string) {
-		if d, ok := navDefByKey(navKey); ok && d.show(b) {
+		if d, ok := navDefByKey(navKey); ok && b.navShown(d) {
 			it := navItemFor(b, d)
 			out = append(out, ribbonItem{Key: "set-" + navKey, Label: it.Label, Icon: icon, Href: it.Href})
 		}
 	}
 	switch area {
+	case "material", "anlagen":
+		navLink("labeldesign", "ti-layout-board-split")
 	case "start":
 		if b.CoreSection("vorgaben") { // wie die Seite: Recht überall, kein Systembenutzer, keine Kurzsitzung
 			out = append(out, ribbonItem{Key: "set-defaults", Label: tr(b.Lang, "Startseite-Vorgaben"), Icon: "ti-layout-dashboard", Href: "/core/settings?abschnitt=vorgaben"})
@@ -323,6 +333,7 @@ func areaSettings(b *BaseData, area string) []ribbonItem {
 	case "verwaltung":
 		navLink("core", "ti-settings")
 		navLink("serverconfig", "ti-adjustments-cog")
+		navLink("labeldesign", "ti-layout-board-split")
 	}
 	return out
 }

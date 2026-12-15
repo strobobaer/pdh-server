@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -261,9 +262,17 @@ func (f *fbOut) comments(nr int) []string {
 	return out
 }
 
+// entryTime ist der Zeitpunkt im Kopf eines Eintrags der Lösung; die Erwartungen schreiben
+// dafür „{Zeit}“.
+var entryTime = regexp.MustCompile(`\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}`)
+
 func (f *fbOut) wantComments(nr int, what string, want ...string) {
 	f.t.Helper()
-	if got := f.comments(nr); !reflect.DeepEqual(got, append([]string{}, want...)) {
+	got := f.comments(nr)
+	for i := range got {
+		got[i] = entryTime.ReplaceAllString(got[i], "{Zeit}")
+	}
+	if !reflect.DeepEqual(got, append([]string{}, want...)) {
 		f.t.Errorf("%s: Kommentare der Meldung %d = %q, erwartet %q", what, nr, got, want)
 	}
 }
@@ -760,9 +769,16 @@ func (rejectForeign) Exec(context.Context, Stmt) (int64, error) {
 
 // ── Wiederöffnen ─────────────────────────────────────────────────────────
 
+// Beenden, wieder öffnen, erneut beenden: Der Lösungskommentar trägt den ganzen
+// Lösungsverlauf des Vorgangs (Ticket und Störung); Rüstzeit und Ordnung & Sauberkeit haben
+// nur den Vermerk, den das erneute Beenden ersetzt.
 func TestFeedbackCloseReopenClose(t *testing.T) {
 	f := newFbOut(t)
 	for i, k := range []fbKind{fbKinds[0], fbKinds[3]} {
+		last := "true|Erika Muster|Motor getauscht"
+		if k.actionTable != "" {
+			last = "true|Erika Muster|Erster Anlauf\n\n{Zeit} Erika Muster: Motor getauscht"
+		}
 		// Alle drei Übergänge vor dem ersten Versuch.
 		nr := 1 + i
 		id := f.linked(k, nr)
@@ -772,7 +788,7 @@ func TestFeedbackCloseReopenClose(t *testing.T) {
 		f.want(id, "drei Übergänge", KindClose, KindReopen, KindClose)
 		f.sent(true)
 		f.wantRow(nr, "ohne Versand dazwischen", [3]string{"1", "Erika Muster", f.endOf(k, id)})
-		f.wantComments(nr, "ohne Versand dazwischen", "true|Erika Muster|Motor getauscht")
+		f.wantComments(nr, "ohne Versand dazwischen", last)
 		if p := f.phase(id); p != "written" {
 			t.Errorf("%s: Stand %q", k.ref, p)
 		}
@@ -791,7 +807,7 @@ func TestFeedbackCloseReopenClose(t *testing.T) {
 		f.finish(k, id, "Motor getauscht")
 		f.sent(true)
 		f.wantRow(nr, "mit Versand dazwischen", [3]string{"1", "Erika Muster", f.endOf(k, id)})
-		f.wantComments(nr, "mit Versand dazwischen", "true|Erika Muster|Erster Anlauf", "true|Erika Muster|Motor getauscht")
+		f.wantComments(nr, "mit Versand dazwischen", "true|Erika Muster|Erster Anlauf", last)
 	}
 }
 
@@ -971,11 +987,13 @@ func TestFeedbackActions(t *testing.T) {
 }
 
 // Die Lösung ändert sich, nachdem eine Maßnahme zurückgehalten wurde: Jede Maßnahme kommt
-// genau einmal an – im Lösungskommentar oder als gewöhnlicher Kommentar.
+// genau einmal an – im Lösungskommentar (er trägt den ganzen Lösungsverlauf) oder als
+// gewöhnlicher Kommentar.
 func TestFeedbackFoldedThenChanged(t *testing.T) {
 	f := newFbOut(t)
 	k := fbKinds[1]
 	const motor, lager = "Motor getauscht", "Lager getauscht"
+	const both = "true|Erika Muster|" + motor + "\n\n{Zeit} Erika Muster: " + lager
 	again := func(id, action, resolution string) {
 		t.Helper()
 		f.set(k, id, k.reopenSet)
@@ -997,13 +1015,13 @@ func TestFeedbackFoldedThenChanged(t *testing.T) {
 	again(id, lager, lager)
 	f.sent(true)
 	f.wantRow(1, "andere Lösung", [3]string{"1", "Erika Muster", f.endOf(k, id)})
-	f.wantComments(1, "andere Lösung", "false|Erika Muster|"+motor, "true|Erika Muster|"+lager)
+	f.wantComments(1, "andere Lösung", both)
 
 	// Die Maßnahme passt weiter: ein Kommentar.
 	id = start(2)
 	again(id, "", motor+", Probelauf ok")
 	f.sent(true)
-	f.wantComments(2, "Lösung ergänzt", "true|Erika Muster|"+motor+", Probelauf ok")
+	f.wantComments(2, "Lösung ergänzt", "true|Erika Muster|"+motor+"\n\n{Zeit} Erika Muster: "+motor+", Probelauf ok")
 
 	// Abbruch nach dem Schreiben, dann noch einmal vor dem Erledigen: nichts doppelt.
 	id = start(3)
@@ -1018,7 +1036,7 @@ func TestFeedbackFoldedThenChanged(t *testing.T) {
 	_, err := f.pool.Exec(context.Background(), `UPDATE sync_outbox SET done_at = NULL WHERE kind = 'close' AND link_id = $1::uuid`, f.linkOf(id).ID)
 	must(t, err)
 	f.sent(true)
-	f.wantComments(3, "weitere Versuche", "false|Erika Muster|"+motor, "true|Erika Muster|"+lager)
+	f.wantComments(3, "weitere Versuche", both)
 
 	// Schon beendet, zuletzt wieder mit der ersten Lösung: Die Maßnahme dazwischen geht hinaus.
 	id = f.linked(k, 4)
@@ -1043,6 +1061,18 @@ func TestFeedbackFoldedThenChanged(t *testing.T) {
 		t.Error("Meldung 5 ist nicht wieder offen")
 	}
 	f.wantComments(5, "genau einmal", "false|Erika Muster|"+lager)
+
+	// Eine neue Maßnahme mit dem Text eines schon gemeldeten Abschlusses, dazu eine andere
+	// Lösung: Sie ist neue Arbeit und geht als eigener Kommentar hinaus.
+	id = f.linked(k, 10)
+	f.finish(k, id, motor)
+	f.sent(true)
+	f.set(k, id, k.reopenSet)
+	f.sent(true)
+	f.act(k, id, motor)
+	f.finish(k, id, lager)
+	f.sent(true)
+	f.wantComments(10, "gleiche Maßnahme wie früher", "true|Erika Muster|"+motor, "false|Erika Muster|"+motor, both)
 }
 
 // until bearbeitet Eintrag für Eintrag, bis die Verknüpfung einen mit cond hat.

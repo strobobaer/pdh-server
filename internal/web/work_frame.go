@@ -166,6 +166,9 @@ func (h *Handler) workTreeFor(r *http.Request, b *BaseData, k workKind, sel, ope
 		cards = workTreeCards(a, closedCards, "open") // Suche, Priorität, Projekt wie die Liste
 	} else {
 		cards = workTreeCards(a, openCards, treeChip)
+		if showsSolved(treeChip) && h.db != nil {
+			cards = append(cards, workTreeCards(a, h.workSolved(r, a), treeChip)...)
+		}
 	}
 	leafURL := workLeafURL(*a, treeChip, cards)
 	if closed {

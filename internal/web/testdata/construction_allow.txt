@@ -47,6 +47,7 @@ sync_ops.go	kein Vorgang	Abgleich-Protokoll: Verweis auf die Anlage eines Stills
 perm_gate.go	kein Vorgang	Quelle der Sperre für einzelne Datensätze: recordDeptQuery/recordScopeErr liefern Abteilungen und Anlage für recordPermFor, recordLocked und die Middleware
 view_rights.go	kein Vorgang	allRecordDepartments/viewDepartments (Zeile 174) liefern nur Kennung und Abteilung für Projekte und IT-Geräte (constructionExempt) und KVP (nicht unter den gesperrten Vorgängen, Entwurf 4.3); canViewRec prüft recordLocked
 handler.go	kein Vorgang	unassignedRecords liefert nur Kennungen; timeEntryDepts/deleteTimeEntry laufen erst nach timeEntryLocked (fremde Buchung an einer Anlage im Bau wie unbekannt)
+completion_obligation.go	kein Vorgang	Pflicht zum Auftrag nach Kennung: nur aus completion.go hinter der Pfad-Sperre /complete/ und recordPermFor bzw. completionInvolved
 completion.go	kein Vorgang	Fertigstellen-Assistent liest einen Vorgang nach Kennung nur hinter der Pfad-Sperre /complete/ und recordPermFor bzw. completionInvolved (mit recordLocked); der Leitstand-Weg (boardCompleteFrom) kommt mit B2
 esppdh_flash.go	kein Vorgang	Firmware eines Geräts nach Kennung hinter esppdhRecordAction (hasPermRec → recordPermFor) und der Pfad-Sperre /import/esppdh/
 infra_web.go	kein Vorgang	Abteilung der Anlage im Bearbeiten-Formular der Detailseite – die liegt hinter ConstructionInfraMiddleware (gesperrt: Hinweisseite); der Baum der Seite und ParentExclude kommen aus infraTreeFor
@@ -59,3 +60,5 @@ lab_protocol.go	kein Vorgang	Labor: Protokoll eines einzelnen Prüfauftrags, nur
 lab_values.go	kein Vorgang	Labor: Werte eines einzelnen Prüfauftrags, nur nach labCan (hasPermRec mit Bau-Sperre)
 gauges.go	kein Vorgang	liest nur die Abteilungskennungen der Anlage, um beim festen Einsatzort den Namen fremder Anlagen auszublenden
 gauges_tree.go	kein Vorgang	liest nur die Abteilungskennungen der Anlagen, um fremde aus Baum und Pfaden auszublenden; die Bau-Sperre kommt aus infraTreeFor (Locked)
+live_stamp.go	kein Vorgang	Merkmal für die Selbstauffrischung: nur eine Prüfsumme über Anzahl und jüngste Zeiten aller Stillstände (ob sich etwas geändert hat) – keine Kennung, kein Titel, kein Anlagenname
+protocol_build.go	kein Vorgang	Protokollierung: Daten eines einzelnen Wartungsauftrags – von Hand erst nach canViewRec und recordInScope (Bau-Sperre), selbsttätig ohne Person; Anzeige nur über protoSight

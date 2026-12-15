@@ -61,10 +61,11 @@
 {{if not .Guest}}
 {{/* Geplanten Wartungstermin besetzen (maintenance_visits.go) – Felder füllt pdhCalInit */}}
 <dialog id="cal-visit-dlg" class="cal-visit-dlg" aria-labelledby="cal-visit-title" data-base="/maintenance/visits/">
-  <form method="dialog" class="cal-visit-form">
+  <form data-team-scope method="dialog" class="cal-visit-form">
     <h3 id="cal-visit-title"><i class="ti ti-calendar-repeat"></i> <span data-f="title">Wartungstermin</span></h3>
     <label class="form-label" for="cal-visit-user">Person</label>
-    <select id="cal-visit-user" class="form-input"><option value="">– niemand –</option>{{range .Users}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select>
+    <select data-team-select id="cal-visit-user" class="form-input"><option value="">– niemand –</option>{{range .Users}}<option value="{{.ID}}"{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}</select>
+    {{template "team-all"}}
     <label class="form-label" for="cal-visit-group">Gruppe</label>
     <select id="cal-visit-group" class="form-input"><option value="">– keine –</option>{{range .Groups}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select>
     <p class="rec-sub" data-f="msg"></p>
@@ -187,7 +188,8 @@ window.pdhCalInit = function(box){
     dlg.dataset.id = ch.dataset.id;
     // data-tip: der Tooltip trägt zusätzlich den Zieh-Hinweis (grid_drag)
     dlg.querySelector('[data-f="title"]').textContent = ch.dataset.tip || 'Wartungstermin';
-    dlg.querySelector('#cal-visit-user').value = ch.dataset.assignee || '';
+    const person = dlg.querySelector('#cal-visit-user'), assignee = ch.dataset.assignee || '';
+    if(window.pdhTeam) window.pdhTeam.set(person, assignee); else person.value = assignee;
     dlg.querySelector('#cal-visit-group').value = ch.dataset.group || '';
     dlg.querySelector('[data-f="plan"]').setAttribute('href', ch.dataset.plan || '/maintenance');
     dlg.querySelector('[data-f="msg"]').textContent = '';

@@ -87,9 +87,15 @@ func (h *Handler) cardTerminalLocked(w http.ResponseWriter, r *http.Request) (st
 	return uid, true
 }
 
-// globalTerminal: Gerätesitzung eines globalen Terminals (oder mit Folienschau als Schoner); sonst 403 (schon geschrieben).
+// globalTerminal: Bildschirm (Gerätesitzung oder Testansicht) eines globalen Terminals (oder mit Folienschau als
+// Schoner); sonst 403 (schon geschrieben).
 func (h *Handler) globalTerminal(w http.ResponseWriter, r *http.Request) (string, bool) {
-	uid, ok := h.cardTerminal(w, r)
+	uid, ok := "", false
+	if v := h.testView(r); v != nil {
+		uid, ok = v.TermID, true
+	} else {
+		uid, ok = h.cardTerminal(w, r)
+	}
 	if !ok {
 		return "", false
 	}
@@ -276,7 +282,8 @@ type terminalSlidesDoc struct {
 	Slides   []terminalSlideJSON `json:"slides"`
 }
 
-// slideItems: offene Vorgänge einer Tabelle in den erlaubten Anlagen (höchstens terminalSlideItems, neueste zuerst).
+// slideItems: offene Vorgänge einer Tabelle in den erlaubten Anlagen (höchstens terminalSlideItems, neueste zuerst)
+// und ihre Anzahl. Bleibt auf der Folie Platz, folgen die gerade gelösten.
 func (h *Handler) slideItems(ctx context.Context, gi *globalInfra, table, cond string, ids []string) ([]terminalItem, int, error) {
 	items := []terminalItem{}
 	if len(ids) == 0 {
@@ -286,27 +293,38 @@ func (h *Handler) slideItems(ctx context.Context, gi *globalInfra, table, cond s
 	if err := h.db.QueryRow(ctx, `SELECT COUNT(*) FROM `+table+` WHERE infrastructure_id = ANY($1::uuid[]) AND archived_at IS NULL AND `+cond, ids).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rs, err := h.db.Query(ctx, `SELECT id::text, title, status::text, infrastructure_id::text, created_at
-		FROM `+table+` WHERE infrastructure_id = ANY($1::uuid[]) AND archived_at IS NULL AND `+cond+`
-		ORDER BY created_at DESC, id DESC LIMIT $2`, ids, terminalSlideItems)
-	if err != nil {
+	now := time.Now()
+	add := func(cond, order string, done bool) error {
+		rs, err := h.db.Query(ctx, `SELECT id::text, title, status::text, infrastructure_id::text, created_at
+			FROM `+table+` WHERE infrastructure_id = ANY($1::uuid[]) AND archived_at IS NULL AND `+cond+`
+			ORDER BY `+order+` LIMIT $2`, ids, terminalSlideItems-len(items))
+		if err != nil {
+			return err
+		}
+		defer rs.Close()
+		for rs.Next() {
+			var it terminalItem
+			var infra string
+			var at time.Time
+			if err := rs.Scan(&it.ID, &it.Title, &it.Status, &infra, &at); err != nil {
+				return err
+			}
+			it.StatusLabel, it.Done = statusLabel(it.Status), done
+			it.Path = gi.path(infra)
+			it.Age = terminalAge(now, at)
+			items = append(items, it)
+		}
+		return rs.Err()
+	}
+	if err := add(cond, "created_at DESC, id DESC", false); err != nil {
 		return nil, 0, err
 	}
-	defer rs.Close()
-	now := time.Now()
-	for rs.Next() {
-		var it terminalItem
-		var infra string
-		var at time.Time
-		if err := rs.Scan(&it.ID, &it.Title, &it.Status, &infra, &at); err != nil {
+	if len(items) < terminalSlideItems {
+		if err := add(solvedRecentCond(""), "resolved_at DESC, id DESC", true); err != nil {
 			return nil, 0, err
 		}
-		it.StatusLabel = statusLabel(it.Status)
-		it.Path = gi.path(infra)
-		it.Age = terminalAge(now, at)
-		items = append(items, it)
 	}
-	return items, total, rs.Err()
+	return items, total, nil
 }
 
 // buildSlidesDoc stellt slides.json zusammen. Die Version ist ein Hash über Folien (Änderungszeit,
@@ -513,6 +531,8 @@ type terminalVorgang struct {
 	Created     string
 	Updated     string
 	History     []terminalVorgangHist
+	Test        string // Testansicht: Name des Terminals (Hinweisleiste)
+	Done        bool   // gerade gelöst
 }
 
 // LocalPortAttr: siehe terminalPage.LocalPortAttr.
@@ -571,7 +591,8 @@ func (h *Handler) renderTerminalVorgang(w http.ResponseWriter, status int, d ter
 }
 
 // TerminalVorgang: GET /terminal/vorgang/{fault|ticket}/{id} – nur lesen. Alles, was nicht gezeigt
-// werden darf (unbekannt, fremde Anlage, fehlendes Recht, nicht mehr offen), antwortet gleich mit 404.
+// werden darf (unbekannt, fremde Anlage, fehlendes Recht, nicht mehr offen und nicht gerade gelöst),
+// antwortet gleich mit 404.
 func (h *Handler) TerminalVorgang(w http.ResponseWriter, r *http.Request) {
 	uid, ok := h.globalTerminal(w, r)
 	if !ok {
@@ -580,8 +601,9 @@ func (h *Handler) TerminalVorgang(w http.ResponseWriter, r *http.Request) {
 	idle := h.terminalIdleSeconds(r.Context(), uid)
 	_, scheme := h.terminalFnFlagsFor(r.Context(), uid)
 	lport := h.terminalDeviceLocalPort(r)
+	test := h.testViewName(r)
 	missing := func() {
-		h.renderTerminalVorgang(w, http.StatusNotFound, terminalVorgang{NotFound: true, Idle: idle, Scheme: scheme, LocalPort: lport})
+		h.renderTerminalVorgang(w, http.StatusNotFound, terminalVorgang{NotFound: true, Idle: idle, Scheme: scheme, LocalPort: lport, Test: test})
 	}
 	kind, id := chi.URLParam(r, "kind"), chi.URLParam(r, "id")
 	table, cond, label := "faults", terminalFaultOpenCond, "Störung"
@@ -601,7 +623,7 @@ func (h *Handler) TerminalVorgang(w http.ResponseWriter, r *http.Request) {
 	var status, infra string
 	var created, updated time.Time
 	err := h.db.QueryRow(r.Context(), `SELECT title, COALESCE(description, ''), status::text, COALESCE(infrastructure_id::text, ''), created_at, updated_at
-		FROM `+table+` WHERE id = $1::uuid AND archived_at IS NULL AND `+cond, id).Scan(&d.Title, &d.Description, &status, &infra, &created, &updated)
+		FROM `+table+` WHERE id = $1::uuid AND archived_at IS NULL AND (`+cond+` OR `+solvedRecentCond("")+`)`, id).Scan(&d.Title, &d.Description, &status, &infra, &created, &updated)
 	if errors.Is(err, pgx.ErrNoRows) {
 		missing()
 		return
@@ -623,6 +645,7 @@ func (h *Handler) TerminalVorgang(w http.ResponseWriter, r *http.Request) {
 	}
 	d.Idle, d.Scheme, d.KindLabel, d.StatusLabel = idle, scheme, label, statusLabel(status)
 	d.LocalPort = lport
+	d.Done = status == "resolved" || status == "closed"
 	d.Infra = h.infraPath(r.Context(), infra)
 	if utf8.RuneCountInString(d.Description) > terminalVorgangDescMax {
 		d.Description = string([]rune(d.Description)[:terminalVorgangDescMax]) + "…"

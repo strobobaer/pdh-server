@@ -117,7 +117,7 @@
       <div class="form-group"><label class="form-label">Vorname *</label><input name="first_name" class="form-input" value="Eva" required maxlength="100"></div>
       <div class="form-group"><label class="form-label">Nachname *</label><input name="last_name" class="form-input" value="Muster" required maxlength="100"></div>
       <div class="form-group"><label class="form-label">Benutzername</label><input class="form-input" value="eva" disabled title="nicht änderbar"></div>
-      <div class="form-group"><label class="form-label">E-Mail *</label><input type="email" name="email" class="form-input" value="eva@example.org" required maxlength="255"></div>
+      <div class="form-group"><label class="form-label">E-Mail</label><input type="email" name="email" class="form-input" value="eva@example.org" maxlength="255"></div>
       
     </div>
 
