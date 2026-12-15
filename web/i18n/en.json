@@ -4101,5 +4101,6 @@
  "Ob die Mail verschickt wurde, ist nicht bekannt. Vor einem erneuten Schreiben beim Anbieter nachfragen:": "It is not known whether the e-mail was sent. Ask the provider before writing again:",
  "Änderungen im offenen Reiter speichern": "Save the changes in the open tab",
  "Zum Speichern erst die Person öffnen.": "Open the person first to save.",
- "Neue Person anlegen, mit Rolle, Abteilung und Vorgesetztem dieser Person vorbelegt": "Create a new person, prefilled with this person's role, department and manager"
+ "Neue Person anlegen, mit Rolle, Abteilung und Vorgesetztem dieser Person vorbelegt": "Create a new person, prefilled with this person's role, department and manager",
+ "%d später": "%d later"
 }
