@@ -2,7 +2,7 @@
 {{define "content"}}
 {{/* Gesamtinventur (stocktake_campaign.go): Übersicht, Seite mit den Teilen, Stichprobe prüfen */}}
 <div class="lb-page st-list-page">
-  {{if not .NewFrame}}<h1 class="st-title"><i class="ti ti-list-check" aria-hidden="true"></i> {{if eq .Mode "list"}}{{t "Gesamtinventur"}}{{else if eq .Mode "review"}}{{t "Stichprobe prüfen"}}{{else}}{{t "Gesamtinventur"}} {{.Campaign.Number}}{{end}}</h1>{{end}}
+  {{if not .NewFrame}}<h1 class="st-title"><i class="ti ti-clipboard-list" aria-hidden="true"></i> {{if eq .Mode "list"}}{{t "Gesamtinventur"}}{{else if eq .Mode "review"}}{{t "Stichprobe prüfen"}}{{else}}{{t "Gesamtinventur"}} {{.Campaign.Number}}{{end}}</h1>{{end}}
   {{with .Message}}<div class="rec-msg ok" role="status"><i class="ti ti-circle-check" aria-hidden="true"></i> {{.}}</div>{{end}}
   {{with .Error}}<div class="rec-msg err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}
 

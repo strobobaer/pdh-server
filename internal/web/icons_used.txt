@@ -490,3 +490,5 @@ ti-world-download
 ti-world-search
 ti-world-www
 ti-x
+ti-microphone
+ti-player-skip-forward
