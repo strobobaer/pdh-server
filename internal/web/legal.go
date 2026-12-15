@@ -7,6 +7,8 @@ package web
 //	POST /rechtsquellen[/{id}]         anlegen bzw. ändern (legal.edit)
 //	POST /rechtsquellen/{id}/delete    endgültig löschen (legal.admin)
 //
+// Stand prüfen, Vorschläge und Erinnerungen: legal_updates.go.
+//
 // Die Liste gilt für das ganze Unternehmen: Ändern und Löschen verlangen das Recht überall
 // (gateRules mit gateEverywhere und hier noch einmal).
 
@@ -15,10 +17,13 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 )
 
 const (
@@ -54,6 +59,17 @@ type legalSource struct {
 	ID, Key, Title, Citation, URL string
 	Retrieved, RetrievedText      string // JJJJ-MM-TT und TT.MM.JJJJ
 	Mark, Kind, KindLabel         string
+
+	// Prüfung des Stands (legal_updates.go)
+	Edition, CheckURL, CheckMode string
+	Months                       int
+	ResponsibleID, Responsible   string
+	CheckedAt, FailedSince       *time.Time
+	CreatedAt                    time.Time
+	CheckedText, ReplacedBy      string
+	OpenProposal                 bool
+	Seen                         string // Stand laut Quelle, solange „Ausgabe / Stand“ leer ist
+	Status, StatusText           string
 }
 
 // LegalData: Seite „Rechtsquellen“.
@@ -65,6 +81,10 @@ type LegalData struct {
 	ShowForm           bool
 	Form               legalSource
 	Message, Error     string
+	AutoOn             bool
+	Proposals          []legalProposal
+	History            []legalHistoryRow
+	People             []UserOption
 }
 
 func (h *Handler) canLegalView(r *http.Request) bool {
@@ -87,11 +107,41 @@ func parseLegalForm(v url.Values, today string) (legalSource, error) {
 	case legalLabel(legalKinds, s.Kind) == "":
 		return s, uiError("Bitte eine Art wählen.")
 	}
-	if s.URL != "" {
-		u, err := url.Parse(s.URL)
-		if err != nil || len(s.URL) > 2000 || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" || u.User != nil {
-			return s, uiError("Der Link muss mit https:// oder http:// beginnen.")
+	if s.URL != "" && !legalLink(s.URL, "http", "https") {
+		return s, uiError("Der Link muss mit https:// oder http:// beginnen.")
+	}
+	s.Edition, s.CheckURL, s.CheckMode, s.ResponsibleID = get("edition"), get("check_url"), get("check_mode"), get("responsible_id")
+	if s.CheckMode == "" {
+		s.CheckMode = "manual"
+	}
+	if len([]rune(s.Edition)) > legalMaxState {
+		return s, uiError("Die Angabe zu Ausgabe/Stand ist zu lang (höchstens 1000 Zeichen).")
+	}
+	if s.CheckMode != "manual" && s.CheckMode != "auto" {
+		return s, uiError("Bitte eine Prüfart wählen.")
+	}
+	if s.ResponsibleID != "" && !uuidInPathRe.MatchString(s.ResponsibleID) {
+		return s, uiError("Bitte eine Person aus der Liste wählen.")
+	}
+	if s.CheckURL != "" && !legalLink(s.CheckURL, "https") {
+		return s, uiError("Die Prüfadresse muss mit https:// beginnen.")
+	}
+	s.Months = 12
+	if s.CheckMode == "auto" {
+		s.Months = 1
+		if s.CheckURL == "" {
+			s.CheckURL = s.URL
 		}
+		if _, ok := legalGIISlug(s.CheckURL); !ok {
+			return s, uiError("Automatisch prüft das PDH nur Gesetze und Verordnungen bei www.gesetze-im-internet.de. Bitte „von Hand“ wählen.")
+		}
+	}
+	if raw := get("interval_months"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 || n > 120 {
+			return s, uiError("Der Abstand der Prüfung ist eine Zahl von 1 bis 120 Monaten.")
+		}
+		s.Months = n
 	}
 	if s.Retrieved != "" {
 		d, err := time.Parse("2006-01-02", s.Retrieved)
@@ -102,21 +152,43 @@ func parseLegalForm(v url.Values, today string) (legalSource, error) {
 	return s, nil
 }
 
-func (h *Handler) legalSources(ctx context.Context, lang string) ([]legalSource, error) {
-	rows, err := h.db.Query(ctx, `SELECT id::text, COALESCE(key, ''), title, citation, url,
-		COALESCE(to_char(retrieved_on, 'YYYY-MM-DD'), ''), COALESCE(to_char(retrieved_on, 'DD.MM.YYYY'), ''), mark, kind
-		FROM legal_sources ORDER BY title, id`)
+// legalLink: brauchbare Adresse mit einem der Protokolle, ohne Anmeldedaten.
+func legalLink(raw string, schemes ...string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && len(raw) <= 2000 && slices.Contains(schemes, u.Scheme) && u.Hostname() != "" && u.User == nil
+}
+
+func (h *Handler) legalSources(ctx context.Context, lang string, autoOn bool) ([]legalSource, error) {
+	rows, err := h.db.Query(ctx, `SELECT s.id::text, COALESCE(s.key, ''), s.title, s.citation, s.url,
+		COALESCE(to_char(s.retrieved_on, 'YYYY-MM-DD'), ''), COALESCE(to_char(s.retrieved_on, 'DD.MM.YYYY'), ''), s.mark, s.kind,
+		s.edition, s.check_url, s.check_mode, s.interval_months,
+		COALESCE(s.responsible_id::text, ''), COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''),
+		s.checked_at, s.failed_since, s.created_at, COALESCE(n.title, ''),
+		EXISTS (SELECT 1 FROM legal_proposals p WHERE p.source_id = s.id AND p.status = 'open'),
+		CASE WHEN s.check_mode = 'auto' AND s.edition = '' THEN s.seen_state ELSE '' END
+		FROM legal_sources s
+		LEFT JOIN users u ON u.id = s.responsible_id
+		LEFT JOIN legal_sources n ON n.id = s.replaced_by
+		ORDER BY s.title, s.id`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var out []legalSource
+	now := time.Now()
 	for rows.Next() {
 		var s legalSource
-		if err := rows.Scan(&s.ID, &s.Key, &s.Title, &s.Citation, &s.URL, &s.Retrieved, &s.RetrievedText, &s.Mark, &s.Kind); err != nil {
+		if err := rows.Scan(&s.ID, &s.Key, &s.Title, &s.Citation, &s.URL, &s.Retrieved, &s.RetrievedText, &s.Mark, &s.Kind,
+			&s.Edition, &s.CheckURL, &s.CheckMode, &s.Months, &s.ResponsibleID, &s.Responsible,
+			&s.CheckedAt, &s.FailedSince, &s.CreatedAt, &s.ReplacedBy, &s.OpenProposal, &s.Seen); err != nil {
 			return nil, err
 		}
 		s.KindLabel = tr(lang, legalLabel(legalKinds, s.Kind))
+		if s.CheckedAt != nil {
+			s.CheckedText = legalDate(*s.CheckedAt)
+		}
+		s.Status = legalStatus(s, autoOn, now)
+		s.StatusText = legalStatusText(lang, s)
 		out = append(out, s)
 	}
 	return out, rows.Err()
@@ -133,9 +205,26 @@ func (h *Handler) renderLegal(w http.ResponseWriter, r *http.Request, form *lega
 		d.Message = tr(lang, "Gespeichert.")
 	case "deleted":
 		d.Message = tr(lang, "Gelöscht.")
+	case "accepted":
+		d.Message = tr(lang, "Übernommen.")
+	case "rejected":
+		d.Message = tr(lang, "Verworfen.")
+	case "checked":
+		d.Message = tr(lang, "Als geprüft vermerkt.")
 	}
+	ctx := r.Context()
+	d.AutoOn = h.legalAutoOn(ctx)
 	var err error
-	if d.Sources, err = h.legalSources(r.Context(), lang); err != nil {
+	if d.Sources, err = h.legalSources(ctx, lang, d.AutoOn); err == nil {
+		d.Proposals, err = h.legalProposals(ctx, lang)
+	}
+	if err == nil {
+		d.History, err = h.legalHistory(ctx)
+	}
+	if err == nil && d.CanEdit {
+		d.People, err = h.legalPeople(ctx)
+	}
+	if err != nil {
 		componentLog("rechtsquellen").Error().Err(err).Msg("liste lesen")
 		d.Error = tr(lang, "Die Rechtsquellen konnten nicht gelesen werden. Bitte später erneut versuchen.")
 	}
@@ -147,7 +236,7 @@ func (h *Handler) renderLegal(w http.ResponseWriter, r *http.Request, form *lega
 				}
 			}
 		} else if r.URL.Query().Get("neu") == "1" {
-			form = &legalSource{Retrieved: time.Now().In(workLocation).Format("2006-01-02"), Mark: "S", Kind: "praxis"}
+			form = &legalSource{Retrieved: time.Now().In(workLocation).Format("2006-01-02"), Mark: "S", Kind: "praxis", CheckMode: "manual", Months: 12}
 		}
 	}
 	if form != nil && d.CanEdit {
@@ -195,17 +284,42 @@ func (h *Handler) LegalSaveWeb(w http.ResponseWriter, r *http.Request) {
 	if u := getUser(r); u.ID != "" {
 		by = u.ID
 	}
-	args := []any{s.Title, s.Citation, s.URL, s.Retrieved, s.Mark, s.Kind, by}
+	args := []any{s.Title, s.Citation, s.URL, s.Retrieved, s.Mark, s.Kind, by,
+		s.Edition, s.CheckURL, s.CheckMode, s.Months, s.ResponsibleID}
+	action, message, oldEdition := "create", "Angelegt: "+s.Title, ""
 	if id == "" {
-		_, err = h.db.Exec(r.Context(), `INSERT INTO legal_sources (title, citation, url, retrieved_on, mark, kind, updated_by)
-			VALUES ($1, $2, $3, NULLIF($4, '')::date, $5, $6, $7::uuid)`, args...)
+		err = h.db.QueryRow(r.Context(), `INSERT INTO legal_sources (title, citation, url, retrieved_on, mark, kind, updated_by,
+				edition, check_url, check_mode, interval_months, responsible_id, hand_edited)
+			VALUES ($1, $2, $3, NULLIF($4, '')::date, $5, $6, $7::uuid, $8, $9, $10, $11, NULLIF($12, '')::uuid, TRUE)
+			RETURNING id::text`, args...).Scan(&id)
 	} else {
-		var tag interface{ RowsAffected() int64 }
-		tag, err = h.db.Exec(r.Context(), `UPDATE legal_sources SET title = $1, citation = $2, url = $3, retrieved_on = NULLIF($4, '')::date,
-			mark = $5, kind = $6, updated_by = $7::uuid, updated_at = now() WHERE id = $8::uuid`, append(args, id)...)
-		if err == nil && tag.RowsAffected() == 0 {
-			err = errors.New(tr(lang, "Diesen Eintrag gibt es nicht mehr."))
+		// Eine andere Prüfadresse oder Prüfart beginnt von vorn. Dann und bei von Hand geändertem
+		// Stand sind offene Funde dazu überholt.
+		action, message = "update", "Bearbeitet: "+s.Title
+		err = h.db.QueryRow(r.Context(), `WITH alt AS (SELECT id, edition, check_url, check_mode FROM legal_sources WHERE id = $13::uuid FOR UPDATE),
+			ueberholt AS (UPDATE legal_proposals p SET status = 'superseded', decided_at = now() FROM alt
+				WHERE p.source_id = alt.id AND p.origin = 'check' AND p.status = 'open' AND (alt.check_url <> $9::text OR alt.check_mode <> $10::text OR alt.edition <> $8::text))
+			UPDATE legal_sources s SET title = $1::text, citation = $2::text, url = $3::text, retrieved_on = NULLIF($4, '')::date,
+				mark = $5::text, kind = $6::text, updated_by = $7::uuid, updated_at = now(),
+				edition = $8::text, check_url = $9::text, check_mode = $10::text, interval_months = $11, responsible_id = NULLIF($12, '')::uuid,
+				hand_edited = s.hand_edited OR (s.title, s.citation, s.url, s.edition, s.mark, s.kind)
+					IS DISTINCT FROM ($1::text, $2::text, $3::text, $8::text, $5::text, $6::text),
+				seen_state   = CASE WHEN (s.check_url, s.check_mode) IS DISTINCT FROM ($9::text, $10::text) THEN '' ELSE s.seen_state END,
+				checked_at   = CASE WHEN (s.check_url, s.check_mode) IS DISTINCT FROM ($9::text, $10::text) THEN NULL ELSE s.checked_at END,
+				tried_at     = CASE WHEN (s.check_url, s.check_mode) IS DISTINCT FROM ($9::text, $10::text) THEN NULL ELSE s.tried_at END,
+				failed_since = CASE WHEN (s.check_url, s.check_mode) IS DISTINCT FROM ($9::text, $10::text) THEN NULL ELSE s.failed_since END,
+				reminded_on = NULL
+			FROM alt WHERE s.id = alt.id RETURNING alt.edition`, append(args, id)...).Scan(&oldEdition)
+		if errors.Is(err, pgx.ErrNoRows) {
+			err = uiError("Diesen Eintrag gibt es nicht mehr.")
 		}
+	}
+	if err == nil {
+		from, to := "", ""
+		if oldEdition != s.Edition {
+			from, to = oldEdition, s.Edition
+		}
+		h.addHistory(r.Context(), legalRefType, id, action, "Stand", from, to, message, getUser(r).ID)
 	}
 	if err != nil {
 		h.renderLegal(w, r, &s, id, http.StatusConflict, tr(lang, plainErr(err)))
@@ -226,9 +340,14 @@ func (h *Handler) LegalDeleteWeb(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if _, err := h.db.Exec(r.Context(), `DELETE FROM legal_sources WHERE id = $1::uuid`, id); err != nil {
+	var title string
+	err := h.db.QueryRow(r.Context(), `DELETE FROM legal_sources WHERE id = $1::uuid RETURNING title`, id).Scan(&title)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		h.renderLegal(w, r, nil, "", http.StatusConflict, tr(lang, plainErr(err)))
 		return
+	}
+	if err == nil {
+		h.addHistory(r.Context(), legalRefType, id, "delete", "", "", "", "Gelöscht: "+title, getUser(r).ID)
 	}
 	http.Redirect(w, r, "/rechtsquellen?ok=deleted", http.StatusSeeOther)
 }

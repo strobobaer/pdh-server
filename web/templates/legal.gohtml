@@ -1,19 +1,56 @@
 {{template "base" .}}
 {{define "content"}}
-{{/* Wissen › Rechtsquellen (legal.go): Vorlage Liste */}}
+{{/* Wissen › Rechtsquellen (legal.go, legal_updates.go): Vorlage Liste */}}
 <div class="lb-page st-list-page">
   {{if not .NewFrame}}<h1 class="st-title"><i class="ti ti-scale" aria-hidden="true"></i> {{t "Rechtsquellen"}}</h1>{{end}}
   <p class="mb-hint">{{t "Rechtsgrundlagen mit Fundstelle, Link und Abrufdatum. G = Gesetzestext gelesen, V = Verwaltungsanweisung, S = Fachquelle, U = unsicher. S und U sind Praxisempfehlungen."}}</p>
   {{with .Message}}<div class="rec-msg ok" role="status"><i class="ti ti-check" aria-hidden="true"></i> {{.}}</div>{{end}}
   {{with .Error}}<div class="rec-msg err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}
+  <div class="lg-auto">
+    <span><i class="ti ti-refresh" aria-hidden="true"></i> {{if .AutoOn}}{{t "Automatische Prüfung bei gesetze-im-internet.de: eingeschaltet"}}{{else}}{{t "Automatische Prüfung bei gesetze-im-internet.de: ausgeschaltet"}}{{end}}</span>
+    {{if .CanDelete}}<form method="post" action="/rechtsquellen/pruefung"><input type="hidden" name="aktiv" value="{{if .AutoOn}}0{{else}}1{{end}}"><button type="submit" class="btn btn-small">{{if .AutoOn}}{{t "Ausschalten"}}{{else}}{{t "Einschalten"}}{{end}}</button></form>{{end}}
+  </div>
+  {{if .Proposals}}
+  <section class="lg-proposals" aria-labelledby="lg-prop-h">
+    <h2 id="lg-prop-h"><i class="ti ti-bell" aria-hidden="true"></i> {{t "Vorschläge zum Bestätigen"}} ({{len .Proposals}})</h2>
+    {{range .Proposals}}
+    <div class="lg-prop">
+      <div class="lg-prop-text">
+        <span class="badge b-amber">{{.KindLabel}}</span> <b>{{.Title}}</b>
+        {{with .Citation}}<div>{{.}}</div>{{end}}
+        <div>{{if .Old}}<span class="lg-muted">{{t "Bisher"}}:</span> {{.Old}}<br>{{end}}{{if .New}}<span class="lg-muted">{{t "Neu"}}:</span> {{.New}}{{end}}</div>
+        <div class="lg-muted">{{t "gefunden am"}} {{.FoundText}}{{if .Link}} · <a href="{{.Link}}" target="_blank" rel="noopener"><i class="ti ti-external-link" aria-hidden="true"></i> {{t "Quelle öffnen"}}</a>{{end}}</div>
+        {{if .HandEdited}}<div class="lg-muted">{{t "Euer Eintrag wurde von Hand geändert: Übernommen werden nur Stand und Abrufdatum."}}</div>{{end}}
+      </div>
+      {{if $.CanEdit}}<div class="lg-prop-btns">
+        <form method="post" action="/rechtsquellen/vorschlag/{{.ID}}/uebernehmen"><button type="submit" class="btn btn-small btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Übernehmen"}}</button></form>
+        <form method="post" action="/rechtsquellen/vorschlag/{{.ID}}/verwerfen"><button type="submit" class="btn btn-small"><i class="ti ti-x" aria-hidden="true"></i> {{t "Verwerfen"}}</button></form>
+      </div>{{end}}
+    </div>
+    {{end}}
+    <p class="lg-muted">{{t "Prüffristen an Anlagen ändert das PDH nie von selbst. Bitte dort nachsehen, wenn sich eine Vorschrift geändert hat."}}</p>
+  </section>
+  {{end}}
   {{if .ShowForm}}{{$f := .Form}}
   <form class="lb-filter lg-form" method="post" action="/rechtsquellen{{with $f.ID}}/{{.}}{{end}}" aria-label="{{if $f.ID}}{{t "Rechtsquelle bearbeiten"}}{{else}}{{t "Neue Rechtsquelle"}}{{end}}">
     <label class="lb-f grow"><span>{{t "Titel"}}</span><input class="form-input" name="title" maxlength="200" required value="{{$f.Title}}" autofocus></label>
     <label class="lb-f lg-wide"><span>{{t "Fundstelle"}}</span><textarea class="form-input" name="citation" rows="3" maxlength="2000">{{$f.Citation}}</textarea></label>
     <label class="lb-f lg-wide"><span>{{t "Link"}}</span><input class="form-input" type="url" name="url" maxlength="2000" placeholder="https://…" value="{{$f.URL}}"></label>
+    <label class="lb-f lg-wide"><span>{{t "Ausgabe / Stand"}}</span><input class="form-input" name="edition" maxlength="1000" value="{{$f.Edition}}"></label>
     <label class="lb-f"><span>{{t "Abgerufen am"}}</span><input class="form-input" type="date" name="retrieved_on" value="{{$f.Retrieved}}"></label>
     <label class="lb-f"><span>{{t "Kennzeichen"}}</span><select class="form-input" name="mark">{{range .Marks}}<option value="{{.Key}}"{{if eq .Key $f.Mark}} selected{{end}}>{{t .Label}}</option>{{end}}</select></label>
     <label class="lb-f"><span>{{t "Art"}}</span><select class="form-input" name="kind">{{range .Kinds}}<option value="{{.Key}}"{{if eq .Key $f.Kind}} selected{{end}}>{{t .Label}}</option>{{end}}</select></label>
+    <label class="lb-f"><span>{{t "Prüfart"}}</span><select class="form-input" name="check_mode">
+      <option value="manual"{{if ne $f.CheckMode "auto"}} selected{{end}}>{{t "von Hand"}}</option>
+      <option value="auto"{{if eq $f.CheckMode "auto"}} selected{{end}}>{{t "automatisch (nur gesetze-im-internet.de)"}}</option>
+    </select></label>
+    <label class="lb-f"><span>{{t "Prüfen alle … Monate"}}</span><input class="form-input" type="number" name="interval_months" min="1" max="120" placeholder="{{t "automatisch 1, von Hand 12"}}" value="{{if $f.ID}}{{$f.Months}}{{end}}"></label>
+    <label class="lb-f"><span>{{t "Verantwortliche Person"}}</span><select class="form-input" name="responsible_id">
+      <option value="">{{t "– Bereichsadministrator –"}}</option>
+      {{$found := false}}{{range .People}}<option value="{{.ID}}"{{if eq .ID $f.ResponsibleID}} selected{{$found = true}}{{end}}>{{.Name}}</option>{{end}}
+      {{if and $f.ResponsibleID (not $found)}}<option value="{{$f.ResponsibleID}}" selected>{{$f.Responsible}} ({{t "nicht mehr aktiv"}})</option>{{end}}
+    </select></label>
+    <label class="lb-f lg-wide"><span>{{t "Prüfadresse (leer = Link)"}}</span><input class="form-input" type="url" name="check_url" maxlength="2000" placeholder="https://…" value="{{$f.CheckURL}}"></label>
     <div class="lb-btns">
       <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy" aria-hidden="true"></i> {{t "Speichern"}}</button>
       <a class="btn" href="/rechtsquellen">{{t "Abbrechen"}}</a>
@@ -22,21 +59,31 @@
   {{else if and .CanEdit (not .NewFrame)}}<p><a class="btn btn-primary" href="/rechtsquellen?neu=1"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Neue Rechtsquelle"}}</a></p>{{end}}
   <div class="lb-scroll">
     <table class="lb-table lg-table">
-      <thead><tr><th>{{t "Titel"}}</th><th>{{t "Fundstelle"}}</th><th>{{t "Link"}}</th><th>{{t "Abgerufen am"}}</th><th>{{t "Kennzeichen"}}</th><th>{{t "Art"}}</th>{{if or .CanEdit .CanDelete}}<th></th>{{end}}</tr></thead>
+      <thead><tr><th>{{t "Titel"}}</th><th>{{t "Fundstelle"}}</th><th>{{t "Ausgabe / Stand"}}</th><th>{{t "Prüfung"}}</th><th>{{t "Kennzeichen"}}</th>{{if or .CanEdit .CanDelete}}<th></th>{{end}}</tr></thead>
       <tbody>{{range .Sources}}<tr id="q-{{if .Key}}{{.Key}}{{else}}{{.ID}}{{end}}">
-        <td class="lb-wrap" data-label="{{t "Titel"}}"><b>{{.Title}}</b></td>
+        <td class="lb-wrap" data-label="{{t "Titel"}}"><b>{{.Title}}</b>{{if .URL}}<br><a href="{{.URL}}" target="_blank" rel="noopener"><i class="ti ti-external-link" aria-hidden="true"></i> {{t "Quelle öffnen"}}</a>{{end}}</td>
         <td class="lb-wrap" data-label="{{t "Fundstelle"}}">{{.Citation}}</td>
-        <td data-label="{{t "Link"}}">{{if .URL}}<a href="{{.URL}}" target="_blank" rel="noopener"><i class="ti ti-external-link" aria-hidden="true"></i> {{t "Quelle öffnen"}}</a>{{else}}–{{end}}</td>
-        <td data-label="{{t "Abgerufen am"}}">{{or .RetrievedText "–"}}</td>
-        <td data-label="{{t "Kennzeichen"}}"><span class="badge b-gray">{{.Mark}}</span></td>
-        <td data-label="{{t "Art"}}">{{.KindLabel}}</td>
+        <td class="lb-wrap" data-label="{{t "Ausgabe / Stand"}}">{{if .Seen}}<span class="lg-muted">{{t "Laut Quelle"}}:</span> {{.Seen}}{{else}}{{or .Edition "–"}}{{end}}{{if .RetrievedText}}<br><span class="lg-muted">{{t "Abgerufen am"}} {{.RetrievedText}}</span>{{end}}</td>
+        <td class="lb-wrap" data-label="{{t "Prüfung"}}">
+          <span class="badge {{if or (eq .Status "current") (eq .Status "checked")}}b-green{{else if eq .Status "failed"}}b-red{{else if or (eq .Status "due") (eq .Status "changed")}}b-amber{{else}}b-gray{{end}}">{{.StatusText}}</span>
+          {{if .CheckedText}}<br><span class="lg-muted">{{t "zuletzt geprüft"}} {{.CheckedText}}</span>{{end}}
+          <br><span class="lg-muted">{{if eq .CheckMode "auto"}}{{t "automatisch"}}{{else}}{{t "von Hand"}}{{end}}{{with .Responsible}} · {{.}}{{end}}</span>
+        </td>
+        <td class="lb-wrap lg-mark" data-label="{{t "Kennzeichen"}}"><span class="badge b-gray">{{.Mark}}</span> {{.KindLabel}}</td>
         {{if or $.CanEdit $.CanDelete}}<td class="lg-acts">
-          {{if $.CanEdit}}<a class="btn btn-small" href="/rechtsquellen?edit={{.ID}}"><i class="ti ti-edit" aria-hidden="true"></i> {{t "Bearbeiten"}}</a>{{end}}
+          {{if $.CanEdit}}<a class="btn btn-small" href="/rechtsquellen?edit={{.ID}}"><i class="ti ti-edit" aria-hidden="true"></i> {{t "Bearbeiten"}}</a>
+          <form method="post" action="/rechtsquellen/{{.ID}}/geprueft" onsubmit="return confirm(this.dataset.ask)" data-ask="{{t "Heute geprüft und unverändert?"}}"><button type="submit" class="btn btn-small"><i class="ti ti-check" aria-hidden="true"></i> {{t "Geprüft"}}</button></form>{{end}}
           {{if $.CanDelete}}<form method="post" action="/rechtsquellen/{{.ID}}/delete" onsubmit="return confirm(this.dataset.ask)" data-ask="{{t "Rechtsquelle endgültig löschen?"}}"><button type="submit" class="btn btn-small"><i class="ti ti-trash" aria-hidden="true"></i> {{t "Löschen"}}</button></form>{{end}}
         </td>{{end}}
       </tr>{{end}}</tbody>
     </table>
     {{if not .Sources}}<p class="lb-empty">{{t "Noch keine Rechtsquelle eingetragen."}}</p>{{end}}
   </div>
+  {{if .History}}
+  <details class="lg-history">
+    <summary>{{t "Verlauf"}}</summary>
+    <ul>{{range .History}}<li><span class="lg-muted">{{.At}}{{with .User}} · {{.}}{{end}}</span><br>{{.Text}}{{if or .Old .New}}<br><span class="lg-muted">{{or .Old "–"}} → {{or .New "–"}}</span>{{end}}</li>{{end}}</ul>
+  </details>
+  {{end}}
 </div>
 {{end}}
