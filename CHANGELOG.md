@@ -10,6 +10,23 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.185] – 2026-12-15
+
+### Neu
+- Etiketten-Designer als eigene Seite unter Verwaltung: mehrere benannte Vorlagen für Lagerplatz-, Anlagen- und IT-Etiketten und Kanban-Karten, auch in eigenen Größen, mit Standardvorlage je Art.
+- Beim Drucken wählst du die Vorlage; sie gilt für Browser-Druck, Netzwerk-, Zebra- und DYMO-Drucker. Ohne eigene Vorlage sieht jedes Etikett aus wie bisher.
+- Neues Feld „Anlage (Zugehörigkeit)“ für Lagerplatz-Etiketten und Kanban-Karten.
+- Kanban-Karten lassen sich einzeln als Etikett ausgeben und direkt auf Zebra- und DYMO-Drucker drucken.
+
+### Geändert
+- Die bisher gespeicherten Layouts stehen als Vorlagen „Eigene …“ im Designer und gelten unverändert für ihre Größe.
+
+### Behoben
+- Designer: Das Leerzeichen hinter einem Präfix (z. B. „Min “) ging beim Speichern verloren.
+
+### Sicherheit
+- Neues Recht „Etiketten gestalten“. Alle, die bisher gestalten durften (Lager bearbeiten, Lager-Administrator, Drucker verwalten), haben es; das Löschen einer Vorlage verlangt den Bereichsadministrator.
+
 ## [0.82.183] – 2026-12-15
 
 ### Geändert
