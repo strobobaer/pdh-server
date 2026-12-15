@@ -10,6 +10,19 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.186] – 2026-12-15
+
+### Neu
+- Protokollierung: Wartungs- und Zeitprotokolle als PDF mit Nummer, Entwurf, Freigabe und neuer Fassung – unter dem Reiter „Protokollierung“ in jedem Bereich (klassisch: Menüpunkt „Protokolle“).
+- Freigegebene Protokolle lassen sich per E-Mail senden; jeder Versand steht mit Empfängern und Ergebnis am Protokoll.
+- Automatik, Zeitplan und Trigger: Entwürfe selbsttätig anlegen, Freigeber benachrichtigen und Freigegebenes an feste Empfänger senden.
+
+### Geändert
+- Das Wartungsprotokoll, das beim Abschluss an Auftrag und Anlage abgelegt wird, trägt bis zur Freigabe den Aufdruck „Entwurf“; danach ersetzt das freigegebene PDF diesen Stand.
+
+### Sicherheit
+- Fünf neue Rechte „Protokollierung“ (ansehen, erstellen, freigeben, senden, verwalten) je Abteilung; zusätzlich gilt immer, was du von den enthaltenen Daten sehen darfst.
+
 ## [0.82.182] – 2026-12-15
 
 ### Neu

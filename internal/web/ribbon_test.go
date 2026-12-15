@@ -122,9 +122,10 @@ func between(s, from, to string) string {
 }
 
 // Reiterfolge (Entwurf 11.3): Start | Bänder des Bereichs | Ansicht | Einstellungen | Hilfe.
+// „Protokollierung“ steht in jedem Bereich rechts neben dessen Bändern (Entwurf Protokollierung).
 func TestRibbonTabsOrder(t *testing.T) {
 	d := frameData(t, nil)
-	if got := tabKeys(d.Ribbon); strings.Join(got, ",") != "start,time,dashboard,leitstand,ansicht,einstellungen,hilfe" {
+	if got := tabKeys(d.Ribbon); strings.Join(got, ",") != "start,time,dashboard,leitstand,protokollierung,ansicht,einstellungen,hilfe" {
 		t.Fatalf("Reiter %v", got)
 	}
 	if sel := selectedTab(d.Ribbon); sel != "dashboard" {

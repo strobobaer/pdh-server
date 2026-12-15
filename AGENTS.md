@@ -2919,6 +2919,18 @@ selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
     waren zwischen 0 und 1 Uhr rot – Verdacht Ortstag gegen UTC-Tag, noch nicht untersucht.
     Abweichungen vom Wunsch: Der erste Abruf füllt „Ausgabe / Stand“ nicht; verglichen wird je
     Gesetz statt je Paragraf; kein Sammelbestätigen; kein „Jetzt prüfen“.
+93. **0.82.186 Protokollierung Stufe 1** (15.12.2026; Entwurf
+    `docs/superpowers/specs/2026-12-15-protokollierung-design.md`, Plan
+    `docs/superpowers/plans/2026-12-15-protokollierung-stufe1.md`, Branch
+    `feature/protokollierung`, Migrationen 330 und 331, Rechte `protocols.view`, `.create`,
+    `.release`, `.send`, `.admin`, lokal): Wartungs- und Zeitprotokoll mit Liste, Freigeben,
+    Senden, Automatik, Zeitplan, Trigger; Vorlagen als Daten (`internal/modules/protocol`).
+    Festlegungen beim Bau: nur Entwürfe löschbar; höchstens ein Entwurf je Nummer; die
+    verantwortliche Person darf ohne Recht ansehen und freigeben, nicht senden; ohne Automatik
+    entsteht kein PDF; Zeitpläne legen nur Entwürfe an, gesendet wird nur über Trigger; kein
+    Zeitprotokoll ohne Buchungen; unklarer Versand wird nie wiederholt; Regeln laufen mit den
+    Rechten der Person, die sie zuletzt gespeichert hat. Offen: Merge, Testverbund,
+    10.10.0.202, Versand mit echtem Mailanbieter; danach Stufe 2 bis 4.
 
 ## Sprache
 
