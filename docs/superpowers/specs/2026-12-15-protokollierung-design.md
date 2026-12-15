@@ -15,9 +15,9 @@ Auftrag und an der Anlage, ohne Freigabe und ohne Liste. Für Zeiten gibt es nur
 ## Ziele
 
 - Ein Protokoll ist ein eigener Eintrag mit Nummer, Art und Stand: **Entwurf → Freigegeben → Versendet**.
-- Vier Arten: Wartungsprotokoll (ein Auftrag), Zeitprotokoll (Zeitraum mit Person, Gruppe oder Abteilung),
+- Fünf Arten: Wartungsprotokoll (ein Auftrag), Zeitprotokoll (Zeitraum mit Person, Gruppe oder Abteilung),
   Wochenbericht Vorgänge (Kalenderwoche für Abteilung, Anlage mit Unteranlagen oder alles) und
-  Vorgangsplanung (ein kommender Zeitraum).
+  Vorgangsplanung (ein kommender Zeitraum) und Projektprotokoll mit Meilensteinfestsetzung.
 - Reiter „Protokollierung“: Erstellen, Auswählen, Drucken, Freigeben, Senden, Automatik, Zeitplan, Trigger.
 - Das Aussehen liegt als Vorlage (Daten) vor, nicht fest im Programm; Stufe 2 bearbeitet genau diese Vorlagen.
 
@@ -81,7 +81,7 @@ Sie dürfen **auch die eigene Arbeit** freigeben. Damit das nachvollziehbar blei
 Protokoll „selbst freigegeben“ (eigene Arbeit: siehe Festlegungen unten; beim Zeitprotokoll die eigenen Zeiten;
 beim Wochenbericht und bei der Vorgangsplanung das selbst erstellte Protokoll).
 
-### Die vier Arten
+### Die fünf Arten
 
 **Wartung:** Inhalt wie heute. Bei eingeschalteter Automatik (Vorgabe: ein) entsteht beim Abschluss wie bisher
 das PDF am Auftrag und an der Anlage, jetzt zugleich als Protokoll-Entwurf. Mit der Freigabe ersetzt das
@@ -111,6 +111,19 @@ und mitzuplanen wäre. Über den Zeitplan z. B. donnerstags für die nächste Wo
 beim Wochenbericht. Das Protokoll ist der Stand beim Erstellen; spätere Verschiebungen ändern ein
 freigegebenes nicht.
 
+**Projektprotokoll mit Meilensteinfestsetzung (Anwender 15.12.2026):** die fünfte Art. Das PDH hat heute
+**keine Meilensteine**; sie kommen mit diesem Paket ans Projekt:
+
+- **Meilenstein:** Titel, Termin, verantwortliche Person, Beschreibung, Reihenfolge, Stand offen/erreicht
+  (mit Datum). Pflege auf der Projektseite (Recht wie das Bearbeiten des Projekts).
+- **Festsetzen:** Mit der Freigabe eines Projektprotokolls werden die dann gültigen Termine als
+  **festgesetzter Termin** an den Meilensteinen gespeichert. Spätere Verschiebungen ändern nur den aktuellen
+  Termin; das nächste Protokoll zeigt je Meilenstein festgesetzt, aktuell und die Abweichung in Tagen, dazu
+  den Grund der Verschiebung (beim Verschieben eines festgesetzten Termins Pflicht).
+- **Inhalt des Protokolls:** Projektkopf (Ziel, Leitung, Zeitraum, Stand), Meilensteine, erledigte und offene
+  Aufgaben und Vorgänge des Projekts, Zeiten als Summe, Teilnehmende und Beschlüsse als freie Abschnitte.
+- **Freigeben:** wie oben; verantwortliche Person ist die Projektleitung.
+
 ### Sichtbarkeit und Rechte
 
 Neu: `protocols.view`, `protocols.create`, `protocols.release`, `protocols.send`, `protocols.admin`
@@ -124,7 +137,7 @@ in der Zeiterfassung sehen darf. Die eigenen Zeiten sieht jede Person mit `proto
 
 Eine Vorlage besteht aus Seiten mit **Elementen** (Position, Größe, Format) samt gemeinsamem Kopf und Fuß:
 Text, Datenfeld, Tabelle (Quelle, wählbare Spalten), Kennzahl, Bild, Fotos, Linie, Kasten, Unterschrift. Je
-Art eine mitgelieferte Vorlage (Wartung, Zeit, Wochenbericht, Vorgangsplanung); die für die Wartung sieht aus wie heute. Am freigegebenen Protokoll hängt das fertige
+Art eine mitgelieferte Vorlage (Wartung, Zeit, Wochenbericht, Vorgangsplanung, Projekt); die für die Wartung sieht aus wie heute. Am freigegebenen Protokoll hängt das fertige
 PDF, spätere Änderungen an der Vorlage wirken nicht zurück.
 
 ## Festlegungen nach dem Gegenlesen
