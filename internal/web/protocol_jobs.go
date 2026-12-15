@@ -48,6 +48,10 @@ func (h *Handler) StartProtocolJobs(ctx context.Context) {
 	}()
 }
 
+// protoPaused: am Spiegel und in der Wartung entsteht und geht nichts von selbst.
+// Vor jedem Schritt neu geprüft, auch mitten in einem Lauf.
+func (h *Handler) protoPaused() bool { return h.Mirror().On || h.MaintLocked() }
+
 func (h *Handler) protoTick(ctx context.Context) {
 	if h.db == nil || h.Mirror().On || h.maintSkip("protokolle") {
 		return
@@ -58,7 +62,7 @@ func (h *Handler) protoTick(ctx context.Context) {
 
 // protoKick: Trigger gleich nach einem Ereignis ausführen (sonst im nächsten Lauf).
 func (h *Handler) protoKick() {
-	if !protoBackground.Load() || h.Mirror().On || h.MaintLocked() {
+	if !protoBackground.Load() || h.protoPaused() {
 		return
 	}
 	go func() {
@@ -82,6 +86,9 @@ func (h *Handler) runProtocolSchedules(ctx context.Context, now time.Time) {
 		return
 	}
 	for _, id := range ids {
+		if h.protoPaused() {
+			return
+		}
 		if err := h.runProtocolSchedule(ctx, id, now); err != nil {
 			componentLog("protokolle").Warn().Err(err).Str("regel", id).Msg("zeitplan-regel gescheitert")
 			var refusal protoRefusal
@@ -123,6 +130,9 @@ func (h *Handler) runProtocolSchedule(ctx context.Context, id string, now time.T
 		return nil
 	}
 	done := func(note string) error {
+		if h.protoPaused() {
+			return nil // nichts festschreiben, der Termin bleibt offen
+		}
 		if _, err := tx.Exec(ctx, `UPDATE protocol_schedules SET last_slot = $2, last_run_at = now(), last_result = $3, last_error = ''
 			WHERE id = $1::uuid`, id, slot, note); err != nil {
 			return err
@@ -136,7 +146,24 @@ func (h *Handler) runProtocolSchedule(ctx context.Context, id string, now time.T
 	if !h.hasPerm(r, "protocols.create") {
 		return protoRefusal("Die Person, die die Regel angelegt hat, darf keine Protokolle mehr erstellen. Die Regel ruht.")
 	}
+	depts, err := h.protoSubjectDepts(ctx, subjectType, subjectID)
+	if err != nil {
+		return err
+	}
+	if !h.hasPerm(r, permProtoAdmin) || !h.mayRuleDepts(r, depts) {
+		return protoRefusal("Die Person, die die Regel angelegt hat, darf sie nicht mehr verwalten. Die Regel ruht.")
+	}
 	from, to := protocol.Period(period, slot)
+	// z. B. täglich „Vormonat“: je Zeitraum nur ein Protokoll
+	var exists bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM protocols WHERE rule_id = $1::uuid AND subject_type = $2
+			AND subject_id = $3::uuid AND period_from = $4::date AND period_to = $5::date)`,
+		id, subjectType, subjectID, from.Format("2006-01-02"), to.Format("2006-01-02")).Scan(&exists); err != nil {
+		return err
+	}
+	if exists {
+		return done("Für diesen Zeitraum gibt es schon ein Protokoll.")
+	}
 	p, err := h.timeDraft(r, timeSel{Subject: subjectType, ID: subjectID, From: from, To: to})
 	if errors.Is(err, errProtoEmpty) {
 		return done("Keine Buchungen – kein Protokoll.")
@@ -155,6 +182,9 @@ func (h *Handler) runProtocolSchedule(ctx context.Context, id string, now time.T
 		return err
 	}
 	p.Template, p.CreatedBy, p.Origin, p.RuleID = tpl, owner, "schedule", id
+	if h.protoPaused() {
+		return nil
+	}
 	if err := h.protoStore().Create(ctx, tx, p, now.In(listToday().Location()).Year()); err != nil {
 		return err
 	}
@@ -176,7 +206,7 @@ type protoEvent struct {
 func (h *Handler) runProtocolEvents(ctx context.Context) {
 	protoJobMu.Lock()
 	defer protoJobMu.Unlock()
-	if h.Mirror().On || h.MaintLocked() {
+	if h.protoPaused() {
 		return
 	}
 	log := componentLog("protokolle")
@@ -192,6 +222,9 @@ func (h *Handler) runProtocolEvents(ctx context.Context) {
 		return
 	}
 	for _, ev := range events {
+		if h.protoPaused() {
+			return
+		}
 		if err := h.runProtocolEvent(ctx, ev); err != nil {
 			log.Warn().Err(err).Str("ereignis", ev.ID).Msg("trigger gescheitert")
 		}
@@ -282,6 +315,9 @@ func (h *Handler) protoTriggerMatches(ctx context.Context, t protoTrigger, ev pr
 // runProtocolAction führt einen Trigger für ein Ereignis höchstens einmal aus.
 // finished = für dieses Ereignis ist nichts mehr zu tun.
 func (h *Handler) runProtocolAction(ctx context.Context, ev protoEvent, t protoTrigger, p *protocol.Protocol) (bool, error) {
+	if h.protoPaused() {
+		return false, nil
+	}
 	var attempts int
 	err := h.db.QueryRow(ctx, `INSERT INTO protocol_event_runs (event_id, trigger_id, state) VALUES ($1::uuid, $2::uuid, 'running')
 		ON CONFLICT (event_id, trigger_id) DO UPDATE SET state = 'running', attempts = protocol_event_runs.attempts + 1, updated_at = now()
@@ -309,9 +345,16 @@ func (h *Handler) runProtocolAction(ctx context.Context, ev protoEvent, t protoT
 		return false, err
 	}
 	actErr := h.protoAct(ctx, ev, t, p)
+	if errors.Is(actErr, errProtoPaused) { // unterwegs umgeschaltet: später von vorn
+		_, err := h.db.Exec(context.WithoutCancel(ctx), `DELETE FROM protocol_event_runs WHERE event_id = $1::uuid AND trigger_id = $2::uuid`, ev.ID, t.ID)
+		return false, err
+	}
 	state, msg := "done", ""
 	if actErr != nil {
 		state = "error"
+		if errors.Is(actErr, errProtoUnclear) {
+			state = "unclear" // nie von selbst wiederholen
+		}
 		var refusal protoRefusal
 		if errors.As(actErr, &refusal) {
 			msg = string(refusal)
@@ -326,7 +369,7 @@ func (h *Handler) runProtocolAction(ctx context.Context, ev protoEvent, t protoT
 		UPDATE protocol_triggers SET last_run_at = now(), last_error = $4 WHERE id = $2::uuid`, ev.ID, t.ID, state, msg); err != nil {
 		return false, err
 	}
-	return state == "done" || attempts >= protoMaxAttempts, nil
+	return state == "done" || state == "unclear" || attempts >= protoMaxAttempts, nil
 }
 
 const (
@@ -341,11 +384,25 @@ func (h *Handler) protoAct(ctx context.Context, ev protoEvent, t protoTrigger, p
 	}
 	switch {
 	case t.Action == actionNotify && t.Event == eventMaintDone:
+		probe, err := h.protoTaskProbe(ctx, ev.TaskID)
+		if err != nil {
+			return err
+		}
+		// nur zu Aufträgen, die die Regel-Person verwalten und sehen darf
+		if !h.protoHasPerm(owner, probe, permProtoAdmin) || !h.protoSight(owner, probe) {
+			return nil
+		}
 		return h.protoNotifyReleasers(ctx, ev, p)
 	case t.Action == actionSend && t.Event == eventReleased && p != nil:
-		// nur, was die Regel-Person selbst verwalten und sehen darf
-		if !h.protoHasPerm(owner, p, "protocols.admin") || !h.protoSight(owner, p) {
+		// nur, was die Regel-Person selbst verwalten, sehen und von Hand senden dürfte
+		if !h.hasPerm(owner, "protocols.send") {
+			return errProtoRuleSend
+		}
+		if !h.protoHasPerm(owner, p, permProtoAdmin) || !h.protoSight(owner, p) {
 			return nil
+		}
+		if !h.protoHasPerm(owner, p, "protocols.send") {
+			return errProtoRuleSend
 		}
 		to, err := h.protoRecipients(ctx, t.RecipientUsers, t.RecipientEmails)
 		if err != nil {
@@ -356,8 +413,17 @@ func (h *Handler) protoAct(ctx context.Context, ev protoEvent, t protoTrigger, p
 	return nil
 }
 
+const errProtoRuleSend = protoRefusal("Die Person, die die Regel angelegt hat, darf nicht versenden. Die Regel ruht.")
+
+// protoTaskProbe: Stellvertreter für Rechte und Sicht am Wartungsauftrag.
+func (h *Handler) protoTaskProbe(ctx context.Context, taskID string) (*protocol.Protocol, error) {
+	p := &protocol.Protocol{Kind: protocol.KindMaintenance, TaskID: taskID}
+	err := h.db.QueryRow(ctx, `SELECT COALESCE(infrastructure_id::text, '') FROM maintenance_tasks WHERE id = $1::uuid`, taskID).Scan(&p.InfraID)
+	return p, err
+}
+
 // protoReleasers: wer dieses Ereignis freigeben darf – Recht für den Auftrag oder
-// als verantwortliche Person eingetragen.
+// als verantwortliche Person eingetragen, und nur, wer den Auftrag sehen darf.
 func (h *Handler) protoReleasers(ctx context.Context, taskID string) ([]string, error) {
 	if h.users == nil || h.rbac == nil {
 		return nil, nil
@@ -372,16 +438,13 @@ func (h *Handler) protoReleasers(ctx context.Context, taskID string) ([]string, 
 		if !u.Active || u.IsSystemUser {
 			continue
 		}
-		if h.protoResponsible(ctx, probe, u.ID) {
-			out = append(out, u.ID)
-			continue
-		}
-		if all, deps := h.rbac.Scope(u.ID, string(u.Role), "protocols.release"); !all && len(deps) == 0 {
+		responsible := h.protoResponsible(ctx, probe, u.ID)
+		if all, deps := h.rbac.Scope(u.ID, string(u.Role), "protocols.release"); !responsible && !all && len(deps) == 0 {
 			continue
 		}
 		uu := *u
 		r := h.asUser(ctx, &uu)
-		if h.hasPermRec(r, "protocols.release", "maintenance_task", taskID) {
+		if (responsible || h.hasPermRec(r, "protocols.release", "maintenance_task", taskID)) && h.protoSight(r, probe) {
 			out = append(out, u.ID)
 		}
 	}

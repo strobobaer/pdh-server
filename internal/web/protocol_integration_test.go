@@ -7,10 +7,12 @@ package web
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -387,6 +389,292 @@ func TestProtocolTimeSightAndRulesIntegration(t *testing.T) {
 	}
 	if msg := e.id(`SELECT last_error FROM protocol_schedules WHERE id = $1::uuid`, rule); !strings.Contains(msg, "deaktiviert") {
 		t.Errorf("Meldung: %q", msg)
+	}
+}
+
+// released legt ein freigegebenes Wartungsprotokoll an.
+func (e *protoEnv) released(uid string) (*protocol.Protocol, string) {
+	e.t.Helper()
+	taskID, _ := e.task(uid)
+	e.h.saveMaintenanceProtocol(e.ctx, taskID, uid)
+	id := e.protocols(taskID)[0].ID
+	e.must(e.h.releaseProtocol(e.req(uid, "POST", "/", url.Values{}), id))
+	p, err := e.h.protoStore().Get(e.ctx, id)
+	e.must(err)
+	return p, taskID
+}
+
+func (e *protoEnv) trigger(uid string, form url.Values) int {
+	e.t.Helper()
+	rec := httptest.NewRecorder()
+	e.h.ProtocolTriggerSave(rec, e.req(uid, "POST", "/protocols/trigger", form))
+	return rec.Code
+}
+
+func (e *protoEnv) mailsTo(addr string) int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	n := 0
+	for _, to := range e.to {
+		for _, a := range to {
+			if strings.EqualFold(a, addr) {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// quiet: Regeln und offene Ereignisse früherer Läufe stören die Zählungen nicht.
+func (e *protoEnv) quiet() {
+	e.exec(`UPDATE protocol_triggers SET active = false`)
+	e.exec(`UPDATE protocol_events SET done_at = now() WHERE done_at IS NULL`)
+}
+
+var protoAllPerms = []string{"protocols.view", "protocols.create", "protocols.release", "protocols.send", "protocols.admin", "maintenance.view"}
+
+// Senden: höchstens einmal – unklares Ergebnis wird nie wiederholt, parallele und
+// doppelte Aufträge ergeben eine Mail, Trigger nur mit Senderecht.
+func TestProtocolSendOnceIntegration(t *testing.T) {
+	e := newProtoEnv(t)
+	boss := e.person("psboss", "", protoAllPerms...)
+	nosend := e.person("psohne", "", "protocols.view", "protocols.admin", "maintenance.view")
+	e.grant(nosend, "protocols.send", "", false) // Verbot gilt auch gegen den Bereichsadministrator
+	e.warm()
+	e.quiet()
+	e.setting(settingProtoAutoMaint, "1")
+
+	ziel := "einmal" + e.sfx + "@firma.de"
+	form := func(name, addr string) url.Values {
+		return url.Values{"name": {name + e.sfx}, "active": {"1"}, "event": {eventReleased}, "addresses": {addr}}
+	}
+	if code := e.trigger(nosend, form("Ohne ", ziel)); code == http.StatusSeeOther {
+		t.Error("Versand-Trigger ohne Senderecht gespeichert")
+	}
+	e.quiet()
+	for _, n := range []string{"A ", "B "} {
+		if code := e.trigger(boss, form(n, ziel)); code != http.StatusSeeOther {
+			t.Fatalf("Trigger %s: %d", n, code)
+		}
+	}
+	p, _ := e.released(boss)
+	e.h.runProtocolEvents(e.ctx)
+	if n := e.mailsTo(ziel); n != 1 {
+		t.Fatalf("zwei Trigger, gleicher Empfänger: %d Mails", n)
+	}
+
+	// Regel einer Person ohne Senderecht: nichts geht raus
+	e.exec(`UPDATE protocol_triggers SET created_by = $1::uuid WHERE name LIKE '%' || $2`, nosend, e.sfx)
+	e.released(boss)
+	e.h.runProtocolEvents(e.ctx)
+	if n := e.mailsTo(ziel); n != 1 {
+		t.Fatalf("Trigger ohne Senderecht: %d Mails", n)
+	}
+	e.quiet()
+
+	// parallele Sendungen von Hand: eine Mail
+	ok := e.h.mailRawSMTPFn
+	gate := make(chan struct{})
+	e.h.mailRawSMTPFn = func(from string, to []string, raw []byte) error {
+		<-gate
+		return ok(from, to, raw)
+	}
+	errs := make(chan error, 3)
+	for range 3 {
+		r := e.req(boss, "POST", "/", url.Values{})
+		go func() {
+			errs <- e.h.sendProtocolBy(r, p.ID, nil, []string{"parallel" + e.sfx + "@firma.de"})
+		}()
+	}
+	for range 2 { // die abgelehnten kommen zurück, während die erste noch sendet
+		select {
+		case err := <-errs:
+			if err == nil {
+				t.Error("parallel zweimal verschickt")
+			}
+		case <-time.After(5 * time.Second):
+			t.Error("paralleler Versand nicht abgewiesen")
+		}
+	}
+	close(gate)
+	if err := <-errs; err != nil {
+		t.Error(err)
+	}
+	e.h.mailRawSMTPFn = ok
+	if n := e.mailsTo("parallel" + e.sfx + "@firma.de"); n != 1 {
+		t.Errorf("parallel: %d Mails", n)
+	}
+
+	// Sammelaktion mit doppelter Kennung
+	tmp, _ := os.Getwd()
+	e.must(os.Chdir(e.cwd + "/../.."))
+	e.h.ProtocolBulk(httptest.NewRecorder(), e.req(boss, "POST", "/protocols/bulk", url.Values{"action": {"send"}, "id": {p.ID, p.ID},
+		"addresses": {"doppelt" + e.sfx + "@firma.de"}}))
+	e.must(os.Chdir(tmp))
+	if n := e.mailsTo("doppelt" + e.sfx + "@firma.de"); n != 1 {
+		t.Errorf("doppelte Kennung: %d Mails", n)
+	}
+
+	// unklares Ergebnis: vermerkt, der Trigger wiederholt nicht
+	if code := e.trigger(boss, form("U ", "unklar"+e.sfx+"@firma.de")); code != http.StatusSeeOther {
+		t.Fatalf("Trigger: %d", code)
+	}
+	attempts := 0
+	e.h.mailRawSMTPFn = func(string, []string, []byte) error {
+		attempts++
+		return &mailUnclearError{errors.New("i/o timeout")}
+	}
+	p2, _ := e.released(boss)
+	e.h.runProtocolEvents(e.ctx)
+	e.exec(`UPDATE protocol_event_runs SET updated_at = now() - interval '1 hour'`)
+	e.h.runProtocolEvents(e.ctx)
+	if attempts != 1 {
+		t.Errorf("unklarer Versand %d-mal versucht", attempts)
+	}
+	sends, err := e.h.protoStore().Sends(e.ctx, p2.ID)
+	e.must(err)
+	if len(sends) != 1 || sends[0].State != "unclear" {
+		t.Errorf("Versandverlauf: %+v", sends)
+	}
+	e.quiet()
+
+	// Wartungssperre bzw. Spiegel mitten im Lauf: danach geht nichts mehr raus
+	for _, n := range []string{"s1", "s2"} {
+		if code := e.trigger(boss, form(n+" ", n+e.sfx+"@firma.de")); code != http.StatusSeeOther {
+			t.Fatalf("Trigger %s: %d", n, code)
+		}
+	}
+	sent := 0
+	e.h.mailRawSMTPFn = func(string, []string, []byte) error {
+		sent++
+		e.h.mirror = MirrorInfo{On: true}
+		return nil
+	}
+	e.released(boss)
+	e.h.runProtocolEvents(e.ctx)
+	if sent != 1 {
+		t.Errorf("nach dem Umschalten weiter verschickt: %d", sent)
+	}
+	e.h.mirror = MirrorInfo{}
+	e.h.runProtocolEvents(e.ctx)
+	if sent != 2 {
+		t.Errorf("zurückgestellter Versand nicht nachgeholt: %d", sent)
+	}
+}
+
+// Gelöschte Quelldaten weiten die Sicht nicht aus; Ereignisse bleiben erhalten.
+func TestProtocolSourceGoneIntegration(t *testing.T) {
+	e := newProtoEnv(t)
+	dep := e.dept("ProtoW ")
+	tech := e.person("pqtech", "", protoAllPerms...)
+	local := e.person("pqlokal", dep, "maintenance.view")
+	e.grant(local, "protocols.view", dep, true)
+	leader := e.person("pqzeit", "", append([]string{"timetracking.view_all"}, protoAllPerms...)...)
+	viewer := e.person("pqsicht", dep)
+	for _, p := range []string{"protocols.view", "protocols.create", "timetracking.view_all"} {
+		e.grant(viewer, p, dep, true)
+	}
+	mate := e.person("pqkoll", dep)
+	e.warm()
+	e.quiet()
+	e.setting(settingProtoAutoMaint, "1")
+
+	// Entwurf löschen: das Ereignis „Wartung abgeschlossen“ bleibt
+	draftTask, _ := e.task(tech)
+	e.h.saveMaintenanceProtocol(e.ctx, draftTask, tech)
+	e.must(e.h.deleteProtocol(e.req(tech, "POST", "/", url.Values{}), e.protocols(draftTask)[0].ID))
+	if n := e.count(`SELECT count(*) FROM protocol_events WHERE task_id = $1::uuid AND done_at IS NULL`, draftTask); n != 1 {
+		t.Errorf("Ereignis nach dem Löschen des Entwurfs: %d", n)
+	}
+
+	p, taskID := e.released(tech)
+	e.exec(`DELETE FROM maintenance_tasks WHERE id = $1::uuid`, taskID)
+	for _, step := range []string{"Auftrag gelöscht", "Anlage gelöscht"} {
+		if _, err := e.h.protoLoad(e.req(local, "GET", "/", nil), p.ID); err == nil {
+			t.Errorf("%s: mit Recht nur in einer Abteilung sichtbar", step)
+		}
+		if _, err := e.h.protoLoad(e.req(tech, "GET", "/", nil), p.ID); err != nil {
+			t.Errorf("%s: mit Recht überall unsichtbar: %v", step, err)
+		}
+		e.exec(`UPDATE protocols SET infrastructure_id = NULL WHERE id = $1::uuid`, p.ID)
+	}
+
+	// Zeitprotokoll: Buchung einer Person, die es nicht mehr gibt
+	e.exec(`INSERT INTO time_entries (user_id, ref_type, ref_id, started_at, ended_at, duration_min)
+		VALUES ($1::uuid, 'fault', pdh_uuid_v7(), date_trunc('day', now()) - interval '16 hours', date_trunc('day', now()) - interval '15 hours', 60)`, mate)
+	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM time_entries WHERE user_id = $1::uuid`, mate) })
+	day := listToday().AddDate(0, 0, -1)
+	id, err := e.h.createTimeProtocolBy(e.req(leader, "POST", "/", url.Values{}), timeSel{Subject: "person", ID: mate, From: day, To: day})
+	e.must(err)
+	if _, err := e.h.protoLoad(e.req(viewer, "GET", "/", nil), id); err != nil {
+		t.Fatalf("vorher unsichtbar: %v", err)
+	}
+	e.exec(`UPDATE protocol_entries SET user_id = pdh_uuid_v7() WHERE protocol_id = $1::uuid`, id)
+	if _, err := e.h.protoLoad(e.req(viewer, "GET", "/", nil), id); err == nil {
+		t.Error("Buchung einer unbekannten Person sichtbar")
+	}
+
+	// neu erzeugt zwischen Lesen und Löschen: der neue Stand wird nicht gelöscht
+	stale, err := e.h.protoStore().Get(e.ctx, id)
+	e.must(err)
+	e.exec(`UPDATE protocols SET generated_at = clock_timestamp() WHERE id = $1::uuid`, id)
+	if _, _, err := e.h.protoStore().Delete(e.ctx, id, stale.GeneratedAt); err != protocol.ErrNotDraft {
+		t.Errorf("veralteter Stand gelöscht: %v", err)
+	}
+}
+
+// Regeln: Rechte zur Laufzeit und Abteilungsgrenzen.
+func TestProtocolRuleRightsIntegration(t *testing.T) {
+	e := newProtoEnv(t)
+	depA, depB := e.dept("ProtoRA "), e.dept("ProtoRB ")
+	admin := e.person("prboss", "", append([]string{"timetracking.view_all"}, protoAllPerms...)...)
+	blind := e.person("prblind", "", "protocols.release") // ohne Wartung ansehen
+	local := e.person("prlokal", depA, "maintenance.view")
+	e.grant(local, "protocols.admin", depA, true)
+	resp := e.person("prresp", "")
+	releaser := e.person("prfrei", "", "maintenance.view", "protocols.release")
+	worker := e.person("prwork", depA)
+	e.warm()
+	e.quiet()
+
+	// Trigger mit Abteilung A auf einer Anlage der Abteilung B: A allein reicht nicht
+	infraB := e.infra("Fremd ", depB, "")
+	rule := e.id(`INSERT INTO protocol_triggers (name, event, action, infrastructure_id, department_id, created_by)
+		VALUES ($1, 'maintenance_completed', 'notify_releasers', $2::uuid, $3::uuid, $4::uuid) RETURNING id::text`,
+		"Grenze "+e.sfx, infraB, depA, admin)
+	if _, _, err := e.h.mayTriggerRule(e.req(local, "POST", "/", url.Values{}), rule); err == nil {
+		t.Error("Regel auf fremder Anlage änderbar")
+	}
+
+	// Freigeber: Recht in der Abteilung der Anlage oder verantwortlich
+	taskID, taskInfra := e.task(admin)
+	e.exec(`UPDATE infrastructure SET department_id = $2::uuid WHERE id = $1::uuid`, taskInfra, depA)
+	e.exec(`UPDATE maintenance_tasks SET responsible_to = $2::uuid WHERE id = $1::uuid`, taskID, resp)
+	got, err := e.h.protoReleasers(e.ctx, taskID)
+	e.must(err)
+	if !slices.Contains(got, releaser) || !slices.Contains(got, resp) || slices.Contains(got, blind) {
+		t.Errorf("Freigeber: %v (berechtigt %s, verantwortlich %s, ohne Sicht %s)", got, releaser, resp, blind)
+	}
+
+	// Zeitplan: täglich + Vormonat ergibt ein Protokoll je Monat; Recht entzogen: ruht
+	e.exec(`INSERT INTO time_entries (user_id, ref_type, ref_id, started_at, ended_at, duration_min)
+		VALUES ($1::uuid, 'fault', pdh_uuid_v7(), '2026-03-10 08:00+01', '2026-03-10 09:00+01', 60)`, worker)
+	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM time_entries WHERE user_id = $1::uuid`, worker) })
+	sched := e.id(`INSERT INTO protocol_schedules (name, frequency, at_time, period, subject_type, subject_id, created_by, last_slot)
+		VALUES ($1, 'daily', '00:00', 'prev_month', 'person', $2::uuid, $3::uuid, '2026-04-01') RETURNING id::text`,
+		"Monat "+e.sfx, worker, admin)
+	made := func() int { return e.count(`SELECT count(*) FROM protocols WHERE rule_id = $1::uuid`, sched) }
+	e.must(e.h.runProtocolSchedule(e.ctx, sched, time.Date(2026, 4, 3, 12, 0, 0, 0, time.Local)))
+	e.must(e.h.runProtocolSchedule(e.ctx, sched, time.Date(2026, 4, 4, 12, 0, 0, 0, time.Local)))
+	if made() != 1 {
+		t.Errorf("gleicher Zeitraum %d-mal", made())
+	}
+	e.exec(`DELETE FROM user_permissions WHERE user_id = $1::uuid AND permission_id IN (SELECT id FROM permissions WHERE key = 'protocols.admin')`, admin)
+	e.warm()
+	e.exec(`UPDATE protocol_schedules SET period = 'prev_day', last_slot = '2026-03-09' WHERE id = $1::uuid`, sched)
+	err = e.h.runProtocolSchedule(e.ctx, sched, time.Date(2026, 3, 11, 12, 0, 0, 0, time.Local))
+	if err == nil || made() != 1 {
+		t.Errorf("Regel ohne Verwaltungsrecht gelaufen: %v, %d", err, made())
 	}
 }
 

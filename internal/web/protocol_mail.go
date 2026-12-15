@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"html"
 	"mime"
@@ -126,39 +127,60 @@ func (h *Handler) sendProtocol(ctx context.Context, p *protocol.Protocol, to []s
 	if err != nil {
 		return err
 	}
+	// Regeln verschicken nicht am Spiegel und nicht in der Wartung
+	if origin == "trigger" && h.protoPaused() {
+		return errProtoPaused
+	}
+	sendID, to, err := h.protoStore().StartSend(ctx, p.ID, by, byName, origin, to)
+	if errors.Is(err, protocol.ErrSendRunning) {
+		return errProtoSending
+	}
+	if err != nil {
+		return err
+	}
+	if sendID == "" {
+		return nil // alle Empfänger haben die Mail schon
+	}
 	c := h.mailConfig()
-	company := h.company(ctx).Name
+	company := h.company(ctx)
 	subject := p.Kind.Label() + " " + p.Number + " · " + p.Title
 	text := "<p>Guten Tag,</p><p>im Anhang: " + html.EscapeString(p.Kind.Label()+" "+p.Number+" „"+p.Title+"“") + ".</p><p>" +
 		html.EscapeString(releaseText(p)) + "</p>"
-	text = mailAppendFooter(text, companyFooterHTML(h.company(ctx), h.contactPersonFor(ctx, by)))
-	raw, err := protocolMIME(mailFromHeader(c.From, company), to, subject, text, name, pdf)
-	if err != nil {
-		return err
+	text = mailAppendFooter(text, companyFooterHTML(company, h.contactPersonFor(ctx, by)))
+	raw, err := protocolMIME(mailFromHeader(c.From, company.Name), to, subject, text, name, pdf)
+	if err == nil {
+		if h.mailViaGraph() {
+			err = h.sendRawGraph(ctx, raw)
+		} else {
+			err = h.sendRawSMTP(mailAddrOnly(c.From), to, raw)
+		}
 	}
-	sendID, err := h.protoStore().StartSend(ctx, p.ID, by, byName, origin, to)
+	state, msg := protocol.SendSent, ""
 	if err != nil {
-		return err
-	}
-	if h.mailViaGraph() {
-		err = h.sendRawGraph(ctx, raw)
-	} else {
-		err = h.sendRawSMTP(mailAddrOnly(c.From), to, raw)
-	}
-	msg := ""
-	if err != nil {
-		msg = plainErr(err)
+		state, msg = protocol.SendError, plainErr(err)
+		if mailUnclear(err) {
+			state = protocol.SendUnclear
+		}
 		componentLog("protokolle").Warn().Err(err).Str("protokoll", p.Number).Msg("versand gescheitert")
 	}
 	// Ergebnis festhalten, auch wenn die Anfrage inzwischen abgebrochen wurde
-	if ferr := h.protoStore().FinishSend(context.WithoutCancel(ctx), sendID, msg); ferr != nil {
+	if ferr := h.protoStore().FinishSend(context.WithoutCancel(ctx), sendID, state, msg); ferr != nil {
 		componentLog("protokolle").Error().Err(ferr).Str("protokoll", p.Number).Msg("versandergebnis nicht gespeichert")
 	}
-	if msg != "" {
+	switch state {
+	case protocol.SendUnclear:
+		return errProtoUnclear
+	case protocol.SendError:
 		return protoRefusal("Versand gescheitert: " + msg)
 	}
 	return nil
 }
+
+const (
+	errProtoSending = protoRefusal("An diese Empfänger wird gerade verschickt. Bitte kurz warten.")
+	errProtoUnclear = protoRefusal("Versand unklar: Die Mail ist vielleicht angekommen. Vor einem neuen Versuch beim Empfänger nachfragen.")
+	errProtoPaused  = protoRefusal("Spiegel oder Wartung: Regeln verschicken gerade nicht.")
+)
 
 func releaseText(p *protocol.Protocol) string {
 	if p.ReleasedAt == nil {

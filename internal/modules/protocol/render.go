@@ -38,7 +38,7 @@ func stampLines(s Stamp) (number, release string) {
 	if s.Draft {
 		return number, "Entwurf – noch nicht freigegeben"
 	}
-	release = "Freigegeben von " + s.ReleasedBy + " am " + s.ReleasedAt.Format("02.01.2006, 15:04") + " Uhr"
+	release = "Freigegeben von " + s.ReleasedBy + " am " + s.ReleasedAt.In(time.Local).Format("02.01.2006, 15:04") + " Uhr"
 	if s.SelfReleased {
 		release += " · selbst freigegeben"
 	}
@@ -562,45 +562,51 @@ func (r *renderer) table(e Element) {
 		if row.Sub != "" && len(e.Columns) > 0 {
 			sub = r.wrap(row.Sub, e.Columns[0].W-2*pad)
 		}
-		// Zeilen, die höher als eine Seite wären, werden gekappt.
-		limit := int((r.bottom-r.top-20)/lh) - len(sub)
-		n = min(n, max(limit, 1))
-		h := float64(n+len(sub))*lh + 2*pad
-		if !grid {
-			h += 1
-		}
-		breakFor(h)
-		lh = r.setStyle(e.Style, row.Sum)
-		cx := x
-		for i, c := range e.Columns {
-			if grid {
-				r.pdf.SetDrawColor(150, 150, 150)
-				r.pdf.Rect(cx, r.y, c.W, h, "D")
+		// Zeilen, die höher als eine Seite wären, laufen in Abschnitten weiter.
+		limit := max(int((r.bottom-r.top-20)/lh)-len(sub), 1)
+		for from := 0; from < n; from += limit {
+			part := min(n-from, limit)
+			under := sub
+			if from+part < n {
+				under = nil
 			}
-			bold := row.Sum
-			r.setStyle(e.Style, bold)
-			if row.Muted {
-				r.pdf.SetTextColor(130, 130, 130)
+			h := float64(part+len(under))*lh + 2*pad
+			if !grid {
+				h += 1
 			}
-			if c.Key == "rating" && row.Tone != "" {
-				r.setStyle(e.Style, true)
-				if row.Tone == "ok" {
-					r.pdf.SetTextColor(5, 120, 70)
-				} else {
-					r.pdf.SetTextColor(190, 30, 30)
+			breakFor(h)
+			lh = r.setStyle(e.Style, row.Sum)
+			cx := x
+			for i, c := range e.Columns {
+				if grid {
+					r.pdf.SetDrawColor(150, 150, 150)
+					r.pdf.Rect(cx, r.y, c.W, h, "D")
 				}
+				r.setStyle(e.Style, row.Sum)
+				if row.Muted {
+					r.pdf.SetTextColor(130, 130, 130)
+				}
+				if c.Key == "rating" && row.Tone != "" {
+					r.setStyle(e.Style, true)
+					if row.Tone == "ok" {
+						r.pdf.SetTextColor(5, 120, 70)
+					} else {
+						r.pdf.SetTextColor(190, 30, 30)
+					}
+				}
+				chunk := cells[i][min(from, len(cells[i])):min(from+part, len(cells[i]))]
+				r.lines(cx+pad, r.y+pad, c.W-2*pad, lh, chunk, c.Align)
+				cx += c.W
 			}
-			r.lines(cx+pad, r.y+pad, c.W-2*pad, lh, cells[i][:min(len(cells[i]), n)], c.Align)
-			cx += c.W
+			if len(under) > 0 {
+				slh := r.setStyle(Style{Size: max(e.Style.Size-1.5, 7), Gray: 110}, false)
+				r.lines(x+pad, r.y+pad+float64(part)*lh, e.Columns[0].W-2*pad, slh, under, "L")
+			}
+			if e.Style.Underline && from+part == n {
+				r.hline(x, r.y+h, e.W, 190)
+			}
+			r.y += h
 		}
-		if len(sub) > 0 {
-			slh := r.setStyle(Style{Size: max(e.Style.Size-1.5, 7), Gray: 110}, false)
-			r.lines(x+pad, r.y+pad+float64(n)*lh, e.Columns[0].W-2*pad, slh, sub, "L")
-		}
-		if e.Style.Underline {
-			r.hline(x, r.y+h, e.W, 190)
-		}
-		r.y += h
 		if len(row.Photos) > 0 {
 			breakFor(photoH + 4)
 			r.photos(row.Photos, x+9, r.y+2, e.W-9)

@@ -3948,5 +3948,13 @@
  "Bitte eine Uhrzeit angeben.": "Indicați o oră.",
  "Dir fehlt das Recht, Trigger zu speichern.": "Nu aveți dreptul să salvați declanșatoare.",
  "Bitte das Ereignis wählen.": "Alegeți evenimentul.",
- "Ungültige Auswahl.": "Selecție nevalidă."
+ "Ungültige Auswahl.": "Selecție nevalidă.",
+ "An diese Empfänger wird gerade verschickt. Bitte kurz warten.": "Se trimite chiar acum către acești destinatari. Așteptați puțin.",
+ "Versand unklar: Die Mail ist vielleicht angekommen. Vor einem neuen Versuch beim Empfänger nachfragen.": "Trimitere neclară: e-mailul poate că a ajuns. Întrebați destinatarul înainte de o nouă încercare.",
+ "Spiegel oder Wartung: Regeln verschicken gerade nicht.": "Server oglindă sau mentenanță: regulile nu trimit momentan.",
+ "Für diesen Zeitraum gibt es schon ein Protokoll.": "Pentru această perioadă există deja un proces-verbal.",
+ "Die Person, die die Regel angelegt hat, darf sie nicht mehr verwalten. Die Regel ruht.": "Persoana care a creat regula nu o mai poate administra. Regula este suspendată.",
+ "Die Person, die die Regel angelegt hat, darf nicht versenden. Die Regel ruht.": "Persoana care a creat regula nu are voie să trimită. Regula este suspendată.",
+ "Für einen Versand-Trigger brauchst du das Recht, Protokolle zu versenden.": "Pentru un declanșator de trimitere aveți nevoie de dreptul de a trimite procese-verbale.",
+ "Die Regel wurde inzwischen geändert oder gelöscht. Bitte neu laden.": "Regula a fost între timp modificată sau ștearsă. Reîncărcați."
 }

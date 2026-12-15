@@ -5,6 +5,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -96,6 +97,8 @@ func (h *Handler) releaseProtocol(r *http.Request, id string) error {
 // protoPublishReleased: das freigegebene PDF ersetzt die Anhänge aller Fassungen
 // dieser Nummer am Auftrag und an der Anlage.
 func (h *Handler) protoPublishReleased(ctx context.Context, p *protocol.Protocol, data []byte, userID string) {
+	protoAttachMu.Lock()
+	defer protoAttachMu.Unlock()
 	var old []string
 	if err := h.db.QueryRow(ctx, `SELECT COALESCE(array_agg(x::text), '{}') FROM protocols,
 		LATERAL unnest(ARRAY[task_attachment_id, infra_attachment_id]) x WHERE number = $1 AND x IS NOT NULL`, p.Number).Scan(&old); err != nil {
@@ -166,11 +169,7 @@ func (h *Handler) regenerateProtocol(r *http.Request, id string) error {
 		return err
 	}
 	if p.TaskAttachmentID != "" || p.InfraAttachmentID != "" {
-		fresh, err := h.protoStore().Get(ctx, p.ID)
-		if err != nil {
-			return err
-		}
-		h.protoAttachDraft(ctx, fresh, getUser(r).ID)
+		h.protoAttachDraft(ctx, p, getUser(r).ID)
 	}
 	return nil
 }
@@ -216,13 +215,16 @@ func (h *Handler) deleteProtocol(r *http.Request, id string) error {
 	if !h.protoCanDelete(r, p) {
 		return protoRefusal("Dir fehlt das Recht, dieses Protokoll zu löschen.")
 	}
-	if err := h.protoStore().Delete(ctx, p.ID); err != nil {
+	protoAttachMu.Lock()
+	defer protoAttachMu.Unlock()
+	taskAttachment, infraAttachment, err := h.protoStore().Delete(ctx, p.ID, p.GeneratedAt)
+	if err != nil {
 		if err == protocol.ErrNotDraft {
-			return protoRefusal("Freigegebene Protokolle können nicht gelöscht werden.")
+			return protoRefusal("Das Protokoll wurde inzwischen freigegeben oder neu erzeugt. Bitte neu laden.")
 		}
 		return err
 	}
-	h.protoRemoveAttachments(ctx, p.TaskAttachmentID, p.InfraAttachmentID)
+	h.protoRemoveAttachments(ctx, taskAttachment, infraAttachment)
 	return nil
 }
 
@@ -271,6 +273,9 @@ func (h *Handler) createTimeProtocolBy(r *http.Request, sel timeSel) (string, er
 		return "", protoRefusal("Dir fehlt das Recht, Protokolle zu erstellen.")
 	}
 	p, err := h.timeDraft(r, sel)
+	if errors.Is(err, errProtoHidden) {
+		err = errProtoEmpty // verrät nicht, ob es fremde Buchungen gibt
+	}
 	if err != nil {
 		return "", err
 	}

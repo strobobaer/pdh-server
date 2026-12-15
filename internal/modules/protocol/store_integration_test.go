@@ -130,15 +130,25 @@ func TestReleasedProtocolFrozen(t *testing.T) {
 			t.Error("erlaubt:", sql)
 		}
 	}
-	if err := s.Delete(ctx, p.ID); !errors.Is(err, ErrNotDraft) {
-		t.Errorf("Löschen: %v", err)
-	}
-	id, err := s.StartSend(ctx, p.ID, "", "Vera", "manual", []string{"a@b.de"})
+	cur, err := s.Get(ctx, p.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.FinishSend(ctx, id, ""); err != nil {
+	if _, _, err := s.Delete(ctx, p.ID, cur.GeneratedAt); !errors.Is(err, ErrNotDraft) {
+		t.Errorf("Löschen: %v", err)
+	}
+	id, to, err := s.StartSend(ctx, p.ID, "", "Vera", "manual", []string{"a@b.de"})
+	if err != nil || len(to) != 1 {
+		t.Fatal(to, err)
+	}
+	if _, _, err := s.StartSend(ctx, p.ID, "", "Vera", "manual", []string{"A@B.de"}); !errors.Is(err, ErrSendRunning) {
+		t.Errorf("zweiter Versand während des ersten: %v", err)
+	}
+	if err := s.FinishSend(ctx, id, SendSent, ""); err != nil {
 		t.Fatal(err)
+	}
+	if _, to, err := s.StartSend(ctx, p.ID, "", "Regel", "trigger", []string{"a@b.de"}); err != nil || len(to) != 0 {
+		t.Errorf("Trigger an schon bedienten Empfänger: %v %v", to, err)
 	}
 	got, err := s.Get(ctx, p.ID)
 	if err != nil || got.State != StateSent || got.SendState != "sent" || got.Data.Fields["title"] != "ab" {

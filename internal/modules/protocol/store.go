@@ -21,10 +21,21 @@ const (
 )
 
 var (
-	ErrNotFound = errors.New("protokoll nicht gefunden")
-	ErrHasDraft = errors.New("zu diesem Protokoll gibt es schon einen Entwurf")
-	ErrNotDraft = errors.New("das Protokoll ist kein Entwurf mehr")
+	ErrNotFound    = errors.New("protokoll nicht gefunden")
+	ErrHasDraft    = errors.New("zu diesem Protokoll gibt es schon einen Entwurf")
+	ErrNotDraft    = errors.New("das Protokoll ist kein Entwurf mehr")
+	ErrSendRunning = errors.New("an diese Empfänger wird gerade verschickt")
 )
+
+// Ergebnisse eines Versands. „unclear“: die Mail ist vielleicht angekommen.
+const (
+	SendSent    = "sent"
+	SendError   = "error"
+	SendUnclear = "unclear"
+)
+
+// sendBusy: so lange gilt ein Versand ohne Ergebnis als noch unterwegs.
+const sendBusy = 10 * time.Minute
 
 // Entry: eine Buchung eines Zeitprotokolls, für die Sichtprüfung.
 type Entry struct {
@@ -43,7 +54,7 @@ type Protocol struct {
 	Partial                                 bool
 	DeptGroups                              [][]string
 	OwnWork, Persons                        []string
-	Entries                                 []Entry // nur beim Schreiben und über Entries()
+	Entries                                 []Entry // Zeitprotokoll: die Buchungen, im selben Stand gelesen
 	Origin, RuleID                          string
 	CreatedBy, CreatedByName                string
 	CreatedAt, GeneratedAt                  time.Time
@@ -199,8 +210,9 @@ func writeLinks(ctx context.Context, tx pgx.Tx, p *Protocol) error {
 	return err
 }
 
-// UpdateDraft ersetzt den Stand eines Entwurfs (neu erzeugen).
-func (s Store) UpdateDraft(ctx context.Context, tx pgx.Tx, p *Protocol) error {
+// UpdateDraft ersetzt den Stand eines Entwurfs (neu erzeugen), aber nur den, der
+// mit generatedAt gelesen wurde – sonst ErrNotDraft.
+func (s Store) UpdateDraft(ctx context.Context, tx pgx.Tx, p *Protocol, generatedAt time.Time) error {
 	tpl, data, groups, err := marshal(p)
 	if err != nil {
 		return err
@@ -208,8 +220,8 @@ func (s Store) UpdateDraft(ctx context.Context, tx pgx.Tx, p *Protocol) error {
 	tag, err := tx.Exec(ctx, `UPDATE protocols SET title = $2, period_from = $3::date, period_to = $4::date,
 			infrastructure_id = $5::uuid, template = $6::jsonb, data = $7::jsonb, partial = $8, dept_groups = $9::jsonb,
 			own_work = $10::uuid[], generated_at = clock_timestamp(), updated_at = now()
-		WHERE id = $1::uuid AND state = 'draft'`, p.ID, p.Title, dateArg(p.PeriodFrom), dateArg(p.PeriodTo),
-		nul(p.InfraID), tpl, data, p.Partial, groups, strs(p.OwnWork))
+		WHERE id = $1::uuid AND state = 'draft' AND generated_at = $11`, p.ID, p.Title, dateArg(p.PeriodFrom), dateArg(p.PeriodTo),
+		nul(p.InfraID), tpl, data, p.Partial, groups, strs(p.OwnWork), generatedAt)
 	if err != nil {
 		return err
 	}
@@ -227,16 +239,18 @@ const columns = `p.id::text, p.kind, p.number, p.version, p.state, p.title, p.pe
 	COALESCE(p.task_attachment_id::text, ''), COALESCE(p.infra_attachment_id::text, ''),
 	COALESCE((SELECT max(n.version) FROM protocols n WHERE n.number = p.number AND n.version > p.version), 0),
 	COALESCE((SELECT s.state FROM protocol_sends s WHERE s.protocol_id = p.id ORDER BY s.created_at DESC, s.id DESC LIMIT 1), ''),
-	ARRAY(SELECT pp.user_id::text FROM protocol_persons pp WHERE pp.protocol_id = p.id ORDER BY 1)`
+	ARRAY(SELECT pp.user_id::text FROM protocol_persons pp WHERE pp.protocol_id = p.id ORDER BY 1),
+	COALESCE((SELECT jsonb_agg(jsonb_build_object('ID', pe.entry_id, 'UserID', pe.user_id, 'InfraID', pe.infrastructure_id,
+		'RefType', pe.ref_type, 'RefID', pe.ref_id)) FROM protocol_entries pe WHERE pe.protocol_id = p.id), '[]')`
 
 func scan(row pgx.Row, extra ...any) (*Protocol, error) {
 	p := &Protocol{}
 	var kind string
-	var groups []byte
+	var groups, entries []byte
 	dest := []any{&p.ID, &kind, &p.Number, &p.Version, &p.State, &p.Title, &p.PeriodFrom, &p.PeriodTo,
 		&p.TaskID, &p.InfraID, &p.SubjectType, &p.SubjectID, &p.Partial, &groups, &p.OwnWork, &p.Origin, &p.RuleID, &p.CreatedBy,
 		&p.CreatedByName, &p.CreatedAt, &p.GeneratedAt, &p.ReleasedAt, &p.ReleasedBy, &p.ReleasedName, &p.PDFName, &p.SelfReleased,
-		&p.TaskAttachmentID, &p.InfraAttachmentID, &p.NewerVersion, &p.SendState, &p.Persons}
+		&p.TaskAttachmentID, &p.InfraAttachmentID, &p.NewerVersion, &p.SendState, &p.Persons, &entries}
 	if err := row.Scan(append(dest, extra...)...); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrNotFound
@@ -244,8 +258,10 @@ func scan(row pgx.Row, extra ...any) (*Protocol, error) {
 		return nil, err
 	}
 	p.Kind = Kind(kind)
-	_ = json.Unmarshal(groups, &p.DeptGroups)
-	return p, nil
+	if err := json.Unmarshal(groups, &p.DeptGroups); err != nil {
+		return nil, err
+	}
+	return p, json.Unmarshal(entries, &p.Entries)
 }
 
 // Get liefert ein Protokoll samt Vorlage und Daten (ohne PDF). q: Pool oder
@@ -348,25 +364,6 @@ func (s Store) List(ctx context.Context, f Filter) ([]*Protocol, error) {
 	return out, rows.Err()
 }
 
-// Entries: die Buchungen eines Zeitprotokolls.
-func (s Store) Entries(ctx context.Context, id string) ([]Entry, error) {
-	rows, err := s.DB.Query(ctx, `SELECT entry_id::text, user_id::text, COALESCE(infrastructure_id::text, ''), ref_type, COALESCE(ref_id::text, '')
-		FROM protocol_entries WHERE protocol_id = $1::uuid`, id)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []Entry
-	for rows.Next() {
-		var e Entry
-		if err := rows.Scan(&e.ID, &e.UserID, &e.InfraID, &e.RefType, &e.RefID); err != nil {
-			return nil, err
-		}
-		out = append(out, e)
-	}
-	return out, rows.Err()
-}
-
 // Release friert den Entwurf ein. Gelingt nur, solange er noch Entwurf ist und
 // seit generatedAt nicht neu erzeugt wurde – sonst ErrNotDraft.
 func (s Store) Release(ctx context.Context, tx pgx.Tx, id string, generatedAt, at time.Time, by, name string, self bool, pdfName string, pdf []byte) error {
@@ -382,16 +379,16 @@ func (s Store) Release(ctx context.Context, tx pgx.Tx, id string, generatedAt, a
 	return nil
 }
 
-// Delete entfernt einen Entwurf.
-func (s Store) Delete(ctx context.Context, id string) error {
-	tag, err := s.DB.Exec(ctx, `DELETE FROM protocols WHERE id = $1::uuid AND state = 'draft'`, id)
-	if err != nil {
-		return err
+// Delete entfernt den Entwurf, wie er mit generatedAt gelesen wurde, und liefert
+// seine Anhänge am Auftrag und an der Anlage.
+func (s Store) Delete(ctx context.Context, id string, generatedAt time.Time) (taskAttachment, infraAttachment string, err error) {
+	err = s.DB.QueryRow(ctx, `DELETE FROM protocols WHERE id = $1::uuid AND state = 'draft' AND generated_at = $2
+		RETURNING COALESCE(task_attachment_id::text, ''), COALESCE(infra_attachment_id::text, '')`, id, generatedAt).
+		Scan(&taskAttachment, &infraAttachment)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = ErrNotDraft
 	}
-	if tag.RowsAffected() == 0 {
-		return ErrNotDraft
-	}
-	return nil
+	return
 }
 
 // Send: ein Eintrag im Versandverlauf.
@@ -419,20 +416,59 @@ func (s Store) Sends(ctx context.Context, id string) ([]Send, error) {
 	return out, rows.Err()
 }
 
-// StartSend hält den Versand fest, bevor die Mail rausgeht.
-func (s Store) StartSend(ctx context.Context, protocolID, by, name, origin string, to []string) (string, error) {
+// StartSend hält den Versand fest, bevor die Mail rausgeht, und liefert die
+// Empfänger, an die verschickt werden soll. Läuft an einen davon gerade ein Versand:
+// ErrSendRunning. Ein Trigger lässt außerdem aus, wer die Mail schon hat oder
+// haben könnte; bleibt niemand, ist die Kennung leer.
+func (s Store) StartSend(ctx context.Context, protocolID, by, name, origin string, to []string) (string, []string, error) {
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return "", nil, err
+	}
+	defer tx.Rollback(ctx)
+	// die Zeile des Protokolls reiht gleichzeitige Aufträge auf
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM protocols WHERE id = $1::uuid FOR NO KEY UPDATE`, protocolID); err != nil {
+		return "", nil, err
+	}
+	rows, err := tx.Query(ctx, `SELECT lower(r), bool_or(state = 'sending' AND created_at > now() - make_interval(secs => $2))
+		FROM protocol_sends, unnest(recipients) r WHERE protocol_id = $1::uuid AND state <> 'error' GROUP BY 1`,
+		protocolID, sendBusy.Seconds())
+	if err != nil {
+		return "", nil, err
+	}
+	busy := map[string]bool{}
+	var address string
+	var running bool
+	if _, err := pgx.ForEachRow(rows, []any{&address, &running}, func() error {
+		busy[address] = running
+		return nil
+	}); err != nil {
+		return "", nil, err
+	}
+	var claimed []string
+	for _, a := range to {
+		running, had := busy[strings.ToLower(a)]
+		if running {
+			return "", nil, ErrSendRunning
+		}
+		if had && origin == "trigger" {
+			continue
+		}
+		claimed = append(claimed, a)
+	}
+	if len(claimed) == 0 {
+		return "", nil, nil
+	}
 	var id string
-	err := s.DB.QueryRow(ctx, `INSERT INTO protocol_sends (protocol_id, sent_by, sent_by_name, origin, recipients)
-		VALUES ($1::uuid, $2::uuid, $3, $4, $5) RETURNING id::text`, protocolID, nul(by), name, origin, to).Scan(&id)
-	return id, err
+	if err := tx.QueryRow(ctx, `INSERT INTO protocol_sends (protocol_id, sent_by, sent_by_name, origin, recipients)
+		VALUES ($1::uuid, $2::uuid, $3, $4, $5) RETURNING id::text`, protocolID, nul(by), name, origin, claimed).Scan(&id); err != nil {
+		return "", nil, err
+	}
+	return id, claimed, tx.Commit(ctx)
 }
 
 // FinishSend vermerkt das Ergebnis; bei Erfolg wird das Protokoll „versendet“.
-func (s Store) FinishSend(ctx context.Context, sendID string, sendErr string) error {
-	state := "sent"
-	if sendErr != "" {
-		state = "error"
-	}
+func (s Store) FinishSend(ctx context.Context, sendID, state, sendErr string) error {
 	_, err := s.DB.Exec(ctx, `WITH x AS (UPDATE protocol_sends SET state = $2, error = $3 WHERE id = $1::uuid RETURNING protocol_id)
 		UPDATE protocols p SET state = 'sent', updated_at = now() FROM x
 		WHERE p.id = x.protocol_id AND p.state = 'released' AND $2 = 'sent'`, sendID, state, sendErr)

@@ -3948,5 +3948,13 @@
  "Bitte eine Uhrzeit angeben.": "Lütfen saat girin.",
  "Dir fehlt das Recht, Trigger zu speichern.": "Tetikleyici kaydetme yetkiniz yok.",
  "Bitte das Ereignis wählen.": "Lütfen olayı seçin.",
- "Ungültige Auswahl.": "Geçersiz seçim."
+ "Ungültige Auswahl.": "Geçersiz seçim.",
+ "An diese Empfänger wird gerade verschickt. Bitte kurz warten.": "Bu alıcılara şu anda gönderiliyor. Lütfen biraz bekleyin.",
+ "Versand unklar: Die Mail ist vielleicht angekommen. Vor einem neuen Versuch beim Empfänger nachfragen.": "Gönderim belirsiz: e-posta ulaşmış olabilir. Yeniden denemeden önce alıcıya sorun.",
+ "Spiegel oder Wartung: Regeln verschicken gerade nicht.": "Yansı veya bakım: kurallar şu anda göndermiyor.",
+ "Für diesen Zeitraum gibt es schon ein Protokoll.": "Bu dönem için zaten bir tutanak var.",
+ "Die Person, die die Regel angelegt hat, darf sie nicht mehr verwalten. Die Regel ruht.": "Kuralı oluşturan kişi artık onu yönetemiyor. Kural beklemede.",
+ "Die Person, die die Regel angelegt hat, darf nicht versenden. Die Regel ruht.": "Kuralı oluşturan kişinin gönderme yetkisi yok. Kural beklemede.",
+ "Für einen Versand-Trigger brauchst du das Recht, Protokolle zu versenden.": "Gönderim tetikleyicisi için tutanak gönderme yetkisi gerekir.",
+ "Die Regel wurde inzwischen geändert oder gelöscht. Bitte neu laden.": "Kural bu arada değiştirilmiş veya silinmiş. Lütfen yeniden yükleyin."
 }

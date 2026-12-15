@@ -80,7 +80,8 @@ CREATE TABLE IF NOT EXISTS protocol_persons (
 );
 CREATE INDEX IF NOT EXISTS protocol_persons_user ON protocol_persons (user_id);
 
--- Versandverlauf. 'sending' wird vor dem Versand gesetzt und nie von selbst wiederholt.
+-- Versandverlauf. 'sending' wird vor dem Versand gesetzt; 'sending' und 'unclear'
+-- (Ergebnis unbekannt) wiederholt das Programm nie von selbst.
 CREATE TABLE IF NOT EXISTS protocol_sends (
     id           uuid        PRIMARY KEY DEFAULT pdh_uuid_v7(),
     protocol_id  uuid        NOT NULL REFERENCES protocols(id) ON DELETE CASCADE,
@@ -88,7 +89,7 @@ CREATE TABLE IF NOT EXISTS protocol_sends (
     sent_by_name text        NOT NULL DEFAULT '',
     recipients   text[]      NOT NULL DEFAULT '{}',
     origin       text        NOT NULL DEFAULT 'manual',
-    state        text        NOT NULL DEFAULT 'sending' CHECK (state IN ('sending', 'sent', 'error')),
+    state        text        NOT NULL DEFAULT 'sending' CHECK (state IN ('sending', 'sent', 'error', 'unclear')),
     error        text        NOT NULL DEFAULT '',
     created_at   timestamptz NOT NULL DEFAULT now()
 );
@@ -136,7 +137,7 @@ CREATE TABLE IF NOT EXISTS protocol_events (
     id          uuid        PRIMARY KEY DEFAULT pdh_uuid_v7(),
     key         text        NOT NULL UNIQUE,
     event       text        NOT NULL,
-    protocol_id uuid        REFERENCES protocols(id) ON DELETE CASCADE,
+    protocol_id uuid        REFERENCES protocols(id) ON DELETE SET NULL,
     task_id     uuid        REFERENCES maintenance_tasks(id) ON DELETE CASCADE,
     created_at  timestamptz NOT NULL DEFAULT now(),
     done_at     timestamptz

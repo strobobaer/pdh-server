@@ -3948,5 +3948,13 @@
  "Bitte eine Uhrzeit angeben.": "Внесете време.",
  "Dir fehlt das Recht, Trigger zu speichern.": "Немате право да зачувувате тригери.",
  "Bitte das Ereignis wählen.": "Изберете настан.",
- "Ungültige Auswahl.": "Неважечки избор."
+ "Ungültige Auswahl.": "Неважечки избор.",
+ "An diese Empfänger wird gerade verschickt. Bitte kurz warten.": "Испраќањето до овие примачи е во тек. Почекајте малку.",
+ "Versand unklar: Die Mail ist vielleicht angekommen. Vor einem neuen Versuch beim Empfänger nachfragen.": "Испраќањето е нејасно: пораката можеби пристигнала. Прашајте го примачот пред нов обид.",
+ "Spiegel oder Wartung: Regeln verschicken gerade nicht.": "Огледален сервер или одржување: правилата моментално не испраќаат.",
+ "Für diesen Zeitraum gibt es schon ein Protokoll.": "За овој период веќе постои записник.",
+ "Die Person, die die Regel angelegt hat, darf sie nicht mehr verwalten. Die Regel ruht.": "Лицето што го креирало правилото повеќе не смее да управува со него. Правилото мирува.",
+ "Die Person, die die Regel angelegt hat, darf nicht versenden. Die Regel ruht.": "Лицето што го креирало правилото не смее да испраќа. Правилото мирува.",
+ "Für einen Versand-Trigger brauchst du das Recht, Protokolle zu versenden.": "За тригер за испраќање потребно е право за испраќање записници.",
+ "Die Regel wurde inzwischen geändert oder gelöscht. Bitte neu laden.": "Правилото во меѓувреме е изменето или избришано. Вчитајте повторно."
 }

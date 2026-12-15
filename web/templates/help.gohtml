@@ -997,7 +997,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-send"></i> So sendest du</b>
     <ol class="hb-steps">
       <li>Nur Freigegebenes: <b>Senden</b>, Benutzer wählen oder E-Mail-Adressen eintragen, <b>Jetzt senden</b>.</li>
-      <li>Unter <b>Versand</b> steht, wer wann an wen geschickt hat. Schlug der Versand fehl, steht der Grund dabei. <b>Versand unklar</b> heißt: PDH weiß nicht, ob die Mail raus ist – es sendet nie von selbst ein zweites Mal.</li>
+      <li>Unter <b>Versand</b> steht, wer wann an wen geschickt hat. Schlug der Versand fehl, steht der Grund dabei. <b>Versand unklar</b> heißt: PDH weiß nicht, ob die Mail raus ist – es sendet nie von selbst ein zweites Mal. Vor einem neuen Versuch beim Empfänger nachfragen.</li>
+      <li>Wird an dieselben Empfänger gerade verschickt, lehnt das PDH einen zweiten Auftrag ab – kurz warten.</li>
     </ol></div>
   <p><b>Liste:</b> nach Art, Stand, Zeitraum, Anlage und Person filtern. Mehrere anhaken und gemeinsam <b>Drucken</b> (als ZIP), <b>Freigeben</b> oder <b>Senden</b>.</p>
   <div class="hb-howto"><b><i class="ti ti-bolt"></i> Selbsttätig (nur „Protokollierung verwalten“)</b>
@@ -1006,8 +1007,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Zeitplan</b>: legt z. B. jeden Montag den Entwurf für die Vorwoche an. Vergangene Termine werden nicht nachgeholt.</li>
       <li><b>Trigger</b>: benachrichtigt nach einem Wartungsabschluss die Freigeber, oder sendet ein freigegebenes Protokoll an feste Empfänger.</li>
     </ul>
-    Jede Regel läuft mit den Rechten der Person, die sie zuletzt gespeichert hat. Ist diese deaktiviert, ruht die Regel und zeigt den Grund. Am Spiegelserver und in der Wartung läuft nichts.</div>
-  <p><b>Sehen darfst du ein Protokoll</b> nur mit dem Recht <b>Protokolle ansehen</b> (oder als verantwortliche Person) <b>und</b> wenn du die Daten darin sehen darfst. Zeitprotokolle enthalten Arbeitszeiten von Personen – vor dem Einsatz der selbsttätigen Regeln mit dem Betriebsrat abstimmen.</p>
+    Jede Regel läuft mit den Rechten der Person, die sie zuletzt gespeichert hat. Ist diese deaktiviert oder darf sie es nicht mehr (auch: nicht mehr versenden), ruht die Regel und zeigt den Grund. Gibt es für Regel, Person bzw. Gruppe und Zeitraum schon ein Protokoll, entsteht kein zweites. Am Spiegelserver und in der Wartung läuft nichts.</div>
+  <p><b>Sehen darfst du ein Protokoll</b> nur mit dem Recht <b>Protokolle ansehen</b> (oder als verantwortliche Person) <b>und</b> wenn du die Daten darin sehen darfst (beim Wartungsprotokoll: <b>Wartung ansehen</b> in der Abteilung des Auftrags oder am Auftrag beteiligt). Zeitprotokolle enthalten Arbeitszeiten von Personen – vor dem Einsatz der selbsttätigen Regeln mit dem Betriebsrat abstimmen.</p>
   {{template "hb-shots" (dict "Ref" (index $s "protokolle") "Can" $can)}}
 </section>
 

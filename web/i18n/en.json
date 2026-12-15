@@ -3948,5 +3948,13 @@
  "Bitte eine Uhrzeit angeben.": "Please enter a time.",
  "Dir fehlt das Recht, Trigger zu speichern.": "You lack the right to save triggers.",
  "Bitte das Ereignis wählen.": "Please choose the event.",
- "Ungültige Auswahl.": "Invalid selection."
+ "Ungültige Auswahl.": "Invalid selection.",
+ "An diese Empfänger wird gerade verschickt. Bitte kurz warten.": "Sending to these recipients is in progress. Please wait a moment.",
+ "Versand unklar: Die Mail ist vielleicht angekommen. Vor einem neuen Versuch beim Empfänger nachfragen.": "Sending unclear: the e-mail may have arrived. Ask the recipient before trying again.",
+ "Spiegel oder Wartung: Regeln verschicken gerade nicht.": "Mirror or maintenance: rules do not send at the moment.",
+ "Für diesen Zeitraum gibt es schon ein Protokoll.": "There is already a record for this period.",
+ "Die Person, die die Regel angelegt hat, darf sie nicht mehr verwalten. Die Regel ruht.": "The person who created the rule may no longer manage it. The rule is paused.",
+ "Die Person, die die Regel angelegt hat, darf nicht versenden. Die Regel ruht.": "The person who created the rule may not send. The rule is paused.",
+ "Für einen Versand-Trigger brauchst du das Recht, Protokolle zu versenden.": "A sending trigger requires the right to send records.",
+ "Die Regel wurde inzwischen geändert oder gelöscht. Bitte neu laden.": "The rule has since been changed or deleted. Please reload."
 }

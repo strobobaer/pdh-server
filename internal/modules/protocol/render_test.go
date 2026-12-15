@@ -106,6 +106,21 @@ func TestRenderPaginatesLongTable(t *testing.T) {
 	}
 }
 
+// Eine Zelle, die höher als eine Seite ist, läuft auf den nächsten weiter – nichts fehlt.
+func TestRenderSplitsTallRow(t *testing.T) {
+	d := sampleData(KindMaintenance, 1)
+	row := d.Tables["checklist"].Rows[0]
+	row.Cells["label"] = strings.Repeat("Zeile\n", 600)
+	d.Tables["checklist"] = Table{Rows: []Row{row}}
+	out, err := Render(Builtin(KindMaintenance), d, Stamp{Draft: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := pages(out); n < 8 || n > 20 {
+		t.Fatalf("600 Zeilen in einer Zelle auf %d Seiten", n)
+	}
+}
+
 func TestRenderHostileInput(t *testing.T) {
 	d := sampleData(KindMaintenance, 1)
 	d.Fields["title"] = "😀 Prüfung ✓ ⌀ 中文 " + strings.Repeat("W", 10000)

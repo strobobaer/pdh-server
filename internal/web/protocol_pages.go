@@ -175,7 +175,7 @@ func protoNotes(lang string, p *protocol.Protocol) string {
 	switch p.SendState {
 	case "error":
 		notes = append(notes, tr(lang, "Versand gescheitert"))
-	case "sending":
+	case "sending", "unclear":
 		notes = append(notes, tr(lang, "Versand unklar"))
 	}
 	return strings.Join(notes, " · ")
@@ -362,7 +362,7 @@ func (h *Handler) protocolDetail(w http.ResponseWriter, r *http.Request, id, err
 	if p.NewerVersion > 0 {
 		if list, err := h.protoStore().List(ctx, protocol.Filter{Number: p.Number}); err == nil {
 			for _, o := range list {
-				if o.Version == p.NewerVersion {
+				if o.Version == p.NewerVersion && h.protoCanView(r, o) {
 					d.NewerID = o.ID
 				}
 			}
@@ -377,7 +377,7 @@ func (h *Handler) protocolDetail(w http.ResponseWriter, r *http.Request, id, err
 		switch {
 		case s.State == "error":
 			state = "Fehlgeschlagen"
-		case s.State == "sending":
+		case s.State == "sending", s.State == "unclear":
 			state = "Versand unklar"
 		}
 		d.Sends = append(d.Sends, protoSendRow{When: s.CreatedAt.In(time.Local).Format("02.01.2006 15:04"), By: s.SentByName,
@@ -462,7 +462,12 @@ func (h *Handler) ProtocolBulk(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Ungültige Eingabe", http.StatusBadRequest)
 		return
 	}
-	ids := r.PostForm["id"]
+	var ids []string
+	for _, id := range r.PostForm["id"] {
+		if !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
 	action := r.PostFormValue("action")
 	lang := h.requestLang(r)
 	switch {

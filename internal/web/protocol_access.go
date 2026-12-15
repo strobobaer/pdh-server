@@ -54,8 +54,9 @@ func (h *Handler) protoHasPerm(r *http.Request, p *protocol.Protocol, perm strin
 	switch {
 	case p.Kind == protocol.KindMaintenance && p.TaskID != "":
 		return h.hasPermRec(r, perm, "maintenance_task", p.TaskID)
-	case p.Kind == protocol.KindMaintenance && p.InfraID != "":
-		return h.hasPermRec(r, perm, "infrastructure", p.InfraID)
+	case p.Kind == protocol.KindMaintenance:
+		// Auftrag gelöscht: wem er gehörte, ist nicht mehr sicher – nur mit Recht überall
+		return h.stockPermAll(r, perm) && (p.InfraID == "" || h.hasPermRec(r, perm, "infrastructure", p.InfraID))
 	}
 	for _, g := range p.DeptGroups {
 		if !h.hasPermIn(r, perm, g) {
@@ -104,17 +105,17 @@ func (h *Handler) protoSight(r *http.Request, p *protocol.Protocol) bool {
 	switch p.Kind {
 	case protocol.KindMaintenance:
 		if p.TaskID != "" {
-			return h.canViewRec(r, "maintenance_task", p.TaskID) && h.recordInScope(ctx, h.requestScope(r), "maintenance_task", p.TaskID)
+			// wie beim Checklisten-Protokoll des Auftrags: Abteilungssicht und dazu
+			// maintenance.view in dessen Abteilung, beteiligt oder verantwortlich
+			uid := getUser(r).ID
+			return h.canViewRec(r, "maintenance_task", p.TaskID) && h.recordInScope(ctx, h.requestScope(r), "maintenance_task", p.TaskID) &&
+				(h.mayOnRecord(r, "maintenance.view", "maintenance_task", p.TaskID) ||
+					h.recordInvolved(ctx, uid, "maintenance_task", p.TaskID) || h.protoResponsible(ctx, p, uid))
 		}
-		// Auftrag gelöscht: nur noch über die Anlage
+		// Auftrag gelöscht (protoHasPerm verlangt dann das Recht überall)
 		return p.InfraID == "" || h.canViewRec(r, "infrastructure", p.InfraID)
 	case protocol.KindTime:
-		entries, err := h.protoStore().Entries(ctx, p.ID)
-		if err != nil {
-			componentLog("protokolle").Warn().Err(err).Msg("buchungen des protokolls laden")
-			return false
-		}
-		return h.timeEntriesVisible(r, entries)
+		return h.timeEntriesVisible(r, p.Entries)
 	}
 	return false
 }
@@ -148,8 +149,8 @@ func (h *Handler) timeEntriesVisible(r *http.Request, entries []protocol.Entry) 
 	err := h.db.QueryRow(r.Context(), `SELECT count(*) FROM (
 			SELECT x.u::uuid AS user_id, NULLIF(x.i, '')::uuid AS infrastructure_id, x.t AS ref_type, NULLIF(x.r, '')::uuid AS ref_id
 			FROM unnest($1::text[], $2::text[], $3::text[], $4::text[]) x(u, i, t, r)) te
-		JOIN users u ON u.id = te.user_id
-		WHERE NOT COALESCE((`+strings.Join(conds, " AND ")+`), false)`, args...).Scan(&hidden)
+		LEFT JOIN users u ON u.id = te.user_id
+		WHERE u.id IS NULL OR NOT COALESCE((`+strings.Join(conds, " AND ")+`), false)`, args...).Scan(&hidden)
 	if err != nil {
 		componentLog("protokolle").Warn().Err(err).Msg("zeitsicht prüfen")
 		return false

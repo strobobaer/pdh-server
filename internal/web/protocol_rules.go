@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"pdh/internal/modules/protocol"
 )
@@ -316,24 +317,26 @@ func (h *Handler) ProtocolScheduleSave(w http.ResponseWriter, r *http.Request) {
 	h.protoRulesRedirect(w, r, "zeitplan", "saved")
 }
 
-// mayScheduleRule: Recht auf die vorhandene Regel.
-func (h *Handler) mayScheduleRule(r *http.Request, id string) error {
+const errProtoRuleChanged = protoRefusal("Die Regel wurde inzwischen geändert oder gelöscht. Bitte neu laden.")
+
+// mayScheduleRule: Recht auf die vorhandene Regel. Liefert die geprüfte Auswahl;
+// Speichern und Löschen gelten nur, solange die Regel sie noch hat.
+func (h *Handler) mayScheduleRule(r *http.Request, id string) (subjectType, subjectID string, err error) {
 	if !isUUIDString(id) {
-		return protoRefusal("Regel nicht gefunden.")
+		return "", "", protoRefusal("Regel nicht gefunden.")
 	}
-	var subjectType, subjectID string
 	if err := h.db.QueryRow(r.Context(), `SELECT subject_type, subject_id::text FROM protocol_schedules WHERE id = $1::uuid`, id).
 		Scan(&subjectType, &subjectID); err != nil {
-		return protoRefusal("Regel nicht gefunden.")
+		return "", "", protoRefusal("Regel nicht gefunden.")
 	}
 	depts, err := h.protoSubjectDepts(r.Context(), subjectType, subjectID)
 	if err != nil {
-		return err
+		return "", "", err
 	}
 	if !h.mayRuleDepts(r, depts) {
-		return protoRefusal("Für diese Regel fehlt dir das Recht in der Abteilung.")
+		return "", "", protoRefusal("Für diese Regel fehlt dir das Recht in der Abteilung.")
 	}
-	return nil
+	return subjectType, subjectID, nil
 }
 
 func (h *Handler) saveProtocolSchedule(r *http.Request, x protoRule) error {
@@ -341,8 +344,10 @@ func (h *Handler) saveProtocolSchedule(r *http.Request, x protoRule) error {
 	if !h.hasPerm(r, permProtoAdmin) || !h.hasPerm(r, "protocols.create") || h.protoStandIn(r) {
 		return protoRefusal("Dir fehlt das Recht, Zeitplan-Regeln zu speichern.")
 	}
+	var oldType, oldID string
 	if x.ID != "" {
-		if err := h.mayScheduleRule(r, x.ID); err != nil {
+		var err error
+		if oldType, oldID, err = h.mayScheduleRule(r, x.ID); err != nil {
 			return err
 		}
 	}
@@ -373,9 +378,13 @@ func (h *Handler) saveProtocolSchedule(r *http.Request, x protoRule) error {
 				subject_type, subject_id, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::uuid, $10::uuid)`, args...)
 		return err
 	}
-	_, err = h.db.Exec(ctx, `UPDATE protocol_schedules SET name = $1, active = $2, frequency = $3, weekday = $4, monthday = $5,
+	tag, err := h.db.Exec(ctx, `UPDATE protocol_schedules SET name = $1, active = $2, frequency = $3, weekday = $4, monthday = $5,
 			at_time = $6, period = $7, subject_type = $8, subject_id = $9::uuid, created_by = $10::uuid,
-			last_slot = now(), last_error = '' WHERE id = $11::uuid`, append(args, x.ID)...)
+			last_slot = now(), last_error = '' WHERE id = $11::uuid AND subject_type = $12 AND subject_id = $13::uuid`,
+		append(args, x.ID, oldType, oldID)...)
+	if err == nil && tag.RowsAffected() == 0 {
+		return errProtoRuleChanged
+	}
 	return err
 }
 
@@ -383,8 +392,14 @@ func (h *Handler) ProtocolScheduleDelete(w http.ResponseWriter, r *http.Request)
 	id := chi.URLParam(r, "id")
 	err := error(protoRefusal("Dir fehlt das Recht, Zeitplan-Regeln zu speichern."))
 	if h.hasPerm(r, permProtoAdmin) {
-		if err = h.mayScheduleRule(r, id); err == nil {
-			_, err = h.db.Exec(r.Context(), `DELETE FROM protocol_schedules WHERE id = $1::uuid`, id)
+		var oldType, oldID string
+		if oldType, oldID, err = h.mayScheduleRule(r, id); err == nil {
+			var tag pgconn.CommandTag
+			tag, err = h.db.Exec(r.Context(), `DELETE FROM protocol_schedules WHERE id = $1::uuid AND subject_type = $2 AND subject_id = $3::uuid`,
+				id, oldType, oldID)
+			if err == nil && tag.RowsAffected() == 0 {
+				err = errProtoRuleChanged
+			}
 		}
 	}
 	if err != nil {
@@ -414,6 +429,11 @@ func (h *Handler) mayTriggerScope(r *http.Request, deptID, infraID string) bool 
 		return err == nil && len(depts) > 0 && check(permProtoAdmin)
 	}
 	return false
+}
+
+// mayTriggerBoth: Sind Anlage und Abteilung gesetzt, muss beides verwaltet werden dürfen.
+func (h *Handler) mayTriggerBoth(r *http.Request, deptID, infraID string) bool {
+	return h.mayTriggerScope(r, deptID, infraID) && (infraID == "" || h.mayTriggerScope(r, "", infraID))
 }
 
 func (h *Handler) ProtocolTriggers(w http.ResponseWriter, r *http.Request) {
@@ -456,7 +476,7 @@ func (h *Handler) protocolTriggers(w http.ResponseWriter, r *http.Request, edit 
 	}
 	rows.Close()
 	for i, x := range all {
-		if !h.mayTriggerScope(r, x.DeptID, x.InfraID) {
+		if !h.mayTriggerBoth(r, x.DeptID, x.InfraID) {
 			continue
 		}
 		parts := []string{tr(d.Lang, "Wartung abgeschlossen → Freigeber benachrichtigen")}
@@ -511,19 +531,20 @@ func (h *Handler) ProtocolTriggerSave(w http.ResponseWriter, r *http.Request) {
 	h.protoRulesRedirect(w, r, "trigger", "saved")
 }
 
-func (h *Handler) mayTriggerRule(r *http.Request, id string) error {
+// mayTriggerRule: Recht auf die vorhandene Regel. Liefert den geprüften Geltungsbereich;
+// Speichern und Löschen gelten nur, solange die Regel ihn noch hat.
+func (h *Handler) mayTriggerRule(r *http.Request, id string) (deptID, infraID string, err error) {
 	if !isUUIDString(id) {
-		return protoRefusal("Regel nicht gefunden.")
+		return "", "", protoRefusal("Regel nicht gefunden.")
 	}
-	var deptID, infraID string
 	if err := h.db.QueryRow(r.Context(), `SELECT COALESCE(department_id::text, ''), COALESCE(infrastructure_id::text, '')
 		FROM protocol_triggers WHERE id = $1::uuid`, id).Scan(&deptID, &infraID); err != nil {
-		return protoRefusal("Regel nicht gefunden.")
+		return "", "", protoRefusal("Regel nicht gefunden.")
 	}
-	if !h.mayTriggerScope(r, deptID, infraID) {
-		return protoRefusal("Für diese Regel fehlt dir das Recht in der Abteilung.")
+	if !h.mayTriggerBoth(r, deptID, infraID) {
+		return "", "", protoRefusal("Für diese Regel fehlt dir das Recht in der Abteilung.")
 	}
-	return nil
+	return deptID, infraID, nil
 }
 
 func (h *Handler) saveProtocolTrigger(r *http.Request, x protoRule) error {
@@ -531,8 +552,10 @@ func (h *Handler) saveProtocolTrigger(r *http.Request, x protoRule) error {
 	if !h.hasPerm(r, permProtoAdmin) || h.protoStandIn(r) {
 		return protoRefusal("Dir fehlt das Recht, Trigger zu speichern.")
 	}
+	var oldDept, oldInfra string
 	if x.ID != "" {
-		if err := h.mayTriggerRule(r, x.ID); err != nil {
+		var err error
+		if oldDept, oldInfra, err = h.mayTriggerRule(r, x.ID); err != nil {
 			return err
 		}
 	}
@@ -545,6 +568,9 @@ func (h *Handler) saveProtocolTrigger(r *http.Request, x protoRule) error {
 		x.Kind, x.Users, x.Emails = "", []string{}, []string{}
 	case eventReleased:
 		action = actionSend
+		if !h.hasPerm(r, "protocols.send") {
+			return protoRefusal("Für einen Versand-Trigger brauchst du das Recht, Protokolle zu versenden.")
+		}
 		if x.Kind != "" && !protocol.Kind(x.Kind).Valid() {
 			return protoRefusal("Bitte die Protokollart wählen.")
 		}
@@ -562,8 +588,7 @@ func (h *Handler) saveProtocolTrigger(r *http.Request, x protoRule) error {
 	if (x.InfraID != "" && !isUUIDString(x.InfraID)) || (x.DeptID != "" && !isUUIDString(x.DeptID)) {
 		return protoRefusal("Ungültige Auswahl.")
 	}
-	// Anlage und Abteilung zugleich: beides muss die Person verwalten dürfen
-	if !h.mayTriggerScope(r, x.DeptID, x.InfraID) || (x.InfraID != "" && !h.mayTriggerScope(r, "", x.InfraID)) {
+	if !h.mayTriggerBoth(r, x.DeptID, x.InfraID) {
 		return protoRefusal("Für diese Regel fehlt dir das Recht in der Abteilung.")
 	}
 	args := []any{x.Name, x.Active, x.Event, action, x.Kind, x.InfraID, x.DeptID, x.Users, x.Emails, getUser(r).ID}
@@ -573,9 +598,14 @@ func (h *Handler) saveProtocolTrigger(r *http.Request, x protoRule) error {
 			VALUES ($1, $2, $3, $4, $5, NULLIF($6, '')::uuid, NULLIF($7, '')::uuid, $8::uuid[], $9, $10::uuid)`, args...)
 		return err
 	}
-	_, err := h.db.Exec(ctx, `UPDATE protocol_triggers SET name = $1, active = $2, event = $3, action = $4, kind = $5,
+	tag, err := h.db.Exec(ctx, `UPDATE protocol_triggers SET name = $1, active = $2, event = $3, action = $4, kind = $5,
 			infrastructure_id = NULLIF($6, '')::uuid, department_id = NULLIF($7, '')::uuid, recipient_users = $8::uuid[],
-			recipient_emails = $9, created_by = $10::uuid, last_error = '' WHERE id = $11::uuid`, append(args, x.ID)...)
+			recipient_emails = $9, created_by = $10::uuid, last_error = '' WHERE id = $11::uuid
+			AND COALESCE(department_id::text, '') = $12 AND COALESCE(infrastructure_id::text, '') = $13`,
+		append(args, x.ID, oldDept, oldInfra)...)
+	if err == nil && tag.RowsAffected() == 0 {
+		return errProtoRuleChanged
+	}
 	return err
 }
 
@@ -583,8 +613,14 @@ func (h *Handler) ProtocolTriggerDelete(w http.ResponseWriter, r *http.Request) 
 	id := chi.URLParam(r, "id")
 	err := error(protoRefusal("Dir fehlt das Recht, Trigger zu speichern."))
 	if h.hasPerm(r, permProtoAdmin) {
-		if err = h.mayTriggerRule(r, id); err == nil {
-			_, err = h.db.Exec(r.Context(), `DELETE FROM protocol_triggers WHERE id = $1::uuid`, id)
+		var dept, infra string
+		if dept, infra, err = h.mayTriggerRule(r, id); err == nil {
+			var tag pgconn.CommandTag
+			tag, err = h.db.Exec(r.Context(), `DELETE FROM protocol_triggers WHERE id = $1::uuid
+				AND COALESCE(department_id::text, '') = $2 AND COALESCE(infrastructure_id::text, '') = $3`, id, dept, infra)
+			if err == nil && tag.RowsAffected() == 0 {
+				err = errProtoRuleChanged
+			}
 		}
 	}
 	if err != nil {

@@ -8,7 +8,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
+	"sync"
 
 	"github.com/jackc/pgx/v5"
 
@@ -53,7 +55,7 @@ func (h *Handler) protoSaveDraft(ctx context.Context, old, p *protocol.Protocol)
 		return err
 	}
 	defer tx.Rollback(ctx)
-	if err := h.protoStore().UpdateDraft(ctx, tx, p); err != nil {
+	if err := h.protoStore().UpdateDraft(ctx, tx, p, old.GeneratedAt); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
@@ -72,18 +74,19 @@ func (h *Handler) generateMaint(ctx context.Context, taskID, creator, origin str
 		if err != nil {
 			return nil, nil, err
 		}
-		for _, old := range list {
-			if old.State == protocol.StateDraft {
-				return p, m, h.protoSaveDraft(ctx, old, p)
-			}
-		}
 		p.Number = ""
 		if len(list) > 0 {
 			p.Number = list[0].Number
 		}
-		err = h.protoSaveNew(ctx, p)
-		if errors.Is(err, protocol.ErrHasDraft) && try == 0 {
-			continue // gleichzeitig angelegt: dessen Entwurf auffrischen
+		i := slices.IndexFunc(list, func(x *protocol.Protocol) bool { return x.State == protocol.StateDraft })
+		if i >= 0 {
+			err = h.protoSaveDraft(ctx, list[i], p)
+		} else {
+			err = h.protoSaveNew(ctx, p)
+		}
+		// gleichzeitig angelegt, neu erzeugt oder freigegeben: noch einmal ansehen
+		if (errors.Is(err, protocol.ErrHasDraft) || errors.Is(err, protocol.ErrNotDraft)) && try == 0 {
+			continue
 		}
 		return p, m, err
 	}
@@ -137,8 +140,13 @@ func (h *Handler) protoRemoveAttachments(ctx context.Context, ids ...string) {
 	}
 }
 
+// protoAttachMu: Anhänge eines Protokolls werden nacheinander abgelegt, ersetzt und
+// gelöscht – sonst könnte ein veralteter Entwurf das freigegebene PDF verdrängen.
+var protoAttachMu sync.Mutex
+
 // protoAttach legt das PDF am Auftrag und als Kopie an der Anlage ab, ersetzt die
 // genannten alten Anhänge und merkt die neuen am Protokoll. url: Adresse am Auftrag.
+// Nur unter protoAttachMu aufrufen.
 func (h *Handler) protoAttach(ctx context.Context, p *protocol.Protocol, data []byte, userID string, old []string) string {
 	if p.TaskID == "" {
 		return ""
@@ -158,7 +166,8 @@ func (h *Handler) protoAttach(ctx context.Context, p *protocol.Protocol, data []
 		id, u, err := h.protoWriteAttachment(ctx, tg[0], tg[1], p.TaskID, name, "Wartungsprotokoll: "+p.Title, userID, date, data)
 		if err != nil {
 			log.Warn().Err(err).Msg("anhang nicht gespeichert")
-			return url // alte Anhänge bleiben, solange der Ersatz nicht vollständig ist
+			h.protoRemoveAttachments(ctx, ids[0], ids[1]) // keine halbe Ablage, die alte bleibt
+			return ""
 		}
 		ids[i] = id
 		if url == "" {
@@ -168,9 +177,12 @@ func (h *Handler) protoAttach(ctx context.Context, p *protocol.Protocol, data []
 	if url == "" {
 		return ""
 	}
-	if _, err := h.db.Exec(ctx, `UPDATE protocols SET task_attachment_id = NULLIF($2,'')::uuid, infra_attachment_id = NULLIF($3,'')::uuid WHERE id = $1::uuid`,
-		p.ID, ids[0], ids[1]); err != nil {
+	tag, err := h.db.Exec(ctx, `UPDATE protocols SET task_attachment_id = NULLIF($2,'')::uuid, infra_attachment_id = NULLIF($3,'')::uuid WHERE id = $1::uuid`,
+		p.ID, ids[0], ids[1])
+	if err != nil || tag.RowsAffected() == 0 {
 		log.Warn().Err(err).Msg("anhänge nicht am protokoll vermerkt")
+		h.protoRemoveAttachments(ctx, ids[0], ids[1])
+		return ""
 	}
 	h.protoRemoveAttachments(ctx, old...)
 	p.TaskAttachmentID, p.InfraAttachmentID = ids[0], ids[1]
@@ -180,6 +192,12 @@ func (h *Handler) protoAttach(ctx context.Context, p *protocol.Protocol, data []
 // protoAttachDraft: PDF des Wartungsentwurfs an Auftrag und Anlage – aber nicht,
 // solange dort das PDF einer freigegebenen Fassung liegt.
 func (h *Handler) protoAttachDraft(ctx context.Context, p *protocol.Protocol, userID string) string {
+	protoAttachMu.Lock()
+	defer protoAttachMu.Unlock()
+	p, err := h.protoStore().Get(ctx, p.ID) // Stand, wie er jetzt ist
+	if err != nil || p.State != protocol.StateDraft {
+		return ""
+	}
 	released, err := h.protoHasReleased(ctx, p.Number)
 	if err != nil || released {
 		return ""
