@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -81,9 +82,21 @@ func TestLabelTemplatePages(t *testing.T) {
 	}
 
 	elements := `"elements":[{"key":"pn","x":1,"y":1,"w":40,"h":6,"size":10,"visible":true}]`
+	// Ohne den Stand aus dem Editor wird nicht gespeichert.
 	save := `{"name":"` + name + `","size":"","w":80,"h":50,` + elements + `}`
-	if w := do(designer, "POST", loc+"/save", "application/json", save); w.Code != http.StatusOK {
+	if w := do(designer, "POST", loc+"/save", "application/json", save); w.Code != http.StatusConflict {
+		t.Errorf("speichern ohne Stand: %d %s", w.Code, w.Body)
+	}
+	m := regexp.MustCompile(`let VERSION = "(\d+)"`).FindStringSubmatch(do(designer, "GET", loc, "", "").Body.String())
+	if m == nil {
+		t.Fatal("Editor ohne Stand")
+	}
+	save = `{"name":"` + name + `","size":"","w":80,"h":50,"version":"` + m[1] + `",` + elements + `}`
+	if w := do(designer, "POST", loc+"/save", "application/json", save); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"version"`) {
 		t.Errorf("speichern: %d %s", w.Code, w.Body)
+	}
+	if w := do(designer, "POST", loc+"/save", "application/json", save); w.Code != http.StatusConflict {
+		t.Errorf("veralteter Stand: %d %s", w.Code, w.Body)
 	}
 	if w := do(designer, "POST", loc+"/save", "application/json", `{"name":"x","size":"","w":5000,"h":50,`+elements+`}`); w.Code != http.StatusBadRequest {
 		t.Errorf("unmögliche Größe: %d %s", w.Code, w.Body)

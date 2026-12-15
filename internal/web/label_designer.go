@@ -471,6 +471,7 @@ func (h *Handler) samplePart(r *http.Request, part string, sample map[string]str
 		}
 	}
 }
+
 // StorageTreeOption: Lagerort für die Etiketten-Auswahl (eingerückt nach Ebene).
 type storageTreeOption struct {
 	ID, Name, Type, Path string

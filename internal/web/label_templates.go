@@ -7,9 +7,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -251,32 +251,37 @@ func (h *Handler) renameLabelTemplate(ctx context.Context, id, name, userID stri
 
 // saveLabelTemplate speichert Name, Größe und Elemente. Eine Vorgabe je Größe entfällt, wenn
 // sich die Größe ändert.
-func (h *Handler) saveLabelTemplate(ctx context.Context, id, name string, s labelSize, elements []labelElement, userID, version string) error {
+func (h *Handler) saveLabelTemplate(ctx context.Context, id, name string, s labelSize, elements []labelElement, userID, version string) (string, error) {
 	t, err := h.getLabelTemplate(ctx, id)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if name, err = labelName(name); err != nil {
-		return err
+		return "", err
 	}
 	if _, ok := labelSizeFor(s.Key, s.W, s.H); !ok {
-		return errLabelSize
+		return "", errLabelSize
 	}
 	raw, err := labelElementsJSON(t.Kind, s, elements)
 	if err != nil {
-		return err
+		return "", err
 	}
 	// version: Stand beim Öffnen des Editors (leer = nicht prüfen)
 	if version != "" && version != labelVersion(t.UpdatedAt) {
-		return errLabelStale
+		return "", errLabelStale
 	}
-	err = h.labelExec(ctx, `UPDATE label_templates SET name = $2, size_key = $3, width_mm = $4, height_mm = $5,
+	// neuer Stand direkt aus dem UPDATE: ein späteres Nachlesen könnte schon eine fremde Änderung sehen
+	var saved time.Time
+	err = h.db.QueryRow(ctx, `UPDATE label_templates SET name = $2, size_key = $3, width_mm = $4, height_mm = $5,
 		elements = $6::jsonb, size_default = size_default AND size_key = $3, updated_at = now(), updated_by = NULLIF($7, '')::uuid
-		WHERE id = $1::uuid AND updated_at = $8`, id, name, s.Key, s.W, s.H, raw, userID, t.UpdatedAt)
-	if errors.Is(err, errLabelGone) {
-		return errLabelStale
+		WHERE id = $1::uuid AND updated_at = $8 RETURNING updated_at`, id, name, s.Key, s.W, s.H, raw, userID, t.UpdatedAt).Scan(&saved)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", errLabelStale
 	}
-	return err
+	if err != nil {
+		return "", labelDBError(err)
+	}
+	return labelVersion(saved), nil
 }
 
 // labelVersion: Stand einer Vorlage für die Prüfung beim Speichern.

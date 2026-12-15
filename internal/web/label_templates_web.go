@@ -23,7 +23,9 @@ const permLabelsDesign = "labels.design"
 // labelDeletePerm: Recht zum Löschen je Art (Bereichsadministrator).
 var labelDeletePerm = map[string]string{"part": "inventory.admin", "kanban": "inventory.admin", "asset": "infrastructure.admin", "it": "it.admin"}
 
-func (h *Handler) canLabelDesign(r *http.Request) bool { return h.hasPermEverywhere(r, permLabelsDesign) }
+func (h *Handler) canLabelDesign(r *http.Request) bool {
+	return h.hasPermEverywhere(r, permLabelsDesign)
+}
 
 func (h *Handler) canLabelDelete(r *http.Request, kind string) bool {
 	p := labelDeletePerm[kind]
@@ -224,7 +226,12 @@ func (h *Handler) LabelTemplateSaveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := chi.URLParam(r, "id")
-	if err := h.saveLabelTemplate(r.Context(), id, in.Name, s, in.Elements, getUser(r).ID, in.Version); err != nil {
+	if in.Version == "" { // ohne Stand kein Speichern (sonst wären fremde Änderungen weg)
+		completionJSON(w, http.StatusConflict, map[string]any{"error": h.errText(r, errLabelStale)})
+		return
+	}
+	version, err := h.saveLabelTemplate(r.Context(), id, in.Name, s, in.Elements, getUser(r).ID, in.Version)
+	if err != nil {
 		status := http.StatusBadRequest
 		if errors.Is(err, errLabelGone) {
 			status = http.StatusNotFound
@@ -235,11 +242,7 @@ func (h *Handler) LabelTemplateSaveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	componentLog("etiketten").Info().Str("vorlage", id).Str("von", getUser(r).ID).Msg("vorlage gespeichert")
-	res := map[string]any{"success": true}
-	if t, err := h.getLabelTemplate(r.Context(), id); err == nil {
-		res["version"] = labelVersion(t.UpdatedAt)
-	}
-	completionJSON(w, http.StatusOK, res)
+	completionJSON(w, http.StatusOK, map[string]any{"success": true, "version": version})
 }
 
 // LabelDesignerLegacyWeb: GET /inventory/labels/designer – alte Adresse.
