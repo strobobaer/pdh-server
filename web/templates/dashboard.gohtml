@@ -155,7 +155,7 @@ function dvFilter(boxId, storageKey, onChange, withLater){
   var sep = document.createElement('span'); sep.className = 'dv-sep'; box.appendChild(sep);
   chip('overdue', 'Nur überfällig', '#e05a5a');
   chip('unassigned', 'Nur ohne Zuständigen', '');
-  if(withLater) chip('later', 'Später fällig', '#9d7fc9'); // Aufgaben mit Termin nach dieser Woche
+  if(withLater) chip('later', 'Später fällig', DV_TYPES[3][2]); // Aufgaben mit Termin nach dieser Woche
   return function(t){
     if(state[t.refType] === false) return false;
     if(withLater && t.later && !state.later) return false;
