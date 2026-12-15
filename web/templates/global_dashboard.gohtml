@@ -926,7 +926,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
   const VIEW_FLAGS = [['overdue','Nur überfällig'],['unassigned','Nur ohne Zuständigen']];
   // withUpcoming: Knopf „Geplante Wartungen“ (Folgeauftraege eines Plans, noch nicht faellig)
   function viewFilter(boxId, storageKey, onChange, withUpcoming){
-    const state = {fault:true, ticket:true, maintenance:true, task:true, overdue:false, unassigned:false, upcoming:false};
+    const state = {fault:true, ticket:true, maintenance:true, task:true, overdue:false, unassigned:false, upcoming:false, later:false};
     try{ Object.assign(state, JSON.parse(localStorage.getItem(storageKey) || '{}')); }catch(e){}
     const box = document.getElementById(boxId);
     function chip(key, label, dotClass){
@@ -953,10 +953,12 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     chip('overdue', VIEW_FLAGS[0][1], 'overdue');
     chip('unassigned', VIEW_FLAGS[1][1], '');
     if(withUpcoming && LS_TYPES.indexOf('maintenance') >= 0) chip('upcoming', 'Geplante Wartungen', 'maintenance');
-    // match(typ, ueberfaellig, ohneZustaendigen, geplant)
-    return function(type, overdue, unassigned, upcoming){
+    if(withUpcoming && LS_TYPES.indexOf('task') >= 0) chip('later', 'Später fällig', 'task'); // Aufgaben mit Termin nach dieser Woche
+    // match(typ, ueberfaellig, ohneZustaendigen, geplant, spaeter)
+    return function(type, overdue, unassigned, upcoming, later){
       if(state[type] === false) return false;
       if(upcoming && !state.upcoming) return false;
+      if(later && !state.later) return false;
       if(state.overdue && !overdue) return false;
       if(state.unassigned && !unassigned) return false;
       return true;
@@ -1070,7 +1072,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     const asTiles = entriesView() === 'tiles';
     const todayStr = todayISO();
     const items = all.filter(function(item){
-      return tableMatch(item.type_key, isOverdue(item, todayStr), !item.done && !item.assignee, !!item.upcoming);
+      return tableMatch(item.type_key, isOverdue(item, todayStr), !item.done && !item.assignee, !!item.upcoming, !!item.later);
     });
     document.getElementById('table-count').textContent = openItems(items).length === openItems(all).length ? '' : (openItems(items).length + ' von ' + openItems(all).length);
     const sorted = items.slice().sort(function(a, b){
@@ -1436,7 +1438,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
   // Bausteine Kennzahlen, Aktuelle Störungen, Fällige Wartung (aus den Vorgängen)
   function lsRenderExtras(items){
     const todayStr = todayISO();
-    const open = items.filter(function(i){ return !i.upcoming && !i.done; }); // Kennzahlen ohne gerade Gelöstes
+    const open = items.filter(function(i){ return !i.upcoming && !i.later && !i.done; }); // Kennzahlen ohne gerade Gelöstes
     const over = function(i){ return isOverdue(i, todayStr); };
     document.querySelectorAll('[data-ls-kpis]').forEach(function(box){
       const kinds = [['fault','Störungen'],['ticket','Tickets'],['maintenance','Wartung'],['task','Aufgaben']].filter(function(k){ return LS_TYPES.indexOf(k[0]) >= 0; });

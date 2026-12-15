@@ -654,6 +654,13 @@ func taskWeekEnd(day time.Time) time.Time {
 	return day.AddDate(0, 0, 7-wd)
 }
 
+// taskIsLater: Termin liegt nach Sonntag der laufenden Woche (Aufgaben, die noch nicht anstehen).
+func taskIsLater(due, now time.Time) bool {
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.Local)
+	dl := time.Date(due.Year(), due.Month(), due.Day(), 0, 0, 0, 0, time.Local)
+	return dl.After(taskWeekEnd(today))
+}
+
 // setPriority: Beschriftung und Farben aus dem Prioritätswert (Priority).
 func (c *workCard) setPriority(k workKind) {
 	if k.NoPrio {

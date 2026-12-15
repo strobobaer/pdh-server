@@ -277,6 +277,7 @@ type GanttItem struct {
 	IsUnassigned    bool   `json:"is_unassigned"` // weder Person noch Gruppe zugewiesen
 	Archived        bool   `json:"-"`             // erledigt und schon archiviert: nie in „Erledigte“ (dashboard_view.go)
 	IsUpcoming      bool   `json:"is_upcoming"`   // Wartung vor dem Vorlauf: nur im Zeitstrahl, nicht in „offen“
+	IsLater         bool   `json:"-"`             // Aufgabe mit Termin nach dieser Woche: in „offen“ nur mit dem Filter „Später fällig“
 	Color           string `json:"color"`
 	DetailURL       string `json:"detail_url"`
 	DueDateEndpoint string `json:"due_date_endpoint"` // API-Pfad zum Setzen des Fälligkeitsdatums per Drag
@@ -2554,6 +2555,7 @@ func (h *Handler) buildDashboardGantt(ctx context.Context, now time.Time) []Gant
 				ID: t.ID, RefType: "task", Title: t.Title,
 				StartISO: start.Format("2006-01-02"), EndISO: end.Format("2006-01-02"),
 				IsProvisional: provisional, IsDone: isDone, IsRunning: t.Status == "in_progress", Color: color,
+				IsLater:         !isDone && t.DueDate != nil && taskIsLater(*t.DueDate, now),
 				DetailURL:       "/tasks/" + t.ID,
 				DueDateEndpoint: "/api/v1/tasks/" + t.ID + "/edit",
 			})

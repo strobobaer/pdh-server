@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.193] – 2026-12-15
+
+### Geändert
+
+- Leitstand und Startseite (Offene Vorgänge) blenden Aufgaben mit Termin nach dieser Woche aus; der neue Filter „Später fällig“ blendet sie wieder ein.
+
 ## [0.82.192] – 2026-12-15
 
 ### Neu
