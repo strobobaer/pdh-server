@@ -14,8 +14,9 @@ Auftrag und an der Anlage, ohne Freigabe und ohne Liste. Für Zeiten gibt es nur
 ## Ziele
 
 - Ein Protokoll ist ein eigener Eintrag mit Nummer, Art und Stand: **Entwurf → Freigegeben → Versendet**.
-- Drei Arten: Wartungsprotokoll (ein Auftrag), Zeitprotokoll (Zeitraum mit Person, Gruppe oder Abteilung) und
-  Wochenbericht Vorgänge (Kalenderwoche für Abteilung, Anlage mit Unteranlagen oder alles).
+- Vier Arten: Wartungsprotokoll (ein Auftrag), Zeitprotokoll (Zeitraum mit Person, Gruppe oder Abteilung),
+  Wochenbericht Vorgänge (Kalenderwoche für Abteilung, Anlage mit Unteranlagen oder alles) und
+  Vorgangsplanung (ein kommender Zeitraum).
 - Reiter „Protokollierung“: Erstellen, Auswählen, Drucken, Freigeben, Senden, Automatik, Zeitplan, Trigger.
 - Das Aussehen liegt als Vorlage (Daten) vor, nicht fest im Programm; Stufe 2 bearbeitet genau diese Vorlagen.
 
@@ -79,7 +80,7 @@ Für alle gilt: **nie die eigene Arbeit**: beim Wartungsprotokoll nicht, wer den
 abgeschlossen hat oder als Beteiligte(r) eingetragen ist; beim Zeitprotokoll nicht, wessen Zeiten darin stehen.
 Das gilt auch für Administratoren. Wer ein Protokoll nur erstellt hat, darf es freigeben.
 
-### Die drei Arten
+### Die vier Arten
 
 **Wartung:** Inhalt wie heute. Bei eingeschalteter Automatik (Vorgabe: ein) entsteht beim Abschluss wie bisher
 das PDF am Auftrag und an der Anlage, jetzt zugleich als Protokoll-Entwurf. Mit der Freigabe ersetzt das
@@ -103,6 +104,15 @@ entsteht er montags für die Vorwoche.
 Weil darin die Arbeit vieler steht, gilt „nicht die eigene Arbeit“ hier so: Freigeben darf nicht, wer den
 Bericht erstellt hat; ein vom Zeitplan erstellter Bericht hat keine erstellende Person.
 
+**Vorgangsplanung (Blick nach vorn, Anwender 15.12.2026):** die vierte Art. Zeitraum in der Zukunft
+(nächste Woche, nächste zwei Wochen, nächster Monat oder frei), Bereich wie beim Wochenbericht. Inhalt: was in
+dem Zeitraum ansteht – Wartungsaufträge und geplante Termine aus dem Jahresplan, Aufgaben, Tickets und
+Störungen mit Termin, fällige Prüfpflichten – je Tag, mit Anlage, zuständiger Person und geschätzter Dauer;
+dazu je Person die verplanten Stunden, was noch **niemandem zugewiesen** ist und was bereits **überfällig** ist
+und mitzuplanen wäre. Über den Zeitplan z. B. donnerstags für die nächste Woche. Sichtbarkeit und Freigabe wie
+beim Wochenbericht. Das Protokoll ist der Stand beim Erstellen; spätere Verschiebungen ändern ein
+freigegebenes nicht.
+
 ### Sichtbarkeit und Rechte
 
 Neu: `protocols.view`, `protocols.create`, `protocols.release`, `protocols.send`, `protocols.admin`
@@ -116,7 +126,7 @@ in der Zeiterfassung sehen darf. Die eigenen Zeiten sieht jede Person mit `proto
 
 Eine Vorlage besteht aus Seiten mit **Elementen** (Position, Größe, Format) samt gemeinsamem Kopf und Fuß:
 Text, Datenfeld, Tabelle (Quelle, wählbare Spalten), Kennzahl, Bild, Fotos, Linie, Kasten, Unterschrift. Je
-Art eine mitgelieferte Vorlage (Wartung, Zeit, Wochenbericht); die für die Wartung sieht aus wie heute. Am freigegebenen Protokoll hängt das fertige
+Art eine mitgelieferte Vorlage (Wartung, Zeit, Wochenbericht, Vorgangsplanung); die für die Wartung sieht aus wie heute. Am freigegebenen Protokoll hängt das fertige
 PDF, spätere Änderungen an der Vorlage wirken nicht zurück.
 
 ## Festlegungen nach dem Gegenlesen
