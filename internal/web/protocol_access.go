@@ -113,7 +113,12 @@ func (h *Handler) protoSight(r *http.Request, p *protocol.Protocol) bool {
 					h.recordInvolved(ctx, uid, "maintenance_task", p.TaskID) || h.protoResponsible(ctx, p, uid))
 		}
 		// Auftrag gelöscht (protoHasPerm verlangt dann das Recht überall)
-		return p.InfraID == "" || h.canViewRec(r, "infrastructure", p.InfraID)
+		s := h.requestScope(r)
+		if p.InfraID == "" {
+			// ohne Anlage lässt sich die Bau-Sperre nicht mehr prüfen: nur wer keiner unterliegt
+			return s == nil || (!s.Broken && len(s.Blocked) == 0)
+		}
+		return h.canViewRec(r, "infrastructure", p.InfraID) && h.recordInScope(ctx, s, "infrastructure", p.InfraID)
 	case protocol.KindTime:
 		return h.timeEntriesVisible(r, p.Entries)
 	}

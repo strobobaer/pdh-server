@@ -119,6 +119,16 @@ func TestRenderSplitsTallRow(t *testing.T) {
 	if n := pages(out); n < 8 || n > 20 {
 		t.Fatalf("600 Zeilen in einer Zelle auf %d Seiten", n)
 	}
+	// ein Untertext, der höher als eine Seite ist, läuft ebenfalls weiter
+	// (wie bei den Maßnahmen: eine Spalte über die ganze Breite)
+	d.Tables["checklist"] = Table{}
+	d.Tables["actions"] = Table{Rows: []Row{{Cells: map[string]string{"text": "• kurz"}, Sub: strings.Repeat("Unterzeile\n", 600)}}}
+	if out, err = Render(Builtin(KindMaintenance), d, Stamp{Draft: true}); err != nil {
+		t.Fatal(err)
+	}
+	if n := pages(out); n < 8 || n > 20 {
+		t.Fatalf("600 Zeilen Untertext auf %d Seiten", n)
+	}
 }
 
 func TestRenderHostileInput(t *testing.T) {

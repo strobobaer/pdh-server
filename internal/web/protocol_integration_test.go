@@ -239,6 +239,20 @@ func TestProtocolMaintenanceIntegration(t *testing.T) {
 	if len(after) != 1 || after[0] != released[0] {
 		t.Errorf("Anhang des freigegebenen ersetzt: %v -> %v", released, after)
 	}
+
+	// Fassung 2 freigegeben; eine verspätete Veröffentlichung von Fassung 1 verdrängt sie nicht
+	for _, x := range list {
+		if x.State == protocol.StateDraft {
+			e.must(e.h.releaseProtocol(e.req(tech, "POST", "/", url.Values{}), x.ID))
+		}
+	}
+	second := e.pdfs("maintenance_task", taskID)
+	_, data, err := e.h.protoStore().PDF(e.ctx, p.ID)
+	e.must(err)
+	e.h.protoPublishReleased(e.ctx, p, data, tech)
+	if again := e.pdfs("maintenance_task", taskID); len(second) != 1 || len(again) != 1 || again[0] != second[0] {
+		t.Errorf("alte Fassung verdrängt die neue: %v -> %v", second, again)
+	}
 }
 
 func TestProtocolAutomationOffIntegration(t *testing.T) {
@@ -472,6 +486,30 @@ func TestProtocolSendOnceIntegration(t *testing.T) {
 	}
 	e.quiet()
 
+	// Regel-Person ohne Protokollsicht bzw. ohne Verwaltung im Geltungsbereich: nichts geht raus
+	noview := e.person("pssicht", "", "protocols.admin", "protocols.send", "maintenance.view")
+	e.grant(noview, "protocols.view", "", false)
+	dep := e.dept("ProtoS ")
+	partly := e.person("pstlw", dep, "protocols.view", "protocols.send", "maintenance.view")
+	e.grant(partly, "protocols.admin", dep, true)
+	e.warm()
+	for i, owner := range []string{noview, partly} {
+		addr := "nie" + string(rune('a'+i)) + e.sfx + "@firma.de"
+		if code := e.trigger(boss, form("N ", addr)); code != http.StatusSeeOther {
+			t.Fatalf("Trigger: %d", code)
+		}
+		e.exec(`UPDATE protocol_triggers SET created_by = $1::uuid WHERE name LIKE '%' || $2 AND active`, owner, e.sfx)
+		_, task := e.released(boss)
+		if owner == partly { // Anlage in der eigenen Abteilung: die Regel selbst bleibt ungefiltert
+			e.exec(`UPDATE infrastructure SET department_id = $2::uuid WHERE id = (SELECT infrastructure_id FROM maintenance_tasks WHERE id = $1::uuid)`, task, dep)
+		}
+		e.h.runProtocolEvents(e.ctx)
+		if n := e.mailsTo(addr); n != 0 {
+			t.Errorf("Regel-Person %d: %d Mails", i, n)
+		}
+		e.quiet()
+	}
+
 	// parallele Sendungen von Hand: eine Mail
 	ok := e.h.mailRawSMTPFn
 	gate := make(chan struct{})
@@ -508,7 +546,7 @@ func TestProtocolSendOnceIntegration(t *testing.T) {
 	// Sammelaktion mit doppelter Kennung
 	tmp, _ := os.Getwd()
 	e.must(os.Chdir(e.cwd + "/../.."))
-	e.h.ProtocolBulk(httptest.NewRecorder(), e.req(boss, "POST", "/protocols/bulk", url.Values{"action": {"send"}, "id": {p.ID, p.ID},
+	e.h.ProtocolBulk(httptest.NewRecorder(), e.req(boss, "POST", "/protocols/bulk", url.Values{"action": {"send"}, "id": {p.ID, strings.ToUpper(p.ID)},
 		"addresses": {"doppelt" + e.sfx + "@firma.de"}}))
 	e.must(os.Chdir(tmp))
 	if n := e.mailsTo("doppelt" + e.sfx + "@firma.de"); n != 1 {

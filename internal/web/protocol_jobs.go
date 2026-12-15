@@ -137,6 +137,9 @@ func (h *Handler) runProtocolSchedule(ctx context.Context, id string, now time.T
 			WHERE id = $1::uuid`, id, slot, note); err != nil {
 			return err
 		}
+		if h.protoPaused() {
+			return nil // inzwischen umgeschaltet: nichts festschreiben
+		}
 		return tx.Commit(ctx)
 	}
 	r, ok := h.userRequest(ctx, owner)
@@ -382,6 +385,10 @@ func (h *Handler) protoAct(ctx context.Context, ev protoEvent, t protoTrigger, p
 	if !ok {
 		return protoRefusal("Die Person, die die Regel angelegt hat, ist deaktiviert oder gelöscht. Die Regel ruht.")
 	}
+	// Geltungsbereich der Regel selbst, nicht nur der Anlass
+	if !h.mayTriggerBoth(owner, t.DeptID, t.InfraID) {
+		return protoRefusal("Die Person, die die Regel angelegt hat, darf sie nicht mehr verwalten. Die Regel ruht.")
+	}
 	switch {
 	case t.Action == actionNotify && t.Event == eventMaintDone:
 		probe, err := h.protoTaskProbe(ctx, ev.TaskID)
@@ -398,7 +405,7 @@ func (h *Handler) protoAct(ctx context.Context, ev protoEvent, t protoTrigger, p
 		if !h.hasPerm(owner, "protocols.send") {
 			return errProtoRuleSend
 		}
-		if !h.protoHasPerm(owner, p, permProtoAdmin) || !h.protoSight(owner, p) {
+		if !h.protoHasPerm(owner, p, permProtoAdmin) || !h.protoCanView(owner, p) {
 			return nil
 		}
 		if !h.protoHasPerm(owner, p, "protocols.send") {

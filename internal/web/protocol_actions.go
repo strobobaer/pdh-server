@@ -99,6 +99,15 @@ func (h *Handler) releaseProtocol(r *http.Request, id string) error {
 func (h *Handler) protoPublishReleased(ctx context.Context, p *protocol.Protocol, data []byte, userID string) {
 	protoAttachMu.Lock()
 	defer protoAttachMu.Unlock()
+	// eine verspätete Veröffentlichung verdrängt keine neuere freigegebene Fassung
+	var newer bool
+	if err := h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM protocols WHERE number = $1 AND version > $2 AND state <> 'draft')`,
+		p.Number, p.Version).Scan(&newer); err != nil || newer {
+		if err != nil {
+			componentLog("protokolle").Warn().Err(err).Msg("neuere fassung nicht prüfbar")
+		}
+		return
+	}
 	var old []string
 	if err := h.db.QueryRow(ctx, `SELECT COALESCE(array_agg(x::text), '{}') FROM protocols,
 		LATERAL unnest(ARRAY[task_attachment_id, infra_attachment_id]) x WHERE number = $1 AND x IS NOT NULL`, p.Number).Scan(&old); err != nil {

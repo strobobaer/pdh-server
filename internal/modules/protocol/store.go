@@ -467,6 +467,12 @@ func (s Store) StartSend(ctx context.Context, protocolID, by, name, origin strin
 	return id, claimed, tx.Commit(ctx)
 }
 
+// CancelSend nimmt den Vermerk zurück, wenn der Transport gar nicht begonnen hat.
+func (s Store) CancelSend(ctx context.Context, sendID string) error {
+	_, err := s.DB.Exec(ctx, `DELETE FROM protocol_sends WHERE id = $1::uuid AND state = 'sending'`, sendID)
+	return err
+}
+
 // FinishSend vermerkt das Ergebnis; bei Erfolg wird das Protokoll „versendet“.
 func (s Store) FinishSend(ctx context.Context, sendID, state, sendErr string) error {
 	_, err := s.DB.Exec(ctx, `WITH x AS (UPDATE protocol_sends SET state = $2, error = $3 WHERE id = $1::uuid RETURNING protocol_id)

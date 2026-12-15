@@ -563,14 +563,13 @@ func (r *renderer) table(e Element) {
 			sub = r.wrap(row.Sub, e.Columns[0].W-2*pad)
 		}
 		// Zeilen, die höher als eine Seite wären, laufen in Abschnitten weiter.
-		limit := max(int((r.bottom-r.top-20)/lh)-len(sub), 1)
-		for from := 0; from < n; from += limit {
-			part := min(n-from, limit)
-			under := sub
-			if from+part < n {
-				under = nil
-			}
-			h := float64(part+len(under))*lh + 2*pad
+		// Der Untertext folgt auf die Zellen und wird wie sie auf Abschnitte verteilt.
+		limit := max(int((r.bottom-r.top-20)/lh), 1)
+		total := n + len(sub)
+		for from := 0; from < total; from += limit {
+			part := min(total-from, limit)
+			under := sub[max(from-n, 0):max(from+part-n, 0)]
+			h := float64(part)*lh + 2*pad
 			if !grid {
 				h += 1
 			}
@@ -600,9 +599,9 @@ func (r *renderer) table(e Element) {
 			}
 			if len(under) > 0 {
 				slh := r.setStyle(Style{Size: max(e.Style.Size-1.5, 7), Gray: 110}, false)
-				r.lines(x+pad, r.y+pad+float64(part)*lh, e.Columns[0].W-2*pad, slh, under, "L")
+				r.lines(x+pad, r.y+pad+float64(max(n-from, 0))*lh, e.Columns[0].W-2*pad, slh, under, "L")
 			}
-			if e.Style.Underline && from+part == n {
+			if e.Style.Underline && from+part == total {
 				r.hline(x, r.y+h, e.W, 190)
 			}
 			r.y += h

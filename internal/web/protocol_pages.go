@@ -464,6 +464,7 @@ func (h *Handler) ProtocolBulk(w http.ResponseWriter, r *http.Request) {
 	}
 	var ids []string
 	for _, id := range r.PostForm["id"] {
+		id = strings.ToLower(id) // dieselbe Kennung zählt auch anders geschrieben nur einmal
 		if !slices.Contains(ids, id) {
 			ids = append(ids, id)
 		}

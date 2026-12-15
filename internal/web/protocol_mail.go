@@ -16,6 +16,7 @@ import (
 	"net/textproto"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"pdh/internal/modules/protocol"
@@ -114,6 +115,9 @@ func protocolMIME(from string, to []string, subject, body, filename string, pdf 
 	return msg.Bytes(), nil
 }
 
+// protoSendingNow: Fassung|Empfänger, an die dieser Prozess gerade verschickt.
+var protoSendingNow sync.Map
+
 // sendProtocol verschickt das freigegebene PDF. by/byName: auslösende Person (leer =
 // Regel), origin „manual“ oder „trigger“.
 func (h *Handler) sendProtocol(ctx context.Context, p *protocol.Protocol, to []string, by, byName, origin string) error {
@@ -130,6 +134,14 @@ func (h *Handler) sendProtocol(ctx context.Context, p *protocol.Protocol, to []s
 	// Regeln verschicken nicht am Spiegel und nicht in der Wartung
 	if origin == "trigger" && h.protoPaused() {
 		return errProtoPaused
+	}
+	// solange dieser Prozess verschickt, zählt das auch über die Frist der Datenbank hinaus
+	for _, addr := range to {
+		key := p.ID + "|" + strings.ToLower(addr)
+		if _, busy := protoSendingNow.LoadOrStore(key, true); busy {
+			return errProtoSending
+		}
+		defer protoSendingNow.Delete(key)
 	}
 	sendID, to, err := h.protoStore().StartSend(ctx, p.ID, by, byName, origin, to)
 	if errors.Is(err, protocol.ErrSendRunning) {
@@ -148,6 +160,13 @@ func (h *Handler) sendProtocol(ctx context.Context, p *protocol.Protocol, to []s
 		html.EscapeString(releaseText(p)) + "</p>"
 	text = mailAppendFooter(text, companyFooterHTML(company, h.contactPersonFor(ctx, by)))
 	raw, err := protocolMIME(mailFromHeader(c.From, company.Name), to, subject, text, name, pdf)
+	// direkt vor dem Transport noch einmal: inzwischen Spiegel oder Wartung?
+	if origin == "trigger" && h.protoPaused() {
+		if ferr := h.protoStore().CancelSend(context.WithoutCancel(ctx), sendID); ferr != nil {
+			componentLog("protokolle").Warn().Err(ferr).Str("protokoll", p.Number).Msg("versandvermerk nicht zurückgenommen")
+		}
+		return errProtoPaused
+	}
 	if err == nil {
 		if h.mailViaGraph() {
 			err = h.sendRawGraph(ctx, raw)
