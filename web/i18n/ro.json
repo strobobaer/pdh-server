@@ -3808,5 +3808,14 @@
  "IT-Geräte, die nicht erreichbar sind, danach die in Wartung": "Dispozitive IT inaccesibile, apoi cele în mentenanță",
  "Offene Bestellungen": "Comenzi de achiziție deschise",
  "Keine offenen Bestellungen.": "Nicio comandă deschisă.",
- "Bestellvorgänge, die noch nicht abgeschlossen sind, überfällige zuerst": "Comenzi neîncheiate, cele restante primele"
+ "Bestellvorgänge, die noch nicht abgeschlossen sind, überfällige zuerst": "Comenzi neîncheiate, cele restante primele",
+ "%d Buchungen · %d Personen": "%d înregistrări · %d persoane",
+ "%d Tage · %d Personen": "%d zile · %d persoane",
+ "Auswahl aufheben": "Anulează selecția",
+ "Gehen fehlt": "Lipsește plecarea",
+ "Personen und Teams": "Persoane și echipe",
+ "Teams": "Echipe",
+ "Weitere Personen": "Alte persoane",
+ "nur die neuesten %d Buchungen · %d Personen": "numai ultimele %d înregistrări · %d persoane",
+ "prüfen": "de verificat"
 }

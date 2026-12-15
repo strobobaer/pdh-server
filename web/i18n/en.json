@@ -3808,5 +3808,14 @@
  "IT-Geräte, die nicht erreichbar sind, danach die in Wartung": "IT devices that cannot be reached, then those in maintenance",
  "Offene Bestellungen": "Open purchase orders",
  "Keine offenen Bestellungen.": "No open purchase orders.",
- "Bestellvorgänge, die noch nicht abgeschlossen sind, überfällige zuerst": "Purchase orders not yet closed, overdue ones first"
+ "Bestellvorgänge, die noch nicht abgeschlossen sind, überfällige zuerst": "Purchase orders not yet closed, overdue ones first",
+ "%d Buchungen · %d Personen": "%d entries · %d people",
+ "%d Tage · %d Personen": "%d days · %d people",
+ "Auswahl aufheben": "Clear selection",
+ "Gehen fehlt": "Clock-out missing",
+ "Personen und Teams": "People and teams",
+ "Teams": "Teams",
+ "Weitere Personen": "Other people",
+ "nur die neuesten %d Buchungen · %d Personen": "only the latest %d entries · %d people",
+ "prüfen": "check"
 }

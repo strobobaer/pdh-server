@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.183] – 2026-12-15
+
+### Neu
+- Neue Oberfläche: Zeitbuchungen und Anwesenheit & Arbeitszeit haben links einen Baum mit Abteilungen, Teams und Personen; darunter stehen die Buchungen bzw. Tage, und ein Klick wählt Person, Abteilung oder Team.
+- Anwesenheit & Arbeitszeit lässt sich nach Abteilung (mit Unterabteilungen) oder Team einschränken, auch beim CSV-Export.
+
 ## [0.82.182] – 2026-12-15
 
 ### Neu

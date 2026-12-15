@@ -3808,5 +3808,14 @@
  "IT-Geräte, die nicht erreichbar sind, danach die in Wartung": "ИТ уреди што не се достапни, потоа оние на одржување",
  "Offene Bestellungen": "Отворени нарачки",
  "Keine offenen Bestellungen.": "Нема отворени нарачки.",
- "Bestellvorgänge, die noch nicht abgeschlossen sind, überfällige zuerst": "Нарачки што уште не се затворени, задоцнетите први"
+ "Bestellvorgänge, die noch nicht abgeschlossen sind, überfällige zuerst": "Нарачки што уште не се затворени, задоцнетите први",
+ "%d Buchungen · %d Personen": "%d внесови · %d лица",
+ "%d Tage · %d Personen": "%d дена · %d лица",
+ "Auswahl aufheben": "Откажи го изборот",
+ "Gehen fehlt": "Недостасува одјава",
+ "Personen und Teams": "Лица и тимови",
+ "Teams": "Тимови",
+ "Weitere Personen": "Други лица",
+ "nur die neuesten %d Buchungen · %d Personen": "само најновите %d внесови · %d лица",
+ "prüfen": "проверете"
 }
