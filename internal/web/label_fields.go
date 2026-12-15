@@ -1,0 +1,388 @@
+package web
+
+// Etiketten-Vorlagen: Arten, Felder je Art, Ausgangslayouts („Nachbildung“ der mitgelieferten
+// Gestaltung), eigene Größen und maßstäbliches Umrechnen.
+
+import (
+	"math"
+	"strconv"
+	"strings"
+	"unicode"
+)
+
+type labelField struct{ Key, Label, Sample string }
+
+// labelKinds: die Arten von Vorlagen in der Reihenfolge der Liste.
+var labelKinds = []struct{ Key, Label string }{
+	{"part", "Lagerplatz"},
+	{"asset", "Anlage"},
+	{"it", "IT"},
+	{"kanban", "Kanban-Karte"},
+}
+
+const kanbanEmptyHint = "Behälter leer? QR-Code scannen und „Karte leer melden“. Bei Wareneingang erneut scannen."
+
+var assetLabelFields = []labelField{
+	{"qr", "QR-Code (Infoseite)", ""},
+	{"logo", "Logo", ""},
+	{"name", "Name", "Presse 3"},
+	{"type", "Typ/Modell", "Maschine TSP 400"},
+	{"path", "Anlagenpfad", "Halle 1-Linie 2"},
+	{"numkey", "Beschriftung der Nummer", "Serien-Nr."},
+	{"num", "Serien-Nr.", "SN 2024-00817"},
+	{"hintkey", "Hinweisfrage", "Störung?"},
+	{"hint", "Hinweistext", "QR scannen"},
+	{"text", "Freitext", "Freitext"},
+}
+
+var itLabelFields = []labelField{
+	{"qr", "QR-Code (Infoseite)", ""},
+	{"logo", "Logo", ""},
+	{"name", "Bezeichnung", "SPS Linie 2"},
+	{"type", "Typ/Hersteller/Modell", "Steuerung Siemens S7-1500"},
+	{"path", "Anlagenpfad bzw. Standort", "Halle 1-Linie 2"},
+	{"numkey", "Beschriftung der Nummer", "Serien-Nr."},
+	{"num", "Inventar-/Serien-Nr.", "S Q4K-12345"},
+	{"ip", "IP-Adresse", "192.168.10.20"},
+	{"hintkey", "Hinweisfrage", "Problem?"},
+	{"hint", "Hinweistext", "QR scannen"},
+	{"text", "Freitext", "Freitext"},
+}
+
+var kanbanLabelFields = []labelField{
+	{"qr", "QR-Code (Karte)", ""},
+	{"logo", "Logo", ""},
+	{"no", "Kartennummer", "2/3"},
+	{"name", "Bezeichnung", "Rillenkugellager 6205-2RSH"},
+	{"pn", "Teilenummer", "4711-6205-2RSH-C3"},
+	{"qty", "Menge je Behälter", "50 Stück"},
+	{"path", "Lagerpfad", "Lager-Regal A-Fach 3"},
+	{"infra", "Anlage (Zugehörigkeit)", "Halle 1-Linie 2-Presse 3"},
+	{"supplier", "Lieferant", "Muster GmbH"},
+	{"contract", "Rahmenvertrag", "RV 2026-004"},
+	{"lead", "Lieferzeit", "5 Tage"},
+	{"notes", "Hinweis des Regelkreises", "Nur Originalteile"},
+	{"empty", "Text „Behälter leer? …“", kanbanEmptyHint},
+	{"text", "Freitext", "Freitext"},
+}
+
+// labelFieldsFor: Felder der Art (nil = unbekannte Art).
+func labelFieldsFor(kind string) []labelField {
+	switch kind {
+	case "part":
+		out := make([]labelField, 0, len(labelFields))
+		for _, f := range labelFields {
+			out = append(out, labelField(f))
+		}
+		return out
+	case "asset":
+		return assetLabelFields
+	case "it":
+		return itLabelFields
+	case "kanban":
+		return kanbanLabelFields
+	}
+	return nil
+}
+
+func labelKindLabel(kind string) string {
+	for _, k := range labelKinds {
+		if k.Key == kind {
+			return k.Label
+		}
+	}
+	return ""
+}
+
+// Grenzen eigener Etikettengrößen in mm.
+const (
+	labelMinW, labelMaxW = 20.0, 210.0
+	labelMinH, labelMaxH = 10.0, 297.0
+)
+
+// labelSizeFor: festes Format (key) oder eigene Größe (key leer). false = ungültig.
+func labelSizeFor(key string, w, h float64) (labelSize, bool) {
+	if key != "" {
+		s := labelSizeByKey(key)
+		return s, s.Key == key
+	}
+	w, h = math.Round(w*10)/10, math.Round(h*10)/10
+	if !(w >= labelMinW && w <= labelMaxW && h >= labelMinH && h <= labelMaxH) {
+		return labelSize{}, false
+	}
+	mm := func(v float64) string { return strings.Replace(strconv.FormatFloat(v, 'f', -1, 64), ".", ",", 1) }
+	return labelSize{Label: mm(w) + " × " + mm(h) + " mm", W: w, H: h, Compact: h < 34}, true
+}
+
+// stacked: zu schmal für „QR links, Text rechts“ – dann Text oben, QR-Code unten.
+func stacked(s labelSize) bool { return s.W < s.H*1.2 }
+
+// defaultKindLayout: Ausgangslayout einer neuen Vorlage der Art – bei festen Formaten der
+// Lagerplatz-Etiketten genau die bisherige Gestaltung, sonst eine Nachbildung.
+func defaultKindLayout(kind string, s labelSize) labelLayout {
+	var l labelLayout
+	switch {
+	case kind == "part" && (s.Key != "" || !stacked(s)):
+		l = defaultLabelLayout(s)
+		if s.Key != "" {
+			return l
+		}
+	case kind == "part":
+		l = stackedLayout(s, partStack)
+	case (kind == "asset" || kind == "it") && !stacked(s):
+		l = assetColumnLayout(kind, s)
+	case kind == "asset" || kind == "it":
+		l = stackedLayout(s, assetStack)
+	case kind == "kanban" && !stacked(s):
+		l = kanbanColumnLayout(s)
+	case kind == "kanban":
+		card := labelSize{W: 90, H: 128}
+		l = scaleLayout(kanbanCardLayout(card), card, s)
+	}
+	// begrenzen und die fehlenden Felder der Art ausgeblendet ergänzen
+	l.fill(labelFieldsFor(kind), s, func(key string) labelElement {
+		return labelElement{Key: key, X: 1, Y: 1, W: math.Max(1, s.W-2), H: 2.5, Size: 6, Lines: 1}
+	})
+	return l
+}
+
+// stackRow: eine Zeile im Text-Bereich; h in mm, pt Schriftgröße.
+type stackRow struct {
+	key         string
+	h, pt       float64
+	bold, mono  bool
+	line        bool
+	lines       int
+	prefix      string
+	hidden      bool
+	rightOfPrev bool // gleiche Zeile wie die vorige, rechtes Drittel
+}
+
+var partStack = []stackRow{
+	{key: "loc", h: 4.4, pt: 11, bold: true, line: true},
+	{key: "path", h: 2.6, pt: 5.5},
+	{key: "name", h: 6.8, pt: 8.5, bold: true, lines: 2},
+	{key: "pn", h: 3.6, pt: 10, bold: true, mono: true},
+	{key: "mf", h: 3.4, pt: 7, bold: true},
+	{key: "min", h: 3.4, pt: 7.5, bold: true, prefix: "Min ", rightOfPrev: true},
+}
+
+var assetStack = []stackRow{
+	{key: "name", h: 4.4, pt: 11, bold: true, line: true},
+	{key: "type", h: 6.8, pt: 8.5, bold: true, lines: 2},
+	{key: "path", h: 2.6, pt: 5.5},
+	{key: "numkey", h: 2.2, pt: 5},
+	{key: "num", h: 3.6, pt: 10, bold: true, mono: true},
+	{key: "hintkey", h: 2.2, pt: 5},
+	{key: "hint", h: 3.6, pt: 9, bold: true},
+}
+
+// placeRows setzt die Zeilen untereinander in das Feld (x, y, w) und staucht sie, bis sie in
+// die Höhe passen.
+func placeRows(rows []stackRow, x, y, w, height float64) []labelElement {
+	total := 0.0
+	for _, r := range rows {
+		if !r.rightOfPrev {
+			total += r.h + 0.3
+		}
+	}
+	k := 1.0
+	if total > height && total > 0 {
+		k = height / total
+	}
+	var out []labelElement
+	prevY := y
+	for _, r := range rows {
+		e := labelElement{Key: r.key, X: x, Y: y, W: w, H: r.h * k, Size: math.Max(4, r.pt*k), Bold: r.bold, Mono: r.mono,
+			Line: r.line, Lines: max(1, r.lines), Prefix: r.prefix, Visible: !r.hidden}
+		if r.rightOfPrev && len(out) > 0 {
+			p := &out[len(out)-1]
+			p.W = w * 0.62
+			e.X, e.Y, e.W, e.Align = x+w*0.62, prevY, w*0.38, "right"
+		} else {
+			prevY = y
+			y += (r.h + 0.3) * k
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+func stackedLayout(s labelSize, rows []stackRow) labelLayout {
+	const pad = 1.5
+	q := math.Min(s.W-2*pad, s.H*0.45)
+	el := []labelElement{{Key: "qr", X: (s.W - q) / 2, Y: s.H - pad - q, W: q, H: q, Visible: true}}
+	el = append(el, placeRows(rows, pad, pad, s.W-2*pad, s.H-q-3*pad)...)
+	return labelLayout{Size: s.Key, Elements: el}
+}
+
+// assetColumnLayout: wie das mitgelieferte Anlagen-/IT-Etikett (QR links, Texte rechts).
+func assetColumnLayout(kind string, s labelSize) labelLayout {
+	const pad = 1.5
+	q := s.H - 2*pad
+	tx := pad + q + 1.5
+	tw := s.W - tx - 2
+	fs := func(c, n float64) float64 {
+		if s.Compact {
+			return c
+		}
+		return n
+	}
+	locH, nameH, rowH := fs(3.6, 4.4), fs(5.6, 6.8), fs(3.2, 3.8)
+	typeY := pad + locH + fs(0.6, 2.8)
+	numY := s.H - pad - rowH
+	el := []labelElement{
+		{Key: "qr", X: pad, Y: pad, W: q, H: q, Visible: true},
+		{Key: "logo", X: s.W - 13.5, Y: 1.2, W: 12, H: 3.6, Visible: !s.Compact},
+		{Key: "name", X: tx, Y: pad, W: tw, H: locH, Size: fs(9, 11), Bold: true, Lines: 1, Line: true, Visible: true},
+		{Key: "type", X: tx, Y: typeY, W: tw, H: nameH, Size: fs(7, 8.5), Bold: true, Lines: 2, Visible: true},
+		{Key: "path", X: tx, Y: typeY + nameH + 0.2, W: tw, H: 2.2, Size: 5.5, Lines: 1, Visible: !s.Compact},
+		{Key: "numkey", X: tx, Y: numY - 2.2, W: tw * 0.62, H: 2.2, Size: 5, Lines: 1, Visible: true},
+		{Key: "num", X: tx, Y: numY, W: tw * 0.62, H: rowH, Size: fs(8, 10), Bold: true, Mono: true, Lines: 1, Visible: true},
+		{Key: "hintkey", X: tx + tw*0.62, Y: numY - 2.2, W: tw * 0.38, H: 2.2, Size: 5, Align: "right", Lines: 1, Visible: true},
+		{Key: "hint", X: tx + tw*0.62, Y: numY, W: tw * 0.38, H: rowH, Size: fs(6.5, 7.5), Bold: true, Align: "right", Lines: 1, Visible: true},
+	}
+	if kind == "it" {
+		el = append(el, labelElement{Key: "ip", X: tx, Y: numY - 4.6, W: tw, H: 2.2, Size: 6, Mono: true, Lines: 1, Prefix: "IP "})
+	}
+	return labelLayout{Size: s.Key, Elements: el}
+}
+
+// kanbanCardLayout: hochkant wie die mitgelieferte Karte (90 × 128 mm).
+func kanbanCardLayout(s labelSize) labelLayout {
+	const pad, q = 5.0, 36.0
+	w := s.W - 2*pad
+	row := func(key string, y, h, pt float64, lines int, prefix string) labelElement {
+		return labelElement{Key: key, X: pad, Y: y, W: w, H: h, Size: pt, Lines: lines, Prefix: prefix, Visible: true}
+	}
+	no := row("no", pad, 8, 16, 1, "Kanban-Karte ")
+	no.W, no.Bold = w-24, true
+	name := row("name", 16, 13, 15, 2, "")
+	name.Bold = true
+	pn := row("pn", 31, 5.5, 12, 1, "")
+	pn.Mono = true
+	qty := row("qty", 38, 7, 14, 1, "Menge je Behälter: ")
+	qty.Bold = true
+	infra := row("infra", 82, 4.5, 9, 2, "Anlage: ") // die mitgelieferte Karte hat keine Anlage
+	infra.Visible = false
+	el := []labelElement{
+		{Key: "logo", X: s.W - pad - 22, Y: pad, W: 22, H: 8, Visible: true},
+		no, name, pn, qty,
+		row("path", 48, 9, 10.5, 2, "Lagerplatz: "),
+		row("supplier", 58, 5, 10.5, 1, "Lieferant: "),
+		row("contract", 64, 5, 10.5, 1, "Rahmenvertrag: "),
+		row("lead", 70, 5, 10.5, 1, "Lieferzeit: "),
+		row("notes", 76, 9, 10.5, 2, "Hinweis: "),
+		infra,
+		{Key: "empty", X: pad, Y: s.H - pad - q, W: w - q - 4, H: q, Size: 9, Lines: 4, Visible: true},
+		{Key: "qr", X: s.W - pad - q, Y: s.H - pad - q, W: q, H: q, Visible: true},
+	}
+	return labelLayout{Size: s.Key, Elements: el}
+}
+
+var kanbanColumn = []stackRow{
+	{key: "no", h: 5, pt: 12, bold: true, line: true, prefix: "Kanban-Karte "},
+	{key: "name", h: 7, pt: 9, bold: true, lines: 2},
+	{key: "pn", h: 3.6, pt: 9, mono: true},
+	{key: "qty", h: 3.8, pt: 9, bold: true, prefix: "Menge je Behälter: "},
+	{key: "path", h: 2.8, pt: 6, prefix: "Lagerplatz: "},
+	{key: "supplier", h: 2.8, pt: 6, prefix: "Lieferant: "},
+	{key: "contract", h: 2.8, pt: 6, prefix: "Rahmenvertrag: "},
+	{key: "lead", h: 2.8, pt: 6, prefix: "Lieferzeit: "},
+	{key: "notes", h: 4.8, pt: 6, lines: 2, prefix: "Hinweis: "},
+	{key: "empty", h: 4.8, pt: 5.5, lines: 2},
+}
+
+func kanbanColumnLayout(s labelSize) labelLayout {
+	const pad = 1.5
+	q := math.Min(s.H-2*pad, s.W*0.38)
+	tx := pad + q + 1.5
+	el := []labelElement{{Key: "qr", X: pad, Y: pad, W: q, H: q, Visible: true}}
+	el = append(el, placeRows(kanbanColumn, tx, pad, s.W-tx-pad, s.H-2*pad)...)
+	return labelLayout{Size: s.Key, Elements: el}
+}
+
+// scaleLayout rechnet ein Layout maßstäblich auf eine andere Größe um; die Schrift mit dem
+// kleineren Faktor (4–40 pt). Das Ausgangslayout bleibt unverändert.
+func scaleLayout(l labelLayout, from, to labelSize) labelLayout {
+	sx, sy := to.W/from.W, to.H/from.H
+	k := math.Min(sx, sy)
+	out := labelLayout{Size: to.Key, Elements: make([]labelElement, len(l.Elements))}
+	for i, e := range l.Elements {
+		e.X, e.W = e.X*sx, e.W*sx
+		e.Y, e.H = e.Y*sy, e.H*sy
+		if e.Size > 0 {
+			e.Size = math.Max(4, math.Min(40, math.Round(e.Size*k*10)/10))
+		}
+		out.Elements[i] = roundElement(e)
+	}
+	return out
+}
+
+// sanitizeFor: Werte begrenzen, Felder anderer Arten verwerfen, fehlende ausgeblendet ergänzen.
+func (l *labelLayout) sanitizeFor(kind string, s labelSize) {
+	defaults := defaultKindLayout(kind, s)
+	l.fill(labelFieldsFor(kind), s, func(key string) labelElement {
+		for _, d := range defaults.Elements {
+			if d.Key == key {
+				return d
+			}
+		}
+		return labelElement{Key: key, X: 1, Y: 1, W: 10, H: 2.5, Size: 6}
+	})
+}
+
+func (l *labelLayout) fill(fields []labelField, s labelSize, missing func(key string) labelElement) {
+	known := map[string]bool{}
+	for _, f := range fields {
+		known[f.Key] = true
+	}
+	clamp := func(v, lo, hi float64) float64 { return math.Max(lo, math.Min(hi, v)) }
+	seen := map[string]bool{}
+	var out []labelElement
+	for _, e := range l.Elements {
+		if !known[e.Key] || seen[e.Key] {
+			continue
+		}
+		seen[e.Key] = true
+		e.X, e.Y = clamp(e.X, 0, s.W-1), clamp(e.Y, 0, s.H-1)
+		e.W, e.H = clamp(e.W, 1, s.W-e.X), clamp(e.H, 1, s.H-e.Y)
+		e.Size = clamp(e.Size, 4, 40)
+		if e.Align != "center" && e.Align != "right" {
+			e.Align = "left"
+		}
+		if e.Max < 0 || e.Max > 200 {
+			e.Max = 0
+		}
+		if e.Lines < 1 || e.Lines > 4 {
+			e.Lines = 1
+		}
+		e.Prefix = truncateRunes(printSafe(e.Prefix), 30)
+		e.Text = truncateRunes(printSafe(e.Text), 120)
+		out = append(out, roundElement(e))
+	}
+	for _, f := range fields {
+		if !seen[f.Key] {
+			d := missing(f.Key)
+			d.Visible = false
+			out = append(out, roundElement(d))
+		}
+	}
+	l.Size, l.Elements = s.Key, out
+}
+
+// isPathKey: Felder mit Pfad, lange werden kleiner gesetzt statt abgeschnitten.
+func isPathKey(key string) bool { return key == "path" || key == "infra" }
+
+// printSafe entfernt Steuerzeichen (Zeilenumbruch und Tabulator werden zum Leerzeichen).
+func printSafe(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r == '\n' || r == '\r' || r == '\t':
+			return ' '
+		case unicode.IsControl(r) || r == 0xFFFE || r == 0xFFFF:
+			return -1
+		}
+		return r
+	}, s)
+}

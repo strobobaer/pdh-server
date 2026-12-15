@@ -106,6 +106,9 @@ type labelItem struct {
 	Asset            bool
 	NumKey, RightKey string
 	Right            string
+	// eigene Vorlagen: Anlage des Teils (Pfad) bzw. fertige Werte je Feld (Anlage, IT, Kanban)
+	Infra  string
+	Values map[string]string
 }
 
 // numText: Nummer unten links (Teile-Nr. bzw. Serien-/Inventarnummer).

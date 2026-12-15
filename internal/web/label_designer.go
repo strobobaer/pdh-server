@@ -48,11 +48,12 @@ type labelLayout struct {
 }
 
 // labelFields: Felder, die der Designer kennt (Reihenfolge = Liste im Designer).
-var labelFields = []struct{ Key, Label, Sample string }{
+var labelFields = []labelField{
 	{"qr", "QR-Code (Buchung)", ""},
 	{"logo", "Logo", ""},
 	{"loc", "Lagerplatz", "Fach 3"},
 	{"path", "Lagerpfad", "Halle 1-Regal A-Fach 3-Platz 2"},
+	{"infra", "Anlage (Zugehörigkeit)", "Halle 1-Linie 2-Presse 3"},
 	{"name", "Bezeichnung", "Rillenkugellager 6205-2RSH"},
 	{"cat", "Kategorie", "Wälzlager"},
 	{"pn", "Teilenummer", "4711-6205-2RSH-C3"},
@@ -91,6 +92,7 @@ func defaultLabelLayout(s labelSize) labelLayout {
 		{Key: "logo", X: s.W - 13.5, Y: 1.2, W: 12, H: 3.6, Visible: !s.Compact},
 		{Key: "loc", X: tx, Y: pad, W: tw, H: locH, Size: fs(9, 11), Bold: true, Lines: 1, Line: true, Visible: true},
 		{Key: "path", X: tx, Y: pad + locH + 0.3, W: tw, H: fs(2.6, 2.4), Size: 5.5, Lines: 1, Visible: true},
+		{Key: "infra", X: tx, Y: pnY - 2.6, W: tw, H: 2.4, Size: 5.5, Lines: 1, Visible: false},
 		{Key: "name", X: tx, Y: pad + locH + fs(3.0, 2.8), W: tw, H: nameH, Size: fs(7, 8.5), Bold: true, Lines: 2, Visible: true},
 		{Key: "cat", X: tx, Y: pad + locH + fs(3.0, 2.8) + nameH + 0.2, W: tw, H: 2.2, Size: 5.5, Lines: 1, Visible: !s.Compact},
 		{Key: "pn", X: tx, Y: pnY, W: tw, H: fs(3.0, 3.6), Size: fs(8, 10), Bold: true, Mono: true, Lines: 2, Visible: true},
@@ -118,44 +120,8 @@ func roundElement(e labelElement) labelElement {
 	return e
 }
 
-// sanitize: Werte begrenzen, unbekannte Felder verwerfen, fehlende ergänzen.
-func (l *labelLayout) sanitize(s labelSize) {
-	known := map[string]bool{}
-	for _, f := range labelFields {
-		known[f.Key] = true
-	}
-	clamp := func(v, lo, hi float64) float64 { return math.Max(lo, math.Min(hi, v)) }
-	seen := map[string]bool{}
-	var out []labelElement
-	for _, e := range l.Elements {
-		if !known[e.Key] || seen[e.Key] {
-			continue
-		}
-		seen[e.Key] = true
-		e.X, e.Y = clamp(e.X, 0, s.W), clamp(e.Y, 0, s.H)
-		e.W, e.H = clamp(e.W, 1, s.W-e.X), clamp(e.H, 1, s.H-e.Y)
-		e.Size = clamp(e.Size, 4, 40)
-		if e.Align != "center" && e.Align != "right" {
-			e.Align = "left"
-		}
-		if e.Max < 0 || e.Max > 200 {
-			e.Max = 0
-		}
-		if e.Lines < 1 || e.Lines > 4 {
-			e.Lines = 1
-		}
-		e.Prefix = truncateRunes(e.Prefix, 30)
-		e.Text = truncateRunes(e.Text, 120)
-		out = append(out, roundElement(e))
-	}
-	for _, d := range defaultLabelLayout(s).Elements {
-		if !seen[d.Key] {
-			d.Visible = false
-			out = append(out, d)
-		}
-	}
-	l.Size, l.Elements = s.Key, out
-}
+// sanitize: wie sanitizeFor für das Lagerplatz-Etikett.
+func (l *labelLayout) sanitize(s labelSize) { l.sanitizeFor("part", s) }
 
 func labelLayoutKey(size string) string { return "label_layout:" + size }
 
@@ -176,11 +142,17 @@ func (h *Handler) labelLayoutFor(ctx context.Context, s labelSize) *labelLayout 
 // text eines Feldes für ein Etikett (mit Präfix und Kürzung).
 func (e labelElement) text(it labelItem) string {
 	var v string
-	switch e.Key {
+	key := e.Key
+	if it.Values != nil && key != "text" { // Anlage, IT, Kanban: die Werte stehen fertig im Etikett
+		v, key = it.Values[key], ""
+	}
+	switch key {
 	case "loc":
 		v = it.headText()
 	case "path":
 		v = it.pathText()
+	case "infra":
+		v = strings.ReplaceAll(it.Infra, " › ", "-")
 	case "name":
 		v = it.Name
 	case "cat":
@@ -198,7 +170,7 @@ func (e labelElement) text(it labelItem) string {
 	case "text":
 		v = e.Text
 	}
-	v = strings.TrimSpace(v)
+	v = strings.TrimSpace(printSafe(v))
 	if v == "" {
 		return ""
 	}
@@ -207,13 +179,13 @@ func (e labelElement) text(it labelItem) string {
 			v = string(r[:e.Max-1]) + "…"
 		}
 	}
-	return e.Prefix + v
+	return printSafe(e.Prefix) + v
 }
 
 // wrapsPath: selbst in der kleinsten Schrift zu lang und hoch genug für zwei Zeilen –
 // dann bricht der Lagerpfad um, statt abgeschnitten zu werden.
 func (e labelElement) wrapsPath(t string) bool {
-	return e.Key == "path" && e.H >= 2.5 && !e.Bold && !e.Mono && !e.Line && e.Align == "left" &&
+	return isPathKey(e.Key) && e.H >= 2.5 && !e.Bold && !e.Mono && !e.Line && e.Align == "left" &&
 		float64(len([]rune(t)))*0.19*3.5 > e.W
 }
 
@@ -247,7 +219,7 @@ func (l *labelLayout) parts(it labelItem, logo string) []labelPart {
 				continue
 			}
 			size := e.Size
-			if e.Key == "path" { // der Pfad soll ganz zu lesen sein
+			if isPathKey(e.Key) { // der Pfad soll ganz zu lesen sein
 				size = fitPt(t, e.W, size)
 			}
 			lines := e.Lines
@@ -305,7 +277,7 @@ func drawLayoutPDF(p *fpdf.Fpdf, l *labelLayout, it labelItem, x0, y0 float64) {
 			style = "B"
 		}
 		p.SetFont(family, style, e.Size)
-		if e.Key == "path" { // der Pfad soll ganz zu lesen sein
+		if isPathKey(e.Key) { // der Pfad soll ganz zu lesen sein
 			for size := e.Size; size > 3.5 && p.GetStringWidth(pdfText(p, t)) > e.W; size -= 0.25 {
 				p.SetFontSize(size - 0.25)
 			}
@@ -427,7 +399,7 @@ type LabelDesignerData struct {
 	Sizes    []labelSize
 	Layout   labelLayout
 	Custom   bool
-	Fields   []struct{ Key, Label, Sample string }
+	Fields   []labelField
 	Sample   map[string]string // Feld → Beispieltext (echtes Teil, falls vorhanden)
 	SampleQR template.HTML
 	Logo     string

@@ -22,7 +22,7 @@ func mmToDots(mm float64, dpi int) int { return int(math.Round(mm / 25.4 * float
 // zplText: Feldinhalt ohne Steuerzeichen (^ und ~ beginnen ZPL-Befehle).
 func zplText(s string) string {
 	r := strings.NewReplacer("^", " ", "~", "-", "\r", " ", "\n", " ", "\\", "/")
-	return strings.TrimSpace(r.Replace(s))
+	return strings.TrimSpace(r.Replace(printSafe(s)))
 }
 
 type zebraSettings struct {
