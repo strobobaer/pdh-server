@@ -37,7 +37,14 @@ func dymoLabelTypeByKey(k string) dymoLabelType {
 
 func twips(mm float64) int { return int(mm / 25.4 * 1440) }
 
+// xmlEsc: maskiert für XML; Zeichen, die XML nicht kennt, fallen weg (Zeilenumbrüche bleiben).
 func xmlEsc(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if (r < 0x20 && r != '\n' && r != '\r' && r != '\t') || r == 0xFFFE || r == 0xFFFF {
+			return -1
+		}
+		return r
+	}, s)
 	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", "\"", "&quot;", "'", "&apos;").Replace(s)
 }
 

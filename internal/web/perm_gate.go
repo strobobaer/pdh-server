@@ -541,6 +541,8 @@ var gateRules = []gateRule{
 	gr(wPost, permUIDefaults, gateEverywhere, false, `^/admin/gestaltung/schoner(?:/profil(?:`+gID+`/delete)?|/geraet`+gID+`(?:/delete)?)?$`),
 	// Cockpit der Core-Einstellungen: Firmenvorgabe nur mit Oberflächen-Vorgaben überall (cockpit.go)
 	gr(wPost, permUIDefaults, gateEverywhere, false, `^/core/settings/cockpit/default$`),
+	// Etiketten-Designer: Vorlagen gelten für das ganze Unternehmen (label_templates_web.go)
+	gr(wPost, permLabelsDesign, gateEverywhere, false, `^/labels/designer(?:/.*)?$`),
 	// Infobildschirm: Folien anlegen, ändern, verschieben, löschen mit terminal.slides.edit
 	gr(wPost, permTerminalSlides, "", false, `^/terminal-slides(?:`+gID+`(?:/delete|/move)?)?/?$`),
 	// … und Folien für den Bildschirmschoner freigeben (der Handler verlangt zusätzlich terminal.slides.edit)

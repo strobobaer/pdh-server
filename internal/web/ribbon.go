@@ -323,6 +323,8 @@ func areaSettings(b *BaseData, area string) []ribbonItem {
 		}
 	}
 	switch area {
+	case "material", "anlagen":
+		navLink("labeldesign", "ti-layout-board-split")
 	case "start":
 		if b.CoreSection("vorgaben") { // wie die Seite: Recht überall, kein Systembenutzer, keine Kurzsitzung
 			out = append(out, ribbonItem{Key: "set-defaults", Label: tr(b.Lang, "Startseite-Vorgaben"), Icon: "ti-layout-dashboard", Href: "/core/settings?abschnitt=vorgaben"})
@@ -331,6 +333,7 @@ func areaSettings(b *BaseData, area string) []ribbonItem {
 	case "verwaltung":
 		navLink("core", "ti-settings")
 		navLink("serverconfig", "ti-adjustments-cog")
+		navLink("labeldesign", "ti-layout-board-split")
 	}
 	return out
 }
