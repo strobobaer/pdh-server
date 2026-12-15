@@ -4106,5 +4106,7 @@
  "Belegt: Überschneidung mit %s–%s (%s).": "Taken: overlaps with %s–%s (%s).",
  "Freie Zeiten an diesem Tag: %s": "Free times on this day: %s",
  "Frei: Die Zeit ist noch nicht belegt.": "Free: this time is not booked yet.",
- "Bitte Beginn oder Dauer ändern.": "Please change the start or the duration."
+ "Bitte Beginn oder Dauer ändern.": "Please change the start or the duration.",
+ "Zeitstrahl des Tages": "Timeline of the day",
+ "Zeit frei": "free"
 }

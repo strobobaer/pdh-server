@@ -16,6 +16,7 @@ im Kapitel „Versionen & Updates“ an.
 
 - Im Fertigstellen-Assistenten, Schritt „Zeit“, rechnet sich der Beginn rückwirkend aus der gewählten Dauer (jetzt minus Dauer); wer den Beginn selbst ändert, behält ihn.
 - Der Assistent prüft Beginn und Dauer sofort gegen die eigenen Zeiten des Tages, zeigt Überschneidungen samt freien Zeiten an und lässt erst mit freier Zeit weiter.
+- Im Schritt „Zeit“ zeigt der Assistent den Zeitstrahl des Tages wie bei „Zeit manuell erfassen“: belegte Zeiten, freie Lücken zum Antippen und die gewählte Zeit als Rahmen. Eine freie Lücke setzt den Beginn.
 
 ## [0.82.193] – 2026-12-15
 

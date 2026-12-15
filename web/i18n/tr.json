@@ -4106,5 +4106,7 @@
  "Belegt: Überschneidung mit %s–%s (%s).": "Dolu: %s–%s ile çakışıyor (%s).",
  "Freie Zeiten an diesem Tag: %s": "Bu gün boş zamanlar: %s",
  "Frei: Die Zeit ist noch nicht belegt.": "Boş: bu zaman henüz dolu değil.",
- "Bitte Beginn oder Dauer ändern.": "Lütfen başlangıcı veya süreyi değiştir."
+ "Bitte Beginn oder Dauer ändern.": "Lütfen başlangıcı veya süreyi değiştir.",
+ "Zeitstrahl des Tages": "Günün zaman çizelgesi",
+ "Zeit frei": "boş"
 }
