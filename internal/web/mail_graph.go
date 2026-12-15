@@ -123,7 +123,7 @@ const graphMaxBody = 4 << 20
 // errGraphTooLarge: die Nachricht ist als Base64 größer als graphMaxBody.
 var errGraphTooLarge = errors.New("Nachricht für Microsoft Graph zu groß (höchstens 4 MB als Base64)")
 
-func (h *Handler) sendMailGraph(ctx context.Context, to []string, subject, html string) error {
+func (h *Handler) sendMailGraph(ctx context.Context, to []string, subject, html string, replyTo ...string) error {
 	type address struct {
 		EmailAddress struct {
 			Address string `json:"address"`
@@ -135,14 +135,23 @@ func (h *Handler) sendMailGraph(ctx context.Context, to []string, subject, html 
 		a.EmailAddress.Address = addr
 		recipients = append(recipients, a)
 	}
-	payload := map[string]any{
-		"message": map[string]any{
-			"subject":      subject,
-			"body":         map[string]string{"contentType": "HTML", "content": html},
-			"toRecipients": recipients,
-		},
-		"saveToSentItems": false,
+	message := map[string]any{
+		"subject":      subject,
+		"body":         map[string]string{"contentType": "HTML", "content": html},
+		"toRecipients": recipients,
 	}
+	var reply []address
+	for _, addr := range replyTo {
+		if addr != "" {
+			var a address
+			a.EmailAddress.Address = addr
+			reply = append(reply, a)
+		}
+	}
+	if len(reply) > 0 {
+		message["replyTo"] = reply
+	}
+	payload := map[string]any{"message": message, "saveToSentItems": false}
 	body, err := json.Marshal(payload)
 	if err != nil {
 		return err

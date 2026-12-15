@@ -98,7 +98,7 @@ var pageTemplateOf = map[string]pageTemplate{
 	"help": tplDetail,
 	// Einstellungen
 	"core": tplEinst, "serverconfig": tplEinst, "network": tplEinst, "tailnet": tplEinst, "backup": tplEinst, "roles": tplEinst,
-	"cleanup": tplEinst, "direktlinks": tplEinst, "ui-catalog": tplEinst, "saver-device": tplEinst,
+	"cleanup": tplEinst, "direktlinks": tplEinst, "support": tplEinst, "ui-catalog": tplEinst, "saver-device": tplEinst,
 	// Planung
 	"shifts": tplPlanung, "calendar": tplPlanung,
 	// Baum
@@ -167,6 +167,7 @@ var pageExtraUses = []pageUse{
 	{"protocol-auto", "Protokolle: Automatik", "protocols", "/protocols/automatik", "protocols", tplEinst},
 	{"protocol-schedule", "Protokolle: Zeitplan", "protocols", "/protocols/zeitplan", "protocols", tplEinst},
 	{"protocol-trigger", "Protokolle: Trigger", "protocols", "/protocols/trigger", "protocols", tplEinst},
+	{"support-print", "Supportvertrag drucken", "support-print", "/admin/support/druck/{doc}", "support", tplDruck},
 	// Weitere Seiten
 	{"account", "Mein Konto", "account", "/account", "", tplEinst},
 	{"app-install", "App installieren", "app_install", "/app/install", "", tplAktion},

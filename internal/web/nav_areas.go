@@ -33,7 +33,7 @@ var navAreaDefs = []struct {
 	{"planung", "Planung", "ti-calendar", []string{"time", "shifts", "calendar", "attendance"}},
 	{"wissen", "Wissen", "ti-books", []string{"ms", "ms-handbook", "ms-process", "ms-instruction", "ms-form", "legal", "m365", "trainings"}},
 	{"daten", "Daten", "ti-chart-bar", []string{"statistics", "import", "export", "sync", "datanet"}},
-	{"verwaltung", "Verwaltung", "ti-settings", []string{"users", "orgunits", "orgchart", "roles", "core", "serverconfig", "network", "tailnet", "backup", "cleanup", "printers", "labeldesign", "appdevices", "kiosk", "leitstaende", "terminal-slides", "costcenters", "categories", "icons", "ui-catalog", "ui-layout", "direktlinks", "saver-device", "services-admin", "mcp", "mcp-proposals"}},
+	{"verwaltung", "Verwaltung", "ti-settings", []string{"users", "orgunits", "orgchart", "roles", "core", "serverconfig", "network", "tailnet", "backup", "cleanup", "printers", "labeldesign", "appdevices", "kiosk", "leitstaende", "terminal-slides", "costcenters", "categories", "icons", "ui-catalog", "ui-layout", "direktlinks", "saver-device", "support", "services-admin", "mcp", "mcp-proposals"}},
 	{"dienste", "Dienste", "ti-apps", []string{"services", "nextcloud"}},
 }
 
