@@ -71,7 +71,7 @@ func stocktakeCounters(ctx context.Context, q rangeQuerier, sessionID string) ([
 		  JOIN users u ON u.id = e.counted_by
 		  LEFT JOIN LATERAL (SELECT max(confirmed_at) AS at FROM inventory_confirmations x
 		                      WHERE x.session_id = e.session_id AND x.user_id = e.counted_by) c ON true
-		 WHERE e.session_id = $1::uuid AND e.source <> 'legacy'
+		 WHERE e.session_id = $1::uuid AND e.source NOT IN ('legacy', 'review')
 		 GROUP BY e.counted_by, u.first_name, u.last_name, u.username, c.at
 		 ORDER BY 2, 1`, sessionID)
 	if err != nil {
@@ -230,9 +230,11 @@ func (r *Repository) CancelStocktakeSession(ctx context.Context, sessionID, user
 			return err
 		}
 		// booked_by/at bleiben mitgeschrieben: so lasen Schnittstellen-Nutzer bisher den Abbruch
-		_, err := tx.Exec(ctx, `UPDATE inventory_sessions SET status='cancelled', booked_by=$1, booked_at=NOW(),
-			cancelled_by=$1, cancelled_at=NOW(), cancel_reason=$3 WHERE id=$2`, userID, sessionID, reason)
-		return err
+		if _, err := tx.Exec(ctx, `UPDATE inventory_sessions SET status='cancelled', booked_by=$1, booked_at=NOW(),
+			cancelled_by=$1, cancelled_at=NOW(), cancel_reason=$3 WHERE id=$2`, userID, sessionID, reason); err != nil {
+			return err
+		}
+		return campaignSessionEnded(ctx, tx, sessionID, userID, "part_cancelled", reason)
 	})
 }
 

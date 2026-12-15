@@ -590,6 +590,9 @@ func (r *Repository) SubmitCounts(ctx context.Context, sessionID string, items [
 		source = CountSourceAPI
 	}
 	return r.openStocktakeTx(ctx, sessionID, func(tx pgx.Tx) error {
+		if err := ensureCountable(ctx, tx, sessionID); err != nil {
+			return err
+		}
 		rows, err := lockStocktakeItems(ctx, tx, sessionID)
 		if err != nil {
 			return err
@@ -744,6 +747,9 @@ func assignStocktakePart(rows []*StocktakeItem, it *StocktakeItem, partID string
 func (r *Repository) AddStocktakeItem(ctx context.Context, sessionID, storageNodeID, partID, userID string) (*StocktakeItem, error) {
 	var added *StocktakeItem
 	err := r.openStocktakeTx(ctx, sessionID, func(tx pgx.Tx) error {
+		if err := ensureCountable(ctx, tx, sessionID); err != nil {
+			return err
+		}
 		rows, err := lockStocktakeItems(ctx, tx, sessionID)
 		if err != nil {
 			return err
@@ -833,6 +839,10 @@ func (r *Repository) BookStocktakeSessionChecked(ctx context.Context, sessionID,
 	if err := lockOpenStocktake(ctx, tx, sessionID); err != nil {
 		return err
 	}
+	campaignPart, err := campaignBookPrepare(ctx, tx, sessionID, userID)
+	if err != nil {
+		return err
+	}
 	items, err := lockStocktakeItems(ctx, tx, sessionID)
 	if err != nil {
 		return err
@@ -854,8 +864,10 @@ func (r *Repository) BookStocktakeSessionChecked(ctx context.Context, sessionID,
 	if err := check(StocktakeBookPairs(items)); err != nil {
 		return err
 	}
-	if err := confirmOrExcept(ctx, tx, sessionID, userID, opt.WithoutConfirmationReason); err != nil {
-		return err
+	if campaignPart == "" { // ein Teil der Gesamtinventur bestätigt schon beim Abgeben
+		if err := confirmOrExcept(ctx, tx, sessionID, userID, opt.WithoutConfirmationReason); err != nil {
+			return err
+		}
 	}
 	var number string
 	if err := tx.QueryRow(ctx, `SELECT number FROM inventory_sessions WHERE id = $1`, sessionID).Scan(&number); err != nil {
@@ -907,6 +919,11 @@ func (r *Repository) BookStocktakeSessionChecked(ctx context.Context, sessionID,
 	}
 	if _, err := tx.Exec(ctx, `UPDATE inventory_sessions SET status='booked', booked_by=$1, booked_at=NOW() WHERE id=$2`, userID, sessionID); err != nil {
 		return err
+	}
+	if campaignPart != "" {
+		if err := campaignBookDone(ctx, tx, campaignPart, userID); err != nil {
+			return err
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return err
