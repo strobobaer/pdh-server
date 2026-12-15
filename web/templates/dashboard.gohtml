@@ -58,7 +58,7 @@ var dashGanttItems = [
    planned: {{if .IsPlanned}}true{{else}}false{{end}},
    provisional: {{if .IsProvisional}}true{{else}}false{{end}}, done: {{if .IsDone}}true{{else}}false{{end}},
    running: {{if .IsRunning}}true{{else}}false{{end}}, unassigned: {{if .IsUnassigned}}true{{else}}false{{end}},
-   upcoming: {{if .IsUpcoming}}true{{else}}false{{end}},
+   upcoming: {{if .IsUpcoming}}true{{else}}false{{end}}, later: {{if .IsLater}}true{{else}}false{{end}},
    color:'{{.Color}}', url:'{{.DetailURL}}', dueEndpoint:'{{.DueDateEndpoint}}',
    prio:'{{.Priority}}', creator:'{{.Creator}}', assignee:'{{.Assignee}}', st:'{{.StatusKey}}', stl:'{{.StatusText}}', archived: {{if .Archived}}true{{else}}false{{end}}},
 {{end}}
@@ -133,8 +133,8 @@ var DV_LABEL = {fault:'Störung', ticket:'Ticket', maintenance:'Wartung', task:'
 var DV_DONE = {fault:'Beheben', ticket:'Abschließen', maintenance:'Durchführen', task:'Erledigen'};
 function dvToday(){ return formatDateISO(new Date()); }
 function dvOverdue(t){ return !t.done && !t.provisional && t.end < dvToday(); }
-function dvFilter(boxId, storageKey, onChange){
-  var state = {fault:true, ticket:true, maintenance:true, task:true, overdue:false, unassigned:false};
+function dvFilter(boxId, storageKey, onChange, withLater){
+  var state = {fault:true, ticket:true, maintenance:true, task:true, overdue:false, unassigned:false, later:false};
   try{ Object.assign(state, JSON.parse(localStorage.getItem(storageKey) || '{}')); }catch(e){}
   var box = document.getElementById(boxId);
   function chip(key, label, color){
@@ -155,8 +155,10 @@ function dvFilter(boxId, storageKey, onChange){
   var sep = document.createElement('span'); sep.className = 'dv-sep'; box.appendChild(sep);
   chip('overdue', 'Nur überfällig', '#e05a5a');
   chip('unassigned', 'Nur ohne Zuständigen', '');
+  if(withLater) chip('later', 'Später fällig', DV_TYPES[3][2]); // Aufgaben mit Termin nach dieser Woche
   return function(t){
     if(state[t.refType] === false) return false;
+    if(withLater && t.later && !state.later) return false;
     if(state.overdue && !dvOverdue(t)) return false;
     if(state.unassigned && !t.unassigned) return false;
     return true;
@@ -168,7 +170,7 @@ function dvFilter(boxId, storageKey, onChange){
 var dvTableMatch = null, dvGanttMatch = null;
 window.pdhDashMount = function(){
   var tb = document.getElementById('dash-table-filter');
-  if(tb && !tb.dataset.ready){ tb.dataset.ready = '1'; dvTableMatch = dvFilter('dash-table-filter', 'pdh_dash_table_filter', function(){ renderDashTable(); }); renderDashTable(); }
+  if(tb && !tb.dataset.ready){ tb.dataset.ready = '1'; dvTableMatch = dvFilter('dash-table-filter', 'pdh_dash_table_filter', function(){ renderDashTable(); }, true); renderDashTable(); }
   var gb = document.getElementById('dash-gantt-filter');
   if(gb && !gb.dataset.ready){ gb.dataset.ready = '1'; dvGanttMatch = dvFilter('dash-gantt-filter', 'pdh_dash_gantt_filter', function(){ renderDashGantt(); }); renderDashGantt(); }
 };

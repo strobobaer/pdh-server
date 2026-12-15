@@ -34,6 +34,8 @@ type GlobalBoardItem struct {
 	// Upcoming: geplante Wartung (offen, faellig erst nach heute) – z. B. der
 	// Folgeauftrag eines Plans direkt nach dem Abschluss; die Tabelle blendet sie aus
 	Upcoming bool `json:"upcoming"`
+	// Later: Aufgabe mit Termin nach dieser Woche – die Tabelle zeigt sie nur mit dem Filter „Später fällig“
+	Later bool `json:"later"`
 	// Done: gerade gelöst (solved_screens.go) – markiert, nicht gezählt, ohne Aktionen
 	Done bool `json:"done,omitempty"`
 }
@@ -458,6 +460,11 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 		if item.TypeKey == "maintenance" && item.StatusKey == "open" {
 			if up, ok := upcomingFrom[item.ID]; ok {
 				item.Upcoming = up.After(today)
+			}
+		}
+		if item.TypeKey == "task" && !item.Done && len(item.DueDate) >= 10 {
+			if d, err := time.ParseInLocation("2006-01-02", item.DueDate[:10], time.Local); err == nil {
+				item.Later = taskIsLater(d, today)
 			}
 		}
 		data.Items = append(data.Items, item)
