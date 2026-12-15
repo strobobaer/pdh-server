@@ -282,3 +282,21 @@ func TestPrinterTextEscaping(t *testing.T) {
 		t.Errorf("xml: %q", got)
 	}
 }
+
+// Auf schmalen Kanban-Karten darf der Vorsatz nicht den Wert verdrängen (etwa 0,19 mm je Zeichen und Punkt).
+func TestKanbanNarrowPrefixLeavesRoomForValue(t *testing.T) {
+	for w := 20; w <= 40; w++ {
+		for h := 10; h <= 40; h++ {
+			s, ok := labelSizeFor("", float64(w), float64(h))
+			if !ok {
+				t.Fatalf("Größe %d×%d ungültig", w, h)
+			}
+			l := defaultKindLayout("kanban", s)
+			for _, e := range l.Elements {
+				if e.Visible && float64(len([]rune(e.Prefix)))*0.19*e.Size > e.W/2+0.01 {
+					t.Fatalf("%d×%d %s: Vorsatz %q zu breit für %.1f mm", w, h, e.Key, e.Prefix, e.W)
+				}
+			}
+		}
+	}
+}

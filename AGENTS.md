@@ -2926,8 +2926,7 @@ selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
     `docs/superpowers/specs/2026-12-14-etiketten-designer-design.md`, Plan
     `docs/superpowers/plans/2026-12-15-etiketten-designer.md`). Offen: Abnahme an echten Zebra- und
     DYMO-Druckern, Freigabe Merge. Kleine Reste: „Mitgeliefert“ trägt in der Liste auch dann
-    „Standard“, wenn für eine Größe eine eigene Vorgabe gilt; das Ausgangslayout für Anlage/IT
-    überlappt bei sehr kleinen eigenen Größen; ein reiner IT-Administrator ohne `labels.design`
+    „Standard“, wenn für eine Größe eine eigene Vorgabe gilt; das Ausgangslayout für Lagerplatz-Etiketten überlappt bei vielen eigenen Größen (die festen Formate bleiben unverändert); ein reiner IT-Administrator ohne `labels.design`
     erreicht den Designer nicht. Danach: Formular-Designer mit automatischen Berichten (erst
     Entwurf).
 

@@ -150,6 +150,13 @@ func defaultKindLayout(kind string, s labelSize) labelLayout {
 			return labelElement{Key: key, X: 0, Y: 0, W: s.W, H: 2.5, Size: 6, Lines: 1}
 		})
 	}
+	if kind == "kanban" && s.W <= 40 { // schmal: lieber der Wert als der Vorsatz (etwa 0,19 mm je Zeichen und Punkt)
+		for i := range l.Elements {
+			if e := &l.Elements[i]; float64(len([]rune(e.Prefix)))*0.19*e.Size > e.W/2 {
+				e.Prefix = ""
+			}
+		}
+	}
 	return l
 }
 
