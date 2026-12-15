@@ -10,6 +10,19 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.180] – 2026-12-15
+
+### Neu
+- Rechtsquellen: PDH prüft Gesetze und Verordnungen bei gesetze-im-internet.de regelmäßig auf einen neuen Stand und schlägt die Änderung zum Übernehmen oder Verwerfen vor; automatisch geändert wird nichts.
+- Rechtsquellen: Je Quelle gibt es Ausgabe/Stand, Prüfart (automatisch oder von Hand), Prüfadresse, Abstand und eine verantwortliche Person, dazu „Geprüft“ und einen Verlauf.
+- Die verantwortliche Person, sonst der Bereichsadministrator, bekommt eine Nachricht bei einer gefundenen Änderung und wenn eine Prüfung von Hand fällig ist.
+- Vorschriften für prüfpflichtige Betriebsmittel (u. a. BetrSichV, AwSV, StVZO §29, DGUV, ASR) erscheinen mit Fundstelle, Link und Stand als Vorschläge unter Wissen › Rechtsquellen.
+- Kann eine Quelle nicht abgerufen werden, steht dort „nicht prüfbar seit …“ statt „aktuell“; die automatische Prüfung lässt sich abschalten.
+
+### Sicherheit
+- Automatisch abgerufen wird nur www.gesetze-im-internet.de über https, mit Zeit- und Größengrenze und ohne Angaben zum Betrieb; andere Stellen werden nur verlinkt.
+- Vorschläge übernehmen, „Geprüft“ und das Ein- und Ausschalten verlangen die vorhandenen Rechtsquellen-Rechte für alle Abteilungen (kein neues Recht).
+
 ## [0.82.179] – 2026-12-14
 
 ### Neu

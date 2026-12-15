@@ -2576,10 +2576,38 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-plus"></i> So pflegst du eine Quelle</b>
     <ol class="hb-steps">
       <li><b>Neue Rechtsquelle</b> (im neuen Rahmen im Menüband) oder an der Zeile <b>Bearbeiten</b>.</li>
-      <li><b>Titel</b>, <b>Fundstelle</b>, <b>Link</b> und das Datum eintragen, an dem du die Quelle gelesen hast. Kennzeichen und Art wählen.</li>
+      <li><b>Titel</b>, <b>Fundstelle</b> (Gesetz und Paragraf), <b>Link</b>, <b>Ausgabe / Stand</b> und das Datum eintragen, an dem du die Quelle gelesen hast. Kennzeichen und Art wählen.</li>
+      <li><b>Prüfart</b> wählen: <b>automatisch</b> geht nur für Gesetze und Verordnungen bei www.gesetze-im-internet.de, alles andere ist <b>von Hand</b>.</li>
+      <li>Abstand in Monaten (leer = 1 bei automatisch, 12 von Hand) und eine <b>verantwortliche Person</b> wählen. Ohne Person gehen die Meldungen an den Bereichsadministrator.</li>
       <li><b>Speichern</b>.</li>
     </ol></div>
-  <p>Rechte (Rollen &amp; Rechte, Gruppe „Managementsysteme“): <b>Rechtsquellen ansehen</b>, <b>anlegen und bearbeiten</b>, <b>endgültig löschen</b>. Die Liste gilt für das ganze Unternehmen. Ändern und Löschen verlangen das Recht deshalb für alle Abteilungen.</p>
+
+  <h3>Aktuell bleiben</h3>
+  <p>PDH sieht nach, ob sich eine Vorschrift geändert hat. Es <b>übernimmt nie von selbst</b>: Ein Mensch bestätigt. Prüffristen an Anlagen und Betriebsmitteln ändert PDH nicht.</p>
+  <ul>
+    <li><b>Automatisch</b> wird nur gesetze-im-internet.de abgerufen (amtliche Gesetzestexte). Verglichen wird die dortige Angabe „Stand“ des ganzen Gesetzes. Eine Meldung kann deshalb auch einen anderen Paragrafen betreffen als den, den ihr eingetragen habt.</li>
+    <li>Beim ersten Abruf merkt sich PDH den Stand. Ist euer Feld <b>Ausgabe / Stand</b> leer, zeigt die Liste ihn als „Laut Quelle“; in das Feld schreibt PDH nichts. Ob eure Angaben passen, prüft ihr selbst.</li>
+    <li><b>Von Hand</b> geprüft wird alles andere: DGUV, VdS, BGN, KomNet, BAuA und andere Stellen untersagen oder sperren das automatische Auslesen. PDH ruft diese Seiten nicht ab, es verlinkt sie nur und erinnert euch.</li>
+    <li>Die Abrufe enthalten keine Angaben zu eurem Betrieb. Ohne Internet bleibt alles nutzbar; die Zeile zeigt dann <b>nicht prüfbar seit …</b> statt „aktuell“.</li>
+    <li>Am Spiegelserver und während eines Updates läuft keine Prüfung.</li>
+  </ul>
+  <div class="hb-howto"><b><i class="ti ti-check"></i> So bestätigst du eine Änderung</b>
+    <ol class="hb-steps">
+      <li>Oben auf der Seite stehen die <b>Vorschläge zum Bestätigen</b>: alter Stand, neuer Stand, Link, gefunden am.</li>
+      <li><b>Quelle öffnen</b> und lesen, was sich geändert hat.</li>
+      <li><b>Übernehmen</b> oder <b>Verwerfen</b>. Beides steht unten im <b>Verlauf</b>. Ein verworfener Fund wird nicht noch einmal gemeldet.</li>
+      <li>Liegen zu einer Quelle zwei Vorschläge vor, erledigt das Übernehmen des einen den anderen. Zeigt die Quelle einen anderen Stand als der übernommene, meldet die nächste Prüfung ihn neu.</li>
+      <li>Hat sich eine Frist geändert, danach die betroffenen Prüfpflichten an den Anlagen anpassen.</li>
+    </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-check"></i> So vermerkst du eine Prüfung von Hand</b>
+    <ol class="hb-steps">
+      <li><b>Quelle öffnen</b> und den Stand vergleichen.</li>
+      <li>Unverändert: <b>Geprüft</b>. Geändert: <b>Bearbeiten</b>, neuen Stand eintragen, speichern und danach <b>Geprüft</b>. Automatisch geprüfte Quellen prüft PDH nach einer Änderung des Stands von selbst neu.</li>
+      <li>Ist die Prüfung fällig, bekommt die verantwortliche Person eine Nachricht von PDH-System, einmal je Fälligkeit.</li>
+    </ol></div>
+  <p><b>Mit PDH-Updates</b> kommen Vorschriften für prüfpflichtige Betriebsmittel (z.&nbsp;B. BetrSichV, AwSV, StVZO §29, DGUV Vorschriften) und neue oder ersetzte Fassungen ebenfalls nur als Vorschlag. Die DIN/VDE-Einträge sind Verweise mit Kurzfassung, kein Normtext. Was ihr gelöscht oder verworfen habt, kommt nicht wieder. An Einträgen, die ihr von Hand geändert habt, werden beim Übernehmen nur Stand und Abrufdatum nachgeführt. Die Angaben sind keine Rechtsberatung; die Fristen legt der Betrieb in der Gefährdungsbeurteilung fest.</p>
+  <p>Die automatische Prüfung schaltet der Bereichsadministrator oben auf der Seite ein oder aus. Ist sie aus, erinnert PDH auch an die Gesetze wie bei „von Hand“.</p>
+  <p>Rechte (Rollen &amp; Rechte, Gruppe „Managementsysteme“): <b>Rechtsquellen ansehen</b>, <b>anlegen und bearbeiten</b> (auch Vorschläge übernehmen und „Geprüft“), <b>endgültig löschen</b> (auch die automatische Prüfung ein- und ausschalten). Die Liste gilt für das ganze Unternehmen. Ändern und Löschen verlangen das Recht deshalb für alle Abteilungen. Eine verantwortliche Person braucht „ansehen“ und zum Bestätigen „bearbeiten“.</p>
   {{template "hb-shots" (dict "Ref" (index $s "rechtsquellen") "Can" $can)}}
 </section>
 

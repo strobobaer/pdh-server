@@ -171,6 +171,7 @@ type historyRow struct {
 var historyActionLabels = map[string]string{
 	"create": "Angelegt", "created": "Angelegt", "propose": "Zur Freigabe vorgeschlagen", "evaluate": "Bewertet", "approve": "Freigegeben", "reject": "Freigabe zurückgewiesen", "reopen": "Wieder geöffnet", "protocol": "Protokoll erzeugt", "update": "Geändert", "updated": "Geändert",
 	"option_added": "Auswahlwert ergänzt",
+	"checked": "Von Hand geprüft", "accepted": "Vorschlag übernommen", "rejected": "Vorschlag verworfen",
 	"status": "Status geändert", "resolved": "Abgeschlossen", "ended": "Beendet", "switched": "Umgestellt",
 	"fault": "Störung", "ticket": "Ticket verknüpft", "people": "Zuständigkeit geändert",
 	"category": "Kategorie geändert", "archive": "Archiviert", "work": "Arbeitsschritt erfasst",

@@ -562,6 +562,11 @@ type Handler struct {
 	kioskPermHook   func(r *http.Request, perm, infraID string) bool // Tests: Rechte je Anlage ("" = ohne Abteilungsbegrenzung), kiosk_terminals.go
 	updateCheckHook func(context.Context) storedUpdateCheck
 
+	// Aktualisierung der Vorschriften (legal_updates.go), nur Tests; nil = echt.
+	legalTransport   http.RoundTripper         // Abruf bei gesetze-im-internet.de
+	legalShippedList []legalShipped            // mitgelieferte Vorschriften
+	legalNotifyHook  func(userID, body string) // Meldungen
+
 	// Explorer (explorer.go): lädt die Verbindung für den Explorer; nil = echt (connectionRow)
 	explorerLoadHook func(r *http.Request, direction string) (explorerConn, error)
 
@@ -900,6 +905,10 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/rechtsquellen", h.LegalSaveWeb)
 	r.Post("/rechtsquellen/{id}", h.LegalSaveWeb)
 	r.Post("/rechtsquellen/{id}/delete", h.LegalDeleteWeb)
+	r.Post("/rechtsquellen/{id}/geprueft", h.LegalCheckedWeb) // Aktualisierung (legal_updates.go)
+	r.Post("/rechtsquellen/pruefung", h.LegalAutoWeb)
+	r.Post("/rechtsquellen/vorschlag/{id}/uebernehmen", h.LegalProposalAcceptWeb)
+	r.Post("/rechtsquellen/vorschlag/{id}/verwerfen", h.LegalProposalRejectWeb)
 	r.Get("/ms", h.MSListPage)
 	r.Post("/ms", h.MSCreateWeb)
 	r.Post("/ms/systems", h.MSSystemWeb)
