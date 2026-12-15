@@ -1,0 +1,30 @@
+{{define "campaign-print"}}<!DOCTYPE html>
+<html lang="{{.Lang}}"><head><meta charset="utf-8"><title>{{t "Gesamtprotokoll"}} {{.C.Number}}</title>
+<style>
+body{font-family:sans-serif;margin:24px;font-size:13px}
+h1{font-size:20px} h2{font-size:15px;margin-top:20px}
+table{border-collapse:collapse;width:100%;margin:6px 0} th,td{border:1px solid;padding:3px 6px;text-align:left;vertical-align:top}
+.num{text-align:right} .flag{font-weight:bold} small{display:block}
+@media print{body{margin:10mm}}
+</style></head><body>
+<h1>{{t "Gesamtprotokoll der Inventur"}} {{.C.Number}}</h1>
+<p><strong>{{.C.Title}}</strong></p>
+<p>{{t "Stichtag"}}: {{.R.Stichtag}} · {{t "Wertgrenze"}}: {{printf "%.2f" .R.Threshold}} € · {{t "Anteil der Stichprobe"}}: {{printf "%.2f" .R.Pct}} %<br>
+{{t "Beendet am"}} {{.R.FinishedAt.Format "02.01.2006 15:04"}} {{t "von"}} {{.R.FinishedBy}}<br>
+{{t "Nächste Gesamtinventur"}}: {{.R.NextDue}} ({{t "Erinnerung %d Tage vorher" .R.RemindDays}})</p>
+{{if .R.Incomplete}}<p class="flag">{{t "UNVOLLSTÄNDIG: Mindestens ein Teil wurde ausgelassen."}}</p>{{end}}
+<p>{{.R.Hint}}</p>
+{{with .R.NotCovered}}<p>{{.}}</p>{{end}}
+{{range .R.Parts}}
+<h2>{{.Dept}} – {{.Status}}</h2>
+{{if .SkipReason}}<p>{{t "Ausgelassen"}}: {{.SkipReason}}</p>{{end}}
+{{if .StartReason}}<p>{{t "Start außerhalb des Zeitfensters"}}: {{.StartReason}}</p>{{end}}
+{{if .Session}}<p>{{t "Inventur"}} {{.Session}} · {{t "%d Positionen" .Positions}} · {{t "%d Differenzen" .Diffs}} · {{t "Wert der Differenzen"}} {{printf "%.2f" .DiffValue}} € · {{t "Wert zum Stichtag"}} {{printf "%.2f" .StichtagValue}} €{{if .NoProof}} · {{t "%d Positionen ohne Buchungsnachweis" .NoProof}}{{end}}</p>{{end}}
+{{if .Samples}}<table><thead><tr><th>{{t "Teil"}}</th><th>{{t "Lagerort"}}</th><th class="num">{{t "Gezählt"}}</th><th class="num">{{t "Prüfmenge"}}</th><th>{{t "Abweichung"}}</th></tr></thead><tbody>
+{{range .Samples}}<tr><td>{{.Part}}{{if .Manual}} ({{t "von Hand"}}){{end}}</td><td>{{.Node}}</td><td class="num">{{.Counted}}</td><td class="num">{{if .Review}}{{.Review}}{{else}}–{{end}}</td><td>{{if .Differs}}{{t "ja"}}{{else}}–{{end}}</td></tr>{{end}}
+</tbody></table>{{end}}
+{{if .Uncounted}}<p>{{t "Nicht gezählte Lagerorte"}}: {{range $i, $n := .Uncounted}}{{if $i}}, {{end}}{{$n}}{{end}}</p>{{end}}
+{{end}}
+<p>{{t "Prüfsumme (SHA-256)"}}: <code>{{.SHA}}</code> {{if .Valid}}({{t "stimmt"}}){{else}}<span class="flag">({{t "STIMMT NICHT – der Bericht wurde verändert"}})</span>{{end}}</p>
+<p><small>{{t "Gedruckt am"}} {{.Printed}}</small></p>
+</body></html>{{end}}

@@ -791,6 +791,21 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/inventory/stocktake", h.StocktakeListPage)   // Inventur (stock_stocktake.go): offene Inventuren, anlegen
 	r.Post("/inventory/stocktake", h.StocktakeCreateWeb) // ein Lagerort samt Unterorten
 	r.Get("/inventory/stocktake/{id}", h.StocktakePage)  // Zählliste
+	// Gesamtinventur (stocktake_campaign.go): Klammer um mehrere Inventuren, ein Teil je Abteilung
+	r.Get("/inventory/campaigns", h.CampaignListPage)
+	r.Post("/inventory/campaigns", h.CampaignCreateWeb)
+	r.Get("/inventory/campaigns/{id}", h.CampaignPage)
+	r.Get("/inventory/campaigns/{id}/print", h.CampaignPrintPage)
+	r.Post("/inventory/campaigns/{id}/settings", h.CampaignSettingsWeb)
+	r.Post("/inventory/campaigns/{id}/finish", h.CampaignFinishWeb)
+	r.Get("/inventory/campaigns/part/{pid}/review", h.CampaignReviewPage)
+	r.Post("/inventory/campaigns/part/{pid}/review", h.CampaignReviewSaveWeb)
+	r.Post("/inventory/campaigns/part/{pid}/sample", h.CampaignSampleAddWeb)
+	r.Post("/inventory/campaigns/part/{pid}/start", h.CampaignPartStartWeb)
+	r.Post("/inventory/campaigns/part/{pid}/submit", h.CampaignPartSubmitWeb)
+	r.Post("/inventory/campaigns/part/{pid}/skip", h.CampaignPartSkipWeb)
+	r.Post("/inventory/campaigns/part/{pid}/reopen", h.CampaignPartReopenWeb)
+	r.Post("/inventory/campaigns/part/{pid}/return", h.CampaignPartReturnWeb)
 
 	// Unterlagen der Inventur (stocktake_docs.go): Zählliste, Protokoll (offen als Entwurf), Ablage
 	r.Get("/inventory/stocktake/{id}/countlist", h.StocktakeCountListPDF)

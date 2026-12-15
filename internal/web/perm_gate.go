@@ -673,6 +673,8 @@ var gateRules = []gateRule{
 	gr(wPost, "inventory.audit", "", false, `^/inventory/stocktake`+gID+`/protocol/?$`),
 	gr(wPost, "inventory.book", "", false, apiV1+`/inventory/stocktake(?s:/.*)?$`),
 	gr(wPost, "inventory.book", "", false, `^/inventory/stocktake(?s:/.*)?$`), // Seiten (stock_stocktake.go)
+	// Gesamtinventur: der Handler prüft je Aktion inventory.review (überall bzw. in der Abteilung des Teils) oder inventory.book an den Orten
+	gr(wPost, "inventory.review", "", false, `^/inventory/campaigns(?s:/.*)?$`),
 	// Lagerorte anlegen über die Schnittstelle: Unterort mit inventory.create in der Abteilung des
 	// Elternknotens (wie StorageAddChild); oberster Ort entsteht dort immer ohne Abteilung → Recht
 	// überall. In der Oberfläche prüfen die Handler selbst (Meldung im Formular statt JSON).
@@ -885,6 +887,7 @@ var gateAltPerms = map[string][]string{
 	permSNMP:          {permSNMPAdmin},         // ebenso: Bereichsadministrator der SNMP-Zugangsprofile
 	permCostCenters:   {"system.manage_roles"}, // wie canManageCostCenters
 	"inventory.audit": {"inventory.book"},      // Protokoll einer alten Inventur erstellen
+	"inventory.review": {"inventory.book"},     // Gesamtinventur: Zählende (inventory.book) starten und geben Teile ab
 }
 
 // gatePermOK: hat jemand das Gate-Recht oder eines seiner Ersatzrechte?
