@@ -2972,6 +2972,34 @@ selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
     erledigte, nicht archivierte der letzten 14 Tage, bis dahin als archiviert gewertet) und rot
     hinterlegte neue Störungen (Regel von „davon neu gemeldet“: Status `detected`, nicht die
     personenbezogene „Neu“-Marke aus `feed_seen.go`).
+97. **0.82.192 bis 0.82.199** (15./16.12.2026, auf `main`): 192 Benutzerverwaltung mit „Speichern“
+    und „Kopieren“, E-Mail freiwillig; 193 später fällige Aufgaben hinter Filter; 194 Zeitstrahl und
+    Überschneidungsprüfung im Fertigstellen-Assistenten; 195 Importe verwalten (Punkt 51); 196
+    Gesamtinventur (Migration 346, Recht `inventory.review`); 197 Optik; 198 und 199
+    Terminal-Assistent Vorgänge, Wartungen, Zeiterfassung, HMI, Schichtplan. Offen: die alten
+    Terminalseiten `hmi`, `schichtplan` und `zeit` entfallen mit der nächsten Nebenversion (vergibt
+    nur der Anwender).
+98. **0.82.200 bis 0.82.211** (16.12.2026; Entwürfe `docs/superpowers/specs/2026-12-16-*`): 200
+    Projekt-Meilensteine; 201 Schichtplan als PDF; 202 SSH-Zugang über Cloudflare; 203
+    Wiedervorlage; 204 mehrere Zuständige; 205 Anlagen-Messwerte in der Wartung; 206 zwei Fehler aus
+    der Abnahme; 207 „Warten“ im Fertigstellen-Assistenten; 208 Monatsauswertung (CSV); 209
+    Schichtplaner mit Abteilungswahl und Externen (Migration 352); 210 Kostenstelle auch über
+    Vorgang und Anlage. 198 bis 210 sind auf `main` und dem Testverbund. **211**
+    (Bereitschaftsnummern unter dem Namen, Mobil/Festnetz mit Durchwahl, Migration 353, Branch
+    `feature/schichtplan-rufnummern`) wird gerade getestet und noch gemergt. 10.10.0.202 spielt der
+    Anwender selbst ein. Offen:
+    - SSH über Cloudflare: keine Probe am echten Konto (`originRequest.access` nicht gesetzt,
+      braucht neuen Update-Agent).
+    - Browserprüfung 205–209 ohne Funktionsfehler; Kleinigkeiten: Urlaub am Leitstand nicht
+      gekennzeichnet, lange Namen im A4-PDF abgeschnitten, Urlaubsmarke am Bildschirm orange, im PDF
+      grün. Nicht geprüft: Ticket bei Grenzwert, Terminal „Fertig melden“.
+    - Wartungspläne ruhen im Projektmodus noch nicht (B2).
+    - Nächste Ausbaustufen: Messwert-Import, Meilensteine Paket 2, Zuständige Paket 2, SSH im
+      Verbund.
+    - Testverbund: Nextcloud-Testreste `zz-b1-fremd`, `zz-tz1`, `zz-tz2`.
+    - Tests: rot bzw. wackelig sind `TestUUIDv7Policy`, `TestMirrorTrashEmptyFromPeer`,
+      `TestStaticIPResume`, `TestStaticIPNetplanHangs`, `TestBuildKeepsLastThreeAndDeleteRemoves`,
+      `TestTerminalPairCode`. Skripttests nur in Git Bash, die übrigen Pakete mit `-p 1`.
 
 ## Sprache
 
