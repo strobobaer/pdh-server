@@ -20,6 +20,7 @@ import (
 	"pdh/internal/core/actionnote"
 	"pdh/internal/core/timecheck"
 	"pdh/internal/modules/attachments"
+	"pdh/internal/core/readings"
 	"pdh/internal/modules/maintenance"
 )
 
@@ -247,7 +248,7 @@ func (h *Handler) CompletionInfoWeb(w http.ResponseWriter, r *http.Request) {
 	info.CanReserve, info.CanRemove, info.MaterialNote = mat.Reserve, mat.Remove, mat.Note
 	if k.Type == "maintenance" && h.maint != nil {
 		// Schritte aus den faelligen Checklisten des Plans (zusammengefuehrt)
-		info.Checklist, _ = h.maint.Steps(ctx, id)
+		info.Checklist, _ = h.maint.Steps(h.stepContext(r), id)
 		maintNeutralSteps(info.Checklist, h.constructionSight(r), tr(h.requestLang(r), constructionNeutralName))
 		info.DefaultMin = h.maint.Repo().PlannedMinutes(ctx, id)
 		info.Services = h.stepServiceLinks(r, info.Checklist)
@@ -977,6 +978,10 @@ func (h *Handler) CompletionStepWeb(w http.ResponseWriter, r *http.Request) {
 		Value   string `json:"value"`
 		Done    bool   `json:"done"`
 		Version *int   `json:"version"` // Stand, auf dem die Eingabe beruht (der Assistent schickt ihn immer mit)
+		// Anlagenwerte: Zähler getauscht/zurückgesetzt (mit Grund), ungewöhnlicher Anstieg bestätigt
+		Reset   bool   `json:"reset"`
+		Note    string `json:"note"`
+		Confirm bool   `json:"confirm"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 16<<10)).Decode(&in); err != nil {
 		completionJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": tr(lang, "ungültige Daten")})
@@ -984,11 +989,23 @@ func (h *Handler) CompletionStepWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	// stepID: gespeicherte Kennung, Vorschau-Kennung oder Alias (der erste gespeicherte Punkt legt die Liste
 	// an); die Antwort trägt die echte Kennung und die neue Version, der Assistent merkt sich beides
-	step, err := h.maint.SaveStepWith(r.Context(), maintenance.StepSave{TaskID: id, StepRef: chi.URLParam(r, "stepID"),
+	step, err := h.maint.SaveStepWith(h.stepContext(r), maintenance.StepSave{TaskID: id, StepRef: chi.URLParam(r, "stepID"),
 		Value: in.Value, Done: in.Done, UserID: getUser(r).ID, Version: in.Version,
+		MeterReset: in.Reset, Note: in.Note, ConfirmRise: in.Confirm, MayReset: h.mayResetMeter(r),
 		Strict: true}) // ohne Version (vor dem Update geöffnete Seite): Wert einer anderen Person → 409
 	var conflict *maintenance.StepConflict
+	var lower *readings.LowerError
+	var rise *readings.RiseError
 	switch {
+	case errors.Is(err, maintenance.ErrMeterReset):
+		completionJSON(w, http.StatusForbidden, map[string]any{"success": false, "error": tr(lang, maintenance.ErrMeterReset.Error())})
+		return
+	case errors.As(err, &lower): // Zählerstand kleiner: nur als Tausch/Rücksetzen
+		completionJSON(w, http.StatusConflict, map[string]any{"success": false, "ask": "lower", "error": lower.Msg})
+		return
+	case errors.As(err, &rise):
+		completionJSON(w, http.StatusConflict, map[string]any{"success": false, "ask": "rise", "error": rise.Msg})
+		return
 	case errors.As(err, &conflict):
 		maintenance.WriteStepConflict(w, stepConflictText(lang, conflict), conflict)
 		return

@@ -16,6 +16,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"pdh/internal/core/readings"
 	"pdh/internal/modules/maintenance"
 	"pdh/pkg/database"
 )
@@ -255,9 +256,13 @@ func (h *Handler) MaintenancePage(w http.ResponseWriter, r *http.Request) {
 			if p.ScheduleMode == maintenance.ScheduleFixed {
 				mode = "fester Rhythmus"
 			}
-			data.Plans = append(data.Plans, maintPlanRow{Plan: p, IntervalLabel: intervalLabel(p.IntervalUnit, p.IntervalCount),
+			row := maintPlanRow{Plan: p, IntervalLabel: intervalLabel(p.IntervalUnit, p.IntervalCount),
 				ModeLabel: mode, NextDue: deDate(p.NextDueAt), Overdue: p.Active && !waits && p.NextDueAt.Before(localDayStart(today)),
-				Checklists: strings.Join(names, " · "), Stations: stations})
+				Checklists: strings.Join(names, " · "), Stations: stations}
+			if p.Counter() {
+				row.IntervalLabel, row.ModeLabel, row.NextDue, row.Overdue = p.CounterText(), "nach Zähler", counterDueText(p), false
+			}
+			data.Plans = append(data.Plans, row)
 			if p.OpenTaskID != "" {
 				openIDs = append(openIDs, p.OpenTaskID)
 			}
@@ -409,6 +414,9 @@ func (h *Handler) maintYearRows(ctx context.Context, data *MaintenancePageData, 
 				row.Months[d.Month()-1] = append(row.Months[d.Month()-1], m)
 			}
 		}
+		if p.Counter() {
+			row.IntervalLabel = p.CounterText()
+		}
 		var openDue *time.Time
 		for _, m := range byPlan[p.ID] {
 			switch m.Status {
@@ -443,6 +451,10 @@ func (h *Handler) maintYearRows(ctx context.Context, data *MaintenancePageData, 
 				}
 				add(day, mark)
 			}
+		}
+		if p.Counter() { // Zählerstände lassen sich nicht vorhersagen: nur vorhandene Aufträge
+			data.YearRows = append(data.YearRows, row)
+			continue
 		}
 		if p.YearPlanAt != nil {
 			// Jahresplan: die gespeicherten Termine (verschoben, entfallen);
@@ -566,8 +578,10 @@ func (h *Handler) MaintenancePlanPage(w http.ResponseWriter, r *http.Request) {
 		if p.OpenTaskID != "" {
 			data.OpenTask, _ = h.maint.GetTaskByID(ctx, p.OpenTaskID)
 		}
-		for _, d := range maintenance.PlannedDates(p.IntervalUnit, p.IntervalCount, p.NextDueAt, p.NextDueAt.AddDate(5, 0, 0), 5) {
-			data.Preview = append(data.Preview, deDate(d))
+		if !p.Counter() {
+			for _, d := range maintenance.PlannedDates(p.IntervalUnit, p.IntervalCount, p.NextDueAt, p.NextDueAt.AddDate(5, 0, 0), 5) {
+				data.Preview = append(data.Preview, deDate(d))
+			}
 		}
 	} else {
 		plan.IsRound = r.URL.Query().Get("round") == "1"
@@ -593,6 +607,9 @@ func (h *Handler) MaintenancePlanPage(w http.ResponseWriter, r *http.Request) {
 	data.Plan = plan
 	data.AssignedID, data.ResponsibleID, data.CostCenterID = derefOr(plan.AssignedTo, ""), derefOr(plan.ResponsibleTo, ""), derefOr(plan.CostCenterID, "")
 	data.NextDueISO = plan.NextDueAt.Local().Format("2006-01-02")
+	if plan.Counter() { // kein Datum: wird die Fälligkeit auf Zeit umgestellt, ab heute
+		data.NextDueISO = time.Now().Format("2006-01-02")
+	}
 	b, _ := json.Marshal(plan)
 	data.PlanJSON = template.JS(b)
 	tpls, _ := h.maint.Repo().ListTemplates(ctx)
@@ -774,7 +791,7 @@ func (h *Handler) MaintenanceTaskDetail(w http.ResponseWriter, r *http.Request) 
 		Task:     v,
 		Users:    h.assigneeOptions(ctx),
 	}
-	steps, _ := h.maint.Steps(ctx, id)
+	steps, _ := h.maint.Steps(h.stepContext(r), id)
 	maintNeutralSteps(steps, h.constructionSight(r), tr(h.requestLang(r), constructionNeutralName))
 	for _, s := range steps {
 		if len(data.StepGroups) == 0 || data.StepGroups[len(data.StepGroups)-1].Name != s.GroupName() {
@@ -923,4 +940,17 @@ func (h *Handler) MaintenanceTaskDeleteWeb(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	http.Redirect(w, r, "/maintenance", http.StatusFound)
+}
+
+// counterDueText: wann ein zählerbasierter Plan fällig ist, samt letztem Stand.
+func counterDueText(p *maintenance.MaintenancePlan) string {
+	at := p.CounterDueAt()
+	if at == nil {
+		return "noch kein Zählerstand"
+	}
+	s := strings.TrimSpace("bei " + readings.Format(*at) + " " + p.CounterUnit)
+	if p.CounterNow != nil {
+		s += " (Stand " + readings.Format(*p.CounterNow) + ")"
+	}
+	return s
 }

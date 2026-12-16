@@ -36,6 +36,15 @@ details.fa-edit summary{cursor:pointer;font-size:12px;color:var(--accent);list-s
   {{range .Modules}}<a class="fa-tab {{if eq .Key $.Module.Key}}active{{end}}" href="/core/fieldsets?module={{.Key}}">{{.Label}}</a>{{end}}
 </div>
 
+{{if .Measures}}
+<form class="card fa-inline" method="post" action="/core/fieldsets/measure-group">
+  <div class="form-group"><label class="form-label" for="fa-ticket-group">{{t "Gruppe für automatische Tickets bei Grenzverletzung"}}</label>
+    <select id="fa-ticket-group" name="group" class="form-input"><option value="">{{t "Gruppe „Instandhaltung“, falls vorhanden"}}</option>
+      {{range .Measures.Groups}}<option value="{{.ID}}" {{if eq .ID $.Measures.Default}}selected{{end}}>{{.Name}}</option>{{end}}</select></div>
+  <button class="btn btn-small btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>
+</form>
+{{end}}
+
 <datalist id="fa-match-values"><option value="*">* (alle Datensätze)</option>{{range .MatchValues}}<option value="{{.}}">{{end}}</datalist>
 
 {{range .Sets}}
@@ -74,6 +83,41 @@ details.fa-edit summary{cursor:pointer;font-size:12px;color:var(--accent);list-s
         <input name="values" class="form-input" placeholder="Neue Werte, mit ; trennen" style="width:260px">
         <button class="btn btn-small" type="submit"><i class="ti ti-plus"></i> Werte</button>
       </form>
+      {{end}}
+      {{if $.Measures}}
+      {{$fm := $.Measures.Measure .ID}}
+      <details class="fa-edit" id="measure-{{.ID}}"><summary><i class="ti ti-gauge"></i> {{if and $fm.Exists $fm.Active}}{{t "Messgröße (wird in der Wartung abgefragt)"}}{{else}}{{t "In der Wartung abfragen"}}{{end}}</summary>
+        <form method="post" action="/core/fieldsets/fields/{{.ID}}/measure" class="fa-inline" style="margin-top:8px">
+          <label style="display:flex;gap:6px;align-items:center;width:100%"><input type="checkbox" name="active" value="1" {{if or (not $fm.Exists) $fm.Active}}checked{{end}}> {{t "In der Wartung abfragen"}}</label>
+          {{if eq .Type "number"}}
+          <div class="form-group"><label class="form-label">{{t "Art"}}</label><select name="kind" class="form-input">
+            <option value="measure" {{if eq $fm.Kind "measure"}}selected{{end}}>{{t "Messwert"}}</option>
+            <option value="counter" {{if eq $fm.Kind "counter"}}selected{{end}}>{{t "Zählerstand (nur steigend)"}}</option>
+            <option value="consumption" {{if eq $fm.Kind "consumption"}}selected{{end}}>{{t "Verbrauch (z. B. Tankung)"}}</option></select></div>
+          <div class="form-group" style="width:90px"><label class="form-label">Min</label><input name="min" class="form-input" inputmode="decimal" value="{{$fm.Min}}"></div>
+          <div class="form-group" style="width:90px"><label class="form-label">Max</label><input name="max" class="form-input" inputmode="decimal" value="{{$fm.Max}}"></div>
+          <div class="form-group" style="width:150px"><label class="form-label">{{t "Zähler: größter Anstieg je Tag"}}</label><input name="max_rise" class="form-input" inputmode="decimal" value="{{$fm.MaxRise}}"></div>
+          {{else if or (eq .Type "select") (eq .Type "checkbox")}}
+          <div class="form-group"><label class="form-label">{{t "Auffällige Werte (eine Zeile je Wert)"}}</label><textarea name="bad_values" class="form-input" rows="2">{{$fm.Bad}}</textarea></div>
+          {{end}}
+          <div class="form-group"><label class="form-label">{{t "Zyklus"}}</label><select name="cycle_type" class="form-input">
+            <option value="each" {{if eq $fm.CycleType "each"}}selected{{end}}>{{t "bei jeder Wartung"}}</option>
+            <option value="time" {{if eq $fm.CycleType "time"}}selected{{end}}>{{t "Zeitintervall"}}</option>
+            <option value="counter" {{if eq $fm.CycleType "counter"}}selected{{end}}>{{t "nach Zähler"}}</option></select></div>
+          <div class="form-group" style="width:90px"><label class="form-label">{{t "Alle"}}</label><input name="cycle_count" class="form-input" inputmode="decimal" value="{{$fm.CycleCount}}"></div>
+          <div class="form-group"><label class="form-label">{{t "Einheit (bei Zeit)"}}</label><select name="cycle_unit" class="form-input">
+            <option value="day" {{if eq $fm.CycleUnit "day"}}selected{{end}}>{{t "Tage"}}</option><option value="week" {{if eq $fm.CycleUnit "week"}}selected{{end}}>{{t "Wochen"}}</option>
+            <option value="month" {{if eq $fm.CycleUnit "month"}}selected{{end}}>{{t "Monate"}}</option><option value="year" {{if eq $fm.CycleUnit "year"}}selected{{end}}>{{t "Jahre"}}</option></select></div>
+          <div class="form-group"><label class="form-label">{{t "Zähler (bei „nach Zähler“)"}}</label><select name="cycle_field" class="form-input"><option value="">–</option>
+            {{$fid := .ID}}{{range $.Measures.Counters}}{{if ne .ID $fid}}<option value="{{.ID}}" {{if eq .ID $fm.CycleField}}selected{{end}}>{{.Name}}</option>{{end}}{{end}}</select></div>
+          <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" name="required" value="1" {{if $fm.Required}}checked{{end}}> {{t "Pflicht"}}</label>
+          <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" name="ticket" value="1" {{if $fm.Ticket}}checked{{end}}> {{t "Ticket erzeugen"}}</label>
+          <label style="display:flex;gap:6px;align-items:center;width:100%"><input type="checkbox" name="auto_task" value="1" {{if $fm.Auto}}checked{{end}}> {{t "Fällige Messung löst allein einen Auftrag aus (nur bei Zeit- oder Zählerzyklus)"}}</label>
+          <div class="form-group"><label class="form-label">{{t "Gruppe fürs Ticket"}}</label><select name="group" class="form-input"><option value="">{{t "Instandhaltung (Vorgabe)"}}</option>
+            {{range $.Measures.Groups}}<option value="{{.ID}}" {{if eq .ID $fm.TicketGroupID}}selected{{end}}>{{.Name}}</option>{{end}}</select></div>
+          <button class="btn btn-small btn-primary" type="submit"><i class="ti ti-device-floppy"></i> {{t "Messgröße speichern"}}</button>
+        </form>
+      </details>
       {{end}}
     </div>
     <details class="fa-edit"><summary><i class="ti ti-edit"></i></summary>

@@ -379,6 +379,7 @@ func (h *Handler) loadAppWorkDetail(ctx context.Context, kind, id string) (*appW
 		for _, s := range ss {
 			d.Steps = append(d.Steps, map[string]any{"id": s.ID, "label": s.Label, "kind": s.ItemType, "value": s.Value,
 				"done": s.Done, "required": s.Required, "min": s.MinValue, "max": s.MaxValue, "in_range": s.InRange,
+				"unit": s.Unit, "options": s.Options, "previous": s.PrevValue, // Anlagenwerte
 				"version": s.Version}) // Stand: beim Speichern mitschicken (409 app_conflict, wenn inzwischen geändert)
 		}
 	default:
@@ -452,7 +453,7 @@ func (h *Handler) appWorkRespond(w http.ResponseWriter, r *http.Request, kind, i
 // appWorkRespondHint: wie appWorkRespond, zusätzlich mit Hinweis "hint" (nur wenn
 // nicht leer; siehe app_work_merge.go). "updated_at" ist der Stand für "base".
 func (h *Handler) appWorkRespondHint(w http.ResponseWriter, r *http.Request, kind, id string, p appWorkPerms, hint string) {
-	d, err := h.loadAppWorkDetail(r.Context(), kind, id)
+	d, err := h.loadAppWorkDetail(h.stepContext(r), kind, id) // Vorwerte verborgener Anlagen bleiben weg
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			appJSONErr(w, http.StatusNotFound, "app_not_found", "app_not_found")

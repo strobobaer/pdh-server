@@ -444,7 +444,7 @@ function mtItemHTML(t, i, k, n){
   return '<div class="mt-item" data-item="' + mtEsc(i.id) + '">'
     + '<div class="grip"><button type="button" title="nach oben" ' + (k === 0 ? 'disabled' : '') + ' onclick="mtMove(\'' + t.id + '\',\'' + i.id + '\',-1)"><i class="ti ti-chevron-up"></i></button><button type="button" title="nach unten" ' + (k === n - 1 ? 'disabled' : '') + ' onclick="mtMove(\'' + t.id + '\',\'' + i.id + '\',1)"><i class="ti ti-chevron-down"></i></button></div>'
     + '<div><div>' + (i.required ? '<span style="color:var(--red)" title="Pflichtpunkt">✱</span> ' : '') + mtEsc(i.label) + '</div>'
-    + '<div class="mt-item-sub">' + MT_TYPES[i.item_type] + mtEsc(mtSpec(i)) + (i.description ? ' · ' + mtEsc(i.description) : '') + mtSvcLink(i.service_id) + '</div>'
+    + '<div class="mt-item-sub">' + MT_TYPES[i.item_type] + mtEsc(mtSpec(i)) + (i.description ? ' · ' + mtEsc(i.description) : '') + (i.measure_field_id ? ' · <i class="ti ti-chart-line"></i> ' + mtEsc((mtMeas.find(m => m.id === i.measure_field_id) || {}).name || 'Anlagenwert') : '') + mtSvcLink(i.service_id) + '</div>'
     + '<div class="mt-item-imgs">' + imgs + '<label class="btn" style="font-size:11px;padding:3px 8px;cursor:pointer" title="Bild zur Darstellung (z. B. wo der Messpunkt sitzt)"><i class="ti ti-photo-plus"></i><input type="file" accept="image/*" multiple hidden onchange="mtUpload(\'' + i.id + '\',this)" data-max-total-mb="60"></label></div>'
     + '<div class="mt-item-edit" hidden>'
     + '<input class="form-input wide" data-f="label" value="' + mtEsc(i.label) + '">'
@@ -457,6 +457,7 @@ function mtItemHTML(t, i, k, n){
     + '<input class="form-input wide" data-f="description" placeholder="Hinweis (optional)" value="' + mtEsc(i.description) + '">'
     + '<input class="form-input wide" data-f="group_path" list="grp-' + t.id + '" placeholder="Gruppe, z. B. „Antrieb / Motor“ (optional)" aria-label="Gruppe" value="' + mtEsc(i.group_path) + '">'
     + '<div class="wide">' + mtSvcSelect('data-f="service_id"', i.service_id) + '</div>'
+    + '<div class="wide">' + mtMeasSelect('data-f="measure_field_id"', i.measure_field_id) + '</div>'
     + '<div class="wide" style="display:flex;gap:6px;justify-content:flex-end"><button type="button" class="btn" onclick="this.closest(\'.mt-item-edit\').hidden=true">Abbrechen</button><button type="button" class="btn btn-primary" onclick="mtSaveItem(\'' + t.id + '\',\'' + i.id + '\',this)">Speichern</button></div>'
     + '</div></div>'
     + '<div style="display:flex;gap:4px"><button type="button" class="btn" title="Bearbeiten" onclick="this.closest(\'.mt-item\').querySelector(\'.mt-item-edit\').hidden=false"><i class="ti ti-edit"></i></button><button type="button" class="btn btn-danger" title="Entfernen" onclick="mtDelItem(\'' + t.id + '\',\'' + i.id + '\')"><i class="ti ti-trash"></i></button></div>'
@@ -479,13 +480,22 @@ function mtListHTML(t){
     + '<div class="mt-add-num" hidden><input name="unit" class="form-input" placeholder="Einheit, z. B. bar"><input name="target_value" class="form-input" inputmode="decimal" placeholder="Soll"><input name="min_value" class="form-input" inputmode="decimal" placeholder="Min"><input name="max_value" class="form-input" inputmode="decimal" placeholder="Max"></div>'
     + '<div class="mt-add-grp"><input name="group_path" class="form-input" list="grp-' + t.id + '" placeholder="Gruppe, z. B. „Antrieb / Motor“ (optional)" aria-label="Gruppe"></div>'
     + '<div class="mt-add-svc">' + mtSvcSelect('name="service_id"', '') + '</div>'
+    + '<div class="mt-add-svc">' + mtMeasSelect('name="measure_field_id"', '') + '</div>'
     + '<div class="mt-add-ok" aria-live="polite"></div></form></div></div>';
 }
-let mtCache = {};
+let mtCache = {}, mtMeas = [];
+// „Wert in den Anlagenstamm“: der Punkt fragt eine Messgröße der Anlage ab (bei einem Rundgang die der Station)
+function mtMeasSelect(attr, sel){
+  if(!mtMeas.length && !sel) return '';
+  return '<select class="form-input" ' + attr + ' aria-label="Wert in den Anlagenstamm"><option value="">kein Wert in den Anlagenstamm</option>'
+    + mtMeas.map(m => '<option value="' + mtEsc(m.id) + '"' + (m.id === sel ? ' selected' : '') + '>Anlagenstamm: ' + mtEsc(m.name + (m.unit ? ' (' + m.unit + ')' : '')) + '</option>').join('')
+    + (sel && !mtMeas.some(m => m.id === sel) ? '<option value="' + mtEsc(sel) + '" selected>Messgröße ausgeschaltet</option>' : '') + '</select>';
+}
 async function mtLoad(){
   const box = document.getElementById('mt-lists');
   try{
     try{ const r = await mtJSON('/dienste/liste'); mtSvc = r.services || []; mtSvcAdmin = !!r.can_admin; }catch(e){ mtSvc = []; }
+    try{ const r = await fetch('/maintenance/measure-fields', {credentials: 'same-origin'}); mtMeas = r.ok ? await r.json() : []; }catch(e){ mtMeas = []; }
     const lists = await mtJSON(MT_API + '/checklists');
     if(!lists.length){ box.innerHTML = '<div class="mt-empty"><i class="ti ti-list-check"></i><div>Noch keine Checklisten.</div></div>'; return; }
     const full = await Promise.all(lists.map(l => mtJSON(MT_API + '/checklists/' + l.id).then(t => Object.assign(t, {plan_count: l.plan_count}))));
@@ -510,7 +520,7 @@ async function mtAddItem(id, f){
   const el = n => f.elements[n];
   const keep = {type: el('item_type').value, required: el('required').checked, unit: el('unit').value, group: el('group_path').value}, label = el('label').value.trim();
   if(!label) return false;
-  const body = {label, item_type: keep.type, required: keep.required, group_path: keep.group, service_id: el('service_id') ? el('service_id').value : ''};
+  const body = {label, item_type: keep.type, required: keep.required, group_path: keep.group, service_id: el('service_id') ? el('service_id').value : '', measure_field_id: el('measure_field_id') ? el('measure_field_id').value : ''};
   if(keep.type === 'number'){
     body.unit = keep.unit;
     ['target_value', 'min_value', 'max_value'].forEach(k => { const v = num(el(k).value); if(v !== null && !isNaN(v)) body[k] = v; });
@@ -532,7 +542,7 @@ async function mtAddItem(id, f){
 }
 async function mtSaveItem(tid, iid, btn){
   const box = btn.closest('.mt-item-edit'), v = f => box.querySelector('[data-f="' + f + '"]');
-  const body = {label: v('label').value, item_type: v('item_type').value, unit: v('unit').value, required: v('required').checked, description: v('description').value, group_path: v('group_path').value, service_id: v('service_id') ? v('service_id').value : ((mtCache[tid].items || []).find(i => i.id === iid) || {}).service_id || '',
+  const body = {measure_field_id: v('measure_field_id') ? v('measure_field_id').value : undefined, label: v('label').value, item_type: v('item_type').value, unit: v('unit').value, required: v('required').checked, description: v('description').value, group_path: v('group_path').value, service_id: v('service_id') ? v('service_id').value : ((mtCache[tid].items || []).find(i => i.id === iid) || {}).service_id || '',
     target_value: num(v('target_value').value), min_value: num(v('min_value').value), max_value: num(v('max_value').value)};
   try{ await mtSend(MT_API + '/checklist-items/' + iid, 'PUT', body); mtRedraw(await mtNormalize(await mtJSON(MT_API + '/checklists/' + tid))); }catch(e){ alert(e.message); }
 }

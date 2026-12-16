@@ -10,6 +10,23 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.205] – 2026-12-16
+
+### Neu
+- **Anlagenwerte:** Felder eines Anlagen-Feldsatzes lassen sich als Messgröße einrichten (Messwert, Zählerstand, Verbrauch, Zustand, Text) – mit Grenzen, Zyklus (bei jeder Wartung, Zeitintervall oder nach Zähler), Pflicht und Ticket.
+- Die Anlage hat den Reiter **Messwerte** mit letztem Wert, Verlauf, Diagramm, Eingabe von Hand (auch Tankungen und Betriebsstunden), Ungültig setzen und CSV-Export.
+- Fällige Werte erscheinen von selbst in jedem Wartungsauftrag der Anlage; im Fertigstellen-Assistenten stehen Vorwert, Datum, Person und der Unterschied. Ein Checklistenpunkt kann auch gezielt auf eine Messgröße zeigen.
+- Wartungspläne können **nach Zähler** fällig werden (z. B. alle 500 Betriebsstunden, alle 10 000 m oder ab einem Abnutzungswert).
+- Liegt ein Wert außerhalb der Grenzen, kann PDH je Messpunkt selbst ein Ticket für die Instandhaltung anlegen – höchstens ein offenes je Anlage und Messgröße. Zuständig ist die an der Messgröße gewählte Gruppe, sonst die Instandhaltung.
+- Je Messgröße wählbar (von Haus aus aus): Eine fällige Messung löst allein einen Wartungsauftrag aus, wenn kein offener oder anstehender Auftrag sie abfragt – höchstens einer offen je Anlage.
+
+### Geändert
+- Ein Zählerstand kann nicht kleiner werden; nach einem Zählertausch wird er ausdrücklich und mit Grund zurückgesetzt. Die Art eines Feldes mit Messwerten lässt sich nicht mehr ändern.
+- Eingaben wie „1.234“ sind mehrdeutig und werden nicht angenommen; schreib „1234“ oder „1,234“.
+
+### Sicherheit
+- Neues Recht **Anlagenwerte eintragen und Zähler zurücksetzen**; wer Anlagen oder Wartungen bearbeiten bzw. abschließen darf, hat es von Anfang an. Ohne dieses Recht (oder „Infrastruktur bearbeiten“) lässt sich auch im Wartungsauftrag kein Zählertausch speichern oder zurücknehmen.
+
 ## [0.82.204] – 2026-12-16
 
 ### Neu
