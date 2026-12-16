@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.201] – 2026-12-16
+
+### Neu
+- Server-Einstellungen → Cloudflare-Tunnel: Die Karte „SSH-Zugang über Cloudflare“ schaltet einen SSH-Zugang zu diesem Server für 1, 8 oder 24 Stunden frei (auf Wunsch ohne Frist) und beendet ihn danach selbst. Das PDH legt dafür Tunnel-Ziel, DNS-Name und Cloudflare-Access-Anwendung an und räumt alles beim Ausschalten wieder auf.
+- Die Karte zeigt fertige Zeilen für ssh und ~/.ssh/config (Windows, macOS, Linux) und die Anmeldungen am sshd; während der Zugang offen ist, steht eine Warnung in der Statusleiste und die Berechtigten bekommen eine Nachricht.
+
+### Sicherheit
+- Der SSH-Zugang lässt sich nur freischalten, wenn Cloudflare Access den Namen schützt und nur die eingetragenen E-Mail-Adressen erlaubt. Der sshd wird nie verändert, nur gelesen; ist die Kennwortanmeldung aktiv, warnt die Karte und nennt den Befehl zum Abschalten.
+- Neues Recht „SSH-Zugang über Cloudflare freischalten und beenden“ (nur Administratoren, überall); zusätzlich ist „Cloudflare verwalten“ nötig. Am Spiegel und im Verbund lässt sich nichts schalten.
+
 ## [0.82.199] – 2026-12-16
 
 ### Geändert

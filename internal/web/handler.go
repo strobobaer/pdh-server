@@ -61,7 +61,7 @@ import (
 type BaseData struct {
 	Back          string                 // geprüfte Rücksprung-Adresse (?back=, feed_columns.go); "" = keine
 	navCan        func(perm string) bool // Rechteprüfung für die Navigation (nav.go); nil = alles zeigen
-	labelDesign   bool                   // labels.design überall (Menü 
+	labelDesign   bool                   // labels.design überall (Menü
 	quickOwn      map[string][]string    // eigene Schnellstart-Auswahl je Bereich (quickstart.go)
 	quickFirm     map[string][]string    // Schnellstart-Vorgabe der Firma je Bereich
 	reqPath       string                 // aufgerufene Adresse (Seitenvorlage der Detail-, Aktions- und Druckseiten)
@@ -501,6 +501,14 @@ type Handler struct {
 	// Wächter für die Zusatzdienste (service_update_watch.go)
 	svuWarn atomic.Value // string: Hinweis „Update verfügbar für Zusatzdienste“ für die Statusleiste, "" = keiner
 	svuOKAt atomic.Int64 // Zeitpunkt (UnixNano) der letzten gültigen Antwort des Agenten
+	// SSH-Zugang über Cloudflare (ssh_cloudflare.go): Warnung der Statusleiste und Nähte für Tests (nil = echt)
+	sshWarn       atomic.Value                                         // string: „SSH über Cloudflare offen bis …“, "" = zu
+	sshClock      func() time.Time                                     // nur Tests: statt time.Now
+	sshCFHook     func(ctx context.Context) (*cfAccess, error)         // nur Tests: statt cfAccess
+	sshProbeHook  func(ctx context.Context) (*sshdState, error)        // nur Tests: statt Update-Agent
+	sshReachHook  func(ctx context.Context, host string) sshReach      // nur Tests: statt DNS und HTTP
+	sshIDsHook    func(ctx context.Context) []string                   // nur Tests: Empfänger
+	sshNotifyHook func(ctx context.Context, ids []string, body string) // nur Tests: statt systemNotify
 	// Karte „Dieser Server“ (network_server.go)
 	netAgentHook func(ctx context.Context, method, path string, body, out any) error // nur Tests; nil = agentJSON
 	netHAHook    func(ctx context.Context) (haStatus, error)                         // nur Tests; nil = haStatusFetch (ohne Socket errNetNoHA)
@@ -1023,7 +1031,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/plant-watch/{id}", h.PlantWatchSaveWeb)
 	r.Post("/plant-watch/{id}/delete", h.PlantWatchDeleteWeb)
 	r.Post("/plant-watch/{id}/toggle", h.PlantWatchToggleWeb)
-	r.Post("/plant-watch/{id}/nok", h.PlantWatchNOKWeb) // nOK melden → Ticket (plant_watch_nok.go)
+	r.Post("/plant-watch/{id}/nok", h.PlantWatchNOKWeb)                 // nOK melden → Ticket (plant_watch_nok.go)
 	r.Post("/plant-watch/{id}/responsible", h.PlantWatchResponsibleWeb) // „Zuständig“ der Anlage wählen
 	r.Get("/infrastructure/{id}", h.InfraDetail)
 	r.Get("/infrastructure/{id}/brief", h.InfraBrief)      // Kurzansicht der Liste (infra_tree.go)
@@ -1210,6 +1218,10 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/server-config/cloudflared/ask-cancel", h.CloudflaredAskCancelWeb) // Rückfrage verwerfen
 	r.Get("/admin/server-config/services/card", h.ServiceUpdateCardWeb)              // Karte „Zusatzdienste und Updates“ (service_update.go)
 	r.Post("/admin/server-config/services/check", h.ServiceUpdateCheckWeb)
+	r.Get("/admin/server-config/ssh/card", h.SSHCardWeb) // Karte „SSH-Zugang über Cloudflare“ (ssh_cloudflare_web.go)
+	r.Post("/admin/server-config/ssh/check", h.SSHCheckWeb)
+	r.Post("/admin/server-config/ssh/enable", h.SSHEnableWeb)
+	r.Post("/admin/server-config/ssh/disable", h.SSHDisableWeb)
 	r.Get("/admin/server-config/cloudflare/panel", h.CloudflarePanelWeb) // DNS, Proxy, Tunnel-Ziele (cloudflare_api.go)
 	r.Post("/admin/server-config/cloudflare/dns", h.CloudflareDNSWeb)
 	r.Post("/admin/server-config/cloudflare/zone", h.CloudflareZoneWeb)

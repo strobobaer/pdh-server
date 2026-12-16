@@ -224,6 +224,7 @@ func main() {
 	mux.Handle("DELETE /v1/window/faulty/{commit}", agent.authorized(http.HandlerFunc(agent.windowFaultyDeleteHandler)))
 	agent.cfdRoutes(mux) // cloudflared aktuell halten (cfd_api.go)
 	agent.svcRoutes(mux) // Zusatzdienste: neue Versionen melden (svc_api.go)
+	agent.sshRoutes(mux) // SSH-Zugang über Cloudflare: sshd nur lesen (ssh_api.go)
 
 	server := &http.Server{
 		Addr:              listen,

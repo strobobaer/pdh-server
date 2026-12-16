@@ -1,0 +1,121 @@
+package cloudflare
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/url"
+)
+
+// Cloudflare Access (Zero Trust): Anwendungen und ihre Richtlinien. Das PDH legt hier nur die
+// Anwendung für den SSH-Namen an und prüft, ob sie wirklich schützt. Der API-Token braucht dafür
+// „Access: Apps and Policies: Edit“ (Konto).
+
+// AccessRule: eine Regel einer Richtlinie (Include/Exclude/Require). Die Schlüssel sind die von
+// Cloudflare: email, email_domain, everyone, group, service_token, any_valid_service_token, ip …
+type AccessRule map[string]json.RawMessage
+
+// AccessPolicy: eine Richtlinie einer Anwendung.
+type AccessPolicy struct {
+	ID       string       `json:"id,omitempty"`
+	Name     string       `json:"name"`
+	Decision string       `json:"decision"` // allow | deny | bypass | non_identity
+	Include  []AccessRule `json:"include"`
+	Exclude  []AccessRule `json:"exclude,omitempty"`
+	Require  []AccessRule `json:"require,omitempty"`
+}
+
+// AccessApp: eine Access-Anwendung.
+type AccessApp struct {
+	ID              string         `json:"id,omitempty"`
+	Name            string         `json:"name"`
+	Domain          string         `json:"domain"`
+	Type            string         `json:"type"`
+	SessionDuration string         `json:"session_duration,omitempty"`
+	Policies        []AccessPolicy `json:"policies,omitempty"`
+}
+
+// EmailRule: Regel „genau diese E-Mail-Adresse“.
+func EmailRule(email string) AccessRule {
+	raw, _ := json.Marshal(map[string]string{"email": email})
+	return AccessRule{"email": raw}
+}
+
+// Kinds nennt die Arten der Regel („email“, „everyone“ …).
+func (r AccessRule) Kinds() []string {
+	var out []string
+	for k := range r {
+		out = append(out, k)
+	}
+	return out
+}
+
+// EmailOf liest die Adresse einer E-Mail-Regel.
+func (r AccessRule) EmailOf() string {
+	raw, ok := r["email"]
+	if !ok {
+		return ""
+	}
+	var v struct {
+		Email string `json:"email"`
+	}
+	if json.Unmarshal(raw, &v) != nil {
+		return ""
+	}
+	return v.Email
+}
+
+// AccessApps liest alle Anwendungen des Kontos samt ihrer Richtlinien. Ohne die Berechtigung
+// antwortet Cloudflare mit 403 (ErrAuth).
+func (c *Client) AccessApps(ctx context.Context, account string) ([]AccessApp, error) {
+	var all []AccessApp
+	for page := 1; page <= 50; page++ {
+		var apps []AccessApp
+		env, err := c.do(ctx, http.MethodGet, fmt.Sprintf("/accounts/%s/access/apps?per_page=100&page=%d", url.PathEscape(account), page), nil, &apps)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, apps...)
+		if page >= env.ResultInfo.TotalPages {
+			break
+		}
+	}
+	return all, nil
+}
+
+// AccessAppPolicies liest die Richtlinien einer Anwendung (die Liste der Anwendungen enthält sie nicht
+// in jedem Konto vollständig).
+func (c *Client) AccessAppPolicies(ctx context.Context, account, app string) ([]AccessPolicy, error) {
+	var ps []AccessPolicy
+	if _, err := c.do(ctx, http.MethodGet, "/accounts/"+url.PathEscape(account)+"/access/apps/"+url.PathEscape(app)+"/policies", nil, &ps); err != nil {
+		return nil, err
+	}
+	return ps, nil
+}
+
+// CreateAccessApp legt eine Anwendung an (ohne Richtlinie).
+func (c *Client) CreateAccessApp(ctx context.Context, account string, app AccessApp) (*AccessApp, error) {
+	var out AccessApp
+	app.ID, app.Policies = "", nil
+	if _, err := c.do(ctx, http.MethodPost, "/accounts/"+url.PathEscape(account)+"/access/apps", app, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// CreateAccessPolicy legt eine Richtlinie an der Anwendung an.
+func (c *Client) CreateAccessPolicy(ctx context.Context, account, app string, p AccessPolicy) (*AccessPolicy, error) {
+	var out AccessPolicy
+	p.ID = ""
+	if _, err := c.do(ctx, http.MethodPost, "/accounts/"+url.PathEscape(account)+"/access/apps/"+url.PathEscape(app)+"/policies", p, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DeleteAccessApp löscht eine Anwendung samt ihrer Richtlinien.
+func (c *Client) DeleteAccessApp(ctx context.Context, account, app string) error {
+	_, err := c.do(ctx, http.MethodDelete, "/accounts/"+url.PathEscape(account)+"/access/apps/"+url.PathEscape(app), nil, nil)
+	return err
+}
