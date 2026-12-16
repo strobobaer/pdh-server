@@ -10,12 +10,21 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.199] – 2026-12-16
+## [0.82.200] – 2026-12-16
 
 ### Neu
 - Projekte haben einen Reiter **Meilensteine**: mit Phase, geplantem Termin, Prognose, Verantwortlichen und Status (offen, in Gefahr, erreicht, entfällt). Ein überfälliger, nicht erreichter Meilenstein gilt von selbst als „verpasst“; die Änderungen stehen in der Historie.
 - Die Übersicht des Projekts zeigt die Karte **Nächster Meilenstein**; im Menüband steht die Taste „Neuer Meilenstein“, und Strg+K findet Meilensteine.
 - Neues Startseiten-Widget **Projekt-Zeitstrahl**: ein oder mehrere Projekte als Zeitstrahl mit Projektbalken, Meilensteinen als Raute in Statusfarbe und der Linie für heute. Antippen oder Enter zeigt Termine, Status und Verantwortliche; es erscheinen nur Projekte, die du sehen darfst.
+
+## [0.82.199] – 2026-12-16
+
+### Geändert
+- Am Anlagenterminal öffnen die Kacheln Zeiterfassung, HMI und Schichtplan jetzt im Assistenten-Bildschirm: eine Frage je Schritt, große Tasten, kein Scrollen.
+- Die Zeiterfassung am Terminal bucht Kommen, Gehen und Pause mit einem Tipp; die Frage „Macht jemand weiter?“ erscheint im Assistenten.
+- Der Schichtplan am Terminal zeigt Abteilung, Plan und Woche als Reiter ohne Neuladen und blättert nach Personen und Tagen.
+- Die HMI-Ansicht am Terminal schließt mit „Schließen“ zur Startseite.
+- Die Vorgangsleiste auf der Startseite führt Zeilen und Tasten direkt in den Assistenten „Vorgänge“ bzw. „Wartung“ mit gewähltem Vorgang und gewählter Aktion; die alten Seiten bleiben als Rückweg.
 
 ## [0.82.198] – 2026-12-15
 
