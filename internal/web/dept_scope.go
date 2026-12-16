@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"pdh/internal/core/assignees"
 	"regexp"
 	"sort"
 	"strings"
@@ -77,12 +78,14 @@ func (st scopeTable) sight() string {
 const groupPeople = ` OR r.assigned_group_id IN (SELECT gm.group_id FROM user_group_members gm WHERE gm.user_id = $1::uuid)`
 
 var scopeTables = map[string]scopeTable{
-	"ticket":           {"tickets", `r.created_by = $1::uuid OR r.responsible_to = $1::uuid OR r.assigned_to = $1::uuid` + groupPeople},
-	"fault":            {"faults", `r.created_by = $1::uuid OR r.responsible_to = $1::uuid OR r.assigned_to = $1::uuid` + groupPeople},
+	"ticket": {"tickets", `r.created_by = $1::uuid OR r.responsible_to = $1::uuid OR r.assigned_to = $1::uuid OR ` +
+		assignees.Cond(assignees.Ticket, "r", "$1::uuid") + groupPeople},
+	"fault": {"faults", `r.created_by = $1::uuid OR r.responsible_to = $1::uuid OR r.assigned_to = $1::uuid OR ` +
+		assignees.Cond(assignees.Fault, "r", "$1::uuid") + groupPeople},
 	"maintenance_task": {"maintenance_tasks", `r.created_by = $1::uuid OR r.responsible_to = $1::uuid OR r.assigned_to = $1::uuid` + groupPeople},
 	"maintenance_plan": {"maintenance_plans", `r.created_by = $1::uuid OR r.responsible_to = $1::uuid OR r.assigned_to = $1::uuid` + groupPeople},
 	"task": {"tasks", `r.created_by = $1::uuid OR r.responsible_to = $1::uuid` + groupPeople +
-		` OR EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.task_id = r.id AND ta.user_id = $1::uuid)`},
+		` OR ` + assignees.Cond(assignees.Task, "r", "$1::uuid")},
 	// Projekte: die Mitgliederliste gibt nur Sicht (scopeView); involvedSource (view_rights.go) und
 	// die Abteilungssicht nutzen sight(), die Rechte-Sperre (recordInvolvedErr) nur people
 	"project":  {"projects", `r.created_by = $1::uuid OR r.responsible_to = $1::uuid OR r.assigned_to = $1::uuid` + groupPeople},
@@ -95,6 +98,8 @@ var scopeTables = map[string]scopeTable{
 	meterRef: {"energy_meters", `r.created_by = $1::uuid`},
 	// ESPPDH-Geräte: ebenso
 	esppdhRef: {"esppdh_devices", `r.created_by = $1::uuid`},
+	// Prüfaufträge im Labor: beteiligt ist, wer sie angelegt hat; an Anlagen im Bau gesperrt wie die anderen Vorgänge
+	labOrderRef: {"lab_orders", `r.created_by = $1::uuid`},
 }
 
 // sightSQL: zusaetzliche WHERE-Bedingung (" AND …") samt Argumenten fuer eine Abfrage, die
@@ -206,7 +211,7 @@ func sightCondTable(s *deptScope, st scopeTable, exempt bool, alias string, n in
 func scopePeople(st scopeTable, alias string, pUser int) string {
 	if scopeInnerAlias(st, alias) {
 		// Programmierfehler: der Alias der Tabelle ist in der Beteiligtenklausel schon vergeben
-		// (z. B. „ta“ = task_assignees) – aus „ta.task_id = r.id“ würde „ta.task_id = ta.id“
+		// (z. B. „ra“ = record_assignees) – aus „ra.ref_id = r.id“ würde „ra.ref_id = ra.id“
 		panic("scopePeople: Alias " + alias + " kollidiert mit einem Alias in der Beteiligtenklausel von " + st.table)
 	}
 	return strings.NewReplacer("r.", alias+".", "$1", fmt.Sprintf("$%d", pUser)).Replace(st.sight())

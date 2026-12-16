@@ -1,0 +1,17 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Lagerbuch prüfen (stock_audit.go): Tagessiegel nachrechnen, ohne Zeilen zu zeigen */}}
+<div class="lb-page st-list-page">
+  {{if not .NewFrame}}<h1 class="st-title"><i class="ti ti-shield-check" aria-hidden="true"></i> {{t "Lagerbuch prüfen"}}</h1>{{end}}
+  <p class="mb-hint">{{t "Jeden Tag versiegelt das PDH die Buchungen. Die Prüfung rechnet alle Siegel nach und ändert nichts."}}</p>
+  <p><a class="btn btn-primary" id="la-run" href="/inventory/ledger-audit?pruefen=1"><i class="ti ti-shield-check" aria-hidden="true"></i> {{t "Jetzt prüfen"}}</a></p>
+  {{with .Error}}<div class="rec-msg err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}
+  {{if .Checked}}
+    {{if .NoBase}}<div class="rec-msg err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t "Es gibt noch kein Ur-Siegel – das Lagerbuch lässt sich noch nicht prüfen."}}</div>
+    {{else if .OK}}<div class="rec-msg ok" role="status"><i class="ti ti-circle-check" aria-hidden="true"></i> {{t "Unverändert seit %s (geprüft bis %s)." .Since .Until}}</div>
+    {{else}}<div class="rec-msg err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t "Das Lagerbuch weicht von den Siegeln ab."}}</div>{{end}}
+    {{with .Findings}}<ul class="la-list">{{range .}}<li{{if not .Gap}} class="st-flag"{{end}}>{{.Text}}</li>{{end}}</ul>{{end}}
+    {{with .Restores}}<h2 class="la-h">{{t "Wiederherstellungen"}}</h2><ul class="la-list">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
+  {{end}}
+</div>
+{{end}}

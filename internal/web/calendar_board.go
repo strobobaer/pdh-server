@@ -291,7 +291,7 @@ func (h *Handler) buildCalendar(r *http.Request, board *leitstand) CalendarData 
 			Weekend: t.Weekday() == time.Saturday || t.Weekday() == time.Sunday, Today: ds == d.Today})
 	}
 	if !guest { // Gäste bekommen keine Namenslisten (Abteilungen, Gruppen, Personen)
-		d.Depts, d.Groups, d.Users = h.plannerDeptOptions(ctx), h.plannerGroupOptions(ctx), h.userOptions(ctx)
+		d.Depts, d.Groups, d.Users = h.plannerDeptOptions(ctx), h.plannerGroupOptions(ctx), h.assigneeOptions(ctx)
 	}
 
 	// Personen (Filter Abteilung/Gruppe/Person)
@@ -458,12 +458,11 @@ func (h *Handler) buildCalendar(r *http.Request, board *leitstand) CalendarData 
 	type src struct{ kind, table, open, url, people string }
 	srcs := []src{
 		{"maintenance", "maintenance_tasks", "t.status::text IN ('open', 'in_progress', 'pending')", "/maintenance/tasks/", calPeople},
-		{"ticket", "tickets", "t.status::text IN ('open', 'in_progress', 'pending')", "/tickets/", calPeople},
-		{"fault", "faults", "t.status::text IN ('detected', 'analyzing', 'in_progress', 'pending')", "/faults/", calPeople},
+		{"ticket", "tickets", "t.status::text IN ('open', 'in_progress', 'pending')", "/tickets/", calAssignees("ticket")},
+		{"fault", "faults", "t.status::text IN ('detected', 'analyzing', 'in_progress', 'pending')", "/faults/", calAssignees("fault")},
 		{"task", "tasks", "t.status IN ('open', 'in_progress', 'pending')", "/tasks/",
-			// Aufgaben haben mehrere Zuständige (task_assignees, Migration 062 – tasks.assigned_to gibt es
-			// nicht mehr); ohne Zuständige gilt die verantwortliche Person
-			"COALESCE(NULLIF(ARRAY(SELECT ta.user_id::text FROM task_assignees ta WHERE ta.task_id = t.id), '{}'), ARRAY_REMOVE(ARRAY[t.responsible_to::text], NULL))"},
+			// ohne Zuständige gilt die verantwortliche Person
+			calAssignees("task")},
 	}
 	refType := map[string]string{"maintenance": "maintenance_task", "ticket": "ticket", "fault": "fault", "task": "task"}
 	for _, s := range srcs {
@@ -476,11 +475,12 @@ func (h *Handler) buildCalendar(r *http.Request, board *leitstand) CalendarData 
 		args := []any{from, to, today}
 		sc, sa := sightSQL(scope, refType[s.kind], "t", len(args))
 		args = append(args, sa...)
-		rs, err := h.db.Query(ctx, `SELECT t.id::text, t.title, COALESCE(t.due_date, t.created_at), t.due_date IS NULL, `+s.people+`, COALESCE(g.name, ''), COALESCE(i.name, '')
+		day := sqlPlanDay("t", "COALESCE(t.due_date, t.created_at)") // Wartende am Termin der Wiedervorlage
+		rs, err := h.db.Query(ctx, `SELECT t.id::text, t.title, `+day+`, t.due_date IS NULL, `+s.people+`, COALESCE(g.name, ''), COALESCE(i.name, ''), t.status::text = 'pending', t.status::text = 'pending' AND t.wait_until IS NOT NULL
 			FROM `+s.table+` t LEFT JOIN user_groups g ON g.id = t.assigned_group_id LEFT JOIN infrastructure i ON i.id = t.infrastructure_id
 			WHERE `+s.open+` AND t.archived_at IS NULL
-			  AND (COALESCE(t.due_date, t.created_at)::date BETWEEN $1 AND $2
-			       OR (COALESCE(t.due_date, t.created_at)::date < $3::date AND $3::date BETWEEN $1 AND $2))`+sc+`
+			  AND (`+day+`::date BETWEEN $1 AND $2
+			       OR (`+day+`::date < $3::date AND $3::date BETWEEN $1 AND $2))`+sc+`
 			ORDER BY 3 LIMIT 2000`, args...)
 		if err != nil {
 			componentLog("kalender").Warn().Err(err).Str("art", s.kind).Msg("laden")
@@ -490,9 +490,9 @@ func (h *Handler) buildCalendar(r *http.Request, board *leitstand) CalendarData 
 		for rs.Next() {
 			var id, title, group, infra string
 			var due time.Time
-			var noDue bool
+			var noDue, waiting, followUp bool
 			var ppl []string
-			if rs.Scan(&id, &title, &due, &noDue, &ppl, &group, &infra) != nil {
+			if rs.Scan(&id, &title, &due, &noDue, &ppl, &group, &infra, &waiting, &followUp) != nil {
 				continue
 			}
 			if boardIDs != nil && !boardIDs[s.kind][id] {
@@ -501,6 +501,16 @@ func (h *Handler) buildCalendar(r *http.Request, board *leitstand) CalendarData 
 			due = due.Local()
 			tip := calKindByKey(s.kind).Label + ": " + title
 			switch {
+			case waiting: // wartend: nie überfällig, ohne Termin am bisherigen Tag
+				if due.Before(from) {
+					continue
+				}
+				title = "⌛ " + title
+				if followUp {
+					tip += " · wartet (Wiedervorlage)"
+				} else {
+					tip += " · wartet, ohne Wiedervorlage"
+				}
 			case due.Before(today):
 				if noDue {
 					tip += " · ohne Fälligkeit, angelegt am " + due.Format("02.01.2006")
@@ -773,6 +783,14 @@ func (h *Handler) CalendarMoveWeb(w http.ResponseWriter, r *http.Request) {
 		completionJSON(w, http.StatusLocked, map[string]any{"error": h.archiveBlockMsg(r)})
 		return
 	}
+	if handled, err := h.moveWaitDate(ctx, in.Kind, in.ID, to, u.ID); handled { // wartet: Wiedervorlage verschieben
+		if err != nil {
+			completionJSON(w, http.StatusBadRequest, map[string]any{"error": plainErr(err)})
+			return
+		}
+		completionJSON(w, http.StatusOK, map[string]any{"success": true})
+		return
+	}
 	var old string
 	_ = h.db.QueryRow(ctx, `SELECT COALESCE(to_char(due_date, 'DD.MM.YYYY'), '') FROM `+m.table+` WHERE id = $1::uuid`, in.ID).Scan(&old)
 	q := `UPDATE ` + m.table + ` SET due_date = CASE WHEN due_date IS NULL THEN $2::date + time '12:00' ELSE due_date + make_interval(days => $2::date - due_date::date) END, updated_at = NOW() WHERE id = $1::uuid`
@@ -795,5 +813,10 @@ func (h *Handler) CalendarMoveWeb(w http.ResponseWriter, r *http.Request) {
 // Chips für Vorlagen: Tooltip enthält Konflikt
 func (c calCell) Busy() bool { return c.Absence != nil || c.Shift != nil || len(c.Items) > 0 }
 
-// calPeople: zugewiesene Person, sonst die verantwortliche (Tickets, Störungen, Wartungen).
+// calAssignees: alle Zuständigen (Tickets, Störungen, Aufgaben), sonst die verantwortliche Person.
+func calAssignees(refType string) string {
+	return `COALESCE(NULLIF(ARRAY(SELECT ra.user_id::text FROM record_assignees ra WHERE ra.ref_type = '` + refType + `' AND ra.ref_id = t.id), '{}'), ARRAY_REMOVE(ARRAY[t.responsible_to::text], NULL))`
+}
+
+// calPeople: zugewiesene Person, sonst die verantwortliche (Wartungen).
 const calPeople = `COALESCE(NULLIF(ARRAY_REMOVE(ARRAY[t.assigned_to::text], NULL), '{}'), ARRAY_REMOVE(ARRAY[t.responsible_to::text], NULL))`

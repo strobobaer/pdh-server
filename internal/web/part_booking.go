@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"pdh/internal/core/assignees"
 	"strings"
 	"time"
 
@@ -144,6 +145,9 @@ func (h *Handler) BookingRefsWeb(w http.ResponseWriter, r *http.Request) {
 		mine := `r.created_by = $2::uuid`
 		if k.Kind != "task" {
 			mine += ` OR r.assigned_to = $2::uuid`
+			if assignees.Supported(k.Kind) {
+				mine += ` OR ` + assignees.Cond(k.Kind, "r", "$2::uuid")
+			}
 		} else {
 			mine += ` OR EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.task_id = r.id AND ta.user_id = $2::uuid)`
 		}

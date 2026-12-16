@@ -1,0 +1,5 @@
+{{/* Haken „Alle Abteilungen anzeigen“ – gemeinsamer Baustein der Zuweisungsfelder.
+     Er gehört in den Bereich [data-team-scope], dessen select[data-team-select] er steuert
+     (Optionen mit data-other = nicht zur Instandhaltung, web/static/ui/pdh-team.js).
+     Ohne JavaScript bleibt er verborgen und alle Personen sind wählbar. */}}
+{{define "team-all"}}<label class="team-all" data-team-box data-archive-keep hidden><input type="checkbox" data-team-all data-saver-ignore data-edit-free><span>{{t "Alle Abteilungen anzeigen"}}</span><small data-team-none hidden>{{t "Niemand aus den eingestellten Abteilungen – alle werden gezeigt."}}</small></label>{{end}}

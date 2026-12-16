@@ -504,6 +504,10 @@ func (h *Handler) SSOCallback(w http.ResponseWriter, r *http.Request) {
 		fail("nokonto", "konto inaktiv oder systembenutzer", true, &p, claims)
 		return
 	}
+	if ok, why := externalAllows(user, false); !ok { // Zeitarbeitskraft: keine Bindung und keine Sitzung nach dem Einsatzende oder bei „nur Karte“
+		fail("nokonto", why, true, &p, claims)
+		return
+	}
 	if res.NewBind {
 		if h.Mirror().On {
 			fail("spiegel", "erste bindung am spiegel", false, &p, claims)
@@ -554,6 +558,11 @@ func (h *Handler) ssoRedirectAllowed(ctx context.Context, ru, providerID string)
 // ssoFinish schließt die Anmeldung ab wie die Kennwort-Anmeldung: Sitzung, Cookie, Protokoll, Weiterleitung.
 // Gemeinsam für SSO und den Start aus Nextcloud. next wird auf lokale Pfade begrenzt.
 func (h *Handler) ssoFinish(w http.ResponseWriter, r *http.Request, user *users.User, method, login string, extra map[string]interface{}, next string) {
+	if ok, why := externalAllows(user, false); !ok { // Zeitarbeitskraft: Einsatzende und „nur Karte“ gelten auch hier
+		authLog(r, false, method, login, user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), why)
+		http.Redirect(w, r, "/login?sso=nokonto", http.StatusFound)
+		return
+	}
 	o := h.requestOrigin(r)
 	token, err := h.issueSessionWith(user, h.sessionTTL(user, o), "sso", o, extra)
 	if err != nil {
@@ -564,7 +573,8 @@ func (h *Handler) ssoFinish(w http.ResponseWriter, r *http.Request, user *users.
 	setSessionCookie(w, r, &http.Cookie{Value: token, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: user.ID, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	authLog(r, true, method, login, user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "")
-	http.Redirect(w, r, loginNext(next), http.StatusFound)
+	h.resumeOwnDevice(r, user.ID)
+	http.Redirect(w, r, h.afterLogin(r.Context(), user.ID, loginNext(next)), http.StatusFound)
 }
 
 // ── Prüfung des ID-Tokens (7.6) ──────────────────────────────

@@ -21,6 +21,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"slices"
@@ -30,6 +31,7 @@ import (
 	"github.com/google/uuid"
 
 	"pdh/internal/core/actionnote"
+	"pdh/internal/core/assignees"
 	"pdh/internal/core/users"
 )
 
@@ -78,11 +80,13 @@ func vorgKindOf(typ string) (vorgKind, bool) {
 
 type vorgItem struct {
 	Type, ID, Title, Path, Infra string
-	Group                        string // open | work | wait
+	Group                        string // open | work | wait | done (gerade gelöst, nur Anzeige)
 	People                       []terminalPerson
 	Mine, CanAct, CanDone        bool
 	Due                          string // Wartung: fällig am (Anzeige)
 	Overdue                      bool   // Wartung: überfällig
+	Wait                         string // wartet: „Wiedervorlage …“ (Marke)
+	WaitDue                      bool
 	Desc                         string // Beschreibung (nur Vorgangsleiste, Einzelansicht)
 }
 
@@ -90,7 +94,7 @@ func (it vorgItem) Sel() string         { return it.Type + ":" + it.ID }
 func (it vorgItem) Started() bool       { return it.Group == "work" }
 func (it vorgItem) PeopleNames() string { return vorgNames(it.People) }
 func (it vorgItem) StatusLabel() string {
-	return map[string]string{"open": "Offen", "work": "In Arbeit", "wait": "Wartet"}[it.Group]
+	return map[string]string{"open": "Offen", "work": "In Arbeit", "wait": "Wartet", "done": statusLabel("resolved")}[it.Group]
 }
 func (it vorgItem) TypeLabel() string { k, _ := vorgKindOf(it.Type); return k.Label }
 
@@ -115,6 +119,7 @@ func vorgGroupOf(status string) string {
 type vorgGroup struct {
 	Kind  vorgKind
 	Items []vorgItem
+	Done  []vorgItem // gerade gelöst: nicht gezählt, ohne Aktionen
 	Total int
 }
 
@@ -165,9 +170,9 @@ func (a vorgActor) via() string {
 
 func (h *Handler) vorgActorFor(r *http.Request, uid string) (vorgActor, error) {
 	a := vorgActor{TermUID: uid, Modus: h.terminalVorgaengeModus(r.Context(), uid)}
-	if h.db != nil && h.terminalDeviceSession(r) { // Kartenrechte nur in der Gerätesitzung
+	if h.db != nil && h.terminalScreen(r) { // Kartenrechte nur am Terminalbildschirm
 		var err error
-		a.Card, err = h.cardSessionPerson(r.Context(), uid)
+		a.Card, err = h.screenPerson(r, uid)
 		a.Free = err == nil && a.Card == nil && h.terminalFreeActive(r, uid) // ohne Karte
 		return a, err
 	}
@@ -241,6 +246,39 @@ func (h *Handler) vorgLoad(ctx context.Context, tree terminalPlantTree, k vorgKi
 	return g, h.vorgFillPeople(ctx, k, g.Items)
 }
 
+// vorgLoadSolved: gerade gelöste Störungen bzw. Tickets im Anlagenbaum (solved_screens.go). Nur für die
+// Anzeige – vorgLoadOne und damit alle Schreibwege kennen sie nicht.
+func (h *Handler) vorgLoadSolved(ctx context.Context, tree terminalPlantTree, k vorgKind) ([]vorgItem, error) {
+	if k.Type != "fault" && k.Type != "ticket" {
+		return nil, nil
+	}
+	ids := make([]string, 0, len(tree.Nodes))
+	for id := range tree.Nodes {
+		ids = append(ids, id)
+	}
+	rows, err := h.db.Query(ctx, `SELECT id::text, title, infrastructure_id::text FROM `+k.Table+`
+		WHERE infrastructure_id = ANY($1::uuid[]) AND archived_at IS NULL AND `+solvedRecentCond("")+`
+		ORDER BY resolved_at DESC, id LIMIT $2`, ids, vorgShow)
+	if err != nil {
+		return nil, err
+	}
+	var items []vorgItem
+	for rows.Next() {
+		it := vorgItem{Type: k.Type, Group: "done"}
+		if err := rows.Scan(&it.ID, &it.Title, &it.Infra); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		it.Path = terminalPlantLabel(tree, it.Infra)
+		items = append(items, it)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, h.vorgFillPeople(ctx, k, items)
+}
+
 // vorgLoadOne: ein offener Vorgang aus dem Anlagenbaum; ok=false: nicht vorhanden, nicht mehr offen oder außerhalb.
 func (h *Handler) vorgLoadOne(ctx context.Context, tree terminalPlantTree, typ, id string) (vorgItem, bool, error) {
 	k, ok := vorgKindOf(typ)
@@ -268,6 +306,25 @@ func (h *Handler) vorgLoadOne(ctx context.Context, tree terminalPlantTree, typ, 
 	return items[0], true, nil
 }
 
+// vorgFillWait: Wiedervorlage der wartenden Vorgänge; sie sind nie überfällig.
+func (h *Handler) vorgFillWait(ctx context.Context, items []vorgItem) {
+	var ids []string
+	for _, it := range items {
+		if it.Group == "wait" {
+			ids = append(ids, it.ID)
+		}
+	}
+	marks := h.waitMarks(ctx, ids)
+	for i := range items {
+		if until, ok := marks[items[i].ID]; ok {
+			items[i].Wait, items[i].WaitDue = waitBadge(ctxLang(ctx), until, time.Now())
+		}
+		if items[i].Group == "wait" {
+			items[i].Overdue = false
+		}
+	}
+}
+
 // vorgFillPeople: zugewiesene und am Terminal gewählte Personen.
 func (h *Handler) vorgFillPeople(ctx context.Context, k vorgKind, items []vorgItem) error {
 	if len(items) == 0 {
@@ -278,7 +335,12 @@ func (h *Handler) vorgFillPeople(ctx context.Context, k vorgKind, items []vorgIt
 	for i, it := range items {
 		ids[i], idx[it.ID] = it.ID, i
 	}
+	h.vorgFillWait(ctx, items)
 	native := `SELECT x.id::text, u.id::text, TRIM(u.first_name || ' ' || u.last_name) FROM ` + k.Table + ` x JOIN users u ON u.id = x.assigned_to WHERE x.id = ANY($1::uuid[])`
+	if k.Type == "ticket" || k.Type == "fault" {
+		// alle Zuständigen, nicht nur die hauptzuständige Person
+		native = `SELECT a.ref_id::text, u.id::text, TRIM(u.first_name || ' ' || u.last_name) FROM record_assignees a JOIN users u ON u.id = a.user_id WHERE a.ref_type = $2 AND a.ref_id = ANY($1::uuid[])`
+	}
 	if k.Type == "task" {
 		native = `SELECT a.task_id::text, u.id::text, TRIM(u.first_name || ' ' || u.last_name) FROM task_assignees a JOIN users u ON u.id = a.user_id WHERE a.task_id = ANY($1::uuid[])`
 	}
@@ -313,7 +375,7 @@ func (h *Handler) TerminalVorgaengePage(w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		componentLog("terminal").Error().Err(err).Msg("kartensitzung lesen")
 	}
-	device := h.terminalDeviceSession(r)
+	device := h.terminalScreen(r)
 	v := terminalVorgPage{Modus: act.Modus, Notice: vorgNotices[r.URL.Query().Get("n")]}
 	if act.Card != nil {
 		v.LoggedIn, v.Person = true, strings.TrimSpace(act.Card.FirstName+" "+act.Card.LastName)
@@ -335,6 +397,9 @@ func (h *Handler) TerminalVorgaengePage(w http.ResponseWriter, r *http.Request) 
 			continue
 		}
 		g, err := h.vorgLoad(ctx, tree, k)
+		if err == nil {
+			g.Done, err = h.vorgLoadSolved(ctx, tree, k)
+		}
 		if err != nil {
 			componentLog("terminal").Error().Err(err).Str("art", k.Type).Msg("vorgänge lesen")
 			http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
@@ -430,39 +495,46 @@ func (h *Handler) vorgGate(w http.ResponseWriter, r *http.Request, perm func(vor
 	if !ok {
 		return nil, false
 	}
-	if !h.terminalDeviceSession(r) {
-		http.Error(w, "Vorgänge bearbeitet nur das Terminal selbst.", http.StatusForbidden)
+	if !h.terminalScreen(r) {
+		vorgFail(w, r, http.StatusForbidden, "Vorgänge bearbeitet nur das Terminal selbst.")
 		return nil, false
 	}
 	act, err := h.vorgActorFor(r, uid)
 	if err != nil {
 		componentLog("terminal").Error().Err(err).Msg("kartensitzung lesen")
-		http.Error(w, "Daten nicht verfügbar", http.StatusInternalServerError)
+		vorgFail(w, r, http.StatusInternalServerError, "Daten nicht verfügbar")
 		return nil, false
 	}
 	if !act.canWrite(true) {
-		http.Error(w, "Dieses Terminal bearbeitet Vorgänge nur mit Karte – bitte mit der Karte anmelden.", http.StatusForbidden)
+		vorgFail(w, r, http.StatusForbidden, "Dieses Terminal bearbeitet Vorgänge nur mit Karte – bitte mit der Karte anmelden.")
 		return nil, false
 	}
 	_ = r.ParseForm()
 	k, known := vorgKindOf(r.FormValue("type"))
 	if !known {
-		http.Error(w, "Unbekannter Vorgang", http.StatusBadRequest)
+		vorgFail(w, r, http.StatusBadRequest, "Unbekannter Vorgang")
+		return nil, false
+	}
+	if k.Type == vorgMaintKind.Type && act.Card == nil && vorgWizardReq(r) { // Assistent: Wartungen nur mit Karte (Leiste bleibt wie bisher)
+		vorgFail(w, r, http.StatusForbidden, "Wartungen bearbeitet das Terminal nur mit Karte – bitte mit der Karte anmelden.")
 		return nil, false
 	}
 	tree := h.terminalPlantTree(r, p.InfraID, p.Name)
 	it, found, err := h.vorgLoadOne(r.Context(), tree, k.Type, r.FormValue("id"))
 	if err != nil {
 		componentLog("terminal").Error().Err(err).Msg("vorgang lesen")
-		http.Error(w, "Daten nicht verfügbar", http.StatusInternalServerError)
+		vorgFail(w, r, http.StatusInternalServerError, "Daten nicht verfügbar")
 		return nil, false
 	}
 	if !found {
-		http.Error(w, "Vorgang nicht gefunden oder nicht in der Anlage dieses Terminals", http.StatusNotFound)
+		vorgFail(w, r, http.StatusNotFound, "Vorgang nicht gefunden oder nicht in der Anlage dieses Terminals")
 		return nil, false
 	}
 	if !h.vorgCan(r, act, perm(k), it) {
-		http.Error(w, "Keine Berechtigung für diesen Vorgang.", http.StatusForbidden)
+		vorgFail(w, r, http.StatusForbidden, "Keine Berechtigung für diesen Vorgang.")
+		return nil, false
+	}
+	if !h.vorgPersonOK(w, r, act) {
 		return nil, false
 	}
 	var first, last, uname string
@@ -474,6 +546,10 @@ func (h *Handler) vorgGate(w http.ResponseWriter, r *http.Request, perm func(vor
 const vorgBackInfo = "/terminal/info"
 
 func vorgBack(w http.ResponseWriter, r *http.Request, code string) {
+	if vorgWizardReq(r) {
+		vorgReplyCode(w, code)
+		return
+	}
 	dst := "/terminal/vorgaenge"
 	if r.FormValue("back") == vorgBackInfo {
 		dst = vorgBackInfo
@@ -521,8 +597,13 @@ func (c *vorgCtx) note(names string) string {
 	return c.TermName + " (" + via + ")"
 }
 
-// TerminalVorgaengeStart: POST /terminal/vorgaenge/start (type, id, people[])
+// TerminalVorgaengeStart: POST /terminal/vorgaenge/start (type, id, people[]); mit Accept: application/json antwortet der
+// Assistent-Weg (terminal_wizard_vorg_write.go) – genau einmal je Einmal-Kennung.
 func (h *Handler) TerminalVorgaengeStart(w http.ResponseWriter, r *http.Request) {
+	h.vorgJSON(w, r, vorgOnceYes, h.terminalVorgStartCore)
+}
+
+func (h *Handler) terminalVorgStartCore(w http.ResponseWriter, r *http.Request) {
 	c, ok := h.vorgGate(w, r, vorgEditPerm)
 	if !ok {
 		return
@@ -535,7 +616,7 @@ func (h *Handler) TerminalVorgaengeStart(w http.ResponseWriter, r *http.Request)
 	allowedList, err := h.terminalDepartmentPeople(ctx, c.Act.TermUID)
 	if err != nil {
 		componentLog("terminal").Error().Err(err).Msg("mitarbeitende lesen")
-		http.Error(w, "Daten nicht verfügbar", http.StatusInternalServerError)
+		vorgFail(w, r, http.StatusInternalServerError, "Daten nicht verfügbar")
 		return
 	}
 	allowed := map[string]terminalPerson{}
@@ -552,7 +633,7 @@ func (h *Handler) TerminalVorgaengeStart(w http.ResponseWriter, r *http.Request)
 		seen[id] = true
 		pe, ok := allowed[id]
 		if !ok {
-			http.Error(w, "Diese Person gehört nicht zu den Abteilungen dieses Terminals.", http.StatusForbidden)
+			vorgFail(w, r, http.StatusForbidden, "Diese Person gehört nicht zu den Abteilungen dieses Terminals.")
 			return
 		}
 		chosen = append(chosen, pe)
@@ -562,10 +643,11 @@ func (h *Handler) TerminalVorgaengeStart(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if len(chosen) > 50 {
-		http.Error(w, "Zu viele Personen gewählt", http.StatusBadRequest)
+		vorgFail(w, r, http.StatusBadRequest, "Zu viele Personen gewählt")
 		return
 	}
-	// die Kartenperson steht vorn: sie ist bei Störung/Ticket die zugewiesene Person
+	// die Kartenperson steht vorn: ohne bisherige Zuständige wird sie hauptzuständig (bei der
+	// Wartung ist sie die zugewiesene Person)
 	if c.Act.Card != nil {
 		for i, pe := range chosen {
 			if pe.ID == c.Act.Card.ID && i > 0 {
@@ -577,42 +659,39 @@ func (h *Handler) TerminalVorgaengeStart(w http.ResponseWriter, r *http.Request)
 	ids := vorgIDs(chosen)
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
-		http.Error(w, "Daten nicht verfügbar", http.StatusInternalServerError)
+		vorgFail(w, r, http.StatusInternalServerError, "Daten nicht verfügbar")
 		return
 	}
 	defer tx.Rollback(ctx)
-	var tag int64
-	if k.Type == "task" {
-		t, err := tx.Exec(ctx, `UPDATE tasks SET status = 'in_progress', updated_at = NOW() WHERE id = $1::uuid AND status IN (`+k.Active+`)`, c.Item.ID)
-		if err != nil {
-			componentLog("terminal").Error().Err(err).Msg("vorgang starten")
-			vorgBack(w, r, "err")
-			return
-		}
-		tag = t.RowsAffected()
-		for _, id := range ids {
-			if _, err := tx.Exec(ctx, `INSERT INTO task_assignees (task_id, user_id) VALUES ($1::uuid, $2::uuid) ON CONFLICT DO NOTHING`, c.Item.ID, id); err != nil {
-				componentLog("terminal").Error().Err(err).Msg("aufgabe zuweisen")
-				vorgBack(w, r, "err")
-				return
-			}
-		}
-	} else {
-		started := ""
-		if k.Type == vorgMaintKind.Type {
-			started = ", started_at = COALESCE(started_at, NOW())"
-		}
-		t, err := tx.Exec(ctx, `UPDATE `+k.Table+` SET assigned_to = $1::uuid, status = 'in_progress'`+started+`, updated_at = NOW() WHERE id = $2::uuid AND status::text IN (`+k.Active+`)`, ids[0], c.Item.ID)
-		if err != nil {
-			componentLog("terminal").Error().Err(err).Msg("vorgang starten")
-			vorgBack(w, r, "err")
-			return
-		}
-		tag = t.RowsAffected()
+	terminalOnceWriting(ctx) // ab hier wird geschrieben (Assistent: Kennung bleibt bei einer Panik offen)
+	set, args := "status = 'in_progress'", []any{c.Item.ID}
+	if k.Type == vorgMaintKind.Type {
+		set, args = "assigned_to = $2::uuid, status = 'in_progress', started_at = COALESCE(started_at, NOW())", append(args, ids[0])
 	}
-	if tag != 1 {
+	t, err := tx.Exec(ctx, `UPDATE `+k.Table+` SET `+set+`, updated_at = NOW() WHERE id = $1::uuid AND status::text IN (`+k.Active+`)`, args...)
+	if err != nil {
+		componentLog("terminal").Error().Err(err).Msg("vorgang starten")
+		vorgBack(w, r, "err")
+		return
+	}
+	if t.RowsAffected() != 1 {
 		vorgBack(w, r, "gone")
 		return
+	}
+	// Aufgabe, Ticket, Störung: die gewählten Personen kommen dazu, die bisherige Hauptperson
+	// und die übrigen Zuständigen bleiben (Verlauf und Höchstzahl wie im PDH).
+	var change assignees.Change
+	if assignees.Supported(k.Type) {
+		change, err = assignees.Add(ctx, tx, k.Type, c.Item.ID, ids, c.actorID())
+		if errors.Is(err, assignees.ErrTooMany) || errors.Is(err, assignees.ErrUnknownUser) {
+			vorgFail(w, r, http.StatusBadRequest, err.Error())
+			return
+		}
+		if err != nil {
+			componentLog("terminal").Error().Err(err).Msg("vorgang zuweisen")
+			vorgBack(w, r, "err")
+			return
+		}
 	}
 	var dropped []string
 	drows, err := tx.Query(ctx, `DELETE FROM terminal_vorgang_people WHERE ref_type = $1 AND ref_id = $2::uuid AND NOT (user_id = ANY($3::uuid[])) RETURNING user_id::text`, k.Type, c.Item.ID, ids)
@@ -639,6 +718,7 @@ func (h *Handler) TerminalVorgaengeStart(w http.ResponseWriter, r *http.Request)
 		vorgBack(w, r, "err")
 		return
 	}
+	assignees.Notify(ctx, k.Type, c.Item.ID, change, c.actorID())
 	old := map[string]string{"open": "open", "wait": "pending"}[c.Item.Group]
 	msg := "Am Terminal gestartet: " + c.note(vorgNames(chosen))
 	if len(dropped) > 0 { // früher am Terminal gewählte Personen, die jetzt nicht mehr dabei sind
@@ -660,6 +740,10 @@ func (h *Handler) TerminalVorgaengeStart(w http.ResponseWriter, r *http.Request)
 
 // TerminalVorgaengeWarten: POST /terminal/vorgaenge/warten (type, id)
 func (h *Handler) TerminalVorgaengeWarten(w http.ResponseWriter, r *http.Request) {
+	h.vorgJSON(w, r, vorgOnceYes, h.terminalVorgWartenCore)
+}
+
+func (h *Handler) terminalVorgWartenCore(w http.ResponseWriter, r *http.Request) {
 	c, ok := h.vorgGate(w, r, vorgEditPerm)
 	if !ok {
 		return
@@ -668,8 +752,15 @@ func (h *Handler) TerminalVorgaengeWarten(w http.ResponseWriter, r *http.Request
 		vorgBack(w, r, "gone")
 		return
 	}
-	changed, err := h.vorgSetWaiting(r.Context(), vorgMustKind(c.Item.Type), c.Item.ID,
-		"Am Terminal auf „wartet“ gesetzt (geht noch weiter): "+c.note(c.Item.PeopleNames()), c.actorID(), c.Act.via(), c.TermName, vorgIDs(c.Item.People))
+	// Wiedervorlage mit einem Tipp (morgen, 1 Woche, 2 Wochen); ohne Angabe 1 Woche
+	days, known := waitQuick[r.FormValue("wait")]
+	if !known {
+		days = waitDefaultDays
+	}
+	until := localDate(time.Now()).AddDate(0, 0, days)
+	terminalOnceWriting(r.Context()) // ab hier wird geschrieben
+	changed, err := h.vorgSetWaiting(r.Context(), vorgMustKind(c.Item.Type), c.Item.ID, until,
+		"Am Terminal auf „wartet“ gesetzt (geht noch weiter), Wiedervorlage "+until.Format("02.01.2006")+": "+c.note(c.Item.PeopleNames()), c.actorID(), c.Act.via(), c.TermName, vorgIDs(c.Item.People))
 	if err != nil {
 		componentLog("terminal").Error().Err(err).Msg("vorgang warten")
 		vorgBack(w, r, "err")
@@ -685,8 +776,8 @@ func (h *Handler) TerminalVorgaengeWarten(w http.ResponseWriter, r *http.Request
 // vorgSetWaiting setzt einen Vorgang auf „wartet“ – nur aus „In Arbeit“ – und schreibt den Verlauf mit msg.
 // changed=false: der Vorgang stand nicht (mehr) auf „In Arbeit“, nichts geändert, kein Verlauf. Nimmt keine
 // Personensperre (Taste „Wartet“, Nachfrage „Macht jemand weiter?“ nach dem Commit der Zeit).
-func (h *Handler) vorgSetWaiting(ctx context.Context, k vorgKind, id, msg, by, via, place string, people []string) (bool, error) {
-	tag, err := h.db.Exec(ctx, `UPDATE `+k.Table+` SET status = 'pending', updated_at = NOW() WHERE id = $1::uuid AND status::text = 'in_progress'`, id)
+func (h *Handler) vorgSetWaiting(ctx context.Context, k vorgKind, id string, until time.Time, msg, by, via, place string, people []string) (bool, error) {
+	tag, err := h.db.Exec(ctx, `UPDATE `+k.Table+` SET status = 'pending', wait_until = $2::date, updated_at = NOW() WHERE id = $1::uuid AND status::text = 'in_progress'`, id, until)
 	if err != nil {
 		return false, err
 	}
@@ -703,19 +794,24 @@ func (h *Handler) vorgSetWaiting(ctx context.Context, k vorgKind, id, msg, by, v
 //	Immer mit Person: Kartenperson oder who aus der Auswahl (422 ohne, 422 außerhalb der Auswahl).
 //	Störung/Ticket: JSON {token, who, pre, type, id} für den Abschluss-Assistenten (Token nur für diesen Vorgang).
 func (h *Handler) TerminalVorgaengeBeenden(w http.ResponseWriter, r *http.Request) {
+	// nur die Aufgabe wird hier erledigt (einmal je Kennung); Störung/Ticket/Wartung bekommen ein Token – ein zweites ist harmlos
+	h.vorgJSON(w, r, func(r *http.Request) bool { return r.PostForm.Get("type") == "task" }, h.terminalVorgBeendenCore)
+}
+
+func (h *Handler) terminalVorgBeendenCore(w http.ResponseWriter, r *http.Request) {
 	c, ok := h.vorgGate(w, r, func(k vorgKind) string { return completionKinds[k.Type].DonePerm })
 	if !ok {
 		return
 	}
 	if c.Item.Group != "work" {
-		http.Error(w, "Der Vorgang läuft nicht (mehr).", http.StatusConflict)
+		vorgFail(w, r, http.StatusConflict, "Der Vorgang läuft nicht (mehr).")
 		return
 	}
 	ctx := r.Context()
 	// keine anonyme Fertigmeldung (Liste und Leiste): Kartenperson oder eine gewählte Person der Auswahl
 	actor, code, err := h.vorgBarActor(ctx, c, r.FormValue("who"))
 	if err != nil {
-		http.Error(w, err.Error(), code)
+		vorgFail(w, r, code, err.Error())
 		return
 	}
 	if c.Item.Type == "task" {
@@ -752,7 +848,7 @@ func (h *Handler) TerminalVorgaengeBeenden(w http.ResponseWriter, r *http.Reques
 	// nur das neueste Token je Vorgang gilt (die Kennung steht in app_settings, kein neues Schema nötig)
 	jti := uuid.NewString()
 	if err := h.vorgTokenStore(ctx, c.Item.Type, c.Item.ID, jti); err != nil {
-		http.Error(w, "Abschluss konnte nicht gestartet werden", http.StatusInternalServerError)
+		vorgFail(w, r, http.StatusInternalServerError, "Abschluss konnte nicht gestartet werden")
 		return
 	}
 	token, err := h.users.IssueToken(actor, terminalCompleteTTL, map[string]interface{}{
@@ -760,14 +856,14 @@ func (h *Handler) TerminalVorgaengeBeenden(w http.ResponseWriter, r *http.Reques
 		"tv": c.Act.via(), "tt": c.Act.TermUID, "tp": people,
 	})
 	if err != nil {
-		http.Error(w, "Abschluss konnte nicht gestartet werden", http.StatusInternalServerError)
+		vorgFail(w, r, http.StatusInternalServerError, "Abschluss konnte nicht gestartet werden")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"token": token, "who": strings.TrimSpace(actor.FirstName + " " + actor.LastName), "pre": pre, "type": c.Item.Type, "id": c.Item.ID})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "token": token, "who": strings.TrimSpace(actor.FirstName + " " + actor.LastName), "pre": pre, "type": c.Item.Type, "id": c.Item.ID})
 }
 
 // terminalTokenValid prüft ein Abschluss-Token des Terminals (Claim tv): Die Anfrage muss die Gerätesitzung genau
-// dieses Terminals tragen (tt), bei „mit Karte“ muss die Kartenperson noch angemeldet sein, und die Einmal-Kennung
+// dieses Terminals tragen (tt) oder die Testansicht dieser Person an diesem Terminal sein, bei „mit Karte“ muss die Kartenperson noch angemeldet sein, und die Einmal-Kennung
 // (jti) muss die neueste, unverbrauchte dieses Vorgangs sein. Prüft nur, verbraucht nicht.
 func (h *Handler) terminalTokenValid(r *http.Request, claims map[string]interface{}) bool {
 	if h.db == nil {
@@ -783,13 +879,24 @@ func (h *Handler) terminalTokenValid(r *http.Request, claims map[string]interfac
 		return false
 	}
 	uid, _, dev := h.sessionToken(r)
-	if uid == "" || uid != tt || dev == "" || !terminalDevices.active(r.Context(), dev, uid, h.deviceByID) {
-		return false
-	}
-	if via == vorgViaKarte {
-		p, err := h.cardSessionPerson(r.Context(), tt)
-		if err != nil || p == nil || p.ID != sub {
+	if dev == "" && via == vorgViaKarte && uid != "" && uid == sub {
+		// Testansicht: die angemeldete Person selbst, das Testcookie nennt das Terminal des Tokens.
+		person, term, ok := h.testViewClaims(r)
+		if !ok || person != sub || term != tt {
 			return false
+		}
+		if _, ok := h.testViewAllowed(r, term); !ok {
+			return false
+		}
+	} else {
+		if uid == "" || uid != tt || dev == "" || !terminalDevices.active(r.Context(), dev, uid, h.deviceByID) {
+			return false
+		}
+		if via == vorgViaKarte {
+			p, err := h.cardSessionPerson(r.Context(), tt)
+			if err != nil || p == nil || p.ID != sub {
+				return false
+			}
 		}
 	}
 	var cur string
@@ -819,8 +926,8 @@ func (h *Handler) terminalViaNote(r *http.Request) string {
 }
 
 // terminalCompletionNote: schreibt den Schritt des Abschluss-Assistenten, der mit dem Token eines Terminals
-// läuft, in den Verlauf (Personen, Terminal, Herkunft). true = Token stammt vom Terminal.
-func (h *Handler) terminalCompletionNote(r *http.Request, k completionKind, id string, closed bool) bool {
+// läuft, in den Verlauf (Personen, Terminal, Herkunft). newV = Status danach. true = Token stammt vom Terminal.
+func (h *Handler) terminalCompletionNote(r *http.Request, k completionKind, id, newV string) bool {
 	c := h.boardCompleteClaims(r)
 	via, _ := c["tv"].(string)
 	if c == nil || (via != vorgViaGewaehlt && via != vorgViaKarte) {
@@ -846,9 +953,11 @@ func (h *Handler) terminalCompletionNote(r *http.Request, k completionKind, id s
 		names, _ = h.queryStrings(ctx, `SELECT TRIM(first_name || ' ' || last_name) FROM users WHERE id = ANY($1::uuid[]) ORDER BY 1`, people)
 	}
 	msg := "Am Terminal abgeschlossen (Abschluss-Assistent)"
-	newV := "resolved"
-	if !closed {
-		msg, newV = "Am Terminal: Arbeitsschritt erfasst (geht noch weiter)", "in_progress"
+	switch newV {
+	case "in_progress":
+		msg = "Am Terminal: Arbeitsschritt erfasst (geht noch weiter)"
+	case waitStatus:
+		msg = "Am Terminal: Arbeitsschritt erfasst (wartet)"
 	}
 	if len(names) > 0 {
 		msg += ": " + strings.Join(names, ", ")

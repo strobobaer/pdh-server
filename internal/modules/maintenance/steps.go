@@ -6,11 +6,12 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"pdh/internal/core/readings"
 )
 
 // ── Checklisten (Vorlagen) ───────────────────────────────────
@@ -123,7 +124,8 @@ func (r *Repository) deleteTemplate(ctx context.Context, id string) error {
 // TemplateItems: Punkte einer Checkliste samt Bildern zur Darstellung.
 func (r *Repository) TemplateItems(ctx context.Context, templateID string) ([]*ChecklistTemplateItem, error) {
 	rows, err := r.db.Query(ctx, `SELECT id::text, template_id::text, label, description, item_type, required, sort_order,
-			unit, target_value::float8, min_value::float8, max_value::float8
+			unit, target_value::float8, min_value::float8, max_value::float8, COALESCE(service_id::text,''), group_path,
+			COALESCE(measure_field_id::text,'')
 		FROM maintenance_checklist_template_items WHERE template_id=$1::uuid AND active ORDER BY sort_order, label`, templateID)
 	if err != nil {
 		return nil, err
@@ -134,7 +136,7 @@ func (r *Repository) TemplateItems(ctx context.Context, templateID string) ([]*C
 	for rows.Next() {
 		it := &ChecklistTemplateItem{}
 		if err := rows.Scan(&it.ID, &it.TemplateID, &it.Label, &it.Description, &it.ItemType, &it.Required, &it.SortOrder,
-			&it.Unit, &it.TargetValue, &it.MinValue, &it.MaxValue); err != nil {
+			&it.Unit, &it.TargetValue, &it.MinValue, &it.MaxValue, &it.ServiceID, &it.GroupPath, &it.MeasureFieldID); err != nil {
 			return nil, err
 		}
 		out = append(out, it)
@@ -150,7 +152,37 @@ func (r *Repository) TemplateItems(ctx context.Context, templateID string) ([]*C
 	return out, err
 }
 
+const (
+	maxGroupDepth = 5
+	maxGroupName  = 60
+)
+
+// cleanGroupPath: "Antrieb/ Motor" → "Antrieb / Motor"; leere Ebenen fallen weg.
+func cleanGroupPath(s string) (string, error) {
+	var parts []string
+	for _, p := range strings.Split(s, "/") {
+		if p = strings.TrimSpace(p); p == "" {
+			continue
+		}
+		if len([]rune(p)) > maxGroupName {
+			return "", inputErr("Gruppenname höchstens 60 Zeichen")
+		}
+		parts = append(parts, p)
+	}
+	if len(parts) > maxGroupDepth {
+		return "", inputErr("Höchstens 5 Ebenen in einer Gruppe")
+	}
+	return strings.Join(parts, " / "), nil
+}
+
 func normalizeItem(in *ChecklistItemInput) error {
+	if in.GroupPath != nil {
+		p, err := cleanGroupPath(*in.GroupPath)
+		if err != nil {
+			return err
+		}
+		in.GroupPath = &p
+	}
 	in.Label = strings.TrimSpace(in.Label)
 	in.Description = strings.TrimSpace(in.Description)
 	if in.Label == "" {
@@ -162,8 +194,18 @@ func normalizeItem(in *ChecklistItemInput) error {
 	if !checklistItemTypes[in.ItemType] {
 		return inputErr("Art muss Abhaken, Messwert oder Freitext sein")
 	}
+	if in.MeasureFieldID != nil {
+		v := strings.TrimSpace(*in.MeasureFieldID)
+		if v != "" && !uuidRe.MatchString(v) {
+			return inputErr("Unbekanntes Feld")
+		}
+		in.MeasureFieldID = &v
+	}
 	if in.ItemType != "number" {
 		in.Unit, in.TargetValue, in.MinValue, in.MaxValue = "", nil, nil, nil
+	}
+	if in.ServiceID = strings.TrimSpace(in.ServiceID); in.ServiceID != "" && !uuidRe.MatchString(in.ServiceID) {
+		return inputErr("Unbekannter Dienst")
 	}
 	in.Unit = strings.TrimSpace(in.Unit)
 	if len([]rune(in.Unit)) > 20 {
@@ -184,9 +226,10 @@ func (r *Repository) AddTemplateItem(ctx context.Context, templateID string, in 
 	}
 	var id string
 	err := r.db.QueryRow(ctx, `INSERT INTO maintenance_checklist_template_items
-			(template_id, label, description, item_type, required, sort_order, unit, target_value, min_value, max_value)
-		VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id::text`,
-		templateID, in.Label, in.Description, in.ItemType, in.Required, in.SortOrder, in.Unit, in.TargetValue, in.MinValue, in.MaxValue).Scan(&id)
+			(template_id, label, description, item_type, required, sort_order, unit, target_value, min_value, max_value, service_id, group_path, measure_field_id)
+		VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, (SELECT id FROM ui_services WHERE id = NULLIF($11,'')::uuid), COALESCE($12,''),
+			(SELECT id FROM field_defs WHERE id = NULLIF($13,'')::uuid)) RETURNING id::text`,
+		templateID, in.Label, in.Description, in.ItemType, in.Required, in.SortOrder, in.Unit, in.TargetValue, in.MinValue, in.MaxValue, in.ServiceID, in.GroupPath, in.MeasureFieldID).Scan(&id)
 	return id, err
 }
 
@@ -195,8 +238,9 @@ func (r *Repository) UpdateTemplateItem(ctx context.Context, itemID string, in *
 		return err
 	}
 	_, err := r.db.Exec(ctx, `UPDATE maintenance_checklist_template_items SET label=$2, description=$3, item_type=$4, required=$5,
-			sort_order=CASE WHEN $6 > 0 THEN $6 ELSE sort_order END, unit=$7, target_value=$8, min_value=$9, max_value=$10
-		WHERE id=$1::uuid`, itemID, in.Label, in.Description, in.ItemType, in.Required, in.SortOrder, in.Unit, in.TargetValue, in.MinValue, in.MaxValue)
+			sort_order=CASE WHEN $6 > 0 THEN $6 ELSE sort_order END, unit=$7, target_value=$8, min_value=$9, max_value=$10, service_id=(SELECT id FROM ui_services WHERE id = NULLIF($11,'')::uuid), group_path=COALESCE($12, group_path),
+			measure_field_id=CASE WHEN $13::text IS NULL THEN measure_field_id ELSE (SELECT id FROM field_defs WHERE id = NULLIF($13,'')::uuid) END
+		WHERE id=$1::uuid`, itemID, in.Label, in.Description, in.ItemType, in.Required, in.SortOrder, in.Unit, in.TargetValue, in.MinValue, in.MaxValue, in.ServiceID, in.GroupPath, in.MeasureFieldID)
 	return err
 }
 
@@ -214,6 +258,38 @@ func (r *Repository) ReorderTemplateItems(ctx context.Context, templateID string
 		}
 	}
 	return nil
+}
+
+// stepServicesQ: Dienst-Verweis und Gruppe der Vorlagen-Punkte an die Schritte hängen (gilt
+// wie die Bilder zur Darstellung immer im Stand der Vorlage).
+func stepServicesQ(ctx context.Context, q rowsQuerier, steps []*TaskStep) error {
+	var ids []string
+	for _, s := range steps {
+		if s.TemplateItemID != "" {
+			ids = append(ids, s.TemplateItemID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := q.Query(ctx, `SELECT id::text, COALESCE(service_id::text,''), group_path FROM maintenance_checklist_template_items
+		WHERE id = ANY($1::uuid[]) AND (service_id IS NOT NULL OR group_path <> '')`, ids)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	svc, grp := map[string]string{}, map[string]string{}
+	for rows.Next() {
+		var item, id, path string
+		if err := rows.Scan(&item, &id, &path); err != nil {
+			return err
+		}
+		svc[item], grp[item] = id, path
+	}
+	for _, s := range steps {
+		s.ServiceID, s.GroupPath = svc[s.TemplateItemID], grp[s.TemplateItemID]
+	}
+	return rows.Err()
 }
 
 // ── Schritte am Auftrag ──────────────────────────────────────
@@ -267,7 +343,8 @@ func (r *Repository) AddTemplateSteps(ctx context.Context, taskID, templateID st
 		return 0, inputErr("Diese Checkliste ist schon am Auftrag")
 	}
 	var base int
-	if err := tx.QueryRow(ctx, `SELECT COALESCE(MAX(sort_order),0) FROM maintenance_task_steps WHERE task_id=$1::uuid`, taskID).Scan(&base); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(MAX(sort_order),0) FROM maintenance_task_steps WHERE task_id=$1::uuid
+		AND NOT (template_id IS NULL AND measure_field_id IS NOT NULL)`, taskID).Scan(&base); err != nil {
 		return 0, err
 	}
 	base = (base/1000 + 1) * 1000
@@ -322,7 +399,8 @@ func (r *Repository) stepsQ(ctx context.Context, q rowsQuerier, taskID string) (
 	rows, err := q.Query(ctx, `SELECT s.id::text, s.task_id::text, COALESCE(s.plan_checklist_id::text,''), COALESCE(s.template_id::text,''),
 			COALESCE(s.template_item_id::text,''), s.checklist_name, COALESCE(s.station_infra_id::text,''), s.station_name, s.sort_order, s.label, s.description, s.item_type, s.required,
 			s.unit, s.target_value::float8, s.min_value::float8, s.max_value::float8, s.value, s.done, s.in_range, s.checked_at,
-			COALESCE(TRIM(u.first_name||' '||u.last_name),''), s.version, COALESCE(TRIM(ub.first_name||' '||ub.last_name),'')
+			COALESCE(TRIM(u.first_name||' '||u.last_name),''), s.version, COALESCE(TRIM(ub.first_name||' '||ub.last_name),''),
+			COALESCE(s.measure_field_id::text,''), COALESCE(s.measure_infra_id::text,'')
 		FROM maintenance_task_steps s LEFT JOIN users u ON u.id = s.checked_by LEFT JOIN users ub ON ub.id = s.updated_by
 		WHERE s.task_id=$1::uuid ORDER BY s.sort_order, s.label`, taskID)
 	if err != nil {
@@ -336,7 +414,7 @@ func (r *Repository) stepsQ(ctx context.Context, q rowsQuerier, taskID string) (
 		if err := rows.Scan(&s.ID, &s.TaskID, &s.PlanChecklistID, &s.TemplateID, &s.TemplateItemID, &s.ChecklistName,
 			&s.StationInfraID, &s.StationName, &s.SortOrder,
 			&s.Label, &s.Description, &s.ItemType, &s.Required, &s.Unit, &s.TargetValue, &s.MinValue, &s.MaxValue,
-			&s.Value, &s.Done, &s.InRange, &s.CheckedAt, &s.CheckedBy, &s.Version, &s.UpdatedBy); err != nil {
+			&s.Value, &s.Done, &s.InRange, &s.CheckedAt, &s.CheckedBy, &s.Version, &s.UpdatedBy, &s.MeasureFieldID, &s.MeasureInfraID); err != nil {
 			return nil, err
 		}
 		out = append(out, s)
@@ -359,6 +437,12 @@ func (r *Repository) stepsQ(ctx context.Context, q rowsQuerier, taskID string) (
 	for _, s := range out {
 		s.RefImages = nonNil(refs[s.TemplateItemID])
 		s.DocImages = nonNil(docs[s.ID])
+	}
+	if err := stepServicesQ(ctx, q, out); err != nil {
+		return nil, err
+	}
+	if err := decorateMeasures(ctx, q.(readings.Querier), taskID, out); err != nil {
+		return nil, err
 	}
 	return out, nil
 }
@@ -408,11 +492,47 @@ func (r *Repository) StepsView(ctx context.Context, taskID string) ([]*TaskStep,
 	if err != nil {
 		return nil, err
 	}
-	stored, err := r.stepsQ(ctx, tx, taskID)
-	if err != nil || !st.work() {
-		return stored, err
+	out, err := r.stepsQ(ctx, tx, taskID)
+	if err != nil {
+		return nil, err
 	}
-	out := stored
+	if st.work() {
+		if out, err = r.previewPlanSteps(ctx, tx, taskID, out, st); err != nil {
+			return nil, err
+		}
+	}
+	md, err := wantedMeasures(ctx, tx, taskID, out)
+	if err != nil {
+		return nil, err
+	}
+	if !md.work() && !st.work() {
+		return out, nil
+	}
+	drop := map[string]bool{}
+	for _, id := range md.drop {
+		drop[id] = true
+	}
+	kept := out[:0:0]
+	for _, s := range out {
+		if !drop[s.ID] {
+			kept = append(kept, s)
+		}
+	}
+	if err := decorateMeasures(ctx, tx, taskID, md.add); err != nil {
+		return nil, err
+	}
+	out = append(kept, md.add...)
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].SortOrder != out[j].SortOrder {
+			return out[i].SortOrder < out[j].SortOrder
+		}
+		return out[i].Label < out[j].Label
+	})
+	return out, nil
+}
+
+// previewPlanSteps: der vorgerechnete Abgleich der Plan-Checklisten.
+func (r *Repository) previewPlanSteps(ctx context.Context, tx pgx.Tx, taskID string, out []*TaskStep, st syncState) ([]*TaskStep, error) {
 	if st.adopt {
 		drop, move, err := adoptPlan(ctx, tx, st.args)
 		if err != nil {
@@ -431,16 +551,14 @@ func (r *Repository) StepsView(ctx context.Context, taskID string) ([]*TaskStep,
 		out = kept
 	}
 	if !st.touched {
+		var err error
 		if out, err = applyWanted(ctx, tx, taskID, out, st); err != nil {
 			return nil, err
 		}
-	}
-	sort.SliceStable(out, func(i, j int) bool {
-		if out[i].SortOrder != out[j].SortOrder {
-			return out[i].SortOrder < out[j].SortOrder
+		if err := decorateMeasures(ctx, tx, taskID, out); err != nil {
+			return nil, err
 		}
-		return out[i].Label < out[j].Label
-	})
+	}
 	return out, nil
 }
 
@@ -488,6 +606,9 @@ func applyWanted(ctx context.Context, q rowsQuerier, taskID string, rows []*Task
 	for _, s := range added {
 		s.RefImages = nonNil(refs[s.TemplateItemID])
 	}
+	if err := stepServicesQ(ctx, q, added); err != nil {
+		return nil, err
+	}
 	out = append(out, added...)
 	// Zusatz-Checklisten rücken blockweise hinter den letzten Plan-Block (wie EnsureStepsTx)
 	b, first := 0, true
@@ -528,7 +649,8 @@ func (r *Repository) ResolveStepTx(ctx context.Context, tx pgx.Tx, taskID, ref s
 func (r *Repository) resolveStepTx(ctx context.Context, tx pgx.Tx, taskID, ref string) (id string, viaAlias bool, err error) {
 	ref = strings.TrimSpace(ref)
 	pcl, item, isRef := ParseStepRef(ref)
-	if !isRef && !uuidRe.MatchString(ref) {
+	mInfra, mField, isMeasure := parseMeasureRef(ref)
+	if !isRef && !isMeasure && !uuidRe.MatchString(ref) {
 		return "", false, ErrStepNotFound
 	}
 	if err := LockTask(ctx, tx, taskID); err != nil {
@@ -536,6 +658,14 @@ func (r *Repository) resolveStepTx(ctx context.Context, tx pgx.Tx, taskID, ref s
 	}
 	if err := r.EnsureStepsTx(ctx, tx, taskID); err != nil {
 		return "", false, err
+	}
+	if isMeasure {
+		err := tx.QueryRow(ctx, `SELECT id::text FROM maintenance_task_steps WHERE task_id = $1::uuid AND template_id IS NULL
+			AND measure_infra_id = $2::uuid AND measure_field_id = $3::uuid`, taskID, mInfra, mField).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", false, ErrStepGone
+		}
+		return id, false, err
 	}
 	if isRef {
 		err := tx.QueryRow(ctx, `SELECT id::text FROM maintenance_task_steps
@@ -613,7 +743,17 @@ type StepSave struct {
 	// einer anderen Person trägt (Assistent der Oberfläche: dort fehlt die Version nur bei vor dem Update geöffneten
 	// Seiten). App und /api/v1 bleiben ohne Version nachsichtig wie bisher.
 	Strict bool
+	// Anlagenwerte: Zähler getauscht oder zurückgesetzt (Grund in Note), ungewöhnlicher Anstieg bestätigt.
+	MeterReset  bool
+	Note        string
+	ConfirmRise bool
+	// MayReset: Darf die Person an dieser Anlage einen Zähler tauschen oder zurücksetzen (bzw. einen
+	// Tausch zurücknehmen)? nil = nein.
+	MayReset func(infraID string) bool
 }
+
+// ErrMeterReset: Zählertausch ohne Recht an der Anlage (→ 403).
+var ErrMeterReset = errors.New("Den Zählertausch darf nur eintragen oder zurücknehmen, wer an dieser Anlage Anlagenwerte eintragen oder die Anlage bearbeiten darf.")
 
 // StepConflict: der Punkt wurde inzwischen mit einem anderen Wert gespeichert.
 type StepConflict struct {
@@ -727,7 +867,7 @@ func (r *Repository) SaveStepTx(ctx context.Context, tx pgx.Tx, in StepSave) (*T
 	if err := taskWritableTx(ctx, tx, in.TaskID); err != nil {
 		return nil, err
 	}
-	_, _, isRef := ParseStepRef(strings.TrimSpace(in.StepRef))
+	isRef := IsPreviewRef(strings.TrimSpace(in.StepRef))
 	id, viaAlias, err := r.resolveStepTx(ctx, tx, in.TaskID, in.StepRef)
 	if err != nil {
 		return nil, err
@@ -745,6 +885,13 @@ func (r *Repository) SaveStepTx(ctx context.Context, tx pgx.Tx, in StepSave) (*T
 		}
 		return nil, err
 	}
+	measure, err := stepMeasure(ctx, tx, id)
+	if err != nil {
+		return nil, err
+	}
+	if measure != nil {
+		typ, min, max = measure.StepType(), measure.Min, measure.Max
+	}
 	value, done := strings.TrimSpace(in.Value), in.Done
 	if len([]rune(value)) > 4000 {
 		return nil, inputErr("Text zu lang")
@@ -759,8 +906,9 @@ func (r *Repository) SaveStepTx(ctx context.Context, tx pgx.Tx, in StepSave) (*T
 	}
 	var inRange *bool
 	if typ == "number" && value != "" {
-		if _, ok := ParseMeasure(value); !ok {
-			return nil, inputErr(fmt.Sprintf("%q ist keine Zahl", value))
+		// gespeicherter Wert unverändert: gilt (auch ein alter, heute mehrdeutiger)
+		if _, ok := ParseMeasure(value); !ok && value != cur {
+			return nil, inputErr(readings.NumberError(value))
 		}
 		inRange = MeasureInRange(value, min, max)
 	}
@@ -782,6 +930,35 @@ func (r *Repository) SaveStepTx(ctx context.Context, tx pgx.Tx, in StepSave) (*T
 	if stale {
 		return nil, r.conflictTx(ctx, tx, in.TaskID, id)
 	}
+	readingID := ""
+	if measure != nil {
+		wasReset := false
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM asset_readings WHERE step_id = $1::uuid AND voided_at IS NULL AND meter_reset)`,
+			id).Scan(&wasReset); err != nil {
+			return nil, err
+		}
+		if (wasReset || in.MeterReset && measure.Kind == readings.KindCounter) && (in.MayReset == nil || !in.MayReset(measure.InfraID)) {
+			return nil, ErrMeterReset
+		}
+		readingID, err = readings.Write(ctx, tx, readings.Entry{InfraID: measure.InfraID, FieldID: measure.FieldID, Value: value,
+			By: in.UserID, Source: "maintenance", TaskID: in.TaskID, StepID: id, Note: in.Note, Reset: in.MeterReset,
+			ConfirmRise: in.ConfirmRise})
+		if err != nil {
+			err = hidePrev(ctx, err, in.TaskID, tx)
+			var ie *readings.InputError
+			if errors.As(err, &ie) {
+				return nil, inputErr(ie.Msg)
+			}
+			return nil, err
+		}
+		if value != "" {
+			var num *float64
+			if n, ok := readings.ParseNumber(value); ok && measure.Numeric() {
+				num = &n
+			}
+			inRange = readings.InRange(*measure, value, num)
+		}
+	}
 	tag, err := tx.Exec(ctx, `UPDATE maintenance_task_steps SET value=$3, done=$4, in_range=$5,
 			checked_by=CASE WHEN $4 THEN NULLIF($6,'')::uuid ELSE NULL END, checked_at=CASE WHEN $4 THEN NOW() ELSE NULL END,
 			updated_by=NULLIF($6,'')::uuid, version=version+1, updated_at=NOW()
@@ -792,7 +969,21 @@ func (r *Repository) SaveStepTx(ctx context.Context, tx pgx.Tx, in StepSave) (*T
 	if tag.RowsAffected() != 1 { // unter FOR UPDATE nicht zu erwarten – lieber melden als still verlieren
 		return nil, r.conflictTx(ctx, tx, in.TaskID, id)
 	}
-	return r.stepTx(ctx, tx, in.TaskID, id)
+	s, err := r.stepTx(ctx, tx, in.TaskID, id)
+	if s != nil {
+		s.ReadingID = readingID
+	}
+	return s, err
+}
+
+// ClearVoidedStepTx leert den Punkt eines offenen Auftrags, dessen Messwert am Anlagenstamm ungültig
+// gesetzt wurde. Vorher LockTask (Reihenfolge: Auftrag, dann Messgröße).
+func ClearVoidedStepTx(ctx context.Context, tx pgx.Tx, taskID, stepID, userID string) error {
+	_, err := tx.Exec(ctx, `UPDATE maintenance_task_steps s SET value = '', done = false, in_range = NULL, checked_by = NULL,
+			checked_at = NULL, updated_by = NULLIF($3, '')::uuid, version = version + 1, updated_at = NOW()
+		FROM maintenance_tasks t WHERE t.id = s.task_id AND s.id = $2::uuid AND s.task_id = $1::uuid
+			AND t.status::text NOT IN ('done', 'skipped') AND t.archived_at IS NULL`, taskID, stepID, userID)
+	return err
 }
 
 // stepTx: ein gespeicherter Punkt des Auftrags, gelesen in tx (mit Bildern).
@@ -846,7 +1037,11 @@ func (r *Repository) saveStepWith(ctx context.Context, in StepSave) (*TaskStep, 
 	if err != nil {
 		return nil, err
 	}
-	return s, tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	runReadingHooks(ctx, s.ReadingID, in.UserID)
+	return s, nil
 }
 
 // MissingRequired: Bezeichnungen der noch offenen Pflichtpunkte.
@@ -897,15 +1092,8 @@ func (r *Repository) StepSummaries(ctx context.Context, taskIDs []string) (map[s
 	return out, rows.Err()
 }
 
-// ParseMeasure liest einen Messwert; Komma und Punkt sind als Dezimaltrenner erlaubt.
-func ParseMeasure(v string) (float64, bool) {
-	v = strings.TrimSpace(strings.ReplaceAll(v, ",", "."))
-	if v == "" {
-		return 0, false
-	}
-	f, err := strconv.ParseFloat(v, 64)
-	return f, err == nil
-}
+// ParseMeasure liest einen Messwert – dieselbe Lesart wie am Anlagenstamm (readings.ParseNumber).
+func ParseMeasure(v string) (float64, bool) { return readings.ParseNumber(v) }
 
 // MeasureInRange: nil, wenn weder Min noch Max gesetzt sind oder der Wert keine Zahl ist.
 func MeasureInRange(value string, min, max *float64) *bool {

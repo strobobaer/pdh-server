@@ -562,6 +562,7 @@ async function loadInfraPicker(root){
     if(!res.ok || !json.success) throw new Error(json.error || 'Infrastruktur konnte nicht geladen werden');
     root.__infraTree=json.data||[];
     root.__infraCCView=null;
+    root.__infraTypeView=null;
     root.__infraMode=infraPickerSavedMode();
     infraPickerSyncModeButtons(root);
     infraPickerReset(root);
@@ -574,6 +575,11 @@ async function loadInfraPicker(root){
 function infraPickerSavedMode(){try{return localStorage.getItem('pdh.infraPickerMode')==='cc'?'cc':'tree'}catch(e){return 'tree'}}
 function infraPickerSyncModeButtons(root){root.querySelectorAll('[data-infra-mode]').forEach(b=>b.setAttribute('aria-pressed', String(b.dataset.infraMode===(root.__infraMode||'tree'))))}
 function infraView(root){
+  // data-infra-types (z. B. Fuhrpark): nur Knoten dieser Typen, Vorfahren als Pfad – ohne Kostenstellen-Ansicht
+  if(root.dataset && root.dataset.infraTypes){
+    if(!root.__infraTypeView) root.__infraTypeView=buildInfraTypeView(root.__infraTree||[], root.dataset.infraTypes.split(/\s+/).filter(Boolean));
+    return root.__infraTypeView;
+  }
   if((root.__infraMode||'tree')!=='cc') return root.__infraTree||[];
   if(!root.__infraCCView) root.__infraCCView=buildInfraCCView(root.__infraTree||[]);
   return root.__infraCCView;
@@ -586,6 +592,8 @@ function infraPickerReset(root){
   const focus=(target && target.value) || window.PDH_TERMINAL_INFRA || '';
   const path=focus ? findInfraPath(infraView(root), focus) : null;
   if(path){ path.forEach(id=>root.__infraExpanded.add(id)); root.__infraFocus=focus; }
+  // Typ-Ansicht (Fuhrpark): Pfad-Knoten sind nicht wählbar – aufgeklappt, damit die Treffer gleich sichtbar sind
+  if(root.dataset && root.dataset.infraTypes){ const open=ns=>(ns||[]).forEach(n=>{ if(n.pathOnly){ root.__infraExpanded.add(n.id); open(n.children); } }); open(infraView(root)); }
   infraPickerRender(root);
   if(path) scrollInfraFocus(root);
 }
@@ -600,6 +608,17 @@ function setInfraPickerMode(btn){
   try{localStorage.setItem('pdh.infraPickerMode', root.__infraMode)}catch(e){}
   infraPickerSyncModeButtons(root);
   if(root.__infraTree) infraPickerReset(root);
+}
+// Beschnittener Baum für data-infra-types: Knoten der Typen samt Vorfahren mit passenden Nachkommen; die
+// Vorfahren tragen pathOnly (nur Pfad, nicht wählbar), Äste ohne passenden Knoten fallen weg.
+function buildInfraTypeView(tree, types){
+  const want=new Set(types||[]);
+  const walk=nodes=>(nodes||[]).map(n=>{
+    const children=walk(n.children);
+    if(want.has(n.type)) return {...n, children};
+    return children.length ? {...n, pathOnly:true, children} : null;
+  }).filter(Boolean);
+  return walk(tree);
 }
 // Ansicht „Nach Kostenstelle“: oberste Ebene sind die Kostenstellen. Ohne
 // eigene Kostenstelle gilt die des übergeordneten Knotens; darunter bleibt
@@ -628,7 +647,7 @@ function buildInfraCCView(tree){
 function renderInfraPicker(root, nodes){
   const box=root.querySelector('[data-infra-tree]');
   if(!box) return;
-  if(!nodes.length){box.innerHTML='<div class="infra-picker-empty">Keine Infrastruktur vorhanden</div>'; return}
+  if(!nodes.length){box.innerHTML='<div class="infra-picker-empty">'+escapeHtml(root.dataset.emptyTree||'Keine Infrastruktur vorhanden')+'</div>'; return}
   box.innerHTML=renderInfraNodes(root, nodes, 0);
 }
 function findInfraPath(nodes, id){
@@ -661,6 +680,8 @@ function renderInfraNodes(root, nodes, depth){
     // ohne Unteranlagen (der Server liefert keine); n.under_construction = im Bau (Schild)
     const label=n.group
       ? `<button type="button" class="infra-picker-group" data-infra-toggle="${escapeHtml(n.id)}" onclick="toggleInfraBranch(event,this)" aria-expanded="${open}"><span class="infra-picker-ic" aria-hidden="true"><i class="ti ${n.none?'ti-circle-dashed':'ti-building-bank'}"></i></span> ${escapeHtml(n.name)}<span class="n">${n.count}</span></button>`
+      : n.pathOnly
+      ? `<span class="infra-picker-path"><span class="infra-picker-ic" aria-hidden="true">${infraIcon(n.type)}</span> ${escapeHtml(n.name)}</span>`
       : n.locked
       ? `<button type="button" class="infra-picker-select infra-locked" aria-disabled="true" tabindex="-1" aria-label="${escapeHtml(n.name+' – '+infraT('im Bau, kein Zugang'))}"><span class="infra-picker-ic" aria-hidden="true">${infraIcon(n.type)}</span> ${escapeHtml(n.name)}<span class="im-bau-badge">${escapeHtml(infraT('Im Bau'))}</span>${n.path?`<span class="infra-picker-sub">in ${escapeHtml(n.path)}</span>`:''}</button>`
       : `<button type="button" class="infra-picker-select"${filtering && infraNodeMatches(n, q) ? ' data-infra-hit' : ''} data-infra-id="${escapeHtml(n.id)}" data-infra-name="${escapeHtml(n.name)}" onclick="selectInfra(this)" aria-label="${escapeHtml((INFRA_TYPE_LABEL[n.type]||n.type)+': '+n.name)}"><span class="infra-picker-ic" title="${escapeHtml(INFRA_TYPE_LABEL[n.type]||n.type)}" aria-hidden="true">${infraIcon(n.type)}</span> ${escapeHtml(n.name)}${n.under_construction?`<span class="im-bau-badge im-bau-member">${escapeHtml(infraT('Im Bau'))}</span>`:''}${n.path?`<span class="infra-picker-sub">in ${escapeHtml(n.path)}</span>`:''}</button>`;
@@ -691,6 +712,24 @@ document.addEventListener('input', event => {
 });
 // Kompakte Picker (data-infra-lazy) laden erst beim Öffnen
 document.addEventListener('DOMContentLoaded',()=>document.querySelectorAll('[data-infra-picker]:not([data-infra-lazy])').forEach(loadInfraPicker));
+
+// pdhFormPost: POST ohne Neuladen; abgelaufene Anmeldung und Ablehnung des Servers werden zum Fehler.
+function pdhFormPost(url, fields) {
+  var body = new URLSearchParams();
+  Object.keys(fields || {}).forEach(function (k) { body.append(k, fields[k]); });
+  return fetch(url, { method: 'POST', credentials: 'same-origin', pdhQuiet: true, body: body })
+    .then(function (r) {
+      // abgelaufene Anmeldung: fetch folgt der Weiterleitung (Anmeldung, Leitstand) – kein Erfolg
+      if (r.redirected && window.pdhLoggedOut(r.url)) throw new Error(pdhT('Die Anmeldung ist abgelaufen. Bitte neu anmelden.'));
+      if (/nicht(%20|\+)gespeichert/.test(r.url)) throw new Error(pdhT('Nicht gespeichert'));
+      var head = r.headers.get('X-PDH-Error');
+      if (r.ok && !head) return r;
+      return r.text().then(function (t) {
+        throw new Error(window.pdhErrText(r.status, r.headers.get('Content-Type'), t, head) || pdhT('Nicht ausgeführt (Fehler %s)').replace('%s', r.status));
+      });
+    });
+}
+window.pdhFormPost = pdhFormPost;
 
 let globalStatusTimer = null;
 let selectedListItem = null;
@@ -1645,4 +1684,23 @@ window.pdhLoadSortable = function (url, cb) {
     if (b.hasAttribute('data-open-again')) window.pdhOpenAgain(b.getAttribute('data-open-again'), b);
     else window.pdhReopen(b.getAttribute('data-reopen'));
   });
+})();
+
+// Kategorien (#) ein- und ausblenden (Vorgabe aus, je Browser gemerkt). Die Leisten werden
+// nachgeladen, deshalb nach jedem htmx-Tausch den Zustand der Knöpfe nachführen.
+(function () {
+  var KEY = 'pdh_show_cats';
+  function on() { return document.documentElement.classList.contains('show-cats'); }
+  function mark() {
+    var list = document.querySelectorAll('[data-cat-toggle]');
+    for (var i = 0; i < list.length; i++) list[i].setAttribute('aria-pressed', on() ? 'true' : 'false');
+  }
+  try { if (localStorage.getItem(KEY) === '1') document.documentElement.classList.add('show-cats'); } catch (e) {}
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest || !e.target.closest('[data-cat-toggle]')) return;
+    document.documentElement.classList.toggle('show-cats');
+    try { localStorage.setItem(KEY, on() ? '1' : ''); } catch (err) {}
+    mark();
+  });
+  document.addEventListener('htmx:afterSettle', mark);
 })();

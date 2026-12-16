@@ -8,7 +8,7 @@
     <td><span class="ir-l">Zuständig: </span>Tim Technik</td>
   </tr>
   
-  <tr>
+  <tr class="is-done">
     <td>Ticket</td>
     <td class="ir-title"><a href="/tickets/t1">Lampe</a></td>
     <td class="ir-state"><span class="badge b-green">Erledigt</span></td>

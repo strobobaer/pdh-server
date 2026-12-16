@@ -17,6 +17,11 @@ type workGroup = listGroup[workCard]
 func groupByInfra(items []workCard, nodes []InfraNodeView) []workGroup {
 	groups := groupRowsByInfra(items, func(c workCard) (string, string) { return c.InfraID, c.InfraName }, nodes)
 	for i := range groups {
+		for _, c := range groups[i].Items {
+			if c.Recent {
+				groups[i].Count-- // gerade Gelöstes steht in der Gruppe, zählt aber nicht
+			}
+		}
 		groups[i].Items = sortByPriority(groups[i].Items)
 	}
 	return groups
@@ -33,8 +38,11 @@ func sortByPriority(cards []workCard) []workCard {
 	out := make([]workCard, len(cards))
 	copy(out, cards)
 	sort.SliceStable(out, func(i, j int) bool {
-		if out[i].Overdue != out[j].Overdue {
-			return out[i].Overdue
+		if out[i].Recent != out[j].Recent {
+			return out[j].Recent // gerade Gelöstes nach den offenen
+		}
+		if a, b := out[i].urgency(), out[j].urgency(); a != b {
+			return a < b
 		}
 		return prioRank(out[i].Priority) < prioRank(out[j].Priority)
 	})

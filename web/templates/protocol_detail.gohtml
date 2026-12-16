@@ -1,0 +1,62 @@
+{{template "base" .}}
+{{define "content"}}
+{{if not .NewFrame}}
+<div class="proto-head">
+  <h1>{{.KindLabel}} {{.Number}}</h1>
+  <div class="proto-actions">
+    <a class="btn btn-small" href="/protocols"><i class="ti ti-arrow-left"></i> {{t "Protokolle"}}</a>
+    <a class="btn btn-small" href="/protocols/{{.ID}}/pdf" target="_blank" rel="noopener"><i class="ti ti-printer"></i> {{t "Drucken"}}</a>
+    {{if .CanRelease}}<form method="POST" action="/protocols/{{.ID}}/release" onsubmit="return confirm('{{t "Protokoll freigeben? Danach ist das PDF unveränderlich."}}')"><button class="btn btn-primary btn-small" type="submit"><i class="ti ti-check"></i> {{t "Freigeben"}}</button></form>{{end}}
+    {{if .CanSend}}<a class="btn btn-small" href="/protocols/{{.ID}}?send=1#senden"><i class="ti ti-send"></i> {{t "Senden"}}</a>{{end}}
+    {{if .CanRegenerate}}<form method="POST" action="/protocols/{{.ID}}/regenerate"><button class="btn btn-small" type="submit"><i class="ti ti-refresh"></i> {{t "Neu erzeugen"}}</button></form>{{end}}
+    {{if .CanRenew}}<form method="POST" action="/protocols/{{.ID}}/new-version"><button class="btn btn-small" type="submit"><i class="ti ti-versions"></i> {{t "Neue Fassung"}}</button></form>{{end}}
+    {{if .CanDelete}}<form method="POST" action="/protocols/{{.ID}}/delete" onsubmit="return confirm('{{t "Diesen Entwurf wirklich löschen?"}}')"><button class="btn btn-small" type="submit"><i class="ti ti-trash"></i> {{t "Entwurf löschen"}}</button></form>{{end}}
+  </div>
+</div>
+{{end}}
+{{if .Msg}}<div class="alert alert-success" role="status">{{.Msg}}</div>{{end}}
+{{if .Err}}<div class="alert alert-error" role="alert">{{.Err}}</div>{{end}}
+
+<div class="card">
+  <h2>{{.Title}}</h2>
+  <p><span class="badge {{.StateClass}}">{{.StateLabel}}</span> {{.KindLabel}} {{.Number}}{{if .Note}} · <span class="proto-muted">{{.Note}}</span>{{end}}
+    {{if .NewerID}} · <a href="/protocols/{{.NewerID}}">{{t "zur neueren Fassung"}}</a>{{end}}</p>
+  <dl class="proto-facts">
+    {{if .Period}}<dt>{{t "Zeitraum"}}</dt><dd>{{.Period}}</dd>{{end}}
+    <dt>{{t "Angelegt"}}</dt><dd>{{.Created}}{{if .Creator}} · {{.Creator}}{{end}}</dd>
+    {{if .Released}}<dt>{{t "Freigegeben"}}</dt><dd>{{.Released}}</dd>{{end}}
+    {{if .TaskID}}<dt>{{t "Wartungsauftrag"}}</dt><dd><a href="/maintenance/{{.TaskID}}">{{t "Auftrag öffnen"}}</a></dd>{{end}}
+  </dl>
+  {{if and (not .CanRelease) .ReleaseWhy}}<p class="proto-muted">{{t "Freigeben"}}: {{.ReleaseWhy}}</p>{{end}}
+  {{if and (not .CanSend) .SendWhy}}<p class="proto-muted">{{t "Senden"}}: {{.SendWhy}}</p>{{end}}
+</div>
+
+{{if .CanSend}}
+<details class="card" id="senden"{{if .OpenSend}} open{{end}}>
+  <summary>{{t "Per E-Mail senden"}}</summary>
+  <form method="POST" action="/protocols/{{.ID}}/send">
+    <label>{{t "Benutzer"}}
+      <select name="user" multiple size="6" class="form-input">
+        {{range .Users}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}
+      </select></label>
+    <label>{{t "Weitere E-Mail-Adressen"}}<input type="text" name="addresses" class="form-input" value="{{.Addresses}}" placeholder="name@firma.de, …"></label>
+    <button type="submit" class="btn btn-primary btn-small"><i class="ti ti-send"></i> {{t "Jetzt senden"}}</button>
+  </form>
+</details>
+{{end}}
+
+{{if .Sends}}
+<div class="card" style="overflow-x:auto">
+  <h2>{{t "Versand"}}</h2>
+  <table>
+    <thead><tr><th>{{t "Wann"}}</th><th>{{t "Wer"}}</th><th>{{t "An"}}</th><th>{{t "Ergebnis"}}</th></tr></thead>
+    <tbody>{{range .Sends}}<tr><td class="proto-nowrap">{{.When}}</td><td>{{.By}}</td><td>{{.To}}</td><td>{{.State}}{{if .Error}}<br><span class="proto-muted">{{.Error}}</span>{{end}}</td></tr>{{end}}</tbody>
+  </table>
+</div>
+{{end}}
+
+<div class="card proto-preview">
+  <p><a href="/protocols/{{.ID}}/pdf" target="_blank" rel="noopener"><i class="ti ti-file-type-pdf"></i> {{t "PDF öffnen"}}</a></p>
+  <iframe src="/protocols/{{.ID}}/pdf" title="{{t "Vorschau"}} {{.Number}}" loading="lazy"></iframe>
+</div>
+{{end}}

@@ -14,7 +14,9 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"pdh/internal/core/assignees"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -23,6 +25,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"pdh"
@@ -414,8 +417,9 @@ func safeBackupPath(name string) (string, error) {
 	return filepath.Join(backupDir(), name), nil
 }
 
-// restoreBackup spielt die gewaehlten Bestandteile zurueck.
-func (h *Handler) restoreBackup(ctx context.Context, name string, comps []string, userID string) (string, error) {
+// restoreBackup spielt die gewaehlten Bestandteile zurueck. testCopy: „als Testkopie“
+// (testcopy.go) – braucht den Bestandteil Datenbank.
+func (h *Handler) restoreBackup(ctx context.Context, name string, comps []string, userID string, testCopy bool) (string, error) {
 	path, err := safeBackupPath(name)
 	if err != nil {
 		return "", err
@@ -440,6 +444,9 @@ func (h *Handler) restoreBackup(ctx context.Context, name string, comps []string
 	if len(use) == 0 {
 		return "", errors.New("die Sicherung enthält keinen der gewählten Bestandteile")
 	}
+	if testCopy && !slices.Contains(use, backupCompDatabase) {
+		return "", errors.New("„Als Testkopie“ gilt für die Datenbank – bitte auch den Bestandteil Datenbank wählen")
+	}
 	current := h.schemaVersion(ctx, h.db)
 	if man.SchemaVersion > current {
 		return "", fmt.Errorf("die Sicherung stammt von einer neueren Programmversion (Schema %d, installiert %d) – bitte zuerst PDH aktualisieren", man.SchemaVersion, current)
@@ -453,7 +460,9 @@ func (h *Handler) restoreBackup(ctx context.Context, name string, comps []string
 	var notes []string
 	for _, c := range use {
 		if c == backupCompDatabase {
-			n, err := h.restoreDatabase(ctx, &zr.Reader, man, current)
+			h.stopConnectionJobs(ctx)
+			n, err := h.restoreDatabase(ctx, &zr.Reader, man, current, testCopy)
+			h.startConnectionJobs(context.Background())
 			if err != nil {
 				return "", fmt.Errorf("Datenbank: %w", err)
 			}
@@ -515,7 +524,7 @@ func restoreForeignKeys(ctx context.Context, tx pgx.Tx, fks []restoredFK) ([]str
 	return notes, nil
 }
 
-func (h *Handler) restoreDatabase(ctx context.Context, zr *zip.Reader, man *backupManifest, currentSchema int) ([]string, error) {
+func (h *Handler) restoreDatabase(ctx context.Context, zr *zip.Reader, man *backupManifest, currentSchema int, testCopy bool) ([]string, error) {
 	var notes []string
 	conn, err := h.db.Acquire(ctx)
 	if err != nil {
@@ -538,10 +547,13 @@ func (h *Handler) restoreDatabase(ctx context.Context, zr *zip.Reader, man *back
 	}
 	var tables []string
 	for _, t := range man.Tables {
-		if backupSkipTables[t.Name] {
-			continue
+		if backupSkipTables[t.Name] || (testCopy && t.Name == "server_settings") {
+			continue // Testkopie: das Testsystem behält seine Server-Einstellungen
 		}
 		if !have[t.Name] {
+			if t.Name == "task_assignees" && have["record_assignees"] {
+				continue // seit Migration 349 eine Sicht; die Daten übernimmt restoreLegacyAssignees
+			}
 			notes = append(notes, "Tabelle "+t.Name+" gibt es nicht mehr – übersprungen")
 			continue
 		}
@@ -576,16 +588,21 @@ func (h *Handler) restoreDatabase(ctx context.Context, zr *zip.Reader, man *back
 			return nil, fmt.Errorf("fremdschlüssel %s: %w", f.name, err)
 		}
 	}
-	// 2. Trigger (z. B. Aenderungshinweise) waehrend des Ladens aus
+	// 2. Trigger (z. B. Aenderungshinweise) waehrend des Ladens aus; die Festschreibung des
+	//    Lagerbuchs bleibt aus, bis alles geladen und nachgezogen ist (restore_ledger.go)
+	extra, err := ledgerBeforeLoad(ctx, tx, have, tables, man.SchemaVersion)
+	if err != nil {
+		return nil, fmt.Errorf("lagerbuch: %w", err)
+	}
 	for _, t := range tables {
 		if _, err := tx.Exec(ctx, fmt.Sprintf(`ALTER TABLE %s DISABLE TRIGGER USER`, pgx.Identifier{t}.Sanitize())); err != nil {
 			return nil, err
 		}
 	}
 	// 3. Leeren und laden
-	quoted := make([]string, len(tables))
-	for i, t := range tables {
-		quoted[i] = pgx.Identifier{t}.Sanitize()
+	var quoted []string
+	for _, t := range append(slices.Clone(tables), extra...) {
+		quoted = append(quoted, pgx.Identifier{t}.Sanitize())
 	}
 	if _, err := tx.Exec(ctx, `TRUNCATE `+strings.Join(quoted, ", ")); err != nil {
 		return nil, err
@@ -597,6 +614,15 @@ func (h *Handler) restoreDatabase(ctx context.Context, zr *zip.Reader, man *back
 			return nil, fmt.Errorf("%s: %w", t, err)
 		}
 		total += n
+	}
+	// Sicherung von vor Migration 349: Zuständige aus assigned_to und task_assignees
+	if have["record_assignees"] && !slices.Contains(tables, "record_assignees") && slices.Contains(tables, "tasks") {
+		if err := restoreLegacyAssignees(ctx, tx, zr); err != nil {
+			return nil, fmt.Errorf("zuständige: %w", err)
+		}
+	}
+	if err := ledgerAfterLoad(ctx, tx, tables); err != nil {
+		return nil, fmt.Errorf("lagerbuch: %w", err)
 	}
 	// 4. Sequenzen
 	for name, v := range man.Sequences {
@@ -619,6 +645,9 @@ func (h *Handler) restoreDatabase(ctx context.Context, zr *zip.Reader, man *back
 			return nil, err
 		}
 	}
+	if err := setFrozenTriggers(ctx, tx, false); err != nil { // ENABLE TRIGGER USER schaltet sie mit ein
+		return nil, err
+	}
 	// 5. Aeltere Sicherung: neuere Migrationen erneut anwenden (Rechte,
 	//    Standardwerte, Systembenutzer ...). Alle Migrationen sind idempotent.
 	if man.SchemaVersion < currentSchema {
@@ -628,6 +657,11 @@ func (h *Handler) restoreDatabase(ctx context.Context, zr *zip.Reader, man *back
 		}
 		notes = append(notes, fmt.Sprintf("Sicherung von Schema %d – %d neuere Migration(en) erneut angewendet", man.SchemaVersion, applied))
 	}
+	if testCopy { // behaltene Server-Einstellungen zeigen sonst auf ersetzte Benutzer
+		if _, err := tx.Exec(ctx, `UPDATE server_settings SET updated_by = NULL`); err != nil {
+			return nil, err
+		}
+	}
 	// 6. Fremdschluessel wieder anlegen. Verwaiste Verweise (z. B. aus nicht
 	//    gesicherten Tabellen) brechen die Wiederherstellung nicht ab.
 	fkNotes, err := restoreForeignKeys(ctx, tx, fks)
@@ -635,6 +669,20 @@ func (h *Handler) restoreDatabase(ctx context.Context, zr *zip.Reader, man *back
 		return nil, err
 	}
 	notes = append(notes, fkNotes...)
+	if testCopy { // erst jetzt, damit abhängige Zeilen mitgehen
+		if err := testCopyDisarm(ctx, tx); err != nil {
+			return nil, err
+		}
+		notes = append(notes, "Als Testkopie: Server-Einstellungen behalten; Abgleich, Verbindungen, Push, Webhooks, Netzlaufwerke, Netz- und Gerätezugänge ausgeschaltet; E-Mail-Versand gesperrt")
+	}
+	if err := setFrozenTriggers(ctx, tx, true); err != nil {
+		return nil, err
+	}
+	sealNote, err := ledgerRestoreEvent(ctx, tx, man)
+	if err != nil {
+		return nil, fmt.Errorf("lagerbuch: %w", err)
+	}
+	notes = append(notes, sealNote)
 	if _, err := tx.Exec(ctx, `DELETE FROM record_change_queue`); err != nil {
 		return nil, err
 	}
@@ -698,6 +746,31 @@ func copyTableFromZip(ctx context.Context, tx pgx.Tx, zr *zip.Reader, table stri
 	return tag.RowsAffected(), nil
 }
 
+// restoreLegacyAssignees reicht die alte Aufgaben-Zuweisung an die zentrale Schreibstelle weiter.
+func restoreLegacyAssignees(ctx context.Context, tx pgx.Tx, zr *zip.Reader) error {
+	f := zipEntry(zr, "db/task_assignees.csv")
+	if f == nil {
+		return assignees.RestoreLegacy(ctx, tx, nil, nil)
+	}
+	rc, err := f.Open()
+	if err != nil {
+		return err
+	}
+	header, err := csv.NewReader(rc).Read()
+	rc.Close()
+	if errors.Is(err, io.EOF) {
+		return assignees.RestoreLegacy(ctx, tx, nil, nil)
+	}
+	if err != nil {
+		return err
+	}
+	if rc, err = f.Open(); err != nil {
+		return err
+	}
+	defer rc.Close()
+	return assignees.RestoreLegacy(ctx, tx, header, rc)
+}
+
 var migrationFileRe = regexp.MustCompile(`^(\d+)_.*\.up\.sql$`)
 
 func reapplyMigrations(ctx context.Context, tx pgx.Tx, after int) (int, error) {
@@ -740,9 +813,28 @@ func ensurePdhSystemUser(ctx context.Context, tx pgx.Tx) error {
 		INSERT INTO users (id, username, email, password_hash, first_name, last_name, role, active, is_bot)
 		VALUES ($1::uuid, 'pdh-system', 'pdh-system@localhost', '!', 'Service', '', 'worker', false, true)
 		ON CONFLICT DO NOTHING`, pdhSystemUserID)
+	if err != nil {
+		return err
+	}
+	// Hier pflegt das System das Gast-Konto selbst: der Datenbankschutz (Migration 272) wird für diese
+	// Transaktion freigegeben (gilt nur bis zu deren Ende).
+	if _, err := tx.Exec(ctx, `SELECT set_config('pdh.allow_guest_change', 'on', true)`); err != nil {
+		return err
+	}
+	// Gast des Direktlinks (Meldungen ohne Anmeldung): immer im gesperrten Sollzustand (wie Migration 272).
+	// Ein anderes Konto mit seinem Namen oder seiner E-Mail bricht die Wiederherstellung ab – nicht still weiter.
+	_, err = tx.Exec(ctx, `
+		INSERT INTO users (id, username, email, password_hash, first_name, last_name, role, active, is_bot, is_system_user, department_id, rfid_uid)
+		VALUES ($1::uuid, 'pdh-guest', 'pdh-guest@localhost', '!', 'Gast', '', 'worker', false, true, false, NULL, NULL)
+		ON CONFLICT (id) DO UPDATE SET username = 'pdh-guest', email = 'pdh-guest@localhost', password_hash = '!',
+			first_name = 'Gast', last_name = '', role = 'worker', active = false, is_bot = true,
+			is_system_user = false, department_id = NULL, rfid_uid = NULL`, pdhGuestUserID)
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) && pe.Code == "23505" {
+		return errors.New("Wiederherstellung abgebrochen: ein anderes Konto belegt den Namen „pdh-guest“ oder die Adresse „pdh-guest@localhost“ des Gast-Kontos – bitte umbenennen und noch einmal versuchen")
+	}
 	return err
 }
-
 func restoreFiles(zr *zip.Reader, prefix, dir string) (int, error) {
 	n := 0
 	root, err := filepath.Abs(dir)
@@ -982,11 +1074,12 @@ type BackupPageData struct {
 	RestoreFile   string
 	OnUpdate      bool
 	OnUpdateKeep  int
+	TestCopy      bool // Hinweis: dieses System ist eine Testkopie
 	Msg, Err      string
 }
 
 var backupKindLabels = map[string]string{
-	"manual": "Manuell", "scheduled": "Zeitplan", "update": "Vor Update", "safety": "Sicherheitskopie", "uploaded": "Hochgeladen", "restore": "Wiederherstellung",
+	"manual": "Manuell", "scheduled": "Zeitplan", "update": "Vor Update", "safety": "Sicherheitskopie", "uploaded": "Hochgeladen", "restore": "Wiederherstellung", "imports": "Vor Importe löschen",
 }
 
 func humanSize(n int64) string {
@@ -1016,6 +1109,7 @@ func (h *Handler) BackupPage(w http.ResponseWriter, r *http.Request) {
 	if d.Tab == "" {
 		d.Tab = "backups"
 	}
+	d.TestCopy = h.testCopyActive(ctx)
 	d.OnUpdate = h.appSetting(ctx, keyBackupOnUpdate, "1") == "1"
 	d.OnUpdateKeep = atoiDefault(h.appSetting(ctx, keyBackupOnUpdateKeep, "5"), 5)
 	if abs, err := filepath.Abs(d.Dir); err == nil {
@@ -1130,6 +1224,15 @@ func (h *Handler) backupRunFile(ctx context.Context, id string) (string, string,
 	return name, p, err
 }
 
+// noTransferDeadline hebt die Fristen des Servers (15 s Lesen, 120 s
+// Schreiben) für das Übertragen großer Sicherungsdateien auf. Erst nach der
+// Rechteprüfung aufrufen.
+func noTransferDeadline(w http.ResponseWriter) {
+	rc := http.NewResponseController(w)
+	_ = rc.SetReadDeadline(time.Time{})
+	_ = rc.SetWriteDeadline(time.Time{})
+}
+
 // BackupDownloadWeb: GET /admin/backup/files/{id}
 func (h *Handler) BackupDownloadWeb(w http.ResponseWriter, r *http.Request) {
 	if !h.canBackup(r) {
@@ -1141,6 +1244,7 @@ func (h *Handler) BackupDownloadWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
+	noTransferDeadline(w)
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
 	http.ServeFile(w, r, p)
@@ -1171,6 +1275,7 @@ func (h *Handler) BackupUploadWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
+	noTransferDeadline(w)
 	err := func() error {
 		mr, err := r.MultipartReader()
 		if err != nil {
@@ -1246,6 +1351,11 @@ func (h *Handler) BackupRestoreWeb(w http.ResponseWriter, r *http.Request) {
 		backupRedirect(w, r, "backups", "", errors.New("Bitte mindestens einen Bestandteil zum Wiederherstellen auswählen."))
 		return
 	}
+	testCopy := r.FormValue("testcopy") == "1"
+	if testCopy && !slices.Contains(comps, backupCompDatabase) {
+		backupRedirect(w, r, "backups", "", errors.New("„Als Testkopie“ gilt für die Datenbank – bitte auch den Bestandteil Datenbank wählen."))
+		return
+	}
 	if !backupMu.TryLock() {
 		backupRedirect(w, r, "backups", "", errors.New("Es läuft bereits eine Sicherung oder Wiederherstellung."))
 		return
@@ -1262,7 +1372,7 @@ func (h *Handler) BackupRestoreWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		h.notifyAdmins(ctx, fmt.Sprintf("♻️ **Wiederherstellung gestartet** von %s\nSicherung: %s\nBestandteile: %s", who, name, strings.Join(componentLabels(comps), ", ")))
-		notes, err := h.restoreBackup(ctx, name, comps, u.ID)
+		notes, err := h.restoreBackup(ctx, name, comps, u.ID, testCopy)
 		h.finishBackupRun(runID, 0, err, notes)
 		if err != nil {
 			componentLog("backup").Error().Err(err).Str("file", name).Msg("wiederherstellung fehlgeschlagen")

@@ -23,7 +23,7 @@ import (
 func TestBoardFullGap(t *testing.T) {
 	e := newWorkMoveEnv(t)
 	tid := e.ticket("Lücke voll", "open", "")
-	code, m := e.post(e.bossU, "/work/ticket/"+tid+"/move", `{"status":"pending"}`)
+	code, m := e.post(e.bossU, "/work/ticket/"+tid+"/move", `{"status":"pending","wait_until":"2099-01-01"}`)
 	if code != 200 || m["ok"] != true || m["warning"] != nil {
 		t.Fatalf("verschieben: %d %v", code, m)
 	}
@@ -42,7 +42,7 @@ func TestBoardHalfGap(t *testing.T) {
 	tid := e.ticket("Lücke halb", "open", "")
 	run := e.id(`INSERT INTO time_entries (id, user_id, ref_type, ref_id, description, started_at)
 		VALUES (pdh_uuid_v7(), $1::uuid, 'ticket', gen_random_uuid(), 'läuft', now() - interval '30 minutes' + interval '2 seconds') RETURNING id::text`, e.boss)
-	code, m := e.post(e.bossU, "/work/ticket/"+tid+"/move", `{"status":"pending"}`)
+	code, m := e.post(e.bossU, "/work/ticket/"+tid+"/move", `{"status":"pending","wait_until":"2099-01-01"}`)
 	if code != 200 || m["ok"] != true || m["warning"] != nil {
 		t.Fatalf("verschieben: %d %v", code, m)
 	}
@@ -67,7 +67,7 @@ func TestBoardNoGap(t *testing.T) {
 	var buf bytes.Buffer
 	old := log.Logger
 	log.Logger = zerolog.New(&buf)
-	code, m := e.post(e.bossU, "/work/ticket/"+tid+"/move", `{"status":"pending"}`)
+	code, m := e.post(e.bossU, "/work/ticket/"+tid+"/move", `{"status":"pending","wait_until":"2099-01-01"}`)
 	log.Logger = old
 	if code != 200 || m["ok"] != true || m["warning"] != nil || m["timeBooked"] != nil {
 		t.Fatalf("verschieben: %d %v", code, m)
@@ -91,7 +91,7 @@ func TestBoardNoGap(t *testing.T) {
 func TestBoardBulkNotice(t *testing.T) {
 	e := newWorkMoveEnv(t)
 	a, b := e.ticket("Sammel A", "open", ""), e.ticket("Sammel B", "open", "")
-	code, m := e.post(e.bossU, "/work/ticket/move", `{"status":"pending","ids":["`+a+`","`+b+`"]}`)
+	code, m := e.post(e.bossU, "/work/ticket/move", `{"status":"pending","wait_until":"2099-01-01","ids":["`+a+`","`+b+`"]}`)
 	if code != 200 || m["moved"] != float64(2) || m["failed"] != float64(0) || m["timeFailed"] != nil {
 		t.Fatalf("Sammel: %d %v", code, m)
 	}

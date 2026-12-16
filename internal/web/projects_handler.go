@@ -90,7 +90,7 @@ func (h *Handler) projectTaskStats(ctx context.Context, cs constructionSight, vi
 		SELECT project_id::text, COUNT(*)::int,
 		       COUNT(*) FILTER (WHERE status IN ('resolved','closed') OR archived_at IS NOT NULL)::int,
 		       COUNT(*) FILTER (WHERE status IN ('open','in_progress','pending') AND archived_at IS NULL)::int,
-		       COUNT(*) FILTER (WHERE status IN ('open','in_progress','pending') AND archived_at IS NULL AND due_date < CURRENT_DATE)::int,
+		       COUNT(*) FILTER (WHERE status IN ('open','in_progress') AND archived_at IS NULL AND due_date < CURRENT_DATE)::int,
 		       MIN(due_date) FILTER (WHERE status IN ('open','in_progress','pending') AND archived_at IS NULL)
 		  FROM tasks WHERE project_id::text = ANY($1)`+lock+` GROUP BY project_id`, append([]any{ids}, largs...)...)
 	if err != nil {
@@ -115,7 +115,7 @@ func (h *Handler) projectTaskStats(ctx context.Context, cs constructionSight, vi
 			v.Progress = done * 100 / (done + open)
 		}
 		if next != nil {
-			v.NextDue, v.NextOverdue = next.Format("02.01.2006"), next.Before(today)
+			v.NextDue, v.NextOverdue = next.Format("02.01.2006"), overdue > 0 && next.Before(today) // Wartende sind nie überfällig
 		}
 	}
 }
@@ -200,27 +200,27 @@ func (h *Handler) mayCreateProject(r *http.Request) bool {
 	return gatePermOK("projects.edit", func(p string) bool { return h.hasPerm(r, p) })
 }
 
-func (h *Handler) ProjectsPage(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	filter := r.URL.Query().Get("status")
-	data := ProjectsPageData{
-		BaseData: h.baseData(r, "projects", "Projektplanung", "Projekte"),
-		Users:    h.userOptions(ctx),
-	}
-	data.Tabs = h.statusTabs(ctx, "projects", "/projects", filter, []statusTabDef{
-		{"planning", "Planung", "ti-pencil"}, {"active", "Aktiv", "ti-player-play"},
-		{"paused", "Pausiert", "ti-player-pause"}, {"completed", "Abgeschlossen", "ti-check"},
-	}, false)
-	data.Mine = !h.mayViewAny(r, "project")
-	data.CanCreate = h.mayCreateProject(r)
-	// Liste und Reiterzähler aus derselben Menge, je einmal geladen: Ansichtsrecht (view_rights.go;
-	// ohne Recht nur die eigenen, „Meine Projekte“) und Abteilungssperre der Rolle (scopeIDs).
-	// Die Kategorie-Auswahl (tagIDs) grenzt nur die Liste ein.
-	all, err := h.projects.List(ctx, "")
+// projectStatusDefs: die Status-Filter der Projektliste.
+var projectStatusDefs = []statusTabDef{
+	{"planning", "Planung", "ti-pencil"}, {"active", "Aktiv", "ti-player-play"},
+	{"paused", "Pausiert", "ti-player-pause"}, {"completed", "Abgeschlossen", "ti-check"},
+}
+
+// projectSet: die Projekte, die die Person im Status-Filter sieht, und die Zähler je Status.
+type projectSet struct {
+	shown  []ProjectView
+	counts map[string]int
+}
+
+// projectsShown: Liste und Reiterzähler aus derselben Menge, je einmal geladen: Ansichtsrecht
+// (view_rights.go; ohne Recht nur die eigenen, „Meine Projekte“) und Abteilungssperre der Rolle
+// (scopeIDs). Die Kategorie-Auswahl grenzt erst der Aufrufer ein.
+func (h *Handler) projectsShown(r *http.Request, filter string) (projectSet, error) {
+	set := projectSet{counts: map[string]int{}}
+	all, err := h.projects.List(r.Context(), "")
 	if err != nil {
 		componentLog("projekte").Error().Err(err).Msg("projekte laden")
-		h.render(w, "projects", data)
-		return
+		return set, err
 	}
 	var visible map[string]bool // nil = Recht überall
 	if !h.viewsAll(r, "project") {
@@ -235,25 +235,51 @@ func (h *Handler) ProjectsPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	scopeIDs := h.scopeAllowedIDs(r, "project")
-	tagIDs := h.categoryFilterIDs(r, "project")
-	counts := map[string]int{}
 	for _, p := range all {
 		if visible != nil && !visible[p.ID] || !scopeIDs.OK(p.ID) {
 			continue
 		}
-		counts[""]++
-		counts[string(p.Status)]++
-		if filter != "" && string(p.Status) != filter {
-			continue
+		set.counts[""]++
+		set.counts[string(p.Status)]++
+		if filter == "" || string(p.Status) == filter {
+			set.shown = append(set.shown, projectView(p))
 		}
-		data.Total++
-		if tagIDs != nil && !tagIDs[p.ID] {
-			continue
+	}
+	return set, nil
+}
+
+func (h *Handler) ProjectsPage(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	filter := r.URL.Query().Get("status")
+	data := ProjectsPageData{
+		BaseData: h.baseData(r, "projects", "Projektplanung", "Projekte"),
+		Users:    h.assigneeOptions(ctx),
+	}
+	// neuer Rahmen: Baum links (projects_tree.go); ?embed=1 bleibt wie bisher
+	framed := data.NewFrame && r.URL.Query().Get("embed") != "1"
+	if !framed {
+		data.Tabs = h.statusTabs(ctx, "projects", "/projects", filter, projectStatusDefs, false)
+	}
+	data.Mine = !h.mayViewAny(r, "project")
+	data.CanCreate = h.mayCreateProject(r)
+	set, err := h.projectsShown(r, filter)
+	if framed {
+		h.projectsFramed(w, r, data, set, err)
+		return
+	}
+	if err != nil {
+		h.render(w, "projects", data)
+		return
+	}
+	data.Total = len(set.shown)
+	tagIDs := h.categoryFilterIDs(r, "project")
+	for _, v := range set.shown {
+		if tagIDs == nil || tagIDs[v.ID] {
+			data.Projects = append(data.Projects, v)
 		}
-		data.Projects = append(data.Projects, projectView(p))
 	}
 	for i := range data.Tabs {
-		data.Tabs[i].Count = counts[data.Tabs[i].Key]
+		data.Tabs[i].Count = set.counts[data.Tabs[i].Key]
 	}
 	h.projectTaskStats(ctx, h.constructionSight(r), data.Projects)
 	h.render(w, "projects", data)
@@ -275,6 +301,11 @@ type ProjectDetailData struct {
 	CanManageMembers bool
 	// Construction: Anlagen im Bau des Projekts (Karte nur, wenn es welche gibt)
 	Construction []projectConstruction
+	// MS: Meilensteine (milestones.go) – Zähler am Reiter und Karte „Nächster Meilenstein“
+	MS       milestoneSummary
+	MSNext   milestoneView
+	MSHasNxt bool
+	MSLoaded bool
 }
 
 func (h *Handler) ProjectDetail(w http.ResponseWriter, r *http.Request) {
@@ -295,10 +326,11 @@ func (h *Handler) ProjectDetail(w http.ResponseWriter, r *http.Request) {
 	data := ProjectDetailData{
 		BaseData: h.baseData(r, "projects", p.Name, "Projekt"),
 		Project:  projectView(p),
-		Users:    h.userOptions(ctx),
+		Users:    h.assigneeOptions(ctx),
 		CanEdit:  h.hasPermRec(r, "projects.edit", "project", id),
 	}
 	h.fillProjectMembers(r, id, &data)
+	h.attachProjectDetail(r, &data.BaseData, id)
 
 	// Aufgaben an Anlagen im Bau nur mit der Sichtregel (Projektmodus B1): Nichtmitglieder mit
 	// „Projekte ansehen“ sehen weder Titel noch Zahl
@@ -313,6 +345,13 @@ func (h *Handler) ProjectDetail(w http.ResponseWriter, r *http.Request) {
 	views := []ProjectView{data.Project}
 	h.projectTaskStats(ctx, cs, views)
 	data.Project = views[0]
+	if ms, err := h.milestonesOf(ctx, cs, id); err == nil {
+		data.MS, data.MSLoaded = summarizeMilestones(ms), true
+		if data.MS.Next != nil {
+			data.MSNext, data.MSHasNxt = *data.MS.Next, true
+			data.MSNext.DeltaText = msDelta(data.MSNext.Delta, data.Lang)
+		}
+	}
 	groups := []projectTaskGroup{
 		{Key: "overdue", Label: "Überfällig", Icon: "ti-alert-triangle"},
 		{Key: "in_progress", Label: "In Arbeit", Icon: "ti-tool"},
@@ -326,7 +365,7 @@ func (h *Handler) ProjectDetail(w http.ResponseWriter, r *http.Request) {
 		key := t.Status
 		if !t.CanResolve {
 			key = "done"
-		} else if t.DueDateISO != "" && t.DueDateISO < today {
+		} else if t.Status != waitStatus && t.DueDateISO != "" && t.DueDateISO < today {
 			key = "overdue"
 		}
 		if i, ok := gi[key]; ok {

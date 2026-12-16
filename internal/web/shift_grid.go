@@ -36,16 +36,21 @@ func (v ShiftGridView) Sep() string {
 	return "?"
 }
 
-// shiftGridView: Woche aus ?week= und ?model=; dept/group vom Leitstand.
+// shiftGridView: Woche aus ?week= und ?model=. Im Leitstand gelten dessen
+// Abteilung und Gruppe, im Startseiten-Widget die Rechte der Person.
 func (h *Handler) shiftGridView(r *http.Request, base string, board *leitstand) ShiftGridView {
 	q := r.URL.Query()
+	pd := PlannerData{CanViewAll: h.canAbsenceViewAll(r), publicView: board != nil}
 	if board != nil {
-		q.Set("dept", board.DepartmentID)
 		q.Set("group", board.GroupID)
+		if board.DepartmentID != "" {
+			pd.restrict, pd.allowed = true, map[string]bool{board.DepartmentID: true}
+		}
+	} else {
+		h.plannerRightsLimit(r, &pd)
 	}
 	r2 := r.Clone(r.Context())
 	r2.URL.RawQuery = q.Encode()
-	pd := PlannerData{CanViewAll: h.canAbsenceViewAll(r)}
 	h.fillShiftWeek(r2, &pd)
 	return ShiftGridView{Base: base, Week: pd.Week, PrevWeek: pd.PrevWeek, NextWeek: pd.NextWeek, ThisWeek: pd.ThisWeek,
 		WeekLabel: pd.WeekLabel, Days: pd.Days, Rows: pd.Rows, DutyRows: pd.DutyRows, Models: pd.Models, ModelID: pd.ModelID,

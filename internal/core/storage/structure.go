@@ -197,7 +197,7 @@ func (s *Service) DeleteNode(ctx context.Context, id string, sight stockscope.Si
 			return err
 		})
 		var pg *pgconn.PgError
-		if errors.As(err, &pg) && pg.Code == "23503" { // Buchungen verweisen darauf → ausblenden
+		if errors.As(err, &pg) && (pg.Code == "23503" || pg.Code == "23001") { // Buchungen verweisen darauf → ausblenden
 			return hideSubtree(ctx, tx, id)
 		}
 		res.Deleted = err == nil

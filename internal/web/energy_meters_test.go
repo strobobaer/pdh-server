@@ -311,7 +311,7 @@ func TestMeterTableReadOnly(t *testing.T) {
 	if !strings.Contains(html, "ZAEHLER-1") || !strings.Contains(html, "berechnet") {
 		t.Error("Ansehen muss funktionieren")
 	}
-	for _, bad := range []string{`aria-label="Bearbeiten"`, "Neue Messstelle", `id="em-edit"`, "emEdit(", "emDelete(", "Löschen"} {
+	for _, bad := range []string{`aria-label="Bearbeiten"`, "Neue Messstelle", `id="em-edit"`, "emEdit(", "emDelete(", `aria-label="Löschen"`, `>Löschen<`, `title="Löschen"`} {
 		if strings.Contains(html, bad) {
 			t.Errorf("ohne energy.edit darf %q nicht erscheinen", bad)
 		}

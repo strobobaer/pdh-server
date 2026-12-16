@@ -6,6 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"pdh/internal/core/assignees"
+	"pdh/internal/core/rowtag"
+	"pdh/internal/core/waitdate"
 	"strings"
 	"time"
 
@@ -44,22 +47,23 @@ const (
 
 // Ticket - Hauptmodell
 type Ticket struct {
-	ID               string     `json:"id"`
-	Title            string     `json:"title"`
-	Description      string     `json:"description"`
-	Priority         Priority   `json:"priority"`
-	Status           Status     `json:"status"`
-	AssignedTo       *string    `json:"assigned_to,omitempty"`
-	ResponsibleTo    *string    `json:"responsible_to,omitempty"`
-	CreatedBy        string     `json:"created_by"`
-	InfrastructureID *string    `json:"infrastructure_id,omitempty"`
-	RecordImageID    *string    `json:"record_image_attachment_id,omitempty"`
-	Tags             []string   `json:"tags"`
-	DueDate          *time.Time `json:"due_date,omitempty"`
-	ResolvedAt       *time.Time `json:"resolved_at,omitempty"`
-	ArchivedAt       *time.Time `json:"archived_at,omitempty"`
-	CreatedAt        time.Time  `json:"created_at"`
-	UpdatedAt        time.Time  `json:"updated_at"`
+	ID               string             `json:"id"`
+	Title            string             `json:"title"`
+	Description      string             `json:"description"`
+	Priority         Priority           `json:"priority"`
+	Status           Status             `json:"status"`
+	AssignedTo       *string            `json:"assigned_to,omitempty"`
+	Assignees        []assignees.Person `json:"assignees,omitempty"` // nur beim Lesen befüllt
+	ResponsibleTo    *string            `json:"responsible_to,omitempty"`
+	CreatedBy        string             `json:"created_by"`
+	InfrastructureID *string            `json:"infrastructure_id,omitempty"`
+	RecordImageID    *string            `json:"record_image_attachment_id,omitempty"`
+	Tags             []string           `json:"tags"`
+	DueDate          *time.Time         `json:"due_date,omitempty"`
+	ResolvedAt       *time.Time         `json:"resolved_at,omitempty"`
+	ArchivedAt       *time.Time         `json:"archived_at,omitempty"`
+	CreatedAt        time.Time          `json:"created_at"`
+	UpdatedAt        time.Time          `json:"updated_at"`
 
 	// Kostenstelle (eigenständig, unabhängig von der Infrastruktur)
 	CostCenterID     *string `json:"cost_center_id,omitempty"`
@@ -95,10 +99,12 @@ type Comment struct {
 
 // CreateInput
 type CreateInput struct {
-	Title            string     `json:"title"`
-	Description      string     `json:"description"`
-	Priority         Priority   `json:"priority"`
-	AssignedTo       *string    `json:"assigned_to,omitempty"`
+	Title       string   `json:"title"`
+	Description string   `json:"description"`
+	Priority    Priority `json:"priority"`
+	AssignedTo  *string  `json:"assigned_to,omitempty"`
+	// Assignees: alle Zuständigen (die erste ist Hauptzuständiger); ersetzt dann assigned_to.
+	Assignees        []string   `json:"assignees,omitempty"`
 	ResponsibleTo    *string    `json:"responsible_to,omitempty"`
 	InfrastructureID *string    `json:"infrastructure_id,omitempty"`
 	Tags             []string   `json:"tags"`
@@ -316,10 +322,9 @@ func (r *Repository) RequireRootCause(ctx context.Context, ticketID, rootCause s
 // aufgerufen, um eine bei der Stoerung erfasste Massnahme auch beim
 // verknuepften Ticket einzutragen).
 func (r *Repository) AddActionDirect(ctx context.Context, ticketID, description, userID string) error {
-	_, err := r.db.Exec(ctx, `
-		INSERT INTO ticket_actions (id, ticket_id, description, created_by)
-		VALUES (pdh_uuid_v7(), $1, $2, $3)`,
-		ticketID, description, userID)
+	_, err := r.db.Exec(ctx, `INSERT INTO ticket_actions (id, ticket_id, description, created_by, origin)
+		VALUES (pdh_uuid_v7(), $1, $2, $3, NULLIF($4, ''))`,
+		ticketID, description, userID, rowtag.Origin(ctx))
 	return err
 }
 
@@ -345,10 +350,10 @@ func (r *Repository) AddComment(ctx context.Context, c *Comment) error {
 }
 
 func insertComment(ctx context.Context, q rowQuerier, c *Comment) error {
-	query := `INSERT INTO ticket_comments (id, ticket_id, user_id, text)
-		VALUES (pdh_uuid_v7(), $1, $2, $3)
+	query := `INSERT INTO ticket_comments (id, ticket_id, user_id, text, origin)
+		VALUES (pdh_uuid_v7(), $1, $2, $3, NULLIF($4, ''))
 		RETURNING id, created_at`
-	return q.QueryRow(ctx, query, c.TicketID, c.UserID, c.Text).
+	return q.QueryRow(ctx, query, c.TicketID, c.UserID, c.Text, rowtag.Origin(ctx)).
 		Scan(&c.ID, &c.CreatedAt)
 }
 
@@ -443,8 +448,30 @@ func notifyTicketLinkerStatus(ctx context.Context, ticketID, status, userID stri
 }
 
 func (s *Service) Create(ctx context.Context, in *CreateInput, createdBy string) (*Ticket, error) {
+	var ids []string
+	if len(in.Assignees) > 0 {
+		var err error
+		if ids, err = assignees.Check(ctx, s.repo.db, in.Assignees); err != nil {
+			return nil, err
+		}
+		if len(ids) > 0 {
+			in.AssignedTo = &ids[0]
+		}
+	}
 	t := s.newTicket(ctx, in, createdBy)
-	if err := s.repo.Create(ctx, t); err != nil {
+	if len(ids) > 1 {
+		// Vorgang und Liste in einer Transaktion: bei einem Fehler bleibt nichts Halbes zurück,
+		// das beim erneuten Senden doppelt angelegt würde.
+		if err := pgx.BeginFunc(ctx, s.repo.db, func(tx pgx.Tx) error {
+			if err := s.repo.CreateTx(ctx, tx, t); err != nil {
+				return err
+			}
+			_, err := assignees.Set(ctx, tx, assignees.Ticket, t.ID, ids, createdBy)
+			return err
+		}); err != nil {
+			return nil, err
+		}
+	} else if err := s.repo.Create(ctx, t); err != nil {
 		return t, err
 	}
 	s.AfterCreate(t)
@@ -540,7 +567,13 @@ func (s *Service) syncTicketToDeckAsync(t *Ticket) {
 }
 
 func (s *Service) GetByID(ctx context.Context, id string) (*Ticket, error) {
-	return s.repo.GetByID(ctx, id)
+	t, err := s.repo.GetByID(ctx, id)
+	if err != nil {
+		return t, err
+	}
+	m, err := assignees.Load(ctx, s.repo.db, assignees.Ticket, []string{t.ID})
+	t.Assignees = m[t.ID]
+	return t, err
 }
 
 func (s *Service) List(ctx context.Context, status Status) ([]*Ticket, error) {
@@ -643,7 +676,11 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
 	ticket, err := h.svc.Create(r.Context(), &in, userID)
 	if err != nil {
-		response.Error(w, http.StatusInternalServerError, err.Error())
+		code := http.StatusInternalServerError
+		if errors.Is(err, assignees.ErrTooMany) || errors.Is(err, assignees.ErrUnknownUser) {
+			code = http.StatusBadRequest
+		}
+		response.Error(w, code, err.Error())
 		return
 	}
 	response.JSON(w, http.StatusCreated, ticket)
@@ -663,14 +700,30 @@ func (h *Handler) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	var in struct {
 		Status Status `json:"status"`
+		// Wiedervorlage bei „pending“, freiwillig
+		WaitUntil  string `json:"wait_until"`
+		WaitReason string `json:"wait_reason"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		response.Error(w, http.StatusBadRequest, "ungültige eingabe")
 		return
 	}
+	var until time.Time
+	var reason string
+	if in.Status == "pending" {
+		var werr error
+		if until, reason, werr = waitdate.Parse(in.WaitUntil, in.WaitReason, false, time.Now()); werr != nil {
+			response.Error(w, http.StatusBadRequest, werr.Error())
+			return
+		}
+	}
 	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
 	if err := h.svc.UpdateStatus(r.Context(), id, in.Status, userID); err != nil {
 		response.Error(w, errStatus(err), err.Error())
+		return
+	}
+	if err := waitdate.Set(r.Context(), h.svc.repo.db, "tickets", id, until, reason, userID); err != nil {
+		response.Fail(w, http.StatusInternalServerError, err)
 		return
 	}
 	response.JSON(w, http.StatusOK, map[string]string{"status": string(in.Status)})

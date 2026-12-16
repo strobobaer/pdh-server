@@ -39,6 +39,7 @@ type InfraPageData struct {
 	DowntimeAdmin   bool
 	// Haken „als Anlage im Bau anlegen“ (construction_switch.go; nur mit Schalter und Sonderrecht)
 	ConstructionCreate constructionCreateView
+	Rows               []infraListRow // neuer Rahmen: Liste in der Mitte (infra_tree.go)
 	// ?new=<typ>&parent=<id>: Formular Infrastruktur hinzufügen vorbelegt öffnen (nur mit CanEditInfra)
 	NewType, NewParent string
 }
@@ -70,6 +71,9 @@ type InfraNodeView struct {
 	CostCenterNumber string
 	CostCenterName   string
 	Children         []InfraNodeView
+	// StdCan: was die Person an diesem Knoten mit den Standardtasten darf (nur Seite „Infrastruktur“,
+	// infraStdRights): „cut“ ausschneiden, „mark“ zum Löschen vormerken, „into“ hier einfügen (Ziel).
+	StdCan string
 
 	// Projektmodus (markConstruction, construction_tree.go): Construction = im Bau; Locked = für
 	// die Person gesperrt (nur Name und Typ, keine Unteranlagen, kein Verweis). Projekt und
@@ -187,7 +191,7 @@ func flattenNodes(nodes []InfraNodeView, prefix, skipID string) []InfraNodeView 
 		if prefix != "" {
 			path = prefix + " › " + n.Name
 		}
-		flat = append(flat, InfraNodeView{ID: n.ID, Name: n.Name, Path: path, Type: n.Type, TypeIcon: n.TypeIcon, TypeLabel: n.TypeLabel})
+		flat = append(flat, InfraNodeView{ID: n.ID, ParentID: n.ParentID, Name: n.Name, Path: path, Type: n.Type, TypeIcon: n.TypeIcon, TypeLabel: n.TypeLabel})
 		flat = append(flat, flattenNodes(n.Children, path, skipID)...)
 	}
 	return flat
@@ -206,17 +210,23 @@ func infraTypeCounts(flat []InfraNodeView) map[string]int {
 // infraTreeRaw: der ganze Anlagenbaum OHNE Bau-Sperre – nur für infraTreeFor und die Ausnahmen in
 // TestInfraTreeRawCallers (Schnellübersicht, B2); Seiten nehmen infraTreeFor (construction_tree.go).
 func (h *Handler) infraTreeRaw(ctx context.Context) []InfraNodeView {
+	out, _ := h.infraTreeLoad(ctx)
+	return out
+}
+
+// infraTreeLoad: wie infraTreeRaw, aber mit Fehler (Seiten melden ihn statt einer leeren Liste).
+func (h *Handler) infraTreeLoad(ctx context.Context) ([]InfraNodeView, error) {
 	tree, err := h.infra.GetTree(ctx)
 	if err != nil {
 		componentLog("infrastruktur").Warn().Err(err).Msg("baum laden")
-		return nil
+		return nil, err
 	}
 	var out []InfraNodeView
 	for _, i := range tree {
 		out = append(out, infraNodeView(i))
 	}
 	sortInfraNodes(out)
-	return out
+	return out, nil
 }
 
 func (h *Handler) Infrastructure(w http.ResponseWriter, r *http.Request) {
@@ -230,10 +240,18 @@ func (h *Handler) Infrastructure(w http.ResponseWriter, r *http.Request) {
 		BaseData: h.baseData(r, "infrastructure", "Infrastruktur", "Schnellzugriff"),
 		Types:    infraTypes, Message: q.Get("msg"), Error: q.Get("err"),
 	}
-	data.Tree = h.infraTreeFor(r)
+	nodes, loadErr := h.infraTreeForErr(r)
+	if loadErr != nil {
+		data.Error = infraErrText(loadErr)
+	}
+	data.Tree = nodes
 	data.AllNodes = flattenNodes(data.Tree, "", "")
 	if tagIDs := h.categoryFilterIDs(r, "infrastructure"); tagIDs != nil {
 		data.Tree = pruneInfraTree(data.Tree, tagIDs) // Pfad zu Treffern bleibt sichtbar
+	}
+	if data.NewFrame {
+		h.infraStdRights(r, data.Tree)
+		data.infraInto = h.infraStdInto(r)
 	}
 	data.Stats = infraTypeCounts(data.AllNodes) // nur Sichtbares zählen (Anlagen im Bau, Abteilungen)
 	data.DueObligations = h.dueObligationsFor(r)
@@ -256,6 +274,28 @@ func (h *Handler) Infrastructure(w http.ResponseWriter, r *http.Request) {
 			visible[n.ID] = true
 		}
 		data.NewType, data.NewParent = infraNewFromQuery(q, func(id string) bool { return visible[id] })
+	}
+	if data.NewFrame {
+		if sel := q.Get("sel"); bareUUIDRe.MatchString(sel) && q.Get("open") == "" { // alte Auswahl-Adresse
+			v := r.URL.Query()
+			v.Del("sel")
+			v.Set("open", sel)
+			http.Redirect(w, r, "/infrastructure?"+v.Encode(), http.StatusFound)
+			return
+		}
+		data.Rows = infraListRows(data.Tree)
+		for i := range data.Rows { // der Kategorie-Filter geht beim Oeffnen nicht verloren
+			data.Rows[i].URL = infraTreeURL(data.Rows[i].ID, q.Get("tag"))
+		}
+		if q.Get("export") == "csv" {
+			writeInfraCSV(w, data.Rows, data.Lang)
+			return
+		}
+		open := q.Get("open")
+		if !bareUUIDRe.MatchString(open) {
+			open = ""
+		}
+		h.attachInfraFrame(r, &data.BaseData, &infraFrame{Page: "list"}, nodes, open)
 	}
 	h.render(w, "infrastructure", data)
 }
@@ -481,6 +521,8 @@ type InfraDetailData struct {
 	ObEditKinds      []obligationKindDef  // Arten, die die Person anlegen und ändern darf
 	Partners         []partnerOption      // Auswahl „Lieferant“ im Pflichtenheft (nur wenn eine Art bearbeitet werden darf)
 	ObligationCount  int                  // sichtbare, nicht ersetzte Einträge (Zähler am Reiter)
+	Hoses            *hoseView            // Schlauchliste im Reiter „Verknüpfungen“ (hoses.go); nil = nicht zeigen
+	OrdersDefault    bool                 // neue Pflicht: „Wartungsauftrag erzeugen“ vorbelegt (nicht bei Maschinen)
 	ObligationDue    int                  // davon überfällig oder im Vorlauf
 	HMIBar           SortBar              // Sortierung „Letzte Zugriffe“ am HMI (Vorlage, das Skript lädt neu)
 	ObligationBar    SortBar              // Sortierung der Nachweise
@@ -500,6 +542,7 @@ type InfraDetailData struct {
 	ESPPDHTab        bool                 // Reiter „ESPPDH“: Gerät hier und Recht dafür (infra_esppdh.go)
 	ConstructionCard constructionCard     // Karte „Projektmodus“ im Reiter Stammdaten (construction_switch.go)
 	CompanyTab       bool                 // Reiter „Firma“: oberster Knoten (company_web.go)
+	ReadingsTab      bool                 // Reiter „Messwerte“: Anlage hat Messgrößen (readings_web.go)
 	GaugeTab         bool                 // Reiter „Messmittel“: gauges.view für diese Anlage (gauges_detail.go)
 }
 
@@ -539,6 +582,7 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 	data.ObligationBar = h.sortBar(r, "obligations", obMode, r.URL.Path+"?tab=checks", "")
 	data.ObligationDue, data.ObligationCount, data.ObligationHasLog = obligationSummary(data.ObKinds)
 	data.ObEditKinds = obligationEditKinds(data.ObKinds)
+	data.OrdersDefault = infraTypeGroup(data.Node.Type) != "machines"
 	for _, k := range data.ObEditKinds {
 		if k.HasStatus { // Auswahl „Lieferant“ nur, wenn ein Pflichtenheft angelegt oder geändert werden darf
 			data.Partners = h.obligationPartnerOptions(ctx)
@@ -547,6 +591,7 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 	data.HMI.Kiosk = h.kioskPerm(r, permHMIKiosk, id) // Reiter „HMI“ und Knöpfe: Recht für diese Anlage
 	data.ESPPDHTab = h.infraESPPDHTab(r, id)
 	data.GaugeTab = h.infraGaugeTab(r, id)
+	data.ReadingsTab = h.infraReadingsTab(r, id)
 	data.ConstructionCard = h.constructionCardFor(r, id)
 	data.CompanyTab = companyTabFor(data.Node.ParentID, h.canViewInfra(r))
 	data.Today = time.Now().Format("2006-01-02")
@@ -558,6 +603,9 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 	data.SetupState = h.setupPlantState(ctx, id)
 	data.Links, data.LinkErr = h.loadAssetLinks(r, id) // Zahl am Reiter „Verknüpfungen“ und Block „Standort und Zugehörigkeit“
 	data.LinkCount = data.Links.Count()
+	if data.Hoses, err = h.loadHoses(r, id, string(node.Type), data.Node.ParentID); err != nil {
+		componentLog("infrastruktur").Warn().Err(err).Msg("schlauchliste")
+	}
 	if data.CanEditInfra { // Block „Standort und Zugehörigkeit“ nur im Fenster Stammdaten
 		data.LinkSupplies = assetLinkSuppliesAllowed(string(node.Type))
 	}
@@ -573,7 +621,15 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if data.CanEditInfra || data.CanInfraObligations || len(data.ObEditKinds) > 0 { // Verantwortliche (Stammdaten, Prüfpflichten)
-		data.Users = h.userOptions(ctx)
+		data.Users = h.assigneeOptions(ctx)
+	}
+	if v := data.Hoses; v != nil {
+		v.Name = data.Node.Name
+		if v.CanAdd {
+			if v.Users = data.Users; v.Users == nil {
+				v.Users = h.assigneeOptions(ctx)
+			}
+		}
 	}
 	if data.CanEditInfra {
 		data.Departments = h.loadDepartments(ctx)
@@ -593,27 +649,10 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 			data.KioskTerminals = h.kioskTerminalOptions(ctx, data.KioskTerminalID)
 		}
 	}
-	var effID string
-	_ = h.db.QueryRow(ctx, `SELECT COALESCE((SELECT department_id::text FROM infrastructure WHERE id = $1::uuid), ''),
-		COALESCE((SELECT d.id::text FROM infrastructure_department x JOIN departments d ON d.id = x.department_id WHERE x.infrastructure_id = $1::uuid), ''),
-		COALESCE((SELECT d.name FROM infrastructure_department x JOIN departments d ON d.id = x.department_id WHERE x.infrastructure_id = $1::uuid), '')`, id).
-		Scan(&data.DepartmentID, &effID, &data.EffectiveDept)
-	data.DeptInherited = effID != "" && effID != data.DepartmentID
-	// Verantwortliche/r – eigene oder vom nächsten übergeordneten Element (migrations/127)
-	var respSource string
-	_ = h.db.QueryRow(ctx, `SELECT COALESCE((SELECT responsible_to::text FROM infrastructure WHERE id = $1::uuid), ''),
-		COALESCE(x.responsible_to::text, ''), COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''),
-		COALESCE(x.source_id::text, ''), COALESCE(s.name, '')
-		FROM (SELECT 1) one
-		LEFT JOIN infrastructure_responsible x ON x.infrastructure_id = $1::uuid
-		LEFT JOIN users u ON u.id = x.responsible_to
-		LEFT JOIN infrastructure s ON s.id = x.source_id`, id).
-		Scan(&data.ResponsibleID, &data.EffectiveRespID, &data.EffectiveResp, &respSource, &data.RespFromName)
-	if respSource != "" && respSource != id {
-		data.RespFromID = respSource
-	} else {
-		data.RespFromName = ""
-	}
+	data.DepartmentID, data.EffectiveDept, data.DeptInherited = h.infraEffectiveDept(ctx, id)
+	resp := h.infraEffectiveResp(ctx, id)
+	data.ResponsibleID, data.EffectiveRespID, data.EffectiveResp = resp.OwnID, resp.ID, resp.Name
+	data.RespFromID, data.RespFromName = resp.FromID, resp.FromName
 	if children, err := h.infra.List(ctx, &id, ""); err == nil {
 		for _, c := range children {
 			data.Children = append(data.Children, infraNodeView(c))
@@ -633,6 +672,16 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 			pv := infraNodeView(parent)
 			data.Parent = &pv
 		}
+	}
+	if data.NewFrame {
+		nodes, loadErr := h.infraTreeForErr(r)
+		if loadErr != nil {
+			data.Error = infraErrText(loadErr)
+		}
+		h.attachInfraFrame(r, &data.BaseData, &infraFrame{Page: "detail", ID: id, Name: data.Node.Name,
+			Edit: data.CanEditInfra && h.hasPermRec(r, "infrastructure.edit", "infrastructure", id),
+			Tabs: infraDetailTabs(infraTabFlags{Type: data.Node.Type, CanEdit: data.CanEditInfra, HideMachine: data.HideMachineTabs,
+				HMI: data.HMI.View || data.HMI.Manage || data.HMI.Kiosk, ESPPDH: data.ESPPDHTab, Gauge: data.GaugeTab, Readings: data.ReadingsTab, Top: data.CompanyTab})}, nodes, id)
 	}
 	t, _ := h.tmpl.Clone()
 	t = bindLang(t, data.Lang)
@@ -940,4 +989,33 @@ func (h *Handler) infraHistoryFields(ctx context.Context, id string) (infraField
 		{"Lieferant", supplier}, {"Servicepartner", service}, {"Kostenstelle", cc}, {"Abteilung", dept}, {"Verantwortlich", resp},
 		{"Kiosk-Terminal", kiosk},
 	}, nil
+}
+
+// infraEffectiveDept: eigene und wirksame Abteilung (ggf. geerbt) einer Anlage.
+func (h *Handler) infraEffectiveDept(ctx context.Context, id string) (own, name string, inherited bool) {
+	var effID string
+	_ = h.db.QueryRow(ctx, `SELECT COALESCE((SELECT department_id::text FROM infrastructure WHERE id = $1::uuid), ''),
+		COALESCE((SELECT d.id::text FROM infrastructure_department x JOIN departments d ON d.id = x.department_id WHERE x.infrastructure_id = $1::uuid), ''),
+		COALESCE((SELECT d.name FROM infrastructure_department x JOIN departments d ON d.id = x.department_id WHERE x.infrastructure_id = $1::uuid), '')`, id).
+		Scan(&own, &effID, &name)
+	return own, name, effID != "" && effID != own
+}
+
+// infraResp: Verantwortliche/r – eigene Angabe, wirksame Person und woher sie geerbt ist.
+type infraResp struct{ OwnID, ID, Name, FromID, FromName string }
+
+func (h *Handler) infraEffectiveResp(ctx context.Context, id string) (x infraResp) {
+	var source, sourceName string
+	_ = h.db.QueryRow(ctx, `SELECT COALESCE((SELECT responsible_to::text FROM infrastructure WHERE id = $1::uuid), ''),
+		COALESCE(x.responsible_to::text, ''), COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''),
+		COALESCE(x.source_id::text, ''), COALESCE(s.name, '')
+		FROM (SELECT 1) one
+		LEFT JOIN infrastructure_responsible x ON x.infrastructure_id = $1::uuid
+		LEFT JOIN users u ON u.id = x.responsible_to
+		LEFT JOIN infrastructure s ON s.id = x.source_id`, id).
+		Scan(&x.OwnID, &x.ID, &x.Name, &source, &sourceName)
+	if source != "" && source != id {
+		x.FromID, x.FromName = source, sourceName
+	}
+	return x
 }

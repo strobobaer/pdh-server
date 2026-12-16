@@ -110,25 +110,30 @@ func gaugeAddMonths(done time.Time, n int) time.Time {
 
 // gaugeRec: ein Messmittel mit den Namen, die Liste und Detail zeigen.
 type gaugeRec struct {
-	ID, Number, Name                       string
-	KindID, Kind, Serial                   string
-	ManufacturerID, Manufacturer           string
-	Range, Resolution, Accuracy, Notes     string
-	InfraID, StorageID, DepartmentID       string
-	ResponsibleID, Responsible             string
-	CalibPartnerID, CalibPartner           string
-	Status, TaskID                         string
-	IssuedToID, Holder                     string
-	IntervalMonths, LeadDays               int
-	NextDue, LastCalibrated                *time.Time
-	IssuedAt                               *time.Time
-	ExternalSince                          *time.Time
-	Active                                 bool
-	InfraName, InfraPath, StoragePath      string
-	State, StateLabel, StateClass, URLSel  string
-	DaysLeft                               int
-	Selected                               bool
-	NoResponsible                          bool // Aufgabe ohne Zuständigen: Hinweis in der Liste
+	ID, Number, Name                      string
+	KindID, Kind, Serial                  string
+	ManufacturerID, Manufacturer          string
+	Range, Resolution, Accuracy, Notes    string
+	InfraID, StorageID, DepartmentID      string
+	ResponsibleID, Responsible            string
+	CalibPartnerID, CalibPartner          string
+	Status, TaskID                        string
+	IssuedToID, Holder                    string
+	IntervalMonths, LeadDays              int
+	NextDue, LastCalibrated               *time.Time
+	IssuedAt                              *time.Time
+	ExternalSince                         *time.Time
+	Active                                bool
+	InfraName, InfraPath, StoragePath     string
+	State, StateLabel, StateClass, URLSel string
+	DaysLeft                              int
+	Selected                              bool
+	NoResponsible                         bool // Aufgabe ohne Zuständigen: Hinweis in der Liste
+	Frame                                 bool // Zeile im neuen Rahmen (klappt die Kurzansicht auf)
+	Fixed                                 bool // Aufbewahrung am Einsatzort (fest verbaut)
+	DeptName                              string
+	CalibDeptID, CalibDept, Officers      string // interne Prüfstelle samt Prüfverantwortlichen
+	InfraDepts                            []string
 }
 
 func fmtDay(t *time.Time) string {
@@ -144,12 +149,14 @@ func fmtDayISO(t *time.Time) string {
 	return t.Format("2006-01-02")
 }
 
-func (g gaugeRec) NextDueText() string   { return fmtDay(g.NextDue) }
-func (g gaugeRec) NextDueISO() string    { return fmtDayISO(g.NextDue) }
-func (g gaugeRec) LastCalText() string   { return fmtDay(g.LastCalibrated) }
-func (g gaugeRec) LastCalISO() string    { return fmtDayISO(g.LastCalibrated) }
-func (g gaugeRec) ExternalText() string  { return fmtDay(g.ExternalSince) }
-func (g gaugeRec) Overdue() bool         { return g.State == gaugeStBlocked || (g.DaysLeft < 0 && g.NextDue != nil && g.State == gaugeStExternal) }
+func (g gaugeRec) NextDueText() string  { return fmtDay(g.NextDue) }
+func (g gaugeRec) NextDueISO() string   { return fmtDayISO(g.NextDue) }
+func (g gaugeRec) LastCalText() string  { return fmtDay(g.LastCalibrated) }
+func (g gaugeRec) LastCalISO() string   { return fmtDayISO(g.LastCalibrated) }
+func (g gaugeRec) ExternalText() string { return fmtDay(g.ExternalSince) }
+func (g gaugeRec) Overdue() bool {
+	return g.State == gaugeStBlocked || (g.DaysLeft < 0 && g.NextDue != nil && g.State == gaugeStExternal)
+}
 func (g gaugeRec) IssuedText() string {
 	if g.IssuedAt == nil {
 		return ""
@@ -178,8 +185,14 @@ const gaugeSelect = `SELECT g.id::text, g.number, g.name, COALESCE(g.kind_id::te
 		COALESCE(g.responsible_to::text, ''), COALESCE(TRIM(ru.first_name || ' ' || ru.last_name), ''),
 		COALESCE(g.calib_partner_id::text, ''), COALESCE(cp.name, ''), g.status, COALESCE(g.calib_task_id::text, ''),
 		COALESCE(g.issued_to::text, ''), COALESCE(TRIM(hu.first_name || ' ' || hu.last_name), ''),
-		g.interval_months, g.lead_days, g.next_due, g.last_calibrated, g.issued_at, g.external_since, g.active
+		g.interval_months, g.lead_days, g.next_due, g.last_calibrated, g.issued_at, g.external_since, g.active,
+		g.fixed_in_place, COALESCE(dp.name, ''), COALESCE(g.calib_department_id::text, ''), COALESCE(cd.name, ''),
+		COALESCE((SELECT string_agg(TRIM(ou.first_name || ' ' || ou.last_name), ', ' ORDER BY ou.last_name, ou.first_name)
+			FROM department_test_officers o JOIN users ou ON ou.id = o.user_id AND ou.active WHERE o.department_id = g.calib_department_id), ''),
+		ARRAY(SELECT idp.department_id::text FROM infrastructure_department idp WHERE idp.infrastructure_id = g.infrastructure_id AND idp.department_id IS NOT NULL)
 	FROM gauges g
+	LEFT JOIN departments dp ON dp.id = g.department_id
+	LEFT JOIN departments cd ON cd.id = g.calib_department_id
 	LEFT JOIN gauge_kinds k ON k.id = g.kind_id
 	LEFT JOIN business_partners mp ON mp.id = g.manufacturer_id
 	LEFT JOIN business_partners cp ON cp.id = g.calib_partner_id
@@ -194,12 +207,16 @@ func scanGauge(row pgxRowScanner, today time.Time) (gaugeRec, error) {
 		&g.ManufacturerID, &g.Manufacturer, &g.Range, &g.Resolution, &g.Accuracy, &g.Notes,
 		&g.InfraID, &g.StorageID, &g.DepartmentID, &g.ResponsibleID, &g.Responsible,
 		&g.CalibPartnerID, &g.CalibPartner, &g.Status, &g.TaskID, &g.IssuedToID, &g.Holder,
-		&g.IntervalMonths, &g.LeadDays, &g.NextDue, &g.LastCalibrated, &g.IssuedAt, &g.ExternalSince, &g.Active)
+		&g.IntervalMonths, &g.LeadDays, &g.NextDue, &g.LastCalibrated, &g.IssuedAt, &g.ExternalSince, &g.Active,
+		&g.Fixed, &g.DeptName, &g.CalibDeptID, &g.CalibDept, &g.Officers, &g.InfraDepts)
 	if err != nil {
 		return g, err
 	}
 	g.State, g.DaysLeft = gaugeStateOf(g.Status, g.NextDue, today, g.LeadDays)
 	g.StateLabel, g.StateClass = gaugeStateLabels[g.State], gaugeStateClass[g.State]
+	if g.State == gaugeStExternal && g.CalibDeptID != "" {
+		g.StateLabel = gaugeStateInternalLabel
+	}
 	g.NoResponsible = g.ResponsibleID == ""
 	return g, nil
 }
@@ -224,6 +241,7 @@ type gaugeFilter struct {
 	tab, q, infra, sel string
 	until              *time.Time
 	infraIDs           []string
+	nodeIDs            []string // gewählter Knoten des Baums (?ort=, nur neuer Rahmen); nil = keiner
 	sight              stockscope.Sight
 	today              time.Time
 }
@@ -295,6 +313,9 @@ func (f gaugeFilter) where(withTab bool) (string, []any) {
 	if f.until != nil {
 		add("g.next_due <= $?::date", *f.until)
 	}
+	if f.nodeIDs != nil {
+		add("g.id = ANY($?::uuid[])", f.nodeIDs)
+	}
 	return " WHERE " + strings.Join(conds, " AND "), args
 }
 
@@ -355,32 +376,36 @@ func (h *Handler) gaugeTabs(ctx context.Context, f gaugeFilter, q url.Values) []
 // GaugesData: Seite „Messmittel“.
 type GaugesData struct {
 	BaseData
-	Rows                  []gaugeRec
-	Groups                []listGroup[gaugeRec]
-	Grouped               bool
-	Tabs                  []ListTab
-	Search, Infra         string
-	InfraLabel, Until     string
-	Sel                   *gaugeRec
-	SelBrief              *gaugeBrief
-	CanEdit               bool
-	Shown, Limit          int
-	Capped                bool
-	ExportURL, ResetURL   string
-	BaseURL               string
-	Error, Msg            string
-	Tools                 listTools
+	Rows                []gaugeRec
+	Groups              []listGroup[gaugeRec]
+	Grouped             bool
+	Tabs                []ListTab
+	Search, Infra       string
+	InfraLabel, Until   string
+	Sel                 *gaugeRec
+	SelBrief            *gaugeBrief
+	CanEdit             bool
+	Shown, Limit        int
+	Capped              bool
+	ExportURL, ResetURL string
+	BaseURL             string
+	Error, Msg          string
+	Tools               listTools
+	Node                string // gewählter Knoten des Baums (?ort=)
 }
 
 // gaugeBrief: Kurzansicht (Aside der Liste, /gauges/{id}/brief) mit den erlaubten Aktionen.
 type gaugeBrief struct {
-	G                                                  gaugeRec
-	CanEdit, CanIssue, CanCalibrate                    bool
+	G                                                   gaugeRec
+	CanEdit, CanIssue, CanCalibrate                     bool
 	MayIssue, MayReturn, MaySend, MayReceive, MayRetire bool
-	MayCalibrate                                       bool
-	Calibrations                                       []gaugeCalibRow
-	TaskTitle                                          string
-	Lang                                               string
+	MayCalibrate                                        bool
+	Calibrations                                        []gaugeCalibRow
+	TaskTitle                                           string
+	OnDetail                                            bool          // auf der Detailseite selbst: ohne "Öffnen"
+	Frame                                               bool          // neuer Rahmen: keine Knöpfe, die stehen im Menüband
+	Groups                                              []ribbonGroup // Menüband für die aufgeklappte Zeile
+	Lang                                                string
 }
 
 // GaugesPage: GET /gauges – Liste mit Reitern, Gruppen nach Anlage und Kurzansicht.
@@ -407,13 +432,42 @@ func (h *Handler) GaugesPage(w http.ResponseWriter, r *http.Request) {
 	lang := h.requestLang(r)
 	_, storageByID, storageForeign := h.stockVisiblePaths(ctx, sight) // Lagerorte anderer Abteilungen ohne Pfad
 
+	// Neuer Rahmen (gauges_tree.go): Baum links nach Einsatz- bzw. Aufbewahrungsort; Anlagen
+	// ohne Zugang erscheinen ohne Namen, auch in Liste, Gruppen und Export.
+	bd := h.baseData(r, "gauges", "Messmittel", "Messmittel")
+	if id := q.Get("sel"); bd.NewFrame && bareUUIDRe.MatchString(id) && q.Get("open") == "" && q.Get("export") == "" {
+		v := r.URL.Query()
+		v.Del("sel")
+		v.Set("open", id)
+		http.Redirect(w, r, "/gauges?"+v.Encode(), http.StatusSeeOther)
+		return
+	}
+	var places gaugePlaces
+	var treeRows []gaugeRec
+	node := ""
+	treeFailed := false
+	if bd.NewFrame {
+		places = h.gaugePlacesFor(ctx, sight, nodes)
+		if treeRows, err = h.gaugeTreeRows(ctx, f); err != nil {
+			componentLog("messmittel").Error().Err(err).Msg("messmittel-baum laden")
+			treeFailed = true
+		}
+		if node = gaugeNodeParam(q.Get("ort")); node != "" {
+			f.nodeIDs = places.idsUnder(node, treeRows, lang)
+		}
+		paths = places.shownPaths(lang)
+		nodes = places.Infra
+	}
+
 	fill := func(g *gaugeRec) {
+		g.Frame = bd.NewFrame
 		g.InfraPath = paths[g.InfraID]
+		g.StoragePath = stockNodePath(lang, g.StorageID, storageByID, storageForeign)
+		gaugePlace(g, lang, sight)
 		g.InfraName = g.InfraPath
 		if i := strings.LastIndex(g.InfraPath, " › "); i >= 0 {
 			g.InfraName = g.InfraPath[i+len(" › "):]
 		}
-		g.StoragePath = stockNodePath(lang, g.StorageID, storageByID, storageForeign)
 	}
 
 	if q.Get("export") == "csv" {
@@ -440,9 +494,9 @@ func (h *Handler) GaugesPage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	d := GaugesData{
-		BaseData: h.baseData(r, "gauges", "Messmittel", "Messmittel"),
-		Grouped:  q.Get("gruppe") != "keine",
-		Search:   f.q, Infra: f.infra, Limit: gaugeShowLimit, BaseURL: "/gauges", ResetURL: "/gauges",
+		BaseData: bd, Node: node,
+		Grouped: q.Get("gruppe") != "keine",
+		Search:  f.q, Infra: f.infra, Limit: gaugeShowLimit, BaseURL: "/gauges", ResetURL: "/gauges",
 		CanEdit: h.hasPerm(r, permGaugesEdit), Msg: q.Get("msg"),
 	}
 	if f.until != nil {
@@ -456,18 +510,21 @@ func (h *Handler) GaugesPage(w http.ResponseWriter, r *http.Request) {
 		componentLog("messmittel").Error().Err(err).Msg("messmittel laden")
 		d.Error = "Die Messmittel konnten nicht geladen werden."
 	}
+	if treeFailed && node != "" { // ohne Baum ist der Ortsfilter leer: nicht als leere Liste ausgeben
+		d.Error = "Die Messmittel konnten nicht geladen werden."
+	}
 	if len(rows) > gaugeShowLimit {
 		rows, d.Capped = rows[:gaugeShowLimit], true
 	}
 	for i := range rows {
 		fill(&rows[i])
 		rows[i].URLSel = listURL(d.BaseURL, q, map[string]string{"sel": rows[i].ID}) + "#gl-detail"
-		if rows[i].ID == f.sel {
+		if rows[i].ID == f.sel && !bd.NewFrame {
 			rows[i].Selected = true
 		}
 	}
 	d.Rows, d.Shown = rows, len(rows)
-	if f.sel != "" && h.hasPermRec(r, permGaugesView, gaugeRef, f.sel) {
+	if f.sel != "" && !bd.NewFrame && h.hasPermRec(r, permGaugesView, gaugeRef, f.sel) {
 		if g, err := h.loadGauge(ctx, f.sel); err == nil {
 			fill(&g)
 			d.Sel = &g
@@ -480,12 +537,53 @@ func (h *Handler) GaugesPage(w http.ResponseWriter, r *http.Request) {
 	}
 	d.Tools = listToolsFor(&d.BaseData, d.BaseURL, q, d.Grouped, true, d.ExportURL, info)
 	if d.Grouped {
-		d.Groups = groupRowsByInfra(rows, func(g gaugeRec) (string, string) { return g.InfraID, g.InfraName }, nodes)
+		if bd.NewFrame { // Gruppen wie der Baum: Anlage, Lagerort, extern, ohne Zugang, ohne Ort
+			d.Groups = places.groups(rows, d.Lang)
+		} else {
+			d.Groups = groupRowsByInfra(rows, func(g gaugeRec) (string, string) { return g.InfraID, g.InfraName }, nodes)
+		}
 		for i := range d.Groups {
 			if k := d.Groups[i].Key; k != "" {
-				d.Groups[i].URL = listURL(d.BaseURL, q, map[string]string{"anlage": k, "sel": ""})
+				d.Groups[i].URL = listURL(d.BaseURL, q, map[string]string{d.groupParam(): k, "sel": "", "open": ""})
 			}
 		}
 	}
+	if d.NewFrame && q.Get("embed") != "1" {
+		// aufgeklappte Zeile (?open=): nur eine Zeile der Liste, also sichtbar
+		openID := "" // Tasten der Zeile liefert die Kurzansicht, das Band bleibt ohne Auswahl
+		if id := q.Get("open"); bareUUIDRe.MatchString(id) {
+			for i := range rows {
+				if rows[i].ID == id {
+					openID = id
+				}
+			}
+		}
+		fr := h.gaugeFrameFor(r, d.Lang, "list", nil)
+		tq := url.Values{}
+		for k, v := range q {
+			tq[k] = v
+		}
+		tq.Set("tab", f.tab)
+		tq.Set("q", f.q)
+		v := buildGaugeTree(gaugeTreeInput{Places: places, Rows: treeRows, Tab: f.tab, Node: node, SelID: openID, Query: tq, Today: f.today, Lang: d.Lang})
+		v.View = "tree"
+		for _, k := range []string{"ort", "open", "q", "tab", "anlage", "bis"} {
+			if q.Get(k) != "" {
+				v.View = "list"
+			}
+		}
+		fr.Tree = &v
+		attachGaugeFrame(&d.BaseData, fr)
+	} else if d.NewFrame {
+		attachGaugeFrame(&d.BaseData, h.gaugeFrameFor(r, d.Lang, "list", nil))
+	}
 	h.render(w, "gauges", d)
+}
+
+// groupParam: Parameter des Gruppenkopfs – im neuen Rahmen der Knoten des Baums.
+func (d GaugesData) groupParam() string {
+	if d.NewFrame {
+		return "ort"
+	}
+	return "anlage"
 }

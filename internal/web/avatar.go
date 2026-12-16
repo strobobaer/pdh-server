@@ -189,7 +189,7 @@ func (h *Handler) AvatarUploadWeb(w http.ResponseWriter, r *http.Request) {
 	if uid == "me" {
 		uid = getUser(r).ID
 	}
-	if !uuidInPathRe.MatchString(uid) || uid == pdhSystemUserID || !h.canEditAvatar(r, uid) {
+	if !uuidInPathRe.MatchString(uid) || uid == pdhSystemUserID || uid == pdhGuestUserID || !h.canEditAvatar(r, uid) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}

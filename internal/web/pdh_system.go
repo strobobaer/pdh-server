@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"pdh/internal/core/assignees"
 	"regexp"
 	"sort"
 	"strings"
@@ -20,6 +21,10 @@ import (
 // Datensicherungen. Er ist inaktiv, hat kein gueltiges Passwort und kann
 // sich daher nie anmelden.
 const pdhSystemUserID = "00000000-0000-4000-8000-00000000d0d1"
+
+// pdhGuestUserID: Benutzer "Gast" (Migration 272) - Autor der Meldungen, die jemand ueber den Link des
+// Leitstands ohne Anmeldung eintraegt.
+const pdhGuestUserID = "00000000-0000-4000-8000-00000000d0d2"
 
 // recordModuleInfo: Anzeigename, Detail-URL und Titel-Ausdruck je Modul.
 type recordModuleInfo struct {
@@ -300,7 +305,8 @@ var changeFieldLabels = map[string]string{
 	"archived_at": "Archiv", "resolved_at": "Erledigt", "completed_at": "Abgeschlossen", "started_at": "Begonnen",
 	"type": "Art", "duration_min": "Dauer", "cost_center_id": "Kostenstelle", "no_parts_needed": "Keine Ersatzteile nötig",
 	"linked_fault_id": "Verknüpfte Störung", "linked_ticket_id": "Verknüpftes Ticket", "linked_task_id": "Verknüpfte Aufgabe",
-	"color": "Farbe",
+	"color":      "Farbe",
+	"wait_until": "Wiedervorlage", "wait_reason": "Wartegrund", "wait_notified": "",
 	// Begleitangaben zu archived_at (wer, wann zurückgeholt): keine eigene Zeile
 	"archived_by": "", "unarchived_at": "",
 }
@@ -445,6 +451,9 @@ func (h *Handler) changeRecipients(ctx context.Context, module, rec string) []st
 	switch module {
 	case "ticket", "fault", "maintenance_task":
 		q = fmt.Sprintf(`SELECT unnest(ARRAY[created_by, responsible_to, assigned_to]) FROM %s WHERE id = $1::uuid`, recordModules[module].Table)
+		if assignees.Supported(module) {
+			q += ` UNION SELECT user_id FROM record_assignees WHERE ref_type = '` + module + `' AND ref_id = $1::uuid`
+		}
 	case "task":
 		q = `SELECT unnest(ARRAY[created_by, responsible_to]) FROM tasks WHERE id = $1::uuid
 		     UNION SELECT user_id FROM task_assignees WHERE task_id = $1::uuid`

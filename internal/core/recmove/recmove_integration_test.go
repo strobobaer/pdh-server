@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"pdh/pkg/testdb"
 	"strings"
 	"testing"
 	"time"
@@ -160,7 +161,7 @@ func stockPart(t *testing.T, pool *pgxpool.Pool, qty int) (partID, nodeID string
 	must(t, err)
 	t.Cleanup(func() {
 		ctx := context.Background()
-		_, _ = pool.Exec(ctx, `DELETE FROM stock_movements WHERE part_id = $1::uuid`, partID)
+		_ = testdb.PurgeStock(ctx, pool, testdb.Scope{Parts: []string{partID}})
 		_, _ = pool.Exec(ctx, `DELETE FROM ticket_pending_parts WHERE part_id = $1::uuid`, partID)
 		_, _ = pool.Exec(ctx, `UPDATE fault_pending_parts SET reserved = false WHERE part_id = $1::uuid`, partID)
 		_, _ = pool.Exec(ctx, `DELETE FROM fault_pending_parts WHERE part_id = $1::uuid`, partID)
@@ -208,6 +209,17 @@ func TestConvertTicketToFaultMovesEverything(t *testing.T) {
 	_, err = pool.Exec(ctx, `INSERT INTO time_entries (user_id, ref_type, ref_id, started_at, ended_at, duration_min) VALUES ($2::uuid, 'ticket', $1::uuid, now() - interval '1 hour', now(), 60)`, tid, systemUser)
 	must(t, err)
 	_, err = pool.Exec(ctx, `INSERT INTO work_sessions (user_id, ref_type, ref_id, started_at, ended_at) VALUES ($2::uuid, 'ticket', $1::uuid, now() - interval '1 hour', now())`, tid, systemUser)
+	must(t, err)
+
+	// Buchung in einem Zeitprotokoll: die Sicht darauf hängt am Bezug, er muss mitziehen
+	var protoID string
+	must(t, pool.QueryRow(ctx, `INSERT INTO protocols (kind, number, template, data) VALUES ('time', $1, '{}', '{}') RETURNING id::text`,
+		"ZP-RM-"+s).Scan(&protoID))
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM protocols WHERE id = $1::uuid`, protoID)
+	})
+	_, err = pool.Exec(ctx, `INSERT INTO protocol_entries (protocol_id, entry_id, user_id, ref_type, ref_id) VALUES ($1::uuid, pdh_uuid_v7(), $2::uuid, 'ticket', $3::uuid)`,
+		protoID, systemUser, tid)
 	must(t, err)
 
 	// reserviertes Teil: Bestand 10, 2 reserviert → 8
@@ -287,6 +299,7 @@ func TestConvertTicketToFaultMovesEverything(t *testing.T) {
 		{"Arbeitssitzung", `SELECT count(*) FROM work_sessions WHERE ref_type = 'fault' AND ref_id = $1::uuid`},
 		{"Verknüpfung", `SELECT count(*) FROM sync_links WHERE ref_type = 'fault' AND ref_id = $1::uuid`},
 		{"Chat", `SELECT count(*) FROM chat_message_links WHERE ref_type = 'fault' AND ref_id = $1::uuid`},
+		{"Zeitprotokoll", `SELECT count(*) FROM protocol_entries WHERE ref_type = 'fault' AND ref_id = $1::uuid`},
 	} {
 		if n := count(t, pool, c.sql, fid); n != 1 {
 			t.Errorf("%s: %d Zeilen am neuen Datensatz", c.name, n)
@@ -374,6 +387,17 @@ func TestConvertTicketToSetup(t *testing.T) {
 	must(t, err)
 	profileID, linkID := newSyncLink(t, pool, "ticket", tid)
 	reason := setupReason(t, pool)
+	// Zeile eines Zeitprotokolls, deren Buchung es nicht mehr gibt: an Rüstzeiten bucht niemand Zeit,
+	// die Bau-Sperre muss deshalb an der Anlage des alten Vorgangs hängen bleiben
+	var protoID string
+	must(t, pool.QueryRow(ctx, `INSERT INTO protocols (kind, number, template, data) VALUES ('time', 'ZP-RM-' || $1, '{}', '{}') RETURNING id::text`,
+		suffix()).Scan(&protoID))
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM protocols WHERE id = $1::uuid`, protoID)
+	})
+	_, err = pool.Exec(ctx, `INSERT INTO protocol_entries (protocol_id, entry_id, user_id, ref_type, ref_id) VALUES ($1::uuid, pdh_uuid_v7(), $2::uuid, 'ticket', $3::uuid)`,
+		protoID, systemUser, tid)
+	must(t, err)
 	// Übernommene Maßnahme und Ursache aus dem Abgleich (Migration 246).
 	_, err = pool.Exec(ctx, `INSERT INTO sync_comment_imports (profile_id, link_id, comment_key, target) VALUES
 		($1::uuid, $2::uuid, 'm1', 'action'), ($1::uuid, $2::uuid, 'u1', 'cause')`, profileID, linkID)
@@ -393,6 +417,9 @@ func TestConvertTicketToSetup(t *testing.T) {
 	}
 	if !strings.HasPrefix(note, "Werkzeugwechsel") {
 		t.Errorf("Vermerk: %q", note)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM protocol_entries WHERE protocol_id = $1::uuid AND ref_type = 'plant' AND ref_id = $2::uuid`, protoID, infra); n != 1 {
+		t.Errorf("Zeitprotokoll: Zeile hängt nicht an der Anlage des alten Vorgangs")
 	}
 	for _, c := range []struct{ name, sql string }{
 		{"Kommentar", `SELECT count(*) FROM record_history WHERE ref_type = 'setup' AND ref_id = $1::uuid AND message LIKE '%Kommentar am Ticket%'`},

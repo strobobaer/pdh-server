@@ -88,7 +88,7 @@ func (h *Handler) terminalFreeActive(r *http.Request, uid string) bool {
 }
 
 func (h *Handler) terminalFreeActiveRead(r *http.Request, uid string) bool {
-	if h.db == nil || uid == "" || !h.terminalDeviceSession(r) {
+	if h.db == nil || uid == "" || !h.terminalScreen(r) {
 		return false
 	}
 	if !h.terminalFree(r.Context(), uid) {
@@ -96,7 +96,7 @@ func (h *Handler) terminalFreeActiveRead(r *http.Request, uid string) bool {
 	}
 	// „Nur mit Karte“: ohne Karte gilt das Flag nicht, mit Karte schon (Terminal-Rechte, Person nur Akteur)
 	if h.terminalVorgaengeModus(r.Context(), uid) == vorgModusNurKarte {
-		p, err := h.cardSessionPerson(r.Context(), uid)
+		p, err := h.screenPerson(r, uid)
 		return err == nil && p != nil
 	}
 	return true

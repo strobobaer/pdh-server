@@ -43,6 +43,7 @@ type workAct struct {
 type workRecActs struct {
 	Ref                                                                   string // Bezug, z. B. fault:<id>
 	Complete, Finish, Assign, Status, Time, Material, Print, Delete, Edit workAct
+	Wait                                                                  workAct // „Warten“ bzw. „Weiter warten“ (wait.go)
 	// Reopen: „Aus dem Archiv zurückholen“ – nur an archivierten Vorgängen mit Recht
 	// (Arg = Adresse des Fensters, record_reopen.go); sonst leer (die Taste fehlt).
 	Reopen workAct
@@ -94,7 +95,7 @@ var workDetailTabs = map[string][]workTab{
 	"task": {{"overview", "Übersicht", "ti-layout-dashboard"}, {"edit", "Bearbeiten", "ti-edit"},
 		{"work", "Maßnahmen & Ersatzteile", "ti-tool"}, {"time", "Zeit", "ti-clock"}, {"fields", "Feldsätze", "ti-forms"},
 		{"docs", "Dokumente", "ti-paperclip"}, {"links", "Verknüpfungen", "ti-link"}, {"history", "Historie", "ti-history"}},
-	"maintenance": {{"overview", "Übersicht", "ti-layout-dashboard"}, {"fields", "Feldsätze", "ti-forms"},
+	"maintenance": {{"overview", "Übersicht", "ti-layout-dashboard"}, {"time", "Zeit", "ti-clock"}, {"fields", "Feldsätze", "ti-forms"},
 		{"links", "Verknüpfungen", "ti-link"}, {"history", "Historie", "ti-history"}},
 	"setup": {{"overview", "Übersicht", "ti-layout-dashboard"}, {"edit", "Bearbeiten", "ti-edit"},
 		{"fields", "Feldsätze", "ti-forms"}, {"docs", "Dokumente", "ti-paperclip"}, {"links", "Verknüpfungen", "ti-link"},
@@ -231,6 +232,11 @@ func buildWorkTree(in workTreeInput) workTreeView {
 		}
 		cards[a] = append(cards[a], c)
 	}
+	for _, c := range in.Cards {
+		if c.Recent {
+			v.Total--
+		}
+	}
 	// Ohne Blatt (abgeschlossen bzw. nicht in der gewählten Ansicht) wird der Knoten
 	// seiner Anlage markiert und bleibt sichtbar – er ist ja schon offen gezeigt.
 	selAnchor, markSel := "", in.Sel.ID != "" && !selFound
@@ -253,7 +259,8 @@ func buildWorkTree(in workTreeInput) workTreeView {
 			}
 			out = append(out, treeLeaf{ID: c.ID, Title: title, URL: linkFor(in.LeafURL, c.ID),
 				Icon: sym.Icon, IconTone: sym.Tone, IconLabel: sym.Label, Note: line2,
-				StatusLabel: c.StatusLabel, StatusTone: statusTone(c.Status), Overdue: c.Overdue})
+				StatusLabel: c.StatusLabel, StatusTone: statusTone(c.Status), Overdue: c.Overdue,
+				Done: c.Done, NoCount: c.Recent})
 		}
 		return out
 	}
@@ -275,6 +282,13 @@ func buildWorkTree(in workTreeInput) workTreeView {
 		leaves[a] = mkLeaves(cs)
 	}
 	keep, mark := map[string]bool{}, map[string]bool{}
+	for a, cs := range cards { // auch eine Anlage, an der nur gerade Gelöstes hängt
+		for _, c := range cs {
+			if c.Recent {
+				keep[a] = true
+			}
+		}
+	}
 	if selAnchor != "" {
 		keep[selAnchor] = true
 		if markSel {
@@ -317,7 +331,7 @@ func compressWorkChains(nodes []workTreeNode) []workTreeNode {
 }
 
 // finishWorkNodes: Ebene (1 = oben) und „aufgeklappt“ als Vorgabe – der Browser
-// merkt sich die zugeklappten (pdh-tree.js), neue Knoten kommen offen dazu.
+// zeigt beim Einstieg alles zu und merkt sich die geöffneten (pdh-tree.js).
 func finishWorkNodes(nodes []workTreeNode, level int) {
 	for i := range nodes {
 		nodes[i].Level = level
@@ -339,6 +353,14 @@ func workLeafLine2(lang string, c workCard) string {
 	}
 	parts := []string{who}
 	switch {
+	case c.Done: // Abgeschlossenes: kein „fällig …“
+		if c.CreatedAgo != "" {
+			parts = append(parts, c.CreatedAgo)
+		}
+	case c.WaitDue:
+		parts = append(parts, tr(lang, "Wiedervorlage fällig"))
+	case c.WaitText != "":
+		parts = append(parts, c.WaitText)
 	case c.Due != "" && c.Overdue:
 		parts = append(parts, tr(lang, "überfällig seit %s", dayMonth(c.Due)))
 	case c.Due != "":

@@ -32,7 +32,7 @@ dieselbe Eingabezeile (#em-edit) mit dem Infra-Picker der Anlagen.
     <tbody id="em-body">
       {{range .Rows}}
       <tr class="em-row{{if not .Active}} is-off{{end}}" data-meter="{{.EditJSON}}" data-key="{{.Key}}" data-id="{{.ID}}">
-        <td data-label="ID"><code class="em-key">{{.Key}}</code></td>
+        <td data-label="ID">{{if .URL}}<a href="{{.URL}}"><code class="em-key">{{.Key}}</code></a>{{else}}<code class="em-key">{{.Key}}</code>{{end}}</td>
         <td data-label="Bezeichnung">{{.Name}}</td>
         <td data-label="Anlage">{{.InfraPath}}</td>
         <td data-label="Quelle" class="em-src">

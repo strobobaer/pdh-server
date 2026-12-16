@@ -2,15 +2,16 @@
 {{define "content"}}
 {{$d := .}}{{$k := .Idea}}
 <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px;flex-wrap:wrap">
-  {{template "icon-button" (dict "Action" "back" "Href" "/kvp?tab=ideas")}}
+  {{if not .KVP}}{{template "icon-button" (dict "Action" "back" "Href" "/kvp?tab=ideas")}}{{end}}
   <div style="flex:1;min-width:200px">
-    <h1 style="font-size:18px;font-weight:600"><span style="color:var(--muted);font-weight:500">{{$k.Code}}</span> {{$k.Title}}</h1>
+    {{if .KVP}}<h2 class="wt-dtitle"><span style="color:var(--muted);font-weight:500">{{$k.Code}}</span> {{$k.Title}}</h2>
+    {{else}}<h1 style="font-size:18px;font-weight:600"><span style="color:var(--muted);font-weight:500">{{$k.Code}}</span> {{$k.Title}}</h1>{{end}}
     <p style="font-size:12px;color:var(--muted);margin-top:2px"><i class="ti {{$k.CategoryIcon}}"></i> {{$k.CategoryLabel}} · eingereicht {{$k.CreatedDate}} von {{if $k.MemberNames}}{{$k.MemberNames}}{{else}}–{{end}}{{if $k.InfraName}} · {{$k.InfraName}}{{end}}</p>
   </div>
   <span class="badge {{$k.QuadrantClass}}" style="font-size:12px;padding:4px 12px">{{$k.QuadrantLabel}}</span>
   <span class="badge {{$k.StatusClass}}" style="font-size:12px;padding:4px 12px"><i class="ti {{$k.StatusIcon}}"></i>&nbsp;{{$k.StatusLabel}}</span>
-  <a class="btn" href="/kvp/{{$k.ID}}/print" target="_blank" rel="noopener"><i class="ti ti-printer"></i> A3-Report</a>
-  {{if .CanDelete}}<form method="post" action="/kvp/{{$k.ID}}/delete" onsubmit="return confirm('Vorschlag {{$k.Code}} endgültig löschen?')"><button class="btn" type="submit" title="Löschen" aria-label="Löschen"><i class="ti ti-trash"></i></button></form>{{end}}
+  {{if not .KVP}}<a class="btn" href="/kvp/{{$k.ID}}/print" target="_blank" rel="noopener"><i class="ti ti-printer"></i> A3-Report</a>
+  {{if .CanDelete}}<form method="post" action="/kvp/{{$k.ID}}/delete" onsubmit="return confirm('Vorschlag {{$k.Code}} endgültig löschen?')"><button class="btn" type="submit" title="Löschen" aria-label="Löschen"><i class="ti ti-trash"></i></button></form>{{end}}{{end}}
 </div>
 {{if .Message}}<div class="kvp-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
 {{if .Error}}<div class="kvp-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
@@ -56,9 +57,10 @@
           <div class="form-group"><label class="form-label">Kosten geschätzt (€ einmalig)</label><input name="est_cost" type="number" min="0" step="0.01" class="form-input" value="{{$k.EstCostVal}}"></div>
         </div>
         {{if .CanManage}}
-        <div class="grid2" style="gap:10px;margin:0">
+        <div data-team-scope class="grid2" style="gap:10px;margin:0">
           <div class="form-group"><label class="form-label">Bewertet von</label><select name="reviewer_id" class="form-input"><option value="">–</option>{{range .Users}}<option value="{{.ID}}" {{if eq .ID $k.ReviewerID}}selected{{end}}>{{.Name}}</option>{{end}}</select></div>
-          <div class="form-group"><label class="form-label">Setzt um (verantwortlich) – nötig zum Annehmen</label><select name="responsible_to" class="form-input"><option value="">–</option>{{range .Users}}<option value="{{.ID}}" {{if eq .ID $k.ResponsibleID}}selected{{end}}>{{.Name}}</option>{{end}}</select></div>
+          <div class="form-group"><label class="form-label">Setzt um (verantwortlich) – nötig zum Annehmen</label><select data-team-select name="responsible_to" class="form-input"><option value="">–</option>{{range .Users}}<option value="{{.ID}}" {{if eq .ID $k.ResponsibleID}}selected{{end}}{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}</select></div>
+          {{template "team-all"}}
         </div>
         {{end}}
       </form>
@@ -71,17 +73,18 @@
         <div class="form-group"><label class="form-label">Messbares Ziel *</label><textarea name="target" class="form-input" rows="2">{{$k.Target}}</textarea></div>
         <div class="form-group"><label class="form-label">Umsetzung bis *</label><input type="date" name="due_date" class="form-input" value="{{$k.DueISO}}"></div>
       </form>
-      <div class="cw-pane" data-label="Maßnahmen" data-kind="actions-add">
+      <div data-team-scope class="cw-pane" data-label="Maßnahmen" data-kind="actions-add">
         <h3><i class="ti ti-list-check"></i> Maßnahmen – wer · was · bis wann?</h3>
         <p class="hint">Mindestens eine Maßnahme. Jede hat eine/n Verantwortliche/n und einen Termin.</p>
         {{range .Actions}}<div class="kvp-act{{if .Done}} done{{end}}"><i class="ti {{if .Done}}ti-square-check{{else}}ti-square{{end}}"></i><div style="flex:1">{{.Description}}<div class="rec-sub">{{.ResponsibleName}}{{if .DueLabel}} · bis {{.DueLabel}}{{end}}</div></div></div>{{end}}
         {{range (list 1 2 3)}}
         <div class="kvp-act-add kf-act-row">
           <input data-f="description" class="form-input" placeholder="Was ist zu tun?" style="flex:2;min-width:160px">
-          <select data-f="responsible_id" class="form-input" style="flex:1;min-width:140px" aria-label="Verantwortlich"><option value="">Wer?</option>{{range $d.Users}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select>
+          <select data-team-select data-f="responsible_id" class="form-input" style="flex:1;min-width:140px" aria-label="Verantwortlich"><option value="">Wer?</option>{{range $d.Users}}<option value="{{.ID}}"{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}</select>
           <input data-f="due_date" type="date" class="form-input" style="width:auto" aria-label="Bis wann">
         </div>
         {{end}}
+        {{template "team-all"}}
       </div>
       {{end}}
       {{if and (eq $k.Status "do") .Actions}}
@@ -130,9 +133,9 @@
       <div class="cw-msg" id="kf-msg"></div>
     </div>
     <div class="cw-foot">
-      <button type="button" class="btn" onclick="kfClose()">Abbrechen</button>
+      <button type="button" class="btn" onclick="kfClose()" title="Abbrechen" aria-label="Abbrechen"><i class="ti ti-x"></i><span class="cw-lbl"> Abbrechen</span></button>
       <span class="grow"></span>
-      <button type="button" class="btn" id="kf-back" onclick="kfGo(-1)"><i class="ti ti-arrow-left"></i> Zurück</button>
+      <button type="button" class="btn" id="kf-back" onclick="kfGo(-1)" title="Zurück" aria-label="Zurück"><i class="ti ti-arrow-left"></i><span class="cw-lbl"> Zurück</span></button>
       <button type="button" class="btn btn-primary" id="kf-next" onclick="kfGo(1)">OK – weiter <i class="ti ti-arrow-right"></i></button>
       <button type="button" class="btn cw-finish" id="kf-done" onclick="kfSubmit()" style="display:none"><i class="ti ti-check"></i> Fertig</button>
     </div>
@@ -201,6 +204,9 @@
   };
   $('kf').addEventListener('change', e => { if(e.target.name === 'kf-to') syncDone(); });
   $('kf').addEventListener('keydown', e => { if(e.key === 'Escape') kfClose(); });
+  // neuer Rahmen: Taste im Menüband (data-ribbon-action) und Verweis ?weiter=1
+  document.addEventListener('click', e => { if(e.target.closest('[data-ribbon-action="kvp-next"]')) kfOpen(); });
+  if(new URLSearchParams(location.search).get('weiter') === '1') document.addEventListener('DOMContentLoaded', kfOpen);
 })();
 </script>
 {{end}}
@@ -225,7 +231,7 @@
     <div class="card"><div class="card-title"><span><i class="ti {{kindIcon "kvp"}}" style="color:var(--amber)"></i> Vorschlag</span></div><p class="kvp-text">{{$k.Proposal}}</p></div>
     <div class="card"><div class="card-title"><span><i class="ti ti-trending-up" style="color:var(--green)"></i> Nutzen</span></div><p class="kvp-text">{{if $k.Benefit}}{{$k.Benefit}}{{else}}<span class="rec-sub">nicht angegeben</span>{{end}}</p></div>
     {{if .CanEdit}}
-    <details class="card"><summary style="cursor:pointer;font-weight:600;font-size:12px"><i class="ti ti-edit"></i> Vorschlag bearbeiten</summary>
+    <details class="card"{{if $d.OpenEdit}} open{{end}}><summary style="cursor:pointer;font-weight:600;font-size:12px"><i class="ti ti-edit"></i> Vorschlag bearbeiten</summary>
       <form method="post" action="/kvp/{{$k.ID}}" style="margin-top:10px">
         <div class="form-group"><label class="form-label">Titel *</label><input name="title" class="form-input" maxlength="200" required value="{{$k.Title}}"></div>
         <div class="form-group"><label class="form-label">Thema</label><select name="category" class="form-input">{{range .Categories}}<option value="{{.Key}}" {{if eq .Key $k.Category}}selected{{end}}>{{.Label}}</option>{{end}}</select></div>
@@ -272,7 +278,7 @@
         <div class="form-group"><label class="form-label">Kosten geschätzt (€ einmalig)</label><input name="est_cost" type="number" min="0" step="0.01" class="form-input" value="{{$k.EstCostVal}}"></div>
         {{if .CanManage}}
         <div class="form-group"><label class="form-label">Bewertet von</label><select name="reviewer_id" class="form-input"><option value="">–</option>{{range .Users}}<option value="{{.ID}}" {{if eq .ID $k.ReviewerID}}selected{{end}}>{{.Name}}</option>{{end}}</select></div>
-        <div class="form-group"><label class="form-label">Setzt um (verantwortlich)</label><select name="responsible_to" class="form-input"><option value="">–</option>{{range .Users}}<option value="{{.ID}}" {{if eq .ID $k.ResponsibleID}}selected{{end}}>{{.Name}}</option>{{end}}</select></div>
+        <div data-team-scope class="form-group"><label class="form-label">Setzt um (verantwortlich)</label><select data-team-select name="responsible_to" class="form-input"><option value="">–</option>{{range .Users}}<option value="{{.ID}}" {{if eq .ID $k.ResponsibleID}}selected{{end}}{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}</select>{{template "team-all"}}</div>
         {{end}}
       </div>
       <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Bewertung speichern</button>
@@ -326,9 +332,10 @@
     {{else}}{{template "kvp-action-row" (dict "A" .Row "K" $k "D" $d)}}{{end}}
     {{else}}<div class="rec-sub" style="padding:4px 0 8px">Noch keine Maßnahmen.</div>{{end}}
     {{if .CanWork}}
-    <form method="post" action="/kvp/{{$k.ID}}/actions" class="kvp-act-add">
+    <form data-team-scope method="post" action="/kvp/{{$k.ID}}/actions" class="kvp-act-add">
       <input name="description" class="form-input" placeholder="Was ist zu tun?" required style="flex:2;min-width:160px">
-      <select name="responsible_id" class="form-input" required style="flex:1;min-width:140px" aria-label="Verantwortlich"><option value="">Wer?</option>{{range .Users}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select>
+      <select data-team-select name="responsible_id" class="form-input" required style="flex:1;min-width:140px" aria-label="Verantwortlich"><option value="">Wer?</option>{{range .Users}}<option value="{{.ID}}"{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}</select>
+      {{template "team-all"}}
       <input type="date" name="due_date" class="form-input" required style="width:auto" aria-label="Bis wann">
       <button class="btn" type="submit"><i class="ti ti-plus"></i> Maßnahme</button>
     </form>

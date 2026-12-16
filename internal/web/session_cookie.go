@@ -20,6 +20,7 @@ const sessionCookieName = "pdh_token"
 func setSessionCookie(w http.ResponseWriter, r *http.Request, c *http.Cookie) {
 	setSessionCookieKeepSaver(w, c)
 	clearSaverPassCookie(w, r)
+	dropForeignRemember(w, r, c.Value) // gemerktes Gerät eines anderen Benutzers (remember_device.go)
 }
 
 // setSessionCookieKeepSaver: wie setSessionCookie, der Ausweis bleibt – nur für SaverUnlock, das danach den Ausweis
@@ -34,6 +35,7 @@ func setSessionCookieKeepSaver(w http.ResponseWriter, c *http.Cookie) {
 func endSessionCookies(w http.ResponseWriter, r *http.Request) {
 	clearSessionCookies(w)
 	clearSaverPassCookie(w, r)
+	setTestViewCookie(w, r, "", -1) // Testansicht eines Terminals endet mit der Anmeldung
 }
 
 // clearSessionCookies: Sitzung im Browser beenden, der Ausweis bleibt. Nur für das Aufräumen einer ungültigen oder

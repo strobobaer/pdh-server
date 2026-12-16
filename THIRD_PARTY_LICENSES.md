@@ -62,6 +62,7 @@ Besonderheiten:
 | `github.com/jlaffaye/ftp` | v0.2.4 | direkt | ISC | <https://github.com/jlaffaye/ftp> |
 | `github.com/microsoft/go-mssqldb` | v1.7.2 | direkt | BSD-3-Clause | <https://github.com/microsoft/go-mssqldb> |
 | `github.com/mochi-mqtt/server/v2` | v2.7.9 | direkt | MIT | <https://github.com/mochi-mqtt/server> |
+| `github.com/pdfcpu/pdfcpu` | v0.16.4 | direkt | Apache-2.0 | <https://github.com/pdfcpu/pdfcpu> |
 | `github.com/pkg/sftp` | v1.13.12 | direkt | BSD-2-Clause | <https://github.com/pkg/sftp> |
 | `github.com/robfig/cron/v3` | v3.0.1 | direkt | MIT | <https://github.com/robfig/cron> |
 | `github.com/rs/zerolog` | v1.34.0 | direkt | MIT | <https://github.com/rs/zerolog> |
@@ -70,7 +71,7 @@ Besonderheiten:
 | `github.com/tailscale/hujson` | v0.0.0-20260727124030-b80ff77dac4f | direkt | BSD-3-Clause | <https://github.com/tailscale/hujson> |
 | `github.com/xuri/excelize/v2` | v2.8.0 | direkt | BSD-3-Clause | <https://github.com/xuri/excelize> |
 | `golang.org/x/crypto` | v0.58.0 | direkt | BSD-3-Clause | <https://pkg.go.dev/golang.org/x/crypto> |
-| `golang.org/x/image` | v0.46.0 | direkt | BSD-3-Clause | <https://pkg.go.dev/golang.org/x/image> |
+| `golang.org/x/image` | v0.47.0 | direkt | BSD-3-Clause | <https://pkg.go.dev/golang.org/x/image> |
 | `golang.org/x/net` | v0.60.0 | direkt | BSD-3-Clause | <https://pkg.go.dev/golang.org/x/net> |
 | `golang.org/x/oauth2` | v0.38.0 | direkt | BSD-3-Clause | <https://pkg.go.dev/golang.org/x/oauth2> |
 | `golang.org/x/sync` | v0.25.0 | direkt | BSD-3-Clause | <https://pkg.go.dev/golang.org/x/sync> |
@@ -86,6 +87,7 @@ Besonderheiten:
 | `github.com/alexbrainman/sspi` | v0.0.0-20250919150558-7d374ff0d59e | indirekt | BSD-3-Clause | <https://github.com/alexbrainman/sspi> |
 | `github.com/bahlo/generic-list-go` | v0.2.0 | indirekt | BSD-3-Clause | <https://github.com/bahlo/generic-list-go> |
 | `github.com/buger/jsonparser` | v1.1.2 | indirekt | MIT | <https://github.com/buger/jsonparser> |
+| `github.com/clipperhouse/uax29/v2` | v2.7.0 | indirekt | MIT | <https://github.com/clipperhouse/uax29> |
 | `github.com/coder/websocket` | v1.8.15 | indirekt | ISC | <https://github.com/coder/websocket> |
 | `github.com/creachadair/msync` | v0.10.1 | indirekt | BSD-3-Clause | <https://github.com/creachadair/msync> |
 | `github.com/dblohm7/wingoes` | v0.0.0-20260526185140-fb298caac7ca | indirekt | BSD-3-Clause | <https://github.com/dblohm7/wingoes> |
@@ -104,6 +106,7 @@ Besonderheiten:
 | `github.com/google/go-cmp` | v0.7.0 | indirekt | BSD-3-Clause | <https://github.com/google/go-cmp> |
 | `github.com/hashicorp/golang-lru/v2` | v2.0.7 | indirekt | MPL-2.0 | <https://github.com/hashicorp/golang-lru> |
 | `github.com/hdevalence/ed25519consensus` | v0.2.0 | indirekt | BSD-3-Clause | <https://github.com/hdevalence/ed25519consensus> |
+| `github.com/hhrutter/tiff` | v1.0.7 | indirekt | BSD-3-Clause | <https://github.com/hhrutter/tiff> |
 | `github.com/huin/goupnp` | v1.3.0 | indirekt | BSD-2-Clause | <https://github.com/huin/goupnp> |
 | `github.com/invopop/jsonschema` | v0.14.0 | indirekt | MIT | <https://github.com/invopop/jsonschema> |
 | `github.com/jackc/pgpassfile` | v1.0.0 | indirekt | MIT | <https://github.com/jackc/pgpassfile> |
@@ -114,6 +117,7 @@ Besonderheiten:
 | `github.com/kr/fs` | v0.1.0 | indirekt | BSD-3-Clause | <https://github.com/kr/fs> |
 | `github.com/mattn/go-colorable` | v0.1.15 | indirekt | MIT | <https://github.com/mattn/go-colorable> |
 | `github.com/mattn/go-isatty` | v0.0.24 | indirekt | MIT | <https://github.com/mattn/go-isatty> |
+| `github.com/mattn/go-runewidth` | v0.0.31 | indirekt | MIT | <https://github.com/mattn/go-runewidth> |
 | `github.com/mdlayher/netlink` | v1.11.2 | indirekt | MIT | <https://github.com/mdlayher/netlink> |
 | `github.com/mdlayher/socket` | v0.7.0 | indirekt | MIT | <https://github.com/mdlayher/socket> |
 | `github.com/mitchellh/go-ps` | v1.0.0 | indirekt | MIT | <https://github.com/mitchellh/go-ps> |
@@ -144,6 +148,7 @@ Besonderheiten:
 | `github.com/tidwall/pretty` | v1.2.1 | indirekt | MIT | <https://github.com/tidwall/pretty> |
 | `github.com/tidwall/sjson` | v1.2.5 | indirekt | MIT | <https://github.com/tidwall/sjson> |
 | `github.com/x448/float16` | v0.8.4 | indirekt | MIT | <https://github.com/x448/float16> |
+| `github.com/xdg-go/stringprep` | v1.0.4 | indirekt | Apache-2.0 | <https://github.com/xdg-go/stringprep> |
 | `github.com/xuri/efp` | v0.0.0-20230802181842-ad255f2331ca | indirekt | BSD-3-Clause | <https://github.com/xuri/efp> |
 | `github.com/xuri/nfp` | v0.0.0-20230819163627-dc951e3ffe1a | indirekt | BSD-3-Clause | <https://github.com/xuri/nfp> |
 | `go.yaml.in/yaml/v3` | v3.0.5 | indirekt | Apache-2.0 + MIT | <https://pkg.go.dev/go.yaml.in/yaml/v3> |
@@ -208,6 +213,11 @@ liegen daneben.
 | Roboto | SIL Open Font License 1.1 | `web/static/vendor/fonts/OFL-roboto.txt` | <https://github.com/google/fonts/tree/main/ofl/roboto> (Google Fonts, v51) |
 | Atkinson Hyperlegible | SIL Open Font License 1.1 | `web/static/vendor/fonts/OFL-atkinson.txt` | <https://github.com/google/fonts/tree/main/ofl/atkinsonhyperlegible> (Google Fonts, v12) |
 | Source Sans 3 | SIL Open Font License 1.1 | `web/static/vendor/fonts/OFL-source-sans.txt` | <https://github.com/google/fonts/tree/main/ofl/sourcesans3> (Google Fonts, v20) |
+
+Die PDF der Inventur (Zählliste, Protokoll, Storno-Nachtrag) betten die **Go-Schriften**
+(Go Regular, Go Bold; Bigelow & Holmes) als Teilmenge ein. Sie stecken im Modul `golang.org/x/image`
+(`font/gofont`) und stehen unter derselben BSD-3-Clause-Lizenz wie Go; der Lizenzhinweis steht
+in den Dateien des Moduls.
 
 ## 5. Programme, die PDH nicht mitliefert
 

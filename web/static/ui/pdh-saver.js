@@ -324,6 +324,12 @@
   ['pointerdown', 'keydown', 'wheel', 'input', 'change'].forEach(function (t) {
     window.addEventListener(t, onInput, { capture: true, passive: true });
   });
+  // Eigener Editor-Rahmen (pdh-signature.js): dessen Eingaben erreichen dieses Fenster nicht von selbst.
+  // field = das Feld, in das der Rahmen schreibt (für „ungespeichert“).
+  window.pdhSaverInput = function (ev, field) {
+    onInput(ev);
+    if (ev && ev.isTrusted === true && field && saverFieldDirty(field)) { noteDirty(true, Date.now()); }
+  };
   window.addEventListener('pointermove', function (ev) {
     if (ev.isTrusted !== true) {
       return;

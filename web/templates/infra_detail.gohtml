@@ -48,17 +48,17 @@
 </style>
 {{$n := .Node}}
 <div class="rec-head">
-  {{template "icon-button" (dict "Action" "back" "Href" (or (and .Parent (printf "/infrastructure/%s" .Parent.ID)) "/infrastructure"))}}
+  {{if not .NewFrame}}{{template "icon-button" (dict "Action" "back" "Href" (or (and .Parent (printf "/infrastructure/%s" .Parent.ID)) "/infrastructure"))}}{{end}}
   <div class="rec-img" style="display:flex;align-items:center;justify-content:center;font-size:24px;background:{{css $n.TypeBg}}" title="{{$n.TypeLabel}}"><i class="ti {{$n.TypeIcon}}"></i></div>
   <div class="t">
-    <h1>{{$n.Name}}</h1>
+    {{if .NewFrame}}<h2 class="wt-dtitle">{{$n.Name}}</h2>{{else}}<h1>{{$n.Name}}</h1>{{end}}
     <div class="sub">
       <a href="/infrastructure" style="color:var(--accent)">Infrastruktur</a>{{if .Parent}} › <a href="/infrastructure/{{.Parent.ID}}" style="color:var(--accent)">{{.Parent.Name}}</a>{{end}}
       · {{$n.TypeLabel}}{{if $n.Location}} · {{$n.Location}}{{end}}
       {{if .SetupState}}· <span class="badge {{if eq .SetupState "running"}}b-amber{{else}}b-red{{end}}" title="Rüstzeit der Anlage"><i class="ti {{kindIcon "setup"}}"></i> {{if eq .SetupState "running"}}{{t "Rüsten"}}{{else}}{{t "Störung durch Rüsten"}}{{end}}</span>{{end}}
     </div>
   </div>
-  <a class="btn btn-small" href="/a/{{$n.ID}}" title="Infoseite mit offenen Vorgängen – Ziel des QR-Codes"><i class="ti ti-qrcode"></i> QR &amp; Vorgänge</a>
+  {{if not .NewFrame}}{{/* neuer Rahmen: diese Tasten stehen im Menüband (infra_tree.go) */}}<a class="btn btn-small" href="/a/{{$n.ID}}" title="Infoseite mit offenen Vorgängen – Ziel des QR-Codes"><i class="ti ti-qrcode"></i> QR &amp; Vorgänge</a>
   {{if .CanManageRoles}}<a class="btn btn-small" href="/e/{{$n.ID}}?test=1" target="_blank" rel="noopener" title="Öffnet die Meldeseite, die Nicht-Angemeldete nach dem QR-Scan sehen (Testmeldungen beginnen mit „TEST:“)"><i class="ti ti-hand-finger"></i> Easy-Mode testen</a>{{end}}
   <a class="btn btn-small" href="/a/labels?infra={{$n.ID}}" target="_blank" rel="noopener" title="QR-Etikett drucken"><i class="ti ti-printer"></i></a>
   <div style="position:relative" oncontextmenu="toggleMenu('infra-menu'); return false;">
@@ -69,6 +69,7 @@
       {{template "icon-button" (dict "Action" "delete" "ShowLabel" true "Label" "Zum Löschen vormerken" "Class" "btn-small" "Style" "width:100%;justify-content:flex-start" "HxPost" (printf "/records/state/infrastructure/%s" $n.ID) "HxVals" "{\"action\":\"mark\"}" "HxTarget" (printf "#rmeta-%s" $n.ID) "HxConfirm" "Element zum Löschen vormerken? Es wird sofort deaktiviert; der Bereinigungslauf löscht es oder blendet es aus, falls es noch verwendet wird." "OnClick" "closeMenu('infra-menu')")}}
     </div>
   </div>
+{{end}}
 </div>
 
 {{if .Message}}<div class="rec-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
@@ -86,12 +87,14 @@
   <a class="rec-tab" data-tab="downtime" href="?tab=downtime"><i class="ti {{kindIcon "downtime"}}"></i> Stillstandsgründe{{if .DowntimeTab.Count}} <b>{{.DowntimeTab.Count}}</b>{{end}}</a>{{end}}
   <a class="rec-tab" data-tab="work" href="?tab=work"><i class="ti ti-clock-hour-4"></i> Arbeitszeiten{{if .WorkTab.Count}} <b>{{.WorkTab.Count}}</b>{{end}}</a>
   <a class="rec-tab" data-tab="records" href="?tab=records"><i class="ti ti-list-details"></i> Vorgänge</a>
+  <a class="rec-tab" data-tab="timebook" href="?tab=timebook"><i class="ti ti-clock-hour-4"></i> {{t "Zeitbuchungen"}}</a>
   <a class="rec-tab" data-tab="events" href="?tab=events"><i class="ti ti-timeline"></i> Anlagen-Historie</a>
   <a class="rec-tab" data-tab="fields" href="?tab=fields"><i class="ti ti-forms"></i> Feldsätze</a>
   <a class="rec-tab" data-tab="docs" href="?tab=docs"><i class="ti ti-paperclip"></i> Dokumente</a>
   {{if or .HMI.View .HMI.Manage .HMI.Kiosk}}<a class="rec-tab" data-tab="hmi" href="?tab=hmi"><i class="ti ti-device-desktop-analytics"></i> HMI</a>{{end}}
   {{if .ESPPDHTab}}<a class="rec-tab" data-tab="esppdh" href="?tab=esppdh"><i class="ti ti-cpu"></i> ESPPDH</a>{{end}}
   {{if .GaugeTab}}<a class="rec-tab" data-tab="gauges" href="?tab=gauges"><i class="ti ti-ruler-measure"></i> {{t "Messmittel"}}</a>{{end}}
+  {{if .ReadingsTab}}<a class="rec-tab" data-tab="readings" href="?tab=readings"><i class="ti ti-chart-line"></i> {{t "Messwerte"}}</a>{{end}}
   {{if .CompanyTab}}<a class="rec-tab" data-tab="firma" href="?tab=firma"><i class="ti ti-building"></i> Firma</a>{{end}}
   <a class="rec-tab" data-tab="links" href="?tab=links"><i class="ti ti-link"></i> Verknüpfungen{{if .LinkCount}} <b>{{.LinkCount}}</b>{{end}}</a>
   <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Änderungen</a>
@@ -206,8 +209,8 @@
     <div class="form-group"><label class="form-label">Abteilung</label>
       <select name="department_id" class="form-input"><option value="">– von übergeordneter Anlage erben –</option>{{range .Departments}}<option value="{{.ID}}" {{if eq .ID $.DepartmentID}}selected{{end}}>{{.Name}}</option>{{end}}</select>
       <div class="rec-sub" style="margin-top:3px">Bestimmt, welche Abteilung die Vorgänge dieser Anlage sieht. Gilt auch für alle Unteranlagen ohne eigene Abteilung.</div></div>
-    <div class="form-group"><label class="form-label">Verantwortlich</label>
-      <select name="responsible_to" class="form-input"><option value="">– von übergeordneter Anlage erben{{if and .EffectiveResp .RespFromID}} ({{.EffectiveResp}}){{end}} –</option>{{range .Users}}<option value="{{.ID}}" {{if eq .ID $.ResponsibleID}}selected{{end}}>{{.Name}}</option>{{end}}</select>
+    <div data-team-scope class="form-group"><label class="form-label">Verantwortlich</label>
+      <select data-team-select name="responsible_to" class="form-input"><option value="">– von übergeordneter Anlage erben{{if and .EffectiveResp .RespFromID}} ({{.EffectiveResp}}){{end}} –</option>{{range .Users}}<option value="{{.ID}}" {{if eq .ID $.ResponsibleID}}selected{{end}}{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}</select>{{template "team-all"}}
       <div class="rec-sub" style="margin-top:3px">Ansprechperson für diese Anlage. Gilt auch für alle Unteranlagen ohne eigene Angabe.</div></div>
     {{if .CanKioskAssign}}
     <div class="form-group"><label class="form-label">Kiosk-Terminal</label>
@@ -239,7 +242,7 @@
       {{range $k.Items}}{{if eq .Status "superseded"}}{{template "obligation-row" (dict "O" . "K" $k "NodeID" $.Node.ID "Users" $.Users "Today" $.Today "EditKinds" $.ObEditKinds "Partners" $.Partners)}}{{end}}{{end}}
     </details>{{end}}
     {{if not $k.Items}}<div class="rec-sub" style="padding:10px 0">{{t $k.Def.Empty}}</div>{{end}}
-    {{if $k.Rights.Edit}}<div id="ob-new-{{$k.Def.Key}}" class="ob-new" hidden>{{template "obligation-form" (dict "O" nil "Users" $.Users "Action" (printf "/infrastructure/%s/obligations" $.Node.ID) "Kind" $k.Def.Key "EditKinds" $.ObEditKinds "Partners" $.Partners)}}</div>{{end}}
+    {{if $k.Rights.Edit}}<div id="ob-new-{{$k.Def.Key}}" class="ob-new" hidden>{{template "obligation-form" (dict "O" nil "Users" $.Users "Action" (printf "/infrastructure/%s/obligations" $.Node.ID) "Kind" $k.Def.Key "EditKinds" $.ObEditKinds "Partners" $.Partners "Orders" $.OrdersDefault)}}</div>{{end}}
   </div>
   {{end}}
   <p class="rec-sub"><i class="ti ti-bell"></i> Erinnerung: Die verantwortliche Person (sonst die Admins) bekommt eine Chat-Nachricht von „Service“ – zu Beginn des Vorlaufs und noch einmal, wenn die Fälligkeit überschritten ist.{{range .ObKinds}}{{if .Def.Cyber}} {{t "Cybersecurity sehen nur Personen mit dem Recht dafür."}}{{end}}{{end}}</p>
@@ -358,6 +361,14 @@
       <div style="font-size:12px;color:var(--muted);padding:14px 0;text-align:center">{{t "Vorgänge werden geladen …"}}</div>
     </div>
     <section class="wa-board-reader" data-feed-host aria-live="polite" aria-label="{{t "Meldungen des Vorgangs"}}" hidden></section>
+  </div>
+</div>
+
+<!-- ── Zeitbuchungen: gebuchte Zeit gesamt und einzeln (time_target.go), auch für Fahrzeuge ── -->
+<div class="rec-pane" data-pane="timebook">
+  <div class="card" id="infra-timebook">
+    <div class="card-title"><span><i class="ti ti-clock-hour-4"></i> {{t "Zeitbuchungen"}}</span></div>
+    <div class="tt-wrap" hx-get="/time/ziel/infra/{{.Node.ID}}" hx-trigger="load" hx-swap="innerHTML"><p class="rec-sub">{{t "Wird geladen …"}}</p></div>
   </div>
 </div>
 
@@ -485,6 +496,13 @@
   <div hx-get="/infrastructure/{{.Node.ID}}/esppdh" hx-trigger="load, every 10s" hx-swap="innerHTML"><p class="rec-sub">Werte werden geladen …</p></div></div>
 </div>
 {{end}}
+{{if .ReadingsTab}}
+<!-- ── Messwerte: Verlauf der Messgrößen (readings_web.go) ── -->
+<div class="rec-pane" data-pane="readings">
+  <div class="card"><div class="card-title"><span><i class="ti ti-chart-line" aria-hidden="true"></i> {{t "Messwerte"}}</span></div>
+  <div hx-get="/infrastructure/{{.Node.ID}}/readings" hx-trigger="load" hx-swap="innerHTML"><p class="rec-sub">{{t "Wird geladen …"}}</p></div></div>
+</div>
+{{end}}
 {{if .GaugeTab}}
 <!-- ── Messmittel: Messmittel mit diesem Einsatzort (gauges_detail.go) ── -->
 <div class="rec-pane" data-pane="gauges">
@@ -544,7 +562,7 @@
 {{end}}
 
 <!-- ── Verknüpfungen ── -->
-<div class="rec-pane" data-pane="links">{{template "record-links-slot" (dict "Module" "infrastructure" "ID" .Node.ID)}}</div>
+<div class="rec-pane" data-pane="links">{{if .Hoses}}{{template "hose-list" (dict "V" .Hoses "NodeID" .Node.ID)}}{{end}}{{template "record-links-slot" (dict "Module" "infrastructure" "ID" .Node.ID)}}</div>
 
 <!-- ── Änderungen ── -->
 <div class="rec-pane" data-pane="history">{{template "record-history-slot" (dict "Module" "infrastructure" "ID" .Node.ID)}}</div>
@@ -556,8 +574,9 @@
     <div class="rec-row ob-row ob-{{$st}}" data-rx data-rx-title="{{$o.Title}}">
       <i class="ti {{if eq $st "overdue"}}ti-alert-octagon{{else if eq $st "soon"}}ti-bell-ringing{{else if $spec}}{{.K.Def.Icon}}{{else}}ti-circle-check{{end}} ob-ic"></i>
       <div class="grow"><b>{{$o.Title}}</b>
-        <div class="rec-sub">{{if $spec}}{{t $o.DocType}}{{if $o.Version}} · {{t "Fassung"}} {{$o.Version}}{{end}}{{if $o.PartnerName}} · {{t "Lieferant"}}: {{$o.PartnerName}}{{end}} · {{end}}{{if $o.Basis}}{{$o.Basis}} · {{end}}{{if $o.IntervalMonths}}alle {{$o.IntervalMonths}} Monate{{else}}einmalig{{end}}{{if $o.Inspector}} · {{$o.Inspector}}{{end}}{{if $o.ResponsibleName}} · <i class="ti ti-user"></i> {{$o.ResponsibleName}}{{end}}</div>
+        <div class="rec-sub">{{if $spec}}{{t $o.DocType}}{{if $o.Version}} · {{t "Fassung"}} {{$o.Version}}{{end}}{{if $o.PartnerName}} · {{t "Lieferant"}}: {{$o.PartnerName}}{{end}} · {{end}}{{if $o.Basis}}{{$o.Basis}} · {{end}}{{if $o.IntervalMonths}}alle {{$o.IntervalMonths}} Monate{{else}}einmalig{{end}}{{if $o.MonthEnd}} · {{t "zum Monatsende"}}{{end}}{{if $o.CreateTask}} · <i class="ti {{kindIcon "maintenance"}}"></i> {{t "erzeugt Wartungsauftrag"}}{{end}}{{if $o.Inspector}} · {{$o.Inspector}}{{end}}{{if $o.ResponsibleName}} · <i class="ti ti-user"></i> {{$o.ResponsibleName}}{{end}}</div>
         {{with $o.DetailItems}}<div class="rec-sub">{{range $i, $d := .}}{{if $i}} · {{end}}{{t $d.Label}}: {{if $d.Free}}{{$d.Value}}{{else}}{{t $d.Value}}{{end}}{{end}}</div>{{end}}
+        {{if $o.OpenTaskID}}<div class="rec-sub"><a href="/maintenance/tasks/{{$o.OpenTaskID}}"><i class="ti {{kindIcon "maintenance"}}"></i> {{t "Offener Wartungsauftrag"}}</a></div>{{end}}
         {{if and $spec $o.ReleasedOn (or (eq $o.Status "released") (eq $o.Status "accepted"))}}<div class="rec-sub">{{if eq $o.Status "accepted"}}{{t "Abgenommen"}}{{else}}{{t "Freigegeben"}}{{end}}{{if $o.ReleasedBy}} {{t "von"}} {{$o.ReleasedBy}}{{end}} {{t "am"}} {{$o.ReleasedOn}}</div>{{end}}</div>
       <div style="text-align:right;white-space:nowrap">{{if $spec}}<span class="badge {{$o.StatusClass}}">{{t $o.StatusLabel}}</span> {{end}}{{if $o.ShowState}}<span class="badge {{$o.StateClass}}">{{$o.StateLabel}}</span>{{end}}
         <div class="rec-sub">{{if and $o.NextDue (not $old)}}fällig {{$o.NextDue}}{{end}}{{if $o.LastDone}} · zuletzt {{$o.LastDone}}{{end}}</div></div>
@@ -609,21 +628,27 @@
 {{/* Eintrag anlegen oder ändern: O = obligationView oder nil, Kind = vorgewählte Art, EditKinds = erlaubte Arten.
      Die Felder einer Art stehen in einem Block mit data-ob-kinds; pdh (obSync) blendet die Blöcke der nicht
      gewählten Art aus und deaktiviert sie. Ohne Skript sind alle sichtbar. Ein Status kommt nie aus dem Formular. */}}
-{{define "obligation-form"}}{{$o := .O}}{{$kind := .Kind}}{{$ed := .EditKinds}}{{$opt := obOptions}}{{$partners := .Partners}}
+{{define "obligation-form"}}{{$o := .O}}{{$kind := .Kind}}{{$ed := .EditKinds}}{{$opt := obOptions}}{{$partners := .Partners}}{{$orderDefault := .Orders}}{{$orders := false}}{{range $ed}}{{if or (eq .Key "inspection") (eq .Key "replacement")}}{{$orders = true}}{{end}}{{end}}
 <form class="rec-form ob-form" method="post" action="{{.Action}}">
   <div class="cols">
     <div class="form-group"><label class="form-label">{{t "Art"}}</label>
       <select name="kind" class="form-input">{{range $ed}}<option value="{{.Key}}" {{if eq .Key $kind}}selected{{end}}>{{t .Label}}</option>{{end}}</select></div>
-    <div class="form-group" style="grid-column:span 2"><label class="form-label">Bezeichnung *</label><input name="title" class="form-input" required maxlength="200" value="{{if $o}}{{$o.Title}}{{end}}" placeholder="{{if eq $kind "inspection"}}z. B. Prüfung elektrischer Anlagen (DGUV V3){{else if eq $kind "cybersecurity"}}z. B. Cybersecurity-Bewertung Steuerung{{else if eq $kind "specification"}}z. B. Pflichtenheft Presse 3{{else}}z. B. GBU Bandsäge – Schnitt- und Lärmgefährdung{{end}}"></div>
-    <div class="form-group"><label class="form-label">Grundlage</label><input name="basis" class="form-input" maxlength="200" value="{{if $o}}{{$o.Basis}}{{end}}" placeholder="{{if eq $kind "inspection"}}BetrSichV, DGUV V3 …{{else if eq $kind "cybersecurity"}}IEC 62443, NIS-2, Cyber Resilience Act …{{else if eq $kind "specification"}}VDI 2519 …{{else}}ArbSchG §5, BetrSichV §3{{end}}"></div>
-    <div class="form-group"><label class="form-label">{{if or (eq $kind "inspection") (eq $kind "cybersecurity")}}Prüfer / Firma{{else}}Erstellt von{{end}}</label><input name="inspector" class="form-input" maxlength="200" value="{{if $o}}{{$o.Inspector}}{{end}}"></div>
-    <div class="form-group"><label class="form-label">Intervall (Monate, 0 = einmalig)</label><input type="number" name="interval_months" min="0" max="240" class="form-input" value="{{if $o}}{{$o.IntervalMonths}}{{else if eq $kind "specification"}}0{{else if eq $kind "risk_assessment"}}24{{else}}12{{end}}"></div>
+    <div class="form-group" style="grid-column:span 2"><label class="form-label">Bezeichnung *</label><input name="title" class="form-input" required maxlength="200" value="{{if $o}}{{$o.Title}}{{end}}" placeholder="{{if eq $kind "inspection"}}z. B. Prüfung elektrischer Anlagen (DGUV V3){{else if eq $kind "replacement"}}{{t "z. B. Schlauchleitung tauschen"}}{{else if eq $kind "cybersecurity"}}z. B. Cybersecurity-Bewertung Steuerung{{else if eq $kind "specification"}}z. B. Pflichtenheft Presse 3{{else}}z. B. GBU Bandsäge – Schnitt- und Lärmgefährdung{{end}}"></div>
+    <div class="form-group"><label class="form-label">Grundlage</label><input name="basis" class="form-input" maxlength="200" value="{{if $o}}{{$o.Basis}}{{end}}" placeholder="{{if eq $kind "inspection"}}BetrSichV, DGUV V3 …{{else if eq $kind "replacement"}}DGUV Regel 113-020 …{{else if eq $kind "cybersecurity"}}IEC 62443, NIS-2, Cyber Resilience Act …{{else if eq $kind "specification"}}VDI 2519 …{{else}}ArbSchG §5, BetrSichV §3{{end}}"></div>
+    <div class="form-group"><label class="form-label">{{if or (eq $kind "inspection") (eq $kind "replacement") (eq $kind "cybersecurity")}}Prüfer / Firma{{else}}Erstellt von{{end}}</label><input name="inspector" class="form-input" maxlength="200" value="{{if $o}}{{$o.Inspector}}{{end}}"></div>
+    <div class="form-group"><label class="form-label">Intervall (Monate, 0 = einmalig)</label><input type="number" name="interval_months" min="0" max="240" class="form-input" value="{{if $o}}{{$o.IntervalMonths}}{{else if eq $kind "specification"}}0{{else if eq $kind "risk_assessment"}}24{{else if eq $kind "replacement"}}72{{else}}12{{end}}"></div>
     <div class="form-group"><label class="form-label">Zuletzt erledigt</label><input type="date" name="last_done" class="form-input" value="{{if $o}}{{$o.LastDoneISO}}{{end}}"></div>
     <div class="form-group"><label class="form-label">Nächste Fälligkeit</label><input type="date" name="next_due" class="form-input" value="{{if $o}}{{$o.NextDueISO}}{{end}}" title="leer = zuletzt erledigt + Intervall"></div>
     <div class="form-group"><label class="form-label">Erinnern (Tage vorher)</label><input type="number" name="remind_days" min="0" max="365" class="form-input" value="{{if $o}}{{$o.RemindDays}}{{else}}30{{end}}"></div>
-    <div class="form-group"><label class="form-label">Verantwortlich (bekommt die Erinnerung)</label>
-      <select name="responsible_to" class="form-input"><option value="">– Admins –</option>{{range .Users}}<option value="{{.ID}}" {{if and $o (eq .ID $o.ResponsibleID)}}selected{{end}}>{{.Name}}</option>{{end}}</select></div>
+    <div data-team-scope class="form-group"><label class="form-label">Verantwortlich (bekommt die Erinnerung)</label>
+      <select data-team-select name="responsible_to" class="form-input"><option value="">– Admins –</option>{{range .Users}}<option value="{{.ID}}" {{if and $o (eq .ID $o.ResponsibleID)}}selected{{end}}{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}</select>{{template "team-all"}}</div>
   </div>
+  {{if $orders}}
+  <div class="ob-kind-fields" data-ob-kinds="inspection replacement">
+    <label class="ih-check"><input type="checkbox" name="create_task" value="1" {{if $o}}{{if $o.CreateTask}}checked{{end}}{{else if $orderDefault}}checked{{end}}> {{t "Wartungsauftrag erzeugen (im Erinnerungsvorlauf)"}}</label>
+    <label class="ih-check"><input type="checkbox" name="month_end" value="1" {{if and $o $o.MonthEnd}}checked{{end}}> {{t "Fälligkeit zum Monatsende (z. B. TÜV)"}}</label>
+  </div>
+  {{end}}
   {{range $ed}}
   {{if eq .Key "cybersecurity"}}{{$prot := ""}}{{$rem := ""}}{{if $o}}{{$prot = index $o.Details "protection"}}{{$rem = index $o.Details "remote"}}{{end}}
   <div class="ob-kind-fields" data-ob-kinds="cybersecurity">
@@ -675,7 +700,17 @@
 
 {{block "scripts" .}}
 <script>
-function toggleMenu(id){const m=document.getElementById(id);m.style.display=m.style.display==='none'?'block':'none';}
+{{if .NewFrame}}// Standardtasten im Menüband (pdh-std.js): Neu = Unteranlage; Sammelanlegen und Einfügen führt die Liste aus
+document.addEventListener('DOMContentLoaded', function () {
+  if (!window.pdhStd) return;
+  window.pdhStd.register({
+    cards: ['add-child'],
+    newItem: function () { openAddChild(); },
+    bulk: function (sel) { location.href = '/infrastructure?liste=1&bulk=' + encodeURIComponent(sel || {{.Node.ID}}); },
+    copyTo: function (clip, target) { location.href = '/infrastructure?liste=1&kopieren=' + encodeURIComponent(clip.id) + '&ziel=' + encodeURIComponent(target || ''); }
+  });
+});
+{{end}}function toggleMenu(id){const m=document.getElementById(id);m.style.display=m.style.display==='none'?'block':'none';}
 function closeMenu(id){document.getElementById(id).style.display='none';}
 document.addEventListener('click',e=>{if(!e.target.closest('[onclick*="toggleMenu"]')&&!e.target.closest('[id$="-menu"]'))document.querySelectorAll('[id$="-menu"]').forEach(m=>m.style.display='none');});
 // Prüfungen & Nachweise: Unterformulare im aufgeklappten Bereich, neues Formular je Art

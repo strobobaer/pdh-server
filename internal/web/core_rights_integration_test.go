@@ -58,6 +58,9 @@ func TestCoreSettingsSingleRightsIntegration(t *testing.T) {
 	}
 	term := e.user("csterm", e.role, true) // Systembenutzer mit Rüstzeiten-Recht: kein Core-Zugang
 	e.grant(term, permSetupEdit, "", true)
+	for _, p := range people { // wie im Programm: der Bereich Verwaltung ist sichtbar
+		e.grant(p.uid, areaPerm("verwaltung"), "", true)
+	}
 	e.warm()
 	e.inRepoRoot()
 
@@ -288,7 +291,9 @@ func coreRole(e *srEnv, name string, grants ...string) string {
 		_, _ = e.pool.Exec(bg, `DELETE FROM role_permissions WHERE role_id = $1::uuid`, rid)
 		_, _ = e.pool.Exec(bg, `DELETE FROM roles WHERE id = $1::uuid`, rid)
 	})
-	for _, g := range grants {
+	// Wie im Programm sieht die Rolle den Bereich Verwaltung (Migration 315 bzw.
+	// Vorauswahl beim Anlegen) – sonst fehlte der Menüpunkt schon deshalb.
+	for _, g := range append([]string{areaPerm("verwaltung")}, grants...) {
 		perm, dept, _ := strings.Cut(g, "@")
 		e.exec(`INSERT INTO role_permissions (role_id, permission_id, department_id)
 			SELECT $1::uuid, id, NULLIF($3, '')::uuid FROM permissions WHERE key = $2`, rid, perm, dept)

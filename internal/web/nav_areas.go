@@ -27,19 +27,21 @@ var navAreaDefs = []struct {
 	{"start", "Start", "ti-home", []string{"time", "dashboard", "leitstand"}},
 	{"vorgaenge", "Vorgänge", "ti-list-details", []string{"faults", "tickets", "tasks", "maintenance", "setup", "downtime", "kvp", "projects"}},
 	{"anlagen", "Anlagen", "ti-building-factory-2", []string{"infrastructure", "plantwatch", "it", "vpn", "esppdh", "energy"}},
-	{"material", "Material", "ti-package", []string{"inventory", "inventory-book", "inventory-transfer", "inventory-stocktake", "bm", "storage", "inventory-movements", "procurement", "purchases", "directory"}},
+	{"material", "Material", "ti-package", []string{"inventory", "inventory-book", "inventory-transfer", "inventory-stocktake", "bm", "storage", "inventory-movements", "inventory-stock-at", "inventory-ledger-audit", "procurement", "purchases", "directory"}},
 	{"messmittel", "Messmittel", "ti-ruler-measure", []string{"gauges"}},
+	{"labor", "Labor", "ti-flask", []string{"lab", "lab-plans"}},
 	{"planung", "Planung", "ti-calendar", []string{"time", "shifts", "calendar", "attendance"}},
-	{"wissen", "Wissen", "ti-books", []string{"ms", "ms-handbook", "ms-process", "ms-instruction", "ms-form", "m365", "trainings"}},
+	{"wissen", "Wissen", "ti-books", []string{"ms", "ms-handbook", "ms-process", "ms-instruction", "ms-form", "legal", "m365", "trainings"}},
 	{"daten", "Daten", "ti-chart-bar", []string{"statistics", "import", "export", "sync", "datanet"}},
-	{"verwaltung", "Verwaltung", "ti-settings", []string{"users", "orgunits", "orgchart", "roles", "core", "serverconfig", "network", "tailnet", "backup", "cleanup", "printers", "appdevices", "kiosk", "leitstaende", "terminal-slides", "costcenters", "categories", "icons", "ui-catalog", "ui-layout", "saver-device", "services-admin", "mcp", "mcp-proposals", "sso"}},
+	{"verwaltung", "Verwaltung", "ti-settings", []string{"users", "orgunits", "orgchart", "roles", "core", "serverconfig", "network", "tailnet", "backup", "cleanup", "printers", "labeldesign", "appdevices", "kiosk", "leitstaende", "terminal-slides", "costcenters", "categories", "icons", "ui-catalog", "ui-layout", "direktlinks", "saver-device", "support", "services-admin", "mcp", "mcp-proposals", "sso"}},
 	{"dienste", "Dienste", "ti-apps", []string{"services", "nextcloud"}},
 }
 
 // navOutsideAreas: Einträge außerhalb der Bereiche – „Neu anlegen“ (Menüband, Strg+K),
 // Chat und Handbuch (rechte Leiste, Benutzermenü), Zuweisung („Zuweisen“ im Band Start,
 // Entwurf 11.3).
-var navOutsideAreas = map[string]bool{"assign": true, "chat": true, "help": true, "assignments": true}
+// „Protokolle“ steht als fester Reiter in jedem Bereich (protocol_pages.go).
+var navOutsideAreas = map[string]bool{"assign": true, "chat": true, "help": true, "assignments": true, "protocols": true}
 
 // navSharedItems: Einträge, die in mehreren Bereichen stehen (Zeiterfassung in Start
 // und Planung, Entwurf 11.9). Ihre Bänder tragen ?bereich=, damit der Bereich bleibt.
@@ -61,6 +63,18 @@ type uiAreaPrefs struct {
 	// Tree: Baum der Vorgangsseiten (Ansicht › Baum, work_frame.go): "full" (Vorgabe)
 	// oder "plant" (nur Anlagen). Eigener Schreibweg setOwnTreeMode.
 	Tree string `json:"tree,omitempty"`
+	// FeedRows: Zeilen je Spalte im Lesebereich (3, 5, 10 oder 20; feed_columns.go). Eigener
+	// Schreibweg setOwnFeedRows; 0 = die Vorgabe der Firma.
+	FeedRows int `json:"feedrows,omitempty"`
+	// RibbonText: Menüband mit Text unter den Symbolen (Vorgabe: nur Symbole; ribbon_text.go).
+	RibbonText bool `json:"ribbontext,omitempty"`
+	// Start: Seite nach der Anmeldung, "leitstand" oder "" = Startseite (start_page.go).
+	Start string `json:"start,omitempty"`
+	// OpenView: Ansicht des Widgets „Offene Vorgänge“, "tiles" oder "board"; "" = Tabelle
+	// (dashboard_view.go).
+	OpenView string `json:"vgview,omitempty"`
+	// OpenDone: Widget „Offene Vorgänge“ zeigt auch Erledigte (nicht archivierte); Vorgabe aus.
+	OpenDone bool `json:"vgdone,omitempty"`
 }
 
 // Home: Ziel des Bereichsknopfs – die erste Unterseite, die nicht in mehreren Bereichen
@@ -83,6 +97,8 @@ type areaView struct {
 	Current   string    // Bereich der aktuellen Seite
 	Tabs      []navItem // Unterseiten des aktuellen Bereichs
 	Favorites []navItem
+	// HiddenPage: die Seite steht nur in einem ausgeblendeten Bereich – ihr Band bleibt (ribbon.go).
+	HiddenPage bool
 }
 
 // sanitizeAreaPrefs: nur bekannte Bereiche (ohne Doppel, höchstens 9) und bekannte
@@ -107,9 +123,20 @@ func sanitizeAreaPrefs(p uiAreaPrefs) uiAreaPrefs {
 			out.Favorites = append(out.Favorites, k)
 		}
 	}
+	out.RibbonText = p.RibbonText
+	if v := openView(p.OpenView); v != openViewTable {
+		out.OpenView = v
+	}
+	out.OpenDone = p.OpenDone
+	if p.Start == startPageLeitstand {
+		out.Start = p.Start
+	}
 	out.Quick = sanitizeQuick(p.Quick)
 	if p.Tree == workTreeModeFull || p.Tree == workTreeModePlant {
 		out.Tree = p.Tree
+	}
+	if feedRowsValid(p.FeedRows) {
+		out.FeedRows = p.FeedRows
 	}
 	return out
 }
@@ -141,7 +168,16 @@ func buildAreasAssigned(b *BaseData, prefs uiAreaPrefs, want string, asg navAssi
 		return navItemFor(b, d), true
 	}
 	byKey := map[string]navArea{}
+	hiddenPage := false
 	for _, def := range asg.Areas {
+		if b.areaOff[def.Key] { // ohne Bereichsrecht ganz weg (area_rights.go)
+			for _, k := range def.Items {
+				if it, ok := visible(k); ok && (it.Page != "" && it.Page == b.Page || k == "services" && b.Page == "service") {
+					hiddenPage = true
+				}
+			}
+			continue
+		}
 		label := def.Label
 		if label == "" {
 			label = navAreaDefaultLabel(def.Key)
@@ -184,8 +220,17 @@ func buildAreasAssigned(b *BaseData, prefs uiAreaPrefs, want string, asg navAssi
 			}
 		}
 	}
+	// Protokolle gehören zu jedem Bereich: man bleibt, wo man den Reiter geöffnet hat
+	if b.Page == "protocols" && v.Current == "" {
+		for _, a := range v.Areas {
+			if a.Key == want {
+				v.Current, v.Tabs = a.Key, a.Items
+			}
+		}
+	}
+	v.HiddenPage = hiddenPage && v.Current == ""
 	for _, k := range prefs.Favorites {
-		if it, ok := visible(k); ok {
+		if it, ok := visible(k); ok && !b.navOff[k] {
 			v.Favorites = append(v.Favorites, it)
 		}
 	}
@@ -286,7 +331,7 @@ func readAreaPrefs(r *http.Request) (areaPrefsRequest, bool) {
 func (h *Handler) setOwnAreaPrefs(ctx context.Context, uid string, p uiAreaPrefs) error {
 	p = sanitizeAreaPrefs(p)
 	val := ""
-	if len(p.Order) > 0 || len(p.Favorites) > 0 || len(p.Quick) > 0 || p.Tree != "" {
+	if len(p.Order) > 0 || len(p.Favorites) > 0 || len(p.Quick) > 0 || p.Tree != "" || p.FeedRows != 0 || p.RibbonText || p.Start != "" || p.OpenView != "" || p.OpenDone {
 		b, _ := json.Marshal(p)
 		val = string(b)
 	}
@@ -297,9 +342,9 @@ func (h *Handler) setOwnAreaPrefs(ctx context.Context, uid string, p uiAreaPrefs
 	// (Schlüssel tree) bleiben so, wie sie in der Datenbank stehen – sie haben eigene
 	// Schreibwege (updateOwnQuick in quickstart.go, setOwnTreeMode). So überschreibt
 	// das Speichern von Favoriten nie eine gleichzeitig gespeicherte Auswahl.
-	p.Quick, p.Tree = nil, ""
+	p.Quick, p.Tree, p.FeedRows, p.RibbonText, p.Start, p.OpenView, p.OpenDone = nil, "", 0, false, "", "", false
 	b, _ := json.Marshal(p)
-	_, err := h.db.Exec(ctx, `UPDATE users SET ui_areas = NULLIF(jsonb_strip_nulls($2::jsonb || jsonb_build_object('quick', ui_areas->'quick', 'tree', ui_areas->'tree')), '{}'::jsonb)
+	_, err := h.db.Exec(ctx, `UPDATE users SET ui_areas = NULLIF(jsonb_strip_nulls($2::jsonb || jsonb_build_object('quick', ui_areas->'quick', 'tree', ui_areas->'tree', 'feedrows', ui_areas->'feedrows', 'ribbontext', ui_areas->'ribbontext', 'start', ui_areas->'start', 'vgview', ui_areas->'vgview', 'vgdone', ui_areas->'vgdone')), '{}'::jsonb)
 		WHERE id = $1::uuid`, uid, string(b))
 	return err
 }

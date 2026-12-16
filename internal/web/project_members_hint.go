@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"fmt"
+	"pdh/internal/core/assignees"
 	"strings"
 
 	"pdh/internal/core/archive"
@@ -23,7 +24,11 @@ func memberOpenAssignedSQL() string {
 	}
 	var parts []string
 	for _, k := range []string{"fault", "ticket", "maintenance_task", "setup"} {
-		parts = append(parts, `(SELECT count(*) FROM `+archive.Kinds[k].Table+` WHERE assigned_to = $2::uuid AND `+open(k)+`)`)
+		mine := `assigned_to = $2::uuid`
+		if assignees.Supported(k) { // auch weitere Zuständige (record_assignees)
+			mine = `(` + mine + ` OR ` + assignees.Cond(k, archive.Kinds[k].Table, "$2::uuid") + `)`
+		}
+		parts = append(parts, `(SELECT count(*) FROM `+archive.Kinds[k].Table+` WHERE `+mine+` AND `+open(k)+`)`)
 	}
 	parts = append(parts, `(SELECT count(*) FROM tasks WHERE `+open("task")+
 		` AND EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.task_id = tasks.id AND ta.user_id = $2::uuid))`)

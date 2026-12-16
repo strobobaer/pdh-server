@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"pdh/internal/core/rowtag"
 	"pdh/internal/core/feedtext"
 	"context"
 	"errors"
@@ -28,10 +29,10 @@ type TaskAction struct {
 func (r *Repository) AddAction(ctx context.Context, taskID, description, userID string) (*TaskAction, error) {
 	a := &TaskAction{TaskID: taskID, Description: description, CreatedBy: userID}
 	err := r.db.QueryRow(ctx, `
-		INSERT INTO task_actions (id, task_id, description, created_by)
-		VALUES (pdh_uuid_v7(), $1, $2, $3)
+		INSERT INTO task_actions (id, task_id, description, created_by, origin)
+		VALUES (pdh_uuid_v7(), $1, $2, $3, NULLIF($4, ''))
 		RETURNING id, created_at`,
-		taskID, description, userID,
+		taskID, description, userID, rowtag.Origin(ctx),
 	).Scan(&a.ID, &a.CreatedAt)
 	return a, err
 }
@@ -82,13 +83,11 @@ func (r *Repository) DeleteAction(ctx context.Context, taskID, id string) error 
 // AddActionDirect wird nur vom synclink-Paket aufgerufen (keine erneute
 // Sync-Ausloesung, um Endlosschleifen zu vermeiden).
 func (r *Repository) AddActionDirect(ctx context.Context, taskID, description, userID string) error {
-	_, err := r.db.Exec(ctx, `
-		INSERT INTO task_actions (id, task_id, description, created_by)
-		VALUES (pdh_uuid_v7(), $1, $2, $3)`,
-		taskID, description, userID)
+	_, err := r.db.Exec(ctx, `INSERT INTO task_actions (id, task_id, description, created_by, origin)
+		VALUES (pdh_uuid_v7(), $1, $2, $3, NULLIF($4, ''))`,
+		taskID, description, userID, rowtag.Origin(ctx))
 	return err
 }
-
 // ── Ersatzteil-Merkliste ───────────────────────────────────────
 
 type PendingPart struct {
@@ -167,7 +166,7 @@ type PartUsage struct {
 
 func (r *Repository) GetPartsUsage(ctx context.Context, taskID string) ([]*PartUsage, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT sm.id, sm.part_id, sp.name, sp.part_number, CASE WHEN sm.type::text IN ('in', 'unreserve') THEN -sm.qty ELSE sm.qty END, sm.created_by,
+		SELECT sm.id, sm.part_id, sp.name, sp.part_number, (sm.qty_before - sm.qty_after), sm.created_by,
 			u.first_name || ' ' || u.last_name, sm.created_at
 		FROM stock_movements sm
 		JOIN spare_parts sp ON sm.part_id = sp.id

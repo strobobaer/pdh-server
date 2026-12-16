@@ -641,3 +641,123 @@ func wizSamples(prefix string, n int) []terminalChoice {
 	}
 	return out
 }
+
+// Vorgangs-Assistent: Reiter, Aktionen, Schritte, Senden, Abschluss-Token (testdata/terminal_wizard_vorg.js).
+func TestTerminalWizardVorgScript(t *testing.T) {
+	wizNode(t, filepath.Join("testdata", "terminal_wizard_vorg.js"), wizScriptPath())
+}
+
+// Zeiterfassung, HMI und Schichtplan im Assistenten: Schritte, Senden, Prüfungen (testdata/terminal_wizard_zeit.js).
+func TestTerminalWizardZeitScript(t *testing.T) {
+	wizNode(t, filepath.Join("testdata", "terminal_wizard_zeit.js"), wizScriptPath())
+}
+
+// Vorschau des Vorgangs-Assistenten für deploy/lab/terminal-assistent/vorgaenge.js: PDH_TW_PREVIEW=<Ordner> schreibt
+// vorgaenge-/wartung-<variante>.html mit Beispieldaten und die Antworten von liste und detail.
+func TestTerminalWizardVorgPreview(t *testing.T) {
+	dir := os.Getenv("PDH_TW_PREVIEW")
+	if dir == "" {
+		t.Skip("PDH_TW_PREVIEW nicht gesetzt")
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	nodes, _ := wizTestNodes()
+	mk := func(typ string, n int, mine bool) []terminalVorgItemJSON {
+		var out []terminalVorgItemJSON
+		for i := 1; i <= n; i++ {
+			g := []string{"open", "work", "wait"}[i%3]
+			out = append(out, terminalVorgItemJSON{Sel: fmt.Sprintf("%s:%s-%d", typ, typ, i), Type: typ, ID: fmt.Sprintf("%s-%d", typ, i), Title: fmt.Sprintf("%s Nummer %d mit einem längeren Titel", typ, i),
+				Path: "Halle 1 › Linie 2 › Presse 3", Group: g, Status: "Offen", Due: "30.12.", Overdue: i%4 == 0, People: []terminalVorgPersonJSON{{ID: "p1", Name: "Anna"}}, Mine: mine && i < 3, CanAct: true, CanDone: true})
+		}
+		return out
+	}
+	people := []terminalVorgPersonJSON{{ID: "p1", Name: "Anna Beispiel"}, {ID: "p2", Name: "Ben Muster"}, {ID: "p3", Name: "Cem Test"}}
+	for _, fn := range []string{"vorgaenge", "wartung"} {
+		v := &terminalVorgWizData{People: people}
+		if fn == "vorgaenge" {
+			v.Kinds = []terminalVorgKindJSON{{Type: "fault", Label: "Störung", Plural: "Störungen"}, {Type: "ticket", Label: "Ticket", Plural: "Tickets"}, {Type: "task", Label: "Aufgabe", Plural: "Aufgaben"}}
+			v.Items = append(append(mk("fault", 9, true), mk("ticket", 5, false)...), mk("task", 3, false)...)
+		} else {
+			v.Kinds = []terminalVorgKindJSON{{Type: "maintenance", Label: "Wartung", Plural: "Wartungen"}}
+			v.Items = mk("maintenance", 6, false)
+			v.PDH = true
+		}
+		b, _ := json.Marshal(v)
+		for _, c := range []struct {
+			name string
+			dark bool
+		}{{"dunkel", true}, {"hell", false}} {
+			d := wizTestPage(nodes[:1], "")
+			d.Wiz.Fn, d.Wiz.Data.Fn, d.Wiz.Title, d.Wiz.Data.Title, d.Wiz.Vorg = fn, fn, wizPreviewTitle(fn), wizPreviewTitle(fn), true
+			d.Wiz.Data.Vorg = v
+			d.Scheme = "light"
+			if c.dark {
+				d.Scheme = "dark"
+			}
+			d.Wiz.Data.Card, d.Wiz.Data.Person = true, "Anna Beispiel"
+			if err := os.WriteFile(filepath.Join(dir, fn+"-"+c.name+".html"), []byte(wizRender(t, d)), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.WriteFile(filepath.Join(dir, fn+"-liste.json"), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Prüfschritt des Meldens (Befund Paket 1: Querformat 844 x 390)
+	d := wizTestPage(nodes, "")
+	d.Wiz.Fn, d.Wiz.Data.Fn, d.Wiz.Title, d.Wiz.Data.Title = "stoerung", "stoerung", "Störung melden", "Störung melden"
+	d.CardEvents = false
+	if err := os.WriteFile(filepath.Join(dir, "stoerung-ohne-dunkel.html"), []byte(wizRender(t, d)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Vorschau für deploy/lab/terminal-assistent/anzeige.js: Schichtplan, HMI und Zeiterfassung mit Beispieldaten.
+func TestTerminalWizardAnzeigePreview(t *testing.T) {
+	dir := os.Getenv("PDH_TW_PREVIEW")
+	if dir == "" {
+		t.Skip("PDH_TW_PREVIEW nicht gesetzt")
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	nodes, _ := wizTestNodes()
+	var days, rows []map[string]any
+	for i, n := range []string{"Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"} {
+		days = append(days, map[string]any{"label": fmt.Sprintf("%02d.12.", i+14), "short": n, "today": i == 1, "weekend": i > 4})
+	}
+	for i := 1; i <= 14; i++ {
+		var cells []map[string]any
+		for j := 0; j < 7; j++ {
+			cells = append(cells, map[string]any{"absent": (i+j)%9 == 0, "shift": []string{"Früh", "Spät", "Nacht"}[(i+j)%3], "time": "06:00–14:00", "duties": []string{"Bereitschaft"}})
+		}
+		rows = append(rows, map[string]any{"name": fmt.Sprintf("Person Nummer %d", i), "cells": cells})
+	}
+	plan := map[string]any{"depts": []map[string]any{{"id": "a", "name": "Instandhaltung", "sel": true}, {"id": "b", "name": "Produktion"}}, "dept": "a", "deptName": "Instandhaltung",
+		"plans": []map[string]any{{"id": "p1", "name": "Plan 1"}, {"id": "p2", "name": "Plan 2"}}, "week": "KW 51", "days": days, "rows": rows, "showToday": true,
+		"today": []map[string]any{{"title": "Früh", "names": []string{"Anna", "Ben"}}}}
+	hmi := map[string]any{"items": []map[string]any{{"id": "h1", "name": "HMI Presse 1", "control": true}, {"id": "h2", "name": "HMI Linie 2", "control": false}}}
+	zeit := map[string]any{"canAct": true, "card": true, "people": []map[string]any{{"id": "p1", "name": "Anna Beispiel"}}, "personId": "p1", "person": "Anna Beispiel",
+		"state": "away", "stateLabel": "Nicht anwesend", "can": map[string]any{"kommen": true}, "items": []map[string]any{}, "activities": []map[string]any{}}
+	for _, c := range []struct {
+		fn   string
+		ext  any
+		view bool
+	}{{"schichtplan", plan, true}, {"hmi", hmi, false}, {"zeit", zeit, false}} {
+		for _, dark := range []bool{true, false} {
+			d := wizTestPage(nodes[:1], "")
+			d.Wiz.Fn, d.Wiz.Data.Fn, d.Wiz.Title, d.Wiz.Data.Title = c.fn, c.fn, wizPreviewTitle(c.fn), wizPreviewTitle(c.fn)
+			d.Wiz.Data.Ext, d.Wiz.Data.View = c.ext, c.view
+			d.Scheme = "light"
+			name := c.fn + "-hell.html"
+			if dark {
+				d.Scheme, name = "dark", c.fn+"-dunkel.html"
+			}
+			d.Wiz.Data.Card, d.Wiz.Data.Person = true, "Anna Beispiel"
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(wizRender(t, d)), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}

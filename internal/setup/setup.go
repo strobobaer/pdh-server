@@ -235,7 +235,7 @@ func (w *wizard) finishOnce() { w.once.Do(func() { close(w.done) }) }
 
 func humanUsers(ctx context.Context, pool *pgxpool.Pool) (int, error) {
 	var n int
-	err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM users WHERE NOT COALESCE(is_bot, false)`).Scan(&n)
+	err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM users WHERE NOT COALESCE(is_bot, false) AND NOT COALESCE(is_system_user, false)`).Scan(&n)
 	if err != nil {
 		// Tabelle fehlt (leere Datenbank) oder aeltere Struktur
 		err2 := pool.QueryRow(ctx, `SELECT COUNT(*) FROM users`).Scan(&n)

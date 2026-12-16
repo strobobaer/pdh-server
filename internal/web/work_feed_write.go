@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html"
 	"net/http"
+	"pdh/internal/core/rowtag"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -27,6 +28,9 @@ import (
 // Antwort ist der neu gerenderte Baustein.
 
 const feedMaxLen = 4000 // Zeichen je Meldung
+
+// feedDeviceCauseMsg: Ursache und Lösung gehören einer Person (Gerätekonto: 403).
+const feedDeviceCauseMsg = "Ursache und Lösung nur mit Anmeldung oder Karte."
 
 // feedCauseSep trennt Einträge in Ursache/Lösung (feedSplitCause zerlegt an Leerzeilen).
 const feedCauseSep = "\n\n"
@@ -70,16 +74,26 @@ func feedKindAllowed(kinds []feedWriteKind, art string) bool {
 }
 
 // WorkFeedAdd: POST /work/{kind}/{id}/feed.
-func (h *Handler) WorkFeedAdd(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) WorkFeedAdd(w http.ResponseWriter, r *http.Request) { h.feedAdd(w, r, false) }
+
+// feedAdd: gemeinsamer Weg für Personen und Geräte (guest=false) und für Gäste über den Link des
+// Leitstands (guest=true, feed_guest.go: nur Maßnahme und Kommentar, Autor „Gast“, Grenzen).
+func (h *Handler) feedAdd(w http.ResponseWriter, r *http.Request, guest bool) {
 	k, ok := workKinds[chi.URLParam(r, "kind")]
 	id := chi.URLParam(r, "id")
 	u := getUser(r)
-	if !ok || h.db == nil || !bareUUIDRe.MatchString(id) || u.ID == "" {
+	if !ok || h.db == nil || !bareUUIDRe.MatchString(id) || (!guest && u.ID == "") {
 		http.NotFound(w, r)
 		return
 	}
+	load := func() (workFeedData, error) {
+		if guest {
+			return h.loadGuestFeed(r, k, id)
+		}
+		return h.loadWorkFeed(r, k, id, nil)
+	}
 	// Sicht wie die Kurzansicht: nicht sichtbar = 404, nie ein Inhalt
-	d, err := h.loadWorkFeed(r, k, id, nil)
+	d, err := load()
 	if err != nil {
 		if errors.Is(err, errFeedNotFound) {
 			http.NotFound(w, r)
@@ -104,11 +118,19 @@ func (h *Handler) WorkFeedAdd(w http.ResponseWriter, r *http.Request) {
 		refuse(http.StatusLocked, h.archiveBlockMsg(r), "", "")
 		return
 	}
-	if !h.canWriteAction(r, k.Module, id) {
+	if guest && h.MaintLocked() {
+		refuse(http.StatusServiceUnavailable, "Der Server ist gerade in Wartung – bitte gleich noch einmal versuchen.", "", "")
+		return
+	}
+	if (guest && !d.CanWrite) || (!guest && !d.CanWrite) {
 		refuse(http.StatusForbidden, "Dafür fehlt die Berechtigung.", "", "")
 		return
 	}
-	text, raw, code, msg := blockText(w, r, "text", feedMaxLen, tr(lang, "Bitte eine Meldung eingeben."), tr(lang, "Die Meldung darf höchstens %d Zeichen haben."))
+	maxLen := feedMaxLen
+	if guest {
+		maxLen = feedGuestMaxLen
+	}
+	text, raw, code, msg := blockText(w, r, "text", maxLen, tr(lang, "Bitte eine Meldung eingeben."), tr(lang, "Die Meldung darf höchstens %d Zeichen haben."))
 	art := strings.TrimSpace(r.PostFormValue("art"))
 	if art == "solution" {
 		art = "resolution"
@@ -121,16 +143,61 @@ func (h *Handler) WorkFeedAdd(w http.ResponseWriter, r *http.Request) {
 		refuse(http.StatusConflict, "Der Vorgang ist abgeschlossen.", raw, art)
 		return
 	}
+	if (art == "cause" || art == "resolution") && (guest || h.feedDevice(r)) {
+		refuse(http.StatusForbidden, feedDeviceCauseMsg, raw, art)
+		return
+	}
 	if !feedKindAllowed(d.Kinds, art) {
 		refuse(http.StatusConflict, "Diese Art von Meldung gibt es hier nicht.", raw, art)
 		return
 	}
 	text = feedNormalize(text)
+	// Gerätekonto ohne Person (Leitstand, Systembenutzer des Terminals, Entwurf 2026-12-09): nur
+	// Maßnahme und Kommentar; als Autor trägt der Vorgang die zugewiesene, sonst die verantwortliche
+	// Person, sonst bleibt das Gerätekonto. „(am Gerät …)“ macht den Weg kenntlich.
+	uid := u.ID
+	// das gemeinsame Kontingent zählt nur eine gespeicherte Meldung: scheitert sie, geht der Zähler zurück
+	var guestCharged, guestSaved bool
+	var guestBooking guestTicket
+	defer func() {
+		if guestCharged && !guestSaved {
+			guestBooking.refund() // genau die eigene Buchung, nur im selben Fenster
+		}
+	}()
+	if guest {
+		if art == "cause" || art == "resolution" {
+			refuse(http.StatusForbidden, feedDeviceCauseMsg, raw, art)
+			return
+		}
+		// Herkunft und Grenze je Absender prüft guestWriteGate vor jeder Abfrage; das gemeinsame
+		// Stundenkontingent zählt erst jetzt, wo die Meldung gültig ist
+		booking, charged := guestChargeAll()
+		if !charged {
+			refuse(http.StatusTooManyRequests, "Zu viele Meldungen – bitte kurz warten.", raw, art)
+			return
+		}
+		guestCharged, guestBooking = true, booking
+		uid = pdhGuestUserID
+		log.Info().Str("absender", easyClient(r)).Str("art", art).Str("datensatz", id).Msg("Meldung über Link ohne Anmeldung")
+	} else if h.feedDevice(r) {
+		if art == "cause" || art == "resolution" {
+			refuse(http.StatusForbidden, feedDeviceCauseMsg, raw, art)
+			return
+		}
+		if !feedDeviceLimit.allow(u.ID, time.Now()) {
+			refuse(http.StatusTooManyRequests, "Zu viele Meldungen von diesem Gerät – bitte kurz warten.", raw, art)
+			return
+		}
+		text += feedDeviceSuffix(displayUserName(u.FirstName, u.LastName, u.Username))
+	}
 	// am Terminal gewählt, nicht selbst angemeldet: der Eintrag nennt es (wie der Assistent)
-	if via := h.terminalViaNote(r); via != "" {
+	if via := h.terminalViaNote(r); via != "" && !guest {
 		text += " – " + via
 	}
 	ctx := r.Context()
+	if guest { // Herkunft wandert im Kontext bis in den INSERT: dieselbe Anweisung wie die Meldung
+		ctx = rowtag.WithOrigin(ctx, feedOriginGuest)
+	}
 	var werr error
 	switch art {
 	case "comment":
@@ -140,13 +207,15 @@ func (h *Handler) WorkFeedAdd(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if k.Key == "ticket" { // über den Dienst (Verknüpfung), der den Vorgang selbst prüft
-			werr = cm.Add(h, ctx, id, u.ID, text)
+			if werr = h.feedRecheck(ctx, k, id); werr == nil {
+				werr = feedGuardErr(cm.Add(h, ctx, id, uid, text))
+			}
 			break
 		}
 		// direkt in die Kommentartabelle: Vorgang gesperrt, offen und nicht archiviert (Wettlauf mit
 		// dem Archivieren und dem Abschluss zwischen Prüfung und Schreiben)
 		werr = h.feedLocked(ctx, k, id, func(tx pgx.Tx) error {
-			_, err := tx.Exec(ctx, `INSERT INTO `+cm.CommentsTable+` (`+cm.FK+`, user_id, text) VALUES ($1::uuid, $2::uuid, $3)`, id, u.ID, text)
+			_, err := tx.Exec(ctx, `INSERT INTO `+cm.CommentsTable+` (`+cm.FK+`, user_id, text, origin) VALUES ($1::uuid, $2::uuid, $3, NULLIF($4, ''))`, id, uid, text, rowtag.Origin(ctx))
 			return err
 		})
 	case "action":
@@ -157,15 +226,17 @@ func (h *Handler) WorkFeedAdd(w http.ResponseWriter, r *http.Request) {
 				refuse(http.StatusConflict, "Hier können keine Maßnahmen eingetragen werden.", raw, art)
 				return
 			}
-			werr = am.Add(h, ctx, id, text, u.ID)
+			if werr = h.feedRecheck(ctx, k, id); werr == nil {
+				werr = feedGuardErr(am.Add(h, ctx, id, text, uid))
+			}
 		case am.ActionsTable != "": // Wartung: kein Dienst, Eintrag wie beim Abschließen
 			werr = h.feedLocked(ctx, k, id, func(tx pgx.Tx) error {
-				if _, err := tx.Exec(ctx, `INSERT INTO `+am.ActionsTable+` (`+am.FK+`, description, created_by) VALUES ($1::uuid, $2, $3::uuid)`, id, text, u.ID); err != nil {
+				if _, err := tx.Exec(ctx, `INSERT INTO `+am.ActionsTable+` (`+am.FK+`, description, created_by, origin) VALUES ($1::uuid, $2, $3::uuid, NULLIF($4, ''))`, id, text, uid, rowtag.Origin(ctx)); err != nil {
 					return err
 				}
 				// Verlaufszeile wie bei Ursache und Lösung
 				_, err := tx.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, new_value, message, created_by)
-					VALUES ($1, $2::uuid, 'update', 'action', $3, 'Maßnahme ergänzt', $4::uuid)`, k.Module, id, text, u.ID)
+					VALUES ($1, $2::uuid, 'update', 'action', $3, 'Maßnahme ergänzt', $4::uuid)`, k.Module, id, text, uid)
 				return err
 			})
 		default:
@@ -182,7 +253,7 @@ func (h *Handler) WorkFeedAdd(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(werr, errFeedArchivedNow), errors.Is(werr, errFeedClosedNow):
 		// frischer Stand statt des vor der Sperre geladenen: kein Eingabeformular mehr
-		nd, err := h.loadWorkFeed(r, k, id, nil)
+		nd, err := load()
 		if err != nil {
 			// keine Sicht mehr (oder Lesefehler): nur die Meldung, nie Feed-Inhalt und kein alter Stand
 			msg, code := tr(lang, "Dafür fehlt die Berechtigung."), http.StatusForbidden
@@ -207,7 +278,8 @@ func (h *Handler) WorkFeedAdd(w http.ResponseWriter, r *http.Request) {
 		refuse(http.StatusInternalServerError, "Die Meldung konnte nicht gespeichert werden.", raw, art)
 		return
 	}
-	nd, err := h.loadWorkFeed(r, k, id, nil)
+	guestSaved = true // gespeichert: ab hier zählt die Meldung, auch wenn das Neuladen scheitert
+	nd, err := load()
 	if err != nil {
 		http.Error(w, plainErr(err), http.StatusInternalServerError)
 		return
@@ -256,6 +328,51 @@ var (
 // der Prüfung der Anfrage und dem Schreiben passiert, lässt so nichts mehr an den Vorgang.
 // feedBeforeLock: nur für Tests (Wettlauf zwischen Prüfung und Sperre).
 var feedBeforeLock func(id string)
+
+// feedAfterCheck: nur für Tests (Wettlauf zwischen Prüfung und Schreiben des Dienstes).
+var feedAfterCheck func(id string)
+
+// feedGuardErr übersetzt die Ablehnung des Datenbank-Auslösers pdh_guest_parent_guard (P0423: Vorgang
+// inzwischen archiviert) in errFeedArchivedNow.
+func feedGuardErr(err error) error {
+	if err == nil {
+		return nil
+	}
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) && pe.Code == "P0423" {
+		return errFeedArchivedNow
+	}
+	if strings.Contains(err.Error(), "SQLSTATE P0423") {
+		return errFeedArchivedNow
+	}
+	return err
+}
+
+// feedRecheck: Stand des Vorgangs unmittelbar vor einem Dienstaufruf (Maßnahme, Ticket-Kommentar) noch
+// einmal lesen. Die Dienste schreiben in eigenen Transaktionen und lassen sich nicht unter die Sperre
+// von feedLocked stellen. Für Meldungen von Gästen schließt der Auslöser pdh_guest_parent_guard die
+// Lücke: Er sperrt die Zeile des Vorgangs in der Transaktion des Schreibens und lehnt einen
+// archivierten Vorgang ab (feedGuardErr). Für Angemeldete bleibt das Fenster klein, aber nicht null.
+func (h *Handler) feedRecheck(ctx context.Context, k workKind, id string) error {
+	if feedBeforeLock != nil {
+		feedBeforeLock(id)
+	}
+	var status string
+	var archived bool
+	if err := h.db.QueryRow(ctx, `SELECT status::text, archived_at IS NOT NULL FROM `+k.Table+` WHERE id = $1::uuid`, id).Scan(&status, &archived); err != nil {
+		return err
+	}
+	switch {
+	case archived:
+		return errFeedArchivedNow
+	case !workStatusOpen(k, status):
+		return errFeedClosedNow
+	}
+	if feedAfterCheck != nil {
+		feedAfterCheck(id)
+	}
+	return nil
+}
 
 func (h *Handler) feedLocked(ctx context.Context, k workKind, id string, fn func(tx pgx.Tx) error) error {
 	if feedBeforeLock != nil {

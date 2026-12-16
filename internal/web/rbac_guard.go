@@ -69,8 +69,9 @@ func (h *Handler) departmentExists(r *http.Request, id string) bool {
 // tägliche Arbeit, dann Material, Personal, Daten, zuletzt die Verwaltung.
 // Unbekannte Kategorien folgen alphabetisch dahinter.
 var permCategoryOrder = []string{
-	"Vorgänge", "Störungen", "Tickets", "Wartung", "Aufgaben & Projekte", "KVP", "Leitstand & Dashboards",
-	"Infrastruktur & Anlagen", "IT", "Lager", "Betriebsmittelausgabe", "Messmittel", "Beschaffung", "Drucker", "Hersteller & Lieferanten",
+	areaPermCategory,
+	"Vorgänge", "Störungen", "Tickets", "Wartung", "Protokollierung", "Aufgaben & Projekte", "KVP", "Leitstand & Dashboards",
+	"Infrastruktur & Anlagen", "IT", "Lager", "Betriebsmittelausgabe", "Messmittel", "Labor", "Beschaffung", "Drucker", "Hersteller & Lieferanten",
 	"Schichten & Abwesenheit", "Zeiterfassung", "Personal", "Chat", "Managementsysteme",
 	"App", "Daten & Schnittstellen", "VPN", "Datennetz", "Dienste", "KI-Zugang", "Stammdaten", "System & Sicherheit",
 }

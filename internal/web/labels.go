@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"html/template"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -105,6 +106,10 @@ type labelItem struct {
 	Asset            bool
 	NumKey, RightKey string
 	Right            string
+	// eigene Vorlagen: Anlage des Teils (Pfad) bzw. fertige Werte je Feld (Anlage, IT, Kanban)
+	Kind   string // asset | it (leer: aus Asset abgeleitet)
+	Infra  string
+	Values map[string]string
 }
 
 // numText: Nummer unten links (Teile-Nr. bzw. Serien-/Inventarnummer).
@@ -128,6 +133,75 @@ func (it labelItem) headText() string {
 	return firstNonEmpty(it.LocationLeaf, "ohne Lagerplatz")
 }
 
+// pathText: der ganze Lagerpfad fürs Etikett, mit „-“ getrennt (Lager-Regal-Fach-Platz).
+func (it labelItem) pathText() string { return strings.ReplaceAll(it.Location, " › ", "-") }
+
+// PathText und PathStyle: Lagerpfad im Standard-Etikett, lange Pfade kleiner statt abgeschnitten.
+func (it labelItem) PathText() string { return it.pathText() }
+
+func (it labelItem) PathStyle(labelW, labelH float64) template.CSS {
+	w := labelW - (labelH - 3) - 5 // Breite neben dem QR-Code
+	t := it.pathText()
+	if n := len([]rune(t)); float64(n)*0.19*4 > w { // selbst klein zu lang: zwei Zeilen
+		return template.CSS(fmt.Sprintf("font-size:%.1fpt;white-space:normal;overflow-wrap:anywhere;line-height:1.05", math.Min(4.5, fitPt(t, 2*w, 5.5))))
+	}
+	return template.CSS(fmt.Sprintf("font-size:%.1fpt", fitPt(t, w, 5.5)))
+}
+
+// HasPath: Lagerpfad nur an Ersatzteil-Etiketten und nur, wenn er mehr sagt als der Lagerplatz.
+func (it labelItem) HasPath() bool {
+	return !it.Asset && it.Location != "" && it.Location != it.LocationLeaf
+}
+
+// capLines begrenzt die Höhe des Pfads auf max Zeilen. Reicht das auch in kleinster Schrift
+// nicht, bleibt das Ende (Regal, Fach, Platz) stehen und der Anfang wird mit „…“ gekürzt.
+func capLines(lines []string, max int, fits func(string) bool) []string {
+	if len(lines) <= max {
+		return lines
+	}
+	lines = lines[len(lines)-max:]
+	r := []rune(lines[0])
+	for len(r) > 1 && !fits("…"+string(r)) {
+		r = r[1:]
+	}
+	lines[0] = "…" + string(r)
+	return lines
+}
+
+// pathLines bricht den Lagerpfad in Zeilen, die passen – möglichst nach „-“ oder Leerzeichen.
+// Es geht kein Zeichen verloren.
+func pathLines(t string, fits func(string) bool) []string {
+	var lines []string
+	r := []rune(t)
+	for len(r) > 1 && !fits(string(r)) {
+		cut, hard := 0, 1
+		for i := len(r) - 1; i > 0; i-- {
+			if !fits(string(r[:i])) {
+				continue
+			}
+			hard = max(hard, i)
+			if r[i-1] == '-' || r[i-1] == ' ' {
+				cut = i
+				break
+			}
+		}
+		if cut == 0 {
+			cut = hard // keine Trennstelle: hart umbrechen
+		}
+		lines = append(lines, string(r[:cut]))
+		r = r[cut:]
+	}
+	return append(lines, string(r))
+}
+
+// fitPt: Schriftgröße (pt), bei der t etwa in w mm passt – höchstens size, mindestens 3,5 pt.
+func fitPt(t string, w, size float64) float64 {
+	if n := len([]rune(t)); n > 0 {
+		size = math.Min(size, math.Max(3.5, w/(float64(n)*0.19)))
+	}
+	return size
+}
+
 type LabelsPageData struct {
 	Size    labelSize
 	Sizes   []labelSize
@@ -149,8 +223,13 @@ type LabelsPageData struct {
 	Tree       []storageTreeOption
 	StockOnly  bool
 	NeedSelect bool         // noch nichts gewählt
-	Layout     *labelLayout // gestaltetes Layout dieser Größe (nil = Standard)
+	Layout     *labelLayout // ein gestaltetes Layout wird benutzt (nil = alles mitgeliefert)
 	CanDesign  bool
+	DesignURL  string
+	// Vorlagen (label_print.go)
+	Choices     []labelKindChoice
+	SizeSel     string // Wert des Größenfelds, "" = wie Vorlage
+	AllDesigned bool   // jedes Etikett aus einer Vorlage
 }
 
 // PartLabelsPage erzeugt die Druckansicht. Auswahl (kombinierbar):
@@ -186,7 +265,6 @@ func (h *Handler) PartLabelsPage(w http.ResponseWriter, r *http.Request) {
 		sc = stockScope{}
 	}
 	data.Tree, data.StockOnly = h.storageTree(ctx, q["node"], sc), q.Get("stock") == "1"
-	data.CanDesign = h.canLabelDesign(r)
 	var items []labelItem
 	if len(q["part"]) == 0 && len(q["node"]) == 0 && q.Get("list") != "1" {
 		data.NeedSelect = true
@@ -216,11 +294,30 @@ func (h *Handler) renderLabelsPage(w http.ResponseWriter, r *http.Request, data 
 			items[i].QR = svg
 		}
 	}
-	if !data.Assets {
-		if data.Layout = h.labelLayoutFor(ctx, data.Size); data.Layout != nil {
-			for i := range items {
-				items[i].Parts = data.Layout.parts(items[i], data.Logo)
-			}
+	// Vorlage und Größe (label_print.go); ohne Vorlage bleibt alles wie mitgeliefert
+	job := h.labelJobFor(ctx, items, r.URL.Query())
+	data.Size, data.SizeSel, data.Choices = job.Size, job.SizeSel, job.Choices
+	if job.Layouts["part"].shows("infra") {
+		h.fillLabelInfra(r, items)
+	}
+	job.Layouts.apply(items, data.Logo)
+	data.AllDesigned = job.Layouts.allDesigned(items)
+	for _, l := range job.Layouts {
+		data.Layout = l
+	}
+	data.CanDesign = h.canLabelDesign(r)
+	data.DesignURL = "/labels/designer"
+	if job.Template != "" {
+		data.DesignURL += "/" + job.Template
+	} else if data.Assets {
+		data.DesignURL += "?art=asset"
+	} else {
+		data.DesignURL += "?art=part"
+	}
+	// Vorlagenwahl behalten, solange noch nichts ausgewählt ist
+	for _, k := range []string{"tpl", "tpl_asset", "tpl_it"} {
+		if v := r.URL.Query().Get(k); v != "" && len(job.Choices) == 0 {
+			data.Params = append(data.Params, struct{ Key, Value string }{k, v})
 		}
 	}
 	// Kopien und (bei A4) uebersprungene Felder bereits benutzter Boegen

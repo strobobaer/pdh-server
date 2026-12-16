@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -40,6 +41,9 @@ func (h *Handler) microsoftAppConfigured() bool {
 // Fehlermeldung nennt Graphs Code und Text; wer sie weitergibt, entscheidet,
 // wie viel davon Anwender sehen (die Mail-Brücke zeigt nur feste Texte).
 func (h *Handler) graphSendMail(ctx context.Context, contentType string, body []byte) error {
+	if h.testCopyActive(ctx) {
+		return errTestCopyMail
+	}
 	from := mailAddrOnly(h.mailConfig().From)
 	if from == "" || !h.microsoftAppConfigured() {
 		return errors.New("Microsoft 365 ist nicht konfiguriert (Absender sowie Tenant-ID, Client-ID und Client-Secret im Reiter Microsoft 365)")
@@ -59,7 +63,11 @@ func (h *Handler) graphSendMail(ctx context.Context, contentType string, body []
 	req.Header.Set("Content-Type", contentType)
 	resp, err := (&http.Client{Timeout: 25 * time.Second}).Do(req)
 	if err != nil {
-		return err
+		var op *net.OpError
+		if errors.As(err, &op) && op.Op == "dial" {
+			return err // gar nicht erst verbunden
+		}
+		return &mailUnclearError{err}
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusAccepted || resp.StatusCode == http.StatusOK {
@@ -85,6 +93,20 @@ func (h *Handler) graphSendMail(ctx context.Context, contentType string, body []
 	return &graphHTTPError{Status: resp.StatusCode, Msg: msg}
 }
 
+// mailUnclearError: die Nachricht ist vielleicht angekommen (Verbindung brach ab,
+// nachdem sie übergeben war). Wer von selbst wiederholt, darf das dann nicht.
+type mailUnclearError struct{ err error }
+
+func (e *mailUnclearError) Error() string { return e.err.Error() }
+func (e *mailUnclearError) Unwrap() error { return e.err }
+
+// mailUnclear: ist offen, ob die Mail angekommen ist?
+func mailUnclear(err error) bool {
+	var u *mailUnclearError
+	var g *graphHTTPError
+	return errors.As(err, &u) || errors.As(err, &g) && g.Status >= 500
+}
+
 // graphHTTPError: Graph hat die Anfrage mit einem HTTP-Fehler beantwortet.
 // Wer weitergibt (Mail-Brücke), unterscheidet dauerhafte (4xx außer 429) von
 // vorübergehenden Fehlern (429, 5xx).
@@ -101,7 +123,7 @@ const graphMaxBody = 4 << 20
 // errGraphTooLarge: die Nachricht ist als Base64 größer als graphMaxBody.
 var errGraphTooLarge = errors.New("Nachricht für Microsoft Graph zu groß (höchstens 4 MB als Base64)")
 
-func (h *Handler) sendMailGraph(ctx context.Context, to []string, subject, html string) error {
+func (h *Handler) sendMailGraph(ctx context.Context, to []string, subject, html string, replyTo ...string) error {
 	type address struct {
 		EmailAddress struct {
 			Address string `json:"address"`
@@ -113,14 +135,23 @@ func (h *Handler) sendMailGraph(ctx context.Context, to []string, subject, html 
 		a.EmailAddress.Address = addr
 		recipients = append(recipients, a)
 	}
-	payload := map[string]any{
-		"message": map[string]any{
-			"subject":      subject,
-			"body":         map[string]string{"contentType": "HTML", "content": html},
-			"toRecipients": recipients,
-		},
-		"saveToSentItems": false,
+	message := map[string]any{
+		"subject":      subject,
+		"body":         map[string]string{"contentType": "HTML", "content": html},
+		"toRecipients": recipients,
 	}
+	var reply []address
+	for _, addr := range replyTo {
+		if addr != "" {
+			var a address
+			a.EmailAddress.Address = addr
+			reply = append(reply, a)
+		}
+	}
+	if len(reply) > 0 {
+		message["replyTo"] = reply
+	}
+	payload := map[string]any{"message": message, "saveToSentItems": false}
 	body, err := json.Marshal(payload)
 	if err != nil {
 		return err

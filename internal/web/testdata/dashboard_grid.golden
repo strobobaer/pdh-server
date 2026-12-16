@@ -27,6 +27,7 @@
  
 .sg-chip{display:block;font-size:23px;font-weight:600;line-height:1.25;padding:5px 10px;margin-bottom:5px;border-radius:9px;background:color-mix(in srgb,var(--sc) 20%,transparent);border-left:5px solid var(--sc);white-space:nowrap}
 .sg-chip small{display:block;font-size:17px;font-weight:400;color:var(--muted);white-space:nowrap}
+.sg-chip.ext{background:var(--bg2);border:1px solid var(--sc);border-left:5px double var(--sc)}
 .sg-n{font-size:13px;color:var(--muted)}
 .sg-n.bad{color:var(--red,#ef4444);font-weight:700}
 .sg-sep th{background:var(--bg3,var(--bg2));text-align:left;padding:5px 8px;font-size:12px}
@@ -259,9 +260,9 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     
     <h4>Listen</h4>
     <div class="dw-cat-list" data-dw-catalog>
-      <div class="dw-cat-item" data-type="vg_table" data-name="Tabelle offener Vorgänge" data-icon="ti-table" data-size="4" data-refresh="0" data-config="" data-single="1">
-        <i class="ti ti-table"></i><div><b>Tabelle offener Vorgänge</b><small>Alle offenen Störungen, Tickets, Wartungen und Aufgaben – wie im Leitstand nach Art, „nur überfällig“ und „ohne Zuständigen“ filterbar</small></div>
-        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Tabelle offener Vorgänge hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+      <div class="dw-cat-item" data-type="vg_table" data-name="Offene Vorgänge" data-icon="ti-table" data-size="4" data-refresh="0" data-config="" data-single="1">
+        <i class="ti ti-table"></i><div><b>Offene Vorgänge</b><small>Alle offenen Störungen, Tickets, Wartungen und Aufgaben als Tabelle, Kacheln oder Board – wie im Leitstand nach Art, „nur überfällig“ und „ohne Zuständigen“ filterbar</small></div>
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Offene Vorgänge hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
       </div><div class="dw-cat-item" data-type="vg_timeline" data-name="Zeitstrahl" data-icon="ti-timeline" data-size="4" data-refresh="0" data-config="" data-single="1">
         <i class="ti ti-timeline"></i><div><b>Zeitstrahl</b><small>Offene Vorgänge mit Termin im Zeitstrahl – Termin per Ziehen verschieben, Doppelklick öffnet</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Zeitstrahl hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
@@ -309,11 +310,18 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
-      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
+    </div>
+    <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-scope-d1">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
+      <select id="dw-scope-d1" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
+      
+      <label for="dw-months-d1">Zeitraum</label>
+      <select id="dw-months-d1" class="form-input" data-cfg="months"><option value="3">3 Monate voraus</option><option value="6" selected>6 Monate voraus</option><option value="12">12 Monate voraus</option></select>
     </div>
     
     <div data-cfg-kind="docs">
@@ -354,11 +362,18 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
-      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
+    </div>
+    <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-scope-d2">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
+      <select id="dw-scope-d2" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
+      
+      <label for="dw-months-d2">Zeitraum</label>
+      <select id="dw-months-d2" class="form-input" data-cfg="months"><option value="3">3 Monate voraus</option><option value="6" selected>6 Monate voraus</option><option value="12">12 Monate voraus</option></select>
     </div>
     
     <div data-cfg-kind="docs">
@@ -399,11 +414,18 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
-      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
+    </div>
+    <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-scope-n1">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
+      <select id="dw-scope-n1" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
+      
+      <label for="dw-months-n1">Zeitraum</label>
+      <select id="dw-months-n1" class="form-input" data-cfg="months"><option value="3">3 Monate voraus</option><option value="6" selected>6 Monate voraus</option><option value="12">12 Monate voraus</option></select>
     </div>
     
     <div data-cfg-kind="docs">
@@ -444,11 +466,18 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links">PDH | /</textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
-      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
+    </div>
+    <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-scope-l1">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
+      <select id="dw-scope-l1" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
+      
+      <label for="dw-months-l1">Zeitraum</label>
+      <select id="dw-months-l1" class="form-input" data-cfg="months"><option value="3">3 Monate voraus</option><option value="6" selected>6 Monate voraus</option><option value="12">12 Monate voraus</option></select>
     </div>
     
     <div data-cfg-kind="docs">
@@ -472,7 +501,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 <div class="dw" style="grid-column:0 / span 0;grid-row:0 / span 0" data-id="t1" data-type="vg_table" data-size="4" data-refresh="0" data-col="0" data-row="0" data-span="0" data-height="0" data-cfgkind="" data-saved="1">
   <button type="button" class="dw-grip" data-dw-grip title="Ziehen zum Verschieben (Pfeiltasten verschieben, Strg&#43;Pfeile ändern die Größe)" aria-label="Widget verschieben"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
   <div class="dw-head">
-    <i class="ti ti-table"></i><span class="dw-title" data-default="Tabelle offener Vorgänge">Tabelle offener Vorgänge</span>
+    <i class="ti ti-table"></i><span class="dw-title" data-default="Offene Vorgänge">Offene Vorgänge</span>
     <span class="dw-tools">
       <button type="button" data-dw-act="size" title="Breite ändern" aria-label="Breite ändern"><i class="ti ti-arrows-horizontal"></i></button>
       <button type="button" data-dw-act="cfg" title="Einstellungen" aria-label="Einstellungen"><i class="ti ti-settings"></i></button>
@@ -489,11 +518,18 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
-      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
+    </div>
+    <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-scope-t1">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
+      <select id="dw-scope-t1" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
+      
+      <label for="dw-months-t1">Zeitraum</label>
+      <select id="dw-months-t1" class="form-input" data-cfg="months"><option value="3">3 Monate voraus</option><option value="6" selected>6 Monate voraus</option><option value="12">12 Monate voraus</option></select>
     </div>
     
     <div data-cfg-kind="docs">
@@ -534,11 +570,18 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
-      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1" selected>Nur Auffälliges</option></select>
+    </div>
+    <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-scope-w1">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
+      <select id="dw-scope-w1" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
+      
+      <label for="dw-months-w1">Zeitraum</label>
+      <select id="dw-months-w1" class="form-input" data-cfg="months"><option value="3">3 Monate voraus</option><option value="6" selected>6 Monate voraus</option><option value="12">12 Monate voraus</option></select>
     </div>
     
     <div data-cfg-kind="docs">
@@ -563,6 +606,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 </div>
 
 <template id="dw-watch-opts"><option value="">Erste verfügbare</option><option value="b1">Trockenkammern</option></template>
+<template id="dw-prj-opts"><option value="mine">Meine Projekte</option></template>
 <template id="dw-tpl">
 <div class="dw" style="grid-column:1 / span 3;grid-row:1 / span 2" data-id="" data-type="" data-size="1" data-refresh="0" data-col="1" data-row="1" data-span="3" data-height="2" data-cfgkind="" data-saved="1">
   <button type="button" class="dw-grip" data-dw-grip title="Ziehen zum Verschieben (Pfeiltasten verschieben, Strg&#43;Pfeile ändern die Größe)" aria-label="Widget verschieben"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
@@ -584,11 +628,18 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
-      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
+    </div>
+    <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-scope-">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
+      <select id="dw-scope-" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
+      
+      <label for="dw-months-">Zeitraum</label>
+      <select id="dw-months-" class="form-input" data-cfg="months"><option value="3">3 Monate voraus</option><option value="6" selected>6 Monate voraus</option><option value="12">12 Monate voraus</option></select>
     </div>
     
     <div data-cfg-kind="docs">
@@ -642,6 +693,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
  
 .sg-chip{display:block;font-size:23px;font-weight:600;line-height:1.25;padding:5px 10px;margin-bottom:5px;border-radius:9px;background:color-mix(in srgb,var(--sc) 20%,transparent);border-left:5px solid var(--sc);white-space:nowrap}
 .sg-chip small{display:block;font-size:17px;font-weight:400;color:var(--muted);white-space:nowrap}
+.sg-chip.ext{background:var(--bg2);border:1px solid var(--sc);border-left:5px double var(--sc)}
 .sg-n{font-size:13px;color:var(--muted)}
 .sg-n.bad{color:var(--red,#ef4444);font-weight:700}
 .sg-sep th{background:var(--bg3,var(--bg2));text-align:left;padding:5px 8px;font-size:12px}
@@ -872,9 +924,9 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     
     <h4>Listen</h4>
     <div class="dw-cat-list" data-dw-catalog>
-      <div class="dw-cat-item" data-type="vg_table" data-name="Tabelle offener Vorgänge" data-icon="ti-table" data-size="4" data-refresh="0" data-config="" data-single="1">
-        <i class="ti ti-table"></i><div><b>Tabelle offener Vorgänge</b><small>Alle offenen Störungen, Tickets, Wartungen und Aufgaben – wie im Leitstand nach Art, „nur überfällig“ und „ohne Zuständigen“ filterbar</small></div>
-        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Tabelle offener Vorgänge hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+      <div class="dw-cat-item" data-type="vg_table" data-name="Offene Vorgänge" data-icon="ti-table" data-size="4" data-refresh="0" data-config="" data-single="1">
+        <i class="ti ti-table"></i><div><b>Offene Vorgänge</b><small>Alle offenen Störungen, Tickets, Wartungen und Aufgaben als Tabelle, Kacheln oder Board – wie im Leitstand nach Art, „nur überfällig“ und „ohne Zuständigen“ filterbar</small></div>
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Offene Vorgänge hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
       </div><div class="dw-cat-item" data-type="vg_timeline" data-name="Zeitstrahl" data-icon="ti-timeline" data-size="4" data-refresh="0" data-config="" data-single="1">
         <i class="ti ti-timeline"></i><div><b>Zeitstrahl</b><small>Offene Vorgänge mit Termin im Zeitstrahl – Termin per Ziehen verschieben, Doppelklick öffnet</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Zeitstrahl hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
@@ -922,11 +974,18 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
-      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
+    </div>
+    <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-scope-d1">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
+      <select id="dw-scope-d1" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
+      
+      <label for="dw-months-d1">Zeitraum</label>
+      <select id="dw-months-d1" class="form-input" data-cfg="months"><option value="3">3 Monate voraus</option><option value="6" selected>6 Monate voraus</option><option value="12">12 Monate voraus</option></select>
     </div>
     
     <div data-cfg-kind="docs">
@@ -967,11 +1026,18 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
-      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
+    </div>
+    <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-scope-d2">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
+      <select id="dw-scope-d2" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
+      
+      <label for="dw-months-d2">Zeitraum</label>
+      <select id="dw-months-d2" class="form-input" data-cfg="months"><option value="3">3 Monate voraus</option><option value="6" selected>6 Monate voraus</option><option value="12">12 Monate voraus</option></select>
     </div>
     
     <div data-cfg-kind="docs">
@@ -1012,11 +1078,18 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
-      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
+    </div>
+    <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-scope-n1">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
+      <select id="dw-scope-n1" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
+      
+      <label for="dw-months-n1">Zeitraum</label>
+      <select id="dw-months-n1" class="form-input" data-cfg="months"><option value="3">3 Monate voraus</option><option value="6" selected>6 Monate voraus</option><option value="12">12 Monate voraus</option></select>
     </div>
     
     <div data-cfg-kind="docs">
@@ -1057,11 +1130,18 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links">PDH | /</textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
-      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
+    </div>
+    <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-scope-l1">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
+      <select id="dw-scope-l1" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
+      
+      <label for="dw-months-l1">Zeitraum</label>
+      <select id="dw-months-l1" class="form-input" data-cfg="months"><option value="3">3 Monate voraus</option><option value="6" selected>6 Monate voraus</option><option value="12">12 Monate voraus</option></select>
     </div>
     
     <div data-cfg-kind="docs">
@@ -1085,7 +1165,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 <div class="dw" style="grid-column:0 / span 0;grid-row:0 / span 0" data-id="t1" data-type="vg_table" data-size="4" data-refresh="0" data-col="0" data-row="0" data-span="0" data-height="0" data-cfgkind="" data-saved="1">
   <button type="button" class="dw-grip" data-dw-grip title="Ziehen zum Verschieben (Pfeiltasten verschieben, Strg&#43;Pfeile ändern die Größe)" aria-label="Widget verschieben"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
   <div class="dw-head">
-    <i class="ti ti-table"></i><span class="dw-title" data-default="Tabelle offener Vorgänge">Tabelle offener Vorgänge</span>
+    <i class="ti ti-table"></i><span class="dw-title" data-default="Offene Vorgänge">Offene Vorgänge</span>
     <span class="dw-tools">
       <button type="button" data-dw-act="size" title="Breite ändern" aria-label="Breite ändern"><i class="ti ti-arrows-horizontal"></i></button>
       <button type="button" data-dw-act="cfg" title="Einstellungen" aria-label="Einstellungen"><i class="ti ti-settings"></i></button>
@@ -1102,11 +1182,18 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
-      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
+    </div>
+    <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-scope-t1">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
+      <select id="dw-scope-t1" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
+      
+      <label for="dw-months-t1">Zeitraum</label>
+      <select id="dw-months-t1" class="form-input" data-cfg="months"><option value="3">3 Monate voraus</option><option value="6" selected>6 Monate voraus</option><option value="12">12 Monate voraus</option></select>
     </div>
     
     <div data-cfg-kind="docs">
@@ -1147,11 +1234,18 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
-      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1" selected>Nur Auffälliges</option></select>
+    </div>
+    <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-scope-w1">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
+      <select id="dw-scope-w1" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
+      
+      <label for="dw-months-w1">Zeitraum</label>
+      <select id="dw-months-w1" class="form-input" data-cfg="months"><option value="3">3 Monate voraus</option><option value="6" selected>6 Monate voraus</option><option value="12">12 Monate voraus</option></select>
     </div>
     
     <div data-cfg-kind="docs">
@@ -1176,6 +1270,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 </div>
 
 <template id="dw-watch-opts"><option value="">Erste verfügbare</option><option value="b1">Trockenkammern</option></template>
+<template id="dw-prj-opts"><option value="mine">Meine Projekte</option></template>
 <template id="dw-tpl">
 <div class="dw" style="grid-column:1 / span 3;grid-row:1 / span 2" data-id="" data-type="" data-size="1" data-refresh="0" data-col="1" data-row="1" data-span="3" data-height="2" data-cfgkind="" data-saved="1">
   <button type="button" class="dw-grip" data-dw-grip title="Ziehen zum Verschieben (Pfeiltasten verschieben, Strg&#43;Pfeile ändern die Größe)" aria-label="Widget verschieben"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
@@ -1197,11 +1292,18 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
-      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
+    </div>
+    <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-scope-">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
+      <select id="dw-scope-" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
+      
+      <label for="dw-months-">Zeitraum</label>
+      <select id="dw-months-" class="form-input" data-cfg="months"><option value="3">3 Monate voraus</option><option value="6" selected>6 Monate voraus</option><option value="12">12 Monate voraus</option></select>
     </div>
     
     <div data-cfg-kind="docs">

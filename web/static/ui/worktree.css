@@ -116,24 +116,14 @@ html.pdh-embedded .wt-main{overflow:visible;padding:var(--sp-3)}
 .wt tr[data-wa-row]:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .wt tr[data-wa-row].wa-open > td{background:var(--fill-hover)}
 .wt tr.wa-brief-row > td{background:var(--bg2);border-bottom:1px solid var(--border);padding:var(--sp-3) var(--sp-4)}
-.wa-brief{display:flex;flex-direction:column;gap:var(--sp-2);max-width:72ch;font-size:var(--fs-sm);color:var(--text)}
-.wa-brief-flags{display:flex;flex-wrap:wrap;gap:var(--sp-1)}
-.wa-brief-props{margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:var(--sp-1) var(--sp-3)}
-.wa-brief-props dt{color:var(--muted);margin:0}.wa-brief-props dd{margin:0;min-width:0;overflow-wrap:anywhere}
-.wa-brief-desc{margin:0;white-space:pre-line;overflow-wrap:anywhere}
-.wa-brief-acts ul{margin:var(--sp-1) 0 0;padding-left:var(--sp-4)}
-.wa-brief-acts li{overflow-wrap:anywhere}
-.wa-brief-nobody{color:var(--warn)}
-.wa-brief-hint{margin:0}
 .wa-brief-load{color:var(--muted);font-size:var(--fs-sm)}
 @media print{.wt tr.wa-brief-row{display:none}}
 @media (forced-colors:active){.wt-pill{border:1px solid CanvasText}}
 
-/* Lesebereich „Meldungen des Vorgangs“ (pdh-feed.js, widgets/work_feed.gohtml): ab 1200 px
-   rechts neben der Liste, darunter klappt der Baustein unter der Zeile auf */
-.wa-reader{display:none}
-@media (min-width:1200px){
-  .wt.wa-reading{grid-template-columns:clamp(240px,var(--wt-w,300px),480px) 6px minmax(0,1fr) clamp(320px,30vw,480px);grid-template-areas:"tree grip main reader"}
-  .wa-reader:not([hidden]){grid-area:reader;display:block;min-width:0;min-height:0;overflow:auto;padding:var(--sp-4);background:var(--layer);border-left:1px solid var(--border)}
-}
-@media print{.wa-reader{display:none!important}}
+/* Lesebereich „Meldungen des Vorgangs“ (pdh-feed.js, widgets/work_feed.gohtml): klappt unter der Zeile auf, drei Spalten (pdh-feed.css) */
+.wt tr.wa-brief-row > td .wa-feed{max-width:none}
+
+/* Stillstandsliste (downtime.gohtml): Notiz höchstens zwei Zeilen */
+.dt-note{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+/* Baum der Personen/Teams (plan_tree.go): der im Baum gewählte Eintrag in der Liste */
+.wt-main tr:target>td{box-shadow:inset 0 2px 0 var(--accent),inset 0 -2px 0 var(--accent)}

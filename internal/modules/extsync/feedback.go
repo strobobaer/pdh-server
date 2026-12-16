@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"pdh/internal/core/actionnote"
+	"pdh/internal/core/feedtext"
 )
 
 // Rückmeldung ins Fremdsystem (0.82.109, Entwurf Teil A): Wer im PDH einen
@@ -143,6 +144,9 @@ func (p *Profile) SavedCommentTable() *CommentTable {
 // danach nicht an einer Pflichtspalte des Fremdsystems scheitern. Lösungskommentare
 // („ja“) gehen bei ausgeschalteter Rückmeldung nie hinaus (Outbound.comment).
 func (p *Profile) EffectiveCommentTable() *CommentTable {
+	if p.CommentTable != nil && p.CommentTable.ReadOnly {
+		return nil // nur zum Lesen: es geht nichts hinaus
+	}
 	return p.SavedCommentTable()
 }
 
@@ -233,6 +237,9 @@ func checkFeedback(t *TableInfo, p *Profile, maps []FieldMap, allowWrite, commen
 	}
 	if comments && f.Actions && (p.CommentTable == nil || p.CommentTable.Table == "") {
 		bad("Maßnahmen brauchen eine Kommentartabelle")
+	}
+	if ct := p.CommentTable; ct != nil && ct.ReadOnly && (f.Actions || f.Close && ct.ResolvingColumn != "") {
+		bad("Die Kommentartabelle ist nur zum Lesen gespeichert – bitte den Schritt „Kommentare“ neu speichern")
 	}
 	return errs
 }
@@ -596,8 +603,8 @@ func PlanReopen(f *Feedback, t *TableInfo, d Dialect, row map[string]any, st *Cl
 	return set, nil
 }
 
-// foldsInto sagt, ob die Maßnahme schon im Lösungstext steckt (dann geht nur der
-// Lösungstext hinaus): die Lösung beginnt mit der Maßnahme (nur an einer
+// foldsInto sagt, ob die Maßnahme schon in einem Eintrag der Lösung steckt (dann geht nur
+// der Lösungskommentar hinaus): die Lösung beginnt mit der Maßnahme (nur an einer
 // Wortgrenze – „Ok“ steckt nicht in „Okular getauscht“), oder die Maßnahme ist die
 // Lösung, eine Leerzeile und nur das, was der Fertigstellen-Assistent anhängt (Hinweis vom
 // Terminal, „Beteiligt: …“; actionnote). Leerraum und Zeilenumbrüche zählen sonst nicht.
@@ -616,6 +623,24 @@ func foldsInto(action, resolution string) bool {
 	for i, line := range lines {
 		if i > 0 && strings.TrimSpace(line) == "" && norm(strings.Join(lines[:i], " ")) == r {
 			return actionnote.IsAddition(strings.Join(lines[i:], "\n"))
+		}
+	}
+	return false
+}
+
+// foldsIntoClose sagt, ob die Maßnahme schon im Lösungskommentar resolution steckt. Er trägt
+// den ganzen Lösungsverlauf; zu diesem Abschluss gehören davon der letzte Eintrag und jeder,
+// den der vorige Lösungskommentar prev noch nicht enthielt ("" = es gab keinen). Ein früher
+// gemeldeter Eintrag mit demselben Text schluckt eine neue Maßnahme nicht.
+func foldsIntoClose(action, resolution, prev string) bool {
+	old := map[string]bool{}
+	for _, e := range feedtext.Entries(prev) {
+		old[e] = true
+	}
+	entries := feedtext.Entries(resolution)
+	for i, e := range entries {
+		if (i == len(entries)-1 || !old[e]) && foldsInto(action, feedtext.Body(e)) {
+			return true
 		}
 	}
 	return false

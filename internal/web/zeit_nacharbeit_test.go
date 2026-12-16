@@ -62,14 +62,14 @@ for(const k of ['clock-hour','clock-minute','clock-second']) if(/NaN/.test(els[k
 	}
 }
 
-// Die Fenster der Seite Zeitbuchungen (Starten, Manuell, Bearbeiten) sind nie höher als der
+// Die Fenster der Seite Zeitbuchungen (Starten, Bearbeiten) sind nie höher als der
 // sichtbare Bereich: Inhalt rollt, die Knopfzeile bleibt unten sichtbar (390 px, Handy).
 func TestTimeModalsFitScreen(t *testing.T) {
 	tpl, err := os.ReadFile(filepath.Join("..", "..", "web", "templates", "timetracking.gohtml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []string{"start-modal", "manual-modal", "edit-modal"} {
+	for _, id := range []string{"start-modal", "edit-modal"} {
 		i := strings.Index(string(tpl), `<div id="`+id+`"`)
 		if i < 0 {
 			t.Fatalf("%s fehlt", id)

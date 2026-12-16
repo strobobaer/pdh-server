@@ -47,8 +47,8 @@ type HelpPageData struct {
 
 // helpChapterIDs muss mit den section-IDs in help.gohtml uebereinstimmen
 // (TestHelpChaptersMatch).
-var helpChapterIDs = []string{"start", "records", "categories", "dashboard", "faults", "tickets", "tasks", "kvp", "ruestzeiten", "maintenance",
-	"infrastructure", "firma", "kiosk", "terminal", "infobildschirm", "watch", "qrcodes", "bm", "inventory", "storage", "printers", "purchasing", "partners", "chat", "time", "planner", "calendar", "ms", "costcenters", "users", "templates", "trainings", "fieldsets", "cleanup", "backup", "drives", "netzwerk", "tailnet", "server", "versions", "admin", "statistics", "connections", "mqttbroker", "tiabaustein", "esppdh", "messmittel", "energiedaten", "abgleich", "vpn", "datennetz", "ausfallschutz", "spiegelbetrieb", "pdh-app", "faq"}
+var helpChapterIDs = []string{"start", "records", "categories", "dashboard", "faults", "tickets", "tasks", "kvp", "ruestzeiten", "maintenance", "protokolle",
+	"infrastructure", "firma", "kiosk", "terminal", "infobildschirm", "watch", "qrcodes", "bm", "inventory", "storage", "inventur-verfahren", "printers", "purchasing", "partners", "chat", "time", "planner", "calendar", "ms", "rechtsquellen", "costcenters", "users", "templates", "trainings", "fieldsets", "cleanup", "backup", "drives", "netzwerk", "tailnet", "server", "versions", "admin", "statistics", "connections", "mqttbroker", "tiabaustein", "esppdh", "messmittel", "labor", "energiedaten", "abgleich", "vpn", "datennetz", "ausfallschutz", "spiegelbetrieb", "pdh-app", "faq"}
 
 // helpChapterRef liefert eine feste UUID je Kapitel (Anhaenge brauchen eine UUID als ref_id).
 func helpChapterRef(id string) string {

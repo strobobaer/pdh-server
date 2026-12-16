@@ -60,4 +60,18 @@ func TestWorkItemsWithoutTree(t *testing.T) {
 	if !strings.Contains(html, "Vorgang 1") {
 		t.Error("die Zeile fehlt")
 	}
+	// Ohne Baum darf die Liste nicht in der 230 px breiten Baumspalte landen.
+	if !strings.Contains(html, `class="wa-split wa-notree"`) {
+		t.Error("ohne Baum fehlt wa-notree an .wa-split")
+	}
+	css := renderFragment(t, loadTestTemplates(t), "work-style", a)
+	for _, want := range []string{
+		`.wa-split.wa-notree{grid-template-columns:minmax(0,1fr)}`,
+		// mit und ohne Baum: die Vorschau (im HTML vor der Liste) steht rechts, nicht in der breiten Mitte
+		`.wa-split>.wa-peek{order:2}.wa-split.wa-notree{grid-template-columns:minmax(0,1fr) 340px}`,
+	} {
+		if !strings.Contains(css, want) {
+			t.Errorf("Regel fehlt: %s", want)
+		}
+	}
 }

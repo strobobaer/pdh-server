@@ -81,7 +81,11 @@ type timeFilter struct {
 	preset                                             string // today, week, month oder leer (frei)
 	tab                                                string
 	person, team, dept, infra, target, cc, act, origin string
-	infraIDs, deptIDs                                  []string
+	// pdept: Abteilung der Person (Baum links, ?personenabteilung=, plan_tree.go) - nicht die der Buchung
+	pdept                     string
+	pdeptIDs                  []string
+	infraIDs, deptIDs         []string
+	it, recKind, recID, group string // IT-Gerät, Vorgang (Art, Kennung), Typgruppe der Anlage
 
 	uid     string
 	viewAll bool       // Zeiten aller überall
@@ -151,11 +155,25 @@ func timeFilterFrom(q url.Values, nodes []InfraNodeView) timeFilter {
 			*p.dst = p.val
 		}
 	}
+	if _, d, _ := planSelectionFrom(q); d != "" && f.person == "" {
+		f.pdept = d // eine gewählte Person geht vor
+	}
 	if v := q.Get("ziel"); optionKnown(timeTargets, v) {
 		f.target = v
 	}
 	if v := q.Get("herkunft"); optionKnown(timeOrigins, v) {
 		f.origin = v
+	}
+	if v := q.Get("it"); isUUIDString(v) {
+		f.it = v
+	}
+	if kind, id, ok := strings.Cut(q.Get("vorgang"), ":"); ok && isUUIDString(id) {
+		if _, known := timeTargetRecKinds[kind]; known {
+			f.recKind, f.recID = kind, id
+		}
+	}
+	if g := q.Get("typgruppe"); g == "fleet" || g == "pressure" || g == "building" {
+		f.group = g
 	}
 	known := false
 	for _, d := range timeTabDefs {
@@ -165,8 +183,12 @@ func timeFilterFrom(q url.Values, nodes []InfraNodeView) timeFilter {
 		f.tab = ""
 	}
 	if f.infra != "" {
-		for id := range infraSubtreeIDs(nodes, f.infra) {
-			f.infraIDs = append(f.infraIDs, id)
+		if q.Get("ohne_unter") == "1" {
+			f.infraIDs = []string{f.infra} // ohne Unteranlagen (Link aus dem Reiter der Anlage)
+		} else {
+			for id := range infraSubtreeIDs(nodes, f.infra) {
+				f.infraIDs = append(f.infraIDs, id)
+			}
 		}
 	}
 	return f
@@ -218,6 +240,24 @@ func (h *Handler) timeScope(r *http.Request, f *timeFilter) error {
 			return err
 		}
 		f.deptIDs = ids
+	}
+	if f.pdept != "" && f.pdept != planDeptNone {
+		ids, err := h.deptSubtree(ctx, []string{f.pdept})
+		if err != nil {
+			return err
+		}
+		f.pdeptIDs = nonNilStrings(ids)
+		if !f.viewAll {
+			// nur eine Abteilung, die auch im Baum steht: sonst verriete die Liste, ob eine
+			// sichtbare Person unter einer verborgenen Abteilung hängt
+			name, err := h.planNameable(ctx, planSight{ids: append([]string{f.uid}, f.subs...), deps: f.deps}, f.pdept, "")
+			if err != nil {
+				return err
+			}
+			if name == "" {
+				f.pdeptIDs = []string{}
+			}
+		}
 	}
 	return nil
 }
@@ -287,8 +327,20 @@ func (f timeFilter) conds(a string, args *[]any, entries bool) []string {
 		*args = append(*args, f.deptIDs)
 		out = append(out, timeDeptCond(a, len(*args), false))
 	}
+	if f.pdept != "" {
+		out = append(out, f.personDeptCond(a, args))
+	}
 	if f.infra != "" {
-		add(a+".infrastructure_id::text = ANY($?::text[])", f.infraIDs)
+		if entries {
+			// auch Buchungen an Vorgängen dieser Anlagen, die selbst keine Anlage tragen
+			*args = append(*args, f.infraIDs)
+			p := len(*args)
+			*args = append(*args, f.infraIDs)
+			out = append(out, fmt.Sprintf(`(%[1]s.infrastructure_id::text = ANY($%[2]d::text[]) OR (%[1]s.infrastructure_id IS NULL
+				AND (%[1]s.ref_type::text, %[1]s.ref_id) IN (%[4]s)))`, a, p, p+1, strings.Join(timeRecScopeSets(p+1), " UNION ALL ")))
+		} else {
+			add(a+".infrastructure_id::text = ANY($?::text[])", f.infraIDs)
+		}
 	}
 	switch f.origin {
 	case "pdh":
@@ -305,6 +357,18 @@ func (f timeFilter) conds(a string, args *[]any, entries bool) []string {
 		} else {
 			add("COALESCE(te.target_kind, '') = '' AND te.ref_type::text = $?", f.target)
 		}
+	}
+	if f.it != "" {
+		add("(te.it_asset_id = $?::uuid AND te.target_kind = 'it_asset')", f.it)
+	}
+	if f.recKind != "" {
+		*args = append(*args, timeTargetRecKinds[f.recKind].RefType)
+		kp := len(*args)
+		*args = append(*args, f.recID)
+		out = append(out, fmt.Sprintf("(te.ref_type::text = $%d AND te.ref_id = $%d::uuid)", kp, kp+1))
+	}
+	if f.group != "" {
+		add("COALESCE(te.infrastructure_id, "+timeRecInfraSQL("te")+") IN (SELECT ig.id FROM infrastructure ig WHERE ig.type::text = ANY($?::text[]))", strings.Fields(infraGroupTypes(f.group)))
 	}
 	if f.cc != "" {
 		add(timeCostCenterSQL+"::text = $?", f.cc)
@@ -490,20 +554,24 @@ func (f timeFilter) listWhere(args *[]any) []string {
 	return append(where, f.conds("te", args, true)...)
 }
 
-// editExpr: darf die Person die Buchung ändern? Eigene immer; fremde nur mit „Zeiten
-// aller sehen“ in der Abteilung der Buchung (wie mayEditOtherTime) – Unterstellte allein
-// reichen nicht.
+// editExpr: darf die Person die Buchung ändern? Eigene im laufenden Monat; ältere und
+// fremde nur als Vorgesetzte oder mit „Zeiten aller sehen“ in der Abteilung der Buchung
+// (wie mayEditOtherTime und ownTimeLocked).
 func (f timeFilter) editExpr(args *[]any) string {
 	if f.viewAll {
 		return "true"
 	}
-	*args = append(*args, f.uid)
-	own := fmt.Sprintf("te.user_id = $%d::uuid", len(*args))
-	if len(f.deps) == 0 {
-		return own
+	*args = append(*args, f.uid, correctMonthStart())
+	conds := []string{fmt.Sprintf("(te.user_id = $%d::uuid AND te.started_at >= $%d)", len(*args)-1, len(*args))}
+	if len(f.subs) > 0 {
+		*args = append(*args, f.subs)
+		conds = append(conds, fmt.Sprintf("te.user_id::text = ANY($%d::text[])", len(*args)))
 	}
-	*args = append(*args, f.deps)
-	return "(" + own + " OR " + timeDeptCond("te", len(*args), true) + ")"
+	if len(f.deps) > 0 {
+		*args = append(*args, f.deps)
+		conds = append(conds, timeDeptCond("te", len(*args), true))
+	}
+	return "(" + strings.Join(conds, " OR ") + ")"
 }
 
 // loadTimeList: Buchungen der Auswahl, neueste zuerst (limit+1 = „mehr da?“).
@@ -659,8 +727,12 @@ func (h *Handler) TimeTracking(w http.ResponseWriter, r *http.Request) {
 	}
 	infraPaths := infraPathByID(nodes)
 
-	if q.Get("export") == "csv" {
+	switch q.Get("export") {
+	case "csv":
 		h.timeCSV(w, r, f, infraPaths)
+		return
+	case "monat":
+		h.timeMonthCSV(w, r, f)
 		return
 	}
 
@@ -696,6 +768,12 @@ func (h *Handler) TimeTracking(w http.ResponseWriter, r *http.Request) {
 	ws, _, _ := timePreset("week", today)
 	d.WeekStr = ws.Format("02.01.") + " - " + ws.AddDate(0, 0, 6).Format("02.01.")
 	d.Filter.InfraLabel = workInfraLabel(nodes, f.infra, nil)
+	d.Filter.PersonDept = f.pdept
+	if sp, sd, st := planSelectionFrom(q); sp == "" && (sd != "" || (st != "" && d.NewFrame)) {
+		sight := planSight{all: f.viewAll, ids: append([]string{f.uid}, f.subs...), deps: f.deps}
+		d.Selection = h.planSelectionLabel(ctx, d.Lang, sight, sp, sd, st)
+		d.SelectionClear = planNodeLink("/time", q, "", "")
+	}
 	h.timeFilterOptions(ctx, r, f, &d)
 
 	all, running, pending, forgotten := h.timeTabCounts(ctx, f)
@@ -803,6 +881,9 @@ func (h *Handler) TimeTracking(w http.ResponseWriter, r *http.Request) {
 	}
 	exportURL := listURL("/time", q, map[string]string{"export": "csv"})
 	d.Tools = listToolsFor(&d.BaseData, "/time", q, d.Grouped, f.tab != "vergessen", exportURL, info)
+	if f.tab == "" {
+		d.Tools.MonthURL = listURL("/time", q, map[string]string{"export": "monat"})
+	}
 
 	// „Einträge heute“: eigene Buchungen von heute – unabhängig von Zeitraum, Reiter und Filter
 	_ = h.db.QueryRow(ctx, `SELECT COUNT(*) FROM time_entries WHERE user_id = $1::uuid AND started_at >= $2 AND started_at < $3`,
@@ -841,6 +922,7 @@ func (h *Handler) TimeTracking(w http.ResponseWriter, r *http.Request) {
 	if d.Running != nil && d.Running.ActivityName == "" {
 		d.Running.ActivityID, d.Running.ActivityName = acts[d.Running.ID][0], acts[d.Running.ID][1]
 	}
+	h.attachTimeTree(r, &d.BaseData, f, d.Tabs)
 	h.render(w, "timetracking", d)
 }
 

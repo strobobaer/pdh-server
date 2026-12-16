@@ -150,6 +150,10 @@ func (h *Handler) SaverUnlock(w http.ResponseWriter, r *http.Request) {
 	}
 	// der Ausweis bleibt hier: gleich danach kommt der neue ohne Sperre (session_cookie.go)
 	setSessionCookieKeepSaver(w, &http.Cookie{Value: token, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
+	dropForeignRemember(w, r, token)
+	if err := h.pauseDevice(r, false); err != nil {
+		componentLog("schoner").Warn().Err(err).Msg("entsperren: gemerktes gerät bleibt angehalten")
+	}
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: out.User.ID, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	// Ausweis ohne Sperre: gleiches Gerät, gleicher Ablauf – der Schoner läuft weiter, wird aber nie länger.
 	if raw, err := h.issueSaverPass(saverPass{Device: p.Device, Exp: p.Exp}); err == nil {

@@ -391,7 +391,7 @@ func (h *Handler) ncSyncLoad(ctx context.Context) ([]ncPerson, []ncGroupDef, err
 
 	// Terminal-Konten (Systembenutzer) bekommen kein Nextcloud-Konto, außer es ist schon eins eingetragen.
 	rows, err := h.db.Query(ctx, `
-		SELECT u.id::text, u.username, u.first_name, u.last_name, u.email, COALESCE(u.language, ''), u.role::text,
+		SELECT u.id::text, u.username, u.first_name, u.last_name, COALESCE(u.email, ''), COALESCE(u.language, ''), u.role::text,
 		       COALESCE(u.department_id::text, ''), COALESCE(u.nextcloud_user_id, ''), u.active, u.nextcloud_admin,
 		       COALESCE((SELECT string_agg(m.group_id::text, ',') FROM user_group_members m
 		                   JOIN user_groups g ON g.id = m.group_id AND g.active WHERE m.user_id = u.id), '')

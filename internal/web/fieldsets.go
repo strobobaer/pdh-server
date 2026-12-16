@@ -12,6 +12,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
+
+	"pdh/internal/core/readings"
 )
 
 // Gemeinsames Feldsatz-System (migrations/069_field_sets): frei
@@ -434,7 +436,49 @@ func (h *Handler) RecordFieldsSaveWeb(w http.ResponseWriter, r *http.Request) {
 		h.renderRecordFields(w, r, m, id, match, true, "", errors.New(strings.Join(errs, " · ")), posted)
 		return
 	}
+	// Messgrößen laufen über den Verlauf (Anlagenwerte), sonst entstünden Lücken.
+	measures := map[string]bool{}
+	if m.Key == "infrastructure" && len(changes) > 0 {
+		cs, err := readings.Configs(ctx, h.db, id, false)
+		if err != nil {
+			h.renderRecordFields(w, r, m, id, match, true, "", err, posted)
+			return
+		}
+		for _, c := range cs {
+			measures[c.FieldID] = true
+		}
+	}
 	for _, c := range changes {
+		if measures[c.f.ID] && c.new != "" {
+			value := c.new
+			switch c.f.Type {
+			case "checkbox":
+				value = "Ja"
+			case "number":
+				if readings.Ambiguous(posted[c.f.ID]) {
+					h.renderRecordFields(w, r, m, id, match, true, "", errors.New(c.f.Name+": "+readings.NumberError(posted[c.f.ID])), posted)
+					return
+				}
+				value = strings.Replace(value, ".", ",", 1)
+			}
+			if err := h.writeReading(ctx, readings.Entry{InfraID: id, FieldID: c.f.ID, Value: value, By: u.ID, Source: "manual"}); err != nil {
+				msg := readingErrText(err)
+				var le *readings.LowerError
+				if errors.As(err, &le) {
+					msg += " Bitte im Reiter „Messwerte“ eintragen."
+				}
+				h.renderRecordFields(w, r, m, id, match, true, "", errors.New(msg), posted)
+				return
+			}
+			continue
+		}
+		if measures[c.f.ID] && c.f.Type == "checkbox" { // Haken weg = „Nein“
+			if err := h.writeReading(ctx, readings.Entry{InfraID: id, FieldID: c.f.ID, Value: "Nein", By: u.ID, Source: "manual"}); err != nil {
+				h.renderRecordFields(w, r, m, id, match, true, "", errors.New(readingErrText(err)), posted)
+				return
+			}
+			continue
+		}
 		if c.new == "" {
 			_, err = h.db.Exec(ctx, `DELETE FROM record_field_values WHERE module = $1 AND record_id = $2::uuid AND field_id = $3::uuid`, m.Key, id, c.f.ID)
 		} else {
@@ -481,6 +525,7 @@ type FieldSetsAdminData struct {
 	TypeLabels     map[string]string
 	Message, Error string
 	BackKI         bool // Verweis auf „KI-Vorschläge“ (nach dem Anlegen aus einem Vorschlag)
+	Measures       *measureAdminData // Messangaben (nur Infrastruktur)
 }
 
 func (h *Handler) FieldSetsAdminPage(w http.ResponseWriter, r *http.Request) {
@@ -503,6 +548,10 @@ func (h *Handler) FieldSetsAdminPage(w http.ResponseWriter, r *http.Request) {
 		data.Error = err.Error()
 	}
 	data.Sets = sets
+	if m.Key == "infrastructure" {
+		md := h.measureAdmin(ctx)
+		data.Measures = &md
+	}
 	if m.MatchExpr != "''" {
 		if rows, err := h.db.Query(ctx, fmt.Sprintf(`SELECT DISTINCT (%s)::text FROM %s WHERE (%s)::text <> '' ORDER BY 1 LIMIT 200`, m.MatchExpr, m.Table, m.MatchExpr)); err == nil {
 			for rows.Next() {
@@ -631,6 +680,16 @@ func (h *Handler) FieldDefSaveWeb(w http.ResponseWriter, r *http.Request) {
 			INSERT INTO field_defs (field_set_id, name, field_type, unit, required, help, sort_order)
 			VALUES ($1::uuid, $2, $3, $4, $5, $6, $7)`, setID, name, typ, unit, required, help, formInt(r, "sort_order", 100))
 	} else {
+		// Ein Messwert mit Verlauf behält seine Art, sonst passen die alten Werte nicht mehr
+		var locked bool
+		if err := h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM field_defs f JOIN asset_readings r ON r.field_id = f.id
+			WHERE f.id = $1::uuid AND f.field_type <> $2)`, fieldID, typ).Scan(&locked); err != nil || locked {
+			if locked {
+				err = errors.New("Zu diesem Feld gibt es schon Messwerte – die Art kann nicht mehr geändert werden")
+			}
+			fieldAdminRedirect(w, r, module, "", err)
+			return
+		}
 		_, err = h.db.Exec(ctx, `
 			UPDATE field_defs SET name=$1, field_type=$2, unit=$3, required=$4, help=$5, sort_order=$6 WHERE id=$7::uuid`,
 			name, typ, unit, required, help, formInt(r, "sort_order", 100), fieldID)

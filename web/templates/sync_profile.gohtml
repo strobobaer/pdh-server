@@ -75,7 +75,7 @@
     </details>
     {{end}}
     {{if .CanDelete}}
-    <form method="POST" action="/sync/{{$p.ID}}/delete-web" onsubmit="return confirm('Profil „{{$p.Name}}“ löschen? Zuordnungen, Verknüpfungen, Warteliste und Läufe werden entfernt. Tickets und Störmeldungen im PDH und alle Daten im Fremdsystem bleiben.')">
+    <form method="POST" action="/sync/{{$p.ID}}/delete-web" onsubmit="return confirm('Profil „{{$p.Name}}“ löschen? Zuordnungen, Verknüpfungen, Warteliste und Läufe werden entfernt. Tickets und Störmeldungen im PDH und alle Daten im Fremdsystem bleiben.{{if .ImportCount}} Es gibt noch {{.ImportCount}} Vorgänge aus diesem Profil im PDH – sie bleiben ebenfalls; zum Zurücknehmen vorher „Importe verwalten“ öffnen.{{end}}')">
       <button class="btn btn-small" type="submit" style="color:var(--red)" title="Profil löschen" aria-label="Profil löschen"><i class="ti ti-trash"></i> Löschen</button>
     </form>
     {{end}}
@@ -87,6 +87,11 @@
 {{if .BackKI}}<p style="margin:0 0 var(--sp-3)"><a class="btn btn-small" href="/ki-vorschlaege"><i class="ti ti-arrow-left"></i> {{t "Zu den KI-Vorschlägen"}}</a></p>{{end}}
 {{if .Err}}<div class="card" role="alert" style="margin-bottom:14px;border-color:var(--red);color:var(--red)"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
 {{if and .ReadErr (or (eq .Tab "source") (eq .Tab "maps") (eq .Tab "comments") (eq .Tab "feedback"))}}<div class="sy-warn" role="alert"><i class="ti ti-plug-connected-x"></i> <span>Die Fremddatenbank ist gerade nicht lesbar: {{.ReadErr}}. Gespeichertes wird angezeigt, ändern geht erst wieder mit Verbindung.</span></div>{{end}}
+
+{{if .ImportCount}}<div class="card" style="margin-bottom:14px"><div class="card-title"><span><i class="ti ti-eraser"></i> {{t "Importe löschen"}}</span></div>
+  <p class="sy-note" style="margin:0 0 var(--sp-2)">{{t "Aus diesem Profil stammen noch Vorgänge im PDH:"}} {{.ImportCount}}. {{t "Nach einem Fehlimport lassen sie sich hier gesammelt zurücknehmen – mit Vorschau und Datensicherung."}}</p>
+  <a class="btn btn-small" href="/sync/imports/{{$p.ID}}"><i class="ti ti-eraser"></i> {{t "Importe verwalten"}}</a>
+</div>{{end}}
 
 <div class="rec-tabs sy-steps" role="tablist" aria-label="Schritte der Einrichtung">
   <a class="rec-tab{{if eq .Tab "source"}} active{{end}}" href="/sync/{{$p.ID}}?tab=source" role="tab" aria-selected="{{if eq .Tab "source"}}true{{else}}false{{end}}"><span class="sy-step-no">1</span> Quelle</a>

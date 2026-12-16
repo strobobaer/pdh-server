@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -15,7 +16,9 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"pdh/internal/core/readings"
 	"pdh/internal/modules/maintenance"
+	"pdh/pkg/database"
 )
 
 // Wartung (v2): Seiten der Weboberflaeche.
@@ -40,7 +43,7 @@ func (h *Handler) maintenanceRoutes(r chi.Router) {
 	r.Post("/maintenance/visits/{id}/move", h.MaintenanceVisitMoveWeb)
 	r.Post("/maintenance/visits/{id}/staff", h.MaintenanceVisitStaffWeb)
 	r.Post("/maintenance/visits/{id}/reset", h.MaintenanceVisitResetWeb)
-	r.Get("/maintenance/tasks/{id}", h.MaintenanceTaskDetail)
+	r.Get("/maintenance/tasks/{id}", h.seenOnOpen("maintenance_task", h.MaintenanceTaskDetail))
 	r.Post("/maintenance/tasks/{id}/start-web", h.MaintenanceTaskStartWeb)
 	r.Post("/maintenance/tasks/{id}/edit-web", h.MaintenanceTaskEditWeb)
 	r.Post("/maintenance/tasks/{id}/delete-web", h.MaintenanceTaskDeleteWeb)
@@ -221,6 +224,13 @@ func (h *Handler) MaintenancePage(w http.ResponseWriter, r *http.Request) {
 		var openIDs []string
 		cs := h.constructionSight(r)
 		neutral := tr(h.requestLang(r), constructionNeutralName)
+		var openTasks []string
+		for _, p := range plans {
+			if p.OpenTaskID != "" {
+				openTasks = append(openTasks, p.OpenTaskID)
+			}
+		}
+		waiting := h.waitMarks(ctx, openTasks) // Wartende sind nie überfällig
 		for _, p := range plans {
 			if !planScope.OK(p.ID) {
 				continue
@@ -241,13 +251,18 @@ func (h *Handler) MaintenancePage(w http.ResponseWriter, r *http.Request) {
 				}
 				names = append(names, name)
 			}
+			_, waits := waiting[p.OpenTaskID]
 			mode := "ab Durchführung"
 			if p.ScheduleMode == maintenance.ScheduleFixed {
 				mode = "fester Rhythmus"
 			}
-			data.Plans = append(data.Plans, maintPlanRow{Plan: p, IntervalLabel: intervalLabel(p.IntervalUnit, p.IntervalCount),
-				ModeLabel: mode, NextDue: deDate(p.NextDueAt), Overdue: p.Active && p.NextDueAt.Before(localDayStart(today)),
-				Checklists: strings.Join(names, " · "), Stations: stations})
+			row := maintPlanRow{Plan: p, IntervalLabel: intervalLabel(p.IntervalUnit, p.IntervalCount),
+				ModeLabel: mode, NextDue: deDate(p.NextDueAt), Overdue: p.Active && !waits && p.NextDueAt.Before(localDayStart(today)),
+				Checklists: strings.Join(names, " · "), Stations: stations}
+			if p.Counter() {
+				row.IntervalLabel, row.ModeLabel, row.NextDue, row.Overdue = p.CounterText(), "nach Zähler", counterDueText(p), false
+			}
+			data.Plans = append(data.Plans, row)
 			if p.OpenTaskID != "" {
 				openIDs = append(openIDs, p.OpenTaskID)
 			}
@@ -382,6 +397,11 @@ func (h *Handler) maintYearRows(ctx context.Context, data *MaintenancePageData, 
 	}
 	today := time.Now()
 	todayStart := localDayStart(today)
+	var markIDs []string
+	for _, m := range marks {
+		markIDs = append(markIDs, m.TaskID)
+	}
+	waiting := h.waitMarks(ctx, markIDs)
 	for _, p := range plans {
 		if !scope.OK(p.ID) {
 			continue
@@ -393,6 +413,9 @@ func (h *Handler) maintYearRows(ctx context.Context, data *MaintenancePageData, 
 				m.Date = d.Format("02.01.")
 				row.Months[d.Month()-1] = append(row.Months[d.Month()-1], m)
 			}
+		}
+		if p.Counter() {
+			row.IntervalLabel = p.CounterText()
 		}
 		var openDue *time.Time
 		for _, m := range byPlan[p.ID] {
@@ -412,8 +435,26 @@ func (h *Handler) maintYearRows(ctx context.Context, data *MaintenancePageData, 
 				}
 				due := m.Due
 				openDue = &due
-				add(m.Due, yearMark{Kind: kind, TaskID: m.TaskID})
+				day, mark := m.Due, yearMark{Kind: kind, TaskID: m.TaskID}
+				if until, ok := waiting[m.TaskID]; ok {
+					// wartet: nie überfällig; im angezeigten Jahr am Termin der Wiedervorlage
+					mark.Kind, mark.Note = "open", "wartet"
+					if until != nil {
+						mark.Note = "wartet, Wiedervorlage " + until.Format("02.01.2006")
+						if d := *until; d.Year() == data.Year {
+							if d.Before(localDate(today)) {
+								d = localDate(today)
+							}
+							day = time.Date(d.Year(), d.Month(), d.Day(), 12, 0, 0, 0, time.Local)
+						}
+					}
+				}
+				add(day, mark)
 			}
+		}
+		if p.Counter() { // Zählerstände lassen sich nicht vorhersagen: nur vorhandene Aufträge
+			data.YearRows = append(data.YearRows, row)
+			continue
 		}
 		if p.YearPlanAt != nil {
 			// Jahresplan: die gespeicherten Termine (verschoben, entfallen);
@@ -516,7 +557,7 @@ func (h *Handler) MaintenancePlanPage(w http.ResponseWriter, r *http.Request) {
 	data := MaintenancePlanPageData{
 		BaseData:    h.baseData(r, "maintenance", "Wartungsplan", "Plan"),
 		IsNew:       id == "",
-		Users:       h.userOptions(ctx),
+		Users:       h.assigneeOptions(ctx),
 		Today:       time.Now().Format("2006-01-02"),
 		TypeLabels:  maintTypeShort,
 		DefaultLead: h.maint.Repo().DefaultLead(ctx),
@@ -537,8 +578,10 @@ func (h *Handler) MaintenancePlanPage(w http.ResponseWriter, r *http.Request) {
 		if p.OpenTaskID != "" {
 			data.OpenTask, _ = h.maint.GetTaskByID(ctx, p.OpenTaskID)
 		}
-		for _, d := range maintenance.PlannedDates(p.IntervalUnit, p.IntervalCount, p.NextDueAt, p.NextDueAt.AddDate(5, 0, 0), 5) {
-			data.Preview = append(data.Preview, deDate(d))
+		if !p.Counter() {
+			for _, d := range maintenance.PlannedDates(p.IntervalUnit, p.IntervalCount, p.NextDueAt, p.NextDueAt.AddDate(5, 0, 0), 5) {
+				data.Preview = append(data.Preview, deDate(d))
+			}
 		}
 	} else {
 		plan.IsRound = r.URL.Query().Get("round") == "1"
@@ -564,6 +607,9 @@ func (h *Handler) MaintenancePlanPage(w http.ResponseWriter, r *http.Request) {
 	data.Plan = plan
 	data.AssignedID, data.ResponsibleID, data.CostCenterID = derefOr(plan.AssignedTo, ""), derefOr(plan.ResponsibleTo, ""), derefOr(plan.CostCenterID, "")
 	data.NextDueISO = plan.NextDueAt.Local().Format("2006-01-02")
+	if plan.Counter() { // kein Datum: wird die Fälligkeit auf Zeit umgestellt, ab heute
+		data.NextDueISO = time.Now().Format("2006-01-02")
+	}
 	b, _ := json.Marshal(plan)
 	data.PlanJSON = template.JS(b)
 	tpls, _ := h.maint.Repo().ListTemplates(ctx)
@@ -721,7 +767,7 @@ func (h *Handler) MaintenanceTaskDetail(w http.ResponseWriter, r *http.Request) 
 		DueDate: deDate(t.DueDate), DueDateISO: t.DueDate.Local().Format("2006-01-02"), Notes: t.Notes,
 		CreatedAt: t.CreatedAt.Local().Format("02.01.2006 15:04"), GroupName: t.GroupName, IsOpen: t.IsOpen(),
 	}
-	v.Overdue = v.IsOpen && t.DueDate.Before(localDayStart(time.Now()))
+	v.Overdue = v.IsOpen && recordOverdue(string(t.Status), localDate(t.DueDate), time.Now())
 	if t.StartedAt != nil {
 		v.StartedAt = t.StartedAt.Local().Format("02.01.2006 15:04")
 	}
@@ -743,9 +789,9 @@ func (h *Handler) MaintenanceTaskDetail(w http.ResponseWriter, r *http.Request) 
 	data := MaintenanceTaskDetailData{
 		BaseData: h.baseData(r, "maintenance", t.Title, "Auftrag"),
 		Task:     v,
-		Users:    h.userOptions(ctx),
+		Users:    h.assigneeOptions(ctx),
 	}
-	steps, _ := h.maint.Steps(ctx, id)
+	steps, _ := h.maint.Steps(h.stepContext(r), id)
 	maintNeutralSteps(steps, h.constructionSight(r), tr(h.requestLang(r), constructionNeutralName))
 	for _, s := range steps {
 		if len(data.StepGroups) == 0 || data.StepGroups[len(data.StepGroups)-1].Name != s.GroupName() {
@@ -885,8 +931,26 @@ func deptsWithin(inner, outer []string) bool {
 
 func (h *Handler) MaintenanceTaskDeleteWeb(w http.ResponseWriter, r *http.Request) {
 	if err := h.maint.DeleteTask(r.Context(), chi.URLParam(r, "id")); err != nil {
+		var ai *database.ArchivedInstead
+		if errors.As(err, &ai) { // Lagerbuchungen: verworfen und archiviert statt gelöscht (kein Fehler)
+			http.Redirect(w, r, "/maintenance?msg="+url.QueryEscape(ai.Error()), http.StatusFound)
+			return
+		}
 		http.Error(w, err.Error(), refusedCode(err, http.StatusInternalServerError))
 		return
 	}
 	http.Redirect(w, r, "/maintenance", http.StatusFound)
+}
+
+// counterDueText: wann ein zählerbasierter Plan fällig ist, samt letztem Stand.
+func counterDueText(p *maintenance.MaintenancePlan) string {
+	at := p.CounterDueAt()
+	if at == nil {
+		return "noch kein Zählerstand"
+	}
+	s := strings.TrimSpace("bei " + readings.Format(*at) + " " + p.CounterUnit)
+	if p.CounterNow != nil {
+		s += " (Stand " + readings.Format(*p.CounterNow) + ")"
+	}
+	return s
 }

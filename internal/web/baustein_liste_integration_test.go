@@ -10,9 +10,12 @@ import (
 	"encoding/csv"
 	"net/http"
 	"net/http/httptest"
+	"pdh/pkg/testdb"
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/infrastructure"
 	"pdh/internal/core/users"
@@ -50,15 +53,24 @@ func TestBausteinListeMovementsScope(t *testing.T) {
 	node := e.id(`INSERT INTO storage_nodes (name, type, created_by) VALUES ('Regal BL'||$1::text, 'regal', $2::uuid) RETURNING id::text`, e.sfx, other)
 	t.Cleanup(func() {
 		bg := context.Background()
-		_, _ = e.pool.Exec(bg, `DELETE FROM stock_movements WHERE part_id = $1::uuid`, part)
+		_ = testdb.PurgeStock(bg, e.pool, testdb.Scope{Parts: []string{part}})
 		_, _ = e.pool.Exec(bg, `DELETE FROM spare_parts WHERE id = $1::uuid`, part)
 		_, _ = e.pool.Exec(bg, `DELETE FROM storage_nodes WHERE id = $1::uuid`, node)
 	})
-	move := func(by, typ, infra, ago string) string {
-		return e.id(`INSERT INTO stock_movements (part_id, type, qty, qty_before, qty_after, storage_node_id, infrastructure_id, reference, created_by, created_at)
-			VALUES ($1::uuid, $2::stock_movement_type, 1, 5, 4, $3::uuid, NULLIF($4,'')::uuid, 'BL-Test', $5::uuid, NOW() - $6::interval) RETURNING id::text`,
-			part, typ, node, infra, by, ago)
+	old := func(q string, args ...any) string { // rückdatiert, auch vor das Ur-Siegel
+		t.Helper()
+		var id string
+		if err := testdb.Replica(e.ctx, e.pool, func(tx pgx.Tx) error { return tx.QueryRow(e.ctx, q, args...).Scan(&id) }); err != nil {
+			t.Fatal(err)
+		}
+		return id
 	}
+	moveT := func(by, typ, infra, ago, transfer string) string {
+		return old(`INSERT INTO stock_movements (part_id, type, qty, qty_before, qty_after, storage_node_id, infrastructure_id, reference, created_by, created_at, transfer_id)
+			VALUES ($1::uuid, $2::stock_movement_type, 1, 5, 4, $3::uuid, NULLIF($4,'')::uuid, 'BL-Test', $5::uuid, NOW() - $6::interval, NULLIF($7,'')::uuid) RETURNING id::text`,
+			part, typ, node, infra, by, ago, transfer)
+	}
+	move := func(by, typ, infra, ago string) string { return moveT(by, typ, infra, ago, "") }
 	mA := move(other, "out", infraA, "1 hour")
 	mSub := move(other, "out", subA, "2 hours")
 	mB := move(other, "out", infraB, "3 hours")
@@ -67,7 +79,7 @@ func TestBausteinListeMovementsScope(t *testing.T) {
 	mOld := move(other, "out", infraA, "40 days")
 	// Bewegung an einer Störung der Anlage A, ohne eigene Anlage: Abteilung über den Vorgang
 	fault := e.id(`INSERT INTO faults (title, status, infrastructure_id, created_by) VALUES ('BL-GEHEIM', 'detected'::fault_status, $1::uuid, $2::uuid) RETURNING id::text`, infraA, other)
-	mFault := e.id(`INSERT INTO stock_movements (part_id, type, qty, qty_before, qty_after, storage_node_id, fault_id, reference, created_by, created_at)
+	mFault := old(`INSERT INTO stock_movements (part_id, type, qty, qty_before, qty_after, storage_node_id, fault_id, reference, created_by, created_at)
 		VALUES ($1::uuid, 'out', 1, 4, 3, $2::uuid, $3::uuid, 'BL-Test', $4::uuid, NOW() - interval '6 hours') RETURNING id::text`, part, node, fault, other)
 	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM faults WHERE id = $1::uuid`, fault) })
 
@@ -104,12 +116,12 @@ func TestBausteinListeMovementsScope(t *testing.T) {
 	eq("Anlage A mit Unteranlagen (auch über den Vorgang)", load(boss, "anlage="+infraA), set(mA, mSub, mFault))
 	// Umbuchung (0.82.103): beide Seiten unter „Umlagerung“, die Zielseite nicht unter „Zugang“;
 	// eine alte einseitige Umlagerung ohne transfer_id bleibt dort
-	mFrom, mTo, mOldTr := move(other, "transfer", "", "50 minutes"), move(other, "in", "", "50 minutes"), move(other, "transfer", "", "55 minutes")
-	e.exec(`UPDATE stock_movements SET transfer_id = pdh_uuid_v7() WHERE id = ANY($1::uuid[])`, []string{mFrom, mTo})
+	tr := e.id(`SELECT pdh_uuid_v7()::text`)
+	mFrom, mTo, mOldTr := moveT(other, "transfer", "", "50 minutes", tr), moveT(other, "in", "", "50 minutes", tr), move(other, "transfer", "", "55 minutes")
 	eq("Reiter Umlagerung", load(boss, "art=transfer"), set(mFrom, mTo, mOldTr))
 	eq("Reiter Zugang ohne Umbuchungen", load(boss, "art=in"), set(mFree, mOwn))
 	eq("Umlagerung in der Abteilung: nur eigene ohne Anlage", load(lead, "art=transfer"), nil)
-	e.exec(`DELETE FROM stock_movements WHERE id = ANY($1::uuid[])`, []string{mFrom, mTo, mOldTr})
+	_ = testdb.PurgeStock(e.ctx, e.pool, testdb.Scope{Movements: []string{mFrom, mTo, mOldTr}})
 	eq("ohne Vorgang", load(boss, "vorgang=none"), set(mA, mSub, mB, mFree, mOwn))
 	eq("Vorgang Störung", load(boss, "vorgang=fault"), set(mFault))
 	eq("freier Zeitraum", load(boss, "von="+listToday().AddDate(0, 0, -41).Format("2006-01-02")), set(mA, mSub, mB, mFree, mOwn, mFault, mOld))
@@ -256,7 +268,7 @@ func TestBausteinListeTimeScope(t *testing.T) {
 	eq("freier Zeitraum", load(lead, wide), set(onA, freeA, oldA))
 	eq("Vorgesetzter sieht die Zeiten seiner Mitarbeiter", load(chief, twoDays), set(onA, freeB))
 
-	// Bearbeiten nur, wo die Abteilung passt (Unterstellte allein reichen nicht)
+	// Bearbeiten: die Leitung nur, wo die Abteilung passt; Vorgesetzte alle Zeiten ihrer Mitarbeiter
 	edit := map[string]bool{}
 	for _, uid := range []string{lead, chief} {
 		rows, err := h.loadTimeList(e.ctx, filter(uid, twoDays), 2000)
@@ -267,7 +279,7 @@ func TestBausteinListeTimeScope(t *testing.T) {
 			}
 		}
 	}
-	if !edit[lead+onA] || !edit[lead+freeA] || edit[chief+onA] || edit[chief+freeB] {
+	if !edit[lead+onA] || !edit[lead+freeA] || !edit[chief+onA] || !edit[chief+freeB] {
 		t.Errorf("Bearbeiten: %v", edit)
 	}
 

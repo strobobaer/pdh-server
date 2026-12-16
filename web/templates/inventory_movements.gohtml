@@ -38,6 +38,8 @@
 
   {{template "list-tabs" .Tabs}}
   {{template "list-tools" .Tools}}
+  {{with .Message}}<div class="rec-msg ok" role="status"><i class="ti ti-circle-check" aria-hidden="true"></i> {{.}}</div>{{end}}
+  {{with .Notice}}<div class="rec-msg err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}
   {{with .Error}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
 
   <div class="lb-grid{{if .Sel}} has-detail{{end}}">
@@ -46,12 +48,13 @@
         <thead><tr>
           <th>{{t "Zeitpunkt"}}</th><th data-col="art">{{t "Art"}}</th><th>{{t "Teil"}}</th>
           <th class="lb-num">{{t "Menge"}}</th><th class="lb-num" data-col="bestand">{{t "Bestand"}}</th>
+          <th class="lb-num" data-col="preis">{{t "Stückpreis"}}</th><th class="lb-num" data-col="wert">{{t "Wertänderung"}}</th>
           <th data-col="lagerort">{{t "Lagerort"}}</th><th data-col="anlage">{{t "Anlage"}}</th>
           <th data-col="vorgang">{{t "Vorgang"}}</th><th data-col="person">{{t "Person"}}</th>
         </tr></thead>
         {{if .Grouped}}
           {{range .Groups}}<tbody>
-            <tr class="lb-ghead"><td colspan="9" style="padding-left:calc(var(--sp-3) + {{.Pad}}px)"><i class="ti {{.Icon}}" aria-hidden="true"></i>
+            <tr class="lb-ghead"><td colspan="11" style="padding-left:calc(var(--sp-3) + {{.Pad}}px)"><i class="ti {{.Icon}}" aria-hidden="true"></i>
               {{if .URL}}<a href="{{.URL}}" title="{{t "Nur diese Anlage"}}">{{.Path}}</a>{{else}}{{t .Path}}{{end}}<span class="lb-count">{{.Count}}</span></td></tr>
             {{range .Items}}{{template "mv-row" .}}{{end}}
           </tbody>{{end}}
@@ -61,13 +64,21 @@
       </table>
       {{if not .Rows}}<div class="lb-empty"><i class="ti ti-package-off" style="font-size:var(--fs-xl);display:block;opacity:.4" aria-hidden="true"></i>{{t "Keine Bewegungen in diesem Zeitraum und mit diesem Filter."}}</div>{{end}}
     </div>
-    {{with .Sel}}
+    {{with .Sel}}{{$sel := .}}
     <aside class="lb-detail" id="lb-detail" aria-label="{{t "Bewegung"}}">
       <h2>{{t .TypeLabel}} · {{.Qty}} {{.Unit}}</h2>
       <dl>
+        {{if .CancelledAt}}<dt>{{t "Storno"}}</dt><dd class="st-flag">{{t "storniert am %s von %s" .CancelledAt .CancelledBy}}{{with .CancelReason}} ({{.}}){{end}}</dd>{{end}}
+        {{if .StornoOf}}<dt>{{t "Storno"}}</dt><dd>{{t "storniert: Buchung vom %s" .StornoOf}}</dd>{{end}}
         <dt>{{t "Zeitpunkt"}}</dt><dd>{{.At}}</dd>
         <dt>{{t "Teil"}}</dt><dd><a href="/inventory/{{.PartID}}">{{.PartLabel}}</a></dd>
         <dt>{{t "Bestand"}}</dt><dd>{{.Before}} → {{.After}} {{.Unit}}</dd>
+        <dt>{{t "Stückpreis"}}</dt><dd>{{or .Price (t "Preis zum Buchungszeitpunkt unbekannt")}}</dd>
+        {{if .Value}}<dt>{{t "Wertänderung"}}</dt><dd>{{.Value}}</dd>{{end}}
+        {{if .StocktakeNumber}}<dt>{{t "Inventur"}}</dt><dd>{{if $.SeeStocktake}}<a href="/inventory/stocktake/{{.StocktakeID}}">{{.StocktakeNumber}}</a>{{else}}{{.StocktakeNumber}}{{end}}</dd>{{end}}
+        {{with .Reason}}<dt>{{t "Grund"}}</dt><dd>{{.}}</dd>{{end}}
+        {{if .Rewritten}}<dt>{{t "Hinweis"}}</dt><dd>{{t "vor der Festschreibung aus einer Reservierung umgeschrieben"}}</dd>{{end}}
+        {{with $.Correction}}{{with .CostCenter}}<dt>{{t "Kostenstelle"}}</dt><dd>{{.}}</dd>{{end}}{{end}}
         <dt>{{t "Lagerort"}}</dt><dd>{{if and .Path .StorageID}}<a href="/storage/{{.StorageID}}">{{.Path}}</a>{{else}}{{or .Path "–"}}{{end}}</dd>
         <dt>{{t "Anlage"}}</dt><dd>{{if .InfraID}}<a href="/a/{{.InfraID}}">{{.InfraPath}}</a>{{else if .InfraHidden}}{{t .InfraPath}}{{else}}–{{end}}</dd>
         <dt>{{t "Vorgang"}}</dt><dd>{{if .RefURL}}<a href="{{.RefURL}}">{{t .RefLabel}}: {{.RefTitle}}</a>{{else if .RefHidden}}{{t .RefLabel}} ({{t "kein Zugriff"}}){{else}}{{t "ohne Vorgang"}}{{end}}</dd>
@@ -76,6 +87,19 @@
         {{if .Reference}}<dt>{{t "Referenz"}}</dt><dd>{{.Reference}}</dd>{{end}}
         {{if .Notes}}<dt>{{t "Notiz"}}</dt><dd>{{.Notes}}</dd>{{end}}
       </dl>
+      {{with $.Correction}}<div class="lb-history">
+        <h3>{{t "Berichtigt"}}</h3>
+        <p>{{t "am %s von %s" .At .By}}{{with .Reason}} · {{t "Grund: %s" .}}{{end}}</p>
+        <p>{{t "Vorher"}}: {{.OrigPerson}}{{with .OrigCostCenter}} · {{.}}{{end}}{{with .OrigInfra}} · {{t .}}{{end}}</p>
+      </div>{{end}}
+      {{with $.Storno.Hint}}<p class="mb-hint">{{t .}}</p>{{end}}
+      {{if $.Storno.Allowed}}<form class="lb-storno" method="post" action="/inventory/movements/{{$sel.ID}}/storno" data-confirm="{{if $.Storno.Negative}}{{$.Storno.Negative}}{{else if $.Storno.Transfer}}{{t "Umlagerung stornieren? Beide Seiten werden gegengebucht."}}{{else}}{{t "Buchung stornieren? Es wird eine Gegenbuchung angelegt."}}{{end}}" onsubmit="return confirm(this.dataset.confirm)">
+        <h3>{{t "Stornieren"}}</h3>
+        <input type="hidden" name="sel" value="{{$sel.ID}}"><input type="hidden" name="back" value="{{$.Back}}">
+        <label>{{t "Grund (Pflicht)"}}<textarea class="form-input" name="reason" rows="2" required maxlength="200" data-rec-field="storno"></textarea></label>
+        {{with $.Storno.Negative}}<label class="st-check"><input type="checkbox" name="negativ" value="1" required> {{.}}</label>{{end}}
+        <button type="submit" class="btn"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{t "Stornieren"}}</button>
+      </form>{{end}}
       <p style="margin:var(--sp-3) 0 0"><a class="btn btn-small" href="/inventory/movements?teil={{.PartID}}&amp;von={{$.From}}&amp;bis={{$.To}}"><i class="ti ti-history" aria-hidden="true"></i> {{t "Alle Bewegungen dieses Teils"}}</a></p>
     </aside>
     {{end}}
@@ -85,10 +109,12 @@
 
 {{define "mv-row"}}<tr{{if .Selected}} class="lb-sel" aria-current="true"{{end}}>
   <td><a class="lb-open" href="{{.URL}}">{{.At}}</a></td>
-  <td data-col="art">{{t .TypeLabel}}</td>
+  <td data-col="art">{{t .TypeLabel}}{{if .StocktakeNumber}}<small class="st-sub">{{.StocktakeNumber}}</small>{{end}}{{if .CancelledAt}}<small class="st-sub st-flag">{{t "storniert am %s von %s" .CancelledAt .CancelledBy}}{{with .CancelReason}} ({{.}}){{end}}</small>{{end}}{{if .StornoOf}}<small class="st-sub">{{t "storniert: Buchung vom %s" .StornoOf}}</small>{{end}}{{if .Corrected}}<small class="st-sub">{{t "berichtigt"}}: {{.Reference}}</small>{{end}}</td>
   <td class="lb-wrap"><a href="/inventory/{{.PartID}}">{{.PartLabel}}</a></td>
   <td class="lb-num">{{.Qty}} {{.Unit}}</td>
   <td class="lb-num" data-col="bestand">{{.Before}} → {{.After}}</td>
+  <td class="lb-num" data-col="preis">{{or .Price "–"}}</td>
+  <td class="lb-num" data-col="wert">{{or .Value "–"}}</td>
   <td class="lb-wrap" data-col="lagerort">{{or .Path "–"}}</td>
   <td class="lb-wrap" data-col="anlage">{{if .InfraHidden}}{{t .InfraPath}}{{else}}{{or .InfraPath "–"}}{{end}}</td>
   <td class="lb-wrap" data-col="vorgang">{{if .RefURL}}<a href="{{.RefURL}}">{{t .RefLabel}}: {{.RefTitle}}</a>{{else if .RefHidden}}{{t .RefLabel}} ({{t "kein Zugriff"}}){{else}}–{{end}}</td>

@@ -1,0 +1,20 @@
+{{/* Kurzansicht eines Projekts (projects_tree.go, nur neuer Rahmen): Fragment /projects/{id}/brief. */}}
+{{define "project-brief"}}{{$p := .P}}
+<div class="wa-brief" data-wa-brief-for="{{$p.ID}}">
+  <div class="wa-brief-flags">
+    <span class="badge {{$p.StatusClass}}">{{t $p.StatusLabel}}</span>
+    {{if $p.TasksOverdue}}<span class="badge b-red">{{t "Überfällig"}}</span>{{end}}
+  </div>
+  <dl class="w11-props wa-brief-props">
+    {{with $p.InfraName}}<dt>{{t "Anlage"}}</dt><dd>{{.}}</dd>{{end}}
+    {{if or $p.StartDate $p.EndDate}}<dt>{{t "Zeitraum"}}</dt><dd>{{$p.StartDate}} – {{$p.EndDate}}</dd>{{end}}
+    {{with $p.ResponsibleName}}<dt>{{t "Verantwortlich"}}</dt><dd>{{.}}</dd>{{end}}
+    {{with $p.AssigneeName}}<dt>{{t "Zugewiesen"}}</dt><dd>{{.}}</dd>{{end}}
+    <dt>{{t "Aufgaben"}}</dt><dd>{{$p.TasksDone}}/{{$p.TaskCount}}</dd>
+    {{with $p.NextDue}}<dt>{{t "Nächster Termin"}}</dt><dd>{{.}}</dd>{{end}}
+    {{with $p.Description}}<dt>{{t "Beschreibung"}}</dt><dd>{{.}}</dd>{{end}}
+  </dl>
+  {{if .Groups}}<p class="rec-sub wa-brief-hint">{{t "Doppelklick oder „Öffnen“ im Menüband zeigt die volle Detailseite."}}</p>
+  <template class="wa-brief-ribbon">{{range .Groups}}{{template "frame-ribbon-group" .}}{{end}}</template>{{end}}
+</div>
+{{end}}

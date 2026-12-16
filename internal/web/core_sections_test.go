@@ -91,7 +91,7 @@ func TestCoreSettingsEachSection(t *testing.T) {
 		"vorgaben":        {"Standards für alle"},
 		"faelligkeiten":   {"Standard-Fälligkeiten"},
 		"verantwortliche": {"Verantwortliche aus der Infrastruktur"},
-		"abschluss":       {"Abschluss-Assistent: Wer war dabei?"},
+		"abschluss":       {"Instandhaltung: Zuweisungen und „Wer war dabei?“"},
 		"easy":            {"Easy-Mode: Melden per QR-Code"},
 		"abmelden":        {"Inaktivität bis Auto-Logout"},
 		"push":            {"Push-Benachrichtigungen aufs Handy"},

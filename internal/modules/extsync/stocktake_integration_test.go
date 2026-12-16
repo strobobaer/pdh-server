@@ -2,6 +2,7 @@ package extsync
 
 import (
 	"context"
+	"pdh/pkg/testdb"
 	"strings"
 	"testing"
 	"time"
@@ -33,9 +34,9 @@ func TestCloseWaitsForStocktake(t *testing.T) {
 				"CW-"+f.tag, systemUser).Scan(&part))
 			t.Cleanup(func() {
 				c := context.Background()
-				_, _ = pool.Exec(c, `DELETE FROM inventory_sessions WHERE from_node_id = $1::uuid`, node)
+				_ = testdb.PurgeStock(c, pool, testdb.Scope{Nodes: []string{node}})
 				_, _ = pool.Exec(c, `DELETE FROM ticket_pending_parts WHERE part_id = $1::uuid`, part)
-				_, _ = pool.Exec(c, `DELETE FROM stock_movements WHERE part_id = $1::uuid`, part)
+				_ = testdb.PurgeStock(c, pool, testdb.Scope{Parts: []string{part}})
 				_, _ = pool.Exec(c, `DELETE FROM spare_part_stock WHERE part_id = $1::uuid`, part)
 				_, _ = pool.Exec(c, `DELETE FROM spare_parts WHERE id = $1::uuid`, part)
 				_, _ = pool.Exec(c, `DELETE FROM storage_nodes WHERE id = $1::uuid`, node)
@@ -54,7 +55,7 @@ func TestCloseWaitsForStocktake(t *testing.T) {
 			if run.Failed != 1 || len(run.Errors) != 1 {
 				t.Fatalf("Lauf während der Inventur: %d fehlerhaft, %+v – erwartet genau eine Zeile", run.Failed, run.Errors)
 			}
-			if msg := run.Errors[0].Message; !strings.Contains(msg, "läuft eine Inventur") || strings.Contains(msg, "SQLSTATE") {
+			if msg := run.Errors[0].Message; !strings.Contains(msg, "läuft die Inventur") || strings.Contains(msg, "SQLSTATE") {
 				t.Errorf("Meldung der Zeile: %q", msg)
 			}
 			if c := f.ticketClose(id1); c.status != "open" {
@@ -69,7 +70,8 @@ func TestCloseWaitsForStocktake(t *testing.T) {
 
 			seven := 7.0
 			must(t, inv.SubmitCounts(ctx, s.ID, &inventory.SubmitCountsInput{Items: []inventory.CountItemInput{{ItemID: items[0].ID, CountedQty: &seven}}}, systemUser))
-			must(t, inv.BookStocktakeChecked(ctx, s.ID, systemUser, func([]inventory.PartAtNode) error { return nil }))
+			must(t, inv.BookStocktakeChecked(ctx, s.ID, systemUser, func([]inventory.PartAtNode) error { return nil },
+				inventory.BookStocktakeOpts{WithoutConfirmationReason: "Test ohne Bestätigung"}))
 			f.mustRun() // im Fremdsystem hat sich nichts mehr geändert
 			if c := f.ticketClose(id1); c.status != "resolved" {
 				t.Errorf("nach der Inventur: %+v, erwartet erledigt", c)

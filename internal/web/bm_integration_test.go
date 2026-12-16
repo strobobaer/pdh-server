@@ -11,9 +11,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"pdh/pkg/testdb"
 	"strings"
 	"testing"
 
+	"pdh/internal/core/infrastructure"
 	"pdh/internal/core/users"
 	"pdh/internal/modules/inventory"
 )
@@ -48,7 +50,7 @@ func newBMEnv(t *testing.T) *bmEnv {
 	b.person = e.user("bmper", b.role, false)
 	e.warm()
 	node := func(name, dept string, point bool) string {
-		return e.id(`INSERT INTO storage_nodes (name, type, created_by, department_id, issue_point) VALUES ($1, 'regal', $2::uuid, NULLIF($3,'')::uuid, $4) RETURNING id::text`,
+		return e.id(`INSERT INTO storage_nodes (name, type, created_by, department_id, issue_point) VALUES ($1, 'lagerort', $2::uuid, NULLIF($3,'')::uuid, $4) RETURNING id::text`,
 			name+e.sfx, b.boss, dept, point)
 	}
 	b.pointA, b.pointB, b.plain = node("BM Stelle A ", b.deptA, true), node("BM Stelle B ", b.deptB, true), node("BM Regal ", b.deptA, false)
@@ -56,7 +58,7 @@ func newBMEnv(t *testing.T) *bmEnv {
 	b.partCons = e.id(`INSERT INTO spare_parts (part_number, name, unit, price, returnable, created_by) VALUES ('BMC-'||$1::text, 'Handschuh', 'Paar', 1.00, false, $2::uuid) RETURNING id::text`, e.sfx, b.boss)
 	b.kst = e.id(`INSERT INTO cost_centers (number, name, created_by) VALUES ('BM'||$1::text, 'BM Test', $2::uuid) RETURNING id::text`, e.sfx, b.boss)
 	b.inv = inventory.NewService(inventory.NewRepository(e.pool))
-	b.h = &Handler{db: e.pool, rbac: e.rb, inv: b.inv}
+	b.h = &Handler{db: e.pool, rbac: e.rb, inv: b.inv, infra: infrastructure.NewService(infrastructure.NewRepository(e.pool))}
 	for _, p := range []string{b.partRet, b.partCons} {
 		for _, n := range []string{b.pointA, b.pointB, b.plain} {
 			_, err := b.inv.Book(e.ctx, &inventory.BookMovementInput{PartID: p, Type: inventory.MovementIn, Qty: 10, StorageNodeID: n, Reference: "BM-Start"}, b.boss)
@@ -66,8 +68,8 @@ func newBMEnv(t *testing.T) *bmEnv {
 	t.Cleanup(func() {
 		bg := context.Background()
 		parts := []string{b.partRet, b.partCons}
-		_, _ = e.pool.Exec(bg, `DELETE FROM bm_issues WHERE part_id = ANY($1::uuid[])`, parts)
-		_, _ = e.pool.Exec(bg, `DELETE FROM stock_movements WHERE part_id = ANY($1::uuid[])`, parts)
+		_ = testdb.ExecFrozen(bg, e.pool, `DELETE FROM bm_issues WHERE part_id = ANY($1::uuid[])`, parts)
+		_ = testdb.PurgeStock(bg, e.pool, testdb.Scope{Parts: parts})
 		_, _ = e.pool.Exec(bg, `DELETE FROM spare_part_stock WHERE part_id = ANY($1::uuid[])`, parts)
 		_, _ = e.pool.Exec(bg, `DELETE FROM spare_parts WHERE id = ANY($1::uuid[])`, parts)
 		_, _ = e.pool.Exec(bg, `DELETE FROM storage_nodes WHERE id = ANY($1::uuid[])`, []string{b.pointA, b.pointB, b.plain})

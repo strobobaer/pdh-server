@@ -124,6 +124,7 @@ var settingsGroups = []settingsGroupDef{
 		srvLeaf("passwords", "Kennwortregeln", "ti-password", nil),
 		srvLeaf("security", "Schlüssel", "ti-key", nil),
 		pageLeaf("pki", "Zertifikate (Nextcloud)", "ti-certificate", "/core/settings/pki", func(c settingsCan) bool { return c.PKI }),
+		navLeaf("sso"),
 		navLeaf("mcp"),
 		navLeaf("mcp-proposals"),
 	}},
@@ -164,6 +165,7 @@ var settingsGroups = []settingsGroupDef{
 		srvLeaf("system", "Update-Agent & Sicherungsordner", "ti-refresh", nil),
 		navLeaf("backup"),
 		navLeaf("cleanup"),
+		navLeaf("support"),
 	}},
 	{"g:betrieb", "Betrieb & Geräte", "ti-building-factory-2", []settingsLeafDef{
 		coreLeaf("ruestzeiten", "Rüstzeiten", ""),
@@ -175,8 +177,10 @@ var settingsGroups = []settingsGroupDef{
 		navLeaf("leitstaende"),
 		navLeaf("terminal-slides"),
 		navLeaf("kiosk"),
+		navLeaf("direktlinks"),
 		navLeaf("appdevices"),
 		navLeaf("printers"),
+		navLeaf("labeldesign"),
 	}},
 	{"g:stammdaten", "Stammdaten & Gestaltung", "ti-database", []settingsLeafDef{
 		navLeaf("costcenters"),

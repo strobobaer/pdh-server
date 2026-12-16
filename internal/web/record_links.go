@@ -169,13 +169,14 @@ type historyRow struct {
 // hier (TestHistoryActionsCovered prüft das gegen den Quelltext); nur Altdaten und
 // Fremdsysteme können einen unbekannten liefern, der als „Sonstige Änderung“ erscheint.
 var historyActionLabels = map[string]string{
-	"create": "Angelegt", "created": "Angelegt", "update": "Geändert", "updated": "Geändert",
+	"create": "Angelegt", "created": "Angelegt", "propose": "Zur Freigabe vorgeschlagen", "evaluate": "Bewertet", "approve": "Freigegeben", "reject": "Freigabe zurückgewiesen", "reopen": "Wieder geöffnet", "protocol": "Protokoll erzeugt", "update": "Geändert", "updated": "Geändert",
 	"option_added": "Auswahlwert ergänzt",
+	"checked":      "Von Hand geprüft", "accepted": "Vorschlag übernommen", "rejected": "Vorschlag verworfen",
 	"status": "Status geändert", "resolved": "Abgeschlossen", "ended": "Beendet", "switched": "Umgestellt",
 	"fault": "Störung", "ticket": "Ticket verknüpft", "people": "Zuständigkeit geändert",
 	"category": "Kategorie geändert", "archive": "Archiviert", "work": "Arbeitsschritt erfasst",
 	"time": "Zeitbuchung geändert", "document": "Dokument abgelegt", "explorer_write": "Testweise geschrieben",
-	"attachment": "Anhang geändert", "record_image": "Bild geändert", "broker": "Vermittlung",
+	"wait": "Wiedervorlage", "attachment": "Anhang geändert", "record_image": "Bild geändert", "broker": "Vermittlung",
 	"push": "Benachrichtigung", "state": "Zustand geändert", "delete": "Gelöscht",
 	"terminal_paired": "Terminal gekoppelt", "terminal_revoked": "Terminal getrennt",
 	"terminal_deleted": "Terminal gelöscht", "terminal_moved": "Terminal umgezogen", "terminal_taken_over": "Terminal übernommen",
@@ -197,7 +198,8 @@ var historyActionLabels = map[string]string{
 // historyFieldLabels: deutsche Beschriftung technischer Feldnamen. Felder, die schon
 // deutsch geschrieben werden (z. B. „Kanban“), bleiben, wie sie sind.
 var historyFieldLabels = map[string]string{
-	"time_entry": "Zeitbuchung", "due_date": "Fälligkeitsdatum", "assigned_to": "Zugewiesener Mitarbeiter", "responsible_to": "Verantwortlicher",
+	"milestone":  "Meilenstein",
+	"time_entry": "Zeitbuchung", "due_date": "Fälligkeitsdatum", "wait_until": "Wiedervorlage", "assigned_to": "Zugewiesener Mitarbeiter", "assignees": "Zuständige", "responsible_to": "Verantwortlicher",
 	"assigned_group_id": "Zugewiesene Gruppe", "title": "Titel", "assessment": "Bewertung", "plan": "Plan",
 	"screensaver_release": "Für den Bildschirmschoner freigegeben", "check_result": "Wirksamkeit", "act": "Ergebnis", "action": "Maßnahme", "file": "Datei",
 	"nextcloud_user_id": "Nextcloud-Konto", "nextcloud_admin": "Nextcloud-Administrator",
@@ -497,15 +499,15 @@ func (h *Handler) linkParts(ctx context.Context, module, id string) linkGroup {
 	g := linkGroup{Title: "Ersatzteile", Icon: "ti-package"}
 	g.Items = h.queryLinks(ctx, fmt.Sprintf(`
 		SELECT sp.part_number || ' · ' || sp.name,
-		       'gebucht: ' || rtrim(to_char(SUM(CASE WHEN sm.type = 'out' THEN sm.qty ELSE -sm.qty END), 'FM999999990.###'), '.') || ' ' || sp.unit,
+		       'gebucht: ' || rtrim(to_char(SUM(%s), 'FM999999990.###'), '.') || ' ' || sp.unit,
 		       '/inventory/' || sp.id, '', 'ti-package'
 		FROM stock_movements sm JOIN spare_parts sp ON sp.id = sm.part_id
-		WHERE sm.%s = $1::uuid AND sm.type IN ('out', 'in')
+		WHERE sm.%s = $1::uuid AND sm.type IN %s
 		GROUP BY sp.id, sp.part_number, sp.name, sp.unit
 		UNION ALL
 		SELECT sp.part_number || ' · ' || sp.name, CASE WHEN pp.reserved THEN 'reserviert: ' ELSE 'vorgemerkt: ' END || rtrim(to_char(pp.qty, 'FM999999990.###'), '.') || ' ' || sp.unit,
 		       '/inventory/' || sp.id, '', 'ti-bookmark'
-		FROM %s pp JOIN spare_parts sp ON sp.id = pp.part_id WHERE pp.%s = $1::uuid`, col, pending, pendingCol), id)
+		FROM %s pp JOIN spare_parts sp ON sp.id = pp.part_id WHERE pp.%s = $1::uuid`, consumedSQL, col, consumedTypesSQL, pending, pendingCol), id)
 	return g
 }
 

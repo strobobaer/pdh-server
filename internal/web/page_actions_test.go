@@ -10,7 +10,7 @@ import (
 func TestDashboardActions(t *testing.T) {
 	b := &BaseData{Page: "dashboard", navCan: func(p string) bool { return p == permDefaults }, coreSec: map[string]bool{"vorgaben": true}}
 	a := pageActions(b)
-	if got := keysWhen(a.Band, "editing"); got != "addw,save-edit,cancel-edit" {
+	if got := keysWhen(a.Band, "editing"); got != "addw" {
 		t.Errorf("Bearbeiten: %s", got)
 	}
 	if got := keysWhen(a.Band, "idle"); !strings.Contains(got, "dashboard-edit") {
@@ -20,7 +20,7 @@ func TestDashboardActions(t *testing.T) {
 		t.Error("„Als Standard für alle setzen“ fehlt")
 	}
 	start := []ribbonGroup{{Items: a.Start}}
-	if keysWhen(start, "editing") != "save-edit,cancel-edit" || keysWhen(start, "idle") != "dashboard-edit" {
+	if keysWhen(start, "editing") != "" || keysWhen(start, "idle") != "dashboard-edit" {
 		t.Errorf("Band Start: %+v", a.Start)
 	}
 	b.navCan, b.coreSec = func(string) bool { return false }, nil

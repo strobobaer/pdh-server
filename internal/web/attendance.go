@@ -146,7 +146,25 @@ func (h *Handler) attCan(r *http.Request, perm, dept string) bool {
 	return h.rbac.HasPermissionInDepartment(u.ID, string(u.Role), perm, depts)
 }
 
-// attPeople: alle Personen, die die Anfrage mit attendance.view sehen darf.
+// attFixFrom: darf die Anfrage die Zeiten der Person korrigieren, und ab wann?
+// Null-Zeit = alle (attendance.edit in ihrer Abteilung oder vorgesetzt); sonst nur die
+// eigenen ab Monatsbeginn.
+func (h *Handler) attFixFrom(r *http.Request, p attPerson, subs map[string]bool) (from time.Time, ok bool) {
+	u := getUser(r)
+	if u == nil {
+		return time.Time{}, false
+	}
+	if subs[p.ID] || (h.hasPerm(r, permAttendanceEdit) && h.attCan(r, permAttendanceEdit, p.Dept)) {
+		return time.Time{}, true
+	}
+	if p.ID == u.ID && h.hasPerm(r, permAttendanceOwn) {
+		return correctMonthStart(), true
+	}
+	return time.Time{}, false
+}
+
+// attPeople: alle Personen, deren Zeiten die Anfrage sehen darf: mit attendance.view,
+// die eigenen und die der Mitarbeitenden.
 func (h *Handler) attPeople(r *http.Request) ([]attPerson, error) {
 	rows, err := h.db.Query(r.Context(), `SELECT id::text, TRIM(first_name || ' ' || last_name), COALESCE(department_id::text, '') FROM users
 		WHERE active AND NOT is_bot AND NOT is_system_user ORDER BY lower(last_name), lower(first_name), id`)
@@ -154,13 +172,19 @@ func (h *Handler) attPeople(r *http.Request) ([]attPerson, error) {
 		return nil, err
 	}
 	defer rows.Close()
+	u := getUser(r)
+	var subs map[string]bool
+	own := h.hasPerm(r, permAttendanceOwn)
+	if u != nil {
+		subs = h.subordinateSet(r.Context(), u.ID)
+	}
 	var out []attPerson
 	for rows.Next() {
 		var p attPerson
 		if err := rows.Scan(&p.ID, &p.Name, &p.Dept); err != nil {
 			return nil, err
 		}
-		if h.attCan(r, permAttendanceView, p.Dept) {
+		if (own && u != nil && p.ID == u.ID) || subs[p.ID] || h.attCan(r, permAttendanceView, p.Dept) {
 			out = append(out, p)
 		}
 	}
@@ -211,12 +235,16 @@ type attHistView struct{ Person, Subject, Action, Old, New, Reason, By, At strin
 type attPage struct {
 	BaseData
 	From, To, Person string
-	People           []attPerson
-	Rows             []attRow
-	Hist             []attHistView
-	CanEdit          bool
-	Notice           string
-	Kinds            []struct{ Key, Label string }
+	// Auswahl im Baum links (plan_tree.go): Abteilung oder Team, mit Name und Adresse zum Aufheben
+	PersonDept, Team, Selection, SelectionClear string
+	People                                      []attPerson
+	Rows                                        []attRow
+	Hist                                        []attHistView
+	CanEdit                                     bool
+	Fixable                                     []attPerson // Personen, für die ohne Tageszeile nachgetragen werden kann
+	CSV                                         bool        // Export nur mit attendance.view (wie AttendanceCSV)
+	Notice                                      string
+	Kinds                                       []struct{ Key, Label string }
 }
 
 var attNotices = map[string]string{
@@ -224,8 +252,9 @@ var attNotices = map[string]string{
 	"time": "Bitte eine gültige Zeit eingeben.", "kind": "Unbekannte Buchung.", "future": "Die Zeit liegt in der Zukunft.",
 	"gone": "Der Eintrag existiert nicht mehr.", "running": "Laufende Arbeit kann erst nach dem Beenden korrigiert werden.",
 	"order": "Das Ende liegt vor dem Beginn.", "long": "Eine Arbeitszeit darf höchstens 24 Stunden dauern.", "overlap": "Die Zeit überschneidet sich mit einer anderen Arbeit der Person.", "err": "Das hat nicht geklappt.",
-	"fit":  "Gespeichert – die Zeit wurde in die freie Lücke eingepasst: gebucht ist %s.", // %s: attFitNotice
-	"same": "Nichts geändert – Beginn und Ende sind gleich geblieben.",
+	"month": msgOwnTimeMonth,
+	"fit":   "Gespeichert – die Zeit wurde in die freie Lücke eingepasst: gebucht ist %s.", // %s: attFitNotice
+	"same":  "Nichts geändert – Beginn und Ende sind gleich geblieben.",
 }
 
 func attRange(r *http.Request) (from, to time.Time) {
@@ -241,6 +270,18 @@ func (h *Handler) attLoad(r *http.Request, people []attPerson, from, to time.Tim
 	for i, p := range people {
 		ids[i], pmap[p.ID] = p.ID, p
 	}
+	var subs map[string]bool
+	if u := getUser(r); u != nil {
+		subs = h.subordinateSet(ctx, u.ID)
+	}
+	fixFrom := map[string]string{} // Person → erster korrigierbarer Tag ("" = alle)
+	for _, p := range people {
+		if f, ok := h.attFixFrom(r, p, subs); !ok {
+			fixFrom[p.ID] = "9999"
+		} else if !f.IsZero() {
+			fixFrom[p.ID] = f.Format("2006-01-02")
+		}
+	}
 	type key struct{ p, d string }
 	rows := map[key]*attRow{}
 	get := func(pid string, t time.Time) *attRow {
@@ -248,7 +289,7 @@ func (h *Handler) attLoad(r *http.Request, people []attPerson, from, to time.Tim
 		k := key{pid, d}
 		if rows[k] == nil {
 			pp := pmap[pid]
-			rows[k] = &attRow{PersonID: pid, Person: pp.Name, DayKey: d, Day: t.In(workLocation).Format("02.01.2006"), CanEdit: h.attCan(r, permAttendanceEdit, pp.Dept)}
+			rows[k] = &attRow{PersonID: pid, Person: pp.Name, DayKey: d, Day: t.In(workLocation).Format("02.01.2006"), CanEdit: d >= fixFrom[pid]}
 		}
 		return rows[k]
 	}
@@ -277,22 +318,7 @@ func (h *Handler) attLoad(r *http.Request, people []attPerson, from, to time.Tim
 	if err := rs.Err(); err != nil {
 		return nil, err
 	}
-	for pid, evs := range per {
-		for _, b := range attBlocks(evs) {
-			if b.Start.Before(from) || !b.Start.Before(end) {
-				continue
-			}
-			row := get(pid, b.Start)
-			row.Kommen = b.Start.In(workLocation).Format("15:04")
-			row.PauseMin += b.PauseMin
-			if b.Open {
-				row.Open = true
-				continue
-			}
-			row.Gehen = b.End.In(workLocation).Format("15:04")
-			row.PresentMin += b.Net()
-		}
-	}
+	attApplyBlocks(per, from, end, get)
 	// Arbeit
 	ws, err := h.db.Query(ctx, `SELECT id::text, user_id::text, ref_type, title, COALESCE(infrastructure_id::text, ''), started_at, ended_at, origin_via, forgotten
 		FROM work_sessions WHERE user_id = ANY($1::uuid[]) AND started_at >= $2 AND started_at < $3 ORDER BY started_at, id`, ids, from, end)
@@ -388,6 +414,98 @@ func (h *Handler) attLoad(r *http.Request, people []attPerson, from, to time.Tim
 	return out, nil
 }
 
+// attApplyBlocks: Kommen, Gehen, Pause und Anwesenheit aus den Buchungen je Person in die
+// Tageszeile des Blockbeginns eintragen.
+func attApplyBlocks(per map[string][]attEvent, from, end time.Time, get func(string, time.Time) *attRow) {
+	for pid, evs := range per {
+		for _, b := range attBlocks(evs) {
+			if b.Start.Before(from) || !b.Start.Before(end) {
+				continue
+			}
+			row := get(pid, b.Start)
+			row.Kommen = b.Start.In(workLocation).Format("15:04")
+			row.PauseMin += b.PauseMin
+			if b.Open {
+				row.Open = true
+				continue
+			}
+			row.Gehen = b.End.In(workLocation).Format("15:04")
+			row.PresentMin += b.Net()
+		}
+	}
+}
+
+// attTreeRows: die Tage für die Blätter im Baum links (plan_tree.go). Nur Person, Tag,
+// Kommen/Gehen, Arbeit und Hinweise - ohne Buchungsliste, Korrekturrecht, Verlauf und Soll, die
+// attLoad nur für die angezeigten Personen rechnet. Sicht: people kommt aus attPeople.
+func (h *Handler) attTreeRows(ctx context.Context, people []attPerson, from, to time.Time) ([]attRow, error) {
+	end := to.AddDate(0, 0, 1)
+	ids := make([]string, len(people))
+	for i, p := range people {
+		ids[i] = p.ID
+	}
+	type key struct{ p, d string }
+	rows := map[key]*attRow{}
+	get := func(pid string, t time.Time) *attRow {
+		t = t.In(workLocation)
+		k := key{pid, t.Format("2006-01-02")}
+		if rows[k] == nil {
+			rows[k] = &attRow{PersonID: pid, DayKey: k.d, Day: t.Format("02.01.2006")}
+		}
+		return rows[k]
+	}
+	rs, err := h.db.Query(ctx, `SELECT user_id::text, kind, at FROM attendance_events
+		WHERE user_id = ANY($1::uuid[]) AND at >= $2 AND at < $3 ORDER BY user_id, at, created_at, id`, ids, from.AddDate(0, 0, -1), end.AddDate(0, 0, 1))
+	if err != nil {
+		return nil, err
+	}
+	defer rs.Close()
+	per := map[string][]attEvent{}
+	for rs.Next() {
+		var pid string
+		var e attEvent
+		if err := rs.Scan(&pid, &e.Kind, &e.At); err != nil {
+			return nil, err
+		}
+		per[pid] = append(per[pid], e)
+		if !e.At.Before(from) && e.At.Before(end) {
+			get(pid, e.At)
+		}
+	}
+	if err := rs.Err(); err != nil {
+		return nil, err
+	}
+	attApplyBlocks(per, from, end, get)
+	ws, err := h.db.Query(ctx, `SELECT user_id::text, started_at, ended_at, forgotten FROM work_sessions
+		WHERE user_id = ANY($1::uuid[]) AND started_at >= $2 AND started_at < $3`, ids, from, end)
+	if err != nil {
+		return nil, err
+	}
+	defer ws.Close()
+	for ws.Next() {
+		var pid string
+		var st time.Time
+		var en *time.Time
+		var forg bool
+		if err := ws.Scan(&pid, &st, &en, &forg); err != nil {
+			return nil, err
+		}
+		row := get(pid, st)
+		row.Forgotten = row.Forgotten || forg
+		if en != nil && !forg {
+			row.WorkMin += max(1, int(en.Sub(st).Minutes()))
+		}
+	}
+	if err := ws.Err(); err != nil {
+		return nil, err
+	}
+	out := make([]attRow, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, *row)
+	}
+	return out, nil
+}
+
 func zeitKindLabelWhat(rt, title string) string {
 	switch rt {
 	case "plant":
@@ -444,7 +562,7 @@ func attSelect(people []attPerson, sel string) []attPerson {
 
 // AttendancePage: GET /attendance
 func (h *Handler) AttendancePage(w http.ResponseWriter, r *http.Request) {
-	if h.db == nil || !h.hasPerm(r, permAttendanceView) {
+	if h.db == nil || getUser(r) == nil {
 		attDenied(w, r)
 		return
 	}
@@ -454,29 +572,52 @@ func (h *Handler) AttendancePage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
 		return
 	}
+	if len(people) == 0 && !h.hasPerm(r, permAttendanceView) {
+		attDenied(w, r)
+		return
+	}
 	from, to := attRange(r)
 	d := attPage{BaseData: h.baseData(r, "attendance", "Anwesenheit & Arbeitszeit", "Personal"), People: people,
 		From: from.Format("2006-01-02"), To: to.Format("2006-01-02"), Person: r.URL.Query().Get("person"), Notice: attNotices[r.URL.Query().Get("n")]}
+	d.CSV = h.hasPerm(r, permAttendanceView)
 	if r.URL.Query().Get("n") == "fit" {
 		d.Notice = attFitNotice(h.requestLang(r), r.URL.Query().Get("fs"), r.URL.Query().Get("fe"))
 	}
 	for _, k := range attKinds {
 		d.Kinds = append(d.Kinds, struct{ Key, Label string }{k, attKindLabel[k]})
 	}
-	shown := attSelect(people, d.Person)
-	if len(shown) > 0 {
-		if d.Rows, err = h.attLoad(r, shown, from, to); err == nil {
-			d.Hist, err = h.attHistory(r.Context(), shown)
+	q := r.URL.Query()
+	_, sd, st := planSelectionFrom(q)
+	if d.Person == "" {
+		d.PersonDept, d.Team = sd, st
+		sight := planSight{}
+		for _, p := range people {
+			sight.ids = append(sight.ids, p.ID)
 		}
-		if err != nil {
-			componentLog("anwesenheit").Error().Err(err).Msg("auswertung")
-			http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
-			return
-		}
+		d.Selection = h.planSelectionLabel(r.Context(), h.requestLang(r), sight, "", sd, st)
+		d.SelectionClear = planNodeLink("/attendance", q, "", "")
 	}
+	shown, err := h.attNarrow(r.Context(), people, d.Person, d.PersonDept, d.Team)
+	if err == nil {
+		if len(shown) > 0 {
+			d.Rows, err = h.attLoad(r, shown, from, to)
+			if err == nil {
+				d.Hist, err = h.attHistory(r.Context(), shown)
+			}
+		}
+		// der Baum links zeigt alle sichtbaren Personen, mit eigener schlanker Abfrage
+		h.attachAttendanceTree(r, &d.BaseData, people, from, to)
+	}
+	if err != nil {
+		componentLog("anwesenheit").Error().Err(err).Msg("auswertung")
+		http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
+		return
+	}
+	subs := h.subordinateSet(r.Context(), getUser(r).ID)
 	for _, p := range shown {
-		if h.attCan(r, permAttendanceEdit, p.Dept) {
+		if _, ok := h.attFixFrom(r, p, subs); ok {
 			d.CanEdit = true
+			d.Fixable = append(d.Fixable, p)
 		}
 	}
 	h.render(w, "attendance", d)
@@ -503,7 +644,14 @@ func (h *Handler) AttendanceCSV(w http.ResponseWriter, r *http.Request) {
 	}
 	from, to := attRange(r)
 	var rows []attRow
-	if shown := attSelect(people, r.URL.Query().Get("person")); len(shown) > 0 {
+	_, sd, st := planSelectionFrom(r.URL.Query())
+	shown, err := h.attNarrow(r.Context(), people, r.URL.Query().Get("person"), sd, st)
+	if err != nil {
+		componentLog("anwesenheit").Error().Err(err).Msg("export: auswahl")
+		http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
+		return
+	}
+	if len(shown) > 0 {
 		if rows, err = h.attLoad(r, shown, from, to); err != nil {
 			componentLog("anwesenheit").Error().Err(err).Msg("export")
 			http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
@@ -533,7 +681,7 @@ func (h *Handler) AttendanceCSV(w http.ResponseWriter, r *http.Request) {
 
 func attBack(w http.ResponseWriter, r *http.Request, code string) {
 	q := url.Values{"n": {code}}
-	for _, k := range []string{"von", "bis", "person"} {
+	for _, k := range attBackKeys {
 		if v := r.FormValue("back_" + k); v != "" {
 			q.Set(k, v)
 		}
@@ -541,10 +689,13 @@ func attBack(w http.ResponseWriter, r *http.Request, code string) {
 	http.Redirect(w, r, "/attendance?"+q.Encode(), http.StatusSeeOther)
 }
 
+// attBackKeys: Auswahl der Seite, die nach einer Korrektur erhalten bleibt (Felder back_…).
+var attBackKeys = []string{"von", "bis", "person", planDeptParam, planKindTeam}
+
 // attBackFit: wie attBack mit dem Hinweis „eingepasst“ und der gebuchten Strecke (Unix-Sekunden in fs/fe).
 func attBackFit(w http.ResponseWriter, r *http.Request, s, e time.Time) {
 	q := url.Values{"n": {"fit"}, "fs": {strconv.FormatInt(s.Unix(), 10)}, "fe": {strconv.FormatInt(e.Unix(), 10)}}
-	for _, k := range []string{"von", "bis", "person"} {
+	for _, k := range attBackKeys {
 		if v := r.FormValue("back_" + k); v != "" {
 			q.Set(k, v)
 		}
@@ -637,28 +788,30 @@ func attReason(r *http.Request) (string, bool) {
 	return s, s != ""
 }
 
-// attGate: Recht attendance.edit für die Person; liefert Person und Begründung.
-func (h *Handler) attGate(w http.ResponseWriter, r *http.Request, uid string) (reason string, ok bool) {
-	if h.db == nil || !h.hasPerm(r, permAttendanceEdit) {
+// attGate: Darf die Anfrage Zeiten der Person korrigieren? Liefert die Begründung und
+// den frühesten erlaubten Zeitpunkt (Null = alle, sonst eigener laufender Monat).
+func (h *Handler) attGate(w http.ResponseWriter, r *http.Request, uid string) (reason string, from time.Time, ok bool) {
+	if h.db == nil || getUser(r) == nil {
 		attDenied(w, r)
-		return "", false
+		return "", from, false
 	}
 	_ = r.ParseForm()
 	dept, found := h.attDeptOf(r.Context(), uid)
 	if !found {
 		attDenied(w, r)
-		return "", false
+		return "", from, false
 	}
-	if !h.attCan(r, permAttendanceEdit, dept) {
+	from, ok = h.attFixFrom(r, attPerson{ID: uid, Dept: dept}, h.subordinateSet(r.Context(), getUser(r).ID))
+	if !ok {
 		attDenied(w, r)
-		return "", false
+		return "", from, false
 	}
 	rs, okR := attReason(r)
 	if !okR {
 		attBack(w, r, "reason")
-		return "", false
+		return "", from, false
 	}
-	return rs, true
+	return rs, from, true
 }
 
 // attFail: Meldung zur ungültigen Folge als Seite (der Text gehört nicht in die Adresse).
@@ -674,7 +827,7 @@ func (h *Handler) AttendanceEventAdd(w http.ResponseWriter, r *http.Request) {
 		attBack(w, r, "gone")
 		return
 	}
-	reason, ok := h.attGate(w, r, uid)
+	reason, from, ok := h.attGate(w, r, uid)
 	if !ok {
 		return
 	}
@@ -690,6 +843,10 @@ func (h *Handler) AttendanceEventAdd(w http.ResponseWriter, r *http.Request) {
 	}
 	if at.After(time.Now().Add(5 * time.Minute)) {
 		attBack(w, r, "future")
+		return
+	}
+	if at.Before(from) {
+		attBack(w, r, "month")
 		return
 	}
 	ctx := r.Context()
@@ -751,7 +908,7 @@ func (h *Handler) attEventChange(w http.ResponseWriter, r *http.Request, del boo
 		attDenied(w, r) // gleiche Antwort, ob der Eintrag existiert oder nicht
 		return
 	}
-	reason, ok := h.attGate(w, r, owner)
+	reason, from, ok := h.attGate(w, r, owner)
 	if !ok {
 		return
 	}
@@ -772,6 +929,10 @@ func (h *Handler) attEventChange(w http.ResponseWriter, r *http.Request, del boo
 		return
 	}
 	by := getUser(r).ID
+	if at.Before(from) {
+		attBack(w, r, "month")
+		return
+	}
 	if del {
 		if msg, err := h.attCheckSeq(ctx, tx, uid, id, nil, at); err != nil {
 			attBack(w, r, "err")
@@ -803,6 +964,10 @@ func (h *Handler) attEventChange(w http.ResponseWriter, r *http.Request, del boo
 	}
 	if nat.After(time.Now().Add(5 * time.Minute)) {
 		attBack(w, r, "future")
+		return
+	}
+	if nat.Before(from) {
+		attBack(w, r, "month")
 		return
 	}
 	if msg, err := h.attCheckSeq(ctx, tx, uid, id, &attEvent{ID: id, Kind: nk, At: nat}, nat); err != nil {
@@ -845,7 +1010,7 @@ func (h *Handler) attWorkChange(w http.ResponseWriter, r *http.Request, del bool
 		attDenied(w, r) // gleiche Antwort, ob der Eintrag existiert oder nicht
 		return
 	}
-	reason, ok := h.attGate(w, r, owner)
+	reason, from, ok := h.attGate(w, r, owner)
 	if !ok {
 		return
 	}
@@ -871,6 +1036,10 @@ func (h *Handler) attWorkChange(w http.ResponseWriter, r *http.Request, del bool
 			COALESCE(w.it_asset_id::text, ''), COALESCE(w.activity_id::text, ''), COALESCE(w.description, ''), w.user_id::text
 		FROM work_sessions w WHERE w.id = $1::uuid FOR UPDATE OF w`, id).Scan(&rt, &title, &refID, &infra, &st, &en, &entry, &forgotten, &via, &pending, &assetID, &activityID, &text, &rowOwner); err != nil || rowOwner != owner {
 		attBack(w, r, "gone")
+		return
+	}
+	if st.Before(from) { // eigene Zeit aus einem früheren Monat
+		attBack(w, r, "month")
 		return
 	}
 	// Ablehnung der Schreibstelle (Überschneidung, Zukunft …): Seite mit dem Satz, nichts gespeichert; sonst nie
@@ -899,7 +1068,9 @@ func (h *Handler) attWorkChange(w http.ResponseWriter, r *http.Request, del bool
 	}
 	// Zeiteintrag am Vorgang: nur solange unbestätigt oder mit dem Recht am Vorgang (Abteilung der
 	// Anlage, Bau-Sperre: recordPermFor) änderbar
-	if zeitTargetKind(rt) == "" && (entry == nil || !pending) {
+	// Eigene Arbeitszeit des laufenden Monats korrigiert die Person selbst (wie unter /time).
+	ownThisMonth := owner == by && !st.Before(correctMonthStart())
+	if zeitTargetKind(rt) == "" && !ownThisMonth && (entry == nil || !pending) {
 		u := getUser(r)
 		if h.rbac == nil || u == nil || !h.recordPermFor(ctx, u.ID, string(u.Role), zeitKindOf(rt).EditPerm, rt, refID) {
 			http.Error(w, "Diese Zeit gehört zu einem Vorgang und ist bestätigt – bitte direkt am Vorgang korrigieren (dort braucht es das Bearbeitungsrecht für den Vorgang).", http.StatusForbidden)
@@ -961,6 +1132,10 @@ func (h *Handler) attWorkChange(w http.ResponseWriter, r *http.Request, del bool
 	// Buchung gibt es schon bzw. es ist keine Arbeit am Vorgang), ändert sich nichts – kein Einpassen, kein Verlauf.
 	ksStart, ksEnd := keepSameMinute(ns, &ne, st, en)
 	ns, ne = ksStart, *ksEnd
+	if ns.Before(from) {
+		attBack(w, r, "month")
+		return
+	}
 	if ns.Equal(st) && ne.Equal(*en) && !forgotten && (entry != nil || zeitTargetKind(rt) != "") {
 		attBack(w, r, "same")
 		return

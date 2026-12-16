@@ -166,6 +166,9 @@ func (h *Handler) workTreeFor(r *http.Request, b *BaseData, k workKind, sel, ope
 		cards = workTreeCards(a, closedCards, "open") // Suche, Priorität, Projekt wie die Liste
 	} else {
 		cards = workTreeCards(a, openCards, treeChip)
+		if showsSolved(treeChip) && h.db != nil {
+			cards = append(cards, workTreeCards(a, h.workSolved(r, a), treeChip)...)
+		}
 	}
 	leafURL := workLeafURL(*a, treeChip, cards)
 	if closed {
@@ -436,6 +439,9 @@ func buildWorkRecActs(in workRecInput) workRecActs {
 	if k.Key != setupRef {
 		out.Assign = onlyOpen(editOK, why(edit), "assign")
 	}
+	if waitKinds[k.Key] {
+		out.Wait = onlyOpen(editOK, why(edit), k.Key+":"+id)
+	}
 	switch k.Key {
 	case "ticket":
 		out.Status = onlyOpen(editOK, why(edit), "status")
@@ -488,7 +494,7 @@ func buildWorkRecActs(in workRecInput) workRecActs {
 // greyArchived: an einem archivierten Vorgang ist jede Funktion grau mit dem Sperrtext –
 // außer Drucken (nur lesen). Funktionen, die es bei der Art nicht gibt, bleiben leer.
 func greyArchived(out *workRecActs, why string) {
-	for _, a := range []*workAct{&out.Complete, &out.Finish, &out.Assign, &out.Status, &out.Time, &out.Material, &out.Delete, &out.Edit} {
+	for _, a := range []*workAct{&out.Complete, &out.Finish, &out.Assign, &out.Status, &out.Wait, &out.Time, &out.Material, &out.Delete, &out.Edit} {
 		if a.OK || a.Why != "" {
 			*a = workAct{Why: why, Arg: a.Arg}
 		}

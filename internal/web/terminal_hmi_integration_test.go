@@ -31,7 +31,7 @@ func TestTerminalHMITileAndRules(t *testing.T) {
 	// ohne Recht des Terminal-Benutzers (hier ausdrücklich entzogen; die Rolle bringt hmi.view mit) ist nichts sichtbar, die Kachel fehlt
 	e.grant(x.term, "hmi.view", "", false)
 	e.warm()
-	if body := x.do("GET", "/terminal/neu", nil, x.devCookie).Body.String(); strings.Contains(body, `href="/terminal/hmi"`) {
+	if body := x.do("GET", "/terminal/neu", nil, x.devCookie).Body.String(); strings.Contains(body, `href="/terminal/assistent/hmi"`) {
 		t.Error("Kachel HMI ohne Recht sichtbar")
 	}
 	e.exec(`DELETE FROM user_permissions WHERE user_id = $1::uuid`, x.term)
@@ -41,7 +41,7 @@ func TestTerminalHMITileAndRules(t *testing.T) {
 	e.warm()
 
 	neu := x.do("GET", "/terminal/neu", nil, x.devCookie).Body.String()
-	if !strings.Contains(neu, `href="/terminal/hmi"`) || !strings.Contains(neu, "t-xrow") {
+	if !strings.Contains(neu, `href="/terminal/assistent/hmi"`) || !strings.Contains(neu, "t-xrow") {
 		t.Fatal("Kachel HMI fehlt")
 	}
 	if strings.Contains(neu, `href="/terminal/wartung"`) {
@@ -141,7 +141,7 @@ func TestTerminalWartungNeedsCard(t *testing.T) {
 	}
 	// mit Karte: offene Aufträge der Anlage und Unteranlagen, nichts Fremdes, nichts Erledigtes
 	x.card(x.person)
-	if body := x.do("GET", "/terminal/neu", nil, x.devCookie).Body.String(); !strings.Contains(body, `href="/terminal/wartung"`) {
+	if body := x.do("GET", "/terminal/neu", nil, x.devCookie).Body.String(); !strings.Contains(body, `href="/terminal/assistent/wartung"`) {
 		t.Error("Kachel Wartungen mit Karte fehlt")
 	}
 	body := x.do("GET", "/terminal/wartung", nil, x.devCookie).Body.String()
@@ -191,7 +191,7 @@ func TestTerminalCardRightsNeedDeviceSession(t *testing.T) {
 	if body := x.do("GET", "/terminal/wartung", nil, nd).Body.String(); strings.Contains(body, "Wartung-K") {
 		t.Error("ohne Gerätesitzung: Wartung der Kartenperson sichtbar")
 	}
-	if body := x.do("GET", "/terminal/neu", nil, nd).Body.String(); strings.Contains(body, `href="/terminal/wartung"`) || strings.Contains(body, `href="/terminal/hmi"`) {
+	if body := x.do("GET", "/terminal/neu", nil, nd).Body.String(); strings.Contains(body, `href="/terminal/wartung"`) || strings.Contains(body, `href="/terminal/assistent/hmi"`) {
 		t.Error("ohne Gerätesitzung: Kacheln der Kartenperson")
 	}
 	if rec := x.do("GET", "/terminal/hmi/"+x.plant+"/"+a+"/ws?mode=control", nil, nd); rec.Code != http.StatusNotFound {

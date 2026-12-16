@@ -31,8 +31,9 @@ func UploadsHandler(dir string) http.Handler {
 
 // uploadsPrivateDirs: Ordner unter uploads, die /uploads nie herausgibt – die Firmware der
 // ESPPDH-Geräte und die Dokumente und Nachweise der Einträge einer Anlage (refObligation,
-// refObligationLog; sie liefert nur der geprüfte Weg an der Anlage).
-var uploadsPrivateDirs = []string{"esppdh", refObligation, refObligationLog, refGaugeCalibration}
+// refObligationLog; sie liefert nur der geprüfte Weg an der Anlage) sowie die Unterlagen der Inventur
+// (refStocktake, stocktake_docs.go: Preise und Namen).
+var uploadsPrivateDirs = []string{"esppdh", refObligation, refObligationLog, refGaugeCalibration, refLabOrder, refStocktake}
 
 // uploadsHidden: führt der Pfad (bereinigt, ohne Rücksicht auf Groß-/Kleinschreibung) in einen der
 // Ordner uploadsPrivateDirs? Wie unter Windows zählen Punkte und Leerzeichen am Ende eines Namens nicht,

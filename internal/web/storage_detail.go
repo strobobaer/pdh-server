@@ -65,6 +65,7 @@ type StorageDetailData struct {
 	Error                                                            string
 	// Baum und Detail (Paket 2 Material): Reiter „Bearbeiten“ im Baum-Modus –
 	// Rechte am Ort, eigene und wirksame Abteilung, Auswahl Abteilung und „Liegt in“
+	LastCounted                string // „zuletzt gezählt“ (stock_counted.go)
 	CanEdit, CanCreate         bool
 	DeptOwn, DeptEff, DeptName string
 	DeptOptions                []deptOption
@@ -247,6 +248,7 @@ func (h *Handler) StorageDetailPage(w http.ResponseWriter, r *http.Request) {
 	} else {
 		componentLog("lager").Warn().Err(err).Msg("abteilung des lagerorts laden")
 	}
+	d.LastCounted = h.nodeLastCounted(ctx, d.Lang, id)
 	d.CanEdit = h.hasPermRec(r, "inventory.edit", "storage", id)
 	d.CanCreate = h.hasPermRec(r, "inventory.create", "storage", id)
 	if d.CanEdit {

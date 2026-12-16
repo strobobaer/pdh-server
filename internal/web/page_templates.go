@@ -85,20 +85,20 @@ var pageTemplateOf = map[string]pageTemplate{
 	// Liste
 	"assignments": tplListe, "chat": tplListe, "tickets": tplListe, "faults": tplListe, "maintenance": tplListe,
 	"tasks": tplListe, "projects": tplListe, "kvp": tplListe, "setup": tplListe, "downtime": tplListe, "time": tplListe,
-	"attendance": tplListe, "inventory": tplListe, "inventory-movements": tplListe, "gauges": tplListe, "it": tplListe, "vpn": tplListe, "directory": tplListe,
+	"attendance": tplListe, "inventory": tplListe, "inventory-movements": tplListe, "gauges": tplListe, "lab": tplListe, "lab-plans": tplListe, "it": tplListe, "vpn": tplListe, "directory": tplListe,
 	"procurement": tplListe, "purchases": tplListe, "m365": tplListe, "users": tplListe, "trainings": tplListe,
 	"orgunits": tplListe, "leitstaende": tplListe, "costcenters": tplListe, "icons": tplListe, "categories": tplListe,
 	"terminal-slides": tplListe, "printers": tplListe, "appdevices": tplListe, "kiosk": tplListe, "ms": tplListe,
-	"ms-handbook": tplListe, "ms-process": tplListe, "ms-instruction": tplListe, "ms-form": tplListe,
+	"ms-handbook": tplListe, "ms-process": tplListe, "ms-instruction": tplListe, "ms-form": tplListe, "legal": tplListe,
 	"datanet": tplListe, "energy": tplListe, "esppdh": tplListe, "services": tplListe, "services-admin": tplListe,
-	"mcp": tplListe, "sso": tplEinst, "mcp-proposals": tplListe, "ui-layout": tplListe,
+	"mcp": tplListe, "sso": tplEinst, "mcp-proposals": tplListe, "ui-layout": tplListe, "protocols": tplListe, "labeldesign": tplListe,
 	// Aktion
-	"inventory-book": tplAktion, "inventory-transfer": tplAktion, "inventory-stocktake": tplAktion, "bm": tplAktion,
+	"inventory-book": tplAktion, "inventory-transfer": tplAktion, "inventory-stocktake": tplListe, "inventory-stock-at": tplListe, "inventory-ledger-audit": tplAktion, "bm": tplAktion,
 	// Detail (Handbuch: Kapitel mit Inhaltsverzeichnis)
 	"help": tplDetail,
 	// Einstellungen
 	"core": tplEinst, "serverconfig": tplEinst, "network": tplEinst, "tailnet": tplEinst, "backup": tplEinst, "roles": tplEinst,
-	"cleanup": tplEinst, "ui-catalog": tplEinst, "saver-device": tplEinst,
+	"cleanup": tplEinst, "direktlinks": tplEinst, "support": tplEinst, "ui-catalog": tplEinst, "saver-device": tplEinst,
 	// Planung
 	"shifts": tplPlanung, "calendar": tplPlanung,
 	// Baum
@@ -143,20 +143,35 @@ var pageExtraUses = []pageUse{
 	{"mcp-proposal", "KI-Vorschlag", "mcp-proposals", "/ki-vorschlag/{id}", "mcp-proposals", tplDetail},
 	{"gauge-detail", "Messmittel", "gauges", "/gauges/{id}", "gauges", tplDetail},
 	{"gauge-new", "Messmittel anlegen", "gauges", "/gauges/new", "gauges", tplDetail},
+	{"lab-detail", "Prüfauftrag", "lab", "/lab/{id}", "lab", tplDetail},
+	{"lab-new", "Prüfauftrag anlegen", "lab", "/lab/new", "lab", tplDetail},
+	{"lab-plan", "Prüfplan", "lab-plans", "/lab/plans/{id}", "lab-plans", tplDetail},
+	{"lab-plan-new", "Prüfplan anlegen", "lab-plans", "/lab/plans/new", "lab-plans", tplDetail},
 	{"scan-detail", "Gescannter Lieferschein", "inventory-scan", "/inventory/scan/{id}", "inventory", tplAktion},
 	// Aktion
 	{"part-booking", "Material buchen (alte Adresse des Etiketten-QR, leitet weiter)", "inventory-book", "/inventory/{id}/booking", "inventory-book", tplAktion},
 	{"stocktake-count", "Zählliste einer Inventur", "inventory-stocktake", "/inventory/stocktake/{id}", "inventory-stocktake", tplAktion},
+	{"campaign-list", "Gesamtinventuren", "inventory-stocktake", "/inventory/campaigns", "inventory-stocktake", tplListe},
+	{"campaign-detail", "Gesamtinventur", "inventory-stocktake", "/inventory/campaigns/{id}", "inventory-stocktake", tplDetail},
+	{"campaign-review", "Stichprobe prüfen", "inventory-stocktake", "/inventory/campaigns/part/{pid}/review", "inventory-stocktake", tplAktion},
+	{"campaign-print", "Gesamtprotokoll der Gesamtinventur", "inventory-stocktake", "/inventory/campaigns/{id}/print", "inventory-stocktake", tplDruck},
 	{"inventory-scan", "Lieferschein scannen", "inventory-scan", "/inventory/scan", "inventory", tplAktion},
 	{"setup-new", "Rüstzeit erfassen", "setup", "/setup/new", "setup", tplAktion},
 	// Druck
 	{"part-labels", "Etiketten Ersatzteile", "inventory", "/inventory/labels", "inventory", tplDruck},
-	{"labels-designer", "Etiketten-Designer", "labels-designer", "/inventory/labels/designer", "inventory", tplDruck},
+	{"label-editor", "Etikettenvorlage bearbeiten", "labels-designer", "/labels/designer/{id}", "labeldesign", tplDruck},
 	{"asset-labels", "Etiketten Anlagen", "infrastructure", "/a/labels", "infrastructure", tplDruck},
 	{"kanban-print", "Kanban-Karte", "procurement", "/procurement/kanban/{id}/print", "procurement", tplDruck},
 	{"kvp-print", "KVP-Vorschlag drucken", "kvp", "/kvp/{id}/print", "kvp", tplDruck},
 	{"setup-report", "Rüstzeiten-Auswertung", "setup-report", "/setup/report", "setup", tplCockpit},
 	{"purchase-report", "Bestellvorschlag", "directory", "/directory/purchase-report", "directory", tplListe},
+	// Protokollierung (protocol_pages.go)
+	{"protocol-detail", "Protokoll", "protocols", "/protocols/{id}", "protocols", tplDetail},
+	{"protocol-new", "Protokoll erstellen", "protocols", "/protocols/new", "protocols", tplAktion},
+	{"protocol-auto", "Protokolle: Automatik", "protocols", "/protocols/automatik", "protocols", tplEinst},
+	{"protocol-schedule", "Protokolle: Zeitplan", "protocols", "/protocols/zeitplan", "protocols", tplEinst},
+	{"protocol-trigger", "Protokolle: Trigger", "protocols", "/protocols/trigger", "protocols", tplEinst},
+	{"support-print", "Supportvertrag drucken", "support-print", "/admin/support/druck/{doc}", "support", tplDruck},
 	// Weitere Seiten
 	{"account", "Mein Konto", "account", "/account", "", tplEinst},
 	{"app-install", "App installieren", "app_install", "/app/install", "", tplAktion},
@@ -168,6 +183,9 @@ var pageExtraUses = []pageUse{
 	{"it-net", "Netz-Abgleich", "it-net", "/it/net", "it", tplListe},
 	{"hmi", "HMI-Ansicht", "hmi", "/infrastructure/{id}/hmi/{hmiID}", "infrastructure", tplDienst},
 	{"service", "Dienst im Rahmen", "service", "/dienste/{id}", "services", tplDienst},
+	// Abgleich: importierte Vorgänge zurücknehmen (sync_imports.go)
+	{"sync-imports", "Importe verwalten", "sync-imports", "/sync/imports", "sync", tplTabelle},
+	{"sync-imports-profile", "Importe eines Profils löschen", "sync-imports", "/sync/imports/{id}", "sync", tplAktion},
 }
 
 // useMatches: passt die aufgerufene Adresse auf das Muster einer weiteren Seite

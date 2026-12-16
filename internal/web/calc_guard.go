@@ -78,6 +78,20 @@ const errCalcGuardUnknown = "Gerade lässt sich nicht prüfen, ob berechnete Wer
 // calcBlockText: Meldung, warum nicht gelöscht wird („" = darf gelöscht werden).
 // what: „Die Verbindung liefert“ / „Die Abfrage liefert“ – leer = einzelner Wert.
 func (h *Handler) calcBlockText(ctx context.Context, what, by string, args ...string) string {
+	// Quelle einer Messgröße (Anlagenwerte): erst dort die Quelle entfernen.
+	assets, err := h.measureSourceUsers(ctx, by, args...)
+	switch {
+	case err != nil:
+		componentLog("anlagenwerte").Error().Err(err).Str("art", by).Msg("quellen der messgrößen lesen")
+		return errCalcGuardUnknown
+	case len(assets) > 0:
+		if what == "" {
+			what = "Die Zuordnung ist"
+		} else {
+			what += " die"
+		}
+		return what + " Quelle für Messwerte an " + quotedNames(assets) + " – bitte zuerst dort im Reiter „Messwerte“ die Quelle entfernen."
+	}
 	users, err := h.calcInputUsers(ctx, by, args...)
 	switch {
 	case err != nil:

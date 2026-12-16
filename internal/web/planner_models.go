@@ -349,7 +349,8 @@ func (h *Handler) PlannerModelDeleteWeb(w http.ResponseWriter, r *http.Request) 
 	id := chi.URLParam(r, "id")
 	ctx := r.Context()
 	var used int
-	_ = h.db.QueryRow(ctx, `SELECT COUNT(*) FROM shift_assignments sa JOIN shift_definitions d ON d.id = sa.shift_id WHERE d.model_id = $1::uuid`, id).Scan(&used)
+	_ = h.db.QueryRow(ctx, `SELECT (SELECT COUNT(*) FROM shift_assignments sa JOIN shift_definitions d ON d.id = sa.shift_id WHERE d.model_id = $1::uuid)
+		+ (SELECT COUNT(*) FROM plan_externals e JOIN shift_definitions d ON d.id = e.shift_id WHERE d.model_id = $1::uuid)`, id).Scan(&used)
 	if used > 0 {
 		plannerBack(w, r, "models", "&open="+id, "", fmt.Errorf("Das Modell hat %d Einteilungen – bitte stattdessen deaktivieren", used))
 		return
@@ -421,7 +422,7 @@ func (h *Handler) PlannerShiftSaveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.FormValue("action") == "delete" {
 		var used int
-		_ = h.db.QueryRow(ctx, `SELECT COUNT(*) FROM shift_assignments WHERE shift_id = $1::uuid`, id).Scan(&used)
+		_ = h.db.QueryRow(ctx, `SELECT (SELECT COUNT(*) FROM shift_assignments WHERE shift_id = $1::uuid) + (SELECT COUNT(*) FROM plan_externals WHERE shift_id = $1::uuid)`, id).Scan(&used)
 		if used > 0 {
 			plannerBack(w, r, "models", "&open="+model, "", fmt.Errorf("Die Schicht hat %d Einteilungen – bitte stattdessen deaktivieren", used))
 			return

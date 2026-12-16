@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"pdh/internal/core/assignees"
 	"strings"
 	"time"
 
@@ -46,12 +47,12 @@ func myOpenWorkSQL(kind, cond string) string {
 	case "ticket":
 		return `SELECT 'ticket', r.id::text, ''::text, r.title::text, r.status::text, r.priority::text` + cols + `, r.due_date::date, r.updated_at
 			FROM tickets r LEFT JOIN infrastructure i ON i.id = r.infrastructure_id
-			WHERE (r.assigned_to = $1::uuid OR r.responsible_to = $1::uuid OR r.assigned_group_id IN ` + myGroupIDs + `)
+			WHERE (r.assigned_to = $1::uuid OR ` + assignees.Cond(assignees.Ticket, "r", "$1::uuid") + ` OR r.responsible_to = $1::uuid OR r.assigned_group_id IN ` + myGroupIDs + `)
 			  AND r.status IN ('open','in_progress','pending') AND r.archived_at IS NULL` + cond
 	case "fault":
 		return `SELECT 'fault', r.id::text, ''::text, r.title::text, r.status::text, r.severity::text` + cols + `, r.due_date::date, r.updated_at
 			FROM faults r LEFT JOIN infrastructure i ON i.id = r.infrastructure_id
-			WHERE (r.assigned_to = $1::uuid OR r.responsible_to = $1::uuid OR r.assigned_group_id IN ` + myGroupIDs + `)
+			WHERE (r.assigned_to = $1::uuid OR ` + assignees.Cond(assignees.Fault, "r", "$1::uuid") + ` OR r.responsible_to = $1::uuid OR r.assigned_group_id IN ` + myGroupIDs + `)
 			  AND r.status IN ('detected','analyzing','in_progress','pending') AND r.archived_at IS NULL` + cond
 	case "task":
 		return `SELECT 'task', t.id::text, ''::text, t.title::text, t.status::text, t.priority::text` + cols + `, t.due_date::date, t.updated_at
@@ -109,6 +110,28 @@ func (h *Handler) myOpenWork(ctx context.Context, uid string, kinds []string, li
 	return out, rows.Err()
 }
 
+// appAddWait: wartende Vorgänge tragen „wait_until“ (Datum oder null) – Termin der
+// Wiedervorlage; sie sind nicht überfällig (wait.go).
+func (h *Handler) appAddWait(ctx context.Context, items []map[string]any) {
+	var ids []string
+	for _, it := range items {
+		if it["status"] == waitStatus {
+			id, _ := it["id"].(string)
+			ids = append(ids, id)
+		}
+	}
+	marks := h.waitMarks(ctx, ids)
+	for _, it := range items {
+		id, _ := it["id"].(string)
+		if until, ok := marks[id]; ok {
+			it["wait_until"] = nil
+			if until != nil {
+				it["wait_until"] = until.Format("2006-01-02")
+			}
+		}
+	}
+}
+
 // AppWorkAPI: GET /api/app/v1/work – „Meine Vorgänge“ der App. Arten =
 // allowed_types des Geräts ∩ Ansichtsrecht des Benutzers (wie das Widget).
 func (h *Handler) AppWorkAPI(w http.ResponseWriter, r *http.Request) {
@@ -131,6 +154,7 @@ func (h *Handler) AppWorkAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	items := appWorkItems(rows)
+	h.appAddWait(r.Context(), items)
 	terminalJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
@@ -355,6 +379,7 @@ func (h *Handler) loadAppWorkDetail(ctx context.Context, kind, id string) (*appW
 		for _, s := range ss {
 			d.Steps = append(d.Steps, map[string]any{"id": s.ID, "label": s.Label, "kind": s.ItemType, "value": s.Value,
 				"done": s.Done, "required": s.Required, "min": s.MinValue, "max": s.MaxValue, "in_range": s.InRange,
+				"unit": s.Unit, "options": s.Options, "previous": s.PrevValue, // Anlagenwerte
 				"version": s.Version}) // Stand: beim Speichern mitschicken (409 app_conflict, wenn inzwischen geändert)
 		}
 	default:
@@ -428,7 +453,7 @@ func (h *Handler) appWorkRespond(w http.ResponseWriter, r *http.Request, kind, i
 // appWorkRespondHint: wie appWorkRespond, zusätzlich mit Hinweis "hint" (nur wenn
 // nicht leer; siehe app_work_merge.go). "updated_at" ist der Stand für "base".
 func (h *Handler) appWorkRespondHint(w http.ResponseWriter, r *http.Request, kind, id string, p appWorkPerms, hint string) {
-	d, err := h.loadAppWorkDetail(r.Context(), kind, id)
+	d, err := h.loadAppWorkDetail(h.stepContext(r), kind, id) // Vorwerte verborgener Anlagen bleiben weg
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			appJSONErr(w, http.StatusNotFound, "app_not_found", "app_not_found")
@@ -450,6 +475,7 @@ func (h *Handler) appWorkRespondHint(w http.ResponseWriter, r *http.Request, kin
 	if d.Due != "" {
 		out["due"] = d.Due
 	}
+	h.appAddWait(r.Context(), []map[string]any{out})
 	if d.Comments != nil {
 		out["comments"] = d.Comments
 	}

@@ -1,0 +1,107 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Gesamtinventur (stocktake_campaign.go): Übersicht, Seite mit den Teilen, Stichprobe prüfen */}}
+<div class="lb-page st-list-page">
+  {{if not .NewFrame}}<h1 class="st-title"><i class="ti ti-clipboard-list" aria-hidden="true"></i> {{if eq .Mode "list"}}{{t "Gesamtinventur"}}{{else if eq .Mode "review"}}{{t "Stichprobe prüfen"}}{{else}}{{t "Gesamtinventur"}} {{.Campaign.Number}}{{end}}</h1>{{end}}
+  {{with .Message}}<div class="rec-msg ok" role="status"><i class="ti ti-circle-check" aria-hidden="true"></i> {{.}}</div>{{end}}
+  {{with .Error}}<div class="rec-msg err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}
+
+  {{if eq .Mode "list"}}
+  <p class="mb-hint"><a href="/inventory/stocktake">{{t "Zurück zu den Inventuren"}}</a></p>
+  <div class="lb-scroll"><table class="lb-table">
+    <thead><tr><th>{{t "Nummer"}}</th><th>{{t "Bezeichnung"}}</th><th>{{t "Stichtag"}}</th><th>{{t "Stand"}}</th></tr></thead>
+    <tbody>{{range .Campaigns}}<tr>
+      <td><a href="/inventory/campaigns/{{.ID}}">{{.Number}}</a></td><td class="lb-wrap">{{.Title}}</td>
+      <td>{{.Stichtag.Format "02.01.2006"}}</td>
+      <td>{{if eq .Status "finished"}}{{t "Beendet"}}{{if .Incomplete}} – {{t "unvollständig"}}{{end}}{{else}}{{t "Läuft"}}{{end}}</td>
+    </tr>{{end}}</tbody>
+  </table>{{if not .Campaigns}}<p class="lb-empty">{{t "Noch keine Gesamtinventur."}}</p>{{end}}</div>
+  {{if .CanManage}}<div class="mb st"><section class="mb-sec" aria-labelledby="gi-new-h">
+    <h2 id="gi-new-h">{{t "Neue Gesamtinventur"}}</h2>
+    <form method="post" action="/inventory/campaigns">
+      <label class="mb-f"><span>{{t "Bezeichnung"}}</span><input class="form-input mb-big" name="title" required maxlength="120"></label>
+      <label class="mb-f"><span>{{t "Stichtag"}}</span><input class="form-input mb-big" type="date" name="stichtag" value="{{.Today}}" required></label>
+      <label class="mb-f"><span>{{t "Wertgrenze (Euro): ab dieser Positionswert wird geprüft"}}</span><input class="form-input mb-big" name="threshold" inputmode="decimal" value="0"></label>
+      <label class="mb-f"><span>{{t "Anteil der Stichprobe (Prozent)"}}</span><input class="form-input mb-big" name="pct" inputmode="decimal" value="10"></label>
+      <p class="mb-hint">{{t "Jede Abteilung bekommt einen eigenen Teil. Die Lagerorte werden mit den Unterorten nach ihrer Abteilung verteilt."}}</p>
+      <div><button type="submit" class="btn btn-primary mb-big"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Gesamtinventur anlegen"}}</button></div>
+    </form></section></div>{{end}}
+
+  {{else if eq .Mode "detail"}}
+  <p class="mb-hint"><a href="/inventory/campaigns">{{t "Alle Gesamtinventuren"}}</a></p>
+  <p><strong>{{.Campaign.Title}}</strong> · {{t "Stichtag"}} {{.StichtagText}} · {{t "Wertgrenze"}} {{printf "%.2f" .Campaign.Threshold}} € · {{t "Anteil"}} {{printf "%.2f" .Campaign.Pct}} %
+    · {{if eq .Campaign.Status "finished"}}{{t "Beendet"}}{{if .Campaign.Incomplete}} – {{t "unvollständig"}}{{end}}{{else}}{{t "Läuft"}}{{end}}
+    {{if eq .Campaign.Status "finished"}} · <a href="/inventory/campaigns/{{.Campaign.ID}}/print" target="_blank" rel="noopener">{{t "Gesamtprotokoll"}}</a>{{end}}</p>
+  {{if and .Campaign.NextDue}}<p class="mb-hint">{{t "Nächste Gesamtinventur fällig am"}} {{.NextDueText}}</p>{{end}}
+  <div class="lb-scroll"><table class="lb-table">
+    <thead><tr><th>{{t "Abteilung"}}</th><th>{{t "Stand"}}</th><th>{{t "Lagerorte"}}</th><th>{{t "Inventur"}}</th><th>{{t "Stichprobe"}}</th><th>{{t "Aktion"}}</th></tr></thead>
+    <tbody>{{range .Parts}}<tr>
+      <td class="lb-wrap">{{.DeptShown}}</td>
+      <td>{{.StatusLabel}}{{if .OffWindow}} <small class="st-sub st-flag">{{t "außerhalb des Zeitfensters"}}</small>{{end}}{{if .SkipReason}}<small class="st-sub">{{t "Grund: %s" .SkipReason}}</small>{{end}}{{if .Returned}}<small class="st-sub">{{t "%d× zurückgegeben" .Returned}}</small>{{end}}</td>
+      <td>{{.Nodes}}</td>
+      <td>{{if .SessionID}}<a href="/inventory/stocktake/{{.SessionID}}">{{or .SessionNumber (t "Zählliste")}}</a>{{else}}–{{end}}</td>
+      <td>{{or .SampleText "–"}}{{with .Submitted}}<small class="st-sub">{{t "Abgegeben"}} {{.}}</small>{{end}}</td>
+      <td class="lb-wrap">
+        {{if .CanStart}}<form method="post" action="/inventory/campaigns/part/{{.ID}}/start">
+          <input class="form-input" name="reason" maxlength="300" placeholder="{{t "Begründung (nur außerhalb des Zeitfensters)"}}">
+          <button class="btn btn-primary" type="submit"><i class="ti ti-player-play" aria-hidden="true"></i> {{t "Starten"}}</button></form>{{end}}
+        {{if .CanSubmit}}<form method="post" action="/inventory/campaigns/part/{{.ID}}/submit">
+          <input class="form-input" name="reason" maxlength="300" placeholder="{{t "Grund, falls Bestätigungen fehlen"}}">
+          <button class="btn btn-primary" type="submit"><i class="ti ti-send" aria-hidden="true"></i> {{t "Abgeben"}}</button></form>{{end}}
+        {{if .CanReview}}<a class="btn btn-primary" href="/inventory/campaigns/part/{{.ID}}/review"><i class="ti ti-checklist" aria-hidden="true"></i> {{t "Stichprobe prüfen"}}</a>{{end}}
+        {{if .CanReturn}}<form method="post" action="/inventory/campaigns/part/{{.ID}}/return">
+          <input class="form-input" name="reason" maxlength="300" required placeholder="{{t "Grund der Rückgabe"}}">
+          <button class="btn" type="submit"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{t "Zurückgeben"}}</button></form>{{end}}
+        {{if .CanSkip}}<form method="post" action="/inventory/campaigns/part/{{.ID}}/skip">
+          <input class="form-input" name="reason" maxlength="300" required minlength="10" placeholder="{{t "Begründung (mind. 10 Zeichen)"}}">
+          <button class="btn" type="submit"><i class="ti ti-player-skip-forward" aria-hidden="true"></i> {{t "Auslassen"}}</button></form>{{end}}
+        {{if .CanReopen}}<form method="post" action="/inventory/campaigns/part/{{.ID}}/reopen"><button class="btn" type="submit">{{t "Wieder aufnehmen"}}</button></form>{{end}}
+      </td>
+    </tr>{{end}}</tbody>
+  </table>{{if not .Parts}}<p class="lb-empty">{{t "Keine Teile."}}</p>{{end}}</div>
+
+  {{if and .CanManage .Editable}}<div class="mb st"><section class="mb-sec" aria-labelledby="gi-set-h">
+    <h2 id="gi-set-h">{{t "Einstellungen der Stichprobe"}}</h2>
+    <form method="post" action="/inventory/campaigns/{{.Campaign.ID}}/settings">
+      <label class="mb-f"><span>{{t "Wertgrenze (Euro)"}}</span><input class="form-input" name="threshold" inputmode="decimal" value="{{printf "%.2f" .Campaign.Threshold}}"></label>
+      <label class="mb-f"><span>{{t "Anteil (Prozent)"}}</span><input class="form-input" name="pct" inputmode="decimal" value="{{printf "%.2f" .Campaign.Pct}}"></label>
+      <p class="mb-hint">{{t "Nur änderbar, solange noch keine Stichprobe gezogen ist."}}</p>
+      <button class="btn" type="submit">{{t "Speichern"}}</button>
+    </form></section></div>{{end}}
+  {{if .CanFinish}}<div class="mb st"><section class="mb-sec" aria-labelledby="gi-fin-h">
+    <h2 id="gi-fin-h">{{t "Gesamtinventur beenden"}}</h2>
+    <form method="post" action="/inventory/campaigns/{{.Campaign.ID}}/finish">
+      <label class="mb-f"><span>{{t "Nächster Termin"}}</span><input class="form-input" type="date" name="next_due" value="{{.DefaultNext}}" required></label>
+      <label class="mb-f"><span>{{t "Erinnerung Tage vorher"}}</span><input class="form-input" name="remind_days" inputmode="numeric" value="30"></label>
+      <p class="mb-hint">{{t "Beenden geht ab dem Stichtag, wenn jeder Teil gebucht oder mit Begründung ausgelassen ist. Das Gesamtprotokoll wird dabei festgeschrieben."}}</p>
+      <button class="btn btn-primary" type="submit"><i class="ti ti-flag-check" aria-hidden="true"></i> {{t "Beenden"}}</button>
+    </form></section></div>{{end}}
+
+  <section class="mb-sec" aria-labelledby="gi-log-h"><h2 id="gi-log-h">{{t "Verlauf"}}</h2>
+    <ul class="mb-hint">{{range .Events}}<li>{{.At}} · {{.Label}}{{with .User}} · {{.}}{{end}}{{with .Reason}} – {{.}}{{end}}</li>{{end}}</ul></section>
+
+  {{else}}
+  <p class="mb-hint"><a href="/inventory/campaigns/{{.Campaign.ID}}">{{t "Zurück zur Gesamtinventur"}}</a> · {{.Part.DeptShown}}</p>
+  {{if .NewSince}}<p class="rec-msg err" role="alert">{{t "Seit der Ziehung gibt es %d weitere Positionen ab der Wertgrenze. Sie stehen nicht in der Stichprobe – ergänze sie bei Bedarf von Hand." .NewSince}}</p>{{end}}
+  <p class="mb-hint">{{t "Zähle die Positionen selbst und trage nur deine Menge ein. Soll und die Menge der Abteilung siehst du hier nicht."}}</p>
+  <div class="lb-scroll"><table class="lb-table">
+    <thead><tr><th>{{t "Teil"}}</th><th>{{t "Lagerort"}}</th><th>{{t "Deine Menge"}}</th></tr></thead>
+    <tbody>{{range .Rows}}<tr>
+      <td class="lb-wrap">{{.PartNumber}} {{.PartName}}{{if .Manual}} <small class="st-sub">{{t "von Hand ergänzt"}}</small>{{end}}</td>
+      <td class="lb-wrap">{{.NodeName}}</td>
+      <td>{{if .OwnCount}}<small class="st-sub">{{t "Das hast du selbst gezählt – das prüft ein anderer."}}</small>{{else}}
+        <form method="post" action="/inventory/campaigns/part/{{$.Part.ID}}/review">
+          <input type="hidden" name="sample" value="{{.SampleID}}">
+          <input class="form-input" name="qty" inputmode="decimal" value="{{if .ReviewQty}}{{.ReviewQty}}{{end}}" required aria-label="{{t "Deine Menge"}}"> {{.Unit}}
+          <button class="btn btn-primary" type="submit">{{t "Speichern"}}</button></form>{{end}}</td>
+    </tr>{{end}}</tbody>
+  </table>{{if not .Rows}}<p class="lb-empty">{{t "Die Stichprobe ist leer."}}</p>{{end}}</div>
+  <section class="mb-sec" aria-labelledby="gi-add-h"><h2 id="gi-add-h">{{t "Position zur Stichprobe ergänzen"}}</h2>
+    <form method="get" action="/inventory/campaigns/part/{{.Part.ID}}/review">
+      <input class="form-input" name="suche" value="{{.Search}}" placeholder="{{t "Nummer oder Name"}}"> <button class="btn" type="submit">{{t "Suchen"}}</button></form>
+    {{range .Candidates}}<form method="post" action="/inventory/campaigns/part/{{$.Part.ID}}/sample">
+      <input type="hidden" name="item" value="{{.ItemID}}"><span>{{.PartNumber}} {{.PartName}} · {{.NodeName}}</span> <button class="btn" type="submit">{{t "In die Stichprobe"}}</button></form>{{end}}
+  </section>
+  {{end}}
+</div>
+{{end}}

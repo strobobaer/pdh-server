@@ -1,4 +1,4 @@
--- Anmeldung per SSO (OpenID Connect), 0.82.143.
+-- Anmeldung per SSO (OpenID Connect), 0.82.214 (gebaut als 276).
 -- kind 'entra' nimmt Tenant/Client-ID/Secret aus den Server-Einstellungen (PDH_MICROSOFT_*),
 -- kind 'oidc' hat eigene Werte (Secret verschlüsselt, enc:v1:).
 CREATE TABLE IF NOT EXISTS sso_providers (

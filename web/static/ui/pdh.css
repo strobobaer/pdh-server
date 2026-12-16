@@ -123,7 +123,7 @@ nav{padding:12px 0;flex:1}
 .nav-edit-btn:hover{color:var(--text)}
 .nav-edit-tools{display:flex;gap:4px;flex-wrap:wrap}
 .nav-edit-tools button{flex:1;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);font:inherit;font-size:11px;padding:5px 6px;cursor:pointer;white-space:nowrap}
-.nav-edit-tools button.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent,#fff)}
+.nav-edit-tools button.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .nav-edit-hint{font-size:10.5px;color:var(--muted);margin-top:6px}
 html.nav-editing .nav-group{display:block!important;min-height:26px;border:1px dashed var(--border);border-radius:6px;margin:2px 8px 6px;padding:2px 0}
 html.nav-editing .nav-group[data-fold-group="top"]{border-style:dotted}
@@ -476,6 +476,9 @@ html:not(.frame-ui) .global-footer.warn .footer-progress-label{visibility:hidden
 .infra-picker-sub{font-size:11px;color:var(--muted);margin-left:4px}
 .infra-picker-tree{max-height:230px;overflow:auto;font-size:12px;color:var(--muted)}
 .infra-picker-empty{font-size:12px;color:var(--muted);padding:8px}
+/* Typfilter (data-infra-types, z. B. Fuhrpark): Vorfahren nur als Pfad, ohne Kostenstellen-Ansicht */
+[data-infra-types] .infra-picker-mode{display:none}
+.infra-picker-path{flex:1;min-width:0;padding:6px;color:var(--muted);font:inherit}
 .infra-picker-node{margin-left:var(--depth,0)}
 .infra-picker-row{display:flex;align-items:center;gap:4px}
 .infra-picker-row.is-focus .infra-picker-select{background:rgba(var(--accent-rgb),.12);box-shadow:inset 3px 0 0 var(--accent);font-weight:600}
@@ -849,9 +852,34 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 .sel-add{display:flex;align-items:center;gap:var(--sp-2)}
 .sel-add>select{flex:1 1 auto;min-width:0}
 .sel-add-btn{flex:0 0 auto}
+[data-station][hidden]{display:none}
 .sel-add-err{margin:var(--sp-2) 0 0;font-size:var(--fs-sm);color:var(--err)}
 .sel-add-name{margin-top:var(--sp-2)}
+/* „Alle Abteilungen anzeigen“ an Zuweisungsfeldern (team_all.gohtml, pdh-team.js) */
+.team-all{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);grid-column:1/-1;flex-basis:100%;min-height:32px;font-size:var(--fs-sm);color:var(--muted);cursor:pointer}
+.team-all[hidden],.team-all [hidden]{display:none}
+.team-all input{width:18px;height:18px;margin:0;flex:0 0 auto;accent-color:var(--accent)}
+.team-all small{flex-basis:100%;font-size:var(--fs-xs)}
 .tree-note{display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap;margin-bottom:var(--sp-3);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-s);background:var(--ok-soft);font-size:var(--fs-sm)}
+/* Rechtsquellen (legal.gohtml): Formular breit, am Handy je Eintrag untereinander */
+.lg-form .lg-wide{flex:1 1 100%}
+.lg-table td{vertical-align:top}
+.lg-table .lg-acts form{display:inline}
+/* Rechtsquellen: Prüfstand, Vorschläge, Verlauf (legal_updates.go) */
+.lg-muted{color:var(--muted);font-size:var(--fs-xs)}
+.lg-table td.lg-acts{white-space:normal;min-width:120px}
+.lg-table td.lg-mark{min-width:90px}
+.lg-table .lg-acts .btn{margin:0 0 var(--sp-1)}
+.lg-auto{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-3);align-items:center;margin-bottom:var(--sp-3);font-size:var(--fs-sm)}
+.lg-proposals{background:var(--bg2);border:1px solid var(--border);border-radius:var(--r-m);padding:var(--sp-3);margin-bottom:var(--sp-3)}
+.lg-proposals h2{font-size:var(--fs-sm);margin:0 0 var(--sp-2)}
+.lg-prop{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-3);justify-content:space-between;border-top:1px solid var(--border);padding:var(--sp-2) 0;font-size:var(--fs-sm)}
+.lg-prop-text{flex:1 1 240px;min-width:0;overflow-wrap:anywhere}
+.lg-prop-btns{display:flex;gap:var(--sp-2);align-items:flex-start}
+.lg-history{margin-top:var(--sp-3);font-size:var(--fs-sm);overflow-wrap:anywhere}
+.lg-history summary{cursor:pointer}
+.lg-history li{margin-bottom:var(--sp-2)}
+@media screen and (max-width:700px){.lg-table thead{display:none}.lg-table,.lg-table tbody,.lg-table tr,.lg-table td{display:block;width:auto}.lg-table tr{border-bottom:1px solid var(--border);padding:var(--sp-2) 0}.lg-table th,.lg-table td,.lg-table td.lb-wrap{white-space:normal;min-width:0;border:0;overflow-wrap:anywhere;padding:var(--sp-1) var(--sp-3)}.lg-table td[data-label]::before{content:attr(data-label) ": ";color:var(--muted)}}
 /* Baustein Liste (list_block.go, pdh-list.js): Filterleiste, Werkzeuge, Gruppen, Detail daneben */
 .lb-filter{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-3);align-items:flex-end;margin-bottom:var(--sp-3);padding:var(--sp-3);background:var(--bg2);border:1px solid var(--border);border-radius:var(--r-m)}
 .lb-filter .lb-f{display:flex;flex-direction:column;gap:var(--sp-1);min-width:0;max-width:100%}
@@ -874,9 +902,9 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 .lb-table th,.lb-table td{white-space:nowrap;font-size:var(--fs-sm)}
 .lb-table td.lb-wrap{white-space:normal;min-width:160px}
 .lb-table td.lb-num,.lb-table th.lb-num{text-align:right;font-variant-numeric:tabular-nums}
-.lb-table tr.lb-ghead td{background:var(--bg);font-weight:600;border-top:1px solid var(--border)}
-.lb-table tr.lb-ghead .lb-count{color:var(--muted);font-weight:400;margin-left:var(--sp-2)}
-.lb-table tr.lb-ghead .lb-sum{float:right;font-variant-numeric:tabular-nums}
+tr.lb-ghead td{background:var(--bg);font-weight:600;border-top:1px solid var(--border)}
+tr.lb-ghead .lb-count{color:var(--muted);font-weight:400;margin-left:var(--sp-2)}
+tr.lb-ghead .lb-sum{float:right;font-variant-numeric:tabular-nums}
 .lb-table tr.lb-sel td:first-child{box-shadow:inset var(--sp-1) 0 0 var(--accent)}
 .lb-table a.lb-open{color:var(--text);text-decoration:none}
 .lb-table a.lb-open:hover{text-decoration:underline}
@@ -927,6 +955,7 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 .mb-f{display:flex;flex-direction:column;gap:var(--sp-1)}
 .mb-f>span{font-size:var(--fs-sm);color:var(--muted)}
 .mb-hint{font-size:var(--fs-sm);color:var(--muted);margin:0}
+.mb-hint a{color:var(--accent);text-decoration:underline}
 .mb-chosen{display:flex;align-items:center;gap:var(--sp-2);font-weight:600}
 .mb-find{position:relative}
 .mb-hits{display:flex;flex-direction:column;gap:var(--sp-1)}
@@ -967,7 +996,25 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 .st{--st-pad:var(--sp-6)} /* Innenabstand von .main: feste Leisten bis an den Rand */
 .st .mb-go{bottom:calc(-1*var(--st-pad));z-index:2}
 .mb[inert],.st>[inert]>*{opacity:.6} /* es wird gebucht oder abgebrochen; .st>: ohne Antwort, nur die Meldung bleibt bedienbar (feste Leisten bleiben deckend) */
-.st-open{text-decoration:none}
+.st-hist summary,.st-events summary{cursor:pointer;color:var(--accent);font-size:var(--fs-sm)}
+.st-hist ul,.st-events ul{margin:var(--sp-1) 0 0;padding-left:var(--sp-4);font-size:var(--fs-sm);overflow-wrap:anywhere}
+.st-events small{color:var(--muted)}
+.st-head .st-sub{font-weight:400}
+.st-sumgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:var(--sp-3);align-items:start}
+.st-sumgrid h2,.la-h{font-size:var(--fs-md);margin:0 0 var(--sp-2)}
+.la-list{margin:0;padding-left:var(--sp-4);font-size:var(--fs-md)}
+.st-title{font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center}
+.st-list-page{display:flex;flex-direction:column;gap:var(--sp-3);max-width:1400px;min-width:0}
+.st-sub{display:block;color:var(--muted);font-size:var(--fs-xs);white-space:normal}
+.st-flag,.st-sub.st-flag{color:var(--warn)}
+tr.st-stale td{background:var(--warn-soft)}
+.lb-history h3,.lb-storno h3{font-size:var(--fs-md);margin:var(--sp-3) 0 var(--sp-1)}
+.lb-history p{margin:0 0 var(--sp-1);font-size:var(--fs-sm);overflow-wrap:anywhere}
+.lb-storno{display:grid;gap:var(--sp-2)}
+.lb-storno h3{margin-bottom:0}
+.lb-storno label{display:grid;gap:var(--sp-1);font-size:var(--fs-sm)}
+.lb-storno label.st-check{display:flex}
+.lb-storno button{justify-self:start}
 .st-info{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);align-items:baseline;font-size:var(--fs-md);overflow-wrap:anywhere}
 .st-info small{color:var(--muted);font-size:var(--fs-sm);margin-left:auto}
 .st-unsaved{color:var(--warn);font-weight:600}
@@ -975,6 +1022,20 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 .st-closed.ok{background:var(--ok-soft)}
 .st-closed span{flex:1 1 220px}
 .st-closed a{color:var(--accent)}
+.st-number{color:var(--muted);font-size:var(--fs-sm);white-space:nowrap}
+.st-reverse summary{cursor:pointer;color:var(--accent);font-size:var(--fs-md)}
+.st-reverse form{display:grid;gap:var(--sp-2);max-width:480px;padding-top:var(--sp-2)}
+.st-reverse button{justify-self:start}
+.st-links{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;font-size:var(--fs-md)}
+.st-docs{margin:0;padding-left:var(--sp-4);font-size:var(--fs-md);overflow-wrap:anywhere}
+.st-docs small{color:var(--muted);font-size:var(--fs-sm)}
+.st-scanbox summary{cursor:pointer;color:var(--accent);font-size:var(--fs-md)}
+.st-upload{display:grid;gap:var(--sp-2);max-width:480px;padding-top:var(--sp-2)}
+.st-upload label{font-size:var(--fs-sm);display:grid;gap:var(--sp-1)}
+.st-upload button{justify-self:start}
+tr.bm-void td{color:var(--muted)}
+.bm-fixed{display:block;color:var(--muted)}
+.bm-fix{display:grid;gap:var(--sp-2);max-width:480px}
 .st-error{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;margin:0;font-size:var(--fs-md)}
 .st-error span{flex:1 1 240px;overflow-wrap:anywhere}
 .st-error.warn{background:var(--warn-soft);color:var(--text)}
@@ -1132,3 +1193,206 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 .wa-board-reader-n{flex:1 1 12em;min-width:0;font-size:var(--fs-sm);color:var(--text)}
 .wa-board-reader-open[hidden]{display:none}
 @media print{.wa-board-reader{display:none!important}}
+
+/* Labor (lab_detail.gohtml): Felder der Wertetabelle nach Ergebnis einfärben – nur Werte aus tokens.css */
+.lab-matrix td.lab-ok { background: var(--ok-soft); }
+.lab-matrix td.lab-bad { background: var(--err-soft); }
+.lab-matrix td.lab-err { background: var(--warn-soft); }
+
+/* Gebuchte Zeit am Ziel (0.82.143, widgets/time_target.gohtml): Summe, Aufschlüsselung, Einzelbuchungen */
+.tt-wrap{min-width:0}
+.tt-filter{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3);margin-bottom:var(--sp-3)}
+.tt-presets{display:inline-flex;flex-wrap:wrap;gap:var(--sp-1)}
+.tt-presets .tt-on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.tt-lbl{display:inline-flex;align-items:center;gap:var(--sp-2);font-size:var(--fs-sm);color:var(--muted)}
+.tt-lbl input[type=date]{width:auto;min-width:0}
+.tt-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--sp-1) var(--sp-4);padding:var(--sp-2) 0}
+.tt-sum{display:flex;flex-direction:column;gap:0}
+.tt-big{font-size:var(--fs-xl);font-weight:600;font-variant-numeric:tabular-nums;line-height:1.2}
+.tt-cap{font-size:var(--fs-xs);color:var(--muted)}
+.tt-meta,.tt-hint{font-size:var(--fs-sm);color:var(--muted)}
+.tt-hint{margin:var(--sp-1) 0 var(--sp-2)}
+.tt-block{margin-top:var(--sp-4);min-width:0}
+.tt-h{margin:0 0 var(--sp-2);font-size:var(--fs-sm);font-weight:600;color:var(--muted)}
+.tt-bar-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-2)}
+.tt-tools{display:inline-flex;flex-wrap:wrap;gap:var(--sp-2)}
+.tt-bars{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--sp-1)}
+.tt-bars li{display:grid;grid-template-columns:minmax(6em,14em) 1fr auto;align-items:center;gap:var(--sp-3);font-size:var(--fs-sm)}
+.tt-bl{min-width:0;overflow-wrap:anywhere}
+.tt-bar{display:block;height:var(--sp-2);background:var(--border);border-radius:var(--r-s);overflow:hidden}
+.tt-bar i{display:block;height:100%;background:var(--accent)}
+.tt-bv{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.tt-rest{color:var(--muted)}
+.tt-tbl{width:100%;border-collapse:collapse}
+.tt-tbl th,.tt-tbl td{padding:var(--sp-2);font-size:var(--fs-sm);text-align:left;vertical-align:top;border-bottom:1px solid var(--border)}
+.tt-tbl th{color:var(--muted);font-weight:600}
+.tt-date,.tt-span,.tt-dur{white-space:nowrap;font-variant-numeric:tabular-nums}
+.tt-text,.tt-tgt,.tt-who{overflow-wrap:anywhere;min-width:0}
+.tt-path{display:block;font-size:var(--fs-xs);color:var(--muted)}
+.tt-more td{border-bottom:0;padding:var(--sp-3) 0}
+.tt-empty{padding:var(--sp-3) 0;text-align:center;font-size:var(--fs-sm);color:var(--muted)}
+.tt-err{padding:var(--sp-2) 0;font-size:var(--fs-sm)}.tt-err .ti{color:var(--err)}
+/* Handy und schmale Spalte (Karte am IT-Gerät): Buchungen als Karten untereinander */
+@media (max-width:760px){.tt-bars li{grid-template-columns:1fr auto}.tt-bars .tt-bar{display:none}
+.tt-tbl,.tt-tbl tbody{display:block}.tt-tbl thead{display:none}
+.tt-tbl tr{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);padding:var(--sp-2) 0;border-bottom:1px solid var(--border)}
+.tt-tbl tr td{display:block;border:0;padding:0}.tt-tbl td:empty{display:none}
+.tt-tbl tr td.tt-text{flex:1 1 100%;order:3}.tt-tbl tr td.tt-who{order:1;color:var(--muted)}.tt-tbl tr td.tt-tgt{flex:1 1 100%;order:2}
+.tt-tbl tr.tt-more{display:block}}
+.tt-card .tt-bars li{grid-template-columns:1fr auto}.tt-card .tt-bars .tt-bar{display:none}
+.tt-card .tt-tbl,.tt-card .tt-tbl tbody{display:block}.tt-card .tt-tbl thead{display:none}
+.tt-card .tt-tbl tr{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);padding:var(--sp-2) 0;border-bottom:1px solid var(--border)}
+.tt-card .tt-tbl tr td{display:block;border:0;padding:0}.tt-card .tt-tbl td:empty{display:none}
+.tt-card .tt-tbl tr td.tt-text{flex:1 1 100%;order:3}.tt-card .tt-tbl tr td.tt-who{order:1;color:var(--muted)}
+.tt-card .tt-tbl tr.tt-more{display:block}
+
+/* Kurzansicht (Aside der Listen, Aufklappzeile und Detailseite): ueberall zweispaltig */
+.wa-brief{display:flex;flex-direction:column;gap:var(--sp-2);max-width:72ch;font-size:var(--fs-sm);color:var(--text)}
+.wa-brief-flags{display:flex;flex-wrap:wrap;gap:var(--sp-1)}
+.wa-brief-props{margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:var(--sp-1) var(--sp-3)}
+.wa-brief-props dt{color:var(--muted);margin:0}.wa-brief-props dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.wa-brief-desc{margin:0;white-space:pre-line;overflow-wrap:anywhere}
+.wa-brief-acts ul{margin:var(--sp-1) 0 0;padding-left:var(--sp-4)}
+.wa-brief-acts li{overflow-wrap:anywhere}
+.wa-brief-nobody{color:var(--warn)}
+.wa-brief-hint{margin:0}
+
+/* Datensicherung: auf schmalen Bildschirmen jede Sicherung untereinander, das Formular passt in die Breite */
+@media (max-width:700px){
+  .bk-files,.bk-files tbody,.bk-files tr,.bk-files td{display:block;width:auto}
+  .bk-files thead{display:none}
+  .bk-files tr{border-bottom:1px solid var(--border)}
+  .bk-files tr:has(+ tr .bk-restore){border-bottom:0}
+  .bk-files tr:has(.bk-restore:not(.open)){border-bottom:0}
+  .bk-files td{border:0;overflow-wrap:anywhere}
+  .bk-files td[style]{text-align:left !important;padding-left:var(--sp-2) !important;padding-right:var(--sp-2) !important}
+  .bk-files .bk-actions{justify-content:flex-start}
+  .bk-upload{flex-wrap:wrap}
+}
+/* Meldung ueber Formular und Liste (Speichern abgelehnt oder gelungen) */
+.lb-page .alert{padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);font-size:var(--fs-sm)}
+.lb-page .alert-error{background:var(--err-soft);color:var(--err)}
+.lb-page .alert-success{background:var(--ok-soft);color:var(--ok)}
+
+/* Kategorien (#): ausgeblendet, bis „# Kategorien“ gedrückt wird (0.82.160, je Browser
+   gemerkt). Ein laufender Filter bleibt sichtbar. */
+.cat-toggle{display:inline-flex;align-items:center;gap:4px;background:transparent;border:1px solid var(--border);border-radius:999px;padding:2px 10px 2px 8px;font:inherit;font-size:var(--fs-xs);line-height:20px;color:var(--muted);cursor:pointer}
+.cat-toggle[aria-pressed="true"]{color:var(--text);border-color:var(--accent)}
+.catf-wrap > .cat-toggle{margin:0 0 12px}
+html:not(.show-cats) .catf:not(.filtered),
+html:not(.show-cats) .rmeta .rm-chip{display:none !important}
+.pdh-drop-over{outline:2px dashed var(--accent);outline-offset:-2px}
+
+/* Vorgangsliste: neueste Mitteilung oder Maßnahme, eine Zeile (0.82.174). width:0 + min-width:100%: verbreitert die Spalte nicht. */
+.wa-last{width:0;min-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Am Handy steht die Angabe (Art, Datum, Name) über dem Text, sonst bliebe vom Text nichts sichtbar. */
+@media (max-width:600px){.wa-last-meta{display:block;overflow:hidden;text-overflow:ellipsis}}
+
+/* Erledigtes bzw. Gelöstes ist grün hinterlegt: Listen, Baum, Board, „Erledigt“, Archiv.
+   Den Farbton --done-tint setzt die Einstellung; ohne sie gilt der Ton der Grundlage.
+   Die angeklickte Zeile bzw. der gewählte Eintrag behält die Auswahlfarbe. */
+.is-done:not(tr):not(li),
+tr.is-done:not(.wa-open) > td,
+li.wt-leaf.is-done:not(.on) > .wt-row,
+.wa-done-col .kvp-card{background:var(--done-tint,var(--ok-soft,color-mix(in srgb,var(--green) 14%,transparent)))}
+.mt-done.is-done,.kvp-card.is-done{background:var(--done-tint,var(--ok-soft,color-mix(in srgb,var(--green) 14%,transparent)))}
+/* Reiter „Vorgänge“ der Anlage: am Handy stehen die Zellen untereinander – dort trägt die Zeile die Farbe. */
+.ir-tbl tr.is-done{background:var(--done-tint,var(--ok-soft,color-mix(in srgb,var(--green) 14%,transparent)))}
+.ir-tbl tr.is-done:not(.wa-open) > td{background:none}
+
+/* Ersatzteilliste: die Spalte „Zuletzt gezählt“ darf am Handy den Namen nicht zerdrücken – die Tabelle rollt dann */
+#parts-table th:first-child{min-width:220px}
+/* Lagerbewegungen: der Storno-Vermerk bricht nicht Wort für Wort um */
+.lb-table small.st-flag{min-width:200px;white-space:normal}
+/* Tabellen mit eigenem Rollbalken: ohne Bezugspunkt ragen die unsichtbaren Beschriftungen
+   (.sr-only) aus dem Rollbereich und machen die ganze Seite breiter (Messstellen bei 1024 px) */
+.em-scroll,.et-scroll{position:relative}
+
+/* Protokollierung (protocols.gohtml, protocol_detail.gohtml, protocol_new.gohtml) */
+.proto-head,.proto-actions{display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:center}
+.proto-head{margin-bottom:var(--sp-3);justify-content:space-between}
+.proto-head h1{font-size:var(--fs-xl);margin:0}
+.proto-muted{color:var(--muted)}
+.proto-nowrap{white-space:nowrap}
+.proto-facts{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:var(--sp-1) var(--sp-3);margin:var(--sp-2) 0}
+.proto-facts dt{color:var(--muted)}
+.proto-facts dd{margin:0}
+.proto-table td{vertical-align:top}
+.proto-time{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:var(--sp-3);align-items:end}
+.proto-time p{grid-column:1/-1;margin:0}
+.proto-time button{justify-self:start}
+#proto-recipients label,#senden label{display:block;margin:var(--sp-2) 0;max-width:420px}
+#senden summary{cursor:pointer}
+.proto-form label{display:block;margin:var(--sp-2) 0;min-width:0}
+.proto-form label.proto-check{display:flex;gap:var(--sp-2);align-items:center}
+.proto-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:var(--sp-3)}
+.proto-cols fieldset{border:1px solid var(--border);border-radius:var(--r-m);padding:var(--sp-3);min-width:0}
+.proto-preview iframe{width:100%;height:70vh;border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg2)}
+@media (max-width:700px){.proto-preview iframe{display:none}}
+
+/* Mehrere Zuständige (widgets/assignee_picker.gohtml, pdh-assignees.js) */
+.asg{display:grid;gap:var(--sp-2);min-width:0}
+.asg [hidden]{display:none}
+.asg-chips{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:var(--sp-1)}
+.asg-chips:empty{display:none}
+.asg-chip{display:flex;align-items:center;gap:var(--sp-1);max-width:100%;min-height:36px;padding:var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3);border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg2);font-size:var(--fs-sm)}
+.asg-first{border-color:var(--accent)}
+.asg-name{min-width:0;overflow-wrap:anywhere}
+.asg-main{color:var(--accent);font-size:var(--fs-xs);white-space:nowrap}
+.asg-btn{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;flex:none;padding:0;border:0;border-radius:var(--r-s);background:transparent;color:var(--muted);cursor:pointer}
+.asg-btn:hover:not(:disabled){background:var(--bg3);color:var(--text)}
+.asg-btn:disabled{opacity:.5;cursor:default}
+.asg-box{min-width:0}
+.asg-box input{width:100%}
+.asg-list{list-style:none;margin:var(--sp-1) 0 0;padding:var(--sp-1);max-height:220px;overflow:auto;position:relative;border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg2)}
+.asg-list li{padding:var(--sp-2) var(--sp-3);border-radius:var(--r-s);font-size:var(--fs-sm);cursor:pointer;overflow-wrap:anywhere}
+.asg-list li[data-id]:hover,.asg-list li[aria-selected="true"]{background:var(--bg3)}
+.asg-list li[aria-selected="true"]{outline:2px solid var(--accent);outline-offset:-2px}
+.asg-list li.asg-none{color:var(--muted);cursor:default}
+@media (pointer:coarse){.asg-btn{width:40px;height:40px}.asg-list li{padding:var(--sp-3)}}
+
+/* Wiedervorlage bei „Wartet“ (wait.go, pdh-wait.js) */
+.wait-dlg{margin:auto;width:min(420px,calc(100vw - 2 * var(--sp-4)));max-height:calc(100dvh - 2 * var(--sp-4));overflow:auto;padding:var(--sp-4);background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:var(--r-m);box-shadow:var(--shadow-float)}
+.wait-dlg::backdrop{background:var(--text);opacity:.4}
+.wait-dlg h3{margin:0 0 var(--sp-3);font-size:var(--fs-lg)}
+.wait-field{display:flex;flex-direction:column;gap:var(--sp-1);margin-bottom:var(--sp-3)}
+.wait-field .form-input{width:100%;box-sizing:border-box}
+.wait-quick{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-bottom:var(--sp-3)}
+.wait-quick .btn[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+.wait-foot{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:var(--sp-2);margin-top:var(--sp-4)}
+.wait-box{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);margin:0 0 var(--sp-3);padding:var(--sp-2) var(--sp-3);background:var(--bg2);border:1px solid var(--border);border-radius:var(--r-m)}
+.wait-box.due{background:var(--warn-soft);border-color:var(--warn)}
+.wait-box .wait-text{flex:1;min-width:12em;overflow-wrap:anywhere}
+.wait-box [data-wait-msg]:empty{display:none}
+.wait-box [data-wait-msg]{width:100%;color:var(--err)}
+.wait-mark{display:inline-flex;align-items:center;gap:var(--sp-1);padding:0 var(--sp-2);border-radius:var(--r-s);background:var(--warn-soft);border:1px solid var(--warn);color:var(--text);font-weight:600;white-space:nowrap}
+.wait-note{color:var(--muted);white-space:nowrap}
+.wait-inline{flex-basis:100%;display:flex;flex-wrap:wrap;gap:var(--sp-3);margin-top:var(--sp-2)}
+.wait-inline[hidden]{display:none}
+.wait-line{display:flex;flex-wrap:wrap;gap:var(--sp-1);align-items:center}
+.wait-line .wait-note,.wa-table .wait-note{white-space:normal}
+/* Schichtplan als PDF: Auswahlfenster (planner.gohtml) */
+.pl-pdf-dlg{margin:auto;background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:var(--r-m);width:min(380px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:var(--sp-4)}
+.pl-pdf-dlg h3{margin:0 0 var(--sp-3);font-size:var(--fs-lg)}
+.pl-pdf-dlg label{display:block;margin-bottom:var(--sp-2)}
+.pl-pdf-dlg .form-input{display:block;width:100%;margin-top:var(--sp-1)}
+.pl-pdf-foot{display:flex;gap:var(--sp-2);justify-content:flex-end;margin-top:var(--sp-3)}
+.pl-pdf-depts{border:0;padding:0;margin:0 0 var(--sp-2);max-height:30dvh;overflow:auto}
+.pl-pdf-depts label,.pl-depts-list label{display:flex;gap:var(--sp-2);align-items:center;margin-bottom:var(--sp-1)}
+/* Abteilungswahl im Schichtplan */
+.pl-depts{position:relative}
+.pl-depts summary{display:flex;gap:var(--sp-2);align-items:center;cursor:pointer;width:auto;max-width:260px;list-style:none}
+.pl-depts summary::-webkit-details-marker{display:none}
+.pl-depts summary span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl-depts-list{position:absolute;right:0;z-index:20;min-width:220px;max-height:50dvh;overflow:auto;background:var(--bg2);border:1px solid var(--border);border-radius:var(--r-m);box-shadow:var(--shadow-card);padding:var(--sp-3)}
+@media (max-width:600px){.pl-depts-list{right:auto;left:0}}
+/* Urlaub & Abwesenheit im Schichtplan: Farbe plus Text, beantragt gestrichelt */
+.pl-abs{display:block;font-size:var(--fs-sm);padding:var(--sp-1) var(--sp-2);margin-bottom:var(--sp-1);border-radius:var(--r-s);border:1px solid var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl-abs small{display:block;font-weight:700}
+.pl-abs.pending{border-style:dashed}
+.pl-abs-vacation{background:var(--ok-soft);border-color:var(--ok)}
+.pl-abs-sick{background:var(--err-soft);border-color:var(--err)}
+.pl-abs-training{background:var(--info-soft);border-color:var(--info)}
+.pl-away-tag{display:block;font-weight:700}
+.pl-grid .pl-away-head{border-left-color:var(--ok)}
+.pl-grid td.pl-away-cell{height:auto}

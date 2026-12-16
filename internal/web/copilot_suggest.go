@@ -404,7 +404,7 @@ var copUsedPartsSQL = `
 	WITH ` + stockPartDeptCTE + `
 	SELECT x.rec, p.id::text, p.name, p.part_number, COALESCE(p.unit, ''), x.qty::float8, p.stock_qty::float8 FROM (
 		SELECT COALESCE(m.fault_id, m.ticket_id)::text AS rec, m.part_id,
-		       SUM(CASE WHEN m.type::text IN ('out', 'reserve') THEN m.qty WHEN m.type::text IN ('in', 'unreserve') THEN -m.qty ELSE 0 END) AS qty
+		       SUM(CASE WHEN m.type::text IN ('out', 'reserve', 'in', 'unreserve', 'storno') THEN m.qty_before - m.qty_after ELSE 0 END) AS qty
 		  FROM stock_movements m
 		 WHERE m.fault_id::text = ANY($1::text[]) OR m.ticket_id::text = ANY($2::text[])
 		 GROUP BY 1, 2) x

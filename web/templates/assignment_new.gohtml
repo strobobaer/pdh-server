@@ -36,13 +36,13 @@
           <option value="critical">Critical</option>
         </select>
       </div>
-      <div class="form-group">
-        <label class="form-label">Zugewiesen an</label>
-        <select id="assign-assigned-to" class="form-input">
-          <option value="">Nicht zugewiesen</option>
-          <optgroup label="Personen">{{range .Users}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</optgroup>
-          {{if .Groups}}<optgroup label="Gruppen">{{range .Groups}}<option value="g:{{.ID}}">{{.Name}}{{if .DepartmentName}} ({{.DepartmentName}}){{end}} · {{len .MemberNames}} Mitglieder</option>{{end}}</optgroup>{{end}}
-        </select>
+      <div data-team-scope class="form-group" id="assign-who">
+        <span class="form-label">Zuständig – die erste Person ist hauptzuständig</span>
+        {{template "assignee-picker" (dict "Users" .Users "Marker" false)}}
+        <small id="assign-who-hint" style="display:none;color:var(--muted)">Eine Wartung bekommt nur die erste Person.</small>
+        {{if .Groups}}<label class="form-label" for="assign-group" style="margin-top:8px">Gruppe (optional)</label>
+        <select id="assign-group" class="form-input"><option value="">Keine Gruppe</option>{{range .Groups}}<option value="{{.ID}}">{{.Name}}{{if .DepartmentName}} ({{.DepartmentName}}){{end}} · {{len .MemberNames}} Mitglieder</option>{{end}}</select>{{end}}
+        {{template "team-all"}}
       </div>
       <div class="form-group">
         <label class="form-label">Fällig am <span id="assign-duedate-hint" style="color:var(--muted);font-weight:400"></span></label>
@@ -139,6 +139,7 @@ function setAssignType(type){
   });
   document.getElementById('assign-start-date-field').style.display = type === 'task' ? 'block' : 'none';
   document.getElementById('assign-plan-type-field').style.display = type === 'maintenance' ? 'block' : 'none';
+  document.getElementById('assign-who-hint').style.display = type === 'maintenance' ? 'block' : 'none';
   document.getElementById('assign-symptoms-field').style.display = type === 'fault' ? 'block' : 'none';
   document.getElementById('assign-priority-label').textContent = type === 'fault' ? 'Schweregrad' : 'Priorität';
   document.getElementById('assign-duedate-hint').textContent = 'leer = ' + assignDefaultDueDays[type] + ' Tage nach Anlage';
@@ -164,22 +165,22 @@ function buildAssignPayload(){
   const title = document.getElementById('assign-title').value.trim();
   const description = document.getElementById('assign-description').value.trim();
   const priority = document.getElementById('assign-priority').value;
-  // Auswahl: Person (ID) oder Gruppe ("g:" + ID) – die Gruppe wird nach dem Anlegen gesetzt
-  const assignValue = document.getElementById('assign-assigned-to').value;
-  const assignedTo = assignValue.startsWith('g:') ? '' : assignValue;
+  // Personen in Reihenfolge (erste = hauptzuständig); die Gruppe wird nach dem Anlegen gesetzt
+  const who = window.pdhAssignees.get(document.querySelector('#assign-who [data-asg]'));
+  const assignedTo = who[0] || '';
   const dueDate = document.getElementById('assign-due-date').value;
   const infraID = document.getElementById('assign-infra-id').value;
 
   if(assignType === 'ticket'){
     const payload = {title: title, description: description, priority: priority};
-    if(assignedTo) payload.assigned_to = assignedTo;
+    if(assignedTo){ payload.assigned_to = assignedTo; payload.assignees = who; }
     if(infraID) payload.infrastructure_id = infraID;
     if(dueDate) payload.due_date = dueDate + 'T00:00:00Z';
     return payload;
   }
   if(assignType === 'task'){
     const payload = {title: title, description: description, priority: priority, due_date: dueDate, start_date: document.getElementById('assign-start-date').value};
-    if(assignedTo) payload.assigned_to_ids = [assignedTo];
+    if(assignedTo) payload.assigned_to_ids = who;
     if(infraID) payload.infrastructure_id = infraID;
     return payload;
   }
@@ -194,7 +195,7 @@ function buildAssignPayload(){
   }
   const symptoms = String(document.getElementById('assign-symptoms').value || '').split(',').map(function(s){return s.trim();}).filter(Boolean);
   const payload = {title: title, description: description, severity: priority, symptoms: symptoms};
-  if(assignedTo) payload.assigned_to = assignedTo;
+  if(assignedTo){ payload.assigned_to = assignedTo; payload.assignees = who; }
   if(infraID) payload.infrastructure_id = infraID;
   return payload;
 }
@@ -217,7 +218,7 @@ async function submitAssignment(event){
     });
     const json = await res.json().catch(function(){return {};});
     if(!res.ok || !json.success) throw new Error((json && json.error) || 'Anlegen fehlgeschlagen');
-    const groupID = (document.getElementById('assign-assigned-to').value.match(/^g:(.+)$/) || [])[1];
+    const groupID = (document.getElementById('assign-group') || {}).value;
     const newID = json.data && json.data.id;
     if(groupID && newID){
       const refType = {ticket: 'ticket', task: 'task', maintenance: 'maintenance_task', fault: 'fault'}[assignType];

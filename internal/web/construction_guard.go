@@ -137,6 +137,9 @@ func (h *Handler) renderConstructionHint(w http.ResponseWriter, r *http.Request,
 		}
 	}
 	data.ITCount, data.MeterCount = h.constructionHintCounts(r, rootID)
+	if data.NewFrame && h.infra != nil { // Baum und Band wie auf jeder Anlagenseite; die gesperrte Anlage bleibt ohne Angaben
+		h.attachInfraFrame(r, &data.BaseData, &infraFrame{Page: "detail", Locked: true}, h.infraTreeFor(r), rootID)
+	}
 	t, err := h.tmpl.Clone()
 	if err == nil {
 		t = bindLang(t, data.Lang)
@@ -210,7 +213,8 @@ var constructionWriteFields = []string{"infrastructure_id", "infra", "infra_ids"
 // constructionWriteFieldsIgnore: Felder, die nach einer Anlage klingen (mit „infra“ im Namen oder
 // nach constructionAnlageFieldRe im Wächter) bzw. in eine Prüfung an einer Anlage fließen, aber
 // keine Anlage zuordnen (Grund).
-var constructionWriteFieldsIgnore = map[string]string{"infra_name": "Text", "infrastructure_name": "Text", "infraPath": "Anzeige", "clear_infrastructure": "Ja/Nein",
+var constructionWriteFieldsIgnore = map[string]string{"measure_infra_id": "Ausgabe am Prüfpunkt (vom Server abgeleitete Anlage des Messpunkts), wird nie eingelesen",
+	"infra_name": "Text", "infrastructure_name": "Text", "infraPath": "Anzeige", "clear_infrastructure": "Ja/Nein",
 	"located_at_from": "Standort beim Öffnen der Stammdaten – nur Vergleich, ob inzwischen geändert (saveAssetLinks), ordnet nichts zu",
 	"part_of_shown":   "Kennungen von Verknüpfungen (Gehört zu), keine Anlage",
 	"part_of_keep":    "Kennungen von Verknüpfungen (Gehört zu), keine Anlage",
@@ -220,6 +224,7 @@ var constructionWriteFieldsIgnore = map[string]string{"infra_name": "Text", "inf
 	"parent_from":     "Übergeordnetes beim Öffnen der Stammdaten – nur Vergleich, ob inzwischen verschoben (infraMasterParent), ordnet nichts zu",
 	"from":            "Übergeordnetes, das das Skript beim Ziehen gesehen hat – nur Vergleich (409 bei Abweichung), ordnet nichts zu",
 	"children":        "Ja/Nein (Kopieren mit Unteranlagen)",
+	"text":            "Text (nOK-Beschreibung aus der Schnellübersicht)",
 	"name":            "Text (Name der neuen Anlage)",
 	"anlage":          "Anlagenname in Antworten von Copilot und KI-Zugang (Ausgabe, keine Eingabe)",
 	"anlage_gefunden": "Ja/Nein in einer Antwort des KI-Zugangs (Ausgabe)",

@@ -361,23 +361,35 @@ func (h *Handler) zeitGate(w http.ResponseWriter, r *http.Request) (*zeitCtx, bo
 	if !ok {
 		return nil, false
 	}
-	c := &zeitCtx{P: p, Device: h.terminalDeviceSession(r)}
-	if post && !c.Device {
-		http.Error(w, "Die Zeiterfassung bedient nur das Terminal selbst.", http.StatusForbidden)
-		return nil, false
-	}
-	act, err := h.vorgActorFor(r, uid)
+	c, err := h.zeitCtxFor(r, p, uid)
 	if err != nil {
 		componentLog("terminal").Error().Err(err).Msg("kartensitzung lesen")
 		http.Error(w, "Daten nicht verfügbar", http.StatusInternalServerError)
 		return nil, false
+	}
+	if post && !c.Device {
+		http.Error(w, "Die Zeiterfassung bedient nur das Terminal selbst.", http.StatusForbidden)
+		return nil, false
+	}
+	if post && !h.vorgPersonOK(w, r, c.Act) { // Assistent: die gezeigte Person muss die handelnde sein
+		return nil, false
+	}
+	return c, true
+}
+
+// zeitCtxFor baut den Kontext der Zeiterfassung (Seite, Betriebsart, Kartenperson, Anlagenbaum); auch für den Assistenten.
+func (h *Handler) zeitCtxFor(r *http.Request, p terminalPage, uid string) (*zeitCtx, error) {
+	c := &zeitCtx{P: p, Device: h.terminalScreen(r)}
+	act, err := h.vorgActorFor(r, uid)
+	if err != nil {
+		return nil, err
 	}
 	c.Act = act
 	c.Tree = h.terminalPlantTree(r, p.InfraID, p.Name)
 	var first, last, uname string
 	_ = h.db.QueryRow(r.Context(), `SELECT first_name, last_name, username FROM users WHERE id = $1::uuid`, uid).Scan(&first, &last, &uname)
 	c.TermName = displayUserName(first, last, uname)
-	return c, true
+	return c, nil
 }
 
 func (c *zeitCtx) via() string { return c.Act.via() }
@@ -1030,6 +1042,14 @@ func zeitBack(w http.ResponseWriter, r *http.Request, code, who string) {
 // zeitBackRef: wie zeitBack, dazu der Vorgang der Buchung (ref "<Art>:<Kennung>", für den Namen) und ein zweiter
 // Hinweis (also, Code aus zeitNoticesTake).
 func zeitBackRef(w http.ResponseWriter, r *http.Request, code, who, ref, also string) {
+	if vorgWizardReq(r) { // Assistent: Antwort als JSON mit dem Meldetext (ohne Namen – den löst nur die Seite auf)
+		msg := zeitNotices[code]
+		if t, ok := zeitNoticesTake[also]; ok && code == "weiter_ok" {
+			msg += " " + t
+		}
+		terminalWizSend(w, http.StatusOK, terminalWizReply{OK: true, Message: msg})
+		return
+	}
 	dst := "/terminal/zeit?n=" + url.QueryEscape(code)
 	if isUUIDString(who) { // nur die Kennung; den Namen löst die Seite selbst auf (zeitNoticeName)
 		dst += "&nw=" + who
@@ -1079,6 +1099,10 @@ func (h *Handler) zeitFail(w http.ResponseWriter, r *http.Request, c *zeitCtx, e
 		http.Error(w, e.Msg, e.Code)
 		return
 	}
+	if vorgWizardReq(r) { // Assistent: Fehler als JSON, die Eingaben bleiben
+		terminalWizSend(w, e.Code, terminalWizReply{Error: e.Msg})
+		return
+	}
 	h.zeitRender(w, r, c, e.Msg, true, e.Code)
 }
 
@@ -1124,7 +1148,7 @@ func (h *Handler) TerminalZeitArbeitStart(w http.ResponseWriter, r *http.Request
 		changed = true
 	}
 	if len(errs) > 0 {
-		h.zeitRender(w, r, c, strings.Join(errs, " "), true, http.StatusConflict)
+		h.zeitFail(w, r, c, &zeitErr{http.StatusConflict, strings.Join(errs, " ")})
 		return
 	}
 	if changed {
@@ -1250,7 +1274,7 @@ func (h *Handler) TerminalZeitArbeitStop(w http.ResponseWriter, r *http.Request)
 		}
 	}
 	if len(errs) > 0 {
-		h.zeitRender(w, r, c, strings.Join(errs, " "), true, http.StatusConflict)
+		h.zeitFail(w, r, c, &zeitErr{http.StatusConflict, strings.Join(errs, " ")})
 		return
 	}
 	zeitBack(w, r, code, "")

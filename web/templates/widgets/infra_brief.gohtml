@@ -1,0 +1,28 @@
+{{/*
+  Kurzansicht einer Zeile der Anlagenliste im neuen Rahmen (infra_tree.go, 0.82.156).
+  Geladen von /infrastructure/{id}/brief und von pdh-tree.js unter die Zeile gesetzt.
+  Keine Knöpfe: die Funktionen stehen im Menüband – template.wa-brief-ribbon bringt die
+  Gruppen „Bearbeiten“, „Anlage“ und „Reiter“ für diese Anlage mit.
+*/}}
+{{define "infra-brief"}}
+<div class="wa-brief" data-wa-brief-for="{{.Node.ID}}">
+  {{if .Node.Construction}}<div class="wa-brief-flags"><span class="im-bau-badge im-bau-member">{{t "Im Bau"}}</span></div>{{end}}
+  <dl class="w11-props wa-brief-props">
+    <dt>{{t "Typ"}}</dt><dd><i class="ti {{.Node.TypeIcon}}" aria-hidden="true"></i> {{t .Node.TypeLabel}}</dd>
+    {{if .Parent}}<dt>{{t "Übergeordnet"}}</dt><dd>{{.Parent}}</dd>{{end}}
+    {{if .Node.Location}}<dt>{{t "Standort"}}</dt><dd>{{.Node.Location}}</dd>{{end}}
+    {{if .Node.ManufacturerName}}<dt>{{t "Hersteller"}}</dt><dd>{{.Node.ManufacturerName}}</dd>{{else if .Node.Manufacturer}}<dt>{{t "Hersteller"}}</dt><dd>{{.Node.Manufacturer}}</dd>{{end}}
+    {{if .Node.Model}}<dt>{{t "Modell"}}</dt><dd>{{.Node.Model}}</dd>{{end}}
+    {{if .Node.SerialNo}}<dt>{{t "Seriennummer"}}</dt><dd>{{.Node.SerialNo}}</dd>{{end}}
+    {{if .Node.InstalledAt}}<dt>{{t "In Betrieb seit"}}</dt><dd>{{.Node.InstalledLabel}}</dd>{{end}}
+    {{range .Partners}}<dt>{{t .RoleLabel}}</dt><dd>{{.Name}}</dd>{{end}}
+    {{if .Node.CostCenterName}}<dt>{{t "Kostenstelle"}}</dt><dd>{{.Node.CostCenterNumber}} - {{.Node.CostCenterName}}</dd>{{end}}
+    {{if .Dept}}<dt>{{t "Abteilung"}}</dt><dd>{{.Dept}}{{if .DeptInherited}} <span class="rec-sub">({{t "geerbt"}})</span>{{end}}</dd>{{end}}
+    <dt>{{t "Verantwortlich"}}</dt><dd>{{if .Responsible}}{{.Responsible}}{{if .Inherited}} <span class="rec-sub">({{t "geerbt"}})</span>{{end}}{{else}}<span class="wa-brief-nobody">{{t "niemand"}}</span>{{end}}</dd>
+  </dl>
+  {{if .Node.Description}}<p class="wa-brief-desc">{{.Node.Description}}</p>{{end}}
+  {{if .Children}}<div class="wa-brief-acts"><b>{{t "Untergeordnete Anlagen"}}</b><ul>{{range .Children}}<li>{{if .Locked}}{{.Name}} <span class="im-bau-badge">{{t "Im Bau"}}</span>{{else}}<a href="/infrastructure/{{.ID}}">{{.Name}}</a>{{end}} <span class="rec-sub">· {{t .TypeLabel}}</span></li>{{end}}</ul></div>{{end}}
+  <p class="rec-sub wa-brief-hint">{{t "Doppelklick oder „Öffnen“ im Menüband zeigt die volle Detailseite."}}</p>
+  <template class="wa-brief-ribbon">{{range .Groups}}{{template "frame-ribbon-group" .}}{{end}}</template>
+</div>
+{{end}}

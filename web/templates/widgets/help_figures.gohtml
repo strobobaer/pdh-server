@@ -140,6 +140,54 @@
 </figure>
 {{end}}
 
+{{/* Menüband: Standardgruppe „Bearbeiten“ (0.82.145) und die Leiste im Formular am Handy */}}
+{{define "hb-fig-stdgroup"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 640 210" role="img" aria-label="Gruppe Bearbeiten im Menüband und Leiste im Formular">
+  <rect class="win" x="1" y="1" width="638" height="112" rx="8"/>
+  <g font-size="9" class="t-m"><text x="14" y="18" class="t-b">Start</text><text x="56" y="18">Infrastruktur</text><text x="130" y="18">Lagerorte</text></g>
+  <rect class="bg" x="10" y="26" width="620" height="60" rx="6"/>
+  <g font-size="8.5" class="t-c">
+    <text x="30" y="48">＋</text><text x="30" y="64">Neu</text>
+    <text x="84" y="48" class="t-m">💾</text><text x="84" y="64" class="t-m">Speichern</text>
+    <text x="150" y="48">⧉</text><text x="150" y="64">Kopieren</text>
+    <text x="214" y="48" class="t-m">📋</text><text x="214" y="64" class="t-m">Einfügen</text>
+    <text x="280" y="48">≣</text><text x="280" y="64">Sammelanlegen</text>
+    <text x="370" y="48" class="t-m">✕</text><text x="370" y="64" class="t-m">Abbrechen</text>
+    <text x="440" y="48">✂</text><text x="440" y="64">Ausschneiden</text>
+    <text x="520" y="48">🗑</text><text x="520" y="64">Zum Löschen vormerken</text></g>
+  <text x="14" y="102" class="t-m" font-size="9">Gruppe „Bearbeiten“ – immer dieselben acht Tasten; graue Tasten nennen im Hinweis den Grund</text>
+  <rect class="win" x="190" y="122" width="260" height="86" rx="8"/>
+  <rect class="bg" x="198" y="130" width="244" height="26" rx="6"/>
+  <g font-size="12" class="t-c"><text x="210" y="148">＋</text><text x="240" y="148" class="t-m">💾</text><text x="270" y="148">⧉</text><text x="300" y="148" class="t-m">📋</text><text x="330" y="148">≣</text><text x="360" y="148" class="t-m">✕</text><text x="390" y="148">✂</text><text x="420" y="148">🗑</text></g>
+  <text x="206" y="178" class="t-b" font-size="10">Formular</text><rect class="bg" x="206" y="184" width="212" height="12" rx="3"/>
+  <text x="14" y="168" class="t-m" font-size="9">Am Handy und Tablet</text><text x="14" y="180" class="t-m" font-size="9">(bis 1180 Pixel Breite)</text><text x="14" y="192" class="t-m" font-size="9">steht dieselbe Leiste im Formular</text>
+</svg>
+<figcaption>Oben die Gruppe <b>Bearbeiten</b> im Menüband (Infrastruktur und Lager), unten dieselben Tasten als Leiste im Formular, wenn der Bildschirm schmal ist.</figcaption>
+</figure>
+{{end}}
+{{/* Reiter Messwerte der Anlage */}}
+{{define "hb-fig-readings"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 640 190" role="img" aria-label="Reiter Messwerte: Karte mit letztem Wert, Verlauf als Diagramm und Eingabezeile">
+  <rect class="win" x="1" y="1" width="638" height="188" rx="8"/>
+  <text x="14" y="20" class="t-m" font-size="9">Übersicht · Stammdaten · Vorgänge</text><text x="190" y="20" class="t-b" font-size="9">Messwerte</text>
+  <rect class="bg" x="14" y="30" width="300" height="148" rx="6"/>
+  <text x="24" y="48" class="t-b" font-size="11">Betriebsstunden</text><text x="24" y="70" class="t-b" font-size="18">4 812 h</text><text x="24" y="84" class="t-m" font-size="9">12.12.2026 · M. Muster</text>
+  <polyline points="24,140 74,132 124,126 174,118 224,108 300,96" fill="none" stroke="var(--accent)" stroke-width="2"/>
+  <line x1="24" x2="304" y1="100" y2="100" stroke="var(--err)" stroke-dasharray="6 4"/>
+  <rect class="win" x="24" y="152" width="150" height="18" rx="4"/><text x="30" y="164" class="t-m" font-size="9">Wert (h)</text>
+  <rect class="win" x="180" y="152" width="124" height="18" rx="4"/><text x="200" y="164" class="t-c" font-size="9">Wert eintragen</text>
+  <text x="330" y="48" class="t-m" font-size="9">Letzter Wert mit Datum und Person</text>
+  <text x="330" y="100" class="t-m" font-size="9">Gestrichelt: Grenze</text>
+  <text x="330" y="164" class="t-m" font-size="9">Von Hand eintragen (mit Recht)</text>
+  <text x="330" y="66" class="t-m" font-size="9">„Kommt aus der Quelle, Übernahme täglich“</text>
+  <text x="330" y="128" class="t-m" font-size="9">Aufklappen „Quelle“: Zuordnung, Faktor, Versatz</text>
+  <text x="330" y="146" class="t-m" font-size="9">Prüffall: Entscheidung direkt in der Karte</text>
+</svg>
+<figcaption>Reiter <b>Messwerte</b>: je Messgröße eine Karte – mit Quelle und Prüffall.</figcaption>
+</figure>
+{{end}}
 {{/* Aufbau einer Detailseite */}}
 {{define "hb-fig-detail"}}
 <figure class="hb-fig">
@@ -219,6 +267,24 @@
 </figure>
 {{end}}
 
+{{/* Karte „Zusatzdienste und Updates“ (Server-Einstellungen) */}}
+{{define "hb-fig-svcupdate"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 640 190" role="img" aria-label="Karte Zusatzdienste und Updates">
+  <rect class="bg3" x="10" y="8" width="620" height="174" rx="8"/>
+  <text x="24" y="30" class="t-b">Zusatzdienste und Updates</text><text x="616" y="30" class="t-m" text-anchor="end">geprüft heute 03:00</text>
+  <rect class="bg" x="24" y="42" width="592" height="56" rx="6"/>
+  <text x="36" y="64" class="t-b">Grafana</text><text x="36" y="84" class="t-m">läuft 11.2.0 · neueste 11.3.1</text>
+  <rect class="am" x="420" y="52" width="110" height="20" rx="4"/><text x="475" y="66" class="t-c">Update verfügbar</text>
+  <rect class="gr" x="430" y="72" width="170" height="20" rx="4"/><text x="515" y="86" class="t-c">Kopieren</text>
+  <rect class="bg" x="24" y="106" width="592" height="40" rx="6"/>
+  <text x="36" y="130" class="t-b">n8n</text><text x="180" y="130" class="t-m">neue Version 1.71.0 – Befehl zum Kopieren</text>
+  <rect class="bg" x="24" y="154" width="120" height="22" rx="4"/><text x="84" y="169" class="t-c">Jetzt prüfen</text>
+</svg>
+<figcaption>Je Dienst eine Zeile mit dem Stand. Bei einer neuen Version steht darunter der fertige Befehl mit dem Knopf „Kopieren“ – das PDH führt ihn nie selbst aus. Ohne das Recht „Updates der Zusatzdienste sehen“ gibt es die Karte nicht.</figcaption>
+</figure>
+{{end}}
+
 {{/* Hersteller vs. Lieferant */}}
 {{define "hb-fig-partner"}}
 <figure class="hb-fig">
@@ -272,7 +338,7 @@
 
 {{define "hb-fig-stocktake"}}
 <figure class="hb-fig">
-<svg viewBox="0 0 640 216" role="img" aria-label="Zählliste einer Inventur: Suchfeld, Lagerort, Zeilen mit Soll, Ist und Differenz, Speichern, Buchen, Abbrechen">
+<svg viewBox="0 0 640 268" role="img" aria-label="Zählliste einer Inventur: Suchfeld, Lagerort, Zeilen mit Soll, Ist, Differenz und Verlauf, Bestätigen, Speichern, Buchen, Abbrechen">
   <text x="10" y="20" class="t-b">Hauptlager › Regal 2</text><text x="180" y="20" class="t-m">2 von 3 gezählt</text>
   <rect class="bg3" x="10" y="32" width="400" height="30" rx="8"/><text x="20" y="51" class="t-m">Code scannen oder Teil suchen</text>
   <rect class="bg" x="420" y="32" width="210" height="30" rx="8"/><text x="430" y="51">Alle Lagerorte ▾</text>
@@ -280,11 +346,26 @@
   <rect class="bg" x="10" y="92" width="620" height="24" rx="6"/><text x="20" y="108" class="t-b">6205-2RS</text><text x="110" y="108">Rillenkugellager</text><text x="360" y="108">4</text><text x="440" y="108" class="t-b">3</text><text x="540" y="108" class="t-b">−1</text>
   <rect class="bg" x="10" y="120" width="620" height="24" rx="6"/><text x="20" y="136" class="t-b">HTD-5M</text><text x="110" y="136">Zahnriemen</text><text x="360" y="136">2</text><text x="374" y="136" class="t-m" font-size="9">reserviert: 1</text><text x="440" y="136" class="t-b">2</text><text x="540" y="136">0</text>
   <rect class="bg" x="10" y="148" width="620" height="24" rx="6"/><text x="20" y="164" class="t-m">kein Teil</text><text x="110" y="164">+ Teil zuordnen</text><text x="360" y="164">0</text><text x="440" y="164" class="t-m">…</text>
-  <rect class="gr" x="10" y="182" width="330" height="26" rx="6"/><text x="175" y="200" class="t-c t-b">Speichern (1)</text>
-  <rect class="bg" x="350" y="182" width="135" height="26" rx="6"/><text x="417" y="200" class="t-c">Buchen</text>
-  <rect class="bg" x="495" y="182" width="135" height="26" rx="6"/><text x="562" y="200" class="t-c">Abbrechen</text>
+  <rect class="bg3" x="10" y="178" width="620" height="24" rx="6"/><text x="20" y="194" class="t-m">Verlauf 6205-2RS: 4 – A. Muster, 03.12. 14:05 · 3 – B. Beispiel, 03.12. 14:20</text>
+  <rect class="bg" x="10" y="208" width="240" height="24" rx="6"/><text x="130" y="224" class="t-c">Meine Zählung bestätigen</text>
+  <rect class="gr" x="10" y="238" width="330" height="26" rx="6"/><text x="175" y="256" class="t-c t-b">Speichern (1)</text>
+  <rect class="bg" x="350" y="238" width="135" height="26" rx="6"/><text x="417" y="256" class="t-c">Buchen</text>
+  <rect class="bg" x="495" y="238" width="135" height="26" rx="6"/><text x="562" y="256" class="t-c">Abbrechen</text>
 </svg>
-<figcaption>Oben scannen oder den Lagerort wählen, darunter je Lagerort die Teile mit Soll, gezählter Menge und Differenz. Gebucht wird erst, wenn alle Zeilen gezählt sind.</figcaption>
+<figcaption>Oben scannen oder den Lagerort wählen, darunter je Lagerort die Teile mit Soll, gezählter Menge und Differenz. Jede Eingabe bleibt im Verlauf. Gebucht wird erst, wenn alle Zeilen gezählt sind.</figcaption>
+</figure>
+{{end}}
+
+{{define "hb-fig-stocktake-list"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 640 150" role="img" aria-label="Liste aller Inventuren mit Nummer, Bereich, Stand, Wert der Differenzen und Protokoll">
+  <rect class="bg3" x="10" y="8" width="90" height="26" rx="8"/><text x="55" y="26" class="t-c">Offen</text><rect class="acl" x="106" y="8" width="90" height="26" rx="8"/><text x="151" y="26" class="t-c t-b">Alle</text>
+  <text x="20" y="56" class="t-m">Nummer</text><text x="150" y="56" class="t-m">Bereich</text><text x="300" y="56" class="t-m">Stand</text><text x="420" y="56" class="t-m">Differenzen</text><text x="520" y="56" class="t-m">Protokoll</text>
+  <rect class="bg" x="10" y="64" width="620" height="24" rx="6"/><text x="20" y="80" class="t-b">INV-2026-0003</text><text x="150" y="80">Regal 2</text><text x="300" y="80">Offen</text><text x="420" y="80">–</text><text x="520" y="80">–</text>
+  <rect class="bg" x="10" y="92" width="620" height="24" rx="6"/><text x="20" y="108" class="t-b">INV-2026-0002</text><text x="150" y="108">Hauptlager</text><text x="300" y="108">Gebucht</text><text x="420" y="108">−12,40 €</text><text x="520" y="108">vorhanden</text>
+  <rect class="bg" x="10" y="120" width="620" height="24" rx="6"/><text x="20" y="136" class="t-b">INV-2026-0001</text><text x="150" y="136">Regal 1</text><text x="300" y="136">Abgebrochen</text><text x="420" y="136">–</text><text x="520" y="136">vorhanden</text>
+</svg>
+<figcaption>Alle Inventuren bleiben mit Nummer in der Liste, auch abgebrochene und stornierte.</figcaption>
 </figure>
 {{end}}
 
@@ -419,7 +500,8 @@
     <rect class="acl" x="388" y="20" width="110" height="60" rx="8"/><text x="443" y="42" class="t-c t-b">④ Kommentar</text><text x="443" y="58" class="t-c t-m">was wurde gemacht</text><text x="443" y="71" class="t-c t-m">+ Ursache</text>
     <rect class="gr" x="514" y="12" width="116" height="34" rx="8"/><text x="572" y="34" class="t-c t-b">✔ Fertig</text>
     <rect class="am" x="514" y="54" width="116" height="34" rx="8"/><text x="572" y="76" class="t-c t-b">⏸ Geht noch weiter</text>
-    <path class="ar" d="M120 50 H134"/><path class="ar" d="M246 50 H260"/><path class="ar" d="M372 50 H386"/><path class="ar" d="M498 44 L512 30"/><path class="ar" d="M498 56 L512 70"/>
+    <rect class="am" x="514" y="96" width="116" height="24" rx="8"/><text x="572" y="112" class="t-c t-b">⌛ Warten</text>
+    <path class="ar" d="M120 50 H134"/><path class="ar" d="M246 50 H260"/><path class="ar" d="M372 50 H386"/><path class="ar" d="M498 44 L512 30"/><path class="ar" d="M498 56 L512 70"/><path class="ar" d="M498 66 L512 108"/>
   </g>
   <!-- Zeiterfassung der Kollegen -->
   <path class="ar" d="M317 82 V118"/>
@@ -475,7 +557,7 @@
 {{define "hb-fig-mobile"}}
 <figure class="hb-fig">
 <svg viewBox="0 0 640 230" role="img" aria-label="PDH auf Smartphone und Tablet">
-  <rect class="bg" x="1" y="1" width="638" height="228" rx="8"/>
+  <rect class="bg" x="1" y="1" width="638" height="398" rx="8"/>
   <!-- Smartphone -->
   <rect class="bg3" x="24" y="14" width="120" height="204" rx="14"/>
   <rect class="bg" x="30" y="26" width="108" height="20" rx="4"/>
@@ -599,7 +681,7 @@
 {{/* Terminal-Assistent: Kopf, eine Frage, Fuß */}}
 {{define "hb-fig-terminal-assistent"}}
 <figure class="hb-fig">
-<svg viewBox="0 0 640 230" role="img" aria-label="Assistent am Terminal: Kopf, eine Frage, Fuß">
+<svg viewBox="0 0 640 400" role="img" aria-label="Assistent am Terminal: Kopf, eine Frage, Fuß; darunter der Vorgangs-Assistent mit Liste und Aktionen">
   <rect class="bg" x="1" y="1" width="638" height="228" rx="8"/>
   <rect class="bg3" x="12" y="12" width="616" height="36" rx="6"/>
   <text x="24" y="35" class="t-b">Störung</text>
@@ -616,8 +698,17 @@
   <rect class="bg" x="440" y="187" width="84" height="26" rx="4"/><text x="482" y="204" class="t-c" font-size="10.5">Zurück</text>
   <rect class="ac" x="534" y="187" width="84" height="26" rx="4"/><text x="576" y="204" class="t-w t-c" font-size="10.5">Weiter</text>
   <g class="t-m" font-size="10"><text x="24" y="66">Kopf: Anlage, Schritte, Person, Uhr</text><text x="24" y="176">Fuß: Abbrechen, Blättern, Zurück, Weiter</text></g>
+  <path class="ln" d="M14 232 H626"/>
+  <rect class="bg3" x="12" y="240" width="616" height="30" rx="6"/><text x="24" y="259" class="t-b">Vorgänge</text><text x="100" y="259" class="t-m" font-size="10.5">Meine · Störungen · Tickets · Aufgaben</text>
+  <rect class="acl" x="12" y="278" width="616" height="30" rx="6"/><text x="24" y="297" class="t-b" font-size="11">Förderband steht</text><text x="440" y="297" class="t-m" font-size="10.5">In Arbeit · fällig 16.12.</text>
+  <rect class="bg3" x="12" y="312" width="616" height="30" rx="6"/><text x="24" y="331" font-size="11">Scanner ohne Daten</text><text x="440" y="331" class="t-m" font-size="10.5">Offen</text>
+  <rect class="bg" x="22" y="350" width="84" height="26" rx="4"/><text x="64" y="367" class="t-c" font-size="10.5">Starten</text>
+  <rect class="bg" x="114" y="350" width="84" height="26" rx="4"/><text x="156" y="367" class="t-c" font-size="10.5">Wartet</text>
+  <rect class="bg" x="206" y="350" width="104" height="26" rx="4"/><text x="258" y="367" class="t-c" font-size="10.5">Fertig melden</text>
+  <rect class="bg" x="318" y="350" width="84" height="26" rx="4"/><text x="360" y="367" class="t-c" font-size="10.5">Ergänzen</text>
+  <text x="420" y="367" class="t-m" font-size="10">Vorgang antippen, dann Aktion</text>
 </svg>
-<figcaption>Ein Bildschirm, eine Frage: oben der Kopf mit Person und Uhr, in der Mitte große Tasten, unten Abbrechen, Zurück und Weiter.</figcaption>
+<figcaption>Ein Bildschirm, eine Frage: oben der Kopf mit Person und Uhr, in der Mitte große Tasten, unten Abbrechen, Zurück und Weiter. Darunter der Vorgangs-Assistent: Liste mit Reitern, Vorgang antippen, dann die Aktion.</figcaption>
 </figure>
 {{end}}
 {{/* Aufklappbare Listenzeilen (data-rx) */}}
@@ -1597,29 +1688,26 @@
 {{end}}
 {{define "hb-fig-lesebereich"}}
 <figure class="hb-fig">
-<svg viewBox="0 0 640 220" role="img" aria-label="Lesebereich: links die Vorgangsliste mit gewählter Zeile, rechts die Meldungen des Vorgangs mit Abschnitten und unten dem Feld Meldung ergänzen">
+<svg viewBox="0 0 640 220" role="img" aria-label="Lesebereich: eine aufgeklappte Zeile der Vorgangsliste, darunter drei Spalten: links Infos mit Knöpfen, in der Mitte die Meldungen mit dem Knopf Neue Meldung, rechts der Verlauf">
   <rect class="win" x="1" y="1" width="638" height="218" rx="8"/>
-  <rect class="bg3" x="10" y="10" width="300" height="200" rx="6"/>
-  <g font-size="9" class="t-m">
-    <text x="20" y="32">Pumpe 3 undicht</text>
-    <rect class="sel" x="16" y="42" width="288" height="22" rx="4"/><text x="24" y="57" class="t-b">Förderband steht</text>
-    <text x="20" y="82">Sensor defekt</text><text x="20" y="102">Öl nachfüllen</text>
-  </g>
-  <line class="ln" x1="318" y1="14" x2="318" y2="206" stroke-width="2"/>
-  <rect class="bg" x="326" y="10" width="304" height="200" rx="6"/>
-  <text x="336" y="28" class="t-b" font-size="10">Förderband steht</text>
+  <g font-size="9" class="t-m"><text x="16" y="24">Pumpe 3 undicht</text></g>
+  <rect class="sel" x="10" y="32" width="620" height="22" rx="4"/><text x="18" y="47" class="t-b" font-size="9">Förderband steht</text>
+  <rect class="bg" x="10" y="60" width="200" height="150" rx="6"/>
+  <rect class="bg" x="216" y="60" width="226" height="150" rx="6"/>
+  <rect class="bg" x="448" y="60" width="182" height="150" rx="6"/>
   <g font-size="8.5" class="t-m">
-    <text x="336" y="48" class="t-b">Maßnahmen</text><text x="346" y="62">Lager geprüft</text>
-    <text x="336" y="82" class="t-b">Ursache und Lösung</text><text x="346" y="96">Lager verschlissen</text>
-    <text x="336" y="116" class="t-b">Kommentare</text><text x="346" y="130">Ersatz bestellt</text>
-    <text x="336" y="150" class="t-b">Verlauf</text>
+    <text x="18" y="76" class="t-b">Infos</text><text x="18" y="92">Anlage: Band 2</text><text x="18" y="106">Zuständig: Karl</text>
+    <rect class="ctl" x="18" y="176" width="70" height="18" rx="4"/><text x="24" y="189">Stammdaten</text>
+    <text x="224" y="76" class="t-b">Meldungen</text>
+    <rect class="sel" x="352" y="66" width="82" height="16" rx="4"/><text x="358" y="78" class="t-b">Neue Meldung</text>
+    <text x="224" y="98">Lager geprüft</text><text x="224" y="114">Ersatz bestellt</text><text x="224" y="130">Lager verschlissen</text>
+    <rect class="ctl" x="224" y="176" width="24" height="18" rx="4"/><text x="230" y="189">…</text>
+    <text x="456" y="76" class="t-b">Verlauf</text><text x="456" y="98">Status geändert</text><text x="456" y="114">Zugewiesen</text>
+    <rect class="ctl" x="456" y="176" width="24" height="18" rx="4"/><text x="462" y="189">…</text>
   </g>
-  <rect class="ctl" x="336" y="168" width="70" height="18" rx="4"/><text x="344" y="181" class="t-m" font-size="8.5">Lösung ▾</text>
-  <rect class="ctl" x="412" y="168" width="140" height="18" rx="4"/><text x="420" y="181" class="t-m" font-size="8.5">Meldung ergänzen …</text>
-  <rect class="sel" x="558" y="168" width="64" height="18" rx="4"/><text x="566" y="181" class="t-b" font-size="8.5">Hinzufügen</text>
-  <g class="t-m" font-size="10"><text x="4" y="32">①</text><text x="322" y="22">②</text><text x="590" y="66">③</text><text x="560" y="204">④</text></g>
+  <g class="t-m" font-size="8"><text x="2" y="48">①</text><text x="12" y="59">②</text><text x="218" y="59">③</text><text x="450" y="59">④</text><text x="340" y="204">⑤</text></g>
 </svg>
-<figcaption>① Vorgangsliste – ein Klick wählt den Vorgang · ② Lesebereich rechts, auf schmalen Bildschirmen unter der Zeile · ③ Abschnitte mit den Meldungen, ältere über „Weitere laden“ · ④ Art wählen, Text eintragen, „Hinzufügen“</figcaption>
+<figcaption>① Zeile der Liste – ein Klick klappt sie auf · ② Infos und Knöpfe · ③ Meldungen, „Neue Meldung“ öffnet ein Fenster · ④ Verlauf · ⑤ „…“ öffnet die Detailseite im passenden Reiter (mit „Zurück“); es erscheint nur, wenn es mehr Einträge gibt, als die Spalte zeigt</figcaption>
 </figure>
 {{end}}
 
@@ -1655,5 +1743,127 @@
   <g class="t-m" font-size="10"><text x="4" y="38">①</text><text x="372" y="82">②</text><text x="4" y="104">③</text><text x="590" y="120">④</text></g>
 </svg>
 <figcaption>① Menüband: Gruppe Rolle (anlegen, Rang ändern, Abteilung, Löschen, Speichern) · ② graue Taste – der Hinweis nennt den Grund, zum Beispiel einen zu niedrigen Rang · ③ Rangstufen von oben nach unten mit den Rollen und der Zahl ihrer Benutzer · ④ in der Mitte die Rechte der gewählten Rolle</figcaption>
+</figure>
+{{end}}
+
+{{/* Labor (0.82.140) */}}
+{{define "hb-fig-lab"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 640 200" role="img" aria-label="Prüfauftrag: Werte je Stück und Merkmal, Bewertung, Protokoll">
+  <rect class="bg3" x="10" y="12" width="620" height="34" rx="8"/>
+  <rect class="acl" x="20" y="17" width="90" height="24" rx="6"/><text x="65" y="34" class="t-c t-b">Werte</text>
+  <text x="165" y="34" class="t-c">Import</text><text x="255" y="34" class="t-c">Protokoll</text><text x="345" y="34" class="t-c">Historie</text>
+  <rect class="bg" x="10" y="56" width="620" height="94" rx="8"/>
+  <text x="20" y="76" class="t-m">Stück</text><text x="120" y="76" class="t-m">Durchmesser 9 … 11</text><text x="300" y="76" class="t-m">Höhe 1 … 2</text><text x="440" y="76" class="t-m">Messmittel</text>
+  <text x="20" y="98" class="t-b">1</text><rect class="bg3" x="110" y="84" width="120" height="20" rx="4"/><text x="120" y="98">10,5</text><rect class="bg3" x="290" y="84" width="110" height="20" rx="4"/><text x="300" y="98">1,5</text>
+  <text x="20" y="124" class="t-b">2</text><rect class="bg3" x="110" y="110" width="120" height="20" rx="4"/><text x="120" y="124">11,2</text><text x="240" y="124" class="t-m">außerhalb</text><rect class="bg3" x="290" y="110" width="110" height="20" rx="4"/><text x="300" y="124">1,25</text>
+  <rect class="gr" x="10" y="162" width="200" height="30" rx="6"/><text x="110" y="182" class="t-c t-b">Werte speichern</text>
+  <rect class="bg" x="220" y="162" width="200" height="30" rx="6"/><text x="320" y="182" class="t-c">Zur Freigabe vorschlagen</text>
+  <rect class="bg" x="430" y="162" width="200" height="30" rx="6"/><text x="530" y="182" class="t-c">Protokoll erzeugen</text>
+</svg>
+<figcaption>Im Reiter Werte trägst du je Stück und Merkmal den Wert ein; Werte außerhalb der Grenzen sind markiert. Darunter speichern, bewerten bzw. zur Freigabe vorschlagen und das Protokoll erzeugen.</figcaption>
+</figure>
+{{end}}
+
+{{/* Betriebsmittel-Kiosk (0.82.141) */}}
+{{define "hb-fig-bmkiosk"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 640 200" role="img" aria-label="Betriebsmittelausgabe in drei Schritten: Schritt 1 drei große Kacheln Ausgabe, Rückgabe, Reservierung; Schritt 2 Artikelkacheln mit Häufig genutzt und großem Suchfeld; Schritt 3 Person, Anlage mit übernommener Kostenstelle und großer Knopf Buchen">
+  <rect class="win" x="1" y="1" width="638" height="198" rx="8"/>
+  <g font-size="9" class="t-m">
+    <text x="16" y="22" class="t-b">1 Was</text><text x="226" y="22" class="t-b">2 Artikel</text><text x="436" y="22" class="t-b">3 Person &amp; Buchen</text>
+  </g>
+  <line class="ln" x1="214" y1="30" x2="214" y2="190" stroke-width="0.6"/><line class="ln" x1="424" y1="30" x2="424" y2="190" stroke-width="0.6"/>
+  <g font-size="10">
+    <rect class="sel" x="14" y="34" width="190" height="42" rx="6"/><text x="26" y="60" class="t-b">Ausgabe</text>
+    <rect class="bg3" x="14" y="82" width="190" height="42" rx="6"/><text x="26" y="108" class="t-c">Rückgabe</text>
+    <rect class="bg3" x="14" y="130" width="190" height="42" rx="6"/><text x="26" y="156" class="t-c">Reservierung</text>
+    <rect class="ctl" x="224" y="34" width="190" height="24" rx="5"/><text x="234" y="50" class="t-m" font-size="9">Suchen oder scannen …</text>
+    <text x="224" y="74" class="t-m" font-size="8">Häufig genutzt</text>
+    <rect class="bg3" x="224" y="80" width="90" height="42" rx="6"/><text x="232" y="104" class="t-c" font-size="9">Handschuh</text>
+    <rect class="sel" x="324" y="80" width="90" height="42" rx="6"/><text x="332" y="104" class="t-b" font-size="9">Schürze · 2</text>
+    <rect class="bg3" x="224" y="130" width="90" height="42" rx="6" opacity=".5"/><text x="232" y="150" class="t-m" font-size="9">Spachtel</text><text x="232" y="163" class="t-m" font-size="7.5">nicht vorrätig</text>
+    <rect class="ctl" x="434" y="34" width="190" height="24" rx="5"/><text x="444" y="50" class="t-c" font-size="9">Person: Anna Beispiel</text>
+    <rect class="ctl" x="434" y="64" width="190" height="24" rx="5"/><text x="444" y="80" class="t-c" font-size="9">Anlage: Halle A › Presse 1</text>
+    <rect class="ctl" x="434" y="94" width="190" height="24" rx="5"/><text x="444" y="110" class="t-m" font-size="9">Kostenstelle 100 (von der Anlage)</text>
+    <rect class="sel" x="434" y="130" width="190" height="42" rx="6"/><text x="529" y="156" class="t-b" text-anchor="middle">Buchen</text>
+  </g>
+</svg>
+<figcaption>Betriebsmittelausgabe: große Kacheln in drei Schritten – die Kostenstelle kommt von der Anlage.</figcaption>
+</figure>
+{{end}}
+
+{{/* Zeit manuell erfassen (0.82.142) */}}
+{{define "hb-fig-zeitmanuell"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 640 230" role="img" aria-label="Fenster Zeit manuell erfassen: oben die Tage der Woche, darunter der Zeitstrahl des Tages mit Einträgen und freien Bereichen, große Felder Von und Bis mit Schnellwahl, unten die Auswahl Vorgang, Anlage, Fuhrpark, IT, Sonstiges und der Knopf Buchen">
+  <rect class="win" x="1" y="1" width="638" height="228" rx="8"/>
+  <text x="16" y="22" class="t-b">Zeit manuell erfassen</text>
+  <g font-size="10">
+    <rect class="bg" x="16" y="32" width="80" height="30" rx="4"/><text x="56" y="51" class="t-c">Mo 7.</text>
+    <rect class="bg" x="102" y="32" width="80" height="30" rx="4"/><text x="142" y="51" class="t-c">Di 8.</text>
+    <rect class="acl" x="188" y="32" width="80" height="30" rx="4"/><text x="228" y="51" class="t-c t-b">Mi 9. Heute</text>
+    <rect class="bg3" x="274" y="32" width="80" height="30" rx="4"/><text x="314" y="51" class="t-c t-m">Do 10.</text>
+  </g>
+  <rect class="bg3" x="16" y="72" width="608" height="30" rx="4"/>
+  <rect class="bg" x="40" y="76" width="140" height="22" rx="3"/><text x="110" y="91" class="t-c" font-size="10">06:30–08:30 Ticket</text>
+  <rect class="gr" x="182" y="74" width="110" height="26" rx="3"/><text x="237" y="91" class="t-c t-b" font-size="10">frei – antippen</text>
+  <rect class="bg" x="294" y="76" width="160" height="22" rx="3"/><text x="374" y="91" class="t-c" font-size="10">10:00–12:00 Anlage</text>
+  <text x="16" y="116" class="t-m" font-size="10">06:00</text><text x="604" y="116" class="t-m" font-size="10">18:00</text>
+  <rect class="bg" x="16" y="124" width="120" height="40" rx="4"/><text x="76" y="150" class="t-c t-b" font-size="20">08:30</text>
+  <text x="150" y="150" class="t-m">→</text>
+  <rect class="bg" x="170" y="124" width="120" height="40" rx="4"/><text x="230" y="150" class="t-c t-b" font-size="20">10:00</text>
+  <text x="300" y="150" class="t-b">1 h 30 min</text>
+  <g font-size="10"><rect class="bg" x="400" y="132" width="44" height="24" rx="4"/><text x="422" y="148" class="t-c">15 min</text><rect class="bg" x="450" y="132" width="40" height="24" rx="4"/><text x="470" y="148" class="t-c">1 h</text><rect class="bg" x="496" y="132" width="60" height="24" rx="4"/><text x="526" y="148" class="t-c">bis jetzt</text></g>
+  <g font-size="10">
+    <rect class="acl" x="16" y="176" width="90" height="40" rx="4"/><text x="61" y="200" class="t-c t-b">Vorgang</text>
+    <rect class="bg" x="112" y="176" width="90" height="40" rx="4"/><text x="157" y="200" class="t-c">Anlage</text>
+    <rect class="bg" x="208" y="176" width="90" height="40" rx="4"/><text x="253" y="200" class="t-c">Fuhrpark</text>
+    <rect class="bg" x="304" y="176" width="70" height="40" rx="4"/><text x="339" y="200" class="t-c">IT</text>
+    <rect class="bg" x="380" y="176" width="90" height="40" rx="4"/><text x="425" y="200" class="t-c">Sonstiges</text>
+  </g>
+  <rect class="gr" x="504" y="180" width="120" height="32" rx="6"/><text x="564" y="201" class="t-c t-b">Buchen</text>
+</svg>
+<figcaption>Oben der Tag, darunter deine Einträge und die freien Bereiche. Ein Tipp auf einen freien Bereich setzt Von und Bis genau darauf. Dann wählen, woran du gearbeitet hast, und buchen.</figcaption>
+</figure>
+{{end}}
+
+{{/* Zuständige: Mehrfachauswahl (0.82.204) */}}
+{{define "hb-fig-assignees"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 640 190" role="img" aria-label="Auswahl der Zuständigen: Schilder der gewählten Personen, das erste mit Haupt, darunter das Suchfeld mit den Vorschlägen">
+  <rect class="win" x="1" y="1" width="638" height="188" rx="8"/>
+  <text x="20" y="26" class="t-m" font-size="10">Zuständig</text>
+  <rect class="acl" x="20" y="36" width="210" height="30" rx="6"/><text x="30" y="55" class="t-b" font-size="11">Anna Berger · Haupt   ↓   ×</text>
+  <rect class="bg" x="240" y="36" width="190" height="30" rx="6"/><text x="250" y="55" font-size="11">Bernd Kurz   ↑   ↓   ×</text>
+  <rect class="bg" x="440" y="36" width="180" height="30" rx="6"/><text x="450" y="55" font-size="11">Clara Dorn   ↑   ×</text>
+  <rect class="ctl" x="20" y="78" width="410" height="28" rx="4"/><text x="30" y="96" class="t-m" font-size="11">Weitere Person hinzufügen …</text>
+  <rect class="bg" x="20" y="110" width="410" height="66" rx="6"/>
+  <rect class="sel" x="26" y="116" width="398" height="26" rx="4"/><text x="36" y="133" class="t-b" font-size="11">Dieter Ebert</text>
+  <text x="36" y="164" font-size="11">Eva Muster</text>
+  <g class="t-m" font-size="12"><text x="4" y="55">①</text><text x="4" y="96">②</text><text x="442" y="133">③</text></g>
+</svg>
+<figcaption>① Die erste Person ist hauptzuständig; mit den Pfeilen änderst du die Reihenfolge, mit × nimmst du jemanden heraus · ② Namen tippen · ③ Vorschlag antippen oder mit Pfeiltasten und Enter wählen</figcaption>
+</figure>
+{{end}}
+
+{{/* Meilensteine im Projekt und Widget „Projekt-Zeitstrahl“ */}}
+{{define "hb-fig-milestones"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 640 170" role="img" aria-label="Zeitstrahl mit Projektbalken, Meilensteinen als Raute und Linie für heute">
+  <rect class="win" x="1" y="1" width="638" height="168" rx="8"/>
+  <g font-size="9" class="t-m"><text x="150" y="20">Jan 27</text><text x="270" y="20">Feb</text><text x="390" y="20">Mär</text><text x="510" y="20">Apr</text></g>
+  <line x1="330" y1="26" x2="330" y2="150" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="334" y="36" font-size="9" class="t-b">heute</text>
+  <text x="14" y="62" font-size="10" class="t-b">Neue Presse</text>
+  <rect class="bg" x="150" y="52" width="400" height="14" rx="4"/>
+  <g stroke="currentColor" stroke-width="1" fill="none"><path d="M200 59 l8 -8 l8 8 l-8 8 z"/><path d="M300 59 l8 -8 l8 8 l-8 8 z"/><path d="M420 59 l8 -8 l8 8 l-8 8 z"/></g>
+  <text x="188" y="86" font-size="8.5" class="t-m">Planung ✓</text><text x="288" y="86" font-size="8.5" class="t-m">Bau – in Gefahr</text><text x="408" y="86" font-size="8.5" class="t-m">Abnahme</text>
+  <text x="14" y="122" font-size="10" class="t-b">Neue Halle</text>
+  <rect class="bg" x="230" y="112" width="300" height="14" rx="4"/>
+  <g stroke="currentColor" stroke-width="1" fill="none"><path d="M260 119 l8 -8 l8 8 l-8 8 z"/><path d="M480 119 l8 -8 l8 8 l-8 8 z"/></g>
+  <text x="14" y="158" font-size="9" class="t-m">Antippen oder mit Tab und Enter: Termine, Status, Verantwortliche</text>
+</svg>
+<figcaption>Das Widget <b>Projekt-Zeitstrahl</b>: Balken = Projektzeitraum, Raute = Meilenstein (Farbe zeigt den Status), gestrichelte Linie = heute. Dieselben Meilensteine stehen im Reiter <b>Meilensteine</b> des Projekts.</figcaption>
 </figure>
 {{end}}

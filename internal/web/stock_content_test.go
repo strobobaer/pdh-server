@@ -34,14 +34,14 @@ func TestStockListNewFrameNoHeadNoSearch(t *testing.T) {
 		t.Errorf("%d <h1> – erwartet genau eine (ft-title)", n)
 	}
 	c := workContentRender(t, "inventory", d)
-	for _, bad := range []string{`class="rec-head"`, `type="search"`, `<select name="status"`, `onclick="openStocktakeModal()"`, "Ersatzteillager</h1>"} {
+	for _, bad := range []string{`class="rec-head"`, `type="search"`, `<select name="status"`, `href="/inventory/stocktake"><i`, "Ersatzteillager</h1>"} {
 		if strings.Contains(c, bad) {
 			t.Errorf("Baum-Modus: %q im Inhalt", bad)
 		}
 	}
 	for _, want := range []string{`<input type="hidden" name="q" value="lager">`, `<input type="hidden" name="status" value="low">`,
 		`<input type="hidden" name="lagerort" value="r1">`, `<input type="hidden" name="cat" value="Lager">`,
-		`class="kpis"`, `class="list-tabs"`, `<a href="/inventory?status=low&q=lager&lagerort=r1"`, `id="stocktake-modal"`} {
+		`class="kpis"`, `class="list-tabs"`, `<a href="/inventory?status=low&q=lager&lagerort=r1"`} {
 		if !strings.Contains(c, want) {
 			t.Errorf("Baum-Modus: %q fehlt im Inhalt", want)
 		}
@@ -151,13 +151,13 @@ func TestStockRowsBriefInTreeMode(t *testing.T) {
 	if strings.Contains(out, "data-rx") {
 		t.Error("Baum-Modus: alte Zeilen-Aktionen (data-rx)")
 	}
-	for _, c := range []string{"hersteller", "lieferant", "bestand", "status"} {
+	for _, c := range []string{"hersteller", "lieferant", "bestand", "gezaehlt", "status"} {
 		if !strings.Contains(out, `<th data-col="`+c+`"`) || !strings.Contains(out, `<td data-col="`+c+`"`) {
 			t.Errorf("Spalte %s ohne data-col an th und td", c)
 		}
 	}
-	if n := strings.Count(out, `<th data-col=`); n != 4 {
-		t.Errorf("%d abwählbare Spalten, erwartet 4 (Teil bleibt immer)", n)
+	if n := strings.Count(out, `<th data-col=`); n != 5 {
+		t.Errorf("%d abwählbare Spalten, erwartet 5 (Teil bleibt immer)", n)
 	}
 	classic := workContentRender(t, "inventory", stockListCase(t))
 	if !strings.Contains(classic, `<tr data-rx data-rx-title="Kugellager"`) || strings.Contains(classic, "data-wa-row") ||
@@ -284,10 +284,15 @@ func TestStorageDeptField(t *testing.T) {
 func TestStockRibbonTargetsExist(t *testing.T) {
 	hrefs, shows := map[string]bool{}, map[string]bool{}
 	for _, c := range srCases {
-		for _, g := range pageActions(srBase(c.page, c.sel, true, 0)).Band {
+		sb := srBase(c.page, c.sel, true, 0)
+		pa := pageActions(sb)
+		for _, g := range append(pa.Band, ribbonGroup{Items: stdBar(sb, pa.Std)}) {
 			for _, it := range g.Items {
 				if it.Href != "" {
 					hrefs[it.Href] = true
+				}
+				if strings.HasPrefix(it.Arg, "show:") {
+					shows[strings.TrimPrefix(it.Arg, "show:")] = true
 				}
 				if it.Action == "show" {
 					shows[it.Arg] = true
@@ -303,7 +308,7 @@ func TestStockRibbonTargetsExist(t *testing.T) {
 		}
 		return false
 	}
-	for _, h := range []string{"/inventory?neu=1", "/inventory/stocktake", "/storage?neu=1", "/storage?kopieren=", "?tab=edit#new-child"} {
+	for _, h := range []string{"/inventory?neu=1", "/inventory/stocktake", "?tab=edit#new-child"} {
 		if !has(h) {
 			t.Errorf("Menüband: Ziel %q nicht mehr im Band – Test anpassen", h)
 		}
@@ -314,12 +319,12 @@ func TestStockRibbonTargetsExist(t *testing.T) {
 		}
 	}
 
-	// ?neu=1 und die ältere Adresse /inventory#inventur (Inventur-Fenster der klassischen Oberfläche)
+	// ?neu=1 und die ältere Adresse /inventory#inventur (führt zur Seite „Inventur“)
 	list := stockListCase(t)
 	stockNewFrame(&list.BaseData, "parts")
 	list.CanCreate = true
 	page := renderFrameForTest(t, "inventory", list)
-	for _, want := range []string{`id="new-part-form"`, `location.hash==='#inventur'`, "openStocktakeModal();", `q.get('neu')==='1'`, "inventoryDeepLinks"} {
+	for _, want := range []string{`id="new-part-form"`, `location.hash==='#inventur'`, `location.replace('/inventory/stocktake')`, `q.get('neu')==='1'`, "inventoryDeepLinks"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("Ersatzteile: %q fehlt", want)
 		}

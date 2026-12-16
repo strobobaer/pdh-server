@@ -1,9 +1,10 @@
 {{template "base" .}}
 {{define "content"}}
+<link rel="stylesheet" href="{{uiURL "pdh-milestones.css"}}">
 <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px">
-  <a href="/projects" class="btn btn-icon"><i class="ti ti-arrow-left"></i></a>
+  {{if not .PrjFrame}}<a href="/projects" class="btn btn-icon"><i class="ti ti-arrow-left"></i></a>{{end}}
   <div style="flex:1">
-    <h1 style="font-size:18px;font-weight:600">{{.Project.Name}}</h1>
+    {{if .PrjFrame}}<h2 class="wt-dtitle">{{.Project.Name}}</h2>{{else}}<h1 style="font-size:18px;font-weight:600">{{.Project.Name}}</h1>{{end}}
     <p style="font-size:12px;color:var(--muted);margin-top:2px">
       {{if .Project.StartDate}}{{.Project.StartDate}} – {{.Project.EndDate}}{{end}}
     </p>
@@ -13,6 +14,7 @@
 {{template "record-meta-slot" (dict "Module" "project" "ID" .Project.ID)}}
 <div class="rec-tabs" role="tablist">
   <a class="rec-tab" data-tab="overview" href="?tab=overview"><i class="ti ti-layout-dashboard"></i> Übersicht</a>
+  <a class="rec-tab" data-tab="milestones" href="?tab=milestones"><i class="ti ti-diamond"></i> {{t "Meilensteine"}}{{if and .MSLoaded .MS.Total}} <b>{{.MS.Reached}}/{{.MS.Total}}</b>{{end}}</a>
   <a class="rec-tab" data-tab="fields" href="?tab=fields"><i class="ti ti-forms"></i> Feldsätze</a>
   <a class="rec-tab" data-tab="docs" href="?tab=docs"><i class="ti ti-paperclip"></i> Dokumente</a>
   <a class="rec-tab" data-tab="links" href="?tab=links"><i class="ti ti-link"></i> Verknüpfungen</a>
@@ -22,25 +24,28 @@
 <!-- ── Übersicht ── -->
 <div class="rec-pane" data-pane="overview">
 
-<div class="card">
+{{template "project-ms-card" .}}
+
+<div class="card" id="project-people-card">
   <div class="card-title">Beteiligte</div>
   <div id="record-parties" hx-get="/records/project/{{.Project.ID}}/parties" hx-trigger="load" hx-swap="innerHTML"></div>
   <form hx-post="/records/project/{{.Project.ID}}/people" hx-target="#people-result-project" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
-    <div class="grid2">
+    <div data-team-scope class="grid2">
       <div class="form-group">
         <label class="form-label">Verantwortlich</label>
-        <select name="responsible_to" class="form-input">
+        <select data-team-select name="responsible_to" class="form-input">
           <option value="">Nicht gesetzt</option>
-          {{range .Users}}<option value="{{.ID}}" {{if eq .ID $.Project.ResponsibleID}}selected{{end}}>{{.Name}}</option>{{end}}
+          {{range .Users}}<option value="{{.ID}}" {{if eq .ID $.Project.ResponsibleID}}selected{{end}}{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}
         </select>
       </div>
       <div class="form-group">
         <label class="form-label">Zugewiesen</label>
-        <select name="assigned_to" class="form-input">
+        <select data-team-select name="assigned_to" class="form-input">
           <option value="">Nicht zugewiesen</option>
-          {{range .Users}}<option value="{{.ID}}" {{if eq .ID $.Project.AssignedID}}selected{{end}}>{{.Name}}</option>{{end}}
+          {{range .Users}}<option value="{{.ID}}" {{if eq .ID $.Project.AssignedID}}selected{{end}}{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}
         </select>
       </div>
+      {{template "team-all"}}
     </div>
         <div class="form-group">
           <label class="form-label">Zugewiesene Gruppe</label>
@@ -144,7 +149,7 @@
   <button type="button" class="btn btn-primary md-do-btn" onclick="pdhCreate('task', {project_id: PROJECT_ID, project_label: {{.Project.Name}}, stay: true})"><i class="ti ti-plus"></i> Neue Aufgabe</button>
 </div>
 
-<div class="card">
+<div class="card" id="project-assign-card">
   <div class="card-title">Bestehende Aufgabe zuordnen</div>
 
   <div style="display:flex;gap:8px;margin-bottom:12px">
@@ -161,7 +166,7 @@
   <h2><i class="ti {{.Icon}}"></i> {{.Label}} <span>{{len .Tasks}}</span></h2>
   <div class="mt-cards">
     {{range .Tasks}}
-    <article class="mt-card">
+    <article class="mt-card{{if not .CanResolve}} is-done{{end}}">
       <a class="mt-card-main" href="/tasks/{{.ID}}">
         <div class="mt-card-title"><span class="act-dot {{.PriorityDot}}"></span>{{.Title}}</div>
         {{if .InfraName}}<div class="mt-card-sub"><i class="ti ti-building-factory-2"></i> {{.InfraName}}</div>{{end}}
@@ -224,6 +229,11 @@
 </div>
 
 <!-- ── Feldsätze ── -->
+<div class="rec-pane" data-pane="milestones">
+  <div id="ms-pane" hx-get="/projects/{{.Project.ID}}/milestones" hx-trigger="load" hx-swap="outerHTML"><p class="ms-empty">{{t "Lädt…"}}</p></div>
+</div>
+<script src="{{uiURL "pdh-milestones.js"}}"></script>
+
 <div class="rec-pane" data-pane="fields">
   <div class="card">{{template "record-fields-slot" (dict "Module" "project" "ID" .Project.ID)}}</div>
 </div>
@@ -450,6 +460,12 @@ async function assignExistingTask(){
   }catch(e){ result.innerHTML = '<span style="color:var(--red)">Fehler: '+escapeHtml(e.message)+'</span>'; }
 }
 
+{{if .PrjFrame}}
+// neuer Rahmen: Taste im Menüband (data-ribbon-action) und Verweis ?aufgabe=neu
+function projectNewTask(){ pdhCreate('task', {project_id: PROJECT_ID, project_label: {{.Project.Name}}, stay: true}); }
+document.addEventListener('click', function(e){ if(e.target.closest('[data-ribbon-action="prj-task"]')) projectNewTask(); });
+if(new URLSearchParams(location.search).get('aufgabe') === 'neu') window.addEventListener('load', projectNewTask);
+{{end}}
 if(document.readyState !== 'loading'){ renderGantt(); loadUnassignedTasks(); }
 else document.addEventListener('DOMContentLoaded', function(){ renderGantt(); loadUnassignedTasks(); });
 

@@ -81,7 +81,7 @@ func (h *Handler) LoginForgotPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Immer dieselbe Antwort – ob es das Konto gibt, verraet die Seite nicht.
-	d.Notice = tr(d.Lang, "Wenn es ein Konto mit diesen Angaben und einer hinterlegten E-Mail-Adresse gibt, haben wir dir einen Link zum Zurücksetzen geschickt. Er gilt eine Stunde. Schau auch im Spam-Ordner nach.")
+	d.Notice = tr(d.Lang, "Wenn es ein Konto mit diesen Angaben und einer hinterlegten E-Mail-Adresse gibt, haben wir dir einen Link zum Zurücksetzen geschickt. Er gilt eine Stunde. Schau auch im Spam-Ordner nach.") + " " + tr(d.Lang, "Konten ohne E-Mail-Adresse (z. B. Zeitarbeit) haben keinen Link: Bitte einen Administrator bitten, ein neues Kennwort zu vergeben.")
 	if h.ssoOnly(r.Context()) { // „Nur SSO“: für alle dieselbe Antwort – wer nicht ausgenommen ist, bekommt keinen Link
 		d.Notice = tr(d.Lang, "Die Anmeldung läuft über das Firmenkonto (SSO). Ein Passwort gibt es dafür nicht zurückzusetzen. Wenn du eine Ausnahme hast, haben wir dir einen Link geschickt, sonst wende dich an deinen Administrator.")
 	}

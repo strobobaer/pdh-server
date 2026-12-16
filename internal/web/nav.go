@@ -75,6 +75,7 @@ var navDefs = []navDef{
 	{navItem{"setup", "/setup", "ti-arrows-exchange-2", "Rüstzeiten", "setup", false}, "work", needs(permSetupView, permSetupEdit)},
 	{navItem{"downtime", "/downtime", "ti-player-pause", "Stillstände", "downtime", false}, "work", needs(permDowntimeView, permDowntimeEdit)},
 	{navItem{"time", "/time", "ti-clock", "Zeitbuchungen", "time", false}, "work", always},
+	{navItem{"protocols", "/protocols", "ti-file-certificate", "Protokolle", "protocols", false}, "work", needs("protocols.view")},
 	{navItem{"shifts", "/planner", "ti-calendar-time", "Planer", "planner", false}, "work", func(b *BaseData) bool { return b.CanPlanner }},
 	{navItem{"calendar", "/calendar", "ti-calendar-event", "Kalender", "calendar", false}, "work", needs("calendar.view")},
 
@@ -82,10 +83,14 @@ var navDefs = []navDef{
 	{navItem{"storage", "/storage", "ti-building-warehouse", "Lager", "storage", false}, "material", needs("inventory.view", "inventory.edit", "inventory.book", "inventory.correct", "inventory.create")},
 	{navItem{"inventory-book", "/inventory/book", "ti-arrows-exchange-2", "Material buchen", "inventory-book", false}, "material", needs("inventory.book", "inventory.correct")},
 	{navItem{"inventory-transfer", "/inventory/transfer", "ti-replace", "Umbuchen", "inventory-transfer", false}, "material", needs("inventory.book")},
-	{navItem{"inventory-stocktake", "/inventory/stocktake", "ti-list-check", "Inventur", "inventory-stocktake", false}, "material", func(b *BaseData) bool { return !b.IsSystemUser && needs("inventory.book")(b) }}, // nicht am Terminal
+	{navItem{"inventory-stocktake", "/inventory/stocktake", "ti-list-check", "Inventur", "inventory-stocktake", false}, "material", func(b *BaseData) bool { return !b.IsSystemUser && needs("inventory.book", "inventory.audit")(b) }}, // nicht am Terminal
 	{navItem{"bm", "/bm", "ti-hand-grab", "Betriebsmittelausgabe", "bm", false}, "material", needs("bm.issue", "bm.order", "bm.approve", "bm.admin")},
 	{navItem{"inventory-movements", "/inventory/movements", "ti-arrows-exchange", "Lagerbewegungen", "inventory-movements", false}, "material", needs("inventory.view")},
+	{navItem{"inventory-stock-at", "/inventory/stock-at", "ti-calendar-stats", "Inventar zum Stichtag", "inventory-stock-at", false}, "material", func(b *BaseData) bool { return !b.IsSystemUser && needs("inventory.audit")(b) }},
+	{navItem{"inventory-ledger-audit", "/inventory/ledger-audit", "ti-shield-check", "Lagerbuch prüfen", "inventory-ledger-audit", false}, "material", func(b *BaseData) bool { return !b.IsSystemUser && b.AuditAll }},
 	{navItem{"gauges", "/gauges", "ti-ruler-measure", "Messmittel", "gauges", false}, "material", needs(permGaugesView)},
+	{navItem{"lab", "/lab", "ti-flask", "Prüfaufträge", "lab", false}, "material", needs(permLabView)},
+	{navItem{"lab-plans", "/lab/plans", "ti-clipboard-list", "Prüfpläne", "lab-plans", false}, "material", needs(permLabView)},
 	{navItem{"plantwatch", "/plant-watch", "ti-eye", "Anlagen-Schnellübersicht", "plant-watch", false}, "material", func(b *BaseData) bool { return b.CanViewInfra }},
 	{navItem{"infrastructure", "/infrastructure", "ti-hierarchy-2", "Infrastruktur", "infrastructure", false}, "material", func(b *BaseData) bool { return b.CanViewInfra }},
 	{navItem{"it", "/it", "ti-server-2", "IT-Assets", "it", false}, "material", needs("it.view", "it.edit")},
@@ -97,7 +102,7 @@ var navDefs = []navDef{
 
 	{navItem{"users", "/users", "ti-users", "Benutzer", "users", false}, "people", func(b *BaseData) bool { return b.CanManageUsers }},
 	{navItem{"trainings", "/trainings", "ti-school", "Schulungen", "trainings", false}, "people", always},
-	{navItem{"attendance", "/attendance", "ti-clock-check", "Anwesenheit & Arbeitszeit", "attendance", false}, "people", needs(permAttendanceView, permAttendanceEdit)},
+	{navItem{"attendance", "/attendance", "ti-clock-check", "Anwesenheit & Arbeitszeit", "attendance", false}, "people", needs(permAttendanceView, permAttendanceEdit, permAttendanceOwn)},
 	{navItem{"orgunits", "/admin/org-units", "ti-users-group", "Abteilungen & Gruppen", "org_units", false}, "people", func(b *BaseData) bool { return b.CanManageUsers }},
 	{navItem{"orgchart", "/admin/orgchart", "ti-sitemap", "Organigramm", "orgchart", false}, "people", func(b *BaseData) bool { return b.CanManageRoles }},
 
@@ -108,7 +113,9 @@ var navDefs = []navDef{
 	{navItem{"icons", "/admin/icons", "ti-icons", "Symbole", "icons", false}, "admin", func(b *BaseData) bool { return b.CanManageRoles }},
 	{navItem{"ui-catalog", "/admin/gestaltung", "ti-palette", "Gestaltung", "ui-catalog", false}, "admin", needs(permUIDefaults)},
 	{navItem{"ui-layout", "/admin/gestaltung/seitenaufbau", "ti-layout", "Seitenaufbau", "ui-layout", false}, "admin", needs(permUIDefaults)},
-	{navItem{"saver-device", "/schoner/geraet", "ti-device-desktop", "Bildschirmschoner dieses Geräts", "saver-device", false}, "admin", needs(permSaverAssign)},
+	{navItem{"direktlinks", "/admin/direktlinks", "ti-link", "Direktlinks", "direktlinks", false}, "admin", needs(permUIDefaults)},
+	{navItem{"support", "/admin/support", "ti-lifebuoy", "Support", "support", false}, "admin", needs(permSupport)},
+	{navItem{"saver-device","/schoner/geraet", "ti-device-desktop", "Bildschirmschoner dieses Geräts", "saver-device", false}, "admin", needs(permSaverAssign)},
 	{navItem{"categories", "/categories", "ti-hash", "Kategorien", "categories", false}, "admin", always},
 	{navItem{"serverconfig", "/admin/server-config", "ti-adjustments-cog", "Server-Einstellungen", "server-config", false}, "admin", func(b *BaseData) bool { return b.CanServerConfig }},
 	{navItem{"network", "/admin/network", "ti-network", "Netzwerk", "network", false}, "admin", needs(permNetwork)},
@@ -117,6 +124,7 @@ var navDefs = []navDef{
 	{navItem{"backup", "/admin/backup", "ti-database-export", "Datensicherung", "backup", false}, "admin", func(b *BaseData) bool { return b.CanBackup }},
 	{navItem{"cleanup", "/admin/cleanup", "ti-trash-x", "Bereinigung", "cleanup", false}, "admin", func(b *BaseData) bool { return b.CanCleanup }},
 	{navItem{"printers", "/admin/printers", "ti-printer", "Drucker", "printers", false}, "admin", func(b *BaseData) bool { return b.CanPrinters }},
+	{navItem{"labeldesign", "/labels/designer", "ti-layout-board-split", "Etiketten-Designer", "labels-designer", false}, "admin", func(b *BaseData) bool { return b.navCan == nil || b.labelDesign }},
 	{navItem{"appdevices", "/app/devices", "ti-device-mobile", "App-Geräte", "app_devices", false}, "admin", needs(permAppAdmin)},
 	{navItem{"kiosk", "/core/settings/kiosk-terminals", "ti-device-desktop-share", "Kiosk-Terminals", "kiosk-terminals", false}, "admin", func(b *BaseData) bool { return b.CanKioskTerminals }},
 
@@ -125,6 +133,9 @@ var navDefs = []navDef{
 	{navItem{"ms-process", "/ms?type=process", "ti-route", "Prozessbeschreibungen", "ms-process", false}, "ms", func(b *BaseData) bool { return b.CanMS }},
 	{navItem{"ms-instruction", "/ms?type=instruction", "ti-clipboard-text", "Arbeitsanweisungen", "ms-instruction", false}, "ms", func(b *BaseData) bool { return b.CanMS }},
 	{navItem{"ms-form", "/ms?type=form", "ti-file-text", "Formblätter & Vorlagen", "ms-form", false}, "ms", func(b *BaseData) bool { return b.CanMS }},
+
+	// Rechtsquellen (legal.go): Grundlagen mit Fundstelle und Link
+	{navItem{"legal", "/rechtsquellen", "ti-scale", "Rechtsquellen", "legal", false}, "ms", needs(permLegalView, permLegalEdit)},
 
 	{navItem{"statistics", "/statistics", "ti-chart-histogram", "Statistik", "statistics", false}, "data", func(b *BaseData) bool { return b.CanStatistics }},
 	{navItem{"import", "/import", "ti-database-import", "Import", "import", false}, "data", func(b *BaseData) bool { return b.CanImport }},
@@ -136,7 +147,7 @@ var navDefs = []navDef{
 
 	{navItem{"help", "/help", "ti-book", "Handbuch", "help", false}, "links", always},
 	// Dienste im Mittelrahmen (services.go): nur mit Recht und eingetragenem Dienst
-	{navItem{"services", "/dienste", "ti-apps", "Dienste", "services", false}, "links", func(b *BaseData) bool { return b.CanServices && b.HasServices }},
+	{navItem{"services", "/dienste", "ti-apps", "Dienste", "services", false}, "links", func(b *BaseData) bool { return b.CanServices && (b.HasServices || nextcloudLink() != "") }},
 	{navItem{"services-admin", "/admin/dienste", "ti-apps", "Dienste verwalten", "services-admin", false}, "admin", func(b *BaseData) bool { return b.CanServicesAdmin }},
 	{navItem{"sso", "/admin/sso", "ti-key", "Anmeldung per SSO", "sso", false}, "admin", needs(permSSO)},
 	// KI-Zugang (MCP, mcp_tokens.go): eigene Zugangsschlüssel bzw. alle (mcp.admin)
@@ -303,7 +314,7 @@ func buildNav(b *BaseData, layout []navLayoutGroup) []navGroup {
 		ng := navGroup{Key: g.Key, Label: label}
 		for _, key := range g.Items {
 			d, ok := navDefByKey(key)
-			if !ok || !d.show(b) {
+			if !ok || !b.navShown(d) {
 				continue
 			}
 			ng.Items = append(ng.Items, navItemFor(b, d))

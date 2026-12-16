@@ -10,17 +10,17 @@
   <span class="badge {{$t.PriorityClass}}" style="font-size:12px;padding:4px 12px">{{$t.Priority}}</span>
   <span class="badge {{$t.StatusClass}}" style="font-size:12px;padding:4px 12px">{{$t.StatusLabel}}</span>
   {{if .AppRequestID}}<a class="btn btn-primary" href="/app/requests/{{.AppRequestID}}"><i class="ti ti-device-mobile-check"></i> App-Konfiguration öffnen</a>{{end}}
-  {{if not $.RecArchived}}<button class="btn" type="button" title="Löschen" aria-label="Löschen" hx-delete="/tickets/{{$t.ID}}" hx-confirm="Ticket endgültig löschen?" hx-target="body"><i class="ti ti-trash"></i></button>{{end}}
 </div>
 <div id="archive-result" style="margin-bottom:10px"></div>
 {{if and $t.RequiresRootCause $open}}<div role="note" style="display:flex;align-items:center;gap:8px;margin-bottom:12px;padding:8px 12px;font-size:13px;border-left:3px solid var(--amber);border-radius:4px;background:color-mix(in srgb,var(--amber) 14%,var(--bg));color:var(--text)"><i class="ti ti-alert-triangle" style="color:var(--amber)"></i> Alarm-Ticket – zum Erledigen oder Schließen bitte die Ursache beschreiben</div>{{end}}
 {{template "rec-archived" $}}{{template "record-meta-slot" (dict "Module" "ticket" "ID" $t.ID)}}
+<div hx-get="/work/ticket/{{$t.ID}}/wait" hx-trigger="load" hx-swap="outerHTML"></div>
 {{template "sync-origin" .SyncOrigin}}
 <div class="rec-tabs" role="tablist">
   <a class="rec-tab" data-tab="overview" href="?tab=overview"><i class="ti ti-layout-dashboard"></i> Übersicht</a>
   <a class="rec-tab" data-tab="edit" href="?tab=edit"><i class="ti ti-edit"></i> Bearbeiten</a>
   <a class="rec-tab" data-tab="work" href="?tab=work"><i class="ti ti-tool"></i> Maßnahmen & Ersatzteile</a>
-  <a class="rec-tab" data-tab="time" href="?tab=time"><i class="ti ti-clock"></i> Zeit <b>{{len .TimeEntries}}</b></a>
+  <a class="rec-tab" data-tab="time" href="?tab=time"><i class="ti ti-clock"></i> Zeit <b>{{if ge .TimeCount 0}}{{.TimeCount}}{{end}}</b></a>
   <a class="rec-tab" data-tab="comments" href="?tab=comments"><i class="ti ti-message"></i> Kommentare <b>{{.CommentCount}}</b></a>
   <a class="rec-tab" data-tab="fields" href="?tab=fields"><i class="ti ti-forms"></i> Feldsätze</a>
   <a class="rec-tab" data-tab="docs" href="?tab=docs"><i class="ti ti-paperclip"></i> Dokumente</a>
@@ -72,15 +72,17 @@
       <i class="ti ti-progress w11-row-icon"></i>
       <div class="w11-row-text"><b>Status</b><span>Gelöst und Geschlossen gehen über „Bearbeiten &amp; abschließen“ in der Übersicht.</span></div>
       <div class="w11-row-ctl"><select name="status" class="form-input" aria-label="Status" data-rec-field="status">{{range .StatusOptions}}{{if or (eq .Value $t.Status) (not (or (eq .Value "resolved") (eq .Value "closed")))}}<option value="{{.Value}}" {{if eq .Value $t.Status}}selected{{end}}>{{.Label}}</option>{{end}}{{end}}</select></div>
+      <div class="wait-inline" data-wait-inline hidden><label class="wait-field"><span>{{t "Wiedervorlage am"}}</span><input type="date" name="wait_until" class="form-input" disabled></label><label class="wait-field"><span>{{t "Worauf wird gewartet? (freiwillig)"}}</span><input name="wait_reason" maxlength="200" class="form-input" disabled></label></div>
     </div>
     <div class="w11-row" data-save="/records/ticket/{{$t.ID}}/people" data-label="Zuständigkeit">
       <i class="ti ti-users w11-row-icon"></i>
-      <div class="w11-row-text"><b>Personen und Gruppe</b><span>Verantwortlich behält den Überblick, Zugewiesen macht die Arbeit.</span></div>
-      <div class="w11-row-ctl">
+      <div class="w11-row-text"><b>Personen und Gruppe</b><span>Verantwortlich behält den Überblick, Zuständige machen die Arbeit. Die erste Person ist hauptzuständig.</span></div>
+      <div data-team-scope class="w11-row-ctl">
         <div class="form-group"><label class="form-label">Verantwortlich</label>
-          <select name="responsible_to" class="form-input"><option value="">Nicht gesetzt</option>{{range .Users}}<option value="{{.ID}}" {{if eq .ID $t.ResponsibleID}}selected{{end}}>{{.Name}}</option>{{end}}</select></div>
-        <div class="form-group"><label class="form-label">Zugewiesen</label>
-          <select name="assigned_to" class="form-input" data-rec-field="assign"><option value="">Nicht zugewiesen</option>{{range .Users}}<option value="{{.ID}}" {{if eq .ID $t.AssignedID}}selected{{end}}>{{.Name}}</option>{{end}}</select></div>
+          <select data-team-select name="responsible_to" class="form-input"><option value="">Nicht gesetzt</option>{{range .Users}}<option value="{{.ID}}" {{if eq .ID $t.ResponsibleID}}selected{{end}}{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}</select></div>
+        <div class="form-group"><span class="form-label">Zuständig</span>
+          {{template "assignee-picker" (dict "Name" "assignees" "Users" .Users "Selected" $t.Assigned "Marker" true "Rec" true)}}</div>
+          {{template "team-all"}}
         <div class="form-group"><label class="form-label">Zugewiesene Gruppe</label>
           <select name="assigned_group_id" class="form-input" hx-get="/records/ticket/{{$t.ID}}/group-options" hx-trigger="load" hx-target="this" hx-swap="innerHTML"><option value="__keep__">Lädt…</option></select></div>
       </div>
@@ -122,11 +124,7 @@
     </div>
     <div id="time-result"></div>
     <div class="w11-group">Zeiteinträge</div>
-    {{range .TimeEntries}}
-    <div class="w11-row"><i class="ti ti-clock-hour-4 w11-row-icon"></i><div class="w11-row-text"><b>{{if .Description}}{{.Description}}{{else}}Zeiteintrag{{end}}</b><span>{{.UserName}}</span></div><span style="font-size:13px">{{if .DurationMin}}{{.DurationMin}} min{{else}}läuft …{{end}}</span></div>
-    {{else}}
-    <div class="w11-infobar">Noch keine Zeiteinträge.</div>
-    {{end}}
+    <div class="tt-wrap" hx-get="/time/ziel/ticket/{{$t.ID}}" hx-trigger="load" hx-swap="innerHTML"><p class="rec-sub">Wird geladen …</p></div>
   </div>
 </div>
 

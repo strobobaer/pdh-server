@@ -30,10 +30,23 @@ type terminalWizardDef struct {
 	Plant func(h *Handler, r *http.Request, uid, infra string) map[string]any
 	// Extra ergänzt die Anfangsdaten der Seite (nur Rüsten).
 	Extra func(d *terminalWizData)
+	// Vorg: Arten des Vorgangs-Assistenten (terminal_wizard_vorg.go); gesetzt = Seite ohne Anlagenschritt mit Liste der Vorgänge.
+	Vorg []string
+	// Ext liefert die Daten einer Funktion ohne Anlagenschritt (Zeiterfassung, HMI, Schichtplan): für die Seite (data.ext) und
+	// für GET /terminal/assistent/<Fn>/liste (gleiche Daten, Abfrageparameter der Funktion gelten). redirect gesetzt: die Seite
+	// leitet dorthin (z. B. genau ein HMI ohne Wahl). err: die Daten sind nicht ladbar.
+	Ext func(h *Handler, r *http.Request, p terminalPage, uid string) (payload any, redirect string, err error)
+	// ExtRead: weitere Leseroutes GET /terminal/assistent/<Fn>/<Name> (z. B. IT-Assets suchen), nur hinter dem Schalter.
+	ExtRead map[string]func(h *Handler, r *http.Request, p terminalPage, uid string) (any, error)
+	// View: reine Anzeige (Schichtplan) – der Fuß hat nur „Zum Start“.
+	View bool
 }
 
 // terminalWizardDefs: die Funktionen des Assistenten; die Aufgaben je Funktion hängen ihren Eintrag an.
-var terminalWizardDefs = []terminalWizardDef{terminalReportWizard("fault"), terminalReportWizard("ticket"), terminalDowntimeWizard(), terminalSetupWizard()}
+var terminalWizardDefs = []terminalWizardDef{terminalReportWizard("fault"), terminalReportWizard("ticket"), terminalDowntimeWizard(), terminalSetupWizard(),
+	terminalVorgWizard("vorgaenge", "vorgaenge", "Vorgänge", []string{"fault", "ticket", "task"}),
+	terminalVorgWizard("wartung", "wartungen", "Wartungen", []string{"maintenance"}),
+	terminalZeitWizard(), terminalHMIWizard(), terminalPlanWizard()}
 
 // terminalWizText: Meldetext der Leseroute von Störung und Ticket (kind leer = Art erfragen).
 type terminalWizText struct {
@@ -52,7 +65,7 @@ func terminalReportWizard(typ string) terminalWizardDef {
 		Fn: fn, Switch: fn, Title: terminalReportTitle(typ),
 		Actor: func(h *Handler, r *http.Request, uid, infra string) setupActor {
 			a := h.terminalSetupActor(r, uid, infra)
-			a.Can = (a.Card || h.terminalDeviceSession(r)) && h.terminalReportPerm(r, uid, typ, infra)
+			a.Can = (a.Card || h.terminalScreen(r)) && h.terminalReportPerm(r, uid, typ, infra)
 			return a
 		},
 		Plant: func(h *Handler, r *http.Request, uid, infra string) map[string]any {
@@ -148,12 +161,19 @@ type terminalWizData struct {
 	Back     string            `json:"back"`
 	Ago      []terminalChoice  `json:"ago,omitempty"`
 	Dur      []terminalChoice  `json:"dur,omitempty"`
+	// Vorgangs-Assistent (terminal_wizard_vorg.go): Reiter, Vorgänge, Personen; Err = Liste nicht ladbar
+	Vorg *terminalVorgWizData `json:"vorg,omitempty"`
+	Err  string               `json:"err,omitempty"`
+	// Ext: Daten der Funktionen ohne Anlagenschritt (terminalWizardDef.Ext); View: reine Anzeige
+	Ext  any  `json:"ext,omitempty"`
+	View bool `json:"view,omitempty"`
 }
 
 // terminalWizPage ist das Feld Wiz der Terminalseite im Modus „assistent“.
 type terminalWizPage struct {
 	Fn, Title string
 	Can       bool
+	Vorg      bool // Vorgangs-Assistent: bindet den Abschluss-Assistenten des PDH ein
 	Data      terminalWizData
 }
 
@@ -190,7 +210,7 @@ func (h *Handler) TerminalWizardPage(d terminalWizardDef) http.HandlerFunc {
 		a := d.Actor(h, r, uid, p.InfraID)
 		data := terminalWizData{
 			Fn: d.Fn, Title: d.Title, Root: p.InfraID, RootName: p.Name, Nodes: terminalWizNodes(tree),
-			Card: a.Card, Person: a.Name, Device: h.terminalDeviceSession(r), Home: "/terminal/info", Back: "/terminal/neu",
+			Card: a.Card, Person: a.Name, Device: h.terminalScreen(r), Home: "/terminal/info", Back: "/terminal/neu",
 		}
 		if len(tree.Kids[p.InfraID]) == 0 {
 			data.Pick = p.InfraID
@@ -198,8 +218,25 @@ func (h *Handler) TerminalWizardPage(d terminalWizardDef) http.HandlerFunc {
 		if a.Can && d.Extra != nil {
 			d.Extra(&data)
 		}
+		if a.Can && d.Vorg != nil {
+			h.terminalVorgFill(r, p, uid, d, &data)
+		}
+		data.View = d.View
+		if a.Can && d.Ext != nil {
+			payload, redirect, err := d.Ext(h, r, p, uid)
+			if redirect != "" {
+				http.Redirect(w, r, redirect, http.StatusSeeOther)
+				return
+			}
+			if err != nil {
+				componentLog("terminal").Error().Err(err).Str("fn", d.Fn).Msg("assistent: daten lesen")
+				data.Err = "Die Daten konnten nicht geladen werden."
+			} else {
+				data.Ext = payload
+			}
+		}
 		p.SetupCard = a.Card
-		p.Wiz = terminalWizPage{Fn: d.Fn, Title: d.Title, Can: a.Can, Data: data}
+		p.Wiz = terminalWizPage{Fn: d.Fn, Title: d.Title, Can: a.Can, Vorg: d.Vorg != nil, Data: data}
 		h.renderTerminal(w, p)
 	}
 }
@@ -238,7 +275,49 @@ func (h *Handler) terminalWizardRoutes(r chi.Router) {
 	for _, d := range terminalWizardDefs {
 		r.Get("/terminal/assistent/"+d.Fn, h.terminalFnRoute(d.Switch, h.TerminalWizardPage(d)))
 		r.Get("/terminal/assistent/"+d.Fn+"/anlage", h.terminalFnRoute(d.Switch, h.TerminalWizardPlant(d)))
+		if d.Vorg != nil {
+			r.Get("/terminal/assistent/"+d.Fn+"/liste", h.terminalFnRoute(d.Switch, h.TerminalWizardVorgList(d)))
+			r.Get("/terminal/assistent/"+d.Fn+"/detail", h.terminalFnRoute(d.Switch, h.TerminalWizardVorgDetail(d)))
+		}
+		if d.Ext != nil {
+			ext := d.Ext
+			r.Get("/terminal/assistent/"+d.Fn+"/liste", h.terminalFnRoute(d.Switch, h.TerminalWizardExt(d, func(h *Handler, r *http.Request, p terminalPage, uid string) (any, error) {
+				payload, _, err := ext(h, r, p, uid)
+				return payload, err
+			})))
+		}
+		for name, f := range d.ExtRead {
+			r.Get("/terminal/assistent/"+d.Fn+"/"+name, h.terminalFnRoute(d.Switch, h.TerminalWizardExt(d, f)))
+		}
 	}
+}
+
+// TerminalWizardExt: Leseroute einer Funktion mit Ext (JSON, nie zwischengespeichert; gleiches Tor wie die Seite).
+func (h *Handler) TerminalWizardExt(d terminalWizardDef, read func(h *Handler, r *http.Request, p terminalPage, uid string) (any, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		p, uid, ok := h.terminalSetupGate(w, r, "assistent")
+		if !ok {
+			return
+		}
+		payload, err := read(h, r, p, uid)
+		if err != nil {
+			componentLog("terminal").Error().Err(err).Str("fn", d.Fn).Msg("assistent: daten lesen")
+			terminalWizSend(w, http.StatusInternalServerError, terminalWizReply{Error: "Die Daten konnten nicht geladen werden."})
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		terminalJSON(w, http.StatusOK, payload)
+	}
+}
+
+// terminalExtActor: Person der Karte für Funktionen ohne Anlagenrecht (Zeiterfassung, HMI, Schichtplan).
+// Can=true ist hier Absicht und kein Freibrief: setupActor.Can meint das Recht an der Anlage des Terminals, das diese
+// Funktionen nicht kennen. Sicht und Bearbeiten prüfen jeweils Ext (Abteilung, Personenauswahl, shifts.view, HMI-Rechte)
+// und die Schreibwege selbst; ohne Karte begrenzt sich die Auswahl auf die Personen des Terminals.
+func (h *Handler) terminalExtActor(r *http.Request, uid, infra string) setupActor {
+	a := h.terminalSetupActor(r, uid, infra)
+	a.Can = true
+	return a
 }
 
 // terminalWizPersonGone: Text der Ablehnung bei abgelaufener Kartensitzung (das Terminal ist durchgehend deutsch).

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"pdh/internal/modules/inventory"
 	"pdh/pkg/database"
@@ -290,7 +291,16 @@ func (r *Repository) Assign(ctx context.Context, id, userID string) error {
 
 // markDone / markSkipped: Abschluss-Zeile (Pruefungen im Service).
 func (r *Repository) markDone(ctx context.Context, id, notes string, durationMin int, noParts bool) error {
-	tag, err := r.db.Exec(ctx, `UPDATE maintenance_tasks SET status='done', completed_at=NOW(), notes=$2,
+	return markDoneTx(ctx, r.db, id, notes, durationMin, noParts)
+}
+
+// execer: Pool oder Transaktion.
+type execer interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
+func markDoneTx(ctx context.Context, db execer, id, notes string, durationMin int, noParts bool) error {
+	tag, err := db.Exec(ctx, `UPDATE maintenance_tasks SET status='done', completed_at=NOW(), notes=$2,
 			duration_min=NULLIF($3, 0), no_parts_needed=$4, updated_at=NOW()
 		WHERE id=$1::uuid AND status IN ('open','in_progress','pending')`, id, notes, durationMin, noParts)
 	if err != nil {
@@ -325,6 +335,25 @@ func (r *Repository) DeleteTask(ctx context.Context, id string) error {
 	if _, err := tx.Exec(ctx, `UPDATE maintenance_visits SET state = 'planned', task_id = NULL, updated_at = NOW()
 		WHERE task_id = $1::uuid AND state = 'ordered'`, id); err != nil {
 		return err
+	}
+	// Lagerbuchungen sind festgeschrieben (Migration 282): so ein Auftrag wird verworfen und
+	// archiviert statt gelöscht; die Reservierungen gehen zurück (Auslöser).
+	var booked bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM stock_movements WHERE maintenance_task_id = $1::uuid)`, id).Scan(&booked); err != nil {
+		return database.Refused(err)
+	}
+	if booked {
+		if _, err := tx.Exec(ctx, `DELETE FROM maintenance_task_pending_parts WHERE task_id = $1::uuid`, id); err != nil {
+			return database.Refused(err)
+		}
+		if _, err := tx.Exec(ctx, `UPDATE maintenance_tasks SET status = CASE WHEN status IN ('open','in_progress','pending') THEN 'skipped' ELSE status END,
+			archived_at = COALESCE(archived_at, NOW()), updated_at = NOW() WHERE id = $1::uuid`, id); err != nil {
+			return database.Refused(err)
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return database.Refused(err)
+		}
+		return &database.ArchivedInstead{Noun: "Auftrag"}
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM maintenance_tasks WHERE id=$1::uuid`, id); err != nil {
 		return database.Refused(err)
@@ -422,7 +451,7 @@ func (r *Repository) DeletePendingPart(ctx context.Context, taskID, itemID strin
 }
 
 func (r *Repository) GetPartsUsage(ctx context.Context, taskID string) ([]*PartUsage, error) {
-	rows, err := r.db.Query(ctx, `SELECT sm.id::text, sm.part_id::text, sp.name, sp.part_number, CASE WHEN sm.type::text IN ('in', 'unreserve') THEN -sm.qty ELSE sm.qty END, COALESCE(sm.created_by::text, ''),
+	rows, err := r.db.Query(ctx, `SELECT sm.id::text, sm.part_id::text, sp.name, sp.part_number, (sm.qty_before - sm.qty_after), COALESCE(sm.created_by::text, ''),
 			COALESCE(u.first_name||' '||u.last_name,''), sm.created_at
 		FROM stock_movements sm JOIN spare_parts sp ON sp.id = sm.part_id LEFT JOIN users u ON u.id = sm.created_by
 		WHERE sm.maintenance_task_id=$1::uuid ORDER BY sm.created_at DESC`, taskID)

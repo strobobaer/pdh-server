@@ -276,7 +276,7 @@ func (h *Handler) assetOpenItems(ctx context.Context, k copilotKind, cond string
 	}
 	scopeCond, scopeArgs := sightSQL(scope, k.ScopeRef, "r", 1)
 	q := fmt.Sprintf(`SELECT r.id::text, r.%s, r.status::text, %s,
-			COALESCE(to_char(r.due_date, 'DD.MM.YYYY'), ''), COALESCE(r.due_date < NOW(), false),
+			COALESCE(to_char(r.due_date, 'DD.MM.YYYY'), ''), COALESCE(r.due_date < NOW() AND r.status::text <> 'pending', false),
 			COALESCE(r.infrastructure_id::text, ''), COALESCE(i.name, '')
 		FROM %s r LEFT JOIN infrastructure i ON i.id = r.infrastructure_id
 		WHERE %s AND %s AND r.archived_at IS NULL%s
@@ -424,9 +424,9 @@ func (h *Handler) assetLabelItems(r *http.Request, q url.Values) ([]labelItem, e
 				continue
 			}
 			parent := strings.TrimSuffix(strings.TrimSuffix(path, name), " › ")
-			items = append(items, labelItem{Asset: true, PartID: id, LocationLeaf: name,
+			items = append(items, assetLabel("asset", labelItem{PartID: id, LocationLeaf: name,
 				Name: strings.TrimSpace(infraTypeLabel(typ) + " " + model), Category: parent,
-				PartNumber: serial, NumKey: "Serien-Nr.", RightKey: "Störung?", Right: "QR scannen", URL: base + "/a/" + id})
+				PartNumber: serial, NumKey: "Serien-Nr.", RightKey: "Störung?", Right: "QR scannen", URL: base + "/a/" + id}, ""))
 		}
 		rows.Close()
 	}
@@ -457,12 +457,23 @@ func (h *Handler) assetLabelItems(r *http.Request, q url.Values) ([]labelItem, e
 				}
 				path, _ = infraLabel(*a.InfrastructureID, path) // Anlage im Bau: „… – Im Bau“
 			}
-			items = append(items, labelItem{Asset: true, PartID: id, LocationLeaf: v.Name,
+			items = append(items, assetLabel("it", labelItem{PartID: id, LocationLeaf: v.Name,
 				Name: strings.TrimSpace(v.TypeLabel + " " + firstNonEmpty(v.ManufacturerName, v.Manufacturer) + " " + v.Model), Category: firstNonEmpty(path, v.Location),
-				PartNumber: num, NumKey: key, RightKey: "Problem?", Right: "QR scannen", URL: base + "/a/" + id})
+				PartNumber: num, NumKey: key, RightKey: "Problem?", Right: "QR scannen", URL: base + "/a/" + id}, v.IPAddress))
 		}
 	}
 	return items, nil
+}
+
+// assetLabel: Anlagen-/IT-Etikett mit den Werten je Feld für eigene Vorlagen (label_fields.go).
+func assetLabel(kind string, it labelItem, ip string) labelItem {
+	it.Asset, it.Kind = true, kind
+	it.Values = map[string]string{"name": it.LocationLeaf, "type": it.Name, "path": strings.ReplaceAll(it.Category, " › ", "-"),
+		"num": it.PartNumber, "ip": ip, "hintkey": it.RightKey, "hint": it.Right}
+	if it.PartNumber != "" {
+		it.Values["numkey"] = it.NumKey
+	}
+	return it
 }
 
 // AssetLabelsPage: GET /a/labels?infra=…[&sub=1]&it=…

@@ -157,7 +157,7 @@ func TestTerminalRolePermissions(t *testing.T) {
 	e := newATEnv(t)
 	rows, err := e.pool.Query(e.ctx, `SELECT p.key, rp.department_id IS NULL FROM roles r
 		JOIN role_permissions rp ON rp.role_id = r.id JOIN permissions p ON p.id = rp.permission_id
-		WHERE r.key = 'terminal' ORDER BY p.key`)
+		WHERE r.key = 'terminal' AND p.key NOT LIKE 'bereich.%' ORDER BY p.key`) // Bereichsrechte (315) zeigen nur an
 	e.must(err)
 	defer rows.Close()
 	var got []string
@@ -170,7 +170,7 @@ func TestTerminalRolePermissions(t *testing.T) {
 		}
 		got = append(got, k)
 	}
-	want := "bm.issue bm.order downtime.edit downtime.view faults.edit faults.view hmi.view inventory.book services.view setup.edit setup.view tickets.edit tickets.view" // services.view (236), inventory.book (240)
+	want := "bm.issue bm.order downtime.edit downtime.view faults.edit faults.view hmi.view inventory.book services.view setup.edit setup.view terminal.test tickets.edit tickets.view" // services.view (236), inventory.book (240), terminal.test (285)
 	if strings.Join(got, " ") != want {
 		t.Errorf("Rechte der Rolle terminal: %v", got)
 	}

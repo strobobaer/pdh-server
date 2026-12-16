@@ -1,16 +1,21 @@
 {{/*
   Abschluss-Assistent (completion.go). Jeder gruene Haken zum Fertigsetzen
   ruft pdhComplete(typ, id) auf: ticket | fault | task | maintenance.
-  Schritte: (Wartung: Checkliste →) Material → Zeit → Wer war dabei? → Kommentar → Fertig / geht weiter.
+  Schritte: (Wartung: Checkliste →) Material → Zeit → Wer war dabei? → Kommentar → Fertig / geht weiter / Warten.
+  „Warten“: speichert wie „geht noch weiter“ und setzt „Wartet“ mit Wiedervorlage (completion_wait.go).
   Board per Ziehen (ohne work.board_move): pdhComplete(typ, id, null, {target, onDone, onCancel}) –
   Ziel „done“ = Fertig, eine offene Spalte = ohne Material und Checkliste, am Ende „Verschieben“.
 */}}
 {{/* Gemeinsame Optik der Assistenten (Abschluss, Anlegen) – auch im Leitstand */}}
 {{define "wizard-styles"}}
 <style>
-.cw-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:600;display:none;align-items:center;justify-content:center;padding:16px}
+{{/* Höhe nie aus 100dvh: der Body hat zoom (Größe, --ui-scale) – das Fenster nimmt die Höhe der
+   Überlagerung (max-height:100%), die genau den Bildschirm deckt. Mit offener Handy-Tastatur setzt
+   pdh-viewport.js die Überlagerung auf den sichtbaren Bereich (html.pdh-vv), Fuß bleibt darüber. */}}
+.cw-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:600;display:none;align-items:center;justify-content:center;padding:var(--sp-4,16px);overflow:auto;overscroll-behavior:contain}
+html.pdh-vv .cw-overlay{bottom:auto;top:var(--pdh-vv-top,0px);height:var(--pdh-vv-h,100%)}
 .cw-overlay.open{display:flex}
-.cw{background:var(--bg2);border:1px solid var(--border);border-radius:14px;width:min(640px,100%);max-height:calc(100dvh - 32px);display:flex;flex-direction:column;box-shadow:0 24px 70px rgba(0,0,0,.45)}
+.cw{background:var(--bg2);border:1px solid var(--border);border-radius:14px;width:min(640px,100%);max-height:100%;min-height:0;display:flex;flex-direction:column;box-shadow:0 24px 70px rgba(0,0,0,.45)}
 .cw-head{padding:14px 18px 10px;border-bottom:1px solid var(--border)}
 .cw-head h2{font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px}
 .cw-head h2 i{color:var(--green)}
@@ -35,8 +40,21 @@
 .cw-check{display:flex;gap:10px;align-items:center;padding:10px;border:1px solid var(--border);border-radius:10px;cursor:pointer;font-weight:500}
 .cw-check input{width:18px;height:18px;accent-color:var(--accent)}
 .cw-info{padding:10px 12px;border-radius:10px;background:var(--bg3);border:1px solid var(--border);margin-bottom:12px;font-size:12.5px}
+.cw-check-row{display:flex;gap:var(--sp-2);margin-bottom:var(--sp-2)}
+.cw-check-row .cw-check{flex:1;background:var(--bg2)}
 .cw-info.run{border-color:var(--green);background:rgba(16,185,129,.1)}
 .cw-time{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.cw-axis{position:relative;height:16px;font-size:var(--fs-xs);color:var(--muted);font-variant-numeric:tabular-nums}
+.cw-axis span{position:absolute;top:1px;transform:translateX(-50%);white-space:nowrap}
+.cw-axis span:first-child{transform:none}.cw-axis span:last-child{transform:translateX(-100%)}
+.cw-track{position:relative;height:40px;margin-bottom:var(--sp-2);border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg3);overflow:hidden}
+.cw-track .cw-free{position:absolute;top:0;bottom:0;padding:0;border:0;border-inline:1px dashed var(--ok);background:var(--ok-soft);color:var(--ok);font:inherit;font-size:var(--fs-xs);cursor:pointer;overflow:hidden}
+.cw-track .cw-free:hover{background:color-mix(in srgb,var(--ok) 22%,transparent)}
+.cw-track .cw-free span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 2px}
+.cw-track .cw-blk{position:absolute;top:6px;bottom:6px;display:flex;align-items:center;padding:0 var(--sp-1);border-radius:var(--r-s);background:var(--muted);color:var(--bg2);font-size:var(--fs-xs);overflow:hidden;pointer-events:none}
+.cw-track .cw-blk span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cw-track .cw-blk.run{background:var(--info)}
+.cw-track .cw-sel{position:absolute;top:2px;bottom:2px;border:2px solid var(--accent);border-radius:var(--r-s);background:color-mix(in srgb,var(--accent) 18%,transparent);pointer-events:none}
 .cw-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
 .cw-chips button{border:1px solid var(--border);background:var(--bg3);color:var(--text);border-radius:16px;padding:6px 12px;font-size:12px;cursor:pointer;font-family:var(--font)}
 .cw-chips button.on{border-color:var(--accent);background:rgba(var(--accent-rgb),.15)}
@@ -50,7 +68,9 @@
 .cw-sum dd{white-space:pre-wrap}
 .cw-msg{font-size:12.5px;margin-top:8px;min-height:18px}
 .cw-msg.err{color:var(--red)}.cw-msg.ok{color:var(--green)}.cw-msg.warn{color:var(--amber)}
-.cw-foot{display:flex;gap:8px;padding:12px 18px;border-top:1px solid var(--border);flex-wrap:wrap}
+.cw-foot{display:flex;gap:8px;padding:12px 18px;padding-bottom:calc(12px + env(safe-area-inset-bottom, 0px));border-top:1px solid var(--border);flex-wrap:wrap;flex-shrink:0}
+.cw-head{flex-shrink:0}
+.cw-body{min-height:0}
 .cw-foot .grow{flex:1}
 .cw-foot .btn{min-height:40px}
 .cw-finish{background:var(--green)!important;border-color:var(--green)!important;color:#fff!important}
@@ -88,13 +108,40 @@
 .cw-ck-state{font-size:12px;font-weight:600}.cw-ck-state.ok{color:var(--green)}.cw-ck-state.bad{color:var(--red)}
 .cw-ck-sum button{display:flex;gap:10px;align-items:center;width:100%;text-align:left;padding:8px 10px;border:0;border-bottom:1px solid var(--border);background:none;color:var(--text);font-size:12.5px;cursor:pointer;font-family:var(--font)}
 .cw-ck-sum button:last-child{border-bottom:0}
+.cw-ck-grp>summary{cursor:pointer;padding:8px 10px;font-size:12.5px;font-weight:600;border-bottom:1px solid var(--border)}
+.cw-ck-grp>summary small{color:var(--muted);font-weight:400;margin-left:6px}
+.cw-ck-grp>div{margin-left:14px;border-left:2px solid var(--border)}
 .cw-ck-sum .v{margin-left:auto;color:var(--muted);max-width:50%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-width:760px){
   .cw-overlay{padding:0}
-  .cw{width:100%;max-height:100dvh;height:100dvh;border-radius:0}
+  .cw{width:100%;max-height:100%;height:100%;border-radius:0}
   .cw-step span{display:none}
 }
-</style>
+{{/* Fuß immer in EINER Zeile: Ist er schmal (gemessene Breite des Fußes, nicht des Bildschirms – die Größe
+   zoomt den Body, Medienabfragen sehen das nicht), setzt pdh-viewport.js die Klasse cw-narrow (bis 560 px)
+   bzw. cw-tiny (bis 250 px). Dann werden „Abbrechen“, „Zurück“ und die Zweitaktion zu Symbolknöpfen
+   (title und aria-label stehen am Knopf), der Hauptknopf bekommt den Rest und wird nie abgeschnitten. */}}
+.cw-foot{flex-wrap:nowrap}
+.cw-foot .btn{white-space:nowrap}
+.cw-foot.cw-narrow{gap:var(--sp-1,4px);padding-left:var(--sp-2,8px);padding-right:var(--sp-2,8px)}
+.cw-foot.cw-narrow .grow{display:none}
+.cw-foot.cw-narrow .btn{flex:0 0 auto;min-width:calc(var(--sp-6,24px) + var(--sp-3,12px));padding-left:var(--sp-1,4px);padding-right:var(--sp-1,4px);justify-content:center}
+.cw-foot.cw-narrow .cw-lbl{display:none}
+.cw-foot.cw-narrow .btn.btn-primary,.cw-foot.cw-narrow .btn.cw-finish{flex:1 1 auto;min-width:max-content}
+.cw-foot.cw-tiny .btn{min-width:var(--sp-6,24px)}
+.cw-foot.cw-tiny .btn.btn-primary i,.cw-foot.cw-tiny .btn.cw-finish i{display:none}/* Wenig Höhe (Handy quer, große Darstellung): Schrittleiste und Untertitel weg, damit der Inhalt Platz hat */
+@media (max-height:520px){
+  .cw-steps,.cw-head .sub{display:none}
+  .cw-head{padding-top:var(--sp-2,8px);padding-bottom:var(--sp-2,8px)}
+}
+/* Handy-Tastatur offen: Fenster füllt den sichtbaren Bereich, Kopf und Inhalt scrollen gemeinsam,
+   der Fuß klebt unten (auch quer, wenn kaum Höhe bleibt) */
+html.pdh-kb .cw-overlay{padding:0}
+html.pdh-kb .cw{height:100%;border-radius:0;overflow-y:auto;overscroll-behavior:contain;scroll-padding-bottom:calc(var(--sp-4,16px) * 5)}
+html.pdh-kb .cw-steps{display:none}
+html.pdh-kb .cw-body{flex:1 0 auto;overflow:visible}
+html.pdh-kb .cw-foot{position:sticky;bottom:0;z-index:1;background:var(--bg2);box-sizing:border-box;max-height:max(calc(var(--pdh-vv-h,300px) / 3),calc(var(--sp-6,24px) + var(--sp-3,12px)));padding-top:var(--sp-1,4px);padding-bottom:var(--sp-1,4px)}
+html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-vv-h,300px) / 3 - 10px)));padding-top:0;padding-bottom:0}</style>
 {{end}}
 
 {{define "completion-wizard"}}
@@ -141,6 +188,8 @@
             <div><label class="form-label">{{t "Dauer (Minuten)"}}</label><input class="form-input" id="cw-min" type="number" min="0" max="1440" step="5" value="0"></div>
           </div>
           <div class="cw-chips" id="cw-quick"><button type="button" data-min="15">15 min</button><button type="button" data-min="30">30 min</button><button type="button" data-min="45">45 min</button><button type="button" data-min="60">1 h</button><button type="button" data-min="90">1½ h</button><button type="button" data-min="120">2 h</button><button type="button" data-min="180">3 h</button><button type="button" data-min="240">4 h</button><button type="button" data-min="480">8 h</button></div>
+          <div id="cw-line" style="display:none"><div class="cw-axis" id="cw-axis" aria-hidden="true"></div><div class="cw-track" id="cw-track" role="group" aria-label="{{t "Zeitstrahl des Tages"}}"></div></div>
+          <div class="cw-info" id="cw-avail" role="status" aria-live="polite" style="display:none"></div>
         </div>
       </div>
       <!-- 3 Team -->
@@ -150,7 +199,8 @@
         <input class="form-input" id="cw-people-q" placeholder="{{t "Name suchen…"}}" style="margin-bottom:8px" autocomplete="off">
         <div class="cw-chips" id="cw-depts"></div>
         <div class="cw-list cw-people" id="cw-people"></div>
-        <label style="font-size:12px;color:var(--muted);display:flex;gap:6px;align-items:center"><input type="checkbox" id="cw-all-depts"> {{t "Alle Abteilungen anzeigen"}}</label>
+        <label style="font-size:12px;color:var(--muted);display:flex;gap:6px;align-items:center"><input type="checkbox" id="cw-all-depts" data-saver-ignore> {{t "Alle Abteilungen anzeigen"}}</label>
+        <small id="cw-team-none" style="display:none;font-size:var(--fs-xs,11px);color:var(--muted)">{{t "Niemand aus den eingestellten Abteilungen – alle werden gezeigt."}}</small>
       </div>
       <!-- 4 Kommentar -->
       <div class="cw-pane" data-step="3">
@@ -162,18 +212,38 @@
       <!-- 5 Abschluss -->
       <div class="cw-pane" data-step="4">
         <h3><i class="ti ti-flag-check"></i> <span id="cw-last-h">{{t "Fertig – oder geht's noch weiter?"}}</span></h3>
+        <div id="cw-check" class="cw-info" hidden>
+          <div class="form-label">{{t "Ergebnis der Prüfung"}} <span id="cw-check-title"></span></div>
+          <div class="cw-check-row">
+            <label class="cw-check"><input type="radio" name="cw-result" value="ok"> {{t "in Ordnung"}}</label>
+            <label class="cw-check"><input type="radio" name="cw-result" value="defects"> {{t "Mängel"}}</label>
+          </div>
+          <label class="form-label" for="cw-check-note">{{t "Notiz zum Nachweis"}}</label>
+          <input class="form-input" id="cw-check-note" maxlength="500">
+          <div id="cw-check-files"><label class="form-label" for="cw-check-file">{{t "Prüfbericht (Datei, optional)"}}</label><input class="form-input" id="cw-check-file" type="file" multiple></div>
+        </div>
         <dl class="cw-sum" id="cw-sum"></dl>
         <p class="hint" id="cw-hint-finish">{{th "<b>Fertig</b> bucht das Material und schließt den Vorgang ab. <b>Geht noch weiter</b> speichert Zeit und Kommentar, der Vorgang bleibt in Bearbeitung."}}</p>
+        <p class="hint" id="cw-hint-wait" style="display:none">{{th "<b>Warten</b> speichert ebenfalls alles und setzt den Vorgang auf „Wartet“ mit Wiedervorlage."}}</p>
+        <div class="cw-info" id="cw-wait-box" hidden>
+          <label class="form-label" for="cw-wait-until">{{t "Wiedervorlage am"}}</label>
+          <input class="form-input" id="cw-wait-until" type="date">
+          <div class="cw-chips" id="cw-wait-quick" role="group" aria-label="{{t "Schnellwahl"}}" style="margin-top:var(--sp-2,8px)"><button type="button" data-days="1">{{t "Morgen"}}</button><button type="button" data-days="7">{{t "1 Woche"}}</button><button type="button" data-days="14">{{t "2 Wochen"}}</button></div>
+          <label class="form-label" for="cw-wait-reason">{{t "Worauf wird gewartet? (freiwillig)"}}</label>
+          <input class="form-input" id="cw-wait-reason" maxlength="200">
+        </div>
         <p class="hint" id="cw-hint-move" style="display:none">{{th "<b>Verschieben</b> speichert Zeit, Mitwirkende und Kommentar und setzt den Vorgang in die gewählte Spalte."}}</p>
       </div>
       <div class="cw-msg" id="cw-msg"></div>
     </div>
     <div class="cw-foot">
-      <button type="button" class="btn" onclick="cwClose()">{{t "Abbrechen"}}</button>
+      <button type="button" class="btn" onclick="cwClose()" title="{{t "Abbrechen"}}" aria-label="{{t "Abbrechen"}}"><i class="ti ti-x"></i><span class="cw-lbl"> {{t "Abbrechen"}}</span></button>
       <span class="grow"></span>
-      <button type="button" class="btn" id="cw-back" onclick="cwGo(-1)"><i class="ti ti-arrow-left"></i> {{t "Zurück"}}</button>
+      <button type="button" class="btn" id="cw-back" onclick="cwGo(-1)" title="{{t "Zurück"}}" aria-label="{{t "Zurück"}}"><i class="ti ti-arrow-left"></i><span class="cw-lbl"> {{t "Zurück"}}</span></button>
       <button type="button" class="btn btn-primary" id="cw-next" onclick="cwGo(1)">{{t "OK – weiter"}} <i class="ti ti-arrow-right"></i></button>
-      <button type="button" class="btn cw-more" id="cw-more" onclick="cwSubmit(false)" style="display:none"><i class="ti ti-player-pause"></i> {{t "Geht noch weiter"}}</button>
+      <button type="button" class="btn cw-more" id="cw-more" onclick="cwSubmit(false)" style="display:none" title="{{t "Geht noch weiter"}}" aria-label="{{t "Geht noch weiter"}}"><i class="ti ti-player-pause"></i><span class="cw-lbl"> {{t "Geht noch weiter"}}</span></button>
+      <button type="button" class="btn" id="cw-wait" onclick="cwWait()" style="display:none" title="{{t "Warten"}}" aria-label="{{t "Warten"}}"><i class="ti ti-hourglass"></i><span class="cw-lbl"> <span id="cw-wait-lbl">{{t "Warten"}}</span></span></button>
+      <button type="button" class="btn btn-primary" id="cw-waitsave" onclick="cwSubmit(false, true)" style="display:none"><i class="ti ti-hourglass"></i><span> {{t "Warten speichern"}}</span></button>
       <button type="button" class="btn cw-finish" id="cw-finish" onclick="cwSubmit(true)" style="display:none"><i class="ti ti-check"></i> {{t "Fertig"}}</button>
       <button type="button" class="btn btn-primary" id="cw-move" onclick="cwSubmit(false)" style="display:none"><i class="ti ti-arrows-move"></i> {{t "Verschieben"}}</button>
     </div>
@@ -234,11 +304,15 @@
       if(S.onCancel){ try{ S.onCancel(); }catch(e){} }
     }
     S = {type, id, step: 0, info: null, parts: [], done: done || null, busy: false, token: opts.token || '', who: opts.who || '', pre: opts.pre || [],
-      target: opts.target || '', onDone: typeof opts.onDone === 'function' ? opts.onDone : null, onCancel: typeof opts.onCancel === 'function' ? opts.onCancel : null, ok: false};
+      target: opts.target || '', wait: opts.wait || null, onDone: typeof opts.onDone === 'function' ? opts.onDone : null, onCancel: typeof opts.onCancel === 'function' ? opts.onCancel : null, ok: false};
     clearMat();
     $('cw-msg').textContent = ''; $('cw-msg').className = 'cw-msg';
     $('cw-noparts').checked = false; $('cw-comment').value = typeof opts.comment === 'string' ? opts.comment : ''; $('cw-cause').value = '';
-    $('cw-min').value = '0'; $('cw-people-q').value = ''; $('cw-all-depts').checked = false;
+    $('cw-min').value = '0'; $('cw-people-q').value = ''; $('cw-all-depts').checked = $('cw-all-depts').disabled = false;
+    document.querySelectorAll('input[name="cw-result"]').forEach(x => x.checked = false);
+    $('cw-wait-until').value = ''; $('cw-wait-reason').value = '';
+    $('cw-finish').disabled = $('cw-more').disabled = $('cw-move').disabled = $('cw-wait').disabled = $('cw-waitsave').disabled = false;
+    $('cw-check-note').value = ''; $('cw-check-file').value = ''; $('cw-check').hidden = true;
     $('cw-parts').innerHTML = '<div class="cw-empty">' + {{t "Lädt…"}} + '</div>'; $('cw-mat').hidden = $('cw-mat-note').hidden = true;
     $('cw-sub').textContent = {{t "Lädt…"}};
     $('cw').classList.add('open');
@@ -260,6 +334,7 @@
       cur.info = json.data;
     }catch(e){ if(S === cur){ msg('err', e.message); $('cw-sub').textContent = ''; } return; }
     const i = cur.info;
+    cur.pre = cur.pre.concat(i.assigned || []); // Zuständige als Mitwirkende vorbelegen
     $('cw-label').textContent = S.target ? F({{t "Nach „%s“ verschieben"}}, i.target_label || S.target) : F({{t "%s abschließen"}}, i.Label);
     $('cw-sub').textContent = S.who ? F({{t "%s · Fertigmeldung von %s"}}, i.Title, S.who) : i.Title;
     $('cw-cause-box').style.display = i.root_cause ? '' : 'none';
@@ -267,6 +342,16 @@
     $('cw-cause-label').textContent = i.root_cause_required ? {{t "Ursache (Pflicht bei Alarm-Tickets)"}} : {{t "Ursache (optional)"}};
     $('cw-cause').required = !!i.root_cause_required;
     $('cw-start').value = i.suggest_start;
+    // Warten: bisherige Wiedervorlage, sonst in einer Woche
+    $('cw-wait-until').min = dayIn(0);
+    $('cw-wait-until').value = i.wait_until && i.wait_until >= dayIn(0) ? i.wait_until : dayIn(7);
+    $('cw-wait-reason').value = i.wait_reason || '';
+    $('cw-wait-lbl').textContent = i.waiting ? {{t "Weiter warten"}} : {{t "Warten"}};
+    markWait();
+    // Auftrag aus einer Prüfpflicht: Ergebnis abfragen; Dateien nur mit Anmeldung (nicht per Karte)
+    $('cw-check').hidden = !i.obligation || isMove();
+    $('cw-check-title').textContent = i.obligation ? '– ' + i.obligation.title : '';
+    $('cw-check-files').hidden = !!cur.token;
     $('cw-booked').innerHTML = i.booked_min > 0 ? '<i class="ti ti-history"></i> ' + F({{t "Von dir bereits erfasst: %s – weitere Zeit ist optional."}}, '<b>' + hm(i.booked_min) + '</b>')
       : (i.record_booked_min > 0 ? '<i class="ti ti-history"></i> ' + F({{t "Auf dem Vorgang ist schon Zeit erfasst (%s) – weitere Zeit ist optional."}}, '<b>' + hm(i.record_booked_min) + '</b>')
       : '<i class="ti ti-info-circle"></i> ' + {{t "Für diesen Vorgang hast du noch keine Zeit erfasst."}});
@@ -276,7 +361,8 @@
       $('cw-time-inputs').style.display = 'none';
     } else { $('cw-running').style.display = 'none'; $('cw-time-inputs').style.display = ''; }
     // Wartung: geplante Dauer vorschlagen, wenn noch keine Zeit erfasst ist
-    if(!i.running_since && !i.booked_min && i.default_min > 0) $('cw-min').value = String(i.default_min);
+    if(!i.running_since && !i.booked_min && i.default_min > 0){ $('cw-min').value = String(i.default_min); retroStart(); }
+    $('cw-avail').style.display = 'none'; S.availBusy = ''; availNow();
     if(i.checklist && i.checklist.length && !isMove()){
       const items = i.checklist.map(c => Object.assign({}, c, {confirmed: c.value, saved: ckKey(c)}));
       let idx = items.findIndex(c => c.required && !ckFilled(c));
@@ -303,17 +389,33 @@
   };
   function msg(kind, text){ const m = $('cw-msg'); m.className = 'cw-msg ' + kind; m.textContent = text || ''; }
 
+  // Warten: Tag in n Tagen (Ortszeit) und gedrückte Schnellwahl
+  function dayIn(n){ const d = new Date(); d.setDate(d.getDate() + n); return isoLocal(d).slice(0, 10); }
+  function markWait(){ document.querySelectorAll('#cw-wait-quick button').forEach(b => { const on = $('cw-wait-until').value === dayIn(+b.dataset.days); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }); }
+  $('cw-wait-quick').addEventListener('click', e => { const b = e.target.closest('[data-days]'); if(!b) return; $('cw-wait-until').value = dayIn(+b.dataset.days); markWait(); });
+  $('cw-wait-until').addEventListener('input', markWait);
+  window.cwWait = function(){
+    if(!S || S.busy || S.step !== 4) return;
+    S.waitOpen = true; show(4); $('cw-wait-until').focus();
+  };
+
   function show(step){
     S.step = step;
+    if(step !== 4) S.waitOpen = false;
+    const canWait = !!(S.info && S.info.can_wait) && !S.target, waiting = step === 4 && !!S.waitOpen;
     document.querySelectorAll('#cw .cw-pane').forEach(p => p.classList.toggle('on', +p.dataset.step === step));
     document.querySelectorAll('#cw-steps .cw-step').forEach(s => { const n = +s.dataset.step; s.classList.toggle('on', n === step); s.classList.toggle('ok', n < step); });
     $('cw-back').style.display = (step > firstStep() || (step === 0 && S.ck) || (step === -1 && S.ck && S.ck.idx > 0)) ? '' : 'none';
     if(step === -1) ckRender();
     $('cw-next').style.display = step < 4 ? '' : 'none';
-    $('cw-more').style.display = step === 4 && !S.target ? '' : 'none';
-    $('cw-finish').style.display = step === 4 && !isMove() ? '' : 'none';
+    $('cw-more').style.display = step === 4 && !S.target && !waiting ? '' : 'none';
+    $('cw-finish').style.display = step === 4 && !isMove() && !waiting ? '' : 'none';
+    $('cw-wait').style.display = step === 4 && canWait && !waiting ? '' : 'none';
+    $('cw-waitsave').style.display = waiting ? '' : 'none';
+    $('cw-wait-box').hidden = !waiting;
+    $('cw-hint-wait').style.display = step === 4 && canWait && !waiting ? '' : 'none';
     $('cw-move').style.display = step === 4 && isMove() ? '' : 'none';
-    $('cw-hint-finish').style.display = isMove() ? 'none' : '';
+    $('cw-hint-finish').style.display = isMove() || waiting ? 'none' : '';
     $('cw-hint-move').style.display = isMove() ? '' : 'none';
     $('cw-finish').disabled = !!(S.info && !S.info.can_finish);
     $('cw-finish').title = S.info && !S.info.can_finish ? {{t "Zum Abschließen fehlt dir die Berechtigung"}} : '';
@@ -330,6 +432,7 @@
       const min = +$('cw-min').value || 0;
       if(min < 0 || min > 1440) return {{t "Die Dauer muss zwischen 0 und 1440 Minuten liegen."}};
       if(!i.running_since && min === 0 && i.booked_min === 0 && !(i.record_booked_min > 0)) return {{t "Bitte die Arbeitszeit angeben."}};
+      if(!i.running_since && min > 0 && S.availBusy) return S.availBusy + ' ' + {{t "Bitte Beginn oder Dauer ändern."}};
     }
     if(step === 2){
       const min = +$('cw-min').value || 0;
@@ -341,6 +444,7 @@
   window.cwGo = function(d){
     if(!S) return;
     if(S.step === -1 && S.ck){ ckGo(d); return; }
+    if(d < 0 && S.waitOpen){ S.waitOpen = false; show(4); return; }
     if(d < 0 && S.step === 0 && S.ck){ S.ck.idx = S.ck.items.length; show(-1); return; }
     if(d > 0){ const err = check(S.step); if(err){ msg('err', err); return; } }
     show(Math.max(firstStep(), Math.min(4, S.step + d)));
@@ -373,19 +477,97 @@
   };
 
   // ── Zeit ──
-  $('cw-quick').addEventListener('click', e => { const b = e.target.closest('[data-min]'); if(!b) return; $('cw-min').value = b.dataset.min; syncQuick(); });
-  $('cw-min').addEventListener('input', syncQuick);
+  // Beginn rückwirkend: Wer die Dauer wählt, hat gerade aufgehört – der Beginn liegt so weit vor jetzt.
+  // Wer den Beginn selbst ändert, behält ihn (S.startTouched).
+  const pad2 = n => String(n).padStart(2, '0');
+  const isoLocal = d => d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + 'T' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  function retroStart(){
+    if(!S || S.startTouched || S.info && S.info.running_since) return;
+    const min = +$('cw-min').value || 0;
+    if(min > 0) $('cw-start').value = isoLocal(new Date(Date.now() - min * 60000));
+  }
+  // Verfügbarkeit: gleich bei der Eingabe gegen die eigenen Zeiten des Tages prüfen (GET /time/day, dieselbe
+  // Regel wie der Server beim Buchen) und als Zeitstrahl zeigen wie bei „Zeit manuell erfassen“: belegte Zeiten,
+  // freie Lücken zum Antippen, die gewählte Zeit als Rahmen. Offene, laufende Zeiten zählen nicht (die endet der Server).
+  let availSeq = 0, availTimer = 0;
+  const clock = m => pad2(Math.floor(m / 60)) + ':' + pad2(m % 60);
+  function availNow(){ clearTimeout(availTimer); availTimer = setTimeout(availCheck, 250); }
+  function availHide(cur){ $('cw-avail').style.display = 'none'; $('cw-line').style.display = 'none'; if(cur) cur.availBusy = ''; }
+  function drawLine(j, sm, em){
+    const ax = j.axis || [360, 1080], span = Math.max(1, ax[1] - ax[0]);
+    const pct = m => Math.max(0, Math.min(100, (m - ax[0]) / span * 100));
+    let h = '';
+    (j.free || []).forEach(g => { h += '<button type="button" class="cw-free" data-gap="' + g.from_min + '-' + g.to_min + '" style="left:' + pct(g.from_min) + '%;width:' + (pct(g.to_min) - pct(g.from_min)) + '%" title="' + esc(g.from + '–' + g.to) + '" aria-label="' + esc(F({{t "Frei – antippen zum Übernehmen"}}) + ': ' + g.from + '–' + g.to) + '"><span>' + esc({{t "Zeit frei"}}) + '</span></button>'; });
+    (j.entries || []).forEach(en => { h += '<div class="cw-blk' + (en.running ? ' run' : '') + '" style="left:' + pct(en.from_min) + '%;width:' + Math.max(0.6, pct(en.to_min) - pct(en.from_min)) + '%" title="' + esc(en.from + '–' + en.to + ' ' + (en.title || '')) + '"><span>' + esc(en.title || '') + '</span></div>'; });
+    if(sm != null) h += '<div class="cw-sel" style="left:' + pct(sm) + '%;width:' + Math.max(0, pct(Math.min(em, ax[1])) - pct(sm)) + '%"></div>';
+    $('cw-track').innerHTML = h;
+    let t = '';
+    const stepH = span > 12 * 60 ? 6 : 3;
+    for(let hr = Math.ceil(ax[0] / 60); hr * 60 <= ax[1]; hr++) if(hr % stepH === 0 || hr * 60 === ax[0] || hr * 60 === ax[1]) t += '<span style="left:' + pct(hr * 60) + '%">' + pad2(hr) + ':00</span>';
+    $('cw-axis').innerHTML = t;
+  }
+  async function availCheck(){
+    const box = $('cw-avail'), cur = S, my = ++availSeq;
+    if(!cur || !cur.info || cur.info.running_since){ availHide(cur); return; }
+    const min = +$('cw-min').value || 0, v = $('cw-start').value;
+    const okv = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v);
+    const day = okv ? v.slice(0, 10) : isoLocal(new Date()).slice(0, 10);
+    const sm = okv ? +v.slice(11, 13) * 60 + +v.slice(14, 16) : null, em = sm == null ? null : sm + min;
+    let j;
+    try{
+      const r = await fetch('/time/day?d=' + encodeURIComponent(day), {credentials: 'same-origin', pdhQuiet: true});
+      if(!r.ok) throw new Error('x');
+      j = await r.json();
+    }catch(e){ if(my === availSeq) availHide(cur); return; }
+    if(my !== availSeq || S !== cur) return;
+    if(j.dst){ availHide(cur); return; } // Zeitumstellung: der Server prüft beim Speichern
+    cur.dayData = j;
+    $('cw-line').style.display = '';
+    drawLine(j, min > 0 && em <= 1440 ? sm : null, em);
+    if(!min || sm == null || em > 1440){ box.style.display = 'none'; cur.availBusy = ''; return; } // über Mitternacht: der Server prüft beim Speichern
+    const hit = (j.entries || []).find(en => !en.running && en.from_min < em && en.to_min > sm);
+    box.style.display = '';
+    if(hit){
+      const free = (j.free || []).filter(g => g.min >= min).map(g => g.from + '–' + g.to);
+      cur.availBusy = F({{t "Belegt: Überschneidung mit %s–%s (%s)."}}, hit.from, hit.to, hit.title || '');
+      box.style.color = 'var(--err)';
+      box.innerHTML = '<i class="ti ti-alert-triangle"></i> ' + esc(cur.availBusy) + (free.length ? ' ' + esc(F({{t "Freie Zeiten an diesem Tag: %s"}}, free.join(', '))) : '');
+    }else{
+      cur.availBusy = '';
+      box.style.color = 'var(--ok)';
+      box.innerHTML = '<i class="ti ti-circle-check"></i> ' + esc({{t "Frei: Die Zeit ist noch nicht belegt."}});
+    }
+  }
+  // Freie Lücke antippen: Beginn = Anfang der Lücke; die Dauer bleibt, wenn sie hineinpasst, sonst füllt sie die Lücke
+  $('cw-track').addEventListener('click', e => {
+    const b = e.target.closest('[data-gap]'); if(!b || !S) return;
+    const [a, z] = b.dataset.gap.split('-').map(Number), day = ($('cw-start').value || isoLocal(new Date())).slice(0, 10);
+    let min = +$('cw-min').value || 0;
+    if(min <= 0 || min > z - a) min = z - a;
+    $('cw-min').value = String(min);
+    $('cw-start').value = day + 'T' + clock(a);
+    S.startTouched = true; syncQuick(); availCheck();
+  });
+  $('cw-start').addEventListener('input', () => { if(S) S.startTouched = true; availNow(); });
+  $('cw-quick').addEventListener('click', e => { const b = e.target.closest('[data-min]'); if(!b) return; $('cw-min').value = b.dataset.min; syncQuick(); retroStart(); availNow(); });
+  $('cw-min').addEventListener('input', () => { syncQuick(); retroStart(); availNow(); });
   function syncQuick(){ document.querySelectorAll('#cw-quick button').forEach(b => b.classList.toggle('on', b.dataset.min === $('cw-min').value)); }
 
   // ── Wer war dabei? ──
   let deptFilter = '';
-  function picked(){ return [...document.querySelectorAll('#cw-people input:checked')].map(i => i.value); }
+  // Auswahl steht in S.sel: Suche und Abteilungsfilter blenden aus, wählen aber nicht ab
+  function picked(){ return S && S.sel && S.info ? (S.info.colleagues || []).filter(c => S.sel.has(c.id)).map(c => c.id) : []; }
   function renderPeople(){
     const i = S.info; if(!i) return;
+    // gehört niemand zur Instandhaltung, sind alle zu sehen (Haken gesetzt und gesperrt)
+    const nobody = !!(i.colleagues || []).length && !(i.colleagues || []).some(c => c.suggested);
+    if(nobody) $('cw-all-depts').checked = true;
+    $('cw-all-depts').disabled = nobody; $('cw-team-none').style.display = nobody ? '' : 'none';
     const all = $('cw-all-depts').checked, q = $('cw-people-q').value.trim().toLowerCase();
-    const sel = new Set(picked());
+    const sel = S.sel || (S.sel = new Set());
     if(S.pre && S.pre.length){ S.pre.forEach(x => sel.add(x)); S.pre = []; } // am Terminal gewaehlte Personen vorwaehlen
-    const list = (i.colleagues || []).filter(c => (all || c.suggested || sel.has(c.id)) && (!deptFilter || c.department === deptFilter) && (!q || c.name.toLowerCase().includes(q)));
+    // Angekreuzte bleiben immer sichtbar, auch beim Suchen und Filtern
+    const list = (i.colleagues || []).filter(c => sel.has(c.id) || ((all || c.suggested) && (!deptFilter || c.department === deptFilter) && (!q || c.name.toLowerCase().includes(q))));
     const depts = [...new Set((i.colleagues || []).filter(c => all || c.suggested).map(c => c.department).filter(Boolean))];
     $('cw-depts').innerHTML = depts.length > 1 ? '<button type="button" data-dept="" class="' + (deptFilter ? '' : 'on') + '">' + {{t "Alle"}} + '</button>' + depts.map(d => '<button type="button" data-dept="' + esc(d) + '" class="' + (deptFilter === d ? 'on' : '') + '">' + esc(d) + '</button>').join('') : '';
     $('cw-people').innerHTML = list.length ? list.map(c => '<label><input type="checkbox" value="' + esc(c.id) + '"' + (sel.has(c.id) ? ' checked' : '') + '> ' + esc(c.name) + '<span class="dept">' + esc(c.department || '–') + '</span></label>').join('')
@@ -393,6 +575,7 @@
   }
   $('cw-depts').addEventListener('click', e => { const b = e.target.closest('[data-dept]'); if(!b) return; deptFilter = b.dataset.dept; renderPeople(); });
   $('cw-people-q').addEventListener('input', renderPeople);
+  $('cw-people').addEventListener('change', e => { if(S && S.sel && e.target.type === 'checkbox') S.sel[e.target.checked ? 'add' : 'delete'](e.target.value); });
   $('cw-all-depts').addEventListener('change', () => { deptFilter = ''; renderPeople(); });
 
   // ── Checkliste (Wartung) ──
@@ -401,7 +584,7 @@
   const ckParse = v => { v = String(v || '').trim().replace(',', '.'); if(v === '') return null; const n = Number(v); return isFinite(n) ? n : NaN; };
   const ckHas = v => v !== null && v !== undefined;
   function ckFilled(c){ return c.item_type === 'checkbox' ? !!c.done : String(c.value || '').trim() !== ''; }
-  const ckKey = c => (c.item_type === 'checkbox' ? (c.done ? '1' : '0') : String(c.value || '').trim());
+  const ckKey = c => (c.item_type === 'checkbox' ? (c.done ? '1' : '0') : String(c.value || '').trim() + (c.reset ? '|r|' + (c.note || '') : '') + (c.sure ? '|s' : ''));
   // Punkt sofort speichern (auch per Karte am Leitstand: gleicher Token-Pfad). Mit dem Stand (version), auf dem
   // die Eingabe beruht: Hat inzwischen jemand anderes einen anderen Wert gespeichert, kommt 409 mit conflict –
   // der Punkt merkt sich den fremden Stand (c.conflict), und es geht erst weiter, wenn die Person entschieden
@@ -409,9 +592,11 @@
   async function ckSave(c){
     if(c.conflict) return c.conflict.text;
     if(c.saved === ckKey(c)) return '';
+    if(c.ask){ if(c.ask.value === c.value) return c.ask.text; c.ask = null; c.reset = false; c.sure = false; }
     try{
       const res = await api('/complete/' + S.type + '/' + S.id + '/steps/' + encodeURIComponent(c.id), {method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({value: c.item_type === 'checkbox' ? '' : String(c.value || '').trim(), done: !!c.done, version: c.version == null ? 0 : c.version})});
+        body: JSON.stringify({value: c.item_type === 'checkbox' ? '' : String(c.value || '').trim(), done: !!c.done, version: c.version == null ? 0 : c.version,
+          reset: !!c.reset, note: c.reset ? (c.note || '') : '', confirm: !!c.sure})});
       if(res.status === 409){
         const d = await res.clone().json().catch(() => null);
         if(d && d.conflict && d.data){
@@ -419,9 +604,11 @@
           if(d.data.id) c.id = d.data.id;
           return c.conflict.text;
         }
+        // Anlagenwert: Rückfrage unter dem Punkt (Zählertausch bzw. ungewöhnlicher Anstieg)
+        if(d && d.ask){ c.ask = {kind: d.ask, text: d.error || '', value: c.value}; return c.ask.text; }
       }
       const json = await window.pdhMaterial.json(res, matT);
-      c.saved = ckKey(c); c.in_range = json.data ? json.data.in_range : c.in_range;
+      c.ask = null; c.reset = false; c.sure = false; c.note = ''; c.saved = ckKey(c); c.in_range = json.data ? json.data.in_range : c.in_range;
       if(json.data && json.data.id) c.id = json.data.id; // Vorschau-Kennung → gespeicherte Kennung
       if(json.data && json.data.version != null) c.version = json.data.version;
       return '';
@@ -431,7 +618,7 @@
     const ck = S.ck; if(!ck) return '';
     for(let k = 0; k < ck.items.length; k++){
       const c = ck.items[k], err = await ckSave(c);
-      if(err){ if(c.conflict) ck.idx = k; return F({{t "„%s“: %s"}}, c.label, err); }
+      if(err){ if(c.conflict || c.ask) ck.idx = k; return F({{t "„%s“: %s"}}, c.label, err); }
     }
     return '';
   }
@@ -456,6 +643,36 @@
     show(-1);
     if(err && !c.conflict) msg('err', err);
   };
+  // Antwort auf die Rückfrage eines Anlagenwerts: als Zählertausch bzw. trotzdem speichern
+  window.cwCkAsk = async function(){
+    const c = S && S.ck && S.ck.items[S.ck.idx]; if(!c || !c.ask) return;
+    ckRead();
+    if(c.ask.kind === 'lower'){
+      const n = (($('cw-ck-note') || {}).value || '').trim();
+      if(!n){ msg('err', {{t "Bitte den Grund eintragen (z. B. Zähler getauscht)."}}); return; }
+      c.reset = true; c.note = n;
+    } else c.sure = true;
+    c.ask = null; c.saved = null;
+    const err = await ckSave(c);
+    if(!S || !S.ck || S.ck.items[S.ck.idx] !== c) return;
+    show(-1);
+    if(err && !c.ask) msg('err', err);
+  };
+  // Vorwert eines Anlagenwerts mit Datum, Person und Unterschied
+  function ckPrev(c){
+    if(!c.measure_field_id || !c.prev_value) return '';
+    const u = c.unit ? ' ' + esc(c.unit) : '';
+    let t = {{t "Zuletzt"}} + ' <b>' + esc(c.prev_value) + u + '</b>';
+    if(c.prev_at) t += ' · ' + esc(new Date(c.prev_at).toLocaleDateString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric'}));
+    if(c.prev_by) t += ' · ' + esc(c.prev_by);
+    return '<div class="cw-ck-spec"><span>' + t + '</span><span id="cw-ck-diff"></span></div>';
+  }
+  function ckDiff(c){
+    const el = $('cw-ck-diff'); if(!el) return;
+    const a = ckParse(c.value), b = ckParse(c.prev_value);
+    el.textContent = (c.item_type === 'number' && a !== null && b !== null && !isNaN(a) && !isNaN(b))
+      ? {{t "Unterschied"}} + ' ' + (a >= b ? '+' : '') + ckNum(Math.round((a - b) * 1000) / 1000) + (c.unit ? ' ' + c.unit : '') : '';
+  }
   window.cwCkPhoto = async function(input){
     const c = S && S.ck && S.ck.items[S.ck.idx]; if(!c || !input.files || !input.files.length) return;
     const lbl = input.closest('.cw-ck-photo'); lbl.classList.add('busy');
@@ -488,6 +705,12 @@
     if(c.item_type === 'checkbox'){ const cb = $('cw-ck-done'); if(cb){ c.done = cb.checked; c.value = cb.checked ? 'erledigt' : ''; } }
     else { const v = $('cw-ck-val'); if(v){ c.value = v.value.trim(); c.done = c.value !== ''; } }
   }
+  // Verweis auf einen Dienst (Bereich Dienste): nur, wenn die Person den Dienst sehen darf.
+  // Öffnet in neuem Fenster, der Assistent bleibt stehen.
+  function ckService(c){
+    const s = c.service_id && S.info && S.info.services && S.info.services[c.service_id];
+    return s ? '<a class="btn btn-small cw-ck-svc" href="' + esc(s.href) + '" target="_blank" rel="noopener"><i class="ti ti-external-link"></i> ' + esc(s.name) + '</a>' : '';
+  }
   function ckSpec(c){
     if(c.item_type !== 'number') return '';
     const u = c.unit ? ' ' + esc(c.unit) : '', p = [];
@@ -498,7 +721,7 @@
   }
   function ckState(){
     const c = S.ck.items[S.ck.idx], st = $('cw-ck-state'); if(!c || !st) return;
-    ckRead(); const r = ckRange(c);
+    ckRead(); ckDiff(c); const r = ckRange(c);
     st.className = 'cw-ck-state' + (r === true ? ' ok' : r === false ? ' bad' : '');
     st.textContent = r === true ? {{t "im Bereich"}} : r === false ? {{t "außerhalb von Min/Max"}} : (c.item_type === 'number' && ckFilled(c) && isNaN(ckParse(c.value)) ? {{t "keine Zahl"}} : '');
   }
@@ -523,6 +746,29 @@
       $('cw').classList.add('open'); show(-1); msg('ok', F({{t "Störung zu „%s“ gemeldet – weiter im Rundgang."}}, c.station_name));
     }});
   };
+  // Übersicht als Baum: je Station/Checkliste die Gruppen, zugeklappt – offen ist nur,
+  // wo noch ein Pflichtpunkt fehlt. Jede Gruppe erscheint nur einmal, auch wenn ihre
+  // Punkte nicht direkt aufeinander folgen (ältere Aufträge behalten ihre Reihenfolge).
+  function ckTree(items){
+    const row = (c, k) => '<button type="button" data-ck="' + k + '"><i class="ti ti-' + (ckFilled(c) ? 'circle-check' : c.required ? 'alert-circle' : 'circle-dashed') + '" style="color:var(--' + (ckFilled(c) ? 'green' : c.required ? 'red' : 'muted') + ')"></i><span>' + (k + 1) + '. ' + esc(c.label) + '</span><span class="v">' + ckValue(c) + ((c.doc_images || []).length ? ' <i class="ti ti-photo"></i>' : '') + '</span></button>';
+    const node = () => ({own: [], kids: new Map(), all: []});
+    const sects = new Map();
+    items.forEach((c, k) => {
+      const s = ckGroup(c);
+      if(!sects.has(s)) sects.set(s, Object.assign(node(), {station: c.station_name}));
+      let n = sects.get(s);
+      (c.group_path ? c.group_path.split(' / ') : []).forEach(name => {
+        if(!n.kids.has(name)) n.kids.set(name, node());
+        n = n.kids.get(name); n.all.push(c);
+      });
+      n.own.push(row(c, k));
+    });
+    const render = n => n.own.join('') + [...n.kids].map(([name, kid]) => {
+      const missing = kid.all.some(x => x.required && !ckFilled(x));
+      return '<details class="cw-ck-grp"' + (missing ? ' open' : '') + '><summary><i class="ti ti-folder" aria-hidden="true"></i> ' + esc(name) + '<small>' + kid.all.filter(ckFilled).length + ' / ' + kid.all.length + '</small></summary><div>' + render(kid) + '</div></details>';
+    }).join('');
+    return [...sects].map(([s, n]) => '<div class="grp">' + (n.station ? '<i class="ti ti-map-pin"></i> ' : '') + esc(s) + '</div>' + render(n)).join('');
+  }
   function ckRender(){
     const box = $('cw-ck'), ck = S.ck; if(!ck) return;
     const n = ck.items.length, filled = ck.items.filter(ckFilled).length;
@@ -533,24 +779,28 @@
       const imgs = (c.ref_images || []).map(i => '<a href="' + esc(i.url) + '" target="_blank" rel="noopener"><img src="' + esc(i.url) + '" alt="' + esc(i.filename) + '" loading="lazy"></a>').join('');
       let input;
       if(c.item_type === 'checkbox') input = '<label class="cw-check" style="width:100%"><input type="checkbox" id="cw-ck-done"' + (c.done ? ' checked' : '') + '> ' + {{t "erledigt"}} + '</label>';
+      else if(c.options && c.options.length) input = '<select class="form-input" id="cw-ck-val"><option value="">–</option>' + c.options.map(o => '<option' + (o === c.value ? ' selected' : '') + '>' + esc(o) + '</option>').join('') + '</select>';
       else if(c.item_type === 'number') input = '<input class="form-input" id="cw-ck-val" inputmode="decimal" placeholder="' + {{t "Messwert"}} + '" value="' + esc(c.value || '') + '" oninput="cwCkState()" onkeydown="if(event.key===\'Enter\'){event.preventDefault();cwGo(1);}">' + (c.unit ? '<span>' + esc(c.unit) + '</span>' : '') + '<span class="cw-ck-state" id="cw-ck-state"></span>';
       else input = '<textarea class="form-input" id="cw-ck-val" placeholder="' + {{t "Freitext"}} + '">' + esc(c.value || '') + '</textarea>';
       const docs = (c.doc_images || []).map(i => '<a href="' + esc(i.url) + '" target="_blank" rel="noopener"><img src="' + esc(i.url) + '" alt="' + esc(i.filename) + '"></a>').join('');
       const stations = ckStations(ck.items), sn = stations.indexOf(c.station_infra_id);
       if(c.station_name) html += '<div class="cw-ck-station"><i class="ti ti-map-pin"></i><div><small>' + esc(F({{t "Station %d von %d"}}, sn + 1, stations.length)) + '</small><b>' + esc(c.station_name) + '</b></div>'
         + (!S.token && typeof pdhCreate === 'function' ? '<button type="button" class="cw-ck-defect" onclick="cwReportDefect()"><i class="ti {{kindIcon "fault"}}"></i>' + {{t "Mangel melden"}} + '</button>' : '') + '</div>';
-      html += (c.checklist_name ? '<div class="cw-ck-list"><i class="ti ti-list-check"></i>' + esc(c.checklist_name) + '</div>' : '')
+      const path = [c.checklist_name].concat(c.group_path ? c.group_path.split(' / ') : []).filter(Boolean).join(' › ');
+      html += (path ? '<div class="cw-ck-list"><i class="ti ti-list-check"></i>' + esc(path) + '</div>' : '')
         + '<div class="cw-ck-item"><div class="lbl">' + (c.required ? '<span style="color:var(--red)" title="' + {{t "Pflichtpunkt"}} + '">✱</span> ' : '') + esc(c.label) + '</div>'
-        + (c.description ? '<div class="desc">' + esc(c.description) + '</div>' : '') + ckSpec(c)
-        + (imgs ? '<div class="cw-ck-imgs">' + imgs + '</div>' : '') + '<div class="cw-ck-in">' + input + '</div>'
+        + (c.description ? '<div class="desc">' + esc(c.description) + '</div>' : '') + ckSpec(c) + ckPrev(c)
+        + (imgs ? '<div class="cw-ck-imgs">' + imgs + '</div>' : '') + ckService(c) + '<div class="cw-ck-in">' + input + '</div>'
+        + (c.ask ? '<div class="cw-ck-conflict" role="alert"><p><i class="ti ti-alert-circle"></i><span>' + esc(c.ask.text) + '</span></p><div>'
+          + (c.ask.kind === 'lower' ? '<input class="form-input" id="cw-ck-note" maxlength="300" placeholder="' + {{t "Grund, z. B. Zähler getauscht"}} + '">' : '')
+          + '<button type="button" class="btn btn-small btn-primary" onclick="cwCkAsk()">' + (c.ask.kind === 'lower' ? {{t "Als Zählertausch speichern"}} : {{t "Trotzdem speichern"}}) + '</button></div></div>' : '')
         + (c.conflict ? '<div class="cw-ck-conflict" role="alert"><p><i class="ti ti-alert-triangle"></i><span>' + esc(c.conflict.text) + '</span></p><div>'
           + '<button type="button" class="btn btn-small" onclick="cwCkTake()">' + {{t "Übernehmen"}} + '</button>'
           + '<button type="button" class="btn btn-small btn-primary" onclick="cwCkMine()">' + {{t "Meinen Wert speichern"}} + '</button></div></div>' : '')
         + '<div class="cw-ck-docs">' + docs + '<label class="cw-ck-photo" data-needs-camera title="' + {{t "Foto aufnehmen oder auswählen"}} + '"><i class="ti ti-camera-plus"></i><span>' + {{t "Foto"}} + '</span><input type="file" accept="image/*" capture="environment" multiple hidden onchange="cwCkPhoto(this)"></label><label class="cw-ck-photo" title="' + {{t "Bild wählen"}} + '"><i class="ti ti-photo-plus"></i><span>' + {{t "Bild wählen"}} + '</span><input type="file" accept="image/*" multiple hidden onchange="cwCkPhoto(this)"></label></div></div>';
     } else {
       html += '<p class="hint" style="margin:0 0 8px">' + {{t "Alle Punkte durchgegangen – zum Ändern antippen."}} + '</p><div class="cw-list cw-ck-sum">'
-        + ck.items.map((c, k) => (k === 0 || ckGroup(c) !== ckGroup(ck.items[k - 1]) ? '<div class="grp">' + (c.station_name ? '<i class="ti ti-map-pin"></i> ' : '') + esc(ckGroup(c)) + '</div>' : '')
-          + '<button type="button" data-ck="' + k + '"><i class="ti ti-' + (ckFilled(c) ? 'circle-check' : c.required ? 'alert-circle' : 'circle-dashed') + '" style="color:var(--' + (ckFilled(c) ? 'green' : c.required ? 'red' : 'muted') + ')"></i><span>' + (k + 1) + '. ' + esc(c.label) + '</span><span class="v">' + ckValue(c) + ((c.doc_images || []).length ? ' <i class="ti ti-photo"></i>' : '') + '</span></button>').join('') + '</div>';
+        + ckTree(ck.items) + '</div>';
     }
     box.innerHTML = html;
     ckState();
@@ -560,7 +810,7 @@
   async function ckGo(d){
     const ck = S.ck;
     ckRead();
-    if(d < 0){ if(ck.idx > 0){ const c = ck.items[ck.idx]; await ckSave(c); if(c.conflict){ show(-1); return; } ck.idx--; show(-1); } return; }
+    if(d < 0){ if(ck.idx > 0){ const c = ck.items[ck.idx]; await ckSave(c); if(c.conflict){ show(-1); return; } if(c.ask){ show(-1); return; } ck.idx--; show(-1); } return; }
     if(ck.idx < ck.items.length){
       const c = ck.items[ck.idx], err = ckError(c);
       if(err){ msg('err', err); return; }
@@ -569,7 +819,8 @@
         c.confirmed = c.value;
       }
       const saveErr = await ckSave(c);
-      if(c.conflict){ show(-1); return; } // Rückfrage unter dem Punkt – weiter erst nach der Entscheidung
+      if(c.ask){ show(-1); return; }
+    if(c.conflict){ show(-1); return; } // Rückfrage unter dem Punkt – weiter erst nach der Entscheidung
       if(saveErr){ msg('err', saveErr); return; }
       ck.idx++; show(-1); return;
     }
@@ -581,7 +832,7 @@
   // ── Zusammenfassung & Absenden ──
   function renderSummary(){
     const i = S.info, min = +$('cw-min').value || 0;
-    const names = [...document.querySelectorAll('#cw-people input:checked')].map(x => x.parentElement.textContent.replace(x.parentElement.querySelector('.dept').textContent, '').trim());
+    const chosen = picked(), names = (i.colleagues || []).filter(c => chosen.includes(c.id)).map(c => c.name);
     const time = i.running_since ? F({{t "Timer seit %s (wird gestoppt)"}}, i.running_since) : (min ? F({{t "%s ab %s"}}, hm(min), $('cw-start').value.replace(/^(\d{4})-(\d{2})-(\d{2})T/, '$3.$2.$1 ')) : F({{t "keine weitere (bisher %s)"}}, hm(i.booked_min)));
     $('cw-sum').innerHTML = (S.target ? '<dt>' + {{t "Ziel"}} + '</dt><dd>' + esc(i.target_label || S.target) + '</dd>' : '')
       + (isMove() ? '' : '<dt>' + {{t "Material"}} + '</dt><dd>' + (S.parts.length ? S.parts.map(p => esc(ckNum(p.qty) + ' × ' + p.part_name)).join('<br>') : S.partsErr ? esc(S.partsErr) : {{t "kein Material"}}) + '</dd>')
@@ -591,37 +842,63 @@
       + '<dt>' + {{t "Kommentar"}} + '</dt><dd>' + esc($('cw-comment').value.trim()) + '</dd>'
       + ($('cw-cause').value.trim() ? '<dt>' + {{t "Ursache"}} + '</dt><dd>' + esc($('cw-cause').value.trim()) + '</dd>' : '');
   }
-  window.cwSubmit = async function(finish){
+  window.cwSubmit = async function(finish, wait){
     if(!S || S.busy) return;
     if(S.ck){
       ckRead();
       const flushErr = await ckFlush();
-      if(flushErr){ show(-1); const fc = S.ck.items[S.ck.idx]; if(!fc || !fc.conflict) msg('err', flushErr); return; }
+      if(flushErr){ show(-1); const fc = S.ck.items[S.ck.idx]; if(!fc || !(fc.conflict || fc.ask)) msg('err', flushErr); return; }
       const bad = finish ? S.ck.items.findIndex(c => ckError(c)) : S.ck.items.findIndex(c => ckFilled(c) && ckError(c));
       if(bad >= 0){ S.ck.idx = bad; show(-1); msg('err', ckError(S.ck.items[bad])); return; }
     }
     for(let s = 0; s < 4; s++){ const err = check(s); if(err && !(s === 0 && !finish)){ show(s); msg('err', err); return; } }
     if(finish && S.info.root_cause_required && !$('cw-cause').value.trim()){ show(3); msg('err', {{t "Bitte beschreiben, warum der Alarm kam (Feld Ursache)."}}); $('cw-cause').focus(); return; }
+    const result = (document.querySelector('input[name="cw-result"]:checked') || {}).value || '';
+    if(finish && S.info.obligation && !result){ show(4); msg('err', {{t "Bitte das Ergebnis der Prüfung wählen (in Ordnung oder Mängel)."}}); return; }
+    const until = $('cw-wait-until').value;
+    if(wait && (!until || until < dayIn(0))){ msg('err', {{t "Bitte ein Datum für die Wiedervorlage ab heute wählen."}}); $('cw-wait-until').focus(); return; }
+    const files = S.info.obligation && !S.token ? [...$('cw-check-file').files] : [];
     const cur = S; // nach dem await nur cur verwenden (S kann inzwischen ein anderer sein)
-    cur.busy = true; $('cw-finish').disabled = true; $('cw-more').disabled = true; $('cw-move').disabled = true; msg('', {{t "Speichere…"}});
+    cur.busy = true; $('cw-finish').disabled = $('cw-more').disabled = $('cw-move').disabled = $('cw-wait').disabled = $('cw-waitsave').disabled = true; msg('', {{t "Speichere…"}});
     const body = {no_parts: $('cw-noparts').checked, start: $('cw-start').value, minutes: S.info.running_since ? 0 : (+$('cw-min').value || 0),
-      colleagues: picked(), comment: $('cw-comment').value, root_cause: $('cw-cause').value, finish, target: cur.target};
+      colleagues: picked(), comment: $('cw-comment').value, root_cause: $('cw-cause').value, finish, target: cur.target,
+      check_result: result, check_note: $('cw-check-note').value};
+    if(cur.wait){ body.wait_until = cur.wait.wait_until; body.wait_reason = cur.wait.wait_reason; }
+    if(wait){ body.wait = true; body.wait_until = until; body.wait_reason = $('cw-wait-reason').value.trim(); }
     try{
       const res = await api('/complete/' + cur.type + '/' + cur.id, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
       const json = await window.pdhMaterial.json(res, matT);
       // gespeichert: kein onCancel mehr; Board bekommt das Ergebnis (auch „gespeichert, nicht verschoben“)
       cur.ok = true;
       const done = cur.onDone || cur.done;
-      const finishUp = () => { if(S === cur) cwClose(); if(typeof done === 'function') done(json); else location.reload(); };
+      const reload = () => { if(typeof done === 'function') done(json); else location.reload(); };
+      let fileErr = '';
+      if(json.check && files.length){
+        try{
+          const fd = new FormData(); files.forEach(f => fd.append('file', f));
+          await window.pdhMaterial.json(await api('/complete/' + cur.type + '/' + cur.id + '/proof-files', {method: 'POST', body: fd}), matT);
+        }catch(e){ fileErr = F({{t "Abgeschlossen, aber die Datei wurde nicht gespeichert: %s"}}, e.message); }
+      }
+      // Folgen der Prüfung: Ticket zu Mängeln, Nachfolger für den gewechselten Schlauch
+      const finishUp = () => {
+        if(S === cur) cwClose();
+        const c = json.check;
+        if(c && c.successor_url && confirm({{t "Neuer Schlauch eingebaut? Dann jetzt den Nachfolger anlegen."}})){ location.href = c.successor_url; return; }
+        if(c && c.defects && !cur.token && typeof pdhCreate === 'function' && confirm({{t "Mängel gefunden – gleich ein Ticket anlegen?"}})){
+          pdhCreate('ticket', {infra_id: c.infra_id, infra_label: c.infra_name, onDone: reload});
+          return;
+        }
+        reload();
+      };
       if(S !== cur){ finishUp(); return; } // Assistent ist schon zu: Ergebnis trotzdem weitergeben
-      if(json.warning){ msg('warn', json.warning); }
+      if(json.warning || fileErr){ msg('warn', [json.warning, fileErr].filter(Boolean).join(' ')); }
       else { msg('ok', json.message); }
       // Erfolg kurz stehen lassen – mit „Nächster Termin“ etwas laenger zum Lesen
-      setTimeout(finishUp, json.warning ? 3500 : (json.closed && /\d\d\.\d\d\.\d{4}/.test(json.message || '') ? 2500 : 900));
+      setTimeout(finishUp, json.warning || fileErr ? 3500 : (json.closed && /\d\d\.\d\d\.\d{4}/.test(json.message || '') ? 2500 : 900));
     }catch(e){
       cur.busy = false;
       if(S !== cur) return;
-      msg('err', e.message); $('cw-finish').disabled = !cur.info.can_finish; $('cw-more').disabled = false; $('cw-move').disabled = false;
+      msg('err', e.message); $('cw-finish').disabled = !cur.info.can_finish; $('cw-more').disabled = $('cw-move').disabled = $('cw-wait').disabled = $('cw-waitsave').disabled = false;
     }
   };
   document.addEventListener('keydown', e => { if(e.key === 'Escape' && S) cwClose(); });

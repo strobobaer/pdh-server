@@ -10,12 +10,12 @@ import (
 	"testing"
 )
 
-// R3: scopePeople lehnt Aliase ab, die die Beteiligtenklausel selbst vergibt (task_assignees ta,
-// project_members pm, user_group_members gm) – sonst entsteht „ta.task_id = ta.id“ und die Abfrage
+// R3: scopePeople lehnt Aliase ab, die die Beteiligtenklausel selbst vergibt (record_assignees ra,
+// project_members pm, user_group_members gm) – sonst entsteht „ra.ref_id = ra.id“ und die Abfrage
 // scheitert.
 func TestScopePeopleRejectsInnerAlias(t *testing.T) {
 	task := scopeTables["task"]
-	if got := scopeInnerAliases(task); !strings.Contains(strings.Join(got, ","), "ta") {
+	if got := scopeInnerAliases(task); !strings.Contains(strings.Join(got, ","), "ra") {
 		t.Fatalf("Aliase der Aufgaben-Beteiligten nicht erkannt: %v", got)
 	}
 	if !scopeInnerAlias(task, "idp") { // Abteilungsklausel von sightCond
@@ -117,13 +117,13 @@ func TestInnerAliasGuardNegative(t *testing.T) {
 		name, call string
 		want       int
 	}{
-		{"einfach", `sightCond(s, "ta", 1)`, 1},
-		{"Klammern vorher", `sightCond(f(a, b), "ta", 1)`, 1},
-		{"verschachtelt", `scopePeople(st, strings.ToLower("ta"), 1)`, 1},
-		{"histPeople", `histPeople("task", "ta", 1)`, 1},
+		{"einfach", `sightCond(s, "ra", 1)`, 1},
+		{"Klammern vorher", `sightCond(f(a, b), "ra", 1)`, 1},
+		{"verschachtelt", `scopePeople(st, strings.ToLower("ra"), 1)`, 1},
+		{"histPeople", `histPeople("task", "ra", 1)`, 1},
 		{"histInlineCond", `histInlineCond(kind, "pm", 1)`, 1},
 		{"recScopeAt", `recScopeAt(kind, "gm", 1, 2)`, 1},
-		{"infraHistoryScope", `infraHistoryScope(kind, "ta", 1)`, 1},
+		{"infraHistoryScope", `infraHistoryScope(kind, "ra", 1)`, 1},
 		{"idp", `sightLockCond(s, "idp", 0)`, 1},
 		{"freier Alias", `histPeople("task", "tk", 1)`, 0},
 	}
