@@ -44,17 +44,14 @@ func shiftPDFSample(persons, weeks int, a3 bool) *shiftPDFDoc {
 	start := time.Date(2026, 12, 21, 0, 0, 0, 0, time.Local) // Montag, mit Weihnachten
 	d := &shiftPDFDoc{Lang: "de", A3: a3, Title: []string{"Instandhaltung", "Producție Üretim"}, Stamp: start,
 		Company: "Muster Werke GmbH", Address: "Industriestraße 5 · 86150 Augsburg", Legal: "Muster Werke GmbH · HRB 1", By: "Jürgen Öz",
-		Responsible: []string{"Gül Şahin-Yıldız", "Elektro Huber GmbH"}, HasDraft: true, HasPending: true, HasExternal: true, HasPhones: true}
+		Responsible: []string{"Gül Şahin-Yıldız", "Elektro Huber GmbH"}, HasDraft: true, HasPending: true, HasExternal: true}
 	first := []string{"Ștefan", "Gül", "Ѓорѓи", "Jürgen", "Maximiliane"}
 	last := []string{"Țurcanu", "Şahin-Yıldız", "Ќосевски", "Weißmüller", "Lichtenberg"}
 	name := func(i int) string { return fmt.Sprintf("%s P%03d %s", first[i%5], i, last[i%5]) }
 	for w := 0; w < weeks; w++ {
 		var week shiftPDFWeek
 		for i := range week.Days {
-			day := shiftPDFDay{Date: start.AddDate(0, 0, 7*w+i), Phones: []string{"0170 1234567"}}
-			if i == 2 {
-				day.Phones = []string{"0170 1234567", "+49 821 90 55 123-45"}
-			}
+			day := shiftPDFDay{Date: start.AddDate(0, 0, 7*w+i)}
 			if day.Date.Month() == 12 && day.Date.Day() == 25 {
 				day.Holiday = "1. Weihnachtstag"
 			}
@@ -72,15 +69,18 @@ func shiftPDFSample(persons, weeks int, a3 bool) *shiftPDFDoc {
 			}
 		}
 		for i := 0; i < 5; i++ {
-			shifts[0].Cells[i].People = append(shifts[0].Cells[i].People, shiftPDFChip{Name: "Montage Kovač", Phone: "0821 55510", External: true})
+			shifts[0].Cells[i].People = append(shifts[0].Cells[i].People, shiftPDFChip{Name: "Montage Kovač", Mobile: "0171 55510", Landline: "0821 55510", External: true})
 		}
 		shifts[2].Cells[6].Under = true
 		week.Shifts = shifts
 		for n, t := range []string{"Rufbereitschaft", "Winterdienst", "Brandschutz", "Ersthelfer", "Rundgang"} {
-			row := shiftPDFRow{Title: t, Sub: []string{"Bereitschaft", "Besondere Tätigkeit", "Zusatzaufgabe"}[n%3], Color: "#EF4444"}
+			row := shiftPDFRow{Title: t, Sub: []string{"Bereitschaft", "Besondere Tätigkeit", "Zusatzaufgabe"}[n%3], Color: "#EF4444", Standby: n == 0}
 			for i := range row.Cells {
 				if n == 0 || i < 5 && (i+n)%3 == 0 {
 					row.Cells[i].People = []shiftPDFChip{{Name: name((n + i) % persons)}}
+					if n == 0 {
+						row.Cells[i].People[0] = shiftPDFChip{Name: name((n + i) % persons), Mobile: "0170 1234567", Landline: "+49 821 90 55 123-45", Wrap: true}
+					}
 				}
 			}
 			week.Duties = append(week.Duties, row)
@@ -127,7 +127,7 @@ func TestShiftPDFPagination(t *testing.T) {
 			}
 			text := strings.Join(shiftPDFPages(t, data), "")
 			for _, want := range []string{"Schichtplan – Instandhaltung", "Muster Werke GmbH", "Verantwortlich: Gül", "Elektro Huber GmbH", "Frühschicht",
-				"Rufbereitschaft", "Abwesend", "extern = ohne Benutzerkonto", "0170 1234567", "+49 821 90 55 123-45", "Stand: 21.12.2026"} {
+				"Rufbereitschaft", "Abwesend", "extern = ohne Benutzerkonto", "Mobil 0170 1234567", "Festnetz +49 821 90 55 123-45", "Stand: 21.12.2026"} {
 				if !strings.Contains(text, want) {
 					t.Errorf("%q fehlt im Text", want)
 				}

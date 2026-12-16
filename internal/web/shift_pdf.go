@@ -40,12 +40,14 @@ type shiftPDFDay struct {
 	Date    time.Time
 	Holiday string
 	Outside bool // Monatsausdruck: Tag außerhalb des Monats
-	Phones  []string
 }
 
 // shiftPDFChip: ein Name in einem Feld.
 type shiftPDFChip struct {
-	Name, Phone    string
+	Name           string
+	Mobile         string // Nummern nur bei „Telefon anzeigen“ bzw. externen Einträgen
+	Landline       string
+	Wrap           bool   // Bereitschaft: ganze Feldbreite, langer Name bricht um
 	Note           string // „Urlaub“, „abwesend“ …
 	Color          string // nur in der Zeile „Abwesend“
 	Draft, Pending bool
@@ -61,6 +63,7 @@ type shiftPDFCell struct {
 type shiftPDFRow struct {
 	Title, Sub, Color string
 	MinStaff          int
+	Standby           bool // Bereitschaft: doppelt so hoch
 	Cells             [7]shiftPDFCell
 }
 
@@ -80,7 +83,7 @@ type shiftPDFDoc struct {
 	Responsible             []string
 	Weeks                   []shiftPDFWeek
 	HasDraft, HasPending    bool
-	HasExternal, HasPhones  bool
+	HasExternal             bool
 	Stamp                   time.Time
 	Company, Address, Legal string
 	Logo                    string
@@ -492,25 +495,17 @@ func (h *Handler) shiftPDFWeekData(r *http.Request, q shiftPDFQuery, d *shiftPDF
 		t := monday.AddDate(0, 0, i)
 		inside[i] = !t.Before(q.From) && !t.After(q.To)
 		out.Days[i] = shiftPDFDay{Date: t, Holiday: day.Holiday, Outside: !inside[i]}
-		if inside[i] {
-			out.Days[i].Phones = day.Phones
-			d.HasPhones = d.HasPhones || len(day.Phones) > 0
-		}
 	}
 	d.HasDraft = d.HasDraft || pd.DraftCount > 0
 
-	// Bereitschaft: die Nummer steht beim Datum, nicht noch einmal im Feld
-	cells := func(row *shiftPDFRow, list []plannerCell, noPhone bool) (used bool) {
+	cells := func(row *shiftPDFRow, list []plannerCell) (used bool) {
 		for i, c := range list {
 			if !inside[i] {
 				continue
 			}
 			row.Cells[i].Under = c.Under
 			for _, p := range c.People {
-				chip := shiftPDFChip{Name: p.Name, Phone: p.Phone, Draft: p.Draft, External: p.External}
-				if noPhone {
-					chip.Phone = ""
-				}
+				chip := shiftPDFChip{Name: p.Name, Mobile: p.Mobile, Landline: p.Landline, Wrap: row.Standby, Draft: p.Draft, External: p.External}
 				d.HasExternal = d.HasExternal || p.External
 				if p.Away != "" {
 					chip.Note = tr(lang, p.Away)
@@ -530,7 +525,7 @@ func (h *Handler) shiftPDFWeekData(r *http.Request, q shiftPDFQuery, d *shiftPDF
 		}
 		row := shiftPDFRow{Title: s.Name, Sub: sub, Color: s.Color, MinStaff: s.MinStaff}
 		// bei „alle Modelle“ nur Schichten, in denen jemand steht
-		if cells(&row, pr.Cells, false) || q.Model != "" {
+		if cells(&row, pr.Cells) || q.Model != "" {
 			out.Shifts = append(out.Shifts, row)
 		}
 	}
@@ -540,8 +535,8 @@ func (h *Handler) shiftPDFWeekData(r *http.Request, q shiftPDFQuery, d *shiftPDF
 		if t.MinStaff > 0 {
 			sub += " · " + tr(lang, "min.") + " " + strconv.Itoa(t.MinStaff)
 		}
-		row := shiftPDFRow{Title: t.Name, Sub: sub, Color: t.Color, MinStaff: t.MinStaff}
-		cells(&row, pr.Cells, t.Kind == "standby")
+		row := shiftPDFRow{Title: t.Name, Sub: sub, Color: t.Color, MinStaff: t.MinStaff, Standby: t.Kind == "standby"}
+		cells(&row, pr.Cells)
 		out.Duties = append(out.Duties, row)
 	}
 	for i, list := range pd.Away {

@@ -12,7 +12,6 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 )
@@ -22,21 +21,31 @@ const (
 	plannerExtPhone = 40
 )
 
+// firstPhone: eine Nummer für Anzeigen mit nur einer Zeile (Widget).
+func firstPhone(mobile, landline string) string {
+	if mobile != "" {
+		return mobile
+	}
+	return landline
+}
+
 // plannerExternal: Angaben für das Auswahlfenster.
 type plannerExternal struct {
-	ID      string `json:"id"`
-	Date    string `json:"date"`
-	Kind    string `json:"kind"` // shift | duty
-	Row     string `json:"row"`
-	Name    string `json:"name"`
-	Phone   string `json:"phone"`
-	CanEdit bool   `json:"canEdit"`
+	ID       string `json:"id"`
+	Date     string `json:"date"`
+	Kind     string `json:"kind"` // shift | duty
+	Row      string `json:"row"`
+	Name     string `json:"name"`
+	Phone    string `json:"phone"`    // Mobil
+	Landline string `json:"landline"` // Festnetz mit Durchwahl
+	CanEdit  bool   `json:"canEdit"`
 }
 
 // plannerExtKnown: früher eingetragen (Vorschlagsliste).
 type plannerExtKnown struct {
-	Name  string `json:"name"`
-	Phone string `json:"phone"`
+	Name     string `json:"name"`
+	Phone    string `json:"phone"`
+	Landline string `json:"landline"`
 }
 
 // canEditExternal: shifts.edit in der Abteilung des Eintrags ("" = für alle → Recht überall)
@@ -64,7 +73,7 @@ func (h *Handler) fillExternalWeek(r *http.Request, d *PlannerData, start time.T
 	}
 	ctx := r.Context()
 	rows, err := h.db.Query(ctx, `SELECT id::text, date::text, COALESCE(shift_id::text, ''), COALESCE(duty_type_id::text, ''),
-			name, phone, COALESCE(department_id::text, '')
+			name, phone, phone_landline, COALESCE(department_id::text, '')
 		FROM plan_externals WHERE date BETWEEN $1 AND $2 ORDER BY lower(name), created_at`, start, start.AddDate(0, 0, 6))
 	if err != nil {
 		componentLog("planer").Warn().Err(err).Msg("externe eintraege laden")
@@ -81,8 +90,8 @@ func (h *Handler) fillExternalWeek(r *http.Request, d *PlannerData, start time.T
 	}
 	canEdit := map[string]bool{}
 	for rows.Next() {
-		var id, date, shift, duty, name, phone, dept string
-		if err := rows.Scan(&id, &date, &shift, &duty, &name, &phone, &dept); err != nil {
+		var id, date, shift, duty, name, phone, landline, dept string
+		if err := rows.Scan(&id, &date, &shift, &duty, &name, &phone, &landline, &dept); err != nil {
 			componentLog("planer").Warn().Err(err).Msg("externe eintraege laden")
 			d.Error = friendlyDBError(err)
 			return
@@ -99,11 +108,11 @@ func (h *Handler) fillExternalWeek(r *http.Request, d *PlannerData, start time.T
 			edit = h.canEditExternal(r, dept)
 			canEdit[dept] = edit
 		}
-		p := plannerPerson{ID: id, Name: name, Short: nameInitials(name), Phone: phone, External: true, CanEdit: edit}
+		p := plannerPerson{ID: id, Name: name, Short: nameInitials(name), Phone: firstPhone(phone, landline), Mobile: phone, Landline: landline, External: true, CanEdit: edit}
 		kind, rowID := "shift", shift
 		if i, ok := shiftIdx[shift]; ok {
 			if d.publicView {
-				p.Phone = ""
+				p.Phone, p.Mobile, p.Landline = "", "", ""
 			}
 			c := &d.Rows[i].Cells[col]
 			c.People = append(c.People, p)
@@ -111,7 +120,7 @@ func (h *Handler) fillExternalWeek(r *http.Request, d *PlannerData, start time.T
 		} else if i, ok := dutyIdx[duty]; ok {
 			kind, rowID = "duty", duty
 			if d.publicView && !d.DutyRows[i].Type.ShowPhone {
-				p.Phone = ""
+				p.Phone, p.Mobile, p.Landline = "", "", ""
 			}
 			c := &d.DutyRows[i].Cells[col]
 			c.People = append(c.People, p)
@@ -120,34 +129,12 @@ func (h *Handler) fillExternalWeek(r *http.Request, d *PlannerData, start time.T
 			continue
 		}
 		if !d.publicView {
-			d.Externals = append(d.Externals, plannerExternal{ID: id, Date: date, Kind: kind, Row: rowID, Name: name, Phone: p.Phone, CanEdit: edit})
+			d.Externals = append(d.Externals, plannerExternal{ID: id, Date: date, Kind: kind, Row: rowID, Name: name, Phone: p.Mobile, Landline: p.Landline, CanEdit: edit})
 		}
 	}
 	if err := rows.Err(); err != nil {
 		componentLog("planer").Warn().Err(err).Msg("externe eintraege laden")
 		d.Error = friendlyDBError(err)
-	}
-}
-
-// fillDayPhones: Nummern der Bereitschaft je Tag für die Kopfzeile. Nur, was im Feld ohnehin
-// stünde (Dienstart mit „Telefon anzeigen“ bzw. die Nummer eines externen Eintrags).
-func fillDayPhones(d *PlannerData) {
-	for i := range d.Days {
-		if i >= 7 {
-			break
-		}
-		var list []string
-		for _, row := range d.DutyRows {
-			if row.Type.Kind != "standby" || i >= len(row.Cells) {
-				continue
-			}
-			for _, p := range row.Cells[i].People {
-				if p.Phone != "" && !slices.Contains(list, p.Phone) {
-					list = append(list, p.Phone)
-				}
-			}
-		}
-		d.Days[i].Phones = list
 	}
 }
 
@@ -182,8 +169,8 @@ func (h *Handler) plannerExtKnown(ctx context.Context, all bool, depts []partner
 	for _, o := range depts {
 		ids = append(ids, o.Value)
 	}
-	rows, err := h.db.Query(ctx, `SELECT name, phone FROM (
-			SELECT DISTINCT ON (lower(name)) name, phone, created_at FROM plan_externals
+	rows, err := h.db.Query(ctx, `SELECT name, phone, phone_landline FROM (
+			SELECT DISTINCT ON (lower(name)) name, phone, phone_landline, created_at FROM plan_externals
 			WHERE $1::boolean OR department_id = ANY($2::uuid[])
 			ORDER BY lower(name), created_at DESC) x
 		ORDER BY created_at DESC LIMIT 100`, all, ids)
@@ -195,7 +182,7 @@ func (h *Handler) plannerExtKnown(ctx context.Context, all bool, depts []partner
 	var out []plannerExtKnown
 	for rows.Next() {
 		var k plannerExtKnown
-		if rows.Scan(&k.Name, &k.Phone) == nil {
+		if rows.Scan(&k.Name, &k.Phone, &k.Landline) == nil {
 			out = append(out, k)
 		}
 	}
@@ -209,6 +196,7 @@ type plannerExtReq struct {
 	RowID      string `json:"row_id"`
 	Name       string `json:"name"`
 	Phone      string `json:"phone"`
+	Landline   string `json:"landline"`
 	Department string `json:"department_id"`
 	ToDate     string `json:"to_date"`
 	ToRow      string `json:"to_row"`
@@ -254,6 +242,7 @@ func (h *Handler) PlannerExternalSaveWeb(w http.ResponseWriter, r *http.Request)
 	}
 	ctx := r.Context()
 	name, phone := plannerExtClean(in.Name, plannerExtName), plannerExtClean(in.Phone, plannerExtPhone)
+	landline := plannerExtClean(in.Landline, plannerExtPhone)
 	day, dayOK := plannerExtDate(in.Date)
 	if in.Kind != "duty" {
 		in.Kind = "shift"
@@ -276,9 +265,9 @@ func (h *Handler) PlannerExternalSaveWeb(w http.ResponseWriter, r *http.Request)
 	} else {
 		shift = in.RowID
 	}
-	if _, err := h.db.Exec(ctx, `INSERT INTO plan_externals (date, shift_id, duty_type_id, name, phone, department_id, created_by)
-		VALUES ($1::date, NULLIF($2, '')::uuid, NULLIF($3, '')::uuid, $4, $5, NULLIF($6, '')::uuid, $7::uuid)`,
-		day, shift, duty, name, phone, in.Department, getUser(r).ID); err != nil {
+	if _, err := h.db.Exec(ctx, `INSERT INTO plan_externals (date, shift_id, duty_type_id, name, phone, department_id, created_by, phone_landline)
+		VALUES ($1::date, NULLIF($2, '')::uuid, NULLIF($3, '')::uuid, $4, $5, NULLIF($6, '')::uuid, $7::uuid, $8)`,
+		day, shift, duty, name, phone, in.Department, getUser(r).ID, landline); err != nil {
 		completionJSON(w, http.StatusBadRequest, map[string]any{"error": friendlyDBError(err)})
 		return
 	}
@@ -326,8 +315,8 @@ func (h *Handler) PlannerExternalDeleteWeb(w http.ResponseWriter, r *http.Reques
 }
 
 // plannerExtInsertSQL: Kopie eines Eintrags auf Tag und Zeile, nicht doppelt.
-const plannerExtInsertSQL = `INSERT INTO plan_externals (date, shift_id, duty_type_id, name, phone, department_id, created_by)
-	SELECT $2::date, NULLIF($3, '')::uuid, NULLIF($4, '')::uuid, s.name, s.phone, s.department_id, $5::uuid
+const plannerExtInsertSQL = `INSERT INTO plan_externals (date, shift_id, duty_type_id, name, phone, department_id, created_by, phone_landline)
+	SELECT $2::date, NULLIF($3, '')::uuid, NULLIF($4, '')::uuid, s.name, s.phone, s.department_id, $5::uuid, s.phone_landline
 	FROM plan_externals s WHERE s.id = $1::uuid AND NOT EXISTS (SELECT 1 FROM plan_externals t
 		WHERE t.date = $2::date AND t.shift_id IS NOT DISTINCT FROM NULLIF($3, '')::uuid
 		  AND t.duty_type_id IS NOT DISTINCT FROM NULLIF($4, '')::uuid

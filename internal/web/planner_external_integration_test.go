@@ -15,7 +15,7 @@ import (
 )
 
 // Schichtplan: freie Einträge (externe Firmen) mit Abteilungsrechten, Mindestbesetzung, Kopieren,
-// und die Nummern der Bereitschaft in der Kopfzeile der Tage.
+// und die Nummern der Bereitschaft (Mobil, Festnetz) im Namensfeld.
 func TestPlannerExternalsIntegration(t *testing.T) {
 	e := newATEnv(t)
 	dA, dB := e.dept("ExA"), e.dept("ExB")
@@ -30,6 +30,7 @@ func TestPlannerExternalsIntegration(t *testing.T) {
 	planA := person("pexa", "Planer", dA, "")
 	boss := person("pexb", "Chef", dB, "")
 	onCall := person("pexc", "Wache", dA, "0170 111222")
+	e.exec(`UPDATE users SET phone = '', phone_internal = '45' WHERE id = $1::uuid`, onCall)
 
 	modelID := e.id(`INSERT INTO shift_models (name) VALUES ($1) RETURNING id::text`, "EM"+e.sfx)
 	shift := e.id(`INSERT INTO shift_definitions (model_id, name, short_name, start_time, end_time, min_staff) VALUES ($1::uuid, 'Frühschicht', 'F', '06:00', '14:00', 2) RETURNING id::text`, modelID)
@@ -65,7 +66,11 @@ func TestPlannerExternalsIntegration(t *testing.T) {
 		return rec.Code
 	}
 	add := func(uid, kind, row, name, phone, dept string) int {
-		return post(h.PlannerExternalSaveWeb, uid, map[string]any{"date": "2026-12-14", "kind": kind, "row_id": row, "name": name, "phone": phone, "department_id": dept})
+		landline := ""
+		if name == "Notdienst Süd" {
+			landline = "0821 700-12"
+		}
+		return post(h.PlannerExternalSaveWeb, uid, map[string]any{"date": "2026-12-14", "kind": kind, "row_id": row, "name": name, "phone": phone, "landline": landline, "department_id": dept})
 	}
 	for _, c := range []struct {
 		label     string
@@ -119,10 +124,32 @@ func TestPlannerExternalsIntegration(t *testing.T) {
 	if c := cellOf(d); len(c.People) != 2 || c.Under {
 		t.Errorf("Mindestbesetzung: %+v", c)
 	}
-	// Nummern der Bereitschaft stehen beim Tag, nur beim Montag
-	if got := strings.Join(d.Days[0].Phones, "|"); got != "0170 111222|0800 999" || len(d.Days[1].Phones) != 0 {
-		t.Errorf("Nummern: %q %v", got, d.Days[1].Phones)
+	// Nummern der Bereitschaft stehen im Feld: Mobil und Festnetz mit Durchwahl
+	numbers := func(d PlannerData) string {
+		var out []string
+		for _, row := range d.DutyRows {
+			if row.Type.ID != duty {
+				continue
+			}
+			for _, p := range row.Cells[0].People {
+				out = append(out, p.Mobile+"/"+p.Landline)
+			}
+		}
+		slices.Sort(out)
+		return strings.Join(out, "|")
 	}
+	company := h.company(context.Background()).Phone
+	wantNumbers := "0170 111222/" + contactPhone("", "45", company) + "|0800 999/0821 700-12"
+	if got := numbers(d); got != wantNumbers {
+		t.Errorf("Nummern: %q, erwartet %q", got, wantNumbers)
+	}
+	// ohne „Telefon anzeigen“ keine Nummern der Mitarbeiter
+	e.exec(`UPDATE duty_types SET show_phone = false WHERE id = $1::uuid`, duty)
+	if got := numbers(load(planA, "")); got != "/|0800 999/0821 700-12" {
+		t.Errorf("ohne Telefon-Haken: %q", got)
+	}
+	e.exec(`UPDATE duty_types SET show_phone = true WHERE id = $1::uuid`, duty)
+
 	if len(d.ExtKnown) == 0 || d.ExtAll || len(d.ExtDepts) != 1 {
 		t.Errorf("Auswahl: %v %v %v", d.ExtKnown, d.ExtAll, d.ExtDepts)
 	}
@@ -135,7 +162,7 @@ func TestPlannerExternalsIntegration(t *testing.T) {
 	d.Tab = "shifts"
 	d.CanPlan = true
 	html := renderPage(t, loadTestTemplates(t), "planner", d)
-	for _, want := range []string{`class="pl-chip ext"`, "Extern hinzufügen", "Firma &lt;script&gt;", `class="ph"`, "0800 999", "Abwesend"} {
+	for _, want := range []string{`class="pl-chip ext"`, "Extern hinzufügen", "Firma &lt;script&gt;", `class="pl-standby"`, "ti-device-mobile", "0800 999", "0821 700-12", "Abwesend"} {
 		if want == "Abwesend" && d.Away == nil {
 			continue
 		}
@@ -154,7 +181,7 @@ func TestPlannerExternalsIntegration(t *testing.T) {
 		t.Errorf("Leitstand: %d", rec.Code)
 	}
 
-	// PDF: Kennzeichen extern, Nummern beim Tag und nicht noch einmal im Feld
+	// PDF: Kennzeichen extern, Nummern im Feld
 	r := withUser(httptest.NewRequest("GET", "/planner/pdf?from=2026-12-14&model="+modelID, nil), user(planA))
 	q, ok := shiftPDFParse(r)
 	if !ok {
@@ -162,18 +189,23 @@ func TestPlannerExternalsIntegration(t *testing.T) {
 	}
 	doc, err := h.loadShiftPDF(r, q)
 	e.must(err)
-	week := doc.Weeks[0]
-	if !doc.HasExternal || !doc.HasPhones || len(week.Days[0].Phones) != 2 {
-		t.Errorf("PDF: %v %v %v", doc.HasExternal, doc.HasPhones, week.Days[0].Phones)
+	if !doc.HasExternal {
+		t.Error("PDF: extern fehlt")
 	}
-	for _, row := range week.Duties {
+	var chips []string
+	for _, row := range doc.Weeks[0].Duties {
 		if row.Title == "Ruf"+e.sfx {
+			if !row.Standby {
+				t.Error("PDF: Bereitschaft nicht erkannt")
+			}
 			for _, c := range row.Cells[0].People {
-				if c.Phone != "" {
-					t.Errorf("Nummer doppelt im Feld: %+v", c)
-				}
+				chips = append(chips, c.Mobile+"/"+c.Landline)
 			}
 		}
+	}
+	slices.Sort(chips)
+	if got := strings.Join(chips, "|"); got != wantNumbers {
+		t.Errorf("PDF-Nummern: %q", got)
 	}
 
 	// Besetzen des Feldes mit „before“ lässt den freien Eintrag stehen

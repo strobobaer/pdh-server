@@ -118,19 +118,50 @@ func (s *shiftSheet) chipLines(c shiftPDFChip) []string {
 		}
 		out = append(out, n)
 	}
-	if c.Phone != "" {
-		out = append(out, "Tel. "+c.Phone)
+	return out
+}
+
+// chipNumbers: Mobil und Festnetz, je eine Zeile; die Nummer wird nie umbrochen.
+func (s *shiftSheet) chipNumbers(c shiftPDFChip) []string {
+	var out []string
+	if c.Mobile != "" {
+		out = append(out, tr(s.d.Lang, "Mobil")+" "+c.Mobile)
+	}
+	if c.Landline != "" {
+		out = append(out, tr(s.d.Lang, "Festnetz")+" "+c.Landline)
 	}
 	return out
 }
 
+// nameLines: bei der Bereitschaft bricht ein langer Name um, sonst wird er gekürzt.
+func (s *shiftSheet) nameLines(c shiftPDFChip, name string, free float64) []string {
+	if !c.Wrap {
+		return []string{name}
+	}
+	s.fontS("", 8)
+	return s.lines(name, free)
+}
+
+// chipFree: Platz für den Namen (rechts bleibt die Schraffur frei).
+func (s *shiftSheet) chipFree(c shiftPDFChip, w float64) float64 {
+	if c.Hatch {
+		return w - 2 - 5*s.scale
+	}
+	return w - 2
+}
+
 func (s *shiftSheet) chipH(c shiftPDFChip) float64 {
-	return (3.9 + 2.7*float64(len(s.chipLines(c)))) * s.scale
+	name := c.Name
+	if c.Draft {
+		name += " *"
+	}
+	extra := len(s.nameLines(c, name, s.chipFree(c, s.col-1.4))) - 1
+	return (3.9 + 3.3*float64(extra) + 2.7*float64(len(s.chipLines(c))+len(s.chipNumbers(c)))) * s.scale
 }
 
 // colsFor: ein einzelner Name bekommt immer die ganze Breite.
 func (s *shiftSheet) colsFor(cell shiftPDFCell) int {
-	if len(cell.People) <= 1 {
+	if len(cell.People) <= 1 || cell.People[0].Wrap {
 		return 1
 	}
 	return s.cols
@@ -151,6 +182,9 @@ func (s *shiftSheet) cellH(cell shiftPDFCell) float64 {
 
 func (s *shiftSheet) rowH(row *shiftPDFRow) float64 {
 	h := 9.0 * s.scale // Name und Zeit in der ersten Spalte
+	if row.Standby {
+		h *= 2 // Bereitschaft: Platz für Name und beide Nummern
+	}
 	for _, cell := range row.Cells {
 		n := s.cellH(cell) + 1.2*s.scale
 		if row.MinStaff > 0 {
@@ -173,7 +207,7 @@ func (s *shiftSheet) layout(parts []sfPart, avail float64) bool {
 	for _, cols := range []int{1, 2} {
 		for scale := 1.0; scale >= sfMinScale-0.001; scale -= 0.04 {
 			s.cols, s.scale = cols, scale
-			sum := s.headH()
+			sum := sfHeadH
 			for _, p := range parts {
 				sum += s.partH(p)
 			}
@@ -191,24 +225,34 @@ func (s *shiftSheet) split(row *shiftPDFRow, avail float64) []*shiftPDFRow {
 	if s.rowH(row) <= avail {
 		return []*shiftPDFRow{row}
 	}
-	per := max(1, int((avail-6*s.scale)/(9.8*s.scale))) * s.cols
+	limit := avail - 6*s.scale
+	var at [7]int
 	var out []*shiftPDFRow
-	for at := 0; ; at += per {
+	for {
 		part := *row
 		more := false
 		for i := range part.Cells {
 			list := row.Cells[i].People
-			part.Cells[i].People = list[min(at, len(list)):min(at+per, len(list))]
-			more = more || len(list) > at+per
+			cols, n, h := s.colsFor(row.Cells[i]), at[i], 0.0
+			for n < len(list) {
+				next := min(n+cols, len(list))
+				line := s.cellH(shiftPDFCell{People: list[n:next]})
+				if n > at[i] && h+line > limit {
+					break
+				}
+				n, h = next, h+line
+			}
+			part.Cells[i].People = list[at[i]:n]
+			at[i] = n
+			more = more || n < len(list)
 		}
 		out = append(out, &part)
 		if !more {
 			return out
 		}
-		part.MinStaff = 0
+		row = &shiftPDFRow{Title: row.Title, Sub: row.Sub, Color: row.Color, Standby: row.Standby, Cells: row.Cells}
 	}
 }
-
 func renderShiftPDF(d *shiftPDFDoc) ([]byte, error) {
 	size, label := "A4", sfLabelA4
 	if d.A3 {
@@ -262,7 +306,7 @@ func renderShiftPDF(d *shiftPDFDoc) ([]byte, error) {
 			}
 			rows := []*shiftPDFRow{p.row}
 			if !onePage {
-				rows = s.split(p.row, s.bottom-top-s.headH()-sfSepH)
+				rows = s.split(p.row, s.bottom-top-sfHeadH-sfSepH)
 			}
 			for _, row := range rows {
 				h := s.rowH(row)
@@ -384,9 +428,6 @@ func (s *shiftSheet) footer() {
 	if s.d.HasExternal {
 		item(tr(lang, "extern = ohne Benutzerkonto"), nil)
 	}
-	if s.d.HasPhones {
-		item(tr(lang, "Nummer beim Datum = Bereitschaft"), nil)
-	}
 	if s.d.HasPending {
 		item("? = "+tr(lang, "beantragt, noch nicht genehmigt"), nil)
 	}
@@ -417,37 +458,11 @@ func (s *shiftSheet) dayFill(day shiftPDFDay, base int) {
 	}
 }
 
-// sfDayHead: Datum eines Tages mit den Nummern der Bereitschaft – die erste daneben, wenn sie
-// Platz hat, alle weiteren darunter.
-func (s *shiftSheet) sfDayHead(day shiftPDFDay) (beside string, below []string) {
-	s.font("B", 9.5)
-	free := s.col - 1.6 - s.GetStringWidth(day.Date.Format("02.01."))
-	s.font("", 7.5)
-	for i, p := range day.Phones {
-		if i == 0 && s.GetStringWidth(stPDFText(p))+1.6 <= free {
-			beside = p
-			continue
-		}
-		below = append(below, s.lines(p, s.col-1)...)
-	}
-	return beside, below
-}
-
-// headH: Höhe der Kopfzeile der Tabelle für die laufende Woche.
-func (s *shiftSheet) headH() float64 {
-	n := 0
-	for _, day := range s.week.Days {
-		_, below := s.sfDayHead(day)
-		n = max(n, len(below))
-	}
-	return sfHeadH + 3.2*float64(n)
-}
-
 // tableHead: „Schicht“ und die Tage (Wochentag über dem Datum).
 func (s *shiftSheet) tableHead() {
 	lang := s.d.Lang
 	y := s.GetY()
-	height := s.headH()
+	height := sfHeadH
 	s.SetDrawColor(190, 190, 190)
 	s.SetLineWidth(0.2)
 	s.SetFillColor(243, 243, 243)
@@ -464,30 +479,12 @@ func (s *shiftSheet) tableHead() {
 			top += " · " + day.Holiday
 		}
 		s.text(x+0.5, y+0.8, s.col-1, 3.4, top, "C")
-		beside, below := s.sfDayHead(day)
-		date := day.Date.Format("02.01.")
 		s.font("B", 9.5)
-		if beside == "" {
-			s.text(x+0.5, y+4.4, s.col-1, 4.2, date, "C")
-		} else {
-			dw := s.GetStringWidth(date) + 0.4
-			s.font("", 7.5)
-			pw := s.GetStringWidth(stPDFText(beside)) + 0.4
-			at := x + (s.col-dw-pw-1.2)/2
-			s.font("B", 9.5)
-			s.text(at, y+4.4, dw, 4.2, date, "L")
-			s.font("", 7.5)
-			s.text(at+dw+1.2, y+4.6, pw, 4, beside, "L")
-		}
-		s.font("", 7.5)
-		for i, l := range below {
-			s.text(x+0.5, y+8.6+3.2*float64(i), s.col-1, 3.2, l, "C")
-		}
+		s.text(x+0.5, y+4.4, s.col-1, 4.2, day.Date.Format("02.01."), "C")
 		x += s.col
 	}
 	s.SetXY(sfMargin, y+height)
 }
-
 func (s *shiftSheet) separator(title string) {
 	y, h := s.GetY(), sfSepH*s.scale
 	s.SetFillColor(236, 236, 236)
@@ -538,18 +535,31 @@ func (s *shiftSheet) chip(c shiftPDFChip, x, y, w float64, color string, short b
 	if c.Draft {
 		name += " *"
 	}
+	lines := s.nameLines(c, name, s.chipFree(c, w))
 	s.fontS("", 8)
-	free := w - 2
-	if c.Hatch {
-		free -= 5 * s.scale // Schraffur freihalten
+	ty := y + 0.3*s.scale
+	for _, l := range lines {
+		s.text(x+1.6, ty, s.chipFree(c, w), 3.3*s.scale, l, "L")
+		ty += 3.3 * s.scale
 	}
-	s.text(x+1.6, y+0.3*s.scale, free, 3.3*s.scale, name, "L")
+	ty -= 0.1 * s.scale
 	s.fontS("", 6.8)
-	for i, l := range s.chipLines(c) {
-		s.text(x+1.6, y+(3.5+2.7*float64(i))*s.scale, w-2, 2.8*s.scale, l, "L")
+	for _, l := range s.chipLines(c) {
+		s.text(x+1.6, ty, w-2, 2.8*s.scale, l, "L")
+		ty += 2.7 * s.scale
+	}
+	for _, l := range s.chipNumbers(c) {
+		// lange Nummern kleiner statt abgeschnitten
+		for size := 6.8; size > 4.6; size -= 0.2 {
+			s.fontS("", size)
+			if s.GetStringWidth(stPDFText(l)) <= w-2 {
+				break
+			}
+		}
+		s.text(x+1.6, ty, w-2, 2.8*s.scale, l, "L")
+		ty += 2.7 * s.scale
 	}
 }
-
 func (s *shiftSheet) row(row *shiftPDFRow, h float64) {
 	y := s.GetY()
 	color := sfParse(row.Color)
