@@ -3,9 +3,12 @@ package cloudflare
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
+	"strings"
 )
 
 // Cloudflare Access (Zero Trust): Anwendungen und ihre Richtlinien. Das PDH legt hier nur die
@@ -33,6 +36,7 @@ type AccessApp struct {
 	Domain          string         `json:"domain"`
 	Type            string         `json:"type"`
 	SessionDuration string         `json:"session_duration,omitempty"`
+	AUD             string         `json:"aud,omitempty"` // Audience-Kennung (nur gelesen)
 	Policies        []AccessPolicy `json:"policies,omitempty"`
 	// Weitere Namen, für die dieselbe Anwendung gilt (nur gelesen; das PDH setzt sie nie).
 	SelfHostedDomains []string            `json:"self_hosted_domains,omitempty"`
@@ -135,4 +139,49 @@ func (c *Client) CreateAccessPolicy(ctx context.Context, account, app string, p 
 func (c *Client) DeleteAccessApp(ctx context.Context, account, app string) error {
 	_, err := c.do(ctx, http.MethodDelete, "/accounts/"+url.PathEscape(account)+"/access/apps/"+url.PathEscape(app), nil, nil)
 	return err
+}
+
+var accessTeamRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
+
+// AccessTeamName liest den Team-Namen der Zero-Trust-Organisation („<team>.cloudflareaccess.com“).
+// Der Token braucht dafür „Access: Organizations, Identity Providers, and Groups Read“ (Konto).
+// Eine andere Domain wird nicht geraten: cloudflared baut die Adresse selbst aus dem Team-Namen.
+func (c *Client) AccessTeamName(ctx context.Context, account string) (string, error) {
+	var org struct {
+		AuthDomain string `json:"auth_domain"`
+	}
+	if _, err := c.do(ctx, http.MethodGet, "/accounts/"+url.PathEscape(account)+"/access/organizations", nil, &org); err != nil {
+		return "", err
+	}
+	team, ok := strings.CutSuffix(strings.ToLower(strings.TrimSpace(org.AuthDomain)), ".cloudflareaccess.com")
+	if !ok || !accessTeamRe.MatchString(team) {
+		return "", errors.New("Cloudflare: unerwartete Antwort (kein Team-Name)")
+	}
+	return team, nil
+}
+
+// AccessCheck: cloudflared prüft vor dem Weiterleiten das Access-Token selbst (originRequest.access).
+type AccessCheck struct {
+	Required bool     `json:"required"`
+	TeamName string   `json:"teamName"`
+	AudTag   []string `json:"audTag"`
+}
+
+// AccessOrigin: originRequest mit dieser Prüfung. Ohne Team-Namen oder AUD gibt es keine (nil):
+// eine halbe Angabe würde jede Verbindung abweisen oder die ganze Tunnel-Einstellung ungültig machen.
+func AccessOrigin(team, aud string) json.RawMessage {
+	if team == "" || aud == "" {
+		return nil
+	}
+	raw, _ := json.Marshal(map[string]AccessCheck{"access": {Required: true, TeamName: team, AudTag: []string{aud}}})
+	return raw
+}
+
+// Access liest die Prüfung einer Regel.
+func (i Ingress) Access() AccessCheck {
+	var o struct {
+		Access AccessCheck `json:"access"`
+	}
+	_ = json.Unmarshal(i.OriginRequest, &o)
+	return o.Access
 }

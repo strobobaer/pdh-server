@@ -504,7 +504,7 @@ func TestSSHClusterAndMirrorCanStillClose(t *testing.T) {
 	t.Run("Verbund", func(t *testing.T) {
 		h, f, _, _ := sshTestHandler(t)
 		sshOn(t, h, nil)
-		h.mlock.cluster = func() bool { return true }
+		sshHAMode(h, "duo", nil)
 		out := sshPost(h, h.SSHCardWeb, "/admin/server-config/ssh/card", url.Values{})
 		if !strings.Contains(out, "data-ssh-id=\"disable\"") || !strings.Contains(out, "data-ssh-state=\"verbund\"") {
 			t.Fatalf("Karte im Verbund:\n%s", out)
@@ -726,3 +726,151 @@ func (w *lockProbeWriter) Write(b []byte) (int, error) {
 }
 
 func (w *lockProbeWriter) WriteString(b string) (int, error) { return w.Write([]byte(b)) }
+
+// sshOurRule: die Regel des SSH-Zugangs in der Attrappe.
+func sshOurRule(t *testing.T, f *sshFakeCF) cloudflare.Ingress {
+	t.Helper()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, x := range f.ingress {
+		if x.Hostname == "ssh.firma.de" {
+			return x
+		}
+	}
+	t.Fatalf("kein SSH-Ziel: %+v", f.ingress)
+	return cloudflare.Ingress{}
+}
+
+func sshCard(h *Handler) string {
+	return sshPost(h, h.SSHCardWeb, "/admin/server-config/ssh/card", url.Values{})
+}
+
+// Das Ziel trägt originRequest.access; andere Ziele behalten ihre Angaben.
+func TestSSHIngressAccessCheck(t *testing.T) {
+	h, f, _, _ := sshTestHandler(t)
+	other := cloudflare.Ingress{Hostname: "pdh.firma.de", Service: "https://127.0.0.1:443", OriginRequest: json.RawMessage(`{"noTLSVerify":true}`)}
+	f.ingress = []cloudflare.Ingress{other, {Service: "http_status:404"}}
+	sshOn(t, h, nil)
+	f.mu.Lock()
+	aud := f.apps[0].AUD
+	first := string(f.ingress[0].OriginRequest)
+	f.mu.Unlock()
+	want := `{"access":{"required":true,"teamName":"firma","audTag":["` + aud + `"]}}`
+	if got := string(sshOurRule(t, f).OriginRequest); aud == "" || got != want {
+		t.Errorf("originRequest = %s, want %s", got, want)
+	}
+	if first != string(other.OriginRequest) {
+		t.Errorf("anderes Ziel verändert: %s", first)
+	}
+	if out := sshCard(h); !strings.Contains(out, "prüft die Access-Anmeldung zusätzlich selbst") {
+		t.Errorf("Karte ohne Bestätigung:\n%s", out)
+	}
+	// Anwendung neu angelegt (andere AUD): sie schützt weiter, also bleibt offen; die Karte warnt.
+	f.mu.Lock()
+	f.apps[0].AUD = "aud-neu"
+	f.mu.Unlock()
+	h.sshWatchOnce(context.Background())
+	if out := sshCard(h); !strings.Contains(out, "passt nicht mehr zur Access-Anwendung") || !strings.Contains(out, `data-ssh-state="offen"`) {
+		t.Errorf("Karte bei anderer AUD:\n%s", out)
+	}
+	sshOff(h)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.apps) != 0 || len(f.records) != 0 || len(f.ingress) != 2 || string(f.ingress[0].OriginRequest) != string(other.OriginRequest) {
+		t.Errorf("Aufräumen: %+v %+v %+v", f.apps, f.records, f.ingress)
+	}
+}
+
+// Ohne Team-Namen oder AUD wird wie bisher freigeschaltet, ohne originRequest, und die Karte sagt es.
+func TestSSHIngressWithoutAccessCheck(t *testing.T) {
+	cases := []struct {
+		name  string
+		setup func(f *sshFakeCF)
+		want  string
+	}{
+		{"Recht fehlt", func(f *sshFakeCF) { f.authOrg = true }, "Access: Organizations, Identity Providers, and Groups Read"},
+		{"fremde Domain", func(f *sshFakeCF) { f.authDom = "firma.example.com" }, "Der Team-Name ließ sich bei Cloudflare nicht lesen"},
+		{"keine AUD", func(f *sshFakeCF) { f.noAUD = true }, "keine Kennung (AUD)"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			h, f, _, _ := sshTestHandler(t)
+			c.setup(f)
+			sshOn(t, h, nil)
+			if got := sshOurRule(t, f).OriginRequest; len(got) != 0 {
+				t.Errorf("originRequest: %s", got)
+			}
+			if out := sshCard(h); !strings.Contains(out, c.want) {
+				t.Errorf("Karte ohne %q:\n%s", c.want, out)
+			}
+			sshOff(h)
+			sshWantGone(t, f, c.name)
+		})
+	}
+}
+
+// Schon vor dem Freischalten nennt die Karte das fehlende Recht, ohne zu sperren.
+func TestSSHCardNamesMissingRightBeforeEnable(t *testing.T) {
+	h, f, _, _ := sshTestHandler(t)
+	f.authOrg = true
+	out := sshCard(h)
+	if !strings.Contains(out, "Access: Organizations, Identity Providers, and Groups Read") || !strings.Contains(out, `data-ssh-state="bereit"`) {
+		t.Errorf("Karte:\n%s", out)
+	}
+}
+
+// Eine selbst angelegte Anwendung: ihre AUD kommt ins Ziel.
+func TestSSHIngressAccessCheckOwnApp(t *testing.T) {
+	h, f, _, _ := sshTestHandler(t)
+	f.apps = []cloudflare.AccessApp{{ID: "own1", Name: "Meine", Domain: "ssh.firma.de", Type: "self_hosted", AUD: "aud-eigen"}}
+	f.policies = map[string][]cloudflare.AccessPolicy{"own1": {sshEmailPolicy("admin@firma.de")}}
+	sshOn(t, h, url.Values{"own_app": {"Meine"}, "emails": {""}})
+	got := sshOurRule(t, f).Access()
+	if !got.Required || got.TeamName != "firma" || len(got.AudTag) != 1 || got.AudTag[0] != "aud-eigen" {
+		t.Errorf("Prüfung: %+v", got)
+	}
+}
+
+// sshHAMode: eingerichtetes pdh-ha (node.json) mit dieser Betriebsart; err = Stand nicht lesbar.
+func sshHAMode(h *Handler, mode string, err error) {
+	h.mlock.cluster = func() bool { return true }
+	h.netHAHook = func(context.Context) (haStatus, error) { return haStatus{Configured: true, Mode: mode}, err }
+}
+
+// Betriebsart „einzel“ ist trotz node.json ein Einzelserver.
+func TestSSHSingleModeIsNoCluster(t *testing.T) {
+	h, f, _, _ := sshTestHandler(t)
+	sshHAMode(h, "einzel", nil)
+	if out := sshCard(h); strings.Contains(out, "data-ssh-state=\"verbund\"") || !strings.Contains(out, "data-ssh-form") {
+		t.Fatalf("Karte in der Betriebsart einzel:\n%s", out)
+	}
+	sshOn(t, h, nil)
+	h.sshWatchOnce(context.Background())
+	if f.count("DELETE") != 0 || !strings.Contains(sshCard(h), "data-ssh-state=\"offen\"") {
+		t.Fatalf("in der Betriebsart einzel beendet:\n%s", sshCard(h))
+	}
+}
+
+// Stand nicht lesbar: sicher „Verbund“ mit Grund; ein offener Zugang endet erst, wenn das so bleibt.
+func TestSSHUnreadableHAStatus(t *testing.T) {
+	h, f, _, _ := sshTestHandler(t)
+	sshHAMode(h, "", errors.New("Socket fehlt"))
+	out := sshCard(h)
+	if !strings.Contains(out, "data-ssh-state=\"verbund\"") || !strings.Contains(out, "Socket fehlt") || strings.Contains(out, "data-ssh-form") {
+		t.Fatalf("Karte:\n%s", out)
+	}
+	if _, err := h.sshEnable(context.Background(), "a1", "x", sshEnableIn{Host: "ssh.firma.de", Emails: "a@firma.de"}); err == nil || !strings.Contains(err.Error(), "Socket fehlt") {
+		t.Fatalf("Freischalten: %v", err)
+	}
+	sshHAMode(h, "einzel", nil)
+	sshOn(t, h, nil)
+	sshHAMode(h, "", errors.New("Socket fehlt"))
+	for i := 1; i < sshUnreadMax; i++ {
+		h.sshWatchOnce(context.Background())
+	}
+	if out := sshCard(h); !strings.Contains(out, "data-ssh-id=\"disable\"") || !strings.Contains(out, "bleibt das so") {
+		t.Fatalf("zu früh beendet:\n%s", out)
+	}
+	h.sshWatchOnce(context.Background())
+	sshWantGone(t, f, "pdh-ha nicht lesbar")
+}

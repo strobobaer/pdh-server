@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.215] – 2026-12-16
+## [0.82.217] – 2026-12-16
 
 ### Neu
 
@@ -30,6 +30,34 @@ im Kapitel „Versionen & Updates“ an.
 - Befehle zum Installieren und Vertrauen gibt es nur bei verschlüsseltem Aufruf (https). Der Vertrauensbefehl prüft vorher Fingerabdruck, „nur Codesignatur“ und „keine Zertifizierungsstelle“, der Installationsbefehl zusätzlich die Signatur und den erwarteten Unterzeichner.
 - Der Schlüssel der Code-Signatur ist für die Statistik (Grafana) nicht lesbar; Reste abgebrochener Signierläufe löscht das PDH beim Start.
 - Eine Wiederherstellung als Testkopie entfernt Code-Signatur, signierte Programmdatei, Verteil- und Download-Codes und sperrt alle gekoppelten PCs.
+
+## [0.82.216] – 2026-12-16
+
+### Neu
+- Projekte haben den Reiter „Zeitplan“: Aufgaben als Balken, Meilensteine als Raute am prognostizierten Termin mit Marke des geplanten Termins und Linie für heute.
+- Die Raute im Zeitplan lässt sich ziehen oder mit den Pfeiltasten verschieben; das ändert die Prognose (nur wer das Projekt bearbeiten darf, und die verantwortliche Person).
+- Meilensteine lassen sich mit Aufgaben des Projekts verknüpfen; auf Wunsch gilt ein Meilenstein von selbst als erreicht, sobald alle verknüpften Aufgaben erledigt sind, und ist wieder offen, wenn eine davon wieder geöffnet wird.
+
+### Geändert
+- Verworfene Aufgaben zählen bei den Aufgaben eines Meilensteins nicht mehr mit.
+
+## [0.82.215] – 2026-12-16
+
+### Behoben
+
+- SSH-Zugang über Cloudflare: Ein Server mit eingerichtetem Ausfallschutz in der Betriebsart „einzel“ gilt jetzt als Einzelserver; die Karte lässt sich nutzen.
+
+### Sicherheit
+
+- SSH-Zugang über Cloudflare: Der Tunnel (cloudflared) auf dem Server prüft die Access-Anmeldung jetzt zusätzlich selbst, bevor er zum SSH-Dienst weiterleitet.
+- Dafür braucht der API-Token das Recht „Zugriff: Organisationen, Identitätsanbieter und Gruppen – Lesen“; fehlt es, lässt sich der Zugang wie bisher freischalten und die Karte weist darauf hin.
+- Ein beim Update schon offener Zugang bleibt unverändert; die zusätzliche Prüfung kommt nach dem Ausschalten und erneuten Freischalten.
+
+## [0.82.214] – 2026-12-16
+
+### Neu
+
+- Die Erstinstallation richtet auf Wunsch auch die eigene Nextcloud-App „PDH“ ein: bei „Nextcloud-Apps“ die Kennung `pdh` eintragen.
 
 ## [0.82.213] – 2026-12-16
 

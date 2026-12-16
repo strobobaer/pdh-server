@@ -100,6 +100,7 @@ type milestoneView struct {
 	ResponsibleID, ResponsibleName string
 	TaskTotal, TaskDone            int
 	Auto                           bool
+	AutoActive                     bool // Automatik mit mindestens einer zählenden Aufgabe (auch nicht sichtbaren)
 	CanStatus                      bool // darf die Person Status und Prognose setzen
 	Stored                         string
 	EffectiveISO                   string
@@ -116,7 +117,9 @@ func isoToDE(s string) string {
 const milestoneSelect = `SELECT m.id::text, m.project_id::text, p.name, m.name, m.description, m.phase, m.sort_order,
 	to_char(m.planned_date, 'YYYY-MM-DD'), COALESCE(to_char(m.forecast_date, 'YYYY-MM-DD'), ''),
 	COALESCE(to_char(m.reached_date, 'YYYY-MM-DD'), ''), m.status, m.auto_from_tasks,
-	COALESCE(m.responsible_id::text, ''), COALESCE(NULLIF(btrim(u.first_name || ' ' || u.last_name), ''), '')
+	COALESCE(m.responsible_id::text, ''), COALESCE(NULLIF(btrim(u.first_name || ' ' || u.last_name), ''), ''),
+	m.auto_from_tasks AND EXISTS (SELECT 1 FROM project_milestone_tasks mt JOIN tasks t ON t.id = mt.task_id
+		WHERE mt.milestone_id = m.id AND t.project_id = m.project_id AND ` + msCountableTask + `)
   FROM project_milestones m
   JOIN projects p ON p.id = m.project_id
   LEFT JOIN users u ON u.id = m.responsible_id`
@@ -126,7 +129,7 @@ type msScanner interface{ Scan(dest ...any) error }
 func scanMilestone(rows msScanner, today string) (milestoneView, error) {
 	var m milestoneView
 	err := rows.Scan(&m.ID, &m.ProjectID, &m.ProjectName, &m.Name, &m.Description, &m.Phase, &m.Sort,
-		&m.PlannedISO, &m.ForecastISO, &m.ReachedISO, &m.Stored, &m.Auto, &m.ResponsibleID, &m.ResponsibleName)
+		&m.PlannedISO, &m.ForecastISO, &m.ReachedISO, &m.Stored, &m.Auto, &m.ResponsibleID, &m.ResponsibleName, &m.AutoActive)
 	if err != nil {
 		return m, err
 	}
@@ -217,9 +220,9 @@ func (h *Handler) milestoneTaskStats(ctx context.Context, cs constructionSight, 
 	}
 	lock, largs := projectTaskLock(cs, 1)
 	rows, err := h.db.Query(ctx, `SELECT mt.milestone_id::text, COUNT(*)::int,
-		COUNT(*) FILTER (WHERE t.status IN ('resolved','closed') OR t.archived_at IS NOT NULL)::int
+		COUNT(*) FILTER (WHERE t.status::text IN ('resolved','closed'))::int
 		FROM project_milestone_tasks mt JOIN tasks t ON t.id = mt.task_id
-		WHERE mt.milestone_id::text = ANY($1)`+strings.ReplaceAll(lock, "infrastructure_id", "t.infrastructure_id")+` GROUP BY mt.milestone_id`,
+		WHERE mt.milestone_id::text = ANY($1) AND `+msCountableTask+strings.ReplaceAll(lock, "infrastructure_id", "t.infrastructure_id")+` GROUP BY mt.milestone_id`,
 		append([]any{ids}, largs...)...)
 	if err != nil {
 		componentLog("projekte").Error().Err(err).Msg("aufgaben je meilenstein zählen")
@@ -296,6 +299,7 @@ type milestonePane struct {
 	MsgOK           bool
 	Err             bool
 	Today           string
+	OpenID          string // diese Zeile bleibt nach dem Speichern aufgeklappt
 }
 
 func (p milestonePane) Language() string { return p.Lang }
@@ -363,12 +367,44 @@ func (h *Handler) MilestoneBriefWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	lang := h.requestLang(r)
 	w.Header().Set("Cache-Control", "no-store")
-	h.renderFragment(w, "project-milestone-brief", msBrief{Lang: lang, History: h.queryHistory(r.Context(), "milestone", mid, 12)})
+	brief := msBrief{Lang: lang, ProjectID: id, MID: mid, History: h.queryHistory(r.Context(), "milestone", mid, 12)}
+	m, ok := h.msLoad(r.Context(), id, mid)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	brief.Auto = m.Auto
+	brief.CanEdit = h.mayEditMilestones(r, id) && !h.Mirror().On
+	tasks, err := h.milestoneBriefTasks(r, id, mid, lang)
+	if err != nil {
+		componentLog("projekte").Error().Err(err).Str("projekt", id).Msg("aufgaben des meilensteins laden")
+		brief.TaskErr = true
+	}
+	brief.Tasks = tasks
+	for _, t := range tasks {
+		if t.Linked {
+			brief.LinkedN++
+		}
+	}
+	// Vorgeschlagen (Entwurf, Frage 3) nur bei offenem Meilenstein ohne jede Verknüpfung, auch ohne
+	// verborgene: sonst ginge beim Speichern ein „Erreicht“ von Hand oder bewusster Handbetrieb verloren
+	if !brief.Auto && m.State != msReached && m.State != msDropped {
+		var links int
+		if err := h.db.QueryRow(r.Context(), `SELECT count(*) FROM project_milestone_tasks WHERE milestone_id = $1::uuid`, mid).Scan(&links); err == nil {
+			brief.Auto = links == 0
+		}
+	}
+	h.renderFragment(w, "project-milestone-brief", brief)
 }
 
 type msBrief struct {
-	Lang    string
-	History []HistoryView
+	Lang           string
+	ProjectID, MID string
+	Tasks          []planTask
+	LinkedN        int
+	Auto, CanEdit  bool
+	TaskErr        bool
+	History        []HistoryView
 }
 
 func (b msBrief) Language() string { return b.Lang }
@@ -400,14 +436,35 @@ func (h *Handler) msWriteGate(w http.ResponseWriter, r *http.Request, projectID 
 	return h.msReadGate(w, r, projectID)
 }
 
-// msReply: die Seite nach einer Änderung (mit Meldung).
+// msReply: die Seite nach einer Änderung (mit Meldung). Mit view=plan antwortet der Zeitplan; die
+// jeweils andere Ansicht lädt über das Ereignis aus HX-Trigger nach.
 func (h *Handler) msReply(w http.ResponseWriter, r *http.Request, projectID, msg string, ok bool) {
 	w.Header().Set("Cache-Control", "no-store")
+	plan := r.FormValue("view") == "plan"
 	if r.Header.Get("HX-Request") != "true" {
-		http.Redirect(w, r, "/projects/"+projectID+"?tab=milestones", http.StatusSeeOther)
+		tab := "milestones"
+		if plan {
+			tab = "plan"
+		}
+		http.Redirect(w, r, "/projects/"+projectID+"?tab="+tab, http.StatusSeeOther)
 		return
 	}
-	h.renderFragment(w, "project-milestones", h.milestonePaneFor(r, projectID, tr(h.requestLang(r), msg), ok))
+	text := tr(h.requestLang(r), msg)
+	if plan {
+		if ok {
+			w.Header().Set("HX-Trigger", "ms-plan-changed")
+		}
+		h.renderFragment(w, "project-plan", h.planViewFor(r, projectID, text, ok))
+		return
+	}
+	if ok {
+		w.Header().Set("HX-Trigger", "ms-changed")
+	}
+	pane := h.milestonePaneFor(r, projectID, text, ok)
+	if strings.HasSuffix(r.URL.Path, "/tasks") {
+		pane.OpenID = chi.URLParam(r, "mid")
+	}
+	h.renderFragment(w, "project-milestones", pane)
 }
 
 // msInput: geprüfte Formularwerte.
@@ -613,6 +670,15 @@ func (h *Handler) MilestoneStatusWeb(w http.ResponseWriter, r *http.Request) {
 		h.msReply(w, r, id, "Das Erreichtdatum ist kein gültiges Datum.", false)
 		return
 	}
+	// Automatik: „erreicht“ setzt und nimmt allein die Datenbank (Migration 355)
+	if m.AutoActive && (act == "reach" || act == "reopen" || (m.State == msReached && (act == "risk" || act == "open"))) {
+		h.msReply(w, r, id, "Dieser Meilenstein wird automatisch erreicht, wenn alle verknüpften Aufgaben erledigt sind. Stelle ihn sonst bei den verknüpften Aufgaben auf Handbetrieb um.", false)
+		return
+	}
+	if act == "forecast" && (m.State == msReached || m.State == msDropped) {
+		h.msReply(w, r, id, "Die Prognose lässt sich nur bei einem offenen Meilenstein ändern.", false)
+		return
+	}
 	today := msToday()
 	if reachedOn == "" {
 		reachedOn = today
@@ -635,8 +701,7 @@ func (h *Handler) MilestoneStatusWeb(w http.ResponseWriter, r *http.Request) {
 	case "drop":
 		status, msg = msDropped, "entfällt"
 	case "forecast":
-		status, reached = m.Stored, m.ReachedISO
-		msg = "Prognose " + dashIfEmpty(isoToDE(forecast))
+		status = m.Stored
 	default:
 		h.msReply(w, r, id, "Unbekannte Aktion.", false)
 		return
@@ -644,14 +709,42 @@ func (h *Handler) MilestoneStatusWeb(w http.ResponseWriter, r *http.Request) {
 	if act == "reach" || act == "drop" {
 		forecast = m.ForecastISO
 	}
-	if _, err := h.db.Exec(r.Context(), `UPDATE project_milestones SET status = $3, reached_date = NULLIF($4, '')::date,
+	if act == "forecast" || act == "risk" || act == "open" {
+		// nur solange offen und ohne Erreichtdatum: ein gleichzeitig von der Datenbank gesetztes
+		// „erreicht“ (Migration 355) darf nicht überschrieben werden. „forecast“ lässt den Status stehen.
+		newStatus := status
+		if act == "forecast" {
+			newStatus = ""
+		}
+		tag, err := h.db.Exec(r.Context(), `UPDATE project_milestones SET status = COALESCE(NULLIF($3, ''), status),
+				forecast_date = NULLIF($4, '')::date, updated_at = now()
+			WHERE id = $1::uuid AND project_id = $2::uuid AND reached_date IS NULL AND status NOT IN ('reached', 'dropped')`, mid, id, newStatus, forecast)
+		if err != nil {
+			componentLog("projekte").Error().Err(err).Str("projekt", id).Msg("meilenstein status")
+			h.msReply(w, r, id, database.UserError(err).Error(), false)
+			return
+		}
+		if tag.RowsAffected() == 0 {
+			refused := "Das geht nur bei einem offenen Meilenstein."
+			if act == "forecast" {
+				refused = "Die Prognose lässt sich nur bei einem offenen Meilenstein ändern."
+			}
+			h.msReply(w, r, id, refused, false)
+			return
+		}
+	} else if _, err := h.db.Exec(r.Context(), `UPDATE project_milestones SET status = $3, reached_date = NULLIF($4, '')::date,
 			forecast_date = NULLIF($5, '')::date, updated_at = now()
 		WHERE id = $1::uuid AND project_id = $2::uuid`, mid, id, status, reached, forecast); err != nil {
 		componentLog("projekte").Error().Err(err).Str("projekt", id).Msg("meilenstein status")
 		h.msReply(w, r, id, database.UserError(err).Error(), false)
 		return
 	}
-	h.msHistory(r.Context(), id, mid, "„"+m.Name+"“: "+msg, "status", m.Stored, status, u.ID)
+	switch {
+	case act != "forecast":
+		h.msHistory(r.Context(), id, mid, "„"+m.Name+"“: "+msg, "status", m.Stored, status, u.ID)
+	case forecast != m.ForecastISO:
+		h.msHistory(r.Context(), id, mid, "„"+m.Name+"“: Prognose "+dashIfEmpty(isoToDE(m.ForecastISO))+" → "+dashIfEmpty(isoToDE(forecast)), "forecast", m.ForecastISO, forecast, u.ID)
+	}
 	h.msReply(w, r, id, "Gespeichert.", true)
 }
 

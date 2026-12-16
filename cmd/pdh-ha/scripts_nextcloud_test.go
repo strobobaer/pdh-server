@@ -175,7 +175,34 @@ nc_occ() { echo "occ $2 $3"; [ "$3" != deck ]; }
 	}
 }
 
-// TestNextcloudVerbundPruefungen: Rolle, Kennungen und pg_hba werden geprüft.
+// TestNextcloudPdhApp: Die eigene App „pdh“ steht in keinem App-Store. Sie wird aus dem
+// Repository kopiert und eingeschaltet, für eine nicht freigegebene Nextcloud-Version
+// erzwungen; fehlt die Quelle, bricht nichts ab.
+func TestNextcloudPdhApp(t *testing.T) {
+	// Die Attrappe lehnt „app:enable pdh“ ohne --force ab.
+	stub := `warn() { echo "WARN $*"; }
+chown() { echo "chown $*"; }
+nc_occ() { echo "occ $2 $3 $4"; [ "$3" != pdh ]; }
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/src/appinfo" "$tmp/nc"
+echo x > "$tmp/src/appinfo/info.xml"
+`
+	out, code := runShellFuncs(t, []string{"install_pdh_app"}, stub+`install_pdh_app "$tmp/nc" "$tmp/src"
+[ -f "$tmp/nc/apps/pdh/appinfo/info.xml" ] && echo kopiert
+install_pdh_app "$tmp/nc" "$tmp/fehlt"`)
+	if code != 0 {
+		t.Errorf("Ausgang %d\n%s", code, out)
+	}
+	for _, want := range []string{"occ app:enable pdh", "occ app:enable --force pdh", "WARN App 'pdh' is not released", "kopiert", "WARN App 'pdh' not found", "chown -R www-data:www-data"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("Ausgabe ohne %q:\n%s", want, out)
+		}
+	}
+	mustContain(t, "install_default_apps", scriptFuncOf(t, ncScript, "install_default_apps"), "/../nextcloud-app/pdh")
+}
+
+// TestNextcloudVerbundPruefungen:Rolle, Kennungen und pg_hba werden geprüft.
 func TestNextcloudVerbundPruefungen(t *testing.T) {
 	f := scriptFuncOf(t, ncScript, "verbund_pruefen")
 	mustContain(t, "verbund_pruefen", f, "pdh-ha status --json", "--uid-www-data", "--uid-pdh", "pg_hba.conf", "exit 1")

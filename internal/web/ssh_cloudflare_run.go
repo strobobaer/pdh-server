@@ -51,7 +51,9 @@ func (h *Handler) sshEnable(ctx context.Context, byID, byName string, in sshEnab
 	if h.Mirror().On {
 		return fail(tr(lang, "Am Spiegel lässt sich nichts schalten – bitte am aktiven Server."))
 	}
-	if h.maintCluster() {
+	if cluster, unread := h.sshCluster(ctx); unread != "" {
+		return fail(sshClusterUnreadText(lang, unread))
+	} else if cluster {
 		return fail(tr(lang, "Im Verbund kommt der SSH-Zugang mit einer späteren Version."))
 	}
 	if h.MaintLocked() {
@@ -168,6 +170,12 @@ func (h *Handler) sshEnable(ctx context.Context, byID, byName string, in sshEnab
 		return fail(tr(lang, "Die Access-Anwendung genügt nicht: %s", pre.Reason))
 	}
 
+	// Für die zusätzliche Prüfung in cloudflared. Fehlt das Recht, geht es ohne sie weiter (die Karte sagt es).
+	team, terr := a.client.AccessTeamName(ctx, a.account)
+	if terr != nil {
+		componentLog("ssh").Warn().Err(terr).Msg("team-name nicht lesbar, ssh-ziel ohne zusätzliche prüfung")
+	}
+
 	// Ab hier wird geschrieben: vom Aufruf lösen (ein geschlossener Browser darf nichts halb stehen lassen).
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*sshStepTimeout)
 	defer cancel()
@@ -211,13 +219,19 @@ func (h *Handler) sshEnable(ctx context.Context, byID, byName string, in sshEnab
 	}
 
 	// Schritt 1: Access-Anwendung (vor allem anderen: nie ein offenes Ziel ohne Schutz).
+	aud := ""
 	if own == "" {
-		if err := h.sshCreateAccess(ctx, a, host, emails, d); err != nil {
+		app, err := h.sshCreateAccess(ctx, a, host, emails, d)
+		if err != nil {
 			return undo(tr(lang, "Access-Anwendung"), err)
 		}
+		aud = app.AUD
+	} else {
+		aud = pre.App.AUD
 	}
 	// Schritt 2: Ziel im Tunnel.
-	if err := h.sshAddIngress(ctx, a, host, "ssh://127.0.0.1:"+strconv.Itoa(st.Port())); err != nil {
+	rule := cloudflare.Ingress{Hostname: host, Service: "ssh://127.0.0.1:" + strconv.Itoa(st.Port()), OriginRequest: cloudflare.AccessOrigin(team, aud)}
+	if err := h.sshAddIngress(ctx, a, rule); err != nil {
 		return undo(tr(lang, "Ziel im Tunnel"), err)
 	}
 	// Schritt 3: DNS-Name.
@@ -271,20 +285,20 @@ func sshIngressTaken(lang string, list []cloudflare.Ingress, host string) string
 	return ""
 }
 
-func (h *Handler) sshAddIngress(ctx context.Context, a *cfAccess, host, service string) error {
+func (h *Handler) sshAddIngress(ctx context.Context, a *cfAccess, rule cloudflare.Ingress) error {
 	cfTunnelMu.Lock()
 	defer cfTunnelMu.Unlock()
 	cfg, err := a.client.TunnelConfig(ctx, a.account, a.tunnel)
 	if err != nil {
 		return err
 	}
-	if msg := sshIngressTaken(ctxLang(ctx), cfg.Ingress, host); msg != "" {
+	if msg := sshIngressTaken(ctxLang(ctx), cfg.Ingress, rule.Hostname); msg != "" {
 		return errors.New(msg)
 	}
 	if err := h.sshSet(ctx, sshKeyIngress, "1"); err != nil { // vorher merken: auch ein Abbruch lässt sich aufräumen
 		return err
 	}
-	cfg.Ingress = cfSetIngress(cfg.Ingress, "", cloudflare.Ingress{Hostname: host, Service: service})
+	cfg.Ingress = cfSetIngress(cfg.Ingress, "", rule)
 	return a.client.PutTunnelConfig(ctx, a.account, a.tunnel, cfg)
 }
 
@@ -305,7 +319,7 @@ func sshHostIn(lang, in, zone string) (string, error) {
 }
 
 // sshCreateAccess legt die Access-Anwendung des PDH an (eine vorhandene gleichen Namens wird ersetzt) und prüft sie.
-func (h *Handler) sshCreateAccess(ctx context.Context, a *cfAccess, host string, emails []string, d time.Duration) error {
+func (h *Handler) sshCreateAccess(ctx context.Context, a *cfAccess, host string, emails []string, d time.Duration) (*cloudflare.AccessApp, error) {
 	lang := ctxLang(ctx)
 	tokenErr := func(err error) error {
 		if errors.Is(err, cloudflare.ErrAuth) {
@@ -315,44 +329,44 @@ func (h *Handler) sshCreateAccess(ctx context.Context, a *cfAccess, host string,
 	}
 	apps, err := a.client.AccessApps(ctx, a.account)
 	if err != nil {
-		return tokenErr(err)
+		return nil, tokenErr(err)
 	}
 	for _, x := range apps {
 		if dom, p := sshDomainSplit(x.Domain); dom == host && p == "" {
 			if !sshOwnLeftover(x, host) {
-				return errors.New(tr(lang, "Für %s gibt es schon eine Access-Anwendung „%s“. Trage ihren Namen unten bei „Eigene Access-Anwendung“ ein oder wähle einen anderen Namen.", host, x.Name))
+				return nil, errors.New(tr(lang, "Für %s gibt es schon eine Access-Anwendung „%s“. Trage ihren Namen unten bei „Eigene Access-Anwendung“ ein oder wähle einen anderen Namen.", host, x.Name))
 			}
 			if err := a.client.DeleteAccessApp(ctx, a.account, x.ID); err != nil { // Rest eines früheren Laufs
-				return err
+				return nil, err
 			}
 		}
 	}
 	if err := h.sshSet(ctx, sshKeyAppMade, "1"); err != nil { // vorher: auch ein Abbruch findet sie am Namen
-		return err
+		return nil, err
 	}
 	app, err := a.client.CreateAccessApp(ctx, a.account, cloudflare.AccessApp{
 		Name: sshAppName(host), Domain: host, Type: "self_hosted", SessionDuration: sshSessionFor(d)})
 	if err != nil {
-		return tokenErr(err)
+		return nil, tokenErr(err)
 	}
 	if err := h.sshSet(ctx, sshKeyAppID, app.ID); err != nil {
-		return err
+		return nil, err
 	}
 	var inc []cloudflare.AccessRule
 	for _, e := range emails {
 		inc = append(inc, cloudflare.EmailRule(e))
 	}
 	if _, err := a.client.CreateAccessPolicy(ctx, a.account, app.ID, cloudflare.AccessPolicy{Name: "PDH: SSH erlaubt", Decision: "allow", Include: inc}); err != nil {
-		return err
+		return nil, err
 	}
 	ps, err := a.client.AccessAppPolicies(ctx, a.account, app.ID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if ok, why := sshAccessCheck(lang, app, ps, host); !ok {
-		return errors.New(why)
+		return nil, errors.New(why)
 	}
-	return nil
+	return app, nil
 }
 
 func sshJoin(errs []error) string {
@@ -710,15 +724,26 @@ func (h *Handler) sshWatchOnce(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, 3*sshStepTimeout)
 	defer cancel()
 	sv := h.sshLoad(ctx)
-	why := ""
+	why, cluster, unread := "", false, ""
+	if sv.Active() {
+		cluster, unread = h.sshCluster(ctx)
+	}
+	// Ein kurz nicht lesbarer Stand (pdh-ha startet neu, z. B. beim PDH-Update) beendet den Zugang nicht sofort.
+	if unread == "" {
+		h.sshHAUnread = 0
+	} else {
+		h.sshHAUnread++
+	}
 	switch {
 	case !sv.Active():
 	case sv.Leftover():
 		why = "abgebrochenes Freischalten"
-	case h.maintCluster():
+	case cluster && unread == "":
 		why = "im Verbund noch nicht vorgesehen"
 	case sv.Expired(h.sshNow()):
 		why = "Frist abgelaufen"
+	case h.sshHAUnread >= sshUnreadMax:
+		why = "Stand des Ausfallschutzes wiederholt nicht lesbar"
 	default:
 		why = h.sshRecheck(ctx, sv)
 	}

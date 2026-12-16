@@ -2988,8 +2988,10 @@ selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
     (Bereitschaftsnummern unter dem Namen, Mobil/Festnetz mit Durchwahl, Migration 353, Branch
     `feature/schichtplan-rufnummern`) ist auf `main`. 10.10.0.202 spielt der
     Anwender selbst ein. Offen:
-    - SSH über Cloudflare: keine Probe am echten Konto (`originRequest.access` nicht gesetzt,
-      braucht neuen Update-Agent).
+    - SSH über Cloudflare: keine Probe am echten Konto (seit 0.82.214 setzt das PDH
+      `originRequest.access`; prüfen: Anmeldung mit `cloudflared access ssh` klappt, Team-Name und
+      AUD werden mit den echten Token-Rechten gelesen). Die Karte braucht den Update-Agenten ab
+      0.82.202 (`/v1/ssh/status`); für die Access-Prüfung selbst ist kein neuer Agent nötig.
     - Browserprüfung 205–209 ohne Funktionsfehler; Kleinigkeiten: Urlaub am Leitstand nicht
       gekennzeichnet, lange Namen im A4-PDF abgeschnitten, Urlaubsmarke am Bildschirm orange, im PDF
       grün. Nicht geprüft: Ticket bei Grenzwert, Terminal „Fertig melden“.
@@ -3000,7 +3002,14 @@ selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
     - Tests: rot bzw. wackelig sind `TestUUIDv7Policy`, `TestMirrorTrashEmptyFromPeer`,
       `TestStaticIPResume`, `TestStaticIPNetplanHangs`, `TestBuildKeepsLastThreeAndDeleteRemoves`,
       `TestTerminalPairCode`. Skripttests nur in Git Bash, die übrigen Pakete mit `-p 1`.
-99. **0.82.215 Bildschirmschoner für Windows (Weg 2)** (16.12.2026; Plan
+99. **0.82.216 Meilensteine Paket 2** (Branch `feature/meilensteine-2`, lokal; Entwurf
+    `docs/superpowers/specs/2026-12-16-projekt-meilensteine-design.md` Abschnitt 8; Migration 355, kein
+    neues Recht): Reiter „Zeitplan“ am Projekt (`project_plan.go`, Raute ziehen/Pfeiltasten ändert die
+    Prognose) und Verknüpfung Meilenstein ↔ Aufgaben. Die Automatik „erreicht, wenn alle verknüpften
+    Aufgaben erledigt“ liegt allein in der Datenbank (`pdh_milestone_eval` mit Auslösern); Wächter
+    `TestMilestoneSingleWriter`. Offen: Merge, Testverbund, echtes Gerät (Berührung); Paket 3.
+
+100. **0.82.217 Bildschirmschoner für Windows (Weg 2)** (16.12.2026; Plan
     `docs/superpowers/plans/2026-12-05-bildschirmschoner-weg2.md`, Ledger
     `.superpowers/sdd/2026-12-05-bildschirmschoner-weg2/`; Branch `feature/bildschirmschoner-weg2` im
     Arbeitsordner `D:\pdh-schoner2`, lokal, nicht gepusht; Migration 356, Recht `screensaver.windows`). Programm
@@ -3016,7 +3025,7 @@ selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
     denselben Rechnernamen nie mehr von selbst zurückkommen (gebaut: ja, erst „Entfernen“ gibt ihn frei)?
     Nacharbeit der Sicherheitsprüfung (W1–W3, K1–K4, K6): signiert wird nur der Bau, den `install_update.sh` als
     root in `/var/lib/pdh-build/bildschirmschoner.txt` festgehalten hat (SHA-256, Commit, Pfad; Docker: beim
-    Image-Bau, root gehörend) – **das erste Update auf 0.82.215 läuft noch mit dem alten Skript**, die Seite meldet
+    Image-Bau, root gehörend) – **das erste Update auf 0.82.217 läuft noch mit dem alten Skript**, die Seite meldet
     bis zum nächsten Update „nicht vom Update festgehalten“. Schlüssel in `code_sign_keys` (für Grafana gesperrt),
     nur Stammzertifikat (kein TrustedPublisher), Befehle nur über https mit Prüfung von Fingerabdruck,
     Verwendung und Unterzeichner; Testkopie entfernt Code-Signatur und sperrt PCs. Gebaut wird der festgehaltene
