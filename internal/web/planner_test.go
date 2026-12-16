@@ -1,6 +1,7 @@
 package web
 
 import (
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -128,6 +129,30 @@ func TestPlannerShiftsRenders(t *testing.T) {
 			t.Errorf("Schichtplan enthält %q nicht", want)
 		}
 	}
+	// PDF-Fenster (shift_pdf.go); die eigene Taste nur im klassischen Rahmen
+	for _, want := range []string{`id="pl-pdf"`, `action="/planner/pdf"`, `value="2026-10-19"`, "Alle meine Abteilungen", `getElementById('pl-pdf').showModal()`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("Schichtplan enthält %q nicht", want)
+		}
+	}
+	d.PDF = shiftPDFChoices{All: true, Plans: []partnerOption{{Value: "p1", Label: "Dezember"}}}
+	if all := renderPage(t, tmpl, "planner", d); !strings.Contains(all, `name="plan"`) || strings.Contains(all, "Alle meine Abteilungen") {
+		t.Error("PDF-Fenster: Planauswahl bzw. „Alle Abteilungen“ fehlt")
+	}
+	d.NewFrame = true
+	if neu := renderPage(t, tmpl, "planner", d); strings.Contains(neu, `getElementById('pl-pdf').showModal()`) || !strings.Contains(neu, `id="pl-pdf"`) {
+		t.Error("neuer Rahmen: Taste gehört ins Menüband, das Fenster auf die Seite")
+	}
+	d.NewFrame, d.PDF = false, shiftPDFChoices{}
+
+	// Menüband: PDF nur im Reiter Schichtplan
+	for tab, want := range map[string]int{"": 1, "shifts": 1, "absences": 0} {
+		b := &BaseData{Lang: "de", Page: "planner", reqQuery: url.Values{"tab": {tab}}}
+		if got := len(pageActionsByPage(b).Band); got != want {
+			t.Errorf("Menüband Reiter %q: %d Gruppen", tab, got)
+		}
+	}
+
 	// ohne Planungsrecht: nur ansehen
 	d.CanPlan = false
 	out = renderPage(t, tmpl, "planner", d)

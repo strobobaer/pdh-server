@@ -1350,3 +1350,10 @@ li.wt-leaf.is-done:not(.on) > .wt-row,
 .asg-list li[aria-selected="true"]{outline:2px solid var(--accent);outline-offset:-2px}
 .asg-list li.asg-none{color:var(--muted);cursor:default}
 @media (pointer:coarse){.asg-btn{width:40px;height:40px}.asg-list li{padding:var(--sp-3)}}
+
+/* Schichtplan als PDF: Auswahlfenster (planner.gohtml) */
+.pl-pdf-dlg{margin:auto;background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:var(--r-m);width:min(380px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:var(--sp-4)}
+.pl-pdf-dlg h3{margin:0 0 var(--sp-3);font-size:var(--fs-lg)}
+.pl-pdf-dlg label{display:block;margin-bottom:var(--sp-2)}
+.pl-pdf-dlg .form-input{display:block;width:100%;margin-top:var(--sp-1)}
+.pl-pdf-foot{display:flex;gap:var(--sp-2);justify-content:flex-end;margin-top:var(--sp-3)}

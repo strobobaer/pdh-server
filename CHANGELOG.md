@@ -25,6 +25,14 @@ im Kapitel „Versionen & Updates“ an.
 - „Annehmen“ im Leitstand und aus der Benachrichtigung macht die annehmende Person hauptzuständig; die bisherige bleibt zuständig und bekommt einen Hinweis.
 - „Starten“ am Anlagenterminal trägt alle gewählten Personen als zuständig ein; die bisherige Hauptperson bleibt.
 
+## [0.82.201] – 2026-12-16
+
+### Neu
+- Den Schichtplan gibt es als PDF im Querformat A4 oder A3: für eine bis acht Wochen oder einen Monat, je Abteilung, Schichtmodell oder Schichtplan, mit Firmenbriefkopf, Stand und Legende (Planer → Schichtplan → PDF).
+
+### Sicherheit
+- Das PDF enthält nur die Abteilungen, für die man den Planer ansehen darf; Abwesenheitsgründe nur nach den vorhandenen Regeln.
+
 ## [0.82.200] – 2026-12-16
 
 ### Neu
