@@ -1,13 +1,13 @@
 package web
 
 import (
-	"pdh/internal/core/assignees"
 	"context"
 	"errors"
 	"fmt"
 	"html/template"
 	"net/http"
 	"net/url"
+	"pdh/internal/core/assignees"
 	"strings"
 	"time"
 
@@ -66,58 +66,62 @@ type userResponsibility struct {
 
 type UserDetailData struct {
 	BaseData
-	Tab, Message, Error string
-	User                UserView
-	Master              userMaster
-	Private             userPrivate
-	IsSelf              bool
-	HasPassword         bool                // eigenes Konto hat ein Passwort (Passwort ändern fragt das aktuelle ab)
-	PasswordHint        string              // Richtlinie fuer das eigene Passwort
-	AdminPasswordHint   string              // Richtlinie + Wechselzwang beim Setzen durch die Verwaltung
-	Password            users.PasswordState // Wechsel faellig? (Benutzerstamm)
-	CanEditMaster       bool                // Reiter Stammdaten: Verwaltung des Kontos oder Vorgesetzte (wenige Felder)
-	CanFields           bool                // Zusatzfelder dürfen angefragt werden (canViewRecord); sonst Reiter ohne Abruf
-	CanAccount          bool                // darf das Konto verwalten (mayManageAccount): Anmeldedaten, Rolle, Gruppen, Broker, Terminal
-	PINSet              bool                // Benutzer hat eine Terminal-PIN (die PIN selbst ist nie lesbar)
-	PINLockedUntil      string              // "HH:MM", wenn die PIN gesperrt ist
-	CanSetPIN           bool                // PIN setzen/entfernen (Benutzerverwaltung, Rang über dem Ziel)
-	CanDevices          bool                // Terminal-Geräte koppeln (System-Benutzer, Benutzerverwaltung, höherer Rang)
-	Devices             []terminalDeviceRow // gekoppelte Terminal-Geräte (nur bei CanDevices)
-	TestLink            bool                // Terminal per Direktlink ausprobieren (Karte „Testzugriff“, bei CanDevices)
-	TestURL             string
-	TestQR              template.HTML
-	ShowAppDevices      bool                // Abschnitt „App-Geräte“ (app.admin in der Abteilung des Benutzers)
-	AppDevices          []appDeviceRow      // App-Geräte des Benutzers
-	Boards              []*leitstand        // Auswahl „Leitstand“ für Terminals
-	CanAvatar           bool                // Profilbild ändern (selbst oder Benutzerverwaltung)
-	CanPrivate          bool
-	CanPermissions      bool
-	Team                []UserOption
-	Responsibilities    []userResponsibility
-	BrokerWaiting       []unassignedGroup // „Wartet auf Zuweisung (als Broker)“ – wie /assignments
-	BrokerWaitingCount  int
-	CreatedAt           string
-	Roles               []*rbac.Role // zuweisbare Rollen (inkl. aktueller)
-	CanChangeRole       bool
-	ManagerOptions      []UserOption
-	Quals               []qualGroup
-	QualWarn            int
-	QualKinds           interface{}
-	CanMakeAdmin        bool
-	CanDeactivate       bool
-	CanNextcloud        bool           // Knopf „Nextcloud-Konto anlegen“ (nextcloud_account.go)
-	NextcloudAdmin      bool           // Kennzeichen „Administrator in Nextcloud“ (nextcloud_sync.go)
-	CanNextcloudAdmin   bool           // nur Administratoren setzen es
-	CanNextcloudPW      bool           // Knopf „Neues Startpasswort“ für das Nextcloud-Konto
-	ChangeNotifications bool           // Chat-Hinweise zu Aenderungen an eigenen Vorgaengen
-	CanMailSettings     bool           // Testmail und E-Mail-Statusmeldungen (selbst oder Benutzerverwaltung)
-	CanSelfCert         bool           // eigenes Zertifikat für die Nextcloud-App ausstellen (pki_web.go)
-	MyCerts             []pkiCertRow   // eigene Zertifikate (Konto & Dienste)
-	MailNotifications   bool           // Statusmeldungen zusaetzlich per E-Mail (user_mail.go)
-	MailReady           bool           // E-Mail-Versand eingerichtet
-	Departments         []string       // Auswahl fuer das Feld Abteilung
-	Groups              []UserGroupRef // Gruppen der Person
-	AllGroups           []groupView    // Auswahl (nur mit Bearbeitungsrecht)
+	SSORows                                                 []ssoAccountRow // Anmeldung per SSO (sso_account.go)
+	SSOCanExempt, SSOCanUnlink, SSOExempt, SSOOnly, ShowSSO bool
+	SSOSelf, SSOFresh                                       bool           // eigenes Konto; Sitzung frisch genug ohne Kennwortabfrage (sso_reauth.go)
+	SSOExpect                                               []ssoExpectRow // Vormerkungen je Anbieter (nur mit system.sso)
+	Tab, Message, Error                                     string
+	User                                                    UserView
+	Master                                                  userMaster
+	Private                                                 userPrivate
+	IsSelf                                                  bool
+	HasPassword                                             bool                // eigenes Konto hat ein Passwort (Passwort ändern fragt das aktuelle ab)
+	PasswordHint                                            string              // Richtlinie fuer das eigene Passwort
+	AdminPasswordHint                                       string              // Richtlinie + Wechselzwang beim Setzen durch die Verwaltung
+	Password                                                users.PasswordState // Wechsel faellig? (Benutzerstamm)
+	CanEditMaster                                           bool                // Reiter Stammdaten: Verwaltung des Kontos oder Vorgesetzte (wenige Felder)
+	CanFields                                               bool                // Zusatzfelder dürfen angefragt werden (canViewRecord); sonst Reiter ohne Abruf
+	CanAccount                                              bool                // darf das Konto verwalten (mayManageAccount): Anmeldedaten, Rolle, Gruppen, Broker, Terminal
+	PINSet                                                  bool                // Benutzer hat eine Terminal-PIN (die PIN selbst ist nie lesbar)
+	PINLockedUntil                                          string              // "HH:MM", wenn die PIN gesperrt ist
+	CanSetPIN                                               bool                // PIN setzen/entfernen (Benutzerverwaltung, Rang über dem Ziel)
+	CanDevices                                              bool                // Terminal-Geräte koppeln (System-Benutzer, Benutzerverwaltung, höherer Rang)
+	Devices                                                 []terminalDeviceRow // gekoppelte Terminal-Geräte (nur bei CanDevices)
+	TestLink                                                bool                // Terminal per Direktlink ausprobieren (Karte „Testzugriff“, bei CanDevices)
+	TestURL                                                 string
+	TestQR                                                  template.HTML
+	ShowAppDevices                                          bool           // Abschnitt „App-Geräte“ (app.admin in der Abteilung des Benutzers)
+	AppDevices                                              []appDeviceRow // App-Geräte des Benutzers
+	Boards                                                  []*leitstand   // Auswahl „Leitstand“ für Terminals
+	CanAvatar                                               bool           // Profilbild ändern (selbst oder Benutzerverwaltung)
+	CanPrivate                                              bool
+	CanPermissions                                          bool
+	Team                                                    []UserOption
+	Responsibilities                                        []userResponsibility
+	BrokerWaiting                                           []unassignedGroup // „Wartet auf Zuweisung (als Broker)“ – wie /assignments
+	BrokerWaitingCount                                      int
+	CreatedAt                                               string
+	Roles                                                   []*rbac.Role // zuweisbare Rollen (inkl. aktueller)
+	CanChangeRole                                           bool
+	ManagerOptions                                          []UserOption
+	Quals                                                   []qualGroup
+	QualWarn                                                int
+	QualKinds                                               interface{}
+	CanMakeAdmin                                            bool
+	CanDeactivate                                           bool
+	CanNextcloud                                            bool           // Knopf „Nextcloud-Konto anlegen“ (nextcloud_account.go)
+	NextcloudAdmin                                          bool           // Kennzeichen „Administrator in Nextcloud“ (nextcloud_sync.go)
+	CanNextcloudAdmin                                       bool           // nur Administratoren setzen es
+	CanNextcloudPW                                          bool           // Knopf „Neues Startpasswort“ für das Nextcloud-Konto
+	ChangeNotifications                                     bool           // Chat-Hinweise zu Aenderungen an eigenen Vorgaengen
+	CanMailSettings                                         bool           // Testmail und E-Mail-Statusmeldungen (selbst oder Benutzerverwaltung)
+	CanSelfCert                                             bool           // eigenes Zertifikat für die Nextcloud-App ausstellen (pki_web.go)
+	MyCerts                                                 []pkiCertRow   // eigene Zertifikate (Konto & Dienste)
+	MailNotifications                                       bool           // Statusmeldungen zusaetzlich per E-Mail (user_mail.go)
+	MailReady                                               bool           // E-Mail-Versand eingerichtet
+	Departments                                             []string       // Auswahl fuer das Feld Abteilung
+	Groups                                                  []UserGroupRef // Gruppen der Person
+	AllGroups                                               []groupView    // Auswahl (nur mit Bearbeitungsrecht)
 }
 
 // userAccess ermittelt die Rechte des angemeldeten Benutzers auf targetID. editMaster: Stammdaten
@@ -201,6 +205,7 @@ func (h *Handler) UserDetailPage(w http.ResponseWriter, r *http.Request) {
 		_ = h.db.QueryRow(ctx, `SELECT mail_notifications FROM users WHERE id = $1::uuid`, id).Scan(&d.MailNotifications)
 		d.MailReady = h.mailConfigured()
 	}
+	h.ssoUserCard(r, &d, id, manage)
 	if d.CanSetPIN {
 		d.PINSet, d.PINLockedUntil = h.terminalPINView(ctx, id)
 	}

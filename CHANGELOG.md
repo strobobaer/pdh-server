@@ -10,6 +10,32 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.218] – 2026-12-16
+
+### Neu
+- Anmeldung per SSO (OpenID Connect): Auf der Anmeldeseite erscheint der Knopf „Mit Microsoft anmelden“ und für weitere Anbieter (zum Beispiel Keycloak) je ein eigener Knopf. Das PDH legt dabei keine Konten an – wer sich anmeldet, braucht ein bestehendes PDH-Konto mit Verbindung.
+- Neue Seite „Anmeldung per SSO“ in der Verwaltung: Anbieter einrichten, prüfen, die Anmeldung testen, zusätzliche Adressen eintragen und „Nur SSO“ einschalten.
+- „Nur SSO“: Die Anmeldung mit Passwort entfällt auch an der Schnittstelle, für die Wartung, für „Override“ und für „PDH öffnen“ am Terminal (nach einer Kennwort-Anmeldung dort). Ausgenommene Personen bleiben als Notzugang; Karte, PIN, Terminal-Anmeldung und Bildschirmsperre ändern sich nicht. Beim Anlegen eines Benutzers ist das Kennwort dann freiwillig.
+- Fällt der Anbieter länger als 5 Minuten aus, öffnet das PDH bei „Nur SSO“ die Passwort-Anmeldung wieder (abschaltbar) und schließt sie von selbst, sobald der Anbieter antwortet; die Verantwortlichen werden benachrichtigt.
+- In „Mein Konto“ und im Benutzerstamm lässt sich die Verbindung zum Firmenkonto verbinden und lösen.
+- Im Benutzerstamm merkt die Verwaltung die erwartete Kennung beim Anbieter vor (bei Microsoft Objekt-ID oder Benutzerprinzipalname, sonst Kennung oder bestätigte E-Mail); die erste Anmeldung damit verbindet das Konto.
+
+### Sicherheit
+- Neues Recht „Anmeldung per SSO einrichten“ (nur überall, nur für Rollen mit Server-Einstellungen vorbelegt).
+- Anmeldung mit PKCE, State und Nonce; Rückkehr nur zu freigegebenen Adressen; eine gleiche E-Mail-Adresse verbindet nie von selbst ein Konto – die erste Verbindung entsteht nur selbst unter „Mein Konto“ oder über eine vom Administrator vorgemerkte Kennung, die genau einmal gilt; die Verbindung zählt nach Tenant und Objektkennung (Microsoft) bzw. Aussteller und Kennung.
+- Start aus Nextcloud: Links gelten nur noch einmal und höchstens 60 Sekunden, Systembenutzer sind ausgeschlossen, die Nextcloud-Kennung muss zu genau einem Konto gehören, Fehlversuche werden gezählt und die Weiterleitung prüft die Zieladresse.
+- Anbieter, Schlüssel und Rückkehr laufen nur über https (http nur für localhost im Labor); die Adressen der Anbieter-Beschreibung müssen auf dem Host des Ausstellers liegen.
+- „Nur SSO“ öffnet nie still: Ist die Anbieter-Einstellung nicht lesbar oder nicht entschlüsselbar, bleibt das Kennwort gesperrt (nur Ausnahmen kommen herein). Als Ausfall zählen nur echte Verbindungsfehler und Zeitüberschreitungen (auch beim Namensdienst) oder Serverfehler, die Beschreibung und Schlüssel des Anbieters zugleich melden – mindestens dreimal in Folge und über 5 Minuten. Ist kein Anbieter mehr nutzbar, schließt sich ein offener Ausfall wieder. Weiterleitungen zu einem anderen Server folgt das PDH bei Anbieter-Abrufen nicht.
+- Solange „Nur SSO“ an ist, ändert die Systembenutzer-Eigenschaft nur, wer „Anmeldung per SSO einrichten“ hat. Jede Änderung, nach der kein Notzugang mehr bliebe – niemand mit diesem Recht, der ausgenommen ist und ein Kennwort hat (Deaktivieren, auch über die Schnittstelle, Rolle oder Rechte ändern, Rolle löschen, Ausnahme entfernen, Verbindung lösen, Anbieter abschalten, löschen oder umstellen) –, wird abgelehnt; eine Verbindung zu einem Anbieter allein zählt dafür nicht. Prüfung und Änderung laufen unter einer gemeinsamen Sperre beider Server.
+- Verbinden und Lösen unter „Mein Konto“, Vormerken einer Kennung und das erste Kennwort gehen nur nach erneuter Eingabe des Kennworts oder höchstens 10 Minuten nach einer Anmeldung mit Kennwort oder per SSO – nie aus einer Anmeldung per Karte, mit „Angemeldet bleiben“, am Terminal, am Leitstand oder über „Override“. Die Person bekommt bei jeder neuen oder gelösten Verbindung einen Hinweis.
+- Vorgemerkte Kennungen gelten 30 Tage. Bei der Anmeldung prüft das PDH, ob die Person, die vorgemerkt hat, das Recht noch hat und über dem Konto steht. Ändern sich Rolle oder Einzelrechte des Kontos, fallen seine Vormerkungen weg; bei einer Beförderung werden Verbindungen gelöst, die über eine Vormerkung entstanden sind.
+- Ausnahmen setzen und fremde Verbindungen lösen geht nur bei Konten mit niedrigerem Rang.
+- Ein neues Client-Secret lässt sich eintragen, ohne den Anbieter abzuschalten; ändert sich der Aussteller, muss das Secret neu eingegeben werden.
+- „PDH öffnen“ am Terminal lehnt ab, wenn die Anmeldeart der Terminal-Sitzung nicht lesbar ist.
+- „Verbinden“ und „Testen“ laufen nur in der Sitzung, die sie gestartet hat; beim Wechsel von Aussteller oder Mandant kann ein gerade laufender Rückruf keine Verbindung mehr anlegen; ein Pflichtwechsel-Token und ein vorher verschickter Link zum Zurücksetzen gelten bei „Nur SSO“ nicht mehr.
+- „Angemeldet bleiben“ meldet bei „Nur SSO“ nur noch ausgenommene Personen von selbst wieder an; ein vorher gemerktes Gerät öffnet für alle anderen keine Sitzung mehr.
+- Zeitarbeitskräfte melden sich per SSO nur an, solange ihr Einsatz läuft und ihre Anmeldeart nicht „nur Karte“ ist.
+
 ## [0.82.217] – 2026-12-16
 
 ### Neu

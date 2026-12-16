@@ -82,6 +82,9 @@ func (h *Handler) LoginForgotPost(w http.ResponseWriter, r *http.Request) {
 	}
 	// Immer dieselbe Antwort – ob es das Konto gibt, verraet die Seite nicht.
 	d.Notice = tr(d.Lang, "Wenn es ein Konto mit diesen Angaben und einer hinterlegten E-Mail-Adresse gibt, haben wir dir einen Link zum Zurücksetzen geschickt. Er gilt eine Stunde. Schau auch im Spam-Ordner nach.") + " " + tr(d.Lang, "Konten ohne E-Mail-Adresse (z. B. Zeitarbeit) haben keinen Link: Bitte einen Administrator bitten, ein neues Kennwort zu vergeben.")
+	if h.ssoOnly(r.Context()) { // „Nur SSO“: für alle dieselbe Antwort – wer nicht ausgenommen ist, bekommt keinen Link
+		d.Notice = tr(d.Lang, "Die Anmeldung läuft über das Firmenkonto (SSO). Ein Passwort gibt es dafür nicht zurückzusetzen. Wenn du eine Ausnahme hast, haben wir dir einen Link geschickt, sonst wende dich an deinen Administrator.")
+	}
 	ip := clientIP(r)
 	lang := d.Lang
 	go h.sendPasswordReset(login, ip, lang)
@@ -115,6 +118,10 @@ func (h *Handler) sendPasswordReset(login, ip, lang string) {
 	}
 	if u.IsSystemUser || strings.TrimSpace(u.Email) == "" {
 		ev(false, u.ID, "systemnutzer oder keine e-mail-adresse")
+		return
+	}
+	if h.ssoPasswordDenied(ctx, u, "passwort") { // „Nur SSO“: kein Link an Personen ohne Ausnahme
+		ev(false, u.ID, "nur sso: kein passwort-link")
 		return
 	}
 	var userCount int
@@ -165,7 +172,16 @@ func (h *Handler) resetTokenUser(ctx context.Context, token string) (string, err
 	var userID string
 	err := h.db.QueryRow(ctx, `SELECT pr.user_id::text FROM password_resets pr JOIN users u ON u.id = pr.user_id
 		WHERE pr.token_hash = $1 AND pr.used_at IS NULL AND pr.expires_at > NOW() AND u.active = true`, hashResetToken(token)).Scan(&userID)
+	if err == nil && h.ssoResetDenied(ctx, userID) {
+		return "", errors.New("nur sso")
+	}
 	return userID, err
+}
+
+// ssoResetDenied: „Nur SSO“ – ein schon ausgestellter Link setzt für Personen ohne Ausnahme kein Kennwort mehr.
+func (h *Handler) ssoResetDenied(ctx context.Context, userID string) bool {
+	u, err := h.users.GetByID(ctx, userID)
+	return err == nil && h.ssoPasswordDenied(ctx, u, "passwort")
 }
 
 const resetLinkInvalid = "Der Link ist abgelaufen oder wurde schon benutzt. Fordere einfach einen neuen an."
@@ -202,6 +218,11 @@ func (h *Handler) LoginResetPost(w http.ResponseWriter, r *http.Request) {
 			h.render(w, "login", d)
 			return
 		}
+	} else {
+		d.Mode, d.Token = "forgot", ""
+		d.Error = tr(d.Lang, resetLinkInvalid)
+		h.render(w, "login", d)
+		return
 	}
 	// Link verbrauchen (atomar) – erst dann das Passwort setzen
 	var userID string
@@ -255,7 +276,7 @@ func (h *Handler) AccountPasswordWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if out := h.checkCurrentPassword(r, cur, r.FormValue("current")); !out.OK {
 		// Das Protokoll hat checkPassword geschrieben.
-		if out.Blocked() || out.Down() {
+		if out.Blocked() || out.Down() || out.Place() {
 			fail(out.Text(h.requestLang(r)))
 		} else {
 			fail(users.ErrWrongPassword.Error())

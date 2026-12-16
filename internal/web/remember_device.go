@@ -163,6 +163,9 @@ func (h *Handler) restoreRemembered(w http.ResponseWriter, r *http.Request, targ
 	if ok, _ := externalAllows(user, false); !ok {
 		return false // Zeitarbeitskraft: Anmeldeart „nur Karte“ und Einsatzende gelten auch für gemerkte Geräte
 	}
+	if h.ssoPasswordDenied(r.Context(), user, "passwort") {
+		return false // „Nur SSO“: ein gemerktes Gerät stammt aus einer Kennwort-Anmeldung – ohne Ausnahme nicht mehr
+	}
 	if due, _ := h.passwordChangeDue(r, user); due {
 		return false // erst das neue Passwort, über die Anmeldeseite
 	}

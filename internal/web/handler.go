@@ -437,8 +437,12 @@ type PartView struct {
 // ── Handler ──────────────────────────────────────────────────
 
 type Handler struct {
-	dtStamp           liveStamp    // Stillstand-Kennung für das Auffrischen (live_stamp.go)
-	dataNetMu         sync.RWMutex // schützt dataNet und dataNetBridges
+	ssoGraphHook      func(ctx context.Context, oid string) (ssoGraphUser, error) // nur Tests: Microsoft Graph nachgebildet
+	ssoProbeFn        func(ctx context.Context, p ssoProvider) error              // nur Tests: Erreichbarkeit des Anbieters
+	ssoNoticeFn       func(body string)                                           // nur Tests: Meldung bei Ausfall des Anbieters
+	ssoPersonNoticeFn func(uid, body string)                                      // nur Tests: Hinweis an eine Person über ihre Anmeldung
+	dtStamp           liveStamp                                                   // Stillstand-Kennung für das Auffrischen (live_stamp.go)
+	dataNetMu         sync.RWMutex                                                // schützt dataNet und dataNetBridges
 	dataNet           *datanet.Manager
 	dataNetBridges    *datanet.Bridges
 	dataNetCancel     context.CancelFunc
@@ -746,6 +750,18 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/account/terminal-pin", h.AccountTerminalPINWeb)
 	r.Post("/account/nav-layout", h.NavLayoutSaveWeb)
 	r.Post("/account/ui-frame", h.UIFrameSaveWeb) // Schalter „Neue Oberfläche“ (ui_frame.go)
+	r.Post("/account/sso/link", h.SSOAccountLink)
+	r.Post("/account/sso/unlink", h.SSOAccountUnlink)
+	r.Post("/users/{id}/sso/unlink", h.SSOUserUnlink)
+	r.Post("/users/{id}/sso/expected", h.SSOUserExpected)
+	r.Get("/admin/sso", h.SSOAdminPage) // Anmeldung per SSO einrichten (sso_admin.go)
+	r.Post("/admin/sso/provider", h.SSOProviderSave)
+	r.Post("/admin/sso/provider/{id}/check", h.SSOProviderCheck)
+	r.Post("/admin/sso/provider/{id}/test", h.SSOProviderTest)
+	r.Post("/admin/sso/provider/{id}/delete", h.SSOProviderDelete)
+	r.Post("/admin/sso/settings", h.SSOSettingsSave)
+	r.Post("/admin/sso/only", h.SSOOnlySave)
+	r.Post("/admin/sso/exempt", h.SSOExemptSave)
 	r.Post("/account/ui-areas", h.UIAreasSaveWeb) // Bereiche ordnen, Favoriten (nav_areas.go)
 	r.Post("/account/ribbon-text", h.RibbonTextSaveWeb)
 	r.Post("/account/start-page", h.StartPageSaveWeb)
@@ -1875,6 +1891,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/lang", h.LangSwitchWeb)
 	r.Post("/login", h.LoginPost)
 	r.Post("/login/rfid", h.LoginRFIDWeb)
+	r.Get("/login/sso/start", h.SSOStart) // Anmeldung per SSO (sso_login.go)
+	r.Get("/login/sso/callback/{id}", h.SSOCallback)
 	r.Get("/login/forgot", h.LoginForgotPage)
 	r.Post("/login/forgot", h.LoginForgotPost)
 	r.Get("/login/reset", h.LoginResetPage)
@@ -3158,6 +3176,7 @@ func (h *Handler) LoginPage(w http.ResponseWriter, r *http.Request) {
 		d.Next = n
 	}
 	d = h.mirrorLoginHint(r, d)
+	d = h.ssoLoginMessage(w, r, d)
 	h.render(w, "login", d)
 }
 
@@ -3359,6 +3378,8 @@ type sessionTok struct {
 	sub, device, scope, problem string
 	tsess, tdev                 string // PDH-Sitzung am Terminal (terminal_pdh.go): Sitzungs-ID und Geräte-ID
 	override                    bool   // Kurzsitzung (Override am Terminal, PDH-Sitzung am Terminal): Claim override
+	boardVisit                  bool   // Kurzsitzung aus dem Leitstand: Claim board_visit
+	amr, sso                    string // Art der Anmeldung (pwd, card, remember, sso) und SSO-Quelle (Anbieter-ID oder „nextcloud“)
 	iat, exp                    int64  // Ausstellung und Ablauf (Unix-Sekunden; 0 = fehlt)
 	err                         error
 }
@@ -3399,6 +3420,9 @@ func (h *Handler) parseSessionToken(raw string) sessionTok {
 	s.tsess, _ = claims["tsess"].(string)
 	s.tdev, _ = claims["tdev"].(string)
 	s.override, _ = claims["override"].(bool)
+	s.boardVisit, _ = claims["board_visit"].(bool)
+	s.amr, _ = claims["amr"].(string)
+	s.sso, _ = claims["sso"].(string)
 	return s
 }
 
@@ -4273,6 +4297,7 @@ type ITAssetDetailView struct {
 type UsersPageData struct {
 	BaseData
 	PasswordHint    string // Richtlinie beim Anlegen (password_policy.go)
+	SSOOnly         bool   // „Nur SSO“ gilt: Kennwort beim Anlegen freiwillig
 	Users           []UserView
 	TotalUsers      int
 	ActiveUsers     int
@@ -4562,6 +4587,7 @@ func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 		data.GroupOptions = append(data.GroupOptions, UserOption{ID: g.ID, Name: g.Name})
 	}
 	data.PasswordHint = h.passwordHint(r, true, true)
+	data.SSOOnly = h.ssoOnly(ctx)
 	h.render(w, "users", data)
 }
 
@@ -4641,8 +4667,13 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "nur Administratoren dürfen die Admin-Rolle vergeben", http.StatusForbidden)
 			return
 		}
-		if len(password) < 8 {
+		// „Nur SSO“: ein Kennwort ist nicht nötig – das Konto bleibt dann ohne Kennwort (wie bei /api/v1/users/register).
+		if !(password == "" && h.ssoOnly(ctx)) && len(password) < 8 {
 			http.Error(w, "Neues Passwort muss mindestens 8 Zeichen lang sein", http.StatusBadRequest)
+			return
+		}
+		if r.FormValue("is_system_user") == "on" && !h.ssoSystemUserMayChange(r) { // solange „Nur SSO“ an ist, nur mit system.sso
+			http.Error(w, "Systembenutzer anlegen darf nur, wer die Anmeldung per SSO einrichten darf", http.StatusForbidden)
 			return
 		}
 		managerID, err := h.validatedManagerID(ctx, "", r.FormValue("manager_id"))
@@ -4715,12 +4746,34 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-
+	oldEmail, wasSystem := currentUser.Email, currentUser.IsSystemUser
+	if (r.FormValue("is_system_user") == "on") != wasSystem && !h.ssoSystemUserMayChange(r) { // schaltet SSO für das Konto ein oder aus (nur bei „Nur SSO“ gesperrt)
+		http.Error(w, "Die Systembenutzer-Eigenschaft ändert nur, wer die Anmeldung per SSO einrichten darf", http.StatusForbidden)
+		return
+	}
+	// „Nur SSO“: Rollen- oder Systembenutzer-Wechsel darf den letzten anmeldbaren Inhaber von system.sso nicht entfernen.
+	if toSystem := r.FormValue("is_system_user") == "on"; role != currentUser.Role || toSystem && !wasSystem {
+		mod := ssoMod{NewRole: map[string]string{currentUser.ID: string(role)}}
+		if toSystem {
+			mod.DropUser = currentUser.ID
+		}
+		release, ok := h.ssoHolderGuard(w, ctx, mod)
+		if !ok {
+			return
+		}
+		defer release()
+	}
 	common(currentUser, managerID)
 	currentUser.Role = role
 	if err := h.users.UpdateWithPassword(ctx, currentUser, password); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
+	}
+	if currentUser.IsSystemUser != wasSystem {
+		authLog(r, true, "sso-einstellung", "systembenutzer", getUser(r).ID, "", fmt.Sprintf("systembenutzer für %s: %v", userID, currentUser.IsSystemUser))
+	}
+	if !strings.EqualFold(oldEmail, currentUser.Email) { // die E-Mail kann die erste SSO-Verbindung bestimmen
+		authLog(r, true, "konto-email", currentUser.Username, userID, "", "e-mail geändert von "+oldEmail+" auf "+currentUser.Email)
 	}
 	// Administrator in Nextcloud: Das Kennzeichen setzen nur Administratoren (nextcloud_sync.go).
 	if h.actorIsAdmin(r) && r.FormValue("nextcloud_admin_shown") == "1" {
@@ -4789,6 +4842,11 @@ func (h *Handler) UserDeactivateWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "keine berechtigung, diesen Benutzer zu deaktivieren", http.StatusForbidden)
 		return
 	}
+	release, ok := h.ssoHolderGuard(w, r.Context(), ssoMod{DropUser: id}) // „Nur SSO“: der letzte anmeldbare Inhaber bleibt
+	if !ok {
+		return
+	}
+	defer release()
 	if err := h.users.Deactivate(r.Context(), id, target.Role); errors.Is(err, users.ErrRoleChanged) {
 		http.Error(w, "Der Benutzer wurde inzwischen geändert. Bitte neu laden.", http.StatusConflict)
 		return
@@ -4823,6 +4881,13 @@ func (h *Handler) UserRoleWeb(w http.ResponseWriter, r *http.Request) {
 	if newRole == users.RoleAdmin && !h.actorIsAdmin(r) {
 		http.Error(w, "nur Administratoren dürfen die Admin-Rolle vergeben", http.StatusForbidden)
 		return
+	}
+	if newRole != u.Role {
+		release, ok := h.ssoHolderGuard(w, r.Context(), ssoMod{NewRole: map[string]string{u.ID: string(newRole)}})
+		if !ok {
+			return
+		}
+		defer release()
 	}
 	u.Role = newRole
 	h.users.Update(r.Context(), u)
@@ -5063,6 +5128,11 @@ func (h *Handler) RoleDeleteWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "keine berechtigung, diese Rolle zu löschen", http.StatusForbidden)
 		return
 	}
+	release, ok := h.ssoHolderGuard(w, r.Context(), ssoMod{RoleKey: role.Key, RoleDropAll: true}) // „Nur SSO“: der letzte anmeldbare Inhaber bleibt
+	if !ok {
+		return
+	}
+	defer release()
 	h.rbac.DeleteRole(r.Context(), id)
 	http.Redirect(w, r, "/admin/roles", http.StatusFound)
 }
@@ -5100,6 +5170,13 @@ func (h *Handler) RoleMatrixWeb(w http.ResponseWriter, r *http.Request) {
 	if granted && !h.mayGrantIn(r, key, dept) {
 		http.Error(w, "Du kannst nur Rechte vergeben, die du selbst hast – und nur in deinen Abteilungen", http.StatusForbidden)
 		return
+	}
+	if (key == permSSO || key == "system.admin") && (!granted || dept != "") { // „Nur SSO“: system.sso überall bleibt bei einem anmeldbaren Inhaber
+		release, ok := h.ssoHolderGuard(w, r.Context(), ssoMod{RoleKey: role.Key, RoleDropSSO: key == permSSO, RoleDropAdm: key == "system.admin"})
+		if !ok {
+			return
+		}
+		defer release()
 	}
 	if granted {
 		// Abteilung: "" = in allen Abteilungen

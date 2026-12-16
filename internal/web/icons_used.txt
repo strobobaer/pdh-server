@@ -272,6 +272,7 @@ ti-home-question
 ti-hourglass
 ti-icons
 ti-id
+ti-id-badge
 ti-id-badge-2
 ti-inbox
 ti-info-circle

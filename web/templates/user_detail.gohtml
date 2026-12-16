@@ -127,7 +127,23 @@
     {{else}}<p class="rec-sub">{{t "Noch kein App-Gerät eingerichtet."}}</p>{{end}}
   </div>
   {{end}}
-  {{if $m.Notes}}<div class="card"><div class="card-title"><span><i class="ti ti-notes"></i> Notizen</span></div><div class="rec-v" style="font-size:13px">{{$m.Notes}}</div></div>{{end}}
+  {{if $.ShowSSO}}
+  <div class="card" id="user-sso"><div class="card-title"><span><i class="ti ti-key"></i> {{t "Anmeldung per SSO"}}</span></div>
+    {{range $.SSORows}}<div class="rec-row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><div style="flex:1 1 220px;min-width:0"><b>{{.Label}}</b><div class="rec-sub">{{.Identity}} · {{t "verbunden seit"}} {{.Since}}{{if .Last}} · {{t "zuletzt angemeldet"}} {{.Last}}{{end}}</div></div>
+      {{if $.SSOCanUnlink}}<form method="post" action="/users/{{$.User.ID}}/sso/unlink" style="margin:0;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input type="hidden" name="provider" value="{{.ProviderID}}">{{if and $.SSOSelf (not $.SSOFresh)}}<input class="form-input" type="password" name="reauth_password" aria-label="{{t "Kennwort zur Bestätigung"}}" placeholder="{{t "Kennwort zur Bestätigung"}}" autocomplete="current-password" required style="max-width:200px">{{end}}<button class="btn btn-small" type="submit"><i class="ti ti-unlink"></i> {{t "Verbindung lösen"}}</button></form>{{end}}</div>
+    {{else}}<p class="rec-sub">{{t "Nicht mit einem SSO-Anbieter verbunden."}}</p>{{end}}
+    {{if $.SSOOnly}}<p class="rec-sub">{{if $.SSOExempt}}{{t "Ausnahme von „Nur SSO“: meldet sich weiter mit Passwort an."}}{{else}}{{t "„Nur SSO“ gilt: Anmeldung nur über SSO."}}{{end}}</p>{{end}}
+    {{if $.SSOCanExempt}}<form method="post" action="/admin/sso/exempt" style="margin:0"><input type="hidden" name="user_id" value="{{$.User.ID}}"><input type="hidden" name="back" value="/users/{{$.User.ID}}"><input type="hidden" name="on" value="{{if $.SSOExempt}}0{{else}}1{{end}}"><button class="btn btn-small" type="submit">{{if $.SSOExempt}}{{t "Ausnahme von „Nur SSO“ entfernen"}}{{else}}{{t "Von „Nur SSO“ ausnehmen"}}{{end}}</button></form>{{end}}
+    {{range $.SSOExpect}}<div class="rec-row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px"><div style="flex:1 1 220px;min-width:0"><b>{{.Label}}</b><div class="rec-sub">{{if .Value}}{{t "Vorgemerkte Kennung"}}: {{.Value}}{{else}}{{t "Nicht vorgemerkt – die erste Anmeldung verbindet nur mit einer vorgemerkten Kennung."}}{{end}}</div></div>
+      {{if .Value}}<form method="post" action="/users/{{$.User.ID}}/sso/expected" style="margin:0"><input type="hidden" name="provider" value="{{.ProviderID}}"><input type="hidden" name="delete" value="1"><button class="btn btn-small" type="submit"><i class="ti ti-x"></i> {{t "Vormerkung entfernen"}}</button></form>{{end}}
+      <form method="post" action="/users/{{$.User.ID}}/sso/expected" style="margin:0;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input type="hidden" name="provider" value="{{.ProviderID}}">
+        <select class="form-input" name="kind" aria-label="{{t "Art der Kennung"}}" style="max-width:240px">{{$cur := .Kind}}{{range .Kinds}}<option value="{{.Key}}" {{if eq .Key $cur}}selected{{end}}>{{t .Label}}</option>{{end}}</select>
+        <input class="form-input" name="value" required maxlength="255" aria-label="{{t "Kennung"}}" placeholder="{{t "Kennung"}}" style="flex:1 1 200px;min-width:0">
+        {{if not $.SSOFresh}}<input class="form-input" type="password" name="reauth_password" aria-label="{{t "Dein Kennwort zur Bestätigung"}}" placeholder="{{t "Dein Kennwort zur Bestätigung"}}" autocomplete="current-password" required style="max-width:200px">{{end}}
+        <button class="btn btn-small" type="submit"><i class="ti ti-bookmark"></i> {{t "Kennung vormerken"}}</button></form></div>
+    {{end}}
+  </div>
+  {{end}}{{if $m.Notes}}<div class="card"><div class="card-title"><span><i class="ti ti-notes"></i> Notizen</span></div><div class="rec-v" style="font-size:13px">{{$m.Notes}}</div></div>{{end}}
   {{if .CanMailSettings}}
   <div class="card">
     <div class="card-title"><span><i class="ti ti-mail"></i> E-Mail</span><span class="rec-sub">{{if $u.Email}}{{$u.Email}}{{else}}keine Adresse hinterlegt{{end}}</span></div>

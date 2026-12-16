@@ -382,7 +382,7 @@ func TestSettingsTreeGroupsLiteral(t *testing.T) {
 		leaves     []string
 	}{
 		{"g:allgemein", "Allgemein", []string{"core:vorgaben", "core:faelligkeiten", "core:verantwortliche", "core:abschluss", "core:easy", "srv:branding"}},
-		{"g:sicherheit", "Anmeldung & Sicherheit", []string{"core:abmelden", "srv:passwords", "srv:security", "page:pki", "nav:mcp", "nav:mcp-proposals"}},
+		{"g:sicherheit", "Anmeldung & Sicherheit", []string{"core:abmelden", "srv:passwords", "srv:security", "page:pki", "nav:sso", "nav:mcp", "nav:mcp-proposals"}},
 		{"g:server", "Server", []string{"srv:server", "srv:database", "srv:logging", "srv:dr"}},
 		{"g:mail", "Mail & Benachrichtigungen", []string{"srv:mail", "core:push"}},
 		{"g:netzwerk", "Netzwerk & Fernzugang", []string{"nav:network", "nav:tailnet", "srv:vpn", "srv:cloudflare", "srv:unifi", "srv:omada", "srv:snmp"}},

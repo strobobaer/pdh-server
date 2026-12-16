@@ -1,0 +1,184 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Anmeldung per SSO einrichten (sso_admin.go, 0.82.143). Vorlage Einstellungen. */}}
+<style>
+.sso{display:flex;flex-direction:column;gap:var(--sp-4);max-width:980px}
+.sso h1{font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center}
+.sso-note{font-size:var(--fs-sm);color:var(--muted)}
+.sso-msg{border:1px solid var(--border);border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3);font-size:var(--fs-sm);background:var(--bg2)}
+.sso-warn{border:1px solid var(--warn);background:var(--warn-soft);border-radius:var(--r-m);padding:var(--sp-2) var(--sp-3);font-size:var(--fs-sm)}
+.sso-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:var(--sp-3)}
+.sso-row{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center}
+.sso-code{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap}
+.sso-code code{flex:1 1 280px;min-width:0;overflow-wrap:anywhere;font-size:var(--fs-sm);background:var(--bg2);border:1px solid var(--border);border-radius:var(--r-s);padding:var(--sp-1) var(--sp-2)}
+.sso-chk{display:flex;gap:var(--sp-2);align-items:baseline;padding:var(--sp-1) 0;font-size:var(--fs-sm)}
+.sso-chk.ok i{color:var(--ok)}
+.sso-chk.bad i{color:var(--err)}
+.sso-chk.warn i{color:var(--warn)}
+.sso-chk span{color:var(--muted);overflow-wrap:anywhere}
+.sso-badge{font-size:var(--fs-sm);padding:0 var(--sp-2);border-radius:var(--r-s);background:var(--bg2);border:1px solid var(--border)}
+.sso-badge.ok{background:var(--ok-soft);border-color:var(--ok)}
+.sso-badge.bad{background:var(--err-soft);border-color:var(--err)}
+.sso-u{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;padding:var(--sp-2) 0;border-bottom:1px solid var(--border)}
+.sso-u:last-child{border-bottom:0}
+.sso-u b{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}
+.sso-cond{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--sp-1);font-size:var(--fs-sm)}
+.sso-cond .ok{color:var(--ok)}
+.sso-cond .bad{color:var(--err)}
+.sso textarea.form-input{min-height:4.5em;font-family:monospace}
+</style>
+<div class="sso">
+  <h1><i class="ti ti-key"></i> {{t "Anmeldung per SSO"}}</h1>
+  <p class="sso-note">{{t "Mitarbeitende melden sich mit ihrem Firmenkonto an (Microsoft Entra ID oder ein anderer OpenID-Connect-Anbieter). Das PDH legt dabei keine Konten an: Wer sich anmeldet, braucht ein bestehendes PDH-Konto und eine Verbindung dazu."}}</p>
+  <p class="sso-note">{{t "Die erste Verbindung entsteht nie über eine gleiche E-Mail-Adresse: Entweder verbindet sich die Person unter Mein Konto selbst, oder ein Administrator merkt beim Benutzer die erwartete Kennung vor (Benutzer → Anmeldung per SSO)."}}</p>
+  {{if .Msg}}<div class="sso-msg" role="status">{{t .Msg}}</div>{{end}}
+  {{if .Mirror}}<div class="sso-warn"><i class="ti ti-lock"></i> {{t "Am Spiegelserver ist diese Seite nur lesbar. Änderungen bitte am aktiven Server machen."}}</div>{{end}}
+  {{if .OutageOpen}}<div class="sso-warn" role="status"><i class="ti ti-alert-triangle"></i> {{t "Der Anbieter ist seit mehr als 5 Minuten nicht erreichbar. Die Anmeldung mit Passwort ist deshalb vorübergehend wieder offen und schließt sich von selbst, sobald der Anbieter wieder antwortet."}}</div>{{end}}
+  {{if .NoBase}}<div class="sso-warn"><i class="ti ti-alert-triangle"></i> {{t "Für die Rückkehradresse fehlt die öffentliche Adresse des PDH (PDH_PUBLIC_URL). Ohne sie lässt sich kein Anbieter prüfen."}}</div>{{end}}
+
+  {{if .Test}}
+  <section class="card" aria-live="polite">
+    <div class="card-title"><span><i class="ti ti-flask"></i> {{t "Ergebnis des Testlaufs"}}{{if .Test.Provider}} · {{.Test.Provider}}{{end}}</span></div>
+    {{if .Test.Err}}<div class="sso-chk bad"><i class="ti ti-x"></i><div>{{t .Test.Err}}{{if .Test.Reason}}<br><span>{{.Test.Reason}}</span>{{end}}</div></div>
+    {{else}}<div class="sso-chk ok"><i class="ti ti-check"></i><div>{{t "Anmeldung beim Anbieter gelungen."}}</div></div>{{end}}
+    {{if .Test.Name}}<div class="sso-chk"><i class="ti ti-user"></i><div>{{.Test.Name}}{{if .Test.Email}} · {{.Test.Email}}{{end}}</div></div>{{end}}
+    {{if .Test.Tenant}}<div class="sso-chk"><i class="ti ti-building"></i><div>{{t "Tenant"}}: {{.Test.Tenant}}{{if .Test.Guest}} · {{t "Gast"}}: {{.Test.Guest}}{{end}}</div></div>{{end}}
+    {{if .Test.Account}}<div class="sso-chk ok"><i class="ti ti-link"></i><div>{{t "Würde sich anmelden als"}}: {{.Test.Account}}</div></div>
+    {{else if .Test.Why}}<div class="sso-chk warn"><i class="ti ti-alert-circle"></i><div>{{t "Würde abgewiesen"}}: <span>{{t .Test.Why}}</span></div></div>{{end}}
+    {{if .Test.Note}}<p class="sso-note">{{t .Test.Note}}</p>{{end}}
+  </section>
+  {{end}}
+
+  <section class="card">
+    <div class="card-title"><span><i class="ti ti-brand-windows"></i> {{t "Microsoft (Entra ID)"}}</span>
+      {{with .Entra}}{{if .Enabled}}<span class="sso-badge ok">{{t "eingeschaltet"}}</span>{{else}}<span class="sso-badge">{{t "aus"}}</span>{{end}}{{end}}</div>
+    <p class="sso-note">{{t "Nutzt die Microsoft-365-Anbindung aus den Server-Einstellungen (Tenant, Client-ID und Secret). Für die Anmeldung braucht die App-Registrierung in Entra die unten genannten Rückkehradressen (Typ „Web“)."}}</p>
+    {{if not (and .EntraTenantSet .EntraClientSet .EntraSecretSet)}}<div class="sso-warn">{{t "Die Microsoft-365-Anbindung ist unvollständig: Tenant, Client-ID und Secret fehlen in den Server-Einstellungen."}} <a href="/admin/server-config">{{t "Zu den Server-Einstellungen"}}</a></div>{{end}}
+    {{with .Entra}}
+      <p class="sso-note">{{t "Rückkehradressen (in Entra unter „Authentication“ eintragen)"}}</p>
+      {{range .URIs}}<div class="sso-code"><code>{{.}}</code><button type="button" class="btn btn-small" data-copy="{{.}}"><i class="ti ti-copy"></i> {{t "Kopieren"}}</button></div>{{end}}
+      <p class="sso-note">{{if .Checked}}<i class="ti ti-check"></i> {{t "Geprüft"}} {{.CheckedText}}{{else if .Stale}}<i class="ti ti-alert-circle"></i> {{t "Angaben seit der letzten Prüfung geändert – bitte neu prüfen"}}{{else}}{{t "Noch nicht geprüft"}}{{end}} · {{.Bindings}} {{t "Verbindungen"}}</p>
+      <div class="sso-row">
+        <form method="post" action="/admin/sso/provider/{{.ID}}/check"><button class="btn btn-small" {{if $.Mirror}}disabled{{end}}><i class="ti ti-stethoscope"></i> {{t "Prüfen"}}</button></form>
+        {{if .Checked}}<form method="post" action="/admin/sso/provider/{{.ID}}/test"><button class="btn btn-small" {{if $.Mirror}}disabled{{end}}><i class="ti ti-flask"></i> {{t "Anmeldung testen"}}</button></form>{{end}}
+      </div>
+    {{end}}
+    <form method="post" action="/admin/sso/provider" class="sso-row" style="margin-top:var(--sp-3)">
+      <input type="hidden" name="kind" value="entra">
+      {{with .Entra}}<input type="hidden" name="id" value="{{.ID}}">{{end}}
+      <label class="sso-row"><input type="checkbox" name="enabled" {{with .Entra}}{{if .Enabled}}checked{{end}}{{end}}> {{t "Anmeldung mit Microsoft anbieten"}}</label>
+      <button class="btn btn-primary btn-small" {{if .Mirror}}disabled{{end}}>{{t "Speichern"}}</button>
+    </form>
+    {{if and .CheckFor .Entra}}{{if eq .CheckFor .Entra.ID}}{{template "sso-checks" .}}{{end}}{{end}}
+  </section>
+
+  {{range .OIDC}}
+  <section class="card">
+    <div class="card-title"><span><i class="ti ti-id-badge"></i> {{.Label}}</span>
+      {{if .Enabled}}<span class="sso-badge ok">{{t "eingeschaltet"}}</span>{{else}}<span class="sso-badge">{{t "aus"}}</span>{{end}}</div>
+    <p class="sso-note">{{t "Aussteller"}}: <code>{{.Issuer}}</code></p>
+    {{range .URIs}}<div class="sso-code"><code>{{.}}</code><button type="button" class="btn btn-small" data-copy="{{.}}"><i class="ti ti-copy"></i> {{t "Kopieren"}}</button></div>{{end}}
+    <p class="sso-note">{{if .Checked}}<i class="ti ti-check"></i> {{t "Geprüft"}} {{.CheckedText}}{{else if .Stale}}<i class="ti ti-alert-circle"></i> {{t "Angaben seit der letzten Prüfung geändert – bitte neu prüfen"}}{{else}}{{t "Noch nicht geprüft"}}{{end}} · {{.Bindings}} {{t "Verbindungen"}}</p>
+    <form method="post" action="/admin/sso/provider">
+      <input type="hidden" name="id" value="{{.ID}}">
+      <div class="sso-grid">
+        <div class="form-group"><label class="form-label" for="l{{.ID}}">{{t "Name auf dem Knopf"}}</label><input id="l{{.ID}}" class="form-input" name="label" maxlength="40" value="{{.Label}}"></div>
+        <div class="form-group"><label class="form-label" for="i{{.ID}}">{{t "Aussteller (Issuer)"}}</label><input id="i{{.ID}}" class="form-input" name="issuer" value="{{.Issuer}}"></div>
+        <div class="form-group"><label class="form-label" for="c{{.ID}}">{{t "Client-ID"}}</label><input id="c{{.ID}}" class="form-input" name="client_id" value="{{.ClientID}}" autocomplete="off"></div>
+        <div class="form-group"><label class="form-label" for="s{{.ID}}">{{t "Client-Secret"}}</label><input id="s{{.ID}}" class="form-input" type="password" name="client_secret" autocomplete="new-password" placeholder="{{if .SecretSet}}{{t "gespeichert – leer lassen zum Behalten"}}{{end}}">
+          <span class="sso-note">{{t "Ein neues Secret kannst du jederzeit eintragen, der Anbieter bleibt dabei eingeschaltet. Bei einem neuen Aussteller musst du es neu eingeben."}}</span></div>
+      </div>
+      <div class="sso-row">
+        <label class="sso-row"><input type="checkbox" name="prompt_login" {{if .PromptLogin}}checked{{end}}> {{t "Anbieter immer neu anmelden lassen"}}</label>
+        <label class="sso-row"><input type="checkbox" name="enabled" {{if .Enabled}}checked{{end}}> {{t "Anbieten"}}</label>
+        <label class="sso-row"><input type="checkbox" name="confirm_reset" value="1"> {{t "Bei Wechsel des Ausstellers alle Verbindungen löschen"}}</label>
+      </div>
+      <div class="sso-row" style="margin-top:var(--sp-2)">
+        <button class="btn btn-primary btn-small" {{if $.Mirror}}disabled{{end}}>{{t "Speichern"}}</button>
+      </div>
+    </form>
+    <div class="sso-row" style="margin-top:var(--sp-2)">
+      <form method="post" action="/admin/sso/provider/{{.ID}}/check"><button class="btn btn-small" {{if $.Mirror}}disabled{{end}}><i class="ti ti-stethoscope"></i> {{t "Prüfen"}}</button></form>
+      {{if .Checked}}<form method="post" action="/admin/sso/provider/{{.ID}}/test"><button class="btn btn-small" {{if $.Mirror}}disabled{{end}}><i class="ti ti-flask"></i> {{t "Anmeldung testen"}}</button></form>{{end}}
+      <form method="post" action="/admin/sso/provider/{{.ID}}/delete" data-confirm="{{t "Anbieter und alle Verbindungen löschen?"}}"><input type="hidden" name="confirm" value="1"><button class="btn btn-small btn-danger" {{if $.Mirror}}disabled{{end}}><i class="ti ti-trash"></i> {{t "Löschen"}}</button></form>
+    </div>
+    {{if eq $.CheckFor .ID}}{{template "sso-checks" $}}{{end}}
+  </section>
+  {{end}}
+
+  <section class="card">
+    <div class="card-title"><span><i class="ti ti-plus"></i> {{t "Weiteren Anbieter hinzufügen (OpenID Connect)"}}</span></div>
+    <p class="sso-note">{{t "Zum Beispiel Keycloak, Authentik, Okta oder Google Workspace. Die Rückkehradresse zeigt das PDH nach dem Anlegen."}}</p>
+    <form method="post" action="/admin/sso/provider">
+      <input type="hidden" name="kind" value="oidc">
+      <div class="sso-grid">
+        <div class="form-group"><label class="form-label" for="nl">{{t "Name auf dem Knopf"}}</label><input id="nl" class="form-input" name="label" maxlength="40" required></div>
+        <div class="form-group"><label class="form-label" for="ni">{{t "Aussteller (Issuer)"}}</label><input id="ni" class="form-input" name="issuer" placeholder="https://sso.firma.de/realms/pdh" required></div>
+        <div class="form-group"><label class="form-label" for="nc">{{t "Client-ID"}}</label><input id="nc" class="form-input" name="client_id" autocomplete="off" required></div>
+        <div class="form-group"><label class="form-label" for="ns">{{t "Client-Secret"}}</label><input id="ns" class="form-input" type="password" name="client_secret" autocomplete="new-password" required></div>
+      </div>
+      <div class="sso-row" style="margin-top:var(--sp-2)"><button class="btn btn-primary btn-small" {{if .Mirror}}disabled{{end}}>{{t "Anbieter anlegen"}}</button></div>
+    </form>
+  </section>
+
+  <section class="card">
+    <div class="card-title"><span><i class="ti ti-world"></i> {{t "Adressen und Verhalten"}}</span></div>
+    <p class="sso-note">{{t "Adressen, unter denen das PDH erreichbar ist"}}:</p>
+    <ul class="sso-note">{{range .Bases}}<li><code>{{.}}</code></li>{{end}}</ul>
+    <form method="post" action="/admin/sso/settings">
+      <div class="form-group"><label class="form-label" for="xu">{{t "Weitere Adressen (eine je Zeile, https oder Firmennetz)"}}</label><textarea id="xu" class="form-input" name="extra_urls" rows="3">{{.ExtraURLs}}</textarea></div>
+      <label class="sso-row"><input type="checkbox" name="outage_open" {{if .OutageEnabled}}checked{{end}}> {{t "Fällt der Anbieter länger als 5 Minuten aus, die Anmeldung mit Passwort wieder öffnen (nur bei „Nur SSO“)"}}</label>
+      <label class="sso-row"><input type="checkbox" name="nextcloud" {{if .NCAllowed}}checked{{end}}> {{t "Start aus Nextcloud bei „Nur SSO“ erlauben"}}</label>
+      <div class="sso-row" style="margin-top:var(--sp-2)"><button class="btn btn-primary btn-small" {{if .Mirror}}disabled{{end}}>{{t "Speichern"}}</button></div>
+    </form>
+  </section>
+
+  <section class="card">
+    <div class="card-title"><span><i class="ti ti-shield-lock"></i> {{t "Nur SSO"}}</span>
+      {{if .OnlyFlag}}<span class="sso-badge ok">{{t "eingeschaltet"}}</span>{{else}}<span class="sso-badge">{{t "aus"}}</span>{{end}}</div>
+    <p class="sso-note">{{t "Mit „Nur SSO“ geht die Anmeldung mit Passwort nicht mehr – auch nicht über die Schnittstelle und für die Wartung. Ausgenommen sind die unten genannten Personen sowie Karte, PIN und die Anmeldung am Anlagenterminal."}}</p>
+    {{if .EnvOff}}<div class="sso-warn">{{t "Durch den Server abgeschaltet (PDH_AUTH_SSO_ONLY=off)."}}</div>{{end}}
+    <ul class="sso-cond">
+      <li class="{{if .CondOffered}}ok{{else}}bad{{end}}"><i class="ti {{if .CondOffered}}ti-check{{else}}ti-x{{end}}"></i> {{t "Mindestens ein Anbieter ist eingeschaltet und geprüft."}}</li>
+      <li class="{{if .CondSelf}}ok{{else}}bad{{end}}"><i class="ti {{if .CondSelf}}ti-check{{else}}ti-x{{end}}"></i> {{t "Du selbst bist mit einem angebotenen Anbieter verbunden oder ausgenommen und hast ein Kennwort."}}</li>
+      <li class="{{if .CondExempt}}ok{{else}}bad{{end}}"><i class="ti {{if .CondExempt}}ti-check{{else}}ti-x{{end}}"></i> {{t "Mindestens eine ausgenommene Person mit Kennwort darf diese Seite bedienen (Notzugang)."}}</li>
+    </ul>
+    {{if .MaintNotExempt}}<div class="sso-warn"><i class="ti ti-alert-triangle"></i> {{t "Diese Personen dürfen die Wartung abbrechen, sind aber nicht ausgenommen – mit „Nur SSO“ geht das für sie nur mit SSO"}}: {{range $i, $n := .MaintNotExempt}}{{if $i}}, {{end}}{{$n}}{{end}}</div>{{end}}
+    <form method="post" action="/admin/sso/only" class="sso-row" style="margin-top:var(--sp-2)">
+      {{if .OnlyFlag}}<input type="hidden" name="on" value="0"><button class="btn btn-small" {{if .Mirror}}disabled{{end}}>{{t "„Nur SSO“ ausschalten"}}</button>
+      {{else}}<input type="hidden" name="on" value="1"><button class="btn btn-primary btn-small" {{if or .Mirror (not .CondOffered) (not .CondSelf) (not .CondExempt)}}disabled{{end}}>{{t "„Nur SSO“ einschalten"}}</button>{{end}}
+    </form>
+  </section>
+
+  <section class="card">
+    <div class="card-title"><span><i class="ti ti-user-check"></i> {{t "Ausnahmen von „Nur SSO“"}}</span></div>
+    <p class="sso-note">{{t "Diese Personen melden sich weiter mit Passwort an (Notzugang). Mindestens eine Person mit dem Recht „Anmeldung per SSO einrichten“ muss ausgenommen bleiben."}}</p>
+    {{range .Exempt}}<div class="sso-u"><b>{{.Name}}</b><span class="sso-note">{{.Email}}</span>{{if .Holder}}<span class="sso-badge">{{t "darf SSO einrichten"}}</span>{{end}}
+      <form method="post" action="/admin/sso/exempt"><input type="hidden" name="user_id" value="{{.ID}}"><input type="hidden" name="on" value="0"><button class="btn btn-small" {{if $.Mirror}}disabled{{end}}>{{t "Entfernen"}}</button></form></div>
+    {{else}}<p class="sso-note">{{t "Keine Ausnahmen."}}</p>{{end}}
+    <form method="post" action="/admin/sso/exempt" class="sso-row" style="margin-top:var(--sp-2)">
+      <input type="hidden" name="on" value="1">
+      <label class="form-label" for="ex">{{t "Person hinzufügen"}}</label>
+      <select id="ex" class="form-input" name="user_id" required style="max-width:340px"><option value="">–</option>{{range .Candidates}}<option value="{{.ID}}">{{.Name}}{{if .Email}} ({{.Email}}){{end}}</option>{{end}}</select>
+      <button class="btn btn-small" {{if .Mirror}}disabled{{end}}>{{t "Hinzufügen"}}</button>
+    </form>
+  </section>
+</div>
+<script>
+document.querySelectorAll('[data-copy]').forEach(function(b){b.addEventListener('click',function(){var v=b.getAttribute('data-copy');if(navigator.clipboard){navigator.clipboard.writeText(v)}})});
+document.querySelectorAll('form[data-confirm]').forEach(function(f){f.addEventListener('submit',function(e){if(!window.confirm(f.getAttribute('data-confirm')))e.preventDefault()})});
+</script>
+{{end}}
+
+{{define "sso-checks"}}
+<div style="margin-top:var(--sp-3)" aria-live="polite">
+  {{range .Checks}}<div class="sso-chk {{if .OK}}ok{{else if .Warn}}warn{{else}}bad{{end}}"><i class="ti {{if .OK}}ti-check{{else if .Warn}}ti-alert-circle{{else}}ti-x{{end}}"></i><div>{{t .Label}}{{if .Note}}<br><span>{{t .Note}}</span>{{end}}</div></div>{{end}}
+  {{if and .ResetFor (eq .ResetFor .CheckFor)}}
+  <form method="post" action="/admin/sso/provider/{{.ResetFor}}/check" class="sso-warn" data-confirm="{{t "Alle Verbindungen dieses Anbieters löschen?"}}">
+    <p>{{t "Der Tenant hat gewechselt. Gespeichert wird erst, wenn die Verbindungen dieses Anbieters gelöscht werden"}}: {{.ResetN}}</p>
+    <input type="hidden" name="confirm_reset" value="1">
+    <button class="btn btn-small btn-danger" {{if .Mirror}}disabled{{end}}><i class="ti ti-trash"></i> {{t "Verbindungen löschen und Prüfung speichern"}}</button>
+  </form>
+  {{end}}
+</div>
+{{end}}

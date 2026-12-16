@@ -155,6 +155,21 @@ func (h *Handler) UserPermissionSetWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Du kannst nur Rechte vergeben, die du selbst hast", http.StatusForbidden)
 		return
 	}
+	if key == permSSO || key == "system.admin" {
+		// „Nur SSO“: nach der Änderung muss mindestens ein anmeldbarer Inhaber bleiben (Sperre bis zum Schreiben)
+		mod := ssoMod{}
+		lose := mode == "deny" || (mode == "allow" && dept != "") || (mode == "clear" && !h.rbac.HasPermission(string(target.Role), key))
+		if lose && key == permSSO {
+			mod.UserDropSSO, mod.UserDeny = id, mode == "deny"
+		} else if lose {
+			mod.UserDropAdm = id
+		}
+		release, ok := h.ssoHolderGuard(w, r.Context(), mod)
+		if !ok {
+			return
+		}
+		defer release()
+	}
 	var opErr error
 	switch mode {
 	case "allow":

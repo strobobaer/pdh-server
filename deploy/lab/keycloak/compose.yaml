@@ -1,0 +1,16 @@
+# Keycloak als Labor-Anbieter für die Anmeldung per SSO (nur Prüfung, nie produktiv).
+# Start:  docker compose -f deploy/lab/keycloak/compose.yaml up -d
+# Dann:   PDH_TEST_KEYCLOAK=http://127.0.0.1:8180/realms/pdh PDH_TEST_DSN=... go test -tags integration -run SSOKeycloakLab ./internal/web
+# Ende:   docker compose -f deploy/lab/keycloak/compose.yaml down
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: lab-admin
+      KC_HTTP_PORT: "8180"
+    ports:
+      - "127.0.0.1:8180:8180"
+    volumes:
+      - ./realm-pdh.json:/opt/keycloak/data/import/realm-pdh.json:ro

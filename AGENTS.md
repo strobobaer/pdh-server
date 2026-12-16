@@ -3002,6 +3002,26 @@ selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
     - Tests: rot bzw. wackelig sind `TestUUIDv7Policy`, `TestMirrorTrashEmptyFromPeer`,
       `TestStaticIPResume`, `TestStaticIPNetplanHangs`, `TestBuildKeepsLastThreeAndDeleteRemoves`,
       `TestTerminalPairCode`. Skripttests nur in Git Bash, die übrigen Pakete mit `-p 1`.
+101. **0.82.218 Anmeldung per SSO (OpenID Connect)** (Entwurf
+    `docs/superpowers/specs/2026-12-09-sso-oidc-design.md`, Plan `docs/superpowers/plans/2026-12-09-sso-oidc.md`,
+    Branch `feature/sso-oidc` im Arbeitsordner `D:/pdh-sso`, gebaut als 0.82.143 mit Migration 276, dann 355 und 356, jetzt
+    **Migration 357** `357_sso_oidc` (355 ist `milestone_auto`, 356 `screensaver_windows`), Recht `system.sso`; lokal, nicht auf `main`;
+    Sicherheitsprüfung nach Korrektur freigegeben): Anbieter Microsoft (Entra, Bindung
+    tid+oid mit Graph-Prüfung) und weitere OIDC-Anbieter (iss+sub); Seite Verwaltung → Anmeldung per SSO; „Nur SSO“
+    zentral in `verifyPassword` (`ssoPasswordRules`; Override gesperrt, Terminal-„PDH öffnen“ nach
+    Kennwort-Anmeldung gesperrt, Karte/PIN/Bildschirmsperre frei; „Angemeldet bleiben“ nur für Ausnahmen;
+    Zeitarbeitskräfte nach `externalAllows`). Erste Verbindung nie über eine gleiche E-Mail-Adresse, nur selbst unter
+    Mein Konto oder über eine **Vormerkung** des Administrators (`sso_expected`, einmalig; Route
+    `/users/{id}/sso/expected`, gilt 30 Tage, Ersteller wird beim Verbrauch auf Recht und Rang geprüft; Rollen- oder
+    Rechtewechsel löscht Vormerkungen, Beförderung löst Bindungen aus Vormerkungen). Verbinden, Lösen, Vormerken und
+    erstes Kennwort nur mit Kennwort oder frischer Sitzung (≤ 10 min, `sso_reauth.go`). Schutz vor Aussperren: bei
+    „Nur SSO“ bleibt immer ein Notzugang (Ausnahme mit Kennwort und `system.sso` überall; `sso_holders.go`,
+    `ssoMod`, Sperre `pdh_sso_holders`). Ausfall-Wächter `ssoWatchOnce` (nur
+    Verbindungsfehler/Zeitüberschreitungen, 3× und 5 min). **Entschieden (Anwender 16.12.2026: „Ja“): Das Vormerken
+    durch Administratoren bleibt** (ergänzt Entwurf F1, der „keine Bindung durch Dritte“ vorsah). Offen:
+    SSH-Bestätigung (`sshPasswordCheck`) verlangt auch bei „Nur SSO“ das alte Kennwort; Abnahme mit echtem Entra;
+    Merge, Testverbund, 10.10.0.202.
+
 99. **0.82.216 Meilensteine Paket 2** (Branch `feature/meilensteine-2`, lokal; Entwurf
     `docs/superpowers/specs/2026-12-16-projekt-meilensteine-design.md` Abschnitt 8; Migration 355, kein
     neues Recht): Reiter „Zeitplan“ am Projekt (`project_plan.go`, Raute ziehen/Pfeiltasten ändert die
@@ -3021,8 +3041,9 @@ selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
     bleibt die Datei unsigniert, die Seite nennt den Befehl; auf systemd-Servern installiert das Update es nicht
     selbst). Selbst-Update nur bei gleichem Unterzeichner; mit Sperrliste im Zertifikat zusätzlich Widerrufsprüfung
     in den letzten 30 Tagen (Variante A). Offen: Abnahme an einem echten Windows-PC (Vertrauen, Signaturprüfung von
-    Windows, Selbst-Update, Gruppenrichtlinie, Befehl), Frage an den Anwender: Soll ein von Hand gesperrter PC über
-    denselben Rechnernamen nie mehr von selbst zurückkommen (gebaut: ja, erst „Entfernen“ gibt ihn frei)?
+    Windows, Selbst-Update, Gruppenrichtlinie, Befehl). **Entschieden (Anwender 16.12.2026: „Ja“): Ein von Hand
+    gesperrter PC bleibt gesperrt, bis er entfernt wird** – auch über denselben Rechnernamen kommt er nie von selbst
+    zurück, erst „Entfernen“ gibt ihn frei (so gebaut).
     Nacharbeit der Sicherheitsprüfung (W1–W3, K1–K4, K6): signiert wird nur der Bau, den `install_update.sh` als
     root in `/var/lib/pdh-build/bildschirmschoner.txt` festgehalten hat (SHA-256, Commit, Pfad; Docker: beim
     Image-Bau, root gehörend) – **das erste Update auf 0.82.217 läuft noch mit dem alten Skript**, die Seite meldet

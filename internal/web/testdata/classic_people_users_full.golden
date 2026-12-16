@@ -268,8 +268,9 @@ function openNewUserModal(){
   document.getElementById('role-help').textContent = '';
   userForm.elements.namedItem('username').readOnly = false;
   document.getElementById('username-help').textContent = '';
-  userPassword.required = true;
-  userPasswordHelp.textContent = '(Pflichtfeld, mindestens 8 Zeichen)';
+  const ssoOnly = false;
+  userPassword.required = !ssoOnly;
+  userPasswordHelp.textContent = ssoOnly ? '(leer lassen: Anmeldung nur per SSO, mindestens 8 Zeichen, falls vergeben)' : '(Pflichtfeld, mindestens 8 Zeichen)';
   document.getElementById('user-modal-title').textContent = 'Benutzer anlegen';
   document.getElementById('user-save-button').innerHTML = '<i class="ti ti-device-floppy"></i> Benutzer anlegen';
   document.getElementById('user-form-error').style.display = 'none';
@@ -433,8 +434,9 @@ function openNewUserModal(){
   document.getElementById('role-help').textContent = '';
   userForm.elements.namedItem('username').readOnly = false;
   document.getElementById('username-help').textContent = '';
-  userPassword.required = true;
-  userPasswordHelp.textContent = '(Pflichtfeld, mindestens 8 Zeichen)';
+  const ssoOnly = false;
+  userPassword.required = !ssoOnly;
+  userPasswordHelp.textContent = ssoOnly ? '(leer lassen: Anmeldung nur per SSO, mindestens 8 Zeichen, falls vergeben)' : '(Pflichtfeld, mindestens 8 Zeichen)';
   document.getElementById('user-modal-title').textContent = 'Benutzer anlegen';
   document.getElementById('user-save-button').innerHTML = '<i class="ti ti-device-floppy"></i> Benutzer anlegen';
   document.getElementById('user-form-error').style.display = 'none';

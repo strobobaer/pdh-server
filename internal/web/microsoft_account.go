@@ -62,6 +62,9 @@ type AccountPageData struct {
 	PINSet              bool              // eigene Terminal-PIN gesetzt
 	PINLockedUntil      string            // "HH:MM", wenn gesperrt
 	Devices             []loginDeviceView // gemerkte Geräte (remember_device.go)
+	SSORows             []ssoAccountRow
+	SSOMsg              string
+	SSOFresh            bool // Sitzung frisch genug, Verbinden/Lösen ohne Kennwortabfrage (sso_reauth.go)
 }
 
 // MicrosoftAccountView beschreibt eine Microsoft-Verbindung eines Nutzers -
@@ -131,6 +134,9 @@ func (h *Handler) AccountPage(w http.ResponseWriter, r *http.Request) {
 	data.Devices = h.loginDevices(r, u.ID)
 	data.MicrosoftWork = h.loadMicrosoftAccountView(r.Context(), getUser(r).ID, microsoftAccountWork)
 	data.MicrosoftPrivate = h.loadMicrosoftAccountView(r.Context(), getUser(r).ID, microsoftAccountPrivate)
+	data.SSORows = h.ssoAccountRows(r.Context(), u.ID)
+	data.SSOMsg = h.ssoAccountMessage(r)
+	data.SSOFresh = h.freshLogin(r, u)
 	h.render(w, "account", data)
 }
 

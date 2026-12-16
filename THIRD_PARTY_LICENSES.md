@@ -45,6 +45,7 @@ Besonderheiten:
 | Modul | Version | Art | Lizenz | Quelle |
 | --- | --- | --- | --- | --- |
 | `github.com/anthropics/anthropic-sdk-go` | v1.78.0 | direkt | MIT | <https://github.com/anthropics/anthropic-sdk-go> |
+| `github.com/coreos/go-oidc/v3` | v3.22.0 | direkt | Apache-2.0 | <https://github.com/coreos/go-oidc> |
 | `github.com/eclipse/paho.mqtt.golang` | v1.5.1 | direkt | EDL-1.0 (gewählt; alternativ EPL-2.0) | <https://github.com/eclipse/paho.mqtt.golang> |
 | `github.com/emersion/go-sasl` | v0.0.0-20200509203442-7bfe0ed36a21 | direkt | MIT | <https://github.com/emersion/go-sasl> |
 | `github.com/emersion/go-smtp` | v0.21.3 | direkt | MIT | <https://github.com/emersion/go-smtp> |
@@ -72,6 +73,7 @@ Besonderheiten:
 | `golang.org/x/crypto` | v0.58.0 | direkt | BSD-3-Clause | <https://pkg.go.dev/golang.org/x/crypto> |
 | `golang.org/x/image` | v0.47.0 | direkt | BSD-3-Clause | <https://pkg.go.dev/golang.org/x/image> |
 | `golang.org/x/net` | v0.60.0 | direkt | BSD-3-Clause | <https://pkg.go.dev/golang.org/x/net> |
+| `golang.org/x/oauth2` | v0.38.0 | direkt | BSD-3-Clause | <https://pkg.go.dev/golang.org/x/oauth2> |
 | `golang.org/x/sync` | v0.25.0 | direkt | BSD-3-Clause | <https://pkg.go.dev/golang.org/x/sync> |
 | `golang.org/x/sys` | v0.49.0 | direkt | BSD-3-Clause | <https://pkg.go.dev/golang.org/x/sys> |
 | `golang.org/x/text` | v0.44.0 | direkt | BSD-3-Clause | <https://pkg.go.dev/golang.org/x/text> |
@@ -92,6 +94,7 @@ Besonderheiten:
 | `github.com/dustin/go-humanize` | v1.0.1 | indirekt | MIT | <https://github.com/dustin/go-humanize> |
 | `github.com/fxamacker/cbor/v2` | v2.9.3 | indirekt | MIT | <https://github.com/fxamacker/cbor> |
 | `github.com/gaissmai/bart` | v0.29.0 | indirekt | MIT | <https://github.com/gaissmai/bart> |
+| `github.com/go-jose/go-jose/v4` | v4.1.8 | indirekt | Apache-2.0 | <https://github.com/go-jose/go-jose> |
 | `github.com/go-json-experiment/json` | v0.0.0-20260820222146-c27c302e5fc3 | indirekt | BSD-3-Clause | <https://github.com/go-json-experiment/json> |
 | `github.com/go-viper/mapstructure/v2` | v2.5.0 | indirekt | MIT | <https://github.com/go-viper/mapstructure> |
 | `github.com/goburrow/serial` | v0.1.0 | indirekt | MIT | <https://github.com/goburrow/serial> |
@@ -153,7 +156,6 @@ Besonderheiten:
 | `go4.org/mem` | v0.0.0-20240501181205-ae6ca9944745 | indirekt | Apache-2.0 | <https://pkg.go.dev/go4.org/mem> |
 | `go4.org/netipx` | v0.0.0-20260823151212-3075585bcbeb | indirekt | BSD-3-Clause | <https://pkg.go.dev/go4.org/netipx> |
 | `golang.org/x/exp` | v0.0.0-20260908205506-85c1c2202aba | indirekt | BSD-3-Clause | <https://pkg.go.dev/golang.org/x/exp> |
-| `golang.org/x/oauth2` | v0.37.0 | indirekt | BSD-3-Clause | <https://pkg.go.dev/golang.org/x/oauth2> |
 | `golang.org/x/term` | v0.47.0 | indirekt | BSD-3-Clause | <https://pkg.go.dev/golang.org/x/term> |
 | `golang.org/x/time` | v0.16.0 | indirekt | BSD-3-Clause | <https://pkg.go.dev/golang.org/x/time> |
 | `golang.zx2c4.com/wintun` | v0.0.0-20230126152724-0fa3db229ce2 | indirekt | MIT | <https://pkg.go.dev/golang.zx2c4.com/wintun> |

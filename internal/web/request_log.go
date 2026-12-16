@@ -58,7 +58,7 @@ func (r *logRecorder) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	return hj.Hijack()
 }
 
-var sensitiveParams = []string{"token", "password", "passwort", "secret", "code", "key", "auth", "session"}
+var sensitiveParams = []string{"token", "password", "passwort", "secret", "code", "key", "auth", "session", "state", "nonce", "sig", "error_description"}
 
 // redactQuery maskiert Werte sensibler Parameter.
 func redactQuery(q url.Values) string {

@@ -290,6 +290,10 @@ type LoginData struct {
 	// CardWhy: Anmelden mit Karte ist von hier nicht erlaubt (auth_card.go) – statt des
 	// Kartenfeldes steht dieser Satz (in der Sprache der Anfrage); "" = Kartenfeld zeigen.
 	CardWhy string
+	// SSO (sso_login_page.go): angebotene Anbieter, Nur-SSO gilt, Kennwort wegen Ausfall des Anbieters offen
+	SSO       []ssoButton
+	SSOOnly   bool
+	SSOOutage bool
 }
 
 func (d LoginData) Language() string { return d.Lang }
@@ -305,7 +309,7 @@ func (h *Handler) loginDataFor(r *http.Request, errMsg string) LoginData {
 	if ok, why := h.cardPlaceOK(r); !ok {
 		d.CardWhy = tr(lang, why)
 	}
-	return d
+	return h.ssoLoginExtras(r, d)
 }
 
 // imageSize liefert Breite/Hoehe einer Bilddatei (0, 0 bei Fehler).
