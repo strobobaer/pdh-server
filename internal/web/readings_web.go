@@ -135,11 +135,13 @@ type readingCard struct {
 	Counter             bool
 	Override            infraMeasureOverride
 	CycleSummary, Limit string
+	Source              *sourceView // Quelle aus Import/Export (measure_sources.go)
 }
 
 type infraMeasureOverride struct {
 	Active                                                                              bool
 	Min, Max, CycleType, CycleUnit, CycleCount, CycleField, Required, Ticket, Grp, Auto string
+	Backward                                                                            string
 }
 
 type infraReadingsData struct {
@@ -152,6 +154,8 @@ type infraReadingsData struct {
 	Today            string
 	Message, Error   string
 	Confirm          *readingConfirm
+	CanSource        bool
+	Mappings         []sourceOption
 }
 
 type readingConfirm struct {
@@ -248,16 +252,17 @@ func chartOf(c readings.Config, rs []readings.Reading) *readingChart {
 func (h *Handler) measureOverride(ctx context.Context, infraID, fieldID string) infraMeasureOverride {
 	o := infraMeasureOverride{Active: true}
 	var mn, mx, count *float64
-	var req, tick, auto *bool
+	var req, tick, auto, back *bool
 	err := h.db.QueryRow(ctx, `SELECT active, min_value, max_value, COALESCE(cycle_type,''), COALESCE(cycle_unit,''), cycle_count,
-			COALESCE(cycle_field_id::text,''), required, ticket, COALESCE(ticket_group_id::text,''), auto_task
+			COALESCE(cycle_field_id::text,''), required, ticket, COALESCE(ticket_group_id::text,''), auto_task, allow_backward
 		FROM infra_measures WHERE infrastructure_id = $1::uuid AND field_id = $2::uuid`, infraID, fieldID).
-		Scan(&o.Active, &mn, &mx, &o.CycleType, &o.CycleUnit, &count, &o.CycleField, &req, &tick, &o.Grp, &auto)
+		Scan(&o.Active, &mn, &mx, &o.CycleType, &o.CycleUnit, &count, &o.CycleField, &req, &tick, &o.Grp, &auto, &back)
 	if err != nil {
 		return infraMeasureOverride{Active: true}
 	}
 	o.Min, o.Max, o.CycleCount = numInput(mn), numInput(mx), numInput(count)
 	o.Required, o.Ticket, o.Auto = triState(req), triState(tick), triState(auto)
+	o.Backward = triState(back)
 	return o
 }
 
@@ -358,7 +363,7 @@ func (h *Handler) loadInfraReadings(r *http.Request, infraID string) (infraReadi
 		}
 		d.Cards = append(d.Cards, card)
 	}
-	return d, nil
+	return d, h.loadCardSources(r, &d)
 }
 
 func (h *Handler) renderInfraReadings(w http.ResponseWriter, r *http.Request, infraID, msg, errText string, confirm *readingConfirm) {
@@ -645,14 +650,15 @@ func (h *Handler) InfraMeasureSaveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, err := h.db.Exec(ctx, `INSERT INTO infra_measures (infrastructure_id, field_id, active, min_value, max_value, cycle_type, cycle_unit,
-			cycle_count, cycle_field_id, required, ticket, ticket_group_id, auto_task)
-		VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9::uuid, $10, $11, (SELECT id FROM user_groups WHERE id = $12::uuid), $13)
+			cycle_count, cycle_field_id, required, ticket, ticket_group_id, auto_task, allow_backward)
+		VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9::uuid, $10, $11, (SELECT id FROM user_groups WHERE id = $12::uuid), $13, $14)
 		ON CONFLICT (infrastructure_id, field_id) DO UPDATE SET active = EXCLUDED.active, min_value = EXCLUDED.min_value,
 			max_value = EXCLUDED.max_value, cycle_type = EXCLUDED.cycle_type, cycle_unit = EXCLUDED.cycle_unit,
 			cycle_count = EXCLUDED.cycle_count, cycle_field_id = EXCLUDED.cycle_field_id, required = EXCLUDED.required,
-			ticket = EXCLUDED.ticket, ticket_group_id = EXCLUDED.ticket_group_id, auto_task = EXCLUDED.auto_task, updated_at = now()`,
+			ticket = EXCLUDED.ticket, ticket_group_id = EXCLUDED.ticket_group_id, auto_task = EXCLUDED.auto_task, allow_backward = EXCLUDED.allow_backward,
+			updated_at = now()`,
 		id, field, r.FormValue("active") == "1", mn, mx, cycleType, cycleUnit, count, cycleField,
-		formTri(r, "required"), formTri(r, "ticket"), formUUID(r, "group"), formTri(r, "auto_task"))
+		formTri(r, "required"), formTri(r, "ticket"), formUUID(r, "group"), formTri(r, "auto_task"), formTri(r, "backward"))
 	if err != nil {
 		h.renderInfraReadings(w, r, id, "", readingErrText(err), nil)
 		return
@@ -664,7 +670,7 @@ func (h *Handler) InfraMeasureSaveWeb(w http.ResponseWriter, r *http.Request) {
 // ── Messangaben am Feld (Verwaltung → Feldsätze) ─────────────
 
 type fieldMeasureView struct {
-	Active, Required, Ticket, Exists, Auto           bool
+	Active, Required, Ticket, Exists, Auto, Backward bool
 	Kind, Min, Max, Bad, MaxRise, CycleType          string
 	CycleUnit, CycleCount, CycleField, TicketGroupID string
 }
@@ -680,7 +686,7 @@ func (h *Handler) measureAdmin(ctx context.Context) measureAdminData {
 	d := measureAdminData{Fields: map[string]fieldMeasureView{}, Groups: h.activeGroups(ctx), Default: h.appSetting(ctx, keyReadingsTicketGroup, "")}
 	rows, err := h.db.Query(ctx, `SELECT m.field_id::text, m.active, m.kind, m.min_value, m.max_value, m.bad_values, m.max_rise_per_day,
 			m.cycle_type, m.cycle_unit, m.cycle_count, COALESCE(m.cycle_field_id::text,''), m.required, m.ticket,
-			COALESCE(m.ticket_group_id::text,''), m.auto_task, f.name, s.name
+			COALESCE(m.ticket_group_id::text,''), m.auto_task, m.allow_backward, f.name, s.name
 		FROM field_measures m JOIN field_defs f ON f.id = m.field_id JOIN field_sets s ON s.id = f.field_set_id ORDER BY lower(s.name), lower(f.name)`)
 	if err != nil {
 		componentLog("anlagenwerte").Error().Err(err).Msg("messangaben laden")
@@ -693,7 +699,7 @@ func (h *Handler) measureAdmin(ctx context.Context) measureAdminData {
 		var count float64
 		v := fieldMeasureView{Exists: true}
 		if err := rows.Scan(&id, &v.Active, &v.Kind, &mn, &mx, &v.Bad, &rise, &v.CycleType, &v.CycleUnit, &count, &v.CycleField,
-			&v.Required, &v.Ticket, &v.TicketGroupID, &v.Auto, &name, &set); err != nil {
+			&v.Required, &v.Ticket, &v.TicketGroupID, &v.Auto, &v.Backward, &name, &set); err != nil {
 			componentLog("anlagenwerte").Error().Err(err).Msg("messangaben lesen")
 			return d
 		}
@@ -789,16 +795,18 @@ func (h *Handler) FieldMeasureSaveWeb(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		defer tx.Rollback(ctx)
 		_, err = tx.Exec(ctx, `INSERT INTO field_measures (field_id, active, kind, min_value, max_value, bad_values, max_rise_per_day,
-				cycle_type, cycle_unit, cycle_count, cycle_field_id, required, ticket, ticket_group_id, auto_task)
-			VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::uuid, $12, $13, (SELECT id FROM user_groups WHERE id = $14::uuid), $15)
+				cycle_type, cycle_unit, cycle_count, cycle_field_id, required, ticket, ticket_group_id, auto_task, allow_backward)
+			VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::uuid, $12, $13, (SELECT id FROM user_groups WHERE id = $14::uuid), $15, $16)
 			ON CONFLICT (field_id) DO UPDATE SET active = EXCLUDED.active, kind = EXCLUDED.kind, min_value = EXCLUDED.min_value,
 				max_value = EXCLUDED.max_value, bad_values = EXCLUDED.bad_values, max_rise_per_day = EXCLUDED.max_rise_per_day,
 				cycle_type = EXCLUDED.cycle_type, cycle_unit = EXCLUDED.cycle_unit, cycle_count = EXCLUDED.cycle_count,
 				cycle_field_id = EXCLUDED.cycle_field_id, required = EXCLUDED.required, ticket = EXCLUDED.ticket,
-				ticket_group_id = EXCLUDED.ticket_group_id, auto_task = EXCLUDED.auto_task, updated_at = now()`,
+				ticket_group_id = EXCLUDED.ticket_group_id, auto_task = EXCLUDED.auto_task, allow_backward = EXCLUDED.allow_backward,
+				updated_at = now()`,
 			id, active, kind, mn, mx, strings.ReplaceAll(r.FormValue("bad_values"), "\r", ""), rise, cycleType, cycleUnit, *count,
 			cycleField, r.FormValue("required") == "1", r.FormValue("ticket") == "1", formUUID(r, "group"),
-			r.FormValue("auto_task") == "1" && cycleType != readings.CycleEach)
+			r.FormValue("auto_task") == "1" && cycleType != readings.CycleEach,
+			r.FormValue("backward") == "1" && kind == readings.KindCounter)
 		if err == nil && active {
 			err = readings.Adopt(ctx, tx, id)
 		}
@@ -834,6 +842,12 @@ func (h *Handler) ReadingsGroupSaveWeb(w http.ResponseWriter, r *http.Request) {
 
 // afterReading: Grenzverletzung → Ticket, Zähler → fällige Wartungspläne.
 func (h *Handler) afterReading(ctx context.Context, readingID, actorID string) {
+	h.afterReadingTicket(ctx, readingID, actorID, true)
+}
+
+// afterReadingTicket: wie afterReading; ticket = false, wenn eine Grenzverletzung nichts Neues ist
+// (Werte aus einer Quelle, siehe sourceAlarm).
+func (h *Handler) afterReadingTicket(ctx context.Context, readingID, actorID string, ticket bool) {
 	if readingID == "" {
 		return
 	}
@@ -850,7 +864,9 @@ func (h *Handler) afterReading(ctx context.Context, readingID, actorID string) {
 		log.Error().Err(err).Msg("messgröße lesen")
 		return
 	}
-	if !x.Voided && x.Out() && c.Ticket {
+	// Nachgelieferte alte Werte aus einer Quelle lösen kein Ticket mehr aus.
+	old := x.Source == "import" && time.Since(x.MeasuredAt) > 7*24*time.Hour
+	if ticket && !x.Voided && x.Out() && c.Ticket && !old {
 		if err := h.readingTicket(ctx, c, *x); err != nil {
 			log.Error().Err(err).Str("anlage", x.InfraID).Msg("ticket zum messwert nicht angelegt")
 		}

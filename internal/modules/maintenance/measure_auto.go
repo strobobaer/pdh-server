@@ -75,12 +75,16 @@ func (r *Repository) ensureMeasureTask(ctx context.Context, infraID string, now 
 	if err != nil {
 		return "", err
 	}
+	supplied, err := readings.Supplied(ctx, tx, infraID, now)
+	if err != nil {
+		return "", err
+	}
 	today := dayStart(now)
 	var fields, names []string
 	var first readings.Config
 	for _, c := range cfgs {
 		// „bei jeder Wartung“ hat keinen eigenen Termin
-		if !c.Auto || (c.CycleType != readings.CycleTime && c.CycleType != readings.CycleCounter) ||
+		if !c.Auto || supplied[c.FieldID] || (c.CycleType != readings.CycleTime && c.CycleType != readings.CycleCounter) ||
 			(c.CycleType == readings.CycleCounter && c.CycleFieldID == "") {
 			continue
 		}

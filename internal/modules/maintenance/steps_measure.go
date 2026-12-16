@@ -142,9 +142,14 @@ func wantedMeasures(ctx context.Context, tx pgx.Tx, taskID string, steps []*Task
 		if err != nil {
 			return d, err
 		}
+		// Werte, die eine Quelle liefert, werden nicht abgelesen (ein Checklistenpunkt fragt weiter).
+		supplied, err := readings.Supplied(ctx, tx, a.id, time.Now())
+		if err != nil {
+			return d, err
+		}
 		for i, c := range cfgs {
 			key := a.id + "|" + c.FieldID
-			if linked[key] {
+			if linked[key] || supplied[c.FieldID] {
 				continue
 			}
 			last, err := readings.Last(ctx, tx, a.id, c.FieldID, "")

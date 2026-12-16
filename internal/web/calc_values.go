@@ -478,6 +478,14 @@ func (h *Handler) CalcDeleteWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	conn, _ := st.ConnectionID(r.Context())
+	if assets, err := h.measureSourceUsers(r.Context(), "mapping", v.ID); err != nil || len(assets) > 0 {
+		msg := errCalcGuardUnknown
+		if err == nil {
+			msg = "Löschen nicht möglich: Der Wert ist Quelle für Messwerte an " + quotedNames(assets) + ". Bitte zuerst dort im Reiter „Messwerte“ die Quelle entfernen."
+		}
+		http.Redirect(w, r, calcBackPath(conn, v.ID, "", msg), http.StatusSeeOther)
+		return
+	}
 	if err := st.Delete(r.Context(), v.ID); err != nil {
 		_, msg := calcErrStatus(err)
 		var inUse *calc.InUseError

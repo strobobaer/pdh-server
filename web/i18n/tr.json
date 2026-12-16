@@ -4594,5 +4594,19 @@
  "Zähler: größter Anstieg je Tag": "Sayaç: günlük en büyük artış",
  "Zählerstand (nur steigend)": "Sayaç değeri (yalnızca artan)",
  "bei jeder Wartung": "her bakımda",
- "nach Zähler": "sayaca göre"
+ "nach Zähler": "sayaca göre",
+ "Zähler darf rückwärts laufen (kleinere Stände ohne Zählertausch annehmen)": "Sayaç geriye gidebilir (küçük değerleri sayaç değişimi olmadan kabul et)",
+ "Zähler darf rückwärts laufen": "Sayaç geriye gidebilir",
+ "Faktor": "Çarpan",
+ "Versatz": "Ofset",
+ "Übernahme": "Aktarma",
+ "stündlich": "saatlik",
+ "Quelle speichern": "Kaynağı kaydet",
+ "Quelle entfernen": "Kaynağı kaldır",
+ "Bis zur Entscheidung wird nichts Neues übernommen.": "Karar verilene kadar yeni bir şey aktarılmaz.",
+ "Zähler getauscht oder zurückgesetzt": "Sayaç değiştirildi veya sıfırlandı",
+ "Trotzdem übernehmen": "Yine de aktar",
+ "Grund (z. B. Zähler getauscht)": "Neden (örn. sayaç değiştirildi)",
+ "Wird in der Wartung nicht abgefragt.": "Bakımda sorulmaz.",
+ "Zähler wurde getauscht oder zurückgesetzt (Grund im Vermerk)": "Sayaç değiştirildi veya sıfırlandı (nedeni nota yazın)"
 }

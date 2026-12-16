@@ -81,6 +81,7 @@ type Config struct {
 	CycleFieldUnit           string
 	Required, Ticket, Active bool
 	Auto                     bool // fällige Messung löst allein einen Auftrag aus
+	Backward                 bool // Zähler darf rückwärts laufen: kleinere Stände ohne Tausch und Rückfrage
 	TicketGroupID            string
 }
 
@@ -200,7 +201,8 @@ const configSQL = `SELECT i.id::text, i.name, f.id::text, f.name, fs.name, f.fie
 		CASE WHEN o.cycle_type IS NULL THEN m.cycle_count ELSE COALESCE(o.cycle_count, 1) END,
 		COALESCE(cf.id::text, ''), COALESCE(cf.name, ''), COALESCE(cf.unit, ''),
 		COALESCE(o.required, m.required), COALESCE(o.ticket, m.ticket), COALESCE(o.active, true),
-		COALESCE(m.ticket_group_id::text, o.ticket_group_id::text, ''), COALESCE(o.auto_task, m.auto_task)` + configFrom + `
+		COALESCE(m.ticket_group_id::text, o.ticket_group_id::text, ''), COALESCE(o.auto_task, m.auto_task),
+		COALESCE(o.allow_backward, m.allow_backward)` + configFrom + `
 	WHERE i.id = $1::uuid AND ($2 = '' OR f.id::text = $2)`
 
 // configFrom: Anlagen und ihre aktiven Messgrößen (i, f, m, Abweichung o).
@@ -231,7 +233,7 @@ func configs(ctx context.Context, q Querier, infraID, fieldID string, all bool) 
 		var opts, bad string
 		if err := rows.Scan(&c.InfraID, &c.InfraName, &c.FieldID, &c.Name, &c.SetName, &c.FieldType, &c.Unit, &opts,
 			&c.Kind, &c.Min, &c.Max, &c.MaxRise, &bad, &c.CycleType, &c.CycleUnit, &c.CycleCount,
-			&c.CycleFieldID, &c.CycleName, &c.CycleFieldUnit, &c.Required, &c.Ticket, &c.Active, &c.TicketGroupID, &c.Auto); err != nil {
+			&c.CycleFieldID, &c.CycleName, &c.CycleFieldUnit, &c.Required, &c.Ticket, &c.Active, &c.TicketGroupID, &c.Auto, &c.Backward); err != nil {
 			return nil, err
 		}
 		c.Options, c.Bad = lines(opts), lines(bad)
@@ -575,7 +577,7 @@ func Write(ctx context.Context, tx pgx.Tx, e Entry) (string, error) {
 		switch {
 		case err == nil:
 			prevNum = &pn
-			if !reset && *num < pn {
+			if !reset && !c.Backward && *num < pn {
 				return "", &LowerError{InfraID: e.InfraID, Msg: fmt.Sprintf("%s: %s ist kleiner als der letzte Stand %s. Zähler getauscht oder zurückgesetzt?",
 					c.Name, withUnit(*num, c.Unit), withUnit(pn, c.Unit))}
 			}
@@ -597,7 +599,7 @@ func Write(ctx context.Context, tx pgx.Tx, e Entry) (string, error) {
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return "", err
 		}
-		if err == nil && !nReset && *num > nn {
+		if err == nil && !nReset && !c.Backward && *num > nn {
 			return "", &InputError{InfraID: e.InfraID, Hidden: fmt.Sprintf("%s: %s ist größer als ein später erfasster Stand.", c.Name, withUnit(*num, c.Unit)),
 				Msg: fmt.Sprintf("%s: %s ist größer als ein später erfasster Stand (%s).", c.Name, withUnit(*num, c.Unit), withUnit(nn, c.Unit))}
 		}
@@ -723,6 +725,14 @@ func voidTx(ctx context.Context, tx pgx.Tx, id, infraID, fieldID, by, reason str
 			ORDER BY measured_at, entered_at LIMIT 1) n
 		WHERE r.id = $1::uuid AND r.meter_reset AND NOT n.meter_reset AND n.value_num < p.value_num)`, id).Scan(&builtOn); err != nil {
 		return err
+	}
+	if builtOn {
+		// Darf der Zähler rückwärts laufen, sind kleinere spätere Stände ohnehin zulässig.
+		c, err := Get(ctx, tx, infraID, fieldID)
+		if err != nil && !errors.Is(err, ErrNoMeasure) {
+			return err
+		}
+		builtOn = !c.Backward
 	}
 	if builtOn {
 		return inputf("Spätere Stände bauen auf diesem Zählertausch auf. Bitte zuerst diese ungültig setzen.")

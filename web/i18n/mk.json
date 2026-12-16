@@ -4594,5 +4594,19 @@
  "Zähler: größter Anstieg je Tag": "Бројач: најголем пораст на ден",
  "Zählerstand (nur steigend)": "Состојба на бројач (само растечка)",
  "bei jeder Wartung": "при секое одржување",
- "nach Zähler": "според бројач"
+ "nach Zähler": "според бројач",
+ "Zähler darf rückwärts laufen (kleinere Stände ohne Zählertausch annehmen)": "Бројачот смее да оди наназад (помали состојби без замена на бројачот)",
+ "Zähler darf rückwärts laufen": "Бројачот смее да оди наназад",
+ "Faktor": "Фактор",
+ "Versatz": "Поместување",
+ "Übernahme": "Преземање",
+ "stündlich": "на секој час",
+ "Quelle speichern": "Зачувај извор",
+ "Quelle entfernen": "Отстрани извор",
+ "Bis zur Entscheidung wird nichts Neues übernommen.": "Додека не одлучите, ништо ново не се презема.",
+ "Zähler getauscht oder zurückgesetzt": "Бројачот е заменет или ресетиран",
+ "Trotzdem übernehmen": "Сепак преземи",
+ "Grund (z. B. Zähler getauscht)": "Причина (на пр. заменет бројач)",
+ "Wird in der Wartung nicht abgefragt.": "Не се прашува при одржување.",
+ "Zähler wurde getauscht oder zurückgesetzt (Grund im Vermerk)": "Бројачот е заменет или ресетиран (причина во забелешката)"
 }

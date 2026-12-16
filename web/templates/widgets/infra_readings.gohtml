@@ -57,7 +57,30 @@
   <div class="ar-val {{if .Out}}out{{end}}">{{.Val}}{{if .Out}} <i class="ti ti-alert-circle" title="außerhalb der Grenzen"></i>{{end}}</div>
   <div class="ar-meta">{{.When}}{{if .ByName}} · {{.ByName}}{{end}}</div>
   {{else}}<div class="ar-val">–</div><div class="ar-meta">Noch kein Wert erfasst.</div>{{end}}
-  {{if .Next}}<div class="ar-meta">Nächste Abfrage: {{.Next}}</div>{{end}}
+  {{with .Source}}
+  <div class="ar-meta"><i class="ti ti-plug-connected" aria-hidden="true"></i> Kommt aus der Quelle, Übernahme {{.EveryText}}.{{if .Label}} {{.Label}}{{end}}</div>
+  {{if .Note}}<div class="ar-meta ar-silent">{{.Note}}</div>{{end}}
+  {{if .HoldKind}}
+  <div class="ar-note ask" role="group" aria-label="Prüffall">
+    <strong>Prüffall vom {{.HoldAt}}</strong>
+    <div>{{.HoldMsg}}</div>
+    <div class="ar-meta">Bis zur Entscheidung wird nichts Neues übernommen.</div>
+    {{if $d.CanEnter}}
+    <form class="ar-form" hx-post="/infrastructure/{{$d.InfraID}}/sources/{{$c.FieldID}}/decide" hx-target="#ar-root" hx-swap="outerHTML">
+      <input type="hidden" name="token" value="{{.HoldToken}}">
+      {{if eq .HoldKind "lower"}}
+      <div class="form-group"><label class="form-label">Grund (z. B. Zähler getauscht)</label><input name="note" class="form-input" maxlength="500"></div>
+      <button type="submit" name="action" value="reset" class="btn btn-small btn-primary">Zähler getauscht oder zurückgesetzt</button>
+      {{else if eq .HoldKind "rise"}}
+      <button type="submit" name="action" value="accept" class="btn btn-small btn-primary">Trotzdem übernehmen</button>
+      {{end}}
+      <button type="submit" name="action" value="discard" class="btn btn-small">Verwerfen</button>
+    </form>
+    {{end}}
+  </div>
+  {{end}}
+  {{end}}
+  {{if .Next}}<div class="ar-meta">{{if and .Source .Source.Supplying}}Wird in der Wartung nicht abgefragt.{{else}}Nächste Abfrage: {{.Next}}{{end}}</div>{{end}}
   {{with .Chart}}
   <svg class="ar-chart" viewBox="0 0 600 160" role="img" aria-label="Verlauf {{$c.Name}} von {{.From}} bis {{.To}}, {{.Low}} bis {{.High}}">
     {{if .MaxY}}<line class="lim" x1="0" x2="600" y1="{{.MaxY}}" y2="{{.MaxY}}"/>{{end}}
@@ -77,6 +100,7 @@
       {{else}}<input id="ar-v-{{.FieldID}}" name="value" class="form-input" {{if .Numeric}}inputmode="decimal"{{end}} autocomplete="off" required>{{end}}</div>
     <div class="form-group"><label class="form-label" for="ar-t-{{.FieldID}}">Zeitpunkt</label><input id="ar-t-{{.FieldID}}" type="datetime-local" name="at" class="form-input" value="{{$d.Today}}" max="{{$d.Today}}"></div>
     <div class="form-group"><label class="form-label" for="ar-n-{{.FieldID}}">Vermerk</label><input id="ar-n-{{.FieldID}}" name="note" class="form-input" maxlength="500"></div>
+    {{if and .Backward .Counter}}<label class="ar-meta"><input type="checkbox" name="reset" value="1"> Zähler wurde getauscht oder zurückgesetzt (Grund im Vermerk)</label>{{end}}
     <button type="submit" class="btn btn-small btn-primary"><i class="ti ti-plus" aria-hidden="true"></i> Wert eintragen</button>
   </form>
   {{end}}
@@ -91,7 +115,7 @@
         <td>{{.When}}</td>
         <td class="{{if .Out}}out{{end}}">{{.Val}}</td>
         <td>{{.Delta}}</td>
-        <td>{{if .ByName}}{{.ByName}} · {{end}}{{if .TaskID}}<a href="/maintenance/tasks/{{.TaskID}}">{{if .TaskTitle}}{{.TaskTitle}}{{else}}Wartung{{end}}</a>{{else if .Initial}}Bestand{{else if eq .Source "maintenance"}}Wartung{{else}}von Hand{{end}}{{if .Reset}} · Zähler zurückgesetzt{{end}}{{if .Note}}<div class="ar-meta">{{.Note}}</div>{{end}}{{if .Voided}}<div class="ar-meta">ungültig: {{.VoidReason}}</div>{{end}}</td>
+        <td>{{if .ByName}}{{.ByName}} · {{end}}{{if .TaskID}}<a href="/maintenance/tasks/{{.TaskID}}">{{if .TaskTitle}}{{.TaskTitle}}{{else}}Wartung{{end}}</a>{{else if .Initial}}Bestand{{else if eq .Source "maintenance"}}Wartung{{else if eq .Source "import"}}Import{{else}}von Hand{{end}}{{if .Reset}} · Zähler zurückgesetzt{{end}}{{if .Note}}<div class="ar-meta">{{.Note}}</div>{{end}}{{if .Voided}}<div class="ar-meta">ungültig: {{.VoidReason}}</div>{{end}}</td>
         <td>{{if .CanVoid}}
           <details><summary>Ungültig</summary>
             <form class="ar-form" hx-post="/infrastructure/{{$d.InfraID}}/readings/{{.ID}}/void" hx-target="#ar-root" hx-swap="outerHTML">
@@ -104,6 +128,33 @@
       </tbody>
     </table></div>
     <p><a class="btn btn-small" href="/infrastructure/{{$d.InfraID}}/readings/csv?field={{.FieldID}}"><i class="ti ti-download" aria-hidden="true"></i> CSV (alle Werte)</a></p>
+  </details>
+  {{end}}
+  {{if and $d.CanSource .Active}}
+  <details>
+    <summary>Quelle</summary>
+    <form class="ar-form" hx-post="/infrastructure/{{$d.InfraID}}/sources/{{.FieldID}}" hx-target="#ar-root" hx-swap="outerHTML">
+      {{$cur := ""}}{{$factor := "1"}}{{$offset := "0"}}{{$every := "day"}}
+      {{with .Source}}{{$cur = .MappingID}}{{$factor = .Factor}}{{$offset = .Offset}}{{$every = .Every}}{{end}}
+      <div class="form-group"><label class="form-label" for="ar-m-{{.FieldID}}">Zuordnung</label><select id="ar-m-{{.FieldID}}" name="mapping" class="form-input" required>
+        <option value="">–</option>{{range $d.Mappings}}<option value="{{.ID}}" {{if eq .ID $cur}}selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+      {{if .Numeric}}
+      <div class="form-group"><label class="form-label" for="ar-f-{{.FieldID}}">Faktor</label><input id="ar-f-{{.FieldID}}" name="factor" class="form-input" inputmode="decimal" value="{{$factor}}" size="10"></div>
+      <div class="form-group"><label class="form-label" for="ar-o-{{.FieldID}}">Versatz</label><input id="ar-o-{{.FieldID}}" name="offset" class="form-input" inputmode="decimal" value="{{$offset}}" size="10"></div>
+      {{end}}
+      <div class="form-group"><label class="form-label" for="ar-e-{{.FieldID}}">Übernahme</label><select id="ar-e-{{.FieldID}}" name="every" class="form-input">
+        <option value="hour" {{if eq $every "hour"}}selected{{end}}>stündlich</option><option value="day" {{if eq $every "day"}}selected{{end}}>täglich</option>
+        <option value="week" {{if eq $every "week"}}selected{{end}}>wöchentlich</option><option value="month" {{if eq $every "month"}}selected{{end}}>monatlich</option></select></div>
+      <div class="ar-meta" role="status" hx-get="/infrastructure/{{$d.InfraID}}/sources/{{.FieldID}}/preview" hx-include="closest form" hx-trigger="toggle from:closest details once, change from:closest form" hx-target="this" hx-swap="innerHTML"></div>
+      <button type="submit" class="btn btn-small btn-primary"><i class="ti ti-device-floppy" aria-hidden="true"></i> Quelle speichern</button>
+    </form>
+    {{if .Source}}
+    <form class="ar-form" hx-post="/infrastructure/{{$d.InfraID}}/sources/{{.FieldID}}" hx-target="#ar-root" hx-swap="outerHTML">
+      <input type="hidden" name="remove" value="1">
+      <button type="submit" class="btn btn-small">Quelle entfernen</button>
+    </form>
+    {{end}}
+    {{if not $d.Mappings}}<p class="ar-meta">Unter Import/Export gibt es noch keine Zuordnung zu dieser Anlage oder ihren Unteranlagen.</p>{{end}}
   </details>
   {{end}}
   {{if $d.CanCfg}}
@@ -127,6 +178,8 @@
         <option value="month" {{if or (eq $o.CycleUnit "month") (eq $o.CycleUnit "")}}selected{{end}}>Monate</option><option value="year" {{if eq $o.CycleUnit "year"}}selected{{end}}>Jahre</option></select></div>
       <div class="form-group"><label class="form-label">Zähler</label><select name="cycle_field" class="form-input"><option value="">–</option>
         {{range $d.Counters}}{{if ne .FieldID $c.FieldID}}<option value="{{.FieldID}}" {{if eq .FieldID $o.CycleField}}selected{{end}}>{{.Name}}</option>{{end}}{{end}}</select></div>
+      {{if .Counter}}<div class="form-group"><label class="form-label">Zähler darf rückwärts laufen</label><select name="backward" class="form-input">
+        <option value="">Vorgabe</option><option value="1" {{if eq $o.Backward "1"}}selected{{end}}>ja</option><option value="0" {{if eq $o.Backward "0"}}selected{{end}}>nein</option></select></div>{{end}}
       <div class="form-group"><label class="form-label">Pflicht</label><select name="required" class="form-input">
         <option value="">Vorgabe</option><option value="1" {{if eq $o.Required "1"}}selected{{end}}>ja</option><option value="0" {{if eq $o.Required "0"}}selected{{end}}>nein</option></select></div>
       <div class="form-group"><label class="form-label">Ticket erzeugen</label><select name="ticket" class="form-input">

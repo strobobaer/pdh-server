@@ -4594,5 +4594,19 @@
  "Zähler: größter Anstieg je Tag": "Meter: largest increase per day",
  "Zählerstand (nur steigend)": "Meter reading (only increasing)",
  "bei jeder Wartung": "at every maintenance",
- "nach Zähler": "by meter"
+ "nach Zähler": "by meter",
+ "Zähler darf rückwärts laufen (kleinere Stände ohne Zählertausch annehmen)": "Meter may run backwards (accept lower readings without a meter replacement)",
+ "Zähler darf rückwärts laufen": "Meter may run backwards",
+ "Faktor": "Factor",
+ "Versatz": "Offset",
+ "Übernahme": "Transfer",
+ "stündlich": "hourly",
+ "Quelle speichern": "Save source",
+ "Quelle entfernen": "Remove source",
+ "Bis zur Entscheidung wird nichts Neues übernommen.": "Nothing new is taken until you decide.",
+ "Zähler getauscht oder zurückgesetzt": "Meter replaced or reset",
+ "Trotzdem übernehmen": "Accept anyway",
+ "Grund (z. B. Zähler getauscht)": "Reason (e.g. meter replaced)",
+ "Wird in der Wartung nicht abgefragt.": "Not asked during maintenance.",
+ "Zähler wurde getauscht oder zurückgesetzt (Grund im Vermerk)": "Meter was replaced or reset (reason in the note)"
 }
