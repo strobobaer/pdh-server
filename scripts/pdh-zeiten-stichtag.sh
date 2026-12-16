@@ -60,7 +60,8 @@ zaehlen() {
 # Offen und von vor dem Stichtag (Bedingung je Art).
 O_FAULTS="status::text NOT IN ('resolved','closed') AND archived_at IS NULL AND COALESCE(detected_at, created_at) < $GRENZE"
 O_TICKETS="status::text NOT IN ('resolved','closed') AND archived_at IS NULL AND created_at < $GRENZE"
-O_TASKS="status NOT IN ('resolved','closed') AND archived_at IS NULL AND created_at < $GRENZE"
+# Aufgaben der Messmittel-Kalibrierung bleiben offen: Der Fristen-Lauf legt sie nicht neu an.
+O_TASKS="status NOT IN ('resolved','closed') AND archived_at IS NULL AND created_at < $GRENZE AND NOT EXISTS (SELECT 1 FROM gauges g WHERE g.calib_task_id = tasks.id)"
 O_SETUP="ended_at IS NULL AND started_at < $GRENZE"
 O_DOWN="ended_at IS NULL AND started_at < $GRENZE"
 
@@ -71,6 +72,14 @@ vorgaenge() {
         || ' ' || (SELECT count(*) FROM setup_times WHERE $O_SETUP)
         || ' ' || (SELECT count(*) FROM downtimes WHERE $O_DOWN)"
 }
+
+# Reservierte Teile dieser Vorgänge gehen beim Erledigen ins Lager zurück.
+R_FAULTS="reserved AND fault_id IN (SELECT id FROM faults WHERE $O_FAULTS)"
+R_TICKETS="reserved AND ticket_id IN (SELECT id FROM tickets WHERE $O_TICKETS)"
+R_TASKS="reserved AND task_id IN (SELECT id FROM tasks WHERE $O_TASKS)"
+RESERVIERT="$(sql -c "SELECT (SELECT count(*) FROM fault_pending_parts WHERE $R_FAULTS)
+    + (SELECT count(*) FROM ticket_pending_parts WHERE $R_TICKETS)
+    + (SELECT count(*) FROM task_pending_parts WHERE $R_TASKS)")"
 
 stand="$(zaehlen)"
 read -r ZEITEN ARBEIT <<<"$stand"
@@ -84,6 +93,7 @@ echo "  Offene Tickets:         $TICK"
 echo "  Offene Aufgaben:        $AUFG"
 echo "  Laufende Rüstzeiten:    $RUEST"
 echo "  Laufende Stillstände:   $STILL"
+echo "  Reservierte Teile:      $RESERVIERT (gehen beim Erledigen ins Lager zurück)"
 
 if [ "$LOESCHEN" != 1 ] && [ "$ABSCHLIESSEN" != 1 ]; then
     echo "Nichts geändert. Zum Ändern: dieselbe Zeile mit --loeschen und/oder --abschliessen."
@@ -94,6 +104,12 @@ fi
 if [ "$LOESCHEN" != 1 ] && [ "$ABSCHLIESSEN" != 1 ]; then
     echo "Nichts zu tun."
     exit 0
+fi
+
+# Läuft das PDH, könnten Abgleich oder Benutzer zwischen Sicherung und Änderung
+# schreiben. Deshalb nur bei angehaltenem Dienst.
+if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet "${PDH_DIENST:-pdh}"; then
+    fehler "das PDH läuft noch. Zuerst: sudo systemctl stop ${PDH_DIENST:-pdh}"
 fi
 
 [ "$LOESCHEN" != 1 ] || echo "Die Zeitbuchungen werden entfernt."
@@ -122,6 +138,9 @@ DELETE FROM work_sessions WHERE started_at < $GRENZE;
 DELETE FROM time_entries WHERE started_at < $GRENZE;"
 fi
 if [ "$ABSCHLIESSEN" = 1 ]; then
+    sichern fault_pending_parts "$R_FAULTS"
+    sichern ticket_pending_parts "$R_TICKETS"
+    sichern task_pending_parts "$R_TASKS"
     # Erst der Verlaufseintrag (solange die Bedingung noch zutrifft), dann der Stand.
     for art in "fault faults resolved O_FAULTS" "ticket tickets resolved O_TICKETS" \
         "task tasks resolved O_TASKS" "setup setup_times ended O_SETUP" "downtime downtimes ended O_DOWN"; do

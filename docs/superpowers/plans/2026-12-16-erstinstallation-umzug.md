@@ -98,10 +98,20 @@ Nach **jedem** Zurückspielen der Sicherung (Probelauf und Umschalten) auf der
 neuen VM einmal ausführen. Alle Vorgänge samt Meldungen, Ursachen und Lösungen
 bleiben vorhanden, auch die aus dem Fremdsystem.
 
+**Sofort** nach dem Zurückspielen das PDH anhalten, damit Abgleich und
+Überwachungen nicht dazwischenarbeiten, und erst nach dem Skript wieder starten:
+
 ```bash
+sudo systemctl stop pdh
 sudo bash /opt/pdh-server/scripts/pdh-zeiten-stichtag.sh 2026-12-10
 sudo bash /opt/pdh-server/scripts/pdh-zeiten-stichtag.sh 2026-12-10 --loeschen --abschliessen
+sudo systemctl start pdh
 ```
+
+Reservierte Teile der erledigten Vorgänge gehen ins Lager zurück; die Anzahl
+steht in der Zählung. Aufgaben der Messmittel-Kalibrierung bleiben offen.
+Ändert das Fremdsystem später den Status einer dieser Meldungen und steht die
+Richtung am Profil auf „beides“, schreibt das PDH „erledigt“ dorthin zurück.
 
 Die erste Zeile zählt nur. Die zweite fragt nach `JA` und
 
