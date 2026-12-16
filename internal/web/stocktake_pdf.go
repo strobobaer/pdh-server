@@ -145,7 +145,12 @@ type stPDF struct {
 // newSTPDF: Dokument mit fester Erzeugungszeit und sortiertem Katalog, damit dieselben Daten
 // dieselbe Datei ergeben. footer: Höhe des Fußes.
 func newSTPDF(orientation string, stamp time.Time, footer float64) *stPDF {
-	p := fpdf.New(orientation, "mm", "A4", "")
+	return newSTPDFSize(orientation, "A4", stamp, footer)
+}
+
+// newSTPDFSize: wie newSTPDF mit wählbarem Papierformat („A4“, „A3“).
+func newSTPDFSize(orientation, size string, stamp time.Time, footer float64) *stPDF {
+	p := fpdf.New(orientation, "mm", size, "")
 	p.SetCatalogSort(true)
 	p.SetCreationDate(stamp)
 	p.SetModificationDate(stamp)

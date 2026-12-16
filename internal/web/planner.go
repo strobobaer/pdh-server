@@ -212,6 +212,7 @@ type PlannerData struct {
 	DraftCount                         int
 	DutyRows                           []plannerDutyRow // Sonderdienste (planner_duties.go)
 	CanDuties                          bool
+	PDF                                shiftPDFChoices // Auswahl des PDF-Fensters (shift_pdf.go)
 
 	// weitere Reiter (planner_absences.go, planner_models.go, planner_maint.go)
 	Abs   *absenceTabData
@@ -247,6 +248,7 @@ func (h *Handler) PlannerPage(w http.ResponseWriter, r *http.Request) {
 	switch d.Tab {
 	case "shifts":
 		h.fillShiftWeek(r, &d)
+		d.PDF = h.shiftPDFChoicesFor(r)
 	case "absences":
 		d.Abs = h.absenceTab(r)
 	case "maintenance":
