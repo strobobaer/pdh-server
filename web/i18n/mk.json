@@ -4476,5 +4476,6 @@
  "sshd-Stand nicht lesbar: %s": "Состојбата на sshd не може да се прочита: %s",
  "Über den Tunnel sieht der sshd jede Verbindung von 127.0.0.1: fail2ban nützt hier nichts (oder sperrt den Tunnel als Ganzes), das Protokoll zeigt keine echte Herkunft, und „Match“-Regeln für 127.0.0.1 gälten für alle aus dem Internet. Wer sich angemeldet hat, zeigt Cloudflare unter Zero Trust › Logs › Access. Regeln in „Match“-Blöcken des sshd wertet diese Prüfung nicht aus.": "Преку тунелот sshd ја гледа секоја врска од 127.0.0.1: fail2ban тука не помага (или го блокира целиот тунел), дневникот не го покажува вистинското потекло, а правилата „Match“ за 127.0.0.1 би важеле за сите од интернет. Кој се најавил покажува Cloudflare под Zero Trust › Logs › Access. Оваа проверка не ги зема предвид правилата во блоковите „Match“ на sshd.",
  "„%s“ ist keine gültige E-Mail-Adresse": "„%s“ не е важечка е-пошта адреса",
- "„Bis ich ausschalte“ braucht die zweite Bestätigung: Haken bei „Ja, der Zugang bleibt ohne Frist offen …“ setzen.": "„Додека не исклучам“ бара втора потврда: означете „Да, пристапот останува отворен без рок …“."
+ "„Bis ich ausschalte“ braucht die zweite Bestätigung: Haken bei „Ja, der Zugang bleibt ohne Frist offen …“ setzen.": "„Додека не исклучам“ бара втора потврда: означете „Да, пристапот останува отворен без рок …“.",
+ "Der gespeicherte Stand ließ sich nicht lesen, es wurde nichts ausgeschaltet: %s": "Зачуваната состојба не можеше да се прочита, ништо не е исклучено: %s"
 }

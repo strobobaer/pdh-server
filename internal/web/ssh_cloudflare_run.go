@@ -189,8 +189,13 @@ func (h *Handler) sshEnable(ctx context.Context, byID, byName string, in sshEnab
 	}
 
 	undo := func(step string, e error) (string, error) {
-		sv := h.sshLoad(ctx)
-		errs := h.sshTeardown(ctx, &sv)
+		var errs []error
+		sv, lerr := h.sshLoadE(ctx)
+		if lerr != nil { // der Merker „abgebrochen“ bleibt: der Lauf räumt später auf
+			errs = []error{lerr}
+		} else {
+			errs = h.sshTeardown(ctx, &sv)
+		}
 		msg := step + ": " + e.Error()
 		if len(errs) == 0 {
 			if err := h.sshClearState(ctx); err != nil {
@@ -524,7 +529,10 @@ func (h *Handler) sshDisable(ctx context.Context, byName string) (string, error)
 // sshDisableLocked (unter sshMu): why ist leer beim Knopf, sonst der Grund des Laufs.
 func (h *Handler) sshDisableLocked(ctx context.Context, byName, why string) (string, error) {
 	lang := ctxLang(ctx)
-	sv := h.sshLoad(ctx)
+	sv, err := h.sshLoadE(ctx)
+	if err != nil {
+		return "", errors.New(tr(lang, "Der gespeicherte Stand ließ sich nicht lesen, es wurde nichts ausgeschaltet: %s", err.Error()))
+	}
 	if !sv.Active() {
 		return tr(lang, "Der SSH-Zugang war nicht freigeschaltet."), nil
 	}
@@ -535,6 +543,12 @@ func (h *Handler) sshDisableLocked(ctx context.Context, byName, why string) (str
 		}
 	}
 	if len(errs) > 0 {
+		// Wer „Ausschalten“ gedrückt hat, will den Zugang zu: die Frist gilt als abgelaufen, der Lauf wiederholt.
+		if why == "" && sv.Open() {
+			if err := h.sshSet(ctx, sshKeyUntil, h.sshNow().UTC().Format(time.RFC3339)); err != nil {
+				errs = append(errs, err)
+			}
+		}
 		msg := sshJoin(errs)
 		if why == "" {
 			h.sshLog(ctx, byName, "Ausschalten unvollständig: "+msg)

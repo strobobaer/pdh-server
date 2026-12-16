@@ -628,3 +628,101 @@ func TestSSHCardTranslated(t *testing.T) {
 		}
 	}
 }
+
+// N1: ein gescheitertes „Ausschalten“ wird vom Lauf wiederholt, auch ohne Frist.
+func TestSSHFailedDisableIsRetried(t *testing.T) {
+	for _, d := range []string{"unbegrenzt", "1"} {
+		t.Run(d, func(t *testing.T) {
+			h, f, _, _ := sshTestHandler(t)
+			extra := url.Values{}
+			if d == "unbegrenzt" {
+				extra = url.Values{"duration": {d}, "confirm_unlimited": {"on"}}
+			}
+			sshOn(t, h, extra)
+			f.fail["DELETE dns"] = true
+			sshOff(h)
+			sv := h.sshLoad(context.Background())
+			if !sv.Active() || !sv.Expired(h.sshNow()) {
+				t.Fatalf("nicht als abgelaufen gemerkt: %+v", sv)
+			}
+			f.fail["DELETE dns"] = false
+			h.sshWatchOnce(context.Background())
+			sshWantGone(t, f, "Wiederholung")
+			if h.sshLoad(context.Background()).Active() {
+				t.Errorf("Stand: %+v", h.sshLoad(context.Background()))
+			}
+		})
+	}
+}
+
+// N4: ein Lesefehler bricht das Ausschalten ab, statt den Schutz fallen zu lassen.
+func TestSSHReadErrorAbortsDisable(t *testing.T) {
+	h, f, _, _ := sshTestHandler(t)
+	sshOn(t, h, nil)
+	h.sshGetHook = func(k string) error {
+		if k == sshKeyIngress {
+			return errors.New("datenbank weg")
+		}
+		return nil
+	}
+	f.mu.Lock()
+	f.calls = nil
+	f.mu.Unlock()
+	if msg, err := h.sshDisable(context.Background(), "x"); err == nil || !strings.Contains(err.Error(), "datenbank weg") {
+		t.Fatalf("kein Abbruch: %q %v", msg, err)
+	}
+	if apps, recs, ing := f.state(); apps != 1 || recs != 1 || ing != 1 || len(f.calls) != 0 {
+		t.Errorf("trotzdem geändert: %d %d %d %v", apps, recs, ing, f.calls)
+	}
+}
+
+// N9: nicht lesbare Richtlinien heißen nicht „Access fehlt“.
+func TestSSHCardUnreadablePoliciesNoAlarm(t *testing.T) {
+	h, f, _, _ := sshTestHandler(t)
+	sshOn(t, h, nil)
+	f.fail["GET policies"] = true
+	select {
+	case <-h.sshKickChan():
+	default:
+	}
+	out := sshPost(h, h.SSHCardWeb, "/admin/server-config/ssh/card", url.Values{})
+	if strings.Contains(out, "schützt nicht mehr") {
+		t.Errorf("Fehlalarm:\n%s", out)
+	}
+	select {
+	case <-h.sshKickChan():
+		t.Error("Lauf angestoßen")
+	default:
+	}
+}
+
+// N8: beim Antworten der Tunnel-Pflege ist die Sperre wieder frei.
+func TestSSHTunnelEditReleasesLockBeforeReply(t *testing.T) {
+	h, _, _, _ := sshTestHandler(t)
+	w := &lockProbeWriter{ResponseRecorder: httptest.NewRecorder()}
+	h.CloudflareTunnelWeb(w, mwReq("/admin/server-config/cloudflare/tunnel", url.Values{"action": {"save"}, "hostname": {"b.firma.de"}, "service": {"ssh://127.0.0.1:22"}}))
+	if !w.wrote || w.locked {
+		t.Errorf("geschrieben=%v, dabei gesperrt=%v", w.wrote, w.locked)
+	}
+}
+
+type lockProbeWriter struct {
+	*httptest.ResponseRecorder
+	wrote, locked bool
+}
+
+func (w *lockProbeWriter) probe() {
+	w.wrote = true
+	if cfTunnelMu.TryLock() {
+		cfTunnelMu.Unlock()
+	} else {
+		w.locked = true
+	}
+}
+
+func (w *lockProbeWriter) Write(b []byte) (int, error) {
+	w.probe()
+	return w.ResponseRecorder.Write(b)
+}
+
+func (w *lockProbeWriter) WriteString(b string) (int, error) { return w.Write([]byte(b)) }

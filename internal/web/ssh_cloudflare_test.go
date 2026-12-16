@@ -146,6 +146,10 @@ func (f *sshFakeCF) handler(t *testing.T) http.Handler {
 			ok(w, a)
 		case strings.HasPrefix(p, "/accounts/acc1/access/apps/") && strings.HasSuffix(p, "/policies") && r.Method == http.MethodGet:
 			id := strings.TrimSuffix(strings.TrimPrefix(p, "/accounts/acc1/access/apps/"), "/policies")
+			if f.fail["GET policies"] {
+				deny(w, 500, "kaputt")
+				return
+			}
 			ok(w, f.policies[id])
 		case strings.HasPrefix(p, "/accounts/acc1/access/apps/") && strings.HasSuffix(p, "/policies") && r.Method == http.MethodPost:
 			key = "POST policy"

@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"pdh/internal/integrations/cloudflare"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // SSH-Zugang über Cloudflare (Server-Einstellungen → Cloudflare-Tunnel, Karte „SSH-Zugang über Cloudflare“).
@@ -192,15 +194,50 @@ func (h *Handler) sshGet(ctx context.Context, key string) string {
 }
 
 func (h *Handler) sshLoad(ctx context.Context) sshSaved {
+	return sshLoadWith(func(key string) string { return h.sshGet(ctx, key) })
+}
+
+// sshLoadE wie sshLoad, aber ein Lesefehler wird gemeldet: beim Ausschalten darf ein nicht gelesener
+// Merker nicht als „nicht angelegt“ gelten.
+func (h *Handler) sshLoadE(ctx context.Context) (sshSaved, error) {
+	var first error
+	sv := sshLoadWith(func(key string) string {
+		v, err := h.sshGetE(ctx, key)
+		if err != nil && first == nil {
+			first = err
+		}
+		return v
+	})
+	return sv, first
+}
+
+func (h *Handler) sshGetE(ctx context.Context, key string) (string, error) {
+	if h.sshGetHook != nil {
+		if err := h.sshGetHook(key); err != nil {
+			return "", err
+		}
+	}
+	if h.db == nil {
+		return h.sshGet(ctx, key), nil
+	}
+	var v string
+	err := h.db.QueryRow(ctx, `SELECT value FROM app_settings WHERE key=$1`, key).Scan(&v)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return v, err
+}
+
+func sshLoadWith(get func(key string) string) sshSaved {
 	return sshSaved{
-		Host: h.sshGet(ctx, sshKeyHost), Emails: h.sshGet(ctx, sshKeyEmails), OwnApp: h.sshGet(ctx, sshKeyOwnApp),
-		Until: h.sshGet(ctx, sshKeyUntil), By: h.sshGet(ctx, sshKeyBy), At: h.sshGet(ctx, sshKeyAt),
-		Pending:  h.sshGet(ctx, sshKeyPending) == "1",
-		MadeHost: h.sshGet(ctx, sshKeyMadeHost), MadeZone: h.sshGet(ctx, sshKeyMadeZone),
-		MadeAccount: h.sshGet(ctx, sshKeyMadeAccount), MadeTunnel: h.sshGet(ctx, sshKeyMadeTunnel),
-		MadeOwnApp: h.sshGet(ctx, sshKeyMadeOwnApp), MadeEmails: h.sshGet(ctx, sshKeyMadeEmails),
-		AppID:   h.sshGet(ctx, sshKeyAppID),
-		AppMade: h.sshGet(ctx, sshKeyAppMade) == "1", IngressAdded: h.sshGet(ctx, sshKeyIngress) == "1", DNSAdded: h.sshGet(ctx, sshKeyDNS) == "1",
+		Host: get(sshKeyHost), Emails: get(sshKeyEmails), OwnApp: get(sshKeyOwnApp),
+		Until: get(sshKeyUntil), By: get(sshKeyBy), At: get(sshKeyAt),
+		Pending:  get(sshKeyPending) == "1",
+		MadeHost: get(sshKeyMadeHost), MadeZone: get(sshKeyMadeZone),
+		MadeAccount: get(sshKeyMadeAccount), MadeTunnel: get(sshKeyMadeTunnel),
+		MadeOwnApp: get(sshKeyMadeOwnApp), MadeEmails: get(sshKeyMadeEmails),
+		AppID:   get(sshKeyAppID),
+		AppMade: get(sshKeyAppMade) == "1", IngressAdded: get(sshKeyIngress) == "1", DNSAdded: get(sshKeyDNS) == "1",
 	}
 }
 

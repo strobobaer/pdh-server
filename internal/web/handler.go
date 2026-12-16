@@ -509,6 +509,7 @@ type Handler struct {
 	sshKickCh     chan struct{}                                        // Anstoß für den Lauf (GET ändert selbst nichts)
 	sshUnread     int                                                  // Läufe in Folge ohne lesbares Access (nur unter sshMu)
 	sshRep        map[string]sshReport                                 // zuletzt gemeldete Fehler (nur unter sshMu)
+	sshGetHook    func(key string) error                               // nur Tests: Lesen scheitern lassen
 	sshSetHook    func(key string) error                               // nur Tests: Speichern scheitern lassen
 	sshClock      func() time.Time                                     // nur Tests: statt time.Now
 	sshCFHook     func(ctx context.Context) (*cfAccess, error)         // nur Tests: statt cfAccess

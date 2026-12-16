@@ -272,7 +272,7 @@ func (h *Handler) sshViewFor(ctx context.Context, r *http.Request, check bool) *
 			}
 		}
 	}
-	if v.Open && info.Readable && (info.App == nil || !info.Protects) {
+	if v.Open && !info.Unreadable() && (info.App == nil || !info.Protects) {
 		line("err", "ti-alert-octagon", tr(lang, "Achtung: Der Zugang ist offen, aber die Access-Anwendung fehlt oder schützt nicht mehr. Bitte sofort ausschalten."))
 		h.sshKick()
 	}

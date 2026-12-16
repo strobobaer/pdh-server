@@ -96,11 +96,19 @@ func (c *Client) AccessApps(ctx context.Context, account string) ([]AccessApp, e
 // AccessAppPolicies liest die Richtlinien einer Anwendung (die Liste der Anwendungen enthält sie nicht
 // in jedem Konto vollständig).
 func (c *Client) AccessAppPolicies(ctx context.Context, account, app string) ([]AccessPolicy, error) {
-	var ps []AccessPolicy
-	if _, err := c.do(ctx, http.MethodGet, "/accounts/"+url.PathEscape(account)+"/access/apps/"+url.PathEscape(app)+"/policies", nil, &ps); err != nil {
-		return nil, err
+	var all []AccessPolicy
+	for page := 1; page <= 50; page++ {
+		var ps []AccessPolicy
+		env, err := c.do(ctx, http.MethodGet, fmt.Sprintf("/accounts/%s/access/apps/%s/policies?per_page=100&page=%d", url.PathEscape(account), url.PathEscape(app), page), nil, &ps)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, ps...)
+		if page >= env.ResultInfo.TotalPages {
+			break
+		}
 	}
-	return ps, nil
+	return all, nil
 }
 
 // CreateAccessApp legt eine Anwendung an (ohne Richtlinie).
