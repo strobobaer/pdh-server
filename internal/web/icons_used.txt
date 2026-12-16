@@ -192,6 +192,7 @@ ti-device-tablet
 ti-device-tv
 ti-devices
 ti-devices-plus
+ti-diamond
 ti-door
 ti-dots
 ti-download
@@ -497,3 +498,5 @@ ti-world-www
 ti-x
 ti-microphone
 ti-player-skip-forward
+ti-diamond
+

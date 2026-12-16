@@ -24,6 +24,13 @@ im Kapitel „Versionen & Updates“ an.
 - Unter „DNS, Proxy und Tunnel-Ziele“ lässt sich kein SSH-Ziel ohne Cloudflare Access mehr anlegen; vorhandene werden gemeldet.
 - Hinweis: Über den Tunnel sieht der sshd nur 127.0.0.1 – fail2ban nützt hier nichts, die Herkunft steht im Protokoll von Cloudflare Access.
 
+## [0.82.200] – 2026-12-16
+
+### Neu
+- Projekte haben einen Reiter **Meilensteine**: mit Phase, geplantem Termin, Prognose, Verantwortlichen und Status (offen, in Gefahr, erreicht, entfällt). Ein überfälliger, nicht erreichter Meilenstein gilt von selbst als „verpasst“; die Änderungen stehen in der Historie.
+- Die Übersicht des Projekts zeigt die Karte **Nächster Meilenstein**; im Menüband steht die Taste „Neuer Meilenstein“, und Strg+K findet Meilensteine.
+- Neues Startseiten-Widget **Projekt-Zeitstrahl**: ein oder mehrere Projekte als Zeitstrahl mit Projektbalken, Meilensteinen als Raute in Statusfarbe und der Linie für heute. Antippen oder Enter zeigt Termine, Status und Verantwortliche; es erscheinen nur Projekte, die du sehen darfst.
+
 ## [0.82.199] – 2026-12-16
 
 ### Geändert

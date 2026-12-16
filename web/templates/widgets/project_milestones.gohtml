@@ -1,0 +1,134 @@
+{{/* Meilensteine eines Projekts (milestones.go): Reiter „Meilensteine“, Fragment GET /projects/{id}/milestones.
+     Jede Änderung antwortet mit diesem Fragment samt Meldung (hx-target="#ms-pane"). */}}
+{{define "project-milestones"}}
+<div id="ms-pane" class="ms-pane" data-project="{{.ProjectID}}">
+  {{if .Msg}}<div class="ms-msg {{if .MsgOK}}ok{{else}}err{{end}}" role="status"><i class="ti {{if .MsgOK}}ti-check{{else}}ti-alert-triangle{{end}}" aria-hidden="true"></i> {{.Msg}}</div>{{end}}
+  {{if .Err}}<p class="ms-empty">{{t "Die Meilensteine ließen sich nicht laden."}}</p>
+  {{else}}
+  <div class="ms-sum">
+    <span class="ms-sum-n">{{t "%d von %d erreicht" .Sum.Reached .Sum.Total}}</span>
+    {{if .Sum.Missed}}<span class="badge b-red">{{t "%d verpasst" .Sum.Missed}}</span>{{end}}
+  </div>
+
+  {{range .Groups}}
+  <section class="ms-group">
+    {{if .Phase}}<h3 class="ms-phase">{{.Phase}}</h3>{{end}}
+    <ul class="ms-list">
+      {{range .Items}}{{template "project-milestone-row" (dict "M" . "P" $)}}{{end}}
+    </ul>
+  </section>
+  {{else}}<p class="ms-empty">{{t "Noch keine Meilensteine."}}</p>{{end}}
+
+  {{if .CanEdit}}
+  <form class="ms-new card" hx-post="/projects/{{.ProjectID}}/milestones" hx-target="#ms-pane" hx-swap="outerHTML" aria-label="{{t "Neuer Meilenstein"}}">
+    <div class="card-title">{{t "Neuer Meilenstein"}}</div>
+    <div class="ms-grid">
+      <div class="form-group"><label class="form-label" for="ms-new-name">{{t "Name"}}</label>
+        <input id="ms-new-name" class="form-input" name="name" maxlength="200" required data-rec-field="ms-new"></div>
+      <div class="form-group"><label class="form-label" for="ms-new-phase">{{t "Phase"}}</label>
+        <input id="ms-new-phase" class="form-input" name="phase" maxlength="80" list="ms-phases" placeholder="{{t "z. B. Planung, Bau, Abnahme"}}"></div>
+      <div class="form-group"><label class="form-label" for="ms-new-planned">{{t "Geplant"}}</label>
+        <input id="ms-new-planned" class="form-input" type="date" name="planned_date" required></div>
+      <div class="form-group"><label class="form-label" for="ms-new-forecast">{{t "Prognose (freiwillig)"}}</label>
+        <input id="ms-new-forecast" class="form-input" type="date" name="forecast_date"></div>
+      <div class="form-group"><label class="form-label" for="ms-new-resp">{{t "Verantwortlich"}}</label>
+        <select id="ms-new-resp" class="form-input" name="responsible_id"><option value="">{{t "Nicht gesetzt"}}</option>{{range .Users}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></div>
+      <div class="form-group ms-wide"><label class="form-label" for="ms-new-desc">{{t "Beschreibung"}}</label>
+        <textarea id="ms-new-desc" class="form-input" name="description" maxlength="4000" rows="2"></textarea></div>
+    </div>
+    {{template "icon-button" (dict "Action" "save" "ShowLabel" true "Type" "submit")}}
+  </form>
+  <datalist id="ms-phases">{{range .Phases}}<option value="{{.}}">{{end}}</datalist>
+  {{end}}
+  {{end}}
+</div>
+{{end}}
+
+{{define "project-milestone-row"}}{{$m := .M}}{{$p := .P}}
+<li class="ms-item ms-{{$m.State}}">
+  <details class="ms-row">
+    <summary>
+      <span class="ms-dia" aria-hidden="true"></span>
+      <span class="ms-main">
+        <span class="ms-name">{{$m.Name}}</span>
+        <span class="ms-dates">{{t "geplant"}} {{$m.Planned}}{{if $m.Forecast}} · {{t "Prognose"}} {{$m.Forecast}}{{end}}{{if $m.Reached}} · {{t "erreicht"}} {{$m.Reached}}{{end}}{{with $m.DeltaText}} · <b>{{.}}</b>{{end}}</span>
+        <span class="ms-meta">{{with $m.ResponsibleName}}<i class="ti ti-user" aria-hidden="true"></i> {{.}}{{end}}{{if $m.TaskTotal}} · <i class="ti ti-checklist" aria-hidden="true"></i> {{t "%d von %d Aufgaben" $m.TaskDone $m.TaskTotal}}{{end}}</span>
+      </span>
+      <span class="badge {{$m.StateClass}}"><i class="ti {{$m.StateIcon}}" aria-hidden="true"></i> {{t $m.StateLabel}}</span>
+    </summary>
+    <div class="ms-detail">
+      {{with $m.Description}}<p class="ms-desc">{{.}}</p>{{end}}
+      <div id="ms-brief-{{$m.ID}}" hx-get="/projects/{{$p.ProjectID}}/milestones/{{$m.ID}}/brief" hx-trigger="intersect once" hx-swap="innerHTML"></div>
+      {{if $m.CanStatus}}
+      <div class="ms-acts" role="group" aria-label="{{t "Status ändern"}}">
+        {{if eq $m.State "reached"}}
+        <button type="button" class="btn btn-small" hx-post="/projects/{{$p.ProjectID}}/milestones/{{$m.ID}}/status" hx-vals='{"act":"reopen"}' hx-target="#ms-pane" hx-swap="outerHTML"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{t "Wieder öffnen"}}</button>
+        {{else if eq $m.State "dropped"}}
+          {{if $p.CanEdit}}<button type="button" class="btn btn-small" hx-post="/projects/{{$p.ProjectID}}/milestones/{{$m.ID}}/status" hx-vals='{"act":"restore"}' hx-target="#ms-pane" hx-swap="outerHTML"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{t "Wieder aufnehmen"}}</button>{{end}}
+        {{else}}
+        <button type="button" class="btn btn-small btn-primary" hx-post="/projects/{{$p.ProjectID}}/milestones/{{$m.ID}}/status" hx-vals='{"act":"reach"}' hx-target="#ms-pane" hx-swap="outerHTML"><i class="ti ti-circle-check" aria-hidden="true"></i> {{t "Erreicht"}}</button>
+        {{if eq $m.Stored "at_risk"}}
+        <button type="button" class="btn btn-small" hx-post="/projects/{{$p.ProjectID}}/milestones/{{$m.ID}}/status" hx-vals='{"act":"open"}' hx-target="#ms-pane" hx-swap="outerHTML">{{t "Nicht mehr in Gefahr"}}</button>
+        {{else}}
+        <button type="button" class="btn btn-small" hx-post="/projects/{{$p.ProjectID}}/milestones/{{$m.ID}}/status" hx-vals='{"act":"risk"}' hx-target="#ms-pane" hx-swap="outerHTML"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t "In Gefahr"}}</button>
+        {{end}}
+        {{if $p.CanEdit}}<button type="button" class="btn btn-small" hx-post="/projects/{{$p.ProjectID}}/milestones/{{$m.ID}}/status" hx-vals='{"act":"drop"}' hx-target="#ms-pane" hx-swap="outerHTML"
+              hx-confirm="{{t "Meilenstein auf „Entfällt“ setzen? Er bleibt in der Historie."}}"><i class="ti ti-ban" aria-hidden="true"></i> {{t "Entfällt"}}</button>{{end}}
+        {{end}}
+      </div>
+      {{if and (ne $m.State "reached") (ne $m.State "dropped")}}
+      <form class="ms-forecast" hx-post="/projects/{{$p.ProjectID}}/milestones/{{$m.ID}}/status" hx-target="#ms-pane" hx-swap="outerHTML">
+        <input type="hidden" name="act" value="forecast">
+        <label class="form-label" for="ms-fc-{{$m.ID}}">{{t "Prognose"}}</label>
+        <input id="ms-fc-{{$m.ID}}" class="form-input" type="date" name="forecast_date" value="{{$m.ForecastISO}}">
+        <button type="submit" class="btn btn-small">{{t "Prognose speichern"}}</button>
+      </form>
+      {{end}}
+      {{end}}
+
+      {{if $p.CanEdit}}
+      <form class="ms-edit" hx-post="/projects/{{$p.ProjectID}}/milestones/{{$m.ID}}" hx-target="#ms-pane" hx-swap="outerHTML" aria-label="{{t "Meilenstein bearbeiten"}}">
+        <div class="ms-grid">
+          <div class="form-group"><label class="form-label" for="ms-n-{{$m.ID}}">{{t "Name"}}</label><input id="ms-n-{{$m.ID}}" class="form-input" name="name" maxlength="200" required value="{{$m.Name}}"></div>
+          <div class="form-group"><label class="form-label" for="ms-ph-{{$m.ID}}">{{t "Phase"}}</label><input id="ms-ph-{{$m.ID}}" class="form-input" name="phase" maxlength="80" list="ms-phases" value="{{$m.Phase}}"></div>
+          <div class="form-group"><label class="form-label" for="ms-pl-{{$m.ID}}">{{t "Geplant"}}</label><input id="ms-pl-{{$m.ID}}" class="form-input" type="date" name="planned_date" required value="{{$m.PlannedISO}}"></div>
+          <div class="form-group"><label class="form-label" for="ms-fo-{{$m.ID}}">{{t "Prognose (freiwillig)"}}</label><input id="ms-fo-{{$m.ID}}" class="form-input" type="date" name="forecast_date" value="{{$m.ForecastISO}}"></div>
+          <div class="form-group"><label class="form-label" for="ms-r-{{$m.ID}}">{{t "Verantwortlich"}}</label>
+            <select id="ms-r-{{$m.ID}}" class="form-input" name="responsible_id"><option value="">{{t "Nicht gesetzt"}}</option>{{range $p.Users}}<option value="{{.ID}}"{{if eq .ID $m.ResponsibleID}} selected{{end}}>{{.Name}}</option>{{end}}</select></div>
+          <div class="form-group ms-wide"><label class="form-label" for="ms-d-{{$m.ID}}">{{t "Beschreibung"}}</label><textarea id="ms-d-{{$m.ID}}" class="form-input" name="description" maxlength="4000" rows="2">{{$m.Description}}</textarea></div>
+        </div>
+        <div class="ms-acts">
+          {{template "icon-button" (dict "Action" "save" "ShowLabel" true "Type" "submit")}}
+          <button type="button" class="btn btn-icon" title="{{t "Weiter nach oben"}}" aria-label="{{t "Weiter nach oben"}}"{{if $m.First}} disabled{{end}} hx-post="/projects/{{$p.ProjectID}}/milestones/{{$m.ID}}/move" hx-vals='{"dir":"up"}' hx-target="#ms-pane" hx-swap="outerHTML"><i class="ti ti-arrow-up" aria-hidden="true"></i></button>
+          <button type="button" class="btn btn-icon" title="{{t "Weiter nach unten"}}" aria-label="{{t "Weiter nach unten"}}"{{if $m.Last}} disabled{{end}} hx-post="/projects/{{$p.ProjectID}}/milestones/{{$m.ID}}/move" hx-vals='{"dir":"down"}' hx-target="#ms-pane" hx-swap="outerHTML"><i class="ti ti-arrow-down" aria-hidden="true"></i></button>
+          {{if $p.CanAdmin}}<button type="button" class="btn btn-small ms-del" hx-post="/projects/{{$p.ProjectID}}/milestones/{{$m.ID}}/delete" hx-target="#ms-pane" hx-swap="outerHTML"
+              hx-confirm="{{t "Meilenstein endgültig löschen?"}}"><i class="ti ti-trash" aria-hidden="true"></i> {{t "Löschen"}}</button>{{end}}
+        </div>
+      </form>
+      {{end}}
+    </div>
+  </details>
+</li>
+{{end}}
+
+{{/* Kurzansicht unter der Zeile: Historie des Meilensteins */}}
+{{define "project-milestone-brief"}}
+{{if .History}}<ul class="ms-hist">{{range .History}}<li><span class="ms-hist-at">{{.CreatedAt}}</span> {{.Message}} <span class="ms-hist-by">{{.UserName}}</span></li>{{end}}</ul>
+{{else}}<p class="ms-empty">{{t "Noch keine Änderungen."}}</p>{{end}}
+{{end}}
+
+{{/* Karte „Nächster Meilenstein“ auf der Übersicht des Projekts */}}
+{{define "project-ms-card"}}
+<div class="card ms-card" id="project-ms-card">
+  <div class="card-title">{{t "Nächster Meilenstein"}}</div>
+  {{if .MSHasNxt}}{{with .MSNext}}
+  <a class="ms-card-link" href="?tab=milestones" data-ms-tab="milestones">
+    <span class="ms-dia ms-{{.State}}" aria-hidden="true"></span>
+    <span><b>{{.Name}}</b><br><span class="ms-dates">{{t "geplant"}} {{.Planned}}{{if .Forecast}} · {{t "Prognose"}} {{.Forecast}}{{end}}{{with .DeltaText}} · {{.}}{{end}}</span></span>
+    <span class="badge {{.StateClass}}">{{t .StateLabel}}</span>
+  </a>{{end}}
+  {{else if .MSLoaded}}<p class="ms-empty">{{if .MS.Total}}{{t "Alle Meilensteine sind erreicht."}}{{else}}{{t "Noch keine Meilensteine."}}{{end}}</p>
+  {{else}}<p class="ms-empty">{{t "Die Meilensteine ließen sich nicht laden."}}</p>{{end}}
+  {{if .MS.Missed}}<p class="ms-card-miss"><span class="badge b-red">{{t "%d verpasst" .MS.Missed}}</span></p>{{end}}
+</div>
+{{end}}

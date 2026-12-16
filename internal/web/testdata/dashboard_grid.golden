@@ -315,6 +315,13 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
     </div>
+    <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-scope-d1">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
+      <select id="dw-scope-d1" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
+      
+      <label for="dw-months-d1">Zeitraum</label>
+      <select id="dw-months-d1" class="form-input" data-cfg="months"><option value="3">3 Monate voraus</option><option value="6" selected>6 Monate voraus</option><option value="12">12 Monate voraus</option></select>
+    </div>
     
     <div data-cfg-kind="docs">
 <div class="dp">
@@ -359,6 +366,13 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
+    </div>
+    <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-scope-d2">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
+      <select id="dw-scope-d2" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
+      
+      <label for="dw-months-d2">Zeitraum</label>
+      <select id="dw-months-d2" class="form-input" data-cfg="months"><option value="3">3 Monate voraus</option><option value="6" selected>6 Monate voraus</option><option value="12">12 Monate voraus</option></select>
     </div>
     
     <div data-cfg-kind="docs">
@@ -405,6 +419,13 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
     </div>
+    <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-scope-n1">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
+      <select id="dw-scope-n1" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
+      
+      <label for="dw-months-n1">Zeitraum</label>
+      <select id="dw-months-n1" class="form-input" data-cfg="months"><option value="3">3 Monate voraus</option><option value="6" selected>6 Monate voraus</option><option value="12">12 Monate voraus</option></select>
+    </div>
     
     <div data-cfg-kind="docs">
 <div class="dp">
@@ -449,6 +470,13 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
+    </div>
+    <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-scope-l1">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
+      <select id="dw-scope-l1" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
+      
+      <label for="dw-months-l1">Zeitraum</label>
+      <select id="dw-months-l1" class="form-input" data-cfg="months"><option value="3">3 Monate voraus</option><option value="6" selected>6 Monate voraus</option><option value="12">12 Monate voraus</option></select>
     </div>
     
     <div data-cfg-kind="docs">
@@ -495,6 +523,13 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
     </div>
+    <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-scope-t1">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
+      <select id="dw-scope-t1" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
+      
+      <label for="dw-months-t1">Zeitraum</label>
+      <select id="dw-months-t1" class="form-input" data-cfg="months"><option value="3">3 Monate voraus</option><option value="6" selected>6 Monate voraus</option><option value="12">12 Monate voraus</option></select>
+    </div>
     
     <div data-cfg-kind="docs">
 <div class="dp">
@@ -540,6 +575,13 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1" selected>Nur Auffälliges</option></select>
     </div>
+    <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-scope-w1">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
+      <select id="dw-scope-w1" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
+      
+      <label for="dw-months-w1">Zeitraum</label>
+      <select id="dw-months-w1" class="form-input" data-cfg="months"><option value="3">3 Monate voraus</option><option value="6" selected>6 Monate voraus</option><option value="12">12 Monate voraus</option></select>
+    </div>
     
     <div data-cfg-kind="docs">
 <div class="dp">
@@ -563,6 +605,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 </div>
 
 <template id="dw-watch-opts"><option value="">Erste verfügbare</option><option value="b1">Trockenkammern</option></template>
+<template id="dw-prj-opts"><option value="mine">Meine Projekte</option></template>
 <template id="dw-tpl">
 <div class="dw" style="grid-column:1 / span 3;grid-row:1 / span 2" data-id="" data-type="" data-size="1" data-refresh="0" data-col="1" data-row="1" data-span="3" data-height="2" data-cfgkind="" data-saved="1">
   <button type="button" class="dw-grip" data-dw-grip title="Ziehen zum Verschieben (Pfeiltasten verschieben, Strg&#43;Pfeile ändern die Größe)" aria-label="Widget verschieben"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
@@ -589,6 +632,13 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
+    </div>
+    <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-scope-">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
+      <select id="dw-scope-" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
+      
+      <label for="dw-months-">Zeitraum</label>
+      <select id="dw-months-" class="form-input" data-cfg="months"><option value="3">3 Monate voraus</option><option value="6" selected>6 Monate voraus</option><option value="12">12 Monate voraus</option></select>
     </div>
     
     <div data-cfg-kind="docs">
@@ -928,6 +978,13 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
     </div>
+    <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-scope-d1">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
+      <select id="dw-scope-d1" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
+      
+      <label for="dw-months-d1">Zeitraum</label>
+      <select id="dw-months-d1" class="form-input" data-cfg="months"><option value="3">3 Monate voraus</option><option value="6" selected>6 Monate voraus</option><option value="12">12 Monate voraus</option></select>
+    </div>
     
     <div data-cfg-kind="docs">
 <div class="dp">
@@ -972,6 +1029,13 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
+    </div>
+    <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-scope-d2">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
+      <select id="dw-scope-d2" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
+      
+      <label for="dw-months-d2">Zeitraum</label>
+      <select id="dw-months-d2" class="form-input" data-cfg="months"><option value="3">3 Monate voraus</option><option value="6" selected>6 Monate voraus</option><option value="12">12 Monate voraus</option></select>
     </div>
     
     <div data-cfg-kind="docs">
@@ -1018,6 +1082,13 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
     </div>
+    <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-scope-n1">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
+      <select id="dw-scope-n1" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
+      
+      <label for="dw-months-n1">Zeitraum</label>
+      <select id="dw-months-n1" class="form-input" data-cfg="months"><option value="3">3 Monate voraus</option><option value="6" selected>6 Monate voraus</option><option value="12">12 Monate voraus</option></select>
+    </div>
     
     <div data-cfg-kind="docs">
 <div class="dp">
@@ -1062,6 +1133,13 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
+    </div>
+    <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-scope-l1">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
+      <select id="dw-scope-l1" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
+      
+      <label for="dw-months-l1">Zeitraum</label>
+      <select id="dw-months-l1" class="form-input" data-cfg="months"><option value="3">3 Monate voraus</option><option value="6" selected>6 Monate voraus</option><option value="12">12 Monate voraus</option></select>
     </div>
     
     <div data-cfg-kind="docs">
@@ -1108,6 +1186,13 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
     </div>
+    <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-scope-t1">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
+      <select id="dw-scope-t1" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
+      
+      <label for="dw-months-t1">Zeitraum</label>
+      <select id="dw-months-t1" class="form-input" data-cfg="months"><option value="3">3 Monate voraus</option><option value="6" selected>6 Monate voraus</option><option value="12">12 Monate voraus</option></select>
+    </div>
     
     <div data-cfg-kind="docs">
 <div class="dp">
@@ -1153,6 +1238,13 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1" selected>Nur Auffälliges</option></select>
     </div>
+    <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-scope-w1">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
+      <select id="dw-scope-w1" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
+      
+      <label for="dw-months-w1">Zeitraum</label>
+      <select id="dw-months-w1" class="form-input" data-cfg="months"><option value="3">3 Monate voraus</option><option value="6" selected>6 Monate voraus</option><option value="12">12 Monate voraus</option></select>
+    </div>
     
     <div data-cfg-kind="docs">
 <div class="dp">
@@ -1176,6 +1268,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 </div>
 
 <template id="dw-watch-opts"><option value="">Erste verfügbare</option><option value="b1">Trockenkammern</option></template>
+<template id="dw-prj-opts"><option value="mine">Meine Projekte</option></template>
 <template id="dw-tpl">
 <div class="dw" style="grid-column:1 / span 3;grid-row:1 / span 2" data-id="" data-type="" data-size="1" data-refresh="0" data-col="1" data-row="1" data-span="3" data-height="2" data-cfgkind="" data-saved="1">
   <button type="button" class="dw-grip" data-dw-grip title="Ziehen zum Verschieben (Pfeiltasten verschieben, Strg&#43;Pfeile ändern die Größe)" aria-label="Widget verschieben"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
@@ -1202,6 +1295,13 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
+    </div>
+    <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-scope-">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
+      <select id="dw-scope-" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
+      
+      <label for="dw-months-">Zeitraum</label>
+      <select id="dw-months-" class="form-input" data-cfg="months"><option value="3">3 Monate voraus</option><option value="6" selected>6 Monate voraus</option><option value="12">12 Monate voraus</option></select>
     </div>
     
     <div data-cfg-kind="docs">
