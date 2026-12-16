@@ -13,6 +13,7 @@
 </div>
 <div id="archive-result" style="margin-bottom:10px"></div>
 {{template "rec-archived" $}}{{template "record-meta-slot" (dict "Module" "fault" "ID" $f.ID)}}
+<div hx-get="/work/fault/{{$f.ID}}/wait" hx-trigger="load" hx-swap="outerHTML"></div>
 {{template "sync-origin" .SyncOrigin}}
 <div class="rec-tabs" role="tablist">
   <a class="rec-tab" data-tab="overview" href="?tab=overview"><i class="ti ti-layout-dashboard"></i> Übersicht</a>

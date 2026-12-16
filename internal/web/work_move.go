@@ -35,6 +35,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/timecheck"
+	"pdh/internal/core/waitdate"
 	"pdh/internal/modules/faults"
 	"pdh/internal/modules/maintenance"
 	"pdh/internal/modules/tasks"
@@ -95,6 +96,10 @@ func workMoveTarget(k workKind, target string) bool {
 type workMoveRequest struct {
 	Status string   `json:"status"`
 	IDs    []string `json:"ids"`
+	// nur beim Ziel „Wartet“: Wiedervorlage (Pflicht) und Wartegrund
+	WaitUntil  string `json:"wait_until"`
+	WaitReason string `json:"wait_reason"`
+	wait       waitSpec
 }
 
 func readWorkMoveRequest(w http.ResponseWriter, r *http.Request) (workMoveRequest, error) {
@@ -113,6 +118,7 @@ func readWorkMoveRequest(w http.ResponseWriter, r *http.Request) (workMoveReques
 			return in, err
 		}
 		in.Status = r.PostForm.Get("status")
+		in.WaitUntil, in.WaitReason = r.PostForm.Get("wait_until"), r.PostForm.Get("wait_reason")
 		in.IDs = append(append(in.IDs, r.PostForm["ids"]...), r.PostForm["ids[]"]...)
 	}
 	in.Status = strings.TrimSpace(in.Status)
@@ -127,6 +133,17 @@ func readWorkMoveRequest(w http.ResponseWriter, r *http.Request) (workMoveReques
 	}
 	in.IDs = ids
 	return in, nil
+}
+
+// checkWait prüft die Wiedervorlage beim Ziel „Wartet“; dass sie Pflicht ist, prüft workMoveOne
+// erst beim direkten Verschieben (nach den Rechten; der Assistent fragt sie selbst ab).
+func (in *workMoveRequest) checkWait() error {
+	if in.Status != waitStatus {
+		return nil
+	}
+	var err error
+	in.wait, err = parseWait(in.WaitUntil, in.WaitReason, false, time.Now())
+	return err
 }
 
 // workMoveRecord: Stand eines Vorgangs für das Verschieben.
@@ -200,7 +217,7 @@ func (h *Handler) workMoveTimeOutcome(ctx context.Context, out workMoveOutcome, 
 
 // workMoveOne prüft und verschiebt einen Vorgang. bulk: Sammel-Verschiebung (ohne Recht
 // kein Assistent, sondern ein Fehler je Vorgang).
-func (h *Handler) workMoveOne(r *http.Request, k workKind, id, target string, bulk bool) workMoveOutcome {
+func (h *Handler) workMoveOne(r *http.Request, k workKind, id, target string, wait waitSpec, bulk bool) workMoveOutcome {
 	ctx := r.Context()
 	u := getUser(r)
 	if u == nil || u.ID == "" {
@@ -265,7 +282,10 @@ func (h *Handler) workMoveOne(r *http.Request, k workKind, id, target string, bu
 		}
 		return h.workMoveTimeOutcome(ctx, workMoveOutcome{code: http.StatusOK, closed: true, title: rec.Title}, bt)
 	}
-	bt, err := h.workMoveStatus(ctx, k, id, rec, target, u.ID)
+	if target == waitStatus && wait.Until.IsZero() {
+		return workMoveOutcome{code: http.StatusBadRequest, err: uiError(waitdate.ErrRequired.Error())}
+	}
+	bt, err := h.workMoveStatus(ctx, k, id, rec, target, wait, u.ID)
 	if err != nil {
 		code := http.StatusBadRequest
 		if errors.Is(err, errWorkMoveChanged) {
@@ -297,12 +317,18 @@ func workMoveActorName(first, last, username string) string {
 // Schritt mit Verlauf und Abgleich verknüpfter Vorgänge (workSetStatusFrom), dazu 1 h Zeit
 // (auf die freie Lücke). Erster Wert: die gebuchte Zeit bzw. ihr Fehler (verschoben, aber
 // nicht gebucht – protokolliert, der Aufrufer meldet es); err: nicht verschoben.
-func (h *Handler) workMoveStatus(ctx context.Context, k workKind, id string, rec workMoveRecord, target, uid string) (workMoveBooked, error) {
+func (h *Handler) workMoveStatus(ctx context.Context, k workKind, id string, rec workMoveRecord, target string, wait waitSpec, uid string) (workMoveBooked, error) {
 	if err := h.workSetStatusFrom(ctx, k.Key, id, rec.Status, target, uid, "Auf dem Board verschoben"); err != nil {
 		if !errors.Is(err, errWorkMoveChanged) {
 			componentLog("arbeitsbereich").Warn().Err(err).Str("art", k.Key).Str("id", id).Msg("board: status")
 		}
 		return workMoveBooked{}, err
+	}
+	// Termin vor der Zeit: scheitert er, wird zurückgenommen und nichts gebucht
+	if target == waitStatus {
+		if err := h.setWaitOrRevert(ctx, k.Key, id, rec.Status, wait, uid); err != nil {
+			return workMoveBooked{}, err
+		}
 	}
 	runID, minutes := h.workMovePeekTime(ctx, k, id, uid)
 	res, timeErr := h.workMoveBookTimeLogged(ctx, k, id, rec.Title, uid, runID, minutes)
@@ -547,8 +573,12 @@ func (h *Handler) WorkMoveWeb(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusBadRequest, "Unbekannte Spalte")
 		return
 	}
+	if err := in.checkWait(); err != nil {
+		fail(http.StatusBadRequest, err.Error())
+		return
+	}
 	id := chi.URLParam(r, "id")
-	res := h.workMoveOne(r, k, id, in.Status, false)
+	res := h.workMoveOne(r, k, id, in.Status, in.wait, false)
 	if res.err != nil {
 		fail(res.code, h.closeErrText(r, res.err))
 		return
@@ -658,6 +688,10 @@ func (h *Handler) WorkMoveBulkWeb(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusBadRequest, "Zu viele Vorgänge auf einmal.")
 		return
 	}
+	if err := in.checkWait(); err != nil {
+		fail(http.StatusBadRequest, err.Error())
+		return
+	}
 	results := make([]workMoveResult, 0, len(in.IDs))
 	moved, failed, timeFailed := 0, 0, 0
 	var titles, notes []string // Hinweise zur Zeit je Vorgang
@@ -667,7 +701,7 @@ func (h *Handler) WorkMoveBulkWeb(w http.ResponseWriter, r *http.Request) {
 			failed++
 			continue
 		}
-		res := h.workMoveOne(r, k, id, in.Status, true)
+		res := h.workMoveOne(r, k, id, in.Status, in.wait, true)
 		if res.err != nil {
 			results = append(results, workMoveResult{ID: id, Error: h.closeErrText(r, res.err)})
 			failed++

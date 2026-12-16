@@ -12,11 +12,11 @@
   <h3><i class="ti {{.Kind.Icon}}" aria-hidden="true"></i> {{.Kind.Plural}} <span class="t-mcount">{{.Total}}</span></h3>
   <ul class="vb-list">
   {{range .Items}}<li class="vb-row {{.Group}}{{if .Mine}} mine{{end}}">
-    <a class="vb-main" href="{{if and (eq .Type "maintenance") (not $.Fn.Wartungen)}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}"><b>{{.Title}}</b><small>{{if .Path}}{{.Path}}{{end}}{{if .Due}}{{if .Path}} · {{end}}fällig {{.Due}}{{if .Overdue}} (überfällig){{end}}{{end}}{{if .PeopleNames}} · {{.PeopleNames}}{{end}}</small></a>
+    <a class="vb-main" href="{{if and (eq .Type "maintenance") (not $.Fn.Wartungen)}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}"><b>{{.Title}}</b><small>{{if .Path}}{{.Path}}{{end}}{{if .Due}}{{if .Path}} · {{end}}fällig {{.Due}}{{if .Overdue}} (überfällig){{end}}{{end}}{{if .Wait}} · <span class="{{if .WaitDue}}wait-mark{{end}}">{{.Wait}}</span>{{end}}{{if .PeopleNames}} · {{.PeopleNames}}{{end}}</small></a>
     <span class="v-st {{.Group}}">{{.StatusLabel}}</span>
     {{if .CanAct}}<div class="vb-act">
       <a class="t-btn" href="{{if and (eq .Type "maintenance") (not $.Fn.Wartungen)}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}&amp;act=ergaenzen"><i class="ti ti-message-plus" aria-hidden="true"></i> Ergänzen</a>
-      {{if .Started}}<form method="post" action="/terminal/vorgaenge/warten"><input type="hidden" name="type" value="{{.Type}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="back" value="/terminal/info"><button type="submit" class="t-btn warn"><i class="ti ti-player-pause" aria-hidden="true"></i> Warten</button></form>
+      {{if .Started}}<form method="post" action="/terminal/vorgaenge/warten"><input type="hidden" name="type" value="{{.Type}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="back" value="/terminal/info">{{template "t-waitq"}}</form>
       {{if .CanDone}}<a class="t-btn ok" href="{{if and (eq .Type "maintenance") (not $.Fn.Wartungen)}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}&amp;act=fertig"><i class="ti ti-check" aria-hidden="true"></i> Fertig melden</a>{{end}}
       {{else}}<a class="t-btn primary" href="{{if and (eq .Type "maintenance") (not $.Fn.Wartungen)}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}&amp;act=start"><i class="ti ti-player-play" aria-hidden="true"></i> Starten</a>{{end}}
     </div>{{else}}<i class="ti ti-lock" aria-hidden="true"></i>{{end}}
@@ -29,17 +29,18 @@
   {{end}}
   {{if not .Bar.Has}}<div class="t-empty"><i class="ti ti-circle-check" aria-hidden="true"></i> Nichts offen</div>{{end}}
 </section>{{end}}
+{{/* „Warten“ am Terminal: Wiedervorlage mit einem Tipp (wait.go) */}}{{define "t-waitq"}}<span class="t-waitq" role="group" aria-label="Warten"><span><i class="ti ti-player-pause" aria-hidden="true"></i> Warten bis</span><button type="submit" class="t-btn warn" name="wait" value="1d">Morgen</button><button type="submit" class="t-btn warn" name="wait" value="1w">1 Woche</button><button type="submit" class="t-btn warn" name="wait" value="2w">2 Wochen</button></span>{{end}}
 {{define "vbar-dialog"}}{{with .Bar.Sel}}<div class="t-dialog" role="dialog" aria-modal="true" aria-label="{{.TypeLabel}}" data-bar-dialog>
   <div class="v-dlg vb-dlg">
     <h2>{{.TypeLabel}}: {{.Title}}</h2>
-    <div class="v-meta">{{if .Path}}{{.Path}} · {{end}}{{.StatusLabel}}{{if .Due}} · fällig {{.Due}}{{if .Overdue}} (überfällig){{end}}{{end}}{{if .PeopleNames}} · {{.PeopleNames}}{{end}}</div>
+    <div class="v-meta">{{if .Path}}{{.Path}} · {{end}}{{.StatusLabel}}{{if .Wait}} · <span class="{{if .WaitDue}}wait-mark{{end}}">{{.Wait}}</span>{{end}}{{if .Due}} · fällig {{.Due}}{{if .Overdue}} (überfällig){{end}}{{end}}{{if .PeopleNames}} · {{.PeopleNames}}{{end}}</div>
     {{if $.Bar.Desc}}<div class="vb-desc">{{$.Bar.Desc}}</div>{{end}}
     {{if $.Bar.Notice}}<div class="t-rznote" id="v-note" role="alert">{{$.Bar.Notice}}</div>{{else}}<div class="t-rznote" id="v-note" role="alert" hidden></div>{{end}}
     {{if $.Bar.Lock}}<div class="t-rznote" role="status"><i class="ti ti-lock" aria-hidden="true"></i> {{$.Bar.Lock}}</div>{{end}}
     {{if .CanAct}}
     <div class="l-row">
       <a class="t-btn{{if eq $.Bar.Act "ergaenzen"}} primary{{end}}" href="{{if and (eq .Type "maintenance") (not $.Fn.Wartungen)}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}&amp;act=ergaenzen"><i class="ti ti-message-plus" aria-hidden="true"></i> Ergänzen</a>
-      {{if .Started}}<form method="post" action="/terminal/vorgaenge/warten"><input type="hidden" name="type" value="{{.Type}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="back" value="/terminal/info"><button type="submit" class="t-btn warn"><i class="ti ti-player-pause" aria-hidden="true"></i> Warten</button></form>
+      {{if .Started}}<form method="post" action="/terminal/vorgaenge/warten"><input type="hidden" name="type" value="{{.Type}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="back" value="/terminal/info">{{template "t-waitq"}}</form>
       {{if .CanDone}}<a class="t-btn ok{{if eq $.Bar.Act "fertig"}} on{{end}}" href="{{if and (eq .Type "maintenance") (not $.Fn.Wartungen)}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}&amp;act=fertig"><i class="ti ti-check" aria-hidden="true"></i> Fertig melden</a>{{end}}
       {{else}}<a class="t-btn{{if eq $.Bar.Act "start"}} primary{{end}}" href="{{if and (eq .Type "maintenance") (not $.Fn.Wartungen)}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}&amp;act=start"><i class="ti ti-player-play" aria-hidden="true"></i> Starten</a>{{end}}
     </div>
@@ -138,6 +139,7 @@ html[data-theme="light"]{--tile-fault-bg:#fee2e2;--tile-fault-bd:#dc2626;--tile-
 html[data-theme="light"] .t-btn.ok{background:#047857;border-color:#047857}
 /* Textfarben: im hellen Schema dunklere Töne, damit Text auf --bg/--bg2/--bg3 mindestens 4,5:1 erreicht (dunkel unverändert) */
 :root{--green-text:var(--green);--amber-text:var(--amber);--red-text:var(--red)}
+.wait-mark{display:inline-block;padding:0 .4em;border:2px solid var(--amber);border-radius:.4em;color:var(--text);font-weight:700}
 html[data-theme="light"]{--green-text:#047857;--amber-text:#b45309;--red-text:#b91c1c}
 html,body{height:100%;background:var(--bg);color:var(--text);font-family:var(--font);font-size:clamp(18px,1.6vw,28px);line-height:1.3;overflow:hidden;
   -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation;cursor:default}
@@ -272,6 +274,7 @@ a.v-row.v-nope{opacity:.7}
 .v-people .t-opt span small{font-weight:400;font-size:.7em;opacity:.8}
 .v-dlg .l-row{display:flex;gap:1vw}.v-dlg .l-row .t-btn{flex:1}
 .t-btn.warn{background:var(--amber);border-color:var(--amber);color:#1b1b1b}
+.t-waitq{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2,8px)}.t-waitq>span{font-weight:700}
 .t-btn.ok{background:var(--green);border-color:var(--green);color:#fff}
 .cw .btn{display:inline-flex;align-items:center;justify-content:center;gap:.5em;min-height:64px;padding:0 1.4em;border-radius:16px;border:2px solid var(--border);background:var(--bg3);color:var(--text);font:inherit;font-weight:700}
 .cw .btn-primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
@@ -767,7 +770,7 @@ connect();
     <ul class="v-list">
     {{range .Vorg.Mine}}<li class="v-row {{.Group}}"><div class="v-t"><b>{{.TypeLabel}}: {{.Title}}</b><small>{{if .Path}}{{.Path}} · {{end}}{{.PeopleNames}}</small></div><span class="v-st {{.Group}}">{{.StatusLabel}}</span>
       {{if .Started}}<div class="v-act">
-        <form method="post" action="/terminal/vorgaenge/warten"><input type="hidden" name="type" value="{{.Type}}"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" class="t-btn warn"><i class="ti ti-player-pause" aria-hidden="true"></i> Warten</button></form>
+        <form method="post" action="/terminal/vorgaenge/warten"><input type="hidden" name="type" value="{{.Type}}"><input type="hidden" name="id" value="{{.ID}}">{{template "t-waitq"}}</form>
         <form method="post" action="/terminal/vorgaenge/beenden" data-fin><input type="hidden" name="type" value="{{.Type}}"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" class="t-btn ok"><i class="ti ti-check" aria-hidden="true"></i> Beenden</button></form>
       </div>{{else}}<a class="t-btn primary" href="/terminal/vorgaenge?sel={{.Sel}}">Starten</a>{{end}}</li>{{end}}
     </ul>
@@ -789,19 +792,19 @@ connect();
 {{if .Started}}
   <form class="v-dlg" method="post" action="/terminal/vorgaenge/beenden" data-fin>
     <h2>{{.TypeLabel}}: {{.Title}}</h2>
-    <div class="v-meta">{{if .Path}}{{.Path}} · {{end}}{{.StatusLabel}}{{if .PeopleNames}} · {{.PeopleNames}}{{end}}</div>
+    <div class="v-meta">{{if .Path}}{{.Path}} · {{end}}{{.StatusLabel}}{{if .Wait}} · <span class="{{if .WaitDue}}wait-mark{{end}}">{{.Wait}}</span>{{end}}{{if .PeopleNames}} · {{.PeopleNames}}{{end}}</div>
     <input type="hidden" name="type" value="{{.Type}}"><input type="hidden" name="id" value="{{.ID}}">
     {{if $.Vorg.LoggedIn}}<div class="v-meta"><i class="ti ti-id-badge-2" aria-hidden="true"></i> Mit Karte angemeldet: {{$.Vorg.Person}}</div>
     {{else if $.Vorg.Pick}}<div class="v-meta">Wer beendet? Person wählen</div>
     <div class="v-people">{{range $.Vorg.Pick}}<label class="t-opt"><input type="radio" name="who" value="{{.ID}}" required><span>{{.Name}}{{if .Dept}}<small>{{.Dept}}</small>{{end}}</span></label>{{end}}</div>{{end}}
     <button type="submit" class="t-btn ok big"><i class="ti ti-check" aria-hidden="true"></i> Beenden</button>
-    <button type="submit" class="t-btn warn big" formaction="/terminal/vorgaenge/warten"><i class="ti ti-player-pause" aria-hidden="true"></i> Warten (geht noch weiter)</button>
+    <div class="t-waitq" role="group" aria-label="Warten (geht noch weiter)"><span><i class="ti ti-player-pause" aria-hidden="true"></i> Warten bis</span><button type="submit" class="t-btn warn" formaction="/terminal/vorgaenge/warten" name="wait" value="1d">Morgen</button><button type="submit" class="t-btn warn" formaction="/terminal/vorgaenge/warten" name="wait" value="1w">1 Woche</button><button type="submit" class="t-btn warn" formaction="/terminal/vorgaenge/warten" name="wait" value="2w">2 Wochen</button></div>
     <a class="t-btn" href="/terminal/vorgaenge">Abbrechen</a>
   </form>
 {{else}}
   <form class="v-dlg" method="post" action="/terminal/vorgaenge/start">
     <h2>{{.TypeLabel}}: {{.Title}}</h2>
-    <div class="v-meta">{{if .Path}}{{.Path}} · {{end}}{{.StatusLabel}}</div>
+    <div class="v-meta">{{if .Path}}{{.Path}} · {{end}}{{.StatusLabel}}{{if .Wait}} · <span class="{{if .WaitDue}}wait-mark{{end}}">{{.Wait}}</span>{{end}}</div>
     <input type="hidden" name="type" value="{{.Type}}"><input type="hidden" name="id" value="{{.ID}}">
     <h3>Wer arbeitet daran?</h3>
     {{if $.Vorg.Pick}}<div class="v-people">{{range $.Vorg.Pick}}<label class="t-opt"><input type="checkbox" name="people" value="{{.ID}}"{{if .On}} checked{{end}}><span>{{.Name}}{{if .Dept}}<small>{{.Dept}}</small>{{end}}</span></label>{{end}}</div>

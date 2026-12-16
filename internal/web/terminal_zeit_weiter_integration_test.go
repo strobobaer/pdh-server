@@ -589,7 +589,7 @@ func TestTerminalWeiterExpiryBackground(t *testing.T) {
 	if st := z.status("faults", z.fault); st != "pending" {
 		t.Errorf("Status %s", st)
 	}
-	if h := z.lastHistory("fault", z.fault); !strings.HasPrefix(h.Msg, "Niemand hat übernommen (Anna VGTest beim Gehen) – auf „wartet“ gesetzt – "+z.termName) || h.By != z.term || h.Place != z.termName {
+	if h := z.lastHistory("fault", z.fault); !strings.HasPrefix(h.Msg, "Niemand hat übernommen (Anna VGTest beim Gehen) – auf „wartet“ gesetzt, Wiedervorlage "+time.Now().AddDate(0, 0, 7).Format("02.01.2006")+" – "+z.termName) || h.By != z.term || h.Place != z.termName {
 		t.Errorf("Verlauf: %+v", h)
 	}
 	if _, ok := z.askOf(z.anna); ok {
@@ -823,7 +823,7 @@ func TestTerminalWarteTasteUnchanged(t *testing.T) {
 		t.Errorf("Status %s", st)
 	}
 	h := z.lastHistory("fault", z.fault)
-	if !strings.HasPrefix(h.Msg, "Am Terminal auf „wartet“ gesetzt (geht noch weiter): Anna VGTest – ") || h.Via != vorgViaGewaehlt || h.By != z.term || h.People != 1 {
+	if !strings.HasPrefix(h.Msg, "Am Terminal auf „wartet“ gesetzt (geht noch weiter), Wiedervorlage "+time.Now().AddDate(0, 0, 7).Format("02.01.2006")+": Anna VGTest – ") || h.Via != vorgViaGewaehlt || h.By != z.term || h.People != 1 {
 		t.Errorf("Verlauf: %+v", h)
 	}
 	// ein zweites Mal: der Vorgang wartet schon

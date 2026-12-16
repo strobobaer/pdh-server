@@ -199,12 +199,27 @@
     }
 
     // ein Vorgang: sofort (Recht) oder – eigener Vorgang ohne Recht – über den Assistenten
-    function moveOne(card, status) {
+    // Ziel „Wartet“: erst Wiedervorlage erfragen; abgebrochen kommt die Karte zurück
+    function withWait(status, cards, go) {
+      if (status !== 'pending' || !window.pdhWait) { go(null); return; }
+      setBusy(true);
+      window.pdhWait.ask({}).then(function (w) {
+        setBusy(false);
+        if (w) { go(w); return; }
+        cards.forEach(putBack);
+        recount(board);
+        updateBulk();
+      });
+    }
+
+    function moveOne(card, status, wait) {
       var id = card.getAttribute('data-id');
+      var body = { status: status };
+      if (wait) { body.wait_until = wait.wait_until; body.wait_reason = wait.wait_reason; }
       setBusy(true);
       card.classList.add('wa-moving');
       setStatus('busy', T('Verschiebe …'));
-      settle(post('/work/' + encodeURIComponent(kind) + '/' + encodeURIComponent(id) + '/move', { status: status }), function (j) {
+      settle(post('/work/' + encodeURIComponent(kind) + '/' + encodeURIComponent(id) + '/move', body), function (j) {
         if (j.success && j.needWizard) {
           setStatus('ok', '');
           if (typeof window.pdhComplete !== 'function') {
@@ -214,6 +229,7 @@
           }
           window.pdhComplete(kind, id, status === 'done', {
             target: j.target || status,
+            wait: wait,
             onCancel: function () { putBack(card); recount(board); },
             onDone: function () { location.reload(); }
           });
@@ -241,12 +257,14 @@
     }
 
     // mehrere (nur mit Recht): Ergebnis je Karte; misslungene bleiben bzw. kommen zurück
-    function moveMany(cards, status, dragged) {
+    function moveMany(cards, status, dragged, wait) {
       var ids = cards.map(function (c) { return c.getAttribute('data-id'); });
       setBusy(true);
       cards.forEach(function (c) { c.classList.add('wa-moving'); });
       setStatus('busy', T('Verschiebe …'));
-      settle(post('/work/' + encodeURIComponent(kind) + '/move', { status: status, ids: ids }), function (j) {
+      var body = { status: status, ids: ids };
+      if (wait) { body.wait_until = wait.wait_until; body.wait_reason = wait.wait_reason; }
+      settle(post('/work/' + encodeURIComponent(kind) + '/move', body), function (j) {
         var byID = {};
         (j.results || []).forEach(function (r) { byID[r.id] = r; });
         var fails = [];
@@ -289,10 +307,10 @@
       if (card.classList.contains('wa-selected') && sel.length > 1) {
         // alle ausgewählten mitnehmen
         sel.forEach(function (c) { if (c !== card) remember(c); });
-        moveMany(sel, status, card);
+        withWait(status, sel, function (w) { moveMany(sel, status, card, w); });
         return;
       }
-      moveOne(card, status);
+      withWait(status, [card], function (w) { moveOne(card, status, w); });
     }
 
     function start() {
@@ -334,7 +352,7 @@
         if (!sel.length || busy || reloading) return;
         showMsg(board, '', '');
         sel.forEach(remember);
-        moveMany(sel, status, null);
+        withWait(status, sel, function (w) { moveMany(sel, status, null, w); });
       });
       if (clr) clr.addEventListener('click', clearSel);
     }

@@ -41,8 +41,8 @@ func sortByPriority(cards []workCard) []workCard {
 		if out[i].Recent != out[j].Recent {
 			return out[j].Recent // gerade Gelöstes nach den offenen
 		}
-		if out[i].Overdue != out[j].Overdue {
-			return out[i].Overdue
+		if a, b := out[i].urgency(), out[j].urgency(); a != b {
+			return a < b
 		}
 		return prioRank(out[i].Priority) < prioRank(out[j].Priority)
 	})

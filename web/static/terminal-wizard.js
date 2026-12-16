@@ -1294,6 +1294,7 @@
   var stepsFor = function (s, env) {
     var st = ['vorgang', 'aktion'];
     if (s.act === 'ergaenzen') st.push('text');
+    if (s.act === 'warten') st.push('wieder'); // Wiedervorlage mit einem Tipp (wait.go)
     if (s.act === 'start' || (!env.card && (s.act === 'ergaenzen' || s.act === 'beenden'))) st.push('personen');
     return st;
   };
@@ -1343,7 +1344,7 @@
           else if (vorg.readOnly && vorg.why) u.note(vorg.why);
           if (tabs.length) u.tabs(tabs, s.tab, function (id) { s.tab = id; u.redraw(); });
           var items = TW.vorgItems(vorg, s.tab).map(function (it) {
-            return { id: it.sel, label: it.title, sub: [it.status, it.path, it.overdue ? 'überfällig' : ''].filter(Boolean).join(' · '), on: s.sel === it.sel };
+            return { id: it.sel, label: it.title, sub: [it.status, it.wait || '', it.path, it.overdue ? 'überfällig' : ''].filter(Boolean).join(' · '), on: s.sel === it.sel };
           });
           if (vorg.more && items.length) u.sub('… und ' + vorg.more + ' weitere offene Vorgänge (im PDH)');
           if (!items.length) { u.sub(maintenance ? 'Keine Wartung fällig.' : 'Keine offenen Vorgänge.'); u.nextOff(true); return; }
@@ -1364,7 +1365,7 @@
               if (s.step === 'aktion') u.redraw();
             }, function () { s.vDetBusy = ''; s.vDetail[it.sel] = { none: true }; });
           }
-          var rows = [['Vorgang', it.title], ['Wo', it.path || ''], ['Stand', it.status + (it.overdue ? ' – überfällig' : '')]];
+          var rows = [['Vorgang', it.title], ['Wo', it.path || ''], ['Stand', it.status + (it.overdue ? ' – überfällig' : '') + (it.wait ? ' · ' + it.wait : '')]];
           if (it.due) rows.push(['Fällig', it.due]);
           if (it.people && it.people.length) rows.push(['Dabei', it.people.map(function (p) { return p.name; }).join(', ')]);
           if (det && det.desc) rows.push(['Beschreibung', det.desc]);
@@ -1380,6 +1381,15 @@
             s.act = c.id;
             u.next();
           }, 'aktion');
+        },
+        wieder: function (u, s) {
+          u.q('Bis wann warten?');
+          var cur = s.wait || '1w';
+          u.grid([['1d', 'Bis morgen'], ['1w', '1 Woche'], ['2w', '2 Wochen']].map(function (w) { return { id: w[0], label: w[1], on: cur === w[0] }; }), function (c) {
+            u.touch();
+            s.wait = c.id;
+            u.next();
+          }, 'wieder');
         },
         text: function (u, s) {
           u.q('Was soll vermerkt werden?');
@@ -1412,6 +1422,7 @@
       check: {
         vorgang: function (s, data) { return TW.vorgFind(data.vorg, s.sel) ? '' : 'Bitte einen Vorgang antippen.'; },
         aktion: function (s) { return s.act ? '' : 'Bitte eine Aktion antippen.'; },
+        wieder: function () { return ''; },
         text: function (s) { return String(s.text || '').trim() ? '' : 'Bitte einen Text eingeben.'; },
         personen: function (s) {
           if (s.act === 'start') return (s.ppl || []).length ? '' : 'Bitte mindestens eine Person antippen.';
@@ -1420,7 +1431,9 @@
       },
       summary: function (s, data) {
         var it = TW.vorgFind(data && data.vorg, s.sel);
-        return [['Vorgang', it ? it.title : ''], ['Aktion', V_ACTS[s.act] || '']];
+        var sum = [['Vorgang', it ? it.title : ''], ['Aktion', V_ACTS[s.act] || '']];
+        if (s.act === 'warten') sum.push(['Wiedervorlage', { '1d': 'morgen', '1w': 'in 1 Woche', '2w': 'in 2 Wochen' }[s.wait || '1w']]);
+        return sum;
       },
       submit: function (s) {
         var p = String(s.sel || '').split(':');
@@ -1428,7 +1441,8 @@
         if (s.act === 'start') (s.ppl || []).forEach(function (id) { f.push(['people', id]); });
         else if (s.act === 'ergaenzen' || s.act === 'beenden') { if (!s.person && s.who) f.push(['who', s.who]); }
         if (s.act === 'ergaenzen') f.push(['text', String(s.text || '').trim()]);
-        return { url: V_URL[s.act], fields: f, files: [], sig: s.act + '|' + s.sel + '|' + (s.ppl || []).join(',') + '|' + (s.who || '') + '|' + (s.act === 'ergaenzen' ? s.text : '') };
+        if (s.act === 'warten') f.push(['wait', s.wait || '1w']);
+        return { url: V_URL[s.act], fields: f, files: [], sig: s.act + '|' + s.sel + '|' + (s.ppl || []).join(',') + '|' + (s.who || '') + '|' + (s.act === 'ergaenzen' ? s.text : s.act === 'warten' ? s.wait || '1w' : '') };
       },
       // „Fertig melden“ antwortet mit dem Token für den Abschluss-Assistenten des PDH (Störung, Ticket, Wartung)
       after: function (rep, u, s) {

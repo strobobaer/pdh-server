@@ -1,12 +1,13 @@
 package tickets
 
 import (
-	"pdh/internal/core/rowtag"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"pdh/internal/core/rowtag"
+	"pdh/internal/core/waitdate"
 	"strings"
 	"time"
 
@@ -322,6 +323,7 @@ func (r *Repository) AddActionDirect(ctx context.Context, ticketID, description,
 		ticketID, description, userID, rowtag.Origin(ctx))
 	return err
 }
+
 // UpdateCostCenter setzt/ändert die Kostenstelle eines bestehenden Tickets.
 func (r *Repository) UpdateCostCenter(ctx context.Context, id string, costCenterID *string) error {
 	_, err := r.db.Exec(ctx,
@@ -662,14 +664,30 @@ func (h *Handler) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	var in struct {
 		Status Status `json:"status"`
+		// Wiedervorlage bei „pending“, freiwillig
+		WaitUntil  string `json:"wait_until"`
+		WaitReason string `json:"wait_reason"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		response.Error(w, http.StatusBadRequest, "ungültige eingabe")
 		return
 	}
+	var until time.Time
+	var reason string
+	if in.Status == "pending" {
+		var werr error
+		if until, reason, werr = waitdate.Parse(in.WaitUntil, in.WaitReason, false, time.Now()); werr != nil {
+			response.Error(w, http.StatusBadRequest, werr.Error())
+			return
+		}
+	}
 	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
 	if err := h.svc.UpdateStatus(r.Context(), id, in.Status, userID); err != nil {
 		response.Error(w, errStatus(err), err.Error())
+		return
+	}
+	if err := waitdate.Set(r.Context(), h.svc.repo.db, "tickets", id, until, reason, userID); err != nil {
+		response.Fail(w, http.StatusInternalServerError, err)
 		return
 	}
 	response.JSON(w, http.StatusOK, map[string]string{"status": string(in.Status)})

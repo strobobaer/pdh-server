@@ -747,7 +747,7 @@ var gateRules = []gateRule{
 	// ── Vorgänge-Board per Ziehen (work_move.go): einzeln wie Bearbeiten (Beteiligte dürfen –
 	// ohne work.board_move öffnet dann der Assistent), mehrere nur mit work.board_move;
 	// der Handler prüft je Vorgang Sicht, Status und das Recht in der Abteilung ──
-	gr(wPost, "edit", "*", true, `^/work/(ticket|fault|task|maintenance)`+gID+`/move$`),
+	gr(wPost, "edit", "*", true, `^/work/(ticket|fault|task|maintenance)`+gID+`/(?:move|wait)$`),
 	gr(wPost, permWorkBoardMove, "", false, `^/work/(?:ticket|fault|task|maintenance)/move$`),
 	// ── Aus dem Archiv zurückholen (record_reopen.go): Recht der Art in der Abteilung des
 	// Vorgangs; <bereich>.admin schließt es ein (rbac.Scope). Der Handler prüft dasselbe. ──

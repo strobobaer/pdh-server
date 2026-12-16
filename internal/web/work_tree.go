@@ -43,6 +43,7 @@ type workAct struct {
 type workRecActs struct {
 	Ref                                                                   string // Bezug, z. B. fault:<id>
 	Complete, Finish, Assign, Status, Time, Material, Print, Delete, Edit workAct
+	Wait                                                                  workAct // „Warten“ bzw. „Weiter warten“ (wait.go)
 	// Reopen: „Aus dem Archiv zurückholen“ – nur an archivierten Vorgängen mit Recht
 	// (Arg = Adresse des Fensters, record_reopen.go); sonst leer (die Taste fehlt).
 	Reopen workAct
@@ -356,6 +357,10 @@ func workLeafLine2(lang string, c workCard) string {
 		if c.CreatedAgo != "" {
 			parts = append(parts, c.CreatedAgo)
 		}
+	case c.WaitDue:
+		parts = append(parts, tr(lang, "Wiedervorlage fällig"))
+	case c.WaitText != "":
+		parts = append(parts, c.WaitText)
 	case c.Due != "" && c.Overdue:
 		parts = append(parts, tr(lang, "überfällig seit %s", dayMonth(c.Due)))
 	case c.Due != "":

@@ -160,8 +160,11 @@ type workCard struct {
 	Due, Status, StatusLabel, StatusClass                                         string
 	Priority, PriorityLabel, PriorityClass, PriorityDot, Who                      string
 	Overdue, DueNow, Unassigned, New, Mine, Upcoming                              bool // DueNow: faellig bis heute
-	CreatedAgo                                                                    string
-	Origin                                                                        string // Herkunft (Tickets, Störungen; record_origin.go)
+	// Wartet (wait.go): Zeile „Wiedervorlage 23.12.“ bzw. „ohne Wiedervorlage“, Termin erreicht
+	WaitText, WaitReason string
+	WaitDue              bool
+	CreatedAgo           string
+	Origin               string // Herkunft (Tickets, Störungen; record_origin.go)
 	// Board per Ziehen (work_move.go): Movable = Karte lässt sich ziehen,
 	// MoveDirect = ohne Abfrage verschieben (Recht work.board_move am Vorgang).
 	// Movable ohne MoveDirect: eigener Vorgang, der Assistent fragt nach.
@@ -488,12 +491,16 @@ func (h *Handler) workBaseSQL(k workKind) string {
 		   AND COALESCE(r.upcoming_from, r.due_date::date) > CURRENT_DATE)`
 	}
 	mine += `)`
+	wait := `NULL::date, ''`
+	if waitKinds[k.Key] {
+		wait = `r.wait_until, COALESCE(r.wait_reason, '')`
+	}
 	// „meine“ und „noch nicht im Vorlauf“ mit COALESCE: bei leeren Spalten
 	// (z. B. ohne Verantwortlichen oder Termin) ergibt der Vergleich NULL, die
 	// Zeile liesse sich nicht lesen und der Vorgang fehlte in der Liste
 	return fmt.Sprintf(`
 		SELECT r.id::text, %s, COALESCE(%s, ''), r.status::text, %s, %s,
-		       COALESCE(r.infrastructure_id::text, ''), COALESCE(i.name, ''), %s, COALESCE(%s, false), (%s), %s, r.created_at, COALESCE(%s, false)
+		       COALESCE(r.infrastructure_id::text, ''), COALESCE(i.name, ''), %s, COALESCE(%s, false), (%s), %s, r.created_at, COALESCE(%s, false), `+wait+`
 		  FROM %s r
 		  LEFT JOIN infrastructure i ON i.id = r.infrastructure_id
 		  LEFT JOIN users u ON u.id = %s
@@ -610,10 +617,10 @@ func (h *Handler) workCards(r *http.Request, k workKind, where, order string, cl
 	var out []workCard
 	for rows.Next() {
 		var c workCard
-		var due *time.Time
+		var due, waitUntil *time.Time
 		var created time.Time
 		if err := rows.Scan(&c.ID, &c.Title, &c.Description, &c.Status, &c.Priority, &due, &c.InfraID, &c.InfraName, &c.Who, &c.Mine, &c.Unassigned,
-			&c.ProjectID, &c.ProjectName, &created, &c.Upcoming); err != nil {
+			&c.ProjectID, &c.ProjectName, &created, &c.Upcoming, &waitUntil, &c.WaitReason); err != nil {
 			componentLog("arbeitsbereich").Warn().Err(err).Str("art", k.Key).Msg("vorgang lesen")
 			continue
 		}
@@ -623,13 +630,16 @@ func (h *Handler) workCards(r *http.Request, k workKind, where, order string, cl
 		if due != nil {
 			dl := time.Date(due.Year(), due.Month(), due.Day(), 0, 0, 0, 0, time.Local)
 			c.Due = dl.Format("02.01.2006")
-			c.Overdue = !closed && dl.Before(today)
-			c.DueNow = !closed && !dl.After(today)
+			c.Overdue = !closed && c.Status != waitStatus && dl.Before(today)
+			c.DueNow = !closed && c.Status != waitStatus && !dl.After(today)
 			// Aufgaben mit Termin nach dieser Woche stehen nicht in der offenen Liste,
 			// sondern hinter dem Filter „Später fällig“ (wie die geplante Wartung).
 			if k.Key == "task" && !closed && dl.After(taskWeekEnd(today)) {
 				c.Upcoming = true
 			}
+		}
+		if !closed {
+			c.WaitText, c.WaitDue = waitLine(ctxLang(ctx), c.Status, waitUntil, now)
 		}
 		c.New = !closed && (c.Status == "detected" || (c.Status == "open" && c.Unassigned))
 		c.StatusLabel, c.StatusClass = k.statusText(c.Status), statusClass(c.Status)
@@ -659,6 +669,17 @@ func taskIsLater(due, now time.Time) bool {
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.Local)
 	dl := time.Date(due.Year(), due.Month(), due.Day(), 0, 0, 0, 0, time.Local)
 	return dl.After(taskWeekEnd(today))
+}
+
+// urgency: Überfälliges vor fälliger Wiedervorlage vor dem Rest.
+func (c workCard) urgency() int {
+	switch {
+	case c.Overdue:
+		return 0
+	case c.WaitDue:
+		return 1
+	}
+	return 2
 }
 
 // setPriority: Beschriftung und Farben aus dem Prioritätswert (Priority).
@@ -744,6 +765,8 @@ func chipMatch(chip string, c workCard) bool {
 		return c.Overdue
 	case "due":
 		return c.DueNow
+	case "waitdue":
+		return c.WaitDue
 	case "noproject":
 		return c.ProjectID == ""
 	}
@@ -790,6 +813,9 @@ func (a *workArea) buildChips(open []workCard) {
 	}
 	if !a.Kind.NoDue {
 		add("overdue", "Überfällig", "ti-alarm", count("overdue"))
+	}
+	if waitKinds[a.Kind.Key] {
+		add("waitdue", "Wiedervorlage fällig", "ti-hourglass", count("waitdue"))
 	}
 	if a.Kind.Key == "task" {
 		add("noproject", "Ohne Projekt", "ti-folder-off", count("noproject"))
@@ -911,8 +937,8 @@ func (a *workArea) buildBoard(open []workCard) {
 		}
 		// Ueberfaelliges, dann Wichtigstes zuerst, sonst nach Termin (bereits sortiert)
 		sort.SliceStable(col.Cards, func(i, j int) bool {
-			if col.Cards[i].Overdue != col.Cards[j].Overdue {
-				return col.Cards[i].Overdue
+			if a, b := col.Cards[i].urgency(), col.Cards[j].urgency(); a != b {
+				return a < b
 			}
 			return prioRank(col.Cards[i].Priority) < prioRank(col.Cards[j].Priority)
 		})

@@ -276,16 +276,19 @@ func (h *Handler) taskRows(ctx context.Context, today, to time.Time, sc planScop
 	if depts == nil {
 		depts = []string{}
 	}
-	const q = `SELECT t.due_date::text, t.title, t.status::text, COALESCE(t.color, ''), COALESCE(i.name, ''),
+	// Wartende stehen am Termin ihrer Wiedervorlage; ohne Termin nach dem Fälligkeitstag nicht mehr.
+	day := sqlPlanDay("t", "t.due_date")
+	q := `SELECT ` + day + `::text, t.title, t.status::text, COALESCE(t.color, ''), COALESCE(i.name, ''),
 			COALESCE((SELECT array_agg(TRIM(u.first_name || ' ' || u.last_name) ORDER BY lower(u.last_name), lower(u.first_name))
 			          FROM task_assignees ta JOIN users u ON u.id = ta.user_id WHERE ta.task_id = t.id), '{}')::text[],
 			COUNT(*) OVER ()
 		FROM tasks t LEFT JOIN infrastructure i ON i.id = t.infrastructure_id
 		WHERE t.status::text IN ('open', 'in_progress', 'pending') AND t.archived_at IS NULL
-		  AND t.due_date IS NOT NULL AND t.due_date >= $1::date AND t.due_date <= $2::date
+		  AND ` + day + ` IS NOT NULL AND ` + day + ` >= $1::date AND ` + day + ` <= $2::date
+		  AND NOT (t.status::text = 'pending' AND ` + day + ` < CURRENT_DATE)
 		  AND (EXISTS (SELECT 1 FROM infrastructure_department x WHERE x.infrastructure_id = t.infrastructure_id AND x.department_id = ANY($3::uuid[]))
 		       OR ($4::boolean AND NOT EXISTS (SELECT 1 FROM infrastructure_department x WHERE x.infrastructure_id = t.infrastructure_id)))
-		ORDER BY t.due_date, lower(t.title)
+		ORDER BY ` + day + `, lower(t.title)
 		LIMIT $5`
 	scan := func(lo, hi time.Time, limit int) (int, error) {
 		r, err := h.db.Query(ctx, q, lo, hi, depts, sc.NoDept, limit)

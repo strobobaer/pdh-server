@@ -283,6 +283,7 @@ type GanttItem struct {
 	DetailURL       string `json:"detail_url"`
 	DueDateEndpoint string `json:"due_date_endpoint"` // API-Pfad zum Setzen des Fälligkeitsdatums per Drag
 	IsPlanned       bool   `json:"is_planned"`        // geplanter Wartungstermin (noch kein Auftrag), nicht ziehbar
+	Waiting         bool   `json:"waiting,omitempty"` // wartet: nie überfällig (wait.go)
 
 	// Nur für Kacheln und Board der Startseite (openItemDetails); der Leitstand hat eigene Felder.
 	Priority   string `json:"-"`
@@ -290,6 +291,8 @@ type GanttItem struct {
 	Assignee   string `json:"-"`
 	StatusKey  string `json:"-"`
 	StatusText string `json:"-"`
+	Wait       string `json:"-"` // wartet: „Wiedervorlage …“ (Marke)
+	WaitDue    bool   `json:"-"`
 }
 
 type DashStats struct {
@@ -728,6 +731,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/work/{kind}/{id}/feed", h.WorkFeedAdd)    // Meldung ergänzen (work_feed_write.go)
 	r.Post("/work/{kind}/move", h.WorkMoveBulkWeb)     // Board: mehrere verschieben (work_move.go)
 	r.Post("/work/{kind}/{id}/move", h.WorkMoveWeb)    // Board: per Ziehen verschieben (work_move.go)
+	r.Post("/work/{kind}/{id}/wait", h.WorkWaitWeb)    // Warten mit Wiedervorlage (wait.go)
+	r.Get("/work/{kind}/{id}/wait", h.WorkWaitBox)     // Wartet/Wiedervorlage auf der Detailseite
 	r.Get("/account", h.AccountPage)
 	// Profilbilder (avatar.go); "me" = eigenes
 	r.Get("/avatar/{id}", h.AvatarWeb)
@@ -3833,12 +3838,34 @@ func (h *Handler) TicketStatusWeb(w http.ResponseWriter, r *http.Request) {
 	status := tickets.Status(r.FormValue("status"))
 	u := getUser(r)
 	w.Header().Set("Content-Type", "text/html")
+	// „Wartet“ nur mit Wiedervorlage
+	var wait waitSpec
+	if string(status) == waitStatus {
+		var werr error
+		if wait, werr = parseWait(r.FormValue("wait_until"), r.FormValue("wait_reason"), true, time.Now()); werr != nil {
+			http.Error(w, tr(ctxLang(r.Context()), werr.Error()), http.StatusBadRequest)
+			return
+		}
+	}
+	var before string
+	if string(status) == waitStatus {
+		if err := h.db.QueryRow(r.Context(), `SELECT status::text FROM tickets WHERE id::text = $1`, id).Scan(&before); err != nil {
+			http.Error(w, tr(ctxLang(r.Context()), "Vorgang nicht gefunden"), http.StatusNotFound)
+			return
+		}
+	}
 	if err := h.tickets.UpdateStatus(r.Context(), id, status, u.ID); err != nil {
 		if writeRootCauseErr(w, err) {
 			return
 		}
 		fmt.Fprintf(w, `<span class="badge b-red" title="%s">Nicht möglich</span>`, esc(err.Error()))
 		return
+	}
+	if string(status) == waitStatus {
+		if err := h.setWaitOrRevert(r.Context(), "ticket", id, before, wait, u.ID); err != nil {
+			http.Error(w, h.errText(r, err), http.StatusInternalServerError)
+			return
+		}
 	}
 	fmt.Fprintf(w, `<span class="badge %s">%s</span>`, statusClass(string(status)), statusLabel(string(status)))
 }

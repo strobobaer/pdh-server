@@ -304,7 +304,8 @@ var changeFieldLabels = map[string]string{
 	"archived_at": "Archiv", "resolved_at": "Erledigt", "completed_at": "Abgeschlossen", "started_at": "Begonnen",
 	"type": "Art", "duration_min": "Dauer", "cost_center_id": "Kostenstelle", "no_parts_needed": "Keine Ersatzteile nötig",
 	"linked_fault_id": "Verknüpfte Störung", "linked_ticket_id": "Verknüpftes Ticket", "linked_task_id": "Verknüpfte Aufgabe",
-	"color": "Farbe",
+	"color":      "Farbe",
+	"wait_until": "Wiedervorlage", "wait_reason": "Wartegrund", "wait_notified": "",
 	// Begleitangaben zu archived_at (wer, wann zurückgeholt): keine eigene Zeile
 	"archived_by": "", "unarchived_at": "",
 }

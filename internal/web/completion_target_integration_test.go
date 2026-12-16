@@ -50,7 +50,7 @@ func TestCompletionTargetMove(t *testing.T) {
 	tk := e.ticket(false)
 	cleanup("tickets", tk)
 	assign("tickets", tk)
-	if code, body := post("ticket", tk, `{"comment":"Auf Teile gewartet","minutes":15,"start":"`+at(8)+`","target":"pending"}`); code != http.StatusOK || !strings.Contains(body, `"moved":true`) {
+	if code, body := post("ticket", tk, `{"comment":"Auf Teile gewartet","minutes":15,"start":"`+at(8)+`","target":"pending","wait_until":"2099-01-01"}`); code != http.StatusOK || !strings.Contains(body, `"moved":true`) {
 		t.Fatalf("Ticket nach Wartet: %d %s", code, body)
 	}
 	if s := status("tickets", tk); s != "pending" {
@@ -69,7 +69,7 @@ func TestCompletionTargetMove(t *testing.T) {
 		t.Fatal("Ticket: kein Verlaufseintrag zum Status")
 	}
 	// gleiche Spalte noch einmal: abgewiesen, nichts gespeichert
-	if code, _ := post("ticket", tk, `{"comment":"nochmal","minutes":5,"target":"pending"}`); code != http.StatusConflict {
+	if code, _ := post("ticket", tk, `{"comment":"nochmal","minutes":5,"target":"pending","wait_until":"2099-01-01"}`); code != http.StatusConflict {
 		t.Fatalf("gleiche Spalte: %d, erwartet 409", code)
 	}
 	// Zeit ist schon gebucht – weitere Zeit ist dann freiwillig
@@ -90,10 +90,10 @@ func TestCompletionTargetMove(t *testing.T) {
 		}
 	}
 	// ohne Zeit (noch keine gebucht) und ohne Text: abgewiesen
-	if code, _ := post("ticket", tk2, `{"comment":"Test","target":"pending"}`); code != http.StatusBadRequest {
+	if code, _ := post("ticket", tk2, `{"comment":"Test","target":"pending","wait_until":"2099-01-01"}`); code != http.StatusBadRequest {
 		t.Fatalf("ohne Zeit: %d, erwartet 400", code)
 	}
-	if code, _ := post("ticket", tk2, `{"comment":" ","minutes":5,"target":"pending"}`); code != http.StatusBadRequest {
+	if code, _ := post("ticket", tk2, `{"comment":" ","minutes":5,"target":"pending","wait_until":"2099-01-01"}`); code != http.StatusBadRequest {
 		t.Fatalf("ohne Text: %d, erwartet 400", code)
 	}
 	// nach „Erledigt“: Material (oder „kein Material“) ist Pflicht, dann Abschluss
@@ -122,7 +122,7 @@ func TestCompletionTargetMove(t *testing.T) {
 	if _, err := e.pool.Exec(e.ctx, `UPDATE tickets SET assigned_to = $2::uuid WHERE id = $1::uuid`, tk3, other); err != nil {
 		t.Fatal(err)
 	}
-	if code, _ := post("ticket", tk3, `{"comment":"Test","minutes":5,"target":"pending"}`); code != http.StatusForbidden {
+	if code, _ := post("ticket", tk3, `{"comment":"Test","minutes":5,"target":"pending","wait_until":"2099-01-01"}`); code != http.StatusForbidden {
 		t.Fatalf("fremdes Ticket: %d, erwartet 403", code)
 	}
 	if s := status("tickets", tk3); s != "open" {
@@ -155,7 +155,7 @@ func TestCompletionTargetMove(t *testing.T) {
 	t.Cleanup(func() {
 		_, _ = e.pool.Exec(context.Background(), `DELETE FROM time_entries WHERE ref_id = $1::uuid`, tid)
 	})
-	if code, body := post("task", tid, `{"comment":"blockiert","minutes":10,"start":"`+at(11)+`","target":"pending"}`); code != http.StatusOK || !strings.Contains(body, `"moved":true`) {
+	if code, body := post("task", tid, `{"comment":"blockiert","minutes":10,"start":"`+at(11)+`","target":"pending","wait_until":"2099-01-01"}`); code != http.StatusOK || !strings.Contains(body, `"moved":true`) {
 		t.Fatalf("Aufgabe nach Wartet: %d %s", code, body)
 	}
 	if n := e.count(`SELECT COUNT(*)::int FROM record_history WHERE ref_type = 'task' AND ref_id = $1::uuid AND action = 'status' AND old_value = 'open' AND new_value = 'pending'`, tid); n != 1 {
