@@ -222,9 +222,13 @@ func pageActionsByPage(b *BaseData) pageActs {
 			a.Band = append(a.Band, listBandGroup(b, listURL(base, b.reqQuery, map[string]string{"export": "csv"})))
 			return a
 		}
-		a.Band = append(a.Band,
-			listBandGroup(b, listURL(base, b.reqQuery, map[string]string{"export": "csv"})),
-			listGroupingGroup(b, base, b.reqQuery.Get("gruppe") != "keine"))
+		list := listBandGroup(b, listURL(base, b.reqQuery, map[string]string{"export": "csv"}))
+		if b.reqQuery.Get("tab") == "" { // die anderen Reiter enthalten nichts, was in Summen zählt
+			list.Items = append(list.Items, ribbonItem{Key: "list-month", Label: l("Monatsauswertung (CSV)"), Icon: "ti-file-spreadsheet",
+				Href: listURL(base, b.reqQuery, map[string]string{"export": "monat"}),
+				Tip:  l("Stunden je Mitarbeiter und Kostenstelle, je Monat zusammengefasst")})
+		}
+		a.Band = append(a.Band, list, listGroupingGroup(b, base, b.reqQuery.Get("gruppe") != "keine"))
 		return a
 	case "service": // Vorlage Dienst (Entwurf 12.1): neu laden, in neuem Fenster öffnen
 		return pageActs{Band: []ribbonGroup{{Label: l("Dienst"), Items: []ribbonItem{

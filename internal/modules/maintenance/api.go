@@ -1,12 +1,14 @@
 package maintenance
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"pdh/internal/core/readings"
 	"pdh/internal/modules/inventory"
 	"pdh/pkg/middleware"
 	"pdh/pkg/response"
@@ -17,6 +19,8 @@ import (
 
 type Handler struct {
 	svc *Service
+	// MeasureAccess: Sicht auf Vorwerte und Recht zum Zählertausch (internal/web/readings_web.go).
+	MeasureAccess func(r *http.Request) (context.Context, func(string) bool)
 	// PendingPartAllowed: Material am Vorgang reservieren und entfernen (internal/web/record_material.go);
 	// nicht verdrahtet = niemand darf es.
 	PendingPartAllowed inventory.PendingPartCheck
@@ -87,9 +91,19 @@ func fail(w http.ResponseWriter, err error) {
 		response.Error(w, http.StatusLocked, ErrTaskArchived.Error())
 		return
 	}
+	if errors.Is(err, ErrMeterReset) {
+		response.Error(w, http.StatusForbidden, ErrMeterReset.Error())
+		return
+	}
 	var conflict *StepConflict
 	if errors.As(err, &conflict) {
 		WriteStepConflict(w, conflict.Error(), conflict)
+		return
+	}
+	var lower *readings.LowerError
+	var rise *readings.RiseError
+	if errors.As(err, &lower) || errors.As(err, &rise) {
+		response.Error(w, http.StatusConflict, err.Error())
 		return
 	}
 	if IsInputError(err) {
@@ -152,12 +166,27 @@ func (h *Handler) CreatePlan(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) UpdatePlan(w http.ResponseWriter, r *http.Request) {
+	var raw json.RawMessage
 	var in PlanInput
-	if !decode(r, &in) {
+	var keys map[string]json.RawMessage
+	if !decode(r, &raw) || json.Unmarshal(raw, &in) != nil || json.Unmarshal(raw, &keys) != nil {
 		response.Error(w, 400, "ungültige eingabe")
 		return
 	}
 	id := chi.URLParam(r, "id")
+	// Fehlt counter_field_id, bleibt ein Zählerplan ein Zählerplan; "" macht ihn bewusst zum Zeitplan.
+	// Mitgeschickte counter_mode/counter_every gelten, nur fehlende kommen vom Plan.
+	if _, sent := keys["counter_field_id"]; !sent {
+		if p, err := h.svc.GetPlan(r.Context(), id); err == nil && p.Counter() {
+			in.CounterFieldID = p.CounterFieldID
+			if _, ok := keys["counter_mode"]; !ok {
+				in.CounterMode = p.CounterMode
+			}
+			if _, ok := keys["counter_every"]; !ok {
+				in.CounterEvery = p.CounterEvery
+			}
+		}
+	}
 	if err := h.svc.UpdatePlan(r.Context(), id, &in, uid(r)); err != nil {
 		fail(w, err)
 		return
@@ -288,8 +317,17 @@ func (h *Handler) CompleteTask(w http.ResponseWriter, r *http.Request) {
 
 // ── Schritte ──
 
+// measureAccess: Kontext mit der Sicht auf Vorwerte und das Recht zum Zählertausch (ohne Haken: keins).
+func (h *Handler) measureAccess(r *http.Request) (context.Context, func(string) bool) {
+	if h.MeasureAccess == nil {
+		return r.Context(), nil
+	}
+	return h.MeasureAccess(r)
+}
+
 func (h *Handler) GetSteps(w http.ResponseWriter, r *http.Request) {
-	steps, err := h.svc.Steps(r.Context(), chi.URLParam(r, "id"))
+	ctx, _ := h.measureAccess(r)
+	steps, err := h.svc.Steps(ctx, chi.URLParam(r, "id"))
 	if err != nil {
 		fail(w, err)
 		return
@@ -302,13 +340,18 @@ func (h *Handler) SaveStep(w http.ResponseWriter, r *http.Request) {
 		Value   string `json:"value"`
 		Done    bool   `json:"done"`
 		Version *int   `json:"version"` // Stand, auf dem die Eingabe beruht; fehlt er, wird ohne Prüfung gespeichert
+		Reset   bool   `json:"reset"`   // Anlagenwerte: Zähler getauscht/zurückgesetzt, Grund in note
+		Note    string `json:"note"`
+		Confirm bool   `json:"confirm"` // ungewöhnlicher Anstieg bestätigt
 	}
 	if !decode(r, &in) {
 		response.Error(w, 400, "ungültige eingabe")
 		return
 	}
-	s, err := h.svc.SaveStepWith(r.Context(), StepSave{TaskID: chi.URLParam(r, "id"), StepRef: chi.URLParam(r, "stepID"),
-		Value: in.Value, Done: in.Done, UserID: uid(r), Version: in.Version})
+	ctx, mayReset := h.measureAccess(r)
+	s, err := h.svc.SaveStepWith(ctx, StepSave{TaskID: chi.URLParam(r, "id"), StepRef: chi.URLParam(r, "stepID"),
+		Value: in.Value, Done: in.Done, UserID: uid(r), Version: in.Version,
+		MeterReset: in.Reset, Note: in.Note, ConfirmRise: in.Confirm, MayReset: mayReset})
 	if err != nil {
 		fail(w, err)
 		return

@@ -32,8 +32,13 @@ const planSelect = `
 	       COALESCE(g.name,''), COALESCE(cc.number,''), COALESCE(cc.name,''),
 	       COALESCE((SELECT mt.id::text FROM maintenance_tasks mt WHERE mt.plan_id = mp.id
 	                 AND mt.status IN ('open','in_progress','pending') ORDER BY mt.due_date LIMIT 1), ''),
-	       mp.is_round
+	       mp.is_round,
+	       COALESCE(mp.counter_field_id::text,''), mp.counter_mode, mp.counter_every, mp.counter_base,
+	       COALESCE(cf.name,''), COALESCE(cf.unit,''),
+	       (SELECT r.value_num FROM asset_readings r WHERE r.infrastructure_id = mp.infrastructure_id AND r.field_id = mp.counter_field_id
+	          AND r.voided_at IS NULL ORDER BY r.measured_at DESC, r.entered_at DESC LIMIT 1)
 	FROM maintenance_plans mp
+	LEFT JOIN field_defs cf ON cf.id = mp.counter_field_id
 	LEFT JOIN infrastructure i ON i.id = mp.infrastructure_id
 	LEFT JOIN users u ON u.id = mp.assigned_to
 	LEFT JOIN users ru ON ru.id = mp.responsible_to
@@ -49,7 +54,8 @@ func scanPlan(row interface{ Scan(...interface{}) error }) (*MaintenancePlan, er
 		&p.Active, &p.LastExecutedAt, &p.NextDueAt, &p.CreatedBy, &p.CreatedAt,
 		&p.Interval, &p.IntervalDays,
 		&p.InfraName, &p.AssigneeName, &p.ResponsibleName, &p.GroupName, &p.CostCenterNumber, &p.CostCenterName,
-		&p.OpenTaskID, &p.IsRound)
+		&p.OpenTaskID, &p.IsRound,
+		&p.CounterFieldID, &p.CounterMode, &p.CounterEvery, &p.CounterBase, &p.CounterName, &p.CounterUnit, &p.CounterNow)
 	return p, err
 }
 
@@ -165,6 +171,19 @@ func normalizePlan(in *PlanInput) error {
 			c.RhythmCount = 1
 		}
 	}
+	in.CounterFieldID = strings.TrimSpace(in.CounterFieldID)
+	if in.CounterFieldID != "" {
+		if !uuidRe.MatchString(in.CounterFieldID) {
+			return inputErr("Zähler nicht gefunden")
+		}
+		if in.CounterMode != CounterReach {
+			in.CounterMode = CounterEvery
+		}
+		if in.CounterEvery == nil || *in.CounterEvery <= 0 {
+			return inputErr("Bitte den Zählerwert angeben (größer als 0)")
+		}
+		in.NextDueAt = "" // der Termin entsteht aus dem Zähler
+	}
 	if in.IsRound && stations == 0 {
 		return inputErr("Ein Rundgang braucht mindestens eine Station (Anlage mit Checkliste)")
 	}
@@ -189,8 +208,13 @@ func (r *Repository) CreatePlan(ctx context.Context, in *PlanInput, userID strin
 		next = d
 	}
 	iv, days := LegacyInterval(in.IntervalUnit, in.IntervalCount)
+	tx, err := r.db.Begin(ctx) // Plan und Zählerangaben gemeinsam – sonst bliebe ein Zeitplan zurück
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback(ctx)
 	var id string
-	err := r.db.QueryRow(ctx, `
+	err = tx.QueryRow(ctx, `
 		INSERT INTO maintenance_plans (name, description, type, infrastructure_id, interval_type, interval_days,
 			interval_unit, interval_count, schedule_mode, lead_workdays, estimated_min, priority,
 			assigned_to, responsible_to, assigned_group_id, cost_center_id, active, next_due_at, created_by, is_round)
@@ -202,6 +226,14 @@ func (r *Repository) CreatePlan(ctx context.Context, in *PlanInput, userID strin
 		in.IntervalUnit, in.IntervalCount, in.ScheduleMode, in.LeadWorkdays, in.EstimatedMin, in.Priority,
 		nullID(in.AssignedTo), nullID(in.ResponsibleTo), nullID(in.AssignedGroupID), nullID(in.CostCenterID), next, userID, in.IsRound).Scan(&id)
 	if err != nil {
+		return "", err
+	}
+	if in.CounterFieldID != "" {
+		if err := setCounterTx(ctx, tx, id, in); err != nil {
+			return "", err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return "", err
 	}
 	return id, r.SetPlanChecklists(ctx, id, in.Checklists)
@@ -274,6 +306,9 @@ func (r *Repository) updatePlanTx(ctx context.Context, tx pgx.Tx, id string, in 
 	}
 	if tag.RowsAffected() == 0 {
 		return inputErr("Wartungsplan nicht gefunden")
+	}
+	if err := setCounterTx(ctx, tx, id, in); err != nil {
+		return err
 	}
 	// Stammdaten und Termin auf den offenen, noch nicht begonnenen Auftrag uebertragen –
 	// vor dem Neurechnen der geplanten Termine, damit der neue Tag als beauftragt gilt
@@ -430,6 +465,7 @@ func (r *Repository) DuplicatePlan(ctx context.Context, id, userID string) (stri
 		return "", err
 	}
 	in := &PlanInput{Name: p.Name + " Kopie", Description: p.Description, Type: p.Type, InfrastructureID: p.InfrastructureID,
+		CounterFieldID: p.CounterFieldID, CounterMode: p.CounterMode, CounterEvery: p.CounterEvery,
 		IntervalUnit: p.IntervalUnit, IntervalCount: p.IntervalCount, ScheduleMode: p.ScheduleMode, LeadWorkdays: p.LeadWorkdays,
 		EstimatedMin: p.EstimatedMin, Priority: p.Priority, AssignedTo: p.AssignedTo, ResponsibleTo: p.ResponsibleTo,
 		AssignedGroupID: p.AssignedGroupID, CostCenterID: p.CostCenterID, NextDueAt: p.NextDueAt.Local().Format("2006-01-02"),

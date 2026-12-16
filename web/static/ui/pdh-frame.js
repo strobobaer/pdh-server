@@ -339,27 +339,42 @@
   // ribbonOff: Taste ausgrauen mit Grund (wie .Why aus ribbon.go) – bleibt fokussierbar
   function ribbonOff(b, why) {
     var sp = $('span', b);
+    if (!b.pdhOn) b.pdhOn = { title: b.getAttribute('title'), label: b.getAttribute('aria-label') }; // für ribbonOn
     b.setAttribute('aria-disabled', 'true');
     b.classList.add('off');
     b.title = why;
     b.setAttribute('aria-label', (sp ? sp.textContent : '') + ' – ' + why);
   }
-  // Beim Laden: Reiter bzw. Feld, das es auf dieser Seite nicht gibt, macht die Taste grau.
+  // ribbonOn: nur Tasten, die ribbonOff ausgegraut hat – ein Grund vom Server (fehlendes Recht) bleibt
+  function ribbonOn(b) {
+    var o = b.pdhOn;
+    if (!o) return;
+    b.pdhOn = null;
+    b.removeAttribute('aria-disabled');
+    b.classList.remove('off');
+    if (o.title === null) b.removeAttribute('title'); else b.setAttribute('title', o.title);
+    if (o.label === null) b.removeAttribute('aria-label'); else b.setAttribute('aria-label', o.label);
+  }
+  // Beim Laden und nach jedem Nachladen (htmx, z. B. die Meilensteine): Reiter bzw. Feld, das es auf
+  // dieser Seite nicht gibt, macht die Taste grau; ist es inzwischen da, gilt sie wieder.
   // Nur Reiter der Reiterleiste zählen (.rec-tab[data-tab] steht auch an Verweisen im Inhalt).
   function recCheck() {
     var tabs = $$('.rec-tabs > .rec-tab[data-tab]').map(function (t) { return t.dataset.tab; });
     var fields = $$('[data-rec-field]').map(function (f) { return f.dataset.recField; });
     $$('[data-ribbon-action="rec-tab"]').forEach(function (b) {
       if (tabs.indexOf(b.dataset.ribbonArg || '') < 0) ribbonOff(b, T('Diesen Reiter gibt es hier nicht.'));
+      else ribbonOn(b);
     });
     $$('[data-ribbon-action="rec-focus"]').forEach(function (b) {
       if (fields.indexOf(b.dataset.ribbonArg || '') < 0) ribbonOff(b, T('Diese Funktion gibt es hier nicht.'));
+      else ribbonOn(b);
     });
     var act = $('.rec-tabs > .rec-tab.active[data-tab]');
     recMark(act ? act.dataset.tab : '');
   }
   document.addEventListener('pdh:rectab', function (e) { recMark((e.detail && e.detail.tab) || ''); });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', recCheck); else recCheck();
+  document.addEventListener('htmx:afterSettle', recCheck);
   // Die gemerkte Meldung (noteAfterReload) zeigt nach dem Neuladen pdh-app.js (für beide Rahmen).
 
   // Laufende Dauer an

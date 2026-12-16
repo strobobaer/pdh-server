@@ -1,7 +1,8 @@
 {{/*
   Abschluss-Assistent (completion.go). Jeder gruene Haken zum Fertigsetzen
   ruft pdhComplete(typ, id) auf: ticket | fault | task | maintenance.
-  Schritte: (Wartung: Checkliste →) Material → Zeit → Wer war dabei? → Kommentar → Fertig / geht weiter.
+  Schritte: (Wartung: Checkliste →) Material → Zeit → Wer war dabei? → Kommentar → Fertig / geht weiter / Warten.
+  „Warten“: speichert wie „geht noch weiter“ und setzt „Wartet“ mit Wiedervorlage (completion_wait.go).
   Board per Ziehen (ohne work.board_move): pdhComplete(typ, id, null, {target, onDone, onCancel}) –
   Ziel „done“ = Fertig, eine offene Spalte = ohne Material und Checkliste, am Ende „Verschieben“.
 */}}
@@ -223,6 +224,14 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
         </div>
         <dl class="cw-sum" id="cw-sum"></dl>
         <p class="hint" id="cw-hint-finish">{{th "<b>Fertig</b> bucht das Material und schließt den Vorgang ab. <b>Geht noch weiter</b> speichert Zeit und Kommentar, der Vorgang bleibt in Bearbeitung."}}</p>
+        <p class="hint" id="cw-hint-wait" style="display:none">{{th "<b>Warten</b> speichert ebenfalls alles und setzt den Vorgang auf „Wartet“ mit Wiedervorlage."}}</p>
+        <div class="cw-info" id="cw-wait-box" hidden>
+          <label class="form-label" for="cw-wait-until">{{t "Wiedervorlage am"}}</label>
+          <input class="form-input" id="cw-wait-until" type="date">
+          <div class="cw-chips" id="cw-wait-quick" role="group" aria-label="{{t "Schnellwahl"}}" style="margin-top:var(--sp-2,8px)"><button type="button" data-days="1">{{t "Morgen"}}</button><button type="button" data-days="7">{{t "1 Woche"}}</button><button type="button" data-days="14">{{t "2 Wochen"}}</button></div>
+          <label class="form-label" for="cw-wait-reason">{{t "Worauf wird gewartet? (freiwillig)"}}</label>
+          <input class="form-input" id="cw-wait-reason" maxlength="200">
+        </div>
         <p class="hint" id="cw-hint-move" style="display:none">{{th "<b>Verschieben</b> speichert Zeit, Mitwirkende und Kommentar und setzt den Vorgang in die gewählte Spalte."}}</p>
       </div>
       <div class="cw-msg" id="cw-msg"></div>
@@ -233,6 +242,8 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
       <button type="button" class="btn" id="cw-back" onclick="cwGo(-1)" title="{{t "Zurück"}}" aria-label="{{t "Zurück"}}"><i class="ti ti-arrow-left"></i><span class="cw-lbl"> {{t "Zurück"}}</span></button>
       <button type="button" class="btn btn-primary" id="cw-next" onclick="cwGo(1)">{{t "OK – weiter"}} <i class="ti ti-arrow-right"></i></button>
       <button type="button" class="btn cw-more" id="cw-more" onclick="cwSubmit(false)" style="display:none" title="{{t "Geht noch weiter"}}" aria-label="{{t "Geht noch weiter"}}"><i class="ti ti-player-pause"></i><span class="cw-lbl"> {{t "Geht noch weiter"}}</span></button>
+      <button type="button" class="btn" id="cw-wait" onclick="cwWait()" style="display:none" title="{{t "Warten"}}" aria-label="{{t "Warten"}}"><i class="ti ti-hourglass"></i><span class="cw-lbl"> <span id="cw-wait-lbl">{{t "Warten"}}</span></span></button>
+      <button type="button" class="btn btn-primary" id="cw-waitsave" onclick="cwSubmit(false, true)" style="display:none"><i class="ti ti-hourglass"></i><span> {{t "Warten speichern"}}</span></button>
       <button type="button" class="btn cw-finish" id="cw-finish" onclick="cwSubmit(true)" style="display:none"><i class="ti ti-check"></i> {{t "Fertig"}}</button>
       <button type="button" class="btn btn-primary" id="cw-move" onclick="cwSubmit(false)" style="display:none"><i class="ti ti-arrows-move"></i> {{t "Verschieben"}}</button>
     </div>
@@ -299,6 +310,8 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     $('cw-noparts').checked = false; $('cw-comment').value = typeof opts.comment === 'string' ? opts.comment : ''; $('cw-cause').value = '';
     $('cw-min').value = '0'; $('cw-people-q').value = ''; $('cw-all-depts').checked = $('cw-all-depts').disabled = false;
     document.querySelectorAll('input[name="cw-result"]').forEach(x => x.checked = false);
+    $('cw-wait-until').value = ''; $('cw-wait-reason').value = '';
+    $('cw-finish').disabled = $('cw-more').disabled = $('cw-move').disabled = $('cw-wait').disabled = $('cw-waitsave').disabled = false;
     $('cw-check-note').value = ''; $('cw-check-file').value = ''; $('cw-check').hidden = true;
     $('cw-parts').innerHTML = '<div class="cw-empty">' + {{t "Lädt…"}} + '</div>'; $('cw-mat').hidden = $('cw-mat-note').hidden = true;
     $('cw-sub').textContent = {{t "Lädt…"}};
@@ -329,6 +342,12 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     $('cw-cause-label').textContent = i.root_cause_required ? {{t "Ursache (Pflicht bei Alarm-Tickets)"}} : {{t "Ursache (optional)"}};
     $('cw-cause').required = !!i.root_cause_required;
     $('cw-start').value = i.suggest_start;
+    // Warten: bisherige Wiedervorlage, sonst in einer Woche
+    $('cw-wait-until').min = dayIn(0);
+    $('cw-wait-until').value = i.wait_until && i.wait_until >= dayIn(0) ? i.wait_until : dayIn(7);
+    $('cw-wait-reason').value = i.wait_reason || '';
+    $('cw-wait-lbl').textContent = i.waiting ? {{t "Weiter warten"}} : {{t "Warten"}};
+    markWait();
     // Auftrag aus einer Prüfpflicht: Ergebnis abfragen; Dateien nur mit Anmeldung (nicht per Karte)
     $('cw-check').hidden = !i.obligation || isMove();
     $('cw-check-title').textContent = i.obligation ? '– ' + i.obligation.title : '';
@@ -370,17 +389,33 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
   };
   function msg(kind, text){ const m = $('cw-msg'); m.className = 'cw-msg ' + kind; m.textContent = text || ''; }
 
+  // Warten: Tag in n Tagen (Ortszeit) und gedrückte Schnellwahl
+  function dayIn(n){ const d = new Date(); d.setDate(d.getDate() + n); return isoLocal(d).slice(0, 10); }
+  function markWait(){ document.querySelectorAll('#cw-wait-quick button').forEach(b => { const on = $('cw-wait-until').value === dayIn(+b.dataset.days); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }); }
+  $('cw-wait-quick').addEventListener('click', e => { const b = e.target.closest('[data-days]'); if(!b) return; $('cw-wait-until').value = dayIn(+b.dataset.days); markWait(); });
+  $('cw-wait-until').addEventListener('input', markWait);
+  window.cwWait = function(){
+    if(!S || S.busy || S.step !== 4) return;
+    S.waitOpen = true; show(4); $('cw-wait-until').focus();
+  };
+
   function show(step){
     S.step = step;
+    if(step !== 4) S.waitOpen = false;
+    const canWait = !!(S.info && S.info.can_wait) && !S.target, waiting = step === 4 && !!S.waitOpen;
     document.querySelectorAll('#cw .cw-pane').forEach(p => p.classList.toggle('on', +p.dataset.step === step));
     document.querySelectorAll('#cw-steps .cw-step').forEach(s => { const n = +s.dataset.step; s.classList.toggle('on', n === step); s.classList.toggle('ok', n < step); });
     $('cw-back').style.display = (step > firstStep() || (step === 0 && S.ck) || (step === -1 && S.ck && S.ck.idx > 0)) ? '' : 'none';
     if(step === -1) ckRender();
     $('cw-next').style.display = step < 4 ? '' : 'none';
-    $('cw-more').style.display = step === 4 && !S.target ? '' : 'none';
-    $('cw-finish').style.display = step === 4 && !isMove() ? '' : 'none';
+    $('cw-more').style.display = step === 4 && !S.target && !waiting ? '' : 'none';
+    $('cw-finish').style.display = step === 4 && !isMove() && !waiting ? '' : 'none';
+    $('cw-wait').style.display = step === 4 && canWait && !waiting ? '' : 'none';
+    $('cw-waitsave').style.display = waiting ? '' : 'none';
+    $('cw-wait-box').hidden = !waiting;
+    $('cw-hint-wait').style.display = step === 4 && canWait && !waiting ? '' : 'none';
     $('cw-move').style.display = step === 4 && isMove() ? '' : 'none';
-    $('cw-hint-finish').style.display = isMove() ? 'none' : '';
+    $('cw-hint-finish').style.display = isMove() || waiting ? 'none' : '';
     $('cw-hint-move').style.display = isMove() ? '' : 'none';
     $('cw-finish').disabled = !!(S.info && !S.info.can_finish);
     $('cw-finish').title = S.info && !S.info.can_finish ? {{t "Zum Abschließen fehlt dir die Berechtigung"}} : '';
@@ -409,6 +444,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
   window.cwGo = function(d){
     if(!S) return;
     if(S.step === -1 && S.ck){ ckGo(d); return; }
+    if(d < 0 && S.waitOpen){ S.waitOpen = false; show(4); return; }
     if(d < 0 && S.step === 0 && S.ck){ S.ck.idx = S.ck.items.length; show(-1); return; }
     if(d > 0){ const err = check(S.step); if(err){ msg('err', err); return; } }
     show(Math.max(firstStep(), Math.min(4, S.step + d)));
@@ -548,7 +584,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
   const ckParse = v => { v = String(v || '').trim().replace(',', '.'); if(v === '') return null; const n = Number(v); return isFinite(n) ? n : NaN; };
   const ckHas = v => v !== null && v !== undefined;
   function ckFilled(c){ return c.item_type === 'checkbox' ? !!c.done : String(c.value || '').trim() !== ''; }
-  const ckKey = c => (c.item_type === 'checkbox' ? (c.done ? '1' : '0') : String(c.value || '').trim());
+  const ckKey = c => (c.item_type === 'checkbox' ? (c.done ? '1' : '0') : String(c.value || '').trim() + (c.reset ? '|r|' + (c.note || '') : '') + (c.sure ? '|s' : ''));
   // Punkt sofort speichern (auch per Karte am Leitstand: gleicher Token-Pfad). Mit dem Stand (version), auf dem
   // die Eingabe beruht: Hat inzwischen jemand anderes einen anderen Wert gespeichert, kommt 409 mit conflict –
   // der Punkt merkt sich den fremden Stand (c.conflict), und es geht erst weiter, wenn die Person entschieden
@@ -556,9 +592,11 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
   async function ckSave(c){
     if(c.conflict) return c.conflict.text;
     if(c.saved === ckKey(c)) return '';
+    if(c.ask){ if(c.ask.value === c.value) return c.ask.text; c.ask = null; c.reset = false; c.sure = false; }
     try{
       const res = await api('/complete/' + S.type + '/' + S.id + '/steps/' + encodeURIComponent(c.id), {method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({value: c.item_type === 'checkbox' ? '' : String(c.value || '').trim(), done: !!c.done, version: c.version == null ? 0 : c.version})});
+        body: JSON.stringify({value: c.item_type === 'checkbox' ? '' : String(c.value || '').trim(), done: !!c.done, version: c.version == null ? 0 : c.version,
+          reset: !!c.reset, note: c.reset ? (c.note || '') : '', confirm: !!c.sure})});
       if(res.status === 409){
         const d = await res.clone().json().catch(() => null);
         if(d && d.conflict && d.data){
@@ -566,9 +604,11 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
           if(d.data.id) c.id = d.data.id;
           return c.conflict.text;
         }
+        // Anlagenwert: Rückfrage unter dem Punkt (Zählertausch bzw. ungewöhnlicher Anstieg)
+        if(d && d.ask){ c.ask = {kind: d.ask, text: d.error || '', value: c.value}; return c.ask.text; }
       }
       const json = await window.pdhMaterial.json(res, matT);
-      c.saved = ckKey(c); c.in_range = json.data ? json.data.in_range : c.in_range;
+      c.ask = null; c.reset = false; c.sure = false; c.note = ''; c.saved = ckKey(c); c.in_range = json.data ? json.data.in_range : c.in_range;
       if(json.data && json.data.id) c.id = json.data.id; // Vorschau-Kennung → gespeicherte Kennung
       if(json.data && json.data.version != null) c.version = json.data.version;
       return '';
@@ -578,7 +618,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     const ck = S.ck; if(!ck) return '';
     for(let k = 0; k < ck.items.length; k++){
       const c = ck.items[k], err = await ckSave(c);
-      if(err){ if(c.conflict) ck.idx = k; return F({{t "„%s“: %s"}}, c.label, err); }
+      if(err){ if(c.conflict || c.ask) ck.idx = k; return F({{t "„%s“: %s"}}, c.label, err); }
     }
     return '';
   }
@@ -603,6 +643,36 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     show(-1);
     if(err && !c.conflict) msg('err', err);
   };
+  // Antwort auf die Rückfrage eines Anlagenwerts: als Zählertausch bzw. trotzdem speichern
+  window.cwCkAsk = async function(){
+    const c = S && S.ck && S.ck.items[S.ck.idx]; if(!c || !c.ask) return;
+    ckRead();
+    if(c.ask.kind === 'lower'){
+      const n = (($('cw-ck-note') || {}).value || '').trim();
+      if(!n){ msg('err', {{t "Bitte den Grund eintragen (z. B. Zähler getauscht)."}}); return; }
+      c.reset = true; c.note = n;
+    } else c.sure = true;
+    c.ask = null; c.saved = null;
+    const err = await ckSave(c);
+    if(!S || !S.ck || S.ck.items[S.ck.idx] !== c) return;
+    show(-1);
+    if(err && !c.ask) msg('err', err);
+  };
+  // Vorwert eines Anlagenwerts mit Datum, Person und Unterschied
+  function ckPrev(c){
+    if(!c.measure_field_id || !c.prev_value) return '';
+    const u = c.unit ? ' ' + esc(c.unit) : '';
+    let t = {{t "Zuletzt"}} + ' <b>' + esc(c.prev_value) + u + '</b>';
+    if(c.prev_at) t += ' · ' + esc(new Date(c.prev_at).toLocaleDateString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric'}));
+    if(c.prev_by) t += ' · ' + esc(c.prev_by);
+    return '<div class="cw-ck-spec"><span>' + t + '</span><span id="cw-ck-diff"></span></div>';
+  }
+  function ckDiff(c){
+    const el = $('cw-ck-diff'); if(!el) return;
+    const a = ckParse(c.value), b = ckParse(c.prev_value);
+    el.textContent = (c.item_type === 'number' && a !== null && b !== null && !isNaN(a) && !isNaN(b))
+      ? {{t "Unterschied"}} + ' ' + (a >= b ? '+' : '') + ckNum(Math.round((a - b) * 1000) / 1000) + (c.unit ? ' ' + c.unit : '') : '';
+  }
   window.cwCkPhoto = async function(input){
     const c = S && S.ck && S.ck.items[S.ck.idx]; if(!c || !input.files || !input.files.length) return;
     const lbl = input.closest('.cw-ck-photo'); lbl.classList.add('busy');
@@ -651,7 +721,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
   }
   function ckState(){
     const c = S.ck.items[S.ck.idx], st = $('cw-ck-state'); if(!c || !st) return;
-    ckRead(); const r = ckRange(c);
+    ckRead(); ckDiff(c); const r = ckRange(c);
     st.className = 'cw-ck-state' + (r === true ? ' ok' : r === false ? ' bad' : '');
     st.textContent = r === true ? {{t "im Bereich"}} : r === false ? {{t "außerhalb von Min/Max"}} : (c.item_type === 'number' && ckFilled(c) && isNaN(ckParse(c.value)) ? {{t "keine Zahl"}} : '');
   }
@@ -709,6 +779,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
       const imgs = (c.ref_images || []).map(i => '<a href="' + esc(i.url) + '" target="_blank" rel="noopener"><img src="' + esc(i.url) + '" alt="' + esc(i.filename) + '" loading="lazy"></a>').join('');
       let input;
       if(c.item_type === 'checkbox') input = '<label class="cw-check" style="width:100%"><input type="checkbox" id="cw-ck-done"' + (c.done ? ' checked' : '') + '> ' + {{t "erledigt"}} + '</label>';
+      else if(c.options && c.options.length) input = '<select class="form-input" id="cw-ck-val"><option value="">–</option>' + c.options.map(o => '<option' + (o === c.value ? ' selected' : '') + '>' + esc(o) + '</option>').join('') + '</select>';
       else if(c.item_type === 'number') input = '<input class="form-input" id="cw-ck-val" inputmode="decimal" placeholder="' + {{t "Messwert"}} + '" value="' + esc(c.value || '') + '" oninput="cwCkState()" onkeydown="if(event.key===\'Enter\'){event.preventDefault();cwGo(1);}">' + (c.unit ? '<span>' + esc(c.unit) + '</span>' : '') + '<span class="cw-ck-state" id="cw-ck-state"></span>';
       else input = '<textarea class="form-input" id="cw-ck-val" placeholder="' + {{t "Freitext"}} + '">' + esc(c.value || '') + '</textarea>';
       const docs = (c.doc_images || []).map(i => '<a href="' + esc(i.url) + '" target="_blank" rel="noopener"><img src="' + esc(i.url) + '" alt="' + esc(i.filename) + '"></a>').join('');
@@ -718,8 +789,11 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
       const path = [c.checklist_name].concat(c.group_path ? c.group_path.split(' / ') : []).filter(Boolean).join(' › ');
       html += (path ? '<div class="cw-ck-list"><i class="ti ti-list-check"></i>' + esc(path) + '</div>' : '')
         + '<div class="cw-ck-item"><div class="lbl">' + (c.required ? '<span style="color:var(--red)" title="' + {{t "Pflichtpunkt"}} + '">✱</span> ' : '') + esc(c.label) + '</div>'
-        + (c.description ? '<div class="desc">' + esc(c.description) + '</div>' : '') + ckSpec(c)
+        + (c.description ? '<div class="desc">' + esc(c.description) + '</div>' : '') + ckSpec(c) + ckPrev(c)
         + (imgs ? '<div class="cw-ck-imgs">' + imgs + '</div>' : '') + ckService(c) + '<div class="cw-ck-in">' + input + '</div>'
+        + (c.ask ? '<div class="cw-ck-conflict" role="alert"><p><i class="ti ti-alert-circle"></i><span>' + esc(c.ask.text) + '</span></p><div>'
+          + (c.ask.kind === 'lower' ? '<input class="form-input" id="cw-ck-note" maxlength="300" placeholder="' + {{t "Grund, z. B. Zähler getauscht"}} + '">' : '')
+          + '<button type="button" class="btn btn-small btn-primary" onclick="cwCkAsk()">' + (c.ask.kind === 'lower' ? {{t "Als Zählertausch speichern"}} : {{t "Trotzdem speichern"}}) + '</button></div></div>' : '')
         + (c.conflict ? '<div class="cw-ck-conflict" role="alert"><p><i class="ti ti-alert-triangle"></i><span>' + esc(c.conflict.text) + '</span></p><div>'
           + '<button type="button" class="btn btn-small" onclick="cwCkTake()">' + {{t "Übernehmen"}} + '</button>'
           + '<button type="button" class="btn btn-small btn-primary" onclick="cwCkMine()">' + {{t "Meinen Wert speichern"}} + '</button></div></div>' : '')
@@ -736,7 +810,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
   async function ckGo(d){
     const ck = S.ck;
     ckRead();
-    if(d < 0){ if(ck.idx > 0){ const c = ck.items[ck.idx]; await ckSave(c); if(c.conflict){ show(-1); return; } ck.idx--; show(-1); } return; }
+    if(d < 0){ if(ck.idx > 0){ const c = ck.items[ck.idx]; await ckSave(c); if(c.conflict){ show(-1); return; } if(c.ask){ show(-1); return; } ck.idx--; show(-1); } return; }
     if(ck.idx < ck.items.length){
       const c = ck.items[ck.idx], err = ckError(c);
       if(err){ msg('err', err); return; }
@@ -745,7 +819,8 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
         c.confirmed = c.value;
       }
       const saveErr = await ckSave(c);
-      if(c.conflict){ show(-1); return; } // Rückfrage unter dem Punkt – weiter erst nach der Entscheidung
+      if(c.ask){ show(-1); return; }
+    if(c.conflict){ show(-1); return; } // Rückfrage unter dem Punkt – weiter erst nach der Entscheidung
       if(saveErr){ msg('err', saveErr); return; }
       ck.idx++; show(-1); return;
     }
@@ -767,12 +842,12 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
       + '<dt>' + {{t "Kommentar"}} + '</dt><dd>' + esc($('cw-comment').value.trim()) + '</dd>'
       + ($('cw-cause').value.trim() ? '<dt>' + {{t "Ursache"}} + '</dt><dd>' + esc($('cw-cause').value.trim()) + '</dd>' : '');
   }
-  window.cwSubmit = async function(finish){
+  window.cwSubmit = async function(finish, wait){
     if(!S || S.busy) return;
     if(S.ck){
       ckRead();
       const flushErr = await ckFlush();
-      if(flushErr){ show(-1); const fc = S.ck.items[S.ck.idx]; if(!fc || !fc.conflict) msg('err', flushErr); return; }
+      if(flushErr){ show(-1); const fc = S.ck.items[S.ck.idx]; if(!fc || !(fc.conflict || fc.ask)) msg('err', flushErr); return; }
       const bad = finish ? S.ck.items.findIndex(c => ckError(c)) : S.ck.items.findIndex(c => ckFilled(c) && ckError(c));
       if(bad >= 0){ S.ck.idx = bad; show(-1); msg('err', ckError(S.ck.items[bad])); return; }
     }
@@ -780,13 +855,16 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     if(finish && S.info.root_cause_required && !$('cw-cause').value.trim()){ show(3); msg('err', {{t "Bitte beschreiben, warum der Alarm kam (Feld Ursache)."}}); $('cw-cause').focus(); return; }
     const result = (document.querySelector('input[name="cw-result"]:checked') || {}).value || '';
     if(finish && S.info.obligation && !result){ show(4); msg('err', {{t "Bitte das Ergebnis der Prüfung wählen (in Ordnung oder Mängel)."}}); return; }
+    const until = $('cw-wait-until').value;
+    if(wait && (!until || until < dayIn(0))){ msg('err', {{t "Bitte ein Datum für die Wiedervorlage ab heute wählen."}}); $('cw-wait-until').focus(); return; }
     const files = S.info.obligation && !S.token ? [...$('cw-check-file').files] : [];
     const cur = S; // nach dem await nur cur verwenden (S kann inzwischen ein anderer sein)
-    cur.busy = true; $('cw-finish').disabled = true; $('cw-more').disabled = true; $('cw-move').disabled = true; msg('', {{t "Speichere…"}});
+    cur.busy = true; $('cw-finish').disabled = $('cw-more').disabled = $('cw-move').disabled = $('cw-wait').disabled = $('cw-waitsave').disabled = true; msg('', {{t "Speichere…"}});
     const body = {no_parts: $('cw-noparts').checked, start: $('cw-start').value, minutes: S.info.running_since ? 0 : (+$('cw-min').value || 0),
       colleagues: picked(), comment: $('cw-comment').value, root_cause: $('cw-cause').value, finish, target: cur.target,
       check_result: result, check_note: $('cw-check-note').value};
     if(cur.wait){ body.wait_until = cur.wait.wait_until; body.wait_reason = cur.wait.wait_reason; }
+    if(wait){ body.wait = true; body.wait_until = until; body.wait_reason = $('cw-wait-reason').value.trim(); }
     try{
       const res = await api('/complete/' + cur.type + '/' + cur.id, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
       const json = await window.pdhMaterial.json(res, matT);
@@ -820,7 +898,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     }catch(e){
       cur.busy = false;
       if(S !== cur) return;
-      msg('err', e.message); $('cw-finish').disabled = !cur.info.can_finish; $('cw-more').disabled = false; $('cw-move').disabled = false;
+      msg('err', e.message); $('cw-finish').disabled = !cur.info.can_finish; $('cw-more').disabled = $('cw-move').disabled = $('cw-wait').disabled = $('cw-waitsave').disabled = false;
     }
   };
   document.addEventListener('keydown', e => { if(e.key === 'Escape' && S) cwClose(); });
