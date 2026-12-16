@@ -762,6 +762,7 @@ func (h *Handler) loadPDHTerminals(ctx context.Context) ([]pdhTerminalView, erro
 			d.client_version, d.admin_url, d.local_port, d.route, d.created_at, d.last_seen_at, d.revoked_at, s.updated_at
 		FROM terminal_devices d JOIN users u ON u.id = d.user_id
 		LEFT JOIN app_settings s ON s.key = $1 || d.id::text
+		WHERE d.client_kind = 'terminal'
 		ORDER BY (d.revoked_at IS NOT NULL), lower(d.name), d.created_at LIMIT 500`, keyTerminalTailnetSeenPrefix)
 	if err != nil {
 		return nil, err

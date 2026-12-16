@@ -160,9 +160,9 @@ func (h *Handler) TerminalPairCodeWeb(w http.ResponseWriter, r *http.Request) {
 const deviceCookieMaxAge = 34560000
 
 // deviceActiveSQL ist die einzige Definition, wann eine Kopplung gilt: Gerät
-// nicht gesperrt, Benutzer aktiv und Terminal-Benutzer. Erwartet die Aliase
+// nicht gesperrt, ein Terminal (nie ein Bildschirmschoner-PC), Benutzer aktiv und Terminal-Benutzer. Erwartet die Aliase
 // d (terminal_devices) und u (users).
-const deviceActiveSQL = `d.revoked_at IS NULL AND u.active AND u.is_system_user`
+const deviceActiveSQL = `d.revoked_at IS NULL AND d.client_kind = 'terminal' AND u.active AND u.is_system_user`
 
 // deviceCache hält das Ergebnis der Sperrprüfung höchstens ttl lang, damit
 // nicht jede Anfrage eines Geräts die Datenbank fragt.
@@ -318,7 +318,7 @@ type terminalDeviceRow struct {
 // neueste zuerst.
 func (h *Handler) loadTerminalDevices(ctx context.Context, userID string) ([]terminalDeviceRow, error) {
 	rows, err := h.db.Query(ctx, `SELECT id::text, name, admin_url, local_port, route, created_at, last_seen_at, revoked_at
-		FROM terminal_devices WHERE user_id = $1::uuid
+		FROM terminal_devices WHERE user_id = $1::uuid AND client_kind = 'terminal'
 		ORDER BY (revoked_at IS NOT NULL), created_at DESC`, userID)
 	if err != nil {
 		return nil, err
@@ -368,7 +368,7 @@ func (h *Handler) TerminalDeviceRevokeWeb(w http.ResponseWriter, r *http.Request
 		return
 	}
 	var name string
-	err = h.db.QueryRow(ctx, `SELECT name FROM terminal_devices WHERE id::text = $1 AND user_id = $2::uuid`, dev, id).Scan(&name)
+	err = h.db.QueryRow(ctx, `SELECT name FROM terminal_devices WHERE id::text = $1 AND user_id = $2::uuid AND client_kind = 'terminal'`, dev, id).Scan(&name)
 	if errors.Is(err, pgx.ErrNoRows) {
 		http.Error(w, "Gerät nicht gefunden", http.StatusNotFound)
 		return
@@ -440,7 +440,7 @@ func (h *Handler) TerminalDeviceDeleteWeb(w http.ResponseWriter, r *http.Request
 	var name string
 	var revoked *time.Time
 	err = tx.QueryRow(ctx, `SELECT name, revoked_at FROM terminal_devices
-		WHERE id::text = $1 AND user_id = $2::uuid FOR UPDATE`, dev, id).Scan(&name, &revoked)
+		WHERE id::text = $1 AND user_id = $2::uuid AND client_kind = 'terminal' FOR UPDATE`, dev, id).Scan(&name, &revoked)
 	if errors.Is(err, pgx.ErrNoRows) {
 		http.Error(w, "Gerät nicht gefunden", http.StatusNotFound)
 		return
