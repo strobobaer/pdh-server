@@ -974,7 +974,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/projects/{id}/milestones/{mid}/delete", h.MilestoneDeleteWeb)
 	// Planer: Schichtplan, Urlaub & Abwesenheit, Wartungsplanung, Modelle & Vorlagen (planner*.go)
 	r.Get("/planner", h.PlannerPage)
-		r.Get("/planner/pdf", h.PlannerShiftPDF)
+	r.Get("/planner/pdf", h.PlannerShiftPDF)
 	r.Get("/calendar", h.CalendarPage) // Kalender-Dashboard (calendar_board.go)
 	// Managementsysteme: gelenkte Dokumente (ms.go)
 	r.Get("/rechtsquellen", h.LegalPage) // Wissen › Rechtsquellen (legal.go)
