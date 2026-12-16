@@ -5452,6 +5452,16 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><code>sudo bash pdh-vm-prepare.sh --neu --hostname pdh</code> – installiert Postgres, PDH und den Update-Agenten.</li>
       <li>Im Browser die angezeigte Adresse <code>http://…:8090/setup</code> öffnen und den Einrichtungscode eingeben.</li>
     </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-wand"></i> So installierst du einen Server mit Dialogen</b>
+    <p><b>pdh-erstinstallation.sh</b> prüft zuerst die Voraussetzungen, fragt dann alles in Dialogfenstern ab und installiert erst nach deiner Bestätigung. Du wählst die Rolle: <b>ein Server allein</b>, <b>erster Server eines Verbunds</b>, <b>zweiter Server</b> oder <b>Zeuge</b>.</p>
+    <ol class="hb-steps">
+      <li>Auf dem neuen Server laden: <code>curl -fsSLO https://raw.githubusercontent.com/strobobaer/pdh-server/main/scripts/pdh-erstinstallation.sh</code></li>
+      <li>Nur prüfen, ohne etwas zu ändern: <code>bash pdh-erstinstallation.sh --pruefen</code></li>
+      <li>Installieren: <code>sudo bash pdh-erstinstallation.sh</code></li>
+      <li>Für den zweiten Server und den Zeugen vorher im PDH den Beitrittscode erzeugen.</li>
+      <li>Am Ende die Schritte unter <b>So geht es weiter</b> abarbeiten.</li>
+    </ol>
+    <p>Die Antworten stehen danach in <code>/etc/pdh/erstinstallation.conf</code> – ohne Kennwörter und Codes. Ein Verbund braucht auf allen Servern Ubuntu 24.04 oder neuer; ein einzelner Server geht auch mit Debian 13.</p></div>
   <div class="hb-howto"><b><i class="ti ti-checklist"></i> So prüfst und installierst du alles mit einem Skript</b>
     <p><b>pdh-install.sh</b> (Ordner <code>scripts</code> im Programmordner) prüft einen Server mit Debian 13 oder Ubuntu 24.04 und installiert nach, was fehlt: PDH, Datenbank, Update-Agent, nginx, Firewall, Docker, Grafana, Nextcloud, n8n, pgAdmin, code-server und ESPHome.</p>
     <ol class="hb-steps">

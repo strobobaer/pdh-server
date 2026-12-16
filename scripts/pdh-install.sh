@@ -19,6 +19,8 @@
 #   --pdh-url URL              Adresse des PDH fuer n8n (Standard http://<IP>:8090)
 #   --nextcloud-domain NAME    Name oder IP der Nextcloud (Standard: IP dieses Servers)
 #   --nextcloud-data DIR       Datenordner der Nextcloud (Standard /var/ncdata)
+#   --nextcloud-apps LISTE     Apps einer neuen Nextcloud, mit Komma getrennt
+#                              (Standard: calendar,contacts,deck)
 #   --pgadmin-email ADRESSE    Anmeldename fuer pgAdmin (Standard admin@example.com)
 #   --ziel DIR                 PDH-Ordner (Standard: der des Dienstes, sonst /opt/pdh-server)
 #   --mqtt-ports "P P"         MQTT-Ports in der Firewall (Standard "1883 8883")
@@ -39,7 +41,7 @@ export LC_ALL=C.UTF-8
 export PATH="${PATH:-/usr/bin:/bin}:/usr/local/sbin:/usr/sbin:/sbin"
 
 MODE=pruefen YES=0 ONLY="" SKIP=""
-PDH_DOMAIN="" PDH_URL="" NC_DOMAIN="" NC_DATA="/var/ncdata" PGA_EMAIL="admin@example.com"
+PDH_DOMAIN="" PDH_URL="" NC_DOMAIN="" NC_DATA="/var/ncdata" NC_APPS="" PGA_EMAIL="admin@example.com"
 TARGET="" MQTT_PORTS="1883 8883" TZ_WANT="" PROXY="" LOG="/var/log/pdh-install.log"
 
 # Festgelegte Images (bei Bedarf per Umgebungsvariable ueberschreibbar)
@@ -54,7 +56,7 @@ SCRIPT_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 ALL_COMPONENTS="system firewall pdh nginx docker grafana nextcloud n8n pgadmin code-server esphome"
 
-usage() { sed -n '2,36p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,38p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 die() { printf '\033[1;31mFehler:\033[0m %s\n' "$*" >&2; exit "${2:-2}"; }
 log() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33mWarnung:\033[0m %s\n' "$*" >&2; }
@@ -71,6 +73,7 @@ while [[ $# -gt 0 ]]; do
     --pdh-url) need_arg "$1" $#; PDH_URL="${2%/}"; shift 2 ;;
     --nextcloud-domain) need_arg "$1" $#; NC_DOMAIN="$2"; shift 2 ;;
     --nextcloud-data) need_arg "$1" $#; NC_DATA="$2"; shift 2 ;;
+    --nextcloud-apps) need_arg "$1" $#; NC_APPS="${2//,/ }"; shift 2 ;;
     --pgadmin-email) need_arg "$1" $#; PGA_EMAIL="$2"; shift 2 ;;
     --ziel) need_arg "$1" $#; TARGET="${2%/}"; shift 2 ;;
     --mqtt-ports) need_arg "$1" $#; MQTT_PORTS="${2//,/ }"; shift 2 ;;
@@ -85,6 +88,7 @@ done
 for c in $ONLY $SKIP; do
   [[ " $ALL_COMPONENTS " == *" $c "* ]] || die "Unbekannter Bestandteil: $c (moeglich: $ALL_COMPONENTS)"
 done
+for p in $NC_APPS; do [[ "$p" =~ ^[a-z0-9_]+$ ]] || die "Ungueltige Nextcloud-App: $p"; done
 for p in $MQTT_PORTS; do [[ "$p" =~ ^[0-9]{1,5}$ ]] || die "Ungueltiger MQTT-Port: $p"; done
 [[ -z "$PDH_DOMAIN" || "$PDH_DOMAIN" =~ ^[A-Za-z0-9.-]+$ ]] || die "Ungueltiger Name: $PDH_DOMAIN"
 [[ -z "$NC_DOMAIN" || "$NC_DOMAIN" =~ ^[A-Za-z0-9.-]+$ ]] || die "Ungueltiger Name: $NC_DOMAIN"
@@ -1070,7 +1074,8 @@ nc_script() { # weitere Argumente fuer install-nextcloud-nginx-postgres.sh
   admin="$(secret PDH_NEXTCLOUD_ADMIN_PASSWORD)"
   db="$(secret PDH_NEXTCLOUD_DB_PASSWORD)"
   PDH_NC_ADMIN_PASS="$admin" PDH_NC_DB_PASS="$db" bash "$SCRIPT_REPO/scripts/install-nextcloud-nginx-postgres.sh" \
-    --domain "$NC_DOMAIN" --admin-user admin --data-dir "$NC_DATA" --install-dir "$NC_DIR" "$@"
+    --domain "$NC_DOMAIN" --admin-user admin --data-dir "$NC_DATA" --install-dir "$NC_DIR" \
+    ${NC_APPS:+--apps "$NC_APPS"} "$@"
 }
 inst_nextcloud() {
   local stand u

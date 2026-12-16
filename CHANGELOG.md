@@ -10,6 +10,17 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.213] – 2026-12-16
+
+### Neu
+
+- Erstinstallation mit Dialogen (`scripts/pdh-erstinstallation.sh`): prüft die Voraussetzungen, fragt Rolle und Einstellungen ab und richtet einen einzelnen Server, den ersten oder zweiten Server eines Verbunds oder den Zeugen ein.
+- Umzug mit Stichtag (`scripts/pdh-zeiten-stichtag.sh`): entfernt nach dem Zurückspielen die Zeitbuchungen vor einem Datum und meldet offene Störungen, Tickets, Aufgaben, Rüstzeiten und Stillstände von davor als erledigt; Vorgänge samt Meldungen und Ursachen bleiben, Wartungsaufträge bleiben offen.
+
+### Behoben
+
+- Große Datensicherungen brechen beim Herunter- und Hochladen nicht mehr nach 15 bzw. 120 Sekunden ab.
+
 ## [0.82.212] – 2026-12-16
 
 ### Neu
