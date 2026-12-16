@@ -166,6 +166,25 @@
 <figcaption>Oben die Gruppe <b>Bearbeiten</b> im Menüband (Infrastruktur und Lager), unten dieselben Tasten als Leiste im Formular, wenn der Bildschirm schmal ist.</figcaption>
 </figure>
 {{end}}
+{{/* Reiter Messwerte der Anlage */}}
+{{define "hb-fig-readings"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 640 190" role="img" aria-label="Reiter Messwerte: Karte mit letztem Wert, Verlauf als Diagramm und Eingabezeile">
+  <rect class="win" x="1" y="1" width="638" height="188" rx="8"/>
+  <text x="14" y="20" class="t-m" font-size="9">Übersicht · Stammdaten · Vorgänge</text><text x="190" y="20" class="t-b" font-size="9">Messwerte</text>
+  <rect class="bg" x="14" y="30" width="300" height="148" rx="6"/>
+  <text x="24" y="48" class="t-b" font-size="11">Betriebsstunden</text><text x="24" y="70" class="t-b" font-size="18">4 812 h</text><text x="24" y="84" class="t-m" font-size="9">12.12.2026 · M. Muster</text>
+  <polyline points="24,140 74,132 124,126 174,118 224,108 300,96" fill="none" stroke="var(--accent)" stroke-width="2"/>
+  <line x1="24" x2="304" y1="100" y2="100" stroke="var(--err)" stroke-dasharray="6 4"/>
+  <rect class="win" x="24" y="152" width="150" height="18" rx="4"/><text x="30" y="164" class="t-m" font-size="9">Wert (h)</text>
+  <rect class="win" x="180" y="152" width="124" height="18" rx="4"/><text x="200" y="164" class="t-c" font-size="9">Wert eintragen</text>
+  <text x="330" y="48" class="t-m" font-size="9">Letzter Wert mit Datum und Person</text>
+  <text x="330" y="100" class="t-m" font-size="9">Gestrichelt: Grenze</text>
+  <text x="330" y="164" class="t-m" font-size="9">Von Hand eintragen (mit Recht)</text>
+</svg>
+<figcaption>Reiter <b>Messwerte</b>: je Messgröße eine Karte.</figcaption>
+</figure>
+{{end}}
 {{/* Aufbau einer Detailseite */}}
 {{define "hb-fig-detail"}}
 <figure class="hb-fig">
