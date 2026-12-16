@@ -56,7 +56,7 @@ func TestTerminalSchichtplan(t *testing.T) {
 	e.warm()
 
 	// Kachel und Seite
-	if neu := x.do("GET", "/terminal/neu", nil, x.devCookie).Body.String(); !strings.Contains(neu, `href="/terminal/schichtplan"`) {
+	if neu := x.do("GET", "/terminal/neu", nil, x.devCookie).Body.String(); !strings.Contains(neu, `href="/terminal/assistent/schichtplan"`) {
 		t.Error("Kachel Schichtplan fehlt")
 	}
 	rec := x.do("GET", "/terminal/schichtplan", nil, x.devCookie)
@@ -107,7 +107,7 @@ func TestTerminalSchichtplan(t *testing.T) {
 	// Recht entzogen: Kachel weg, Seite ohne Daten
 	e.exec(`DELETE FROM user_permissions WHERE user_id = $1::uuid`, x.term)
 	e.warm()
-	if neu := x.do("GET", "/terminal/neu", nil, x.devCookie).Body.String(); strings.Contains(neu, `href="/terminal/schichtplan"`) {
+	if neu := x.do("GET", "/terminal/neu", nil, x.devCookie).Body.String(); strings.Contains(neu, `href="/terminal/assistent/schichtplan"`) {
 		t.Error("Kachel ohne Recht sichtbar")
 	}
 	if b := x.do("GET", "/terminal/schichtplan", nil, x.devCookie).Body.String(); strings.Contains(b, "Annaplan") || strings.Contains(b, "Fruehschichtx") {
@@ -120,7 +120,7 @@ func TestTerminalSchichtplan(t *testing.T) {
 	if _, err := x.h.setTerminalFunctions(e.ctx, x.term, map[string]bool{"schichtplan": false}); err != nil {
 		t.Fatal(err)
 	}
-	if neu := x.do("GET", "/terminal/neu", nil, x.devCookie).Body.String(); strings.Contains(neu, `href="/terminal/schichtplan"`) {
+	if neu := x.do("GET", "/terminal/neu", nil, x.devCookie).Body.String(); strings.Contains(neu, `href="/terminal/assistent/schichtplan"`) {
 		t.Error("Kachel trotz ausgeschaltetem Schalter")
 	}
 	if rec := x.do("GET", "/terminal/schichtplan", nil, x.devCookie); rec.Code != http.StatusNotFound || strings.Contains(rec.Body.String(), "Annaplan") {

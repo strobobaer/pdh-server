@@ -324,6 +324,20 @@
         el.body.appendChild(box);
       },
       send: function () { if (busy()) return; send(); },
+      finish: function (rep) { finish(rep); },
+      body: function () { return el.body; },
+      // zu einem Schritt springen (er muss in der Schrittliste stehen)
+      show: function (key) { if (!s.done) show(key, '', true); },
+      // Blätterleiste im Fuß für eigene Seiten: pages, aktuelle Seite n (ab 0), go(neues n)
+      pager: function (pages, n, go) {
+        el.pager.classList.toggle('tw-off', pages < 2);
+        el.pageinfo.textContent = (n + 1) + ' / ' + Math.max(1, pages);
+        el.prev.disabled = n <= 0;
+        el.nextp.disabled = n >= pages - 1;
+        pagerGo = function (d) { go(n + d); };
+      },
+      // Neu zeichnen bei geänderter Größe (Bildschirmtastatur, Drehen)
+      onResize: function (fn) { relayout = fn; },
       // Hilfen der Vorgangs-Funktionen: Schritt neu zeichnen, JSON holen, Seite wechseln, Formular senden (POST mit Seitenwechsel)
       redraw: function () { if (!s.done) render(); },
       fetchJSON: function (url) {
@@ -739,7 +753,7 @@
     };
     function send() {
       if (s.sending || s.shrinking) return;
-      var sub = def.submit(s);
+      var sub = def.submit(s, data);
       s.sending = true;
       holdIdle(true);
       capArm(); // solange gesendet wird, läuft die Obergrenze nicht
@@ -860,6 +874,12 @@
     };
 
     // ----- Verdrahtung -----
+    if (data.view) { // reine Anzeige (Schichtplan): im Fuß nur „Zum Start“, ohne Nachfrage
+      var root = q('[data-tw]');
+      if (root) root.classList.add('tw-view');
+      el.cancel.textContent = 'Zum Start';
+      onCancel = function () { if (!s.sending) leave(data.home); };
+    }
     el.next.addEventListener('click', onNext);
     el.back.addEventListener('click', onBack);
     el.cancel.addEventListener('click', onCancel);
@@ -889,7 +909,7 @@
       var now = on && nameEl ? String(nameEl.textContent || '').trim() : '';
       var prev = s.person;
       s.person = now;
-      if (now !== prev && def.onPerson) def.onPerson(s);
+      if (now !== prev && def.onPerson) def.onPerson(s, ui);
       if (on && el.login) el.login.hidden = true;
       syncHead();
       if (now === prev || s.sending || s.done) return;
@@ -903,15 +923,20 @@
     if (vv && vv.addEventListener) vv.addEventListener('resize', fit);
     if (win.addEventListener) win.addEventListener('resize', fit);
 
+    // erster Schritt: die Funktion darf vorwählen (begin liefert dann den Schritt, bei dem es weitergeht)
+    var firstStep = function () {
+      var k = typeof def.begin === 'function' ? def.begin(s, env()) : '';
+      return k && stepList().indexOf(k) >= 0 ? k : stepList()[0];
+    };
     function init() {
       loadErr = false;
-      s.step = stepList()[0];
+      s.step = firstStep();
       if (data.pick) {
         s.infra = data.pick;
         s.plant = {};
         syncHead();
         // erst mit den Daten der Anlage steht fest, welcher Schritt der erste ist (z. B. Meldetexte)
-        loadPlant(data.pick).then(function () { s.step = stepList()[0]; render(); }, function () { loadErr = true; render(); });
+        loadPlant(data.pick).then(function () { s.step = firstStep(); render(); }, function () { loadErr = true; render(); });
         ui.clear();
         ui.q('Lädt …');
         nextOff = true;
@@ -1266,18 +1291,33 @@
     return out;
   };
 
+  var stepsFor = function (s, env) {
+    var st = ['vorgang', 'aktion'];
+    if (s.act === 'ergaenzen') st.push('text');
+    if (s.act === 'start' || (!env.card && (s.act === 'ergaenzen' || s.act === 'beenden'))) st.push('personen');
+    return st;
+  };
   var vorgDef = function (maintenance) {
     return {
       read: false,
       personSteps: ['vorgang', 'aktion', 'personen'],
       finish: function (s) { return V_ACTS[s && s.act] || 'Senden'; },
-      steps: function (s, env) {
-        var st = ['vorgang', 'aktion'];
-        if (s.act === 'ergaenzen') st.push('text');
-        if (s.act === 'start' || (!env.card && (s.act === 'ergaenzen' || s.act === 'beenden'))) st.push('personen');
-        return st;
-      },
+      steps: function (s, env) { return stepsFor(s, env); },
       enter: { vorgang: function (s) { if (s.act) s.act = ''; } },
+      // aus der Vorgangsleiste: ?sel=<Vorgang>&act=<Aktion> wählt den Vorgang (und die Aktion) vor
+      begin: function (s, env) {
+        var v = env.data.vorg;
+        if (!v || !v.sel) return '';
+        var it = TW.vorgFind(v, v.sel);
+        if (!it) return '';
+        s.sel = v.sel;
+        var act = v.act === 'fertig' ? 'beenden' : v.act;
+        var ok = TW.vorgActs(it, v).some(function (a) { return a.id === act && a.on; });
+        if (!ok) return 'aktion';
+        s.act = act;
+        var list = stepsFor(s, env);
+        return list[list.indexOf('aktion') + 1] || 'aktion';
+      },
       onReload: function (s) { s.vAt = 0; }, // der Server sagt „nicht mehr da“: die Liste beim nächsten Zeichnen neu holen
       onPerson: function (s) { s.pplSet = false; s.ppl = []; s.who = ''; }, // andere Person: die Vorwahl gilt nicht mehr
       render: {
@@ -1401,6 +1441,494 @@
   };
   TW.register('vorgaenge', vorgDef(false));
   TW.register('wartung', vorgDef(true));
+
+  // ---- Zeiterfassung (terminal_wizard_zeit.go): Person, Buchung, Mitarbeitende, Ziel, Tätigkeit, Prüfen ----
+  var Z_KINDS = [['kommen', 'Kommen'], ['gehen', 'Gehen'], ['pause_beginn', 'Pause Beginn'], ['pause_ende', 'Pause Ende']];
+  var Z_LABEL = { kommen: 'Kommen', gehen: 'Gehen', pause_beginn: 'Pause Beginn', pause_ende: 'Pause Ende', start: 'Arbeit beginnen', stop: 'Arbeit beenden' };
+  var Z_URL = '/terminal/assistent/zeit/';
+  var PLAN_URL = '/terminal/assistent/schichtplan/';
+  var zext = function (data) { return (data && data.ext) || {}; };
+  var zpeople = function (data) { return zext(data).people || []; };
+  // Dürfen Personen mitarbeiten (Mehrfachwahl)? Nur ohne Karte und mit mehr als einer Person zur Auswahl.
+  TW.zeitMulti = function (s, env) { return !env.card && zpeople(env.data).length > 1; };
+  TW.zeitCut = function (list, max) {
+    list = list || [];
+    var t = list.slice(0, max).join(', ');
+    return list.length > max ? t + ' … und ' + (list.length - max) + ' weitere' : t;
+  };
+  // Schritte: Person (ohne Karte) → Buchung → (Arbeit:) Mitarbeitende → Woran → Ziel → Tätigkeit → Notiz → Prüfen
+  TW.zeitSteps = function (s, env) {
+    var e = zext(env.data), out = [];
+    if (s.status) return ['status'];
+    if (s.act === 'weiter') return ['weiter'];
+    if (e.needCard) return ['karte'];
+    if (!env.card) {
+      if (!e.canAct) return ['karte'];
+      out.push('wer');
+    }
+    out.push('was');
+    if (s.act === 'start' || s.act === 'stop') {
+      if (TW.zeitMulti(s, env)) out.push('mitarbeit');
+    }
+    if (s.act === 'start') {
+      out.push('woran');
+      if (s.ziel === 'vorgang') out.push('vorgang');
+      else if (s.ziel === 'plant') out.push('anlage');
+      else if (s.ziel === 'it_asset') out.push('asset');
+      else if (s.ziel === 'other') out.push('freitext');
+      if (s.ziel && s.ziel !== 'vorgang' && (e.activities || []).length) out.push('taetigkeit');
+      if (s.ziel === 'plant' || s.ziel === 'it_asset') out.push('notiz');
+      out.push('pruefen');
+    } else if (s.act === 'stop') out.push('pruefen');
+    return out;
+  };
+  TW.zeitTargetLabel = function (s, data) {
+    var e = zext(data);
+    if (s.ziel === 'vorgang') {
+      var it = (e.items || []).filter(function (x) { return x.sel === s.sel; })[0];
+      return it ? it.label + ': ' + it.title : '';
+    }
+    if (s.ziel === 'plant') return s.plantName || '';
+    if (s.ziel === 'it_asset') return s.assetName || '';
+    if (s.ziel === 'other') return String(s.text || '').trim();
+    return '';
+  };
+  TW.zeitActLabel = function (id, data) {
+    var a = zext(data).activities || [];
+    for (var i = 0; i < a.length; i++) for (var j = 0; j < a[i].items.length; j++) if (a[i].items[j].id === id) return a[i].items[j].name;
+    return '';
+  };
+  // wer bucht? Ohne Karte die gewählten Personen, sonst niemand (die Karte entscheidet am Server)
+  TW.zeitWho = function (s, env) {
+    if (env.card) return [];
+    var l = (s.mit || []).slice();
+    if (!l.length && s.wer) l.push(s.wer);
+    return l;
+  };
+  TW.zeitSubmit = function (s, env) {
+    var f = [], who = TW.zeitWho(s, env);
+    if (s.act === 'weiter') {
+      f.push(['jti', s.wJti || ''], ['antwort', s.wAnswer || '']);
+      if (s.wAnswer === 'uebernehmen') { f.push(['sel', s.wSel || '']); if (!env.card && s.wWho) f.push(['who', s.wWho]); }
+      return { url: '/terminal/zeit/weiter', fields: f, files: [], sig: 'w|' + s.wJti + '|' + s.wAnswer + '|' + (s.wSel || '') + '|' + (s.wWho || '') };
+    }
+    if (s.act !== 'start' && s.act !== 'stop') {
+      f.push(['kind', s.act]);
+      who.slice(0, 1).forEach(function (id) { f.push(['who', id]); });
+      return { url: '/terminal/zeit/buchen', fields: f, files: [], sig: 'k|' + s.act + '|' + who.join(',') };
+    }
+    if (s.act === 'stop') {
+      who.forEach(function (id) { f.push(['who', id]); });
+      return { url: '/terminal/zeit/arbeit/stop', fields: f, files: [], sig: 'stop|' + who.join(',') };
+    }
+    if (s.ziel === 'vorgang') f.push(['sel', s.sel || '']);
+    else if (s.ziel === 'plant') f.push(['type', 'plant'], ['id', s.plantId || '']);
+    else if (s.ziel === 'it_asset') f.push(['type', 'it_asset'], ['id', s.assetId || '']);
+    else f.push(['type', 'other'], ['id', '']);
+    who.forEach(function (id) { f.push(['who', id]); });
+    if (s.ziel !== 'vorgang') {
+      var t = String(s.text || '').trim();
+      if (t) f.push(['text', t]);
+      if (s.activity) f.push(['activity_id', s.activity]);
+    }
+    return { url: '/terminal/zeit/arbeit/start', fields: f, files: [],
+      sig: 'start|' + s.ziel + '|' + (s.sel || s.plantId || s.assetId || '') + '|' + who.join(',') + '|' + (s.text || '') + '|' + (s.activity || '') };
+  };
+
+  var zui = null;
+  var zSearch = function () {
+    var u = zui;
+    if (!u) return;
+    var s = u.s;
+    s.assetBusy = true;
+    u.fetchJSON(Z_URL + 'assets?q=' + encodeURIComponent(String(s.assetQ || '').trim())).then(function (r) {
+      s.assetBusy = false;
+      if (r && r.status === 200 && r.json) { s.assets = r.json; if (s.step === 'asset') u.redraw(); }
+    }, function () { s.assetBusy = false; });
+  };
+
+  TW.register('zeit', {
+    read: false,
+    personSteps: ['wer', 'was', 'mitarbeit', 'woran', 'pruefen', 'weiter', 'karte'],
+    finish: function (s) { return s.act === 'start' ? 'Starten' : s.act === 'stop' ? 'Beenden' : 'Buchen'; },
+    steps: function (s, env) { return TW.zeitSteps(s, env); },
+    // eine offene Nachfrage „Macht jemand weiter?“ zuerst; „Jetzt nicht“ überspringt sie
+    begin: function (s, env) {
+      var e = zext(env.data);
+      if (e.ask && !s.askSkip && e.canAct) { s.act = 'weiter'; return 'weiter'; }
+      return '';
+    },
+    // andere Person an der Karte: Daten neu holen (Buchungen, Vorgänge, Nachfrage hängen an der Person)
+    onPerson: function (s, u) {
+      s.wer = ''; s.mit = []; s.sel = ''; s.wItem = '';
+      if (s.act !== 'weiter') s.act = '';
+      if (u) u.fetchJSON(Z_URL + 'liste').then(function (r) {
+        if (r && r.status === 200 && r.json) { u.data.ext = r.json; if (!u.s.done && !u.s.sending) u.redraw(); }
+      }, function () { /* die alten Daten bleiben */ });
+    },
+    enter: { was: function (s) { s.act = ''; }, woran: function (s) { s.ziel = ''; } },
+    render: {
+      karte: function (u, s) {
+        var e = zext(u.data);
+        u.q(e.needCard ? 'Bitte Karte vorhalten' : 'Die Zeiterfassung bedient nur das Terminal selbst.');
+        u.nextOff(true);
+        u.grid([{ id: 'status', label: 'Wer ist da?', cls: 'here' }], function () { s.status = true; u.redraw(); }, 'karte');
+      },
+      wer: function (u, s) {
+        var ppl = zpeople(u.data);
+        u.q('Wer bist du?');
+        u.nextOff(true);
+        var items = ppl.map(function (p) { return { id: p.id, label: p.name, on: s.wer === p.id }; });
+        items.push({ id: '', label: 'Wer ist da?', cls: 'here' });
+        u.grid(items, function (it) {
+          if (!it.id) { s.status = true; u.redraw(); return; }
+          u.touch();
+          // die Daten der gewählten Person holen (Buchungen, Vorgänge, Nachfrage), dann weiter
+          u.fetchJSON(Z_URL + 'liste?wer=' + encodeURIComponent(it.id)).then(function (r) {
+            if (r && r.status === 200 && r.json && r.json.personId === it.id) {
+              u.data.ext = r.json; s.wer = it.id; s.mit = [it.id]; s.act = '';
+              if (r.json.ask && !s.askSkip) { s.act = 'weiter'; s.step = 'weiter'; u.redraw(); return; }
+              u.next();
+            } else { u.note('Diese Person steht nicht zur Auswahl.'); }
+          }, function () { u.note('Keine Verbindung – bitte nochmal versuchen.'); });
+        }, 'wer');
+      },
+      status: function (u, s) {
+        var e = zext(u.data), rows = [];
+        u.q('Wer ist da?');
+        u.nextOff(true);
+        rows.push(['Anwesend', TW.zeitCut(e.present, 6) || '–']);
+        if ((e.pause || []).length) rows.push(['In Pause', TW.zeitCut(e.pause, 4)]);
+        (e.working || []).slice(0, 4).forEach(function (w) { rows.push([w.name, w.what]); });
+        if ((e.working || []).length > 4) rows.push(['', '… und ' + ((e.working || []).length - 4) + ' weitere bei der Arbeit']);
+        u.lines(rows, 'tw-vorg');
+        u.grid([{ id: 'zurueck', label: 'Zurück', cls: 'here' }], function () { s.status = false; u.redraw(); }, 'status');
+      },
+      was: function (u, s) {
+        var e = zext(u.data), can = e.can || {};
+        u.q(e.person ? e.person + ': Was möchtest du buchen?' : 'Was möchtest du buchen?');
+        if (e.stateLabel) u.sub(e.stateLabel + (e.running ? ' · Arbeit: ' + e.running : ''));
+        u.nextOff(true);
+        var items = Z_KINDS.map(function (k) { return { id: k[0], label: k[1], off: can[k[0]] === false }; });
+        items.push({ id: 'start', label: 'Arbeit beginnen', cls: 'here' });
+        items.push({ id: 'stop', label: 'Arbeit beenden', cls: 'here', off: !!e.personId && !e.running });
+        u.grid(items, function (it) {
+          u.touch();
+          s.act = it.id;
+          if (it.id === 'start' || it.id === 'stop') { s.mit = s.mit && s.mit.length ? s.mit : (s.wer ? [s.wer] : []); u.next(); return; }
+          u.send(); // eine Buchung wird mit dem Antippen gebucht
+        }, 'was');
+      },
+      mitarbeit: function (u, s) {
+        var ppl = zpeople(u.data);
+        u.q(s.act === 'stop' ? 'Wer beendet die Arbeit?' : 'Wer arbeitet mit?');
+        var items = ppl.map(function (p) { return { id: p.id, label: p.name, on: (s.mit || []).indexOf(p.id) >= 0 }; });
+        u.grid(items, function (it) {
+          u.touch();
+          var a = (s.mit || []).slice(), i = a.indexOf(it.id);
+          if (i >= 0) a.splice(i, 1); else a.push(it.id);
+          s.mit = a;
+          u.redraw();
+        }, 'mitarbeit');
+      },
+      woran: function (u, s) {
+        var e = zext(u.data);
+        u.q('Woran wird gearbeitet?');
+        u.nextOff(true);
+        var items = [];
+        if ((e.items || []).length) items.push({ id: 'vorgang', label: 'Vorgang', sub: e.items.length + ' offen' });
+        items.push({ id: 'plant', label: 'Anlage' }, { id: 'it_asset', label: 'IT-Gerät' }, { id: 'other', label: 'Sonstiges' });
+        u.grid(items, function (it) { u.touch(); s.ziel = it.id; s.sel = ''; u.next(); }, 'woran');
+      },
+      vorgang: function (u, s) {
+        var e = zext(u.data);
+        u.q('Welcher Vorgang?');
+        var items = (e.items || []).map(function (x) { return { id: x.sel, label: x.title, sub: x.label + (x.path ? ' · ' + x.path : ''), on: s.sel === x.sel }; });
+        if (!items.length) { u.sub('Keine offenen Vorgänge.'); u.nextOff(true); return; }
+        u.nextOff(!s.sel);
+        u.grid(items, function (it) { u.touch(); s.sel = it.id; u.next(); }, 'vorgang');
+      },
+      anlage: function (u, s) {
+        var lv = TW.level(u.data, s.zNav || u.data.root);
+        u.q('An welcher Anlage?');
+        u.sub(lv.crumbs.concat([lv.here]).map(function (c) { return c.name; }).join(' › '));
+        var items = [{ id: lv.here.id, label: lv.here.name + ' wählen', cls: 'here', on: s.plantId === lv.here.id }];
+        lv.items.forEach(function (n) { items.push({ id: n.id, label: n.name, sub: n.kids ? 'Unteranlagen …' : '', kids: n.kids, on: s.plantId === n.id }); });
+        if (lv.here.id !== u.data.root) items.push({ id: '^', label: 'Eine Ebene hoch', cls: 'here' });
+        u.nextOff(!s.plantId);
+        u.grid(items, function (it) {
+          if (it.id === '^') { var up = lv.crumbs[lv.crumbs.length - 1]; s.zNav = up ? up.id : u.data.root; u.redraw(); return; }
+          if (it.kids && it.id !== lv.here.id) { s.zNav = it.id; u.redraw(); return; }
+          u.touch();
+          s.plantId = it.id;
+          s.plantName = it.id === lv.here.id ? lv.here.name : it.label;
+          u.next();
+        }, 'anlage:' + lv.here.id);
+      },
+      asset: function (u, s) {
+        zui = u;
+        if (s.assetQ === undefined) { s.assetQ = ''; zSearch(); }
+        u.q('Welches IT-Gerät?');
+        u.field({ key: 'assetQ', label: 'Suche (Name, Host, Adresse) – Enter sucht' });
+        var res = s.assets || {};
+        var items = (res.assets || []).map(function (a) { return { id: a.id, label: a.name, sub: a.path, on: s.assetId === a.id }; });
+        if (res.more) u.sub('Es gibt mehr Treffer – bitte genauer suchen.');
+        if (!items.length) { u.sub(s.assetBusy ? 'Sucht …' : 'Kein IT-Gerät gefunden.'); u.nextOff(true); return; }
+        u.nextOff(!s.assetId);
+        u.grid(items, function (it) { u.touch(); s.assetId = it.id; s.assetName = it.label; u.next(); }, 'asset');
+      },
+      freitext: function (u) {
+        u.q('Woran wird gearbeitet?');
+        u.field({ key: 'text', label: 'Kurz beschreiben (höchstens 200 Zeichen)', max: 200 });
+      },
+      taetigkeit: function (u, s) {
+        var items = [{ id: '', label: 'Ohne Tätigkeit', cls: 'here', on: !s.activity }];
+        (zext(u.data).activities || []).forEach(function (g) {
+          g.items.forEach(function (a) { items.push({ id: a.id, label: a.name, sub: g.label, on: s.activity === a.id }); });
+        });
+        u.q('Welche Tätigkeit?');
+        u.grid(items, function (it) { u.touch(); s.activity = it.id; u.next(); }, 'taetigkeit');
+      },
+      notiz: function (u) {
+        u.q('Notiz dazu?');
+        u.field({ key: 'text', label: 'Notiz (freiwillig, höchstens 200 Zeichen)', max: 200 });
+      },
+      pruefen: function (u, s) {
+        var env = { card: !!s.person, data: u.data };
+        u.q('Alles richtig?');
+        var rows = [['Aktion', Z_LABEL[s.act] || '']];
+        var who = TW.zeitWho(s, env).map(function (id) { var p = zpeople(u.data).filter(function (x) { return x.id === id; })[0]; return p ? p.name : ''; }).filter(Boolean);
+        if (who.length) rows.push(['Wer', who.join(', ')]); else if (s.person) rows.push(['Wer', s.person]);
+        if (s.act === 'start') {
+          rows.push(['Woran', TW.zeitTargetLabel(s, u.data)]);
+          if (s.activity) rows.push(['Tätigkeit', TW.zeitActLabel(s.activity, u.data)]);
+          if (s.ziel !== 'vorgang' && s.ziel !== 'other' && String(s.text || '').trim()) rows.push(['Notiz', String(s.text).trim()]);
+        }
+        u.lines(rows);
+      },
+      weiter: function (u, s) {
+        var e = zext(u.data), a = e.ask;
+        if (!a) {
+          u.q('Die Nachfrage ist beendet.');
+          u.nextOff(true);
+          u.grid([{ id: 'ok', label: 'Weiter', cls: 'here' }], function () { s.act = ''; s.askSkip = true; u.redraw(); }, 'weiter0');
+          return;
+        }
+        var what = a.kind === 'gehen' ? 'Gehen' : 'Pause';
+        u.q('Macht jemand weiter?');
+        u.sub((a.fromName ? a.fromName + ' hat ' : '') + what + ' gebucht.' + (a.hidden ? ' (' + a.hidden + ' weiterer Vorgang ohne Anzeige)' : ''));
+        u.nextOff(true);
+        s.wJti = a.jti;
+        if (s.wItem && !u.s.person) { // ohne Karte: wer übernimmt?
+          u.q('Wer macht weiter?');
+          var pk = (a.pick || []).map(function (p) { return { id: p.id, label: p.name }; });
+          pk.push({ id: '', label: 'Abbrechen', cls: 'here' });
+          u.grid(pk, function (it) {
+            if (!it.id) { s.wItem = ''; u.redraw(); return; }
+            s.wAnswer = 'uebernehmen'; s.wSel = s.wItem; s.wWho = it.id;
+            u.send();
+          }, 'weiterwer');
+          return;
+        }
+        if (a.selfCard) u.note('Zum Weitermachen: Karte der anderen Person vorhalten.');
+        var items = [];
+        if (!a.selfCard) (a.items || []).forEach(function (it) { items.push({ id: it.sel, label: 'Übernehmen: ' + it.title, sub: it.label + (it.path ? ' · ' + it.path : '') }); });
+        items.push({ id: '-', label: 'Niemand', cls: 'here' }, { id: '+', label: 'Jetzt nicht', cls: 'here' });
+        u.grid(items, function (it) {
+          u.touch();
+          if (it.id === '+') { s.act = ''; s.askSkip = true; s.wItem = ''; u.redraw(); return; }
+          if (it.id === '-') { s.wAnswer = 'niemand'; s.wSel = ''; s.wWho = ''; u.send(); return; }
+          if (u.s.person) { s.wAnswer = 'uebernehmen'; s.wSel = it.id; s.wWho = ''; u.send(); return; }
+          s.wItem = it.id;
+          u.redraw();
+        }, 'weiter');
+      }
+    },
+    check: {
+      wer: function (s, data) { return s.wer && zext(data).personId === s.wer ? '' : 'Bitte eine Person antippen.'; },
+      was: function (s) { return s.act === 'start' || s.act === 'stop' ? '' : 'Bitte eine Buchung antippen.'; },
+      mitarbeit: function (s) { return (s.mit || []).length ? '' : 'Bitte mindestens eine Person antippen.'; },
+      woran: function (s) { return s.ziel ? '' : 'Bitte antippen, woran gearbeitet wird.'; },
+      vorgang: function (s) { return s.sel ? '' : 'Bitte einen Vorgang antippen.'; },
+      anlage: function (s) { return s.plantId ? '' : 'Bitte eine Anlage antippen.'; },
+      asset: function (s) {
+        if (!s.assetId) { zSearch(); return 'Bitte ein IT-Gerät antippen (oder suchen).'; }
+        return '';
+      },
+      freitext: function (s) { return String(s.text || '').trim() ? '' : 'Bitte eintragen, woran gearbeitet wird.'; }
+    },
+    summary: function () { return []; },
+    submit: function (s, data) { return TW.zeitSubmit(s, { card: !!s.person, data: data }); },
+    // nach Gehen oder Pause Beginn: gibt es jetzt die Nachfrage „Macht jemand weiter?“ – dann kommt sie zuerst
+    after: function (rep, u, s) {
+      if (s.act !== 'gehen' && s.act !== 'pause_beginn') return false;
+      u.fetchJSON(Z_URL + 'liste' + (s.wer ? '?wer=' + encodeURIComponent(s.wer) : '')).then(function (r) {
+        if (r && r.status === 200 && r.json && r.json.ask && r.json.ask.items && r.json.ask.items.length) {
+          u.data.ext = r.json; s.act = 'weiter'; s.step = 'weiter'; s.wAnswer = '';
+          u.redraw();
+          u.note(rep.text || '');
+        } else { u.finish(rep); }
+      }, function () { u.finish(rep); });
+      return true;
+    }
+  });
+
+  // ---- HMI (terminal_wizard_anzeige.go): Welches HMI? Ansehen oder Bedienen? Der Viewer bleibt eigener Bildschirm ----
+  TW.hmiItems = function (data) { return zext(data).items || []; };
+  TW.hmiFind = function (data, id) {
+    var l = TW.hmiItems(data);
+    for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i];
+    return null;
+  };
+  // Schritte: die Auswahl entfällt bei genau einem HMI, „Ansehen/Bedienen“ entfällt, wenn nur Ansehen erlaubt ist
+  TW.hmiSteps = function (s, env) {
+    var l = TW.hmiItems(env.data), out = [];
+    if (l.length !== 1) out.push('hmi');
+    var it = l.length === 1 ? l[0] : TW.hmiFind(env.data, s.hmi);
+    if (it && it.control) out.push('modus');
+    return out.length ? out : ['hmi'];
+  };
+  TW.register('hmi', {
+    read: false,
+    steps: function (s, env) { return TW.hmiSteps(s, env); },
+    begin: function (s, env) {
+      var l = TW.hmiItems(env.data);
+      if (l.length === 1) { s.hmi = l[0].id; return 'modus'; }
+      return '';
+    },
+    render: {
+      hmi: function (u, s) {
+        var l = TW.hmiItems(u.data);
+        u.q(l.length ? 'Welches HMI?' : 'Kein HMI verfügbar');
+        u.nextOff(true);
+        if (!l.length) return;
+        u.grid(l.map(function (x) { return { id: x.id, label: x.name, sub: x.path, on: s.hmi === x.id }; }), function (it) {
+          var x = TW.hmiFind(u.data, it.id);
+          u.touch();
+          s.hmi = it.id;
+          if (x && x.control) u.next(); else if (x) u.go(x.view);
+        }, 'hmi');
+      },
+      modus: function (u, s) {
+        var x = TW.hmiFind(u.data, s.hmi);
+        u.q('Ansehen oder Bedienen?');
+        if (x) u.sub(x.name + (x.path ? ' · ' + x.path : ''));
+        u.nextOff(true);
+        if (!x) return;
+        u.grid([{ id: 'view', label: 'Ansehen' }, { id: 'ctl', label: 'Bedienen' }], function (it) { u.go(it.id === 'ctl' ? x.ctl : x.view); }, 'modus');
+      }
+    },
+    check: { hmi: function (s, data) { return TW.hmiFind(data, s.hmi) ? '' : 'Bitte ein HMI antippen.'; } },
+    submit: function () { return { url: '/terminal/assistent/hmi', fields: [], files: [] }; } // wird nie gesendet (Navigation)
+  });
+
+  // ---- Schichtplan: Anzeige im Rahmen, Abteilung, Plan und Woche als Reiter ohne Seitenwechsel ----
+  // Spalten je Seite: 7 Tage ab 720 px Breite, sonst 3; Zeilen je Seite nach der freien Höhe
+  TW.planCols = function (w) { return w >= 720 ? 7 : 3; };
+  TW.planRows = function (h, rowH) { return Math.max(1, Math.floor((h || 0) / (rowH || 54))); };
+  TW.register('schichtplan', {
+    read: false,
+    steps: function () { return ['plan']; },
+    render: {
+      plan: function (u, s) {
+        var p = u.data.ext || {};
+        if (p.forbidden || p.denied) {
+          u.q('Keine Berechtigung');
+          u.sub('Für die Abteilungen dieses Terminals darf der Schichtplan hier nicht angezeigt werden.');
+          u.nextOff(true);
+          return;
+        }
+        u.q('Schichtplan ' + (p.deptName || '') + (p.planName ? ' · ' + p.planName : ''));
+        var load = function (o) {
+          if (s.pBusy) return;
+          s.pBusy = true;
+          var a = [];
+          if (o.abt) a.push('abt=' + encodeURIComponent(o.abt));
+          if (o.next) a.push('woche=naechste');
+          a.push('plan=' + encodeURIComponent(o.plan || 'alle'));
+          u.fetchJSON(PLAN_URL + 'liste?' + a.join('&')).then(function (r) {
+            s.pBusy = false;
+            if (r && r.status === 200 && r.json && !r.json.forbidden) { u.data.ext = r.json; s.pPage = s.pPageWant = 0; s.pDay = 0; u.redraw(); } else u.note('Das hat nicht geklappt – bitte nochmal versuchen.');
+          }, function () { s.pBusy = false; u.note('Keine Verbindung.'); });
+        };
+        var tabRow = u.el('div', 'tw-ptabs');
+        var tabsDone = function () { var b = u.body(); Array.prototype.slice.call(b.querySelectorAll(':scope > .tw-tabs')).forEach(function (x) { tabRow.appendChild(x); }); b.appendChild(tabRow); };
+        if ((p.depts || []).length > 1) u.tabs(p.depts.map(function (d) { return { id: d.id, label: d.name }; }), p.dept, function (id) { load({ abt: id, next: p.next, plan: '' }); });
+        if ((p.plans || []).length > 1 || p.plan) {
+          var pl = [{ id: '', label: 'Alle' }].concat((p.plans || []).map(function (x) { return { id: x.id, label: x.name }; }));
+          u.tabs(pl, p.plan || '', function (id) { load({ abt: p.dept, next: p.next, plan: id }); });
+        }
+        u.tabs([{ id: 'this', label: 'Diese Woche' }, { id: 'next', label: 'Nächste Woche' }], p.next ? 'next' : 'this', function (id) { load({ abt: p.dept, next: id === 'next', plan: p.plan }); });
+        tabsDone();
+        var today = p.showToday && (p.today || []).length ? ' · Heute: ' + p.today.map(function (g) { return g.title + ': ' + g.names.join(', '); }).join(' · ') : '';
+        u.sub((p.week || '') + today);
+        var box = u.el('div', 'tw-plan');
+        u.body().appendChild(box);
+        var draw = function () {
+          box.textContent = '';
+          var cols = TW.planCols(box.clientWidth || 0);
+          var days = p.days || [];
+          var dpages = Math.max(1, Math.ceil(days.length / cols));
+          s.pDay = Math.min(s.pDay || 0, dpages - 1);
+          var d0 = s.pDay * cols, dd = days.slice(d0, d0 + cols);
+          var rows = p.rows || [];
+          var rpp = rows.length || 1, pages = 1;
+          var tbl = u.el('table', 'tw-ptab');
+          var hr = u.el('tr');
+          hr.appendChild(u.el('th', 'tw-pname', ''));
+          dd.forEach(function (d) { hr.appendChild(u.el('th', 'tw-pday' + (d.today ? ' today' : '') + (d.weekend ? ' wk' : ''), d.short + ' ' + d.label)); });
+          tbl.appendChild(hr);
+          var fill = function () { rows.slice(s.pPage * rpp, s.pPage * rpp + rpp).forEach(function (r) {
+            var tr = u.el('tr');
+            tr.appendChild(u.el('th', 'tw-pname', r.name));
+            dd.forEach(function (d, i) {
+              var c = r.cells[d0 + i] || {};
+              var td = u.el('td', 'tw-pcell' + (d.today ? ' today' : '') + (c.absent ? ' abs' : ''));
+              if (c.absent) td.textContent = 'abwesend';
+              else {
+                if (c.shift) { td.appendChild(u.el('b', '', c.shift)); if (c.time) td.appendChild(u.el('small', '', c.time)); }
+                (c.duties || []).forEach(function (x) { td.appendChild(u.el('small', 'duty', x)); });
+              }
+              tr.appendChild(td);
+            });
+            tbl.appendChild(tr);
+          }); };
+          box.appendChild(tbl);
+          // alle Zeilen einsetzen, messen, wie viele ganz in den Platz passen, dann neu aufbauen
+          s.pPage = 0;
+          fill();
+          var bar0 = dpages > 1 ? 104 : 0, avail = (box.clientHeight || 0) - bar0 - (hr.offsetHeight || 0) - 16;
+          var trs = tbl.querySelectorAll('tr'), used = 0, fit = 0;
+          for (var k = 1; k < trs.length; k++) { used += trs[k].offsetHeight; if (used > avail) break; fit++; }
+          rpp = Math.max(1, fit || 1);
+          pages = Math.max(1, Math.ceil(rows.length / rpp));
+          s.pPage = Math.min(s.pPageWant || 0, pages - 1);
+          s.pPageWant = s.pPage;
+          Array.prototype.slice.call(tbl.querySelectorAll('tr')).slice(1).forEach(function (x) { tbl.removeChild(x); });
+          fill();
+          if (!rows.length) box.appendChild(u.el('p', 'tw-pempty', 'Keine Einteilung in dieser Woche.'));
+          if (dpages > 1) {
+            var bar = u.el('div', 'tw-pdays');
+            var b1 = u.el('button', 't-btn', 'Frühere Tage'), b2 = u.el('button', 't-btn', 'Spätere Tage');
+            b1.setAttribute('type', 'button');
+            b2.setAttribute('type', 'button');
+            b1.disabled = s.pDay <= 0;
+            b2.disabled = s.pDay >= dpages - 1;
+            b1.addEventListener('click', function () { s.pDay--; draw(); });
+            b2.addEventListener('click', function () { s.pDay++; draw(); });
+            bar.appendChild(b1);
+            bar.appendChild(b2);
+            box.appendChild(bar);
+          }
+          u.pager(pages, s.pPage, function (n) { s.pPage = s.pPageWant = Math.max(0, Math.min(pages - 1, n)); draw(); });
+        };
+        u.onResize(draw);
+        draw();
+        u.nextOff(true);
+      }
+    },
+    submit: function () { return { url: '/terminal/assistent/schichtplan', fields: [], files: [] } } // reine Anzeige, wird nie gesendet
+  });
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = TW;

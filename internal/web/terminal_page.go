@@ -170,10 +170,10 @@ func (h *Handler) terminalRoutes(r chi.Router) {
 	r.Post("/terminal/vorgaenge/beenden", h.vorgFnRoute(h.TerminalVorgaengeBeenden))
 	r.Post("/terminal/vorgaenge/ergaenzen", h.vorgFnRoute(h.TerminalVorgaengeErgaenzen))
 	r.Get("/terminal/zeit", h.terminalFnRoute("zeiterfassung", h.TerminalZeitPage))
-	r.Post("/terminal/zeit/buchen", h.terminalFnRoute("zeiterfassung", h.TerminalZeitBuchen))
-	r.Post("/terminal/zeit/arbeit/start", h.terminalFnRoute("zeiterfassung", h.TerminalZeitArbeitStart))
-	r.Post("/terminal/zeit/arbeit/stop", h.terminalFnRoute("zeiterfassung", h.TerminalZeitArbeitStop))
-	r.Post("/terminal/zeit/weiter", h.terminalFnRoute("zeiterfassung", h.TerminalZeitWeiter)) // Zeit 1 (7a): „Macht jemand weiter?“
+	r.Post("/terminal/zeit/buchen", h.terminalFnRoute("zeiterfassung", h.zeitWizRoute(h.TerminalZeitBuchen, zeitSlotBuchen)))
+	r.Post("/terminal/zeit/arbeit/start", h.terminalFnRoute("zeiterfassung", h.zeitWizRoute(h.TerminalZeitArbeitStart, zeitSlotStart)))
+	r.Post("/terminal/zeit/arbeit/stop", h.terminalFnRoute("zeiterfassung", h.zeitWizRoute(h.TerminalZeitArbeitStop, zeitSlotStop)))
+	r.Post("/terminal/zeit/weiter", h.terminalFnRoute("zeiterfassung", h.zeitWizRoute(h.TerminalZeitWeiter, zeitSlotWeiter))) // Zeit 1 (7a): „Macht jemand weiter?“
 	middleware.SetTerminalSessionCheck(func(r *http.Request, sub, tsess, tdev string) bool { return h.pdhHandoffCheck(r, tsess, sub, tdev) })
 	middleware.SetTerminalTokenCheck(func(r *http.Request, claims map[string]interface{}) bool { return h.terminalTokenValid(r, claims) })
 	middleware.SetSessionRevokedCheck(func(r *http.Request, raw string) bool { return h.sessionTokenRevoked(r.Context(), raw) }) // session_revoke.go

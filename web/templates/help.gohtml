@@ -1508,6 +1508,19 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol>
     Ohne Karte oder ohne Recht zeigt der Assistent die Vorgänge nur an; der Grund steht oben. <b>Wartungen</b> zeigt und bearbeitet das Terminal nur mit Karte. Tippst du zweimal oder bricht das Netz weg, wird nichts doppelt gebucht. Die alten Seiten bleiben als Rückweg erreichbar, sind aber nicht mehr verlinkt.
   </div>
+  <h3>Zeiterfassung, HMI und Schichtplan im Assistenten</h3>
+  <p>Auch die Kacheln <b>Zeiterfassung</b>, <b>HMI</b> und <b>Schichtplan</b> auf der Seite <b>Neu</b> öffnen den Assistenten – gleicher Bildschirmaufbau, große Tasten, kein Scrollen. Die alten Seiten bleiben als Rückweg bestehen, sind aber nicht mehr verlinkt. Es gelten dieselben Schalter und Rechte wie dort.</p>
+  <div class="hb-howto"><b><i class="ti ti-clock-play"></i> So buchst du deine Zeit und beginnst eine Arbeit</b>
+    <ol class="hb-steps">
+      <li><b>Wer bist du?</b> Mit Karte entfällt dieser Schritt. Ohne Karte tippst du deinen Namen an; <b>Wer ist da?</b> zeigt, wer anwesend oder in Pause ist und woran gearbeitet wird.</li>
+      <li><b>Was möchtest du buchen?</b> <b>Kommen</b>, <b>Gehen</b>, <b>Pause Beginn</b> und <b>Pause Ende</b> werden mit dem Antippen gebucht – danach steht die Meldung („Kommen gebucht.“) da. Nicht erlaubte Buchungen sind grau. <b>Arbeit beginnen</b> und <b>Arbeit beenden</b> führen weiter.</li>
+      <li><b>Wer arbeitet mit?</b> Nur ohne Karte und nur bei mehreren Personen: die Mitarbeitenden antippen.</li>
+      <li><b>Woran wird gearbeitet?</b> <b>Vorgang</b> (offene Vorgänge der Anlage), <b>Anlage</b> (Ebene für Ebene), <b>IT-Gerät</b> (mit Suche) oder <b>Sonstiges</b> (kurzer Text, Pflicht). Gibt es einen Katalog, folgt die <b>Tätigkeit</b>; bei Anlage und IT-Gerät eine freiwillige <b>Notiz</b>.</li>
+      <li><b>Alles richtig?</b> prüfen und <b>Starten</b> tippen.</li>
+    </ol>
+    Gehen und Pause Beginn beenden die laufende Zeit. Arbeitet sonst niemand an dem Vorgang, fragt der Assistent danach <b>Macht jemand weiter?</b>: <b>Übernehmen</b> (die andere Person hält ihre Karte vor bzw. wird gewählt), <b>Niemand</b> oder <b>Jetzt nicht</b>. Ohne Antwort gilt nach 5 Minuten „Niemand“. Die Zeit wird wie am PDH ohne Überschneidung gebucht; tippst du zweimal oder bricht das Netz weg, wird nichts doppelt gebucht.</div>
+  <p><b>HMI:</b> <b>Welches HMI?</b> (entfällt bei genau einem), dann <b>Ansehen</b> oder <b>Bedienen</b> (entfällt, wenn nur Ansehen erlaubt ist). Das HMI selbst bleibt ein eigener Vollbildschirm mit schmaler Kopfzeile; <b>Schließen</b> führt zur Startseite.</p>
+  <p><b>Schichtplan:</b> Eine reine Anzeige im selben Rahmen. <b>Abteilung</b>, <b>Plan</b> und <b>Woche</b> wählst du als Reiter, ohne dass die Seite neu lädt. Die Tabelle blättert unten nach Personen; im Hochformat und auf schmalen Bildschirmen zusätzlich nach Tagen (<b>Frühere Tage</b> und <b>Spätere Tage</b>). Im Fuß steht nur <b>Zum Start</b>.</p>
   <h3>Rüsten am Terminal</h3>
   <p>Hat die Anlage des Terminals <b>Rüsttasten</b> (an der Anlage selbst oder an einer Halle oder Linie darüber zugeordnet, siehe <a href="#ruestzeiten">Rüstzeiten</a>), steht auf der Seite <b>Neu</b> die Kachel <b>Rüsten</b>.</p>
   <div class="hb-howto"><b><i class="ti {{kindIcon "setup"}}"></i> So rüstest du und trägst eine Rüstzeit nach</b>
@@ -1553,7 +1566,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li><b>Karte vorhalten:</b> Auf der Seite <b>Vorgänge</b> zeigt die Karte den Stand der Person: ihre laufenden Vorgänge mit <b>Beenden</b> und <b>Warten</b> gleich zur Hand; sie ist in der Auswahl vorgewählt. (Ist die Vorgangsleiste an, bleibt die Karte auf der Startseite und markiert dort ihre Vorgänge.)</li>
   </ul>
   <h3>Vorgangsleiste auf der Startseite</h3>
-  <p>Beim Aufwecken aus dem Bildschirmschoner und auf der Startseite des Terminals steht die <b>Vorgangsleiste</b>: die offenen <b>Störungen</b>, <b>Tickets</b> und <b>Wartungen</b> (heute fällig oder überfällig, dazu laufende und wartende) der Anlage des Terminals und ihrer Unteranlagen. Auf schmalen Bildschirmen liegt sie oben (höchstens die halbe Höhe, mit Blättern), auf breiten Bildschirmen (ab 1200 Pixel Breite oder quer mit genug Platz) als linke Spalte. Sie hängt am Schalter <b>Vorgänge</b>; ist er aus, gibt es auch keine Leiste. Sie aktualisiert sich alle 30 Sekunden.</p>
+  <p>Beim Aufwecken aus dem Bildschirmschoner und auf der Startseite des Terminals steht die <b>Vorgangsleiste</b>: die offenen <b>Störungen</b>, <b>Tickets</b> und <b>Wartungen</b> (heute fällig oder überfällig, dazu laufende und wartende) der Anlage des Terminals und ihrer Unteranlagen. Auf schmalen Bildschirmen liegt sie oben (höchstens die halbe Höhe, mit Blättern), auf breiten Bildschirmen (ab 1200 Pixel Breite oder quer mit genug Platz) als linke Spalte. Sie hängt am Schalter <b>Vorgänge</b>; ist er aus, gibt es auch keine Leiste. Sie aktualisiert sich alle 30 Sekunden. Tippst du eine Zeile oder eine der Tasten <b>Ergänzen</b>, <b>Starten</b>, <b>Warten</b> oder <b>Fertig melden</b>, öffnet sich der Assistent „Vorgänge“ (bei Wartungen „Wartung“) mit dem Vorgang und der Aktion schon gewählt. Die beschriebenen Fenster bleiben als Rückweg erhalten.</p>
   <ul>
     <li><b>Details:</b> Den Titel antippen. Das Fenster zeigt Anlage, Stand, Fälligkeit, Beteiligte und die Beschreibung.</li>
     <li><b>Ergänzen:</b> Einen Kommentar oder eine Maßnahme anhängen. Ohne Karte wählst du die Person, in deren Namen es steht; mit Karte steht es im Namen der Kartenperson. Der Text trägt die Herkunft („am Terminal gewählt, nicht selbst angemeldet“ bzw. „mit Karte“).</li>
