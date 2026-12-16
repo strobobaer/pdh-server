@@ -1066,8 +1066,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/plant-watch/{id}/nok", h.PlantWatchNOKWeb)                 // nOK melden → Ticket (plant_watch_nok.go)
 	r.Post("/plant-watch/{id}/responsible", h.PlantWatchResponsibleWeb) // „Zuständig“ der Anlage wählen
 	r.Get("/infrastructure/{id}", h.InfraDetail)
-	r.Get("/infrastructure/{id}/brief", h.InfraBrief)      // Kurzansicht der Liste (infra_tree.go)
-	r.Get("/infrastructure/{id}/gauges", h.InfraGaugesWeb) // Reiter „Messmittel“ (gauges_detail.go)
+	r.Get("/infrastructure/{id}/brief", h.InfraBrief)          // Kurzansicht der Liste (infra_tree.go)
+	r.Get("/infrastructure/{id}/gauges", h.InfraGaugesWeb)     // Reiter „Messmittel“ (gauges_detail.go)
 	r.Get("/infrastructure/{id}/readings", h.InfraReadingsWeb) // Reiter „Messwerte“ (readings_web.go)
 	r.Get("/infrastructure/{id}/readings/csv", h.InfraReadingsCSV)
 	r.Post("/infrastructure/{id}/readings", h.InfraReadingSaveWeb)

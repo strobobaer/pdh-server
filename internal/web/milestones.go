@@ -386,9 +386,13 @@ func (h *Handler) MilestoneBriefWeb(w http.ResponseWriter, r *http.Request) {
 			brief.LinkedN++
 		}
 	}
-	// ohne Verknüpfung ist die Automatik vorgeschlagen (Entwurf, Frage 3)
-	if brief.LinkedN == 0 {
-		brief.Auto = true
+	// Vorgeschlagen (Entwurf, Frage 3) nur bei offenem Meilenstein ohne jede Verknüpfung, auch ohne
+	// verborgene: sonst ginge beim Speichern ein „Erreicht“ von Hand oder bewusster Handbetrieb verloren
+	if !brief.Auto && m.State != msReached && m.State != msDropped {
+		var links int
+		if err := h.db.QueryRow(r.Context(), `SELECT count(*) FROM project_milestone_tasks WHERE milestone_id = $1::uuid`, mid).Scan(&links); err == nil {
+			brief.Auto = links == 0
+		}
 	}
 	h.renderFragment(w, "project-milestone-brief", brief)
 }
@@ -697,7 +701,7 @@ func (h *Handler) MilestoneStatusWeb(w http.ResponseWriter, r *http.Request) {
 	case "drop":
 		status, msg = msDropped, "entfällt"
 	case "forecast":
-		status, reached = m.Stored, m.ReachedISO
+		status = m.Stored
 	default:
 		h.msReply(w, r, id, "Unbekannte Aktion.", false)
 		return
@@ -705,7 +709,21 @@ func (h *Handler) MilestoneStatusWeb(w http.ResponseWriter, r *http.Request) {
 	if act == "reach" || act == "drop" {
 		forecast = m.ForecastISO
 	}
-	if _, err := h.db.Exec(r.Context(), `UPDATE project_milestones SET status = $3, reached_date = NULLIF($4, '')::date,
+	if act == "forecast" {
+		// nur die Prognose und nur solange offen: ein gleichzeitig von der Datenbank gesetztes
+		// „erreicht“ (Migration 357) darf nicht überschrieben werden
+		tag, err := h.db.Exec(r.Context(), `UPDATE project_milestones SET forecast_date = NULLIF($3, '')::date, updated_at = now()
+			WHERE id = $1::uuid AND project_id = $2::uuid AND reached_date IS NULL AND status NOT IN ('reached', 'dropped')`, mid, id, forecast)
+		if err != nil {
+			componentLog("projekte").Error().Err(err).Str("projekt", id).Msg("meilenstein prognose")
+			h.msReply(w, r, id, database.UserError(err).Error(), false)
+			return
+		}
+		if tag.RowsAffected() == 0 {
+			h.msReply(w, r, id, "Die Prognose lässt sich nur bei einem offenen Meilenstein ändern.", false)
+			return
+		}
+	} else if _, err := h.db.Exec(r.Context(), `UPDATE project_milestones SET status = $3, reached_date = NULLIF($4, '')::date,
 			forecast_date = NULLIF($5, '')::date, updated_at = now()
 		WHERE id = $1::uuid AND project_id = $2::uuid`, mid, id, status, reached, forecast); err != nil {
 		componentLog("projekte").Error().Err(err).Str("projekt", id).Msg("meilenstein status")

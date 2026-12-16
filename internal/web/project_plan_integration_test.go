@@ -220,6 +220,78 @@ func TestMilestoneAutoFromTasks(t *testing.T) {
 	p.want(mid, msOpen, "ohne verknüpfte Aufgabe von Hand")
 }
 
+// Der Haken „automatisch“ ist nur bei aktiver Automatik oder bei offenem Meilenstein ohne jede
+// Verknüpfung vorgesetzt.
+func TestMilestoneAutoSuggestion(t *testing.T) {
+	p := newMsPlanEnv(t)
+	u := p.user("mpsu", "mp2s"+p.sfx, false)
+	p.grant(u, "projects.view", "", true)
+	p.grant(u, "projects.edit", "", true)
+	p.warm()
+	pid := p.project(u, "Vorschlag")
+	mid := p.milestone(pid, u, "Übergabe")
+	t1 := p.task(pid, u, "A")
+	checked := func() bool {
+		body := p.do(p.h, u, http.MethodGet, "/projects/"+pid+"/milestones/"+mid+"/brief", nil).Body.String()
+		if !strings.Contains(body, `name="auto" value="1"`) {
+			t.Fatalf("Haken fehlt:\n%s", body)
+		}
+		return strings.Contains(body, `name="auto" value="1" checked`)
+	}
+	if !checked() {
+		t.Error("offen ohne Verknüpfung: nicht vorgeschlagen")
+	}
+	p.exec(`UPDATE project_milestones SET status = 'reached', reached_date = CURRENT_DATE - 3 WHERE id = $1::uuid`, mid)
+	if checked() {
+		t.Error("von Hand erreicht: trotzdem vorgehakt")
+	}
+	p.exec(`UPDATE project_milestones SET status = 'open', reached_date = NULL WHERE id = $1::uuid`, mid)
+	p.exec(`INSERT INTO project_milestone_tasks (milestone_id, task_id) VALUES ($1::uuid, $2::uuid)`, mid, t1)
+	if checked() {
+		t.Error("Handbetrieb mit Verknüpfung: trotzdem vorgehakt")
+	}
+	// verworfene (nicht angezeigte) Verknüpfung zählt auch
+	p.exec(sqlTaskDiscard, t1)
+	p.task(pid, u, "B")
+	if checked() {
+		t.Error("verborgene Verknüpfung: trotzdem vorgehakt")
+	}
+	p.exec(`UPDATE project_milestones SET auto_from_tasks = true WHERE id = $1::uuid`, mid)
+	if !checked() {
+		t.Error("Automatik aktiv: Haken fehlt")
+	}
+}
+
+// Ziehen und gleichzeitiges „erreicht“: die Prognose überschreibt Status und Datum nicht.
+func TestMilestoneForecastKeepsReached(t *testing.T) {
+	p := newMsPlanEnv(t)
+	u := p.user("mpfo", "mp2f"+p.sfx, false)
+	p.grant(u, "projects.view", "", true)
+	p.grant(u, "projects.edit", "", true)
+	p.warm()
+	pid := p.project(u, "Wettlauf")
+	mid := p.milestone(pid, u, "Richtfest")
+	tx, err := p.pool.Begin(p.ctx)
+	p.must(err)
+	defer tx.Rollback(p.ctx)
+	_, err = tx.Exec(p.ctx, `UPDATE project_milestones SET status = 'reached', reached_date = CURRENT_DATE WHERE id = $1::uuid`, mid)
+	p.must(err)
+	done := make(chan string, 1)
+	go func() { // liest noch „offen“ und wartet dann auf die Zeile
+		done <- p.do(p.h, u, http.MethodPost, "/projects/"+pid+"/milestones/"+mid+"/status",
+			url.Values{"act": {"forecast"}, "forecast_date": {"2027-03-01"}, "view": {"plan"}}).Body.String()
+	}()
+	time.Sleep(500 * time.Millisecond)
+	p.must(tx.Commit(p.ctx))
+	body := <-done
+	p.want(mid, msReached, "Prognose nach gleichzeitigem Erreichen")
+	var fc string
+	p.must(p.pool.QueryRow(p.ctx, `SELECT COALESCE(forecast_date::text, '') FROM project_milestones WHERE id = $1::uuid`, mid).Scan(&fc))
+	if fc != "" || !strings.Contains(body, "nur bei einem offenen Meilenstein") {
+		t.Errorf("Prognose %q, Antwort ohne Ablehnung: %v", fc, !strings.Contains(body, "nur bei einem offenen Meilenstein"))
+	}
+}
+
 // Zwei Aufgaben werden gleichzeitig erledigt: die zweite Transaktion wartet auf den Meilenstein und
 // sieht danach die erste.
 func TestMilestoneAutoConcurrent(t *testing.T) {
