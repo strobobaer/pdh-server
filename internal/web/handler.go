@@ -502,7 +502,13 @@ type Handler struct {
 	svuWarn atomic.Value // string: Hinweis „Update verfügbar für Zusatzdienste“ für die Statusleiste, "" = keiner
 	svuOKAt atomic.Int64 // Zeitpunkt (UnixNano) der letzten gültigen Antwort des Agenten
 	// SSH-Zugang über Cloudflare (ssh_cloudflare.go): Warnung der Statusleiste und Nähte für Tests (nil = echt)
-	sshWarn       atomic.Value                                         // string: „SSH über Cloudflare offen bis …“, "" = zu
+	sshWarn       atomic.Value                                         // sshSaved: Stand für die Warnung der Statusleiste
+	sshForeign    atomic.Value                                         // []string: Namen mit SSH-Ziel im Tunnel ohne Cloudflare Access
+	sshKickOnce   sync.Once                                            // legt sshKickCh an
+	sshKickCh     chan struct{}                                        // Anstoß für den Lauf (GET ändert selbst nichts)
+	sshUnread     int                                                  // Läufe in Folge ohne lesbares Access (nur unter sshMu)
+	sshRep        map[string]sshReport                                 // zuletzt gemeldete Fehler (nur unter sshMu)
+	sshSetHook    func(key string) error                               // nur Tests: Speichern scheitern lassen
 	sshClock      func() time.Time                                     // nur Tests: statt time.Now
 	sshCFHook     func(ctx context.Context) (*cfAccess, error)         // nur Tests: statt cfAccess
 	sshProbeHook  func(ctx context.Context) (*sshdState, error)        // nur Tests: statt Update-Agent

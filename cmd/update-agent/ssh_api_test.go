@@ -57,3 +57,10 @@ func TestSSHStatusActiveButUnreadable(t *testing.T) {
 		t.Errorf("unlesbar: %+v", st)
 	}
 }
+
+func TestSSHStatusSocketActivation(t *testing.T) {
+	st := sshAgent("systemd", map[string]string{"systemctl is-active ssh.socket": "active\n"}).sshBuildStatus(context.Background())
+	if !st.Active || !st.Socket || !st.Installed || st.Unit != "ssh" {
+		t.Errorf("Socket-Start: %+v", st)
+	}
+}

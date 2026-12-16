@@ -18,7 +18,11 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Sicherheit
 - Der SSH-Zugang lässt sich nur freischalten, wenn Cloudflare Access den Namen schützt und nur die eingetragenen E-Mail-Adressen erlaubt. Der sshd wird nie verändert, nur gelesen; ist die Kennwortanmeldung aktiv, warnt die Karte und nennt den Befehl zum Abschalten.
-- Neues Recht „SSH-Zugang über Cloudflare freischalten und beenden“ (nur Administratoren, überall); zusätzlich ist „Cloudflare verwalten“ nötig. Am Spiegel und im Verbund lässt sich nichts schalten.
+- Neues Recht „SSH-Zugang über Cloudflare freischalten und beenden“ (nur Administratoren, überall); zusätzlich ist „Cloudflare verwalten“ nötig. Am Spiegel und im Verbund lässt sich nichts freischalten, nur ausschalten.
+- Die Access-Anwendung darf nur einzelne E-Mail-Adressen zulassen; weitere Anwendungen zum selben Namen werden erkannt. Das PDH prüft das laufend und beendet den Zugang, wenn er nicht mehr geschützt ist.
+- Neue Adressen und ein Zugang ohne Frist verlangen dein Kennwort.
+- Unter „DNS, Proxy und Tunnel-Ziele“ lässt sich kein SSH-Ziel ohne Cloudflare Access mehr anlegen; vorhandene werden gemeldet.
+- Hinweis: Über den Tunnel sieht der sshd nur 127.0.0.1 – fail2ban nützt hier nichts, die Herkunft steht im Protokoll von Cloudflare Access.
 
 ## [0.82.199] – 2026-12-16
 

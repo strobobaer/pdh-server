@@ -18,7 +18,8 @@ type sshStatus struct {
 	Docker       bool   `json:"docker,omitempty"`
 	Installed    bool   `json:"installed"`
 	Active       bool   `json:"active"`
-	Unit         string `json:"unit,omitempty"` // ssh | sshd
+	Unit         string `json:"unit,omitempty"`   // ssh | sshd
+	Socket       bool   `json:"socket,omitempty"` // Start über ssh.socket
 	Ports        []int  `json:"ports,omitempty"`
 	PasswordAuth *bool  `json:"password_auth,omitempty"`
 	KbdAuth      *bool  `json:"kbd_auth,omitempty"`
@@ -72,6 +73,16 @@ func (a *updateAgent) sshBuildStatus(ctx context.Context) sshStatus {
 			break
 		}
 	}
+	if !st.Active { // neuere Ubuntu: nur der Socket läuft, der Dienst startet mit der ersten Verbindung
+		for _, unit := range []string{"ssh", "sshd"} {
+			out, err := a.cfdExec(ctx, "systemctl", "is-active", unit+".socket")
+			if err == nil && strings.TrimSpace(string(out)) == "active" {
+				st.Active, st.Socket, st.Unit = true, true, unit
+				break
+			}
+		}
+	}
+	// „sshd -T“ wertet „Match“-Blöcke nicht aus – die Karte sagt das dazu.
 	out, err := a.cfdExec(ctx, "sshd", "-T")
 	if err != nil {
 		out, err = a.cfdExec(ctx, "/usr/sbin/sshd", "-T")

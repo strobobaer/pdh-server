@@ -564,7 +564,7 @@ func (h *Handler) CloudflareTunnelWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
-	a, err := h.cfAccess(ctx)
+	a, err := h.sshAccess(ctx) // wie cfAccess; in Tests ersetzbar
 	if err == nil && a.tunnel == "" {
 		err = errors.New("Zuerst oben den Tunnel-Token eintragen und speichern")
 	}
@@ -582,6 +582,14 @@ func (h *Handler) CloudflareTunnelWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	old := strings.ToLower(strings.TrimSpace(r.FormValue("old_hostname")))
+	// Lesen, Ändern und Schreiben der Tunnel-Einstellungen nie gleichzeitig mit einem anderen Weg.
+	cfTunnelMu.Lock()
+	defer cfTunnelMu.Unlock()
+	// Das Ziel des SSH-Zugangs gehört der Karte „SSH-Zugang über Cloudflare“ (Frist, Access, Aufräumen).
+	if err := h.sshGuardTunnelEdit(ctx, host, old, r.FormValue("action"), strings.TrimSpace(r.FormValue("service"))); err != nil {
+		h.cfDone(w, r, "Tunnel-Ziel", err)
+		return
+	}
 	cfg, err := a.client.TunnelConfig(ctx, a.account, a.tunnel)
 	if err != nil {
 		h.cfDone(w, r, "Tunnel-Ziel", err)

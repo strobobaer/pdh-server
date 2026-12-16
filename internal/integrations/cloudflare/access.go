@@ -34,6 +34,15 @@ type AccessApp struct {
 	Type            string         `json:"type"`
 	SessionDuration string         `json:"session_duration,omitempty"`
 	Policies        []AccessPolicy `json:"policies,omitempty"`
+	// Weitere Namen, für die dieselbe Anwendung gilt (nur gelesen; das PDH setzt sie nie).
+	SelfHostedDomains []string            `json:"self_hosted_domains,omitempty"`
+	Destinations      []AccessDestination `json:"destinations,omitempty"`
+}
+
+// AccessDestination: ein weiteres Ziel einer Anwendung.
+type AccessDestination struct {
+	Type string `json:"type,omitempty"`
+	URI  string `json:"uri,omitempty"`
 }
 
 // EmailRule: Regel „genau diese E-Mail-Adresse“.

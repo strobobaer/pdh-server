@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"pdh/internal/core/users"
 	"pdh/internal/integrations/cloudflare"
 )
 
@@ -29,9 +30,16 @@ type sshFakeCF struct {
 	fail     map[string]bool // „PUT tunnel“, „POST dns“, „POST app“, „DELETE app“ …
 	authApps bool            // Access-Wege lehnen den Token ab (403)
 	nextID   int
+	hook     func(key string)                // bei jedem schreibenden Aufruf und „GET apps“
+	tunnels  map[string][]cloudflare.Ingress // weitere Tunnel; alle anderen gibt es nicht (404)
 }
 
-func (f *sshFakeCF) log(s string) { f.calls = append(f.calls, s) }
+func (f *sshFakeCF) log(s string) {
+	f.calls = append(f.calls, s)
+	if f.hook != nil {
+		f.hook(s)
+	}
+}
 
 func (f *sshFakeCF) handler(t *testing.T) http.Handler {
 	ok := func(w http.ResponseWriter, result any) {
@@ -106,7 +114,22 @@ func (f *sshFakeCF) handler(t *testing.T) http.Handler {
 				f.ingress = v.Config.Ingress
 			}
 			ok(w, map[string]any{"config": map[string]any{"ingress": f.ingress}})
+		case strings.HasPrefix(p, "/accounts/acc1/cfd_tunnel/"):
+			id := strings.TrimSuffix(strings.TrimPrefix(p, "/accounts/acc1/cfd_tunnel/"), "/configurations")
+			list, known := f.tunnels[id]
+			if !known {
+				deny(w, 404, "tunnel unbekannt")
+				return
+			}
+			ok(w, map[string]any{"config": map[string]any{"ingress": list}})
 		case p == "/accounts/acc1/access/apps" && r.Method == http.MethodGet:
+			if f.hook != nil {
+				f.hook("GET apps")
+			}
+			if f.fail["GET apps"] {
+				deny(w, 500, "access kaputt")
+				return
+			}
 			ok(w, f.apps)
 		case p == "/accounts/acc1/access/apps" && r.Method == http.MethodPost:
 			key = "POST app"
@@ -212,6 +235,11 @@ func sshTestHandler(t *testing.T, deny ...string) (*Handler, *sshFakeCF, *sshNot
 	f := &sshFakeCF{fail: map[string]bool{}}
 	srv := httptest.NewServer(f.handler(t))
 	t.Cleanup(srv.Close)
+	h.users = users.NewService(nil, boardTestSecret, 24)
+	throttle := &memThrottle{}
+	h.throttleFn = func() throttleStore { return throttle }
+	person := &users.User{ID: "a1", Username: "admin", Role: users.RoleAdmin, Active: true, PasswordHash: authTestHash("richtig")}
+	h.userByIDFn = func(context.Context, string) (*users.User, error) { return person, nil }
 	h.sshCFHook = func(context.Context) (*cfAccess, error) {
 		c := cloudflare.New("geheim-token")
 		c.Base = srv.URL
@@ -231,7 +259,7 @@ func sshTestHandler(t *testing.T, deny ...string) (*Handler, *sshFakeCF, *sshNot
 }
 
 func sshEnableForm(extra url.Values) url.Values {
-	v := url.Values{"host": {"ssh.firma.de"}, "emails": {"admin@firma.de, Zweite@firma.de"}, "duration": {"1h"}, "enable": {"on"}}
+	v := url.Values{"host": {"ssh.firma.de"}, "emails": {"admin@firma.de, Zweite@firma.de"}, "duration": {"1h"}, "enable": {"on"}, "password": {"richtig"}}
 	for k, x := range extra {
 		v[k] = x
 	}
@@ -240,8 +268,15 @@ func sshEnableForm(extra url.Values) url.Values {
 
 func sshPost(h *Handler, fn http.HandlerFunc, path string, form url.Values) string {
 	rec := httptest.NewRecorder()
-	fn(rec, mwReq(path, form))
+	fn(rec, sshReq(path, form))
 	return rec.Body.String()
+}
+
+// sshReq: Anfrage, wie die Karte sie schickt (htmx).
+func sshReq(path string, form url.Values) *http.Request {
+	r := mwReq(path, form)
+	r.Header.Set("HX-Request", "true")
+	return r
 }
 
 func TestSSHEnableDisableHappyPath(t *testing.T) {
@@ -388,7 +423,7 @@ func TestSSHOwnAppIsCheckedNeverDeleted(t *testing.T) {
 	f.policies = map[string][]cloudflare.AccessPolicy{"own1": {{Name: "alle", Decision: "allow", Include: []cloudflare.AccessRule{{"everyone": json.RawMessage(`{}`)}}}}}
 	form := sshEnableForm(url.Values{"own_app": {"Mein SSH"}, "emails": {""}})
 	out := sshPost(h, h.SSHEnableWeb, "/admin/server-config/ssh/enable", form)
-	if strings.Contains(out, "data-ssh-state=\"offen\"") || !strings.Contains(out, "erlaubt jedem") {
+	if strings.Contains(out, "data-ssh-state=\"offen\"") || !strings.Contains(out, "mehr als einzelne E-Mail-Adressen (everyone)") {
 		t.Fatalf("offene Richtlinie angenommen:\n%s", out)
 	}
 	if a, r, i := f.state(); r != 0 || i != 0 || a != 1 {
@@ -523,7 +558,7 @@ func TestSSHRights(t *testing.T) {
 		t.Errorf("Karte ohne Recht:\n%s", out)
 	}
 	rec := httptest.NewRecorder()
-	h.SSHEnableWeb(rec, mwReq("/admin/server-config/ssh/enable", sshEnableForm(nil)))
+	h.SSHEnableWeb(rec, sshReq("/admin/server-config/ssh/enable", sshEnableForm(nil)))
 	if rec.Code != http.StatusForbidden || f.count("POST") != 0 {
 		t.Errorf("Schalten ohne Recht: %d %v", rec.Code, f.calls)
 	}
@@ -535,7 +570,7 @@ func TestSSHRights(t *testing.T) {
 		t.Errorf("Karte ohne Cloudflare-Recht: %d", rec.Code)
 	}
 	rec = httptest.NewRecorder()
-	h2.SSHDisableWeb(rec, mwReq("/admin/server-config/ssh/disable", url.Values{}))
+	h2.SSHDisableWeb(rec, sshReq("/admin/server-config/ssh/disable", url.Values{}))
 	if rec.Code != http.StatusForbidden || len(f2.calls) != 0 {
 		t.Errorf("Ausschalten ohne Cloudflare-Recht: %d", rec.Code)
 	}
@@ -552,6 +587,9 @@ func TestSSHGateRuleAndRoutes(t *testing.T) {
 	}
 	if mirrorAllowedWrite("/admin/server-config/ssh/enable") {
 		t.Error("SSH-Schalten ist am Spiegel erlaubt")
+	}
+	if !mirrorAllowedWrite("/admin/server-config/ssh/disable") {
+		t.Error("SSH-Ausschalten muss am Spiegel gehen")
 	}
 }
 
@@ -598,13 +636,14 @@ func TestSSHEnableNeedsCheckbox(t *testing.T) {
 func TestSSHCheckShowsResults(t *testing.T) {
 	h, _, _, _ := sshTestHandler(t)
 	out := sshPost(h, h.SSHCheckWeb, "/admin/server-config/ssh/check", url.Values{"host": {"ssh.firma.de"}, "emails": {"a@firma.de"}})
-	for _, w := range []string{"Ergebnis der Prüfung", "Namensauflösung", "Anmeldeseite"} {
-		if w == "Namensauflösung" {
-			continue
-		}
+	for _, w := range []string{"Ergebnis der Prüfung", "Kein DNS-Eintrag für ssh.firma.de", "Cloudflare Access antwortet mit der Anmeldeseite"} {
 		if !strings.Contains(out, w) {
 			t.Errorf("fehlt %q", w)
 		}
+	}
+	h.sshReachHook = func(context.Context, string) sshReach { return sshReach{ResolveErr: "nicht gefunden"} }
+	if out := sshPost(h, h.SSHCheckWeb, "/admin/server-config/ssh/check", url.Values{"emails": {"a@firma.de"}}); !strings.Contains(out, "Namensauflösung: nicht gefunden") {
+		t.Errorf("Namensauflösung fehlt:\n%s", out)
 	}
 	if sv := h.sshLoad(context.Background()); sv.Host != "ssh.firma.de" || sv.Emails != "a@firma.de" {
 		t.Errorf("Eingaben nicht gemerkt: %+v", sv)
@@ -629,14 +668,14 @@ func TestSSHNoSecretsInOutput(t *testing.T) {
 }
 
 func TestSSHUnitChecks(t *testing.T) {
-	if _, err := sshParseEmails("kein-mail"); err == nil {
+	if _, err := sshParseEmails("de", "kein-mail"); err == nil {
 		t.Error("ungültige Adresse angenommen")
 	}
-	em, err := sshParseEmails("A@x.de; b@x.de\nA@x.de")
+	em, err := sshParseEmails("de", "A@x.de; b@x.de\nA@x.de")
 	if err != nil || len(em) != 2 || em[0] != "a@x.de" {
 		t.Errorf("Adressen: %v %v", em, err)
 	}
-	app := &cloudflare.AccessApp{ID: "1", Domain: "ssh.firma.de"}
+	app := &cloudflare.AccessApp{ID: "1", Domain: "ssh.firma.de", Type: "self_hosted"}
 	allow := func(rules ...cloudflare.AccessRule) cloudflare.AccessPolicy {
 		return cloudflare.AccessPolicy{Name: "p", Decision: "allow", Include: rules}
 	}
@@ -654,17 +693,17 @@ func TestSSHUnitChecks(t *testing.T) {
 		{"leere Include", []cloudflare.AccessPolicy{allow()}, "ssh.firma.de", false},
 	}
 	for _, c := range cases {
-		if ok, why := sshAccessCheck(app, c.pol, c.host); ok != c.ok {
+		if ok, why := sshAccessCheck("de", app, c.pol, c.host); ok != c.ok {
 			t.Errorf("%s: ok=%v (%s)", c.name, ok, why)
 		}
 	}
-	if _, err := sshHostIn("*.firma.de", "firma.de"); err == nil {
+	if _, err := sshHostIn("de", "*.firma.de", "firma.de"); err == nil {
 		t.Error("Platzhalter angenommen")
 	}
-	if _, err := sshHostIn("firma.de", "firma.de"); err == nil {
+	if _, err := sshHostIn("de", "firma.de", "firma.de"); err == nil {
 		t.Error("Hauptname angenommen")
 	}
-	if h, err := sshHostIn("SSH", "firma.de"); err != nil || h != "ssh.firma.de" {
+	if h, err := sshHostIn("de", "SSH", "firma.de"); err != nil || h != "ssh.firma.de" {
 		t.Errorf("Kurzname: %q %v", h, err)
 	}
 	if got := sshSessionFor(time.Hour); got != "1h" {
