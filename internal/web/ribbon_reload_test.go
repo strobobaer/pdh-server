@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// Tasten, deren Ziel erst nachgeladen wird (0.82.208, Projekt › „Neuer Meilenstein“): Nach dem
+// Tasten, deren Ziel erst nachgeladen wird (0.82.206, Projekt › „Neuer Meilenstein“): Nach dem
 // Nachladen prüft das Menüband neu. Ein Grund vom Server (fehlendes Recht) bleibt stehen.
 func TestRibbonRecheckAfterReload(t *testing.T) {
 	js := uiFile(t, "pdh-frame.js")

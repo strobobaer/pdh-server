@@ -81,8 +81,8 @@ type MaintenancePlan struct {
 	ScheduleMode     string     `json:"schedule_mode"`  // completion | fixed
 	LeadWorkdays     *int       `json:"lead_workdays"`  // Vorlauf des Auftrags in Arbeitstagen (nil = Vorgabe der Wartungsregeln)
 	YearPlanAt       *time.Time `json:"year_plan_at,omitempty"`
-	VisitCount       int        `json:"visit_count"`    // geplante Termine (Zustand „geplant“)
-	EstimatedMin     int        `json:"estimated_min"`  // geplante Dauer
+	VisitCount       int        `json:"visit_count"`   // geplante Termine (Zustand „geplant“)
+	EstimatedMin     int        `json:"estimated_min"` // geplante Dauer
 	Priority         Priority   `json:"priority"`
 	AssignedTo       *string    `json:"assigned_to,omitempty"`
 	ResponsibleTo    *string    `json:"responsible_to,omitempty"`
@@ -94,6 +94,15 @@ type MaintenancePlan struct {
 	CreatedBy        string     `json:"created_by"`
 	CreatedAt        time.Time  `json:"created_at"`
 	IsRound          bool       `json:"is_round"` // Kontrollrundgang: Stationen = Checklisten mit eigener Anlage
+
+	// Zählerbasiert (leer = nach Zeit): Zähler-Feld der Anlage, „every“ (alle N) oder „reach“ (ab Wert N).
+	CounterFieldID string   `json:"counter_field_id,omitempty"`
+	CounterMode    string   `json:"counter_mode,omitempty"`
+	CounterEvery   *float64 `json:"counter_every,omitempty"`
+	CounterBase    *float64 `json:"counter_base,omitempty"` // Ausgangswert, wird beim Erledigen fortgeschrieben
+	CounterName    string   `json:"counter_name,omitempty"`
+	CounterUnit    string   `json:"counter_unit,omitempty"`
+	CounterNow     *float64 `json:"counter_now,omitempty"` // letzter Stand
 
 	// Altfelder (fuer andere Programmteile weiter gefuellt)
 	Interval     Interval `json:"interval"`
@@ -186,6 +195,8 @@ type ChecklistTemplateItem struct {
 	Images      []ChecklistImage `json:"images"`
 	ServiceID   string           `json:"service_id,omitempty"` // verlinkter Dienst (Bereich Dienste)
 	GroupPath   string           `json:"group_path,omitempty"` // Gruppe im Baum, Ebenen mit " / "
+	// MeasureFieldID: der Punkt fragt diese Messgröße der Anlage ab („Wert in den Anlagenstamm“).
+	MeasureFieldID string `json:"measure_field_id,omitempty"`
 }
 
 // PlanChecklist: Checkliste am Plan mit eigenem Takt.
@@ -207,6 +218,15 @@ type PlanChecklist struct {
 
 // TaskStep: ein Punkt am Auftrag (Momentaufnahme aus der Checkliste) samt Ergebnis.
 type TaskStep struct {
+	// Anlagenwert (leer = gewöhnlicher Punkt): Feld, Anlage, Art, Auswahl, Vorwert.
+	MeasureFieldID  string           `json:"measure_field_id,omitempty"`
+	MeasureInfraID  string           `json:"measure_infra_id,omitempty"`
+	MeasureKind     string           `json:"measure_kind,omitempty"`
+	Options         []string         `json:"options,omitempty"`
+	PrevValue       string           `json:"prev_value,omitempty"`
+	PrevAt          *time.Time       `json:"prev_at,omitempty"`
+	PrevBy          string           `json:"prev_by,omitempty"`
+	ReadingID       string           `json:"-"` // eben gespeicherter Verlaufseintrag
 	ID              string           `json:"id"`
 	TaskID          string           `json:"task_id"`
 	PlanChecklistID string           `json:"plan_checklist_id,omitempty"`
@@ -319,6 +339,10 @@ type PlanInput struct {
 	NextDueAt        string               `json:"next_due_at"` // JJJJ-MM-TT
 	Checklists       []PlanChecklistInput `json:"checklists"`
 	IsRound          bool                 `json:"is_round"`
+	CounterFieldID   string               `json:"counter_field_id,omitempty"` // zählerbasiert statt nach Zeit
+	CounterMode      string               `json:"counter_mode,omitempty"`
+	CounterEvery     *float64             `json:"counter_every,omitempty"`
+	CounterBase      *float64             `json:"counter_base,omitempty"` // leer = jetziger Stand
 	// Altform der API: interval (daily…yearly) statt Einheit/Anzahl
 	Interval   Interval `json:"interval,omitempty"`
 	FirstDueAt string   `json:"first_due_at,omitempty"`
@@ -381,4 +405,6 @@ type ChecklistItemInput struct {
 	MaxValue    *float64 `json:"max_value"`
 	ServiceID   string   `json:"service_id"` // leer = kein Dienst
 	GroupPath   *string  `json:"group_path"` // nicht mitgeschickt = Gruppe bleibt
+	// MeasureFieldID: Feld der Anlage, das der Punkt abfragt (nicht mitgeschickt = bleibt, leer = keines).
+	MeasureFieldID *string `json:"measure_field_id"`
 }

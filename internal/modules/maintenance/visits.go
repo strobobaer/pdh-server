@@ -116,8 +116,8 @@ func (r *Repository) GenerateYearPlan(ctx context.Context, planID, userID string
 	if err := lockPlan(ctx, tx, planID); err != nil {
 		return 0, err
 	}
-	var active bool
-	if err := tx.QueryRow(ctx, `SELECT active FROM maintenance_plans WHERE id = $1::uuid`, planID).Scan(&active); err != nil {
+	var active, counter bool
+	if err := tx.QueryRow(ctx, `SELECT active, counter_field_id IS NOT NULL FROM maintenance_plans WHERE id = $1::uuid`, planID).Scan(&active, &counter); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return 0, inputErr("Wartungsplan nicht gefunden")
 		}
@@ -125,6 +125,9 @@ func (r *Repository) GenerateYearPlan(ctx context.Context, planID, userID string
 	}
 	if !active {
 		return 0, inputErr("Der Plan ruht – bitte zuerst aktivieren")
+	}
+	if counter {
+		return 0, inputErr("Zählerbasierte Pläne haben keinen Jahresplan")
 	}
 	n, _, err := r.fillVisits(ctx, tx, planID, userID, now)
 	if err != nil {
@@ -341,4 +344,6 @@ func (s *Service) ResetVisit(ctx context.Context, visitID, userID string) error 
 	return s.repo.ResetVisit(ctx, visitID, userID, time.Now())
 }
 
-func (s *Service) GetVisit(ctx context.Context, id string) (*Visit, error) { return s.repo.GetVisit(ctx, id) }
+func (s *Service) GetVisit(ctx context.Context, id string) (*Visit, error) {
+	return s.repo.GetVisit(ctx, id)
+}

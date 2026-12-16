@@ -117,7 +117,7 @@ func TestWizardVorgSeiteListeDetail(t *testing.T) {
 	}
 }
 
-// Angeboten wird nur, was der Server annimmt (0.82.208): „Fertig melden“ nur bei laufenden Vorgängen aller Arten.
+// Angeboten wird nur, was der Server annimmt (0.82.206): „Fertig melden“ nur bei laufenden Vorgängen aller Arten.
 func TestWizardVorgFertigNurLaufend(t *testing.T) {
 	x := newLsEnv(t, true)
 	x.pdhEnv.card(x.card)

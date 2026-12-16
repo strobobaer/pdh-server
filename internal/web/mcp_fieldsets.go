@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"pdh/internal/core/readings"
 	"time"
 	"unicode/utf8"
 
@@ -608,6 +610,7 @@ func (h *Handler) mcpFieldsetValuesSet(r *http.Request, raw json.RawMessage) (st
 	defer tx.Rollback(context.WithoutCancel(ctx))
 	changedInfra := map[string]bool{}
 	written := 0
+	var readingIDs []string
 	for _, c := range changes {
 		// Altwert unter Zeilensperre in der Transaktion lesen: die Historie nennt den
 		// Wert, der wirklich ersetzt wird (nicht den beim Prüfen gelesenen).
@@ -621,7 +624,26 @@ func (h *Handler) mcpFieldsetValuesSet(r *http.Request, raw json.RawMessage) (st
 			continue
 		}
 		c.old = old
-		if c.new == "" {
+		var measure bool
+		if m.Key == "infrastructure" {
+			if _, err := readings.Get(ctx, tx, c.infra, c.f.ID); err == nil {
+				measure = true
+			} else if !errors.Is(err, readings.ErrNoMeasure) {
+				return "", err
+			}
+		}
+		if measure && c.new != "" { // Messgröße: über den Verlauf, sonst entstünden Lücken
+			value := c.new
+			switch c.f.Type {
+			case "checkbox":
+				value = "Ja"
+			case "number":
+				value = strings.Replace(value, ".", ",", 1)
+			}
+			var rid string
+			rid, err = readings.Write(ctx, tx, readings.Entry{InfraID: c.infra, FieldID: c.f.ID, Value: value, By: u.ID, Source: "manual"})
+			readingIDs = append(readingIDs, rid)
+		} else if c.new == "" {
 			_, err = tx.Exec(ctx, `DELETE FROM record_field_values WHERE module = $1 AND record_id = $2::uuid AND field_id = $3::uuid`, m.Key, c.infra, c.f.ID)
 		} else {
 			_, err = tx.Exec(ctx, `
@@ -644,6 +666,9 @@ func (h *Handler) mcpFieldsetValuesSet(r *http.Request, raw json.RawMessage) (st
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return "", err
+	}
+	for _, rid := range readingIDs {
+		h.afterReading(context.WithoutCancel(ctx), rid, u.ID)
 	}
 	for id := range changedInfra {
 		mcpAddRef(r, "infrastructure:"+id)

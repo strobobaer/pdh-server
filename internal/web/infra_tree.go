@@ -34,7 +34,7 @@ type infraFrame struct {
 // infraTabFlags: welche Reiter eine Anlage hat – dieselben Bedingungen wie infra_detail.gohtml.
 type infraTabFlags struct {
 	Type                                          string
-	CanEdit, HideMachine, HMI, ESPPDH, Gauge, Top bool
+	CanEdit, HideMachine, HMI, ESPPDH, Gauge, Top, Readings bool
 }
 
 // infraDetailTabs: die Reiter in der Reihenfolge der Vorlage (TestInfraDetailTabsMatchTemplate).
@@ -59,6 +59,7 @@ func infraDetailTabs(f infraTabFlags) []workTab {
 		{f.HMI, workTab{"hmi", "HMI", "ti-device-desktop-analytics"}},
 		{f.ESPPDH, workTab{"esppdh", "ESPPDH", "ti-cpu"}},
 		{f.Gauge, workTab{"gauges", "Messmittel", "ti-ruler-measure"}},
+		{f.Readings, workTab{"readings", "Messwerte", "ti-chart-line"}},
 		{f.Top, workTab{"firma", "Firma", "ti-building"}},
 		{true, workTab{"links", "Verknüpfungen", "ti-link"}},
 		{true, workTab{"history", "Änderungen", "ti-history"}},
@@ -77,7 +78,7 @@ func (h *Handler) infraTabsFor(r *http.Request, id, typ, parentID string, canEdi
 	hmi := h.hmiPermsFor(r)
 	hmi.Kiosk = h.kioskPerm(r, permHMIKiosk, id)
 	return infraDetailTabs(infraTabFlags{Type: typ, CanEdit: canEdit, HideMachine: infraDetailHideTabs(typ),
-		HMI: hmi.View || hmi.Manage || hmi.Kiosk, ESPPDH: h.infraESPPDHTab(r, id), Gauge: h.infraGaugeTab(r, id),
+		HMI: hmi.View || hmi.Manage || hmi.Kiosk, ESPPDH: h.infraESPPDHTab(r, id), Gauge: h.infraGaugeTab(r, id), Readings: h.infraReadingsTab(r, id),
 		Top: companyTabFor(parentID, h.canViewInfra(r))})
 }
 

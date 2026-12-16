@@ -213,7 +213,8 @@ var constructionWriteFields = []string{"infrastructure_id", "infra", "infra_ids"
 // constructionWriteFieldsIgnore: Felder, die nach einer Anlage klingen (mit „infra“ im Namen oder
 // nach constructionAnlageFieldRe im Wächter) bzw. in eine Prüfung an einer Anlage fließen, aber
 // keine Anlage zuordnen (Grund).
-var constructionWriteFieldsIgnore = map[string]string{"infra_name": "Text", "infrastructure_name": "Text", "infraPath": "Anzeige", "clear_infrastructure": "Ja/Nein",
+var constructionWriteFieldsIgnore = map[string]string{"measure_infra_id": "Ausgabe am Prüfpunkt (vom Server abgeleitete Anlage des Messpunkts), wird nie eingelesen",
+	"infra_name": "Text", "infrastructure_name": "Text", "infraPath": "Anzeige", "clear_infrastructure": "Ja/Nein",
 	"located_at_from": "Standort beim Öffnen der Stammdaten – nur Vergleich, ob inzwischen geändert (saveAssetLinks), ordnet nichts zu",
 	"part_of_shown":   "Kennungen von Verknüpfungen (Gehört zu), keine Anlage",
 	"part_of_keep":    "Kennungen von Verknüpfungen (Gehört zu), keine Anlage",

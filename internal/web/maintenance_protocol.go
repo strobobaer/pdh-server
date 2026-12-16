@@ -249,6 +249,7 @@ func fmtMeasure(v float64) string {
 // RegisterMaintenanceProtocol haengt das Protokoll an jeden Wartungsabschluss (main.go).
 func (h *Handler) RegisterMaintenanceProtocol() {
 	maintenance.OnTaskCompleted(h.saveMaintenanceProtocol)
+	maintenance.OnReading(h.afterReading) // Anlagenwerte: Ticket bei Grenzverletzung, Zählerpläne
 	maintenance.OnPlanTaskCreated(h.notifyPlanTaskCreated) // Auftrag mit dem Vorlauf entstanden
 }
 
