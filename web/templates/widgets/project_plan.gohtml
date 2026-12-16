@@ -1,0 +1,59 @@
+{{/* Zeitplan am Projekt (project_plan.go, Skript pdh-milestones.js): Aufgabenbalken, Meilensteine als
+     Raute am prognostizierten Termin, Marke des geplanten Termins, Linie für heute. Die Raute ist
+     zugleich Marke des Info-Fensters (pdh-mstl.js). */}}
+{{define "project-plan"}}
+<div id="ms-plan" class="msp pms" data-msp data-pms data-from="{{.FromISO}}" data-days="{{.Days}}"
+     data-save-error="{{t "Nicht gespeichert – der Termin bleibt wie vorher."}}" data-moved="{{t "Neue Prognose – mit Eingabe speichern, mit Esc verwerfen"}}"
+     data-close="{{t "Schließen"}}" data-tab-hint="{{t "Zu den Meilensteinen"}}" data-l-phase="{{t "Phase"}}" data-l-planned="{{t "Geplant"}}" data-l-forecast="{{t "Prognose"}}" data-l-reached="{{t "Erreicht"}}" data-l-resp="{{t "Verantwortlich"}}" data-l-tasks="{{t "Aufgaben"}}" data-l-state="{{t "Status"}}"
+     hx-get="/projects/{{.ProjectID}}/plan" hx-trigger="ms-changed from:body" hx-swap="outerHTML">
+  {{if .Msg}}<div class="ms-msg {{if .MsgOK}}ok{{else}}err{{end}}" role="status"><i class="ti {{if .MsgOK}}ti-check{{else}}ti-alert-triangle{{end}}" aria-hidden="true"></i> {{.Msg}}</div>{{end}}
+  <div class="ms-msg err msp-note" role="alert" hidden></div>
+  <span class="msp-live" role="status" aria-live="polite"></span>
+  {{if .Err}}<p class="ms-empty">{{t "Der Zeitplan ließ sich nicht laden."}}</p>
+  {{else if and (not .Milestones) (not .Tasks) (not .Undated)}}<p class="ms-empty">{{t "Noch keine Meilensteine und keine Aufgaben."}}</p>
+  {{else}}
+  {{if .CanDrag}}<p class="ms-empty" id="msp-hint">{{t "Raute ziehen ändert die Prognose. Mit der Tastatur: Pfeiltasten (mit Umschalt eine Woche), dann Eingabe."}}</p>{{end}}
+  <div class="pms-scroll" tabindex="0" role="region" aria-label="{{t "Zeitplan, waagrecht verschiebbar"}}">
+    <div class="msp-chart" style="--msp-w:{{.Width}}px">
+      <div class="msp-row msp-axis">
+        <span class="msp-label">{{.From}} – {{.To}}</span>
+        <span class="msp-track" aria-hidden="true">{{range .Ticks}}<span class="msp-tick" style="left:{{.Pct}}%">{{.Label}}</span>{{end}}{{if .TodayShown}}<span class="msp-today" style="left:{{.TodayPct}}%"></span><span class="msp-today-l" style="left:{{.TodayPct}}%">{{t "Heute"}}</span>{{end}}</span>
+      </div>
+      {{$v := .}}
+      {{if .Milestones}}<div class="msp-row msp-head"><h3 class="msp-label">{{t "Meilensteine"}}</h3><span class="msp-track">{{if $v.TodayShown}}<span class="msp-today" style="left:{{$v.TodayPct}}%" aria-hidden="true"></span>{{end}}</span></div>{{end}}
+      {{range .Milestones}}
+      <div class="msp-row">
+        <span class="msp-label" title="{{.Name}}">{{.Name}}</span>
+        <span class="msp-track">
+          {{if $v.TodayShown}}<span class="msp-today" style="left:{{$v.TodayPct}}%" aria-hidden="true"></span>{{end}}
+          {{if .PlannedShown}}<span class="msp-delta" style="left:{{.LinkLeft}}%;width:{{.LinkWidth}}%" aria-hidden="true"></span><span class="msp-planned" style="left:{{.PlannedPct}}%" title="{{t "geplant"}} {{.Planned}}" aria-hidden="true"></span>{{end}}
+          <button type="button" class="pms-ms s-{{.State}}{{if .Edge}} is-edge{{end}}{{if .Drag}} msp-drag{{end}}" style="left:{{.Pct}}%" data-pms-mark data-msp-mark="{{.ID}}" data-msp-date="{{.DayISO}}"
+                  {{if .Drag}}data-msp-url="/projects/{{$v.ProjectID}}/milestones/{{.ID}}/status" aria-describedby="msp-hint"{{else}}data-msp-deny="{{.Deny}}"{{end}} aria-haspopup="dialog" aria-expanded="false"
+                  aria-label="{{.Name}}: {{t .StateLabel}}, {{t "geplant"}} {{.Planned}}{{if .Forecast}}, {{t "Prognose"}} {{.Forecast}}{{end}}"
+                  data-name="{{.Name}}" data-phase="{{.Phase}}" data-state="{{t .StateLabel}}" data-planned="{{.Planned}}" data-forecast="{{.Forecast}}"
+                  data-reached="{{.Reached}}" data-delta="{{.DeltaText}}" data-resp="{{.ResponsibleName}}" data-tasks="{{.Tasks}}" data-url="/projects/{{$v.ProjectID}}?tab=milestones"></button>
+        </span>
+      </div>
+      {{end}}
+      {{if .Tasks}}<div class="msp-row msp-head"><h3 class="msp-label">{{t "Aufgaben"}}</h3><span class="msp-track">{{if $v.TodayShown}}<span class="msp-today" style="left:{{$v.TodayPct}}%" aria-hidden="true"></span>{{end}}</span></div>{{end}}
+      {{range .Tasks}}
+      <div class="msp-row">
+        <a class="msp-label" href="/tasks/{{.ID}}" title="{{.Title}}">{{.Title}}</a>
+        <span class="msp-track">
+          {{if $v.TodayShown}}<span class="msp-today" style="left:{{$v.TodayPct}}%" aria-hidden="true"></span>{{end}}
+          {{if .HasBar}}<a class="msp-bar s-{{.Status}}" style="left:{{.Left}}%;width:{{.Width}}%" href="/tasks/{{.ID}}" tabindex="-1" title="{{.Title}} · {{.Range}} · {{.StatusLabel}}" aria-label="{{.Title}}: {{.Range}}, {{.StatusLabel}}"></a>{{end}}
+        </span>
+      </div>
+      {{end}}
+    </div>
+  </div>
+  <div class="pms-legend">
+    <span><i class="ms-dia ms-open" aria-hidden="true"></i> {{t "Offen"}}</span><span><i class="ms-dia ms-at_risk" aria-hidden="true"></i> {{t "In Gefahr"}}</span>
+    <span><i class="ms-dia ms-missed" aria-hidden="true"></i> {{t "Verpasst"}}</span><span><i class="ms-dia ms-reached" aria-hidden="true"></i> {{t "Erreicht"}}</span>
+    <span><i class="msp-key-planned" aria-hidden="true"></i> {{t "geplanter Termin"}}</span><span><i class="msp-key-today" aria-hidden="true"></i> {{t "Heute"}}</span>
+  </div>
+  {{if .Undated}}<div class="ms-linked"><span class="ms-linked-h">{{t "Aufgaben ohne Termin"}}</span>
+    <ul>{{range .Undated}}<li><span class="msp-dot s-{{.Status}}" aria-hidden="true"></span><a href="/tasks/{{.ID}}">{{.Title}}</a> <span class="ms-dates">{{.StatusLabel}}</span></li>{{end}}</ul></div>{{end}}
+  {{end}}
+</div>
+{{end}}
