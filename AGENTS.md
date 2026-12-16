@@ -2986,7 +2986,7 @@ selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
     Schichtplaner mit Abteilungswahl und Externen (Migration 352); 210 Kostenstelle auch über
     Vorgang und Anlage. 198 bis 210 sind auf `main` und dem Testverbund. **211**
     (Bereitschaftsnummern unter dem Namen, Mobil/Festnetz mit Durchwahl, Migration 353, Branch
-    `feature/schichtplan-rufnummern`) wird gerade getestet und noch gemergt. 10.10.0.202 spielt der
+    `feature/schichtplan-rufnummern`) ist auf `main`. 10.10.0.202 spielt der
     Anwender selbst ein. Offen:
     - SSH über Cloudflare: keine Probe am echten Konto (`originRequest.access` nicht gesetzt,
       braucht neuen Update-Agent).
