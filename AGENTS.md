@@ -3051,8 +3051,24 @@ selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
     nur Stammzertifikat (kein TrustedPublisher), Befehle nur über https mit Prüfung von Fingerabdruck,
     Verwendung und Unterzeichner; Testkopie entfernt Code-Signatur und sperrt PCs. Gebaut wird der festgehaltene
     Commit aus `git archive` in einem Ordner, der nur root gehört; in `bin/` schreibt das Skript nur mit den
-    Rechten des Checkout-Besitzers. K5 aus der Sicherheitsprüfung ist unverändert – die Entscheidung des Anwenders
-    steht noch aus.
+    Rechten des Checkout-Besitzers. K5 aus der Sicherheitsprüfung (die Sperre nach Rechnername wirkt über
+    Abteilungen hinweg): Der Anwender hat am 16.12.2026 bestätigt, dass von Hand gesperrte PCs gesperrt bleiben;
+    nach der Wirkung über Abteilungen wurde nicht eigens gefragt.
+
+102. **Stand 17.12.2026: 0.82.213 bis 0.82.218 auf `main` und dem Testverbund** (beide Server 0.82.218; ersetzt
+    die Angaben „lokal“ / „nicht auf main“ in den Punkten 99 bis 101): 213 Erstinstallation mit Dialogen und
+    Stichtag-Skript, 214 Nextcloud-App `pdh` in der Erstinstallation, 215 SSH-Zugang (Access-Prüfung am Ziel,
+    Einzelserver mit pdh-ha), 216 Meilensteine Paket 2 (Migration 355), 217 Bildschirmschoner für Windows
+    (356), 218 SSO (357). 10.10.0.202 spielt der Anwender selbst ein (mit Sicherung). Umzug auf eine neue VM
+    (evtl. 22.12.2026): `docs/superpowers/plans/2026-12-16-erstinstallation-umzug.md`. Offen:
+    - Abnahmen an echten Systemen: SSH am echten Cloudflare-Konto; Bildschirmschoner auf einem echten
+      Windows-PC (auf systemd-Servern vorher `osslsigncode` installieren); SSO mit echtem Anbieter (Anwender
+      nennt ihn noch); Zeitplan am Handy.
+    - `scripts/install_update.sh` schreibt weiter als root in den Checkout (Bestand, als eigene Aufgabe
+      vorgeschlagen).
+    - `TestVorgaengeWartenBehaeltZuweisung` und `TestWaitQueriesAndCalendarMove` scheitern zwischen 0 und 1 Uhr
+      (Ortstag gegen UTC-Tag, auch ohne die neuen Pakete; als eigene Aufgabe vorgeschlagen).
+    - Zurückgestellt (klein): drei Härtungspunkte beim SSH-Zustand „nicht eingerichtet“/Rolle von pdh-ha.
 
 ## Sprache
 
