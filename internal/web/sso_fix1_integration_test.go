@@ -178,19 +178,58 @@ func TestSSOSystemUserAndLastHolder(t *testing.T) {
 	if !found {
 		t.Skip("Testrolle hat kein system.sso überall")
 	}
-	others := 0
-	for _, id := range holders {
-		if id != uid && s.h.ssoExempt(s.ctx, id) {
-			others++
+	// Korrekturrunde 2: gezählt werden die anmeldbaren Inhaber nach der Änderung. Das Konto hat (Testkonto) ein
+	// Kennwort und ist Ausnahme – jeder der folgenden Schritte nimmt genau diesen einen Inhaber weg.
+	s.exec(`UPDATE users SET password_hash = 'x' WHERE id = $1::uuid AND coalesce(password_hash, '') = ''`, uid)
+	before := s.h.ssoHoldersAfter(s.ctx, ssoMod{})
+	if before < 1 {
+		t.Fatalf("Inhaber nicht gezählt: %d", before)
+	}
+	for name, mod := range map[string]ssoMod{
+		"deaktiviert":    {DropUser: uid},
+		"keine Ausnahme": {NotExempt: uid},
+		"andere Rolle":   {NewRole: map[string]string{uid: "viewer"}},
+		"Recht verboten": {UserDropSSO: uid, UserDeny: true},
+		"Rolle gelöscht": {RoleKey: "admin", RoleDropAll: true},
+	} {
+		if after := s.h.ssoHoldersAfter(s.ctx, mod); after > before-1 {
+			t.Errorf("%s: Inhaber nicht abgezogen (%d → %d)", name, before, after)
 		}
 	}
-	if others == 0 && !s.h.ssoLastExemptHolder(s.ctx, uid) {
-		t.Fatal("letzter Inhaber nicht erkannt")
+	// Eine Bindung an einen eingeschalteten Anbieter macht ihn auch ohne Ausnahme anmeldbar; fällt der Anbieter weg, nicht mehr.
+	s.exec(`INSERT INTO sso_identities (provider_id, issuer, subject, user_id, bound_via) SELECT id, issuer, 'u-last-'||$2, $1::uuid, 'self' FROM sso_providers WHERE id = $3::uuid`, uid, s.sfx, s.pid)
+	if a, b := s.h.ssoHoldersAfter(s.ctx, ssoMod{NotExempt: uid}), s.h.ssoHoldersAfter(s.ctx, ssoMod{NotExempt: uid, DropProv: s.pid}); a != b+1 {
+		t.Errorf("Bindung zählt nicht oder fällt mit dem Anbieter nicht weg: %d / %d", a, b)
 	}
-	if others == 0 {
+	if a, b := s.h.ssoHoldersAfter(s.ctx, ssoMod{NotExempt: uid}), s.h.ssoHoldersAfter(s.ctx, ssoMod{NotExempt: uid, Unbind: uid, UnbindProv: s.pid}); a != b+1 {
+		t.Errorf("Lösen der Bindung nicht abgezogen: %d / %d", a, b)
+	}
+	// Bleibt niemand, lehnt der Wächter mit 409 ab – nur prüfbar, wenn das Testkonto der einzige Inhaber ist.
+	if before == 1 {
+		s.setting(ssoSettingOnly, "1")
 		w := httptest.NewRecorder()
-		if s.h.ssoRightsGuard(w, s.ctx, uid, "admin") || w.Code != http.StatusConflict {
-			t.Fatal("Rechte der letzten Ausnahme dürfen nicht entzogen werden")
+		if _, ok := s.h.ssoHolderGuard(w, s.ctx, ssoMod{DropUser: uid}); ok || w.Code != http.StatusConflict {
+			t.Fatal("der letzte anmeldbare Inhaber darf nicht wegfallen")
+		}
+	}
+}
+
+func TestSSOHoldsAll(t *testing.T) {
+	for _, c := range []struct {
+		ov, adm   string
+		role, rad bool
+		want      bool
+	}{
+		{"", "", true, false, true},
+		{"", "", false, true, true},
+		{"deny", "", true, true, false},
+		{"other", "", true, false, false},
+		{"other", "all", false, false, true},
+		{"all", "", false, false, true},
+		{"", "other", false, true, false},
+	} {
+		if got := ssoHoldsAll(c.ov, c.adm, c.role, c.rad); got != c.want {
+			t.Errorf("ssoHoldsAll(%q,%q,%v,%v) = %v", c.ov, c.adm, c.role, c.rad, got)
 		}
 	}
 }
@@ -204,7 +243,7 @@ func TestSSOBindingRevConflict(t *testing.T) {
 	p, err := s.h.ssoProviderByID(s.ctx, s.pid)
 	s.must(err)
 	s.exec(`UPDATE sso_providers SET rev = rev + 1 WHERE id = $1::uuid`, s.pid)
-	err = s.h.ssoSaveBinding(s.ctx, p, &ssoClaims{Issuer: p.Issuer, Subject: "u-rev-" + s.sfx, Acct: -1}, u, "self", p.Rev)
+	err = s.h.ssoSaveBinding(s.ctx, p, &ssoClaims{Issuer: p.Issuer, Subject: "u-rev-" + s.sfx, Acct: -1}, u, "self", p.Rev, "")
 	if err == nil {
 		t.Fatal("Bindung mit veralteter Anbieter-Version wurde gespeichert")
 	}

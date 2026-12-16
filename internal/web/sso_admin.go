@@ -30,7 +30,11 @@ var ssoAdminMsgs = map[string]string{
 	"onlycond":   "„Nur SSO“ lässt sich noch nicht einschalten – siehe die Bedingungen darunter.",
 	"onlyon":     "„Nur SSO“ ist eingeschaltet.",
 	"onlyoff":    "„Nur SSO“ ist ausgeschaltet.",
-	"lastexempt": "Die letzte Ausnahme mit dem Recht „Anmeldung per SSO einrichten“ lässt sich nicht entfernen, solange „Nur SSO“ an ist.",
+	"lastexempt": "Das geht nicht, solange „Nur SSO“ an ist: Danach könnte sich niemand mehr anmelden, der die Anmeldung per SSO einrichten darf.",
+	"expected":   "Kennung vorgemerkt. Die erste Anmeldung mit genau dieser Kennung verbindet das Konto.",
+	"expdel":     "Vormerkung entfernt.",
+	"exptaken":   "Diese Kennung ist schon bei einer anderen Person vorgemerkt oder verbunden.",
+	"expbound":   "Das Konto ist mit diesem Anbieter schon verbunden.",
 	"lastprov":   "Der letzte angebotene Anbieter lässt sich nicht löschen oder abschalten, solange „Nur SSO“ an ist.",
 	"nosecret":   "Für diesen Anbieter fehlt das Client-Secret.",
 	"envoff":     "„Nur SSO“ ist durch den Server abgeschaltet (PDH_AUTH_SSO_ONLY=off).",
@@ -285,6 +289,13 @@ func (h *Handler) SSOProviderSave(w http.ResponseWriter, r *http.Request) {
 			ssoAdminRedirect(w, r, "lastprov")
 			return
 		}
+		if !enabled && cur.Enabled { // „Nur SSO“: wer nur über Microsoft hereinkommt, fällt weg
+			release, ok := h.ssoHolderAdminGuard(w, r, ssoMod{DropProv: cur.ID})
+			if !ok {
+				return
+			}
+			defer release()
+		}
 		_, err := h.db.Exec(ctx, `UPDATE sso_providers SET enabled = $2, rp_logout = $3, updated_at = now(), updated_by = $4::uuid WHERE id = $1::uuid`, cur.ID, enabled, rp, uid)
 		if err != nil {
 			ssoAdminRedirect(w, r, "invalid")
@@ -332,6 +343,13 @@ func (h *Handler) SSOProviderSave(w http.ResponseWriter, r *http.Request) {
 	if !enabled && have && cur.Enabled && h.ssoLastProviderBlocks(ctx, cur.ID) {
 		ssoAdminRedirect(w, r, "lastprov")
 		return
+	}
+	if have && cur.Enabled && (!enabled || issuerChanged) { // „Nur SSO“: Verbindungen dieses Anbieters fallen weg
+		release, ok := h.ssoHolderAdminGuard(w, r, ssoMod{DropProv: cur.ID})
+		if !ok {
+			return
+		}
+		defer release()
 	}
 	if have {
 		// Löschen der Bindungen und Speichern in einer Transaktion mit gesperrter Zeile; der Stand (rev) zählt bei
@@ -433,6 +451,11 @@ func (h *Handler) SSOProviderDelete(w http.ResponseWriter, r *http.Request) {
 		ssoAdminRedirect(w, r, "lastprov")
 		return
 	}
+	release, ok := h.ssoHolderAdminGuard(w, r, ssoMod{DropProv: p.ID}) // „Nur SSO“: der letzte anmeldbare Inhaber bleibt
+	if !ok {
+		return
+	}
+	defer release()
 	var n int
 	_ = h.db.QueryRow(ctx, `SELECT count(*) FROM sso_identities WHERE provider_id = $1::uuid`, p.ID).Scan(&n)
 	if _, err := h.db.Exec(ctx, `DELETE FROM sso_providers WHERE id = $1::uuid`, p.ID); err != nil {
@@ -689,6 +712,13 @@ func (h *Handler) SSOProviderCheck(w http.ResponseWriter, r *http.Request) {
 	tenantChanged := p.isEntra() && p.TenantGUID != "" && !strings.EqualFold(p.TenantGUID, newGUID)
 	nBound := 0
 	needReset := false
+	if tenantChanged && r.FormValue("confirm_reset") == "1" { // „Nur SSO“: die Verbindungen dieses Anbieters fallen weg
+		release, ok := h.ssoHolderAdminGuard(w, r, ssoMod{DropProv: p.ID})
+		if !ok {
+			return
+		}
+		defer release()
+	}
 	p.TenantGUID = newGUID
 	fp := h.ssoFingerprint(p)
 	if err := func() error {

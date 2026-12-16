@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -101,20 +100,44 @@ func (h *Handler) SSOAccountUnlink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = r.ParseForm()
-	h.ssoUnbind(r, u.ID, r.FormValue("provider"), u.ID)
-	http.Redirect(w, r, "/account?sso=entbunden", http.StatusSeeOther)
+	code := "entbunden"
+	switch h.ssoUnbind(r, u.ID, r.FormValue("provider"), u.ID) {
+	case ssoUnbindLast:
+		code = "letzte"
+	case ssoUnbindNone:
+		code = "keinebindung"
+	}
+	http.Redirect(w, r, "/account?sso="+code, http.StatusSeeOther)
 }
 
-func (h *Handler) ssoUnbind(r *http.Request, userID, providerID, actor string) bool {
+// Ergebnis von ssoUnbind.
+const (
+	ssoUnbindDone = iota
+	ssoUnbindNone // keine Bindung gefunden (oder Fehler)
+	ssoUnbindLast // abgelehnt: „Nur SSO“, sonst bliebe niemand, der die Anmeldung per SSO einrichten darf
+)
+
+// ssoUnbind löst die Bindung. Unter der Sperre der Inhaber (sso_holders.go) wird vorher geprüft, dass bei „Nur SSO“
+// danach noch jemand mit dem Recht „Anmeldung per SSO einrichten“ hereinkommt.
+func (h *Handler) ssoUnbind(r *http.Request, userID, providerID, actor string) int {
 	if !ssoGUIDRe.MatchString(providerID) {
-		return false
+		return ssoUnbindNone
 	}
-	tag, err := h.db.Exec(r.Context(), `DELETE FROM sso_identities WHERE user_id = $1::uuid AND provider_id = $2::uuid`, userID, providerID)
+	ctx := r.Context()
+	release, err := h.holdSSOHolders(ctx)
+	if err != nil {
+		return ssoUnbindNone
+	}
+	defer release()
+	if !h.ssoHoldersOK(ctx, ssoMod{Unbind: userID, UnbindProv: providerID}) {
+		return ssoUnbindLast
+	}
+	tag, err := h.db.Exec(ctx, `DELETE FROM sso_identities WHERE user_id = $1::uuid AND provider_id = $2::uuid`, userID, providerID)
 	if err != nil || tag.RowsAffected() == 0 {
-		return false
+		return ssoUnbindNone
 	}
 	authLog(r, true, "sso-bindung", providerID, userID, "", fmt.Sprintf("bindung gelöst durch %s", actor))
-	return true
+	return ssoUnbindDone
 }
 
 // SSOUserUnlink: POST /users/{id}/sso/unlink – Bindung einer anderen Person lösen: mit dem Recht „Anmeldung per SSO
@@ -137,8 +160,11 @@ func (h *Handler) SSOUserUnlink(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = r.ParseForm()
 	msg := "Bindung gelöst."
-	if !h.ssoUnbind(r, id, r.FormValue("provider"), getUser(r).ID) {
+	switch h.ssoUnbind(r, id, r.FormValue("provider"), getUser(r).ID) {
+	case ssoUnbindNone:
 		msg = "Keine Bindung gefunden."
+	case ssoUnbindLast:
+		msg = ssoAdminMsgs["lastexempt"]
 	}
 	http.Redirect(w, r, "/users/"+id+"?msg="+url.QueryEscape(msg), http.StatusSeeOther)
 }
@@ -162,7 +188,151 @@ func (h *Handler) ssoUserCard(r *http.Request, d *UserDetailData, u string, mana
 	d.SSOExempt = h.ssoExempt(ctx, u)
 	d.SSOOnly = h.ssoOnlyFlag(ctx)
 	d.ShowSSO = len(bound) > 0 || d.SSOCanExempt || d.SSOOnly
-	_ = strings.TrimSpace
+	if d.SSOCanExempt && (manage || getUser(r).ID == u) && !d.User.IsSystemUser {
+		d.SSOExpect = h.ssoExpectRows(ctx, u, bound)
+	}
+}
+
+// ssoExpectRow: ein Anbieter, an den die Person noch nicht gebunden ist, mit ihrer Vormerkung (falls vorhanden).
+type ssoExpectRow struct {
+	ProviderID, Label string
+	Kinds             []ssoKindOpt
+	Kind, Value       string // vorhandene Vormerkung
+}
+
+type ssoKindOpt struct{ Key, Label string }
+
+var ssoExpectedLabels = map[string]string{
+	ssoExpOID:   "Objekt-ID (Entra)",
+	ssoExpUPN:   "Benutzerprinzipalname (UPN)",
+	ssoExpSub:   "Kennung beim Anbieter (sub)",
+	ssoExpEmail: "bestätigte E-Mail-Adresse",
+}
+
+// ssoExpectRows: alle Anbieter ohne Bindung dieser Person, mit der vorhandenen Vormerkung.
+func (h *Handler) ssoExpectRows(ctx context.Context, uid string, bound []ssoAccountRow) []ssoExpectRow {
+	all, err := h.ssoProviders(ctx)
+	if err != nil {
+		return nil
+	}
+	isBound := map[string]bool{}
+	for _, b := range bound {
+		isBound[b.ProviderID] = true
+	}
+	have := map[string][2]string{}
+	if rows, err := h.db.Query(ctx, `SELECT provider_id::text, kind, value FROM sso_expected WHERE user_id = $1::uuid`, uid); err == nil {
+		for rows.Next() {
+			var pid, k, v string
+			if rows.Scan(&pid, &k, &v) == nil {
+				have[pid] = [2]string{k, v}
+			}
+		}
+		rows.Close()
+	}
+	var out []ssoExpectRow
+	for _, p := range all {
+		if isBound[p.ID] {
+			continue
+		}
+		row := ssoExpectRow{ProviderID: p.ID, Label: p.Label, Kind: have[p.ID][0], Value: have[p.ID][1]}
+		for _, k := range ssoExpectedKinds(p) {
+			row.Kinds = append(row.Kinds, ssoKindOpt{Key: k, Label: ssoExpectedLabels[k]})
+		}
+		out = append(out, row)
+	}
+	return out
+}
+
+// SSOUserExpected: POST /users/{id}/sso/expected – eine erwartete Kennung vormerken oder die Vormerkung entfernen.
+// Nur mit „Anmeldung per SSO einrichten“ (überall) und nur für Konten, die man verwalten darf (Rang wie mayGrant).
+// Die erste Anmeldung mit genau dieser Kennung verbindet das Konto einmal; danach zählt nur die Bindung.
+func (h *Handler) SSOUserExpected(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	target, err := h.users.GetByID(r.Context(), id)
+	if err != nil || target == nil || foreignSite(r) || !h.ssoAdminAll(r) {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
+	if _, _, manage, self := h.userAccess(r, id, string(target.Role)); !manage && !self {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
+	back := func(code string) {
+		http.Redirect(w, r, "/users/"+id+"?msg="+url.QueryEscape(ssoAdminMsgs[code])+"#user-sso", http.StatusSeeOther)
+	}
+	if h.Mirror().On {
+		back("mirror")
+		return
+	}
+	if target.IsSystemUser {
+		back("invalid")
+		return
+	}
+	_ = r.ParseForm()
+	ctx := r.Context()
+	p, err := h.ssoProviderByID(ctx, r.FormValue("provider"))
+	if err != nil {
+		back("invalid")
+		return
+	}
+	actor := getUser(r).ID
+	if r.FormValue("delete") == "1" {
+		if _, err := h.db.Exec(ctx, `DELETE FROM sso_expected WHERE provider_id = $1::uuid AND user_id = $2::uuid`, p.ID, id); err != nil {
+			back("invalid")
+			return
+		}
+		authLog(r, true, "sso-vormerkung", p.Label, id, "", "vormerkung entfernt durch "+actor)
+		back("expdel")
+		return
+	}
+	kind := r.FormValue("kind")
+	allowed := false
+	for _, k := range ssoExpectedKinds(p) {
+		allowed = allowed || k == kind
+	}
+	value, ok := ssoNormExpected(kind, r.FormValue("value"))
+	if !allowed || !ok {
+		back("invalid")
+		return
+	}
+	// Schon gebunden? Dann bräuchte es keine Vormerkung; eine schon fremd gebundene Kennung wird nie vorgemerkt.
+	var n int
+	if err := h.db.QueryRow(ctx, `SELECT count(*) FROM sso_identities WHERE provider_id = $1::uuid AND user_id = $2::uuid`, p.ID, id).Scan(&n); err != nil {
+		back("invalid")
+		return
+	}
+	if n > 0 {
+		back("expbound")
+		return
+	}
+	if kind == ssoExpOID || kind == ssoExpSub {
+		if err := h.db.QueryRow(ctx, `SELECT count(*) FROM sso_identities WHERE provider_id = $1::uuid AND lower(subject) = lower($2)`, p.ID, value).Scan(&n); err != nil {
+			back("invalid")
+			return
+		}
+		if n > 0 {
+			back("exptaken")
+			return
+		}
+	}
+	tag, err := h.db.Exec(ctx, `INSERT INTO sso_expected (provider_id, user_id, kind, value, created_by) VALUES ($1::uuid, $2::uuid, $3, $4, $5::uuid)
+		ON CONFLICT (provider_id, user_id) DO UPDATE SET kind = EXCLUDED.kind, value = EXCLUDED.value, created_by = EXCLUDED.created_by, created_at = now()
+		WHERE NOT EXISTS (SELECT 1 FROM sso_expected o WHERE o.provider_id = EXCLUDED.provider_id AND o.kind = EXCLUDED.kind AND o.value = EXCLUDED.value AND o.user_id <> EXCLUDED.user_id)`,
+		p.ID, id, kind, value, actor)
+	if err != nil {
+		if assetLinkIsUnique(err) { // Eindeutigkeit (Anbieter, Art, Kennung)
+			back("exptaken")
+			return
+		}
+		back("invalid")
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		back("exptaken")
+		return
+	}
+	authLog(r, true, "sso-vormerkung", p.Label, id, "", fmt.Sprintf("kennung (%s) vorgemerkt durch %s", kind, actor))
+	back("expected")
 }
 
 func (h *Handler) ssoAccountMessage(r *http.Request) string {
@@ -171,6 +341,10 @@ func (h *Handler) ssoAccountMessage(r *http.Request) string {
 		return "Das Konto ist jetzt mit dem Anbieter verbunden."
 	case "entbunden":
 		return "Die Verbindung wurde gelöst."
+	case "keinebindung":
+		return "Keine Bindung gefunden."
+	case "letzte":
+		return ssoAdminMsgs["lastexempt"]
 	case "":
 		return ""
 	default:

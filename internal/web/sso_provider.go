@@ -469,6 +469,7 @@ func ssoNetworkErr(err error) bool {
 	var ne net.Error
 	return errors.As(err, &ne) && ne.Timeout()
 }
+
 var (
 	errSSOBlockedTarget = errors.New("ziel nicht erlaubt")
 	errSSONoConnect     = errors.New("keine verbindung")

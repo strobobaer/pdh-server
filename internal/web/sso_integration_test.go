@@ -136,10 +136,11 @@ func newSSOEnv(t *testing.T) *ssoEnv {
 	enc, err := config.EncryptSecret("geheim")
 	e.must(err)
 	e.exec(`DELETE FROM sso_providers WHERE kind = 'oidc'`)
-	pid := e.id(`INSERT INTO sso_providers (kind, label, issuer, client_id, client_secret, enabled, email_match, email_domains)
-		VALUES ('oidc', 'Lab', $1, 'pdh-client', $2, true, true, 'firma.test') RETURNING id::text`, idp.srv.URL, enc)
+	pid := e.id(`INSERT INTO sso_providers (kind, label, issuer, client_id, client_secret, enabled)
+		VALUES ('oidc', 'Lab', $1, 'pdh-client', $2, true) RETURNING id::text`, idp.srv.URL, enc)
 	t.Cleanup(func() {
 		_, _ = e.pool.Exec(context.Background(), `DELETE FROM sso_identities WHERE provider_id = $1::uuid`, pid)
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM sso_expected WHERE provider_id = $1::uuid`, pid)
 		_, _ = e.pool.Exec(context.Background(), `DELETE FROM sso_providers WHERE id = $1::uuid`, pid)
 	})
 	p, err := h.ssoProviderByID(e.ctx, pid)
@@ -213,17 +214,31 @@ func TestSSOLoginFlow(t *testing.T) {
 		}
 	})
 
-	t.Run("Verbindung über bestätigte E-Mail, danach über die Kennung", func(t *testing.T) {
+	t.Run("gleiche E-Mail ohne Vormerkung verbindet nicht", func(t *testing.T) {
+		mail := "emil" + s.sfx + "@firma.test"
+		s.person("ssoEmil", "viewer", mail)
+		w := s.login(jwt.MapClaims{"sub": "u-emil-" + s.sfx, "email": mail, "email_verified": true})
+		if hasSession(w) || !strings.Contains(w.Header().Get("Location"), "sso=nokonto") {
+			t.Fatalf("gleiche E-Mail allein darf nicht verbinden: %s", w.Header().Get("Location"))
+		}
+	})
+
+	t.Run("Verbindung über vorgemerkte E-Mail, danach über die Kennung", func(t *testing.T) {
 		mail := "anna" + s.sfx + "@firma.test"
 		uid := s.person("ssoAnna", "viewer", mail)
+		s.exec(`INSERT INTO sso_expected (provider_id, user_id, kind, value) VALUES ($1::uuid, $2::uuid, 'email', $3)`, s.pid, uid, mail)
 		w := s.login(jwt.MapClaims{"sub": "u-anna-" + s.sfx, "email": mail, "email_verified": true, "name": "Anna"})
 		if !hasSession(w) {
 			t.Fatalf("keine Sitzung: %d %s", w.Code, w.Header().Get("Location"))
 		}
-		var n int
-		s.must(s.pool.QueryRow(s.ctx, `SELECT count(*) FROM sso_identities WHERE user_id = $1::uuid AND bound_via = 'email'`, uid).Scan(&n))
+		var n, left int
+		s.must(s.pool.QueryRow(s.ctx, `SELECT count(*) FROM sso_identities WHERE user_id = $1::uuid AND bound_via = 'expected'`, uid).Scan(&n))
 		if n != 1 {
 			t.Fatalf("Bindung fehlt: %d", n)
+		}
+		s.must(s.pool.QueryRow(s.ctx, `SELECT count(*) FROM sso_expected WHERE user_id = $1::uuid`, uid).Scan(&left))
+		if left != 0 {
+			t.Fatal("Vormerkung nach der Bindung nicht verbraucht")
 		}
 		// Zweite Anmeldung: ohne E-Mail im Token, nur die Kennung zählt.
 		w = s.login(jwt.MapClaims{"sub": "u-anna-" + s.sfx})
@@ -237,30 +252,24 @@ func TestSSOLoginFlow(t *testing.T) {
 		}
 	})
 
-	t.Run("unbestätigte E-Mail wird abgewiesen", func(t *testing.T) {
+	t.Run("unbestätigte E-Mail genügt der Vormerkung nicht", func(t *testing.T) {
 		mail := "bert" + s.sfx + "@firma.test"
-		s.person("ssoBert", "viewer", mail)
+		uid := s.person("ssoBert", "viewer", mail)
+		s.exec(`INSERT INTO sso_expected (provider_id, user_id, kind, value) VALUES ($1::uuid, $2::uuid, 'email', $3)`, s.pid, uid, mail)
 		w := s.login(jwt.MapClaims{"sub": "u-bert-" + s.sfx, "email": mail, "email_verified": false})
 		if hasSession(w) {
 			t.Fatal("unbestätigte E-Mail genügt nicht")
 		}
 	})
 
-	t.Run("Domäne nicht freigegeben", func(t *testing.T) {
-		mail := "cora" + s.sfx + "@andere.test"
-		s.person("ssoCora", "viewer", mail)
-		w := s.login(jwt.MapClaims{"sub": "u-cora-" + s.sfx, "email": mail, "email_verified": true})
-		if hasSession(w) {
-			t.Fatal("fremde Domäne darf sich nicht verbinden")
+	t.Run("vorgemerkte Kennung (sub) verbindet einmal", func(t *testing.T) {
+		uid := s.person("ssoCora", "admin", "cora"+s.sfx+"@firma.test")
+		s.exec(`INSERT INTO sso_expected (provider_id, user_id, kind, value) VALUES ($1::uuid, $2::uuid, 'sub', $3)`, s.pid, uid, "u-cora-"+s.sfx)
+		if w := s.login(jwt.MapClaims{"sub": "u-cora-fremd-" + s.sfx}); hasSession(w) {
+			t.Fatal("andere Kennung hat sich verbunden")
 		}
-	})
-
-	t.Run("Administrator wird nie über die E-Mail verbunden", func(t *testing.T) {
-		mail := "dora" + s.sfx + "@firma.test"
-		s.person("ssoDora", "admin", mail)
-		w := s.login(jwt.MapClaims{"sub": "u-dora-" + s.sfx, "email": mail, "email_verified": true})
-		if hasSession(w) {
-			t.Fatal("Konto mit hohen Rechten über E-Mail verbunden")
+		if w := s.login(jwt.MapClaims{"sub": "u-cora-" + s.sfx}); !hasSession(w) {
+			t.Fatalf("vorgemerkte Kennung verbindet nicht: %s", w.Header().Get("Location"))
 		}
 	})
 

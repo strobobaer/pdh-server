@@ -20,6 +20,7 @@ type ssoMod struct {
 	NotExempt    string            // dieses Konto verliert die Ausnahme von „Nur SSO“
 	Unbind       string            // dieses Konto verliert die Bindung an UnbindProvider
 	UnbindProv   string            // … an diesen Anbieter ("" = alle)
+	DropProv     string            // dieser Anbieter fällt für alle weg (gelöscht, abgeschaltet, Aussteller gewechselt)
 	NewRole      map[string]string // Konto → neue Rolle (Schlüssel)
 	RoleKey      string            // Rolle, die Rechte verliert
 	RoleDropSSO  bool              // … nur system.sso
@@ -28,7 +29,7 @@ type ssoMod struct {
 	UserDropSSO  string            // Konto, dessen Einzelrecht system.sso verloren geht (Entzug, Verbot, Abteilung)
 	UserDeny     bool              // … als ausdrückliches Verbot (gilt auch gegen den Bereichsadministrator)
 	UserDropAdm  string            // Konto, dessen Einzelrecht system.admin (Bereichsadministrator) verloren geht
-	ignoreOnlyOn bool             // nur Tests: auch prüfen, wenn „Nur SSO“ aus ist
+	ignoreOnlyOn bool              // nur Tests: auch prüfen, wenn „Nur SSO“ aus ist
 }
 
 type ssoHolderRow struct {
@@ -80,13 +81,13 @@ func (h *Handler) ssoHoldersAfter(ctx context.Context, mod ssoMod) int {
 	rr.Close()
 	rows, err := h.db.Query(ctx, `
 		SELECT u.id::text, u.role, u.sso_password_exempt, coalesce(u.password_hash, '') <> '',
-		       (SELECT count(*) FROM sso_identities si WHERE si.user_id = u.id),
-		       (SELECT count(*) FROM sso_identities si WHERE si.user_id = u.id AND si.provider_id::text = $1),
+		       (SELECT count(*) FROM sso_identities si JOIN sso_providers sp ON sp.id = si.provider_id AND sp.enabled WHERE si.user_id = u.id),
+		       (SELECT count(*) FROM sso_identities si JOIN sso_providers sp ON sp.id = si.provider_id AND sp.enabled WHERE si.user_id = u.id AND si.provider_id::text = $1),
 		       coalesce((SELECT CASE WHEN up.granted AND up.department_id IS NULL THEN 'all' WHEN NOT up.granted THEN 'deny' ELSE 'other' END
 		                 FROM user_permissions up JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = u.id AND p.key = 'system.sso' LIMIT 1), ''),
 		       coalesce((SELECT CASE WHEN up.granted AND up.department_id IS NULL THEN 'all' ELSE 'other' END
 		                 FROM user_permissions up JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = u.id AND p.key = 'system.admin' LIMIT 1), '')
-		FROM users u WHERE u.active AND NOT u.is_system_user`, mod.UnbindProv)
+		FROM users u WHERE u.active AND NOT u.is_system_user`, firstNonEmpty(mod.DropProv, mod.UnbindProv))
 	if err != nil {
 		return -1
 	}
@@ -134,7 +135,9 @@ func (h *Handler) ssoHoldersAfter(ctx context.Context, mod ssoMod) int {
 		if mod.NotExempt == u.ID {
 			exempt = false
 		}
-		if mod.Unbind == u.ID {
+		if mod.DropProv != "" {
+			bound -= u.BoundToUnbindProv
+		} else if mod.Unbind == u.ID {
 			if mod.UnbindProv == "" {
 				bound = 0
 			} else {
@@ -201,6 +204,24 @@ func (h *Handler) ssoHolderGuard(w http.ResponseWriter, ctx context.Context, mod
 	if !h.ssoHoldersOK(ctx, mod) {
 		release()
 		http.Error(w, ssoAdminMsgs["lastexempt"], http.StatusConflict)
+		return func() {}, false
+	}
+	return release, true
+}
+
+// ssoHolderAdminGuard: wie ssoHolderGuard, antwortet aber für die Seite /admin/sso mit einer Weiterleitung samt Meldung.
+func (h *Handler) ssoHolderAdminGuard(w http.ResponseWriter, r *http.Request, mod ssoMod) (release func(), ok bool) {
+	if h.db == nil {
+		return func() {}, true
+	}
+	release, err := h.holdSSOHolders(r.Context())
+	if err != nil {
+		ssoAdminRedirect(w, r, "invalid")
+		return func() {}, false
+	}
+	if !h.ssoHoldersOK(r.Context(), mod) {
+		release()
+		ssoAdminRedirect(w, r, "lastexempt")
 		return func() {}, false
 	}
 	return release, true

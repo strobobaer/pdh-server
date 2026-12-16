@@ -119,6 +119,13 @@
     {{else}}<p class="rec-sub">{{t "Nicht mit einem SSO-Anbieter verbunden."}}</p>{{end}}
     {{if $.SSOOnly}}<p class="rec-sub">{{if $.SSOExempt}}{{t "Ausnahme von „Nur SSO“: meldet sich weiter mit Passwort an."}}{{else}}{{t "„Nur SSO“ gilt: Anmeldung nur über SSO."}}{{end}}</p>{{end}}
     {{if $.SSOCanExempt}}<form method="post" action="/admin/sso/exempt" style="margin:0"><input type="hidden" name="user_id" value="{{$.User.ID}}"><input type="hidden" name="back" value="/users/{{$.User.ID}}"><input type="hidden" name="on" value="{{if $.SSOExempt}}0{{else}}1{{end}}"><button class="btn btn-small" type="submit">{{if $.SSOExempt}}{{t "Ausnahme von „Nur SSO“ entfernen"}}{{else}}{{t "Von „Nur SSO“ ausnehmen"}}{{end}}</button></form>{{end}}
+    {{range $.SSOExpect}}<div class="rec-row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px"><div style="flex:1 1 220px;min-width:0"><b>{{.Label}}</b><div class="rec-sub">{{if .Value}}{{t "Vorgemerkt"}}: {{.Value}}{{else}}{{t "Nicht vorgemerkt – die erste Anmeldung verbindet nur mit einer vorgemerkten Kennung."}}{{end}}</div></div>
+      {{if .Value}}<form method="post" action="/users/{{$.User.ID}}/sso/expected" style="margin:0"><input type="hidden" name="provider" value="{{.ProviderID}}"><input type="hidden" name="delete" value="1"><button class="btn btn-small" type="submit"><i class="ti ti-x"></i> {{t "Vormerkung entfernen"}}</button></form>{{end}}
+      <form method="post" action="/users/{{$.User.ID}}/sso/expected" style="margin:0;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input type="hidden" name="provider" value="{{.ProviderID}}">
+        <select class="form-input" name="kind" aria-label="{{t "Art der Kennung"}}" style="max-width:240px">{{$cur := .Kind}}{{range .Kinds}}<option value="{{.Key}}" {{if eq .Key $cur}}selected{{end}}>{{t .Label}}</option>{{end}}</select>
+        <input class="form-input" name="value" required maxlength="255" aria-label="{{t "Kennung"}}" placeholder="{{t "Kennung"}}" style="flex:1 1 200px;min-width:0">
+        <button class="btn btn-small" type="submit"><i class="ti ti-bookmark"></i> {{t "Vormerken"}}</button></form></div>
+    {{end}}
   </div>
   {{end}}  {{if $m.Notes}}<div class="card"><div class="card-title"><span><i class="ti ti-notes"></i> Notizen</span></div><div class="rec-v" style="font-size:13px">{{$m.Notes}}</div></div>{{end}}
   {{if .CanMailSettings}}

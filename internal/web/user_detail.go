@@ -66,6 +66,7 @@ type UserDetailData struct {
 	BaseData
 	SSORows                                                   []ssoAccountRow // Anmeldung per SSO (sso_account.go)
 	SSOCanExempt, SSOCanUnlink, SSOExempt, SSOOnly, ShowSSO bool
+	SSOExpect                                                 []ssoExpectRow // Vormerkungen je Anbieter (nur mit system.sso)
 	Tab, Message, Error string
 	User                UserView
 	Master              userMaster

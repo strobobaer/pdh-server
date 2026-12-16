@@ -136,7 +136,7 @@ func (h *Handler) apiUserDeactivate(r *http.Request, id string) (users.Role, int
 	if !h.outranksRole(req, string(target.Role)) {
 		return "", http.StatusForbidden, "keine berechtigung, diesen benutzer zu deaktivieren"
 	}
-	if h.ssoLastExemptHolder(r.Context(), id) { // „Nur SSO“: die letzte Ausnahme mit dem Recht bleibt aktiv
+	if !h.ssoHolderAllows(r.Context(), ssoMod{DropUser: id}) { // „Nur SSO“: der letzte anmeldbare Inhaber bleibt aktiv
 		return "", http.StatusConflict, ssoAdminMsgs["lastexempt"]
 	}
 	return target.Role, 0, ""

@@ -30,6 +30,7 @@
 <div class="sso">
   <h1><i class="ti ti-key"></i> {{t "Anmeldung per SSO"}}</h1>
   <p class="sso-note">{{t "Mitarbeitende melden sich mit ihrem Firmenkonto an (Microsoft Entra ID oder ein anderer OpenID-Connect-Anbieter). Das PDH legt dabei keine Konten an: Wer sich anmeldet, braucht ein bestehendes PDH-Konto und eine Verbindung dazu."}}</p>
+  <p class="sso-note">{{t "Die erste Verbindung entsteht nie über eine gleiche E-Mail-Adresse: Entweder verbindet sich die Person unter Mein Konto selbst, oder ein Administrator merkt beim Benutzer die erwartete Kennung vor (Benutzer → Anmeldung per SSO)."}}</p>
   {{if .Msg}}<div class="sso-msg" role="status">{{t .Msg}}</div>{{end}}
   {{if .Mirror}}<div class="sso-warn"><i class="ti ti-lock"></i> {{t "Am Spiegelserver ist diese Seite nur lesbar. Änderungen bitte am aktiven Server machen."}}</div>{{end}}
   {{if .OutageOpen}}<div class="sso-warn" role="status"><i class="ti ti-alert-triangle"></i> {{t "Der Anbieter ist seit mehr als 5 Minuten nicht erreichbar. Die Anmeldung mit Passwort ist deshalb vorübergehend wieder offen und schließt sich von selbst, sobald der Anbieter wieder antwortet."}}</div>{{end}}
@@ -85,10 +86,8 @@
         <div class="form-group"><label class="form-label" for="i{{.ID}}">{{t "Aussteller (Issuer)"}}</label><input id="i{{.ID}}" class="form-input" name="issuer" value="{{.Issuer}}"></div>
         <div class="form-group"><label class="form-label" for="c{{.ID}}">{{t "Client-ID"}}</label><input id="c{{.ID}}" class="form-input" name="client_id" value="{{.ClientID}}" autocomplete="off"></div>
         <div class="form-group"><label class="form-label" for="s{{.ID}}">{{t "Client-Secret"}}</label><input id="s{{.ID}}" class="form-input" type="password" name="client_secret" autocomplete="new-password" placeholder="{{if .SecretSet}}{{t "gespeichert – leer lassen zum Behalten"}}{{end}}"></div>
-        <div class="form-group"><label class="form-label" for="d{{.ID}}">{{t "Erlaubte E-Mail-Domänen"}}</label><input id="d{{.ID}}" class="form-input" name="email_domains" value="{{.EmailDomains}}" placeholder="firma.de"></div>
       </div>
       <div class="sso-row">
-        <label class="sso-row"><input type="checkbox" name="email_match" {{if .EmailMatch}}checked{{end}}> {{t "Erste Verbindung über die E-Mail-Adresse zulassen"}}</label>
         <label class="sso-row"><input type="checkbox" name="prompt_login" {{if .PromptLogin}}checked{{end}}> {{t "Anbieter immer neu anmelden lassen"}}</label>
         <label class="sso-row"><input type="checkbox" name="enabled" {{if .Enabled}}checked{{end}}> {{t "Anbieten"}}</label>
         <label class="sso-row"><input type="checkbox" name="confirm_reset" value="1"> {{t "Bei Wechsel des Ausstellers alle Verbindungen löschen"}}</label>
@@ -116,9 +115,7 @@
         <div class="form-group"><label class="form-label" for="ni">{{t "Aussteller (Issuer)"}}</label><input id="ni" class="form-input" name="issuer" placeholder="https://sso.firma.de/realms/pdh" required></div>
         <div class="form-group"><label class="form-label" for="nc">{{t "Client-ID"}}</label><input id="nc" class="form-input" name="client_id" autocomplete="off" required></div>
         <div class="form-group"><label class="form-label" for="ns">{{t "Client-Secret"}}</label><input id="ns" class="form-input" type="password" name="client_secret" autocomplete="new-password" required></div>
-        <div class="form-group"><label class="form-label" for="nd">{{t "Erlaubte E-Mail-Domänen"}}</label><input id="nd" class="form-input" name="email_domains" placeholder="firma.de"></div>
       </div>
-      <label class="sso-row"><input type="checkbox" name="email_match"> {{t "Erste Verbindung über die E-Mail-Adresse zulassen"}}</label>
       <div class="sso-row" style="margin-top:var(--sp-2)"><button class="btn btn-primary btn-small" {{if .Mirror}}disabled{{end}}>{{t "Anbieter anlegen"}}</button></div>
     </form>
   </section>
@@ -175,5 +172,12 @@ document.querySelectorAll('form[data-confirm]').forEach(function(f){f.addEventLi
 {{define "sso-checks"}}
 <div style="margin-top:var(--sp-3)" aria-live="polite">
   {{range .Checks}}<div class="sso-chk {{if .OK}}ok{{else if .Warn}}warn{{else}}bad{{end}}"><i class="ti {{if .OK}}ti-check{{else if .Warn}}ti-alert-circle{{else}}ti-x{{end}}"></i><div>{{t .Label}}{{if .Note}}<br><span>{{t .Note}}</span>{{end}}</div></div>{{end}}
+  {{if and .ResetFor (eq .ResetFor .CheckFor)}}
+  <form method="post" action="/admin/sso/provider/{{.ResetFor}}/check" class="sso-warn" data-confirm="{{t "Alle Verbindungen dieses Anbieters löschen?"}}">
+    <p>{{t "Der Tenant hat gewechselt. Gespeichert wird erst, wenn die Verbindungen dieses Anbieters gelöscht werden"}}: {{.ResetN}}</p>
+    <input type="hidden" name="confirm_reset" value="1">
+    <button class="btn btn-small btn-danger" {{if .Mirror}}disabled{{end}}><i class="ti ti-trash"></i> {{t "Verbindungen löschen und Prüfung speichern"}}</button>
+  </form>
+  {{end}}
 </div>
 {{end}}

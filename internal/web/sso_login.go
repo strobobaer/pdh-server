@@ -650,14 +650,14 @@ func (h *Handler) ssoVerifyIDToken(ctx context.Context, p ssoProvider, ent *ssoC
 // ── Zuordnung (5) ────────────────────────────────────────────
 
 type ssoResolution struct {
-	UserID  string
-	NewBind bool
-	Via     string // expected | self
+	UserID     string
+	NewBind    bool
+	Via        string // expected | self
 	ExpectedID string // Vormerkung, die diese Bindung verbraucht
-	Code    string // bei Ablehnung: Meldung für die Person
-	Reason  string // bei Ablehnung: Grund fürs Protokoll
-	Count   bool   // zählt als Fehlversuch des Absenders
-	Note    string // für „Anmeldung testen“: wie die Zuordnung zustande kommt
+	Code       string // bei Ablehnung: Meldung für die Person
+	Reason     string // bei Ablehnung: Grund fürs Protokoll
+	Count      bool   // zählt als Fehlversuch des Absenders
+	Note       string // für „Anmeldung testen“: wie die Zuordnung zustande kommt
 }
 
 // ssoBindingKey: die Kennung der Bindung – Entra: Aussteller mit Tenant-GUID und oid, sonst iss und sub.
@@ -898,6 +898,7 @@ func (h *Handler) ssoSaveBinding(ctx context.Context, p ssoProvider, c *ssoClaim
 	}
 	return tx.Commit(ctx)
 }
+
 // ── Anmeldung testen (FE 7) ──────────────────────────────────
 
 type ssoTestResult struct {

@@ -38,10 +38,11 @@ func TestSSOKeycloakLab(t *testing.T) {
 	enc, err := config.EncryptSecret("lab-secret")
 	e.must(err)
 	e.exec(`DELETE FROM sso_providers WHERE kind = 'oidc'`)
-	pid := e.id(`INSERT INTO sso_providers (kind, label, issuer, client_id, client_secret, enabled, email_match, email_domains)
-		VALUES ('oidc', 'Keycloak', $1, 'pdh-sso', $2, true, true, 'firma.test') RETURNING id::text`, iss, enc)
+	pid := e.id(`INSERT INTO sso_providers (kind, label, issuer, client_id, client_secret, enabled)
+		VALUES ('oidc', 'Keycloak', $1, 'pdh-sso', $2, true) RETURNING id::text`, iss, enc)
 	t.Cleanup(func() {
 		_, _ = e.pool.Exec(context.Background(), `DELETE FROM sso_identities WHERE provider_id = $1::uuid`, pid)
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM sso_expected WHERE provider_id = $1::uuid`, pid)
 		_, _ = e.pool.Exec(context.Background(), `DELETE FROM sso_providers WHERE id = $1::uuid`, pid)
 	})
 	p, err := h.ssoProviderByID(e.ctx, pid)
@@ -50,6 +51,8 @@ func TestSSOKeycloakLab(t *testing.T) {
 	annaMail := "anna@firma.test"
 	annaID := e.user("kcAnna", "viewer", false)
 	e.exec(`UPDATE users SET email = $2 WHERE id = $1::uuid`, annaID, annaMail)
+	// Erste Verbindung nur über eine Vormerkung (Korrekturrunde 2), hier die bestätigte E-Mail.
+	e.exec(`INSERT INTO sso_expected (provider_id, user_id, kind, value) VALUES ($1::uuid, $2::uuid, 'email', $3)`, pid, annaID, annaMail)
 
 	// Discovery und Schlüssel wie bei „Prüfen“.
 	ctx, cancel := context.WithTimeout(e.ctx, 20*time.Second)
@@ -104,6 +107,7 @@ func TestSSOKeycloakLab(t *testing.T) {
 	// Unbestätigte E-Mail (bert): keine Verbindung.
 	bertID := e.user("kcBert", "viewer", false)
 	e.exec(`UPDATE users SET email = 'bert@firma.test' WHERE id = $1::uuid`, bertID)
+	e.exec(`INSERT INTO sso_expected (provider_id, user_id, kind, value) VALUES ($1::uuid, $2::uuid, 'email', 'bert@firma.test')`, pid, bertID)
 	if w := run("bert", "bert-lab"); hasSession(w) {
 		t.Fatal("unbestätigte E-Mail darf sich nicht verbinden")
 	}

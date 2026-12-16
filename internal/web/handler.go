@@ -639,6 +639,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/account/sso/link", h.SSOAccountLink)
 	r.Post("/account/sso/unlink", h.SSOAccountUnlink)
 	r.Post("/users/{id}/sso/unlink", h.SSOUserUnlink)
+	r.Post("/users/{id}/sso/expected", h.SSOUserExpected)
 	r.Get("/admin/sso", h.SSOAdminPage) // Anmeldung per SSO einrichten (sso_admin.go)
 	r.Post("/admin/sso/provider", h.SSOProviderSave)
 	r.Post("/admin/sso/provider/{id}/check", h.SSOProviderCheck)

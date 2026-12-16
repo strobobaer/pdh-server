@@ -211,6 +211,7 @@ func (h *Handler) ssoProbeKeys(ctx context.Context, p ssoProvider, jwks string) 
 	}
 	return nil
 }
+
 // ssoWatchOnce: ein Durchlauf. Ausfall zählt nur bei Verbindungsfehler oder HTTP 5xx, und nur, wenn
 // alle angebotenen Anbieter betroffen sind; geöffnet wird nach 5 Minuten durchgehend, geschlossen sofort.
 func (h *Handler) ssoWatchOnce(ctx context.Context, now time.Time) {
